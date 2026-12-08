@@ -1,0 +1,38 @@
+{
+  "_nota": "SINTÉTICO — inventado acá. GEMELOS DE ETIQUETA (la lección del recibo 0180): una tarjeta, un préstamo, un gasto fijo y un evento que se llaman los cuatro «Coche», y una tarjeta y un préstamo «Santander». La identidad es entidad|etiqueta: ninguna fila le presta a su gemela una marca, una posición ni un número.",
+  "_hoy": "2026-10-06",
+  "tarjetas": [
+    { "etiqueta": "Coche", "institucion": "bbva", "persona": "titular", "saldo_centavos": 1842300, "limite_centavos": 5000000, "tasa": "45.5", "corte": 19, "pago": 10 },
+    { "etiqueta": "Santander", "institucion": "santander/Uno", "persona": "pareja", "saldo_centavos": 455000, "limite_centavos": 2000000, "tasa": "52.0", "corte": 25, "pago": 15 }
+  ],
+  "prestamos": [
+    { "etiqueta": "Coche", "monto_centavos": 8940000, "plazo": "34", "tasa": "12.4", "prioritaria": 0 },
+    { "etiqueta": "Santander", "monto_centavos": 3000000, "plazo": "24", "tasa": "60.0", "prioritaria": 0 }
+  ],
+  "gastos_fijos": [
+    { "etiqueta": "Coche", "monto_centavos": 250000, "clase_flujo": "gasto-real", "cuenta_destino": null }
+  ],
+  "eventos": [
+    { "etiqueta": "Coche", "deadline": "2026-10-08" }
+  ],
+  "verificaciones": [
+    { "entidad": "tarjeta", "etiqueta": "Coche", "campo": "saldo", "fuente": "estado-de-cuenta", "verificado_en": "2026-09-20" },
+    { "entidad": "tarjeta", "etiqueta": "Coche", "campo": "corte", "fuente": "contrato", "verificado_en": "2026-08-01" },
+    { "entidad": "tarjeta", "etiqueta": "Coche", "campo": "pago", "fuente": "contrato", "verificado_en": "2026-08-01" },
+    { "entidad": "prestamo", "etiqueta": "Coche", "campo": "monto", "fuente": "contrato", "verificado_en": "2026-09-15" },
+    { "entidad": "prestamo", "etiqueta": "Coche", "campo": "tasa", "fuente": "contrato", "verificado_en": "2026-09-15" },
+    { "entidad": "prestamo", "etiqueta": "Coche", "campo": "plazo", "fuente": "contrato", "verificado_en": "2026-09-15" },
+    { "entidad": "tarjeta", "etiqueta": "Santander", "campo": "saldo", "fuente": "estado-de-cuenta", "verificado_en": "2026-09-27" },
+    { "entidad": "tarjeta", "etiqueta": "Santander", "campo": "tasa", "fuente": "estado-de-cuenta", "verificado_en": "2026-09-27" },
+    { "entidad": "tarjeta", "etiqueta": "Santander", "campo": "corte", "fuente": "contrato", "verificado_en": "2026-08-01" },
+    { "entidad": "tarjeta", "etiqueta": "Santander", "campo": "pago", "fuente": "contrato", "verificado_en": "2026-08-01" }
+  ],
+  "aserciones": [
+    { "institucion": "bbva", "periodo": "2026-09", "convencion": "deuda", "saldo_anterior_centavos": 1480500, "saldo_cierre_centavos": 1842300, "saldo_a_meses_centavos": 300000, "origen_sha256": "sha-sint-bbva-09" },
+    { "institucion": "santander/Uno", "periodo": "2026-09", "convencion": "deuda", "saldo_anterior_centavos": 371200, "saldo_cierre_centavos": 455000, "saldo_a_meses_centavos": 50000, "origen_sha256": "sha-sint-uno-09" }
+  ],
+  "shas_vigentes": ["sha-sint-bbva-09", "sha-sint-uno-09"],
+  "movimientos_costo": [],
+  "cobertura": null,
+  "declaraciones": { "disponible_por_mes": {}, "abono_extra_mensual": null, "diferido_por_etiqueta": {} }
+}

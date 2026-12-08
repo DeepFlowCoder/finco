@@ -1,0 +1,62 @@
+// P1 · SPEC-app-local§hogar H3/H6/H7: jueces PUROS, sin estado ni efectos.
+// La lista la administra el capitán por CLI en la Mac (armado operativo de P2).
+// Nunca se deriva un rol de la sesión, formulario, query, entorno o paso del tiempo.
+import { claseDeRuta, EXCEPCIONES_DE_SESION } from "./rutas-hogar.mjs";
+
+export const PERSONAS_HOGAR = Object.freeze(["titular", "pareja"]);
+export const ROLES_HOGAR = Object.freeze(["capitan", "lectura", "escritura"]);
+const CAMPOS = Object.freeze(["login", "persona", "nombre", "rol"]);
+const texto = (v) => typeof v === "string" && v.length > 0 && v === v.trim() && !/[\x00-\x1f\x7f]/.test(v);
+const loginValido = (v) => texto(v) && v.length <= 254 && !/\s|,|:/.test(v);
+const negar = (motivo) => ({ ok: false, codigo: 403, motivo });
+
+/** Lista recibida como valor; errores cerrados, sin reflejar identidades. Vacía => nadie entra. */
+export function validarPersonas(personas) {
+  if (!Array.isArray(personas) || personas.length > PERSONAS_HOGAR.length) return ["lista-personas-invalida"];
+  const logins = new Set(), ids = new Set();
+  for (const p of personas) {
+    if (!p || typeof p !== "object" || Array.isArray(p)
+      || Object.keys(p).length !== CAMPOS.length || !CAMPOS.every((k) => Object.hasOwn(p, k))
+      || !loginValido(p.login) || !PERSONAS_HOGAR.includes(p.persona)
+      || !texto(p.nombre) || p.nombre.length > 80 || !ROLES_HOGAR.includes(p.rol)
+      || (p.persona === "titular" ? p.rol !== "capitan" : p.rol === "capitan")
+      || logins.has(p.login) || ids.has(p.persona)) return ["lista-personas-invalida"];
+    logins.add(p.login);
+    ids.add(p.persona);
+  }
+  return [];
+}
+
+/** Login EXACTO ya autenticado por el proxy de P2; esta función no autentica cabeceras. */
+export function personaDeLogin(login, personas) {
+  if (validarPersonas(personas).length) return negar("lista-personas-invalida");
+  if (!loginValido(login)) return negar("identidad-ausente");
+  const p = personas.find((p) => p.login === login);
+  return p ? { ok: true, persona: { ...p } } : negar("identidad-desconocida");
+}
+
+/** La matriz ratificada; sólo opera dentro de --hogar, jamás concede solo-mac. */
+export function permiteClase(rol, clase) {
+  if (!ROLES_HOGAR.includes(rol)) return false;
+  if (clase === "lectura") return true;
+  if (clase === "cotidiana") return rol === "escritura" || rol === "capitan";
+  if (clase === "solo-capitan") return rol === "capitan";
+  return false;
+}
+
+/**
+ * Componer DESPUÉS del canal verificado, ANTES de leer datos/ejecutar el acto.
+ * P2 debe además comprobar Host/Origin y sesión por nodo. `ok` sólo autoriza el rol;
+ * `sesion` nombra la comprobación que falta, incluidas las excepciones acotadas.
+ * Cada llamada recibe la lista VIGENTE: degradar/retirar invalida incluso una cookie viva.
+ */
+export function juzgarPermisoHogar({ login, metodo, ruta, cuerpo } = {}, personas) {
+  const identidad = personaDeLogin(login, personas);
+  if (!identidad.ok) return identidad;
+  const clase = claseDeRuta(metodo, ruta, cuerpo);
+  if (clase === null) return negar("ruta-sin-clase");
+  if (!permiteClase(identidad.persona.rol, clase)) return negar("rol-sin-permiso");
+  const clave = `${metodo} ${ruta}`;
+  return { ok: true, persona: identidad.persona, clase,
+    sesion: Object.hasOwn(EXCEPCIONES_DE_SESION, clave) ? EXCEPCIONES_DE_SESION[clave] : "exigida" };
+}

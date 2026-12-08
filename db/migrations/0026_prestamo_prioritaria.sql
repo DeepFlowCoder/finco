@@ -1,0 +1,22 @@
+-- 0026_prestamo_prioritaria.sql — la EXCEPCIÓN PRIORITARIA se MARCA, no se deduce del tipo.
+--
+-- Hasta el recibo 0161 la excepción prioritaria del orden de payoff era una función del TIPO:
+-- `excepcionPrioritaria(fila)` devolvía true para TODA fila `prestamo`. Eso prioriza la
+-- CATEGORÍA entera, no la deuda concreta del capitán — su único préstamo registrado era uno
+-- COMERCIAL y la excepción lo ponía primero por delante de tarjetas con tasas mucho más altas.
+-- La intención ("deuda con PERSONAS, no un número") vivía en la prosa y no en la lógica.
+--
+-- Esta migración da al préstamo un campo `prioritaria` para señalar UNA deuda concreta, marcada
+-- a propósito desde el CLI (`set-prestamo --prioritaria si|no`). NULL = no marcada; 1 = marcada.
+-- El orden de payoff resuelve la excepción sobre la MARCA: cero marcadas ⇒ no se aplica (y se
+-- dice); UNA ⇒ va primera; MÁS de una ⇒ contradicción del capitán, rechazo nombrado.
+--
+-- ADITIVA y NULLABLE a propósito: ninguna fila existente cambia de valor, ninguna lectura previa
+-- deja de funcionar, y no hay backfill que revisar. NULL = no declarado. Reversión = la columna
+-- se ignora.
+--
+-- `prestamo` está en TABLAS_MODELO: persistirModelo la BORRA y re-inserta en cada re-proyección.
+-- Por eso el valor entra por el INSERT de la proyección (mismo criterio que 0016/0024), NO por un
+-- UPDATE suelto que moriría en el próximo set-*.
+
+ALTER TABLE prestamo ADD COLUMN prioritaria INTEGER;

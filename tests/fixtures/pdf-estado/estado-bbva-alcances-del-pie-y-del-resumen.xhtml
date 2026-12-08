@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- FIXTURE SINTETICO BBVA: comercios, fechas y montos inventados. Ningun dato real.
+     La FORMA del grupo A del diagnostico de las aserciones rotas (2026-10-05, migracion 0030):
+     un mes SANO que ENTRA y cuya aserción de saldo, sin el termino de alcance, sale ROTA.
+
+       · el BLOQUE DE FLUJO cierra:  1000 + (100 + 50 + 20) - 50 = 1120,  y 1120 + 0 = 1120
+         ⇒ la identidad del resumen es VERDE.
+       · el PIE mide OTRO alcance POR LOS DOS LADOS:
+           - TOTAL CARGOS = 150 no lleva los 20 de intereses que el resumen cuenta como cargo;
+           - TOTAL ABONOS = 60 lleva una bonificacion de 10 que el resumen NO cuenta como pago
+             (en el documento real, el abono que el banco aplica al saldo a meses).
+       · el DETALLE cuadra EXACTO contra el pie: cargos 100 + 50 = 150, abonos 50 + 10 = 60.
+         ⇒ el mes ENTRA `ok`.
+
+     Termino de alcance que el documento declara:
+       D = (170 - 150) - (50 - 60) = 20 + 10 = 30
+     E1 sin el termino: 1120 contra 1000 + (150 - 60) = 1090  ⇒ ROTA (sobra 30).
+     E1 con el termino: 1090 + 30 = 1120                       ⇒ CUADRA.
+     Hermano de estado-bbva-pie-y-resumen-no-concuerdan.xhtml, que NO cuadra contra su pie. -->
+<html>
+<body>
+  <page width="612.000000" height="792.000000">
+    <word xMin="24.000000" yMin="300.000000" xMax="40.000000" yMax="309.000000">Adeudo</word>
+    <word xMin="46.000000" yMin="300.000000" xMax="56.000000" yMax="309.000000">del</word>
+    <word xMin="62.000000" yMin="300.000000" xMax="92.000000" yMax="309.000000">periodo</word>
+    <word xMin="98.000000" yMin="300.000000" xMax="122.000000" yMax="309.000000">anterior</word>
+    <word xMin="196.000000" yMin="300.000000" xMax="221.000000" yMax="309.000000">1,000.00</word>
+    <word xMin="321.000000" yMin="300.900000" xMax="344.000000" yMax="309.900000">Monto</word>
+    <word xMin="349.000000" yMin="300.900000" xMax="358.000000" yMax="309.900000">de</word>
+    <word xMin="363.000000" yMin="300.900000" xMax="399.000000" yMax="309.900000">intereses</word>
+    <word xMin="404.000000" yMin="300.900000" xMax="428.000000" yMax="309.900000">pagados</word>
+    <word xMin="544.000000" yMin="300.900000" xMax="569.000000" yMax="309.900000">12.00</word>
+    <word xMin="24.000000" yMin="314.000000" xMax="52.000000" yMax="323.000000">Cargos</word>
+    <word xMin="58.000000" yMin="314.000000" xMax="63.000000" yMax="323.000000">y</word>
+    <word xMin="69.000000" yMin="314.000000" xMax="102.000000" yMax="323.000000">compras</word>
+    <word xMin="108.000000" yMin="314.000000" xMax="120.000000" yMax="323.000000">no</word>
+    <word xMin="126.000000" yMin="314.000000" xMax="131.000000" yMax="323.000000">a</word>
+    <word xMin="137.000000" yMin="314.000000" xMax="162.000000" yMax="323.000000">meses</word>
+    <word xMin="196.000000" yMin="314.000000" xMax="221.000000" yMax="323.000000">100.00</word>
+    <word xMin="24.000000" yMin="328.000000" xMax="52.000000" yMax="337.000000">Cargos</word>
+    <word xMin="58.000000" yMin="328.000000" xMax="91.000000" yMax="337.000000">compras</word>
+    <word xMin="97.000000" yMin="328.000000" xMax="102.000000" yMax="337.000000">a</word>
+    <word xMin="108.000000" yMin="328.000000" xMax="133.000000" yMax="337.000000">meses</word>
+    <word xMin="139.000000" yMin="328.000000" xMax="176.000000" yMax="337.000000">(capital)</word>
+    <word xMin="196.000000" yMin="328.000000" xMax="221.000000" yMax="337.000000">50.00</word>
+    <word xMin="24.000000" yMin="342.000000" xMax="52.000000" yMax="351.000000">Monto</word>
+    <word xMin="58.000000" yMin="342.000000" xMax="67.000000" yMax="351.000000">de</word>
+    <word xMin="73.000000" yMin="342.000000" xMax="109.000000" yMax="351.000000">intereses</word>
+    <word xMin="196.000000" yMin="342.000000" xMax="221.000000" yMax="351.000000">20.00</word>
+    <word xMin="24.000000" yMin="356.000000" xMax="48.000000" yMax="365.000000">Pagos</word>
+    <word xMin="54.000000" yMin="356.000000" xMax="59.000000" yMax="365.000000">y</word>
+    <word xMin="65.000000" yMin="356.000000" xMax="95.000000" yMax="365.000000">abonos</word>
+    <word xMin="196.000000" yMin="356.000000" xMax="221.000000" yMax="365.000000">50.00</word>
+    <word xMin="323.000000" yMin="374.000000" xMax="344.000000" yMax="383.000000">Saldo</word>
+    <word xMin="349.000000" yMin="374.000000" xMax="377.000000" yMax="383.000000">cargos</word>
+    <word xMin="544.000000" yMin="374.000000" xMax="569.000000" yMax="383.000000">1,120.00</word>
+    <word xMin="323.000000" yMin="388.000000" xMax="344.000000" yMax="397.000000">Saldo</word>
+    <word xMin="349.000000" yMin="388.000000" xMax="376.000000" yMax="397.000000">deudor</word>
+    <word xMin="381.000000" yMin="388.000000" xMax="400.000000" yMax="397.000000">total:</word>
+    <word xMin="405.000000" yMin="388.000000" xMax="410.000000" yMax="397.000000">1</word>
+    <word xMin="544.000000" yMin="388.000000" xMax="569.000000" yMax="397.000000">1,120.00</word>
+  </page>
+  <page width="612.000000" height="792.000000">
+    <word xMin="38.000000" yMin="100.000000" xMax="72.000000" yMax="109.000000">15-ENE-2026</word>
+    <word xMin="125.000000" yMin="100.900000" xMax="159.000000" yMax="109.900000">15-ENE-2026</word>
+    <word xMin="203.000000" yMin="100.000000" xMax="233.000000" yMax="109.000000">TIENDA</word>
+    <word xMin="241.000000" yMin="100.000000" xMax="286.000000" yMax="109.000000">SINTETICA</word>
+    <word xMin="516.000000" yMin="100.000000" xMax="521.000000" yMax="109.000000">+</word>
+    <word xMin="524.000000" yMin="100.000000" xMax="549.000000" yMax="109.000000">100.00</word>
+    <word xMin="38.000000" yMin="114.000000" xMax="72.000000" yMax="123.000000">18-ENE-2026</word>
+    <word xMin="125.000000" yMin="114.900000" xMax="159.000000" yMax="123.900000">18-ENE-2026</word>
+    <word xMin="203.000000" yMin="114.000000" xMax="243.000000" yMax="123.000000">SERVICIO</word>
+    <word xMin="251.000000" yMin="114.000000" xMax="296.000000" yMax="123.000000">FICTICIO</word>
+    <word xMin="516.000000" yMin="114.000000" xMax="521.000000" yMax="123.000000">+</word>
+    <word xMin="524.000000" yMin="114.000000" xMax="549.000000" yMax="123.000000">50.00</word>
+    <word xMin="38.000000" yMin="128.000000" xMax="72.000000" yMax="137.000000">20-ENE-2026</word>
+    <word xMin="125.000000" yMin="128.900000" xMax="159.000000" yMax="137.900000">20-ENE-2026</word>
+    <word xMin="203.000000" yMin="128.000000" xMax="223.000000" yMax="137.000000">PAGO</word>
+    <word xMin="231.000000" yMin="128.000000" xMax="271.000000" yMax="137.000000">RECIBIDO</word>
+    <word xMin="516.000000" yMin="128.000000" xMax="521.000000" yMax="137.000000">-</word>
+    <word xMin="524.000000" yMin="128.000000" xMax="549.000000" yMax="137.000000">50.00</word>
+    <word xMin="38.000000" yMin="142.000000" xMax="72.000000" yMax="151.000000">22-ENE-2026</word>
+    <word xMin="125.000000" yMin="142.900000" xMax="159.000000" yMax="151.900000">22-ENE-2026</word>
+    <word xMin="203.000000" yMin="142.000000" xMax="253.000000" yMax="151.000000">BONIFICACION</word>
+    <word xMin="261.000000" yMin="142.000000" xMax="306.000000" yMax="151.000000">FICTICIA</word>
+    <word xMin="516.000000" yMin="142.000000" xMax="521.000000" yMax="151.000000">-</word>
+    <word xMin="524.000000" yMin="142.000000" xMax="549.000000" yMax="151.000000">10.00</word>
+    <word xMin="24.000000" yMin="174.000000" xMax="45.000000" yMax="183.000000">TOTAL</word>
+    <word xMin="51.000000" yMin="174.000000" xMax="78.000000" yMax="183.000000">CARGOS</word>
+    <word xMin="524.000000" yMin="174.000000" xMax="549.000000" yMax="183.000000">150.00</word>
+    <word xMin="24.000000" yMin="188.000000" xMax="45.000000" yMax="197.000000">TOTAL</word>
+    <word xMin="51.000000" yMin="188.000000" xMax="78.000000" yMax="197.000000">ABONOS</word>
+    <word xMin="524.000000" yMin="188.000000" xMax="549.000000" yMax="197.000000">-$60.00</word>
+  </page>
+</body>
+</html>

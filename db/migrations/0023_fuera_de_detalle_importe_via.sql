@@ -1,0 +1,27 @@
+-- 0023_fuera_de_detalle_importe_via.sql — DE DÓNDE SALIÓ LA MAGNITUD del renglón del cajón
+-- (SPEC-F2§D1, recibo 0136).
+--
+-- POR QUÉ EXISTE. Hasta la migración 0022 la magnitud de un renglón fuera del detalle nacía de
+-- una sola regla: "la fila trae exactamente un importe". Esa regla no mira la tabla — no podía,
+-- porque el renglón se lee con el mapa de columnas de OTRA — y por eso tenía que negarse en
+-- cuanto había dos. El informe `finanzas-bbva-mapa-columnas` midió la sección con SU propio
+-- encabezado y estableció que el banco declara ahí una columna `MONTO`: desde el recibo 0136 la
+-- magnitud sale de esa columna cuando el documento la declara, y de la regla vieja cuando no.
+--
+-- SON DOS PROCEDENCIAS DISTINTAS Y NO SE PUEDEN CONFUNDIR, que es toda la razón de esta columna.
+-- Un `importe_centavos` a secas dice CUÁNTO y pierde CON QUÉ — la misma lección que partió
+-- `reconstruida_importe_por` / `reconstruida_resto_por` en la migración 0021. `columna-monto` es
+-- el banco diciendo dónde está el monto; `importe-unico` es que no había más remedio y sólo
+-- había un candidato. La segunda es más débil, y una fila tiene derecho a decir cuál le tocó.
+--
+-- NULL NO ES UN HUECO: es "no hay magnitud". Las tres posibilidades son `columna-monto`,
+-- `importe-unico` y NULL, y en el tercer caso `importe_motivo` ya nombra por qué no la hay. El
+-- vocabulario vive en `scripts/lib/fuera-del-detalle.mjs`, no en un CHECK: misma razón que
+-- 0018/0020/0021/0022 — un rechazo de sqlite dice "constraint failed" y no puede nombrar qué sí
+-- se puede escribir.
+--
+-- ADITIVA. Nullable, sin backfill y sin índice: las filas anteriores a esta migración quedan en
+-- NULL y eso es CORRECTO para ellas — se escribieron sin que nadie hubiera preguntado de dónde
+-- salía el número. Ninguna lectura previa se mueve. Reversión = ignorarla.
+
+ALTER TABLE movimiento_fuera_de_detalle ADD COLUMN importe_via TEXT;

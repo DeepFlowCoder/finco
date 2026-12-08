@@ -1,0 +1,33 @@
+-- 0030_asercion_alcance_pie_resumen.sql — la aserción de saldo aprende el TÉRMINO DE ALCANCE que
+-- el documento declara entre sus dos bloques (SPEC-F1§A3, SPEC-F2§D1/§H1; decisión del capitán
+-- 2026-10-05, opción R1-c1 del diagnóstico de las aserciones rotas).
+--
+-- POR QUÉ EXISTE. En los emisores cuyo documento imprime DOS bloques (bbva §D1, hsbc §H1), la
+-- aserción persiste los saldos del RESUMEN del periodo y el ledger guarda las filas del DETALLE,
+-- cuya suma es exactamente el PIE (`TOTAL CARGOS` / `TOTAL ABONOS`): el mes entró `ok` porque
+-- cuadró EXACTO contra ese pie. E1 y E2 (`evaluarAserciones`) mezclaban los dos alcances:
+-- `cierre == anterior + Δ(filas) + a_meses` son cuatro operandos de DOS bloques, el mismo defecto
+-- que los recibos 0121/0130/0146 curaron en la guarda 1 de §B10 y que nunca llegó al verificador.
+-- Resultado: E1/E2 `rota` en todo mes en que el resumen cuenta algo distinto que el pie (compra a
+-- meses que el pie cuenta entera y el resumen difiere, intereses e IVA sin fila, abonos que el
+-- banco aplica al saldo a meses), con el documento sano y el libro fiel.
+--
+-- QUÉ GUARDA. D = (Σ componentes de cargo del resumen − TOTAL CARGOS del pie)
+--               − (pagos y abonos del resumen − TOTAL ABONOS del pie)
+-- en centavos, con signo. Sale de DOS BLOQUES IMPRESOS: ningún número de las FILAS entra en él.
+-- Lo calcula UNA función (`alcanceDePieYResumen`, scripts/lib/aserciones.mjs) y sólo cuando el
+-- perfil DECLARA su bloque de resumen y ese bloque cierra su propia identidad.
+--
+-- NO ES EL RESIDUO QUE PROHIBIÓ EL RECIBO 0224. Aquél era una FILA calculada para que la suma
+-- cerrara (tautologizaba E1/E2/E3). Éste no depende de las filas: con él, E1 pasa a medir «las
+-- filas del libro siguen sumando lo que el PIE declara», y una edición, un borrado o una
+-- re-ingesta distinta lo vuelve a poner rojo.
+--
+-- ADITIVA y NULLABLE. NULL = el perfil no declara bloque de resumen (amex, santander, débito) o
+-- la aserción es anterior a esta migración: E1/E2 degradan a la forma de siempre (NULL ⇒ 0, la
+-- misma doctrina que `saldo_a_meses_centavos`, 0017). Las aserciones ya persistidas se rellenan
+-- SÓLO por `verificar.mjs rellenar-alcance`, que relee cada PDF y llena el NULL cuando el
+-- documento se reproduce exacto. Reversión = ignorar la columna.
+
+-- El término de alcance pie↔resumen que el documento declara; NULL salvo perfil con bloque de resumen.
+ALTER TABLE asercion_saldo ADD COLUMN alcance_pie_resumen_centavos INTEGER;

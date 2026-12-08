@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- launchd: la PUERTA PERMANENTE del teléfono (SPEC-tablero§14-J-4).
+     PLANTILLA: no se copia a mano. `sh ops/tablero.sh instalar` la llena con la ruta de ESTE
+     checkout y el PATH que ve al instalar (launchd no hereda el del shell) y la carga en
+     gui/<uid>. RunAtLoad + KeepAlive: arranca al iniciar sesión y se relanza si cae; se apaga
+     SÓLO con `sh ops/tablero.sh apagar` o `desinstalar`. Quien publica y despublica la regla de
+     `tailscale serve` es el ENVOLTORIO, no este archivo. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>@@ETIQUETA@@</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>@@RAIZ@@/scripts/tablero-siempre.sh</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>@@RAIZ@@</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>@@PATH@@</string>
+@@ENTORNO@@
+  </dict>
+
+  <key>RunAtLoad</key>
+  <true/>
+
+  <key>KeepAlive</key>
+  <true/>
+
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+
+  <key>StandardOutPath</key>
+  <string>@@REGISTRO@@</string>
+  <key>StandardErrorPath</key>
+  <string>@@REGISTRO@@</string>
+</dict>
+</plist>

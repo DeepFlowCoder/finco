@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# actualizar-boda — el ciclo "pagué → el sistema se entera" en un comando.
+#
+#   1. toma el CSV más reciente de ~/Downloads (o el que pases como argumento)
+#   2. lo VALIDA con un dry-run del cargador — FAIL-CLOSED: si el CSV no es la tabla
+#      de la boda (encabezados por nombre) o viene roto, ABORTA sin tocar nada:
+#      ni el data/boda/boda.csv anterior ni la base. El caso real que cubre: bajaste
+#      otro CSV cualquiera hoy y "el más reciente" no es el de la boda.
+#   3. sólo si pasa: lo mueve a data/boda/boda.csv, carga en serio y muestra --estado
+#
+# Correr SIEMPRE desde la Mac del titular (escribe sqlite; el puente no puede).
+# Uso:  ops/actualizar-boda.sh [ruta.csv]
+#
+# PLANTILLA: cuando exista un segundo proyecto (mudanza, viaje…), parametrizar
+# PROYECTO y decidir la generalización de la tabla CON dos casos reales enfrente,
+# no antes. (Decisión 2026-08-10: abstraer desde un solo caso sale caro.)
+
+set -euo pipefail
+
+PROYECTO="boda"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DESTINO="$REPO/data/$PROYECTO/$PROYECTO.csv"
+
+# ── 1. candidato ─────────────────────────────────────────────────────────────
+if [[ $# -ge 1 ]]; then
+  CANDIDATO="$1"
+else
+  CANDIDATO="$(ls -t "$HOME"/Downloads/*.csv 2>/dev/null | head -1 || true)"
+fi
+if [[ -z "${CANDIDATO:-}" || ! -f "$CANDIDATO" ]]; then
+  echo "actualizar-$PROYECTO: no encontré ningún CSV (ni en ~/Downloads ni como argumento)." >&2
+  echo "  Primero: editar el Sheet → Archivo → Descargar → CSV." >&2
+  exit 2
+fi
+echo "actualizar-$PROYECTO: candidato → $CANDIDATO"
+
+# ── 2. validar ANTES de pisar nada (fail-closed) ────────────────────────────
+if ! node "$REPO/scripts/$PROYECTO.mjs" --cargar --file "$CANDIDATO" --dry-run; then
+  echo "" >&2
+  echo "actualizar-$PROYECTO: RECHAZADO por el validador — NO toqué ni el CSV anterior ni la base." >&2
+  echo "  ¿Es este el archivo correcto? El más reciente de Downloads no siempre es el de la $PROYECTO." >&2
+  exit 1
+fi
+
+# ── 3. mover, cargar en serio, mostrar ──────────────────────────────────────
+mkdir -p "$(dirname "$DESTINO")"
+mv "$CANDIDATO" "$DESTINO"
+node "$REPO/scripts/$PROYECTO.mjs" --cargar --file "$DESTINO"
+echo ""
+node "$REPO/scripts/$PROYECTO.mjs" --estado
+
+# ── 4. la calculadora del préstamo se regenera sola: sus números del modelo
+#      incluyen la boda, y una calculadora vieja miente con confianza ─────────
+node "$REPO/scripts/escenarios-prestamo.mjs" --html

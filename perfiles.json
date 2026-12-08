@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "emisores": {
+    "amex": {
+      "reglas": [
+        {
+          "campo": "tasa",
+          "ancla": "tasa de interes anual por credito mn",
+          "relacion": "misma-fila-derecha",
+          "tipo": "PORCENTAJE",
+          "aprendida_de": {
+            "pagina": 1
+          },
+          "validado": {
+            "documentos_probados": 7,
+            "resolvieron": 7,
+            "fallaron": 0,
+            "motivos": {},
+            "valores_distintos": 4,
+            "coinciden": false,
+            "semantica": "variable",
+            "en_rango": true,
+            "mismo_orden": true,
+            "plausible": true,
+            "calibrado": true,
+            "documentos_que_fallaron": [],
+            "fecha": "2026-08-09"
+          }
+        }
+      ],
+      "sin_ancla": {
+        "corte": {
+          "documentos_probados": 9,
+          "tokens": 188,
+          "anclables": 170,
+          "descartadas": 18,
+          "motivos": {
+            "corrida-de-digitos": 18
+          },
+          "solo_por_el_anio": 0,
+          "anclas_distintas": 11,
+          "anclas_identificadoras": 0,
+          "tipo": "FECHA",
+          "fecha": "2026-09-16"
+        },
+        "pago": {
+          "documentos_probados": 9,
+          "tokens": 188,
+          "anclables": 170,
+          "descartadas": 18,
+          "motivos": {
+            "corrida-de-digitos": 18
+          },
+          "solo_por_el_anio": 0,
+          "anclas_distintas": 11,
+          "anclas_identificadoras": 0,
+          "tipo": "FECHA",
+          "fecha": "2026-09-16"
+        }
+      }
+    },
+    "santander": {
+      "reglas": [
+        {
+          "campo": "tasa",
+          "ancla": "no generar intereses? a sin iva",
+          "relacion": "misma-fila-derecha",
+          "tipo": "PORCENTAJE",
+          "aprendida_de": {
+            "pagina": 2
+          }
+        }
+      ]
+    },
+    "bbva": {
+      "reglas": [
+        {
+          "campo": "tasa",
+          "ancla": "sin iva",
+          "relacion": "misma-fila-derecha",
+          "tipo": "PORCENTAJE",
+          "aprendida_de": {
+            "pagina": 2
+          }
+        }
+      ]
+    },
+    "hsbc": {
+      "reglas": [
+        {
+          "campo": "tasa",
+          "ancla": "intereses a sin iva",
+          "relacion": "misma-fila-derecha",
+          "tipo": "PORCENTAJE",
+          "aprendida_de": {
+            "pagina": 2
+          }
+        }
+      ]
+    }
+  }
+}

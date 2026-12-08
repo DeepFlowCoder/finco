@@ -1,0 +1,57 @@
+# Lo comparten los programas de finco.app (`servidor`, `apagar`): ponen el entorno del paquete y,
+# la primera vez o cuando el paquete trae otra versión, copian el código a la carpeta de uso.
+# Se lee con `.`; antes de leerlo el programa fija PAQUETE (la carpeta finco.app).
+#
+# EL PAQUETE NUNCA SE ESCRIBE (lección de HUNT-77): una app arrastrada a Aplicaciones puede estar en un
+# volumen de sólo lectura o quedar firmada, y escribir dentro la invalida. Todo lo que cambia (el libro,
+# los estados, las sesiones, el caché de fuentes) vive en la carpeta de uso. El libro tiene que estar
+# dentro del árbol del código que corre (scripts/lib/confinamiento.mjs): por eso el código se copia
+# allí y se corre desde allí, no desde el paquete.
+RES="$PAQUETE/Contents/Resources"
+USO="${FINCO_CARPETA:-$HOME/finco}"
+MARCA="$USO/.finco-instalado"
+
+# Sólo lo que trae el paquete y el sistema: ni Homebrew ni nada que la persona tenga instalado.
+export PATH="$RES/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export TESSDATA_PREFIX="$RES/tessdata"
+export FC_VISION_BIN="$RES/bin/vision-ocr"
+export FONTCONFIG_FILE="$USO/.finco-fuentes/fonts.conf"
+
+# Devuelve 0 con la carpeta de uso lista; si no, dice por qué en la salida de error.
+preparar_uso() {
+  [ -d "$RES/codigo" ] && [ -f "$RES/version" ] || { echo "finco.app está incompleto: falta el código del paquete." >&2; return 1; }
+  VERSION="$(cat "$RES/version")"
+  mkdir -p "$USO" 2>/dev/null || { echo "no pude crear la carpeta de uso: $USO" >&2; return 1; }
+
+  if [ ! -f "$MARCA" ] || [ "$(sed -n 1p "$MARCA")" != "$VERSION" ] || [ ! -d "$USO/scripts" ]; then
+    NUEVO="$USO/.nuevo-$$"
+    rm -rf "$NUEVO"
+    mkdir "$NUEVO" && cp -R "$RES/codigo/." "$NUEVO/" || { rm -rf "$NUEVO"; echo "no pude copiar el código a $USO" >&2; return 1; }
+    ENVIADO="$(shasum -a 256 "$NUEVO/perfiles.json" | cut -d' ' -f1)"
+    HUELLA="$ENVIADO"
+    # Lo que la persona le enseñó a perfiles.json se conserva: sólo se reemplaza si sigue siendo el de la versión anterior.
+    if [ -f "$MARCA" ] && [ -f "$USO/perfiles.json" ]; then
+      ANTERIOR="$(sed -n 2p "$MARCA")"
+      if [ "$(shasum -a 256 "$USO/perfiles.json" | cut -d' ' -f1)" != "$ANTERIOR" ]; then
+        cp "$USO/perfiles.json" "$NUEVO/perfiles.json"
+        HUELLA="$ANTERIOR"
+      fi
+    fi
+    # data/, config/, output/ y lo demás de la persona no se tocan: sólo se cambian estas raíces de código.
+    for r in scripts db ops onboarding; do
+      rm -rf "$USO/$r"
+      mv "$NUEVO/$r" "$USO/$r" || { echo "no pude poner $r en $USO" >&2; return 1; }
+    done
+    mv -f "$NUEVO/perfiles.json" "$USO/perfiles.json"
+    mv -f "$NUEVO/taxonomy.json" "$USO/taxonomy.json"
+    rm -rf "$NUEVO"
+    printf '%s\n%s\n' "$VERSION" "$HUELLA" > "$MARCA"
+  fi
+
+  # Donde la persona deja sus estados de cuenta; sin la carpeta, «Tu registro» avisa que no pudo leerlos.
+  mkdir -p "$USO/data/estados_cuenta"
+  # El caché de fuentes de poppler va a la carpeta de uso: el paquete no se escribe.
+  mkdir -p "$USO/.finco-fuentes"
+  sed "s#@CACHE@#$USO/.finco-fuentes/cache#" "$RES/fonts.conf" > "$USO/.finco-fuentes/fonts.conf"
+  cd "$USO" || return 1
+}

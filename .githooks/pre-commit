@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# .githooks/pre-commit — gate de privacidad de finanzas-control.
+# Escanea SOLO las líneas añadidas del stage (forward-only). Bloquea el commit
+# si aparece PII financiera MX o una credencial. Salida leak-safe (categoría +
+# archivo + línea, nunca el valor). Activar con: git config --local core.hooksPath .githooks
+set -euo pipefail
+repo_root="$(git rev-parse --show-toplevel)"
+node "$repo_root/scripts/privacy-gate.mjs" --staged

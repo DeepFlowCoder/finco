@@ -1,0 +1,54 @@
+{
+  "hoy": "2031-04-10",
+  "cobertura": { "nivel": "completa", "exigibles": 2, "cargados": 2 },
+  "tax": {
+    "sin_categoria": "sin-categoria",
+    "categorias": [
+      { "id": "gasto.restaurantes", "tipo": "gasto", "recurrente": true, "necesidad": "discrecional" },
+      { "id": "gasto.vivienda", "tipo": "gasto", "recurrente": true, "necesidad": "necesario" },
+      { "id": "mecanica.pago-deuda", "tipo": "mecanica", "recurrente": true }
+    ]
+  },
+  "tarjetas": [
+    { "etiqueta": "alias-sintetico-alpha", "saldo_centavos": 120000, "limite_centavos": 300000, "tasa": "24", "corte": 15, "pago": 28, "prioritaria": 0 }
+  ],
+  "prestamos": [
+    { "etiqueta": "alias-sintetico-beta", "monto_centavos": 80000, "plazo": "12", "tasa": "0", "prioritaria": 0 }
+  ],
+  "cuentas": [],
+  "gastosFijos": [],
+  "eventos": [],
+  "ingresos": [],
+  "prestaciones": [],
+  "verificaciones": [
+    { "entidad": "tarjeta", "etiqueta": "alias-sintetico-alpha", "campo": "saldo", "fuente": "estado-de-cuenta", "verificado_en": "2031-04-01" },
+    { "entidad": "tarjeta", "etiqueta": "alias-sintetico-alpha", "campo": "limite", "fuente": "estado-de-cuenta", "verificado_en": "2031-04-01" },
+    { "entidad": "tarjeta", "etiqueta": "alias-sintetico-alpha", "campo": "tasa", "fuente": "estado-de-cuenta", "verificado_en": "2031-04-01" },
+    { "entidad": "tarjeta", "etiqueta": "alias-sintetico-alpha", "campo": "corte", "fuente": "estado-de-cuenta", "verificado_en": "2031-04-01" },
+    { "entidad": "tarjeta", "etiqueta": "alias-sintetico-alpha", "campo": "pago", "fuente": "estado-de-cuenta", "verificado_en": "2031-04-01" },
+    { "entidad": "prestamo", "etiqueta": "alias-sintetico-beta", "campo": "monto", "fuente": "contrato", "verificado_en": "2031-04-01" },
+    { "entidad": "prestamo", "etiqueta": "alias-sintetico-beta", "campo": "tasa", "fuente": "contrato", "verificado_en": "2031-04-01" }
+  ],
+  "filas": [
+    { "fecha": "2031-02-03", "monto_centavos": -30000, "categoria": "gasto.restaurantes" },
+    { "fecha": "2031-02-05", "monto_centavos": -90000, "categoria": "gasto.vivienda" },
+    { "fecha": "2031-03-03", "monto_centavos": -20000, "categoria": "gasto.restaurantes" },
+    { "fecha": "2031-03-05", "monto_centavos": -90000, "categoria": "gasto.vivienda" }
+  ],
+  "trayectoriaDeuda": [
+    { "fecha": "2031-02-28", "deuda_centavos": 180000, "completo": 1 },
+    { "fecha": "2031-03-31", "deuda_centavos": 200000, "completo": 1 }
+  ],
+  "presupuesto": {
+    "ventana": ["2031-02", "2031-03"],
+    "necesarioTotal": 90000,
+    "libreActual": 25000,
+    "ingreso": { "total": 180000, "completo": true, "filas": [{ "centavos": 180000 }] },
+    "programado": { "programadoNoDescontado": 10000, "prestamosV": [{ "etiqueta": "alias-sintetico-beta", "mensual": 10000, "restantes": 8 }] },
+    "capacidad": [
+      { "nombre": "conservador", "nivel": 100, "tope": 25000, "abono": 55000, "motivo": null },
+      { "nombre": "moderado", "nivel": 60, "tope": 15000, "abono": 65000, "motivo": null },
+      { "nombre": "agresivo", "nivel": 30, "tope": 7500, "abono": 72500, "motivo": null }
+    ]
+  }
+}

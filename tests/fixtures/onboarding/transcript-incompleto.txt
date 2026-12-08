@@ -1,0 +1,5 @@
+# Transcript SINTÉTICO v2 INCOMPLETO — para el ROJO del intake. Valores FICTICIOS.
+# Falta `tarjeta[oro].limite` (subcampo REQUERIDO) y trae un slot desconocido.
+participante[ana].laboral = empleada
+tarjeta[oro].saldo = 15000.00
+slot.inexistente = algo que la guia no define

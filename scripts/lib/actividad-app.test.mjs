@@ -1,0 +1,64 @@
+// tanda: rapida
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { openLedger, migrate, abrirLedgerLectura } from './ledger.mjs';
+import { actividad } from './acciones/actividad.mjs';
+import { manejar } from './app-local/app.mjs';
+import { fileURLToPath } from "node:url";
+const raiz = fileURLToPath(new URL('../../', import.meta.url));
+const csv = 'Fecha,Descripción,Cuenta,Importe\n03 Nov 2026,COMPRA SINTÉTICA,-00001,15.00';
+function preparar() {
+  const dir = mkdtempSync(join(tmpdir(), 'fc-actividad-app-'));
+  const db = join(dir, 'a.sqlite');
+  const l = openLedger(db); migrate(l, join(raiz, 'db/migrations'));
+  l.prepare('INSERT INTO tarjeta (etiqueta, institucion, sesion_id) VALUES (?, ?, ?)').run('Tarjeta sintética', 'banco-sint', 's'); l.close();
+  const allowlist = join(dir, 'cuentas.json');
+  const texto = JSON.stringify({ cuentas: { '-00001': 'banco-sint' } });
+  writeFileSync(allowlist, texto); assert.equal(readFileSync(allowlist, 'utf8'), texto);
+  return { db, allowlist, hoy: '2026-11-10' };
+}
+const filas = (ruta) => { const db = abrirLedgerLectura(ruta); try { return db.prepare('SELECT institucion, fecha, descripcion, monto_centavos FROM actividad_provisional ORDER BY fecha').all(); } finally { db.close(); } };
+test('actividad desde app: rojo primero; preparar no escribe, guardar coincide con CLI y no filtra CSV', async () => {
+  const entrada = preparar();
+  const antes = readFileSync(entrada.db);
+  const plan = await actividad.simular(entrada, { csv });
+  assert.equal(plan.ok, true);
+  assert.deepEqual(readFileSync(entrada.db), antes);
+  assert.equal((await actividad.aplicar(plan, { token: 'b'.repeat(64) })).motivo, 'simulacion-caducada');
+  assert.deepEqual(readFileSync(entrada.db), antes);
+  const acuse = await actividad.aplicar(plan, { token: plan.token });
+  assert.equal(acuse.ok, true);
+  assert.doesNotMatch(JSON.stringify(acuse), /COMPRA|00001|15\.00|centavos/);
+  assert.equal(filas(entrada.db).length, 1);
+  const otra = preparar();
+  const r = spawnSync(process.execPath, ['scripts/actividad-provisional.mjs', '--file', '-', '--db', otra.db, '--allowlist', otra.allowlist, '--hoy', otra.hoy, '--json'], { cwd: raiz, input: csv, encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout + r.stderr, /COMPRA|00001|15\.00/);
+  assert.deepEqual(filas(entrada.db), filas(otra.db));
+  const l = abrirLedgerLectura(entrada.db); assert.equal(l.prepare('SELECT count(*) n FROM transaccion').get().n, 0); l.close();
+});
+test('app muestra formulario y rechaza CSV inválido, alteración de bytes y cambio de libro', async () => {
+  const entrada = preparar();
+  const ctx = { hoy: entrada.hoy, rutas: { db: entrada.db, actividadAllowlist: entrada.allowlist, taxonomia: join(raiz, 'taxonomy.json'), local: join(entrada.db, '../local.json'), store: join(entrada.db, '../store.json'), sesion: join(entrada.db, '../sesion.json') }, apagar() {} };
+  const pedir = (metodo, ruta, cuerpo = {}, consulta = {}) => manejar({ metodo, ruta, cuerpo, consulta, ctx });
+  const vieja = await pedir('GET', '/actividad');
+  assert.equal(vieja.codigo, 303);
+  assert.equal(vieja.cabeceras.location, '/anotar?via=csv');
+  const vista = await pedir('GET', '/anotar', {}, { via: 'csv' }); assert.equal(vista.codigo, 200); assert.match(vista.cuerpo, /textarea/);
+  assert.match(vista.cuerpo, /action="\/anotar\/csv\/simular"/);
+  const sim = await pedir('POST', '/actividad/simular', { csv }); assert.equal(sim.codigo, 200);
+  const nueva = await pedir('POST', '/anotar/csv/simular', { csv });
+  assert.equal(nueva.cuerpo, sim.cuerpo, 'el adaptador antiguo usa exactamente el mismo acto y token');
+  assert.match(sim.cuerpo, /action="\/anotar\/csv\/guardar"/);
+  const token = /name="token" value="([0-9a-f]{64})"/.exec(sim.cuerpo)?.[1]; assert.ok(token);
+  const mala = await pedir('POST', '/actividad/guardar', { csv: csv.replace('15.00', '16.00'), token }); assert.equal(mala.codigo, 409);
+  assert.equal(filas(entrada.db).length, 0);
+  const sinToken = await pedir('POST', '/anotar/csv/guardar', { csv }); assert.equal(sinToken.codigo, 409);
+  const guardada = await pedir('POST', '/actividad/guardar', { csv, token }); assert.equal(guardada.codigo, 200);
+  assert.doesNotMatch(guardada.cuerpo, /COMPRA SINTÉTICA|-00001/);
+  const invalida = await actividad.simular(entrada, { csv: 'no es un export' }); assert.equal(invalida.ok, false);
+});

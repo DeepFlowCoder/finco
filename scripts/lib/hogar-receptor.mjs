@@ -1,0 +1,246 @@
+// Transporte de --hogar en el receptor único. Sin imports de red: el receptor
+// inyecta createServer. Todo detalle se arma por el despacho existente, en RAM.
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
+import { peticionEsLocal } from "./origen-local.mjs";
+import { juzgarPermisoHogar } from "./personas-hogar.mjs";
+import { claseDeRuta, escribePorLaPuerta, EXCEPCIONES_DE_ORIGEN, RUTA_DE_LLAVE, RUTAS_JSON } from "./rutas-hogar.mjs";
+import { crearJuezHogar, leerPersonas, PUERTO_HOGAR } from "./hogar-disco.mjs";
+import { ipDeTailnet, nodoDeWhois, TOPE_WHOIS_MS } from "./tablero-siempre.mjs";
+import { leerBytesPrivados } from "./sesiones-disco.mjs";
+import { archivoSeguro } from "./version-restaurar.mjs";
+import { crearPunto, listarPuntos } from "./restauracion-disco.mjs";
+import { hoyLocal } from "./fecha-local.mjs";
+import { manejar } from "./app-local/app.mjs";
+import { CSP_APP_LOCAL, RUTAS, RUTAS_CSV_ACTIVIDAD } from "./app-local/contrato.mjs";
+import { TOPE_DEL_CUERPO } from "./recepcion-pdf.mjs";
+import { cancelarEjecuciones } from "./verificar-receptor.mjs";
+import { paginaEntradaHogar, caraDelHogar } from "./hogar-pantalla.mjs";
+
+const RAIZ_CODIGO = fileURLToPath(new URL("../../", import.meta.url));
+const fallo = (motivo) => Object.assign(new Error(motivo), { motivo });
+const git = (args) => execFileSync("git", args, { cwd: RAIZ_CODIGO, encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] }).trim();
+
+// El registro de V3 acredita el acto del capitán; el tag anotado y HEAD deben
+// coincidir. Ninguna bandera/variable del receptor salta esta comprobación.
+export function exigirVersionHogar(raizDatos) {
+  archivoSeguro(raizDatos, "version-instalada.json");
+  let e;
+  try { e = JSON.parse(leerBytesPrivados(join(raizDatos, "version-instalada.json"))); }
+  catch { throw fallo("hogar-sin-version-aprobada"); }
+  const v = e?.actual?.version;
+  if (e?.formato !== 1 || e.fase !== "instalada" || !/^v\d+\.\d+(?:\.\d+)?$/.test(v ?? "")
+    || !/^[a-f0-9]{40}$/.test(e.actual.commit)) throw fallo("hogar-sin-version-aprobada");
+  try {
+    if (git(["cat-file", "-t", `refs/tags/${v}`]) !== "tag"
+      || git(["rev-parse", "HEAD"]) !== e.actual.commit
+      || git(["rev-parse", `refs/tags/${v}^{commit}`]) !== e.actual.commit
+      || git(["status", "--porcelain", "--untracked-files=all"])) throw fallo("hogar-version-difiere");
+  } catch { throw fallo("hogar-version-difiere"); }
+}
+
+// El hogar repite whois en cada petición con sesión: un tope corto negaba con `nodo-desconocido` el
+// emparejamiento (sin gastar el código) y cualquier petición. Por eso comparte el tope de tablero-siempre.mjs.
+export function quienEsHogar(ip) {
+  if (ipDeTailnet(ip) === null) return null;
+  try {
+    const texto = execFileSync("tailscale", ["whois", "--json", ip], { encoding: "utf8", timeout: TOPE_WHOIS_MS, stdio: ["ignore", "pipe", "ignore"] });
+    const j = JSON.parse(texto), nodo = nodoDeWhois(texto);
+    return nodo && !j.Node?.Tags?.length ? { ...nodo, login: j.UserProfile?.LoginName } : null;
+  } catch { return null; }
+}
+
+export function configuracionHogar(args) {
+  const admitidas = new Set(["hogar", "puerto", "tailnet-host", "hogar-dir", "db", "store", "raiz", "taxonomia", "local", "reclasificaciones", "sesion", "aplicado", "etiquetas", "bitacora", "estados", "perfiles"]);
+  if (Object.keys(args).some((k) => !admitidas.has(k) || args[k] === undefined)) throw fallo("hogar-bandera-incompatible");
+  if ((args.db == null) !== (args.store == null)) throw fallo("hogar-db-store-imparejos");
+  const puerto = Number(args.puerto ?? PUERTO_HOGAR);
+  const nombre = args["tailnet-host"];
+  if (puerto !== PUERTO_HOGAR || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(nombre ?? "")) throw fallo("hogar-canal-invalido");
+  const raiz = resolve(args.raiz ?? RAIZ_CODIGO), datos = join(raiz, "data");
+  const rutas = { db: args.db ?? join(datos, "base_datos/ledger.sqlite"), sesiones: args.store ?? join(datos, "onboarding/sesiones.jsonl"),
+    local: args.local ?? join(datos, "categorizacion-local.json"), store: args.reclasificaciones ?? join(datos, "reclasificaciones.json"),
+    sesion: args.sesion ?? join(datos, "categorizacion-grupos.json"), aplicado: args.aplicado ?? join(datos, "categorizacion-aplicado.json"),
+    etiquetas: args.etiquetas ?? join(datos, "etiquetas.json"),
+    taxonomia: args.taxonomia ?? join(RAIZ_CODIGO, "taxonomy.json"), estados: args.estados ?? join(datos, "estados_cuenta"), perfiles: args.perfiles ?? null };
+  // El punto diario debe cubrir exactamente los recursos que luego escribe la app.
+  const restaurables = { db: "base_datos/ledger.sqlite", sesiones: "onboarding/sesiones.jsonl", local: "categorizacion-local.json", store: "reclasificaciones.json", sesion: "categorizacion-grupos.json", aplicado: "categorizacion-aplicado.json", etiquetas: "etiquetas.json" };
+  if (Object.entries(restaurables).some(([k, v]) => resolve(rutas[k]) !== join(datos, v))) throw fallo("hogar-rutas-fuera-del-punto");
+  return { puerto, nombre, raiz, datos, rutas, dir: args["hogar-dir"] ?? join(datos, "hogar"), bitacora: args.bitacora };
+}
+
+const JSON_UTF8 = "application/json; charset=utf-8";
+const LLAVE_EN_CABECERA = /^Bearer ([A-Za-z0-9_-]{20,64})$/;
+
+/**
+ * El cuerpo de una petición según su tipo: un formulario siempre; JSON sólo en las rutas del atajo (`RUTAS_JSON`).
+ * Cualquier otro tipo con cuerpo es 415, y un JSON que no es un objeto, 400. `formato` viaja al manejador:
+ * la excepción de Origin del atajo sólo vale con `json`.
+ */
+export function leerCuerpoHogar({ metodo, ruta, tipo, crudo }) {
+  const json = /^application\/json(?:;|$)/i.test(tipo ?? "");
+  if (json && RUTAS_JSON.includes(`${metodo} ${ruta}`)) {
+    if (!crudo) return { ok: true, cuerpo: {}, formato: "json" };
+    let v;
+    try { v = JSON.parse(crudo); } catch { return { ok: false, codigo: 400 }; }
+    return v && typeof v === "object" && !Array.isArray(v) ? { ok: true, cuerpo: v, formato: "json" } : { ok: false, codigo: 400 };
+  }
+  if (crudo && !/^application\/x-www-form-urlencoded(?:;|$)/i.test(tipo ?? "")) return { ok: false, codigo: 415 };
+  return { ok: true, cuerpo: Object.fromEntries(new URLSearchParams(crudo)), formato: "form" };
+}
+
+const copiaPdf = (metodo, ruta) => metodo === "POST" && ruta === RUTAS.estadosRecibirGuardar;
+
+export function crearManejadorHogar({ config, apagar, despachar = manejar, quienEs = quienEsHogar, version = exigirVersionHogar, reloj = () => new Date() }) {
+  const juez = crearJuezHogar({ dir: config.dir, quienEs, reloj });
+  // Antes de CUALQUIER escritura del hogar: versión aprobada y, para la pareja, el punto diario de restauración.
+  const prepararEscritura = async (permiso) => {
+    version(config.datos);
+    if (permiso.persona.persona === "pareja") {
+      const hoy = hoyLocal(reloj());
+      if (!listarPuntos({ raizDatos: config.datos }).some((p) => p.ok && p.motivo === "diario" && hoyLocal(new Date(p.creado_en)) === hoy)) {
+        await crearPunto({ raizDatos: config.datos, motivo: "diario", ahora: reloj() });
+      }
+    }
+  };
+  return async ({ metodo, ruta, consulta = {}, cuerpo = {}, archivos = null, cabeceras = {}, remoto, formato = "form", soloJuicio = false }) => {
+    // El atajo habla JSON y lleva su credencial en `Authorization`: sus negativas también son JSON.
+    const clave = `${metodo} ${ruta}`;
+    const presentaLlave = cabeceras.authorization !== undefined;
+    const negar = (motivo, codigo = 403) => (formato === "json" || presentaLlave
+      ? { codigo, tipo: JSON_UTF8, cuerpo: JSON.stringify({ estado: "negado", motivo }), motivo }
+      : { codigo, cuerpo: paginaEntradaHogar(motivo), motivo });
+    // Las marcas sólo se aceptan desde el proxy loopback y su Host FIJO. Un
+    // proceso malicioso del mismo usuario está fuera de este modelo (H3).
+    if (!["127.0.0.1", "::ffff:127.0.0.1"].includes(remoto)) return negar("proxy-no-local");
+    const host = `${config.nombre}:${config.puerto}`;
+    if (cabeceras.host?.toLowerCase() !== host.toLowerCase()) return negar("host-no-local");
+    const origen = peticionEsLocal({ host: cabeceras.host, origin: cabeceras.origin }, { puerto: config.puerto,
+      nombresPermitidos: [{ esquema: "http", nombre: config.nombre, puerto: config.puerto }] });
+    // La EXCEPCIÓN DE ORIGEN del atajo: sin cabecera, JSON y su credencial (`rutas-hogar.mjs`). Con un `Origin` ajeno no hay excepción.
+    const excepcion = EXCEPCIONES_DE_ORIGEN[clave];
+    const sinOrigenAdmitido = cabeceras.origin === undefined && formato === "json" && (excepcion === "con-codigo" || (excepcion === "con-llave" && presentaLlave));
+    if (!origen.ok || (metodo === "POST" && cabeceras.origin !== `http://${host}` && !sinOrigenAdmitido)) return negar("origen-foraneo");
+    // LA LLAVE ABRE UNA SOLA RUTA: en cualquier otra se niega antes de juzgar identidad o sesión.
+    if (presentaLlave && clave !== RUTA_DE_LLAVE) return negar("llave-fuera-de-ruta");
+    if ((presentaLlave || clave === `POST /atajo/emparejar`) && formato !== "json") return negar("formato-no-admitido", 415);
+    let permiso, personas;
+    try { personas = leerPersonas(config.dir); permiso = juzgarPermisoHogar({ login: cabeceras["tailscale-user-login"], metodo, ruta, cuerpo }, personas); }
+    catch { return negar("lista-personas-invalida"); }
+    if (!permiso.ok) return negar(permiso.motivo);
+    if (permiso.sesion === "enrolar" && metodo === "GET") return { codigo: 200, cuerpo: paginaEntradaHogar(null, consulta.codigo) };
+    // El atajo «Gasto»: ni cookie ni sesión de navegador. Cada petición resuelve el nodo de SU iPhone y exige que sea
+    // de la persona autenticada; la llave se juzga dentro del acto, bajo el candado de sus archivos.
+    if (permiso.sesion === "emparejar-atajo" || (clave === RUTA_DE_LLAVE && presentaLlave)) {
+      const resolver = (ip) => { const n = quienEs(ip); return n?.login === permiso.persona.login ? n : null; };
+      const atajo = { dir: config.dir, persona: permiso.persona.persona, ip: cabeceras["x-forwarded-for"], quienEs: resolver, ahora: reloj() };
+      if (permiso.sesion === "emparejar-atajo") return despachar({ metodo, ruta, consulta, cuerpo, ctx: { rutas: config.rutas, raiz: config.raiz, atajo, via: "hogar" } });
+      const llave = LLAVE_EN_CABECERA.exec(cabeceras.authorization)?.[1];
+      if (!llave) return negar("llave-invalida");
+      try { await prepararEscritura(permiso); } catch (e) { return negar(e.codigo === "escritura-en-curso" ? e.codigo : "hogar-escritura-no-preparada", 409); }
+      // La copia es asíncrona: una degradación a lectura durante ella manda antes de entrar al acto.
+      const vigente = juzgarPermisoHogar({ login: cabeceras["tailscale-user-login"], metodo, ruta, cuerpo }, leerPersonas(config.dir));
+      if (!vigente.ok) return negar(vigente.motivo);
+      return despachar({ metodo, ruta, consulta, cuerpo, ctx: { rutas: config.rutas, raiz: config.raiz, bitacora: config.bitacora, via: "hogar",
+        atajo: { ...atajo, llave, ahora: reloj() } } });
+    }
+    let s;
+    try { s = juez({ persona: permiso.persona, cabeceras, codigo: cuerpo.codigo, entrar: permiso.sesion === "enrolar", salir: permiso.sesion === "salir" }); }
+    catch { return negar("sesiones-no-disponibles"); }
+    if (!s.ok) return negar(s.motivo);
+    if (s.cookie) return { codigo: 303, cuerpo: "", cabeceras: { "set-cookie": s.cookie, location: permiso.sesion === "salir" ? "/entrar" : "/tablero" } };
+    // `soloJuicio`: el servidor pide la identidad ANTES de leer un cuerpo grande; null = puede subir.
+    if (soloJuicio) return null;
+    if (ruta === "/favicon.ico") return { codigo: 204, cuerpo: "" };
+    if (escribePorLaPuerta(metodo, ruta, permiso.clase)) {
+      try {
+        await prepararEscritura(permiso);
+      } catch (e) { return negar(e.codigo === "escritura-en-curso" ? e.codigo : "hogar-escritura-no-preparada", 409); }
+      // La copia es asíncrona: una revocación/degradación durante ella también
+      // manda antes de entrar al acto. No se conserva un permiso en RAM.
+      const vigente = juzgarPermisoHogar({ login: cabeceras["tailscale-user-login"], metodo, ruta, cuerpo }, leerPersonas(config.dir));
+      if (!vigente.ok) return negar(vigente.motivo);
+      const sesionVigente = juez({ persona: vigente.persona, cabeceras });
+      if (!sesionVigente.ok) return negar(sesionVigente.motivo);
+    }
+    // Conectar el atajo desde el iPhone ata la ventana al nodo de ESTA sesión: el juez ya forzó el whois y comprobó que esta IP es ese nodo.
+    const conectar = clave === `POST ${RUTAS.atajoConectar}`
+      ? { nodo: { dir: config.dir, persona: permiso.persona.persona, nodo_id: s.nodo_id, ahora: reloj() }, puerta: `http://${host}` } : {};
+    const r = await despachar({ metodo, ruta, consulta, cuerpo, archivos, ctx: { rutas: config.rutas, raiz: config.raiz, bitacora: config.bitacora,
+      quien: `${permiso.persona.persona}:d-${s.id}`, via: "hogar", apagar, ...conectar } });
+    // P3 (H13): la página se compone con quien mira y con el MISMO juez de esta petición (la lista
+    // vigente que acaba de autorizarla): un botón se ve sólo si el servidor lo dejaría pasar.
+    if (typeof r?.cuerpo !== "string" || !String(r.tipo ?? "text/html").startsWith("text/html")) return r;
+    const login = cabeceras["tailscale-user-login"];
+    const clase = (m, ru, c) => ({ ok: juzgarPermisoHogar({ login, metodo: m, ruta: ru, cuerpo: c }, personas).ok, clase: claseDeRuta(m, ru, c) });
+    return { ...r, cuerpo: caraDelHogar(r.cuerpo, { persona: permiso.persona, clase }) };
+  };
+}
+
+export async function iniciarHogar({ args, crearServidor }) {
+  const config = configuracionHogar(args);
+  // Arranca sólo sobre una versión instalada por el capitán. Las pruebas ponen
+  // git falso primero en PATH, nunca crean tags en el clon compartido.
+  exigirVersionHogar(config.datos);
+  if (!leerPersonas(config.dir).length) throw fallo("hogar-sin-personas");
+  let cerrar;
+  const terminado = new Promise((r) => { cerrar = r; });
+  const apagar = () => { cancelarEjecuciones(); servidor.close(() => cerrar(0)); servidor.closeAllConnections(); };
+  const manejarHogar = crearManejadorHogar({ config, apagar });
+  const servidor = crearServidor((req, res) => {
+    const ruta = (req.url ?? "/").split("?")[0];
+    const responder = (r) => {
+      // Nunca se refleja una ruta/cabecera/cuerpo del solicitante en el registro.
+      console.log(`hogar: ${r.codigo} [${r.motivo ?? "respuesta"}]`);
+      res.writeHead(r.codigo, { "content-type": r.tipo ?? "text/html; charset=utf-8", "cache-control": "no-store",
+        "referrer-policy": "same-origin", "x-content-type-options": "nosniff", "content-security-policy": CSP_APP_LOCAL, ...r.cabeceras });
+      res.end(r.cuerpo);
+      if (r.despues) res.once("finish", r.despues);
+    };
+    const trozos = [];
+    let bytes = 0;
+    // El multipart y su techo existen SÓLO para recibir un PDF; las demás rutas leen 65,536 bytes (3 MB
+    // más 64 KiB las del CSV de actividad) y dan 415 a lo que no es un formulario.
+    const esRecepcion = copiaPdf(req.method, ruta);
+    let limite = esRecepcion ? 65536 : RUTAS_CSV_ACTIVIDAD.includes(ruta) ? 3 * 1024 * 1024 + 65536 : 65536;
+    let negada = false;
+    req.on("data", (t) => { bytes += t.length; if (bytes > limite) req.destroy(); else trozos.push(t); });
+    // El techo grande sólo se abre a quien el juicio de identidad ya dejó pasar: sin esto, cualquier nodo
+    // de la red cargaba hasta TOPE_DEL_CUERPO en memoria antes de su 403. Mientras tanto no se lee nada.
+    // Un cuerpo vacío emite 'end' aun en pausa: por eso 'end' espera este juicio y sólo responde uno.
+    let juicioPrevio = Promise.resolve();
+    if (esRecepcion) {
+      req.pause();
+      juicioPrevio = Promise.resolve(manejarHogar({ metodo: req.method, ruta, cabeceras: req.headers, remoto: req.socket.remoteAddress, soloJuicio: true }))
+        .catch(() => ({ codigo: 500, motivo: "fallo-interno", cuerpo: "No se pudo completar. Vuelve a intentarlo." }))
+        .then((r) => {
+          if (r === null) { limite = TOPE_DEL_CUERPO; req.resume(); return; }
+          negada = true;
+          // Se drena hasta el techo de 65,536 bytes en vez de destruir el socket: cerrar con el cuerpo sin leer
+          // manda un RST y el cliente pierde el 403 (ECONNRESET intermitente bajo carga).
+          responder(r); req.resume();
+        });
+    }
+    req.on("end", async () => {
+      await juicioPrevio;
+      if (negada) return;
+      const pedido = (cuerpo, archivos, formato) => Promise.resolve(manejarHogar({ metodo: req.method, ruta, consulta: Object.fromEntries(new URLSearchParams((req.url ?? "").split("?")[1])),
+        cuerpo, archivos, formato, cabeceras: req.headers, remoto: req.socket.remoteAddress }))
+        .then(responder, () => responder({ codigo: 500, motivo: "fallo-interno", cuerpo: "No se pudo completar. Vuelve a intentarlo." }));
+      if (esRecepcion) {
+        const tipo = req.headers["content-type"] ?? "";
+        if (!/^multipart\/form-data\s*;/i.test(tipo)) return responder({ codigo: 415, cuerpo: "Sólo formularios" });
+        return pedido({}, { tipo, cuerpo: Buffer.concat(trozos), excedido: false });
+      }
+      const crudo = Buffer.concat(trozos).toString("utf8");
+      const c = leerCuerpoHogar({ metodo: req.method, ruta, tipo: req.headers["content-type"], crudo });
+      if (!c.ok) return responder({ codigo: c.codigo, cuerpo: c.codigo === 415 ? "Sólo formularios" : "JSON inválido" });
+      return pedido(c.cuerpo, null, c.formato);
+    });
+  });
+  servidor.on("error", () => cerrar(1));
+  for (const s of ["SIGTERM", "SIGINT"]) process.once(s, apagar);
+  servidor.listen(config.puerto, "127.0.0.1", () => console.log("hogar: receptor encendido; sin reloj de proceso"));
+  return terminado;
+}

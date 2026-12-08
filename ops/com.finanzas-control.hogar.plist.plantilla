@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>@@ETIQUETA@@</string>
+<key>ProgramArguments</key><array><string>/bin/bash</string><string>@@RAIZ@@/scripts/hogar-siempre.sh</string></array>
+<key>WorkingDirectory</key><string>@@RAIZ@@</string>
+<key>EnvironmentVariables</key><dict>@@ENTORNO@@</dict>
+<key>RunAtLoad</key><true/>
+<!-- Un apagado deliberado (exit 0) no debe resucitar por KeepAlive. -->
+<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+<key>ThrottleInterval</key><integer>10</integer>
+<key>StandardOutPath</key><string>@@REGISTRO@@</string>
+<key>StandardErrorPath</key><string>@@REGISTRO@@</string>
+</dict></plist>

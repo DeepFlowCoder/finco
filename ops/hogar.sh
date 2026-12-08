@@ -1,0 +1,132 @@
+#!/bin/bash
+# P2. Sólo el capitán ejecuta esto en su Mac. ACL/invitaciones son manuales.
+set -uo pipefail
+RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+cd "$RAIZ" || exit 2
+BASE="${FC_RAIZ:-$RAIZ}"
+DIR="${FC_HOGAR_DIR:-$BASE/data/hogar}"
+LOG="${FC_HOGAR_LOG:-$RAIZ/_audit/hogar.log}"
+AGENTES="${FC_LAUNCHAGENTS:-$HOME/Library/LaunchAgents}"
+ETIQUETA=com.finanzas-control.hogar
+DOMINIO="gui/$(id -u)"
+PLIST="$AGENTES/$ETIQUETA.plist"
+quien() { lsof -nP -tiTCP:8094 -sTCP:LISTEN 2>/dev/null || true; }
+nuestros() {
+  local p
+  for p in $(quien); do
+    if ps -o command= -p "$p" | grep -Fq -- "$RAIZ/scripts/onboarding-formulario.mjs --hogar"; then echo "$p"; fi
+  done
+}
+# El programa que escucha en el puerto, por su nombre (jamás se mata): sin nombre legible, lo dice.
+# El nombre es el del ejecutable: en Linux `comm` es el del hilo principal, que Node renombra
+# (node-MainThread), así que ahí se lee /proc/<pid>/exe; en la Mac no hay /proc y `comm` ya es la ruta.
+programa_ocupante() {
+  local p n
+  p="$(quien | head -n 1)"
+  n="$([ -n "$p" ] && { readlink "/proc/$p/exe" 2>/dev/null || ps -o comm= -p "$p" 2>/dev/null; } | sed 's#.*/##')"
+  if [ -n "$n" ]; then echo "$n (proceso $p)"; else echo 'otro programa que no pude nombrar'; fi
+}
+cargado() { launchctl print "$DOMINIO/$ETIQUETA" >/dev/null 2>&1; }
+serve_estado() {
+  local j
+  j="$(tailscale serve status --json 2>/dev/null)" || { printf '?\t-\t?\n'; return; }
+  printf '%s' "$j" | node scripts/tablero-telefono.mjs serve --puerto 8094
+}
+apagar() {
+  local i fallo=0 p
+  if cargado; then launchctl bootout "$DOMINIO/$ETIQUETA" >/dev/null 2>&1 || fallo=1; fi
+  p="$(nuestros)"
+  [ -z "$p" ] || kill -TERM $p 2>/dev/null
+  for i in $(seq 1 100); do [ -z "$(nuestros)" ] && break; sleep .1; done
+  [ -z "$(quien)" ] || { echo 'hogar: alguien sigue escuchando; no se mata un proceso ajeno'; fallo=1; }
+  if [ "$(serve_estado | cut -f1)" = si ]; then
+    echo 'hogar: regla residual; se retira y se declara alarma'
+    tailscale serve --http=8094 off >/dev/null 2>&1 || true
+    fallo=1
+  fi
+  [ "$(serve_estado | cut -f1)" = no ] || fallo=1
+  [ "$fallo" = 0 ] && echo 'hogar: apagado comprobado; sin listener ni publicación'
+  return "$fallo"
+}
+case "${1:-}" in
+  instalar)
+    [ "$#" = 1 ] || exit 2
+    # Cada negativa se dice en palabras: «Aparatos» muestra estas líneas tal cual a quien no usa la terminal.
+    ERR="$(node scripts/hogar.mjs comprobar --dir "$DIR" --datos "$BASE/data" 2>&1 >/dev/null)" || {
+      case "$ERR" in
+        *hogar-sin-version-aprobada*|*hogar-version-difiere*) echo 'hogar: la versión instalada no está aprobada o esta carpeta cambió; no se instala' ;;
+        *) echo 'hogar: la lista de personas del hogar falta o no es legible; no se instala' ;;
+      esac
+      exit 1
+    }
+    # Tailscale se comprueba ANTES de tocar launchd: descargar la puerta y negarse después la dejaba apagada,
+    # y launchd ya no la reintenta cuando Tailscale vuelve.
+    tailscale status --json 2>/dev/null | node scripts/tablero-telefono.mjs tailnet >/dev/null 2>&1 \
+      || { echo 'hogar: Tailscale no está conectado en esta Mac: ábrelo y conéctalo'; exit 1; }
+    if cargado; then
+      [ -n "$(nuestros)" ] && [ "$(serve_estado)" = $'si\tsi\tno' ] && { echo 'hogar: ya instalado'; exit 0; }
+      [ -z "$(nuestros)" ] || { echo 'hogar: cargado pero sin servicio sano; revisa estado y apaga antes de instalar'; exit 1; }
+      # Cargado sin receptor: launchd no la relanza (salió con éxito) o no logra arrancarla. Es el paso
+      # que «Aparatos» nombra para encenderla, así que la descarga aquí y sigue con los guards de siempre.
+      echo 'hogar: cargado sin receptor; se descarga para volver a instalar'
+      launchctl bootout "$DOMINIO/$ETIQUETA" >/dev/null 2>&1
+      for _ in $(seq 1 100); do cargado || break; sleep .1; done
+      ! cargado || { echo 'hogar: no se pudo descargar; no se instala'; exit 1; }
+    fi
+    [ -z "$(quien)" ] || { echo "hogar: el puerto 8094 lo ocupa $(programa_ocupante); no se instala ni se cierra por ti"; exit 1; }
+    # Con el puerto libre, la regla propia (sólo hacia 127.0.0.1:8094, sin Funnel) la retira el envoltorio al arrancar.
+    case "$(serve_estado)" in
+      $'no\t-\tno'|$'si\tsi\tno') ;;
+      $'?'*) echo 'hogar: no pude leer las reglas de Serve de Tailscale; no se instala'; exit 1 ;;
+      *) echo 'hogar: Serve ya tiene una regla ajena a finco (u otro puerto o con Funnel); no se pisa y no se instala'; exit 1 ;;
+    esac
+    for c in node tailscale caffeinate lsof; do command -v "$c" >/dev/null || exit 1; done
+    mkdir -p "$AGENTES" "$(dirname "$LOG")"
+    # Captura los binarios efectivos, incluidos stubs, sin depender del shell de launchd.
+    PATH_SERVICIO="$PATH"
+    node scripts/hogar.mjs plist --dir "$DIR" --datos "$BASE/data" --raiz "$RAIZ" --registro "$LOG" --path "$PATH_SERVICIO" > "$PLIST.tmp" || exit 1
+    mv "$PLIST.tmp" "$PLIST"
+    launchctl bootstrap "$DOMINIO" "$PLIST" || exit 1
+    LISTO=0
+    for _ in $(seq 1 200); do
+      if [ -n "$(nuestros)" ] && [ "$(serve_estado)" = $'si\tsi\tno' ]; then LISTO=1; break; fi
+      sleep .1
+    done
+    if [ "$LISTO" != 1 ]; then apagar; echo 'hogar: no arrancó; revisa el registro'; exit 1; fi
+    echo 'hogar: instalado; corriente y sesión iniciada mantienen la disponibilidad'
+    ;;
+  enrolar)
+    [ "$#" = 2 ] || exit 2
+    [ -n "$(nuestros)" ] || { echo 'hogar: instala primero'; exit 1; }
+    node scripts/hogar.mjs enrolar "$2" --dir "$DIR"
+    ;;
+  sesiones|revocar|persona|rol|retirar-persona)
+    node scripts/hogar.mjs "$@" --dir "$DIR"
+    ;;
+  estado)
+    [ "$#" = 1 ] || exit 2
+    ALARMA=0
+    if cargado; then echo 'launchd: cargado'; else echo 'launchd: no cargado'; fi
+    if [ -n "$(nuestros)" ]; then
+      echo 'receptor: encendido'
+      [ "$(serve_estado)" = $'si\tsi\tno' ] || ALARMA=1
+    elif [ -n "$(quien)" ]; then echo 'receptor: puerto ajeno'; ALARMA=1
+    else
+      echo 'receptor: apagado'
+      [ "$(serve_estado)" = $'no\t-\tno' ] || ALARMA=1
+    fi
+    node scripts/hogar.mjs comprobar --dir "$DIR" --datos "$BASE/data" || ALARMA=1
+    node scripts/hogar.mjs sesiones --dir "$DIR" || ALARMA=1
+    exit "$ALARMA"
+    ;;
+  apagar) [ "$#" = 1 ] || exit 2; apagar ;;
+  desinstalar)
+    [ "$#" = 1 ] || exit 2
+    apagar || exit 1
+    node scripts/hogar.mjs revocar todo --dir "$DIR" || exit 1
+    rm -f "$PLIST" "$DIR/titular/enrolar" "$DIR/pareja/enrolar"
+    [ ! -e "$PLIST" ] || exit 1
+    echo 'hogar: desinstalado y sesiones revocadas; datos conservados'
+    ;;
+  *) echo 'uso: sh ops/hogar.sh instalar|enrolar <persona>|sesiones|revocar <n|todo>|estado|apagar|desinstalar'; exit 2 ;;
+esac

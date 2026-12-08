@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- FIXTURE SINTETICO BBVA: comercios, fechas, folios y montos INVENTADOS. Ningun dato real,
+     ningun numero copiado de ningun documento del capitan.
+
+     QUE FIJA (SPEC-F2§D1, recibo 0136). Es el hermano de `estado-bbva-seccion-tras-el-pie`, con
+     la seccion de aclaraciones dibujada con SU GEOMETRIA MEDIDA: el informe
+     `finanzas-bbva-mapa-columnas` derivo las columnas de esa tabla de su propio encabezado, y son
+     SEIS, en tres renglones de cabecera:
+
+       col0 x∈[43,86]    FECHA DE OPERACION
+       col1 x∈[126,180]  FECHA DE RECEPCION DEL REPORTE
+       col2 x∈[218,305]  DESCRIPCION DEL CARGO
+       col3 x∈[355,385]  ESTATUS
+       col4 x∈[428,493]  FOLIO DEL REPORTE
+       col5 x∈[539,564]  MONTO
+
+     LOS TRES HECHOS DE FORMA QUE CARGAN EL PESO, y por eso se copian tal cual:
+
+       · EL GUION NO ES UN SIGNO: ES EL GUION DEL FOLIO. Cae DENTRO de col4, a 3 pt de los
+         digitos del folio y a 52 pt del MONTO — el mismo hueco tipografico que en la tabla
+         REGULAR pega el signo AL IMPORTE, aqui pega el guion A LOS DIGITOS. El banco lo declara
+         en sus notas: el folio son «dos numeraciones separadas por un guion». El lector del
+         detalle busca el signo en el PENULTIMO TOKEN, asi que sin limite de detalle este renglon
+         entra como ABONO sin que nadie haya leido un signo: coincidencia de ORDEN DE TOKEN.
+       · NO HAY COLUMNA DE SIGNO. Entre col4 y col5 no hay ni una palabra de encabezado: el hueco
+         x∈[494,538] esta vacio a proposito, como en los tres estados medidos.
+       · EL FOLIO OCUPA DOS RENGLONES (10 digitos, guion, 10 digitos) y el ESTATUS tambien
+         (`CONCLUIDA,` / `IMPROCEDENTE`). La segunda linea NO es un movimiento —sin fecha y sin
+         importe— asi que la seccion aporta UN solo renglon al cajon, no dos.
+
+     LOS DIGITOS DEL FOLIO SON UN DIGITO REPETIDO (`1111111111` / `2222222222`), Y ES A PROPOSITO.
+     Diez digitos seguidos son EXACTAMENTE la forma que `privacy-gate` reconoce como `account`, y
+     el gate tiene razon: no puede saber que estos son de mentira. La unica exencion que existe
+     mira el TOKEN (`isPlaceholder`: un caracter repetido 6+ veces), asi que un folio obviamente
+     falso pasa y el recognizer NO se afloja — es la misma leccion que los ids de corrida de
+     Actions en el recibo 0124. La GEOMETRIA, que es lo que este fixture fija, queda intacta: diez
+     digitos ocupan lo mismo sean cuales sean.
+
+     El resto del estado es el fixture sano: `TOTAL CARGOS` / `TOTAL ABONOS` valen 150 / 50, asi
+     que el mes CUADRA exacto si y solo si el renglon de aclaraciones NO entra al detalle. -->
+<html>
+<body>
+  <page width="612.000000" height="792.000000">
+    <word xMin="24.000000" yMin="300.000000" xMax="40.000000" yMax="309.000000">Adeudo</word>
+    <word xMin="46.000000" yMin="300.000000" xMax="56.000000" yMax="309.000000">del</word>
+    <word xMin="62.000000" yMin="300.000000" xMax="92.000000" yMax="309.000000">periodo</word>
+    <word xMin="98.000000" yMin="300.000000" xMax="122.000000" yMax="309.000000">anterior</word>
+    <word xMin="196.000000" yMin="300.000000" xMax="221.000000" yMax="309.000000">1,000.00</word>
+    <word xMin="24.000000" yMin="314.000000" xMax="52.000000" yMax="323.000000">Cargos</word>
+    <word xMin="58.000000" yMin="314.000000" xMax="63.000000" yMax="323.000000">y</word>
+    <word xMin="69.000000" yMin="314.000000" xMax="102.000000" yMax="323.000000">compras</word>
+    <word xMin="108.000000" yMin="314.000000" xMax="120.000000" yMax="323.000000">no</word>
+    <word xMin="126.000000" yMin="314.000000" xMax="131.000000" yMax="323.000000">a</word>
+    <word xMin="137.000000" yMin="314.000000" xMax="162.000000" yMax="323.000000">meses</word>
+    <word xMin="196.000000" yMin="314.000000" xMax="221.000000" yMax="323.000000">100.00</word>
+    <word xMin="24.000000" yMin="328.000000" xMax="52.000000" yMax="337.000000">Cargos</word>
+    <word xMin="58.000000" yMin="328.000000" xMax="91.000000" yMax="337.000000">compras</word>
+    <word xMin="97.000000" yMin="328.000000" xMax="102.000000" yMax="337.000000">a</word>
+    <word xMin="108.000000" yMin="328.000000" xMax="133.000000" yMax="337.000000">meses</word>
+    <word xMin="139.000000" yMin="328.000000" xMax="176.000000" yMax="337.000000">(capital)</word>
+    <word xMin="196.000000" yMin="328.000000" xMax="221.000000" yMax="337.000000">50.00</word>
+    <word xMin="24.000000" yMin="356.000000" xMax="48.000000" yMax="365.000000">Pagos</word>
+    <word xMin="54.000000" yMin="356.000000" xMax="59.000000" yMax="365.000000">y</word>
+    <word xMin="65.000000" yMin="356.000000" xMax="95.000000" yMax="365.000000">abonos</word>
+    <word xMin="196.000000" yMin="356.000000" xMax="221.000000" yMax="365.000000">50.00</word>
+    <word xMin="323.000000" yMin="374.000000" xMax="344.000000" yMax="383.000000">Saldo</word>
+    <word xMin="349.000000" yMin="374.000000" xMax="377.000000" yMax="383.000000">cargos</word>
+    <word xMin="544.000000" yMin="374.000000" xMax="569.000000" yMax="383.000000">1,100.00</word>
+    <word xMin="323.000000" yMin="388.000000" xMax="344.000000" yMax="397.000000">Saldo</word>
+    <word xMin="349.000000" yMin="388.000000" xMax="376.000000" yMax="397.000000">deudor</word>
+    <word xMin="381.000000" yMin="388.000000" xMax="400.000000" yMax="397.000000">total:</word>
+    <word xMin="405.000000" yMin="388.000000" xMax="410.000000" yMax="397.000000">1</word>
+    <word xMin="544.000000" yMin="388.000000" xMax="569.000000" yMax="397.000000">1,100.00</word>
+  </page>
+  <page width="612.000000" height="792.000000">
+    <word xMin="38.000000" yMin="100.000000" xMax="72.000000" yMax="109.000000">15-ENE-2026</word>
+    <word xMin="125.000000" yMin="100.900000" xMax="159.000000" yMax="109.900000">15-ENE-2026</word>
+    <word xMin="203.000000" yMin="100.000000" xMax="233.000000" yMax="109.000000">TIENDA</word>
+    <word xMin="241.000000" yMin="100.000000" xMax="286.000000" yMax="109.000000">SINTETICA</word>
+    <word xMin="516.000000" yMin="100.000000" xMax="521.000000" yMax="109.000000">+</word>
+    <word xMin="524.000000" yMin="100.000000" xMax="549.000000" yMax="109.000000">100.00</word>
+    <word xMin="38.000000" yMin="114.000000" xMax="72.000000" yMax="123.000000">18-ENE-2026</word>
+    <word xMin="125.000000" yMin="114.900000" xMax="159.000000" yMax="123.900000">18-ENE-2026</word>
+    <word xMin="203.000000" yMin="114.000000" xMax="243.000000" yMax="123.000000">SERVICIO</word>
+    <word xMin="251.000000" yMin="114.000000" xMax="296.000000" yMax="123.000000">FICTICIO</word>
+    <word xMin="516.000000" yMin="114.000000" xMax="521.000000" yMax="123.000000">+</word>
+    <word xMin="524.000000" yMin="114.000000" xMax="549.000000" yMax="123.000000">50.00</word>
+    <word xMin="38.000000" yMin="128.000000" xMax="72.000000" yMax="137.000000">20-ENE-2026</word>
+    <word xMin="125.000000" yMin="128.900000" xMax="159.000000" yMax="137.900000">20-ENE-2026</word>
+    <word xMin="203.000000" yMin="128.000000" xMax="223.000000" yMax="137.000000">PAGO</word>
+    <word xMin="231.000000" yMin="128.000000" xMax="271.000000" yMax="137.000000">RECIBIDO</word>
+    <word xMin="516.000000" yMin="128.000000" xMax="521.000000" yMax="137.000000">-</word>
+    <word xMin="524.000000" yMin="128.000000" xMax="549.000000" yMax="137.000000">50.00</word>
+    <word xMin="24.000000" yMin="160.000000" xMax="45.000000" yMax="169.000000">TOTAL</word>
+    <word xMin="51.000000" yMin="160.000000" xMax="78.000000" yMax="169.000000">CARGOS</word>
+    <word xMin="524.000000" yMin="160.000000" xMax="549.000000" yMax="169.000000">150.00</word>
+    <word xMin="24.000000" yMin="174.000000" xMax="45.000000" yMax="183.000000">TOTAL</word>
+    <word xMin="51.000000" yMin="174.000000" xMax="78.000000" yMax="183.000000">ABONOS</word>
+    <word xMin="524.000000" yMin="174.000000" xMax="549.000000" yMax="183.000000">-$50.00</word>
+    <!-- ── de aqui para abajo, OTRA TABLA: el pie de arriba ya cerro la suya ───────────── -->
+    <word xMin="24.000000" yMin="200.000000" xMax="52.000000" yMax="209.000000">CARGOS</word>
+    <word xMin="58.000000" yMin="200.000000" xMax="70.000000" yMax="209.000000">NO</word>
+    <word xMin="76.000000" yMin="200.000000" xMax="140.000000" yMax="209.000000">RECONOCIDOS</word>
+    <!-- encabezado, renglon 1 de 3 -->
+    <word xMin="44.000000" yMin="212.000000" xMax="70.000000" yMax="220.000000">FECHA</word>
+    <word xMin="74.000000" yMin="212.000000" xMax="86.000000" yMax="220.000000">DE</word>
+    <word xMin="134.000000" yMin="212.000000" xMax="160.000000" yMax="220.000000">FECHA</word>
+    <word xMin="164.000000" yMin="212.000000" xMax="176.000000" yMax="220.000000">DE</word>
+    <!-- encabezado, renglon 2 de 3 -->
+    <word xMin="126.000000" yMin="218.000000" xMax="166.000000" yMax="226.000000">RECEPCION</word>
+    <word xMin="168.000000" yMin="218.000000" xMax="180.000000" yMax="226.000000">DEL</word>
+    <word xMin="218.000000" yMin="218.000000" xMax="264.000000" yMax="226.000000">DESCRIPCION</word>
+    <word xMin="268.000000" yMin="218.000000" xMax="280.000000" yMax="226.000000">DEL</word>
+    <word xMin="282.000000" yMin="218.000000" xMax="305.000000" yMax="226.000000">CARGO</word>
+    <word xMin="355.000000" yMin="218.000000" xMax="385.000000" yMax="226.000000">ESTATUS</word>
+    <word xMin="428.000000" yMin="218.000000" xMax="448.000000" yMax="226.000000">FOLIO</word>
+    <word xMin="450.000000" yMin="218.000000" xMax="462.000000" yMax="226.000000">DEL</word>
+    <word xMin="465.000000" yMin="218.000000" xMax="493.000000" yMax="226.000000">REPORTE</word>
+    <word xMin="539.000000" yMin="218.000000" xMax="564.000000" yMax="226.000000">MONTO</word>
+    <!-- encabezado, renglon 3 de 3 (las dos columnas de fecha bajan su segunda palabra) -->
+    <word xMin="43.000000" yMin="224.000000" xMax="82.000000" yMax="232.000000">OPERACION</word>
+    <word xMin="139.000000" yMin="230.000000" xMax="175.000000" yMax="238.000000">REPORTE</word>
+    <!-- el renglon de datos: su MONTO en col5, y el guion del folio DENTRO de col4 -->
+    <word xMin="38.000000" yMin="246.000000" xMax="86.000000" yMax="255.000000">22-ENE-2026</word>
+    <word xMin="128.000000" yMin="246.000000" xMax="178.000000" yMax="255.000000">05-FEB-2026</word>
+    <word xMin="222.000000" yMin="246.000000" xMax="262.000000" yMax="255.000000">ACLARACION</word>
+    <word xMin="266.000000" yMin="246.000000" xMax="300.000000" yMax="255.000000">SINTETICA</word>
+    <word xMin="349.000000" yMin="246.000000" xMax="392.000000" yMax="255.000000">CONCLUIDA,</word>
+    <word xMin="433.000000" yMin="246.000000" xMax="483.000000" yMax="255.000000">1111111111</word>
+    <word xMin="486.000000" yMin="246.000000" xMax="489.000000" yMax="255.000000">-</word>
+    <word xMin="540.000000" yMin="246.000000" xMax="563.000000" yMax="255.000000">30.00</word>
+    <!-- segunda linea de la MISMA fila del documento: sin fecha y sin importe, no es movimiento -->
+    <word xMin="343.000000" yMin="260.000000" xMax="398.000000" yMax="269.000000">IMPROCEDENTE</word>
+    <word xMin="436.000000" yMin="260.000000" xMax="486.000000" yMax="269.000000">2222222222</word>
+  </page>
+</body>
+</html>

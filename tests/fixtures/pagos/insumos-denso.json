@@ -1,0 +1,403 @@
+{
+  "_nota": "SINTÉTICO — inventado acá. Ni una cifra, nombre, fecha ni carpeta es real. Forma: la salida de insumosDePagos. Todo medido y verificado: las cuatro capas abren. `pago_minimo_centavos` es la columna de D3 (PR 2b) que hoy el ledger no tiene: está acá para ejercitar la cascada entera.",
+  "_hoy": "2026-10-06",
+  "tarjetas": [
+    {
+      "etiqueta": "Tarjeta Azul",
+      "institucion": "bbva",
+      "persona": "titular",
+      "saldo_centavos": 1842300,
+      "limite_centavos": 5000000,
+      "tasa": "45.5",
+      "corte": 19,
+      "pago": 10,
+      "pago_minimo_centavos": 46100
+    },
+    {
+      "etiqueta": "Tarjeta Roja",
+      "institucion": "santander/Roja",
+      "persona": "pareja",
+      "saldo_centavos": 455000,
+      "limite_centavos": 2000000,
+      "tasa": "52.0",
+      "corte": 25,
+      "pago": 15,
+      "pago_minimo_centavos": 20300
+    },
+    {
+      "etiqueta": "Tarjeta Gris",
+      "institucion": "santander/Gris",
+      "persona": "titular",
+      "saldo_centavos": 238900,
+      "limite_centavos": 1500000,
+      "tasa": "38.0",
+      "corte": 2,
+      "pago": 22,
+      "pago_minimo_centavos": 12000
+    }
+  ],
+  "prestamos": [
+    {
+      "etiqueta": "Préstamo familiar",
+      "monto_centavos": 3000000,
+      "plazo": "24",
+      "tasa": "0",
+      "prioritaria": 1
+    },
+    {
+      "etiqueta": "Crédito del auto",
+      "monto_centavos": 8940000,
+      "plazo": "34",
+      "tasa": "12.4",
+      "prioritaria": 0
+    }
+  ],
+  "gastos_fijos": [
+    {
+      "etiqueta": "Renta",
+      "monto_centavos": 1450000,
+      "clase_flujo": "gasto-real",
+      "cuenta_destino": null
+    },
+    {
+      "etiqueta": "Plan de retiro",
+      "monto_centavos": 300000,
+      "clase_flujo": "transferencia-interna",
+      "cuenta_destino": "Cuenta de nómina"
+    }
+  ],
+  "eventos": [
+    {
+      "etiqueta": "Cita con el notario",
+      "deadline": "2026-10-09"
+    }
+  ],
+  "verificaciones": [
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Tarjeta Azul",
+      "campo": "saldo",
+      "fuente": "estado-de-cuenta",
+      "verificado_en": "2026-09-20"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Tarjeta Azul",
+      "campo": "tasa",
+      "fuente": "estado-de-cuenta",
+      "verificado_en": "2026-09-20"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Tarjeta Azul",
+      "campo": "corte",
+      "fuente": "contrato",
+      "verificado_en": "2026-08-01"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Tarjeta Azul",
+      "campo": "pago",
+      "fuente": "contrato",
+      "verificado_en": "2026-08-01"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Tarjeta Azul",
+      "campo": "limite",
+      "fuente": "contrato",
+      "verificado_en": "2026-08-01"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Tarjeta Roja",
+      "campo": "saldo",
+      "fuente": "estado-de-cuenta",
+      "verificado_en": "2026-09-27"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Tarjeta Roja",
+      "campo": "tasa",
+      "fuente": "estado-de-cuenta",
+      "verificado_en": "2026-09-27"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Tarjeta Roja",
+      "campo": "corte",
+      "fuente": "contrato",
+      "verificado_en": "2026-08-01"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Tarjeta Roja",
+      "campo": "pago",
+      "fuente": "contrato",
+      "verificado_en": "2026-08-01"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Tarjeta Roja",
+      "campo": "limite",
+      "fuente": "contrato",
+      "verificado_en": "2026-08-01"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Tarjeta Gris",
+      "campo": "saldo",
+      "fuente": "estado-de-cuenta",
+      "verificado_en": "2026-10-03"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Tarjeta Gris",
+      "campo": "tasa",
+      "fuente": "estado-de-cuenta",
+      "verificado_en": "2026-10-03"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Tarjeta Gris",
+      "campo": "corte",
+      "fuente": "contrato",
+      "verificado_en": "2026-08-01"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Tarjeta Gris",
+      "campo": "pago",
+      "fuente": "contrato",
+      "verificado_en": "2026-08-01"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Tarjeta Gris",
+      "campo": "limite",
+      "fuente": "contrato",
+      "verificado_en": "2026-08-01"
+    },
+    {
+      "entidad": "prestamo",
+      "etiqueta": "Préstamo familiar",
+      "campo": "monto",
+      "fuente": "contrato",
+      "verificado_en": "2026-09-15"
+    },
+    {
+      "entidad": "prestamo",
+      "etiqueta": "Préstamo familiar",
+      "campo": "tasa",
+      "fuente": "contrato",
+      "verificado_en": "2026-09-15"
+    },
+    {
+      "entidad": "prestamo",
+      "etiqueta": "Préstamo familiar",
+      "campo": "plazo",
+      "fuente": "contrato",
+      "verificado_en": "2026-09-15"
+    },
+    {
+      "entidad": "prestamo",
+      "etiqueta": "Crédito del auto",
+      "campo": "monto",
+      "fuente": "contrato",
+      "verificado_en": "2026-09-15"
+    },
+    {
+      "entidad": "prestamo",
+      "etiqueta": "Crédito del auto",
+      "campo": "tasa",
+      "fuente": "contrato",
+      "verificado_en": "2026-09-15"
+    },
+    {
+      "entidad": "prestamo",
+      "etiqueta": "Crédito del auto",
+      "campo": "plazo",
+      "fuente": "contrato",
+      "verificado_en": "2026-09-15"
+    },
+    {
+      "entidad": "gasto_fijo",
+      "etiqueta": "Renta",
+      "campo": "monto",
+      "fuente": "contrato",
+      "verificado_en": "2026-06-01"
+    }
+  ],
+  "aserciones": [
+    {
+      "institucion": "bbva",
+      "periodo": "2026-07",
+      "convencion": "deuda",
+      "saldo_anterior_centavos": 1650000,
+      "saldo_cierre_centavos": 1711100,
+      "saldo_a_meses_centavos": 320000,
+      "origen_sha256": "sha-sint-bbva-07"
+    },
+    {
+      "institucion": "bbva",
+      "periodo": "2026-08",
+      "convencion": "deuda",
+      "saldo_anterior_centavos": 1391100,
+      "saldo_cierre_centavos": 1790500,
+      "saldo_a_meses_centavos": 310000,
+      "origen_sha256": "sha-sint-bbva-08"
+    },
+    {
+      "institucion": "bbva",
+      "periodo": "2026-09",
+      "convencion": "deuda",
+      "saldo_anterior_centavos": 1480500,
+      "saldo_cierre_centavos": 1842300,
+      "saldo_a_meses_centavos": 300000,
+      "origen_sha256": "sha-sint-bbva-09"
+    },
+    {
+      "institucion": "santander/Roja",
+      "periodo": "2026-08",
+      "convencion": "deuda",
+      "saldo_anterior_centavos": 400000,
+      "saldo_cierre_centavos": 431200,
+      "saldo_a_meses_centavos": 60000,
+      "origen_sha256": "sha-sint-roja-08"
+    },
+    {
+      "institucion": "santander/Roja",
+      "periodo": "2026-09",
+      "convencion": "deuda",
+      "saldo_anterior_centavos": 371200,
+      "saldo_cierre_centavos": 455000,
+      "saldo_a_meses_centavos": 50000,
+      "origen_sha256": "sha-sint-roja-09"
+    },
+    {
+      "institucion": "santander/Gris",
+      "periodo": "2026-09",
+      "convencion": "deuda",
+      "saldo_anterior_centavos": 200000,
+      "saldo_cierre_centavos": 238900,
+      "saldo_a_meses_centavos": 0,
+      "origen_sha256": "sha-sint-gris-09"
+    }
+  ],
+  "shas_vigentes": [
+    "sha-sint-bbva-07",
+    "sha-sint-bbva-08",
+    "sha-sint-bbva-09",
+    "sha-sint-roja-08",
+    "sha-sint-roja-09",
+    "sha-sint-gris-09"
+  ],
+  "movimientos_costo": [
+    {
+      "estado_id": 3,
+      "institucion": "bbva",
+      "periodo": "2026-09",
+      "descripcion": "INTERESES ORDINARIOS",
+      "monto_centavos": -21300
+    },
+    {
+      "estado_id": 3,
+      "institucion": "bbva",
+      "periodo": "2026-09",
+      "descripcion": "IVA DE INTERESES",
+      "monto_centavos": -3408
+    },
+    {
+      "estado_id": 3,
+      "institucion": "bbva",
+      "periodo": "2026-09",
+      "descripcion": "COMPRA EN TIENDA SINTETICA",
+      "monto_centavos": -88800
+    },
+    {
+      "estado_id": 5,
+      "institucion": "santander/Roja",
+      "periodo": "2026-09",
+      "descripcion": "COMPRA EN TIENDA SINTETICA",
+      "monto_centavos": -45000
+    },
+    {
+      "estado_id": 6,
+      "institucion": "santander/Gris",
+      "periodo": "2026-09",
+      "descripcion": null,
+      "monto_centavos": null
+    }
+  ],
+  "cobertura": {
+    "cobertura": {
+      "total": {
+        "cargados": 6,
+        "enDisco": 0,
+        "faltan": 0,
+        "exigibles": 6
+      },
+      "cuentas": [
+        {
+          "cuenta": "bbva",
+          "cargados": 3,
+          "enDisco": 0,
+          "faltan": 0,
+          "filas": [
+            {
+              "periodo": "2026-07",
+              "estado": "cargado"
+            },
+            {
+              "periodo": "2026-08",
+              "estado": "cargado"
+            },
+            {
+              "periodo": "2026-09",
+              "estado": "cargado"
+            }
+          ]
+        },
+        {
+          "cuenta": "santander/Roja",
+          "cargados": 2,
+          "enDisco": 0,
+          "faltan": 0,
+          "filas": [
+            {
+              "periodo": "2026-08",
+              "estado": "cargado"
+            },
+            {
+              "periodo": "2026-09",
+              "estado": "cargado"
+            }
+          ]
+        },
+        {
+          "cuenta": "santander/Gris",
+          "cargados": 1,
+          "enDisco": 0,
+          "faltan": 0,
+          "filas": [
+            {
+              "periodo": "2026-09",
+              "estado": "cargado"
+            }
+          ]
+        }
+      ]
+    },
+    "hasta": "2026-09",
+    "legibilidadMedida": false
+  },
+  "declaraciones": {
+    "disponible_por_mes": {
+      "2026-10": 4500000,
+      "2026-11": 4500000,
+      "2026-12": 4500000
+    },
+    "abono_extra_mensual": 500000,
+    "diferido_por_etiqueta": {}
+  }
+}

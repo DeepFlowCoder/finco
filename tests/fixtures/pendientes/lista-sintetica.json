@@ -1,0 +1,7 @@
+[
+  { "id": 1, "titulo": "PENDIENTE SINTETICO VENCIDO", "deadline": "2026-07-01", "periodicidad": "unica", "estado": "abierto", "nota": null },
+  { "id": 2, "titulo": "PENDIENTE SINTETICO URGENTE", "deadline": "2026-08-10", "periodicidad": "unica", "estado": "abierto", "nota": null },
+  { "id": 3, "titulo": "PENDIENTE SINTETICO PROXIMO", "deadline": "2026-12-01", "periodicidad": "anual", "estado": "abierto", "nota": null },
+  { "id": 4, "titulo": "PENDIENTE SINTETICO SIN FECHA", "deadline": null, "periodicidad": "unica", "estado": "abierto", "nota": null },
+  { "id": 5, "titulo": "PENDIENTE SINTETICO HECHO", "deadline": "2026-08-05", "periodicidad": "unica", "estado": "hecho", "nota": null }
+]

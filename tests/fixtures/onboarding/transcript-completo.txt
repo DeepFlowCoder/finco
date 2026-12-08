@@ -1,0 +1,26 @@
+# Transcript SINTÉTICO v2 (gramática `entidad[etiqueta].campo = valor`). Valores FICTICIOS.
+# Cubre los subcampos OBLIGATORIOS + ≥3 tarjetas keyed. Para el VERDE del intake y el e2e.
+participante[ana].laboral = empleada
+participante[beto].laboral = freelance
+perfil.dependientes = 1
+cuenta[banco_a].institucion = BANCO-A
+tarjeta[oro].saldo = 15000.00
+tarjeta[oro].limite = 50000.00
+tarjeta[oro].corte = 5
+tarjeta[oro].pago = 20
+tarjeta[oro].titular = ana
+tarjeta[oro].institucion = banco-sol
+tarjeta[azul].saldo = 3000.00
+tarjeta[azul].limite = 20000.00
+tarjeta[azul].titular = mancomunada
+tarjeta[azul].institucion = banco-nube
+tarjeta[platino].saldo = 8000.00
+tarjeta[platino].limite = 80000.00
+tarjeta[platino].titular = beto
+tarjeta[platino].institucion = banco-luna
+gasto_fijo[renta].monto = 12000.00
+meta[emergencia].descripcion = fondo de emergencia
+meta[emergencia].target = 100000.00
+meta[emergencia].deadline = 2026-12-31
+evento[boda].descripcion = boda sintetica
+evento[boda].deadline = 2027-05-01

@@ -1,0 +1,7 @@
+Hashes git públicos (no sensibles) — caso real del falso positivo del recognizer
+account (flag del recibo 0008 / FC-Entry 008). Tras el fix de contexto hex, estos
+SHAs NO deben disparar [account]: el run de 10-11 dígitos va pegado a letras hex.
+
+62994936d4755773681bfdc92c6c80b2457d4881
+da04eaf72d9f320f4d05152e99775f95b513e7df
+a2788519da935fde06effb204f49072e30dfffac

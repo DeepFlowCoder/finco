@@ -1,0 +1,592 @@
+{
+  "personas": [
+    "titular",
+    "pareja"
+  ],
+  "quincena": {
+    "etiqueta": "quincena del 15 al 31 de agosto",
+    "desde": "2026-08-15",
+    "hasta": "2026-08-31"
+  },
+  "hoy": "2026-08-16",
+  "tarjetas": [
+    {
+      "etiqueta": "Ámbar",
+      "persona": "titular",
+      "saldo_centavos": 2631700,
+      "limite_centavos": 6000000,
+      "tasa": "43.7",
+      "corte": 11,
+      "pago": 16
+    },
+    {
+      "etiqueta": "Índigo",
+      "persona": "pareja",
+      "saldo_centavos": 1372500,
+      "limite_centavos": 4000000,
+      "tasa": "35.9",
+      "corte": 18,
+      "pago": 23
+    },
+    {
+      "etiqueta": "Coral",
+      "persona": "pareja",
+      "saldo_centavos": 806400,
+      "limite_centavos": 3500000,
+      "tasa": "41.2",
+      "corte": 12,
+      "pago": 17
+    },
+    {
+      "etiqueta": "Nieve",
+      "persona": "titular",
+      "saldo_centavos": 391200,
+      "limite_centavos": 2000000,
+      "tasa": "49.8",
+      "corte": 15,
+      "pago": 20
+    },
+    {
+      "etiqueta": "Bruma",
+      "persona": "titular",
+      "saldo_centavos": 74800,
+      "limite_centavos": 1500000,
+      "tasa": "46.5",
+      "corte": 3,
+      "pago": 10
+    }
+  ],
+  "prestamos": [
+    {
+      "etiqueta": "Préstamo del auto",
+      "monto_centavos": 8940000,
+      "tasa": "12.4",
+      "plazo": 34
+    },
+    {
+      "etiqueta": "Crédito de muebles",
+      "monto_centavos": 1230000,
+      "tasa": "0",
+      "plazo": 11
+    }
+  ],
+  "cuentas": [
+    {
+      "etiqueta": "Cuenta de nómina",
+      "saldo_centavos": 4318000
+    },
+    {
+      "etiqueta": "Ahorro a plazo",
+      "saldo_centavos": 12640000
+    },
+    {
+      "etiqueta": "Fondo de emergencia",
+      "saldo_centavos": 7205000
+    }
+  ],
+  "gastos_fijos": [
+    {
+      "etiqueta": "Renta",
+      "monto_centavos": 1450000
+    },
+    {
+      "etiqueta": "Colegiatura",
+      "monto_centavos": 568000
+    },
+    {
+      "etiqueta": "Servicios de la casa",
+      "monto_centavos": 312000
+    },
+    {
+      "etiqueta": "Suscripciones",
+      "monto_centavos": 96500
+    }
+  ],
+  "pendientes": [
+    {
+      "titulo": "Pagar el predial del terreno",
+      "deadline": "2026-08-13",
+      "estado": "abierto"
+    },
+    {
+      "titulo": "Cita con el notario",
+      "deadline": "2026-08-16",
+      "estado": "abierto",
+      "persona": "titular"
+    },
+    {
+      "titulo": "Subir los estados de cuenta de julio",
+      "deadline": "2026-08-18",
+      "estado": "abierto"
+    },
+    {
+      "titulo": "Renovar el seguro del auto",
+      "deadline": "2026-08-22",
+      "estado": "abierto",
+      "persona": "pareja"
+    },
+    {
+      "titulo": "Firmar el crédito de muebles",
+      "deadline": "2026-08-26",
+      "estado": "abierto"
+    },
+    {
+      "titulo": "Cotizar el seguro de gastos médicos",
+      "deadline": null,
+      "estado": "abierto"
+    },
+    {
+      "titulo": "Revisar la afore",
+      "deadline": null,
+      "estado": "abierto"
+    }
+  ],
+  "deuda": {
+    "interes_mensual_estimado_centavos": 183700
+  },
+  "patrimonio": {
+    "total_centavos": 38645000,
+    "meses_colchon": 7.4,
+    "delta_12m_centavos": 2168000,
+    "serie_desde": "sep 2025",
+    "serie_centavos": [
+      36477000,
+      36790000,
+      36512000,
+      37105000,
+      36940000,
+      37380000,
+      36120000,
+      36610000,
+      37040000,
+      37525000,
+      38010000,
+      38645000
+    ],
+    "hito": {
+      "i": 6,
+      "texto": "marzo: el auto"
+    }
+  },
+  "vida": {
+    "cuadrantes": {
+      "fijo_no_comprimible": 2018000,
+      "fijo_comprimible": 641500,
+      "variable_no_comprimible": 793000,
+      "variable_comprimible": 1105000
+    },
+    "compresion_meses": 1.9
+  },
+  "ritual": {
+    "dia": 18,
+    "lema": "Cinco pasos, cero decisiones.",
+    "pasos": [
+      "Bajar los estados nuevos del portal",
+      "Correr el respaldo cifrado",
+      "Marcar los campos verificados",
+      "Exportar el mes",
+      "Acordar el rango de la quincena"
+    ]
+  },
+  "cobertura": {
+    "cuentas": [
+      {
+        "cuenta": "banco-dos/corriente",
+        "desde": "2025-11",
+        "hasta": "2026-03",
+        "filas": [
+          {
+            "periodo": "2025-11",
+            "estado": "cargado",
+            "legible": "texto"
+          },
+          {
+            "periodo": "2025-12",
+            "estado": "falta",
+            "legible": null
+          },
+          {
+            "periodo": "2026-01",
+            "estado": "falta",
+            "legible": null
+          },
+          {
+            "periodo": "2026-02",
+            "estado": "falta",
+            "legible": null
+          },
+          {
+            "periodo": "2026-03",
+            "estado": "falta",
+            "legible": null
+          }
+        ],
+        "cargados": 1,
+        "enDisco": 0,
+        "faltan": 4,
+        "ilegibles": 0
+      },
+      {
+        "cuenta": "banco-uno",
+        "desde": "2025-08",
+        "hasta": "2026-03",
+        "filas": [
+          {
+            "periodo": "2025-08",
+            "estado": "cargado",
+            "legible": "texto"
+          },
+          {
+            "periodo": "2025-09",
+            "estado": "cargado",
+            "legible": "texto"
+          },
+          {
+            "periodo": "2025-10",
+            "estado": "cargado",
+            "legible": "texto"
+          },
+          {
+            "periodo": "2025-11",
+            "estado": "cargado",
+            "legible": "texto"
+          },
+          {
+            "periodo": "2025-12",
+            "estado": "cargado",
+            "legible": "texto"
+          },
+          {
+            "periodo": "2026-01",
+            "estado": "en-disco",
+            "legible": "texto"
+          },
+          {
+            "periodo": "2026-02",
+            "estado": "falta",
+            "legible": null
+          },
+          {
+            "periodo": "2026-03",
+            "estado": "cargado",
+            "legible": "texto"
+          }
+        ],
+        "cargados": 6,
+        "enDisco": 1,
+        "faltan": 1,
+        "ilegibles": 0
+      }
+    ],
+    "sinPeriodo": [],
+    "ingeridosSinArchivo": [],
+    "total": {
+      "cargados": 7,
+      "enDisco": 1,
+      "faltan": 5,
+      "ilegibles": 0,
+      "exigibles": 13
+    }
+  },
+  "cobertura_hasta": "2026-03",
+  "cobertura_legibilidad_medida": true,
+  "rango": {
+    "titular": {
+      "acordado": true,
+      "desde_centavos": 690000,
+      "hasta_centavos": 980000,
+      "tope_centavos": 1650000,
+      "gastado_centavos": 412000
+    },
+    "pareja": {
+      "acordado": false
+    }
+  },
+  "verificaciones": [
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Ámbar",
+      "campo": "limite",
+      "fuente": "contrato",
+      "verificado_en": "2026-03-02"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Ámbar",
+      "campo": "tasa",
+      "fuente": "estado-de-cuenta",
+      "verificado_en": "2026-06-20"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Ámbar",
+      "campo": "corte",
+      "fuente": "contrato",
+      "verificado_en": "2026-03-02"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Ámbar",
+      "campo": "pago",
+      "fuente": "contrato",
+      "verificado_en": "2026-03-02"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Índigo",
+      "campo": "limite",
+      "fuente": "contrato",
+      "verificado_en": "2026-03-02"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Índigo",
+      "campo": "tasa",
+      "fuente": "estado-de-cuenta",
+      "verificado_en": "2026-06-20"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Índigo",
+      "campo": "corte",
+      "fuente": "contrato",
+      "verificado_en": "2026-03-02"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Índigo",
+      "campo": "pago",
+      "fuente": "contrato",
+      "verificado_en": "2026-03-02"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Coral",
+      "campo": "limite",
+      "fuente": "contrato",
+      "verificado_en": "2026-03-02"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Coral",
+      "campo": "tasa",
+      "fuente": "estado-de-cuenta",
+      "verificado_en": "2026-06-20"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Coral",
+      "campo": "corte",
+      "fuente": "contrato",
+      "verificado_en": "2026-03-02"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Coral",
+      "campo": "pago",
+      "fuente": "contrato",
+      "verificado_en": "2026-03-02"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Nieve",
+      "campo": "limite",
+      "fuente": "contrato",
+      "verificado_en": "2026-03-02"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Nieve",
+      "campo": "tasa",
+      "fuente": "estado-de-cuenta",
+      "verificado_en": "2026-06-20"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Nieve",
+      "campo": "corte",
+      "fuente": "contrato",
+      "verificado_en": "2026-03-02"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Nieve",
+      "campo": "pago",
+      "fuente": "contrato",
+      "verificado_en": "2026-03-02"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Bruma",
+      "campo": "limite",
+      "fuente": "contrato",
+      "verificado_en": "2026-03-02"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Bruma",
+      "campo": "tasa",
+      "fuente": "estado-de-cuenta",
+      "verificado_en": "2026-06-20"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Bruma",
+      "campo": "corte",
+      "fuente": "contrato",
+      "verificado_en": "2026-03-02"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Bruma",
+      "campo": "pago",
+      "fuente": "contrato",
+      "verificado_en": "2026-03-02"
+    },
+    {
+      "entidad": "prestamo",
+      "etiqueta": "Préstamo del auto",
+      "campo": "monto",
+      "fuente": "portal",
+      "verificado_en": "2026-08-14"
+    },
+    {
+      "entidad": "prestamo",
+      "etiqueta": "Préstamo del auto",
+      "campo": "tasa",
+      "fuente": "contrato",
+      "verificado_en": "2026-06-20"
+    },
+    {
+      "entidad": "prestamo",
+      "etiqueta": "Crédito de muebles",
+      "campo": "monto",
+      "fuente": "portal",
+      "verificado_en": "2026-08-14"
+    },
+    {
+      "entidad": "prestamo",
+      "etiqueta": "Crédito de muebles",
+      "campo": "tasa",
+      "fuente": "contrato",
+      "verificado_en": "2026-06-20"
+    },
+    {
+      "entidad": "cuenta",
+      "etiqueta": "Cuenta de nómina",
+      "campo": "saldo",
+      "fuente": "estado-de-cuenta",
+      "verificado_en": "2026-08-14"
+    },
+    {
+      "entidad": "cuenta",
+      "etiqueta": "Ahorro a plazo",
+      "campo": "saldo",
+      "fuente": "estado-de-cuenta",
+      "verificado_en": "2026-08-14"
+    },
+    {
+      "entidad": "cuenta",
+      "etiqueta": "Fondo de emergencia",
+      "campo": "saldo",
+      "fuente": "estado-de-cuenta",
+      "verificado_en": "2026-08-14"
+    },
+    {
+      "entidad": "gasto_fijo",
+      "etiqueta": "Renta",
+      "campo": "monto",
+      "fuente": "contrato",
+      "verificado_en": "2026-01-15"
+    },
+    {
+      "entidad": "gasto_fijo",
+      "etiqueta": "Colegiatura",
+      "campo": "monto",
+      "fuente": "contrato",
+      "verificado_en": "2026-01-15"
+    },
+    {
+      "entidad": "gasto_fijo",
+      "etiqueta": "Servicios de la casa",
+      "campo": "monto",
+      "fuente": "contrato",
+      "verificado_en": "2026-01-15"
+    },
+    {
+      "entidad": "gasto_fijo",
+      "etiqueta": "Suscripciones",
+      "campo": "monto",
+      "fuente": "contrato",
+      "verificado_en": "2026-01-15"
+    },
+    {
+      "entidad": "evento",
+      "etiqueta": "Pagar el predial del terreno",
+      "campo": "deadline",
+      "fuente": "contrato",
+      "verificado_en": "2026-03-02"
+    },
+    {
+      "entidad": "evento",
+      "etiqueta": "Cita con el notario",
+      "campo": "deadline",
+      "fuente": "contrato",
+      "verificado_en": "2026-03-02"
+    },
+    {
+      "entidad": "evento",
+      "etiqueta": "Subir los estados de cuenta de julio",
+      "campo": "deadline",
+      "fuente": "contrato",
+      "verificado_en": "2026-03-02"
+    },
+    {
+      "entidad": "evento",
+      "etiqueta": "Renovar el seguro del auto",
+      "campo": "deadline",
+      "fuente": "contrato",
+      "verificado_en": "2026-03-02"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Ámbar",
+      "campo": "saldo",
+      "fuente": "estado-de-cuenta",
+      "verificado_en": "2026-08-01",
+      "nota": "auto: estado de cuenta 2026-08"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Índigo",
+      "campo": "saldo",
+      "fuente": "estado-de-cuenta",
+      "verificado_en": "2026-08-01",
+      "nota": "auto: estado de cuenta 2026-08"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Coral",
+      "campo": "saldo",
+      "fuente": "estado-de-cuenta",
+      "verificado_en": "2026-08-01",
+      "nota": "auto: estado de cuenta 2026-08"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Nieve",
+      "campo": "saldo",
+      "fuente": "estado-de-cuenta",
+      "verificado_en": "2026-08-01",
+      "nota": "auto: estado de cuenta 2026-08"
+    },
+    {
+      "entidad": "tarjeta",
+      "etiqueta": "Bruma",
+      "campo": "saldo",
+      "fuente": "estado-de-cuenta",
+      "verificado_en": "2026-08-01",
+      "nota": "auto: estado de cuenta 2026-08"
+    }
+  ]
+}

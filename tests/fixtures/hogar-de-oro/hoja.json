@@ -1,0 +1,59 @@
+{
+  "_nota": "Hoja SINTETICA independiente del motor; derivacion y columnas en hoja.md. Todos los importes son centavos inventados.",
+  "variantes": [
+    {
+      "porcentajes": [50, 50], "necesario": 510000, "libre": 290100, "gastado": 29010,
+      "niveles": [
+        {"nombre": "conservador", "tope": 290100, "a_deuda": 189900, "abono": 169900, "diario": [7680, 10390], "quincena": [111040, 40000, 8500, 11500], "recomendado": [60028, 6], "alternativa": [79614, 6]},
+        {"nombre": "moderado", "tope": 174060, "a_deuda": 305940, "abono": 285940, "diario": [4498, 6086], "quincena": [53020, 40000, 8500, 11500], "recomendado": [39234, 4], "alternativa": [51723, 4]},
+        {"nombre": "agresivo", "tope": 87030, "a_deuda": 392970, "abono": 372970, "diario": [2112, 2858], "quincena": [9505, 9505, 2020, 2732], "recomendado": [33090, 3], "alternativa": [41798, 3]}
+      ]
+    },
+    {
+      "porcentajes": [20, 80], "necesario": 504000, "libre": 296100, "gastado": 29610,
+      "niveles": [
+        {"nombre": "conservador", "tope": 296100, "a_deuda": 189900, "abono": 169900, "diario": [7845, 10613], "quincena": [113440, 40000, 8500, 11500], "recomendado": [60028, 6], "alternativa": [79614, 6]},
+        {"nombre": "moderado", "tope": 177660, "a_deuda": 308340, "abono": 288340, "diario": [4597, 6219], "quincena": [54220, 40000, 8500, 11500], "recomendado": [39065, 4], "alternativa": [51356, 4]},
+        {"nombre": "agresivo", "tope": 88830, "a_deuda": 397170, "abono": 377170, "diario": [2162, 2924], "quincena": [9805, 9805, 2083, 2819], "recomendado": [32794, 3], "alternativa": [41502, 3]}
+      ]
+    },
+    {
+      "porcentajes": [80, 20], "necesario": 516000, "libre": 284100, "gastado": 28410,
+      "niveles": [
+        {"nombre": "conservador", "tope": 284100, "a_deuda": 189900, "abono": 169900, "diario": [7516, 10168], "quincena": [108640, 40000, 8500, 11500], "recomendado": [60028, 6], "alternativa": [79614, 6]},
+        {"nombre": "moderado", "tope": 170460, "a_deuda": 303540, "abono": 283540, "diario": [4400, 5952], "quincena": [51820, 40000, 8500, 11500], "recomendado": [39404, 4], "alternativa": [52089, 4]},
+        {"nombre": "agresivo", "tope": 85230, "a_deuda": 388770, "abono": 368770, "diario": [2063, 2791], "quincena": [9205, 9205, 1956, 2646], "recomendado": [33387, 3], "alternativa": [42095, 3]}
+      ]
+    },
+    {
+      "porcentajes": [0, 100], "necesario": 500000, "libre": 300100, "gastado": 30010,
+      "niveles": [
+        {"nombre": "conservador", "tope": 300100, "a_deuda": 189900, "abono": 169900, "diario": [7954, 10762], "quincena": [115040, 40000, 8500, 11500], "recomendado": [60028, 6], "alternativa": [79614, 6]},
+        {"nombre": "moderado", "tope": 180060, "a_deuda": 309940, "abono": 289940, "diario": [4663, 6309], "quincena": [55020, 40000, 8500, 11500], "recomendado": [38952, 4], "alternativa": [51111, 4]},
+        {"nombre": "agresivo", "tope": 90030, "a_deuda": 399970, "abono": 379970, "diario": [2195, 2969], "quincena": [10005, 10005, 2126, 2876], "recomendado": [32596, 3], "alternativa": [41304, 3]}
+      ]
+    },
+    {
+      "porcentajes": [100, 0], "necesario": 520000, "libre": 280100, "gastado": 28010,
+      "niveles": [
+        {"nombre": "conservador", "tope": 280100, "a_deuda": 189900, "abono": 169900, "diario": [7406, 10020], "quincena": [107040, 40000, 8500, 11500], "recomendado": [60028, 6], "alternativa": [79614, 6]},
+        {"nombre": "moderado", "tope": 168060, "a_deuda": 301940, "abono": 281940, "diario": [4334, 5864], "quincena": [51020, 40000, 8500, 11500], "recomendado": [39517, 4], "alternativa": [52333, 4]},
+        {"nombre": "agresivo", "tope": 84030, "a_deuda": 385970, "abono": 365970, "diario": [2030, 2746], "quincena": [9005, 9005, 1913, 2589], "recomendado": [33584, 3], "alternativa": [42292, 3]}
+      ]
+    }
+  ],
+  "amortizacion_moderada": {
+    "recomendado": [
+      [15000, 6000, 20000, 285940, 0, 0, 229063, 306007, 180000],
+      [6872, 6120, 20000, 235935, 50005, 0, 0, 262122, 160000],
+      [0, 5242, 20000, 0, 267364, 18576, 0, 0, 121424],
+      [0, 0, 20000, 0, 0, 101424, 0, 0, 0]
+    ],
+    "alternativa": [
+      [15000, 6000, 0, 105940, 0, 200000, 409063, 306007, 0],
+      [12272, 6120, 0, 305940, 0, 0, 115395, 312127, 0],
+      [3462, 6243, 0, 118857, 187083, 0, 0, 131287, 0],
+      [0, 2626, 0, 0, 133913, 0, 0, 0, 0]
+    ]
+  }
+}

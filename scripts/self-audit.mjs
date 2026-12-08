@@ -1,0 +1,475 @@
+#!/usr/bin/env node
+// self-audit — CLI del harness de auto-auditoría (SPEC-finanzas§self-audit).
+//
+// Valida los recibos de `receipts/` y corre el canary del gate. Re-ejecuta SOLO los
+// comandos `green` deterministas (test suites + gate sobre archivos trackeados); los
+// demos con $vars/mktemp/SCRATCH/placeholders se validan por forma (omitido, no pass
+// falso). Reporte LEAK-SAFE. Exit 0 = todo verde; 1 = recibo INVALID / green rojo /
+// canary roto; 2 = uso.
+//
+// Uso:
+//   node scripts/self-audit.mjs [--no-reexec] [--receipt <archivo>]
+
+import { readFileSync, readdirSync, existsSync, statSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { dirname, join, basename } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { parseReceipt, classifyReceipt, aplicarHerencia, splitCmd, classifyCommand, summarize, runCanary, runCanaryNoRed } from "./lib/self-audit.mjs";
+import { RECIBOS_HEREDADOS } from "./lib/recibos-heredados.mjs";
+import { intake } from "./lib/onboarding-intake.mjs";
+import { auditarArchivos } from "./lib/onboarding-privacy.mjs";
+import { auditarVeredictos, recibosPorClausula, hayRemote, hayCI, SPECS_AUDITADAS } from "./lib/sdd-veredicto.mjs";
+import { veredictoSaldos } from "./lib/aserciones.mjs";
+import { abrirLedgerLectura, movimientosFueraDeDetalle } from "./lib/ledger.mjs";
+import { CLASIFICACION_NO_ESTABLECIDA } from "./lib/fuera-del-detalle.mjs";
+import { evaluacionesDelLedger } from "./lib/pago-hecho-disco.mjs";
+import { resumenDeMarcas } from "./lib/pago-hecho.mjs";
+import { veredictoCanaryCargado, LABEL_CANARY } from "./lib/canary-cargado.mjs";
+import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
+import { auditarRegistro, motivosDeAlarma } from "./lib/registro-recibos.mjs";
+import { insumosDeAuditoria } from "./lib/registro-disco.mjs";
+import { borradoresCaducados, DIR_BORRADORES, BORRADOR_CADUCA_DIAS } from "./lib/formulario-nomina.mjs";
+import { auditarCajas, pdfsBajo } from "./lib/cajas-pdf.mjs";
+import { purgarCaducadas } from "./lib/asesor/propuestas-disco.mjs";
+import { CADUCA_DIAS_PROPUESTA } from "./lib/asesor/propuestas.mjs";
+import { leerDocumentosDeDisco } from "./lib/documentos-disco.mjs";
+import { hoyLocal } from "./lib/fecha-local.mjs";
+import { auditarVersiones } from "./lib/version-disco.mjs";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(HERE, "..");
+const require = createRequire(import.meta.url);
+
+// LISTA BLANCA de banderas. Este parser ya rechazaba lo desconocido; la lista lo dice en
+// voz alta y deja que el rechazo NOMBRE las válidas, igual que el resto de los CLI.
+const BANDERAS = new Set(["no-reexec", "quiet", "receipt"]);
+
+function parseArgs(argv) {
+  const out = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--no-reexec") out.noReexec = true;
+    else if (a === "--quiet") out.quiet = true;
+    else if (a === "--receipt") out.receipt = argv[++i];
+    else if (a.startsWith("--")) { console.error(`self-audit: ${mensajeBanderaDesconocida(a, BANDERAS)}`); process.exit(2); }
+    else { console.error(`self-audit: argumento no reconocido: ${a}`); process.exit(2); }
+  }
+  return out;
+}
+
+// La copia pública de finco no trae `receipts/` ni `specs/` (son la historia del hogar de quien
+// la escribió). Sin `receipts/` las secciones que lo juzgan salen OMITIDAS —omitido ≠ verde— y el
+// resto se audita igual. Con `receipts/`, un `specs/` ausente sigue siendo ALARMA (spec-ausente).
+const hayRecibos = existsSync(join(ROOT, "receipts"));
+const OMITIDO = "omitido (sin receipts/; omitido ≠ verde)";
+
+function listarRecibos() {
+  if (!hayRecibos) return [];
+  const dir = join(ROOT, "receipts");
+  return readdirSync(dir).filter((f) => /^\d{4}-.*\.md$/.test(f)).sort().map((f) => join(dir, f));
+}
+
+// Re-ejecuta un comando determinista. Devuelve 'pass' | 'fail' | 'omitido'.
+function reejecutar(comando, esperado) {
+  const clase = classifyCommand(comando);
+  try {
+    if (clase === "reejecutable-test") {
+      const m = /--test\s+(\S+)/.exec(comando);
+      if (!m) return "omitido";
+      let files;
+      if (m[1].includes("*")) {
+        files = readdirSync(join(ROOT, "scripts", "lib")).filter((f) => f.endsWith(".test.mjs")).map((f) => join("scripts", "lib", f));
+      } else {
+        files = [m[1]];
+      }
+      execFileSync("node", ["--test", ...files], { cwd: ROOT, stdio: "ignore", env: { ...process.env, NODE_NO_WARNINGS: "1" } });
+      return "pass"; // exit 0
+    }
+    if (clase === "reejecutable-gate-file") {
+      const m = /privacy-gate\.mjs\s+(\S+)/.exec(comando);
+      if (!m || !existsSync(join(ROOT, m[1]))) return "omitido";
+      const expExit = /exit\s+(\d+)/.exec(esperado);
+      const want = expExit ? Number(expExit[1]) : 0;
+      execFileSync("node", ["scripts/privacy-gate.mjs", m[1]], { cwd: ROOT, stdio: "ignore" });
+      return want === 0 ? "pass" : "fail"; // no lanzó → exit 0
+    }
+    return "omitido"; // forma-solo
+  } catch (e) {
+    // execFileSync lanza si exit != 0
+    if (clase === "reejecutable-gate-file") {
+      const expExit = /exit\s+(\d+)/.exec(esperado);
+      const want = expExit ? Number(expExit[1]) : 0;
+      return e.status === want ? "pass" : "fail";
+    }
+    return "fail";
+  }
+}
+
+const args = parseArgs(process.argv.slice(2));
+const archivos = args.receipt ? [args.receipt] : listarRecibos();
+
+const crudos = [];
+for (const path of archivos) {
+  const parsed = parseReceipt(readFileSync(path, "utf8"));
+  const cls = classifyReceipt(parsed);
+  const comandos = [];
+  if (cls.valido && !args.noReexec) {
+    for (const raw of cls.comandos) {
+      const { comando, esperado } = splitCmd(raw);
+      const clase = classifyCommand(comando);
+      const resultado = clase === "forma-solo" ? "omitido" : reejecutar(comando, esperado);
+      comandos.push({ clase, resultado });
+    }
+  } else if (cls.valido) {
+    for (const raw of cls.comandos) comandos.push({ clase: classifyCommand(splitCmd(raw).comando), resultado: "omitido" });
+  }
+  crudos.push({ recibo: basename(path).slice(0, 4), valido: cls.valido, motivos: cls.motivos, comandos });
+}
+
+// Los recibos con `green` en prosa de la lista CERRADA se cuentan aparte (recibo 0386).
+const herencia = hayRecibos
+  ? aplicarHerencia(crudos, RECIBOS_HEREDADOS, { completo: !args.receipt })
+  : { ok: true, resultados: [], heredados: 0, sobrantes: [], ausentes: [] };
+const resultados = herencia.resultados;
+const resumen = summarize(resultados);
+const canary = runCanary();
+
+// Canary de NO-RED (§1d): ejerce el intake determinista REAL (guía trackeada + transcript
+// sintético leak-safe) bajo `conRedEnvenenada`. VERDE = no tocó la red. Con
+// FC_NORED_INJECT_RED se inyecta un workload que SÍ toca la red → el canary debe
+// detectarlo y el harness debe salir exit 1 (rojo propagado al exit code, no solo al test).
+const NORED_TRANSCRIPT = [
+  "# canary sintético de no-red (§1d) — sin PII; ejerce el intake determinista bajo red envenenada",
+  "participante[] = A (titular); B",
+  "perfil.bancos[] = BANCO-A; BANCO-B",
+].join("\n");
+let guiaNoRed = null;
+try {
+  guiaNoRed = JSON.parse(readFileSync(join(ROOT, "onboarding", "guia.json"), "utf8"));
+} catch {
+  guiaNoRed = null; // guía ilegible → intake lanzará → canary NO-CONCLUYENTE (ALARMA)
+}
+// FC_NORED_INJECT_RED inyecta un workload que SÍ toca la red, por CANAL, para probar que
+// cada superficie que (a) dice cubrir se detecta y propaga exit 1. Valores: fetch (default,
+// incl. "1") | http | https | net | dns | tls. La superficie se llama DENTRO del veneno →
+// lanza RED-PROHIBIDA antes de cualquier syscall real (sin red de verdad en la prueba).
+const N = "node:"; // especificador por concatenación (no porta import literal de red)
+function workloadInyectado(canal) {
+  switch (canal) {
+    case "http":  return () => { require(N + "http").request("http://127.0.0.1:1/x"); };
+    case "https": return () => { require(N + "https").request("https://127.0.0.1:1/x"); };
+    case "net":   return () => { require(N + "net").connect(1, "127.0.0.1"); };
+    case "dns":   return () => { require(N + "dns").lookup("host.invalid", () => {}); };
+    case "tls":   return () => { require(N + "tls").connect(1, "127.0.0.1"); };
+    default:      return () => { globalThis.fetch("http://127.0.0.1/inject"); }; // "" | "1" | "fetch"
+  }
+}
+const noRedWorkload = process.env.FC_NORED_INJECT_RED
+  ? workloadInyectado(process.env.FC_NORED_INJECT_RED) // ROJO inyectado por canal: DEBE detectarse
+  : () => { intake(NORED_TRANSCRIPT, guiaNoRed); };     // VERDE: intake determinista, sin red
+// FC_NORED_FREEZE simula una superficie no-writable en ESTE runtime (congela http.get) → la
+// cobertura de (a) queda incompleta → el harness debe salir exit 1 (no un OK con menos superficies).
+if (process.env.FC_NORED_FREEZE) {
+  try {
+    const http = require(N + "http");
+    Object.defineProperty(http, "get", { value: http.get, writable: false, configurable: true });
+  } catch { /* ya congelada */ }
+}
+const noRed = runCanaryNoRed(noRedWorkload);
+
+// (b) Auditoría estática §1b sobre `scripts/lib/onboarding-*.mjs` (autoritativa a nivel módulo),
+// enganchada al harness periódico: una violación (import de red / especificador no-literal) es
+// ALARMA. Reporta cuántos archivos audita vs. exime (allowlist del arnés) — leak-safe.
+// §1(b) dice "scripts/lib/onboarding-*.mjs (o el CLI)". El glob viejo solo leía scripts/lib →
+// los CLI de scripts/ quedaban INVISIBLES (reserva de FC-026). Ahora se auditan AMBOS dirs, con
+// etiqueta repo-relativa (hay colisión de basename entre lib y CLI). Cero import de red pasa en silencio.
+const entradasAudit = [];
+for (const sub of ["scripts/lib", "scripts"]) {
+  const dir = join(ROOT, sub);
+  for (const f of readdirSync(dir)) {
+    if (!/^onboarding-.*\.mjs$/.test(f) || f.includes(".test.")) continue;
+    entradasAudit.push({ archivo: `${sub}/${f}`, codigo: readFileSync(join(dir, f), "utf8") });
+  }
+}
+const audit = auditarArchivos(entradasAudit);
+
+// Veredictos de specs (SPEC-sdd-local§12/§13 + el derivador general que §13 declaraba pendiente):
+// cada veredicto de CADA spec debe concordar con su referente (⛔ derivado de `git remote -v` /
+// `.github/workflows`; ✅ con recibo que lo cita; ▢ sin recibo; ⊘ RETIRADA y SUPERSEDED fuera del
+// denominador). Corre sobre las 12 specs — antes sólo SPEC-SDD.md, lo que dejaba 40 contradicciones
+// en verde (recibo del mapa de deuda técnica). El ctx es UNO para todas: los referentes son hechos
+// del repo, no de un spec. Metadata de specs (sin PII); reporte = ids + motivos.
+const ctxVeredictos = {
+  recibosPorClausula: hayRecibos ? recibosPorClausula(join(ROOT, "receipts")) : new Map(),
+  hayRemote: hayRemote(ROOT),
+  hayCI: hayCI(ROOT),
+};
+const veredictos = { specs: 0, total: 0, consistentes: 0, inconsistentes: [] };
+for (const s of hayRecibos ? SPECS_AUDITADAS : []) {
+  const p = join(ROOT, "specs", `${s}.md`);
+  if (!existsSync(p)) {
+    veredictos.inconsistentes.push({ spec: s, id: s, motivo: "spec-ausente" });
+    continue;
+  }
+  const a = auditarVeredictos(readFileSync(p, "utf8"), ctxVeredictos);
+  veredictos.specs++;
+  veredictos.total += a.total;
+  veredictos.consistentes += a.consistentes;
+  for (const x of a.inconsistentes) veredictos.inconsistentes.push({ spec: s, id: x.id, motivo: x.motivo });
+}
+
+// --- Registro de recibos: el número de un recibo no puede duplicarse en silencio ---
+// El guard primario es `receipts/registro/`: acuñar un número es crear el marcador `NNNN`, así
+// que dos ramas que acuñan el MISMO número chocan con un `add/add` en el merge de git. Esto es
+// la SEGUNDA capa — un conflicto se puede resolver mal (quedándose con uno y perdiendo el otro
+// recibo) y el árbol fusionado quedaría incoherente. Acá se mira el árbol YA fusionado. Con
+// `receipts/` pero sin `receipts/registro/` ⇒ ALARMA (fail-closed): un repo sin registro no está
+// sano, está sin vigilar. Sin `receipts/` (la copia pública) la sección se omite. `insumosDeAuditoria` es el MISMO armado que usa `recibo.mjs`, no una copia.
+const registroRecibos = hayRecibos
+  ? auditarRegistro(insumosDeAuditoria(join(ROOT, "receipts")))
+  : { ok: true, total: 0 };
+let versiones;
+// Las notas de versión se juzgan contra los recibos de cada tramo y contra las etiquetas de la
+// historia privada: sin `receipts/` no hay contra qué auditarlas, y se dice en vez de acusarlas.
+if (!hayRecibos) versiones = { ok: true, total: 0, motivos: [], avisos: [] };
+else try { versiones = auditarVersiones(ROOT); }
+catch { versiones = { ok: false, total: 0, motivos: ["versiones-no-consultables"], avisos: [] }; }
+
+// --- SPEC-F1§A5: aserciones de saldo (chequeo OMITIBLE; omitido ≠ verde) ---
+// Si existe el ledger en su ruta default, corre `verificar.mjs saldos` (solo lectura) y
+// traduce su exit: 4 ⇒ ALARMA aserciones-rotas; 0 ⇒ pass; 3 ⇒ aviso sin-aserciones (no
+// rompe: un repo recién clonado no está en rojo perpetuo). Sin ledger ⇒ omitido explícito.
+const ledgerPath = join(ROOT, "data", "base_datos", "ledger.sqlite");
+let saldosExit;
+const ledgerExiste = existsSync(ledgerPath);
+if (ledgerExiste) {
+  try {
+    execFileSync("node", ["scripts/verificar.mjs", "saldos", "--db", ledgerPath], { cwd: ROOT, stdio: "ignore", env: { ...process.env, NODE_NO_WARNINGS: "1" } });
+    saldosExit = 0;
+  } catch (e) {
+    saldosExit = e.status ?? -1;
+  }
+}
+const saldos = veredictoSaldos({ existe: ledgerExiste, exit: saldosExit });
+
+// --- SPEC-F2§D1: el CAJÓN APARTE, A LA VISTA (informativo; nunca rompe) ---
+// Los renglones que el pie del banco no totaliza salen del CUADRE y se conservan. Un cajón que
+// nadie mira nunca es un renglón perdido con más pasos: por eso el conteo sale acá, donde ya se
+// mira todos los días. NO es una alarma — que existan es correcto; lo que sigue pendiente es
+// saber QUÉ son los que el documento no declara. Los que SÍ declara ya se clasifican con la
+// evidencia de su propia sección (recibo 0136) y por eso salen de este conteo: dejarlos adentro
+// volvería el número una constante que nunca baja, o sea un indicador que no indica.
+// El valor se importa del vocabulario, no se teclea: una copia acá se separa de la lista y este
+// filtro empezaría a contar otra cosa sin que nada se queje.
+// SÓLO LECTURA: abre el ledger sin migrar y la lib devuelve [] si la tabla no existe.
+let cajonSinClasificar = null; // null = omitido (sin ledger); número = medido
+if (ledgerExiste) {
+  try {
+    const db = abrirLedgerLectura(ledgerPath);
+    cajonSinClasificar = movimientosFueraDeDetalle(db)
+      .filter((f) => f.clasificacion === CLASIFICACION_NO_ESTABLECIDA).length;
+    db.close();
+  } catch { cajonSinClasificar = null; }
+}
+
+// --- SPEC-finanzas§pago-hecho: las marcas «ya lo pagué» que NO casan con el documento (informativo) ---
+// Monto distinto, no encontrado, ambiguo: son una PREGUNTA para el capitán, no un instrumento roto,
+// así que se CUENTAN y no ponen ALARMA. Leak-safe: conteos por estado, ni un monto ni una etiqueta.
+let alertasDePago = null; // null = omitido (sin ledger); objeto = medido
+if (ledgerExiste) {
+  try {
+    const db = abrirLedgerLectura(ledgerPath);
+    alertasDePago = resumenDeMarcas(evaluacionesDelLedger(db));
+    db.close();
+  } catch { alertasDePago = null; }
+}
+
+// --- SPEC-finanzas§documentos-2: documentos SIN LEER y pólizas VENCIDAS (informativo; nunca rompe) ---
+// El registro de pólizas y contratos se mira acá todos los días, con el MISMO armado que
+// `sh ops/documentos.sh` y el checklist. No es una alarma: una póliza vencida es una pregunta para
+// el capitán, no un instrumento roto. Leak-safe: conteos; ni un nombre de archivo ni una etiqueta.
+let documentosRegistro = null; // null = omitido (sin ledger); objeto = medido
+if (ledgerExiste) {
+  try {
+    const d = leerDocumentosDeDisco({ raiz: join(ROOT, "data", "documentos"), dbPath: ledgerPath, hoy: hoyLocal() });
+    documentosRegistro = d.ledger ? d.resumen : null;
+  } catch { documentosRegistro = null; }
+}
+
+// --- SPEC-finanzas§self-audit: ¿el canary periódico está CARGADO en launchd? ---
+// El plist trackeado no se instala solo: la instalación en ~/Library es una acción del capitán.
+// Un plist que vive en el repo pero nunca se cargó produce un mes de silencio leído como salud
+// (el log gitignored ni se escribe). Este chequeo hace que CUALQUIER corrida de self-audit —manual
+// o programada— diga si el periódico está vivo: launchd existe y el job NO está cargado ⇒ ALARMA.
+// Sin launchd (no-macOS) ⇒ omitido (omitido ≠ verde). El veredicto es PURO (`veredictoCanaryCargado`);
+// el `launchctl print` (I/O) vive acá.
+let launchctlDisponible = false;
+let cargado = false;
+try {
+  const uid = typeof process.getuid === "function" ? process.getuid() : null;
+  if (uid == null) throw Object.assign(new Error("sin uid"), { code: "ENOENT" });
+  execFileSync("launchctl", ["print", `gui/${uid}/${LABEL_CANARY}`], { stdio: "ignore" });
+  launchctlDisponible = true;
+  cargado = true;
+} catch (e) {
+  if (e.code === "ENOENT") {
+    launchctlDisponible = false; // no hay launchctl → no-macOS → omitido
+  } else {
+    launchctlDisponible = true; // launchctl respondió con exit ≠ 0 ⇒ job no cargado
+    cargado = false;
+  }
+}
+const canaryCargado = veredictoCanaryCargado({ launchctlDisponible, cargado });
+
+// --- SPEC-PL§N1: los borradores del formulario CADUCAN, y ésta es la mano que corre sola ---
+// El formulario de nómina guarda lo tecleado on-device para que una interrupción no cueste el
+// formulario entero, y ese archivo lleva el sueldo de una persona en claro. "Se borra la
+// próxima vez que abras el formulario" es una regla que se puede no cumplir nunca — y un
+// borrador que se queda ahí para siempre es peor que perder el formulario. El canary diario es
+// el único mecanismo del repo que corre sin el capitán, así que el borrado vive acá.
+// El veredicto es PURO (`borradoresCaducados`); acá sólo se ejecuta y se reporta.
+// LEAK-SAFE: conteos. Ni un nombre de archivo (son nombres de persona), ni un valor.
+const dirBorradores = join(ROOT, DIR_BORRADORES);
+const borradores = { vivos: 0, purgados: 0, fallidos: 0 };
+if (existsSync(dirBorradores)) {
+  const entradas = [];
+  for (const f of readdirSync(dirBorradores)) {
+    if (!f.endsWith(".json")) continue;
+    try { entradas.push({ archivo: join(dirBorradores, f), modificado_en: statSync(join(dirBorradores, f)).mtimeMs }); } catch { /* desapareció */ }
+  }
+  const v = borradoresCaducados(entradas, Date.now());
+  borradores.vivos = v.vivos.length;
+  for (const e of v.caducados) {
+    try { rmSync(e.archivo, { force: true }); borradores.purgados++; } catch { borradores.fallidos++; }
+  }
+}
+
+// --- SPEC-finanzas§asesor-A8.5: las propuestas de la entrevista CADUCAN a los 7 días ---
+// Misma mano que los borradores: el canary es lo único que corre sin el capitán. Sólo se purgan
+// las CADUCADAS (una pendiente que espera su extensión no caduca; una aplicada o descartada se
+// queda). Una que no se pudo borrar rompe, igual que un borrador. LEAK-SAFE: conteos.
+let propuestasAsesor;
+try { propuestasAsesor = purgarCaducadas({ ahora: new Date() }); }
+catch { propuestasAsesor = { vivas: 0, purgadas: 0, fallidas: 1, ilegibles: 0 }; }
+
+// Un caducado que NO se pudo borrar rompe: la regla de caducidad es lo único que impide que el
+// sueldo de alguien se quede en claro para siempre, y una regla que falla en silencio no es regla.
+// Guarda del marco de coordenadas: sólo metadatos (`pdfinfo -box`) y conteos. No entra al lector.
+const dirEstados = join(ROOT, "data", "estados_cuenta");
+const cajasPdf = existsSync(dirEstados) ? auditarCajas(pdfsBajo(dirEstados)) : null;
+
+const ok = versiones.ok && herencia.ok && resumen.invalidos === 0 && resumen.reejec_fail === 0 && canary.pass && noRed.pass && audit.ok && veredictos.inconsistentes.length === 0 && registroRecibos.ok && !saldos.rompe && !canaryCargado.rompe && borradores.fallidos === 0 && propuestasAsesor.fallidas === 0 && (cajasPdf == null || cajasPdf.ok);
+
+// --- Reporte leak-safe. En --quiet: en éxito solo el resumen; en fallo, detalles.
+const quiet = !!args.quiet;
+console.log(!hayRecibos ? `self-audit: recibos → ${OMITIDO}` : `self-audit: ${resumen.total} recibos — ${resumen.validos} válidos, ${resumen.invalidos} inválidos, ${resumen.heredados} heredados`);
+for (const r of resultados) {
+  if (r.heredado) {
+    if (!quiet) console.log(`  ${r.recibo}: heredado — green en prosa (no re-ejecutable, no cuenta como verificado)`);
+    continue;
+  }
+  const rc = r.comandos.reduce((a, c) => { a[c.resultado] = (a[c.resultado] || 0) + 1; return a; }, {});
+  const problema = !r.valido || rc.fail;
+  if (quiet && !problema) continue; // en quiet solo se listan los problemáticos
+  const det = r.valido
+    ? `verde=${rc.pass || 0} omitido=${rc.omitido || 0}${rc.fail ? ` FALLA=${rc.fail}` : ""}`
+    : `INVALID [${r.motivos.join(",")}]`;
+  console.log(`  ${r.recibo}: ${r.valido ? "válido" : "INVALID"} — ${det}`);
+}
+console.log(
+  `self-audit: recibos heredados (recibo 0386) → ${!hayRecibos ? OMITIDO : herencia.ok ? "OK" : "ALARMA"} ` +
+    `${!hayRecibos ? "" : `(${herencia.heredados} de ${RECIBOS_HEREDADOS.length} en la lista cerrada; green en prosa, no cuentan como verificados` +
+    `${herencia.sobrantes.length ? `; ya parsean, quítalos de la lista: ${herencia.sobrantes.join(", ")}` : ""}` +
+    `${herencia.ausentes.length ? `; sin recibo: ${herencia.ausentes.join(", ")}` : ""})`}`,
+);
+console.log(
+  `self-audit: re-ejecución green → ${resumen.reejec_pass} verde, ${resumen.reejec_fail} rojo, ${resumen.reejec_omitido} omitido (forma-solo)`,
+);
+console.log(
+  `self-audit: canary del gate → ${canary.pass ? "OK" : "ALARMA"} ` +
+    `(${canary.positivos} positivos, ${canary.negativos} negativos${canary.pass ? "" : `; fallas: ${canary.fallas.map((f) => `${f.canary}:${f.tipo}`).join(", ")}`})`,
+);
+console.log(
+  `self-audit: canary de no-red (onboarding §1d) → ${noRed.pass ? "OK" : "ALARMA"} ` +
+    `(${noRed.envenenadas}/${noRed.intentadas} superficies envenenadas; tocoRed=${noRed.tocoRed}` +
+    `${noRed.coberturaCompleta ? "" : "; COBERTURA INCOMPLETA"}${noRed.error ? `; ${noRed.error}` : ""})`,
+);
+console.log(
+  `self-audit: audit de imports (§1b) → ${audit.ok ? "OK" : "ALARMA"} ` +
+    `(${audit.auditados} auditados, ${audit.exentos.length} exentos [${audit.exentos.join(", ")}]` +
+    `${audit.ok ? "" : `; violaciones: ${audit.violaciones.map((v) => `${v.archivo}:${v.categorias.join("/")}`).join(", ")}`})`,
+);
+console.log(
+  `self-audit: veredictos de specs (§sdd-local + derivador general) → ${!hayRecibos ? OMITIDO : veredictos.inconsistentes.length === 0 ? "OK" : "ALARMA"} ` +
+    `${!hayRecibos ? "" : `(${veredictos.specs} specs, ${veredictos.total} cláusulas en denominador, ${veredictos.consistentes} consistentes` +
+    `${veredictos.inconsistentes.length ? `; inconsistentes: ${veredictos.inconsistentes.map((x) => `${x.id}:${x.motivo}`).join(", ")}` : ""}` +
+    `)`}`,
+);
+console.log(
+  `self-audit: registro de recibos → ${!hayRecibos ? OMITIDO : registroRecibos.ok ? "OK" : "ALARMA"} ` +
+    `${!hayRecibos ? "" : `(${registroRecibos.total} números acuñados` +
+    `${registroRecibos.ok ? "" : `; ${motivosDeAlarma(registroRecibos).join("; ")}`})`}`,
+);
+console.log(!hayRecibos ? `self-audit: versiones → ${OMITIDO}` : `self-audit: versiones → ${versiones.ok ? "OK" : "ALARMA"} (${versiones.total} notas${versiones.motivos.length ? `; ${versiones.motivos.join(", ")}` : ""}${versiones.avisos.length ? `; aviso: ${versiones.avisos.join(", ")}` : ""})`);
+console.log(
+  `self-audit: borradores de formulario (§N1) → ${borradores.fallidos ? "ALARMA" : "OK"} ` +
+    `(${borradores.vivos} vivos, ${borradores.purgados} purgados por caducidad >${BORRADOR_CADUCA_DIAS}d` +
+    `${borradores.fallidos ? `, ${borradores.fallidos} NO se pudieron borrar` : ""})`,
+);
+console.log(
+  `self-audit: propuestas del asesor (§asesor-A8.5) → ${propuestasAsesor.fallidas ? "ALARMA" : "OK"} ` +
+    `(${propuestasAsesor.vivas} vivas, ${propuestasAsesor.purgadas} purgadas por caducidad >${CADUCA_DIAS_PROPUESTA}d` +
+    `${propuestasAsesor.ilegibles ? `, ${propuestasAsesor.ilegibles} ilegibles (no se borran)` : ""}` +
+    `${propuestasAsesor.fallidas ? `, ${propuestasAsesor.fallidas} NO se pudieron borrar` : ""})`,
+);
+console.log(
+  `self-audit: aserciones de saldo (§F1) → ${
+    saldos.estado === "pass" ? "OK"
+    : saldos.estado === "rotas" ? "ALARMA [aserciones-rotas]"
+    : saldos.estado === "aviso" ? "aviso: sin-aserciones (el pasado no está vigilado aún)"
+    : saldos.estado === "error" ? `ALARMA [error exit=${saldosExit}]`
+    : "omitido (sin ledger en ruta default; omitido ≠ verde)"
+  }`,
+);
+console.log(
+  `self-audit: renglones fuera del detalle, sin clasificar (§D1) → ${
+    cajonSinClasificar == null
+      ? "omitido (sin ledger en ruta default; omitido ≠ verde)"
+      : `${cajonSinClasificar} en el cajón (no es una alarma: están conservados; lo pendiente es saber qué son)`
+  }`,
+);
+console.log(
+  `self-audit: pagos marcados que no casan con el documento (§pago-hecho) → ${
+    alertasDePago == null
+      ? "omitido (sin ledger en ruta default; omitido ≠ verde)"
+      : `${alertasDePago.alertas.length} de ${alertasDePago.vivas} marca(s) viva(s)` +
+        ` (monto distinto ${alertasDePago.por_estado["monto-distinto"]} · no encontrado ${alertasDePago.por_estado["no-encontrado"]}` +
+        ` · ambiguo ${alertasDePago.por_estado.ambiguo}) — no es una alarma: es una pregunta; míralas con sh ops/pagos.sh pagos`
+  }`,
+);
+console.log(
+  `self-audit: documentos sin leer y pólizas vencidas (§documentos) → ${
+    documentosRegistro == null
+      ? "omitido (sin ledger en ruta default; omitido ≠ verde)"
+      : `${documentosRegistro.sinLeer} sin leer de ${documentosRegistro.registrados} registrado(s)` +
+        ` · pólizas vencidas ${documentosRegistro.polizasVencidas} · por vencer ${documentosRegistro.polizasPorVencer}` +
+        ` · sin vigencia leída ${documentosRegistro.polizasSinVigencia} · en la bandeja ${documentosRegistro.bandeja}` +
+        ` — no es una alarma: míralos con sh ops/documentos.sh`
+  }`,
+);
+console.log(
+  `self-audit: canary cargado en launchd (§self-audit) → ${
+    canaryCargado.estado === "ok" ? "OK (job cargado)"
+    : canaryCargado.estado === "alarma" ? "ALARMA [canary-no-cargado]"
+    : "omitido (sin launchd; omitido ≠ verde)"
+  }`,
+);
+console.log(
+  `self-audit: cajas PDF → ${cajasPdf == null ? "omitido (sin directorio de estados; omitido ≠ verde)" :
+    `${cajasPdf.ok ? "OK" : "ALARMA [cropbox-distinta]"} (${cajasPdf.total} PDF; ${cajasPdf.iguales} iguales, ` +
+    `${cajasPdf.distintas} distintas, ${cajasPdf.sinCaja} sin caja, ${cajasPdf.ilegibles} ilegibles)`}`,
+);
+console.log("  (leak-safe: categorías + conteos, nunca el valor)");
+
+process.exit(ok ? 0 : 1);

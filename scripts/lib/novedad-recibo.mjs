@@ -1,0 +1,17 @@
+// Contrato compartido por self-audit y las notas. Sólo texto publicable del recibo;
+// nunca se toma una descripción de los datos ni de la bitácora privada de comentarios.
+import { scanLine } from "./finance-recognizers.mjs";
+
+export function validarNovedad(valor) {
+  if (valor === undefined) return { texto: null, clase: "interno", motivos: [] };
+  const motivos = [];
+  if (!valor || valor.length > 240 || /[\r\n]/.test(valor)) motivos.push("novedad-forma");
+  // Los números de versión/recibo van en el registro técnico, nunca en la frase del hogar.
+  if (/\p{N}|[$€£%]/u.test(valor)) motivos.push("novedad-con-cifras");
+  if (scanLine(valor).length) motivos.push("novedad-privacidad");
+  if (/[<>`\[\]{}\\]|https?:|^["'|>]/i.test(valor)) motivos.push("novedad-marcado");
+  const arreglo = /^arreglo: /i.test(valor);
+  const texto = arreglo ? valor.slice("arreglo: ".length).trim() : valor;
+  if (!texto) motivos.push("novedad-vacia");
+  return { texto, clase: arreglo ? "arreglo" : "nuevo", motivos };
+}

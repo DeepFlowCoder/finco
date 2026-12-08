@@ -1,0 +1,58 @@
+// «Aparatos» (FIC-38): las rutas, los huecos y el validador de la pantalla de aparatos del hogar. Vive
+// aparte porque `contrato.mjs` no admite crecer; como las otras partes del contrato, no importa nada.
+
+/** SÓLO la Mac y sólo el capitán; el código de un solo uso se muestra en la respuesta del POST, jamás en una URL de la Mac. */
+export const RUTAS_APARATOS = Object.freeze({
+  aparatos: "/aparatos",
+  aparatosEmparejar: "/aparatos/emparejar",
+  aparatosRevocar: "/aparatos/revocar",
+  // Encender la puerta desde la pantalla: lo MISMO que `sh ops/hogar.sh instalar`, tras una confirmación.
+  aparatosEncender: "/aparatos/encender",
+  // El atajo «Gasto» del iPhone (FIC-65): la Mac abre la ventana; el atajo teclea el código en `atajoEmparejar`.
+  aparatosEmparejarAtajo: "/aparatos/emparejar-atajo",
+  atajoEmparejar: "/atajo/emparejar",
+  // Desde finco en el iPhone ya emparejado: abre la ventana del atajo atada al nodo de ESA sesión (`atajo-disco.mjs`).
+  atajoConectar: "/atajo/conectar",
+  // La identidad de la app instalable (`identidad-instalable.mjs`): manifiesto e iconos del mismo origen.
+  manifiesto: "/manifest.webmanifest",
+  icono32: "/icono-32.png",
+  icono180: "/icono-180.png",
+  icono192: "/icono-192.png",
+  icono512: "/icono-512.png",
+});
+
+export const HUECOS_APARATOS = Object.freeze(["aparatos-persona-desconocida", "aparatos-aparato-desconocido", "aparatos-lista-ilegible", "aparatos-ventana-no-abierta", "aparatos-persona-en-lectura",
+  "aparatos-tailscale-caido", "aparatos-tailscale-sin-programa", "aparatos-puerto-ocupado", "aparatos-version-no-aprobada", "aparatos-serve-ajeno",
+  "aparatos-serve-ilegible", "aparatos-puerta-desconocida", "aparatos-no-encendio"]);
+
+/** «Aparatos»: la puerta, las personas y los aparatos ya leídos; el código y su QR sólo viajan en el emparejamiento abierto. */
+function erroresDeAparatosPagina(a) {
+  if (!a || typeof a !== "object") return ["aparatos:sin-forma"];
+  const e = [];
+  if (!["encendida", "apagada", "ocupada", "desconocida"].includes(a.puerta?.estado)) e.push("aparatos:puerta-sin-forma");
+  if (typeof a.comando !== "string" || !a.comando) e.push("aparatos:comando-sin-forma");
+  if (!["ok", "ilegible"].includes(a.lista)) e.push("aparatos:lista-sin-forma");
+  if (!Array.isArray(a.personas) || a.personas.some((p) => !["titular", "pareja"].includes(p?.persona) || typeof p.nombre !== "string")) e.push("aparatos:personas-sin-forma");
+  if (!Array.isArray(a.dispositivos) || a.dispositivos.some((d) => !["titular", "pareja"].includes(d?.persona) || typeof d.id !== "string"
+    || !["navegador", "atajo"].includes(d.tipo) || typeof d.dispositivo !== "string" || !["viva", "caducada", "revocada"].includes(d.estado))) e.push("aparatos:dispositivos-sin-forma");
+  const c = a.confirmar;
+  if (c !== null && (!c || !["encender", "navegador", "atajo"].includes(c.tipo) || (c.tipo !== "encender" && !["titular", "pareja"].includes(c.persona)))) e.push("aparatos:confirmar-sin-forma");
+  const m = a.emparejamiento;
+  if (m !== null && (!m || typeof m.codigo !== "string" || typeof m.nombre !== "string" || typeof m.vence !== "string"
+    || !["navegador", "atajo"].includes(m.tipo) || (m.svg !== null && !/^<svg /.test(m.svg ?? "")) || (m.url != null && typeof m.url !== "string"))) e.push("aparatos:emparejamiento-sin-forma");
+  return e;
+}
+
+/**
+ * «Anota un gasto» en la puerta del hogar (`ofrecer`: el botón) y, tras abrir la ventana, el enlace que corre «Gasto emparejar»
+ * (`enlace`, que sólo viaja en esa respuesta, y `vence`).
+ */
+function erroresDeConectarAtajo(c) {
+  if (c === undefined) return [];
+  const conBoton = c?.ofrecer === true && c.enlace === undefined;
+  const abierto = typeof c?.enlace === "string" && typeof c.vence === "string" && /^shortcuts:\/\/run-shortcut\?name=Gasto%20emparejar&input=text&text=/.test(c.enlace);
+  return conBoton || abierto ? [] : ["anotar:conectar-atajo-sin-forma"];
+}
+
+export const erroresDeAparatos = (estado) => (estado.pagina === "aparatos" ? erroresDeAparatosPagina(estado.aparatos)
+  : estado.pagina === "anotar" ? erroresDeConectarAtajo(estado.conectarAtajo) : []);

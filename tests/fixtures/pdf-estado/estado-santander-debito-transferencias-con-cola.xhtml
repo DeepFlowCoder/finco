@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- FIXTURE SINTÉTICO — santander-débito, sondeo de transferencias (recibo 0325): con cola de detalle bajo cada transferencia.
+     TODAS las cifras, nombres, cuentas y claves son INVENTADAS: no salen de ningún estado real.
+     Lo que reproduce es una HIPÓTESIS, no una medición: que el banco imprima el destino del SPEI
+     en renglones SIN fecha ni importe debajo del movimiento (informe del lado contradicho §2.5).
+     Tres transferencias (dos de salida en RETIRO, una de entrada en DEPÓSITO) + una nómina de
+     control, encabezado repetido en la página 3 y el pie TOTAL que cierra la tabla.
+     Aritmética: 10,000 + 5,500 − 3,500 = 12,000 (bloque) y la Σ de movimientos cuadra. -->
+<html>
+<body>
+  <page width="612.000000" height="792.000000">
+    <word xMin="48.000000" yMin="60.000000" xMax="81.600000" yMax="69.000000">ESTADO</word>
+    <word xMin="86.600000" yMin="60.000000" xMax="97.800000" yMax="69.000000">DE</word>
+    <word xMin="102.800000" yMin="60.000000" xMax="136.400000" yMax="69.000000">CUENTA</word>
+    <word xMin="141.400000" yMin="60.000000" xMax="191.800000" yMax="69.000000">SINTÉTICO</word>
+    <word xMin="196.800000" yMin="60.000000" xMax="202.400000" yMax="69.000000">—</word>
+    <word xMin="207.400000" yMin="60.000000" xMax="241.000000" yMax="69.000000">CIFRAS</word>
+    <word xMin="246.000000" yMin="60.000000" xMax="302.000000" yMax="69.000000">INVENTADAS</word>
+    <word xMin="400.000000" yMin="90.000000" xMax="428.000000" yMax="99.000000">SALDO</word>
+    <word xMin="433.000000" yMin="90.000000" xMax="472.200000" yMax="99.000000">INICIAL</word>
+    <word xMin="483.600000" yMin="90.000000" xMax="534.000000" yMax="99.000000">10,000.00</word>
+    <word xMin="400.000000" yMin="105.000000" xMax="405.600000" yMax="114.000000">+</word>
+    <word xMin="410.600000" yMin="105.000000" xMax="461.000000" yMax="114.000000">DEPÓSITOS</word>
+    <word xMin="489.200000" yMin="105.000000" xMax="534.000000" yMax="114.000000">5,500.00</word>
+    <word xMin="400.000000" yMin="120.000000" xMax="405.600000" yMax="129.000000">-</word>
+    <word xMin="410.600000" yMin="120.000000" xMax="449.800000" yMax="129.000000">RETIROS</word>
+    <word xMin="489.200000" yMin="120.000000" xMax="534.000000" yMax="129.000000">3,500.00</word>
+    <word xMin="400.000000" yMin="135.000000" xMax="405.600000" yMax="144.000000">=</word>
+    <word xMin="410.600000" yMin="135.000000" xMax="438.600000" yMax="144.000000">SALDO</word>
+    <word xMin="443.600000" yMin="135.000000" xMax="471.600000" yMax="144.000000">FINAL</word>
+    <word xMin="483.600000" yMin="135.000000" xMax="534.000000" yMax="144.000000">12,000.00</word>
+  </page>
+  <page width="612.000000" height="792.000000">
+    <word xMin="48.000000" yMin="60.000000" xMax="76.000000" yMax="69.000000">FECHA</word>
+    <word xMin="115.000000" yMin="60.000000" xMax="143.000000" yMax="69.000000">FOLIO</word>
+    <word xMin="175.000000" yMin="60.000000" xMax="236.600000" yMax="69.000000">DESCRIPCIÓN</word>
+    <word xMin="368.200000" yMin="60.000000" xMax="413.000000" yMax="69.000000">DEPÓSITO</word>
+    <word xMin="441.400000" yMin="60.000000" xMax="475.000000" yMax="69.000000">RETIRO</word>
+    <word xMin="522.000000" yMin="60.000000" xMax="550.000000" yMax="69.000000">SALDO</word>
+    <word xMin="48.000000" yMin="80.000000" xMax="109.600000" yMax="89.000000">03-ENE-2026</word>
+    <word xMin="115.000000" yMin="80.000000" xMax="154.200000" yMax="89.000000">1000001</word>
+    <word xMin="175.000000" yMin="80.000000" xMax="219.800000" yMax="89.000000">DEPÓSITO</word>
+    <word xMin="224.800000" yMin="80.000000" xMax="236.000000" yMax="89.000000">DE</word>
+    <word xMin="241.000000" yMin="80.000000" xMax="274.600000" yMax="89.000000">NÓMINA</word>
+    <word xMin="385.200000" yMin="80.000000" xMax="430.000000" yMax="89.000000">5,000.00</word>
+    <word xMin="529.600000" yMin="80.000000" xMax="580.000000" yMax="89.000000">15,000.00</word>
+    <word xMin="48.000000" yMin="96.000000" xMax="109.600000" yMax="105.000000">07-ENE-2026</word>
+    <word xMin="115.000000" yMin="96.000000" xMax="154.200000" yMax="105.000000">1000002</word>
+    <word xMin="175.000000" yMin="96.000000" xMax="197.400000" yMax="105.000000">PAGO</word>
+    <word xMin="202.400000" yMin="96.000000" xMax="275.200000" yMax="105.000000">TRANSFERENCIA</word>
+    <word xMin="280.200000" yMin="96.000000" xMax="302.600000" yMax="105.000000">SPEI</word>
+    <word xMin="307.600000" yMin="96.000000" xMax="330.000000" yMax="105.000000">HORA</word>
+    <word xMin="335.000000" yMin="96.000000" xMax="379.800000" yMax="105.000000">10:11:12</word>
+    <word xMin="455.200000" yMin="96.000000" xMax="500.000000" yMax="105.000000">1,200.00</word>
+    <word xMin="529.600000" yMin="96.000000" xMax="580.000000" yMax="105.000000">13,800.00</word>
+    <word xMin="175.000000" yMin="108.000000" xMax="214.200000" yMax="117.000000">ENVIADO</word>
+    <word xMin="219.200000" yMin="108.000000" xMax="224.800000" yMax="117.000000">A</word>
+    <word xMin="229.800000" yMin="108.000000" xMax="257.800000" yMax="117.000000">BANCO</word>
+    <word xMin="262.800000" yMin="108.000000" xMax="313.200000" yMax="117.000000">SINTETICO</word>
+    <word xMin="175.000000" yMin="120.000000" xMax="180.600000" yMax="129.000000">A</word>
+    <word xMin="185.600000" yMin="120.000000" xMax="196.800000" yMax="129.000000">LA</word>
+    <word xMin="201.800000" yMin="120.000000" xMax="235.400000" yMax="129.000000">CUENTA</word>
+    <word xMin="240.400000" yMin="120.000000" xMax="296.400000" yMax="129.000000">XXXXXX4321</word>
+    <word xMin="175.000000" yMin="132.000000" xMax="186.200000" yMax="141.000000">AL</word>
+    <word xMin="191.200000" yMin="132.000000" xMax="230.400000" yMax="141.000000">CLIENTE</word>
+    <word xMin="235.400000" yMin="132.000000" xMax="274.600000" yMax="141.000000">PERSONA</word>
+    <word xMin="279.600000" yMin="132.000000" xMax="330.000000" yMax="141.000000">SINTETICA</word>
+    <word xMin="175.000000" yMin="144.000000" xMax="197.400000" yMax="153.000000">DATO</word>
+    <word xMin="202.400000" yMin="144.000000" xMax="213.600000" yMax="153.000000">NO</word>
+    <word xMin="218.600000" yMin="144.000000" xMax="274.600000" yMax="153.000000">VERIFICADO</word>
+    <word xMin="279.600000" yMin="144.000000" xMax="296.400000" yMax="153.000000">POR</word>
+    <word xMin="301.400000" yMin="144.000000" xMax="323.800000" yMax="153.000000">ESTA</word>
+    <word xMin="328.800000" yMin="144.000000" xMax="390.400000" yMax="153.000000">INSTITUCION</word>
+    <word xMin="175.000000" yMin="156.000000" xMax="203.000000" yMax="165.000000">CLAVE</word>
+    <word xMin="208.000000" yMin="156.000000" xMax="219.200000" yMax="165.000000">DE</word>
+    <word xMin="224.200000" yMin="156.000000" xMax="263.400000" yMax="165.000000">RASTREO</word>
+    <word xMin="268.400000" yMin="156.000000" xMax="318.800000" yMax="165.000000">ABC123XYZ</word>
+    <word xMin="175.000000" yMin="168.000000" xMax="219.800000" yMax="177.000000">CONCEPTO</word>
+    <word xMin="224.800000" yMin="168.000000" xMax="252.800000" yMax="177.000000">RENTA</word>
+    <word xMin="257.800000" yMin="168.000000" xMax="308.200000" yMax="177.000000">SINTETICA</word>
+    <word xMin="48.000000" yMin="184.000000" xMax="109.600000" yMax="193.000000">15-ENE-2026</word>
+    <word xMin="115.000000" yMin="184.000000" xMax="154.200000" yMax="193.000000">1000003</word>
+    <word xMin="175.000000" yMin="184.000000" xMax="197.400000" yMax="193.000000">PAGO</word>
+    <word xMin="202.400000" yMin="184.000000" xMax="275.200000" yMax="193.000000">TRANSFERENCIA</word>
+    <word xMin="280.200000" yMin="184.000000" xMax="302.600000" yMax="193.000000">SPEI</word>
+    <word xMin="307.600000" yMin="184.000000" xMax="330.000000" yMax="193.000000">HORA</word>
+    <word xMin="335.000000" yMin="184.000000" xMax="379.800000" yMax="193.000000">14:15:16</word>
+    <word xMin="455.200000" yMin="184.000000" xMax="500.000000" yMax="193.000000">2,300.00</word>
+    <word xMin="529.600000" yMin="184.000000" xMax="580.000000" yMax="193.000000">11,500.00</word>
+    <word xMin="175.000000" yMin="196.000000" xMax="214.200000" yMax="205.000000">ENVIADO</word>
+    <word xMin="219.200000" yMin="196.000000" xMax="224.800000" yMax="205.000000">A</word>
+    <word xMin="229.800000" yMin="196.000000" xMax="257.800000" yMax="205.000000">BANCO</word>
+    <word xMin="262.800000" yMin="196.000000" xMax="313.200000" yMax="205.000000">SINTETICO</word>
+    <word xMin="175.000000" yMin="208.000000" xMax="180.600000" yMax="217.000000">A</word>
+    <word xMin="185.600000" yMin="208.000000" xMax="196.800000" yMax="217.000000">LA</word>
+    <word xMin="201.800000" yMin="208.000000" xMax="235.400000" yMax="217.000000">CUENTA</word>
+    <word xMin="240.400000" yMin="208.000000" xMax="296.400000" yMax="217.000000">XXXXXX8765</word>
+    <word xMin="175.000000" yMin="220.000000" xMax="186.200000" yMax="229.000000">AL</word>
+    <word xMin="191.200000" yMin="220.000000" xMax="230.400000" yMax="229.000000">CLIENTE</word>
+    <word xMin="235.400000" yMin="220.000000" xMax="257.800000" yMax="229.000000">OTRA</word>
+    <word xMin="262.800000" yMin="220.000000" xMax="302.000000" yMax="229.000000">PERSONA</word>
+    <word xMin="307.000000" yMin="220.000000" xMax="357.400000" yMax="229.000000">SINTETICA</word>
+    <word xMin="175.000000" yMin="232.000000" xMax="203.000000" yMax="241.000000">CLAVE</word>
+    <word xMin="208.000000" yMin="232.000000" xMax="219.200000" yMax="241.000000">DE</word>
+    <word xMin="224.200000" yMin="232.000000" xMax="263.400000" yMax="241.000000">RASTREO</word>
+    <word xMin="268.400000" yMin="232.000000" xMax="318.800000" yMax="241.000000">DEF456UVW</word>
+  </page>
+  <page width="612.000000" height="792.000000">
+    <word xMin="48.000000" yMin="60.000000" xMax="76.000000" yMax="69.000000">FECHA</word>
+    <word xMin="115.000000" yMin="60.000000" xMax="143.000000" yMax="69.000000">FOLIO</word>
+    <word xMin="175.000000" yMin="60.000000" xMax="236.600000" yMax="69.000000">DESCRIPCIÓN</word>
+    <word xMin="368.200000" yMin="60.000000" xMax="413.000000" yMax="69.000000">DEPÓSITO</word>
+    <word xMin="441.400000" yMin="60.000000" xMax="475.000000" yMax="69.000000">RETIRO</word>
+    <word xMin="522.000000" yMin="60.000000" xMax="550.000000" yMax="69.000000">SALDO</word>
+    <word xMin="48.000000" yMin="80.000000" xMax="109.600000" yMax="89.000000">28-ENE-2026</word>
+    <word xMin="115.000000" yMin="80.000000" xMax="154.200000" yMax="89.000000">1000004</word>
+    <word xMin="175.000000" yMin="80.000000" xMax="203.000000" yMax="89.000000">ABONO</word>
+    <word xMin="208.000000" yMin="80.000000" xMax="280.800000" yMax="89.000000">TRANSFERENCIA</word>
+    <word xMin="285.800000" yMin="80.000000" xMax="308.200000" yMax="89.000000">SPEI</word>
+    <word xMin="313.200000" yMin="80.000000" xMax="335.600000" yMax="89.000000">HORA</word>
+    <word xMin="340.600000" yMin="80.000000" xMax="385.400000" yMax="89.000000">09:08:07</word>
+    <word xMin="396.400000" yMin="80.000000" xMax="430.000000" yMax="89.000000">500.00</word>
+    <word xMin="529.600000" yMin="80.000000" xMax="580.000000" yMax="89.000000">12,000.00</word>
+    <word xMin="175.000000" yMin="92.000000" xMax="219.800000" yMax="101.000000">RECIBIDO</word>
+    <word xMin="224.800000" yMin="92.000000" xMax="236.000000" yMax="101.000000">DE</word>
+    <word xMin="241.000000" yMin="92.000000" xMax="269.000000" yMax="101.000000">BANCO</word>
+    <word xMin="274.000000" yMin="92.000000" xMax="324.400000" yMax="101.000000">SINTETICO</word>
+    <word xMin="175.000000" yMin="104.000000" xMax="191.800000" yMax="113.000000">DEL</word>
+    <word xMin="196.800000" yMin="104.000000" xMax="236.000000" yMax="113.000000">CLIENTE</word>
+    <word xMin="241.000000" yMin="104.000000" xMax="280.200000" yMax="113.000000">TERCERA</word>
+    <word xMin="285.200000" yMin="104.000000" xMax="324.400000" yMax="113.000000">PERSONA</word>
+    <word xMin="329.400000" yMin="104.000000" xMax="379.800000" yMax="113.000000">SINTETICA</word>
+    <word xMin="48.000000" yMin="124.000000" xMax="76.000000" yMax="133.000000">TOTAL</word>
+    <word xMin="385.200000" yMin="124.000000" xMax="430.000000" yMax="133.000000">5,500.00</word>
+    <word xMin="455.200000" yMin="124.000000" xMax="500.000000" yMax="133.000000">3,500.00</word>
+    <word xMin="529.600000" yMin="124.000000" xMax="580.000000" yMax="133.000000">12,000.00</word>
+  </page>
+</body>
+</html>

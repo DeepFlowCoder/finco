@@ -1,0 +1,8 @@
+[
+  { "id": 1, "descripcion": "DEPOSITO NOMINA SYNTHETIC", "lado": "abono" },
+  { "id": 2, "descripcion": "PAGO SERVICIO CFE SYNTHETIC", "lado": "cargo" },
+  { "id": 3, "descripcion": "COMPRA SUPER COMERCIO SYNTHETIC", "lado": "cargo" },
+  { "id": 4, "descripcion": "FARMACIA MEDICINA SYNTHETIC", "lado": "cargo" },
+  { "id": 5, "descripcion": "PAGO TARJETA TDC SYNTHETIC", "lado": "cargo" },
+  { "id": 6, "descripcion": "UBER TRANSPORTE SYNTHETIC", "lado": "cargo" }
+]

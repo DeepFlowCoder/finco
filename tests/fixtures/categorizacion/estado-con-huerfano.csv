@@ -1,0 +1,4 @@
+# Estado SINTÉTICO con un movimiento sin regla — para el ROJO de cobertura.
+fecha,descripcion,cargo,abono,saldo
+2026-07-05,DEPOSITO NOMINA SYNTHETIC,,500.00,500.00
+2026-07-10,ZZZQWERTY MOVIMIENTO RARO SYNTHETIC,100.00,,400.00

@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- FIXTURE SINTÉTICO — santander-débito, FILAS DE ALTO NO UNIFORME (SPEC-F1§A2, recibo 0214).
+     TODAS las cifras son INVENTADAS: no salen de ningún estado real, ni recortadas, ni
+     reescaladas. Lo que se reproduce es la ESTRUCTURA que el capitán midió contra el papel: una
+     descripción larga ESTIRA el renglón impreso, y el segmentador de líneas —el de tesseract por
+     el carril OCR, el de poppler por el de capa de texto— deja las piezas de ESE renglón en
+     BANDAS VERTICALES DISTINTAS. Acá se modela el resultado de esa segmentación (dónde quedaron
+     las palabras), no el rasterizador que la produjo: a `parsePaginas` le llega la misma forma por
+     los dos caminos.
+
+     CUATRO FORMAS DE PARTIRSE, las cuatro silenciosas antes del arreglo, y silenciosas por
+     motivos DISTINTOS — cada mitad falla una condición distinta de `esMovimientoSantanderDebito`,
+     así que ninguna llega a ser candidata y el lector no las reporta ni en `omitidas` ni en
+     `perdidas`. Las dos primeras son LA FORMA MEDIDA sobre el documento real; las dos últimas NO
+     están medidas en ningún documento y se conservan a propósito (ver abajo):
+
+       · FILA 3 (09-FEB) — MEDIDA. `fecha + folio` en su propia banda, ARRIBA; la descripción se
+         queda CON los importes. Arriba: `TXT|NUM`, sin importe. Abajo: `TXT|IMPORTE|IMPORTE`, sin
+         fecha al frente.
+       · FILA 5 (20-FEB) — MEDIDA, y la que el documento real tiene: la MISMA rotura con la banda
+         de `fecha + folio` ABAJO de su descripción (celda alta cuyo par fecha+folio no se alinea
+         con el primer renglón del texto). La cubre el pase 2.
+       · FILA 7 (24-FEB) — NO MEDIDA. Los IMPORTES caen en su propia banda (el banco los imprime
+         centrados contra una celda de dos renglones): arriba fecha+folio+descripción sin importe,
+         abajo los importes solos.
+       · FILA 8 (27-FEB) — NO MEDIDA. La DESCRIPCIÓN cae en su propia banda: arriba
+         fecha+folio+importes sin un TXT, abajo sólo texto.
+
+     POR QUÉ SE CONSERVAN LAS DOS NO MEDIDAS: son las dos formas que hacen OBSERVABLE que la
+     reunión no depende de QUÉ columna se fue a otra banda, y la 7 es la única que ejercita una
+     banda de importes huérfana (la que el veto de columna disputada juzga). Si alguna estorba, el
+     criterio para quitarla es una medición que diga que el emisor no las produce — no una
+     preferencia.
+
+     ⚠ LA FIRMA NO DISTINGUE ESTAS ROTURAS: `firmaFila` colapsa los TXT consecutivos, así que
+     `TXT|IMPORTE|IMPORTE` es TRES renglones distintos — `[fecha, desc, imp, imp]` (COMPLETO),
+     `[desc, imp, imp]` (le falta fecha+folio) y `[fecha, imp, imp]` (le falta la descripción). El
+     histograma de `--inspeccionar` no puede decir cuál tiene un documento.
+
+     ARITMÉTICA (todo inventado, y cierra EXACTO para que el juez sea el CUADRE):
+       saldo inicial 20,000.00
+         +4,000.00 → 24,000.00   (02-FEB, normal)
+         −1,500.00 → 22,500.00   (05-FEB, normal)
+         +2,200.00 → 24,700.00   (09-FEB, PARTIDA · fecha+folio ARRIBA · MEDIDA)
+           +900.00 → 25,600.00   (14-FEB, normal)
+         −3,100.00 → 22,500.00   (20-FEB, PARTIDA · fecha+folio ABAJO · MEDIDA)
+         +4,000.00 → 26,500.00   (26-FEB, normal)
+         −1,250.00 → 25,250.00   (24-FEB, PARTIDA por importes · no medida)
+           +750.00 → 26,000.00   (27-FEB, PARTIDA por descripción · no medida)
+       depósitos 11,850.00 · retiros 5,850.00 · saldo final 26,000.00
+       bloque: 20,000.00 + 11,850.00 − 5,850.00 = 26,000.00 ✓
+
+     ANTES del arreglo se capturan 4 de 8 filas: Σ = +7,400.00 contra un neto declarado de
+     +6,000.00 ⇒ RECHAZADO por descuadre, con CERO omitidas y CERO perdidas (el defecto).
+     DESPUÉS se capturan las 8 y el mes CUADRA al centavo.
+
+     Las columnas (`DEPÓSITO` x2=413 · `RETIRO` x2=475 · `SALDO` x2=550) y las `x` de los importes
+     son las mismas que en `estado-santander-debito-sintetico.xhtml`: lo único que cambia respecto
+     de esa fixture es el ALTO de cuatro renglones. Las fechas van en orden de documento, que acá
+     NO es el cronológico a propósito: `resolverFechasExplicitas` es por fila y sin estado (el año
+     y el mes vienen en el token), así que el orden no participa — y un fixture que lo respetara
+     dejaría sin ejercitar esa propiedad. -->
+<html>
+<body>
+  <page width="612.000000" height="792.000000">
+    <word xMin="48.000000" yMin="60.000000" xMax="81.600000" yMax="69.000000">ESTADO</word>
+    <word xMin="86.600000" yMin="60.000000" xMax="97.800000" yMax="69.000000">DE</word>
+    <word xMin="102.800000" yMin="60.000000" xMax="136.400000" yMax="69.000000">CUENTA</word>
+    <word xMin="141.400000" yMin="60.000000" xMax="191.800000" yMax="69.000000">SINTÉTICO</word>
+    <word xMin="196.800000" yMin="60.000000" xMax="202.400000" yMax="69.000000">—</word>
+    <word xMin="207.400000" yMin="60.000000" xMax="241.000000" yMax="69.000000">CIFRAS</word>
+    <word xMin="246.000000" yMin="60.000000" xMax="302.000000" yMax="69.000000">INVENTADAS</word>
+    <word xMin="48.000000" yMin="90.000000" xMax="76.000000" yMax="99.000000">SALDO</word>
+    <word xMin="81.000000" yMin="90.000000" xMax="125.800000" yMax="99.000000">PROMEDIO</word>
+    <word xMin="236.200000" yMin="90.000000" xMax="281.000000" yMax="99.000000">7,777.77</word>
+    <word xMin="400.000000" yMin="90.000000" xMax="428.000000" yMax="99.000000">SALDO</word>
+    <word xMin="433.000000" yMin="90.000000" xMax="472.200000" yMax="99.000000">INICIAL</word>
+    <word xMin="483.600000" yMin="90.000000" xMax="534.000000" yMax="99.000000">20,000.00</word>
+    <word xMin="48.000000" yMin="105.000000" xMax="70.400000" yMax="114.000000">DÍAS</word>
+    <word xMin="75.400000" yMin="105.000000" xMax="92.200000" yMax="114.000000">DEL</word>
+    <word xMin="97.200000" yMin="105.000000" xMax="136.400000" yMax="114.000000">PERIODO</word>
+    <word xMin="141.400000" yMin="105.000000" xMax="152.600000" yMax="114.000000">28</word>
+    <word xMin="400.000000" yMin="105.000000" xMax="405.600000" yMax="114.000000">+</word>
+    <word xMin="410.600000" yMin="105.000000" xMax="461.000000" yMax="114.000000">DEPÓSITOS</word>
+    <word xMin="483.600000" yMin="105.000000" xMax="534.000000" yMax="114.000000">11,850.00</word>
+    <word xMin="48.000000" yMin="120.000000" xMax="70.400000" yMax="129.000000">TASA</word>
+    <word xMin="75.400000" yMin="120.000000" xMax="86.600000" yMax="129.000000">DE</word>
+    <word xMin="91.600000" yMin="120.000000" xMax="130.800000" yMax="129.000000">INTERÉS</word>
+    <word xMin="135.800000" yMin="120.000000" xMax="163.800000" yMax="129.000000">0.00%</word>
+    <word xMin="400.000000" yMin="120.000000" xMax="405.600000" yMax="129.000000">-</word>
+    <word xMin="410.600000" yMin="120.000000" xMax="449.800000" yMax="129.000000">RETIROS</word>
+    <word xMin="489.200000" yMin="120.000000" xMax="534.000000" yMax="129.000000">5,850.00</word>
+    <word xMin="48.000000" yMin="135.000000" xMax="64.800000" yMax="144.000000">GAT</word>
+    <word xMin="69.800000" yMin="135.000000" xMax="92.200000" yMax="144.000000">REAL</word>
+    <word xMin="97.200000" yMin="135.000000" xMax="125.200000" yMax="144.000000">0.00%</word>
+    <word xMin="400.000000" yMin="135.000000" xMax="405.600000" yMax="144.000000">=</word>
+    <word xMin="410.600000" yMin="135.000000" xMax="438.600000" yMax="144.000000">SALDO</word>
+    <word xMin="443.600000" yMin="135.000000" xMax="471.600000" yMax="144.000000">FINAL</word>
+    <word xMin="483.600000" yMin="135.000000" xMax="534.000000" yMax="144.000000">26,000.00</word>
+  </page>
+  <page width="612.000000" height="792.000000">
+    <word xMin="48.000000" yMin="60.000000" xMax="76.000000" yMax="69.000000">FECHA</word>
+    <word xMin="115.000000" yMin="60.000000" xMax="143.000000" yMax="69.000000">FOLIO</word>
+    <word xMin="175.000000" yMin="60.000000" xMax="236.600000" yMax="69.000000">DESCRIPCIÓN</word>
+    <word xMin="368.200000" yMin="60.000000" xMax="413.000000" yMax="69.000000">DEPÓSITO</word>
+    <word xMin="441.400000" yMin="60.000000" xMax="475.000000" yMax="69.000000">RETIRO</word>
+    <word xMin="522.000000" yMin="60.000000" xMax="550.000000" yMax="69.000000">SALDO</word>
+
+    <!-- 1 · normal (un solo renglón impreso) -->
+    <word xMin="48.000000" yMin="80.000000" xMax="109.600000" yMax="89.000000">02-FEB-2026</word>
+    <word xMin="115.000000" yMin="80.000000" xMax="154.200000" yMax="89.000000">2000001</word>
+    <word xMin="175.000000" yMin="80.000000" xMax="219.800000" yMax="89.000000">DEPÓSITO</word>
+    <word xMin="224.800000" yMin="80.000000" xMax="236.000000" yMax="89.000000">DE</word>
+    <word xMin="241.000000" yMin="80.000000" xMax="274.600000" yMax="89.000000">NÓMINA</word>
+    <word xMin="385.200000" yMin="80.000000" xMax="430.000000" yMax="89.000000">4,000.00</word>
+    <word xMin="529.600000" yMin="80.000000" xMax="580.000000" yMax="89.000000">24,000.00</word>
+
+    <!-- 2 · normal -->
+    <word xMin="48.000000" yMin="96.000000" xMax="109.600000" yMax="105.000000">05-FEB-2026</word>
+    <word xMin="115.000000" yMin="96.000000" xMax="154.200000" yMax="105.000000">2000002</word>
+    <word xMin="175.000000" yMin="96.000000" xMax="197.400000" yMax="105.000000">PAGO</word>
+    <word xMin="202.400000" yMin="96.000000" xMax="213.600000" yMax="105.000000">DE</word>
+    <word xMin="218.600000" yMin="96.000000" xMax="269.000000" yMax="105.000000">SERVICIOS</word>
+    <word xMin="455.200000" yMin="96.000000" xMax="500.000000" yMax="105.000000">1,500.00</word>
+    <word xMin="529.600000" yMin="96.000000" xMax="580.000000" yMax="105.000000">22,500.00</word>
+
+    <!-- 3 · MEDIDA · fecha+folio en su propia banda, ARRIBA (y=112); la descripción se queda CON
+         los importes (y=120). Arriba `TXT|NUM` sin importe; abajo `TXT|IMPORTE|IMPORTE` sin fecha. -->
+    <word xMin="48.000000" yMin="112.000000" xMax="109.600000" yMax="121.000000">09-FEB-2026</word>
+    <word xMin="115.000000" yMin="112.000000" xMax="154.200000" yMax="121.000000">2000003</word>
+    <word xMin="175.000000" yMin="120.000000" xMax="219.800000" yMax="129.000000">TRASPASO</word>
+    <word xMin="224.800000" yMin="120.000000" xMax="247.200000" yMax="129.000000">DESDE</word>
+    <word xMin="252.200000" yMin="120.000000" xMax="291.400000" yMax="129.000000">CUENTA</word>
+    <word xMin="296.400000" yMin="120.000000" xMax="313.200000" yMax="129.000000">DE</word>
+    <word xMin="318.200000" yMin="120.000000" xMax="357.400000" yMax="129.000000">TERCERO</word>
+    <word xMin="385.200000" yMin="120.000000" xMax="430.000000" yMax="129.000000">2,200.00</word>
+    <word xMin="529.600000" yMin="120.000000" xMax="580.000000" yMax="129.000000">24,700.00</word>
+
+    <!-- 4 · normal -->
+    <word xMin="48.000000" yMin="140.000000" xMax="109.600000" yMax="149.000000">14-FEB-2026</word>
+    <word xMin="115.000000" yMin="140.000000" xMax="154.200000" yMax="149.000000">2000004</word>
+    <word xMin="175.000000" yMin="140.000000" xMax="219.800000" yMax="149.000000">DEPÓSITO</word>
+    <word xMin="224.800000" yMin="140.000000" xMax="236.000000" yMax="149.000000">EN</word>
+    <word xMin="241.000000" yMin="140.000000" xMax="285.800000" yMax="149.000000">EFECTIVO</word>
+    <word xMin="396.400000" yMin="140.000000" xMax="430.000000" yMax="149.000000">900.00</word>
+    <word xMin="529.600000" yMin="140.000000" xMax="580.000000" yMax="149.000000">25,600.00</word>
+
+    <!-- 5 · MEDIDA, la forma del documento REAL · la descripción y los importes ARRIBA (y=156) y
+         la banda de fecha+folio ABAJO (y=164): la celda alta deja el par fecha+folio sin alinear
+         con el primer renglón del texto. Ésta es la que el pase 1 NO alcanza y el pase 2 sí. -->
+    <word xMin="175.000000" yMin="156.000000" xMax="197.400000" yMax="165.000000">PAGO</word>
+    <word xMin="202.400000" yMin="156.000000" xMax="213.600000" yMax="165.000000">DE</word>
+    <word xMin="218.600000" yMin="156.000000" xMax="269.000000" yMax="165.000000">TARJETA</word>
+    <word xMin="274.000000" yMin="156.000000" xMax="313.200000" yMax="165.000000">DOMICILIADO</word>
+    <word xMin="455.200000" yMin="156.000000" xMax="500.000000" yMax="165.000000">3,100.00</word>
+    <word xMin="529.600000" yMin="156.000000" xMax="580.000000" yMax="165.000000">22,500.00</word>
+    <word xMin="48.000000" yMin="164.000000" xMax="109.600000" yMax="173.000000">20-FEB-2026</word>
+    <word xMin="115.000000" yMin="164.000000" xMax="154.200000" yMax="173.000000">2000005</word>
+
+    <!-- 6 · normal -->
+    <word xMin="48.000000" yMin="184.000000" xMax="109.600000" yMax="193.000000">26-FEB-2026</word>
+    <word xMin="115.000000" yMin="184.000000" xMax="154.200000" yMax="193.000000">2000006</word>
+    <word xMin="175.000000" yMin="184.000000" xMax="219.800000" yMax="193.000000">DEPÓSITO</word>
+    <word xMin="224.800000" yMin="184.000000" xMax="236.000000" yMax="193.000000">DE</word>
+    <word xMin="241.000000" yMin="184.000000" xMax="274.600000" yMax="193.000000">NÓMINA</word>
+    <word xMin="385.200000" yMin="184.000000" xMax="430.000000" yMax="193.000000">4,000.00</word>
+    <word xMin="529.600000" yMin="184.000000" xMax="580.000000" yMax="193.000000">26,500.00</word>
+
+    <!-- 7 · NO MEDIDA · los IMPORTES en su propia banda (y=208): arriba fecha+folio+descripción
+         sin importe (y=200), abajo los importes solos, y la cola de la descripción (y=216). -->
+    <word xMin="48.000000" yMin="200.000000" xMax="109.600000" yMax="209.000000">24-FEB-2026</word>
+    <word xMin="115.000000" yMin="200.000000" xMax="154.200000" yMax="209.000000">2000007</word>
+    <word xMin="175.000000" yMin="200.000000" xMax="219.800000" yMax="209.000000">COMISIÓN</word>
+    <word xMin="224.800000" yMin="200.000000" xMax="236.000000" yMax="209.000000">DE</word>
+    <word xMin="241.000000" yMin="200.000000" xMax="285.800000" yMax="209.000000">MANEJO</word>
+    <word xMin="455.200000" yMin="208.000000" xMax="500.000000" yMax="217.000000">1,250.00</word>
+    <word xMin="529.600000" yMin="208.000000" xMax="580.000000" yMax="217.000000">25,250.00</word>
+    <word xMin="175.000000" yMin="216.000000" xMax="248.000000" yMax="225.000000">PERIODO</word>
+    <word xMin="253.000000" yMin="216.000000" xMax="292.200000" yMax="225.000000">MENSUAL</word>
+
+    <!-- 8 · NO MEDIDA · la DESCRIPCIÓN en su propia banda (y=240): arriba fecha+folio+importes
+         sin un TXT (y=232). -->
+    <word xMin="48.000000" yMin="232.000000" xMax="109.600000" yMax="241.000000">27-FEB-2026</word>
+    <word xMin="115.000000" yMin="232.000000" xMax="154.200000" yMax="241.000000">2000008</word>
+    <word xMin="396.400000" yMin="232.000000" xMax="430.000000" yMax="241.000000">750.00</word>
+    <word xMin="529.600000" yMin="232.000000" xMax="580.000000" yMax="241.000000">26,000.00</word>
+    <word xMin="175.000000" yMin="240.000000" xMax="248.000000" yMax="249.000000">INTERESES</word>
+    <word xMin="253.000000" yMin="240.000000" xMax="292.200000" yMax="249.000000">GANADOS</word>
+  </page>
+</body>
+</html>

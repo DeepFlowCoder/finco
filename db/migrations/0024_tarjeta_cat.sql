@@ -1,0 +1,33 @@
+-- 0024_tarjeta_cat.sql — la tarjeta declara su CAT, y el SUPUESTO bajo el que se publicó.
+--
+-- EL CAT NO ES LA TASA, y hasta acá el modelo no tenía dónde ponerlo. `tarjeta.tasa` es la
+-- tasa de interés anual ordinaria: un precio del crédito revolvente. El CAT (Costo Anual
+-- Total) es una cifra COMPUESTA que el emisor publica —interés más comisiones y otros
+-- cargos, anualizados— calculada bajo un supuesto suyo. Meterlo en `tasa` habría sido
+-- guardar dos hechos distintos bajo un nombre, y lo primero que lo habría consumido es
+-- `ordenPayoff`, que ordena la avalancha por `tasa`: una tarjeta con CAT alto y tasa baja
+-- habría saltado lugares en el orden por una cifra que no es la que cobra el interés.
+--
+-- SON DOS COLUMNAS Y NO UNA, y ése es el punto de esta migración. El CAT que publican los
+-- emisores en México viene ACOTADO por letra chica —«sin IVA», «calculado al <fecha>», «para
+-- un saldo promedio de <supuesto>»— y un porcentaje sin su supuesto no es un dato: es una
+-- impresión. `cat_supuesto` es TEXTO LIBRE a propósito, porque la acotación la redacta el
+-- banco y no tiene forma; lo que NO es, es opcional en la práctica: `catDeTarjeta`
+-- (scripts/lib/cat.mjs) NIEGA un CAT sin supuesto en vez de devolverlo pelado.
+-- Un solo campo `cat` diría CUÁNTO y perdería BAJO QUÉ, que es la misma lección de la
+-- migración 0021 (`reconstruida_importe_por` + `reconstruida_resto_por`, dos y no una).
+--
+-- `cat` es TEXTO igual que `tasa`, y por el mismo motivo: es lo que el documento imprime.
+-- La conversión a número la hace quien calcula (`tasaNumerica`), y hoy NADIE calcula con el
+-- CAT — ver SPEC-finanzas§CAT: se DECLARA, no entra en ninguna aritmética.
+--
+-- ADITIVA y NULLABLE a propósito: ninguna fila existente cambia de valor, ninguna lectura
+-- previa deja de funcionar, y no hay backfill que revisar. NULL = no declarado. Reversión =
+-- las columnas se ignoran.
+--
+-- `tarjeta` está en TABLAS_MODELO: persistirModelo la BORRA y re-inserta en cada
+-- re-proyección. Por eso el valor entra por el INSERT de la proyección (mismo criterio que
+-- 0016 para `institucion`), NO por un UPDATE suelto que moriría en el próximo set-*.
+
+ALTER TABLE tarjeta ADD COLUMN cat TEXT;
+ALTER TABLE tarjeta ADD COLUMN cat_supuesto TEXT;

@@ -1,0 +1,42 @@
+{
+  "_nota": "SINTÉTICO — inventado acá. Un perfil `pngi` (amex) sin el saldo a meses medido y uno `total` (bbva) cuyo último estado no lo imprimió: cada uno deja en `sin-dato` el número que lo necesita (D9, regla 2). Dos límites el mismo día (encimados) y una ficha CERRADA (saldo con marca vencida).",
+  "_hoy": "2026-10-06",
+  "tarjetas": [
+    { "etiqueta": "Tarjeta Verde", "institucion": "amex", "persona": "pareja", "saldo_centavos": 950000, "limite_centavos": 3000000, "tasa": "38.0", "corte": 2, "pago": 10 },
+    { "etiqueta": "Tarjeta Azul", "institucion": "bbva", "persona": "titular", "saldo_centavos": 1842300, "limite_centavos": 5000000, "tasa": "45.5", "corte": 19, "pago": 10 },
+    { "etiqueta": "Tarjeta Gris", "institucion": "santander/Gris", "persona": "titular", "saldo_centavos": 238900, "limite_centavos": 1500000, "tasa": "38.0", "corte": 2, "pago": 22 }
+  ],
+  "prestamos": [],
+  "gastos_fijos": [
+    { "etiqueta": "Renta", "monto_centavos": 1450000, "clase_flujo": null, "cuenta_destino": null }
+  ],
+  "eventos": [],
+  "verificaciones": [
+    { "entidad": "tarjeta", "etiqueta": "Tarjeta Verde", "campo": "saldo", "fuente": "estado-de-cuenta", "verificado_en": "2026-07-01" },
+    { "entidad": "tarjeta", "etiqueta": "Tarjeta Verde", "campo": "tasa", "fuente": "estado-de-cuenta", "verificado_en": "2026-09-20" },
+    { "entidad": "tarjeta", "etiqueta": "Tarjeta Verde", "campo": "corte", "fuente": "contrato", "verificado_en": "2026-08-01" },
+    { "entidad": "tarjeta", "etiqueta": "Tarjeta Verde", "campo": "pago", "fuente": "contrato", "verificado_en": "2026-08-01" },
+    { "entidad": "tarjeta", "etiqueta": "Tarjeta Azul", "campo": "saldo", "fuente": "estado-de-cuenta", "verificado_en": "2026-09-20" },
+    { "entidad": "tarjeta", "etiqueta": "Tarjeta Azul", "campo": "tasa", "fuente": "estado-de-cuenta", "verificado_en": "2026-09-20" },
+    { "entidad": "tarjeta", "etiqueta": "Tarjeta Azul", "campo": "corte", "fuente": "contrato", "verificado_en": "2026-08-01" },
+    { "entidad": "tarjeta", "etiqueta": "Tarjeta Azul", "campo": "pago", "fuente": "contrato", "verificado_en": "2026-08-01" },
+    { "entidad": "tarjeta", "etiqueta": "Tarjeta Gris", "campo": "saldo", "fuente": "estado-de-cuenta", "verificado_en": "2026-10-03" },
+    { "entidad": "tarjeta", "etiqueta": "Tarjeta Gris", "campo": "tasa", "fuente": "estado-de-cuenta", "verificado_en": "2026-10-03" },
+    { "entidad": "tarjeta", "etiqueta": "Tarjeta Gris", "campo": "corte", "fuente": "contrato", "verificado_en": "2026-08-01" },
+    { "entidad": "tarjeta", "etiqueta": "Tarjeta Gris", "campo": "pago", "fuente": "contrato", "verificado_en": "2026-08-01" }
+  ],
+  "aserciones": [
+    { "institucion": "amex", "periodo": "2026-09", "convencion": "deuda", "saldo_anterior_centavos": 800000, "saldo_cierre_centavos": 912000, "saldo_a_meses_centavos": null, "origen_sha256": "sha-sint-amex-09" },
+    { "institucion": "bbva", "periodo": "2026-08", "convencion": "deuda", "saldo_anterior_centavos": 1391100, "saldo_cierre_centavos": 1790500, "saldo_a_meses_centavos": 310000, "origen_sha256": "sha-sint-bbva-08" },
+    { "institucion": "bbva", "periodo": "2026-09", "convencion": "deuda", "saldo_anterior_centavos": 1480500, "saldo_cierre_centavos": 1842300, "saldo_a_meses_centavos": null, "origen_sha256": "sha-sint-bbva-09" },
+    { "institucion": "santander/Gris", "periodo": "2026-09", "convencion": "deuda", "saldo_anterior_centavos": 200000, "saldo_cierre_centavos": 238900, "saldo_a_meses_centavos": 0, "origen_sha256": "sha-sint-gris-09" }
+  ],
+  "shas_vigentes": ["sha-sint-amex-09", "sha-sint-bbva-08", "sha-sint-bbva-09", "sha-sint-gris-09"],
+  "movimientos_costo": [],
+  "cobertura": null,
+  "declaraciones": {
+    "disponible_por_mes": { "2026-10": 4500000 },
+    "abono_extra_mensual": null,
+    "diferido_por_etiqueta": {}
+  }
+}

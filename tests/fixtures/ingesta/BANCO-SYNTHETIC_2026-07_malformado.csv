@@ -1,0 +1,4 @@
+# Estado SINTÉTICO malformado — para el ROJO del pipeline (fecha inválida + monto ausente).
+fecha,descripcion,cargo,abono,saldo
+fecha-mala,DESC SYNTHETIC,100.00,,
+2026-07-10,SIN MONTO SYNTHETIC,,,

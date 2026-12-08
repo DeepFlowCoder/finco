@@ -1,0 +1,135 @@
+// acciones/corregir - el carril manual como acto de clase B (SPEC-app-local§2-§4, PR 4).
+//
+// La autoridad sobre los bytes sigue siendo `scripts/ingesta-pdf.mjs`. Esta acción sólo arma
+// sus argumentos, manda las correcciones por stdin y lee una línea JSON de stdout. Nunca imprime
+// el detalle: `ver` lo devuelve como dato a la futura pantalla.
+
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { correr } from "../verificar-receptor.mjs";
+import { shaDeArchivo } from "./json-privado.mjs";
+import { armarPlan, negativa } from "./comun.mjs";
+import { CAMPOS_ASERCION, MODOS_DE_FALLO } from "../correccion-manual.mjs";
+
+const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+export const CLI_INGESTA = join(RAIZ, "scripts", "ingesta-pdf.mjs");
+export const ESPERA_INGESTA_MS = 120000;
+export const ESPERA_VISION_MS = 600000;
+export const CAUSAS_DE_CORRECCION = Object.freeze([...MODOS_DE_FALLO]);
+export const COMPONENTES_DE_ASERCION = Object.freeze([...CAMPOS_ASERCION]);
+
+const VALOR = new Map([
+  ["archivo", "--file"], ["institucion", "--institucion"], ["periodo", "--periodo"],
+  ["db", "--db"], ["perfil", "--perfil"], ["corte", "--corte"],
+  ["mesInicio", "--mes-inicio"], ["lang", "--lang"], ["dpi", "--dpi"], ["motor", "--motor"],
+]);
+const BOOLEANAS = new Map([
+  ["ocr", "--ocr"], ["baseRefuerzo", "--base-refuerzo"],
+  ["dobleLectura", "--doble-lectura"], ["tercerLector", "--tercer-lector"],
+  ["reconstruir", "--reconstruir"],
+]);
+
+function comunes(entrada = {}) {
+  const out = [CLI_INGESTA];
+  for (const [campo, bandera] of VALOR) if (entrada[campo] != null) out.push(bandera, String(entrada[campo]));
+  for (const [campo, bandera] of BOOLEANAS) if (entrada[campo] === true) out.push(bandera);
+  return out;
+}
+
+const esperaDe = (entrada) => entrada?.motor === "vision" || entrada?.baseRefuerzo === true
+  ? ESPERA_VISION_MS : ESPERA_INGESTA_MS;
+
+export function argumentosDeDetalle(entrada = {}) {
+  return [...comunes(entrada), "--dry-run", "--detalle-json"];
+}
+
+export function argumentosDePlan(entrada = {}, { escribir = false } = {}) {
+  return [...comunes(entrada), "--manual", "--plan-json", ...(escribir ? ["--escribir"] : [])];
+}
+
+export function argumentosDeAuto(entrada = {}) {
+  return [...comunes(entrada), "--doble-lectura", "--tercer-lector", "--reconstruir"];
+}
+
+/** La causa se elige con un botón; esta tabla arma la MISMA forma que recibe el juez del CLI. */
+export function correccionDeFormulario(cuerpo = {}) {
+  const modo = String(cuerpo.modo ?? "");
+  if (!MODOS_DE_FALLO.has(modo)) return negativa("modo-desconocido");
+  if (modo === "fila-ausente") return { ok: true, correccion: {
+    modo, fecha: cuerpo.fecha ?? "", descripcion: cuerpo.descripcion ?? "",
+    importe: cuerpo.importe ?? "", direccion: cuerpo.direccion ?? "",
+  } };
+  if (modo === "importe-mal-leido") return { ok: true, correccion: {
+    modo, ref: cuerpo.ref ?? "", importe: cuerpo.importe ?? "",
+  } };
+  if (modo === "fecha-mal-leida") return { ok: true, correccion: {
+    modo, ref: cuerpo.ref ?? "", fecha: cuerpo.fecha ?? "",
+  } };
+  if (modo === "direccion-mal-leida") return { ok: true, correccion: { modo, ref: cuerpo.ref ?? "" } };
+  return { ok: true, correccion: { modo, campo: cuerpo.campo ?? "", valor: cuerpo.valor ?? "" } };
+}
+
+function jsonDeSalida(r) {
+  if (r?.motivo === "tiempo-agotado") return negativa("tiempo-agotado");
+  const lineas = String(r?.stdout ?? "").trim().split("\n").filter(Boolean);
+  if (lineas.length !== 1) return negativa("acuse-ilegible", { codigo: r?.codigo ?? null });
+  let dato;
+  try { dato = JSON.parse(lineas[0]); } catch { return negativa("acuse-ilegible", { codigo: r?.codigo ?? null }); }
+  if (!dato || typeof dato !== "object" || dato.version !== 1 || typeof dato.ok !== "boolean") {
+    return negativa("acuse-ilegible", { codigo: r?.codigo ?? null });
+  }
+  return dato.ok ? { ok: true, dato } : negativa(dato.motivo ?? "ingesta-rechazo", { dato });
+}
+
+/** VER: detalle sensible, como dato y sin imprimirlo. */
+export async function ver(entrada = {}, ejecutar = correr) {
+  return jsonDeSalida(await ejecutar(argumentosDeDetalle(entrada), { esperaMs: esperaDe(entrada) }));
+}
+
+/** SIMULAR: el hijo juzga el conjunto; la acción firma documento, ledger y acuse. */
+export async function simular(entrada = {}, correcciones = [], ejecutar = correr) {
+  const stdin = JSON.stringify({ correcciones });
+  const r = jsonDeSalida(await ejecutar(argumentosDePlan(entrada), { esperaMs: esperaDe(entrada), entrada: stdin }));
+  if (!r.ok) return r;
+  const shas = { documento: shaDeArchivo(entrada.archivo), ledger: entrada.db ? shaDeArchivo(entrada.db) : null };
+  return armarPlan({
+    accion: "corregir.manual",
+    firma: { entrada, correcciones, acuse: r.dato, shas },
+    entrada, correcciones, shas, acuse: r.dato,
+  });
+}
+
+/** APLICAR: compara el plan visto y deja que el mismo hijo escriba su transacción única. */
+export async function aplicar(plan, { token } = {}, ejecutar = correr) {
+  if (!plan || plan.ok !== true || typeof plan.token !== "string") return negativa("plan-invalido");
+  if (token !== plan.token) return negativa("simulacion-caducada");
+  if (shaDeArchivo(plan.entrada.archivo) !== plan.shas?.documento) return negativa("simulacion-caducada");
+  if (plan.entrada.db && shaDeArchivo(plan.entrada.db) !== plan.shas?.ledger) return negativa("simulacion-caducada");
+  const stdin = JSON.stringify({ correcciones: plan.correcciones });
+  const r = jsonDeSalida(await ejecutar(argumentosDePlan(plan.entrada, { escribir: true }), { esperaMs: esperaDe(plan.entrada), entrada: stdin }));
+  if (!r.ok) return r;
+  return { ok: true, acuse: r.dato };
+}
+
+/** AUTO también es ver → simular → aplicar: el dry-run visible se firma antes de intentar escribir. */
+export async function simularAuto(entrada = {}, ejecutar = correr) {
+  const detalle = await ver({ ...entrada, dobleLectura: true, tercerLector: true, reconstruir: true }, ejecutar);
+  if (!detalle.ok) return detalle;
+  const shas = { documento: shaDeArchivo(entrada.archivo), ledger: entrada.db ? shaDeArchivo(entrada.db) : null };
+  return armarPlan({
+    accion: "corregir.auto", firma: { entrada, detalle: detalle.dato, shas },
+    entrada, shas, detalle: detalle.dato,
+  });
+}
+
+export async function aplicarAuto(plan, { token } = {}, ejecutar = correr) {
+  if (!plan || plan.ok !== true || plan.accion !== "corregir.auto") return negativa("plan-invalido");
+  if (token !== plan.token) return negativa("simulacion-caducada");
+  if (shaDeArchivo(plan.entrada.archivo) !== plan.shas?.documento) return negativa("simulacion-caducada");
+  if (plan.entrada.db && shaDeArchivo(plan.entrada.db) !== plan.shas?.ledger) return negativa("simulacion-caducada");
+  const r = await ejecutar(argumentosDeAuto(plan.entrada), { esperaMs: esperaDe(plan.entrada) });
+  if (r?.motivo === "tiempo-agotado") return negativa("tiempo-agotado");
+  return r?.codigo === 0 ? { ok: true, acuse: { automatico: true } } : negativa("ingesta-rechazo", { codigo: r?.codigo ?? null });
+}
+
+export const corregir = Object.freeze({ ver, simular, aplicar, simularAuto, aplicarAuto });

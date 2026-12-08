@@ -1,0 +1,5 @@
+# Estado de cuenta SINTÉTICO — datos ficticios, sin PII real. Esquema canónico Fase 1.
+fecha,descripcion,cargo,abono,saldo
+2026-07-05,PAGO SERVICIO SYNTHETIC,250.00,,750.00
+2026-07-15,DEPOSITO NOMINA SYNTHETIC,,500.00,1250.00
+2026-07-28,COMPRA COMERCIO SYNTHETIC,120.50,,1129.50

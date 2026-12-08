@@ -1,0 +1,6 @@
+[
+  { "id": 1, "fecha": "2026-07-01", "monto_centavos": 50000, "saldo_centavos": 50000, "categoria": "ingreso.nomina", "meta": null },
+  { "id": 2, "fecha": "2026-07-05", "monto_centavos": -25000, "saldo_centavos": 25000, "categoria": "gasto.servicios", "meta": null },
+  { "id": 3, "fecha": "2026-07-10", "monto_centavos": -12000, "saldo_centavos": 13000, "categoria": "gasto.despensa", "meta": null },
+  { "id": 4, "fecha": "2026-07-15", "monto_centavos": 8000, "saldo_centavos": 21000, "categoria": "ingreso.reembolso", "meta": "recuperable" }
+]

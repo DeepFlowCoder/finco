@@ -1,0 +1,90 @@
+# suite — la integración continua de finco.
+#
+# El runner no ve datos reales: data/, config/ y output/ no están en el repositorio, las fixtures
+# son sintéticas y no hay dependencias de npm (por eso no hay package.json).
+#
+# Node va fijo en el major 26, nunca `latest`: un runner que se mueve solo convierte el verde de hoy
+# en el rojo de mañana sin que nadie toque el código. `node:sqlite` sin bandera exige Node >= 23.4.
+
+name: suite
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+# Sin filtro de `paths:`: un check filtrado no corre, y «no corrió» se lee igual que «pasó».
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rapidas:
+    name: suite rápida (puras)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - run: node --version
+      # Una prueba saltada por falta de herramienta es un verde que no midió nada: se instala.
+      - name: poppler (pdftotext)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq poppler-utils
+      - name: pruebas rápidas
+        env:
+          NODE_NO_WARNINGS: '1'
+        run: |
+          set -euo pipefail
+          lista="$(node scripts/tandas.mjs rapidas)"
+          test -n "$lista"
+          node --test $lista
+      - name: self-audit sin re-ejecución
+        env:
+          NODE_NO_WARNINGS: '1'
+        run: node scripts/self-audit.mjs --no-reexec --quiet
+
+  lentas:
+    name: suite lenta (procesos e HTTP)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - name: poppler y tesseract
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq poppler-utils tesseract-ocr tesseract-ocr-spa
+      - name: pruebas lentas
+        env:
+          NODE_NO_WARNINGS: '1'
+        run: |
+          set -euo pipefail
+          lista="$(node scripts/tandas.mjs lentas)"
+          test -n "$lista"
+          node --test $lista
+
+  privacidad:
+    name: gate de privacidad sobre todo el árbol
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      # Salida leak-safe: categoría, archivo y línea; nunca el valor.
+      - name: gate de privacidad
+        run: git ls-files -z | xargs -0 node scripts/privacy-gate.mjs

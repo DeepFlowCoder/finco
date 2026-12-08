@@ -1,0 +1,25 @@
+# Tus datos financieros nunca se versionan: viven en estas tres carpetas y git las ignora.
+data/
+config/
+output/
+
+# Respaldos cifrados, instaladores y atajos firmados con tu identidad
+*.enc
+*.dmg
+*.manifest
+backups/
+*.shortcut
+
+# Registros de auto-auditoría
+_audit/
+
+# Sistema y temporales
+.DS_Store
+*.log
+*.tmp
+*.bak
+*.dump
+*.pyc
+__pycache__/
+node_modules/
+dist/

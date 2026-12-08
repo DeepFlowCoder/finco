@@ -1,0 +1,56 @@
+// Servidor SINTÉTICO para el arnés de la ventana de finco (falsar-ventana-mac.sh): sirve las páginas
+// mínimas con que se prueban enlaces, descarga y subida, sin ledger ni app real. Imprime su enlace de
+// entrada por la salida estándar, como `ops/app.sh abrir` con FC_ABRIR=echo.
+import http from "node:http";
+
+const puerto = Number(process.argv[2]);
+const pagina = (titulo, cuerpo) => `<!doctype html><meta charset="utf-8"><title>${titulo}</title><body>${cuerpo}</body>`;
+const INICIO = pagina("Inicio", `
+  <a id="ext" href="https://example.com/fuera">fuera</a>
+  <a id="mail" href="mailto:alguien@example.com">correo</a>
+  <a id="script" href="javascript:alert(1)">script</a>
+  <a id="interno" href="/segunda">segunda</a>
+  <a id="adj" href="/descarga.pdf">descarga</a>
+  <form method="post" action="/subir" enctype="multipart/form-data">
+    <input type="file" id="arch" name="f"><button id="enviar">enviar</button></form>`);
+
+// «Novedades» con los enlaces que sólo la ventana atiende; `/atacar` intenta el mismo pedido sin un clic de la persona.
+const NOVEDADES = pagina("Novedades", `
+  <a id="inst" href="finco-ventana:instalar">instalar</a>
+  <a id="volv" href="finco-ventana:volver">volver</a>
+  <a id="busc" href="finco-ventana:buscar">buscar</a>
+  <a id="otro" href="finco-ventana:formatear">otro</a>
+  <iframe id="marco" srcdoc="&lt;a id=&quot;dentro&quot; href=&quot;finco-ventana:instalar&quot;&gt;x&lt;/a&gt;"></iframe>`);
+
+// «Aparatos» con «Copiar enlace»: la dirección del QR del atajo, y las que la ventana NO debe copiar.
+const APARATOS = pagina("Aparatos", `
+  <a id="ok" href="finco-ventana:copiar?u=${encodeURIComponent("http://maquina-sint.tail0000.ts.net:8094/atajo/emparejar?codigo=abcdefgh")}">copiar</a>
+  <a id="otra-ruta" href="finco-ventana:copiar?u=${encodeURIComponent("http://maquina-sint.tail0000.ts.net:8094/otra?codigo=x")}">otra ruta</a>
+  <a id="esquema" href="finco-ventana:copiar?u=${encodeURIComponent("javascript:alert(1)")}">esquema</a>
+  <iframe id="marco" src="/marco-copiar"></iframe>`);
+
+http.createServer((req, res) => {
+  const ruta = new URL(req.url, "http://x").pathname;
+  const html = (c) => { res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); res.end(c); };
+  if (ruta === "/entrar") { res.writeHead(303, { location: "/", "set-cookie": "s=1; Path=/" }); return res.end(); }
+  if (ruta === "/") return html(INICIO);
+  if (ruta === "/novedades") return html(NOVEDADES);
+  if (ruta === "/aparatos") return html(APARATOS);
+  // Un marco del MISMO origen: el origen no lo frena, sólo el que el clic sea de la página principal.
+  if (ruta === "/marco-copiar") return html(pagina("Marco", `<a id="dentro" href="finco-ventana:copiar?u=${encodeURIComponent("http://maquina-sint.tail0000.ts.net:8094/atajo/emparejar?codigo=zzzzzzzz")}">x</a>`));
+  if (ruta === "/segunda") return html(pagina("Segunda", "<p>dos</p>"));
+  if (ruta === "/descarga.pdf") {
+    res.writeHead(200, { "content-type": "application/pdf", "content-disposition": 'attachment; filename="estado.pdf"' });
+    return res.end("%PDF-1.4 sintetico");
+  }
+  if (ruta === "/subir" && req.method === "POST") {
+    const partes = [];
+    req.on("data", (d) => partes.push(d));
+    return req.on("end", () => {
+      const cuerpo = Buffer.concat(partes).toString("latin1");
+      const nombre = /filename="([^"]*)"/.exec(cuerpo)?.[1] ?? "";
+      html(pagina("Subido", `<p id="out">${nombre}:${cuerpo.includes("%PDF-1.4 subido") ? "contenido-ok" : "sin-contenido"}</p>`));
+    });
+  }
+  res.writeHead(404); res.end();
+}).listen(puerto, "127.0.0.1", () => console.log(`http://127.0.0.1:${puerto}/entrar?t=sintetico`));

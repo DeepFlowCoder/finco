@@ -1,0 +1,55 @@
+-- 0020_gasto_fijo_clase_flujo.sql — un gasto fijo deja de significar SIEMPRE "el dinero se
+-- consume" (SPEC-FINANZAS§2, enmienda 2026-09-06; SPEC-PL§N1 enmienda (4)).
+--
+-- POR QUÉ EXISTE. El capitán pidió dar de alta dos cosas por el mismo formulario: la
+-- MANUTENCIÓN de sus dependientes y su PLAN PERSONAL DE RETIRO. La primera es un gasto: el
+-- dinero sale y se consume. La segunda NO lo es — sale de su cuenta de diario y entra a su
+-- PROPIO patrimonio. Con la tabla como estaba (`etiqueta` + `monto_centavos` y nada más) las
+-- dos se registraban idénticas, así que su ahorro salía de la caja del mes y no llegaba a
+-- ningún lado: desaparecía del patrimonio sin que ninguna salida lo dijera. Es exactamente la
+-- clase de defecto que este repo persigue — el que no se queja.
+--
+-- EL MODELO YA SABÍA HACER ESTA DISTINCIÓN, EN OTRA ENTIDAD. `prestacion.clase_flujo`
+-- (SPEC-PL§E2) decide si el dinero SUMA, ACUMULA, BAJA LA VIDA o NO CUENTA, y su valor
+-- `transferencia-interna` significa literalmente "no es entrada ni gasto: acumula en una
+-- `cuenta` del modelo", con `cuenta_destino` validado FAIL-CLOSED contra las cuentas que
+-- EXISTEN. Así quedó el fondo de ahorro de la pareja del capitán. Lo que no servía era la
+-- entidad: `prestacion` cuelga de un `ingreso` y su `tipo` es un vocabulario de prestaciones
+-- del EMPLEO (fondo_ahorro | vales | prima_vacacional | bono). Un plan personal de retiro no
+-- lo da un patrón: no tiene titular-ingreso del que colgar ni tipo que lo describa.
+--
+-- Por eso el campo portante viaja a `gasto_fijo` con EL MISMO NOMBRE y EL MISMO valor
+-- compartido (`transferencia-interna`), en vez de estrenar una entidad nueva o inventar una
+-- palabra paralela: es el mismo hecho del mundo, y dos nombres para un hecho se separan.
+--
+-- ADITIVA y NULLABLE, las dos. Ninguna fila existente cambia de valor, ninguna lectura previa
+-- deja de funcionar, no hay backfill. NULL = NO DECLARADO — y eso NO se lee como `gasto-real`
+-- en silencio: `claseDeGastoFijo` (scripts/lib/gasto-fijo.mjs) NIEGA con motivo y toda salida
+-- que rinda ese gasto lo DICE, igual que `calendarioDePago` con la periodicidad ausente.
+-- Reversión = ignorar las columnas.
+--
+-- `gasto_fijo` está en TABLAS_MODELO: `persistirModelo` la BORRA y re-inserta en cada
+-- re-proyección, así que estos valores entran por el INSERT de la proyección (mismo criterio
+-- que 0012/0016/0019), NUNCA por un UPDATE suelto que moriría en el próximo set-*.
+--
+-- El VOCABULARIO no es un CHECK del schema (misma razón que 0018/0019): vive en
+-- `scripts/lib/gasto-fijo.mjs`, donde el rechazo puede NOMBRAR la categoría y listar lo
+-- válido. Un CHECK de sqlite aborta con "constraint failed" y no dice cuál era la palabra
+-- buena — y acá la palabra buena es la diferencia entre gastar y ahorrar.
+
+-- Qué le pasa al dinero: 'gasto-real' | 'transferencia-interna' (CLASES_GASTO, cerrado).
+--   · gasto-real            → sale y se consume (renta, manutención, colegiatura, servicios).
+--   · transferencia-interna → sale de la cuenta de diario y ACUMULA en una `cuenta` del
+--     modelo (plan personal de retiro, ahorro programado). No es gasto: es patrimonio que
+--     cambia de bolsillo. Mismo valor y mismo significado que en `prestacion.clase_flujo`.
+-- Las clases del lado del INGRESO (`entrada-real`, `reduce-vida`, `latente`) quedan FUERA a
+-- propósito: un gasto fijo no es una entrada, y `reduce-vida`/`latente` describen prestaciones
+-- del empleo. Aceptarlas acá sería un vocabulario que dice más de lo que la entidad puede ser.
+ALTER TABLE gasto_fijo ADD COLUMN clase_flujo TEXT;
+
+-- A DÓNDE acumula, cuando la clase es 'transferencia-interna': la ETIQUETA de una `cuenta`
+-- que EXISTE. Fail-closed contra el modelo (validarGastoFijo), por la misma razón que en
+-- `prestacion`: acumular en una cuenta inventada crea un activo paralelo que ninguna otra
+-- salida suma, y ese dinero termina apareciendo dos veces o ninguna, según quién sume.
+-- Bajo 'gasto-real' NO se declara: un destino que nadie lee sería un número que no se queja.
+ALTER TABLE gasto_fijo ADD COLUMN cuenta_destino TEXT;

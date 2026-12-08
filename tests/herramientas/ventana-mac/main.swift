@@ -1,0 +1,388 @@
+// Arnés de la ventana de finco: corre la clase `Ventana` de verdad (WKWebView, menú y ventana reales)
+// con lo que toca la Mac de la persona —navegador, paneles, avisos— cambiado por registradores, y la
+// maneja desde dentro del proceso: ni permisos de Accesibilidad ni un clic humano. Lo corre
+// `tests/herramientas/falsar-ventana-mac.sh`.
+//
+//   arnes <escenario> <servidor> <apagar> <carpeta> [nombre de marco]
+//
+// Imprime un objeto JSON por la salida estándar cuando el escenario termina.
+import AppKit
+import WebKit
+
+let args = CommandLine.arguments
+let escenario = args[1]
+let carpeta = URL(fileURLWithPath: args[4])
+let nombreMarco = args.count > 5 ? args[5] : "finco-prueba"
+var registro: [String: Any] = ["externos": [String](), "fallos": [String](), "avisos": [String]()]
+
+func imprimirYSalir(_ code: Int32 = 0) -> Never {
+    registro["escenario"] = escenario
+    let d = try! JSONSerialization.data(withJSONObject: registro, options: [.sortedKeys])
+    FileHandle.standardOutput.write(d + Data("\n".utf8))
+    exit(code)
+}
+func anotar(_ k: String, _ v: String) { registro[k, default: [String]()] = ((registro[k] as? [String]) ?? []) + [v] }
+
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)
+// Oculta siempre: el arnés ordena la ventana casi transparente y sin foco (ni la ve la persona).
+let entorno = ProcessInfo.processInfo.environment
+let deVersiones = ["versiones", "rehacer-real"].contains(escenario)
+func ruta(_ clave: String) -> URL? { deVersiones ? entorno[clave].map { URL(fileURLWithPath: $0) } : nil }
+let v = Ventana(servidor: URL(fileURLWithPath: args[2]), apagar: URL(fileURLWithPath: args[3]),
+                ofertas: ruta("FC_OFERTAS"), cambiar: ruta("FC_CAMBIAR"), reinstalar: ruta("FC_REINSTALAR"),
+                ejecutable: ruta("FC_EJECUTABLE"), trasCambio: escenario == "tras-cambio" ? entorno["FC_TRAS_CAMBIO"] : nil,
+                plazoEntrada: 25, nombreMarco: nombreMarco, mostrar: false)
+/// Las respuestas que la persona daría a los diálogos de versión, en orden; cada pregunta se anota.
+var respuestas: [Bool] = []
+v.preguntar = { titulo, _, _, responder in anotar("preguntas", titulo); responder(respuestas.isEmpty ? false : respuestas.removeFirst()) }
+v.abrirExterno = { anotar("externos", $0.absoluteString) }
+v.elegirDestino = { nombre in anotar("pidioGuardar", nombre); return carpeta.appendingPathComponent("guardado.pdf") }
+v.elegirArchivos = { _ in anotar("pidioArchivo", "si"); return [carpeta.appendingPathComponent("subir.pdf")] }
+v.mostrarFallo = { anotar("fallos", $0) }
+v.avisar = { anotar("avisos", $0) }
+v.copiar = { anotar("copiados", $0) }
+v.terminar = { registro["pidioSalir"] = true }
+// Salvo en «rehacer-real», el arnés no sale ni lanza otro finco: anota el relanzo y hace lo que haría la ventana
+// nueva (abrir en «Novedades» y decirlo) en esta misma, para seguir el escenario.
+if escenario != "rehacer-real" {
+    v.relanzar = { texto in anotar("relanzos", texto); v.terminarCambio(texto, v.urlDe(Destino.novedades)) }
+}
+app.delegate = v
+
+@MainActor func js(_ s: String) async -> String {
+    await withCheckedContinuation { c in v.web.evaluateJavaScript(s) { r, _ in c.resume(returning: "\(r ?? "")") } }
+}
+@MainActor func esperar(_ segundos: Double = 15, _ cond: () async -> Bool) async -> Bool {
+    let fin = Date().addingTimeInterval(segundos)
+    while Date() < fin { if await cond() { return true }; try? await Task.sleep(nanoseconds: 100_000_000) }
+    return false
+}
+@MainActor func cargada(_ titulo: String) async -> Bool { await esperar { await js("document.title") == titulo } }
+@MainActor func enRuta(_ ruta: String, _ segundos: Double = 15) async -> Bool { await esperar(segundos) { v.web.url?.path == ruta && !v.web.isLoading } }
+/// ¿Contesta el servidor? Cualquier respuesta HTTP cuenta (sin cookie contesta 403).
+func vivo(_ base: URL) async -> Bool {
+    var c = URLRequest(url: base); c.timeoutInterval = 2; c.httpShouldHandleCookies = false
+    return ((try? await URLSession.shared.data(for: c))?.1) != nil
+}
+@MainActor func items() -> [NSMenuItem] { NSApp.mainMenu!.items.flatMap { $0.submenu?.items ?? [] } }
+@MainActor func pulsar(_ titulo: String) -> Bool {
+    guard let i = items().first(where: { $0.title == titulo }), let a = i.action else { return false }
+    return NSApp.sendAction(a, to: i.target, from: i)
+}
+
+
+/// Un cuadro de la grabación: la ventana real (cacheDisplay, sin permiso de grabación de pantalla) con
+/// un pie que dice qué pasó; con `ventana: false`, una tarjeta sólo con el pie.
+@MainActor func cuadro(_ n: Int, _ pie: String, ventana: Bool = true) async {
+    var base: NSBitmapImageRep? = nil
+    if ventana {
+        v.frente()
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        let marco = v.window.contentView!.superview!
+        base = marco.bitmapImageRepForCachingDisplay(in: marco.bounds)
+        marco.cacheDisplay(in: marco.bounds, to: base!)
+    }
+    let ancho = base?.pixelsWide ?? 2560, alto = base?.pixelsHigh ?? 1640, pieAlto = 120
+    let lienzo = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: ancho, pixelsHigh: alto + pieAlto, bitsPerSample: 8,
+                                  samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: lienzo)
+    NSColor(calibratedWhite: 0.11, alpha: 1).setFill()
+    NSRect(x: 0, y: 0, width: ancho, height: alto + pieAlto).fill()
+    base?.draw(in: NSRect(x: 0, y: pieAlto, width: ancho, height: alto))
+    let atributos: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 44, weight: .medium), .foregroundColor: NSColor.white]
+    NSAttributedString(string: pie, attributes: atributos).draw(in: NSRect(x: 48, y: ventana ? 30 : alto / 2, width: ancho - 96, height: ventana ? 70 : 200))
+    NSGraphicsContext.restoreGraphicsState()
+    try? lienzo.representation(using: .png, properties: [:])!.write(to: carpeta.appendingPathComponent(String(format: "cuadro-%02d.png", n)))
+}
+
+/// La persona vuelve a finco (Cmd-Tab o clic en el Dock): macOS avisa con esta notificación.
+@MainActor func volver() { v.applicationDidBecomeActive(Notification(name: NSApplication.didBecomeActiveNotification)) }
+
+@MainActor func ir(_ titulo: String, _ ruta: String) async -> Bool { pulsar(titulo) ? await enRuta(ruta) : false }
+
+Task { @MainActor in
+    // Casi transparente (ver `mostrar: false`): un alfa de 0 no se dibuja y las páginas nunca cargarían.
+    while v.window == nil { try? await Task.sleep(nanoseconds: 50_000_000) }
+    v.window.alphaValue = 0.01
+    v.window.ignoresMouseEvents = true
+    switch escenario {
+    case "real":
+        // La app local de verdad, con su servidor, su entrada de un solo uso y su ledger sintético.
+        registro["cargo"] = await enRuta("/tablero", 30)
+        registro["titulo"] = v.window.title
+        let base = v.inicio.map { u -> URL in var c = URLComponents(url: u, resolvingAgainstBaseURL: false)!; c.path = "/"; c.query = nil; return c.url! }!
+        registro["menu"] = items().map { "\($0.title)|\($0.keyEquivalent)" }
+        for (i, d) in Destino.destinos.enumerated() {
+            registro["destino\(i + 1)"] = await ir(d.nombre, d.ruta)
+        }
+        registro["novedades"] = await ir("Novedades", "/novedades")
+        registro["atras"] = await ir("Atrás", "/registro")
+        registro["adelante"] = await ir("Adelante", "/novedades")
+        // Cerrar la ventana la deja en el Dock con el servidor vivo.
+        v.window.performClose(nil)
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        registro["visibleTrasCerrar"] = v.window.isVisible
+        registro["terminaAlCerrarUltima"] = (v as NSApplicationDelegate).applicationShouldTerminateAfterLastWindowClosed?(NSApp) ?? false
+        registro["servidorTrasCerrar"] = await vivo(base)
+        _ = v.applicationShouldHandleReopen(NSApp, hasVisibleWindows: v.window.isVisible)
+        registro["visibleTrasDock"] = v.window.isVisible
+        // El reloj apaga el servidor con la ventana abierta en «Tu gasto»: la ventana lo reabre y vuelve.
+        _ = pulsar("Tu gasto")
+        registro["enGasto"] = await enRuta("/gasto")
+        let apagar = Process(); apagar.executableURL = URL(fileURLWithPath: args[3]); apagar.standardOutput = FileHandle.nullDevice; try? apagar.run(); apagar.waitUntilExit()
+        registro["sinServidor"] = !(await vivo(base))
+        // Sin nadie mirando, el servidor se queda apagado: el reloj de la app conserva su sentido.
+        try? await Task.sleep(nanoseconds: 4_000_000_000)
+        registro["sigueApagadoSinVolver"] = !(await vivo(base)) && !v.iniciando
+        // La persona vuelve a finco: se enciende y regresa a «Tu gasto».
+        volver()
+        registro["volvio"] = await esperar(40) { guard v.web.url?.path == "/gasto", !v.web.isLoading, v.inicio != nil else { return false }; return await vivo(base) }
+        // Apagado otra vez, ⌘3 (Plan) lo enciende y lleva a lo que se pidió, no a la página de antes.
+        let apagar2 = Process(); apagar2.executableURL = URL(fileURLWithPath: args[3]); apagar2.standardOutput = FileHandle.nullDevice; try? apagar2.run(); apagar2.waitUntilExit()
+        registro["sinServidor2"] = !(await vivo(base))
+        _ = pulsar("Plan")
+        registro["destinoTrasApagar"] = await enRuta("/presupuesto", 40)
+        // ⌘Q: apagar corre y el puerto queda libre.
+        _ = v.applicationShouldTerminate(NSApp)
+        registro["servidorTrasSalir"] = await vivo(base)
+        imprimirYSalir()
+    case "grabacion":
+        // Los cuadros de la grabación (abrir, navegar, cerrar y reabrir) con la app real y datos sintéticos.
+        registro["cargo"] = await enRuta("/tablero", 30)
+        let base = v.inicio.map { u -> URL in var c = URLComponents(url: u, resolvingAgainstBaseURL: false)!; c.path = "/"; c.query = nil; return c.url! }!
+        await cuadro(1, "1 · finco abre en su ventana, en el tablero (datos sintéticos)")
+        _ = await ir("Tu gasto", "/gasto"); await cuadro(2, "2 · ⌘2: Tu gasto")
+        _ = await ir("Plan", "/presupuesto"); await cuadro(3, "3 · ⌘3: Plan")
+        _ = await ir("Novedades", "/novedades"); await cuadro(4, "4 · Menú Ir › Novedades")
+        _ = await ir("Atrás", "/presupuesto"); await cuadro(5, "5 · Atrás (⌘[): vuelve a Plan")
+        v.window.performClose(nil)
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        await cuadro(6, "6 · Cerrar la ventana: finco sigue en el Dock y el servidor responde: \(await vivo(base))", ventana: false)
+        _ = v.applicationShouldHandleReopen(NSApp, hasVisibleWindows: v.window.isVisible)
+        await cuadro(7, "7 · Clic en el Dock: la misma ventana, en la misma página")
+        _ = await ir("Tu gasto", "/gasto")
+        let apagar = Process(); apagar.executableURL = URL(fileURLWithPath: args[3]); apagar.standardOutput = FileHandle.nullDevice; try? apagar.run(); apagar.waitUntilExit()
+        try? await Task.sleep(nanoseconds: 3_500_000_000)
+        await cuadro(8, "8 · El reloj apagó el servidor y nadie lo mira: sigue apagado (¿responde? \(await vivo(base)))", ventana: false)
+        volver()
+        registro["volvio"] = await esperar(40) { guard v.web.url?.path == "/gasto", !v.web.isLoading, v.inicio != nil else { return false }; return await vivo(base) }
+        await cuadro(9, "9 · Al volver a finco: la ventana lo enciende y regresa a Tu gasto")
+        _ = v.applicationShouldTerminate(NSApp)
+        await cuadro(10, "10 · ⌘Q: apaga el servidor (ops/app.sh cerrar). Responde: \(await vivo(base))", ventana: false)
+        imprimirYSalir()
+    case "apagado-a-proposito":
+        // El botón «apagar la app» de la página: la ventana sale (como ⌘Q) y no reabre el servidor.
+        registro["cargo"] = await enRuta("/tablero", 30)
+        let base = v.inicio.map { u -> URL in var c = URLComponents(url: u, resolvingAgainstBaseURL: false)!; c.path = "/"; c.query = nil; return c.url! }!
+        _ = await js("var f=document.createElement('form');f.method='post';f.action='/apagar';document.body.appendChild(f);f.submit()")
+        // El botón es ⌘Q: la ventana pide salir y la página «apagada» nunca se muestra.
+        registro["pidioSalir"] = await esperar(15) { (registro["pidioSalir"] as? Bool) == true }
+        registro["paginaApagadaVista"] = v.web.url?.path == "/apagar"
+        try? await Task.sleep(nanoseconds: 4_000_000_000)
+        registro["servidorApagado"] = !(await vivo(base))
+        registro["noReabrio"] = !v.iniciando
+        // Con el servidor ya apagado a propósito, volver a la ventana y un clic que falla tampoco lo encienden.
+        volver()
+        _ = await js("location.href='/presupuesto'")
+        // Se mira durante varios segundos: un arranque corto no debe escaparse entre dos lecturas.
+        var reabrio = false
+        for _ in 0..<30 { if v.iniciando { reabrio = true }; try? await Task.sleep(nanoseconds: 100_000_000) }
+        let sigueApagado = !(await vivo(base))
+        registro["noReabrioAlVolver"] = !reabrio && sigueApagado
+        // Pedir finco otra vez (⌘R) sí lo enciende.
+        _ = pulsar("Recargar")
+        registro["volvio"] = await esperar(40) { guard v.inicio != nil, v.web.url?.path == "/tablero" else { return false }; return await vivo(base) }
+        _ = v.applicationShouldTerminate(NSApp)
+        imprimirYSalir()
+    case "clic-tras-apagar":
+        // Con el servidor apagado por el reloj, un clic y un formulario regresan a lo pedido y a la
+        // última página, no a la dirección de un POST («no se pide así»).
+        registro["cargo"] = await enRuta("/tablero", 30)
+        let base = v.inicio.map { u -> URL in var c = URLComponents(url: u, resolvingAgainstBaseURL: false)!; c.path = "/"; c.query = nil; return c.url! }!
+        func apagarReloj() async {
+            let p = Process(); p.executableURL = URL(fileURLWithPath: args[3]); p.standardOutput = FileHandle.nullDevice; try? p.run(); p.waitUntilExit()
+            _ = await esperar(10) { !(await vivo(base)) }
+        }
+        await apagarReloj()
+        _ = await js("location.href='/presupuesto'")
+        registro["clicVolvio"] = await enRuta("/presupuesto", 40)
+        await apagarReloj()
+        _ = await js("var f=document.createElement('form');f.method='post';f.action='/anotar';document.body.appendChild(f);f.submit()")
+        _ = await esperar(10) { v.iniciando }
+        registro["regresoDelFormulario"] = v.regreso?.path ?? ""
+        registro["formularioVolvio"] = await esperar(40) { v.inicio != nil && v.web.url?.path == "/presupuesto" && !v.web.isLoading }
+        registro["urlFinal"] = v.web.url?.path ?? ""
+        _ = v.applicationShouldTerminate(NSApp)
+        imprimirYSalir()
+    case "versiones":
+        // Instalar y volver desde «Novedades»: los enlaces `finco-ventana:` los atiende la ventana y nadie más.
+        let estado = URL(fileURLWithPath: entorno["FC_ESTADO_VERSION"]!)
+        func oferta(_ json: String) { try! json.write(to: estado.appendingPathComponent("oferta.json"), atomically: true, encoding: .utf8) }
+        func clic(_ id: String) async { _ = await js("document.getElementById('\(id)').click()"); try? await Task.sleep(nanoseconds: 700_000_000) }
+        func registroCambios() -> [String] { ((try? String(contentsOf: estado.appendingPathComponent("cambiar.log"), encoding: .utf8)) ?? "").split(separator: "\n").map(String.init) }
+        func preguntas() -> [String] { (registro["preguntas"] as? [String]) ?? [] }
+        func avisos() -> [String] { (registro["avisos"] as? [String]) ?? [] }
+        func listo() async -> Bool { await esperar(40) { !v.cambiandoVersion && !v.iniciando && v.inicio != nil && v.web.url?.path == "/novedades" && !v.web.isLoading && !v.buscando } }
+        // La oferta la dejó escrita el guion antes de abrir la ventana: la lectura que ésta hace al abrirse la encuentra.
+        registro["cargo"] = await cargada("Inicio")
+        _ = await esperar(20) { v.oferta?.lista == true }
+        registro["ofertaAlAbrir"] = v.oferta?.version ?? ""
+        _ = await ir("Novedades", "/novedades")
+        // Lo que no es un clic de la persona sobre una página de finco no pide nada.
+        _ = await js("location.href='finco-ventana:instalar'")
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        await clic("otro")
+        _ = await esperar { await js("document.getElementById('marco').contentDocument.getElementById('dentro') ? 'si' : 'no'") == "si" }
+        _ = await js("document.getElementById('marco').contentDocument.getElementById('dentro').click()")
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        registro["sinClicNoPide"] = preguntas().isEmpty && registroCambios().isEmpty && v.web.url?.path == "/novedades"
+        // Instalar: se dice que no, no corre nada; se dice que sí, se apaga finco y corre `cambiar`.
+        respuestas = [false]; await clic("inst")
+        registro["noInstala"] = preguntas() == ["¿Instalar v1.1?"] && registroCambios().isEmpty
+        respuestas = [true]; await clic("inst")
+        registro["instalo"] = await listo()
+        registro["cambios1"] = registroCambios()
+        registro["ofertaTrasInstalar"] = "\(v.oferta?.actual ?? "")|\(v.oferta?.puedeVolver ?? false)"
+        registro["avisoInstalo"] = avisos().last ?? ""
+        // Una comprobación falla: sigue la versión que se tenía y se dice por qué en palabras.
+        oferta(#"{"estado":"lista","version":"v1.2","actual":"v1.1","puede_volver":true}"#)
+        _ = await js("true"); v.buscarVersion(); _ = await esperar(20) { v.oferta?.version == "v1.2" }
+        FileManager.default.createFile(atPath: estado.appendingPathComponent("fallo").path, contents: Data())
+        respuestas = [true]; await clic("inst")
+        registro["fallo"] = await listo()
+        registro["avisoFallo"] = avisos().last ?? ""
+        // El cambio sale bien pero el paquete no se rehace: sigue esta ventana, en «Novedades», y lo dice.
+        try? FileManager.default.removeItem(at: estado.appendingPathComponent("fallo"))
+        FileManager.default.createFile(atPath: estado.appendingPathComponent("rehacer-falla").path, contents: Data())
+        oferta(#"{"estado":"lista","version":"v1.2","actual":"v1.1","puede_volver":true}"#)
+        v.buscarVersion(); _ = await esperar(20) { v.oferta?.version == "v1.2" && !v.buscando }
+        respuestas = [true]; await clic("inst")
+        registro["sinRehacer"] = await listo()
+        registro["avisoSinRehacer"] = avisos().last ?? ""
+        try? FileManager.default.removeItem(at: estado.appendingPathComponent("rehacer-falla"))
+        // Volver con el esquema distinto: las DOS confirmaciones de la terminal llegan como diálogos.
+        FileManager.default.createFile(atPath: estado.appendingPathComponent("esquema").path, contents: Data())
+        oferta(#"{"estado":"al-dia","version":null,"actual":"v1.1","puede_volver":true}"#)
+        v.buscarVersion(); _ = await esperar(20) { v.oferta?.puedeVolver == true && !v.buscando }
+        let antes = preguntas().count
+        respuestas = [true, true]; await clic("volv")
+        registro["volvio"] = await listo()
+        registro["preguntasVolver"] = Array(preguntas().dropFirst(antes))
+        registro["avisoVolvio"] = avisos().last ?? ""
+        // Un «no» al segundo sí no cambia nada.
+        oferta(#"{"estado":"al-dia","version":null,"actual":"v1.1","puede_volver":true}"#)
+        v.buscarVersion(); _ = await esperar(20) { v.oferta?.puedeVolver == true && !v.buscando }
+        respuestas = [true, false]; await clic("volv")
+        registro["cancelo"] = await listo()
+        registro["avisoCancelo"] = avisos().last ?? ""
+        // ⌘Q mientras `cambiar` trabaja no corta `ops/version.sh` a la mitad.
+        try? FileManager.default.removeItem(at: estado.appendingPathComponent("esquema"))
+        FileManager.default.createFile(atPath: estado.appendingPathComponent("lento").path, contents: Data())
+        oferta(#"{"estado":"lista","version":"v1.2","actual":"v1.1","puede_volver":true}"#)
+        v.buscarVersion(); _ = await esperar(20) { v.oferta?.version == "v1.2" && !v.buscando }
+        respuestas = [true]; await clic("inst")
+        registro["cambiando"] = v.cambiandoVersion
+        registro["qCancelada"] = v.applicationShouldTerminate(NSApp) == .terminateCancel
+        registro["avisoQ"] = avisos().last ?? ""
+        volver()
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        registro["volverNoEnciende"] = v.cambiandoVersion && !v.iniciando
+        registro["terminoLento"] = await listo()
+        registro["cambiosTotales"] = registroCambios()
+        _ = v.applicationShouldTerminate(NSApp)
+        imprimirYSalir()
+    case "tras-cambio":
+        // La ventana que la anterior relanzó desde el paquete rehecho: abre en «Novedades» y dice lo que pasó.
+        registro["enNovedades"] = await enRuta("/novedades", 30)
+        imprimirYSalir()
+    case "rehacer-real":
+        // La cadena con el finco.app instalado: un sí, apagar, `cambiar` (hace de motor sobre la copia de uso), el
+        // `reinstalar` del paquete (el instalador y swiftc de verdad) y el relanzo real al salir este proceso.
+        registro["cargo"] = await cargada("Inicio")
+        _ = await esperar(20) { v.oferta?.lista == true }
+        _ = await ir("Novedades", "/novedades")
+        respuestas = [true]
+        _ = await js("document.getElementById('inst').click()")
+        registro["pidioSalir"] = await esperar(600) { (registro["pidioSalir"] as? Bool) == true }
+        registro["cambiandoAlSalir"] = v.cambiandoVersion
+        // Mientras este proceso vive, el finco rehecho no arranca.
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        let pgrep = Process()
+        pgrep.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+        pgrep.arguments = ["-f", "--", entorno["FC_EJECUTABLE"]! + " --tras-cambio"]
+        pgrep.standardOutput = FileHandle.nullDevice
+        try? pgrep.run(); pgrep.waitUntilExit()
+        registro["nadieMientrasVive"] = pgrep.terminationStatus == 1
+        imprimirYSalir()
+    case "arranque-unico":
+        registro["cargo"] = await cargada("Inicio")
+        let base = v.inicio.map { u -> URL in var c = URLComponents(url: u, resolvingAgainstBaseURL: false)!; c.path = "/"; c.query = nil; return c.url! }!
+        // El reloj apaga el servidor; mientras la ventana lo reabre (tarda 2 s), se pulsa ⌘R varias veces.
+        let apagar = Process(); apagar.executableURL = URL(fileURLWithPath: args[3]); try? apagar.run(); apagar.waitUntilExit()
+        registro["sinServidor"] = await esperar(10) { !(await vivo(base)) }
+        volver()
+        _ = await esperar(10) { v.iniciando }
+        for _ in 0..<3 { _ = pulsar("Recargar"); try? await Task.sleep(nanoseconds: 200_000_000) }
+        registro["volvio"] = await cargada("Inicio")
+        try? await Task.sleep(nanoseconds: 3_000_000_000)
+        registro["arranques"] = ((try? String(contentsOfFile: ProcessInfo.processInfo.environment["FC_ARRANQUES"] ?? "", encoding: .utf8)) ?? "").split(separator: "\n").count
+        imprimirYSalir()
+    case "enlaces":
+        registro["cargo"] = await cargada("Inicio")
+        for id in ["ext", "mail", "script", "interno"] {
+            _ = await js("document.getElementById('\(id)').click()")
+            try? await Task.sleep(nanoseconds: 600_000_000)
+        }
+        registro["urlTrasInterno"] = v.web.url?.path ?? ""
+        registro["tituloTrasInterno"] = await js("document.title")
+        imprimirYSalir()
+    case "copiar":
+        // «Copiar enlace» de «Aparatos»: sólo la dirección de entrada de un teléfono y sólo con un clic de la persona.
+        registro["cargo"] = await cargada("Inicio")
+        v.web.load(URLRequest(url: v.urlDe("/aparatos")!))
+        registro["cargoAparatos"] = await cargada("Aparatos")
+        for id in ["ok", "otra-ruta", "esquema"] {
+            _ = await js("document.getElementById('\(id)').click()")
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+        _ = await esperar { await js("document.getElementById('marco').contentDocument.getElementById('dentro') ? 'si' : 'no'") == "si" }
+        _ = await js("document.getElementById('marco').contentDocument.getElementById('dentro').click()")
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        registro["tituloTrasCopiar"] = v.window.title
+        imprimirYSalir()
+    case "descarga":
+        let destino = carpeta.appendingPathComponent("guardado.pdf")
+        registro["cargo"] = await cargada("Inicio")
+        _ = await js("document.getElementById('adj').click()")
+        registro["guardo"] = await esperar { (try? String(contentsOf: destino, encoding: .utf8)) == "%PDF-1.4 sintetico" }
+        registro["siguePagina"] = await js("document.title")
+        registro["restos"] = ((try? FileManager.default.contentsOfDirectory(atPath: carpeta.path)) ?? []).filter { $0.contains(".finco-") }
+        imprimirYSalir()
+    case "subida":
+        registro["cargo"] = await cargada("Inicio")
+        _ = await js("document.getElementById('arch').click()")
+        try? await Task.sleep(nanoseconds: 800_000_000)
+        _ = await js("document.getElementById('enviar').click()")
+        registro["subio"] = await esperar { await js("document.getElementById('out')?.textContent ?? ''") == "subir.pdf:contenido-ok" }
+        imprimirYSalir()
+    case "marco-guardar":
+        registro["cargo"] = await cargada("Inicio")
+        v.window.setFrame(NSRect(x: 140, y: 160, width: 910, height: 640), display: true)
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        registro["guardado"] = UserDefaults.standard.string(forKey: "NSWindow Frame \(nombreMarco)") ?? ""
+        imprimirYSalir()
+    case "marco-leer":
+        registro["cargo"] = await cargada("Inicio")
+        registro["tamano"] = "\(Int(v.window.frame.width))x\(Int(v.window.frame.height))"
+        registro["posicion"] = "\(Int(v.window.frame.origin.x)),\(Int(v.window.frame.origin.y))"
+        imprimirYSalir()
+    case "sin-enlace":
+        _ = await esperar(40) { !((registro["fallos"] as? [String]) ?? []).isEmpty }
+        imprimirYSalir()
+    default:
+        imprimirYSalir(2)
+    }
+}
+app.run()

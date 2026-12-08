@@ -1,0 +1,94 @@
+{
+  "version": 2,
+  "_nota": "Guía de entrevista de onboarding v2 (SPEC-onboarding§guia + §proyeccion-derivada). TRACKEADA: las PREGUNTAS no son sensibles; los VALORES (respuestas) van a un store gitignored on-device. v2 introduce el tipo `entidad`: entidades keyed por ETIQUETA (clave natural que da la persona), gramática `entidad[<etiqueta>].<campo> = valor` (misma gramática slot=valor, cero delimitadores nuevos). Los 7 slots escalares tarjeta.* de v1 quedan RETIRADOS (el intake los reporta slot-deprecado). El área `ingresos` (ingreso.fijo/variable/variable.cadencia) queda RETIRADA en la misma clase (SPEC-PL§E1): el ingreso es una ENTIDAD por participante y entra por `set-ingreso`/`set-prestacion`, el carril auditado. No se pregunta acá porque sus campos portantes (modalidad, clase_flujo, tipo, base_neto) son VOCABULARIOS CERRADOS y el intake no sabe validarlos — su tipo `seleccion` significa `elegí un participante` —, así que preguntarlos abriría un camino de entrada que esquiva sus guards.",
+  "areas": [
+    {
+      "id": "hogar",
+      "titulo": "Hogar e identidad",
+      "preguntas": [
+        { "id": "participantes", "texto": "¿Quiénes integran el hogar? Dale una ETIQUETA a cada uno (p.ej. su nombre) y su situación laboral.", "slot": "participante[]", "tipo": "entidad", "entidad": "participante", "requerido": false,
+          "subcampos": [
+            { "campo": "laboral", "tipo": "texto", "requerido": false }
+          ] },
+        { "id": "dependientes", "texto": "¿Cuántos dependientes económicos hay?", "slot": "perfil.dependientes", "tipo": "numero", "requerido": false }
+      ]
+    },
+    {
+      "id": "bancos",
+      "titulo": "Instituciones bancarias",
+      "preguntas": [
+        { "id": "cuentas", "texto": "¿En qué bancos/instituciones tienen cuentas? Etiqueta cada cuenta.", "slot": "cuenta[]", "tipo": "entidad", "entidad": "cuenta", "requerido": false,
+          "subcampos": [
+            { "campo": "saldo", "tipo": "monto", "requerido": false },
+            { "campo": "institucion", "tipo": "texto", "requerido": true },
+            { "campo": "titular", "tipo": "seleccion", "requerido": false }
+          ] }
+      ]
+    },
+    {
+      "id": "deuda",
+      "titulo": "Deuda: tarjetas y préstamos",
+      "preguntas": [
+        { "id": "tarjetas", "texto": "Por cada tarjeta, dale una ETIQUETA y su detalle: institución (carpeta de estados), saldo, límite, tasa, día de corte, día de pago, MSI, titular.", "slot": "tarjeta[]", "tipo": "entidad", "entidad": "tarjeta", "requerido": false,
+          "subcampos": [
+            { "campo": "saldo", "tipo": "monto", "requerido": true },
+            { "campo": "limite", "tipo": "monto", "requerido": true },
+            { "campo": "tasa", "tipo": "texto", "requerido": false },
+            { "campo": "corte", "tipo": "dia", "requerido": false },
+            { "campo": "pago", "tipo": "dia", "requerido": false },
+            { "campo": "msi", "tipo": "texto", "requerido": false },
+            { "campo": "titular", "tipo": "seleccion", "requerido": false },
+            { "campo": "institucion", "tipo": "texto", "requerido": true }
+          ] },
+        { "id": "prestamos", "texto": "Por cada préstamo, dale una ETIQUETA y su detalle: monto, plazo, tasa, titular.", "slot": "prestamo[]", "tipo": "entidad", "entidad": "prestamo", "requerido": false,
+          "subcampos": [
+            { "campo": "monto", "tipo": "monto", "requerido": true },
+            { "campo": "plazo", "tipo": "texto", "requerido": false },
+            { "campo": "tasa", "tipo": "texto", "requerido": false },
+            { "campo": "titular", "tipo": "seleccion", "requerido": false },
+            { "campo": "institucion", "tipo": "texto", "requerido": false }
+          ] }
+      ]
+    },
+    {
+      "id": "gastos",
+      "titulo": "Gastos fijos",
+      "preguntas": [
+        { "id": "gastos_fijos", "texto": "¿Gastos fijos mensuales? Etiqueta cada uno (renta, servicios, colegiatura) con su monto.", "slot": "gasto_fijo[]", "tipo": "entidad", "entidad": "gasto_fijo", "requerido": false,
+          "subcampos": [
+            { "campo": "monto", "tipo": "monto", "requerido": true }
+          ] }
+      ]
+    },
+    {
+      "id": "metas",
+      "titulo": "Metas financieras",
+      "preguntas": [
+        { "id": "metas", "texto": "¿Cuáles son sus metas priorizadas? Etiqueta cada una con descripción, monto objetivo y fecha límite.", "slot": "meta[]", "tipo": "entidad", "entidad": "meta", "requerido": false,
+          "subcampos": [
+            { "campo": "descripcion", "tipo": "texto", "requerido": true },
+            { "campo": "target", "tipo": "monto", "requerido": false },
+            { "campo": "deadline", "tipo": "fecha", "requerido": false }
+          ] }
+      ]
+    },
+    {
+      "id": "proyectos",
+      "titulo": "Proyectos y eventos",
+      "preguntas": [
+        { "id": "eventos", "texto": "¿Proyectos o eventos con deadline (compra de terreno, boda)? Etiqueta cada uno con descripción y fecha.", "slot": "evento[]", "tipo": "entidad", "entidad": "evento", "requerido": false,
+          "subcampos": [
+            { "campo": "descripcion", "tipo": "texto", "requerido": true },
+            { "campo": "deadline", "tipo": "fecha", "requerido": false }
+          ] }
+      ]
+    },
+    {
+      "id": "caja-chica",
+      "titulo": "Caja chica",
+      "preguntas": [
+        { "id": "monto", "texto": "¿Monto mensual de caja chica que NO quieren trackear? (exención deliberada)", "slot": "caja_chica.monto", "tipo": "monto", "requerido": false }
+      ]
+    }
+  ]
+}

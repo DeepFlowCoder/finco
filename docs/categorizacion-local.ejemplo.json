@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "_nota": "PLANTILLA SINTÉTICA de data/categorizacion-local.json (recibo 0236). NO la copies tal cual: los textos, las carpetas y los importes son de ejemplo. El archivo real lo escribe `sh ops/categorias.sh` (o `node scripts/categorizacion-local.mjs agregar … --confirmar`), vive bajo data/ (gitignored, 0600) y se evalúa ANTES de taxonomy.json. Cada regla dice QUÉ texto busca (tal como lo imprime el banco), a QUÉ categoría manda, de qué LADO (cargo|abono|ambos), en qué carpetas, y opcionalmente con qué importes exactos (centavos). Primer match por orden gana.",
+  "vivienda_mensual": {
+    "total_centavos": 999900,
+    "tolerancia_centavos": 5000,
+    "instituciones": ["_cuentas/banco-sintetico/cuenta-sintetica"],
+    "texto_retiro": "sin tarjeta",
+    "texto_transferencia": "pago transf",
+    "min_retiros": 2,
+    "max_retiros": 3,
+    "nota": "VIVIENDA por TOTAL MENSUAL (recibo 0237): la renta en retiros sin tarjeta + el mantenimiento en UNA transferencia suman, más o menos la tolerancia, este total. Por mes busca la ÚNICA combinación que cabe; si hay dos, el mes es ambiguo y no clasifica nada. El total real lo pregunta `sh ops/categorias.sh vivienda`; jamás se teclea en argv.",
+    "declarada_en": "2026-10-05"
+  },
+  "reglas": [
+    {
+      "texto": "sin tarjeta",
+      "categoria": "gasto.vivienda",
+      "lado": "cargo",
+      "instituciones": ["_cuentas/banco-sintetico/cuenta-sintetica"],
+      "importes_centavos": [111100, 222200],
+      "nota": "RENTA: sólo las tandas de importe fijo. Un retiro sin tarjeta de otro importe sigue siendo efectivo para gastar.",
+      "declarada_en": "2026-10-05"
+    },
+    {
+      "texto": "pago transf",
+      "categoria": "gasto.vivienda",
+      "lado": "cargo",
+      "instituciones": ["_cuentas/banco-sintetico/cuenta-sintetica"],
+      "importes_centavos": [33300],
+      "nota": "MANTENIMIENTO por transferencia: el banco no imprime al beneficiario, así que lo identifica su importe.",
+      "declarada_en": "2026-10-05"
+    },
+    {
+      "texto": "contraparte sintetica",
+      "categoria": "gasto.vivienda",
+      "lado": "cargo",
+      "instituciones": ["_cuentas/banco-sintetico/cuenta-sintetica"],
+      "nota": "ARRENDADORA, si la confirmás: sólo lo que SALE hacia ella. Lo que entra de ella no lo toca esta regla.",
+      "declarada_en": "2026-10-05"
+    },
+    {
+      "texto": "cuenta propia sintetica",
+      "categoria": "mecanica.traspaso-propio",
+      "lado": "ambos",
+      "instituciones": ["_cuentas/banco-sintetico/cuenta-sintetica"],
+      "nota": "CUENTA PROPIA fuera del ledger: el dinero sale y vuelve; no es gasto ni ingreso.",
+      "declarada_en": "2026-10-05"
+    }
+  ]
+}

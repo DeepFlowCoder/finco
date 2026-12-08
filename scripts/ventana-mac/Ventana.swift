@@ -1,0 +1,737 @@
+// La ventana propia de finco: las mismas páginas que ya sirve la app local, en el WebKit de la Mac.
+// Enciende el servidor con `servidor` (el `ops/app.sh abrir` de siempre, que levanta la app o reusa la
+// viva) y de su salida lee el enlace de entrada. Cerrar la ventana la deja en el Dock con el servidor
+// encendido; salir (⌘Q) corre `apagar` (`ops/app.sh cerrar`). Si el reloj de la app la apagó mientras
+// nadie la miraba, la ventana la enciende cuando la persona vuelve (al activar finco, ⌘R, ⌘1 a ⌘4 o un
+// clic que falla) y regresa a la página donde estaba o a la que pidió: sin sondeo, los relojes de la
+// app conservan su sentido.
+// Instalar una versión aprobada y volver a la anterior se piden desde «Novedades» con enlaces `finco-ventana:`
+// que sólo esta ventana atiende: pregunta, apaga el servidor y corre `cambiar` (el `ops/version.sh` de la
+// terminal, con sus mismas confirmaciones como diálogos). Ninguna ruta del servidor instala ni vuelve.
+// Si el cambio salió bien, `reinstalar` rehace finco.app con la versión que quedó instalada y la ventana se
+// relanza desde él; si no se pudo rehacer, sigue esta ventana y lo dice.
+import AppKit
+import Network
+import WebKit
+
+final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolbarDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+    let servidor: URL
+    let apagar: URL
+    let plazoEntrada: TimeInterval
+    let nombreMarco: String
+    /// Si la persona la ve. Con `false` (el arnés de pruebas, o la app con FC_VENTANA_OCULTA) la ventana se
+    /// ordena casi transparente y sin foco: WebKit la carga y la pinta, y no aparece ni roba el foco.
+    let mostrar: Bool
+    var window: NSWindow!
+    var web: WKWebView!
+    /// El enlace de entrada vigente: de él salen el host y el puerto que cuentan como «dentro».
+    var inicio: URL?
+    var cola: [String] = []
+    var pendiente = ""
+    var fallado = false
+    var senales: [DispatchSourceSignal] = []
+    var botonAtras: NSToolbarItem?
+    var botonAdelante: NSToolbarItem?
+    var observadores: [NSKeyValueObservation] = []
+    var descargas: [ObjectIdentifier: (temporal: URL, destino: URL)] = [:]
+
+    /// La última página que se pidió con GET y cargó: a ella se vuelve tras reabrir el servidor.
+    /// Una página que llegó de un POST no se guarda, porque pedirla con GET daría «no se pide así».
+    var ultima: URL?
+    var regreso: URL?
+    var metodoDePagina = "GET"
+    /// Cada arranque lleva su número: la salida, el fin de salida y el plazo de un arranque viejo no
+    /// cuentan en el siguiente (el servidor de antes sigue teniendo el tubo abierto hasta que muere).
+    var intento = 0
+    /// Hay un arranque en curso (sin enlace de entrada todavía): no se empieza otro encima.
+    var iniciando = false
+    /// El botón «apagar la app» de la página pidió apagar: entre la respuesta y la salida, volver a
+    /// finco o un clic que falla no deben encender el servidor otra vez.
+    var apagadoAPropósito = false
+    /// `ofertas` lee la fuente local de versiones; `cambiar` es `ops/version.sh`. Sin ellos (el arnés de
+    /// las demás pruebas) la ventana no ofrece nada.
+    let ofertas: URL?
+    let cambiar: URL?
+    /// `reinstalar` rehace el paquete tras un cambio que salió bien; `ejecutable` es el programa que se relanza
+    /// desde el paquete rehecho. Sin ellos (el arnés de las demás pruebas) la ventana sigue tras el cambio.
+    let reinstalar: URL?
+    let ejecutable: URL?
+    /// Lo que la ventana anterior dejó dicho al relanzarse tras un cambio de versión: se dice al abrir y se
+    /// abre en «Novedades» (`primeraRuta`, que se usa una vez, con la primera entrada).
+    let trasCambio: String?
+    var primeraRuta: String?
+    /// Lo que `ofertas` dijo la última vez. Sólo esta oferta, leída por la ventana, se instala: el enlace
+    /// de la página no elige la versión.
+    var oferta: Versiones.Oferta?
+    var buscando = false
+    /// Mientras `ops/version.sh` trabaja finco está apagado a propósito: ni volver a la ventana, ni un clic,
+    /// ni ⌘R lo encienden, y ⌘Q espera.
+    var cambiandoVersion = false
+    /// La salida de la app; se cambia en las pruebas para no cerrar el arnés.
+    var terminar: () -> Void = { NSApp.terminate(nil) }
+
+    // Lo que toca la Mac de la persona fuera de esta ventana. La app usa estos valores;
+    // tests/herramientas/ventana-mac los reemplaza para observar el mismo código sin paneles ni navegador.
+    var abrirExterno: (URL) -> Void = { NSWorkspace.shared.open($0) }
+    var copiar: (String) -> Void = { NSPasteboard.general.clearContents(); NSPasteboard.general.setString($0, forType: .string) }
+    var elegirDestino: (String) -> URL? = { nombre in
+        let p = NSSavePanel()
+        p.nameFieldStringValue = nombre
+        return p.runModal() == .OK ? p.url : nil
+    }
+    var elegirArchivos: (WKOpenPanelParameters) -> [URL]? = { o in
+        let p = NSOpenPanel()
+        p.allowsMultipleSelection = o.allowsMultipleSelection
+        p.canChooseDirectories = o.allowsDirectories
+        return p.runModal() == .OK ? p.urls : nil
+    }
+    var mostrarFallo: ((String) -> Void)?
+    lazy var avisar: (String) -> Void = { [unowned self] texto in
+        let a = NSAlert(); a.messageText = "finco"; a.informativeText = texto; a.addButton(withTitle: "Aceptar")
+        // La hoja no hereda el alfa de su ventana: con FC_VENTANA_OCULTA (el finco relanzado del arnés) se vería.
+        a.window.alphaValue = self.window.alphaValue
+        a.beginSheetModal(for: self.window, completionHandler: nil)
+    }
+
+    /// Tras rehacer el paquete: deja lanzado el finco rehecho para cuando ésta salga, y sale. Si no pudo
+    /// dejarlo lanzado, sigue esta ventana. El arnés lo reemplaza para observarlo sin salir.
+    lazy var relanzar: (String) -> Void = { [unowned self] texto in
+        guard let e = self.ejecutable, Ventana.lanzarAlSalir(e, pid: getpid(), texto) else {
+            self.terminarCambio(texto, self.urlDe(Destino.novedades)); return
+        }
+        self.cambiandoVersion = false
+        self.terminar()
+    }
+
+    /// Una pregunta de dos botones como hoja de la ventana (el primero confirma). El arnés la reemplaza.
+    lazy var preguntar: (String, String, String, @escaping (Bool) -> Void) -> Void = { [unowned self] titulo, texto, boton, respuesta in
+        self.frente()
+        let a = NSAlert(); a.messageText = titulo; a.informativeText = texto
+        a.addButton(withTitle: boton); a.addButton(withTitle: "Cancelar")
+        a.beginSheetModal(for: self.window) { respuesta($0 == .alertFirstButtonReturn) }
+    }
+
+    // `plazoEntrada`: `app.sh` espera la entrada 10 s y, si no aparece, no la imprime después; esperar
+    // más sólo deja una ventana en blanco antes del aviso. Los 2 s de más cubren el arranque del shell.
+    init(servidor: URL, apagar: URL, ofertas: URL? = nil, cambiar: URL? = nil, reinstalar: URL? = nil, ejecutable: URL? = nil,
+         trasCambio: String? = nil, plazoEntrada: TimeInterval = 12, nombreMarco: String = "finco", mostrar: Bool = true) {
+        self.servidor = servidor
+        self.apagar = apagar
+        self.ofertas = ofertas
+        self.cambiar = cambiar
+        self.reinstalar = reinstalar
+        self.ejecutable = ejecutable
+        self.trasCambio = trasCambio
+        self.primeraRuta = trasCambio == nil ? nil : Destino.novedades
+        self.plazoEntrada = plazoEntrada
+        self.nombreMarco = nombreMarco
+        self.mostrar = mostrar
+    }
+
+    /// Pone la ventana delante. Oculta, sin activar la app: el alfa ya la dejó casi transparente al crearla.
+    /// Un alfa de 0 no la pinta y las páginas no cargarían; fuera de pantalla no sirve porque la Mac la
+    /// devuelve a (0, 0).
+    func frente() {
+        if mostrar {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        } else {
+            window.orderFront(nil)
+        }
+    }
+
+    // MARK: arranque
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        NSApp.mainMenu = menu()
+        web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        web.allowsBackForwardNavigationGestures = true
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 820),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        window.title = "finco"
+        // Cerrar solo oculta la ventana: finco sigue en el Dock y el servidor encendido.
+        window.isReleasedWhenClosed = false
+        // Con `defer: false` la Mac ya la cuenta como ventana a la vista al crearla: el alfa va ANTES de pedirla.
+        window.alphaValue = mostrar ? 1 : 0.01
+        window.contentView = web
+        flechas()
+        window.center()
+        // Tamaño y posición se guardan solos; con un marco ya guardado, esta llamada lo restaura.
+        window.setFrameAutosaveName(nombreMarco)
+        frente()
+        arrancar("finco tardó demasiado en abrir.")
+        buscarVersion()
+        if let t = trasCambio { avisar(t) }
+        for s in [SIGTERM, SIGINT] {
+            signal(s, SIG_IGN)
+            let fuente = DispatchSource.makeSignalSource(signal: s, queue: .main)
+            // Con una hoja puesta, `terminate` vuelve sin preguntarle al delegado: el aviso con que abre la ventana
+            // relanzada tras un cambio dejaría a finco sin salir. Durante un cambio no se cierra ninguna (son las
+            // confirmaciones de `cambiar`) porque `applicationShouldTerminate` lo niega igual.
+            fuente.setEventHandler { [unowned self] in
+                if !self.cambiandoVersion { for w in NSApp.windows { if let h = w.attachedSheet { w.endSheet(h) } } }
+                NSApp.terminate(nil)
+            }
+            fuente.resume()
+            senales.append(fuente)
+        }
+    }
+
+    func menu() -> NSMenu {
+        func item(_ t: String, _ s: Selector, _ k: String, _ mask: NSEvent.ModifierFlags = .command, target: AnyObject? = nil) -> NSMenuItem {
+            let i = NSMenuItem(title: t, action: s, keyEquivalent: k)
+            i.keyEquivalentModifierMask = mask
+            i.target = target
+            return i
+        }
+        func hacer(_ titulo: String, _ items: [NSMenuItem]) -> NSMenuItem {
+            let m = NSMenu(title: titulo)
+            items.forEach { m.addItem($0) }
+            let i = NSMenuItem(); i.submenu = m
+            return i
+        }
+        let barra = NSMenu()
+        barra.addItem(hacer("finco", [
+            item("Acerca de finco", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), "", target: NSApp),
+            .separator(),
+            item("Ocultar finco", #selector(NSApplication.hide(_:)), "h"),
+            item("Apagar finco", #selector(NSApplication.terminate(_:)), "q"),
+        ]))
+        barra.addItem(hacer("Edición", [
+            item("Deshacer", Selector(("undo:")), "z"), item("Cortar", #selector(NSText.cut(_:)), "x"),
+            item("Copiar", #selector(NSText.copy(_:)), "c"), item("Pegar", #selector(NSText.paste(_:)), "v"),
+            item("Seleccionar todo", #selector(NSText.selectAll(_:)), "a"),
+        ]))
+        barra.addItem(hacer("Ver", [
+            item("Atrás", #selector(atras), "[", target: self), item("Adelante", #selector(adelante), "]", target: self),
+            item("Recargar", #selector(recargar), "r", target: self),
+        ]))
+        var ir: [NSMenuItem] = []
+        for (i, d) in Destino.destinos.enumerated() {
+            let m = item(d.nombre, #selector(irADestino(_:)), String(i + 1), target: self)
+            m.representedObject = d.ruta
+            ir.append(m)
+        }
+        ir.append(.separator())
+        let nov = item("Novedades", #selector(irADestino(_:)), "n", [.command, .shift], target: self)
+        nov.representedObject = Destino.novedades
+        ir.append(nov)
+        ir.append(item("Buscar versión nueva", #selector(buscarDesdeMenu), "u", [.command, .shift], target: self))
+        barra.addItem(hacer("Ir", ir))
+        barra.addItem(hacer("Ventana", [
+            item("Minimizar", #selector(NSWindow.performMiniaturize(_:)), "m"),
+            item("Cerrar ventana", #selector(NSWindow.performClose(_:)), "w"),
+        ]))
+        return barra
+    }
+
+    /// Atrás y Adelante viven en la barra de título, sin barra de direcciones ni pestañas. WebKit es
+    /// dueño del historial: los botones solo reflejan `canGoBack` y `canGoForward`.
+    func flechas() {
+        func boton(_ id: String, _ simbolo: String, _ ayuda: String, _ accion: Selector) -> NSToolbarItem {
+            let i = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier(id))
+            i.image = NSImage(systemSymbolName: simbolo, accessibilityDescription: ayuda)
+            i.label = ayuda
+            i.toolTip = ayuda
+            i.target = self
+            i.action = accion
+            i.isNavigational = true
+            i.autovalidates = false
+            i.isEnabled = false
+            return i
+        }
+        botonAtras = boton("atras", "chevron.left", "Atrás", #selector(atras))
+        botonAdelante = boton("adelante", "chevron.right", "Adelante", #selector(adelante))
+        let barra = NSToolbar(identifier: "navegacion")
+        barra.delegate = self
+        barra.displayMode = .iconOnly
+        barra.allowsUserCustomization = false
+        window.toolbar = barra
+        window.toolbarStyle = .unifiedCompact
+        observadores = [
+            web.observe(\.canGoBack, options: [.initial, .new]) { [weak self] w, _ in self?.botonAtras?.isEnabled = w.canGoBack },
+            web.observe(\.canGoForward, options: [.initial, .new]) { [weak self] w, _ in self?.botonAdelante?.isEnabled = w.canGoForward },
+        ]
+    }
+    func toolbarDefaultItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] { [.init("atras"), .init("adelante")] }
+    func toolbarAllowedItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] { toolbarDefaultItemIdentifiers(t) }
+    func toolbar(_ t: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar: Bool) -> NSToolbarItem? {
+        id.rawValue == "atras" ? botonAtras : id.rawValue == "adelante" ? botonAdelante : nil
+    }
+    @objc func atras() { web.goBack() }
+    @objc func adelante() { web.goForward() }
+    @objc func recargar() {
+        // Con el servidor apagado, recargar es pedirle a la persona que quiere finco de vuelta.
+        if iniciando || cambiandoVersion { return }
+        if inicio == nil || apagadoAPropósito { apagadoAPropósito = false; reabrir(); return }
+        alVolver(siVive: { [weak self] in self?.web.reload() })
+    }
+    @objc func irADestino(_ sender: NSMenuItem) {
+        guard let ruta = sender.representedObject as? String, let base = inicio,
+              var c = URLComponents(url: base, resolvingAgainstBaseURL: false) else { return }
+        c.path = ruta; c.query = nil
+        if let u = c.url { alVolver(a: u, siVive: { [weak self] in self?.web.load(URLRequest(url: u)) }) }
+    }
+
+    // MARK: el servidor
+
+    func arrancar(_ si_tarda: String) {
+        guard !iniciando else { return }
+        intento += 1
+        let id = intento
+        iniciando = true
+        pendiente = ""
+        let p = Process()
+        p.executableURL = servidor
+        let tubo = Pipe()
+        p.standardOutput = tubo
+        p.standardError = tubo
+        do { try p.run() } catch {
+            iniciando = false
+            fallo("No pude abrir el programa que enciende finco:\n\(servidor.path)\n\n\(error.localizedDescription)")
+            return
+        }
+        // Un solo lector hasta el final del tubo: una línea nunca se parte entre dos consumidores.
+        let lector = tubo.fileHandleForReading
+        Thread.detachNewThread { [weak self] in
+            while true {
+                let datos = lector.availableData
+                if datos.isEmpty { break }
+                DispatchQueue.main.async { self?.leer(datos, id) }
+            }
+            DispatchQueue.main.async { self?.finDeSalida(id) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + plazoEntrada) { [weak self] in
+            guard let s = self, s.intento == id, s.inicio == nil else { return }
+            s.fallo(si_tarda + "\n\n" + s.cola.joined(separator: "\n"))
+        }
+    }
+
+    func leer(_ datos: Data, _ id: Int) {
+        guard id == intento else { return }
+        pendiente += String(decoding: datos, as: UTF8.self)
+        while let corte = pendiente.firstIndex(of: "\n") {
+            linea(String(pendiente[..<corte]))
+            pendiente = String(pendiente[pendiente.index(after: corte)...])
+        }
+    }
+
+    func linea(_ l: String) {
+        // La entrada es de un solo uso y solo esta ventana la ve: nunca entra en `cola`.
+        if inicio == nil, let u = Destino.esEntrada(l) {
+            inicio = u
+            iniciando = false
+            if let r = primeraRuta { primeraRuta = nil; regreso = urlDe(r) }
+            web.load(URLRequest(url: u))
+            return
+        }
+        cola.append(Destino.sinEnlaceDeEntrada(l))
+        if cola.count > 8 { cola.removeFirst() }
+    }
+
+    func finDeSalida(_ id: Int) {
+        guard id == intento else { return }
+        if !pendiente.isEmpty { linea(pendiente); pendiente = "" }
+        if inicio == nil {
+            iniciando = false
+            fallo("No se pudo abrir finco.\n\n" + cola.joined(separator: "\n"))
+        }
+    }
+
+    func fallo(_ texto: String) {
+        guard !fallado else { return }
+        fallado = true
+        if let mostrar = mostrarFallo { mostrar(texto); return }
+        let a = NSAlert()
+        a.messageText = "finco"
+        a.informativeText = texto
+        a.alertStyle = .warning
+        a.addButton(withTitle: "Cerrar")
+        // Una hoja y no runModal: un bucle modal deja sin atender la cola principal y SIGTERM no podría salir.
+        a.beginSheetModal(for: window) { _ in NSApp.terminate(nil) }
+    }
+
+    /// ¿Sigue el servidor? Una conexión TCP: acepta o no. Una petición HTTP sin cookie sería un 403
+    /// que el receptor escribe en su log cada vez. `resultado` corre en el hilo principal.
+    func comprobar(_ resultado: @escaping (Bool) -> Void) {
+        guard let base = inicio, let host = base.host, let n = base.port, let puerto = NWEndpoint.Port(rawValue: UInt16(n)) else {
+            resultado(false); return
+        }
+        let con = NWConnection(host: NWEndpoint.Host(host), port: puerto, using: .tcp)
+        var resuelto = false
+        func resolver(_ vivo: Bool) {
+            DispatchQueue.main.async {
+                guard !resuelto else { return }
+                resuelto = true
+                con.cancel()
+                resultado(vivo)
+            }
+        }
+        con.stateUpdateHandler = { estado in
+            switch estado {
+            case .ready: resolver(true)
+            case .failed, .waiting: resolver(false)
+            default: break
+            }
+        }
+        con.start(queue: .global())
+        DispatchQueue.global().asyncAfter(deadline: .now() + 2) { resolver(false) }
+    }
+
+    /// La persona volvió a finco: se mira si el servidor sigue ahí. Si el reloj de la app lo apagó, se
+    /// enciende ahora y se regresa a `destino` (o a la página donde se estaba); si sigue, `siVive`.
+    func alVolver(a destino: URL? = nil, siVive: @escaping () -> Void = {}) {
+        guard inicio != nil, !iniciando, !apagadoAPropósito, !cambiandoVersion, !fallado else { return }
+        comprobar { [weak self] vivo in
+            if vivo { siVive() } else { self?.servidorCaido(volverA: destino) }
+        }
+    }
+
+    func servidorCaido(volverA destino: URL? = nil) {
+        guard !iniciando, !apagadoAPropósito, !cambiandoVersion, !fallado else { return }
+        reabrir(volverA: destino)
+    }
+
+    /// Vuelve a encender la app: otro enlace de entrada, y al cargar se regresa a la página donde se estaba.
+    func reabrir(volverA destino: URL? = nil) {
+        guard !iniciando else { return }
+        regreso = destino ?? ultima
+        inicio = nil
+        cola = []
+        arrancar("finco no volvió a encender.")
+    }
+
+    /// Apaga el servidor con el mismo `ops/app.sh cerrar` de la terminal. Devuelve si salió bien.
+    @discardableResult
+    func apagarServidor() -> Bool {
+        let p = Process()
+        p.executableURL = apagar
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        do { try p.run() } catch { return false }
+        let fin = Date().addingTimeInterval(15)
+        while p.isRunning && Date() < fin { Thread.sleep(forTimeInterval: 0.05) }
+        if p.isRunning { p.terminate(); return false }
+        return p.terminationStatus == 0
+    }
+
+    func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
+        // Cortar `ops/version.sh` a la mitad es lo único que la herramienta no puede deshacer sola.
+        if cambiandoVersion {
+            avisar("finco está cambiando de versión. Espera a que termine: cerrarlo ahora podría dejarlo a medias.")
+            return .terminateCancel
+        }
+        if !apagarServidor() {
+            let a = NSAlert()
+            a.messageText = "finco"
+            a.informativeText = "No pude apagar el servidor de finco. Apágalo desde la terminal con: sh ops/app.sh cerrar"
+            a.addButton(withTitle: "Aceptar")
+            if mostrarFallo != nil { mostrarFallo?(a.informativeText) } else { a.runModal() }
+        }
+        return .terminateNow
+    }
+
+    func applicationWillTerminate(_ n: Notification) {
+        for (_, d) in descargas { try? FileManager.default.removeItem(at: d.temporal) }
+        descargas.removeAll()
+    }
+
+    func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows v: Bool) -> Bool {
+        if !v { frente() }
+        alVolver()
+        return true
+    }
+
+    func applicationDidBecomeActive(_ n: Notification) { alVolver() }
+
+    // MARK: versiones (FIC-38)
+
+    /// Deja la dirección en el portapapeles y lo dice un momento en el título, sin una hoja que haya que cerrar.
+    func enlaceCopiado(_ enlace: String) {
+        copiar(enlace)
+        window.title = "finco · enlace copiado"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            if self?.window.title == "finco · enlace copiado" { self?.window.title = "finco" }
+        }
+    }
+
+    func accionDeVentana(_ a: Versiones.Accion) {
+        switch a {
+        case .buscar: buscarDesdeMenu()
+        case .instalar: instalarOferta()
+        case .volver: volverDeVersion()
+        }
+    }
+
+    /// La URL de una ruta de finco, con el host y el puerto del enlace de entrada vigente.
+    func urlDe(_ ruta: String) -> URL? {
+        guard let base = inicio, var c = URLComponents(url: base, resolvingAgainstBaseURL: false) else { return nil }
+        c.path = ruta; c.query = nil
+        return c.url
+    }
+
+    /// Corre un programa de la ventana hasta que termine; su salida de error se descarta (puede nombrar rutas).
+    static func correr(_ programa: URL) -> (Int32, String) {
+        let p = Process()
+        p.executableURL = programa
+        let tubo = Pipe()
+        p.standardOutput = tubo
+        p.standardError = FileHandle.nullDevice
+        do { try p.run() } catch { return (127, "") }
+        let datos = tubo.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return (p.terminationStatus, String(decoding: datos, as: UTF8.self))
+    }
+
+    /// Lee la fuente local de versiones con `ofertas` (nunca abre red) y recuerda lo que dijo. `alTerminar` corre en el hilo principal.
+    func buscarVersion(alTerminar: (() -> Void)? = nil) {
+        guard let ofertas = ofertas, !buscando, !cambiandoVersion else { alTerminar?(); return }
+        buscando = true
+        DispatchQueue.global().async { [weak self] in
+            let (estado, salida) = Ventana.correr(ofertas)
+            DispatchQueue.main.async {
+                guard let s = self else { return }
+                s.buscando = false
+                s.oferta = estado == 0 ? Versiones.leerOferta(salida) : nil
+                if s.web.url?.path == Destino.novedades, !s.cambiandoVersion { s.web.reload() }
+                alTerminar?()
+            }
+        }
+    }
+
+    @objc func buscarDesdeMenu() {
+        guard ofertas != nil, !cambiandoVersion else { return }
+        window.title = "finco · buscando versión nueva…"
+        buscarVersion { [weak self] in
+            guard let s = self else { return }
+            s.window.title = "finco"
+            if let u = s.urlDe(Destino.novedades) { s.alVolver(a: u, siVive: { s.web.load(URLRequest(url: u)) }) }
+        }
+    }
+
+    func instalarOferta() {
+        guard !cambiandoVersion else { return }
+        if buscando { avisar("Estoy leyendo la fuente de versiones. Inténtalo en un momento."); return }
+        guard let o = oferta, o.lista, let version = o.version else {
+            avisar("No hay una versión lista. Elige «Buscar versión nueva» en el menú Ir."); return
+        }
+        preguntar("¿Instalar \(version)?", "finco se apaga unos minutos. Se guarda un punto de restauración y se comprueban las notas, las pruebas y los lectores de estados de cuenta con la versión nueva; después finco se vuelve a abrir. Si algo falla, te quedas con la versión que tienes.", "Instalar") { [weak self] si in
+            if si { self?.cambiarVersion(["instalar", version], version: version, volver: false) }
+        }
+    }
+
+    func volverDeVersion() {
+        guard !cambiandoVersion else { return }
+        if buscando { avisar("Estoy leyendo la fuente de versiones. Inténtalo en un momento."); return }
+        guard oferta?.puedeVolver == true else { avisar("No hay una versión anterior guardada."); return }
+        // Las confirmaciones las hace `ops/version.sh`, las mismas de la terminal: llegan como diálogos.
+        cambiarVersion(["volver"], version: nil, volver: true)
+    }
+
+    /// Apaga finco, corre `cambiar` y vuelve a abrir finco en «Novedades» con lo que pasó dicho en palabras.
+    func cambiarVersion(_ args: [String], version: String?, volver: Bool) {
+        guard let cambiar = cambiar, !cambiandoVersion else { return }
+        cambiandoVersion = true
+        let antes = oferta?.actual
+        let destino = urlDe(Destino.novedades)
+        web.loadHTMLString(Versiones.paginaOcupada(titulo: volver ? "Volviendo a la versión anterior…" : "Instalando \(version ?? "la versión nueva")…",
+                                                   detalle: "finco está apagado mientras tanto. Puede tardar unos minutos; no lo cierres."), baseURL: nil)
+        DispatchQueue.global().async { [weak self] in
+            guard let s = self else { return }
+            // `ops/version.sh` se niega si la app local sigue abierta: se apaga con el mismo `cerrar` de ⌘Q.
+            guard s.apagarServidor() else {
+                DispatchQueue.main.async { s.terminarCambio("No pude apagar finco, así que no cambié nada.", destino) }
+                return
+            }
+            let (salio, codigo) = s.correrCambio(cambiar, args)
+            let texto = Versiones.desenlace(volver: volver, version: version, actual: antes, salio: salio, codigo: codigo)
+            guard salio == 0, let reinstalar = s.reinstalar else {
+                DispatchQueue.main.async { s.terminarCambio(texto, destino) }
+                return
+            }
+            // finco sigue apagado y ⌘Q esperando (`cambiandoVersion`) mientras se rehace el paquete.
+            DispatchQueue.main.async {
+                s.web.loadHTMLString(Versiones.paginaOcupada(titulo: "Poniendo al día la ventana de finco…",
+                                                             detalle: texto + " finco se vuelve a abrir solo cuando termine; no lo cierres."), baseURL: nil)
+            }
+            let (rehecho, detalle) = Ventana.correr(reinstalar)
+            if rehecho == 0 { DispatchQueue.main.async { s.relanzar(texto) }; return }
+            let dicho = Versiones.sinRehacer(texto, detalle: detalle)
+            DispatchQueue.main.async { s.terminarCambio(dicho, destino) }
+        }
+    }
+
+    /// Deja un `sh` esperando a que salga el proceso `pid` para ejecutar entonces `ejecutable` con el texto que
+    /// debe decir. Se espera porque dos finco a la vez se pelearían el servidor; se ejecuta el binario y no `open`
+    /// para que herede el entorno de esta ventana (el de la Mac de la persona, o el del arnés de pruebas).
+    static func lanzarAlSalir(_ ejecutable: URL, pid: Int32, _ texto: String) -> Bool {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", #"while kill -0 "$1" 2>/dev/null; do sleep 0.1; done; exec "$2" --tras-cambio "$3""#,
+                       "relanzar", String(pid), ejecutable.path, texto]
+        p.standardInput = FileHandle.nullDevice
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        do { try p.run() } catch { return false }
+        return true
+    }
+
+    /// Corre `cambiar` contestando sus confirmaciones con diálogos. Bloquea el hilo que lo llama, no el principal.
+    func correrCambio(_ programa: URL, _ args: [String]) -> (Int32, String?) {
+        let p = Process()
+        p.executableURL = programa
+        p.arguments = args
+        let entrada = Pipe(), salida = Pipe()
+        p.standardInput = entrada
+        p.standardOutput = salida
+        p.standardError = salida
+        do { try p.run() } catch { return (127, nil) }
+        var pendiente = "", bloque: [String] = [], codigo: String? = nil
+        func linea(_ l: String) {
+            if Versiones.esPregunta(l) {
+                let texto = bloque.joined(separator: "\n"), pregunta = Versiones.textoDePregunta(l)
+                let espera = DispatchSemaphore(value: 0)
+                var si = false
+                DispatchQueue.main.async { [weak self] in
+                    self?.preguntar(pregunta, texto, "Sí") { r in si = r; espera.signal() }
+                }
+                espera.wait()
+                entrada.fileHandleForWriting.write(Data((si ? "sí\n" : "no\n").utf8))
+                bloque = []
+            } else if let c = Versiones.codigoDeFallo(l) { codigo = c }
+            else if !l.isEmpty { bloque.append(l) }
+        }
+        let lector = salida.fileHandleForReading
+        while true {
+            let datos = lector.availableData
+            if datos.isEmpty { break }
+            pendiente += String(decoding: datos, as: UTF8.self)
+            while let corte = pendiente.firstIndex(of: "\n") {
+                linea(String(pendiente[..<corte]))
+                pendiente = String(pendiente[pendiente.index(after: corte)...])
+            }
+        }
+        if !pendiente.isEmpty { linea(pendiente) }
+        p.waitUntilExit()
+        return (p.terminationStatus, codigo)
+    }
+
+    func terminarCambio(_ texto: String, _ destino: URL?) {
+        oferta = nil
+        cambiandoVersion = false
+        // Se relee la fuente antes de reabrir: la página debe nacer ya con lo que quedó instalado.
+        buscarVersion { [weak self] in
+            guard let s = self else { return }
+            s.reabrir(volverA: destino)
+            s.avisar(texto)
+        }
+    }
+
+    // MARK: páginas, enlaces y descargas
+
+    func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        // Los enlaces `finco-ventana:` son pedidos a ESTA ventana, y sólo valen si los hizo una página de finco con un clic.
+        if let u = a.request.url, u.scheme?.lowercased() == Versiones.esquema {
+            decisionHandler(.cancel)
+            if a.navigationType == .linkActivated, a.sourceFrame.isMainFrame,
+               let origen = a.sourceFrame.request.url, let base = inicio, origen.host == base.host, origen.port == base.port {
+                if let accion = Versiones.accion(u) { accionDeVentana(accion) }
+                else if let enlace = Versiones.enlaceACopiar(u) { enlaceCopiado(enlace) }
+            }
+            return
+        }
+        guard let u = a.request.url, let base = inicio else { decisionHandler(.allow); return }
+        switch Destino.para(u, inicio: base) {
+        case .dentro:
+            if a.targetFrame == nil { w.load(a.request); decisionHandler(.cancel); return }
+            if a.targetFrame?.isMainFrame == true { metodoDePagina = a.request.httpMethod ?? "GET" }
+            // Se marca al pedirla: el servidor se apaga justo después de contestar y, antes de que la
+            // ventana salga, volver a finco no debe encenderlo otra vez.
+            if u.path == "/apagar" { apagadoAPropósito = true }
+            decisionHandler(a.shouldPerformDownload ? .download : .allow)
+        case .navegador: abrirExterno(u); decisionHandler(.cancel)
+        case .ignorar: decisionHandler(.cancel)
+        }
+    }
+    func webView(_ w: WKWebView, decidePolicyFor r: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        // El botón «apagar la app» de la página es ⌘Q: la respuesta ya dice que se apagó, y esa página
+        // («cierra la pestaña») no es para esta ventana. Se sale; apagar confirma el servidor apagado.
+        if r.isForMainFrame, r.response.url?.path == "/apagar" {
+            apagadoAPropósito = true
+            decisionHandler(.cancel)
+            DispatchQueue.main.async { [weak self] in self?.terminar() }
+            return
+        }
+        let adjunto = Destino.esAdjunto((r.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition"))
+        decisionHandler(r.canShowMIMEType && !adjunto ? .allow : .download)
+    }
+    func webView(_ w: WKWebView, didFinish n: WKNavigation!) {
+        guard let u = w.url, !cambiandoVersion, u.scheme == "http" else { return }
+        if u.path == "/entrar" { return }
+        if let vuelta = regreso {
+            regreso = nil
+            if vuelta.path != u.path || vuelta.query != u.query, let base = inicio, vuelta.host == base.host, vuelta.port == base.port {
+                w.load(URLRequest(url: vuelta))
+                return
+            }
+        }
+        if metodoDePagina == "GET" { ultima = u }
+    }
+    func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) {
+        let ns = e as NSError
+        if ns.code == NSURLErrorCannotConnectToHost || ns.code == NSURLErrorNetworkConnectionLost {
+            // Sólo un GET se puede volver a pedir: la dirección de un formulario (POST) daría «no se pide así».
+            servidorCaido(volverA: metodoDePagina == "GET" ? ns.userInfo[NSURLErrorFailingURLErrorKey] as? URL : nil)
+        }
+    }
+    func webView(_ w: WKWebView, createWebViewWith c: WKWebViewConfiguration, for a: WKNavigationAction, windowFeatures f: WKWindowFeatures) -> WKWebView? {
+        if let u = a.request.url, let base = inicio {
+            switch Destino.para(u, inicio: base) {
+            case .dentro: w.load(a.request)
+            case .navegador: abrirExterno(u)
+            case .ignorar: break
+            }
+        }
+        return nil
+    }
+    func webView(_ w: WKWebView, navigationAction: WKNavigationAction, didBecome d: WKDownload) { d.delegate = self }
+    func webView(_ w: WKWebView, navigationResponse: WKNavigationResponse, didBecome d: WKDownload) { d.delegate = self }
+
+    /// WKDownload se niega a escribir sobre un archivo que ya existe, pero el panel de guardar deja
+    /// confirmar un reemplazo (el panel mismo pregunta). Los bytes caen en un archivo oculto junto al
+    /// destino (mismo volumen, el cambio es atómico) y lo reemplazan al terminar.
+    func download(_ d: WKDownload, decideDestinationUsing r: URLResponse, suggestedFilename name: String, completionHandler: @escaping (URL?) -> Void) {
+        guard let destino = elegirDestino(name) else { completionHandler(nil); return }
+        let temporal = destino.deletingLastPathComponent()
+            .appendingPathComponent(".\(destino.lastPathComponent).finco-\(UUID().uuidString)")
+        descargas[ObjectIdentifier(d)] = (temporal, destino)
+        completionHandler(temporal)
+    }
+    func downloadDidFinish(_ d: WKDownload) {
+        guard let (temporal, destino) = descargas.removeValue(forKey: ObjectIdentifier(d)) else { return }
+        let fm = FileManager.default
+        do {
+            if fm.fileExists(atPath: destino.path) {
+                _ = try fm.replaceItemAt(destino, withItemAt: temporal)
+            } else {
+                try fm.moveItem(at: temporal, to: destino)
+            }
+        } catch {
+            try? fm.removeItem(at: temporal)
+            avisar("No pude guardar \(destino.lastPathComponent): \(error.localizedDescription)")
+        }
+    }
+    func download(_ d: WKDownload, didFailWithError e: Error, resumeData: Data?) {
+        if let (temporal, destino) = descargas.removeValue(forKey: ObjectIdentifier(d)) {
+            try? FileManager.default.removeItem(at: temporal)
+            avisar("No se pudo descargar \(destino.lastPathComponent): \(e.localizedDescription)")
+        }
+    }
+
+    // <input type=file> para subir los estados de cuenta.
+    func webView(_ w: WKWebView, runOpenPanelWith o: WKOpenPanelParameters, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        completionHandler(elegirArchivos(o))
+    }
+}

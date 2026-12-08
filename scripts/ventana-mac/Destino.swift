@@ -1,0 +1,52 @@
+import Foundation
+
+/// A dónde va un enlace. Puro a propósito: el arnés lo compila solo, sin ventana.
+enum Destino {
+    case dentro      // se queda en la ventana de finco
+    case navegador   // el navegador por defecto de la persona
+    case ignorar     // nada lo abre
+
+    /// `inicio` es el enlace de entrada que dio el servidor propio: de él cuentan solo esquema,
+    /// host y puerto. Cualquier otro `/entrar` es una sesión para otro navegador, no para esta ventana.
+    static func para(_ url: URL, inicio: URL) -> Destino {
+        switch url.scheme?.lowercased() {
+        case "http", "https":
+            let mismo = url.host?.lowercased() == inicio.host?.lowercased()
+                && (url.port ?? defecto(url)) == (inicio.port ?? defecto(inicio))
+                && url.scheme?.lowercased() == inicio.scheme?.lowercased()
+            if mismo && url.path == "/entrar" && url.absoluteString != inicio.absoluteString { return .navegador }
+            return mismo ? .dentro : .navegador
+        case "mailto": return .navegador
+        // blob: y about: solo existen dentro de la página que los hizo.
+        case "about", "blob": return .dentro
+        // javascript:, file: y esquemas de otras apps: entregarlos al sistema podría ejecutar algo.
+        default: return .ignorar
+        }
+    }
+
+    /// El enlace de entrada lleva un token de un solo uso: nunca va a un registro ni a un aviso.
+    static func sinEnlaceDeEntrada(_ linea: String) -> String {
+        linea.replacingOccurrences(of: #"([?&]t=)[A-Za-z0-9_\-]+"#, with: "$1…", options: .regularExpression)
+    }
+
+    /// ¿Esta línea de la salida de `ops/app.sh abrir` es el enlace de entrada?
+    static func esEntrada(_ linea: String) -> URL? {
+        guard linea.hasPrefix("http://127.0.0.1:"), linea.contains("/entrar?t="), let u = URL(string: linea) else { return nil }
+        return u
+    }
+
+    private static func defecto(_ url: URL) -> Int { url.scheme?.lowercased() == "https" ? 443 : 80 }
+
+    /// Una respuesta con `Content-Disposition: attachment` se guarda; WebKit mostraría un PDF en la
+    /// ventana sin dar cómo conservarlo.
+    static func esAdjunto(_ cabecera: String?) -> Bool {
+        guard let c = cabecera?.trimmingCharacters(in: .whitespaces).lowercased() else { return false }
+        return c.hasPrefix("attachment")
+    }
+
+    /// Las rutas del menú «Ir»: los cuatro destinos de la barra de la app (⌘1 a ⌘4) y «Novedades».
+    static let destinos: [(nombre: String, ruta: String)] = [
+        ("Tablero del hogar", "/tablero"), ("Tu gasto", "/gasto"), ("Plan", "/presupuesto"), ("Tu registro", "/registro"),
+    ]
+    static let novedades = "/novedades"
+}

@@ -1,0 +1,23 @@
+-- 0032_tarjeta_pago_minimo.sql — la tarjeta guarda su PAGO MÍNIMO (D3 de SPEC-tablero§14).
+--
+-- El mínimo es el TERCER número de la ficha de una tarjeta (`SPEC-finanzas§calendario-pagos`,
+-- ENMIENDA 2026-10-06): el piso que evita el recargo. NO se deriva de los otros dos —la deuda
+-- total y «para no generar intereses» salen de la aserción del perfil— y hasta acá el modelo no
+-- tenía dónde ponerlo, así que la ficha lo rendía `sin-dato` (`minimo-no-declarado`) siempre.
+--
+-- Es un campo VERIFICABLE (`CAMPOS.tarjeta.pago_minimo`, verificacion.mjs) y caduca a los 35
+-- días: cambia cada corte, igual que el saldo. Su única fuente es el estado de cuenta
+-- (`FUENTES_POR_CAMPO`), y se lee de él SEÑALANDO (`campos-senalables.mjs`).
+--
+-- CENTAVOS ENTEROS, como `saldo_centavos`/`limite_centavos`: es un importe y se suma contra otros
+-- importes en la cascada de pagos. NULL = no declarado, que NO es cero: un mínimo en cero es un
+-- hecho (una tarjeta sin saldo no tiene mínimo) y una ausencia es un hueco.
+--
+-- ADITIVA y NULLABLE a propósito: ninguna fila existente cambia de valor, ninguna lectura previa
+-- deja de funcionar, y no hay backfill que revisar. Reversión = la columna se ignora.
+--
+-- `tarjeta` está en TABLAS_MODELO: persistirModelo la BORRA y re-inserta en cada re-proyección.
+-- Por eso el valor entra por el INSERT de la proyección (mismo criterio que 0016/0024/0026), NO
+-- por un UPDATE suelto que moriría en el próximo set-*.
+
+ALTER TABLE tarjeta ADD COLUMN pago_minimo_centavos INTEGER;

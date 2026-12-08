@@ -1,0 +1,59 @@
+#!/bin/bash
+# P2: sólo este envoltorio publica; el trap retira incluso si cae el receptor.
+set -uo pipefail
+RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+cd "$RAIZ" || exit 2
+BASE="${FC_RAIZ:-$RAIZ}"
+DIR="${FC_HOGAR_DIR:-$BASE/data/hogar}"
+PUERTO=8094
+quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
+node scripts/hogar.mjs comprobar --dir "$DIR" --datos "$BASE/data" >/dev/null || exit 1
+DATOS="$(tailscale status --json 2>/dev/null | node scripts/tablero-telefono.mjs tailnet)" || exit 1
+NOMBRE="${DATOS%%$'\t'*}"
+[ -z "$(quien)" ] || { echo 'hogar: puerto ocupado; no se publica'; exit 1; }
+serve_estado() { tailscale serve status --json 2>/dev/null | node scripts/tablero-telefono.mjs serve --puerto "$PUERTO"; }
+S="$(serve_estado)" || exit 1
+# Con el puerto libre, una regla sólo hacia 127.0.0.1:8094 y sin Funnel es la que este envoltorio
+# publica y su trap no pudo retirar al detenerse. Negarse a arrancar por ella deja la puerta apagada
+# para siempre; se retira, se comprueba y se vuelve a publicar como siempre.
+if [ "$S" = $'si\tsi\tno' ]; then
+  tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || { echo 'hogar: alarma al retirar la regla residual'; exit 1; }
+  S="$(serve_estado)" || exit 1
+  [ "$S" != $'no\t-\tno' ] || echo 'hogar: regla residual retirada'
+fi
+# Cualquier otra regla de Serve que ya existía al arrancar no se pisa ni se retira.
+[ "$S" = $'no\t-\tno' ] || { echo 'hogar: publicación previa o canal inseguro'; exit 1; }
+NODO=""; CAFF=""; PUBLICAR=0
+limpiar() {
+  if [ "$PUBLICAR" = 1 ]; then
+    tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || echo 'hogar: alarma al retirar Serve'
+  fi
+  [ -z "$CAFF" ] || kill "$CAFF" 2>/dev/null || true
+}
+terminar() {
+  [ -z "$NODO" ] || kill -TERM "$NODO" 2>/dev/null
+  [ -z "$NODO" ] || wait "$NODO" 2>/dev/null
+  exit 0
+}
+trap limpiar EXIT
+trap terminar TERM INT
+node "$RAIZ/scripts/onboarding-formulario.mjs" --hogar --tailnet-host "$NOMBRE" \
+  --hogar-dir "$DIR" --raiz "$BASE" &
+NODO=$!
+LISTO=0
+for _ in $(seq 1 150); do
+  kill -0 "$NODO" 2>/dev/null || break
+  if [ "$(quien)" = "$NODO" ]; then LISTO=1; break; fi
+  sleep .1
+done
+if [ "$LISTO" != 1 ]; then
+  kill -TERM "$NODO" 2>/dev/null; wait "$NODO" 2>/dev/null; exit 1
+fi
+PUBLICAR=1
+if ! tailscale serve --bg --http="$PUERTO" "http://127.0.0.1:$PUERTO" >/dev/null 2>&1; then
+  kill -TERM "$NODO" 2>/dev/null; wait "$NODO" 2>/dev/null; exit 1
+fi
+caffeinate -s -w "$NODO" &
+CAFF=$!
+wait "$NODO"; RC=$?
+exit "$RC"

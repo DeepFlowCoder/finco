@@ -1,0 +1,183 @@
+#!/usr/bin/env bash
+# ops/formulario.sh — el atajo del capitán para PUBLICAR el formulario de ingreso y
+# apagarlo (SPEC-PL§N1, enmendada 2026-09-05).
+#
+# POR QUÉ EXISTE: encender el receptor y publicarlo son dos comandos que hay que
+# recordar en el orden correcto, y DESPUBLICARLO es el que se olvida. Acá los tres
+# van juntos: publicar, escuchar, y limpiar SIEMPRE al salir (trap), aunque se corte
+# con Ctrl-C. Misma forma y mismo criterio que `ops/perfil.sh` y `ops/dev/senalar-ocr.sh`
+# (su terminal mide ~56 columnas).
+#
+# NO decide nada. El receptor (`scripts/onboarding-formulario.mjs`) es de un solo uso
+# y se apaga solo; los guards viven en `scripts/lib/perfil-laboral.mjs`, en un solo
+# lugar. Acá sólo se cablean el puerto y la publicación en la tailnet.
+#
+# LA ETIQUETA SE CRUZA ANTES DE PUBLICAR (enmienda 2026-09-05). `abrir` corre
+# primero `--comprobar`, que rechaza una etiqueta que no es participante del
+# modelo. Antes eso era un aviso al encender, salía debajo del banner y se lo
+# llevaba el scroll: se abrió el formulario como "pareja" en vez de "Luna" y
+# nadie lo vio hasta que ya estaba lleno. Un aviso que llega cuando el error ya
+# no se puede corregir no es un aviso.
+#
+# EL BORRADOR (enmienda 2026-09-05 (3)). Lo tecleado se guarda on-device sin
+# enviarse, así que `abrir` dos veces continúa donde se quedó en vez de empezar
+# de cero. Ese archivo lleva el sueldo de una persona: vive en
+# `data/onboarding/borradores/` (0700) con modo 0600, se borra SOLO cuando el
+# envío completo entra al modelo o a los 7 días (el canary diario lo purga), y
+# `borrar` es la tercera forma — la de la mano.
+#
+# GASTOS FIJOS Y COMPROMISOS (enmienda 2026-09-06). El formulario también da de alta
+# gastos fijos —incluidos los que NO son gasto: un plan de retiro sale de la cuenta
+# pero sigue siendo patrimonio suyo— y compromisos con fecha. Si a alguien no le
+# alcanzan los bloques, se abren más por variable de entorno (ver abajo).
+#
+# `huecos` SE RETIRÓ (D-8 del capitán 2026-10-08, recibo 0319). Publicaba en la tailnet la
+# página de huecos del verificador; hoy los huecos se cierran en UNA superficie, «Los Huecos» de la
+# app local (`sh ops/huecos.sh abrir`), que no sale de esta Mac. El subcomando queda sólo para
+# DECIR a dónde se fue: un comando que desaparece en silencio deja al capitán con un `uso:`.
+#
+# Uso (una línea por vez, todas caben):
+#   ops/formulario.sh abrir Luna
+#   GASTOS=8 ops/formulario.sh abrir Luna
+#   ops/formulario.sh estado
+#   ops/formulario.sh cerrar
+#   ops/formulario.sh borrar Luna
+#   ops/formulario.sh papel
+set -euo pipefail
+
+RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$RAIZ"
+CLI="scripts/onboarding-formulario.mjs"
+# El puerto es fijo y está fuera del bloque 8080-8086 de las landings. Los DOS
+# argumentos extra ($3 base, $4 store) existen SÓLO para probar este guion contra
+# archivos de descarte — sin ellos jamás se toca la base ni el store reales.
+PUERTO="${PUERTO_FORM:-8099}"
+# CUÁNTOS BLOQUES dibuja cada sección repetible. Se pasan por variable de entorno (mismo
+# criterio que PUERTO_FORM) porque las posiciones $3 y $4 ya están tomadas, y porque el caso
+# normal es no tocarlos. Existen para el caso que SÍ pasa: alguien tiene siete gastos fijos y
+# la página dibuja seis, así que el séptimo no tiene dónde escribirse. El borrador ensancha
+# solo lo que YA se llenó, no lo que todavía no cabe:
+#   GASTOS=8 ops/formulario.sh abrir Luna
+EXTRA=()
+[ -n "${PRESTACIONES:-}" ] && EXTRA+=(--prestaciones "$PRESTACIONES")
+[ -n "${TARJETAS:-}" ]     && EXTRA+=(--tarjetas "$TARJETAS")
+[ -n "${GASTOS:-}" ]       && EXTRA+=(--gastos "$GASTOS")
+[ -n "${EVENTOS:-}" ]      && EXTRA+=(--eventos "$EVENTOS")
+DB="${3:-data/base_datos/ledger.sqlite}"
+STORE="${4:-data/onboarding/sesiones.jsonl}"
+# La carpeta la fija el CLI (que también sanea el nombre de archivo); acá sólo se
+# lista para `estado`. Dos jueces del mismo nombre terminan discrepando.
+BORRADORES="data/onboarding/borradores"
+
+maquina() { tailscale status --self --peers=false 2>/dev/null | awk 'NR==1{print $2}'; }
+# Sólo el LISTENER. Una conexión del navegador al mismo puerto no es el proceso que abrimos y
+# jamás se debe matar como efecto colateral de apagar el formulario.
+quien()   { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
+
+# Matar por PID DEL LISTENER y después despublicar. Idempotente: se puede correr dos veces.
+cerrar() {
+  local pids; pids="$(quien)"
+  if [ -n "$pids" ]; then
+    kill $pids 2>/dev/null || true
+    # TERM permite que el receptor cancele sus hijos. La espera es corta y acotada: apagar no
+    # puede volver a colgarse detrás del proceso que justamente se intenta apagar.
+    local intentos=0 vivos="$pids"
+    while [ -n "$vivos" ] && [ "$intentos" -lt 20 ]; do
+      sleep 0.1
+      vivos=""
+      for pid in $pids; do kill -0 "$pid" 2>/dev/null && vivos="$vivos $pid"; done
+      intentos=$((intentos + 1))
+    done
+    [ -z "$vivos" ] || kill -KILL $vivos 2>/dev/null || true
+  fi
+  # El puerto local se cierra ANTES de hablar con Tailscale. Si el cliente de Tailscale falla,
+  # la página ya no recibe y el mensaje final no puede fingir que el listener sigue abierto.
+  tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || true
+  if [ -n "$(quien)" ]; then
+    echo "NO SE APAGÓ: el puerto $PUERTO sigue ocupado (PID $(quien))." >&2
+    return 1
+  fi
+  echo "APAGADO: puerto $PUERTO cerrado y fuera de la tailnet."
+}
+
+case "${1:-}" in
+  abrir)
+    ET="${2:-}"
+    if [ -z "$ET" ]; then
+      echo "falta la etiqueta. Ej: ops/formulario.sh abrir Luna"; exit 2
+    fi
+    # FAIL-CLOSED: si el puerto ya está ocupado NO se mata a ciegas — podría ser
+    # otro proceso del capitán. Se dice quién lo tiene y se para.
+    if [ -n "$(quien)" ]; then
+      echo "el puerto $PUERTO ya está ocupado (PID $(quien))."
+      echo "si es un receptor viejo: ops/formulario.sh cerrar"
+      exit 1
+    fi
+    # LA ETIQUETA, ANTES DE PUBLICAR. Va acá y no después porque el error se
+    # corrige tecleando otra palabra — pero sólo mientras el teléfono no haya
+    # cambiado de manos. Escribir "pareja" en vez de "Luna" costó una sesión
+    # entera: el aviso salía DESPUÉS del banner y se lo llevaba el scroll.
+    # El cruce lo hace el receptor (`--comprobar`), no este guion: dos jueces
+    # del mismo hecho terminan discrepando.
+    node "$CLI" --etiqueta "$ET" --comprobar --db "$DB"
+    # La limpieza va en trap: el comando que se olvida es el de despublicar, y un
+    # `tailscale serve` que sobrevive al proceso deja una puerta abierta sin nadie
+    # atrás. Con trap se limpia aunque salga por Ctrl-C o por error.
+    trap cerrar EXIT INT TERM
+    tailscale serve --bg --http="$PUERTO" "http://127.0.0.1:$PUERTO" >/dev/null
+    echo ""
+    echo "ABRE ESTO EN SU TELÉFONO (misma tailnet):"
+    echo "  http://$(maquina):$PUERTO"
+    echo ""
+    node "$CLI" --etiqueta "$ET" --puerto "$PUERTO" --db "$DB" --store "$STORE" ${EXTRA[@]+"${EXTRA[@]}"}
+    ;;
+
+  huecos)
+    # RETIRADO (recibo 0319): no publica nada ni levanta nada. Sólo dice a dónde se fue.
+    echo "formulario.sh huecos se retiró: los huecos se"
+    echo "cierran en «Tu registro» de la app (en esta"
+    echo "Mac, sin tailnet):"
+    echo "  sh ops/huecos.sh abrir"
+    exit 2
+    ;;
+
+  estado)
+    P="$(quien)"
+    if [ -n "$P" ]; then echo "ENCENDIDO: puerto $PUERTO, PID $P"
+    else echo "apagado: nadie escucha en el puerto $PUERTO"; fi
+    echo "en la tailnet:"
+    tailscale serve status 2>/dev/null | grep -A2 ":$PUERTO" || echo "  (no publicado)"
+    # Un borrador es el sueldo de alguien en claro: si existe, se VE acá. Se
+    # listan nombre y fecha, jamás el contenido.
+    echo "borradores (se borran solos a los 7 días):"
+    ls -lT "$BORRADORES" 2>/dev/null | tail -n +2 || echo "  (ninguno)"
+    ;;
+
+  cerrar) cerrar ;;
+
+  borrar)
+    ET="${2:-}"
+    if [ -z "$ET" ]; then
+      echo "falta la etiqueta. Ej: ops/formulario.sh borrar Luna"; exit 2
+    fi
+    # El CLI es el que sabe a qué archivo corresponde una etiqueta (sanea el
+    # nombre y rechaza lo que no produce uno seguro). Acá no se deduce la ruta.
+    node "$CLI" --etiqueta "$ET" --borrar-borrador
+    ;;
+
+  papel)
+    node "$CLI" --plantilla docs/form-nomina.md
+    echo "imprime docs/form-nomina.md y pregunta sin pantalla."
+    ;;
+
+  *)
+    echo "uso:"
+    echo "  ops/formulario.sh abrir <etiqueta-de-participante>"
+    echo "    (más bloques: GASTOS=8 / EVENTOS=5 / TARJETAS=4 / PRESTACIONES=6)"
+    echo "  ops/formulario.sh estado"
+    echo "  ops/formulario.sh cerrar"
+    echo "  ops/formulario.sh borrar <etiqueta>"
+    echo "  ops/formulario.sh papel"
+    exit 2
+    ;;
+esac

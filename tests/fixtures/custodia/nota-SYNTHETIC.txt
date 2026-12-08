@@ -1,0 +1,2 @@
+Nota SINTÉTICA en formato no soportado (.txt). No es un estado de cuenta.
+Existe sólo para probar el rechazo por formato del carril de custodia.

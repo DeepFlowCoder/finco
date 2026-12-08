@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- launchd: canary periódico de self-audit (SPEC-finanzas§self-audit).
+     Plantilla: `sh ops/canary.sh instalar` sustituye @@RAIZ@@ por la carpeta desde la que corre.
+     Instalar/verificar/desinstalar: ver ops/README.md. Corre a diario 09:00; loud on failure. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.finanzas-control.self-audit</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>@@RAIZ@@/scripts/self-audit-cron.sh</string>
+  </array>
+
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key><integer>9</integer>
+    <key>Minute</key><integer>0</integer>
+  </dict>
+
+  <key>RunAtLoad</key>
+  <false/>
+
+  <key>ProcessType</key>
+  <string>Background</string>
+</dict>
+</plist>

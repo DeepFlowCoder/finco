@@ -1,0 +1,5 @@
+# Estado SINTÉTICO con saldo corrido INCONSISTENTE — para el ROJO de reconciliación.
+# El saldo de la 2ª línea (999.00) no cuadra con el movimiento (500.00 - 100.00 = 400.00).
+fecha,descripcion,cargo,abono,saldo
+2026-07-05,DEPOSITO NOMINA SYNTHETIC,,500.00,500.00
+2026-07-10,PAGO SERVICIO SYNTHETIC,100.00,,999.00

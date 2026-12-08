@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- FIXTURE SINTETICO DEL DESGLOSE DE MOVIMIENTOS DE HSBC (SPEC-F2§H1, recibos 0129 y 0141bis).
+     FORMA real medida sobre los estados, VALORES inventados por mi. Ningun dato de nadie.
+
+     ⚠ ESTE FIXTURE FUE ENMENDADO POR UNA MEDICION, y decirlo importa mas que el fixture:
+     su version anterior colocaba una fila rotulada `TABLAVECINA` con su importe cerrando en
+     x2 = 522 —a 17 pt A LA IZQUIERDA del rotulo `Monto`— y afirmaba que ahi vivia OTRA COLUMNA,
+     de otro orden de magnitud. Medido despues sobre los 9 estados reales por el canal
+     leak-safe: en esa posicion exacta (x = 495, x2 = 519-530) es donde caen LOS CARGOS DEL
+     PROPIO DESGLOSE, con confianza 94-97 una vez quitada la capa de trazos. No habia columna
+     vecina: eran los cargos, ilegibles porque el trazo de la celda se les pintaba encima.
+     El «la Σ salta dos ordenes de magnitud» que midio el recibo 0129 al aflojar la tolerancia
+     es el mismo hecho visto con el filete puesto: uno de sus danos medidos es un DIGITO pegado
+     antes del `$`, que multiplica el importe por diez.
+
+     Lo que el fixture reproduce AHORA, todo medido:
+
+     (a) EL ENCABEZADO que el documento imprime, con `Monto` cerrando en x2 = 544 (medido
+         539-544). De ahi sale el borde DERECHO de la columna, no de una constante.
+     (b) ENTRE `Movimiento` Y `Monto` HAY UN RESTO DE LA RAYA leido como token (`iv`, x2 = 517).
+         Es lo que obliga a anclar el borde IZQUIERDO en la PALABRA `Movimiento` (x2 = 380) y
+         no en el token vecino: con el vecino, los cargos quedan todos fuera.
+     (c) LA COLUMNA ES ASIMETRICA. Los CARGOS cierran a la IZQUIERDA del rotulo (x2 = 519-530,
+         Δ -14…-25) y el ABONO a la DERECHA (x2 = 551, Δ +7…+10). Una ventana simetrica de ±14
+         admite el abono y deja fuera los cargos: de ahi salio, entero, el «CERO filas de cargo
+         en la columna de MONTO» de los recibos 0129 y 0132.
+     (d) EL PIE **NO** comparte columna con el detalle: `TOTAL CARGOS` cierra en 522 y
+         `TOTAL ABONOS` en 559, mientras el rotulo de monto esta en 544. Derivar la columna del
+         pie es el error que este fixture existe para dejar fijado.
+
+     Trae ademas una fila de la TABLA A MESES (3 importes) para que la silueta la separe, una
+     fila DESPUES DEL PIE para el borde de abajo, y una fila cuyo unico importe cae DENTRO de la
+     columna de descripcion (x2 = 350) para que el borde izquierdo tenga algo que rechazar.
+
+     El cuadre cierra EXACTO: 1,234.56 + 765.44 = 2,000.00 = TOTAL CARGOS · 5,000.00 = TOTAL ABONOS. -->
+<html>
+<body>
+  <page width="612.000000" height="792.000000">
+    <word xMin="93.000000" yMin="80.000000" xMax="98.000000" yMax="89.000000">li</word>
+    <word xMin="102.000000" yMin="80.000000" xMax="123.000000" yMax="89.000000">Fecha</word>
+    <word xMin="126.000000" yMin="80.000000" xMax="135.000000" yMax="89.000000">de</word>
+    <word xMin="137.000000" yMin="80.000000" xMax="158.000000" yMax="89.000000">Cargo</word>
+    <word xMin="266.000000" yMin="80.000000" xMax="273.000000" yMax="89.000000">ili</word>
+    <word xMin="276.000000" yMin="80.000000" xMax="320.000000" yMax="89.000000">Descripcion</word>
+    <word xMin="323.000000" yMin="80.000000" xMax="334.000000" yMax="89.000000">del</word>
+    <word xMin="336.000000" yMin="80.000000" xMax="380.000000" yMax="89.000000">Movimiento</word>
+    <word xMin="509.000000" yMin="80.000000" xMax="517.000000" yMax="89.000000">iv</word>
+    <word xMin="521.000000" yMin="80.000000" xMax="544.000000" yMax="89.000000">Monto</word>
+
+    <word xMin="30.000000" yMin="100.000000" xMax="90.000000" yMax="109.000000">05-ENE-2026</word>
+    <word xMin="94.000000" yMin="100.000000" xMax="154.000000" yMax="109.000000">07-ENE-2026</word>
+    <word xMin="276.000000" yMin="100.000000" xMax="337.000000" yMax="109.000000">COMERCIO</word>
+    <word xMin="495.000000" yMin="100.000000" xMax="523.000000" yMax="109.000000">1,234.56</word>
+
+    <word xMin="30.000000" yMin="112.000000" xMax="90.000000" yMax="121.000000">06-ENE-2026</word>
+    <word xMin="94.000000" yMin="112.000000" xMax="154.000000" yMax="121.000000">08-ENE-2026</word>
+    <word xMin="276.000000" yMin="112.000000" xMax="327.000000" yMax="121.000000">OTROSITIO</word>
+    <word xMin="495.000000" yMin="112.000000" xMax="519.000000" yMax="121.000000">765.44</word>
+
+    <word xMin="30.000000" yMin="124.000000" xMax="90.000000" yMax="133.000000">10-ENE-2026</word>
+    <word xMin="94.000000" yMin="124.000000" xMax="154.000000" yMax="133.000000">12-ENE-2026</word>
+    <word xMin="276.000000" yMin="124.000000" xMax="289.000000" yMax="133.000000">SU</word>
+    <word xMin="292.000000" yMin="124.000000" xMax="319.000000" yMax="133.000000">PAGO</word>
+    <word xMin="511.000000" yMin="124.000000" xMax="551.000000" yMax="133.000000">5,000.00</word>
+
+    <word xMin="30.000000" yMin="136.000000" xMax="90.000000" yMax="145.000000">15-ENE-2026</word>
+    <word xMin="94.000000" yMin="136.000000" xMax="154.000000" yMax="145.000000">17-ENE-2026</word>
+    <word xMin="276.000000" yMin="136.000000" xMax="310.000000" yMax="145.000000">ENDESCRIPCION</word>
+    <word xMin="320.000000" yMin="136.000000" xMax="350.000000" yMax="145.000000">111.11</word>
+
+    <word xMin="30.000000" yMin="148.000000" xMax="90.000000" yMax="157.000000">20-ENE-2026</word>
+    <word xMin="276.000000" yMin="148.000000" xMax="347.000000" yMax="157.000000">MENSUALIDAD</word>
+    <word xMin="252.000000" yMin="148.000000" xMax="292.000000" yMax="157.000000">9,000.00</word>
+    <word xMin="400.000000" yMin="148.000000" xMax="440.000000" yMax="157.000000">8,000.00</word>
+    <word xMin="495.000000" yMin="148.000000" xMax="523.000000" yMax="157.000000">1,000.00</word>
+
+    <word xMin="276.000000" yMin="180.000000" xMax="302.000000" yMax="189.000000">TOTAL</word>
+    <word xMin="305.000000" yMin="180.000000" xMax="337.000000" yMax="189.000000">CARGOS</word>
+    <word xMin="478.000000" yMin="180.000000" xMax="522.000000" yMax="189.000000">$2,000.00</word>
+
+    <word xMin="276.000000" yMin="192.000000" xMax="302.000000" yMax="201.000000">TOTAL</word>
+    <word xMin="305.000000" yMin="192.000000" xMax="337.000000" yMax="201.000000">ABONOS</word>
+    <word xMin="515.000000" yMin="192.000000" xMax="559.000000" yMax="201.000000">$5,000.00</word>
+
+    <word xMin="30.000000" yMin="240.000000" xMax="90.000000" yMax="249.000000">25-ENE-2026</word>
+    <word xMin="94.000000" yMin="240.000000" xMax="154.000000" yMax="249.000000">27-ENE-2026</word>
+    <word xMin="276.000000" yMin="240.000000" xMax="347.000000" yMax="249.000000">DESPUESDELPIE</word>
+    <word xMin="495.000000" yMin="240.000000" xMax="523.000000" yMax="249.000000">4,321.00</word>
+  </page>
+</body>
+</html>
