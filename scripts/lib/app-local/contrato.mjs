@@ -131,7 +131,7 @@ export const RUTAS = Object.freeze({
   ...RUTAS_DE_LINEA,
   semana: "/semana",
   semanaSimular: "/semana/simular",
-  semanaGuardar: "/semana/guardar", semanaDeshacerGuardar: "/semana/deshacer",
+  semanaGuardar: "/semana/guardar", semanaDeshacerGuardar: "/semana/deshacer", semanaPreguntar: "/semana/preguntar",
   // P6 «Pagos hechos» (SPEC-finanzas§pago-hecho-4): marcar y retirar, cada uno SIMULA antes de guardar.
   pagos: "/pagos",
   pagosSimular: "/pagos/simular",
@@ -1434,7 +1434,7 @@ function erroresDeNovedades(n) {
   const o = n.oferta;
   if (o !== undefined && o !== null) {
     const lista = o.estado === "lista";
-    if (!["lista", "al-dia", "fuente-no-local", "sin-fuente", "no-leida", "sin-registro", "a-medias"].includes(o.estado) || typeof o.puede_volver !== "boolean"
+    if (!["lista", "al-dia", "fuente-no-local", "sin-fuente", "no-leida", "sin-registro", "a-medias", "sin-consultar"].includes(o.estado) || typeof o.puede_volver !== "boolean"
       || !Array.isArray(o.omitidas) || o.omitidas.some((x) => !version(x?.version) || typeof x.motivo !== "string")
       || (lista && (!version(o.version) || o.notas?.version !== o.version || !textos(o.notas.nuevos) || !textos(o.notas.arreglos) || !esConteo(o.notas.por_dentro)))) e.push("novedades:oferta-sin-forma");
   }

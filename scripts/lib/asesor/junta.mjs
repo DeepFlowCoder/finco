@@ -6,10 +6,10 @@
 // disco ni habla con el servidor.
 
 import { NOMBRES_DE_HERRAMIENTA } from "./herramientas.mjs";
-import { TOPE_SOBRES_POR_MES } from "./bitacora.mjs";
+import { TOPE_MAX_POR_CORRIDA, TOPE_SOBRES_POR_MES } from "./bitacora.mjs";
 
 /** Meta de la junta: sobres que gasta una junta completa (cada llamada a una herramienta es un sobre). */
-export const META_SOBRES_DE_LA_JUNTA = 8;
+export const META_SOBRES_DE_LA_JUNTA = TOPE_MAX_POR_CORRIDA;
 
 export const NOMBRE_DEL_PROYECTO = "CFO de finco";
 

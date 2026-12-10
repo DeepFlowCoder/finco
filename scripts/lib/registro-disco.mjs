@@ -28,13 +28,14 @@
 import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { execFileSync } from "node:child_process";
-import { DIR_MARCADORES, RE_MARCADOR, entradasDelRegistroViejo } from "./registro-recibos.mjs";
+import { DIR_MARCADORES, NOMBRE_INICIO, RE_MARCADOR, entradasDelRegistroViejo, parseInicio } from "./registro-recibos.mjs";
 
 /** Lee `receipts/registro/` tal cual está. Un fichero ilegible entra con contenido vacío. */
 export function leerMarcadores(receiptsDir) {
   const dir = join(receiptsDir, DIR_MARCADORES);
-  if (!existsSync(dir)) return { hayDirectorio: false, marcadores: [] };
+  if (!existsSync(dir)) return { hayDirectorio: false, marcadores: [], inicio: null };
   const marcadores = [];
+  let inicio = null;
   for (const nombre of readdirSync(dir).sort()) {
     const ruta = join(dir, nombre);
     let contenido = "";
@@ -44,9 +45,12 @@ export function leerMarcadores(receiptsDir) {
     } catch {
       contenido = "";
     }
-    marcadores.push({ nombre, contenido });
+    // Un INICIO válido es la partida de una copia, no un recibo; uno ilegible queda entre los
+    // marcadores para que la auditoría lo nombre como malformado.
+    if (nombre === NOMBRE_INICIO && parseInicio(contenido) !== null) inicio = parseInicio(contenido);
+    else marcadores.push({ nombre, contenido });
   }
-  return { hayDirectorio: true, marcadores };
+  return { hayDirectorio: true, marcadores, inicio };
 }
 
 /**
@@ -54,11 +58,12 @@ export function leerMarcadores(receiptsDir) {
  * `registroViejo` es `null` cuando `receipts/REGISTRO.md` no está (no es una rotura: es prosa).
  */
 export function insumosDeAuditoria(receiptsDir) {
-  const { hayDirectorio, marcadores } = leerMarcadores(receiptsDir);
+  const { hayDirectorio, marcadores, inicio } = leerMarcadores(receiptsDir);
   const registroPath = join(receiptsDir, "REGISTRO.md");
   return {
     hayDirectorio,
     marcadores,
+    inicio,
     archivos: existsSync(receiptsDir) ? readdirSync(receiptsDir) : [],
     registroViejo: existsSync(registroPath) ? readFileSync(registroPath, "utf8") : null,
   };

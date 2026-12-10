@@ -473,9 +473,10 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     }
 
     /// Corre un programa de la ventana hasta que termine; su salida de error se descarta (puede nombrar rutas).
-    static func correr(_ programa: URL) -> (Int32, String) {
+    static func correr(_ programa: URL, _ args: [String] = []) -> (Int32, String) {
         let p = Process()
         p.executableURL = programa
+        p.arguments = args
         let tubo = Pipe()
         p.standardOutput = tubo
         p.standardError = FileHandle.nullDevice
@@ -485,12 +486,13 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         return (p.terminationStatus, String(decoding: datos, as: UTF8.self))
     }
 
-    /// Lee la fuente local de versiones con `ofertas` (nunca abre red) y recuerda lo que dijo. `alTerminar` corre en el hilo principal.
-    func buscarVersion(alTerminar: (() -> Void)? = nil) {
+    /// Lee la fuente de versiones con `ofertas` y recuerda lo que dijo. Sin `consultar` nunca abre red; con él (sólo
+    /// cuando la persona eligió «Buscar versión nueva») el paquete consulta GitHub. `alTerminar` corre en el hilo principal.
+    func buscarVersion(consultar: Bool = false, alTerminar: (() -> Void)? = nil) {
         guard let ofertas = ofertas, !buscando, !cambiandoVersion else { alTerminar?(); return }
         buscando = true
         DispatchQueue.global().async { [weak self] in
-            let (estado, salida) = Ventana.correr(ofertas)
+            let (estado, salida) = Ventana.correr(ofertas, consultar ? ["--consultar"] : [])
             DispatchQueue.main.async {
                 guard let s = self else { return }
                 s.buscando = false
@@ -504,7 +506,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     @objc func buscarDesdeMenu() {
         guard ofertas != nil, !cambiandoVersion else { return }
         window.title = "finco · buscando versión nueva…"
-        buscarVersion { [weak self] in
+        buscarVersion(consultar: true) { [weak self] in
             guard let s = self else { return }
             s.window.title = "finco"
             if let u = s.urlDe(Destino.novedades) { s.alVolver(a: u, siVive: { s.web.load(URLRequest(url: u)) }) }
@@ -517,7 +519,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         guard let o = oferta, o.lista, let version = o.version else {
             avisar("No hay una versión lista. Elige «Buscar versión nueva» en el menú Ir."); return
         }
-        preguntar("¿Instalar \(version)?", "finco se apaga unos minutos. Se guarda un punto de restauración y se comprueban las notas, las pruebas y los lectores de estados de cuenta con la versión nueva; después finco se vuelve a abrir. Si algo falla, te quedas con la versión que tienes.", "Instalar") { [weak self] si in
+        preguntar("¿Instalar \(version)?", Versiones.textoDeInstalar(paquete: o.paquete), "Instalar") { [weak self] si in
             if si { self?.cambiarVersion(["instalar", version], version: version, volver: false) }
         }
     }

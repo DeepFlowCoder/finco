@@ -74,6 +74,8 @@ cp -RL "$TESS/configs" "$TESS/tessconfigs" "$RES/tessdata/"
 node scripts/lib/instalador-lista.mjs > "$TMP/lista.txt"
 tar -cf - -T "$TMP/lista.txt" | tar -xf - -C "$RES/codigo"
 printf '%s-%s\n' "$VERSION" "$COMMIT" > "$RES/version"
+# El commit COMPLETO: el registro de versión (data/version-instalada.json) lo exige y la actualización lo compara con el de la versión publicada.
+git rev-parse HEAD > "$RES/commit"
 cp instalador/preparar.sh instalador/fonts.conf "$RES/"
 
 # ── la ventana, sus programas, el icono y el Info.plist ────────────────────────────────

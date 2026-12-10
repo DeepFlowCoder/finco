@@ -9,9 +9,13 @@ export const TEXTOS_AVISO = Object.freeze([
   'Tu CFO tiene asuntos nuevos',
   // FIC-94: el CFO avisa tras una pasada programada en la que hizo algo; sin cuántas cosas ni cuáles.
   'Tu CFO hizo algo por su cuenta: ábrelo en Tu semana',
+  // FC-Entry 080: la junta de los lunes quedó lista en «Tu semana»; no dice nada de lo que contiene.
+  'Tu CFO dejó la junta de la semana: ábrela en Tu semana',
 ]);
 /** El aviso de que el CFO actuó por su cuenta. */
 export const AVISO_CFO_ACTUO = 'Tu CFO hizo algo por su cuenta: ábrelo en Tu semana';
+/** El aviso de que la junta de los lunes quedó lista. */
+export const AVISO_JUNTA_LISTA = 'Tu CFO dejó la junta de la semana: ábrela en Tu semana';
 /** El aviso del CFO sale una vez por semana: el lunes del calendario local, con algún asunto abierto. */
 export const esLunes = (hoy) => /^\d{4}-\d{2}-\d{2}$/.test(hoy ?? '') && new Date(`${hoy}T12:00:00Z`).getUTCDay() === 1;
 export function textoDeAvisoSeguro(texto) {

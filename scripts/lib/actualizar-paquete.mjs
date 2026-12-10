@@ -1,0 +1,362 @@
+// Versiones descargables (FIC-149, pieza versiones): instalar la versión siguiente de finco.app, o volver
+// a la anterior, DESDE la app instalada con el dmg. El motor de git (`instalar-version.mjs`) cambia de
+// código con un checkout; el paquete no tiene git, así que aquí lo que cambia es el finco.app entero.
+//
+// LO QUE SE COMPARTE con el motor de git: el registro `data/version-instalada.json`, el punto de
+// restauración del libro y los candados. Así «Novedades», `leerOferta` y la guardia de esquema leen lo
+// mismo en los dos mundos.
+//
+// RED: sólo `consultarOferta` y `instalarPaquete` la abren, y sólo cuando la persona presiona «Buscar
+// versión nueva» o «Instalar». La fuente es el repo público fijo; no hay bandera ni archivo que la mueva.
+//
+// DATOS: este módulo no escribe en `data/` más que el registro de versión y el punto de restauración
+// (`crearPunto`), y sólo restaura el libro al VOLVER cuando la versión anterior no conoce sus migraciones.
+import { accessSync, constants, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { dirname, join } from "node:path";
+import { pipeline } from "node:stream/promises";
+import { Readable } from "node:stream";
+import { compararVersiones } from "./version.mjs";
+import { notasParaPersonas } from "./novedades.mjs";
+import { crearPunto, verificarPunto, ARCHIVOS_RESTAURABLES } from "./restauracion-disco.mjs";
+import { tomarCandados, liberarAlSalir } from "./candado-escritura.mjs";
+import { autorDeEscritura } from "./escritura-real.mjs";
+import { falloVersion, restaurarParaVersion } from "./version-restaurar.mjs";
+import { cambiosDesde, exigirAppCerrada, guardarEstado, historial, leerEstadoVersion, marcaHistorial, migraciones } from "./instalar-version.mjs";
+import { guardarOferta } from "./version-ofertas.mjs";
+
+export const REPOSITORIO = "DeepFlowCoder/finco";
+const RE_SHA = /^[a-f0-9]{40}$/;
+const RE_HUELLA = /^[a-f0-9]{64}$/;
+const RE_VERSION = /^v\d+\.\d+(?:\.\d+)?$/;
+const MAX_DMG = 1024 ** 3;
+const LIBRO = ARCHIVOS_RESTAURABLES[0];
+const CARPETA = ".versiones";
+
+/**
+ * La fuente de versiones. El entorno puede mover la fuente SÓLO a un puerto de esta misma Mac
+ * (`http://127.0.0.1:<puerto>`): es lo que permite probar la instalación de punta a punta sin publicar.
+ */
+export function fuenteDeVersiones(env = process.env) {
+  const l = env.FC_VERSIONES_FUENTE;
+  if (l && /^http:\/\/127\.0\.0\.1:\d{2,5}$/.test(l)) return { api: `${l}/api`, descargas: `${l}/descargas` };
+  return { api: `https://api.github.com/repos/${REPOSITORIO}`, descargas: `https://github.com/${REPOSITORIO}/releases/download` };
+}
+
+/** Qué versión es este finco.app: lo que `empaquetar.sh` dejó en `Resources/version` y `Resources/commit`. */
+export function leerPaquete(paquete) {
+  const res = join(paquete, "Contents/Resources");
+  let version, commit;
+  try {
+    version = readFileSync(join(res, "version"), "utf8").trim();
+    commit = readFileSync(join(res, "commit"), "utf8").trim();
+  } catch { throw falloVersion("version-paquete-invalido"); }
+  const m = /^(v\d+\.\d+(?:\.\d+)?)-[0-9a-f]{7,40}$/.exec(version);
+  if (!m || !RE_SHA.test(commit)) throw falloVersion("version-paquete-invalido");
+  return { version: m[1], commit };
+}
+
+const chipDelPaquete = () => (process.arch === "arm64" ? "arm64" : "x86_64");
+const registroNuevo = (p, ahora) => ({ formato: 1, fase: "instalada", actual: { version: p.version, commit: p.commit }, anterior: null, servicios: [], instalada_en: ahora.toISOString() });
+
+/**
+ * El registro dice SIEMPRE lo que corre. Sin registro, o con uno de otro finco.app (la persona arrastró una app
+ * nueva a Aplicaciones), se escribe el de este paquete y la versión anterior guardada se suelta. Un registro a
+ * medias no se toca: es de quien lo terminó o lo deshace.
+ */
+export function conciliarRegistro({ raiz, paquete, ahora = new Date() }) {
+  const datos = join(raiz, "data");
+  const p = leerPaquete(paquete);
+  let e;
+  try { e = leerEstadoVersion(datos); } catch { return { estado: "ilegible" }; }
+  if (e && (e.fase !== "instalada" || e.actual.commit === p.commit)) return { estado: "listo", registro: e };
+  mkdirSync(datos, { recursive: true });
+  const nuevo = registroNuevo(p, ahora);
+  guardarEstado(datos, nuevo);
+  rmSync(join(raiz, CARPETA, "anterior"), { recursive: true, force: true });
+  return { estado: "listo", registro: nuevo };
+}
+
+async function leerJson(fetchFn, url) {
+  let r;
+  try { r = await fetchFn(url, { headers: { accept: "application/vnd.github+json", "user-agent": "finco" }, signal: AbortSignal.timeout(30000) }); }
+  catch { throw falloVersion("version-sin-conexion"); }
+  if (!r.ok) throw falloVersion("version-sin-conexion");
+  try { return await r.json(); } catch { throw falloVersion("version-sin-conexion"); }
+}
+
+async function leerTexto(fetchFn, url) {
+  try {
+    const r = await fetchFn(url, { headers: { "user-agent": "finco" }, redirect: "follow", signal: AbortSignal.timeout(30000) });
+    if (!r.ok) throw new Error("http");
+    return await r.text();
+  } catch { throw falloVersion("version-sin-conexion"); }
+}
+
+const nombreDmg = (version, chip) => `finco-${version.slice(1)}-${chip}.dmg`;
+
+/** De una versión publicada saca lo instalable para este chip, o por qué no se ofrece. */
+function ofertable(r, chip, fuente) {
+  const version = r?.tag_name;
+  if (!RE_VERSION.test(version ?? "") || r.draft || r.prerelease) return { motivo: "no-publicada" };
+  const dmg = nombreDmg(version, chip);
+  const baja = (nombre) => {
+    const a = (r.assets ?? []).find((x) => x?.name === nombre);
+    const url = `${fuente.descargas}/${version}/${nombre}`;
+    return a && a.browser_download_url === url ? url : null;
+  };
+  const url = baja(dmg), urlHuella = baja(`${dmg}.sha256`);
+  if (!url || !urlHuella) return { version, motivo: "sin-paquete" };
+  let notas;
+  try { if (notasParaPersonas(r.body ?? "").version !== version) throw new Error("otra-version"); notas = r.body; } catch { return { version, motivo: "sin-notas" }; }
+  return { version, url, urlHuella, nombre: dmg, notas };
+}
+
+/**
+ * Consulta GitHub (sólo se llama al presionar «Buscar versión nueva») y arma la oferta con la forma de
+ * `version-ofertas.mjs`, más `modo: "paquete"` para que la ventana diga lo que de verdad pasará.
+ */
+export async function consultarOferta({ registro, chip = chipDelPaquete(), fetchFn = fetch, fuente = fuenteDeVersiones(), ahora = new Date() }) {
+  const actual = { version: registro.actual.version, commit: registro.actual.commit };
+  const base = { formato: 1, leida_en: ahora.toISOString(), actual, estado: "al-dia", omitidas: [], puede_volver: registro.fase === "instalada" && registro.anterior !== null, modo: "paquete" };
+  if (registro.fase !== "instalada") return { ...base, estado: "a-medias", puede_volver: false };
+  let publicadas;
+  try { publicadas = await leerJson(fetchFn, `${fuente.api}/releases?per_page=30`); } catch { return { ...base, estado: "no-leida" }; }
+  if (!Array.isArray(publicadas)) return { ...base, estado: "no-leida" };
+  const omitidas = [];
+  const candidatas = publicadas.filter((r) => RE_VERSION.test(r?.tag_name ?? "")).sort((a, b) => compararVersiones(b.tag_name, a.tag_name));
+  for (const r of candidatas) {
+    if (compararVersiones(r.tag_name, actual.version) <= 0) break;
+    const o = ofertable(r, chip, fuente);
+    if (!o.url) { if (o.version) omitidas.push({ version: o.version, motivo: o.motivo }); continue; }
+    let commit;
+    try { commit = (await leerJson(fetchFn, `${fuente.api}/commits/${o.version}`)).sha; } catch { return { ...base, estado: "no-leida", omitidas }; }
+    if (!RE_SHA.test(commit ?? "")) { omitidas.push({ version: o.version, motivo: "sin-commit" }); continue; }
+    return { ...base, estado: "lista", version: o.version, commit, notas: o.notas, omitidas };
+  }
+  return { ...base, omitidas };
+}
+
+/** Lo que dice `ofertas` sin abrir red: lo que la última consulta dejó, o que no se ha consultado. */
+export function ofertaSinRed({ registro, guardada, ahora = new Date() }) {
+  if (guardada) return guardada;
+  return { formato: 1, leida_en: ahora.toISOString(), actual: { version: registro.actual.version, commit: registro.actual.commit }, estado: registro.fase === "instalada" ? "sin-consultar" : "a-medias",
+    omitidas: [], puede_volver: registro.fase === "instalada" && registro.anterior !== null, modo: "paquete" };
+}
+
+export const resumenDeOferta = (o) => ({ estado: o.estado, version: o.version ?? null, actual: o.actual?.version ?? null, puede_volver: o.puede_volver, modo: "paquete" });
+
+/** La huella publicada junto al dmg: `<sha256>  <nombre>`. Sólo vale si nombra ESE dmg. */
+export function leerHuella(texto, nombre) {
+  const m = /^([a-f0-9]{64})[ \t]+\*?(\S+)\s*$/.exec(String(texto).trim());
+  if (!m || m[2] !== nombre) throw falloVersion("version-huella-invalida");
+  return m[1];
+}
+
+async function bajar(fetchFn, url, destino) {
+  let r;
+  try { r = await fetchFn(url, { headers: { "user-agent": "finco" }, redirect: "follow" }); } catch { throw falloVersion("version-sin-conexion"); }
+  if (!r.ok || !r.body) throw falloVersion("version-sin-conexion");
+  const hash = createHash("sha256");
+  let bytes = 0;
+  const contar = async function* (fuente) {
+    for await (const trozo of fuente) {
+      bytes += trozo.length;
+      if (bytes > MAX_DMG) throw falloVersion("version-paquete-invalido");
+      hash.update(trozo);
+      yield trozo;
+    }
+  };
+  try { await pipeline(Readable.fromWeb(r.body), contar, createWriteStream(destino, { mode: 0o600, flags: "wx" })); }
+  catch (e) { if (e.codigo) throw e; throw falloVersion("version-sin-conexion"); }
+  return { sha256: hash.digest("hex"), bytes };
+}
+
+const correr = (bin, args, codigo) => {
+  try { return execFileSync(bin, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10 * 60 * 1000, maxBuffer: 8 * 1024 * 1024 }).trim(); }
+  catch { throw falloVersion(codigo); } // Ni rutas privadas ni errores de las herramientas salen.
+};
+
+/** Lo que toca el sistema; las pruebas ponen sustitutos y el CLI usa éstos. */
+export const SISTEMA = Object.freeze({
+  fetchFn: (...a) => fetch(...a),
+  descargar: bajar,
+  montar(dmg, punto) {
+    correr("hdiutil", ["attach", dmg, "-readonly", "-nobrowse", "-noverify", "-mountpoint", punto], "version-paquete-invalido");
+    return () => { try { execFileSync("hdiutil", ["detach", punto, "-force"], { stdio: "ignore", timeout: 60000 }); } catch { /* ya estaba desmontado */ } };
+  },
+  copiar: (de, a) => correr("ditto", [de, a], "version-copia-fallo"),
+  firma: (app) => correr("codesign", ["--verify", "--strict", app], "version-paquete-invalido"),
+  chips: (app) => correr("lipo", ["-archs", join(app, "Contents/MacOS/finco")], "version-paquete-invalido").split(/\s+/),
+  // El Node que trae la app tiene que arrancar: una app que no abre ni su propio Node no se instala.
+  probar: (app) => correr(join(app, "Contents/Resources/bin/node"), ["--version"], "version-paquete-invalido"),
+});
+
+function exigirEscribible(paquete) {
+  try { accessSync(dirname(paquete), constants.W_OK); } catch { throw falloVersion("version-sin-permiso"); }
+  if (!existsSync(join(paquete, "Contents/Resources/version"))) throw falloVersion("version-paquete-invalido");
+}
+
+/** Cambia el finco.app de `paquete` por `nuevo` (en la misma carpeta, así que un rename atómico) y devuelve dónde quedó el viejo. */
+function intercambiar(paquete, nuevo) {
+  const viejo = join(dirname(paquete), `.finco-viejo-${process.pid}-${randomUUID().slice(0, 8)}`);
+  renameSync(paquete, viejo);
+  try { renameSync(nuevo, paquete); } catch (e) { renameSync(viejo, paquete); throw e; }
+  return viejo;
+}
+
+/** Instalar `version` (descarga, comprueba y cambia el paquete) o `volver` a la guardada. */
+export async function cambiarPaquete({ raiz, paquete, version, volver = false, confirmar = async () => false, decir = () => {}, sistema = SISTEMA, fuente = fuenteDeVersiones(), chip = chipDelPaquete() }) {
+  exigirAppCerrada(raiz);
+  exigirEscribible(paquete);
+  const datos = join(raiz, "data");
+  const carpeta = join(raiz, CARPETA);
+  const rutas = [...ARCHIVOS_RESTAURABLES, "estados_cuenta", "restauracion", "version-instalada.json"].map((r) => join(datos, r));
+  const candado = tomarCandados(rutas, autorDeEscritura({ acto: volver ? "version.volver" : "version.instalar" }));
+  const desarmar = liberarAlSalir(candado);
+  const entornoAnterior = process.env.FC_CANDADOS_ESCRITURA;
+  process.env.FC_CANDADOS_ESCRITURA = JSON.stringify(candado.permisos);
+  const trabajo = join(carpeta, `trabajo-${process.pid}`);
+  const limpiezas = [];
+  let original, pendiente, viejo = null, tocado = false, datosTocados = false;
+  try {
+    const yo = leerPaquete(paquete);
+    const c = conciliarRegistro({ raiz, paquete });
+    if (c.estado !== "listo") throw falloVersion("version-estado-invalido");
+    original = c.registro;
+    if (original.fase !== "instalada" && !volver) throw falloVersion("version-recuperacion-pendiente");
+    mkdirSync(trabajo, { recursive: true, mode: 0o700 });
+    limpiezas.push(() => rmSync(trabajo, { recursive: true, force: true }));
+    let objetivo, nuevoApp, restaurar = false, anterior = null;
+
+    if (volver) {
+      objetivo = original.anterior;
+      if (!objetivo) throw falloVersion("version-sin-anterior");
+      nuevoApp = join(carpeta, "anterior", "finco.app");
+      const guardada = leerPaquete(nuevoApp);
+      if (guardada.commit !== objetivo.commit || guardada.version !== objetivo.version) throw falloVersion("version-paquete-invalido");
+      verificarPunto({ raizDatos: datos, id: objetivo.punto });
+      const antes = migraciones(join(datos, "restauracion", objetivo.punto, "contenido", LIBRO));
+      // Un corte durante el reemplazo puede dejar momentáneamente sin libro: el diario obliga a restaurar.
+      const ahora = original.fase !== "instalada" && original.restaurar === true ? [] : migraciones(join(datos, LIBRO));
+      restaurar = original.restaurar === true || JSON.stringify(antes) !== JSON.stringify(ahora);
+      const conocidas = new Set(readdirSync(join(nuevoApp, "Contents/Resources/codigo/db/migrations")));
+      if ((restaurar ? antes : ahora).some((n) => !conocidas.has(n))) throw falloVersion("version-punto-incompatible");
+      decir(restaurar ? `${cambiosDesde(datos, objetivo.historial)}\nVolver restaura los datos anteriores; se pierden los cambios posteriores del libro, JSON y modelo. Comentarios, historial y sesiones de acceso se conservan.`
+        : "Volver cambia el código y conserva los datos actuales: no hubo migraciones.");
+      if (!await confirmar("¿Volver a la versión anterior? Escribe sí:")) throw falloVersion("version-cancelada");
+      if (restaurar && !await confirmar("Segundo sí: ¿restaurar los datos anteriores? Escribe sí:")) throw falloVersion("version-cancelada");
+      nuevoApp = join(dirname(paquete), `.finco-nuevo-${process.pid}`);
+      limpiezas.push(() => rmSync(nuevoApp, { recursive: true, force: true }));
+      sistema.copiar(join(carpeta, "anterior", "finco.app"), nuevoApp);
+    } else {
+      if (!RE_VERSION.test(version ?? "")) throw falloVersion("version-tag-invalido");
+      if (version === yo.version || compararVersiones(version, yo.version) < 0) throw falloVersion("version-ya-instalada");
+      const r = await leerJson(sistema.fetchFn, `${fuente.api}/releases/tags/${version}`);
+      const o = ofertable(r, chip, fuente);
+      if (!o.url) throw falloVersion("version-sin-paquete");
+      const commit = (await leerJson(sistema.fetchFn, `${fuente.api}/commits/${version}`)).sha;
+      if (!RE_SHA.test(commit ?? "")) throw falloVersion("version-sin-paquete");
+      const huella = leerHuella(await leerTexto(sistema.fetchFn, o.urlHuella), o.nombre);
+      decir(`Se descarga ${o.nombre} del repositorio público de finco y se comprueba su huella SHA256 (${huella.slice(0, 12)}…) antes de instalarla.`);
+      const dmg = join(trabajo, o.nombre);
+      const bajado = await sistema.descargar(sistema.fetchFn, o.url, dmg);
+      if (bajado.sha256 !== huella) throw falloVersion("version-huella-no-coincide");
+      const punto = join(trabajo, "montaje");
+      mkdirSync(punto);
+      limpiezas.push(sistema.montar(dmg, punto));
+      const app = join(punto, "finco.app");
+      const trae = leerPaquete(app);
+      if (trae.version !== version || trae.commit !== commit) throw falloVersion("version-paquete-invalido");
+      sistema.firma(app);
+      if (!sistema.chips(app).includes(chip)) throw falloVersion("version-paquete-invalido");
+      nuevoApp = join(dirname(paquete), `.finco-nuevo-${process.pid}`);
+      limpiezas.push(() => rmSync(nuevoApp, { recursive: true, force: true }));
+      sistema.copiar(app, nuevoApp);
+      sistema.probar(nuevoApp);
+      objetivo = { version, commit };
+    }
+
+    if (!volver) {
+      // La referencia de vuelta: el punto de restauración del libro y una copia de ESTE finco.app.
+      const puntoRestauracion = await crearPunto({ raizDatos: datos, motivo: "instalar" });
+      const copia = join(carpeta, "anterior-nuevo");
+      rmSync(copia, { recursive: true, force: true });
+      mkdirSync(copia, { recursive: true, mode: 0o700 });
+      sistema.copiar(paquete, join(copia, "finco.app"));
+      limpiezas.push(() => rmSync(copia, { recursive: true, force: true }));
+      anterior = { version: yo.version, commit: yo.commit, punto: puntoRestauracion.id, historial: marcaHistorial(historial(datos)) };
+    }
+    pendiente = { formato: 1, fase: volver ? "volviendo" : "instalando", actual: { version: objetivo.version, commit: objetivo.commit },
+      anterior: volver ? objetivo : anterior, servicios: [], restaurar, instalada_en: new Date().toISOString() };
+    guardarEstado(datos, pendiente);
+    tocado = true;
+    if (restaurar) {
+      // Conserva también el estado que se abandona.
+      if (original.fase === "instalada") {
+        const rescate = await crearPunto({ raizDatos: datos, motivo: "manual", retener: Number.MAX_SAFE_INTEGER });
+        pendiente.rescate = rescate.id;
+        guardarEstado(datos, pendiente);
+      }
+      datosTocados = true;
+      restaurarParaVersion(datos, objetivo.punto);
+    }
+    viejo = intercambiar(paquete, nuevoApp);
+    const quedo = leerPaquete(paquete);
+    if (quedo.commit !== objetivo.commit) throw falloVersion("version-paquete-invalido");
+    if (!volver) {
+      rmSync(join(carpeta, "anterior"), { recursive: true, force: true });
+      renameSync(join(carpeta, "anterior-nuevo"), join(carpeta, "anterior"));
+    } else rmSync(join(carpeta, "anterior"), { recursive: true, force: true });
+    guardarEstado(datos, { ...pendiente, fase: "instalada", anterior: volver ? null : anterior, restaurar: false });
+    rmSync(viejo, { recursive: true, force: true });
+    decir(volver ? "Versión anterior recuperada y verificada." : "Versión instalada y verificada.");
+  } catch (e) {
+    if (tocado) await deshacer();
+    throw e;
+  } finally {
+    for (const l of limpiezas.reverse()) { try { l(); } catch { /* sólo limpieza */ } }
+    desarmar();
+    if (entornoAnterior === undefined) delete process.env.FC_CANDADOS_ESCRITURA;
+    else process.env.FC_CANDADOS_ESCRITURA = entornoAnterior;
+    candado.liberar();
+  }
+
+  async function deshacer() {
+    try {
+      if (viejo) { rmSync(paquete, { recursive: true, force: true }); renameSync(viejo, paquete); viejo = null; }
+      if (!volver) {
+        // El código nuevo no llegó a abrir el libro (la app está cerrada), pero un punto no cuesta nada.
+        if (datosTocados) restaurarParaVersion(datos, pendiente.anterior.punto);
+        guardarEstado(datos, original);
+        return;
+      }
+      if (datosTocados) throw new Error("datos-restaurados");
+      guardarEstado(datos, original);
+    } catch {
+      // Tras restaurar datos no se vuelve sola al esquema nuevo: queda el diario y el punto para repetir `volver`.
+      guardarEstado(datos, { ...pendiente, fase: "recuperacion-pendiente", restaurar: !volver || pendiente.restaurar === true });
+      throw falloVersion("version-recuperacion-pendiente");
+    }
+  }
+}
+
+/** `ofertas`: sin `consultar` no abre red. Deja la oferta en `data/` y dice el resumen. */
+export async function ofertas({ raiz, paquete, consultar = false, sistema = SISTEMA, fuente = fuenteDeVersiones(), chip = chipDelPaquete(), ahora = new Date() }) {
+  const c = conciliarRegistro({ raiz, paquete, ahora });
+  if (c.estado !== "listo") return { estado: "sin-registro", version: null, actual: null, puede_volver: false, modo: "paquete" };
+  let oferta;
+  if (consultar) oferta = await consultarOferta({ registro: c.registro, chip, fetchFn: sistema.fetchFn, fuente, ahora });
+  else oferta = ofertaSinRed({ registro: c.registro, guardada: leerGuardada(raiz, c.registro), ahora });
+  if (consultar || !oferta.guardadaYa) guardarOferta(raiz, oferta);
+  return resumenDeOferta(oferta);
+}
+
+function leerGuardada(raiz, registro) {
+  try {
+    const t = JSON.parse(readFileSync(join(raiz, "data", "version-oferta.json"), "utf8"));
+    if (t?.actual?.commit !== registro.actual.commit || t?.modo !== "paquete") return null;
+    return { ...t, puede_volver: registro.fase === "instalada" && registro.anterior !== null, guardadaYa: true };
+  } catch { return null; }
+}

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import {
-  auditarImports, ARNES_EXENTO, RECEPTOR_EXENTO, TRANSMISOR_EXENTO, SONDA_EXENTA, EXENTOS,
+  auditarImports, ARNES_EXENTO, RECEPTOR_EXENTO, TRANSMISOR_EXENTO, LANZADOR_DE_CLAUDE, SONDA_EXENTA, ACTUALIZADOR_EXENTO, EXENTOS,
 } from "../onboarding-privacy.mjs";
 
 const RAIZ = resolve(import.meta.dirname, "../../..");
@@ -34,10 +34,12 @@ test("TRANSMISOR_EXENTO nombra UN archivo, NO está en EXENTOS y no se solapa co
   assert.deepEqual(TRANSMISOR_EXENTO, ["scripts/asesor-mcp.mjs"]);
   for (const t of TRANSMISOR_EXENTO) {
     assert.equal(EXENTOS.includes(t), false, "el transmisor NO se exime de la auditoría de red");
-    for (const otra of [ARNES_EXENTO, RECEPTOR_EXENTO, SONDA_EXENTA]) assert.equal(otra.includes(t), false);
+    for (const otra of [ARNES_EXENTO, RECEPTOR_EXENTO, SONDA_EXENTA, ACTUALIZADOR_EXENTO]) assert.equal(otra.includes(t), false);
   }
   assert.deepEqual(SONDA_EXENTA, ["scripts/self-audit.mjs"]);
   assert.equal(EXENTOS.includes(SONDA_EXENTA[0]), false, "la sonda tampoco entra al barrido de onboarding-*");
+  assert.deepEqual(ACTUALIZADOR_EXENTO, ["scripts/lib/actualizar-paquete.mjs"]);
+  assert.equal(EXENTOS.includes(ACTUALIZADOR_EXENTO[0]), false, "el actualizador tampoco entra al barrido de onboarding-*");
 });
 
 test("FUERA de lib/asesor, sólo el transmisor produce sobres (corre las herramientas o la compuerta)", () => {
@@ -70,7 +72,7 @@ test("el transmisor y TODA su clausura de imports pasan la auditoría de red en 
 });
 
 test("en todo scripts/, las formas de transmitir aparecen SÓLO en archivos declarados", () => {
-  const declarados = [...ARNES_EXENTO, ...RECEPTOR_EXENTO, ...SONDA_EXENTA].sort();
+  const declarados = [...ARNES_EXENTO, ...RECEPTOR_EXENTO, ...SONDA_EXENTA, ...ACTUALIZADOR_EXENTO].sort();
   const conRed = fuentes("scripts", mjs).filter((r) => !auditarImports(leer(r)).ok).sort();
   assert.deepEqual(conRed, declarados, "un archivo nuevo que transmite tiene que doler hasta que se declare");
 });
@@ -121,4 +123,20 @@ test("el transmisor dice sus DOS escrituras, y las propuestas están en su claus
   }
   assert.ok(vistos.has(`${LIB_ASESOR}/propuestas-disco.mjs`), "las propuestas no son parte del transmisor");
   assert.equal(vistos.has(`${LIB_ASESOR}/ledger-sintetico.mjs`), false, "el arnés sintético entró al transmisor");
+});
+
+// §asesor-A9 (FC-Entry 078): finco lanza `claude`, que a su vez levanta al transmisor. El lanzador vive
+// en lib/asesor (exento del barrido de productores) y un spawn no lo ve `auditarImports`, así que se
+// fija aquí: qué importa, y que nadie más arma el comando.
+test("LANZADOR_DE_CLAUDE nombra UN archivo, sin acceso a sobres, compuerta, modelo ni libro, y es el único que arma `claude -p`", () => {
+  assert.deepEqual(LANZADOR_DE_CLAUDE, [`${LIB_ASESOR}/consulta-cfo.mjs`]);
+  assert.equal(LANZADOR_DE_CLAUDE.some((t) => TRANSMISOR_EXENTO.includes(t) || EXENTOS.includes(t)), false);
+  const codigo = sinComentarios(leer(LANZADOR_DE_CLAUDE[0]));
+  const imports = [...codigo.matchAll(/\bfrom\s+["']([^"']+)["']/g)].map((m) => m[1]);
+  assert.deepEqual(imports.filter((x) => x.startsWith(".")).sort(), [
+    "../fecha-local.mjs", "../finance-recognizers.mjs", "./bitacora-disco.mjs", "./bitacora.mjs", "./candado-consulta.mjs", "./junta.mjs",
+  ], "un import nuevo del lanzador es una puerta nueva hacia el sobre o el libro");
+  assert.doesNotMatch(codigo, /\b(?:filtrarSalida|HERRAMIENTAS|openLedger|abrirLedgerLectura|DatabaseSync|leerModeloAsesor)\b/);
+  const armadores = fuentes("scripts", mjs).filter((r) => /--strict-mcp-config|--mcp-config|["']claude["']/.test(sinComentarios(leer(r))));
+  assert.deepEqual(armadores, LANZADOR_DE_CLAUDE, "otro archivo arma el comando de claude");
 });

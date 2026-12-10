@@ -1,0 +1,35 @@
+name: Problema
+description: Algo no funciona como debería
+labels: ["problema"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **No pegues datos reales**: ni estados de cuenta, ni cifras de tu libro, ni cuentas, nombres o correos.
+        Describe la forma del dato, no su valor. Un problema de seguridad va por `SECURITY.md`, no aquí.
+  - type: textarea
+    id: que-paso
+    attributes:
+      label: Qué pasó
+      description: Qué hiciste, qué esperabas y qué obtuviste.
+    validations:
+      required: true
+  - type: textarea
+    id: como-reproducirlo
+    attributes:
+      label: Cómo reproducirlo
+      description: Pasos o una fixture sintética que lo muestre. Sin datos reales.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión de finco
+      description: La que dice la barra de la app o `git describe --tags`.
+  - type: checkboxes
+    id: sin-datos
+    attributes:
+      label: Privacidad
+      options:
+        - label: Revisé que este issue no trae datos reales de nadie.
+          required: true

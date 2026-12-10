@@ -23,12 +23,18 @@ import { NOMBRES_DE_HERRAMIENTA, NIVEL_DE_HERRAMIENTA } from "./herramientas.mjs
  */
 export const TOPE_SOBRES_POR_MES = 60;
 
+/**
+ * El techo de `--tope-corrida` (`§asesor-A9`, FC-Entry 080): una corrida programada gasta a lo más estos
+ * sobres. La bandera sólo ACHICA el tope del mes; un valor mayor se rechaza al arrancar el servidor.
+ */
+export const TOPE_MAX_POR_CORRIDA = 8;
+
 /** Qué le pasó a una llamada. Sólo `emitido` cuenta contra el tope: las demás no llevan datos. */
 export const RESULTADOS = Object.freeze(["emitido", "tope", "bloqueado", "rechazado"]);
 
 /** Motivos de negativa que se anotan. Vocabulario CERRADO: un motivo libre sería texto libre. */
 export const MOTIVOS_DE_NEGATIVA = Object.freeze([
-  "tope-de-sobres-del-mes", "herramienta-desconocida", "salida-bloqueada", "herramienta-rechazada",
+  "tope-de-sobres-del-mes", "tope-de-la-corrida", "herramienta-desconocida", "salida-bloqueada", "herramienta-rechazada",
 ]);
 
 const CLAVES_DE_LINEA = Object.freeze(["ts", "herramienta", "nivel", "resultado", "motivo", "huella", "n_mes"]);

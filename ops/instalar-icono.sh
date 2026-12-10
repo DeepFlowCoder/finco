@@ -145,14 +145,14 @@ faltan_herramientas() {
 # EL PATH SE HORNEA (recibo 0304). Un doble clic desde el Finder NO hereda el PATH de la
 # terminal: hereda el mínimo de launchd (/usr/bin:/bin:/usr/sbin:/sbin), donde node no está, y el
 # icono moría con «node: command not found» en un log que nadie mira. Lo arregla el mismo gesto que
-# `path_launchd` de ops/tablero.sh: la carpeta de CADA binario que la app llama (node, lsof, open, y
-# tailscale para el QR de «Aparatos»), tal como la ve ESTA terminal al instalar, y después las del sistema.
+# `path_launchd` de ops/tablero.sh: la carpeta de CADA binario que la app llama (node, lsof, open,
+# tailscale para el QR de «Aparatos» y claude para «Tu semana», §asesor-A9), tal como la ve ESTA terminal al instalar, y después las del sistema.
 # /usr/local/bin va AL FINAL de las del sistema (es del PATH por omisión de macOS, /etc/paths): ahí deja
 # Tailscale su comando, así que un instalador corrido con un PATH que no la trae (uno ya horneado) no
 # la pierde. Al final, porque sólo agrega lo que las del sistema no traen.
 path_lanzador() {
   local c d out=""
-  for c in node lsof open tailscale; do
+  for c in node lsof open tailscale claude; do
     d="$(command -v "$c" 2>/dev/null)" || continue
     d="$(dirname "$d")"
     case ":$out:" in *":$d:"*) ;; *) out="${out:+$out:}$d" ;; esac

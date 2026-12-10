@@ -317,6 +317,11 @@ test("el PATH horneado lleva la carpeta de tailscale, y con ese PATH «Aparatos�
   // Sin tailscale en la terminal (o con un PATH ya horneado sin él), /usr/local/bin sigue: ahí lo deja Tailscale en macOS.
   assert.equal(pathHorneado(`${node}:${lsof}:${open}:/usr/bin:/bin`), `${node}:${lsof}:${open}:${SISTEMA}`);
 
+  // «Tu semana» lanza `claude` por el PATH (§asesor-A9): su carpeta (p. ej. ~/.local/bin del instalador nativo) se hornea también.
+  const claude = carpetaCon("claude", "exit 0");
+  t.after(() => rmSync(claude, { recursive: true, force: true }));
+  assert.equal(pathHorneado(`${node}:${lsof}:${open}:${claude}:/usr/bin:/bin`), `${node}:${lsof}:${open}:${claude}:${SISTEMA}`);
+
   // La app abierta desde el icono corre con ESE PATH. El `tailscale` de descarte va antes que /usr/local/bin,
   // así que el real jamás se invoca.
   const antes = process.env.PATH;

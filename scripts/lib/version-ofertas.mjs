@@ -15,7 +15,7 @@ import { leerEstadoVersion } from "./instalar-version.mjs";
 import { archivoSeguro, escribirVerificado } from "./version-restaurar.mjs";
 
 export const ARCHIVO_OFERTA = "version-oferta.json";
-export const ESTADOS_OFERTA = Object.freeze(["lista", "al-dia", "fuente-no-local", "sin-fuente", "no-leida", "sin-registro", "a-medias"]);
+export const ESTADOS_OFERTA = Object.freeze(["lista", "al-dia", "fuente-no-local", "sin-fuente", "no-leida", "sin-registro", "a-medias", "sin-consultar"]);
 const RE_SHA = /^[a-f0-9]{40}$/;
 const RE_VERSION = /^v\d+\.\d+(?:\.\d+)?$/;
 const MAX_NOTAS = 64 * 1024;

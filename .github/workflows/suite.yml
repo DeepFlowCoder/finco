@@ -29,7 +29,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # Historia completa: la cobertura de notas de versión y el self-audit leen las etiquetas.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: '26'
@@ -48,17 +51,30 @@ jobs:
           lista="$(node scripts/tandas.mjs rapidas)"
           test -n "$lista"
           node --test $lista
-      - name: self-audit sin re-ejecución
+      - name: cobertura de notas de versión
+        run: node scripts/version.mjs auditar
+
+      # La misma auditoría que exige el instalador (`comprobar` en `instalar-version.mjs`), sobre un
+      # clon sin datos. En el runner no hay launchd ni libro: esas secciones salen «omitido»
+      # (omitido ≠ verde); lo que sí se juzga es del árbol: canarios, imports, registro y versiones.
+      - name: self-audit sin re-ejecución (la puerta del instalador)
         env:
           NODE_NO_WARNINGS: '1'
         run: node scripts/self-audit.mjs --no-reexec --quiet
 
   lentas:
-    name: suite lenta (procesos e HTTP)
+    name: suite lenta (procesos e HTTP) — sólo en main
+    # FUERA DEL PR, A PROPÓSITO («PR rápido y suite completa en main»): la tanda tarda varios minutos y el PR
+    # tiene que quedar rápido. Corre en cada push a `main`, en tags y en workflow_dispatch, así que main sigue
+    # probando la suite entera tras cada fusión. El nombre del check dice «sólo en main» para que nadie lea su
+    # ausencia en un PR como verde.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: '26'
@@ -76,15 +92,93 @@ jobs:
           test -n "$lista"
           node --test $lista
 
-  privacidad:
-    name: gate de privacidad sobre todo el árbol
+  # LA MISMA SUITE, DESDE UNA RUTA CON ESPACIO. Las copias de trabajo de quien desarrolla en una Mac
+  # pueden vivir bajo «Application Support»; en el runner la ruta no tiene espacio y pruebas rojas allá
+  # pasaban verdes acá. Este job copia el árbol a una ruta con espacio y corre las pruebas que lanzan hijos
+  # con el reloj fijo (las que más sufren) más la propia `rutas-con-espacio.test.mjs`.
+  ruta-con-espacio:
+    name: pruebas desde una ruta con espacio
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - name: poppler y tesseract
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq poppler-utils tesseract-ocr tesseract-ocr-spa
+      - name: copia a una ruta con espacio y corrida
+        env:
+          NODE_NO_WARNINGS: '1'
+        run: |
+          set -euo pipefail
+          destino="$RUNNER_TEMP/Application Support/copia"
+          mkdir -p "$destino"
+          cp -R . "$destino"
+          cd "$destino"
+          lista="$(grep -rl 'reloj-fijo-opciones' scripts | sort)"
+          test -n "$lista"
+          node --test scripts/lib/rutas-con-espacio.test.mjs $lista
+
+  # LA PUERTA DE UNA VERSIÓN: un tag `v*` sólo vale si la suite de main de ESE commit terminó verde.
+  # `scripts/etiquetar.mjs crear` ya se niega a crear el tag; este job cubre el tag empujado a mano: si el
+  # commit no tiene su corrida verde de push a main, el check del tag queda rojo y nadie puede leer esa
+  # versión como buena. Lee las corridas de ESTE repositorio (`GH_REPO`) con el token del run.
+  verde-de-main:
+    name: la suite de main de este commit es verde (sólo en tags)
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: '26'
-      # Salida leak-safe: categoría, archivo y línea; nunca el valor.
+      - name: comprobar la suite de main del commit etiquetado
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node scripts/etiquetar.mjs verificar "$GITHUB_SHA"
+
+  privacidad:
+    name: gate de privacidad (forward-only)
+    # Sólo en PR: ahí el «hacia adelante» tiene un origen definido (el punto de bifurcación). En un push
+    # a `main` el contenido ya pasó por este mismo gate en su PR.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Se saca la punta del PR, NO el commit de fusión: el árbol de la fusión trae también los commits
+      # del lado de `main`, y compararse contra ellos acusaría de PII a contenido ajeno. `pull_request`
+      # (jamás `pull_request_target`) + `contents: read`: acá corre el código del PR, así que no se le da
+      # ni un permiso de escritura ni acceso a secretos.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      # UNA sola definición de «forward-only», la del gate: `reset --soft` deja el árbol y el índice
+      # intactos y mueve HEAD al punto de bifurcación, así que `git diff --cached` == el diff del PR y
+      # `--staged` significa «las líneas AÑADIDAS por este PR», el mismo camino que `.githooks/pre-commit`.
+      - name: líneas añadidas por el PR
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          bifurcacion="$(git merge-base "$BASE_SHA" HEAD)"
+          echo "bifurcación: $bifurcacion"
+          git reset --soft "$bifurcacion"
+          git diff --cached --name-only --diff-filter=ACM
+      # Salida leak-safe por construcción: categoría + archivo + línea, nunca el valor.
       - name: gate de privacidad
-        run: git ls-files -z | xargs -0 node scripts/privacy-gate.mjs
+        run: node scripts/privacy-gate.mjs --staged

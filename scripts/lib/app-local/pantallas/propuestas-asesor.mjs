@@ -1,4 +1,4 @@
-// Vista PURA de las propuestas nacidas en Claude Desktop. No valida ni ejecuta: dibuja el estado.
+// Vista PURA de las propuestas nacidas en el chat del CFO (Claude Desktop o «Tu semana»). No valida ni ejecuta: dibuja el estado.
 
 import { esc } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";

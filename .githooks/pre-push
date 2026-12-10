@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# .githooks/pre-push — lo que sale hacia un repo `finco` pasa por el reconocedor del gate de
+# privacidad y la lista privada de marcadores (archivos y mensajes de commit), y debe venir firmado por
+# la cuenta que publica. Un destino que no es `finco` pasa sin mirar, salvo que el `origin` del clon lo sea.
+# Activar con: git config --local core.hooksPath .githooks
+set -euo pipefail
+aqui="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec node "$aqui/../scripts/pre-push.mjs" "$1" "$2"

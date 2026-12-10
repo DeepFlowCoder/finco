@@ -69,6 +69,13 @@ Después de etiquetar, compara con el commit del tag: las notas históricas no e
 cuando se añaden recibos a `main`. El tag debe ser anotado y descender del SHA del tramo.
 `self-audit` usa el mismo auditor; CI ejecuta además `version.mjs auditar`.
 
+**Notas heredadas en una copia pública.** Una copia (la que tiene `receipts/registro/INICIO`) nace
+con las notas de versión de antes de su historia: citan commits que ella no tiene. La auditoría
+completa las avisa (sólo las que trajo la exportación, idénticas a las de su commit de INICIO) como `nota-de-antes-de-la-copia` en vez de juzgarlas; pedir una de ellas por
+su versión (`auditar vX.Y`), que lleve una etiqueta en la copia, o una nota que la copia escribió después con un commit ausente, sigue siendo rojo. La nota
+heredada más alta hace de piso: `siguiente` da la versión que le sigue (si la última es v1.4,
+v1.5) y sus notas cubren los recibos de la copia desde `INICIO`.
+
 El capitán revisa las notas en español antes de autorizar el corte. Sólo entonces se
 creará el tag anotado y el release de GitHub. `push: tags: ['v*']` dispara ambas tandas
 con historia completa. `scripts/version.mjs` no etiqueta, publica, instala ni reinicia.

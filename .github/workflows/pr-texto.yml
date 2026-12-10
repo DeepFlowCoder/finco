@@ -1,0 +1,32 @@
+# pr-texto — el reconocedor del gate de privacidad sobre el título y el cuerpo del PR.
+#
+# `pull_request` (jamás `pull_request_target`) y sin secretos: el texto del PR es de quien lo abre y se
+# lee como DATO, por el entorno (`scripts/texto-pr.mjs`); nunca se interpola en el comando. No tiene la
+# lista privada de marcadores: ésa sólo la tiene el pre-push de la Mac del titular.
+#
+# El nombre del job es el nombre del check. Sin filtro de `paths:` (un check filtrado no corre y se lee como verde).
+
+name: pr-texto
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  pr-texto:
+    name: título y cuerpo del PR sin avisos del gate de privacidad
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - name: reconocedor sobre título y cuerpo
+        env:
+          PR_TITULO: ${{ github.event.pull_request.title }}
+          PR_CUERPO: ${{ github.event.pull_request.body }}
+        run: node scripts/texto-pr.mjs

@@ -63,9 +63,15 @@ export function parseReceipt(text) {
 export function extractGreenCommands(greenText) {
   const cmds = [];
   if (!greenText) return cmds;
-  const re = /`([^`]*=>[^`]*)`/g;
+  // Los spans se recorren par por par y el `=>` se busca DENTRO de cada uno. Un regex que exige
+  // la flecha entre dos backticks cualesquiera casa también el tramo que va del que CIERRA un span
+  // al que ABRE el siguiente: en «`cmd` => 4 pasan. `otro`» sacaba « => 4 pasan. » como comando,
+  // el recibo salía válido y no se re-ejecutaba nada.
+  const re = /`([^`]*)`/g;
   let m;
-  while ((m = re.exec(greenText)) !== null) cmds.push(m[1].trim());
+  while ((m = re.exec(greenText)) !== null) {
+    if (m[1].includes("=>")) cmds.push(m[1].trim());
+  }
   return cmds;
 }
 

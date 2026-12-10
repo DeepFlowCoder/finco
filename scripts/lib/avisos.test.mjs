@@ -24,6 +24,7 @@ test('el catálogo exacto impide añadir nombres o cifras a la notificación', (
     'No se pudo revisar el calendario: abre el tablero',
     'Tu CFO tiene asuntos nuevos',
     'Tu CFO hizo algo por su cuenta: ábrelo en Tu semana',
+    'Tu CFO dejó la junta de la semana: ábrela en Tu semana',
   ]);
   for (const t of TEXTOS_AVISO) assert.equal(textoDeAvisoSeguro(t), t);
   for (const t of ['BBVA', 'Amex', 'Santander', 'tarjeta 9', '$10', 'Hoy vence una tarjeta: abre el tablero 2']) {

@@ -266,7 +266,7 @@ test("§PROP-15 · la pantalla de aplicar muestra la propuesta ENTERA (pregunta,
   const t = lineasDePropuesta(p, { hoy: "2031-04-10", db: "x.sqlite", store: "s.jsonl" }).join("\n");
   const pregunta = CUESTIONARIO.find((q) => q.id === "prestamo-monto");
   assert.ok(t.includes(pregunta.texto));
-  assert.match(t, /nacida en Claude Desktop el 2031-04-10: si no lo dijiste, descarta/);
+  assert.match(t, /nacida en el chat del CFO \(Claude Desktop o «Tu semana»\) el 2031-04-10: si no lo dijiste, descarta/);
   assert.match(t, /alias-sintetico-beta/);
   assert.match(t, /set-prestamo --etiqueta alias-sintetico-beta --monto "<la tecleas ahora>" --fuente declarado/);
   assert.match(t, /fuente: declarado \(registra, no verifica\)/);
