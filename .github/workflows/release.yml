@@ -1,0 +1,127 @@
+# release — al subir una etiqueta vX.Y arma finco.app para Apple Silicon y para Intel, y publica la versión
+# en GitHub con los dos dmg, su SHA256 y las notas en español (releases/vX.Y.md).
+#
+# POR QUÉ UN dmg POR CHIP: el paquete lleva los programas de ESE chip (poppler, tesseract, Node) y
+# ops/dev/empaquetar.sh se niega a mezclarlos. Cada chip se arma en un runner de su chip, con las botellas
+# de Homebrew de ese chip. Repos públicos usan runners de macOS sin costo.
+#
+# LA APP SE ACTUALIZA DE AQUÍ: «Buscar versión nueva» (scripts/lib/actualizar-paquete.mjs) lee la lista de
+# versiones de este repo, baja `finco-<versión>-<chip>.dmg` y lo compara con `finco-<versión>-<chip>.dmg.sha256`.
+# Los nombres de abajo son por eso un contrato: no los cambies sin cambiar el lector.
+
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Etiqueta vX.Y a armar (debe existir)'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.inputs.version || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  dmg:
+    name: finco-${{ matrix.chip }}.dmg
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { chip: arm64, runner: macos-15 }
+          - { chip: x86_64, runner: macos-15-intel }
+    env:
+      VERSION: ${{ github.event.inputs.version || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.version || github.ref_name }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: La etiqueta es una versión con notas
+        run: |
+          case "$VERSION" in v[0-9]*.[0-9]*) ;; *) echo "la etiqueta debe verse como v1.3: $VERSION"; exit 1 ;; esac
+          test -f "releases/$VERSION.md" || { echo "falta releases/$VERSION.md"; exit 1; }
+      - name: Programas de este chip (poppler, tesseract, español)
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: |
+          brew install poppler tesseract tesseract-lang
+          [ "$(uname -m)" = "${{ matrix.chip }}" ] || { echo "el runner no es ${{ matrix.chip }}"; exit 1; }
+          for p in pdftotext tesseract; do lipo -archs "$(readlink -f "$(brew --prefix)/bin/$p")" | grep -qw "${{ matrix.chip }}"; done
+      - name: Armar el dmg
+        run: |
+          mkdir -p "$RUNNER_TEMP/salida"
+          bash ops/dev/empaquetar.sh --chip "${{ matrix.chip }}" --origen "$(brew --prefix)" --salida "$RUNNER_TEMP/salida" --version "$VERSION"
+      - name: Comprobar el paquete y calcular su huella
+        run: |
+          cd "$RUNNER_TEMP/salida"
+          set -- finco-*.dmg
+          if [ "$#" != 1 ] || [ ! -f "$1" ]; then echo "debe haber un solo dmg"; exit 1; fi
+          dmg="$1"
+          hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$RUNNER_TEMP/mnt"
+          codesign --verify --deep --strict "$RUNNER_TEMP/mnt/finco.app"
+          test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$(cat "$RUNNER_TEMP/mnt/finco.app/Contents/Resources/commit")"
+          for f in "$RUNNER_TEMP"/mnt/finco.app/Contents/Resources/bin/*; do file "$f" | grep -q Mach-O && ! lipo -archs "$f" | grep -qw "${{ matrix.chip }}" && { echo "no es ${{ matrix.chip }}: $f"; exit 1; }; done
+          hdiutil detach "$RUNNER_TEMP/mnt"
+          shasum -a 256 "$dmg" > "$dmg.sha256"
+          cat "$dmg.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: finco-${{ matrix.chip }}
+          path: |
+            ${{ runner.temp }}/salida/finco-*.dmg
+            ${{ runner.temp }}/salida/finco-*.dmg.sha256
+          if-no-files-found: error
+
+  publicar:
+    name: publicar la versión
+    needs: dmg
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ github.event.inputs.version || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.version || github.ref_name }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: paquetes
+          merge-multiple: true
+      - name: Armar las notas con las huellas
+        run: |
+          find paquetes -type f
+          for chip in arm64 x86_64; do
+            set -- paquetes/finco-*-"$chip".dmg
+            if [ "$#" != 1 ] || [ ! -f "$1" ] || [ ! -f "$1.sha256" ]; then echo "falta el dmg o su huella de $chip"; exit 1; fi
+          done
+          # El registro técnico enlaza recibos que esta copia no trae: la página de la versión se queda con lo que una persona lee.
+          sed '/^## Registro técnico/,$d' "releases/$VERSION.md" > notas.md
+          # shellcheck disable=SC2016
+          {
+            printf '\n## Instalar\n\n'
+            printf 'Abre el dmg de tu Mac y arrastra finco a Aplicaciones: `-arm64` es Apple Silicon (M1 y posteriores), `-x86_64` es Intel.\n'
+            printf 'Si ya tienes finco, abre «Novedades» y elige «Buscar versión nueva».\n\n'
+            printf '## Huellas SHA256\n\n```\n'
+            cat paquetes/finco-*.dmg.sha256
+            printf '```\n'
+          } >> notas.md
+      - name: Publicar (una sola vez por etiqueta)
+        run: |
+          if gh release view "$VERSION" >/dev/null 2>&1; then echo "la versión $VERSION ya está publicada; no se reescribe"; exit 1; fi
+          gh release create "$VERSION" paquetes/finco-*.dmg paquetes/finco-*.dmg.sha256 --verify-tag --title "finco ${VERSION#v}" --notes-file notas.md

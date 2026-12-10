@@ -11,6 +11,48 @@ function git(raiz, args) {
   } catch { throw new Error("git-no-consultable"); }
 }
 
+// Mismo nombre que NOMBRE_INICIO de registro-recibos.mjs, que no entra al paquete de uso (como este
+// módulo sí): importarlo rompería el instalador (instalador-lista.test.mjs).
+const NOMBRE_INICIO = "INICIO";
+const esCopia = (raiz) => existsSync(join(raiz, "receipts", "registro", NOMBRE_INICIO));
+
+function existeCommit(raiz, sha) {
+  try { execFileSync("git", ["cat-file", "-e", `${sha}^{commit}`], { cwd: raiz, stdio: "ignore" }); return true; } catch { return false; }
+}
+
+/**
+ * Heredada: la nota que la copia trajo, idéntica a la del commit que añadió INICIO (la exportación), y
+ * cuyo commit ella no tiene. Una nota que la copia escribió después (p. ej. regenerada en un PR y
+ * fusionada con squash) también cita un commit ausente, pero ésa sigue siendo roja como en el privado.
+ */
+function esHeredada(raiz, archivo, meta) {
+  if (!esCopia(raiz) || existeCommit(raiz, meta.hasta)) return false;
+  try {
+    const inicio = git(raiz, ["log", "--diff-filter=A", "--format=%H", "--", `receipts/registro/${NOMBRE_INICIO}`]).trim().split("\n").filter(Boolean).at(-1);
+    if (!inicio) return false;
+    const traida = git(raiz, ["rev-parse", "--verify", `${inicio}:releases/${archivo}`]).trim();
+    return traida === execFileSync("git", ["hash-object", join(raiz, "releases", archivo)], { cwd: raiz, encoding: "utf8" }).trim();
+  } catch { return false; }
+}
+
+/**
+ * Las notas que una copia pública heredó. Sólo una copia (con INICIO) las tiene; en el repo privado
+ * un commit ausente es rojo, no herencia.
+ * @returns {string[]} versiones, de menor a mayor.
+ */
+function versionesHeredadas(raiz) {
+  const dir = join(raiz, "releases");
+  if (!esCopia(raiz) || !existsSync(dir)) return [];
+  const heredadas = [];
+  for (const archivo of readdirSync(dir)) {
+    if (!/^v\d+\.\d+(?:\.\d+)?\.md$/.test(archivo)) continue;
+    let meta;
+    try { meta = leerCabeceraDeVersion(readFileSync(join(dir, archivo), "utf8")); } catch { continue; }
+    if (`${meta.version}.md` === archivo && esHeredada(raiz, archivo, meta)) heredadas.push(meta.version);
+  }
+  return heredadas.sort(compararVersiones);
+}
+
 function ancestro(raiz, antes, despues) {
   try { execFileSync("git", ["merge-base", "--is-ancestor", antes, despues], { cwd: raiz, stdio: "ignore" }); return true; }
   catch (e) { if (e.status === 1) return false; throw new Error("git-historia-no-consultable"); }
@@ -39,8 +81,9 @@ function tagsAlcanzables(raiz, hasta) {
 }
 
 export function proximaVersion(raiz, salto = "minor") {
-  const tags = tagsAlcanzables(raiz, cabezaDeVersion(raiz));
-  return siguienteVersion(tags.at(-1)?.version, salto);
+  const tags = tagsAlcanzables(raiz, cabezaDeVersion(raiz)).map((t) => t.version);
+  const piso = [...tags, ...versionesHeredadas(raiz)].sort(compararVersiones).at(-1);
+  return siguienteVersion(piso, salto);
 }
 
 function recibosEn(raiz, commit) {
@@ -56,7 +99,11 @@ function recibosEn(raiz, commit) {
 function tramo(raiz, version, hasta) {
   partesDeVersion(version);
   const tags = tagsAlcanzables(raiz, hasta).filter((t) => compararVersiones(t.version, version) < 0);
-  const base = tags.at(-1);
+  // En una copia, la nota heredada más alta por debajo de `version` hace de base si ninguna etiqueta
+  // la supera: los recibos de la copia son todos posteriores a ella, así que no hay previos.
+  const heredada = versionesHeredadas(raiz).filter((v) => compararVersiones(v, version) < 0).at(-1);
+  const baseEtiqueta = tags.at(-1);
+  const base = heredada && (!baseEtiqueta || compararVersiones(heredada, baseEtiqueta.version) > 0) ? { version: heredada } : baseEtiqueta;
   const previos = recibosEn(raiz, base?.commit), actuales = recibosEn(raiz, hasta);
   if (previos.some((p) => !actuales.some((a) => a.archivo === p.archivo))) throw new Error("recibo-previo-retirado");
   const recibos = actuales.filter((a) => !previos.some((p) => p.archivo === a.archivo && p.oid === a.oid))
@@ -97,6 +144,12 @@ export function auditarVersiones(raiz, soloVersion) {
       if (countHits(texto).total) throw new Error("notas-privacidad");
       const meta = leerCabeceraDeVersion(texto);
       if (`${meta.version}.md` !== archivo) throw new Error("notas-nombre-distinto");
+      // Una copia pública nace con las notas de antes de su historia: citan commits que ella no tiene y
+      // no hay contra qué juzgarlas. Sólo esas; una nota posterior a la copia con commit ausente es roja.
+      if (!soloVersion && !tags.some((t) => t.version === meta.version) && esHeredada(raiz, archivo, meta)) {
+        avisos.push("nota-de-antes-de-la-copia");
+        continue;
+      }
       if (!ancestro(raiz, meta.hasta, head)) throw new Error("notas-commit-ajeno");
       const insumos = tramo(raiz, meta.version, meta.hasta);
       if (insumos.desde !== meta.desde) throw new Error("notas-base-distinta");

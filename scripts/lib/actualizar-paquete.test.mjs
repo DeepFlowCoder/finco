@@ -1,0 +1,273 @@
+// Intención: «La app suma "Buscar versión nueva": consulta GitHub solo cuando la persona lo presiona, instala o
+// vuelve a la anterior con un clic y una confirmación, guarda la versión anterior y nunca toca data/»
+// (FIC-149, pieza versiones). Corre el motor REAL sobre un finco.app y una carpeta de uso en un temporal; sólo
+// la red, el montaje del dmg y la firma son sustitutos, porque el CI no es una Mac.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Raíz de candados PROPIA de este archivo (como instalar-version.test.mjs): la real queda intocable.
+process.env.FC_CANDADOS_RAIZ = mkdtempSync(join(tmpdir(), "paquete-candados-"));
+after(() => rmSync(process.env.FC_CANDADOS_RAIZ, { recursive: true, force: true }));
+// `exigirAppCerrada` pregunta por el puerto de la app con `lsof`: aquí nada escucha.
+const BIN_FALSO = mkdtempSync(join(tmpdir(), "paquete-bin-"));
+writeFileSync(join(BIN_FALSO, "lsof"), "#!/bin/sh\nexit 1\n");
+chmodSync(join(BIN_FALSO, "lsof"), 0o755);
+process.env.PATH = `${BIN_FALSO}:${process.env.PATH}`;
+after(() => rmSync(BIN_FALSO, { recursive: true, force: true }));
+
+import { openLedger, migrate } from "./ledger.mjs";
+import { leerEstadoVersion, migraciones } from "./instalar-version.mjs";
+import { leerOferta } from "./version-ofertas.mjs";
+import { cambiarPaquete, conciliarRegistro, consultarOferta, fuenteDeVersiones, leerHuella, leerPaquete, ofertas } from "./actualizar-paquete.mjs";
+
+const RAIZ = fileURLToPath(new URL("../../", import.meta.url));
+const FUENTE = fuenteDeVersiones({});
+const sha = (t) => createHash("sha256").update(t).digest("hex");
+const commitDe = (v) => sha(`commit-${v}`).slice(0, 40);
+const NOTAS = (v) => readFileSync(join(RAIZ, "releases/v1.3.md"), "utf8").replace(/v1\.3/g, v);
+
+/** Un finco.app con la forma del que arma `empaquetar.sh`: lo que lee el motor y el código que trae. */
+function app(dir, version, migraciones) {
+  const res = join(dir, "Contents/Resources");
+  mkdirSync(join(res, "codigo/db/migrations"), { recursive: true });
+  mkdirSync(join(res, "bin"), { recursive: true });
+  writeFileSync(join(res, "version"), `${version}-${commitDe(version).slice(0, 7)}\n`);
+  writeFileSync(join(res, "commit"), `${commitDe(version)}\n`);
+  for (const m of migraciones) writeFileSync(join(res, "codigo/db/migrations", m), "-- fixture\n");
+  return dir;
+}
+const migracionesReales = readdirSync(join(RAIZ, "db/migrations")).filter((f) => f.endsWith(".sql"));
+
+/** Lo instalado: ~/finco con libro migrado y datos de prueba, y el finco.app en «Aplicaciones». */
+function hogar(t, version = "v1.3") {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "finco-paquete-")));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const raiz = join(base, "finco");
+  const paquete = join(base, "Aplicaciones", "finco.app");
+  mkdirSync(join(raiz, "data/base_datos"), { recursive: true });
+  cpSync(join(RAIZ, "db"), join(raiz, "db"), { recursive: true });
+  const db = openLedger(join(raiz, "data/base_datos/ledger.sqlite"));
+  migrate(db, join(raiz, "db/migrations"));
+  db.close();
+  mkdirSync(join(raiz, "data/estados_cuenta/cuenta-prueba"), { recursive: true });
+  writeFileSync(join(raiz, "data/estados_cuenta/cuenta-prueba/estado.txt"), "dato de prueba\n");
+  app(paquete, version, migracionesReales);
+  return { base, raiz, paquete };
+}
+const huellaDeDatos = (raiz) => sha(readFileSync(join(raiz, "data/estados_cuenta/cuenta-prueba/estado.txt")));
+
+/** La red y el sistema falsos: dos versiones publicadas, v1.4 con los dos dmg y v1.5 sin el de este chip. */
+function sistema({ huellaMala = false, copiarFalla = false, publicadas } = {}) {
+  const llamadas = [];
+  const dmg = (v, chip = "arm64") => `finco-${v.slice(1)}-${chip}.dmg`;
+  const archivo = (v, chip = "arm64") => ({ name: dmg(v, chip), browser_download_url: `${FUENTE.descargas}/${v}/${dmg(v, chip)}` });
+  const release = (v, chips) => ({ tag_name: v, draft: false, prerelease: false, body: NOTAS(v),
+    assets: chips.flatMap((c) => [archivo(v, c), { name: `${dmg(v, c)}.sha256`, browser_download_url: `${FUENTE.descargas}/${v}/${dmg(v, c)}.sha256` }]) });
+  const lista = publicadas ?? [release("v1.5", ["x86_64"]), release("v1.4", ["arm64", "x86_64"]), release("v1.3", ["arm64"])];
+  const contenido = (v) => `contenido-del-dmg-${v}`;
+  const fetchFn = async (url) => {
+    llamadas.push(url);
+    const json = (x) => new Response(JSON.stringify(x));
+    if (url === `${FUENTE.api}/releases?per_page=30`) return json(lista);
+    let m = /\/releases\/tags\/(v[\d.]+)$/.exec(url);
+    if (m) return lista.find((r) => r.tag_name === m[1]) ? json(lista.find((r) => r.tag_name === m[1])) : new Response("", { status: 404 });
+    m = /\/commits\/(v[\d.]+)$/.exec(url);
+    if (m) return json({ sha: commitDe(m[1]) });
+    m = /\/(v[\d.]+)\/(finco-[\d.]+-arm64\.dmg)\.sha256$/.exec(url);
+    if (m) return new Response(`${huellaMala ? sha("otra cosa") : sha(contenido(m[1]))}  ${m[2]}\n`);
+    return new Response("", { status: 404 });
+  };
+  return {
+    llamadas,
+    sistema: {
+      fetchFn,
+      async descargar(_f, url, destino) {
+        const v = /\/(v[\d.]+)\//.exec(url)[1];
+        writeFileSync(destino, contenido(v));
+        return { sha256: sha(contenido(v)), bytes: contenido(v).length };
+      },
+      montar(dmg, punto) {
+        const v = /contenido-del-dmg-(v[\d.]+)/.exec(readFileSync(dmg, "utf8"))[1];
+        app(join(punto, "finco.app"), v, [...migracionesReales]);
+        return () => rmSync(join(punto, "finco.app"), { recursive: true, force: true });
+      },
+      copiar(de, a) { if (copiarFalla) throw Object.assign(new Error("x"), { codigo: "version-copia-fallo" }); cpSync(de, a, { recursive: true }); },
+      firma() {},
+      chips: () => ["arm64"],
+      probar() {},
+    },
+  };
+}
+const quedaronRestos = (h) => readdirSync(join(h.base, "Aplicaciones")).filter((n) => n !== "finco.app");
+const opciones = (h, extra = {}) => ({ raiz: h.raiz, paquete: h.paquete, fuente: FUENTE, chip: "arm64", ...extra });
+
+test("leerPaquete lee la versión y el commit que dejó empaquetar.sh, y se niega a un paquete sin commit", (t) => {
+  const h = hogar(t);
+  assert.deepEqual(leerPaquete(h.paquete), { version: "v1.3", commit: commitDe("v1.3") });
+  rmSync(join(h.paquete, "Contents/Resources/commit"));
+  assert.throws(() => leerPaquete(h.paquete), { codigo: "version-paquete-invalido" });
+});
+
+test("fuenteDeVersiones: la fuente es el repo público, y sólo se puede mover a un puerto de esta misma Mac", () => {
+  assert.equal(fuenteDeVersiones({}).api, "https://api.github.com/repos/DeepFlowCoder/finco");
+  assert.equal(fuenteDeVersiones({ FC_VERSIONES_FUENTE: "http://127.0.0.1:8123" }).api, "http://127.0.0.1:8123/api");
+  for (const ajeno of ["https://evil.example", "http://127.0.0.1.evil.example:80", "http://192.168.1.5:8000", "http://localhost:8000"]) {
+    assert.equal(fuenteDeVersiones({ FC_VERSIONES_FUENTE: ajeno }).api, "https://api.github.com/repos/DeepFlowCoder/finco", ajeno);
+  }
+});
+
+test("leerHuella: sólo vale la que nombra ESE dmg", () => {
+  const h = sha("x");
+  assert.equal(leerHuella(`${h}  finco-1.4-arm64.dmg\n`, "finco-1.4-arm64.dmg"), h);
+  assert.throws(() => leerHuella(`${h}  finco-1.4-x86_64.dmg\n`, "finco-1.4-arm64.dmg"), { codigo: "version-huella-invalida" });
+  assert.throws(() => leerHuella("no es una huella", "finco-1.4-arm64.dmg"), { codigo: "version-huella-invalida" });
+});
+
+test("conciliarRegistro: el registro dice lo que corre; una app arrastrada encima suelta la versión anterior guardada", (t) => {
+  const h = hogar(t);
+  const c = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete });
+  assert.equal(c.registro.actual.version, "v1.3");
+  assert.equal(c.registro.anterior, null);
+  mkdirSync(join(h.raiz, ".versiones/anterior"), { recursive: true });
+  rmSync(h.paquete, { recursive: true });
+  app(h.paquete, "v1.4", migracionesReales);
+  const d = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete });
+  assert.equal(d.registro.actual.version, "v1.4");
+  assert.equal(existsSync(join(h.raiz, ".versiones/anterior")), false);
+  assert.equal(leerEstadoVersion(join(h.raiz, "data")).actual.commit, commitDe("v1.4"));
+});
+
+test("consultarOferta: ofrece la más nueva que trae el dmg de este chip, con sus notas, y dice por qué omite la otra", async (t) => {
+  const h = hogar(t);
+  const { sistema: s } = sistema();
+  const registro = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
+  const o = await consultarOferta({ registro, chip: "arm64", fetchFn: s.fetchFn, fuente: FUENTE });
+  assert.equal(o.estado, "lista");
+  assert.equal(o.version, "v1.4");
+  assert.equal(o.commit, commitDe("v1.4"));
+  assert.deepEqual(o.omitidas, [{ version: "v1.5", motivo: "sin-paquete" }]);
+  assert.equal(o.modo, "paquete");
+});
+
+test("consultarOferta: sin versión más nueva está al día; sin conexión no inventa nada", async (t) => {
+  const h = hogar(t, "v1.5");
+  const registro = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
+  const { sistema: s } = sistema();
+  assert.equal((await consultarOferta({ registro, chip: "arm64", fetchFn: s.fetchFn, fuente: FUENTE })).estado, "al-dia");
+  const caida = async () => { throw new Error("sin red"); };
+  const o = await consultarOferta({ registro, chip: "arm64", fetchFn: caida, fuente: FUENTE });
+  assert.equal(o.estado, "no-leida");
+  assert.equal(o.version, undefined);
+});
+
+test("ofertas sin --consultar NO abre red; con él guarda la oferta que «Novedades» lee", async (t) => {
+  const h = hogar(t);
+  const { sistema: s, llamadas } = sistema();
+  const antes = await ofertas({ raiz: h.raiz, paquete: h.paquete, sistema: s, fuente: FUENTE, chip: "arm64" });
+  assert.equal(antes.estado, "sin-consultar");
+  assert.deepEqual(llamadas, []);
+  assert.equal(leerOferta(h.raiz).estado, "sin-consultar");
+  const despues = await ofertas({ raiz: h.raiz, paquete: h.paquete, consultar: true, sistema: s, fuente: FUENTE, chip: "arm64" });
+  assert.equal(despues.estado, "lista");
+  assert.ok(llamadas.length > 0);
+  const o = leerOferta(h.raiz);
+  assert.equal(o.version, "v1.4");
+  assert.ok(o.notas.nuevos.length > 0);
+  const n = llamadas.length;
+  // Abrir otra vez la ventana lee lo guardado: no vuelve a preguntar.
+  assert.equal((await ofertas({ raiz: h.raiz, paquete: h.paquete, sistema: s, fuente: FUENTE, chip: "arm64" })).estado, "lista");
+  assert.equal(llamadas.length, n);
+});
+
+test("instalar: cambia el paquete, guarda el anterior y el punto de restauración, y no toca data/", async (t) => {
+  const h = hogar(t);
+  const { sistema: s } = sistema();
+  const antes = huellaDeDatos(h.raiz);
+  await cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: s, });
+  assert.equal(leerPaquete(h.paquete).version, "v1.4");
+  assert.equal(leerPaquete(join(h.raiz, ".versiones/anterior/finco.app")).version, "v1.3");
+  const r = leerEstadoVersion(join(h.raiz, "data"));
+  assert.equal(r.fase, "instalada");
+  assert.equal(r.actual.commit, commitDe("v1.4"));
+  assert.equal(r.anterior.version, "v1.3");
+  assert.ok(existsSync(join(h.raiz, "data/restauracion", r.anterior.punto)));
+  assert.equal(huellaDeDatos(h.raiz), antes);
+  assert.deepEqual(quedaronRestos(h), []);
+  assert.deepEqual(readdirSync(join(h.raiz, ".versiones")), ["anterior"]);
+});
+
+test("instalar con una huella que no coincide: no cambia NADA y no deja restos", async (t) => {
+  const h = hogar(t);
+  const { sistema: s } = sistema({ huellaMala: true });
+  const original = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
+  await assert.rejects(cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: s }), { codigo: "version-huella-no-coincide" });
+  assert.equal(leerPaquete(h.paquete).version, "v1.3");
+  assert.deepEqual(leerEstadoVersion(join(h.raiz, "data")), original);
+  assert.deepEqual(quedaronRestos(h), []);
+  assert.equal(existsSync(join(h.raiz, ".versiones/anterior")), false);
+  assert.equal(existsSync(join(h.raiz, "data/restauracion")), false);
+});
+
+test("instalar una versión que no trae el dmg de este chip se niega; un paquete que no copia deja todo como estaba", async (t) => {
+  const h = hogar(t);
+  await assert.rejects(cambiarPaquete({ ...opciones(h), version: "v1.5", sistema: sistema().sistema }), { codigo: "version-sin-paquete" });
+  await assert.rejects(cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: sistema({ copiarFalla: true }).sistema }), { codigo: "version-copia-fallo" });
+  assert.equal(leerPaquete(h.paquete).version, "v1.3");
+  assert.deepEqual(quedaronRestos(h), []);
+  await assert.rejects(cambiarPaquete({ ...opciones(h), version: "v1.3", sistema: sistema().sistema }), { codigo: "version-ya-instalada" });
+});
+
+test("volver: regresa el paquete anterior con una confirmación cuando el libro no cambió de esquema", async (t) => {
+  const h = hogar(t);
+  const { sistema: s } = sistema();
+  await cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: s });
+  const preguntas = [];
+  await cambiarPaquete({ ...opciones(h), volver: true, sistema: s, confirmar: async (p) => { preguntas.push(p); return true; } });
+  assert.equal(preguntas.length, 1);
+  assert.equal(leerPaquete(h.paquete).version, "v1.3");
+  const r = leerEstadoVersion(join(h.raiz, "data"));
+  assert.equal(r.actual.version, "v1.3");
+  assert.equal(r.anterior, null);
+  assert.equal(existsSync(join(h.raiz, ".versiones/anterior")), false);
+  assert.deepEqual(quedaronRestos(h), []);
+});
+
+test("volver tras una migración nueva: pide DOS sí, restaura el libro anterior y conserva los estados de cuenta", async (t) => {
+  const h = hogar(t);
+  const { sistema: s } = sistema();
+  const libro = join(h.raiz, "data/base_datos/ledger.sqlite");
+  await cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: s });
+  const db = openLedger(libro);
+  db.prepare("INSERT INTO _migraciones VALUES (?, ?)").run("9999_futuro.sql", "sintetico");
+  db.close();
+  const nombres = () => migraciones(libro);
+  assert.ok(nombres().includes("9999_futuro.sql"));
+  const antes = huellaDeDatos(h.raiz);
+
+  // Un «no» al segundo sí no cambia nada.
+  let n = 0;
+  await assert.rejects(cambiarPaquete({ ...opciones(h), volver: true, sistema: s, confirmar: async () => ++n < 2 }), { codigo: "version-cancelada" });
+  assert.equal(leerPaquete(h.paquete).version, "v1.4");
+  assert.ok(nombres().includes("9999_futuro.sql"));
+
+  const preguntas = [];
+  await cambiarPaquete({ ...opciones(h), volver: true, sistema: s, confirmar: async (p) => { preguntas.push(p); return true; } });
+  assert.equal(preguntas.length, 2);
+  assert.equal(leerPaquete(h.paquete).version, "v1.3");
+  assert.equal(nombres().includes("9999_futuro.sql"), false);
+  assert.equal(huellaDeDatos(h.raiz), antes);
+});
+
+test("volver sin versión anterior se niega; sin permiso para escribir donde está la app, también", async (t) => {
+  const h = hogar(t);
+  await assert.rejects(cambiarPaquete({ ...opciones(h), volver: true, sistema: sistema().sistema }), { codigo: "version-sin-anterior" });
+  if (process.getuid() === 0) return;
+  chmodSync(join(h.base, "Aplicaciones"), 0o555);
+  try { await assert.rejects(cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: sistema().sistema }), { codigo: "version-sin-permiso" }); }
+  finally { chmodSync(join(h.base, "Aplicaciones"), 0o755); }
+});

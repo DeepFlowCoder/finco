@@ -179,13 +179,22 @@ export const EXENTOS = [...ARNES_EXENTO, ...RECEPTOR_EXENTO];
 /**
  * TERCERA constante, con un motivo que NO es de red: el TRANSMISOR ÚNICO del sobre del asesor
  * (`SPEC-finanzas§asesor`, `§frontera-R5`). Es el único archivo del repo cuyo stdout lee un
- * cliente que manda lo leído a un proveedor (Claude Desktop → Anthropic). No toca la red: la
- * transmisión la hace el cliente. Por eso **NO está en `EXENTOS`** —no se le exime de ninguna
+ * cliente que manda lo leído a un proveedor: Claude Desktop o, desde FC-Entry 078, el programa
+ * `claude` que lanza `LANZADOR_DE_CLAUDE` (→ Anthropic). No toca la red: la transmisión la hace el
+ * cliente. Por eso **NO está en `EXENTOS`** —no se le exime de ninguna
  * auditoría de red; al revés, se le exige limpieza en TODAS las categorías— y lo que esta
  * constante nombra es otra cosa: «el único que puede emitir nivel B hacia afuera». El barrido
  * que lo sostiene vive en `scripts/lib/asesor/transmisor.test.mjs`.
  */
 export const TRANSMISOR_EXENTO = ["scripts/asesor-mcp.mjs"];
+
+/**
+ * El ÚNICO archivo que lanza el programa `claude` hacia el transmisor (`SPEC-finanzas§asesor-A9`,
+ * FC-Entry 078). No produce sobres ni importa herramientas, compuerta, disco del modelo ni libro, y
+ * un `spawn` no cae en ninguna categoría de `auditarImports`: por eso lo nombra esta constante y lo
+ * sostiene `transmisor.test.mjs` (imports fijos y ningún otro archivo que arme el comando).
+ */
+export const LANZADOR_DE_CLAUDE = ["scripts/lib/asesor/consulta-cfo.mjs"];
 
 /**
  * La SONDA del canary (`§frontera-R7.3`, hallazgo medido el 2026-09-19): `self-audit.mjs` llama
@@ -196,6 +205,14 @@ export const TRANSMISOR_EXENTO = ["scripts/asesor-mcp.mjs"];
  * barrido de `onboarding-*` no la mira.
  */
 export const SONDA_EXENTA = ["scripts/self-audit.mjs"];
+
+/**
+ * El ACTUALIZADOR del paquete (FIC-149, pieza versiones): `actualizar-paquete.mjs` hace GET a la API y a las
+ * descargas del repo público de finco, y SÓLO cuando la persona presiona «Buscar versión nueva» o «Instalar».
+ * No manda nada de la casa: sin cuerpo, sin libro, sin cabeceras propias más que el agente. La fuente es
+ * fija; el entorno sólo la mueve a 127.0.0.1. No es el transmisor ni entra a `EXENTOS`.
+ */
+export const ACTUALIZADOR_EXENTO = ["scripts/lib/actualizar-paquete.mjs"];
 
 /**
  * Audita una lista de `{archivo, codigo}` aplicando la allowlist del arnés. PURA (el I/O de

@@ -21,7 +21,7 @@ calendario de pagos, el plan para salir de deudas y los avisos.
 - La app escucha sólo en `127.0.0.1`. El teléfono, los atajos del iPhone, el asesor de Claude Desktop
   y el respaldo cifrado vienen apagados hasta que tú los enciendas.
 - Hay un detector de privacidad (`scripts/privacy-gate.mjs`) que corre en el CI y, si activas el hook con
-  `git config core.hooksPath .githooks`, en cada commit.
+  `git config core.hooksPath .githooks`, en cada commit y en cada empuje.
 
 ## Qué necesitas
 
@@ -55,12 +55,25 @@ node --test $(node scripts/tandas.mjs lentas)
 
 Las pruebas no necesitan datos reales ni red. `lentas` necesita `pdftotext` y `tesseract` instalados.
 
-## Cómo se publica este repositorio
+## Cómo se trabaja en este repositorio
 
-Es una copia limpia de un repositorio privado, con una versión por cada etiqueta `vX.Y`. El trabajo
-diario sucede fuera de este repositorio, así que aquí no hay historia de commits anterior a cada
-versión. Los aportes por issue o pull request se revisan a mano y se llevan al repositorio de
-origen.
+Este repositorio es la casa de finco: el trabajo diario, los issues y las versiones suceden aquí, a la
+vista de todos. Nació como una copia limpia de un repositorio privado que quedó archivado, así que no
+trae su historia ni sus recibos (`receipts/` parte del número donde se quedó el registro de origen).
+
+- **Nunca pegues datos reales** en un issue, un PR ni un commit. Lo medido sobre tus datos se queda en tu
+  Mac, en una carpeta que git ignora (ver `AGENTS.md`).
+- Para aportar, lee `CONTRIBUTING.md`: un cambio grande empieza con un issue y cada PR abierto cuenta contra
+  un tope de 3 por cuenta.
+- Un problema de seguridad va por el reporte privado de GitHub (`SECURITY.md`), no en un issue.
+- `git config --local core.hooksPath .githooks` activa el detector de privacidad en cada commit y en cada
+  empuje a un repositorio `finco`.
+
+## Versiones y actualización
+
+Cada etiqueta `vX.Y` publica una versión con `finco-X.Y-arm64.dmg` (Apple Silicon), `finco-X.Y-x86_64.dmg` (Intel), sus
+huellas SHA256 y las notas en español. En la app, «Novedades» › «Buscar versión nueva» consulta GitHub sólo cuando la
+presionas; instalar y volver a la anterior piden una confirmación, guardan la versión anterior y nunca tocan `data/`.
 
 ## Licencia
 

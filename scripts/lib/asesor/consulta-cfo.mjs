@@ -1,0 +1,178 @@
+// La consulta al CFO desde «Tu semana» (`SPEC-finanzas§asesor-A9`, FC-Entry 078): finco lanza el
+// programa `claude` y éste, sin herramientas propias, sólo puede llamar al servidor del asesor.
+//
+// Este archivo NO produce sobres: no importa las herramientas ni la compuerta, y la bitácora sólo la
+// LEE. El único transmisor sigue siendo `scripts/asesor-mcp.mjs` (§asesor-A5); aquí se decide si se
+// lanza el programa y se cuenta, de las líneas NUEVAS de la bitácora, lo que se gastó.
+
+import { spawn } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { hasSensitive } from "../finance-recognizers.mjs";
+import { hoyLocal } from "../fecha-local.mjs";
+import { decidirSalida } from "./bitacora.mjs";
+import { instruccionesDelCFO, PASOS_DE_LA_JUNTA } from "./junta.mjs";
+import { DIR_BITACORA_DEFAULT, leerBitacora } from "./bitacora-disco.mjs";
+import { tomarCandado } from "./candado-consulta.mjs";
+
+const SERVIDOR = fileURLToPath(new URL("../../asesor-mcp.mjs", import.meta.url));
+export const NOMBRE_DEL_SERVIDOR_CFO = "finanzas-asesor";
+export const MAX_PREGUNTA = 400;
+export const TIEMPO_MAX_MS = 180_000;
+const MAX_SALIDA = 1 << 20;
+
+/** Lo que el modelo contesta: una sola cadena, de modo que no haya otra clave por la que cuele algo. */
+export const ESQUEMA_DE_RESPUESTA = Object.freeze({
+  type: "object", required: ["respuesta"], additionalProperties: false,
+  properties: { respuesta: { type: "string", minLength: 1, maxLength: 2000 } },
+});
+
+const INSTRUCCIONES = [
+  "Eres el CFO de un hogar mexicano y contestas en español, en un máximo de seis frases.",
+  "No tienes archivos, terminal ni internet: lo único que puedes hacer es llamar las herramientas del servidor finanzas-asesor.",
+  "Usa las menos herramientas que alcancen: cada llamada cuenta contra un tope de sobres por mes.",
+  "Nombra las deudas con el seudónimo que traiga la herramienta (tarjeta A, préstamo 1), tal cual.",
+  "No inventes ninguna cifra que no haya salido de una herramienta; si no alcanza para contestar, dilo.",
+  "Es una consulta, no un veredicto: no ordenes pagar, cancelar ni mover dinero.",
+].join(" ");
+
+/**
+ * PURA: los argumentos de `claude`. Cada bandera de aislamiento la cuida `consulta-cfo.test.mjs`.
+ * `--system-prompt` reemplaza el de claude, que es el que sabe la fecha: el mes en curso se escribe aquí, para toda consulta.
+ */
+export function argumentosDeClaude({ node = process.execPath, db, bitacora, hoy, sistema = INSTRUCCIONES, topeCorrida = null }) {
+  const servidor = ["--db", db, "--bitacora", bitacora, ...(hoy ? ["--hoy", hoy] : []), ...(topeCorrida ? ["--tope-corrida", String(topeCorrida)] : [])];
+  const mcp = { mcpServers: { [NOMBRE_DEL_SERVIDOR_CFO]: { command: node, args: [SERVIDOR, ...servidor] } } };
+  const prompt = hoy ? `${sistema}\nEl mes en curso es ${hoy.slice(0, 7)} (AAAA-MM).` : sistema;
+  return [
+    "-p", "--output-format", "json",
+    "--tools", "",
+    "--strict-mcp-config", "--mcp-config", JSON.stringify(mcp),
+    "--allowedTools", `mcp__${NOMBRE_DEL_SERVIDOR_CFO}`,
+    "--setting-sources", "",
+    "--no-session-persistence",
+    "--disable-slash-commands",
+    "--json-schema", JSON.stringify(ESQUEMA_DE_RESPUESTA),
+    "--system-prompt", prompt,
+  ];
+}
+
+/** Los botones de «Tu semana»: la junta entera o UN paso suyo, del mismo guion que las instrucciones de Claude Desktop. */
+export const JUNTA_COMPLETA = "completa";
+export const IDS_DE_JUNTA = Object.freeze([JUNTA_COMPLETA, ...PASOS_DE_LA_JUNTA.map((p) => p.herramienta)]);
+
+/** Pasos que piden más de una herramienta: cuando-libre-de-deudas necesita el abono que da alcanza-este-mes. */
+export const HERRAMIENTAS_PREVIAS = Object.freeze({ "cuando-libre-de-deudas": ["alcanza-este-mes"] });
+
+/** Cuántos sobres gasta el botón de un paso: sus herramientas previas más la suya. */
+export const sobresDelPaso = (id) => 1 + (HERRAMIENTAS_PREVIAS[id]?.length ?? 0);
+
+/** PURA: lo que pide un botón de la junta (texto fijo, sin nada tecleado) o `null` si el id no es de la junta. */
+export function pedidoDeJunta(id) {
+  if (id === JUNTA_COMPLETA) return { pregunta: "Haz la junta semanal.", sistema: instruccionesDelCFO() };
+  const paso = PASOS_DE_LA_JUNTA.find((p) => p.herramienta === id);
+  if (!paso) return null;
+  const previas = HERRAMIENTAS_PREVIAS[id] ?? [];
+  const uso = previas.length
+    ? `Usa sólo las herramientas ${[...previas, paso.herramienta].join(" y después ")}, con lo que dé la primera, y dime ${paso.para}.`
+    : `Usa sólo la herramienta ${paso.herramienta} y dime ${paso.para}.`;
+  return { pregunta: uso, sistema: INSTRUCCIONES };
+}
+
+/** PURA: la pregunta que sale, o el motivo por el que no sale. */
+export function juzgarPregunta(texto) {
+  const p = String(texto ?? "").replace(/\s+/g, " ").trim();
+  if (!p) return { ok: false, motivo: "pregunta-vacia" };
+  if (p.length > MAX_PREGUNTA) return { ok: false, motivo: "pregunta-larga" };
+  if (hasSensitive(p)) return { ok: false, motivo: "pregunta-con-datos" };
+  return { ok: true, pregunta: p };
+}
+
+/** PURA: el texto que entra por stdin; sin vueltas previas es la pregunta sola. */
+export function entradaDeLaConsulta(vueltas, pregunta) {
+  if (!vueltas.length) return pregunta;
+  const previas = vueltas.map((v, i) => `Pregunta ${i + 1}: ${v.pregunta}\nRespuesta ${i + 1}: ${v.respuesta}`).join("\n\n");
+  return `Conversación hasta ahora (las respuestas son tuyas, con los seudónimos que diste):\n${previas}\n\nPregunta nueva: ${pregunta}`;
+}
+
+/** PURA: de la salida JSON del programa, la respuesta; `null` si no hay una utilizable. */
+export function respuestaDeLaSalida(texto) {
+  let salida;
+  try { salida = JSON.parse(texto); } catch { return null; }
+  if (!salida || salida.is_error === true) return null;
+  let r = salida.structured_output;
+  if (r == null && typeof salida.result === "string") { try { r = JSON.parse(salida.result); } catch { r = null; } }
+  return typeof r?.respuesta === "string" && r.respuesta.trim() ? r.respuesta.trim().slice(0, 2000) : null;
+}
+
+/** PURA: lo que gastó la consulta, de las líneas de bitácora que aparecieron durante ella. */
+export function gastoDeLasLineas(nuevas) {
+  const emitidas = nuevas.filter((l) => l.resultado === "emitido");
+  return {
+    sobres: emitidas.length,
+    herramientas: [...new Set(emitidas.map((l) => l.herramienta))],
+    tope: nuevas.some((l) => l.resultado === "tope"),
+  };
+}
+
+function correr(claude, args, { entrada, cwd, env, tiempoMs }) {
+  return new Promise((resolver) => {
+    let hijo;
+    try { hijo = spawn(claude, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"] }); }
+    catch (e) { resolver({ error: e.code === "ENOENT" ? "claude-no-encontrado" : "claude-fallo" }); return; }
+    let salida = "";
+    let fin = false;
+    const cerrar = (r) => { if (!fin) { fin = true; clearTimeout(reloj); resolver(r); } };
+    const reloj = setTimeout(() => { hijo.kill("SIGKILL"); cerrar({ error: "tiempo-agotado" }); }, tiempoMs);
+    hijo.stdout.on("data", (d) => { salida += d; if (salida.length > MAX_SALIDA) { hijo.kill("SIGKILL"); cerrar({ error: "claude-fallo" }); } });
+    hijo.stderr.resume();
+    hijo.once("error", (e) => cerrar({ error: e.code === "ENOENT" ? "claude-no-encontrado" : "claude-fallo" }));
+    hijo.once("close", (codigo) => cerrar(codigo === 0 ? { salida } : { error: "claude-fallo", salida }));
+    hijo.stdin.on("error", () => {});
+    hijo.stdin.end(entrada);
+  });
+}
+
+/**
+ * `historial` son las vueltas anteriores del hilo (§asesor-A9), con las respuestas tal como las dio el modelo.
+ * @param {{pregunta:string, junta?:string|null, historial?:{pregunta:string,respuesta:string}[], db:string, bitacora?:string, hoy?:string, claude?:string, env?:object, ahora?:Date, tiempoMs?:number}} o
+ * @returns {Promise<{ok:true, pregunta:string, respuesta:string, sobres:number, herramientas:string[], tope:boolean}|{ok:false, motivo:string, sobres?:number, herramientas?:string[]}>}
+ */
+export async function consultarAlCFO({ pregunta, junta = null, historial = [], db, bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal(), claude = "claude", env = process.env, ahora = new Date(), tiempoMs = TIEMPO_MAX_MS, topeCorrida = null }) {
+  const pedido = junta ? pedidoDeJunta(junta) : null;
+  const p = pedido ? { ok: true, pregunta: pedido.pregunta } : juzgarPregunta(pregunta);
+  if (!p.ok) return p;
+  // Un servidor del asesor a la vez desde finco: dos sobre la misma bitácora podrían pasarse del tope por uno.
+  if (enCurso) return { ok: false, motivo: "consulta-en-curso" };
+  enCurso = true;
+  // El candado de archivo cubre lo que `enCurso` no: la junta de los lunes corre en otro proceso (FC-Entry 080).
+  const candado = tomarCandado(bitacora, { vidaMaxMs: tiempoMs + 60_000 });
+  if (!candado.ok) { enCurso = false; return { ok: false, motivo: candado.motivo }; }
+  try { return await lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env, ahora, tiempoMs, topeCorrida }); } finally { candado.soltar(); enCurso = false; }
+}
+
+let enCurso = false;
+
+async function lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env, ahora, tiempoMs, topeCorrida }) {
+  const antes = leerBitacora({ dir: bitacora });
+  if (antes.existe && !antes.ok) return { ok: false, motivo: "bitacora-ilegible" };
+  const previas = antes.existe ? antes.lineas : [];
+  if (!decidirSalida(previas, ahora).permitido) return { ok: false, motivo: "tope-del-mes" };
+  // Una carpeta vacía y nueva: el programa no hereda ningún CLAUDE.md ni archivo del hogar.
+  const cwd = await mkdtemp(join(tmpdir(), "finco-cfo-"));
+  try {
+    const r = await correr(claude, argumentosDeClaude({ db, bitacora, hoy, sistema: pedido?.sistema, topeCorrida }), { entrada: entradaDeLaConsulta(historial, p.pregunta), cwd, env, tiempoMs });
+    // Lo gastado se lee de la bitácora aun si el programa falló: un sobre que salió ya salió.
+    const despues = leerBitacora({ dir: bitacora });
+    const nuevas = despues.existe && despues.ok ? despues.lineas.slice(previas.length) : [];
+    const gasto = gastoDeLasLineas(nuevas);
+    if (r.error) return { ok: false, motivo: r.error, sobres: gasto.sobres, herramientas: gasto.herramientas };
+    const respuesta = respuestaDeLaSalida(r.salida);
+    if (!respuesta) return { ok: false, motivo: "sin-respuesta", sobres: gasto.sobres, herramientas: gasto.herramientas };
+    return { ok: true, pregunta: p.pregunta, respuesta, ...gasto };
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+}

@@ -34,6 +34,8 @@ enum Versiones {
         let version: String?
         let actual: String?
         let puedeVolver: Bool
+        /// `true` cuando finco.app se instaló con el dmg: instalar descarga y cambia el paquete, no hace un checkout.
+        let paquete: Bool
         var lista: Bool { estado == "lista" && version != nil }
     }
 
@@ -43,9 +45,17 @@ enum Versiones {
                   let estado = j["estado"] as? String else { continue }
             let version = (j["version"] as? String).flatMap { esVersion($0) ? $0 : nil }
             return Oferta(estado: estado, version: version, actual: (j["actual"] as? String).flatMap { esVersion($0) ? $0 : nil },
-                          puedeVolver: j["puede_volver"] as? Bool ?? false)
+                          puedeVolver: j["puede_volver"] as? Bool ?? false, paquete: j["modo"] as? String == "paquete")
         }
         return nil
+    }
+
+    /// Lo que se le dice a la persona antes de instalar: lo que de verdad pasará según cómo se instaló finco.
+    static func textoDeInstalar(paquete: Bool) -> String {
+        if paquete {
+            return "finco se apaga unos minutos. Descarga la versión nueva de GitHub, comprueba su huella SHA256, guarda la versión que tienes y un punto de restauración de tus datos, y se vuelve a abrir. Tus datos no se tocan. Si algo falla, te quedas con la versión que tienes."
+        }
+        return "finco se apaga unos minutos. Se guarda un punto de restauración y se comprueban las notas, las pruebas y los lectores de estados de cuenta con la versión nueva; después finco se vuelve a abrir. Si algo falla, te quedas con la versión que tienes."
     }
 
     static func esVersion(_ s: String) -> Bool { s.range(of: #"^v\d+\.\d+(\.\d+)?$"#, options: .regularExpression) != nil }
@@ -78,6 +88,12 @@ enum Versiones {
         case "version-sin-anterior": return "No hay una versión anterior guardada."
         case "version-tag-no-anotado", "version-tag-invalido", "version-tag-movido": return "La etiqueta de esa versión no es válida."
         case "version-cierra-app-local": return "finco seguía abierto."
+        case "version-sin-conexion": return "No pude hablar con GitHub. Revisa tu conexión."
+        case "version-sin-paquete": return "Esa versión no trae el instalador de tu Mac."
+        case "version-huella-no-coincide", "version-huella-invalida": return "Lo descargado no coincide con su huella SHA256."
+        case "version-paquete-invalido": return "El paquete de esa versión no pasó la comprobación."
+        case "version-sin-permiso": return "finco no puede reemplazarse donde está. Arrastra finco a Aplicaciones y ábrelo desde ahí."
+        case "version-copia-fallo": return "No pude copiar el paquete (¿falta espacio en el disco?)."
         case "escritura-en-curso": return "Algo estaba escribiendo tus datos."
         case "version-recuperacion-pendiente": return "Quedó a medias. En la terminal: sh ops/version.sh estado, y después sh ops/version.sh volver."
         default: return "Falló una comprobación."

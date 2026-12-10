@@ -1075,9 +1075,10 @@ la ausencia del periódico no es verde.
   `--no-reexec` para un canary más frecuente y barato).
 - Boundary: el repo entrega el template + el script; la instalación en `~/Library` la hacés vos.
 - **Los recibos `green-no-parseable` ya no son una razón de ALARMA** (recibo 0386): los de `green`
-  en prosa se cuentan como «heredados» en una lista cerrada, y el CI corre `self-audit --no-reexec`
-  en cada PR. La corrida del canary sí re-ejecuta los `green`; un rojo ahí sigue siendo ALARMA. El
-  `blocked-sin-referente` de §1/§2/§4/§7 tampoco: se cerró el 2026-09-08 re-veredictando la SPEC
+  en prosa, y desde el 0482 los de la flecha fuera de los backticks, se cuentan como «heredados» en
+  listas cerradas, y el CI corre `self-audit --no-reexec` en cada PR. La corrida del canary sí
+  re-ejecuta los `green`; un rojo ahí sigue siendo ALARMA. El `blocked-sin-referente` de §1/§2/§4/§7
+  tampoco: se cerró el 2026-09-08 re-veredictando la SPEC
   (el repo tiene remote desde el 2026-08-28 y el `⛔ requiere-remote` había dejado de ser cierto).
   Ver `receipts/0122-re-veredicto-sdd-cuatro-clausulas.md`.
 
@@ -1115,6 +1116,20 @@ corre nada. Cada acto se deshace desde «Tu semana».
 sh ops/cfo.sh instalar
 sh ops/cfo.sh estado
 sh ops/cfo.sh quitar
+```
+
+## La junta del CFO, sola cada lunes
+
+Lo instala el capitán, aparte del CFO de reglas. Corre los lunes a las ocho (después de la pasada de las siete y
+media) y lanza `claude` por el mismo camino de «Tu semana»: gasta a lo más 8 de los 60 sobres del mes, no sale si
+no quedan 8 libres y deja sólo la última junta en `data/asesor/`, que «Tu semana» dibuja arriba del formulario.
+Pide el programa `claude` instalado y con sesión iniciada; la carpeta donde está se hornea en el PATH del agente.
+Instalar no corre nada y no escribe el libro.
+
+```sh
+sh ops/cfo-junta.sh instalar
+sh ops/cfo-junta.sh estado
+sh ops/cfo-junta.sh quitar
 ```
 
 ## Avisos locales de fechas

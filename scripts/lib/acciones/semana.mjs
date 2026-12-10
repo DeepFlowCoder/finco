@@ -16,6 +16,11 @@ import { agruparPorTarea, etapaDePendiente, viaDePendiente } from '../puesta-a-p
 import { abrirPropuestas } from '../asesor/propuestas-disco.mjs';
 import { conteosDePropuestas } from '../asesor/propuestas.mjs';
 import { DIR_BITACORA_DEFAULT } from '../asesor/bitacora-disco.mjs';
+import { consultarAlCFO, juzgarPregunta, pedidoDeJunta, JUNTA_COMPLETA } from '../asesor/consulta-cfo.mjs';
+import { HILOS, cabeOtraVuelta, esIdDeHilo } from '../asesor/hilo-cfo.mjs';
+import { leerJunta } from '../asesor/junta-guardada.mjs';
+import { conNombresReales, huellaDelMapa, mapaDelLibro } from '../asesor/nombres-en-pantalla.mjs';
+import { leerClave } from '../asesor/bitacora-disco.mjs';
 import { componerAsuntos } from '../asuntos-cfo.mjs';
 import { leerCfoParaTablero, rutasDelCfoDeApp, deshacerCfo } from '../cfo-disco.mjs';
 import { armarPlan, negativa, estable } from './comun.mjs';
@@ -126,4 +131,74 @@ export function deshacer(rutas, { n, quien, hoy = hoyLocal() } = {}) {
   return deshacerCfo(n, { ...rutasDelCfoDeApp(rutas), hoy, quien });
 }
 
-export const semana = Object.freeze({ ver, simular, aplicar, deshacer });
+/**
+ * La consulta al CFO (§asesor-A9): lanza `claude` y devuelve la respuesta; no escribe el libro ni el disco.
+ * El hilo de la visita vive en `hilos` (memoria del proceso): una pregunta sale con las vueltas anteriores, y un botón
+ * de la junta abre un hilo nuevo. El almacén se toca SÓLO cuando la vuelta salió bien: una negativa o un fallo dejan
+ * el hilo como estaba. Devuelve `hilo` (id o null) y `vueltas` ya con los nombres reales, sólo para dibujar.
+ */
+export async function preguntar(rutas, { pregunta, junta = null, hilo = null, hilos = HILOS, bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal(), ...opciones } = {}) {
+  const previas = hilos.leer(hilo);
+  const juicio = junta ? null : juzgarPregunta(pregunta);
+  // Un hilo lleno no se niega: la vuelta siguiente abre otro hilo, sin historial. Un botón de la junta siempre abre uno nuevo.
+  const lleno = Boolean(previas && juicio?.ok && !cabeOtraVuelta(previas, juicio.pregunta));
+  const sigue = Boolean(previas && !junta && !lleno);
+  const mapa = mapaDelLibro({ db: rutas.db, hoy });
+  const dibujar = (vueltas) => dibujarVueltas(vueltas, mapa);
+  const r = await consultarAlCFO({ pregunta, junta, historial: sigue ? previas : [], db: rutas.db, bitacora, hoy, ...opciones });
+  if (!r.ok) return { ...r, hilo: previas ? hilo : null, vueltas: dibujar(previas ?? []) };
+  // Se guarda lo que dijo el modelo (seudónimos); los nombres reales se ponen DESPUÉS y sólo para la pantalla.
+  const vuelta = { pregunta: r.pregunta, respuesta: r.respuesta };
+  let id = hilo;
+  // Si el hilo se borró mientras claude contestaba, la respuesta que ya gastó sobres abre un hilo nuevo.
+  if (!(sigue && hilos.agregar(hilo, vuelta))) {
+    if (previas) hilos.borrar(hilo);
+    id = hilos.abrir();
+    hilos.agregar(id, vuelta);
+  }
+  const vueltas = dibujar(hilos.leer(id));
+  return { ...r, hilo: id, hiloNuevoPorTope: lleno, respuesta: vueltas.at(-1).respuesta, vueltas, nombresReales: Boolean(mapa) };
+}
+
+/** «Empezar de nuevo»: el hilo se borra de la memoria. */
+export function olvidarHilo({ hilo, hilos = HILOS } = {}) { return hilos.borrar(hilo); }
+
+// Las vueltas para la pantalla: los nombres reales se ponen aquí y nunca vuelven al almacén.
+function dibujarVueltas(vueltas, mapa) {
+  return vueltas.map((v) => ({ pregunta: v.pregunta, respuesta: mapa ? conNombresReales(v.respuesta, mapa) : v.respuesta, ...(v.junta ? { junta: v.junta } : {}) }));
+}
+
+// Los seudónimos de la junta van por posición: sólo valen hoy si el mapa es el del día de la junta (FC-Entry 080).
+function mismasDeudas(junta, mapa, bitacora) {
+  if (!mapa) return false;
+  let clave = null;
+  try { clave = leerClave({ dir: bitacora }); } catch { /* sin clave no hay con qué cotejar */ }
+  return Boolean(clave) && junta.mapa === huellaDelMapa(mapa, clave);
+}
+
+/** La última junta que el CFO hizo solo (§asesor-A9, FC-Entry 080), con los nombres reales sólo para la pantalla. */
+export function juntaGuardada(rutas, { bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal() } = {}) {
+  const j = leerJunta(bitacora);
+  if (!j.existe || !j.ok || !j.junta.ok) return j;
+  const mapa = mapaDelLibro({ db: rutas.db, hoy });
+  if (!mapa) return j;
+  if (mismasDeudas(j.junta, mapa, bitacora)) return { ...j, junta: { ...j.junta, respuesta: conNombresReales(j.junta.respuesta, mapa) }, nombresReales: true };
+  return { ...j, deudasCambiaron: true };
+}
+
+/**
+ * «Preguntar sobre esta junta» (§asesor-A9, FC-Entry 081): un hilo nuevo con la junta guardada como primera vuelta, en seudónimos y
+ * con la pregunta fija con que salió. No lanza `claude` ni gasta sobres. La junta se lee de `junta.json`, nunca del formulario; si no
+ * hay una lista o sus seudónimos ya no son los de hoy, se niega y el hilo vivo queda como estaba.
+ */
+export function preguntarSobreLaJunta(rutas, { hilo = null, hilos = HILOS, bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal() } = {}) {
+  const previas = hilos.leer(hilo);
+  const j = leerJunta(bitacora);
+  const mapa = mapaDelLibro({ db: rutas.db, hoy });
+  if (!j.ok || !j.junta.ok || !mismasDeudas(j.junta, mapa, bitacora)) return { ok: false, motivo: 'junta-no-se-abre', hilo: previas ? hilo : null, vueltas: dibujarVueltas(previas ?? [], mapa) };
+  if (previas) hilos.borrar(hilo);
+  const id = hilos.abrir();
+  hilos.agregar(id, { pregunta: pedidoDeJunta(JUNTA_COMPLETA).pregunta, respuesta: j.junta.respuesta, junta: j.junta.fecha });
+  return { ok: true, sobreLaJunta: j.junta.fecha, hilo: id, vueltas: dibujarVueltas(hilos.leer(id), mapa), nombresReales: true };
+}
+export const semana = Object.freeze({ ver, simular, aplicar, deshacer, preguntar, olvidarHilo, juntaGuardada, preguntarSobreLaJunta });

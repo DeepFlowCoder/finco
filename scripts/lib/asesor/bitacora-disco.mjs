@@ -11,8 +11,10 @@
 //
 // HUECO DECLARADO: el contador se deriva leyendo la bitácora y anotando en el mismo proceso, que
 // atiende las llamadas de a una. Dos servidores vivos A LA VEZ sobre la misma bitácora podrían
-// leer el mismo contador y pasarse del tope por uno. Claude Desktop levanta UN servidor; `probar`
-// usa su propia bitácora temporal. Es disciplina, no estructura, y se dice.
+// leer el mismo contador y pasarse del tope por uno. Claude Desktop levanta UN servidor y finco otro por
+// consulta (`consulta-cfo.mjs`, una a la vez, §asesor-A9): una consulta de finco con el chat de Desktop
+// llamando a la vez puede pasarse por uno. `probar` usa su propia bitácora temporal. Es disciplina, no
+// estructura, y se dice.
 
 import {
   closeSync, constants, fsyncSync, mkdirSync, openSync, readFileSync, writeSync,

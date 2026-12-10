@@ -16,7 +16,7 @@ import { dirname, join, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { parseReceipt, classifyReceipt, aplicarHerencia, splitCmd, classifyCommand, summarize, runCanary, runCanaryNoRed } from "./lib/self-audit.mjs";
-import { RECIBOS_HEREDADOS } from "./lib/recibos-heredados.mjs";
+import { TODOS_LOS_HEREDADOS } from "./lib/recibos-heredados.mjs";
 import { intake } from "./lib/onboarding-intake.mjs";
 import { auditarArchivos } from "./lib/onboarding-privacy.mjs";
 import { auditarVeredictos, recibosPorClausula, hayRemote, hayCI, SPECS_AUDITADAS } from "./lib/sdd-veredicto.mjs";
@@ -27,7 +27,7 @@ import { evaluacionesDelLedger } from "./lib/pago-hecho-disco.mjs";
 import { resumenDeMarcas } from "./lib/pago-hecho.mjs";
 import { veredictoCanaryCargado, LABEL_CANARY } from "./lib/canary-cargado.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
-import { auditarRegistro, motivosDeAlarma } from "./lib/registro-recibos.mjs";
+import { auditarRegistro, motivosDeAlarma, NOMBRE_INICIO } from "./lib/registro-recibos.mjs";
 import { insumosDeAuditoria } from "./lib/registro-disco.mjs";
 import { borradoresCaducados, DIR_BORRADORES, BORRADOR_CADUCA_DIAS } from "./lib/formulario-nomina.mjs";
 import { auditarCajas, pdfsBajo } from "./lib/cajas-pdf.mjs";
@@ -58,14 +58,19 @@ function parseArgs(argv) {
   return out;
 }
 
-// La copia pública de finco no trae `receipts/` ni `specs/` (son la historia del hogar de quien
-// la escribió). Sin `receipts/` las secciones que lo juzgan salen OMITIDAS —omitido ≠ verde— y el
-// resto se audita igual. Con `receipts/`, un `specs/` ausente sigue siendo ALARMA (spec-ausente).
-const hayRecibos = existsSync(join(ROOT, "receipts"));
-const OMITIDO = "omitido (sin receipts/; omitido ≠ verde)";
+// La copia pública de finco no trae los recibos ni las specs del repo de donde salió (son la historia
+// del hogar de quien las escribió): nace con `receipts/registro/INICIO`, que sólo guarda el número del
+// que parte. En una copia, las secciones que juzgan esa historia (recibos heredados, veredictos de
+// specs) salen OMITIDAS —omitido ≠ verde— y se siguen auditando los recibos propios, el registro y las
+// versiones. Sin `receipts/` se omite todo lo de recibos. Con la historia, un `specs/` ausente sigue
+// siendo ALARMA (spec-ausente).
+const hayRegistro = existsSync(join(ROOT, "receipts"));
+const esCopia = existsSync(join(ROOT, "receipts", "registro", NOMBRE_INICIO));
+const hayRecibos = hayRegistro && !esCopia;
+const OMITIDO = hayRegistro ? "omitido (copia sin la historia privada; omitido ≠ verde)" : "omitido (sin receipts/; omitido ≠ verde)";
 
 function listarRecibos() {
-  if (!hayRecibos) return [];
+  if (!hayRegistro) return [];
   const dir = join(ROOT, "receipts");
   return readdirSync(dir).filter((f) => /^\d{4}-.*\.md$/.test(f)).sort().map((f) => join(dir, f));
 }
@@ -127,10 +132,10 @@ for (const path of archivos) {
   crudos.push({ recibo: basename(path).slice(0, 4), valido: cls.valido, motivos: cls.motivos, comandos });
 }
 
-// Los recibos con `green` en prosa de la lista CERRADA se cuentan aparte (recibo 0386).
-const herencia = hayRecibos
-  ? aplicarHerencia(crudos, RECIBOS_HEREDADOS, { completo: !args.receipt })
-  : { ok: true, resultados: [], heredados: 0, sobrantes: [], ausentes: [] };
+// Los recibos sin `green` parseable de las listas CERRADAS se cuentan aparte (recibos 0386 y 0482).
+// En una copia no hay lista de heredados, pero sus recibos propios se siguen juzgando: `aplicarHerencia`
+// con la lista vacía devuelve los resultados tal cual.
+const herencia = aplicarHerencia(crudos, hayRecibos ? TODOS_LOS_HEREDADOS : [], { completo: hayRecibos && !args.receipt });
 const resultados = herencia.resultados;
 const resumen = summarize(resultados);
 const canary = runCanary();
@@ -226,13 +231,13 @@ for (const s of hayRecibos ? SPECS_AUDITADAS : []) {
 // recibo) y el árbol fusionado quedaría incoherente. Acá se mira el árbol YA fusionado. Con
 // `receipts/` pero sin `receipts/registro/` ⇒ ALARMA (fail-closed): un repo sin registro no está
 // sano, está sin vigilar. Sin `receipts/` (la copia pública) la sección se omite. `insumosDeAuditoria` es el MISMO armado que usa `recibo.mjs`, no una copia.
-const registroRecibos = hayRecibos
+const registroRecibos = hayRegistro
   ? auditarRegistro(insumosDeAuditoria(join(ROOT, "receipts")))
   : { ok: true, total: 0 };
 let versiones;
 // Las notas de versión se juzgan contra los recibos de cada tramo y contra las etiquetas de la
 // historia privada: sin `receipts/` no hay contra qué auditarlas, y se dice en vez de acusarlas.
-if (!hayRecibos) versiones = { ok: true, total: 0, motivos: [], avisos: [] };
+if (!hayRegistro) versiones = { ok: true, total: 0, motivos: [], avisos: [] };
 else try { versiones = auditarVersiones(ROOT); }
 catch { versiones = { ok: false, total: 0, motivos: ["versiones-no-consultables"], avisos: [] }; }
 
@@ -363,10 +368,10 @@ const ok = versiones.ok && herencia.ok && resumen.invalidos === 0 && resumen.ree
 
 // --- Reporte leak-safe. En --quiet: en éxito solo el resumen; en fallo, detalles.
 const quiet = !!args.quiet;
-console.log(!hayRecibos ? `self-audit: recibos → ${OMITIDO}` : `self-audit: ${resumen.total} recibos — ${resumen.validos} válidos, ${resumen.invalidos} inválidos, ${resumen.heredados} heredados`);
+console.log(!hayRegistro ? `self-audit: recibos → ${OMITIDO}` : `self-audit: ${resumen.total} recibos — ${resumen.validos} válidos, ${resumen.invalidos} inválidos, ${resumen.heredados} heredados`);
 for (const r of resultados) {
   if (r.heredado) {
-    if (!quiet) console.log(`  ${r.recibo}: heredado — green en prosa (no re-ejecutable, no cuenta como verificado)`);
+    if (!quiet) console.log(`  ${r.recibo}: heredado — green sin comando parseable (no re-ejecutable, no cuenta como verificado)`);
     continue;
   }
   const rc = r.comandos.reduce((a, c) => { a[c.resultado] = (a[c.resultado] || 0) + 1; return a; }, {});
@@ -378,8 +383,8 @@ for (const r of resultados) {
   console.log(`  ${r.recibo}: ${r.valido ? "válido" : "INVALID"} — ${det}`);
 }
 console.log(
-  `self-audit: recibos heredados (recibo 0386) → ${!hayRecibos ? OMITIDO : herencia.ok ? "OK" : "ALARMA"} ` +
-    `${!hayRecibos ? "" : `(${herencia.heredados} de ${RECIBOS_HEREDADOS.length} en la lista cerrada; green en prosa, no cuentan como verificados` +
+  `self-audit: recibos heredados (recibos 0386 y 0482) → ${!hayRecibos ? OMITIDO : herencia.ok ? "OK" : "ALARMA"} ` +
+    `${!hayRecibos ? "" : `(${herencia.heredados} de ${TODOS_LOS_HEREDADOS.length} en las listas cerradas; green sin comando parseable, no cuentan como verificados` +
     `${herencia.sobrantes.length ? `; ya parsean, quítalos de la lista: ${herencia.sobrantes.join(", ")}` : ""}` +
     `${herencia.ausentes.length ? `; sin recibo: ${herencia.ausentes.join(", ")}` : ""})`}`,
 );
@@ -407,11 +412,11 @@ console.log(
     `)`}`,
 );
 console.log(
-  `self-audit: registro de recibos → ${!hayRecibos ? OMITIDO : registroRecibos.ok ? "OK" : "ALARMA"} ` +
-    `${!hayRecibos ? "" : `(${registroRecibos.total} números acuñados` +
+  `self-audit: registro de recibos → ${!hayRegistro ? "omitido (sin receipts/; omitido ≠ verde)" : registroRecibos.ok ? "OK" : "ALARMA"} ` +
+    `${!hayRegistro ? "" : `(${registroRecibos.total} números acuñados` +
     `${registroRecibos.ok ? "" : `; ${motivosDeAlarma(registroRecibos).join("; ")}`})`}`,
 );
-console.log(!hayRecibos ? `self-audit: versiones → ${OMITIDO}` : `self-audit: versiones → ${versiones.ok ? "OK" : "ALARMA"} (${versiones.total} notas${versiones.motivos.length ? `; ${versiones.motivos.join(", ")}` : ""}${versiones.avisos.length ? `; aviso: ${versiones.avisos.join(", ")}` : ""})`);
+console.log(!hayRegistro ? `self-audit: versiones → omitido (sin receipts/; omitido ≠ verde)` : `self-audit: versiones → ${versiones.ok ? "OK" : "ALARMA"} (${versiones.total} notas${versiones.motivos.length ? `; ${versiones.motivos.join(", ")}` : ""}${versiones.avisos.length ? `; aviso: ${versiones.avisos.join(", ")}` : ""})`);
 console.log(
   `self-audit: borradores de formulario (§N1) → ${borradores.fallidos ? "ALARMA" : "OK"} ` +
     `(${borradores.vivos} vivos, ${borradores.purgados} purgados por caducidad >${BORRADOR_CADUCA_DIAS}d` +

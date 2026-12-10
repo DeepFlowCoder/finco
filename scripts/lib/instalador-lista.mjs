@@ -12,7 +12,7 @@ import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 /** Carpetas y archivos de la raíz del repo que son código de uso. */
-export const RAICES = ["scripts/", "db/", "ops/", "onboarding/"];
+export const RAICES = ["scripts/", "db/", "ops/", "onboarding/", "releases/"];
 export const ARCHIVOS_RAIZ = ["perfiles.json", "taxonomy.json"];
 
 // Sólo existen para desarrollar, auditar o publicar: leen recibos y specs, miden la suite, arman
@@ -25,7 +25,7 @@ const SOLO_DESARROLLO = new Set([
   "scripts/icono-finanzas.mjs", "scripts/carpeta-de-uso.mjs",
   "scripts/verificar-tarjeta.sh.MOVIDO.md",
   "scripts/lib/registro-recibos.mjs", "scripts/lib/registro-disco.mjs", "scripts/lib/sdd-veredicto.mjs",
-  "scripts/lib/tandas.mjs", "scripts/lib/tope-lineas.mjs", "scripts/lib/canary-cargado.mjs",
+  "scripts/lib/tandas.mjs", "scripts/lib/tope-lineas.mjs", "scripts/lib/fronteras.mjs", "scripts/lib/canary-cargado.mjs",
   "scripts/lib/recibos-heredados.mjs", "scripts/lib/instalador-lista.mjs",
   // Necesitan un checkout de git de la carpeta de trabajo: el paquete no lo tiene.
   "ops/instalar-icono.sh", "ops/carpeta-de-uso.sh", "ops/canary.sh",

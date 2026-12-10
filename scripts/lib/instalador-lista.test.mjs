@@ -13,7 +13,7 @@ const lista = listaDelPaquete(repo);
 
 test("el paquete no lleva pruebas, recibos, specs, documentos ni herramientas de desarrollo", () => {
   const colados = lista.filter((r) =>
-    /\.test\.mjs$/.test(r) || /^(receipts|specs|docs|tests|releases|prototipos)\//.test(r) ||
+    /\.test\.mjs$/.test(r) || /^(receipts|specs|docs|tests|prototipos)\//.test(r) ||
     /^(AGENTS|CLAUDE|STRATEGY|decisions)/.test(r) || r.startsWith("ops/dev/") || r.startsWith("scripts/ventana-mac/"));
   assert.deepEqual(colados, []);
 });
@@ -24,6 +24,11 @@ test("el paquete lleva lo que hace falta para arrancar vacío", () => {
     assert.ok(lista.includes(r), r);
   }
   assert.ok(lista.some((r) => r.startsWith("db/migrations/")));
+});
+
+test("el paquete lleva las notas de versión: «Novedades» las lee de la carpeta de uso tras actualizar", () => {
+  assert.equal(entraAlPaquete("releases/v1.0.md"), true);
+  assert.ok(lista.some((r) => /^releases\/v\d+\.\d+(\.\d+)?\.md$/.test(r)));
 });
 
 test("ningún archivo del paquete importa uno que se quedó fuera", () => {

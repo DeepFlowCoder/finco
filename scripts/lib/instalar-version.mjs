@@ -60,7 +60,7 @@ export function leerEstadoVersion(raizDatos) {
     || !Number.isFinite(Date.parse(e.instalada_en))) throw falloVersion("version-estado-invalido");
   return e;
 }
-function guardarEstado(raizDatos, estado) {
+export function guardarEstado(raizDatos, estado) {
   archivoSeguro(raizDatos, ESTADO);
   if (estado === null) {
     if (archivoSeguro(raizDatos, ESTADO)) unlinkSync(join(raizDatos, ESTADO));
@@ -74,18 +74,18 @@ function guardarEstado(raizDatos, estado) {
   if (readFileSync(join(raizDatos, ESTADO), "utf8") !== texto) throw falloVersion("version-estado-no-verificado");
   leerEstadoVersion(raizDatos);
 }
-function migraciones(ruta) {
+export function migraciones(ruta) {
   const db = abrirLedgerLectura(ruta);
   try { return db.prepare("SELECT nombre FROM _migraciones ORDER BY nombre").all().map((r) => r.nombre); }
   finally { db.close(); }
 }
-function historial(raizDatos) {
+export function historial(raizDatos) {
   const r = "invocaciones-escritura.log";
   if (!archivoSeguro(raizDatos, r)) return Buffer.alloc(0);
   return readFileSync(join(raizDatos, r));
 }
-const marcaHistorial = (bytes) => ({ bytes: bytes.length, sha256: shaDeTexto(bytes) });
-function cambiosDesde(raizDatos, marca) {
+export const marcaHistorial = (bytes) => ({ bytes: bytes.length, sha256: shaDeTexto(bytes) });
+export function cambiosDesde(raizDatos, marca) {
   let bytes;
   try { bytes = historial(raizDatos); }
   catch { return "El historial no se puede leer; no se puede contar lo que se perdería."; }
@@ -140,7 +140,7 @@ function levantar(raiz, servicios) {
     if (cargado(raiz, s) === null) throw falloVersion("version-reinicio-no-verificado");
   }
 }
-function exigirAppCerrada(raiz) {
+export function exigirAppCerrada(raiz) {
   try {
     const pids = execFileSync("lsof", ["-nP", "-iTCP:8096", "-sTCP:LISTEN", "-t"], { cwd: raiz, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000 });
     if (pids.trim()) throw falloVersion("version-cierra-app-local");

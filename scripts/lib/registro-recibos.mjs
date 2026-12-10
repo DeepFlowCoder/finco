@@ -60,6 +60,20 @@ export const DIR_MARCADORES = "registro";
 export const RE_MARCADOR = /^\d{4}$/;
 
 /**
+ * El marcador de PARTIDA de una copia que nace sin recibos: `receipts/registro/INICIO` guarda el
+ * último número que ya tenía el registro de donde sale. No es un recibo (no hay archivo que
+ * auditar), pero cuenta como reclamado: sin él, la copia numeraría desde 0001 y chocaría con las
+ * citas «recibo NNNN» que sus propias reglas ya traen.
+ */
+export const NOMBRE_INICIO = "INICIO";
+
+/** El número que declara un `INICIO`, o `null` si su contenido no es sólo un número de cuatro cifras. */
+export function parseInicio(contenido) {
+  const t = String(contenido ?? "").trim();
+  return RE_MARCADOR.test(t) ? Number(t) : null;
+}
+
+/**
  * El CONTENIDO de un marcador es EXACTAMENTE el nombre del archivo del recibo.
  *
  * Acepta mayúsculas porque el corpus YA las tiene (0024/0025/0026 son `noRed-…`) y renombrar

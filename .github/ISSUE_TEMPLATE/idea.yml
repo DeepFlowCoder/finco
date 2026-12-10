@@ -1,0 +1,28 @@
+name: Idea
+description: Una mejora o una función nueva
+labels: ["idea"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Un cambio grande necesita un issue antes del PR: aquí se acuerda si encaja y cómo.
+        **No pegues datos reales**.
+  - type: textarea
+    id: necesidad
+    attributes:
+      label: Qué necesitas
+      description: El problema que quieres resolver, antes de la solución.
+    validations:
+      required: true
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: Cómo lo imaginas
+      description: Opcional. Si ya pensaste una solución, descríbela.
+  - type: checkboxes
+    id: sin-datos
+    attributes:
+      label: Privacidad
+      options:
+        - label: Revisé que este issue no trae datos reales de nadie.
+          required: true

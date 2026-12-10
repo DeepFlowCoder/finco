@@ -38,8 +38,11 @@ preparar_uso() {
       fi
     fi
     # data/, config/, output/ y lo demás de la persona no se tocan: sólo se cambian estas raíces de código.
-    for r in scripts db ops onboarding; do
+    for r in scripts db ops onboarding releases; do
       rm -rf "$USO/$r"
+      # Las notas de versión (releases/) pueden faltar; el código, no.
+      [ -d "$NUEVO/$r" ] || [ "$r" = releases ] || { echo "no pude poner $r en $USO" >&2; return 1; }
+      [ -d "$NUEVO/$r" ] || continue
       mv "$NUEVO/$r" "$USO/$r" || { echo "no pude poner $r en $USO" >&2; return 1; }
     done
     mv -f "$NUEVO/perfiles.json" "$USO/perfiles.json"

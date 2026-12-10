@@ -59,7 +59,7 @@ function ofertaDeVersion(o, instalada) {
     titulo = `${o.version} está lista`;
     detalle = "aprobada y con notas";
     cuerpo = `<p><b>${esc(o.version)} está lista.</b> Estas son sus notas.</p><div class="nov-version">${bloque(o.notas)}</div>`
-      + `<p class="nov-nota">Al instalar, finco se apaga unos minutos: guarda un punto de restauración, comprueba la versión con su código y se vuelve a abrir. Si algo falla, te quedas con la que tienes.</p>`;
+      + `<p class="nov-nota">Al instalar, finco se apaga unos minutos: guarda un punto de restauración y la versión que tienes, instala la nueva y se vuelve a abrir. Si algo falla, te quedas con la que tienes. Tus datos no se tocan.</p>`;
     acciones.push(`<a class="nov-principal" href="${ENLACE("instalar")}">Instalar ${esc(o.version)}</a>`);
   } else if (o.estado === "al-dia") {
     cuerpo = instalada?.estado === "instalada" && instalada.version ? `<p>Ya tienes <b>${esc(instalada.version)}</b>. No hay una versión más nueva lista.</p>` : "<p>No hay una versión más nueva lista.</p>";
@@ -69,6 +69,8 @@ function ofertaDeVersion(o, instalada) {
   } else if (o.estado === "sin-fuente") {
     cuerpo = `<p>Esta carpeta no tiene una fuente de versiones configurada.</p>`
       + EnLaMac("Para instalar una versión aprobada");
+  } else if (o.estado === "sin-consultar") {
+    cuerpo = `<p>finco no busca versiones por su cuenta: consulta GitHub solo cuando presionas «Buscar versión nueva».</p>`;
   } else if (o.estado === "no-leida") {
     cuerpo = `<p>No pude leer la fuente de versiones. No se cambió nada.</p>`;
   } else if (o.estado === "a-medias") {

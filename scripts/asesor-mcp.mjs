@@ -15,7 +15,7 @@ import { createInterface } from "node:readline";
 import { HERRAMIENTAS } from "./lib/asesor/herramientas.mjs";
 import { filtrarSalida } from "./lib/asesor/compuerta.mjs";
 import { leerModeloAsesor } from "./lib/asesor/disco.mjs";
-import { decidirSalida, huellaDeSobre, lineaDeBitacora, marcaDeTiempo } from "./lib/asesor/bitacora.mjs";
+import { decidirSalida, huellaDeSobre, lineaDeBitacora, marcaDeTiempo, TOPE_MAX_POR_CORRIDA } from "./lib/asesor/bitacora.mjs";
 import { abrirBitacora, DIR_BITACORA_DEFAULT } from "./lib/asesor/bitacora-disco.mjs";
 import { BLOQUES, CATALOGO_TEXTOS, MAX_POR_BLOQUE, PREGUNTAS_DEL_CATALOGO } from "./lib/asesor/cuestionario.mjs";
 import { abrirPropuestas } from "./lib/asesor/propuestas-disco.mjs";
@@ -67,12 +67,13 @@ const DESCRIPCIONES = Object.freeze({
 });
 
 function argumentos(argv) {
-  const out = { dbPath: null, hoy: hoyLocal(), bitacora: DIR_BITACORA_DEFAULT };
+  const out = { dbPath: null, hoy: hoyLocal(), bitacora: DIR_BITACORA_DEFAULT, topeCorrida: null };
   for (let i = 0; i < argv.length; i += 2) {
     const k = argv[i], v = argv[i + 1];
     if (k === "--db" && v) out.dbPath = v;
     else if (k === "--hoy" && /^\d{4}-\d{2}-\d{2}$/.test(v ?? "")) out.hoy = v;
     else if (k === "--bitacora" && v) out.bitacora = v;
+    else if (k === "--tope-corrida" && /^[1-9]$/.test(v ?? "") && Number(v) <= TOPE_MAX_POR_CORRIDA) out.topeCorrida = Number(v);
     else throw new Error("argumentos-invalidos");
   }
   if (!out.dbPath) throw new Error("falta-db");
@@ -99,6 +100,9 @@ try { propuestas = bitacora ? abrirPropuestas({ dir: bitacora.dir }) : null; } c
 function propuestasVigentes() {
   return propuestas.listar().filter((x) => x.propuesta && propuestaIntacta(x.propuesta, bitacora.clave)).map((x) => x.propuesta);
 }
+
+// Sobres que ESTE servidor ya emitió: un servidor vive lo que dura una corrida de `claude` (§asesor-A9).
+let emitidosEnLaCorrida = 0;
 
 /** Anota y devuelve si quedó escrita. Una línea que no se escribe no deja salir el sobre. */
 function anotar(campos) {
@@ -127,6 +131,13 @@ function llamar(name, args) {
       return negativa("bitacora-no-escrita");
     }
     return negativa("tope-de-sobres-del-mes", { tope: cuenta.tope });
+  }
+  // La bandera sólo achica: el tope del mes de arriba rige igual. La llamada que lo pasa no corre la herramienta.
+  if (config.topeCorrida !== null && emitidosEnLaCorrida >= config.topeCorrida) {
+    if (!anotar({ herramienta: name, resultado: "tope", motivo: "tope-de-la-corrida", n_mes: cuenta.n_mes })) {
+      return negativa("bitacora-no-escrita");
+    }
+    return negativa("tope-de-la-corrida", { tope: config.topeCorrida });
   }
   let filtrada;
   const borradores = [];
@@ -167,6 +178,7 @@ function llamar(name, args) {
     for (const id of escritas) { try { propuestas.borrar(id); } catch { /* best effort */ } }
     return negativa("bitacora-no-escrita");
   }
+  emitidosEnLaCorrida += 1;
   return { content: [{ type: "text", text: filtrada.texto }] };
 }
 

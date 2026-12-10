@@ -27,8 +27,9 @@ Desde entonces se abre con doble clic.
 
 - **La primera vez** copia su código a la carpeta `finco` de tu carpeta personal (`~/finco`), crea
   ahí un libro vacío y abre en **Tu registro**. La app que está en Aplicaciones nunca se modifica.
-- **Tus datos viven en `~/finco`** (`data/`, `config/`, `output/`). Actualizar finco es arrastrar la app
-  nueva a Aplicaciones: el código se refresca y tus datos no se tocan.
+- **Tus datos viven en `~/finco`** (`data/`, `config/`, `output/`). Para actualizar, abre **Novedades** y elige **Buscar versión nueva**: finco consulta GitHub sólo cuando lo presionas,
+  instala la versión con una confirmación, guarda la anterior (puedes **volver**) y no toca tus datos. También
+  puedes arrastrar la app nueva a Aplicaciones.
 - El teléfono, los atajos del iPhone, el asesor de Claude Desktop y el respaldo cifrado vienen incluidos
   y **apagados**: ninguno se enciende hasta que lo pidas desde la app.
 

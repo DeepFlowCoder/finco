@@ -152,6 +152,7 @@ export const CLASES_POR_RUTA = Object.freeze({
   [`POST ${RUTAS.semanaSimular}`]: "cotidiana",
   [`POST ${RUTAS.semanaGuardar}`]: "cotidiana",
   [`POST ${RUTAS.semanaDeshacerGuardar}`]: "solo-capitan",
+  [`POST ${RUTAS.semanaPreguntar}`]: "solo-mac", // lanza `claude`: gasta la cuenta y manda totales a Anthropic (§asesor-A9)
   ["GET /comentarios"]: "lectura", // retiradas: sólo redirigen al tablero
   ["GET /comentarios/nuevo"]: "lectura",
   ["GET /comentarios/simular"]: "lectura",
