@@ -78,6 +78,11 @@ test("el canary se niega a instalar desde una carpeta sin wrapper y no toca lo q
   assert.deepEqual(readdirSync(join(HOME, "Library/LaunchAgents")).filter((n) => n.endsWith(".tmp")), []);
 });
 
+test("launchd loads the canary as Standard, not Background: under Background the tests it re-runs ran out their clock limits (receipt 0489)", () => {
+  assert.equal(sh(uso, "ops/canary.sh", "instalar").status, 0);
+  assert.match(readFileSync(join(ESTADO, CANARY), "utf8"), /<key>ProcessType<\/key>\s*<string>Standard<\/string>/);
+});
+
 test("avisos: se quita desde la carpeta de trabajo y se reinstala desde la de uso con la ruta de uso", () => {
   assert.equal(sh(trabajo, "ops/avisos.sh", "instalar", "5").status, 0);
   assert.ok(plistInstalado(AVISOS).includes(trabajo));

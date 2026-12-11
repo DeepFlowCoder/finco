@@ -22,7 +22,11 @@
   <key>RunAtLoad</key>
   <false/>
 
+  <!-- Standard, not Background: the run re-executes the suites the receipts cite, and those
+       tests (and the code they test) set clock limits of 5 to 120 s. Background yields the CPU
+       to everything else: on a busy Mac the run took almost 4 h and those limits expired, with
+       red receipts every day and no broken test (receipt 0489). -->
   <key>ProcessType</key>
-  <string>Background</string>
+  <string>Standard</string>
 </dict>
 </plist>
