@@ -60,5 +60,5 @@ deshace: borrar el comentario o la rama no lo saca de la historia ni de las copi
 
 ## Qué no se acepta
 
-Datos reales de cualquier persona, dependencias de npm (el proyecto no tiene `package.json`), cambios que
+Datos reales de cualquier persona, dependencias de npm (el proyecto no tiene `package.json`; the only exception is `.github/tipos/package.json`, used only by CI for type checking), cambios que
 manden datos del hogar fuera de la Mac, y cambios que apaguen o rodeen el detector de privacidad.

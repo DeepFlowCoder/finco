@@ -1081,6 +1081,12 @@ la ausencia del periódico no es verde.
   tampoco: se cerró el 2026-09-08 re-veredictando la SPEC
   (el repo tiene remote desde el 2026-08-28 y el `⛔ requiere-remote` había dejado de ser cierto).
   Ver `receipts/0122-re-veredicto-sdd-cuatro-clausulas.md`.
+- **A test deleted on purpose is not an alarm either** (recibo 0484 (archivo privado)): if a `green` cites a test that a
+  change retired and that is listed in `scripts/lib/pruebas-retiradas.mjs`, the command reports "retirada" (neither green
+  nor red) and the other routes still run. One that is missing without being on that list, or one that exists and fails,
+  is still ALARMA.
+- **A command cited by several receipts runs once per run** (recibo 0485 (archivo privado)): the `scripts/lib` suite
+  cited by 16 receipts runs once and its exit counts for all 16. The run time before and after is in the receipt.
 - **The job runs as `ProcessType` Standard, not Background** (receipt 0489): Background yields the
   CPU to everything else and, on a busy Mac, the run took almost 4 h; the tests' clock limits
   expired and receipts came out red every day without a broken test. A plist installed earlier

@@ -1,16 +1,18 @@
 // tanda: rapida
 // Intención: FIC-173 pieza «prueba de fronteras» (aprobada por el capitán, «Iniciar el plan de las
-// tres primeras») — las capas de scripts/ y las reglas R1–R6 de fronteras.mjs, con la lista de los
+// tres primeras») — las capas de scripts/ y las reglas R1–R7 de fronteras.mjs, con la lista de los
 // 11 imports que hoy suben congelada para que sólo se achique.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CAPAS, SUBEN, capaDe, esProduccion, importsDe, juzgarFronteras } from "./fronteras.mjs";
+import { PERFILES } from "./pdf-estado.mjs";
+import { CAPAS, CARPETA_BANCOS, SUBEN, bancosDe, capaDe, esProduccion, importsDe, juzgarFronteras } from "./fronteras.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const PERFILES_BANCOS = `${CARPETA_BANCOS}perfiles.mjs`;
 
 const mod = (ruta, texto = "") => ({ ruta, texto });
 const juzgar = (archivos, extra = [], suben = []) =>
@@ -158,4 +160,34 @@ test("el árbol versionado cumple R1–R6 y SUBEN es la lista congelada de los 1
   assert.deepEqual(juzgarFronteras(archivos, rutas), []);
   assert.ok(SUBEN.length <= 11, "la lista congelada partió de 11 y sólo se achica");
   for (const s of SUBEN) assert.ok(s.motivo.length > 10, `${s.origen} → ${s.destino} sin motivo`);
+});
+
+test("R7: un banco de pdf-estado/ que importa a otro banco es rojo; sus piezas comunes y su -pie no", () => {
+  const perfiles = mod(PERFILES_BANCOS, ["bbva", "santander-debito", "santander-credito"].map((b) => `import { a } from "./${b}.mjs";`).join("\n"));
+  const pieza = (nombre, texto = "") => mod(`${CARPETA_BANCOS}${nombre}.mjs`, texto);
+  const archivos = [
+    perfiles,
+    pieza("bbva", 'import { x } from "./santander-debito.mjs";\nimport { p } from "./fechas.mjs";'),
+    pieza("santander-debito"),
+    pieza("santander-credito", 'import { p } from "./santander-credito-pie.mjs";\nimport { f } from "./fechas.mjs";'),
+    pieza("santander-credito-pie", 'import { f } from "./fechas.mjs";\nimport { d } from "./santander-debito.mjs";'),
+    pieza("fechas"),
+  ];
+  assert.deepEqual(juzgar(archivos), [
+    `R7 ${CARPETA_BANCOS}bbva.mjs:1: el banco bbva importa al banco santander-debito (${CARPETA_BANCOS}santander-debito.mjs)`,
+    `R7 ${CARPETA_BANCOS}santander-credito-pie.mjs:2: el banco santander-credito importa al banco santander-debito (${CARPETA_BANCOS}santander-debito.mjs)`,
+  ]);
+});
+
+test("R7: una carpeta de bancos sin perfiles.mjs es rojo, porque no hay de dónde sacar la lista", () => {
+  assert.deepEqual(juzgar([mod(`${CARPETA_BANCOS}bbva.mjs`)]), [
+    `R7 ${CARPETA_BANCOS}: hay bancos y no está ${PERFILES_BANCOS} (de ahí sale la lista de bancos)`,
+  ]);
+});
+
+test("perfiles.mjs importa un banco por cada clave de PERFILES, y cada uno tiene su archivo", () => {
+  const bancos = bancosDe(readFileSync(join(RAIZ, PERFILES_BANCOS), "utf8"));
+  assert.equal(bancos.length, Object.keys(PERFILES).length);
+  const archivos = readdirSync(join(RAIZ, CARPETA_BANCOS)).map((f) => f.replace(/\.mjs$/, ""));
+  for (const b of bancos) assert.ok(archivos.includes(b), `${b}.mjs existe`);
 });

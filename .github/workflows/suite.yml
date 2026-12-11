@@ -1,7 +1,7 @@
 # suite — la integración continua de finco.
 #
 # El runner no ve datos reales: data/, config/ y output/ no están en el repositorio, las fixtures
-# son sintéticas y no hay dependencias de npm (por eso no hay package.json).
+# son sintéticas y no hay dependencias de npm al correr. The only package.json is .github/tipos/, used only by the types step.
 #
 # Node va fijo en el major 26, nunca `latest`: un runner que se mueve solo convierte el verde de hoy
 # en el rojo de mañana sin que nadie toque el código. `node:sqlite` sin bandera exige Node >= 23.4.
@@ -61,6 +61,21 @@ jobs:
         env:
           NODE_NO_WARNINGS: '1'
         run: node scripts/self-audit.mjs --no-reexec --quiet
+
+      # Types (tsc) run only in CI, inside `rapidas` (a separate job would repeat checkout and setup-node), and last: they still run
+      # when tests fail, but a cancelled run does not spend minutes on them. tsc and @types/node come from
+      # the lockfile with integrity hashes; `--ignore-scripts` because nothing there needs to run on install.
+      # finco does not depend on this: the folder people use never sees it (see AGENTS.md). tsc only judges
+      # files that open with `// @ts-check` (checkJs is off); the list lives in
+      # `scripts/lib/tipos-verificados.test.mjs`.
+      - name: tipos (tsc, sólo CI)
+        if: ${{ !cancelled() }}
+        working-directory: .github/tipos
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npx --no-install tsc --version
+          npx --no-install tsc -p tsconfig.json
 
   lentas:
     name: suite lenta (procesos e HTTP) — sólo en main

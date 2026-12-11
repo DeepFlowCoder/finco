@@ -285,7 +285,8 @@ test("SONDEO · reúne con el MISMO hook, y su cruce de candidatas sigue cerrand
 // ─── por sintaxis: lo que es del ARCHIVO, no de una corrida ─────────────────────────────────
 
 test("SINTAXIS · la regla no negocia ninguna tolerancia, mira sólo ARRIBA, y el extractor le pasa la página", () => {
-  const src = readFileSync(new URL("./pdf-estado.mjs", import.meta.url), "utf8");
+  const leer = (m) => readFileSync(new URL(`./pdf-estado/${m}.mjs`, import.meta.url), "utf8");
+  const src = leer("reparaciones"), motor = leer("motor"), credito = leer("santander-credito");
   const fn = src.slice(src.indexOf("export function mitadesDeUnRenglon"), src.indexOf("// ─── SPEC-F2§B11-RAYA"));
   assert.ok(fn.length > 1000, "el corte encontró las dos funciones");
   const codigo = fn.replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -294,14 +295,14 @@ test("SINTAXIS · la regla no negocia ninguna tolerancia, mira sólo ARRIBA, y e
   assert.ok(!/filas\[i \+ 1\]/.test(codigo), "y la de abajo no se mira");
   assert.match(codigo, /if \(seLee\(ancla\)\) return null;/, "el guard de no-regresión");
   // La página viaja al hook: sus rayas son la evidencia.
-  assert.match(src, /reunirPartidas\(filas, idx, ctx, pg\)/, "el extractor le pasa la página");
+  assert.match(motor, /reunirPartidas\(filas, idx, ctx, pg\)/, "el extractor le pasa la página");
   // El juez de «ya se lee» del perfil incluye su reparación de la raya.
-  const hook = src.slice(src.indexOf("reunirPartidas(filas, i, _ctx, pagina)"), src.indexOf("reunirPartidas(filas, i, _ctx, pagina)") + 600);
+  const hook = credito.slice(credito.indexOf("reunirPartidas(filas, i, _ctx, pagina)"), credito.indexOf("reunirPartidas(filas, i, _ctx, pagina)") + 600);
   assert.match(hook, /this\.repararCierre\(fila, pagina\)/, "«ya se lee» es CON la reparación de la raya");
 });
 
 test("SINTAXIS · el CLI tiene una glosa para CADA motivo que la regla puede emitir", () => {
-  const src = readFileSync(new URL("./pdf-estado.mjs", import.meta.url), "utf8");
+  const src = readFileSync(new URL("./pdf-estado/reparaciones.mjs", import.meta.url), "utf8");
   const fn = src.slice(src.indexOf("export function mitadesDeUnRenglon"), src.indexOf("// ─── SPEC-F2§B11-RAYA"));
   const motivos = new Set([...fn.matchAll(/"([a-z]+(?:-[a-z]+)+)"/g)].map((m) => m[1]));
   for (const m of ["sin-rejilla", "fuera-de-la-rejilla", "sin-celda", "a-mas-de-media-celda", "columna-compartida", "no-se-completo", "pieza-disputada"]) {

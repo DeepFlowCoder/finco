@@ -229,3 +229,19 @@ puede arrancar de esa lectura (`--base-refuerzo`, recibo 0218). Hermanas: CF3 (m
 §B11-RAYA (`cierreSobreRaya`), §B11-PARTIDA (`reunirPiezaDeArriba`), §B11-COLUMNA
 (`relectura-columna`), §B11-FRANJA (`relectura-franja`). → recibo 0212 (archivo privado), `0218`, `0221`, `0234`,
 `0235`, `0238`.
+
+## `pdf-estado.mjs` is a FACADE: the code lives per bank in `pdf-estado/` (FIC-172)
+`scripts/lib/pdf-estado.mjs` keeps its header (LEAK RULE, FAIL-CLOSED) and re-exports BY NAME the same
+96 exports; importers do not change. **Split rule: a bank keeps what only its document reads (profile,
+row silhouettes, anchors, totals reader); what two banks or the engine use goes to a shared file, even
+if only one uses it today** (row repairs and inferred structure are mechanisms a profile switches on by
+hook). Banks: `generico`, `amex`, `bbva`, `santander-debito`, `hsbc`, `santander-credito` (+ `-pie`).
+Shared: `paginas`, `tokens`, `fechas`, `columnas`, `estructura`, `reparaciones`, `pie-comun`, `motor`,
+`totales`, `perfiles`. **No bank imports another** (rule R7 of `fronteras.mjs`; the list comes from
+`perfiles.mjs`): that is why `parseFechaBBVA`, which HSBC and Santander débito also read, lives in
+`fechas.mjs`. A TEXT test reads the file where its code ended up; the uniqueness ones (§SC-14, §AP-2b)
+read the whole family. A falsifier that sabotages text points at the file that holds it. A new bank
+file: its profile goes in its file and `perfiles.mjs` registers it. **The tests follow the same
+split**: `scripts/lib/pdf-estado-<bank>.test.mjs` (plus `-comun` and `-santander-debito-alto`), with
+the shared helpers in `tests/herramientas/pdf-estado-ayudas.mjs`; they live in `scripts/lib/`, next to
+the other tests, not inside `pdf-estado/` (production code). → recibo 0486 (archivo privado), recibo 0488 (archivo privado).

@@ -1,0 +1,125 @@
+// Recibo 0483: self-audit re-ejecuta las pruebas de las subcarpetas de `scripts/lib` y de
+// `scripts/`, y un `node --test` con varios archivos los corre TODOS. Corre el CLI real, con
+// re-ejecución, en una copia de `scripts/` sin data; las pruebas citadas son de la copia.
+// Recibo 0484: una prueba que se borró a propósito (`pruebas-retiradas.mjs`) no pone rojo.
+//
+// Correr: node --test scripts/lib/self-audit-reejecucion.test.mjs
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+const PASA = 'import { test } from "node:test";\ntest("pasa", () => {});\n';
+const FALLA = 'import { test } from "node:test";\nimport assert from "node:assert/strict";\ntest("falla", () => assert.equal(1, 2));\n';
+
+function escribir(dir, ruta, texto) {
+  mkdirSync(dirname(join(dir, ruta)), { recursive: true });
+  writeFileSync(join(dir, ruta), texto);
+}
+
+function recibo(numero, comando) {
+  return `---\nreceipt: ${numero}\nclauses: [SPEC-finanzas§self-audit]\ncode_sha: abc1234\nverifier: code\n---\n\n## green\n\n- \`${comando} => exit 0\`\n`;
+}
+
+/** Corre el CLI con re-ejecución sobre una copia de `scripts/` con estos archivos agregados. */
+function selfAuditSobre(t, archivos) {
+  const dir = mkdtempSync(join(tmpdir(), "fc-self-audit-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const sub of ["scripts", "onboarding"]) cpSync(join(ROOT, sub), join(dir, sub), { recursive: true });
+  for (const [ruta, texto] of Object.entries(archivos)) escribir(dir, ruta, texto);
+  // launchctl de mentira: el veredicto del canary cargado no depende de la Mac que corre la prueba.
+  escribir(dir, "stub/launchctl", "#!/bin/sh\nexit 1\n");
+  chmodSync(join(dir, "stub/launchctl"), 0o755);
+  const r = spawnSync(process.execPath, [join(dir, "scripts/self-audit.mjs")], {
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${join(dir, "stub")}:${process.env.PATH}` },
+  });
+  return { ...r, dir };
+}
+
+test("self-audit corre las pruebas de subcarpetas y de scripts/, y todos los archivos de un comando", (t) => {
+  const r = selfAuditSobre(t, {
+    "scripts/lib/asesor/recibo-pasa.test.mjs": PASA,
+    "scripts/recibo-pasa.test.mjs": PASA,
+    "scripts/lib/recibo-pasa.test.mjs": PASA,
+    "scripts/lib/recibo-falla.test.mjs": FALLA,
+    "receipts/9001-subcarpeta-y-raiz.md":
+      recibo("9001", "node --test scripts/lib/asesor/recibo-pasa.test.mjs scripts/recibo-pasa.test.mjs"),
+    "receipts/9002-el-segundo-falla.md":
+      recibo("9002", "node --test scripts/lib/recibo-pasa.test.mjs scripts/lib/recibo-falla.test.mjs"),
+  });
+
+  // 9001 sólo se re-ejecuta si las DOS rutas valen; 9002 sólo sale rojo si corrió el segundo archivo.
+  assert.match(r.stdout, /^ {2}9001: válido — verde=1 omitido=0$/m, r.stdout);
+  assert.match(r.stdout, /^ {2}9002: válido — verde=0 omitido=0 FALLA=1$/m, r.stdout);
+});
+
+// Recibo 0484: `huecos-app.test.mjs` la borró el recibo 0322 y está en `pruebas-retiradas.mjs`;
+// `recibo-borrada.test.mjs` nunca existió, como una prueba que se perdió sin que nadie lo decidiera.
+test("una prueba retirada a propósito no pone rojo; una existente que falla, o una que falta sin retirarse, sí", (t) => {
+  const r = selfAuditSobre(t, {
+    "scripts/lib/recibo-pasa.test.mjs": PASA,
+    "scripts/lib/recibo-falla.test.mjs": FALLA,
+    "receipts/9003-solo-retirada.md": recibo("9003", "node --test scripts/lib/huecos-app.test.mjs"),
+    "receipts/9004-retirada-y-una-que-pasa.md":
+      recibo("9004", "node --test scripts/lib/huecos-app.test.mjs scripts/lib/recibo-pasa.test.mjs"),
+    "receipts/9005-retirada-y-una-que-falla.md":
+      recibo("9005", "node --test scripts/lib/huecos-app.test.mjs scripts/lib/recibo-falla.test.mjs"),
+    "receipts/9006-falta-sin-retirarse.md": recibo("9006", "node --test scripts/lib/recibo-borrada.test.mjs"),
+  });
+
+  assert.match(r.stdout, /^ {2}9003: válido — verde=0 omitido=0 retirada=1$/m, r.stdout);
+  assert.match(r.stdout, /^ {2}9004: válido — verde=0 omitido=0 retirada=1$/m, r.stdout);
+  assert.match(r.stdout, /^ {2}9005: válido — verde=0 omitido=0 FALLA=1$/m, r.stdout);
+  assert.match(r.stdout, /^ {2}9006: válido — verde=0 omitido=0 FALLA=1$/m, r.stdout);
+  assert.match(r.stdout, /^self-audit: re-ejecución green → 0 verde, 2 rojo, 0 omitido \(forma-solo\), 2 con una prueba retirada /m, r.stdout);
+});
+
+// Recibo 0485: un comando idéntico que citan varios recibos se corre una sola vez y su exit vale
+// para cada uno. Cada script anota una línea por corrida en `<nombre>.corridas`, junto a sí mismo.
+const anotaYSale = (nombre, codigo) =>
+  `import { appendFileSync } from "node:fs";\nappendFileSync(new URL("./${nombre}.corridas", import.meta.url), "x\\n");\nprocess.exitCode = ${codigo};\n`;
+const corridas = (r, ruta) => readFileSync(join(r.dir, ruta), "utf8").split("\n").filter(Boolean).length;
+
+test("un `node --test` que citan varios recibos corre una vez; su exit vale para cada recibo", (t) => {
+  const r = selfAuditSobre(t, {
+    "scripts/lib/recibo-una-vez.test.mjs": anotaYSale("recibo-una-vez", 0),
+    "scripts/lib/recibo-falla-una-vez.test.mjs": anotaYSale("recibo-falla-una-vez", 1),
+    "receipts/9007-cita-la-que-pasa.md": recibo("9007", "node --test scripts/lib/recibo-una-vez.test.mjs"),
+    "receipts/9008-cita-la-misma.md": recibo("9008", "node --test scripts/lib/recibo-una-vez.test.mjs"),
+    // Sin la retirada se ejecuta lo mismo que en 9007: la llave es lo que corre, no el texto.
+    "receipts/9009-la-misma-y-una-retirada.md":
+      recibo("9009", "node --test scripts/lib/huecos-app.test.mjs scripts/lib/recibo-una-vez.test.mjs"),
+    "receipts/9010-cita-la-que-falla.md": recibo("9010", "node --test scripts/lib/recibo-falla-una-vez.test.mjs"),
+    "receipts/9011-cita-la-que-falla-otra-vez.md": recibo("9011", "node --test scripts/lib/recibo-falla-una-vez.test.mjs"),
+  });
+
+  assert.equal(corridas(r, "scripts/lib/recibo-una-vez.corridas"), 1, r.stdout);
+  assert.equal(corridas(r, "scripts/lib/recibo-falla-una-vez.corridas"), 1, r.stdout);
+  assert.match(r.stdout, /^ {2}9007: válido — verde=1 omitido=0$/m, r.stdout);
+  assert.match(r.stdout, /^ {2}9008: válido — verde=1 omitido=0$/m, r.stdout);
+  assert.match(r.stdout, /^ {2}9009: válido — verde=0 omitido=0 retirada=1$/m, r.stdout);
+  assert.match(r.stdout, /^ {2}9010: válido — verde=0 omitido=0 FALLA=1$/m, r.stdout);
+  assert.match(r.stdout, /^ {2}9011: válido — verde=0 omitido=0 FALLA=1$/m, r.stdout);
+});
+
+// El gate de la copia se cambia por uno que anota y sale con 1, como ante un archivo con un dato.
+test("el gate sobre un mismo archivo corre una vez, y cada recibo lo juzga contra su propio exit esperado", (t) => {
+  const r = selfAuditSobre(t, {
+    "scripts/privacy-gate.mjs": anotaYSale("privacy-gate", 1),
+    "scripts/lib/recibo-pasa.test.mjs": PASA,
+    "receipts/9012-espera-exit-1.md":
+      recibo("9012", "node scripts/privacy-gate.mjs scripts/lib/recibo-pasa.test.mjs").replace("exit 0", "exit 1"),
+    "receipts/9013-espera-exit-0.md": recibo("9013", "node scripts/privacy-gate.mjs scripts/lib/recibo-pasa.test.mjs"),
+  });
+
+  assert.equal(corridas(r, "scripts/privacy-gate.corridas"), 1, r.stdout);
+  assert.match(r.stdout, /^ {2}9012: válido — verde=1 omitido=0$/m, r.stdout);
+  assert.match(r.stdout, /^ {2}9013: válido — verde=0 omitido=0 FALLA=1$/m, r.stdout);
+});

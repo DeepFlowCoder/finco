@@ -401,7 +401,7 @@ test("BANDAS · `agruparFilas` sigue usando la MISMA tolerancia que la franja (u
   const a = [{ x: 0, x2: 1, y: 100, texto: "a" }, { x: 2, x2: 3, y: 100 + TOL_BANDA, texto: "b" }];
   assert.equal(agruparFilas(a).length, 1);
   assert.equal(agruparFilas([a[0], { ...a[1], y: 100 + TOL_BANDA + 0.01 }]).length, 2);
-  const fuente = readFileSync(new URL("./pdf-estado.mjs", import.meta.url), "utf8");
+  const fuente = readFileSync(new URL("./pdf-estado/paginas.mjs", import.meta.url), "utf8");
   assert.match(fuente, /export function agruparFilas\(palabras, tol = TOL_BANDA\)/);
 });
 

@@ -16,7 +16,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -116,7 +116,8 @@ test("§AP-2 · una fila provisional JAMÁS llega a `transaccion` ni a la lectur
 
 test("§AP-2b · el carril del CUADRE no conoce la fuente provisional (por sintaxis)", () => {
   const prohibidos = ["actividad-provisional", "leerActividadProvisional", "actividad_provisional"];
-  for (const ruta of ["scripts/ingesta-pdf.mjs", "scripts/lib/pdf-estado.mjs", "scripts/lib/aserciones.mjs", "scripts/lib/doble-lectura.mjs", "scripts/exportar-beancount.mjs"]) {
+  const familia = ["scripts/lib/pdf-estado.mjs", ...readdirSync(join(ROOT, "scripts/lib/pdf-estado")).map((f) => `scripts/lib/pdf-estado/${f}`)];
+  for (const ruta of ["scripts/ingesta-pdf.mjs", ...familia, "scripts/lib/aserciones.mjs", "scripts/lib/doble-lectura.mjs", "scripts/exportar-beancount.mjs"]) {
     const src = readFileSync(join(ROOT, ruta), "utf8");
     for (const p of prohibidos) assert.ok(!src.includes(p), `${ruta} no debe mencionar ${p}`);
   }
