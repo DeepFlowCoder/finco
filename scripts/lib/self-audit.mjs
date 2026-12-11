@@ -82,9 +82,51 @@ export function splitCmd(cmd) {
   return { comando: cmd.slice(0, idx).trim(), esperado: cmd.slice(idx + 2).trim() };
 }
 
+// Una prueba bajo `scripts/`, a cualquier profundidad. Ningún segmento empieza con punto, así que
+// `..` no saca la ruta del árbol. El comodín sólo va en el NOMBRE del archivo: `scripts/**/*.test.mjs`
+// es la suite entera, y re-ejecutarla le suma otra corrida completa a un canary que ya tarda horas
+// (medido en los recibos 0483 y 0485); esos green siguen forma-solo.
+const RUTA_DE_PRUEBA = /^scripts(?:\/[\w-][\w.-]*)*\/[\w*-][\w.*-]*\.test\.mjs$/;
+
+/**
+ * Las rutas que corre un `node --test <ruta>…`: todas las que siguen a `--test`, hasta la primera
+ * palabra que no empieza con `scripts/`. Si alguna de ellas no es una prueba aceptable devuelve
+ * `[]`: se re-ejecuta el comando entero o nada, nunca una parte presentada como el todo.
+ * Un comodín se devuelve tal cual; expandirlo es del CLI, que conoce el árbol.
+ * @returns {string[]}
+ */
+export function archivosDeTest(comando) {
+  const m = /\bnode --test\s+(.+)$/s.exec(comando);
+  if (!m) return [];
+  const rutas = [];
+  for (const palabra of m[1].split(/\s+/)) {
+    if (!palabra.startsWith("scripts/")) break;
+    if (!RUTA_DE_PRUEBA.test(palabra)) return [];
+    rutas.push(palabra);
+  }
+  return rutas;
+}
+
+/**
+ * Reparte las rutas de un `node --test`, cada una con los archivos que casó en el árbol
+ * (`[ruta, archivos]`): las que casaron se corren; la que no casó nada y está en `retiradas`
+ * (`pruebas-retiradas.mjs`) se aparta; la que no casó nada y no está, falta.
+ * @returns {{correr:string[], retiradas:string[], faltan:string[]}}
+ */
+export function repartirPruebas(encontradas, retiradas) {
+  const lista = new Set(retiradas);
+  const reparto = { correr: [], retiradas: [], faltan: [] };
+  for (const [ruta, archivos] of encontradas) {
+    if (archivos.length > 0) reparto.correr.push(...archivos);
+    else if (lista.has(ruta)) reparto.retiradas.push(ruta);
+    else reparto.faltan.push(ruta);
+  }
+  return reparto;
+}
+
 /**
  * Clasifica el COMANDO (parte izquierda de `=>`) por re-ejecutabilidad:
- *  - 'reejecutable-test'      → `node --test scripts/lib/…test.mjs` (o glob)
+ *  - 'reejecutable-test'      → `node --test scripts/…test.mjs …` (ver `archivosDeTest`)
  *  - 'reejecutable-gate-file' → `node scripts/privacy-gate.mjs <archivo trackeado>`
  *  - 'forma-solo'             → demos con $vars/mktemp/SCRATCH/--staged/<placeholder>/pipes/git
  * Conservador: ante duda, 'forma-solo' (no se ejecuta nada dudoso).
@@ -93,7 +135,7 @@ export function classifyCommand(comando) {
   if (/\$\w|\$\{|mktemp|SCRATCH|--staged|<[^>]*>|\|\s|(?:^|\s)(?:printf|echo|git)\s/.test(comando)) {
     return "forma-solo";
   }
-  if (/\bnode --test\s+scripts\/lib\/[\w.*-]+\.test\.mjs\b/.test(comando)) return "reejecutable-test";
+  if (archivosDeTest(comando).length > 0) return "reejecutable-test";
   if (/\bnode\s+scripts\/privacy-gate\.mjs\s+[\w./-]+/.test(comando)) return "reejecutable-gate-file";
   return "forma-solo";
 }
@@ -141,9 +183,12 @@ export function aplicarHerencia(resultados, heredados, { completo = true } = {})
   return { resultados: salida, ok: sobrantes.length === 0 && ausentes.length === 0, heredados: n, sobrantes, ausentes };
 }
 
-/** Agrega resultados por-recibo a totales. Un heredado no es válido ni inválido. */
+/**
+ * Agrega resultados por-recibo a totales. Un heredado no es válido ni inválido; un comando
+ * «retirada» citó una prueba de `pruebas-retiradas.mjs` y no es verde ni rojo.
+ */
 export function summarize(resultados) {
-  const s = { total: resultados.length, validos: 0, invalidos: 0, heredados: 0, reejec_pass: 0, reejec_fail: 0, reejec_omitido: 0 };
+  const s = { total: resultados.length, validos: 0, invalidos: 0, heredados: 0, reejec_pass: 0, reejec_fail: 0, reejec_retirada: 0, reejec_omitido: 0 };
   for (const r of resultados) {
     if (r.valido) s.validos++;
     else if (r.heredado) s.heredados++;
@@ -151,6 +196,7 @@ export function summarize(resultados) {
     for (const c of r.comandos || []) {
       if (c.resultado === "pass") s.reejec_pass++;
       else if (c.resultado === "fail") s.reejec_fail++;
+      else if (c.resultado === "retirada") s.reejec_retirada++;
       else s.reejec_omitido++;
     }
   }

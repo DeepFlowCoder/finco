@@ -1,9 +1,9 @@
+// @ts-check
 // ledger — sink SQLite del ledger normalizado (SPEC-finanzas§ingesta).
 //
-// Motor: `node:sqlite` (built-in de Node, zero-dep, offline). Emite un
-// ExperimentalWarning benigno. Decisión de diseño (receipts/0004): built-in por
-// encima de `better-sqlite3` (npm + build nativo + node_modules) — cero red, cero
-// dependencia; se revisa si la API churnea.
+// Motor: `node:sqlite` (built-in de Node, zero-dep, offline). Emite un ExperimentalWarning
+// benigno. Decisión de diseño (receipts/0004): built-in por encima de `better-sqlite3` (npm +
+// build nativo + node_modules) — cero red, cero dependencia; se revisa si la API churnea.
 //
 // El archivo `ledger.sqlite` vive en `data/base_datos/` (gitignored, clase
 // raw-data): contiene descripciones y montos → NUNCA se trackea. El DDL y las
@@ -59,11 +59,11 @@ export function abrirLedgerLectura(path) {
   if (path !== ":memory:") {
     exigirLibroDelArbol(path, "abrirLedgerLectura");
     if (!existsSync(path)) {
-      const e = new Error(
+      const e = /** @type {Error & {codigo?: string}} */ (new Error(
         `abrirLedgerLectura: RECHAZADO — [ledger-ausente] no hay ledger en ${path}.` +
           ` Un comando de lectura no crea el libro: corre el comando de escritura que lo produce` +
           ` (p. ej. 'node scripts/onboarding-modelo.mjs' o la ingesta de un estado).`,
-      );
+      ));
       e.codigo = "ledger-ausente";
       throw e;
     }
@@ -177,7 +177,7 @@ export function migrate(db, migrationsDir) {
  * distingan del UNIQUE de dedup y lo traduzcan a su mensaje con --descongelar.
  */
 function errCongelado(institucion, periodo) {
-  const e = new Error(`[mes-congelado] ${institucion} ${periodo}`);
+  const e = /** @type {Error & {codigo?: string, institucion?: string, periodo?: string}} */ (new Error(`[mes-congelado] ${institucion} ${periodo}`));
   e.codigo = "mes-congelado";
   e.institucion = institucion;
   e.periodo = periodo;
@@ -578,7 +578,7 @@ export function insertTerminaciones(db, estadoId, terminaciones = [], fuente = "
  * ya estaba. Devuelve cuántas filas NUEVAS escribió; 0 sobre un libro sin la tabla. NO toca
  * `transaccion`.
  */
-export function insertDetallesDeTransferencia(db, estadoId, detalles = [], { fuente, lectura } = {}) {
+export function insertDetallesDeTransferencia(db, estadoId, detalles = [], { fuente, lectura } = /** @type {{fuente?: string, lectura?: string}} */ ({})) {
   if (!tablaExiste(db, "transferencia_detalle")) return 0;
   const stmt = db.prepare(
     // ON CONFLICT y NO `OR IGNORE`: éste también se traga una violación del CHECK, y un número de
@@ -890,7 +890,7 @@ export function leerMetasModelo(db) {
     etiqueta: m.etiqueta ?? null, descripcion: m.descripcion ?? null,
     target_centavos: m.target_centavos ?? null, deadline: m.deadline ?? null,
     orden: m.orden ?? null, depende_de: m.depende_de ?? null, estado: m.estado ?? null, cuenta: m.cuenta ?? null,
-  })).sort((a, b) => (a.orden == null) - (b.orden == null) || (a.orden ?? 0) - (b.orden ?? 0)
+  })).sort((a, b) => Number(a.orden == null) - Number(b.orden == null) || (a.orden ?? 0) - (b.orden ?? 0)
     || String(a.etiqueta).localeCompare(String(b.etiqueta)));
 }
 
@@ -1149,7 +1149,7 @@ export function totalEntidadesDB(db) {
  * proyección NUEVA y ABORTA si materializar borraría datos en silencio (proyección vacía sobre
  * modelo poblado, caída ≥ umbral, o slots no-mapeados) — salvo `force`. Devuelve el veredicto sin
  * tocar la base cuando aborta. LEAK-SAFE: conteos + motivos, nunca valores.
- * @returns {{ok:boolean, motivo:(string|null), actual:number, nuevo:number, noMapeados:string[], counts?:Object}}
+ * @returns {{ok:boolean, motivo:(string|null), alarma?:boolean, actual:number, nuevo:number, noMapeados:string[], vaciamientos:object[], counts?:Object}}
  */
 export function materializarConGuarda(db, proy, proyectadoDesde, opts = {}) {
   const actual = totalEntidadesDB(db);

@@ -1,0 +1,10 @@
+{
+  "name": "finco-tipos-ci",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Sólo para el CI: verificación de tipos con tsc. finco no depende de esto al correr.",
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2"
+  }
+}

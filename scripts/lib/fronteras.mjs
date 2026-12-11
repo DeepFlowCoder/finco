@@ -5,7 +5,7 @@
 //   entrada  (scripts/*.mjs)                                   los comandos
 //   pantalla (lib/app-local/**, hogar-receptor, hogar-pantalla, rutas-hogar)   la app y --hogar
 //   acciones (lib/acciones/**)                                  {ver, simular, aplicar}
-//   dominio  (lib/*.mjs, lib/asesor/**, acciones/json-privado)  jueces puros y su disco
+//   dominio  (lib/*.mjs, lib/asesor/**, lib/pdf-estado/**, acciones/json-privado)  jueces puros y su disco
 // `acciones/json-privado.mjs` es dominio: es «la ÚNICA escritura de los archivos del capitán» y
 // lo usan módulos de dominio; los tres módulos de --hogar son pantalla porque sirven la app al
 // teléfono e importan su despacho por diseño.
@@ -18,6 +18,8 @@
 //   R4 sólo `node:` y rutas relativas que existen en lo rastreado (cero paquetes npm).
 //   R5 un import dinámico no literal en producción falla cerrado, salvo ARNES_EXENTO.
 //   R6 toda carpeta bajo scripts/lib está en el mapa, y todo módulo de producción tiene capa.
+//   R7 en CARPETA_BANCOS un banco no importa a otro banco; la lista de bancos sale del import de
+//      `perfiles.mjs` (el registro PERFILES), no se teclea.
 import { posix } from "node:path";
 import { ARNES_EXENTO } from "./onboarding-privacy.mjs";
 
@@ -29,7 +31,11 @@ export const CARPETAS = {
   "scripts/lib/app-local/": "pantalla",
   "scripts/lib/acciones/": "acciones",
   "scripts/lib/asesor/": "dominio",
+  "scripts/lib/pdf-estado/": "dominio",
 };
+/** La carpeta de bancos (R7): cada banco es un archivo `<banco>.mjs` o `<banco>-*.mjs`. */
+export const CARPETA_BANCOS = "scripts/lib/pdf-estado/";
+const PERFILES_BANCOS = `${CARPETA_BANCOS}perfiles.mjs`;
 const SUELTOS_DE_PANTALLA = new Set([
   "scripts/lib/hogar-receptor.mjs", "scripts/lib/hogar-pantalla.mjs", "scripts/lib/rutas-hogar.mjs",
 ]);
@@ -191,6 +197,19 @@ export function importsDe(texto) {
   return salida;
 }
 
+/** Los bancos que enciende un `perfiles.mjs`: un import relativo por banco, sin la ruta ni `.mjs`. */
+export function bancosDe(textoPerfiles) {
+  return importsDe(textoPerfiles)
+    .map((i) => i.especificador)
+    .filter((e) => e !== null && /^\.\/[^/]+\.mjs$/.test(e))
+    .map((e) => e.slice(2, -".mjs".length));
+}
+
+/** El banco de un nombre de archivo: el nombre exacto o su prefijo más largo (`santander-credito-pie` es de `santander-credito`). */
+function bancoDe(nombre, bancos) {
+  return bancos.filter((b) => nombre === b || nombre.startsWith(`${b}-`)).sort((a, b) => b.length - a.length)[0];
+}
+
 // ── El grafo y el juicio ────────────────────────────────────────────────────────────────────────
 
 /** La ruta del repo a la que apunta un especificador relativo de `origen`. */
@@ -229,6 +248,28 @@ function ciclos(aristas) {
   return salida;
 }
 
+/** R7: un banco de CARPETA_BANCOS no importa a otro banco. */
+function bancos(archivos) {
+  const enBancos = archivos.filter((a) => a.ruta.startsWith(CARPETA_BANCOS));
+  if (enBancos.length === 0) return [];
+  const perfiles = archivos.find((a) => a.ruta === PERFILES_BANCOS);
+  if (!perfiles) return [`R7 ${CARPETA_BANCOS}: hay bancos y no está ${PERFILES_BANCOS} (de ahí sale la lista de bancos)`];
+  const lista = bancosDe(perfiles.texto);
+  const fallas = [];
+  for (const { ruta, texto } of enBancos) {
+    const propio = bancoDe(ruta.slice(CARPETA_BANCOS.length, -".mjs".length), lista);
+    if (!propio) continue;
+    for (const { especificador, linea } of importsDe(texto)) {
+      if (especificador === null || !/^\.{1,2}\//.test(especificador)) continue;
+      const destino = resolver(ruta, especificador);
+      if (!destino.startsWith(CARPETA_BANCOS) || destino.slice(CARPETA_BANCOS.length).includes("/")) continue;
+      const otro = bancoDe(destino.slice(CARPETA_BANCOS.length, -".mjs".length), lista);
+      if (otro && otro !== propio) fallas.push(`R7 ${ruta}:${linea}: el banco ${propio} importa al banco ${otro} (${destino})`);
+    }
+  }
+  return fallas;
+}
+
 /**
  * Juzga el árbol. Devuelve las violaciones, una por línea, cada una con regla y archivo.
  * @param {{ruta:string, texto:string}[]} archivos  los módulos de producción, con su texto
@@ -245,6 +286,8 @@ export function juzgarFronteras(archivos, rutas, suben = SUBEN, exentos = ARNES_
   for (const r of rutas.filter((x) => esProduccion(x) && !x.startsWith("scripts/lib/"))) {
     if (capaDe(r) === null) fallas.push(`R6 ${r}: ninguna capa del mapa lo nombra (carpeta nueva bajo scripts/: agrégala a CARPETAS)`);
   }
+
+  fallas.push(...bancos(archivos));
 
   for (const { ruta, texto } of archivos) {
     const capa = capaDe(ruta);

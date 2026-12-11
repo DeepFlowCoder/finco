@@ -23,3 +23,15 @@ usa, y que el repositorio de donde salió queda archivado y privado.
 3. **Lo medido sobre datos reales no se versiona.** Se anota en la Mac de quien lo mide, en una carpeta que
    git ignora; ni un archivo rastreado, ni un recibo, ni un PR, ni un commit lo llevan. El pre-push y el
    check `pr-texto` son el piso mecánico.
+
+## FC-Entry 085 — corrects the archived receipt range given by FC-Entry 084
+
+**Corrects:** FC-Entry 084, which is not edited (the canon is append-only). After bringing to finco what
+the origin repository merged after the export, one fact of 084 stopped being true and one needs a clarification.
+
+1. **The archived receipts run from `0001` to `0488`, not to `0482`.** `receipts/registro/INICIO` goes from
+   `0482` to `0488`, so the first receipt here is the one after `0488`.
+2. **Clarification, not a correction:** 084 is right that entries `001` to `083` are the private archive. The
+   archived `FC-Entry 083` is the one for tsc only in CI (FIC-177); the "public home" entry that existed only on an
+   unmerged branch of the origin repository does not count as `083`. Numbering here continues with `084`, this
+   `085` and later ones.

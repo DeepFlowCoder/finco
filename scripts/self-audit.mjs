@@ -2,21 +2,24 @@
 // self-audit — CLI del harness de auto-auditoría (SPEC-finanzas§self-audit).
 //
 // Valida los recibos de `receipts/` y corre el canary del gate. Re-ejecuta SOLO los
-// comandos `green` deterministas (test suites + gate sobre archivos trackeados); los
+// comandos `green` deterministas (test suites + gate sobre archivos trackeados), cada
+// comando idéntico una sola vez por corrida aunque lo citen varios recibos; los
 // demos con $vars/mktemp/SCRATCH/placeholders se validan por forma (omitido, no pass
-// falso). Reporte LEAK-SAFE. Exit 0 = todo verde; 1 = recibo INVALID / green rojo /
-// canary roto; 2 = uso.
+// falso). Un comando que cita una prueba borrada a propósito sale «retirada», ni verde
+// ni rojo (`lib/pruebas-retiradas.mjs`). Reporte LEAK-SAFE. Exit 0 = todo verde;
+// 1 = recibo INVALID / green rojo / canary roto; 2 = uso.
 //
 // Uso:
 //   node scripts/self-audit.mjs [--no-reexec] [--receipt <archivo>]
 
-import { readFileSync, readdirSync, existsSync, statSync, rmSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, statSync, rmSync, globSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { dirname, join, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { parseReceipt, classifyReceipt, aplicarHerencia, splitCmd, classifyCommand, summarize, runCanary, runCanaryNoRed } from "./lib/self-audit.mjs";
+import { parseReceipt, classifyReceipt, aplicarHerencia, splitCmd, classifyCommand, archivosDeTest, repartirPruebas, summarize, runCanary, runCanaryNoRed } from "./lib/self-audit.mjs";
 import { TODOS_LOS_HEREDADOS } from "./lib/recibos-heredados.mjs";
+import { PRUEBAS_RETIRADAS } from "./lib/pruebas-retiradas.mjs";
 import { intake } from "./lib/onboarding-intake.mjs";
 import { auditarArchivos } from "./lib/onboarding-privacy.mjs";
 import { auditarVeredictos, recibosPorClausula, hayRemote, hayCI, SPECS_AUDITADAS } from "./lib/sdd-veredicto.mjs";
@@ -40,6 +43,12 @@ import { auditarVersiones } from "./lib/version-disco.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
 const require = createRequire(import.meta.url);
+
+// Lanzado desde `node --test` (la prueba punta a punta de este CLI), el hijo heredaría
+// NODE_TEST_CONTEXT y correría como subproceso de ese runner, que sale con exit 0 aunque una
+// prueba falle: un verde falso.
+const ENTORNO_DE_PRUEBAS = { ...process.env, NODE_NO_WARNINGS: "1" };
+delete ENTORNO_DE_PRUEBAS.NODE_TEST_CONTEXT;
 
 // LISTA BLANCA de banderas. Este parser ya rechazaba lo desconocido; la lista lo dice en
 // voz alta y deja que el rechazo NOMBRE las válidas, igual que el resto de los CLI.
@@ -75,40 +84,46 @@ function listarRecibos() {
   return readdirSync(dir).filter((f) => /^\d{4}-.*\.md$/.test(f)).sort().map((f) => join(dir, f));
 }
 
-// Re-ejecuta un comando determinista. Devuelve 'pass' | 'fail' | 'omitido'.
+// El exit de cada `node <args>` ya corrido en esta corrida. Varios recibos citan el mismo comando
+// (la suite entera de `scripts/lib`, 16 veces) y correrlo de nuevo no dice nada que la primera
+// corrida no dijera: es lo que llevaba el canary a pasar de 9 horas (recibo 0485). La llave es lo
+// que se ejecuta, ya expandido y sin las retiradas, no el texto del recibo; se guarda el exit y no
+// el veredicto, porque cada recibo lo juzga contra su propio esperado.
+const exitPorComando = new Map();
+function exitDe(args, env) {
+  const llave = JSON.stringify(args);
+  if (!exitPorComando.has(llave)) {
+    let status = 0;
+    try { execFileSync("node", args, { cwd: ROOT, stdio: "ignore", env }); }
+    catch (e) { status = e.status; } // null si no arrancó o lo mató una señal: nunca es un esperado
+    exitPorComando.set(llave, status);
+  }
+  return exitPorComando.get(llave);
+}
+
+// Re-ejecuta un comando determinista. Devuelve 'pass' | 'fail' | 'retirada' | 'omitido'.
 function reejecutar(comando, esperado) {
   const clase = classifyCommand(comando);
-  try {
-    if (clase === "reejecutable-test") {
-      const m = /--test\s+(\S+)/.exec(comando);
-      if (!m) return "omitido";
-      let files;
-      if (m[1].includes("*")) {
-        files = readdirSync(join(ROOT, "scripts", "lib")).filter((f) => f.endsWith(".test.mjs")).map((f) => join("scripts", "lib", f));
-      } else {
-        files = [m[1]];
-      }
-      execFileSync("node", ["--test", ...files], { cwd: ROOT, stdio: "ignore", env: { ...process.env, NODE_NO_WARNINGS: "1" } });
-      return "pass"; // exit 0
-    }
-    if (clase === "reejecutable-gate-file") {
-      const m = /privacy-gate\.mjs\s+(\S+)/.exec(comando);
-      if (!m || !existsSync(join(ROOT, m[1]))) return "omitido";
-      const expExit = /exit\s+(\d+)/.exec(esperado);
-      const want = expExit ? Number(expExit[1]) : 0;
-      execFileSync("node", ["scripts/privacy-gate.mjs", m[1]], { cwd: ROOT, stdio: "ignore" });
-      return want === 0 ? "pass" : "fail"; // no lanzó → exit 0
-    }
-    return "omitido"; // forma-solo
-  } catch (e) {
-    // execFileSync lanza si exit != 0
-    if (clase === "reejecutable-gate-file") {
-      const expExit = /exit\s+(\d+)/.exec(esperado);
-      const want = expExit ? Number(expExit[1]) : 0;
-      return e.status === want ? "pass" : "fail";
-    }
-    return "fail";
+  if (clase === "reejecutable-test") {
+    // El comodín se expande aquí y no en `node --test`: a un patrón que no casa nada le da exit 0
+    // sin correr una prueba. Una ruta que ya no existe tampoco casa nada y sale rojo, el mismo
+    // veredicto que da `node --test` a un archivo que no encuentra, salvo que se haya retirado a
+    // propósito: entonces se corren las demás y el comando no puede salir verde, porque la
+    // prueba retirada era parte de lo que el recibo afirmó.
+    const reparto = repartirPruebas(archivosDeTest(comando).map((ruta) => [ruta, globSync(ruta, { cwd: ROOT })]), PRUEBAS_RETIRADAS);
+    if (reparto.faltan.length > 0) return "fail";
+    if (reparto.correr.length === 0) return "retirada";
+    if (exitDe(["--test", ...reparto.correr], ENTORNO_DE_PRUEBAS) !== 0) return "fail";
+    return reparto.retiradas.length > 0 ? "retirada" : "pass";
   }
+  if (clase === "reejecutable-gate-file") {
+    const m = /privacy-gate\.mjs\s+(\S+)/.exec(comando);
+    if (!m || !existsSync(join(ROOT, m[1]))) return "omitido";
+    const expExit = /exit\s+(\d+)/.exec(esperado);
+    const want = expExit ? Number(expExit[1]) : 0;
+    return exitDe(["scripts/privacy-gate.mjs", m[1]], process.env) === want ? "pass" : "fail";
+  }
+  return "omitido"; // forma-solo
 }
 
 const args = parseArgs(process.argv.slice(2));
@@ -378,7 +393,7 @@ for (const r of resultados) {
   const problema = !r.valido || rc.fail;
   if (quiet && !problema) continue; // en quiet solo se listan los problemáticos
   const det = r.valido
-    ? `verde=${rc.pass || 0} omitido=${rc.omitido || 0}${rc.fail ? ` FALLA=${rc.fail}` : ""}`
+    ? `verde=${rc.pass || 0} omitido=${rc.omitido || 0}${rc.retirada ? ` retirada=${rc.retirada}` : ""}${rc.fail ? ` FALLA=${rc.fail}` : ""}`
     : `INVALID [${r.motivos.join(",")}]`;
   console.log(`  ${r.recibo}: ${r.valido ? "válido" : "INVALID"} — ${det}`);
 }
@@ -389,7 +404,8 @@ console.log(
     `${herencia.ausentes.length ? `; sin recibo: ${herencia.ausentes.join(", ")}` : ""})`}`,
 );
 console.log(
-  `self-audit: re-ejecución green → ${resumen.reejec_pass} verde, ${resumen.reejec_fail} rojo, ${resumen.reejec_omitido} omitido (forma-solo)`,
+  `self-audit: re-ejecución green → ${resumen.reejec_pass} verde, ${resumen.reejec_fail} rojo, ${resumen.reejec_omitido} omitido (forma-solo)` +
+    `${resumen.reejec_retirada ? `, ${resumen.reejec_retirada} con una prueba retirada (no cuentan como verificados)` : ""}`,
 );
 console.log(
   `self-audit: canary del gate → ${canary.pass ? "OK" : "ALARMA"} ` +

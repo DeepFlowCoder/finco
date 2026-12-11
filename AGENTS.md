@@ -101,7 +101,7 @@ Detalle: docs/agentes/ingesta-y-estados.md (12 secciones).
 
 ### Lectores de PDF y OCR
 
-Detalle: docs/agentes/lectores-pdf.md (35 secciones).
+Detalle: docs/agentes/lectores-pdf.md (36 secciones).
 
 - `santander-débito`: el importe que el OCR PARTIÓ se RECOMPONE (§SD1)
 - LAS FILAS NO SON DE ALTO UNIFORME
@@ -138,6 +138,7 @@ Detalle: docs/agentes/lectores-pdf.md (35 secciones).
 - Perfil amex / Amex2 (§B3b)
 - Aprender un LECTOR sin mirar un valor, y el ⊘ SIN ANCLA
 - El refuerzo Vision 600 del DETALLE: segunda lectura sólo bajo rechazo y con dos jueces
+- `pdf-estado.mjs` is a FACADE: the code lives per bank in `pdf-estado/` (FIC-172)
 
 ## El número de recibo se ACUÑA, no se teclea
 **Nunca elijas `NNNN` mirando el último archivo de `main`: corré `node scripts/recibo.mjs nuevo
@@ -191,7 +192,10 @@ expresión**: sólo con una medida por archivo < 1 s en Linux (recibo 0464); ah�
 `tope-lineas.test.mjs`, para que el PR atrape lo que antes sólo atrapaba main. **Un tag `v*` sólo sale
 de un commit con la `suite` de main verde**: `node scripts/etiquetar.mjs crear vX.Y` lo comprueba y
 el job `verde-de-main` lo repite sobre el tag. SIN filtro de `paths:` (un check filtrado no corre y se lee como verde). Node
-major FIJO (`26`, jamás `latest`). NO hay `package.json` (cero dependencias npm). El runner NUNCA ve
+major FIJO (`26`, jamás `latest`). NO hay `package.json` en la raíz (cero dependencias npm al correr). The ONLY exception is
+`.github/tipos/` (FIC-173): `typescript` and `@types/node` pinned with integrity hashes, used only by the "tipos (tsc,
+sólo CI)" step of `rapidas`; it is not installed on the Mac and does not enter `finco.dmg`. tsc only judges files that open with
+`// @ts-check`: the list is `VERIFICADOS` in `tipos-verificados.test.mjs`, with no directive that turns it off. El runner NUNCA ve
 datos reales (data/ gitignored, fixtures sintéticas). El gate corre en el PR; forward-only vía
 `git reset --soft`. **Un recibo cita la corrida por COMMIT, jamás por su ID** (11 dígitos = forma de
 `account`, el gate lo bloquea). **Una migración nueva se numera con
@@ -204,6 +208,7 @@ capitán. **El guard contra el silencio vive en `self-audit`** (`canary cargado 
 `ops/canary.sh`, `ops/README.md`. **`self-audit --no-reexec` es la puerta del instalador y corre en el
 CI**: el `green` cita `comando => resultado` DENTRO de un mismo par de backticks («`cmd` => …» sale INVALID);
 los viejos en prosa o con la flecha fuera viven en las listas CERRADAS de `recibos-heredados.mjs`, que sólo se achican (0386, 0482).
+**Deleting a test that a `green` cites** requires listing it in `lib/pruebas-retiradas.mjs` in the same PR (recibo 0484 (archivo privado)): without the entry, the daily canary run raises ALARMA, and no PR check catches it.
 ## Un `⛔` de SPEC-SDD es una afirmación sobre el mundo, y CADUCA
 Todo veredicto de spec es una aserción verificable; el `⛔` se DERIVA (`self-audit` +
 `sdd-veredicto.test.mjs`) sobre las 12 specs de `SPECS_AUDITADAS` (`sdd-veredicto.mjs`, la única lista;
@@ -242,7 +247,7 @@ entradas. El despacho de la app local se parte por pantalla: `app-local/app.mjs`
 exporta su `RUTEO_X`; una pantalla nueva es una tabla nueva en su archivo. → recibo 0435 (archivo privado).
 ## Las FRONTERAS entre capas viven en `scripts/lib/fronteras.mjs`, y la lista de lo que sube sólo se achica
 Entrada → pantalla → acciones → dominio (SPEC-app-local§2): un import sólo baja; sin ciclos, sin paquetes npm,
-producción no importa pruebas y una carpeta nueva bajo `scripts/lib` entra al mapa (R1–R6). `fronteras.test.mjs` lo
+producción no importa pruebas y una carpeta nueva bajo `scripts/lib` entra al mapa (R1–R7). `fronteras.test.mjs` lo
 juzga sobre `git ls-files`; los imports que hoy suben están congelados en `SUBEN` con su motivo y una entrada vencida
 es rojo. No muevas un módulo para callarla: arreglá el import y quitá su línea. → recibo 0481 (archivo privado).
 ## This is the public home: what leaves is judged BEFORE it leaves, and publishing cannot be undone
