@@ -6,7 +6,8 @@
 # Node oficial, pdftotext/pdftoppm/pdfinfo, tesseract con español y el lector de Vision ya compilado, más
 # el código de finco (sólo lo que lista scripts/lib/instalador-lista.mjs: sin pruebas, recibos, specs ni
 # herramientas de desarrollo). Firmada ad hoc; sin notarizar, así que la primera vez pide «Abrir de todos
-# modos» (instalador/LEEME.md).
+# modos» (instalador/LEEME.md). Lleva en Resources/licencias el texto de licencia de cada componente de
+# terceros y AVISOS.txt con la dirección de su código fuente (empaquetar-licencias.mjs); sin ellos se niega.
 #
 # El programa NO toca data/, config/ ni output/: sólo lee archivos que git sigue (`git ls-files`).
 #
@@ -58,17 +59,29 @@ read -r NODE_VERSION NODE_BIN < <(node ops/dev/descargar-node.mjs --chip "$NODE_
 cp "$NODE_BIN" "$RES/bin/node"
 
 # ── poppler, tesseract y sus bibliotecas ───────────────────────────────────────────────
-for p in pdftotext pdftoppm pdfinfo tesseract; do cp "$(readlink -f "$ORIGEN/bin/$p")" "$RES/bin/$p"; done
+# copias.txt anota de qué archivo real de Homebrew sale cada copia: de ahí salen sus licencias.
+COPIAS="$TMP/copias.txt"
+for p in pdftotext pdftoppm pdfinfo tesseract; do
+  real="$(readlink -f "$ORIGEN/bin/$p")"; cp "$real" "$RES/bin/$p"; printf 'bin/%s\t%s\n' "$p" "$real" >> "$COPIAS"
+done
 # El lector de Vision, compilado desde el MISMO fuente que usa el código (scripts/lib/vision-ocr.swift).
 swiftc -O -target "$CHIP-apple-macos12.0" scripts/lib/vision-ocr.swift -o "$RES/bin/vision-ocr"
 cp instalador/git.sh "$RES/bin/git"
 chmod 755 "$RES"/bin/*
-node ops/dev/empaquetar-dylibs.mjs --origen "$ORIGEN" --bin "$RES/bin" --lib "$RES/lib" --chip "$CHIP"
+node ops/dev/empaquetar-dylibs.mjs --origen "$ORIGEN" --bin "$RES/bin" --lib "$RES/lib" --chip "$CHIP" --copias "$COPIAS"
 # tesseract con español: el mismo tessdata que lee el desarrollo (spa + eng + osd y las configs, entre
 # ellas `tsv`, que el lector pide).
 TESS="$ORIGEN/share/tessdata"
-for t in spa eng osd; do cp -L "$TESS/$t.traineddata" "$RES/tessdata/"; done
+for t in spa eng osd; do
+  real="$(readlink -f "$TESS/$t.traineddata")"; cp "$real" "$RES/tessdata/"; printf 'tessdata/%s\t%s\n' "$t.traineddata" "$real" >> "$COPIAS"
+done
+# configs/ y tessconfigs/ son carpetas de enlaces, uno por archivo: cada archivo se anota con su keg.
 cp -RL "$TESS/configs" "$TESS/tessconfigs" "$RES/tessdata/"
+(cd "$TESS" && find -L configs tessconfigs -type f) | while read -r f; do
+  printf 'tessdata/%s\t%s\n' "$f" "$(readlink -f "$TESS/$f")" >> "$COPIAS"
+done
+node ops/dev/empaquetar-licencias.mjs --origen "$ORIGEN" --copias "$COPIAS" --node "$(dirname "$(dirname "$NODE_BIN")")" \
+  --version "$VERSION" --chip "$CHIP" --salida "$RES/licencias"
 
 # ── el código de finco ──────────────────────────────────────────────────────────────────
 node scripts/lib/instalador-lista.mjs > "$TMP/lista.txt"

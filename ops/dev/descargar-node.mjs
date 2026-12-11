@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // descargar-node — trae el Node oficial de nodejs.org que lleva finco.app, comprueba su SHA256 contra el
-// SHASUMS256.txt del mismo sitio y deja sólo `bin/node` en --destino. Imprime «<versión> <ruta>».
+// SHASUMS256.txt del mismo sitio y deja sólo `bin/node` y su `LICENSE` en --destino. Imprime «<versión> <ruta>».
 // Es un .mjs y no un `curl` en el guion porque ningún guion de ops/ trae un cliente de red.
 //
 // Uso: node ops/dev/descargar-node.mjs --chip arm64|x64 --destino <carpeta> [--version 26.x.y]
@@ -27,5 +27,5 @@ const bytes = Buffer.from(await (await texto(`https://nodejs.org/dist/v${version
 if (!esperada || createHash("sha256").update(bytes).digest("hex") !== esperada) throw new Error(`la suma de ${tgz} no coincide`);
 mkdirSync(o.destino, { recursive: true });
 writeFileSync(join(o.destino, tgz), bytes);
-execFileSync("tar", ["-xzf", join(o.destino, tgz), "-C", o.destino, `node-v${version}-darwin-${o.chip}/bin/node`]);
+execFileSync("tar", ["-xzf", join(o.destino, tgz), "-C", o.destino, ...["bin/node", "LICENSE"].map((f) => `node-v${version}-darwin-${o.chip}/${f}`)]);
 console.log(`${version} ${join(o.destino, `node-v${version}-darwin-${o.chip}`, "bin", "node")}`);

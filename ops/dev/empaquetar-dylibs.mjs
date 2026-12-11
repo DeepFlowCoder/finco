@@ -4,15 +4,16 @@
 // referencias a rutas relativas al paquete y las vuelve a firmar ad hoc (cambiar una referencia invalida
 // la firma, y en Apple Silicon un binario con firma inválida no arranca).
 //
-// Uso: node ops/dev/empaquetar-dylibs.mjs --origen <prefijo de Homebrew> --bin <carpeta> --lib <carpeta> [--chip arm64|x86_64]
+// Uso: node ops/dev/empaquetar-dylibs.mjs --origen <prefijo de Homebrew> --bin <carpeta> --lib <carpeta> [--chip arm64|x86_64] [--copias <archivo>]
 // La carpeta --bin ya trae los programas copiados; --lib se crea. Sale 1 y dice qué falta si una
 // dependencia no se puede resolver, y también si el programa o la biblioteca no es del chip pedido.
+// --copias añade «lib/<nombre>\t<ruta real>» por biblioteca: empaquetar-licencias sabe así de qué keg salió.
 import { execFileSync } from "node:child_process";
-import { copyFileSync, chmodSync, existsSync, mkdirSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { appendFileSync, copyFileSync, chmodSync, existsSync, mkdirSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
 
-const { values: o } = parseArgs({ options: { origen: { type: "string" }, bin: { type: "string" }, lib: { type: "string" }, chip: { type: "string", default: "arm64" } }, strict: true });
+const { values: o } = parseArgs({ options: { origen: { type: "string" }, bin: { type: "string" }, lib: { type: "string" }, chip: { type: "string", default: "arm64" }, copias: { type: "string" } }, strict: true });
 if (!o.origen || !o.bin || !o.lib) { console.error("uso: empaquetar-dylibs --origen <prefijo> --bin <carpeta> --lib <carpeta> [--chip]"); process.exit(2); }
 
 const sh = (cmd, args) => execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -83,6 +84,7 @@ for (let a; (a = pendientes.shift()); ) {
 }
 
 for (const a of hechos) sh("codesign", ["--force", "--sign", "-", a]);
+if (o.copias) appendFileSync(o.copias, [...copiadas].map(([real, nombre]) => `lib/${nombre}\t${real}\n`).join(""));
 
 let peso = 0;
 for (const f of readdirSync(o.lib)) peso += statSync(join(o.lib, f)).size;

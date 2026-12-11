@@ -1210,5 +1210,7 @@ sin dueño legible jamás se toca.
 `bash ops/dev/empaquetar.sh --salida <carpeta> [--chip arm64|x86_64] [--version vX.Y] [--origen <prefijo de Homebrew>]`
 escribe `finco-<versión>-<chip>.dmg` con finco.app dentro y un acceso a Aplicaciones. Sólo lee archivos que git
 sigue: no abre `data/`. Descarga Node de nodejs.org y comprueba su SHA256. Cada chip necesita sus programas de
-Homebrew (`--origen`): sin ellos se niega. Cómo funciona y por qué: `docs/agentes/app-local.md`, «El INSTALADOR».
+Homebrew (`--origen`): sin ellos se niega. También se niega si a un componente de terceros le falta su texto de
+licencia o la dirección de su código fuente (van en `finco.app/Contents/Resources/licencias`). Cómo funciona y por
+qué: `docs/agentes/app-local.md`, «El INSTALADOR».
 
