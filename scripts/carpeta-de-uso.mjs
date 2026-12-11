@@ -29,6 +29,7 @@ try {
     const r = aLaApp(destino, { destino: destinoApp, paquete: args.paquete ?? "/Applications/finco.app" });
     console.log(`A la app (copiado, el origen sigue intacto): ${r.carpetas.join(", ")} en ${r.destino}.`);
     console.log(`Coincide en cantidad y tamaño: ${r.archivos} archivos, ${r.bytes} bytes. No se abrió ningún contenido.`);
+    if (r.sinMudar.length) console.log(`No viajó: ${r.sinMudar.join(", ")}. Se queda en la carpeta de uso, que no se borra hasta que eso tenga otra copia verificada.`);
     console.log(r.registro === "igual" ? `El registro de versión ya decía ${r.version}.` : `El registro de versión pasó de ${r.antes ?? "un código sin etiqueta"} a ${r.version}, la del finco.app.`);
   } else {
     const r = mudarDatos(raiz, destino);

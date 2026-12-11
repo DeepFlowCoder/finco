@@ -18,7 +18,7 @@ process.env.FC_CANDADOS_RAIZ = mkdtempSync(join(tmpdir(), "a-la-app-candados-"))
 after(() => rmSync(process.env.FC_CANDADOS_RAIZ, { recursive: true, force: true }));
 
 import { openLedger, migrate } from "./ledger.mjs";
-import { compararInventarios, inventario } from "./carpeta-de-uso.mjs";
+import { aLaApp, compararInventarios, inventario, medirMetadatos } from "./carpeta-de-uso.mjs";
 import { leerEstadoVersion, migraciones } from "./instalar-version.mjs";
 import { listarPuntos, verificarPunto } from "./restauracion-disco.mjs";
 import { tomarCandados } from "./candado-escritura.mjs";
@@ -72,6 +72,8 @@ before(() => {
   writeFileSync(join(binAbierta, "lsof"), "#!/bin/sh\necho 4242\n");
   chmodSync(join(binCerrada, "lsof"), 0o755);
   chmodSync(join(binAbierta, "lsof"), 0o755);
+  // Las pruebas que llaman a la lib de este proceso también preguntan a `lsof` por el 8096: aquí nada escucha.
+  process.env.PATH = `${binCerrada}:${process.env.PATH}`;
 });
 after(() => rmSync(base, { recursive: true, force: true }));
 
@@ -142,6 +144,8 @@ test("copia data, config, output y _audit con la misma cantidad y tamaño, sin t
   assert.equal(existsSync(join(destino, "backups")), false);
   assert.equal(readFileSync(join(destino, "config", "preferencias.json"), "utf8"), '{"tema":"claro"}\n');
   assert.equal(lstatSync(join(destino, "data")).mode & 0o777, 0o700, "el permiso privado de data/ viaja");
+  assert.equal(lstatSync(destino).mode & 0o777, 0o700, "la carpeta nueva de la app es privada");
+  assert.match(r.stdout, /No viajó: backups\. Se queda en la carpeta de uso/);
   const archivos = inventario(join(uso, "data")).size + 1 + 1 + 1; // + config, output, _audit: un archivo cada uno
   assert.match(r.stdout, new RegExp(`${archivos} archivos, \\d+ bytes`));
   assert.deepEqual(readdirSync(destino).sort(), ["_audit", "config", "data", "output"], "sin restos de preparación");
@@ -298,6 +302,95 @@ test("se niega si la carpeta de uso no está exactamente en su versión: reglas 
     assert.equal(codigoDeError(r), "carpeta-con-cambios", caso);
     assert.equal(existsSync(destino), false, caso);
   }
+});
+
+test("el destino aparece entero o no aparece: un fallo antes de publicar no deja nada y no toca un destino vacío que ya había", (t) => {
+  const uso = carpetaDeUso(t);
+  const antes = huella(uso);
+  const paquete = paqueteMinimo(join(base, "mismo-commit-2", "finco.app"), "v1.4", commitDe(uso));
+  const nuevo = nuevaCarpeta();
+  assert.throws(() => aLaApp(uso, { destino: nuevo, paquete, antesDePublicar: () => { throw new Error("falla simulada"); } }), /falla simulada/);
+  assert.equal(existsSync(nuevo), false);
+  assert.deepEqual(readdirSync(join(nuevo, "..")), [], "ni la preparación queda");
+  const vacio = nuevaCarpeta();
+  mkdirSync(vacio, { mode: 0o755 });
+  assert.throws(() => aLaApp(uso, { destino: vacio, paquete, antesDePublicar: () => { throw new Error("falla simulada"); } }), /falla simulada/);
+  assert.deepEqual(readdirSync(vacio), [], "el destino vacío sigue ahí, sin borrar ni llenar");
+  assert.deepEqual(huella(uso), antes);
+  // Un destino vacío que ya existía se reemplaza por la carpeta privada completa.
+  const r = aLaApp(uso, { destino: vacio, paquete });
+  assert.equal(lstatSync(vacio).mode & 0o777, 0o700);
+  assert.ok(r.archivos > 0);
+});
+
+test("una muerte en el instante de publicar deja el destino sin crear y sólo una preparación aparte", (t) => {
+  const uso = carpetaDeUso(t);
+  const paquete = paqueteMinimo(join(base, "mismo-commit-3", "finco.app"), "v1.4", commitDe(uso));
+  const destino = nuevaCarpeta();
+  const antes = huella(uso);
+  const candados = mkdtempSync(join(base, "candados-hijo-"));
+  const guion = `import { aLaApp } from ${JSON.stringify(join(REPO, "scripts/lib/carpeta-de-uso.mjs"))};
+    aLaApp(${JSON.stringify(uso)}, { destino: ${JSON.stringify(destino)}, paquete: ${JSON.stringify(paquete)}, antesDePublicar: () => process.kill(process.pid, "SIGKILL") });`;
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e", guion], { env: { PATH: process.env.PATH, FC_CANDADOS_RAIZ: candados }, encoding: "utf8" });
+  assert.equal(r.signal, "SIGKILL");
+  assert.equal(existsSync(destino), false);
+  assert.deepEqual(readdirSync(join(destino, "..")).filter((n) => !n.startsWith(".finco-mudanza-")), []);
+  assert.deepEqual(huella(uso), antes, "el origen no se toca");
+});
+
+test("otro escritor en la carpeta de la app (candado del destino) también la frena", (t) => {
+  const uso = carpetaDeUso(t);
+  const destino = nuevaCarpeta();
+  const candado = tomarCandados([join(destino, "data", "base_datos", "ledger.sqlite")], autorDeEscritura({ acto: "prueba.escritor-destino" }));
+  try {
+    const r = correr(uso, destino);
+    assert.equal(codigoDeError(r), "carpeta-escritura-en-curso");
+    assert.equal(existsSync(destino), false);
+  } finally { candado.liberar(); }
+});
+
+test("una carpeta de la app con sólo código (lo que el primer arranque reemplazaría) se niega y no se toca", (t) => {
+  const uso = carpetaDeUso(t);
+  const destino = nuevaCarpeta();
+  mkdirSync(join(destino, "scripts"), { recursive: true });
+  writeFileSync(join(destino, "scripts", "propio.mjs"), "// propio\n");
+  const antes = huella(destino);
+  const r = correr(uso, destino);
+  assert.equal(codigoDeError(r), "carpeta-con-datos");
+  assert.deepEqual(huella(destino), antes);
+});
+
+test("una carpeta de la app que cuelga de un enlace se niega aunque su padre exista", (t) => {
+  const uso = carpetaDeUso(t);
+  const real = mkdtempSync(join(base, "real-padre-"));
+  const enlace = join(mkdtempSync(join(base, "enlace-padre-")), "atajo");
+  symlinkSync(real, enlace);
+  const r = correr(uso, join(enlace, "finco"));
+  assert.equal(codigoDeError(r), "carpeta-enlace");
+  assert.deepEqual(readdirSync(real), []);
+});
+
+test("el error de un enlace no imprime el nombre privado del archivo, ni lo hace un archivo que no es regular", (t) => {
+  const uso = carpetaDeUso(t);
+  symlinkSync("/etc", join(uso, "config", "cuenta-secreta-1234"));
+  const r = correr(uso, nuevaCarpeta());
+  assert.equal(codigoDeError(r), "carpeta-enlace");
+  assert.doesNotMatch(r.stderr + r.stdout, /cuenta-secreta-1234/);
+  const otro = carpetaDeUso(t);
+  execFileSync("mkfifo", [join(otro, "output", "tuberia-secreta-5678")]);
+  const q = correr(otro, nuevaCarpeta());
+  assert.equal(codigoDeError(q), "carpeta-archivo-especial");
+  assert.doesNotMatch(q.stderr + q.stdout, /tuberia-secreta-5678/);
+});
+
+test("el cotejo también ve permisos y fechas, no sólo tamaño", (t) => {
+  const a = mkdtempSync(join(base, "meta-a-")), b = mkdtempSync(join(base, "meta-b-"));
+  writeFileSync(join(a, "x.txt"), "igual");
+  writeFileSync(join(b, "x.txt"), "igual");
+  chmodSync(join(a, "x.txt"), 0o600);
+  chmodSync(join(b, "x.txt"), 0o644);
+  assert.deepEqual(compararInventarios(inventario(a), inventario(b)), [], "el tamaño solo no los distingue");
+  assert.deepEqual(compararInventarios(inventario(a, medirMetadatos), inventario(b, medirMetadatos)), ["tamaño distinto x.txt"]);
 });
 
 test("sin FINCO_CARPETA usa ~/finco del HOME de quien corre, y una ruta relativa se niega", (t) => {
