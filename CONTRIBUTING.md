@@ -2,7 +2,7 @@
 
 Gracias por querer mejorar finco. Es una herramienta personal para llevar las finanzas del hogar desde los
 estados de cuenta de tus bancos, y vive en este repositorio: el trabajo diario, la discusión y las
-versiones suceden aquí, a la vista de todos. Eso tiene una consecuencia que importa más que todo lo demás:
+versiones suceden aquí, a la vista de todas las personas que lo lean. Eso tiene una consecuencia que importa más que todo lo demás:
 
 **nunca pegues datos reales en un issue, un PR, un comentario ni un commit.** Ni estados de cuenta, ni
 cifras de tu libro, ni cuentas, nombres o correos de tu hogar. Para reproducir un problema usa una fixture
