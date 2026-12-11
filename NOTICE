@@ -1,0 +1,52 @@
+finco
+Copyright (c) 2026 DeepFlowCoder
+
+LICENSE (MIT) covers finco's code and documentation. It does not change the license of the third-party
+programs that finco uses or packages: each one stays under its own.
+
+What the installer carries
+--------------------------
+
+Each finco-X.Y-<chip>.dmg that .github/workflows/release.yml publishes carries, inside finco.app,
+programs from other projects:
+
+- Node.js, the official build from nodejs.org, under the MIT license; the same license file carries the
+  licenses of what Node bundles (V8, OpenSSL, ICU, libuv and others).
+- poppler (pdftotext, pdftoppm, pdfinfo and the libpoppler library), under the GNU General Public
+  License version 2 or version 3 (GPL-2.0-only OR GPL-3.0-only).
+- tesseract, under the Apache License 2.0, with the spa, eng and osd recognition data from the
+  tesseract-ocr project, also Apache 2.0.
+- The libraries those programs load, each under its own license: permissive ones (BSD, MIT, Apache,
+  zlib, libpng, libtiff, FreeType), the LGPL 2.1 and the MPL 2.0.
+
+poppler, tesseract and the libraries are as Homebrew (https://brew.sh) builds them for that chip, with
+no changes to their code. Only two things change in the binary: the paths each one uses to find its
+libraries inside the package (install_name_tool) and the signature (ad hoc). They are separate programs
+that finco runs; they are not linked with finco's code.
+
+Their license texts, the exact version of each component and the address of its source code are in
+finco.app/Contents/Resources/licenses/, where NOTICES.txt lists them. ops/dev/collect-licenses.mjs
+gathers them while building the package and does not finish it if a component lacks its license or its
+source.
+
+poppler source code
+-------------------
+
+The complete corresponding source code of each poppler version is published at
+https://poppler.freedesktop.org/ as poppler-<version>.tar.xz. The NOTICES.txt of each dmg gives the
+exact address of the version it carries and the Homebrew formula that built it, which lives at
+https://github.com/Homebrew/homebrew-core/blob/main/Formula/p/poppler.rb (its history keeps the one for
+each version). The source address of the libraries under the LGPL or MPL is on their line in NOTICES.txt.
+
+License texts kept in this repository
+-------------------------------------
+
+instalador/licenses/ keeps, copied unchanged from each project's source code, the license texts that
+Homebrew does not install next to its binaries: the FreeType License, the LGPL 2.1 of libintl (gettext),
+the leptonica license, the lz4 library license and the MPL 2.0 of NSS and NSPR. Each stays under its
+project's terms.
+
+When the binary is distributed, the FreeType License and the Independent JPEG Group license ask for this
+to be stated:
+This software is based in part on the work of the FreeType Team (https://freetype.org).
+This software is based in part on the work of the Independent JPEG Group.

@@ -73,6 +73,11 @@ jobs:
           hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$RUNNER_TEMP/mnt"
           codesign --verify --deep --strict "$RUNNER_TEMP/mnt/finco.app"
           test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$(cat "$RUNNER_TEMP/mnt/finco.app/Contents/Resources/commit")"
+          # Third-party licenses and the address of poppler's (GPL) source travel with the binary.
+          lic="$RUNNER_TEMP/mnt/finco.app/Contents/Resources/licenses"
+          grep -A6 '^POPPLER SOURCE CODE' "$lic/NOTICES.txt"
+          test -s "$lic/node/LICENSE"
+          test -s "$lic/poppler/COPYING"
           for f in "$RUNNER_TEMP"/mnt/finco.app/Contents/Resources/bin/*; do file "$f" | grep -q Mach-O && ! lipo -archs "$f" | grep -qw "${{ matrix.chip }}" && { echo "no es ${{ matrix.chip }}: $f"; exit 1; }; done
           hdiutil detach "$RUNNER_TEMP/mnt"
           shasum -a 256 "$dmg" > "$dmg.sha256"
