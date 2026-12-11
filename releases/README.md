@@ -259,6 +259,10 @@ Mismas reglas que `mudar`:
   **cantidad y tamaño de archivos con `lstat`, sin abrir su contenido**. Sólo entonces los pone en su sitio;
   si algo no coincide no deja nada. `backups/` no viaja: se queda en la carpeta de uso. El origen no se
   borra ni se modifica.
+- **La carpeta de uso, exactamente en su versión.** Corre `juzgarCarpeta` sobre ella y se niega si tiene
+  commits o ediciones después de la versión registrada, o si no se puede comparar. Lo que no es de la versión
+  (las reglas que «Confirmar un dato» aprende en `perfiles.json`, por ejemplo) no viaja con el hogar y el
+  primer arranque de la app lo reemplaza por lo del paquete: descártalo o súbelo a una versión y repite.
 - **Sin enlaces y sin pisar.** Rechaza un enlace simbólico en el origen o como carpeta de la app, y una
   carpeta de la app dentro de la de uso (o que la contenga). Si `~/finco` ya tiene alguna de esas carpetas,
   aunque esté vacía, se niega: un libro que la app creó vacío al abrirse sola cuenta como dato. Si de

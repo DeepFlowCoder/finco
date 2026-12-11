@@ -200,6 +200,10 @@ export function aLaApp(origen, { destino, paquete }) {
   try { e = leerEstadoVersion(join(raiz, "data")); } catch { e = null; }
   if (!e || e.fase !== "instalada") throw falloCarpeta("carpeta-sin-version", "La carpeta de uso no tiene una versión instalada y completa: termina o deshaz la instalación antes de mudar.");
   if (e.actual.version && compararVersiones(p.version, e.actual.version) < 0) throw falloCarpeta("carpeta-paquete-mas-viejo", `El finco.app (${p.version}) es más viejo que la versión registrada (${e.actual.version}): su código no abriría el libro mudado.`);
+  // Lo que no es de la versión (reglas aprendidas en perfiles.json, ediciones) no viaja con el hogar y el
+  // primer arranque de la app lo reemplaza por lo del paquete: sin la carpeta exactamente en su versión, no se muda.
+  const j = juzgarCarpeta(raiz);
+  if (!j.ok) throw falloCarpeta("carpeta-con-cambios", `La carpeta de uso no está exactamente en su versión (${j.texto}): lo que no es de la versión no viaja a la app. Descártalo o súbelo a una versión y repite.`);
   const real = rutaReal(destino);
   if (existsSync(resolve(destino)) && lstatSync(resolve(destino)).isSymbolicLink()) throw falloCarpeta("carpeta-enlace", "La carpeta de la app es un enlace: no se muda a lo que puede apuntar fuera.");
   fueraDe(raiz, real);

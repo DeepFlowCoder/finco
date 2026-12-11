@@ -25,7 +25,6 @@ import { tomarCandados } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
 
 const REPO = realpathSync(fileURLToPath(new URL("../../", import.meta.url)));
-const COMMIT_V14 = "a".repeat(40);
 const COMMIT_V15 = "b".repeat(40);
 const MIGRACION_NUEVA = "9999_prueba_a_la_app.sql";
 
@@ -84,6 +83,9 @@ const ESCRITO = {
   "_audit/auditoria.log": "linea 1\nlinea 2\n",
 };
 
+const git = (dir, ...args) => execFileSync("git", ["-c", "user.name=prueba", "-c", "user.email=prueba@example.invalid", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const commitDe = (dir) => git(dir, "rev-parse", "HEAD");
+
 /**
  * Una carpeta de uso sintética con libro de v1.4 (todas las migraciones del código de v1.4). No lleva
  * código: la carpeta de uso real está fija en una versión que aún no tiene `a-la-app`.
@@ -95,6 +97,12 @@ function carpetaDeUso(t, { registro = {} } = {}) {
     mkdirSync(join(dir, ruta, ".."), { recursive: true });
     writeFileSync(join(dir, ruta), texto);
   }
+  // Como la real: un clon fijo en su commit, con el hogar ignorado por git.
+  writeFileSync(join(dir, ".gitignore"), "data/\nconfig/\noutput/\n_audit/\nbackups/\n");
+  writeFileSync(join(dir, "perfiles.json"), '{"reglas":[]}\n');
+  git(dir, "init", "-q");
+  git(dir, "add", ".gitignore", "perfiles.json");
+  git(dir, "commit", "-q", "-m", "version");
   mkdirSync(join(dir, "data", "base_datos"), { recursive: true });
   const db = openLedger(join(dir, "data", "base_datos", "ledger.sqlite"));
   migrate(db, join(REPO, "db", "migrations"));
@@ -102,7 +110,7 @@ function carpetaDeUso(t, { registro = {} } = {}) {
   mkdirSync(join(dir, "backups"));
   writeFileSync(join(dir, "backups", "viejo.txt"), "no viaja\n");
   chmodSync(join(dir, "data"), 0o700);
-  const e = { formato: 1, fase: "instalada", actual: { version: "v1.4", commit: COMMIT_V14 }, anterior: null, servicios: [], instalada_en: "2026-12-08T20:00:00.000Z", ...registro };
+  const e = { formato: 1, fase: "instalada", actual: { version: "v1.4", commit: commitDe(dir) }, anterior: null, servicios: [], instalada_en: "2026-12-08T20:00:00.000Z", ...registro };
   writeFileSync(join(dir, "data", "version-instalada.json"), `${JSON.stringify(e, null, 2)}\n`);
   return dir;
 }
@@ -148,17 +156,18 @@ test("el registro de versión del destino dice la versión y el commit del finco
   assert.equal(e.fase, "instalada");
   assert.deepEqual(e.actual, { version: "v1.5", commit: COMMIT_V15 });
   assert.equal(e.anterior, null);
-  assert.equal(leerEstadoVersion(join(uso, "data")).actual.commit, COMMIT_V14);
+  assert.equal(leerEstadoVersion(join(uso, "data")).actual.commit, commitDe(uso));
   assert.match(r.stdout, /pasó de v1\.4 a v1\.5/);
 });
 
 test("si el registro ya decía la versión del paquete no lo reescribe", (t) => {
-  const uso = carpetaDeUso(t, { registro: { actual: { version: "v1.5", commit: COMMIT_V15 } } });
+  const uso = carpetaDeUso(t);
+  const paquete = paqueteMinimo(join(base, "mismo-commit", "finco.app"), "v1.4", commitDe(uso));
   const destino = nuevaCarpeta();
-  const r = correr(uso, destino);
+  const r = correr(uso, destino, { paquete });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(readFileSync(join(destino, "data", "version-instalada.json"), "utf8"), readFileSync(join(uso, "data", "version-instalada.json"), "utf8"));
-  assert.match(r.stdout, /ya decía v1\.5/);
+  assert.match(r.stdout, /ya decía v1\.4/);
 });
 
 test("el libro de v1.4 mudado abre con el código de la app, deja su punto de restauración y migra", async (t) => {
@@ -270,6 +279,24 @@ test("se niega con un registro a medias, con un paquete más viejo que lo regist
   const d3 = nuevaCarpeta();
   assert.equal(codigoDeError(correr(carpetaDeUso(t), d3, { paquete: sinCommit })), "carpeta-paquete-invalido");
   assert.equal(existsSync(d3), false);
+});
+
+test("se niega si la carpeta de uso no está exactamente en su versión: reglas aprendidas, ediciones, commits de más o sin git", (t) => {
+  const casos = {
+    "una edición de perfiles.json (lo que aprende «Confirmar un dato»)": (uso) => writeFileSync(join(uso, "perfiles.json"), '{"reglas":["aprendida"]}\n'),
+    "un archivo nuevo sin guardar": (uso) => writeFileSync(join(uso, "notas.txt"), "x\n"),
+    "un commit después de la versión": (uso) => { writeFileSync(join(uso, "otro.txt"), "x\n"); git(uso, "add", "otro.txt"); git(uso, "commit", "-q", "-m", "mas"); },
+    "una carpeta sin git": (uso) => rmSync(join(uso, ".git"), { recursive: true }),
+  };
+  for (const [caso, cambiar] of Object.entries(casos)) {
+    const uso = carpetaDeUso(t);
+    cambiar(uso);
+    const destino = nuevaCarpeta();
+    const r = correr(uso, destino);
+    assert.equal(r.status, 1, caso);
+    assert.equal(codigoDeError(r), "carpeta-con-cambios", caso);
+    assert.equal(existsSync(destino), false, caso);
+  }
 });
 
 test("sin FINCO_CARPETA usa ~/finco del HOME de quien corre, y una ruta relativa se niega", (t) => {
