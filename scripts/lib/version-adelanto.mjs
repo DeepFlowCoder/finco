@@ -7,8 +7,11 @@ import { leerEstadoVersion } from "./instalar-version.mjs";
 
 const RE_SHA = /^[a-f0-9]{40}$/;
 
+// GIT_OPTIONAL_LOCKS=0: `status` no reescribe `.git/index` (refrescar sus fechas); medir no toca la carpeta medida.
+const ENTORNO_GIT = { ...process.env, GIT_OPTIONAL_LOCKS: "0" };
+
 function git(raiz, args) {
-  return execFileSync("git", args, { cwd: raiz, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 10000 }).trim();
+  return execFileSync("git", args, { cwd: raiz, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 10000, env: ENTORNO_GIT }).trim();
 }
 
 /**
@@ -34,7 +37,7 @@ export function medirAdelanto({ codigo, datos = codigo }) {
   if (head === registrado) return { registrado, head, cambios: 0, sucio };
   try {
     // El registrado debe ser antecesor: con una rama que lo ignora, «n» contaría una historia ajena.
-    execFileSync("git", ["merge-base", "--is-ancestor", registrado, head], { cwd: codigo, stdio: "ignore", timeout: 10000 });
+    execFileSync("git", ["merge-base", "--is-ancestor", registrado, head], { cwd: codigo, stdio: "ignore", timeout: 10000, env: ENTORNO_GIT });
     const n = Number(git(codigo, ["rev-list", "--count", `${registrado}..${head}`]));
     if (!Number.isSafeInteger(n)) throw new Error("conteo");
     return { registrado, head, cambios: n, sucio };

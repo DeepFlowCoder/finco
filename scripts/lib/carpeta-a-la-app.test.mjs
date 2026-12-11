@@ -7,7 +7,7 @@
 // que el CI no necesita); FINCO_CARPETA y los candados viven en un temporal. Sin datos reales.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, lstatSync, utimesSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -149,6 +149,21 @@ test("copia data, config, output y _audit con la misma cantidad y tamaño, sin t
   const archivos = inventario(join(uso, "data")).size + 1 + 1 + 1; // + config, output, _audit: un archivo cada uno
   assert.match(r.stdout, new RegExp(`${archivos} archivos, \\d+ bytes`));
   assert.deepEqual(readdirSync(destino).sort(), ["_audit", "config", "data", "output"], "sin restos de preparación");
+});
+
+test("juzgar la carpeta de uso no reescribe su .git/index: el origen no se toca ni en su git", (t) => {
+  const uso = carpetaDeUso(t);
+  // Un archivo con la misma tinta y otra fecha obliga a `git status` a refrescar el índice, salvo que no lo deje.
+  const ahora = new Date();
+  utimesSync(join(uso, "perfiles.json"), ahora, new Date(ahora.getTime() + 3600_000));
+  const indice = join(uso, ".git", "index");
+  const viejo = new Date(ahora.getTime() - 86_400_000);
+  utimesSync(indice, viejo, viejo);
+  const antes = { bytes: readFileSync(indice), mtime: lstatSync(indice).mtimeMs };
+  const r = correr(uso, nuevaCarpeta());
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(readFileSync(indice), antes.bytes);
+  assert.equal(lstatSync(indice).mtimeMs, antes.mtime);
 });
 
 test("el registro de versión del destino dice la versión y el commit del finco.app, y el origen conserva el suyo", (t) => {
