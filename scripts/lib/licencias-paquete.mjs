@@ -107,7 +107,7 @@ export function armarComponentes({ origen, copias, formulas, kegs, extras = LICE
 
   const componentes = [];
   const vistas = new Map();
-  for (const [clave, { formula, version, archivos }] of [...porKeg].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [clave, { formula, version, archivos }] of [...porKeg].sort(([, a], [, b]) => a.formula.localeCompare(b.formula) || a.version.localeCompare(b.version))) {
     if (vistas.has(formula)) { faltas.push(`${formula}: el paquete mezcla las versiones ${vistas.get(formula)} y ${version}`); continue; }
     vistas.set(formula, version);
     const info = formulas.get(formula);
