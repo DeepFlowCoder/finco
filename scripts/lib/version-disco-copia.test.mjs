@@ -90,6 +90,50 @@ test("en una copia la nota heredada más alta es el piso: la versión siguiente 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+// Intent (bug fix): a working folder that keeps the private origin's commits and tags beside the public
+// copy (fetched from the origin's remote) audits its inherited notes the same as a clean clone.
+function copyHoldingTheOrigin({ tags }) {
+  const origin = mkdtempSync(join(tmpdir(), "version-origin-"));
+  const go = (...a) => execFileSync("git", a, { cwd: origin, env: ENV, encoding: "utf8" });
+  go("init", "-q", "-b", "main");
+  writeFileSync(join(origin, "history.txt"), "origin\n");
+  go("add", "-A");
+  go("commit", "-q", "-m", "origin");
+  go("tag", "-a", "v1.0", "-m", "v1.0");
+  const originHead = go("rev-parse", "HEAD").trim();
+  const dir = mkdtempSync(join(tmpdir(), "version-copia-"));
+  const g = (...a) => execFileSync("git", a, { cwd: dir, env: ENV, stdio: "ignore" });
+  g("init", "-q", "-b", "main");
+  mkdirSync(join(dir, "releases"));
+  const note = readFileSync(join(RAIZ, "releases", "v1.0.md"), "utf8").replace(/^hasta: [a-f0-9]{40}$/m, `hasta: ${originHead}`);
+  writeFileSync(join(dir, "releases", "v1.0.md"), note);
+  mkdirSync(join(dir, "receipts", "registro"), { recursive: true });
+  writeFileSync(join(dir, "receipts", "registro", INICIO), "0482\n");
+  g("add", "-A");
+  g("commit", "-q", "-m", "inicio");
+  g("fetch", "-q", tags ? "--tags" : "--no-tags", origin, "+refs/heads/main:refs/remotes/upstream/main");
+  return { dir, origin };
+}
+
+test("a copy that also holds the origin's commit of an inherited note still flags it as inherited", () => {
+  const { dir, origin } = copyHoldingTheOrigin({ tags: false });
+  try {
+    const r = auditarVersiones(dir);
+    assert.equal(r.ok, true, r.motivos.join());
+    assert.deepEqual(r.avisos, ["nota-de-antes-de-la-copia"]);
+    assert.equal(proximaVersion(dir), "v1.1");
+  } finally { for (const d of [dir, origin]) rmSync(d, { recursive: true, force: true }); }
+});
+
+test("an origin tag outside the copy's history does not take away a note's inheritance", () => {
+  const { dir, origin } = copyHoldingTheOrigin({ tags: true });
+  try {
+    const r = auditarVersiones(dir);
+    assert.equal(r.ok, true, r.motivos.join());
+    assert.deepEqual(r.avisos, ["nota-de-antes-de-la-copia"]);
+  } finally { for (const d of [dir, origin]) rmSync(d, { recursive: true, force: true }); }
+});
+
 test("fuera de una copia, sin etiquetas, la versión siguiente sigue siendo v1.0", () => {
   const dir = repoConNotas({ copia: false, notas: ["v1.0.md", "v1.3.md"] });
   try { assert.equal(proximaVersion(dir), "v1.0"); } finally { rmSync(dir, { recursive: true, force: true }); }

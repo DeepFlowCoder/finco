@@ -20,13 +20,17 @@ function existeCommit(raiz, sha) {
   try { execFileSync("git", ["cat-file", "-e", `${sha}^{commit}`], { cwd: raiz, stdio: "ignore" }); return true; } catch { return false; }
 }
 
+// `merge-base --is-ancestor` fails (exit 128, not 1) on a commit the store lacks: check it exists first.
+const inHistory = (raiz, sha, head) => existeCommit(raiz, sha) && ancestro(raiz, sha, head);
+
 /**
- * Heredada: la nota que la copia trajo, idéntica a la del commit que añadió INICIO (la exportación), y
- * cuyo commit ella no tiene. Una nota que la copia escribió después (p. ej. regenerada en un PR y
- * fusionada con squash) también cita un commit ausente, pero ésa sigue siendo roja como en el privado.
+ * Inherited: the note the copy brought, identical to the one in the commit that added INICIO (the export),
+ * whose commit is not in the history of HEAD. A folder that also fetched the origin may hold that commit
+ * in its store; the note is still inherited. A note the copy wrote later (e.g. regenerated in a PR and
+ * squash-merged) also cites a commit outside HEAD, but that one stays red as in the origin.
  */
-function esHeredada(raiz, archivo, meta) {
-  if (!esCopia(raiz) || existeCommit(raiz, meta.hasta)) return false;
+function esHeredada(raiz, archivo, meta, head) {
+  if (!esCopia(raiz) || inHistory(raiz, meta.hasta, head)) return false;
   try {
     const inicio = git(raiz, ["log", "--diff-filter=A", "--format=%H", "--", `receipts/registro/${NOMBRE_INICIO}`]).trim().split("\n").filter(Boolean).at(-1);
     if (!inicio) return false;
@@ -40,7 +44,7 @@ function esHeredada(raiz, archivo, meta) {
  * un commit ausente es rojo, no herencia.
  * @returns {string[]} versiones, de menor a mayor.
  */
-function versionesHeredadas(raiz) {
+function versionesHeredadas(raiz, head) {
   const dir = join(raiz, "releases");
   if (!esCopia(raiz) || !existsSync(dir)) return [];
   const heredadas = [];
@@ -48,7 +52,7 @@ function versionesHeredadas(raiz) {
     if (!/^v\d+\.\d+(?:\.\d+)?\.md$/.test(archivo)) continue;
     let meta;
     try { meta = leerCabeceraDeVersion(readFileSync(join(dir, archivo), "utf8")); } catch { continue; }
-    if (`${meta.version}.md` === archivo && esHeredada(raiz, archivo, meta)) heredadas.push(meta.version);
+    if (`${meta.version}.md` === archivo && esHeredada(raiz, archivo, meta, head)) heredadas.push(meta.version);
   }
   return heredadas.sort(compararVersiones);
 }
@@ -81,8 +85,9 @@ function tagsAlcanzables(raiz, hasta) {
 }
 
 export function proximaVersion(raiz, salto = "minor") {
-  const tags = tagsAlcanzables(raiz, cabezaDeVersion(raiz)).map((t) => t.version);
-  const piso = [...tags, ...versionesHeredadas(raiz)].sort(compararVersiones).at(-1);
+  const head = cabezaDeVersion(raiz);
+  const tags = tagsAlcanzables(raiz, head).map((t) => t.version);
+  const piso = [...tags, ...versionesHeredadas(raiz, head)].sort(compararVersiones).at(-1);
   return siguienteVersion(piso, salto);
 }
 
@@ -96,12 +101,12 @@ function recibosEn(raiz, commit) {
     });
 }
 
-function tramo(raiz, version, hasta) {
+function tramo(raiz, version, hasta, head) {
   partesDeVersion(version);
   const tags = tagsAlcanzables(raiz, hasta).filter((t) => compararVersiones(t.version, version) < 0);
   // En una copia, la nota heredada más alta por debajo de `version` hace de base si ninguna etiqueta
   // la supera: los recibos de la copia son todos posteriores a ella, así que no hay previos.
-  const heredada = versionesHeredadas(raiz).filter((v) => compararVersiones(v, version) < 0).at(-1);
+  const heredada = versionesHeredadas(raiz, head).filter((v) => compararVersiones(v, version) < 0).at(-1);
   const baseEtiqueta = tags.at(-1);
   const base = heredada && (!baseEtiqueta || compararVersiones(heredada, baseEtiqueta.version) > 0) ? { version: heredada } : baseEtiqueta;
   const previos = recibosEn(raiz, base?.commit), actuales = recibosEn(raiz, hasta);
@@ -115,7 +120,7 @@ export function prepararNotas(raiz, { version = proximaVersion(raiz), fecha }) {
   const hasta = cabezaDeVersion(raiz);
   partesDeVersion(version);
   if (tagsDeProducto(raiz).some((t) => t.version === version)) throw new Error("version-ya-etiquetada");
-  const insumos = tramo(raiz, version, hasta);
+  const insumos = tramo(raiz, version, hasta, hasta);
   const anterior = insumos.desde === "inicio" ? null : insumos.desde;
   const permitidas = ["minor", "parche", "mayor"].map((s) => siguienteVersion(anterior, s));
   if (!permitidas.includes(version)) throw new Error("version-fuera-de-secuencia");
@@ -144,14 +149,16 @@ export function auditarVersiones(raiz, soloVersion) {
       if (countHits(texto).total) throw new Error("notas-privacidad");
       const meta = leerCabeceraDeVersion(texto);
       if (`${meta.version}.md` !== archivo) throw new Error("notas-nombre-distinto");
-      // Una copia pública nace con las notas de antes de su historia: citan commits que ella no tiene y
-      // no hay contra qué juzgarlas. Sólo esas; una nota posterior a la copia con commit ausente es roja.
-      if (!soloVersion && !tags.some((t) => t.version === meta.version) && esHeredada(raiz, archivo, meta)) {
+      // A public copy is born with the notes from before its history: they cite commits outside it and
+      // there is nothing to judge them against. Only those; a later note citing such a commit is red.
+      // Only a tag in the copy's history takes the inheritance away, not one fetched from the origin.
+      if (!soloVersion && !tags.some((t) => t.version === meta.version && ancestro(raiz, t.commit, head)) &&
+          esHeredada(raiz, archivo, meta, head)) {
         avisos.push("nota-de-antes-de-la-copia");
         continue;
       }
       if (!ancestro(raiz, meta.hasta, head)) throw new Error("notas-commit-ajeno");
-      const insumos = tramo(raiz, meta.version, meta.hasta);
+      const insumos = tramo(raiz, meta.version, meta.hasta, head);
       if (insumos.desde !== meta.desde) throw new Error("notas-base-distinta");
       if (renderNotas({ ...meta, ...insumos }) !== texto) throw new Error("notas-cobertura-o-contenido");
       const tag = tags.find((t) => t.version === meta.version);

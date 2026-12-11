@@ -69,12 +69,15 @@ Después de etiquetar, compara con el commit del tag: las notas históricas no e
 cuando se añaden recibos a `main`. El tag debe ser anotado y descender del SHA del tramo.
 `self-audit` usa el mismo auditor; CI ejecuta además `version.mjs auditar`.
 
-**Notas heredadas en una copia pública.** Una copia (la que tiene `receipts/registro/INICIO`) nace
-con las notas de versión de antes de su historia: citan commits que ella no tiene. La auditoría
-completa las avisa (sólo las que trajo la exportación, idénticas a las de su commit de INICIO) como `nota-de-antes-de-la-copia` en vez de juzgarlas; pedir una de ellas por
-su versión (`auditar vX.Y`), que lleve una etiqueta en la copia, o una nota que la copia escribió después con un commit ausente, sigue siendo rojo. La nota
-heredada más alta hace de piso: `siguiente` da la versión que le sigue (si la última es v1.4,
-v1.5) y sus notas cubren los recibos de la copia desde `INICIO`.
+**Inherited notes in a public copy.** A copy (the one with `receipts/registro/INICIO`) is born
+with the release notes from before its history: they cite commits outside the history of its HEAD.
+The full audit flags them (only the ones the export brought, identical to those in its INICIO commit)
+as `nota-de-antes-de-la-copia` instead of judging them. A folder that also keeps the origin's commits
+or tags, fetched from the origin's remote, audits them the same way: only a tag in the copy's own
+history counts. Asking for one of them by its version (`auditar vX.Y`), one with a tag in the copy's
+history, or a note the copy wrote later citing a commit outside its history is still red. The highest
+inherited note is the floor: `siguiente` gives the version after it (if the last is v1.4, v1.5) and
+its notes cover the copy's receipts from `INICIO`.
 
 El capitán revisa las notas en español antes de autorizar el corte. Sólo entonces se
 creará el tag anotado y el release de GitHub. `push: tags: ['v*']` dispara ambas tandas
