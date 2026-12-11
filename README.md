@@ -70,11 +70,13 @@ trae su historia ni sus recibos (`receipts/` parte del número donde se quedó e
   privacy detector on every commit and, on every push to a `finco` repository, the check that the commits descend
   from finco's history. The absolute path covers every worktree of the clone.
 
-## Versiones y actualización
+## Versions and updates
 
-Cada etiqueta `vX.Y` publica una versión con `finco-X.Y-arm64.dmg` (Apple Silicon), `finco-X.Y-x86_64.dmg` (Intel), sus
-huellas SHA256 y las notas en español. En la app, «Novedades» › «Buscar versión nueva» consulta GitHub sólo cuando la
-presionas; instalar y volver a la anterior piden una confirmación, guardan la versión anterior y nunca tocan `data/`.
+Each `vX.Y` tag publishes a version with `finco-X.Y-arm64.dmg` (Apple Silicon), its SHA256 hash and the notes in
+Spanish. `finco-X.Y-x86_64.dmg` (Intel) comes with it only when it builds: Homebrew no longer builds Intel bottles,
+so the Intel dmg is best effort and a version can go out without it. In the app, «Novedades» › «Buscar versión nueva»
+checks GitHub only when you press it, and on an Intel Mac it offers only versions that have an Intel dmg; installing
+and going back to the previous version ask for one confirmation, keep the previous version and never touch `data/`.
 
 ## License
 

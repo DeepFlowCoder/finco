@@ -1,13 +1,20 @@
-# release — al subir una etiqueta vX.Y arma finco.app para Apple Silicon y para Intel, y publica la versión
-# en GitHub con los dos dmg, su SHA256 y las notas en español (releases/vX.Y.md).
+# release: when a vX.Y tag is pushed, builds finco.app for Apple Silicon and for Intel, and publishes the version
+# on GitHub with each dmg that built, its SHA256 and the Spanish notes (releases/vX.Y.md).
 #
-# POR QUÉ UN dmg POR CHIP: el paquete lleva los programas de ESE chip (poppler, tesseract, Node) y
-# ops/dev/empaquetar.sh se niega a mezclarlos. Cada chip se arma en un runner de su chip, con las botellas
-# de Homebrew de ese chip. Repos públicos usan runners de macOS sin costo.
+# WHY ONE dmg PER CHIP: the package carries THAT chip's programs (poppler, tesseract, Node) and
+# ops/dev/empaquetar.sh refuses to mix them. Each chip is built on a runner of its own chip, with that chip's
+# Homebrew bottles. Public repos get macOS runners at no cost.
 #
-# LA APP SE ACTUALIZA DE AQUÍ: «Buscar versión nueva» (scripts/lib/actualizar-paquete.mjs) lee la lista de
-# versiones de este repo, baja `finco-<versión>-<chip>.dmg` y lo compara con `finco-<versión>-<chip>.dmg.sha256`.
-# Los nombres de abajo son por eso un contrato: no los cambies sin cambiar el lector.
+# THE ARM64 dmg IS REQUIRED, THE x86_64 ONE IS BEST EFFORT: since September 2026 Homebrew ranks macOS Intel as
+# Tier 3 and builds no new bottles for it, so on macos-15-intel `brew install` may compile dozens of formulae
+# from source and break (one run failed after 78 minutes, in gobject-introspection). So `publicar` also runs
+# when the x86_64 leg fails or times out, and publishes the arm64 dmg alone, saying so in the notes; on an
+# Intel Mac «Buscar versión nueva» skips a version with no x86_64 dmg (`sin-paquete`) and stays where it is.
+# With no arm64 dmg, or in a cancelled run, nothing is published.
+#
+# THE APP UPDATES FROM HERE: «Buscar versión nueva» (scripts/lib/actualizar-paquete.mjs) reads this repo's list of
+# versions, downloads `finco-<version>-<chip>.dmg` and checks it against `finco-<version>-<chip>.dmg.sha256`.
+# So the names below are a contract: do not change them without changing the reader.
 
 name: release
 
@@ -93,6 +100,8 @@ jobs:
   publicar:
     name: publicar la versión
     needs: dmg
+    # A failed x86_64 leg does not hold the version back (see the top); the notes step still requires arm64.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -108,25 +117,39 @@ jobs:
         with:
           path: paquetes
           merge-multiple: true
-      - name: Armar las notas con las huellas
+      - name: Pick the dmgs and write the notes with their hashes
         run: |
           find paquetes -type f
+          # A dmg goes out only with its hash, under the name the reader asks for; the list feeds the next step.
+          : > assets.txt
           for chip in arm64 x86_64; do
-            set -- paquetes/finco-*-"$chip".dmg
-            if [ "$#" != 1 ] || [ ! -f "$1" ] || [ ! -f "$1.sha256" ]; then echo "falta el dmg o su huella de $chip"; exit 1; fi
+            dmg="paquetes/finco-${VERSION#v}-$chip.dmg"
+            if [ -f "$dmg" ] && [ -f "$dmg.sha256" ]; then
+              printf '%s\n' "$dmg" "$dmg.sha256" >> assets.txt
+            elif [ "$chip" = arm64 ]; then
+              echo "missing the arm64 dmg or its hash: nothing is published"; exit 1
+            else
+              echo "no $chip dmg: the version goes out without it"
+            fi
           done
           # El registro técnico enlaza recibos que esta copia no trae: la página de la versión se queda con lo que una persona lee.
           sed '/^## Registro técnico/,$d' "releases/$VERSION.md" > notas.md
           # shellcheck disable=SC2016
           {
             printf '\n## Instalar\n\n'
-            printf 'Abre el dmg de tu Mac y arrastra finco a Aplicaciones: `-arm64` es Apple Silicon (M1 y posteriores), `-x86_64` es Intel.\n'
+            if grep -q 'x86_64\.dmg$' assets.txt; then
+              printf 'Abre el dmg de tu Mac y arrastra finco a Aplicaciones: `-arm64` es Apple Silicon (M1 y posteriores), `-x86_64` es Intel.\n'
+            else
+              printf 'Abre el dmg y arrastra finco a Aplicaciones. Esta versión sólo trae el dmg `-arm64`, para Apple Silicon (M1 y posteriores): no hay dmg para Mac Intel. En una Mac Intel, «Buscar versión nueva» no ofrece esta versión y finco sigue en la que tienes.\n'
+            fi
             printf 'Si ya tienes finco, abre «Novedades» y elige «Buscar versión nueva».\n\n'
             printf '## Huellas SHA256\n\n```\n'
-            cat paquetes/finco-*.dmg.sha256
+            grep '\.sha256$' assets.txt | xargs cat
             printf '```\n'
           } >> notas.md
       - name: Publicar (una sola vez por etiqueta)
         run: |
           if gh release view "$VERSION" >/dev/null 2>&1; then echo "la versión $VERSION ya está publicada; no se reescribe"; exit 1; fi
-          gh release create "$VERSION" paquetes/finco-*.dmg paquetes/finco-*.dmg.sha256 --verify-tag --title "finco ${VERSION#v}" --notes-file notas.md
+          set --
+          while read -r asset; do set -- "$@" "$asset"; done < assets.txt
+          gh release create "$VERSION" "$@" --verify-tag --title "finco ${VERSION#v}" --notes-file notas.md
