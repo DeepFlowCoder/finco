@@ -75,7 +75,7 @@ Cada etiqueta `vX.Y` publica una versión con `finco-X.Y-arm64.dmg` (Apple Silic
 huellas SHA256 y las notas en español. En la app, «Novedades» › «Buscar versión nueva» consulta GitHub sólo cuando la
 presionas; instalar y volver a la anterior piden una confirmación, guardan la versión anterior y nunca tocan `data/`.
 
-## Licencia
+## License
 
-MIT, a nombre de DeepFlowCoder. Ver `LICENSE`. Los dmg también llevan Node, poppler (GPL), tesseract y sus bibliotecas,
-cada uno con su licencia: `NOTICE` dice cuáles son y dónde está su código fuente.
+MIT, held by DeepFlowCoder. See `LICENSE`. The dmg packages also carry Node, poppler (GPL), tesseract and their
+libraries, each under its own license: `NOTICE` says which they are and where their source code is.

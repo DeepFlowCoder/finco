@@ -1207,10 +1207,10 @@ sin dueño legible jamás se toca.
 
 ## `ops/dev/empaquetar.sh` — armar `finco.dmg` para otra Mac
 
-`bash ops/dev/empaquetar.sh --salida <carpeta> [--chip arm64|x86_64] [--version vX.Y] [--origen <prefijo de Homebrew>]`
-escribe `finco-<versión>-<chip>.dmg` con finco.app dentro y un acceso a Aplicaciones. Sólo lee archivos que git
-sigue: no abre `data/`. Descarga Node de nodejs.org y comprueba su SHA256. Cada chip necesita sus programas de
-Homebrew (`--origen`): sin ellos se niega. También se niega si a un componente de terceros le falta su texto de
-licencia o la dirección de su código fuente (van en `finco.app/Contents/Resources/licencias`). Cómo funciona y por
-qué: `docs/agentes/app-local.md`, «El INSTALADOR».
+`bash ops/dev/empaquetar.sh --salida <folder> [--chip arm64|x86_64] [--version vX.Y] [--origen <Homebrew prefix>]`
+writes `finco-<version>-<chip>.dmg` with finco.app inside and a shortcut to Applications. It only reads files git
+tracks: it never opens `data/`. It downloads Node from nodejs.org and checks its SHA256. Each chip needs its own
+Homebrew programs (`--origen`): without them it refuses. It also refuses if a third-party component lacks its
+license text or the address of its source code (they go in `finco.app/Contents/Resources/licenses`). How it works
+and why: `docs/agentes/app-local.md`, «El INSTALADOR».
 

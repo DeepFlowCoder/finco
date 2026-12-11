@@ -42,12 +42,12 @@ Tira **finco** a la papelera. Tus datos quedan en `~/finco`; bórrala también s
 macOS @MINIMO@ o más reciente. Este instalador es para el chip `@CHIP@`: `arm64` es Apple Silicon (M1 y
 posteriores) y `x86_64` es Intel. Si no sabes cuál tienes, mira en menú  › Acerca de esta Mac.
 
-## Licencias
+## Licenses
 
-finco es software libre (licencia MIT). Lleva dentro Node, poppler, tesseract y sus bibliotecas, cada uno
-bajo su propia licencia. Sus textos, su versión exacta y dónde está su código fuente están en
-`finco.app/Contents/Resources/licencias` (en el Finder, clic derecho en finco › **Mostrar contenido del
-paquete**); `AVISOS.txt` los enumera.
+finco is free software (MIT license). It carries Node, poppler, tesseract and their libraries, each under
+its own license. Their texts, exact versions and where their source code is are in
+`finco.app/Contents/Resources/licenses` (in the Finder, right-click finco › **Show Package Contents**);
+`NOTICES.txt` lists them.
 
 ## Para quien programa
 

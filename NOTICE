@@ -1,50 +1,52 @@
 finco
 Copyright (c) 2026 DeepFlowCoder
 
-LICENSE (MIT) cubre el código y la documentación de finco. No cambia la licencia de los programas de
-terceros que finco usa o empaca: cada uno sigue bajo la suya.
+LICENSE (MIT) covers finco's code and documentation. It does not change the license of the third-party
+programs that finco uses or packages: each one stays under its own.
 
-Lo que lleva el instalador
+What the installer carries
 --------------------------
 
-Cada finco-X.Y-<chip>.dmg que publica .github/workflows/release.yml lleva dentro de finco.app programas
-de otros proyectos:
+Each finco-X.Y-<chip>.dmg that .github/workflows/release.yml publishes carries, inside finco.app,
+programs from other projects:
 
-- Node.js, el oficial de nodejs.org, bajo la licencia MIT; el mismo archivo de licencia trae las de lo
-  que Node incluye (V8, OpenSSL, ICU, libuv y otras).
-- poppler (pdftotext, pdftoppm, pdfinfo y la biblioteca libpoppler), bajo la GNU General Public License
-  versión 2 o versión 3 (GPL-2.0-only OR GPL-3.0-only).
-- tesseract, bajo la licencia Apache 2.0, con los datos de reconocimiento spa, eng y osd del proyecto
-  tesseract-ocr, también Apache 2.0.
-- Las bibliotecas que esos programas cargan, cada una bajo su licencia: permisivas (BSD, MIT, Apache,
-  zlib, libpng, libtiff, FreeType), la LGPL 2.1 y la MPL 2.0.
+- Node.js, the official build from nodejs.org, under the MIT license; the same license file carries the
+  licenses of what Node bundles (V8, OpenSSL, ICU, libuv and others).
+- poppler (pdftotext, pdftoppm, pdfinfo and the libpoppler library), under the GNU General Public
+  License version 2 or version 3 (GPL-2.0-only OR GPL-3.0-only).
+- tesseract, under the Apache License 2.0, with the spa, eng and osd recognition data from the
+  tesseract-ocr project, also Apache 2.0.
+- The libraries those programs load, each under its own license: permissive ones (BSD, MIT, Apache,
+  zlib, libpng, libtiff, FreeType), the LGPL 2.1 and the MPL 2.0.
 
-poppler, tesseract y las bibliotecas van tal como los compila Homebrew (https://brew.sh) para ese chip,
-sin cambios en su código. Sólo cambian dos cosas del binario: las rutas con que cada uno encuentra sus
-bibliotecas dentro del paquete (install_name_tool) y la firma (ad hoc). Son programas aparte que finco
-ejecuta; no se enlazan con el código de finco.
+poppler, tesseract and the libraries are as Homebrew (https://brew.sh) builds them for that chip, with
+no changes to their code. Only two things change in the binary: the paths each one uses to find its
+libraries inside the package (install_name_tool) and the signature (ad hoc). They are separate programs
+that finco runs; they are not linked with finco's code.
 
-Los textos de sus licencias, la versión exacta de cada componente y la dirección de su código fuente van
-en finco.app/Contents/Resources/licencias/, donde AVISOS.txt los enumera. ops/dev/empaquetar-licencias.mjs
-los junta al armar el paquete y no lo termina si a un componente le falta su licencia o su fuente.
+Their license texts, the exact version of each component and the address of its source code are in
+finco.app/Contents/Resources/licenses/, where NOTICES.txt lists them. ops/dev/collect-licenses.mjs
+gathers them while building the package and does not finish it if a component lacks its license or its
+source.
 
-Código fuente de poppler
-------------------------
+poppler source code
+-------------------
 
-El código fuente completo y correspondiente de cada versión de poppler se publica en
-https://poppler.freedesktop.org/ como poppler-<versión>.tar.xz. AVISOS.txt de cada dmg da la dirección
-exacta de la versión que lleva y la receta de Homebrew que la compiló, que está en
-https://github.com/Homebrew/homebrew-core/blob/main/Formula/p/poppler.rb (su historial guarda la de cada
-versión). La dirección del código fuente de las bibliotecas bajo LGPL o MPL está en su línea de AVISOS.txt.
+The complete corresponding source code of each poppler version is published at
+https://poppler.freedesktop.org/ as poppler-<version>.tar.xz. The NOTICES.txt of each dmg gives the
+exact address of the version it carries and the Homebrew formula that built it, which lives at
+https://github.com/Homebrew/homebrew-core/blob/main/Formula/p/poppler.rb (its history keeps the one for
+each version). The source address of the libraries under the LGPL or MPL is on their line in NOTICES.txt.
 
-Textos de licencia que guarda este repositorio
-----------------------------------------------
+License texts kept in this repository
+-------------------------------------
 
-instalador/licencias/ guarda, copiados sin cambios del código fuente de cada proyecto, los textos de
-licencia que Homebrew no instala junto a sus binarios: la FreeType License, la LGPL 2.1 de libintl
-(gettext), la licencia de leptonica, la de la biblioteca de lz4 y la MPL 2.0 de NSS y NSPR. Cada uno sigue
-bajo los términos de su proyecto.
+instalador/licenses/ keeps, copied unchanged from each project's source code, the license texts that
+Homebrew does not install next to its binaries: the FreeType License, the LGPL 2.1 of libintl (gettext),
+the leptonica license, the lz4 library license and the MPL 2.0 of NSS and NSPR. Each stays under its
+project's terms.
 
-Al distribuir el binario, la FreeType License y la licencia del Independent JPEG Group piden decirlo:
+When the binary is distributed, the FreeType License and the Independent JPEG Group license ask for this
+to be stated:
 This software is based in part on the work of the FreeType Team (https://freetype.org).
 This software is based in part on the work of the Independent JPEG Group.

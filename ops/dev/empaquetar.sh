@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # ops/dev/empaquetar.sh — arma finco.dmg, el instalador de finco para otra Mac (FIC-149, pieza instalador).
 #
-# Un dmg POR CHIP (arm64 y x86_64) con finco.app dentro y un acceso a Aplicaciones para arrastrarla.
-# La app lleva TODO lo que la persona necesitaría instalar con Homebrew: la ventana Swift ya compilada,
-# Node oficial, pdftotext/pdftoppm/pdfinfo, tesseract con español y el lector de Vision ya compilado, más
-# el código de finco (sólo lo que lista scripts/lib/instalador-lista.mjs: sin pruebas, recibos, specs ni
-# herramientas de desarrollo). Firmada ad hoc; sin notarizar, así que la primera vez pide «Abrir de todos
-# modos» (instalador/LEEME.md). Lleva en Resources/licencias el texto de licencia de cada componente de
-# terceros y AVISOS.txt con la dirección de su código fuente (empaquetar-licencias.mjs); sin ellos se niega.
+# One dmg PER CHIP (arm64 and x86_64) with finco.app inside and a shortcut to Applications to drag it onto.
+# The app carries EVERYTHING the person would otherwise install with Homebrew: the prebuilt Swift window,
+# official Node, pdftotext/pdftoppm/pdfinfo, tesseract with Spanish and the prebuilt Vision reader, plus
+# finco's code (only what scripts/lib/instalador-lista.mjs lists: no tests, receipts, specs or developer
+# tools). Ad hoc signed and not notarized, so the first launch asks for "Open Anyway" (instalador/LEEME.md).
+# Resources/licenses carries the license text of each third-party component and NOTICES.txt with the
+# address of its source code (collect-licenses.mjs); without them it refuses.
 #
 # El programa NO toca data/, config/ ni output/: sólo lee archivos que git sigue (`git ls-files`).
 #
@@ -59,29 +59,29 @@ read -r NODE_VERSION NODE_BIN < <(node ops/dev/descargar-node.mjs --chip "$NODE_
 cp "$NODE_BIN" "$RES/bin/node"
 
 # ── poppler, tesseract y sus bibliotecas ───────────────────────────────────────────────
-# copias.txt anota de qué archivo real de Homebrew sale cada copia: de ahí salen sus licencias.
-COPIAS="$TMP/copias.txt"
+# copies.txt records which real Homebrew file each copy comes from: its licenses follow from that.
+COPIES="$TMP/copies.txt"
 for p in pdftotext pdftoppm pdfinfo tesseract; do
-  real="$(readlink -f "$ORIGEN/bin/$p")"; cp "$real" "$RES/bin/$p"; printf 'bin/%s\t%s\n' "$p" "$real" >> "$COPIAS"
+  real="$(readlink -f "$ORIGEN/bin/$p")"; cp "$real" "$RES/bin/$p"; printf 'bin/%s\t%s\n' "$p" "$real" >> "$COPIES"
 done
 # El lector de Vision, compilado desde el MISMO fuente que usa el código (scripts/lib/vision-ocr.swift).
 swiftc -O -target "$CHIP-apple-macos12.0" scripts/lib/vision-ocr.swift -o "$RES/bin/vision-ocr"
 cp instalador/git.sh "$RES/bin/git"
 chmod 755 "$RES"/bin/*
-node ops/dev/empaquetar-dylibs.mjs --origen "$ORIGEN" --bin "$RES/bin" --lib "$RES/lib" --chip "$CHIP" --copias "$COPIAS"
+node ops/dev/empaquetar-dylibs.mjs --origen "$ORIGEN" --bin "$RES/bin" --lib "$RES/lib" --chip "$CHIP" --copies "$COPIES"
 # tesseract con español: el mismo tessdata que lee el desarrollo (spa + eng + osd y las configs, entre
 # ellas `tsv`, que el lector pide).
 TESS="$ORIGEN/share/tessdata"
 for t in spa eng osd; do
-  real="$(readlink -f "$TESS/$t.traineddata")"; cp "$real" "$RES/tessdata/"; printf 'tessdata/%s\t%s\n' "$t.traineddata" "$real" >> "$COPIAS"
+  real="$(readlink -f "$TESS/$t.traineddata")"; cp "$real" "$RES/tessdata/"; printf 'tessdata/%s\t%s\n' "$t.traineddata" "$real" >> "$COPIES"
 done
-# configs/ y tessconfigs/ son carpetas de enlaces, uno por archivo: cada archivo se anota con su keg.
+# configs/ and tessconfigs/ are folders of links, one per file: each file is recorded with its keg.
 cp -RL "$TESS/configs" "$TESS/tessconfigs" "$RES/tessdata/"
 (cd "$TESS" && find -L configs tessconfigs -type f) | while read -r f; do
-  printf 'tessdata/%s\t%s\n' "$f" "$(readlink -f "$TESS/$f")" >> "$COPIAS"
+  printf 'tessdata/%s\t%s\n' "$f" "$(readlink -f "$TESS/$f")" >> "$COPIES"
 done
-node ops/dev/empaquetar-licencias.mjs --origen "$ORIGEN" --copias "$COPIAS" --node "$(dirname "$(dirname "$NODE_BIN")")" \
-  --version "$VERSION" --chip "$CHIP" --salida "$RES/licencias"
+node ops/dev/collect-licenses.mjs --prefix "$ORIGEN" --copies "$COPIES" --node "$(dirname "$(dirname "$NODE_BIN")")" \
+  --version "$VERSION" --chip "$CHIP" --out "$RES/licenses"
 
 # ── el código de finco ──────────────────────────────────────────────────────────────────
 node scripts/lib/instalador-lista.mjs > "$TMP/lista.txt"
