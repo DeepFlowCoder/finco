@@ -7,8 +7,9 @@
 // dirección de su fuente sale en `faltas`, y el empaquetado se niega: un dmg así no se puede publicar.
 //
 // DE DÓNDE SALE CADA DATO: la fórmula y la versión, de la ruta real en el Cellar (lo que de verdad se
-// copió, no lo que Homebrew instalaría hoy); la dirección del fuente, del `sbom.spdx.json` de ese keg;
-// la licencia (SPDX), la web y la receta, de `brew info --json=v2`.
+// copió, no lo que Homebrew instalaría hoy); la dirección del fuente, del `sbom.spdx.json` de ese keg, o de
+// la receta si es de esa misma versión (las botellas viejas de Intel no traen SBOM); la licencia (SPDX), la
+// web y la receta, de `brew info --json=v2`.
 
 // Homebrew copia al keg los archivos de la raíz del fuente que se llaman así (`Metafiles::LICENSES`, que
 // corta en `.` o `-`), y una fórmula puede instalar otros: poppler deja también COPYING3 (su GPL-3). Por eso
@@ -72,6 +73,12 @@ function versionDeReceta(info) {
   return info.revision ? `${v}_${info.revision}` : v;
 }
 
+/** La dirección del fuente según la receta de hoy, sólo si es la que compiló este keg; si no, null. */
+export function fuenteDeReceta(info, version) {
+  const url = info.urls?.stable?.url;
+  return versionDeReceta(info) === version && typeof url === "string" && /^https?:\/\//.test(url) ? url : null;
+}
+
 /**
  * La receta que compiló este keg. Si la de hoy es de otra versión, el historial: ahí está la suya.
  * @returns {{url:string, exacta:boolean}|null}
@@ -118,8 +125,8 @@ export function armarComponentes({ origen, copias, formulas, kegs, extras = LICE
     const keg = kegs.get(clave);
     if (!info) { faltas.push(`${formula} ${version}: Homebrew no dice su licencia (brew info)`); continue; }
     if (!info.license) faltas.push(`${formula} ${version}: la fórmula no declara licencia`);
-    const fuente = fuenteDelSbom(keg?.sbom, formula);
-    if (!fuente) faltas.push(`${formula} ${version}: su keg no dice de dónde salió el fuente (sbom.spdx.json)`);
+    const fuente = fuenteDelSbom(keg?.sbom, formula) ?? fuenteDeReceta(info, version);
+    if (!fuente) faltas.push(`${formula} ${version}: su keg no dice de dónde salió el fuente (sbom.spdx.json) y la receta de hoy es de la versión ${versionDeReceta(info)}`);
 
     const licencias = (keg?.archivos ?? []).filter((n) => esArchivoDeLicencia(n, info.license)).sort()
       .map((nombre) => ({ desde: "keg", ruta: nombre, nombre }));

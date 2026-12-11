@@ -12,6 +12,7 @@ const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ORIGEN = "/opt/homebrew";
 const CABEZA = "3146413fc54083a7502259725c1adc8d6f08c6c0";
 const POPPLER_FUENTE = "https://poppler.freedesktop.org/poppler-26.08.0.tar.xz";
+const LIBB2_FUENTE = "https://github.com/BLAKE2/libb2/releases/download/v0.98.1/libb2-0.98.1.tar.gz";
 
 const sbom = (formula, version, fuente) => ({
   packages: [
@@ -20,16 +21,17 @@ const sbom = (formula, version, fuente) => ({
       downloadLocation: "https://ghcr.io/v2/homebrew/core/libpng/blobs/sha256:3d976f549e04ea0695078e5d8a3ae08c62e4dccd2b92f5b83c3ee9f1708c001b" },
   ],
 });
-const formula = (name, stable, license, homepage, ruby, revision = 0) =>
-  [name, { name, versions: { stable }, revision, license, homepage, tap_git_head: CABEZA, ruby_source_path: ruby }];
+const formula = (name, stable, license, homepage, ruby, revision = 0, url = undefined) =>
+  [name, { name, versions: { stable }, revision, license, homepage, tap_git_head: CABEZA, ruby_source_path: ruby, urls: { stable: { url } } }];
 
 const FORMULAS = new Map([
-  formula("poppler", "26.08.0", "GPL-2.0-only OR GPL-3.0-only", "https://poppler.freedesktop.org/", "Formula/p/poppler.rb"),
+  formula("poppler", "26.08.0", "GPL-2.0-only OR GPL-3.0-only", "https://poppler.freedesktop.org/", "Formula/p/poppler.rb", 0, POPPLER_FUENTE),
   formula("nspr", "4.40", "MPL-2.0", "https://hg.mozilla.org/projects/nspr", "Formula/n/nspr.rb"),
   formula("xz", "5.8.4", "0BSD AND GPL-2.0-or-later", "https://tukaani.org/xz/", "Formula/x/xz.rb"),
   formula("freetype", "2.14.3", "FTL", "https://www.freetype.org/", "Formula/f/freetype.rb"),
   formula("zstd", "1.5.7", "(BSD-3-Clause OR GPL-2.0-only) AND BSD-2-Clause AND MIT", "https://meta.github.io/zstd/", "Formula/z/zstd.rb", 1),
   formula("glib", "2.90.2", "LGPL-2.1-or-later", "https://docs.gtk.org/glib/", "Formula/g/glib.rb"),
+  formula("libb2", "0.98.1", "CC0-1.0", "https://blake2.net/", "Formula/lib/libb2.rb", 0, LIBB2_FUENTE),
 ]);
 const KEGS = new Map([
   ["poppler/26.08.0", {
@@ -56,6 +58,8 @@ const KEGS = new Map([
     archivos: ["INSTALL_RECEIPT.json", "LGPL-2.1-or-later.txt", "NEWS", "README.md", "sbom.spdx.json"],
     sbom: sbom("glib", "2.90.2", "https://download.gnome.org/sources/glib/2.90/glib-2.90.2.tar.xz"),
   }],
+  // La botella de Intel (sonoma) que instala el runner no dice el fuente en su keg.
+  ["libb2/0.98.1", { archivos: ["COPYING", "INSTALL_RECEIPT.json"], sbom: null }],
 ]);
 const COPIAS_POPPLER = [
   { enPaquete: "bin/pdftotext", real: "/opt/homebrew/Cellar/poppler/26.08.0/bin/pdftotext" },
@@ -108,10 +112,19 @@ test("cada texto que LICENCIAS_EXTRA toma del repo está en el repo", () => {
   assert.deepEqual(rutas.filter((r) => !existsSync(join(RAIZ, r))), []);
 });
 
+test("una botella sin el fuente en su keg lo toma de la receta si es de su misma versión", () => {
+  const libb2 = [copia("lib/libb2.1.dylib", "libb2/0.98.1", "lib/libb2.1.dylib")];
+  const r = armar(libb2);
+  assert.deepEqual(r.faltas, []);
+  assert.equal(componente(r, "libb2").fuente, LIBB2_FUENTE);
+});
+
 test("sin la dirección del fuente, o con una copia que no sale del Cellar, el paquete se detiene", () => {
   const kegs = new Map(KEGS);
   kegs.set("poppler/26.08.0", { ...KEGS.get("poppler/26.08.0"), sbom: { packages: [] } });
-  const sinFuente = armarComponentes({ origen: ORIGEN, copias: COPIAS_POPPLER, formulas: FORMULAS, kegs });
+  const nueva = new Map(FORMULAS);
+  nueva.set("poppler", { ...FORMULAS.get("poppler"), versions: { stable: "26.12.0" }, urls: { stable: { url: "https://poppler.freedesktop.org/poppler-26.12.0.tar.xz" } } });
+  const sinFuente = armarComponentes({ origen: ORIGEN, copias: COPIAS_POPPLER, formulas: nueva, kegs });
   assert.equal(sinFuente.faltas.length, 1);
   assert.match(sinFuente.faltas[0], /^poppler 26\.08\.0: /);
 
