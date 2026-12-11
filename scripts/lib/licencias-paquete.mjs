@@ -152,6 +152,17 @@ function resumirArchivos(archivos) {
   return [...sueltos, ...[...carpetas].map(([c, n]) => (n === 1 ? archivos.find((a) => a.startsWith(`${c}/`)) : `${c}/ (${n} archivos)`))].join(", ");
 }
 
+/** Parte en renglones de hasta `ancho` columnas, como los párrafos fijos de AVISOS.txt. */
+function envolver(texto, ancho = 105) {
+  const renglones = [];
+  let actual = "";
+  for (const palabra of texto.split(" ")) {
+    if (actual && actual.length + 1 + palabra.length > ancho) { renglones.push(actual); actual = palabra; }
+    else actual = actual ? `${actual} ${palabra}` : palabra;
+  }
+  return actual ? [...renglones, actual] : renglones;
+}
+
 /**
  * El texto de `licencias/AVISOS.txt`.
  * @param {{version:string, chip:string, repositorio:string, node:{version:string}, componentes:object[]}} p
@@ -185,12 +196,9 @@ export function textoAvisos({ version, chip, repositorio, node, componentes }) {
     l.push("");
   }
   if (bibliotecas.length) {
-    l.push(
-      `Las bibliotecas bajo LGPL o MPL (${bibliotecas.map((c) => c.formula).join(", ")}) van como archivos`,
-      "aparte en Contents/Resources/lib, y se pueden cambiar por otra compilación. Su código fuente está en la",
-      "línea «Fuente» de cada una.",
-      "",
-    );
+    l.push(...envolver(`Las bibliotecas bajo LGPL o MPL (${bibliotecas.map((c) => c.formula).join(", ")}) van como archivos `
+      + "aparte en Contents/Resources/lib, y se pueden cambiar por otra compilación. Su código fuente está en la "
+      + "línea «Fuente» de cada una."), "");
   }
   if (reconocimientos.length) l.push("RECONOCIMIENTOS", "", ...reconocimientos.map((t) => `  ${t}`), "");
 
