@@ -83,7 +83,7 @@ const ESCRITO = {
   "_audit/auditoria.log": "linea 1\nlinea 2\n",
 };
 
-const git = (dir, ...args) => execFileSync("git", ["-c", "user.name=prueba", "-c", "user.email=prueba@example.invalid", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const git = (dir, ...args) => execFileSync("git", ["-c", "user.name=prueba", "-c", "user.email=prueba@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } }).trim();
 const commitDe = (dir) => git(dir, "rev-parse", "HEAD");
 
 /**
