@@ -10,10 +10,15 @@ import { medirAdelanto } from "./version-adelanto.mjs";
 import { tomarCandados, liberarAlSalir } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
 import { ARCHIVOS_RESTAURABLES } from "./restauracion-disco.mjs";
+import { conciliarRegistro, leerPaquete } from "./actualizar-paquete.mjs";
+import { compararVersiones } from "./version.mjs";
 
 // Lo que `.gitignore` guarda del hogar: datos crudos, auditoría y respaldos. node_modules, logs y
 // los locales de IDE no son del hogar y se regeneran.
 export const HOGAR_IGNORADO = Object.freeze(["data", "config", "output", "_audit", "backups"]);
+
+// Lo que viaja a la app instalada: `backups/` queda en la carpeta de uso, que sigue siendo del capitán.
+export const HOGAR_DE_LA_APP = Object.freeze(["data", "config", "output", "_audit"]);
 
 export const falloCarpeta = (codigo, texto) => Object.assign(new Error(texto), { codigo });
 
@@ -115,11 +120,7 @@ function exigirAppCerrada(raiz) {
   }
 }
 
-/**
- * Copia lo del hogar a la carpeta de uso y compara cantidad y tamaño; no borra nada del origen. Los
- * escritores del hogar quedan pausados (los mismos candados que `cambiarVersion`) durante copia y
- * cotejo, y la copia se prepara en una carpeta propia: sólo se reclama lo que se verificó.
- */
+/** Copia lo del hogar a la carpeta de uso y compara cantidad y tamaño; no borra nada del origen. */
 export function mudarDatos(raiz, destino) {
   raiz = realpathSync(raiz);
   destino = realpathSync(destino);
@@ -134,10 +135,19 @@ export function mudarDatos(raiz, destino) {
   if (ocupados.length) throw falloCarpeta("carpeta-con-datos", `La carpeta de uso ya tiene ${ocupados.join(", ")}: no lo piso.`);
   for (const n of nombres) if (lstatSync(join(raiz, n)).isSymbolicLink() || !lstatSync(join(raiz, n)).isDirectory()) throw falloCarpeta("carpeta-dato-inesperado", `${n} no es una carpeta: no lo muevo.`);
   exigirAppCerrada(raiz);
+  return copiarHogar(raiz, destino, nombres, "carpeta-de-uso.mudar");
+}
+
+/**
+ * Los candados del hogar quedan tomados durante copia y cotejo; la copia se prepara en una carpeta
+ * propia dentro de `destino` y sólo se reclama lo que se verificó. `alVerificar(prep)` corre antes de
+ * reclamar, con la copia ya cotejada, para lo que debe quedar escrito dentro de ella.
+ */
+function copiarHogar(raiz, destino, nombres, acto, alVerificar = () => {}, vaciar = () => {}) {
   const datos = join(raiz, "data");
   let candado;
   try {
-    candado = tomarCandados([...ARCHIVOS_RESTAURABLES, "estados_cuenta", "restauracion", "version-instalada.json"].map((r) => join(datos, r)), autorDeEscritura({ acto: "carpeta-de-uso.mudar" }));
+    candado = tomarCandados([...ARCHIVOS_RESTAURABLES, "estados_cuenta", "restauracion", "version-instalada.json"].map((r) => join(datos, r)), autorDeEscritura({ acto }));
   } catch (e) {
     throw e.codigo === "escritura-en-curso" ? falloCarpeta("carpeta-escritura-en-curso", "Otro proceso está escribiendo en el hogar: espera a que termine y repite.") : e;
   }
@@ -156,7 +166,9 @@ export function mudarDatos(raiz, destino) {
       total.archivos += a.size;
       for (const v of a.values()) total.bytes += v;
     }
+    alVerificar(prep);
     for (const n of nombres) {
+      vaciar(n);
       try { renameSync(join(prep, n), join(destino, n)); } catch { throw falloCarpeta("carpeta-con-datos", `${n} se ocupó mientras se copiaba: no lo piso.`); }
       adquiridos.push(n);
     }
@@ -169,4 +181,51 @@ export function mudarDatos(raiz, destino) {
     candado.liberar();
   }
   return { carpetas: nombres, ...total };
+}
+
+const esVacia = (ruta) => lstatSync(ruta).isDirectory() && !lstatSync(ruta).isSymbolicLink() && inventario(ruta).size === 0;
+
+/**
+ * Copia el hogar de la carpeta de uso a la carpeta de la app instalada (`FINCO_CARPETA`, `~/finco`) con
+ * las mismas reglas que `mudarDatos`, y deja `data/version-instalada.json` diciendo la versión del
+ * finco.app: el registro se concilia en la copia ya cotejada, antes de reclamarla, así que el origen
+ * y los demás archivos quedan como estaban. Una carpeta que sólo tiene directorios vacíos (la que
+ * deja el primer arranque de la app) no es un dato y se reemplaza; cualquier archivo sí lo es.
+ */
+export function aLaApp(raiz, { destino, paquete }) {
+  raiz = realpathSync(raiz);
+  let p;
+  try { p = leerPaquete(paquete); } catch { throw falloCarpeta("carpeta-paquete-invalido", "El finco.app no tiene la forma de un paquete de finco: no hay versión a la que conciliar."); }
+  let e;
+  try { e = leerEstadoVersion(join(raiz, "data")); } catch { e = null; }
+  if (!e || e.fase !== "instalada") throw falloCarpeta("carpeta-sin-version", "La carpeta de uso no tiene una versión instalada y completa: termina o deshaz la instalación antes de mudar.");
+  if (e.actual.version && compararVersiones(p.version, e.actual.version) < 0) throw falloCarpeta("carpeta-paquete-mas-viejo", `El finco.app (${p.version}) es más viejo que la versión registrada (${e.actual.version}): su código no abriría el libro mudado.`);
+  const real = rutaReal(destino);
+  if (existsSync(resolve(destino)) && lstatSync(resolve(destino)).isSymbolicLink()) throw falloCarpeta("carpeta-enlace", "La carpeta de la app es un enlace: no se muda a lo que puede apuntar fuera.");
+  fueraDe(raiz, real);
+  fueraDe(real, raiz);
+  const nombres = HOGAR_DE_LA_APP.filter((n) => existsSync(join(raiz, n)));
+  if (!nombres.includes("data")) throw falloCarpeta("carpeta-sin-datos", "La carpeta de uso no tiene data/: no hay nada que mudar.");
+  for (const n of nombres) if (lstatSync(join(raiz, n)).isSymbolicLink() || !lstatSync(join(raiz, n)).isDirectory()) throw falloCarpeta("carpeta-dato-inesperado", `${n} no es una carpeta: no lo muevo.`);
+  if (existsSync(real) && (!lstatSync(real).isDirectory())) throw falloCarpeta("carpeta-ocupada", "Ya hay algo en ese destino que no es una carpeta: no lo toco.");
+  const ocupados = nombres.filter((n) => existsSync(join(real, n)) && !esVacia(join(real, n)));
+  if (ocupados.length) throw falloCarpeta("carpeta-con-datos", `La carpeta de la app ya tiene ${ocupados.join(", ")}: no lo piso.`);
+  exigirAppCerrada(raiz);
+  const creada = !existsSync(real);
+  mkdirSync(real, { recursive: true });
+  let conciliado;
+  try {
+    const r = copiarHogar(raiz, real, nombres, "carpeta-de-uso.a-la-app", (prep) => {
+      try { conciliado = conciliarRegistro({ raiz: prep, paquete }); } catch { conciliado = { estado: "ilegible" }; }
+      const g = conciliado.estado === "listo" ? leerEstadoVersion(join(prep, "data")) : null;
+      if (!g || g.fase !== "instalada" || g.actual.commit !== p.commit) throw falloCarpeta("carpeta-registro-no-conciliado", "El registro de versión no quedó diciendo la del finco.app: no uso la copia.");
+    }, (n) => {
+      const ruta = join(real, n);
+      if (existsSync(ruta)) { if (!esVacia(ruta)) throw falloCarpeta("carpeta-con-datos", `${n} se ocupó mientras se copiaba: no lo piso.`); rmSync(ruta, { recursive: true }); }
+    });
+    return { ...r, destino: real, version: p.version, commit: p.commit, registro: e.actual.commit === p.commit ? "igual" : "conciliado", antes: e.actual.version };
+  } catch (err) {
+    if (creada) rmSync(real, { recursive: true, force: true });
+    throw err;
+  }
 }

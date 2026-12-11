@@ -1,0 +1,299 @@
+// Intención: «Un subcomando de desarrollo, sh ops/carpeta-de-uso.sh a-la-app, que copia data/, config/,
+// output/ y _audit/ de la carpeta de uso a la carpeta de la app instalada (~/finco, FINCO_CARPETA). Mismas
+// reglas que mudar: la app cerrada, los candados del hogar respetados, cantidad y tamaño comparados con lstat,
+// sin enlaces y sin pisar datos que ya existan. Concilia data/version-instalada.json con la versión del paquete»
+// (FIC-197, pieza mudar-a-la-app del plan FIC-194). Corre el CLI REAL sobre una carpeta de uso sintética y un
+// finco.app con la forma y el código de lo que arma `ops/dev/empaquetar.sh` (sin Node, poppler ni la ventana,
+// que el CI no necesita); FINCO_CARPETA y los candados viven en un temporal. Sin datos reales.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Raíz de candados PROPIA de este archivo: la real del capitán queda intocable y los hijos la heredan.
+process.env.FC_CANDADOS_RAIZ = mkdtempSync(join(tmpdir(), "a-la-app-candados-"));
+after(() => rmSync(process.env.FC_CANDADOS_RAIZ, { recursive: true, force: true }));
+
+import { openLedger, migrate } from "./ledger.mjs";
+import { compararInventarios, inventario } from "./carpeta-de-uso.mjs";
+import { leerEstadoVersion, migraciones } from "./instalar-version.mjs";
+import { listarPuntos, verificarPunto } from "./restauracion-disco.mjs";
+import { tomarCandados } from "./candado-escritura.mjs";
+import { autorDeEscritura } from "./escritura-real.mjs";
+
+const REPO = realpathSync(fileURLToPath(new URL("../../", import.meta.url)));
+const COMMIT_V14 = "a".repeat(40);
+const COMMIT_V15 = "b".repeat(40);
+const MIGRACION_NUEVA = "9999_prueba_a_la_app.sql";
+
+let base, plantilla, paqueteBase, binCerrada, binAbierta;
+
+/** Un finco.app como el de `empaquetar.sh`: el código de la lista blanca, version, commit y preparar.sh. */
+function armarPaquete(dir, version, commit, { migracionNueva = false } = {}) {
+  const res = join(dir, "Contents", "Resources");
+  mkdirSync(join(res, "codigo"), { recursive: true });
+  const lista = execFileSync("node", ["scripts/lib/instalador-lista.mjs"], { cwd: REPO, encoding: "utf8" }).split("\n").filter(Boolean);
+  for (const f of lista) {
+    mkdirSync(join(res, "codigo", f, ".."), { recursive: true });
+    cpSync(join(REPO, f), join(res, "codigo", f));
+  }
+  if (migracionNueva) writeFileSync(join(res, "codigo", "db", "migrations", MIGRACION_NUEVA), "CREATE TABLE prueba_a_la_app (id INTEGER PRIMARY KEY);\n");
+  writeFileSync(join(res, "version"), `${version}-${commit.slice(0, 7)}\n`);
+  writeFileSync(join(res, "commit"), `${commit}\n`);
+  cpSync(join(REPO, "instalador", "preparar.sh"), join(res, "preparar.sh"));
+  cpSync(join(REPO, "instalador", "fonts.conf"), join(res, "fonts.conf"));
+  return dir;
+}
+
+/** Sólo lo que `leerPaquete` lee, para las pruebas que no necesitan el código. */
+function paqueteMinimo(dir, version, commit) {
+  const res = join(dir, "Contents", "Resources");
+  mkdirSync(res, { recursive: true });
+  writeFileSync(join(res, "version"), `${version}-${commit.slice(0, 7)}\n`);
+  if (commit) writeFileSync(join(res, "commit"), `${commit}\n`);
+  return dir;
+}
+
+before(() => {
+  base = realpathSync(mkdtempSync(join(tmpdir(), "a-la-app-")));
+  // La carpeta de uso sin datos: el CLI y las libs que corren, copiadas de una vez.
+  plantilla = join(base, "plantilla");
+  for (const d of ["scripts", "db", "onboarding", "ops"]) mkdirSync(join(plantilla, d), { recursive: true });
+  cpSync(join(REPO, "scripts"), join(plantilla, "scripts"), { recursive: true, filter: (s) => !s.endsWith(".test.mjs") });
+  cpSync(join(REPO, "db"), join(plantilla, "db"), { recursive: true });
+  cpSync(join(REPO, "ops", "carpeta-de-uso.sh"), join(plantilla, "ops", "carpeta-de-uso.sh"));
+  paqueteBase = armarPaquete(join(base, "paquete-v15", "finco.app"), "v1.5", COMMIT_V15, { migracionNueva: true });
+  binCerrada = join(base, "bin-cerrada");
+  binAbierta = join(base, "bin-abierta");
+  mkdirSync(binCerrada); mkdirSync(binAbierta);
+  // `lsof -iTCP:8096 -sTCP:LISTEN`: sin oyente sale 1; con la app abierta dice un pid.
+  writeFileSync(join(binCerrada, "lsof"), "#!/bin/sh\nexit 1\n");
+  writeFileSync(join(binAbierta, "lsof"), "#!/bin/sh\necho 4242\n");
+  chmodSync(join(binCerrada, "lsof"), 0o755);
+  chmodSync(join(binAbierta, "lsof"), 0o755);
+});
+after(() => rmSync(base, { recursive: true, force: true }));
+
+const ESCRITO = {
+  "data/estados_cuenta/cuenta-prueba/estado.txt": "estado sintético\n",
+  "data/version-instalada.json": null, // lo escribe `carpetaDeUso`
+  "config/preferencias.json": '{"tema":"claro"}\n',
+  "output/reporte.txt": "reporte sintético, un poco más largo\n",
+  "_audit/auditoria.log": "linea 1\nlinea 2\n",
+};
+
+/** Una carpeta de uso sintética con libro de v1.4 (todas las migraciones del código de v1.4). */
+function carpetaDeUso(t, { registro = {} } = {}) {
+  const dir = mkdtempSync(join(base, "uso-"));
+  cpSync(plantilla, dir, { recursive: true });
+  for (const [ruta, texto] of Object.entries(ESCRITO)) {
+    if (texto === null) continue;
+    mkdirSync(join(dir, ruta, ".."), { recursive: true });
+    writeFileSync(join(dir, ruta), texto);
+  }
+  mkdirSync(join(dir, "data", "base_datos"), { recursive: true });
+  const db = openLedger(join(dir, "data", "base_datos", "ledger.sqlite"));
+  migrate(db, join(dir, "db", "migrations"));
+  db.close();
+  mkdirSync(join(dir, "backups"));
+  writeFileSync(join(dir, "backups", "viejo.txt"), "no viaja\n");
+  chmodSync(join(dir, "data"), 0o700);
+  const e = { formato: 1, fase: "instalada", actual: { version: "v1.4", commit: COMMIT_V14 }, anterior: null, servicios: [], instalada_en: "2026-12-08T20:00:00.000Z", ...registro };
+  writeFileSync(join(dir, "data", "version-instalada.json"), `${JSON.stringify(e, null, 2)}\n`);
+  return dir;
+}
+
+const nuevaCarpeta = () => join(mkdtempSync(join(base, "app-")), "finco");
+
+function correr(uso, destino, { paquete = paqueteBase, bin = binCerrada, extra = [] } = {}) {
+  return spawnSync("sh", [join(uso, "ops", "carpeta-de-uso.sh"), "a-la-app", "--paquete", paquete, ...extra], {
+    env: { PATH: `${bin}:${process.env.PATH}`, HOME: join(base, "casa"), FINCO_CARPETA: destino, FC_CANDADOS_RAIZ: process.env.FC_CANDADOS_RAIZ },
+    encoding: "utf8",
+  });
+}
+
+const huella = (dir) => [...inventario(dir)].map(([k, v]) => `${k}:${v}`).sort();
+const codigoDeError = (r) => /\[(carpeta-[a-z-]+)\]/.exec(r.stderr)?.[1];
+
+test("copia data, config, output y _audit con la misma cantidad y tamaño, sin tocar el origen ni llevar backups", (t) => {
+  const uso = carpetaDeUso(t);
+  const destino = nuevaCarpeta();
+  const antes = huella(uso);
+  const r = correr(uso, destino);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(huella(uso), antes, "el origen queda igual");
+  for (const n of ["data", "config", "output", "_audit"]) {
+    const dif = compararInventarios(inventario(join(uso, n)), inventario(join(destino, n)));
+    // El registro de versión es lo único que cambia de tamaño: lo reescribe la conciliación.
+    assert.deepEqual(dif.filter((d) => d !== "tamaño distinto version-instalada.json"), [], n);
+  }
+  assert.equal(existsSync(join(destino, "backups")), false);
+  assert.equal(readFileSync(join(destino, "config", "preferencias.json"), "utf8"), '{"tema":"claro"}\n');
+  assert.equal(lstatSync(join(destino, "data")).mode & 0o777, 0o700, "el permiso privado de data/ viaja");
+  const archivos = inventario(join(uso, "data")).size + 1 + 1 + 1; // + config, output, _audit: un archivo cada uno
+  assert.match(r.stdout, new RegExp(`${archivos} archivos, \\d+ bytes`));
+  assert.deepEqual(readdirSync(destino).sort(), ["_audit", "config", "data", "output"], "sin restos de preparación");
+});
+
+test("el registro de versión del destino dice la versión y el commit del finco.app, y el origen conserva el suyo", (t) => {
+  const uso = carpetaDeUso(t);
+  const destino = nuevaCarpeta();
+  const r = correr(uso, destino);
+  assert.equal(r.status, 0, r.stderr);
+  const e = leerEstadoVersion(join(destino, "data"));
+  assert.equal(e.fase, "instalada");
+  assert.deepEqual(e.actual, { version: "v1.5", commit: COMMIT_V15 });
+  assert.equal(e.anterior, null);
+  assert.equal(leerEstadoVersion(join(uso, "data")).actual.commit, COMMIT_V14);
+  assert.match(r.stdout, /pasó de v1\.4 a v1\.5/);
+});
+
+test("si el registro ya decía la versión del paquete no lo reescribe", (t) => {
+  const uso = carpetaDeUso(t, { registro: { actual: { version: "v1.5", commit: COMMIT_V15 } } });
+  const destino = nuevaCarpeta();
+  const r = correr(uso, destino);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(join(destino, "data", "version-instalada.json"), "utf8"), readFileSync(join(uso, "data", "version-instalada.json"), "utf8"));
+  assert.match(r.stdout, /ya decía v1\.5/);
+});
+
+test("el libro de v1.4 mudado abre con el código de la app, deja su punto de restauración y migra", async (t) => {
+  const uso = carpetaDeUso(t);
+  const destino = nuevaCarpeta();
+  assert.equal(correr(uso, destino).status, 0);
+  // El primer arranque de la app, real: copia el código del paquete a FINCO_CARPETA sin tocar data/.
+  const datosAntes = huella(join(destino, "data"));
+  const arranque = spawnSync("sh", ["-c", `PAQUETE='${paqueteBase}'; . '${join(paqueteBase, "Contents", "Resources", "preparar.sh")}'; preparar_uso`], {
+    env: { PATH: "/usr/bin:/bin", HOME: join(base, "casa"), FINCO_CARPETA: destino }, encoding: "utf8",
+  });
+  assert.equal(arranque.status, 0, arranque.stderr);
+  assert.ok(existsSync(join(destino, "scripts", "crear-libro.mjs")));
+  assert.deepEqual(huella(join(destino, "data")).filter((h) => datosAntes.includes(h)), datosAntes, "el arranque no cambia lo mudado");
+  const libro = join(destino, "data", "base_datos", "ledger.sqlite");
+  assert.equal(migraciones(libro).includes(MIGRACION_NUEVA), false, "v1.4 no trae la migración nueva");
+  const punto = spawnSync(process.execPath, [join(destino, "scripts", "restauracion.mjs"), "crear", "instalar"], { cwd: destino, encoding: "utf8" });
+  assert.equal(punto.status, 0, punto.stderr);
+  const db = openLedger(libro);
+  try { migrate(db, join(destino, "db", "migrations")); } finally { db.close(); }
+  assert.ok(migraciones(libro).includes(MIGRACION_NUEVA), "el libro migró a la versión de la app");
+  const [p] = listarPuntos({ raizDatos: join(destino, "data") });
+  assert.equal(p.ok, true);
+  assert.equal(p.motivo, "instalar");
+  verificarPunto({ raizDatos: join(destino, "data"), id: p.id });
+  assert.equal(migraciones(join(destino, "data", "restauracion", p.id, "contenido", "base_datos", "ledger.sqlite")).includes(MIGRACION_NUEVA), false, "el punto guarda el libro de antes de migrar");
+});
+
+test("con la app local abierta se niega y no crea nada en el destino", (t) => {
+  const uso = carpetaDeUso(t);
+  const destino = nuevaCarpeta();
+  const r = correr(uso, destino, { bin: binAbierta });
+  assert.equal(r.status, 1);
+  assert.equal(codigoDeError(r), "carpeta-app-abierta");
+  assert.equal(existsSync(destino), false);
+});
+
+test("con otro escritor del hogar activo (candado tomado) se niega y no deja nada", (t) => {
+  const uso = carpetaDeUso(t);
+  const destino = nuevaCarpeta();
+  const candado = tomarCandados([join(uso, "data", "base_datos", "ledger.sqlite")], autorDeEscritura({ acto: "prueba.escritor" }));
+  try {
+    const r = correr(uso, destino);
+    assert.equal(r.status, 1);
+    assert.equal(codigoDeError(r), "carpeta-escritura-en-curso");
+    assert.equal(existsSync(destino), false);
+  } finally { candado.liberar(); }
+});
+
+test("no pisa un libro ni nada que ya exista en la carpeta de la app", (t) => {
+  const uso = carpetaDeUso(t);
+  const destino = nuevaCarpeta();
+  mkdirSync(join(destino, "data", "base_datos"), { recursive: true });
+  writeFileSync(join(destino, "data", "base_datos", "ledger.sqlite"), "libro propio\n");
+  const antes = huella(destino);
+  const r = correr(uso, destino);
+  assert.equal(r.status, 1);
+  assert.equal(codigoDeError(r), "carpeta-con-datos");
+  assert.deepEqual(huella(destino), antes);
+  assert.equal(readdirSync(destino).filter((n) => n.startsWith(".finco-mudanza")).length, 0);
+});
+
+test("la carpeta que dejó el primer arranque de la app (sólo directorios vacíos) no cuenta como datos", (t) => {
+  const uso = carpetaDeUso(t);
+  const destino = nuevaCarpeta();
+  mkdirSync(join(destino, "data", "estados_cuenta"), { recursive: true });
+  const r = correr(uso, destino);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(join(destino, "data", "estados_cuenta", "cuenta-prueba", "estado.txt"), "utf8"), "estado sintético\n");
+});
+
+test("rechaza un enlace en el origen, y el destino queda sin nada", (t) => {
+  const uso = carpetaDeUso(t);
+  symlinkSync("/etc", join(uso, "config", "atajo"));
+  const destino = nuevaCarpeta();
+  const r = correr(uso, destino);
+  assert.equal(r.status, 1);
+  assert.equal(codigoDeError(r), "carpeta-enlace");
+  assert.equal(existsSync(destino), false);
+});
+
+test("rechaza una carpeta de la app que es un enlace o que está dentro de la carpeta de uso", (t) => {
+  const uso = carpetaDeUso(t);
+  const real = mkdtempSync(join(base, "real-"));
+  const enlace = join(mkdtempSync(join(base, "enl-")), "finco");
+  symlinkSync(real, enlace);
+  assert.equal(codigoDeError(correr(uso, enlace)), "carpeta-enlace");
+  assert.deepEqual(readdirSync(real), []);
+  const dentro = join(uso, "adentro");
+  assert.equal(codigoDeError(correr(uso, dentro)), "carpeta-dentro-del-repo");
+  assert.equal(existsSync(dentro), false);
+  // La carpeta de la app que contiene a la de uso también es un sinsentido: copiaría el hogar dentro de sí mismo.
+  assert.equal(codigoDeError(correr(uso, join(uso, ".."))), "carpeta-dentro-del-repo");
+});
+
+test("se niega con un registro a medias, con un paquete más viejo que lo registrado o con un paquete que no es de finco", (t) => {
+  const medias = carpetaDeUso(t, { registro: { fase: "instalando" } });
+  const d1 = nuevaCarpeta();
+  assert.equal(codigoDeError(correr(medias, d1)), "carpeta-sin-version");
+  assert.equal(existsSync(d1), false);
+
+  const uso = carpetaDeUso(t, { registro: { actual: { version: "v1.6", commit: "c".repeat(40) } } });
+  const d2 = nuevaCarpeta();
+  assert.equal(codigoDeError(correr(uso, d2)), "carpeta-paquete-mas-viejo");
+  assert.equal(existsSync(d2), false);
+
+  const sinCommit = paqueteMinimo(join(base, "sin-commit", "finco.app"), "v1.5", "");
+  const d3 = nuevaCarpeta();
+  assert.equal(codigoDeError(correr(carpetaDeUso(t), d3, { paquete: sinCommit })), "carpeta-paquete-invalido");
+  assert.equal(existsSync(d3), false);
+});
+
+test("sin FINCO_CARPETA usa ~/finco del HOME de quien corre, y una ruta relativa se niega", (t) => {
+  const uso = carpetaDeUso(t);
+  const casa = mkdtempSync(join(base, "casa-"));
+  const r = spawnSync("sh", [join(uso, "ops", "carpeta-de-uso.sh"), "a-la-app", "--paquete", paqueteBase], {
+    env: { PATH: `${binCerrada}:${process.env.PATH}`, HOME: casa, FC_CANDADOS_RAIZ: process.env.FC_CANDADOS_RAIZ }, encoding: "utf8",
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(existsSync(join(realpathSync(casa), "finco", "data", "base_datos", "ledger.sqlite")));
+  const rel = spawnSync("sh", [join(uso, "ops", "carpeta-de-uso.sh"), "a-la-app", "--paquete", paqueteBase], {
+    env: { PATH: `${binCerrada}:${process.env.PATH}`, HOME: casa, FINCO_CARPETA: "finco-relativo", FC_CANDADOS_RAIZ: process.env.FC_CANDADOS_RAIZ }, encoding: "utf8",
+  });
+  assert.equal(rel.status, 1);
+  assert.equal(codigoDeError(rel), "carpeta-destino-relativo");
+});
+
+test("--paquete sólo vale con a-la-app, y a-la-app no recibe una carpeta posicional", (t) => {
+  const uso = carpetaDeUso(t);
+  const mal = (args) => spawnSync("sh", [join(uso, "ops", "carpeta-de-uso.sh"), ...args], { encoding: "utf8", env: { PATH: process.env.PATH } });
+  assert.equal(mal(["comprobar", "--paquete", paqueteBase]).status, 2);
+  assert.equal(mal(["a-la-app", join(base, "x")]).status, 2);
+});
+
+test("el cotejo de cantidad y tamaño nombra lo que falta, lo que sobra y lo que cambia de tamaño", () => {
+  const origen = new Map([["a.txt", 3], ["b.txt", 5], ["c.txt", 7]]);
+  const copia = new Map([["a.txt", 3], ["b.txt", 6], ["d.txt", 1]]);
+  assert.deepEqual(compararInventarios(origen, copia), ["tamaño distinto b.txt", "falta c.txt", "sobra d.txt"]);
+});
