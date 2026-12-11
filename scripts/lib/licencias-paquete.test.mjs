@@ -29,6 +29,7 @@ const FORMULAS = new Map([
   formula("xz", "5.8.4", "0BSD AND GPL-2.0-or-later", "https://tukaani.org/xz/", "Formula/x/xz.rb"),
   formula("freetype", "2.14.3", "FTL", "https://www.freetype.org/", "Formula/f/freetype.rb"),
   formula("zstd", "1.5.7", "(BSD-3-Clause OR GPL-2.0-only) AND BSD-2-Clause AND MIT", "https://meta.github.io/zstd/", "Formula/z/zstd.rb", 1),
+  formula("glib", "2.90.2", "LGPL-2.1-or-later", "https://docs.gtk.org/glib/", "Formula/g/glib.rb"),
 ]);
 const KEGS = new Map([
   ["poppler/26.08.0", {
@@ -50,6 +51,10 @@ const KEGS = new Map([
   ["zstd/1.5.7_1", {
     archivos: ["CHANGELOG", "COPYING", "INSTALL_RECEIPT.json", "LICENSE", "README.md", "sbom.spdx.json"],
     sbom: sbom("zstd", "1.5.7", "https://github.com/facebook/zstd/archive/refs/tags/v1.5.7.tar.gz"),
+  }],
+  ["glib/2.90.2", {
+    archivos: ["INSTALL_RECEIPT.json", "LGPL-2.1-or-later.txt", "NEWS", "README.md", "sbom.spdx.json"],
+    sbom: sbom("glib", "2.90.2", "https://download.gnome.org/sources/glib/2.90/glib-2.90.2.tar.xz"),
   }],
 ]);
 const COPIAS_POPPLER = [
@@ -79,6 +84,12 @@ test("poppler lleva sus dos GPL y no los demás archivos de la raíz del keg", (
   assert.deepEqual(componente(armar(COPIAS_POPPLER), "poppler").licencias.map((l) => l.nombre), ["COPYING", "COPYING3"]);
   const xz = componente(armar([copia("lib/liblzma.5.dylib", "xz/5.8.4", "lib/liblzma.5.dylib")]), "xz");
   assert.deepEqual(xz.licencias.map((l) => l.nombre), ["COPYING", "COPYING.0BSD", "COPYING.GPLv2", "COPYING.GPLv3", "COPYING.LGPLv2.1"]);
+});
+
+test("glib lleva el texto que nombra por su identificador SPDX, y sólo ése", () => {
+  const r = armar([copia("lib/libglib-2.0.0.dylib", "glib/2.90.2", "lib/libglib-2.0.0.dylib")]);
+  assert.deepEqual(r.faltas, []);
+  assert.deepEqual(componente(r, "glib").licencias, [{ desde: "keg", ruta: "LGPL-2.1-or-later.txt", nombre: "LGPL-2.1-or-later.txt" }]);
 });
 
 test("un keg sin texto de licencia detiene el paquete, y LICENCIAS_EXTRA lo completa con el texto del fuente", () => {

@@ -12,8 +12,10 @@
 
 // Homebrew copia al keg los archivos de la raíz del fuente que se llaman así (`Metafiles::LICENSES`, que
 // corta en `.` o `-`), y una fórmula puede instalar otros: poppler deja también COPYING3 (su GPL-3). Por eso
-// cuenta todo nombre que EMPIEZA así.
+// cuenta todo nombre que EMPIEZA así. Un fuente que sigue REUSE nombra el texto por su identificador SPDX
+// (glib deja LGPL-2.1-or-later.txt): ése cuenta si el identificador está en la licencia de la fórmula.
 const RE_LICENCIA = /^(copying|copyright|license|licence)/i;
+const OPERADORES_SPDX = new Set(["AND", "OR", "WITH"]);
 
 /**
  * Textos que el keg no trae en su raíz y que la licencia del binario pide. `keg` es una ruta dentro del
@@ -42,9 +44,11 @@ export const RECONOCIMIENTOS = {
 
 const RECETAS = "https://github.com/Homebrew/homebrew-core";
 
-/** ¿Este archivo de la raíz del keg es un texto de licencia? */
-export function esArchivoDeLicencia(nombre) {
-  return RE_LICENCIA.test(nombre);
+/** ¿Este archivo de la raíz del keg es un texto de licencia? `licencia` es la expresión SPDX de la fórmula. */
+export function esArchivoDeLicencia(nombre, licencia = "") {
+  if (RE_LICENCIA.test(nombre)) return true;
+  const ids = String(licencia).match(/[A-Za-z0-9.+-]+/g) ?? [];
+  return ids.some((id) => !OPERADORES_SPDX.has(id) && (nombre === id || nombre === `${id}.txt`));
 }
 
 /** `<origen>/Cellar/<fórmula>/<versión>/…` → {formula, version}; cualquier otra ruta → null. */
@@ -117,7 +121,7 @@ export function armarComponentes({ origen, copias, formulas, kegs, extras = LICE
     const fuente = fuenteDelSbom(keg?.sbom, formula);
     if (!fuente) faltas.push(`${formula} ${version}: su keg no dice de dónde salió el fuente (sbom.spdx.json)`);
 
-    const licencias = (keg?.archivos ?? []).filter(esArchivoDeLicencia).sort()
+    const licencias = (keg?.archivos ?? []).filter((n) => esArchivoDeLicencia(n, info.license)).sort()
       .map((nombre) => ({ desde: "keg", ruta: nombre, nombre }));
     const extra = extras[formula] ?? {};
     for (const ruta of extra.keg ?? []) licencias.push({ desde: "keg", ruta, nombre: ruta.split("/").pop() });
