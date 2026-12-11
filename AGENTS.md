@@ -245,18 +245,24 @@ Entrada → pantalla → acciones → dominio (SPEC-app-local§2): un import só
 producción no importa pruebas y una carpeta nueva bajo `scripts/lib` entra al mapa (R1–R6). `fronteras.test.mjs` lo
 juzga sobre `git ls-files`; los imports que hoy suben están congelados en `SUBEN` con su motivo y una entrada vencida
 es rojo. No muevas un módulo para callarla: arreglá el import y quitá su línea. → recibo 0481 (archivo privado).
-## Esta es la casa pública: lo que sale se juzga ANTES de salir, y publicar no se deshace
-Cada commit, PR, comentario y log de CI de este repositorio es público desde que existe. La copia inicial
-salió por lista blanca de un repo privado; lo que se escribe aquí ya no pasa por ningún exportador.
-**`.githooks/pre-push`** (activar con `git config --local core.hooksPath .githooks`) corre el detector de
-privacidad y la lista privada de marcadores (`~/.config/finco/marcadores-publicos.txt`, fuera de todo
-repo) sobre los archivos que salen y sobre los mensajes de commit, y NIEGA el empuje si acusan o si el autor o el
-committer de un commit al repo de la cuenta que publica no es esa cuenta con su correo noreply de GitHub; sin la
-lista se niega (ciego no es verde). Un destino que no es un repo `finco` pasa sin mirar, salvo en un clon cuyo `origin` sí lo es (una
-compuerta local de ruta opaca se juzga por el origen); una etiqueta anotada se juzga como un commit, y un fork ajeno sólo corre
-el detector. El check **`pr-texto`** lee título y cuerpo de cada PR como DATOS (`scripts/texto-pr.mjs`, con
-`pull_request` y sin secretos): sólo corre el detector, porque la lista privada no está en el runner. Corregir un
-commit que ya salió no lo saca de la historia pública: por eso el pre-push es antes. Ver `SECURITY.md` y `CONTRIBUTING.md`.
+## This is the public home: what leaves is judged BEFORE it leaves, and publishing cannot be undone
+Every commit, PR, comment and CI log of this repository is public from the moment it exists. The initial copy
+left a private repository through an allowlist; what is written here passes through no exporter.
+**`.githooks/pre-push`** REFUSES a push to a `finco` repository when a commit it adds does not descend from finco's
+public root (the roots of the default branch the repository serves, read at push time and never typed: a recreated
+repository may start from another root; a tip this clone has not fetched is refused until `git fetch`), when the
+privacy detector or the private marker list (`~/.config/finco/marcadores-publicos.txt`, outside every repository)
+flags its files or commit messages, or when the author or committer of a commit to the publishing account's
+repository is not that account with its GitHub noreply email; without the list it refuses (blind is not green). A
+tracking ref only excuses commits when it descends from the public root. **Turn it on from the main checkout with an
+ABSOLUTE path**, `git config core.hooksPath "$(git rev-parse --show-toplevel)/.githooks"`: every worktree shares
+that setting and a relative `.githooks` resolves in each worktree's own tree, so a branch without the hook runs no
+guard at all. A destination that is not a `finco` repository passes untouched, except in a clone whose `origin` is
+one (a local gate with an opaque path is judged by the origin); an annotated tag is judged like a commit, and in
+someone else's fork the identity rule and the mandatory list do not apply. The **`pr-texto`** check reads each PR's
+title and body as DATA (`scripts/texto-pr.mjs`, with `pull_request` and no secrets): it only runs the detector,
+because the private list is not on the runner. Fixing a commit that already left does not remove it from public
+history: that is why the pre-push comes first. See `SECURITY.md` and `CONTRIBUTING.md`.
 ## Maintaining this file
 Sólo conocimiento útil a casi toda sesión futura; apuntá al archivo/comando autoritativo, podá antes de
 agregar, y preservá esta barra de concisión.

@@ -23,19 +23,21 @@ export const IDENTIDAD_PUBLICA = {
 const RE_REPO_FINCO = /[:/]([^/:]+)\/finco(?:\.git)?\/?$/;
 
 /**
- * ¿A dónde empuja? `null` si ni el destino ni el `origin` del clon son un repo `finco` (el repo
- * privado y cualquier otro quedan fuera del hook). Se mira también el `origin` porque este proyecto
- * empuja por una compuerta local cuya ruta es un hash: un clon de finco se juzga por su origen, no
- * por la ruta de la compuerta. `propio` es el repo público de la cuenta que publica: ahí rige la
- * identidad y la lista de marcadores es obligatoria; en el fork de otra persona sólo corre el
- * reconocedor.
- * @param {string} url  el destino del empuje.
- * @param {string} [urlOrigen]  la URL de `origin` del clon, si la hay.
+ * Where does the push go? `null` when neither the destination nor the clone's `origin` is a `finco`
+ * repository (the private repository and any other stay outside the hook). `origin` counts too
+ * because this project pushes through a local gate whose path is a hash: a finco clone is judged by
+ * its origin, not by the gate's path. `url` is the finco repository the push is judged against,
+ * the one its public root is read from. `propio` is the publishing account's public repository:
+ * there the identity rule holds and the marker list is mandatory; in someone else's fork only the
+ * recognizer runs.
+ * @param {string} url  the push destination.
+ * @param {string} [urlOrigen]  the clone's `origin` URL, if any.
  */
 export function destinoDelEmpuje(url, urlOrigen) {
-  const m = RE_REPO_FINCO.exec(String(url ?? "")) ?? RE_REPO_FINCO.exec(String(urlOrigen ?? ""));
-  if (!m) return null;
-  return { dueno: m[1], propio: m[1].toLowerCase() === IDENTIDAD_PUBLICA.nombre.toLowerCase() };
+  const candidato = [url, urlOrigen].map((u) => String(u ?? "")).find((u) => RE_REPO_FINCO.test(u));
+  if (!candidato) return null;
+  const dueno = RE_REPO_FINCO.exec(candidato)[1];
+  return { dueno, propio: dueno.toLowerCase() === IDENTIDAD_PUBLICA.nombre.toLowerCase(), url: candidato };
 }
 
 /**
