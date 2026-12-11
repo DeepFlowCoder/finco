@@ -243,25 +243,26 @@ La carpeta de uso (arriba) deja de ser el lugar de los datos cuando finco.app, l
 dmg, es la que se usa: sus datos viven en `~/finco` (`FINCO_CARPETA` lo cambia), una carpeta sin git
 que el primer arranque llena con el código del paquete. `a-la-app` copia ahí el hogar que hoy vive en
 la carpeta de uso. Es una herramienta de desarrollo: `ops/carpeta-de-uso.sh` no viaja en el dmg y la
-corres tú, desde la carpeta de uso, una sola vez.
+corres tú, **desde `main` de la carpeta de desarrollo**, que recibe la carpeta de uso como origen. La
+carpeta de uso queda fija en su versión (no hace falta subirla a una con la herramienta) y no se toca.
 
 ```sh
-sh ops/carpeta-de-uso.sh a-la-app [--paquete /Applications/finco.app]
+sh ops/carpeta-de-uso.sh a-la-app ~/Projects/finco [--paquete /Applications/finco.app]
 ```
 
 Mismas reglas que `mudar`:
 
 - **App cerrada y candados.** Se niega con la app local abierta (8096; ciérrala con `sh ops/app.sh cerrar`)
   y toma los candados de escritura del hogar durante la copia; si otro proceso escribe, se niega y no
-  espera. Los demás escritores (tablero, hogar, avisos, cfo) se paran a mano antes, como en «Los agentes».
+  espera. Los demás escritores (tablero, hogar, avisos, cfo, cfo-junta) se paran a mano antes, como en «Los agentes».
 - **Qué copia.** `data/`, `config/`, `output/` y `_audit/`, a un lugar de paso dentro de `~/finco`, y compara
   **cantidad y tamaño de archivos con `lstat`, sin abrir su contenido**. Sólo entonces los pone en su sitio;
   si algo no coincide no deja nada. `backups/` no viaja: se queda en la carpeta de uso. El origen no se
   borra ni se modifica.
 - **Sin enlaces y sin pisar.** Rechaza un enlace simbólico en el origen o como carpeta de la app, y una
-  carpeta de la app dentro de la de uso. Si `~/finco` ya tiene un archivo en alguna de esas carpetas (un
-  libro que la app creó vacío al abrirse sola, por ejemplo) se niega: muévelo tú a la Papelera si de
-  verdad sobra. Sólo directorios vacíos, que es lo que deja el primer arranque, no cuentan como datos.
+  carpeta de la app dentro de la de uso (o que la contenga). Si `~/finco` ya tiene alguna de esas carpetas,
+  aunque esté vacía, se niega: un libro que la app creó vacío al abrirse sola cuenta como dato. Si de
+  verdad sobra, muévelo tú a la Papelera.
 - **El registro de versión.** `data/version-instalada.json` se concilia en la copia, antes de ponerla en su
   sitio, con la versión y el commit de finco.app (`Resources/version` y `Resources/commit`), de modo que la
   app no cree que corre otra versión. Si la versión guardada era otra, la «versión anterior» del motor de
@@ -271,16 +272,17 @@ Mismas reglas que `mudar`:
 Orden en la Mac:
 
 1. Instala finco.app (arrastrarla a Aplicaciones) **sin abrirla todavía**.
-2. Cierra la app local y para los agentes cargados, como en «Los agentes» (`apagar`/`quitar`, nunca `desinstalar`).
-3. `sh ops/carpeta-de-uso.sh a-la-app` desde la carpeta de uso. Dice cuántos archivos y bytes coinciden y cómo
-   quedó el registro de versión.
+2. Cierra la app local y para los agentes cargados, como en «Los agentes» (`apagar`/`quitar`, nunca
+   `desinstalar`), incluido `sh ops/cfo-junta.sh quitar` si estaba cargado.
+3. `sh ops/carpeta-de-uso.sh a-la-app ~/Projects/finco` desde la carpeta de desarrollo. Dice cuántos archivos y
+   bytes coinciden y cómo quedó el registro de versión.
 4. Abre finco.app: su primer arranque copia el código a `~/finco` sin tocar `data/` ni `config/`. Antes de
    guardar nada, crea el punto de restauración con `node scripts/restauracion.mjs crear` desde `~/finco`: si
    el libro viene de una versión anterior a la de la app, el primer escritor lo migra, y ese punto es la
    vuelta (`node scripts/restauracion.mjs listar` lo muestra verificado).
 5. Reinstala los agentes que parabas desde `~/finco` (`ops/tablero.sh`, `ops/hogar.sh`, `ops/avisos.sh`,
-   `ops/cfo.sh`: cada plist toma la carpeta desde la que se instala) y corre `sh ops/asesor.sh conectar` desde
-   ahí para que el asesor guarde el `--db` nuevo.
+   `ops/cfo.sh`, `ops/cfo-junta.sh`: cada plist toma la carpeta desde la que se instala) y corre
+   `sh ops/asesor.sh conectar` desde ahí para que el asesor guarde el `--db` nuevo.
 
 La carpeta de uso no se borra sola: queda de respaldo hasta que la quites tú (a la Papelera) y ya no
 se escribe en ella.

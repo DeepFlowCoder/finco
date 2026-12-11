@@ -29,7 +29,7 @@ const COMMIT_V14 = "a".repeat(40);
 const COMMIT_V15 = "b".repeat(40);
 const MIGRACION_NUEVA = "9999_prueba_a_la_app.sql";
 
-let base, plantilla, paqueteBase, binCerrada, binAbierta;
+let base, desarrollo, paqueteBase, binCerrada, binAbierta;
 
 /** Un finco.app como el de `empaquetar.sh`: el código de la lista blanca, version, commit y preparar.sh. */
 function armarPaquete(dir, version, commit, { migracionNueva = false } = {}) {
@@ -59,12 +59,11 @@ function paqueteMinimo(dir, version, commit) {
 
 before(() => {
   base = realpathSync(mkdtempSync(join(tmpdir(), "a-la-app-")));
-  // La carpeta de uso sin datos: el CLI y las libs que corren, copiadas de una vez.
-  plantilla = join(base, "plantilla");
-  for (const d of ["scripts", "db", "onboarding", "ops"]) mkdirSync(join(plantilla, d), { recursive: true });
-  cpSync(join(REPO, "scripts"), join(plantilla, "scripts"), { recursive: true, filter: (s) => !s.endsWith(".test.mjs") });
-  cpSync(join(REPO, "db"), join(plantilla, "db"), { recursive: true });
-  cpSync(join(REPO, "ops", "carpeta-de-uso.sh"), join(plantilla, "ops", "carpeta-de-uso.sh"));
+  // La carpeta de desarrollo, de donde corre la herramienta: lleva el CLI y sus libs, y ningún dato.
+  desarrollo = join(base, "desarrollo");
+  for (const d of ["scripts", "ops"]) mkdirSync(join(desarrollo, d), { recursive: true });
+  cpSync(join(REPO, "scripts"), join(desarrollo, "scripts"), { recursive: true, filter: (s) => !s.endsWith(".test.mjs") });
+  cpSync(join(REPO, "ops", "carpeta-de-uso.sh"), join(desarrollo, "ops", "carpeta-de-uso.sh"));
   paqueteBase = armarPaquete(join(base, "paquete-v15", "finco.app"), "v1.5", COMMIT_V15, { migracionNueva: true });
   binCerrada = join(base, "bin-cerrada");
   binAbierta = join(base, "bin-abierta");
@@ -85,10 +84,12 @@ const ESCRITO = {
   "_audit/auditoria.log": "linea 1\nlinea 2\n",
 };
 
-/** Una carpeta de uso sintética con libro de v1.4 (todas las migraciones del código de v1.4). */
+/**
+ * Una carpeta de uso sintética con libro de v1.4 (todas las migraciones del código de v1.4). No lleva
+ * código: la carpeta de uso real está fija en una versión que aún no tiene `a-la-app`.
+ */
 function carpetaDeUso(t, { registro = {} } = {}) {
   const dir = mkdtempSync(join(base, "uso-"));
-  cpSync(plantilla, dir, { recursive: true });
   for (const [ruta, texto] of Object.entries(ESCRITO)) {
     if (texto === null) continue;
     mkdirSync(join(dir, ruta, ".."), { recursive: true });
@@ -96,7 +97,7 @@ function carpetaDeUso(t, { registro = {} } = {}) {
   }
   mkdirSync(join(dir, "data", "base_datos"), { recursive: true });
   const db = openLedger(join(dir, "data", "base_datos", "ledger.sqlite"));
-  migrate(db, join(dir, "db", "migrations"));
+  migrate(db, join(REPO, "db", "migrations"));
   db.close();
   mkdirSync(join(dir, "backups"));
   writeFileSync(join(dir, "backups", "viejo.txt"), "no viaja\n");
@@ -108,8 +109,8 @@ function carpetaDeUso(t, { registro = {} } = {}) {
 
 const nuevaCarpeta = () => join(mkdtempSync(join(base, "app-")), "finco");
 
-function correr(uso, destino, { paquete = paqueteBase, bin = binCerrada, extra = [] } = {}) {
-  return spawnSync("sh", [join(uso, "ops", "carpeta-de-uso.sh"), "a-la-app", "--paquete", paquete, ...extra], {
+function correr(uso, destino, { paquete = paqueteBase, bin = binCerrada } = {}) {
+  return spawnSync("sh", [join(desarrollo, "ops", "carpeta-de-uso.sh"), "a-la-app", uso, "--paquete", paquete], {
     env: { PATH: `${bin}:${process.env.PATH}`, HOME: join(base, "casa"), FINCO_CARPETA: destino, FC_CANDADOS_RAIZ: process.env.FC_CANDADOS_RAIZ },
     encoding: "utf8",
   });
@@ -220,13 +221,14 @@ test("no pisa un libro ni nada que ya exista en la carpeta de la app", (t) => {
   assert.equal(readdirSync(destino).filter((n) => n.startsWith(".finco-mudanza")).length, 0);
 });
 
-test("la carpeta que dejó el primer arranque de la app (sólo directorios vacíos) no cuenta como datos", (t) => {
+test("una carpeta de la app con data/ aunque sea vacía se juzga como en mudar: no se pisa", (t) => {
   const uso = carpetaDeUso(t);
   const destino = nuevaCarpeta();
   mkdirSync(join(destino, "data", "estados_cuenta"), { recursive: true });
   const r = correr(uso, destino);
-  assert.equal(r.status, 0, r.stderr);
-  assert.equal(readFileSync(join(destino, "data", "estados_cuenta", "cuenta-prueba", "estado.txt"), "utf8"), "estado sintético\n");
+  assert.equal(r.status, 1);
+  assert.equal(codigoDeError(r), "carpeta-con-datos");
+  assert.deepEqual(readdirSync(join(destino, "data")), ["estados_cuenta"]);
 });
 
 test("rechaza un enlace en el origen, y el destino queda sin nada", (t) => {
@@ -273,23 +275,30 @@ test("se niega con un registro a medias, con un paquete más viejo que lo regist
 test("sin FINCO_CARPETA usa ~/finco del HOME de quien corre, y una ruta relativa se niega", (t) => {
   const uso = carpetaDeUso(t);
   const casa = mkdtempSync(join(base, "casa-"));
-  const r = spawnSync("sh", [join(uso, "ops", "carpeta-de-uso.sh"), "a-la-app", "--paquete", paqueteBase], {
-    env: { PATH: `${binCerrada}:${process.env.PATH}`, HOME: casa, FC_CANDADOS_RAIZ: process.env.FC_CANDADOS_RAIZ }, encoding: "utf8",
+  const cli = (env, ...args) => spawnSync("sh", [join(desarrollo, "ops", "carpeta-de-uso.sh"), "a-la-app", uso, "--paquete", paqueteBase, ...args], {
+    env: { PATH: `${binCerrada}:${process.env.PATH}`, HOME: casa, FC_CANDADOS_RAIZ: process.env.FC_CANDADOS_RAIZ, ...env }, encoding: "utf8",
   });
-  assert.equal(r.status, 0, r.stderr);
-  assert.ok(existsSync(join(realpathSync(casa), "finco", "data", "base_datos", "ledger.sqlite")));
-  const rel = spawnSync("sh", [join(uso, "ops", "carpeta-de-uso.sh"), "a-la-app", "--paquete", paqueteBase], {
-    env: { PATH: `${binCerrada}:${process.env.PATH}`, HOME: casa, FINCO_CARPETA: "finco-relativo", FC_CANDADOS_RAIZ: process.env.FC_CANDADOS_RAIZ }, encoding: "utf8",
-  });
+  const rel = cli({ FINCO_CARPETA: "finco-relativo" });
   assert.equal(rel.status, 1);
   assert.equal(codigoDeError(rel), "carpeta-destino-relativo");
+  const r = cli({});
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(existsSync(join(realpathSync(casa), "finco", "data", "base_datos", "ledger.sqlite")));
 });
 
-test("--paquete sólo vale con a-la-app, y a-la-app no recibe una carpeta posicional", (t) => {
+test("la carpeta de uso debe existir; --paquete sólo vale con a-la-app y a-la-app pide la carpeta de uso", (t) => {
   const uso = carpetaDeUso(t);
-  const mal = (args) => spawnSync("sh", [join(uso, "ops", "carpeta-de-uso.sh"), ...args], { encoding: "utf8", env: { PATH: process.env.PATH } });
-  assert.equal(mal(["comprobar", "--paquete", paqueteBase]).status, 2);
-  assert.equal(mal(["a-la-app", join(base, "x")]).status, 2);
+  const destino = nuevaCarpeta();
+  // Aun si el parser se rompiera, nada puede llegar al ~/finco real: HOME y FINCO_CARPETA son del temporal.
+  const mal = (...args) => spawnSync("sh", [join(desarrollo, "ops", "carpeta-de-uso.sh"), ...args], {
+    encoding: "utf8", env: { PATH: `${binCerrada}:${process.env.PATH}`, HOME: join(base, "casa"), FINCO_CARPETA: destino, FC_CANDADOS_RAIZ: process.env.FC_CANDADOS_RAIZ },
+  });
+  assert.equal(mal("comprobar", "--paquete", paqueteBase).status, 2);
+  assert.equal(mal("a-la-app", "--paquete", paqueteBase).status, 2);
+  const falta = mal("a-la-app", join(base, "no-existe"), "--paquete", paqueteBase);
+  assert.equal(codigoDeError(falta), "carpeta-origen-invalido");
+  assert.equal(existsSync(destino), false);
+  assert.equal(mal("a-la-app", uso, uso).status, 2);
 });
 
 test("el cotejo de cantidad y tamaño nombra lo que falta, lo que sobra y lo que cambia de tamaño", () => {

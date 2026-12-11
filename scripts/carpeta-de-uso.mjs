@@ -8,9 +8,9 @@ import { aLaApp, crearCarpeta, juzgarCarpeta, mudarDatos } from "./lib/carpeta-d
 
 const args = parseArgsCLI("carpeta-de-uso", process.argv.slice(2), new Set(), new Set(["paquete"]));
 const [sub, destino, ...extra] = args._;
-const requiere = { comprobar: 0, crear: 1, mudar: 1, "a-la-app": 0 };
+const requiere = { comprobar: 0, crear: 1, mudar: 1, "a-la-app": 1 };
 if (extra.length || !(sub in requiere) || (requiere[sub] === 1) !== (destino !== undefined) || (args.paquete !== undefined && sub !== "a-la-app")) {
-  console.error("uso: sh ops/carpeta-de-uso.sh comprobar | crear <carpeta> | mudar <carpeta> | a-la-app [--paquete <finco.app>]");
+  console.error("uso: sh ops/carpeta-de-uso.sh comprobar | crear <carpeta> | mudar <carpeta> | a-la-app <carpeta-de-uso> [--paquete <finco.app>]");
   process.exit(2);
 }
 const raiz = fileURLToPath(new URL("../", import.meta.url));
@@ -26,7 +26,7 @@ try {
   } else if (sub === "a-la-app") {
     const destinoApp = process.env.FINCO_CARPETA || join(homedir(), "finco");
     if (!isAbsolute(destinoApp)) throw Object.assign(new Error("FINCO_CARPETA debe ser una ruta absoluta."), { codigo: "carpeta-destino-relativo" });
-    const r = aLaApp(raiz, { destino: destinoApp, paquete: args.paquete ?? "/Applications/finco.app" });
+    const r = aLaApp(destino, { destino: destinoApp, paquete: args.paquete ?? "/Applications/finco.app" });
     console.log(`A la app (copiado, el origen sigue intacto): ${r.carpetas.join(", ")} en ${r.destino}.`);
     console.log(`Coincide en cantidad y tamaño: ${r.archivos} archivos, ${r.bytes} bytes. No se abrió ningún contenido.`);
     console.log(r.registro === "igual" ? `El registro de versión ya decía ${r.version}.` : `El registro de versión pasó de ${r.antes ?? "un código sin etiqueta"} a ${r.version}, la del finco.app.`);

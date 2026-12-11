@@ -1192,8 +1192,8 @@ registrada; `mudar <carpeta>` copia ahí los datos del hogar y compara cantidad 
 su contenido; `comprobar` dice si esta carpeta está en su versión instalada. `ops/instalar-icono.sh`
 exige esa carpeta. Pasos completos: [`releases/README.md`](../releases/README.md), «Carpeta de uso».
 
-`a-la-app [--paquete <finco.app>]` pasa el hogar de la carpeta de uso a la app instalada (`~/finco`,
-`FINCO_CARPETA`) con las mismas reglas, y concilia `data/version-instalada.json` con el paquete. Pasos:
+`a-la-app <carpeta-de-uso> [--paquete <finco.app>]`, desde la carpeta de desarrollo, pasa el hogar de esa
+carpeta a la app instalada (`~/finco`, `FINCO_CARPETA`) con las mismas reglas, y concilia `data/version-instalada.json` con el paquete. Pasos:
 «De la carpeta de uso a la app».
 
 ## `ops/candados.sh` — revisar y limpiar candados de escritura huérfanos
