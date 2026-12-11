@@ -270,7 +270,7 @@ Mismas reglas que `mudar`:
   (las reglas que «Confirmar un dato» aprende en `perfiles.json`, por ejemplo) no viaja con el hogar y el
   primer arranque de la app lo reemplaza por lo del paquete: descártalo o súbelo a una versión y repite.
   Si la carpeta de uso real se niega con `carpeta-con-cambios`, quien hace la mudanza no descarta esos
-  cambios ni publica una regla personal por su cuenta: te pregunta a ti (FIC-198) qué hacer con ellos antes de repetir.
+  cambios ni publica una regla personal por su cuenta: te pregunta a ti qué hacer con ellos antes de repetir.
 - **Sin enlaces y sin pisar.** Rechaza, sin imprimir el nombre del archivo, un enlace simbólico o un archivo
   que no es regular (socket, tubería, dispositivo) en el origen, una carpeta de la app que es o cuelga de un enlace, y
   una carpeta de la app dentro de la de uso (o que la contenga). `~/finco` debe no existir o estar vacía: si ya
