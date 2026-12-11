@@ -233,11 +233,12 @@ test("no pisa un libro ni nada que ya exista en la carpeta de la app", (t) => {
 test("una carpeta de la app con data/ aunque sea vacía se juzga como en mudar: no se pisa", (t) => {
   const uso = carpetaDeUso(t);
   const destino = nuevaCarpeta();
-  mkdirSync(join(destino, "data", "estados_cuenta"), { recursive: true });
+  // Vacío del todo: rename(2) lo reemplazaría en silencio, así que sólo el chequeo previo lo guarda.
+  mkdirSync(join(destino, "data"), { recursive: true });
   const r = correr(uso, destino);
   assert.equal(r.status, 1);
   assert.equal(codigoDeError(r), "carpeta-con-datos");
-  assert.deepEqual(readdirSync(join(destino, "data")), ["estados_cuenta"]);
+  assert.deepEqual(readdirSync(join(destino, "data")), []);
 });
 
 test("rechaza un enlace en el origen, y el destino queda sin nada", (t) => {
