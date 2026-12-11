@@ -1081,6 +1081,12 @@ la ausencia del periódico no es verde.
   tampoco: se cerró el 2026-09-08 re-veredictando la SPEC
   (el repo tiene remote desde el 2026-08-28 y el `⛔ requiere-remote` había dejado de ser cierto).
   Ver `receipts/0122-re-veredicto-sdd-cuatro-clausulas.md`.
+- **The job runs as `ProcessType` Standard, not Background** (receipt 0489): Background yields the
+  CPU to everything else and, on a busy Mac, the run took almost 4 h; the tests' clock limits
+  expired and receipts came out red every day without a broken test. A plist installed earlier
+  stays on Background until you run `sh ops/canary.sh instalar` again (`launchctl print
+  gui/$(id -u)/com.finanzas-control.self-audit` says `spawn type = background (5)` before and
+  `spawn type = daemon (3)` after: launchd calls the Standard class "daemon").
 
 ## CLI sin atajo — herramientas que se corren directo (del agente)
 
