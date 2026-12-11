@@ -255,18 +255,25 @@ Mismas reglas que `mudar`:
 - **App cerrada y candados.** Se niega con la app local abierta (8096; ciérrala con `sh ops/app.sh cerrar`)
   y toma los candados de escritura del hogar durante la copia; si otro proceso escribe, se niega y no
   espera. Los demás escritores (tablero, hogar, avisos, cfo, cfo-junta) se paran a mano antes, como en «Los agentes».
-- **Qué copia.** `data/`, `config/`, `output/` y `_audit/`, a un lugar de paso dentro de `~/finco`, y compara
-  **cantidad y tamaño de archivos con `lstat`, sin abrir su contenido**. Sólo entonces los pone en su sitio;
-  si algo no coincide no deja nada. `backups/` no viaja: se queda en la carpeta de uso. El origen no se
-  borra ni se modifica.
+- **Qué copia.** `data/`, `config/`, `output/` y `_audit/`, a una carpeta de preparación junto a `~/finco`, y
+  compara **cantidad, tamaño, permisos y fecha de cada archivo con `lstat`, sin abrir su contenido**. Sólo
+  entonces publica `~/finco` **entera, con un solo `rename`**: aparece completa o no aparece, y es privada
+  (0700). Si algo no coincide, o el proceso muere a medias, el destino no existe; sólo puede quedar una
+  carpeta `.finco-mudanza-*` junto a él, que quitas a mano (y un candado huérfano, con `sh ops/candados.sh
+  limpiar`). La herramienta nunca borra el destino ni nada de lo que tenga. El origen no se borra ni se modifica.
+- **Lo que no viaja.** `backups/` se queda en la carpeta de uso y la herramienta lo dice al terminar.
+  Un hash de contenido no se calcula: la copia se acepta por cantidad, tamaño, permisos y fecha. **No quites la
+  carpeta de uso hasta que `~/finco` abra bien y `backups/` y todo lo excluido tengan otra copia que hayas
+  verificado aparte.**
 - **La carpeta de uso, exactamente en su versión.** Corre `juzgarCarpeta` sobre ella y se niega si tiene
   commits o ediciones después de la versión registrada, o si no se puede comparar. Lo que no es de la versión
   (las reglas que «Confirmar un dato» aprende en `perfiles.json`, por ejemplo) no viaja con el hogar y el
   primer arranque de la app lo reemplaza por lo del paquete: descártalo o súbelo a una versión y repite.
-- **Sin enlaces y sin pisar.** Rechaza un enlace simbólico en el origen o como carpeta de la app, y una
-  carpeta de la app dentro de la de uso (o que la contenga). Si `~/finco` ya tiene alguna de esas carpetas,
-  aunque esté vacía, se niega: un libro que la app creó vacío al abrirse sola cuenta como dato. Si de
-  verdad sobra, muévelo tú a la Papelera.
+- **Sin enlaces y sin pisar.** Rechaza, sin imprimir el nombre del archivo, un enlace simbólico o un archivo
+  que no es regular (socket, tubería, dispositivo) en el origen, una carpeta de la app que es o cuelga de un enlace, y
+  una carpeta de la app dentro de la de uso (o que la contenga). `~/finco` debe no existir o estar vacía: si ya
+  tiene algo (el primer arranque de la app deja código y un libro), se niega, porque abrir la app reemplazaría
+  lo que haya. Muévelo tú a la Papelera si de verdad sobra.
 - **El registro de versión.** `data/version-instalada.json` se concilia en la copia, antes de ponerla en su
   sitio, con la versión y el commit de finco.app (`Resources/version` y `Resources/commit`), de modo que la
   app no cree que corre otra versión. Si la versión guardada era otra, la «versión anterior» del motor de
