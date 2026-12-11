@@ -237,6 +237,77 @@ nombran `~/Projects/finanzas-control`) y el asesor de Claude Desktop se corren d
 lee. El asesor guarda en su configuración un `--db` absoluto: vuelve a correr
 `sh ops/asesor.sh conectar` desde la carpeta de uso.
 
+## De la carpeta de uso a la app
+
+La carpeta de uso (arriba) deja de ser el lugar de los datos cuando finco.app, la que se instala con el
+dmg, es la que se usa: sus datos viven en `~/finco` (`FINCO_CARPETA` lo cambia), una carpeta sin git
+que el primer arranque llena con el código del paquete. `a-la-app` copia ahí el hogar que hoy vive en
+la carpeta de uso. Es una herramienta de desarrollo: `ops/carpeta-de-uso.sh` no viaja en el dmg y la
+corres tú, **desde `main` de la carpeta de desarrollo**, que recibe la carpeta de uso como origen. La
+carpeta de uso queda fija en su versión (no hace falta subirla a una con la herramienta) y no se toca.
+
+```sh
+sh ops/carpeta-de-uso.sh a-la-app ~/Projects/finco [--paquete /Applications/finco.app]
+```
+
+Mismas reglas que `mudar`:
+
+- **App cerrada y candados.** Se niega con la app local abierta (8096; ciérrala con `sh ops/app.sh cerrar`)
+  y toma los candados de escritura del hogar durante la copia; si otro proceso escribe, se niega y no
+  espera. Los demás escritores (tablero, hogar, avisos, cfo, cfo-junta) se paran a mano antes, como en «Los agentes».
+- **Qué copia.** `data/`, `config/`, `output/` y `_audit/`, a una carpeta de preparación junto a `~/finco`, y
+  compara **cantidad, tamaño, permisos y fecha de cada archivo con `lstat`, sin abrir su contenido**. Sólo
+  entonces publica `~/finco` **entera, con un solo `rename`**: aparece completa o no aparece, y es privada
+  (0700). Si algo no coincide, o el proceso muere a medias, el destino no existe; sólo puede quedar una
+  carpeta `.finco-mudanza-*` junto a él, que quitas a mano (y un candado huérfano, con `sh ops/candados.sh
+  limpiar`). La herramienta nunca borra el destino ni nada de lo que tenga. El origen no se borra ni se modifica.
+- **Lo que no viaja.** `backups/` se queda en la carpeta de uso y la herramienta lo dice al terminar.
+  Un hash de contenido no se calcula: la copia se acepta por cantidad, tamaño, permisos y fecha. **No quites la
+  carpeta de uso hasta que `~/finco` abra bien y `backups/` y todo lo excluido tengan otra copia que hayas
+  verificado aparte.**
+- **La carpeta de uso, exactamente en su versión.** Corre `juzgarCarpeta` sobre ella y se niega si tiene
+  commits o ediciones después de la versión registrada, o si no se puede comparar. Lo que no es de la versión
+  (las reglas que «Confirmar un dato» aprende en `perfiles.json`, por ejemplo) no viaja con el hogar y el
+  primer arranque de la app lo reemplaza por lo del paquete: descártalo o súbelo a una versión y repite.
+  Si la carpeta de uso real se niega con `carpeta-con-cambios`, quien hace la mudanza no descarta esos
+  cambios ni publica una regla personal por su cuenta: te pregunta a ti qué hacer con ellos antes de repetir.
+- **Sin enlaces y sin pisar.** Rechaza, sin imprimir el nombre del archivo, un enlace simbólico o un archivo
+  que no es regular (socket, tubería, dispositivo) en el origen, una carpeta de la app que es o cuelga de un enlace, y
+  una carpeta de la app dentro de la de uso (o que la contenga). `~/finco` debe no existir o estar vacía: si ya
+  tiene algo (el primer arranque de la app deja código y un libro), se niega, porque abrir la app reemplazaría
+  lo que haya. Muévelo tú a la Papelera si de verdad sobra.
+- **El registro de versión.** `data/version-instalada.json` se concilia en la copia, antes de ponerla en su
+  sitio, con la versión y el commit de finco.app (`Resources/version` y `Resources/commit`), de modo que la
+  app no cree que corre otra versión. Si la versión guardada era otra, la «versión anterior» del motor de
+  git se suelta: la app vuelve con el dmg. Se niega si el registro de la carpeta de uso está a medias o si
+  finco.app es más vieja que la versión registrada, porque su código no abriría ese libro.
+
+Orden en la Mac:
+
+1. Instala finco.app (arrastrarla a Aplicaciones) **sin abrirla todavía**.
+2. Cierra la app local y para los agentes cargados, como en «Los agentes» (`apagar`/`quitar`, nunca
+   `desinstalar`), incluido `sh ops/cfo-junta.sh quitar` si estaba cargado.
+3. `sh ops/carpeta-de-uso.sh a-la-app ~/Projects/finco` desde la carpeta de desarrollo. Dice cuántos archivos y
+   bytes coinciden y cómo quedó el registro de versión.
+4. Abre finco.app: su primer arranque copia el código a `~/finco` sin tocar `data/` ni `config/`. Antes de
+   guardar nada, crea el punto de restauración con `node scripts/restauracion.mjs crear` desde `~/finco`: si
+   el libro viene de una versión anterior a la de la app, el primer escritor lo migra, y ese punto es la
+   vuelta (`node scripts/restauracion.mjs listar` lo muestra verificado).
+5. Reinstala los agentes que parabas desde `~/finco` (`ops/tablero.sh`, `ops/hogar.sh`, `ops/avisos.sh`,
+   `ops/cfo.sh`, `ops/cfo-junta.sh`: cada plist toma la carpeta desde la que se instala) y corre
+   `sh ops/asesor.sh conectar` desde ahí para que el asesor guarde el `--db` nuevo.
+
+La carpeta de uso no se borra sola: queda de respaldo hasta que la quites tú (a la Papelera) y ya no
+se escribe en ella.
+
+### El canary se queda en la carpeta de desarrollo
+
+`self-audit`, el canary diario, no viaja en el dmg: necesita el repositorio de git, las pruebas y los recibos
+que el paquete no lleva. Sigue corriendo desde la carpeta de desarrollo (`sh ops/canary.sh instalar` desde
+ahí) y **mira sólo el código**: sus chequeos de saldos, cajón, pagos y documentos leen
+`data/base_datos/ledger.sqlite` de esa carpeta, que no tiene libro, y dicen «omitido (sin ledger en ruta
+default; omitido ≠ verde)». Ningún agente vigila los datos de `~/finco`.
+
 ## Primer corte después de fusionar V3
 
 Este repositorio fusiona con squash: ni el tag ni las notas finales se cortan sobre

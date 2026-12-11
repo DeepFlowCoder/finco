@@ -1,6 +1,7 @@
 // La CARPETA DE USO (FIC-38, pieza version-verdad; releases/README.md «Carpeta de uso»): una copia
 // fija en la versión registrada, aparte de la carpeta donde se desarrolla. Esta lib sólo MUEVE y
-// COMPARA: no instala, no toca el libro ni el registro, y jamás abre el contenido de lo que muda.
+// COMPARA: no instala, no toca el libro, y jamás abre el contenido de lo que muda. Sólo `aLaApp` escribe
+// el registro de versión, y únicamente en la copia ya cotejada.
 // La fuente de versiones de la carpeta de uso es la de trabajo, por ruta local: sin red.
 import { execFileSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync } from "node:fs";
@@ -10,10 +11,15 @@ import { medirAdelanto } from "./version-adelanto.mjs";
 import { tomarCandados, liberarAlSalir } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
 import { ARCHIVOS_RESTAURABLES } from "./restauracion-disco.mjs";
+import { conciliarRegistro, leerPaquete } from "./actualizar-paquete.mjs";
+import { compararVersiones } from "./version.mjs";
 
 // Lo que `.gitignore` guarda del hogar: datos crudos, auditoría y respaldos. node_modules, logs y
 // los locales de IDE no son del hogar y se regeneran.
 export const HOGAR_IGNORADO = Object.freeze(["data", "config", "output", "_audit", "backups"]);
+
+// Lo que viaja a la app instalada: `backups/` queda en la carpeta de uso, que sigue siendo del capitán.
+export const HOGAR_DE_LA_APP = Object.freeze(["data", "config", "output", "_audit"]);
 
 export const falloCarpeta = (codigo, texto) => Object.assign(new Error(texto), { codigo });
 
@@ -83,20 +89,28 @@ export function crearCarpeta(raiz, destino) {
   return { version: actual.version, commit: actual.commit, destino: real };
 }
 
-/** Cantidad y tamaño por archivo, sólo con `lstat`: el contenido no se abre. Un enlace se rechaza: podría apuntar al origen. */
-export function inventario(base) {
+/**
+ * Cantidad y tamaño por archivo (o lo que mida `medir` sobre su `lstat`), sin abrir el contenido. Un enlace
+ * o un archivo que no es regular se rechaza sin nombrarlo: el nombre de un archivo del hogar es privado.
+ */
+export function inventario(base, medir = (st) => st.size) {
   const mapa = new Map();
   const andar = (dir) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const ruta = join(dir, e.name);
-      if (e.isSymbolicLink()) throw falloCarpeta("carpeta-enlace", `${relative(base, ruta)} es un enlace: no se muda lo que puede apuntar fuera de la carpeta.`);
-      if (e.isDirectory()) andar(ruta);
-      else mapa.set(relative(base, ruta), lstatSync(ruta).size);
+      const st = lstatSync(ruta);
+      if (st.isSymbolicLink()) throw falloCarpeta("carpeta-enlace", "Hay un enlace simbólico dentro del hogar: no se muda lo que puede apuntar fuera de la carpeta.");
+      if (st.isDirectory()) andar(ruta);
+      else if (st.isFile()) mapa.set(relative(base, ruta), medir(st));
+      else throw falloCarpeta("carpeta-archivo-especial", "Hay un archivo que no es regular (socket, tubería o dispositivo) dentro del hogar: no se muda.");
     }
   };
   andar(base);
   return mapa;
 }
+
+/** Tamaño, permisos y fecha (al segundo): lo que `cpSync` con `preserveTimestamps` debe dejar igual. */
+export const medirMetadatos = (st) => `${st.size}:${st.mode & 0o7777}:${Math.floor(st.mtimeMs / 1000)}`;
 
 export function compararInventarios(a, b) {
   const dif = [];
@@ -115,11 +129,7 @@ function exigirAppCerrada(raiz) {
   }
 }
 
-/**
- * Copia lo del hogar a la carpeta de uso y compara cantidad y tamaño; no borra nada del origen. Los
- * escritores del hogar quedan pausados (los mismos candados que `cambiarVersion`) durante copia y
- * cotejo, y la copia se prepara en una carpeta propia: sólo se reclama lo que se verificó.
- */
+/** Copia lo del hogar a la carpeta de uso y compara cantidad y tamaño; no borra nada del origen. */
 export function mudarDatos(raiz, destino) {
   raiz = realpathSync(raiz);
   destino = realpathSync(destino);
@@ -134,34 +144,56 @@ export function mudarDatos(raiz, destino) {
   if (ocupados.length) throw falloCarpeta("carpeta-con-datos", `La carpeta de uso ya tiene ${ocupados.join(", ")}: no lo piso.`);
   for (const n of nombres) if (lstatSync(join(raiz, n)).isSymbolicLink() || !lstatSync(join(raiz, n)).isDirectory()) throw falloCarpeta("carpeta-dato-inesperado", `${n} no es una carpeta: no lo muevo.`);
   exigirAppCerrada(raiz);
-  const datos = join(raiz, "data");
+  return copiarHogar(raiz, destino, nombres, "carpeta-de-uso.mudar");
+}
+
+/** Los candados de escritura del hogar de cada carpeta dada, sin espera: o los toma todos o se niega. */
+function tomarHogar(raices, acto) {
+  const rutas = raices.flatMap((r) => [...ARCHIVOS_RESTAURABLES, "estados_cuenta", "restauracion", "version-instalada.json"].map((f) => join(r, "data", f)));
   let candado;
-  try {
-    candado = tomarCandados([...ARCHIVOS_RESTAURABLES, "estados_cuenta", "restauracion", "version-instalada.json"].map((r) => join(datos, r)), autorDeEscritura({ acto: "carpeta-de-uso.mudar" }));
-  } catch (e) {
-    throw e.codigo === "escritura-en-curso" ? falloCarpeta("carpeta-escritura-en-curso", "Otro proceso está escribiendo en el hogar: espera a que termine y repite.") : e;
+  try { candado = tomarCandados(rutas, autorDeEscritura({ acto })); }
+  catch (e) { throw e.codigo === "escritura-en-curso" ? falloCarpeta("carpeta-escritura-en-curso", "Otro proceso está escribiendo en el hogar: espera a que termine y repite.") : e; }
+  return { candado, desarmar: liberarAlSalir(candado) };
+}
+
+/**
+ * Copia cada carpeta de `nombres` a `prep` y la coteja con el origen sin abrir su contenido: mismos archivos,
+ * tamaños, permisos y fechas. Devuelve cuántos archivos y bytes coinciden.
+ */
+function copiarYCotejar(raiz, prep, nombres) {
+  const total = { archivos: 0, bytes: 0 };
+  for (const n of nombres) {
+    cpSync(join(raiz, n), join(prep, n), { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true });
+    // Los datos del hogar son privados: la carpeta copiada conserva el permiso de la original.
+    chmodSync(join(prep, n), lstatSync(join(raiz, n)).mode & 0o777);
+    const a = inventario(join(raiz, n));
+    const dif = compararInventarios(a, inventario(join(prep, n)));
+    const difMeta = compararInventarios(inventario(join(raiz, n), medirMetadatos), inventario(join(prep, n), medirMetadatos));
+    if (dif.length || difMeta.length) throw falloCarpeta("carpeta-no-coincide", `${n} no coincide con su origen (${Math.max(dif.length, difMeta.length)} diferencias): no la uses.`);
+    total.archivos += a.size;
+    for (const v of a.values()) total.bytes += v;
   }
-  const desarmar = liberarAlSalir(candado);
+  return total;
+}
+
+/**
+ * Los candados del hogar quedan tomados durante copia y cotejo; la copia se prepara en una carpeta
+ * propia dentro de `destino` y sólo se reclama lo que se verificó.
+ */
+function copiarHogar(raiz, destino, nombres, acto) {
+  const { candado, desarmar } = tomarHogar([raiz], acto);
   const prep = mkdtempSync(join(destino, ".finco-mudanza-"));
   const adquiridos = [];
   const total = { archivos: 0, bytes: 0 };
   try {
-    for (const n of nombres) {
-      cpSync(join(raiz, n), join(prep, n), { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true });
-      // Los datos del hogar son privados: la carpeta copiada conserva el permiso de la original.
-      chmodSync(join(prep, n), lstatSync(join(raiz, n)).mode & 0o777);
-      const a = inventario(join(raiz, n)), b = inventario(join(prep, n));
-      const dif = compararInventarios(a, b);
-      if (dif.length) throw falloCarpeta("carpeta-no-coincide", `${n} no coincide en cantidad y tamaño (${dif.length} diferencias): no la uses.`);
-      total.archivos += a.size;
-      for (const v of a.values()) total.bytes += v;
-    }
+    Object.assign(total, copiarYCotejar(raiz, prep, nombres));
     for (const n of nombres) {
       try { renameSync(join(prep, n), join(destino, n)); } catch { throw falloCarpeta("carpeta-con-datos", `${n} se ocupó mientras se copiaba: no lo piso.`); }
       adquiridos.push(n);
     }
   } catch (e) {
-    for (const n of adquiridos) rmSync(join(destino, n), { recursive: true, force: true });
+    // Se devuelve a la preparación lo que ya se publicó: lo que `mudar` no creó jamás se borra.
+    for (const n of adquiridos) { try { renameSync(join(destino, n), join(prep, n)); } catch { /* queda donde está */ } }
     throw e;
   } finally {
     rmSync(prep, { recursive: true, force: true });
@@ -169,4 +201,64 @@ export function mudarDatos(raiz, destino) {
     candado.liberar();
   }
   return { carpetas: nombres, ...total };
+}
+
+/**
+ * Copia el hogar de la carpeta de uso a la carpeta de la app instalada (`FINCO_CARPETA`, `~/finco`) con
+ * las reglas de `mudarDatos` y deja `data/version-instalada.json` diciendo la versión del finco.app: el
+ * registro se concilia en la copia ya cotejada, antes de publicarla. `origen` es la carpeta de uso: el
+ * código que corre es el de la carpeta de desarrollo, que no tiene por qué estar en la versión de aquélla.
+ *
+ * LA CARPETA DE LA APP APARECE ENTERA O NO APARECE. Se prepara y se coteja al lado (mismo volumen), con
+ * permisos 0700, y se publica con UN solo `rename`; por eso el destino debe no existir o estar vacío (si
+ * tiene código, libro o cualquier archivo, el primer arranque de la app ya lo usó y se niega). Lo único que
+ * esta función borra es su propia preparación: jamás el destino ni lo que haya dentro. Una interrupción
+ * deja, a lo más, una carpeta `.finco-mudanza-*` junto al destino, que se quita a mano.
+ * `antesDePublicar` existe para que las pruebas simulen un fallo o una muerte en el único instante en que
+ * el destino cambia.
+ */
+export function aLaApp(origen, { destino, paquete, antesDePublicar = () => {} }) {
+  let raiz;
+  try { raiz = realpathSync(origen); } catch { throw falloCarpeta("carpeta-origen-invalido", "La carpeta de uso no existe."); }
+  if (!lstatSync(raiz).isDirectory()) throw falloCarpeta("carpeta-origen-invalido", "La carpeta de uso no es una carpeta.");
+  let p;
+  try { p = leerPaquete(paquete); } catch { throw falloCarpeta("carpeta-paquete-invalido", "El finco.app no tiene la forma de un paquete de finco: no hay versión a la que conciliar."); }
+  let e;
+  try { e = leerEstadoVersion(join(raiz, "data")); } catch { e = null; }
+  if (!e || e.fase !== "instalada") throw falloCarpeta("carpeta-sin-version", "La carpeta de uso no tiene una versión instalada y completa: termina o deshaz la instalación antes de mudar.");
+  if (e.actual.version && compararVersiones(p.version, e.actual.version) < 0) throw falloCarpeta("carpeta-paquete-mas-viejo", `El finco.app (${p.version}) es más viejo que la versión registrada (${e.actual.version}): su código no abriría el libro mudado.`);
+  // Lo que no es de la versión (reglas aprendidas en perfiles.json, ediciones) no viaja con el hogar y el
+  // primer arranque de la app lo reemplaza por lo del paquete: sin la carpeta exactamente en su versión, no se muda.
+  const j = juzgarCarpeta(raiz);
+  if (!j.ok) throw falloCarpeta("carpeta-con-cambios", `La carpeta de uso no está exactamente en su versión (${j.texto}): lo que no es de la versión no viaja a la app. Descártalo o súbelo a una versión y repite.`);
+  // Una ruta cuyos padres pasan por un enlace puede llevar el hogar adonde la persona no mira.
+  const real = rutaReal(destino);
+  if (real !== resolve(destino)) throw falloCarpeta("carpeta-enlace", "La carpeta de la app es o cuelga de un enlace simbólico: no se muda a lo que puede apuntar fuera.");
+  fueraDe(raiz, real);
+  fueraDe(real, raiz);
+  const nombres = HOGAR_DE_LA_APP.filter((n) => existsSync(join(raiz, n)));
+  if (!nombres.includes("data")) throw falloCarpeta("carpeta-sin-datos", "La carpeta de uso no tiene data/: no hay nada que mudar.");
+  for (const n of nombres) if (lstatSync(join(raiz, n)).isSymbolicLink() || !lstatSync(join(raiz, n)).isDirectory()) throw falloCarpeta("carpeta-dato-inesperado", `${n} no es una carpeta: no lo muevo.`);
+  const vacio = () => !existsSync(real) || (lstatSync(real).isDirectory() && readdirSync(real).length === 0);
+  if (!vacio()) throw falloCarpeta("carpeta-con-datos", "La carpeta de la app ya tiene contenido: no la piso. Debe no existir o estar vacía.");
+  exigirAppCerrada(raiz);
+  mkdirSync(dirname(real), { recursive: true });
+  const { candado, desarmar } = tomarHogar([raiz, real], "carpeta-de-uso.a-la-app");
+  const prep = mkdtempSync(join(dirname(real), ".finco-mudanza-"));
+  try {
+    chmodSync(prep, 0o700);
+    const total = copiarYCotejar(raiz, prep, nombres);
+    let conciliado;
+    try { conciliado = conciliarRegistro({ raiz: prep, paquete }); } catch { conciliado = { estado: "ilegible" }; }
+    const g = conciliado.estado === "listo" ? leerEstadoVersion(join(prep, "data")) : null;
+    if (!g || g.fase !== "instalada" || g.actual.commit !== p.commit) throw falloCarpeta("carpeta-registro-no-conciliado", "El registro de versión no quedó diciendo la del finco.app: no uso la copia.");
+    antesDePublicar();
+    if (!vacio()) throw falloCarpeta("carpeta-con-datos", "La carpeta de la app se ocupó mientras se copiaba: no la piso.");
+    try { renameSync(prep, real); } catch { throw falloCarpeta("carpeta-con-datos", "La carpeta de la app se ocupó mientras se copiaba: no la piso."); }
+    return { carpetas: nombres, ...total, destino: real, version: p.version, commit: p.commit, registro: e.actual.commit === p.commit ? "igual" : "conciliado", antes: e.actual.version, sinMudar: HOGAR_IGNORADO.filter((n) => !nombres.includes(n) && existsSync(join(raiz, n))) };
+  } finally {
+    rmSync(prep, { recursive: true, force: true });
+    desarmar();
+    candado.liberar();
+  }
 }
