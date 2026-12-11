@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# .githooks/pre-push — lo que sale hacia un repo `finco` pasa por el reconocedor del gate de
-# privacidad y la lista privada de marcadores (archivos y mensajes de commit), y debe venir firmado por
-# la cuenta que publica. Un destino que no es `finco` pasa sin mirar, salvo que el `origin` del clon lo sea.
-# Activar con: git config --local core.hooksPath .githooks
+# .githooks/pre-push — what leaves for a `finco` repository must descend from its public root, pass the
+# privacy gate's recognizer and the private marker list (files and commit messages), and be signed by the
+# publishing account. A destination that is not `finco` passes untouched, unless the clone's `origin` is one.
+# It runs the scripts/pre-push.mjs beside this hook, so every worktree of a clone whose core.hooksPath
+# names this folder by absolute path runs the same, current guard, whatever its own branch holds.
+# Turn it on from the main checkout: git config core.hooksPath "$(git rev-parse --show-toplevel)/.githooks"
 set -euo pipefail
 aqui="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 exec node "$aqui/../scripts/pre-push.mjs" "$1" "$2"

@@ -20,8 +20,8 @@ calendario de pagos, el plan para salir de deudas y los avisos.
   (`tests/fixtures/`).
 - La app escucha sólo en `127.0.0.1`. El teléfono, los atajos del iPhone, el asesor de Claude Desktop
   y el respaldo cifrado vienen apagados hasta que tú los enciendas.
-- Hay un detector de privacidad (`scripts/privacy-gate.mjs`) que corre en el CI y, si activas el hook con
-  `git config core.hooksPath .githooks`, en cada commit y en cada empuje.
+- A privacy detector (`scripts/privacy-gate.mjs`) runs in CI and, once you turn on the hooks from your main
+  checkout with `git config core.hooksPath "$(git rev-parse --show-toplevel)/.githooks"`, on every commit and push.
 
 ## Qué necesitas
 
@@ -66,8 +66,9 @@ trae su historia ni sus recibos (`receipts/` parte del número donde se quedó e
 - Para aportar, lee `CONTRIBUTING.md`: un cambio grande empieza con un issue y cada PR abierto cuenta contra
   un tope de 3 por cuenta.
 - Un problema de seguridad va por el reporte privado de GitHub (`SECURITY.md`), no en un issue.
-- `git config --local core.hooksPath .githooks` activa el detector de privacidad en cada commit y en cada
-  empuje a un repositorio `finco`.
+- `git config core.hooksPath "$(git rev-parse --show-toplevel)/.githooks"`, run in your main checkout, turns on the
+  privacy detector on every commit and, on every push to a `finco` repository, the check that the commits descend
+  from finco's history. The absolute path covers every worktree of the clone.
 
 ## Versiones y actualización
 

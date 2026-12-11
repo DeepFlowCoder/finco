@@ -32,8 +32,11 @@ deshace: borrar el comentario o la rama no lo saca de la historia ni de las copi
 
 4. Si tu cambio pide un recibo (la prueba de que verificaste algo), acuña el número con
    `node scripts/recibo.mjs nuevo <slug>`; nunca lo teclees.
-5. Activa el hook con `git config --local core.hooksPath .githooks`. En tu fork corre el detector de
-   privacidad sobre lo que empujas; es un piso mecánico, no un permiso para pegar datos.
+5. Turn on the hooks from your main checkout with
+   `git config core.hooksPath "$(git rev-parse --show-toplevel)/.githooks"`. The path is absolute so that every
+   worktree of your clone runs the same hooks, whatever its own branch holds. On your fork the pre-push checks that
+   what you push descends from finco's history and runs the privacy detector on it; it is a mechanical floor, not a
+   permission to paste data.
 6. Commit messages and PR titles use the form `type(scope): summary` (`fix`, `feat`, `docs`, `test`,
    `refactor`, `chore`), in English.
 

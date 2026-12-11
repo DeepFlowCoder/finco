@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,13 +21,13 @@ const marcas = leerMarcadores("zorbulon\n~quux@ejemplo\n");
 const commit = (extra = {}) => ({ sha: "abcdef0123456789", mensaje: "fix: algo\n", autor: PUBLICA, committer: PUBLICA, archivos: [], ...extra });
 
 test("destinoDelEmpuje: sólo un repo finco cuenta; el de la cuenta que publica es el propio", () => {
-  assert.deepEqual(destinoDelEmpuje("https://github.com/DeepFlowCoder/finco.git"), { dueno: "DeepFlowCoder", propio: true });
-  assert.deepEqual(destinoDelEmpuje("git@github.com:deepflowcoder/finco"), { dueno: "deepflowcoder", propio: true });
-  assert.deepEqual(destinoDelEmpuje("https://github.com/otra-persona/finco.git"), { dueno: "otra-persona", propio: false });
+  assert.deepEqual(destinoDelEmpuje("https://github.com/DeepFlowCoder/finco.git"), { dueno: "DeepFlowCoder", propio: true, url: "https://github.com/DeepFlowCoder/finco.git" });
+  assert.deepEqual(destinoDelEmpuje("git@github.com:deepflowcoder/finco"), { dueno: "deepflowcoder", propio: true, url: "git@github.com:deepflowcoder/finco" });
+  assert.deepEqual(destinoDelEmpuje("https://github.com/otra-persona/finco.git"), { dueno: "otra-persona", propio: false, url: "https://github.com/otra-persona/finco.git" });
   assert.equal(destinoDelEmpuje("https://github.com/DeepFlowCoder/finanzas-control.git"), null);
   assert.equal(destinoDelEmpuje("https://github.com/DeepFlowCoder/finco-otro.git"), null);
-  // La compuerta local de este proyecto tiene una ruta opaca: manda el origin del clon.
-  assert.deepEqual(destinoDelEmpuje("/Users/x/.compuerta/0ff5ae159fd0.git", "https://github.com/DeepFlowCoder/finco.git"), { dueno: "DeepFlowCoder", propio: true });
+  // This project's local gate has an opaque path: the clone's origin decides, and the public root is read there.
+  assert.deepEqual(destinoDelEmpuje("/Users/x/.compuerta/0ff5ae159fd0.git", "https://github.com/DeepFlowCoder/finco.git"), { dueno: "DeepFlowCoder", propio: true, url: "https://github.com/DeepFlowCoder/finco.git" });
   assert.equal(destinoDelEmpuje("/Users/x/.compuerta/0ff5ae159fd0.git", "https://github.com/DeepFlowCoder/finanzas-control.git"), null);
 });
 
@@ -106,6 +106,11 @@ function escenario() {
   writeFileSync(join(hooks, "pre-push"), `#!/bin/sh\nexec "${join(RAIZ, ".githooks", "pre-push")}" "$@"\n`, { mode: 0o755 });
   g({}, "config", "core.hooksPath", hooks);
   g({}, "remote", "add", "origin", remoto);
+  // The repository's public root, pushed when it was created: the guard reads it from the remote.
+  writeFileSync(join(trabajo, "README"), "finco\n");
+  g({}, "add", "README");
+  g({}, "commit", "-q", "-m", "finco: first version");
+  g({}, "-c", "core.hooksPath=/dev/null", "push", "-q", "origin", "main");
   return { t, xdg, remoto, trabajo, g };
 }
 
@@ -127,6 +132,20 @@ function otroClon(e, nombre, rama, archivo, contenido) {
   g("commit", "-q", "-m", "squash de otra persona");
   g("push", "-q", "origin", rama);
 }
+// A bare repository at `bare` holding one history unrelated to the fixture's, as the old private
+// repository's is. Its commit carries the publishing identity and no marker, so that only its root sets it apart.
+function historiaAjena(e, bare) {
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", bare], { env: AMBIENTE(e.xdg) });
+  const dir = mkdtempSync(join(e.t, "ajena-"));
+  const g = (...a) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...a], { cwd: dir, env: AMBIENTE(e.xdg), encoding: "utf8" });
+  g("init", "-q", "-b", "main");
+  writeFileSync(join(dir, "viejo.txt"), "historia vieja\n");
+  g("add", "viejo.txt");
+  g("commit", "-q", "-m", "chore: old history");
+  g("push", "-q", bare, "main");
+  return bare;
+}
+const contar = (bare) => execFileSync("git", ["rev-list", "--all", "--count"], { cwd: bare, encoding: "utf8" }).trim();
 
 test("pre-push real: un marcador plantado en el mensaje de commit no sale; el commit limpio sí", () => {
   const e = escenario();
@@ -136,11 +155,11 @@ test("pre-push real: un marcador plantado en el mensaje de commit no sale; el co
     assert.notEqual(negado.status, 0);
     assert.match(negado.stderr, /mensaje:1 \(lista privada\)/);
     assert.doesNotMatch(negado.stderr, /zorbulon/i);
-    assert.equal(execFileSync("git", ["rev-list", "--all", "--count"], { cwd: e.remoto, encoding: "utf8" }).trim(), "0", "nada llegó al remoto");
+    assert.equal(contar(e.remoto), "1", "only the public root is on the remote");
     e.g({}, "commit", "-q", "--amend", "-m", "feat: un cambio limpio");
     const ok = empujar(e);
     assert.equal(ok.status, 0, ok.stderr);
-    assert.equal(execFileSync("git", ["rev-list", "--all", "--count"], { cwd: e.remoto, encoding: "utf8" }).trim(), "1");
+    assert.equal(contar(e.remoto), "2");
   } finally { rmSync(e.t, { recursive: true, force: true }); }
 });
 
@@ -178,7 +197,7 @@ test("pre-push real: tras rebasar sobre un main que avanzó, el force-push juzga
     e.g({}, "rebase", "-q", "origin/main");
     const r = spawnSync("git", ["push", "--force", "origin", "feat"], { cwd: e.trabajo, env: AMBIENTE(e.xdg), encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /1 commits revisados/);
+    assert.match(r.stdout, /1 commits checked/);
   } finally { rmSync(e.t, { recursive: true, force: true }); }
 });
 
@@ -213,11 +232,13 @@ test("pre-push real: un empuje por un remoto de ruta opaca se juzga por el origi
 test("pre-push real: reemplazar con --force un remoto cuyo sha este repo no conoce no rompe el hook", () => {
   const e = escenario();
   try {
+    // On a side branch: a default branch this clone has not fetched is refused on purpose (test below).
+    e.g({}, "checkout", "-q", "-b", "feat");
     hacer(e, "feat: base");
-    assert.equal(empujar(e).status, 0);
-    otroClon(e, "otro", "main", "ajeno.txt", "ajeno\n");
+    assert.equal(spawnSync("git", ["push", "origin", "feat"], { cwd: e.trabajo, env: AMBIENTE(e.xdg), encoding: "utf8" }).status, 0);
+    otroClon(e, "otro", "feat", "ajeno.txt", "ajeno\n");
     e.g({}, "commit", "-q", "--amend", "-m", "feat: base reescrita");
-    const r = spawnSync("git", ["push", "--force", "origin", "main"], { cwd: e.trabajo, env: AMBIENTE(e.xdg), encoding: "utf8" });
+    const r = spawnSync("git", ["push", "--force", "origin", "feat"], { cwd: e.trabajo, env: AMBIENTE(e.xdg), encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
     assert.doesNotMatch(r.stderr, /at .*pre-push|Error:/);
   } finally { rmSync(e.t, { recursive: true, force: true }); }
@@ -309,7 +330,95 @@ test("pre-push real: por una compuerta de ruta opaca, una rama nueva no re-juzga
     e.g({}, "remote", "add", "compuerta", opaco);
     const r = spawnSync("git", ["push", "compuerta", "feat"], { cwd: e.trabajo, env: AMBIENTE(e.xdg), encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /1 commits revisados/);
+    assert.match(r.stdout, /1 commits checked/);
+  } finally { rmSync(e.t, { recursive: true, force: true }); }
+});
+
+// Intent (after the private history reached the public repository from a worktree whose branch had no
+// pre-push hook): every push to finco from any worktree of the shared clone, one checked out from the
+// old private history included, meets the current guard and is refused when a commit does not descend
+// from finco's public root. core.hooksPath names the main checkout's .githooks by absolute path.
+test("pre-push real: a worktree on the private history, with no hook in its tree, is refused for leaving the public root", () => {
+  const e = escenario();
+  try {
+    const ganchos = join(e.trabajo, ".githooks");
+    mkdirSync(ganchos);
+    writeFileSync(join(ganchos, "pre-push"), `#!/bin/sh\nexec "${join(RAIZ, ".githooks", "pre-push")}" "$@"\n`, { mode: 0o755 });
+    e.g({}, "config", "core.hooksPath", ganchos);
+    e.g({}, "remote", "add", "privado", historiaAjena(e, join(e.t, "DeepFlowCoder", "finanzas-control.git")));
+    e.g({}, "fetch", "-q", "privado");
+    const copia = join(e.t, "copia-vieja");
+    e.g({}, "worktree", "add", "-q", "-b", "vieja", copia, "privado/main");
+    assert.equal(existsSync(join(copia, ".githooks")), false, "the worktree's tree has no hook");
+    const enCopia = (...a) => execFileSync("git", a, { cwd: copia, env: AMBIENTE(e.xdg), encoding: "utf8" });
+    writeFileSync(join(copia, "nota.txt"), "contenido neutro\n");
+    enCopia("add", "nota.txt");
+    enCopia("commit", "-q", "-m", "fix: limpio");
+    const r = spawnSync("git", ["push", "origin", "vieja"], { cwd: copia, env: AMBIENTE(e.xdg), encoding: "utf8" });
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /2 of 2 commits do not descend from the public root/);
+    assert.doesNotMatch(r.stderr, /identidad|lista privada/, "only the root sets these commits apart");
+    assert.equal(contar(e.remoto), "1", "nothing reached the remote");
+    enCopia("checkout", "-q", "-b", "nueva", "origin/main");
+    writeFileSync(join(copia, "nota.txt"), "contenido neutro\n");
+    enCopia("add", "nota.txt");
+    enCopia("commit", "-q", "-m", "fix: limpio");
+    const ok = spawnSync("git", ["push", "origin", "nueva"], { cwd: copia, env: AMBIENTE(e.xdg), encoding: "utf8" });
+    assert.equal(ok.status, 0, ok.stderr);
+  } finally { rmSync(e.t, { recursive: true, force: true }); }
+});
+
+// Intent: the guard reads finco's public root from the repository instead of naming it, because a
+// recreated repository may start from another root.
+test("pre-push real: once the repository is recreated from another root, a branch on the old root is refused", () => {
+  const e = escenario();
+  try {
+    hacer(e, "feat: sobre la primera raíz");
+    rmSync(e.remoto, { recursive: true, force: true });
+    historiaAjena(e, e.remoto);
+    e.g({}, "fetch", "-q", "origin");
+    const r = spawnSync("git", ["push", "origin", "main:vieja"], { cwd: e.trabajo, env: AMBIENTE(e.xdg), encoding: "utf8" });
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /2 of 2 commits do not descend from the public root/);
+    e.g({}, "checkout", "-q", "-b", "feat", "origin/main");
+    hacer(e, "feat: sobre la raíz nueva", {}, "propio\n", "propio.txt");
+    const ok = spawnSync("git", ["push", "origin", "feat"], { cwd: e.trabajo, env: AMBIENTE(e.xdg), encoding: "utf8" });
+    assert.equal(ok.status, 0, ok.stderr);
+  } finally { rmSync(e.t, { recursive: true, force: true }); }
+});
+
+// Intent (a defect this guard closes): a tracking ref left from the private history, such as a leaked
+// branch deleted upstream after this clone fetched it, excused its commits from every check.
+test("pre-push real: a stale tracking ref that holds private history does not excuse its commits", () => {
+  const e = escenario();
+  try {
+    e.g({}, "remote", "add", "privado", historiaAjena(e, join(e.t, "DeepFlowCoder", "finanzas-control.git")));
+    e.g({}, "fetch", "-q", "privado");
+    e.g({}, "-c", "core.hooksPath=/dev/null", "push", "-q", "origin", "privado/main:refs/heads/filtrada");
+    e.g({}, "fetch", "-q", "origin");
+    execFileSync("git", ["branch", "-q", "-D", "filtrada"], { cwd: e.remoto, env: AMBIENTE(e.xdg) });
+    e.g({}, "branch", "otra", "origin/filtrada");
+    const r = spawnSync("git", ["push", "origin", "otra"], { cwd: e.trabajo, env: AMBIENTE(e.xdg), encoding: "utf8" });
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /1 of 1 commits do not descend from the public root/);
+  } finally { rmSync(e.t, { recursive: true, force: true }); }
+});
+
+// Intent (blind is not green): when finco's main has moved past what this clone fetched, its root
+// cannot be read here, so the push waits for a fetch.
+test("pre-push real: a remote main this clone has not fetched refuses the push until it is fetched", () => {
+  const e = escenario();
+  try {
+    otroClon(e, "otro", "main", "main-avanza.txt", "avanza\n");
+    e.g({}, "checkout", "-q", "-b", "feat");
+    hacer(e, "feat: propio", {}, "propio\n", "propio.txt");
+    const empujarFeat = () => spawnSync("git", ["push", "origin", "feat"], { cwd: e.trabajo, env: AMBIENTE(e.xdg), encoding: "utf8" });
+    const r = empujarFeat();
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /run git fetch origin and push again/);
+    e.g({}, "fetch", "-q", "origin");
+    const ok = empujarFeat();
+    assert.equal(ok.status, 0, ok.stderr);
   } finally { rmSync(e.t, { recursive: true, force: true }); }
 });
 
