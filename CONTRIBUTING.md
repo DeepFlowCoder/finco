@@ -34,8 +34,8 @@ deshace: borrar el comentario o la rama no lo saca de la historia ni de las copi
    `node scripts/recibo.mjs nuevo <slug>`; nunca lo teclees.
 5. Activa el hook con `git config --local core.hooksPath .githooks`. En tu fork corre el detector de
    privacidad sobre lo que empujas; es un piso mecánico, no un permiso para pegar datos.
-6. Mensajes de commit y título del PR en la forma `tipo(área): resumen` (`fix`, `feat`, `docs`, `test`,
-   `refactor`, `chore`), en español.
+6. Commit messages and PR titles use the form `type(scope): summary` (`fix`, `feat`, `docs`, `test`,
+   `refactor`, `chore`), in English.
 
 ## Cómo se revisa un aporte
 
