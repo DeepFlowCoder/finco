@@ -77,4 +77,5 @@ presionas; instalar y volver a la anterior piden una confirmación, guardan la v
 
 ## Licencia
 
-MIT, a nombre de DeepFlowCoder. Ver `LICENSE`.
+MIT, a nombre de DeepFlowCoder. Ver `LICENSE`. Los dmg también llevan Node, poppler (GPL), tesseract y sus bibliotecas,
+cada uno con su licencia: `NOTICE` dice cuáles son y dónde está su código fuente.
