@@ -1,0 +1,101 @@
+{
+  "name": "finco",
+  "about": "Turns bank statements into a checked local ledger, household dashboard and payment plan.",
+  "groups": [
+    {
+      "name": "Local application",
+      "why": "Runs on the household computer."
+    },
+    {
+      "name": "Model inputs",
+      "why": "Versioned definitions, not household records."
+    },
+    {
+      "name": "Delivery",
+      "why": "Bootstraps the packaged app."
+    }
+  ],
+  "parts": [
+    {
+      "name": "Operations",
+      "path": "ops",
+      "about": "Launch the app, import statements and run scheduled reports.",
+      "group": "Local application"
+    },
+    {
+      "name": "Runtime",
+      "path": "scripts",
+      "about": "Reconcile statement rows, maintain the household model and serve local views.",
+      "group": "Local application"
+    },
+    {
+      "name": "Schema",
+      "path": "db/migrations",
+      "about": "Ordered migrations define the ledger and its history.",
+      "group": "Model inputs"
+    },
+    {
+      "name": "Interview guide",
+      "path": "onboarding",
+      "about": "Questions and slots for household declarations.",
+      "group": "Model inputs"
+    },
+    {
+      "name": "Mac installer",
+      "path": "instalador",
+      "about": "Prepare a writable working copy outside the application bundle.",
+      "group": "Delivery"
+    }
+  ],
+  "outside": [
+    {
+      "name": "SQLite ledger",
+      "about": "The local database; not a remote service."
+    },
+    {
+      "name": "Statement tools",
+      "about": "Poppler, Tesseract and macOS Vision extract text or recognize image pages."
+    },
+    {
+      "name": "Claude Desktop",
+      "about": "Optional advisor client; receives a checked envelope rather than the ledger."
+    }
+  ],
+  "links": [
+    {
+      "from": "Mac installer",
+      "to": "Operations",
+      "why": "starts the working copy through the normal launcher"
+    },
+    {
+      "from": "Operations",
+      "to": "Runtime",
+      "why": "invokes commands for imports, plans and the dashboard"
+    },
+    {
+      "from": "Runtime",
+      "to": "Schema",
+      "why": "applies migrations on the write path"
+    },
+    {
+      "from": "Runtime",
+      "to": "Interview guide",
+      "why": "maps interview responses to model slots"
+    },
+    {
+      "from": "Runtime",
+      "to": "SQLite ledger",
+      "why": "stores reconciled movements and reads them for projections"
+    },
+    {
+      "from": "Runtime",
+      "to": "Statement tools",
+      "why": "extracts positioned text for the bank readers"
+    },
+    {
+      "from": "Claude Desktop",
+      "to": "Runtime",
+      "why": "calls the optional local advisor tools"
+    }
+  ]
+}

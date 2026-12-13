@@ -1,0 +1,124 @@
+{
+  "name": "Runtime",
+  "about": "Node commands connect statement import, the ledger and the local server; a native window hosts the app.",
+  "parts": [
+    {
+      "name": "Finance core",
+      "path": "scripts/lib",
+      "about": "Bank readers, reconciliation, categorization, payment projections and the HTTP application."
+    },
+    {
+      "name": "Mac window",
+      "path": "scripts/ventana-mac",
+      "about": "Hosts the local app in WebKit and offers explicit version checks."
+    }
+  ],
+  "outside": [
+    {
+      "name": "Operations",
+      "about": "Shell launchers in the working copy.",
+      "path": "ops"
+    },
+    {
+      "name": "GitHub releases",
+      "about": "Published packages and notes for user-requested version checks."
+    }
+  ],
+  "links": [
+    {
+      "from": "Mac window",
+      "to": "Operations",
+      "why": "starts the local server before loading its entry URL"
+    },
+    {
+      "from": "Mac window",
+      "to": "GitHub releases",
+      "why": "checks available versions when requested"
+    },
+    {
+      "from": "Operations",
+      "to": "Finance core",
+      "why": "runs Node commands that call the shared model"
+    }
+  ],
+  "machines": [
+    {
+      "name": "Phone session",
+      "in": "Finance core",
+      "about": "Enrollment starts a live session. Expiry is derived; revocation is recorded.",
+      "states": [
+        "Live",
+        "Expired",
+        "Revoked"
+      ],
+      "moves": [
+        {
+          "from": "Live",
+          "to": "Expired",
+          "why": "the absolute or idle deadline passes",
+          "by": "Finance core"
+        },
+        {
+          "from": "Live",
+          "to": "Revoked",
+          "why": "sign-out, replacement or administrative revocation",
+          "by": "Finance core"
+        },
+        {
+          "from": "Expired",
+          "to": "Revoked",
+          "why": "the stored session is explicitly revoked",
+          "by": "Finance core"
+        }
+      ]
+    },
+    {
+      "name": "Dashboard trust",
+      "in": "Finance core",
+      "about": "Recomputed for each evaluated set; absence of data is not evidence of trust.",
+      "states": [
+        "No data",
+        "Untrusted",
+        "Trusted"
+      ],
+      "moves": [
+        {
+          "from": "No data",
+          "to": "Trusted",
+          "why": "the nonempty set passes verification",
+          "by": "Finance core"
+        },
+        {
+          "from": "No data",
+          "to": "Untrusted",
+          "why": "the nonempty set fails verification",
+          "by": "Finance core"
+        },
+        {
+          "from": "Untrusted",
+          "to": "No data",
+          "why": "the evaluated set becomes empty",
+          "by": "Finance core"
+        },
+        {
+          "from": "Untrusted",
+          "to": "Trusted",
+          "why": "the nonempty set passes verification",
+          "by": "Finance core"
+        },
+        {
+          "from": "Trusted",
+          "to": "No data",
+          "why": "the evaluated set becomes empty",
+          "by": "Finance core"
+        },
+        {
+          "from": "Trusted",
+          "to": "Untrusted",
+          "why": "the nonempty set fails verification",
+          "by": "Finance core"
+        }
+      ]
+    }
+  ]
+}
