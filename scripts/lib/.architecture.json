@@ -1,0 +1,113 @@
+{
+  "name": "Finance core",
+  "about": "Shared ledger and model modules reconcile imports, classify movements and compute dashboard and debt projections.",
+  "parts": [
+    {
+      "name": "Local app",
+      "path": "scripts/lib/app-local",
+      "about": "Dispatches requests and renders household screens."
+    },
+    {
+      "name": "Actions",
+      "path": "scripts/lib/acciones",
+      "about": "Read, simulate and apply edits to the local model."
+    },
+    {
+      "name": "Bank readers",
+      "path": "scripts/lib/pdf-estado",
+      "about": "Convert positioned page text to candidate rows, omissions and totals by bank profile."
+    },
+    {
+      "name": "Advisor",
+      "path": "scripts/lib/asesor",
+      "about": "Checks outgoing envelopes and stages interview proposals for local confirmation."
+    }
+  ],
+  "outside": [
+    {
+      "name": "Node commands",
+      "about": "Import, local-server and advisor entry points.",
+      "path": "scripts"
+    },
+    {
+      "name": "SQLite ledger",
+      "about": "Local persistence for verified imports and model inputs."
+    }
+  ],
+  "links": [
+    {
+      "from": "Node commands",
+      "to": "Local app",
+      "why": "starts the HTTP dispatcher"
+    },
+    {
+      "from": "Node commands",
+      "to": "Bank readers",
+      "why": "extracts rows for reconciliation before import"
+    },
+    {
+      "from": "Node commands",
+      "to": "SQLite ledger",
+      "why": "commits accepted imports through shared ledger routines"
+    },
+    {
+      "from": "Node commands",
+      "to": "Advisor",
+      "why": "serves the optional advisor tools and applies reviewed proposals"
+    },
+    {
+      "from": "Local app",
+      "to": "Actions",
+      "why": "requests a view, preview or confirmed change"
+    },
+    {
+      "from": "Actions",
+      "to": "SQLite ledger",
+      "why": "reads projections and applies confirmed records through ledger routines"
+    },
+    {
+      "from": "Actions",
+      "to": "Advisor",
+      "why": "reads interview proposals and weekly consultations"
+    }
+  ],
+  "machines": [
+    {
+      "name": "Interview proposal",
+      "in": "Advisor",
+      "about": "A pending answer can be applied locally, discarded or expire on read. Answers awaiting an unbuilt action do not expire.",
+      "states": [
+        "Pending",
+        "Applied",
+        "Discarded",
+        "Expired"
+      ],
+      "moves": [
+        {
+          "from": "Pending",
+          "to": "Applied",
+          "why": "the user confirms and the local command succeeds",
+          "by": "Advisor"
+        },
+        {
+          "from": "Pending",
+          "to": "Discarded",
+          "why": "the user discards the answer",
+          "by": "Advisor"
+        },
+        {
+          "from": "Pending",
+          "to": "Expired",
+          "why": "the answer passes its expiry deadline",
+          "by": "Advisor"
+        },
+        {
+          "from": "Expired",
+          "to": "Discarded",
+          "why": "the user discards the expired answer",
+          "by": "Advisor"
+        }
+      ]
+    }
+  ]
+}

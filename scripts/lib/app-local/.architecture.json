@@ -1,0 +1,35 @@
+{
+  "name": "Local app",
+  "about": "The local server checks access and dispatches HTTP requests to screen-specific handlers.",
+  "parts": [
+    {
+      "name": "Routes",
+      "path": "scripts/lib/app-local/rutas",
+      "about": "Translate a request into model operations and an HTTP response."
+    },
+    {
+      "name": "Screens",
+      "path": "scripts/lib/app-local/pantallas",
+      "about": "Render forms, dashboard sections, previews and acknowledgments."
+    }
+  ],
+  "outside": [
+    {
+      "name": "Actions",
+      "about": "Shared application operations.",
+      "path": "scripts/lib/acciones"
+    }
+  ],
+  "links": [
+    {
+      "from": "Routes",
+      "to": "Actions",
+      "why": "reads the model or applies the submitted action"
+    },
+    {
+      "from": "Routes",
+      "to": "Screens",
+      "why": "renders the result for the browser"
+    }
+  ]
+}
