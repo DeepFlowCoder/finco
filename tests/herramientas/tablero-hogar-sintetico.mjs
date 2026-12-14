@@ -42,9 +42,13 @@ for (const variante of ["completo", "sin-ingreso", "sin-actividad", "sin-snapsho
     rutas: { db, local: join(dir, "local.json"), store: join(dir, "recl.json"), sesion: join(dir, "ses.json"), taxonomia: join(RAIZ, "taxonomy.json") },
     raiz: dir, bitacora: join(dir, "asesor"), hoy: HOY, apagar() {},
   };
-  const r = manejar({ metodo: "GET", ruta: "/tablero", consulta: {}, ctx });
-  writeFileSync(join(salida, `app-${variante}.html`), r.cuerpo);
-  console.log(`app-${variante}.html · ${r.codigo}`);
+  const exportDashboard = (name, consulta = {}) => {
+    const response = manejar({ metodo: "GET", ruta: "/tablero", consulta, ctx });
+    writeFileSync(join(salida, `${name}.html`), response.cuerpo);
+    console.log(`${name}.html · ${response.codigo}`);
+  };
+  exportDashboard(`app-${variante}`);
+  if (variante === "completo") exportDashboard("tablero-nivel-conservador", { nivel: "conservador" });
   if (variante === "completo" || variante === "metas" || variante === "falta-dato" || variante === "sin-minimo" || variante === "limites") {
     const t = leerTableroHogar({ dbPath: db, raiz: dir, hoy: HOY, asesor: false });
     // La puerta TAL CUAL la sirve: el tablero del diseño con su selector (`?nivel=`), el enlace a
