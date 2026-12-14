@@ -3,10 +3,10 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmdirSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { sembrarHogar, HOY } from "../../../tests/fixtures/tablero-hogar/sembrar.mjs";
 import { manejar } from "../app-local/app.mjs";
 import { huellaDeSobre, lineaDeBitacora, TOPE_SOBRES_POR_MES } from "./bitacora.mjs";
@@ -24,8 +24,9 @@ const RAIZ = resolve(import.meta.dirname, "../../..");
 // El `claude` falso: vuelca su argv, su cwd y la pregunta (por stdin) en FINCO_PRUEBA_LOG, levanta el servidor
 // que le nombra --mcp-config y llama las herramientas de FINCO_PRUEBA_LLAMADAS, como lo haría el modelo.
 const CLAUDE_FALSO = `#!/usr/bin/env node
-import { appendFileSync, existsSync, rmSync, watch, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { appendFileSync, chmodSync, existsSync, mkdtempSync, rmdirSync, rmSync, watch, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 const argv = process.argv.slice(2);
@@ -39,6 +40,10 @@ if (process.env.FINCO_PRUEBA_MODO === "falla") process.exit(1);
 if (process.env.FINCO_PRUEBA_MODO === "basura") { process.stdout.write("no es json"); process.exit(0); }
 const cfg = JSON.parse(argv[argv.indexOf("--mcp-config") + 1]);
 const [nombre, srv] = Object.entries(cfg.mcpServers)[0];
+if (process.env.FAKE_MODO === 'lost-on-startup') {
+  const missing = mkdtempSync(join(tmpdir(), 'finco-cfo-')); rmdirSync(missing);
+  srv.args[srv.args.indexOf('--run') + 1] = basename(missing);
+}
 const hijo = spawn(srv.command, srv.args, { stdio: ["pipe", "pipe", "inherit"] });
 const lineas = createInterface({ input: hijo.stdout })[Symbol.asyncIterator]();
 const rpc = async (id, method, params) => { hijo.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\\n"); return JSON.parse((await lineas.next()).value); };
@@ -49,7 +54,7 @@ let id = 2;
 for (const call of JSON.parse(process.env.FINCO_PRUEBA_LLAMADAS ?? "[]")) {
   const [name, args] = Array.isArray(call) ? call : [call, {}];
   respuestas.push((await rpc(id++, "tools/call", { name, arguments: args })).result);
-  if (respuestas.length === 1 && process.env.FAKE_MODO === 'inspect-receipt') {
+  if (respuestas.length === 1 && ['inspect-receipt', 'restore-access'].includes(process.env.FAKE_MODO)) {
     const signal = process.env.FAKE_LOG;
     await new Promise(done => {
       const check = () => { if (existsSync(signal + '.continue')) { watcher.close(); done(); } };
@@ -58,6 +63,7 @@ for (const call of JSON.parse(process.env.FINCO_PRUEBA_LLAMADAS ?? "[]")) {
     });
   }
 }
+if (process.env.FAKE_MODO === 'restore-access') { chmodSync('lookups', 0o600); chmodSync('.', 0o700); }
 hijo.stdin.end();
 const negadas = respuestas.filter((r) => r.isError).length;
 salir({ type: "result", is_error: false, structured_output: { respuesta: "Respuesta de prueba: " + respuestas.length + " llamadas, " + negadas + " negadas." + (process.env.FINCO_PRUEBA_EXTRA ?? "") } });
@@ -935,42 +941,92 @@ test('Concurrent desktop usage counts for the month, not for this question', asy
   } finally { e.limpiar(); }
 });
 
-// FC-Entry 089: inspect the real transmitter's receipt before release, then remove it mid-run.
-test('Loss of progress preserves delivery, the monthly audit, and proposal review', async () => {
-  const e = entorno();
-  let watcher, posted;
+// The stand-in waits for a file event after a real lookup. No clock delay decides the order of the two calls.
+async function whilePaused(e, run, inspect) {
+  let watcher, completion;
   try {
-    const chat = await app(e, { modo: 'inspect-receipt', llamadas: ['deuda-total', ['proponer-cambio', {
+    const ready = new Promise(done => { watcher = watch(dirname(e.log), () => { if (existsSync(e.log + '.ready')) done(); }); });
+    completion = run();
+    await Promise.race([ready, completion.then(() => { throw new Error('client finished before inspection'); })]);
+    await inspect(stdinVisto(e).cwd);
+  } finally {
+    watcher?.close();
+    writeFileSync(e.log + '.continue', '');
+    await completion;
+  }
+  return completion;
+}
+
+// FC-Entry 089: losing the optional progress receipt must never cancel an audited delivery.
+for (const fault of ['removed', 'read-only', 'restored']) test(`Loss of progress preserves delivery, the monthly audit, and proposal review: ${fault}`, async () => {
+  const e = entorno();
+  let directory;
+  try {
+    const chat = await app(e, { modo: fault === 'restored' ? 'restore-access' : 'inspect-receipt', llamadas: ['deuda-total', ['proponer-cambio', {
       respuestas: [{ pregunta_id: 'seguro-auto-sin-dato', respuesta: 'no-tenemos' }],
     }]] });
-    const ready = new Promise(done => { watcher = watch(dirname(e.log), () => { if (existsSync(e.log + '.ready')) done(); }); });
-    posted = await chat.submit('/semana/preguntar', { pregunta: PREGUNTA });
-    await Promise.race([ready, posted.fin.then(() => { throw new Error('client finished before inspection'); })]);
-    const { cwd } = stdinVisto(e);
-    assert.deepEqual(readdirSync(cwd), ['lookups']);
-    const file = join(cwd, 'lookups');
-    assert.equal(statSync(file).mode & 0o777, 0o600);
-    assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { herramienta: 'deuda-total', resultado: 'emitido' });
-    assert.match((await chat.get('/cfo')).cuerpo, /Consultas registradas: tus deudas/);
-    rmSync(file);
-    const waiting = await chat.get('/cfo');
-    assert.match(waiting.cuerpo, /Consulta en curso · detalle no disponible/);
-    assert.match(waiting.cuerpo, /http-equiv="refresh"/);
-    writeFileSync(e.log + '.continue', '');
-    await posted.fin;
-    const reply = await chat.get('/cfo');
+    const reply = await whilePaused(e, () => chat.preguntar(PREGUNTA), async cwd => {
+      assert.equal(realpathSync(dirname(cwd)), realpathSync(tmpdir()));
+      assert.match(basename(cwd), /^finco-cfo-[a-zA-Z0-9]{6}$/);
+      assert.deepEqual(readdirSync(cwd), ['lookups']);
+      directory = cwd;
+      const file = join(cwd, 'lookups');
+      assert.equal(statSync(file).mode & 0o777, 0o600);
+      assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { herramienta: 'deuda-total', resultado: 'emitido' });
+      assert.match((await chat.get('/cfo')).cuerpo, /Consultas registradas: tus deudas/);
+      if (fault === 'removed') rmSync(file);
+      else { chmodSync(file, 0o400); chmodSync(cwd, 0o500); }
+      const waiting = await chat.get('/cfo');
+      assert.match(waiting.cuerpo, /Consulta en curso · detalle no disponible/);
+      assert.match(waiting.cuerpo, /http-equiv="refresh"/);
+    });
     assert.match(reply.cuerpo, /Respuesta de prueba: 2 llamadas, 0 negadas/);
     assert.match(reply.cuerpo, /El detalle de las consultas y los sobres de esta respuesta no está disponible/);
-    assert.doesNotMatch(reply.cuerpo, /Gastó 0 sobres|http-equiv="refresh"/);
+    assert.doesNotMatch(reply.cuerpo, /Gastó [01] sobres?|http-equiv="refresh"/);
     assert.match(reply.cuerpo, /Este mes: <b>2 de 60/);
     const review = servedForm(reply, 'Revisar la propuesta');
     assert.ok((await chat.submit(review.route, review.fields)).cuerpo.includes(`name="propuesta" value="${review.fields.propuesta}"`));
-    assert.equal(existsSync(cwd), false);
+    if (fault === 'read-only') {
+      assert.equal(JSON.parse(readFileSync(join(directory, 'lookups'), 'utf8')).herramienta, 'deuda-total');
+      assert.match(reply.cuerpo, /No se pudo retirar la carpeta temporal/);
+    } else assert.equal(existsSync(directory), false);
   } finally {
-    watcher?.close();
-    if (posted?.fin) { writeFileSync(e.log + '.continue', ''); await posted.fin; }
+    if (directory && existsSync(directory)) {
+      chmodSync(directory, 0o700); rmSync(join(directory, 'lookups'), { force: true }); rmdirSync(directory);
+    }
     e.limpiar();
   }
+});
+
+test('A missing transmitter directory cannot stop delivery or certify an empty receipt', async () => {
+  const e = entorno();
+  try {
+    const chat = await app(e, { modo: 'lost-on-startup', llamadas: ['deuda-total'] });
+    const reply = await chat.preguntar(PREGUNTA);
+    assert.match(reply.cuerpo, /Respuesta de prueba: 1 llamadas, 0 negadas/);
+    assert.match(reply.cuerpo, /El detalle de las consultas y los sobres de esta respuesta no está disponible/);
+    assert.deepEqual(lineasDe(e.bitacora).map(l => l.resultado), ['emitido']);
+  } finally { e.limpiar(); }
+});
+
+for (const surface of ['chat', 'meeting']) test(`A debt renamed during the ${surface} cannot be emitted under its old alias`, async () => {
+  const e = entorno();
+  try {
+    const calls = ['deuda-total', 'deuda-total'];
+    const env = { FAKE_MODO: 'inspect-receipt', FAKE_LLAMADAS: JSON.stringify(calls), FAKE_EXTRA: ' Paga primero la tarjeta A.' };
+    const chat = await app(e, { extra: { env: e.env(env) } });
+    const run = surface === 'chat' ? () => chat.preguntar(PREGUNTA) : () => juntaSola(e, env);
+    const result = await whilePaused(e, run, () => changeDebtOrder(chat.rutas.db));
+    const page = surface === 'chat' ? result : await chat.ver();
+    assert.deepEqual(lineasDe(e.bitacora).map(l => l.resultado), ['emitido', 'rechazado']);
+    assert.match(page.cuerpo, /Respuesta de prueba: 2 llamadas, 1 negadas/);
+    assert.equal(JSON.stringify(stdinVisto(e)).includes('Alfa sint'), false);
+    if (surface === 'chat') assert.match(page.cuerpo, /Paga primero la tarjeta Alfa sint/);
+    else {
+      assert.match(page.cuerpo, /Paga primero la tarjeta A\./);
+      assert.equal(meetingLink(page.cuerpo), null, 'the saved map belongs to the first, successful lookup');
+    }
+  } finally { e.limpiar(); }
 });
 
 test('A saved weekly answer with missing progress never claims zero envelopes', async () => {

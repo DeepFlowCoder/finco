@@ -59,9 +59,9 @@ const INSTRUCCIONES = [
  * PURA: los argumentos de `claude`. Cada bandera de aislamiento la cuida `consulta-cfo.test.mjs`.
  * `--system-prompt` reemplaza el de claude, que es el que sabe la fecha: el mes en curso se escribe aquí, para toda consulta.
  */
-export function argumentosDeClaude({ node = process.execPath, db, bitacora, hoy, sistema = INSTRUCCIONES, topeCorrida = null, origen = "semana", herramientas = null, model = "default", run = null }) {
+export function argumentosDeClaude({ node = process.execPath, db, bitacora, hoy, sistema = INSTRUCCIONES, topeCorrida = null, origen = "semana", herramientas = null, model = "default", run = null, aliasMap = null }) {
   if (!CFO_MODELS.includes(model)) throw new Error("invalid-cfo-model");
-  const servidor = ["--db", db, "--bitacora", bitacora, "--origen", origen, ...(run ? ["--run", run] : []), ...(hoy ? ["--hoy", hoy] : []), ...(topeCorrida ? ["--tope-corrida", String(topeCorrida)] : [])];
+  const servidor = ["--db", db, "--bitacora", bitacora, "--origen", origen, ...(run ? ["--run", run] : []), ...(aliasMap ? ["--alias-map", aliasMap] : []), ...(hoy ? ["--hoy", hoy] : []), ...(topeCorrida ? ["--tope-corrida", String(topeCorrida)] : [])];
   const mcp = { mcpServers: { [NOMBRE_DEL_SERVIDOR_CFO]: { command: node, args: [SERVIDOR, ...servidor] } } };
   const prompt = hoy ? `${sistema}\nEl mes en curso es ${hoy.slice(0, 7)} (AAAA-MM).` : sistema;
   return [
@@ -171,10 +171,10 @@ function correr(claude, args, { entrada, cwd, env, tiempoMs }) {
 
 /**
  * `historial` son las vueltas anteriores del hilo (§asesor-A9), con las respuestas tal como las dio el modelo.
- * @param {{pregunta:string, junta?:string|null, historial?:{pregunta:string,respuesta:string}[], db:string, bitacora?:string, hoy?:string, claude?:string, env?:object, ahora?:Date, tiempoMs?:number}} o
- * @returns {Promise<{ok:true, pregunta:string, respuesta:string, sobres:number|null, herramientas:string[]|null, tope:boolean|null, limitReason?:string}|{ok:false, motivo:string, sobres?:number|null, herramientas?:string[]|null}>}
+ * @param {{pregunta:string, junta?:string|null, historial?:{pregunta:string,respuesta:string}[], db:string, bitacora?:string, hoy?:string, claude?:string, env?:object, ahora?:Date, tiempoMs?:number, topeCorrida?:number|null, onLookups?:Function|null, bind?:(()=>string|null)|null}} o
+ * @returns {Promise<{ok:true, pregunta:string, respuesta:string, mapa:string|null, cleanupFailed?:boolean, sobres:number|null, herramientas:string[]|null, tope:boolean|null, limitReason?:string}|{ok:false, motivo:string, cleanupFailed?:boolean, sobres?:number|null, herramientas?:string[]|null}>}
  */
-export async function consultarAlCFO({ pregunta, junta = null, historial = [], db, bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal(), claude = "claude", env = process.env, ahora = new Date(), tiempoMs = TIEMPO_MAX_MS, topeCorrida = null, onLookups = null }) {
+export async function consultarAlCFO({ pregunta, junta = null, historial = [], db, bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal(), claude = "claude", env = process.env, ahora = new Date(), tiempoMs = TIEMPO_MAX_MS, topeCorrida = null, onLookups = null, bind = null }) {
   const pedido = junta ? pedidoDeJunta(junta) : null;
   const p = pedido ? { ok: true, pregunta: pedido.pregunta } : juzgarPregunta(pregunta);
   if (!p.ok) return p;
@@ -184,33 +184,38 @@ export async function consultarAlCFO({ pregunta, junta = null, historial = [], d
   // El candado de archivo cubre lo que `enCurso` no: la junta de los lunes corre en otro proceso (FC-Entry 080).
   const candado = tomarCandado(bitacora, { vidaMaxMs: tiempoMs + 60_000 });
   if (!candado.ok) { enCurso = false; return { ok: false, motivo: candado.motivo }; }
-  try { return await lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env: entornoDeClaude(env), ahora, tiempoMs, topeCorrida, onLookups }); } finally { candado.soltar(); enCurso = false; }
+  try { return await lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env: entornoDeClaude(env), ahora, tiempoMs, topeCorrida, onLookups, bind }); } finally { candado.soltar(); enCurso = false; }
 }
 
 let enCurso = false;
 
-async function lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env, ahora, tiempoMs, topeCorrida, onLookups }) {
+async function lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env, ahora, tiempoMs, topeCorrida, onLookups, bind }) {
   const antes = leerBitacora({ dir: bitacora });
   if (antes.existe && !antes.ok) return { ok: false, motivo: "bitacora-ilegible" };
   const model = readCfoModel(bitacora);
   if (model === null) return { ok: false, motivo: "invalid-cfo-model" };
   const previas = antes.existe ? antes.lineas : [];
   if (!decidirSalida(previas, ahora).permitido) return { ok: false, motivo: "tope-del-mes" };
+  let aliasMap;
+  try { aliasMap = bind?.(); } catch { return { ok: false, motivo: "bitacora-ilegible" }; }
   // A fresh private directory keeps project instructions and household files out of the client context.
   const cwd = await mkdtemp(join(tmpdir(), "finco-cfo-"));
+  let result;
   try {
     const run = basename(cwd);
-    let receipt;
-    try { receipt = runLog(run, true); } catch { receipt = null; }
+    const receipt = runLog(run, true);
     onLookups?.(receipt?.read ?? (() => null));
-    const r = await correr(claude, argumentosDeClaude({ db, bitacora, hoy, sistema: pedido?.sistema, topeCorrida: topeCorrida ?? pedido?.topeCorrida, origen: pedido?.origen, herramientas: pedido?.herramientas, model, run: receipt ? run : null }), { entrada: entradaDeLaConsulta(historial, p.pregunta), cwd, env, tiempoMs });
-    const gasto = gastoDeLasLineas(receipt?.read() ?? null);
-    if (r.error) return { ok: false, motivo: r.error, sobres: gasto.sobres, herramientas: gasto.herramientas };
-    const respuesta = respuestaDeLaSalida(r.salida);
-    if (!respuesta) return { ok: false, motivo: "sin-respuesta", sobres: gasto.sobres, herramientas: gasto.herramientas };
-    return { ok: true, pregunta: p.pregunta, respuesta, ...gasto };
+    const r = await correr(claude, argumentosDeClaude({ db, bitacora, hoy, sistema: pedido?.sistema, topeCorrida: topeCorrida ?? pedido?.topeCorrida, origen: pedido?.origen, herramientas: pedido?.herramientas, model, aliasMap: aliasMap ?? "unavailable", run: receipt ? run : null }), { entrada: entradaDeLaConsulta(historial, p.pregunta), cwd, env, tiempoMs });
+    const gasto = gastoDeLasLineas(receipt?.read(true) ?? null);
+    const respuesta = r.error ? null : respuestaDeLaSalida(r.salida);
+    result = respuesta ? { ok: true, pregunta: p.pregunta, respuesta, mapa: aliasMap ?? null, ...gasto }
+      : { ok: false, motivo: r.error ?? "sin-respuesta", sobres: gasto.sobres, herramientas: gasto.herramientas };
   } finally {
     onLookups?.(null);
-    await rm(cwd, { recursive: true, force: true });
+    try { await rm(cwd, { recursive: true, force: true }); } catch {
+      console.error("finco: no se pudo retirar la carpeta temporal de la consulta.");
+      if (result) result.cleanupFailed = true;
+    }
   }
+  return result;
 }

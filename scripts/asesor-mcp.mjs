@@ -10,6 +10,7 @@
 
 import { createInterface } from "node:readline";
 import { HERRAMIENTAS } from "./lib/asesor/herramientas.mjs";
+import { huellaDelMapa, mapaDeNombres } from "./lib/asesor/nombres-en-pantalla.mjs";
 import { filtrarSalida } from "./lib/asesor/compuerta.mjs";
 import { leerModeloAsesor } from "./lib/asesor/disco.mjs";
 import { decidirSalida, huellaDeSobre, lineaDeBitacora, marcaDeTiempo, TOPE_MAX_POR_CORRIDA } from "./lib/asesor/bitacora.mjs";
@@ -69,6 +70,7 @@ function argumentos(argv) {
     const k = argv[i], v = argv[i + 1];
     if (k === "--db" && v) out.dbPath = v;
     else if (k === "--hoy" && /^\d{4}-\d{2}-\d{2}$/.test(v ?? "")) out.hoy = v;
+    else if (k === "--alias-map" && (v === "unavailable" || /^hmac-sha256:[0-9a-f]{64}$/.test(v ?? ""))) out.aliasMap = v;
     else if (k === "--run" && /^finco-cfo-[a-zA-Z0-9]{6}$/.test(v ?? "")) out.run = v;
     else if (k === "--bitacora" && v) out.bitacora = v;
     else if (k === "--tope-corrida" && /^[1-9]$/.test(v ?? "") && Number(v) <= TOPE_MAX_POR_CORRIDA) out.topeCorrida = Number(v);
@@ -153,6 +155,11 @@ function llamar(name, args) {
   const borradores = [];
   try {
     const modelo = leerModeloAsesor(config);
+    // Verify the exact model object the tool will read, not a separate snapshot of the ledger.
+    if (config.aliasMap && huellaDelMapa(mapaDeNombres(modelo), bitacora.clave) !== config.aliasMap) {
+      anotar({ herramienta: name, resultado: "rechazado", motivo: "herramienta-rechazada", n_mes: cuenta.n_mes });
+      return negativa("thread-debts-changed");
+    }
     const ahora = new Date();
     const creado_en = marcaDeTiempo(ahora);
     // La clave de la bitácora firma también la identidad de cada pregunta y cada propuesta (§asesor-A8.5).
@@ -218,3 +225,5 @@ rl.on("line", (linea) => {
   try { manejar(JSON.parse(linea)); }
   catch { fallo(null, -32700, "Parse error"); }
 });
+
+rl.once("close", () => receipt?.finish());

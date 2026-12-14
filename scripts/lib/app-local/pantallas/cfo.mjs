@@ -52,7 +52,7 @@ function thread(c) {
   const kind = !c.ok ? 'negada' : c.sobreLaJunta ? 'sobre-la-junta' : 'respuesta';
   const caption = c.ok ? `<p class="cf-foot">${status} Vuelta ${turns.length} de ${MAX_VUELTAS}.${c.hiloNuevoPorTope ? ' El hilo anterior llegó a su tope y esta pregunta abrió uno nuevo.' : ''}</p>`
     : `<p role="alert">${refusal(c.motivo)}</p>`;
-  return `<article data-consulta-cfo-${kind}>${turns.length ? `<ol class="cf-turns" data-consulta-cfo-hilo>${turns.map(renderTurn).join('')}</ol>` : ''}${caption}${receipt(c)}</article>`;
+  return `<article data-consulta-cfo-${kind}>${turns.length ? `<ol class="cf-turns" data-consulta-cfo-hilo>${turns.map(renderTurn).join('')}</ol>` : ''}${caption}${receipt(c)}${c.cleanupFailed ? '<p role="alert">No se pudo retirar la carpeta temporal de esta consulta.</p>' : ''}</article>`;
 }
 
 function meetingButtons() {

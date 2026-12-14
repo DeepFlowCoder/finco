@@ -23,7 +23,7 @@ import { HILOS, cabeOtraVuelta } from '../asesor/hilo-cfo.mjs';
 import { huellaDeSobre } from '../asesor/bitacora.mjs';
 >>>>>>> 768809a (fix(cfo): bind questions and receipts to the conversation shown)
 import { leerJunta } from '../asesor/junta-guardada.mjs';
-import { conNombresReales, huellaDelMapa, mapaDelLibro } from '../asesor/nombres-en-pantalla.mjs';
+import { bindAliases, conNombresReales, huellaDelMapa, mapaDelLibro } from '../asesor/nombres-en-pantalla.mjs';
 import { leerClave } from '../asesor/bitacora-disco.mjs';
 import { componerAsuntos } from '../asuntos-cfo.mjs';
 import { leerCfoParaTablero, rutasDelCfoDeApp, deshacerCfo } from '../cfo-disco.mjs';
@@ -163,7 +163,7 @@ export async function preguntar(rutas, { pregunta, junta = null, meeting = null,
   const full = Boolean(previous && !junta && !seed && !cabeOtraVuelta(previous, request.pregunta));
   const continues = Boolean(previous && !junta && !seed && !full);
   if (continues && !hilos.matchesAliases(hilo, names)) return unchanged({ ok: false, motivo: 'thread-debts-changed' });
-  const result = await consultarAlCFO({ pregunta, junta, historial: seed ? [seed] : continues ? previous : [], db: rutas.db, bitacora, hoy, ...options });
+  const result = await consultarAlCFO({ pregunta, junta, bind: bindAliases(names, bitacora), historial: seed ? [seed] : continues ? previous : [], db: rutas.db, bitacora, hoy, ...options });
   if (!result.ok) return unchanged(result);
   const screen = answer => names ? conNombresReales(answer, names) : answer;
   const append = (id, turn) => hilos.agregar(id, turn, screen(turn.respuesta));

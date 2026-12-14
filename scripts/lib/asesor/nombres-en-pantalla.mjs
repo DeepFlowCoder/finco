@@ -1,6 +1,7 @@
 // Local debt names belong only on screen. The stored model history retains pseudonyms; the chat
 // freezes their display when each turn arrives, and the saved weekly meeting verifies its map first.
 
+import { consultationKey } from "./bitacora-disco.mjs";
 import { huellaDeSobre } from "./bitacora.mjs";
 import { leerModeloAsesor } from "./disco.mjs";
 import { mapaDeEtiquetas } from "./herramientas.mjs";
@@ -41,3 +42,6 @@ export function mapaDelLibro({ db, hoy }) {
 export function huellaDelMapa(mapa, clave) {
   return huellaDeSobre(JSON.stringify([...mapa].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))), clave);
 }
+
+// Sign only after the launcher has checked the budget and acquired the local consultation lock.
+export const bindAliases = (map, directory) => () => map && huellaDelMapa(map, consultationKey(directory));

@@ -14,7 +14,7 @@
 // estructura, y se dice.
 
 import {
-  closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync, writeSync,
+  accessSync, closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync,
 } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
@@ -63,6 +63,10 @@ function clave(dir) {
   try { writeSync(fd, `${nueva}\n`); fsyncSync(fd); } finally { closeSync(fd); }
   return nueva;
 }
+
+// The consultation lock already created this private directory. The first launch and the
+// transmitter must use the same local HMAC key without passing that key through Claude.
+export function consultationKey(dir) { return clave(exigirDirDelArbol(dir)); }
 
 /**
  * Abre (y si hace falta, acuña) la bitácora para ESCRIBIR. Lo usa sólo el transmisor.
@@ -115,27 +119,32 @@ export function leerBitacora({ dir = DIR_BITACORA_DEFAULT } = {}) {
 export function runLog(run, create = false) {
   if (!/^finco-cfo-[a-zA-Z0-9]{6}$/.test(run)) throw new Error("invalid-run-directory");
   const directory = join(tmpdir(), run);
-  if (!lstatSync(directory).isDirectory()) throw new Error("invalid-run-directory");
   const file = join(directory, "lookups");
-  if (create) closeSync(openSync(file, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600));
+  try {
+    if (!lstatSync(directory).isDirectory()) return null;
+    if (create) closeSync(openSync(file, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600));
+  } catch { return null; }
+  let intact = true;
+  function append(text) {
+    if (!intact) return;
+    try {
+      const fd = openSync(file, O_WRONLY | O_APPEND | O_NOFOLLOW);
+      try { writeFileSync(fd, text); } finally { closeSync(fd); }
+    } catch { intact = false; }
+  }
   return {
-    read() {
+    read(final = false) {
       try {
+        accessSync(file, constants.W_OK);
         const text = leerSinSeguirEnlace(file);
-        if (text === null) return null;
+        if (text === null || (final && !(text === "\n" || text.endsWith("\n\n")))) return null;
         const rows = text.trimEnd().split("\n").filter(Boolean).map(line => JSON.parse(line));
         return rows.every(row => row && Object.keys(row).length === 2 && RESULTADOS.includes(row.resultado) &&
           (NOMBRES_DE_HERRAMIENTA.includes(row.herramienta) || (row.herramienta === null && row.resultado === "rechazado"))) ? rows : null;
       } catch { return null; }
     },
-    append({ herramienta, resultado }) {
-      try {
-        const fd = openSync(file, O_WRONLY | O_APPEND | O_NOFOLLOW);
-        try { writeFileSync(fd, `${JSON.stringify({ herramienta, resultado })}\n`); } finally { closeSync(fd); }
-      } catch {
-        // Discard any earlier rows rather than presenting an incomplete count.
-        try { unlinkSync(file); } catch { /* The receipt may already be missing or inaccessible. */ }
-      }
-    },
+    append({ herramienta, resultado }) { append(`${JSON.stringify({ herramienta, resultado })}\n`); },
+    // An empty last line acknowledges completeness, not another tool call. A failed writer cannot seal an old prefix.
+    finish() { append("\n"); },
   };
 }
