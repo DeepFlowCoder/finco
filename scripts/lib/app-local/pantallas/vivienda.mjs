@@ -138,7 +138,7 @@ export function paginaVivienda(e) {
     ? `${mesa(`${cajaDeLaRegla(e)}
 ${mesesAmbiguos(e)}
 ${formularioDeDeclarar(e)}`, panelDeDeclarar(e))}
-<p class="cat-nota">Lo que guardas aquí queda en tus reglas; llega al tablero cuando lo apliques al libro: <a href="${RUTAS.aplicar}">Aplicar al libro →</a></p>`
+<p class="cat-nota">Lo que guardas aquí queda en tus reglas; llega al tablero cuando lo apliques al libro: <a class="k-action" href="${RUTAS.aplicar}">Aplicar al libro →</a></p>`
     : paginaDelMes(e);
   return pagina({
     titulo: "finco · vivienda",

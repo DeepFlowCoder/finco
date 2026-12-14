@@ -192,9 +192,8 @@ export function huellaDeFicha(f) {
 // ── Las páginas de la puerta. Ninguna recibe el modelo: no tienen con qué filtrarlo. ──────────
 
 export const CSS_PUERTA = `
-.codigo input{letter-spacing:.2em;text-transform:uppercase;text-align:center;font-size:20px}
+.codigo input{letter-spacing:.2em;text-transform:uppercase;text-align:center;border-color:var(--t-linea-fuerte)}
 .aviso{border-left:3px solid var(--alarma);padding:.6em .9em;background:var(--caja);border-radius:0 6px 6px 0;margin:0 0 1.2em}
-.tira{color:var(--suave);font-size:.88rem;margin:0 0 4px}
 .nav-tel{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
 .nav-tel a{flex:1 1 8ch;min-height:44px;display:flex;align-items:center;justify-content:center;border:1px solid var(--linea);border-radius:10px;text-decoration:none;font-weight:600;background:var(--caja)}
 `;

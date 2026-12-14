@@ -298,7 +298,7 @@ function bandaConfianza(x) {
   if (!x.resumen.parcial) return "";
   // El icono de aviso es el del mock aprobado (inline, stroke=currentColor en `t-ojo`): la banda se
   // lee igual que el aviso «a medias» del mock, con su acción a la bandeja.
-  return `<p class="gas-conf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg> <b>${esc(textoDePeriodo(x))} está a medias.</b> Hay días sin observación (futuros o sin su estado cargado): las cifras de este periodo pueden crecer, y la comparación contra tu promedio usa periodos completos de referencia. <a href="${LISTA_DE_LA_BANDEJA}">Ir a la bandeja →</a></p>`;
+  return `<p class="gas-conf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg> <b>${esc(textoDePeriodo(x))} está a medias.</b> Hay días sin observación (futuros o sin su estado cargado): las cifras de este periodo pueden crecer, y la comparación contra tu promedio usa periodos completos de referencia. <a class="k-action" href="${LISTA_DE_LA_BANDEJA}">Ir a la bandeja →</a></p>`;
 }
 
 // ── La matriz: categoría × semana del mes (o × mes del rango) ─────────────────────────────────

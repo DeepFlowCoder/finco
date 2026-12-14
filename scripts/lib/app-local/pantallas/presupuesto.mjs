@@ -67,7 +67,7 @@ function bloqueCapacidad(p, glosas) {
   if (!cap.ok) return panel("Lo que deja cada nivel", "libre al mes · y lo que sobra para deuda", aun(cap, glosas));
   const filas = cap.niveles.map((n) => `<li class="pr-nivel${n.nombre === p.nivel.nombre ? " pr-elegido" : ""}"><span class="pr-rot">${esc(capital(n.nombre))} · ${esc(n.nivel)}%${n.nombre === p.nivel.nombre ? " · tu nivel" : ""}</span><b>${monto(n.tope_centavos)}</b><span class="pr-num">libres al mes</span><span class="pr-num">${n.abono_centavos != null ? `${monto(n.abono_centavos)} a deuda` : "⊘ Falta dato para deuda"}</span>${n.motivo ? `<span class="pr-glosa">${esc(glosas[n.motivo] ?? n.motivo)}</span>` : ""}</li>`).join("");
   const apartados = p.apartados_centavos > 0 ? nota(`Los apartados de tus metas ya bajan el abono (${monto(p.apartados_centavos)}).`) : "";
-  return panel("Lo que deja cada nivel", "libre al mes · y lo que sobra para deuda", `<ul class="pr-niveles">${filas}</ul>${nota(`Lo que sobra para deuda es después de lo necesario y de lo programado. <a href="${RUTAS.tablero}">Cambiar tu nivel en el tablero →</a>`)}${deDonde(nota(`Cada tarjeta conserva el tope y el abono del plan para ese nivel${p.limites ? ", con tus límites propios puestos en todos" : ""}. Si el ingreso está incompleto, el tope sí se muestra y el abono declara el hueco.`) + apartados)}`);
+  return panel("Lo que deja cada nivel", "libre al mes · y lo que sobra para deuda", `<ul class="pr-niveles">${filas}</ul>${nota(`Lo que sobra para deuda es después de lo necesario y de lo programado. <a class="k-action" href="${RUTAS.tablero}">Cambiar tu nivel en el tablero →</a>`)}${deDonde(nota(`Cada tarjeta conserva el tope y el abono del plan para ese nivel${p.limites ? ", con tus límites propios puestos en todos" : ""}. Si el ingreso está incompleto, el tope sí se muestra y el abono declara el hueco.`) + apartados)}`);
 }
 
 /**
@@ -185,7 +185,7 @@ ${filaSim(esc(nombreDeCifra("a-deudas-plan", { mayuscula: true })), amountCell(a
 </tbody></table></div>
 <form method="post" action="${RUTAS.presupuestoLimitesGuardar}">${oculto("op", s.op)}${oculto("categoria", s.pedido.categoria)}${oculto("monto", s.pedido.monto)}${oculto("token", s.token)}
 <div class="botones"><button class="k-boton is-filled" type="submit">${boton}</button></div></form>
-<p class="meta"><a href="${RUTAS.presupuesto}">No guardar</a> · el botón está atado a lo que ves: si tu libro cambia antes de que lo toques, no guarda nada y te lo dice.</p>
+<p class="meta"><a class="k-action" href="${RUTAS.presupuesto}">No guardar</a> · el botón está atado a lo que ves: si tu libro cambia antes de que lo toques, no guarda nada y te lo dice.</p>
 </section>`;
 }
 

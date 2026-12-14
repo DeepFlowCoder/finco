@@ -9,7 +9,7 @@ const CODIGO_DEL_QR = /^[A-Za-z0-9-]{1,32}$/;
 export function paginaEntradaHogar(motivo = null, codigo = null) {
   const puesto = typeof codigo === "string" && CODIGO_DEL_QR.test(codigo) ? ` value="${esc(codigo)}"` : "";
   return pagina({ titulo: "Entrar al hogar", encabezado: "Entrar al hogar", sinCabeza: true,
-    css: "#codigo{min-height:44px;box-sizing:border-box;width:100%;max-width:32ch;font:inherit;padding:8px;color:var(--tinta);background:var(--caja);border:1px solid var(--linea);border-radius:8px}",
+    css: "#codigo{min-height:44px;box-sizing:border-box;width:100%;max-width:32ch;font:inherit;padding:8px;color:var(--tinta);background:var(--caja);border:1px solid var(--t-linea-fuerte);border-radius:8px}",
     cuerpo: panel("Vincula este dispositivo", "El código se abre en la Mac", `${motivo ? `<p role="alert">No se pudo entrar (${esc(motivo)}).</p>` : ""}
 <p>Pide el código en la Mac, o escanea el código QR que allí se muestra. Vale una sola vez, durante dos minutos, para este dispositivo.</p>
 <form method="post" action="/entrar">

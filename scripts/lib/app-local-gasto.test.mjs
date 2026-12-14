@@ -237,10 +237,11 @@ test("la proyección «a este ritmo» se dibuja en el resumen del mes en curso, 
   });
 });
 
-test("la banda de confianza lleva a la bandeja (la acción del mock)", async () => {
+test("FC-086: the partial-month notice offers the inbox as a standalone action", async () => {
   await conHogar("categorias", async (dir) => {
     const h = app(dir)("GET", RUTAS.gasto).cuerpo;
-    assert.match(h, /<p class="gas-conf">[^]*?<a href="\/estados#bandeja">Ir a la bandeja →<\/a><\/p>/, "el aviso del mes a medias ofrece la bandeja");
+    const notice = h.match(/<p class="gas-conf">[^]*?<\/p>/)?.[0] ?? "";
+    assert.match(notice, /<a class="k-action" href="\/estados#bandeja">Ir a la bandeja →<\/a>/);
   });
 });
 

@@ -53,6 +53,7 @@ export const CSS_FICHA = `
 .reg-mini{display:flex;align-items:center;gap:8px;margin-top:8px}
 .registro .reg-mini .reg-entrada{width:110px;flex:none;min-height:44px}
 .reg-pide{border:1px dashed var(--t-ojo);border-radius:12px;padding:12px 14px;background:color-mix(in srgb,var(--t-ojo) 7%,transparent)}
+.reg-pide .reg-entrada{border-color:var(--t-suave)}
 .reg-pide-t{font-size:var(--t-xs);font-weight:700;color:var(--tinta)}
 .reg-con-error .reg-entrada{border-color:var(--t-mal);box-shadow:inset 0 0 0 1px var(--t-mal)}
 .reg-error{color:var(--t-mal-texto);font-size:13px;font-weight:600;line-height:1.35}

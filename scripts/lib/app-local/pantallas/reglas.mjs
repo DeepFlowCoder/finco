@@ -112,13 +112,13 @@ ${medida}
 }
 
 export function paginaReglas(e) {
-  const otras = `<p class="cat-nota">La vivienda por total mensual es otra regla, con su propia pantalla: <a href="${RUTAS.vivienda}">${e.vivienda.declarada ? "Ver la de vivienda →" : "Declarar la de vivienda →"}</a></p>
+  const otras = `<p class="cat-nota">La vivienda por total mensual es otra regla, con su propia pantalla: <a class="k-action" href="${RUTAS.vivienda}">${e.vivienda.declarada ? "Ver la de vivienda →" : "Declarar la de vivienda →"}</a></p>
 <p class="cat-nota">Tus cuentas propias y tu nombre se declaran en el <a href="${RUTAS.registro}#mantenimiento">final de Tu registro</a>.</p>`;
   const cuerpo = `<div class="cat-hoja">
 <div class="grid con-sim"><div class="cat-col">${listaDeReglas(e)}
 ${formularioDeRegla(e)}
 ${otras}</div><div class="cat-col derecha">${panelDeRegla(e)}</div></div>
-<p class="cat-nota">Lo que guardas aquí queda en tus reglas; llega al tablero cuando lo apliques al libro: <a href="${RUTAS.aplicar}">Aplicar al libro →</a></p>
+<p class="cat-nota">Lo que guardas aquí queda en tus reglas; llega al tablero cuando lo apliques al libro: <a class="k-action" href="${RUTAS.aplicar}">Aplicar al libro →</a></p>
 </div>`;
   return pagina({
     titulo: "finco · reglas",

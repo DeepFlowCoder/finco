@@ -529,8 +529,11 @@ export const CSS_PUERTA_DISENO = `
 ${declararTokens(":root", { familias: true, extra: "--papel:var(--t-bg);--caja:var(--t-sup);--tinta:var(--t-tinta);--suave:var(--t-suave);--linea:var(--t-linea);--acento:var(--t-acento);--alarma:var(--t-mal);--sin:#96600d" })}
 body{font-family:var(--t-cuerpo);font-size:var(--t-md);font-variant-numeric:tabular-nums;line-height:1.5}
 h1{font-family:var(--t-display);font-size:1.625rem;font-weight:600;line-height:1.15;letter-spacing:-.01em;text-wrap:balance}
-h2,h3{font-family:var(--t-display);font-weight:600;text-wrap:balance}
-small,code,.ob{font-size:var(--t-xs)}
+h2,h3{font-family:var(--t-display);font-size:var(--t-lg);font-weight:600;text-wrap:balance}
+.sub,button{font-size:var(--t-sm)}
+.nota,.preg{font-size:var(--t-md)}
+.tira{color:var(--suave);font-size:var(--t-sm);margin:0 0 var(--sp-1)}
+small,code,.ob,.pie{font-size:var(--t-xs)}
 @media (prefers-color-scheme:dark){:root{--sin:#e0af68}}
 a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--acento);outline-offset:2px}
 `.trim();

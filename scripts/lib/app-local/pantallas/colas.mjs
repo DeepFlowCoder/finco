@@ -62,7 +62,7 @@ function ventanaDeBoda(e) {
 </form>`);
 }
 
-const APLICAR = `<p class="cat-nota">Las correcciones quedan en tu archivo de correcciones; llegan al tablero cuando las aplicas al libro: <a href="${RUTAS.aplicar}">Aplicar al libro →</a></p>`;
+const APLICAR = `<p class="cat-nota">Las correcciones quedan en tu archivo de correcciones; llegan al tablero cuando las aplicas al libro: <a class="k-action" href="${RUTAS.aplicar}">Aplicar al libro →</a></p>`;
 
 /** «Antes de guardar»: vacío, negado, o el efecto con su ÚNICO botón de guardar. */
 function antesDeGuardar(e) {
@@ -101,7 +101,7 @@ ${listaDeFilas(e.filas, { extra: (f) => (marcar ? casilla(e, f) : selector(e, f)
 <div class="botones"><button class="k-boton is-preview" type="submit">Simular estas respuestas</button></div>
 </form>`)
     : panel("Nada por revisar", "", `<div class="vacio"><b>No hay filas de «${filtro(e.objetivo)}» en esta cola${marcar ? " (en esa ventana)" : ""}.</b></div>`);
-  const aviso = e.cola === "pendientes" ? `<p class="cat-nota">Cargos de cuentas y tarjetas, de todos los periodos cargados. La actividad provisional espera su estado de cuenta. Si no sabes si fue gasto o un traspaso, déjalo sin cambio: no se oculta del historial.</p><p class="cat-nota"><a href="${RUTAS.gasto}">Volver a Tu gasto →</a>. Al guardar, Tu gasto lee la categoría actual; aplicar al libro actualiza otras consultas.</p>` : "";
+  const aviso = e.cola === "pendientes" ? `<p class="cat-nota">Cargos de cuentas y tarjetas, de todos los periodos cargados. La actividad provisional espera su estado de cuenta. Si no sabes si fue gasto o un traspaso, déjalo sin cambio: no se oculta del historial.</p><p class="cat-nota"><a class="k-action" href="${RUTAS.gasto}">Volver a Tu gasto →</a>. Al guardar, Tu gasto lee la categoría actual; aplicar al libro actualiza otras consultas.</p>` : "";
   // LA MESA: la lista a la izquierda y «Antes de guardar» a la derecha, fijo desde 900 px; por
   // debajo, una columna con el efecto PRIMERO (`.con-sim`), que es donde se vuelve a mirar tras simular.
   const cuerpo = `<div class="cat-hoja">

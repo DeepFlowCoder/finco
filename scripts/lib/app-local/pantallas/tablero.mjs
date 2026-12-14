@@ -59,7 +59,7 @@ ${fila("Libre de deudas", libre(a.libre_en), libre(d.libre_en))}
 </tbody></table></div>
 <form method="post" action="${RUTAS.nivelGuardar}">${oculto("nivel", s.nivel)}${oculto("token", s.token)}
 <div class="botones"><button class="k-boton is-filled" type="submit">Guardar ${esc(s.nivel)} como mi nivel</button></div></form>
-<p class="meta"><a href="${RUTAS.tablero}">No guardar</a> · el botón está atado a lo que ves: si tu libro cambia antes de que lo toques, no guarda nada y te lo dice.</p>
+<p class="meta"><a class="k-action" href="${RUTAS.tablero}">No guardar</a> · el botón está atado a lo que ves: si tu libro cambia antes de que lo toques, no guarda nada y te lo dice.</p>
 </section>`;
 }
 

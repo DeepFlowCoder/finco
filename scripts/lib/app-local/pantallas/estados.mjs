@@ -154,7 +154,7 @@ function panelLote(lt, otros, cuenta, remoto = false) {
     : `<p class="es-nota">Revisa el motivo de cada PDF antes de incorporarlo.</p>`;
   const salida = lt.docs.some((d) => ["sin-cuenta", "otra-cuenta"].includes(d.estado))
     ? `<a class="es-enlace" href="${RUTAS.registro}?de=${esc(cuenta?.de ?? "todo")}">Elegir la cuenta de este PDF →</a><p class="es-nota">Abre Estados desde esa cuenta y vuelve a elegir el PDF. Se usará esa cuenta si la lectura no dice otra cosa; el archivo no se copia dos veces.</p>` : "";
-  const resto = otros ? `<p class="es-nota">Además, en la bandeja ya había ${otros} PDF de antes: <a href="#bandeja">ver la lista de la bandeja →</a></p>` : "";
+  const resto = otros ? `<p class="es-nota">Además, en la bandeja ya había ${otros} PDF de antes: <a class="k-action" href="#bandeja">ver la lista de la bandeja →</a></p>` : "";
   return panel("Revisa antes de incorporar", "todavía sin incorporar", `<ul class="es-lista">${lt.docs.map(fila).join("")}</ul>${boton}${salida}${resto}`);
 }
 
@@ -172,7 +172,7 @@ function panelResultados(rs, cuenta) {
     return `<li data-resultado="${esc(r.motivo)}">${que}<span class="es-sub">Está en su carpeta, pero el plan no lo ofrece para cargar.</span></span><a class="es-enlace" href="#bandeja">Ver el plan completo →</a></li>`;
   };
   return panel("Cómo le fue a cada uno", "", `<ul class="es-lista">${rs.map(fila).join("")}</ul>
-<p class="es-nota">Lo que no entró sigue visible con su motivo: no se cambió ningún importe para hacerlo cuadrar. <a href="${RUTAS.registro}">Seguir con Poner al día →</a></p>`);
+<p class="es-nota">Lo que no entró sigue visible con su motivo: no se cambió ningún importe para hacerlo cuadrar. <a class="k-action" href="${RUTAS.registro}">Seguir con Poner al día →</a></p>`);
 }
 
 function panelOcr(o, cuenta) {

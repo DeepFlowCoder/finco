@@ -76,7 +76,7 @@ ${simulacionDe(p)}`)).join("\n")
     : panel("Nada que proponer", "", `<div class="vacio"><b>No hay propuestas por ahora.</b> <span>Aparecen cuando una regla alcanza a otra tarjeta o dos correcciones coinciden en el mismo comercio.</span></div>`);
   const cuerpo = `<div class="cat-hoja">
 ${lista}
-<p class="cat-nota">Lo que guardas aquí queda en tus reglas; llega al tablero cuando lo apliques al libro: <a href="${RUTAS.aplicar}">Aplicar al libro →</a></p>
+<p class="cat-nota">Lo que guardas aquí queda en tus reglas; llega al tablero cuando lo apliques al libro: <a class="k-action" href="${RUTAS.aplicar}">Aplicar al libro →</a></p>
 </div>`;
   return pagina({
     titulo: "finco · propuestas",

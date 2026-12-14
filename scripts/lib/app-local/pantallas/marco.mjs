@@ -52,7 +52,7 @@ small,.ob,.bloque h3,.pie{font-size:var(--t-xs)}
 .intro,.ayuda,.recuerdo ul,.rtit{font-size:var(--t-sm)}
 .nota,.preg{font-size:var(--t-md)}
 input[type=text],input[type=number],input[type=date],input[type=month],select{min-height:var(--ctl);padding:var(--sp-2) var(--sp-3);border-color:var(--t-linea-fuerte);border-radius:var(--r-2)}
-input[type=date],input[type=month],input[type=number],input[inputmode=decimal],time{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums}
+input[type=date],input[type=month],input[type=number],input[inputmode=decimal],input[inputmode=numeric],time{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums}
 main{max-width:1100px}
 h1{font-family:var(--t-display);font-size:1.625rem;font-weight:600;line-height:1.15;letter-spacing:-.01em;margin:2px 0 var(--sp-1);text-wrap:balance}
 h2,h3{font-family:var(--t-display);font-size:var(--t-lg);font-weight:600;text-wrap:balance}
@@ -81,7 +81,8 @@ body{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
 .cabeza button:hover{background:var(--papel);color:var(--tinta)}
 @media (max-width:1000px){.cabeza a.destino{padding:0 var(--sp-2);font-size:var(--t-xs)}.cabeza .marca{margin-right:var(--sp-2)}}
 @media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}.cabeza a.destino,.cabeza button,.tabbar a{transition:background .18s ease,color .18s ease}}
-.colas a,.caja>h2>a:only-child,main>p>a:only-child{display:inline-flex;align-items:center;min-height:var(--ctl)}
+.colas a,.caja>h2>a:only-child,main>p>a:only-child,a.k-action{display:inline-flex;align-items:center;min-height:var(--ctl)}
+a.k-action{max-width:100%}
 /* LA TAB BAR del patrón de teléfono (mock aprobado 2026-11-15): a lo ancho la navegación de cuatro
    destinos baja de la cabecera a una barra fija abajo (icono + etiqueta corta, tocable ≥ 44 px).
    CSS puro: la misma marca aria-current servida señala el destino en curso, y el main gana aire
