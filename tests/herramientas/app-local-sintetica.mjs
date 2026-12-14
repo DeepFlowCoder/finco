@@ -384,6 +384,7 @@ escribir("hogar-rechazo", { codigo: 403, cuerpo: paginaEntradaHogar("sin-sesion"
   await sembrarHogar(db, { raiz: RAIZ, variante: "completo" });
   const ctx = ctxDe({ db, local: join(dir, "local.json"), store: join(dir, "recl.json"), sesion: join(dir, "ses.json"), taxonomia: join(RAIZ, "taxonomy.json") },
     { raiz: dir, bitacora: join(dir, "asesor") });
+  escribir("tablero-nivel-conservador", pedir(ctx, "GET", RUTAS.tablero, { consulta: { nivel: "conservador" } }));
   const mira = escribir("tablero-nivel-agresivo", pedir(ctx, "GET", RUTAS.tablero, { consulta: { nivel: "agresivo" } }));
   const sim = escribir("tablero-nivel-simulado", enviar(ctx, formDe(mira.cuerpo, RUTAS.nivelSimular)));
   escribir("tablero-nivel-guardado", await enviar(ctx, formDe(sim.cuerpo, RUTAS.nivelGuardar)));

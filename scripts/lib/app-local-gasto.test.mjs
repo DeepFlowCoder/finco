@@ -116,6 +116,8 @@ test("Spending overview: period tabs share the filter toolbar and category diffe
     const cat = { ...x.categorias[0], total_centavos: 10001, promedio_centavos: 10000, direccion: "arriba", diferencia_centavos: 1 };
     const modificado = { ...x, categorias: [cat], filtros: { institucion: "banco & prueba", categoria: cat.categoria } };
     const h = paginaGasto({ ...est, gasto: { ...est.gasto, explorar: modificado } });
+    const headings = [...h.matchAll(/<h2\b[^>]*\bid="([^"]+)"/g)].map(m => m[1]);
+    assert.deepEqual(headings.slice(0, 2), ["gas-periodo", "gas-enque"]);
     const toolbar = h.split('class="gas-toolbar"')[1]?.split('class="gas-conf"')[0] ?? "";
     assert.match(toolbar, /aria-label="Tipo de periodo"[\s\S]*<form class="gas-ctl" method="get"/);
     assert.match(toolbar, /p=semana&amp;banco=banco\+%26\+prueba&amp;cat=/);

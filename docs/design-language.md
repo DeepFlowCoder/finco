@@ -62,7 +62,8 @@ both themes: 4.5:1 for text and 3:1 for control boundaries and marks.
 
 - **Tablero del hogar:** read the daily headline and amount before the pay-period comparison.
   The track scales to the larger of spending and cap, so an overshoot does not hide the cap.
-  Name both endpoints and the period of the judgement. The difference is not spending permission.
+  Name both endpoints and keep the judgement visible when the ruler is folded. Report an overshoot
+  in words even if both amounts round to the same peso. Below the cap, the gap is not spending permission.
   Keep the source and basis beside the three supporting figures; preserve payment precision in the agenda.
 - **Tu gasto:** keep period tabs and filters together. Put the partial-period warning before amounts.
   The pace ruler compares observed spending with the same-period average; the projection is conditional,

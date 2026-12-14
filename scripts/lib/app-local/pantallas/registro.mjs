@@ -422,15 +422,6 @@ function glosaDeCuenta(c) {
   return s ? glosaDePaso(s) : "";
 }
 
-/** El botón de la cuenta: el acto de su primer paso por hacer. Al día, sin botón. */
-const rowAction = (s, c, de) => {
-  if (!s) return "";
-  if (s.paso === "estados" && s.corte_sin_leer?.length) {
-    return (buscable(s) ? botonDeBuscar : botonDelCorte)(s, c, de, { texto: "Continuar" });
-  }
-  return accionDePaso(s, de, false, c, null, "Continuar");
-};
-
 /** El diferido a meses de una tarjeta sólo se dice mientras falta: el chip del tablero lleva a su ancla. */
 function filaDeDiferido(c, ancla) {
   const d = c.diferido;
@@ -466,7 +457,7 @@ function panelDePuesta(e) {
   const avance = a?.total ? `<div class="pap-avance" data-avance="${a.al_dia}/${a.total}">${cuentasAlDia}<progress value="${a.al_dia}" max="${a.total}" aria-label="Cuentas al día"></progress>${faltan}</div>` : "";
   const sg = p.sigue;
   const sigue = sg?.tipo === "paso"
-    ? panelPap("pap-paso-t", "Sigue", TITULO_DE_PASO[sg.paso.paso], `<p class="pap-lead">${esc(sg.cuenta.etiqueta)}</p><p>${esc(glosaDePaso(sg.paso))}.</p><div class="pap-acciones">${accionDePaso(sg.paso, p.filtro, true, sg.cuenta, sg.foco ?? null)}</div>`, " pap-paso")
+    ? panelPap("pap-paso-t", "Sigue", TITULO_DE_PASO[sg.paso.paso], `<p class="pap-lead">${esc(sg.cuenta.etiqueta)}</p><p>${esc(glosaDePaso(sg.paso))}.</p><div class="pap-acciones">${accionesDePaso(sg.paso, p.filtro, true, sg.cuenta, sg.foco ?? null).join("")}</div>`, " pap-paso")
     : sg?.tipo === "tarea"
       ? panelPap("pap-paso-t", "Sigue", NOMBRES_DE_PASO[sg.tarea.etapa], `<p class="pap-lead">${esc(nombreDeCosa(sg.tarea))}</p><p>${esc(glosaDeTarea(sg.tarea))}${esc(enLaMac(sg.tarea))}.</p><div class="pap-acciones">${accionDeTarea(sg.tarea, p.filtro, { primero: true })}</div>`, " pap-paso")
       : panelPap("pap-paso-t", "Sigue", "", p.estado === "desconocido" ? `<p>⊘ No se puede decir qué sigue: hay fuentes que no se pudieron leer.</p>`
@@ -479,14 +470,13 @@ function panelDePuesta(e) {
     if (ancla) anclaDiferido = false;
     const glosa = glosaDeCuenta(c);
     const next = c.pasos.find((step) => step.marca === "falta");
-    const fallback = next?.paso === "estados" && next.corte_sin_leer?.length && buscable(next)
-      ? botonDelCorte(next, c, p.filtro, { texto: "Lo veo en la app de mi banco" }) : "";
+    const [primary = "", fallback = ""] = next ? accionesDePaso(next, p.filtro, false, c, null, "Continuar") : [];
     const more = `<span class="pap-numero">${esc(estadoDeCuenta(c))}</span>${tiraDeMeses(c, p.filtro)}`
       + (c.objeto.entidad === "prestamo" ? `<p class="reg-glosa">Este préstamo no trae estados de cuenta.</p>` : "")
       + (glosa ? `<p class="reg-glosa">${esc(glosa)}</p>` : "") + filaDeDiferido(c, ancla)
       + `<div class="pap-acciones">${fallback}${enlaceDeDeudaHoy(c, p.filtro)}</div>`;
     return `<tr class="pap-cuenta" data-cuenta-estado="${esc(c.estado)}"><th scope="row"><details><summary><span class="reg-nombre">${esc(c.etiqueta)}</span></summary>${more}</details></th>`
-      + `${stepCells(c)}<td class="row-action">${rowAction(next, c, p.filtro)}</td></tr>`;
+      + `${stepCells(c)}<td class="row-action">${primary}</td></tr>`;
   }).join("") ?? "";
   const porCuenta = cuentas ? panelPap("pap-cuentas-t", "Tus cuentas", "tres pasos por cuenta",
     `<table class="account-steps" aria-labelledby="pap-cuentas-t"><thead><tr><th scope="col">Cuenta</th>${Object.values(TITULO_DE_PASO).map((title) => `<th scope="col">${esc(title)}</th>`).join("")}<th scope="col">Siguiente paso</th></tr></thead><tbody>${cuentas}</tbody></table>`) : "";
@@ -535,9 +525,10 @@ export const textoDeBuscar = (s) => `Búscalo en tu estado${s.ultimo ? ` de ${me
 /** El botón que abre el estado ya cargado para señalar el dato (la identidad viaja en el cuerpo). */
 export const botonDeBuscar = (s, cuenta, de, { primero = false, texto = null } = {}) => `<form method="post" action="${RUTAS.registroBuscar}">${oculto("entidad", cuenta.objeto?.entidad ?? cuenta.entidad)}${oculto("etiqueta", cuenta.etiqueta)}${oculto("campo", s.corte_sin_leer[0])}${ocultosDeVuelta({ de: de === "todo" ? null : de })}<button class="${primero ? "pap-primero" : "reg-sec reg-chico"}" type="submit">${esc(texto ?? textoDeBuscar(s))}</button></form>`;
 /** Las salidas del dato del corte: buscarlo en tu estado y, de respaldo, la app del banco; o sólo la app. */
-export const salidasDelCorte = (s, cuenta, de, opts = {}) => (buscable(s)
-  ? `${botonDeBuscar(s, cuenta, de, opts)}${botonDelCorte(s, cuenta, de, { texto: "Lo veo en la app de mi banco" })}`
-  : botonDelCorte(s, cuenta, de, opts));
+const cutActions = (s, cuenta, de, opts) => buscable(s)
+  ? [botonDeBuscar(s, cuenta, de, opts), botonDelCorte(s, cuenta, de, { texto: "Lo veo en la app de mi banco" })]
+  : [botonDelCorte(s, cuenta, de, opts)];
+export const salidasDelCorte = (s, cuenta, de, opts = {}) => cutActions(s, cuenta, de, opts).join("");
 
 /** EL VERBO del botón de un paso (D2 = b): lo que vas a hacer, no «Sigue». */
 export function verboDePaso(s) {
@@ -553,19 +544,19 @@ export function verboDePaso(s) {
   return s.pendientes.some((p) => p.causa === "diferencia-de-fuentes") && (s.por_hacer ?? s.n) === 1 ? "Elegir cuál usar"
     : `Confirmar ${plural(s.por_hacer ?? s.n, "dato", "datos")}`;
 }
-function accionDePaso(s, de, primero = false, cuenta = null, foco = null, rotulo = null) {
+function accionesDePaso(s, de, primero = false, cuenta = null, foco = null, rotulo = null) {
   const texto = rotulo ?? (primero ? verboDePaso(s) : "Continuar");
   // P4 + D4: con sus estados ya cargados, el mínimo se busca en tu estado (la app del banco, de respaldo).
-  if (s.paso === "estados" && cuenta && s.corte_sin_leer?.length) return salidasDelCorte(s, cuenta, de, { primero, texto: rotulo });
+  if (s.paso === "estados" && cuenta && s.corte_sin_leer?.length) return cutActions(s, cuenta, de, { primero, texto: rotulo });
   // PP5: el paso «estados» enlaza a la recepción con la cuenta (su clave opaca) ya elegida.
-  if (s.paso === "estados" && cuenta) return `<a class="pap-ir${primero ? " primero" : ""}" href="${RUTAS.estados}?cuenta=${cuenta.clave}&amp;de=${esc(de)}"${GUARDA_RECIBIR}>${esc(texto)}</a>`;
+  if (s.paso === "estados" && cuenta) return [`<a class="pap-ir${primero ? " primero" : ""}" href="${RUTAS.estados}?cuenta=${cuenta.clave}&amp;de=${esc(de)}"${GUARDA_RECIBIR}>${esc(texto)}</a>`];
   // PP7: el paso «confirmar» tiene su propia pantalla (la identidad de la cuenta, en el cuerpo).
   if (s.paso === "confirmar" && cuenta) {
-    return `<form method="post" action="${RUTAS.registroConfirmar}">${oculto("entidad", cuenta.objeto.entidad)}${oculto("etiqueta", cuenta.etiqueta)}${ocultosDeVuelta({ de: de === "todo" ? null : de })}<button class="${primero ? "pap-primero" : "reg-sec reg-chico"}" type="submit">${esc(texto)}</button></form>`;
+    return [`<form method="post" action="${RUTAS.registroConfirmar}">${oculto("entidad", cuenta.objeto.entidad)}${oculto("etiqueta", cuenta.etiqueta)}${ocultosDeVuelta({ de: de === "todo" ? null : de })}<button class="${primero ? "pap-primero" : "reg-sec reg-chico"}" type="submit">${esc(texto)}</button></form>`];
   }
   // Un campo reservado al corte nunca abre la pregunta manual de la ficha.
   const t = s.paso === "estados" ? s.pendientes.find((p) => p.clase === "estado") ?? { ...s.pendientes[0], via: "portal" } : s.pendientes.find((p) => p.clave === foco) ?? s.pendientes[0];
-  return accionDeTarea(t, de, { primero, texto });
+  return [accionDeTarea(t, de, { primero, texto })];
 }
 
 const NOMBRES_DE_PASO = { bloquea: "el tablero lo necesita hoy", "documento-recibido": "un documento espera", "dato-necesario": "un dato que falta", "por-descargar": "un estado por bajar", actualidad: "para tenerlo al día" };

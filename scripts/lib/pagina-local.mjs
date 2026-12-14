@@ -400,7 +400,7 @@ a.k-boton.is-tinted,button.k-boton.is-tinted{background:var(--t-acento-suave);bo
 a.k-boton.is-quiet,button.k-boton.is-quiet{background:transparent;border-color:transparent;color:var(--t-suave)}
 .k-franja{display:flex;flex-direction:column;gap:var(--sp-4);min-width:0;margin:0 0 var(--sp-6)}
 .k-franja>header,.k-panel>header{display:flex;justify-content:space-between;align-items:baseline;gap:var(--sp-1) var(--sp-3);flex-wrap:wrap}
-.k-franja>header h2,.k-panel>header h3{margin:0;font-size:var(--t-lg);line-height:1.3}
+.k-franja>header h2,.k-panel>header :is(h2,h3){margin:0;font-size:var(--t-lg);line-height:1.3}
 .k-glosa{font-size:var(--t-xs);color:var(--t-suave)}
 .k-panel{background:var(--t-sup);border:1px solid var(--t-linea);border-radius:var(--r-3);padding:var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-3);min-width:0;overflow-wrap:anywhere}
 .k-par{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-5);min-width:0}
@@ -449,9 +449,9 @@ export function cabezaDePagina({ ceja = "", titulo, lado = "", volver = null, de
 export const franja = (id, titulo, glosa, cuerpo) => `<section class="k-franja" aria-labelledby="${esc(id)}">`
   + `<header><h2 id="${esc(id)}">${esc(titulo)}</h2>${glosa ? `<span class="k-glosa">${esc(glosa)}</span>` : ""}</header>${cuerpo}</section>`;
 
-/** Un PANEL del kit: superficie, borde `linea`, radio 14; cabeza con `h3` y glosa a la derecha. */
-export const panel = (titulo, glosa, cuerpo) => `<section class="k-panel">`
-  + `${titulo ? `<header><h3>${esc(titulo)}</h3>${glosa ? `<span class="k-glosa">${esc(glosa)}</span>` : ""}</header>` : ""}${cuerpo}</section>`;
+/** Top-level panels keep their section links and heading level when they replace a band. */
+export const panel = (titulo, glosa, cuerpo, { sectionHeading = "" } = {}) => `<section class="k-panel">`
+  + (titulo ? `<header>${sectionHeading ? `<h2 id="${esc(sectionHeading)}">${esc(titulo)}</h2>` : `<h3>${esc(titulo)}</h3>`}${glosa ? `<span class="k-glosa">${esc(glosa)}</span>` : ""}</header>` : "") + `${cuerpo}</section>`;
 
 /**
  * The slim TABS: the views of one place as served links, no JavaScript. `links` are

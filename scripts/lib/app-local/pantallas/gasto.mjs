@@ -2,16 +2,10 @@
 // 2026-11-11, D-GASTO: «quiero ver gráficas de gasto que reflejen categorías y permita ver por mes,
 // por semana, por banco, etc.»). Vista PURA.
 //
-// LA COMPOSICIÓN A (la de la Mac): eliges el PERIODO (mes · semana · rango de meses) y los FILTROS
-// (banco · categoría) con un formulario GET, y todo responde EN EL ORDEN DEL PEDIDO DEL CAPITÁN
-// (filas 9a y 9b del diseño aprobado 2026-11-18): selector y filtros GET juntos, BANDA DE
-// CONFIANZA antes de cualquier cifra; «Este periodo» (resumen, proyección, vida/deuda); «En qué se
-// fue» (categorías y matriz, luego comercio y movimientos); «Cómo vas» (la tendencia APILADA por
-// categoría con el color de su cubeta, la línea de tu media y los periodos parciales; las ALERTAS de
-// alza; el RITMO día × semana; el gasto POR BANCO); «Lo que tus datos dicen» (los hábitos en frases,
-// cada uno con su evidencia a la vista); «Lo que puedes mover» (lo recortable y lo que le pagas al
-// banco); las FUGAS y lo que esta pantalla NO VE. Todo con el kit (franjas, paneles, listas) y en
-// pesos redondos (D1 = a): los centavos quedan en el cálculo.
+// Period tabs and GET filters share a toolbar. Coverage precedes both top-level panels:
+// spending in the selected period, then spending by category. The matrix and transactions follow.
+// Keep the original section links so saved fragments and heading navigation still work.
+// Later bands cover trends, habits, bank costs and unrecognized charges. D1 uses rounded pesos.
 //
 // LA VISTA NO JUZGA: cada número, palabra de dirección y hábito llega de `gasto-modelo`
 // (`explorarGasto`). Un hueco se dibuja como hueco (celda vacía punteada, serie quebrada), jamás un
@@ -71,7 +65,7 @@ const CSS_ARRIBA = `
 .gas-arriba>.k-panel,.gas-arriba>.k-par{margin-bottom:var(--sp-4)}.gas-arriba>.k-par>:only-child{grid-column:1/-1}
 .gas-respuesta-fila{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:var(--sp-5)}
 .gas-principal{display:flex;flex-direction:column;gap:8px;flex:1 1 300px;min-width:0}
-.gas-respuesta h3.gas-ceja{font:600 var(--t-xs) var(--t-cuerpo);letter-spacing:.08em;text-transform:uppercase;color:var(--t-suave);margin:0}
+.gas-respuesta .gas-ceja{font:600 var(--t-xs) var(--t-cuerpo);letter-spacing:.08em;text-transform:uppercase;color:var(--t-suave);margin:0}
 .gas-cifra{font:600 var(--t-2xl)/1.1 var(--t-display);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .gas-lateral{display:grid;min-width:0;gap:var(--sp-2)}
 .gas-pace{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:var(--sp-2);font-size:var(--t-sm)}
@@ -227,7 +221,7 @@ function controles(x) {
 
 const apunte = (s) => `<p class="gas-apunte">${s}</p>`;
 const deDonde = (s) => `<details class="gas-origen"><summary>De dónde sale cada cifra</summary>${s}</details>`;
-const panelDe = (id, titulo, glosa, cuerpo) => panel(titulo, glosa, cuerpo).replace('<section class="k-panel">', `<section class="k-panel" id="gas-${id}" data-bloque="${id}">`);
+const panelDe = (id, titulo, glosa, cuerpo, opts) => panel(titulo, glosa, cuerpo, opts).replace('<section class="k-panel">', `<section class="k-panel" id="gas-${id}" data-bloque="${id}">`);
 const indicador = (titulo, cifra, glosa) => `<div class="gas-indicador"><span class="gas-rot">${esc(titulo)}</span><span class="gas-dato">${cifra}</span><span class="gas-glosa">${glosa}</span></div>`;
 // Barras horizontales del diseño (nombre | pista de 14 px | valor) sobre la escala que da quien llama.
 const barras = (filas) => `<ul class="gas-categorias">${filas.map((f) => `<li class="gas-categoria"><span class="gas-cat-nombre">${f.nombre}${f.sub ? `<small>${f.sub}</small>` : ""}</span><span class="gas-pista" aria-hidden="true"><i style="width:${Math.min(100, f.pct).toFixed(2)}%;background:${f.color}"></i></span><span class="gas-cat-valor">${f.valor}</span></li>`).join("")}</ul>`;
@@ -256,7 +250,7 @@ function bloqueResumen(x, banco) {
   const costo = banco?.ok && banco.n_meses_medidos > 0
     ? indicador("Lo que le pagas al banco", esc(pesosRedondos(banco.promedio_centavos)), `al mes · intereses, IVA y comisiones (${esc(cuantos(banco.n_meses_medidos, "mes medido", "meses medidos"))})`)
     : indicador("Lo que le pagas al banco", "⊘ Sin dato", "Faltan estados de cuenta para medirlo");
-  return `<section class="k-panel gas-respuesta" id="gas-resumen" data-bloque="resumen" aria-labelledby="gas-llevas"><div class="gas-respuesta-fila"><div class="gas-principal"><h3 class="gas-ceja" id="gas-llevas">Llevas gastado en ${esc(textoDePeriodo(x))}</h3>`
+  return `<section class="k-panel gas-respuesta" id="gas-resumen" data-bloque="resumen" aria-labelledby="gas-periodo"><div class="gas-respuesta-fila"><div class="gas-principal" id="gas-llevas"><h2 class="gas-ceja" id="gas-periodo">Llevas gastado en ${esc(textoDePeriodo(x))}</h2>`
     + `<div class="gas-cifra">${(r.n || !r.parcial) ? esc(pesosRedondos(r.total_centavos)) : "⊘ sin movimientos"}</div>`
     + apunte(r.n ? `${esc(cuantos(r.n, "movimiento", "movimientos"))} en ${esc(textoDePeriodo(x))}${filtro ? ` · ${filtro}` : ""}${r.promedio_centavos != null ? ` · tu promedio es <b>${esc(pesosRedondos(r.promedio_centavos))}</b> por el mismo periodo` : ""}.` : `Nada que contar en ${esc(textoDePeriodo(x))}${filtro ? ` con ${filtro}` : ""}: ${r.parcial ? "sin observación completa para afirmar un cero." : "Sin gastos en el periodo observado completo."}`)
     + `</div>${lateral}</div>${bloqueVidaDeuda(x, costo)}`
@@ -282,7 +276,7 @@ function bloqueCategorias(x) {
   const leyenda = `<div class="gas-clave">${cubetas.map((c) => `<span><i style="background:${colorDeCubeta(c)}"></i>${esc(NOMBRE_DE_CUBETA[c])}</span>`).join("")}<span><i class="gas-clave-raya"></i>tu promedio</span></div>`;
   return panelDe("categorias", "En qué se fue", `Por categoría · ${textoDePeriodo(x)}`,
     filas ? `${leyenda}<ul class="gas-categorias">${filas}</ul>${apunte("Toca una para ver sus comercios y movimientos abajo.")}${deDonde(apunte("Ordenadas de mayor a menor; la palabra compara contra tu promedio del mismo periodo, sin semáforo. Todas las barras y las rayas de promedio usan una escala común. Sin promedio, no hay raya. Lo sin categoría cuenta como gasto y nunca se reparte."))}`
-      : `<p class="gas-aun"><b>⊘ Sin gasto</b> con esos filtros.</p>`);
+      : `<p class="gas-aun"><b>⊘ Sin gasto</b> con esos filtros.</p>`, { sectionHeading: "gas-enque" });
 }
 
 // ── La división del periodo: a tu vida vs al servicio de deuda (mock aprobado 2026-11-15) ─────

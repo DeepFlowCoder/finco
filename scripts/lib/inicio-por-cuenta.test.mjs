@@ -1,4 +1,5 @@
-import { accountRow as cuentaDe } from "../../tests/herramientas/account-rows.mjs";
+import { accountRow as cuentaDe, stepCell } from "../../tests/herramientas/account-rows.mjs";
+import { chip } from './pagina-local.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { componerPendientesDatos } from './pendientes-datos.mjs';
@@ -74,7 +75,8 @@ test('PP4: sin fuente leída no anuncia al día; corte sólo lleva a estados y p
   v.pendientes = { ...v.pendientes, estado: 'desconocido', desconocidas: ['cobertura'], n: null };
   const p = puestaDeRegistro(v);
   assert.ok(p.pasos.cuentas.every((c) => c.estado !== 'al-dia'));
-  assert.doesNotMatch(render(v, p), /✓ Al día/);
+  const unread = cuentaDe(render(v, p), 'Común sintética');
+  assert.ok(stepCell(unread, 'confirmar').includes(chip('No se pudo confirmar', 'neutral')));
   assert.ok(!p.pasos.cuentas.find((c) => c.objeto.entidad === 'prestamo').pasos.some((s) => s.paso === 'estados'));
   const html = render(hogar(), puestaDeRegistro(hogar()));
   const estado = cuentaDe(html, 'Azul sintética');
@@ -151,11 +153,11 @@ test('D2: «X de N cuentas al día», cada cuenta con sus tres pasos a la vista 
   assert.doesNotMatch(html, /<summary>Poner al día<\/summary>/, 'los pasos no se esconden en un plegable');
   const dicha = cuentaDe(html, 'Dicha sintética');
   assert.match(dicha, /✓ Al día · 1 dato contestado espera papel/);
-  assert.match(dicha, /data-paso="confirmar" data-marca="hecho"[^]*?<\/svg>Espera papel/);
+  assert.ok(stepCell(dicha, 'confirmar').includes(chip('Espera papel', 'neutral')));
   assert.doesNotMatch(dicha, />Continuar</);
   const azul = cuentaDe(html, 'Azul sintética');
-  assert.match(azul, /data-paso="estados" data-marca="falta"[^]*?<svg[^]*?<\/svg>Pendiente<\/span><\/td>/);
-  assert.match(azul, /data-paso="saldo-hoy" data-marca="no-aplica"[^]*?<\/svg>Opcional<\/span><\/td>/);
+  assert.ok(stepCell(azul, 'estados').includes(chip('Pendiente', 'warn')));
+  assert.ok(stepCell(azul, 'saldo-hoy').includes(chip('Opcional', 'neutral')));
   assert.match(azul, /<button class="reg-sec reg-chico" type="submit">¿Cuánto debes hoy\?<\/button>/, 'una tarjeta ofrece decir lo que debe hoy');
   assert.match(azul, /\d+ por hacer<\/span>/, 'una cuenta lleva UN número');
   const prestamo = cuentaDe(html, 'Préstamo sintético');
