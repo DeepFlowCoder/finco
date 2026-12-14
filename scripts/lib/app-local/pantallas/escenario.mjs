@@ -40,7 +40,7 @@ fieldset.esc-grupo>legend{float:left;width:100%;padding:0;margin:0 0 10px;font-s
 .esc-campo{display:flex;flex-direction:column;gap:4px;min-width:0}
 .esc-campo>label,.esc-rotulo{font-size:13px;font-weight:600;color:var(--t-tinta)}
 .esc-entrada{display:flex;align-items:center;gap:8px;min-width:0}
-.esc-zona .esc-entrada input{width:110px;max-width:100%;min-height:44px;margin:0;padding:0 12px;font:600 16px var(--t-cifra);font-variant-numeric:tabular-nums;color:var(--t-tinta);border:1px solid var(--t-linea);border-radius:10px;background:var(--t-sup)}
+.esc-zona .esc-entrada input{width:110px;max-width:100%;min-height:44px;margin:0;padding:0 12px;font:600 16px var(--t-cifra);font-variant-numeric:tabular-nums;color:var(--t-tinta);border:1px solid var(--t-linea-fuerte);border-radius:10px;background:var(--t-sup)}
 .esc-zona .esc-entrada input:focus{outline:2px solid var(--t-acento);outline-offset:1px}
 .esc-entrada span{font-size:13px;color:var(--t-suave)}
 .esc-ayuda{font-size:var(--t-xs);line-height:1.5;color:var(--t-suave)}
@@ -52,7 +52,7 @@ fieldset.esc-grupo>legend{float:left;width:100%;padding:0;margin:0 0 10px;font-s
 .esc-zona .k-panel details.esc-suelto>summary{padding:0;min-height:44px;font-size:13px}
 .esc-zona .k-panel details.esc-suelto[open]>summary{margin-bottom:6px}
 .esc-suelto .esc-campo{padding:8px 0;border-top:1px solid var(--t-linea)}
-.esc-zona label.esc-opcion{display:flex;gap:10px;align-items:flex-start;white-space:normal;min-height:44px;padding:10px 12px;border:1px solid var(--t-linea);border-radius:10px;font-size:13px;font-weight:400;cursor:pointer}
+.esc-zona label.esc-opcion{display:flex;gap:10px;align-items:flex-start;white-space:normal;min-height:44px;padding:10px 12px;border:1px solid var(--t-linea-fuerte);border-radius:10px;font-size:13px;font-weight:400;cursor:pointer}
 .esc-zona label.esc-opcion:has(input:checked){border-color:var(--t-acento);box-shadow:inset 0 0 0 1px var(--t-acento)}
 .esc-zona label.esc-opcion input{flex:none;margin:3px 0 0;width:18px;height:18px;accent-color:var(--t-acento)}
 .esc-opcion b{display:block;font-weight:600}
@@ -65,14 +65,14 @@ fieldset.esc-grupo>legend{float:left;width:100%;padding:0;margin:0 0 10px;font-s
 .esc-zona button[type=submit]{width:auto;min-height:44px;margin:0;padding:0 18px;border:1px solid var(--t-acento);border-radius:10px;background:var(--t-acento);color:var(--t-sobre-acento);font:600 15px var(--t-cuerpo)}
 .esc:has(.esc-usar) .esc-botones:not(.esc-usar) button[type=submit],
 .esc-guardar:has(form)+.esc button[type=submit]{background:var(--t-sup);color:var(--t-tinta);border-color:var(--t-linea-fuerte)}
-.esc-otra{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border:1px solid var(--t-linea);border-radius:10px;background:var(--t-sup);color:var(--t-tinta);font:600 15px var(--t-cuerpo);text-decoration:none}
+.esc-otra{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border:1px solid var(--t-linea-fuerte);border-radius:10px;background:var(--t-sup);color:var(--t-tinta);font:600 15px var(--t-cuerpo);text-decoration:none}
 .esc-otra:hover{border-color:var(--t-acento)}
 /* El resultado: tarjetas de nivel, la pastilla de la diferencia, la comparación en lista. */
 .esc-tniveles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .esc-tnivel{display:flex;flex-direction:column;gap:2px;min-width:0;padding:10px 12px;border:1px solid var(--t-linea);border-radius:10px}
 .esc-tnivel.elegido{border-color:var(--t-acento);box-shadow:inset 0 0 0 1px var(--t-acento)}
 .esc-tnivel .esc-rot{font-size:var(--t-xs);color:var(--t-suave)}
-.esc-tnivel b{font:700 18px var(--t-display)}
+.esc-tnivel b{font:600 var(--t-lg) var(--t-cifra);font-variant-numeric:tabular-nums}
 .esc-tnivel .esc-num{font-size:var(--t-xs);color:var(--t-suave)}
 .esc-hueco{color:var(--t-ojo-texto);font:700 13px var(--t-cuerpo)}
 .esc-frase{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;max-width:100%;padding:3px 10px;border-radius:999px;font-size:var(--t-xs);font-weight:600;line-height:1.4;color:var(--t-suave);background:var(--t-bg)}

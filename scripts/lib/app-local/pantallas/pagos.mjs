@@ -68,7 +68,7 @@ ${filaAntesDespues("¿me alcanza?", esc(veredicto(a)), esc(veredicto(d)))}
 <p class="meta">pagada el ${esc(m.fecha)} · ${esc(pesos(m.centavos))} · motivo: ${esc(MOTIVO[s.motivo] ?? s.motivo)} · no se borra: queda como historia</p>
 ${tabla}
 <form method="post" action="${RUTAS.pagosRetirarGuardar}">${oculto("id", s.id)}${oculto("motivo", s.motivo)}${oculto("token", s.token)}
-<div class="botones"><button type="submit">✓ retirar la marca</button></div></form></section>`;
+<div class="botones"><button class="k-boton is-filled" type="submit">✓ retirar la marca</button></div></form></section>`;
   }
   const e = s.estado;
   return `<section class="caja"><h2>simulación · ${esc(m.entidad)} ${esc(m.etiqueta)}</h2>
@@ -76,7 +76,7 @@ ${tabla}
 quedaría <b>${esc(CARA[e?.estado] ?? e?.estado ?? "?")}</b>${e?.por ? ` (${esc(e.por)})` : ""} — ${esc(e?.glosa ?? "")}${e?.efecto_glosa ? `<br>${esc(e.efecto_glosa)}` : ""}</div>
 ${tabla}
 <form method="post" action="${RUTAS.pagosGuardar}">${oculto("entidad", m.entidad)}${oculto("etiqueta", m.etiqueta)}${oculto("tipo", m.tipo)}${oculto("fecha", m.fecha)}${m.tipo === "otro" ? oculto("monto", (m.centavos / 100).toFixed(2)) : ""}${oculto("token", s.token)}
-<div class="botones"><button type="submit">✓ marcar como pagado</button></div></form></section>`;
+<div class="botones"><button class="k-boton is-filled" type="submit">✓ marcar como pagado</button></div></form></section>`;
 }
 
 function listaDeMarcas(marcas) {

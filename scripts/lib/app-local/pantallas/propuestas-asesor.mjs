@@ -18,7 +18,7 @@ function tarjeta(p, s) {
   const simulacion = s?.id === p.id ? (s.ok
     ? `<div class="sim"><b>Antes de aplicar</b><br>La puerta volverá a validar esta propuesta y escribirá sólo este cambio.</div>
 <form method="post" action="${RUTAS.asesorPropuestasAplicar}">${oculto("propuesta", p.id)}${oculto("token", s.token)}${Object.entries(s.cifras).map(([k, v]) => oculto(`cifra.${k}`, v)).join("")}
-<div class="botones"><button type="submit">sí, aplicar esta propuesta</button></div></form>`
+<div class="botones"><button class="k-boton is-filled" type="submit">sí, aplicar esta propuesta</button></div></form>`
     : bloqueHueco({ clase: s.motivo, glosa: s.glosa })) : formularioDe(p);
   return `<section class="caja"><h2>${esc(p.id)} · ${esc(p.estado)}</h2>
 <p>${esc(p.pregunta)}</p><p><b>Tu respuesta:</b> ${esc(p.respuesta)}</p>

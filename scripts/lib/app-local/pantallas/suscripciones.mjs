@@ -79,7 +79,7 @@ const CSS = `
 .sus-enviar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;background:var(--t-sup);border:1px solid var(--t-linea);border-radius:14px;padding:10px 14px}
 .sus-enviar p{font-size:13px;color:var(--t-suave);flex:1 1 200px}
 .sus-hoja button.sus-boton{width:auto;min-height:44px;margin:0;padding:8px 18px;font-size:14px;font-weight:600;border-radius:10px}
-.sus-hoja button.sus-boton.otra{background:var(--t-sup);color:var(--t-tinta);border:1px solid var(--t-linea)}
+.sus-hoja button.sus-boton.otra{background:var(--t-sup);color:var(--t-tinta);border:1px solid var(--t-linea-fuerte)}
 .sus-mesa{display:flex;flex-direction:column;gap:12px}
 .sus-mesa form{margin:0}
 .sus-filas{list-style:none;margin:0;padding:0}
@@ -292,7 +292,7 @@ function mesa(e) {
   const fuera = f.fuera ? `<p class="sus-nota">${esc(cuantos(f.fuera, "cargo marcado es", "cargos marcados son"))} de una categoría que tu plan no puede dar de baja: no ${f.fuera === 1 ? "entra" : "entran"} al efecto.</p>` : "";
   const invalidas = sim.invalidas ? `<p class="sus-nota">✗ ${esc(cuantos(sim.invalidas, "respuesta no se entendió", "respuestas no se entendieron"))} y no ${sim.invalidas === 1 ? "entra" : "entran"}.</p>` : "";
   const guardar = `<form method="post" action="${RUTAS.suscripcionesGuardar}">${oculto("token", sim.token)}${sim.deseadas.map((r) => oculto(`e.${r.ancla}`, r.decision ?? "")).join("")}`
-    + `<div class="sus-botones"><button class="sus-boton" type="submit">Guardar decisiones</button><a href="${RUTAS.suscripciones}">Seguir revisando</a></div></form>`;
+    + `<div class="sus-botones"><button class="sus-boton k-boton is-filled" type="submit">Guardar decisiones</button><a href="${RUTAS.suscripciones}">Seguir revisando</a></div></form>`;
   return panel("Antes de guardar", "", `<div class="sus-mesa"><p>Vas a guardar ${esc(cuantos(n, "decisión", "decisiones"))}: ${esc(partes)}.</p>${efecto}${fuera}${invalidas}`
     + `<p class="sus-nota">Guardar no cancela nada ni mueve tu plan: el plan cambia cuando el cargo deje de aparecer en tus estados. Si el libro cambia antes de guardar, no se guarda nada y se te pide simular otra vez.</p>${guardar}</div>`);
 }
@@ -318,7 +318,7 @@ export function paginaSuscripciones(e) {
     + decididas(por("decididas"), s.huerfanas)
     + (yaNo.length ? `<details class="sus-pliego"><summary>Ya no cobran (${yaNo.length}) · fuera de las sumas</summary><div class="sus-lista">${yaNo.map((it) => tarjeta(it, e.glosas)).join("")}</div></details>` : "")
     + debiles(s, por("posibles"), e.glosas)
-    + `<div class="sus-enviar"><p>Mirar no guarda nada: primero ves qué pasaría.</p><button class="sus-boton" type="submit">Ver qué pasaría →</button></div>`
+    + `<div class="sus-enviar"><p>Mirar no guarda nada: primero ves qué pasaría.</p><button class="sus-boton k-boton is-preview" type="submit">Ver qué pasaría →</button></div>`
     + `</div></form>`;
   const cuerpo = `<div class="sus-hoja">`
     + `<p class="sus-promesa">Lo que se cobra solo cada mes, cuánto te cuesta al año y qué decides con cada cargo. Decidir no cancela nada: cancelas tú en cada servicio, y aquí se confirma solo cuando deje de cobrar.</p>`

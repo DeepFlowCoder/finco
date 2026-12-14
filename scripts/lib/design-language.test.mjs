@@ -6,6 +6,8 @@ import { chip, figure, ruler, tabs, CSS_KIT, CSS_PUERTA_DISENO, TOKENS_DE_COLOR 
 import { bloqueHueco, CSS_APP_LOCAL } from "./app-local/pantallas/marco.mjs";
 import { notaProvisional } from "./pagos-pantalla.mjs";
 import { renderPaginaCobertura } from "./cobertura-pagina.mjs";
+import { svgLineas } from "./graficas.mjs";
+import { paginaAplicar } from "./app-local/pantallas/aplicar.mjs";
 
 function luminance(hex) {
   const [r, g, b] = hex.slice(1).match(/../g).map((channel) => {
@@ -54,6 +56,40 @@ test("FC-086: a labelled ruler clamps the fill, its marker and the named marks t
     assert.ok(html.includes(`style="left:${expected}%"><b>Hoy</b>`));
     assert.match(html, /left:50%"><b>Mitad<\/b>/);
     assert.match(html, /left:100%"><b>Tope<\/b>/);
+  }
+});
+
+test("FC-086: an unknown measurement or tick never becomes a measured zero", () => {
+  for (const value of [null, undefined, NaN, Infinity]) {
+    assert.equal(ruler({ label: "Ritmo", value, here: "Hoy" }), "");
+    const measured = ruler({ label: "Ritmo", value: 0, here: "Hoy", marks: [{ at: value, text: "Tope" }, { at: 0, text: "Inicio" }] });
+    assert.doesNotMatch(measured, /Tope/);
+    assert.match(measured, /left:0%"><b>Inicio<\/b>/);
+    assert.match(measured, /left:0%"><b>Hoy<\/b>/);
+  }
+});
+
+test("FC-086: the compact trend keeps the last date inside the axis and separates adjacent dates", () => {
+  const dates = ["abr 2026", "may 2026", "jun 2026", "jul 2026", "ago 2026", "sep 2026", "oct 2026", "nov 2026", "dic 2026", "ene 2027", "feb 2027", "mar 2027"];
+  const html = svgLineas({ meses: dates, etiquetas: dates, titulo: "Movimientos por mes",
+    lineas: [{ nombre: "Movimientos", color: "var(--tinta)", datos: [11, 15, 8, 16, 17, 22, 16, 18, 13, 12, 9, 14] }] });
+  const svg = html.match(/<svg class="g-angosto"[^>]*>(.*?)<\/svg>/s)[1];
+  const labels = [...svg.matchAll(/<text x="([\d.]+)"[^>]*text-anchor="(\w+)"[^>]*>([^<]+)<\/text>/g)].filter((m) => dates.includes(m[3]));
+  assert.ok(labels.length >= 2);
+  assert.equal(labels.at(-1)[3], dates.at(-1));
+  assert.equal(labels.at(-1)[2], "end");
+  for (let i = 1; i < labels.length; i++) assert.ok(Number(labels[i][1]) - Number(labels[i - 1][1]) >= 60);
+  assert.equal(svg.match(/points="([^"]+)"/)[1].split(" ").length, dates.length);
+});
+
+test("FC-086: applying changes highlights only the action available at this stage", () => {
+  const aplicado = { estado: "sin-registro" };
+  const acuse = { categorizadas: 3, total: 4, cobertura: .75, por_dinero: { cargos: .75, abonos: 1 }, overrides: { aplicados: 1 } };
+  for (const [simulacion, label] of [[null, "probar (no escribe nada)"], [{ ok: false, huecos: [] }, "probar otra vez"],
+    [{ ok: true, acuse }, "✓ aplicar al libro"]]) {
+    const page = paginaAplicar({ aplicado, simulacion });
+    const actions = [...page.matchAll(/<button class="k-boton is-filled" type="submit">([^<]+)<\/button>/g)];
+    assert.deepEqual(actions.map((m) => m[1]), [label]);
   }
 });
 

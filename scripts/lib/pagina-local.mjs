@@ -112,7 +112,8 @@ ${declararTokens(":root", { nombres: TOKENS_DE_CATEGORIA })}
 .grafica svg text{font-size:var(--t-xs);font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums}
 .leyenda{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);font-size:var(--t-sm);color:var(--suave);margin:var(--sp-2) 0 0}
 .leyenda i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:var(--sp-1);vertical-align:-1px;flex:none}
-.hueco-g{border:1px dashed var(--linea);border-radius:var(--r-2);padding:var(--sp-2) var(--sp-3);color:var(--suave);font-size:var(--t-sm);margin:0 0 var(--sp-1)}
+.hueco-g,.nota-g{border:1px dashed var(--t-ojo);border-radius:var(--r-2);padding:var(--sp-2) var(--sp-3);color:var(--suave);font-size:var(--t-sm);margin:0 0 var(--sp-1)}
+.nota-g{border-color:var(--t-linea)}
 .grafica .nota{color:var(--suave);font-size:var(--t-sm);margin:var(--sp-2) 0 0}
 .grafica svg.g-angosto{display:none}
 /* A chart in a desktop column can be narrower than a phone. Choose the compact drawing
@@ -156,7 +157,8 @@ ${declararTokens(".tablero", { familias: true, extra: "--acento:var(--t-acento);
 .tablero .hueco p+p{margin-top:var(--sp-1)}
 .tablero .hueco .cerrado{font-weight:600;font-size:var(--t-xs);color:var(--t-ojo-texto);border:1px solid var(--t-ojo);border-radius:var(--r-1);padding:1px var(--sp-2);margin-right:var(--sp-2);white-space:nowrap}
 .tablero .hueco .campo{display:inline-block;margin:var(--sp-1) var(--sp-1) 0 0;font-size:var(--t-xs);border:1px dashed var(--t-linea);border-radius:var(--r-1);padding:0 var(--sp-2)}
-.tablero .hueco-g{border:1px dashed var(--t-linea);border-radius:var(--r-2);padding:var(--sp-2) var(--sp-3);color:var(--t-suave);font-size:var(--t-xs);margin:0}
+.tablero .hueco-g,.tablero .nota-g{border:1px dashed var(--t-ojo);border-radius:var(--r-2);padding:var(--sp-2) var(--sp-3);color:var(--t-suave);font-size:var(--t-xs);margin:0}
+.tablero .nota-g{border-color:var(--t-linea)}
 .tablero .supuestos{margin:var(--sp-1) 0 0;padding:0;list-style:none;font-size:var(--t-xs);color:var(--t-suave)}
 .tablero .supuestos .ref{font-weight:700}
 .tablero .lv:focus-visible{outline:2px solid var(--t-acento);outline-offset:2px}
@@ -170,7 +172,7 @@ ${declararTokens(".tablero", { familias: true, extra: "--acento:var(--t-acento);
 .tablero .de-donde summary{min-height:var(--ctl);padding:0;font-size:var(--t-xs);font-weight:600;color:var(--t-suave);display:flex;align-items:center}
 .tablero .de-donde summary::after{content:"+";margin-left:var(--sp-2);font-size:var(--t-sm)}
 .tablero .de-donde[open] summary::after{content:"\\2212"}
-.tablero [data-apartados] .num,.tablero [data-piso-caja] .num{font-size:var(--t-md)}
+.tablero :where([data-apartados],[data-piso-caja]) .num{font-size:var(--t-md)}
 .tablero .cuenta-paso{margin:var(--sp-1) 0 var(--sp-3);min-width:0}
 .tablero .cuenta-t{margin:0 0 var(--sp-1);font-size:var(--t-xs);font-weight:600;color:var(--t-tinta)}
 .tablero .cuenta-paso ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
@@ -180,7 +182,7 @@ ${declararTokens(".tablero", { familias: true, extra: "--acento:var(--t-acento);
 .tablero .cuenta-paso .nom{min-width:0;overflow-wrap:anywhere}
 .tablero .cuenta-paso .org{display:block;font-size:var(--t-xs);color:var(--t-suave);font-weight:400}
 .tablero .cuenta-paso .v{text-align:right;white-space:nowrap}
-.tablero .cuenta-paso .num{font-size:var(--t-md)}
+.tablero :where(.cuenta-paso) .num{font-size:var(--t-md)}
 .tablero .cuenta-paso .apunte{font-size:var(--t-xs);margin:var(--sp-1) 0 0}
 .tablero .cuenta-paso .ir,.tablero .cuenta-paso form{justify-self:end;margin:0}
 @media (max-width:560px){.tablero .cuenta-paso li{grid-template-columns:1.25em minmax(13ch,1fr) auto}.tablero .cuenta-paso .ir,.tablero .cuenta-paso form{grid-column:2 / -1;justify-self:start}}
@@ -327,7 +329,7 @@ const CSS_TABLERO_PLEGABLES = `
 .tablero details.franja::details-content{display:grid;gap:var(--sp-4);min-width:0}
 @media (min-width:761px){
 .tablero details.plegable-bloque::details-content{content-visibility:visible}
-.tablero details.plegable-bloque>summary{pointer-events:none;cursor:default;min-height:0;margin-bottom:var(--sp-4)}
+.tablero details.plegable-bloque>summary{pointer-events:none;cursor:default;margin-bottom:var(--sp-4)}
 .tablero details.plegable-bloque>summary::after{display:none}
 .tablero details.plegable-tel{display:contents}
 .tablero details.plegable-tel::details-content{content-visibility:visible;display:contents}
@@ -465,8 +467,7 @@ export function tabs(label, links, { className = "", current = "page" } = {}) {
   return `<nav class="k-selector${className ? ` ${esc(className)}` : ""}" aria-label="${esc(label)}">${links.map(tab).join("")}</nav>`;
 }
 
-/** A position on a ruler: 0 to 100, a number outside held to the nearest end and anything else to 0. */
-const onRuler = (x) => Number.isFinite(x) ? Math.min(Math.max(x, 0), 100) : 0;
+const onRuler = (x) => Math.min(Math.max(x, 0), 100);
 
 // A name centred on its line would run off the track near an end: there it sits beside the line.
 const nameSide = (at) => (at <= 12 ? " is-after" : at >= 88 ? " is-before" : "");
@@ -478,11 +479,14 @@ const nameSide = (at) => (at <= 12 ? " is-after" : at >= 88 ? " is-before" : "")
  * beside the ruler says it in words. A screen reader gets the whole drawing as one image named `label`.
  */
 export function ruler({ value, label, marks = [], here = null, tone = "" }) {
+  // An absent measurement is not a measured zero. The caller supplies the reason instead.
+  if (!Number.isFinite(value)) return "";
+  const ticks = marks.filter((mark) => Number.isFinite(mark?.at));
   const v = onRuler(value);
   const named = (className, at, text) => `<i class="${className}${nameSide(at)}" style="left:${at}%"><b>${esc(text)}</b></i>`;
-  const classes = ["k-ruler", ["warn", "bad", "calm"].includes(tone) ? `is-${tone}` : "", here == null ? "" : "has-here", marks.length ? "has-marks" : ""].filter(Boolean).join(" ");
+  const classes = ["k-ruler", ["warn", "bad", "calm"].includes(tone) ? `is-${tone}` : "", here == null ? "" : "has-here", ticks.length ? "has-marks" : ""].filter(Boolean).join(" ");
   return `<div class="${classes}" role="img" aria-label="${esc(label)}"><div class="k-ruler-track"><span class="k-ruler-fill" style="width:${v}%"></span>`
-    + `${marks.map((m) => named("k-ruler-mark", onRuler(m.at), m.text)).join("")}${here == null ? "" : named("k-ruler-here", v, here)}</div></div>`;
+    + `${ticks.map((m) => named("k-ruler-mark", onRuler(m.at), m.text)).join("")}${here == null ? "" : named("k-ruler-here", v, here)}</div></div>`;
 }
 
 /**

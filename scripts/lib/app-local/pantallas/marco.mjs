@@ -52,7 +52,7 @@ small,.ob,.bloque h3,.pie{font-size:var(--t-xs)}
 .intro,.ayuda,.recuerdo ul,.rtit{font-size:var(--t-sm)}
 .nota,.preg{font-size:var(--t-md)}
 input[type=text],input[type=number],input[type=date],input[type=month],select{min-height:var(--ctl);padding:var(--sp-2) var(--sp-3);border-color:var(--t-linea-fuerte);border-radius:var(--r-2)}
-input[type=date],input[type=month],input[type=number],time{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums}
+input[type=date],input[type=month],input[type=number],input[inputmode=decimal],time{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums}
 main{max-width:1100px}
 h1{font-family:var(--t-display);font-size:1.625rem;font-weight:600;line-height:1.15;letter-spacing:-.01em;margin:2px 0 var(--sp-1);text-wrap:balance}
 h2,h3{font-family:var(--t-display);font-size:var(--t-lg);font-weight:600;text-wrap:balance}
@@ -181,6 +181,10 @@ textarea{width:100%;font-size:1rem;font-family:var(--t-mono);color:inherit;paddi
 ${CSS_GRAFICAS}
 ${CSS_TABLERO}
 ${CSS_KIT}
+/* When a successful preview adds a commit action, keep the preview available but secondary.
+   A rejected or empty preview adds no such button. */
+main:not(:has(.is-filled)) button.k-boton.is-preview,
+.is-filled>form>button:not(.reg-enlace){background:var(--t-acento);border-color:var(--t-acento);color:var(--t-sobre-acento)}
 /* En la app el tablero no es una caja dentro de la página: sus franjas se alinean con la cabeza del
    kit (recibo 0357). La puerta del teléfono no carga esta hoja y conserva su caja. */
 main>.tablero{padding:0;border-radius:0}

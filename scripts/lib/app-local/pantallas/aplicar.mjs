@@ -59,20 +59,20 @@ function panelDePrueba(e) {
   const s = e.simulacion;
   if (!s) {
     return `<form method="post" action="${RUTAS.aplicarSimular}">
-<div class="botones"><button type="submit">probar (no escribe nada)</button></div>
+<div class="botones"><button class="k-boton is-filled" type="submit">probar (no escribe nada)</button></div>
 </form>`;
   }
   if (!s.ok) {
     return `${s.huecos.map(bloqueHueco).join("\n")}
 <p class="meta">no se escribió nada.</p>
 <form method="post" action="${RUTAS.aplicarSimular}">
-<div class="botones"><button class="otra" type="submit">probar otra vez</button></div>
+<div class="botones"><button class="k-boton is-filled" type="submit">probar otra vez</button></div>
 </form>`;
   }
   return `<h3>Así quedaría tu libro</h3>
 ${renglonesDelAcuse(s.acuse)}
 <form method="post" action="${RUTAS.aplicarGuardar}">${oculto("token", s.token)}
-<div class="botones"><button type="submit">✓ aplicar al libro</button></div>
+<div class="botones"><button class="k-boton is-filled" type="submit">✓ aplicar al libro</button></div>
 </form>
 <p class="meta">el botón está atado a ESTA prueba: si tu libro o tus archivos cambian antes, se niega (409) y no escribe nada.</p>`;
 }

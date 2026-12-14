@@ -79,7 +79,7 @@ function panelDeSimulacion(e) {
   const campos = s.respuestas.map((r) => `${oculto(`e.${r.linea_hash}.b`, r.beneficiario ?? "")}${oculto(`e.${r.linea_hash}.a`, r.atribucion ?? "")}`).join("");
   const guardar = s.aceptadas > 0
     ? `<form method="post" action="${RUTAS.etiquetasGuardar}">${camposDeFiltros(e.filtros)}${campos}${oculto("token", s.token)}
-<div class="botones"><button type="submit">Guardar ${s.aceptadas} ${s.aceptadas === 1 ? "etiqueta" : "etiquetas"}</button></div>
+<div class="botones"><button class="k-boton is-filled" type="submit">Guardar ${s.aceptadas} ${s.aceptadas === 1 ? "etiqueta" : "etiquetas"}</button></div>
 </form>
 <p class="cat-nota">El botón está atado a estas etiquetas y a tu archivo de ahora: si cambian, se niega y no escribe nada.</p>`
     : `<p class="cat-nota">Ninguna etiqueta entra: no hay nada que guardar.</p>`;
@@ -94,7 +94,7 @@ export function paginaEtiquetas(e) {
     ? `<form method="post" action="${RUTAS.etiquetasSimular}">${camposDeFiltros(f)}
 <p class="cat-nota">${e.filas.length} de ${e.total} ${plural(e.total, "fila", "filas")} en la vista, las de mayor peso primero. Contesta lo que sepas: la casilla no toca el selector ni la categoría, y «sin asignar» siempre está en el selector.</p>
 ${listaDeFilas(e.filas, { extra: (x) => `${casillaBeneficiario(x)}${selectorAtribucion(x)}` })}
-<div class="botones"><button type="submit">Simular estas etiquetas</button></div>
+<div class="botones"><button class="k-boton is-preview" type="submit">Simular estas etiquetas</button></div>
 </form>`
     : `<div class="vacio"><b>No hay filas en esa vista.</b><span>«Sólo sin asignar» muestra las que aún no tienen etiqueta; quita los filtros para verlo todo.</span></div>`;
   const activos = [

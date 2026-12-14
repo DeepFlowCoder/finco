@@ -160,7 +160,7 @@ const bloquePlegable = (id, titulo, sub, cuerpo) => `<details class="franja pleg
   + `<summary class="bloque-cab"><h2 id="b-${id}">${esc(titulo)}</h2><span>${esc(sub)}</span></summary>${cuerpo}</details>`;
 const par = (a, b) => `<div class="grid2">${a}${b}</div>`;
 
-const sinGraficas = `<p class="hueco-g">Las gráficas sólo se dibujan con los montos encendidos: su forma también es una cifra.</p>`;
+const sinGraficas = `<p class="nota-g">Las gráficas sólo se dibujan con los montos encendidos: su forma también es una cifra.</p>`;
 
 /** Una etiqueta del ORIGEN de una cifra: calculada por el plan o declarada por el capitán. */
 const etqOrigen = (c) => (c?.estado === "declarado" ? `<span class="etq decl">declarado</span>` : c?.estado === "derivado" ? `<span class="etq calc">calculado</span>` : "");
@@ -408,7 +408,7 @@ export function seccionIngresoGasto(t, { montos = true, vinculos = null } = {}) 
   const linea = Number.isInteger(g.ingreso.centavos)
     ? { nombre: "Ingreso (registro de hoy)", color: "var(--tinta)", datos: meses.map(() => g.ingreso.centavos), etiqueta: `ingreso ${pesosRedondos(g.ingreso.centavos)}` }
     : null;
-  const notaIngreso = linea ? "" : `<p class="hueco-g">La línea de INGRESO no se dibuja: ${esc(g.ingreso.glosa)}.</p>`;
+  const notaIngreso = linea ? "" : `<p class="hueco-g">⊘ La línea de INGRESO no se dibuja: ${esc(g.ingreso.glosa)}.</p>`;
   const vacios = g.meses.filter((m) => !m.con_datos).map((m) => mesCorto(m.mes));
   const notaVacios = vacios.length ? `<p class="apunte">Sin movimientos cargados: ${esc(vacios.join(", "))} (sin dato, no es cero).</p>` : "";
   const prov = g.meses.filter((m) => m.provisional).map((m) => mesCorto(m.mes));
@@ -458,7 +458,7 @@ export function seccionCamino(t, hrefNivel, { montos = true, vinculos = null } =
     // dejó a esta fila); el `aria-label` la sigue nombrando.
     figura = svgLineas({ meses, etiquetas: meses.map((m) => MESES_CORTOS[Number(m.slice(5, 7)) - 1]), lineas, titulo: "Deuda por mes: lo medido y la proyección de cada nivel", montos: true, sinTitulo: true });
   }
-  const notaMedido = c.medido.length ? "" : `<p class="hueco-g">La serie MEDIDA no se dibuja: todavía no hay fotos guardadas de la deuda.</p>`;
+  const notaMedido = c.medido.length ? "" : `<p class="hueco-g">⊘ La serie MEDIDA no se dibuja: todavía no hay fotos guardadas de la deuda.</p>`;
   const aDeuda = `<p class="apunte">${esc(nombreDeCifra("a-deudas-plan", { mayuscula: true }))} por nivel: ${c.niveles.map((x) => `${esc(x.nombre)} ${celda(x.a_deuda, n)}`).join(" · ")}.</p>`;
   return panel("t-camino", "El camino a libre de deudas", sub, figura + notaMedido + tarjetas + tusLimites + deDonde(n, aDeuda, cuentaDeCifra("a-deudas-plan", c.niveles.find((x) => x.elegido)?.a_deuda, vinculos)));
 }
@@ -708,7 +708,7 @@ export function seccionPresupuesto(t, { montos = true, vinculos = null } = {}) {
   const p = sc.proporcion;
   const pie = `<p class="apunte">${esc(nombreDeCategoria("sin-categoria"))}: ${esc(p.mes ?? "—")} % del gasto del mes · ${esc(p.ventana ?? "—")} % en la ventana. Lo gastado por categoría es un piso.</p>`
     + (p.difieren ? `<p class="apunte aviso">Las referencias se midieron con otra proporción sin categoría: compáralas con cuidado.</p>` : "")
-    + (k.provisional ? `<p class="hueco-g">PROVISIONAL · ${esc(k.n_provisional)} ${plural(k.n_provisional, "fila provisional", "filas provisionales")} (export de actividad o gasto anotado); las cuentas sin export llegan con su estado.</p>` : "")
+    + (k.provisional ? `<p class="nota-g">PROVISIONAL · ${esc(k.n_provisional)} ${plural(k.n_provisional, "fila provisional", "filas provisionales")} (export de actividad o gasto anotado); las cuentas sin export llegan con su estado.</p>` : "")
     + (k.a_medio_ingerir ? `<p class="apunte aviso">${esc(mesCorto(k.mes))} viene a medio ingerir: lo gastado se queda corto.</p>` : "");
   // El COMANDO no va en pantalla (§3.6 del informe): va plegado, a un toque.
   // Con límites propios el tope ya es el ajustado (FC-Entry 057): las referencias son las propuestas y ya no suman ese tope.
@@ -894,7 +894,7 @@ export function seccionLimitesCompacta(t, { montos = false, h = 2 } = {}) {
     ? `<ul class="metas-tel">${avisos.slice(0, AVISOS_VISIBLES).map(linea).join("")}${resto > 0 ? `<li data-limite="mas">y ${esc(resto)} más</li>` : ""}</ul>`
     // Un límite puesto después del mes comparado todavía no juzga ese mes: «todas» son sólo las que regían.
     : juzgadas ? `<p class="apunte" data-limite="todas-dentro">${PALABRAS_DE_LIMITE.dentro.glifo} Todas ${juzgadas < conLimite.length ? `las que regían ${esc(ventanaDeMes(k.mes))}, ` : ""}dentro de su límite</p>`
-      : `<p class="hueco-g">? Ninguno de tus límites regía ${esc(ventanaDeMes(k.mes))}: todavía no hay con qué juzgarlos.</p>`;
+      : `<p class="nota-g">? Ninguno de tus límites regía ${esc(ventanaDeMes(k.mes))}: todavía no hay con qué juzgarlos.</p>`;
   return panel("t-limites", titulo, sub, cuerpo, { h });
 }
 

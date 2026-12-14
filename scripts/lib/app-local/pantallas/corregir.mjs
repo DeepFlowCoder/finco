@@ -168,7 +168,7 @@ function camposDeCausa(d, correcciones, ref, modo) {
   return `<section class="caja"><h2>${esc(NOMBRES_DE_CAUSA[modo] ?? modo)}${conRef ? ` · ${esc(ref)}` : ""}</h2>
 <form method="post" action="${RUTAS.corregirSimular}">${identidad(d)}${conRef ? oculto("ref", ref) : ""}${oculto("modo", modo)}
 <div class="campos">${campos}</div>
-<div class="botones"><button type="submit">+ agregar y simular el conjunto</button></div>
+<div class="botones"><button class="k-boton is-preview" type="submit">+ agregar y simular el conjunto</button></div>
 </form></section>`;
 }
 
@@ -191,7 +191,7 @@ function simulacionManual(d, correcciones, s) {
   if (!s.ok) return `<section class="caja"><h2>Simulación del conjunto · todavía no cierra</h2>${lista}${s.diagnostico ? veredictos(s.diagnostico) : ""}${s.huecos.map(bloqueHueco).join("\n")}<p class="meta">Nada se escribió. Agrega otra corrección (todo o nada) o vacía el conjunto.</p></section>`;
   return `<section class="caja"><h2>Simulación del conjunto · todo o nada</h2>${lista}${veredictos(s.acuse)}
 <form method="post" action="${RUTAS.corregirGuardar}">${identidad(d)}${oculto("token", s.token)}
-<div class="botones"><button type="submit">✓ escribir ingesta + aserción + aprendizaje</button></div>
+<div class="botones"><button class="k-boton is-filled" type="submit">✓ escribir ingesta + aserción + aprendizaje</button></div>
 </form><p class="meta">un solo acto y una sola transacción. Si el documento, el libro o la revisión cambian antes, se niega (409) y la revisión sigue en espera.</p></section>`;
 }
 
@@ -200,7 +200,7 @@ function automatico(d, auto) {
 <form method="post" action="${RUTAS.corregirAutoSimular}">${identidad(d)}<div class="botones"><button class="otra" type="submit">que lo intente la máquina</button></div></form></section>`;
   if (!auto.ok) return `<section class="caja"><h2>Intento automático</h2>${auto.huecos.map(bloqueHueco).join("\n")}</section>`;
   return `<section class="caja"><h2>Intento automático listo para confirmar</h2><p class="sim">La máquina volvió a leer el documento. El CLI decidirá sobre esos mismos bytes si entra exacto.</p>
-<form method="post" action="${RUTAS.corregirAutoGuardar}">${identidad(d)}${oculto("token", auto.token)}<div class="botones"><button type="submit">intentar e ingresar si cierra exacto</button></div></form></section>`;
+<form method="post" action="${RUTAS.corregirAutoGuardar}">${identidad(d)}${oculto("token", auto.token)}<div class="botones"><button class="k-boton is-filled" type="submit">intentar e ingresar si cierra exacto</button></div></form></section>`;
 }
 
 const CSS_CORREGIR = `

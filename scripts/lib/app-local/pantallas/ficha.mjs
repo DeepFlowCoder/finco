@@ -32,9 +32,9 @@ export const CSS_FICHA = `
 .reg-campo{display:flex;flex-direction:column;gap:6px;min-width:0;margin:0}
 .reg-campo-t{font-size:14px;font-weight:600;line-height:1.3;margin:0}
 .reg-campo-t small{font-weight:400;color:var(--suave);font-size:var(--t-xs)}
-.registro .reg-entrada{font:inherit;font-size:16px;line-height:1.3;min-height:44px;padding:9px 12px;border:1px solid var(--t-linea);border-radius:10px;background:var(--t-sup);color:var(--t-tinta);width:100%;min-width:0;margin:0}
+.registro .reg-entrada{font:inherit;font-size:16px;line-height:1.3;min-height:44px;padding:9px 12px;border:1px solid var(--t-linea-fuerte);border-radius:10px;background:var(--t-sup);color:var(--t-tinta);width:100%;min-width:0;margin:0}
 .registro .reg-entrada:focus{outline:2px solid var(--t-acento);outline-offset:1px}
-.registro .reg-entrada.cifra-e{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums}
+.registro .reg-entrada.cifra-e,.registro .reg-entrada.fecha-e{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums}
 .registro .reg-entrada.corta{max-width:140px}
 .registro .reg-entrada.fecha-e{max-width:220px}
 .registro .reg-entrada[readonly]{border-style:dashed;color:var(--t-suave)}
@@ -44,7 +44,7 @@ export const CSS_FICHA = `
 .reg-de-donde{display:flex;flex-direction:column;gap:4px}
 .reg-de-donde .reg-campo-t{font-size:var(--t-xs);color:var(--suave)}
 .registro .reg-de-donde select{min-height:44px;font-size:14px}
-.registro label.reg-op{display:flex;gap:12px;align-items:flex-start;min-height:56px;white-space:normal;padding:12px 14px;border:1px solid var(--linea);border-radius:12px;background:var(--caja);cursor:pointer;margin:0}
+.registro label.reg-op{display:flex;gap:12px;align-items:flex-start;min-height:56px;white-space:normal;padding:12px 14px;border:1px solid var(--t-linea-fuerte);border-radius:12px;background:var(--caja);cursor:pointer;margin:0}
 .registro .reg-op input{accent-color:var(--acento);margin:3px 0 0;width:18px;height:18px;flex:none}
 .reg-op:has(input:checked){border-color:var(--acento);box-shadow:inset 0 0 0 1px var(--acento)}
 .reg-op b{display:block;font-weight:600}
@@ -379,7 +379,7 @@ function formularioDeFicha(e) {
 ${arriba}
 ${secciones}
 ${fechasDePapeles(e)}
-<div class="reg-acciones"><button type="submit">Simular</button><span class="reg-glosa">Simular no guarda nada.${e.modo === "alta" ? " Lo que dejes vacío queda como «falta dato», nunca como cero." : ""}</span></div>
+<div class="reg-acciones"><button class="k-boton is-preview" type="submit">Simular</button><span class="reg-glosa">Simular no guarda nada.${e.modo === "alta" ? " Lo que dejes vacío queda como «falta dato», nunca como cero." : ""}</span></div>
 </form>
 ${panelDeBuscar(e)}
 ${papelPorPapel(e, Boolean(e.acuse))}
@@ -444,7 +444,7 @@ function panelDeDatoSimulado(e) {
     : d.acto === "mantener-respuesta" ? "La diferencia sigue a la vista y el dato no lleva ✓: un papel nuevo que coincida la cierra."
       : "No se lee nada ahora ni se cambia el dato.";
   const texto = d.acto === "usar-documento" ? "Usar el documento" : d.acto === "mantener-respuesta" ? "Mantener mi respuesta" : "Pedir la lectura";
-  return `<section class="reg-panel reg-efecto" aria-labelledby="reg-ef-t"><div class="reg-cab"><h2 id="reg-ef-t">Antes de guardar</h2><span class="reg-tag calc">simulado</span></div>
+  return `<section class="reg-panel reg-efecto is-filled" aria-labelledby="reg-ef-t"><div class="reg-cab"><h2 id="reg-ef-t">Antes de guardar</h2><span class="reg-tag calc">simulado</span></div>
 <p class="reg-sim-t">${esc(titulo)}</p>
 <ul class="reg-cambios">${filas.join("")}</ul>
 <p class="reg-glosa">${esc(glosa)}</p>
@@ -601,7 +601,7 @@ function panelSimulado(e, s) {
           : d.despues === "confirmada" ? `${nombre}: coincide con lo que ya estaba; queda una sola cifra.` : null;
     return texto ? `<p class="reg-glosa" data-dato-sim="${esc(d.campo)}">${esc(texto)}</p>` : "";
   }).join("");
-  return `<section class="reg-panel reg-efecto" aria-labelledby="reg-ef-t"><div class="reg-cab"><h2 id="reg-ef-t">Antes de guardar</h2><span class="reg-tag calc">simulado</span></div>
+  return `<section class="reg-panel reg-efecto is-filled" aria-labelledby="reg-ef-t"><div class="reg-cab"><h2 id="reg-ef-t">Antes de guardar</h2><span class="reg-tag calc">simulado</span></div>
 <p class="reg-sim-t">${esc(titulo)}</p>
 <ul class="reg-cambios">${[...cambios, ...atestiguados].join("")}</ul>
 ${datos}

@@ -46,7 +46,7 @@ const ESTADOS = Object.freeze({ viva: ["Activo", "ap-vivo"], caducada: ["Vencido
 const plegado = (paso, comando) => `<details class="ap-nota" ${MARCA_MANTENIMIENTO}><summary>Para quien mantiene la app</summary><p>${paso}: <code>${esc(comando)}</code></p></details>`;
 
 // Se enciende desde esta pantalla, tras una confirmación: es lo mismo que `sh ops/hogar.sh instalar`, con sus guardias.
-const botonEncender = () => `<form method="post" action="${RUTAS.aparatosEncender}"><button type="submit">Encender la puerta</button></form>`;
+const botonEncender = () => `<form method="post" action="${RUTAS.aparatosEncender}"><button class="k-boton is-preview" type="submit">Encender la puerta</button></form>`;
 
 function puerta(p, comando) {
   const mantenedor = plegado("Para encenderla a mano, en la terminal de la Mac", comando);
@@ -66,7 +66,7 @@ function confirmacion(a) {
   const persona = c.persona ? `<input type="hidden" name="persona" value="${esc(c.persona)}">` : "";
   return panel("¿Encender la puerta del hogar?", "hace falta una confirmación", `<p class="ap-nota">La puerta es lo que deja entrar a los teléfonos del hogar por tu red privada de Tailscale. Se enciende en el puerto 8094, sin abrirla a internet, y sólo la usan los aparatos que emparejes.${para}</p>
 <p class="ap-nota">Si otro programa ocupa el puerto o Tailscale ya publica algo distinto, no se toca y te digo por qué.</p>
-<div class="ap-acciones"><form method="post" action="${accion}">${persona}<input type="hidden" name="confirmar" value="1"><button type="submit">Sí, encender la puerta</button></form>
+<div class="ap-acciones"><form method="post" action="${accion}">${persona}<input type="hidden" name="confirmar" value="1"><button class="k-boton is-filled" type="submit">Sí, encender la puerta</button></form>
 <form method="get" action="${RUTAS.aparatos}"><button class="otra" type="submit">Ahora no</button></form></div>`);
 }
 

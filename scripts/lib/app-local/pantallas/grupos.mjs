@@ -332,7 +332,7 @@ ${s.huecos.map(bloqueHueco).join("\n")}
     ? `<button type="submit" name="segundo_si" value="1">${nRoba ? `Sí, quitárselo a ${nombres} y guardar` : "Sí, dejarlos sin categoría y guardar"}</button>`
     : `<button type="submit">${t.marcar ? "Guardar" : "Guardar la regla"}</button>`;
   const huecos = s.huecos.map((h) => (h.clase === "robo" ? huecoDelRobo(h, t, ef) : bloqueHueco(h))).join("\n");
-  return `<aside class="cat-panel cat-efecto" aria-label="Antes de guardar">
+  return `<aside class="cat-panel cat-efecto is-filled" aria-label="Antes de guardar">
 ${cab("simulado")}
 ${t.marcar
     ? `<p class="cat-titulo-regla">${cuantos(t.marcar.filas, "movimiento", "movimientos")} → ${categoria(s.categoria)}</p>

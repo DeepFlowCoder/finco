@@ -26,7 +26,8 @@ numeric columns to the right. The main figure uses `--t-display`; code, file nam
 and pairing codes can use `--t-mono`. All three stacks are local system fonts.
 
 Use surface and line, not a shadow, to separate a panel. Give the primary action the only solid
-accent fill; other actions have a border, a tint or text alone. A view selector is not the main
+accent fill (`k-boton is-filled`); other actions have a border, a tint or text alone. In a two-step
+form `k-boton is-preview` takes that fill only until there is a commit action. A view selector is not the main
 navigation. The four destinations stay in the top bar, or in the bottom bar on a narrow screen.
 
 ## Shared parts
@@ -42,8 +43,9 @@ plain text, not pre-escaped HTML. Keep screen copy in Spanish.
   withholds a figure, show the reason instead. Never pass raw cents or substitute a guess.
 - `ruler({ value, label, marks, here, tone })` takes percentages, not money. Each mark has `at` and
   `text`; `here` names the current point. Keep names short and marks separated. Provide the whole
-  comparison in `label` for screen readers. Geometry stops at the ends of the track. When the value
-  exceeds the limit, state the actual excess in text. Never draw a proportion with hidden amounts.
+  comparison in `label` for screen readers. Non-finite or missing values draw no ruler; a missing
+  mark draws no tick. A measured zero still draws the empty track. When a finite value
+  exceeds the limit, the fill stops at the end. State the actual excess in text. Never draw a proportion with hidden amounts.
 - `chip(text, state)` pairs a word with a sign: check (`ok`), triangle (`warn`), cross (`bad`) or
   information (neutral). A state is not a spending category. Keep `COLOR_DE_CUBETA` and the legend
   for categories, without a traffic light for each one.
@@ -63,4 +65,6 @@ batches in `CONTRIBUTING.md`. Export synthetic pages with `node tests/herramient
 and `node tests/herramientas/tablero-hogar-sintetico.mjs <other-dir>`. Use separate empty output
 directories. Check both themes at 1100, 820 and 360 px. Check the labels inside SVG charts, the
 longest tab group, keyboard focus, missing data and long values. Wide tables may scroll inside
-their wrapper, never the page. Do not use a personal ledger or a real statement for screenshots.
+their wrapper, never the page. Open disclosures and check each independent target, not a page
+average: the clickable height must be at least 44 px. Count an associated label for a checkbox or
+radio. Check the actual field borders in both themes, not just the palette entries. Do not use a personal ledger or a real statement for screenshots.

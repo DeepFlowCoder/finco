@@ -84,7 +84,7 @@ export const CSS_REGISTRO = `
 .reg-nombre{font-weight:600;font-size:15px}
 .reg-conteo{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .reg-rejilla{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
-.registro button.reg-sec{background:var(--caja);color:var(--tinta);border:1px solid var(--linea)}
+.registro button.reg-sec{background:var(--caja);color:var(--tinta);border:1px solid var(--t-linea-fuerte)}
 .registro button.reg-sec:hover{border-color:var(--acento)}
 .registro .vacio b{color:var(--tinta);font-weight:600}
 .pap-cuenta{padding:16px 0;border-top:1px solid var(--linea);display:flex;flex-direction:column;gap:6px;overflow-wrap:anywhere}
@@ -113,7 +113,7 @@ export const CSS_REGISTRO = `
 .pap-acciones{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .pap-fichas{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
 .reg-tareas{display:block;margin-top:6px}
-.pap-ir{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--t-linea);border-radius:10px;background:var(--t-sup);color:var(--t-tinta);font-size:14px;font-weight:600;text-decoration:none;white-space:nowrap}
+.pap-ir{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--t-linea-fuerte);border-radius:10px;background:var(--t-sup);color:var(--t-tinta);font-size:14px;font-weight:600;text-decoration:none;white-space:nowrap}
 .pap-ir:hover{border-color:var(--t-acento)}
 .pap-ir.primero{background:var(--t-acento);border-color:var(--t-acento);color:var(--t-sobre-acento)}
 .registro button.pap-primero{background:var(--t-acento);border-color:var(--t-acento);color:var(--t-sobre-acento)}

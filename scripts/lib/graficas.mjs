@@ -94,6 +94,26 @@ export function figuraVacia({ titulo, motivo, sinTitulo = false }) {
   return `<figure class="grafica">${cap}<p class="hueco-g">⊘ sin datos — ${esc(motivo)}</p></figure>`;
 }
 
+// Reserve space from the last period backwards: blindly adding the last tick after a
+// fixed stride can leave it one point away from the previous date. Allow 9 SVG units per
+// character at 13 px, plus a gap. Only labels are thinned, never samples or their positions.
+function periodLabels(labels, x, y, width) {
+  const result = [];
+  let limit = width;
+  for (let i = labels.length - 1; i >= 0; i--) {
+    const text = String(labels[i] ?? "");
+    if (!text) continue;
+    const room = text.length * 9;
+    const at = x(i);
+    const end = at + room / 2 > width;
+    const left = at - (end ? room : room / 2);
+    if (left + room > limit || left < 0) continue;
+    result.push(`<text x="${at.toFixed(1)}" y="${y}" text-anchor="${end ? "end" : "middle"}" fill="var(--suave)">${esc(text)}</text>`);
+    limit = left - 8;
+  }
+  return result.reverse().join("");
+}
+
 // ── 1 · barras apiladas (ingreso contra gasto · gasto por cubeta · liberación de MSI) ────────
 
 /**
@@ -122,8 +142,6 @@ function dibujarBarrasApiladas({ meses, series, linea = null, titulo, montos = f
   const max = Math.max(1, ...totales, ...lineaVals);
   const y = (v) => padT + h - (v / max) * h;
   const bw = Math.max(6, (w / meses.length) * 0.62);
-  // Una marca de mes mide ~30 unidades: si no caben todas, cada N (y siempre la última).
-  const cadaN = Math.max(1, Math.ceil(30 / (w / meses.length)));
   const x = (i) => padL + (i + 0.5) * (w / meses.length) - bw / 2;
   const cx = (i) => x(i) + bw / 2;
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) =>
@@ -142,8 +160,9 @@ function dibujarBarrasApiladas({ meses, series, linea = null, titulo, montos = f
     }
     const hc = huecos.find((x) => x.indice === i);
     if (hc) barras += `<rect x="${x(i).toFixed(1)}" y="${padT}" width="${bw.toFixed(1)}" height="${h}" fill="none" stroke="var(--suave)" stroke-dasharray="4 3"><title>${esc(`${m}: ${hc.motivo}`)}</title></rect>`;
-    if (i === meses.length - 1 || (i % cadaN === 0 && meses.length - 1 - i >= cadaN * 0.7)) barras += `<text x="${cx(i).toFixed(1)}" y="${alto - 14}" text-anchor="middle" fill="var(--suave)">${esc(`${etiquetas?.[i] ?? m.slice(2)}${actual ? "*" : ""}`)}</text>`;
   });
+  const dates = meses.map((m, i) => `${etiquetas?.[i] ?? m.slice(2)}${actuales.includes(i) ? "*" : ""}`);
+  barras += periodLabels(dates, cx, alto - 14, ancho);
   // Un `<polyline>` POR segmento: donde hay un `null` la línea SE QUIEBRA — jamás un puente entre
   // los vecinos (rellenar el hueco es el defecto que esta lib existe para impedir).
   const lin = linea && linea.datos.some(Number.isFinite)
@@ -182,10 +201,7 @@ function dibujarLineas({ meses, etiquetas = null, lineas, titulo, montos = false
   const ticks = [0, 0.5, 1].map((f) =>
     `<line x1="${padL}" x2="${ancho - padR}" y1="${y(max * f).toFixed(1)}" y2="${y(max * f).toFixed(1)}" stroke="var(--linea)"/>`
     + `<text x="${padL - 6}" y="${(y(max * f) + 4).toFixed(1)}" text-anchor="end" fill="var(--suave)">${esc(rotuloDe(montos, max * f))}</text>`).join("");
-  const paso = Math.max(1, Math.ceil(meses.length / 8));
-  const marcas = etiquetas ?? meses.map((m) => m.slice(2));
-  const ejes = meses.map((m, i) => (i % paso === 0 || i === meses.length - 1
-    ? `<text x="${x(i).toFixed(1)}" y="${alto - 14}" text-anchor="middle" fill="var(--suave)">${esc(String(marcas[i] ?? ""))}</text>` : "")).join("");
+  const ejes = periodLabels(meses.map((m, i) => etiquetas?.[i] ?? m.slice(2)), x, alto - 14, ancho);
   const cuerpo = lineas.map((l) => {
     // Un `<polyline>` POR segmento: el `null` QUIEBRA la línea, no se une con el vecino.
     const atributo = l.atributo ? ` ${l.atributo}` : "";

@@ -39,7 +39,7 @@ const CSS = `
 .gas-aun b{color:var(--t-ojo-texto)}
 .gas-pal{display:block;font-family:var(--t-cuerpo);font-size:13px;color:var(--suave)}
 .gas-ctl{border:1px solid var(--linea);border-radius:14px;background:var(--caja);padding:14px 16px;margin:0 0 20px}
-.gas-ctl select{font:inherit;font-size:15px;min-height:44px;padding:8px 10px;border:1px solid var(--linea);border-radius:10px;background:var(--papel);color:var(--tinta);width:auto;min-width:0;max-width:100%}
+.gas-ctl select{font:inherit;font-size:15px;min-height:44px;padding:8px 10px;border:1px solid var(--t-linea-fuerte);border-radius:10px;background:var(--papel);color:var(--tinta);width:auto;min-width:0;max-width:100%}
 .gas-ctl button[type=submit]{min-height:44px;padding:8px 18px;border-radius:10px;font-size:15px}
 .gas-mat th{font-weight:600;text-align:left;white-space:nowrap}
 .gas-mat th a,.gas-mat td a{display:inline-flex;align-items:center;min-height:44px}
@@ -121,7 +121,7 @@ const CSS_ARRIBA = `
 .gas-grupo{display:flex;flex-direction:column;gap:14px;min-width:0}
 .gas-clave i.gas-clave-guion{width:14px;height:0;border-radius:0;border-top:2px dashed var(--t-tinta)}
 .gas-solo{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.gas-solo button.gas-chip{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:44px;margin:0;padding:6px 14px;border:1px solid var(--t-linea);border-radius:999px;background:var(--t-bg);color:var(--t-tinta);font:400 13px var(--t-cuerpo);cursor:pointer}
+.gas-solo button.gas-chip{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:44px;margin:0;padding:6px 14px;border:1px solid var(--t-linea-fuerte);border-radius:999px;background:var(--t-bg);color:var(--t-tinta);font:400 13px var(--t-cuerpo);cursor:pointer}
 .gas-solo button.gas-chip i{display:inline-block;width:10px;height:10px;border-radius:2px}
 .gas-solo button.gas-chip[aria-pressed="true"]{border-color:var(--t-acento);background:var(--t-acento-suave);font-weight:600}
 .gas-abajo .grafica{margin:0;background:transparent;border:0;padding:0}

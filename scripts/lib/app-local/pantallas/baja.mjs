@@ -68,7 +68,7 @@ function panelSimulado(e, s) {
     : `<button type="submit">${esc(dicho.boton(s.etiqueta))}</button>`;
   const no = s.baja === "reactivar" ? `<a class="reg-volver" href="${RUTAS.registro}">${esc(dicho.no)}</a>`
     : botonDeFicha({ entidad: e.entidad, modo: "editar", etiqueta: s.etiqueta, texto: dicho.no, clase: "reg-enlace" });
-  return `<section class="reg-panel reg-efecto" aria-labelledby="reg-ef-t"><div class="reg-cab"><h2 id="reg-ef-t">Antes de guardar</h2><span class="reg-tag calc">simulado</span></div>
+  return `<section class="reg-panel reg-efecto is-filled" aria-labelledby="reg-ef-t"><div class="reg-cab"><h2 id="reg-ef-t">Antes de guardar</h2><span class="reg-tag calc">simulado</span></div>
 <p class="reg-sim-t">${esc(dicho.sim(s.etiqueta))}</p>
 ${s.baja === "quitar" ? loQueBorra(e, s) : `<p class="reg-glosa">${esc(QUE_PASA[s.baja])}</p>`}
 ${enTuTablero(e, s)}

@@ -81,7 +81,7 @@ ${APLICAR}`);
     : "";
   const guardar = s.aceptadas > 0
     ? `<form method="post" action="${RUTAS.colaGuardar}">${camposDeCola(e)}${s.respuestas.map((r) => oculto(marcar ? `s.${r.linea_hash}` : `r.${r.linea_hash}`, marcar ? "1" : r.categoria)).join("")}${oculto("token", s.token)}
-<div class="botones"><button type="submit">Guardar ${cuantos(s.aceptadas, "corrección", "correcciones")}</button></div>
+<div class="botones"><button class="k-boton is-filled" type="submit">Guardar ${cuantos(s.aceptadas, "corrección", "correcciones")}</button></div>
 </form>
 <p class="cat-nota">El botón está atado a estas respuestas y a tu libro de ahora: si cambian, se niega y no escribe nada.</p>`
     : `<p class="cat-nota">Ninguna respuesta entra: no hay nada que guardar.</p>`;
@@ -98,7 +98,7 @@ export function paginaCola(e) {
     ? panel(`${cuantos(e.filas.length, "movimiento", "movimientos")} por revisar`, `las de mayor peso primero · ${marcar ? `marca las que son ${nombreDeCategoria(e.destino)}` : "elige sólo las que quieras corregir"}`, `<form method="post" action="${RUTAS.colaSimular}">${camposDeCola(e)}
 <p class="cat-nota">${e.filas.length} de ${e.total} ${plural(e.total, "fila", "filas")} de «${filtro(e.objetivo)}». Las que no toques quedan como están.</p>
 ${listaDeFilas(e.filas, { extra: (f) => (marcar ? casilla(e, f) : selector(e, f)) })}
-<div class="botones"><button type="submit">Simular estas respuestas</button></div>
+<div class="botones"><button class="k-boton is-preview" type="submit">Simular estas respuestas</button></div>
 </form>`)
     : panel("Nada por revisar", "", `<div class="vacio"><b>No hay filas de «${filtro(e.objetivo)}» en esta cola${marcar ? " (en esa ventana)" : ""}.</b></div>`);
   const aviso = e.cola === "pendientes" ? `<p class="cat-nota">Cargos de cuentas y tarjetas, de todos los periodos cargados. La actividad provisional espera su estado de cuenta. Si no sabes si fue gasto o un traspaso, déjalo sin cambio: no se oculta del historial.</p><p class="cat-nota"><a href="${RUTAS.gasto}">Volver a Tu gasto →</a>. Al guardar, Tu gasto lee la categoría actual; aplicar al libro actualiza otras consultas.</p>` : "";

@@ -224,16 +224,14 @@ function renglon(k, sub, valor, clase = "") {
   return `<div class="r${clase ? ` ${clase}` : ""}"><span class="k"><b>${esc(k)}</b>${sub ? esc(sub) : ""}</span><span class="v">${valor}</span></div>`;
 }
 
-/**
- * Una tabla por nivel. Cuatro columnas no caben a 360 px sin partir palabras («NI VE L»): en un
- * teléfono cada nivel es un bloque y cada dato lleva el nombre de su columna (`.rot`). Una celda es
- * HTML ya escapado, o `{ html, colspan }` para la que cubre varias columnas, que va sin rótulo.
- */
-function tablaDeNiveles(columnas, filas) {
-  const cab = `<thead><tr>${columnas.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>`;
+// At phone widths each value needs its column name beside it. Spanning explanations
+// have no single column and stay left-aligned, even in an otherwise numeric row.
+function tablaDeNiveles(columnas, filas, amounts) {
+  const alignment = (i) => amounts.includes(i) ? ' class="amount"' : "";
+  const cab = `<thead><tr>${columnas.map((c, i) => `<th${alignment(i)}>${esc(c)}</th>`).join("")}</tr></thead>`;
   const cuerpo = filas.map(({ elegido, celdas }) => `<tr${elegido ? ` class="elegido"` : ""}>${celdas.map((c, i) => {
     if (typeof c !== "string") return `<td colspan="${c.colspan}">${c.html}</td>`;
-    return i ? `<td><span class="rot">${esc(columnas[i])}</span><span class="dato">${c}</span></td>` : `<td>${c}</td>`;
+    return i ? `<td${alignment(i)}><span class="rot">${esc(columnas[i])}</span><span class="dato">${c}</span></td>` : `<td>${c}</td>`;
   }).join("")}</tr>`).join("");
   return `<div class="tabla-ancha"><table class="niveles">${cab}<tbody>${cuerpo}</tbody></table></div>`;
 }
@@ -549,7 +547,7 @@ export function pestanaPlanear(m, { montos = false } = {}) {
           c.hitos.length ? `<span class="hito-txt">✓ ${esc(enProsa(c.hitos))}</span>` : ""}</li>`).join("")}</ol></div></details>` : "";
     linea = `${meta}${supu}${tl}`;
   }
-  const graficas = montos ? graficasDelPlan(m) : `<p class="hueco-g">Montos OCULTOS (·····): las gráficas se dibujan en el tablero permanente del teléfono, tras vincularlo en la Mac.</p>`;
+  const graficas = montos ? graficasDelPlan(m) : `<p class="nota-g">Montos OCULTOS (·····): las gráficas se dibujan en el tablero permanente del teléfono, tras vincularlo en la Mac.</p>`;
   return `<section class="capa pestana" id="planear" data-capa="planear">${cab}${pres}`
     + `<h3>Qué orden te recomiendo</h3>${bloqueRecomendacion(pl, n)}`
     + `<h3>Los tres niveles</h3>${bloqueEscenarios(pl, n)}`
@@ -588,7 +586,7 @@ function bloquePresupuesto(p, n) {
     elegido: x.elegido,
     celdas: [`${x.elegido ? "★ " : ""}${esc(x.nombre)} <span class="tag">${esc(x.pct)} %</span>`,
       celda(x.tope, n), celda(x.tope_quincena, n), `${celda(x.diario.minimo, n)} – ${celda(x.diario.maximo, n)}`],
-  })));
+  })), [1, 2, 3]);
   const u = p.ultimo_mes;
   const ultimo = u ? `<p class="apunte">En ${esc(u.mes)} (el último mes completo) el gasto libre fue ${celda(u.libre, n)}: ${u.dentro_del_tope ? "✓ DENTRO del tope de tu nivel" : "✕ FUERA del tope de tu nivel"}.</p>` : "";
   const prop = p.propuesta ? (FRASE_DE_PROPUESTA[p.propuesta.estado]?.(p.propuesta) ?? "") : "";
@@ -684,7 +682,7 @@ function bloqueEscenarios(pl, n) {
     ? `<details class="plegado"><summary>Al revés: cuánto abonar para quedar libre en una fecha</summary><div class="cuerpo"><ul>${pl.saldar_en.map((x) =>
       `<li>${esc(x.mes)} (${esc(x.meses)} meses): ${x.motivo ? `— ${esc(x.abono.glosa ?? x.motivo)}` : x.ya_cubierto ? "los pagos programados ya lo saldan" : `${celda(x.abono, n)} al mes · interés ${celda(x.interes, n)}`}</li>`).join("")}</ul></div></details>`
     : "";
-  return `${tablaDeNiveles(["Nivel", "A deuda/mes", "Recomendado", "Declarado (marcado primero)"], filas)}${sabe}${saldar}`;
+  return `${tablaDeNiveles(["Nivel", "A deuda/mes", "Recomendado", "Declarado (marcado primero)"], filas, [1])}${sabe}${saldar}`;
 }
 
 // ── Las gráficas del plan (plan §6, PR-3). LEEN el modelo ya decidido, no juzgan nada: ────
@@ -718,7 +716,7 @@ function graficaDeudaPorMes(m) {
   const origen = m.plan.horizonte.supuestos[0]?.origen === "calculado" ? "calculado" : "declarado";
   const lineas = [{ nombre: `deuda simulada (abono ${origen})`, color: "var(--acento)", punteada: true, datos, hitos }];
   return svgLineas({ meses, lineas, titulo: `Deuda por mes: el camino a libre de deuda con el abono ${origen}`, montos: true })
-    + `<p class="hueco-g">La línea es una simulación con ese abono, no la deuda medida de cada mes. Abajo, los tres niveles con el orden recomendado.</p>`;
+    + `<p class="nota-g">La línea es una simulación con ese abono, no la deuda medida de cada mes. Abajo, los tres niveles con el orden recomendado.</p>`;
 }
 
 /** #3b · la proyección de cada NIVEL, con el orden recomendado (los escenarios del modo ahorro). */
@@ -764,7 +762,7 @@ function graficaPresupuestoActual(m) {
   }) + notaProvisional(s);
 }
 
-export const notaProvisional = (s) => (s.provisional ? `<p class="hueco-g">PROVISIONAL · ${esc(s.n_provisional)} ${plural(s.n_provisional, "fila provisional", "filas provisionales")} (export de actividad o gasto anotado); todavía no ${plural(s.n_provisional, "viene de un estado de cuenta ni entra", "vienen de un estado de cuenta ni entran")} a su cuadre.</p>` : "");
+export const notaProvisional = (s) => (s.provisional ? `<p class="nota-g">PROVISIONAL · ${esc(s.n_provisional)} ${plural(s.n_provisional, "fila provisional", "filas provisionales")} (export de actividad o gasto anotado); todavía no ${plural(s.n_provisional, "viene de un estado de cuenta ni entra", "vienen de un estado de cuenta ni entran")} a su cuadre.</p>` : "");
 
 /** Las tres gráficas de la pestaña «Planear» (teléfono), sólo con montos. */
 function graficasDelPlan(m) {
@@ -965,7 +963,9 @@ a.ir{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 .niveles{border-collapse:collapse;width:100%;font-size:.88rem}
 .niveles th,.niveles td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--linea);vertical-align:top}
 .niveles th,.niveles .rot{font-size:.8125rem;color:var(--suave);text-transform:uppercase;letter-spacing:.04em}
-.niveles .rot{display:none;font-weight:400}
+.niveles .amount{text-align:right}
+.niveles .rot{display:none;font-weight:400;text-align:left}
+.niveles .dato b{font-family:var(--t-cifra);font-variant-numeric:tabular-nums;font-weight:600}
 .niveles tr.elegido td{font-weight:600;background:var(--caja)}
 @media (max-width:560px){
 .niveles,.niveles tbody,.niveles tr{display:block}

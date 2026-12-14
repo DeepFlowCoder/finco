@@ -57,8 +57,8 @@ function simulacionDe(p) {
   const robadas = quitadas(ef.robadas);
   const conRobo = s.huecos.some((h) => h.clase === "robo");
   const boton = conRobo
-    ? `<button type="submit" name="segundo_si" value="1">Sí, guardar igual (segundo sí)</button>`
-    : `<button type="submit">Guardar la regla</button>`;
+    ? `<button class="k-boton is-filled" type="submit" name="segundo_si" value="1">Sí, guardar igual (segundo sí)</button>`
+    : `<button class="k-boton is-filled" type="submit">Guardar la regla</button>`;
   return `<div class="sim">Regla <b>#${s.numero}</b> → <b>${categoria(p.categoria)}</b> · recomponiendo todo tu libro:<br>
 ganaría <b>${ef.ganadas}</b> movimiento(s)${robadas ? ` · le QUITARÍA ${robadas}` : ""}${ef.perdidas ? ` · dejaría <b>${ef.perdidas}</b> sin categoría` : ""}</div>
 ${s.huecos.map(bloqueHueco).join("\n")}

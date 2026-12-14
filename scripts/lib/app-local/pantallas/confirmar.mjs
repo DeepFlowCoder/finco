@@ -242,7 +242,7 @@ function panelDeSimulacion(e) {
 <p class="reg-sim-t">${esc(titulo)}</p>
 <ul class="reg-cambios">${fila}</ul>
 ${glosa ? `<p class="reg-glosa">${esc(glosa)}</p>` : ""}${datos}${pierde}
-<form method="post" action="${RUTAS.registroConfirmarGuardar}">${ocultosDelPedido(e, s)}${oculto("token", s.token)}<button type="submit">Guardar</button></form>
+<form method="post" action="${RUTAS.registroConfirmarGuardar}">${ocultosDelPedido(e, s)}${oculto("token", s.token)}<button class="k-boton is-filled" type="submit">Guardar</button></form>
 <form method="post" action="${RUTAS.registroConfirmar}">${oculto("entidad", e.entidad)}${oculto("etiqueta", e.etiqueta)}${e.de ? oculto("de", e.de) : ""}<button class="reg-enlace" type="submit">No guardar</button></form>
 <p class="reg-glosa">El botón está atado a lo que ves: si tu libro cambia antes de que lo toques, no guarda nada y te lo dice.</p>
 </section>`;
@@ -262,7 +262,7 @@ function panelDeDatoSimulado(e, t) {
 <p class="reg-sim-t">${esc(titulo)}</p>
 <ul class="reg-cambios">${fila}</ul>
 <p class="reg-glosa">${esc(glosa)}</p>
-<form method="post" action="${RUTAS.registroConfirmarDatoGuardar}">${oculto("entidad", e.entidad)}${oculto("etiqueta", e.etiqueta)}${oculto("bandera", d.bandera)}${oculto("acto", d.acto)}${d.observacion != null ? oculto("observacion", String(d.observacion)) : ""}${e.de ? oculto("de", e.de) : ""}${oculto("token", d.token)}<button type="submit">${d.acto === "usar-documento" ? "Usar el documento" : "Mantener mi respuesta"}</button></form>
+<form method="post" action="${RUTAS.registroConfirmarDatoGuardar}">${oculto("entidad", e.entidad)}${oculto("etiqueta", e.etiqueta)}${oculto("bandera", d.bandera)}${oculto("acto", d.acto)}${d.observacion != null ? oculto("observacion", String(d.observacion)) : ""}${e.de ? oculto("de", e.de) : ""}${oculto("token", d.token)}<button class="k-boton is-filled" type="submit">${d.acto === "usar-documento" ? "Usar el documento" : "Mantener mi respuesta"}</button></form>
 <form method="post" action="${RUTAS.registroConfirmar}">${oculto("entidad", e.entidad)}${oculto("etiqueta", e.etiqueta)}${e.de ? oculto("de", e.de) : ""}<button class="reg-enlace" type="submit">No guardar</button></form>
 </section>`;
 }

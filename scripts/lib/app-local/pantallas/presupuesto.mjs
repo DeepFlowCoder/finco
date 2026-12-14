@@ -129,8 +129,8 @@ function bloqueFuera(pc, glosas, sim = null) {
   const filas = pc.no_recorta.map((f) => {
     const juez = juezDe(f);
     const valor = juez == null
-      ? `${monto(f.gastado_centavos)}<small>de ${monto(f.referencia_centavos)}</small><small>${esc(PALABRA_DE_DIRECCION[f.direccion])}</small>`
-      : `${monto(f.gastado_centavos)}<small>de ${exacto(juez)}</small><small>${palabraDeLimite(f.estado, f.pct_del_limite)}</small>`;
+      ? `${monto(f.gastado_centavos)}<small class="pr-de">de ${monto(f.referencia_centavos)}</small><small>${esc(PALABRA_DE_DIRECCION[f.direccion])}</small>`
+      : `${monto(f.gastado_centavos)}<small class="pr-de">de ${exacto(juez)}</small><small>${palabraDeLimite(f.estado, f.pct_del_limite)}</small>`;
     return `<li data-categoria="${esc(f.categoria)}"><span class="pr-nombre"><b>${categoria(f.categoria)}</b><small>${esc(CUBETAS[f.cubeta])}${rotulo(f)}</small></span><span class="pr-valor">${valor}</span>${editor(f, sim)}</li>`;
   }).join("");
   return panel("Fuera del recorte", "necesario y deuda: siempre enteros", filas ? `<ul class="pr-lista">${filas}</ul>${deDonde(nota("Estas categorías conservan su referencia completa: no forman parte del tope libre. El gasto observado y su referencia corresponden al mismo periodo que las barras. Lo necesario admite un límite propio; la deuda, nunca: la paga el plan."))}` : nota("Todavía no hay categorías fuera del recorte en el periodo observado."));
@@ -183,7 +183,7 @@ ${filaSim("Tu tope de gasto libre", monto(a.tope.centavos), `${monto(d.tope.cent
 ${filaSim(esc(nombreDeCifra("a-deudas-plan", { mayuscula: true })), exacto(a.a_deuda.centavos), `${exacto(d.a_deuda.centavos)}${cambio(a.a_deuda.centavos, d.a_deuda.centavos)}`)}
 </tbody></table></div>
 <form method="post" action="${RUTAS.presupuestoLimitesGuardar}">${oculto("op", s.op)}${oculto("categoria", s.pedido.categoria)}${oculto("monto", s.pedido.monto)}${oculto("token", s.token)}
-<div class="botones"><button type="submit">${boton}</button></div></form>
+<div class="botones"><button class="k-boton is-filled" type="submit">${boton}</button></div></form>
 <p class="meta"><a href="${RUTAS.presupuesto}">No guardar</a> · el botón está atado a lo que ves: si tu libro cambia antes de que lo toques, no guarda nada y te lo dice.</p>
 </section>`;
 }
@@ -237,7 +237,7 @@ details.pr-origen{border:0;border-top:1px solid var(--t-linea);border-radius:0;b
 .pr-origen .pr-nota{margin:0 0 8px}
 .pr-niveles{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .pr-nivel{border:1px solid var(--t-linea);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:3px;min-width:0}
-.pr-nivel b{font:700 var(--t-lg) var(--t-display)}
+.pr-nivel b{font:600 var(--t-lg) var(--t-cifra);font-variant-numeric:tabular-nums}
 .pr-nivel .pr-num{font-size:var(--t-xs)}
 .pr-nivel.pr-elegido{border-color:var(--t-acento);box-shadow:inset 0 0 0 1px var(--t-acento)}
 .pr-hbarras,.pr-lista{list-style:none;padding:0;margin:0}
@@ -246,7 +246,7 @@ details.pr-origen{border:0;border-top:1px solid var(--t-linea);border-radius:0;b
 .pr-nombre b{font-weight:600}
 .pr-nombre small,.pr-valor small{display:block;font:400 var(--t-xs)/1.5 var(--t-cuerpo);color:var(--t-suave)}
 .pr-valor{font-size:13px;text-align:right}
-.pr-de{color:var(--t-suave)}
+.pr-de,.pr-valor .pr-de{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums;color:var(--t-suave)}
 .pr-pista{display:block;position:relative;height:14px;border-radius:3px;background:var(--t-linea);overflow:hidden}
 .pr-pista i{display:block;height:100%;border-radius:2px}
 .pr-ref{position:absolute;top:0;bottom:0;width:2px;background:var(--t-tinta)}
@@ -271,7 +271,7 @@ details.pr-editar{grid-column:1/-1;border:0;border-radius:0;background:transpare
 .pr-enlace{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 .pr-plan{flex-direction:row;align-items:center;gap:16px;flex-wrap:wrap}
 .pr-plan .pr-nota{flex:1 1 220px}
-.pr-boton{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 18px;border:1px solid var(--t-linea);border-radius:10px;background:var(--t-sup);color:var(--t-tinta);font-size:14px;font-weight:600;text-decoration:none}
+.pr-boton{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 18px;border:1px solid var(--t-linea-fuerte);border-radius:10px;background:var(--t-sup);color:var(--t-tinta);font-size:14px;font-weight:600;text-decoration:none}
 .pr-boton:hover{border-color:var(--t-acento)}
 @media(max-width:1000px){.pr-niveles{grid-template-columns:1fr}.pr-nivel{padding:12px}}
 @media(max-width:760px){.pr-columna{gap:14px}.pr-principal{flex-basis:100%}.pr-lateral{align-items:stretch;text-align:left;flex-basis:100%}.pr-progreso{width:100%}.pr-indicadores{grid-template-columns:repeat(2,minmax(0,1fr))}.pr-hbarra{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 0}.pr-pista{grid-column:1/-1;grid-row:2}.pr-valor{font-size:14px}}
