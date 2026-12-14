@@ -4,11 +4,14 @@
 // (son para el registro técnico, no para el hogar) y se cuentan los cambios por dentro.
 import { compararVersiones, leerCabeceraDeVersion } from "./version.mjs";
 
-const VACIOS = new Set(["Sin novedades visibles declaradas.", "Sin arreglos declarados."]);
+// Las notas nuevas van en inglés; las de antes de la copia siguen en español (versiones heredadas).
+const VACIOS = new Set(["Sin novedades visibles declaradas.", "Sin arreglos declarados.", "No visible changes declared.", "No fixes declared."]);
+const TITULOS = { nuevos: ["Lo nuevo", "What's new"], arreglos: ["Arreglos", "Fixes"] };
+const SIGUIENTE_SECCION = "(?=\\n## |\\nPor dentro: |\\nUnder the hood: )";
 
-/** Las viñetas de UNA sección (`## Lo nuevo` / `## Arreglos`), sin el enlace final al recibo. */
-function vinetas(texto, titulo) {
-  const m = new RegExp(`\\n## ${titulo}\\n\\n([\\s\\S]*?)(?=\\n## |\\nPor dentro: )`).exec(texto);
+/** Las viñetas de UNA sección (`## Lo nuevo` / `## What's new`, etc.), sin el enlace final al recibo. */
+function vinetas(texto, titulos) {
+  const m = titulos.map((t) => new RegExp(`\\n## ${t}\\n\\n([\\s\\S]*?)${SIGUIENTE_SECCION}`).exec(texto)).find(Boolean);
   if (!m) throw new Error("notas-seccion-ausente");
   return m[1].split("\n").map((l) => l.trim()).filter((l) => l && !VACIOS.has(l)).map((l) => {
     if (!l.startsWith("- ")) throw new Error("notas-vineta-invalida");
@@ -19,9 +22,9 @@ function vinetas(texto, titulo) {
 /** Una versión como la lee el hogar: `{version, fecha, nuevos[], arreglos[], por_dentro}`. Fail-closed. */
 export function notasParaPersonas(texto) {
   const { version, fecha } = leerCabeceraDeVersion(texto);
-  const dentro = /^Por dentro: (\d+) cambios? que no se ven?\.$/m.exec(texto);
+  const dentro = /^(?:Por dentro: (\d+) cambios? que no se ven?|Under the hood: (\d+) changes? you don't see)\.$/m.exec(texto);
   if (!dentro) throw new Error("notas-por-dentro-ausente");
-  return { version, fecha, nuevos: vinetas(texto, "Lo nuevo"), arreglos: vinetas(texto, "Arreglos"), por_dentro: Number(dentro[1]) };
+  return { version, fecha, nuevos: vinetas(texto, TITULOS.nuevos), arreglos: vinetas(texto, TITULOS.arreglos), por_dentro: Number(dentro[1] ?? dentro[2]) };
 }
 
 /**
