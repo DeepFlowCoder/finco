@@ -277,22 +277,24 @@ test("el `reinstalar` horneado rehace SU paquete y calla; si no puede, dice sól
   assert.match(readFileSync(join(app, "Contents", "Info.plist"), "utf8"), /CFBundleShortVersionString<\/key><string>1\.2</);
 });
 
-// ── el `servidor` generado: el enlace de entrada sólo por la salida estándar ───────────────
-test("`servidor` entrega la entrada por la salida estándar (con echo del shell) y NO la deja en el log", () => {
+test("`servidor` prints the sign-in link to stdout and masks it in failure details", () => {
   const datos = datosCompartidos();
   const { app } = instalar({ swiftc: "ok", datos });
   const texto = readFileSync(join(app, "Contents", "MacOS", "servidor"), "utf8");
-  // Un repo de mentira cuyo `ops/app.sh abrir` hace lo que el real: pasa el enlace a $FC_ABRIR y avisa por stderr.
-  const falso = temporal("repo-falso-");
-  mkdirSync(join(falso, "ops"));
-  writeFileSync(join(falso, "ops", "app.sh"),
+  // Exercise the path-splitting regression even when the system temp directory has no spaces.
+  const root = temporal("test repo-");
+  mkdirSync(join(root, "ops"));
+  writeFileSync(join(root, "ops", "app.sh"),
     '#!/bin/sh\n"$FC_ABRIR" "http://127.0.0.1:8096/entrar?t=SECRETO123abcDEF456ghiJKL&ruta=/tablero"\n'
     + 'echo "linea del servidor: GET /entrar?t=SECRETO123abcDEF456ghiJKL" >&2\n[ -z "$FALLA" ] || exit 1\n');
   const log = join(temporal("log-"), "servidor.log");
-  const ajustado = texto.replace(/^RAIZ=.*$/m, `RAIZ=${falso}`).replace(/^DIR_NODE=.*$/m, `DIR_NODE=${dirname(process.execPath)}`);
-  const guion = join(falso, "servidor");
-  writeFileSync(guion, ajustado);
-  const corre = (extra) => spawnSync("sh", [guion], { encoding: "utf8", env: { ...process.env, FC_LOG: log, FC_ABRIR: "no-lo-uses", ...extra } });
+  const launcher = join(root, "servidor");
+  // Supply both paths as data rather than interpolating them into shell source.
+  writeFileSync(launcher, texto.replace(/^(?:RAIZ|DIR_NODE)=.*$/gm, ""));
+  const corre = (extra) => spawnSync("sh", [launcher], {
+    encoding: "utf8",
+    env: { ...process.env, RAIZ: root, DIR_NODE: dirname(process.execPath), FC_LOG: log, FC_ABRIR: "unused", ...extra },
+  });
 
   const bien = corre({});
   assert.equal(bien.status, 0, bien.stderr);
