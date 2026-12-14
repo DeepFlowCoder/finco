@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Turn Mexican bank statements into a checked household ledger, a payment calendar and a debt payoff plan on your Mac.">
+  <title>finco · Your own household ledger</title>
+  <link rel="icon" href="media/finco.png">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <header class="wrap">
+    <nav class="bar" aria-label="Main">
+      <a class="brand" href="./" aria-current="page"><img src="media/finco.png" alt="" width="26" height="26">finco</a>
+      <a href="https://github.com/DeepFlowCoder/finco">GitHub</a>
+      <a class="button" href="download/">Download</a>
+    </nav>
+  </header>
+  <main class="wrap">
+    <section class="hero">
+      <h1>Your own household ledger</h1>
+      <p class="intro">finco checks your bank statements against the totals on each PDF.<br>See what’s due, what you can spend and what you owe.</p>
+      <div class="actions">
+        <a class="button" href="download/">Download finco</a>
+        <a class="button secondary" href="https://github.com/DeepFlowCoder/finco">View on GitHub</a>
+      </div>
+      <p class="facts"><span>Free and open source</span><span>Runs on your Mac</span><span>Mexican bank statements</span></p>
+      <figure>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="media/dashboard-dark.png">
+          <img src="media/dashboard.png" width="1120" height="804" alt="Household dashboard showing the current spending limit, debt balance and upcoming payments.">
+        </picture>
+        <figcaption>
+          <span>Sample data. The app is in Spanish.</span>
+          <a href="media/tour.mp4">Watch the 10-second tour</a>
+        </figcaption>
+      </figure>
+    </section>
+    <section>
+      <p class="label">Statement checks</p>
+      <h2>See which months are missing.</h2>
+      <p class="lead">Import your PDFs instead of typing transactions. finco checks that the entries add up and shows where a missing statement leaves a gap.</p>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="media/statements-dark.png">
+        <img src="media/statements.png" width="1120" height="576" alt="Statement coverage by account and month, with gaps distinguished from months already on file.">
+      </picture>
+    </section>
+    <section>
+      <p class="label">Payment plan</p>
+      <h2>See where your debt is headed.</h2>
+      <p class="lead">Check your next payments, compare what you owe across accounts and see how changing your spending affects your payoff date.</p>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="media/plan-dark.png">
+        <img src="media/plan.png" width="1120" height="554" alt="The payment plan breaks down debt by account and projects when the household could pay it off.">
+      </picture>
+    </section>
+    <section>
+      <h2>What stays on your Mac?</h2>
+      <p class="lead">Your PDFs and ledger stay on your Mac. If you use the optional CFO, finco sends your question and the totals it consults to Anthropic.</p>
+      <div class="trust">
+        <div class="panel">
+          <h3>On your Mac</h3>
+          <p>finco reads PDFs locally. It’s a personal tool, not financial advice. Always check the figures against your statements.</p>
+        </div>
+        <div class="panel">
+          <h3>No account required</h3>
+          <p>You don’t need a finco account or a bank login. By default, only your Mac can connect to the app.</p>
+        </div>
+        <div class="panel">
+          <h3>Optional connections</h3>
+          <p>The CFO sends questions and totals to Anthropic. Phone access, iPhone shortcuts, the Claude Desktop advisor and encrypted backups are off by default.</p>
+        </div>
+      </div>
+    </section>
+    <section>
+      <h2>Before you install</h2>
+      <dl>
+        <dt>Is finco free and open source?</dt>
+        <dd>Yes. You can read the code on GitHub and use it under the <a href="https://github.com/DeepFlowCoder/finco/blob/main/LICENSE">MIT license</a>.</dd>
+        <dt>Which statements can it read?</dt>
+        <dd>finco supports PDF statements from HSBC, BBVA, Santander and American Express in Mexico.</dd>
+        <dt>Do I need Homebrew or Terminal?</dt>
+        <dd>No. The Mac installer includes the tools finco needs to read your PDFs.</dd>
+        <dt>Why might macOS block finco the first time?</dt>
+        <dd>Apple hasn’t notarized the app. The <a href="download/#first-open">first-open instructions</a> explain how to allow it once in System Settings.</dd>
+      </dl>
+    </section>
+    <section class="closing">
+      <h2>Free and open source.</h2>
+      <p>For Mac. No subscription or account.</p>
+      <a class="button" href="download/">Download finco</a>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap">
+      <span>finco, your own household ledger.</span>
+      <nav aria-label="Footer">
+        <a href="download/">Download</a>
+        <a href="https://github.com/DeepFlowCoder/finco">GitHub</a>
+        <a href="https://github.com/DeepFlowCoder/finco/blob/main/LICENSE">License</a>
+        <a href="https://github.com/DeepFlowCoder/finco/issues">Report a problem</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

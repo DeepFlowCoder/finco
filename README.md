@@ -1,8 +1,11 @@
 # finco
 
-**finco** es una herramienta para llevar el control de tus finanzas personales a partir de los
-estados de cuenta de tus bancos. Corre en tu Mac, guarda todo en un archivo local y no manda tus
-datos a ningún servidor.
+[What you need to run from source](#what-you-need-to-run-from-source)
+
+Available with the first stable release: [See finco in action](https://deepflowcoder.github.io/finco/) · [Download for Mac and first-open instructions](https://deepflowcoder.github.io/finco/download/)
+
+**finco** helps you manage household finances from bank statements. Your PDFs and ledger stay on your Mac.
+If you use the optional CFO, finco sends your question and the totals the CFO consults to Anthropic.
 
 Está hecha para estados de cuenta mexicanos en PDF (perfiles de HSBC, BBVA, Santander y American
 Express en `perfiles.json`). Lee el PDF, cuadra los renglones contra los totales que el propio banco
@@ -12,7 +15,7 @@ calendario de pagos, el plan para salir de deudas y los avisos.
 > finco es una herramienta personal, no asesoría financiera. Se publica tal cual, sin garantía
 > (licencia MIT). Revisa siempre las cifras contra tu estado de cuenta.
 
-## Tus datos se quedan contigo
+## Local data and optional connections
 
 - Todo lo tuyo vive en `data/`, `config/` y `output/` dentro de tu copia. Git ignora esas tres
   carpetas (`.gitignore`), así que no se suben aunque hagas `git push`.
@@ -23,7 +26,7 @@ calendario de pagos, el plan para salir de deudas y los avisos.
 - A privacy detector (`scripts/privacy-gate.mjs`) runs in CI and, once you turn on the hooks from your main
   checkout with `git config core.hooksPath "$(git rev-parse --show-toplevel)/.githooks"`, on every commit and push.
 
-## Qué necesitas
+## What you need to run from source
 
 - Una Mac (usa Vision para el OCR, launchd y una ventana en Swift). No hay versión para Windows ni
   Linux.
@@ -32,11 +35,13 @@ calendario de pagos, el plan para salir de deudas y los avisos.
 - Las herramientas de línea de comandos de Apple (`xcode-select --install`), que traen `git` y
   `swiftc`.
 
-## Primer arranque
+## First launch from source
+
+Keep the source clone outside `~/finco`. The installed app replaces code there on first launch and updates.
 
 ```sh
-git clone https://github.com/DeepFlowCoder/finco.git
-cd finco
+git clone https://github.com/DeepFlowCoder/finco.git ~/finco-source
+cd ~/finco-source
 sh ops/app.sh abrir
 ```
 
