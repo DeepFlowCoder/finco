@@ -968,7 +968,7 @@ test("DISEÑO: metas que no se leyeron son un HUECO con su razón (no el vacío 
   } finally { h.fin(); }
 });
 
-test("DISEÑO: la tarjeta de nivel ELEGIDA se resalta (borde e interior `acento`) y sigue al `?nivel=`; las otras no", async () => {
+test("FC-086: only the chosen level follows ?nivel= with a two-pixel accent border and no shadow", async () => {
   const h = await hogar();
   try {
     for (const elegido of ["conservador", "moderado", "agresivo"]) {
@@ -976,7 +976,9 @@ test("DISEÑO: la tarjeta de nivel ELEGIDA se resalta (borde e interior `acento`
       const tarjetas = [...s.matchAll(/<a class="lv( on)?" href="([^"]+)"( aria-current="true")?>/g)].map((m) => [m[2], Boolean(m[1]), Boolean(m[3])]);
       assert.deepEqual(tarjetas, ["conservador", "moderado", "agresivo"].map((n) => [hrefNivel(n), n === elegido, n === elegido]), elegido);
     }
-    assert.match(CSS_TABLERO, /\.tablero \.lv\.on\{border-color:var\(--t-acento\);box-shadow:inset 0 0 0 1px var\(--t-acento\)\}/);
+    const selected = CSS_TABLERO.match(/\.tablero \.lv\.on\{([^}]+)\}/)[1];
+    assert.match(selected, /border:2px solid var\(--t-acento\)/);
+    assert.doesNotMatch(selected, /box-shadow:/);
   } finally { h.fin(); }
 });
 
