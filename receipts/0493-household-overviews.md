@@ -1,7 +1,7 @@
 ---
 receipt: 0493
 clauses: [SPEC-app-local§identidad, SPEC-app-local§gasto-habitos, SPEC-tablero§14]
-code_sha: 0643f93
+code_sha: 259caac
 verifier: code
 novedad: The dashboard separates the daily figure from its limit. Spending compares categories with their averages, and the register shows the next step for each account.
 ---
@@ -16,8 +16,8 @@ account list did not provide a table row with three signed steps and one continu
 
 ## green
 
-- `node --test scripts/lib/tablero-hogar.test.mjs scripts/lib/app-local-gasto.test.mjs => 74 pass, 0 fail @ 0643f93`: the synthetic daily range, pay-period limit, missing measurements, payment precision, period filters, average and category comparisons.
-- `node --test scripts/lib/app-local-registro.test.mjs scripts/lib/inicio-por-cuenta.test.mjs => 26 pass, 0 fail @ 0643f93`: the next step and its destination, account filters, optional steps, missing sources and waiting for a statement.
+- `node --test scripts/lib/tablero-hogar.test.mjs scripts/lib/app-local-gasto.test.mjs => 74 pass, 0 fail @ 259caac`: the synthetic daily range, pay-period limit, missing measurements, payment precision, period filters, average and category comparisons.
+- `node --test scripts/lib/app-local-registro.test.mjs scripts/lib/inicio-por-cuenta.test.mjs => 26 pass, 0 fail @ 259caac`: the next step and its destination, account filters, optional steps, missing sources and waiting for a statement.
 
 ## note
 
