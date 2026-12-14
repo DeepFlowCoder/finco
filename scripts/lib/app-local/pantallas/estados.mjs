@@ -101,7 +101,7 @@ function panelElegir(e) {
   return panel(e.remoto ? "Elige los PDF que vas a mandar" : "Elige los PDF que descargaste", e.remoto ? "" : "en tu Mac", `<p>${e.cuenta ? `Trae los estados de ${esc(e.cuenta.etiqueta)}. Un PDF de otra cuenta se queda en la bandeja para su propio paso.` : "Puedes elegir varios bancos y varios meses a la vez."} Se reconoce la cuenta y el mes de cada uno; sólo se pregunta lo que no se puede reconocer.</p>
 <form method="post" action="${rutaDePaso(RUTAS.estadosRecibirGuardar, e.cuenta)}" enctype="multipart/form-data"><div class="es-elegir"><label>Estados de cuenta en PDF<input type="file" name="pdf" accept="application/pdf,.pdf" multiple required></label>
 <p class="es-nota">Hasta ${l.archivos} archivos por vuelta, ${l.mb_por_archivo} MB cada uno y ${l.mb_lote} MB en total. Se COPIAN a tu bandeja privada: tus originales se quedan donde están.</p></div>
-<div class="botones"><button type="submit">${e.remoto ? "Mandar a la Mac" : "Copiar y revisar"}</button></div></form>`);
+<div class="botones"><button class="k-boton is-preview" type="submit">${e.remoto ? "Mandar a la Mac" : "Copiar y revisar"}</button></div></form>`);
 }
 
 /** Lo que el teléfono del capitán dice en vez de «Antes de incorporarlos»: mandar no incorpora. */
@@ -149,12 +149,12 @@ function panelLote(lt, otros, cuenta, remoto = false) {
   const listos = lt.docs.filter((d) => ["se-intentara", "requiere-ocr"].includes(d.estado)).length;
   const boton = lt.token
     ? `<form method="post" action="${rutaDePaso(RUTAS.estadosGuardar, cuenta)}">${oculto("lote", lt.lote)}${oculto("token", lt.token)}
-<div class="botones"><button type="submit">Incorporar ${listos} documento${listos === 1 ? "" : "s"}</button></div></form>
+<div class="botones"><button class="k-boton is-filled" type="submit">Incorporar ${listos} documento${listos === 1 ? "" : "s"}</button></div></form>
 <p class="es-nota">Se llevan a la carpeta de su banco y se carga cada uno con su propio cuadre. Los de imagen quedan esperando tu OCR. El botón está atado a esta vista: si algo cambia antes, se niega y no escribe nada.</p>`
     : `<p class="es-nota">Revisa el motivo de cada PDF antes de incorporarlo.</p>`;
   const salida = lt.docs.some((d) => ["sin-cuenta", "otra-cuenta"].includes(d.estado))
     ? `<a class="es-enlace" href="${RUTAS.registro}?de=${esc(cuenta?.de ?? "todo")}">Elegir la cuenta de este PDF →</a><p class="es-nota">Abre Estados desde esa cuenta y vuelve a elegir el PDF. Se usará esa cuenta si la lectura no dice otra cosa; el archivo no se copia dos veces.</p>` : "";
-  const resto = otros ? `<p class="es-nota">Además, en la bandeja ya había ${otros} PDF de antes: <a href="#bandeja">ver la lista de la bandeja →</a></p>` : "";
+  const resto = otros ? `<p class="es-nota">Además, en la bandeja ya había ${otros} PDF de antes: <a class="k-action" href="#bandeja">ver la lista de la bandeja →</a></p>` : "";
   return panel("Revisa antes de incorporar", "todavía sin incorporar", `<ul class="es-lista">${lt.docs.map(fila).join("")}</ul>${boton}${salida}${resto}`);
 }
 
@@ -172,14 +172,14 @@ function panelResultados(rs, cuenta) {
     return `<li data-resultado="${esc(r.motivo)}">${que}<span class="es-sub">Está en su carpeta, pero el plan no lo ofrece para cargar.</span></span><a class="es-enlace" href="#bandeja">Ver el plan completo →</a></li>`;
   };
   return panel("Cómo le fue a cada uno", "", `<ul class="es-lista">${rs.map(fila).join("")}</ul>
-<p class="es-nota">Lo que no entró sigue visible con su motivo: no se cambió ningún importe para hacerlo cuadrar. <a href="${RUTAS.registro}">Seguir con Poner al día →</a></p>`);
+<p class="es-nota">Lo que no entró sigue visible con su motivo: no se cambió ningún importe para hacerlo cuadrar. <a class="k-action" href="${RUTAS.registro}">Seguir con Poner al día →</a></p>`);
 }
 
 function panelOcr(o, cuenta) {
   if (!o || !o.ok) return "";
   return panel("Leer por OCR", `${o.alias} · ${mes(o.periodo)}`, `<p>Lo que entra por OCR es una LECTURA del estado: el cuadre contra sus totales sigue decidiendo y el saldo no nace verificado. Tarda minutos, no segundos.</p>
 <form method="post" action="${rutaDePaso(RUTAS.estadosOcrGuardar, cuenta)}">${oculto("alias", o.alias)}${oculto("periodo", o.periodo)}${oculto("token", o.token)}
-<div class="botones"><button type="submit">Sí, leer por OCR</button></div></form>`);
+<div class="botones"><button class="k-boton is-filled" type="submit">Sí, leer por OCR</button></div></form>`);
 }
 
 /**

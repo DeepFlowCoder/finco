@@ -32,9 +32,9 @@ const CSS = `
 .sus-hoja p{margin:0}
 .sus-promesa{font-size:15px;color:var(--t-suave);max-width:46em}
 .sus-conf{border:1px dashed var(--t-ojo);border-radius:10px;padding:11px 14px;font-size:14px;background:var(--t-sup)}
-.sus-conf b{color:var(--t-ojo)}
+.sus-conf b{color:var(--t-ojo-texto)}
 .sus-conf a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
-.sus-cifra{font:700 34px/1.15 var(--t-display);letter-spacing:-.01em}
+.sus-cifra{font:600 var(--t-2xl)/1.15 var(--t-display);letter-spacing:-.01em;font-variant-numeric:tabular-nums}
 .sus-cifra small{font:400 14px var(--t-cuerpo);color:var(--t-suave)}
 .sus-nota{font-size:13px;color:var(--t-suave)}
 .sus-nota a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
@@ -50,22 +50,22 @@ const CSS = `
 .sus-rec.alerta{border-left:4px solid var(--t-mal)}
 .sus-cab{display:flex;justify-content:space-between;align-items:flex-start;gap:8px 16px;flex-wrap:wrap}
 .sus-nombre{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 220px}
-.sus-nombre b{font-size:16px}
+.sus-nombre b{font-size:var(--t-md)}
 .sus-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:13px;color:var(--t-suave)}
-.sus-monto{display:flex;flex-direction:column;align-items:flex-end;text-align:right;gap:2px;font:500 18px var(--t-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
-.sus-monto small{font:400 12px var(--t-cuerpo);color:var(--t-suave)}
+.sus-monto{display:flex;flex-direction:column;align-items:flex-end;text-align:right;gap:2px;font:600 var(--t-lg) var(--t-cifra);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sus-monto small{font:400 var(--t-xs) var(--t-cuerpo);color:var(--t-suave)}
 .sus-estado{font-size:14px}
 .sus-estado b{font-weight:700}
 .sus-avisos{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:14px}
 .sus-efecto{font-size:14px;border-left:3px solid var(--t-acento);padding:.4em .8em;background:var(--t-bg);border-radius:0 10px 10px 0}
 .sus-rec details,.sus-hoja details.sus-pliego{border:0;border-top:1px solid var(--t-linea);border-radius:0;margin:0;background:transparent}
 .sus-rec details>summary,.sus-hoja details.sus-pliego>summary{min-height:44px;display:flex;align-items:center;padding:0;font-size:13px;font-weight:600;color:var(--t-acento);cursor:pointer}
-.sus-hoja details.sus-pliego>summary{font-size:16px;font-family:var(--t-display);color:var(--t-tinta)}
+.sus-hoja details.sus-pliego>summary{font-size:var(--t-md);font-family:var(--t-display);color:var(--t-tinta)}
 .sus-rec details[open]>summary{margin-bottom:6px}
 .sus-evid{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13px}
 .sus-evid li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:6px}
 .sus-evid .g{font-weight:700}
-.sus-evid .sin-observar .g{color:var(--t-ojo)}
+.sus-evid .sin-observar .g{color:var(--t-ojo-texto)}
 .sus-decidir{border:0;margin:0;padding:0;min-width:0}
 .sus-decidir legend{font-size:13px;color:var(--t-suave);padding:0;margin:0 0 4px}
 .sus-seg{display:flex;flex-wrap:wrap;gap:6px}
@@ -79,20 +79,20 @@ const CSS = `
 .sus-enviar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;background:var(--t-sup);border:1px solid var(--t-linea);border-radius:14px;padding:10px 14px}
 .sus-enviar p{font-size:13px;color:var(--t-suave);flex:1 1 200px}
 .sus-hoja button.sus-boton{width:auto;min-height:44px;margin:0;padding:8px 18px;font-size:14px;font-weight:600;border-radius:10px}
-.sus-hoja button.sus-boton.otra{background:var(--t-sup);color:var(--t-tinta);border:1px solid var(--t-linea)}
+.sus-hoja button.sus-boton.otra{background:var(--t-sup);color:var(--t-tinta);border:1px solid var(--t-linea-fuerte)}
 .sus-mesa{display:flex;flex-direction:column;gap:12px}
 .sus-mesa form{margin:0}
 .sus-filas{list-style:none;margin:0;padding:0}
 .sus-filas li{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:2px 12px;padding:8px 0;border-top:1px solid var(--t-linea);font-size:14px}
 .sus-filas li:first-child{border-top:0}
-.sus-filas b{font-family:var(--t-mono);font-variant-numeric:tabular-nums}
-.sus-filas small{flex-basis:100%;font-size:12px;color:var(--t-suave)}
+.sus-filas b{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums}
+.sus-filas small{flex-basis:100%;font-size:var(--t-xs);color:var(--t-suave)}
 .sus-ciegos{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;font-size:14px}
 .sus-botones{display:flex;flex-wrap:wrap;gap:8px}
 .sus-botones a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 @media (min-width:900px){.sus-fija{position:sticky;top:76px}}
 @media (max-width:899px){.grid.con-sim.sin-sim>.derecha{display:none}.sus-enviar{position:sticky;bottom:0;z-index:5}}
-@media (max-width:760px){.sus-enviar{bottom:calc(72px + env(safe-area-inset-bottom))}.sus-monto{align-items:flex-start;text-align:left}.sus-cifra{font-size:28px}}
+@media (max-width:760px){.sus-enviar{bottom:calc(72px + env(safe-area-inset-bottom))}.sus-monto{align-items:flex-start;text-align:left}.sus-cifra{font-size:var(--t-xl);font-variant-numeric:tabular-nums}}
 `;
 
 const cuantos = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
@@ -292,7 +292,7 @@ function mesa(e) {
   const fuera = f.fuera ? `<p class="sus-nota">${esc(cuantos(f.fuera, "cargo marcado es", "cargos marcados son"))} de una categoría que tu plan no puede dar de baja: no ${f.fuera === 1 ? "entra" : "entran"} al efecto.</p>` : "";
   const invalidas = sim.invalidas ? `<p class="sus-nota">✗ ${esc(cuantos(sim.invalidas, "respuesta no se entendió", "respuestas no se entendieron"))} y no ${sim.invalidas === 1 ? "entra" : "entran"}.</p>` : "";
   const guardar = `<form method="post" action="${RUTAS.suscripcionesGuardar}">${oculto("token", sim.token)}${sim.deseadas.map((r) => oculto(`e.${r.ancla}`, r.decision ?? "")).join("")}`
-    + `<div class="sus-botones"><button class="sus-boton" type="submit">Guardar decisiones</button><a href="${RUTAS.suscripciones}">Seguir revisando</a></div></form>`;
+    + `<div class="sus-botones"><button class="sus-boton k-boton is-filled" type="submit">Guardar decisiones</button><a href="${RUTAS.suscripciones}">Seguir revisando</a></div></form>`;
   return panel("Antes de guardar", "", `<div class="sus-mesa"><p>Vas a guardar ${esc(cuantos(n, "decisión", "decisiones"))}: ${esc(partes)}.</p>${efecto}${fuera}${invalidas}`
     + `<p class="sus-nota">Guardar no cancela nada ni mueve tu plan: el plan cambia cuando el cargo deje de aparecer en tus estados. Si el libro cambia antes de guardar, no se guarda nada y se te pide simular otra vez.</p>${guardar}</div>`);
 }
@@ -318,7 +318,7 @@ export function paginaSuscripciones(e) {
     + decididas(por("decididas"), s.huerfanas)
     + (yaNo.length ? `<details class="sus-pliego"><summary>Ya no cobran (${yaNo.length}) · fuera de las sumas</summary><div class="sus-lista">${yaNo.map((it) => tarjeta(it, e.glosas)).join("")}</div></details>` : "")
     + debiles(s, por("posibles"), e.glosas)
-    + `<div class="sus-enviar"><p>Mirar no guarda nada: primero ves qué pasaría.</p><button class="sus-boton" type="submit">Ver qué pasaría →</button></div>`
+    + `<div class="sus-enviar"><p>Mirar no guarda nada: primero ves qué pasaría.</p><button class="sus-boton k-boton is-preview" type="submit">Ver qué pasaría →</button></div>`
     + `</div></form>`;
   const cuerpo = `<div class="sus-hoja">`
     + `<p class="sus-promesa">Lo que se cobra solo cada mes, cuánto te cuesta al año y qué decides con cada cargo. Decidir no cancela nada: cancelas tú en cada servicio, y aquí se confirma solo cuando deje de cobrar.</p>`

@@ -15,7 +15,7 @@
 // por su número. Los MONTOS se dibujan (D2): la cookie de la app es el permiso que en el puerto de
 // antes pedía dos. Cero JavaScript: filtrar es un enlace, plegar es un `<details>`.
 
-import { esc } from "../../pagina-local.mjs";
+import { esc, plural } from "../../pagina-local.mjs";
 import { RUTAS, PASO_CONFIRMAR_UN_DATO } from "../contrato.mjs";
 import { pagina, bloqueHueco, oculto } from "./marco.mjs";
 import {
@@ -27,7 +27,7 @@ const SIN_TABLERO = "(sin tablero)";
 /** Las clases propias, con prefijo (`hx-`): las de la hoja base y las del tablero chocan. */
 export const CSS_HUECOS = `
 .hx-cuenta{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 16px;font-size:14px}
-.hx-cuenta b{font-family:var(--t-mono);font-variant-numeric:tabular-nums}
+.hx-cuenta b{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums}
 .hx-paneles{list-style:none;margin:0;padding:0}
 .hx-paneles li{display:grid;grid-template-columns:2.4em minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:4px 0;border-top:1px solid var(--linea)}
 .hx-paneles li:first-child{border-top:0}
@@ -35,7 +35,7 @@ export const CSS_HUECOS = `
 .hx-paneles a.hx-puesto{text-decoration:underline;text-decoration-thickness:2px}
 .hx-grupo>summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
 .hx-grupo>summary h3{margin:0}
-.hx-n{font-family:var(--t-mono);font-variant-numeric:tabular-nums;font-weight:700;text-align:right}
+.hx-n{font-family:var(--t-cifra);font-variant-numeric:tabular-nums;font-weight:600;text-align:right}
 .hx-n.mudo{color:var(--suave);font-weight:400}
 .hx-est{white-space:nowrap;font-size:13px;font-weight:600}
 .hx-est.no-confiable{color:var(--alarma)}
@@ -50,16 +50,16 @@ export const CSS_HUECOS = `
 .hx-sello{display:inline-block;font-weight:700;color:var(--alarma);margin-left:6px}
 .hx-dato{border-top:1px solid var(--linea);padding:14px 0 4px}
 .hx-dato:first-of-type{border-top:0;padding-top:0}
-.hx-dato h3{font-size:16px;margin:0 0 4px}
-.hx-valor{font-family:var(--t-mono);font-variant-numeric:tabular-nums;font-size:22px;font-weight:700;margin:6px 0}
+.hx-dato h3{font-size:var(--t-md);margin:0 0 4px}
+.hx-valor{font-family:var(--t-cifra);font-variant-numeric:tabular-nums;font-size:var(--t-xl);font-weight:600;margin:6px 0}
 .hx-vida{position:relative;height:6px;border-radius:3px;background:var(--linea);margin:8px 0 18px;max-width:22em}
 .hx-vida i{display:block;height:6px;border-radius:3px;background:var(--acento)}
 .hx-vida.pasado i{background:var(--alarma)}
-.hx-vida span{position:absolute;top:8px;font-size:11px;color:var(--tinta);white-space:nowrap}
+.hx-vida span{position:absolute;top:8px;font-size:var(--t-xs);color:var(--tinta);white-space:nowrap}
 .hx-paneles-de{list-style:none;margin:6px 0 8px;padding:0;display:flex;flex-wrap:wrap;gap:4px}
-.hx-paneles-de li{font-size:12px;border:1px solid var(--linea);border-radius:5px;padding:0 6px;color:var(--suave)}
+.hx-paneles-de li{font-size:var(--t-xs);border:1px solid var(--linea);border-radius:5px;padding:0 6px;color:var(--suave)}
 .hx-form label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
-.hx-form select,.hx-form input[type=text]{width:100%;font-size:16px;font-family:inherit;color:inherit;padding:10px 12px;min-height:48px;border:1px solid var(--linea);border-radius:8px;background:var(--papel)}
+.hx-form select,.hx-form input[type=text]{width:100%;font-size:16px;font-family:inherit;color:inherit;padding:10px 12px;min-height:48px;border:1px solid var(--t-linea-fuerte);border-radius:8px;background:var(--papel)}
 .hx-op,.marcar.hx-op{display:flex;gap:10px;align-items:flex-start;min-height:44px;padding:8px 0;border-top:1px solid var(--linea);white-space:normal}
 .hx-op input{width:22px;height:22px;margin-top:2px;flex:none}
 .hx-op .ctx{display:block;color:var(--suave);font-size:13px;overflow-wrap:anywhere}
@@ -87,7 +87,7 @@ function marcaEnPalabras(m) {
   if (!m) return "";
   const partes = [`papel: ${nombreDeFuente(m.fuente ?? "—")}`];
   if (m.verificado_en) partes.push(`marcado el ${fechaCorta(m.verificado_en)}`);
-  if (m.dias_desde != null) partes.push(`hace ${Number(m.dias_desde)} día(s)`);
+  if (m.dias_desde != null) partes.push(`hace ${Number(m.dias_desde)} ${plural(m.dias_desde, "día", "días")}`);
   partes.push(m.caduca_dias == null ? "no caduca" : `caduca a los ${Number(m.caduca_dias)} días`);
   if (m.origen) partes.push(m.origen);
   return partes.join(" · ");
@@ -97,7 +97,7 @@ function marcaEnPalabras(m) {
 function riel(v) {
   if (!v) return "";
   return `<div class="hx-vida${v.pasado ? " pasado" : ""}"><i style="width:${Math.round(v.fraccion * 100)}%"></i>`
-    + `<span style="left:0">hoy · ${esc(v.edad)} día(s)${v.pasado ? ` · caducó a los ${esc(v.vida)}` : ` de ${esc(v.vida)}`}</span></div>`;
+    + `<span style="left:0">hoy · ${esc(v.edad)} ${plural(v.edad, "día", "días")}${v.pasado ? ` · caducó a los ${esc(v.vida)}` : ` de ${esc(v.vida)}`}</span></div>`;
 }
 
 const VIA = {
@@ -153,8 +153,9 @@ ${paneles}`;
 }
 
 /** LA ACCIÓN de un dato, por su vía. Todas SIMULAN primero: ningún botón de esta lista escribe. */
-function accionDeDato(h, tablero, tecleado = null) {
+function accionDeDato(h, tablero, { tecleado, retry = false } = {}) {
   const t = tecleado ?? {};
+  const primary = retry ? ' class="k-boton is-filled"' : "";
   const aviso = h.acompanante
     ? `<p class="meta">Este dato no se escribe solo: en el mismo acto va también «${esc(nombreDeCampo(h.entidad, h.acompanante.bandera))}».</p>` : "";
   if (h.via === "señalar") {
@@ -162,18 +163,18 @@ function accionDeDato(h, tablero, tecleado = null) {
 <div class="botones"><button type="submit">Buscarlo en el documento →</button></div></form>`;
   }
   if (h.via === "atestiguar") {
-    if (h.valor == null) return `<p class="vacio">⊘ No hay un valor que puedas ver: no se confirma a ciegas.</p>`;
+    if (h.valor == null) return `<p class="marca-hueco">⊘ No hay un valor que puedas ver: no se confirma a ciegas.</p>`;
     return `<p class="hx-valor">${esc(h.valor)}</p>
 <form method="post" action="${RUTAS.huecosSimular}"><div class="hx-form">${identidad(h, tablero)}
 ${selectorDePapel(h, t.fuente)}
-<div class="botones"><button type="submit">Simular: confirmo este dato tal como está</button></div></div></form>
+<div class="botones"><button${primary} type="submit">Simular: confirmo este dato tal como está</button></div></div></form>
 <p class="meta">Se escribe SÓLO la marca: el valor no se toca.</p>`;
   }
   return `${aviso}<form method="post" action="${RUTAS.huecosSimular}"><div class="hx-form">${identidad(h, tablero)}
 <label>Valor</label><input type="text" name="valor" inputmode="decimal" autocomplete="off" aria-label="${esc(nombreDelDato(h))}" value="${esc(t.valor ?? "")}">
 ${campoAcompanante(h, { valor: t.acompanante })}
 ${selectorDePapel(h, t.fuente)}
-<div class="botones"><button type="submit">Simular</button></div></div></form>`;
+<div class="botones"><button${primary} type="submit">Simular</button></div></div></form>`;
 }
 
 // ── la LISTA ──────────────────────────────────────────────────────────────────────────────────
@@ -227,7 +228,7 @@ function vacio(l) {
   const texto = {
     todos: `No queda ningún dato por verificar.${v.sin_datos.length ? ` Eso NO es «puedes confiar en todo»: ${v.sin_datos.length} panel(es) siguen ⊘ sin datos — ${v.sin_datos.map(nombreDeTablero).join(", ")} — y ahí no hay nada que verificar porque no hay nada que medir.` : ""}`,
     "sin-tablero": "No queda ningún dato fuera de los paneles. Aquí caen los que ningún panel usa: cerrarlos no cambia de color a ninguno.",
-    "sin-medir": `No hay datos por verificar de «${nombre}», pero ese panel tampoco aparece arriba: no se pudo medir en qué estado está. No lo leas como terminado.`,
+    "sin-medir": `⊘ No hay datos por verificar de «${nombre}», pero ese panel tampoco aparece arriba: no se pudo medir en qué estado está. No lo leas como terminado.`,
     "sin-datos": `⊘ sin datos: tu registro todavía no tiene ninguna de las cosas que «${nombre}» necesita. Cero datos por verificar aquí no es trabajo terminado: es que no hay nada que medir.`,
     "no-confiable": `⚠ Arriba dice que a «${nombre}» le faltan ${esc(v.n_faltan ?? "?")} dato(s) y aquí no hay ninguno que cerrar. Las dos cuentas no concuerdan: recarga, y si sigue igual es un desacuerdo del modelo, no un panel terminado.`,
     confiable: `✓ «${nombre}» no tiene datos por verificar: todos los que usa están verificados.`,
@@ -268,18 +269,18 @@ function resultado(r) {
   const d = r.despues;
   const medida = d ? `verificados: ${a.verificados} → <b>${d.verificados}</b> de ${d.total} · por verificar: ${a.huecos} → <b>${d.huecos}</b>` : "se escribió, pero no se pudo releer tu registro para medirlo";
   const sigue = r.sigue_abierto
-    ? `<p class="marca-hueco">Ese dato <b>sigue por verificar</b>: pasa cuando el papel lo registra y no lo verifica («De memoria»), o cuando el carril lo rechazó.</p>` : "";
+    ? `<p class="marca-hueco">⊘ Ese dato <b>sigue por verificar</b>: pasa cuando el papel lo registra y no lo verifica («De memoria»), o cuando el carril lo rechazó.</p>` : "";
   return `<section class="caja"><p class="meta">${medida}</p>${sigue}</section>`;
 }
 
 /** EL PASO dentro de Tu registro: lo que falta por confirmar, agrupado por cosa, y lo ya verificado plegado. */
 export function pasoConfirmarUnDato(c) {
   const l = c.lista;
-  if (!l) return `<p class="marca-hueco"><b>No se pudieron leer tus datos por verificar</b>${c.motivo === "sin-modelo" ? ": tu registro todavía no tiene el modelo del hogar." : ": el libro no se pudo leer. Vuelve a intentarlo; no se perdió nada."} No es «no falta nada».</p>`;
+  if (!l) return `<p class="marca-hueco">⊘ <b>No se pudieron leer tus datos por verificar</b>${c.motivo === "sin-modelo" ? ": tu registro todavía no tiene el modelo del hogar." : ": el libro no se pudo leer. Vuelve a intentarlo; no se perdió nada."} No es «no falta nada».</p>`;
   const desconocido = l.filtro.desconocido != null
-    ? `<p class="marca-hueco">No existe un panel llamado «${esc(l.filtro.desconocido)}». Te muestro TODOS los datos, para que no leas una lista corta creyendo que es la completa.</p>` : "";
+    ? `<p class="marca-hueco">⊘ No existe un panel llamado «${esc(l.filtro.desconocido)}». Te muestro TODOS los datos, para que no leas una lista corta creyendo que es la completa.</p>` : "";
   const sinModelo = l.sin_modelo
-    ? `<p class="marca-hueco"><b>Tu registro todavía no tiene el modelo del hogar.</b> Cero datos que medir no es cero por verificar: es que no hay nada cargado, y ningún panel dice que puedas confiar en él.</p>` : "";
+    ? `<p class="marca-hueco">⊘ <b>Tu registro todavía no tiene el modelo del hogar.</b> Cero datos que medir no es cero por verificar: es que no hay nada cargado, y ningún panel dice que puedas confiar en él.</p>` : "";
   // Cada cosa llega CERRADA (Tu registro se lee de un vistazo): abierta si llega filtrada, si es la única o si es la que se acaba de guardar.
   const guardado = c.resultado?.dato;
   const abre = (g) => Boolean(l.filtro.tablero) || l.grupos.length === 1 || (guardado != null && g.entidad === guardado.entidad && g.etiqueta === guardado.etiqueta);
@@ -309,14 +310,14 @@ function pasoDocumento(e) {
         ? `<form method="post" action="${RUTAS.registroFicha}">${oculto("entidad", p.entidad)}${oculto("modo", "editar")}${oculto("etiqueta", p.etiqueta)}${oculto("campo", p.bandera)}<div class="botones"><button type="submit">${esc(BOTON_COMPLETAR)} «${esc(nombreDeCampo(p.entidad, p.bandera))}» en su ficha</button></div></form>`
         : `<p class="meta">Lo que lo destraba: pon el PDF dentro de la carpeta de su banco, en una carpeta con el nombre de esta cuenta.</p>`;
     return `${cajaDelDato(h)}<section class="caja"><h2>No encuentro el documento</h2>
-<p class="marca-hueco">${esc(d.glosa ?? d.motivo ?? "no hay documentos")} — no elijo una carpeta en silencio.</p>${puerta}</section>${volver(e.tablero)}`;
+<p class="marca-hueco">⊘ ${esc(d.glosa ?? d.motivo ?? "no hay documentos")} — no elijo una carpeta en silencio.</p>${puerta}</section>${volver(e.tablero)}`;
   }
   const ops = d.archivos.map((a, i) => `<label class="marcar hx-op"><input type="radio" name="archivo" value="${esc(a.ruta)}"${i === d.archivos.length - 1 ? " checked" : ""}><span>${esc(a.nombre)}</span></label>`).join("\n");
   return `${cajaDelDato(h)}<section class="caja"><h2>¿En qué estado de cuenta?</h2>
 <p class="meta">en la carpeta ${esc(d.carpeta ?? "")} · el último viene marcado · leerlo puede tardar si el PDF es una imagen</p>
 <form method="post" action="${RUTAS.huecosCandidatos}">${identidad(h, e.tablero)}${oculto("emisor", d.emisor ?? "")}
 ${ops}
-<div class="botones"><button type="submit">Leer este documento</button></div></form></section>${volver(e.tablero)}`;
+<div class="botones"><button class="k-boton is-filled" type="submit">Leer este documento</button></div></form></section>${volver(e.tablero)}`;
 }
 
 /**
@@ -328,7 +329,7 @@ function pasoCandidatos(e) {
   const c = e.candidatos;
   if (!c.lista.length) {
     return `${cajaDelDato(h)}<section class="caja"><h2>No encontré ese dato en el documento</h2>
-<p class="marca-hueco">Ningún renglón de ${esc(c.nombre_archivo)} tiene algo con la forma de «${esc(nombreDelDato(h))}».</p></section>${volver(e.tablero)}`;
+<p class="marca-hueco">⊘ Ningún renglón de ${esc(c.nombre_archivo)} tiene algo con la forma de «${esc(nombreDelDato(h))}».</p></section>${volver(e.tablero)}`;
   }
   const dudosos = c.lista.some((x) => x.dudoso);
   const ops = c.lista.map((x) => `<label class="marcar hx-op"><input type="radio" name="indice" value="${Number(x.indice)}"><span><b>${esc(x.valor)}</b>${x.dudoso ? " ⚠" : ""}<span class="ctx">${esc(x.contexto || "(renglón sin texto)")}</span></span></label>${oculto(`visto.${x.indice}`, x.valor)}`).join("\n");
@@ -341,7 +342,7 @@ ${ops}
 ${dudosos ? `<label class="marcar hx-op"><input type="checkbox" name="acepto-dudoso" value="1"><span>Miré el estado y el valor marcado ⚠ coincide EXACTO con lo impreso</span></label>` : ""}
 ${campoAcompanante(h, { opcional: true })}
 <p class="meta">papel: <b>${esc(nombreDeFuente("estado-de-cuenta"))}</b> (sale del documento: no se elige)</p>
-<div class="botones"><button type="submit">Simular</button></div></div></form></section>${volver(e.tablero, "← Volver sin elegir")}`;
+<div class="botones"><button class="k-boton is-filled" type="submit">Simular</button></div></div></form></section>${volver(e.tablero, "← Volver sin elegir")}`;
 }
 
 /** Lo que el plan escribiría, en palabras: SÓLO la marca, el valor nuevo, o el renglón del documento. */
@@ -359,8 +360,8 @@ function pasoSimulacion(e) {
   const s = e.simulacion;
   if (!s.ok) {
     const otra = h.via === "señalar"
-      ? `<form method="post" action="${RUTAS.huecosDocumento}">${identidad(h, e.tablero)}<div class="botones"><button type="submit">Volver a buscarlo en el documento</button></div></form>`
-      : accionDeDato(h, e.tablero, e.tecleado);
+      ? `<form method="post" action="${RUTAS.huecosDocumento}">${identidad(h, e.tablero)}<div class="botones"><button class="k-boton is-filled" type="submit">Volver a buscarlo en el documento</button></div></form>`
+      : accionDeDato(h, e.tablero, { tecleado: e.tecleado, retry: true });
     return `<section class="caja">${cabezaDeDato(h, { titulo: "sujeto" })}
 ${s.errores.map((x) => `<div class="marca-hueco"><span class="clase">✗ no se guarda</span> — ${esc(x.glosa)}</div>`).join("\n")}
 <p class="meta">no se escribió nada.</p>
@@ -374,12 +375,12 @@ ${otra}</section>${volver(e.tablero)}`;
   const ocultos = Object.entries(s.pedido).map(([k, v]) => oculto(k, v)).join("");
   return `<section class="caja">${cabezaDeDato(h, { titulo: "sujeto" })}
 <div class="sim">${esc(queEscribe(h, s))}<br>${esc(cierra)}</div>
-<div class="tabla"><table><thead><tr><th></th><th>antes</th><th>después</th></tr></thead><tbody>
+<div class="tabla"><table><thead><tr><th></th><th class="num">antes</th><th class="num">después</th></tr></thead><tbody>
 <tr><td>datos verificados</td><td class="num">${esc(a.verificados)} de ${esc(a.total)}</td><td class="num">${esc(d.verificados)} de ${esc(d.total)}</td></tr>
 <tr><td>por verificar</td><td class="num">${esc(a.huecos)}</td><td class="num">${esc(d.huecos)}</td></tr>
 </tbody></table></div>
 <form method="post" action="${RUTAS.huecosGuardar}">${ocultos}${oculto("tablero", e.tablero)}${oculto("token", s.token)}
-<div class="botones"><button type="submit">✓ Guardar</button></div></form></section>${volver(e.tablero, "← Volver sin guardar")}`;
+<div class="botones"><button class="k-boton is-filled" type="submit">✓ Guardar</button></div></form></section>${volver(e.tablero, "← Volver sin guardar")}`;
 }
 
 /** El acuse de un cierre, en palabras (lo usa el despacho para el aviso de arriba). */

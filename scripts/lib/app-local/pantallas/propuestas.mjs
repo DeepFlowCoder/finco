@@ -57,8 +57,8 @@ function simulacionDe(p) {
   const robadas = quitadas(ef.robadas);
   const conRobo = s.huecos.some((h) => h.clase === "robo");
   const boton = conRobo
-    ? `<button type="submit" name="segundo_si" value="1">Sí, guardar igual (segundo sí)</button>`
-    : `<button type="submit">Guardar la regla</button>`;
+    ? `<button class="k-boton is-filled" type="submit" name="segundo_si" value="1">Sí, guardar igual (segundo sí)</button>`
+    : `<button class="k-boton is-filled" type="submit">Guardar la regla</button>`;
   return `<div class="sim">Regla <b>#${s.numero}</b> → <b>${categoria(p.categoria)}</b> · recomponiendo todo tu libro:<br>
 ganaría <b>${ef.ganadas}</b> movimiento(s)${robadas ? ` · le QUITARÍA ${robadas}` : ""}${ef.perdidas ? ` · dejaría <b>${ef.perdidas}</b> sin categoría` : ""}</div>
 ${s.huecos.map(bloqueHueco).join("\n")}
@@ -76,7 +76,7 @@ ${simulacionDe(p)}`)).join("\n")
     : panel("Nada que proponer", "", `<div class="vacio"><b>No hay propuestas por ahora.</b> <span>Aparecen cuando una regla alcanza a otra tarjeta o dos correcciones coinciden en el mismo comercio.</span></div>`);
   const cuerpo = `<div class="cat-hoja">
 ${lista}
-<p class="cat-nota">Lo que guardas aquí queda en tus reglas; llega al tablero cuando lo apliques al libro: <a href="${RUTAS.aplicar}">Aplicar al libro →</a></p>
+<p class="cat-nota">Lo que guardas aquí queda en tus reglas; llega al tablero cuando lo apliques al libro: <a class="k-action" href="${RUTAS.aplicar}">Aplicar al libro →</a></p>
 </div>`;
   return pagina({
     titulo: "finco · propuestas",

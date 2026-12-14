@@ -47,7 +47,7 @@ export const CSS_BANDEJA = `
 .bj-estado.no-se-pudo{border-color:var(--t-ojo)}
 .bj-estado.no-se-pudo::before{background:var(--t-ojo)}
 .bj-detalle{font-size:14px;overflow-wrap:anywhere}
-.bj-archivo{font-size:12px;color:var(--t-suave);font-family:var(--t-mono);overflow-wrap:anywhere}
+.bj-archivo{font-size:var(--t-xs);color:var(--t-suave);font-family:var(--t-mono);overflow-wrap:anywhere}
 .bj-enlace{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 .bj-mas{font-size:14px}
 .bj-mas summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--t-suave)}
@@ -185,7 +185,7 @@ function panelMover(m) {
 ${m.clasificados.map((c) => `<li><div class="bj-cab"><span class="bj-que"><b>${esc(nombreDeCarpeta(c.destino))}</b> · ${esc(mes(c.periodo))}</span></div><p class="bj-archivo">${esc(c.archivo)}</p></li>`).join("\n")}
 </ul>
 <form method="post" action="${RUTAS.bandejaOrdenarGuardar}#bandeja">${oculto("token", m.token)}
-<div class="botones"><button type="submit">✓ Acomodar ya</button></div>
+<div class="botones"><button class="k-boton is-filled" type="submit">✓ Acomodar ya</button></div>
 </form>
 <p class="bj-nota">Se mueven, no se copian ni se borran, y nunca reemplazan a otro archivo.</p>
 </section>`;
@@ -210,7 +210,7 @@ ${c.items.map((d) => `<li><div class="bj-cab"><span class="bj-que"><b>${esc(nomb
 ${c.pedido.corte != null ? `<p class="bj-nota">Con día de corte ${esc(String(c.pedido.corte))}.</p>` : ""}
 ${ocr ? `<p class="bj-nota">Viene de una imagen: tarda unos minutos y, aunque cuadre, confirma después el saldo con tu estado.</p>` : ""}
 <form method="post" action="${RUTAS.bandejaCargarGuardar}#bandeja">${pedidoOculto(c.pedido)}${oculto("token", c.token)}
-<div class="botones"><button type="submit">✓ Cargar ya</button></div>
+<div class="botones"><button class="k-boton is-filled" type="submit">✓ Cargar ya</button></div>
 </form>
 </section>`;
 }

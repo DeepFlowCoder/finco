@@ -31,20 +31,20 @@ export const CSS_FICHA = `
 .reg-par{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 16px;align-items:start}
 .reg-campo{display:flex;flex-direction:column;gap:6px;min-width:0;margin:0}
 .reg-campo-t{font-size:14px;font-weight:600;line-height:1.3;margin:0}
-.reg-campo-t small{font-weight:400;color:var(--suave);font-size:12px}
-.registro .reg-entrada{font:inherit;font-size:16px;line-height:1.3;min-height:44px;padding:9px 12px;border:1px solid var(--t-linea);border-radius:10px;background:var(--t-sup);color:var(--t-tinta);width:100%;min-width:0;margin:0}
+.reg-campo-t small{font-weight:400;color:var(--suave);font-size:var(--t-xs)}
+.registro .reg-entrada{font:inherit;font-size:16px;line-height:1.3;min-height:44px;padding:9px 12px;border:1px solid var(--t-linea-fuerte);border-radius:10px;background:var(--t-sup);color:var(--t-tinta);width:100%;min-width:0;margin:0}
 .registro .reg-entrada:focus{outline:2px solid var(--t-acento);outline-offset:1px}
-.registro .reg-entrada.cifra-e{font-family:var(--t-mono);font-variant-numeric:tabular-nums}
+.registro .reg-entrada:is(.cifra-e,.fecha-e,[inputmode=decimal],[inputmode=numeric],[type=date]){font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums}
 .registro .reg-entrada.corta{max-width:140px}
 .registro .reg-entrada.fecha-e{max-width:220px}
 .registro .reg-entrada[readonly]{border-style:dashed;color:var(--t-suave)}
 .reg-pesos{position:relative;display:block}
-.reg-pesos::before{content:"$";position:absolute;left:12px;top:50%;transform:translateY(-50%);font-family:var(--t-mono);color:var(--suave);pointer-events:none}
+.reg-pesos::before{content:"$";position:absolute;left:12px;top:50%;transform:translateY(-50%);font-family:var(--t-cifra);font-weight:600;color:var(--suave);pointer-events:none;font-variant-numeric:tabular-nums}
 .registro .reg-pesos .reg-entrada{padding-left:26px}
 .reg-de-donde{display:flex;flex-direction:column;gap:4px}
-.reg-de-donde .reg-campo-t{font-size:12px;color:var(--suave)}
+.reg-de-donde .reg-campo-t{font-size:var(--t-xs);color:var(--suave)}
 .registro .reg-de-donde select{min-height:44px;font-size:14px}
-.registro label.reg-op{display:flex;gap:12px;align-items:flex-start;min-height:56px;white-space:normal;padding:12px 14px;border:1px solid var(--linea);border-radius:12px;background:var(--caja);cursor:pointer;margin:0}
+.registro label.reg-op{display:flex;gap:12px;align-items:flex-start;min-height:56px;white-space:normal;padding:12px 14px;border:1px solid var(--t-linea-fuerte);border-radius:12px;background:var(--caja);cursor:pointer;margin:0}
 .registro .reg-op input{accent-color:var(--acento);margin:3px 0 0;width:18px;height:18px;flex:none}
 .reg-op:has(input:checked){border-color:var(--acento);box-shadow:inset 0 0 0 1px var(--acento)}
 .reg-op b{display:block;font-weight:600}
@@ -53,19 +53,20 @@ export const CSS_FICHA = `
 .reg-mini{display:flex;align-items:center;gap:8px;margin-top:8px}
 .registro .reg-mini .reg-entrada{width:110px;flex:none;min-height:44px}
 .reg-pide{border:1px dashed var(--t-ojo);border-radius:12px;padding:12px 14px;background:color-mix(in srgb,var(--t-ojo) 7%,transparent)}
-.reg-pide-t{font-size:12px;font-weight:700;color:var(--tinta)}
+.reg-pide .reg-entrada{border-color:var(--t-suave)}
+.reg-pide-t{font-size:var(--t-xs);font-weight:700;color:var(--tinta)}
 .reg-con-error .reg-entrada{border-color:var(--t-mal);box-shadow:inset 0 0 0 1px var(--t-mal)}
-.reg-error{color:var(--t-mal);font-size:13px;font-weight:600;line-height:1.35}
+.reg-error{color:var(--t-mal-texto);font-size:13px;font-weight:600;line-height:1.35}
 .reg-campo>.reg-tag,.reg-campo>.reg-origen{align-self:flex-start}
-.reg-origen{font-size:12px;color:var(--suave);line-height:1.4}
+.reg-origen{font-size:var(--t-xs);color:var(--suave);line-height:1.4}
 .reg-acciones{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
-.reg-sim-t{font-family:var(--t-display);font-size:20px;font-weight:700;line-height:1.25}
+.reg-sim-t{font-family:var(--t-display);font-size:var(--t-lg);font-weight:700;line-height:1.25}
 .reg-cambios{list-style:none;margin:0;padding:0}
 .reg-cambio{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;align-items:baseline;padding:10px 0;border-top:1px solid var(--linea)}
 .reg-cambio:first-child{border-top:0}
 .reg-cambio .que{font-size:13px;color:var(--suave);line-height:1.35}
 .reg-cambio .que b{color:var(--tinta);font-weight:600;font-size:14px}
-.reg-cambio .ad{font-family:var(--t-mono);font-variant-numeric:tabular-nums;font-size:15px;text-align:right;white-space:nowrap}
+.reg-cambio .ad{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums;font-size:var(--t-md);text-align:right;white-space:nowrap}
 .reg-cambio .antes,.reg-cambio .fl,.reg-cambio .igual{color:var(--suave)}
 .reg-cambio .fl{margin:0 4px}
 .reg-cambio .desp{font-weight:700}
@@ -73,7 +74,7 @@ export const CSS_FICHA = `
 .registro button.reg-enlace{background:transparent;border:0;color:var(--acento);padding:10px 0;font-size:14px;font-weight:600;text-align:left;width:auto}
 .reg-efecto form:has(.reg-enlace) button{width:auto}
 .reg-malo{border:1px solid var(--t-mal);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;font-size:13px;background:color-mix(in srgb,var(--t-mal) 5%,transparent)}
-.reg-malo-t{font-weight:700;color:var(--t-mal);font-size:14px}
+.reg-malo-t{font-weight:700;color:var(--t-mal-texto);font-size:14px}
 .reg-malo ul{margin:0;padding-left:18px}
 .reg-pierde{border:1px dashed var(--t-ojo);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;font-size:13px}
 .reg-pierde-t{font-weight:700;color:var(--tinta);font-size:13px}
@@ -85,7 +86,7 @@ export const CSS_FICHA = `
 .reg-papeles{list-style:none;margin:0;padding:0}
 .reg-papeles li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:2px 12px;padding:8px 0;border-top:1px solid var(--linea);font-size:14px}
 .reg-papeles li:first-child{border-top:0}
-.reg-papeles .o{font-size:12px;color:var(--suave);text-align:right}
+.reg-papeles .o{font-size:var(--t-xs);color:var(--suave);text-align:right}
 .reg-baja{display:flex;flex-direction:column;gap:12px}
 .reg-bajas{display:flex;flex-direction:column;gap:8px}
 .registro label.reg-op.no{cursor:not-allowed;background:transparent;border-style:dashed;color:var(--suave)}
@@ -94,7 +95,7 @@ export const CSS_FICHA = `
 .dato-par{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .dato-obs{border:1px solid var(--linea);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;min-width:0}
 .dato-obs.usado{border-color:var(--t-ojo);box-shadow:inset 0 0 0 1px var(--t-ojo)}
-.dato-v{font-family:var(--t-mono);font-variant-numeric:tabular-nums;font-size:22px;font-weight:700;margin:0;overflow-wrap:anywhere}
+.dato-v{font-family:var(--t-cifra);font-variant-numeric:tabular-nums;font-size:var(--t-xl);font-weight:600;margin:0;overflow-wrap:anywhere}
 .dato-buscar{display:flex;flex-direction:column;gap:8px}
 .dato-buscar ul{list-style:none;margin:0;padding:0}
 .dato-buscar li{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--linea)}
@@ -379,7 +380,7 @@ function formularioDeFicha(e) {
 ${arriba}
 ${secciones}
 ${fechasDePapeles(e)}
-<div class="reg-acciones"><button type="submit">Simular</button><span class="reg-glosa">Simular no guarda nada.${e.modo === "alta" ? " Lo que dejes vacío queda como «falta dato», nunca como cero." : ""}</span></div>
+<div class="reg-acciones"><button class="k-boton is-preview" type="submit">Simular</button><span class="reg-glosa">Simular no guarda nada.${e.modo === "alta" ? " Lo que dejes vacío queda como «falta dato», nunca como cero." : ""}</span></div>
 </form>
 ${panelDeBuscar(e)}
 ${papelPorPapel(e, Boolean(e.acuse))}
@@ -444,7 +445,7 @@ function panelDeDatoSimulado(e) {
     : d.acto === "mantener-respuesta" ? "La diferencia sigue a la vista y el dato no lleva ✓: un papel nuevo que coincida la cierra."
       : "No se lee nada ahora ni se cambia el dato.";
   const texto = d.acto === "usar-documento" ? "Usar el documento" : d.acto === "mantener-respuesta" ? "Mantener mi respuesta" : "Pedir la lectura";
-  return `<section class="reg-panel reg-efecto" aria-labelledby="reg-ef-t"><div class="reg-cab"><h2 id="reg-ef-t">Antes de guardar</h2><span class="reg-tag calc">simulado</span></div>
+  return `<section class="reg-panel reg-efecto is-filled" aria-labelledby="reg-ef-t"><div class="reg-cab"><h2 id="reg-ef-t">Antes de guardar</h2><span class="reg-tag calc">simulado</span></div>
 <p class="reg-sim-t">${esc(titulo)}</p>
 <ul class="reg-cambios">${filas.join("")}</ul>
 <p class="reg-glosa">${esc(glosa)}</p>
@@ -601,7 +602,7 @@ function panelSimulado(e, s) {
           : d.despues === "confirmada" ? `${nombre}: coincide con lo que ya estaba; queda una sola cifra.` : null;
     return texto ? `<p class="reg-glosa" data-dato-sim="${esc(d.campo)}">${esc(texto)}</p>` : "";
   }).join("");
-  return `<section class="reg-panel reg-efecto" aria-labelledby="reg-ef-t"><div class="reg-cab"><h2 id="reg-ef-t">Antes de guardar</h2><span class="reg-tag calc">simulado</span></div>
+  return `<section class="reg-panel reg-efecto is-filled" aria-labelledby="reg-ef-t"><div class="reg-cab"><h2 id="reg-ef-t">Antes de guardar</h2><span class="reg-tag calc">simulado</span></div>
 <p class="reg-sim-t">${esc(titulo)}</p>
 <ul class="reg-cambios">${[...cambios, ...atestiguados].join("")}</ul>
 ${datos}

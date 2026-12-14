@@ -27,7 +27,7 @@ function respuestaForm(revision = '') {
   return `<form method="post" action="${RUTAS.semanaSimular}">${oculto('revision', revision)}
 <label>Tu decisión <select name="respuesta" required><option value="">Elige</option><option value="hecho">hecho</option><option value="despues">después</option><option value="no">no</option></select></label>
 <label>Una línea de por qué <input name="porque" maxlength="280" required autocomplete="off"></label>
-<button type="submit">Revisar mi respuesta</button></form>`;
+<button${revision ? "" : ' class="k-boton is-preview"'} type="submit">Revisar mi respuesta</button></form>`;
 }
 function identidadHueco(clave) {
   const [entidad, etiqueta, campo] = clave.split('|');
@@ -146,9 +146,9 @@ ${respuestaForm()}<form method="post" action="${RUTAS.semanaSimular}"><button cl
   const historial = s.historia.revisiones.length ? `<details><summary>Tu bitácora de decisiones</summary>${s.historia.revisiones.map((p) => `<p>${fecha(p.fecha)} · ${esc(p.recomendacion.texto)} · ${esc(ESTADOS[p.respuesta] ?? 'sin respuesta')}${p.porque ? ` · ${esc(p.porque)}` : ''}</p>`).join('')}</details>` : '';
   const p = e.simulacion;
   const sim = p?.ok ? `<section class="caja sim"><h2>Antes de guardar</h2><p>${p.pedido.revision ? 'Responder a la revisión pendiente.' : esc(r.texto)}</p><p>${esc(ESTADOS[p.pedido.respuesta] ?? 'Sólo guardar revisión')}${p.pedido.porque ? ` · ${esc(p.pedido.porque)}` : ''}</p>
-<form method="post" action="${RUTAS.semanaGuardar}">${oculto('token', p.token)}${oculto('revision', p.pedido.revision ?? '')}${oculto('respuesta', p.pedido.respuesta ?? '')}${oculto('porque', p.pedido.porque)}<button type="submit">Guardar en mi bitácora</button></form></section>` : '';
+<form method="post" action="${RUTAS.semanaGuardar}">${oculto('token', p.token)}${oculto('revision', p.pedido.revision ?? '')}${oculto('respuesta', p.pedido.respuesta ?? '')}${oculto('porque', p.pedido.porque)}<button class="k-boton is-filled" type="submit">Guardar en mi bitácora</button></form></section>` : '';
   return pagina({ titulo: 'finco · tu semana', encabezado: 'Tu semana', ceja: "Tu hogar",
     cuerpo: `<p class="meta">${esc(f.cobertura.frase)} · la actividad es provisional y no cubre el efectivo ni los movimientos que faltan.</p>${sim}${tablero(s.asuntos ?? [])}${juntaDeLaSemana(e.junta, hiloVivo(e.consulta))}${consultaAlCfo(e.consulta)}${hechoPorElCfo(s.cfo)}${pendientes}${recomendacion}${cambios}${agenda}${historial}`,
-    css: '.asu-estado{font-size:12px;font-weight:600}.sem-ir{display:inline-flex;align-items:center;min-height:44px}.sem-lista{list-style:none;padding:0}.sem-lista>li{padding:12px 0;border-top:1px solid var(--linea)}.sem-monto{font-family:var(--t-mono);font-size:16px}article+article{border-top:1px solid var(--linea);margin-top:16px}label{display:block;margin:10px 0}input,select{max-width:100%}',
+    css: '.asu-estado{font-size:var(--t-xs);font-weight:600}.sem-ir{display:inline-flex;align-items:center;min-height:44px}.sem-lista{list-style:none;padding:0}.sem-lista>li{padding:12px 0;border-top:1px solid var(--linea)}.sem-monto{font-family:var(--t-cifra);font-weight:600;font-size:var(--t-md);font-variant-numeric:tabular-nums}article+article{border-top:1px solid var(--linea);margin-top:16px}label{display:block;margin:10px 0}input,select{max-width:100%}',
     acuse: e.acuse, huecos: e.huecos });
 }

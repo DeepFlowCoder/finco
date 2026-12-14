@@ -16,17 +16,17 @@ const CSS = `
 .ag-hoja .ag-acciones{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 .ag-hoja a{display:inline-flex;align-items:center;min-height:44px}.ag-hoja button{margin:0;min-height:48px}
 .ag-hoja dl{margin:0;display:grid;gap:0}.ag-hoja dl>div{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--t-linea)}
-.ag-hoja dd{margin:0;flex-shrink:0;font-family:var(--t-mono);font-size:16px}.ag-hoja dt{font-size:14px;min-width:0;overflow-wrap:anywhere}
-.ag-hoja .ag-total dd{font-size:22px;font-weight:600}
+.ag-hoja dd{margin:0;flex-shrink:0;font-family:var(--t-cifra);font-weight:600;font-size:var(--t-md);font-variant-numeric:tabular-nums}.ag-hoja dt{font-size:14px;min-width:0;overflow-wrap:anywhere}
+.ag-hoja .ag-total dd{font-size:var(--t-xl);font-weight:600}
 .ag-hoja .ag-espera{border-left:3px solid var(--t-ojo);padding:12px;font-size:14px}
 .ag-hoja ul.ag-lista{list-style:none;margin:0;padding:0;display:grid;gap:0}
 .ag-hoja ul.ag-lista>li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;padding:12px 0;border-bottom:1px solid var(--t-linea)}
-.ag-hoja .ag-que{font-size:16px;overflow-wrap:anywhere}.ag-hoja .ag-monto{font-family:var(--t-mono);font-size:16px;text-align:right}
+.ag-hoja .ag-que{font-size:var(--t-md);overflow-wrap:anywhere}.ag-hoja .ag-monto{font-family:var(--t-cifra);font-weight:600;font-size:var(--t-md);text-align:right;font-variant-numeric:tabular-nums}
 .ag-hoja .ag-sub{grid-column:1/-1;font-size:14px;color:var(--t-suave)}
 .ag-hoja .ag-botones{grid-column:1/-1;display:flex;gap:12px;flex-wrap:wrap}
 .ag-hoja .ag-cuenta{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:14px}
 .ag-hoja #ag-casados li>*{grid-column:1/-1}
-.ag-hoja .ag-conectar{display:grid;gap:12px}.ag-hoja .ag-conectar a{justify-self:start;justify-content:center;border:1px solid currentColor;border-radius:8px;padding:0 16px;font-size:16px;text-decoration:none}
+.ag-hoja .ag-conectar{display:grid;gap:12px}.ag-hoja .ag-conectar a{justify-self:start;justify-content:center;border:1px solid currentColor;border-radius:8px;padding:0 16px;font-size:var(--t-md);text-decoration:none}
 @media(max-width:760px){.ag-hoja .ag-campos{grid-template-columns:minmax(0,1fr)}.ag-hoja dl>div{flex-wrap:wrap}.ag-hoja .ag-botones form,.ag-hoja .ag-botones button{width:100%}}
 `;
 const opcion = (v, nombre, actual) => `<option value="${esc(v)}"${v === actual ? ' selected' : ''}>${esc(nombre)}</option>`;
@@ -40,7 +40,7 @@ function comparacion(p) {
   return `<dl>${[p.a, p.b].map((o) => fila(`${esc(o.fuente)} · ${fecha(o.fecha)}<br><span class="ag-glosa">${esc(o.medio)} · ${esc(o.concepto)}</span>`, `${pesos(Math.abs(o.centavos))} ${esc(o.moneda)}`)).join('')}</dl>`;
 }
 function formularioCasado(p, op, token = null) {
-  return `<form method="post" action="${token ? RUTAS.anotarGuardar : RUTAS.anotarSimular}">${oculto('op', op)}${oculto('izquierda', p.izquierda)}${oculto('derecha', p.derecha)}${token ? oculto('token', token) : ''}<button class="otra" type="submit">${NOMBRES_CASADO[op]}</button></form>`;
+  return `<form method="post" action="${token ? RUTAS.anotarGuardar : RUTAS.anotarSimular}">${oculto('op', op)}${oculto('izquierda', p.izquierda)}${oculto('derecha', p.derecha)}${token ? oculto('token', token) : ''}<button class="${token ? 'k-boton is-filled' : 'otra'}" type="submit">${NOMBRES_CASADO[op]}</button></form>`;
 }
 
 function resumen(r) {
@@ -59,7 +59,7 @@ export function paginaAnotar(e) {
   const p = e.pedido;
   const r = s.resultado;
   const titulo = r ? (e.simulacion ? (r.op === 'retirar' ? 'Antes de retirarla' : 'Antes de anotar el gasto') : (r.op === 'retirar' ? 'Anotación retirada' : 'Gasto anotado')) : '';
-  const guardar = e.simulacion ? `<form method="post" action="${RUTAS.anotarGuardar}">${Object.entries(p).map(([k, v]) => oculto(k, v)).join('')}${oculto('op', r.op)}${r.op === 'retirar' ? oculto('id', String(r.anotacion.id)) : ''}${oculto('token', e.simulacion.token)}${r.duplicados.length ? '<label class="marcar"><input type="checkbox" name="otra" value="si">Sí, es otra compra</label>' : ''}<button type="submit">${r.op === 'retirar' ? 'Retirar anotación' : 'Anotar gasto provisional'}</button></form>` : '';
+  const guardar = e.simulacion ? `<form method="post" action="${RUTAS.anotarGuardar}">${Object.entries(p).map(([k, v]) => oculto(k, v)).join('')}${oculto('op', r.op)}${r.op === 'retirar' ? oculto('id', String(r.anotacion.id)) : ''}${oculto('token', e.simulacion.token)}${r.duplicados.length ? '<label class="marcar"><input type="checkbox" name="otra" value="si">Sí, es otra compra</label>' : ''}<button class="k-boton is-filled" type="submit">${r.op === 'retirar' ? 'Retirar anotación' : 'Anotar gasto provisional'}</button></form>` : '';
   const av = e.avisos_de_limite;
   const avisos = av ? `<div data-avisos-limite style="border-left:3px solid var(--t-linea);padding:4px 12px"><p><b>Tus límites este mes</b></p>${listaDeAvisos(av)}<a href="${RUTAS.presupuesto}">Ver tu presupuesto →</a></div>` : '';
   const resultado = r ? panel(titulo, '', `${resumen(r)}${avisos}${guardar}`) : '';
@@ -76,7 +76,7 @@ export function paginaAnotar(e) {
     + `<label class="ag-ancho">Con qué pagaste<select name="medio" required>${medios}</select></label>`
     + `${input('concepto', 'Concepto (opcional)', p, 'maxlength="80"', 'ag-ancho')}`
     + `<label>Categoría (opcional)<select name="categoria">${categorias}</select></label>${input('moneda', 'Moneda (código de tres letras)', p, 'pattern="[A-Z]{3}" maxlength="3" required')}</div>`;
-  const form = panel(corrigiendo ? 'Corrige la anotación' : p.linea ? 'Completa lo que falta' : 'Lo que compraste', '', `<form method="post" action="${RUTAS.anotarSimular}">${oculto('op', 'anotar')}${corrigiendo ? oculto('sustituye', p.sustituye) : ''}${p.linea ? oculto('linea', p.linea) : ''}${campos}<p class="ag-glosa">Quien anota queda identificado por su sesión. ${corrigiendo ? 'La corrección sustituye a la anotación anterior, que queda en el historial.' : 'Una compra en efectivo no espera un estado de tarjeta.'}</p><button type="submit">Revisar gasto provisional</button></form>`);
+  const form = panel(corrigiendo ? 'Corrige la anotación' : p.linea ? 'Completa lo que falta' : 'Lo que compraste', '', `<form method="post" action="${RUTAS.anotarSimular}">${oculto('op', 'anotar')}${corrigiendo ? oculto('sustituye', p.sustituye) : ''}${p.linea ? oculto('linea', p.linea) : ''}${campos}<p class="ag-glosa">Quien anota queda identificado por su sesión. ${corrigiendo ? 'La corrección sustituye a la anotación anterior, que queda en el historial.' : 'Una compra en efectivo no espera un estado de tarjeta.'}</p><button class="k-boton is-preview" type="submit">Revisar gasto provisional</button></form>`);
   const linea = panel('Escríbelo en una línea', '', `<form method="post" action="${RUTAS.anotarLinea}"><label>Una línea por gasto<textarea name="texto" rows="3" maxlength="2000" autocomplete="off" placeholder="230 tacos amex ayer" required></textarea></label><p class="ag-glosa">Importe, qué fue y con qué pagaste («efectivo» o el nombre de una tarjeta o cuenta). La fecha es hoy, a menos que digas ayer, antier, un día de la semana o «3 dic». Lo que no se lee completo queda por revisar.</p><button type="submit">Anotar</button></form>`);
   const resultadosLinea = e.linea ? panel('Lo que leí', '', `<ul class="ag-lista">${e.linea.resultados.map((x) => (x.estado === 'anotada'
     ? `<li><span class="ag-que">${esc(x.resumen)}</span><span class="ag-monto">Anotado</span><span class="ag-sub">${esc(x.glosa_estado)}</span><span class="ag-botones"><form method="post" action="${RUTAS.anotarLineaRetirar}">${oculto('id', String(x.id))}<button class="otra" type="submit">Retirar</button></form></span></li>`

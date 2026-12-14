@@ -47,7 +47,8 @@ function formularioDeMarca(x, hoy) {
 }
 
 function filaAntesDespues(nombre, a, d) {
-  return `<tr><td>${esc(nombre)}</td><td class="num">${a}</td><td class="num">${d}</td></tr>`;
+  const cell = (value) => `<td${Number.isInteger(value) ? ' class="num"' : ""}>${cifra(value)}</td>`;
+  return `<tr><td>${esc(nombre)}</td>${cell(a)}${cell(d)}</tr>`;
 }
 
 function bloqueSimulacion(s) {
@@ -56,19 +57,19 @@ function bloqueSimulacion(s) {
   const a = s.antes;
   const d = s.despues;
   const m = s.marca;
-  const tabla = `<div class="tabla"><table><thead><tr><th></th><th>antes</th><th>después</th></tr></thead><tbody>
-${filaAntesDespues("por pagar de esta deuda", cifra(a.por_pagar), cifra(d.por_pagar))}
-${m.entidad === "gasto_fijo" ? "" : filaAntesDespues("lo que se debe (tras pagos)", cifra(a.deuda), cifra(d.deuda))}
-${filaAntesDespues("ya pagado este mes (declarado)", cifra(a.pagado_mes), cifra(d.pagado_mes))}
-${filaAntesDespues("lo que queda del mes", cifra(a.queda_mes), cifra(d.queda_mes))}
-${filaAntesDespues("¿me alcanza?", esc(veredicto(a)), esc(veredicto(d)))}
+  const tabla = `<div class="tabla"><table><thead><tr><th></th><th class="num">antes</th><th class="num">después</th></tr></thead><tbody>
+${filaAntesDespues("por pagar de esta deuda", a.por_pagar, d.por_pagar)}
+${m.entidad === "gasto_fijo" ? "" : filaAntesDespues("lo que se debe (tras pagos)", a.deuda, d.deuda)}
+${filaAntesDespues("ya pagado este mes (declarado)", a.pagado_mes, d.pagado_mes)}
+${filaAntesDespues("lo que queda del mes", a.queda_mes, d.queda_mes)}
+<tr><td>¿me alcanza?</td><td>${esc(veredicto(a))}</td><td>${esc(veredicto(d))}</td></tr>
 </tbody></table></div>`;
   if (s.accion === "retirar") {
     return `<section class="caja"><h2>retirar la marca #${s.id} · ${esc(m.entidad)} ${esc(m.etiqueta)}</h2>
 <p class="meta">pagada el ${esc(m.fecha)} · ${esc(pesos(m.centavos))} · motivo: ${esc(MOTIVO[s.motivo] ?? s.motivo)} · no se borra: queda como historia</p>
 ${tabla}
 <form method="post" action="${RUTAS.pagosRetirarGuardar}">${oculto("id", s.id)}${oculto("motivo", s.motivo)}${oculto("token", s.token)}
-<div class="botones"><button type="submit">✓ retirar la marca</button></div></form></section>`;
+<div class="botones"><button class="k-boton is-filled" type="submit">✓ retirar la marca</button></div></form></section>`;
   }
   const e = s.estado;
   return `<section class="caja"><h2>simulación · ${esc(m.entidad)} ${esc(m.etiqueta)}</h2>
@@ -76,7 +77,7 @@ ${tabla}
 quedaría <b>${esc(CARA[e?.estado] ?? e?.estado ?? "?")}</b>${e?.por ? ` (${esc(e.por)})` : ""} — ${esc(e?.glosa ?? "")}${e?.efecto_glosa ? `<br>${esc(e.efecto_glosa)}` : ""}</div>
 ${tabla}
 <form method="post" action="${RUTAS.pagosGuardar}">${oculto("entidad", m.entidad)}${oculto("etiqueta", m.etiqueta)}${oculto("tipo", m.tipo)}${oculto("fecha", m.fecha)}${m.tipo === "otro" ? oculto("monto", (m.centavos / 100).toFixed(2)) : ""}${oculto("token", s.token)}
-<div class="botones"><button type="submit">✓ marcar como pagado</button></div></form></section>`;
+<div class="botones"><button class="k-boton is-filled" type="submit">✓ marcar como pagado</button></div></form></section>`;
 }
 
 function listaDeMarcas(marcas) {

@@ -52,7 +52,7 @@ sin comercios ni movimientos; `gasto-telefono.mjs` compone `explorarGasto({conCo
 `comercioDe` (0328 intacto). Exige sesión y `ctx.leerGasto` (sin él, `ruta-inexistente`); sin JavaScript.
 Por qué: el detalle queda en la Mac. → `gasto-telefono{,-disco,-pantalla}.mjs`, `gasto-telefono.test.mjs`.
 **La portada es `paginaTableroTelefono`** (`pagos-app.mjs`): `?nivel=` sólo relee; pagos vive en `/pagos`; cobertura antes de cifras. → recibo 0362 (archivo privado) (D2=a; alto aprobado, b).
-**`CSS_PUERTA_DISENO` gana especificidad al kit/tablero** para mantener ≥13 px, porque se compone ANTES que ellos. → recibo 0362 (archivo privado).
+**The shared kit and dashboard enforce the same 13 px minimum in both layouts.** At narrow widths keep row amounts at 1rem, including inside disclosures. → `docs/design-language.md`.
 
 ## El DÍA DE PAGO de préstamo y gasto fijo (D4 de `SPEC-tablero§14-H`, E6 del asesor)
 `dia_pago` (migración 0040, nullable, 1..31) entra por `set-prestamo`/`set-gasto-fijo --dia-pago`;
@@ -118,10 +118,10 @@ Mac; al teléfono van sólo los AVISOS de las categorías con límite propio cer
 para que sin límites la página no cambie ni un byte, y con el glifo, la palabra y el orden de
 `avisos-de-limite.mjs`, los mismos de la Mac (recibo 0444). **Pulido visible (recibo 0449).** En el teléfono lo secundario llega PLEGADO con `plegableTel` / `bloquePlegable`
 (`<details>`, sin JS; a lo ancho `::details-content` los abre solos): la primera pantalla dice lo libre del día, el
-próximo pago y a lo sumo un aviso, y `medir-app-local.sh` falla si el tablero pasa de 2532 px a 360. **Toda gráfica SVG se
-dibuja DOS veces** (`g-ancho` y `g-angosto`, `conVersionAngosta` en `graficas.mjs`; el CSS elige una a ≤ 760 px) para que su
-letra rinda ≥ 11 px: la página que las lleve necesita `CSS_GRAFICAS`, y una prueba que cuente elementos de la figura cuenta
-x2. Un conteo en CERO no es una alerta; un `?` dice POR QUÉ en palabras. Las clases del tablero
+próximo pago y a lo sumo un aviso, y `medir-app-local.sh` falla si el tablero pasa de 2532 px a 360. **Each SVG chart has two drawings**
+(`g-ancho` and `g-angosto`, produced by `conVersionAngosta` in `graficas.mjs`). Include `CSS_GRAFICAS`:
+it chooses by container width to keep labels at least 13 px even inside a desktop column. Tests counting
+samples across the HTML see both drawings. Un conteo en CERO no es una alerta; un `?` dice POR QUÉ en palabras. Las clases del tablero
 viven bajo `.tablero` y aun así chocan con las globales (`.bloque`, `.num` de la puerta): medí en las
 DOS superficies. **Las metas (M3) son `progresoDeHorizonte` tal cual** (el veredicto no se
 redecide); la línea del choque (D5) sale si y sólo si una meta activa pide aporte antes del mes

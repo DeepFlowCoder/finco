@@ -10,7 +10,7 @@ const CSS_HISTORIAL = `
 .his-lista{list-style:none;padding:0;margin:0}
 .his-lista>li{display:grid;grid-template-columns:160px minmax(0,1fr);gap:6px 20px;padding:16px 0;border-top:1px solid var(--t-linea)}
 .his-lista>li:first-child{border-top:0}
-.his-cuando{font-family:var(--t-mono);font-size:13px;color:var(--t-suave)}
+.his-cuando{font-family:var(--t-cifra);font-weight:600;font-size:var(--t-xs);color:var(--t-suave);font-variant-numeric:tabular-nums}
 .his-dato{display:flex;flex-direction:column;gap:6px;min-width:0}
 .his-dato strong{font-size:15px;font-weight:600}
 .his-meta,.his-nota{font-size:13px;color:var(--t-suave);line-height:1.5}

@@ -32,7 +32,7 @@ function botonQuitar(e, r) {
   if (q?.ok && q.n === r.n) {
     return `<div class="sim">Quitar la regla #${r.n}: sus movimientos vuelven a lo que digan tus otras reglas y la ${esc(nombreDeOrigen({ origen: "taxonomia" }))}; las de abajo suben un número.</div>
 <form method="post" action="${RUTAS.reglasQuitarGuardar}">${oculto("n", String(r.n))}${oculto("token", q.token)}
-<div class="botones"><button type="submit">Sí, quitar la regla #${r.n}</button></div>
+<div class="botones"><button class="k-boton is-filled" type="submit">Sí, quitar la regla #${r.n}</button></div>
 </form>`;
   }
   return `<form method="post" action="${RUTAS.reglasQuitarSimular}">${oculto("n", String(r.n))}
@@ -77,7 +77,7 @@ ${selectorDeCarpetas(e.carpetas, t)}
 <label>Nota (sin cifras)<input name="nota" autocomplete="off" value="${valor(t, "nota")}"></label>
 </div>
 </details>
-<div class="botones"><button type="submit">Simular la regla</button></div>
+<div class="botones"><button class="k-boton is-preview" type="submit">Simular la regla</button></div>
 </form>
 <p class="cat-nota">Recompone tu libro con la regla, detrás de las que ya tienes, antes de escribir nada.</p>`);
 }
@@ -106,19 +106,19 @@ ${m.capturadas === 0 ? `<div class="marca-hueco"><span class="clase">⚠ no capt
   return panel("Antes de guardar", "simulado", `<p>Regla <b>#${s.numero}</b> → ${categoria(s.entrada.categoria)} · ${esc(nombreDeLado(s.entrada.lado))}</p>
 ${medida}
 <form method="post" action="${RUTAS.reglasGuardar}">${entradaOculta(s.entrada)}${oculto("token", s.token)}
-<div class="botones"><button type="submit">Guardar la regla</button></div>
+<div class="botones"><button class="k-boton is-filled" type="submit">Guardar la regla</button></div>
 </form>
 <p class="cat-nota">El botón está atado a esta regla y a tu libro de ahora: si cambian, se niega y no escribe nada.</p>`);
 }
 
 export function paginaReglas(e) {
-  const otras = `<p class="cat-nota">La vivienda por total mensual es otra regla, con su propia pantalla: <a href="${RUTAS.vivienda}">${e.vivienda.declarada ? "Ver la de vivienda →" : "Declarar la de vivienda →"}</a></p>
+  const otras = `<p class="cat-nota">La vivienda por total mensual es otra regla, con su propia pantalla: <a class="k-action" href="${RUTAS.vivienda}">${e.vivienda.declarada ? "Ver la de vivienda →" : "Declarar la de vivienda →"}</a></p>
 <p class="cat-nota">Tus cuentas propias y tu nombre se declaran en el <a href="${RUTAS.registro}#mantenimiento">final de Tu registro</a>.</p>`;
   const cuerpo = `<div class="cat-hoja">
 <div class="grid con-sim"><div class="cat-col">${listaDeReglas(e)}
 ${formularioDeRegla(e)}
 ${otras}</div><div class="cat-col derecha">${panelDeRegla(e)}</div></div>
-<p class="cat-nota">Lo que guardas aquí queda en tus reglas; llega al tablero cuando lo apliques al libro: <a href="${RUTAS.aplicar}">Aplicar al libro →</a></p>
+<p class="cat-nota">Lo que guardas aquí queda en tus reglas; llega al tablero cuando lo apliques al libro: <a class="k-action" href="${RUTAS.aplicar}">Aplicar al libro →</a></p>
 </div>`;
   return pagina({
     titulo: "finco · reglas",

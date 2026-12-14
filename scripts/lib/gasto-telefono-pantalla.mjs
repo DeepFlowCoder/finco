@@ -27,19 +27,19 @@ const CSS = `
 .gt-habito p{margin:0 0 8px;font-size:16px;line-height:1.45}
 .gt-habito .ver{display:inline-flex;align-items:center;min-height:44px;font-size:14px;font-weight:600}
 .gt-sec{border-top:1px solid var(--linea);padding:16px 0 8px;min-width:0}
-.gt-sec>h2{font-size:1.15rem;margin:0 0 8px}
-.gt-nota{font-size:.92rem;color:var(--suave);margin:0 0 10px}
-.gt-grande{font-size:2rem;font-weight:700;font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums;margin:2px 0}
+.gt-sec>h2{margin:0 0 8px}
+.gt-nota{font-size:var(--t-md);color:var(--suave);margin:0 0 10px}
+.gt-grande{font-size:var(--t-2xl);font-weight:600;font-family:var(--t-display);font-variant-numeric:tabular-nums;margin:2px 0}
 .gt-barras{list-style:none;margin:0;padding:0}
-.gt-barras li{display:grid;grid-template-columns:minmax(9ch,11ch) minmax(0,1fr) minmax(7ch,auto);gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--linea);font-size:.92rem}
+.gt-barras li{display:grid;grid-template-columns:minmax(9ch,11ch) minmax(0,1fr) minmax(7ch,auto);gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--linea);font-size:var(--t-md)}
 .gt-bp{position:relative;height:18px;border-radius:4px;background:var(--papel);overflow:hidden}
 .gt-bp i{position:absolute;inset:0 auto 0 0;border-radius:4px}
-.gt-bv{text-align:right;font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums;font-size:.88rem}
+.gt-bv{text-align:right;font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums;font-size:var(--t-sm)}
 .gt-bv small{display:block;font-size:13px;color:var(--suave)}
 .gt-bancos{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .gt-banco{border:1px solid var(--linea);border-radius:12px;padding:12px 14px;min-width:0;background:var(--caja)}
-.gt-banco h3{margin:0 0 2px;font-size:.95rem}
-.gt-banco .tot{font-family:ui-monospace,monospace;font-size:1.2rem;font-weight:700;margin:2px 0 6px}
+.gt-banco h3{margin:0 0 2px;font-size:var(--t-md)}
+.gt-banco .tot{font-family:var(--t-cifra);font-variant-numeric:tabular-nums;font-size:var(--t-lg);font-weight:600;margin:2px 0 6px}
 .gt-banco .barra{height:8px;border-radius:4px;background:var(--papel);overflow:hidden;margin:0 0 8px}
 .gt-banco .barra i{display:block;height:100%;background:var(--acento)}
 .gt-banco ul{list-style:none;margin:0;padding:0;font-size:13px}
@@ -47,10 +47,10 @@ const CSS = `
 .gt-calor{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .gt-calor table{border-collapse:separate;border-spacing:3px;font-size:13px}
 .gt-calor th{font-weight:600;color:var(--suave);padding:2px 6px;text-align:left;white-space:nowrap}
-.gt-calor td{width:52px;height:44px;border-radius:6px;text-align:center;vertical-align:middle;font-family:ui-monospace,monospace;font-size:13px}
+.gt-calor td{width:52px;height:44px;border-radius:6px;text-align:center;vertical-align:middle;font-family:var(--t-cifra);font-variant-numeric:tabular-nums;font-weight:600;font-size:var(--t-xs)}
 .gt-calor td small{display:block;font-size:13px;line-height:1.4}
 .gt-calor td.hueco{background:transparent;border:1px dashed var(--linea)}
-.gt-vacio{border:1px dashed var(--linea);border-radius:10px;padding:12px 14px;color:var(--suave);font-size:.92rem}
+.gt-vacio{border:1px dashed var(--linea);border-radius:10px;padding:12px 14px;color:var(--suave);font-size:var(--t-md)}
 `;
 
 const pesosM = (montos, c) => (montos ? esc(pesos(c)) : MASCARA);

@@ -40,7 +40,7 @@ function cajaDeLaRegla(e) {
   if (q?.ok) {
     quitar = `<div class="sim">Quitarla deja la vivienda como antes de declararla: deciden tus reglas por importe y la ${esc(nombreDeOrigen({ origen: "taxonomia" }))}.</div>
 <form method="post" action="${RUTAS.viviendaQuitarGuardar}">${oculto("token", q.token)}
-<div class="botones"><button type="submit">Sí, quitar la regla</button></div>
+<div class="botones"><button class="k-boton is-filled" type="submit">Sí, quitar la regla</button></div>
 </form>`;
   }
   return panel("La regla del total mensual", "la que hay", `<p>${lineaDeRegla(r)}</p>
@@ -67,7 +67,7 @@ ${selectorDeCarpetas(e.carpetas, t)}
 <label>Nota (sin cifras)<input name="nota" autocomplete="off" value="${valor(t, "nota")}"></label>
 </div>
 </details>
-<div class="botones"><button type="submit">Simular la regla</button></div>
+<div class="botones"><button class="k-boton is-preview" type="submit">Simular la regla</button></div>
 </form>
 <p class="cat-nota">Recompone tu libro con la regla y te dice qué cambiaría, antes de escribir nada.</p>`);
 }
@@ -98,7 +98,7 @@ ${m.ambiguos ? `<p class="cat-nota">Un mes ambiguo se resuelve después, eligien
   return panel("Antes de guardar", "simulado", `<p>${s.reemplaza ? "<b>Reemplaza</b> la regla que hay: " : ""}${lineaDeRegla(s.declaracion)}</p>
 ${medida}
 <form method="post" action="${RUTAS.viviendaDeclararGuardar}">${entradaOculta(s.entrada)}${oculto("token", s.token)}
-<div class="botones"><button type="submit">Guardar la regla</button></div>
+<div class="botones"><button class="k-boton is-filled" type="submit">Guardar la regla</button></div>
 </form>
 <p class="cat-nota">El botón está atado a esta regla y a tu libro de ahora: si cambian, se niega y no escribe nada.</p>`);
 }
@@ -124,7 +124,7 @@ ${listaDeFilas(e.candidatas, { extra: (f) => `<label class="marcar"><input type=
   if (s?.ok) {
     efecto = `<div class="sim">${esc(s.linea)}</div>
 <form method="post" action="${RUTAS.viviendaGuardar}">${oculto("mes", e.mes)}${oculto("linea_hash", s.linea_hash)}${oculto("token", s.token)}
-<div class="botones"><button type="submit">Guardar: ésta es la de vivienda</button></div>
+<div class="botones"><button class="k-boton is-filled" type="submit">Guardar: ésta es la de vivienda</button></div>
 </form>`;
   }
   return mesa(panel("Transferencias candidatas", `${e.mes} · las que forman una combinación válida`, candidatas), panel("Antes de guardar", s?.ok ? "simulado" : "", efecto), " fija");
@@ -138,7 +138,7 @@ export function paginaVivienda(e) {
     ? `${mesa(`${cajaDeLaRegla(e)}
 ${mesesAmbiguos(e)}
 ${formularioDeDeclarar(e)}`, panelDeDeclarar(e))}
-<p class="cat-nota">Lo que guardas aquí queda en tus reglas; llega al tablero cuando lo apliques al libro: <a href="${RUTAS.aplicar}">Aplicar al libro →</a></p>`
+<p class="cat-nota">Lo que guardas aquí queda en tus reglas; llega al tablero cuando lo apliques al libro: <a class="k-action" href="${RUTAS.aplicar}">Aplicar al libro →</a></p>`
     : paginaDelMes(e);
   return pagina({
     titulo: "finco · vivienda",

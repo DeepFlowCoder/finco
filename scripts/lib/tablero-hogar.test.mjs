@@ -138,8 +138,8 @@ test("1 · HOY: rango diario ±15 %, quincena contra su tope con estado, sobra C
 
     const html = h.pedir().cuerpo;
     const s = texto(seccion(html, "hoy"));
-    assert.match(s, /Lo libre de la quincenaYa no hay libre, en los 4 día\(s\) que quedan/);
-    assert.match(s, /PROVISIONAL ?3 fila\(s\) provisionales \(export de actividad o gasto anotado\)/, "lo provisional se sigue diciendo, en el plegable");
+    assert.match(s, /Lo libre de la quincenaYa no hay libre, en los 4 días que quedan/);
+    assert.match(s, /PROVISIONAL ?3 filas provisionales \(export de actividad o gasto anotado\)/, "lo provisional se sigue diciendo, en el plegable");
     assert.match(s, new RegExp(veredictoDeLoLibre(x.quincena.estado, "esta quincena"), "i"));
     assert.match(s, /A deudas al mes en el plan calculado/);
     assert.match(s, /Para pagar deudas este mes: \$[\d,]+(\.\d\d)? calculado — la misma cifra de «ya lo pagué»/);
@@ -466,7 +466,7 @@ test("6 · EL GASTO LIBRE DEL MES acumulado contra el tope con banda ±15 %, rot
     const s = seccion(h.pedir().cuerpo, "t-mes");
     assert.match(texto(s), /Gasto libre de octubre/);
     assert.match(texto(s), /banda ±15 %/);
-    assert.match(texto(s), /PROVISIONAL · 3 fila\(s\) provisionales \(export de actividad o gasto anotado\)/);
+    assert.match(texto(s), /PROVISIONAL · 3 filas provisionales \(export de actividad o gasto anotado\)/);
     assert.match(s, /<svg/);
     // LOS RÓTULOS DIRECTOS del diseño (PR 4): «hoy · $X» con su punto y «tope <nivel> $Y» al final de
     // la línea del tope — SIN leyenda y SIN título repetido dentro de la gráfica. Las cifras son las
@@ -565,7 +565,7 @@ test("DISEÑO: la cabecera (recibos 0357 y 0449) — ceja → «Tablero del hoga
     assert.deepEqual([...atajos.matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1]), ["Ya lo pagué", "Anotar gasto", "Tu semana"], "los actos de cada día, a un toque");
     assert.equal((p.match(/<h1>/g) ?? []).length, 1, "un solo h1");
     assert.ok(!p.includes('class="cab"') && (p.match(/Hogar · octubre 2026/g) ?? []).length === 1, "la ceja va UNA vez, arriba");
-    assert.match(CSS_KIT, /\.k-atajos a\{[^}]*min-height:44px/, "cada atajo se toca con el pulgar");
+    assert.match(CSS_KIT, /\.k-atajos a\{[^}]*min-height:var\(--ctl\)/, "cada atajo se toca con el pulgar");
     assert.match(CSS_KIT, /@media \(max-width:760px\)\{\.k-cabeza\{flex-direction:column/);
   } finally { h.fin(); }
 });
@@ -634,7 +634,7 @@ test("6b · la pantalla: juez con SU palabra, 4 categorías + sin categoría a l
     assert.match(s, /<summary>Lo que no se recorta: necesario y deuda<\/summary>/);
     assert.match(tx, /Sin categoría\s*cuenta 50 % como libre \(por defecto\) · nunca se reparte/);
     assert.match(tx, /Sin categoría: 3 % del gasto del mes · 3\.5 % en la ventana\. Lo gastado por categoría es un piso/);
-    assert.match(tx, /PROVISIONAL · 5 fila\(s\) provisionales \(export de actividad o gasto anotado\)/);
+    assert.match(tx, /PROVISIONAL · 5 filas provisionales \(export de actividad o gasto anotado\)/);
     assert.match(tx, /Viajes\s*recortable/);
     assert.match(tx, /Suscripciones\s*mixto · 50 % necesario/);
     // LA FORMA DE BARRAS del mockup de Presupuesto (PR 4): «$gastado de $referencia», la raya de la
@@ -968,7 +968,7 @@ test("DISEÑO: metas que no se leyeron son un HUECO con su razón (no el vacío 
   } finally { h.fin(); }
 });
 
-test("DISEÑO: la tarjeta de nivel ELEGIDA se resalta (borde e interior `acento`) y sigue al `?nivel=`; las otras no", async () => {
+test("FC-086: only the chosen level follows ?nivel= with a two-pixel accent border and no shadow", async () => {
   const h = await hogar();
   try {
     for (const elegido of ["conservador", "moderado", "agresivo"]) {
@@ -976,39 +976,33 @@ test("DISEÑO: la tarjeta de nivel ELEGIDA se resalta (borde e interior `acento`
       const tarjetas = [...s.matchAll(/<a class="lv( on)?" href="([^"]+)"( aria-current="true")?>/g)].map((m) => [m[2], Boolean(m[1]), Boolean(m[3])]);
       assert.deepEqual(tarjetas, ["conservador", "moderado", "agresivo"].map((n) => [hrefNivel(n), n === elegido, n === elegido]), elegido);
     }
-    assert.match(CSS_TABLERO, /\.tablero \.lv\.on\{border-color:var\(--t-acento\);box-shadow:inset 0 0 0 1px var\(--t-acento\)\}/);
+    const selected = CSS_TABLERO.match(/\.tablero \.lv\.on\{([^}]+)\}/)[1];
+    assert.match(selected, /border:2px solid var\(--t-acento\)/);
+    assert.doesNotMatch(selected, /box-shadow:/);
   } finally { h.fin(); }
 });
 
 test("DISEÑO a lo angosto: toda cifra mide al menos 16 px y lo tocable al menos 44 px (la promesa del CSS; el navegador la mide en medir-tablero-hogar.sh)", () => {
   const angosto = CSS_TABLERO.match(/@media \(max-width:760px\)\{([^]*?)\}\s*$/)[1];
-  assert.match(angosto, /\.tablero \.num,\.tablero \.monto \.num,\.tablero \.lv \.i \.num,\.tablero \.chip b\{font-size:16px\}/);
+  assert.match(angosto, /\.tablero \.num,\.tablero \.monto \.num,\.tablero \.lv \.i \.num,\.tablero \.chip b\{font-size:1rem\}/);
   assert.match(CSS_TABLERO, /\.tablero \.grande \.num\{[^}]*font-size:inherit/, "el rango grande no hereda el 16 px de la `.num` de la página que lo hospeda");
   assert.match(CSS_TABLERO, /\.tablero \.grande \.num\{[^}]*font-size:inherit/, "el rango grande no toma el 16 px de la `.num` de la página que lo hospeda (la puerta del teléfono)");
-  assert.match(CSS_KIT, /\.k-selector a\{[^}]*min-height:44px/, "el selector es del kit (recibo 0357)");
-  assert.match(CSS_TABLERO, /\.tablero \.de-donde summary\{min-height:44px/);
+  assert.match(CSS_KIT, /\.k-selector a\{[^}]*min-height:var\(--ctl\)/, "el selector es del kit (recibo 0357)");
+  assert.match(CSS_TABLERO, /\.tablero \.de-donde summary\{min-height:var\(--ctl\)/);
 });
 
-test("DISEÑO del TELÉFONO (D-6, recibo 0317): toda letra de menos de 13 px de la Mac mide 13 px bajo `.compacto`, y las tintas de estado se oscurecen sólo ahí", () => {
-  const [mac, angosto] = CSS_TABLERO.split(/(?=@media \(max-width:760px\))/);
-  const reglas = [...mac.matchAll(/^([^{}@\n]+)\{([^}]*)\}/gm)].map(([, sel, cuerpo]) => ({ sel: sel.split(","), cuerpo }));
-  const delTelefono = reglas.filter((r) => r.sel.every((s) => s.startsWith(".tablero:where(.compacto) ")));
-  const chicas = reglas.filter((r) => !delTelefono.includes(r)).flatMap((r) => {
-    const px = r.cuerpo.match(/(?:^|;)font-size:(\d+(?:\.\d+)?)px/);
-    return px && Number(px[1]) < 13 ? r.sel : [];
-  });
-  assert.ok(chicas.includes(".tablero .glosa") && chicas.includes(".tablero .ceja"), "la Mac sigue en el diseño aprobado (glosa 12 px, ceja 11 px)");
-  const a13 = new Set(delTelefono.filter((r) => /^font-size:13px$/.test(r.cuerpo)).flatMap((r) => r.sel));
-  for (const s of chicas) assert.ok(a13.has(s.replace(/^\.tablero /, ".tablero:where(.compacto) ")), `${s} no sube a 13 px en el teléfono`);
-  for (const sel of [".etq.calc", ".etq.prov", ".etq.falta", ".mas", ".pill.cerca", ".nd"]) {
-    assert.ok(delTelefono.some((r) => r.sel.includes(`.tablero:where(.compacto) ${sel}`) && /^color:color-mix\(in srgb,var\(--t-[a-z]+\) \d+%,var\(--t-tinta\)\)$/.test(r.cuerpo)), `${sel} lleva su tinta del teléfono`);
+test("FC-086 supersedes the phone-only floor: dashboard captions and state inks are legible on both surfaces", () => {
+  for (const selector of [".glosa", ".ceja"]) {
+    const rule = CSS_TABLERO.split(`.tablero ${selector}{`)[1].split("}")[0];
+    assert.ok(rule.includes("font-size:var(--t-xs)"), selector);
   }
-  // La pastilla `bien` ya no lleva la palabra en `bien` (4.37:1, regla de §3.5 del informe, recibo
-  // 0359): la palabra va en tinta y el estado lo da el punto y el fondo — en la Mac y en el teléfono.
+  for (const [selector, ink] of [[".etq.calc", "acento"], [".etq.prov", "ojo"], [".etq.falta", "ojo"], [".mas", "bien"], [".pill.cerca", "ojo"], [".nd", "ojo"]]) {
+    const rule = CSS_TABLERO.split(`.tablero ${selector}`).find((part, i) => i && /^[,{]/.test(part));
+    assert.ok(rule.split("}")[0].includes(`color:var(--t-${ink}-texto)`), selector);
+  }
   assert.match(CSS_TABLERO, /\.tablero \.pill\.dentro\{color:var\(--t-tinta\)/);
   assert.match(CSS_TABLERO, /\.tablero \.pill\.dentro \.pto\{background:var\(--t-bien\)\}/);
-  assert.ok(mac.indexOf(".tablero:where(.compacto)") > mac.lastIndexOf(".tablero .apunte.costo"), "va DESPUÉS de las reglas de la Mac (misma especificidad: gana por orden)");
-  assert.match(angosto, /\.tablero \.lv \.i \.num[^{]*\{font-size:16px\}/, "y ANTES del 16 px de las cifras a lo angosto, que la letra del teléfono no pisa");
+  assert.doesNotMatch(CSS_TABLERO, /font-size:(?:[0-9]|1[012])px/);
 });
 
 // ── la página entera: montos, privacidad, sin JavaScript ────────────────────────────────────

@@ -30,9 +30,10 @@ const atajosDelDia = (remoto) => `<nav class="k-atajos" aria-label="Lo de cada d
 const fuenteDe = (f) => (f === "declarado" ? "declarado" : "por defecto");
 const nivelDe = (n) => `${n.nombre ?? "—"}${Number.isInteger(n.pct) ? ` (${n.pct} %)` : ""} · ${fuenteDe(n.fuente)}`;
 // Se LEE, no se paga: redonda como toda cifra del tablero (D1 = a, recibo 0358).
-const sobra = (c) => (Number.isInteger(c.centavos) ? pesosRedondos(c.centavos) : "— falta dato");
-const libre = (l) => (l.mes ? mesCorto(l.mes) : "— falta dato");
-const fila = (nombre, a, d) => `<tr><td>${esc(nombre)}</td><td>${esc(a)}</td><td>${esc(d)}</td></tr>`;
+const sobra = (c) => (Number.isInteger(c.centavos) ? pesosRedondos(c.centavos) : null);
+const libre = (l) => (l.mes ? mesCorto(l.mes) : null);
+const cell = (value) => value == null ? "<td>— falta dato</td>" : `<td class="num">${esc(value)}</td>`;
+const fila = (nombre, a, d) => `<tr><td>${esc(nombre)}</td>${cell(a)}${cell(d)}</tr>`;
 
 /** El acuse de un nivel fijado, en «tú» (lo arma el despacho con lo que el hijo guardó). */
 export function textoDeNivel(acuse) {
@@ -51,14 +52,14 @@ ${s.huecos.filter((h) => h.clase !== "nivel-rechazado").map(bloqueHueco).join("\
   const d = s.despues;
   return `<section class="caja" data-nivel="simulado"><h2>Antes de guardar · simulado</h2>
 <p class="sim">Fijarías <b>${esc(s.nivel)}</b> (${esc(s.pct)} %) como tu nivel, desde ${esc(mesCorto(s.desde))}. El tablero lo usará cada vez que lo abras.</p>
-<div class="tabla"><table><thead><tr><th></th><th>antes</th><th>después</th></tr></thead><tbody>
-${fila("Tu nivel", nivelDe(a.nivel), nivelDe(d.nivel))}
+<div class="tabla"><table><thead><tr><th></th><th class="num">antes</th><th class="num">después</th></tr></thead><tbody>
+<tr><td>Tu nivel</td><td>${esc(nivelDe(a.nivel))}</td><td>${esc(nivelDe(d.nivel))}</td></tr>
 ${fila(nombreDeCifra("sobra-tras-mensualidades", { mayuscula: true }), sobra(a.a_deuda), sobra(d.a_deuda))}
 ${fila("Libre de deudas", libre(a.libre_en), libre(d.libre_en))}
 </tbody></table></div>
 <form method="post" action="${RUTAS.nivelGuardar}">${oculto("nivel", s.nivel)}${oculto("token", s.token)}
-<div class="botones"><button type="submit">Guardar ${esc(s.nivel)} como mi nivel</button></div></form>
-<p class="meta"><a href="${RUTAS.tablero}">No guardar</a> · el botón está atado a lo que ves: si tu libro cambia antes de que lo toques, no guarda nada y te lo dice.</p>
+<div class="botones"><button class="k-boton is-filled" type="submit">Guardar ${esc(s.nivel)} como mi nivel</button></div></form>
+<p class="meta"><a class="k-action" href="${RUTAS.tablero}">No guardar</a> · el botón está atado a lo que ves: si tu libro cambia antes de que lo toques, no guarda nada y te lo dice.</p>
 </section>`;
 }
 

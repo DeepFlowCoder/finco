@@ -15,7 +15,7 @@
 // el selector DEBAJO de cada descripción (a 360 px nada se recorre de lado) | «Antes de guardar», que
 // siempre está, fijo desde 900 px y primero por debajo de eso— en paneles del kit.
 
-import { esc, panel } from "../../pagina-local.mjs";
+import { esc, panel, plural } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";
 import { pagina, listaDeFilas, bloqueHueco, oculto, categoria, filtro, nombreDeCategoria, CSS_CATEGORIZAR } from "./marco.mjs";
 
@@ -62,7 +62,7 @@ function ventanaDeBoda(e) {
 </form>`);
 }
 
-const APLICAR = `<p class="cat-nota">Las correcciones quedan en tu archivo de correcciones; llegan al tablero cuando las aplicas al libro: <a href="${RUTAS.aplicar}">Aplicar al libro →</a></p>`;
+const APLICAR = `<p class="cat-nota">Las correcciones quedan en tu archivo de correcciones; llegan al tablero cuando las aplicas al libro: <a class="k-action" href="${RUTAS.aplicar}">Aplicar al libro →</a></p>`;
 
 /** «Antes de guardar»: vacío, negado, o el efecto con su ÚNICO botón de guardar. */
 function antesDeGuardar(e) {
@@ -81,7 +81,7 @@ ${APLICAR}`);
     : "";
   const guardar = s.aceptadas > 0
     ? `<form method="post" action="${RUTAS.colaGuardar}">${camposDeCola(e)}${s.respuestas.map((r) => oculto(marcar ? `s.${r.linea_hash}` : `r.${r.linea_hash}`, marcar ? "1" : r.categoria)).join("")}${oculto("token", s.token)}
-<div class="botones"><button type="submit">Guardar ${cuantos(s.aceptadas, "corrección", "correcciones")}</button></div>
+<div class="botones"><button class="k-boton is-filled" type="submit">Guardar ${cuantos(s.aceptadas, "corrección", "correcciones")}</button></div>
 </form>
 <p class="cat-nota">El botón está atado a estas respuestas y a tu libro de ahora: si cambian, se niega y no escribe nada.</p>`
     : `<p class="cat-nota">Ninguna respuesta entra: no hay nada que guardar.</p>`;
@@ -96,12 +96,12 @@ export function paginaCola(e) {
   const marcar = e.modo === "marcar";
   const pregunta = e.filas.length
     ? panel(`${cuantos(e.filas.length, "movimiento", "movimientos")} por revisar`, `las de mayor peso primero · ${marcar ? `marca las que son ${nombreDeCategoria(e.destino)}` : "elige sólo las que quieras corregir"}`, `<form method="post" action="${RUTAS.colaSimular}">${camposDeCola(e)}
-<p class="cat-nota">${e.filas.length} de ${e.total} fila(s) de «${filtro(e.objetivo)}». Las que no toques quedan como están.</p>
+<p class="cat-nota">${e.filas.length} de ${e.total} ${plural(e.total, "fila", "filas")} de «${filtro(e.objetivo)}». Las que no toques quedan como están.</p>
 ${listaDeFilas(e.filas, { extra: (f) => (marcar ? casilla(e, f) : selector(e, f)) })}
-<div class="botones"><button type="submit">Simular estas respuestas</button></div>
+<div class="botones"><button class="k-boton is-preview" type="submit">Simular estas respuestas</button></div>
 </form>`)
     : panel("Nada por revisar", "", `<div class="vacio"><b>No hay filas de «${filtro(e.objetivo)}» en esta cola${marcar ? " (en esa ventana)" : ""}.</b></div>`);
-  const aviso = e.cola === "pendientes" ? `<p class="cat-nota">Cargos de cuentas y tarjetas, de todos los periodos cargados. La actividad provisional espera su estado de cuenta. Si no sabes si fue gasto o un traspaso, déjalo sin cambio: no se oculta del historial.</p><p class="cat-nota"><a href="${RUTAS.gasto}">Volver a Tu gasto →</a>. Al guardar, Tu gasto lee la categoría actual; aplicar al libro actualiza otras consultas.</p>` : "";
+  const aviso = e.cola === "pendientes" ? `<p class="cat-nota">Cargos de cuentas y tarjetas, de todos los periodos cargados. La actividad provisional espera su estado de cuenta. Si no sabes si fue gasto o un traspaso, déjalo sin cambio: no se oculta del historial.</p><p class="cat-nota"><a class="k-action" href="${RUTAS.gasto}">Volver a Tu gasto →</a>. Al guardar, Tu gasto lee la categoría actual; aplicar al libro actualiza otras consultas.</p>` : "";
   // LA MESA: la lista a la izquierda y «Antes de guardar» a la derecha, fijo desde 900 px; por
   // debajo, una columna con el efecto PRIMERO (`.con-sim`), que es donde se vuelve a mirar tras simular.
   const cuerpo = `<div class="cat-hoja">

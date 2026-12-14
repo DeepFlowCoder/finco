@@ -40,18 +40,21 @@ test("§IDENTIDAD-1 · la app declara en :root EXACTAMENTE los tokens del tabler
   for (const [viejo, token] of [["papel", "t-bg"], ["caja", "t-sup"], ["tinta", "t-tinta"], ["suave", "t-suave"], ["linea", "t-linea"], ["acento", "t-acento"], ["alarma", "t-mal"]]) {
     assert.match(CSS_APP_LOCAL, new RegExp(`--${viejo}:var\\(--${token}\\)`), `--${viejo} no es alias de --${token}`);
   }
-  // Las tres familias del sistema, en el cuerpo y en los títulos.
+  // FC-086: figures and dates share the reading face, not the stack reserved for code.
   assert.match(CSS_APP_LOCAL, /body\{font-family:var\(--t-cuerpo\)/);
   assert.match(CSS_APP_LOCAL, /h1\{font-family:var\(--t-display\)/);
-  assert.match(CSS_APP_LOCAL, /td\.num,\.conteo\{font-family:var\(--t-mono\)/);
-  // La fecha, la hora y el importe de una fila viven en la LISTA (recibo 0369; ya no hay tabla de filas).
-  assert.match(CSS_APP_LOCAL, /\.m-cuando\{font-family:var\(--t-mono\)/);
-  assert.match(CSS_APP_LOCAL, /\.m-monto\{font-family:var\(--t-mono\)/);
-  // Paneles de 14 px sin sombra; hueco punteado `ojo`; acuse con borde `bien`; secundario con borde.
-  assert.match(CSS_APP_LOCAL, /\.caja\{[^}]*border-radius:14px;[^}]*box-shadow:none/);
+  assert.match(CSS_APP_LOCAL, /--t-cifra:var\(--t-cuerpo\)/);
+  assert.match(CSS_APP_LOCAL, /code\{font-family:var\(--t-mono\)/);
+  for (const selector of ["td.num,.conteo", ".m-cuando", ".m-monto"]) {
+    const rule = CSS_APP_LOCAL.split(`${selector}{`)[1].split("}")[0];
+    assert.match(rule, /font-family:var\(--t-cifra\)/, selector);
+    assert.match(rule, /font-weight:600/, selector);
+    assert.match(rule, /font-variant-numeric:tabular-nums/, selector);
+  }
+  assert.match(CSS_APP_LOCAL, /\.caja\{[^}]*border-radius:var\(--r-3\);[^}]*box-shadow:none/);
   assert.match(CSS_APP_LOCAL, /\.marca-hueco\{border:1px dashed var\(--t-ojo\)/);
   assert.match(CSS_APP_LOCAL, /\.acuse\{border:1px solid var\(--t-bien\)/);
-  assert.match(CSS_APP_LOCAL, /button\.otra\{[^}]*border:1px solid var\(--linea\)/);
+  assert.match(CSS_APP_LOCAL, /button\.otra\{[^}]*border:1px solid var\(--t-linea-fuerte\)/);
   assert.doesNotMatch(CSS_APP_LOCAL, /url\s*\(|:\/\/|@import/i, "la hoja de la app trae algo de afuera");
 });
 

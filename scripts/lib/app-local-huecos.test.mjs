@@ -33,11 +33,8 @@ const MANTENIMIENTO = join(RAIZ, "scripts", "onboarding-mantenimiento.mjs");
 const VERIFICAR = join(RAIZ, "scripts", "verificar.mjs");
 const HOY = "2026-10-09";
 
-// El reloj de ESTA prueba queda fijo en HOY: la app lee `hoyLocal()` del proceso en varios pasos
-// (`estadoDelModelo` arma el modelo con el reloj real, recibo 0309) y §H-7/§H-8 afirman edades
-// EXACTAS («hace 60 día(s)») — sin el fijo, la prueba se pudre un día por día. El patrón de
-// `app-local-registro.test.mjs`: los CLI hijos heredan el reloj por NODE_OPTIONS y ESTE proceso lo
-// congela importando el preload (las importaciones de arriba no leen el reloj al cargar).
+// The exact age in §H-7/§H-8 depends on the local day. Freeze the app here and the CLI
+// children via NODE_OPTIONS; the imports above do not read the clock during module loading.
 const RELOJ = join(RAIZ, "tests", "herramientas", "reloj-fijo.mjs");
 process.env.FC_RELOJ_FIJO = `${HOY}T17:00:00Z`;
 process.env.NODE_OPTIONS = nodeOptionsConRelojFijo();
@@ -207,8 +204,8 @@ test("§H-7 · la marca vieja dice su papel, su fecha y su edad, y su riel la di
   const html = (await lista()).cuerpo;
   const dato = html.slice(html.indexOf('data-dato="tarjeta|Tarjeta suelta|saldo"'));
   assert.match(dato, /⏰ vencido/);
-  assert.match(dato, /papel: Estado de cuenta · marcado el 10 ago · hace 60 día\(s\) · caduca a los 35 días/);
-  assert.match(dato, /<div class="hx-vida pasado"><i style="width:100%"><\/i><span[^>]*>hoy · 60 día\(s\) · caducó a los 35<\/span>/);
+  assert.match(dato, /papel: Estado de cuenta · marcado el 10 ago · hace 60 días · caduca a los 35 días/);
+  assert.match(dato, /<div class="hx-vida pasado"><i style="width:100%"><\/i><span[^>]*>hoy · 60 días · caducó a los 35<\/span>/);
 });
 
 test("§H-8 · un dato que decrece solo dice su cuenta regresiva, y AGOTADO lleva su sello", async () => {

@@ -25,7 +25,7 @@
 // LOS NOMBRES DE COMERCIO SÓLO VIVEN AQUÍ, en la Mac (recibo 0328, D-R6 intacto): el teléfono
 // recibe la versión agregada sin comercios (`gasto-telefono-pantalla.mjs`).
 
-import { esc, franja, panel } from "../../pagina-local.mjs";
+import { esc, franja, panel, tabs } from "../../pagina-local.mjs";
 import { COLOR_DE_CUBETA, svgBarrasApiladas } from "../../graficas.mjs";
 import { RUTAS, LISTA_DE_LA_BANDEJA } from "../contrato.mjs";
 import { pagina, oculto, pesosRedondos, carpeta, categoria, fecha, hora, procedencia } from "./marco.mjs";
@@ -35,18 +35,17 @@ import { JS_GASTO_CLIENTE } from "../gasto-cliente.mjs";
 import { CSS_SALUD, bloqueSinCategoria, enHoja } from "./salud-bloques.mjs";
 
 const CSS = `
-.gas-aun{border:1px dashed var(--linea);border-radius:8px;padding:12px;font-size:16px}
-.gas-aun b{color:var(--t-ojo)}
+.gas-aun{border:1px dashed var(--linea);border-radius:8px;padding:12px;font-size:var(--t-md)}
 .gas-pal{display:block;font-family:var(--t-cuerpo);font-size:13px;color:var(--suave)}
 .gas-ctl{border:1px solid var(--linea);border-radius:14px;background:var(--caja);padding:14px 16px;margin:0 0 20px}
-.gas-ctl select{font:inherit;font-size:15px;min-height:44px;padding:8px 10px;border:1px solid var(--linea);border-radius:10px;background:var(--papel);color:var(--tinta);width:auto;min-width:0;max-width:100%}
+.gas-ctl select{font:inherit;font-size:15px;min-height:44px;padding:8px 10px;border:1px solid var(--t-linea-fuerte);border-radius:10px;background:var(--papel);color:var(--tinta);width:auto;min-width:0;max-width:100%}
 .gas-ctl button[type=submit]{min-height:44px;padding:8px 18px;border-radius:10px;font-size:15px}
 .gas-mat th{font-weight:600;text-align:left;white-space:nowrap}
 .gas-mat th a,.gas-mat td a{display:inline-flex;align-items:center;min-height:44px}
 .gas-mat td.hueco{color:var(--suave);border:1px dashed var(--linea)}
 .gas-conf{border:1px dashed var(--t-ojo);border-radius:10px;padding:11px 14px;margin:0 0 20px;font-size:15px;background:var(--caja)}
-.gas-conf b{color:var(--t-ojo)}
-.gas-conf svg{width:18px;height:18px;color:var(--t-ojo);vertical-align:-3px;margin-right:6px}
+.gas-conf b{color:var(--t-ojo-texto)}
+.gas-conf svg{width:18px;height:18px;color:var(--t-ojo-texto);vertical-align:-3px;margin-right:6px}
 .gas-vdprop{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:2px 0 10px;background:var(--t-bg)}
 .gas-vdprop i{display:block;height:100%}
 .gas-vdprop .vida{background:var(--acento)}
@@ -59,7 +58,7 @@ const CSS_ARRIBA = `
 .gas-arriba{min-width:0}
 :is(.gas-arriba,.gas-abajo) p{margin:0}
 .gas-arriba .gas-ctl{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;background:var(--t-sup);padding:12px 16px;margin:0 0 20px}
-.gas-arriba .gas-ctl label{display:flex;flex-direction:column;gap:4px;flex:1 1 140px;min-width:0;font-size:12px;color:var(--t-suave)}
+.gas-arriba .gas-ctl label{display:flex;flex-direction:column;gap:4px;flex:1 1 140px;min-width:0;font-size:var(--t-xs);color:var(--t-suave)}
 .gas-arriba .gas-ctl select{width:100%;background:var(--t-sup);color:var(--t-tinta);font:400 14px var(--t-cuerpo);min-height:44px;border-radius:10px;padding:8px 10px}
 .gas-arriba .gas-ctl button{flex:0 0 auto;width:auto;margin:0;background:var(--t-sup);color:var(--t-tinta)}
 .gas-filtros-tel{display:none}
@@ -67,22 +66,22 @@ const CSS_ARRIBA = `
 :is(.gas-arriba,.gas-abajo) .gas-apunte{font-size:13px;line-height:1.5;color:var(--t-suave)}
 .gas-respuesta-fila{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
 .gas-principal{display:flex;flex-direction:column;gap:8px;flex:1 1 300px;min-width:0}
-.gas-respuesta h3.gas-ceja{font:600 11px var(--t-cuerpo);letter-spacing:.08em;text-transform:uppercase;color:var(--t-suave);margin:0}
-.gas-cifra{font:700 48px/1.1 var(--t-display);letter-spacing:-.02em}
+.gas-respuesta h3.gas-ceja{font:600 var(--t-xs) var(--t-cuerpo);letter-spacing:.08em;text-transform:uppercase;color:var(--t-suave);margin:0}
+.gas-cifra{font:600 var(--t-2xl)/1.1 var(--t-display);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .gas-lateral{display:flex;flex-direction:column;align-items:flex-end;text-align:right;gap:4px;flex:0 1 250px;min-width:0}
-.gas-rot,.gas-glosa{font-size:12px;color:var(--t-suave)}
-.gas-dato{font:500 20px var(--t-mono);font-variant-numeric:tabular-nums}
+.gas-rot,.gas-glosa{font-size:var(--t-xs);color:var(--t-suave)}
+.gas-dato{font:600 var(--t-lg) var(--t-cifra);font-variant-numeric:tabular-nums}
 .gas-lateral .gas-pista{width:180px;height:8px;margin:4px 0}
 .gas-indicadores{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;border-top:1px solid var(--t-linea);padding-top:14px}
 .gas-indicador{display:flex;flex-direction:column;gap:3px;min-width:0}
-.gas-clave{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--t-suave)}
+.gas-clave{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:var(--t-xs);color:var(--t-suave)}
 .gas-clave>span{display:inline-flex;align-items:center;gap:5px}
 .gas-clave i{display:inline-block;width:10px;height:10px;border-radius:2px}
 .gas-clave i.gas-clave-raya{height:2px;background:var(--t-tinta)}
 .gas-arriba .gas-vdprop{margin:0}
 :is(.gas-arriba,.gas-abajo) details.gas-origen{border:0;border-top:1px solid var(--t-linea);border-radius:0;background:transparent;margin:0;overflow:visible}
-.gas-origen summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0;font-size:12px;font-weight:600;color:var(--t-tinta)}
-.gas-origen summary::after{content:"+";font-size:16px;color:var(--t-suave)}
+.gas-origen summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0;font-size:var(--t-xs);font-weight:600;color:var(--t-tinta)}
+.gas-origen summary::after{content:"+";font-size:var(--t-md);color:var(--t-suave)}
 .gas-origen[open] summary::after{content:"−"}
 .gas-origen .gas-apunte{margin:0 0 8px}
 .gas-categorias{list-style:none;padding:0;margin:0}
@@ -90,18 +89,18 @@ const CSS_ARRIBA = `
 .gas-cat-nombre{font-size:14px;min-width:0}
 .gas-cat-nombre a{display:inline-flex;align-items:center;min-height:44px;margin:-8px 0;color:var(--t-acento);font-weight:600;text-decoration:none}
 .gas-cat-nombre a[aria-current]{text-decoration:underline;text-underline-offset:3px}
-.gas-cat-nombre small,.gas-cat-valor small{display:block;font:400 12px/1.5 var(--t-cuerpo);color:var(--t-suave)}
-.gas-cat-valor{font:400 13px var(--t-mono);font-variant-numeric:tabular-nums;text-align:right}
+.gas-cat-nombre small,.gas-cat-valor small{display:block;font:400 var(--t-xs)/1.5 var(--t-cuerpo);color:var(--t-suave)}
+.gas-cat-valor{font:600 var(--t-xs) var(--t-cifra);font-variant-numeric:tabular-nums;text-align:right}
 .gas-pista{display:block;position:relative;height:14px;border-radius:3px;background:var(--t-linea);overflow:hidden;min-width:0}
 .gas-pista i{display:block;height:100%;border-radius:2px;background:var(--t-acento)}
 .gas-raya{position:absolute;top:0;bottom:0;width:2px;background:var(--t-tinta)}
 :is(.gas-arriba,.gas-abajo) .tabla{margin:0}
-:is(.gas-arriba,.gas-abajo) .gas-mat{border-collapse:separate;border-spacing:3px;font-size:11px}
+:is(.gas-arriba,.gas-abajo) .gas-mat{border-collapse:separate;border-spacing:3px;font-size:var(--t-xs)}
 :is(.gas-arriba,.gas-abajo) .gas-mat th,:is(.gas-arriba,.gas-abajo) .gas-mat td{padding:6px;border:0}
-:is(.gas-arriba,.gas-abajo) .gas-mat th{font-size:11px;color:var(--t-suave);text-transform:none;letter-spacing:0}
+:is(.gas-arriba,.gas-abajo) .gas-mat th{font-size:var(--t-xs);color:var(--t-suave);text-transform:none;letter-spacing:0}
 :is(.gas-arriba,.gas-abajo) .gas-mat thead th{vertical-align:middle}
 :is(.gas-arriba,.gas-abajo) .gas-mat tbody th{font-size:13px;color:var(--t-tinta);text-align:left}
-:is(.gas-arriba,.gas-abajo) .gas-mat td{font:400 11px var(--t-mono);text-align:center;border-radius:5px}
+:is(.gas-arriba,.gas-abajo) .gas-mat td{font:600 var(--t-xs) var(--t-cifra);text-align:right;border-radius:5px;font-variant-numeric:tabular-nums}
 :is(.gas-arriba,.gas-abajo) .gas-mat td.hueco{border:1px dashed var(--t-linea)}
 .gas-arriba .gas-mat tfoot td,.gas-arriba .gas-mat tfoot th{border-top:1px solid var(--t-linea);font-weight:600}
 :is(.gas-arriba,.gas-abajo) .gas-mat a{min-height:44px}
@@ -111,17 +110,17 @@ const CSS_ARRIBA = `
 .gas-det-lista li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--t-linea);font-size:14px}
 .gas-det-lista li:first-child{border-top:0}
 .gas-det-lista b{font-weight:600}
-.gas-det-lista small{display:block;font:400 12px/1.5 var(--t-cuerpo);color:var(--t-suave)}
-.gas-det-lista .gas-det-monto{font:400 14px var(--t-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.gas-det-lista small{display:block;font:400 var(--t-xs)/1.5 var(--t-cuerpo);color:var(--t-suave)}
+.gas-det-lista .gas-det-monto{font:600 var(--t-sm) var(--t-cifra);font-variant-numeric:tabular-nums;white-space:nowrap}
 .gas-det-lista.gas-det-movs li{grid-template-columns:48px minmax(0,1fr) auto}
-.gas-det-fecha{font:400 12px var(--t-mono);color:var(--t-suave)}
+.gas-det-fecha{font:600 var(--t-xs) var(--t-cifra);color:var(--t-suave);font-variant-numeric:tabular-nums}
 .gas-quitar{display:inline-flex;align-items:center;min-height:44px;align-self:flex-start;font-size:13px}
 .gas-abajo{min-width:0}
 .gas-columna{display:flex;flex-direction:column;gap:20px;min-width:0}
 .gas-grupo{display:flex;flex-direction:column;gap:14px;min-width:0}
 .gas-clave i.gas-clave-guion{width:14px;height:0;border-radius:0;border-top:2px dashed var(--t-tinta)}
 .gas-solo{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.gas-solo button.gas-chip{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:44px;margin:0;padding:6px 14px;border:1px solid var(--t-linea);border-radius:999px;background:var(--t-bg);color:var(--t-tinta);font:400 13px var(--t-cuerpo);cursor:pointer}
+.gas-solo button.gas-chip{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:44px;margin:0;padding:6px 14px;border:1px solid var(--t-linea-fuerte);border-radius:999px;background:var(--t-bg);color:var(--t-tinta);font:400 13px var(--t-cuerpo);cursor:pointer}
 .gas-solo button.gas-chip i{display:inline-block;width:10px;height:10px;border-radius:2px}
 .gas-solo button.gas-chip[aria-pressed="true"]{border-color:var(--t-acento);background:var(--t-acento-suave);font-weight:600}
 .gas-abajo .grafica{margin:0;background:transparent;border:0;padding:0}
@@ -131,11 +130,11 @@ const CSS_ARRIBA = `
 .gas-frase{font-size:15px;line-height:1.5}
 .gas-habito{gap:10px}
 .gas-det-lista.gas-det-meses li{grid-template-columns:64px minmax(0,1fr) auto}
-.gas-det-lista .gas-det-monto small{display:block;text-align:right;font:400 11px var(--t-mono);color:var(--t-suave)}
+.gas-det-lista .gas-det-monto small{display:block;text-align:right;font:600 var(--t-xs) var(--t-cifra);color:var(--t-suave);font-variant-numeric:tabular-nums}
 .gas-recortes li{grid-template-columns:minmax(0,1fr) auto}
 .gas-recortes form{margin:0}
 .gas-indicadores.gas-sin-filete{border-top:0;padding-top:0}
-.gas-falta{font:600 12px var(--t-cuerpo);color:var(--t-ojo);white-space:nowrap}
+.gas-falta{font:600 var(--t-xs) var(--t-cuerpo);color:var(--t-ojo-texto);white-space:nowrap}
 .gas-fugas{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:20px;min-width:0}
 .gas-vacio{border:1px dashed var(--t-linea);border-radius:10px;padding:12px 16px}
 .gas-vacio b{font-size:13px}
@@ -146,16 +145,16 @@ const CSS_ARRIBA = `
 .gas-entrada{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px 16px;min-height:44px;padding:16px 20px;border:1px solid var(--t-linea);border-radius:14px;background:var(--t-sup);color:var(--t-tinta);text-decoration:none}
 .gas-entrada:hover{border-color:var(--t-acento)}
 .gas-entrada>span:first-child{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 240px}
-.gas-entrada b{font:700 16px var(--t-display)}
+.gas-entrada b{font:600 var(--t-md) var(--t-display)}
 .gas-entrada small{font-size:13px;color:var(--t-suave)}
-.gas-entrada-ir{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;background:var(--t-acento);color:var(--t-bg);font-weight:600;font-size:14px;white-space:nowrap}
+.gas-entrada-ir{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;background:var(--t-acento);color:var(--t-sobre-acento);font-weight:600;font-size:14px;white-space:nowrap}
 @media(max-width:760px){
-.k-selector.gas-periodos{flex-wrap:nowrap}.k-selector.gas-periodos a{flex:1 1 auto;justify-content:center;padding:8px 6px;white-space:nowrap}
+.k-selector.gas-periodos{gap:0 var(--sp-4)}
 .gas-filtros-mac{display:none}.gas-filtros-tel{display:block;margin:0 0 18px;background:var(--t-sup)}
 .gas-filtros-tel summary{min-height:44px;padding:12px;font-size:13px}
 .gas-arriba .gas-filtros-tel .gas-ctl{border:0;margin:0;padding:12px;gap:10px}
 .gas-arriba .gas-ctl label{flex-basis:40%}.gas-arriba .gas-ctl button{flex-basis:100%}
-.gas-cifra{font-size:38px}.gas-lateral{align-items:stretch;text-align:left;flex-basis:100%}.gas-lateral .gas-pista{width:100%}
+.gas-lateral{align-items:stretch;text-align:left;flex-basis:100%}.gas-lateral .gas-pista{width:100%}
 .gas-indicadores{grid-template-columns:repeat(2,minmax(0,1fr))}.gas-indicador:last-child{grid-column:1/-1}
 .gas-categoria{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 0}.gas-categoria .gas-pista{grid-column:1/-1;grid-row:2}
 .gas-cat-valor{font-size:14px}
@@ -165,7 +164,7 @@ const CSS_ARRIBA = `
 
 const cuantos = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 const monto = (c) => (Number.isInteger(c) ? esc(pesos(c)) : `<b>⊘ sin dato</b>`);
-const aun = (b, glosas) => `<p class="gas-aun"><b>⊘ Todavía no.</b> ${esc(glosas[b.motivo] ?? b.motivo)}</p>`;
+const aun = (b, glosas) => `<p class="marca-hueco"><b class="clase">⊘ Todavía no.</b> ${esc(glosas[b.motivo] ?? b.motivo)}</p>`;
 const PALABRA = Object.freeze({ arriba: "arriba de tu promedio", abajo: "abajo de tu promedio", igual: "igual que tu promedio" });
 // La cubeta del modelo se llama `discrecional`; el token de color, `recortable`. UN solo puente.
 const colorDeCubeta = (c) => COLOR_DE_CUBETA[c === "discrecional" ? "recortable" : c] ?? COLOR_DE_CUBETA["sin-categoria"];
@@ -198,7 +197,9 @@ function textoDePeriodo(x) {
 function controles(x) {
   const p = x.periodo;
   const tipos = [["mes", "Por mes"], ["semana", "Por semana"], ["rango", "Rango de meses"]];
-  const selector = `<nav class="k-selector gas-periodos" aria-label="Tipo de periodo">${tipos.map(([v, n]) => `<a href="${esc(consultaDe(x, { p: v, mes: "", sem: "", de: "", a: "" }))}"${p.tipo === v ? ' aria-current="page"' : ""}>${n}</a>`).join("")}</nav>`;
+  const selector = tabs("Tipo de periodo", tipos.map(([v, text]) => ({
+    href: consultaDe(x, { p: v, mes: "", sem: "", de: "", a: "" }), text, current: p.tipo === v,
+  })), { className: "gas-periodos" });
   const campo = (name, nombre, valor, opciones) => `<label>${esc(nombre)}<select name="${name}" aria-label="${esc(nombre)}">${opciones.map(([v, n]) => `<option value="${esc(v)}"${v === valor ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>`;
   const meses = x.opciones.meses.map((m) => [m, mesCorto(m)]);
   const fechas = p.tipo === "mes" ? campo("mes", "Mes", p.mes, meses)
@@ -218,7 +219,6 @@ const panelDe = (id, titulo, glosa, cuerpo) => panel(titulo, glosa, cuerpo).repl
 const indicador = (titulo, cifra, glosa) => `<div class="gas-indicador"><span class="gas-rot">${esc(titulo)}</span><span class="gas-dato">${cifra}</span><span class="gas-glosa">${glosa}</span></div>`;
 // Barras horizontales del diseño (nombre | pista de 14 px | valor) sobre la escala que da quien llama.
 const barras = (filas) => `<ul class="gas-categorias">${filas.map((f) => `<li class="gas-categoria"><span class="gas-cat-nombre">${f.nombre}${f.sub ? `<small>${f.sub}</small>` : ""}</span><span class="gas-pista" aria-hidden="true"><i style="width:${Math.min(100, f.pct).toFixed(2)}%;background:${f.color}"></i></span><span class="gas-cat-valor">${f.valor}</span></li>`).join("")}</ul>`;
-// La LISTA del diseño: fecha (mono 12) | concepto (600 + glosa 12) | monto (mono 14), sin tabla.
 const lista = (filas, { conFecha = false, meses = false } = {}) => `<ul class="gas-det-lista${conFecha ? " gas-det-movs" : meses ? " gas-det-meses" : ""}">${filas.map((f) => `<li>${conFecha || meses ? `<span class="gas-det-fecha">${f.fecha}</span>` : ""}<span><b>${f.que}</b>${f.sub ? `<small>${f.sub}</small>` : ""}</span><span class="gas-det-monto">${f.monto ?? ""}</span></li>`).join("")}</ul>`;
 // El ESTADO VACÍO del kit (borde punteado `linea`): lo que aún no hay y qué va a aparecer.
 const vacio = (titulo, que) => `<div class="gas-vacio"><b>${esc(titulo)}</b><p>${esc(que)}</p></div>`;
@@ -298,7 +298,7 @@ function bandaConfianza(x) {
   if (!x.resumen.parcial) return "";
   // El icono de aviso es el del mock aprobado (inline, stroke=currentColor en `t-ojo`): la banda se
   // lee igual que el aviso «a medias» del mock, con su acción a la bandeja.
-  return `<p class="gas-conf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg> <b>${esc(textoDePeriodo(x))} está a medias.</b> Hay días sin observación (futuros o sin su estado cargado): las cifras de este periodo pueden crecer, y la comparación contra tu promedio usa periodos completos de referencia. <a href="${LISTA_DE_LA_BANDEJA}">Ir a la bandeja →</a></p>`;
+  return `<p class="gas-conf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg> <b>${esc(textoDePeriodo(x))} está a medias.</b> Hay días sin observación (futuros o sin su estado cargado): las cifras de este periodo pueden crecer, y la comparación contra tu promedio usa periodos completos de referencia. <a class="k-action" href="${LISTA_DE_LA_BANDEJA}">Ir a la bandeja →</a></p>`;
 }
 
 // ── La matriz: categoría × semana del mes (o × mes del rango) ─────────────────────────────────
@@ -438,7 +438,9 @@ function bloqueHabitos(x) {
   const cuerpo = x.habitos.length
     ? `<div class="k-par">${x.habitos.map(panelDeHabito).join("")}</div>`
       + apunte("Frases de reglas simples sobre tus últimos doce meses (un día contra otro, tres meses seguidos, días desde tu pago). Sólo son patrones: tú decides qué es hábito.")
-    : `<p class="gas-aun"><b>⊘ Todavía no hay patrones que decir.</b> ${x.habitos_estado === "historia-insuficiente" ? "Faltan tres meses de historia para buscar patrones." : "Hay historia, pero no se encontró un patrón con evidencia suficiente."}</p>`;
+    : x.habitos_estado === "historia-insuficiente"
+      ? `<p class="marca-hueco"><b>⊘ Todavía no hay patrones que decir.</b> Faltan tres meses de historia para buscar patrones.</p>`
+      : `<p class="gas-aun"><b>⊘ Todavía no hay patrones que decir.</b> Hay historia, pero no se encontró un patrón con evidencia suficiente.</p>`;
   return `<div class="gas-grupo" id="gas-habitos" data-bloque="habitos">${cuerpo}</div>`;
 }
 
@@ -542,7 +544,7 @@ function bloqueCiegos(g) {
   const pct = s?.proporcion?.ventana != null ? `${s.proporcion.ventana} % de tu gasto` : "";
   const sinCat = panel(nombreDeCategoria("sin-categoria"), pct, (s
     ? apunte(`<b>${esc(pesosRedondos(s.mes_centavos))}</b> este mes · ${esc(pesosRedondos(s.promedio_centavos))} de promedio. No se sabe en qué se fue: cuenta como gasto y puede ser de cualquier categoría.`)
-    : `<p class="gas-aun"><b>⊘ ${esc(nombreDeCategoria("sin-categoria"))}:</b> no se pudo medir.</p>`)
+    : `<p class="marca-hueco"><b>⊘ ${esc(nombreDeCategoria("sin-categoria"))}:</b> no se pudo medir.</p>`)
     + `<p class="gas-botones"><a href="${RUTAS.grupos}">Categorízalo en Grupos →</a> <a href="${RUTAS.cola}?c=pendientes">Los mayores primero →</a></p>`);
   const efectivo = panel("Efectivo retirado", "el retiro dice cuánto, no en qué", c.efectivo
     ? apunte(`<b>${esc(pesosRedondos(c.efectivo.mes_centavos))}</b> este mes · ${esc(pesosRedondos(c.efectivo.promedio_centavos))} de promedio.`)
@@ -563,7 +565,7 @@ export function paginaGasto(e) {
       + franja("gas-enque", "En qué se fue", "por categoría y semana a semana", `<div class="k-par">${bloqueCategorias(x)}${bloqueMatriz(x)}</div>${bloqueDetalle(x)}`) + `</div>`
       + `<div class="gas-abajo">${franja("gas-como", "Cómo vas", "mes a mes, por día y por banco", `<div class="k-par"><div class="gas-columna">${bloqueTendencia(x)}${bloqueAlertas(x)}</div><div class="gas-columna">${bloqueCalor(x)}${bloqueBancos(x)}</div></div>`)}`
       + `${franja("gas-dicen", "Lo que tus datos dicen", "hábitos, con su evidencia", bloqueHabitos(x))}</div>`
-    : `<p class="gas-aun" data-bloque="explorar"><b>⊘ Todavía no.</b> ${esc(e.glosas[x?.motivo] ?? x?.motivo ?? "")}</p>`;
+    : `<p class="marca-hueco" data-bloque="explorar"><b class="clase">⊘ Todavía no.</b> ${esc(e.glosas[x?.motivo] ?? x?.motivo ?? "")}</p>`;
   return pagina({
     actual: "gasto",
     titulo: "finco · tu gasto",
@@ -591,7 +593,7 @@ export function paginaOrdenarCompras(e) {
   const enlaces = `<p class="gas-botones"><a class="k-volver" href="${RUTAS.grupos}">Sesión de grupos · todos los meses →</a> <a class="k-volver" href="${RUTAS.cola}?c=pendientes">Categorizar una por una →</a></p>`;
   const avance = cobertura
     ? `<p><strong>${Math.round(cobertura.pct)} % con categoría · ${cobertura.por_ordenar} por ordenar</strong></p><p>De ${cobertura.movimientos} movimientos observados en ${esc(mesCorto(c.mes))}. El porcentaje cuenta movimientos, no importes.</p>`
-    : `<p class="gas-aun">⊘ Sin datos para ${esc(mesCorto(c.mes))}. No se puede medir el avance.</p>`;
+    : `<p class="marca-hueco">⊘ Sin datos para ${esc(mesCorto(c.mes))}. No se puede medir el avance.</p>`;
   const lista = c.grupos === null ? '' : c.grupos.length
     ? `<ul class="oc-lista">${c.grupos.map((g) => `<li><b>${esc(g.nombre)}</b><span>${g.n} movimientos</span></li>`).join('')}</ul>`
     : '<p>No hay grupos por comercio en este mes. Puedes revisar los movimientos uno por uno.</p>';

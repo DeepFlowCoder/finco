@@ -31,7 +31,7 @@
 // EL GLIFO Y LA PALABRA VAN DENTRO DEL RENGLÓN: los estados de `cabe`, de la compuerta y de la
 // celda se distinguen sin CSS. El color solo no sobrevive al gris ni al sol.
 
-import { esc, envolver, REFERENTE_DE_PORTERO, CSS_GRAFICAS, CSS_TABLERO, CSS_PUERTA_DISENO, pesosRedondos } from "./pagina-local.mjs";
+import { esc, envolver, REFERENTE_DE_PORTERO, CSS_GRAFICAS, CSS_TABLERO, CSS_PUERTA_DISENO, pesosRedondos, plural } from "./pagina-local.mjs";
 import { validarModeloPagos, proyectarSinMontos } from "./pagos-contrato.mjs";
 import { svgBarrasHorizontales, svgLineas, svgPresupuestoDiario, figuraVacia, COLOR_DE_CUBETA } from "./graficas.mjs";
 import { nombreDeCifra, COMPLETALO, COMPLETALO_EN_LA_MAC } from "./nombres-del-hogar.mjs";
@@ -214,7 +214,7 @@ export function hueco(k, que) {
         : "";
   const vacio = k.estado === "sin-datos"
     ? `<p class="clases">Un cero acá no diría «no hay nada»: diría «no sé de nada».</p>` : "";
-  return `<div class="hueco" data-compuerta="${esc(k.estado)}"><div class="ghost ancho" aria-hidden="true"></div>`
+  return `<div class="hueco" data-compuerta="${esc(k.estado)}">`
     + `<p><span class="cerrado">${cara.glifo} ${cara.palabra}</span><strong>${esc(que)}</strong> — ${cara.cuerpo}</p>`
     + `${campos}${clases}${pre}${vacio}</div>`;
 }
@@ -224,16 +224,14 @@ function renglon(k, sub, valor, clase = "") {
   return `<div class="r${clase ? ` ${clase}` : ""}"><span class="k"><b>${esc(k)}</b>${sub ? esc(sub) : ""}</span><span class="v">${valor}</span></div>`;
 }
 
-/**
- * Una tabla por nivel. Cuatro columnas no caben a 360 px sin partir palabras («NI VE L»): en un
- * teléfono cada nivel es un bloque y cada dato lleva el nombre de su columna (`.rot`). Una celda es
- * HTML ya escapado, o `{ html, colspan }` para la que cubre varias columnas, que va sin rótulo.
- */
-function tablaDeNiveles(columnas, filas) {
-  const cab = `<thead><tr>${columnas.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>`;
+// At phone widths each value needs its column name beside it. Spanning explanations
+// have no single column and stay left-aligned, even in an otherwise numeric row.
+function tablaDeNiveles(columnas, filas, amounts) {
+  const alignment = (i) => amounts.includes(i) ? ' class="amount"' : "";
+  const cab = `<thead><tr>${columnas.map((c, i) => `<th${alignment(i)}>${esc(c)}</th>`).join("")}</tr></thead>`;
   const cuerpo = filas.map(({ elegido, celdas }) => `<tr${elegido ? ` class="elegido"` : ""}>${celdas.map((c, i) => {
     if (typeof c !== "string") return `<td colspan="${c.colspan}">${c.html}</td>`;
-    return i ? `<td><span class="rot">${esc(columnas[i])}</span><span class="dato">${c}</span></td>` : `<td>${c}</td>`;
+    return i ? `<td${alignment(i)}><span class="rot">${esc(columnas[i])}</span><span class="dato">${c}</span></td>` : `<td>${c}</td>`;
   }).join("")}</tr>`).join("");
   return `<div class="tabla-ancha"><table class="niveles">${cab}<tbody>${cuerpo}</tbody></table></div>`;
 }
@@ -387,7 +385,7 @@ export function capaAgenda(m) {
       return `<div class="ev ev-${esc(e.clase)}"><div class="top">${nombre}<span class="tipo">${c.glifo} ${esc(c.palabra)}</span></div>`
         + `${e.persona ? `<p class="quien">${esc(e.persona)}</p>` : ""}${monto}${pago}</div>`;
     }).join("");
-    return `<div class="dia"><div class="fecha"><span class="f">${esc(d.fecha)}</span><span class="w">${d.dias === 0 ? "hoy" : `en ${d.dias} día(s)`}</span></div><div>${evs}</div></div>`;
+    return `<div class="dia"><div class="fecha"><span class="f">${esc(d.fecha)}</span><span class="w">${d.dias === 0 ? "hoy" : `en ${d.dias} ${plural(d.dias, "día", "días")}`}</span></div><div>${evs}</div></div>`;
   }).join("") : `<p class="vacio">Nada vence en los próximos ${a.ventana_dias} días.${a.proximo ? ` Lo siguiente: ${esc(a.proximo)}.` : ""}</p>`;
   const sinf = a.sin_fecha.length
     ? `<details class="plegado"><summary>Sin fecha en el modelo (${a.sin_fecha.length})</summary><div class="cuerpo"><ul>${
@@ -418,7 +416,7 @@ export function fichaTarjeta(f, i, { enlace = null } = {}) {
   }
   const c = f.ciclo;
   const ciclo = `<p class="ciclo">Corta el día ${esc(c.corte)} · se paga el día ${esc(c.pago)}`
-    + `${c.proximoPago ? ` · próximo pago <b>${esc(c.proximoPago)}</b>${Number.isInteger(c.diasAPago) ? ` (en ${c.diasAPago} día(s))` : ""}` : ""}`
+    + `${c.proximoPago ? ` · próximo pago <b>${esc(c.proximoPago)}</b>${Number.isInteger(c.diasAPago) ? ` (en ${c.diasAPago} ${plural(c.diasAPago, "día", "días")})` : ""}` : ""}`
     + `${c.corteQuePaga ? ` — paga el corte del ${esc(c.corteQuePaga)}` : ""}</p>`;
   const t = f.tres_numeros;
   const tres = `<div class="tres">${renglon("Pago mínimo", "evita el recargo; no los intereses", celda(t.minimo, n), "min")}`
@@ -549,7 +547,7 @@ export function pestanaPlanear(m, { montos = false } = {}) {
           c.hitos.length ? `<span class="hito-txt">✓ ${esc(enProsa(c.hitos))}</span>` : ""}</li>`).join("")}</ol></div></details>` : "";
     linea = `${meta}${supu}${tl}`;
   }
-  const graficas = montos ? graficasDelPlan(m) : `<p class="hueco-g">Montos OCULTOS (·····): las gráficas se dibujan en el tablero permanente del teléfono, tras vincularlo en la Mac.</p>`;
+  const graficas = montos ? graficasDelPlan(m) : `<p class="nota-g">Montos OCULTOS (·····): las gráficas se dibujan en el tablero permanente del teléfono, tras vincularlo en la Mac.</p>`;
   return `<section class="capa pestana" id="planear" data-capa="planear">${cab}${pres}`
     + `<h3>Qué orden te recomiendo</h3>${bloqueRecomendacion(pl, n)}`
     + `<h3>Los tres niveles</h3>${bloqueEscenarios(pl, n)}`
@@ -588,7 +586,7 @@ function bloquePresupuesto(p, n) {
     elegido: x.elegido,
     celdas: [`${x.elegido ? "★ " : ""}${esc(x.nombre)} <span class="tag">${esc(x.pct)} %</span>`,
       celda(x.tope, n), celda(x.tope_quincena, n), `${celda(x.diario.minimo, n)} – ${celda(x.diario.maximo, n)}`],
-  })));
+  })), [1, 2, 3]);
   const u = p.ultimo_mes;
   const ultimo = u ? `<p class="apunte">En ${esc(u.mes)} (el último mes completo) el gasto libre fue ${celda(u.libre, n)}: ${u.dentro_del_tope ? "✓ DENTRO del tope de tu nivel" : "✕ FUERA del tope de tu nivel"}.</p>` : "";
   const prop = p.propuesta ? (FRASE_DE_PROPUESTA[p.propuesta.estado]?.(p.propuesta) ?? "") : "";
@@ -609,7 +607,7 @@ function bloquePresupuesto(p, n) {
   const s = p.seguimiento;
   const elegido = s?.niveles.find((x) => x.elegido) ?? null;
   const seguimiento = s
-    ? `<div class="cuenta seguimiento"><p><b>HOY · quincena ${esc(s.quincena)}</b> · ${esc(s.dias_restantes)} día(s) restantes · ${s.provisional ? `<strong>PROVISIONAL</strong> (${esc(s.n_provisional)} fila(s) del export; fuera de tus movimientos contables y del cuadre)` : "medido en tus movimientos"}</p>`
+    ? `<div class="cuenta seguimiento"><p><b>HOY · quincena ${esc(s.quincena)}</b> · ${esc(s.dias_restantes)} ${plural(s.dias_restantes, "día restante", "días restantes")} · ${s.provisional ? `<strong>PROVISIONAL</strong> (${esc(s.n_provisional)} ${plural(s.n_provisional, "fila", "filas")} del export; fuera de tus movimientos contables y del cuadre)` : "medido en tus movimientos"}</p>`
       + `${renglon("Gastado en la quincena", "gasto libre categorizado", celda(s.gastado_quincena, n))}`
       + `${renglon("Acumulado del mes", s.mes, celda(s.gastado_mes, n))}`
       + (elegido ? renglon("Rango de hoy", `${elegido.nombre} · ±${p.margen_pct} %`, `${celda(elegido.minimo, n)} – ${celda(elegido.maximo, n)}`) : "")
@@ -684,7 +682,7 @@ function bloqueEscenarios(pl, n) {
     ? `<details class="plegado"><summary>Al revés: cuánto abonar para quedar libre en una fecha</summary><div class="cuerpo"><ul>${pl.saldar_en.map((x) =>
       `<li>${esc(x.mes)} (${esc(x.meses)} meses): ${x.motivo ? `— ${esc(x.abono.glosa ?? x.motivo)}` : x.ya_cubierto ? "los pagos programados ya lo saldan" : `${celda(x.abono, n)} al mes · interés ${celda(x.interes, n)}`}</li>`).join("")}</ul></div></details>`
     : "";
-  return `${tablaDeNiveles(["Nivel", "A deuda/mes", "Recomendado", "Declarado (marcado primero)"], filas)}${sabe}${saldar}`;
+  return `${tablaDeNiveles(["Nivel", "A deuda/mes", "Recomendado", "Declarado (marcado primero)"], filas, [1])}${sabe}${saldar}`;
 }
 
 // ── Las gráficas del plan (plan §6, PR-3). LEEN el modelo ya decidido, no juzgan nada: ────
@@ -718,7 +716,7 @@ function graficaDeudaPorMes(m) {
   const origen = m.plan.horizonte.supuestos[0]?.origen === "calculado" ? "calculado" : "declarado";
   const lineas = [{ nombre: `deuda simulada (abono ${origen})`, color: "var(--acento)", punteada: true, datos, hitos }];
   return svgLineas({ meses, lineas, titulo: `Deuda por mes: el camino a libre de deuda con el abono ${origen}`, montos: true })
-    + `<p class="hueco-g">La línea es una simulación con ese abono, no la deuda medida de cada mes. Abajo, los tres niveles con el orden recomendado.</p>`;
+    + `<p class="nota-g">La línea es una simulación con ese abono, no la deuda medida de cada mes. Abajo, los tres niveles con el orden recomendado.</p>`;
 }
 
 /** #3b · la proyección de cada NIVEL, con el orden recomendado (los escenarios del modo ahorro). */
@@ -764,7 +762,7 @@ function graficaPresupuestoActual(m) {
   }) + notaProvisional(s);
 }
 
-export const notaProvisional = (s) => (s.provisional ? `<p class="hueco-g">PROVISIONAL · ${esc(s.n_provisional)} fila(s) provisionales (export de actividad o gasto anotado); todavía no vienen de un estado de cuenta ni entran a su cuadre.</p>` : "");
+export const notaProvisional = (s) => (s.provisional ? `<p class="nota-g">PROVISIONAL · ${esc(s.n_provisional)} ${plural(s.n_provisional, "fila provisional", "filas provisionales")} (export de actividad o gasto anotado); todavía no ${plural(s.n_provisional, "viene de un estado de cuenta ni entra", "vienen de un estado de cuenta ni entran")} a su cuadre.</p>` : "");
 
 /** Las tres gráficas de la pestaña «Planear» (teléfono), sólo con montos. */
 function graficasDelPlan(m) {
@@ -888,39 +886,37 @@ export function paginaPlanear(modelo, { montos = false, rutas = null } = {}) {
 export const CSS_PAGOS = `
 :root{--ok:#2e7d4f;--sin:#a4680f}
 @media (prefers-color-scheme:dark){:root{--ok:#7bc47f;--sin:#e0af68}}
-h2{font-size:1.15rem;margin:28px 0 8px}
-h3{font-size:1rem;margin:14px 0 4px}
-.mesh{font-weight:400;color:var(--suave);font-size:.95rem}
+h2{margin:28px 0 8px}
+h3{margin:14px 0 4px}
+.mesh{font-weight:400;color:var(--suave);font-size:var(--t-md)}
 .pestanas{display:flex;gap:8px;margin:0 0 12px}
 .pestanas a{flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;border:1px solid var(--linea);border-radius:9px;text-decoration:none;font-weight:600;background:var(--caja)}
 .pestana{display:none}
 .pestana:target{display:block}
 main:has(.pestana:target) .hoy-capas{display:none}
-.tira{color:var(--suave);font-size:.88rem;margin:0 0 4px}
-.num{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;font-size:16px;font-weight:600;white-space:nowrap}
+.num{font-family:var(--t-cifra);font-variant-numeric:tabular-nums;font-size:16px;font-weight:600;white-space:nowrap}
 .apagado{color:var(--suave);letter-spacing:.1em}
 .marca{font-size:.8125rem;color:var(--suave);margin-left:4px;white-space:nowrap}
 .sd{display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 6px}
-.nd{font-weight:600;color:var(--sin);font-size:.9rem}
-.glosa{color:var(--suave);font-size:.85rem}
+.nd{white-space:nowrap;font-weight:600;color:var(--sin);font-size:var(--t-sm)}
+.glosa{color:var(--suave);font-size:var(--t-sm)}
 .ghost{display:inline-block;height:14px;width:72px;border:1px dashed var(--linea);border-radius:4px;background:repeating-linear-gradient(45deg,transparent,transparent 5px,rgba(224,175,104,.2) 5px,rgba(224,175,104,.2) 10px);vertical-align:middle}
-.ghost.ancho{display:block;width:100%;height:20px;margin:0 0 8px}
-.hueco{border:1px dashed var(--sin);border-radius:9px;padding:10px 12px;margin:8px 0;font-size:.92rem;color:var(--suave)}
-.hueco p{margin:4px 0}
-.hueco .cerrado{font-weight:600;font-size:.8125rem;color:var(--sin);border:1px solid var(--sin);border-radius:99px;padding:1px 8px;margin-right:6px;text-transform:uppercase;white-space:nowrap}
+.hueco{border:1px dashed var(--t-ojo);border-radius:var(--r-2);padding:var(--sp-2) var(--sp-4);margin:var(--sp-2) 0;font-size:var(--t-sm);color:var(--t-tinta)}
+.hueco p{margin:0}.hueco p+p{margin-top:var(--sp-1)}
+.hueco .cerrado{font-weight:600;font-size:var(--t-xs);color:var(--t-ojo-texto);border:1px solid var(--t-ojo);border-radius:var(--r-1);padding:1px var(--sp-2);margin-right:var(--sp-2);white-space:nowrap}
 .hueco .campo{display:inline-block;margin:4px 4px 0 0;font-size:.8125rem;border:1px dashed var(--linea);border-radius:99px;padding:0 8px}
 .hueco code,.cmd code{overflow-wrap:anywhere}
-.sinf{border:2px dashed var(--linea);border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:.92rem}
+.sinf{border:2px dashed var(--linea);border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:var(--t-md)}
 .sinf ul{margin:4px 0 0;padding-left:18px}
 .ver{background:var(--caja);border:1px solid var(--linea);border-left:5px solid var(--sin);border-radius:10px;padding:12px}
 .ver-si{border-left-color:var(--ok)}
 .ver-no{border-left-color:var(--alarma)}
-.ver .a{font-size:1.25rem;font-weight:700;margin:0 0 6px}
+.ver .a{font-size:var(--t-lg);font-weight:700;margin:0 0 6px}
 .accion{margin:4px 0 8px}
 .cuenta{display:grid;gap:6px;margin-top:6px}
 .r{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 10px;padding:7px 9px;border-radius:7px;background:var(--papel);border:1px solid var(--linea)}
-.r .k{font-size:.88rem;color:var(--suave);min-width:0}
-.r .k b{display:block;color:var(--tinta);font-size:.95rem}
+.r .k{font-size:var(--t-sm);color:var(--suave);min-width:0}
+.r .k b{display:block;color:var(--tinta);font-size:var(--t-md)}
 .r .v{margin-left:auto;text-align:right;min-width:0}
 .r.pngi{outline:2px solid var(--ok)}
 .r.falta .num{color:var(--alarma)}
@@ -929,44 +925,46 @@ main:has(.pestana:target) .hoy-capas{display:none}
 .paso{position:relative;margin:12px 0 0;padding-left:38px}
 .paso .nro{position:absolute;left:0;top:2px;width:28px;height:28px;border-radius:50%;border:1px solid var(--linea);display:flex;align-items:center;justify-content:center;font-weight:700}
 .paso h3{margin:0}
-.por{font-size:.85rem;color:var(--suave);margin:0 0 4px}
+.por{font-size:var(--t-sm);color:var(--suave);margin:0 0 4px}
 .it{background:var(--caja);border:1px solid var(--linea);border-radius:10px;padding:8px 10px;margin:6px 0}
 .top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px 8px;margin:0}
 .tag,.tipo{font-size:.8125rem;color:var(--suave);text-transform:uppercase;letter-spacing:.04em}
 a.ir{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
-.enc{color:var(--alarma);font-weight:600;font-size:.92rem}
+.enc{color:var(--alarma);font-weight:600;font-size:var(--t-md)}
 .dia{display:grid;grid-template-columns:76px minmax(0,1fr);gap:8px;margin:10px 0}
 .fecha{display:flex;flex-direction:column;padding-top:10px}
-.fecha .f{font-size:.82rem;font-weight:700}
+.fecha .f{font-family:var(--t-cifra);font-size:var(--t-xs);font-variant-numeric:tabular-nums;font-weight:600}
 .fecha .w{font-size:.8125rem;color:var(--suave)}
 .ev{background:var(--caja);border:1px solid var(--linea);border-left:4px solid var(--linea);border-radius:10px;padding:4px 10px 8px;margin-bottom:8px;min-width:0}
 .ev-limite{border-left-color:var(--alarma)}
 .ev-evento{border-left-color:var(--acento)}
-.quien{margin:0;font-size:.85rem;color:var(--suave)}
-.pago{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px;padding:0 10px;border:1px solid var(--linea);border-radius:8px;font-size:.92rem;cursor:pointer}
+.quien{margin:0;font-size:var(--t-sm);color:var(--suave)}
+.pago{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px;padding:0 10px;border:1px solid var(--linea);border-radius:8px;font-size:var(--t-md);cursor:pointer}
 .pago input{width:22px;height:22px}
 .ev:has(.pago input:checked){opacity:.55}
 .vacio{color:var(--suave)}
 .tj{background:var(--caja);border:1px solid var(--linea);border-radius:14px;margin:14px 0;overflow:hidden;scroll-margin-top:8px}
 .tj:target{outline:3px solid var(--acento)}
 .plastico{padding:10px 14px;border-bottom:1px solid var(--linea)}
-.plastico h3{margin:0;font-size:1.1rem}
+.plastico h3{margin:0;font-size:var(--t-lg)}
 .plastico h3 a.sola{display:inline-flex;align-items:center;min-height:44px}
-.plastico p{margin:2px 0 0;font-size:.85rem;color:var(--suave)}
+.plastico p{margin:2px 0 0;font-size:var(--t-sm);color:var(--suave)}
 .tj .cuerpo{padding:10px 14px 12px}
-.ciclo{font-size:.92rem;margin:0 0 8px}
+.ciclo{font-size:var(--t-md);margin:0 0 8px}
 .tres{display:grid;gap:6px}
-.apunte{font-size:.88rem;color:var(--suave);margin:8px 0 0}
+.apunte{font-size:var(--t-sm);color:var(--suave);margin:8px 0 0}
 .aviso{color:var(--alarma)}
-.lista{margin:0 0 6px;padding-left:18px;font-size:.92rem}
+.lista{margin:0 0 6px;padding-left:18px;font-size:var(--t-md)}
 .lista li{margin:4px 0}
 .supuestos{margin:12px 0 0;padding-left:0;list-style:none;font-size:.8125rem;color:var(--suave)}
 .supuestos .ref{font-weight:700}
 .tabla-ancha{overflow-x:auto;margin:6px 0}
-.niveles{border-collapse:collapse;width:100%;font-size:.88rem}
+.niveles{border-collapse:collapse;width:100%;font-size:var(--t-sm)}
 .niveles th,.niveles td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--linea);vertical-align:top}
 .niveles th,.niveles .rot{font-size:.8125rem;color:var(--suave);text-transform:uppercase;letter-spacing:.04em}
-.niveles .rot{display:none;font-weight:400}
+.niveles .amount{text-align:right}
+.niveles .rot{display:none;font-weight:400;text-align:left}
+.niveles .dato b{font-family:var(--t-cifra);font-variant-numeric:tabular-nums;font-weight:600}
 .niveles tr.elegido td{font-weight:600;background:var(--caja)}
 @media (max-width:560px){
 .niveles,.niveles tbody,.niveles tr{display:block}
@@ -978,21 +976,21 @@ a.ir{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 .niveles td:has(.rot){display:grid;grid-template-columns:minmax(0,8.5em) minmax(0,1fr);gap:0 10px;align-items:baseline}
 .niveles .rot{display:block}
 }
-.reglas{margin:6px 0 0;padding-left:18px;font-size:.85rem;color:var(--suave)}
-.dial{padding-left:0;list-style:none;font-size:.88rem}
+.reglas{margin:6px 0 0;padding-left:18px;font-size:var(--t-sm);color:var(--suave)}
+.dial{padding-left:0;list-style:none;font-size:var(--t-sm)}
 .dial li{margin:4px 0}
 .dial .m{display:inline-block;min-width:44px;font-weight:700}
 .orden{padding-left:22px}
 .orden li{margin:6px 0}
 .orden .v{display:block}
-.supu{border:1px solid var(--linea);border-radius:9px;padding:8px 10px;font-size:.9rem;margin:8px 0}
+.supu{border:1px solid var(--linea);border-radius:9px;padding:8px 10px;font-size:var(--t-sm);margin:8px 0}
 .supu ul{margin:4px 0 0;padding-left:18px}
-.meta-libre{font-size:1.05rem}
+.meta-libre{font-size:var(--t-lg)}
 .tl{list-style:none;padding:0;margin:0}
 .mes-tl{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;padding:6px 0;border-bottom:1px solid var(--linea)}
 .mes-tl .m{font-weight:600}
-.hito-txt{width:100%;color:var(--ok);font-weight:600;font-size:.9rem}
-.mesv ul{margin:2px 0 8px;padding-left:18px;font-size:.92rem}
+.hito-txt{width:100%;color:var(--ok);font-weight:600;font-size:var(--t-sm)}
+.mesv ul{margin:2px 0 8px;padding-left:18px;font-size:var(--t-md)}
 ${CSS_GRAFICAS}
 ${CSS_TABLERO}
 ${CSS_PUERTA_DISENO}

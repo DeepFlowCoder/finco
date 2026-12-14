@@ -65,7 +65,7 @@ ${campo({ nombre: "pago_mensual", rotulo: "Mensualidad del contrato", valor: p.p
 </div><p class="reg-glosa">Con la fecha del contrato, tasa, plazo y mensualidad quedan como del contrato. Sin ella, todo es tu respuesta: su estado de cuenta lo confirmará después.</p></div></details>
 </section>
 <section class="reg-seccion"><h3>¿Qué tarjetas pagó?</h3><p class="reg-glosa">Marca cada tarjeta y lo que el préstamo le pagó. Lo que sobre del préstamo (comisiones o lo que te quedó) no cuenta como ingreso ni como gasto.</p>${tarjetas}</section>
-<div class="reg-acciones"><button type="submit">Simular el refinanciamiento</button></div>
+<div class="reg-acciones"><button class="k-boton is-preview" type="submit">Simular el refinanciamiento</button></div>
 </form>
 </section>`;
 }
@@ -120,7 +120,7 @@ function panelSimulado(e, s) {
 <p class="reg-sim-t">${esc(s.etiqueta)} liquidaría ${s.liquidaciones.length} ${s.liquidaciones.length === 1 ? "tarjeta" : "tarjetas"}</p>
 ${enTuTablero(s)}
 ${deDonde(s)}
-<form method="post" action="${RUTAS.refinanciarGuardar}">${ocultosDeFormulario(e.formulario ?? {})}${oculto("token", s.token)}<button type="submit">Guardar el refinanciamiento</button></form>
+<form method="post" action="${RUTAS.refinanciarGuardar}">${ocultosDeFormulario(e.formulario ?? {})}${oculto("token", s.token)}<button class="k-boton is-filled" type="submit">Guardar el refinanciamiento</button></form>
 <p class="reg-glosa">Se deshace desde esta misma pantalla. El botón está atado a lo que ves: si tu libro cambia antes de que lo toques, no guarda nada y te lo dice.</p>
 </section>`;
 }
@@ -148,7 +148,7 @@ function panelDeshacer(s) {
 <p class="reg-sim-t">Deshacer el refinanciamiento de ${esc(s.etiqueta)}</p>
 <p class="reg-glosa">No se borra nada: las marcas de las tarjetas se retiran${s.vivo ? " y el préstamo se retira (se reactiva desde «Retiradas» en Tu registro)" : ""}. Quedan como historia.</p>
 <p class="reg-ceja">En tu tablero</p><ul class="reg-cambios">${filas.join("")}</ul>
-<form method="post" action="${RUTAS.refinanciarDeshacerGuardar}">${oculto("prestamo", s.etiqueta)}${oculto("token", s.token)}<button type="submit">Deshacer el refinanciamiento</button></form>
+<form method="post" action="${RUTAS.refinanciarDeshacerGuardar}">${oculto("prestamo", s.etiqueta)}${oculto("token", s.token)}<button class="k-boton is-filled" type="submit">Deshacer el refinanciamiento</button></form>
 </section>`;
 }
 

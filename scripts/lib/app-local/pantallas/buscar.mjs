@@ -20,7 +20,7 @@ const CSS_BUSCAR = `
 .marcar.bus-op{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--linea);border-radius:12px;min-height:44px;cursor:pointer;white-space:normal;min-width:0}
 .bus-op>span{min-width:0}
 .bus-op input{margin-top:4px}
-.bus-op b{font-family:var(--t-mono);font-variant-numeric:tabular-nums;font-size:18px;overflow-wrap:anywhere}
+.bus-op b{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums;font-size:var(--t-lg);overflow-wrap:anywhere}
 .bus-op .bus-ctx{display:block;font-size:13px;color:var(--suave);line-height:1.4;overflow-wrap:anywhere}
 .bus-lista{display:flex;flex-direction:column;gap:8px;margin:0}
 .bus-respaldo{border-top:1px solid var(--linea);padding-top:12px}
