@@ -40,8 +40,7 @@ test("MCP stdio: initialize → tools/list → tools/call contra ledger sintéti
 });
 
 test("la clausura del servidor no trae red, escritura del libro ni apertura mutable", () => {
-  // La ÚNICA escritura del transmisor es la bitácora, y vive en `bitacora-disco.mjs`: ni el
-  // servidor ni la lectura del libro escriben un byte por su cuenta.
+  // Writes to the audit, progress receipt and proposal store must stay outside the ledger reader.
   const servidor = readFileSync(join(RAIZ, "scripts/asesor-mcp.mjs"), "utf8");
   const disco = readFileSync(join(RAIZ, "scripts/lib/asesor/disco.mjs"), "utf8");
   const bitacora = readFileSync(join(RAIZ, "scripts/lib/asesor/bitacora-disco.mjs"), "utf8");

@@ -48,7 +48,8 @@ export function chatState(ctx, hoy, preview = false, warning = null) {
     }
     catch { proposals = null; }
   }
-  const progress = visit.pending?.lookups ? visit.pending.lookups().filter(l => l.resultado === 'emitido').map(l => l.herramienta) : [];
+  const lookups = visit.pending?.lookups ? visit.pending.lookups() : [];
+  const progress = lookups && lookups.filter(l => l.resultado === 'emitido').map(l => l.herramienta);
   return { conversation, proposals, preview, reference, threadId: visit.hilo ?? null, revision: String(visit.revision ?? 0), busy: Boolean(visit.pending), pendingQuestion: visit.pending?.question, progress,
     warning: warning ?? visit.warning ?? (visit.pending?.duplicate ? 'consulta-en-curso' : null), notice: visit.notice, model: readCfoModel(opt.bitacora), count: lines && decidirSalida(lines, now).n_mes };
 }

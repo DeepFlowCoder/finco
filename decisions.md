@@ -333,3 +333,10 @@ require their existing review. The eleven tools, transmitter, envelope contents 
 
 The chat and weekly meeting share one local model preference. The default leaves the installed Claude Code
 model alone; the only explicit choices are Sonnet, Opus and Haiku. finco does not manage sign-in.
+
+## FC-Entry 109 — allow a temporary receipt for local CFO progress
+
+In addition to the shared monthly audit and reviewable proposals, the transmitter may write the tool name
+and outcome to a private file for one local run. Never copy questions, account names, amounts or envelopes
+into it. The launcher removes its temporary directory when it finishes; an abrupt exit can leave it behind.
+The receipt describes delivery; only the shared audit decides whether an envelope can leave.

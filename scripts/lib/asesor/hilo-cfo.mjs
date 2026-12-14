@@ -37,12 +37,17 @@ export function crearAlmacenDeHilos({ ahora = () => Date.now(), id = () => rando
         ? { ...turn, respuesta: screenAnswer } : turn);
     },
     /** Abre un hilo vacío con id nuevo. */
-    abrir() {
+    abrir(aliases = null) {
       purgar();
       while (hilos.size >= MAX_HILOS) hilos.delete(hilos.keys().next().value);
       const clave = id();
-      hilos.set(clave, { vueltas: [], uso: ahora() });
+      hilos.set(clave, { vueltas: [], uso: ahora(), aliases });
       return clave;
+    },
+    // A follow-up combines prior pseudonyms with fresh tool output; both must describe the same debts.
+    matchesAliases(key, current) {
+      const pinned = hilos.get(key)?.aliases;
+      return Boolean(pinned && current && pinned.size === current.size && [...pinned].every(([alias, name]) => current.get(alias) === name));
     },
     /** `junta` (su fecha) marca la vuelta que vino de la junta guardada (FC-Entry 081): sólo la pantalla la lee; no sale por stdin. */
     agregar(clave, vuelta, screenAnswer) {

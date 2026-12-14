@@ -1,7 +1,7 @@
 import { esc } from '../../pagina-local.mjs';
 import { RUTAS } from '../contrato.mjs';
 import { pagina, oculto, fecha } from './marco.mjs';
-import { REFUSALS, envelopesUsed } from './cfo-words.mjs';
+import { REFUSALS, envelopesUsed, UNKNOWN_USAGE } from './cfo-words.mjs';
 import { ripples, RIPPLE_CSS } from './cfo-ripples.mjs';
 import { CFO_MODELS } from '../../asesor/cfo-model.mjs';
 import { MAX_PREGUNTA, JUNTA_COMPLETA, sobresDelPaso } from '../../asesor/consulta-cfo.mjs';
@@ -36,7 +36,8 @@ function renderTurn(turn, index) {
 }
 
 function receipt(c) {
-  if (c.sobres == null) return '';
+  if (c.sobres === null) return `<p>${UNKNOWN_USAGE}</p>`;
+  if (c.sobres === undefined) return '';
   const tools = (c.herramientas ?? []).map(h => `<code>${esc(h)}</code>`).join(', ');
   const names = c.nombresReales ? 'En los totales del libro el modelo sólo vio seudónimos; finco muestra tus nombres sólo en esta pantalla.' : 'En los totales del libro las deudas aparecen como tarjeta A, préstamo 1 y otros seudónimos.';
   return `<details><summary>Qué consultó · ${envelopesUsed(c.sobres)}</summary>
@@ -92,14 +93,14 @@ function proposalCards(proposals) {
 }
 
 function waiting(question, progress) {
-  const log = progress.map(h => esc(LOOKUPS[h] ?? h)).join(' · ');
+  const log = progress?.map(h => esc(LOOKUPS[h] ?? h)).join(' · ');
   return `<p class="cf-question">${esc(question)}</p>${log ? `<p class="cf-foot">Consultas registradas: ${log}.</p>` : ''}
     <p>La respuesta aparecerá aquí. <a href="${RUTAS.cfo}">Ver avance</a></p>`;
 }
 
 export function cfoPage({ conversation: c, proposals, busy, pendingQuestion, progress, reference, threadId, revision, count, model, notice, warning }) {
   const binding = oculto('revision', revision) + (threadId ? oculto('hilo', threadId) : '');
-  const working = progress.length ? `Consulta ${LOOKUPS[progress.at(-1)] ?? 'los datos de la pregunta'}` : 'Preparando la consulta';
+  const working = progress === null ? 'Consulta en curso · detalle no disponible' : progress.length ? `Consulta ${LOOKUPS[progress.at(-1)] ?? 'los datos de la pregunta'}` : 'Preparando la consulta';
   const current = busy ? working : c?.ok ? 'Listo' : 'En reposo';
   const monthly = count === null ? 'No se pudo leer el conteo de sobres.' : `Este mes: <b>${count} de ${TOPE_SOBRES_POR_MES}</b> sobres.`;
   const content = `<section class="cf-chat ${busy ? 'cf-busy' : !c?.vueltas?.length ? 'cf-empty' : ''}">

@@ -1,9 +1,6 @@
-// Frontera IMPURA de la bitácora del asesor. Es la ÚNICA escritura del servidor y escribe sólo
-// líneas que `bitacora.mjs` ya redactó y validó (lista cerrada de claves, cero cifras).
-//
-// Vive en `data/asesor/` (gitignored), append-only, 0600 en un directorio 0700. La clave del HMAC
-// vive al lado, se acuña una vez y NUNCA se imprime: sin ella la huella no se puede invertir
-// enumerando montos (ver la cabecera de `bitacora.mjs`).
+// Private disk boundary for the monthly audit and the optional per-run progress receipt.
+// The monthly audit lives in `data/asesor/` (ignored, append-only, 0600 in a 0700 directory). The HMAC key
+// stays alongside it and is never printed: otherwise amounts could be enumerated against their hashes.
 //
 // El directorio pasa por la MISMA guarda que el libro (`permisoDeLibro`): bajo el árbol que corre
 // este código o bajo el temporal del sistema. Una bandera `--bitacora` no puede mandar la bitácora
@@ -17,13 +14,14 @@
 // estructura, y se dice.
 
 import {
-  closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, writeSync,
+  closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync, writeSync,
 } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { permisoDeLibro, RAIZ_DEL_ARBOL } from "../confinamiento.mjs";
-import { parsearBitacora, validarLinea } from "./bitacora.mjs";
+import { NOMBRES_DE_HERRAMIENTA } from "./herramientas.mjs";
+import { parsearBitacora, RESULTADOS, validarLinea } from "./bitacora.mjs";
 
 export const DIR_BITACORA_DEFAULT = join(RAIZ_DEL_ARBOL, "data", "asesor");
 const ARCHIVO = "bitacora.jsonl";
@@ -122,13 +120,22 @@ export function runLog(run, create = false) {
   if (create) closeSync(openSync(file, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600));
   return {
     read() {
-      const text = leerSinSeguirEnlace(file);
-      if (text === null) throw new Error("run-receipt-missing");
-      return text.trimEnd().split("\n").filter(Boolean).map(line => JSON.parse(line));
+      try {
+        const text = leerSinSeguirEnlace(file);
+        if (text === null) return null;
+        const rows = text.trimEnd().split("\n").filter(Boolean).map(line => JSON.parse(line));
+        return rows.every(row => row && Object.keys(row).length === 2 && RESULTADOS.includes(row.resultado) &&
+          (NOMBRES_DE_HERRAMIENTA.includes(row.herramienta) || (row.herramienta === null && row.resultado === "rechazado"))) ? rows : null;
+      } catch { return null; }
     },
     append({ herramienta, resultado }) {
-      const fd = openSync(file, O_WRONLY | O_APPEND | O_NOFOLLOW);
-      try { writeSync(fd, `${JSON.stringify({ herramienta, resultado })}\n`); } finally { closeSync(fd); }
+      try {
+        const fd = openSync(file, O_WRONLY | O_APPEND | O_NOFOLLOW);
+        try { writeFileSync(fd, `${JSON.stringify({ herramienta, resultado })}\n`); } finally { closeSync(fd); }
+      } catch {
+        // Discard any earlier rows rather than presenting an incomplete count.
+        try { unlinkSync(file); } catch { /* The receipt may already be missing or inaccessible. */ }
+      }
     },
   };
 }

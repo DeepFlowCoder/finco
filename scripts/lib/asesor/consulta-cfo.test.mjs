@@ -3,10 +3,10 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { sembrarHogar, HOY } from "../../../tests/fixtures/tablero-hogar/sembrar.mjs";
 import { manejar } from "../app-local/app.mjs";
 import { huellaDeSobre, lineaDeBitacora, TOPE_SOBRES_POR_MES } from "./bitacora.mjs";
@@ -24,7 +24,8 @@ const RAIZ = resolve(import.meta.dirname, "../../..");
 // El `claude` falso: vuelca su argv, su cwd y la pregunta (por stdin) en FINCO_PRUEBA_LOG, levanta el servidor
 // que le nombra --mcp-config y llama las herramientas de FINCO_PRUEBA_LLAMADAS, como lo haría el modelo.
 const CLAUDE_FALSO = `#!/usr/bin/env node
-import { appendFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, rmSync, watch, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 const argv = process.argv.slice(2);
@@ -42,11 +43,20 @@ const hijo = spawn(srv.command, srv.args, { stdio: ["pipe", "pipe", "inherit"] }
 const lineas = createInterface({ input: hijo.stdout })[Symbol.asyncIterator]();
 const rpc = async (id, method, params) => { hijo.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\\n"); return JSON.parse((await lineas.next()).value); };
 await rpc(1, "initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "falso", version: "1" } });
+if (process.env.FAKE_MODO === 'missing-receipt') rmSync('lookups');
 const respuestas = [];
 let id = 2;
 for (const call of JSON.parse(process.env.FINCO_PRUEBA_LLAMADAS ?? "[]")) {
   const [name, args] = Array.isArray(call) ? call : [call, {}];
   respuestas.push((await rpc(id++, "tools/call", { name, arguments: args })).result);
+  if (respuestas.length === 1 && process.env.FAKE_MODO === 'inspect-receipt') {
+    const signal = process.env.FAKE_LOG;
+    await new Promise(done => {
+      const check = () => { if (existsSync(signal + '.continue')) { watcher.close(); done(); } };
+      const watcher = watch(dirname(signal), check);
+      writeFileSync(signal + '.ready', ''); check();
+    });
+  }
 }
 hijo.stdin.end();
 const negadas = respuestas.filter((r) => r.isError).length;
@@ -359,6 +369,10 @@ test("puras: el mapa por posición cambia cada seudónimo conocido y respeta may
 
 const hiloDe = (r) => r.cuerpo.match(/name="hilo" value="([0-9a-f]{32})"/)?.[1] ?? null;
 const stdinVisto = (e) => JSON.parse(readFileSync(e.log, "utf8"));
+function changeDebtOrder(path) {
+  const db = new DatabaseSync(path);
+  try { db.exec("PRAGMA foreign_keys = OFF; UPDATE tarjeta SET etiqueta = 'Zeta sint' WHERE etiqueta = 'Alfa sint'"); } finally { db.close(); }
+}
 /** Un almacén con reloj a mano, para no esperar 60 minutos. */
 function almacenConReloj() {
   const reloj = { t: 1_000_000 };
@@ -496,9 +510,14 @@ test("los nombres reales no llegan a stdin ni a argv en la vuelta siguiente: la 
     assert.match(visto.pregunta, /Paga primero la tarjeta A y luego el préstamo 1\./, "el modelo recibe lo que él mismo dijo");
     assert.equal(JSON.stringify(visto).includes("Alfa"), false, "ni stdin ni argv llevan la etiqueta real");
     assert.equal((dos.cuerpo.match(/tarjeta Alfa sint/g) ?? []).length, 2, "las dos vueltas se dibujan con nombres reales");
-    const db = new DatabaseSync(rutas.db);
-    try { db.exec("PRAGMA foreign_keys = OFF; UPDATE tarjeta SET etiqueta = 'Zeta sint' WHERE etiqueta = 'Alfa sint'"); } finally { db.close(); }
+    changeDebtOrder(rutas.db);
     assert.equal(((await get('/cfo')).cuerpo.match(/tarjeta Alfa sint/g) ?? []).length, 2, 'reload cannot rename either past answer');
+    rmSync(e.log);
+    const follow = await preguntar('¿Sigue siendo la tarjeta A?', { hilo: hiloDe(dos) });
+    assert.match(follow.cuerpo, /Conservé la conversación sin enviar tu pregunta/);
+    assert.equal(hiloDe(follow), hiloDe(dos));
+    assert.equal(hilos.leer(hiloDe(dos)).length, 2);
+    assert.equal(existsSync(e.log), false);
   } finally { e.limpiar(); }
 });
 
@@ -618,7 +637,7 @@ test("«Preguntar sobre esta junta» abre un hilo con la junta guardada como pri
   const e = entorno();
   try {
     const { hilos } = almacenConReloj();
-    const { preguntar, ver, get, submit } = await app(e, { hilos });
+    const { preguntar, ver, get, submit, rutas } = await app(e, { hilos });
     assert.equal((await juntaSola(e)).ok, true);
     const preguntaDeLaJunta = stdinVisto(e).pregunta;
     const guardada = JSON.parse(readFileSync(join(e.bitacora, "junta.json"), "utf8"));
@@ -647,10 +666,20 @@ test("«Preguntar sobre esta junta» abre un hilo con la junta guardada como pri
     assert.match(result.cuerpo, /data-vuelta-junta[\s\S]*Paga primero la tarjeta Alfa sint\./);
     assert.equal(statSync(e.log + ".starts").size, callsBefore + 1);
     const seen = stdinVisto(e);
-    assert.equal(seen.pregunta, entradaDeLaConsulta([{ pregunta: preguntaDeLaJunta, respuesta: guardada.respuesta }], typed));
+    assert.deepEqual(seen.pregunta.split('\n').slice(1), [
+      `Pregunta 1: ${preguntaDeLaJunta}`, `Respuesta 1: ${guardada.respuesta}`, '', `Pregunta nueva: ${typed}`,
+    ]);
     assert.equal(JSON.stringify(seen).includes('Alfa'), false);
     assert.match(result.cuerpo, /Vuelta 2 de 6/);
     assert.match(result.cuerpo, /name="pregunta"[^>]*autofocus/);
+    changeDebtOrder(rutas.db);
+    const next = servedForm(result, 'name="pregunta"');
+    const stale = await submit(next.route, { ...next.fields, pregunta: '¿Sigue siendo esa deuda?' });
+    await stale.fin;
+    const held = await get('/cfo');
+    assert.equal(hiloDe(held), hiloDe(result));
+    assert.match(held.cuerpo, /Conservé la conversación sin enviar tu pregunta/);
+    assert.equal(statSync(e.log + '.starts').size, callsBefore + 1);
   } finally { e.limpiar(); }
 });
 
@@ -666,10 +695,7 @@ test("si las deudas cambiaron desde la junta no hay botón, y un envío forzado 
     const antes = hilos.leer(id);
     const preview = servedForm(await get("/cfo", { junta: "1" }), 'name="pregunta"');
 
-    // «Alfa sint» pasa a llamarse «Zeta sint»: los seudónimos de la junta ya no son los de hoy.
-    const db = new DatabaseSync(rutas.db);
-    db.exec("PRAGMA foreign_keys = OFF; UPDATE tarjeta SET etiqueta = 'Zeta sint' WHERE etiqueta = 'Alfa sint'");
-    db.close();
+    changeDebtOrder(rutas.db);
     const pagina = (await ver()).cuerpo;
     assert.equal(meetingLink(pagina), null);
     assert.match(pagina, /Por eso tampoco se puede preguntar sobre ella/);
@@ -838,6 +864,10 @@ test('A proposed change links to its existing review and does not offer to apply
     const damaged = await chat.get('/cfo');
     assert.match(damaged.cuerpo, /No se pudo leer esta propuesta/);
     assert.equal(servedForm(damaged, 'Revisar la propuesta').fields.propuesta, form.fields.propuesta);
+    const missing = await chat.submit(form.route, { propuesta: 'missing' });
+    assert.match(missing.cuerpo, /esa propuesta ya no está/);
+    assert.match(missing.cuerpo, /href="\/asesor\/propuestas">Ver todas las propuestas/);
+    assert.doesNotMatch(missing.cuerpo, /no hay propuestas/);
   } finally { e.limpiar(); }
 });
 
@@ -902,6 +932,58 @@ test('Concurrent desktop usage counts for the month, not for this question', asy
     assert.match(page.cuerpo, /Este mes: <b>2 de 60/);
     assert.match(page.cuerpo, /Herramientas: <code>proximos-cortes<\/code>\./);
     assert.equal(existsSync(stdinVisto(e).cwd), false, 'the per-run receipt expires with the temporary directory');
+  } finally { e.limpiar(); }
+});
+
+// FC-Entry 089: inspect the real transmitter's receipt before release, then remove it mid-run.
+test('Loss of progress preserves delivery, the monthly audit, and proposal review', async () => {
+  const e = entorno();
+  let watcher, posted;
+  try {
+    const chat = await app(e, { modo: 'inspect-receipt', llamadas: ['deuda-total', ['proponer-cambio', {
+      respuestas: [{ pregunta_id: 'seguro-auto-sin-dato', respuesta: 'no-tenemos' }],
+    }]] });
+    const ready = new Promise(done => { watcher = watch(dirname(e.log), () => { if (existsSync(e.log + '.ready')) done(); }); });
+    posted = await chat.submit('/semana/preguntar', { pregunta: PREGUNTA });
+    await Promise.race([ready, posted.fin.then(() => { throw new Error('client finished before inspection'); })]);
+    const { cwd } = stdinVisto(e);
+    assert.deepEqual(readdirSync(cwd), ['lookups']);
+    const file = join(cwd, 'lookups');
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+    assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { herramienta: 'deuda-total', resultado: 'emitido' });
+    assert.match((await chat.get('/cfo')).cuerpo, /Consultas registradas: tus deudas/);
+    rmSync(file);
+    const waiting = await chat.get('/cfo');
+    assert.match(waiting.cuerpo, /Consulta en curso · detalle no disponible/);
+    assert.match(waiting.cuerpo, /http-equiv="refresh"/);
+    writeFileSync(e.log + '.continue', '');
+    await posted.fin;
+    const reply = await chat.get('/cfo');
+    assert.match(reply.cuerpo, /Respuesta de prueba: 2 llamadas, 0 negadas/);
+    assert.match(reply.cuerpo, /El detalle de las consultas y los sobres de esta respuesta no está disponible/);
+    assert.doesNotMatch(reply.cuerpo, /Gastó 0 sobres|http-equiv="refresh"/);
+    assert.match(reply.cuerpo, /Este mes: <b>2 de 60/);
+    const review = servedForm(reply, 'Revisar la propuesta');
+    assert.ok((await chat.submit(review.route, review.fields)).cuerpo.includes(`name="propuesta" value="${review.fields.propuesta}"`));
+    assert.equal(existsSync(cwd), false);
+  } finally {
+    watcher?.close();
+    if (posted?.fin) { writeFileSync(e.log + '.continue', ''); await posted.fin; }
+    e.limpiar();
+  }
+});
+
+test('A saved weekly answer with missing progress never claims zero envelopes', async () => {
+  const e = entorno();
+  try {
+    const chat = await app(e);
+    const { registro } = await juntaSola(e, { FAKE_MODO: 'missing-receipt' });
+    assert.deepEqual([registro.ok, registro.sobres, registro.herramientas, registro.tope], [true, null, null, null]);
+    const week = await chat.ver();
+    assert.match(week.cuerpo, /Respuesta de prueba: 1 llamadas, 0 negadas/);
+    assert.match(week.cuerpo, /El detalle de las consultas y los sobres de esta respuesta no está disponible/);
+    assert.doesNotMatch(week.cuerpo, /Gastó 0 sobres/);
+    assert.deepEqual(lineasDe(e.bitacora).map(l => l.resultado), ['emitido']);
   } finally { e.limpiar(); }
 });
 

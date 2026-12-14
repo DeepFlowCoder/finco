@@ -22,6 +22,8 @@ if (a.hoy && !/^\d{4}-\d{2}-\d{2}$/.test(a.hoy)) uso();
 if (sobra.length || (a.notificar && sub !== 'correr')) uso();
 const bitacora = a.bitacora ?? DIR_BITACORA_DEFAULT;
 
+const countText = n => n === null ? 'detalle de sobres no disponible' : `${n} sobre(s)`;
+
 if (sub === 'correr') {
   if (a.db == null) salirSiCerrado('cfo-junta', { raiz: RAIZ_DEL_ARBOL, hoy: a.hoy });
   const db = a.db ?? rutaHogar('data/base_datos/ledger.sqlite', RAIZ_DEL_ARBOL);
@@ -29,7 +31,7 @@ if (sub === 'correr') {
   try { r = await correrJuntaSola({ db, bitacora, hoy: a.hoy }); }
   catch (e) { console.error(`cfo-junta: RECHAZADO — [${e.code ?? 'junta-no-guardada'}] no guardé nada.`); process.exit(1); }
   const g = r.registro;
-  console.log(`cfo-junta: ${r.ok ? 'junta lista' : `no salió [${r.motivo}]`}; ${g.sobres} sobre(s): ${g.herramientas.join(' ') || 'ninguna herramienta'}`);
+  console.log(`cfo-junta: ${r.ok ? 'junta lista' : `no salió [${r.motivo}]`}; ${countText(g.sobres)}${g.herramientas === null ? '' : `: ${g.herramientas.join(' ') || 'ninguna herramienta'}`}`);
   // Sólo el capitán instala el agente que pasa --notificar; las pruebas jamás disparan el efecto.
   if (a.notificar && r.ok) {
     try { execFileSync('osascript', ['-e', 'on run argv\ndisplay notification (item 1 of argv) with title "finco"\nend run', textoDeAvisoSeguro(AVISO_JUNTA_LISTA)], { stdio: 'ignore', timeout: 10000 }); } catch { /* el aviso no deshace la junta */ }
@@ -39,5 +41,5 @@ if (sub === 'correr') {
   const j = leerJunta(bitacora);
   if (!j.existe) console.log('cfo-junta: ninguna junta guardada');
   else if (!j.ok) { console.error(`cfo-junta: RECHAZADO — [${j.motivo}]`); process.exit(1); }
-  else console.log(`cfo-junta: ${j.junta.fecha} ${j.junta.ok ? 'lista' : `no salió [${j.junta.motivo}]`}; ${j.junta.sobres} sobre(s)`);
+  else console.log(`cfo-junta: ${j.junta.fecha} ${j.junta.ok ? 'lista' : `no salió [${j.junta.motivo}]`}; ${countText(j.junta.sobres)}`);
 } else uso();

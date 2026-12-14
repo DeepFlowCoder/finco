@@ -6,7 +6,7 @@ import { nombreDeCampo, nombreDeEntidad, nombreDeTablero, nombreDeCarpeta, nombr
 import { hoyLocal } from '../../fecha-local.mjs';
 import { listaDeAvisos } from '../../avisos-de-limite.mjs';
 import { JUECES, NOMBRES_DE_ESTADO, ESTADOS_DE_ASUNTO, abiertos, botonA } from '../../asuntos-cfo.mjs';
-import { REFUSALS, envelopesUsed } from './cfo-words.mjs';
+import { REFUSALS, envelopesUsed, UNKNOWN_USAGE } from './cfo-words.mjs';
 import { TOPE_SOBRES_POR_MES } from '../../asesor/bitacora.mjs';
 import { condicionesHtml } from '../../asesor/condiciones.mjs';
 
@@ -58,13 +58,13 @@ function juntaDeLaSemana(junta) {
   if (!junta.ok || !junta.junta.ok) {
     const j = junta.junta;
     const motivo = esc(REFUSALS[junta.ok ? j.motivo : junta.motivo] ?? REFUSALS['sin-respuesta']);
-    return `<section class="caja" data-junta-cfo-negada><h2>La junta de tu CFO</h2>${aviso}${junta.ok ? ` Del ${fecha(j.fecha)}.` : ''}</p><p class="vacio">⊘ ${motivo}${junta.ok && j.sobres ? ` ${envelopesUsed(j.sobres)} antes de fallar.` : ''}</p></section>`;
+    return `<section class="caja" data-junta-cfo-negada><h2>La junta de tu CFO</h2>${aviso}${junta.ok ? ` Del ${fecha(j.fecha)}.` : ''}</p><p class="vacio">⊘ ${motivo}${junta.ok && j.sobres === null ? ` ${UNKNOWN_USAGE}` : junta.ok && j.sobres ? ` ${envelopesUsed(j.sobres)} antes de fallar.` : ''}</p></section>`;
   }
   const j = junta.junta;
-  const h = j.herramientas.length ? j.herramientas.map((x) => `<code>${esc(x)}</code>`).join(', ') : 'ninguna';
+  const h = j.herramientas?.length ? j.herramientas.map((x) => `<code>${esc(x)}</code>`).join(', ') : 'ninguna';
   const preguntar = junta.nombresReales ? `<a class="sem-ir" data-junta-cfo-preguntar href="${RUTAS.cfo}?junta=1">Preguntar sobre esta junta →</a>` : '';
   return `<section class="caja" data-junta-cfo><h2>La junta de tu CFO</h2>${aviso} La hizo solo el ${fecha(j.fecha)}.</p><p style="white-space:pre-wrap">${esc(j.respuesta)}</p>
-<p class="meta">Herramientas que usó: ${h}. ${envelopesUsed(j.sobres)} de ${TOPE_SOBRES_POR_MES} al mes.${j.tope ? ' Se alcanzó un tope y una llamada se negó.' : ''} ${junta.nombresReales ? 'El modelo sólo vio seudónimos (tarjeta A, préstamo 1); finco puso tus nombres en esta pantalla.' : junta.deudasCambiaron ? 'Tus deudas cambiaron desde la junta (alguna se agregó, se dio de baja o se renombró), así que van como seudónimos (tarjeta A, préstamo 1): el orden ya no es el de ese día. Por eso tampoco se puede preguntar sobre ella; «Junta completa», en Tu CFO, hace una nueva.' : 'Los nombres de tus deudas siguen como seudónimos (tarjeta A, préstamo 1).'} Sólo se guarda la última junta, en esta Mac; la siguiente la reemplaza.</p>${condicionesHtml(esc)}${preguntar}</section>`;
+<p class="meta">${j.sobres === null ? UNKNOWN_USAGE : `Herramientas que usó: ${h}. ${envelopesUsed(j.sobres)} de ${TOPE_SOBRES_POR_MES} al mes.`}${j.tope ? ' Se alcanzó un tope y una llamada se negó.' : ''} ${junta.nombresReales ? 'El modelo sólo vio seudónimos (tarjeta A, préstamo 1); finco puso tus nombres en esta pantalla.' : junta.deudasCambiaron ? 'Tus deudas cambiaron desde la junta (alguna se agregó, se dio de baja o se renombró), así que van como seudónimos (tarjeta A, préstamo 1): el orden ya no es el de ese día. Por eso tampoco se puede preguntar sobre ella; «Junta completa», en Tu CFO, hace una nueva.' : 'Los nombres de tus deudas siguen como seudónimos (tarjeta A, préstamo 1).'} Sólo se guarda la última junta, en esta Mac; la siguiente la reemplaza.</p>${condicionesHtml(esc)}${preguntar}</section>`;
 }
 export function paginaSemana(e) {
   const s = e.semana, f = s.foto, antes = s.anterior, c = s.comparacion, r = s.recomendacion;

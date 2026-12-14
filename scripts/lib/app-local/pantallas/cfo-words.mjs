@@ -3,6 +3,7 @@ import { TOPE_SOBRES_POR_MES } from '../../asesor/bitacora.mjs';
 import { META_SOBRES_DE_LA_JUNTA } from '../../asesor/junta.mjs';
 
 export const REFUSALS = Object.freeze({
+  'thread-debts-changed': 'Ya no puedo confirmar que las deudas del hilo sigan siendo las mismas. Conservé la conversación sin enviar tu pregunta. Para seguir, elige Nueva conversación.',
   'stale-chat': 'La conversación cambió en otra página. Revisa el hilo actual antes de continuar.',
   'claude-signed-out': 'Inicia sesión en Claude Code en tu Mac y vuelve a preguntar.',
   'model-not-saved': 'No se pudo guardar el modelo. Comprueba si la carpeta de finco permite escribir.',
@@ -22,4 +23,5 @@ export const REFUSALS = Object.freeze({
   'sin-respuesta': 'El CFO no dio una respuesta que se pueda mostrar.',
 });
 
+export const UNKNOWN_USAGE = 'El detalle de las consultas y los sobres de esta respuesta no está disponible.';
 export const envelopesUsed = (count) => count === 1 ? 'Gastó 1 sobre' : `Gastó ${count} sobres`;

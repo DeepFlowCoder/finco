@@ -162,6 +162,7 @@ export async function preguntar(rutas, { pregunta, junta = null, meeting = null,
   const seed = saved ? { pregunta: pedidoDeJunta(JUNTA_COMPLETA).pregunta, respuesta: saved.junta.respuesta, junta: saved.junta.fecha } : null;
   const full = Boolean(previous && !junta && !seed && !cabeOtraVuelta(previous, request.pregunta));
   const continues = Boolean(previous && !junta && !seed && !full);
+  if (continues && !hilos.matchesAliases(hilo, names)) return unchanged({ ok: false, motivo: 'thread-debts-changed' });
   const result = await consultarAlCFO({ pregunta, junta, historial: seed ? [seed] : continues ? previous : [], db: rutas.db, bitacora, hoy, ...options });
   if (!result.ok) return unchanged(result);
   const screen = answer => names ? conNombresReales(answer, names) : answer;
@@ -170,7 +171,7 @@ export async function preguntar(rutas, { pregunta, junta = null, meeting = null,
   let id = hilo;
   if (!(continues && append(id, turn))) {
     if (previous) hilos.borrar(hilo);
-    id = hilos.abrir();
+    id = hilos.abrir(names);
     if (seed) append(id, seed);
     append(id, turn);
   }

@@ -128,6 +128,7 @@ export function respuestaDeLaSalida(texto) {
 
 /** PURA: lo que gastó la consulta, de las líneas de bitácora que aparecieron durante ella. */
 export function gastoDeLasLineas(nuevas) {
+  if (nuevas === null) return { sobres: null, herramientas: null, tope: null };
   const emitidas = nuevas.filter((l) => l.resultado === "emitido");
   const limit = nuevas.findLast((entry) => entry.resultado === "tope");
   return {
@@ -171,7 +172,7 @@ function correr(claude, args, { entrada, cwd, env, tiempoMs }) {
 /**
  * `historial` son las vueltas anteriores del hilo (§asesor-A9), con las respuestas tal como las dio el modelo.
  * @param {{pregunta:string, junta?:string|null, historial?:{pregunta:string,respuesta:string}[], db:string, bitacora?:string, hoy?:string, claude?:string, env?:object, ahora?:Date, tiempoMs?:number}} o
- * @returns {Promise<{ok:true, pregunta:string, respuesta:string, sobres:number, herramientas:string[], tope:boolean, limitReason?:string}|{ok:false, motivo:string, sobres?:number, herramientas?:string[]}>}
+ * @returns {Promise<{ok:true, pregunta:string, respuesta:string, sobres:number|null, herramientas:string[]|null, tope:boolean|null, limitReason?:string}|{ok:false, motivo:string, sobres?:number|null, herramientas?:string[]|null}>}
  */
 export async function consultarAlCFO({ pregunta, junta = null, historial = [], db, bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal(), claude = "claude", env = process.env, ahora = new Date(), tiempoMs = TIEMPO_MAX_MS, topeCorrida = null, onLookups = null }) {
   const pedido = junta ? pedidoDeJunta(junta) : null;
@@ -199,10 +200,11 @@ async function lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env, ah
   const cwd = await mkdtemp(join(tmpdir(), "finco-cfo-"));
   try {
     const run = basename(cwd);
-    const receipt = runLog(run, true);
-    onLookups?.(receipt.read);
-    const r = await correr(claude, argumentosDeClaude({ db, bitacora, hoy, sistema: pedido?.sistema, topeCorrida: topeCorrida ?? pedido?.topeCorrida, origen: pedido?.origen, herramientas: pedido?.herramientas, model, run }), { entrada: entradaDeLaConsulta(historial, p.pregunta), cwd, env, tiempoMs });
-    const gasto = gastoDeLasLineas(receipt.read());
+    let receipt;
+    try { receipt = runLog(run, true); } catch { receipt = null; }
+    onLookups?.(receipt?.read ?? (() => null));
+    const r = await correr(claude, argumentosDeClaude({ db, bitacora, hoy, sistema: pedido?.sistema, topeCorrida: topeCorrida ?? pedido?.topeCorrida, origen: pedido?.origen, herramientas: pedido?.herramientas, model, run: receipt ? run : null }), { entrada: entradaDeLaConsulta(historial, p.pregunta), cwd, env, tiempoMs });
+    const gasto = gastoDeLasLineas(receipt?.read() ?? null);
     if (r.error) return { ok: false, motivo: r.error, sobres: gasto.sobres, herramientas: gasto.herramientas };
     const respuesta = respuestaDeLaSalida(r.salida);
     if (!respuesta) return { ok: false, motivo: "sin-respuesta", sobres: gasto.sobres, herramientas: gasto.herramientas };

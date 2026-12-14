@@ -3,14 +3,10 @@
 // (`SPEC-finanzas§asesor`, `TRANSMISOR_EXENTO` en `onboarding-privacy.mjs`): lo que escribe en
 // stdout lo lee Claude Desktop y lo manda a Anthropic.
 //
-// Escribe a disco DOS cosas y ninguna lleva cifras (`SPEC-finanzas§asesor-A8.5`): la bitácora de
-// `§frontera-R5` y las PROPUESTAS de la entrevista (`<bitácora>/propuestas/`, sólo
-// `proponer-cambio`). El ledger NO lo escribe nunca: lo abre en sólo lectura. El orden es la
-// regla: las propuestas se escriben sólo si el sobre pasó la compuerta, se ANOTA y DESPUÉS sale.
-// For a local launch, the temporary audit receipt mirrors only the tool name and outcome.
-// Si la línea no se pudo escribir, el sobre no sale (y las propuestas de esa llamada se borran).
-// Si el mes ya llegó al tope (`TOPE_SOBRES_POR_MES`), la herramienta ni corre: sale una negativa
-// nombrada, sin datos.
+// Two durable writes: the monthly audit and proposals awaiting local review. The ledger stays read-only.
+// Local launches may also write a private temporary receipt of tool names and outcomes (FC-Entry 089).
+// The audit must succeed before delivery; failed audit writes roll back staged proposals. Losing the
+// optional progress receipt must not roll them back or deny a delivery already counted in the audit.
 
 import { createInterface } from "node:readline";
 import { HERRAMIENTAS } from "./lib/asesor/herramientas.mjs";
@@ -113,14 +109,15 @@ let emitidosEnLaCorrida = 0;
 
 /** Anota y devuelve si quedó escrita. Una línea que no se escribe no deja salir el sobre. */
 function anotar(campos) {
+  let line;
   try {
-    const line = lineaDeBitacora({ ahora: new Date(), ...campos });
+    line = lineaDeBitacora({ ahora: new Date(), ...campos });
     bitacora.anotar(line);
-    receipt?.append(line);
-    return true;
   } catch {
     return false;
   }
+  receipt?.append(line);
+  return true;
 }
 
 function llamar(name, args) {
