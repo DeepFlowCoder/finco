@@ -1,5 +1,7 @@
 # finco
 
+[See finco in action](https://deepflowcoder.github.io/finco/) · [Download for Mac and first-open instructions](https://deepflowcoder.github.io/finco/download/)
+
 **finco** es una herramienta para llevar el control de tus finanzas personales a partir de los
 estados de cuenta de tus bancos. Corre en tu Mac, guarda todo en un archivo local y no manda tus
 datos a ningún servidor.
@@ -23,7 +25,7 @@ calendario de pagos, el plan para salir de deudas y los avisos.
 - A privacy detector (`scripts/privacy-gate.mjs`) runs in CI and, once you turn on the hooks from your main
   checkout with `git config core.hooksPath "$(git rev-parse --show-toplevel)/.githooks"`, on every commit and push.
 
-## Qué necesitas
+## What you need to run from source
 
 - Una Mac (usa Vision para el OCR, launchd y una ventana en Swift). No hay versión para Windows ni
   Linux.

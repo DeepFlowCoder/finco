@@ -12,7 +12,7 @@
     },
     {
       "name": "Delivery",
-      "why": "Bootstraps the packaged app."
+      "why": "Helps people discover, download and start the packaged app."
     }
   ],
   "parts": [
@@ -45,6 +45,18 @@
       "path": "instalador",
       "about": "Prepare a writable working copy outside the application bundle.",
       "group": "Delivery"
+    },
+    {
+      "name": "Public site",
+      "path": "site",
+      "about": "Introduce finco with synthetic examples and explain Mac installation.",
+      "group": "Delivery"
+    },
+    {
+      "name": "Site builder",
+      "path": ".github/pages",
+      "about": "Prepare a static site with download links for the available chips.",
+      "group": "Delivery"
     }
   ],
   "outside": [
@@ -59,9 +71,42 @@
     {
       "name": "Claude Desktop",
       "about": "Optional advisor client; receives a checked envelope rather than the ledger."
+    },
+    {
+      "name": "GitHub releases",
+      "about": "Published Mac installers, checksums and notes."
+    },
+    {
+      "name": "GitHub Pages",
+      "about": "Hosts the public site outside the local application."
     }
   ],
   "links": [
+    {
+      "from": "Site builder",
+      "to": "Public site",
+      "why": "copies the pages and local assets into a clean artifact"
+    },
+    {
+      "from": "Site builder",
+      "to": "GitHub releases",
+      "why": "selects installers and checksums from the latest stable release"
+    },
+    {
+      "from": "Site builder",
+      "to": "Runtime",
+      "why": "uses the shared command-line flag checker"
+    },
+    {
+      "from": "Public site",
+      "to": "GitHub releases",
+      "why": "links visitors to the published files and notes"
+    },
+    {
+      "from": "GitHub Pages",
+      "to": "Site builder",
+      "why": "serves the artifact built after main changes and release runs"
+    },
     {
       "from": "Mac installer",
       "to": "Operations",
@@ -71,6 +116,11 @@
       "from": "Operations",
       "to": "Runtime",
       "why": "invokes commands for imports, plans and the dashboard"
+    },
+    {
+      "from": "Runtime",
+      "to": "GitHub releases",
+      "why": "checks for updates when requested"
     },
     {
       "from": "Runtime",

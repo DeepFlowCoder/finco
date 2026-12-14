@@ -1,0 +1,166 @@
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("fonts/spacegrotesk-latin.woff2") format("woff2");
+  font-weight: 300 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/jetbrainsmono-normal-latin.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+  --paper: #f3f5f4;
+  --panel: #fff;
+  --ink: #17201d;
+  --muted: #515f59;
+  --rule: #d5ded9;
+  --accent: #0f7a5c;
+  --on-accent: #fff;
+  --tint: #d6ede5;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #101614;
+    --panel: #18201d;
+    --ink: #e6ece9;
+    --muted: #a5b5ae;
+    --rule: #303d37;
+    --accent: #3fc59a;
+    --on-accent: #101614;
+    --tint: #1d3a31;
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--paper);
+  font: 400 1rem/1.55 "Space Grotesk", system-ui, sans-serif;
+}
+.wrap { width: min(62rem, 100% - 3rem); margin-inline: auto; }
+h1, h2, h3, p, ol, figure, dl, dd { margin: 0; }
+h1, h2 { font-weight: 500; line-height: 1.12; letter-spacing: -.035em; text-wrap: balance; }
+h1 { font-size: clamp(2.5rem, 5.4vw, 4.25rem); }
+h2 { font-size: clamp(1.85rem, 3.1vw, 2.38rem); }
+h3, dt { font-size: 1.1rem; font-weight: 600; line-height: 1.35; }
+p, dd, ol { color: var(--muted); }
+strong { font-weight: 600; color: var(--ink); }
+a { color: var(--accent); text-underline-offset: .21em; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+.label, code { font: 500 .9rem/1.5 "JetBrains Mono", monospace; }
+.label { color: var(--accent); margin-bottom: .6rem; }
+code { color: var(--ink); background: var(--tint); padding: .08em .32em; border-radius: .25rem; }
+
+.bar, .brand, .actions, footer .wrap, footer nav, figcaption {
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+}
+.bar {
+  margin-top: .8rem;
+  padding: .5rem .55rem .5rem 1rem;
+  gap: 1.5rem;
+  border: 1px solid var(--rule);
+  border-radius: 1.2rem;
+  background: var(--panel);
+  font-size: .9rem;
+  color: var(--muted);
+}
+nav a, footer a { color: inherit; text-decoration: none; }
+nav a:not(.button):hover, footer a:hover { text-decoration: underline; }
+.brand { margin-right: auto; color: var(--ink); font-size: 1.1rem; font-weight: 650; gap: .55rem; }
+.actions { justify-content: center; flex-wrap: wrap; }
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.85rem;
+  padding: .6rem 1.35rem;
+  border-radius: .5rem;
+  color: var(--on-accent);
+  background: var(--accent);
+  font-size: .95rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-decoration: none;
+  text-align: center;
+}
+.button.secondary { background: transparent; color: var(--ink); border: 1px solid var(--rule); }
+.button:hover { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--accent); }
+.button:active { transform: translateY(1px); }
+.bar .button { border-radius: 2rem; font-size: inherit; padding: .5rem 1.1rem; min-height: 2.45rem; }
+
+.hero, .closing { text-align: center; padding-top: clamp(3.5rem, 8vw, 6rem); }
+.intro { font-size: clamp(1.07rem, 1.7vw, 1.27rem); line-height: 1.55; }
+.hero .intro { max-width: 48rem; margin: 1.4rem auto 1.9rem; text-wrap: balance; }
+.facts { display: flex; justify-content: center; flex-wrap: wrap; gap: .35rem 0; margin-top: 2rem; font-size: .875rem; }
+.facts span + span::before { content: "·"; margin-inline: .75rem; }
+.hero figure { max-width: 56.25rem; margin: 3rem auto 0; }
+picture {
+  display: block;
+  overflow: hidden;
+  border-radius: .95rem;
+  border: 1px solid var(--rule);
+  box-shadow: 0 12px 44px rgb(15 74 54 / 10%);
+}
+picture img { width: 100%; height: auto; display: block; }
+figcaption {
+  justify-content: center;
+  flex-wrap: wrap;
+  font-size: .85rem;
+  margin-top: 1.15rem;
+  color: var(--muted);
+}
+figcaption a { font-weight: 600; }
+section + section { margin-top: clamp(4rem, 8vw, 6.25rem); }
+.lead { max-width: 42rem; margin: .85rem 0 1.8rem; text-wrap: pretty; }
+.trust { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+.panel { border: 1px solid var(--rule); border-radius: .9rem; background: var(--panel); padding: 1.3rem; }
+.trust p, dd { font-size: .95rem; margin-top: .45rem; }
+dl { margin-top: 1.25rem; max-width: 48rem; }
+dt { border-top: 1px solid var(--rule); padding-top: 1.15rem; }
+dd + dt { margin-top: 1.15rem; }
+.closing { margin-top: 0; padding-bottom: clamp(4rem, 8vw, 6rem); }
+.closing h2 { font-size: clamp(2.1rem, 4vw, 2.9rem); }
+.closing p { margin: 1rem 0 1.6rem; }
+footer { border-top: 1px solid var(--rule); padding-block: 1.6rem 2.5rem; color: var(--muted); font-size: .875rem; }
+footer .wrap, footer nav { justify-content: space-between; flex-wrap: wrap; gap: .85rem 1.2rem; }
+
+.download { max-width: 45rem; margin-block: clamp(3rem, 6vw, 4.5rem) 4rem; }
+.download h1 { font-size: clamp(2.3rem, 5vw, 3.25rem); }
+.download .intro { margin: 1.2rem 0 2.4rem; font-size: 1.12rem; }
+.download .panel { margin-top: 1.15rem; padding: clamp(1.15rem, 4vw, 1.6rem); font-size: .96rem; }
+.download h2 { font-size: 1.4rem; letter-spacing: -.02em; font-weight: 600; }
+.download p:not(.label) { margin-top: .7rem; }
+.download ol { padding-left: 1.3rem; margin-top: 1rem; }
+.download li + li { margin-top: .55rem; }
+.download .button { margin: 1rem .45rem .3rem 0; }
+.download .note { font-size: .88rem; }
+#mac { scroll-margin-top: 1rem; }
+
+@media (max-width: 47.99rem) {
+  .wrap { width: calc(100% - 2.25rem); }
+  .bar { gap: .95rem; padding-left: .7rem; }
+  .bar .button { padding-inline: .85rem; min-height: 2.75rem; }
+  .facts { flex-direction: column; margin-top: 1.45rem; gap: .15rem; }
+  .facts span + span::before { content: none; }
+  .hero figure { margin-top: 2.15rem; }
+  figcaption { flex-direction: column; gap: .35rem; }
+  .trust { grid-template-columns: 1fr; }
+  footer .wrap { align-items: start; flex-direction: column; }
+  footer nav { gap: .65rem 1rem; }
+  .actions { gap: .65rem; }
+  .actions .button { padding-inline: 1rem; }
+}
+@media (max-width: 22rem) {
+  .bar { gap: .6rem; font-size: .8rem; }
+  .brand { gap: .25rem; }
+  .actions .button { width: 100%; }
+  .download .button { width: 100%; margin-right: 0; padding-inline: .5rem; }
+}
