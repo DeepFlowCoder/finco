@@ -15,17 +15,15 @@ recibo 0265 (archivo privado), `0268`, `0271`, `0272`, `0299`.
 uses the same seven steps as the project instructions; other tools are available only on request. Both the full-meeting
 button and the scheduler use `pedidoDeJunta` so the transmitter enforces the advertised ceiling even if a step repeats.
 New tools must list their keys and receive separate approval (§frontera-R0). → receipt 0455 (private archive).
-**«Tu semana» también lanza al cliente** (`§asesor-A9`, FC-Entry 078): `asesor/consulta-cfo.mjs` corre
-`claude -p` con `--tools ""`, un solo `--mcp-config` (asesor-mcp.mjs), `--strict-mcp-config`,
-`--setting-sources ""` y `--no-session-persistence`; NO produce sobres ni escribe la bitácora, sólo la lee
-(tope previo y gasto = líneas nuevas). Quitar una bandera pone `consulta-cfo.test.mjs` en rojo. Codex y un
-modelo local siguen fuera (cada uno, su sí). Los nombres reales de las deudas se ponen sólo en la pantalla
-(`asesor/nombres-en-pantalla.mjs`), después de la consulta. → recibo 0476 (archivo privado).
-**El hilo de «Tu semana»** (FC-Entry 079): hasta 6 vueltas y un tope de caracteres, en un `Map` del proceso (`asesor/hilo-cfo.mjs`,
-id de 128 bits en un campo oculto, 60 minutos sin uso, «Empezar de nuevo»); nunca en disco. Se guarda la respuesta COMO la dio el modelo
-(seudónimos) y los nombres reales se ponen al dibujar: no vuelven a stdin. → recibo 0477 (archivo privado).
-«Preguntar sobre esta junta» (FC-Entry 081) abre el hilo con la junta guardada como vuelta 1, sin lanzar `claude`, y sólo si la huella
-del mapa coincide; el servidor lee `junta.json` y el formulario sólo lleva `junta_guardada` y el hilo. → recibo 0479 (archivo privado).
+**«Tu CFO» launches the existing client** (FC-Entries 078, 088). `asesor/consulta-cfo.mjs` runs the person's
+unmodified `claude -p` with a single MCP transmitter, no built-in tools and no session persistence. Both chat
+and weekly meeting read the same local model preference. An unset preference adds no model flag. Lookups
+and the envelope count come from the audit log, not the answer. See `asesor/consulta-cfo.test.mjs`.
+
+**The thread belongs to the visit** (FC-Entry 079). `asesor/hilo-cfo.mjs` keeps at most six turns in memory;
+real debt names replace pseudonyms only on screen, never in the next turn's input. «Tu semana» links to a
+preview of the saved meeting (FC-Entry 081); the first follow-up seeds the thread from the verified meeting
+on disk. Neither the link nor refreshing the preview starts Claude. See `acciones/cfo.mjs`.
 
 ## La ingesta de DOCUMENTOS (`SPEC-finanzas§documentos`)
 Pólizas y contratos entran por un CARRIL que REUSA el motor (bandeja + huella, `extraerPaginas`, anclas,

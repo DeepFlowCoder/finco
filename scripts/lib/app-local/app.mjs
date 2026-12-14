@@ -18,8 +18,8 @@
 // cambiaron desde que se dibujó el plan, el token no coincide y se contesta 409
 // `simulacion-caducada` sin escribir nada. El acuse se arma releyendo el disco después de escribir.
 //
-// CERO ESTADO EN RAM: ni la sesión de grupos (vive en su archivo de huellas), ni lo elegido (viaja
-// en el formulario), ni los planes (se recomputan). Apagar y volver a encender no pierde nada.
+// Financial plans are recomputed from disk. Unlike those plans, the CFO conversation belongs
+// to one visit and intentionally disappears when the local server stops.
 //
 // LEAK-SAFE HACIA LA TERMINAL POR CONSTRUCCIÓN: este módulo no imprime. Lo que devuelve es la
 // página del capitán, con sus montos (D2), y el receptor sólo escribe `método ruta → código`.
@@ -60,6 +60,7 @@ import { RUTEO_ACTIVIDAD } from "./rutas/actividad.mjs";
 import { RUTEO_SALDO_HOY } from "./rutas/saldo-hoy.mjs";
 import { RUTEO_ANOTAR } from "./rutas/anotar.mjs";
 import { RUTEO_ANOTAR_LINEA } from "./rutas/anotar-linea.mjs";
+import { CFO_ROUTES } from './rutas/cfo.mjs';
 import { RUTEO_SEMANA } from "./rutas/semana.mjs";
 import { RUTEO_APARATOS } from "./rutas/aparatos.mjs";
 import { RUTEO_AGENTES } from "./rutas/agentes.mjs";
@@ -109,6 +110,7 @@ const RUTEO = Object.freeze({
   ...RUTEO_ANOTAR,
   ...RUTEO_ANOTAR_LINEA,
   ...RUTEO_SEMANA,
+  ...CFO_ROUTES,
   ...RUTEO_APARATOS,
   ...RUTEO_AGENTES,
   ...RUTEO_MONTOS,
@@ -258,6 +260,7 @@ function manejarSinCandado({ metodo, ruta, consulta = {}, cuerpo = {}, archivos 
   // UN «hoy» para toda la petición, el del calendario del capitán (recibo 0309): antes el tablero
   // usaba el de UTC y «ya lo pagué» el local, y de noche no coincidían.
   const hoy = ctx.hoy ?? hoyLocal();
+  if (Object.hasOwn(CFO_ROUTES, `${metodo} ${ruta}`)) return f(null, { ctx, hoy, consulta, cuerpo });
   // PP1: la lectura del registro/ficha compone sus propios insumos; las categorías
   // ilegibles no pueden impedir consultar los datos ni su puesta a punto. The accountant's package reads its own
   // year read-only and says so itself when the ledger or the categories are missing.

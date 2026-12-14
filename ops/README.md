@@ -1075,11 +1075,11 @@ cut by SIGKILL left its lock, `sh ops/candados.sh limpiar` shows it and removes 
 
 ## La junta del CFO, sola cada lunes
 
-Lo instala el capitán, aparte del CFO de reglas. Corre los lunes a las ocho (después de la pasada de las siete y
-media) y lanza `claude` por el mismo camino de «Tu semana»: gasta a lo más 8 de los 60 sobres del mes, no sale si
-no quedan 8 libres y deja sólo la última junta en `data/asesor/`, que «Tu semana» dibuja arriba del formulario.
-Pide el programa `claude` instalado y con sesión iniciada; la carpeta donde está se hornea en el PATH del agente.
-Instalar no corre nada y no escribe el libro.
+The weekly meeting is separate from the rule-based CFO. Once installed, it runs on Mondays at eight and uses
+the same Claude Code model as **Tu CFO**. It needs eight free envelopes within the monthly cap and spends at
+most eight. **Tu semana** shows the last saved meeting and links to a conversation about it; opening the link
+spends nothing. Install Claude Code and sign in separately. Installing the meeting records the program's folder
+in the agent's PATH; it does not run a meeting or write to the ledger.
 
 ```sh
 sh ops/cfo-junta.sh instalar
@@ -1121,8 +1121,9 @@ CSV del export, prepararlo y confirmar su carga provisional sin terminal.
 
 ## La navegación de la app (recibo 0348)
 
-La barra de cada pantalla trae cuatro destinos persistentes: **Tablero del hogar
-· Tu gasto · Plan · Tu registro**, con la sección en curso marcada (FIC-48, recibo 0457).
+The shared destinations are **Tablero del hogar · Tu gasto · Plan · Tu registro**. Only the owner using the local
+Mac app sees the fifth tab, **Tu CFO**. It accepts a typed or suggested question, shows which lookups ran,
+and links proposed changes to their review. The model picker applies to chat and scheduled meetings.
 «Tu semana» y «Cargar actividad» viven en la portada, a un enlace. **Plan** abre en
 **Presupuesto** y un selector cambia a **Armar escenario** (`/escenario`); las dos
 direcciones siguen y las dos marcan «Plan». **Presupuesto**

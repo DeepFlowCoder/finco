@@ -66,8 +66,7 @@ test("sin los conteos del asesor (teléfono) «nada por atender» se dice sólo 
   assert.match(texto(completo), /Nada por atender ahora\./);
 });
 
-// Plan FIC-38 parte 6: transiciones entre páginas en CSS puro, apagadas con «menos movimiento»; la
-// barra de pestañas tiene cuatro destinos (FIC-48 pregunta 4 = juntar, recibo 0348 precisado) y «Registro» deja el signo de más.
+// FIC-38: navigation transitions respect reduced motion; the register is not an add button.
 test("la transición entre páginas vive sólo bajo no-preference y la barra deja a Registro sin el signo de más", async () => {
   const { CSS_APP_LOCAL, pagina } = await import("./app-local/pantallas/marco.mjs");
   const { RUTAS } = await import("./app-local/contrato.mjs");
@@ -77,7 +76,7 @@ test("la transición entre páginas vive sólo bajo no-preference y la barra dej
   const html = pagina({ titulo: "t", encabezado: "t", cuerpo: "<p>x</p>", actual: "registro" });
   assert.doesNotMatch(html, /<script/, "sin JavaScript");
   const barra = html.match(/<nav class="tabbar"[\s\S]*?<\/nav>/)[0];
-  assert.equal([...barra.matchAll(/<a href=/g)].length, 4, "cuatro destinos");
+  assert.equal([...barra.matchAll(/<a href=/g)].length, 5, "the local owner has the CFO destination");
   const registro = barra.match(new RegExp(`<a href="${RUTAS.registro}"[\\s\\S]*?</a>`))[0];
   assert.doesNotMatch(registro, /M12 5v14M5 12h14/, "sin signo de más");
 });

@@ -78,7 +78,7 @@
     {
       "from": "Actions",
       "to": "Advisor",
-      "why": "reads interview proposals and weekly consultations"
+      "why": "runs conversations, reads proposals and selects the model shared with weekly meetings"
     },
     {
       "from": "Node commands",
@@ -156,6 +156,42 @@
           "to": "Discarded",
           "why": "the user discards the expired answer",
           "by": "Advisor"
+        }
+      ]
+    },
+    {
+      "name": "Local CFO visit",
+      "in": "Actions",
+      "about": "Only a submission can start a consultation; refreshing displays the current state.",
+      "states": [
+        "Empty",
+        "Waiting",
+        "Result"
+      ],
+      "moves": [
+        {
+          "from": "Empty",
+          "to": "Waiting",
+          "why": "the owner submits a question",
+          "by": "Local app"
+        },
+        {
+          "from": "Waiting",
+          "to": "Result",
+          "why": "the advisor returns an answer or a refusal",
+          "by": "Advisor"
+        },
+        {
+          "from": "Result",
+          "to": "Waiting",
+          "why": "the owner submits a follow-up",
+          "by": "Local app"
+        },
+        {
+          "from": "Result",
+          "to": "Empty",
+          "why": "the owner clears the conversation or the thread expires",
+          "by": "Actions"
         }
       ]
     }

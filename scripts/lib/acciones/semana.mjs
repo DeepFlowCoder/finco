@@ -182,6 +182,13 @@ function dibujarVueltas(vueltas, mapa) {
   return vueltas.map((v) => ({ pregunta: v.pregunta, respuesta: mapa ? conNombresReales(v.respuesta, mapa) : v.respuesta, ...(v.junta ? { junta: v.junta } : {}) }));
 }
 
+export function readChatTurns(rutas, { hilo, hilos = HILOS, hoy }) {
+  const turns = hilos.leer(hilo);
+  if (!turns) return null;
+  const names = mapaDelLibro({ db: rutas.db, hoy });
+  return { vueltas: dibujarVueltas(turns, names), nombresReales: Boolean(names) };
+}
+
 // Los seudónimos de la junta van por posición: sólo valen hoy si el mapa es el del día de la junta (FC-Entry 080).
 function mismasDeudas(junta, mapa, bitacora) {
   if (!mapa) return false;

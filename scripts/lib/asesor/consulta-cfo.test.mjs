@@ -1,7 +1,5 @@
-// La consulta al CFO desde «Tu semana» (SPEC-finanzas§asesor-A9, FC-Entry 078). Intención: el capitán
-// pregunta en la página, finco lanza `claude` con el aislamiento aprobado y el ÚNICO transmisor
-// (asesor-mcp.mjs, real) pone el sobre, la bitácora y el tope. El `claude` de estas pruebas es un guion
-// falso en el PATH que habla con el servidor MCP real; el libro es el hogar sintético del repo.
+// FC-Entries 078–081 and 088: the synthetic household uses a stand-in Claude client but the real
+// MCP transmitter, so the envelope, audit trail and usage limit are exercised across the process boundary.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -44,7 +42,10 @@ const rpc = async (id, method, params) => { hijo.stdin.write(JSON.stringify({ js
 await rpc(1, "initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "falso", version: "1" } });
 const respuestas = [];
 let id = 2;
-for (const name of JSON.parse(process.env.FINCO_PRUEBA_LLAMADAS ?? "[]")) respuestas.push((await rpc(id++, "tools/call", { name, arguments: {} })).result);
+for (const call of JSON.parse(process.env.FINCO_PRUEBA_LLAMADAS ?? "[]")) {
+  const [name, args] = Array.isArray(call) ? call : [call, {}];
+  respuestas.push((await rpc(id++, "tools/call", { name, arguments: args })).result);
+}
 hijo.stdin.end();
 const negadas = respuestas.filter((r) => r.isError).length;
 salir({ type: "result", is_error: false, structured_output: { respuesta: "Respuesta de prueba: " + respuestas.length + " llamadas, " + negadas + " negadas." + (process.env.FINCO_PRUEBA_EXTRA ?? "") } });
@@ -67,8 +68,16 @@ async function app(e, { llamadas = [], modo, extra = {}, hilos } = {}) {
   const rutas = { db: join(e.hogar, "s.sqlite"), local: join(e.hogar, "local.json"), store: join(e.hogar, "store.json"), sesion: join(e.hogar, "sesion.json"), taxonomia: join(RAIZ, "taxonomy.json"), raiz: e.hogar, etiquetas: join(e.hogar, "etiquetas.json"), recurrentes: join(e.hogar, "recurrentes.json") };
   if (!existsSync(rutas.db)) await sembrarHogar(rutas.db, { raiz: RAIZ });
   const ctx = { rutas, hoy: HOY, bitacora: e.bitacora, apagar() {}, ...(hilos ? { hilos } : {}), consultaCFO: { env: e.env({ FINCO_PRUEBA_LLAMADAS: JSON.stringify(llamadas), ...(modo ? { FINCO_PRUEBA_MODO: modo } : {}) }), ...extra } };
-  const post = (ruta, cuerpo) => manejar({ metodo: "POST", ruta, cuerpo, ctx });
-  return { rutas, post, preguntar: (pregunta, extra = {}) => post("/semana/preguntar", { pregunta, ...extra }), ver: () => manejar({ metodo: "GET", ruta: "/semana", cuerpo: {}, ctx }) };
+  ctx.cfoVisit = e.visit ??= {};
+  const get = (route, query = {}) => manejar({ metodo: 'GET', ruta: route, consulta: query, ctx });
+  const submit = (route, fields) => manejar({ metodo: 'POST', ruta: route, cuerpo: fields, ctx });
+  const preguntar = async (pregunta, extra = {}) => {
+    const posted = await submit('/semana/preguntar', { pregunta, ...extra });
+    if (posted.codigo !== 303) return posted;
+    await posted.fin;
+    return get(posted.cabeceras.location);
+  };
+  return { rutas, preguntar, get, submit, ver: () => get('/semana') };
 }
 
 /** Siembra `n` sobres «emitido» de este mes, con la clave real de la bitácora. */
@@ -175,15 +184,18 @@ test("sin claude, con un error del programa o con una salida ilegible la página
   } finally { e.limpiar(); }
 });
 
-test("«Tu semana» ofrece el formulario y avisa que lo que se pregunta sale a Anthropic", async () => {
+test("The weekly review links to the chat; the chat explains the outgoing question before submission", async () => {
   const e = entorno();
   try {
     const { rutas } = await app(e);
     const v = await manejar({ metodo: "GET", ruta: "/semana", cuerpo: {}, ctx: { rutas, hoy: HOY, bitacora: e.bitacora, apagar() {} } });
-    assert.match(v.cuerpo, /<form method="post" action="\/semana\/preguntar">/);
-    assert.match(v.cuerpo, /salen a Anthropic/);
-    // Intent (FINC-50, cfo-condiciones): the page says the conditions the constant owns, not its own words.
-    for (const l of lineasDeCondiciones()) assert.ok(v.cuerpo.includes(esc(l)), l);
+    assert.match(v.cuerpo, /data-consulta-cfo href="\/cfo"/);
+    assert.doesNotMatch(v.cuerpo, /action="\/semana\/preguntar"/);
+    const chat = await (await app(e)).get('/cfo');
+    assert.match(chat.cuerpo, /<form method="post" action="\/semana\/preguntar">/);
+    assert.match(chat.cuerpo, /salen a Anthropic/);
+    // Intent (FINC-50, cfo-condiciones): the chat says the conditions the constant owns, not its own words.
+    for (const l of lineasDeCondiciones()) assert.ok(chat.cuerpo.includes(esc(l)), l);
     assert.doesNotMatch(v.cuerpo, /data-consulta-cfo-respuesta/);
   } finally { e.limpiar(); }
 });
@@ -261,15 +273,18 @@ test("the manual full meeting delivers only the envelopes advertised on its butt
   const e = entorno();
   try {
     const calls = Array(META_SOBRES_DE_LA_JUNTA + 1).fill("deuda-total");
-    const { ver, post } = await app(e, { llamadas: calls });
-    const forms = [...(await ver()).cuerpo.matchAll(/<form method="post" action="([^"]+)"[^>]*>([\s\S]*?)<\/form>/g)];
+    const { get, submit } = await app(e, { llamadas: calls });
+    const forms = [...(await get("/cfo")).cuerpo.matchAll(/<form method="post" action="([^"]+)"[^>]*>([\s\S]*?)<\/form>/g)];
     const form = forms.find(([, , body]) => body.includes(">Junta completa ("));
     assert.ok(form, "the week page offers a full meeting");
     const button = /<button [^>]*name="([^"]+)" value="([^"]+)"[^>]*>Junta completa \([^<]*hasta (\d+)\)<\/button>/.exec(form[2]);
     assert.ok(button, "the button names its maximum");
     const [, name, value, advertised] = button;
     const limit = Number(advertised);
-    const response = await post(form[1], { [name]: value });
+    const posted = await submit(form[1], { [name]: value });
+    assert.equal(posted.codigo, 303);
+    await posted.fin;
+    const response = await get(posted.cabeceras.location);
     const entries = lineasDe(e.bitacora);
     assert.equal(entries.filter((entry) => entry.resultado === "emitido").length, limit);
     assert.deepEqual(entries.slice(limit).map(({ resultado, motivo, n_mes }) => [resultado, motivo, n_mes]), [["tope", "tope-de-la-corrida", limit]]);
@@ -280,17 +295,18 @@ test("the manual full meeting delivers only the envelopes advertised on its butt
 });
 
 test("la página ofrece los botones de la junta sin JavaScript y dice que recargar vuelve a preguntar", async () => {
-  const e = entorno();
+test("The chat retains the meeting buttons and refreshing the result spends no envelopes", async () => {  const e = entorno();
   try {
-    const { preguntar, rutas } = await app(e, { llamadas: ["deuda-total"] });
-    const v = await manejar({ metodo: "GET", ruta: "/semana", cuerpo: {}, ctx: { rutas, hoy: HOY, bitacora: e.bitacora, apagar() {} } });
+    const { preguntar, get } = await app(e, { llamadas: ["deuda-total"] });
+    const v = await get('/cfo');
     assert.equal((v.cuerpo.match(/name="junta" value="/g) ?? []).length, 1 + PASOS_DE_LA_JUNTA.length);
     assert.match(v.cuerpo, /name="junta" value="completa" formnovalidate/);
     assert.match(v.cuerpo, /value="cuando-libre-de-deudas" formnovalidate>[^<]*\(2 sobres\)/);
     assert.match(v.cuerpo, /value="proximos-cortes" formnovalidate>[^<]*\(1 sobre\)/);
     const r = await preguntar(PREGUNTA);
-    assert.match(r.cuerpo, /Recargar vuelve a preguntar y gasta sobres/);
-    assert.doesNotMatch(r.cuerpo, /al recargar desaparece/);
+    const reloaded = await get('/cfo');
+    assert.equal(lineasDe(e.bitacora).length, 1);
+    assert.equal(reloaded.cuerpo, r.cuerpo);
   } finally { e.limpiar(); }
 });
 
@@ -408,7 +424,7 @@ test("un hilo caduca a los 60 minutos sin uso, «Empezar de nuevo» lo borra y u
     assert.notEqual(hiloDe(r), id);
 
     const vivo = hiloDe(r);
-    const borrar = await manejar({ metodo: "POST", ruta: "/semana/preguntar", cuerpo: { hilo: vivo, nuevo: "1" }, ctx: { rutas: (await app(e, { hilos })).rutas, hoy: HOY, bitacora: e.bitacora, apagar() {}, hilos } });
+    const borrar = await preguntar('', { hilo: vivo, nuevo: '1' });
     assert.match(borrar.cuerpo, /Conversación borrada de la memoria/);
     assert.equal(hilos.leer(vivo), null);
     await preguntar("Pregunta 5", { hilo: vivo });
@@ -530,8 +546,11 @@ test("si el hilo se borra mientras claude contesta, la respuesta abre un hilo nu
   try {
     const { hilos } = almacenConReloj();
     const id = hiloDe(await (await app(e, { hilos })).preguntar("Pregunta 1"));
-    const borraAlLeer = { ...hilos, leer(c) { const v = hilos.leer(c); if (v) hilos.borrar(c); return v; } };
-    const r = await (await app(e, { hilos: borraAlLeer })).preguntar("Pregunta 2", { hilo: id });
+    const chat = await app(e, { hilos });
+    const pending = await chat.submit('/semana/preguntar', { pregunta: 'Pregunta 2', hilo: id });
+    assert.ok(hilos.borrar(id), 'remove only the in-flight thread, not its replacement');
+    await pending.fin;
+    const r = await chat.get(pending.cabeceras.location);
     assert.equal(r.codigo, 200);
     assert.match(r.cuerpo, /Vuelta 1 de 6/);
     assert.notEqual(hiloDe(r), id);
@@ -571,21 +590,24 @@ async function juntaSola(e, extra = {}) {
     Object.assign(process.env, antes);
   }
 }
-const formDeLaJunta = (html) => html.match(/<form [^>]*data-junta-cfo-preguntar>([\s\S]*?)<\/form>/)?.[1] ?? null;
+const meetingLink = html => html.match(/<a [^>]*data-junta-cfo-preguntar href="([^"]+)"/)?.[1] ?? null;
 
 test("«Preguntar sobre esta junta» abre un hilo con la junta guardada como primera vuelta, sin lanzar claude ni gastar sobres, y la pregunta siguiente la lleva por stdin", async () => {
   const e = entorno();
   try {
     const { hilos } = almacenConReloj();
-    const { preguntar, ver } = await app(e, { hilos });
+    const { preguntar, ver, get } = await app(e, { hilos });
     assert.equal((await juntaSola(e)).ok, true);
     const preguntaDeLaJunta = stdinVisto(e).pregunta;
     const guardada = JSON.parse(readFileSync(join(e.bitacora, "junta.json"), "utf8"));
 
-    const form = formDeLaJunta((await ver()).cuerpo);
-    assert.ok(form?.includes("Preguntar sobre esta junta"), "la caja de la junta trae el botón");
-    assert.deepEqual([...form.matchAll(/name="([^"]+)"/g)].map((m) => m[1]), ["junta_guardada"], "el formulario no lleva el texto de la junta");
-
+    const link = meetingLink((await ver()).cuerpo);
+    assert.equal(link, '/cfo?junta=1', 'the meeting text never enters the link');
+    const url = new URL(link, 'http://localhost');
+    const preview = await get(url.pathname, Object.fromEntries(url.searchParams));
+    assert.match(preview.cuerpo, /name="followMeeting" value="1"/);
+    assert.match(preview.cuerpo, /La junta del /);
+    assert.equal(hilos.tamano, 0, 'preview does not replace or start a conversation');
     const vivo = hiloDe(await preguntar("Pregunta 1"));
     rmSync(e.log);
     const sobres = lineasDe(e.bitacora).length;
@@ -619,7 +641,7 @@ test("si las deudas cambiaron desde la junta no hay botón, y un envío forzado 
     await juntaSola(e);
     const uno = await preguntar("Pregunta 1");
     const id = hiloDe(uno);
-    assert.ok(formDeLaJunta(uno.cuerpo)?.includes(`name="hilo" value="${id}"`), "con las mismas deudas el botón lleva el hilo vivo para borrarlo");
+    assert.equal(meetingLink((await ver()).cuerpo), '/cfo?junta=1');
     const antes = hilos.leer(id);
 
     // «Alfa sint» pasa a llamarse «Zeta sint»: los seudónimos de la junta ya no son los de hoy.
@@ -627,7 +649,7 @@ test("si las deudas cambiaron desde la junta no hay botón, y un envío forzado 
     db.exec("PRAGMA foreign_keys = OFF; UPDATE tarjeta SET etiqueta = 'Zeta sint' WHERE etiqueta = 'Alfa sint'");
     db.close();
     const pagina = (await ver()).cuerpo;
-    assert.equal(formDeLaJunta(pagina), null);
+    assert.equal(meetingLink(pagina), null);
     assert.match(pagina, /Por eso tampoco se puede preguntar sobre ella/);
 
     const forzado = await preguntar("", { junta_guardada: "1", hilo: id });
@@ -643,13 +665,13 @@ test("sin junta guardada, o con una junta que falló, no hay botón y un envío 
   try {
     const { hilos } = almacenConReloj();
     const { preguntar, ver } = await app(e, { hilos });
-    assert.equal(formDeLaJunta((await ver()).cuerpo), null);
+    assert.equal(meetingLink((await ver()).cuerpo), null);
     assert.match((await preguntar("", { junta_guardada: "1" })).cuerpo, /Esta junta ya no se puede seguir en una conversación/);
 
     assert.equal((await juntaSola(e, { FINCO_PRUEBA_MODO: "falla" })).ok, false);
     const pagina = (await ver()).cuerpo;
     assert.match(pagina, /data-junta-cfo-negada/);
-    assert.equal(formDeLaJunta(pagina), null);
+    assert.equal(meetingLink(pagina), null);
     assert.match((await preguntar("", { junta_guardada: "1" })).cuerpo, /Esta junta ya no se puede seguir en una conversación/);
     assert.equal(hilos.tamano, 0);
   } finally { e.limpiar(); }
@@ -715,4 +737,75 @@ test("el claude lanzado recibe el entorno armado: sin secretos del padre y con e
     for (const [k, v] of Object.entries(previas)) v === undefined ? delete process.env[k] : (process.env[k] = v);
     e.limpiar();
   }
+});
+
+// FC-Entry 088: select the model once for both launches, without changing Claude Code's sign-in.
+test('Model choice persists across visits and both the chat and weekly meeting use it', async () => {
+  const e = entorno();
+  try {
+    const chat = await app(e);
+    const selected = async model => {
+      await chat.preguntar(PREGUNTA);
+      const { argv } = stdinVisto(e);
+      assert.deepEqual(argv.flatMap((v, i) => v === '--model' ? [argv[i + 1]] : []), model ? [model] : []);
+    };
+    await selected(null);
+    for (const model of ['sonnet', 'opus', 'haiku']) {
+      const saved = await chat.submit('/cfo/model', { model });
+      assert.deepEqual([saved.codigo, saved.cabeceras.location], [303, '/cfo']);
+      const reopened = await app({ ...e, visit: {} });
+      assert.ok((await reopened.get('/cfo')).cuerpo.includes(`<option value="${model}" selected>`));
+      await selected(model);
+    }
+    assert.equal((await chat.submit('/cfo/model', { model: 'fable' })).codigo, 400);
+    assert.equal((await juntaSola(e)).ok, true);
+    const { argv } = stdinVisto(e);
+    assert.deepEqual(argv.slice(argv.indexOf('--model'), argv.indexOf('--model') + 2), ['--model', 'haiku']);
+    await chat.submit('/cfo/model', { model: 'default' });
+    await selected(null);
+    rmSync(e.log);
+    writeFileSync(join(e.bitacora, 'cfo-model'), 'unsupported');
+    assert.match((await chat.preguntar(PREGUNTA)).cuerpo, /Elige y guarda un modelo válido/);
+    assert.equal(existsSync(e.log), false);
+  } finally { e.limpiar(); }
+});
+
+test('A submitted suggestion redirects to a read-only progress page and keeps the answer in this visit', async () => {
+  const e = entorno();
+  try {
+    const chat = await app(e, { llamadas: ['deuda-total'] });
+    const other = await app({ ...e, visit: {} });
+    const form = await chat.get('/cfo');
+    const suggestions = [...form.cuerpo.matchAll(/name="suggestion" value="([^"]+)"/g)].map(m => m[1]);
+    assert.equal(suggestions.length, 3);
+    const pending = await chat.submit('/semana/preguntar', { suggestion: suggestions[0] });
+    assert.deepEqual([pending.codigo, pending.cabeceras.location], [303, '/cfo']);
+    const duplicate = await chat.submit('/semana/preguntar', { suggestion: suggestions[0] });
+    assert.equal(duplicate.fin, undefined, 'no second consultation');
+    const waiting = await chat.get('/cfo');
+    assert.match(waiting.cuerpo, /<meta http-equiv="refresh" content="2">/);
+    assert.doesNotMatch(waiting.cuerpo, /<script\b|name="pregunta"/);
+    await pending.fin;
+    for (let i = 0; i < 2; i++) {
+      const completed = await chat.get('/cfo');
+      assert.match(completed.cuerpo, /Respuesta de prueba: 1 llamadas, 0 negadas/);
+      assert.doesNotMatch(completed.cuerpo, /<meta http-equiv="refresh"/);
+      assert.equal((completed.cuerpo.match(/data-vuelta="/g) ?? []).length, 1);
+    }
+    assert.doesNotMatch((await other.get('/cfo')).cuerpo, /Respuesta de prueba|name="hilo"/);
+    assert.equal(lineasDe(e.bitacora).length, 1);
+  } finally { e.limpiar(); }
+});
+
+test('A proposed change links to its existing review and does not offer to apply it in chat', async () => {
+  const e = entorno();
+  try {
+    const chat = await app(e, { llamadas: [['proponer-cambio', { respuestas: [{ pregunta_id: 'seguro-auto-sin-dato', respuesta: 'no-tenemos' }] }]] });
+    const reply = await chat.preguntar('¿Qué seguros faltan?');
+    const link = reply.cuerpo.match(/href="(\/asesor\/propuestas)#(proposal-[^"]+)"/);
+    assert.ok(link, 'the real advisor created a reviewable proposal');
+    const review = await chat.get(link[1]);
+    assert.ok(review.cuerpo.includes(`id="${link[2]}"`));
+    assert.doesNotMatch(reply.cuerpo, /action="\/asesor\/propuestas\/aplicar"/);
+  } finally { e.limpiar(); }
 });

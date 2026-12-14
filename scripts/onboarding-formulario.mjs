@@ -941,11 +941,9 @@ function despacharPagos(req, res, ruta) {
 
 // ═══ LA APP LOCAL: su portero, su entrada de un solo uso y su despacho ═══════════════════
 //
-// EL ESTADO DE LA PUERTA vive en RAM y muere con el proceso: la ENTRADA vigente (un aleatorio con
-// vencimiento, UNA a la vez) y las SESIONES abiertas. Es lo único que esta superficie guarda en
-// memoria (SPEC-app-local§1); todo lo demás se relee del disco en cada petición.
+// The one-use entry, authenticated visits and CFO threads live only in process memory.
 let ENTRADA = null;
-// sesión → persona elegida en «¿Quién eres?» (`null` hasta elegir; recibo 0396). Muere con la cookie.
+// Each authenticated visit owns its chosen identity and its in-memory CFO conversation.
 const SESIONES = new Map();
 // La lista de personas de P1, la MISMA de --hogar; con `--raiz` de descarte, la de descarte.
 const DIR_PERSONAS_MAC = join(RAIZ_COBERTURA_APP, "data", "hogar");
@@ -972,7 +970,7 @@ function acunarEntrada() {
 function entrarAppLocal(res, destino = RUTA_DE_ENTRADA) {
   ENTRADA = null; // un solo uso: la segunda vez es 403 `entrada-invalida`
   const sesion = randomBytes(32).toString("hex");
-  SESIONES.set(sesion, null);
+  SESIONES.set(sesion, { person: null, cfo: {} });
   while (SESIONES.size > MAX_SESIONES) SESIONES.delete(SESIONES.keys().next().value);
   console.log("  · GET /entrar → 303 (sesión abierta)");
   res.writeHead(303, {
@@ -1053,13 +1051,13 @@ function entregarAppLocal(res, metodo, ruta, consulta, cuerpo, archivos, sesion)
   let personas;
   try { personas = leerPersonas(DIR_PERSONAS_MAC); } catch { personas = null; }
   const elecciones = eleccionesDeLaMac(personas);
-  const q = juzgarQuienMac({ metodo, ruta, consulta, cuerpo, elegida: SESIONES.get(sesion) ?? null }, elecciones);
+  const q = juzgarQuienMac({ metodo, ruta, consulta, cuerpo, elegida: SESIONES.get(sesion)?.person ?? null }, elecciones);
   if (q.accion === "preguntar") {
     console.log(`  · ${metodo} ${ruta} → 200 (¿quién eres?)`);
     return responder(res, 200, paginaQuienEres({ elecciones, destino: q.destino, motivo: q.aviso }), "text/html; charset=utf-8", CABECERAS_APP_LOCAL);
   }
   if (q.accion === "elegir" || q.accion === "redirigir") {
-    if (q.accion === "elegir") SESIONES.set(sesion, q.persona.persona);
+    if (q.accion === "elegir" && SESIONES.get(sesion).person !== q.persona.persona) SESIONES.set(sesion, { person: q.persona.persona, cfo: {} });
     // A la terminal, el MOTIVO: jamás el nombre de quien eligió.
     console.log(`  · ${metodo} ${ruta} → 303 (${q.accion === "elegir" ? "persona elegida" : "falta elegir"})`);
     return responder(res, 303, "", "text/html; charset=utf-8", { ...CABECERAS_APP_LOCAL, location: q.location });
@@ -1076,7 +1074,7 @@ function entregarAppLocal(res, metodo, ruta, consulta, cuerpo, archivos, sesion)
   try {
     r = manejarAppLocal({
       metodo, ruta, consulta, cuerpo, archivos,
-      ctx: { rutas: RUTAS_APP_LOCAL, bitacora: args.bitacora, raiz: RAIZ_COBERTURA_APP, adelanto: ADELANTO_APP, apagar: (motivo) => apagar(motivo, 0), agentes: { via: "app-local" }, disco: {},
+      ctx: { rutas: RUTAS_APP_LOCAL, cfoVisit: SESIONES.get(sesion).cfo, bitacora: args.bitacora, raiz: RAIZ_COBERTURA_APP, adelanto: ADELANTO_APP, apagar: (motivo) => apagar(motivo, 0), agentes: { via: "app-local" }, disco: {},
         ...(persona ? { quien: quienDeLaMac(persona), persona: { persona: persona.persona, nombre: persona.nombre, rol: persona.rol } } : {}) },
     });
   } catch (e) {
@@ -1084,7 +1082,7 @@ function entregarAppLocal(res, metodo, ruta, consulta, cuerpo, archivos, sesion)
   }
   Promise.resolve(r).then((x) => {
     console.log(`  · ${metodo} ${ruta} → ${x.codigo}`);
-    // `cabeceras`: sólo el `location` del 303 de una ruta RETIRADA (`RUTAS_RETIRADAS`, recibo 0318).
+    // A 303 carries the next GET location, including after a chat submission.
     // Con persona elegida, la página gana su cara: el capitán su nombre, la pareja además sin los
     // botones que el servidor le negaría (el 403 de arriba sigue siendo la cerradura).
     const html = persona && typeof x.cuerpo === "string" && String(x.tipo ?? "text/html").startsWith("text/html");

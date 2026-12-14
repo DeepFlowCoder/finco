@@ -1,10 +1,10 @@
-// La consulta al CFO desde «Tu semana» (`SPEC-finanzas§asesor-A9`, FC-Entry 078): finco lanza el
-// programa `claude` y éste, sin herramientas propias, sólo puede llamar al servidor del asesor.
+// Chat and weekly meetings use the same Claude Code launcher and sole advisor transmitter (FC-Entries 078, 088).
 //
 // Este archivo NO produce sobres: no importa las herramientas ni la compuerta, y la bitácora sólo la
 // LEE. El único transmisor sigue siendo `scripts/asesor-mcp.mjs` (§asesor-A5); aquí se decide si se
 // lanza el programa y se cuenta, de las líneas NUEVAS de la bitácora, lo que se gastó.
 
+import { CFO_MODELS, readCfoModel } from './cfo-model.mjs';
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -61,12 +61,13 @@ const INSTRUCCIONES = [
  * PURA: los argumentos de `claude`. Cada bandera de aislamiento la cuida `consulta-cfo.test.mjs`.
  * `--system-prompt` reemplaza el de claude, que es el que sabe la fecha: el mes en curso se escribe aquí, para toda consulta.
  */
-export function argumentosDeClaude({ node = process.execPath, db, bitacora, hoy, sistema = INSTRUCCIONES, topeCorrida = null, origen = "semana", herramientas = null }) {
+export function argumentosDeClaude({ node = process.execPath, db, bitacora, hoy, sistema = INSTRUCCIONES, topeCorrida = null, origen = "semana", herramientas = null, model = "default" }) {
+  if (!CFO_MODELS.includes(model)) throw new Error("invalid-cfo-model");
   const servidor = ["--db", db, "--bitacora", bitacora, "--origen", origen, ...(hoy ? ["--hoy", hoy] : []), ...(topeCorrida ? ["--tope-corrida", String(topeCorrida)] : [])];
   const mcp = { mcpServers: { [NOMBRE_DEL_SERVIDOR_CFO]: { command: node, args: [SERVIDOR, ...servidor] } } };
   const prompt = hoy ? `${sistema}\nEl mes en curso es ${hoy.slice(0, 7)} (AAAA-MM).` : sistema;
   return [
-    "-p", "--output-format", "json",
+    "-p", ...(model === "default" ? [] : ["--model", model]), "--output-format", "json",
     "--tools", "",
     "--strict-mcp-config", "--mcp-config", JSON.stringify(mcp),
     // Todo el servidor, salvo en un botón de paso: ahí sólo las herramientas del paso.
@@ -79,7 +80,7 @@ export function argumentosDeClaude({ node = process.execPath, db, bitacora, hoy,
   ];
 }
 
-/** Los botones de «Tu semana»: la junta entera o UN paso suyo, del mismo guion que las instrucciones de Claude Desktop. */
+/** The meeting shortcuts and Claude Desktop use the same agenda. */
 export const JUNTA_COMPLETA = "completa";
 
 /** Pasos que piden más de una herramienta: cuando-libre-de-deudas necesita el abono que da alcanza-este-mes. */
@@ -180,12 +181,14 @@ let enCurso = false;
 async function lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env, ahora, tiempoMs }) {
   const antes = leerBitacora({ dir: bitacora });
   if (antes.existe && !antes.ok) return { ok: false, motivo: "bitacora-ilegible" };
+  const model = readCfoModel(bitacora);
+  if (model === null) return { ok: false, motivo: "invalid-cfo-model" };
   const previas = antes.existe ? antes.lineas : [];
   if (!decidirSalida(previas, ahora).permitido) return { ok: false, motivo: "tope-del-mes" };
   // Una carpeta vacía y nueva: el programa no hereda ningún CLAUDE.md ni archivo del hogar.
   const cwd = await mkdtemp(join(tmpdir(), "finco-cfo-"));
   try {
-    const r = await correr(claude, argumentosDeClaude({ db, bitacora, hoy, sistema: pedido?.sistema, topeCorrida: pedido?.topeCorrida, origen: pedido?.origen, herramientas: pedido?.herramientas }), { entrada: entradaDeLaConsulta(historial, p.pregunta), cwd, env, tiempoMs });
+    const r = await correr(claude, argumentosDeClaude({ db, bitacora, hoy, sistema: pedido?.sistema, topeCorrida: pedido?.topeCorrida, origen: pedido?.origen, herramientas: pedido?.herramientas, model }), { entrada: entradaDeLaConsulta(historial, p.pregunta), cwd, env, tiempoMs });
     // Lo gastado se lee de la bitácora aun si el programa falló: un sobre que salió ya salió.
     const despues = leerBitacora({ dir: bitacora });
     const nuevas = despues.existe && despues.ok ? despues.lineas.slice(previas.length) : [];
