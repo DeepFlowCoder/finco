@@ -5,8 +5,9 @@ import { parseArgsCLI } from "../../scripts/lib/cli-args.mjs";
 const repository = "DeepFlowCoder/finco";
 const releases = `https://github.com/${repository}/releases`;
 
-function installers({ tag_name: tag, draft, prerelease, assets }) {
-  if (draft || prerelease || typeof tag !== "string" || !/^v\d+\.\d+(?:\.\d+)?$/.test(tag)) {
+function installers(release) {
+  const { tag_name: tag, draft, prerelease, assets } = release ?? {};
+  if (draft || prerelease || typeof tag !== "string" || !/^v\d+\.\d+(?:\.\d+)?$/.test(tag) || !Array.isArray(assets)) {
     throw new Error("Expected a stable finco release");
   }
   const version = tag.slice(1);
@@ -21,32 +22,43 @@ function installers({ tag_name: tag, draft, prerelease, assets }) {
   const apple = packageFor("arm64");
   const intel = packageFor("x86_64");
   if (!apple) throw new Error("Missing Apple silicon installer or checksum");
-  return `<h2>Latest release · ${version}</h2>
+  const html = `<h2>Latest release · ${version}</h2>
       <a class="button" href="${apple}">Download for Apple silicon</a>
       ${intel ? `<a class="button secondary" href="${intel}">Download for Intel</a>` : "<p>This release is for Apple silicon (M1 or later) only.</p>"}
       <p class="note">SHA-256 checksums: <a href="${apple}.sha256">Apple silicon</a>${intel ? ` · <a href="${intel}.sha256">Intel</a>` : ""} · <a href="${releases}/tag/${tag}">Release notes</a></p>`;
+  return { html, files: [apple, intel].filter(Boolean).flatMap(url => [url, `${url}.sha256`]) };
 }
 
-export function buildSite(destination, release) {
+function writeSite(destination, links) {
   // Never reuse an artifact directory: a removed file must not survive the next deployment.
   mkdirSync(destination);
   cpSync(new URL("../../site/", import.meta.url), destination, { recursive: true });
-  if (release === null) return;
+  if (!links) return;
   const page = join(destination, "download/index.html");
   const html = readFileSync(page, "utf8");
   const slot = /<!-- release -->[\s\S]*?<!-- \/release -->/;
   if (!slot.test(html)) throw new Error("Missing release slot in the download page");
-  writeFileSync(page, html.replace(slot, installers(release)));
+  writeFileSync(page, html.replace(slot, links.html));
+}
+
+export function previewSite(destination, release) {
+  writeSite(destination, release === null ? null : installers(release));
+}
+
+export async function buildSite(destination, release, request = fetch) {
+  const links = installers(release);
+  for (const url of links.files) {
+    const response = await request(url, { method: "HEAD", signal: AbortSignal.timeout(30000) });
+    if (response.status !== 200) throw new Error(`Download unavailable (${response.status}): ${url}`);
+  }
+  writeSite(destination, links);
+  return links.files;
 }
 
 if (import.meta.main) {
   const BANDERAS = new Set();
   const args = parseArgsCLI("build", process.argv.slice(2), new Set(), BANDERAS);
-  if (args._.length) throw new Error("Usage: node .github/pages/build.mjs");
-  const response = await fetch(`https://api.github.com/repos/${repository}/releases/latest`, {
-    signal: AbortSignal.timeout(30000),
-  });
-  // Before the first stable release GitHub returns 404. Keep the static Releases link, never guess a dmg.
-  if (!response.ok && response.status !== 404) throw new Error(`GitHub releases: ${response.status}`);
-  buildSite("dist", response.ok ? await response.json() : null);
+  if (args._.length) throw new Error("Usage: node .github/pages/build.mjs < release.json");
+  const files = await buildSite("dist", JSON.parse(readFileSync(0, "utf8")));
+  for (const url of files) console.log(`Verified HTTP 200: ${url}`);
 }

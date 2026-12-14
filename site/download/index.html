@@ -26,10 +26,11 @@
       <p>No installer is listed here yet. You can check for a release on GitHub or <a href="https://github.com/DeepFlowCoder/finco/blob/main/README.md#what-you-need-to-run-from-source">run finco from source</a>.</p>
       <a class="button" href="https://github.com/DeepFlowCoder/finco/releases">See releases on GitHub</a>
       <!-- /release -->
-      <p class="note">Not sure which Mac you have? Open the Apple menu and choose <strong>About This Mac</strong>. Look for an Apple chip or an Intel processor.</p>
+      <p class="note">Open the Apple menu and choose <strong>About This Mac</strong>. Check your chip (Apple or Intel) and macOS version. The <code>LEEME.txt</code> file inside the disk image lists the minimum macOS version for that installer.</p>
     </section>
     <section class="panel" id="first-open">
       <h2>Opening finco for the first time</h2>
+      <p>Keep any source clone outside <code>~/finco</code>, for example in <code>~/finco-source</code>. On first launch and updates, the app replaces code in <code>~/finco</code>.</p>
       <p>Apple hasn’t notarized finco, so macOS may block it. Continue only if you trust the download.</p>
       <ol>
         <li>Open the downloaded disk image and drag <strong>finco</strong> to <strong>Applications</strong>.</li>
@@ -37,10 +38,11 @@
         <li>In <strong>System Settings → Privacy &amp; Security</strong>, scroll to Security and choose <strong>Open Anyway</strong> for finco.</li>
         <li>Confirm with your password or Touch ID, then choose <strong>Open</strong>.</li>
       </ol>
+      <p>With an empty ledger, finco opens <strong lang="es">Tu registro</strong>. Start by adding an account (<span lang="es">Agregar cuenta</span>), credit card (<span lang="es">Agregar tarjeta</span>) or loan (<span lang="es">Agregar préstamo</span>).</p>
     </section>
     <section class="panel">
       <h2>Your data</h2>
-      <p>finco starts with an empty ledger in <code>~/finco</code>. That folder stays on your Mac when you remove the app.</p>
+      <p>The installed app keeps your ledger in <code>~/finco/data</code>. Removing the app leaves that folder on your Mac.</p>
       <p>To check GitHub for updates, open <strong lang="es">Novedades</strong> and choose <strong lang="es">Buscar versión nueva</strong>.</p>
     </section>
   </main>

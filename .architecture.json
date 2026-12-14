@@ -90,7 +90,7 @@
     {
       "from": "Site builder",
       "to": "GitHub releases",
-      "why": "selects installers and checksums from the latest stable release"
+      "why": "checks the latest stable installers and checksums before publishing"
     },
     {
       "from": "Site builder",

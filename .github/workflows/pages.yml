@@ -18,6 +18,8 @@ concurrency:
 
 jobs:
   build:
+    outputs:
+      verified: ${{ steps.verify.outcome == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -32,13 +34,27 @@ jobs:
         with:
           node-version: '26'
       - run: node --test scripts/site.test.mjs
-      - run: node .github/pages/build.mjs
+      - name: Look for a stable release
+        id: latest
+        run: |
+          status=$(curl -sS -o "$RUNNER_TEMP/release.json" -w '%{http_code}' https://api.github.com/repos/DeepFlowCoder/finco/releases/latest)
+          case "$status" in
+            200) echo 'available=true' >> "$GITHUB_OUTPUT" ;;
+            404) echo '::notice::No stable release yet. Download verification and deployment skipped.' ;;
+            *) echo "GitHub releases: HTTP $status" >&2; exit 1 ;;
+          esac
+      - name: Verify public downloads and build the site
+        id: verify
+        if: steps.latest.outputs.available == 'true'
+        run: node .github/pages/build.mjs < "$RUNNER_TEMP/release.json"
       - uses: actions/upload-pages-artifact@v5
+        if: steps.verify.outcome == 'success'
         with:
           path: dist
 
   deploy:
     needs: build
+    if: needs.build.outputs.verified == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
