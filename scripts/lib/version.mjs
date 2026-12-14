@@ -58,16 +58,16 @@ export function renderNotas({ version, desde, hasta, fecha, recibos }) {
     for (const m of r.texto.matchAll(/\bFC-Entry\s+(\d{3})\b/g)) canon.add(m[1]);
   }
   const [anio, mes, dia] = fecha.split("-");
-  const meses = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  const meses = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   return [
     "---", `version: ${version}`, `desde: ${desde}`, `hasta: ${hasta}`, `fecha: ${fecha}`, "---", "",
     `# ${version} — ${Number(dia)} ${meses[Number(mes) - 1]} ${anio}`, "",
-    "## Lo nuevo", "", ...(nuevos.length ? nuevos : ["Sin novedades visibles declaradas."]), "",
-    "## Arreglos", "", ...(arreglos.length ? arreglos : ["Sin arreglos declarados."]), "",
-    internos.length === 1 ? "Por dentro: 1 cambio que no se ve." : `Por dentro: ${internos.length} cambios que no se ven.`, "",
-    "## Registro técnico", "", `Tramo: ${desde} → ${hasta}.`, "",
-    `Recibos internos: ${internos.length ? internos.join(", ") : "ninguno"}.`, "",
-    `Canon citado por los recibos: ${canon.size ? [...canon].sort().map((n) => `FC-Entry ${n}`).join(", ") : "ninguno"}.`, "",
-    "Las notas describen cambios; instalar y volver requieren el procedimiento de versiones.", "",
+    "## What's new", "", ...(nuevos.length ? nuevos : ["No visible changes declared."]), "",
+    "## Fixes", "", ...(arreglos.length ? arreglos : ["No fixes declared."]), "",
+    internos.length === 1 ? "Under the hood: 1 change you don't see." : `Under the hood: ${internos.length} changes you don't see.`, "",
+    "## Technical record", "", `Range: ${desde} → ${hasta}.`, "",
+    `Internal receipts: ${internos.length ? internos.join(", ") : "none"}.`, "",
+    `Canon cited by the receipts: ${canon.size ? [...canon].sort().map((n) => `FC-Entry ${n}`).join(", ") : "none"}.`, "",
+    "The notes describe changes; installing and going back follow the version procedure.", "",
   ].join("\n");
 }

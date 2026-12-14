@@ -41,9 +41,9 @@ test("notas: cada recibo una vez, novedades, arreglos e internos; sólo se expor
   ];
   const texto = renderNotas({ ...meta, recibos });
   assert.deepEqual(leerCabeceraDeVersion(texto), meta);
-  assert.match(texto, /## Lo nuevo\n\n- El tablero/);
-  assert.match(texto, /## Arreglos\n\n- Tu registro/);
-  assert.match(texto, /Por dentro: 1 cambio que no se ve/);
+  assert.match(texto, /## What's new\n\n- El tablero/);
+  assert.match(texto, /## Fixes\n\n- Tu registro/);
+  assert.match(texto, /Under the hood: 1 change you don't see\./);
   assert.match(texto, /FC-Entry 046/);
   assert.doesNotMatch(texto, /Texto técnico/);
   for (const r of recibos) assert.equal(texto.split(`../receipts/${r.archivo}`).length - 1, 1);

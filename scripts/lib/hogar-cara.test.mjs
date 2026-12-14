@@ -167,6 +167,11 @@ test("Novedades: notas para personas, sólo hasta la instalada, y lo que no se s
   assert.equal(n.version, "v1.0.1");
   assert.deepEqual(n.nuevos, []);
   assert.ok(n.arreglos.length && n.arreglos.every((x) => !/receipts|\[\d{4}\]/.test(x)), "sin enlaces a recibos");
+  const v15 = "---\nversion: v1.5\ndesde: v1.4\nhasta: e18dae85f30ff36c86199c07d47b629947ae3d21\nfecha: 2026-12-13\n---\n\n"
+    + "# v1.5 — 13 Dec 2026\n\n## What's new\n\n- The installer now ships the licenses. ([0490](../receipts/0490-installer-ships-licenses.md))\n\n"
+    + "## Fixes\n\nNo fixes declared.\n\nUnder the hood: 2 changes you don't see.\n\n## Technical record\n\nRange: v1.4 → e18dae85f30ff36c86199c07d47b629947ae3d21.\n";
+  const en = notasParaPersonas(v15);
+  assert.deepEqual([en.nuevos, en.arreglos, en.por_dentro], [["The installer now ships the licenses."], [], 2]);
   const c = componerNovedades({ instalada: { estado: "instalada", version: "v1.0", desde: "2026-11-19" }, notas: [v101, v10, "basura"] });
   assert.deepEqual(c.versiones.map((v) => v.version), ["v1.0"]);
   assert.equal(c.ilegibles, 1);

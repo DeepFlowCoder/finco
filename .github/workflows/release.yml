@@ -1,5 +1,5 @@
 # release: when a vX.Y tag is pushed, builds finco.app for Apple Silicon and for Intel, and publishes the version
-# on GitHub with each dmg that built, its SHA256 and the Spanish notes (releases/vX.Y.md).
+# on GitHub with each dmg that built, its SHA256 and the English notes (releases/vX.Y.md).
 #
 # WHY ONE dmg PER CHIP: the package carries THAT chip's programs (poppler, tesseract, Node) and
 # ops/dev/empaquetar.sh refuses to mix them. Each chip is built on a runner of its own chip, with that chip's
@@ -136,14 +136,14 @@ jobs:
           sed '/^## Registro técnico/,$d' "releases/$VERSION.md" > notas.md
           # shellcheck disable=SC2016
           {
-            printf '\n## Instalar\n\n'
+            printf '\n## Install\n\n'
             if grep -q 'x86_64\.dmg$' assets.txt; then
-              printf 'Abre el dmg de tu Mac y arrastra finco a Aplicaciones: `-arm64` es Apple Silicon (M1 y posteriores), `-x86_64` es Intel.\n'
+              printf 'Open the .dmg for your Mac and drag finco to Applications: `-arm64` is Apple Silicon (M1 and later), `-x86_64` is Intel.\n'
             else
-              printf 'Abre el dmg y arrastra finco a Aplicaciones. Esta versión sólo trae el dmg `-arm64`, para Apple Silicon (M1 y posteriores): no hay dmg para Mac Intel. En una Mac Intel, «Buscar versión nueva» no ofrece esta versión y finco sigue en la que tienes.\n'
+              printf 'Open the .dmg and drag finco to Applications. This version ships only the `-arm64` .dmg, for Apple Silicon (M1 and later): there is no .dmg for Intel Macs. On an Intel Mac, «Buscar versión nueva» does not offer this version, and finco stays on the one you have.\n'
             fi
-            printf 'Si ya tienes finco, abre «Novedades» y elige «Buscar versión nueva».\n\n'
-            printf '## Huellas SHA256\n\n```\n'
+            printf 'If you already have finco, open «Novedades» and choose «Buscar versión nueva».\n\n'
+            printf '## SHA256 checksums\n\n```\n'
             grep '\.sha256$' assets.txt | xargs cat
             printf '```\n'
           } >> notas.md

@@ -35,8 +35,8 @@ El tramo sale **sólo de commits**, nunca de cambios sin commit: desde el mayor 
 anotado alcanzable menor que la versión propuesta, hasta el SHA completo de HEAD.
 Sin versión previa, incluye todos los recibos. Un hueco entre números es válido.
 Un recibo nuevo o modificado se incluye una sola vez; quitar un recibo anterior se niega.
-Su `novedad:` va a «Lo nuevo» o, con el prefijo `arreglo:`, a «Arreglos».
-Sin esa línea va a «Por dentro», con su enlace. Se listan las FC-Entry citadas por los
+Su `novedad:` va a «What's new» o, con el prefijo `arreglo:`, a «Fixes» (las notas nuevas van en inglés).
+Sin esa línea va a «Under the hood», con su enlace. Se listan las FC-Entry citadas por los
 recibos del tramo; no se infieren decisiones ni se exportan sus cuerpos técnicos.
 
 El texto publicable procede exclusivamente de `novedad:` (contrato en
@@ -79,7 +79,7 @@ history, or a note the copy wrote later citing a commit outside its history is s
 inherited note is the floor: `siguiente` gives the version after it (if the last is v1.4, v1.5) and
 its notes cover the copy's receipts from `INICIO`.
 
-El capitán revisa las notas en español antes de autorizar el corte. Sólo entonces se
+El capitán revisa las notas en inglés antes de autorizar el corte. Sólo entonces se
 creará el tag anotado y el release de GitHub. `push: tags: ['v*']` dispara ambas tandas
 con historia completa. `scripts/version.mjs` no etiqueta, publica, instala ni reinicia.
 
