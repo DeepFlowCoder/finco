@@ -47,7 +47,8 @@ function formularioDeMarca(x, hoy) {
 }
 
 function filaAntesDespues(nombre, a, d) {
-  return `<tr><td>${esc(nombre)}</td><td class="num">${a}</td><td class="num">${d}</td></tr>`;
+  const cell = (value) => `<td${Number.isInteger(value) ? ' class="num"' : ""}>${cifra(value)}</td>`;
+  return `<tr><td>${esc(nombre)}</td>${cell(a)}${cell(d)}</tr>`;
 }
 
 function bloqueSimulacion(s) {
@@ -56,12 +57,12 @@ function bloqueSimulacion(s) {
   const a = s.antes;
   const d = s.despues;
   const m = s.marca;
-  const tabla = `<div class="tabla"><table><thead><tr><th></th><th>antes</th><th>después</th></tr></thead><tbody>
-${filaAntesDespues("por pagar de esta deuda", cifra(a.por_pagar), cifra(d.por_pagar))}
-${m.entidad === "gasto_fijo" ? "" : filaAntesDespues("lo que se debe (tras pagos)", cifra(a.deuda), cifra(d.deuda))}
-${filaAntesDespues("ya pagado este mes (declarado)", cifra(a.pagado_mes), cifra(d.pagado_mes))}
-${filaAntesDespues("lo que queda del mes", cifra(a.queda_mes), cifra(d.queda_mes))}
-${filaAntesDespues("¿me alcanza?", esc(veredicto(a)), esc(veredicto(d)))}
+  const tabla = `<div class="tabla"><table><thead><tr><th></th><th class="num">antes</th><th class="num">después</th></tr></thead><tbody>
+${filaAntesDespues("por pagar de esta deuda", a.por_pagar, d.por_pagar)}
+${m.entidad === "gasto_fijo" ? "" : filaAntesDespues("lo que se debe (tras pagos)", a.deuda, d.deuda)}
+${filaAntesDespues("ya pagado este mes (declarado)", a.pagado_mes, d.pagado_mes)}
+${filaAntesDespues("lo que queda del mes", a.queda_mes, d.queda_mes)}
+<tr><td>¿me alcanza?</td><td>${esc(veredicto(a))}</td><td>${esc(veredicto(d))}</td></tr>
 </tbody></table></div>`;
   if (s.accion === "retirar") {
     return `<section class="caja"><h2>retirar la marca #${s.id} · ${esc(m.entidad)} ${esc(m.etiqueta)}</h2>

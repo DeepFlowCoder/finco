@@ -152,8 +152,9 @@ export function textoDeLimites(acuse) {
   return `✓ ${d.length === 1 ? "Tu categoría con límite vuelve" : `Tus ${d.length} categorías con límite vuelven`} a la propuesta de finco desde ${desde}.`;
 }
 
-const filaSim = (nombre, a, d) => `<tr><td>${nombre}</td><td>${a}</td><td>${d}</td></tr>`;
-const rige = (c) => (c.rige_centavos == null ? "⊘ Falta dato" : `${exacto(c.rige_centavos)} · ${c.fuente === "limite" ? "tu límite" : "finco propone"}`);
+const filaSim = (nombre, a, d) => `<tr><td>${nombre}</td>${a}${d}</tr>`;
+const amountCell = (cents, format, suffix = "") => cents == null ? "<td>⊘ Falta dato</td>" : `<td class="num">${format(cents)}${suffix}</td>`;
+const rige = (c) => amountCell(c.rige_centavos, exacto, ` <span class="pr-glosa">· ${c.fuente === "limite" ? "tu límite" : "finco propone"}</span>`);
 const cambio = (a, d) => (Number.isInteger(a) && Number.isInteger(d) && a !== d ? ` <span class="pr-de">(${d > a ? "+" : "−"}${exacto(Math.abs(d - a))})</span>` : "");
 
 /** «Antes de guardar»: la simulación de un límite, o por qué no se hizo nada. */
@@ -177,10 +178,10 @@ function panelDeLimites(s) {
   const categorias = a.categorias.map((c, i) => filaSim(categoria(c.categoria), rige(c), rige(d.categorias[i]))).join("\n");
   return `<section class="caja" data-limites="simulado"><h2>Antes de guardar · simulado</h2>
 <p class="sim">${frase}</p>
-<div class="tabla"><table><thead><tr><th></th><th>antes</th><th>después</th></tr></thead><tbody>
+<div class="tabla"><table><thead><tr><th></th><th class="num">antes</th><th class="num">después</th></tr></thead><tbody>
 ${categorias}
-${filaSim("Tu tope de gasto libre", monto(a.tope.centavos), `${monto(d.tope.centavos)}${cambio(a.tope.centavos, d.tope.centavos)}`)}
-${filaSim(esc(nombreDeCifra("a-deudas-plan", { mayuscula: true })), exacto(a.a_deuda.centavos), `${exacto(d.a_deuda.centavos)}${cambio(a.a_deuda.centavos, d.a_deuda.centavos)}`)}
+${filaSim("Tu tope de gasto libre", amountCell(a.tope.centavos, monto), amountCell(d.tope.centavos, monto, cambio(a.tope.centavos, d.tope.centavos)))}
+${filaSim(esc(nombreDeCifra("a-deudas-plan", { mayuscula: true })), amountCell(a.a_deuda.centavos, exacto), amountCell(d.a_deuda.centavos, exacto, cambio(a.a_deuda.centavos, d.a_deuda.centavos)))}
 </tbody></table></div>
 <form method="post" action="${RUTAS.presupuestoLimitesGuardar}">${oculto("op", s.op)}${oculto("categoria", s.pedido.categoria)}${oculto("monto", s.pedido.monto)}${oculto("token", s.token)}
 <div class="botones"><button class="k-boton is-filled" type="submit">${boton}</button></div></form>
@@ -215,6 +216,7 @@ const CSS_PRESUPUESTO = `
 .pr-cifra{font:600 var(--t-2xl)/1.1 var(--t-display);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .pr-nota{font-size:13px;line-height:1.5;color:var(--t-suave)}
 .pr-lateral{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:0 1 240px;min-width:0;text-align:right}
+td.num .pr-glosa{font-weight:400;white-space:normal}
 .pr-rot,.pr-glosa{font-size:var(--t-xs);color:var(--t-suave)}
 .pr-dato,.pr-num,.pr-valor{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums}
 .pr-dato{font-size:var(--t-lg)}

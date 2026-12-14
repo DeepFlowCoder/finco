@@ -36,7 +36,6 @@ import { CSS_SALUD, bloqueSinCategoria, enHoja } from "./salud-bloques.mjs";
 
 const CSS = `
 .gas-aun{border:1px dashed var(--linea);border-radius:8px;padding:12px;font-size:var(--t-md)}
-.gas-aun b{color:var(--t-ojo-texto)}
 .gas-pal{display:block;font-family:var(--t-cuerpo);font-size:13px;color:var(--suave)}
 .gas-ctl{border:1px solid var(--linea);border-radius:14px;background:var(--caja);padding:14px 16px;margin:0 0 20px}
 .gas-ctl select{font:inherit;font-size:15px;min-height:44px;padding:8px 10px;border:1px solid var(--t-linea-fuerte);border-radius:10px;background:var(--papel);color:var(--tinta);width:auto;min-width:0;max-width:100%}
@@ -165,7 +164,7 @@ const CSS_ARRIBA = `
 
 const cuantos = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 const monto = (c) => (Number.isInteger(c) ? esc(pesos(c)) : `<b>⊘ sin dato</b>`);
-const aun = (b, glosas) => `<p class="gas-aun"><b>⊘ Todavía no.</b> ${esc(glosas[b.motivo] ?? b.motivo)}</p>`;
+const aun = (b, glosas) => `<p class="marca-hueco"><b class="clase">⊘ Todavía no.</b> ${esc(glosas[b.motivo] ?? b.motivo)}</p>`;
 const PALABRA = Object.freeze({ arriba: "arriba de tu promedio", abajo: "abajo de tu promedio", igual: "igual que tu promedio" });
 // La cubeta del modelo se llama `discrecional`; el token de color, `recortable`. UN solo puente.
 const colorDeCubeta = (c) => COLOR_DE_CUBETA[c === "discrecional" ? "recortable" : c] ?? COLOR_DE_CUBETA["sin-categoria"];
@@ -439,7 +438,9 @@ function bloqueHabitos(x) {
   const cuerpo = x.habitos.length
     ? `<div class="k-par">${x.habitos.map(panelDeHabito).join("")}</div>`
       + apunte("Frases de reglas simples sobre tus últimos doce meses (un día contra otro, tres meses seguidos, días desde tu pago). Sólo son patrones: tú decides qué es hábito.")
-    : `<p class="gas-aun"><b>⊘ Todavía no hay patrones que decir.</b> ${x.habitos_estado === "historia-insuficiente" ? "Faltan tres meses de historia para buscar patrones." : "Hay historia, pero no se encontró un patrón con evidencia suficiente."}</p>`;
+    : x.habitos_estado === "historia-insuficiente"
+      ? `<p class="marca-hueco"><b>⊘ Todavía no hay patrones que decir.</b> Faltan tres meses de historia para buscar patrones.</p>`
+      : `<p class="gas-aun"><b>⊘ Todavía no hay patrones que decir.</b> Hay historia, pero no se encontró un patrón con evidencia suficiente.</p>`;
   return `<div class="gas-grupo" id="gas-habitos" data-bloque="habitos">${cuerpo}</div>`;
 }
 
@@ -543,7 +544,7 @@ function bloqueCiegos(g) {
   const pct = s?.proporcion?.ventana != null ? `${s.proporcion.ventana} % de tu gasto` : "";
   const sinCat = panel(nombreDeCategoria("sin-categoria"), pct, (s
     ? apunte(`<b>${esc(pesosRedondos(s.mes_centavos))}</b> este mes · ${esc(pesosRedondos(s.promedio_centavos))} de promedio. No se sabe en qué se fue: cuenta como gasto y puede ser de cualquier categoría.`)
-    : `<p class="gas-aun"><b>⊘ ${esc(nombreDeCategoria("sin-categoria"))}:</b> no se pudo medir.</p>`)
+    : `<p class="marca-hueco"><b>⊘ ${esc(nombreDeCategoria("sin-categoria"))}:</b> no se pudo medir.</p>`)
     + `<p class="gas-botones"><a href="${RUTAS.grupos}">Categorízalo en Grupos →</a> <a href="${RUTAS.cola}?c=pendientes">Los mayores primero →</a></p>`);
   const efectivo = panel("Efectivo retirado", "el retiro dice cuánto, no en qué", c.efectivo
     ? apunte(`<b>${esc(pesosRedondos(c.efectivo.mes_centavos))}</b> este mes · ${esc(pesosRedondos(c.efectivo.promedio_centavos))} de promedio.`)
@@ -564,7 +565,7 @@ export function paginaGasto(e) {
       + franja("gas-enque", "En qué se fue", "por categoría y semana a semana", `<div class="k-par">${bloqueCategorias(x)}${bloqueMatriz(x)}</div>${bloqueDetalle(x)}`) + `</div>`
       + `<div class="gas-abajo">${franja("gas-como", "Cómo vas", "mes a mes, por día y por banco", `<div class="k-par"><div class="gas-columna">${bloqueTendencia(x)}${bloqueAlertas(x)}</div><div class="gas-columna">${bloqueCalor(x)}${bloqueBancos(x)}</div></div>`)}`
       + `${franja("gas-dicen", "Lo que tus datos dicen", "hábitos, con su evidencia", bloqueHabitos(x))}</div>`
-    : `<p class="gas-aun" data-bloque="explorar"><b>⊘ Todavía no.</b> ${esc(e.glosas[x?.motivo] ?? x?.motivo ?? "")}</p>`;
+    : `<p class="marca-hueco" data-bloque="explorar"><b class="clase">⊘ Todavía no.</b> ${esc(e.glosas[x?.motivo] ?? x?.motivo ?? "")}</p>`;
   return pagina({
     actual: "gasto",
     titulo: "finco · tu gasto",
@@ -592,7 +593,7 @@ export function paginaOrdenarCompras(e) {
   const enlaces = `<p class="gas-botones"><a class="k-volver" href="${RUTAS.grupos}">Sesión de grupos · todos los meses →</a> <a class="k-volver" href="${RUTAS.cola}?c=pendientes">Categorizar una por una →</a></p>`;
   const avance = cobertura
     ? `<p><strong>${Math.round(cobertura.pct)} % con categoría · ${cobertura.por_ordenar} por ordenar</strong></p><p>De ${cobertura.movimientos} movimientos observados en ${esc(mesCorto(c.mes))}. El porcentaje cuenta movimientos, no importes.</p>`
-    : `<p class="gas-aun">⊘ Sin datos para ${esc(mesCorto(c.mes))}. No se puede medir el avance.</p>`;
+    : `<p class="marca-hueco">⊘ Sin datos para ${esc(mesCorto(c.mes))}. No se puede medir el avance.</p>`;
   const lista = c.grupos === null ? '' : c.grupos.length
     ? `<ul class="oc-lista">${c.grupos.map((g) => `<li><b>${esc(g.nombre)}</b><span>${g.n} movimientos</span></li>`).join('')}</ul>`
     : '<p>No hay grupos por comercio en este mes. Puedes revisar los movimientos uno por uno.</p>';

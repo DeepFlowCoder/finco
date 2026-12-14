@@ -34,7 +34,7 @@ export const CSS_FICHA = `
 .reg-campo-t small{font-weight:400;color:var(--suave);font-size:var(--t-xs)}
 .registro .reg-entrada{font:inherit;font-size:16px;line-height:1.3;min-height:44px;padding:9px 12px;border:1px solid var(--t-linea-fuerte);border-radius:10px;background:var(--t-sup);color:var(--t-tinta);width:100%;min-width:0;margin:0}
 .registro .reg-entrada:focus{outline:2px solid var(--t-acento);outline-offset:1px}
-.registro .reg-entrada.cifra-e,.registro .reg-entrada.fecha-e{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums}
+.registro .reg-entrada:is(.cifra-e,.fecha-e,[inputmode=decimal],[inputmode=numeric],[type=date]){font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums}
 .registro .reg-entrada.corta{max-width:140px}
 .registro .reg-entrada.fecha-e{max-width:220px}
 .registro .reg-entrada[readonly]{border-style:dashed;color:var(--t-suave)}

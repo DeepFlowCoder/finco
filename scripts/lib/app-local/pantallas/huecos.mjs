@@ -153,8 +153,9 @@ ${paneles}`;
 }
 
 /** LA ACCIÓN de un dato, por su vía. Todas SIMULAN primero: ningún botón de esta lista escribe. */
-function accionDeDato(h, tablero, tecleado = null) {
+function accionDeDato(h, tablero, { tecleado, retry = false } = {}) {
   const t = tecleado ?? {};
+  const primary = retry ? ' class="k-boton is-filled"' : "";
   const aviso = h.acompanante
     ? `<p class="meta">Este dato no se escribe solo: en el mismo acto va también «${esc(nombreDeCampo(h.entidad, h.acompanante.bandera))}».</p>` : "";
   if (h.via === "señalar") {
@@ -166,14 +167,14 @@ function accionDeDato(h, tablero, tecleado = null) {
     return `<p class="hx-valor">${esc(h.valor)}</p>
 <form method="post" action="${RUTAS.huecosSimular}"><div class="hx-form">${identidad(h, tablero)}
 ${selectorDePapel(h, t.fuente)}
-<div class="botones"><button type="submit">Simular: confirmo este dato tal como está</button></div></div></form>
+<div class="botones"><button${primary} type="submit">Simular: confirmo este dato tal como está</button></div></div></form>
 <p class="meta">Se escribe SÓLO la marca: el valor no se toca.</p>`;
   }
   return `${aviso}<form method="post" action="${RUTAS.huecosSimular}"><div class="hx-form">${identidad(h, tablero)}
 <label>Valor</label><input type="text" name="valor" inputmode="decimal" autocomplete="off" aria-label="${esc(nombreDelDato(h))}" value="${esc(t.valor ?? "")}">
 ${campoAcompanante(h, { valor: t.acompanante })}
 ${selectorDePapel(h, t.fuente)}
-<div class="botones"><button type="submit">Simular</button></div></div></form>`;
+<div class="botones"><button${primary} type="submit">Simular</button></div></div></form>`;
 }
 
 // ── la LISTA ──────────────────────────────────────────────────────────────────────────────────
@@ -360,7 +361,7 @@ function pasoSimulacion(e) {
   if (!s.ok) {
     const otra = h.via === "señalar"
       ? `<form method="post" action="${RUTAS.huecosDocumento}">${identidad(h, e.tablero)}<div class="botones"><button class="k-boton is-filled" type="submit">Volver a buscarlo en el documento</button></div></form>`
-      : accionDeDato(h, e.tablero, e.tecleado);
+      : accionDeDato(h, e.tablero, { tecleado: e.tecleado, retry: true });
     return `<section class="caja">${cabezaDeDato(h, { titulo: "sujeto" })}
 ${s.errores.map((x) => `<div class="marca-hueco"><span class="clase">✗ no se guarda</span> — ${esc(x.glosa)}</div>`).join("\n")}
 <p class="meta">no se escribió nada.</p>
@@ -374,7 +375,7 @@ ${otra}</section>${volver(e.tablero)}`;
   const ocultos = Object.entries(s.pedido).map(([k, v]) => oculto(k, v)).join("");
   return `<section class="caja">${cabezaDeDato(h, { titulo: "sujeto" })}
 <div class="sim">${esc(queEscribe(h, s))}<br>${esc(cierra)}</div>
-<div class="tabla"><table><thead><tr><th></th><th>antes</th><th>después</th></tr></thead><tbody>
+<div class="tabla"><table><thead><tr><th></th><th class="num">antes</th><th class="num">después</th></tr></thead><tbody>
 <tr><td>datos verificados</td><td class="num">${esc(a.verificados)} de ${esc(a.total)}</td><td class="num">${esc(d.verificados)} de ${esc(d.total)}</td></tr>
 <tr><td>por verificar</td><td class="num">${esc(a.huecos)}</td><td class="num">${esc(d.huecos)}</td></tr>
 </tbody></table></div>

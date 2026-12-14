@@ -40,7 +40,7 @@ function comparacion(p) {
   return `<dl>${[p.a, p.b].map((o) => fila(`${esc(o.fuente)} · ${fecha(o.fecha)}<br><span class="ag-glosa">${esc(o.medio)} · ${esc(o.concepto)}</span>`, `${pesos(Math.abs(o.centavos))} ${esc(o.moneda)}`)).join('')}</dl>`;
 }
 function formularioCasado(p, op, token = null) {
-  return `<form method="post" action="${token ? RUTAS.anotarGuardar : RUTAS.anotarSimular}">${oculto('op', op)}${oculto('izquierda', p.izquierda)}${oculto('derecha', p.derecha)}${token ? oculto('token', token) : ''}<button class="otra" type="submit">${NOMBRES_CASADO[op]}</button></form>`;
+  return `<form method="post" action="${token ? RUTAS.anotarGuardar : RUTAS.anotarSimular}">${oculto('op', op)}${oculto('izquierda', p.izquierda)}${oculto('derecha', p.derecha)}${token ? oculto('token', token) : ''}<button class="${token ? 'k-boton is-filled' : 'otra'}" type="submit">${NOMBRES_CASADO[op]}</button></form>`;
 }
 
 function resumen(r) {
