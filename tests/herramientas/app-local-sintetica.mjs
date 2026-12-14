@@ -8,12 +8,12 @@
 // pagué», el tablero y su «falta dato»). Los estados con efecto (simulado, robo, acuse) se alcanzan apretando los
 // MISMOS formularios que dibuja la pantalla, como en `app-local.test.mjs`; simular no escribe.
 //
-// Uso: node tests/herramientas/app-local-sintetica.mjs <dir-de-salida>
-// Escribe <pantalla>.html por cada una e imprime `nombre · código`.
+// Usage: node tests/herramientas/app-local-sintetica.mjs <output-directory> (relative to the caller or absolute).
+// Writes one HTML file per screen and prints its name and status.
 
 import { mkdirSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { join, dirname } from "node:path";
+import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sembrarLedger, lineaHashDe, TAR } from "../fixtures/categorizacion/ledgers-sinteticos.mjs";
 import { sembrarHogar, HOY } from "../fixtures/tablero-hogar/sembrar.mjs";
@@ -42,8 +42,8 @@ import { estadosMandadoPorElHogar } from "./sintetica-estados-hogar.mjs";
 import { escribirAparatos } from "./app-local-sintetica-aparatos.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const salida = process.argv[2];
-if (!salida) { console.error("uso: node tests/herramientas/app-local-sintetica.mjs <dir-de-salida>"); process.exit(2); }
+if (!process.argv[2]) { console.error("Usage: node tests/herramientas/app-local-sintetica.mjs <output-directory>"); process.exit(2); }
+const salida = resolve(process.argv[2]);
 mkdirSync(salida, { recursive: true });
 
 const DESESC = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&#124;": "|" };

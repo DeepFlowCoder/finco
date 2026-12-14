@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, dirname } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MOTIVOS_DE_AHORRO } from "./plan-ahorro.mjs";
 import { NO_SE_GUARDA } from "./escenario.mjs";
@@ -98,10 +98,11 @@ test("ninguna glosa que llega a una pantalla trae una palabra de la lista", () =
   assert.deepEqual(malas, []);
 });
 
-test("sobre los estados sintéticos de la app: ninguna palabra de la lista, ningún comando fuera de un bloque de mantenimiento", () => {
+test("pages exported to a relative directory use plain language and keep commands inside maintenance blocks", () => {
   const dir = mkdtempSync(join(tmpdir(), "lenguaje-claro-"));
   try {
-    const r = spawnSync(process.execPath, [join(RAIZ, "tests", "herramientas", "app-local-sintetica.mjs"), dir], { encoding: "utf8" });
+    const exporter = join(RAIZ, "tests", "herramientas", "app-local-sintetica.mjs");
+    const r = spawnSync(process.execPath, [exporter, basename(dir)], { cwd: dirname(dir), encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
     const paginas = readdirSync(dir).filter((f) => f.endsWith(".html")).sort();
     assert.ok(paginas.length >= 204, `el volcado trae los 204 estados (${paginas.length})`);
