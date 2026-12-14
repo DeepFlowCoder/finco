@@ -9,11 +9,8 @@ import { esc, franja, panel } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";
 import { pagina } from "./marco.mjs";
 
-// LA CARA (fila 14 del plan de la comparación con el diseño, recibo 0370): las tareas son PANELES del
-// kit agrupados en franjas, y cada conteo es un CHIP (píldora sobre papel, el número en mono, «→» si
-// lleva a una pantalla), en vez de doce enlaces subrayados. Cada renglón ENTERO es el enlace: un
-// tocable de 44 px con su nombre en frase y una glosa de una línea. Las clases van prefijadas
-// (`por-`): las de la hoja base (`.colas`, `.caja`, `.grid`) y las del tablero chocan.
+// Use the entire row as the touch target, not just the count. The por- prefix avoids
+// collisions with the dashboard and standalone form (receipt 0370).
 const CSS_PORTADA = `
 .por-lista{list-style:none;margin:0;padding:0}
 .por-lista>li{border-top:1px solid var(--t-linea)}
@@ -22,9 +19,9 @@ const CSS_PORTADA = `
 .por-lista a:hover .por-ir,.por-lista a:hover .por-chip{border-color:var(--t-acento)}
 .por-lista a:hover .por-que{text-decoration:underline;text-decoration-color:var(--t-linea);text-underline-offset:3px}
 .por-que{display:flex;flex-direction:column;gap:2px;min-width:0}
-.por-glosa{font-size:12px;font-weight:400;color:var(--t-suave);line-height:1.4}
+.por-glosa{font-size:var(--t-xs);font-weight:400;color:var(--t-suave);line-height:1.4}
 .por-chip,.por-ir{display:inline-flex;align-items:center;gap:6px;flex:none;min-height:32px;padding:4px 12px;border:1px solid var(--t-linea);border-radius:999px;background:var(--t-bg);font-size:13px;font-weight:600;white-space:nowrap}
-.por-chip .conteo{font-family:var(--t-mono);font-variant-numeric:tabular-nums;font-size:14px}
+.por-chip .conteo{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums;font-size:var(--t-sm)}
 .por-ir{color:var(--t-acento)}
 .por-fila .por-chip{color:var(--t-suave)}
 `.trim();

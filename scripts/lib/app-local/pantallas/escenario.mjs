@@ -30,22 +30,21 @@ const CSS = `
 @media (min-width:900px){.esc{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}.esc>form{grid-column:1;grid-row:1}.esc>.esc-res{grid-column:2;grid-row:1}}
 @media (max-width:760px){.esc{gap:14px}}
 .esc-zona form{margin:0}
-.esc-zona .k-panel h2.esc-ceja,.esc-ceja{margin:0;font:600 11px var(--t-cuerpo);letter-spacing:.08em;text-transform:uppercase;color:var(--t-suave)}
+.esc-zona .k-panel h2.esc-ceja,.esc-ceja{margin:0;font:600 var(--t-xs) var(--t-cuerpo);letter-spacing:.08em;text-transform:uppercase;color:var(--t-suave)}
 .esc-nota{font-size:13px;line-height:1.5;color:var(--t-suave)}
 .esc-nota b{color:var(--t-tinta)}
-.esc-num{font-family:var(--t-mono);font-variant-numeric:tabular-nums}
-/* Los controles: grupos con ceja, campos de 44 px sobre la superficie, números en mono. */
+.esc-num{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums}
 fieldset.esc-grupo{border:0;border-top:1px solid var(--t-linea);margin:0;padding:14px 0 4px;display:flex;flex-direction:column;gap:14px;min-width:0}
 fieldset.esc-grupo:first-of-type{border-top:0;padding-top:0}
-fieldset.esc-grupo>legend{float:left;width:100%;padding:0;margin:0 0 10px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:600;color:var(--t-suave)}
+fieldset.esc-grupo>legend{float:left;width:100%;padding:0;margin:0 0 10px;font-size:var(--t-xs);letter-spacing:.08em;text-transform:uppercase;font-weight:600;color:var(--t-suave)}
 .esc-campo{display:flex;flex-direction:column;gap:4px;min-width:0}
 .esc-campo>label,.esc-rotulo{font-size:13px;font-weight:600;color:var(--t-tinta)}
 .esc-entrada{display:flex;align-items:center;gap:8px;min-width:0}
-.esc-zona .esc-entrada input{width:110px;max-width:100%;min-height:44px;margin:0;padding:0 12px;font:16px var(--t-mono);font-variant-numeric:tabular-nums;color:var(--t-tinta);border:1px solid var(--t-linea);border-radius:10px;background:var(--t-sup)}
+.esc-zona .esc-entrada input{width:110px;max-width:100%;min-height:44px;margin:0;padding:0 12px;font:600 16px var(--t-cifra);font-variant-numeric:tabular-nums;color:var(--t-tinta);border:1px solid var(--t-linea);border-radius:10px;background:var(--t-sup)}
 .esc-zona .esc-entrada input:focus{outline:2px solid var(--t-acento);outline-offset:1px}
 .esc-entrada span{font-size:13px;color:var(--t-suave)}
-.esc-ayuda{font-size:12px;line-height:1.5;color:var(--t-suave)}
-.esc-error{color:var(--t-mal);font-size:13px;font-weight:600}
+.esc-ayuda{font-size:var(--t-xs);line-height:1.5;color:var(--t-suave)}
+.esc-error{color:var(--t-mal-texto);font-size:13px;font-weight:600}
 .esc-dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 @media (max-width:420px){.esc-dos{grid-template-columns:minmax(0,1fr)}}
 .esc-zona .k-panel details.esc-suelto{border:1px solid var(--t-linea);border-radius:10px;background:var(--t-sup);margin:0;padding:0 14px;overflow:visible}
@@ -63,33 +62,35 @@ fieldset.esc-grupo>legend{float:left;width:100%;padding:0;margin:0 0 10px;font-s
 .esc-zona .esc-deudas input{width:5em}
 .esc-botones{position:sticky;bottom:0;z-index:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 0 0;border-top:1px solid var(--t-linea);background:var(--t-sup)}
 @media (max-width:760px){.esc-botones{bottom:calc(64px + env(safe-area-inset-bottom))}}
-.esc-zona button[type=submit]{width:auto;min-height:44px;margin:0;padding:0 18px;border:1px solid var(--t-acento);border-radius:10px;background:var(--t-acento);color:var(--t-sup);font:600 15px var(--t-cuerpo)}
+.esc-zona button[type=submit]{width:auto;min-height:44px;margin:0;padding:0 18px;border:1px solid var(--t-acento);border-radius:10px;background:var(--t-acento);color:var(--t-sobre-acento);font:600 15px var(--t-cuerpo)}
+.esc:has(.esc-usar) .esc-botones:not(.esc-usar) button[type=submit],
+.esc-guardar:has(form)+.esc button[type=submit]{background:var(--t-sup);color:var(--t-tinta);border-color:var(--t-linea-fuerte)}
 .esc-otra{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border:1px solid var(--t-linea);border-radius:10px;background:var(--t-sup);color:var(--t-tinta);font:600 15px var(--t-cuerpo);text-decoration:none}
 .esc-otra:hover{border-color:var(--t-acento)}
 /* El resultado: tarjetas de nivel, la pastilla de la diferencia, la comparación en lista. */
 .esc-tniveles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .esc-tnivel{display:flex;flex-direction:column;gap:2px;min-width:0;padding:10px 12px;border:1px solid var(--t-linea);border-radius:10px}
 .esc-tnivel.elegido{border-color:var(--t-acento);box-shadow:inset 0 0 0 1px var(--t-acento)}
-.esc-tnivel .esc-rot{font-size:12px;color:var(--t-suave)}
+.esc-tnivel .esc-rot{font-size:var(--t-xs);color:var(--t-suave)}
 .esc-tnivel b{font:700 18px var(--t-display)}
-.esc-tnivel .esc-num{font-size:12px;color:var(--t-suave)}
-.esc-hueco{color:var(--t-ojo);font:700 13px var(--t-cuerpo)}
-.esc-frase{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;max-width:100%;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;line-height:1.4;color:var(--t-suave);background:var(--t-bg)}
+.esc-tnivel .esc-num{font-size:var(--t-xs);color:var(--t-suave)}
+.esc-hueco{color:var(--t-ojo-texto);font:700 13px var(--t-cuerpo)}
+.esc-frase{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;max-width:100%;padding:3px 10px;border-radius:999px;font-size:var(--t-xs);font-weight:600;line-height:1.4;color:var(--t-suave);background:var(--t-bg)}
 .esc-frase::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:currentColor}
 .esc-frase.bien{color:var(--t-tinta);background:color-mix(in srgb,var(--t-bien) 12%,var(--t-sup))}
 .esc-frase.bien::before{background:var(--t-bien)}
-.esc-frase.mal{color:var(--t-mal);background:color-mix(in srgb,var(--t-mal) 10%,var(--t-sup))}
+.esc-frase.mal{color:var(--t-mal-texto);background:var(--t-mal-suave)}
 .esc-sin{border:1px dashed var(--t-ojo);border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.5;color:var(--t-suave)}
-.esc-sin b{color:var(--t-ojo)}
+.esc-sin b{color:var(--t-ojo-texto)}
 .esc-sin a{display:inline-flex;align-items:center;min-height:44px;margin:-6px 0 -12px;font-weight:600}
 .esc-comp{list-style:none;margin:0;padding:0;font-size:14px}
 .esc-comp li{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:baseline;padding:8px 0;border-top:1px solid var(--t-linea)}
-.esc-comp li.cab{border-top:0;padding-top:0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:600;color:var(--t-suave)}
+.esc-comp li.cab{border-top:0;padding-top:0;font-size:var(--t-xs);letter-spacing:.08em;text-transform:uppercase;font-weight:600;color:var(--t-suave)}
 .esc-comp li>span:not(:first-child){text-align:right;overflow-wrap:anywhere}
-.esc-comp .esc-v{font-family:var(--t-mono);font-variant-numeric:tabular-nums;color:var(--t-suave)}
+.esc-comp .esc-v{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums;color:var(--t-suave)}
 .esc-comp .esc-v.distinto{color:var(--t-tinta);font-weight:600}
 .esc-res .grafica{margin:0;border:0;padding:0;background:none}
-.esc-res .leyenda{font-size:12px}
+.esc-res .leyenda{font-size:var(--t-xs)}
 .esc-res .leyenda i{width:10px;height:10px;border-radius:2px}
 .esc-zona .k-panel details{border:0;border-top:1px solid var(--t-linea);border-radius:0;background:transparent;margin:0;overflow:visible}
 .esc-zona .k-panel details>summary{padding:0;min-height:44px;font-size:13px;font-weight:600;color:var(--t-tinta)}

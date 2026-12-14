@@ -54,7 +54,7 @@ test("GET /etiquetas: la historia con su categoría, «sin asignar» visible y l
     assert.equal(r.codigo, 200, r.errores?.join(","));
     assert.match(r.cuerpo, /base del alcance/);
     assert.match(r.cuerpo, /intacta/);
-    assert.match(r.cuerpo, /18 fila\(s\)|fila\(s\)/);
+    assert.match(r.cuerpo, /18 de 18 filas en la vista/);
     // Cada fila trae AMBOS controles, con «sin asignar» como opción del selector.
     const b = r.cuerpo.match(/name="b\.[0-9a-f]+"/g) ?? [];
     const a = r.cuerpo.match(/name="a\.[0-9a-f]+"/g) ?? [];
@@ -167,11 +167,11 @@ test("el filtro de la vista es un subconjunto: la base se declara intacta y las 
     escribirJsonPrivado(rutas.etiquetas, { version: 1, marcas: [{ linea_hash: hash, atribucion: "hermano", fecha: HOY }] });
     const r = pedir("GET", RUTAS.etiquetas, { consulta: { atribucion: "hermano" } });
     assert.equal(r.codigo, 200);
-    assert.match(r.cuerpo, /1 de 1 fila\(s\)/);
+    assert.match(r.cuerpo, /1 de 1 fila en la vista/);
     assert.match(r.cuerpo, /base del alcance/);
     assert.match(r.cuerpo, /17 sin asignar/);
     const sin = pedir("GET", RUTAS.etiquetas, { consulta: { sinEtiqueta: "1" } });
     assert.equal(sin.codigo, 200);
-    assert.match(sin.cuerpo, /17 de 17 fila\(s\)/);
+    assert.match(sin.cuerpo, /17 de 17 filas en la vista/);
   });
 });

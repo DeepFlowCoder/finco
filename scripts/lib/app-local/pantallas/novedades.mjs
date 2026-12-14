@@ -13,7 +13,7 @@ const CSS_NOVEDADES = `
 .nov-version h4{font-size:14px;margin:12px 0 4px}
 .nov-acciones{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
 .nov-acciones a{min-height:44px;display:inline-flex;align-items:center;padding:0 16px;border:1px solid var(--t-acento);border-radius:8px;font-weight:600;color:var(--t-acento);text-decoration:none}
-.nov-acciones a.nov-principal{background:var(--t-acento);color:var(--t-sup)}
+.nov-acciones a.nov-principal{background:var(--t-acento);color:var(--t-sobre-acento)}
 .nov-version details>summary{min-height:44px;display:flex;align-items:center;font-weight:600;color:var(--t-acento);cursor:pointer}
 `.trim();
 

@@ -16,7 +16,7 @@
 // pantalla la comparte la ficha (`CSS_REGISTRO`): todo lleva el prefijo `reg-`, porque las clases de
 // la hoja base (`.campo`, `.op`, `.volver`, `.pie`) y del tablero (`.panel`, `.barra`) chocan.
 
-import { esc, cabezaDePagina, franja } from "../../pagina-local.mjs";
+import { esc, cabezaDePagina, franja, tabs } from "../../pagina-local.mjs";
 import { RUTAS, LISTA_DE_LA_BANDEJA, PASO_CONFIRMAR_UN_DATO } from "../contrato.mjs";
 import { CSS_HUECOS, pasoConfirmarUnDato, resumenDeConfianza } from "./huecos.mjs";
 import { COMANDO_ENROLAR } from "../../pagos-app.mjs";
@@ -28,23 +28,23 @@ import { agruparPorTarea, viaDePendiente, etapaDePendiente, ETAPAS } from "../..
 
 
 export const CSS_REGISTRO = `
-.reg-ceja{font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:600;color:var(--suave);line-height:1.3;margin:0 0 4px}
+.reg-ceja{font-size:var(--t-xs);letter-spacing:.08em;text-transform:uppercase;font-weight:600;color:var(--suave);line-height:1.3;margin:0 0 4px}
 .reg-volver{display:inline-flex;align-items:center;min-height:44px;font-size:14px;font-weight:600;text-decoration:none}
 .registro{display:flex;flex-direction:column;gap:20px;margin:0 0 20px}
 .registro p{margin:0}
 .registro h2,.registro h3{margin:0;font-size:18px;line-height:1.3}
-.registro h3{font-size:16px}
+.registro h3{font-size:var(--t-md)}
 .registro form{margin:0}
 .registro button{width:auto;min-height:44px;margin:0;padding:10px 18px;font-size:15px;font-weight:600;line-height:1.25}
 .registro button.otra{margin:0}
 .registro .marca-hueco,.registro .vacio{margin:0}
 .reg-panel{background:var(--caja);border:1px solid var(--linea);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:12px;min-width:0;overflow-wrap:anywhere}
 .reg-cab{display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap}
-.reg-glosa{font-size:12px;line-height:1.4;color:var(--suave)}
-.reg-tag{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:5px;line-height:1.5;white-space:nowrap;vertical-align:baseline;letter-spacing:0;text-transform:none}
-.reg-tag.calc{color:var(--t-acento);background:var(--t-acento-suave)}
+.reg-glosa{font-size:var(--t-xs);line-height:1.4;color:var(--suave)}
+.reg-tag{display:inline-block;font-size:var(--t-xs);font-weight:600;padding:1px 7px;border-radius:5px;line-height:1.5;white-space:nowrap;vertical-align:baseline;letter-spacing:0;text-transform:none}
+.reg-tag.calc{color:var(--t-acento-texto);background:var(--t-acento-suave)}
 .reg-tag.decl{color:var(--t-nec);background:color-mix(in srgb,var(--t-nec) 12%,var(--t-sup))}
-.reg-tag.ojo{font-size:12px;color:var(--t-ojo);background:color-mix(in srgb,var(--t-ojo) 12%,var(--t-sup))}
+.reg-tag.ojo{font-size:var(--t-xs);color:var(--t-ojo-texto);background:var(--t-ojo-suave)}
 .reg-tag.neutro{color:var(--suave);background:var(--papel);border:1px solid var(--linea);padding:0 6px;font-weight:500}
 .reg-ok{color:var(--acento);font-weight:700}
 .reg-estrella{color:var(--acento)}
@@ -55,7 +55,7 @@ export const CSS_REGISTRO = `
 .reg-resp-par>div{display:flex;flex-direction:column;gap:8px;min-width:0}
 .reg-lateral{flex:0 1 380px;align-items:flex-end;gap:4px!important}
 .reg-lateral .reg-leyenda{justify-content:flex-end}
-.reg-rot{font-size:12px;color:var(--suave)}
+.reg-rot{font-size:var(--t-xs);color:var(--suave)}
 .reg-nota{font-size:14px;color:var(--suave)}
 .reg-hoja{gap:28px}
 .reg-hoja .k-franja{margin:0}
@@ -67,7 +67,7 @@ export const CSS_REGISTRO = `
 .reg-cosas .reg-cab{align-items:baseline}
 .reg-agregar{display:flex;flex-wrap:wrap;gap:8px}
 .registro button.reg-chico{padding:8px 14px;font-size:14px}
-.reg-cifra{font-family:var(--t-display);font-size:48px;font-weight:700;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.reg-cifra{font-family:var(--t-display);font-size:var(--t-2xl);font-weight:600;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .reg-cifra .flecha{color:var(--suave);font-weight:400}
 .reg-cifra .despues{color:var(--acento)}
 .reg-barra{display:flex;width:100%;height:10px;border-radius:5px;background:var(--linea);overflow:hidden}
@@ -76,7 +76,7 @@ export const CSS_REGISTRO = `
 .registro .b-palabra{background:var(--t-nec)}
 .registro .b-sin{background:var(--t-unk)}
 .registro .b-falta{background:repeating-linear-gradient(135deg,var(--t-ojo) 0 3px,transparent 3px 6px)}
-.reg-leyenda{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--suave)}
+.reg-leyenda{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:var(--t-xs);color:var(--suave)}
 .reg-leyenda i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
 .reg-lista{list-style:none;margin:0;padding:0}
 .reg-fila{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--linea)}
@@ -102,23 +102,21 @@ export const CSS_REGISTRO = `
 .pap-extras{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;border-top:1px solid var(--linea)}
 .pap-extras .pap-marca-fila:first-child{border-top:0}
 .pap-avance{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
-.pap-cifra{font-family:var(--t-display);font-size:36px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums}
-.pap-avance-t{font-size:16px;font-weight:600}
+.pap-cifra{font-family:var(--t-display);font-size:var(--t-2xl);font-weight:600;line-height:1.05;font-variant-numeric:tabular-nums}
+.pap-avance-t{font-size:var(--t-md);font-weight:600}
 .pap-avance .reg-glosa{flex-basis:100%}
 .pap-cuenta .reg-glosa{font-size:13px}
 .pap-filtro{display:flex;flex-direction:column;gap:6px}
 .pap-filtro .k-selector{align-self:flex-start}
-.pap-filtro .k-selector a{gap:6px}
-.pap-filtro .conteo{font-family:var(--t-mono);font-variant-numeric:tabular-nums}
 .pap-paso{border-left:4px solid var(--t-acento)}
-.pap-paso .pap-lead{font-family:var(--t-display);font-size:22px;font-weight:700;line-height:1.25}
+.pap-paso .pap-lead{font-family:var(--t-display);font-size:var(--t-xl);font-weight:700;line-height:1.25}
 .pap-acciones{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .pap-fichas{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
 .reg-tareas{display:block;margin-top:6px}
 .pap-ir{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--t-linea);border-radius:10px;background:var(--t-sup);color:var(--t-tinta);font-size:14px;font-weight:600;text-decoration:none;white-space:nowrap}
 .pap-ir:hover{border-color:var(--t-acento)}
-.pap-ir.primero{background:var(--t-acento);border-color:var(--t-acento);color:var(--t-bg)}
-.registro button.pap-primero{background:var(--t-acento);border-color:var(--t-acento);color:var(--t-bg)}
+.pap-ir.primero{background:var(--t-acento);border-color:var(--t-acento);color:var(--t-sobre-acento)}
+.registro button.pap-primero{background:var(--t-acento);border-color:var(--t-acento);color:var(--t-sobre-acento)}
 .reg-mantenimiento{margin-top:16px}
 .reg-mantenimiento>:not(summary){margin-left:12px;margin-right:12px}
 .reg-mantenimiento ul{list-style:none;margin-top:8px;padding:0;display:grid;gap:8px}
@@ -129,12 +127,12 @@ export const CSS_REGISTRO = `
 .pap-aviso{padding:12px 16px;border:1px solid var(--t-ojo);border-radius:10px;background:var(--t-bg)}
 .pap-avance{flex-direction:column;align-items:flex-start;gap:4px}
 .pap-avance>.pap-cifra,.pap-avance>.pap-avance-t{display:inline}
-.pap-faltan{margin:0;font-size:16px;font-weight:600}
+.pap-faltan{margin:0;font-size:var(--t-md);font-weight:600}
 .pap-numero{font-size:14px;font-weight:600;color:var(--suave)}
 .pap-pasos{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px}
 .pap-pasos li{display:inline-flex;align-items:center;gap:6px}
 .pap-tira{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;max-width:480px}
-.pap-mes>a,.pap-mes>span{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:44px;padding:4px;border:1px solid var(--linea);border-radius:8px;font-size:12px;text-decoration:none;color:var(--tinta)}
+.pap-mes>a,.pap-mes>span{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:44px;padding:4px;border:1px solid var(--linea);border-radius:8px;font-size:var(--t-xs);text-decoration:none;color:var(--tinta)}
 .pap-mes[data-estado="vacio"]>span{border-style:dotted;color:var(--suave)}
 .pap-mes.obligatorio>a,.pap-mes.obligatorio>span{border:2px solid var(--t-acento)}
 .pap-mes-g{font-size:14px;font-weight:700}
@@ -143,7 +141,7 @@ export const CSS_REGISTRO = `
 .reg-editor[open]>summary{border-bottom:1px solid var(--linea)}
 .reg-editor>.k-franja{padding:20px}
 .pap-filtro>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:14px;font-weight:600}
-@media (max-width:760px){.pap-cuenta .reg-fila{grid-template-columns:minmax(0,1fr)}.pap-cuenta .reg-fila>form,.pap-cuenta .reg-fila>.pap-ir{justify-self:start}.pap-marca-fila{grid-template-columns:28px minmax(0,1fr)}.pap-marca-fila>form,.pap-marca-fila>span:last-child:not(:nth-child(2)){grid-column:2;justify-self:start}.pap-cifra{font-size:30px}.reg-rejilla{grid-template-columns:minmax(0,1fr)}.reg-hoja{gap:18px}.reg-panel,.reg-resp{padding:16px}.reg-cifra{font-size:38px}.reg-lateral{flex-basis:100%;align-items:stretch}.reg-lateral .reg-leyenda{justify-content:flex-start}}
+@media (max-width:760px){.pap-cuenta .reg-fila{grid-template-columns:minmax(0,1fr)}.pap-cuenta .reg-fila>form,.pap-cuenta .reg-fila>.pap-ir{justify-self:start}.pap-marca-fila{grid-template-columns:28px minmax(0,1fr)}.pap-marca-fila>form,.pap-marca-fila>span:last-child:not(:nth-child(2)){grid-column:2;justify-self:start}.pap-cifra{font-size:var(--t-xl);font-variant-numeric:tabular-nums}.reg-rejilla{grid-template-columns:minmax(0,1fr)}.reg-hoja{gap:18px}.reg-panel,.reg-resp{padding:16px}.reg-lateral{flex-basis:100%;align-items:stretch}.reg-lateral .reg-leyenda{justify-content:flex-start}}
 `.trim();
 
 /** La ficha y la baja usan la MISMA cabeza del kit; su vuelta va arriba de la ceja. */
@@ -449,8 +447,11 @@ const enlaceDeDeudaHoy = (c, de) => (["tarjeta", "prestamo"].includes(c.objeto.e
 
 function panelDePuesta(e) {
   const p = e.puesta;
-  const filtro = `<details class="pap-filtro"><summary>De quién: ${esc(textoDeFiltro(p.opciones.find((o) => o.valor === p.filtro) ?? p.opciones[0]))}</summary><nav class="k-selector" aria-label="De quién son las cosas por hacer">${p.opciones.map((o) =>
-    `<a href="${esc(o.valor === "todo" ? `${RUTAS.registro}?de=todo` : hrefDePuesta(o.valor))}"${o.valor === p.filtro ? ` aria-current="page"` : ""}>${esc(textoDeFiltro(o))} <span class="conteo">${o.n}</span></a>`).join("")}</nav>
+  const choices = p.opciones.map((o) => ({
+    href: o.valor === "todo" ? `${RUTAS.registro}?de=todo` : hrefDePuesta(o.valor),
+    text: textoDeFiltro(o), current: o.valor === p.filtro, count: o.n,
+  }));
+  const filtro = `<details class="pap-filtro"><summary>De quién: ${esc(textoDeFiltro(p.opciones.find((o) => o.valor === p.filtro) ?? p.opciones[0]))}</summary>${tabs("De quién son las cosas por hacer", choices)}
 <p class="reg-glosa">Filtra por titular de cada cosa. No cambia con quién entraste ni lo que puedes hacer.</p></details>`;
   const aviso = p.filtro_invalido ? `<p class="pap-aviso" data-filtro="invalido">⊘ Ese filtro no es una persona de tu hogar: se muestra todo el hogar.</p>` : "";
   const desconocido = p.estado === "desconocido" ? `<p class="reg-glosa">⊘ No se pudo leer: ${esc(p.desconocidas.map((f) => FUENTE[f] ?? f).join(", "))}. La lista puede estar incompleta.</p>` : "";

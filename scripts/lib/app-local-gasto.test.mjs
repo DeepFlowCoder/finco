@@ -284,10 +284,9 @@ test("la BARRA DE ARRIBA viste el mock (2026-11-15): marca «finco», cuatro pí
     assert.match(nav, /<a class="destino" href="\/gasto" aria-current="page">/, "la sección en curso se marca servida");
     assert.match(cabeza, /<form method="post" action="\/apagar">/, "«apagar la app» queda a la derecha");
     assert.doesNotMatch(nav, /\son[a-z]+=/i, "sin manejadores inline (D6)");
-    // La hoja declara la barra del mock: pegajosa, con superficie y filete, y la píldora activa en el
-    // par del sistema (acento sobre acento-suave).
+    // FC-086 keeps the navigation pill but uses the dedicated ink on the tinted ground.
     assert.match(h, /\.cabeza\{position:sticky;top:0;[^}]*background:var\(--caja\);border-bottom:1px solid var\(--linea\)/);
-    assert.match(h, /\.cabeza a\.destino\[aria-current="page"\]\{color:var\(--acento\);background:var\(--t-acento-suave\)\}/);
+    assert.match(h, /\.cabeza a\.destino\[aria-current="page"\]\{color:var\(--t-acento-texto\);background:var\(--t-acento-suave\)\}/);
   });
 });
 

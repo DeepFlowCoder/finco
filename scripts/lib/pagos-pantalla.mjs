@@ -31,7 +31,7 @@
 // EL GLIFO Y LA PALABRA VAN DENTRO DEL RENGLÓN: los estados de `cabe`, de la compuerta y de la
 // celda se distinguen sin CSS. El color solo no sobrevive al gris ni al sol.
 
-import { esc, envolver, REFERENTE_DE_PORTERO, CSS_GRAFICAS, CSS_TABLERO, CSS_PUERTA_DISENO, pesosRedondos } from "./pagina-local.mjs";
+import { esc, envolver, REFERENTE_DE_PORTERO, CSS_GRAFICAS, CSS_TABLERO, CSS_PUERTA_DISENO, pesosRedondos, plural } from "./pagina-local.mjs";
 import { validarModeloPagos, proyectarSinMontos } from "./pagos-contrato.mjs";
 import { svgBarrasHorizontales, svgLineas, svgPresupuestoDiario, figuraVacia, COLOR_DE_CUBETA } from "./graficas.mjs";
 import { nombreDeCifra, COMPLETALO, COMPLETALO_EN_LA_MAC } from "./nombres-del-hogar.mjs";
@@ -214,7 +214,7 @@ export function hueco(k, que) {
         : "";
   const vacio = k.estado === "sin-datos"
     ? `<p class="clases">Un cero acá no diría «no hay nada»: diría «no sé de nada».</p>` : "";
-  return `<div class="hueco" data-compuerta="${esc(k.estado)}"><div class="ghost ancho" aria-hidden="true"></div>`
+  return `<div class="hueco" data-compuerta="${esc(k.estado)}">`
     + `<p><span class="cerrado">${cara.glifo} ${cara.palabra}</span><strong>${esc(que)}</strong> — ${cara.cuerpo}</p>`
     + `${campos}${clases}${pre}${vacio}</div>`;
 }
@@ -387,7 +387,7 @@ export function capaAgenda(m) {
       return `<div class="ev ev-${esc(e.clase)}"><div class="top">${nombre}<span class="tipo">${c.glifo} ${esc(c.palabra)}</span></div>`
         + `${e.persona ? `<p class="quien">${esc(e.persona)}</p>` : ""}${monto}${pago}</div>`;
     }).join("");
-    return `<div class="dia"><div class="fecha"><span class="f">${esc(d.fecha)}</span><span class="w">${d.dias === 0 ? "hoy" : `en ${d.dias} día(s)`}</span></div><div>${evs}</div></div>`;
+    return `<div class="dia"><div class="fecha"><span class="f">${esc(d.fecha)}</span><span class="w">${d.dias === 0 ? "hoy" : `en ${d.dias} ${plural(d.dias, "día", "días")}`}</span></div><div>${evs}</div></div>`;
   }).join("") : `<p class="vacio">Nada vence en los próximos ${a.ventana_dias} días.${a.proximo ? ` Lo siguiente: ${esc(a.proximo)}.` : ""}</p>`;
   const sinf = a.sin_fecha.length
     ? `<details class="plegado"><summary>Sin fecha en el modelo (${a.sin_fecha.length})</summary><div class="cuerpo"><ul>${
@@ -418,7 +418,7 @@ export function fichaTarjeta(f, i, { enlace = null } = {}) {
   }
   const c = f.ciclo;
   const ciclo = `<p class="ciclo">Corta el día ${esc(c.corte)} · se paga el día ${esc(c.pago)}`
-    + `${c.proximoPago ? ` · próximo pago <b>${esc(c.proximoPago)}</b>${Number.isInteger(c.diasAPago) ? ` (en ${c.diasAPago} día(s))` : ""}` : ""}`
+    + `${c.proximoPago ? ` · próximo pago <b>${esc(c.proximoPago)}</b>${Number.isInteger(c.diasAPago) ? ` (en ${c.diasAPago} ${plural(c.diasAPago, "día", "días")})` : ""}` : ""}`
     + `${c.corteQuePaga ? ` — paga el corte del ${esc(c.corteQuePaga)}` : ""}</p>`;
   const t = f.tres_numeros;
   const tres = `<div class="tres">${renglon("Pago mínimo", "evita el recargo; no los intereses", celda(t.minimo, n), "min")}`
@@ -609,7 +609,7 @@ function bloquePresupuesto(p, n) {
   const s = p.seguimiento;
   const elegido = s?.niveles.find((x) => x.elegido) ?? null;
   const seguimiento = s
-    ? `<div class="cuenta seguimiento"><p><b>HOY · quincena ${esc(s.quincena)}</b> · ${esc(s.dias_restantes)} día(s) restantes · ${s.provisional ? `<strong>PROVISIONAL</strong> (${esc(s.n_provisional)} fila(s) del export; fuera de tus movimientos contables y del cuadre)` : "medido en tus movimientos"}</p>`
+    ? `<div class="cuenta seguimiento"><p><b>HOY · quincena ${esc(s.quincena)}</b> · ${esc(s.dias_restantes)} ${plural(s.dias_restantes, "día restante", "días restantes")} · ${s.provisional ? `<strong>PROVISIONAL</strong> (${esc(s.n_provisional)} ${plural(s.n_provisional, "fila", "filas")} del export; fuera de tus movimientos contables y del cuadre)` : "medido en tus movimientos"}</p>`
       + `${renglon("Gastado en la quincena", "gasto libre categorizado", celda(s.gastado_quincena, n))}`
       + `${renglon("Acumulado del mes", s.mes, celda(s.gastado_mes, n))}`
       + (elegido ? renglon("Rango de hoy", `${elegido.nombre} · ±${p.margen_pct} %`, `${celda(elegido.minimo, n)} – ${celda(elegido.maximo, n)}`) : "")
@@ -764,7 +764,7 @@ function graficaPresupuestoActual(m) {
   }) + notaProvisional(s);
 }
 
-export const notaProvisional = (s) => (s.provisional ? `<p class="hueco-g">PROVISIONAL · ${esc(s.n_provisional)} fila(s) provisionales (export de actividad o gasto anotado); todavía no vienen de un estado de cuenta ni entran a su cuadre.</p>` : "");
+export const notaProvisional = (s) => (s.provisional ? `<p class="hueco-g">PROVISIONAL · ${esc(s.n_provisional)} ${plural(s.n_provisional, "fila provisional", "filas provisionales")} (export de actividad o gasto anotado); todavía no ${plural(s.n_provisional, "viene de un estado de cuenta ni entra", "vienen de un estado de cuenta ni entran")} a su cuadre.</p>` : "");
 
 /** Las tres gráficas de la pestaña «Planear» (teléfono), sólo con montos. */
 function graficasDelPlan(m) {
@@ -897,17 +897,16 @@ h3{font-size:1rem;margin:14px 0 4px}
 .pestana:target{display:block}
 main:has(.pestana:target) .hoy-capas{display:none}
 .tira{color:var(--suave);font-size:.88rem;margin:0 0 4px}
-.num{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;font-size:16px;font-weight:600;white-space:nowrap}
+.num{font-family:var(--t-cifra);font-variant-numeric:tabular-nums;font-size:16px;font-weight:600;white-space:nowrap}
 .apagado{color:var(--suave);letter-spacing:.1em}
 .marca{font-size:.8125rem;color:var(--suave);margin-left:4px;white-space:nowrap}
 .sd{display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 6px}
-.nd{font-weight:600;color:var(--sin);font-size:.9rem}
+.nd{white-space:nowrap;font-weight:600;color:var(--sin);font-size:.9rem}
 .glosa{color:var(--suave);font-size:.85rem}
 .ghost{display:inline-block;height:14px;width:72px;border:1px dashed var(--linea);border-radius:4px;background:repeating-linear-gradient(45deg,transparent,transparent 5px,rgba(224,175,104,.2) 5px,rgba(224,175,104,.2) 10px);vertical-align:middle}
-.ghost.ancho{display:block;width:100%;height:20px;margin:0 0 8px}
-.hueco{border:1px dashed var(--sin);border-radius:9px;padding:10px 12px;margin:8px 0;font-size:.92rem;color:var(--suave)}
-.hueco p{margin:4px 0}
-.hueco .cerrado{font-weight:600;font-size:.8125rem;color:var(--sin);border:1px solid var(--sin);border-radius:99px;padding:1px 8px;margin-right:6px;text-transform:uppercase;white-space:nowrap}
+.hueco{border:1px dashed var(--t-ojo);border-radius:var(--r-2);padding:var(--sp-2) var(--sp-4);margin:var(--sp-2) 0;font-size:var(--t-sm);color:var(--t-tinta)}
+.hueco p{margin:0}.hueco p+p{margin-top:var(--sp-1)}
+.hueco .cerrado{font-weight:600;font-size:var(--t-xs);color:var(--t-ojo-texto);border:1px solid var(--t-ojo);border-radius:var(--r-1);padding:1px var(--sp-2);margin-right:var(--sp-2);white-space:nowrap}
 .hueco .campo{display:inline-block;margin:4px 4px 0 0;font-size:.8125rem;border:1px dashed var(--linea);border-radius:99px;padding:0 8px}
 .hueco code,.cmd code{overflow-wrap:anywhere}
 .sinf{border:2px dashed var(--linea);border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:.92rem}
@@ -937,7 +936,7 @@ a.ir{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 .enc{color:var(--alarma);font-weight:600;font-size:.92rem}
 .dia{display:grid;grid-template-columns:76px minmax(0,1fr);gap:8px;margin:10px 0}
 .fecha{display:flex;flex-direction:column;padding-top:10px}
-.fecha .f{font-size:.82rem;font-weight:700}
+.fecha .f{font-family:var(--t-cifra);font-size:var(--t-xs);font-variant-numeric:tabular-nums;font-weight:600}
 .fecha .w{font-size:.8125rem;color:var(--suave)}
 .ev{background:var(--caja);border:1px solid var(--linea);border-left:4px solid var(--linea);border-radius:10px;padding:4px 10px 8px;margin-bottom:8px;min-width:0}
 .ev-limite{border-left-color:var(--alarma)}

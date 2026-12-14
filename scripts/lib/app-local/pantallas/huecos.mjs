@@ -15,7 +15,7 @@
 // por su número. Los MONTOS se dibujan (D2): la cookie de la app es el permiso que en el puerto de
 // antes pedía dos. Cero JavaScript: filtrar es un enlace, plegar es un `<details>`.
 
-import { esc } from "../../pagina-local.mjs";
+import { esc, plural } from "../../pagina-local.mjs";
 import { RUTAS, PASO_CONFIRMAR_UN_DATO } from "../contrato.mjs";
 import { pagina, bloqueHueco, oculto } from "./marco.mjs";
 import {
@@ -27,7 +27,7 @@ const SIN_TABLERO = "(sin tablero)";
 /** Las clases propias, con prefijo (`hx-`): las de la hoja base y las del tablero chocan. */
 export const CSS_HUECOS = `
 .hx-cuenta{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 16px;font-size:14px}
-.hx-cuenta b{font-family:var(--t-mono);font-variant-numeric:tabular-nums}
+.hx-cuenta b{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums}
 .hx-paneles{list-style:none;margin:0;padding:0}
 .hx-paneles li{display:grid;grid-template-columns:2.4em minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:4px 0;border-top:1px solid var(--linea)}
 .hx-paneles li:first-child{border-top:0}
@@ -35,7 +35,7 @@ export const CSS_HUECOS = `
 .hx-paneles a.hx-puesto{text-decoration:underline;text-decoration-thickness:2px}
 .hx-grupo>summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
 .hx-grupo>summary h3{margin:0}
-.hx-n{font-family:var(--t-mono);font-variant-numeric:tabular-nums;font-weight:700;text-align:right}
+.hx-n{font-family:var(--t-cifra);font-variant-numeric:tabular-nums;font-weight:600;text-align:right}
 .hx-n.mudo{color:var(--suave);font-weight:400}
 .hx-est{white-space:nowrap;font-size:13px;font-weight:600}
 .hx-est.no-confiable{color:var(--alarma)}
@@ -50,14 +50,14 @@ export const CSS_HUECOS = `
 .hx-sello{display:inline-block;font-weight:700;color:var(--alarma);margin-left:6px}
 .hx-dato{border-top:1px solid var(--linea);padding:14px 0 4px}
 .hx-dato:first-of-type{border-top:0;padding-top:0}
-.hx-dato h3{font-size:16px;margin:0 0 4px}
-.hx-valor{font-family:var(--t-mono);font-variant-numeric:tabular-nums;font-size:22px;font-weight:700;margin:6px 0}
+.hx-dato h3{font-size:var(--t-md);margin:0 0 4px}
+.hx-valor{font-family:var(--t-cifra);font-variant-numeric:tabular-nums;font-size:var(--t-xl);font-weight:600;margin:6px 0}
 .hx-vida{position:relative;height:6px;border-radius:3px;background:var(--linea);margin:8px 0 18px;max-width:22em}
 .hx-vida i{display:block;height:6px;border-radius:3px;background:var(--acento)}
 .hx-vida.pasado i{background:var(--alarma)}
-.hx-vida span{position:absolute;top:8px;font-size:11px;color:var(--tinta);white-space:nowrap}
+.hx-vida span{position:absolute;top:8px;font-size:var(--t-xs);color:var(--tinta);white-space:nowrap}
 .hx-paneles-de{list-style:none;margin:6px 0 8px;padding:0;display:flex;flex-wrap:wrap;gap:4px}
-.hx-paneles-de li{font-size:12px;border:1px solid var(--linea);border-radius:5px;padding:0 6px;color:var(--suave)}
+.hx-paneles-de li{font-size:var(--t-xs);border:1px solid var(--linea);border-radius:5px;padding:0 6px;color:var(--suave)}
 .hx-form label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
 .hx-form select,.hx-form input[type=text]{width:100%;font-size:16px;font-family:inherit;color:inherit;padding:10px 12px;min-height:48px;border:1px solid var(--linea);border-radius:8px;background:var(--papel)}
 .hx-op,.marcar.hx-op{display:flex;gap:10px;align-items:flex-start;min-height:44px;padding:8px 0;border-top:1px solid var(--linea);white-space:normal}
@@ -87,7 +87,7 @@ function marcaEnPalabras(m) {
   if (!m) return "";
   const partes = [`papel: ${nombreDeFuente(m.fuente ?? "—")}`];
   if (m.verificado_en) partes.push(`marcado el ${fechaCorta(m.verificado_en)}`);
-  if (m.dias_desde != null) partes.push(`hace ${Number(m.dias_desde)} día(s)`);
+  if (m.dias_desde != null) partes.push(`hace ${Number(m.dias_desde)} ${plural(m.dias_desde, "día", "días")}`);
   partes.push(m.caduca_dias == null ? "no caduca" : `caduca a los ${Number(m.caduca_dias)} días`);
   if (m.origen) partes.push(m.origen);
   return partes.join(" · ");
@@ -97,7 +97,7 @@ function marcaEnPalabras(m) {
 function riel(v) {
   if (!v) return "";
   return `<div class="hx-vida${v.pasado ? " pasado" : ""}"><i style="width:${Math.round(v.fraccion * 100)}%"></i>`
-    + `<span style="left:0">hoy · ${esc(v.edad)} día(s)${v.pasado ? ` · caducó a los ${esc(v.vida)}` : ` de ${esc(v.vida)}`}</span></div>`;
+    + `<span style="left:0">hoy · ${esc(v.edad)} ${plural(v.edad, "día", "días")}${v.pasado ? ` · caducó a los ${esc(v.vida)}` : ` de ${esc(v.vida)}`}</span></div>`;
 }
 
 const VIA = {

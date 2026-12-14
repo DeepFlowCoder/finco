@@ -35,3 +35,14 @@ the origin repository merged after the export, one fact of 084 stopped being tru
    archived `FC-Entry 083` is the one for tsc only in CI (FIC-177); the "public home" entry that existed only on an
    unmerged branch of the origin repository does not count as `083`. Numbering here continues with `084`, this
    `085` and later ones.
+
+## FC-Entry 086 — use the reading face for amounts and dates
+
+**Ratifies:** amounts and dates use the system reading face at semibold weight, with tabular digits
+and right-aligned numeric columns. This replaces the monospace choice recorded in receipt 0305
+(private archive). Tabular digits keep columns aligned without making an amount look like code.
+The main figure uses the display face. Code, paste fields, file names and pairing codes keep monospace.
+
+The shared scale, colours, controls and missing-data treatment are defined in
+[the design language](docs/design-language.md). The four destinations and the existing meanings
+of colours, coverage and missing values do not change.

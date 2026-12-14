@@ -92,7 +92,7 @@ test("cargar pagina: la tarjeta de cada cuenta lleva su exigencia, y la banda la
     const salida = join(raiz, "cobertura.html");
     correr(["pagina", "--raiz", raiz, "--db", dbPath, "--hoy", HOY, "--salida", salida]);
     const html = readFileSync(salida, "utf8");
-    assert.match(html, /se exige documento POR CUENTA: hasta su último corte \+ <b>2<\/b> día\(s\) de publicación/);
+    assert.match(html, /se exige documento POR CUENTA: hasta su último corte \+ <b>2<\/b> días de publicación/);
     assert.match(html, /se exige hasta <b>2026-08<\/b> — corte el día <b>30<\/b>/);
     assert.match(html, /<b>sin día de corte ligado<\/b>/);
     assert.ok(!html.includes("(el mes en curso todavía no cerró)"), "la banda vieja afirma una regla que ya no es la única");

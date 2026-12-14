@@ -16,17 +16,17 @@ const CSS = `
 .ag-hoja .ag-acciones{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 .ag-hoja a{display:inline-flex;align-items:center;min-height:44px}.ag-hoja button{margin:0;min-height:48px}
 .ag-hoja dl{margin:0;display:grid;gap:0}.ag-hoja dl>div{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--t-linea)}
-.ag-hoja dd{margin:0;flex-shrink:0;font-family:var(--t-mono);font-size:16px}.ag-hoja dt{font-size:14px;min-width:0;overflow-wrap:anywhere}
-.ag-hoja .ag-total dd{font-size:22px;font-weight:600}
+.ag-hoja dd{margin:0;flex-shrink:0;font-family:var(--t-cifra);font-weight:600;font-size:var(--t-md);font-variant-numeric:tabular-nums}.ag-hoja dt{font-size:14px;min-width:0;overflow-wrap:anywhere}
+.ag-hoja .ag-total dd{font-size:var(--t-xl);font-weight:600}
 .ag-hoja .ag-espera{border-left:3px solid var(--t-ojo);padding:12px;font-size:14px}
 .ag-hoja ul.ag-lista{list-style:none;margin:0;padding:0;display:grid;gap:0}
 .ag-hoja ul.ag-lista>li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;padding:12px 0;border-bottom:1px solid var(--t-linea)}
-.ag-hoja .ag-que{font-size:16px;overflow-wrap:anywhere}.ag-hoja .ag-monto{font-family:var(--t-mono);font-size:16px;text-align:right}
+.ag-hoja .ag-que{font-size:var(--t-md);overflow-wrap:anywhere}.ag-hoja .ag-monto{font-family:var(--t-cifra);font-weight:600;font-size:var(--t-md);text-align:right;font-variant-numeric:tabular-nums}
 .ag-hoja .ag-sub{grid-column:1/-1;font-size:14px;color:var(--t-suave)}
 .ag-hoja .ag-botones{grid-column:1/-1;display:flex;gap:12px;flex-wrap:wrap}
 .ag-hoja .ag-cuenta{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:14px}
 .ag-hoja #ag-casados li>*{grid-column:1/-1}
-.ag-hoja .ag-conectar{display:grid;gap:12px}.ag-hoja .ag-conectar a{justify-self:start;justify-content:center;border:1px solid currentColor;border-radius:8px;padding:0 16px;font-size:16px;text-decoration:none}
+.ag-hoja .ag-conectar{display:grid;gap:12px}.ag-hoja .ag-conectar a{justify-self:start;justify-content:center;border:1px solid currentColor;border-radius:8px;padding:0 16px;font-size:var(--t-md);text-decoration:none}
 @media(max-width:760px){.ag-hoja .ag-campos{grid-template-columns:minmax(0,1fr)}.ag-hoja dl>div{flex-wrap:wrap}.ag-hoja .ag-botones form,.ag-hoja .ag-botones button{width:100%}}
 `;
 const opcion = (v, nombre, actual) => `<option value="${esc(v)}"${v === actual ? ' selected' : ''}>${esc(nombre)}</option>`;

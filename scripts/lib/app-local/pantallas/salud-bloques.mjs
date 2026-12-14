@@ -17,7 +17,7 @@ export const CSS_SALUD = `
 .sal-cuentas>li:first-child{border-top:0;padding-top:0}
 .sal-cuentas>li:last-child{padding-bottom:0}
 .sal-cuenta{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 12px}
-.sal-cuenta h4{margin:0;font-size:16px}
+.sal-cuenta h4{margin:0;font-size:var(--t-md)}
 .sal-pendiente{font-weight:600;color:var(--t-tinta)}
 .sal-tabla{overflow-x:auto;max-width:100%;min-width:0}
 .sal-hoja table{width:100%;border-collapse:collapse;font-size:14px;margin:0}

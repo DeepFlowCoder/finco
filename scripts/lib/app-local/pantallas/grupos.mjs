@@ -37,7 +37,7 @@ import { TIPOS_DE_CATEGORIA, tipoDeCategoria } from "../../nombres-del-hogar.mjs
 // `.chip`…) viven bajo `.tablero` y no se tocan, y la hoja base trae `button{width:100%}`,
 // `details` con borde y `.op`/`.volver`/`.pie` de otras superficies.
 const CSS_GRUPOS = `
-.cat-ceja{font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:600;color:var(--suave);line-height:1.3;margin:0 0 4px}
+.cat-ceja{font-size:var(--t-xs);letter-spacing:.08em;text-transform:uppercase;font-weight:600;color:var(--suave);line-height:1.3;margin:0 0 4px}
 .categorizar{display:flex;flex-direction:column;gap:20px;margin:0 0 20px}
 .categorizar p{margin:0}
 .categorizar h2,.categorizar h3{margin:0;font-size:18px;line-height:1.3}
@@ -46,12 +46,12 @@ const CSS_GRUPOS = `
 .categorizar .vacio,.categorizar .marca-hueco{margin:0}
 .cat-panel{background:var(--caja);border:1px solid var(--linea);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:12px;min-width:0;overflow-wrap:anywhere}
 .cat-cab{display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;flex-wrap:wrap}
-.cat-glosa{font-size:12px;line-height:1.4;color:var(--suave)}
-.cat-mono{font-family:var(--t-mono);font-variant-numeric:tabular-nums}
-.cat-tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 7px;border-radius:5px;line-height:1.5;white-space:nowrap;color:var(--tinta);background:var(--t-acento-suave)}
+.cat-glosa{font-size:var(--t-xs);line-height:1.4;color:var(--suave)}
+.cat-value{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums}
+.cat-tag{display:inline-block;font-size:var(--t-xs);font-weight:600;padding:1px 7px;border-radius:5px;line-height:1.5;white-space:nowrap;color:var(--tinta);background:var(--t-acento-suave)}
 .cat-hoy{padding:22px}
 .cat-hoy-fila{display:flex;align-items:center;gap:12px 28px;flex-wrap:wrap}
-.cat-cifra{font-family:var(--t-display);font-size:48px;font-weight:700;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.cat-cifra{font-family:var(--t-display);font-size:var(--t-2xl);font-weight:600;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .cat-cifra .flecha{color:var(--suave);font-weight:400}
 .cat-cifra .despues{color:var(--acento)}
 .cat-hoy-barra{display:flex;flex-direction:column;gap:8px;flex:1 1 300px;min-width:0}
@@ -61,10 +61,10 @@ const CSS_GRUPOS = `
 .cat-mesa{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start}
 /* La barra común ocupa 56 px; la simulación conserva 20 px de aire al desplazarse. */
 .cat-efecto{position:sticky;top:76px}
-.cat-nombre{font-family:var(--t-display);font-size:26px;font-weight:700;line-height:1.15;letter-spacing:-.01em}
+.cat-nombre{font-family:var(--t-display);font-size:var(--t-xl);font-weight:700;line-height:1.15;letter-spacing:-.01em}
 .cat-regla{background:var(--papel);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;font-size:14px}
 .cat-roba{font-weight:700}
-.cat-roba .g{color:var(--t-ojo)}
+.cat-roba .g{color:var(--t-ojo-texto)}
 .cat-pregunta{display:flex;flex-direction:column;gap:4px;margin:6px 0 0}
 .cat-menu{display:flex;flex-direction:column;gap:14px;margin-top:12px}
 .cat-tipo{display:flex;flex-direction:column;gap:6px}
@@ -73,7 +73,7 @@ const CSS_GRUPOS = `
 .categorizar .menu{grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:6px;margin:0}
 .categorizar .menu button{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:6px 12px;font-size:14px;font-weight:500;text-align:left;background:var(--caja);border-radius:10px}
 .categorizar .menu button:hover{border-color:var(--acento)}
-.categorizar .menu button small{margin:0;font-size:11px;flex:none;white-space:nowrap}
+.categorizar .menu button small{margin:0;font-size:var(--t-xs);flex:none;white-space:nowrap}
 .categorizar .menu button.sugerida{font-weight:700}
 .categorizar .menu button.elegida{background:var(--t-acento-suave);border-color:var(--acento);box-shadow:inset 0 0 0 1px var(--acento);color:var(--tinta);font-weight:700}
 .categorizar .menu button.elegida small{color:var(--tinta)}
@@ -81,26 +81,26 @@ const CSS_GRUPOS = `
 .cat-acciones{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .cat-cifras{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;border-top:1px solid var(--linea);padding-top:12px;margin:0}
 .cat-cifras>div{display:flex;flex-direction:column;gap:2px;min-width:0}
-.cat-cifras dt{font-size:12px;color:var(--suave)}
+.cat-cifras dt{font-size:var(--t-xs);color:var(--suave)}
 .cat-cifras dd{margin:0}
-.cat-dato{font-family:var(--t-mono);font-variant-numeric:tabular-nums;font-size:20px;font-weight:500;line-height:1.3}
+.cat-dato{font-family:var(--t-cifra);font-variant-numeric:tabular-nums;font-size:var(--t-lg);font-weight:600;line-height:1.3}
 .cat-dato b{font-weight:700}
-.cat-titulo-regla{font-family:var(--t-display);font-size:20px;font-weight:700;line-height:1.25}
+.cat-titulo-regla{font-family:var(--t-display);font-size:var(--t-lg);font-weight:700;line-height:1.25}
 .categorizar .marca-hueco{display:flex;flex-direction:column;gap:6px;font-size:13px}
 .cat-efecto form button{width:100%}
 .cat-no-guardar{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px}
 .cat-no-guardar a{display:inline-flex;align-items:center;min-height:44px;font-weight:600;font-size:14px;text-decoration:none}
 .cat-termina{display:flex;justify-content:space-between;align-items:center;gap:10px 16px;flex-wrap:wrap}
-.cat-termina h2{font-size:16px}
+.cat-termina h2{font-size:var(--t-md)}
 .categorizar details.cat-mas{border:0;border-top:1px solid var(--linea);border-radius:0;margin:0;background:transparent;overflow:visible}
 .categorizar details.cat-mas[open]{padding-bottom:0}
 .categorizar details.cat-mas>summary{min-height:44px;padding:0;font-size:13px;font-weight:600;color:var(--acento);gap:8px}
 .cat-chips{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 8px}
 .cat-chip{display:inline-flex;align-items:center;gap:6px;min-height:44px;border:1px solid var(--linea);border-radius:999px;padding:6px 14px;font-size:13px;background:var(--papel);color:var(--tinta);text-decoration:none}
-.cat-chip b{font-family:var(--t-mono);font-variant-numeric:tabular-nums}
+.cat-chip b{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums}
 a.cat-chip:hover{border-color:var(--acento)}
 @media (max-width:899px){.cat-mesa{grid-template-columns:minmax(0,1fr)}.cat-efecto{position:static}.cat-mesa.con-sim .cat-efecto{order:-1}}
-@media (max-width:520px){.cat-panel{padding:16px}.cat-hoy{padding:18px}.cat-cifra{font-size:44px}.categorizar .menu{grid-template-columns:repeat(2,minmax(0,1fr))}.cat-cifras{grid-template-columns:minmax(0,1fr)}.cat-acciones form{flex:1 1 auto}.cat-acciones button{width:100%}}
+@media (max-width:520px){.cat-panel{padding:16px}.cat-hoy{padding:18px}.categorizar .menu{grid-template-columns:repeat(2,minmax(0,1fr))}.cat-cifras{grid-template-columns:minmax(0,1fr)}.cat-acciones form{flex:1 1 auto}.cat-acciones button{width:100%}}
 `.trim();
 
 /** «1 movimiento» · «3 movimientos». */
@@ -175,7 +175,7 @@ function laRegla(t) {
   const fuera = [...v.otros, ...v.robo];
   return `<div class="cat-regla">
 <p class="cat-ceja">La regla que se escribiría</p>
-<p>Texto <b class="cat-mono">«${esc(p.texto)}»</b> · sólo ${LADO[p.lado] ?? esc(p.lado)} · en ${cuantos(p.carpetas, "carpeta", "carpetas")} · ${p.con_importe ? "con su importe" : "sin importe"}</p>
+<p>Texto <b class="cat-value">«${esc(p.texto)}»</b> · sólo ${LADO[p.lado] ?? esc(p.lado)} · en ${cuantos(p.carpetas, "carpeta", "carpetas")} · ${p.con_importe ? "con su importe" : "sin importe"}</p>
 <p>Hoy tomaría <b>${v.capturadas}</b> ${v.capturadas === 1 ? "movimiento" : "movimientos"}: ${enProsa(partes)}.</p>
 ${v.fueraDelTexto ? `<p class="cat-glosa">${cuantos(v.fueraDelTexto, "movimiento", "movimientos")} del grupo no ${v.fueraDelTexto === 1 ? "lleva" : "llevan"} ese texto: ${v.fueraDelTexto === 1 ? "seguiría" : "seguirían"} sin categoría.</p>` : ""}
 ${fuera.length ? `<details class="cat-mas"><summary>Ver ${fuera.length === 1 ? "el que no es" : `los ${fuera.length} que no son`} de este grupo</summary>
@@ -356,7 +356,6 @@ ${boton}
 </aside>`;
 }
 
-/** Cómo se dice cada cola en una pastilla (el conteo va delante, en mono). */
 const COLA_EN_PASTILLA = {
   sueltas: "sueltos, de a uno",
   liquidacion: "entradas a tus cuentas",

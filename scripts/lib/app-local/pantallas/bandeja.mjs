@@ -47,7 +47,7 @@ export const CSS_BANDEJA = `
 .bj-estado.no-se-pudo{border-color:var(--t-ojo)}
 .bj-estado.no-se-pudo::before{background:var(--t-ojo)}
 .bj-detalle{font-size:14px;overflow-wrap:anywhere}
-.bj-archivo{font-size:12px;color:var(--t-suave);font-family:var(--t-mono);overflow-wrap:anywhere}
+.bj-archivo{font-size:var(--t-xs);color:var(--t-suave);font-family:var(--t-mono);overflow-wrap:anywhere}
 .bj-enlace{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 .bj-mas{font-size:14px}
 .bj-mas summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--t-suave)}

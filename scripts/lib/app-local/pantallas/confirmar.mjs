@@ -31,13 +31,13 @@ export const CSS_CONFIRMACION = `
 .cnf-pasos li.aqui::before{background:var(--acento)}
 .cnf-lead{font-family:var(--t-display);font-size:24px;font-weight:700;line-height:1.25;margin:0}
 .cnf-tarjeta{gap:10px}
-.cnf-q{font-size:16px;font-weight:700;line-height:1.3;margin:0}
+.cnf-q{font-size:var(--t-md);font-weight:700;line-height:1.3;margin:0}
 .cnf-de{font-size:13px;color:var(--suave);line-height:1.4;margin:0}
-.cnf-v{font-family:var(--t-mono);font-variant-numeric:tabular-nums;font-size:26px;font-weight:700;margin:0;overflow-wrap:anywhere}
+.cnf-v{font-family:var(--t-cifra);font-variant-numeric:tabular-nums;font-size:var(--t-xl);font-weight:600;margin:0;overflow-wrap:anywhere}
 .cnf-par{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .cnf-obs{border:1px solid var(--linea);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;min-width:0}
 .cnf-obs.usado{border-color:var(--t-ojo);box-shadow:inset 0 0 0 1px var(--t-ojo)}
-.cnf-obs .cnf-v{font-size:22px}
+.cnf-obs .cnf-v{font-size:var(--t-xl)}
 .cnf-cambia summary{min-height:44px;display:inline-flex;align-items:center;font-size:14px;font-weight:600;color:var(--acento);cursor:pointer}
 .cnf-cambia .cnf-form{margin-top:8px}
 .cnf-form{display:flex;flex-direction:column;gap:12px}
@@ -46,12 +46,12 @@ export const CSS_CONFIRMACION = `
 .cnf-fuentes legend{font-size:14px;font-weight:600;margin-bottom:6px;padding:0}
 .cnf-sim{border-color:var(--t-acento)}
 .cnf-hecho-cele{display:flex;gap:12px;align-items:center}
-.cnf-hecho-cele .sello{width:40px;height:40px;border-radius:50%;background:var(--t-acento-suave);color:var(--t-acento);display:grid;place-items:center;font-weight:700;font-size:20px;flex:none}
+.cnf-hecho-cele .sello{width:40px;height:40px;border-radius:50%;background:var(--t-acento-suave);color:var(--t-acento-texto);display:grid;place-items:center;font-weight:700;font-size:var(--t-lg);flex:none}
 .cnf-origen{list-style:none;margin:0;padding:0}
 .cnf-origen li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 12px;padding:8px 0;border-top:1px solid var(--linea);font-size:14px}
 .cnf-origen li:first-child{border-top:0}
-.cnf-origen .o{font-size:12px;color:var(--suave);text-align:right}
-@media (max-width:620px){.cnf-par{grid-template-columns:minmax(0,1fr)}.cnf-origen li{grid-template-columns:minmax(0,1fr)}.cnf-origen .o{text-align:left}.cnf-v{font-size:22px}}
+.cnf-origen .o{font-size:var(--t-xs);color:var(--suave);text-align:right}
+@media (max-width:620px){.cnf-par{grid-template-columns:minmax(0,1fr)}.cnf-origen li{grid-template-columns:minmax(0,1fr)}.cnf-origen .o{text-align:left}.cnf-v{font-size:var(--t-xl)}}
 `.trim();
 
 const NOMBRE_DE_PASO = { estados: "Estados", "saldo-hoy": "Saldo de hoy", confirmar: "Confirmar" };

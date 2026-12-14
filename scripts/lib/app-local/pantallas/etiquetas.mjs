@@ -12,7 +12,7 @@
 // LA CARA (recibo 0369): la cabeza y los paneles del kit; los filtros arriba y, debajo, «la mesa»
 // —las filas como LISTA con sus dos controles debajo de cada descripción | «Antes de guardar»—.
 
-import { esc, panel } from "../../pagina-local.mjs";
+import { esc, panel, plural } from "../../pagina-local.mjs";
 import { RUTAS, ATRIBUCIONES_APP } from "../contrato.mjs";
 import { pagina, listaDeFilas, bloqueHueco, oculto, pesos, CSS_CATEGORIZAR } from "./marco.mjs";
 
@@ -92,7 +92,7 @@ export function paginaEtiquetas(e) {
   const f = e.filtros ?? {};
   const marcar = e.filas.length
     ? `<form method="post" action="${RUTAS.etiquetasSimular}">${camposDeFiltros(f)}
-<p class="cat-nota">${e.filas.length} de ${e.total} fila(s) en la vista, las de mayor peso primero. Contesta lo que sepas: la casilla no toca el selector ni la categoría, y «sin asignar» siempre está en el selector.</p>
+<p class="cat-nota">${e.filas.length} de ${e.total} ${plural(e.total, "fila", "filas")} en la vista, las de mayor peso primero. Contesta lo que sepas: la casilla no toca el selector ni la categoría, y «sin asignar» siempre está en el selector.</p>
 ${listaDeFilas(e.filas, { extra: (x) => `${casillaBeneficiario(x)}${selectorAtribucion(x)}` })}
 <div class="botones"><button type="submit">Simular estas etiquetas</button></div>
 </form>`
@@ -108,7 +108,7 @@ ${listaDeFilas(e.filas, { extra: (x) => `${casillaBeneficiario(x)}${selectorAtri
     (f.desde || f.hasta) ? `ventana: ${esc(f.desde ?? "…")}–${esc(f.hasta ?? "…")}` : null,
   ].filter(Boolean).join(" · ") || "ninguno (toda la historia)";
   const lista = panel("Para quién y quién la hizo", "dos hechos aparte de la categoría", `<p class="cat-nota">Filtros: ${activos}</p>
-<p class="cat-nota">La base del alcance: <b>${e.base ? pesos(e.base.peso_centavos) : "—"}</b> en ${e.base?.n ?? 0} fila(s) — intacta: estos filtros no la tocan. · Vista: <b>${e.vista ? pesos(e.vista.peso_centavos) : "—"}</b> en ${e.vista?.n ?? 0} fila(s) · ${e.vista?.sin_asignar ?? 0} sin asignar en el alcance.</p>
+<p class="cat-nota">La base del alcance: <b>${e.base ? pesos(e.base.peso_centavos) : "—"}</b> en ${e.base?.n ?? 0} ${plural(e.base?.n ?? 0, "fila", "filas")} — intacta: estos filtros no la tocan. · Vista: <b>${e.vista ? pesos(e.vista.peso_centavos) : "—"}</b> en ${e.vista?.n ?? 0} ${plural(e.vista?.n ?? 0, "fila", "filas")} · ${e.vista?.sin_asignar ?? 0} sin asignar en el alcance.</p>
 <p class="cat-nota">La deuda de la tarjeta y la categoría de cada fila NO cambian con las etiquetas: son dos hechos aparte, y el total de la tarjeta sigue contándolas a todas.</p>
 ${marcar}`);
   const cuerpo = `<div class="cat-hoja">

@@ -19,8 +19,8 @@ const CSS = `
 .sh-hoja .sh-acciones{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 .sh-hoja a{display:inline-flex;align-items:center;min-height:44px}.sh-hoja button{margin:0;min-height:48px}
 .sh-hoja dl{margin:0;display:grid;gap:0}.sh-hoja dl>div{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--t-linea)}
-.sh-hoja dd{margin:0;flex-shrink:0;font-family:var(--t-mono);font-size:16px}.sh-hoja dt{font-size:14px}
-.sh-hoja .sh-total{font-weight:600}.sh-hoja .sh-total dd{font-size:22px}
+.sh-hoja dd{margin:0;flex-shrink:0;font-family:var(--t-cifra);font-weight:600;font-size:var(--t-md);font-variant-numeric:tabular-nums}.sh-hoja dt{font-size:14px}
+.sh-hoja .sh-total{font-weight:600}.sh-hoja .sh-total dd{font-size:var(--t-xl)}
 .sh-hoja summary{min-height:48px}.sh-hoja .sh-dentro{padding:0 16px 16px;display:grid;gap:16px}
 .sh-hoja .sh-espera{border-left:3px solid var(--t-ojo);padding:12px;font-size:14px}
 .sh-hoja .sh-cuenta{display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap}

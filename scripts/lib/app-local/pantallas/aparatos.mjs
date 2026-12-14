@@ -14,7 +14,7 @@ const CSS_APARATOS = `
 .ap-nota{font-size:14px;color:var(--t-suave);margin:0 0 10px}
 .ap-qr{display:flex;flex-wrap:wrap;gap:20px;align-items:center;margin:12px 0 0}
 .ap-qr svg{width:min(240px,100%);height:auto;border-radius:10px;border:1px solid var(--t-linea);background:#fff}
-.ap-codigo{font-family:var(--t-mono);font-size:28px;font-weight:700;letter-spacing:.12em;margin:4px 0}
+.ap-codigo{font-family:var(--t-mono);font-size:var(--t-xl);font-weight:700;letter-spacing:.12em;margin:4px 0}
 .ap-estado{font-weight:600}
 .ap-vivo::before{content:"";display:inline-block;width:.6em;height:.6em;border-radius:50%;margin-right:.5em;background:var(--t-bien)}
 .ap-fuera{color:var(--t-suave)}

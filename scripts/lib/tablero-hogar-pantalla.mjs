@@ -42,7 +42,7 @@
 // EL BLOQUE HOY COMO EL DISEÑO (PR 3 del informe de la comparación, GO del capitán 2026-11-18; recibo
 // 0359): la tarjeta trae TRES indicadores de una línea de glosa y la pastilla es PUNTO + palabra (sin
 // glifo); la derivación, lo provisional, la palabra del mes y el detalle de cada indicador van al
-// plegable. «Próximos 7 días» no lleva «en N día(s)» ni glifos por tipo, y el «~ declarado» suelto se
+// plegable. «Próximos 7 días» no lleva «en N días» ni glifos por tipo, y el «~ declarado» suelto se
 // dice con la etiqueta de origen del diseño. Los pagos «sin fecha» son UN renglón («N pagos sin fecha
 // → Completar en Tu registro», que enlaza a `/registro`; su detalle, al plegable) en vez de un
 // renglón con botón por cada uno. Los chips de alertas son ENLACES a su pantalla, jamás un comando.
@@ -68,7 +68,7 @@
 // proyección SIN montos (`proyectarSinMontos`) — la cara enmascarada no RECIBE un `centavos` — y
 // las gráficas no se dibujan (su forma también es una cifra).
 
-import { esc, pesosRedondos } from "./pagina-local.mjs";
+import { esc, pesosRedondos, plural, tabs } from "./pagina-local.mjs";
 import { panel, plegableTel } from "./tablero-hogar-piezas.mjs";
 import { seccionEspera } from "./tablero-hogar-espera.mjs";
 import { nombreDeCategoria, nombreDeCifra, nombreDeCampo, nombreDeOperando, origenDeCifra, NOMBRES_DE_DESTINO, COMPLETALO, COMPLETALO_EN_LA_MAC, BOTON_COMPLETAR } from "./nombres-del-hogar.mjs";
@@ -180,8 +180,9 @@ export const botonFijarNivel = (nombre) => `Fijar ${nombre} como mi nivel`;
 export function selectorDeNivel(t, hrefNivel, { fijarEn = null } = {}) {
   const n = t.nivel;
   const fuente = n.fuente === "declarado" ? "declarado" : "por defecto";
-  const enlaces = n.opciones.map((o) => `<a href="${esc(hrefNivel(o.nombre))}"${o.nombre === n.elegido ? ` aria-current="true"` : ""}>`
-    + `${esc(capital(o.nombre))}${o.declarado ? " ★" : ""}</a>`).join("");
+  const levels = tabs("Nivel de ajuste", n.opciones.map((o) => ({
+    href: hrefNivel(o.nombre), text: capital(o.nombre) + (o.declarado ? " ★" : ""), current: o.nombre === n.elegido,
+  })), { current: "true" });
   const aviso = n.desconocido ? `<p class="k-apunte aviso">Ese nivel no existe: se muestra el ${esc(fuente)} (${esc(n.declarado)}).</p>` : "";
   const ratificado = NIVELES_DE_AJUSTE.some((x) => x.nombre === n.elegido);
   const fijable = Boolean(fijarEn) && ratificado && !(n.fuente === "declarado" && n.elegido === n.declarado);
@@ -190,7 +191,7 @@ export function selectorDeNivel(t, hrefNivel, { fijarEn = null } = {}) {
     ? `<form method="post" action="${esc(fijarEn)}"><input type="hidden" name="nivel" value="${esc(n.elegido)}">`
       + `<button class="k-boton" type="submit" data-fijar="${esc(n.elegido)}">${esc(botonFijarNivel(n.elegido))}</button></form>`
     : "";
-  return `<div class="k-control" data-seccion="nivel"><nav class="k-selector" aria-label="Nivel de ajuste">${enlaces}</nav>`
+  return `<div class="k-control" data-seccion="nivel">${levels}`
     + `<div class="k-pie-lado"><p class="k-apunte">★ el nivel ${esc(fuente)}: <b>${esc(n.declarado ?? "—")}</b>. Mirar otro aquí no lo cambia.${dondeSeFija}</p>${fijar}</div>${aviso}</div>`;
 }
 
@@ -287,14 +288,15 @@ export function seccionHoy(t, n = notasDelTablero(), { derivacion = true, vincul
   const q = h.quincena;
   const disp = h.diario.disponible;
   const agotado = Number.isInteger(disp?.centavos) && disp.centavos <= 0;
-  const notaDia = () => `por día, los ${esc(s.dias_restantes)} día(s) que quedan de la quincena (del ${fechaCorta(s.desde)} al ${fechaCorta(s.hasta)})`;
+  const daysLeft = (prefix = "") => plural(s.dias_restantes, "queda 1 día", `${prefix}los ${esc(s.dias_restantes)} días que quedan`);
+  const notaDia = () => `por día, ${daysLeft()} de la quincena (del ${fechaCorta(s.desde)} al ${fechaCorta(s.hasta)})`;
   // UN DÉFICIT SE DICE EN UNA FRASE (recibo 0449): dos negativos unidos con guion («−$121 – −$89»)
   // se leen como una resta. Las cifras son las MISMAS de siempre —lo que falta repartido por día entre
   // los días que quedan, ±margen—, dichas como lo que se pasa cada día; jamás como el exceso total.
   const enDeficit = agotado && [h.diario.minimo, h.diario.maximo].every((c) => Number.isInteger(c.centavos) && c.centavos <= 0);
   const positiva = (c) => celda({ ...c, centavos: -c.centavos }, n);
   const deficit = () => {
-    const dias = Number.isInteger(s?.dias_restantes) ? `, en los ${s.dias_restantes} día(s) que quedan` : "";
+    const dias = Number.isInteger(s?.dias_restantes) ? `, ${daysLeft("en ")}` : "";
     const redondea0 = (c) => Math.abs(c.centavos) < 50;
     if (redondea0(h.diario.minimo)) return `<div class="grande deficit" data-deficit>Ya no hay libre para hoy${dias}</div>`;
     const [cerca, lejos] = [positiva(h.diario.maximo), positiva(h.diario.minimo)];
@@ -333,7 +335,7 @@ export function seccionHoy(t, n = notasDelTablero(), { derivacion = true, vincul
   // apartados. Lo de pagar este mes (`pagos_mes`) es lo que se PAGA: lleva sus centavos (D1 = a).
   const pliegue = [
     lineaDelMes(t) ? `<p class="apunte">${lineaDelMes(t)}</p>` : "",
-    s?.provisional ? `<p class="apunte"><span class="etq prov">PROVISIONAL</span> ${esc(s.n_provisional)} fila(s) provisionales (export de actividad o gasto anotado): lo del mes en curso viene de ahí, a la espera del estado.</p>` : "",
+    s?.provisional ? `<p class="apunte"><span class="etq prov">PROVISIONAL</span> ${esc(s.n_provisional)} ${plural(s.n_provisional, "fila provisional", "filas provisionales")} (export de actividad o gasto anotado): lo del mes en curso viene de ahí, a la espera del estado.</p>` : "",
     agotado ? `<p class="apunte">${notaDia()}.</p>` : "",
     a.pagos_mes ? `<p class="apunte" data-cifra="pagos-mes">${esc(nombreDeCifra("pagos-mes", { mayuscula: true }))}: ${celda(a.pagos_mes, n, { formato: "pago" })} ${etqOrigen(a.pagos_mes)} — la misma cifra de «ya lo pagué». «${esc(nombreDeCifra("a-deudas-plan"))}» es ingreso − necesario − gasto libre conservado − apartados, mensualidades incluidas, al nivel ${esc(t.nivel.elegido)}.</p>` : "",
     deuda.pagado ? `<p class="apunte">La deuda ya restó lo que marcaste ${etqOrigen(deuda.pagado)}: ${celda(deuda.pagado, n, { marca: false })} (por eso «${esc(nombreDeCifra("deuda-total", { mayuscula: true }))}» va tras lo pagado).</p>` : "",
@@ -355,7 +357,7 @@ export function seccionHoy(t, n = notasDelTablero(), { derivacion = true, vincul
 function cuentasDeHoy(h, vinculos) {
   const d = h.diario;
   const rango = h.seguimiento && d.minimo.estado !== "sin-dato"
-    ? `<p class="apunte">÷ ${esc(h.seguimiento.dias_restantes)} día(s) que quedan = de ${celda(d.minimo, null, { formato: "exacto", marca: false })} a ${celda(d.maximo, null, { formato: "exacto", marca: false })} por día (±${esc(h.margen_pct)} %).</p>` : "";
+    ? `<p class="apunte">÷ ${esc(h.seguimiento.dias_restantes)} ${plural(h.seguimiento.dias_restantes, "día que queda", "días que quedan")} = de ${celda(d.minimo, null, { formato: "exacto", marca: false })} a ${celda(d.maximo, null, { formato: "exacto", marca: false })} por día (±${esc(h.margen_pct)} %).</p>` : "";
   return cuentaDeCifra("disponible-ventana", d.disponible, vinculos, { cola: rango })
     + cuentaDeCifra("a-deudas-plan", h.a_deuda.calculado, vinculos)
     + cuentaDeCifra("deuda-total", h.deuda.total, vinculos)
@@ -420,9 +422,7 @@ export function seccionIngresoGasto(t, { montos = true, vinculos = null } = {}) 
 export function seccionCamino(t, hrefNivel, { montos = true, vinculos = null } = {}) {
   const c = t.camino;
   const n = notasDelTablero();
-  // LAS TARJETAS DE NIVEL DE TRES LÍNEAS (PR 5 del plan de la comparación): rótulo, fecha en
-  // display y la glosa de intereses en mono. Lo que va a deuda al mes en cada nivel no se pierde:
-  // va al plegable del panel.
+  // Keep the monthly payment in the disclosure so every level fits the same three rows.
   const tarjetas = `<div class="freedom">${c.niveles.map((x) => {
     const cuerpo = `<span class="n">${esc(capital(x.nombre))}${x.declarado ? " ★" : ""}</span>`
       + `<span class="d">${x.libre_en ? esc(mesCorto(x.libre_en)) : "—"}</span>`
@@ -501,7 +501,7 @@ export function seccionProximos(t, n = notasDelTablero(), { h = 3, fichaEn = nul
     // En el teléfono (sin `fichaEn`) no hay botón: la glosa dice «…, en la Mac».
     const decir = (k) => (!fichaEn && (k.glosa ?? "").endsWith(COMPLETALO) ? { ...k, glosa: enLaMac(k.glosa) } : k);
     const debajo = huecos.map(([que, k]) => `<span class="debajo"><b>${esc(que)}</b> ${celda(decir(k), n)}</span>`).join("");
-    // La fila del diseño: fecha | «qué · su clase» con la glosa debajo | monto. Sin «en N día(s)» y
+    // La fila del diseño: fecha | «qué · su clase» con la glosa debajo | monto. Sin «en N días» y
     // sin glifos (recibo 0359).
     return `<li data-clase="${esc(e.clase)}"><span class="fecha-c">${fechaCorta(e.fecha)}</span>`
       + `<span class="que"><b>${esc(e.etiqueta)} · ${esc(c.palabra)}</b><small>${esc(c.sub)}${e.persona ? ` · ${esc(e.persona)}` : ""}</small></span>`
@@ -708,7 +708,7 @@ export function seccionPresupuesto(t, { montos = true, vinculos = null } = {}) {
   const p = sc.proporcion;
   const pie = `<p class="apunte">${esc(nombreDeCategoria("sin-categoria"))}: ${esc(p.mes ?? "—")} % del gasto del mes · ${esc(p.ventana ?? "—")} % en la ventana. Lo gastado por categoría es un piso.</p>`
     + (p.difieren ? `<p class="apunte aviso">Las referencias se midieron con otra proporción sin categoría: compáralas con cuidado.</p>` : "")
-    + (k.provisional ? `<p class="hueco-g">PROVISIONAL · ${esc(k.n_provisional)} fila(s) provisionales (export de actividad o gasto anotado); las cuentas sin export llegan con su estado.</p>` : "")
+    + (k.provisional ? `<p class="hueco-g">PROVISIONAL · ${esc(k.n_provisional)} ${plural(k.n_provisional, "fila provisional", "filas provisionales")} (export de actividad o gasto anotado); las cuentas sin export llegan con su estado.</p>` : "")
     + (k.a_medio_ingerir ? `<p class="apunte aviso">${esc(mesCorto(k.mes))} viene a medio ingerir: lo gastado se queda corto.</p>` : "");
   // El COMANDO no va en pantalla (§3.6 del informe): va plegado, a un toque.
   // Con límites propios el tope ya es el ajustado (FC-Entry 057): las referencias son las propuestas y ya no suman ese tope.

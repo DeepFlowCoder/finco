@@ -44,6 +44,7 @@
 // portapapeles del teléfono, no en la terminal del Mac donde se va a pegar. Cero bytes de JS
 // a cambio de cero utilidad perdida.
 
+import { plural } from "./pagina-local.mjs";
 import { SIMBOLO_ESTADO, GLOSA_ESTADO, COMANDO_CARGAR, pctTexto } from "./cobertura-declarada.mjs";
 import { senalamientoPorPerfil } from "./plan-de-carga.mjs";
 import { GLOSA_FILL, COMANDO_MEDIR, claveDeMes, lineasDeMedicion } from "./fill-rate.mjs";
@@ -351,7 +352,7 @@ export function renderPaginaCobertura({ decl, plan = null, hoy, ledgerLeido = tr
 
   const bandas = [];
   bandas.push(`<div class="banda foto">Foto tomada el <b>${esc(hoy)}</b>` +
-    `${decl.hasta ? ` · se exige documento POR CUENTA: hasta su último corte + <b>${esc(decl.margenDias ?? "?")}</b> día(s) de publicación; ` +
+    `${decl.hasta ? ` · se exige documento POR CUENTA: hasta su último corte + <b>${esc(decl.margenDias ?? "?")}</b> ${plural(decl.margenDias, "día", "días")} de publicación; ` +
       `sin día de corte ligado, hasta <b>${esc(decl.hasta)}</b> (el cierre de mes + el margen)` : ""}. ` +
     `Esta página no cambia nada: para que diga otra cosa hay que cargar un documento y volver a generarla.</div>`);
 

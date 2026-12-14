@@ -15,7 +15,7 @@
 // el selector DEBAJO de cada descripción (a 360 px nada se recorre de lado) | «Antes de guardar», que
 // siempre está, fijo desde 900 px y primero por debajo de eso— en paneles del kit.
 
-import { esc, panel } from "../../pagina-local.mjs";
+import { esc, panel, plural } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";
 import { pagina, listaDeFilas, bloqueHueco, oculto, categoria, filtro, nombreDeCategoria, CSS_CATEGORIZAR } from "./marco.mjs";
 
@@ -96,7 +96,7 @@ export function paginaCola(e) {
   const marcar = e.modo === "marcar";
   const pregunta = e.filas.length
     ? panel(`${cuantos(e.filas.length, "movimiento", "movimientos")} por revisar`, `las de mayor peso primero · ${marcar ? `marca las que son ${nombreDeCategoria(e.destino)}` : "elige sólo las que quieras corregir"}`, `<form method="post" action="${RUTAS.colaSimular}">${camposDeCola(e)}
-<p class="cat-nota">${e.filas.length} de ${e.total} fila(s) de «${filtro(e.objetivo)}». Las que no toques quedan como están.</p>
+<p class="cat-nota">${e.filas.length} de ${e.total} ${plural(e.total, "fila", "filas")} de «${filtro(e.objetivo)}». Las que no toques quedan como están.</p>
 ${listaDeFilas(e.filas, { extra: (f) => (marcar ? casilla(e, f) : selector(e, f)) })}
 <div class="botones"><button type="submit">Simular estas respuestas</button></div>
 </form>`)

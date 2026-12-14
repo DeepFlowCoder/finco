@@ -25,16 +25,25 @@ async function leer(opciones = {}) {
 test("un déficit se dice en una frase POR DÍA, sin rango negativo ni el exceso total (quincena $420 arriba, 4 días por delante)", async () => {
   const t = await leer();
   const s = seccionHoy(t);
-  assert.match(texto(s), /Ya no hay libre, en los 4 día\(s\) que quedan: te pasas entre \$89 y \$121 por día/);
+  assert.match(texto(s), /Ya no hay libre, en los 4 días que quedan: te pasas entre \$89 y \$121 por día/);
   assert.match(s, /<p class="ceja" id="t-hoy">Lo libre de la quincena<\/p>/, "en déficit la ceja no promete lo que no hay");
   assert.doesNotMatch(texto(s), /[−-]\$\d[\d,]*\s*[–—-]\s*[−-]\$\d/, "ningún rango negativo con raya");
+});
+
+test("FC-086: the last day and a single provisional row take the singular throughout the dashboard", async () => {
+  const t = await leer();
+  const seguimiento = { ...t.hoy_.seguimiento, dias_restantes: 1, n_provisional: 1 };
+  const page = texto(seccionHoy({ ...t, hoy_: { ...t.hoy_, seguimiento } }));
+  assert.match(page, /Ya no hay libre, queda 1 día:/);
+  assert.match(page, /1 fila provisional \(/);
+  assert.doesNotMatch(page, /1 días|1 filas|día\(s\)|fila\(s\)/);
 });
 
 test("un déficit que redondea a cero no dice «te pasas por $0»", async () => {
   const t = await leer();
   const casi = { ...t, hoy_: { ...t.hoy_, diario: { ...t.hoy_.diario, minimo: { ...t.hoy_.diario.minimo, centavos: -10 }, maximo: { ...t.hoy_.diario.maximo, centavos: -4 } } } };
   const f = texto(seccionHoy(casi));
-  assert.match(f, /Ya no hay libre para hoy, en los 4 día\(s\) que quedan/);
+  assert.match(f, /Ya no hay libre para hoy, en los 4 días que quedan/);
   assert.doesNotMatch(f, /te pasas (por|entre|hasta)/);
 });
 
