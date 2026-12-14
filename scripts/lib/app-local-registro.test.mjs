@@ -10,6 +10,7 @@
 //   · el contrato de las dos páginas es FAIL-CLOSED y sus vocabularios son los del acto.
 //
 // TODO ES SINTÉTICO: un hogar armado por la CLI en un temporal; etiquetas e importes inventados.
+import { accountRows, accountName, accountRow } from "../../tests/herramientas/account-rows.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -143,8 +144,8 @@ test("§REG-1 · GET /registro: lo que el tablero pide arriba, las tres listas, 
       else if (href.startsWith(`${RUTAS.anotar}?`)) assert.equal(href, "/anotar?via=csv");
       else assert.doesNotMatch(href, /\?|sint/, href);
     }
-    // «Completar» lleva la identidad en el cuerpo y abre el PASO de su cuenta, no la ficha (P6, recibo 0425).
-    const fila = r.cuerpo.split('<li class="pap-cuenta"').find((t) => t.includes('<span class="reg-nombre">Familiar sint</span>'))?.split("</div></li>")[0] ?? "";
+    // Continuing opens the account step by POST: the account label must not enter the URL.
+    const fila = accountRow(r.cuerpo, "Familiar sint");
     assert.match(fila, /<form method="post" action="\/registro\/confirmar"><input type="hidden" name="entidad" value="prestamo"><input type="hidden" name="etiqueta" value="Familiar sint">/);
     assert.doesNotMatch(fila, /action="\/registro\/ficha"/);
     // FIC-17 pieza 2: ya no hay panel «lo que el tablero te pide» ni etiquetas de conteo: una cuenta lleva UN número.
@@ -418,7 +419,7 @@ test("§REG-13 · la puesta a punto: la siguiente acción arriba, el filtro por 
     const completar = formDe(todo.cuerpo, RUTAS.registroConfirmar, (f) => f.ocultos.etiqueta === "Familiar sint");
     assert.deepEqual(Object.keys(completar.ocultos).sort(), ["entidad", "etiqueta"]);
     // El día de pago del préstamo está en SU fila: el paso «confirmar» de su cuenta.
-    assert.ok(todo.cuerpo.split('<li class="pap-cuenta"').find((t) => t.includes(">Familiar sint</span>"))?.includes('action="/registro/confirmar"'));
+    assert.match(accountRow(todo.cuerpo, "Familiar sint"), /action="\/registro\/confirmar"/);
     // La clave de un pendiente no se acepta por la URL (sólo por el cuerpo de un POST).
     const pasoCnf = a("POST", RUTAS.registroConfirmar, completar.ocultos);
     assert.equal(pasoCnf.codigo, 200, pasoCnf.cuerpo);
@@ -432,7 +433,7 @@ test("§REG-13 · la puesta a punto: la siguiente acción arriba, el filtro por 
     const uno = a("GET", RUTAS.registro, {}, { de: "persona-1" });
     assert.match(uno.cuerpo, /href="\/registro\?de=persona-1" aria-current="page">Uno/);
     // PP4: el inicio se agrupa por cuenta; los datos del plan van en Del hogar.
-    const cuentasDe = (html) => [...html.matchAll(/<li class="pap-cuenta"[^>]*><span class="pap-cuenta-cab"><span class="reg-nombre">([^<]+)<\/span>/g)].map((m) => m[1]);
+    const cuentasDe = html => accountRows(html).map(accountName);
     assert.deepEqual(cuentasDe(uno.cuerpo), ["Familiar sint", "Alfa sint"]);
     assert.doesNotMatch(uno.cuerpo, /Por tarea|sin categoría/);
     const sin = a("GET", RUTAS.registro, {}, { de: "por-asignar" });
@@ -554,7 +555,7 @@ test("0426 · Poner al día: la historia es opcional tras el último estado, el 
     const reg = app(dir)("GET", RUTAS.registro, {}, { de: "todo" });
     assert.equal(reg.codigo, 200, reg.cuerpo.slice(0, 400));
     const html = desescapar(reg.cuerpo);
-    const cuenta = (et) => html.split('<li class="pap-cuenta"').find((t) => t.includes(`<span class="reg-nombre">${et}</span>`))?.split('<section')[0] ?? "";
+    const cuenta = name => accountRow(html, name);
     const alfa = cuenta("Alfa sint"), beta = cuenta("Beta sint");
     // FIC-17 pieza 2: con el último estado cargado, Alfa lo tiene hecho; la historia es la TIRA de seis meses,
     // sin ser por hacer: los meses anteriores son enlaces a traerlos y el último lleva borde.

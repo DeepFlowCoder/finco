@@ -46,3 +46,14 @@ The main figure uses the display face. Code, paste fields, file names and pairin
 The shared scale, colours, controls and missing-data treatment are defined in
 [the design language](docs/design-language.md). The four destinations and the existing meanings
 of colours, coverage and missing values do not change.
+
+## FC-Entry 087 — show the figure, its basis and the next account step
+
+The household dashboard separates the daily range from the pay-period limit. Put the period's
+single judgement beside the spent-versus-cap ruler, not beside the individual categories. The
+spending overview gives coverage before amounts and compares categories with their own averages,
+without judging them. Keep the existing local trend selector: a second selection restores all series.
+
+Account progress and the next action share one panel. Each account row shows the three model steps;
+waiting for a document or having an optional step is not a request to do more work. History and
+alternate actions remain available. See [the screen rules](docs/design-language.md#reading-the-three-overview-screens).

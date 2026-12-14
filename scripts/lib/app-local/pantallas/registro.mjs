@@ -16,7 +16,7 @@
 // pantalla la comparte la ficha (`CSS_REGISTRO`): todo lleva el prefijo `reg-`, porque las clases de
 // la hoja base (`.campo`, `.op`, `.volver`, `.pie`) y del tablero (`.panel`, `.barra`) chocan.
 
-import { esc, cabezaDePagina, franja, tabs } from "../../pagina-local.mjs";
+import { esc, cabezaDePagina, franja, tabs, chip } from "../../pagina-local.mjs";
 import { RUTAS, LISTA_DE_LA_BANDEJA, PASO_CONFIRMAR_UN_DATO } from "../contrato.mjs";
 import { CSS_HUECOS, pasoConfirmarUnDato, resumenDeConfianza } from "./huecos.mjs";
 import { COMANDO_ENROLAR } from "../../pagos-app.mjs";
@@ -87,20 +87,6 @@ export const CSS_REGISTRO = `
 .registro button.reg-sec{background:var(--caja);color:var(--tinta);border:1px solid var(--t-linea-fuerte)}
 .registro button.reg-sec:hover{border-color:var(--acento)}
 .registro .vacio b{color:var(--tinta);font-weight:600}
-.pap-cuenta{padding:16px 0;border-top:1px solid var(--linea);display:flex;flex-direction:column;gap:6px;overflow-wrap:anywhere}
-.pap-cuenta:first-child{border-top:0}
-.pap-cuenta-cab{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px}
-.pap-cuenta-cab form{margin:0}
-.pap-marcas{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
-.pap-marca-fila{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:4px 10px;padding:8px 0;border-top:1px dashed var(--linea);font-size:14px}
-.pap-marca-fila:first-child{border-top:0}
-.pap-marca{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;border:1px solid var(--linea);color:var(--suave)}
-.pap-marca.m-hecho{background:var(--t-acento-suave);border-color:var(--t-acento);color:var(--t-tinta)}
-.pap-marca.m-falta{border-color:var(--t-ojo);color:var(--t-tinta)}
-.pap-marca.m-opcional{border-style:dashed;color:var(--t-tinta)}
-.pap-dicho{font-size:13px;color:var(--suave)}
-.pap-extras{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;border-top:1px solid var(--linea)}
-.pap-extras .pap-marca-fila:first-child{border-top:0}
 .pap-avance{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
 .pap-cifra{font-family:var(--t-display);font-size:var(--t-2xl);font-weight:600;line-height:1.05;font-variant-numeric:tabular-nums}
 .pap-avance-t{font-size:var(--t-md);font-weight:600}
@@ -125,12 +111,21 @@ export const CSS_REGISTRO = `
 .reg-fila>.pap-ancho{grid-column:1/-1}
 .pap-foco{border:1px solid var(--t-acento);border-radius:10px;padding:12px 16px;background:var(--t-sup)}
 .pap-aviso{padding:12px 16px;border:1px solid var(--t-ojo);border-radius:10px;background:var(--t-bg)}
-.pap-avance{flex-direction:column;align-items:flex-start;gap:4px}
-.pap-avance>.pap-cifra,.pap-avance>.pap-avance-t{display:inline}
-.pap-faltan{margin:0;font-size:var(--t-md);font-weight:600}
-.pap-numero{font-size:14px;font-weight:600;color:var(--suave)}
-.pap-pasos{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px}
-.pap-pasos li{display:inline-flex;align-items:center;gap:6px}
+.reg-progress{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-6);align-items:center}
+.reg-progress>.reg-panel{padding:0 0 0 var(--sp-5);border:0;border-left:3px solid var(--t-acento);border-radius:0;gap:var(--sp-2)}
+.reg-progress>.reg-panel:only-child{grid-column:1/-1}
+.pap-avance progress{width:100%;height:8px;appearance:none;color:var(--t-acento);background:var(--t-pista);border:0;border-radius:var(--r-1);overflow:hidden}
+.pap-avance progress::-webkit-progress-bar{background:var(--t-pista)}.pap-avance progress::-webkit-progress-value{background:var(--t-acento)}.pap-avance progress::-moz-progress-bar{background:var(--t-acento)}
+.pap-faltan,.pap-numero{font-size:var(--t-sm);color:var(--t-suave)}
+.account-steps{width:100%;table-layout:fixed;border-collapse:collapse}.account-steps th,.account-steps td{padding:var(--sp-2);border:0;border-bottom:1px solid var(--t-linea);text-align:left;white-space:normal;vertical-align:middle}
+.account-steps thead th{color:var(--t-suave);font-size:var(--t-xs);text-transform:none;letter-spacing:0}
+.account-steps tbody th{font-weight:400;overflow-wrap:anywhere}.account-steps details :is(a,button){max-width:100%;white-space:normal}.account-steps td:last-child,.account-steps th:last-child{text-align:right}
+.account-steps details{margin:0;background:transparent;border:0}.account-steps summary{min-height:var(--ctl);padding:var(--sp-3) 0;cursor:pointer;color:var(--t-tinta)}
+.account-steps .pap-tira{grid-template-columns:repeat(auto-fit,minmax(min(100%,6ch),1fr))}.account-steps .step-label{display:none}
+@media(max-width:760px){.reg-progress{grid-template-columns:minmax(0,1fr);gap:var(--sp-4)}
+.account-steps,.account-steps tbody{display:block}.account-steps thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.account-steps tr.pap-cuenta{display:grid;gap:var(--sp-2);border-top:1px solid var(--t-linea);padding:var(--sp-3) 0}.account-steps tr.pap-cuenta>*{padding:0;border:0}
+.account-steps .step-label{display:inline-block;min-width:45%;font-size:var(--t-xs);color:var(--t-suave)}}
 .pap-tira{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;max-width:480px}
 .pap-mes>a,.pap-mes>span{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:44px;padding:4px;border:1px solid var(--linea);border-radius:8px;font-size:var(--t-xs);text-decoration:none;color:var(--tinta)}
 .pap-mes[data-estado="vacio"]>span{border-style:dotted;color:var(--suave)}
@@ -141,7 +136,7 @@ export const CSS_REGISTRO = `
 .reg-editor[open]>summary{border-bottom:1px solid var(--linea)}
 .reg-editor>.k-franja{padding:20px}
 .pap-filtro>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:14px;font-weight:600}
-@media (max-width:760px){.pap-cuenta .reg-fila{grid-template-columns:minmax(0,1fr)}.pap-cuenta .reg-fila>form,.pap-cuenta .reg-fila>.pap-ir{justify-self:start}.pap-marca-fila{grid-template-columns:28px minmax(0,1fr)}.pap-marca-fila>form,.pap-marca-fila>span:last-child:not(:nth-child(2)){grid-column:2;justify-self:start}.pap-cifra{font-size:var(--t-xl);font-variant-numeric:tabular-nums}.reg-rejilla{grid-template-columns:minmax(0,1fr)}.reg-hoja{gap:18px}.reg-panel,.reg-resp{padding:16px}.reg-lateral{flex-basis:100%;align-items:stretch}.reg-lateral .reg-leyenda{justify-content:flex-start}}
+@media (max-width:760px){.pap-cifra{font-size:var(--t-xl);font-variant-numeric:tabular-nums}.reg-rejilla{grid-template-columns:minmax(0,1fr)}.reg-hoja{gap:18px}.reg-panel,.reg-resp{padding:16px}.reg-lateral{flex-basis:100%;align-items:stretch}.reg-lateral .reg-leyenda{justify-content:flex-start}}
 `.trim();
 
 /** La ficha y la baja usan la MISMA cabeza del kit; su vuelta va arriba de la ceja. */
@@ -246,7 +241,6 @@ export function papelDicho(papel) {
 
 /** P8 (recibo 0426): por qué importa el ingreso que falta, y dónde se agrega (la puerta que ya existe). */
 export const SIN_INGRESO = "sin él no salen «A deudas al mes» ni «Libre de deudas»";
-const ALTA_DE_INGRESO = `<a class="pap-ir" href="${RUTAS.registroIngreso}">Agregar ingreso</a>`;
 
 /** El préstamo sin ningún documento: su contrato (o un estado del préstamo) se registra en la Mac. */
 export const PRIMER_DOCUMENTO = "Ningún documento de este préstamo todavía: registra su contrato o un estado del préstamo, en la Mac";
@@ -273,9 +267,9 @@ export function accionDeTarea(t, de, { primero = false, texto = "Completar" } = 
   const ir = (ruta, texto, guarda = "") => `<a class="pap-ir${primero ? " primero" : ""}" href="${esc(ruta)}"${guarda}>${esc(texto)}</a>`;
   if (t.via === 'anotar') return ir(RUTAS.anotar, 'Confirmar sin duplicar');
   if (t.via === "ficha") return botonDeFicha({ entidad: t.entidad, modo: "editar", etiqueta: t.etiqueta, campo: t.campo, texto, clase: primero ? "pap-primero" : "reg-sec reg-chico", vuelta });
-  if (t.via === 'saldo') return `<form method="post" action="${RUTAS.saldoHoy}">${oculto('entidad', t.entidad)}${oculto('etiqueta', t.etiqueta)}${oculto('retomar_fecha', t.alcance)}<button class="reg-sec reg-chico" type="submit">Retomar saldo</button></form>`;
+  if (t.via === 'saldo') return `<form method="post" action="${RUTAS.saldoHoy}">${oculto('entidad', t.entidad)}${oculto('etiqueta', t.etiqueta)}${oculto('retomar_fecha', t.alcance)}<button class="${primero ? 'pap-primero' : 'reg-sec reg-chico'}" type="submit">${!primero && texto === 'Continuar' ? texto : 'Retomar saldo'}</button></form>`;
   if (t.via === "alta") return ir("#reg-debes-t", "Agregarla");
-  if (t.via === "perfil") return ALTA_DE_INGRESO;
+  if (t.via === "perfil") return ir(RUTAS.registroIngreso, "Agregar ingreso");
   // I4 (recibo 0392): un estado por bajar se elige con el selector de la Mac, sin carpetas de por medio.
   if (t.via === "portal") return ir(RUTAS.estados, "Elegir los PDF descargados", GUARDA_RECIBIR);
   if (t.via === "bandeja") return ir(LISTA_DE_LA_BANDEJA, "Abrir la bandeja");
@@ -381,9 +375,6 @@ function bloqueDeFoco(p) {
 const panelPap = (id, titulo, glosa, cuerpo, clase = "") => `<section class="reg-panel${clase}" aria-labelledby="${id}"><div class="reg-cab"><h3 id="${id}">${esc(titulo)}</h3>${glosa ? `<span class="reg-glosa">${esc(glosa)}</span>` : ""}</div>${cuerpo}</section>`;
 
 // ── D2 = b (recibo 0424): «X de N cuentas al día» y, por cuenta, sus tres pasos siempre a la vista ──
-const GLIFO_DE_MARCA = { hecho: "✓", falta: "●", "no-aplica": "—", desconocido: "⊘" };
-const DICHO_DE_MARCA = { hecho: "hecho", falta: "falta", "no-aplica": "no aplica", desconocido: "no se pudo confirmar" };
-const NO_APLICA = { estados: "no trae estados de cuenta", "saldo-hoy": "opcional", confirmar: "" };
 const esperanPapel = (n) => (n ? `${plural(n, "dato contestado espera", "datos contestados esperan")} papel` : "");
 
 /** El número de una cuenta, UNO: «Al día» o «N por hacer», y lo que sólo espera papel dicho aparte. */
@@ -394,9 +385,18 @@ function estadoDeCuenta(c) {
   return `${c.por_hacer} por hacer${papel}${c.estado === "defecto" ? " · hay cosas por revisar" : ""}`;
 }
 
-/** Los tres pasos de una cuenta, en una fila: su marca y su nombre, sin explicación. */
-const filaDePasos = (c) => `<ol class="pap-pasos" aria-label="Pasos de ${esc(c.etiqueta)}">${(c.medidor ?? []).map((m) =>
-  `<li data-paso="${m.paso}" data-marca="${m.marca}" title="${esc(DICHO_DE_MARCA[m.marca])}"><span class="pap-marca m-${m.marca}" aria-hidden="true">${GLIFO_DE_MARCA[m.marca]}</span>${esc(TITULO_DE_PASO[m.paso])}</li>`).join("")}</ol>`;
+function stepCells(account) {
+  return account.medidor.map(({ paso, marca, por_hacer, esperan_papel }) => {
+    // An answered step can be done for now without any document confirming the answer.
+    const waiting = marca === "hecho" && esperan_papel > 0;
+    const state = waiting ? "neutral" : { hecho: "ok", falta: "warn" }[marca];
+    const text = marca === "desconocido" ? "No se pudo confirmar"
+      : marca === "no-aplica" ? (paso === "saldo-hoy" ? "Opcional" : "No aplica")
+      : marca === "hecho" ? (waiting ? "Espera papel" : "Al día")
+      : paso === "confirmar" ? plural(por_hacer, "dato", "datos") : "Pendiente";
+    return `<td data-paso="${paso}" data-marca="${marca}"><span class="step-label">${esc(TITULO_DE_PASO[paso])}</span>${chip(text, state)}</td>`;
+  }).join("");
+}
 
 /**
  * La tira de seis meses de una cuenta (`tira`, de `tiraDeCuenta`): ✓ cargado · ⚠ en tu Mac sin cargar ·
@@ -423,9 +423,12 @@ function glosaDeCuenta(c) {
 }
 
 /** El botón de la cuenta: el acto de su primer paso por hacer. Al día, sin botón. */
-const botonDeCuenta = (c, de) => {
-  const s = c.pasos.find((x) => x.marca === "falta");
-  return s ? accionDePaso(s, de, false, c) : "";
+const rowAction = (s, c, de) => {
+  if (!s) return "";
+  if (s.paso === "estados" && s.corte_sin_leer?.length) {
+    return (buscable(s) ? botonDeBuscar : botonDelCorte)(s, c, de, { texto: "Continuar" });
+  }
+  return accionDePaso(s, de, false, c, null, "Continuar");
 };
 
 /** El diferido a meses de una tarjeta sólo se dice mientras falta: el chip del tablero lleva a su ancla. */
@@ -454,20 +457,18 @@ function panelDePuesta(e) {
   const filtro = `<details class="pap-filtro"><summary>De quién: ${esc(textoDeFiltro(p.opciones.find((o) => o.valor === p.filtro) ?? p.opciones[0]))}</summary>${tabs("De quién son las cosas por hacer", choices)}
 <p class="reg-glosa">Filtra por titular de cada cosa. No cambia con quién entraste ni lo que puedes hacer.</p></details>`;
   const aviso = p.filtro_invalido ? `<p class="pap-aviso" data-filtro="invalido">⊘ Ese filtro no es una persona de tu hogar: se muestra todo el hogar.</p>` : "";
-  const desconocido = p.estado === "desconocido" ? `<p class="reg-glosa">⊘ No se pudo leer: ${esc(p.desconocidas.map((f) => FUENTE[f] ?? f).join(", "))}. La lista puede estar incompleta.</p>` : "";
+  const desconocido = p.estado === "desconocido" ? `<p class="marca-hueco">⊘ No se pudo leer: ${esc(p.desconocidas.map((f) => FUENTE[f] ?? f).join(", "))}. La lista puede estar incompleta.</p>` : "";
   const modelo = p.pasos;
-  // EL AVANCE: «X de N cuentas al día» y, debajo, las DOS palabras de la puesta a punto (`contarPuesta`),
-  // las mismas que dice el tablero: lo que hay por hacer y lo que sólo espera papel.
+  // Waiting for a statement is not another action: keep both model counts separate.
   const a = p.avance;
   const cuentasAlDia = a?.total ? `<span class="pap-cifra">${a.al_dia} de ${a.total}</span><span class="pap-avance-t">${a.total === 1 ? "cuenta al día" : "cuentas al día"}</span>` : "";
-  const faltan = a ? `<p class="pap-faltan" data-por-hacer="${a.por_hacer}" data-esperan-papel="${a.esperan_papel}">Te faltan ${plural(a.por_hacer, "cosa", "cosas")} · ${a.esperan_papel} ${a.esperan_papel === 1 ? "espera" : "esperan"} papel</p>` : "";
-  const avance = a?.total ? `<div class="pap-avance" data-avance="${a.al_dia}/${a.total}">${cuentasAlDia}${faltan}</div>` : "";
-  // SIGUE: lo siguiente que puedes hacer hoy (`elegirSigue`), y su botón dice el verbo.
+  const faltan = a ? `<p class="pap-faltan" data-por-hacer="${a.por_hacer}" data-esperan-papel="${a.esperan_papel}">${a.por_hacer === 1 ? "Te falta" : "Te faltan"} ${plural(a.por_hacer, "cosa", "cosas")} · ${a.esperan_papel} ${a.esperan_papel === 1 ? "espera" : "esperan"} papel</p>` : "";
+  const avance = a?.total ? `<div class="pap-avance" data-avance="${a.al_dia}/${a.total}">${cuentasAlDia}<progress value="${a.al_dia}" max="${a.total}" aria-label="Cuentas al día"></progress>${faltan}</div>` : "";
   const sg = p.sigue;
   const sigue = sg?.tipo === "paso"
-    ? panelPap("pap-paso-t", "Sigue", TITULO_DE_PASO[sg.paso.paso], `<p class="pap-lead">${esc(sg.cuenta.etiqueta)}</p><p>${esc(glosaDePaso(sg.paso))}.</p><div class="pap-acciones">${accionDePaso(sg.paso, p.filtro, true, sg.cuenta, sg.foco ?? null)}</div>${desconocido}`, " pap-paso")
+    ? panelPap("pap-paso-t", "Sigue", TITULO_DE_PASO[sg.paso.paso], `<p class="pap-lead">${esc(sg.cuenta.etiqueta)}</p><p>${esc(glosaDePaso(sg.paso))}.</p><div class="pap-acciones">${accionDePaso(sg.paso, p.filtro, true, sg.cuenta, sg.foco ?? null)}</div>`, " pap-paso")
     : sg?.tipo === "tarea"
-      ? panelPap("pap-paso-t", "Sigue", NOMBRES_DE_PASO[sg.tarea.etapa], `<p class="pap-lead">${esc(nombreDeCosa(sg.tarea))}</p><p>${esc(glosaDeTarea(sg.tarea))}${esc(enLaMac(sg.tarea))}.</p><div class="pap-acciones">${accionDeTarea(sg.tarea, p.filtro, { primero: true })}</div>${desconocido}`, " pap-paso")
+      ? panelPap("pap-paso-t", "Sigue", NOMBRES_DE_PASO[sg.tarea.etapa], `<p class="pap-lead">${esc(nombreDeCosa(sg.tarea))}</p><p>${esc(glosaDeTarea(sg.tarea))}${esc(enLaMac(sg.tarea))}.</p><div class="pap-acciones">${accionDeTarea(sg.tarea, p.filtro, { primero: true })}</div>`, " pap-paso")
       : panelPap("pap-paso-t", "Sigue", "", p.estado === "desconocido" ? `<p>⊘ No se puede decir qué sigue: hay fuentes que no se pudieron leer.</p>`
         : p.estado === "sin-datos" ? `<p>⊘ Todavía no hay datos para evaluar. Empieza por agregar tus préstamos, tarjetas y cuentas.</p>`
           : `<p><b>Nada por hacer ${esc(NADA_EN[p.filtro] ?? `de ${p.persona}`)}.</b></p><p class="reg-glosa">${a?.esperan_papel ? `${esc(mayuscula(esperanPapel(a.esperan_papel)))}: llegan solos con tus estados o los confirmas en «Confirmar un dato». ` : ""}Esto no declara completas tus finanzas: la cobertura sigue en «Tus estados de cuenta».</p>`);
@@ -477,17 +478,23 @@ function panelDePuesta(e) {
     const ancla = anclaDiferido && c.diferido && !["medido", "declarado"].includes(c.diferido.estado) && c.objeto.entidad === "tarjeta";
     if (ancla) anclaDiferido = false;
     const glosa = glosaDeCuenta(c);
-    const sinEstados = c.objeto.entidad === "prestamo" ? `<p class="reg-glosa">${esc(NO_APLICA.estados)}</p>` : "";
-    return `<li class="pap-cuenta" data-cuenta-estado="${esc(c.estado)}"><span class="pap-cuenta-cab"><span class="reg-nombre">${esc(c.etiqueta)}</span><span class="pap-numero">${esc(estadoDeCuenta(c))}</span></span>`
-      + `${filaDePasos(c)}${tiraDeMeses(c, p.filtro)}${sinEstados}${glosa ? `<p class="reg-glosa">${esc(glosa)}</p>` : ""}${filaDeDiferido(c, ancla)}`
-      + `<div class="pap-acciones">${botonDeCuenta(c, p.filtro)}${enlaceDeDeudaHoy(c, p.filtro)}</div></li>`;
+    const next = c.pasos.find((step) => step.marca === "falta");
+    const fallback = next?.paso === "estados" && next.corte_sin_leer?.length && buscable(next)
+      ? botonDelCorte(next, c, p.filtro, { texto: "Lo veo en la app de mi banco" }) : "";
+    const more = `<span class="pap-numero">${esc(estadoDeCuenta(c))}</span>${tiraDeMeses(c, p.filtro)}`
+      + (c.objeto.entidad === "prestamo" ? `<p class="reg-glosa">Este préstamo no trae estados de cuenta.</p>` : "")
+      + (glosa ? `<p class="reg-glosa">${esc(glosa)}</p>` : "") + filaDeDiferido(c, ancla)
+      + `<div class="pap-acciones">${fallback}${enlaceDeDeudaHoy(c, p.filtro)}</div>`;
+    return `<tr class="pap-cuenta" data-cuenta-estado="${esc(c.estado)}"><th scope="row"><details><summary><span class="reg-nombre">${esc(c.etiqueta)}</span></summary>${more}</details></th>`
+      + `${stepCells(c)}<td class="row-action">${rowAction(next, c, p.filtro)}</td></tr>`;
   }).join("") ?? "";
-  const porCuenta = cuentas ? panelPap("pap-cuentas-t", "Tus cuentas", "una fila por cuenta", `<ul class="reg-lista">${cuentas}</ul>`) : "";
+  const porCuenta = cuentas ? panelPap("pap-cuentas-t", "Tus cuentas", "tres pasos por cuenta",
+    `<table class="account-steps" aria-labelledby="pap-cuentas-t"><thead><tr><th scope="col">Cuenta</th>${Object.values(TITULO_DE_PASO).map((title) => `<th scope="col">${esc(title)}</th>`).join("")}<th scope="col">Siguiente paso</th></tr></thead><tbody>${cuentas}</tbody></table>`) : "";
   const delHogar = modelo?.del_hogar.length ? panelPap("pap-hogar-t", "Del hogar", "datos que necesita el plan", `<ul class="reg-lista">${agruparPorTarea(modelo.del_hogar).map((g) => filaDeTarea(g, { de: p.filtro })).join("")}</ul>`) : "";
   const sinPaso = modelo?.sin_paso.length ? panelPap("pap-revisar-t", "Por revisar", "estas cosas aún no tienen un paso de cuenta", `<ul class="reg-lista">${agruparPorTarea(modelo.sin_paso).map((g) => filaDeTarea(g, { de: p.filtro })).join("")}</ul>`) : "";
   // FIC-101: «Campos verificados» vive junto al resumen de confianza, con el mismo juez que era el de Salud.
   const campos = e.salud ? enHoja(bloqueCampos(e.salud)) : "";
-  return franja("pap-t", "Poner al día", "una cuenta a la vez", `${bloqueDeFoco(p)}${aviso}${avance}${sigue}${porCuenta}<div class="reg-rejilla">${delHogar}${sinPaso}</div>${e.confirmar ? resumenDeConfianza(e.confirmar) : ""}${campos}${filtro}`);
+  return franja("pap-t", "Poner al día", "una cuenta a la vez", `${bloqueDeFoco(p)}${aviso}<div class="reg-progress reg-panel">${avance}${sigue}</div>${desconocido}${porCuenta}<div class="reg-rejilla">${delHogar}${sinPaso}</div>${e.confirmar ? resumenDeConfianza(e.confirmar) : ""}${campos}${filtro}`);
 }
 const TITULO_DE_PASO = { estados: "Estados de cuenta", "saldo-hoy": "Saldo de hoy", confirmar: "Confirmar" };
 function glosaDePaso(s) {

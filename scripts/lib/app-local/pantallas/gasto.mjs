@@ -4,7 +4,7 @@
 //
 // LA COMPOSICIÓN A (la de la Mac): eliges el PERIODO (mes · semana · rango de meses) y los FILTROS
 // (banco · categoría) con un formulario GET, y todo responde EN EL ORDEN DEL PEDIDO DEL CAPITÁN
-// (filas 9a y 9b del diseño aprobado 2026-11-18): selector en la cabeza, filtros GET, BANDA DE
+// (filas 9a y 9b del diseño aprobado 2026-11-18): selector y filtros GET juntos, BANDA DE
 // CONFIANZA antes de cualquier cifra; «Este periodo» (resumen, proyección, vida/deuda); «En qué se
 // fue» (categorías y matriz, luego comercio y movimientos); «Cómo vas» (la tendencia APILADA por
 // categoría con el color de su cubeta, la línea de tu media y los periodos parciales; las ALERTAS de
@@ -25,7 +25,7 @@
 // LOS NOMBRES DE COMERCIO SÓLO VIVEN AQUÍ, en la Mac (recibo 0328, D-R6 intacto): el teléfono
 // recibe la versión agregada sin comercios (`gasto-telefono-pantalla.mjs`).
 
-import { esc, franja, panel, tabs } from "../../pagina-local.mjs";
+import { esc, franja, panel, tabs, ruler } from "../../pagina-local.mjs";
 import { COLOR_DE_CUBETA, svgBarrasApiladas } from "../../graficas.mjs";
 import { RUTAS, LISTA_DE_LA_BANDEJA } from "../contrato.mjs";
 import { pagina, oculto, pesosRedondos, carpeta, categoria, fecha, hora, procedencia } from "./marco.mjs";
@@ -64,14 +64,24 @@ const CSS_ARRIBA = `
 .gas-filtros-tel{display:none}
 .gas-arriba .gas-conf{margin:0 0 20px;font-size:13px;color:var(--t-suave);background:var(--t-sup)}
 :is(.gas-arriba,.gas-abajo) .gas-apunte{font-size:13px;line-height:1.5;color:var(--t-suave)}
-.gas-respuesta-fila{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.gas-toolbar{display:flex;justify-content:space-between;align-items:end;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);margin-bottom:var(--sp-4)}
+.gas-toolbar>.gas-arriba{flex:1 1 454px;max-width:700px;min-width:0}
+.gas-toolbar .gas-ctl{background:none;border:0;padding:0;margin:0;gap:var(--sp-2)}
+.gas-toolbar .gas-ctl label{flex:1 1 90px}
+.gas-arriba>.k-panel,.gas-arriba>.k-par{margin-bottom:var(--sp-4)}.gas-arriba>.k-par>:only-child{grid-column:1/-1}
+.gas-respuesta-fila{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:var(--sp-5)}
 .gas-principal{display:flex;flex-direction:column;gap:8px;flex:1 1 300px;min-width:0}
 .gas-respuesta h3.gas-ceja{font:600 var(--t-xs) var(--t-cuerpo);letter-spacing:.08em;text-transform:uppercase;color:var(--t-suave);margin:0}
 .gas-cifra{font:600 var(--t-2xl)/1.1 var(--t-display);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.gas-lateral{display:flex;flex-direction:column;align-items:flex-end;text-align:right;gap:4px;flex:0 1 250px;min-width:0}
+.gas-lateral{display:grid;min-width:0;gap:var(--sp-2)}
+.gas-pace{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:var(--sp-2);font-size:var(--t-sm)}
+.gas-pace strong{font:600 var(--t-xl) var(--t-cifra);font-variant-numeric:tabular-nums}
+#gas-categorias .gas-categoria{grid-template-columns:minmax(0,1.2fr) minmax(60px,3fr) minmax(7ch,.65fr) minmax(12ch,1.4fr);gap:var(--sp-4);border-top:1px solid var(--t-linea);padding:var(--sp-3) 0}
+.gas-difference{font-size:var(--t-xs);color:var(--t-suave)}
+#gas-categorias .gas-pista{height:10px;border-radius:var(--r-1);overflow:visible;background:var(--t-pista)}
+#gas-categorias .gas-raya{top:-3px;bottom:-3px;transform:translateX(-1px)}
 .gas-rot,.gas-glosa{font-size:var(--t-xs);color:var(--t-suave)}
 .gas-dato{font:600 var(--t-lg) var(--t-cifra);font-variant-numeric:tabular-nums}
-.gas-lateral .gas-pista{width:180px;height:8px;margin:4px 0}
 .gas-indicadores{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;border-top:1px solid var(--t-linea);padding-top:14px}
 .gas-indicador{display:flex;flex-direction:column;gap:3px;min-width:0}
 .gas-clave{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:var(--t-xs);color:var(--t-suave)}
@@ -149,12 +159,15 @@ const CSS_ARRIBA = `
 .gas-entrada small{font-size:13px;color:var(--t-suave)}
 .gas-entrada-ir{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;background:var(--t-acento);color:var(--t-sobre-acento);font-weight:600;font-size:14px;white-space:nowrap}
 @media(max-width:760px){
+.gas-toolbar{display:grid;align-items:stretch}.gas-toolbar .gas-filtros-tel{margin-bottom:0}
+.gas-respuesta-fila{grid-template-columns:minmax(0,1fr)}
+#gas-categorias .gas-categoria{grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-2)}
+#gas-categorias .gas-difference{grid-column:1/-1}
 .k-selector.gas-periodos{gap:0 var(--sp-4)}
 .gas-filtros-mac{display:none}.gas-filtros-tel{display:block;margin:0 0 18px;background:var(--t-sup)}
 .gas-filtros-tel summary{min-height:44px;padding:12px;font-size:13px}
 .gas-arriba .gas-filtros-tel .gas-ctl{border:0;margin:0;padding:12px;gap:10px}
 .gas-arriba .gas-ctl label{flex-basis:40%}.gas-arriba .gas-ctl button{flex-basis:100%}
-.gas-lateral{align-items:stretch;text-align:left;flex-basis:100%}.gas-lateral .gas-pista{width:100%}
 .gas-indicadores{grid-template-columns:repeat(2,minmax(0,1fr))}.gas-indicador:last-child{grid-column:1/-1}
 .gas-categoria{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 0}.gas-categoria .gas-pista{grid-column:1/-1;grid-row:2}
 .gas-cat-valor{font-size:14px}
@@ -192,8 +205,7 @@ function textoDePeriodo(x) {
   return mesCorto(p.mes);
 }
 
-// Controles de la Mac: selector en la cabeza y filtros GET compactos. La puerta del teléfono
-// conserva sus controles compartidos; aquí el plegado a 760 px es sólo CSS y <details> nativo.
+// Both filter layouts submit the same GET fields so narrowing the window cannot change the period.
 function controles(x) {
   const p = x.periodo;
   const tipos = [["mes", "Por mes"], ["semana", "Por semana"], ["rango", "Rango de meses"]];
@@ -234,8 +246,13 @@ function bloqueResumen(x, banco) {
   // una predicción. Calla donde los datos no la sostienen (mes pasado, semana, rango, día 1–2).
   const proy = r.proyeccion;
   const escala = Math.max(1, r.total_centavos, r.promedio_centavos ?? 0, proy?.proyectado_centavos ?? 0);
-  const referencia = r.promedio_centavos != null ? `<span class="gas-raya" style="left:${Math.min(99, r.promedio_centavos / escala * 100).toFixed(2)}%"></span>` : "";
-  const lateral = proy ? `<div class="gas-lateral"><span class="gas-rot">A este ritmo · ${esc(textoDePeriodo(x))}</span><span class="gas-dato">${esc(pesosRedondos(proy.proyectado_centavos))}</span><span class="gas-pista" aria-hidden="true"><i style="width:${(r.total_centavos / escala * 100).toFixed(2)}%"></i>${referencia}</span><span class="gas-glosa">${referencia ? "La raya es tu promedio · " : ""}sólo repite lo que va (${proy.transcurridos} de ${proy.dias_mes} días)</span></div>` : "";
+  const avg = r.promedio_centavos;
+  const observed = r.n > 0 || !r.parcial;
+  const comparison = observed && (avg != null || proy) ? ruler({ value: 100 * r.total_centavos / escala,
+    here: `llevas ${pesosRedondos(r.total_centavos)}`, marks: avg == null ? [] : [{ at: 100 * avg / escala, text: `tu promedio ${pesosRedondos(avg)}` }],
+    label: `Llevas ${pesosRedondos(r.total_centavos)}${avg == null ? "; sin promedio" : `; tu promedio es ${pesosRedondos(avg)}`}` }) : "";
+  const lateral = comparison ? `<div class="gas-lateral">${proy ? `<div class="gas-pace"><b>A este ritmo terminarías el mes en</b> <strong>${esc(pesosRedondos(proy.proyectado_centavos))}</strong></div>` : ""}${comparison}`
+    + (proy ? `<p class="gas-glosa">Sólo repite lo que va (${proy.transcurridos} de ${proy.dias_mes} días).</p>` : "") + `</div>` : "";
   const costo = banco?.ok && banco.n_meses_medidos > 0
     ? indicador("Lo que le pagas al banco", esc(pesosRedondos(banco.promedio_centavos)), `al mes · intereses, IVA y comisiones (${esc(cuantos(banco.n_meses_medidos, "mes medido", "meses medidos"))})`)
     : indicador("Lo que le pagas al banco", "⊘ Sin dato", "Faltan estados de cuenta para medirlo");
@@ -254,15 +271,17 @@ function bloqueCategorias(x) {
   const max = Math.max(1, ...x.categorias.flatMap((c) => [c.total_centavos, c.promedio_centavos ?? 0]));
   const filas = x.categorias.map((c) => {
     const sc = c.cubeta === "sin-categoria";
-    const dif = c.diferencia_centavos == null ? "sin promedio" : PALABRA[c.direccion];
+    const delta = c.diferencia_centavos;
+    const magnitude = Math.abs(delta) < 50 ? "menos de $1" : pesosRedondos(Math.abs(delta));
+    const dif = delta == null ? "sin promedio" : c.direccion === "igual" ? PALABRA.igual : `${magnitude} ${PALABRA[c.direccion]}`;
     return `<li class="gas-categoria"><span class="gas-cat-nombre"><a href="${esc(consultaDe(x, { cat: c.categoria }))}#gas-detalle"${x.filtros.categoria === c.categoria ? ' aria-current="true"' : ""} title="ver sus comercios y movimientos">${esc(nombreDeCategoria(c.categoria))}</a><small>${esc(sc ? "no se sabe en qué se fue" : NOMBRE_DE_CUBETA[c.cubeta])}</small></span>
-      <span class="gas-pista" aria-hidden="true"><i style="width:${((c.total_centavos / max) * 100).toFixed(2)}%;background:${colorDeCubeta(c.cubeta)}"></i>${c.promedio_centavos != null ? `<span class="gas-raya" style="left:${Math.min(99, c.promedio_centavos / max * 100).toFixed(2)}%"></span>` : ""}</span>
-      <span class="gas-cat-valor">${esc(pesosRedondos(c.total_centavos))}<small>${esc(dif)}</small></span></li>`;
+      <span class="gas-pista" aria-hidden="true"><i style="width:${((c.total_centavos / max) * 100).toFixed(2)}%;background:${colorDeCubeta(c.cubeta)}"></i>${c.promedio_centavos != null ? `<span class="gas-raya" style="left:${(c.promedio_centavos / max * 100).toFixed(2)}%"></span>` : ""}</span>
+      <span class="gas-cat-valor">${esc(pesosRedondos(c.total_centavos))}</span><small class="gas-difference">${esc(dif)}</small></li>`;
   }).join("");
   const cubetas = [...new Set(x.categorias.map((c) => c.cubeta))];
   const leyenda = `<div class="gas-clave">${cubetas.map((c) => `<span><i style="background:${colorDeCubeta(c)}"></i>${esc(NOMBRE_DE_CUBETA[c])}</span>`).join("")}<span><i class="gas-clave-raya"></i>tu promedio</span></div>`;
-  return panelDe("categorias", "Por categoría", `${textoDePeriodo(x)} · contra tu promedio`,
-    filas ? `<ul class="gas-categorias">${filas}</ul>${leyenda}${apunte("Toca una para ver sus comercios y movimientos abajo.")}${deDonde(apunte("Ordenadas de mayor a menor; la palabra compara contra tu promedio del mismo periodo, sin semáforo. Todas las barras y las rayas de promedio usan una escala común. Sin promedio, no hay raya. Lo sin categoría cuenta como gasto y nunca se reparte."))}`
+  return panelDe("categorias", "En qué se fue", `Por categoría · ${textoDePeriodo(x)}`,
+    filas ? `${leyenda}<ul class="gas-categorias">${filas}</ul>${apunte("Toca una para ver sus comercios y movimientos abajo.")}${deDonde(apunte("Ordenadas de mayor a menor; la palabra compara contra tu promedio del mismo periodo, sin semáforo. Todas las barras y las rayas de promedio usan una escala común. Sin promedio, no hay raya. Lo sin categoría cuenta como gasto y nunca se reparte."))}`
       : `<p class="gas-aun"><b>⊘ Sin gasto</b> con esos filtros.</p>`);
 }
 
@@ -561,8 +580,8 @@ export function paginaGasto(e) {
   const x = g.explorar;
   const ctl = x?.ok ? controles(x) : { selector: "", filtros: "" };
   const explorar = x?.ok
-    ? `<div class="gas-arriba">${ctl.filtros}${bandaConfianza(x)}${franja("gas-periodo", "Este periodo", "lo que llevas, a dónde va y a qué ritmo", bloqueResumen(x, g.banco))}`
-      + franja("gas-enque", "En qué se fue", "por categoría y semana a semana", `<div class="k-par">${bloqueCategorias(x)}${bloqueMatriz(x)}</div>${bloqueDetalle(x)}`) + `</div>`
+    ? `<div class="gas-arriba"><div class="gas-toolbar">${ctl.selector}${ctl.filtros}</div>${bandaConfianza(x)}${bloqueResumen(x, g.banco)}`
+      + `${bloqueCategorias(x)}<div class="k-par">${bloqueMatriz(x)}${bloqueDetalle(x)}</div></div>`
       + `<div class="gas-abajo">${franja("gas-como", "Cómo vas", "mes a mes, por día y por banco", `<div class="k-par"><div class="gas-columna">${bloqueTendencia(x)}${bloqueAlertas(x)}</div><div class="gas-columna">${bloqueCalor(x)}${bloqueBancos(x)}</div></div>`)}`
       + `${franja("gas-dicen", "Lo que tus datos dicen", "hábitos, con su evidencia", bloqueHabitos(x))}</div>`
     : `<p class="marca-hueco" data-bloque="explorar"><b class="clase">⊘ Todavía no.</b> ${esc(e.glosas[x?.motivo] ?? x?.motivo ?? "")}</p>`;
@@ -571,8 +590,7 @@ export function paginaGasto(e) {
     titulo: "finco · tu gasto",
     encabezado: "Tu gasto",
     ceja: `${x?.ok ? `${textoDePeriodo(x)} · ` : ""}sólo lectura`,
-    lado: ctl.selector,
-    debajo: `<a class="k-volver" href="${RUTAS.ordenarCompras}">Ordenar compras →</a>`,
+    lado: `<a class="k-volver" href="${RUTAS.ordenarCompras}">Ordenar compras →</a>`,
     cuerpo: explorar
       + `<div class="gas-abajo">${franja("gas-mover", "Lo que puedes mover", "recortes y lo que le pagas al banco", `<div class="k-par">${bloqueRecortable(g, e.glosas)}${bloqueBanco(g, e.glosas)}</div>`)}`
       + franja("gas-fuga", "Fugas", "lo que se cobra solo y lo que no reconoces", bloqueFugas(g, e.glosas))
