@@ -9,13 +9,14 @@ const CODIGO_DEL_QR = /^[A-Za-z0-9-]{1,32}$/;
 export function paginaEntradaHogar(motivo = null, codigo = null) {
   const puesto = typeof codigo === "string" && CODIGO_DEL_QR.test(codigo) ? ` value="${esc(codigo)}"` : "";
   return pagina({ titulo: "Entrar al hogar", encabezado: "Entrar al hogar", sinCabeza: true,
-    css: "#codigo{min-height:44px;box-sizing:border-box;width:100%;max-width:32ch;font:inherit;padding:8px;color:var(--tinta);background:var(--caja);border:1px solid var(--t-linea-fuerte);border-radius:8px}",
+    css: `#codigo{min-height:44px;box-sizing:border-box;width:100%;max-width:32ch;font:inherit;font-size:16px;padding:8px;color:var(--tinta);background:var(--caja);border:1px solid var(--t-linea-fuerte);border-radius:8px}
+#codigo+button{width:100%;margin:var(--sp-2) 0 var(--sp-3)}`,
     cuerpo: panel("Vincula este dispositivo", "El código se abre en la Mac", `${motivo ? `<p role="alert">No se pudo entrar (${esc(motivo)}).</p>` : ""}
 <p>Pide el código en la Mac, o escanea el código QR que allí se muestra. Vale una sola vez, durante dos minutos, para este dispositivo.</p>
 <form method="post" action="/entrar">
 <label for="codigo">Código para vincular</label>
 <input id="codigo" name="codigo" type="password" autocomplete="one-time-code" required maxlength="32"${puesto}>
-<button type="submit">Entrar</button>
+<button class="k-boton is-filled" type="submit">Entrar</button>
 </form>`) });
 }
 

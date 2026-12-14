@@ -8,6 +8,7 @@ import { notaProvisional } from "./pagos-pantalla.mjs";
 import { renderPaginaCobertura } from "./cobertura-pagina.mjs";
 import { svgLineas } from "./graficas.mjs";
 import { paginaAplicar } from "./app-local/pantallas/aplicar.mjs";
+import { paginaEntradaHogar } from "./hogar-pantalla.mjs";
 
 function luminance(hex) {
   const [r, g, b] = hex.slice(1).match(/../g).map((channel) => {
@@ -90,6 +91,13 @@ test("FC-086: applying changes highlights only the action available at this stag
     const page = paginaAplicar({ aplicado, simulacion });
     const actions = [...page.matchAll(/<button class="k-boton is-filled" type="submit">([^<]+)<\/button>/g)];
     assert.deepEqual(actions.map((m) => m[1]), [label]);
+  }
+});
+
+test("FC-086: household entry highlights the code submission on the first attempt and on retry", () => {
+  for (const page of [paginaEntradaHogar(), paginaEntradaHogar("sin-sesion")]) {
+    const buttons = [...page.matchAll(/<button\b([^>]*)>([^<]+)<\/button>/g)];
+    assert.deepEqual(buttons.filter(([, attrs]) => /\bis-filled\b/.test(attrs)).map((m) => m[2]), ["Entrar"]);
   }
 });
 
