@@ -7,6 +7,7 @@
 // `§frontera-R5` y las PROPUESTAS de la entrevista (`<bitácora>/propuestas/`, sólo
 // `proponer-cambio`). El ledger NO lo escribe nunca: lo abre en sólo lectura. El orden es la
 // regla: las propuestas se escriben sólo si el sobre pasó la compuerta, se ANOTA y DESPUÉS sale.
+// For a local launch, the temporary audit receipt mirrors only the tool name and outcome.
 // Si la línea no se pudo escribir, el sobre no sale (y las propuestas de esa llamada se borran).
 // Si el mes ya llegó al tope (`TOPE_SOBRES_POR_MES`), la herramienta ni corre: sale una negativa
 // nombrada, sin datos.
@@ -16,7 +17,7 @@ import { HERRAMIENTAS } from "./lib/asesor/herramientas.mjs";
 import { filtrarSalida } from "./lib/asesor/compuerta.mjs";
 import { leerModeloAsesor } from "./lib/asesor/disco.mjs";
 import { decidirSalida, huellaDeSobre, lineaDeBitacora, marcaDeTiempo, TOPE_MAX_POR_CORRIDA } from "./lib/asesor/bitacora.mjs";
-import { abrirBitacora, DIR_BITACORA_DEFAULT } from "./lib/asesor/bitacora-disco.mjs";
+import { abrirBitacora, DIR_BITACORA_DEFAULT, runLog } from "./lib/asesor/bitacora-disco.mjs";
 import { BLOQUES, CATALOGO_TEXTOS, MAX_POR_BLOQUE, PREGUNTAS_DEL_CATALOGO } from "./lib/asesor/cuestionario.mjs";
 import { abrirPropuestas } from "./lib/asesor/propuestas-disco.mjs";
 import { MAX_RESPUESTAS_POR_LOTE, ORIGENES_DE_PROPUESTA, ORIGEN_POR_OMISION, propuestaIntacta } from "./lib/asesor/propuestas.mjs";
@@ -72,6 +73,7 @@ function argumentos(argv) {
     const k = argv[i], v = argv[i + 1];
     if (k === "--db" && v) out.dbPath = v;
     else if (k === "--hoy" && /^\d{4}-\d{2}-\d{2}$/.test(v ?? "")) out.hoy = v;
+    else if (k === "--run" && /^finco-cfo-[a-zA-Z0-9]{6}$/.test(v ?? "")) out.run = v;
     else if (k === "--bitacora" && v) out.bitacora = v;
     else if (k === "--tope-corrida" && /^[1-9]$/.test(v ?? "") && Number(v) <= TOPE_MAX_POR_CORRIDA) out.topeCorrida = Number(v);
     else if (k === "--origen" && ORIGENES_DE_PROPUESTA.includes(v)) out.origen = v;
@@ -82,6 +84,7 @@ function argumentos(argv) {
 }
 
 const config = argumentos(process.argv.slice(2));
+const receipt = config.run ? runLog(config.run) : null;
 // Una corrida sin pregunta tecleada (`--origen junta`) no puede dejar una propuesta: nadie contestó nada. Se quita de la
 // lista y se niega aunque el modelo la nombre; la lista de `--allowedTools` de claude no basta, porque es del que llama.
 const SIN_PROPONER = config.origen === "junta";
@@ -111,7 +114,9 @@ let emitidosEnLaCorrida = 0;
 /** Anota y devuelve si quedó escrita. Una línea que no se escribe no deja salir el sobre. */
 function anotar(campos) {
   try {
-    bitacora.anotar(lineaDeBitacora({ ahora: new Date(), ...campos }));
+    const line = lineaDeBitacora({ ahora: new Date(), ...campos });
+    bitacora.anotar(line);
+    receipt?.append(line);
     return true;
   } catch {
     return false;

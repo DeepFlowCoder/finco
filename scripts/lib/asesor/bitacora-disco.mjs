@@ -17,9 +17,10 @@
 // estructura, y se dice.
 
 import {
-  closeSync, constants, fsyncSync, mkdirSync, openSync, readFileSync, writeSync,
+  closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, writeSync,
 } from "node:fs";
 import { randomBytes } from "node:crypto";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { permisoDeLibro, RAIZ_DEL_ARBOL } from "../confinamiento.mjs";
 import { parsearBitacora, validarLinea } from "./bitacora.mjs";
@@ -109,4 +110,25 @@ export function leerBitacora({ dir = DIR_BITACORA_DEFAULT } = {}) {
   const texto = leerSinSeguirEnlace(join(real, ARCHIVO));
   if (texto === null) return { existe: false };
   return { existe: true, ...parsearBitacora(texto) };
+}
+
+// The shared audit decides the monthly cap. Only this private, short-lived receipt identifies
+// which of those calls belong to one Claude Code invocation rather than a concurrent desktop client.
+export function runLog(run, create = false) {
+  if (!/^finco-cfo-[a-zA-Z0-9]{6}$/.test(run)) throw new Error("invalid-run-directory");
+  const directory = join(tmpdir(), run);
+  if (!lstatSync(directory).isDirectory()) throw new Error("invalid-run-directory");
+  const file = join(directory, "lookups");
+  if (create) closeSync(openSync(file, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600));
+  return {
+    read() {
+      const text = leerSinSeguirEnlace(file);
+      if (text === null) throw new Error("run-receipt-missing");
+      return text.trimEnd().split("\n").filter(Boolean).map(line => JSON.parse(line));
+    },
+    append({ herramienta, resultado }) {
+      const fd = openSync(file, O_WRONLY | O_APPEND | O_NOFOLLOW);
+      try { writeSync(fd, `${JSON.stringify({ herramienta, resultado })}\n`); } finally { closeSync(fd); }
+    },
+  };
 }

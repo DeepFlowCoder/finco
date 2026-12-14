@@ -1046,18 +1046,20 @@ function despacharAppLocal(req, res, ruta, consulta, sesion) {
  * recepción de PDF (`{tipo, cuerpo, excedido}`); su contenido jamás llega a la terminal.
  */
 function entregarAppLocal(res, metodo, ruta, consulta, cuerpo, archivos, sesion) {
+  const visit = SESIONES.get(sesion);
+  if (!visit) return rechazarEnLaPuerta(res, metodo, ruta, "sin-sesion");
   // «¿QUIÉN ERES?» (recibo 0396), ANTES de leer el libro: la lista se relee en cada petición y la
   // persona sale de la SESIÓN, jamás del formulario del acto. Ilegible ⇒ `null` (sólo el capitán).
   let personas;
   try { personas = leerPersonas(DIR_PERSONAS_MAC); } catch { personas = null; }
   const elecciones = eleccionesDeLaMac(personas);
-  const q = juzgarQuienMac({ metodo, ruta, consulta, cuerpo, elegida: SESIONES.get(sesion)?.person ?? null }, elecciones);
+  const q = juzgarQuienMac({ metodo, ruta, consulta, cuerpo, elegida: visit.person }, elecciones);
   if (q.accion === "preguntar") {
     console.log(`  · ${metodo} ${ruta} → 200 (¿quién eres?)`);
     return responder(res, 200, paginaQuienEres({ elecciones, destino: q.destino, motivo: q.aviso }), "text/html; charset=utf-8", CABECERAS_APP_LOCAL);
   }
   if (q.accion === "elegir" || q.accion === "redirigir") {
-    if (q.accion === "elegir" && SESIONES.get(sesion).person !== q.persona.persona) SESIONES.set(sesion, { person: q.persona.persona, cfo: {} });
+    if (q.accion === "elegir" && visit.person !== q.persona.persona) SESIONES.set(sesion, { person: q.persona.persona, cfo: {} });
     // A la terminal, el MOTIVO: jamás el nombre de quien eligió.
     console.log(`  · ${metodo} ${ruta} → 303 (${q.accion === "elegir" ? "persona elegida" : "falta elegir"})`);
     return responder(res, 303, "", "text/html; charset=utf-8", { ...CABECERAS_APP_LOCAL, location: q.location });
@@ -1074,7 +1076,7 @@ function entregarAppLocal(res, metodo, ruta, consulta, cuerpo, archivos, sesion)
   try {
     r = manejarAppLocal({
       metodo, ruta, consulta, cuerpo, archivos,
-      ctx: { rutas: RUTAS_APP_LOCAL, cfoVisit: SESIONES.get(sesion).cfo, bitacora: args.bitacora, raiz: RAIZ_COBERTURA_APP, adelanto: ADELANTO_APP, apagar: (motivo) => apagar(motivo, 0), agentes: { via: "app-local" }, disco: {},
+      ctx: { rutas: RUTAS_APP_LOCAL, cfoVisit: visit.cfo, bitacora: args.bitacora, raiz: RAIZ_COBERTURA_APP, adelanto: ADELANTO_APP, apagar: (motivo) => apagar(motivo, 0), agentes: { via: "app-local" }, disco: {},
         ...(persona ? { quien: quienDeLaMac(persona), persona: { persona: persona.persona, nombre: persona.nombre, rol: persona.rol } } : {}) },
     });
   } catch (e) {

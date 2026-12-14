@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // cfo-junta — la junta semanal del CFO, hecha solo (SPEC-finanzas§asesor-A9, FC-Entry 080).
-//   correr    una junta: lanza `claude` por el MISMO camino de «Tu semana» y guarda SÓLO la última en data/asesor/
+//   correr    run a meeting with the same launcher as «Tu CFO»; keep only the latest in data/asesor/
 //   estado    la última junta guardada: fecha, si salió y sobres; nunca el texto
 // Lo instala y quita el capitán con `sh ops/cfo-junta.sh`. Salida LEAK-SAFE: conteos y motivos en kebab.
 import { execFileSync } from 'node:child_process';

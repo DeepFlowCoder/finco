@@ -63,19 +63,21 @@ function meetingButtons() {
     <button type="submit" name="junta" value="${JUNTA_COMPLETA}" formnovalidate>Junta completa (hasta ${META_SOBRES_DE_LA_JUNTA} sobres)</button>${steps.join('')}</details>`;
 }
 
-function composer(c, preview) {
-  const meeting = preview || c?.sobreLaJunta;
+function composer(c, reference, binding) {
+  const meeting = reference || c?.sobreLaJunta;
   const chips = SUGGESTIONS.map(q => `<button type="submit" name="suggestion" value="${esc(q)}" formnovalidate>${esc(q)}</button>`);
+  const context = binding + (reference ? oculto('followMeeting', reference) : '');
   return `<div class="cf-form"><form method="post" action="${RUTAS.semanaPreguntar}">
-    ${preview ? oculto('followMeeting', '1') : ''}${c?.hilo ? oculto('hilo', c.hilo) : ''}
-    <div class="cf-chips">${chips.join('')}</div><div class="cf-compose">
+    ${context}<div class="cf-chips">${chips.join('')}</div></form>
+    <form method="post" action="${RUTAS.semanaPreguntar}">${context}<div class="cf-compose">
     <label for="cf-input">${meeting ? 'Tu pregunta sobre la junta' : 'Tu pregunta'}</label>
     <input id="cf-input" type="text" name="pregunta" maxlength="${MAX_PREGUNTA}" required autocomplete="off" placeholder="Pregúntale a tu CFO"${meeting ? ' autofocus' : ''}>
-    <button class="k-boton is-filled" type="submit">Preguntar</button></div>${meetingButtons()}</form></div>`;
+    <button class="k-boton is-filled" type="submit">Preguntar</button></div></form>
+    <form method="post" action="${RUTAS.semanaPreguntar}">${binding}${meetingButtons()}</form></div>`;
 }
 
-function controls(model, c) {
-  const reset = c?.hilo ? `<form method="post" action="${RUTAS.semanaPreguntar}">${oculto('nuevo', '1')}<button type="submit">Nueva conversación</button></form>` : '';
+function controls(model, c, binding) {
+  const reset = c?.hilo ? `<form method="post" action="${RUTAS.semanaPreguntar}">${binding}${oculto('nuevo', '1')}<button type="submit">Nueva conversación</button></form>` : '';
   const choices = CFO_MODELS.map(m => `<option value="${m}"${m === model ? ' selected' : ''}>${MODEL_LABELS[m]}</option>`);
   return `<div class="cf-tools"><details><summary>Modelo: ${esc(MODEL_LABELS[model] ?? 'elige uno')}</summary>
     <form method="post" action="${RUTAS.cfoModel}"><div class="cf-pick"><label for="cf-model">Para el chat y la junta</label>
@@ -83,9 +85,10 @@ function controls(model, c) {
 }
 
 function proposalCards(proposals) {
-  if (proposals === null) return '<p>Las propuestas no se pudieron leer.</p>';
-  return proposals.map(p => `<aside class="cf-card"><strong>Propuesta para revisar</strong><p>${esc(p.pregunta)} · ${esc(p.respuesta)}</p>
-    <a href="${RUTAS.asesorPropuestas}#proposal-${esc(p.id)}">Revisar la propuesta →</a></aside>`).join('');
+  if (proposals === null) return `<p>Las propuestas no se pudieron leer. <a href="${RUTAS.asesorPropuestas}">Revisar propuestas</a></p>`;
+  return proposals.map(p => `<aside class="cf-card"><strong>${p.unreadable ? 'No se pudo leer esta propuesta' : 'Propuesta para revisar'}</strong>
+    ${p.unreadable ? '' : `<p>${esc(p.pregunta)} · ${esc(p.respuesta)}</p>`}
+    <form method="post" action="${RUTAS.asesorPropuestas}">${oculto('propuesta', p.id)}<button type="submit">Revisar la propuesta →</button></form></aside>`).join('');
 }
 
 function waiting(question, progress) {
@@ -94,15 +97,16 @@ function waiting(question, progress) {
     <p>La respuesta aparecerá aquí. <a href="${RUTAS.cfo}">Ver avance</a></p>`;
 }
 
-export function cfoPage({ conversation: c, proposals, busy, pendingQuestion, progress, preview, count, model, notice, warning }) {
+export function cfoPage({ conversation: c, proposals, busy, pendingQuestion, progress, reference, threadId, revision, count, model, notice, warning }) {
+  const binding = oculto('revision', revision) + (threadId ? oculto('hilo', threadId) : '');
   const working = progress.length ? `Consulta ${LOOKUPS[progress.at(-1)] ?? 'los datos de la pregunta'}` : 'Preparando la consulta';
   const current = busy ? working : c?.ok ? 'Listo' : 'En reposo';
   const monthly = count === null ? 'No se pudo leer el conteo de sobres.' : `Este mes: <b>${count} de ${TOPE_SOBRES_POR_MES}</b> sobres.`;
   const content = `<section class="cf-chat ${busy ? 'cf-busy' : !c?.vueltas?.length ? 'cf-empty' : ''}">
-    ${busy ? '' : controls(model, c)}<header class="cf-stage">${ripples()}<h1>Tu CFO</h1>
+    ${busy ? '' : controls(model, c, binding)}<header class="cf-stage">${ripples()}<h1>Tu CFO</h1>
     <p role="status"><span class="cf-default">${esc(current)}</span><span class="cf-listening">Te escucha</span></p></header>
     ${notice ? `<p role="status">${esc(notice)}</p>` : ''}${warning ? `<p role="alert">${refusal(warning)}</p>` : ''}${thread(c)}
-    ${busy ? waiting(pendingQuestion, progress) : proposalCards(proposals) + composer(c, preview)}
+    ${busy ? waiting(pendingQuestion, progress) : proposalCards(proposals) + composer(c, reference, binding)}
     <p class="cf-foot">Tu pregunta, el hilo y los sobres con totales salen a Anthropic mediante Claude Code. Lo que escribes sale tal como lo escribes; antes de salir, finco frena la pregunta si reconoce un posible dato sensible, por ejemplo un número de cuenta o de tarjeta, un correo o una ruta de tu carpeta. No se envían movimientos ni archivos.</p>${condicionesHtml(esc, 'cf-foot')}
     <p class="cf-foot">${monthly} La conversación sólo vive en memoria: ${MAX_VUELTAS} vueltas y ${VIDA_SIN_USO_MS / 60000} minutos sin uso.</p></section>`;
   return pagina({ titulo: 'finco · Tu CFO', encabezado: 'Tu CFO', actual: 'cfo', cabecera: '', css, cuerpo: content, refrescar: busy ? 2 : null });

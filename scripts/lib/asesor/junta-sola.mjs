@@ -1,6 +1,4 @@
-// La junta que el CFO hace solo cada lunes (`SPEC-finanzas§asesor-A9`, FC-Entry 080). La corre
-// `scripts/cfo-junta.mjs` desde launchd. No produce sobres ni abre el libro: pide la misma junta completa
-// que el botón de «Tu semana» a `consultarAlCFO`, con el tope por corrida, y guarda lo que volvió.
+// The scheduled meeting uses the same launcher as «Tu CFO», with a per-run cap (FC-Entry 080).
 
 import { hoyLocal } from "../fecha-local.mjs";
 import { decidirSalida, TOPE_SOBRES_POR_MES } from "./bitacora.mjs";
@@ -10,10 +8,7 @@ import { guardarJunta, registroDeJunta } from "./junta-guardada.mjs";
 import { META_SOBRES_DE_LA_JUNTA } from "./junta.mjs";
 import { huellaDelMapa, mapaDelLibro } from "./nombres-en-pantalla.mjs";
 
-/**
- * El tiempo de una junta de launchd. Medido con el `claude` real y `ProcessType` Background (que lo estrangula):
- * una junta tardó 100 s y otra pasó de los 180 s de una consulta de «Tu semana» sin llamar una sola herramienta.
- */
+// Background scheduling can delay the first lookup beyond the interactive chat timeout.
 export const TIEMPO_DE_LA_JUNTA_MS = 3 * TIEMPO_MAX_MS;
 
 /**

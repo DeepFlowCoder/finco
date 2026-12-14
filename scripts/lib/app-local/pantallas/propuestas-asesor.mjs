@@ -20,7 +20,7 @@ function tarjeta(p, s) {
 <form method="post" action="${RUTAS.asesorPropuestasAplicar}">${oculto("propuesta", p.id)}${oculto("token", s.token)}${Object.entries(s.cifras).map(([k, v]) => oculto(`cifra.${k}`, v)).join("")}
 <div class="botones"><button class="k-boton is-filled" type="submit">sí, aplicar esta propuesta</button></div></form>`
     : bloqueHueco({ clase: s.motivo, glosa: s.glosa })) : formularioDe(p);
-  return `<section class="caja" id="proposal-${esc(p.id)}"><h2>${esc(p.id)} · ${esc(p.estado)}</h2>
+  return `<section class="caja"><h2>${esc(p.id)} · ${esc(p.estado)}</h2>
 <p>${esc(p.pregunta)}</p><p><b>Tu respuesta:</b> ${esc(p.respuesta)}</p>
 <p class="meta">sobre: ${esc(p.entidad ?? "el hogar")}${p.etiqueta ? ` · ${esc(p.etiqueta)}` : ""}${p.seudonimo ? ` · ${esc(p.seudonimo)} en el chat` : ""}<br>fuente: ${esc(p.fuente)} · nació ${esc(p.creado_en)}</p>
 ${Object.keys(p.campos).length ? `<ul>${lista(p.campos)}</ul>` : ""}

@@ -17,13 +17,12 @@ button and the scheduler use `pedidoDeJunta` so the transmitter enforces the adv
 New tools must list their keys and receive separate approval (§frontera-R0). → receipt 0455 (private archive).
 **«Tu CFO» launches the existing client** (FC-Entries 078, 088). `asesor/consulta-cfo.mjs` runs the person's
 unmodified `claude -p` with a single MCP transmitter, no built-in tools and no session persistence. Both chat
-and weekly meeting read the same local model preference. An unset preference adds no model flag. Lookups
-and the envelope count come from the audit log, not the answer. See `asesor/consulta-cfo.test.mjs`.
+and weekly meeting read the same local model preference. An unset preference adds no model flag. The shared audit counts all monthly envelopes. The transient receipt contains only this run’s audited tool names and outcomes; concurrent desktop calls do not appear in the chat. See `asesor/consulta-cfo.test.mjs`.
 
 **The thread belongs to the visit** (FC-Entry 079). `asesor/hilo-cfo.mjs` keeps at most six turns in memory;
 real debt names replace pseudonyms only on screen, never in the next turn's input. «Tu semana» links to a
 preview of the saved meeting (FC-Entry 081); the first follow-up seeds the thread from the verified meeting
-on disk. Neither the link nor refreshing the preview starts Claude. See `acciones/cfo.mjs`.
+on disk only if it still matches the preview. Local display names remain as received. Neither the link nor refreshing the preview starts Claude. See `acciones/cfo.mjs`.
 
 ## La ingesta de DOCUMENTOS (`SPEC-finanzas§documentos`)
 Pólizas y contratos entran por un CARRIL que REUSA el motor (bandeja + huella, `extraerPaginas`, anclas,
@@ -103,4 +102,4 @@ El CAT NO es la tasa (compuesto, publicado por el emisor, no se recalcula). SON 
 (`ACOMPANANTE_DE_CAMPO`). El LECTOR sigue abierto (falta `columna-bajo-encabezado`). →
 recibo 0143 (archivo privado), `0178`; `SPEC-finanzas§CAT`.
 
-**La junta sola de los lunes (FC-Entry 080):** un tercer lanzador de `claude` sobre la misma bitácora, `scripts/cfo-junta.mjs` (agente `sh ops/cfo-junta.sh`). Su corrida lleva `--tope-corrida 8` al servidor del asesor (sólo achica; la novena llamada se niega con `tope-de-la-corrida`), toma `consulta.lock` junto a la bitácora (compartido con «Tu semana») y guarda sólo la última junta en `data/asesor/junta.json`, en seudónimos. La bitácora no la lleva.
+**Monday meeting (FC-Entry 080):** `scripts/cfo-junta.mjs` shares the launcher and `consulta.lock` with «Tu CFO». The advisor server enforces `--tope-corrida 8` and rejects the ninth call with `tope-de-la-corrida`. Only the last meeting survives in `data/asesor/junta.json`, with pseudonyms; the audit never stores the meeting text.

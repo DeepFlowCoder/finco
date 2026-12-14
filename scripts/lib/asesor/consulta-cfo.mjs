@@ -1,14 +1,12 @@
 // Chat and weekly meetings use the same Claude Code launcher and sole advisor transmitter (FC-Entries 078, 088).
-//
-// Este archivo NO produce sobres: no importa las herramientas ni la compuerta, y la bitácora sólo la
-// LEE. El único transmisor sigue siendo `scripts/asesor-mcp.mjs` (§asesor-A5); aquí se decide si se
-// lanza el programa y se cuenta, de las líneas NUEVAS de la bitácora, lo que se gastó.
+// The launcher reads only audited lookup metadata. Desktop uses the same monthly budget but its
+// tool calls do not belong in this invocation's receipt.
 
 import { CFO_MODELS, readCfoModel } from './cfo-model.mjs';
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hasSensitive } from "../finance-recognizers.mjs";
 import { hoyLocal } from "../fecha-local.mjs";
@@ -61,9 +59,9 @@ const INSTRUCCIONES = [
  * PURA: los argumentos de `claude`. Cada bandera de aislamiento la cuida `consulta-cfo.test.mjs`.
  * `--system-prompt` reemplaza el de claude, que es el que sabe la fecha: el mes en curso se escribe aquí, para toda consulta.
  */
-export function argumentosDeClaude({ node = process.execPath, db, bitacora, hoy, sistema = INSTRUCCIONES, topeCorrida = null, origen = "semana", herramientas = null, model = "default" }) {
+export function argumentosDeClaude({ node = process.execPath, db, bitacora, hoy, sistema = INSTRUCCIONES, topeCorrida = null, origen = "semana", herramientas = null, model = "default", run = null }) {
   if (!CFO_MODELS.includes(model)) throw new Error("invalid-cfo-model");
-  const servidor = ["--db", db, "--bitacora", bitacora, "--origen", origen, ...(hoy ? ["--hoy", hoy] : []), ...(topeCorrida ? ["--tope-corrida", String(topeCorrida)] : [])];
+  const servidor = ["--db", db, "--bitacora", bitacora, "--origen", origen, ...(run ? ["--run", run] : []), ...(hoy ? ["--hoy", hoy] : []), ...(topeCorrida ? ["--tope-corrida", String(topeCorrida)] : [])];
   const mcp = { mcpServers: { [NOMBRE_DEL_SERVIDOR_CFO]: { command: node, args: [SERVIDOR, ...servidor] } } };
   const prompt = hoy ? `${sistema}\nEl mes en curso es ${hoy.slice(0, 7)} (AAAA-MM).` : sistema;
   return [
@@ -149,10 +147,22 @@ function correr(claude, args, { entrada, cwd, env, tiempoMs }) {
     let fin = false;
     const cerrar = (r) => { if (!fin) { fin = true; clearTimeout(reloj); resolver(r); } };
     const reloj = setTimeout(() => { hijo.kill("SIGKILL"); cerrar({ error: "tiempo-agotado" }); }, tiempoMs);
-    hijo.stdout.on("data", (d) => { salida += d; if (salida.length > MAX_SALIDA) { hijo.kill("SIGKILL"); cerrar({ error: "claude-fallo" }); } });
-    hijo.stderr.resume();
+    hijo.stdout.on("data", (d) => { if (fin) return; salida += d; if (salida.length > MAX_SALIDA) { hijo.kill("SIGKILL"); cerrar({ error: "claude-fallo" }); } });
+    // Only a known local sign-in diagnostic is user-facing. Never print the program's raw output.
+    let diagnostic = "";
+    hijo.stderr.on("data", chunk => { diagnostic = (diagnostic + chunk).slice(-2048); });
     hijo.once("error", (e) => cerrar({ error: e.code === "ENOENT" ? "claude-no-encontrado" : "claude-fallo" }));
-    hijo.once("close", (codigo) => cerrar(codigo === 0 ? { salida } : { error: "claude-fallo", salida }));
+    hijo.once("close", code => {
+      let message = diagnostic || (code !== 0 ? salida.slice(-2048) : "");
+      let errorResult = false;
+      try {
+        const result = JSON.parse(salida);
+        errorResult = result?.is_error === true;
+        if (errorResult) message += `\n${result.result ?? ""}`;
+      } catch { /* A non-JSON failure can still carry the client diagnostic. */ }
+      const signedOut = (code !== 0 || errorResult) && /(?:^|\n)Not logged in(?:\s*[·.:\-]\s*Please run \/login)?[.\s]*$/im.test(message);
+      cerrar(signedOut ? { error: "claude-signed-out" } : code === 0 ? { salida } : { error: "claude-fallo" });
+    });
     hijo.stdin.on("error", () => {});
     hijo.stdin.end(entrada);
   });
@@ -163,7 +173,7 @@ function correr(claude, args, { entrada, cwd, env, tiempoMs }) {
  * @param {{pregunta:string, junta?:string|null, historial?:{pregunta:string,respuesta:string}[], db:string, bitacora?:string, hoy?:string, claude?:string, env?:object, ahora?:Date, tiempoMs?:number}} o
  * @returns {Promise<{ok:true, pregunta:string, respuesta:string, sobres:number, herramientas:string[], tope:boolean, limitReason?:string}|{ok:false, motivo:string, sobres?:number, herramientas?:string[]}>}
  */
-export async function consultarAlCFO({ pregunta, junta = null, historial = [], db, bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal(), claude = "claude", env = process.env, ahora = new Date(), tiempoMs = TIEMPO_MAX_MS }) {
+export async function consultarAlCFO({ pregunta, junta = null, historial = [], db, bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal(), claude = "claude", env = process.env, ahora = new Date(), tiempoMs = TIEMPO_MAX_MS, topeCorrida = null, onLookups = null }) {
   const pedido = junta ? pedidoDeJunta(junta) : null;
   const p = pedido ? { ok: true, pregunta: pedido.pregunta } : juzgarPregunta(pregunta);
   if (!p.ok) return p;
@@ -173,31 +183,32 @@ export async function consultarAlCFO({ pregunta, junta = null, historial = [], d
   // El candado de archivo cubre lo que `enCurso` no: la junta de los lunes corre en otro proceso (FC-Entry 080).
   const candado = tomarCandado(bitacora, { vidaMaxMs: tiempoMs + 60_000 });
   if (!candado.ok) { enCurso = false; return { ok: false, motivo: candado.motivo }; }
-  try { return await lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env: entornoDeClaude(env), ahora, tiempoMs }); } finally { candado.soltar(); enCurso = false; }
+  try { return await lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env: entornoDeClaude(env), ahora, tiempoMs, topeCorrida, onLookups }); } finally { candado.soltar(); enCurso = false; }
 }
 
 let enCurso = false;
 
-async function lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env, ahora, tiempoMs }) {
+async function lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env, ahora, tiempoMs, topeCorrida, onLookups }) {
   const antes = leerBitacora({ dir: bitacora });
   if (antes.existe && !antes.ok) return { ok: false, motivo: "bitacora-ilegible" };
   const model = readCfoModel(bitacora);
   if (model === null) return { ok: false, motivo: "invalid-cfo-model" };
   const previas = antes.existe ? antes.lineas : [];
   if (!decidirSalida(previas, ahora).permitido) return { ok: false, motivo: "tope-del-mes" };
-  // Una carpeta vacía y nueva: el programa no hereda ningún CLAUDE.md ni archivo del hogar.
+  // A fresh private directory keeps project instructions and household files out of the client context.
   const cwd = await mkdtemp(join(tmpdir(), "finco-cfo-"));
   try {
-    const r = await correr(claude, argumentosDeClaude({ db, bitacora, hoy, sistema: pedido?.sistema, topeCorrida: pedido?.topeCorrida, origen: pedido?.origen, herramientas: pedido?.herramientas, model }), { entrada: entradaDeLaConsulta(historial, p.pregunta), cwd, env, tiempoMs });
-    // Lo gastado se lee de la bitácora aun si el programa falló: un sobre que salió ya salió.
-    const despues = leerBitacora({ dir: bitacora });
-    const nuevas = despues.existe && despues.ok ? despues.lineas.slice(previas.length) : [];
-    const gasto = gastoDeLasLineas(nuevas);
+    const run = basename(cwd);
+    const receipt = runLog(run, true);
+    onLookups?.(receipt.read);
+    const r = await correr(claude, argumentosDeClaude({ db, bitacora, hoy, sistema: pedido?.sistema, topeCorrida: topeCorrida ?? pedido?.topeCorrida, origen: pedido?.origen, herramientas: pedido?.herramientas, model, run }), { entrada: entradaDeLaConsulta(historial, p.pregunta), cwd, env, tiempoMs });
+    const gasto = gastoDeLasLineas(receipt.read());
     if (r.error) return { ok: false, motivo: r.error, sobres: gasto.sobres, herramientas: gasto.herramientas };
     const respuesta = respuestaDeLaSalida(r.salida);
     if (!respuesta) return { ok: false, motivo: "sin-respuesta", sobres: gasto.sobres, herramientas: gasto.herramientas };
     return { ok: true, pregunta: p.pregunta, respuesta, ...gasto };
   } finally {
+    onLookups?.(null);
     await rm(cwd, { recursive: true, force: true });
   }
 }

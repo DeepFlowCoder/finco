@@ -26,6 +26,7 @@ export const CLASES_POR_RUTA = Object.freeze({
   [`GET ${RUTAS.propuestas}`]: "lectura",
   [`POST ${RUTAS.propuestasSimular}`]: "cotidiana", // reglas de categorización, no asesor
   [`POST ${RUTAS.propuestasGuardar}`]: "cotidiana",
+  [`POST ${RUTAS.asesorPropuestas}`]: "solo-mac",
   [`GET ${RUTAS.asesorPropuestas}`]: "lectura",
   [`POST ${RUTAS.asesorPropuestasSimular}`]: "solo-capitan",
   [`POST ${RUTAS.asesorPropuestasAplicar}`]: "solo-capitan",

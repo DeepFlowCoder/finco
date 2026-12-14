@@ -3,7 +3,8 @@ import { TOPE_SOBRES_POR_MES } from '../../asesor/bitacora.mjs';
 import { META_SOBRES_DE_LA_JUNTA } from '../../asesor/junta.mjs';
 
 export const REFUSALS = Object.freeze({
-  'visita-caducada': 'La visita terminó. Vuelve a abrir finco en la Mac.',
+  'stale-chat': 'La conversación cambió en otra página. Revisa el hilo actual antes de continuar.',
+  'claude-signed-out': 'Inicia sesión en Claude Code en tu Mac y vuelve a preguntar.',
   'model-not-saved': 'No se pudo guardar el modelo. Comprueba si la carpeta de finco permite escribir.',
   'invalid-cfo-model': 'Elige y guarda un modelo válido antes de volver a preguntar.',
   'pregunta-vacia': 'Escribe una pregunta.',

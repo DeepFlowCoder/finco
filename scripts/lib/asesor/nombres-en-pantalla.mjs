@@ -1,8 +1,5 @@
-// Los NOMBRES REALES de las deudas, sólo en la pantalla de la Mac (SCR-410: «la app pone los nombres
-// reales solo en pantalla»). El modelo ve «tarjeta A» y «préstamo 1»; al dibujar la respuesta de
-// «Tu semana» finco los cambia por la etiqueta del libro, con el MISMO mapa por posición que usa el
-// servidor (`mapaDeEtiquetas`). Corre DESPUÉS de la consulta y fuera de `consulta-cfo.mjs`: el
-// lanzador no lee etiquetas, y lo que aquí se escribe no vuelve a salir de la Mac.
+// Local debt names belong only on screen. The stored model history retains pseudonyms; the chat
+// freezes their display when each turn arrives, and the saved weekly meeting verifies its map first.
 
 import { huellaDeSobre } from "./bitacora.mjs";
 import { leerModeloAsesor } from "./disco.mjs";

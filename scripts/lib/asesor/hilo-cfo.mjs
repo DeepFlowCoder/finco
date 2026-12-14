@@ -1,9 +1,5 @@
-// El HILO de la conversación con el CFO en «Tu semana» (`SPEC-finanzas§asesor-A9`, FC-Entry 079).
-//
-// Vive SÓLO en la memoria del proceso de la app: un Map de id aleatorio de 128 bits → vueltas. Este
-// archivo no importa nada que toque el disco, y por eso cerrar la app (o reiniciarla) lo borra. Las
-// respuestas se guardan COMO LAS DIO EL MODELO, con seudónimos: los nombres reales se ponen al dibujar,
-// así que lo que sale de nuevo por stdin nunca los lleva.
+// The bounded thread is private to the process. Model history and the display frozen for each turn
+// are separate: local debt names must never go back to Claude (FC-Entries 079 and 088).
 
 import { randomBytes } from "node:crypto";
 
@@ -31,13 +27,14 @@ export function crearAlmacenDeHilos({ ahora = () => Date.now(), id = () => rando
   const purgar = () => { for (const [k, h] of hilos) if (ahora() - h.uso > VIDA_SIN_USO_MS) hilos.delete(k); };
   return {
     /** Las vueltas del hilo (copia) y lo toca; `null` si no existe, caducó o el id no es de 128 bits. */
-    leer(clave) {
+    leer(clave, { display = false } = {}) {
       purgar();
       const h = esIdDeHilo(clave) ? hilos.get(clave) : null;
       if (!h) return null;
       h.uso = ahora();
       hilos.delete(clave); hilos.set(clave, h);
-      return h.vueltas.map((v) => ({ ...v }));
+      return h.vueltas.map(({ screenAnswer, ...turn }) => display && screenAnswer !== undefined
+        ? { ...turn, respuesta: screenAnswer } : turn);
     },
     /** Abre un hilo vacío con id nuevo. */
     abrir() {
@@ -48,10 +45,10 @@ export function crearAlmacenDeHilos({ ahora = () => Date.now(), id = () => rando
       return clave;
     },
     /** `junta` (su fecha) marca la vuelta que vino de la junta guardada (FC-Entry 081): sólo la pantalla la lee; no sale por stdin. */
-    agregar(clave, vuelta) {
+    agregar(clave, vuelta, screenAnswer) {
       const h = hilos.get(clave);
       if (!h) return false;
-      h.vueltas.push({ pregunta: vuelta.pregunta, respuesta: vuelta.respuesta, ...(vuelta.junta ? { junta: vuelta.junta } : {}) });
+      h.vueltas.push({ pregunta: vuelta.pregunta, respuesta: vuelta.respuesta, screenAnswer, ...(vuelta.junta ? { junta: vuelta.junta } : {}) });
       h.uso = ahora();
       hilos.delete(clave); hilos.set(clave, h);
       return true;
