@@ -1,6 +1,8 @@
 # finco
 
-[See finco in action](https://deepflowcoder.github.io/finco/) · [Download for Mac and first-open instructions](https://deepflowcoder.github.io/finco/download/)
+[What you need to run from source](#what-you-need-to-run-from-source)
+
+Available with the first stable release: [See finco in action](https://deepflowcoder.github.io/finco/) · [Download for Mac and first-open instructions](https://deepflowcoder.github.io/finco/download/)
 
 **finco** helps you manage household finances from bank statements. Your PDFs and ledger stay on your Mac.
 If you use the optional CFO, finco sends your question and the totals the CFO consults to Anthropic.
