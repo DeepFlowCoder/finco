@@ -1,3 +1,5 @@
+import { accountRow as cuentaDe, stepCell } from "../../tests/herramientas/account-rows.mjs";
+import { chip } from './pagina-local.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { componerPendientesDatos } from './pendientes-datos.mjs';
@@ -26,7 +28,6 @@ function hogar() {
 }
 const claves = (p) => [...p.pasos.cuentas.flatMap((c) => c.pasos.flatMap((s) => s.pendientes.map((x) => x.clave))),
   ...p.pasos.del_hogar.map((x) => x.clave), ...p.pasos.sin_paso.map((x) => x.clave)].sort();
-const cuentaDe = (html, etiqueta) => html.match(new RegExp(`<span class="reg-nombre">${etiqueta}</span>[\\s\\S]*?</div></li>`))?.[0] ?? '';
 const render = (v, puesta) => paginaRegistro({ fichas: v.fichas, puesta, resumen: { falta: 0, total: 0 }, pide: [], retiradas: { tarjeta: [], prestamo: [] } });
 
 test('PP4: inicio particiona I1 por cuenta y Del hogar; ninguna clave se pierde ni duplica', () => {
@@ -74,7 +75,8 @@ test('PP4: sin fuente leída no anuncia al día; corte sólo lleva a estados y p
   v.pendientes = { ...v.pendientes, estado: 'desconocido', desconocidas: ['cobertura'], n: null };
   const p = puestaDeRegistro(v);
   assert.ok(p.pasos.cuentas.every((c) => c.estado !== 'al-dia'));
-  assert.doesNotMatch(render(v, p), /✓ Al día/);
+  const unread = cuentaDe(render(v, p), 'Común sintética');
+  assert.ok(stepCell(unread, 'confirmar').includes(chip('No se pudo confirmar', 'neutral')));
   assert.ok(!p.pasos.cuentas.find((c) => c.objeto.entidad === 'prestamo').pasos.some((s) => s.paso === 'estados'));
   const html = render(hogar(), puestaDeRegistro(hogar()));
   const estado = cuentaDe(html, 'Azul sintética');
@@ -151,16 +153,20 @@ test('D2: «X de N cuentas al día», cada cuenta con sus tres pasos a la vista 
   assert.doesNotMatch(html, /<summary>Poner al día<\/summary>/, 'los pasos no se esconden en un plegable');
   const dicha = cuentaDe(html, 'Dicha sintética');
   assert.match(dicha, /✓ Al día · 1 dato contestado espera papel/);
-  assert.match(dicha, /data-paso="confirmar" data-marca="hecho"/);
+  assert.ok(stepCell(dicha, 'confirmar').includes(chip('Espera papel', 'neutral')));
+  assert.doesNotMatch(dicha, />Continuar</);
   const azul = cuentaDe(html, 'Azul sintética');
-  assert.match(azul, /data-paso="estados" data-marca="falta"[^>]*><span class="pap-marca m-falta" aria-hidden="true">●<\/span>/);
-  assert.match(azul, /data-paso="saldo-hoy" data-marca="no-aplica"[^>]*><span class="pap-marca m-no-aplica" aria-hidden="true">—<\/span>/);
+  assert.ok(stepCell(azul, 'estados').includes(chip('Pendiente', 'warn')));
+  assert.ok(stepCell(azul, 'saldo-hoy').includes(chip('Opcional', 'neutral')));
   assert.match(azul, /<button class="reg-sec reg-chico" type="submit">¿Cuánto debes hoy\?<\/button>/, 'una tarjeta ofrece decir lo que debe hoy');
   assert.match(azul, /\d+ por hacer<\/span>/, 'una cuenta lleva UN número');
   const prestamo = cuentaDe(html, 'Préstamo sintético');
-  assert.match(prestamo, /data-paso="estados" data-marca="no-aplica"[\s\S]*?no trae estados de cuenta/);
+  assert.match(prestamo, /data-paso="estados" data-marca="no-aplica"/);
+  assert.match(prestamo, /no trae estados de cuenta/);
   // «Sigue» dice el verbo: lo que vas a hacer.
   const sigue = html.match(/aria-labelledby="pap-paso-t"[\s\S]*?<\/section>/)?.[0] ?? '';
+  assert.equal((sigue.match(/class="(?:pap-ir primero|pap-primero)"/g) ?? []).length, 1);
+  assert.equal((azul.match(/>Continuar</g) ?? []).length, 1);
   assert.doesNotMatch(sigue, />Sigue<\/(a|button)>/);
   assert.match(sigue, /Traer 2 estados|Confirmar \d+ datos?|Elegir/);
 });
@@ -184,7 +190,7 @@ test('P4: «Tu estado de nov ya está. Falta el pago mínimo: su lector todavía
   const html = render(v, p);
   const fila = cuentaDe(html, 'Oro sintética');
   assert.match(fila, /Tu estado de nov 2026 ya está\. Falta el pago mínimo: su lector todavía no lo lee\. Señálalo una vez en tu estado y los meses siguientes se llenan solos\. Si no lo encuentras ahí, anótalo desde la app de tu banco/);
-  assert.match(fila, /action="\/registro\/buscar"><input type="hidden" name="entidad" value="tarjeta"><input type="hidden" name="etiqueta" value="Oro sintética"><input type="hidden" name="campo" value="pago_minimo"><button class="reg-sec reg-chico" type="submit">Búscalo en tu estado de nov 2026<\/button>/);
+  assert.match(fila, /action="\/registro\/buscar"><input type="hidden" name="entidad" value="tarjeta"><input type="hidden" name="etiqueta" value="Oro sintética"><input type="hidden" name="campo" value="pago_minimo"><button class="reg-sec reg-chico" type="submit">Continuar<\/button>/);
   assert.match(fila, /action="\/registro\/ficha"><input type="hidden" name="entidad" value="tarjeta"><input type="hidden" name="modo" value="editar"><input type="hidden" name="etiqueta" value="Oro sintética"><input type="hidden" name="campo" value="pago_minimo"><button class="reg-sec reg-chico" type="submit">Lo veo en la app de mi banco<\/button>/, 'el respaldo de D4');
   assert.doesNotMatch(html, /hace falta el estado de cuenta/, 'no pide otra vez el estado que ya está');
   // «Sigue» lo ofrece sólo porque no queda otra cosa, con su verbo.

@@ -47,6 +47,15 @@ test("un déficit que redondea a cero no dice «te pasas por $0»", async () => 
   assert.doesNotMatch(f, /te pasas (por|entre|hasta)/);
 });
 
+test("A one-cent overshoot is explained even when the two displayed amounts round to the same peso", async () => {
+  const model = await leer();
+  const q = model.hoy_.quincena;
+  const quincena = { ...q, gastado: { ...q.gastado, centavos: q.tope.centavos + 1 }, estado: "pasado", pct: 100 };
+  const html = seccionHoy({ ...model, hoy_: { ...model.hoy_, quincena } }, undefined, { overview: true });
+  assert.match(html, /aria-label="Llevas \$1,080 de \$1,080 \(100 % del tope\)\. Exceso: menos de \$1\."/);
+  assert.match(texto(html), /Exceso: menos de \$1\./);
+});
+
 test("sin los conteos del asesor (teléfono) «nada por atender» se dice sólo de lo que se ve aquí; con ellos, sin matiz", async () => {
   const t = await leer();
   const vacio = { ...t.espera, campos_sin_verificar: { n: 0, total: 25 }, sin_diferido: 0, estados_faltan: 0, pendientes: null };

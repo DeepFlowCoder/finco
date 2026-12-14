@@ -40,9 +40,8 @@
 // cifra», plegado al pie de CADA panel que calcula (`notasDelTablero` + `deDonde`).
 //
 // EL BLOQUE HOY COMO EL DISEÑO (PR 3 del informe de la comparación, GO del capitán 2026-11-18; recibo
-// 0359): la tarjeta trae TRES indicadores de una línea de glosa y la pastilla es PUNTO + palabra (sin
-// glifo); la derivación, lo provisional, la palabra del mes y el detalle de cada indicador van al
-// plegable. «Próximos 7 días» no lleva «en N días» ni glifos por tipo, y el «~ declarado» suelto se
+// 0359): la tarjeta trae TRES indicadores de una línea de glosa; la derivación, lo provisional,
+// la palabra del mes y el detalle de cada indicador van al plegable. «Próximos 7 días» no lleva «en N días» ni glifos por tipo, y el «~ declarado» suelto se
 // dice con la etiqueta de origen del diseño. Los pagos «sin fecha» son UN renglón («N pagos sin fecha
 // → Completar en Tu registro», que enlaza a `/registro`; su detalle, al plegable) en vez de un
 // renglón con botón por cada uno. Los chips de alertas son ENLACES a su pantalla, jamás un comando.
@@ -68,7 +67,7 @@
 // proyección SIN montos (`proyectarSinMontos`) — la cara enmascarada no RECIBE un `centavos` — y
 // las gráficas no se dibujan (su forma también es una cifra).
 
-import { esc, pesosRedondos, plural, tabs } from "./pagina-local.mjs";
+import { esc, pesosRedondos, plural, tabs, chip, ruler } from "./pagina-local.mjs";
 import { panel, plegableTel } from "./tablero-hogar-piezas.mjs";
 import { seccionEspera } from "./tablero-hogar-espera.mjs";
 import { nombreDeCategoria, nombreDeCifra, nombreDeCampo, nombreDeOperando, origenDeCifra, NOMBRES_DE_DESTINO, COMPLETALO, COMPLETALO_EN_LA_MAC, BOTON_COMPLETAR } from "./nombres-del-hogar.mjs";
@@ -281,7 +280,7 @@ function lineaDelMes(t) {
   return `<span class="mes-v" data-estado="${esc(j.estado)}">${esc(v)}${esc(pct)}</span>`;
 }
 
-export function seccionHoy(t, n = notasDelTablero(), { derivacion = true, vinculos = null, plegable = true } = {}) {
+export function seccionHoy(t, n = notasDelTablero(), { derivacion = true, vinculos = null, plegable = true, overview = false } = {}) {
   const pl = plegable ? plegableTel : (_resumen, cuerpo) => cuerpo;
   const h = t.hoy_;
   const s = h.seguimiento;
@@ -301,14 +300,19 @@ export function seccionHoy(t, n = notasDelTablero(), { derivacion = true, vincul
     if (redondea0(h.diario.minimo)) return `<div class="grande deficit" data-deficit>Ya no hay libre para hoy${dias}</div>`;
     const [cerca, lejos] = [positiva(h.diario.maximo), positiva(h.diario.minimo)];
     const rango = redondea0(h.diario.maximo) ? `hasta ${lejos}` : cerca === lejos ? cerca : `entre ${cerca} y ${lejos}`;
+    if (overview) {
+      const period = s?.dias_restantes === 1 ? ": queda 1 día" : dias.replace(/^, /, " ");
+      const single = redondea0(h.diario.maximo) || cerca === lejos;
+      return `<h3 class="day-headline" data-deficit>Ya no hay libre${period}</h3><p class="day-unit">Te pasas, por día${single ? "" : ", entre"}</p>`
+        + `<div class="grande">${single ? rango : `${cerca} y ${lejos}`}</div>`;
+    }
     return `<div class="grande deficit" data-deficit>Ya no hay libre${dias}: te pasas ${rango} por día</div>`;
   };
   const grande = h.diario.minimo.estado === "sin-dato"
     ? `<div class="grande sin">—</div><p class="apunte">${esc(h.glosa ?? h.diario.minimo.glosa)}</p>`
     : (enDeficit ? deficit() : `<div class="grande">${celda(h.diario.minimo, n)} <span class="guion">–</span> ${celda(h.diario.maximo, n)}</div>`)
       + `<p class="nota-dia">${agotado ? "El libre de hoy ya se agotó: esto no es un permiso para gastar." : notaDia()}</p>`;
-  // UNA SOLA pastilla por pantalla (A2): la de la QUINCENA, con su ventana en la palabra y PUNTO en
-  // vez de glifo (recibo 0359); la palabra del mes en curso va al plegable, con SU ventana.
+  // Keep the time window in the judgement: the month and the pay period can disagree.
   const cara = CARAS_DE_LO_LIBRE[q.estado];
   const pill = cara ? `<span class="pill ${esc(q.estado)}"><i class="pto" aria-hidden="true"></i>${esc(capital(veredictoDeLoLibre(q.estado, ventanaDeQuincena())))}</span>`
     : `<span class="pill nose">? No hay con qué juzgar la quincena</span>`;
@@ -322,12 +326,29 @@ export function seccionHoy(t, n = notasDelTablero(), { derivacion = true, vincul
     : `<div class="s">${celda(deuda.cambio, n)} desde el ${fechaCorta(deuda.desde)}</div>`;
   const libre = h.libre;
   const quincena = `<div class="kpi quin" data-kpi="quincena"><div class="s">Gasto libre de la quincena</div><div class="v">${celda(q.gastado, n)}</div>${barra}<div class="s">de ${celda(q.tope, n)} de tope</div></div>`;
+  const periodRule = () => {
+    const spent = q.gastado.centavos, cap = q.tope.centavos;
+    const measured = [spent, cap].every(value => Number.isSafeInteger(value) && value >= 0);
+    const scale = Math.max(1, spent, cap);
+    const delta = measured ? spent - cap : null;
+    const excess = delta > 0 ? ` Exceso: ${delta < 100 ? "menos de $1" : pesosRedondos(delta)}.` : "";
+    const percent = measured && Number.isFinite(q.pct) ? ` (${q.pct} % del tope)` : "";
+    const comparison = measured ? `Llevas ${pesosRedondos(spent)} de ${pesosRedondos(cap)}${percent}.${excess}` : "";
+    const track = measured ? ruler({ value: spent / scale * 100, label: comparison, here: `llevas ${pesosRedondos(spent)}`,
+      marks: [{ at: cap / scale * 100, text: `tope ${pesosRedondos(cap)}` }], tone: "calm" }) : "";
+    const basis = `<p class="apunte">Llevas ${celda(q.gastado, n)} de ${celda(q.tope, n)} de tope${percent}.${excess}${delta != null && delta < 0 ? " La diferencia no es un permiso para gastar." : ""}</p>`;
+    // The judgement must survive closing the ruler on a narrow screen, without repeating it when open.
+    return `<div class="period-rule" data-kpi="quincena"${delta > 0 ? ` style="--cap:${cap / spent * 100}%"` : ""}><div class="period-top"><b>Gasto libre de la quincena</b>`
+      + chip(cara ? capital(veredictoDeLoLibre(q.estado, ventanaDeQuincena())) : "No hay con qué juzgar la quincena", { dentro: "ok", cerca: "warn", pasado: "bad" }[q.estado])
+      + `</div>${pl("Tu quincena", track + basis)}</div>`;
+  };
+  const stamp = (source) => `<span class="k-stamp">${esc(source)}</span>`;
   // TRES indicadores de UNA línea de glosa (el diseño). Lo que la glosa larga decía —la derivación
   // completa, lo de pagar este mes, lo que ya restó lo pagado— va al plegable, no se pierde.
   const datos = [
-    `<div class="kpi" data-kpi="a-deuda"><div class="s">${esc(nombreDeCifra("a-deudas-plan", { mayuscula: true }))} ${etqOrigen(a.calculado)}</div><div class="v">${celda(a.calculado, n)}</div><div class="s">ingreso − necesario − libre conservado</div></div>`,
-    `<div class="kpi" data-kpi="deuda"><div class="s">${esc(nombreDeCifra("deuda-total", { mayuscula: true }))}</div><div class="v">${celda(deuda.total, n)}</div>${cambio}</div>`,
-    `<div class="kpi" data-kpi="libre"><div class="s">Libre de deudas · nivel ${esc(t.nivel.elegido)}</div><div class="v">${libre.mes ? esc(mesCorto(libre.mes)) : `<span class="nd">— sin dato</span>`}</div>`
+    `<div class="kpi" data-kpi="a-deuda"><div class="s">${esc(nombreDeCifra("a-deudas-plan", { mayuscula: true }))} ${overview && a.calculado.estado !== "sin-dato" ? stamp(origenDeCifra(a.calculado)) : etqOrigen(a.calculado)}</div><div class="v">${celda(a.calculado, n)}</div><div class="s">ingreso − necesario − libre conservado − apartados</div></div>`,
+    `<div class="kpi" data-kpi="deuda"><div class="s">${esc(nombreDeCifra("deuda-total", { mayuscula: true }))}${overview && deuda.total.estado !== "sin-dato" ? ` ${stamp(origenDeCifra(deuda.total))}` : ""}</div><div class="v">${celda(deuda.total, n)}</div>${cambio}</div>`,
+    `<div class="kpi" data-kpi="libre"><div class="s">Libre de deudas · nivel ${esc(t.nivel.elegido)}${overview && libre.mes ? ` ${stamp("proyección")}` : ""}</div><div class="v">${libre.mes ? esc(mesCorto(libre.mes)) : `<span class="nd">— sin dato</span>`}</div>`
       + `<div class="s">${libre.mes ? `${celda(libre.interes, n)} de intereses en el camino${libre.por_lo_que_se_sabe ? " · por lo que se sabe" : ""}` : esc(libre.glosa ?? "")}</div></div>`,
   ].join("");
   // EL PLEGABLE: la palabra del mes en curso, lo provisional, el detalle de los indicadores y (sólo
@@ -345,11 +366,10 @@ export function seccionHoy(t, n = notasDelTablero(), { derivacion = true, vincul
       : `Entre tus pagos declarados: del ${fechaCorta(s.desde)} al ${fechaCorta(s.hasta)}; próximo pago ${fechaCorta(s.ventana.proximo_pago)}. Se usa el día declarado, sin adelantarlo por fin de semana.`}</p>` : "",
     derivacion ? derivacionDeCaja(h, n) + derivacionDeApartados(h, n) : "",
   ].join("");
-  // En el teléfono lo de la quincena y los tres indicadores se pliegan: la primera pantalla dice sólo
-  // lo libre del día. A lo ancho el plegable se abre solo (`plegable-tel`, `CSS_TABLERO`).
+  // On narrow screens the ruler and supporting figures can collapse, but the judgement stays visible.
   return `<section class="hoy" aria-labelledby="t-hoy" data-seccion="hoy">`
-    + `<div class="hoy-arriba"><div class="izq"><p class="ceja" id="t-hoy">${enDeficit ? "Lo libre de la quincena" : "Hoy puedes gastar en lo libre"}</p>${grande}</div>${pl("Tu quincena", quincena)}</div>`
-    + `<div class="hoy-resto">${pl("Deuda y camino a libre de deudas", `<div class="datos">${datos}</div>`)}<div class="pills">${pill}</div>`
+    + `<div class="hoy-arriba"><div class="izq"><p class="ceja" id="t-hoy">${enDeficit ? "Lo libre de la quincena" : "Hoy puedes gastar en lo libre"}</p>${grande}</div>${overview ? periodRule() : pl("Tu quincena", quincena)}</div>`
+    + `<div class="hoy-resto">${pl("Deuda y camino a libre de deudas", `<div class="datos">${datos}</div>`)}${overview ? "" : `<div class="pills">${pill}</div>`}`
     + `${deDonde(n, pliegue, cuentasDeHoy(h, vinculos))}</div></section>`;
 }
 
@@ -915,7 +935,7 @@ export function seccionesDelTablero(t, { hrefNivel, montos = true, fichaEn = nul
   const m = montos ? t : proyectarSinMontos(t);
   return [
     bloque("hoy", "Hoy", "disponible, próximos pagos y alertas",
-      par(seccionHoy(m, notasDelTablero(), { vinculos }), seccionProximos(m, notasDelTablero(), { fichaEn, registroEn, vinculos })) + seccionEspera(m, { enlaces })),
+      par(seccionHoy(m, notasDelTablero(), { vinculos, overview: true }), seccionProximos(m, notasDelTablero(), { fichaEn, registroEn, vinculos })) + seccionEspera(m, { enlaces })),
     bloqueNivel(m, hrefNivel, fijarEn),
     bloquePlegable("mes", "Este mes", "ingresos y gastos, presupuesto por categoría y ritmo de gasto",
       par(seccionIngresoGasto(m, { montos, vinculos }), seccionPresupuesto(m, { montos, vinculos })) + seccionMes(m, { montos, ancho: 960, alto: 220 })),

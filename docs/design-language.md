@@ -58,6 +58,22 @@ grounds, `--t-tinta` on `--t-hundido`, and `--t-sobre-acento` on solid accent. R
 `--t-linea-fuerte` for control edges and `--t-pista` for an empty track. The contrast test checks
 both themes: 4.5:1 for text and 3:1 for control boundaries and marks.
 
+## Reading the three overview screens
+
+- **Tablero del hogar:** read the daily headline and amount before the pay-period comparison.
+  The track scales to the larger of spending and cap, so an overshoot does not hide the cap.
+  Name both endpoints and keep the judgement visible when the ruler is folded. Report an overshoot
+  in words even if both amounts round to the same peso. Below the cap, the gap is not spending permission.
+  Keep the source and basis beside the three supporting figures; preserve payment precision in the agenda.
+- **Tu gasto:** keep period tabs and filters together. Put the partial-period warning before amounts.
+  The pace ruler compares observed spending with the same-period average; the projection is conditional,
+  not a forecast. Category bars share one scale, use bucket colours and express differences in words.
+  Only the existing trend selector uses local JavaScript: select a category to isolate it and select
+  it again to restore all series. The overview controls and rulers do not need a script.
+- **Tu registro:** show the model's next step beside progress. The table has one row per account and
+  three signed statuses; optional and unread are not pending. Open the account name for supporting
+  detail, history and alternate actions. Only an actionable account offers a continuation.
+
 ## Check a change
 
 Run `node --test scripts/lib/design-language.test.mjs scripts/lib/identidad-app.test.mjs` and both

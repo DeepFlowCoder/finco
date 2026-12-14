@@ -80,7 +80,7 @@ test("/gasto: la composición A en orden, contrato cumplido, y mirar no escribe"
     assert.match(t, /movimientos en oct 2026/, "el default es el mes en curso");
     assert.match(t, /Semana a semana oct 2026/, "la matriz comparte franja con las categorías");
     assert.match(t, /\d{1,2} [a-zñ]{3}–\d{1,2} [a-zñ]{3}/, "los encabezados son los rangos de cada semana");
-    assert.match(t, /Por categoría oct 2026/);
+    assert.match(t, /En qué se fue Por categoría · oct 2026/);
     assert.match(t, /La tendencia mes a mes · últimos 12/, "la tendencia arranca por mes");
     assert.match(t, /Por banco oct 2026/);
     assert.match(t, /El ritmo día de la semana × semana del mes/);
@@ -109,22 +109,24 @@ test("el periodo y los filtros viajan en la URL y todo responde", async () => {
   });
 });
 
-test("fila 9a: selector en la cabeza, filtros GET plegables, dirección del juez y detalle en pesos redondos", async () => {
+test("Spending overview: period tabs share the filter toolbar and category differences respect the model", async () => {
   await conHogar("categorias", async (dir) => {
     const est = acto.ver(acto.leer({ ...rutas(dir), raiz: dir }, { hoy: HOY }));
     const x = est.gasto.explorar;
     const cat = { ...x.categorias[0], total_centavos: 10001, promedio_centavos: 10000, direccion: "arriba", diferencia_centavos: 1 };
     const modificado = { ...x, categorias: [cat], filtros: { institucion: "banco & prueba", categoria: cat.categoria } };
     const h = paginaGasto({ ...est, gasto: { ...est.gasto, explorar: modificado } });
-    const cabeza = h.match(/<header class="k-cabeza">[\s\S]*?<\/header>/)?.[0] ?? "";
-    assert.match(cabeza, /<h1>Tu gasto<\/h1>[\s\S]*aria-label="Tipo de periodo"/);
-    assert.match(cabeza, /p=semana&amp;banco=banco\+%26\+prueba&amp;cat=/, "cambiar periodo conserva banco y categoría");
+    const headings = [...h.matchAll(/<h2\b[^>]*\bid="([^"]+)"/g)].map(m => m[1]);
+    assert.deepEqual(headings.slice(0, 2), ["gas-periodo", "gas-enque"]);
+    const toolbar = h.split('class="gas-toolbar"')[1]?.split('class="gas-conf"')[0] ?? "";
+    assert.match(toolbar, /aria-label="Tipo de periodo"[\s\S]*<form class="gas-ctl" method="get"/);
+    assert.match(toolbar, /p=semana&amp;banco=banco\+%26\+prueba&amp;cat=/);
     const filtros = h.match(/<details class="gas-filtros-tel">([\s\S]*?)<\/details>/)?.[1] ?? "";
     assert.match(filtros, /<summary>Filtrar ·/);
     assert.match(filtros, /<form class="gas-ctl" method="get" action="\/gasto">/);
     for (const campo of ["p", "mes", "banco", "cat"]) assert.ok(filtros.includes(`name="${campo}"`), campo);
     const categorias = h.match(/id="gas-categorias"[^>]*>([\s\S]*?)<\/section>/)?.[1] ?? "";
-    assert.match(categorias, /\$100<small>arriba de tu promedio/, "redondear no vuelve a juzgar la dirección");
+    assert.match(texto(categorias), /\$100 menos de \$1 arriba de tu promedio/, "rounding must not reverse or erase the model direction");
     assert.equal((categorias.match(/class="gas-raya"/g) ?? []).length, 1, "el promedio viaja como raya");
     const sinPromedio = paginaGasto({ ...est, gasto: { ...est.gasto, explorar: { ...x, categorias: [{ ...cat, promedio_centavos: null, diferencia_centavos: null }] } } });
     const sin = sinPromedio.match(/id="gas-categorias"[^>]*>([\s\S]*?)<\/section>/)?.[1] ?? "";
@@ -134,7 +136,8 @@ test("fila 9a: selector en la cabeza, filtros GET plegables, dirección del juez
     const arriba = detalle.replace(/<style>[\s\S]*?<\/style>/g, "").split('id="gas-tendencia"')[0];
     assert.match(arriba, /class="gas-det-lista gas-det-movs"/);
     assert.doesNotMatch(arriba, /\$[\d,]+\.\d\d|≈\d/, "la mitad de arriba sigue D1");
-    assert.ok(arriba.indexOf('class="gas-conf"') < arriba.indexOf('id="gas-resumen"'), "la banda de datos parciales precede las cifras");
+    const notice = h.indexOf('class="gas-conf"');
+    assert.ok(notice >= 0 && notice < h.indexOf('id="gas-resumen"'), "la banda de datos parciales precede las cifras");
   });
 });
 
@@ -229,7 +232,9 @@ test("el tablero enlaza «Tu gasto»", async () => {
 
 test("la proyección «a este ritmo» se dibuja en el resumen del mes en curso, declarada y con su base", async () => {
   await conHogar("categorias", async (dir) => {
-    const t = texto(app(dir)("GET", RUTAS.gasto).cuerpo);
+    const page = app(dir)("GET", RUTAS.gasto).cuerpo;
+    const t = texto(page);
+    assert.match(page, /class="k-ruler-mark[^>]*><b>tu promedio \$[0-9,]+<\/b>/);
     assert.match(t, /proyección: a este ritmo \(llevas 6 de 31 días\), terminarías el mes en \$[0-9,]+/, "el mes en curso a medias proyecta con su base de días");
     assert.match(t, /Sólo repite lo que va: no prevé quincenas, gastos grandes ni lo que falte cargar\./);
     const pasado = texto(app(dir)("GET", RUTAS.gasto, {}, { mes: "2026-09" }).cuerpo);

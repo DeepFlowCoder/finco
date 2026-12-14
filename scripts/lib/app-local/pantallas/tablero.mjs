@@ -75,10 +75,18 @@ export function paginaTablero(e) {
     // (la ruta que guarda el acto): `caraDelHogar` los quita al rol que no puede guardar, aunque pueda
     // abrir la página; «Tu semana» es sólo lectura y queda para todos.
     ceja: e.ceja ?? "",
-    debajo: atajosDelDia(e.remoto === true),
+    lado: atajosDelDia(e.remoto === true),
     cuerpo: `${panelDeNivel(e.nivel ?? null)}${e.cuerpo}<p class="tablero-pie"><a class="k-discreto" href="${RUTAS.portada}">${esc(A_LAS_TAREAS)}</a></p>`,
     acuse: e.acuse ?? null,
     huecos: e.huecos ?? [],
     aPortada: A_LAS_TAREAS,
+    css: `.tablero{padding-inline:0}.tablero .hoy-arriba{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-5)}
+.tablero .day-headline{font-size:var(--t-xl);line-height:1.2;text-wrap:wrap}.day-unit{margin:var(--sp-2) 0 0;color:var(--t-suave)}
+.period-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2)}
+.period-rule{min-width:0}.period-rule[style] .k-ruler-fill{background:linear-gradient(to right,var(--t-suave) var(--cap),var(--t-mal) var(--cap))}.period-rule .apunte{margin-top:var(--sp-2)}
+.tablero .datos .v,.tablero .datos .v .num{font-size:var(--t-xl)}
+@media(min-width:761px){.tablero .grid2:has(>.hoy){grid-template-columns:minmax(0,1.32fr) minmax(0,1fr);align-items:start}
+.tablero [aria-labelledby=t-proximos] .lista li{grid-template-columns:minmax(6ch,.5fr) minmax(13ch,1.6fr) minmax(7ch,.7fr);padding-block:var(--sp-3)}
+.tablero .hoy details.de-donde{border-top:1px solid var(--t-linea);padding-top:var(--sp-1)}}`,
   });
 }

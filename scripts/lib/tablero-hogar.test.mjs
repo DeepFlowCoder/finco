@@ -27,7 +27,7 @@ import {
   construirTableroHogar, validarTableroHogar, estadoDeQuincena, nivelDelTablero, moverMes,
   UMBRAL_CERCA_PCT, VERSION_TABLERO, ESTADOS_DE_QUINCENA, MOTIVOS_DEL_TABLERO, MOTIVOS_DE_CATEGORIAS,
 } from "./tablero-hogar-modelo.mjs";
-import { tableroCompacto, tableroCompleto, seccionEspera, seccionPresupuesto, CARAS_DE_LO_LIBRE, CARAS_DE_META, veredictoDeLoLibre, mesCorto } from "./tablero-hogar-pantalla.mjs";
+import { tableroCompacto, tableroCompleto, seccionHoy, seccionEspera, seccionPresupuesto, CARAS_DE_LO_LIBRE, CARAS_DE_META, veredictoDeLoLibre, mesCorto } from "./tablero-hogar-pantalla.mjs";
 import { renderPagos } from "./pagos-pantalla.mjs";
 import { NOMBRES_DE_CIFRA, nombreDeCifra } from "./nombres-del-hogar.mjs";
 import { manejarPagos, crearPuerta } from "./pagos-app.mjs";
@@ -78,6 +78,7 @@ const ordenDeSecciones = (html) => [...html.matchAll(/data-seccion="([^"]+)"/g)]
 const texto = (html) => html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const sha = (ruta) => createHash("sha256").update(readFileSync(ruta)).digest("hex");
 const RE_MONTO = /\$\d/;
+const judgementChips = html => [...html.matchAll(/<span class="(?:pill |k-chip is-)([\w-]+)"/g)].map(m => m[1]);
 
 // ── el constructor PURO ─────────────────────────────────────────────────────────────────────
 
@@ -138,7 +139,7 @@ test("1 · HOY: rango diario ±15 %, quincena contra su tope con estado, sobra C
 
     const html = h.pedir().cuerpo;
     const s = texto(seccion(html, "hoy"));
-    assert.match(s, /Lo libre de la quincenaYa no hay libre, en los 4 días que quedan/);
+    assert.match(s, /Lo libre de la quincenaYa no hay libre en los 4 días que quedan/);
     assert.match(s, /PROVISIONAL ?3 filas provisionales \(export de actividad o gasto anotado\)/, "lo provisional se sigue diciendo, en el plegable");
     assert.match(s, new RegExp(veredictoDeLoLibre(x.quincena.estado, "esta quincena"), "i"));
     assert.match(s, /A deudas al mes en el plan calculado/);
@@ -441,7 +442,7 @@ test("«YA LO PAGUÉ»: sin marcas el tablero NO cambia; con una marca que resta
     assert.deepEqual(validarTableroHogar(t), []);
     const html = h.pedir().cuerpo;
     // El indicador queda limpio; el detalle de lo pagado va al plegable (recibo 0359), rotulado igual.
-    assert.match(texto(seccion(html, "hoy")), /Deuda total hoy ?\$48,000(?![.\d]).*ya restó lo que marcaste ?declarado ?: \$1,000(?![.\d]).*tras lo pagado/);
+    assert.match(texto(seccion(html, "hoy")), /Deuda total hoy calculado ?\$48,000(?![.\d]).*ya restó lo que marcaste ?declarado ?: \$1,000(?![.\d]).*tras lo pagado/);
     assert.match(texto(seccion(html, "t-deuda")), /Los saldos ya restan lo que marcaste como pagado ?declarado ?: Alfa sint \$1,000(?![.\d])/);
   } finally { h.fin(); }
 });
@@ -570,26 +571,28 @@ test("DISEÑO: la cabecera (recibos 0357 y 0449) — ceja → «Tablero del hoga
   } finally { h.fin(); }
 });
 
-test("DISEÑO: la tarjeta de hoy — el rango grande a la izquierda, la quincena con su barra a la derecha, y bajo una línea los tres datos y la pastilla de punto", async () => {
+test("Dashboard overview: the daily range, pay-period limit and supporting figures stay distinct", async () => {
   const h = await hogar();
   try {
-    const s = seccion(h.pedir().cuerpo, "hoy");
-    const arriba = s.indexOf('class="hoy-arriba"'), izq = s.indexOf('class="izq"'), quin = s.indexOf('data-kpi="quincena"'), datos = s.indexOf('class="datos"');
-    assert.ok(arriba >= 0 && arriba < izq && izq < quin && quin < datos, "rango, luego quincena, en la fila de arriba; los datos debajo");
-    assert.deepEqual([...s.slice(datos).matchAll(/data-kpi="([^"]+)"/g)].map((m) => m[1]), ["a-deuda", "deuda", "libre"]);
-    assert.match(s.slice(quin, datos), /class="barra /, "la barra va con la quincena");
-    assert.ok(s.indexOf('class="pills"') > datos, "la pastilla de estado va al final");
-    assert.match(texto(s.slice(datos)), /A deudas al mes en el plan calculado/, "la etiqueta de origen junto a la cifra");
-    // La pastilla es PUNTO + palabra, sin glifo (recibo 0359); cada indicador, UNA línea de glosa.
-    assert.match(s, /<span class="pill pasado"><i class="pto" aria-hidden="true"><\/i>Esta quincena te pasaste del tope<\/span>/);
-    assert.match(s, /<div class="s">ingreso − necesario − libre conservado<\/div>/);
-    const visible = s.slice(0, s.indexOf("<details"));
-    assert.doesNotMatch(visible, /rango ±|Entre tus pagos declarados|Piso de caja|gasto libre conservado − apartados|PROVISIONAL|✓|◐|✕/,
-      "los párrafos extra y el glifo no están a la vista: van al plegable");
-    // Los supuestos y el detalle quedan plegados, sin JavaScript.
-    assert.match(s, /<details class="de-donde"><summary>De dónde sale cada cifra<\/summary>/);
-    assert.match(texto(s.slice(s.indexOf("<details"))), /Rango ±15 % · nivel moderado/);
-    assert.match(CSS_TABLERO, /\.tablero \.datos\{[^}]*border-top:1px solid var\(--t-linea\)/);
+    const today = seccion(h.pedir().cuerpo, "hoy");
+    const limit = today.slice(today.indexOf('data-kpi="quincena"'), today.indexOf('class="datos"'));
+    assert.match(today, /<h3[^>]*>Ya no hay libre en los 4 días que quedan<\/h3>/);
+    assert.match(texto(today), /Te pasas, por día, entre\$89 y \$121/);
+    assert.match(today, /esto no es un permiso para gastar/);
+    assert.match(limit, /aria-label="Llevas \$1,500 de \$1,080 \(138\.9 % del tope\)\. Exceso: \$420\."/);
+    assert.deepEqual(judgementChips(today.split("<details")[0]), ["bad"], "the warning precedes every closed disclosure");
+    assert.match(limit, /left:72%[^>]*><b>tope \$1,080/);
+    assert.match(limit, /left:100%[^>]*><b>llevas \$1,500/);
+    const model = h.leer().tablero, q = model.hoy_.quincena;
+    const withSpent = (gastado) => seccionHoy({ ...model, hoy_: { ...model.hoy_, quincena: { ...q, gastado, ...estadoDeQuincena(gastado.centavos, q.tope.centavos) } } }, undefined, { overview: true });
+    assert.match(withSpent({ ...q.gastado, centavos: 0 }), /aria-label="Llevas \$0 de \$1,080 \(0 % del tope\)/);
+    assert.match(withSpent({ ...q.gastado, centavos: 0 }), /La diferencia no es un permiso para gastar/);
+    assert.doesNotMatch(withSpent({ estado: "sin-dato", motivo: "sin-actividad-del-mes" }), /role="img" aria-label="Llevas/);
+    assert.deepEqual([...today.matchAll(/class="k-stamp">([^<]+)/g)].map(m => m[1]), ["calculado", "calculado", "proyección"]);
+    assert.deepEqual([...today.matchAll(/data-kpi="([^"]+)"/g)].map(m => m[1]), ["quincena", "a-deuda", "deuda", "libre"]);
+    assert.match(today, /ingreso − necesario − libre conservado/);
+    assert.match(today, /<details class="de-donde"><summary>De dónde sale cada cifra<\/summary>/);
+    assert.match(texto(today.split('class="de-donde"')[1]), /Rango ±15 % · nivel moderado/);
   } finally { h.fin(); }
 });
 
@@ -653,9 +656,9 @@ test("6b · SABOTAJE: una pastilla (semáforo) por categoría ⇒ ROJO — la pa
   const h = await hogar("categorias", { declaraciones: [{ clase: "limite-categoria", sujeto: "gasto.viajes", mes: "2026-10", centavos: 100000, declarado_en: HOY }] });
   try {
     const s = seccion(h.pedir().cuerpo, "t-presupuesto");
-    assert.equal((s.match(/class="pill /g) ?? []).length, 0, "sin pastilla: la única de la pantalla es la de la quincena (A2)");
+    assert.equal(judgementChips(s).length, 0, "sin pastilla: la única de la pantalla es la de la quincena (A2)");
     for (const li of s.match(/<li data-categoria=[\s\S]*?<\/li>/g)) {
-      assert.doesNotMatch(li, /data-categoria="gasto\.viajes"/.test(li) ? /class="pill|barra (dentro|cerca|pasado)/i : /class="pill|barra (dentro|cerca|pasado)|te pasaste|cerca del tope|vas dentro/i, "una categoría no lleva pastilla ni barra de color; la palabra sólo con límite propio");
+      assert.doesNotMatch(li, /data-categoria="gasto\.viajes"/.test(li) ? /barra (dentro|cerca|pasado)/i : /barra (dentro|cerca|pasado)|te pasaste|cerca del tope|vas dentro/i, "una categoría no lleva pastilla ni barra de color; la palabra sólo con límite propio");
     }
     assert.match(s, /class="juez-palabra" data-estado="pasado">✕ En [a-z]+ te pasaste del tope/, "el juez sí lleva su palabra, con su ventana");
     assert.match(s, /class="barra pista c-discrecional"/, "las barras de categoría son NEUTRAS, del color de su cubeta");
@@ -826,6 +829,7 @@ test("M3 · D-R3 enmienda D5: los apartados bajan el plan; la línea explica las
     const sin = await hogar();
     try {
       const base = sin.leer().modelo.plan;
+      assert.match(seccion(h.pedir().cuerpo, "hoy"), /class="s">ingreso − necesario − libre conservado − apartados<\/div>/);
       assert.equal(r.modelo.plan.presupuesto.apartados.total.centavos, 70000);
       assert.equal(r.modelo.plan.escenarios[1].a_deuda.centavos, base.escenarios[1].a_deuda.centavos - 70000);
     } finally { sin.fin(); }
@@ -1192,12 +1196,12 @@ test("A2 · el caso que se CONTRADECÍA (pasado en la quincena, dentro en el mes
     assert.equal(t.categorias.comparado.tipo, "en-curso");
     const html = h.pedir().cuerpo;
     const hoy = texto(seccion(html, "hoy"));
-    // La pastilla de la quincena (ya sin glifo, recibo 0359) y la palabra del mes con SU ventana.
+    // The same household can cross its pay-period cap while staying within its monthly limit.
     assert.match(hoy, /Esta quincena te pasaste del tope/);
     assert.match(hoy, /en octubre vas dentro del rango \(69\.4 % del tope\)/);
     assert.match(texto(seccion(html, "t-presupuesto")), /✓ En octubre vas dentro del rango/, "el panel del mes repite la MISMA ventana");
     // UNA sola pastilla de lo libre en toda la pantalla: la de la quincena.
-    assert.deepEqual([...html.matchAll(/class="pill (dentro|cerca|pasado|nose)"/g)].map((m) => m[1]), ["pasado"]);
+    assert.deepEqual(judgementChips(html), ["bad"]);
     // Nunca «pasaste» ni «dentro» sin su ventana: ni en la Mac ni en el teléfono, con y sin montos.
     for (const pagina of [html, tableroCompacto(t, { montos: true }), tableroCompacto(t, { montos: false })]) {
       assert.deepEqual(palabrasSinVentana(texto(pagina)), []);
@@ -1224,7 +1228,7 @@ test("A2 · sin actividad del mes: la quincena no se juzga y el panel dice el Ú
     assert.doesNotMatch(texto(seccion(html, "hoy")), /vas dentro|vas cerca|te pasaste/i, "Hoy no adelanta un mes que no es el suyo");
     assert.deepEqual(palabrasSinVentana(texto(html)), []);
     if (t.categorias.juez?.estado) assert.match(texto(seccion(html, "t-presupuesto")), new RegExp(`En ${mesCorto(t.categorias.comparado.mes).split(" ")[0]}`, "i"));
-    assert.equal((seccion(html, "t-presupuesto").match(/class="pill /g) ?? []).length, 0);
+    assert.deepEqual(judgementChips(seccion(html, "t-presupuesto")), []);
   } finally { h.fin(); }
 });
 

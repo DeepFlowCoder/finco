@@ -81,12 +81,14 @@ test("/escenario: el plan vigente y el escenario, sin JavaScript; con tus valore
     assert.doesNotMatch(texto(h), /\$[\d,]+\.\d{2}|≈\d/, "nada se paga aquí: pesos redondos y sin marcas ≈n (D1 = a)");
     assert.doesNotMatch(texto(h), /\bsh ops\/|node scripts\//, "ningún comando en pantalla");
     assert.equal(formDe(h, RUTAS.escenarioGuardar), null, "un botón de guardar sin simulación no existe");
-    // UN SOLO JUEZ: el mes libre de «Tu plan» es el del tablero al nivel que rige.
+    // The active plan and its dashboard projection must agree for the same adjustment level.
     const est = acto.leer({ ...rutas(dir), raiz: dir }, { hoy: HOY });
     const libre = est.base.vigente.libre_en;
     assert.ok(libre, "el hogar completo queda libre en algún mes");
     const t = p("GET", RUTAS.tablero).cuerpo;
-    assert.match(texto(t), new RegExp(`Libre de deudas · nivel ${est.base.vigente.nivel.nombre} ${mesCorto(libre)}`), "el tablero dice el MISMO mes");
+    const projection = /data-kpi="libre"><div class="s">([^<]+)(?:<span\b[^>]*>[^<]*<\/span>)?<\/div><div class="v">([^<]+)<\/div>/.exec(t);
+    assert.equal(projection?.[1].trim(), `Libre de deudas · nivel ${est.base.vigente.nivel.nombre}`, "the dashboard shows the active level");
+    assert.equal(projection[2], mesCorto(libre), "the dashboard projection shows the active plan's debt-free month");
     assert.match(texto(h), new RegExp(`Quedas libre de deudas Tu plan · en \\d+ meses? ${mesCorto(libre)}`), "y la página lo dice como «Tu plan»");
     // «Plan» es UN destino (FIC-48 pregunta 4 = juntar): la barra y la portada abren en Presupuesto, y el
     // selector de Plan lleva al escenario desde ambas vistas.
