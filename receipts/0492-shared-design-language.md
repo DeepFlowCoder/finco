@@ -1,7 +1,7 @@
 ---
 receipt: 0492
 clauses: [SPEC-app-local§identidad, SPEC-tablero§14]
-code_sha: f835de0
+code_sha: 9d1ab11
 verifier: code
 novedad: Amounts and dates use the reading font with aligned digits. Underlined tabs mark the current view, and missing data keeps its sign next to the explanation.
 ---
@@ -18,7 +18,7 @@ changes to contrast, type size, clamping, provenance, zero counts, signs and agr
 
 ## green
 
-- `node --test scripts/lib/design-language.test.mjs scripts/lib/identidad-app.test.mjs => 11 pass, 0 fail @ f835de0`:
+- `node --test scripts/lib/design-language.test.mjs scripts/lib/identidad-app.test.mjs => 11 pass, 0 fail @ 9d1ab11`:
   the synthetic household, the app and phone styles, category colours, contrast in both themes,
   the shared HTML helpers and singular and plural forms, including an unknown publication margin.
 
