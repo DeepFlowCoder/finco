@@ -113,8 +113,9 @@ ${PASOS_DE_LA_JUNTA.map((x) => `<p><button class="otra" type="submit" name="junt
 <p class="meta">${nombres} ${memoria}</p></article>`;
   } else if (consulta?.ok) {
     const h = consulta.herramientas.length ? consulta.herramientas.map((x) => `<code>${esc(x)}</code>`).join(', ') : 'ninguna';
+    const limitNotice = consulta.limitReason === 'tope-de-la-corrida' ? ' Se alcanzó el tope de la junta y una consulta se negó.' : ' Se alcanzó el tope del mes y una consulta se negó.';
     resultado = `<article data-consulta-cfo-respuesta><p class="meta"><b>Consulta, no veredicto.</b> Vuelta ${vueltas.length} de ${MAX_VUELTAS}.${consulta.hiloNuevoPorTope ? ' El hilo anterior llegó a su tope y esta pregunta abrió uno nuevo, sin lo anterior.' : ''}</p>${hilo_html}
-<p class="meta">Herramientas que usó: ${h}. ${gastado(consulta)} de ${TOPE_SOBRES_POR_MES} al mes.${consulta.tope ? ' Se alcanzó el tope del mes y una consulta se negó.' : ''} ${nombres} ${memoria} Recargar vuelve a preguntar y gasta sobres.</p></article>`;
+<p class="meta">Herramientas que usó: ${h}. ${gastado(consulta)} de ${TOPE_SOBRES_POR_MES} al mes.${consulta.tope ? limitNotice : ''} ${nombres} ${memoria} Recargar vuelve a preguntar y gasta sobres.</p></article>`;
   } else if (consulta) {
     resultado = `${hilo_html}<p class="vacio" data-consulta-cfo-negada>⊘ ${esc(NEGATIVAS_DE_LA_CONSULTA[consulta.motivo] ?? NEGATIVAS_DE_LA_CONSULTA['sin-respuesta'])}${consulta.sobres ? ` ${gastado(consulta)} antes de fallar.` : ''}</p>`;
   }

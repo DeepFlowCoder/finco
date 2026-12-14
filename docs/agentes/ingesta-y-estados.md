@@ -11,10 +11,10 @@ prueba, `--bitacora` SIEMPRE. **Los seguros cruzan por UN juez** (`coberturaDeSe
 `§documentos`): tipo, estado, `vence_mes`, conteos y `seguro N`, jamás aseguradora ni día (el ensanche
 está registrado en `§frontera`); el bloque `seguros` pide la PÓLIZA, no la prima. → `SPEC-finanzas§asesor`;
 recibo 0265 (archivo privado), `0268`, `0271`, `0272`, `0299`.
-**La JUNTA semanal del CFO es un GUION, no una herramienta** (`asesor/junta.mjs`): 7 pasos de las 11
-herramientas de hoy (el resto, sólo a petición), meta ≤ 8 sobres; las instrucciones del proyecto «CFO de
-finco» se DERIVAN del guion que corre `sh ops/asesor.sh probar junta`, así no divergen. Una herramienta
-nueva (p. ej. asuntos del tablero) enumera sus claves y pide su propio GO (§frontera-R0). → recibo 0455 (archivo privado).
+**The weekly CFO meeting is a script, not another tool** (`asesor/junta.mjs`). `sh ops/asesor.sh probar junta`
+uses the same seven steps as the project instructions; other tools are available only on request. Both the full-meeting
+button and the scheduler use `pedidoDeJunta` so the transmitter enforces the advertised ceiling even if a step repeats.
+New tools must list their keys and receive separate approval (§frontera-R0). → receipt 0455 (private archive).
 **«Tu semana» también lanza al cliente** (`§asesor-A9`, FC-Entry 078): `asesor/consulta-cfo.mjs` corre
 `claude -p` con `--tools ""`, un solo `--mcp-config` (asesor-mcp.mjs), `--strict-mcp-config`,
 `--setting-sources ""` y `--no-session-persistence`; NO produce sobres ni escribe la bitácora, sólo la lee
