@@ -92,3 +92,29 @@ An import judges before it writes and replaces folder by folder with a restore i
 saved to `antes-de-importar/` first and needs a second yes. The plan in SCR-560 asked for a single rename of the home;
 the home also holds installation state (`data/restauracion`, pairing) that must not move, so each of `data/`,
 `config/` and `output/` is swapped on its own, and the import record is a separate excluded file.
+
+## FC-Entry 091 — the import swap is journaled, not atomic; it supersedes the last paragraph of FC-Entry 090
+
+**Ratifies:** FC-Entry 090's last paragraph, which said an import swaps `data/`, `config/` and `output/` folder by
+folder with a restore in reverse order and ratified that deviation from the single rename SCR-560 planned, is replaced by
+this one. The confirmation the person gives is bound to what is published: it carries a seal of the source and of the
+data it would replace, and the import refuses if either changed. One lock covers the saved zip in `antes-de-importar/`
+(a name that never overwrites another), the staging and the swap. The new folders are built beside the home on the same
+volume and verified (every staged file by sha256; the installed ledger by integrity, foreign-key and compatibility
+checks; always a restore point of the ledger as received). The swap writes a journal, moves the three folders one by one
+and, on failure, puts the old ones back in reverse order. If that also fails the old home is kept untouched and the next
+import finishes the recovery from the journal before anything else. A single rename of the home is not possible because
+the home also holds code and installation state (restore points, pairing) that must not move; the swap is therefore
+recoverable, not atomic, and a crash between two renames leaves a recoverable state, never a published partial home.
+Phone access and pairing (`data/hogar`, `data/tablero`) and the local history logs stay with each installation, both
+ways.
+
+## FC-Entry 092 — what the confirmation seal covers, and what happens when an undo fails
+
+**Ratifies:** FC-Entry 091's guarantees are narrowed to what the code does. The seal covers every source file's path,
+size and sha256, the ledger's write-ahead log, the summary the person was shown (version, ledger date, counts, ledger
+number) and the destination's file count, byte total and whether it has a ledger; a change anywhere else in the replaced
+data is caught by the saved zip and the verified swap, not by the seal. If a swap fails and the old folders cannot be put
+back, the window stays on a page that says the data is safe and does not reopen finco; the journal is finished by the
+next import, which first recovers the old home and then asks the person to confirm again. Recovery only touches
+staging folders that carry finco's own marker.

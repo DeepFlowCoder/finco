@@ -11,17 +11,19 @@
 // installed-version record, the local history, locks, temporaries): those stay with THIS installation, and what
 // `seQuedaAqui` names is carried over from the household being replaced.
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, statSync, statfsSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, statfsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { copiarYCotejar, inventario, tomarHogar } from "./carpeta-de-uso.mjs";
 import { exportarDatos } from "./datos-exportar.mjs";
-import { MAXIMO_ARCHIVO, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG, abrirZip } from "./datos-zip.mjs";
+import { MAXIMO_ARCHIVO, MAXIMO_TOTAL, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG, abrirZip } from "./datos-zip.mjs";
 import {
-  CARPETAS_DEL_HOGAR, CARPETA_DE_ANTES, FORMATO, LIBRO, MANIFIESTO, REGISTRO_DE_IMPORTACION, abrirCopiaDeLibro, canonica, conteosDelLibro, esLibro,
+  CARPETAS_DEL_HOGAR, CARPETA_DE_ANTES, FORMATO, LIBRO, MANIFIESTO, REGISTRO_DE_IMPORTACION, abrirCopiaDeLibro, canonica, carpetaSincronizada, conteosDelLibro, esLibro,
   exigirCarpetasReales, excluida, falloDatos, huellaDeArchivo, huellaDelLibro, leerRegular, libroSano, listarHogar, migracionesDelCodigo,
   migracionesDelLibro, seQuedaAqui, versionDeFinco,
 } from "./datos-hogar.mjs";
+import { sesionesDeHogar } from "./hogar-disco.mjs";
+import { llavesDeHogar } from "./atajo-disco.mjs";
 import { exigirAppCerrada } from "./instalar-version.mjs";
 import { migrate } from "./ledger.mjs";
 import { MIGRACIONES_DEL_CODIGO } from "./guardia-esquema.mjs";
@@ -29,7 +31,7 @@ import { crearPunto, verificarPunto } from "./restauracion-disco.mjs";
 import { hoyLocal, horaLocal } from "./fecha-local.mjs";
 
 /** The most a source may expand to; a declared size is a claim, so the real reads are bounded again entry by entry. */
-export const MAXIMO_TOTAL = 8 * 2 ** 30;
+export { MAXIMO_TOTAL };
 
 const RECHAZOS = {
   "datos-ruta-absoluta": "trae rutas absolutas, que podrían escribir fuera de finco",
@@ -38,7 +40,7 @@ const RECHAZOS = {
   "datos-archivo-especial": "trae algo que no es un archivo común (un socket, una tubería o un dispositivo)",
 };
 
-/** Un nombre de archivo de un .zip o de la lista de huellas: relativo, sin `..`, sin barras invertidas ni caracteres de control. */
+/** A file name from a .zip or from the fingerprint list: relative, no `..`, no backslashes or control characters. */
 export function juzgarNombre(nombre) {
   if (/[\0\\]/.test(nombre) || nombre.includes("�") || /[\x01-\x1f]/.test(nombre)) throw falloDatos("datos-ruta-fuera", `El origen ${RECHAZOS["datos-ruta-fuera"]}. No se importó nada.`);
   if (nombre.startsWith("/") || /^[A-Za-z]:/.test(nombre)) throw falloDatos("datos-ruta-absoluta", `El origen ${RECHAZOS["datos-ruta-absoluta"]}. No se importó nada.`);
@@ -77,8 +79,8 @@ function fechaDelLibro(texto) {
 }
 
 /**
- * Lee el origen sin escribir en el hogar. `origen` es un .zip o una carpeta. Devuelve la fuente: sus archivos
- * (ruta → {bytes, modo, leer}), la lista de huellas si trae una, y cómo cerrarla. Lanza `falloDatos` ante lo que se rechaza.
+ * Reads the source without writing to the household. `origen` is a .zip or a folder. Returns the source: its files
+ * (path → {bytes, modo, leer}), the fingerprint list if it brings one, and how to close it. Throws `falloDatos` on what is refused.
  */
 function abrirOrigen(origen) {
   let st;
@@ -105,7 +107,7 @@ function abrirArchivoZip(ruta) {
       if (tipo === S_IFLNK) throw falloDatos("datos-enlace", `El .zip ${RECHAZOS["datos-enlace"]}. No se importó nada.`);
       if (tipo !== S_IFREG && tipo !== S_IFDIR) throw falloDatos("datos-archivo-especial", `El .zip ${RECHAZOS["datos-archivo-especial"]}. No se importó nada.`);
     }
-    // Un .zip hecho a mano con el Finder envuelve todo en una carpeta y añade __MACOSX: se entra a la carpeta.
+    // A .zip made by hand in the Finder wraps everything in a folder and adds __MACOSX: the folder is entered.
     const nombres = z.entradas.map((e) => e.nombre).filter((n) => !n.startsWith("__MACOSX/"));
     let prefijo = "";
     if (!nombres.some((n) => canonica(n).startsWith("data/") || n === MANIFIESTO)) {
@@ -127,6 +129,8 @@ function abrirArchivoZip(ruta) {
   } catch (e) { z.cerrar(); throw e; }
 }
 
+const LIMITE_MANIFIESTO = 64 * 2 ** 20;
+
 function abrirCarpeta(ruta) {
   const base = realpathSync.native(ruta);
   exigirCarpetasReales(base);
@@ -145,7 +149,7 @@ function abrirCarpeta(ruta) {
     }
   }
   let manifiesto = null;
-  if (existsSync(join(base, MANIFIESTO))) manifiesto = leerManifiesto(leerRegular(join(base, MANIFIESTO)));
+  if (existsSync(join(base, MANIFIESTO))) manifiesto = leerManifiesto(leerRegular(join(base, MANIFIESTO), LIMITE_MANIFIESTO));
   if (existsSync(join(base, "perfiles.json")) && manifiesto?.archivos.some((a) => a.ruta === "perfiles.json")) {
     const p = join(base, "perfiles.json");
     archivos.set("perfiles.json", { bytes: statSync(p).size, modo: 0o644, leer: () => leerRegular(p) });
@@ -163,10 +167,13 @@ function abrirCarpeta(ruta) {
 function cotejarHuellas(fuente) {
   const distinto = () => falloDatos("datos-huella-distinta", "Algún archivo no coincide con su huella: el origen cambió o se dañó después de exportarse. No se importó nada.");
   const huellas = new Map();
+  // The declared sizes are bounded BEFORE the first read; each read is bounded again by the size it really has.
   let total = 0;
-  for (const [ruta, f] of fuente.archivos) {
+  for (const f of fuente.archivos.values()) {
     total += f.bytes;
     if (f.bytes > MAXIMO_ARCHIVO || total > MAXIMO_TOTAL) throw falloDatos("datos-demasiado-grande", "Lo que elegiste es demasiado grande para importarlo con seguridad. No se importó nada.");
+  }
+  for (const [ruta, f] of fuente.archivos) {
     const bytes = f.leer();
     if (bytes.length !== f.bytes) throw distinto();
     huellas.set(ruta, huellaDeArchivo(bytes));
@@ -184,7 +191,7 @@ function cotejarHuellas(fuente) {
   }
 }
 
-/** Revisa el libro del origen en una copia de descarte del temporal: sano y no más nuevo que este código. */
+/** Checks the source's ledger on a scratch copy in the temp folder: healthy and not newer than this code. */
 function juzgarLibro(fuente) {
   const f = fuente.archivos.get(LIBRO);
   if (!f) return null;
@@ -214,6 +221,7 @@ function resumenDe(fuente, libro) {
     throw falloDatos("datos-sin-datos", "No encontré una carpeta data/ con datos de finco. No se importó nada.");
   }
   let version = fuente.manifiesto?.finco?.version ?? null;
+  if (typeof version !== "string" || !/^v[0-9][0-9A-Za-z.+-]{0,30}$/.test(version)) version = null;
   if (!fuente.manifiesto && fuente.base) version = versionDeFinco(fuente.base);
   // The date of the LEDGER, not of the export: a zip says it in its list, a folder is the ledger file's own mtime.
   let fecha = fuente.manifiesto ? fechaDelLibro(fuente.manifiesto.libro?.fecha) : null;
@@ -235,17 +243,18 @@ function exigirFuera(raiz, origen) {
   }
 }
 
-/** ¿Hay algo del hogar en uso? Sirve para pedir el segundo «sí» y guardar antes un .zip. */
+/** Is any of the household in use? It decides whether to ask the second «sí» and save a .zip first. */
 export function hogarEnUso(raiz) {
   const lista = listarHogar(raiz, inventario);
   return { libro: existsSync(join(raiz, LIBRO)), archivos: lista.size, bytes: [...lista.values()].reduce((s, v) => s + v, 0) };
 }
 
 /** A digest of what was judged: every file's path, size and sha256, the ledger's log, and whether data already exists. */
-function sellar(fuente, enUso) {
+function sellar(fuente, enUso, resumen) {
   const h = createHash("sha256");
+  h.update(`vista\0${resumen.version}\0${resumen.fecha}\0${resumen.archivos}\0${resumen.bytes}\0${resumen.libro?.numero}\0${resumen.libro?.pendientes}\0`);
   for (const [ruta, f] of [...fuente.archivos].sort(([a], [b]) => (a < b ? -1 : 1))) h.update(`${ruta}\0${f.bytes}\0${fuente.huellas.get(ruta)}\0`);
-  h.update(`wal\0${fuente.wal ? huellaDeArchivo(fuente.wal) : "-"}\0uso\0${enUso.libro}\0${enUso.archivos > 0}`);
+  h.update(`wal\0${fuente.wal ? huellaDeArchivo(fuente.wal) : "-"}\0uso\0${enUso.libro}\0${enUso.archivos}\0${enUso.bytes}`);
   return h.digest("hex");
 }
 
@@ -258,11 +267,11 @@ function juzgar({ origen, raiz }) {
     const libro = juzgarLibro(fuente);
     const resumen = resumenDe(fuente, libro);
     const enUso = hogarEnUso(raiz);
-    return { fuente, libro, resumen, enUso, sello: sellar(fuente, enUso) };
+    return { fuente, libro, resumen, enUso, sello: sellar(fuente, enUso, resumen) };
   } catch (e) { fuente.cerrar(); throw e; }
 }
 
-/** El juicio del origen, sin escribir en el hogar. Devuelve el resumen (conteo, bytes, versión y fecha del libro; sin contenidos) y su `sello`. */
+/** Judges the source without writing to the household. Returns the summary (count, bytes, version and ledger date; no contents) and its `sello`. */
 export function inspeccionarOrigen({ origen, raiz }) {
   const j = juzgar({ origen, raiz });
   try { return { ...j.resumen, enUso: j.enUso, sello: j.sello }; } finally { j.fuente.cerrar(); }
@@ -292,10 +301,14 @@ function extraer(fuente, hogar) {
   }
 }
 
-/** Lo que este hogar no tiene tras importar y la persona debe saber, según lo que de verdad quedó. Sin nombres de archivos. */
+/** Is any device paired and live (browser or shortcut)? The same state «Aparatos» lists; no identity is read out. */
+function hayAparatos(dir) {
+  try { return [...sesionesDeHogar(dir), ...llavesDeHogar(dir)].some((s) => s.estado === "viva"); } catch { return false; }
+}
+
 function loQueFalta(fuente, hogar) {
   const falta = [];
-  if (!existsSync(join(hogar, "data", "hogar", "personas.json"))) falta.push("Tus teléfonos: el acceso y los emparejamientos no viajan. Vuelve a emparejarlos en «Aparatos del hogar».");
+  if (!hayAparatos(join(hogar, "data", "hogar"))) falta.push("Tus teléfonos: el acceso y los emparejamientos no viajan. Vuelve a emparejarlos en «Aparatos del hogar».");
   if (fuente.archivos.has("perfiles.json")) falta.push("Las reglas de lectura que aprendiste (perfiles.json) vienen en el origen, pero finco no las aplica solo.");
   if (!fuente.archivos.has(LIBRO)) falta.push("El origen no trae un libro: finco abre con uno vacío.");
   return falta;
@@ -305,10 +318,18 @@ function loQueFalta(fuente, hogar) {
  * Puts back every folder that the swap moved out, newest first. Idempotent: it looks at what is where, so it also
  * finishes the work of a process that died half way. Throws if it cannot, and then leaves `anterior` where it is.
  */
+const MARCA_PROPIA = "propietario-finco.json";
+
 function devolver(raiz, prep, renombrar = renameSync) {
   const hogar = join(prep, "hogar"), viejo = join(prep, "anterior");
+  let existian = [];
+  try { existian = JSON.parse(readFileSync(join(prep, "diario.json"), "utf8")).existian ?? []; } catch { /* no journal: nothing was moved yet */ }
   for (const n of [...CARPETAS_DEL_HOGAR].reverse()) {
-    if (!existsSync(join(viejo, n))) continue;
+    if (!existsSync(join(viejo, n))) {
+      // The home had no such folder and the swap installed the new one: it goes back to the staging folder.
+      if (!existian.includes(n) && existsSync(join(raiz, n)) && !existsSync(join(hogar, n))) renombrar(join(raiz, n), join(hogar, n));
+      continue;
+    }
     if (existsSync(join(raiz, n))) renombrar(join(raiz, n), join(hogar, n));
     renombrar(join(viejo, n), join(raiz, n));
   }
@@ -319,6 +340,7 @@ function recuperarPendientes(raiz) {
   for (const e of readdirSync(raiz, { withFileTypes: true })) {
     if (!e.isDirectory() || !e.name.startsWith(".finco-importar-")) continue;
     const prep = join(raiz, e.name);
+    if (!existsSync(join(prep, MARCA_PROPIA)) || lstatSync(join(prep, MARCA_PROPIA)).isSymbolicLink()) continue;
     if (existsSync(join(prep, "diario.json"))) {
       try { devolver(raiz, prep); } catch { throw falloDatos("datos-recuperacion-pendiente", `Una importación anterior quedó a medias y no pude devolver tus datos. Están a salvo en la carpeta ${e.name} de finco: no borres nada y pide ayuda.`); }
     }
@@ -334,6 +356,13 @@ function exigirEspacio(raiz, resumen, enUso) {
 }
 
 /** A name for the automatic zip that no earlier one has: copies already saved are never replaced. */
+/** The automatic zip is in the clear: it is never written where the finco folder itself syncs to a cloud service. */
+function sinNube(destino) {
+  const servicio = carpetaSincronizada(destino);
+  if (servicio) throw falloDatos("datos-respaldo-sincronizado", `La carpeta de finco se sincroniza con ${servicio}: el respaldo previo iría en claro a la nube, así que no importo. No se cambió nada.`);
+  return null;
+}
+
 function nombreDeRespaldo(carpeta, ahora) {
   const base = `finco-antes-${hoyLocal(ahora)}-${horaLocal(ahora).replace(/\D/g, "")}`;
   for (let i = 0; ; i++) {
@@ -343,9 +372,9 @@ function nombreDeRespaldo(carpeta, ahora) {
 }
 
 /**
- * Importa `origen` a `raiz`, si lo que se juzga ahora es lo que la persona confirmó (`sello`). Con algo en uso, guarda
- * antes un .zip nuevo en `antes-de-importar/`. Devuelve `{archivos, bytes, texto, migrado, antes, falta}`. `ganchos`
- * existe para las pruebas: `alCambiar(paso)` corre entre los renames y `renombrar` sustituye a `renameSync` en el cambio.
+ * Imports `origen` into `raiz`, if what is judged now is what the person confirmed (`sello`). With data in use, it first
+ * saves a new .zip in `antes-de-importar/`. Returns `{archivos, bytes, texto, migrado, antes, falta}`. `ganchos` exists
+ * for tests: `alCambiar(step)` runs between the renames and `renombrar` replaces `renameSync` in the swap.
  */
 export async function importarDatos({ origen, raiz, sello, ahora = new Date(), ganchos = {}, comprobarApp = exigirAppCerrada }) {
   raiz = realpathSync(raiz);
@@ -370,17 +399,21 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     if (enUso.archivos > 0 || enUso.libro) {
       const carpeta = join(raiz, CARPETA_DE_ANTES);
       mkdirSync(carpeta, { recursive: true, mode: 0o700 });
+      const dueno = lstatSync(carpeta);
+      if (dueno.isSymbolicLink() || !dueno.isDirectory()) throw falloDatos("datos-enlace", "La carpeta de respaldos es un enlace: no guardo ahí. No se cambió nada.");
       chmodSync(carpeta, 0o700);
-      antes = (await exportarDatos({ raiz, destino: join(carpeta, nombreDeRespaldo(carpeta, ahora)), ahora, yaBloqueado: true, sinReemplazar: true })).destino;
+      antes = (await exportarDatos({ raiz, destino: join(carpeta, nombreDeRespaldo(carpeta, ahora)), ahora, yaBloqueado: true, sinReemplazar: true, sincroniza: sinNube })).destino;
     }
     prep = mkdtempSync(join(raiz, ".finco-importar-"));
     chmodSync(prep, 0o700);
+    // Recovery touches only a folder that carries this marker: an unknown folder with the same prefix is left alone.
+    writeFileSync(join(prep, MARCA_PROPIA), `${JSON.stringify({ pid: process.pid })}\n`, { mode: 0o600 });
     const hogar = join(prep, "hogar");
     const viejo = join(prep, "anterior");
     mkdirSync(hogar, { mode: 0o700 });
     mkdirSync(viejo, { mode: 0o700 });
 
-    // 1 · armar: todo archivo del origen queda en la carpeta nueva y se coteja con la huella que se juzgó.
+    // 1 · stage: every file of the source lands in the new folder and is compared with the digest that was judged.
     if (fuente.tipo === "zip") extraer(fuente, hogar);
     else {
       const nombres = CARPETAS_DEL_HOGAR.filter((n) => existsSync(join(fuente.base, n)));
@@ -394,13 +427,13 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
       if (!existsSync(p) || huellaDeArchivo(leerRegular(p)) !== fuente.huellas.get(ruta)) throw falloDatos("datos-no-coincide", "La copia no quedó igual al origen: no la uso. No se cambió nada.");
     }
 
-    // 2 · lo que se queda en esta instalación, con su historia local, pasa de la carpeta de ahora a la nueva
+    // 2 · what stays with this installation, with its local history, moves from the current folder to the new one
     for (const r of archivosQueSeQuedan(raiz)) {
       mkdirSync(dirname(join(hogar, r)), { recursive: true, mode: 0o700 });
       copyFileSync(join(raiz, r), join(hogar, r));
     }
 
-    // 3 · el libro: su registro de escrituras se consolida, y el que se instalará es sano, completo y al día
+    // 3 · the ledger: its write-ahead log is consolidated, and the one to install is healthy, complete and up to date
     let migrado = null;
     const ledgerNuevo = join(hogar, LIBRO);
     if (existsSync(ledgerNuevo)) {
@@ -422,7 +455,7 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
         if (pendientes.length) {
           migrate(d, MIGRACIONES_DEL_CODIGO);
           const despues = conteosDelLibro(d);
-          // Una migración puede sembrar filas, jamás quitarlas.
+          // A migration may seed rows, never remove them.
           for (const [t, n] of Object.entries(libro.conteos)) if (!(despues[t] >= n)) throw falloDatos("datos-no-coincide", "La migración quitó filas del libro: no la uso. No se cambió nada.");
           migrado = { de: m.ultima?.slice(0, 4) ?? null, a: migracionesDelLibro(d).ultima?.slice(0, 4) ?? null };
         }
@@ -433,7 +466,7 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
       } finally { d.close(); }
     }
 
-    // 4 · el registro de lo que pasó, que la app muestra al abrir
+    // 4 · the record of what happened, which the app shows on opening
     const falta = loQueFalta(fuente, hogar);
     const registro = {
       formato: 1, importado_en: ahora.toISOString(), origen: fuente.tipo === "zip" ? "zip" : "carpeta", archivos: resumen.archivos, bytes: resumen.bytes,
@@ -441,8 +474,8 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     };
     writeFileSync(join(hogar, REGISTRO_DE_IMPORTACION), `${JSON.stringify(registro, null, 2)}\n`, { mode: 0o600 });
 
-    // 5 · cambiar: el diario va primero, y lo de antes se conserva en `anterior` hasta que lo nuevo está verificado en su sitio
-    writeFileSync(join(prep, "diario.json"), `${JSON.stringify({ carpetas: CARPETAS_DEL_HOGAR })}\n`, { mode: 0o600 });
+    // 5 · swap: the journal goes first, and what existed is kept in `anterior` until the new is verified in place
+    writeFileSync(join(prep, "diario.json"), `${JSON.stringify({ carpetas: CARPETAS_DEL_HOGAR, existian: CARPETAS_DEL_HOGAR.filter((n) => existsSync(join(raiz, n))) })}\n`, { mode: 0o600 });
     try {
       for (const n of CARPETAS_DEL_HOGAR) {
         if (existsSync(join(raiz, n))) renombrar(join(raiz, n), join(viejo, n));
@@ -450,8 +483,11 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
         if (existsSync(join(hogar, n))) renombrar(join(hogar, n), join(raiz, n));
         ganchos.alCambiar?.(`${n}-dentro`);
       }
-      const instalado = abrirCopiaDeLibro(join(raiz, LIBRO));
-      try { if (!libroSano(instalado)) throw falloDatos("datos-libro-invalido", "El libro instalado no pasó la comprobación: dejé tus datos como estaban."); } finally { instalado.close(); }
+      // Only a ledger the source brought is checked: opening a missing one would create it.
+      if (fuente.archivos.has(LIBRO)) {
+        const instalado = abrirCopiaDeLibro(join(raiz, LIBRO), { readOnly: true });
+        try { if (!libroSano(instalado)) throw falloDatos("datos-libro-invalido", "El libro instalado no pasó la comprobación: dejé tus datos como estaban."); } finally { instalado.close(); }
+      }
     } catch (e) {
       try { devolver(raiz, prep, renombrar); }
       catch { conservar = true; throw falloDatos("datos-recuperacion-pendiente", `No pude devolver tus datos anteriores. Están a salvo en la carpeta ${prep.slice(raiz.length + 1)} de finco: no borres nada y pide ayuda.`); }

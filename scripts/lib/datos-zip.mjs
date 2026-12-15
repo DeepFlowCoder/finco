@@ -11,6 +11,10 @@ export const LIMITE_ZIP = 0xFFFFFFFF;
 export const MAXIMO_ENTRADAS = 0xFFFF;
 /** One entry is held whole in memory while it is read or written, so one entry is bounded; the total is the caller's limit. */
 export const MAXIMO_ARCHIVO = 1 << 30;
+/** The most a household may expand to, on export and on import alike: finco never writes a zip it would refuse. */
+export const MAXIMO_TOTAL = 8 * 2 ** 30;
+/** The central directory is read whole, so it is bounded before it is allocated. */
+const MAXIMO_CENTRAL = 64 * 2 ** 20;
 const FIRMA_LOCAL = 0x04034b50;
 const FIRMA_CENTRAL = 0x02014b50;
 const FIRMA_FIN = 0x06054b50;
@@ -119,6 +123,7 @@ export function abrirZip(ruta) {
     const tamCentral = cola.readUInt32LE(fin + 12);
     const inicioCentral = cola.readUInt32LE(fin + 16);
     if (cuantas === 0xFFFF && tamCentral === 0xFFFFFFFF) throw falloZip("zip-grande", "Este .zip usa un formato para archivos de más de 4 GB, que finco no lee.");
+    if (tamCentral > MAXIMO_CENTRAL) throw falloZip("zip-grande", "La lista de archivos de este .zip es demasiado grande para leerla con seguridad.");
     if (inicioCentral + tamCentral > tam) throw falloZip("zip-invalido", "El .zip está cortado o dañado.");
     const central = leerEn(fd, inicioCentral, tamCentral);
     const entradas = [];
@@ -145,6 +150,7 @@ export function abrirZip(ruta) {
     }
     const leer = (e) => {
       if (e.bytes > MAXIMO_ARCHIVO) throw falloZip("zip-grande", "Un archivo del .zip es demasiado grande para leerlo con seguridad.");
+      if (e.comprimido > MAXIMO_ARCHIVO) throw falloZip("zip-grande", "Un archivo del .zip es demasiado grande para leerlo con seguridad.");
       if (e.cifrada) throw falloZip("zip-cifrado", "Este .zip tiene contraseña, y finco no lo abre.");
       if (e.metodo !== 0 && e.metodo !== 8) throw falloZip("zip-metodo", "Este .zip usa una compresión que finco no lee.");
       const h = leerEn(fd, e.offset, 30);

@@ -1,12 +1,15 @@
 // Intent: «Exportar mis datos» writes one plain zip of data/, config/ and output/ with a fingerprint list and
-// rereads it; «Importar una carpeta o un .zip» refuses what is unsafe BEFORE writing, swaps the household by
-// rename, puts the old one back if the swap fails and migrates an older ledger with a restore point
+// rereads it; «Importar una carpeta o un .zip» refuses what is unsafe BEFORE writing, swaps the household
+// through a journal, puts the old one back if the swap fails and migrates an older ledger with a restore point
 // (SCR-560, task goal items 2 to 9). Synthetic households only; no real data.
 import { fileURLToPath } from "node:url";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
+import { abrirVentana, enrolar } from "./sesiones-telefono.mjs";
+import { escribirSesiones } from "./sesiones-disco.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -371,7 +374,7 @@ test("a zip wrapped in one folder (as the Finder makes it) imports", async () =>
 });
 
 test("the exclusion list keeps this installation's files out and ordinary data in", () => {
-  for (const x of ["data/tablero/sesiones.json", "data/asesor/clave", "data/restauracion/id/manifiesto.json", "data/version-instalada.json", "data/base_datos/ledger.sqlite-wal", "data/x.log", "data/.finco-mudanza-1/a", "data/asesor/bitacora.jsonl", "data/ultima-importacion.json", "data/hogar/personas.json", "data/hogar/titular/atajo-llaves.json", "data/presupuesto.json.tmp-4242", "DATA/Tablero/x", "Data/Hogar/Personas.json", "data/BASE_DATOS/LEDGER.SQLITE-WAL"]) assert.ok(excluida(x), x);
+  for (const x of ["data/tablero/sesiones.json", "data/asesor/clave", "data/restauracion/id/manifiesto.json", "data/version-instalada.json", "data/base_datos/ledger.sqlite-wal", "data/x.log", "data/.finco-mudanza-1/a", "data/asesor/bitacora.jsonl", "data/ultima-importacion.json", "data/hogar/personas.json", "data/hogar/titular/atajo-llaves.json", "data/presupuesto.json.tmp-4242", "data/.version-0a1b2c", "data/.oferta-0a1b2c", "DATA/Tablero/x", "Data/Hogar/Personas.json", "data/BASE_DATOS/LEDGER.SQLITE-WAL"]) assert.ok(excluida(x), x);
   for (const x of ["data/base_datos/ledger.sqlite", "data/presupuesto.json", "config/preferencias.json", "output/a.html", "data/asesor/propuestas.json"]) assert.ok(!excluida(x), x);
 });
 
@@ -422,7 +425,7 @@ test("after an import Tu registro says «N archivos, iguales al .zip» and «Lo 
   assert.equal(leerImportacion(destino), null, "an unreadable record says nothing");
 });
 
-// ── what the review of 4f03bb0 asked for ────────────────────────────────────────────────────────
+// ── confirmation, exclusions, recovery and hostile inputs ────────────────────────────────────────────────────────
 
 const exportar = async (h, nombre = "x.zip") => { const zip = join(carpeta("salida"), nombre); await exportarDatos({ raiz: h.raiz, destino: zip, ahora: AHORA }); return zip; };
 
@@ -431,18 +434,28 @@ test("phone access and the local history stay where they are: never exported, ne
   const zip = await exportar(o);
   cerrar(o);
   const v = hogar({ nombre: "vivo" });
-  poner(join(v.raiz, "data/hogar/titular/sesiones.json"), "acceso-propio-del-destino");
+  // A real, live pairing of the destination: the same state «Aparatos» reads.
+  const ventana = abrirVentana({ codigo: "123456", ahora: new Date() });
+  const enrolado = enrolar({ ventana, tecleado: "123456", ip: "100.64.0.9", quienEs: () => ({ id: "nodo-1", nombre: "iPhone" }), sesiones: [], ahora: new Date() });
+  assert.equal(enrolado.ok, true);
+  escribirSesiones(join(v.raiz, "data/hogar/titular/sesiones.json"), enrolado.sesiones);
+  const sesionesAntes = readFileSync(join(v.raiz, "data/hogar/titular/sesiones.json"), "utf8");
   poner(join(v.raiz, "data/asesor/bitacora.jsonl"), "consulta-propia-1\nconsulta-propia-2\n");
   poner(join(v.raiz, "data/invocaciones-escritura.log"), "historia-propia");
   cerrar(v);
   const r = await importa({ origen: zip, raiz: v.raiz });
-  assert.equal(readFileSync(join(v.raiz, "data/hogar/titular/sesiones.json"), "utf8"), "acceso-propio-del-destino");
+  assert.equal(readFileSync(join(v.raiz, "data/hogar/titular/sesiones.json"), "utf8"), sesionesAntes);
   assert.equal(readFileSync(join(v.raiz, "data/asesor/bitacora.jsonl"), "utf8"), "consulta-propia-1\nconsulta-propia-2\n");
   assert.equal(readFileSync(join(v.raiz, "data/invocaciones-escritura.log"), "utf8"), "historia-propia");
   assert.ok(existsSync(join(v.raiz, "data/hogar/personas.json")) === true, "the destination's own phone list is carried over");
   assert.equal(readFileSync(join(v.raiz, "data/hogar/personas.json"), "utf8"), '["titular"]');
   // «Lo que falta» reads the real state: this home kept its phone access, so it does not say they are missing.
   assert.ok(!r.falta.some((f) => f.includes("teléfonos")));
+  // A destination whose only pairing was revoked has no usable device: it is told so too.
+  const revocado = carpeta("revocado");
+  escribirSesiones(join(revocado, "data/hogar/titular/sesiones.json"), enrolado.sesiones.map((x) => ({ ...x, revocada_en: new Date().toISOString(), revocada_motivo: "revocar" })));
+  poner(join(revocado, "data/hogar/personas.json"), '["titular"]');
+  assert.ok((await importa({ origen: zip, raiz: revocado })).falta.some((f) => f.includes("teléfonos")));
   // A destination with no phone access is told so.
   const vacio = carpeta("vacio");
   assert.ok((await importa({ origen: zip, raiz: vacio })).falta.some((f) => f.includes("teléfonos")));
@@ -584,7 +597,11 @@ test("if putting the old folders back fails too, nothing is deleted, and the nex
   const guardado = readdirSync(v.raiz).filter((f) => f.startsWith(".finco-importar-"));
   assert.equal(guardado.length, 1, "the half-done swap is kept, not deleted");
   assert.equal(readFileSync(join(v.raiz, guardado[0], "anterior/data/solo-en-el-viejo.txt"), "utf8"), "viejo", "the old household is still there");
-  // The next import first puts the old household back (from the journal), then imports.
+  // The next import first puts the old household back (from the journal). What the person confirmed was looked at while
+  // the home was half-swapped, so it is refused as changed; the recovery has already happened under that same lock.
+  await assert.rejects(importa({ origen: zip, raiz: v.raiz }), { codigo: "datos-cambio-origen" });
+  assert.equal(readFileSync(join(v.raiz, "data/solo-en-el-viejo.txt"), "utf8"), "viejo", "recovered in place");
+  assert.equal(readdirSync(v.raiz).filter((f) => f.startsWith(".finco-importar-")).length, 0, "and the staging folder is gone");
   const r = await importa({ origen: zip, raiz: v.raiz });
   assert.ok(r.antes);
   const vuelta = carpeta("vuelta");
@@ -602,6 +619,15 @@ test("the export's own reread catches a new file, a changed ledger row and a swa
   const antes = new DatabaseSync(join(h.raiz, LIBRO), { readOnly: true });
   antes.close();
   await assert.rejects(exportarDatos({ raiz: h.raiz, destino: destino(), ahora: AHORA, antesDeRelear: () => h.db.prepare("UPDATE prueba_sintetica SET marca='otra' WHERE marca='cambiada'").run() }), { codigo: "datos-cambio-en-curso" });
+  // A learned profile replaced between the read and the reread.
+  const paquete = carpeta("paquete-reread");
+  poner(join(paquete, "Contents/Resources/codigo/perfiles.json"), '{"reglas":"de-la-app"}');
+  poner(join(h.raiz, "perfiles.json"), '{"reglas":"una"}');
+  process.env.FC_PAQUETE = paquete;
+  try {
+    await assert.rejects(exportarDatos({ raiz: h.raiz, destino: destino(), ahora: AHORA, antesDeRelear: () => poner(join(h.raiz, "perfiles.json"), '{"reglas":"otra"}') }), { codigo: "datos-cambio-en-curso" });
+  } finally { delete process.env.FC_PAQUETE; }
+  rmSync(join(h.raiz, "perfiles.json"));
   cerrar(h);
   const solo = carpeta("solo-config");
   poner(join(solo, "config/a.json"), "{}");
@@ -628,9 +654,132 @@ test("the program end to end on a synthetic home: inspect, then import only with
   const visto = uno(corre("inspeccionar", zip));
   assert.equal(visto.ok, true);
   assert.ok(!JSON.stringify(visto).includes("fila-"), "no content leaves the program");
+  assert.match(visto.resumen.sello, /^[0-9a-f]{64}$/);
   const sin = corre("importar", zip);
   assert.equal(sin.status, 2, "importing without the sello is a usage error");
+  // `lsof` is the only stand-in: it says nobody listens on finco's port, so a real finco on this Mac cannot make the test refuse.
+  const shim = carpeta("shim");
+  poner(join(shim, "lsof"), '#!/bin/sh\nexit 1\n', 0o755);
+  env.PATH = `${shim}:${process.env.PATH}`;
   const mal = uno(corre("importar", zip, "0".repeat(64)));
-  assert.deepEqual([mal.ok, mal.codigo === "datos-cambio-origen" || mal.codigo === "datos-app-abierta"], [false, true]);
+  assert.deepEqual([mal.ok, mal.codigo], [false, "datos-cambio-origen"]);
   assert.ok(!existsSync(join(arbol, "data/presupuesto.json")), "nothing written by the refusal");
+  const bien = uno(corre("importar", zip, visto.resumen.sello));
+  assert.equal(bien.ok, true);
+  assert.match(bien.texto, /archivos, iguales al \.zip$/);
+  assert.equal(readFileSync(join(arbol, "data/presupuesto.json"), "utf8"), '{"sintetico":true}');
+});
+
+// ── recovery, bounds and the real program ───────────────────────────────────────────────────────────
+
+test("an origin with data but no ledger imports without creating one, and says so", async () => {
+  const a = Buffer.from("solo datos");
+  const zip = zipDe(join(carpeta("zips"), "sin-libro.zip"), { "data/a.txt": a });
+  const destino = carpeta("destino");
+  const r = await importa({ origen: zip, raiz: destino });
+  assert.ok(!existsSync(join(destino, LIBRO)), "a missing ledger is not created by the check");
+  assert.ok(r.falta.some((f) => f.includes("libro")));
+  assert.equal(readFileSync(join(destino, "data/a.txt"), "utf8"), "solo datos");
+});
+
+test("recovery touches only the staging folders finco made: a folder that merely looks like one stays", async () => {
+  const o = hogar({ nombre: "origen" });
+  const zip = await exportar(o);
+  cerrar(o);
+  const v = hogar({ nombre: "vivo" });
+  poner(join(v.raiz, ".finco-importar-ajeno/nota.txt"), "no es de finco");
+  cerrar(v);
+  await importa({ origen: zip, raiz: v.raiz });
+  assert.equal(readFileSync(join(v.raiz, ".finco-importar-ajeno/nota.txt"), "utf8"), "no es de finco");
+});
+
+test("a folder the home did not have is taken back out when the swap is undone", async () => {
+  const o = hogar({ nombre: "origen" });
+  const zip = await exportar(o);
+  cerrar(o);
+  const v = hogar({ nombre: "vivo" });
+  rmSync(join(v.raiz, "output"), { recursive: true });
+  cerrar(v);
+  const antes = foto(v.raiz);
+  await assert.rejects(importa({ origen: zip, raiz: v.raiz, ganchos: { alCambiar: (p) => { if (p === "output-dentro") throw new Error("falla simulada"); } } }), { codigo: "datos-cambio-fallido" });
+  assert.ok(!existsSync(join(v.raiz, "output")), "the replacement of a folder that never existed is not left installed");
+  // Only the zip saved before the swap is new; everything else is byte-identical.
+  const despues = foto(v.raiz);
+  for (const k of [...despues.keys()]) if (k.startsWith("/antes-de-importar/")) despues.delete(k);
+  assert.deepEqual(despues, antes);
+});
+
+test("an import killed half way is recovered by the next one, from a real interrupted process", async () => {
+  const o = hogar({ nombre: "origen" });
+  const zip = await exportar(o);
+  cerrar(o);
+  const v = hogar({ nombre: "vivo", filas: 1 });
+  poner(join(v.raiz, "data/solo-en-el-viejo.txt"), "viejo");
+  cerrar(v);
+  const aqui = dirname(fileURLToPath(import.meta.url));
+  const guion = `
+    import { importarDatos, inspeccionarOrigen } from ${JSON.stringify(pathToFileURL(join(aqui, "datos-importar.mjs")).href)};
+    const [origen, raiz] = process.argv.slice(1);
+    const { sello } = inspeccionarOrigen({ origen, raiz });
+    await importarDatos({ origen, raiz, sello, comprobarApp: () => {}, ganchos: { alCambiar: (p) => { if (p === "data-dentro") process.exit(9); } } });`;
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e", guion, zip, v.raiz], { encoding: "utf8" });
+  assert.equal(r.status, 9, "the process died with the swap half done");
+  assert.equal(existsSync(join(v.raiz, "data/solo-en-el-viejo.txt")), false, "the old data is not in place: the home is half swapped");
+  await assert.rejects(importa({ origen: zip, raiz: v.raiz }), { codigo: "datos-cambio-origen" });
+  assert.equal(readFileSync(join(v.raiz, "data/solo-en-el-viejo.txt"), "utf8"), "viejo", "the next run put the old home back");
+  assert.equal(readdirSync(v.raiz).filter((f) => f.startsWith(".finco-importar-")).length, 0);
+});
+
+test("the confirmation also covers what the person was shown, not only the bytes", async () => {
+  const a = Buffer.from("a");
+  const uno = zipDe(join(carpeta("zips"), "v1.zip"), { "data/a.txt": a }, { manifiesto: { finco: { version: "v1.5" } } });
+  const dos = zipDe(join(carpeta("zips"), "v2.zip"), { "data/a.txt": a }, { manifiesto: { finco: { version: "v1.6" } } });
+  const destino = carpeta("destino");
+  assert.notEqual(inspeccionarOrigen({ origen: uno, raiz: destino }).sello, inspeccionarOrigen({ origen: dos, raiz: destino }).sello);
+  const raro = zipDe(join(carpeta("zips"), "v3.zip"), { "data/a.txt": a }, { manifiesto: { finco: { version: { x: 1 } } } });
+  assert.equal(inspeccionarOrigen({ origen: raro, raiz: destino }).version, null, "a version that is not a version string is not shown");
+});
+
+test("an export refuses names the importer could not bring back, and files too large to write safely", async () => {
+  const h = hogar({ nombre: "origen" });
+  poner(join(h.raiz, "data/con\\barra.txt"), "x");
+  await assert.rejects(exportarDatos({ raiz: h.raiz, destino: join(carpeta("salida"), "x.zip"), ahora: AHORA }), { codigo: "datos-nombre-no-exportable" });
+  rmSync(join(h.raiz, "data/con\\barra.txt"));
+  const grande = join(h.raiz, "data/grande.bin");
+  writeFileSync(grande, "");
+  truncateSync(grande, 2 ** 30 + 1);
+  await assert.rejects(exportarDatos({ raiz: h.raiz, destino: join(carpeta("salida"), "y.zip"), ahora: AHORA }), { codigo: "datos-demasiado-grande" });
+  cerrar(h);
+});
+
+test("a central directory too large to read safely is refused before it is allocated", () => {
+  const MIB = 2 ** 20;
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(100 * MIB, 12);
+  const zip = join(carpeta("zips"), "central.zip");
+  writeFileSync(zip, Buffer.concat([Buffer.alloc(100 * MIB), eocd]));
+  assert.throws(() => abrirZip(zip), { codigo: "zip-grande", message: /lista de archivos/ });
+});
+
+test("when the sync check cannot be made the answer is «could not check», never «not synced»", () => {
+  const casa = carpeta("casa");
+  mkdirSync(join(casa, "Desktop"), { recursive: true });
+  const path = process.env.PATH;
+  process.env.PATH = "";
+  try { assert.throws(() => carpetaSincronizada(join(casa, "Desktop", "x.zip"), { casa }), { codigo: "datos-sin-comprobar" }); }
+  finally { process.env.PATH = path; }
+});
+
+test("a folder that links out is not followed when it holds the saved zips", async () => {
+  const o = hogar({ nombre: "origen" });
+  const zip = await exportar(o);
+  cerrar(o);
+  const v = hogar({ nombre: "vivo" });
+  const fuera = carpeta("fuera-de-finco");
+  symlinkSync(fuera, join(v.raiz, "antes-de-importar"));
+  cerrar(v);
+  await assert.rejects(importa({ origen: zip, raiz: v.raiz }), { codigo: "datos-enlace" });
+  assert.deepEqual(readdirSync(fuera), [], "nothing was written through the link");
 });

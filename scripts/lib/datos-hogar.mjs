@@ -4,12 +4,13 @@
 // household are private (carpeta-de-uso.mjs `inventario`).
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { exigirLibroDelArbol } from "./confinamiento.mjs";
 import { MIGRACIONES_DEL_CODIGO } from "./guardia-esquema.mjs";
+import { MAXIMO_ARCHIVO } from "./datos-zip.mjs";
 import { leerEstadoVersion } from "./instalar-version.mjs";
 
 export const CARPETAS_DEL_HOGAR = Object.freeze(["data", "config", "output"]);
@@ -27,7 +28,8 @@ export const falloDatos = (codigo, texto) => Object.assign(new Error(texto), { c
 // deleted when data arrives: `seQuedaAqui` says what an import carries over from the home it replaces. Lock files,
 // other logs and temporaries are noise, and the ledger's sidecars would contradict the ledger copy that travels
 // (the export writes the ledger with sqlite's own `backup`, journal mode DELETE).
-const SEGMENTO_TEMPORAL = /^\.(finco-|parcial-|sqlite-escritura-probe)/;
+// `.version-<uuid>` and `.oferta-<uuid>` are what instalar-version.mjs and version-ofertas.mjs leave next to the data they write.
+const SEGMENTO_TEMPORAL = /^\.(finco-|parcial-|sqlite-escritura-probe|version-|oferta-)/;
 // `.tmp-<pid>` is what the private-file writer leaves (acciones/json-privado.mjs); `.tmp` alone is older writers.
 const ARCHIVO_DE_RUIDO = /(\.(lock|candado|log|tmp)|\.tmp-\d+|\.sqlite-(journal|wal|shm))$|^\.ds_store$/;
 const HISTORIA = /^data\/(?:.*\/)?(?:bitacora[^/]*\.jsonl|invocaciones-escritura[^/]*\.log)$/;
@@ -38,11 +40,11 @@ const DE_ESTA_INSTALACION = ["data/hogar", "data/tablero", "data/asesor/clave", 
  * differ only that way are the SAME file there, so the exclusion list, duplicate detection and the ledger's identity
  * all judge this form, never the raw string.
  */
-export const canonica = (ruta) => ruta.normalize("NFC").toLowerCase().split("/").filter(Boolean).join("/");
+export const canonica = (ruta) => ruta.normalize("NFC").toLowerCase().split("/").filter((p) => p && p !== ".").join("/");
 
 const bajo = (r, base) => r === base || r.startsWith(`${base}/`);
 
-/** ¿Esta ruta del hogar (`data/…`, con `/`) se queda en su Mac? Pura; vale igual al exportar y al importar. */
+/** Does this household path (`data/…`, with `/`) stay on its own Mac? Pure; the same on export and import. */
 export function excluida(ruta) {
   const r = canonica(ruta);
   if (DE_ESTA_INSTALACION.some((e) => bajo(r, e)) || r === "data/version-instalada.json" || r === REGISTRO_DE_IMPORTACION || HISTORIA.test(r)) return true;
@@ -58,15 +60,48 @@ export function seQuedaAqui(ruta) {
   return DE_ESTA_INSTALACION.some((e) => bajo(r, e)) || r === "data/version-instalada.json" || HISTORIA.test(r);
 }
 
-/** ¿Esta ruta es el libro? Por identidad de volumen, no por cadena. */
+/** Is this path the ledger? By volume identity, not by string. */
 export const esLibro = (ruta) => canonica(ruta) === LIBRO;
 
-/** Reads a file only if it is a plain file on disk itself: a link or a special file (a pipe would block the read) is refused unread. */
-export function leerRegular(ruta) {
+/**
+ * Reads a file only if the descriptor actually opened is a plain file: the open itself refuses a link (O_NOFOLLOW) and
+ * does not block on a pipe (O_NONBLOCK), and the type and size are read from that descriptor, not from the name. A file
+ * over `limite` bytes is refused before it is read.
+ */
+export function leerRegular(ruta, limite = MAXIMO_ARCHIVO) {
+  let fd;
+  try { fd = openSync(ruta, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
+  catch (e) {
+    if (e.code === "ELOOP") throw falloDatos("datos-enlace", "Hay un enlace simbólico donde debía haber un archivo: no lo sigo. No se cambió nada.");
+    throw e;
+  }
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile()) throw falloDatos("datos-archivo-especial", "Hay algo que no es un archivo común donde debía haber uno. No se cambió nada.");
+    if (st.size > limite) throw falloDatos("datos-demasiado-grande", "Un archivo es demasiado grande para tratarlo con seguridad. No se cambió nada.");
+    return readFileSync(fd);
+  } finally { closeSync(fd); }
+}
+
+/** Refuses a path that is a link or not a plain file, without opening it (used before handing a path to sqlite). */
+export function exigirRegular(ruta) {
   const st = lstatSync(ruta);
   if (st.isSymbolicLink()) throw falloDatos("datos-enlace", "Hay un enlace simbólico donde debía haber un archivo: no lo sigo. No se cambió nada.");
   if (!st.isFile()) throw falloDatos("datos-archivo-especial", "Hay algo que no es un archivo común donde debía haber uno. No se cambió nada.");
-  return readFileSync(ruta);
+}
+
+/**
+ * Every name the export would write must come back the same through the importer's rules: no control characters,
+ * backslashes or `.`/`..` components, and no two names that are one file on the volume.
+ */
+export function exigirNombresDeVuelta(rutas) {
+  const vistos = new Set();
+  for (const r of rutas) {
+    if (/[\0\\\x01-\x1f]/.test(r) || r.includes("\uFFFD") || r.split("/").some((p) => p === "." || p === ".." || p === "")) throw falloDatos("datos-nombre-no-exportable", "Hay un archivo con un nombre que finco no podría importar de vuelta. No exporto nada.");
+    const c = canonica(r);
+    if (vistos.has(c)) throw falloDatos("datos-nombre-no-exportable", "Hay dos archivos cuyos nombres son el mismo en esta Mac. No exporto nada.");
+    vistos.add(c);
+  }
 }
 
 /** data/, config/ and output/ must be real folders: a link there would send the export or the swap somewhere else. */
@@ -79,20 +114,20 @@ export function exigirCarpetasReales(raiz) {
   }
 }
 
-/** La huella SHA-256 de unos bytes, en hexadecimal. */
+/** The SHA-256 of some bytes, in hexadecimal. */
 export function huellaDeArchivo(bytes) { return createHash("sha256").update(bytes).digest("hex"); }
 
-/** Lo que cada archivo del hogar pesa, sin abrirlo: `Map(ruta → bytes)`; lo excluido no entra. */
+/** What each household file weighs, without opening it: `Map(path → bytes)`; what is excluded does not enter. */
 export function listarHogar(raiz, inventario) {
   const todo = new Map();
   for (const n of CARPETAS_DEL_HOGAR) {
     if (!existsSync(join(raiz, n))) continue;
-    for (const [r, v] of inventario(join(raiz, n), undefined, (rel) => excluida(`${n}/${rel}`))) todo.set(`${n}/${r}`.split("\\").join("/"), v);
+    for (const [r, v] of inventario(join(raiz, n), undefined, (rel) => excluida(`${n}/${rel}`))) todo.set(`${n}/${r}`.split(sep).join("/"), v);
   }
   return todo;
 }
 
-/** El resumen del libro SIN contenidos: cuántas filas tiene cada tabla. Sirve para decir «iguales» sin leer un monto. */
+/** The ledger's summary WITHOUT contents: how many rows each table has. It lets «iguales» be said without reading an amount. */
 export function conteosDelLibro(db) {
   const tablas = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all();
   return Object.fromEntries(tablas.map((t) => [t.name, db.prepare(`SELECT COUNT(*) AS n FROM "${t.name.replaceAll('"', '""')}"`).get().n]));
@@ -117,32 +152,32 @@ export function huellaDelLibro(db) {
   return total.digest("hex");
 }
 
-/** Las migraciones aplicadas de un libro abierto: `{n, ultima}` (`ultima` es el nombre de la última, p. ej. `0053_…sql`). */
+/** The migrations applied to an open ledger: `{n, ultima}` (`ultima` is the last one's name, e.g. `0053_…sql`). */
 export function migracionesDelLibro(db) {
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='_migraciones'").get()) return { n: 0, ultima: null, nombres: [] };
   const nombres = db.prepare("SELECT nombre FROM _migraciones ORDER BY nombre").all().map((r) => r.nombre);
   return { n: nombres.length, ultima: nombres.at(-1) ?? null, nombres };
 }
 
-/** Las migraciones que trae este código, por nombre. */
+/** The migrations this code ships, by name. */
 export const migracionesDelCodigo = () => readdirSync(MIGRACIONES_DEL_CODIGO).filter((f) => f.endsWith(".sql")).sort();
 
 /**
- * Abre una COPIA del libro (en una carpeta de este árbol o del temporal) para juzgarla. `exigirLibroDelArbol`
- * va primero: el libro de otra carpeta jamás se abre desde aquí, sólo su copia dentro del árbol.
+ * Opens a COPY of the ledger (in a folder of this tree or the temp folder) to judge it. `exigirLibroDelArbol` goes
+ * first: another folder's ledger is never opened from here, only its copy inside the tree.
  */
 export function abrirCopiaDeLibro(ruta, opciones = {}) {
   exigirLibroDelArbol(ruta, "datos-libro");
   return new DatabaseSync(ruta, opciones);
 }
 
-/** `integrity_check` y `foreign_key_check`: `true` si el libro está sano. */
+/** `integrity_check` and `foreign_key_check`: `true` if the ledger is healthy. */
 export function libroSano(db) {
   if (db.prepare("PRAGMA integrity_check").all().some((r) => r.integrity_check !== "ok")) return false;
   return db.prepare("PRAGMA foreign_key_check").all().length === 0;
 }
 
-/** La versión de finco que dice el registro de la carpeta, o `null`: un código sin etiqueta o sin registro no inventa una. */
+/** The finco version the folder's record states, or `null`: code with no tag or record does not invent one. */
 export function versionDeFinco(raiz) {
   try {
     const e = leerEstadoVersion(join(raiz, "data"));
@@ -150,7 +185,7 @@ export function versionDeFinco(raiz) {
   } catch { return null; }
 }
 
-// ── ¿La carpeta se sincroniza? ─────────────────────────────────────────────────────────────────────
+// ── Does the folder sync? ─────────────────────────────────────────────────────────────────────
 const SERVICIOS = [
   [/^GoogleDrive/i, "Google Drive"], [/^Dropbox/i, "Dropbox"], [/^OneDrive/i, "OneDrive"], [/^Box/i, "Box"],
   [/^iCloud/i, "iCloud Drive"], [/^SynologyDrive/i, "Synology Drive"], [/^pCloud/i, "pCloud"],
@@ -158,13 +193,17 @@ const SERVICIOS = [
 
 function iCloudDeEscritorioYDocumentos() {
   try { return execFileSync("defaults", ["read", "com.apple.finder", "FXICloudDriveDesktop"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 }).trim() === "1"; }
-  catch { return false; }
+  // `defaults` exits 1 when the key does not exist (iCloud for Desktop is off); anything else (a timeout, no binary) is «could not check».
+  catch (e) {
+    if (e.status === 1) return false;
+    throw falloDatos("datos-sin-comprobar", "No pude comprobar si esa carpeta se sincroniza con la nube. No guardo el .zip.");
+  }
 }
 
 /**
- * ¿La carpeta donde irá el .zip se sincroniza con un servicio en la nube? Devuelve el nombre del servicio o `null`.
- * El .zip va en claro, así que quien lo guarda ahí lo sube sin darse cuenta. `casa` y `iCloudEscritorio` existen
- * para las pruebas; no hay una lista completa de servicios: lo que no se reconoce, no se avisa.
+ * Does the folder the .zip will go to sync with a cloud service? Returns the service name or `null`. The .zip is in
+ * the clear, so whoever saves it there uploads it without noticing. `casa` and `iCloudEscritorio` exist for tests;
+ * the list of services is not complete: what is not recognised is not warned about. A check that cannot be made throws.
  */
 export function carpetaSincronizada(destino, { casa = homedir(), iCloudEscritorio = iCloudDeEscritorioYDocumentos } = {}) {
   let carpeta;
@@ -187,9 +226,9 @@ export function carpetaSincronizada(destino, { casa = homedir(), iCloudEscritori
 }
 
 /**
- * `perfiles.json` aprendido: la copia de esta carpeta sólo viaja si difiere de la de la app. La de la app es la del
- * paquete instalado (`FC_PAQUETE`) o, en una carpeta de desarrollo, la del último commit. Si no se puede saber cuál es,
- * viaja: sobra un archivo pequeño, no se pierde una regla.
+ * The learned `perfiles.json`: this folder's copy travels only if it differs from the app's. The app's is the installed
+ * package's (`FC_PAQUETE`) or, in a development folder, the last commit's. If it cannot be known, the copy travels:
+ * a small extra file, no lost rule.
  */
 export function perfilesAprendidos(raiz, { paquete = process.env.FC_PAQUETE ?? null } = {}) {
   const ruta = join(raiz, "perfiles.json");
