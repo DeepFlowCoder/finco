@@ -9,24 +9,14 @@
 # (which `scripts/agentes.mjs` accepts for `estado` and `quitar` but refuses for an install, naming the way out).
 
 # Whether a package node (`.../finco.app/Contents/Resources/bin/node`) is finco's. The candidate is never run to ask: its
-# Info.plist is read as text and counts only when it is a whole plist (one root dict, balanced) whose ROOT dict holds a string
-# `CFBundleIdentifier` equal to the identity `ops/dev/empaquetar.sh` writes. Anything this reader does not understand (binary,
-# comments, fragments) is not finco's.
+# Info.plist is read with macOS's own reader (`plutil`, at its system path or `FINCO_PLUTIL`, never looked up on the PATH), and
+# it counts only when the ROOT dict holds a string `CFBundleIdentifier` equal to the identity `ops/dev/empaquetar.sh` writes.
+# A plist the reader cannot parse, a key that is not at the root, or a Mac without the reader is not finco's.
 is_finco_node() {
   plist="${1%/Resources/bin/node}/Info.plist"
-  [ -f "$plist" ] && ! grep -q '<!--' "$plist" 2>/dev/null || return 1
-  [ "$(awk -v RS='<' '
-    { tag = $0; sub(/>.*/, "", tag); text = $0; sub(/^[^>]*>/, "", text); sub(/[ \t\r\n]+$/, "", text) }
-    tag ~ /^plist([ \t\r\n]|$)/ { inplist = 1; next }
-    tag == "/plist" { closed = 1; next }
-    tag == "dict" { if (!inplist || closed || (depth == 0 && roots++)) bad = 1; depth++; next }
-    tag == "/dict" { depth--; next }
-    depth == 1 && tag == "key" { want = (text == "CFBundleIdentifier"); next }
-    depth == 1 && tag == "/key" { next }
-    depth == 1 && want && tag == "string" { if (id == "") id = text; want = 0; next }
-    depth == 1 { want = 0 }
-    END { if (!bad && inplist && closed && roots == 1 && depth == 0) print id }
-  ' "$plist" 2>/dev/null)" = "local.finco.instalable" ]
+  plutil="${FINCO_PLUTIL:-/usr/bin/plutil}"
+  [ -f "$plist" ] && [ -x "$plutil" ] || return 1
+  [ "$("$plutil" -extract CFBundleIdentifier raw -o - "$plist" 2>/dev/null)" = "local.finco.instalable" ]
 }
 
 run_agent() {

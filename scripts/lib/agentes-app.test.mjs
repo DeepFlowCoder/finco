@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -862,18 +862,20 @@ test("turning off a loaded job never promises it stays off: two identical plist 
   });
 });
 
-test("a 409 save whose page waits for launchd keeps its own write-log row and stays an exit-1 row of its own after another author wrote", async () => {
+test("a 409 save whose page waits for launchd names the author of the change that refused it, and keeps its own exit-1 write-log row", async () => {
   await withApp({}, async ({ ctx, request }) => {
-    // Another author writes a home resource, so this save's refusal is attributed to them.
-    conEscritura(recursosDeApp(ctx), { db: ctx.rutas.db, via: "terminal", acto: "otra-ventana" }, () => "escribió");
+    // Another person changes a resource of the home (its mtime moves, its content stays readable), so the refusal is theirs to explain.
+    conEscritura(recursosDeApp(ctx), { db: ctx.rutas.db, via: "terminal", acto: "otra-ventana", quien: "luis:mac" }, () => { const later = new Date(Date.now() + 5000); utimesSync(ctx.rutas.db, later, later); return "escribió"; });
     const logBefore = readFileSync(RUTA_REGISTRO, "utf8").length;
-    const r = await request("POST", RUTAS.registroDatoGuardar, { token: "x", entidad: "cuenta", etiqueta: "Nadie", bandera: "saldo", acto: "usar" });
-    assert.equal(r.codigo, 409, r.cuerpo.slice(0, 300));
+    const r = await request("POST", RUTAS.registroDatoGuardar, { token: "x", entidad: "cuenta", etiqueta: "Nadie", bandera: "saldo", acto: "usar" }, { quien: "ana:mac" });
+    assert.equal(r.codigo, 409, r.cuerpo.replace(/<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 500));
     assert.match(r.cuerpo, /Lo que corre solo/);
+    assert.match(r.cuerpo, /luis guardó un cambio desde mac/, "the refusal names who changed the home, not the person who asked");
     const rows = readFileSync(RUTA_REGISTRO, "utf8").slice(logBefore).trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
     const own = rows.filter((x) => x.comando === "registro.dato.guardar");
     assert.equal(own.length, 1, JSON.stringify(rows.map((x) => [x.comando, x.exit])));
     assert.equal(own[0].exit, 1);
+    assert.equal(own[0].quien, "ana", "the row is the asking person's, not the one who wrote before");
   });
 });
 

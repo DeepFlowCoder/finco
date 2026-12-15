@@ -27,6 +27,33 @@ function folder(t, name) {
   return d;
 }
 
+const MAC_PLUTIL = existsSync("/usr/bin/plutil");
+const NEEDS_MAC = MAC_PLUTIL ? false : "the package identity is read with macOS's plutil";
+const FINCO_ID = "local.finco.instalable";
+const infoPlist = (id) => `<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>${id}</string></dict></plist>`;
+
+/**
+ * A terminal with nothing on its PATH but the stand-in programs and the basic tools (no node), and an installed `finco.app` whose
+ * node is this process's. `plistText` is the app's Info.plist; `run(env, ...args)` is `ops/avisos.sh` in that terminal.
+ */
+function cleanTerminal(e, plistText) {
+  const tools = join(e.t, "solo-herramientas");
+  mkdirSync(tools);
+  for (const b of ["launchctl", "plutil"]) symlinkSync(join(e.t, "bin", b), join(tools, b));
+  // The stand-in launchctl itself needs these tools, and the wrapper needs `dirname`.
+  for (const b of ["dirname", "cp", "basename", "rm", "tr", "awk", "grep"]) symlinkSync(spawnSync("sh", ["-c", `command -v ${b}`], { encoding: "utf8" }).stdout.trim(), join(tools, b));
+  const apps = join(e.t, "aplicaciones");
+  const appBin = join(apps, "finco.app", "Contents", "Resources", "bin");
+  mkdirSync(appBin, { recursive: true });
+  symlinkSync(process.execPath, join(appBin, "node"));
+  const infoPath = join(apps, "finco.app", "Contents", "Info.plist");
+  writeFileSync(infoPath, plistText);
+  const clean = { PATH: tools, FINCO_APLICACIONES: apps };
+  // `sh` is named by path: the PATH under test holds no program but the stand-ins.
+  const run = (env, ...a) => spawnSync("/bin/sh", [join(e.uso, "ops", "avisos.sh"), ...a], { encoding: "utf8", env: { HOME: e.home, FC_CANDADOS_RAIZ: e.locks, ...env } });
+  return { tools, apps, clean, run, infoPath };
+}
+
 function sandbox({ sick = false } = {}) {
   const t = realpathSync(mkdtempSync(join(tmpdir(), "agentes-terminal-")));
   const home = join(t, "home"), bin = join(t, "bin"), stateDir = join(t, "estado"), calls = join(t, "calls.log"), locks = join(t, "candados");
@@ -162,23 +189,10 @@ test("the terminal picks the node and the folder the way the app does: a node th
   } finally { e.cleanup(); }
 });
 
-test("from a clean terminal the wrappers use the node of the installed finco app: `estado` and `quitar` need no node on the PATH, and with none anywhere they say so", () => {
+test("from a clean terminal the wrappers use the node of the installed finco app: `estado` and `quitar` need no node on the PATH, and with none anywhere they say so", { skip: NEEDS_MAC }, () => {
   const e = sandbox();
   try {
-    // A PATH that holds only the stand-in programs and the basic tools: no node at all.
-    const tools = join(e.t, "solo-herramientas");
-    mkdirSync(tools);
-    for (const b of ["launchctl", "plutil"]) symlinkSync(join(e.t, "bin", b), join(tools, b));
-    // The stand-in launchctl itself needs these tools, and the wrapper needs `dirname`.
-    for (const b of ["dirname", "cp", "basename", "rm", "tr", "awk", "grep"]) symlinkSync(spawnSync("sh", ["-c", `command -v ${b}`], { encoding: "utf8" }).stdout.trim(), join(tools, b));
-    const apps = join(e.t, "aplicaciones");
-    const appBin = join(apps, "finco.app", "Contents", "Resources", "bin");
-    mkdirSync(appBin, { recursive: true });
-    symlinkSync(process.execPath, join(appBin, "node"));
-    writeFileSync(join(apps, "finco.app", "Contents", "Info.plist"), '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>local.finco.instalable</string></dict></plist>');
-    const clean = { PATH: tools, FINCO_APLICACIONES: apps };
-    // `sh` is named by path: the PATH under test holds no program but the stand-ins.
-    const run = (env, ...a) => spawnSync("/bin/sh", [join(e.uso, "ops", "avisos.sh"), ...a], { encoding: "utf8", env: { HOME: e.home, FC_CANDADOS_RAIZ: e.locks, ...env } });
+    const { tools, apps, clean, run, infoPath } = cleanTerminal(e, infoPlist(FINCO_ID));
 
     const installed = run(clean, "instalar", "4");
     assert.equal(installed.status, 0, `the app's node installs too: it is finco's. ${installed.stderr}`);
@@ -224,13 +238,46 @@ test("from a clean terminal the wrappers use the node of the installed finco app
     assert.equal(unknown.status, 2);
     assert.match(unknown.stderr, /^uso: sh ops\/avisos\.sh/);
 
-    // A fragment of a plist (a dict outside a plist) is not finco's identity either.
-    writeFileSync(join(apps, "finco.app", "Contents", "Info.plist"), '<dict><key>CFBundleIdentifier</key><string>local.finco.instalable</string></dict>');
-    assert.match(run({ ...clean, PATH: tools }, "instalar", "4").stderr, /necesitan el node de finco\.app/);
+    // What the reader does not take as a string `CFBundleIdentifier` of the ROOT dict is not finco's: a dict inside a list, a
+    // value of another type, a plist cut short.
+    for (const [what, text] of [
+      ["a dict inside a list", `<plist><array><dict><key>CFBundleIdentifier</key><string>${FINCO_ID}</string></dict></array></plist>`],
+      ["a value that is not a string", "<plist><dict><key>CFBundleIdentifier</key><integer>1</integer></dict></plist>"],
+      ["a plist cut short", `<plist><dict><key>CFBundleIdentifier</key><string>${FINCO_ID}</string>`],
+    ]) {
+      writeFileSync(infoPath, text);
+      assert.match(run({ ...clean, PATH: tools }, "instalar", "4").stderr, /necesitan el node de finco\.app/, what);
+    }
 
     const none = run({ ...clean, FINCO_APLICACIONES: join(e.t, "vacia") }, "estado");
     assert.equal(none.status, 1);
     assert.match(none.stderr, /no encuentro node/);
+  } finally { e.cleanup(); }
+});
+
+test("without macOS's plist reader no package is recognised: an app whose Info.plist names finco is not taken, and an install is refused", () => {
+  const e = sandbox();
+  try {
+    const { clean, run } = cleanTerminal(e, infoPlist(FINCO_ID));
+    const refused = run({ ...clean, FINCO_PLUTIL: join(e.t, "no-hay-plutil") }, "instalar", "4");
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /necesitan el node de finco\.app/);
+    assert.equal(existsSync(e.plist(AVISOS)), false);
+  } finally { e.cleanup(); }
+});
+
+test("the Info.plist that `ops/dev/empaquetar.sh` writes is recognised as finco's by the wrapper's reader", { skip: NEEDS_MAC }, () => {
+  const e = sandbox();
+  try {
+    // The packager's own heredoc, with its variables filled in, is what an installed app carries.
+    const script = readFileSync(join(ROOT, "ops", "dev", "empaquetar.sh"), "utf8");
+    const heredoc = /cat > "\$CONT\/Info\.plist" <<PLIST\n([\s\S]*?)\nPLIST\n/.exec(script)?.[1];
+    assert.ok(heredoc, "the packager still writes its Info.plist from a heredoc");
+    const generated = heredoc.replaceAll("${VERSION#v}", "1.2.3").replaceAll("$COMMIT", "abc1234").replaceAll("$MINIMO", "13.0");
+    const { clean, run } = cleanTerminal(e, generated);
+    const installed = run(clean, "instalar", "4");
+    assert.equal(installed.status, 0, installed.stderr);
+    assert.equal(existsSync(e.plist(AVISOS)), true);
   } finally { e.cleanup(); }
 });
 
