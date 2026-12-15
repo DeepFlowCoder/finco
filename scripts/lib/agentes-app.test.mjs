@@ -17,6 +17,8 @@ import { RUTAS } from "./app-local/contrato.mjs";
 import { AGENTES_DEL_HOGAR } from "./app-local/contrato-agentes.mjs";
 import { IDS_DE_AGENTES } from "./acciones/agentes.mjs";
 import { claseDeRuta } from "./rutas-hogar.mjs";
+import { claveDeRecurso, retirarCandadoHuerfano, rutaDelCandado, tomarCandados } from "./candado-escritura.mjs";
+import { autorDeEscritura } from "./escritura-real.mjs";
 import { permiteClase } from "./personas-hogar.mjs";
 import { nodeOptionsConRelojFijo } from "../../tests/herramientas/reloj-fijo-opciones.mjs";
 
@@ -491,6 +493,8 @@ test("a schedule that is not one daily or weekly interval is never described as 
       ["a day of the month", original.replace("<key>Hour</key>", "<key>Day</key><integer>1</integer><key>Hour</key>")],
       ["a fixed interval", original.replace("<key>RunAtLoad</key>", "<key>StartInterval</key><integer>60</integer><key>RunAtLoad</key>")],
       ["a weekday out of range", original.replace("<key>Hour</key>", "<key>Weekday</key><integer>9</integer><key>Hour</key>")],
+      ["a run at load switched on", original.replace(/<key>RunAtLoad<\/key>\s*<false\/>/, "<key>RunAtLoad</key><true/>")],
+      ["a job kept alive", original.replace("<key>RunAtLoad</key>", "<key>KeepAlive</key><true/><key>RunAtLoad</key>")],
     ]) {
       writeFileSync(template, mutated);
       const question = (await turnOn(request, "cfo")).cuerpo;
@@ -522,19 +526,33 @@ test("the identity under a nested dictionary does not name the package", async (
   });
 });
 
-test("two finco windows never change the same agent at once, and a lock left by a dead process is taken over", async () => {
+test("two finco windows never change the same agent at once, and a lock a killed process left is shown for the captain to retire, never taken over", async () => {
   await withApp({}, async ({ e, request }) => {
-    const lock = `${e.plist("cfo")}.lock`;
-    mkdirSync(lock);
-    writeFileSync(join(lock, "pid"), String(process.pid));
-    const busy = await turnOn(request, "cfo", { confirmar: "1" });
-    assert.equal(busy.codigo, 409);
-    assert.match(busy.cuerpo, /otra ventana de finco está cambiando este agente/);
+    const file = e.plist("cfo");
+    // A live owner (this very process): the second change is refused and nothing is touched.
+    const held = tomarCandados([file], autorDeEscritura({ acto: "agentes.cfo" }));
+    try {
+      const busy = await turnOn(request, "cfo", { confirmar: "1" });
+      assert.equal(busy.codigo, 409);
+      assert.match(busy.cuerpo, /otra ventana o la terminal está cambiando este agente/);
+      assert.equal(e.log().includes("bootstrap"), false);
+      assert.equal(existsSync(file), false);
+    } finally { held.liberar(); }
+    // An owner that no longer exists (the lock a SIGKILL leaves): refused, and told how to retire it; nothing is taken over.
+    const dead = spawnSync(process.execPath, ["-e", ""]).pid;
+    const key = claveDeRecurso(file);
+    mkdirSync(rutaDelCandado(file), { recursive: true });
+    writeFileSync(join(rutaDelCandado(file), "dueno.json"), JSON.stringify({ clave: key, token: "t", pid: dead, autor: autorDeEscritura({ acto: "agentes.cfo" }) }));
+    const orphan = await turnOn(request, "cfo", { confirmar: "1" });
+    assert.equal(orphan.codigo, 409);
+    assert.match(orphan.cuerpo, /sh ops\/candados\.sh limpiar/);
     assert.equal(e.log().includes("bootstrap"), false);
-    assert.equal(existsSync(e.plist("cfo")), false);
-    writeFileSync(join(lock, "pid"), String(spawnSync(process.execPath, ["-e", ""]).pid));
+    assert.equal(existsSync(file), false);
+    assert.equal(existsSync(rutaDelCandado(file)), true, "the orphan lock is still there: only the captain's yes retires it");
+    // Retired through the project's own tool, the same change goes through and releases its lock.
+    assert.equal(retirarCandadoHuerfano(key).retirado, true);
     assert.equal((await turnOn(request, "cfo", { confirmar: "1" })).codigo, 200);
-    assert.equal(existsSync(lock), false, "the lock is released");
+    assert.equal(existsSync(rutaDelCandado(file)), false, "the lock is released");
   });
 });
 
@@ -573,11 +591,62 @@ test("a plist that is not a regular file is not read, so reading the agents does
     // A child process with a time limit: a regression leaves the child blocked on the FIFO and fails here instead of hanging the suite.
     const child = spawnSync(process.execPath, ["--input-type=module", "-e",
       `import { leer } from ${JSON.stringify(new URL("./agentes-disco.mjs", import.meta.url).href)};
-       const r = leer(JSON.parse(process.argv[1]));
+       const r = await leer(JSON.parse(process.argv[1]));
        console.log(JSON.stringify(r.agentes.map((a) => [a.id, a.estado])));`, JSON.stringify(e.deps())],
       { encoding: "utf8", timeout: 15000, killSignal: "SIGKILL" });
     assert.equal(child.error, undefined, "the read finished within its limit");
     assert.equal(child.status, 0, child.stderr);
     assert.deepEqual(JSON.parse(child.stdout), [["avisos", "apagado"], ["cfo", "apagado"], ["junta", "apagado"]]);
+  });
+});
+
+test("launchd and the saved plist name different folders: both are shown, the switch is refused and turning off still works", async () => {
+  await withApp({}, async ({ e, request }) => {
+    assert.equal((await turnOn(request, "avisos", { confirmar: "1", dias: "5" })).codigo, 200);
+    // launchd now holds a job from the other folder while the file saved for it still names this one.
+    const loadedCopy = join(e.t, "estado", LABELS.avisos);
+    writeFileSync(loadedCopy, readFileSync(loadedCopy, "utf8").replaceAll(e.inUse, e.other));
+    const row = rowOf((await request("GET", RUTAS.registro)).cuerpo, "avisos");
+    assert.ok(row.includes(`<code>${e.other}</code>`) && row.includes(`<code>${e.inUse}</code>`), "names both folders");
+    assert.doesNotMatch(row, /Cambiar a esta carpeta/);
+    assert.match(row, /Apagar…/);
+    const asked = await turnOn(request, "avisos", { cambiar: "1" });
+    assert.equal(asked.codigo, 409);
+    assert.match(asked.cuerpo, /launchd corre este agente desde una carpeta y el archivo guardado dice otra/);
+    const forced = await request("POST", RUTAS.agentesEncender, { agente: "avisos", cambiar: "1", confirmar: "1", visto: "0".repeat(16) });
+    assert.equal(forced.codigo, 409);
+    assert.equal(e.log().includes("bootout"), false, "nothing was unloaded");
+    assert.ok(readFileSync(e.plist("avisos"), "utf8").includes(e.inUse), "the saved plist was not rewritten");
+    assert.equal((await confirmed(request, RUTAS.agentesApagar, { agente: "avisos", confirmar: "1" })).codigo, 200);
+    assert.equal(existsSync(e.plist("avisos")), false);
+  });
+});
+
+test("a launchd that answers slowly holds only its own request: the event loop keeps turning and the read ends at its limit", async () => {
+  await withApp({}, async ({ e, request }) => {
+    // `exec` so that the timeout kills the sleeping process itself and not only the shell around it.
+    writeFileSync(join(e.bin, "launchctl"), `#!/bin/sh\nexec sleep 20\n`);
+    let last = Date.now(), worst = 0;
+    const ticker = setInterval(() => { const now = Date.now(); worst = Math.max(worst, now - last); last = now; }, 25);
+    const started = Date.now();
+    try {
+      const page = await request("GET", RUTAS.registro);
+      assert.equal(page.codigo, 200);
+      for (const id of ["avisos", "cfo", "junta"]) assert.match(rowOf(page.cuerpo, id), /⊘ No pude mirar/);
+    } finally { clearInterval(ticker); }
+    assert.ok(Date.now() - started < 8000, "the three reads ran together and each stopped at its limit");
+    assert.ok(worst < 1000, `the receiver stayed responsive while launchd did not answer (longest stall ${worst} ms)`);
+  });
+});
+
+test("a GET never reaches the agent routes, so opening or importing a folder turns nothing on", async () => {
+  await withApp({}, async ({ e, request }) => {
+    for (const route of [RUTAS.agentesEncender, RUTAS.agentesApagar]) {
+      const r = await request("GET", route, {});
+      assert.equal(r.codigo, 405);
+    }
+    await request("GET", RUTAS.registro);
+    assert.equal(e.log().includes("bootstrap"), false);
+    for (const id of IDS_DE_AGENTES) assert.equal(existsSync(e.plist(id)), false);
   });
 });

@@ -1,7 +1,7 @@
 // A stand-in `launchctl` for tests that open «Tu registro» through a real receiver process: the page reads
 // launchd for the «Lo que corre solo» block, and a test must never ask this Mac's launchd. The stand-in
 // answers every `print` the way launchd does for a service it does not know (exit 113) and refuses the rest.
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** `{HOME, PATH}` for a child process: a temporary home and a PATH whose first entry holds the stand-in. */
@@ -11,4 +11,33 @@ export function entornoConLaunchctlDeUtileria(carpeta, pathBase = process.env.PA
   writeFileSync(join(bin, "launchctl"), '#!/bin/sh\ncase "$1" in print) exit 113 ;; *) exit 1 ;; esac\n');
   chmodSync(join(bin, "launchctl"), 0o755);
   return { HOME: home, PATH: `${bin}:${pathBase}` };
+}
+
+const ETIQUETAS_DE_AGENTES = ["com.finanzas-control.avisos", "com.finanzas-control.cfo", "com.finanzas-control.cfo-junta"];
+
+/**
+ * A stand-in `launchctl` that writes every call it gets to a log and answers `print` as launchd does for a service it does not
+ * know. Put its `bin` first on the PATH of whatever is being installed or imported: that code cannot reach this Mac's launchd.
+ */
+export function launchctlQueRegistra(carpeta) {
+  const bin = join(carpeta, "bin-registra"), log = join(carpeta, "llamadas-launchctl.log");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, "launchctl"), `#!/bin/sh\necho "$*" >> "${log}"\ncase "$1" in print) exit 113 ;; *) exit 1 ;; esac\n`);
+  chmodSync(join(bin, "launchctl"), 0o755);
+  return { bin, log };
+}
+
+/**
+ * What an install or an import may not leave behind: a call that loads or starts a job, or a plist of one of the three agents of
+ * «Lo que corre solo» under `home`. `[]` when nothing was turned on. Shared by the install and the import tests, so one rule judges both.
+ */
+export function agentesEncendidos({ home, log }) {
+  const found = [];
+  const calls = existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [];
+  for (const c of calls) if (/^(bootstrap|load|enable|kickstart|submit)\b/.test(c)) found.push(`launchctl ${c}`);
+  for (const label of ETIQUETAS_DE_AGENTES) {
+    const plist = join(home, "Library", "LaunchAgents", `${label}.plist`);
+    if (existsSync(plist)) found.push(plist);
+  }
+  return found;
 }

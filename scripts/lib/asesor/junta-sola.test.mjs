@@ -351,7 +351,7 @@ test("el aviso de la junta es un miembro exacto de la lista cerrada y no lleva c
 function launchd(e) {
   const estado = join(e.dir, "estado"), llamadas = join(e.dir, "llamadas.log"), home = join(e.dir, "home");
   mkdirSync(estado); mkdirSync(join(home, "Library/LaunchAgents"), { recursive: true });
-  writeFileSync(join(e.bin, "launchctl"), `#!/bin/sh\necho "$*" >> "${llamadas}"\ncase "$1" in\n  print) [ -f "${estado}/\${2##*/}" ] ;;\n  bootstrap) cp "$3" "${estado}/$(basename "$3" .plist)" ;;\n  bootout) rm -f "${estado}/\${2##*/}" ;;\n  *) exit 1 ;;\nesac\n`);
+  writeFileSync(join(e.bin, "launchctl"), `#!/bin/sh\necho "$*" >> "${llamadas}"\ncase "$1" in\n  print) [ -f "${estado}/\${2##*/}" ] || exit 113; tr '<>' '\n\n' < "${estado}/\${2##*/}" ;;\n  bootstrap) cp "$3" "${estado}/$(basename "$3" .plist)" ;;\n  bootout) rm -f "${estado}/\${2##*/}" ;;\n  *) exit 1 ;;\nesac\n`);
   writeFileSync(join(e.bin, "plutil"), "#!/bin/sh\nexit 0\n");
   for (const b of ["launchctl", "plutil"]) chmodSync(join(e.bin, b), 0o755);
   const sh = (...a) => spawnSync("sh", [join(RAIZ, "ops/cfo-junta.sh"), ...a], { encoding: "utf8", env: { ...e.env(), HOME: home } });

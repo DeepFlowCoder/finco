@@ -21,7 +21,7 @@ function entorno() {
   writeFileSync(join(bin, 'launchctl'), `#!/bin/sh
 echo "$*" >> "${llamadas}"
 case "$1" in
-  print) [ -f "${estado}/\${2##*/}" ] ;;
+  print) [ -f "${estado}/\${2##*/}" ] || exit 113; tr '<>' '\n\n' < "${estado}/\${2##*/}" ;;
   bootstrap) cp "$3" "${estado}/$(basename "$3" .plist)" ;;
   bootout) rm -f "${estado}/\${2##*/}" ;;
   *) exit 1 ;;

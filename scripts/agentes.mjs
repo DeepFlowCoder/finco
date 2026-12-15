@@ -1,0 +1,86 @@
+#!/usr/bin/env node
+// The terminal side of «Lo que corre solo»: `ops/avisos.sh`, `ops/cfo.sh` and `ops/cfo-junta.sh` run this, and it calls the SAME
+// operation the app does (`lib/agentes-disco.mjs`), so the guards, the confirmation, the switch from another folder, the write
+// lock and the recovery are one thing. Nothing here turns an agent on by itself: only the explicit `instalar` / `cambiar` does,
+// after saying what it does and, at a terminal, asking.
+//   node scripts/agentes.mjs <avisos|cfo|junta> instalar [días] | cambiar [días] | estado | quitar | plist
+// The folder is `FINCO_CARPETA` (the ops script sets it to its own) and the job runs on the node that runs this command.
+import { readSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgsCLI } from "./lib/cli-args.mjs";
+import { GLOSAS_DE_AGENTES } from "./lib/agentes-glosas.mjs";
+import { NAMES, WITH_ARTICLE, WHAT_IT_DOES, when } from "./lib/agentes-texto.mjs";
+import { DIAS_DE_AVISO, IDS_DE_AGENTES, apagar, encender, leer, mostrar, preguntar } from "./lib/agentes-disco.mjs";
+
+const BANDERAS = new Set([]);
+const args = parseArgsCLI("agentes", process.argv.slice(2), new Set(), BANDERAS);
+const [id, sub, ...extra] = args._;
+const USO = "uso: sh ops/avisos.sh instalar [días] | cambiar [días] | estado | quitar   (igual para ops/cfo.sh y ops/cfo-junta.sh; la junta también acepta plist)";
+const usage = () => { console.error(USO); process.exit(2); };
+
+if (!IDS_DE_AGENTES.includes(id) || !["instalar", "cambiar", "estado", "quitar", "plist"].includes(sub)) usage();
+const takesDays = id === "avisos" && ["instalar", "cambiar", "plist"].includes(sub);
+if (extra.length > (takesDays ? 1 : 0)) usage();
+let dias;
+if (takesDays && extra.length) {
+  dias = Number(extra[0]);
+  if (!/^\d{1,2}$/.test(extra[0]) || dias < DIAS_DE_AVISO.min || dias > DIAS_DE_AVISO.max) { console.error("anticipación: de 1 a 14 días"); process.exit(2); }
+}
+
+const carpeta = process.env.FINCO_CARPETA || join(dirname(fileURLToPath(import.meta.url)), "..");
+// The terminal's own node is the one the job runs on, as `command -v node` was for the old scripts; `claude` is the one on the PATH.
+const deps = { carpeta, node: process.execPath, via: "terminal", sitiosDeClaude: [] };
+
+const DONE = Object.freeze({
+  avisos: { instalar: "Avisos instalados; primera revisión a las nueve. Permite notificaciones a osascript en macOS.", quitar: "Avisos retirados" },
+  cfo: { instalar: "CFO instalado; primera pasada a las siete y media. Cada acto suyo se deshace desde Tu semana.", quitar: "CFO retirado" },
+  junta: { instalar: "Junta del CFO instalada; la primera, el lunes a las ocho. Gasta hasta 8 de tus 60 sobres al mes por junta.", quitar: "Junta del CFO retirada" },
+});
+
+function confirm(question) {
+  if (!process.stdin.isTTY) return true;
+  console.log(question);
+  const b = Buffer.alloc(1), bytes = [];
+  while (readSync(0, b, 0, 1, null) && b[0] !== 10) { if (bytes.length > 20) return false; bytes.push(b[0]); }
+  return ["sí", "si"].includes(Buffer.from(bytes).toString("utf8").trim().toLowerCase());
+}
+
+function describe(accion, { info }) {
+  const lines = [];
+  if (accion === "apagar") {
+    lines.push(info.suelto ? `Quitar el archivo suelto de ${WITH_ARTICLE[id]}: no corre, sólo se borra el archivo.` : `Apagar ${WITH_ARTICLE[id]}: hoy corre solo ${when(info)}; dejará de correr.`);
+    if (id === "junta" && !info.suelto) lines.push(`Deja de pedirle a Claude estas consultas: ${info.totalesAClaude.join("; ")}.`);
+    return lines;
+  }
+  lines.push(WHAT_IT_DOES[id], `Correrá solo ${when(info)}${dias ? `, con ${dias} días de anticipación` : ""}, desde ${carpeta}.`);
+  if (id === "junta") lines.push(`Le pide a Claude estas consultas: ${info.totalesAClaude.join("; ")}. Sólo viajan agregados, nunca tus movimientos ni tus estados de cuenta. Gasta hasta ${info.sobresPorJunta} de tus ${info.sobresAlMes} consultas al mes por junta.`);
+  else lines.push("No manda nada a Claude: todo ocurre en esta Mac.");
+  return lines;
+}
+
+const refuse = (r) => { console.error(GLOSAS_DE_AGENTES[`agentes-${r.motivo}`] ?? r.motivo); process.exit(1); };
+
+if (sub === "plist") {
+  const r = await mostrar(id, { dias }, deps);
+  if (!r.ok) refuse(r);
+  process.stdout.write(r.text);
+} else if (sub === "estado") {
+  const { agentes: lista } = await leer(deps);
+  const x = lista.find((y) => y.id === id);
+  console.log(x.archivo ? "plantilla instalada" : "plantilla ausente");
+  if (x.dias) console.log(`anticipación: ${x.dias} días`);
+  console.log(x.estado === "desconocido" ? "launchd: ⊘ no pude mirar" : x.estado === "encendido" ? "launchd: cargado" : "launchd: no cargado");
+  if (x.divergen) console.log(`⊘ launchd lo corre desde ${x.carpeta} y el archivo guardado dice ${x.carpetaArchivo}`);
+  else if (x.deOtraCarpeta && x.carpeta) console.log(`corre desde otra carpeta: ${x.carpeta}`);
+} else {
+  const accion = sub === "quitar" ? "apagar" : sub === "cambiar" ? "cambiar" : "encender";
+  const asked = await preguntar(id, accion, deps, { dias });
+  if (accion === "cambiar" && asked.info.carpetasDistintas) refuse({ motivo: "carpetas-distintas" });
+  console.log(`${NAMES[id]}:`);
+  for (const l of describe(accion, asked)) console.log(`  ${l}`);
+  if (!confirm("¿Seguir? Escribe sí:")) { console.log("Cancelado; no cambió nada."); process.exit(1); }
+  const r = accion === "apagar" ? await apagar(id, deps, { visto: asked.visto }) : await encender(id, { dias, cambiar: accion === "cambiar", visto: asked.visto }, deps);
+  if (!r.ok) refuse(r);
+  console.log(DONE[id][accion === "apagar" ? "quitar" : "instalar"]);
+}

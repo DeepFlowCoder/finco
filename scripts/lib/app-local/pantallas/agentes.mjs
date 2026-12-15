@@ -4,6 +4,7 @@
 import { esc, franja, panel } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";
 import { DIAS_DE_AVISO } from "../../acciones/agentes.mjs";
+import { NAMES, WITH_ARTICLE, WHAT_IT_DOES, when } from "../../agentes-texto.mjs";
 
 export const CSS_AGENTES = `
 .age-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
@@ -16,18 +17,6 @@ export const CSS_AGENTES = `
 .age-acciones form{margin:0}
 .age-dias select{min-height:44px}
 `.trim();
-
-const NAMES = Object.freeze({ avisos: "Avisos", cfo: "CFO", junta: "Junta del CFO" });
-const WITH_ARTICLE = Object.freeze({ avisos: "los avisos", cfo: "el CFO", junta: "la junta del CFO" });
-const WHAT_IT_DOES = Object.freeze({
-  avisos: "Te manda una notificación de la Mac cuando vence pronto una tarjeta, un préstamo o una prima de seguro, y cuando tu CFO tiene asuntos nuevos.",
-  cfo: "Carga los estados de cuenta que cuadran exacto y vuelve regla una categoría que confirmaste cinco veces. Cada cosa que hace se deshace desde Tu semana.",
-  junta: "Pide a Claude la junta de la semana, con consultas de totales de tu hogar, y la deja lista en Tu semana.",
-});
-const WEEKDAYS = ["domingos", "lunes", "martes", "miércoles", "jueves", "viernes", "sábados"];
-
-/** «todos los días a las 9:00» / «los lunes a las 8:00», from the template's own schedule. */
-const when = ({ diaDeSemana, hora, minuto, horarioVerificado }) => !horarioVerificado ? "con un horario que no pude comprobar" : `${diaDeSemana === null ? "todos los días" : `los ${WEEKDAYS[diaDeSemana]}`} a las ${hora}:${String(minuto).padStart(2, "0")}`;
 
 const form = (action, id, fields, label, cls = "otra") => `<form method="post" action="${action}"><input type="hidden" name="agente" value="${esc(id)}">${fields}<button class="${cls}" type="submit">${esc(label)}</button></form>`;
 const hidden = (n, v) => `<input type="hidden" name="${n}" value="${esc(String(v))}">`;
@@ -47,9 +36,12 @@ function stateAndButtons(x) {
     return { text: `<span class="age-estado">Apagado</span>${x.resto ? `<p class="age-nota">Quedó un archivo suelto de un intento anterior. ${loose} Quítalo antes de encenderlo.</p>` : ""}`,
       buttons: x.resto ? leftover : form(RUTAS.agentesEncender, x.id, days, "Encender…", "k-boton is-preview") };
   }
-  const other = x.deOtraCarpeta
-    ? `<p class="age-nota">${x.carpetaIlegible ? "⊘ No pude leer de qué carpeta corre." : `Corre desde otra carpeta: <code>${esc(x.carpeta)}</code>.`} Puedes cambiarlo para que corra desde la de esta app.</p>` : "";
-  const change = x.deOtraCarpeta ? form(RUTAS.agentesEncender, x.id, hidden("cambiar", 1) + (x.dias ? hidden("dias", x.dias) : ""), "Cambiar a esta carpeta…") : "";
+  // Launchd and the saved plist name different folders: both are shown and no switch is offered; only turning off is.
+  const other = x.divergen
+    ? `<p class="age-nota">⊘ Launchd lo corre desde <code>${esc(x.carpeta)}</code>, pero el archivo guardado dice <code>${esc(x.carpetaArchivo)}</code>. No lo traslado hasta que lo mires: apágalo y enciéndelo de nuevo desde la carpeta de esta app.</p>`
+    : x.deOtraCarpeta
+      ? `<p class="age-nota">${x.carpetaIlegible ? "⊘ No pude leer de qué carpeta corre." : `Corre desde otra carpeta: <code>${esc(x.carpeta)}</code>.`} Puedes cambiarlo para que corra desde la de esta app.</p>` : "";
+  const change = x.deOtraCarpeta && !x.divergen ? form(RUTAS.agentesEncender, x.id, hidden("cambiar", 1) + (x.dias ? hidden("dias", x.dias) : ""), "Cambiar a esta carpeta…") : "";
   return { text: `<span class="age-estado age-vivo">Encendido</span>${x.id === "avisos" && x.dias ? ` <span class="age-nota">con ${x.dias} días de anticipación</span>` : ""}${other}`,
     buttons: `${change}${form(RUTAS.agentesApagar, x.id, "", "Apagar…")}` };
 }

@@ -1130,6 +1130,13 @@ sh ops/cfo.sh estado
 sh ops/cfo.sh quitar
 ```
 
+Los tres agentes (CFO, junta y avisos) los enciende y apaga lo mismo «Tu registro › Lo que corre solo» y estos
+comandos: los scripts de `ops/` sólo llaman a `scripts/agentes.mjs`, la operación que usa la app, con las mismas
+guardas, el mismo candado de escritura y la misma recuperación. `cambiar` traslada a esta carpeta un agente que
+corre desde otra, salvo que launchd y el archivo guardado nombren carpetas distintas (entonces se niega y se
+nombran las dos). Si un cambio cortado con SIGKILL dejó su candado, `sh ops/candados.sh limpiar` lo muestra y lo
+retira con tu sí.
+
 ## La junta del CFO, sola cada lunes
 
 Lo instala el capitán, aparte del CFO de reglas. Corre los lunes a las ocho (después de la pasada de las siete y
@@ -1164,7 +1171,7 @@ La anticipación predeterminada es tres días. Puedes elegir de uno a catorce:
 sh ops/avisos.sh instalar 7
 ```
 
-Para cambiarla, quita e instala otra vez. La plantilla hornea la ruta de Node y
+Para cambiarla, quita e instala otra vez, o usa `sh ops/avisos.sh cambiar 7` cuando corre desde otra carpeta. La plantilla hornea la ruta de Node y
 del checkout (Finder/launchd no heredan tu PATH). Revisa límites de tarjeta,
 préstamo con día y primas, también el vencimiento y el corte de hoy. Una fecha
 sin confirmar o una lectura fallida se anuncia genéricamente. El mensaje sólo

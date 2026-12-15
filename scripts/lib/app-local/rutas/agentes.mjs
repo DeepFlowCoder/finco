@@ -1,6 +1,7 @@
 import { RUTAS } from "../contrato.mjs";
 import { agentes, IDS_DE_AGENTES } from "../../acciones/agentes.mjs";
 import { estadoDeRegistro, leerRegistro } from "./registro.mjs";
+import { bloqueDeAgentes } from "./agentes-bloque.mjs";
 import { dibujar, hueco, rechazo } from "./comun.mjs";
 
 // «Lo que corre solo»: turn avisos, CFO and junta on and off from «Tu registro». The two POSTs are `solo-mac`
@@ -14,20 +15,21 @@ const ACKS = Object.freeze({
 });
 const isConfirmed = (cuerpo) => cuerpo?.confirmar === "1";
 
-function page(ctx, hoy, { confirmar = null, acuse = null, huecos = [], codigo = 200 } = {}) {
-  const r = leerRegistro(ctx, hoy);
+async function page(ctx, hoy, { confirmar = null, acuse = null, huecos = [], codigo = 200 } = {}) {
+  // Read AFTER the change: the page shows what launchd says now, not what it said when the request arrived.
+  const r = leerRegistro({ ...ctx, agentesLeidos: await bloqueDeAgentes(ctx) }, hoy);
   if (r.negativa) return r.negativa;
   return dibujar(estadoDeRegistro(r.v, { acuse, huecos, confirmarAgente: confirmar }), codigo);
 }
 
 const refusal = (ctx, hoy, motivo, extra = {}) => page(ctx, hoy, { huecos: [hueco(`agentes-${motivo}`)], codigo: 409, ...extra });
 /** The confirmation of an action: what the agent does and the token of the state it was asked from. */
-const question = (ctx, id, accion, dias) => ({ id, accion, ...(dias !== undefined ? { dias } : {}), ...agentes.preguntar(id, accion, ctx.agentes, { dias }) });
+const question = async (ctx, id, accion, dias) => ({ id, accion, ...(dias !== undefined ? { dias } : {}), ...(await agentes.preguntar(id, accion, ctx.agentes, { dias })) });
 // A missing token is a stale one: the act compares it against the very read it applies, so it can never be left out.
 const seenOf = (cuerpo) => String(cuerpo.visto ?? "");
 const agentOf = (cuerpo) => (IDS_DE_AGENTES.includes(cuerpo?.agente) ? cuerpo.agente : null);
 
-function encender(_ins, { ctx, cuerpo, hoy }) {
+async function encender(_ins, { ctx, cuerpo, hoy }) {
   if (!ctx.agentes) return rechazo("No se puede encender", [hueco("agentes-no-disponible")], 409);
   const id = agentOf(cuerpo);
   if (!id) return refusal(ctx, hoy, "agente-desconocido");
@@ -35,20 +37,25 @@ function encender(_ins, { ctx, cuerpo, hoy }) {
   const dias = id === "avisos" && cuerpo.dias != null && cuerpo.dias !== "" ? Number(cuerpo.dias) : undefined;
   if (dias !== undefined && !Number.isInteger(dias)) return refusal(ctx, hoy, "dias-invalidos");
   const accion = cambiar ? "cambiar" : "encender";
-  if (!isConfirmed(cuerpo)) return page(ctx, hoy, { confirmar: question(ctx, id, accion, dias) });
+  if (!isConfirmed(cuerpo)) {
+    const asked = await question(ctx, id, accion, dias);
+    // The switch is not offered while launchd and the saved plist disagree about the folder.
+    if (cambiar && asked.info.carpetasDistintas) return refusal(ctx, hoy, "carpetas-distintas");
+    return page(ctx, hoy, { confirmar: asked });
+  }
   // A confirm made from a state that is not the current one (the other window turned it on, the folder moved) asks again.
-  const r = agentes.encender(id, { dias, cambiar, visto: seenOf(cuerpo) }, ctx.agentes);
-  if (r.motivo === "cambio") return refusal(ctx, hoy, "cambio", { confirmar: question(ctx, id, accion, dias) });
+  const r = await agentes.encender(id, { dias, cambiar, visto: seenOf(cuerpo) }, ctx.agentes);
+  if (r.motivo === "cambio") return refusal(ctx, hoy, "cambio", { confirmar: await question(ctx, id, accion, dias) });
   return r.ok ? page(ctx, hoy, { acuse: ACKS[id].encendido }) : refusal(ctx, hoy, r.motivo);
 }
 
-function apagar(_ins, { ctx, cuerpo, hoy }) {
+async function apagar(_ins, { ctx, cuerpo, hoy }) {
   if (!ctx.agentes) return rechazo("No se puede apagar", [hueco("agentes-no-disponible")], 409);
   const id = agentOf(cuerpo);
   if (!id) return refusal(ctx, hoy, "agente-desconocido");
-  if (!isConfirmed(cuerpo)) return page(ctx, hoy, { confirmar: question(ctx, id, "apagar") });
-  const r = agentes.apagar(id, ctx.agentes, { visto: seenOf(cuerpo) });
-  if (r.motivo === "cambio") return refusal(ctx, hoy, "cambio", { confirmar: question(ctx, id, "apagar") });
+  if (!isConfirmed(cuerpo)) return page(ctx, hoy, { confirmar: await question(ctx, id, "apagar") });
+  const r = await agentes.apagar(id, ctx.agentes, { visto: seenOf(cuerpo) });
+  if (r.motivo === "cambio") return refusal(ctx, hoy, "cambio", { confirmar: await question(ctx, id, "apagar") });
   return r.ok ? page(ctx, hoy, { acuse: ACKS[id].apagado }) : refusal(ctx, hoy, r.motivo);
 }
 

@@ -5,7 +5,7 @@
 // piden tailscale y un puerto y quedan documentados, no ensayados.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, readFileSync, existsSync, rmSync, chmodSync, readdirSync, realpathSync } from "node:fs";
+import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, readFileSync, existsSync, rmSync, chmodSync, readdirSync, realpathSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,7 +24,7 @@ mkdirSync(ESTADO); mkdirSync(BIN);
 writeFileSync(join(BIN, "launchctl"), `#!/bin/sh
 E="${ESTADO}"
 case "$1" in
-  print) [ -f "$E/\${2##*/}" ] ;;
+  print) [ -f "$E/\${2##*/}" ] || exit 113; tr '<>' '\n\n' < "$E/\${2##*/}" ;;
   bootstrap) cp "$3" "$E/$(basename "$3" .plist)" ;;
   bootout) rm -f "$E/\${2##*/}" ;;
   *) exit 1 ;;
@@ -38,6 +38,9 @@ function carpeta(nombre) {
   mkdirSync(join(d, "ops"), { recursive: true });
   mkdirSync(join(d, "scripts"), { recursive: true });
   for (const f of ["canary.sh", "avisos.sh", "com.finanzas-control.self-audit.plist.plantilla", "com.finanzas-control.avisos.plist.plantilla"]) copyFileSync(join(ROOT, "ops", f), join(d, "ops", f));
+  // The ops script runs the shared operation of ITS folder: the entry point is copied and the library is the real one.
+  copyFileSync(join(ROOT, "scripts", "agentes.mjs"), join(d, "scripts", "agentes.mjs"));
+  symlinkSync(join(ROOT, "scripts", "lib"), join(d, "scripts", "lib"));
   for (const f of ["self-audit-cron.sh", "avisos.mjs"]) { writeFileSync(join(d, "scripts", f), "#!/bin/sh\nexit 0\n"); chmodSync(join(d, "scripts", f), 0o755); }
   return d;
 }

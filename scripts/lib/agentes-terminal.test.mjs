@@ -1,0 +1,116 @@
+// tanda: lenta
+// «Lo que corre solo» from the terminal: `ops/avisos.sh` and `ops/cfo.sh` run the SAME operation as the app (`scripts/agentes.mjs`),
+// so the write lock, the switch from another folder and the unknown state (⊘) behave the same. Intent: the captain's goal that the
+// app «hace lo mismo que su script de ops, con sus guardas», and the review's choice to share one mechanism between app and terminal.
+// SYNTHETIC: a stand-in launchctl and plutil under a temporary HOME; the real LaunchAgents and launchd are never touched.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { tomarCandados } from "./candado-escritura.mjs";
+import { autorDeEscritura } from "./escritura-real.mjs";
+
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const AVISOS = "com.finanzas-control.avisos";
+
+function folder(t, name) {
+  const d = join(t, name);
+  mkdirSync(join(d, "scripts"), { recursive: true });
+  cpSync(join(ROOT, "ops"), join(d, "ops"), { recursive: true });
+  copyFileSync(join(ROOT, "scripts", "agentes.mjs"), join(d, "scripts", "agentes.mjs"));
+  symlinkSync(join(ROOT, "scripts", "lib"), join(d, "scripts", "lib"));
+  for (const s of ["avisos.mjs", "cfo.mjs", "cfo-junta.mjs"]) writeFileSync(join(d, "scripts", s), "");
+  return d;
+}
+
+function sandbox({ sick = false } = {}) {
+  const t = realpathSync(mkdtempSync(join(tmpdir(), "agentes-terminal-")));
+  const home = join(t, "home"), bin = join(t, "bin"), stateDir = join(t, "estado"), calls = join(t, "calls.log"), locks = join(t, "candados");
+  mkdirSync(join(home, "Library/LaunchAgents"), { recursive: true });
+  mkdirSync(bin); mkdirSync(stateDir);
+  writeFileSync(join(bin, "launchctl"), sick ? "#!/bin/sh\nexit 1\n" : `#!/bin/sh
+echo "$*" >> "${calls}"
+case "$1" in
+  print) [ -f "${stateDir}/\${2##*/}" ] || exit 113; tr '<>' '\\n\\n' < "${stateDir}/\${2##*/}" ;;
+  bootstrap) cp "$3" "${stateDir}/$(basename "$3" .plist)" ;;
+  bootout) rm -f "${stateDir}/\${2##*/}" ;;
+  *) exit 1 ;;
+esac
+`);
+  writeFileSync(join(bin, "plutil"), "#!/bin/sh\nexit 0\n");
+  for (const b of ["launchctl", "plutil"]) chmodSync(join(bin, b), 0o755);
+  const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, FC_CANDADOS_RAIZ: locks };
+  const sh = (dir, script, ...a) => spawnSync("sh", [join(dir, "ops", script), ...a], { encoding: "utf8", env });
+  return {
+    t, home, sh, locks, uso: folder(t, "uso"), otra: folder(t, "otra"),
+    plist: (label) => join(home, "Library/LaunchAgents", `${label}.plist`),
+    log: () => (existsSync(calls) ? readFileSync(calls, "utf8") : ""),
+    loadedCopy: (label) => join(stateDir, label),
+    cleanup: () => rmSync(t, { recursive: true, force: true }),
+  };
+}
+
+test("the terminal and the app share one write lock: a change held elsewhere is refused, and goes through once it is released", () => {
+  const e = sandbox();
+  const before = process.env.FC_CANDADOS_RAIZ;
+  process.env.FC_CANDADOS_RAIZ = e.locks;
+  try {
+    const held = tomarCandados([e.plist(AVISOS)], autorDeEscritura({ acto: "agentes.avisos" }));
+    const busy = e.sh(e.uso, "avisos.sh", "instalar", "4");
+    held.liberar();
+    assert.equal(busy.status, 1, busy.stderr);
+    assert.match(busy.stderr, /otra ventana o la terminal está cambiando este agente/);
+    assert.equal(e.log().includes("bootstrap"), false);
+    assert.equal(existsSync(e.plist(AVISOS)), false);
+
+    const done = e.sh(e.uso, "avisos.sh", "instalar", "4");
+    assert.equal(done.status, 0, done.stderr);
+    assert.match(done.stdout, /Avisos:[\s\S]*Correrá solo todos los días/);
+    assert.match(readFileSync(e.plist(AVISOS), "utf8"), /<string>--dias<\/string><string>4<\/string>/);
+  } finally {
+    if (before === undefined) delete process.env.FC_CANDADOS_RAIZ; else process.env.FC_CANDADOS_RAIZ = before;
+    e.cleanup();
+  }
+});
+
+test("from the terminal an agent installed from another folder is switched with `cambiar`, and a folder launchd disagrees about is not", () => {
+  const e = sandbox();
+  try {
+    assert.equal(e.sh(e.otra, "avisos.sh", "instalar", "6").status, 0);
+    assert.equal(e.sh(e.uso, "avisos.sh", "instalar", "6").status, 1, "a plain install never replaces another folder's job");
+    assert.match(e.sh(e.uso, "avisos.sh", "estado").stdout, /corre desde otra carpeta: /);
+
+    const loaded = e.loadedCopy(AVISOS);
+    const kept = readFileSync(loaded, "utf8");
+    writeFileSync(loaded, kept.replaceAll(e.otra, e.uso));
+    writeFileSync(e.plist(AVISOS), readFileSync(e.plist(AVISOS), "utf8").replaceAll(e.otra, join(e.t, "tercera")));
+    const refused = e.sh(e.uso, "avisos.sh", "cambiar");
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /launchd corre este agente desde una carpeta y el archivo guardado dice otra/);
+    assert.equal(e.log().includes("bootout"), false, "nothing was unloaded");
+
+    writeFileSync(loaded, kept);
+    writeFileSync(e.plist(AVISOS), kept);
+    const done = e.sh(e.uso, "avisos.sh", "cambiar");
+    assert.equal(done.status, 0, done.stderr);
+    const text = readFileSync(e.plist(AVISOS), "utf8");
+    assert.ok(text.includes(`${e.uso}/scripts/avisos.mjs`) && !text.includes(e.otra));
+    assert.match(text, /<string>--dias<\/string><string>6<\/string>/, "the days are kept");
+  } finally { e.cleanup(); }
+});
+
+test("a launchctl that answers with an error is ⊘ from the terminal too, and nothing is installed or removed", () => {
+  const e = sandbox({ sick: true });
+  try {
+    assert.match(e.sh(e.uso, "cfo.sh", "estado").stdout, /launchd: ⊘ no pude mirar/);
+    const attempt = e.sh(e.uso, "cfo.sh", "instalar");
+    assert.equal(attempt.status, 1);
+    assert.match(attempt.stderr, /no pude mirar el estado en esta Mac/);
+    assert.equal(existsSync(e.plist("com.finanzas-control.cfo")), false);
+    assert.equal(e.sh(e.uso, "cfo.sh", "correr").status, 2);
+    assert.equal(e.sh(e.uso, "avisos.sh", "instalar", "15").status, 2);
+  } finally { e.cleanup(); }
+});

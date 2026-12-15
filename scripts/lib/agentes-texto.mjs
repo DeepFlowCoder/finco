@@ -1,0 +1,14 @@
+// What each launchd agent is called and does, and when it runs, in the words the screen of Tu registro and the terminal command
+// (`scripts/agentes.mjs`) both say. PURE: no reading of the Mac.
+export const NAMES = Object.freeze({ avisos: "Avisos", cfo: "CFO", junta: "Junta del CFO" });
+export const WITH_ARTICLE = Object.freeze({ avisos: "los avisos", cfo: "el CFO", junta: "la junta del CFO" });
+export const WHAT_IT_DOES = Object.freeze({
+  avisos: "Te manda una notificación de la Mac cuando vence pronto una tarjeta, un préstamo o una prima de seguro, y cuando tu CFO tiene asuntos nuevos.",
+  cfo: "Carga los estados de cuenta que cuadran exacto y vuelve regla una categoría que confirmaste cinco veces. Cada cosa que hace se deshace desde Tu semana.",
+  junta: "Pide a Claude la junta de la semana, con consultas de totales de tu hogar, y la deja lista en Tu semana.",
+});
+const WEEKDAYS = ["domingos", "lunes", "martes", "miércoles", "jueves", "viernes", "sábados"];
+
+/** «todos los días a las 9:00» / «los lunes a las 8:00», from the template's own schedule. */
+export const when = ({ diaDeSemana, hora, minuto, horarioVerificado }) => !horarioVerificado ? "con un horario que no pude comprobar" : `${diaDeSemana === null ? "todos los días" : `los ${WEEKDAYS[diaDeSemana]}`} a las ${hora}:${String(minuto).padStart(2, "0")}`;
+

@@ -1,6 +1,7 @@
 import { VERSION_APP, RUTAS, validarEstado, erroresDeSalud } from "../contrato.mjs";
 import { GLOSAS_DE_INSUMOS } from "../insumos.mjs";
 import { GLOSAS_DE_ACCION } from "../../acciones/comun.mjs";
+import { GLOSAS_DE_AGENTES } from "../../agentes-glosas.mjs";
 import { atribucionDelConflicto } from "../../escritura-real.mjs";
 import { horaDe } from "../../acciones/vivienda.mjs";
 import { paginaPortada, paginaApagada, paginaRechazo } from "../pantallas/portada.mjs";
@@ -76,32 +77,7 @@ export const GLOSAS_DEL_DESPACHO = Object.freeze({
   "aparatos-puerta-desconocida": "no pude mirar quién escucha en el puerto de la puerta, así que no la enciendo",
   "aparatos-no-encendio": "la puerta no arrancó; el registro de la puerta dice por qué",
   "aparatos-persona-en-lectura": "esa persona sólo puede mirar: dale permiso de escritura antes de emparejar el atajo",
-  "agentes-no-disponible": "esta ventana no puede encender ni apagar lo que corre solo: ábrela desde el icono de finco",
-  "agentes-agente-desconocido": "ese aviso o tarea no existe; no se cambió nada",
-  "agentes-launchd-no-responde": "⊘ no pude mirar el estado en esta Mac, así que no cambié nada",
-  "agentes-dias-invalidos": "los días de anticipación van de 1 a 14; no se cambió nada",
-  "agentes-ya-existe": "ya hay uno instalado: apágalo antes de encenderlo de nuevo (o elige cambiarlo si viene de otra carpeta)",
-  "agentes-carpeta-relativa": "la carpeta de finco debe ser una ruta completa; no se cambió nada",
-  "agentes-carpeta-sin-codigo": "no encuentro el código de finco en su carpeta, así que no se encendió",
-  "agentes-sin-node": "no encuentro el programa con que corre finco, así que no se encendió",
-  "agentes-sin-claude": "no encuentro el programa claude en esta Mac: instálalo e inicia sesión, y vuelve a encender la junta",
-  "agentes-no-se-descargo": "no pude descargarlo de esta Mac; sigue como estaba",
-  "agentes-plist-no-verificado": "no pude comprobar el archivo que se escribió, así que no se encendió",
-  "agentes-plist-invalido": "el archivo que se escribió no es válido, así que no se encendió",
-  "agentes-no-cargo": "la Mac no lo cargó, así que no quedó encendido",
-  "agentes-no-cargo-repuesto": "la Mac no cargó el cambio; el anterior volvió a quedar encendido como estaba",
-  "agentes-no-restaurado": "el cambio no se cargó y no pude volver a dejar el anterior: mira la lista y enciéndelo de nuevo",
-  "agentes-restauracion-incierta": "⊘ el cambio no se cargó y la Mac no dijo si el anterior volvió: mira la lista antes de repetirlo",
-  "agentes-node-ajeno": "no identifico el programa de finco con el que correría, así que no lo encendí: abre la app desde el icono de finco",
-  "agentes-no-se-escribio": "no pude escribir el archivo en esta Mac, así que no cambié nada",
-  "agentes-estado-incierto": "⊘ la Mac no dijo en qué estado quedó: mira esta lista otra vez antes de repetirlo",
-  "agentes-archivo-ilegible": "no pude confirmar que el archivo siga siendo el anterior: no lo toqué y el anterior quedó descargado; mira la lista y decide",
-  "agentes-archivo-no-leido": "no pude leer el archivo de este agente: no lo toqué ni lo descargué, sigue como estaba",
-  "agentes-ocupado": "otra ventana de finco está cambiando este agente: espera a que termine y mira la lista otra vez",
-  "agentes-borrado-sin-comprobar": "el agente está apagado, pero no pude comprobar qué hay ahora en la ruta de su archivo: mira la lista",
-  "agentes-borrado-sigue": "el agente está apagado, pero en la ruta de su archivo sigue habiendo un archivo y no pude quitarlo: mira la lista",
-  "agentes-archivo-ajeno": "otra instalación cambió el archivo mientras se hacía el cambio: no lo toqué y el anterior quedó descargado; mira la lista y decide",
-  "agentes-cambio": "algo cambió mientras decidías: mira lo que dice ahora y confirma otra vez, o deja las cosas como están",
+  ...GLOSAS_DE_AGENTES,
 });
 
 export const glosa = (motivo) => GLOSAS_DE_ACCION[motivo] ?? GLOSAS_DEL_DESPACHO[motivo] ?? GLOSAS_DE_INSUMOS[motivo] ?? motivo;

@@ -10,7 +10,7 @@ export const AGENTES_DEL_HOGAR = Object.freeze(["avisos", "cfo", "junta"]);
 
 export const HUECOS_AGENTES = Object.freeze(["agentes-no-disponible", "agentes-agente-desconocido", "agentes-launchd-no-responde", "agentes-dias-invalidos",
   "agentes-ya-existe", "agentes-carpeta-relativa", "agentes-carpeta-sin-codigo", "agentes-sin-node", "agentes-sin-claude", "agentes-no-se-descargo",
-  "agentes-plist-no-verificado", "agentes-plist-invalido", "agentes-no-cargo", "agentes-no-se-escribio", "agentes-estado-incierto", "agentes-cambio", "agentes-node-ajeno", "agentes-no-cargo-repuesto", "agentes-no-restaurado", "agentes-restauracion-incierta", "agentes-archivo-ajeno", "agentes-archivo-ilegible", "agentes-archivo-no-leido", "agentes-ocupado", "agentes-borrado-sin-comprobar", "agentes-borrado-sigue"]);
+  "agentes-plist-no-verificado", "agentes-plist-invalido", "agentes-no-cargo", "agentes-no-se-escribio", "agentes-estado-incierto", "agentes-cambio", "agentes-node-ajeno", "agentes-no-cargo-repuesto", "agentes-no-restaurado", "agentes-restauracion-incierta", "agentes-archivo-ajeno", "agentes-archivo-ilegible", "agentes-archivo-no-leido", "agentes-ocupado", "agentes-candado-huerfano", "agentes-carpetas-distintas", "agentes-borrado-sin-comprobar", "agentes-borrado-sigue"]);
 
 /** The block under «Tu registro»: the three agents as read from launchd, and the confirmation waiting for a click, if any. */
 export function erroresDeAgentes(estado) {
@@ -22,6 +22,7 @@ export function erroresDeAgentes(estado) {
   if (!Array.isArray(a.lista) || a.lista.length !== AGENTES_DEL_HOGAR.length
     || a.lista.some((x, i) => x?.id !== AGENTES_DEL_HOGAR[i] || !["encendido", "apagado", "desconocido"].includes(x.estado)
       || typeof x.resto !== "boolean" || typeof x.deOtraCarpeta !== "boolean" || typeof x.carpetaIlegible !== "boolean"
+      || typeof x.divergen !== "boolean" || (x.carpetaArchivo !== null && typeof x.carpetaArchivo !== "string")
       || (x.carpeta !== null && typeof x.carpeta !== "string"))) e.push("agentes:lista-sin-forma");
   const c = a.confirmar;
   if (c !== null && (!c || !AGENTES_DEL_HOGAR.includes(c.id) || !["encender", "apagar", "cambiar"].includes(c.accion)

@@ -7,7 +7,6 @@ import { normalizarEtiqueta } from "../../identidad-entidad.mjs";
 import { dato as actoDato } from "../../acciones/dato.mjs";
 import { baja } from "../../acciones/baja.mjs";
 import { huecos as actoHuecos } from "../../acciones/huecos.mjs";
-import { bloqueDeAgentes } from "./agentes-bloque.mjs";
 import { HTML, base, codigoDe, dibujar, glosa, hueco, rechazo, saludDe } from "./comun.mjs";
 
 /**
@@ -75,9 +74,9 @@ export function leerRegistro(ctx, hoy, { conBaja = false } = {}) {
   // FIC-101: «Campos verificados» (antes en Salud) va junto al resumen de confianza; misma razón: sólo si se dibuja.
   let camposVerificados;
   Object.defineProperty(v, "salud", { get: () => (camposVerificados ??= saludDe(ctx, hoy, ["campos"])) });
-  // Reads launchd, so only when the page draws the block (never for a window without `ctx.agentes`).
-  let lo;
-  Object.defineProperty(v, "agentes", { get: () => (lo ??= { bloque: bloqueDeAgentes(ctx) }).bloque });
+  // The block was read from launchd before the route ran (`ctx.agentesLeidos`, see `dibujaElBloque`); a window without
+  // `ctx.agentes` has none and the page draws no block.
+  Object.defineProperty(v, "agentes", { get: () => ctx.agentesLeidos });
   return { est, v };
 }
 
