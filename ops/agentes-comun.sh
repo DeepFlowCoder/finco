@@ -9,19 +9,23 @@
 # (which `scripts/agentes.mjs` accepts for `estado` and `quitar` but refuses for an install, naming the way out).
 
 # Whether a package node (`.../finco.app/Contents/Resources/bin/node`) is finco's. The candidate is never run to ask: its
-# Info.plist is read as text and only the ROOT dict's `CFBundleIdentifier` counts (the identity `ops/dev/empaquetar.sh` writes,
-# the same judgment `scripts/agentes.mjs` makes). A plist this reader does not understand (binary, comments) is not finco's.
+# Info.plist is read as text and counts only when it is a whole plist (one root dict, balanced) whose ROOT dict holds a string
+# `CFBundleIdentifier` equal to the identity `ops/dev/empaquetar.sh` writes. Anything this reader does not understand (binary,
+# comments, fragments) is not finco's.
 is_finco_node() {
   plist="${1%/Resources/bin/node}/Info.plist"
   [ -f "$plist" ] && ! grep -q '<!--' "$plist" 2>/dev/null || return 1
   [ "$(awk -v RS='<' '
     { tag = $0; sub(/>.*/, "", tag); text = $0; sub(/^[^>]*>/, "", text); sub(/[ \t\r\n]+$/, "", text) }
-    tag == "dict" { depth++; next }
+    tag ~ /^plist([ \t\r\n]|$)/ { inplist = 1; next }
+    tag == "/plist" { closed = 1; next }
+    tag == "dict" { if (!inplist || closed || (depth == 0 && roots++)) bad = 1; depth++; next }
     tag == "/dict" { depth--; next }
     depth == 1 && tag == "key" { want = (text == "CFBundleIdentifier"); next }
     depth == 1 && tag == "/key" { next }
-    depth == 1 && want && tag == "string" { print text; exit }
+    depth == 1 && want && tag == "string" { if (id == "") id = text; want = 0; next }
     depth == 1 { want = 0 }
+    END { if (!bad && inplist && closed && roots == 1 && depth == 0) print id }
   ' "$plist" 2>/dev/null)" = "local.finco.instalable" ]
 }
 
@@ -39,7 +43,16 @@ run_agent() {
   fi
   # The package's folder first on the PATH: the job gets the statement readers that live beside its node.
   case "$finco_node" in */Contents/Resources/bin/node) PATH="${finco_node%/*}:$PATH"; export PATH ;; esac
-  [ -n "$finco_node" ] || finco_node="$(command -v node 2>/dev/null || true)"
+  # No finco package found: only the commands that change nothing of finco's own runtime may use another node; an install or a
+  # switch needs the package's. A node of a package that was rejected above is never picked again.
+  if [ -z "$finco_node" ]; then
+    case "$1" in
+      estado|quitar|plist)
+        finco_node="$(command -v node 2>/dev/null || true)"
+        case "$finco_node" in */Contents/Resources/bin/node) finco_node="" ;; esac ;;
+      *) echo "instalar y cambiar necesitan el node de finco.app: instálala en Aplicaciones, o pon la carpeta Contents/Resources/bin de finco.app al inicio del PATH" >&2; return 1 ;;
+    esac
+  fi
   [ -n "$finco_node" ] || { echo 'no encuentro node: instala finco.app en Aplicaciones, o pon la carpeta Contents/Resources/bin de finco.app al inicio del PATH' >&2; return 1; }
   FINCO_CARPETA="${FINCO_CARPETA:-$RAIZ}" exec "$finco_node" "$RAIZ/scripts/agentes.mjs" "$agent" "$@"
 }

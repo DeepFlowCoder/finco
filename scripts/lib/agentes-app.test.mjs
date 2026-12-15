@@ -913,7 +913,11 @@ test("a switch whose agent moves from one folder to another between the two read
     assert.ok(real.includes(printed), "the stand-in's print line is the one this test extends");
     writeFileSync(join(e.bin, "launchctl"), real.replace(printed, printed.slice(0, -2) + `; case "$2" in *avisos) [ -f "${moved}" ] || { touch "${moved}"; ${move}; } ;; esac ;;`));
     const asked = await request("POST", RUTAS.agentesEncender, { agente: "avisos", cambiar: "1" });
-    console.log(asked.cuerpo.replace(/<style.*?<\/style>/gs,"").replace(/<[^>]+>/g," ").replace(/\s+/g," ").slice(-1800));
+    assert.equal(asked.codigo, 200, asked.cuerpo.slice(0, 300));
+    assert.match(asked.cuerpo, /Esto cambió mientras decidías/);
+    // The list below the notice names the folder the agent runs from now and still offers the switch to this app's folder.
+    assert.ok(asked.cuerpo.includes(`Corre desde otra carpeta: <code>${second}</code>`), "the row names the second folder");
+    assert.match(asked.cuerpo, /Cambiar a esta carpeta…/);
     assert.doesNotMatch(asked.cuerpo, /Sí, cambiar|name="visto"/);
   });
 });

@@ -136,7 +136,7 @@ test("the terminal picks the node and the folder the way the app does: a node th
     for (const b of ["launchctl", "plutil"]) symlinkSync(join(e.t, "bin", b), join(strangerBin, b));
     const refused = spawnSync("sh", [join(e.uso, "ops", "avisos.sh"), "instalar"], { encoding: "utf8", env: { ...process.env, HOME: e.home, PATH: `${strangerBin}:/usr/bin:/bin`, FC_CANDADOS_RAIZ: e.locks, FINCO_APLICACIONES: join(e.t, "sin-aplicaciones") } });
     assert.equal(refused.status, 1);
-    assert.match(refused.stderr, /no identifico el programa de finco/);
+    assert.match(refused.stderr, /necesitan el node de finco\.app/);
     assert.match(refused.stderr, /Contents\/Resources\/bin/);
     assert.equal(existsSync(e.plist(AVISOS)), false);
 
@@ -202,6 +202,19 @@ test("from a clean terminal the wrappers use the node of the installed finco app
     assert.equal(existsSync(ran), false, "the candidate node was never executed");
     assert.equal(run(clean, "quitar").status, 0);
 
+    // A rejected bundle is not picked again by the fallback: an install refuses, and `estado` finds no node either.
+    const rejectedOnly = { ...clean, PATH: `${foreignBin}:${tools}`, FINCO_APLICACIONES: join(e.t, "vacia") };
+    const noInstall = run(rejectedOnly, "instalar", "4");
+    assert.equal(noInstall.status, 1);
+    assert.match(noInstall.stderr, /necesitan el node de finco\.app/);
+    assert.equal(existsSync(ran), false, "the rejected node never ran");
+    assert.match(run(rejectedOnly, "estado").stderr, /no encuentro node/);
+    assert.equal(existsSync(ran), false);
+
+    // A fragment of a plist (a dict outside a plist) is not finco's identity either.
+    writeFileSync(join(apps, "finco.app", "Contents", "Info.plist"), '<dict><key>CFBundleIdentifier</key><string>local.finco.instalable</string></dict>');
+    assert.match(run({ ...clean, PATH: tools }, "instalar", "4").stderr, /necesitan el node de finco\.app/);
+
     const none = run({ ...clean, FINCO_APLICACIONES: join(e.t, "vacia") }, "estado");
     assert.equal(none.status, 1);
     assert.match(none.stderr, /no encuentro node/);
@@ -219,4 +232,21 @@ test("a launchctl that answers with an error is ⊘ from the terminal too, and n
     assert.equal(e.sh(e.uso, "cfo.sh", "correr").status, 2);
     assert.equal(e.sh(e.uso, "avisos.sh", "instalar", "15").status, 2);
   } finally { e.cleanup(); }
+});
+
+test("quitar says only what it observed: an agent already off with no file has nothing to remove, and an unreadable launchd is refused before any yes", () => {
+  const off = sandbox();
+  try {
+    const r = off.sh(off.uso, "avisos.sh", "quitar");
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /ya está apagado y no tiene archivo guardado/);
+    assert.doesNotMatch(r.stdout, /deja de correr solo|¿Seguir/);
+  } finally { off.cleanup(); }
+  const sick = sandbox({ sick: true });
+  try {
+    const r = sick.sh(sick.uso, "cfo.sh", "quitar");
+    assert.equal(r.status, 1);
+    assert.doesNotMatch(r.stdout, /¿Seguir/);
+    assert.match(r.stderr, /no dijo en qué estado/);
+  } finally { sick.cleanup(); }
 });

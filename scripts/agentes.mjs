@@ -91,6 +91,10 @@ if (sub === "plist") {
   if (accion === "cambiar" && asked.info.carpetasDistintas) refuse({ motivo: "carpetas-distintas" });
   if (accion === "cambiar" && asked.info.carpetaSinIdentificar) refuse({ motivo: "carpeta-sin-identificar" });
   if (accion === "cambiar" && !asked.info.puedeCambiar) refuse({ motivo: "cambio" });
+  // A stop is only described for a state that can be stopped: launchd unreadable is refused before any yes, and an agent already
+  // off with no file has nothing to remove.
+  if (accion === "apagar" && asked.info.estadoVisto === "desconocido") refuse({ motivo: "estado-incierto" });
+  if (accion === "apagar" && asked.info.estadoVisto === "apagado" && !asked.info.restoVisto) { console.log(`${NAMES[id]} ya está apagado y no tiene archivo guardado: no hay nada que quitar.`); process.exit(0); }
   console.log(`${NAMES[id]}:`);
   for (const l of describe(accion, asked)) console.log(`  ${l}`);
   if (!confirm("¿Seguir? Escribe sí:", { strict: accion === "cambiar" })) { console.log("Cancelado; no cambió nada."); process.exit(1); }

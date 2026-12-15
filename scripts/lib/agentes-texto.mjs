@@ -21,10 +21,8 @@ export const savedScheduleSentence = (id, info) => {
   const how = info.horarioVerificado
     ? `Según su archivo guardado, ${WITH_ARTICLE[id]} corre solo ${when(info)}; no comprobé que launchd lo corra así.`
     : `No pude comprobar cada cuánto corre ${WITH_ARTICLE[id]}.`;
-  // Unloading is certain; that nothing else starts it at the next login is only said when the file launchd loaded it from was seen.
-  return `${how} ${info.persistenciaComprobada
-    ? "Al apagarlo deja de correr solo."
-    : "Al apagarlo lo descargo de launchd y quito su archivo guardado si existe; no puedo comprobar desde qué archivo lo cargó launchd, así que no prometo que no vuelva a encenderse al iniciar sesión."}`;
+  // Which file launchd loaded the job from is never read, so no sentence promises it stays off at the next login.
+  return `${how} Al apagarlo lo descargo de launchd y quito su archivo guardado si existe; no puedo comprobar desde qué archivo lo cargó launchd, así que no prometo que no vuelva a encenderse al iniciar sesión.`;
 };
 
 /** The answer to a turn-off that unloaded the job but found no file at the path it was checking: only what was observed. */
