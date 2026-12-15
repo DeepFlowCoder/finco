@@ -1,7 +1,7 @@
 ---
 receipt: 0501
 clauses: [SPEC-app-local§identidad]
-code_sha: 3e123c5
+code_sha: a107473
 verifier: code
 novedad: You can export your data to one .zip from Tu registro and import a folder or .zip, with checks before anything is written.
 ---
@@ -14,11 +14,26 @@ Before the change there was no way to move a household between Macs: copying `~/
 
 ## green
 
-- `node --test scripts/lib/datos.test.mjs => 21 pass, 0 fail @ 3e123c5`, ten consecutive runs, no retries. Synthetic households only: identical round trip, each rejection (absolute and `..` paths, links, special files, changed fingerprint, damaged, foreign-key-broken or newer ledger, newer format), a swap that fails at each of five steps and restores, a v1.4-era ledger that migrates with its restore point.
-- Mutation checks, each restored: dropping the `data/tablero` exclusion, the fingerprint comparison on import, the reread comparison on export and the reverse restore of a failed swap each turned at least one of those tests red.
-- Window: the `datos` scenario of `tests/herramientas/ventana-mac/main.swift`, run by hand because `falsar-ventana-mac.sh` is not in this repository, passes: a request that is not a click on the main frame asks for nothing, a synced folder asks first, importing over data needs two yes answers and runs with the server stopped.
-- `node --test` over the rapid and slow lanes of `scripts/tandas.mjs`: the only failures found were fixed in this commit (a regex false positive in a comment, and a FIFO rejection that lost its name-free message).
+- `node --test scripts/lib/datos.test.mjs => 32 pass, 0 fail @ a107473`, ten consecutive runs, no retries. Synthetic households only: identical round trip, an exported folder, learned profiles, each rejection (absolute and `..` paths, links, pipes, macOS-declared links, changed fingerprint, missing fingerprint list, oversized entry, damaged, foreign-key-broken or newer ledger, newer format), the confirmation seal, recovery after a failed restore, the single lock, unique saved zips, and the real program run end to end.
+- The "older ledger" fixture is the current schema cut at its first 30 migrations (there is no published earlier tag with a different schema to anchor to); the test checks rows and that the restore point holds the ledger as it arrived.
+- Mutations, each restored afterwards (`mutaciones.txt` in the task evidence): break the behavior, see the named test fail.
+
+| Break | Test that fails |
+| --- | --- |
+| phone access (`data/hogar`) no longer excluded | `phone access and the local history stay where they are…`, the exclusion list, the round trip |
+| seal no longer compared | `what was confirmed is what is imported…`, the end-to-end program test |
+| failed swap not undone | `a swap that fails halfway puts every folder back`, `if putting the old folders back fails too…` |
+| saved zip name not unique | `…two saved zips never collide`, the recovery test |
+| fingerprint list optional | `a zip without finco's fingerprint list is refused…` |
+| export reread ignores extra live files | `the export's own reread catches a new file…` |
+| names not canonicalised | `names are judged as the volume knows them…`, the exclusion list |
+| links followed | `a pipe is refused as the source, and a zip made on macOS that declares a link…` |
+| size bound off | `a zip without finco's fingerprint list is refused, and so is one that is too large…` |
+| lock released before the swap | `…under ONE lock…`, swap and phone-access tests |
+
+- Window: the `datos` scenario of `tests/herramientas/ventana-mac/main.swift` drives the REAL `scripts/datos.mjs` on a synthetic tree (`preparar-datos.mjs`, `datos-real.sh`), run by hand because `falsar-ventana-mac.sh` is not in this repository. It shows a request that is not a click on the main frame asking for nothing, a synced folder asking first, no export when the sync check fails, importing over data needing two yes answers with finco shut down first, and a damaged source shutting nothing down. Stand-ins: `aviso-destino` failing, `lsof` answering «nobody on 8096», and a synthetic HOME.
+- Rapid and slow lanes of `scripts/tandas.mjs` at the final commit: see the report.
 
 ## note
 
-Measured on synthetic data only; no real household was read.
+Measured on synthetic data only; no real household was read. The swap is journaled with recovery, not a single rename (FC-Entry 089).
