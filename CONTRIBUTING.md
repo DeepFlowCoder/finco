@@ -12,6 +12,8 @@ or from copies already made.
 
 ## Before you write code
 
+- **Does it fit?** `STRATEGY.md` states the project's vision and the lines a change must align with or resist; it is
+  the public test for accepting or declining a contribution.
 - **A small change** (a typo, a one-line fix, a missing test) can go straight into a pull request.
 - **A big change** (a new screen, another bank, another statement format, touching the ledger model or the
   installer) needs an issue **first**, where we agree whether it fits and how. A big pull request without a
