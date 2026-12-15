@@ -60,7 +60,7 @@ function ofertaDeVersion(o, instalada) {
     detalle = "aprobada y con notas";
     cuerpo = `<p><b>${esc(o.version)} está lista.</b> Estas son sus notas.</p><div class="nov-version">${bloque(o.notas)}</div>`
       + `<p class="nov-nota">Al instalar, finco se apaga unos minutos: guarda un punto de restauración y la versión que tienes, instala la nueva y se vuelve a abrir. Si algo falla, te quedas con la que tienes. Tus datos no se tocan.</p>`;
-    acciones.push(`<a class="nov-principal" href="${ENLACE("instalar")}">Instalar ${esc(o.version)}</a>`);
+    acciones.push(`<a class="nov-principal" href="${ENLACE("instalar")}?v=${esc(o.version)}">Instalar ${esc(o.version)}</a>`);
   } else if (o.estado === "al-dia") {
     cuerpo = instalada?.estado === "instalada" && instalada.version ? `<p>Ya tienes <b>${esc(instalada.version)}</b>. No hay una versión más nueva lista.</p>` : "<p>No hay una versión más nueva lista.</p>";
   } else if (o.estado === "fuente-no-local") {

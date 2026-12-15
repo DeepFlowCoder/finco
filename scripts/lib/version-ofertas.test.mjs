@@ -149,7 +149,7 @@ test("la ventana lee la fuente local: Novedades dice «v1.1 está lista», muest
   const pagina = html(paginaNovedades({ novedades: actoNovedades.ver({ raiz: f.uso, codigo: f.uso, conOferta: true }) }));
   assert.match(pagina, /v1\.1 está lista/);
   assert.match(pagina, /Tu registro dice qué falta para cada cuenta/);
-  assert.match(pagina, /href="finco-ventana:instalar">Instalar v1\.1</);
+  assert.match(pagina, /href="finco-ventana:instalar\?v=v1\.1">Instalar v1\.1</);
   assert.doesNotMatch(pagina, /Volver a la versión anterior/, "con una sola versión no hay a cuál volver");
   // La puerta del hogar (conOferta: false) jamás ofrece instalar ni volver.
   const hogar = html(paginaNovedades({ novedades: actoNovedades.ver({ raiz: f.uso, codigo: f.uso, conOferta: false }) }));

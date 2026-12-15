@@ -238,6 +238,14 @@ Task { @MainActor in
         _ = await js("document.getElementById('marco').contentDocument.getElementById('dentro').click()")
         try? await Task.sleep(nanoseconds: 700_000_000)
         registro["sinClicNoPide"] = preguntas().isEmpty && registroCambios().isEmpty && v.web.url?.path == "/novedades"
+        // La página dice QUÉ versión mostraba: si la oferta de la ventana ya es otra, no se confirma nada.
+        respuestas = [true]; await clic("inst-viejo")
+        registro["ofertaCambio"] = preguntas().isEmpty && registroCambios().isEmpty && avisos().last?.hasPrefix("La oferta cambió: ya no es v9.9") == true
+        respuestas = [false]; await clic("inst-v")
+        registro["pideLaMostrada"] = preguntas() == ["¿Instalar v1.1?"] && registroCambios().isEmpty
+        registro["menuBuscar"] = "\(NSApp.mainMenu?.items.first?.submenu?.items.prefix(3).map { $0.title } ?? [])"
+        registro["atajoIr"] = NSApp.mainMenu?.items.compactMap { $0.submenu }.flatMap { $0.items }.filter { $0.title == "Buscar versión nueva" }.map { $0.keyEquivalent }.first ?? ""
+        registro["preguntas"] = [String]()
         // Instalar: se dice que no, no corre nada; se dice que sí, se apaga finco y corre `cambiar`.
         respuestas = [false]; await clic("inst")
         registro["noInstala"] = preguntas() == ["¿Instalar v1.1?"] && registroCambios().isEmpty
