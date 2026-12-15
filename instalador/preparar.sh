@@ -67,9 +67,12 @@ preparar_uso() {
   # An interrupted household migration is finished BEFORE anything creates a folder in data/ (`ruta` recovers first),
   # and the folder is made where the household lives now: a stray `data/estados_cuenta` beside a moved one would
   # make the next reopening refuse to mix the two.
-  if [ -f "$USO/scripts/hogar-unidad.mjs" ]; then
-    ESTADOS="$(cd "$USO" && "$RES/bin/node" scripts/hogar-unidad.mjs ruta data/estados_cuenta)" || { echo "no pude abrir el hogar en $USO" >&2; return 1; }
+  NODO="$RES/bin/node"; [ -x "$NODO" ] || NODO="$(command -v node 2>/dev/null || true)"
+  if [ -n "$NODO" ] && [ -f "$USO/scripts/hogar-unidad.mjs" ]; then
+    ESTADOS="$(cd "$USO" && "$NODO" scripts/hogar-unidad.mjs ruta data/estados_cuenta)" || { echo "no pude abrir el hogar en $USO" >&2; return 1; }
     mkdir -p "$ESTADOS"
+  elif [ -e "$USO/hogar-actual" ] || [ -e "$USO/hogar-migracion.json" ]; then
+    echo "no pude abrir el hogar en $USO: falta el programa que lo recupera" >&2; return 1
   else
     mkdir -p "$USO/data/estados_cuenta"
   fi
