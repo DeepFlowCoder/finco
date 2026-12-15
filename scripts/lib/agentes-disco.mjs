@@ -56,22 +56,22 @@ const refuse = (motivo, extra = {}) => ({ ok: false, motivo, ...extra });
 const escapeXml = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
 const unescapeXml = (s) => s.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", '"').replaceAll("&apos;", "'").replaceAll("&amp;", "&");
 
-function run(programa, args, env) {
-  const r = spawnSync(programa, args, { encoding: "utf8", timeout: LAUNCHCTL_TIMEOUT_MS, env });
+function run(program, args, env) {
+  const r = spawnSync(program, args, { encoding: "utf8", timeout: LAUNCHCTL_TIMEOUT_MS, env });
   // `status` null = the process never ended on its own (timeout, signal): launchd did not answer.
   if (r.error?.code === "ENOENT") return { ausente: true, codigo: null, salida: "" };
   return { ausente: false, codigo: r.status, salida: r.stdout ?? "" };
 }
 
-function isExecutable(ruta) {
-  try { accessSync(ruta, constants.X_OK); return statSync(ruta).isFile(); } catch { return false; }
+function isExecutable(path) {
+  try { accessSync(path, constants.X_OK); return statSync(path).isFile(); } catch { return false; }
 }
-function isFile(ruta) {
-  try { return statSync(ruta).isFile(); } catch { return false; }
+function isFile(path) {
+  try { return statSync(path).isFile(); } catch { return false; }
 }
-const searchIn = (dirs, programa) => dirs.filter(Boolean).map((x) => join(x, programa)).find(isExecutable) ?? null;
+const searchIn = (dirs, program) => dirs.filter(Boolean).map((x) => join(x, program)).find(isExecutable) ?? null;
 const pathDirs = (env) => (env.PATH ?? "").split(delimiter).filter(Boolean);
-const unique = (lista) => lista.filter((x, i) => x && lista.indexOf(x) === i);
+const unique = (list) => list.filter((x, i) => x && list.indexOf(x) === i);
 
 /**
  * The string value of `wanted` in the ROOT dictionary of an XML plist, or `null`. Nested dictionaries, arrays and comments never
@@ -132,17 +132,16 @@ function loaded(a, d) {
   return { estado: r.codigo === SERVICE_NOT_FOUND ? "no-cargado" : "desconocido", salida: "" };
 }
 
-const realFolder = (ruta) => { try { return realpathSync(ruta); } catch { return null; } };
+const realFolder = (path) => { try { return realpathSync(path); } catch { return null; } };
 const scriptPattern = (a) => a.script.replace(".", "\\.");
 
 /** What the installed plist says: the folder it runs from and, for avisos, its days. `null` fields when it cannot be read. */
-function readPlist(a, d) {
-  const file = fileOf(a, d);
-  if (!isFile(file)) return { hay: false, carpeta: null, dias: null };
-  let text;
-  try { text = readFileSync(file, "utf8"); } catch { return { hay: true, carpeta: null, dias: null }; }
+function readPlist(a, state) {
+  if (state.estado === "ausente") return { exists: false, carpeta: null, dias: null };
+  if (state.estado === "ilegible") return { exists: true, carpeta: null, dias: null };
+  const text = state.bytes.toString("utf8");
   const dias = /<string>--dias<\/string><string>(\d{1,2})<\/string>/.exec(text);
-  return { hay: true, carpeta: folderOfText(a, text), dias: dias ? Number(dias[1]) : null };
+  return { exists: true, carpeta: folderOfText(a, text), dias: dias ? Number(dias[1]) : null };
 }
 
 /** The folder launchd itself reports for a loaded job (its `print` lists the program arguments one per line). */
@@ -176,7 +175,7 @@ function scheduleFromText(t) {
 function readState(file) {
   try { return { estado: "presente", bytes: readFileSync(file) }; } catch (e) { return { estado: e.code === "ENOENT" ? "ausente" : "ilegible", bytes: null }; }
 }
-function readBytes(ruta) { try { return readFileSync(ruta); } catch { return null; } }
+function readBytes(path) { try { return readFileSync(path); } catch { return null; } }
 
 /** The folder a plist text runs from, the way `readPlist` reads it. */
 const folderOfText = (a, text) => {
@@ -184,24 +183,24 @@ const folderOfText = (a, text) => {
   return m ? unescapeXml(m[1]) : null;
 };
 
-/** One agent as the screen shows it. */
-function readOne(id, d) {
+/** One agent as the screen shows it; `state` is the plist as already read, so one read serves state, folder, days and bytes. */
+function readOne(id, d, state = readState(fileOf(AGENTS[id], d))) {
   const a = AGENTS[id];
   const launchd = loaded(a, d);
-  const plist = readPlist(a, d);
-  const mia = realFolder(d.carpeta);
+  const plist = readPlist(a, state);
+  const mine = realFolder(d.carpeta);
   // A loaded job tells its own folder; the file on disk is the fallback, and a leftover file is all there is.
-  const dicha = (launchd.estado === "cargado" ? folderFromOutput(a, launchd.salida) : null) ?? plist.carpeta;
-  const instalada = dicha ? realFolder(dicha) ?? dicha : null;
+  const reported = (launchd.estado === "cargado" ? folderFromOutput(a, launchd.salida) : null) ?? plist.carpeta;
+  const installedFolder = reported ? realFolder(reported) ?? reported : null;
   const estado = launchd.estado === "desconocido" ? "desconocido" : launchd.estado === "cargado" ? "encendido" : "apagado";
   return {
     id, estado,
     // «resto»: a plist file nobody loaded. It is inert, and the install guard still refuses to write over it.
-    resto: estado === "apagado" && plist.hay,
-    carpeta: estado === "desconocido" ? null : instalada,
+    resto: estado === "apagado" && plist.exists,
+    carpeta: estado === "desconocido" ? null : installedFolder,
     // Loaded but the folder cannot be read is NOT «ours»: the app offers the change and says it could not read it.
-    deOtraCarpeta: estado === "encendido" && instalada !== mia,
-    carpetaIlegible: estado !== "desconocido" && (estado === "encendido" || plist.hay) && !instalada,
+    deOtraCarpeta: estado === "encendido" && installedFolder !== mine,
+    carpetaIlegible: estado !== "desconocido" && (estado === "encendido" || plist.exists) && !installedFolder,
     dias: id === "avisos" ? plist.dias : null,
   };
 }
@@ -221,14 +220,14 @@ const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 function inspect(id, accion, d, { dias } = {}) {
   const a = AGENTS[id];
-  const x = readOne(id, d);
+  const installed = readState(fileOf(a, d));
+  const x = readOne(id, d, installed);
   const turningOff = accion === "apagar";
   const requested = requestedDays(id, dias, accion === "cambiar", x);
   const real = realFolder(d.carpeta);
   const folder = real ?? d.carpeta;
   // Turning off describes what is INSTALLED (its own plist, or nothing when only a leftover is there); turning on, the template
   // of the folder it would run from. Never the template of some other copy.
-  const installed = readState(fileOf(a, d));
   const bytes = turningOff ? (x.resto ? null : installed.bytes) : readBytes(join(folder, "ops", a.template));
   const text = bytes === null ? null : bytes.toString("utf8");
   const schedule = scheduleFromText(text);
@@ -448,10 +447,12 @@ function turnOff(id, a, d, visto) {
   const unloaded = unload(a, d);
   if (unloaded === "incierto") return refuse("estado-incierto");
   if (unloaded === "sigue") return refuse("no-se-descargo");
-  const there = estado === "ausente" ? readState(file).estado === "ausente" ? "ausente" : "otro" : fileIs(file, bytes);
+  // Absent before: whatever is there now is not what was shown, unless it is still absent; an error reading it proves neither.
+  const there = estado === "ausente" ? (() => { const now = readState(file).estado; return now === "presente" ? "otro" : now; })() : fileIs(file, bytes);
   // Gone already: what this asks for holds. Anything but the bytes that were shown is not ours to remove.
   if (there === "ausente") return { ok: true };
   if (there !== "igual") return fileRefusal(there);
   rmSync(file, { force: true });
-  return isFile(file) ? refuse("no-se-descargo") : { ok: true };
+  const left = readState(file).estado;
+  return left === "ausente" ? { ok: true } : refuse(left === "ilegible" ? "archivo-ilegible" : "no-se-descargo");
 }

@@ -72,7 +72,7 @@ esac
   const deps = (extra = {}) => ({ home, carpeta: uso, env: { PATH: conLaunchctl ? `${bin}:/usr/bin:/bin` : bin }, uid: 501, node: process.execPath, sitiosDeClaude: [], ...extra });
   const plist = (id) => join(home, "Library/LaunchAgents", `${ETIQUETAS[id]}.plist`);
   const log = () => (existsSync(llamadas) ? readFileSync(llamadas, "utf8") : "");
-  const interruptor = (nombre, texto = "") => writeFileSync(join(estado, nombre), texto);
+  const interruptor = (name, content = "") => writeFileSync(join(estado, name), content);
   return { t, home, bin, uso, otra, deps, plist, log, interruptor, cargado: (id) => existsSync(join(estado, ETIQUETAS[id])), limpiar: () => rmSync(t, { recursive: true, force: true }) };
 }
 
@@ -487,22 +487,25 @@ test("a schedule that is not one daily or weekly interval is never described as 
   await withApp({}, async ({ e, pedir }) => {
     const template = join(e.uso, "ops", "com.finanzas-control.cfo.plist.plantilla");
     const original = readFileSync(template, "utf8");
-    for (const [nombre, mutado] of [
+    for (const [label, mutated] of [
       ["a day of the month", original.replace("<key>Hour</key>", "<key>Day</key><integer>1</integer><key>Hour</key>")],
       ["a fixed interval", original.replace("<key>RunAtLoad</key>", "<key>StartInterval</key><integer>60</integer><key>RunAtLoad</key>")],
       ["a weekday out of range", original.replace("<key>Hour</key>", "<key>Weekday</key><integer>9</integer><key>Hour</key>")],
     ]) {
-      writeFileSync(template, mutado);
+      writeFileSync(template, mutated);
       const question = (await encender(pedir, "cfo")).cuerpo;
-      assert.match(question, /con un horario que no pude comprobar/, nombre);
-      assert.doesNotMatch(question, /todos los días a las/, nombre);
+      assert.match(question, /con un horario que no pude comprobar/, label);
+      assert.doesNotMatch(question, /todos los días a las/, label);
     }
     writeFileSync(template, original);
     assert.equal((await encender(pedir, "cfo", { confirmar: "1" })).codigo, 200);
     const installed = readFileSync(e.plist("cfo"), "utf8");
     writeFileSync(e.plist("cfo"), installed.replace("<key>Hour</key>", "<key>Day</key><integer>1</integer><key>Hour</key>"));
     assert.match((await apagar(pedir, "cfo")).cuerpo, /con un horario que no pude comprobar/);
-    assert.doesNotMatch((await encender(pedir, "junta", { confirmar: "1" })).cuerpo, /cada lunes|cada día/, "the acknowledgement states no schedule of its own");
+    const ack = await encender(pedir, "junta", { confirmar: "1" });
+    assert.equal(ack.codigo, 200);
+    assert.match(ack.cuerpo, /La junta del CFO quedó encendida\./);
+    assert.doesNotMatch(ack.cuerpo, /cada lunes|cada día/, "the acknowledgement states no schedule of its own");
   });
 });
 
