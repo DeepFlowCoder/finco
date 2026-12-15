@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { manejar } from "./app-local/app.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
 import { AGENTES_DEL_HOGAR } from "./app-local/contrato-agentes.mjs";
-import { IDS_DE_AGENTES } from "./acciones/agentes.mjs";
+import { IDS_DE_AGENTES, agentes } from "./acciones/agentes.mjs";
 import { claseDeRuta } from "./rutas-hogar.mjs";
 import { claveDeRecurso, retirarCandadoHuerfano, rutaDelCandado, tomarCandados } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
@@ -615,6 +615,9 @@ test("launchd and the saved plist name different folders: both are shown, the sw
     assert.match(asked.cuerpo, /launchd corre este agente desde una carpeta y el archivo guardado dice otra/);
     const forced = await request("POST", RUTAS.agentesEncender, { agente: "avisos", cambiar: "1", confirmar: "1", visto: "0".repeat(16) });
     assert.equal(forced.codigo, 409);
+    // Even with the token of a fresh read the act itself refuses: the page is not the only guard.
+    const read = await agentes.preguntar("avisos", "cambiar", e.deps());
+    assert.deepEqual(await agentes.encender("avisos", { cambiar: true, visto: read.visto }, e.deps()), { ok: false, motivo: "carpetas-distintas" });
     assert.equal(e.log().includes("bootout"), false, "nothing was unloaded");
     assert.ok(readFileSync(e.plist("avisos"), "utf8").includes(e.inUse), "the saved plist was not rewritten");
     assert.equal((await confirmed(request, RUTAS.agentesApagar, { agente: "avisos", confirmar: "1" })).codigo, 200);
