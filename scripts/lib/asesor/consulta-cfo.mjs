@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { hasSensitive } from "../finance-recognizers.mjs";
 import { hoyLocal } from "../fecha-local.mjs";
 import { decidirSalida } from "./bitacora.mjs";
-import { instruccionesDelCFO, PASOS_DE_LA_JUNTA } from "./junta.mjs";
+import { instruccionesDelCFO, META_SOBRES_DE_LA_JUNTA, PASOS_DE_LA_JUNTA } from "./junta.mjs";
 import { DIR_BITACORA_DEFAULT, leerBitacora } from "./bitacora-disco.mjs";
 import { tomarCandado } from "./candado-consulta.mjs";
 
@@ -71,7 +71,7 @@ export const sobresDelPaso = (id) => 1 + (HERRAMIENTAS_PREVIAS[id]?.length ?? 0)
 
 /** PURA: lo que pide un botón de la junta (texto fijo, sin nada tecleado) o `null` si el id no es de la junta. */
 export function pedidoDeJunta(id) {
-  if (id === JUNTA_COMPLETA) return { pregunta: "Haz la junta semanal.", sistema: instruccionesDelCFO() };
+  if (id === JUNTA_COMPLETA) return { pregunta: "Haz la junta semanal.", sistema: instruccionesDelCFO(), topeCorrida: META_SOBRES_DE_LA_JUNTA };
   const paso = PASOS_DE_LA_JUNTA.find((p) => p.herramienta === id);
   if (!paso) return null;
   const previas = HERRAMIENTAS_PREVIAS[id] ?? [];
@@ -110,10 +110,12 @@ export function respuestaDeLaSalida(texto) {
 /** PURA: lo que gastó la consulta, de las líneas de bitácora que aparecieron durante ella. */
 export function gastoDeLasLineas(nuevas) {
   const emitidas = nuevas.filter((l) => l.resultado === "emitido");
+  const limit = nuevas.findLast((entry) => entry.resultado === "tope");
   return {
     sobres: emitidas.length,
     herramientas: [...new Set(emitidas.map((l) => l.herramienta))],
-    tope: nuevas.some((l) => l.resultado === "tope"),
+    tope: Boolean(limit),
+    ...(limit?.motivo && { limitReason: limit.motivo }),
   };
 }
 
@@ -138,9 +140,9 @@ function correr(claude, args, { entrada, cwd, env, tiempoMs }) {
 /**
  * `historial` son las vueltas anteriores del hilo (§asesor-A9), con las respuestas tal como las dio el modelo.
  * @param {{pregunta:string, junta?:string|null, historial?:{pregunta:string,respuesta:string}[], db:string, bitacora?:string, hoy?:string, claude?:string, env?:object, ahora?:Date, tiempoMs?:number}} o
- * @returns {Promise<{ok:true, pregunta:string, respuesta:string, sobres:number, herramientas:string[], tope:boolean}|{ok:false, motivo:string, sobres?:number, herramientas?:string[]}>}
+ * @returns {Promise<{ok:true, pregunta:string, respuesta:string, sobres:number, herramientas:string[], tope:boolean, limitReason?:string}|{ok:false, motivo:string, sobres?:number, herramientas?:string[]}>}
  */
-export async function consultarAlCFO({ pregunta, junta = null, historial = [], db, bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal(), claude = "claude", env = process.env, ahora = new Date(), tiempoMs = TIEMPO_MAX_MS, topeCorrida = null }) {
+export async function consultarAlCFO({ pregunta, junta = null, historial = [], db, bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal(), claude = "claude", env = process.env, ahora = new Date(), tiempoMs = TIEMPO_MAX_MS }) {
   const pedido = junta ? pedidoDeJunta(junta) : null;
   const p = pedido ? { ok: true, pregunta: pedido.pregunta } : juzgarPregunta(pregunta);
   if (!p.ok) return p;
@@ -150,12 +152,12 @@ export async function consultarAlCFO({ pregunta, junta = null, historial = [], d
   // El candado de archivo cubre lo que `enCurso` no: la junta de los lunes corre en otro proceso (FC-Entry 080).
   const candado = tomarCandado(bitacora, { vidaMaxMs: tiempoMs + 60_000 });
   if (!candado.ok) { enCurso = false; return { ok: false, motivo: candado.motivo }; }
-  try { return await lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env, ahora, tiempoMs, topeCorrida }); } finally { candado.soltar(); enCurso = false; }
+  try { return await lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env, ahora, tiempoMs }); } finally { candado.soltar(); enCurso = false; }
 }
 
 let enCurso = false;
 
-async function lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env, ahora, tiempoMs, topeCorrida }) {
+async function lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env, ahora, tiempoMs }) {
   const antes = leerBitacora({ dir: bitacora });
   if (antes.existe && !antes.ok) return { ok: false, motivo: "bitacora-ilegible" };
   const previas = antes.existe ? antes.lineas : [];
@@ -163,7 +165,7 @@ async function lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env, ah
   // Una carpeta vacía y nueva: el programa no hereda ningún CLAUDE.md ni archivo del hogar.
   const cwd = await mkdtemp(join(tmpdir(), "finco-cfo-"));
   try {
-    const r = await correr(claude, argumentosDeClaude({ db, bitacora, hoy, sistema: pedido?.sistema, topeCorrida }), { entrada: entradaDeLaConsulta(historial, p.pregunta), cwd, env, tiempoMs });
+    const r = await correr(claude, argumentosDeClaude({ db, bitacora, hoy, sistema: pedido?.sistema, topeCorrida: pedido?.topeCorrida }), { entrada: entradaDeLaConsulta(historial, p.pregunta), cwd, env, tiempoMs });
     // Lo gastado se lee de la bitácora aun si el programa falló: un sobre que salió ya salió.
     const despues = leerBitacora({ dir: bitacora });
     const nuevas = despues.existe && despues.ok ? despues.lineas.slice(previas.length) : [];

@@ -36,5 +36,5 @@ export async function correrJuntaSola({ db, bitacora = DIR_BITACORA_DEFAULT, hoy
   if (b.existe && !b.ok) return registrar({ ok: false, motivo: "bitacora-ilegible" });
   const gastados = decidirSalida(b.existe ? b.lineas : [], ahora).n_mes;
   if (TOPE_SOBRES_POR_MES - gastados < META_SOBRES_DE_LA_JUNTA) return registrar({ ok: false, motivo: "sin-sobres-libres" });
-  return registrar(await consultarAlCFO({ junta: JUNTA_COMPLETA, db, bitacora, hoy, ahora, topeCorrida: META_SOBRES_DE_LA_JUNTA, tiempoMs }));
+  return registrar(await consultarAlCFO({ junta: JUNTA_COMPLETA, db, bitacora, hoy, ahora, tiempoMs }));
 }

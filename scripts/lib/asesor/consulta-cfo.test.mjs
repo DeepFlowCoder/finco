@@ -14,7 +14,7 @@ import { manejar } from "../app-local/app.mjs";
 import { huellaDeSobre, lineaDeBitacora, TOPE_SOBRES_POR_MES } from "./bitacora.mjs";
 import { abrirBitacora, leerBitacora } from "./bitacora-disco.mjs";
 import { argumentosDeClaude, entradaDeLaConsulta, gastoDeLasLineas, juzgarPregunta, pedidoDeJunta, respuestaDeLaSalida, sobresDelPaso } from "./consulta-cfo.mjs";
-import { instruccionesDelCFO, PASOS_DE_LA_JUNTA } from "./junta.mjs";
+import { instruccionesDelCFO, META_SOBRES_DE_LA_JUNTA, PASOS_DE_LA_JUNTA } from "./junta.mjs";
 import { conNombresReales, mapaDeNombres } from "./nombres-en-pantalla.mjs";
 import { cabeOtraVuelta, crearAlmacenDeHilos, MAX_CARACTERES_DEL_HILO, MAX_HILOS, MAX_VUELTAS, VIDA_SIN_USO_MS } from "./hilo-cfo.mjs";
 import { correrJuntaSola } from "./junta-sola.mjs";
@@ -65,7 +65,8 @@ async function app(e, { llamadas = [], modo, extra = {}, hilos } = {}) {
   const rutas = { db: join(e.hogar, "s.sqlite"), local: join(e.hogar, "local.json"), store: join(e.hogar, "store.json"), sesion: join(e.hogar, "sesion.json"), taxonomia: join(RAIZ, "taxonomy.json"), raiz: e.hogar, etiquetas: join(e.hogar, "etiquetas.json"), recurrentes: join(e.hogar, "recurrentes.json") };
   if (!existsSync(rutas.db)) await sembrarHogar(rutas.db, { raiz: RAIZ });
   const ctx = { rutas, hoy: HOY, bitacora: e.bitacora, apagar() {}, ...(hilos ? { hilos } : {}), consultaCFO: { env: e.env({ FAKE_LLAMADAS: JSON.stringify(llamadas), ...(modo ? { FAKE_MODO: modo } : {}) }), ...extra } };
-  return { rutas, preguntar: (pregunta, extra = {}) => manejar({ metodo: "POST", ruta: "/semana/preguntar", cuerpo: { pregunta, ...extra }, ctx }), ver: () => manejar({ metodo: "GET", ruta: "/semana", cuerpo: {}, ctx }) };
+  const post = (ruta, cuerpo) => manejar({ metodo: "POST", ruta, cuerpo, ctx });
+  return { rutas, post, preguntar: (pregunta, extra = {}) => post("/semana/preguntar", { pregunta, ...extra }), ver: () => manejar({ metodo: "GET", ruta: "/semana", cuerpo: {}, ctx }) };
 }
 
 /** Siembra `n` sobres «emitido» de este mes, con la clave real de la bitácora. */
@@ -217,6 +218,28 @@ test("los botones de la junta: sin teclear nada, la junta completa lleva las ins
     visto = JSON.parse(readFileSync(e.log, "utf8"));
     assert.equal(visto.argv[visto.argv.indexOf("--system-prompt") + 1], `${instruccionesDelCFO()}\nEl mes en curso es ${HOY.slice(0, 7)} (AAAA-MM).`, "las instrucciones salen del mismo guion que Claude Desktop, más el mes");
     assert.equal(pedidoDeJunta("herramienta-inventada"), null);
+  } finally { e.limpiar(); }
+});
+
+test("the manual full meeting delivers only the envelopes advertised on its button", async () => {
+  const e = entorno();
+  try {
+    const calls = Array(META_SOBRES_DE_LA_JUNTA + 1).fill("deuda-total");
+    const { ver, post } = await app(e, { llamadas: calls });
+    const forms = [...(await ver()).cuerpo.matchAll(/<form method="post" action="([^"]+)"[^>]*>([\s\S]*?)<\/form>/g)];
+    const form = forms.find(([, , body]) => body.includes(">Junta completa ("));
+    assert.ok(form, "the week page offers a full meeting");
+    const button = /<button [^>]*name="([^"]+)" value="([^"]+)"[^>]*>Junta completa \([^<]*hasta (\d+)\)<\/button>/.exec(form[2]);
+    assert.ok(button, "the button names its maximum");
+    const [, name, value, advertised] = button;
+    const limit = Number(advertised);
+    const response = await post(form[1], { [name]: value });
+    const entries = lineasDe(e.bitacora);
+    assert.equal(entries.filter((entry) => entry.resultado === "emitido").length, limit);
+    assert.deepEqual(entries.slice(limit).map(({ resultado, motivo, n_mes }) => [resultado, motivo, n_mes]), [["tope", "tope-de-la-corrida", limit]]);
+    assert.ok(response.cuerpo.includes(`Respuesta de prueba: ${calls.length} llamadas, 1 negadas.`));
+    assert.ok(response.cuerpo.includes(`Gastó ${limit} sobres`));
+    assert.match(response.cuerpo, /Se alcanzó el tope de la junta/);
   } finally { e.limpiar(); }
 });
 
