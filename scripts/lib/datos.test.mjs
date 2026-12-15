@@ -230,7 +230,9 @@ test("refuses a ledger that fails integrity_check or foreign_key_check, and one 
 
 test("refuses a format newer than this code and a source with no data/", async () => {
   await rechaza(zipDe(join(carpeta("zips"), "f2.zip"), { "data/a.txt": "a" }, { manifiesto: { formato: FORMATO + 1 } }), "datos-formato-nuevo");
-  await rechaza(zipDe(join(carpeta("zips"), "sin.zip"), { "config/a.txt": "a" }), "datos-sin-datos");
+  const sinManifiesto = carpeta("sin-manifiesto");
+  poner(join(sinManifiesto, "config/a.txt"), "a");
+  await rechaza(sinManifiesto, "datos-sin-datos");
 });
 
 test("refuses to import the household that is already in use", async () => {
@@ -726,6 +728,16 @@ test("a destination with only a setting and a report is saved before it is repla
   await assert.rejects(importa({ origen: zip, raiz: w, ganchos: { alCambiar: (p) => { if (p === "config-dentro") throw new Error("falla simulada"); } } }), { codigo: "datos-cambio-fallido" });
   const despues = foto(w);
   for (const [ruta, huella] of antes) assert.equal(despues.get(ruta), huella, ruta);
+  // «Restaurar»: the safety copy of that home has a manifest and no data/, and it comes back whole.
+  const destino = carpeta("restaurado");
+  poner(join(destino, "config/otro.json"), '{"otro":true}');
+  const vista = inspeccionarOrigen({ origen: r.antes, raiz: destino });
+  assert.equal(vista.libro, null, "the preview says there is no ledger");
+  const volvio = await importa({ origen: r.antes, raiz: destino });
+  assert.equal(readFileSync(join(destino, "config/ajuste-local.json"), "utf8"), '{"mio":true}');
+  assert.equal(readFileSync(join(destino, "output/informe-local.txt"), "utf8"), "informe local\n");
+  assert.ok(!existsSync(join(destino, "config/otro.json")), "the replaced household is gone from the live folder");
+  assert.ok(volvio.antes, "what was there is saved before it is replaced");
   // A person's own export still refuses such a home: it could not be imported back as a household of data.
   await assert.rejects(exportarDatos({ raiz: solo(), destino: join(carpeta("salida"), "y.zip"), ahora: AHORA }), { codigo: "datos-nada-que-exportar" });
 });

@@ -225,7 +225,8 @@ function juzgarLibro(fuente) {
 function resumenDe(fuente, libro) {
   let bytes = 0, archivos = 0;
   for (const [ruta, f] of fuente.archivos) { if (ruta === "perfiles.json") continue; archivos++; bytes += f.bytes; }
-  if (!archivos || ![...fuente.archivos.keys()].some((r) => r.startsWith("data/"))) {
+  // A backup of a settings-only household (the importer's own safety copy of one) has a manifest and no data/; without a manifest, no data/ means it is not finco's.
+  if (!archivos || (!fuente.manifiesto && ![...fuente.archivos.keys()].some((r) => r.startsWith("data/")))) {
     throw falloDatos("datos-sin-datos", "No encontré una carpeta data/ con datos de finco. No se importó nada.");
   }
   let version = fuente.manifiesto?.finco?.version ?? null;
@@ -489,6 +490,7 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
       formato: 1, importado_en: ahora.toISOString(), origen: fuente.tipo === "zip" ? "zip" : "carpeta", archivos: resumen.archivos, bytes: resumen.bytes,
       iguales: true, con_huellas: resumen.conHuellas, migrado, antes: antes ? antes.slice(raiz.length + 1) : null, falta,
     };
+    mkdirSync(dirname(join(hogar, REGISTRO_DE_IMPORTACION)), { recursive: true, mode: 0o700 });
     writeFileSync(join(hogar, REGISTRO_DE_IMPORTACION), `${JSON.stringify(registro, null, 2)}\n`, { mode: 0o600 });
 
     // 5 · swap: the journal goes first, and what existed is kept in `anterior` until the new is verified in place
