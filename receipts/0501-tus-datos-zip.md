@@ -1,7 +1,7 @@
 ---
 receipt: 0501
 clauses: [SPEC-app-local§identidad]
-code_sha: 43b7b9d
+code_sha: 0b2516c
 verifier: code
 novedad: You can export your data to one .zip from Tu registro and import a folder or .zip, with checks before anything is written.
 ---
@@ -14,7 +14,7 @@ Before the change there was no way to move a household between Macs: copying `~/
 
 ## green
 
-- `node --test scripts/lib/datos.test.mjs => 41 pass, 0 fail @ 43b7b9d`, ten consecutive runs, no retries. Synthetic households only: identical round trip, an exported folder, learned profiles, each rejection (absolute and `..` paths, links, pipes, macOS-declared links, changed fingerprint, missing fingerprint list, oversized entry, damaged, foreign-key-broken or newer ledger, newer format), the confirmation seal, recovery after a failed restore, the single lock, unique saved zips, and the real program run end to end.
+- `node --test scripts/lib/datos.test.mjs => 41 pass, 0 fail @ 0b2516c`, ten consecutive runs, no retries. Synthetic households only: identical round trip, an exported folder, learned profiles, each rejection (absolute and `..` paths, links, pipes, macOS-declared links, changed fingerprint, missing fingerprint list, oversized entry, damaged, foreign-key-broken or newer ledger, newer format), the confirmation seal, recovery after a failed restore, the single lock, unique saved zips, and the real program run end to end.
 - The "older ledger" fixture is the current schema cut at its first 30 migrations (there is no published earlier tag with a different schema to anchor to); the test checks rows and that the restore point holds the ledger as it arrived.
 - Mutations, each restored afterwards (`mutaciones.txt` in the task evidence): break the behavior, see the named test fail.
 
