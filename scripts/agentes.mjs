@@ -9,7 +9,7 @@
 import { readSync } from "node:fs";
 import { parseArgsCLI } from "./lib/cli-args.mjs";
 import { GLOSAS_DE_AGENTES } from "./lib/agentes-glosas.mjs";
-import { NAMES, WITH_ARTICLE, WHAT_IT_DOES, savedScheduleSentence, unloadedOnlySentence, when } from "./lib/agentes-texto.mjs";
+import { NAMES, WITH_ARTICLE, WHAT_IT_DOES, savedScheduleSentence, unloadedOnlySentence, removedUnprovenSentence, when } from "./lib/agentes-texto.mjs";
 import { DIAS_DE_AVISO, IDS_DE_AGENTES, apagar, encender, leer, mostrar, preguntar } from "./lib/agentes-disco.mjs";
 
 const BANDERAS = new Set([]);
@@ -96,5 +96,5 @@ if (sub === "plist") {
   if (!confirm("¿Seguir? Escribe sí:", { strict: accion === "cambiar" })) { console.log("Cancelado; no cambió nada."); process.exit(1); }
   const r = accion === "apagar" ? await apagar(id, deps, { visto: asked.visto }) : await encender(id, { dias, cambiar: accion === "cambiar", visto: asked.visto }, deps);
   if (!r.ok) refuse(r);
-  console.log(r.soloDescargado ? unloadedOnlySentence(id, r.archivo) : DONE[id][accion === "apagar" ? "quitar" : "instalar"]);
+  console.log(r.soloDescargado ? unloadedOnlySentence(id, r.archivo) : r.persistenciaSinComprobar ? removedUnprovenSentence(id, r.archivo) : DONE[id][accion === "apagar" ? "quitar" : "instalar"]);
 }

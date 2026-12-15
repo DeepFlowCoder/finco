@@ -377,7 +377,7 @@ test("§VISTA-3 · el despacho y sus rutas no definen jueces: deciden por las ac
     // Un módulo de rutas/ vive un nivel más abajo: `../X` es app-local, `../../X` es lib/ y `./X` es su hermano.
     const aLaRaizDeApp = (de) => (rel.startsWith("rutas/") ? (de.startsWith("./") ? `./rutas/${de.slice(2)}` : de.startsWith("../../") ? de.slice(3) : de.startsWith("../") ? `./${de.slice(3)}` : de) : de);
     for (const de of importsDe(rel)) {
-      assert.ok(/^\.\/(contrato|contrato-linea|insumos|gasto-cliente|pantallas\/[a-z-]+|rutas\/[a-z-]+)\.mjs$|^node:url$|^\.\.\/acciones\/[a-z-]+\.mjs$|^\.\.\/vivienda-mensual\.mjs$|^\.\.\/tablero-hogar-pantalla\.mjs$|^\.\.\/(pagina-local|fecha-local|etiquetas|escritura-real|paso-confirmar|identidad-entidad|identidad-instalable|agentes-glosas)\.mjs$/.test(aLaRaizDeApp(de)), `${rel} importa ${de}`);
+      assert.ok(/^\.\/(contrato|contrato-linea|insumos|gasto-cliente|pantallas\/[a-z-]+|rutas\/[a-z-]+)\.mjs$|^node:url$|^\.\.\/acciones\/[a-z-]+\.mjs$|^\.\.\/vivienda-mensual\.mjs$|^\.\.\/tablero-hogar-pantalla\.mjs$|^\.\.\/(pagina-local|fecha-local|etiquetas|escritura-real|paso-confirmar|identidad-entidad|identidad-instalable|agentes-glosas|agentes-texto)\.mjs$/.test(aLaRaizDeApp(de)), `${rel} importa ${de}`);
     }
     assert.doesNotMatch(codigoDe(join(LIB, rel)), /DatabaseSync|openLedger|writeFileSync|escribirJsonPrivado|reglaCasa|validarOverride|efectoDeRegla|categorizarLedger/, `${rel}: el despacho no escribe ni juzga: llama a \`aplicar\``);
   }

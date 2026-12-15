@@ -77,23 +77,26 @@ export function leerRegistro(ctx, hoy, { conBaja = false } = {}) {
   let camposVerificados;
   Object.defineProperty(v, "salud", { get: () => (camposVerificados ??= saludDe(ctx, hoy, ["campos"])) });
   // «Lo que corre solo» is read from launchd (asynchronously) only by the response that draws the registro page: it awaits
-  // `v.conAgentes()` before `estadoDeRegistro`, so a slow launchd holds that request and no other screen. A response that does
+  // `v.withAgents()` before `estadoDeRegistro`, so a slow launchd holds that request and no other screen. A response that does
   // not call it, or a window without `ctx.agentes`, draws no block and never asks launchd.
   let agentes = ctx.agentesLeidos;
-  let leido = agentes !== undefined || !ctx.agentes;
+  let agentsRead = agentes !== undefined || !ctx.agentes;
   Object.defineProperty(v, "agentes", { get: () => agentes });
-  // `conAgentes(seguir)` runs `seguir(v)` at once when there is nothing to read (a window without launchd access) and after the
-  // read otherwise; `leerAgentes()` is the same for a handler that is already async.
-  Object.defineProperty(v, "conAgentes", { value: (seguir) => leido ? seguir(v) : bloqueDeAgentes(ctx).then((b) => { agentes = b; leido = true; return seguir(v); }) });
-  Object.defineProperty(v, "leerAgentes", { value: () => v.conAgentes((x) => x) });
+  // `withAgents(proceed)` runs `proceed(v)` at once when there is nothing to read (a window without launchd access) and after the
+  // read otherwise; `readAgents()` is the same for a handler that is already async.
+  Object.defineProperty(v, "withAgents", { value: (proceed) => agentsRead ? proceed(v) : bloqueDeAgentes(ctx).then((b) => { agentes = b; agentsRead = true; return proceed(v); }) });
+  Object.defineProperty(v, "readAgents", { value: () => v.withAgents((x) => x) });
   // For a response drawn inside the home's write lock: the read of launchd must not be waited on while the lock is held (another
   // window would get a 409 after the write was done). What the write decided stays with the response: its status (`codigo`, which
   // the write log reads) and, for a 409, whom the conflict is attributed to (known only while the lock is held). It answers
-  // `{codigo, diferida}`, which `manejar` resolves once the lock is released.
-  Object.defineProperty(v, "dibujaConAgentes", { value: (estadoDe, codigo = 200) => {
-    if (leido) return dibujar(estadoDe(v), codigo);
-    const atribucion = codigo === 409 ? atribucionDelConflicto() : null;
-    return { codigo, diferida: () => v.conAgentes((w) => dibujar(estadoDe(w), codigo, [], atribucion)) };
+  // `{codigo, deferred}`, which `manejar` resolves once the lock is released.
+  Object.defineProperty(v, "drawWithAgents", { value: (stateOf, codigo = 200) => {
+    if (agentsRead) return dibujar(stateOf(v), codigo);
+    const attribution = codigo === 409 ? atribucionDelConflicto() : null;
+    // The household part (cards, unconfirmed data, health) is built NOW, from the home this write left; only the agents block is
+    // added after launchd answers, so another write in the meantime cannot make the blocks of one page disagree.
+    const estado = stateOf(v);
+    return { codigo, deferred: () => v.withAgents((w) => dibujar(w.agentes ? { ...estado, agentes: { ...w.agentes, confirmar: null } } : estado, codigo, [], attribution)) };
   } });
   return { est, v };
 }
@@ -115,7 +118,7 @@ function verRegistro(_ins, { metodo, consulta, cuerpo, ctx, hoy }) {
   }
   // Sin filtro pedido, quien eligió en la Mac abre en SU puerta (recibo 0396); «todo» se pide con `?de=todo`.
   const propia = ctx.persona ? puertaDePersona(ctx.persona.nombre, r.v.participantes) : null;
-  return r.v.conAgentes((v) => {
+  return r.v.withAgents((v) => {
     const estado = estadoDeRegistro(v, { tablero: filtroDelPaso(consulta), vuelta: (metodo === "POST" ? vueltaDe(cuerpo) : vueltaDe(consulta, { conPendiente: false })) ?? (propia ? { de: propia, pendiente: null } : null) });
     // Desde el tablero también llegan estados/documentos: una fuente ilegible no prueba su cierre.
     if (metodo === "POST" && estado.puesta.foco) estado.puesta.foco.decidible = estado.puesta.desconocidas.length === 0;
@@ -185,7 +188,7 @@ export function estadoDeFicha({ est, v }, { entidad, modo, etiqueta, marcado = n
   });
 }
 
-export const noEsta = (v) => v.dibujaConAgentes((w) => estadoDeRegistro(w, { huecos: [hueco("ficha-no-esta")] }), 409);
+export const noEsta = (v) => v.drawWithAgents((w) => estadoDeRegistro(w, { huecos: [hueco("ficha-no-esta")] }), 409);
 
 function abrirFicha(_ins, { cuerpo, ctx, hoy }) {
   if (!cuerpo.entidad || !cuerpo.modo || (cuerpo.modo === "editar" && !cuerpo.etiqueta)) return rechazo("Faltan datos", [hueco("peticion-incompleta")], 400);
@@ -227,7 +230,7 @@ async function guardarFicha(_ins, { cuerpo, ctx, hoy, ejecutar }) {
   // I2: abierta desde la puesta a punto y escrita ENTERA, se vuelve al MISMO pendiente (releído:
   // resuelto o todavía ahí). Una marca que no entró se queda en la ficha, que lo dice.
   const vuelta = vueltaDe(cuerpo);
-  if (vuelta && acuse.ok) return despues.v.dibujaConAgentes((v) => estadoDeRegistro(v, { acuse: textoDeAcuse(plan), vuelta }));
+  if (vuelta && acuse.ok) return despues.v.drawWithAgents((v) => estadoDeRegistro(v, { acuse: textoDeAcuse(plan), vuelta }));
   const e = estadoDeFicha(despues, {
     entidad: plan.entidad, modo: "editar", etiqueta: plan.etiqueta,
     acuse: textoDeAcuse(plan), huecos: acuse.ok ? [] : [hueco(acuse.motivo, (acuse.marcas_no_escritas ?? []).map((m) => m.campo).join(", ") || null)], vuelta,
@@ -274,7 +277,7 @@ async function guardarDato(_ins, { cuerpo, ctx, hoy, ejecutar }) {
   if (despues.negativa) return despues.negativa;
   const texto = textoDeAcuseDeDato(plan);
   const vuelta = vueltaDe(cuerpo);
-  if (vuelta) return despues.v.dibujaConAgentes((v) => estadoDeRegistro(v, { acuse: texto, vuelta }));
+  if (vuelta) return despues.v.drawWithAgents((v) => estadoDeRegistro(v, { acuse: texto, vuelta }));
   const e = estadoDeFicha(despues, { entidad: plan.entidad, modo: "editar", etiqueta: plan.etiqueta, acuse: texto, vuelta });
   return e ? dibujar(e) : noEsta(despues.v);
 }

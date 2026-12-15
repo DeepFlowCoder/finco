@@ -188,6 +188,15 @@ test("from a clean terminal the wrappers use the node of the installed finco app
     assert.equal(run(clean, "quitar").status, 0);
     assert.equal(existsSync(e.plist(AVISOS)), false);
 
+    // Another application's node first on the PATH does not hide the installed finco: it is not finco's, so the search goes on.
+    const foreignBin = join(e.t, "ajena.app", "Contents", "Resources", "bin");
+    mkdirSync(foreignBin, { recursive: true });
+    symlinkSync(process.execPath, join(foreignBin, "node"));
+    writeFileSync(join(foreignBin, "..", "..", "Info.plist"), '<plist><dict><key>CFBundleIdentifier</key><string>com.example.ajena</string></dict></plist>');
+    const behindForeign = run({ ...clean, PATH: `${foreignBin}:${tools}` }, "instalar", "4");
+    assert.equal(behindForeign.status, 0, behindForeign.stderr);
+    assert.equal(run(clean, "quitar").status, 0);
+
     const none = run({ ...clean, FINCO_APLICACIONES: join(e.t, "vacia") }, "estado");
     assert.equal(none.status, 1);
     assert.match(none.stderr, /no encuentro node/);

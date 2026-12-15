@@ -18,7 +18,7 @@ import { AGENTES_DEL_HOGAR } from "./app-local/contrato-agentes.mjs";
 import { IDS_DE_AGENTES, agentes } from "./acciones/agentes.mjs";
 import { claseDeRuta } from "./rutas-hogar.mjs";
 import { claveDeRecurso, retirarCandadoHuerfano, rutaDelCandado, tomarCandados } from "./candado-escritura.mjs";
-import { autorDeEscritura, conEscritura, recursosDeApp } from "./escritura-real.mjs";
+import { RUTA_REGISTRO, autorDeEscritura, conEscritura, recursosDeApp } from "./escritura-real.mjs";
 import { permiteClase } from "./personas-hogar.mjs";
 import { nodeOptionsConRelojFijo } from "../../tests/herramientas/reloj-fijo-opciones.mjs";
 
@@ -185,9 +185,10 @@ test("the guards of the ops scripts hold: days 1–14, no second install, claude
     assert.match((await turnOn(request, "junta", { confirmar: "1" })).cuerpo, /no encuentro el programa claude/);
     assert.equal(existsSync(e.plist("junta")), false);
     assert.equal((await turnOn(request, "cfo", { confirmar: "1" })).codigo, 200);
-    const second = await turnOn(request, "cfo", { confirmar: "1" });
-    assert.equal(second.codigo, 409);
-    assert.match(second.cuerpo, /ya hay uno instalado/);
+    // Already on: the page offers no second «Sí, encender», and the act itself, even with a token read now, refuses a second install.
+    assert.doesNotMatch((await turnOn(request, "cfo")).cuerpo, /Sí, encender/);
+    const second = await agentes.encender("cfo", { visto: (await agentes.preguntar("cfo", "encender", ctx.agentes, {})).visto }, ctx.agentes);
+    assert.equal(second.motivo, "ya-existe");
     assert.equal(e.log().split("\n").filter((l) => l.startsWith("bootstrap")).length, 1);
     const emptyDir = join(e.t, "vacia"); mkdirSync(emptyDir);
     const noCode = await confirmed(request, RUTAS.agentesEncender, { agente: "avisos", confirmar: "1" }, { agentes: e.deps({ carpeta: emptyDir }) });
@@ -733,6 +734,7 @@ test("the home's write lock is released before launchd is read for the page that
   await withApp({}, async ({ e, ctx, request }) => {
     // A launchd that answers late (its read ends at its own limit): the page that follows the save waits for it, the lock must not.
     writeFileSync(join(e.bin, "launchctl"), `#!/bin/sh\nexec sleep 20\n`);
+    const logBefore = existsSync(RUTA_REGISTRO) ? readFileSync(RUTA_REGISTRO, "utf8").length : 0;
     const pending = request("POST", RUTAS.registroDatoGuardar, { token: "x", entidad: "cuenta", etiqueta: "Nadie", bandera: "saldo", acto: "usar" });
     await new Promise((done) => setTimeout(done, 400));
     const other = conEscritura(recursosDeApp(ctx), { db: ctx.rutas.db, via: "app-local", acto: "otra-ventana" }, () => "pudo escribir");
@@ -740,6 +742,9 @@ test("the home's write lock is released before launchd is read for the page that
     const first = await pending;
     assert.equal(first.codigo, 409);
     assert.match(first.cuerpo, /Lo que corre solo/, "the answer still draws the block, read after the lock");
+    // The write log keeps the status the write decided: a refusal is an exit 1 row, never the 0 of a response still pending.
+    const rows = readFileSync(RUTA_REGISTRO, "utf8").slice(logBefore).trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
+    assert.ok(rows.some((r) => r.exit === 1 && r.via === "app-local"), JSON.stringify(rows.map((r) => [r.comando, r.exit])));
   });
 });
 
@@ -813,5 +818,38 @@ test("a confirmation whose agent changed before the page was drawn is not drawn 
     const again = await request("POST", RUTAS.agentesApagar, { agente: "cfo" });
     assert.doesNotMatch(again.cuerpo, /name="visto"[^>]*>[\s\S]*Sí, apagar/, "no confirmation to turn off what is already off");
     assert.doesNotMatch(rowOf(again.cuerpo, "cfo"), /Apagar…/);
+  });
+});
+
+test("a retry with the token of a question another window already answered offers nothing: an agent that is off is not offered «Apagar» again", async () => {
+  await withApp({}, async ({ e, request }) => {
+    assert.equal((await turnOn(request, "cfo", { confirmar: "1" })).codigo, 200);
+    const token = seenTokenOf((await turnOff(request, "cfo")).cuerpo);
+    assert.ok(token);
+    // Another window turns it off while this one still shows the question.
+    assert.equal((await turnOff(request, "cfo", { confirmar: "1" })).codigo, 200);
+    const retry = await request("POST", RUTAS.agentesApagar, { agente: "cfo", confirmar: "1", visto: token });
+    assert.equal(retry.codigo, 409);
+    assert.match(retry.cuerpo, /algo cambió mientras decidías/);
+    assert.doesNotMatch(retry.cuerpo, /Sí, apagar|name="visto"/, "nothing left to confirm");
+    // The same for turning on an agent the other window already turned on.
+    const onToken = seenTokenOf((await turnOn(request, "junta")).cuerpo);
+    assert.equal((await turnOn(request, "junta", { confirmar: "1" })).codigo, 200);
+    const again = await request("POST", RUTAS.agentesEncender, { agente: "junta", confirmar: "1", visto: onToken });
+    assert.doesNotMatch(again.cuerpo, /Sí, encender|name="visto"/);
+  });
+});
+
+test("turning off a job whose saved file is not proven to be the one launchd loaded says so before and after: it unloads and removes that file, nothing more is claimed", async () => {
+  await withApp({}, async ({ e, request }) => {
+    assert.equal((await turnOn(request, "avisos", { confirmar: "1", dias: "5" })).codigo, 200);
+    const loadedCopy = join(e.t, "estado", LABELS.avisos);
+    writeFileSync(loadedCopy, readFileSync(loadedCopy, "utf8").replaceAll(e.inUse, e.other));
+    const asked = await turnOff(request, "avisos");
+    assert.match(asked.cuerpo, /no puedo comprobar que ningún archivo guardado lo vuelva a encender/);
+    assert.doesNotMatch(asked.cuerpo, /Al apagarlo deja de correr solo/);
+    const done = await confirmed(request, RUTAS.agentesApagar, { agente: "avisos", confirmar: "1" });
+    assert.match(done.cuerpo, /No comprobé que no haya otro archivo suyo/);
+    assert.doesNotMatch(done.cuerpo, /ya no corren solos/);
   });
 });

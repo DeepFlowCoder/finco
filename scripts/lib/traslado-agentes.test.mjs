@@ -39,7 +39,7 @@ function carpeta(nombre) {
   const d = join(TMP, nombre);
   mkdirSync(join(d, "ops"), { recursive: true });
   mkdirSync(join(d, "scripts"), { recursive: true });
-  for (const f of ["canary.sh", "avisos.sh", "com.finanzas-control.self-audit.plist.plantilla", "com.finanzas-control.avisos.plist.plantilla"]) copyFileSync(join(ROOT, "ops", f), join(d, "ops", f));
+  for (const f of ["canary.sh", "avisos.sh", "agentes-comun.sh", "com.finanzas-control.self-audit.plist.plantilla", "com.finanzas-control.avisos.plist.plantilla"]) copyFileSync(join(ROOT, "ops", f), join(d, "ops", f));
   // The ops script runs the shared operation of ITS folder: the entry point is copied and the library is the real one.
   copyFileSync(join(ROOT, "scripts", "agentes.mjs"), join(d, "scripts", "agentes.mjs"));
   symlinkSync(join(ROOT, "scripts", "lib"), join(d, "scripts", "lib"));
@@ -48,7 +48,7 @@ function carpeta(nombre) {
 }
 const trabajo = carpeta("trabajo");
 const uso = carpeta("uso");
-const sh = (cwd, ...a) => spawnSync("sh", a, { cwd, encoding: "utf8", env: { ...process.env, HOME, PATH: `${PAQUETE}:${BIN}:${process.env.PATH}` } });
+const sh = (cwd, ...a) => spawnSync("sh", a, { cwd, encoding: "utf8", env: { ...process.env, HOME, PATH: `${PAQUETE}:${BIN}:${process.env.PATH}`, FINCO_APLICACIONES: join(TMP, "sin-aplicaciones") } });
 const cargado = (etiqueta) => existsSync(join(ESTADO, etiqueta));
 const plistInstalado = (etiqueta) => readFileSync(join(HOME, "Library/LaunchAgents", `${etiqueta}.plist`), "utf8");
 const CANARY = "com.finanzas-control.self-audit";
@@ -94,11 +94,11 @@ test("avisos: se quita desde la carpeta de trabajo y se reinstala desde la de us
   // Reinstalar sin quitar se niega (por eso la guía manda quitar primero): el job del árbol anterior sigue.
   assert.equal(sh(uso, "ops/avisos.sh", "instalar", "5").status, 1);
   assert.ok(plistInstalado(AVISOS).includes(trabajo));
-  assert.match(sh(trabajo, "ops/avisos.sh", "estado").stdout, /anticipación: 5 días/, "los días se leen antes de quitar");
+  assert.match(sh(trabajo, "ops/avisos.sh", "estado").stdout, /anticipación \(según el archivo guardado\): 5 días/, "los días se leen antes de quitar");
   assert.equal(sh(trabajo, "ops/avisos.sh", "quitar").status, 0);
   assert.ok(!cargado(AVISOS));
   assert.equal(sh(uso, "ops/avisos.sh", "instalar", "5").status, 0);
-  assert.match(sh(uso, "ops/avisos.sh", "estado").stdout, /anticipación: 5 días/);
+  assert.match(sh(uso, "ops/avisos.sh", "estado").stdout, /anticipación \(según el archivo guardado\): 5 días/);
   assert.ok(plistInstalado(AVISOS).includes(uso) && !plistInstalado(AVISOS).includes(trabajo));
   assert.ok(cargado(AVISOS));
 });

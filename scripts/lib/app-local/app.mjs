@@ -125,9 +125,9 @@ export const RUTAS_HTTP_APP = Object.freeze([
  */
 export function manejar(peticion) {
   const r = manejarConCandado(peticion);
-  // A page that needs launchd answers `{diferida}` from inside the write lock; it is awaited here, once the lock is released.
-  const conLaVersion = (x) => (typeof x?.diferida === "function" ? x.diferida() : Promise.resolve(x)).then((y) => conVersion(y, peticion.ctx));
-  if (typeof r?.then === "function" || typeof r?.diferida === "function") return typeof r.then === "function" ? r.then(conLaVersion) : conLaVersion(r);
+  // A page that needs launchd answers `{deferred}` from inside the write lock; it is awaited here, once the lock is released.
+  const withVersion = (x) => (typeof x?.deferred === "function" ? x.deferred() : Promise.resolve(x)).then((y) => conVersion(y, peticion.ctx));
+  if (typeof r?.then === "function" || typeof r?.deferred === "function") return typeof r.then === "function" ? r.then(withVersion) : withVersion(r);
   return conVersion(r, peticion.ctx);
 }
 

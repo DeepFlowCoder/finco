@@ -2,7 +2,7 @@ import { RUTAS } from "../contrato.mjs";
 import { agentes, IDS_DE_AGENTES } from "../../acciones/agentes.mjs";
 import { estadoDeRegistro, leerRegistro } from "./registro.mjs";
 import { dibujar, hueco, rechazo } from "./comun.mjs";
-import { unloadedOnlySentence } from "../../agentes-texto.mjs";
+import { removedUnprovenSentence, unloadedOnlySentence } from "../../agentes-texto.mjs";
 
 // «Lo que corre solo»: turn avisos, CFO and junta on and off from «Tu registro». The two POSTs are `solo-mac`
 // (`rutas-hogar.mjs`). Without `confirmar` nothing runs: the page comes back with what the agent does and the
@@ -19,7 +19,7 @@ async function page(ctx, hoy, { confirmar = null, acuse = null, huecos = [], cod
   // Read AFTER the change: the page shows what launchd says now, not what it said when the request arrived.
   const r = leerRegistro(ctx, hoy);
   if (r.negativa) return r.negativa;
-  return dibujar(estadoDeRegistro(await r.v.leerAgentes(), { acuse, huecos, confirmarAgente: confirmar }), codigo);
+  return dibujar(estadoDeRegistro(await r.v.readAgents(), { acuse, huecos, confirmarAgente: confirmar }), codigo);
 }
 
 const refusal = (ctx, hoy, motivo, extra = {}) => page(ctx, hoy, { huecos: [hueco(`agentes-${motivo}`)], codigo: 409, ...extra });
@@ -28,6 +28,14 @@ const question = async (ctx, id, accion, dias) => ({ id, accion, ...(dias !== un
 // A missing token is a stale one: the act compares it against the very read it applies, so it can never be left out.
 /** Why a switch is not offered: the folders differ, one could not be read, or there is no loaded job elsewhere to move; else null. */
 const noSwitch = (asked) => asked.info.carpetasDistintas ? "carpetas-distintas" : asked.info.carpetaSinIdentificar ? "carpeta-sin-identificar" : asked.info.puedeCambiar ? null : "cambio";
+/**
+ * Whether the state a question was read in still allows the action: turning on needs an agent that is off with no leftover file,
+ * turning off one that is loaded or has a leftover, a switch one `noSwitch` does not refuse. The same rule for a first question and a retry.
+ */
+const isOffered = (asked, accion) => {
+  const off = asked.info.estadoVisto === "apagado" && !asked.info.restoVisto;
+  return accion === "apagar" ? !off : accion === "cambiar" ? !noSwitch(asked) : off;
+};
 const seenOf = (cuerpo) => String(cuerpo.visto ?? "");
 const agentOf = (cuerpo) => (IDS_DE_AGENTES.includes(cuerpo?.agente) ? cuerpo.agente : null);
 
@@ -43,14 +51,16 @@ async function encender(_ins, { ctx, cuerpo, hoy }) {
     const asked = await question(ctx, id, accion, dias);
     // The switch is not offered while launchd and the saved plist disagree about the folder, or it cannot be told.
     if (cambiar && noSwitch(asked)) return refusal(ctx, hoy, noSwitch(asked));
-    return page(ctx, hoy, { confirmar: asked });
+    // Nothing to confirm when the agent is already as asked (another window did it): the list says how it is now.
+    return page(ctx, hoy, isOffered(asked, accion) ? { confirmar: asked } : {});
   }
   // A confirm made from a state that is not the current one (the other window turned it on, the folder moved) asks again.
   const r = await agentes.encender(id, { dias, cambiar, visto: seenOf(cuerpo) }, ctx.agentes);
   if (r.motivo === "cambio") {
     // Asked again from the state as it is NOW: a move that became forbidden in between is refused, never offered again.
     const asked = await question(ctx, id, accion, dias);
-    return cambiar && noSwitch(asked) ? refusal(ctx, hoy, noSwitch(asked)) : refusal(ctx, hoy, "cambio", { confirmar: asked });
+    if (cambiar && noSwitch(asked)) return refusal(ctx, hoy, noSwitch(asked));
+    return refusal(ctx, hoy, "cambio", isOffered(asked, accion) ? { confirmar: asked } : {});
   }
   return r.ok ? page(ctx, hoy, { acuse: ACKS[id].encendido }) : refusal(ctx, hoy, r.motivo);
 }
@@ -61,12 +71,14 @@ async function apagar(_ins, { ctx, cuerpo, hoy }) {
   if (!id) return refusal(ctx, hoy, "agente-desconocido");
   if (!isConfirmed(cuerpo)) {
     const asked = await question(ctx, id, "apagar");
-    // Nothing loaded and no leftover file: there is nothing to turn off, so no confirmation is drawn, only the list as it is.
-    return page(ctx, hoy, asked.info.estadoVisto === "apagado" && !asked.info.restoVisto ? {} : { confirmar: asked });
+    return page(ctx, hoy, isOffered(asked, "apagar") ? { confirmar: asked } : {});
   }
   const r = await agentes.apagar(id, ctx.agentes, { visto: seenOf(cuerpo) });
-  if (r.motivo === "cambio") return refusal(ctx, hoy, "cambio", { confirmar: await question(ctx, id, "apagar") });
-  return r.ok ? page(ctx, hoy, { acuse: r.soloDescargado ? unloadedOnlySentence(id, r.archivo) : ACKS[id].apagado }) : refusal(ctx, hoy, r.motivo);
+  if (r.motivo === "cambio") {
+    const asked = await question(ctx, id, "apagar");
+    return refusal(ctx, hoy, "cambio", isOffered(asked, "apagar") ? { confirmar: asked } : {});
+  }
+  return r.ok ? page(ctx, hoy, { acuse: r.soloDescargado ? unloadedOnlySentence(id, r.archivo) : r.persistenciaSinComprobar ? removedUnprovenSentence(id, r.archivo) : ACKS[id].apagado }) : refusal(ctx, hoy, r.motivo);
 }
 
 export const RUTEO_AGENTES = Object.freeze({

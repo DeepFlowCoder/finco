@@ -7,4 +7,4 @@ set -eu
 RAIZ="$(cd "$(dirname "$0")/.." && pwd -P)"
 [ "$#" -ge 1 ] || { echo 'uso: sh ops/avisos.sh instalar [días] | cambiar [días] | estado | quitar' >&2; exit 2; }
 . "$RAIZ/ops/agentes-comun.sh"
-correr_agente avisos "$@"
+run_agent avisos "$@"

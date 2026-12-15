@@ -8,4 +8,4 @@ set -eu
 RAIZ="$(cd "$(dirname "$0")/.." && pwd -P)"
 [ "$#" -ge 1 ] || { echo 'uso: sh ops/cfo.sh instalar | cambiar | estado | quitar' >&2; exit 2; }
 . "$RAIZ/ops/agentes-comun.sh"
-correr_agente cfo "$@"
+run_agent cfo "$@"

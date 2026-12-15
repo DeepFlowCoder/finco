@@ -17,9 +17,18 @@ export const when = ({ diaDeSemana, hora, minuto, horarioVerificado }) => !horar
  * What turning off a loaded agent says about its schedule. launchd's own schedule is not read, so it is the saved plist's, and
  * the sentence says so; it never claims the job «runs» that way.
  */
-export const savedScheduleSentence = (id, info) => (info.horarioVerificado
-  ? `Según su archivo guardado, ${WITH_ARTICLE[id]} corre solo ${when(info)}; no comprobé que launchd lo corra así. Al apagarlo deja de correr solo.`
-  : `No pude comprobar cada cuánto corre ${WITH_ARTICLE[id]}. Al apagarlo deja de correr solo.`);
+export const savedScheduleSentence = (id, info) => {
+  const how = info.horarioVerificado
+    ? `Según su archivo guardado, ${WITH_ARTICLE[id]} corre solo ${when(info)}; no comprobé que launchd lo corra así.`
+    : `No pude comprobar cada cuánto corre ${WITH_ARTICLE[id]}.`;
+  // Unloading is certain; that nothing else starts it at the next login is only said when the file launchd loaded it from was seen.
+  return `${how} ${info.persistenciaComprobada
+    ? "Al apagarlo deja de correr solo."
+    : "Al apagarlo lo descargo de launchd, pero no puedo comprobar que ningún archivo guardado lo vuelva a encender al iniciar sesión."}`;
+};
 
 /** The answer to a turn-off that unloaded the job but found no file at the path it was checking: only what was observed. */
 export const unloadedOnlySentence = (id, file) => `Descargué ${WITH_ARTICLE[id]} de launchd, pero no encontré su archivo en ${file}. Si hay otro archivo suyo guardado en otra carpeta, volverá a encenderse al iniciar sesión: mira la lista.`;
+
+/** The answer to a turn-off that unloaded the job and removed one saved file, without proof that no other file starts it. */
+export const removedUnprovenSentence = (id, file) => `Descargué ${WITH_ARTICLE[id]} de launchd y quité ${file}. No comprobé que no haya otro archivo suyo que lo vuelva a encender al iniciar sesión: mira la lista.`;
