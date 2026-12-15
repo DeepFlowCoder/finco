@@ -15,20 +15,18 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseArgs } from "node:util";
 import { buildManifest, checkCode, MANIFEST_IN_PACKAGE } from "../../scripts/lib/app-code-manifest.mjs";
+import { parseArgsCLI } from "../../scripts/lib/cli-args.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const FLAGS = new Set(["codigo", "app", "version"]);
 const USAGE = "usage: code-manifest write --codigo <folder> --version vX.Y | check --app <finco.app> --version vX.Y";
 
-let o, mode;
-try {
-  const parsed = parseArgs({ options: { codigo: { type: "string" }, app: { type: "string" }, version: { type: "string" } }, allowPositionals: true, strict: true });
-  o = parsed.values;
-  [mode] = parsed.positionals;
-  if (parsed.positionals.length !== 1 || !/^v\d+\.\d+(?:\.\d+)?$/.test(o.version ?? "")) throw new Error();
-  if (mode === "write" ? !o.codigo || o.app : mode === "check" ? !o.app || o.codigo : true) throw new Error();
-} catch { console.error(USAGE); process.exit(2); }
+const o = parseArgsCLI("code-manifest", process.argv.slice(2), new Set(), FLAGS);
+const [mode] = o._;
+const [needed, unwanted] = mode === "write" ? ["codigo", "app"] : mode === "check" ? ["app", "codigo"] : [];
+if (o._.length !== 1 || !needed || typeof o[needed] !== "string" || !o[needed] || unwanted in o
+  || !/^v\d+\.\d+(?:\.\d+)?$/.test(o.version ?? "")) { console.error(USAGE); process.exit(2); }
 
 const git = (...args) => {
   try { return execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return null; }
