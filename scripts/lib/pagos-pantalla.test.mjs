@@ -284,6 +284,13 @@ test("(8) la hoja de estilos promete el teléfono: cifras ≥ 16 px y todo lo to
   assert.equal(/url\(|:\/\//.test(CSS_PAGOS), false);
 });
 
+test("(8b) FC-086: Pagos takes its corners and caption size from the shared tokens, not private values", () => {
+  const radii = [...CSS_PAGOS.matchAll(/border-radius:([^;}]+)/g)].map((m) => m[1]);
+  // Hairline marks (1-3 px, 0) and pills stay literal; a panel or control corner takes a token.
+  assert.deepEqual(radii.filter((r) => /^(\d+)px$/.test(r) && Number.parseInt(r, 10) > 4 && Number.parseInt(r, 10) < 999), []);
+  assert.equal(/font-size:\.8125rem/.test(CSS_PAGOS), false);
+});
+
 // ── unidades de la gramática del hueco ─────────────────────────────────────────────────────
 
 test("hueco: `confiable` no dibuja nada; `sin-datos` no enumera campos ni da comando (la puerta falsa de 0169)", () => {
