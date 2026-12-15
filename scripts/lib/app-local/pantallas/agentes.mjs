@@ -33,9 +33,9 @@ const form = (accion, id, campos, texto, clase = "otra") => `<form method="post"
 const hidden = (n, v) => `<input type="hidden" name="${n}" value="${esc(String(v))}">`;
 
 function daysSelector(actual) {
-  const opciones = Array.from({ length: DIAS_DE_AVISO.max - DIAS_DE_AVISO.min + 1 }, (_, i) => DIAS_DE_AVISO.min + i)
+  const options = Array.from({ length: DIAS_DE_AVISO.max - DIAS_DE_AVISO.min + 1 }, (_, i) => DIAS_DE_AVISO.min + i)
     .map((n) => `<option value="${n}"${n === actual ? " selected" : ""}>${n}</option>`).join("");
-  return `<label class="age-dias">Avisar con <select name="dias">${opciones}</select> días de anticipación </label>`;
+  return `<label class="age-dias">Avisar con <select name="dias">${options}</select> días de anticipación </label>`;
 }
 
 function stateAndButtons(x) {
@@ -69,20 +69,20 @@ function confirmation(a) {
   const fila = a.lista.find((x) => x.id === c.id);
   const dias = c.id === "avisos" ? (c.dias ?? fila?.dias ?? DIAS_DE_AVISO.porOmision) : null;
   const nombre = WITH_ARTICLE[c.id];
-  const ocultos = hidden("confirmar", 1) + hidden("visto", c.visto) + (c.accion === "cambiar" ? hidden("cambiar", 1) : "") + (dias ? hidden("dias", dias) : "");
-  const ahoraNo = `<form method="get" action="${RUTAS.registro}"><button class="otra" type="submit">Ahora no</button></form>`;
+  const hiddenFields = hidden("confirmar", 1) + hidden("visto", c.visto) + (c.accion === "cambiar" ? hidden("cambiar", 1) : "") + (dias ? hidden("dias", dias) : "");
+  const notNow = `<form method="get" action="${RUTAS.registro}"><button class="otra" type="submit">Ahora no</button></form>`;
   if (c.accion === "apagar") {
     // A leftover file nobody loaded does not run: it is only deleted.
     const que = c.info.suelto
       ? `<p>Este archivo quedó de un intento anterior y no corre. Al quitarlo se borra el archivo; no cambia nada más.</p>`
       : `<p>Hoy corre solo ${esc(when(c.info))}. Al apagarlo deja de correr solo.</p>${claudeNote(c, "apagar")}`;
     return panel(`¿${c.info.suelto ? "Quitar el archivo suelto de" : "Apagar"} ${nombre}?`, "hace falta una confirmación", `${que}<p class="age-nota">No se borra nada de tus datos${c.info.suelto ? "" : " y puedes encenderlo otra vez"}.</p>
-<div class="age-acciones">${form(RUTAS.agentesApagar, c.id, ocultos, c.info.suelto ? "Sí, quitarlo" : "Sí, apagar", "k-boton is-filled")}${ahoraNo}</div>`);
+<div class="age-acciones">${form(RUTAS.agentesApagar, c.id, hiddenFields, c.info.suelto ? "Sí, quitarlo" : "Sí, apagar", "k-boton is-filled")}${notNow}</div>`);
   }
   const cambia = c.accion === "cambiar" ? `<p class="age-nota">Ahora corre desde ${fila?.carpetaIlegible ? "una carpeta que no pude leer" : `<code>${esc(fila?.carpeta ?? "")}</code>`}; pasará a correr desde <code>${esc(a.carpeta)}</code>.</p>` : `<p class="age-nota">Correrá desde <code>${esc(a.carpeta)}</code>.</p>`;
   return panel(`¿${c.accion === "cambiar" ? "Cambiar" : "Encender"} ${nombre}?`, "hace falta una confirmación", `<p>${esc(WHAT_IT_DOES[c.id])}</p>
 <p>Corre solo ${esc(when(c.info))}${dias ? `, con ${dias} días de anticipación` : ""}.</p>${claudeNote(c, "encender")}${cambia}
-<div class="age-acciones">${form(RUTAS.agentesEncender, c.id, ocultos, c.accion === "cambiar" ? "Sí, cambiar" : "Sí, encender", "k-boton is-filled")}${ahoraNo}</div>`);
+<div class="age-acciones">${form(RUTAS.agentesEncender, c.id, hiddenFields, c.accion === "cambiar" ? "Sí, cambiar" : "Sí, encender", "k-boton is-filled")}${notNow}</div>`);
 }
 
 /** The block, or nothing when the window was opened without launchd access (`e.agentes` absent). */

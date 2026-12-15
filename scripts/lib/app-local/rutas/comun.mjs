@@ -98,8 +98,8 @@ export const GLOSAS_DEL_DESPACHO = Object.freeze({
   "agentes-archivo-ilegible": "no pude confirmar que el archivo siga siendo el anterior: no lo toqué y el anterior quedó descargado; mira la lista y decide",
   "agentes-archivo-no-leido": "no pude leer el archivo de este agente: no lo toqué ni lo descargué, sigue como estaba",
   "agentes-ocupado": "otra ventana de finco está cambiando este agente: espera a que termine y mira la lista otra vez",
-  "agentes-borrado-sin-comprobar": "descargué el agente y intenté quitar su archivo, pero no pude comprobar si desapareció: mira la lista",
-  "agentes-borrado-sigue": "descargué el agente, pero su archivo sigue en la carpeta y no pude quitarlo: mira la lista",
+  "agentes-borrado-sin-comprobar": "el agente está apagado, pero no pude comprobar qué hay ahora en la ruta de su archivo: mira la lista",
+  "agentes-borrado-sigue": "el agente está apagado, pero en la ruta de su archivo sigue habiendo un archivo y no pude quitarlo: mira la lista",
   "agentes-archivo-ajeno": "otra instalación cambió el archivo mientras se hacía el cambio: no lo toqué y el anterior quedó descargado; mira la lista y decide",
   "agentes-cambio": "algo cambió mientras decidías: mira lo que dice ahora y confirma otra vez, o deja las cosas como están",
 });
