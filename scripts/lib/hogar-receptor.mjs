@@ -76,7 +76,8 @@ export function configuracionHogar(args) {
     local: args.local ?? join(datos, "categorizacion-local.json"), store: args.reclasificaciones ?? join(datos, "reclasificaciones.json"),
     sesion: args.sesion ?? join(datos, "categorizacion-grupos.json"), aplicado: args.aplicado ?? join(datos, "categorizacion-aplicado.json"),
     etiquetas: args.etiquetas ?? join(datos, "etiquetas.json"),
-    taxonomia: args.taxonomia ?? join(RAIZ_CODIGO, "taxonomy.json"), estados: args.estados ?? join(datos, "estados_cuenta"), perfiles: args.perfiles ?? null };
+    taxonomia: args.taxonomia ?? join(RAIZ_CODIGO, "taxonomy.json"), estados: args.estados ?? join(datos, "estados_cuenta"), perfiles: args.perfiles ?? null,
+    actividadAllowlist: rutaHogar("config/oraculo-cuentas.json", raiz) };
   // El punto diario debe cubrir exactamente los recursos que luego escribe la app.
   const restaurables = { db: "base_datos/ledger.sqlite", sesiones: "onboarding/sesiones.jsonl", local: "categorizacion-local.json", store: "reclasificaciones.json", sesion: "categorizacion-grupos.json", aplicado: "categorizacion-aplicado.json", etiquetas: "etiquetas.json" };
   if (Object.entries(restaurables).some(([k, v]) => resolve(rutas[k]) !== join(datos, v))) throw fallo("hogar-rutas-fuera-del-punto");
