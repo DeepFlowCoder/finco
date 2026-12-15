@@ -305,6 +305,10 @@ se escribe en ella.
 
 ### El canary se queda en la carpeta de desarrollo
 
+In the public copy the daily canary is GitHub Actions (`.github/workflows/canary.yml`, once a day, Node 26,
+no secrets; a failure opens the `canary-alarma` issue). GitHub disables scheduled workflows in a public repository
+after 60 days without activity, so re-enable them from the Actions tab when that happens.
+
 `self-audit`, el canary diario, no viaja en el dmg: necesita el repositorio de git, las pruebas y los recibos
 que el paquete no lleva. Sigue corriendo desde la carpeta de desarrollo (`sh ops/canary.sh instalar` desde
 ahí) y **mira sólo el código**: sus chequeos de saldos, cajón, pagos y documentos leen

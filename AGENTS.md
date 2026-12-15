@@ -208,6 +208,15 @@ capitán. **El guard contra el silencio vive en `self-audit`** (`canary cargado 
 `ops/canary.sh`, `ops/README.md`. **`self-audit --no-reexec` es la puerta del instalador y corre en el
 CI**: el `green` cita `comando => resultado` DENTRO de un mismo par de backticks («`cmd` => …» sale INVALID);
 los viejos en prosa o con la flecha fuera viven en las listas CERRADAS de `recibos-heredados.mjs`, que sólo se achican (0386, 0482).
+## The public copy's daily canary runs on GitHub Actions
+`.github/workflows/canary.yml` runs `node scripts/self-audit.mjs` (full, with re-execution) on `main` once a day
+(cron in the file) and on `workflow_dispatch`, with Node pinned to 26 and no secrets (only the run's `GITHUB_TOKEN`,
+with `issues: write`). A failed audit fails the run and opens or comments on the `canary-alarma` issue. Without a
+development folder (no `receipts/` history) `self-audit` no longer asks for a launchd job: it requires this flow
+(`veredictoFlujoCanary` in `scripts/lib/canary-cargado.mjs`). `ops/canary.sh` is unchanged and still serves the
+development folder. GitHub disables scheduled workflows in a public repository after 60 days without activity:
+re-enable them from the Actions tab, then dispatch a run to confirm.
+
 **Deleting a test that a `green` cites** requires listing it in `lib/pruebas-retiradas.mjs` in the same PR (recibo 0484 (archivo privado)): without the entry, the daily canary run raises ALARMA, and no PR check catches it.
 ## Un `⛔` de SPEC-SDD es una afirmación sobre el mundo, y CADUCA
 Todo veredicto de spec es una aserción verificable; el `⛔` se DERIVA (`self-audit` +

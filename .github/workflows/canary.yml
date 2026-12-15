@@ -1,0 +1,74 @@
+# canary: the full self-audit every day, on main. It is the periodic run of SPEC-finanzas§self-audit in
+# the public copy: with no development folder there is no launchd job to load, so the schedule lives here.
+#
+# The runner never sees real data: data/, config/ and output/ are not in the repository, only fixtures.
+# No secrets: the only token is the run's GITHUB_TOKEN, with `issues: write` to open the alarm issue.
+# `self-audit` runs without `--no-reexec`, so it re-executes the `green` commands the copy carries.
+#
+# Node is pinned to major 26, never `latest` (see suite.yml). A failed audit fails the run and opens or
+# comments on the `canary-alarma` issue. GitHub disables scheduled workflows in a public repository after
+# 60 days without activity: if the schedule is disabled, re-enable it from the Actions tab and dispatch a run.
+# Silence is not green: if this workflow does not run, nothing opens the issue, so check its run history now and then.
+
+name: canary
+
+on:
+  schedule:
+    # Cron runs in UTC. Kept at the hour the former launchd job ran.
+    - cron: '0 15 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  self-audit:
+    name: daily self-audit canary
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - run: node --version
+      - name: Run the full self-audit
+        env:
+          NODE_NO_WARNINGS: '1'
+        run: |
+          set -o pipefail
+          node scripts/self-audit.mjs 2>&1 | tee "$RUNNER_TEMP/self-audit.log"
+      - name: On failure, open or update the canary-alarma issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gh label create canary-alarma --color B60205 --description "The daily self-audit canary failed" --force
+          cuerpo="$RUNNER_TEMP/alarma.md"
+          {
+            echo "The daily self-audit canary failed on main at commit $GITHUB_SHA."
+            echo
+            echo "Run: $RUN_URL"
+            echo
+            echo '```'
+            tail -n 200 "$RUNNER_TEMP/self-audit.log" 2>/dev/null || echo "(no log: the audit did not start)"
+            echo '```'
+          } > "$cuerpo"
+          numero="$(gh issue list --label canary-alarma --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$numero" ]; then
+            gh issue comment "$numero" --body-file "$cuerpo"
+          else
+            gh issue create --title "Canary: self-audit failed on main" --label canary-alarma --body-file "$cuerpo"
+          fi
