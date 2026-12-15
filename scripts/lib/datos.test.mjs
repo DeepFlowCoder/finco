@@ -23,7 +23,8 @@ import { openLedger, migrate } from "./ledger.mjs";
 import { MIGRACIONES_DEL_CODIGO } from "./guardia-esquema.mjs";
 import { listarPuntos, verificarPunto } from "./restauracion-disco.mjs";
 import { escribirZip, abrirZip, S_IFLNK } from "./datos-zip.mjs";
-import { leerRegular } from "./datos-hogar.mjs";
+import { exigirTamanos, fijarArchivo, leerRegular } from "./datos-hogar.mjs";
+import { MAXIMO_ARCHIVO, MAXIMO_TOTAL } from "./datos-zip.mjs";
 import { carpetaSincronizada, excluida, perfilesAprendidos, FORMATO, LIBRO, MANIFIESTO } from "./datos-hogar.mjs";
 import { exportarDatos, nombreDelZip } from "./datos-exportar.mjs";
 import { importarDatos, inspeccionarOrigen, juzgarNombre } from "./datos-importar.mjs";
@@ -863,4 +864,39 @@ test("the confirmation covers whether the source brought its own fingerprint lis
   assert.equal(a.conHuellas, true);
   assert.equal(b.conHuellas, false);
   assert.notEqual(a.sello, b.sello);
+});
+
+test("a refused export leaves no clear copy in the chosen folder, whether it fails on the reread or on a destination that changed", async () => {
+  const h = hogar({ nombre: "origen" });
+  const salida = carpeta("salida");
+  const zip = join(salida, "x.zip");
+  poner(join(h.raiz, "data/cambia.txt"), "antes");
+  await assert.rejects(exportarDatos({ raiz: h.raiz, destino: zip, ahora: AHORA, antesDeRelear: () => writeFileSync(join(h.raiz, "data/cambia.txt"), "despues") }), { codigo: "datos-cambio-en-curso" });
+  assert.deepEqual(readdirSync(salida), [], "the temporary of the failed reread is gone");
+  // The folder classifies as free when the person approved it and as syncing by the time the .zip would be published.
+  let llamadas = 0;
+  const sincroniza = () => (++llamadas < 3 ? null : "Dropbox");
+  await assert.rejects(exportarDatos({ raiz: h.raiz, destino: zip, ahora: AHORA, sincroniza, autorizada: null }), { codigo: "datos-destino-cambio" });
+  cerrar(h);
+  assert.deepEqual(readdirSync(salida), [], "nothing was published and the temporary is gone");
+});
+
+test("the total that may travel is judged on sizes, without any file of that size: each file and the sum are bounded", () => {
+  assert.doesNotThrow(() => exigirTamanos(Array(8).fill(MAXIMO_ARCHIVO)));
+  assert.equal(MAXIMO_TOTAL, 8 * MAXIMO_ARCHIVO);
+  assert.throws(() => exigirTamanos([...Array(8).fill(MAXIMO_ARCHIVO), 1]), { codigo: "datos-demasiado-grande" });
+  assert.throws(() => exigirTamanos([MAXIMO_ARCHIVO + 1]), { codigo: "datos-demasiado-grande" });
+});
+
+test("a file held by descriptor is refused when the name now is another file", () => {
+  const base = realpathSync(carpeta("fijo"));
+  const ruta = join(base, "libro");
+  writeFileSync(ruta, "uno");
+  const fijo = fijarArchivo(ruta, base);
+  try {
+    assert.doesNotThrow(() => fijo.comprobar());
+    renameSync(ruta, join(base, "apartado"));
+    writeFileSync(ruta, "otro");
+    assert.throws(() => fijo.comprobar(), { codigo: "datos-cambio-en-curso" });
+  } finally { fijo.cerrar(); }
 });

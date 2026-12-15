@@ -391,6 +391,8 @@ Task { @MainActor in
         // The preview the person confirmed: what it said (count, version, whether the source's own fingerprints were checked).
         registro["cuerpoVistaPrevia"] = cuerpos().dropFirst(antesP).first ?? ""
         registro["avisoImporto"] = avisos().last ?? ""
+        // «Back in Tu registro» is not enough: the program must have said it imported, after inspecting and then importing.
+        registro["importoDeVerdad"] = (avisos().last ?? "").hasPrefix("Importé tus datos") && registro["corridasImportar"] as? [String] == ["sub=inspeccionar servidor-escuchando=si", "sub=importar servidor-escuchando=no"]
         // With data already in use: the second «no» imports nothing.
         bandera("en-uso", true)
         let antesD = corridas().count, antesQ = preguntas().count
@@ -411,6 +413,7 @@ Task { @MainActor in
         registro["importoCarpeta"] = await enRegistro()
         registro["corridasCarpeta"] = Array(corridas().dropFirst(antesC))
         registro["cuerpoCarpeta"] = cuerpos().dropFirst(antesCP).first ?? ""
+        registro["importoCarpetaDeVerdad"] = (avisos().last ?? "").hasPrefix("Importé tus datos") && (registro["corridasCarpeta"] as? [String]) == ["sub=inspeccionar servidor-escuchando=si", "sub=importar servidor-escuchando=no"]
         bandera("carpeta", false)
         // A source that does not pass the judgement is said and shuts nothing down.
         bandera("ilegible", true)

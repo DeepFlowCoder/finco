@@ -10,7 +10,7 @@ import { dirname, join, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { exigirLibroDelArbol } from "./confinamiento.mjs";
 import { MIGRACIONES_DEL_CODIGO } from "./guardia-esquema.mjs";
-import { MAXIMO_ARCHIVO } from "./datos-zip.mjs";
+import { MAXIMO_ARCHIVO, MAXIMO_TOTAL } from "./datos-zip.mjs";
 import { leerEstadoVersion } from "./instalar-version.mjs";
 
 export const CARPETAS_DEL_HOGAR = Object.freeze(["data", "config", "output"]);
@@ -69,12 +69,7 @@ export const esLibro = (ruta) => canonica(ruta) === LIBRO;
  * over `limite` bytes is refused before it is read.
  */
 export function leerRegular(ruta, limite = MAXIMO_ARCHIVO, base = null) {
-  // With a `base` (already resolved), every folder between it and the file must be a real one: O_NOFOLLOW only covers the last name.
-  if (base) {
-    let real;
-    try { real = realpathSync(dirname(ruta)); } catch { throw falloDatos("datos-enlace", "Hay un enlace simbólico o una carpeta que falta en la ruta de un archivo. No se cambió nada."); }
-    if (real !== dirname(ruta) || !(real === base || real.startsWith(base + sep))) throw falloDatos("datos-enlace", "Hay un enlace simbólico en la ruta de un archivo: no lo sigo. No se cambió nada.");
-  }
+  if (base) exigirRutaReal(ruta, base);
   let fd;
   try { fd = openSync(ruta, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
   catch (e) {
@@ -87,6 +82,45 @@ export function leerRegular(ruta, limite = MAXIMO_ARCHIVO, base = null) {
     if (st.size > limite) throw falloDatos("datos-demasiado-grande", "Un archivo es demasiado grande para tratarlo con seguridad. No se cambió nada.");
     return readFileSync(fd);
   } finally { closeSync(fd); }
+}
+
+/** With a `base` (already resolved), every folder between it and the file must be a real one: O_NOFOLLOW only covers the last name. */
+export function exigirRutaReal(ruta, base) {
+  let real;
+  try { real = realpathSync(dirname(ruta)); } catch { throw falloDatos("datos-enlace", "Hay un enlace simbólico o una carpeta que falta en la ruta de un archivo. No se cambió nada."); }
+  if (real !== dirname(ruta) || !(real === base || real.startsWith(base + sep))) throw falloDatos("datos-enlace", "Hay un enlace simbólico en la ruta de un archivo: no lo sigo. No se cambió nada.");
+}
+
+/**
+ * Holds a plain file by a descriptor opened without following links while something else (sqlite) opens it by name.
+ * `comprobar()` says whether the name still is that very file (device and inode) under real folders; call it after the
+ * other open is done. `cerrar()` releases the descriptor.
+ */
+export function fijarArchivo(ruta, base) {
+  exigirRutaReal(ruta, base);
+  let fd;
+  try { fd = openSync(ruta, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
+  catch (e) { throw e.code === "ELOOP" ? falloDatos("datos-enlace", "Hay un enlace simbólico donde debía haber un archivo: no lo sigo. No se cambió nada.") : e; }
+  const st = fstatSync(fd);
+  if (!st.isFile()) { closeSync(fd); throw falloDatos("datos-archivo-especial", "Hay algo que no es un archivo común donde debía haber uno. No se cambió nada."); }
+  return {
+    tamano: st.size,
+    comprobar() {
+      exigirRutaReal(ruta, base);
+      const ahora = lstatSync(ruta);
+      if (!ahora.isFile() || ahora.ino !== st.ino || ahora.dev !== st.dev) throw falloDatos("datos-cambio-en-curso", "Un archivo cambió mientras se exportaba: repite el export.");
+    },
+    cerrar() { closeSync(fd); },
+  };
+}
+
+/** What would travel must fit the importer's bounds: each size under the per-file limit and their sum under the total. */
+export function exigirTamanos(tamanos) {
+  let total = 0;
+  for (const t of tamanos) {
+    total += t;
+    if (t > MAXIMO_ARCHIVO || total > MAXIMO_TOTAL) throw falloDatos("datos-demasiado-grande", "Tus datos son demasiado grandes para exportarlos con seguridad en un .zip.");
+  }
 }
 
 /** Refuses a path that is a link or not a plain file, without opening it (used before handing a path to sqlite). */
