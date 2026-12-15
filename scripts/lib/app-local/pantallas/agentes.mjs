@@ -54,7 +54,7 @@ function stateAndButtons(x) {
     buttons: `${change}${form(RUTAS.agentesApagar, x.id, "", "Apagar…")}` };
 }
 
-/** What goes to Claude, said once for turning on and for turning off (`verbo`). */
+/** What goes to Claude, said once for turning on and for turning off (`verb`). */
 function claudeNote(c, verb) {
   if (c.id !== "junta") return `<p class="age-nota">No manda nada a Claude: todo ocurre en esta Mac.</p>`;
   const queries = c.info.totalesAClaude.map((t) => esc(t)).join("; ");
