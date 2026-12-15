@@ -1,21 +1,20 @@
-# canary — self-audit completo cada día, sobre main. Es el periódico de SPEC-finanzas§self-audit
-# en la copia pública: sin carpeta de desarrollo no hay job de launchd que cargar, así que el horario vive aquí.
+# canary: the full self-audit every day, on main. It is the periodic run of SPEC-finanzas§self-audit in
+# the public copy: with no development folder there is no launchd job to load, so the schedule lives here.
 #
-# El runner no ve datos reales: data/, config/ y output/ no están en el repositorio; sólo fixtures.
-# Sin secretos: el único token es el GITHUB_TOKEN del run, con `issues: write` para abrir la ALARMA.
-# `self-audit` sin `--no-reexec`: re-ejecuta los comandos `green` de los recibos que la copia trae.
+# The runner never sees real data: data/, config/ and output/ are not in the repository, only fixtures.
+# No secrets: the only token is the run's GITHUB_TOKEN, with `issues: write` to open the alarm issue.
+# `self-audit` runs without `--no-reexec`, so it re-executes the `green` commands the copy carries.
 #
-# Node va fijo en el major 26, nunca `latest` (ver suite.yml). La ALARMA deja el run rojo y abre o
-# actualiza el issue `canary-alarma`. GitHub apaga los horarios de un repositorio público tras 60 días
-# sin actividad: si el horario se apaga, reactívalo en la pestaña Actions y un run manual lo confirma.
-# El canary no tiene verde por silencio: si el run no corre, nadie abre el issue; por eso se mira el
-# historial de `canary` de cuando en cuando.
+# Node is pinned to major 26, never `latest` (see suite.yml). A failed audit fails the run and opens or
+# comments on the `canary-alarma` issue. GitHub disables scheduled workflows in a public repository after
+# 60 days without activity: if the schedule is disabled, re-enable it from the Actions tab and dispatch a run.
+# Silence is not green: if this workflow does not run, nothing opens the issue, so check its run history now and then.
 
 name: canary
 
 on:
   schedule:
-    # 09:00 hora de Monterrey (UTC-6), la hora que tenía el canary de launchd.
+    # Cron runs in UTC. Kept at the hour the former launchd job ran.
     - cron: '0 15 * * *'
   workflow_dispatch:
 

@@ -29,9 +29,9 @@ export function veredictoCanaryCargado({ launchctlDisponible, cargado }) {
 export const RUTA_FLUJO_CANARY = ".github/workflows/canary.yml";
 
 /**
- * Hechos del flujo de GitHub Actions que reemplaza al job de launchd donde no hay carpeta de
- * desarrollo. Lee el YAML con regex porque el repo no tiene parser de YAML (cero dependencias).
- * @param {string | null} texto  el contenido de `canary.yml`, o null si el archivo no existe.
+ * Facts about the GitHub Actions flow that replaces the launchd job where there is no development
+ * folder. Reads the YAML with regexes because the repo has no YAML parser (zero dependencies).
+ * @param {string | null} texto  the contents of `canary.yml`, or null when the file does not exist.
  * @returns {{existe: boolean, programado: boolean, manual: boolean, node26: boolean, sinSecretos: boolean}}
  */
 export function hechosDelFlujoCanary(texto) {
@@ -46,9 +46,9 @@ export function hechosDelFlujoCanary(texto) {
 }
 
 /**
- * Veredicto del flujo: el periódico vive en GitHub Actions, con horario, disparo manual, Node 26
- * fijo y sin secretos. Sólo se usa donde no hay carpeta de desarrollo (la copia pública), donde
- * launchd no tiene nada que cargar.
+ * Verdict on the flow: the periodic run lives in GitHub Actions, with a schedule, manual dispatch,
+ * Node 26 pinned and no secrets. Used only where there is no development folder (the public copy),
+ * where launchd has nothing to load.
  * @param {ReturnType<typeof hechosDelFlujoCanary>} hechos
  * @returns {{estado: "ok"|"alarma", rompe: boolean, faltan: string[]}}
  */

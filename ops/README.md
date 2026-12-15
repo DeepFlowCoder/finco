@@ -1024,7 +1024,7 @@ ya trae macOS. Falsador del lanzador de navegador: `sh tests/herramientas/falsar
 ## Canary periódico (SPEC-finanzas§self-audit)
 
 **In the public copy the daily run is GitHub Actions, not launchd.** `.github/workflows/canary.yml` runs
-`node scripts/self-audit.mjs` on `main` every day at 09:00 Monterrey and on `workflow_dispatch`, with Node 26
+`node scripts/self-audit.mjs` on `main` once a day (cron in the file) and on `workflow_dispatch`, with Node 26
 pinned and no secrets. A failed audit fails the run and opens or comments on the `canary-alarma` issue. Where
 there is no development folder, `self-audit` checks this flow instead of launchd. GitHub disables scheduled
 workflows in a public repository after 60 days without activity: re-enable them from the Actions tab. The

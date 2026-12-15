@@ -305,7 +305,7 @@ se escribe en ella.
 
 ### El canary se queda en la carpeta de desarrollo
 
-In the public copy the daily canary is GitHub Actions (`.github/workflows/canary.yml`, 09:00 Monterrey, Node 26,
+In the public copy the daily canary is GitHub Actions (`.github/workflows/canary.yml`, once a day, Node 26,
 no secrets; a failure opens the `canary-alarma` issue). GitHub disables scheduled workflows in a public repository
 after 60 days without activity, so re-enable them from the Actions tab when that happens.
 

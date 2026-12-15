@@ -209,8 +209,8 @@ capitán. **El guard contra el silencio vive en `self-audit`** (`canary cargado 
 CI**: el `green` cita `comando => resultado` DENTRO de un mismo par de backticks («`cmd` => …» sale INVALID);
 los viejos en prosa o con la flecha fuera viven en las listas CERRADAS de `recibos-heredados.mjs`, que sólo se achican (0386, 0482).
 ## The public copy's daily canary runs on GitHub Actions
-`.github/workflows/canary.yml` runs `node scripts/self-audit.mjs` (full, with re-execution) on `main` every day
-at 09:00 Monterrey and on `workflow_dispatch`, with Node pinned to 26 and no secrets (only the run's `GITHUB_TOKEN`,
+`.github/workflows/canary.yml` runs `node scripts/self-audit.mjs` (full, with re-execution) on `main` once a day
+(cron in the file) and on `workflow_dispatch`, with Node pinned to 26 and no secrets (only the run's `GITHUB_TOKEN`,
 with `issues: write`). A failed audit fails the run and opens or comments on the `canary-alarma` issue. Without a
 development folder (no `receipts/` history) `self-audit` no longer asks for a launchd job: it requires this flow
 (`veredictoFlujoCanary` in `scripts/lib/canary-cargado.mjs`). `ops/canary.sh` is unchanged and still serves the

@@ -317,15 +317,15 @@ if (ledgerExiste) {
   } catch { documentosRegistro = null; }
 }
 
-// --- SPEC-finanzas§self-audit: ¿el canary periódico está vivo? ---
-// Con carpeta de desarrollo (recibos e historia), el periódico es el job de launchd de esa carpeta:
-// el plist trackeado no se instala solo, y un plist que nunca se cargó produce un mes de silencio
-// leído como salud. Este chequeo hace que CUALQUIER corrida —manual o programada— diga si el job está
-// cargado: launchd existe y el job NO está ⇒ ALARMA. Sin launchd (no-macOS) ⇒ omitido (omitido ≠ verde).
-// El veredicto es PURO (`veredictoCanaryCargado`); el `launchctl print` (I/O) vive acá.
-// SIN carpeta de desarrollo (la copia pública) no hay job propio que cargar: el periódico es el flujo
-// de GitHub Actions (`.github/workflows/canary.yml`), y eso es lo que se exige (`veredictoFlujoCanary`).
-// Un launchd cargado de OTRA carpeta no prueba nada de esta copia, por eso no cuenta aquí.
+// --- SPEC-finanzas§self-audit: is the periodic canary alive? ---
+// With a development folder (receipts and history), the periodic run is the launchd job of that folder.
+// The tracked plist is not installed by itself, and a plist that was never loaded produces silence that
+// reads as health. This check makes ANY run (manual or scheduled) report whether the job is loaded:
+// launchd exists and the job is NOT loaded means ALARM. Without launchd (non-macOS) it is skipped
+// (skipped is not green). The verdict is pure (`veredictoCanaryCargado`); the `launchctl print` (I/O) lives here.
+// WITHOUT a development folder (the public copy) there is no job of its own to load: the periodic run is the
+// GitHub Actions flow (`.github/workflows/canary.yml`), and that is what is required (`veredictoFlujoCanary`).
+// A launchd job loaded from ANOTHER checkout proves nothing about this copy, so it does not count here.
 let canaryCargado;
 if (hayRecibos) {
   let launchctlDisponible = false;
