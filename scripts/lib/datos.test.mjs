@@ -344,8 +344,7 @@ test("a GENERIC older ledger (the first 30 current migrations, no published vers
   assert.deepEqual(registro.migrado, imp.migrado);
 });
 
-// Source: SCR-857 real-version-fixture, captain's choice «verificar». v1.4 is commit 0ee1535 (releases/v1.4.md); its db/migrations/ was
-// compared byte by byte with the current one from the project's private history and is identical (52 files, last 0053_declaracion_limite_categoria).
+// v1.4 is commit 0ee1535 (releases/v1.4.md); its db/migrations/ is identical to the current one (52 files, last 0053_declaracion_limite_categoria).
 // The digest pins that: if the schema moves on, v1.4 stops being «the current schema» and this test fails until a migrating v1.4 case is written.
 const MIGRACIONES_DE_V1_4 = "c2469c3d1c561a3bfdeb69c61c9adbfba634fb02a67dd4f891b78410975ac403";
 test("a v1.4 ledger already has the current schema: it imports with no migration and still gets a restore point of the ledger as it came", async () => {
@@ -699,7 +698,7 @@ test("the program end to end on a synthetic home: inspect, then import only with
 
 // ── recovery, bounds and the real program ───────────────────────────────────────────────────────────
 
-// Source: SCR-857 finding config-only-destination: «importar y preservar lo anterior» also holds for a home with only settings or reports.
+// «Import and keep what was there» also holds for a home with only settings or reports.
 test("a destination with only a setting and a report is saved before it is replaced, and a failed swap puts it back", async () => {
   const o = hogar({ nombre: "origen" });
   const zip = join(carpeta("salida"), "x.zip");
