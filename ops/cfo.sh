@@ -10,7 +10,7 @@ DESTINO="$HOME/Library/LaunchAgents/$ETIQUETA.plist"
 
 # The PATH is baked in, like the meeting's: launchd gives a job only /usr/bin:/bin:/usr/sbin:/sbin and the CFO
 # reads statements with pdftotext and tesseract. Each one's folder as THIS terminal sees it at install time, then the system's.
-path_del_cfo() {
+cfo_path() {
   out=""
   for c in node pdftotext tesseract; do
     d="$(command -v "$c" 2>/dev/null)" || continue
@@ -32,7 +32,7 @@ case "${1:-}" in
     NODE="$(command -v node)"
     [ -f "$RAIZ/scripts/cfo.mjs" ] || exit 1
     mkdir -p "$(dirname "$DESTINO")"
-    node --input-type=module - "$RAIZ" "$NODE" "$DESTINO" "$(path_del_cfo)" <<'JS'
+    node --input-type=module - "$RAIZ" "$NODE" "$DESTINO" "$(cfo_path)" <<'JS'
 import { readFileSync, writeFileSync } from 'node:fs';
 const [raiz, node, destino, path] = process.argv.slice(2);
 const xml = (s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');

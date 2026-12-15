@@ -162,7 +162,7 @@ test("H8: todas las rutas reservadas conservan su clase, incluidos simulación y
     "GET /aparatos", "POST /aparatos/emparejar", "POST /aparatos/emparejar-atajo", "POST /aparatos/revocar",
     // FIC-128: encender la puerta desde «Aparatos» también es de la Mac y del capitán.
     "POST /aparatos/encender",
-    // «Lo que corre solo»: encender o apagar avisos, CFO y junta cambia esta Mac, así que es de la Mac y del capitán.
+    // «Lo que corre solo»: turning avisos, CFO and junta on or off changes this Mac, so it belongs to the Mac and its captain.
     "POST /registro/agentes/encender", "POST /registro/agentes/apagar",
     // §asesor-A9: preguntarle al CFO lanza `claude` y manda totales a Anthropic: sólo desde la Mac.
     "POST /semana/preguntar"];

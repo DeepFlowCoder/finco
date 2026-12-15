@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,14 +45,16 @@ function sandbox({ conClaude = true, conLaunchctl = true, claudeEn = null } = {}
   // «Loaded» = a file named after the label exists, and `print` shows its plist one string per line the way launchd
   // lists the program arguments; anything else fails with 113 like a service launchd does not know.
   // Switches a test flips by creating a file in `estado`: FALLA (print answers 1, as when launchd is sick),
-  // NOCARGA (bootstrap refuses a plist that holds the text in that file), INCIERTO (print fails once bootstrap ran).
+  // NOCARGA (bootstrap refuses a plist that holds the text in that file), INCIERTO (print fails once bootstrap ran),
+  // FALLA_TRAS_BOOTOUT (print fails once bootout ran), AJENO (another install rewrites the cfo plist during bootout).
   if (conLaunchctl) writeFileSync(join(bin, "launchctl"), `#!/bin/sh
 echo "$*" >> "${llamadas}"
 case "$1" in
   print) [ -f "${estado}/FALLA" ] && exit 1; [ -f "${estado}/\${2##*/}" ] || exit 113; tr '<>' '\n\n' < "${estado}/\${2##*/}" ;;
   bootstrap) if [ -f "${estado}/NOCARGA" ] && grep -qF "$(cat "${estado}/NOCARGA")" "$3"; then exit 5; fi
     cp "$3" "${estado}/$(basename "$3" .plist)"; [ -f "${estado}/INCIERTO" ] && touch "${estado}/FALLA"; exit 0 ;;
-  bootout) rm -f "${estado}/\${2##*/}" ;;
+  bootout) rm -f "${estado}/\${2##*/}"; [ -f "${estado}/FALLA_TRAS_BOOTOUT" ] && touch "${estado}/FALLA"
+    [ -f "${estado}/AJENO" ] && printf ajeno > "${home}/Library/LaunchAgents/com.finanzas-control.cfo.plist"; exit 0 ;;
   *) exit 1 ;;
 esac
 `);
@@ -284,13 +286,13 @@ test("a change that does not load puts the old job back, and one that launchd ca
     assert.match(fallo.cuerpo, /el anterior volvió a quedar encendido como estaba/);
     assert.equal(readFileSync(e.plist("cfo"), "utf8"), viejo, "the old plist is back as it was");
     assert.ok(e.cargado("cfo"), "and loaded again");
-    assert.equal(existsSync(`${e.plist("cfo")}.nuevo`), false);
+    assert.deepEqual(readdirSync(dirname(e.plist("cfo"))).filter((f) => f.endsWith(".nuevo")), [], "no candidate file is left behind");
     rmSync(join(e.t, "estado", "NOCARGA"));
 
     e.interruptor("INCIERTO");
     const incierto = await encender(pedir, "cfo", { cambiar: "1", confirmar: "1" });
     assert.equal(incierto.codigo, 409);
-    assert.match(incierto.cuerpo, /la Mac no dijo si quedó encendido/);
+    assert.match(incierto.cuerpo, /la Mac no dijo en qué estado quedó/);
     assert.ok(readFileSync(e.plist("cfo"), "utf8").includes(`${e.uso}/scripts/cfo.mjs`), "the replacement stays on disk: it may well be loaded");
   });
 });
@@ -317,6 +319,7 @@ test("the job runs on the package's node and with a PATH that reaches claude and
   await withApp({ claudeEn: ".local/bin" }, async ({ e, pedir }) => {
     const paquete = join(e.t, "finco.app", "Contents", "Resources", "bin"), lectores = join(e.t, "lectores");
     mkdirSync(paquete, { recursive: true }); mkdirSync(lectores);
+    writeFileSync(join(paquete, "..", "..", "Info.plist"), "<plist><dict><key>CFBundleIdentifier</key><string>local.finco.instalable</string></dict></plist>");
     symlinkSync(process.execPath, join(paquete, "node"));
     for (const p of ["pdftotext", "tesseract"]) { writeFileSync(join(lectores, p), "#!/bin/sh\n"); chmodSync(join(lectores, p), 0o755); }
     // No injected node: the app finds the package's on its PATH, as when it is opened from the Finder.
@@ -375,5 +378,43 @@ test("turning off says how often it runs and what stops going to Claude, and a l
     const suelto = (await apagar(pedir, "cfo")).cuerpo;
     assert.match(suelto, /quedó de un intento anterior y no corre/);
     assert.doesNotMatch(suelto, /Hoy corre solo/);
+  });
+});
+
+test("only the finco bundle counts as the package, and an install that another instance rewrote is neither overwritten nor restored over", async () => {
+  await withApp({}, async ({ e, pedir }) => {
+    // Another app's `bin` with a node inside, ending the same way, is not finco's.
+    const ajena = join(e.t, "otra.app", "Contents", "Resources", "bin");
+    mkdirSync(ajena, { recursive: true });
+    symlinkSync(process.execPath, join(ajena, "node"));
+    writeFileSync(join(ajena, "..", "..", "Info.plist"), "<plist><dict><key>CFBundleIdentifier</key><string>com.otra.app</string></dict></plist>");
+    const { node: _n, ...sinNodo } = e.deps({ env: { PATH: `${ajena}:${e.bin}:/usr/bin:/bin` } });
+    const r = await confirmed(pedir, RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: sinNodo });
+    assert.match(r.cuerpo, /no identifico el programa de finco/);
+
+    const desdeOtra = e.deps({ carpeta: e.otra });
+    assert.equal((await confirmed(pedir, RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: desdeOtra })).codigo, 200);
+    e.interruptor("AJENO");
+    const antes = e.log().split("\n").filter((l) => l.startsWith("bootstrap")).length;
+    const cambio = await encender(pedir, "cfo", { cambiar: "1", confirmar: "1" });
+    assert.equal(cambio.codigo, 409);
+    assert.match(cambio.cuerpo, /otra instalación cambió el archivo/);
+    assert.equal(readFileSync(e.plist("cfo"), "utf8"), "ajeno", "the other install's file is untouched");
+    assert.equal(e.log().split("\n").filter((l) => l.startsWith("bootstrap")).length, antes, "nothing was bootstrapped over it");
+    assert.deepEqual(readdirSync(dirname(e.plist("cfo"))).filter((f) => f.endsWith(".nuevo")), []);
+  });
+});
+
+test("an unload launchd cannot confirm is ⊘ and keeps the plist; a stop of a job whose plist is gone does not invent its schedule", async () => {
+  await withApp({}, async ({ e, pedir }) => {
+    assert.equal((await encender(pedir, "cfo", { confirmar: "1" })).codigo, 200);
+    rmSync(e.plist("cfo"));
+    assert.match((await apagar(pedir, "cfo")).cuerpo, /Hoy corre solo con un horario que no pude comprobar/);
+    assert.equal((await encender(pedir, "junta", { confirmar: "1" })).codigo, 200);
+    e.interruptor("FALLA_TRAS_BOOTOUT");
+    const r = await apagar(pedir, "junta", { confirmar: "1" });
+    assert.equal(r.codigo, 409);
+    assert.match(r.cuerpo, /la Mac no dijo en qué estado quedó/);
+    assert.ok(existsSync(e.plist("junta")), "the plist stays: nobody knows whether the job is still loaded");
   });
 });

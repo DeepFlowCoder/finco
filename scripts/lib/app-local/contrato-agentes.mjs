@@ -10,7 +10,7 @@ export const AGENTES_DEL_HOGAR = Object.freeze(["avisos", "cfo", "junta"]);
 
 export const HUECOS_AGENTES = Object.freeze(["agentes-no-disponible", "agentes-agente-desconocido", "agentes-launchd-no-responde", "agentes-dias-invalidos",
   "agentes-ya-existe", "agentes-carpeta-relativa", "agentes-carpeta-sin-codigo", "agentes-sin-node", "agentes-sin-claude", "agentes-no-se-descargo",
-  "agentes-plist-no-verificado", "agentes-plist-invalido", "agentes-no-cargo", "agentes-no-se-escribio", "agentes-estado-incierto", "agentes-cambio", "agentes-node-ajeno", "agentes-no-cargo-repuesto", "agentes-no-restaurado", "agentes-restauracion-incierta"]);
+  "agentes-plist-no-verificado", "agentes-plist-invalido", "agentes-no-cargo", "agentes-no-se-escribio", "agentes-estado-incierto", "agentes-cambio", "agentes-node-ajeno", "agentes-no-cargo-repuesto", "agentes-no-restaurado", "agentes-restauracion-incierta", "agentes-archivo-ajeno"]);
 
 /** The block under «Tu registro»: the three agents as read from launchd, and the confirmation waiting for a click, if any. */
 export function erroresDeAgentes(estado) {

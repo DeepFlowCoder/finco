@@ -5,13 +5,15 @@
 // second install (a loaded job or a plist on disk), write the plist exclusively with mode 0600 and read
 // it back, lint it, bootstrap it and confirm launchd now has it; turning off boots it out and removes the
 // plist. The plist is rendered from the template the folder carries and points at THAT folder and at
-// the node this app runs on, so the job never outlives the package that started it.
+// the node of the finco package (identified by its bundle identity); without one the app refuses to turn a
+// job on. Removing the package does not remove its jobs: they are turned off from the app first.
 //
 // The state is read from launchd the way `canary-cargado.mjs` reads it (`launchctl print`): only exit 0 is
 // «on» and only exit 113 (service not found) is «off»; a launchctl that is missing, times out or fails any other
 // way is `desconocido` (⊘) — silence is not health, and nothing is written or deleted on a state nobody read.
 // A change never deletes the working job first: the replacement is written and linted beside it, and when it
-// does not load the old plist is put back and loaded again.
+// does not load the old plist is put back (byte for byte) and loaded again. Every refusal says only what was
+// observed: a restore that failed, or that launchd did not confirm, is reported as such (⊘), never as «as it was».
 //
 // SYNCHRONOUS on purpose: the screen that shows the state is rendered synchronously and a single thread
 // already serializes two clicks, so no install can see another one half done. Each launchctl call is capped
@@ -38,6 +40,8 @@ const LAUNCHCTL_TIMEOUT_MS = 3000;
 const SERVICE_NOT_FOUND = 113;
 // The installed app bundle: `finco.app/Contents/Resources/bin`. A folder that merely ends like it is not the package.
 const PACKAGE_BIN = /\.app\/Contents\/Resources\/bin$/;
+// The identity `ops/dev/empaquetar.sh` writes into the bundle's Info.plist: any other app's `bin` is not finco's.
+const FINCO_BUNDLE_ID = "local.finco.instalable";
 const PACKAGE_NODE = /\.app\/Contents\/Resources\/bin\/node$/;
 
 /**
@@ -72,8 +76,13 @@ const searchIn = (dirs, programa) => dirs.filter(Boolean).map((x) => join(x, pro
 const pathDirs = (env) => (env.PATH ?? "").split(delimiter).filter(Boolean);
 const unique = (lista) => lista.filter((x, i) => x && lista.indexOf(x) === i);
 
-/** The `bin` folder of the installed package (`.../Contents/Resources/bin`) when this process's PATH carries it with a node inside. */
-const packageBin = (env) => pathDirs(env).find((x) => PACKAGE_BIN.test(x) && isExecutable(join(x, "node"))) ?? null;
+/** Whether `bin` (`X.app/Contents/Resources/bin`) belongs to the finco bundle, by the identity in its Info.plist. */
+function isFincoBin(bin) {
+  try { return readFileSync(join(bin, "..", "..", "Info.plist"), "utf8").includes(`<string>${FINCO_BUNDLE_ID}</string>`); } catch { return false; }
+}
+
+/** The `bin` folder of the finco package when this process's PATH carries it with a node inside. */
+const packageBin = (env) => pathDirs(env).find((x) => PACKAGE_BIN.test(x) && isExecutable(join(x, "node")) && isFincoBin(x)) ?? null;
 
 function dependencies(deps = {}) {
   const home = deps.home ?? homedir();
@@ -83,7 +92,7 @@ function dependencies(deps = {}) {
   return {
     // The job must run on a node that belongs to finco: the package's, or one a test injected. A node of some
     // other install (a receiver opened from `ops/`) would leave the job without its runtime once that is removed.
-    nodeDelPaquete: deps.node !== undefined || Boolean(paquete) || PACKAGE_NODE.test(process.execPath),
+    nodeDelPaquete: deps.node !== undefined || Boolean(paquete) || (PACKAGE_NODE.test(process.execPath) && isFincoBin(dirname(process.execPath))),
     launchctl: (args) => run("launchctl", args, env),
     plutil: (archivo) => run("plutil", ["-lint", archivo], env),
     uid: process.getuid?.() ?? 0,
@@ -118,9 +127,8 @@ function readPlist(a, d) {
   if (!isFile(archivo)) return { hay: false, carpeta: null, dias: null };
   let texto;
   try { texto = readFileSync(archivo, "utf8"); } catch { return { hay: true, carpeta: null, dias: null }; }
-  const m = new RegExp(`<string>([^<]+)/scripts/${scriptPattern(a)}</string>`).exec(texto);
   const dias = /<string>--dias<\/string><string>(\d{1,2})<\/string>/.exec(texto);
-  return { hay: true, carpeta: m ? unescapeXml(m[1]) : null, dias: dias ? Number(dias[1]) : null };
+  return { hay: true, carpeta: folderOfText(a, texto), dias: dias ? Number(dias[1]) : null };
 }
 
 /** The folder launchd itself reports for a loaded job (its `print` lists the program arguments one per line). */
@@ -129,14 +137,18 @@ function folderFromOutput(a, salida) {
   return m ? m[1] : null;
 }
 
-/** The weekday, hour and minute a template fires at, so the confirmation can say «cada cuánto» from the template itself. */
-function scheduleOf(a, carpeta) {
-  const leer = (raiz) => readFileSync(join(raiz, "ops", a.plantilla), "utf8");
-  let t;
-  try { t = leer(carpeta); } catch { t = leer(CODE_ROOT); }
-  const n = (k) => { const m = new RegExp(`<key>${k}</key><integer>(\\d+)</integer>`).exec(t); return m ? Number(m[1]) : null; };
+/** The weekday, hour and minute a plist or template fires at; `null`s when the text says none (so nothing is made up). */
+function scheduleFromText(t) {
+  const n = (k) => { const m = new RegExp(`<key>${k}</key><integer>(\\d+)</integer>`).exec(t ?? ""); return m ? Number(m[1]) : null; };
   return { diaDeSemana: n("Weekday"), hora: n("Hour"), minuto: n("Minute") };
 }
+function readText(ruta) { try { return readFileSync(ruta, "utf8"); } catch { return null; } }
+
+/** The folder a plist text runs from, the way `readPlist` reads it. */
+const folderOfText = (a, texto) => {
+  const m = new RegExp(`<string>([^<]+)/scripts/${scriptPattern(a)}</string>`).exec(texto);
+  return m ? unescapeXml(m[1]) : null;
+};
 
 /** One agent as the screen shows it. */
 function readOne(id, d) {
@@ -173,10 +185,13 @@ export function leer(deps) {
 export function describir(id, deps, { apagar: seApaga = false } = {}) {
   const a = AGENTS[id];
   const d = dependencies(deps);
-  // Turning off describes what is installed (its folder's schedule, a leftover file as such); turning on, what would be installed.
+  // Turning off describes what is INSTALLED (its own plist's schedule, or nothing when that cannot be read); turning on,
+  // what would be installed (the template of the folder it would run from). Never the template of some other copy.
   const instalado = seApaga ? readOne(id, d) : null;
-  const { diaDeSemana, hora, minuto } = scheduleOf(a, instalado?.carpeta ?? realFolder(d.carpeta) ?? d.carpeta);
-  const base = { id, diaDeSemana, hora, minuto, suelto: instalado?.resto === true };
+  const horario = seApaga
+    ? (instalado.resto ? scheduleFromText(null) : scheduleFromText(readText(fileOf(a, d))))
+    : scheduleFromText(readText(join(realFolder(d.carpeta) ?? d.carpeta, "ops", a.plantilla)));
+  const base = { id, ...horario, horarioVerificado: horario.hora !== null, suelto: instalado?.resto === true };
   if (id !== "junta") return { ...base, totalesAClaude: null };
   return { ...base, totalesAClaude: PASOS_DE_LA_JUNTA.map((p) => p.para), sobresPorJunta: TOPE_MAX_POR_CORRIDA, sobresAlMes: TOPE_SOBRES_POR_MES };
 }
@@ -190,7 +205,9 @@ export function visto(id, accion, deps, { dias } = {}) {
   const d = dependencies(deps);
   const x = readOne(id, d);
   const pedidos = requestedDays(id, dias, accion === "cambiar", x);
-  return createHash("sha256").update(JSON.stringify([id, accion, x.estado, x.resto, x.carpeta, x.dias, pedidos, d.node, realFolder(d.carpeta) ?? d.carpeta])).digest("hex").slice(0, 16);
+  // The schedule on screen comes from `describir`; it is part of what was seen, so a template that changes in between asks again.
+  const { diaDeSemana, hora, minuto } = describir(id, deps, { apagar: accion === "apagar" });
+  return createHash("sha256").update(JSON.stringify([id, accion, x.estado, x.resto, x.carpeta, x.dias, pedidos, d.node, realFolder(d.carpeta) ?? d.carpeta, diaDeSemana, hora, minuto])).digest("hex").slice(0, 16);
 }
 
 /** The days a turn-on would set: the ones asked for, else the installed ones when changing, else the default. NaN when invalid. */
@@ -208,21 +225,30 @@ function agentPath(a, d, claude) {
 /** `claude` as the person's terminal and the Finder-opened app see it: the PATH, then where its installers put it. */
 const findClaude = (d) => searchIn([...pathDirs(d.env), join(d.home, ".local", "bin"), join(d.home, ".claude", "local"), join(d.home, ".npm-global", "bin"), ...d.sitiosDeClaude], "claude");
 
-/** Boot the job out and confirm launchd no longer has it. A state nobody could read is NOT a success. */
+/** Boot the job out: «descargado», «sigue» (still loaded) or «incierto» (launchd did not say, before or after). */
 function unload(a, d) {
   const antes = loaded(a, d).estado;
-  if (antes === "desconocido") return false;
+  if (antes === "desconocido") return "incierto";
   if (antes === "cargado") d.launchctl(["bootout", `${domain(d)}/${a.etiqueta}`]);
-  return loaded(a, d).estado === "no-cargado";
+  const despues = loaded(a, d).estado;
+  return despues === "no-cargado" ? "descargado" : despues === "cargado" ? "sigue" : "incierto";
 }
 
-/** Put a plist back byte for byte and load it: «repuesto», «no-repuesto» or «incierto» (launchd did not say). */
+/**
+ * Put a plist back byte for byte and load it: «repuesto» only when launchd now holds a job from the folder that plist
+ * names, «no-repuesto» when it holds none or another one, «incierto» when it did not say or the folder cannot be told.
+ */
 function restore(a, d, bytes) {
   const archivo = fileOf(a, d);
+  const esperada = folderOfText(a, bytes.toString("utf8"));
   try { writeFileSync(archivo, bytes, { mode: 0o600 }); } catch { return "no-repuesto"; }
   d.launchctl(["bootstrap", domain(d), archivo]);
-  const estado = loaded(a, d).estado;
-  return estado === "cargado" ? "repuesto" : estado === "desconocido" ? "incierto" : "no-repuesto";
+  const ahora = loaded(a, d);
+  if (ahora.estado === "no-cargado") return "no-repuesto";
+  if (ahora.estado === "desconocido") return "incierto";
+  const suya = folderFromOutput(a, ahora.salida);
+  if (!suya || !esperada) return "incierto";
+  return (realFolder(suya) ?? suya) === (realFolder(esperada) ?? esperada) ? "repuesto" : "no-repuesto";
 }
 
 /** The refusal to give after a change that went wrong: the base reason when the old job is back, else what happened to it. */
@@ -261,50 +287,50 @@ export function encender(id, { dias, cambiar = false } = {}, deps) {
 
   const archivo = fileOf(a, d);
   // Its own candidate name: another instance or the terminal installing at once never shares, or deletes, this file.
-  const nuevo = `${archivo}.${process.pid}.${randomBytes(4).toString("hex")}.nuevo`;
+  const candidate = `${archivo}.${process.pid}.${randomBytes(4).toString("hex")}.nuevo`;
   try {
     mkdirSync(dirname(archivo), { recursive: true });
-    writeFileSync(nuevo, texto, { mode: 0o600, flag: "wx" });
+    writeFileSync(candidate, texto, { mode: 0o600, flag: "wx" });
   } catch { return refuse("no-se-escribio"); }
-  const descartar = (motivo) => { rmSync(nuevo, { force: true }); return refuse(motivo); };
-  if (readFileSync(nuevo, "utf8") !== texto) return descartar("plist-no-verificado");
-  if (d.plutil(nuevo).codigo !== 0) return descartar("plist-invalido");
+  const discard = (motivo) => { rmSync(candidate, { force: true }); return refuse(motivo); };
+  if (readFileSync(candidate, "utf8") !== texto) return discard("plist-no-verificado");
+  if (d.plutil(candidate).codigo !== 0) return discard("plist-invalido");
 
-  let viejo = null;
+  let previous = null;
   if (instalado) {
-    try { viejo = readFileSync(archivo); } catch { return descartar("no-se-escribio"); }
-    if (!unload(a, d)) {
-      // Half done: if launchd lost the old job, bring it back before saying no.
-      const perdido = loaded(a, d).estado === "no-cargado";
-      const r = perdido ? restore(a, d, viejo) : "repuesto";
-      rmSync(nuevo, { force: true });
-      return afterFailure(r, "no-se-descargo");
+    try { previous = readFileSync(archivo); } catch { return discard("no-se-escribio"); }
+    const u = unload(a, d);
+    // Still loaded: nothing was lost. Not told: it may or may not be, and the page says so.
+    if (u !== "descargado") {
+      rmSync(candidate, { force: true });
+      return afterFailure(u === "sigue" ? "repuesto" : "incierto", "no-se-descargo");
     }
-    // The file must still be the one that was read: a different one is somebody else's job, not ours to replace.
+    // The file must still be the one that was read. A different one is another install's: it is not overwritten, not even to restore.
     let ahora = null;
-    try { ahora = readFileSync(archivo); } catch { /* gone: nothing to protect */ }
-    if (ahora !== null && !ahora.equals(viejo)) { rmSync(nuevo, { force: true }); return afterFailure(restore(a, d, viejo), "cambio"); }
-    try { renameSync(nuevo, archivo); } catch {
-      rmSync(nuevo, { force: true });
-      return afterFailure(restore(a, d, viejo), "no-se-escribio");
+    try { ahora = readFileSync(archivo); } catch (e) { if (e.code !== "ENOENT") ahora = Buffer.alloc(0); }
+    if (ahora !== null && !ahora.equals(previous)) return discard("archivo-ajeno");
+    try { renameSync(candidate, archivo); } catch {
+      rmSync(candidate, { force: true });
+      return afterFailure(restore(a, d, previous), "no-se-escribio");
     }
   } else {
     // A new install never overwrites: `link` fails when the file exists, unlike `rename`.
-    try { linkSync(nuevo, archivo); } catch (e) { return descartar(e.code === "EEXIST" ? "ya-existe" : "no-se-escribio"); }
-    rmSync(nuevo, { force: true });
+    try { linkSync(candidate, archivo); } catch (e) { return discard(e.code === "EEXIST" ? "ya-existe" : "no-se-escribio"); }
+    rmSync(candidate, { force: true });
   }
   d.launchctl(["bootstrap", domain(d), archivo]);
   const despues = loaded(a, d);
   if (despues.estado === "cargado") {
     // The job launchd now has must be the one asked for; another install that won the race is not ours to call done.
     const suya = folderFromOutput(a, despues.salida);
-    if (suya && (realFolder(suya) ?? suya) !== carpeta) return refuse("ya-existe");
+    if (!suya) return refuse("estado-incierto");
+    if ((realFolder(suya) ?? suya) !== carpeta) return refuse("ya-existe");
     return { ok: true };
   }
   // launchd did not answer: the new plist is the one on disk and may well be loaded, so keep it and say so.
   if (despues.estado === "desconocido") return refuse("estado-incierto");
   rmSync(archivo, { force: true });
-  return viejo === null ? refuse("no-cargo") : afterFailure(restore(a, d, viejo), "no-cargo-repuesto");
+  return previous === null ? refuse("no-cargo") : afterFailure(restore(a, d, previous), "no-cargo-repuesto");
 }
 
 /** Turn an agent off: boot it out, confirm it is gone and remove its plist. Also clears a plist nobody loaded. */
@@ -313,7 +339,9 @@ export function apagar(id, deps) {
   if (!a) return refuse("agente-desconocido");
   const d = dependencies(deps);
   if (loaded(a, d).estado === "desconocido") return refuse("launchd-no-responde");
-  if (!unload(a, d)) return refuse("no-se-descargo");
+  const u = unload(a, d);
+  if (u === "incierto") return refuse("estado-incierto");
+  if (u === "sigue") return refuse("no-se-descargo");
   const archivo = fileOf(a, d);
   rmSync(archivo, { force: true });
   return isFile(archivo) ? refuse("no-se-descargo") : { ok: true };
