@@ -12,7 +12,7 @@ or from copies already made.
 
 ## Before you write code
 
-- **Does it fit?** `STRATEGY.md` states the project's vision and the lines a change must align with or resist; it is
+- **Does it fit?** [`STRATEGY.md`](STRATEGY.md#vision) states the project's vision and the lines a change must align with or resist; it is
   the public test for accepting or declining a contribution.
 - **A small change** (a typo, a one-line fix, a missing test) can go straight into a pull request.
 - **A big change** (a new screen, another bank, another statement format, touching the ledger model or the

@@ -2,7 +2,7 @@
 
 ## Vision
 
-<!-- vision: author-approved 2026-12-05 -->
+<!-- vision: derived from the maintainer's private vision of 2026-12-05; this public text is approved when it is merged -->
 
 finco exists so that a household knows, with proof and without handing over its data, where its money is, what is due, and what is best to do first.
 It turns a household's bank statements, documents and answers into a verified ledger, a plan, and proposals that show where they come from.
@@ -20,8 +20,7 @@ Toward an outside model there is exactly one exit: the advisor's envelope, with 
 Enlarging that envelope requires showing that the extra aggregate is needed for the answer.
 When a model running on the household's own computer answers as well, measured on an invented household, the advisor stops sending outside what that model can handle.
 Notifications from the system carry no figures, merchants or dates, and their content is read only inside the household's private network.
-The ledger and documents are stored encrypted and opened with the device's own biometric unlock; the key lives in each device's key store, never in a file.
-Anything that runs on its own stays closed after a restart until a person unlocks it.
+The aim is for the ledger and documents to be stored encrypted and opened with the device's own biometric unlock, with the key in each device's key store and never in a file, and for anything that runs on its own to stay closed after a restart until a person unlocks it. This is a target, not a guarantee finco enforces today: the ledger is currently opened without a biometric unlock, and the encrypted backup is an optional, separate protection of a copy.
 Opening another exit, or touching network access, permissions or a credential, is decided by a person, never by an agent.
 Tests and CI run on invented households; an agent never opens the ledger, the data folder or a real statement on its own.
 
@@ -50,7 +49,7 @@ Until the people set a goal's figure, the meter uses a provisional one, marked a
 The system also writes unprompted: a weekly summary, an unusual charge, a subscription whose price went up.
 At year end it builds a complete package for the accountant on the household's computer; the people hand it over, the system never sends it, and whoever builds that feature tests it on an invented household.
 Any act that moves money, signs, contracts, cancels or cannot be undone belongs to people; the system does not pay, invest or enter online banking.
-What can be undone and is recorded may be done by the system alone: a category rule confirmed many times without correction applies by itself, stays in the history and can be withdrawn.
+The system acts alone only in the closed list of acts the project has expressly authorized: loading a statement that reconciles exactly, and a category rule confirmed many times without correction, which applies by itself, stays in the history and can be withdrawn. Being reversible and recorded does not by itself add an act to that list; widening it needs the maintainer's approval.
 Every other change is shown first and applied with a confirmation that expires if the ledger changed in the meantime; deleting rows asks for a second yes.
 
 ### The people of the household
@@ -69,7 +68,7 @@ The record is chained, so a later deletion or edit is noticeable; rolling back i
 ### Local, and only approved versions
 
 The app runs on the administrator's computer and can be reached only inside the household's private network.
-No outside service stores or processes the data: there is no cloud, public link or public API, and a PDF travels only inside the private network.
+No outside service stores or processes the ledger or the documents: there is no cloud, public link or public API, and a PDF travels only inside the private network. The only exception is the optional advisor, which sends the question and the totals it consults, as described above.
 A second always-on device in the household may serve the same approved version with a copy of the ledger; only the administrator's computer writes.
 The household's devices run only named versions whose notes were approved, installed and rolled back with a restore point.
 Old code does not write over a newer ledger, and the shape of the ledger is not silently moved back to an earlier one.
@@ -77,7 +76,7 @@ Old code does not write over a newer ledger, and the shape of the ledger is not 
 ### The vision, the pull request and the receipt are the contract
 
 This vision decides what gets built; within it, the maintainers decide how, and the pull request says what was chosen and why.
-Before code, the administrator approves separately only what is costly to get wrong: a new or changed judge, a data exit or a privacy rule, a change to the shape of the ledger, or anything that cannot be undone.
+Before code, the maintainer approves separately only what is costly to get wrong: a new or changed judge, a data exit or a privacy rule, a change to the shape of the ledger, or anything that cannot be undone.
 Specs describe how the system behaves and are updated in the same pull request that changes that behavior; they are no longer a prior permission.
 Each decision is recorded in `decisions.md` in the pull request that applies it, one entry per decision, without rewriting earlier ones.
 A change to a contract, to the data or to a judge leaves a receipt with the proof that was actually run; an adjustment that does not change behavior needs only its commit and green CI.
@@ -89,9 +88,9 @@ finco is not a bank aggregator, a cloud service, or an executor of payments or i
 Another household can run the same code on its own devices; its data stays with it, and the code assumes no household's data.
 Real data, documents and PDF crops stay in the household; what is published is code, specs, receipts and invented households.
 
-## Aligning and resisting
+### Aligning and resisting
 
-A change aligns when it fits this vision or a recorded decision, uses an existing judge, says what it does not know, keeps data in the household, is tested on an invented household, and either removes typing work or brings a household closer to its goals by showing its arithmetic.
+A change aligns when it fits this vision or a recorded decision and keeps data in the household. Beyond that, apply the conditions that fit its kind: a code change uses an existing judge (or a new one the maintainer approved first), says what it does not know, and is tested on an invented household; a feature either removes typing work or brings a household closer to its goals by showing its arithmetic. A small fix, such as a typo, needs only to fit the vision.
 
 A change must be resisted when it:
 
@@ -100,7 +99,7 @@ A change must be resisted when it:
 - loosens a judge without saying so;
 - presents a model's query as a verdict;
 - performs an act that moves money or cannot be undone;
-- hands an agent what belongs to the administrator;
+- hands an agent what belongs to the household's administrator;
 - reaches a device without an approved version;
-- builds what this vision does not name;
-- changes a judge, a data exit, the shape of the ledger or anything irreversible without the administrator's prior approval.
+- builds what neither this vision nor a recorded decision names;
+- changes a judge, a data exit, the shape of the ledger or anything irreversible without the maintainer's prior approval.
