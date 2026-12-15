@@ -9,10 +9,11 @@
 // ensucia la raíz real del capitán. `FC_CANDADOS_RAIZ` es la costura explícita (misma
 // convención que `FC_REGISTRO_ESCRITURA`): un archivo de prueba que necesita exclusión
 // ENTRE procesos (padre y CLI hijo) la fija a un temporal propio y sus hijos la heredan.
-import { mkdirSync, readFileSync, readdirSync, writeFileSync, unlinkSync, rmdirSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, unlinkSync, rmdirSync, realpathSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
-import { dirname, basename, resolve, join } from "node:path";
+import { dirname, basename, resolve, join, relative } from "node:path";
+import { esRetenido } from "./hogar-retenido.mjs";
 
 function canonica(ruta) {
   try { return realpathSync(ruta); }
@@ -46,8 +47,28 @@ function heredados() {
   catch { return []; }
 }
 
-/** Sin espera: o toma TODOS los recursos o libera los tomados y rechaza. */
-export function tomarCandados(rutas, autor, permisos = heredados()) {
+/**
+ * Un escritor que resolvió la ruta de un archivo del hogar ANTES de que éste migrara a una sola unidad (`hogar-actual`
+ * junto a `data/`) escribiría de nuevo en las carpetas viejas, donde nadie lo lee. Se juzga con el candado ya tomado,
+ * así la migración no puede cambiar el diseño entre el juicio y la escritura. Lo que se queda con la instalación
+ * (`esRetenido`) sigue en su sitio.
+ */
+function hogarYaMigrado(ruta) {
+  const abs = canonica(ruta);
+  for (let d = dirname(abs); dirname(d) !== d; d = dirname(d)) {
+    if (!["data", "config", "output"].includes(basename(d))) continue;
+    const raiz = dirname(d);
+    if (!existsSync(join(raiz, "hogar-actual"))) continue;
+    if (!esRetenido(relative(raiz, abs).split(/[\\/]/).join("/"))) return true;
+  }
+  return false;
+}
+
+/**
+ * Sin espera: o toma TODOS los recursos o libera los tomados y rechaza. `sinVerificarHogar` es de la migración, que
+ * toma los candados de las rutas viejas justamente para moverlas.
+ */
+export function tomarCandados(rutas, autor, permisos = heredados(), { sinVerificarHogar = false } = {}) {
   const claves = [...new Set(rutas.filter(Boolean).map(claveDeRecurso))].sort();
   const propios = [];
   const usados = [];
@@ -80,6 +101,10 @@ export function tomarCandados(rutas, autor, permisos = heredados()) {
       catch (e) { rmdirSync(rutaDe(clave)); throw e; }
       propios.push(d);
       usados.push(d);
+    }
+    if (!sinVerificarHogar) {
+      const migrada = rutas.filter(Boolean).find(hogarYaMigrado);
+      if (migrada) throw Object.assign(new Error("hogar-migrado"), { codigo: "hogar-migrado" });
     }
     return { claves, permisos: usados, liberar };
   } catch (e) { liberar(); throw e; }

@@ -271,7 +271,7 @@ for (const res of resultados.filter((x) => x.ok)) {
   // carpeta destino (rel). Cierra el bucle que hoy manda correr `ingesta-pdf <archivo>` a secas,
   // que caía en `generico` (sin aserción). `rel` es la etiqueta del artefacto; su primer segmento
   // decide el perfil. Sin perfil por omisión, nunca.
-  const cmd = comandoIngesta({ ruta: join("data/estados_cuenta", rel, nombre), institucion: rel, periodo: periodoDesdeNombre(nombre) });
+  const cmd = comandoIngesta({ ruta: join(rutaHogar("data/estados_cuenta"), rel, nombre), institucion: rel, periodo: periodoDesdeNombre(nombre) });
   if (args.dryRun) {
     console.log(`  [dry-run] ${res.archivo}\n              →  ${rel}/${renombrado}${via}\n              ingesta: ${cmd}`);
   } else {

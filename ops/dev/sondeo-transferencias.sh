@@ -34,7 +34,7 @@ set -eu
 
 # FC_RAIZ — existe para los TESTS, que corren este guion entero contra un árbol SINTÉTICO.
 # Vacío = el repo, que es lo que pasa siempre que el capitán lo corre.
-RAIZ="${FC_RAIZ:-.}/data/estados_cuenta"
+RAIZ="$(FC_HOGAR_RAIZ="${FC_RAIZ:-}" node scripts/hogar-unidad.mjs ruta data/estados_cuenta)"
 [ -f scripts/sondeo-transferencias.mjs ] || { echo "corre esto desde la raíz del repo" >&2; exit 2; }
 
 case "${1:-}" in

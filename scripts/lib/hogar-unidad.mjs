@@ -10,33 +10,29 @@
 // restore points, the installed-version record and the write-invocation log (`esRetenido`). They stay in
 // `<raiz>/data/…`, so a revoked phone stays revoked whatever household is current and no copy of them can go stale.
 //
-// Migrating a legacy install is journaled and resumable: `hogar-migracion.json` exists from before the first move
-// until after the pointer is written, and every move is a rename of one entry, so the install is at every instant
-// either legacy, or interrupted with a journal that `raizHogar` finishes before anything reads it. It never
-// copies, so the ledger keeps its inode (a writer holding it open keeps writing into the migrated household).
-import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeSync } from "node:fs";
+// Migrating a legacy install is journaled and resumable: `hogar-migracion.json` lists every entry to move and exists
+// from before the first move until after the pointer is written. Every move is a rename of one entry, so the install
+// is at every instant either legacy or interrupted with a journal. Readers never finish a migration: they refuse while
+// a journal exists, and the launchers recover first (`recuperarHogar`) before anything creates a folder. It never
+// copies, so the ledger keeps its inode.
+import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { dirname, join, resolve, sep } from "node:path";
-import { liberarAlSalir, tomarCandados } from "./candado-escritura.mjs";
+import { claveDeRecurso, inventarioDeCandados, liberarAlSalir, retirarCandadoHuerfano, tomarCandados } from "./candado-escritura.mjs";
 import { ARCHIVOS_RESTAURABLES } from "./archivos-restaurables.mjs";
+import { esRetenido } from "./hogar-retenido.mjs";
 
+export { esRetenido };
 export const CARPETAS_DEL_HOGAR = Object.freeze(["data", "config", "output"]);
 export const ARCHIVO_PUNTERO = "hogar-actual";
 export const DIARIO_DE_MIGRACION = "hogar-migracion.json";
 export const DIR_GENERACIONES = "hogares";
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-// Top-level names of `data/` that stay with the installation.
-const RETENIDOS = new Set(["hogar", "tablero", "asesor", "restauracion", "version-instalada.json", "version-oferta.json"]);
-const HISTORIA = /^invocaciones-escritura[^/]*\.log$/;
+const ENTRADA = /^(data|config|output)\/[^/]+$/;
+const ACTO = "hogar.migrar";
 
 export const falloHogar = (codigo, texto) => Object.assign(new Error(texto), { codigo });
-
-/** Does this household path (`data/…`, with `/`) stay in place on this installation? Pure. */
-export function esRetenido(rel) {
-  const [carpeta, entrada] = rel.split("/").filter((p) => p && p !== ".");
-  return carpeta === "data" && entrada !== undefined && (RETENIDOS.has(entrada) || HISTORIA.test(entrada));
-}
 
 const tipo = (ruta) => { try { return lstatSync(ruta); } catch (e) { if (e.code === "ENOENT") return null; throw e; } };
 
@@ -45,11 +41,19 @@ function leerJson(ruta, codigo) {
   catch { throw falloHogar(codigo, "No se puede leer el registro del hogar: no se cambió nada."); }
 }
 
+/** Makes a rename or a create inside `dir` survive a power cut: the file's own fsync does not order its directory entry. */
+function fsyncDir(dir) {
+  const fd = openSync(dir, "r");
+  try { fsyncSync(fd); } finally { closeSync(fd); }
+}
+
+// The temporary is exclusive (`wx`): a link planted at a predictable name is refused, never followed.
 function escribirAtomico(destino, texto) {
-  const tmp = `${destino}.tmp-${process.pid}`;
-  const fd = openSync(tmp, "w", 0o600);
+  const tmp = `${destino}.tmp-${randomUUID()}`;
+  const fd = openSync(tmp, "wx", 0o600);
   try { writeSync(fd, texto); fsyncSync(fd); } finally { closeSync(fd); }
   renameSync(tmp, destino);
+  fsyncDir(dirname(destino));
 }
 
 /** The id the pointer names, or null when there is no pointer. A pointer that is not a plain id is refused, never followed. */
@@ -65,20 +69,33 @@ export function leerPuntero(raiz) {
 
 export const dirDeGeneracion = (raiz, id) => join(raiz, DIR_GENERACIONES, id);
 
+/** A folder on the way to the household must be a real folder inside `raiz`: a link there would send the move elsewhere. */
+function exigirCarpetaReal(dir, raiz) {
+  const t = tipo(dir);
+  if (!t) return false;
+  if (t.isSymbolicLink() || !t.isDirectory() || !realpathSync(dir).startsWith(realpathSync(raiz) + sep)) {
+    throw falloHogar("hogar-no-migrable", "Una carpeta del hogar es un enlace o está fuera de la instalación: no migro el hogar.");
+  }
+  return true;
+}
+
 /**
- * Where this install's household lives: `raiz` itself when legacy, its generation when unit. An interrupted
- * migration is finished first, so a reader never sees a household half in one layout and half in the other; a pointer
- * to a generation that is missing or incomplete is refused instead of falling back to the legacy folders.
+ * Where this install's household lives: `raiz` itself when legacy, its generation when unit. A reader never finishes a
+ * migration (that would write to disk just by importing a module): while a journal exists it refuses, and the
+ * launchers run `recuperarHogar` first. A pointer to a generation that is missing or incomplete is refused instead
+ * of falling back to the legacy folders.
  */
 export function raizHogar(raiz = process.cwd()) {
   raiz = resolve(raiz);
-  if (tipo(join(raiz, DIARIO_DE_MIGRACION))) migrarHogar(raiz);
+  if (tipo(join(raiz, DIARIO_DE_MIGRACION))) throw falloHogar("hogar-migracion-pendiente", "Una migración del hogar quedó a medias: ábrela con sh ops/hogar-unidad.sh recuperar.");
   const id = leerPuntero(raiz);
   if (id === null) return raiz;
   const dir = dirDeGeneracion(raiz, id);
+  exigirCarpetaReal(join(raiz, DIR_GENERACIONES), raiz);
+  if (!exigirCarpetaReal(dir, raiz)) throw falloHogar("hogar-incompleto", "El hogar actual no está completo: no abro otro en su lugar.");
   for (const c of CARPETAS_DEL_HOGAR) {
     const t = tipo(join(dir, c));
-    if (!t || !t.isDirectory()) throw falloHogar("hogar-incompleto", "El hogar actual no está completo: no abro otro en su lugar.");
+    if (!t || !t.isDirectory() || t.isSymbolicLink()) throw falloHogar("hogar-incompleto", "El hogar actual no está completo: no abro otro en su lugar.");
   }
   return dir;
 }
@@ -107,10 +124,42 @@ export function dirRetenida(dirDatos) {
   return d;
 }
 
+/**
+ * Where a path inside a generation was before the household became one unit (`<raiz>/data/…`), or the path itself.
+ * Pure. The write log names resources by their path, so the author of a change made before the migration is found
+ * by this name.
+ */
+export function rutaAnterior(ruta) {
+  const partes = resolve(ruta).split(sep);
+  const i = partes.findLastIndex((p, k) => p === DIR_GENERACIONES && ID.test(partes[k + 1] ?? "") && CARPETAS_DEL_HOGAR.includes(partes[k + 2] ?? ""));
+  return i < 0 ? ruta : [...partes.slice(0, i), ...partes.slice(i + 2)].join(sep);
+}
+
 /** The write locks a migration needs: the same files an act that writes the household takes. */
 function candadosDelHogar(raiz) {
   const datos = join(raiz, "data");
   return [...ARCHIVOS_RESTAURABLES, "estados_cuenta", "restauracion", "version-instalada.json"].map((f) => join(datos, f));
+}
+
+/**
+ * Takes the household write locks without waiting. A migrator that died (SIGKILL, power cut) leaves its own locks
+ * behind and its journal tells the next one to resume, so locks whose declared owner is a dead process running THIS
+ * act are retired; a lock of any other act, or of a live process, is never touched.
+ */
+function tomarCandadosDelHogar(raiz) {
+  const rutas = candadosDelHogar(raiz);
+  const autor = { quien: "titular", dispositivo: "mac", via: "terminal", acto: ACTO, entidad: "modelo" };
+  const intentar = () => tomarCandados(rutas, autor, undefined, { sinVerificarHogar: true });
+  try { return intentar(); } catch (e) {
+    if (e.codigo !== "escritura-en-curso") throw e;
+    const claves = new Set(rutas.map(claveDeRecurso));
+    const propios = inventarioDeCandados().filter((c) => claves.has(c.clave) && c.estado === "huerfano" && c.dueno?.autor?.acto === ACTO);
+    if (!propios.length) throw falloHogar("hogar-escritura-en-curso", "Otro proceso está escribiendo en el hogar: espera a que termine y repite.");
+    for (const c of propios) retirarCandadoHuerfano(c.clave);
+    try { return intentar(); } catch (e2) {
+      throw e2.codigo === "escritura-en-curso" ? falloHogar("hogar-escritura-en-curso", "Otro proceso está escribiendo en el hogar: espera a que termine y repite.") : e2;
+    }
+  }
 }
 
 function entradasPorMover(raiz) {
@@ -124,52 +173,86 @@ function entradasPorMover(raiz) {
   return lista;
 }
 
+function leerDiario(ruta) {
+  const d = leerJson(ruta, "hogar-diario-ilegible");
+  const valido = d !== null && typeof d === "object" && d.formato === 1 && ID.test(d.id ?? "") && Array.isArray(d.entradas)
+    && d.entradas.every((e) => typeof e === "string" && ENTRADA.test(e) && !esRetenido(e) && !e.split("/").includes(".."));
+  if (!valido) throw falloHogar("hogar-diario-invalido", "El registro de la migración no tiene el formato esperado: no se cambió nada.");
+  return d;
+}
+
+/**
+ * Checks, before anything moves, that every entry of the inventory is in exactly one place and can be renamed: not
+ * a link (a relative link would point elsewhere once moved), not on another volume (a rename would fail halfway),
+ * and not present in both the old folders and the generation (that would mix two households).
+ */
+function juzgarInventario(raiz, unidad, entradas) {
+  const dev = lstatSync(raiz).dev;
+  const porMover = [];
+  for (const rel of entradas) {
+    const origen = tipo(join(raiz, rel));
+    const destino = tipo(join(unidad, rel));
+    if (origen && destino) throw falloHogar("hogar-mezclado", "Una entrada existe en el hogar anterior y en el nuevo: no los mezclo.");
+    if (!origen && !destino) throw falloHogar("hogar-incompleto", "Falta una entrada del hogar que la migración tenía que mover: no sigo.");
+    if (!origen) continue;
+    if (origen.isSymbolicLink()) throw falloHogar("hogar-no-migrable", "Hay un enlace dentro del hogar: no migro lo que puede apuntar fuera.");
+    if (origen.dev !== dev) throw falloHogar("hogar-otro-volumen", "El hogar no se puede mover dentro de su volumen.");
+    porMover.push(rel);
+  }
+  return porMover;
+}
+
 /**
  * Moves a legacy install into one generation, or finishes an interrupted move. Returns whether this call changed the
- * layout. Refuses (and leaves the install as it was) when another process holds a write lock, when a folder is a link,
- * or when an entry exists both in the legacy folder and the generation, which would mix two households.
+ * layout. The locks come FIRST and the layout is read under them, so two migrators never both see "no pointer"; it
+ * refuses (and leaves the install as it was) when another process holds a write lock, when a folder is a link or on
+ * another volume, or when an entry exists both in the legacy folder and the generation.
  * `alMover(rel)` is called after each entry moves; it exists so a test can interrupt the migration at a chosen point.
  */
 export function migrarHogar(raiz, { alMover } = {}) {
   raiz = resolve(raiz);
   const rutaDiario = join(raiz, DIARIO_DE_MIGRACION);
-  const diario = tipo(rutaDiario) ? leerJson(rutaDiario, "hogar-diario-ilegible") : null;
-  const puntero = leerPuntero(raiz);
+  if (leerPuntero(raiz) !== null && !tipo(rutaDiario)) return false;
+  if (!tipo(rutaDiario) && !CARPETAS_DEL_HOGAR.some((c) => tipo(join(raiz, c)))) return false;
 
-  if (puntero !== null && diario === null) return false;
-  if (diario !== null && (!ID.test(diario.id ?? "") || (puntero !== null && puntero !== diario.id))) {
-    throw falloHogar("hogar-diario-invalido", "El registro de la migración no coincide con el hogar actual: no se cambió nada.");
-  }
-  if (diario === null && !CARPETAS_DEL_HOGAR.some((c) => tipo(join(raiz, c)))) return false;
-
-  let candado;
-  try { candado = tomarCandados(candadosDelHogar(raiz), { quien: "titular", dispositivo: "mac", via: "terminal", acto: "hogar.migrar", entidad: "modelo" }); }
-  catch (e) { throw e.codigo === "escritura-en-curso" ? falloHogar("hogar-escritura-en-curso", "Otro proceso está escribiendo en el hogar: espera a que termine y repite.") : e; }
+  const candado = tomarCandadosDelHogar(raiz);
   const desarmar = liberarAlSalir(candado);
   try {
+    const diario = tipo(rutaDiario) ? leerDiario(rutaDiario) : null;
+    const puntero = leerPuntero(raiz);
+    if (diario === null && puntero !== null) return false;
+    if (diario !== null && puntero !== null && puntero !== diario.id) throw falloHogar("hogar-diario-invalido", "El registro de la migración no coincide con el hogar actual: no se cambió nada.");
+    if (diario === null && !CARPETAS_DEL_HOGAR.some((c) => tipo(join(raiz, c)))) return false;
+
     const id = diario?.id ?? randomUUID();
     const unidad = dirDeGeneracion(raiz, id);
-    if (puntero === null) {
-      const pendientes = entradasPorMover(raiz);
-      if (diario === null) {
-        escribirAtomico(rutaDiario, JSON.stringify({ formato: 1, id }) + "\n");
-        mkdirSync(join(raiz, DIR_GENERACIONES), { recursive: true, mode: 0o700 });
-      }
-      for (const c of CARPETAS_DEL_HOGAR) mkdirSync(join(unidad, c), { recursive: true, mode: tipo(join(raiz, c))?.mode & 0o777 || 0o700 });
-      for (const rel of pendientes) {
-        const destino = join(unidad, rel);
-        if (tipo(destino)) throw falloHogar("hogar-mezclado", "Una entrada existe en el hogar anterior y en el nuevo: no los mezclo.");
-        try { renameSync(join(raiz, rel), destino); }
-        catch (e) { throw e.code === "EXDEV" ? falloHogar("hogar-otro-volumen", "El hogar no se puede mover dentro de su volumen.") : e; }
-        alMover?.(rel);
-      }
-      escribirAtomico(join(raiz, ARCHIVO_PUNTERO), id + "\n");
+    const entradas = diario?.entradas ?? entradasPorMover(raiz);
+    exigirCarpetaReal(join(raiz, DIR_GENERACIONES), raiz);
+    exigirCarpetaReal(unidad, raiz);
+    for (const c of CARPETAS_DEL_HOGAR) { exigirCarpetaReal(join(raiz, c), raiz); exigirCarpetaReal(join(unidad, c), raiz); }
+    const porMover = juzgarInventario(raiz, unidad, entradas);
+    if (puntero !== null && porMover.length) throw falloHogar("hogar-mezclado", "El hogar actual y el anterior comparten entradas: no los mezclo.");
+
+    if (diario === null) {
+      escribirAtomico(rutaDiario, JSON.stringify({ formato: 1, id, entradas }) + "\n");
+      mkdirSync(join(raiz, DIR_GENERACIONES), { recursive: true, mode: 0o700 });
     }
+    for (const c of CARPETAS_DEL_HOGAR) mkdirSync(join(unidad, c), { recursive: true, mode: tipo(join(raiz, c))?.mode & 0o777 || 0o700 });
+    fsyncDir(raiz); fsyncDir(join(raiz, DIR_GENERACIONES)); fsyncDir(unidad);
+    for (const rel of porMover) {
+      renameSync(join(raiz, rel), join(unidad, rel));
+      alMover?.(rel);
+    }
+    for (const c of CARPETAS_DEL_HOGAR) { fsyncDir(join(unidad, c)); if (tipo(join(raiz, c))) fsyncDir(join(raiz, c)); }
+    if (puntero === null) escribirAtomico(join(raiz, ARCHIVO_PUNTERO), id + "\n");
     for (const c of ["config", "output"]) { try { rmdirSync(join(raiz, c)); } catch (e) { if (e.code !== "ENOENT" && e.code !== "ENOTEMPTY") throw e; } }
-    if (tipo(rutaDiario)) unlinkSync(rutaDiario);
+    unlinkSync(rutaDiario);
+    fsyncDir(raiz);
     return true;
-  } finally { desarmar(); candado.liberar?.(); }
+  } finally { desarmar(); candado.liberar(); }
 }
 
-/** Is there a household at all (legacy folders or a pointer)? Used by launchers before they start anything. */
-export const hayHogar = (raiz) => existsSync(join(resolve(raiz), ARCHIVO_PUNTERO)) || CARPETAS_DEL_HOGAR.some((c) => existsSync(join(resolve(raiz), c)));
+/** Finishes an interrupted migration, if there is one. The launchers call it before anything creates a folder. */
+export function recuperarHogar(raiz) {
+  return tipo(join(resolve(raiz), DIARIO_DE_MIGRACION)) ? migrarHogar(raiz) : false;
+}

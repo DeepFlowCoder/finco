@@ -30,7 +30,7 @@ const hoy = a.hoy ?? hoyLocal();
 let cfo = false;
 if (esLunes(hoy)) {
   try {
-    const est = semana.ver({ db: a.db ?? rutaHogar('data/base_datos/ledger.sqlite'), taxonomia: join(RAIZ, 'taxonomy.json'), local: RUTA_LOCAL, store: 'data/reclasificaciones.json',
+    const est = semana.ver({ db: a.db ?? rutaHogar('data/base_datos/ledger.sqlite'), taxonomia: join(RAIZ, 'taxonomy.json'), local: RUTA_LOCAL, store: rutaHogar('data/reclasificaciones.json'),
       etiquetas: RUTA_ETIQUETAS, recurrentes: RUTA_RECURRENTES, raiz: RAIZ }, { hoy, raiz: RAIZ });
     cfo = est.ok && abiertos(est.asuntos).length > 0;
   } catch { /* Ningún error del libro puede llegar a la notificación ni al log. */ }

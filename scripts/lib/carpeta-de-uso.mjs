@@ -4,7 +4,7 @@
 // el registro de versión, y únicamente en la copia ya cotejada.
 // La fuente de versiones de la carpeta de uso es la de trabajo, por ruta local: sin red.
 import { execFileSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { leerEstadoVersion } from "./instalar-version.mjs";
 import { medirAdelanto } from "./version-adelanto.mjs";
@@ -13,7 +13,7 @@ import { autorDeEscritura } from "./escritura-real.mjs";
 import { ARCHIVOS_RESTAURABLES } from "./restauracion-disco.mjs";
 import { conciliarRegistro, leerPaquete } from "./actualizar-paquete.mjs";
 import { compararVersiones } from "./version.mjs";
-import { ARCHIVO_PUNTERO, DIARIO_DE_MIGRACION } from "./hogar-unidad.mjs";
+import { ARCHIVO_PUNTERO, DIARIO_DE_MIGRACION, dirDeGeneracion, leerPuntero, raizHogar } from "./hogar-unidad.mjs";
 
 // Lo que `.gitignore` guarda del hogar: datos crudos, auditoría y respaldos. node_modules, logs y
 // los locales de IDE no son del hogar y se regeneran.
@@ -144,16 +144,24 @@ export function mudarDatos(raiz, destino) {
   const ocupados = nombres.filter((n) => existsSync(join(destino, n)));
   if (ocupados.length) throw falloCarpeta("carpeta-con-datos", `La carpeta de uso ya tiene ${ocupados.join(", ")}: no lo piso.`);
   for (const n of nombres) if (lstatSync(join(raiz, n)).isSymbolicLink() || !lstatSync(join(raiz, n)).isDirectory()) throw falloCarpeta("carpeta-dato-inesperado", `${n} no es una carpeta: no lo muevo.`);
-  // A household in the single-unit layout is `hogares/<id>/` plus a pointer file, and this tool copies folders only:
-  // copying part of it would leave a pointer without its generation, so it refuses instead.
-  if (existsSync(join(raiz, ARCHIVO_PUNTERO)) || existsSync(join(raiz, DIARIO_DE_MIGRACION))) throw falloCarpeta("carpeta-hogar-en-unidad", "Este hogar ya está en el formato de una sola unidad y esta herramienta todavía no sabe mudarlo: no se movió nada.");
+  exigirSinMigracionPendiente(raiz);
   exigirAppCerrada(raiz);
   return copiarHogar(raiz, destino, nombres, "carpeta-de-uso.mudar");
 }
 
+// A household caught between two layouts has no single copy that is right: finish the migration first.
+function exigirSinMigracionPendiente(raiz) {
+  if (existsSync(join(raiz, DIARIO_DE_MIGRACION))) throw falloCarpeta("carpeta-migracion-pendiente", "Una migración del hogar quedó a medias: termínala con sh ops/hogar-unidad.sh recuperar antes de mudar.");
+}
+
 /** Los candados de escritura del hogar de cada carpeta dada, sin espera: o los toma todos o se niega. */
 function tomarHogar(raices, acto) {
-  const rutas = raices.flatMap((r) => [...ARCHIVOS_RESTAURABLES, "estados_cuenta", "restauracion", "version-instalada.json"].map((f) => join(r, "data", f)));
+  // The household's files are locked where they live now (its generation, for a unit install); what stays with the
+  // installation, in `<raiz>/data`.
+  const rutas = raices.flatMap((r) => [
+    ...[...ARCHIVOS_RESTAURABLES, "estados_cuenta"].map((f) => join(raizHogar(r), "data", f)),
+    ...["restauracion", "version-instalada.json"].map((f) => join(r, "data", f)),
+  ]);
   let candado;
   try { candado = tomarCandados(rutas, autorDeEscritura({ acto })); }
   catch (e) { throw e.codigo === "escritura-en-curso" ? falloCarpeta("carpeta-escritura-en-curso", "Otro proceso está escribiendo en el hogar: espera a que termine y repite.") : e; }
@@ -177,6 +185,14 @@ function copiarYCotejar(raiz, prep, nombres) {
     total.archivos += a.size;
     for (const v of a.values()) total.bytes += v;
   }
+  if (existsSync(join(raiz, ARCHIVO_PUNTERO))) {
+    // The pointer travels with the generations it names, and only if the copy holds that generation complete.
+    copyFileSync(join(raiz, ARCHIVO_PUNTERO), join(prep, ARCHIVO_PUNTERO));
+    const id = leerPuntero(prep);
+    if (id !== leerPuntero(raiz) || !existsSync(dirDeGeneracion(prep, id)) || readFileSync(join(prep, ARCHIVO_PUNTERO), "utf8") !== readFileSync(join(raiz, ARCHIVO_PUNTERO), "utf8")) {
+      throw falloCarpeta("carpeta-no-coincide", "El puntero del hogar no coincide con su origen: no la uses.");
+    }
+  }
   return total;
 }
 
@@ -191,7 +207,9 @@ function copiarHogar(raiz, destino, nombres, acto) {
   const total = { archivos: 0, bytes: 0 };
   try {
     Object.assign(total, copiarYCotejar(raiz, prep, nombres));
-    for (const n of nombres) {
+    // The pointer goes last: a copy interrupted before it holds generations nobody points at, never a pointer without its household.
+    const publicables = existsSync(join(prep, ARCHIVO_PUNTERO)) ? [...nombres, ARCHIVO_PUNTERO] : nombres;
+    for (const n of publicables) {
       try { renameSync(join(prep, n), join(destino, n)); } catch { throw falloCarpeta("carpeta-con-datos", `${n} se ocupó mientras se copiaba: no lo piso.`); }
       adquiridos.push(n);
     }
@@ -240,6 +258,7 @@ export function aLaApp(origen, { destino, paquete, antesDePublicar = () => {} })
   if (real !== resolve(destino)) throw falloCarpeta("carpeta-enlace", "La carpeta de la app es o cuelga de un enlace simbólico: no se muda a lo que puede apuntar fuera.");
   fueraDe(raiz, real);
   fueraDe(real, raiz);
+  exigirSinMigracionPendiente(raiz);
   const nombres = HOGAR_DE_LA_APP.filter((n) => existsSync(join(raiz, n)));
   if (!nombres.includes("data")) throw falloCarpeta("carpeta-sin-datos", "La carpeta de uso no tiene data/: no hay nada que mudar.");
   for (const n of nombres) if (lstatSync(join(raiz, n)).isSymbolicLink() || !lstatSync(join(raiz, n)).isDirectory()) throw falloCarpeta("carpeta-dato-inesperado", `${n} no es una carpeta: no lo muevo.`);

@@ -97,9 +97,9 @@ PARA RESTAURAR: ya lo hiciste. Estás viendo el contenido montado.
 Arrastra la carpeta que necesites a donde la quieras.
 
 El proyecto va en:  $PROYECTO
-El ledger vivo es:  data/base_datos/ledger.sqlite
+El ledger vivo es:  $LIBROS/ledger.sqlite
 _ledger-snapshot/   copia consistente del ledger al momento del respaldo.
-                    Si el de data/ diera problemas, usa éste.
+                    Si el vivo diera problemas, usa éste.
 TXT
 
 echo "▸ creando la imagen cifrada (AES-256)…"

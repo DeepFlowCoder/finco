@@ -28,6 +28,11 @@ preparar_uso() {
     NUEVO="$USO/.nuevo-$$"
     rm -rf "$NUEVO"
     mkdir "$NUEVO" && cp -R "$RES/codigo/." "$NUEVO/" || { rm -rf "$NUEVO"; echo "no pude copiar el código a $USO" >&2; return 1; }
+    # A household in the single-unit layout (`hogar-actual`) opens only with code that knows it: older code would
+    # find no ledger where it looks and create an empty one.
+    if [ -f "$USO/hogar-actual" ] && [ ! -f "$NUEVO/scripts/lib/hogar-unidad.mjs" ]; then
+      rm -rf "$NUEVO"; echo "este finco.app es anterior al formato del hogar de $USO y no lo abriría: usa uno más nuevo." >&2; return 1
+    fi
     ENVIADO="$(shasum -a 256 "$NUEVO/perfiles.json" | cut -d' ' -f1)"
     HUELLA="$ENVIADO"
     # Lo que la persona le enseñó a perfiles.json se conserva: sólo se reemplaza si sigue siendo el de la versión anterior.
@@ -59,7 +64,15 @@ preparar_uso() {
   fi
 
   # Donde la persona deja sus estados de cuenta; sin la carpeta, «Tu registro» avisa que no pudo leerlos.
-  mkdir -p "$USO/data/estados_cuenta"
+  # An interrupted household migration is finished BEFORE anything creates a folder in data/ (`ruta` recovers first),
+  # and the folder is made where the household lives now: a stray `data/estados_cuenta` beside a moved one would
+  # make the next reopening refuse to mix the two.
+  if [ -f "$USO/scripts/hogar-unidad.mjs" ]; then
+    ESTADOS="$(cd "$USO" && "$RES/bin/node" scripts/hogar-unidad.mjs ruta data/estados_cuenta)" || { echo "no pude abrir el hogar en $USO" >&2; return 1; }
+    mkdir -p "$ESTADOS"
+  else
+    mkdir -p "$USO/data/estados_cuenta"
+  fi
   # El caché de fuentes de poppler va a la carpeta de uso: el paquete no se escribe.
   mkdir -p "$USO/.finco-fuentes"
   sed "s#@CACHE@#$USO/.finco-fuentes/cache#" "$RES/fonts.conf" > "$USO/.finco-fuentes/fonts.conf"

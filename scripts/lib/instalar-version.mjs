@@ -1,6 +1,6 @@
 // Orquestación V3. El proceso y sus imports sobreviven al checkout; las comprobaciones
 // se ejecutan en procesos nuevos, con el código de la versión que se está probando.
-import { readFileSync, renameSync, unlinkSync, readdirSync, realpathSync } from "node:fs";
+import { readFileSync, renameSync, unlinkSync, readdirSync, realpathSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -200,6 +200,10 @@ export async function cambiarVersion(raiz, { version, volver = false, confirmar 
     if (!objetivo) throw falloVersion("version-sin-anterior");
     if (objetivo.commit === origen.commit && original?.fase === "instalada") throw falloVersion("version-ya-instalada");
     if (objetivo.version && tag(raiz, objetivo.version).commit !== objetivo.commit) throw falloVersion("version-tag-movido");
+    // Code that predates the single-unit household would look for the ledger where it no longer is and start an empty one.
+    if (existsSync(join(raiz, "hogar-actual"))) {
+      try { git(raiz, ["cat-file", "-e", `${objetivo.commit}:scripts/lib/hogar-unidad.mjs`]); } catch { throw falloVersion("version-sin-formato-hogar"); }
+    }
     let restaurar = false;
     if (volver) {
       verificarPunto({ raizDatos: datos, id: objetivo.punto });

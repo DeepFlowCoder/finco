@@ -280,6 +280,9 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
       objetivo = { version, commit };
     }
 
+    // Code that predates the single-unit household would look for the ledger where it no longer is and start an empty one.
+    if (existsSync(join(raiz, "hogar-actual")) && !existsSync(join(nuevoApp, "Contents/Resources/codigo/scripts/lib/hogar-unidad.mjs"))) throw falloVersion("version-sin-formato-hogar");
+
     if (!volver) {
       // La referencia de vuelta: el punto de restauración del libro y una copia de ESTE finco.app.
       const puntoRestauracion = await crearPunto({ raizDatos: datos, motivo: "instalar" });

@@ -109,7 +109,7 @@ if (args.retirar) {
   const e = hits[0];
   if (!args.confirmar) {
     console.error(`ingesta: DRY-RUN --retirar — BORRARÍA el estado id=${e.id} (${e.institucion} ${e.periodo}) con ${e.filas} transacción(es), sha ${e.origen_sha256.slice(0, 8)}…`);
-    console.error("  RESPALDA PRIMERO:  cp data/base_datos/ledger.sqlite data/base_datos/ledger.bak.sqlite");
+    console.error(`  RESPALDA PRIMERO:  cp ${dbPath0} ${join(dirname(dbPath0), "ledger.bak.sqlite")}`);
     console.error("  Re-corre con --confirmar para EJECUTAR (DESTRUCTIVO, y posiblemente irrecuperable).");
     process.exit(3);
   }

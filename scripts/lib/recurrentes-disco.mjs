@@ -52,8 +52,8 @@ function leerArchivo(ruta, vacio, normalizar) {
  */
 export function leerRecurrentes({ rutas, hoy, cuerpoDeVariables, quien = "recurrentes" } = {}) {
   const raiz = rutas.raiz ?? null;
-  const rutaEtiquetas = enRaiz(rutas.etiquetas ?? RUTA_ETIQUETAS, raiz);
-  const rutaRecurrentes = enRaiz(rutas.recurrentes ?? RUTA_RECURRENTES, raiz);
+  const rutaEtiquetas = enRaiz(rutas.etiquetas ?? rutaHogar("data/etiquetas.json", raiz ?? undefined), raiz);
+  const rutaRecurrentes = enRaiz(rutas.recurrentes ?? rutaHogar("data/recurrentes.json", raiz ?? undefined), raiz);
   const etiquetas = leerArchivo(rutaEtiquetas, etiquetasVacias, normalizarEtiquetas);
   if (!etiquetas.ok) return { ok: false, motivo: "etiquetas-ilegibles" };
   const decisiones = leerArchivo(rutaRecurrentes, decisionesVacias, (v) => (validarDecisiones(v).ok ? v : null));

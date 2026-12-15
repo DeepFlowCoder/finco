@@ -84,7 +84,7 @@ const e = candidatos[0];
 
 if (!args.confirmar) {
   console.error(`retirar-estado: DRY-RUN — BORRARÍA el estado id=${e.id} (${args.institucion} ${args.periodo}) con ${e.filas} transacción(es), sha ${e.origen_sha256.slice(0, 8)}…`);
-  console.error("  RESPALDA PRIMERO:  cp data/base_datos/ledger.sqlite data/base_datos/ledger.bak.sqlite");
+  console.error(`  RESPALDA PRIMERO:  cp ${dbPath} ${join(dirname(dbPath), "ledger.bak.sqlite")}`);
   console.error('  Re-corre con --confirmar para EJECUTAR (DESTRUCTIVO, e irrecuperable si el documento no está en disco).');
   process.exit(3);
 }

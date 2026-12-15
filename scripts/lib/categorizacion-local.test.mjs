@@ -27,7 +27,7 @@ test("§LOC-1 · una regla bien formada entra; el archivo vacío también", () =
   assert.deepEqual(erroresDeRegla(renta, tax), []);
   assert.ok(validarLocal({ version: VERSION_LOCAL, reglas: [renta] }, tax).ok);
   assert.ok(validarLocal(localVacio(), tax).ok);
-  assert.equal(RUTA_LOCAL, "data/categorizacion-local.json", "el archivo vive bajo data/ (gitignored)");
+  assert.ok(RUTA_LOCAL.endsWith(join("data", "categorizacion-local.json")), "el archivo vive bajo data/ (gitignored)");
 });
 
 test("§LOC-2 · CADA REGLA DICE DÓNDE APLICA: sin lado o sin instituciones se rechaza", () => {

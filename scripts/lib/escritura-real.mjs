@@ -28,7 +28,7 @@ import { fileURLToPath } from "node:url";
 import { tomarCandados, claveDeRecurso } from "./candado-escritura.mjs";
 import { nombreDePersonaEnDisco } from "./nombre-de-persona-disco.mjs";
 import { exigirEsquemaDeRuta, MOTIVO_ESQUEMA, GLOSA_ESQUEMA } from "./guardia-esquema.mjs";
-import { rutaHogar } from "./hogar-unidad.mjs";
+import { rutaAnterior, rutaHogar } from "./hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const RUTA_REGISTRO = process.env.FC_REGISTRO_ESCRITURA
@@ -90,7 +90,8 @@ const recursosModificados = (foto) => foto.filter((r) => firmaDeArchivo(r.ruta) 
 
 /** Los registros antiguos siguen siendo legibles, pero no se inventa su autor. */
 export function ultimoAutor(rutas) {
-  const claves = new Set(rutas.filter(Boolean).map(claveDeRecurso));
+  // A row written before the household became one unit names the old path of the same file.
+  const claves = new Set(rutas.filter(Boolean).flatMap((r) => [claveDeRecurso(r), claveDeRecurso(rutaAnterior(r))]));
   let lineas;
   try { lineas = readFileSync(RUTA_REGISTRO, "utf8").trim().split("\n"); }
   catch { return null; }
@@ -173,7 +174,7 @@ function dbDelCLI() {
 
 function recursosDelCLI(comando) {
   const argv = process.argv.slice(2);
-  const ruta = (bandera, defecto) => { const n = argv.lastIndexOf(`--${bandera}`); return n < 0 ? defecto : argv[n + 1]; };
+  const ruta = (bandera, defecto) => { const n = argv.lastIndexOf(`--${bandera}`); return n < 0 ? rutaHogar(defecto) : argv[n + 1]; };
   const recursos = [ruta("db", "data/base_datos/ledger.sqlite")];
   if (/onboarding|documentos/.test(comando)) recursos.push(ruta("store", "data/onboarding/sesiones.jsonl"));
   if (/reclasificar/.test(comando)) recursos.push(ruta("store", "data/reclasificaciones.json"));

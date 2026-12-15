@@ -9,6 +9,11 @@ desde la raíz del repo (`sh ops/dev/corregir.sh …`); sus secciones siguen aba
 > carpeta vieja queda de respaldo, sin escribirle: un estado cargado ahí entra en un libro que la
 > app ya no lee.
 
+> **Single-unit household.** After `sh ops/hogar-unidad.sh migrar`, `data/`, `config/` and `output/` live under `hogares/<id>/`
+> and the shortcuts below find them there; a path written as `data/…` in this file means the same file in its new place
+> (`sh ops/hogar-unidad.sh ruta data/…` prints it). An interrupted migration is finished with `sh ops/hogar-unidad.sh recuperar`,
+> which the launchers also run before they start.
+
 ## `ops/cargar.sh` — meter al ledger los estados que ya están en tu disco
 
 La invocación real de la ingesta mide 111 caracteres y tu terminal ~56: al pegarla se parte en

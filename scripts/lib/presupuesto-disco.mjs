@@ -28,7 +28,7 @@ import { movimientosDeAnotaciones } from "./gasto-anotado.mjs";
 import { contextoDeAnotaciones } from "./gasto-anotado-disco.mjs";
 import { casadoDisponible, leerCasado, actividadDelCasado } from "./casado-gastos-disco.mjs";
 import { validarTaxonomia } from "./categorizar.mjs";
-import { validarLocal, localVacio, RUTA_LOCAL } from "./categorizacion-local.mjs";
+import { validarLocal, localVacio } from "./categorizacion-local.mjs";
 import { normalizarStore, ponerOverride } from "./reclasificacion.mjs";
 import { composicionPorMes } from "./presupuesto-modelo.mjs";
 import { rutaHogar } from "./hogar-unidad.mjs";
@@ -66,7 +66,10 @@ export function leerTaxonomia({ taxonomyPath = RUTA_TAXONOMIA } = {}) {
  * Los tres archivos de la categorización, leídos y validados.
  * @returns {{ok:true, tax, local, store} | {ok:false, motivo:string, ruta:string, errores?:string[]}}
  */
-export function leerCategorizacion({ raiz = null, taxonomyPath = RUTA_TAXONOMIA, localPath = RUTA_LOCAL, storePath = RUTA_RECLASIFICACIONES } = {}) {
+export function leerCategorizacion({ raiz = null, taxonomyPath = RUTA_TAXONOMIA, localPath = null, storePath = null } = {}) {
+  // A default is resolved once, against the installation being read: a household in another generation is not the process's.
+  localPath ??= rutaHogar("data/categorizacion-local.json", raiz ?? undefined);
+  storePath ??= rutaHogar("data/reclasificaciones.json", raiz ?? undefined);
   const t = leerTaxonomia({ taxonomyPath });
   if (!t.ok) return t;
   const { tax } = t;

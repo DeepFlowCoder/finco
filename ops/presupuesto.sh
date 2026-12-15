@@ -20,8 +20,8 @@ COBERTURA=()
 DATOS_PRESUPUESTO=()
 if [ -n "${FC_RAIZ:-}" ]; then
   COBERTURA=(--raiz "$FC_RAIZ")
-  DATOS_PRESUPUESTO=(--local "$FC_RAIZ/data/categorizacion-local.json"
-    --reclasificaciones "$FC_RAIZ/data/reclasificaciones.json")
+  DATOS_PRESUPUESTO=(--local "$(FC_HOGAR_RAIZ="$FC_RAIZ" node scripts/hogar-unidad.mjs ruta data/categorizacion-local.json)"
+    --reclasificaciones "$(FC_HOGAR_RAIZ="$FC_RAIZ" node scripts/hogar-unidad.mjs ruta data/reclasificaciones.json)")
 fi
 
 preguntar() {

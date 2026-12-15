@@ -2,7 +2,7 @@
 data/
 config/
 output/
-# El hogar en una sola unidad: la generación actual, el puntero que la nombra y el diario de la migración.
+# The single-unit household: its generations, the pointer that names the current one and the migration journal.
 hogares/
 hogar-actual
 hogar-migracion.json
