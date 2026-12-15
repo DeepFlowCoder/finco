@@ -5,12 +5,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { readFileSync, mkdtempSync, rmSync, mkdirSync, existsSync } from "node:fs";
+import { readFileSync, mkdtempSync, rmSync, mkdirSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { request } from "node:http";
 import { guardarPersonas } from "./hogar-disco.mjs";
+import { entornoConLaunchctlDeUtileria } from "../../tests/herramientas/launchctl-de-utileria.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -64,7 +65,8 @@ test("QV · EN VIVO: la Mac pregunta quién eres; la pareja elegida firma `parej
   const db = join(tmp, "data", "ledger.sqlite"), store = join(tmp, "data", "sesiones.jsonl"), entrada = join(tmp, "e", "entrada");
   const registro = join(tmp, "invocaciones.log");
   mkdirSync(join(tmp, "data"), { recursive: true });
-  const env = { FC_REGISTRO_ESCRITURA: registro };
+  // Tu registro reads launchd for «Lo que corre solo»: the receiver gets a stand-in launchctl, never this Mac's.
+  const env = { FC_REGISTRO_ESCRITURA: registro, ...entornoConLaunchctlDeUtileria(tmp) };
   const s = spawnSync(process.execPath, [join(RAIZ, "scripts", "onboarding-mantenimiento.mjs"), "set-prestamo", "--etiqueta", "presta-sint", "--monto", "77777.77", "--db", db, "--store", store], { encoding: "utf8", env: { ...process.env, ...env } });
   assert.equal(s.status, 0, s.stderr);
   const tarjeta = spawnSync(process.execPath, [join(RAIZ, "scripts", "onboarding-mantenimiento.mjs"), "set-tarjeta", "--etiqueta", "Azul sint", "--institucion", "bbva", "--saldo", "-", "--db", db, "--store", store], { encoding: "utf8", input: "100\n", env: { ...process.env, ...env } });
@@ -125,6 +127,14 @@ test("QV · EN VIVO: la Mac pregunta quién eres; la pareja elegida firma `parej
   assert.match(quitar.texto, /rol-sin-permiso/);
   assert.doesNotMatch(quitar.texto, /77777/);
   assert.equal((await post(RUTAS.apagar, {})).codigo, 403, "la pareja no apaga la app");
+  // «Lo que corre solo» is solo-mac: the partner is refused by role before the act, and the stand-in launchd's home gets no plist.
+  for (const ruta of [RUTAS.agentesEncender, RUTAS.agentesApagar]) {
+    const denied = await post(ruta, { agente: "cfo", confirmar: "1", visto: "0".repeat(16) });
+    assert.equal(denied.codigo, 403, ruta);
+    assert.match(denied.texto, /rol-sin-permiso/);
+  }
+  assert.equal(existsSync(join(env.HOME, "Library", "LaunchAgents")) ? readdirSync(join(env.HOME, "Library", "LaunchAgents")).length : 0, 0);
+  assert.doesNotMatch((await pedir(h.puerto, { ruta: RUTAS.registro, cabeceras: { cookie } })).texto, /Lo que corre solo/, "the partner's page draws no switch");
   assert.equal(existsSync(registro) ? readFileSync(registro, "utf8") : "", antes);
 
   // Un acto cotidiano suyo: se guarda a SU nombre, aunque el formulario diga otra cosa, y el registro dice pareja:mac.

@@ -1090,8 +1090,8 @@ function entregarAppLocal(res, metodo, ruta, consulta, cuerpo, archivos, sesion)
   try {
     r = manejarAppLocal({
       metodo, ruta, consulta, cuerpo, archivos,
-      ctx: { rutas: RUTAS_APP_LOCAL, bitacora: args.bitacora, raiz: RAIZ_COBERTURA_APP, adelanto: ADELANTO_APP, apagar: (motivo) => apagar(motivo, 0),
-        ...(persona ? { quien: quienDeLaMac(persona), persona: { persona: persona.persona, nombre: persona.nombre } } : {}) },
+      ctx: { rutas: RUTAS_APP_LOCAL, bitacora: args.bitacora, raiz: RAIZ_COBERTURA_APP, adelanto: ADELANTO_APP, apagar: (motivo) => apagar(motivo, 0), agentes: { via: "app-local" },
+        ...(persona ? { quien: quienDeLaMac(persona), persona: { persona: persona.persona, nombre: persona.nombre, rol: persona.rol } } : {}) },
     });
   } catch (e) {
     return falloDelReceptor(res, e);

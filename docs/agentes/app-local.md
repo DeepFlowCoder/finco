@@ -159,3 +159,16 @@ La lista es CERRADA en `scripts/lib/cfo-actos.mjs` (`ACTOS_DEL_CFO`: cargar, reg
 - `.github/workflows/release.yml` builds the dmgs when a tag is pushed: arm64 is required, x86_64 goes out only when it builds; the asset names are a contract with the reader, which on an Intel Mac skips a version without an x86_64 dmg (`sin-paquete`).
 - Probado de punta a punta con dos dmg reales y una GitHub falsa (recibo 0475).
 
+
+## «Lo que corre solo»: avisos, CFO and junta turn on and off from «Tu registro», and nothing turns on by itself
+One operation serves the app and the terminal: `ops/avisos.sh`, `ops/cfo.sh` and `ops/cfo-junta.sh` run `scripts/agentes.mjs` (`instalar [días] | cambiar | estado | quitar`, and `plist` for the junta only); the app imports the same library (`scripts/lib/agentes-disco.mjs`) and never runs the CLI. The rules below live in that library and are pinned by `agentes-app.test.mjs`, `agentes-terminal.test.mjs` and `nada-se-enciende-solo.test.mjs` (stand-in launchctl under a temporary HOME); read them there, not here.
+- **Nothing turns on by itself.** Only a confirmed POST to `/registro/agentes/{encender,apagar}` (`solo-mac`) or an explicit terminal command changes an agent; installing or importing never does.
+- **State** is `launchctl print` as `canary-cargado.mjs` reads it: exit 0 on, 113 off, anything else ⊘; nothing is written or deleted on a state nobody read.
+- **One read, one token.** The confirmation, the terminal and the act share the `visto` token of a single read (state, origin, destination, days, template or installed bytes); a confirm with another token is asked again, and an action that the new read no longer allows is not offered again.
+- **Three kinds of data stay apart:** what launchd reports (the folder it loaded), what the saved plist says (folder, days, schedule) and what is unknown. A schedule is only «according to its saved file», and only when it is one plain calendar entry.
+- **Turning off** unloads the job and removes the plist the confirmation showed; if the file is not where it was looked for, or launchd and the file disagree, it says only what it did (`soloDescargado`, `persistenciaSinComprobar`), never that nothing will start it again.
+- **One lock per launchd service** (`/gui/<uid>/<label>`, whatever the HOME or `FC_LAUNCHAGENTS`) in the project write lock, shared by every window and the terminal; an orphaned lock is shown and only retired with `sh ops/candados.sh limpiar`.
+- **Node:** the package's own (the bundle whose root `CFBundleIdentifier` is `local.finco.instalable`); the wrappers find it in `~/Applications` and `/Applications` (or `FINCO_APLICACIONES`) so `estado` and `quitar` need no node on the PATH; installing refuses any other node (`agentes-node-ajeno`).
+- **Switch:** only offered when launchd and the saved plist agree on the folder; a replacement that does not load puts the old plist back byte for byte and the page says what was observed.
+- **Registro page:** only a response that draws the block waits for launchd (`v.withAgents`); a write that follows keeps its status and conflict attribution and draws the household part before the lock is released.
+- Not touched: the Claude Desktop advisor and the encrypted backup stay in `ops/`.

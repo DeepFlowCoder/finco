@@ -1,6 +1,7 @@
 import { VERSION_APP, RUTAS, validarEstado, erroresDeSalud } from "../contrato.mjs";
 import { GLOSAS_DE_INSUMOS } from "../insumos.mjs";
 import { GLOSAS_DE_ACCION } from "../../acciones/comun.mjs";
+import { GLOSAS_DE_AGENTES } from "../../agentes-glosas.mjs";
 import { atribucionDelConflicto } from "../../escritura-real.mjs";
 import { horaDe } from "../../acciones/vivienda.mjs";
 import { paginaPortada, paginaApagada, paginaRechazo } from "../pantallas/portada.mjs";
@@ -76,6 +77,7 @@ export const GLOSAS_DEL_DESPACHO = Object.freeze({
   "aparatos-puerta-desconocida": "no pude mirar quién escucha en el puerto de la puerta, así que no la enciendo",
   "aparatos-no-encendio": "la puerta no arrancó; el registro de la puerta dice por qué",
   "aparatos-persona-en-lectura": "esa persona sólo puede mirar: dale permiso de escritura antes de emparejar el atajo",
+  ...GLOSAS_DE_AGENTES,
 });
 
 export const glosa = (motivo) => GLOSAS_DE_ACCION[motivo] ?? GLOSAS_DEL_DESPACHO[motivo] ?? GLOSAS_DE_INSUMOS[motivo] ?? motivo;
@@ -97,10 +99,9 @@ export const codigoDe = (motivo) => CODIGO_DE_NEGATIVA[motivo] ?? 200;
 export const HTML = "text/html; charset=utf-8";
 
 /** Dibuja un estado. Uno que no cumple el contrato NO se dibuja: 500 nombrado, sin datos. `personas` son los nombres que la frontera leyó del libro de la página (el Historial los usa). */
-export function dibujar(estado, codigo = 200, personas = []) {
+export function dibujar(estado, codigo = 200, personas = [], attribution = codigo === 409 ? atribucionDelConflicto() : null) {
   if (codigo === 409) {
-    const atribucion = atribucionDelConflicto();
-    if (atribucion) estado = { ...estado, huecos: estado.huecos.map((h, i) => i === 0 ? { ...h, glosa: `${h.glosa}. ${atribucion}` } : h) };
+    if (attribution) estado = { ...estado, huecos: estado.huecos.map((h, i) => i === 0 ? { ...h, glosa: `${h.glosa}. ${attribution}` } : h) };
   }
   const errores = validarEstado(estado);
   if (errores.length) {

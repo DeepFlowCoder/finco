@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { request } from "node:http";
+import { entornoConLaunchctlDeUtileria } from "../../tests/herramientas/launchctl-de-utileria.mjs";
 
 import { REFERENTE_DE_PORTERO, envolver } from "./pagina-local.mjs";
 import { paginaCodigo, paginaNegada, paginaApagada as apagadaPagos } from "./pagos-app.mjs";
@@ -101,10 +102,10 @@ function pedir(puerto, { metodo = "GET", ruta = "/", cabeceras = {}, cuerpo = nu
 
 const libre = () => 30000 + Math.floor(Math.random() * 20000);
 
-async function encender(args, listo) {
+async function encender(args, listo, env = {}) {
   for (let intento = 0; intento < 5; intento++) {
     const puerto = libre();
-    const hijo = spawn(process.execPath, [RECEPTOR, ...args, "--puerto", String(puerto)], { stdio: ["ignore", "pipe", "pipe"] });
+    const hijo = spawn(process.execPath, [RECEPTOR, ...args, "--puerto", String(puerto)], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...env } });
     let salida = "";
     hijo.stdout.on("data", (t) => { salida += t; });
     hijo.stderr.on("data", (t) => { salida += t; });
@@ -129,7 +130,7 @@ test("§REF-6 · EN VIVO el paso «Confirmar un dato» de Tu registro (recibos 0
     assert.equal(s.status, 0, s.stderr);
     mkdirSync(dirname(entrada), { mode: 0o700 });
     h = await encender(["--app", "--entrada", entrada, "--db", db, "--store", store, "--local", join(tmp, "local.json"),
-      "--reclasificaciones", join(tmp, "recl.json"), "--sesion", join(tmp, "ses.json"), "--estados", join(tmp, "estados")], /ENCENDIDO/);
+      "--reclasificaciones", join(tmp, "recl.json"), "--sesion", join(tmp, "ses.json"), "--estados", join(tmp, "estados")], /ENCENDIDO/, entornoConLaunchctlDeUtileria(tmp));
     for (let i = 0; i < 50 && !existsSync(entrada); i++) await new Promise((ok) => setTimeout(ok, 100));
     const t = readFileSync(entrada, "utf8").trim();
     const e = await pedir(h.puerto, { ruta: `/entrar?t=${t}&ruta=/tablero` });

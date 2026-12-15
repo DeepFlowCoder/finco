@@ -15,7 +15,7 @@ const estadoDeBuscar = (p, de, extra) => base("buscar", { entidad: p.entidad, et
 function aPonerAlDia(ctx, hoy, motivo, de) {
   const l = leerRegistro(ctx, hoy);
   if (l.negativa) return l.negativa;
-  return dibujar(estadoDeRegistro(l.v, { huecos: [hueco(motivo)], vuelta: de ? { de, pendiente: null } : null }), 409);
+  return l.v.drawWithAgents((v) => estadoDeRegistro(v, { huecos: [hueco(motivo)], vuelta: de ? { de, pendiente: null } : null }), 409);
 }
 
 /** Los renglones del estado (o por qué no hay), con los huecos que traiga la vuelta. */
@@ -92,7 +92,7 @@ async function guardarBuscar(_ins, { cuerpo, ctx, hoy, ejecutar }) {
   // Escrito: Poner al día se relee del disco y dice lo que MIDIÓ (el dato cerrado, o por qué sigue).
   const l = leerRegistro(ctx, hoy);
   if (l.negativa) return l.negativa;
-  return dibujar(estadoDeRegistro(l.v, {
+  return l.v.drawWithAgents((v) => estadoDeRegistro(v, {
     acuse: textoDeAcuseBuscar({ ok: true, sigue_abierto: acuse.sigue_abierto === true, etiqueta: pedido.etiqueta, campo: pedido.campo, mes: plan.periodo }),
     vuelta: de ? { de, pendiente: null } : null,
   }));

@@ -1137,6 +1137,13 @@ sh ops/cfo.sh estado
 sh ops/cfo.sh quitar
 ```
 
+The three agents (CFO, meeting and notices) are turned on and off by «Tu registro › Lo que corre solo» and by these
+commands alike: the `ops/` scripts only call `scripts/agentes.mjs`, which uses the same library as the app, so the guards, the
+write lock and the recovery are the same. `cambiar` moves an agent that runs from another folder to this one, unless launchd and
+the saved file name different folders or one of them cannot be read (it is then refused with a generic message; turn the agent
+off and on again from the folder of use); it needs a typed yes even without a terminal. A `FINCO_CARPETA` already set is kept as the folder of use. If a change
+cut by SIGKILL left its lock, `sh ops/candados.sh limpiar` shows it and removes it with your yes.
+
 ## La junta del CFO, sola cada lunes
 
 Lo instala el capitán, aparte del CFO de reglas. Corre los lunes a las ocho (después de la pasada de las siete y
@@ -1171,7 +1178,7 @@ La anticipación predeterminada es tres días. Puedes elegir de uno a catorce:
 sh ops/avisos.sh instalar 7
 ```
 
-Para cambiarla, quita e instala otra vez. La plantilla hornea la ruta de Node y
+To change it, remove and install again, or use `sh ops/avisos.sh cambiar 7` when it runs from another folder (the app and the terminal both ask for confirmation). La plantilla hornea la ruta de Node y
 del checkout (Finder/launchd no heredan tu PATH). Revisa límites de tarjeta,
 préstamo con día y primas, también el vencimiento y el corte de hoy. Una fecha
 sin confirmar o una lectura fallida se anuncia genéricamente. El mensaje sólo

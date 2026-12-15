@@ -5,9 +5,10 @@
 // piden tailscale y un puerto y quedan documentados, no ensayados.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, readFileSync, existsSync, rmSync, chmodSync, readdirSync, realpathSync } from "node:fs";
+import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, readFileSync, existsSync, rmSync, chmodSync, readdirSync, realpathSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
+import { plistReaderStandIn, paqueteDeUtileria } from "../../tests/herramientas/launchctl-de-utileria.mjs";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
@@ -18,13 +19,14 @@ after(() => rmSync(TMP, { recursive: true, force: true }));
 const HOME = join(TMP, "home");
 const ESTADO = join(TMP, "launchd");
 const BIN = join(TMP, "bin");
+const PAQUETE = paqueteDeUtileria(TMP);
 mkdirSync(join(HOME, "Library/LaunchAgents"), { recursive: true });
 mkdirSync(ESTADO); mkdirSync(BIN);
 // launchctl de descarte: «cargado» = existe un archivo con la etiqueta (el nombre del plist) y su contenido.
 writeFileSync(join(BIN, "launchctl"), `#!/bin/sh
 E="${ESTADO}"
 case "$1" in
-  print) [ -f "$E/\${2##*/}" ] ;;
+  print) [ -f "$E/\${2##*/}" ] || exit 113; tr '<>' '\n\n' < "$E/\${2##*/}" ;;
   bootstrap) cp "$3" "$E/$(basename "$3" .plist)" ;;
   bootout) rm -f "$E/\${2##*/}" ;;
   *) exit 1 ;;
@@ -37,13 +39,16 @@ function carpeta(nombre) {
   const d = join(TMP, nombre);
   mkdirSync(join(d, "ops"), { recursive: true });
   mkdirSync(join(d, "scripts"), { recursive: true });
-  for (const f of ["canary.sh", "avisos.sh", "com.finanzas-control.self-audit.plist.plantilla", "com.finanzas-control.avisos.plist.plantilla"]) copyFileSync(join(ROOT, "ops", f), join(d, "ops", f));
+  for (const f of ["canary.sh", "avisos.sh", "agentes-comun.sh", "com.finanzas-control.self-audit.plist.plantilla", "com.finanzas-control.avisos.plist.plantilla"]) copyFileSync(join(ROOT, "ops", f), join(d, "ops", f));
+  // The ops script runs the shared operation of ITS folder: the entry point is copied and the library is the real one.
+  for (const s of ["agentes.mjs"]) copyFileSync(join(ROOT, "scripts", s), join(d, "scripts", s));
+  symlinkSync(join(ROOT, "scripts", "lib"), join(d, "scripts", "lib"));
   for (const f of ["self-audit-cron.sh", "avisos.mjs"]) { writeFileSync(join(d, "scripts", f), "#!/bin/sh\nexit 0\n"); chmodSync(join(d, "scripts", f), 0o755); }
   return d;
 }
 const trabajo = carpeta("trabajo");
 const uso = carpeta("uso");
-const sh = (cwd, ...a) => spawnSync("sh", a, { cwd, encoding: "utf8", env: { ...process.env, HOME, PATH: `${BIN}:${process.env.PATH}` } });
+const sh = (cwd, ...a) => spawnSync("sh", a, { cwd, encoding: "utf8", env: { ...process.env, HOME, PATH: `${PAQUETE}:${BIN}:${process.env.PATH}`, FINCO_APLICACIONES: join(TMP, "sin-aplicaciones"), FINCO_PLUTIL: plistReaderStandIn(TMP) } });
 const cargado = (etiqueta) => existsSync(join(ESTADO, etiqueta));
 const plistInstalado = (etiqueta) => readFileSync(join(HOME, "Library/LaunchAgents", `${etiqueta}.plist`), "utf8");
 const CANARY = "com.finanzas-control.self-audit";
@@ -89,11 +94,11 @@ test("avisos: se quita desde la carpeta de trabajo y se reinstala desde la de us
   // Reinstalar sin quitar se niega (por eso la guía manda quitar primero): el job del árbol anterior sigue.
   assert.equal(sh(uso, "ops/avisos.sh", "instalar", "5").status, 1);
   assert.ok(plistInstalado(AVISOS).includes(trabajo));
-  assert.match(sh(trabajo, "ops/avisos.sh", "estado").stdout, /anticipación: 5 días/, "los días se leen antes de quitar");
+  assert.match(sh(trabajo, "ops/avisos.sh", "estado").stdout, /anticipación \(según el archivo guardado\): 5 días/, "los días se leen antes de quitar");
   assert.equal(sh(trabajo, "ops/avisos.sh", "quitar").status, 0);
   assert.ok(!cargado(AVISOS));
   assert.equal(sh(uso, "ops/avisos.sh", "instalar", "5").status, 0);
-  assert.match(sh(uso, "ops/avisos.sh", "estado").stdout, /anticipación: 5 días/);
+  assert.match(sh(uso, "ops/avisos.sh", "estado").stdout, /anticipación \(según el archivo guardado\): 5 días/);
   assert.ok(plistInstalado(AVISOS).includes(uso) && !plistInstalado(AVISOS).includes(trabajo));
   assert.ok(cargado(AVISOS));
 });

@@ -11,6 +11,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
+import { plistReaderStandIn, paqueteDeUtileria } from "../../../tests/herramientas/launchctl-de-utileria.mjs";
 import { sembrarHogar, HOY } from "../../../tests/fixtures/tablero-hogar/sembrar.mjs";
 import { manejar } from "../app-local/app.mjs";
 import { huellaDeSobre, lineaDeBitacora, MOTIVOS_DE_NEGATIVA, TOPE_MAX_POR_CORRIDA, TOPE_SOBRES_POR_MES } from "./bitacora.mjs";
@@ -61,7 +62,7 @@ function entorno() {
   for (const b of ["claude", "osascript"]) chmodSync(join(bin, b), 0o755);
   const bitacora = join(dir, "asesor");
   const db = join(hogar, "s.sqlite");
-  const env = (extra = {}) => ({ ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, FAKE_LOG: join(dir, "claude.json"), ...extra });
+  const env = (extra = {}) => ({ ...process.env, PATH: `${paqueteDeUtileria(dir)}${delimiter}${bin}${delimiter}${process.env.PATH}`, FAKE_LOG: join(dir, "claude.json"), FINCO_PLUTIL: plistReaderStandIn(dir), ...extra });
   const junta = llamadasDeLaJunta({ mes: HOY.slice(0, 7), abonoMensualCentavos: 100000 });
   const correr = (extra = {}, args = ["correr"]) => spawnSync(process.execPath, [CLI, ...args, "--db", db, "--bitacora", bitacora, "--hoy", HOY], { encoding: "utf8", env: env({ FAKE_LLAMADAS: JSON.stringify(junta), ...extra }) });
   return {
@@ -351,7 +352,7 @@ test("el aviso de la junta es un miembro exacto de la lista cerrada y no lleva c
 function launchd(e) {
   const estado = join(e.dir, "estado"), llamadas = join(e.dir, "llamadas.log"), home = join(e.dir, "home");
   mkdirSync(estado); mkdirSync(join(home, "Library/LaunchAgents"), { recursive: true });
-  writeFileSync(join(e.bin, "launchctl"), `#!/bin/sh\necho "$*" >> "${llamadas}"\ncase "$1" in\n  print) [ -f "${estado}/\${2##*/}" ] ;;\n  bootstrap) cp "$3" "${estado}/$(basename "$3" .plist)" ;;\n  bootout) rm -f "${estado}/\${2##*/}" ;;\n  *) exit 1 ;;\nesac\n`);
+  writeFileSync(join(e.bin, "launchctl"), `#!/bin/sh\necho "$*" >> "${llamadas}"\ncase "$1" in\n  print) [ -f "${estado}/\${2##*/}" ] || exit 113; tr '<>' '\n\n' < "${estado}/\${2##*/}" ;;\n  bootstrap) cp "$3" "${estado}/$(basename "$3" .plist)" ;;\n  bootout) rm -f "${estado}/\${2##*/}" ;;\n  *) exit 1 ;;\nesac\n`);
   writeFileSync(join(e.bin, "plutil"), "#!/bin/sh\nexit 0\n");
   for (const b of ["launchctl", "plutil"]) chmodSync(join(e.bin, b), 0o755);
   const sh = (...a) => spawnSync("sh", [join(RAIZ, "ops/cfo-junta.sh"), ...a], { encoding: "utf8", env: { ...e.env(), HOME: home } });
@@ -391,11 +392,9 @@ test("sin el programa claude en el PATH no se instala el agente: moriría cada l
   try {
     const l = launchd(e);
     // Una carpeta con SÓLO node: donde claude vive junto a node (npm global) no puede colarse al PATH.
-    const soloNode = join(e.dir, "solo-node");
-    mkdirSync(soloNode);
-    symlinkSync(process.execPath, join(soloNode, "node"));
+    const soloNode = paqueteDeUtileria(join(e.dir, "solo-node"));
     for (const b of ["launchctl", "plutil"]) symlinkSync(join(e.bin, b), join(soloNode, b));
-    const sinClaude = spawnSync("sh", [join(RAIZ, "ops/cfo-junta.sh"), "instalar"], { encoding: "utf8", env: { ...process.env, PATH: `${soloNode}:/usr/bin:/bin`, HOME: join(e.dir, "home") } });
+    const sinClaude = spawnSync("sh", [join(RAIZ, "ops/cfo-junta.sh"), "instalar"], { encoding: "utf8", env: { ...process.env, PATH: `${soloNode}:/usr/bin:/bin`, HOME: join(e.dir, "home"), FINCO_PLUTIL: plistReaderStandIn(e.dir) } });
     assert.equal(sinClaude.status, 1);
     assert.match(sinClaude.stderr, /no encuentro el programa claude/);
     assert.equal(existsSync(l.plist), false);

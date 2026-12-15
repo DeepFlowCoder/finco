@@ -21,6 +21,7 @@ import { erroresDePuesta, erroresDeIngreso } from "./contrato-puesta.mjs";
 import { erroresDeLimites } from "./contrato-limites.mjs";
 import { RUTAS_DE_LINEA, erroresDeLinea } from "./contrato-linea.mjs";
 import { RUTAS_APARATOS, HUECOS_APARATOS, erroresDeAparatos } from "./contrato-aparatos.mjs";
+import { RUTAS_AGENTES, HUECOS_AGENTES, erroresDeAgentes } from "./contrato-agentes.mjs";
 
 export const VERSION_APP = 1;
 
@@ -220,7 +221,7 @@ export const RUTAS = Object.freeze({
   // en `releases/`. SÓLO LECTURA, sin cifras (las notas pasan el gate de privacidad al cortarse).
   novedades: "/novedades",
   apagar: "/apagar",
-  ...RUTAS_APARATOS,
+  ...RUTAS_APARATOS, ...RUTAS_AGENTES,
 });
 
 /**
@@ -361,7 +362,7 @@ export const CLASES_DE_HUECO = Object.freeze([
   "propuesta-cambio",
   "tiempo-agotado", "acuse-ilegible", "categorizar-rechazo", "ingesta-rechazo",
   "recorte-fallido", "modo-desconocido", "fila-sin-huella",
-  "revision-cambio", "revision-de-otra-lectura", "revision-documento-no-esta", "revisiones-ilegibles", ...HUECOS_APARATOS,
+  "revision-cambio", "revision-de-otra-lectura", "revision-documento-no-esta", "revisiones-ilegibles", ...HUECOS_APARATOS, ...HUECOS_AGENTES,
   "no-es-multipart", "multipart-ilegible", "lote-muy-grande", "sin-archivos", "nada-que-incorporar",
   "ordenar-rechazo", "nada-que-mover", "plan-ilegible", "nada-que-cargar", "cargar-no-esta", "carga-en-curso", "corte-invalido",
   "modelo-ilegible", "deuda-cambio", "pago-rechazado", "monto-sin-dato", "marca-duplicada", "marca-cambio",
@@ -1779,8 +1780,7 @@ export function validarEstado(estado) {
   if (estado.pagina === "gasto") e.push(...erroresDeGasto(estado));
   if (estado.pagina === "suscripciones") e.push(...erroresDeRecurrentes(estado));
   if (estado.pagina === "presupuesto") e.push(...erroresDePresupuesto(estado));
-  e.push(...erroresDeLimites(estado), ...erroresDeAparatos(estado));
-  e.push(...erroresDeLinea(estado));
+  e.push(...erroresDeLimites(estado), ...erroresDeAparatos(estado), ...erroresDeAgentes(estado), ...erroresDeLinea(estado));
   if (estado.salud !== undefined) e.push(...erroresDeSalud(estado.salud));
   if (estado.pagina === "novedades") e.push(...erroresDeNovedades(estado.novedades));
   if (estado.pagina === "actividad") {

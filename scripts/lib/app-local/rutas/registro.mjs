@@ -7,6 +7,8 @@ import { normalizarEtiqueta } from "../../identidad-entidad.mjs";
 import { dato as actoDato } from "../../acciones/dato.mjs";
 import { baja } from "../../acciones/baja.mjs";
 import { huecos as actoHuecos } from "../../acciones/huecos.mjs";
+import { atribucionDelConflicto } from "../../escritura-real.mjs";
+import { bloqueDeAgentes } from "./agentes-bloque.mjs";
 import { HTML, base, codigoDe, dibujar, glosa, hueco, rechazo, saludDe } from "./comun.mjs";
 
 /**
@@ -34,7 +36,7 @@ function pasoConfirmarUnDato(v, tablero, resultado) {
   return { tablero: lista.filtro.tablero, lista, resultado };
 }
 
-export function estadoDeRegistro(v, { acuse = null, huecos = [], vuelta = null, tablero = "", resultado = null } = {}) {
+export function estadoDeRegistro(v, { acuse = null, huecos = [], vuelta = null, tablero = "", resultado = null, confirmarAgente = null } = {}) {
   const fichas = Object.fromEntries(Object.entries(v.fichas).map(([entidad, lista]) => [entidad,
     lista.map((f) => ({ etiqueta: f.etiqueta, conteo: f.conteo, pendientes: f.pendientes, primer_estado: f.primer_estado ?? null, campos: conPide(entidad, f.etiqueta, f.campos, v.pide.pide) }))]));
   // Cada dato pedido lleva su BANDERA (el nombre del dato en la ficha), de la plantilla de su cosa.
@@ -43,7 +45,9 @@ export function estadoDeRegistro(v, { acuse = null, huecos = [], vuelta = null, 
   // I10: abrir un pendiente concreto conserva el expediente de I1 y relee su vigencia.
   if (puesta.foco?.sigue && puesta.n > 0) puesta.siguiente = puesta.foco.sigue;
   const confirmar = pasoConfirmarUnDato(v, typeof tablero === "string" ? tablero : "", resultado);
-  return base("registro", { acuse, huecos, hoy: v.hoy, fichas, pide, resumen: v.resumen, retiradas: v.retiradas, participantes: v.participantes, puesta, salud: v.salud, ...(confirmar ? { confirmar } : {}) });
+  // «Lo que corre solo» goes with every page of Tu registro, so saving a ficha or a dato never makes it vanish.
+  const agentes = v.agentes;
+  return base("registro", { acuse, huecos, hoy: v.hoy, fichas, pide, resumen: v.resumen, retiradas: v.retiradas, participantes: v.participantes, puesta, salud: v.salud, ...(confirmar ? { confirmar } : {}), ...(agentes ? { agentes: { ...agentes, confirmar: confirmarAgente } } : {}) });
 }
 
 /**
@@ -72,6 +76,28 @@ export function leerRegistro(ctx, hoy, { conBaja = false } = {}) {
   // FIC-101: «Campos verificados» (antes en Salud) va junto al resumen de confianza; misma razón: sólo si se dibuja.
   let camposVerificados;
   Object.defineProperty(v, "salud", { get: () => (camposVerificados ??= saludDe(ctx, hoy, ["campos"])) });
+  // «Lo que corre solo» is read from launchd (asynchronously) only by the response that draws the registro page: it awaits
+  // `v.withAgents()` before `estadoDeRegistro`, so a slow launchd holds that request and no other screen. A response that does
+  // not call it, or a window without `ctx.agentes`, draws no block and never asks launchd.
+  let agentes = ctx.agentesLeidos;
+  let agentsRead = agentes !== undefined || !ctx.agentes;
+  Object.defineProperty(v, "agentes", { get: () => agentes });
+  // `withAgents(proceed)` runs `proceed(v)` at once when there is nothing to read (a window without launchd access) and after the
+  // read otherwise; `readAgents()` is the same for a handler that is already async.
+  Object.defineProperty(v, "withAgents", { value: (proceed) => agentsRead ? proceed(v) : bloqueDeAgentes(ctx).then((b) => { agentes = b; agentsRead = true; return proceed(v); }) });
+  Object.defineProperty(v, "readAgents", { value: () => v.withAgents((x) => x) });
+  // For a response drawn inside the home's write lock: the read of launchd must not be waited on while the lock is held (another
+  // window would get a 409 after the write was done). What the write decided stays with the response: its status (`codigo`, which
+  // the write log reads) and, for a 409, whom the conflict is attributed to (known only while the lock is held). It answers
+  // `{codigo, deferred}`, which `manejar` resolves once the lock is released.
+  Object.defineProperty(v, "drawWithAgents", { value: (stateOf, codigo = 200, confirmarAgente = null) => {
+    if (agentsRead) return dibujar(stateOf(v), codigo);
+    const attribution = codigo === 409 ? atribucionDelConflicto() : null;
+    // The household part (cards, unconfirmed data, health) is built NOW, from the home this write left; only the agents block is
+    // added after launchd answers, so another write in the meantime cannot make the blocks of one page disagree.
+    const estado = stateOf(v);
+    return { codigo, deferred: () => v.withAgents((w) => dibujar(w.agentes ? { ...estado, agentes: { ...w.agentes, confirmar: confirmarAgente } } : estado, codigo, [], attribution)) };
+  } });
   return { est, v };
 }
 
@@ -92,10 +118,12 @@ function verRegistro(_ins, { metodo, consulta, cuerpo, ctx, hoy }) {
   }
   // Sin filtro pedido, quien eligió en la Mac abre en SU puerta (recibo 0396); «todo» se pide con `?de=todo`.
   const propia = ctx.persona ? puertaDePersona(ctx.persona.nombre, r.v.participantes) : null;
-  const estado = estadoDeRegistro(r.v, { tablero: filtroDelPaso(consulta), vuelta: (metodo === "POST" ? vueltaDe(cuerpo) : vueltaDe(consulta, { conPendiente: false })) ?? (propia ? { de: propia, pendiente: null } : null) });
-  // Desde el tablero también llegan estados/documentos: una fuente ilegible no prueba su cierre.
-  if (metodo === "POST" && estado.puesta.foco) estado.puesta.foco.decidible = estado.puesta.desconocidas.length === 0;
-  return dibujar(estado);
+  return r.v.drawWithAgents((v) => {
+    const estado = estadoDeRegistro(v, { tablero: filtroDelPaso(consulta), vuelta: (metodo === "POST" ? vueltaDe(cuerpo) : vueltaDe(consulta, { conPendiente: false })) ?? (propia ? { de: propia, pendiente: null } : null) });
+    // Desde el tablero también llegan estados/documentos: una fuente ilegible no prueba su cierre.
+    if (metodo === "POST" && estado.puesta.foco) estado.puesta.foco.decidible = estado.puesta.desconocidas.length === 0;
+    return estado;
+  });
 }
 
 /**
@@ -160,7 +188,7 @@ export function estadoDeFicha({ est, v }, { entidad, modo, etiqueta, marcado = n
   });
 }
 
-export const noEsta = (v) => dibujar(estadoDeRegistro(v, { huecos: [hueco("ficha-no-esta")] }), 409);
+export const noEsta = (v) => v.drawWithAgents((w) => estadoDeRegistro(w, { huecos: [hueco("ficha-no-esta")] }), 409);
 
 function abrirFicha(_ins, { cuerpo, ctx, hoy }) {
   if (!cuerpo.entidad || !cuerpo.modo || (cuerpo.modo === "editar" && !cuerpo.etiqueta)) return rechazo("Faltan datos", [hueco("peticion-incompleta")], 400);
@@ -202,7 +230,7 @@ async function guardarFicha(_ins, { cuerpo, ctx, hoy, ejecutar }) {
   // I2: abierta desde la puesta a punto y escrita ENTERA, se vuelve al MISMO pendiente (releído:
   // resuelto o todavía ahí). Una marca que no entró se queda en la ficha, que lo dice.
   const vuelta = vueltaDe(cuerpo);
-  if (vuelta && acuse.ok) return dibujar(estadoDeRegistro(despues.v, { acuse: textoDeAcuse(plan), vuelta }));
+  if (vuelta && acuse.ok) return despues.v.drawWithAgents((v) => estadoDeRegistro(v, { acuse: textoDeAcuse(plan), vuelta }));
   const e = estadoDeFicha(despues, {
     entidad: plan.entidad, modo: "editar", etiqueta: plan.etiqueta,
     acuse: textoDeAcuse(plan), huecos: acuse.ok ? [] : [hueco(acuse.motivo, (acuse.marcas_no_escritas ?? []).map((m) => m.campo).join(", ") || null)], vuelta,
@@ -249,7 +277,7 @@ async function guardarDato(_ins, { cuerpo, ctx, hoy, ejecutar }) {
   if (despues.negativa) return despues.negativa;
   const texto = textoDeAcuseDeDato(plan);
   const vuelta = vueltaDe(cuerpo);
-  if (vuelta) return dibujar(estadoDeRegistro(despues.v, { acuse: texto, vuelta }));
+  if (vuelta) return despues.v.drawWithAgents((v) => estadoDeRegistro(v, { acuse: texto, vuelta }));
   const e = estadoDeFicha(despues, { entidad: plan.entidad, modo: "editar", etiqueta: plan.etiqueta, acuse: texto, vuelta });
   return e ? dibujar(e) : noEsta(despues.v);
 }

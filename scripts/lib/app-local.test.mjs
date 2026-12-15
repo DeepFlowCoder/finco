@@ -273,8 +273,8 @@ test("§CONTRATO-2 · las clases de hueco son las negativas de las acciones + la
 
 test("§CONTRATO-3 · el contrato no importa nada, y las páginas que existen son las que el despacho dibuja", () => {
   const fuente = readFileSync(join(LIB, "contrato.mjs"), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
-  assert.deepEqual([...fuente.matchAll(/^import .*from "([^"]+)"/gm)].map((m) => m[1]), ["./contrato-puesta.mjs", "./contrato-limites.mjs", "./contrato-linea.mjs", "./contrato-aparatos.mjs"]);
-  for (const parte of ["contrato-puesta.mjs", "contrato-limites.mjs", "contrato-linea.mjs", "contrato-aparatos.mjs"]) assert.doesNotMatch(readFileSync(join(LIB, parte), "utf8").replace(/^\s*(\/\/|\*|\/\*).*$/gm, ""), /\bimport\b/, parte);
+  assert.deepEqual([...fuente.matchAll(/^import .*from "([^"]+)"/gm)].map((m) => m[1]), ["./contrato-puesta.mjs", "./contrato-limites.mjs", "./contrato-linea.mjs", "./contrato-aparatos.mjs", "./contrato-agentes.mjs"]);
+  for (const parte of ["contrato-puesta.mjs", "contrato-limites.mjs", "contrato-linea.mjs", "contrato-aparatos.mjs", "contrato-agentes.mjs"]) assert.doesNotMatch(readFileSync(join(LIB, parte), "utf8").replace(/^\s*(\/\/|\*|\/\*).*$/gm, ""), /\bimport\b/, parte);
   assert.deepEqual([...PAGINAS].sort(), ["actividad", "anotar", "apagada", "aparatos", "aplicar", "asesor-propuestas", "baja", "buscar", "cola", "confirmar", "corregir", "escenario", "estados", "etiquetas", "ficha", "gasto", "grupos", "historial", "huecos", "ingreso", "novedades", "ordenarCompras", "pagos", "portada", "presupuesto", "propuestas", "rechazo", "refinanciar", "registro", "reglas", "saldoHoy", "semana", "suscripciones", "tablero", "vivienda"]);
   // La política del referente ya no vive en el contrato: es UNA para las tres superficies con portero.
   assert.equal(REFERENTE_DE_PORTERO, "same-origin");
@@ -337,7 +337,7 @@ test("§CONTRATO-SUG · la sugerencia de la tarjeta se valida FAIL-CLOSED: su ca
 // ─────────────────────────────────────────────────────────────────────────────────────────
 
 const MODULOS = [
-  "contrato.mjs", "contrato-puesta.mjs", "contrato-limites.mjs", "contrato-linea.mjs", "contrato-aparatos.mjs", "pantallas/ingreso.mjs", "portero.mjs", "insumos.mjs", "app.mjs",
+  "contrato.mjs", "contrato-puesta.mjs", "contrato-limites.mjs", "contrato-linea.mjs", "contrato-aparatos.mjs", "contrato-agentes.mjs", "pantallas/ingreso.mjs", "portero.mjs", "insumos.mjs", "app.mjs",
   // «¿Quién eres?» en la Mac (recibo 0396): el juez PURO y su pantalla.
   "quien-mac.mjs", "pantallas/quien.mjs",
   // D-GASTO 2026-11-11: el JS ACOTADO de «Tu gasto», exportado como TEXTO (la única excepción de D6).
@@ -357,7 +357,7 @@ const MODULOS = [
   "pantallas/etiquetas.mjs",
   "pantallas/salud-bloques.mjs",
   "pantallas/historial.mjs",
-  "pantallas/novedades.mjs", "pantallas/aparatos.mjs",
+  "pantallas/novedades.mjs", "pantallas/aparatos.mjs", "pantallas/agentes.mjs",
   ...readdirSync(join(LIB, "rutas")).filter((f) => f.endsWith(".mjs")).map((f) => `rutas/${f}`), // el despacho, partido por pantalla
 ];
 // EL CÓDIGO SIN LA PROSA: las cabeceras NOMBRAN lo prohibido para explicar por qué no está (el
@@ -377,7 +377,7 @@ test("§VISTA-3 · el despacho y sus rutas no definen jueces: deciden por las ac
     // Un módulo de rutas/ vive un nivel más abajo: `../X` es app-local, `../../X` es lib/ y `./X` es su hermano.
     const aLaRaizDeApp = (de) => (rel.startsWith("rutas/") ? (de.startsWith("./") ? `./rutas/${de.slice(2)}` : de.startsWith("../../") ? de.slice(3) : de.startsWith("../") ? `./${de.slice(3)}` : de) : de);
     for (const de of importsDe(rel)) {
-      assert.ok(/^\.\/(contrato|contrato-linea|insumos|gasto-cliente|pantallas\/[a-z-]+|rutas\/[a-z-]+)\.mjs$|^node:url$|^\.\.\/acciones\/[a-z-]+\.mjs$|^\.\.\/vivienda-mensual\.mjs$|^\.\.\/tablero-hogar-pantalla\.mjs$|^\.\.\/(pagina-local|fecha-local|etiquetas|escritura-real|paso-confirmar|identidad-entidad|identidad-instalable)\.mjs$/.test(aLaRaizDeApp(de)), `${rel} importa ${de}`);
+      assert.ok(/^\.\/(contrato|contrato-linea|insumos|gasto-cliente|pantallas\/[a-z-]+|rutas\/[a-z-]+)\.mjs$|^node:url$|^\.\.\/acciones\/[a-z-]+\.mjs$|^\.\.\/vivienda-mensual\.mjs$|^\.\.\/tablero-hogar-pantalla\.mjs$|^\.\.\/(pagina-local|fecha-local|etiquetas|escritura-real|paso-confirmar|identidad-entidad|identidad-instalable|agentes-glosas|agentes-texto)\.mjs$/.test(aLaRaizDeApp(de)), `${rel} importa ${de}`);
     }
     assert.doesNotMatch(codigoDe(join(LIB, rel)), /DatabaseSync|openLedger|writeFileSync|escribirJsonPrivado|reglaCasa|validarOverride|efectoDeRegla|categorizarLedger/, `${rel}: el despacho no escribe ni juzga: llama a \`aplicar\``);
   }

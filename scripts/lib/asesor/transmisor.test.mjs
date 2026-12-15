@@ -137,6 +137,13 @@ test("LANZADOR_DE_CLAUDE nombra UN archivo, sin acceso a sobres, compuerta, mode
     "../fecha-local.mjs", "../finance-recognizers.mjs", "./bitacora-disco.mjs", "./bitacora.mjs", "./candado-consulta.mjs", "./junta.mjs",
   ], "un import nuevo del lanzador es una puerta nueva hacia el sobre o el libro");
   assert.doesNotMatch(codigo, /\b(?:filtrarSalida|HERRAMIENTAS|openLedger|abrirLedgerLectura|DatabaseSync|leerModeloAsesor)\b/);
-  const armadores = fuentes("scripts", mjs).filter((r) => /--strict-mcp-config|--mcp-config|["']claude["']/.test(sinComentarios(leer(r))));
+  // «Lo que corre solo» only looks the program up on the PATH before it turns the weekly meeting on (as `ops/cfo-junta.sh`
+  // does): that one mention is allowed and nothing else of the launcher's command may appear there.
+  const BUSCADOR_DE_CLAUDE = "scripts/lib/agentes-disco.mjs";
+  const buscador = sinComentarios(leer(BUSCADOR_DE_CLAUDE));
+  assert.doesNotMatch(buscador, /--strict-mcp-config|--mcp-config/);
+  assert.equal(buscador.match(/["']claude["']/g).length, 1);
+  assert.match(buscador, /searchIn\(.*, "claude"\)/);
+  const armadores = fuentes("scripts", mjs).filter((r) => r !== BUSCADOR_DE_CLAUDE && /--strict-mcp-config|--mcp-config|["']claude["']/.test(sinComentarios(leer(r))));
   assert.deepEqual(armadores, LANZADOR_DE_CLAUDE, "otro archivo arma el comando de claude");
 });

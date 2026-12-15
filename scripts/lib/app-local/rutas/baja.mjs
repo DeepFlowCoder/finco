@@ -68,7 +68,7 @@ async function guardarBaja(_ins, { cuerpo, ctx, hoy, ejecutar }) {
     const e = estadoDeFicha(despues, { entidad: plan.entidad, modo: "editar", etiqueta: plan.etiqueta, acuse: textoDeBaja(plan) });
     return e ? dibujar(e) : noEsta(despues.v);
   }
-  return dibujar(estadoDeRegistro(despues.v, { acuse: textoDeBaja(plan) }));
+  return despues.v.drawWithAgents((v) => estadoDeRegistro(v, { acuse: textoDeBaja(plan) }));
 }
 
 // ── «LOS HUECOS» (D-8 del capitán 2026-10-08, recibo 0319) ────────────────────────────────────────

@@ -6,6 +6,9 @@
 <string>@@NODE@@</string><string>@@RAIZ@@/scripts/cfo.mjs</string><string>correr</string><string>--notificar</string>
 </array>
 <key>WorkingDirectory</key><string>@@RAIZ@@</string>
+<key>EnvironmentVariables</key><dict>
+<key>PATH</key><string>@@PATH@@</string>
+</dict>
 <key>StartCalendarInterval</key><dict>
 <key>Hour</key><integer>7</integer><key>Minute</key><integer>30</integer>
 </dict>
