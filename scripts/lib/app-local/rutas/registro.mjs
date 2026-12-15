@@ -7,6 +7,7 @@ import { normalizarEtiqueta } from "../../identidad-entidad.mjs";
 import { dato as actoDato } from "../../acciones/dato.mjs";
 import { baja } from "../../acciones/baja.mjs";
 import { huecos as actoHuecos } from "../../acciones/huecos.mjs";
+import { bloqueDeAgentes } from "./agentes-bloque.mjs";
 import { HTML, base, codigoDe, dibujar, glosa, hueco, rechazo, saludDe } from "./comun.mjs";
 
 /**
@@ -95,6 +96,8 @@ function verRegistro(_ins, { metodo, consulta, cuerpo, ctx, hoy }) {
   const estado = estadoDeRegistro(r.v, { tablero: filtroDelPaso(consulta), vuelta: (metodo === "POST" ? vueltaDe(cuerpo) : vueltaDe(consulta, { conPendiente: false })) ?? (propia ? { de: propia, pendiente: null } : null) });
   // Desde el tablero también llegan estados/documentos: una fuente ilegible no prueba su cierre.
   if (metodo === "POST" && estado.puesta.foco) estado.puesta.foco.decidible = estado.puesta.desconocidas.length === 0;
+  const agentes = bloqueDeAgentes(ctx);
+  if (agentes) estado.agentes = agentes;
   return dibujar(estado);
 }
 

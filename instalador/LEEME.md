@@ -31,7 +31,10 @@ Desde entonces se abre con doble clic.
   instala la versión con una confirmación, guarda la anterior (puedes **volver**) y no toca tus datos. También
   puedes arrastrar la app nueva a Aplicaciones.
 - El teléfono, los atajos del iPhone, el asesor de Claude Desktop y el respaldo cifrado vienen incluidos
-  y **apagados**: ninguno se enciende hasta que lo pidas desde la app.
+  y **apagados**. El teléfono se enciende desde **Aparatos**, y los avisos, el CFO y la junta del CFO desde
+  **Tu registro › Lo que corre solo**, cada uno tras una confirmación que dice qué hace y cada cuánto. El
+  asesor de Claude Desktop y el respaldo cifrado todavía se encienden desde la terminal (`ops/`), no desde la app.
+  Nada se enciende solo al instalar o importar.
 
 ## Quitar finco
 

@@ -21,6 +21,7 @@ import { RUTAS, LISTA_DE_LA_BANDEJA, PASO_CONFIRMAR_UN_DATO } from "../contrato.
 import { CSS_HUECOS, pasoConfirmarUnDato, resumenDeConfianza } from "./huecos.mjs";
 import { COMANDO_ENROLAR } from "../../pagos-app.mjs";
 import { CSS_SALUD, bloqueCampos, enHoja } from "./salud-bloques.mjs";
+import { CSS_AGENTES, bloqueDeAgentesPantalla } from "./agentes.mjs";
 import { pagina, pesos, pesosRedondos, oculto, GUARDA_RECIBIR } from "./marco.mjs";
 import { nombreDeEntidad, nombreDeCampo, nombreDeFuente, porQueSePide, mesCorto, fechaCorta, nombreDeCuentaDeCobertura } from "../../nombres-del-hogar.mjs";
 import { NOMBRES_DE_PENDIENTE } from "../../pendientes-datos.mjs";
@@ -636,11 +637,12 @@ ${e.confirmar ? `<div id="confirmar-un-dato">${franja("cud-t", "Confirmar un dat
 ${franja("reg-debes-t", "Lo que debes", "préstamos y tarjetas", par(panelDeCosas(e, "prestamo"), panelDeCosas(e, "tarjeta")))}
 ${franja("reg-tienes-t", "Lo que tienes", "cuentas y lo que ya no cuenta", par(panelDeCosas(e, "cuenta"), panelDeRetiradas(e)))}
 </details>
+${bloqueDeAgentesPantalla(e)}
 ${mantenimiento()}
 </div>`;
   return pagina({
     actual: "registro",
-    titulo: "finco · tu registro", encabezado: "Tu registro", ceja: "Lo que el tablero usa para calcular", css: `${CSS_REGISTRO}\n${CSS_HUECOS}\n${CSS_SALUD}`,
+    titulo: "finco · tu registro", encabezado: "Tu registro", ceja: "Lo que el tablero usa para calcular", css: `${CSS_REGISTRO}\n${CSS_HUECOS}\n${CSS_SALUD}\n${CSS_AGENTES}`,
     cuerpo, acuse: e.acuse ?? null, huecos: e.huecos ?? [],
   });
 }

@@ -47,7 +47,7 @@ Detalle: docs/agentes/tablero-y-pagos.md (20 secciones).
 
 ### App local y registro
 
-Detalle: docs/agentes/app-local.md (19 secciones).
+Detalle: docs/agentes/app-local.md (20 secciones).
 
 - La APP LOCAL del capitán (`SPEC-app-local`)
 - El plan de huecos: pegable y con la fuente honesta
@@ -68,6 +68,7 @@ Detalle: docs/agentes/app-local.md (19 secciones).
 - El CFO hace SOLO dos actos reversibles, y cada uno se deshace (FIC-91)
 - El INSTALADOR `finco.dmg`: el paquete no se escribe, y lo que entra es una LISTA BLANCA (FIC-149)
 - Versiones desde el paquete: se consulta SÓLO al presionar, y `data/` no se toca (FIC-149)
+- «Lo que corre solo»: avisos, CFO y junta se encienden desde «Tu registro», y nada se enciende solo (SCR-852)
 
 ### Categorización, grupos y ledger
 

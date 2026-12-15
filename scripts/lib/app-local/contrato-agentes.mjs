@@ -1,0 +1,30 @@
+// «Lo que corre solo» de Tu registro: the routes, the gaps and the validator of the agents block. Lives apart
+// because `contrato.mjs` cannot grow; like the other parts of the contract, it imports nothing.
+
+export const RUTAS_AGENTES = Object.freeze({
+  agentesEncender: "/registro/agentes/encender",
+  agentesApagar: "/registro/agentes/apagar",
+});
+
+export const AGENTES_DEL_HOGAR = Object.freeze(["avisos", "cfo", "junta"]);
+
+export const HUECOS_AGENTES = Object.freeze(["agentes-no-disponible", "agentes-agente-desconocido", "agentes-launchd-no-responde", "agentes-dias-invalidos",
+  "agentes-ya-existe", "agentes-carpeta-relativa", "agentes-carpeta-sin-codigo", "agentes-sin-node", "agentes-sin-claude", "agentes-no-se-descargo",
+  "agentes-plist-no-verificado", "agentes-plist-invalido", "agentes-no-cargo"]);
+
+/** The block under «Tu registro»: the three agents as read from launchd, and the confirmation waiting for a click, if any. */
+export function erroresDeAgentes(estado) {
+  const a = estado.agentes;
+  if (a === undefined) return [];
+  if (estado.pagina !== "registro" || !a || typeof a !== "object") return ["agentes:sin-forma"];
+  const e = [];
+  if (typeof a.carpeta !== "string") e.push("agentes:carpeta-sin-forma");
+  if (!Array.isArray(a.lista) || a.lista.length !== AGENTES_DEL_HOGAR.length
+    || a.lista.some((x, i) => x?.id !== AGENTES_DEL_HOGAR[i] || !["encendido", "apagado", "desconocido"].includes(x.estado)
+      || typeof x.resto !== "boolean" || typeof x.deOtraCarpeta !== "boolean" || typeof x.carpetaIlegible !== "boolean"
+      || (x.carpeta !== null && typeof x.carpeta !== "string"))) e.push("agentes:lista-sin-forma");
+  const c = a.confirmar;
+  if (c !== null && (!c || !AGENTES_DEL_HOGAR.includes(c.id) || !["encender", "apagar", "cambiar"].includes(c.accion)
+    || (c.dias != null && !Number.isInteger(c.dias)) || !c.info || typeof c.info !== "object")) e.push("agentes:confirmar-sin-forma");
+  return e;
+}

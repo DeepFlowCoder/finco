@@ -165,6 +165,9 @@ export const CLASES_POR_RUTA = Object.freeze({
   [`POST ${RUTAS.aparatosRevocar}`]: "solo-mac",
   [`POST ${RUTAS.aparatosEmparejarAtajo}`]: "solo-mac",
   [`POST ${RUTAS.aparatosEncender}`]: "solo-mac",
+  // «Lo que corre solo» (Tu registro): turn the agents of launchd on and off; it changes this Mac, so only the captain on the Mac.
+  [`POST ${RUTAS.agentesEncender}`]: "solo-mac",
+  [`POST ${RUTAS.agentesApagar}`]: "solo-mac",
   // El atajo «Gasto» (FIC-65): teclear el código es de quien escribe (una persona en lectura no lo logra).
   [`POST ${RUTAS.atajoEmparejar}`]: "cotidiana",
   // Desde finco en el iPhone ya emparejado: quien escribe abre la ventana del atajo de ESE iPhone (sesión de navegador y Origin, como

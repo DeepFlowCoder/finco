@@ -61,6 +61,7 @@ import { RUTEO_ANOTAR } from "./rutas/anotar.mjs";
 import { RUTEO_ANOTAR_LINEA } from "./rutas/anotar-linea.mjs";
 import { RUTEO_SEMANA } from "./rutas/semana.mjs";
 import { RUTEO_APARATOS } from "./rutas/aparatos.mjs";
+import { RUTEO_AGENTES } from "./rutas/agentes.mjs";
 
 // Lo que otros módulos y pruebas importan de acá vive en su pantalla.
 export { GLOSAS_DEL_DESPACHO, filaVista } from "./rutas/comun.mjs";
@@ -102,6 +103,7 @@ const RUTEO = Object.freeze({
   ...RUTEO_ANOTAR_LINEA,
   ...RUTEO_SEMANA,
   ...RUTEO_APARATOS,
+  ...RUTEO_AGENTES,
 });
 
 /** Las rutas que existen, con cualquier método (para distinguir 404 de 405); las retiradas también. */
@@ -199,7 +201,7 @@ function manejarSinCandado({ metodo, ruta, consulta = {}, cuerpo = {}, archivos 
   const hoy = ctx.hoy ?? hoyLocal();
   // PP1: la lectura del registro/ficha compone sus propios insumos; las categorías
   // ilegibles no pueden impedir consultar los datos ni su puesta a punto.
-  if ([RUTAS.registro, RUTAS.registroFicha].includes(ruta)) return f(null, { metodo, ruta, consulta, cuerpo, ctx, hoy });
+  if ([RUTAS.registro, RUTAS.registroFicha, RUTAS.agentesEncender, RUTAS.agentesApagar].includes(ruta)) return f(null, { metodo, ruta, consulta, cuerpo, ctx, hoy });
   // El historial sólo necesita su log: sigue disponible aunque el libro no se pueda abrir.
   if (ruta === RUTAS.historial) return f(null, { ctx, consulta: consulta ?? {} });
   // Novedades lee el registro de la versión, las notas trackeadas, el git de la raíz y el log de self-audit (su «Tu instalación»): no abre el libro.

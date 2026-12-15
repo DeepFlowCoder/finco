@@ -76,6 +76,19 @@ export const GLOSAS_DEL_DESPACHO = Object.freeze({
   "aparatos-puerta-desconocida": "no pude mirar quién escucha en el puerto de la puerta, así que no la enciendo",
   "aparatos-no-encendio": "la puerta no arrancó; el registro de la puerta dice por qué",
   "aparatos-persona-en-lectura": "esa persona sólo puede mirar: dale permiso de escritura antes de emparejar el atajo",
+  "agentes-no-disponible": "esta ventana no puede encender ni apagar lo que corre solo: ábrela desde el icono de finco",
+  "agentes-agente-desconocido": "ese aviso o tarea no existe; no se cambió nada",
+  "agentes-launchd-no-responde": "⊘ no pude mirar el estado en esta Mac, así que no cambié nada",
+  "agentes-dias-invalidos": "los días de anticipación van de 1 a 14; no se cambió nada",
+  "agentes-ya-existe": "ya hay uno instalado: apágalo antes de encenderlo de nuevo (o elige cambiarlo si viene de otra carpeta)",
+  "agentes-carpeta-relativa": "la carpeta de finco debe ser una ruta completa; no se cambió nada",
+  "agentes-carpeta-sin-codigo": "no encuentro el código de finco en su carpeta, así que no se encendió",
+  "agentes-sin-node": "no encuentro el programa con que corre finco, así que no se encendió",
+  "agentes-sin-claude": "no encuentro el programa claude en esta Mac: instálalo e inicia sesión, y vuelve a encender la junta",
+  "agentes-no-se-descargo": "no pude descargarlo de esta Mac; sigue como estaba",
+  "agentes-plist-no-verificado": "no pude comprobar el archivo que se escribió, así que no se encendió",
+  "agentes-plist-invalido": "el archivo que se escribió no es válido, así que no se encendió",
+  "agentes-no-cargo": "la Mac no lo cargó, así que no quedó encendido",
 });
 
 export const glosa = (motivo) => GLOSAS_DE_ACCION[motivo] ?? GLOSAS_DEL_DESPACHO[motivo] ?? GLOSAS_DE_INSUMOS[motivo] ?? motivo;
