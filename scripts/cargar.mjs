@@ -73,7 +73,7 @@ import { GLOSA_FILL, COMANDO_MEDIR, claveDeMes, lineasDeMedicion } from "./lib/f
 import { firmaDeLectura, leerMedicion, escribirMedicion, medirDocumento } from "./lib/fill-rate-disco.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { acuseDeIngesta } from "./lib/acuse-ingesta.mjs";
-import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { rutaHogar, tomarHogarParaEscribir } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RAIZ_DEFAULT = join(HERE, "..");
@@ -493,6 +493,7 @@ if (cmd === "pagina") {
   const decl = declararCobertura({ cobertura: mapa, hasta, legibilidadMedida: hayPdftotext });
   const html = renderPaginaCobertura({ decl, plan, hoy: HOY, ledgerLeido, enBandeja, mediciones: medicionesDelPlan(plan) });
   const salida = args.salida || rutaHogar(join("output", "cobertura.html"), raiz);
+  tomarHogarParaEscribir([salida], "cargar.pagina", "cargar");
   mkdirSync(dirname(salida), { recursive: true });
   writeFileSync(salida, html);
   const rel = relative(process.cwd(), salida);

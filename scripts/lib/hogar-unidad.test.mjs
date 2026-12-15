@@ -9,8 +9,12 @@ import { dirname, join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { openLedger, migrate, abrirLedgerLectura } from "./ledger.mjs";
+import { abrirEnrolamiento, conSesiones, guardarPersonas, sesionesDeHogar } from "./hogar-disco.mjs";
+import { enrolar } from "./sesiones-telefono.mjs";
+import { actualizarSesiones, leerVentana } from "./sesiones-disco.mjs";
+import { sortearCodigo } from "./pagos-app.mjs";
 import { MIGRACIONES_DEL_CODIGO } from "./guardia-esquema.mjs";
-import { inventarioDeCandados, tomarCandados } from "./candado-escritura.mjs";
+import { inventarioDeCandados, raizDeCandados, retirarCandadoHuerfano, rutaDelCandado, tomarCandados } from "./candado-escritura.mjs";
 import { crearPunto, listarPuntos, ARCHIVOS_RESTAURABLES } from "./restauracion-disco.mjs";
 import { ARCHIVO_PUNTERO, DIARIO_DE_MIGRACION, DIR_GENERACIONES, dirDeGeneracion, dirRetenida, esRetenido, leerPuntero, migrarHogar, raizHogar, recuperarHogar, rutaAnterior, rutaHogar } from "./hogar-unidad.mjs";
 
@@ -244,14 +248,15 @@ test("a lock left by a dead process of ANOTHER act is not retired by the migrati
   try {
     const hijo = spawnSync(process.execPath, ["--input-type=module", "-e", `import { tomarCandados } from ${JSON.stringify(pathToFileURL(fileURLToPath(new URL("./candado-escritura.mjs", import.meta.url))).href)}; tomarCandados([process.argv[1]], { quien: "titular", dispositivo: "mac", via: "terminal", acto: "otro-acto", entidad: "modelo" });`, join(raiz, "data", ARCHIVOS_RESTAURABLES[0])], { env: { ...process.env, NODE_TEST_CONTEXT: "" }, encoding: "utf8" });
     assert.equal(hijo.status, 0, hijo.stderr);
-    assert.deepEqual(inventarioDeCandados().map((c) => c.estado), ["huerfano"]);
+    // The writer holds its file and the household resource every writer shares.
+    assert.deepEqual(inventarioDeCandados().map((c) => c.estado), ["huerfano", "huerfano"]);
     assert.throws(() => migrarHogar(raiz), (e) => e.codigo === "hogar-escritura-en-curso");
-    assert.equal(inventarioDeCandados().length, 1, "the other act's lock is still there");
+    assert.equal(inventarioDeCandados().length, 2, "the other act's locks are still there");
   } finally { if (previo === undefined) delete process.env.FC_CANDADOS_RAIZ; else process.env.FC_CANDADOS_RAIZ = previo; rmSync(candados, { recursive: true, force: true }); }
 }));
 
 test("a journal that is not the format this code wrote is refused before anything moves", () => instalacion((raiz) => {
-  for (const texto of ["null", "{}", '{"formato":1,"id":"11111111-2222-4333-8444-555555555555"}', '{"formato":1,"id":"11111111-2222-4333-8444-555555555555","entradas":["data/../../x"]}', '{"formato":1,"id":"11111111-2222-4333-8444-555555555555","entradas":["data/hogar"]}']) {
+  for (const texto of ["null", "{}", '{"formato":1,"id":"11111111-2222-4333-8444-555555555555"}', '{"formato":1,"id":"11111111-2222-4333-8444-555555555555","entradas":["data/../../x"]}', '{"formato":1,"id":"11111111-2222-4333-8444-555555555555","entradas":["data/hogar"]}', '{"formato":1,"id":"11111111-2222-4333-8444-555555555555","entradas":["data/base_datos","data/base_datos"]}', '{"formato":1,"id":"11111111-2222-4333-8444-555555555555","entradas":["data/."]}']) {
     writeFileSync(join(raiz, DIARIO_DE_MIGRACION), texto);
     assert.throws(() => migrarHogar(raiz), (e) => e.codigo === "hogar-diario-invalido", texto);
     for (const [rel, t] of Object.entries(DEL_HOGAR)) assert.equal(contenido(raiz, rel), t, rel);
@@ -320,20 +325,30 @@ function proceso(codigo, args, env) {
 }
 const entornoSinPrueba = (candados) => { const env = { ...process.env, FC_CANDADOS_RAIZ: candados }; delete env.NODE_TEST_CONTEXT; return env; };
 
+/** A synthetic finco.app (code copied from this tree, no tests) plus the folder it uses; `reabrir` is the installer's own opening. */
+function paqueteSintetico(tmp, candados) {
+  const app = join(tmp, "finco.app"), res = join(app, "Contents", "Resources"), uso = join(tmp, "uso");
+  mkdirSync(join(res, "bin"), { recursive: true });
+  cpSync(SCRIPTS, join(res, "codigo", "scripts"), { recursive: true, filter: (o) => !o.endsWith(".test.mjs") });
+  cpSync(fileURLToPath(new URL("../../ops", import.meta.url)), join(res, "codigo", "ops"), { recursive: true });
+  for (const d of ["db", "onboarding"]) mkdirSync(join(res, "codigo", d), { recursive: true });
+  cpSync(fileURLToPath(new URL("../../db/migrations", import.meta.url)), join(res, "codigo", "db", "migrations"), { recursive: true });
+  for (const f of ["perfiles.json", "taxonomy.json"]) cpSync(fileURLToPath(new URL(`../../${f}`, import.meta.url)), join(res, "codigo", f));
+  writeFileSync(join(res, "version"), "v1.0-prueba\n");
+  cpSync(fileURLToPath(new URL("../../instalador/fonts.conf", import.meta.url)), join(res, "fonts.conf"));
+  cpSync(fileURLToPath(new URL("../../instalador/preparar.sh", import.meta.url)), join(res, "preparar.sh"));
+  cpSync(fileURLToPath(new URL("../../instalador/servidor.sh", import.meta.url)), join(res, "bin", "servidor.sh"));
+  symlinkSync(process.execPath, join(res, "bin", "node"));
+  const entorno = { PATH: `${dirname(process.execPath)}:/usr/sbin:/usr/bin:/bin`, HOME: tmp, TMPDIR: tmp, FINCO_CARPETA: uso, FC_CANDADOS_RAIZ: candados };
+  const reabrir = () => spawnSync("sh", ["-c", `PAQUETE='${app}'; . '${join(res, "preparar.sh")}'; preparar_uso`], { cwd: tmp, env: entorno, encoding: "utf8" });
+  return { app, res, uso, entorno, reabrir };
+}
+
 test("a migrator killed by SIGKILL is recovered by the packaged installer's own reopening, in the folder the household lives in", async () => {
   const tmp = mkdtempSync(join(tmpdir(), "hogar-paquete-"));
   const candados = join(tmp, "candados");
   try {
-    const app = join(tmp, "finco.app"), res = join(app, "Contents", "Resources"), uso = join(tmp, "uso");
-    mkdirSync(join(res, "bin"), { recursive: true });
-    cpSync(SCRIPTS, join(res, "codigo", "scripts"), { recursive: true, filter: (o) => !o.endsWith(".test.mjs") });
-    for (const d of ["db", "ops", "onboarding"]) mkdirSync(join(res, "codigo", d), { recursive: true });
-    writeFileSync(join(res, "codigo", "perfiles.json"), "{}");
-    writeFileSync(join(res, "codigo", "taxonomy.json"), "{}");
-    writeFileSync(join(res, "version"), "v1.0-prueba\n");
-    cpSync(fileURLToPath(new URL("../../instalador/fonts.conf", import.meta.url)), join(res, "fonts.conf"));
-    symlinkSync(process.execPath, join(res, "bin", "node"));
-    const reabrir = () => spawnSync("sh", ["-c", `PAQUETE='${app}'; . '${fileURLToPath(new URL("../../instalador/preparar.sh", import.meta.url))}'; preparar_uso`], { cwd: tmp, env: { PATH: "/usr/bin:/bin", HOME: tmp, FINCO_CARPETA: uso, FC_CANDADOS_RAIZ: candados }, encoding: "utf8" });
+    const { uso, reabrir } = paqueteSintetico(tmp, candados);
     assert.equal(reabrir().status, 0, "first opening copies the code");
     assert.equal(existsSync(join(tmp, "data")), false, "the tray is made inside the installation, never in the launcher's folder");
     escribir(uso, { ...DEL_HOGAR, ...DE_LA_INSTALACION });
@@ -348,6 +363,43 @@ test("a migrator killed by SIGKILL is recovered by the packaged installer's own 
     assert.equal(existsSync(join(unidad, "data", "estados_cuenta")), true);
     for (const [rel, texto] of Object.entries(DE_LA_INSTALACION)) assert.equal(contenido(uso, rel), texto, rel);
   } finally { rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test("after a killed migration the packaged launcher (servidor.sh, then app.sh) opens the SAME synthetic SQLite ledger", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "hogar-paquete-"));
+  const candados = join(tmp, "candados");
+  const puerto = String(20000 + Math.floor(Math.random() * 20000));
+  const { app, uso, entorno, reabrir } = paqueteSintetico(tmp, candados);
+  let lanzador;
+  const cerrar = () => spawnSync("sh", [join(uso, "ops", "app.sh"), "cerrar"], { cwd: uso, env: { ...entorno, PUERTO_APP: puerto }, encoding: "utf8" });
+  try {
+    assert.equal(reabrir().status, 0);
+    mkdirSync(join(uso, "data", "base_datos"), { recursive: true });
+    const libro = join(uso, "data", "base_datos", "ledger.sqlite");
+    const db = openLedger(libro);
+    migrate(db, MIGRACIONES_DEL_CODIGO);
+    db.exec("CREATE TABLE IF NOT EXISTS sintetica (n INTEGER); INSERT INTO sintetica VALUES (7)");
+    db.close();
+    const ino = statSync(libro).ino;
+    escribir(uso, { "data/estados_cuenta/banco-a/2026-01.pdf": "pdf-sintetico", "data/version-instalada.json": '{"formato":1}' });
+    const senal = await proceso(`import { migrarHogar } from ${JSON.stringify(pathToFileURL(join(uso, "scripts/lib/hogar-unidad.mjs")).href)}; let n = 0; migrarHogar(process.argv[1], { alMover: () => { if (++n === 2) process.kill(process.pid, "SIGKILL"); } });`, [uso], entornoSinPrueba(candados));
+    assert.equal(senal, "SIGKILL");
+    // The launcher stays in the foreground while the app lives: read its output until the one-use entry link appears.
+    const salida = join(tmp, "servidor.out"), fd = openSync(salida, "w");
+    lanzador = spawn("sh", [join(app, "Contents", "Resources", "bin", "servidor.sh")], { cwd: tmp, env: { ...entorno, PUERTO_APP: puerto, FC_ABRIR: "echo", FC_LOG: join(tmp, "finco.log") }, stdio: ["ignore", fd, fd] });
+    closeSync(fd);
+    const limite = Date.now() + 45000;
+    while (!/127\.0\.0\.1:\d+\/entrar/.test(readFileSync(salida, "utf8")) && lanzador.exitCode === null && Date.now() < limite) await new Promise((ok) => setTimeout(ok, 200));
+    const texto = readFileSync(salida, "utf8");
+    assert.match(texto, /127\.0\.0\.1:\d+\/entrar/, `${texto}\n${existsSync(join(tmp, "finco.log")) ? readFileSync(join(tmp, "finco.log"), "utf8") : ""}`);
+    assert.equal(existsSync(join(uso, DIARIO_DE_MIGRACION)), false, "the launcher finished the move first");
+    const nuevo = join(raizHogar(uso), "data", "base_datos", "ledger.sqlite");
+    assert.equal(statSync(nuevo).ino, ino, "the ledger the app opened is the same file");
+    assert.equal(existsSync(libro), false, "no second ledger in the old layout");
+    const lectura = abrirLedgerLectura(nuevo);
+    assert.deepEqual(lectura.prepare("SELECT n FROM sintetica").all().map((f) => f.n), [7]);
+    lectura.close();
+  } finally { cerrar(); lanzador?.kill(); rmSync(tmp, { recursive: true, force: true }); }
 });
 
 test("locks a migrator left after it removed its journal are retired by `recuperar`, and only its own", async () => {
@@ -401,19 +453,99 @@ test("custodia-ingreso run with the old path after the household moved writes no
   } finally { rmSync(candados, { recursive: true, force: true }); }
 }));
 
-test("revoking phone access works from the installation's own state while a migration is pending", async () => {
+test("a phone session revoked while a migration is interrupted is still denied after the household reopens", async () => {
   const raiz = mkdtempSync(join(tmpdir(), "hogar-unidad-"));
   const candados = mkdtempSync(join(tmpdir(), "hogar-candados-"));
   const env = entornoSinPrueba(candados);
   try {
     escribir(raiz, { ...DEL_HOGAR, ...DE_LA_INSTALACION });
+    rmSync(join(raiz, "data", "hogar"), { recursive: true });
+    const dir = join(raiz, "data", "hogar");
+    guardarPersonas(dir, [{ persona: "titular", nombre: "Titular", login: "t", rol: "capitan" }]);
+    const codigo = sortearCodigo();
+    abrirEnrolamiento(dir, "titular", codigo);
+    conSesiones(dir, "titular", ({ sesiones, ventana }) => actualizarSesiones(sesiones, (actuales) => {
+      const e = enrolar({ ventana: leerVentana(ventana), tecleado: codigo, ip: "100.64.0.1", quienEs: () => ({ id: "n1", nombre: "telefono" }), sesiones: actuales, ahora: new Date() });
+      return { ...e, cambio: e.ok };
+    }));
+    assert.deepEqual(sesionesDeHogar(dir).map((s) => s.estado), ["viva"], "a valid phone session exists before the move");
     const senal = await proceso(`import { migrarHogar } from ${JSON.stringify(LIB("hogar-unidad.mjs"))}; let n = 0; migrarHogar(process.argv[1], { alMover: () => { if (++n === 2) process.kill(process.pid, "SIGKILL"); } });`, [raiz], env);
     assert.equal(senal, "SIGKILL");
-    rmSync(join(raiz, "data", "hogar", "sesiones.json"));
-    chmodSync(join(raiz, "data", "hogar"), 0o700);
     const r = spawnSync(process.execPath, [join(SCRIPTS, "hogar.mjs"), "revocar", "todo"], { cwd: raiz, env, encoding: "utf8" });
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.match(r.stdout, /Sesiones revocadas: \d+/);
+    assert.match(r.stdout, /Sesiones revocadas: 1\b/);
     assert.equal(existsSync(join(raiz, DIARIO_DE_MIGRACION)), true, "revoking never finishes or starts a move");
+    const abrir = spawnSync(process.execPath, [CLI, "recuperar"], { cwd: raiz, env, encoding: "utf8" });
+    assert.equal(abrir.status, 0, abrir.stderr);
+    assert.equal(existsSync(join(raiz, DIARIO_DE_MIGRACION)), false);
+    assert.deepEqual(sesionesDeHogar(dir).map((s) => s.estado).filter((e) => e === "viva"), [], "the revocation is still in force after the reopen");
+  } finally { rmSync(raiz, { recursive: true, force: true }); rmSync(candados, { recursive: true, force: true }); }
+});
+
+test("a writer of ANY household file excludes the migration, and the migration excludes it back", () => instalacion((raiz) => {
+  // The file name is not one the migration lists: the shared household resource is what excludes.
+  const escritor = tomarCandados([join(raiz, "data", "informe-que-nadie-lista.md")], AUTOR);
+  assert.throws(() => migrarHogar(raiz), (e) => e.codigo === "hogar-escritura-en-curso");
+  assert.equal(leerPuntero(raiz), null);
+  escritor.liberar();
+  // Another process, sharing this process's lock root, tries to write while the migration is half done.
+  let escritorDuranteLaMigracion = null;
+  const env = { ...process.env, FC_CANDADOS_RAIZ: raizDeCandados() };
+  delete env.NODE_TEST_CONTEXT;
+  migrarHogar(raiz, { alMover: () => {
+    escritorDuranteLaMigracion ??= spawnSync(process.execPath, ["--input-type=module", "-e", `import { tomarCandados } from ${JSON.stringify(LIB("candado-escritura.mjs"))}; try { tomarCandados([process.argv[1]], { quien: "titular", dispositivo: "mac", via: "terminal", acto: "escritor", entidad: "modelo" }); console.log("tomado"); } catch (e) { console.log(e.codigo); }`, join(raiz, "data", "informe-que-nadie-lista.md")], { env, encoding: "utf8" }).stdout.trim();
+  } });
+  assert.equal(escritorDuranteLaMigracion, "escritura-en-curso");
+}));
+
+test("a lock directory that exists, even empty, is never replaced by a new claim", () => instalacion((raiz) => {
+  const archivo = join(raiz, "data", "algo.json");
+  const ruta = rutaDelCandado(archivo);
+  mkdirSync(ruta, { recursive: true });
+  assert.throws(() => tomarCandados([archivo], AUTOR), (e) => e.codigo === "escritura-en-curso");
+  assert.equal(existsSync(ruta), true, "the foreign lock directory is still there");
+  rmSync(ruta, { recursive: true });
+  const propio = tomarCandados([archivo], AUTOR);
+  assert.deepEqual(retirarCandadoHuerfano(propio.claves[0], "otro-token"), { retirado: false, motivo: "en-curso" });
+  propio.liberar();
+  assert.equal(existsSync(ruta), false);
+}));
+
+test("an independent SQLite writer holding the household blocks the move, keeps its row, and the ledger keeps its identity", async () => {
+  const raiz = mkdtempSync(join(tmpdir(), "hogar-unidad-"));
+  const candados = mkdtempSync(join(tmpdir(), "hogar-candados-"));
+  const env = entornoSinPrueba(candados);
+  try {
+    mkdirSync(join(raiz, "data", "base_datos"), { recursive: true });
+    const libro = join(raiz, "data", "base_datos", "ledger.sqlite");
+    const db = openLedger(libro);
+    migrate(db, MIGRACIONES_DEL_CODIGO);
+    db.exec("CREATE TABLE IF NOT EXISTS sintetica (n INTEGER)");
+    db.close();
+    const ino = statSync(libro).ino;
+    // The writer: takes the household locks like every writer, opens a transaction, announces it, and commits on stdin.
+    const escritor = spawn(process.execPath, ["--input-type=module", "-e", `
+      import { DatabaseSync } from "node:sqlite";
+      import { tomarCandados } from ${JSON.stringify(LIB("candado-escritura.mjs"))};
+      const c = tomarCandados([process.argv[1]], { quien: "titular", dispositivo: "mac", via: "terminal", acto: "escritor-sintetico", entidad: "modelo" });
+      const db = new DatabaseSync(process.argv[1]);
+      db.exec("BEGIN IMMEDIATE"); db.exec("INSERT INTO sintetica VALUES (42)");
+      console.log("listo");
+      process.stdin.once("data", () => { db.exec("COMMIT"); db.close(); c.liberar(); process.exit(0); });
+    `, libro], { env, stdio: ["pipe", "pipe", "inherit"] });
+    await new Promise((ok) => escritor.stdout.once("data", ok));
+    const bloqueado = spawnSync(process.execPath, [CLI, "migrar"], { cwd: raiz, env, encoding: "utf8" });
+    assert.notEqual(bloqueado.status, 0);
+    assert.equal(leerPuntero(raiz), null, "nothing moved while the writer held the household");
+    const termino = new Promise((ok) => escritor.on("exit", ok));
+    escritor.stdin.write("fin\n");
+    assert.equal(await termino, 0);
+    assert.equal(migrarHogar(raiz), true);
+    const nuevo = join(raizHogar(raiz), "data", "base_datos", "ledger.sqlite");
+    assert.equal(statSync(nuevo).ino, ino, "same file identity");
+    const lectura = abrirLedgerLectura(nuevo);
+    assert.deepEqual(lectura.prepare("SELECT n FROM sintetica").all().map((f) => f.n), [42]);
+    assert.equal(lectura.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+    lectura.close();
   } finally { rmSync(raiz, { recursive: true, force: true }); rmSync(candados, { recursive: true, force: true }); }
 });

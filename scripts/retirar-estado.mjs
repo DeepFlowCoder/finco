@@ -24,9 +24,9 @@ import { citarShell } from "./lib/perfil-de-artefacto.mjs";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { openLedger, migrate, retirarEstado, contarTransacciones, exigirEscrituraSegura } from "./lib/ledger.mjs";
+import { openLedger, abrirLedgerLectura, migrate, retirarEstado, contarTransacciones, exigirEscrituraSegura } from "./lib/ledger.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
-import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { rutaHogar, tomarHogarParaEscribir } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
@@ -59,16 +59,21 @@ if (!args.institucion || !args.periodo || !args.motivo) {
 }
 
 const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
+// The writer holds the household locks from before it opens the ledger until the process ends, so the ledger cannot move
+// under it; the dry run only reads and never creates a file.
+if (args.confirmar) tomarHogarParaEscribir([dbPath], "retirar-estado", "retirar-estado");
 // Never create a ledger here: a path resolved before the household moved would otherwise start an empty one in the old layout.
 if (!existsSync(dbPath)) {
   console.error("retirar-estado: RECHAZADO — [sin-libro] no hay un libro en esa ruta. Cero cambios.");
   process.exit(1);
 }
-const db = openLedger(dbPath);
-// En el puente (volumen montado/sincronizado) ABORTA antes de tocar nada: sqlite no puede
-// crear su journal ahí y una escritura a medias dejaría la base corrupta.
-exigirEscrituraSegura(db, "retirar-estado");
-migrate(db, MIGRATIONS);
+const db = args.confirmar ? openLedger(dbPath) : abrirLedgerLectura(dbPath);
+if (args.confirmar) {
+  // En el puente (volumen montado/sincronizado) ABORTA antes de tocar nada: sqlite no puede
+  // crear su journal ahí y una escritura a medias dejaría la base corrupta.
+  exigirEscrituraSegura(db, "retirar-estado");
+  migrate(db, MIGRATIONS);
+}
 
 // Resuelve el estado por (institucion, periodo) para el DRY-RUN y para plantar temprano si no
 // existe o es ambiguo — SIN borrar. El borrado real (y el candado) viven en retirarEstado.

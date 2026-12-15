@@ -21,7 +21,7 @@ import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const GUIA = join(HERE, "..", "onboarding", "guia.json");
-const STORE_DEFAULT = rutaHogar("data/onboarding/sesiones.jsonl");
+const storeDefault = () => rutaHogar("data/onboarding/sesiones.jsonl");
 
 // LISTA BLANCA de banderas. Antes cualquier `--loquesea` se guardaba sin usarse y el CLI
 // seguía como si nada: una bandera mal tecleada salía con exit 0 y un resultado que NO era el
@@ -71,7 +71,7 @@ if (!res.ok) {
   process.exit(1);
 }
 
-const store = args.store || STORE_DEFAULT;
+const store = args.store || storeDefault();
 const sesiones = leerSesiones(store);
 if (esDuplicada(res.hash, sesiones)) {
   console.log(`onboarding-intake: sesión ya registrada (idempotente por hash del transcript) — nada que agregar`);

@@ -30,7 +30,7 @@ import { exigirLibroDelArbol } from "./lib/confinamiento.mjs";
 import { leerAserciones } from "./lib/ledger.mjs";
 import { libroBeancount, permisoDeSalida } from "./lib/puente-beancount.mjs";
 import { parseArgsCLI } from "./lib/cli-args.mjs";
-import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { rutaHogar, tomarHogarParaEscribir } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RAIZ = join(HERE, "..");
@@ -149,6 +149,7 @@ const { texto, censo } = libroBeancount({ movimientos, aserciones, fueraDeDetall
 // seguiría. Node no expone `openat`/`RESOLVE_BENEATH`, que es lo único que lo cerraría de raíz;
 // lo que sí se hace es COMPROBARLO DESPUÉS y, si el archivo no quedó donde se juzgó, borrarlo y
 // gritar. Requiere un escritor concurrente dentro del árbol, y deja de ser una fuga silenciosa.
+tomarHogarParaEscribir([rutaResuelta], "exportar-beancount", "exportar-beancount");
 mkdirSync(dirname(rutaResuelta), { recursive: true });
 let fd;
 try {

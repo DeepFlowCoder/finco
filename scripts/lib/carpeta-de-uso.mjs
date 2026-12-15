@@ -133,7 +133,7 @@ export function exigirAppCerrada(raiz) {
 const lstatSuave = (ruta) => { try { return lstatSync(ruta); } catch { return null; } };
 
 /** Copia lo del hogar a la carpeta de uso y compara cantidad y tamaño; no borra nada del origen. */
-export function mudarDatos(raiz, destino) {
+export function mudarDatos(raiz, destino, { alPublicar } = {}) {
   raiz = realpathSync(raiz);
   destino = realpathSync(destino);
   fueraDe(raiz, destino);
@@ -143,12 +143,23 @@ export function mudarDatos(raiz, destino) {
   if (raizGit !== destino) throw falloCarpeta("carpeta-no-es-checkout", "El destino no es la raíz de una carpeta de uso: créala con «crear».");
   if (git(destino, "rev-parse", "--verify", "HEAD^{commit}") !== actual.commit) throw falloCarpeta("carpeta-no-esta-en-version", "La carpeta de uso no está en el commit del registro: créala con «crear».");
   const nombres = HOGAR_IGNORADO.filter((n) => existsSync(join(raiz, n)));
-  const ocupados = [...nombres, ARCHIVO_PUNTERO, DIARIO_DE_MIGRACION].filter((n) => lstatSuave(join(destino, n)));
-  if (ocupados.length) throw falloCarpeta("carpeta-con-datos", `La carpeta de uso ya tiene ${ocupados.join(", ")}: no lo piso.`);
+  exigirDestinoLibre(destino);
+  if (existsSync(join(raiz, ARCHIVO_PUNTERO))) exigirCodigoDelHogar(destino);
   for (const n of nombres) if (lstatSync(join(raiz, n)).isSymbolicLink() || !lstatSync(join(raiz, n)).isDirectory()) throw falloCarpeta("carpeta-dato-inesperado", `${n} no es una carpeta: no lo muevo.`);
   exigirSinMigracionPendiente(raiz);
   exigirAppCerrada(raiz);
-  return copiarHogar(raiz, destino, nombres, "carpeta-de-uso.mudar");
+  return copiarHogar(raiz, destino, nombres, "carpeta-de-uso.mudar", alPublicar);
+}
+
+/** Everything of a household the destination could already hold, not only the folders the source has: a legacy `config/` there would be hidden by the pointer. */
+function exigirDestinoLibre(destino) {
+  const ocupados = [...HOGAR_IGNORADO, ARCHIVO_PUNTERO, DIARIO_DE_MIGRACION].filter((n) => lstatSuave(join(destino, n)));
+  if (ocupados.length) throw falloCarpeta("carpeta-con-datos", `La carpeta de uso ya tiene ${ocupados.join(", ")}: no lo piso.`);
+}
+
+/** Code that predates the unit layout would open a copied household as legacy and create an empty ledger beside it. */
+function exigirCodigoDelHogar(codigo) {
+  if (!existsSync(join(codigo, "scripts", "lib", "hogar-unidad.mjs"))) throw falloCarpeta("carpeta-sin-formato-hogar", "El código del destino no entiende el hogar en unidad: actualiza esa versión antes de copiar.");
 }
 
 // A household caught between two layouts has no single copy that is right: finish the migration first.
@@ -202,19 +213,24 @@ function copiarYCotejar(raiz, prep, nombres) {
  * Los candados del hogar quedan tomados durante copia y cotejo; la copia se prepara en una carpeta
  * propia dentro de `destino` y sólo se reclama lo que se verificó.
  */
-function copiarHogar(raiz, destino, nombres, acto) {
-  const { candado, desarmar } = tomarHogar([raiz], acto);
+function copiarHogar(raiz, destino, nombres, acto, alPublicar) {
+  // The destination is locked too, so nothing writes a household there between the check and the last rename.
+  const { candado, desarmar } = tomarHogar([raiz, destino], acto);
   const prep = mkdtempSync(join(destino, ".finco-mudanza-"));
   const adquiridos = [];
   const total = { archivos: 0, bytes: 0 };
   try {
+    exigirDestinoLibre(destino);
     Object.assign(total, copiarYCotejar(raiz, prep, nombres));
     // The pointer goes FIRST: a copy cut short then leaves a pointer whose generation is missing, which the app refuses
     // (`hogar-incompleto`), instead of local data without a pointer, which it would open as a legacy household.
     const publicables = existsSync(join(prep, ARCHIVO_PUNTERO)) ? [ARCHIVO_PUNTERO, ...nombres] : nombres;
     for (const n of publicables) {
+      // rename would replace a pointer file or an empty folder that appeared meanwhile.
+      if (lstatSuave(join(destino, n))) throw falloCarpeta("carpeta-con-datos", `${n} se ocupó mientras se copiaba: no lo piso.`);
       try { renameSync(join(prep, n), join(destino, n)); } catch { throw falloCarpeta("carpeta-con-datos", `${n} se ocupó mientras se copiaba: no lo piso.`); }
       adquiridos.push(n);
+      alPublicar?.(n); // lets a test cut the process between two published names
     }
   } catch (e) {
     // Se devuelve a la preparación lo que ya se publicó: lo que `mudar` no creó jamás se borra.
@@ -262,6 +278,7 @@ export function aLaApp(origen, { destino, paquete, antesDePublicar = () => {} })
   fueraDe(raiz, real);
   fueraDe(real, raiz);
   exigirSinMigracionPendiente(raiz);
+  if (existsSync(join(raiz, ARCHIVO_PUNTERO))) exigirCodigoDelHogar(join(paquete, "Contents", "Resources", "codigo"));
   const nombres = HOGAR_DE_LA_APP.filter((n) => existsSync(join(raiz, n)));
   if (!nombres.includes("data")) throw falloCarpeta("carpeta-sin-datos", "La carpeta de uso no tiene data/: no hay nada que mudar.");
   for (const n of nombres) if (lstatSync(join(raiz, n)).isSymbolicLink() || !lstatSync(join(raiz, n)).isDirectory()) throw falloCarpeta("carpeta-dato-inesperado", `${n} no es una carpeta: no lo muevo.`);

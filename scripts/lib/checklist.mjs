@@ -117,7 +117,7 @@ function seccionDocumentos(cobertura, enBandeja, docsEnDisco) {
     tipo: "manual",
     comando: "node scripts/cargar.mjs --estado",
     pasos: [
-      "bajar el PDF del portal → depositarlo en `data/estados_cuenta/_bandeja/` (dónde está hoy: `sh ops/hogar-unidad.sh consultar data/estados_cuenta`)",
+      "bajar el PDF del portal → depositarlo en `data/estados_cuenta/_bandeja/` (dónde está hoy: `sh ops/hogar-unidad.sh consultar data/estados_cuenta/_bandeja`)",
       "`node scripts/ordenar-estados.mjs` — la bandeja reparte cada PDF a su banco",
       "`node scripts/ingesta-pdf.mjs --dry-run …` → mirar el cuadre → correr la ingesta real",
       "`node scripts/regresion-estados.mjs --bendecir` — bendice SOLO lo nuevo (§B1)",

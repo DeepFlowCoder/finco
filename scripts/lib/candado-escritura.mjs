@@ -1,7 +1,9 @@
 // Exclusión entre procesos por recurso, compartida por terminal, actos y sus hijos.
-// mkdir es atómico. No se roba por edad ni se borra un candado huérfano automáticamente:
-// un SIGKILL deja un rechazo explícito hasta que el operador compruebe el proceso y lo
-// retire a conciencia con `sh ops/candados.sh limpiar` (sólo huérfanos, con confirmación).
+// A lock directory is built under a private name with its owner file inside and claimed with one rename, so
+// it never exists without its owner. No lock is stolen by age: a SIGKILL leaves an explicit refusal until the
+// operator checks the process and retires it with `sh ops/candados.sh limpiar` (orphans only, with confirmation).
+// The only automatic retirement is the household migration's own: `recuperarHogar` retires dead locks that
+// declare the `hogar.migrar` act, by owner token, so the next opening can finish what a killed migrator began.
 //
 // LA RAÍZ ES POR LLAMADA Y TIENE COSTURA. El default real es /tmp (compartido por todos
 // los procesos del usuario, Mac y CI Linux: no depende del TMPDIR de cada servicio). Bajo
@@ -9,7 +11,7 @@
 // ensucia la raíz real del capitán. `FC_CANDADOS_RAIZ` es la costura explícita (misma
 // convención que `FC_REGISTRO_ESCRITURA`): un archivo de prueba que necesita exclusión
 // ENTRE procesos (padre y CLI hijo) la fija a un temporal propio y sus hijos la heredan.
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, unlinkSync, rmdirSync, rmSync, renameSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync, renameSync, realpathSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, basename, resolve, join, relative } from "node:path";
@@ -47,6 +49,37 @@ function heredados() {
   catch { return []; }
 }
 
+const ID_GENERACION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** The installation that owns a household path (`<raiz>/{data,config,output}/…` or inside one of its generations), or null. */
+export function raizDeInstalacion(ruta) {
+  const abs = canonica(ruta);
+  for (let d = dirname(abs); dirname(d) !== d; d = dirname(d)) {
+    if (!["data", "config", "output"].includes(basename(d))) continue;
+    const base = dirname(d);
+    const generacion = basename(dirname(base)) === "hogares" && ID_GENERACION.test(basename(base));
+    return generacion ? dirname(dirname(base)) : base;
+  }
+  return null;
+}
+
+/** The installation whose household `ruta` belongs to; null for what stays with the installation (`esRetenido`) or lies outside. */
+function raizDelHogarEscrito(ruta) {
+  const raiz = raizDeInstalacion(ruta);
+  if (raiz === null) return null;
+  const abs = canonica(ruta);
+  const dentroDeGeneracion = abs.startsWith(join(raiz, "hogares") + "/");
+  const rel = dentroDeGeneracion ? abs.split("/").slice(raiz.split("/").length + 2).join("/") : relative(raiz, abs).split(/[\\/]/).join("/");
+  return esRetenido(rel) ? null : raiz;
+}
+
+/**
+ * The ONE resource every writer of a household file and the migration both lock, so a move can never start while a
+ * write is in flight nor a write start while a move is. A file name inside the household cannot stand for it: the
+ * set of producers is open.
+ */
+export const recursoDelHogar = (raiz) => join(raiz, "hogar-actual");
+
 /**
  * A writer that resolved a household file's path BEFORE the household became one unit (`hogar-actual` beside `data/`)
  * would write into the old folders again, where nobody reads. It is judged with the lock already held, so the
@@ -69,21 +102,21 @@ function hogarYaMigrado(ruta) {
  * it locks the old paths precisely to move them.
  */
 export function tomarCandados(rutas, autor, permisos = heredados(), { sinVerificarHogar = false } = {}) {
-  const claves = [...new Set(rutas.filter(Boolean).map(claveDeRecurso))].sort();
+  const delHogar = sinVerificarHogar ? [] : [...new Set(rutas.filter(Boolean).map(raizDelHogarEscrito).filter(Boolean))].map(recursoDelHogar);
+  const claves = [...new Set([...rutas.filter(Boolean), ...delHogar].map(claveDeRecurso))].sort();
+  const delHogarClaves = new Set(delHogar.map(claveDeRecurso));
   const propios = [];
   const usados = [];
   const liberar = () => {
-    for (const d of propios.reverse()) {
-      if (leer(d.clave)?.token !== d.token) continue;
-      unlinkSync(join(rutaDe(d.clave), "dueno.json"));
-      rmdirSync(rutaDe(d.clave));
-    }
+    for (const d of propios.reverse()) retirarDir(d.clave, (dueno) => dueno?.token === d.token);
   };
   const raiz = raizDeCandados();
   mkdirSync(raiz, { recursive: true, mode: 0o700 });
   try {
     for (const clave of claves) {
       const existente = leer(clave);
+      // The household resource is reentrant for its own process: a writer inside another writer must not refuse itself.
+      if (delHogarClaves.has(clave) && existente?.pid === process.pid && vivo(existente.pid)) continue;
       const permiso = permisos.find((p) => p.clave === clave && p.token === existente?.token && p.pid === existente?.pid);
       if (permiso && vivo(existente.pid)) { usados.push(permiso); continue; }
       // The lock directory appears already holding its owner file: a process killed between the two would leave a
@@ -93,10 +126,15 @@ export function tomarCandados(rutas, autor, permisos = heredados(), { sinVerific
       mkdirSync(armado, { mode: 0o700 });
       try { writeFileSync(join(armado, "dueno.json"), JSON.stringify(d), { mode: 0o600, flag: "wx" }); }
       catch (e) { rmSync(armado, { recursive: true, force: true }); throw e; }
-      try { renameSync(armado, rutaDe(clave)); }
-      catch (e) {
+      // rename replaces an EMPTY directory, so the claim looks first: a lock dir that exists, with or without a
+      // readable owner, is someone's. Lock dirs are never visible empty (see `retirarDir`).
+      let ocupado = existsSync(rutaDe(clave));
+      if (!ocupado) {
+        try { renameSync(armado, rutaDe(clave)); }
+        catch (e) { if (e.code !== "EEXIST" && e.code !== "ENOTEMPTY") { rmSync(armado, { recursive: true, force: true }); throw e; } ocupado = true; }
+      }
+      if (ocupado) {
         rmSync(armado, { recursive: true, force: true });
-        if (e.code !== "EEXIST" && e.code !== "ENOTEMPTY") throw e;
         const dueno = leer(clave);
         const error = new Error("escritura-en-curso");
         error.codigo = "escritura-en-curso";
@@ -153,16 +191,33 @@ export function inventarioDeCandados() {
 }
 
 /**
- * Retira UN candado huérfano, re-verificando el pid JUSTO antes de borrar. Un candado en
- * curso, ausente o sin dueño legible NO se toca: se devuelve el motivo.
+ * Removes a lock directory only if its owner passes `aceptar`, without ever leaving it visible but empty: it is renamed
+ * out of the lock root first (one atomic step), judged there, and put back if it was somebody else's.
  */
-export function retirarCandadoHuerfano(clave) {
+function retirarDir(clave, aceptar) {
+  const fuera = join(raizDeCandados(), `.retirando-${randomUUID()}`);
+  try { renameSync(rutaDe(clave), fuera); } catch (e) { if (e.code === "ENOENT") return null; throw e; }
+  let dueno = null;
+  try { dueno = JSON.parse(readFileSync(join(fuera, "dueno.json"), "utf8")); } catch { /* unreadable owner */ }
+  if (!aceptar(dueno)) {
+    try { renameSync(fuera, rutaDe(clave)); } catch { rmSync(fuera, { recursive: true, force: true }); }
+    return null;
+  }
+  rmSync(fuera, { recursive: true, force: true });
+  return dueno;
+}
+
+/**
+ * Retira UN candado huérfano, re-verificando el pid JUSTO antes de borrar. Un candado en
+ * curso, ausente o sin dueño legible NO se toca: se devuelve el motivo. With `token`, only the lock owned by that
+ * very claim goes: a lock that replaced the one the caller inspected stays.
+ */
+export function retirarCandadoHuerfano(clave, token) {
   if (!/^[a-f0-9]{64}$/.test(clave ?? "")) return { retirado: false, motivo: "clave-invalida" };
   const dueno = leer(clave);
   if (!dueno) return { retirado: false, motivo: "sin-dueno" };
   if (vivo(dueno.pid)) return { retirado: false, motivo: "en-curso" };
-  try { unlinkSync(join(rutaDe(clave), "dueno.json")); }
-  catch (e) { if (e.code !== "ENOENT") throw e; }
-  rmdirSync(rutaDe(clave));
-  return { retirado: true, dueno };
+  if (token !== undefined && dueno.token !== token) return { retirado: false, motivo: "otro-dueno" };
+  const retirado = retirarDir(clave, (d) => d?.token === dueno.token && !vivo(d.pid));
+  return retirado ? { retirado: true, dueno } : { retirado: false, motivo: "cambio" };
 }

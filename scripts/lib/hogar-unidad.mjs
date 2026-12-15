@@ -18,7 +18,7 @@
 import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
-import { claveDeRecurso, inventarioDeCandados, liberarAlSalir, retirarCandadoHuerfano, tomarCandados } from "./candado-escritura.mjs";
+import { claveDeRecurso, inventarioDeCandados, liberarAlSalir, recursoDelHogar, retirarCandadoHuerfano, tomarCandados } from "./candado-escritura.mjs";
 import { exigirLibroDelArbol } from "./confinamiento.mjs";
 import { ARCHIVOS_RESTAURABLES } from "./archivos-restaurables.mjs";
 import { esRetenido } from "./hogar-retenido.mjs";
@@ -75,7 +75,8 @@ export const dirDeGeneracion = (raiz, id) => join(raiz, DIR_GENERACIONES, id);
  * Only the acts that move or retire things ask; reading a household elsewhere (the copy tools do) is not an act on it.
  */
 function exigirRaizPermitida(raiz) {
-  try { exigirLibroDelArbol(join(raiz, "data", "base_datos", "ledger.sqlite"), "el hogar"); }
+  // The root itself is judged, not where its ledger would land: `data/` may be a link that leads elsewhere.
+  try { exigirLibroDelArbol(join(raiz, ARCHIVO_PUNTERO), "el hogar"); }
   catch (e) { throw falloHogar("hogar-fuera-del-arbol", "La instalación no está bajo el árbol que corre este código: no la abro."); }
 }
 
@@ -150,7 +151,7 @@ export function rutaAnterior(ruta) {
 /** The write locks a migration needs: the same files an act that writes the household takes. */
 function candadosDelHogar(raiz) {
   const datos = join(raiz, "data");
-  return [...ARCHIVOS_RESTAURABLES, "estados_cuenta", "restauracion", "version-instalada.json"].map((f) => join(datos, f));
+  return [recursoDelHogar(raiz), ...[...ARCHIVOS_RESTAURABLES, "estados_cuenta", "restauracion", "version-instalada.json"].map((f) => join(datos, f))];
 }
 
 /**
@@ -161,8 +162,7 @@ function candadosDelHogar(raiz) {
 function retirarPropiosHuerfanos(rutas) {
   const claves = new Set(rutas.map(claveDeRecurso));
   const propios = inventarioDeCandados().filter((c) => claves.has(c.clave) && c.estado === "huerfano" && c.dueno?.autor?.acto === ACTO);
-  for (const c of propios) retirarCandadoHuerfano(c.clave);
-  return propios.length;
+  return propios.filter((c) => retirarCandadoHuerfano(c.clave, c.dueno.token).retirado).length;
 }
 
 function tomarCandadosDelHogar(raiz) {
@@ -193,7 +193,8 @@ function leerDiario(ruta) {
   if (!tipo(ruta)?.isFile()) throw falloHogar("hogar-diario-invalido", "El registro de la migración no es un archivo común: no se cambió nada.");
   const d = leerJson(ruta, "hogar-diario-ilegible");
   const valido = d !== null && typeof d === "object" && d.formato === 1 && ID.test(d.id ?? "") && Array.isArray(d.entradas)
-    && d.entradas.every((e) => typeof e === "string" && ENTRADA.test(e) && !esRetenido(e) && !e.split("/").includes(".."));
+    && d.entradas.every((e) => typeof e === "string" && ENTRADA.test(e) && !esRetenido(e) && !e.split("/").some((p) => p === ".." || p === "."))
+    && new Set(d.entradas).size === d.entradas.length;
   if (!valido) throw falloHogar("hogar-diario-invalido", "El registro de la migración no tiene el formato esperado: no se cambió nada.");
   return d;
 }
@@ -225,8 +226,9 @@ function entradasPresentes(raiz, unidad) {
  */
 function juzgarInventario(raiz, unidad, entradas) {
   const dev = lstatSync(raiz).dev;
-  // A mount point under the install passes a check against the root alone and fails at the first rename.
-  for (const dir of [join(raiz, DIR_GENERACIONES), unidad]) if (tipo(dir) && tipo(dir).dev !== dev) throw falloHogar("hogar-otro-volumen", "El hogar no se puede mover dentro de su volumen.");
+  // A mount point anywhere on the way passes a check against the root alone and fails later: at a rename, or at the rmdir of an emptied folder.
+  const padres = [join(raiz, DIR_GENERACIONES), unidad, ...CARPETAS_DEL_HOGAR.flatMap((c) => [join(raiz, c), join(unidad, c)])];
+  for (const dir of padres) if (tipo(dir) && tipo(dir).dev !== dev) throw falloHogar("hogar-otro-volumen", "El hogar no se puede mover dentro de su volumen.");
   const porMover = [];
   for (const rel of entradas) {
     const origen = tipo(join(raiz, rel));
@@ -276,7 +278,8 @@ export function migrarHogar(raiz, { alMover, antesDeCandados } = {}) {
     exigirCarpetaReal(unidad, raiz);
     for (const c of CARPETAS_DEL_HOGAR) { exigirCarpetaReal(join(raiz, c), raiz); exigirCarpetaReal(join(unidad, c), raiz); }
     // On a resume the journal is the whole inventory: an entry it does not list was added by something else.
-    if (diario !== null) for (const e of entradasPresentes(raiz, unidad)) if (!entradas.includes(e)) throw falloHogar("hogar-mezclado", "Hay entradas que la migración no tenía previstas: no las mezclo.");
+    const previstas = new Set(entradas);
+    if (diario !== null) for (const e of entradasPresentes(raiz, unidad)) if (!previstas.has(e)) throw falloHogar("hogar-mezclado", "Hay entradas que la migración no tenía previstas: no las mezclo.");
     const porMover = juzgarInventario(raiz, unidad, entradas);
     if (puntero !== null && porMover.length) throw falloHogar("hogar-mezclado", "El hogar actual y el anterior comparten entradas: no los mezclo.");
 
@@ -307,6 +310,22 @@ export function migrarHogar(raiz, { alMover, antesDeCandados } = {}) {
 export function escribirEnHogar(rutas, acto, escribir) {
   const candado = tomarCandados(rutas, { quien: "titular", dispositivo: "mac", via: "terminal", acto, entidad: "modelo" });
   try { return escribir(); } finally { candado.liberar(); }
+}
+
+/**
+ * For a one-shot CLI that writes household files at several points: takes the write locks until the process ends and
+ * refuses the whole run, with nothing changed, when a path is stale (`hogar-migrado`) or another writer holds them.
+ */
+export function tomarHogarParaEscribir(rutas, acto, nombre) {
+  try {
+    const candado = tomarCandados(rutas, { quien: "titular", dispositivo: "mac", via: "terminal", acto, entidad: "modelo" });
+    liberarAlSalir(candado);
+    return candado;
+  } catch (e) {
+    if (!["hogar-migrado", "escritura-en-curso"].includes(e.codigo)) throw e;
+    console.error(`${nombre}: RECHAZADO — [${e.codigo}] el hogar cambió de carpeta o otro proceso está escribiendo. Cero cambios; repite.`);
+    process.exit(1);
+  }
 }
 
 /** Finishes an interrupted migration, if there is one. The launchers call it before anything creates a folder. */

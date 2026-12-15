@@ -37,7 +37,7 @@ import { evaluarFrescura, hashLibsHorneadas, LIBS_HORNEADAS } from "./lib/frescu
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { leerDocumentosDeDisco } from "./lib/documentos-disco.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
-import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { rutaHogar, tomarHogarParaEscribir } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RAIZ_DEFAULT = join(HERE, "..");
@@ -192,6 +192,7 @@ if (args.html) {
   const { writeFileSync, mkdirSync } = await import("node:fs");
   const { resolve } = await import("node:path");
   const salida = rutaHogar(join("output", "checklist.html"), raiz);
+  tomarHogarParaEscribir([salida], "checklist.pagina", "checklist");
   mkdirSync(rutaHogar(join("output"), raiz), { recursive: true });
   writeFileSync(salida, generarChecklistHtml({ check, generadoEn: HOY, cobertura: declCobertura }));
   console.log(`checklist --html: escrito output/checklist.html (gitignored, sin red)`);

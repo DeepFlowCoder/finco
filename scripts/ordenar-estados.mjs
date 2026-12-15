@@ -46,7 +46,7 @@ import {
   clasificar, glosaDePendiente, indiceDeReferenciasAmex, nombreLibre, resumir, rutaDeArchivo, separacionDeCuenta,
 } from "./lib/clasificar-estado.mjs";
 import { periodoDesdeNombre } from "./lib/cobertura.mjs";
-import { comandoIngesta, resolverPerfil } from "./lib/perfil-de-artefacto.mjs";
+import { citarShell, comandoIngesta, resolverPerfil } from "./lib/perfil-de-artefacto.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { registrarInvocacionEscritura } from "./lib/escritura-real.mjs";
 import { identificarEstado, cuentaDeContexto } from "./lib/identificar-estado.mjs";
@@ -55,7 +55,7 @@ import { detectarPorNombre } from "./lib/clasificar-estado.mjs";
 import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const RAIZ_DEF = rutaHogar("data/estados_cuenta", join(HERE, ".."));
+const raizPorDefecto = () => rutaHogar("data/estados_cuenta", join(HERE, ".."));
 
 // LISTA BLANCA de banderas. Antes cualquier `--loquesea` se guardaba sin usarse y el CLI
 // seguía como si nada: una bandera mal tecleada salía con exit 0 y un resultado que NO era el
@@ -95,7 +95,7 @@ function parseArgs(argv) {
 
 const args = parseArgs(process.argv.slice(2));
 if (args.cuenta && (!cuentaDeContexto(args.cuenta) || !args.solo || args.separar)) rechazar(2, "cuenta-invalida", "--cuenta exige una cuenta válida y --solo");
-const raiz = args.raiz || RAIZ_DEF;
+const raiz = args.raiz || raizPorDefecto();
 if (!args.dryRun) registrarInvocacionEscritura("ordenar-estados", { entidad: "documento", recursos: [raiz] });
 if (args.solo && args.separar) rechazar(2, "solo-con-separar", "--solo no va con --separar");
 if (args.json && args.separar) rechazar(2, "json-con-separar", "--json no va con --separar: separar es un viaje de una vez, y sigue siendo de la terminal");
@@ -307,7 +307,7 @@ if (r.listos_para_validar.length) {
 }
 console.log("\nqué sigue:");
 console.log("  1. señalar la tasa, una vez por tarjeta:");
-console.log('     node scripts/señalar.mjs --file "data/estados_cuenta/<emisor>/<archivo>.pdf" \\');
+console.log(`     node scripts/señalar.mjs --file ${citarShell(join(raiz, "<emisor>", "<archivo>.pdf"))} \\`);
 console.log('       --etiqueta "<tarjeta>" --emisor <emisor> --campo tasa');
 console.log("  2. validar hacia atrás con los otros meses del mismo banco:");
 console.log("     node scripts/perfiles.mjs --validar --emisor <emisor> --file <a>.pdf --file <b>.pdf");

@@ -24,7 +24,7 @@ import { hoyLocal } from "./lib/fecha-local.mjs";
 import { conEscritura } from "./lib/escritura-real.mjs";
 import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
-const STORE_DEFAULT = rutaHogar("data/pendientes.json");
+const storeDefault = () => rutaHogar("data/pendientes.json");
 
 // LISTA BLANCA de banderas. Antes cualquier `--loquesea` se guardaba sin usarse y el CLI
 // seguía como si nada: una bandera mal tecleada salía con exit 0 y un resultado que NO era el
@@ -58,7 +58,7 @@ function leerStore(path) {
 }
 
 function escribirStore(path, lista) {
-  if (path !== STORE_DEFAULT || !existsSync(path)) {
+  if (path !== storeDefault() || !existsSync(path)) {
     const dir = dirname(path);
     if (dir && !existsSync(dir)) mkdirSync(dir, { recursive: true });
   }
@@ -71,7 +71,7 @@ function hoyISO() {
 
 const args = parseArgs(process.argv.slice(2));
 const cmd = args._[0] || "list";
-const store = args.store || STORE_DEFAULT;
+const store = args.store || storeDefault();
 
 if (cmd === "add") {
   const cand = {

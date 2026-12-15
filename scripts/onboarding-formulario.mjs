@@ -174,12 +174,12 @@ import { RUTA_LOCAL } from "./lib/categorizacion-local.mjs";
 import { RUTA_APLICADO } from "./lib/categorizacion-aplicado.mjs";
 import { RUTA_SESION } from "./lib/grupos-residuo.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
-import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { escribirEnHogar, rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI_MANTENIMIENTO = join(HERE, "onboarding-mantenimiento.mjs");
-const DB_DEFAULT = rutaHogar("data/base_datos/ledger.sqlite");
-const STORE_DEFAULT = rutaHogar("data/onboarding/sesiones.jsonl");
+const dbDefault = () => rutaHogar("data/base_datos/ledger.sqlite");
+const storeDefault = () => rutaHogar("data/onboarding/sesiones.jsonl");
 // El borrador guarda dinero, así que nace con los permisos de un archivo de dinero: carpeta
 // 0700 y archivo 0600. Se aplican con `chmod` DESPUÉS de crear porque el `mode` de `mkdir`/
 // `writeFile` lo recorta el umask del capitán y sólo aplica al crear — un archivo reescrito
@@ -396,8 +396,8 @@ if (!SIN_FORMULARIO && (!etiqueta || String(etiqueta).trim() === "")) {
   process.exit(2);
 }
 
-const dbPath = args.db || DB_DEFAULT;
-const storePath = args.store || STORE_DEFAULT;
+const dbPath = args.db || dbDefault();
+const storePath = args.store || storeDefault();
 // Las banderas de conteo y sus defaults salen de las SECCIONES, no de una lista escrita a mano
 // acá: una sección repetible nueva trae su bandera sola, y el default que se imprime en el
 // error es SIEMPRE el que el render va a usar. Dos números escritos aparte se separan un día.
@@ -435,10 +435,13 @@ function rutaDeBorrador() {
 // `null` en la página de huecos: ahí NO hay borrador, y la ausencia es la decisión (ver la
 // cabecera). Todo lo que lo toca comprueba primero, para que no exista un camino en el que un
 // `null` se convierta en una ruta plausible.
-const BORRADOR = SIN_FORMULARIO ? null : rutaDeBorrador();
+// A form left open across a migration must save where the household is NOW, so every operation resolves it again.
+let BORRADOR = SIN_FORMULARIO ? null : rutaDeBorrador();
+const refrescarBorrador = () => { if (!SIN_FORMULARIO) BORRADOR = rutaDeBorrador(); };
 
 /** Borra el borrador si existe, y lo DICE. Devuelve si había algo que borrar. */
 function borrarBorrador(motivo) {
+  refrescarBorrador();
   if (!BORRADOR || !existsSync(BORRADOR)) return false;
   rmSync(BORRADOR, { force: true });
   console.log(`  ▁ borrador BORRADO — ${motivo} · ${BORRADOR}`);
@@ -455,6 +458,7 @@ function borrarBorrador(motivo) {
  *   · ilegible ⇒ tampoco se carga, y se dice. Un JSON roto no se repara adivinando.
  */
 function leerBorrador() {
+  refrescarBorrador();
   if (!BORRADOR || !existsSync(BORRADOR)) return null;
   let edadMs;
   try {
@@ -491,6 +495,7 @@ function leerBorrador() {
  * no puede costarle el formulario entero.
  */
 function guardarBorrador(cuerpo) {
+  refrescarBorrador();
   const b = borradorDeCuerpo(cuerpo, bloques);
   if (b.fuera.length) console.log(`  ⚠ ${b.fuera.length} control(es) fuera de los bloques dibujados, NO guardados: [${b.fuera.join(", ")}]`);
   if (b.descartados.length) console.log(`  ⚠ ${b.descartados.length} control(es) descartados por forma: [${b.descartados.join(", ")}]`);
@@ -499,10 +504,13 @@ function guardarBorrador(cuerpo) {
   // y la única que nadie pidió. El borrado tiene TRES momentos, y todos son deliberados.
   if (!b.campos.length) { console.log("  ◇ el envío llegó vacío: no hay nada que guardar (lo que ya había sigue en pie)"); return b; }
   const dir = dirname(BORRADOR);
-  if (dir && !existsSync(dir)) mkdirSync(dir, { recursive: true, mode: MODO_DIR });
-  try { chmodSync(dir, MODO_DIR); } catch { /* la carpeta puede no ser nuestra: el archivo sí */ }
-  writeFileSync(BORRADOR, `${JSON.stringify({ etiqueta, guardado_en: new Date().toISOString(), valores: b.valores }, null, 2)}\n`, { mode: MODO_ARCHIVO });
-  chmodSync(BORRADOR, MODO_ARCHIVO);
+  // Under the household lock: a save that resolved its path before a migration is refused instead of recreating the old folder.
+  escribirEnHogar([BORRADOR], "onboarding.borrador", () => {
+    if (dir && !existsSync(dir)) mkdirSync(dir, { recursive: true, mode: MODO_DIR });
+    try { chmodSync(dir, MODO_DIR); } catch { /* la carpeta puede no ser nuestra: el archivo sí */ }
+    writeFileSync(BORRADOR, `${JSON.stringify({ etiqueta, guardado_en: new Date().toISOString(), valores: b.valores }, null, 2)}\n`, { mode: MODO_ARCHIVO });
+    chmodSync(BORRADOR, MODO_ARCHIVO);
+  });
   return b;
 }
 
@@ -1169,7 +1177,13 @@ const servidor = createServer((req, res) => {
       // campo que no admitía su respuesta, un dato que había que ir a preguntar— costaba el
       // formulario completo. Pasó dos veces el 2026-09-05. Escribir primero también hace que un
       // rechazo de los guards no le cueste nada: el borrador ya tiene lo suyo.
-      const b = guardarBorrador(cuerpo);
+      let b;
+      try { b = guardarBorrador(cuerpo); }
+      catch (e) {
+        // A household that moved or a lock held: say it was NOT saved, never "guardado".
+        console.log(`  ⚠ borrador NO guardado — [${e.codigo ?? "fallo"}]`);
+        return responder(res, 409, "No se guardó lo tecleado: el hogar cambió de carpeta o está ocupado. Reabre el formulario y repite.");
+      }
       // El borrador es la memoria viva de esta página: si el receptor sigue vivo, lo que ella
       // acaba de escribir tiene que volver aunque recargue. Un envío vacío no lo pisa, por la
       // misma razón por la que no borra el archivo.

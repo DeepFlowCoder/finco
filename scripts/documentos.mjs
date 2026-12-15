@@ -425,7 +425,7 @@ if (sub === "ordenar") {
   if (!archivos.length) {
     io.cerrar();
     console.log("documentos ordenar: la bandeja está vacía.");
-    console.log("  tira los PDF en data/documentos/_bandeja/ y vuelve a correr esto.");
+    console.log(`  tira los PDF en ${bandeja}/ y vuelve a correr esto.`);
     process.exit(0);
   }
   const registrados = new Map(registro.documentos.map((d) => [d.origen_sha256, d]));

@@ -153,8 +153,8 @@ case "${1:-}" in
     # Un borrador es el sueldo de alguien en claro: si existe, se VE acá. Se
     # listan nombre y fecha, jamás el contenido.
     echo "borradores (se borran solos a los 7 días):"
-    # La carpeta la fija el CLI (que también sanea el nombre de archivo); acá sólo se
-    # lista. Un hogar que no se puede resolver no impide ver si el receptor está encendido.
+    # The CLI fixes the folder (and sanitizes the file name); this only lists it. A household
+    # that cannot be resolved must not stop the status from saying whether the receiver is on.
     BORRADORES="$(node scripts/hogar-unidad.mjs consultar data/onboarding/borradores 2>/dev/null || true)"
     [ -z "$BORRADORES" ] || ls -lT "$BORRADORES" 2>/dev/null | tail -n +2 || echo "  (ninguno)"
     ;;

@@ -21,7 +21,7 @@ import { abrirLedgerLectura, leerPrestamos, leerGastosFijos, leerEventos, leerVe
 import { normalizarCompromisos, escalones, acumulanEnCuenta } from "./lib/compromisos.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { estadoDeLaFoto, lineasDeLaFoto } from "./lib/boda-ledger.mjs";
-import { pagosDeBodaDesdeDisco, STORE_DEFAULT } from "./lib/boda-ledger-disco.mjs";
+import { pagosDeBodaDesdeDisco } from "./lib/boda-ledger-disco.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
@@ -137,7 +137,7 @@ if (r.unicos.length) {
   console.log("  aparte: sumar los dos duplicaría (mismo patrón que mecanica.*).");
   // La doble cuenta REAL: un pago ya marcado gasto.boda en el ledger que la foto todavía cuenta
   // como pendiente (y que arriba se arrastró como atrasado). Se mide; la cura es re-exportar.
-  const led = pagosDeBodaDesdeDisco(db, { storePath: args.reclasificaciones || STORE_DEFAULT });
+  const led = pagosDeBodaDesdeDisco(db, { storePath: args.reclasificaciones });
   const est = estadoDeLaFoto({ importadoEn: bodaPagos[0]?.importado_en ?? null, pagos: led.pagos });
   for (const l of lineasDeLaFoto(est, { motivo: led.ok ? null : led.motivo })) console.log(`  ${l}`);
 }

@@ -87,7 +87,7 @@ import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
-const DB_DEFAULT = rutaHogar("data/base_datos/ledger.sqlite");
+const dbDefault = () => rutaHogar("data/base_datos/ledger.sqlite");
 const STORE_SES = rutaHogar("data/onboarding/sesiones.jsonl");
 const STORE_PRES = rutaHogar("data/presupuesto.json");
 const EMISORES_DEFAULT = rutaHogar("data/estados_cuenta/emisores.json");
@@ -336,12 +336,12 @@ function reproyectar(store, dbPath, nueva = null, { nuevasDe = null } = {}) {
 function libroDeSet(entidad, a) {
   // I1: estas fichas sólo necesitan el libro cuando declaran titular; una negativa no lo crea.
   if (["prestamo", "cuenta"].includes(entidad)) {
-    if (a.titular == null || !existsSync(a.db || DB_DEFAULT)) return { titulares: [] };
-    const lectura = abrirLedgerLectura(a.db || DB_DEFAULT);
+    if (a.titular == null || !existsSync(a.db || dbDefault())) return { titulares: [] };
+    const lectura = abrirLedgerLectura(a.db || dbDefault());
     try { return { titulares: leerParticipantes(lectura).map((p) => p.nombre) }; }
     finally { lectura.close(); }
   }
-  const db = openLedger(a.db || DB_DEFAULT);
+  const db = openLedger(a.db || dbDefault());
   const etiqueta = a.etiqueta;
   const deEtiqueta = (filas) => filas.find((x) => etiquetasEquivalentes(x.etiqueta, etiqueta)) || {};
   if (entidad === "gasto_fijo") return { cuentas: leerCuentas(db).map((x) => x.etiqueta), previa: deEtiqueta(leerGastosFijos(db)) };
@@ -455,7 +455,7 @@ function setEntidad(entidad, banderas, a) {
     fecha: fechaDeMarca, nota: a.nota ?? null, autor: `${autor.quien}:${autor.dispositivo}`, capturado }) : null;
 
   const store = a.store || STORE_SES;
-  const r = reproyectar(store, a.db || DB_DEFAULT, armarSesion(respuestas, a.participante), { nuevasDe });
+  const r = reproyectar(store, a.db || dbDefault(), armarSesion(respuestas, a.participante), { nuevasDe });
 
   // LA VERIFICACIÓN VA ATADA AL VALOR, NO AL CAMPO.
   // Con --fuente: el valor nuevo queda verificado por esa fuente, en un solo acto.
@@ -653,7 +653,7 @@ const COMANDOS_DE_ESCRITURA = new Set([
 function recursosDeEscritura() {
   if (cmd === "presupuesto-set") return [a.store || STORE_PRES];
   if (cmd === "slot-set" && !a.db) return [a.store || STORE_SES];
-  const recursos = [a.db || DB_DEFAULT];
+  const recursos = [a.db || dbDefault()];
   if (!["set-declaracion", "retirar", "reactivar", "marcar-pago", "retirar-pago", "solicitar-dato"].includes(cmd)) recursos.push(a.store || STORE_SES);
   return recursos;
 }
@@ -671,7 +671,7 @@ if (cmd === "vincular-emisores") {
     process.exit(1);
   }
 
-  const dbPath = a.db || DB_DEFAULT;
+  const dbPath = a.db || dbDefault();
   if (!existsSync(dbPath)) {
     console.error(`onboarding-mantenimiento: RECHAZADO — [modelo-ausente] no existe ${dbPath} (cero cambios)`);
     process.exit(1);
@@ -773,7 +773,7 @@ if (cmd === "set-meta") {
     const linea = (entrada.split(/\r?\n/)[0] ?? "").trim().replace(/^\$/, "").replace(/\s+/g, "");
     if (linea !== "") b.target = linea;
   }
-  const dbLectura = openLedger(a.db || DB_DEFAULT);
+  const dbLectura = openLedger(a.db || dbDefault());
   const metas = leerMetasModelo(dbLectura);
   const cuentas = leerCuentas(dbLectura).map((x) => x.etiqueta);
   const previa = metas.find((m) => etiquetasEquivalentes(m.etiqueta, a.etiqueta)) ?? null;
@@ -822,7 +822,7 @@ if (cmd === "retirar" || cmd === "reactivar") {
     console.error("onboarding-mantenimiento: uso: retirar|reactivar --entidad tarjeta|prestamo --etiqueta \"<nombre>\" [--motivo \"...\"]");
     process.exit(2);
   }
-  const dbPath = a.db || DB_DEFAULT;
+  const dbPath = a.db || dbDefault();
   const db = openLedger(dbPath);
   exigirEscrituraSegura(dbPath, "onboarding-mantenimiento"), migrate(db, MIGRATIONS);
 
@@ -879,7 +879,7 @@ if (cmd === "quitar-tarjeta") {
     registrarInvocacionEscritura("onboarding-mantenimiento quitar-tarjeta", { entidad: "tarjeta", recursos: recursosDeEscritura() });
     exigirDbStoreParejos(a, { quien: "onboarding-mantenimiento" });
   }
-  const dbPath = a.db || DB_DEFAULT;
+  const dbPath = a.db || dbDefault();
   const store = a.store || STORE_SES;
   for (const [ruta, motivo] of [[store, "store-ausente"], [dbPath, "modelo-ausente"]]) {
     if (!existsSync(ruta)) {
@@ -952,7 +952,7 @@ if (cmd === "quitar-tarjeta") {
 // EL MONTO LLEGA POR STDIN, JAMÁS POR ARGV: una cifra en argv queda en el historial del shell y a
 // la vista en `ps`. `--monto`/`--valor` acá se RECHAZAN por su nombre en vez de ignorarse.
 if (cmd === "set-declaracion") {
-  ejecutarSetDeclaracion({ a, cmd, json: ACUSE_JSON, acusarRechazo, dbDefault: DB_DEFAULT, migrations: MIGRATIONS });
+  ejecutarSetDeclaracion({ a, cmd, json: ACUSE_JSON, acusarRechazo, dbDefault: dbDefault(), migrations: MIGRATIONS });
 }
 
 // SPEC-finanzas§pago-hecho — «YA LO PAGUÉ». La ÚNICA escritura de `pago_hecho` (migración 0037):
@@ -992,7 +992,7 @@ if (cmd === "marcar-pago" || cmd === "retirar-pago") {
   };
   if (a.monto != null || a.valor != null) fallar(["monto-por-argv"]);
   if (a.fuente != null) fallar(["fuente-no-aplica"]);
-  const dbPath = a.db || DB_DEFAULT;
+  const dbPath = a.db || dbDefault();
   if (!existsSync(dbPath)) fallar(["sin-ledger"]);
 
   if (cmd === "retirar-pago") {
@@ -1113,7 +1113,7 @@ if (cmd === "resolver-dato") {
   if (!esCampoMigrado(entidad, a.campo) || !a.etiqueta) fail(["dato-no-resoluble"]);
   if (!ACTOS_DE_RESOLUCION.includes(a.acto)) fail(["acto-invalido"]);
   exigirDbStoreParejos(a, { quien: "onboarding-mantenimiento" });
-  const dbPath = a.db || DB_DEFAULT;
+  const dbPath = a.db || dbDefault();
   if (!existsSync(dbPath)) fail(["modelo-ausente"]);
   const autor = autorDeEscritura({ acto: "resolver-dato" });
   const ahora = new Date().toISOString();
@@ -1139,7 +1139,7 @@ if (cmd === "resolver-dato") {
 if (cmd === "solicitar-dato") {
   const entidad = a.entidad ?? "prestamo";
   if (!esCampoMigrado(entidad, a.campo) || !a.etiqueta) fail(["dato-no-resoluble"]);
-  const dbPath = a.db || DB_DEFAULT;
+  const dbPath = a.db || dbDefault();
   if (!existsSync(dbPath)) fail(["modelo-ausente"]);
   const db = openLedger(dbPath); exigirEscrituraSegura(db, "onboarding-mantenimiento"), migrate(db, MIGRATIONS);
   const fila = filaDeEntidad(db, entidad, a.etiqueta);
@@ -1190,7 +1190,7 @@ if (cmd === "slot-set") {
 const LECTOR_DE_DRIFT = { tarjeta: leerTarjetas, prestamo: leerPrestamos, cuenta: leerCuentas };
 if (cmd === "drift") {
   if (a.declarado != null || a.observado != null) fail(["drift-es-vista"]);
-  const dbPath = a.db || DB_DEFAULT;
+  const dbPath = a.db || dbDefault();
   if (!existsSync(dbPath)) fail(["modelo-ausente"]);
   const db = abrirLedgerLectura(dbPath);
   const vigentes = Object.fromEntries(["tarjeta", "prestamo", "cuenta"].map((e) => [e, LECTOR_DE_DRIFT[e](db)]));

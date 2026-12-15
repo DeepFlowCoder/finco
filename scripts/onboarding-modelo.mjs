@@ -24,7 +24,7 @@ import { rutaHogar } from "./lib/hogar-unidad.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
 const GUIA = join(HERE, "..", "onboarding", "guia.json");
-const STORE_DEFAULT = rutaHogar("data/onboarding/sesiones.jsonl");
+const storeDefault = () => rutaHogar("data/onboarding/sesiones.jsonl");
 
 // LISTA BLANCA de banderas. Antes cualquier `--loquesea` se guardaba sin usarse y el CLI
 // seguía como si nada: una bandera mal tecleada salía con exit 0 y un resultado que NO era el
@@ -52,7 +52,7 @@ const args = parseArgs(process.argv.slice(2));
 // guard para que una negativa también deje su renglón con exit ≠ 0.
 registrarInvocacionEscritura("onboarding-modelo");
 exigirDbStoreParejos(args, { quien: "onboarding-modelo" });
-const store = args.store || STORE_DEFAULT;
+const store = args.store || storeDefault();
 if (!existsSync(store)) { console.error(`onboarding-modelo: no hay sesiones en ${store} — corre onboarding-intake primero`); process.exit(2); }
 
 const sesiones = readFileSync(store, "utf8").split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));

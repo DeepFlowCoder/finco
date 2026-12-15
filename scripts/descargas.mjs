@@ -34,7 +34,7 @@ import { textoDeSiguiente } from "./lib/cobertura.mjs";
 import { renderPaginaDescargas } from "./lib/descargas-pagina.mjs";
 import { parseArgsCLI } from "./lib/cli-args.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
-import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { rutaHogar, tomarHogarParaEscribir } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RAIZ_DEFAULT = join(HERE, "..");
@@ -99,6 +99,7 @@ if (cmd === "pagina") {
     sinMapa: mapa.cobertura == null,
   });
   const salida = args.salida || rutaHogar(join("output", "descargas.html"), raiz);
+  tomarHogarParaEscribir([salida], "descargas.pagina", "descargas");
   mkdirSync(dirname(salida), { recursive: true });
   writeFileSync(salida, html);
   const rel = relative(process.cwd(), salida);

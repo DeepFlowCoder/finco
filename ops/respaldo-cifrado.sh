@@ -74,6 +74,9 @@ SUCIO="$(git --no-optional-locks status --porcelain | grep -vc fuse_hidden || tr
 # A backup never moves the household: with a migration half done, finish it first (sh ops/hogar-unidad.sh recuperar).
 [ ! -e "$PROYECTO/hogar-migracion.json" ] || { echo "respaldo: una migración del hogar quedó a medias: termínala con sh ops/hogar-unidad.sh recuperar y repite." >&2; exit 1; }
 PUNTERO_ANTES="$(cat "$PROYECTO/hogar-actual" 2>/dev/null || true)"
+# The ledger directory is fixed HERE, read-only, and kept until the snapshot: `ruta` would finish a migration that started meanwhile.
+LIBROS="$(node scripts/hogar-unidad.mjs consultar data/base_datos)" || { echo "respaldo: no se encuentra el libro del hogar: no se respalda." >&2; exit 1; }
+case "$LIBROS" in "$PROYECTO"/*) LIBROS_REL="${LIBROS#"$PROYECTO"/}" ;; *) LIBROS_REL="$LIBROS" ;; esac
 echo "▸ armando la copia (excluye node_modules, worktrees y basura del puente)…"
 STAGE="$TMP/finanzas-control"
 mkdir -p "$STAGE"
@@ -86,10 +89,10 @@ rsync -a \
 if [ -e "$PROYECTO/hogar-migracion.json" ] || [ "$(cat "$PROYECTO/hogar-actual" 2>/dev/null || true)" != "$PUNTERO_ANTES" ]; then
   echo "respaldo: el hogar cambió de diseño mientras se copiaba: no se respalda; repite cuando termine." >&2; exit 1
 fi
-(cd "$STAGE" && node "$PROYECTO/scripts/hogar-unidad.mjs" consultar data/base_datos >/dev/null) || { echo "respaldo: el hogar copiado no abre completo: no se respalda." >&2; exit 1; }
+# The copy must open to the SAME ledger directory the live household names, not only to some complete household.
+[ "$(cd "$STAGE" && node "$PROYECTO/scripts/hogar-unidad.mjs" consultar data/base_datos | sed "s|^$STAGE/||")" = "$LIBROS_REL" ] && [ -d "$STAGE/$LIBROS_REL" ] || { echo "respaldo: el hogar copiado no abre al mismo libro: no se respalda." >&2; exit 1; }
 echo "▸ snapshot consistente del ledger…"
 mkdir -p "$STAGE/_ledger-snapshot"
-LIBROS="$(node scripts/hogar-unidad.mjs ruta data/base_datos)"
 for db in "$LIBROS"/*.sqlite; do
   [[ -e "$db" ]] || continue
   sqlite3 "$db" ".backup '$STAGE/_ledger-snapshot/$(basename "$db")'"
@@ -105,7 +108,7 @@ PARA RESTAURAR: ya lo hiciste. Estás viendo el contenido montado.
 Arrastra la carpeta que necesites a donde la quieras.
 
 El proyecto va en:  $PROYECTO
-El ledger vivo es:  $LIBROS/ledger.sqlite
+El ledger vivo es:  $LIBROS_REL/ledger.sqlite (dentro de este respaldo)
 _ledger-snapshot/   copia consistente del ledger al momento del respaldo.
                     Si el vivo diera problemas, usa éste.
 TXT
@@ -132,6 +135,8 @@ INTEG="$(sqlite3 "$MNT/_ledger-snapshot/ledger.sqlite" 'PRAGMA integrity_check' 
 REST_TX="$(sqlite3 "$MNT/_ledger-snapshot/ledger.sqlite" 'SELECT COUNT(*) FROM transaccion')"
 REST_ES="$(sqlite3 "$MNT/_ledger-snapshot/ledger.sqlite" 'SELECT COUNT(*) FROM estado_cuenta')"
 GIT_OK="$(git --git-dir="$MNT/.git" rev-parse HEAD 2>/dev/null || echo FALLO)"
+# The mounted image must hold the ledger directory the restore text names, with the pointer that selects it.
+[ -f "$MNT/$LIBROS_REL/ledger.sqlite" ] && [ "$(cat "$MNT/hogar-actual" 2>/dev/null || true)" = "$PUNTERO_ANTES" ] && IMAGEN_OK=1 || IMAGEN_OK=0
 
 hdiutil detach "$MNT" -quiet
 
@@ -140,6 +145,7 @@ OK=1
 [[ "$REST_TX" == "$VIVO_TX" ]] || OK=0
 [[ "$REST_ES" == "$VIVO_ES" ]] || OK=0
 [[ "$GIT_OK"  == "$COMMIT"  ]] || OK=0
+[[ "$IMAGEN_OK" == 1 ]] || OK=0
 
 # ── manifiesto leak-safe ────────────────────────────────────────────────────
 cat > "$MAN" <<EOF

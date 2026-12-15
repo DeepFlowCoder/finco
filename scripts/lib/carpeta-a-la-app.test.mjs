@@ -466,6 +466,10 @@ test("un hogar en una sola unidad se copia entero y la copia abre completa con e
 function usoEnUnidadConClon(t) {
   const uso = carpetaDeUso(t);
   writeFileSync(join(uso, ".gitignore"), "data/\nconfig/\noutput/\n_audit/\nbackups/\nhogares/\nhogar-actual\nhogar-migracion.json*\n");
+  // The code at the destination's commit must know the layout, or the copy would open as a legacy household.
+  mkdirSync(join(uso, "scripts", "lib"), { recursive: true });
+  writeFileSync(join(uso, "scripts", "lib", "hogar-unidad.mjs"), "export {};\n");
+  git(uso, "add", "scripts");
   git(uso, "commit", "-q", "-a", "-m", "ignora la unidad");
   const registro = JSON.parse(readFileSync(join(uso, "data", "version-instalada.json"), "utf8"));
   writeFileSync(join(uso, "data", "version-instalada.json"), JSON.stringify({ ...registro, actual: { ...registro.actual, commit: commitDe(uso) } }));
@@ -490,4 +494,38 @@ test("mudar no pisa un puntero que el destino ya tiene, aunque las carpetas a co
   assert.throws(() => mudarDatos(uso, clon), (e) => e.codigo === "carpeta-con-datos");
   assert.equal(readFileSync(join(clon, "hogar-actual"), "utf8"), "11111111-2222-4333-8444-555555555555\n");
   assert.equal(existsSync(join(clon, "hogares")), false);
+});
+
+test("mudar no esconde carpetas heredadas del destino: un config/ que ya hay se niega aunque el origen no lo tenga", (t) => {
+  const { uso, clon } = usoEnUnidadConClon(t);
+  mkdirSync(join(clon, "config"));
+  writeFileSync(join(clon, "config", "mio.json"), "{}\n");
+  assert.throws(() => mudarDatos(uso, clon), (e) => e.codigo === "carpeta-con-datos" && /config/.test(e.message));
+  assert.equal(existsSync(join(clon, "hogar-actual")), false, "no pointer over a legacy folder");
+  assert.equal(readFileSync(join(clon, "config", "mio.json"), "utf8"), "{}\n");
+});
+
+test("mudar y a-la-app niegan un destino cuyo código no entiende el hogar en unidad", (t) => {
+  const { uso, clon } = usoEnUnidadConClon(t);
+  git(clon, "rm", "-q", "scripts/lib/hogar-unidad.mjs");
+  assert.throws(() => mudarDatos(uso, clon), (e) => e.codigo === "carpeta-sin-formato-hogar");
+  assert.equal(existsSync(join(clon, "hogares")), false);
+  const viejo = paqueteMinimo(join(base, "paquete-sin-unidad", "finco.app"), "v1.5", COMMIT_V15);
+  writeFileSync(join(viejo, "Contents", "Resources", "commit"), `${COMMIT_V15}\n`);
+  const destino = nuevaCarpeta();
+  const r = correr(uso, destino, { paquete: viejo });
+  assert.equal(codigoDeError(r), "carpeta-sin-formato-hogar", r.stderr);
+  assert.equal(existsSync(destino), false);
+});
+
+test("a cut between two published names leaves the pointer without its generation, which the app refuses instead of opening as legacy", (t) => {
+  const { uso, clon } = usoEnUnidadConClon(t);
+  const modulo = JSON.stringify(new URL("./carpeta-de-uso.mjs", import.meta.url).href);
+  const env = { ...process.env, FC_CANDADOS_RAIZ: mkdtempSync(join(base, "candados-")) };
+  delete env.NODE_TEST_CONTEXT;
+  const hijo = spawnSync(process.execPath, ["--input-type=module", "-e", `import { mudarDatos } from ${modulo}; mudarDatos(process.argv[1], process.argv[2], { alPublicar: () => process.kill(process.pid, "SIGKILL") });`, uso, clon], { env, encoding: "utf8" });
+  assert.equal(hijo.signal, "SIGKILL");
+  assert.equal(existsSync(join(clon, "hogar-actual")), true, "the pointer was published first");
+  assert.equal(existsSync(join(clon, "data")), false);
+  assert.throws(() => raizHogar(clon), (e) => e.codigo === "hogar-incompleto");
 });

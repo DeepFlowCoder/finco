@@ -33,10 +33,10 @@ export const QUIEN_DEL_CFO = "cfo:mac";
 const ESPERA_MS = 10 * 60 * 1000;
 const MOTIVO_DE_RECHAZO = /(?:RECHAZADO|ABORTA) — \[([a-z0-9-]+)\]/;
 
-// The child CLI resolves its own default against ITS folder (the process's), so only that path may be left to it.
-const dbPorDefecto = (rutas) => rutas.db === rutaHogar("data/base_datos/ledger.sqlite");
+// The child runs from RAIZ, whatever household the caller selected, so it is always told which ledger to use, by absolute path.
+const libroDelHijo = (rutas) => resolve(RAIZ, rutas.db);
 
-/** Las rutas del CFO; las que no se dan son las del hogar de la instalación `raiz`, cada una resuelta una sola vez contra ella. */
+/** The CFO's paths; those not given are the household of installation `raiz`, each resolved once against it. */
 export function rutasDelCfo(o = {}) {
   const raiz = o.raiz ?? RAIZ;
   const hogar = (rel) => rutaHogar(rel, resolve(raiz));
@@ -130,7 +130,7 @@ function cargarLoQueCuadra(rutas, deshechos) {
     const huella = sha.slice(0, 16);
     if (i.via !== "pegar") { espera("por-ocr"); continue; }
     if (retirados.has(sha)) { espera("ya-deshecha"); continue; }
-    const args = argumentosDeIngesta({ ...i, ruta: archivo }, { db: dbPorDefecto(rutas) ? null : rutas.db });
+    const args = argumentosDeIngesta({ ...i, ruta: archivo }, { db: libroDelHijo(rutas) });
     const seco = hijo([...args, "--dry-run"], { FC_QUIEN: QUIEN_DEL_CFO });
     const juicio = juzgarCarga({ via: i.via, simulacion: { salio: seco.status === 0, verificacion: verificacionDeSimulacion(texto(seco)) }, yaDeshecha: deshechos.archivos.has(huella) });
     if (!juicio.hace) { espera(juicio.motivo); continue; }
@@ -218,7 +218,7 @@ export function deshacerCfo(n, o = {}) {
       if (!estadoDeLaHuella(rutas, acto.ref.estado, acto.ref.institucion, acto.ref.periodo)) return { ok: false, motivo: "estado-cambio" };
       // Por el documento exacto, no por cuenta y mes: un mes con dos estados no lo vuelve irreversible.
       const r = hijo([join(RAIZ, "scripts", "ingesta.mjs"), "--retirar", acto.ref.estado,
-        "--motivo", "deshecho desde Tu semana (acto del CFO)", "--confirmar", ...(dbPorDefecto(rutas) ? [] : ["--db", rutas.db])]);
+        "--motivo", "deshecho desde Tu semana (acto del CFO)", "--confirmar", "--db", libroDelHijo(rutas)]);
       if (r.status !== 0) return { ok: false, motivo: motivoDe(r) };
       anotar();
       return { ok: true, acto: "cargar" };

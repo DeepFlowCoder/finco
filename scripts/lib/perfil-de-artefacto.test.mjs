@@ -10,11 +10,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import {
   resolverPerfil, institucionRaiz, claveDePerfil, perfilEsAsertivo,
   politicaDeGenericoResuelto, comandoIngesta, entradaSinAsercion,
   bancoDeInstitucion, dpiOcrDeArtefacto, refuerzoPieOcrDeArtefacto, sinTrazosDeArtefacto, rayasDeArtefacto,
-  psmOcrDeArtefacto, refuerzoDetalleOcrDeArtefacto,
+  psmOcrDeArtefacto, refuerzoDetalleOcrDeArtefacto, citarShell,
 } from "./perfil-de-artefacto.mjs";
 import { PERFILES } from "./pdf-estado.mjs";
 import { armarChecklist } from "./checklist.mjs";
@@ -509,4 +510,11 @@ test("SPEC-F2§B11-refuerzo — el CLI consulta el refuerzo al perfil, y NO lo c
     "el anuncio sólo agrega conteos leak-safe");
   assert.equal(/BANDERAS = new Set\(\[[^\]]*"refuerzo"/.test(CLI), false,
     "el refuerzo NO es una bandera de CLI: lo declara el perfil");
+});
+
+// Intent: a command the tool prints for the person to paste must name the file that was chosen, whatever its name holds.
+test("citarShell: a pasted path reaches the shell as the same literal text, for names with spaces, quotes, $, backticks and backslashes", () => {
+  for (const nombre of ["plain/a.pdf", "con espacio/b.pdf", "$HOME/c.pdf", "`id`/d.pdf", 'comilla "doble"/e.pdf', "it's/f.pdf", "back\\slash/g.pdf", "$(echo x)/h.pdf", ""]) {
+    assert.equal(execFileSync("sh", ["-c", `printf %s ${citarShell(nombre)}`], { encoding: "utf8" }), nombre, nombre);
+  }
 });

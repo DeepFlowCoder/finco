@@ -34,13 +34,13 @@ import { prepararCarga } from "./lib/boda-carga.mjs";
 import { openLedger, abrirLedgerLectura, migrate, exigirEscrituraSegura, tablaExiste } from "./lib/ledger.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { estadoDeLaFoto, lineasDeLaFoto } from "./lib/boda-ledger.mjs";
-import { pagosDeBodaDesdeDisco, STORE_DEFAULT } from "./lib/boda-ledger-disco.mjs";
+import { pagosDeBodaDesdeDisco } from "./lib/boda-ledger-disco.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
-import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { rutaHogar, tomarHogarParaEscribir } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
-const DB_DEFAULT = rutaHogar("data/base_datos/ledger.sqlite");
+const dbDefault = () => rutaHogar("data/base_datos/ledger.sqlite");
 // Fecha del evento: dato del titular (2026-08-10, chat). Se puede pisar con --evento.
 const EVENTO_DEFAULT = "2026-08-22";
 
@@ -129,7 +129,8 @@ if (args.cargar) {
 
   if (args.dryRun) { console.log("  (dry-run: revisa y córrelo sin --dry-run para escribir)"); process.exit(0); }
 
-  const dbPath = args.db || DB_DEFAULT;
+  const dbPath = args.db || dbDefault();
+  tomarHogarParaEscribir([dbPath], "boda.cargar", "boda");
   const db = openLedger(dbPath);
   exigirEscrituraSegura(dbPath, "boda"), migrate(db, MIGRATIONS);
   db.exec("BEGIN");
@@ -149,14 +150,14 @@ if (args.cargar) {
 
 // --------------------------------------------------------------------- estado
 if (args.estado) {
-  const dbPath = args.db || DB_DEFAULT;
+  const dbPath = args.db || dbDefault();
   if (!existsSync(dbPath)) { console.error(`boda: no existe la base: ${dbPath}`); process.exit(2); }
   const db = abrirLedgerLectura(dbPath);
   if (!tablaExiste(db, "boda_pago")) { console.error("boda: la tabla boda_pago no existe aún — corre --cargar primero"); process.exit(1); }
   const todas = db.prepare("SELECT proveedor, restante_centavos, fecha_estimada, regla_fecha, importado_en FROM boda_pago ORDER BY fecha_estimada, proveedor").all();
   // Lo que YA salió del banco, contra la fecha de la foto. Va ANTES de las salidas tempranas: una
   // foto vacía o «todo pagado» es justo cuando más importa saber si el ledger la contradice.
-  const led = pagosDeBodaDesdeDisco(db, { storePath: args.reclasificaciones || STORE_DEFAULT });
+  const led = pagosDeBodaDesdeDisco(db, { storePath: args.reclasificaciones });
   const foto = estadoDeLaFoto({ importadoEn: todas[0]?.importado_en ?? null, pagos: led.pagos });
   const lineasLedger = lineasDeLaFoto(foto, { motivo: led.ok ? null : led.motivo });
   if (led.ok && args.montos && foto.marcados) lineasLedger.push(`  ya salió del banco para la boda: ${pesos(foto.salido_centavos)} (NO se suma a lo que falta)`);
