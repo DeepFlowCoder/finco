@@ -36,7 +36,7 @@ function folder(t, name) {
   return d;
 }
 
-function sandbox({ conClaude = true, conLaunchctl = true, claudeEn = null } = {}) {
+function sandbox({ withClaude = true, withLaunchctl = true, claudeAt = null } = {}) {
   const t = realpathSync(mkdtempSync(join(tmpdir(), "agentes-app-")));
   const home = join(t, "home"), bin = join(t, "bin"), estado = join(t, "estado"), llamadas = join(t, "llamadas.log");
   mkdirSync(join(home, "Library/LaunchAgents"), { recursive: true });
@@ -48,7 +48,7 @@ function sandbox({ conClaude = true, conLaunchctl = true, claudeEn = null } = {}
   // NOCARGA (bootstrap refuses a plist that holds the text in that file), INCIERTO (print fails once bootstrap ran),
   // FALLA_TRAS_BOOTOUT (print fails once bootout ran), AJENO (another install rewrites the cfo plist during bootout),
   // QUITA (another install removes it during bootout).
-  if (conLaunchctl) writeFileSync(join(bin, "launchctl"), `#!/bin/sh
+  if (withLaunchctl) writeFileSync(join(bin, "launchctl"), `#!/bin/sh
 echo "$*" >> "${llamadas}"
 case "$1" in
   print) [ -f "${estado}/FALLA" ] && exit 1; [ -f "${estado}/\${2##*/}" ] || exit 113; tr '<>' '\n\n' < "${estado}/\${2##*/}" ;;
@@ -61,19 +61,19 @@ case "$1" in
 esac
 `);
   writeFileSync(join(bin, "plutil"), "#!/bin/sh\nexit 0\n");
-  // `claudeEn`: where the installer of Claude puts it (a folder the Finder-opened app's PATH does not list).
-  const dirDeClaude = claudeEn ? join(home, claudeEn) : bin;
-  if (claudeEn) mkdirSync(dirDeClaude, { recursive: true });
-  if (conClaude) writeFileSync(join(dirDeClaude, "claude"), "#!/bin/sh\nexit 0\n");
+  // `claudeAt`: where the installer of Claude puts it (a folder the Finder-opened app's PATH does not list).
+  const claudeDir = claudeAt ? join(home, claudeAt) : bin;
+  if (claudeAt) mkdirSync(claudeDir, { recursive: true });
+  if (withClaude) writeFileSync(join(claudeDir, "claude"), "#!/bin/sh\nexit 0\n");
   for (const b of ["launchctl", "plutil"]) if (existsSync(join(bin, b))) chmodSync(join(bin, b), 0o755);
-  if (conClaude) chmodSync(join(dirDeClaude, "claude"), 0o755);
+  if (withClaude) chmodSync(join(claudeDir, "claude"), 0o755);
   const uso = folder(t, "uso"), otra = folder(t, "otra");
   // Without the stand-in launchctl the PATH holds nothing else: this Mac's real launchctl must never answer a test.
-  const deps = (extra = {}) => ({ home, carpeta: uso, env: { PATH: conLaunchctl ? `${bin}:/usr/bin:/bin` : bin }, uid: 501, node: process.execPath, sitiosDeClaude: [], ...extra });
+  const deps = (extra = {}) => ({ home, carpeta: uso, env: { PATH: withLaunchctl ? `${bin}:/usr/bin:/bin` : bin }, uid: 501, node: process.execPath, sitiosDeClaude: [], ...extra });
   const plist = (id) => join(home, "Library/LaunchAgents", `${ETIQUETAS[id]}.plist`);
   const log = () => (existsSync(llamadas) ? readFileSync(llamadas, "utf8") : "");
-  const interruptor = (name, content = "") => writeFileSync(join(estado, name), content);
-  return { t, home, bin, uso, otra, deps, plist, log, interruptor, cargado: (id) => existsSync(join(estado, ETIQUETAS[id])), limpiar: () => rmSync(t, { recursive: true, force: true }) };
+  const flip = (name, content = "") => writeFileSync(join(estado, name), content);
+  return { t, home, bin, uso, otra, deps, plist, log, flip, cargado: (id) => existsSync(join(estado, ETIQUETAS[id])), cleanup: () => rmSync(t, { recursive: true, force: true }) };
 }
 
 function householdDir() {
@@ -92,7 +92,7 @@ async function withApp(opciones, fn) {
     };
     const pedir = (metodo, ruta, cuerpo = {}, extra = {}) => manejar({ metodo, ruta, cuerpo, consulta: {}, ctx: { ...ctx, ...extra } });
     await fn({ e, pedir, ctx });
-  } finally { e.limpiar(); rmSync(dir, { recursive: true, force: true }); }
+  } finally { e.cleanup(); rmSync(dir, { recursive: true, force: true }); }
 }
 
 const seenTokenOf = (html) => /name="visto" value="([^"]+)"/.exec(html)?.[1];
@@ -172,7 +172,7 @@ test("confirmed enable installs from FINCO_CARPETA with the app's node, mode 060
 });
 
 test("the guards of the ops scripts hold: days 1–14, no second install, claude required, the folder must carry the code", async () => {
-  await withApp({ conClaude: false }, async ({ e, pedir, ctx }) => {
+  await withApp({ withClaude: false }, async ({ e, pedir, ctx }) => {
     for (const dias of ["0", "15", "abc"]) {
       const r = await encender(pedir, "avisos", { confirmar: "1", dias });
       assert.equal(r.codigo, 409);
@@ -194,7 +194,7 @@ test("the guards of the ops scripts hold: days 1–14, no second install, claude
 });
 
 test("a launchctl that is missing reads ⊘, offers no switch and a confirmed enable changes nothing", async () => {
-  await withApp({ conLaunchctl: false }, async ({ e, pedir }) => {
+  await withApp({ withLaunchctl: false }, async ({ e, pedir }) => {
     const r = await pedir("GET", RUTAS.registro);
     for (const id of ["avisos", "cfo", "junta"]) {
       assert.match(rowOf(r.cuerpo, id), /⊘ No pude mirar/);
@@ -250,7 +250,7 @@ test("a launchctl that answers with an error is ⊘, not «off»: nothing is wri
   await withApp({}, async ({ e, pedir }) => {
     assert.equal((await encender(pedir, "cfo", { confirmar: "1" })).codigo, 200);
     const before = readFileSync(e.plist("cfo"), "utf8");
-    e.interruptor("FALLA");
+    e.flip("FALLA");
     const pagina = (await pedir("GET", RUTAS.registro)).cuerpo;
     for (const id of ["avisos", "cfo", "junta"]) assert.match(rowOf(pagina, id), /⊘ No pude mirar/);
     const apagado = await apagar(pedir, "cfo", { confirmar: "1" });
@@ -282,7 +282,7 @@ test("a change that does not load puts the old job back, and one that launchd ca
     const fromOther = e.deps({ carpeta: e.otra });
     assert.equal((await confirmed(pedir, RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: fromOther })).codigo, 200);
     const viejo = readFileSync(e.plist("cfo"), "utf8");
-    e.interruptor("NOCARGA", `${e.uso}/scripts/cfo.mjs`);
+    e.flip("NOCARGA", `${e.uso}/scripts/cfo.mjs`);
     const fallo = await encender(pedir, "cfo", { cambiar: "1", confirmar: "1" });
     assert.equal(fallo.codigo, 409);
     assert.match(fallo.cuerpo, /el anterior volvió a quedar encendido como estaba/);
@@ -291,7 +291,7 @@ test("a change that does not load puts the old job back, and one that launchd ca
     assert.deepEqual(readdirSync(dirname(e.plist("cfo"))).filter((f) => f.endsWith(".nuevo")), [], "no candidate file is left behind");
     rmSync(join(e.t, "estado", "NOCARGA"));
 
-    e.interruptor("INCIERTO");
+    e.flip("INCIERTO");
     const incierto = await encender(pedir, "cfo", { cambiar: "1", confirmar: "1" });
     assert.equal(incierto.codigo, 409);
     assert.match(incierto.cuerpo, /la Mac no dijo en qué estado quedó/);
@@ -318,19 +318,19 @@ test("a confirmation made from a state that has since changed is asked again ins
 });
 
 test("the job runs on the package's node and with a PATH that reaches claude and the statement readers when the app was opened from the Finder", async () => {
-  await withApp({ claudeEn: ".local/bin" }, async ({ e, pedir }) => {
-    const paquete = join(e.t, "finco.app", "Contents", "Resources", "bin"), lectores = join(e.t, "lectores");
-    mkdirSync(paquete, { recursive: true }); mkdirSync(lectores);
-    writeFileSync(join(paquete, "..", "..", "Info.plist"), "<plist><dict><key>CFBundleIdentifier</key><string>local.finco.instalable</string></dict></plist>");
-    symlinkSync(process.execPath, join(paquete, "node"));
-    for (const p of ["pdftotext", "tesseract"]) { writeFileSync(join(lectores, p), "#!/bin/sh\n"); chmodSync(join(lectores, p), 0o755); }
+  await withApp({ claudeAt: ".local/bin" }, async ({ e, pedir }) => {
+    const pkgBin = join(e.t, "finco.app", "Contents", "Resources", "bin"), readers = join(e.t, "readers");
+    mkdirSync(pkgBin, { recursive: true }); mkdirSync(readers);
+    writeFileSync(join(pkgBin, "..", "..", "Info.plist"), "<plist><dict><key>CFBundleIdentifier</key><string>local.finco.instalable</string></dict></plist>");
+    symlinkSync(process.execPath, join(pkgBin, "node"));
+    for (const p of ["pdftotext", "tesseract"]) { writeFileSync(join(readers, p), "#!/bin/sh\n"); chmodSync(join(readers, p), 0o755); }
     // No injected node: the app finds the package's on its PATH, as when it is opened from the Finder.
-    const { node: _inyectado, ...withoutNode } = e.deps({ env: { PATH: `${paquete}:${lectores}:${e.bin}:/usr/bin:/bin` } });
+    const { node: _inyectado, ...withoutNode } = e.deps({ env: { PATH: `${pkgBin}:${readers}:${e.bin}:/usr/bin:/bin` } });
     const finder = { agentes: withoutNode };
     for (const id of ["cfo", "junta"]) assert.equal((await confirmed(pedir, RUTAS.agentesEncender, { agente: id, confirmar: "1" }, finder)).codigo, 200, id);
     const cfo = readFileSync(e.plist("cfo"), "utf8"), junta = readFileSync(e.plist("junta"), "utf8");
-    for (const texto of [cfo, junta]) assert.ok(texto.includes(`<string>${join(paquete, "node")}</string>`), "the package's node runs the job");
-    assert.ok(new RegExp(`<key>PATH</key><string>${paquete}:[^<]*${lectores}[^<]*:/usr/bin`).test(cfo), "the CFO reaches pdftotext and tesseract");
+    for (const texto of [cfo, junta]) assert.ok(texto.includes(`<string>${join(pkgBin, "node")}</string>`), "the package's node runs the job");
+    assert.ok(new RegExp(`<key>PATH</key><string>${pkgBin}:[^<]*${readers}[^<]*:/usr/bin`).test(cfo), "the CFO reaches pdftotext and tesseract");
     assert.ok(junta.includes(`${e.home}/.local/bin`), "the meeting reaches claude where its installer put it");
   });
 });
@@ -360,7 +360,7 @@ test("a node that is not the package's is refused, and a restore that fails is t
     const fromOther = e.deps({ carpeta: e.otra });
     assert.equal((await confirmed(pedir, RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: fromOther })).codigo, 200);
     // Neither the new nor the old plist loads: the old one cannot be put back, and the page does not say it was.
-    e.interruptor("NOCARGA", "/scripts/cfo.mjs");
+    e.flip("NOCARGA", "/scripts/cfo.mjs");
     const sinVolver = await encender(pedir, "cfo", { cambiar: "1", confirmar: "1" });
     assert.equal(sinVolver.codigo, 409);
     assert.match(sinVolver.cuerpo, /no pude volver a dejar el anterior/);
@@ -396,7 +396,7 @@ test("only the finco bundle counts as the package, and an install that another i
 
     const fromOther = e.deps({ carpeta: e.otra });
     assert.equal((await confirmed(pedir, RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: fromOther })).codigo, 200);
-    e.interruptor("AJENO");
+    e.flip("AJENO");
     const before = e.log().split("\n").filter((l) => l.startsWith("bootstrap")).length;
     const cambio = await encender(pedir, "cfo", { cambiar: "1", confirmar: "1" });
     assert.equal(cambio.codigo, 409);
@@ -413,7 +413,7 @@ test("an unload launchd cannot confirm is ⊘ and keeps the plist; a stop of a j
     rmSync(e.plist("cfo"));
     assert.match((await apagar(pedir, "cfo")).cuerpo, /Hoy corre solo con un horario que no pude comprobar/);
     assert.equal((await encender(pedir, "junta", { confirmar: "1" })).codigo, 200);
-    e.interruptor("FALLA_TRAS_BOOTOUT");
+    e.flip("FALLA_TRAS_BOOTOUT");
     const r = await apagar(pedir, "junta", { confirmar: "1" });
     assert.equal(r.codigo, 409);
     assert.match(r.cuerpo, /la Mac no dijo en qué estado quedó/);
@@ -424,7 +424,7 @@ test("an unload launchd cannot confirm is ⊘ and keeps the plist; a stop of a j
 test("a plist removed while the change runs is not recreated or loaded, and is not called another install's", async () => {
   await withApp({}, async ({ e, pedir }) => {
     assert.equal((await confirmed(pedir, RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: e.deps({ carpeta: e.otra }) })).codigo, 200);
-    e.interruptor("QUITA");
+    e.flip("QUITA");
     const before = e.log().split("\n").filter((l) => l.startsWith("bootstrap")).length;
     const r = await encender(pedir, "cfo", { cambiar: "1", confirmar: "1" });
     assert.equal(r.codigo, 409);
@@ -549,5 +549,30 @@ test("a plist that cannot be read is not described as gone or unloaded: turning 
       assert.equal(e.log().includes("bootout"), false, "nothing was unloaded");
       assert.ok(e.cargado("cfo"));
     } finally { chmodSync(e.plist("cfo"), 0o600); }
+  });
+});
+
+test("after the job is unloaded, a plist that stays or cannot be read afterwards is told as what the file did", async () => {
+  await withApp({}, async ({ e, pedir, ctx }) => {
+    assert.equal((await encender(pedir, "cfo", { confirmar: "1" })).codigo, 200);
+    const stays = await confirmed(pedir, RUTAS.agentesApagar, { agente: "cfo", confirmar: "1" }, { agentes: e.deps({ remove: () => {} }) });
+    assert.equal(stays.codigo, 409);
+    assert.match(stays.cuerpo, /descargué el agente, pero su archivo sigue en la carpeta/);
+    assert.doesNotMatch(stays.cuerpo, /no pude descargarlo/);
+    assert.equal(e.cargado("cfo"), false, "the job is unloaded");
+    // A special file in its place afterwards: it can be neither confirmed gone nor read.
+    const unreadable = await confirmed(pedir, RUTAS.agentesApagar, { agente: "cfo", confirmar: "1" }, { agentes: e.deps({ remove: (f) => { rmSync(f); execFileSync("mkfifo", [f]); } }) });
+    assert.match(unreadable.cuerpo, /no pude comprobar si desapareció/);
+    assert.doesNotMatch(unreadable.cuerpo, /no lo toqué/);
+  });
+});
+
+test("a plist that is not a regular file is not read, so opening Tu registro does not wait on it", async () => {
+  await withApp({}, async ({ e, pedir }) => {
+    execFileSync("mkfifo", [e.plist("avisos")]);
+    const page = await pedir("GET", RUTAS.registro);
+    assert.equal(page.codigo, 200);
+    assert.match(rowOf(page.cuerpo, "avisos"), /Apagado/);
+    assert.equal(e.log().includes("bootstrap"), false);
   });
 });

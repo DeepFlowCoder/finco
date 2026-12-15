@@ -129,9 +129,9 @@ test("QV · EN VIVO: la Mac pregunta quién eres; la pareja elegida firma `parej
   assert.equal((await post(RUTAS.apagar, {})).codigo, 403, "la pareja no apaga la app");
   // «Lo que corre solo» is solo-mac: the partner is refused by role before the act, and the stand-in launchd's home gets no plist.
   for (const ruta of [RUTAS.agentesEncender, RUTAS.agentesApagar]) {
-    const negado = await post(ruta, { agente: "cfo", confirmar: "1", visto: "0".repeat(16) });
-    assert.equal(negado.codigo, 403, ruta);
-    assert.match(negado.texto, /rol-sin-permiso/);
+    const denied = await post(ruta, { agente: "cfo", confirmar: "1", visto: "0".repeat(16) });
+    assert.equal(denied.codigo, 403, ruta);
+    assert.match(denied.texto, /rol-sin-permiso/);
   }
   assert.equal(existsSync(join(env.HOME, "Library", "LaunchAgents")) ? readdirSync(join(env.HOME, "Library", "LaunchAgents")).length : 0, 0);
   assert.doesNotMatch((await pedir(h.puerto, { ruta: RUTAS.registro, cabeceras: { cookie } })).texto, /Lo que corre solo/, "the partner's page draws no switch");

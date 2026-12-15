@@ -102,19 +102,21 @@ function dependencies(deps = {}) {
   const home = deps.home ?? homedir();
   const env = deps.env ?? process.env;
   const carpeta = deps.carpeta ?? (env.FINCO_CARPETA || join(home, "finco"));
-  const paquete = packageBin(env);
+  const pkgBin = packageBin(env);
   return {
     // The job must run on a node that belongs to finco: the package's, or one a test injected. A node of some
     // other install (a receiver opened from `ops/`) would leave the job without its runtime once that is removed.
-    nodeDelPaquete: deps.node !== undefined || Boolean(paquete) || (PACKAGE_NODE.test(process.execPath) && isFincoBin(dirname(process.execPath))),
+    nodeIsPackage: deps.node !== undefined || Boolean(pkgBin) || (PACKAGE_NODE.test(process.execPath) && isFincoBin(dirname(process.execPath))),
     launchctl: (args) => run("launchctl", args, env),
     plutil: (file) => run("plutil", ["-lint", file], env),
     uid: process.getuid?.() ?? 0,
     // The package's own node when the app was opened from it: the job must not outlive a node someone else installed.
-    node: paquete ? join(paquete, "node") : process.execPath,
-    paquete,
+    node: pkgBin ? join(pkgBin, "node") : process.execPath,
+    pkgBin,
     // Where the installers of Claude put it besides the PATH; a test empties it so this Mac's own `claude` never answers.
     sitiosDeClaude: ["/opt/homebrew/bin", "/usr/local/bin"],
+    // Removal of the plist, injectable so a test can make it fail.
+    remove: (file) => rmSync(file, { force: true }),
     env, home, carpeta,
     launchAgents: join(home, "Library", "LaunchAgents"),
     ...deps,
@@ -173,7 +175,11 @@ function scheduleFromText(t) {
 }
 /** The plist file as found: «presente» with its bytes, «ausente» (no such file) or «ilegible» (anything else went wrong). */
 function readState(file) {
-  try { return { estado: "presente", bytes: readFileSync(file) }; } catch (e) { return { estado: e.code === "ENOENT" ? "ausente" : "ilegible", bytes: null }; }
+  try {
+    // Only a regular file is read: opening a FIFO or a device could wait forever, outside the launchctl timeout.
+    if (!statSync(file).isFile()) return { estado: "ilegible", bytes: null };
+    return { estado: "presente", bytes: readFileSync(file) };
+  } catch (e) { return { estado: e.code === "ENOENT" ? "ausente" : "ilegible", bytes: null }; }
 }
 function readBytes(path) { try { return readFileSync(path); } catch { return null; } }
 
@@ -260,8 +266,8 @@ function requestedDays(id, dias, cambiar, prior) {
 
 /** The PATH a job gets: its node's folder, the package's `bin`, where Claude or the statement readers live, then the system's. */
 function agentPath(a, d, claude) {
-  const readers = a.needsReaders ? ["pdftotext", "tesseract"].map((p) => searchIn(pathDirs(d.env), p) ?? searchIn(d.paquete ? [d.paquete] : [], p)).filter(Boolean) : [];
-  return unique([d.paquete, dirname(d.node), claude ? dirname(claude) : null, ...readers.map((x) => dirname(x)), ...SYSTEM_DIRS]).join(delimiter);
+  const readers = a.needsReaders ? ["pdftotext", "tesseract"].map((p) => searchIn(pathDirs(d.env), p) ?? searchIn(d.pkgBin ? [d.pkgBin] : [], p)).filter(Boolean) : [];
+  return unique([d.pkgBin, dirname(d.node), claude ? dirname(claude) : null, ...readers.map((x) => dirname(x)), ...SYSTEM_DIRS]).join(delimiter);
 }
 
 /** `claude` as the person's terminal and the Finder-opened app see it: the PATH, then where its installers put it. */
@@ -363,7 +369,7 @@ function turnOn(id, a, d, { dias, cambiar = false, visto } = {}) {
   const carpeta = seen.real;
   if (!carpeta || !isFile(join(carpeta, "scripts", a.script)) || seen.text === null) return refuse("carpeta-sin-codigo", { carpeta: d.carpeta });
   if (!isExecutable(d.node)) return refuse("sin-node");
-  if (!d.nodeDelPaquete) return refuse("node-ajeno");
+  if (!d.nodeIsPackage) return refuse("node-ajeno");
   // Without `claude` the meeting would die every Monday where nobody sees it.
   const claude = a.needsClaude ? findClaude(d) : null;
   if (a.needsClaude && !claude) return refuse("sin-claude");
@@ -452,7 +458,8 @@ function turnOff(id, a, d, visto) {
   // Gone already: what this asks for holds. Anything but the bytes that were shown is not ours to remove.
   if (there === "ausente") return { ok: true };
   if (there !== "igual") return fileRefusal(there);
-  rmSync(file, { force: true });
+  try { d.remove(file); } catch { /* what is left is judged by reading it again */ }
+  // The agent is unloaded by now: these say what the file did, not what the job does.
   const left = readState(file).estado;
-  return left === "ausente" ? { ok: true } : refuse(left === "ilegible" ? "archivo-ilegible" : "no-se-descargo");
+  return left === "ausente" ? { ok: true } : refuse(left === "ilegible" ? "borrado-sin-comprobar" : "borrado-sigue");
 }
