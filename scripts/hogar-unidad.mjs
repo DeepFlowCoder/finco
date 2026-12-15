@@ -5,6 +5,7 @@
 // only finishes a move that was interrupted: the launchers run it before they start or create anything.
 //
 //   node scripts/hogar-unidad.mjs ruta data/base_datos/ledger.sqlite   prints the file's current path
+//   node scripts/hogar-unidad.mjs consultar data/…                      same, but never finishes a pending move (status commands)
 //   node scripts/hogar-unidad.mjs migrar                               moves a legacy install (or finishes an interrupted move)
 //   node scripts/hogar-unidad.mjs recuperar                            finishes an interrupted move, and does nothing otherwise
 import { parseArgsCLI } from "./lib/cli-args.mjs";
@@ -24,8 +25,13 @@ try {
   if (sub === "ruta" && rel && !extra.length && /^(data|config|output)(\/|$)/.test(rel) && !rel.split("/").includes("..")) {
     recuperarHogar(raizPedida ?? raiz);
     console.log(rutaHogar(rel, raizPedida));
+  } else if (sub === "consultar" && rel && !extra.length && /^(data|config|output)(\/|$)/.test(rel) && !rel.split("/").includes("..")) {
+    // Read-only: status commands must not start (or finish) a migration; a pending one makes this fail.
+    console.log(rutaHogar(rel, raizPedida));
   } else if (sub === "recuperar" && !rel) {
-    if (existsSync(join(raiz, DIARIO_DE_MIGRACION))) { recuperarHogar(raiz); raizHogar(raiz); }
+    // Also frees the locks a migrator left behind when it died after removing its journal.
+    recuperarHogar(raiz);
+    raizHogar(raiz);
   } else if (sub === "migrar" && !rel) {
     if (leerPuntero(raiz) !== null && !existsSync(join(raiz, DIARIO_DE_MIGRACION))) { raizHogar(raiz); console.log("El hogar ya está en una sola unidad."); process.exit(0); }
     exigirAppCerrada(raiz);
@@ -34,7 +40,7 @@ try {
     if (cambio) raizHogar(raiz);
     console.log(cambio ? `Hogar migrado: ${ARCHIVO_PUNTERO} nombra la unidad actual. Reinicia la app y los servicios si estaban abiertos.` : "No hay un hogar que migrar.");
   } else {
-    console.error("uso: node scripts/hogar-unidad.mjs ruta <data|config|output>/… | migrar | recuperar");
+    console.error("uso: node scripts/hogar-unidad.mjs ruta|consultar <data|config|output>/… | migrar | recuperar");
     process.exit(2);
   }
 } catch (e) {

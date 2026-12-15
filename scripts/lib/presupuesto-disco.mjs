@@ -19,7 +19,7 @@
 // devuelve sólo el AGREGADO por mes y cubeta (`composicionPorMes`): ni una descripción sale de acá.
 
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, isAbsolute } from "node:path";
+import { dirname, join, isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { armarInsumos, leerLedger, componer } from "./acciones/comun.mjs";
 import { leerActividadProvisional } from "./ledger.mjs";
@@ -28,7 +28,7 @@ import { movimientosDeAnotaciones } from "./gasto-anotado.mjs";
 import { contextoDeAnotaciones } from "./gasto-anotado-disco.mjs";
 import { casadoDisponible, leerCasado, actividadDelCasado } from "./casado-gastos-disco.mjs";
 import { validarTaxonomia } from "./categorizar.mjs";
-import { validarLocal, localVacio } from "./categorizacion-local.mjs";
+import { validarLocal, localVacio, RUTA_LOCAL } from "./categorizacion-local.mjs";
 import { normalizarStore, ponerOverride } from "./reclasificacion.mjs";
 import { composicionPorMes } from "./presupuesto-modelo.mjs";
 import { rutaHogar } from "./hogar-unidad.mjs";
@@ -36,7 +36,7 @@ import { rutaHogar } from "./hogar-unidad.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** La taxonomía es CÓDIGO: la del árbol que corre, nunca la de `data/`. */
 export const RUTA_TAXONOMIA = join(HERE, "..", "..", "taxonomy.json");
-export const RUTA_RECLASIFICACIONES = rutaHogar("data/reclasificaciones.json");
+export const RUTA_RECLASIFICACIONES = "data/reclasificaciones.json";
 
 /** Las negativas de la lectura, con su arreglo (leak-safe: rutas, nunca contenido). */
 export const MOTIVOS_DE_CATEGORIZACION = Object.freeze({
@@ -68,13 +68,14 @@ export function leerTaxonomia({ taxonomyPath = RUTA_TAXONOMIA } = {}) {
  */
 export function leerCategorizacion({ raiz = null, taxonomyPath = RUTA_TAXONOMIA, localPath = null, storePath = null } = {}) {
   // A default is resolved once, against the installation being read: a household in another generation is not the process's.
-  localPath ??= rutaHogar("data/categorizacion-local.json", raiz ?? undefined);
-  storePath ??= rutaHogar("data/reclasificaciones.json", raiz ?? undefined);
+  const raizAbs = raiz ? resolve(raiz) : undefined;
+  localPath = localPath ? enRaiz(localPath, raiz) : rutaHogar(RUTA_LOCAL, raizAbs);
+  storePath = storePath ? enRaiz(storePath, raiz) : rutaHogar(RUTA_RECLASIFICACIONES, raizAbs);
   const t = leerTaxonomia({ taxonomyPath });
   if (!t.ok) return t;
   const { tax } = t;
 
-  const rutaLocal = enRaiz(localPath, raiz);
+  const rutaLocal = localPath;
   let local = localVacio();
   if (existsSync(rutaLocal)) {
     let raw;
@@ -84,7 +85,7 @@ export function leerCategorizacion({ raiz = null, taxonomyPath = RUTA_TAXONOMIA,
     local = raw; // Keep every validated declaration, including owned accounts and names.
   }
 
-  const rutaStore = enRaiz(storePath, raiz);
+  const rutaStore = storePath;
   let store = null;
   if (existsSync(rutaStore)) {
     try { store = normalizarStore(JSON.parse(readFileSync(rutaStore, "utf8"))); } catch { return { ok: false, motivo: "store-corrupto", ruta: rutaStore }; }

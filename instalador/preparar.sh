@@ -70,7 +70,8 @@ preparar_uso() {
   NODO="$RES/bin/node"; [ -x "$NODO" ] || NODO="$(command -v node 2>/dev/null || true)"
   if [ -n "$NODO" ] && [ -f "$USO/scripts/hogar-unidad.mjs" ]; then
     ESTADOS="$(cd "$USO" && "$NODO" scripts/hogar-unidad.mjs ruta data/estados_cuenta)" || { echo "no pude abrir el hogar en $USO" >&2; return 1; }
-    mkdir -p "$ESTADOS"
+    case "$ESTADOS" in /*) ;; *) ESTADOS="$USO/$ESTADOS" ;; esac
+    mkdir -p "$ESTADOS" || { echo "no pude crear la bandeja de estados en $USO" >&2; return 1; }
   elif [ -e "$USO/hogar-actual" ] || [ -e "$USO/hogar-migracion.json" ]; then
     echo "no pude abrir el hogar en $USO: falta el programa que lo recupera" >&2; return 1
   else

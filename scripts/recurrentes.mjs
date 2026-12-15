@@ -48,10 +48,10 @@ if (!/^\d{4}-\d{2}-\d{2}$/.test(HOY)) { console.error("recurrentes: --hoy es AAA
 const est = leer({
   db: args.db ?? rutaHogar("data/base_datos/ledger.sqlite"),
   taxonomia: args.taxonomy ?? join(HERE, "..", "taxonomy.json"),
-  local: args.local ?? RUTA_LOCAL,
+  local: rutaHogar(args.local ?? RUTA_LOCAL),
   store: args.store ?? rutaHogar("data/reclasificaciones.json"),
-  etiquetas: args.etiquetas ?? RUTA_ETIQUETAS,
-  recurrentes: args.recurrentes ?? RUTA_RECURRENTES,
+  etiquetas: rutaHogar(args.etiquetas ?? RUTA_ETIQUETAS),
+  recurrentes: rutaHogar(args.recurrentes ?? RUTA_RECURRENTES),
 }, { hoy: HOY });
 if (!est.ok) {
   // El motivo y su glosa son palabras de catálogo: ninguna lleva un valor del libro.

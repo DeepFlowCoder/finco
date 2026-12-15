@@ -88,9 +88,9 @@ if (!["sesion", "medir"].includes(sub) || args._.length > 1) {
   process.exit(2);
 }
 const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
-const localPath = args.local || RUTA_LOCAL;
+const localPath = rutaHogar(args.local || RUTA_LOCAL);
 const storePath = args.reclasificaciones || rutaHogar("data/reclasificaciones.json");
-const sesionPath = args.sesion || RUTA_SESION;
+const sesionPath = rutaHogar(args.sesion || RUTA_SESION);
 const taxPath = args.taxonomy || join(HERE, "..", "taxonomy.json");
 const HOY = args.hoy || hoyLocal();
 

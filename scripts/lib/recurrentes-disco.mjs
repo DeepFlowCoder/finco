@@ -12,7 +12,7 @@
 // y la ventana y el banco de «Tu gasto», `construirAnalisisGasto`: un solo juez). Nada de acá
 // imprime: las filas llevan descripciones reales y sólo la pantalla de la Mac las dibuja.
 
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { leerModeloPagos } from "./pagos-disco.mjs";
 import { leerCategorizacion, componerLedger } from "./presupuesto-disco.mjs";
 import { leerTarjetas, leerMovimientosParaCostoTarjetas, tablaExiste, ultimasFechasDeEstados } from "./ledger.mjs";
@@ -27,8 +27,8 @@ import { storeVacio as decisionesVacias, validarStore as validarDecisiones } fro
 import { leerJsonPrivado } from "./acciones/json-privado.mjs";
 import { rutaHogar } from "./hogar-unidad.mjs";
 
-export const RUTA_ETIQUETAS = rutaHogar("data/etiquetas.json");
-export const RUTA_RECURRENTES = rutaHogar("data/recurrentes.json");
+export const RUTA_ETIQUETAS = "data/etiquetas.json";
+export const RUTA_RECURRENTES = "data/recurrentes.json";
 
 const enRaiz = (ruta, raiz) => (raiz && !isAbsolute(ruta) ? join(raiz, ruta) : ruta);
 
@@ -52,8 +52,9 @@ function leerArchivo(ruta, vacio, normalizar) {
  */
 export function leerRecurrentes({ rutas, hoy, cuerpoDeVariables, quien = "recurrentes" } = {}) {
   const raiz = rutas.raiz ?? null;
-  const rutaEtiquetas = enRaiz(rutas.etiquetas ?? rutaHogar("data/etiquetas.json", raiz ?? undefined), raiz);
-  const rutaRecurrentes = enRaiz(rutas.recurrentes ?? rutaHogar("data/recurrentes.json", raiz ?? undefined), raiz);
+  // A default is resolved once against this installation's household; only an explicit relative path is joined to `raiz`.
+  const rutaEtiquetas = rutas.etiquetas ? enRaiz(rutas.etiquetas, raiz) : rutaHogar(RUTA_ETIQUETAS, raiz ? resolve(raiz) : undefined);
+  const rutaRecurrentes = rutas.recurrentes ? enRaiz(rutas.recurrentes, raiz) : rutaHogar(RUTA_RECURRENTES, raiz ? resolve(raiz) : undefined);
   const etiquetas = leerArchivo(rutaEtiquetas, etiquetasVacias, normalizarEtiquetas);
   if (!etiquetas.ok) return { ok: false, motivo: "etiquetas-ilegibles" };
   const decisiones = leerArchivo(rutaRecurrentes, decisionesVacias, (v) => (validarDecisiones(v).ok ? v : null));

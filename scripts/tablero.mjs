@@ -37,7 +37,7 @@ import { mapaDesdeDisco } from "./lib/cobertura-disco.mjs";
 import { declararCobertura, pctTexto } from "./lib/cobertura-declarada.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
-import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { escribirEnHogar, rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -121,8 +121,10 @@ if (modoReal) {
 }
 
 const salida = args.salida || rutaHogar("output/tablero.html", join(HERE, ".."));
-mkdirSync(dirname(resolve(salida)), { recursive: true });
-writeFileSync(salida, html);
+escribirEnHogar([resolve(salida)], "tablero.informe", () => {
+  mkdirSync(dirname(resolve(salida)), { recursive: true });
+  writeFileSync(salida, html);
+});
 
 console.log(`tablero: escrito en ${salida}`);
 console.log(`  ${fuente}`);

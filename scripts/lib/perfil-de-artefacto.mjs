@@ -534,7 +534,7 @@ export function entradaSinAsercion({ fecha, institucion, periodo, sha, perfil, m
 }
 
 /** Cita un token para un comando de shell sólo si lo necesita (espacios, etc.). */
-function citarShell(s) {
+export function citarShell(s) {
   const v = String(s ?? "");
   return v === "" || /[^\w./@:+-]/.test(v) ? `"${v}"` : v;
 }

@@ -155,7 +155,7 @@ case "${1:-}" in
     echo "borradores (se borran solos a los 7 días):"
     # La carpeta la fija el CLI (que también sanea el nombre de archivo); acá sólo se
     # lista. Un hogar que no se puede resolver no impide ver si el receptor está encendido.
-    BORRADORES="$(node scripts/hogar-unidad.mjs ruta data/onboarding/borradores 2>/dev/null || true)"
+    BORRADORES="$(node scripts/hogar-unidad.mjs consultar data/onboarding/borradores 2>/dev/null || true)"
     [ -z "$BORRADORES" ] || ls -lT "$BORRADORES" 2>/dev/null | tail -n +2 || echo "  (ninguno)"
     ;;
 

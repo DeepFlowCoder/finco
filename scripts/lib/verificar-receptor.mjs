@@ -34,7 +34,8 @@ export const CLI_MANTENIMIENTO = join(RAIZ, "scripts", "onboarding-mantenimiento
 export const CLI_SENALAR = join(RAIZ, "scripts", "señalar.mjs");
 
 /** Donde viven los estados de cuenta. Se puede apuntar a otro lado para falsarlo. */
-export const RAIZ_ESTADOS = rutaHogar("data/estados_cuenta");
+/** Resolved when asked, not on import: revoking phone access loads this module and must work while a migration is pending. */
+export const raizEstados = () => rutaHogar("data/estados_cuenta");
 
 const LECTOR = {
   tarjeta: leerTarjetas, prestamo: leerPrestamos, cuenta: leerCuentas,

@@ -71,3 +71,9 @@ exists, and is finished by whatever reads the household next if it is interrupte
 This is the prerequisite for exporting and importing the household as one replacement. It changes where files live,
 not what the person sees. See `docs/agentes/app-local.md`.
 
+
+## FC-Entry 089 — a migration that stopped is finished by the launchers, never by a reader
+
+**Amends:** FC-Entry 088 on who finishes an interrupted migration. While the journal exists, readers refuse; the
+launchers, the installer and `recuperar` finish it before anything else runs, and they also retire the locks a dead
+migrator left. Status and phone-access commands do not read the household, so they work during the interruption.

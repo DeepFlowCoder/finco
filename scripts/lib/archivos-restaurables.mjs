@@ -5,14 +5,14 @@ export const ARCHIVOS_RESTAURABLES = Object.freeze([
   "categorizacion-local.json", "categorizacion-grupos.json", "categorizacion-aplicado.json",
   "reclasificaciones.json", "etiquetas.json", "pendientes.json", "caja-chica.json",
   "estados_cuenta/emisores.json",
-  // I3 (recibo 0389): las revisiones en espera de «Corregir un mes». Sobreviven a la re-proyección
-  // (no son del modelo) y vuelven con el punto. El catálogo SÓLO crece por el final.
+  // Pending reviews of "Corregir un mes". They survive re-projection (they are not the model's) and come back with the
+  // point. The catalog only ever grows at the end.
   "revisiones-documento.json",
-  // I7: hechos de portal con alcance propio; no se materializan en el modelo.
+  // Portal facts with their own scope; they are not materialized into the model.
   "saldos-hoy.json",
-  // I8: gastos anotados, append-only; vuelven con el punto como el resto de lo provisional propio.
+  // Recorded expenses, append-only; they come back with the point like the rest of the person's provisional data.
   "gastos-anotados.json",
-  // «Escríbelo en una línea»: lo por revisar y los apodos de los medios, locales y privados.
+  // "Escríbelo en una línea": what is still to review and the nicknames of payment methods, local and private.
   "lineas-por-revisar.json",
   "apodos-medios.json",
 ]);

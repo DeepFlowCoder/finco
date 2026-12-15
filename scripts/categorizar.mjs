@@ -144,7 +144,7 @@ if (amb.fantasma.length) {
 // LAS DECLARACIONES LOCALES DEL CAPITÁN (D2): `data/categorizacion-local.json`, gitignored.
 // Ausente es normal (todavía no declaró nada) y SE DICE; ilegible o inválido se RECHAZA: no se
 // categoriza a medias con media declaración suya.
-const localPath = args.local || RUTA_LOCAL;
+const localPath = rutaHogar(args.local || RUTA_LOCAL);
 let reglasLocales = [];
 let viviendaMensual = null;
 let cuentasPropias = [];

@@ -3,9 +3,8 @@
 // stdout lleva únicamente rutas (una por línea) para que ops/dev/senalar-ocr.sh las consuma;
 // los motivos humanos van por stderr. Sólo lectura: no abre los PDFs ni toca el ledger.
 
-import { join } from "node:path";
 import { parseArgsCLI } from "./lib/cli-args.mjs";
-import { documentosDe, RAIZ_ESTADOS } from "./lib/verificar-receptor.mjs";
+import { documentosDe, raizEstados } from "./lib/verificar-receptor.mjs";
 
 const BANDERAS = new Set(["etiqueta", "institucion", "raiz"]);
 const args = parseArgsCLI("documentos-verificacion", process.argv.slice(2), new Set(), BANDERAS);
@@ -14,7 +13,7 @@ if (args._.length || !args.institucion) {
   process.exit(2);
 }
 
-const raiz = args.raiz || join(process.cwd(), RAIZ_ESTADOS);
+const raiz = args.raiz || raizEstados();
 const etiqueta = String(args.etiqueta ?? "").trim();
 const r = documentosDe(raiz, args.institucion, etiqueta);
 if (!r.ok) {

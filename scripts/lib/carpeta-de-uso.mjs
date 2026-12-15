@@ -130,6 +130,8 @@ export function exigirAppCerrada(raiz) {
   }
 }
 
+const lstatSuave = (ruta) => { try { return lstatSync(ruta); } catch { return null; } };
+
 /** Copia lo del hogar a la carpeta de uso y compara cantidad y tamaño; no borra nada del origen. */
 export function mudarDatos(raiz, destino) {
   raiz = realpathSync(raiz);
@@ -141,7 +143,7 @@ export function mudarDatos(raiz, destino) {
   if (raizGit !== destino) throw falloCarpeta("carpeta-no-es-checkout", "El destino no es la raíz de una carpeta de uso: créala con «crear».");
   if (git(destino, "rev-parse", "--verify", "HEAD^{commit}") !== actual.commit) throw falloCarpeta("carpeta-no-esta-en-version", "La carpeta de uso no está en el commit del registro: créala con «crear».");
   const nombres = HOGAR_IGNORADO.filter((n) => existsSync(join(raiz, n)));
-  const ocupados = nombres.filter((n) => existsSync(join(destino, n)));
+  const ocupados = [...nombres, ARCHIVO_PUNTERO, DIARIO_DE_MIGRACION].filter((n) => lstatSuave(join(destino, n)));
   if (ocupados.length) throw falloCarpeta("carpeta-con-datos", `La carpeta de uso ya tiene ${ocupados.join(", ")}: no lo piso.`);
   for (const n of nombres) if (lstatSync(join(raiz, n)).isSymbolicLink() || !lstatSync(join(raiz, n)).isDirectory()) throw falloCarpeta("carpeta-dato-inesperado", `${n} no es una carpeta: no lo muevo.`);
   exigirSinMigracionPendiente(raiz);
@@ -207,8 +209,9 @@ function copiarHogar(raiz, destino, nombres, acto) {
   const total = { archivos: 0, bytes: 0 };
   try {
     Object.assign(total, copiarYCotejar(raiz, prep, nombres));
-    // The pointer goes last: a copy interrupted before it holds generations nobody points at, never a pointer without its household.
-    const publicables = existsSync(join(prep, ARCHIVO_PUNTERO)) ? [...nombres, ARCHIVO_PUNTERO] : nombres;
+    // The pointer goes FIRST: a copy cut short then leaves a pointer whose generation is missing, which the app refuses
+    // (`hogar-incompleto`), instead of local data without a pointer, which it would open as a legacy household.
+    const publicables = existsSync(join(prep, ARCHIVO_PUNTERO)) ? [ARCHIVO_PUNTERO, ...nombres] : nombres;
     for (const n of publicables) {
       try { renameSync(join(prep, n), join(destino, n)); } catch { throw falloCarpeta("carpeta-con-datos", `${n} se ocupó mientras se copiaba: no lo piso.`); }
       adquiridos.push(n);

@@ -54,7 +54,7 @@ import { hashLibsHorneadas, LIBS_HORNEADAS } from "./lib/frescura-html.mjs";
 import { parseAmountToCentavos } from "./lib/ingesta.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
-import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { escribirEnHogar, rutaHogar } from "./lib/hogar-unidad.mjs";
 
 // LISTA BLANCA de banderas. Antes cualquier `--loquesea` se guardaba sin usarse y el CLI
 // seguía como si nada: una bandera mal tecleada salía con exit 0 y un resultado que NO era el
@@ -225,8 +225,7 @@ if (args.html) {
   // hornean (derivadas de compromisos.mjs, jamás hardcodeadas) para el aviso anti-doble-conteo.
   const etiquetasPermanentes = etiquetasComprometidasEnVida(r);
   const salida = rutaHogar("output/escenarios-prestamo.html");
-  mkdirSync(dirname(salida), { recursive: true });
-  writeFileSync(salida, generarHtml({ mesesModelo, hoy, generadoEn: hoy, ingreso, etiquetasPermanentes, registro, cobertura: declCobertura, nombreTitular: nombreDePersonaEnDisco("titular", dbPath), nombrePareja: nombreDePersonaEnDisco("pareja", dbPath) }));
+  const html = generarHtml({ mesesModelo, hoy, generadoEn: hoy, ingreso, etiquetasPermanentes, registro, cobertura: declCobertura, nombreTitular: nombreDePersonaEnDisco("titular", dbPath), nombrePareja: nombreDePersonaEnDisco("pareja", dbPath) });
   // Implements: SPEC-DP§P5 — junto al HTML, el meta con SOLO metadatos (hash de las libs
   // horneadas + timestamp; CERO cifras). El checklist lo lee para cazar un HTML stale sin
   // mirar mtime. El hash sale del DISCO, no del HTML: se recalcula, no se confía.
@@ -234,7 +233,12 @@ if (args.html) {
   const contenidos = {};
   for (const ruta of LIBS_HORNEADAS) contenidos[ruta] = readFileSync(join(HERE, ruta), "utf8");
   const hash = hashLibsHorneadas(contenidos);
-  writeFileSync(rutaHogar("output/escenarios-prestamo.meta.json"), JSON.stringify({ hash, generadoEn: hoy }, null, 2) + "\n");
+  const meta = rutaHogar("output/escenarios-prestamo.meta.json");
+  escribirEnHogar([salida, meta], "escenarios-prestamo.informe", () => {
+    mkdirSync(dirname(salida), { recursive: true });
+    writeFileSync(salida, html);
+    writeFileSync(meta, JSON.stringify({ hash, generadoEn: hoy }, null, 2) + "\n");
+  });
   console.log(`escenarios-prestamo --html: escrito ${salida} (cifras ADENTRO; output/ es gitignored)`);
   console.log(`  cobertura: ${declCobertura.conocida
     ? `${declCobertura.cargados}/${declCobertura.exigibles} estados cargados (${pctTexto(declCobertura)}) — la página lo dice arriba`

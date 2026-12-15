@@ -71,6 +71,9 @@ cd "$PROYECTO"
 COMMIT="$(git --no-optional-locks rev-parse HEAD)"
 SUCIO="$(git --no-optional-locks status --porcelain | grep -vc fuse_hidden || true)"
 
+# A backup never moves the household: with a migration half done, finish it first (sh ops/hogar-unidad.sh recuperar).
+[ ! -e "$PROYECTO/hogar-migracion.json" ] || { echo "respaldo: una migración del hogar quedó a medias: termínala con sh ops/hogar-unidad.sh recuperar y repite." >&2; exit 1; }
+PUNTERO_ANTES="$(cat "$PROYECTO/hogar-actual" 2>/dev/null || true)"
 echo "▸ armando la copia (excluye node_modules, worktrees y basura del puente)…"
 STAGE="$TMP/finanzas-control"
 mkdir -p "$STAGE"
@@ -79,6 +82,11 @@ rsync -a \
   --exclude '.claude/worktrees' \
   "$PROYECTO/" "$STAGE/"
 
+# The copy must show one layout: a migration that started meanwhile would mix pointer, generation and journal of different moments.
+if [ -e "$PROYECTO/hogar-migracion.json" ] || [ "$(cat "$PROYECTO/hogar-actual" 2>/dev/null || true)" != "$PUNTERO_ANTES" ]; then
+  echo "respaldo: el hogar cambió de diseño mientras se copiaba: no se respalda; repite cuando termine." >&2; exit 1
+fi
+(cd "$STAGE" && node "$PROYECTO/scripts/hogar-unidad.mjs" consultar data/base_datos >/dev/null) || { echo "respaldo: el hogar copiado no abre completo: no se respalda." >&2; exit 1; }
 echo "▸ snapshot consistente del ledger…"
 mkdir -p "$STAGE/_ledger-snapshot"
 LIBROS="$(node scripts/hogar-unidad.mjs ruta data/base_datos)"

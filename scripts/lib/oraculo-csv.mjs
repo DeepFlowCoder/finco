@@ -21,7 +21,7 @@ import { rutaHogar } from "./hogar-unidad.mjs";
 // `["v1","v2"]`, un objeto `{ "cuentas": ["v1","v2"] }`, o el MAPA `{ "cuentas": { "v1": "amex",
 // "v2": "amex/Amex2" } }` que además dice a qué carpeta va cada tarjeta (lo exige la actividad
 // provisional cuando hay más de una). Valores opacos: se comparan, jamás se imprimen.
-export const RUTA_ALLOWLIST = rutaHogar("config/oraculo-cuentas.json");
+export const RUTA_ALLOWLIST = "config/oraculo-cuentas.json";
 
 /**
  * Parsea/valida el texto de la allowlist. FAIL-CLOSED: JSON malformado, forma inesperada, o lista
@@ -48,7 +48,7 @@ export function parseAllowlistCuentas(text) {
 /** Lee la allowlist del disco. Archivo ausente o ilegible ⇒ fail-closed { ok:false, motivo }. */
 export function cargarAllowlistCuentas(ruta = RUTA_ALLOWLIST) {
   let text;
-  try { text = readFileSync(ruta, "utf8"); } catch { return { ok: false, motivo: "archivo-ausente" }; }
+  try { text = readFileSync(rutaHogar(ruta), "utf8"); } catch { return { ok: false, motivo: "archivo-ausente" }; }
   return parseAllowlistCuentas(text);
 }
 

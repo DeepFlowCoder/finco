@@ -148,7 +148,7 @@ import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { exigirDbStoreParejos } from "./lib/escritura-real.mjs";
 // Los hijos que la app lanza (los `set-*`, `verificar marcar`, `señalar`) viven en este registro, y
 // `apagar` los cancela; la raíz de los estados de cuenta es la de «Los Huecos» de la app.
-import { cancelarEjecuciones, RAIZ_ESTADOS } from "./lib/verificar-receptor.mjs";
+import { cancelarEjecuciones, raizEstados } from "./lib/verificar-receptor.mjs";
 import { REFERENTE_DE_PORTERO } from "./lib/pagina-local.mjs";
 // LA CUARTA. La puerta entera vive allá, sin socket.
 import {
@@ -716,21 +716,21 @@ const RAIZ_COBERTURA_APP = args.raiz || join(HERE, "..");
 const ADELANTO_APP = MODO_APP_LOCAL ? (await import("./lib/version-adelanto.mjs")).medirAdelanto({ codigo: join(HERE, ".."), datos: RAIZ_COBERTURA_APP }) : null; // una vez, aquí: el receptor no corre git
 const RUTAS_APP_LOCAL = MODO_APP_LOCAL ? {
   db: dbPath,
-  local: args.local || RUTA_LOCAL,
+  local: rutaHogar(args.local || RUTA_LOCAL),
   store: args.reclasificaciones || rutaHogar("data/reclasificaciones.json"),
   // Las ETIQUETAS (recibo 0346): beneficiario y atribución manuales, ortogonales a la categoría.
   etiquetas: args.etiquetas || rutaHogar("data/etiquetas.json"),
   // Las DECISIONES sobre lo que se cobra solo (`SPEC-app-local§suscripciones`, PR 6), hermano de las
   // etiquetas: va en las rutas para que el candado de la escritura lo cubra.
   recurrentes: rutaHogar(join("data", "recurrentes.json"), RAIZ_COBERTURA_APP),
-  sesion: args.sesion || RUTA_SESION,
+  sesion: rutaHogar(args.sesion || RUTA_SESION),
   taxonomia: args.taxonomia || TAXONOMIA_DEFAULT,
   // El registro de lo aplicado al libro (D9): lo escribe `categorizar --aplicado`, lo lee la portada.
-  aplicado: args.aplicado || RUTA_APLICADO,
+  aplicado: rutaHogar(args.aplicado || RUTA_APLICADO),
   // El store de SESIONES del modelo: la ficha de «Tu registro» escribe por `set-*` con el par.
   sesiones: storePath,
   // «Los Huecos» (recibo 0319): dónde buscar el documento de un dato y la bolsa de reglas de `señalar`.
-  estados: args.estados || RAIZ_ESTADOS,
+  estados: args.estados || raizEstados(),
   perfiles: args.perfiles || null,
   // P2 (recibo 0338): la caché de GEOMETRÍA de los recortes (sólo ref/página/tope/paso, sin texto ni
   // cifras), bajo la raíz de la cobertura: con `--raiz` de descarte, nada cae en el `data/` real.

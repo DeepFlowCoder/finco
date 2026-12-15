@@ -17,8 +17,9 @@
 // copies, so the ledger keeps its inode.
 import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { dirname, join, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { claveDeRecurso, inventarioDeCandados, liberarAlSalir, retirarCandadoHuerfano, tomarCandados } from "./candado-escritura.mjs";
+import { exigirLibroDelArbol } from "./confinamiento.mjs";
 import { ARCHIVOS_RESTAURABLES } from "./archivos-restaurables.mjs";
 import { esRetenido } from "./hogar-retenido.mjs";
 
@@ -49,7 +50,7 @@ function fsyncDir(dir) {
 
 // The temporary is exclusive (`wx`): a link planted at a predictable name is refused, never followed.
 function escribirAtomico(destino, texto) {
-  const tmp = `${destino}.tmp-${randomUUID()}`;
+  const tmp = `${destino}.tmp-${randomUUID()}`; // matched by .gitignore: it holds real entry names
   const fd = openSync(tmp, "wx", 0o600);
   try { writeSync(fd, texto); fsyncSync(fd); } finally { closeSync(fd); }
   renameSync(tmp, destino);
@@ -68,6 +69,15 @@ export function leerPuntero(raiz) {
 }
 
 export const dirDeGeneracion = (raiz, id) => join(raiz, DIR_GENERACIONES, id);
+
+/**
+ * An install outside the tree that runs this code (or the system temp) is never moved, whatever folder or variable named it.
+ * Only the acts that move or retire things ask; reading a household elsewhere (the copy tools do) is not an act on it.
+ */
+function exigirRaizPermitida(raiz) {
+  try { exigirLibroDelArbol(join(raiz, "data", "base_datos", "ledger.sqlite"), "el hogar"); }
+  catch (e) { throw falloHogar("hogar-fuera-del-arbol", "La instalación no está bajo el árbol que corre este código: no la abro."); }
+}
 
 /** A folder on the way to the household must be a real folder inside `raiz`: a link there would send the move elsewhere. */
 function exigirCarpetaReal(dir, raiz) {
@@ -106,6 +116,8 @@ export function raizHogar(raiz = process.cwd()) {
  * install gets the absolute path inside its generation, except for what stays with the installation.
  */
 export function rutaHogar(rel, raiz) {
+  // An explicit path (absolute, or not one of the household folders) is the caller's: it never reads the disk.
+  if (isAbsolute(rel) || !/^(data|config|output)(\/|$)/.test(rel)) return rel;
   const base = raizHogar(raiz ?? process.cwd());
   const actual = resolve(raiz ?? process.cwd());
   if (esRetenido(rel) || base === actual) return raiz === undefined ? rel : join(raiz, rel);
@@ -146,16 +158,20 @@ function candadosDelHogar(raiz) {
  * behind and its journal tells the next one to resume, so locks whose declared owner is a dead process running THIS
  * act are retired; a lock of any other act, or of a live process, is never touched.
  */
+function retirarPropiosHuerfanos(rutas) {
+  const claves = new Set(rutas.map(claveDeRecurso));
+  const propios = inventarioDeCandados().filter((c) => claves.has(c.clave) && c.estado === "huerfano" && c.dueno?.autor?.acto === ACTO);
+  for (const c of propios) retirarCandadoHuerfano(c.clave);
+  return propios.length;
+}
+
 function tomarCandadosDelHogar(raiz) {
   const rutas = candadosDelHogar(raiz);
   const autor = { quien: "titular", dispositivo: "mac", via: "terminal", acto: ACTO, entidad: "modelo" };
   const intentar = () => tomarCandados(rutas, autor, undefined, { sinVerificarHogar: true });
   try { return intentar(); } catch (e) {
     if (e.codigo !== "escritura-en-curso") throw e;
-    const claves = new Set(rutas.map(claveDeRecurso));
-    const propios = inventarioDeCandados().filter((c) => claves.has(c.clave) && c.estado === "huerfano" && c.dueno?.autor?.acto === ACTO);
-    if (!propios.length) throw falloHogar("hogar-escritura-en-curso", "Otro proceso está escribiendo en el hogar: espera a que termine y repite.");
-    for (const c of propios) retirarCandadoHuerfano(c.clave);
+    if (!retirarPropiosHuerfanos(rutas)) throw falloHogar("hogar-escritura-en-curso", "Otro proceso está escribiendo en el hogar: espera a que termine y repite.");
     try { return intentar(); } catch (e2) {
       throw e2.codigo === "escritura-en-curso" ? falloHogar("hogar-escritura-en-curso", "Otro proceso está escribiendo en el hogar: espera a que termine y repite.") : e2;
     }
@@ -174,11 +190,32 @@ function entradasPorMover(raiz) {
 }
 
 function leerDiario(ruta) {
+  if (!tipo(ruta)?.isFile()) throw falloHogar("hogar-diario-invalido", "El registro de la migración no es un archivo común: no se cambió nada.");
   const d = leerJson(ruta, "hogar-diario-ilegible");
   const valido = d !== null && typeof d === "object" && d.formato === 1 && ID.test(d.id ?? "") && Array.isArray(d.entradas)
     && d.entradas.every((e) => typeof e === "string" && ENTRADA.test(e) && !esRetenido(e) && !e.split("/").includes(".."));
   if (!valido) throw falloHogar("hogar-diario-invalido", "El registro de la migración no tiene el formato esperado: no se cambió nada.");
   return d;
+}
+
+/** A link anywhere inside an entry would keep pointing at its old place (or outside the install) once the entry moves. */
+function contieneEnlace(ruta) {
+  const t = tipo(ruta);
+  if (!t) return false;
+  if (t.isSymbolicLink()) return true;
+  return t.isDirectory() && readdirSync(ruta).some((n) => contieneEnlace(join(ruta, n)));
+}
+
+/** Non-retained entries present now in the old folders and in the generation: what a resumed migration must account for. */
+function entradasPresentes(raiz, unidad) {
+  const lista = new Set();
+  for (const base of [raiz, unidad]) {
+    for (const c of CARPETAS_DEL_HOGAR) {
+      if (!tipo(join(base, c))) continue;
+      for (const e of readdirSync(join(base, c))) if (base === unidad || !esRetenido(`${c}/${e}`)) lista.add(`${c}/${e}`);
+    }
+  }
+  return lista;
 }
 
 /**
@@ -188,14 +225,19 @@ function leerDiario(ruta) {
  */
 function juzgarInventario(raiz, unidad, entradas) {
   const dev = lstatSync(raiz).dev;
+  // A mount point under the install passes a check against the root alone and fails at the first rename.
+  for (const dir of [join(raiz, DIR_GENERACIONES), unidad]) if (tipo(dir) && tipo(dir).dev !== dev) throw falloHogar("hogar-otro-volumen", "El hogar no se puede mover dentro de su volumen.");
   const porMover = [];
   for (const rel of entradas) {
     const origen = tipo(join(raiz, rel));
     const destino = tipo(join(unidad, rel));
     if (origen && destino) throw falloHogar("hogar-mezclado", "Una entrada existe en el hogar anterior y en el nuevo: no los mezclo.");
     if (!origen && !destino) throw falloHogar("hogar-incompleto", "Falta una entrada del hogar que la migración tenía que mover: no sigo.");
-    if (!origen) continue;
-    if (origen.isSymbolicLink()) throw falloHogar("hogar-no-migrable", "Hay un enlace dentro del hogar: no migro lo que puede apuntar fuera.");
+    if (!origen) {
+      if (destino.isSymbolicLink() || contieneEnlace(join(unidad, rel))) throw falloHogar("hogar-no-migrable", "Hay un enlace dentro del hogar: no lo abro.");
+      continue;
+    }
+    if (contieneEnlace(join(raiz, rel))) throw falloHogar("hogar-no-migrable", "Hay un enlace dentro del hogar: no migro lo que puede apuntar fuera.");
     if (origen.dev !== dev) throw falloHogar("hogar-otro-volumen", "El hogar no se puede mover dentro de su volumen.");
     porMover.push(rel);
   }
@@ -212,6 +254,7 @@ function juzgarInventario(raiz, unidad, entradas) {
  */
 export function migrarHogar(raiz, { alMover, antesDeCandados } = {}) {
   raiz = resolve(raiz);
+  exigirRaizPermitida(raiz);
   const rutaDiario = join(raiz, DIARIO_DE_MIGRACION);
   if (leerPuntero(raiz) !== null && !tipo(rutaDiario)) return false;
   if (!tipo(rutaDiario) && !CARPETAS_DEL_HOGAR.some((c) => tipo(join(raiz, c)))) return false;
@@ -232,6 +275,8 @@ export function migrarHogar(raiz, { alMover, antesDeCandados } = {}) {
     exigirCarpetaReal(join(raiz, DIR_GENERACIONES), raiz);
     exigirCarpetaReal(unidad, raiz);
     for (const c of CARPETAS_DEL_HOGAR) { exigirCarpetaReal(join(raiz, c), raiz); exigirCarpetaReal(join(unidad, c), raiz); }
+    // On a resume the journal is the whole inventory: an entry it does not list was added by something else.
+    if (diario !== null) for (const e of entradasPresentes(raiz, unidad)) if (!entradas.includes(e)) throw falloHogar("hogar-mezclado", "Hay entradas que la migración no tenía previstas: no las mezclo.");
     const porMover = juzgarInventario(raiz, unidad, entradas);
     if (puntero !== null && porMover.length) throw falloHogar("hogar-mezclado", "El hogar actual y el anterior comparten entradas: no los mezclo.");
 
@@ -254,7 +299,22 @@ export function migrarHogar(raiz, { alMover, antesDeCandados } = {}) {
   } finally { desarmar(); candado.liberar(); }
 }
 
+/**
+ * Runs a write to household files under their write locks. `tomarCandados` refuses (`hogar-migrado`) a path that
+ * belongs to the folders a migration has since emptied, so a writer that resolved its path before the move cannot
+ * confirm a write into the old layout.
+ */
+export function escribirEnHogar(rutas, acto, escribir) {
+  const candado = tomarCandados(rutas, { quien: "titular", dispositivo: "mac", via: "terminal", acto, entidad: "modelo" });
+  try { return escribir(); } finally { candado.liberar(); }
+}
+
 /** Finishes an interrupted migration, if there is one. The launchers call it before anything creates a folder. */
 export function recuperarHogar(raiz) {
-  return tipo(join(resolve(raiz), DIARIO_DE_MIGRACION)) ? migrarHogar(raiz) : false;
+  raiz = resolve(raiz);
+  exigirRaizPermitida(raiz);
+  if (tipo(join(raiz, DIARIO_DE_MIGRACION))) return migrarHogar(raiz);
+  // A migrator killed after it removed the journal but before it released its locks leaves only the locks.
+  retirarPropiosHuerfanos(candadosDelHogar(raiz));
+  return false;
 }

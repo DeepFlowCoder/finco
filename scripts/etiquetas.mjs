@@ -134,7 +134,7 @@ if (!v.ok) { console.error(`etiquetas: taxonomía inválida: [${v.errores.join("
 const db = abrirLedgerLectura(dbPath);
 if (!tablaExiste(db, "transaccion")) { console.error("etiquetas: el ledger no tiene transacciones."); process.exit(2); }
 
-const localPath = args.local || RUTA_LOCAL;
+const localPath = rutaHogar(args.local || RUTA_LOCAL);
 let reglasLocales = [];
 if (existsSync(localPath)) {
   let raw;

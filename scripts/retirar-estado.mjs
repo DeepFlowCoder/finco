@@ -20,6 +20,8 @@
 // Salida LEAK-SAFE: institucion, periodo, sha (prefijo) y CONTEOS borrados (transacciones,
 // categorizaciones). Cero montos, cero descripciones. Exit 1 = rechazado; exit 2 = uso.
 
+import { citarShell } from "./lib/perfil-de-artefacto.mjs";
+import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openLedger, migrate, retirarEstado, contarTransacciones, exigirEscrituraSegura } from "./lib/ledger.mjs";
@@ -57,6 +59,11 @@ if (!args.institucion || !args.periodo || !args.motivo) {
 }
 
 const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
+// Never create a ledger here: a path resolved before the household moved would otherwise start an empty one in the old layout.
+if (!existsSync(dbPath)) {
+  console.error("retirar-estado: RECHAZADO — [sin-libro] no hay un libro en esa ruta. Cero cambios.");
+  process.exit(1);
+}
 const db = openLedger(dbPath);
 // En el puente (volumen montado/sincronizado) ABORTA antes de tocar nada: sqlite no puede
 // crear su journal ahí y una escritura a medias dejaría la base corrupta.
@@ -84,7 +91,7 @@ const e = candidatos[0];
 
 if (!args.confirmar) {
   console.error(`retirar-estado: DRY-RUN — BORRARÍA el estado id=${e.id} (${args.institucion} ${args.periodo}) con ${e.filas} transacción(es), sha ${e.origen_sha256.slice(0, 8)}…`);
-  console.error(`  RESPALDA PRIMERO:  cp ${dbPath} ${join(dirname(dbPath), "ledger.bak.sqlite")}`);
+  console.error(`  RESPALDA PRIMERO:  cp ${citarShell(dbPath)} ${citarShell(join(dirname(dbPath), "ledger.bak.sqlite"))}`);
   console.error('  Re-corre con --confirmar para EJECUTAR (DESTRUCTIVO, e irrecuperable si el documento no está en disco).');
   process.exit(3);
 }

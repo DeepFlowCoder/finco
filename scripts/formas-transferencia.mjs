@@ -72,7 +72,7 @@ const args = parseArgs(process.argv.slice(2));
 const lado = args.lado ?? "cargo";
 if (lado !== "cargo" && lado !== "abono") rechazar(2, "lado-invalido", "--lado es cargo o abono");
 const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
-const localPath = args.local || RUTA_LOCAL;
+const localPath = rutaHogar(args.local || RUTA_LOCAL);
 const storePath = args.reclasificaciones || rutaHogar("data/reclasificaciones.json");
 const taxPath = args.taxonomy || join(HERE, "..", "taxonomy.json");
 

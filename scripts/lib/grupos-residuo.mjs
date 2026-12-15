@@ -49,10 +49,9 @@ import { textoParaAgrupar, esPalabraDeFormato, MARCADORES_DE_BENEFICIARIO } from
 import { ladoAdmite } from "./categorizar.mjs";
 import { reglaCasa } from "./categorizacion-local.mjs";
 import { normalizarBeneficiario } from "./destino-transferencia.mjs";
-import { rutaHogar } from "./hogar-unidad.mjs";
 
 export const VERSION_SESION = 1;
-export const RUTA_SESION = rutaHogar("data/categorizacion-grupos.json");
+export const RUTA_SESION = "data/categorizacion-grupos.json";
 export const NOTA_DE_REGLA = "sesion de grupos";
 // Cuántos ejemplos de un grupo se muestran: suficientes para reconocerlo, pocos para leerlos.
 export const EJEMPLOS = 4;

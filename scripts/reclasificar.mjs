@@ -162,7 +162,7 @@ const objetivo = juicio.objetivo;
 // La categoría «actual» de cada fila sale de la MISMA composición que escribe `categorizar`
 // (taxonomía con contrato de lado → reglas locales → estructura → tus overrides). Si acá se
 // usara sólo la taxonomía, esta lista te mostraría filas que ya no están donde dice.
-const localPath = args.local || RUTA_LOCAL;
+const localPath = rutaHogar(args.local || RUTA_LOCAL);
 let reglasLocales = [];
 let viviendaMensual = null;
 if (existsSync(localPath)) {

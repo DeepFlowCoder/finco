@@ -85,8 +85,8 @@ const NIVELES = niveles.map((pct, i) => ({ nombre: NIVELES_DE_AJUSTE[i]?.nombre 
 // «qué archivos componen el gasto» le dirían al plan y al presupuesto dos gastos distintos.
 const cat = leerCategorizacion({
   taxonomyPath: args.taxonomy || join(RAIZ, "taxonomy.json"),
-  localPath: args.local || RUTA_LOCAL,
-  storePath: args.reclasificaciones || RUTA_RECLASIFICACIONES,
+  localPath: rutaHogar(args.local || RUTA_LOCAL),
+  storePath: rutaHogar(args.reclasificaciones || RUTA_RECLASIFICACIONES),
 });
 if (!cat.ok) {
   const mensaje = {

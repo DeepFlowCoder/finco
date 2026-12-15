@@ -19,6 +19,7 @@
 // crea `asercion_saldo`; el mecanismo vive en la ingesta PDF, que sí extrae el bloque de
 // totales. Simular una aserción desde un CSV sería inventar la red, no tenerla.
 
+import { citarShell } from "./lib/perfil-de-artefacto.mjs";
 import { readFileSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join, basename } from "node:path";
@@ -109,7 +110,7 @@ if (args.retirar) {
   const e = hits[0];
   if (!args.confirmar) {
     console.error(`ingesta: DRY-RUN --retirar — BORRARÍA el estado id=${e.id} (${e.institucion} ${e.periodo}) con ${e.filas} transacción(es), sha ${e.origen_sha256.slice(0, 8)}…`);
-    console.error(`  RESPALDA PRIMERO:  cp ${dbPath0} ${join(dirname(dbPath0), "ledger.bak.sqlite")}`);
+    console.error(`  RESPALDA PRIMERO:  cp ${citarShell(dbPath0)} ${citarShell(join(dirname(dbPath0), "ledger.bak.sqlite"))}`);
     console.error("  Re-corre con --confirmar para EJECUTAR (DESTRUCTIVO, y posiblemente irrecuperable).");
     process.exit(3);
   }

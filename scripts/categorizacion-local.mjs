@@ -99,7 +99,7 @@ if (!["ver", "agregar", "quitar", "vivienda", "cuenta-propia", "nombre-propio"].
   process.exit(2);
 }
 const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
-const localPath = args.local || RUTA_LOCAL;
+const localPath = rutaHogar(args.local || RUTA_LOCAL);
 const taxPath = args.taxonomy || join(HERE, "..", "taxonomy.json");
 const HOY = args.hoy || hoyLocal();
 

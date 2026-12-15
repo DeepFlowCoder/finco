@@ -1,4 +1,3 @@
-import { rutaHogar } from "./hogar-unidad.mjs";
 // categorizacion-aplicado — LO PENDIENTE DE APLICAR (SPEC-app-local§0 D9, PR 3; recibo 0335). PURO.
 //
 // Una regla guardada no surte efecto hasta que `categorizar` vuelve a escribir la capa
@@ -22,7 +21,7 @@ import { rutaHogar } from "./hogar-unidad.mjs";
 export const VERSION_APLICADO = 1;
 
 /** Dónde vive el registro del capitán (gitignored, 0600, como los otros JSON suyos). */
-export const RUTA_APLICADO = rutaHogar("data/categorizacion-aplicado.json");
+export const RUTA_APLICADO = "data/categorizacion-aplicado.json";
 
 /** Los archivos cuya huella se registra, en este orden. */
 export const ARCHIVOS_APLICADOS = Object.freeze(["local", "store", "taxonomia"]);

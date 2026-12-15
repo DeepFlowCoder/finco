@@ -76,7 +76,7 @@ let reglasLocales = [];
 let viviendaMensual = null;
 let cuentasPropias = [];
 let nombresPropios = [];
-const localPath = args.local || RUTA_LOCAL;
+const localPath = rutaHogar(args.local || RUTA_LOCAL);
 if (existsSync(localPath)) {
   let raw;
   try { raw = JSON.parse(readFileSync(localPath, "utf8")); } catch { console.error(`proponer-reglas: ${localPath} no es JSON válido`); process.exit(2); }

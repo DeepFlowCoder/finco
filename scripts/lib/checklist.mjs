@@ -70,10 +70,10 @@ function seccionDocumentos(cobertura, enBandeja, docsEnDisco) {
     if (!entero(t[k])) return [item("docs.forma", "sin-datos", `cobertura documental: forma inesperada (${k})`, { tipo: "diagnostico", comando: "node scripts/cargar.mjs --estado" })];
   }
   if (t.exigibles === 0) {
-    items.push(item("docs.vacio", "falta", "ni un estado de cuenta en el sistema", { tipo: "manual", pasos: ["bajar los estados del portal del banco", "depositarlos en `data/estados_cuenta/`"] }));
+    items.push(item("docs.vacio", "falta", "ni un estado de cuenta en el sistema", { tipo: "manual", pasos: ["bajar los estados del portal del banco", "depositarlos en `data/estados_cuenta/` (dónde está hoy: `sh ops/hogar-unidad.sh consultar data/estados_cuenta`)"] }));
     return items;
   }
-  if (t.faltan > 0) items.push(item("docs.faltan", "falta", `${t.faltan} mes(es) de estado NI SIQUIERA bajado(s)`, { tipo: "manual", comando: "sh ops/cargar.sh", pasos: ["ver qué mes/cuenta falta con el comando de detalle", "bajar ese PDF del portal", "depositarlo en su carpeta de `data/estados_cuenta/`"] }));
+  if (t.faltan > 0) items.push(item("docs.faltan", "falta", `${t.faltan} mes(es) de estado NI SIQUIERA bajado(s)`, { tipo: "manual", comando: "sh ops/cargar.sh", pasos: ["ver qué mes/cuenta falta con el comando de detalle", "bajar ese PDF del portal", "depositarlo en su carpeta de `data/estados_cuenta/` (dónde está hoy: `sh ops/hogar-unidad.sh consultar data/estados_cuenta`)"] }));
   const huerfanos = Array.isArray(cobertura.ingeridosSinArchivo) ? cobertura.ingeridosSinArchivo.length : 0;
   if (huerfanos > 0) items.push(item("docs.huerfanos", "atencion", `${huerfanos} estado(s) CARGADOS cuyo archivo ya no está en disco (procedencia rota)`, { tipo: "diagnostico", comando: "node scripts/cargar.mjs --estado" }));
   if (t.enDisco > 0) {
@@ -117,7 +117,7 @@ function seccionDocumentos(cobertura, enBandeja, docsEnDisco) {
     tipo: "manual",
     comando: "node scripts/cargar.mjs --estado",
     pasos: [
-      "bajar el PDF del portal → depositarlo en `data/estados_cuenta/_bandeja/`",
+      "bajar el PDF del portal → depositarlo en `data/estados_cuenta/_bandeja/` (dónde está hoy: `sh ops/hogar-unidad.sh consultar data/estados_cuenta`)",
       "`node scripts/ordenar-estados.mjs` — la bandeja reparte cada PDF a su banco",
       "`node scripts/ingesta-pdf.mjs --dry-run …` → mirar el cuadre → correr la ingesta real",
       "`node scripts/regresion-estados.mjs --bendecir` — bendice SOLO lo nuevo (§B1)",
@@ -287,7 +287,7 @@ function seccionRegistroDocumentos(d) {
   if (r.polizasVencidas > 0) items.push(item("documentos.polizas-vencidas", "falta", `${r.polizasVencidas} póliza(s) VENCIDA(S) sin un documento más nuevo`, {
     tipo: "manual",
     comando: "sh ops/documentos.sh vencidos",
-    pasos: ["renovarla, o declarar que se canceló (`sh ops/seguro.sh alta`)", "tirar la póliza nueva en `data/documentos/_bandeja/` y correr `sh ops/documentos.sh ordenar`"],
+    pasos: ["renovarla, o declarar que se canceló (`sh ops/seguro.sh alta`)", "tirar la póliza nueva en `data/documentos/_bandeja/` (dónde está hoy: `sh ops/hogar-unidad.sh consultar data/documentos/_bandeja`) y correr `sh ops/documentos.sh ordenar`"],
   }));
   if (r.polizasPorVencer > 0) items.push(item("documentos.polizas-por-vencer", "atencion", `${r.polizasPorVencer} póliza(s) vencen en los próximos 30 días`, { tipo: "diagnostico", comando: "sh ops/documentos.sh vencidos" }));
   if (r.polizasSinVigencia > 0) items.push(item("documentos.sin-vigencia", "atencion", `${r.polizasSinVigencia} póliza(s) sin vigencia leída: no sé si vencieron`, { tipo: "diagnostico", comando: "sh ops/documentos.sh vencidos" }));

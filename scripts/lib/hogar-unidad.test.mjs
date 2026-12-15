@@ -3,7 +3,7 @@
 // household without mixing two, and a write in progress is never lost. Every install here is synthetic.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, cpSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
@@ -259,7 +259,7 @@ test("a journal that is not the format this code wrote is refused before anythin
 }));
 
 test("a journaled entry that is in neither place is refused instead of publishing a household with a hole", () => instalacion((raiz) => {
-  writeFileSync(join(raiz, DIARIO_DE_MIGRACION), JSON.stringify({ formato: 1, id: "11111111-2222-4333-8444-555555555555", entradas: ["data/no-existe-en-ningun-lado"] }));
+  writeFileSync(join(raiz, DIARIO_DE_MIGRACION), JSON.stringify({ formato: 1, id: "11111111-2222-4333-8444-555555555555", entradas: ["data/no-existe-en-ningun-lado", "data/base_datos", "data/estados_cuenta", "data/reclasificaciones.json", "data/onboarding", "config/oraculo-cuentas.json", "output/tablero.html"] }));
   assert.throws(() => migrarHogar(raiz), (e) => e.codigo === "hogar-incompleto");
   assert.equal(leerPuntero(raiz), null);
 }));
@@ -310,3 +310,110 @@ test("a second migrator that saw no pointer before the locks finds the first one
   assert.equal(readdirSync(join(raiz, DIR_GENERACIONES)).length, 1, "one generation, not two");
   assert.equal(contenido(raizHogar(raiz), "data/reclasificaciones.json"), DEL_HOGAR["data/reclasificaciones.json"]);
 }));
+
+const LIB = (n) => pathToFileURL(fileURLToPath(new URL(`./${n}`, import.meta.url))).href;
+const SCRIPTS = fileURLToPath(new URL("..", import.meta.url));
+
+/** Runs `codigo` (an ES module body) in its own process; `kill` makes it die by SIGKILL. */
+function proceso(codigo, args, env) {
+  return new Promise((ok) => spawn(process.execPath, ["--input-type=module", "-e", codigo, ...args], { env, stdio: "ignore" }).on("exit", (_c, sig) => ok(sig)));
+}
+const entornoSinPrueba = (candados) => { const env = { ...process.env, FC_CANDADOS_RAIZ: candados }; delete env.NODE_TEST_CONTEXT; return env; };
+
+test("a migrator killed by SIGKILL is recovered by the packaged installer's own reopening, in the folder the household lives in", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "hogar-paquete-"));
+  const candados = join(tmp, "candados");
+  try {
+    const app = join(tmp, "finco.app"), res = join(app, "Contents", "Resources"), uso = join(tmp, "uso");
+    mkdirSync(join(res, "bin"), { recursive: true });
+    cpSync(SCRIPTS, join(res, "codigo", "scripts"), { recursive: true, filter: (o) => !o.endsWith(".test.mjs") });
+    for (const d of ["db", "ops", "onboarding"]) mkdirSync(join(res, "codigo", d), { recursive: true });
+    writeFileSync(join(res, "codigo", "perfiles.json"), "{}");
+    writeFileSync(join(res, "codigo", "taxonomy.json"), "{}");
+    writeFileSync(join(res, "version"), "v1.0-prueba\n");
+    cpSync(fileURLToPath(new URL("../../instalador/fonts.conf", import.meta.url)), join(res, "fonts.conf"));
+    symlinkSync(process.execPath, join(res, "bin", "node"));
+    const reabrir = () => spawnSync("sh", ["-c", `PAQUETE='${app}'; . '${fileURLToPath(new URL("../../instalador/preparar.sh", import.meta.url))}'; preparar_uso`], { cwd: tmp, env: { PATH: "/usr/bin:/bin", HOME: tmp, FINCO_CARPETA: uso, FC_CANDADOS_RAIZ: candados }, encoding: "utf8" });
+    assert.equal(reabrir().status, 0, "first opening copies the code");
+    assert.equal(existsSync(join(tmp, "data")), false, "the tray is made inside the installation, never in the launcher's folder");
+    escribir(uso, { ...DEL_HOGAR, ...DE_LA_INSTALACION });
+    const senal = await proceso(`import { migrarHogar } from ${JSON.stringify(pathToFileURL(join(uso, "scripts/lib/hogar-unidad.mjs")).href)}; let n = 0; migrarHogar(process.argv[1], { alMover: () => { if (++n === 2) process.kill(process.pid, "SIGKILL"); } });`, [uso], entornoSinPrueba(candados));
+    assert.equal(senal, "SIGKILL");
+    assert.equal(existsSync(join(uso, DIARIO_DE_MIGRACION)), true);
+    const r = reabrir();
+    assert.equal(r.status, 0, r.stderr);
+    const unidad = raizHogar(uso);
+    for (const [rel, texto] of Object.entries(DEL_HOGAR)) assert.equal(contenido(unidad, rel), texto, rel);
+    assert.equal(existsSync(join(uso, "data", "estados_cuenta")), false, "no second tray beside the moved one");
+    assert.equal(existsSync(join(unidad, "data", "estados_cuenta")), true);
+    for (const [rel, texto] of Object.entries(DE_LA_INSTALACION)) assert.equal(contenido(uso, rel), texto, rel);
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test("locks a migrator left after it removed its journal are retired by `recuperar`, and only its own", async () => {
+  const raiz = mkdtempSync(join(tmpdir(), "hogar-unidad-"));
+  const candados = mkdtempSync(join(tmpdir(), "hogar-candados-"));
+  const env = entornoSinPrueba(candados);
+  try {
+    escribir(raiz, { ...DEL_HOGAR, ...DE_LA_INSTALACION });
+    assert.equal(migrarHogar(raiz), true);
+    const toma = (acto, rel) => `import { tomarCandados } from ${JSON.stringify(LIB("candado-escritura.mjs"))}; tomarCandados([process.argv[1]], { quien: "titular", dispositivo: "mac", via: "terminal", acto: ${JSON.stringify(acto)}, entidad: "modelo" }, undefined, { sinVerificarHogar: true }); process.kill(process.pid, "SIGKILL");`;
+    assert.equal(await proceso(toma("hogar.migrar"), [join(raiz, "data", ARCHIVOS_RESTAURABLES[0])], env), "SIGKILL");
+    assert.equal(await proceso(toma("otro-acto"), [join(raiz, "data", ARCHIVOS_RESTAURABLES[1])], env), "SIGKILL");
+    const abrir = spawnSync(process.execPath, [CLI, "recuperar"], { cwd: raiz, env, encoding: "utf8" });
+    assert.equal(abrir.status, 0, abrir.stderr);
+    const restantes = spawnSync(process.execPath, ["--input-type=module", "-e", `import { inventarioDeCandados } from ${JSON.stringify(LIB("candado-escritura.mjs"))}; console.log(JSON.stringify(inventarioDeCandados().map((c) => c.dueno.autor.acto)))`], { env, encoding: "utf8" });
+    assert.deepEqual(JSON.parse(restantes.stdout), ["otro-acto"]);
+  } finally { rmSync(raiz, { recursive: true, force: true }); rmSync(candados, { recursive: true, force: true }); }
+});
+
+test("a resumed migration refuses what its journal does not list, and a link inside an entry that has not moved", () => {
+  instalacion((raiz) => {
+    const id = "11111111-2222-4333-8444-555555555555";
+    const todas = ["data/base_datos", "data/estados_cuenta", "data/reclasificaciones.json", "data/onboarding", "config/oraculo-cuentas.json", "output/tablero.html"];
+    writeFileSync(join(raiz, DIARIO_DE_MIGRACION), JSON.stringify({ formato: 1, id, entradas: todas }));
+    writeFileSync(join(raiz, "data", "nuevo-no-previsto.json"), "{}");
+    assert.throws(() => migrarHogar(raiz), (e) => e.codigo === "hogar-mezclado");
+    rmSync(join(raiz, "data", "nuevo-no-previsto.json"));
+    symlinkSync(join(raiz, "config"), join(raiz, "data", "estados_cuenta", "enlace"));
+    assert.throws(() => migrarHogar(raiz), (e) => e.codigo === "hogar-no-migrable");
+    assert.equal(leerPuntero(raiz), null);
+    assert.equal(contenido(raiz, "data/reclasificaciones.json"), DEL_HOGAR["data/reclasificaciones.json"], "nothing moved");
+  });
+});
+
+test("a journal that is not a regular file is refused before it is read", () => instalacion((raiz) => {
+  mkdirSync(join(raiz, DIARIO_DE_MIGRACION));
+  assert.throws(() => migrarHogar(raiz), (e) => e.codigo === "hogar-diario-invalido");
+}));
+
+test("custodia-ingreso run with the old path after the household moved writes nothing in the old layout and says so", () => instalacion((raiz) => {
+  assert.equal(migrarHogar(raiz), true);
+  const archivo = join(raiz, "ingreso-sintetico.csv");
+  writeFileSync(archivo, "a,b\n1,2\n");
+  const candados = mkdtempSync(join(tmpdir(), "hogar-candados-"));
+  try {
+    const r = spawnSync(process.execPath, [join(SCRIPTS, "custodia-ingreso.mjs"), "--file", archivo, "--institucion", "banco-sintetico", "--periodo", "2026-01", "--registro", join(raiz, "data", "registro_ingreso.md")], { cwd: raiz, env: { ...process.env, FC_CANDADOS_RAIZ: candados }, encoding: "utf8" });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, /NO REGISTRADO/);
+    assert.doesNotMatch(r.stdout, /REGISTRADO —/);
+    assert.equal(existsSync(join(raiz, "data", "registro_ingreso.md")), false);
+  } finally { rmSync(candados, { recursive: true, force: true }); }
+}));
+
+test("revoking phone access works from the installation's own state while a migration is pending", async () => {
+  const raiz = mkdtempSync(join(tmpdir(), "hogar-unidad-"));
+  const candados = mkdtempSync(join(tmpdir(), "hogar-candados-"));
+  const env = entornoSinPrueba(candados);
+  try {
+    escribir(raiz, { ...DEL_HOGAR, ...DE_LA_INSTALACION });
+    const senal = await proceso(`import { migrarHogar } from ${JSON.stringify(LIB("hogar-unidad.mjs"))}; let n = 0; migrarHogar(process.argv[1], { alMover: () => { if (++n === 2) process.kill(process.pid, "SIGKILL"); } });`, [raiz], env);
+    assert.equal(senal, "SIGKILL");
+    rmSync(join(raiz, "data", "hogar", "sesiones.json"));
+    chmodSync(join(raiz, "data", "hogar"), 0o700);
+    const r = spawnSync(process.execPath, [join(SCRIPTS, "hogar.mjs"), "revocar", "todo"], { cwd: raiz, env, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /Sesiones revocadas: \d+/);
+    assert.equal(existsSync(join(raiz, DIARIO_DE_MIGRACION)), true, "revoking never finishes or starts a move");
+  } finally { rmSync(raiz, { recursive: true, force: true }); rmSync(candados, { recursive: true, force: true }); }
+});

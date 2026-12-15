@@ -119,7 +119,7 @@ test("crear-libro: si falla con el libro ya armado, no deja libro ni restos y el
     // anterior (que escribía directo al nombre final) dejaba un libro que nadie querría recrear.
     const falla = join(d, "falla-al-renombrar.mjs");
     writeFileSync(falla, `import fs from "node:fs"; import { syncBuiltinESMExports } from "node:module";
-fs.renameSync = () => { throw new Error("falla simulada al renombrar"); }; syncBuiltinESMExports();\n`);
+const real = fs.renameSync; fs.renameSync = (de, a) => { if (String(a).endsWith(".sqlite")) throw new Error("falla simulada al renombrar"); return real(de, a); }; syncBuiltinESMExports();\n`);
     const r = spawnSync(process.execPath, ["--import", falla, "scripts/crear-libro.mjs", "--db", db], {
       cwd: RAIZ, encoding: "utf8", env: { ...process.env, FC_REGISTRO_ESCRITURA: join(d, "registro.log") },
     });

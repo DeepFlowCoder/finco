@@ -9,7 +9,7 @@
 // ensucia la raíz real del capitán. `FC_CANDADOS_RAIZ` es la costura explícita (misma
 // convención que `FC_REGISTRO_ESCRITURA`): un archivo de prueba que necesita exclusión
 // ENTRE procesos (padre y CLI hijo) la fija a un temporal propio y sus hijos la heredan.
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, unlinkSync, rmdirSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, unlinkSync, rmdirSync, rmSync, renameSync, realpathSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, basename, resolve, join, relative } from "node:path";
@@ -48,10 +48,10 @@ function heredados() {
 }
 
 /**
- * Un escritor que resolvió la ruta de un archivo del hogar ANTES de que éste migrara a una sola unidad (`hogar-actual`
- * junto a `data/`) escribiría de nuevo en las carpetas viejas, donde nadie lo lee. Se juzga con el candado ya tomado,
- * así la migración no puede cambiar el diseño entre el juicio y la escritura. Lo que se queda con la instalación
- * (`esRetenido`) sigue en su sitio.
+ * A writer that resolved a household file's path BEFORE the household became one unit (`hogar-actual` beside `data/`)
+ * would write into the old folders again, where nobody reads. It is judged with the lock already held, so the
+ * migration cannot change the layout between the judgment and the write. What stays with the installation
+ * (`esRetenido`) stays where it is.
  */
 function hogarYaMigrado(ruta) {
   const abs = canonica(ruta);
@@ -65,8 +65,8 @@ function hogarYaMigrado(ruta) {
 }
 
 /**
- * Sin espera: o toma TODOS los recursos o libera los tomados y rechaza. `sinVerificarHogar` es de la migración, que
- * toma los candados de las rutas viejas justamente para moverlas.
+ * No waiting: it takes ALL the resources or releases what it took and refuses. `sinVerificarHogar` is the migration's:
+ * it locks the old paths precisely to move them.
  */
 export function tomarCandados(rutas, autor, permisos = heredados(), { sinVerificarHogar = false } = {}) {
   const claves = [...new Set(rutas.filter(Boolean).map(claveDeRecurso))].sort();
@@ -86,9 +86,17 @@ export function tomarCandados(rutas, autor, permisos = heredados(), { sinVerific
       const existente = leer(clave);
       const permiso = permisos.find((p) => p.clave === clave && p.token === existente?.token && p.pid === existente?.pid);
       if (permiso && vivo(existente.pid)) { usados.push(permiso); continue; }
-      try { mkdirSync(rutaDe(clave), { mode: 0o700 }); }
+      // The lock directory appears already holding its owner file: a process killed between the two would leave a
+      // lock with no readable owner, which no tool may retire.
+      const d = { clave, token: randomUUID(), pid: process.pid, autor };
+      const armado = join(raiz, `.armando-${d.token}`);
+      mkdirSync(armado, { mode: 0o700 });
+      try { writeFileSync(join(armado, "dueno.json"), JSON.stringify(d), { mode: 0o600, flag: "wx" }); }
+      catch (e) { rmSync(armado, { recursive: true, force: true }); throw e; }
+      try { renameSync(armado, rutaDe(clave)); }
       catch (e) {
-        if (e.code !== "EEXIST") throw e;
+        rmSync(armado, { recursive: true, force: true });
+        if (e.code !== "EEXIST" && e.code !== "ENOTEMPTY") throw e;
         const dueno = leer(clave);
         const error = new Error("escritura-en-curso");
         error.codigo = "escritura-en-curso";
@@ -96,9 +104,6 @@ export function tomarCandados(rutas, autor, permisos = heredados(), { sinVerific
         error.huerfano = !dueno || !vivo(dueno.pid);
         throw error;
       }
-      const d = { clave, token: randomUUID(), pid: process.pid, autor };
-      try { writeFileSync(join(rutaDe(clave), "dueno.json"), JSON.stringify(d), { mode: 0o600, flag: "wx" }); }
-      catch (e) { rmdirSync(rutaDe(clave)); throw e; }
       propios.push(d);
       usados.push(d);
     }
