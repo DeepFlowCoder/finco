@@ -59,7 +59,11 @@ function describe(accion, { info }) {
   return lines;
 }
 
-const refuse = (r) => { console.error(GLOSAS_DE_AGENTES[`agentes-${r.motivo}`] ?? r.motivo); process.exit(1); };
+const refuse = (r) => {
+  console.error(GLOSAS_DE_AGENTES[`agentes-${r.motivo}`] ?? r.motivo);
+  if (r.motivo === "candado-huerfano") console.error("Para verlo: sh ops/candados.sh listar. Para retirarlo, con tu sí: sh ops/candados.sh limpiar.");
+  process.exit(1);
+};
 
 if (sub === "plist") {
   const r = await mostrar(id, { dias }, deps);

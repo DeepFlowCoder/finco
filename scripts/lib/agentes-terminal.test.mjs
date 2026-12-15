@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tomarCandados } from "./candado-escritura.mjs";
+import { claveDeRecurso, retirarCandadoHuerfano, rutaDelCandado, tomarCandados } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -65,6 +65,16 @@ test("the terminal and the app share one write lock: a change held elsewhere is 
     assert.match(busy.stderr, /otra ventana o la terminal está cambiando este agente/);
     assert.equal(e.log().includes("bootstrap"), false);
     assert.equal(existsSync(e.plist(AVISOS)), false);
+
+    // A lock whose owner is gone (what a SIGKILL leaves) is never taken over: the terminal says how to retire it.
+    const key = claveDeRecurso(e.plist(AVISOS));
+    mkdirSync(rutaDelCandado(e.plist(AVISOS)), { recursive: true });
+    writeFileSync(join(rutaDelCandado(e.plist(AVISOS)), "dueno.json"), JSON.stringify({ clave: key, token: "t", pid: spawnSync(process.execPath, ["-e", ""]).pid, autor: autorDeEscritura({ acto: "agentes.avisos" }) }));
+    const orphan = e.sh(e.uso, "avisos.sh", "instalar", "4");
+    assert.equal(orphan.status, 1);
+    assert.match(orphan.stderr, /sh ops\/candados\.sh limpiar/);
+    assert.equal(existsSync(e.plist(AVISOS)), false);
+    assert.equal(retirarCandadoHuerfano(key).retirado, true);
 
     const done = e.sh(e.uso, "avisos.sh", "instalar", "4");
     assert.equal(done.status, 0, done.stderr);

@@ -545,7 +545,7 @@ test("two finco windows never change the same agent at once, and a lock a killed
     writeFileSync(join(rutaDelCandado(file), "dueno.json"), JSON.stringify({ clave: key, token: "t", pid: dead, autor: autorDeEscritura({ acto: "agentes.cfo" }) }));
     const orphan = await turnOn(request, "cfo", { confirmar: "1" });
     assert.equal(orphan.codigo, 409);
-    assert.match(orphan.cuerpo, /sh ops\/candados\.sh limpiar/);
+    assert.match(orphan.cuerpo, /dejó su candado de escritura/);
     assert.equal(e.log().includes("bootstrap"), false);
     assert.equal(existsSync(file), false);
     assert.equal(existsSync(rutaDelCandado(file)), true, "the orphan lock is still there: only the captain's yes retires it");
