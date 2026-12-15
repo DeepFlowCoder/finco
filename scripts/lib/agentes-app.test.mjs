@@ -56,7 +56,7 @@ case "$1" in
     cp "$3" "${stateDir}/$(basename "$3" .plist)"; [ -f "${stateDir}/INCIERTO" ] && touch "${stateDir}/FALLA"; exit 0 ;;
   bootout) rm -f "${stateDir}/\${2##*/}"; [ -f "${stateDir}/FALLA_TRAS_BOOTOUT" ] && touch "${stateDir}/FALLA"
     [ -f "${stateDir}/QUITA" ] && rm -f "${home}/Library/LaunchAgents/com.finanzas-control.cfo.plist"
-    [ -f "${stateDir}/AJENO" ] && printf foreign > "${home}/Library/LaunchAgents/com.finanzas-control.cfo.plist"; exit 0 ;;
+    [ -f "${stateDir}/AJENO" ] && printf ajeno > "${home}/Library/LaunchAgents/com.finanzas-control.cfo.plist"; exit 0 ;;
   *) exit 1 ;;
 esac
 `);
@@ -351,7 +351,7 @@ test("«Lo que corre solo» stays on every page of Tu registro and is hidden fro
 
 test("a node that is not the package's is refused, and a restore that fails is told apart from one that worked", async () => {
   await withApp({}, async ({ e, request }) => {
-    const { node: _injected, ...ajeno } = e.deps();
+    const { node: _injected, ...foreign } = e.deps();
     const r = await confirmed(request, RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: foreign });
     assert.equal(r.codigo, 409);
     assert.match(r.cuerpo, /no identifico el programa de finco/);
