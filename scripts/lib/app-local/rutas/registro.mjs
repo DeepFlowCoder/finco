@@ -7,6 +7,7 @@ import { normalizarEtiqueta } from "../../identidad-entidad.mjs";
 import { dato as actoDato } from "../../acciones/dato.mjs";
 import { baja } from "../../acciones/baja.mjs";
 import { huecos as actoHuecos } from "../../acciones/huecos.mjs";
+import { bloqueDeAgentes } from "./agentes-bloque.mjs";
 import { HTML, base, codigoDe, dibujar, glosa, hueco, rechazo, saludDe } from "./comun.mjs";
 
 /**
@@ -74,9 +75,16 @@ export function leerRegistro(ctx, hoy, { conBaja = false } = {}) {
   // FIC-101: «Campos verificados» (antes en Salud) va junto al resumen de confianza; misma razón: sólo si se dibuja.
   let camposVerificados;
   Object.defineProperty(v, "salud", { get: () => (camposVerificados ??= saludDe(ctx, hoy, ["campos"])) });
-  // The block was read from launchd before the route ran (`ctx.agentesLeidos`, see `dibujaElBloque`); a window without
-  // `ctx.agentes` has none and the page draws no block.
-  Object.defineProperty(v, "agentes", { get: () => ctx.agentesLeidos });
+  // «Lo que corre solo» is read from launchd (asynchronously) only by the response that draws the registro page: it awaits
+  // `v.conAgentes()` before `estadoDeRegistro`, so a slow launchd holds that request and no other screen. A response that does
+  // not call it, or a window without `ctx.agentes`, draws no block and never asks launchd.
+  let agentes = ctx.agentesLeidos;
+  let leido = agentes !== undefined || !ctx.agentes;
+  Object.defineProperty(v, "agentes", { get: () => agentes });
+  // `conAgentes(seguir)` runs `seguir(v)` at once when there is nothing to read (a window without launchd access) and after the
+  // read otherwise; `leerAgentes()` is the same for a handler that is already async.
+  Object.defineProperty(v, "conAgentes", { value: (seguir) => leido ? seguir(v) : bloqueDeAgentes(ctx).then((b) => { agentes = b; leido = true; return seguir(v); }) });
+  Object.defineProperty(v, "leerAgentes", { value: () => v.conAgentes((x) => x) });
   return { est, v };
 }
 
@@ -97,10 +105,12 @@ function verRegistro(_ins, { metodo, consulta, cuerpo, ctx, hoy }) {
   }
   // Sin filtro pedido, quien eligió en la Mac abre en SU puerta (recibo 0396); «todo» se pide con `?de=todo`.
   const propia = ctx.persona ? puertaDePersona(ctx.persona.nombre, r.v.participantes) : null;
-  const estado = estadoDeRegistro(r.v, { tablero: filtroDelPaso(consulta), vuelta: (metodo === "POST" ? vueltaDe(cuerpo) : vueltaDe(consulta, { conPendiente: false })) ?? (propia ? { de: propia, pendiente: null } : null) });
-  // Desde el tablero también llegan estados/documentos: una fuente ilegible no prueba su cierre.
-  if (metodo === "POST" && estado.puesta.foco) estado.puesta.foco.decidible = estado.puesta.desconocidas.length === 0;
-  return dibujar(estado);
+  return r.v.conAgentes((v) => {
+    const estado = estadoDeRegistro(v, { tablero: filtroDelPaso(consulta), vuelta: (metodo === "POST" ? vueltaDe(cuerpo) : vueltaDe(consulta, { conPendiente: false })) ?? (propia ? { de: propia, pendiente: null } : null) });
+    // Desde el tablero también llegan estados/documentos: una fuente ilegible no prueba su cierre.
+    if (metodo === "POST" && estado.puesta.foco) estado.puesta.foco.decidible = estado.puesta.desconocidas.length === 0;
+    return dibujar(estado);
+  });
 }
 
 /**
@@ -165,7 +175,7 @@ export function estadoDeFicha({ est, v }, { entidad, modo, etiqueta, marcado = n
   });
 }
 
-export const noEsta = (v) => dibujar(estadoDeRegistro(v, { huecos: [hueco("ficha-no-esta")] }), 409);
+export const noEsta = (v) => v.conAgentes((w) => dibujar(estadoDeRegistro(w, { huecos: [hueco("ficha-no-esta")] }), 409));
 
 function abrirFicha(_ins, { cuerpo, ctx, hoy }) {
   if (!cuerpo.entidad || !cuerpo.modo || (cuerpo.modo === "editar" && !cuerpo.etiqueta)) return rechazo("Faltan datos", [hueco("peticion-incompleta")], 400);
@@ -207,7 +217,7 @@ async function guardarFicha(_ins, { cuerpo, ctx, hoy, ejecutar }) {
   // I2: abierta desde la puesta a punto y escrita ENTERA, se vuelve al MISMO pendiente (releído:
   // resuelto o todavía ahí). Una marca que no entró se queda en la ficha, que lo dice.
   const vuelta = vueltaDe(cuerpo);
-  if (vuelta && acuse.ok) return dibujar(estadoDeRegistro(despues.v, { acuse: textoDeAcuse(plan), vuelta }));
+  if (vuelta && acuse.ok) return dibujar(estadoDeRegistro(await despues.v.leerAgentes(), { acuse: textoDeAcuse(plan), vuelta }));
   const e = estadoDeFicha(despues, {
     entidad: plan.entidad, modo: "editar", etiqueta: plan.etiqueta,
     acuse: textoDeAcuse(plan), huecos: acuse.ok ? [] : [hueco(acuse.motivo, (acuse.marcas_no_escritas ?? []).map((m) => m.campo).join(", ") || null)], vuelta,
@@ -254,7 +264,7 @@ async function guardarDato(_ins, { cuerpo, ctx, hoy, ejecutar }) {
   if (despues.negativa) return despues.negativa;
   const texto = textoDeAcuseDeDato(plan);
   const vuelta = vueltaDe(cuerpo);
-  if (vuelta) return dibujar(estadoDeRegistro(despues.v, { acuse: texto, vuelta }));
+  if (vuelta) return dibujar(estadoDeRegistro(await despues.v.leerAgentes(), { acuse: texto, vuelta }));
   const e = estadoDeFicha(despues, { entidad: plan.entidad, modo: "editar", etiqueta: plan.etiqueta, acuse: texto, vuelta });
   return e ? dibujar(e) : noEsta(despues.v);
 }

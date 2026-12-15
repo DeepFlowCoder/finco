@@ -1,7 +1,6 @@
 import { RUTAS } from "../contrato.mjs";
 import { agentes, IDS_DE_AGENTES } from "../../acciones/agentes.mjs";
 import { estadoDeRegistro, leerRegistro } from "./registro.mjs";
-import { bloqueDeAgentes } from "./agentes-bloque.mjs";
 import { dibujar, hueco, rechazo } from "./comun.mjs";
 
 // «Lo que corre solo»: turn avisos, CFO and junta on and off from «Tu registro». The two POSTs are `solo-mac`
@@ -17,15 +16,17 @@ const isConfirmed = (cuerpo) => cuerpo?.confirmar === "1";
 
 async function page(ctx, hoy, { confirmar = null, acuse = null, huecos = [], codigo = 200 } = {}) {
   // Read AFTER the change: the page shows what launchd says now, not what it said when the request arrived.
-  const r = leerRegistro({ ...ctx, agentesLeidos: await bloqueDeAgentes(ctx) }, hoy);
+  const r = leerRegistro(ctx, hoy);
   if (r.negativa) return r.negativa;
-  return dibujar(estadoDeRegistro(r.v, { acuse, huecos, confirmarAgente: confirmar }), codigo);
+  return dibujar(estadoDeRegistro(await r.v.leerAgentes(), { acuse, huecos, confirmarAgente: confirmar }), codigo);
 }
 
 const refusal = (ctx, hoy, motivo, extra = {}) => page(ctx, hoy, { huecos: [hueco(`agentes-${motivo}`)], codigo: 409, ...extra });
 /** The confirmation of an action: what the agent does and the token of the state it was asked from. */
 const question = async (ctx, id, accion, dias) => ({ id, accion, ...(dias !== undefined ? { dias } : {}), ...(await agentes.preguntar(id, accion, ctx.agentes, { dias })) });
 // A missing token is a stale one: the act compares it against the very read it applies, so it can never be left out.
+/** Why a switch is not offered (the folder launchd runs it from is not the saved one, or one of them could not be read), or null. */
+const noSwitch = (asked) => asked.info.carpetasDistintas ? "carpetas-distintas" : asked.info.carpetaSinIdentificar ? "carpeta-sin-identificar" : null;
 const seenOf = (cuerpo) => String(cuerpo.visto ?? "");
 const agentOf = (cuerpo) => (IDS_DE_AGENTES.includes(cuerpo?.agente) ? cuerpo.agente : null);
 
@@ -39,13 +40,17 @@ async function encender(_ins, { ctx, cuerpo, hoy }) {
   const accion = cambiar ? "cambiar" : "encender";
   if (!isConfirmed(cuerpo)) {
     const asked = await question(ctx, id, accion, dias);
-    // The switch is not offered while launchd and the saved plist disagree about the folder.
-    if (cambiar && asked.info.carpetasDistintas) return refusal(ctx, hoy, "carpetas-distintas");
+    // The switch is not offered while launchd and the saved plist disagree about the folder, or it cannot be told.
+    if (cambiar && noSwitch(asked)) return refusal(ctx, hoy, noSwitch(asked));
     return page(ctx, hoy, { confirmar: asked });
   }
   // A confirm made from a state that is not the current one (the other window turned it on, the folder moved) asks again.
   const r = await agentes.encender(id, { dias, cambiar, visto: seenOf(cuerpo) }, ctx.agentes);
-  if (r.motivo === "cambio") return refusal(ctx, hoy, "cambio", { confirmar: await question(ctx, id, accion, dias) });
+  if (r.motivo === "cambio") {
+    // Asked again from the state as it is NOW: a move that became forbidden in between is refused, never offered again.
+    const asked = await question(ctx, id, accion, dias);
+    return cambiar && noSwitch(asked) ? refusal(ctx, hoy, noSwitch(asked)) : refusal(ctx, hoy, "cambio", { confirmar: asked });
+  }
   return r.ok ? page(ctx, hoy, { acuse: ACKS[id].encendido }) : refusal(ctx, hoy, r.motivo);
 }
 

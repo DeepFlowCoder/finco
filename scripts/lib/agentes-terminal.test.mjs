@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { claveDeRecurso, retirarCandadoHuerfano, rutaDelCandado, tomarCandados } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
+import { paqueteDeUtileria } from "../../tests/herramientas/launchctl-de-utileria.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const AVISOS = "com.finanzas-control.avisos";
@@ -42,7 +43,7 @@ esac
 `);
   writeFileSync(join(bin, "plutil"), "#!/bin/sh\nexit 0\n");
   for (const b of ["launchctl", "plutil"]) chmodSync(join(bin, b), 0o755);
-  const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, FC_CANDADOS_RAIZ: locks };
+  const env = { ...process.env, HOME: home, PATH: `${paqueteDeUtileria(t)}:${bin}:${process.env.PATH}`, FC_CANDADOS_RAIZ: locks };
   const sh = (dir, script, ...a) => spawnSync("sh", [join(dir, "ops", script), ...a], { encoding: "utf8", env });
   return {
     t, home, sh, locks, uso: folder(t, "uso"), otra: folder(t, "otra"),
@@ -109,6 +110,34 @@ test("from the terminal an agent installed from another folder is switched with 
     const text = readFileSync(e.plist(AVISOS), "utf8");
     assert.ok(text.includes(`${e.uso}/scripts/avisos.mjs`) && !text.includes(e.otra));
     assert.match(text, /<string>--dias<\/string><string>6<\/string>/, "the days are kept");
+    assert.match(done.stdout, /Ahora corre desde .*otra; pasará a correr desde .*uso/, "the switch says both folders, as the screen does");
+    assert.doesNotMatch(done.stdout, /primera revisión|a las nueve|a las ocho/, "the acknowledgement states no schedule");
+  } finally { e.cleanup(); }
+});
+
+test("the terminal picks the node and the folder the way the app does: a node that is not finco's is refused, and `plist` never asks launchd", () => {
+  const e = sandbox();
+  try {
+    // Without the package's bin on the PATH the node is some other install's: refused, with the way out for a terminal.
+    const strangerBin = join(e.t, "bin-sin-paquete");
+    mkdirSync(strangerBin);
+    symlinkSync(process.execPath, join(strangerBin, "node"));
+    for (const b of ["launchctl", "plutil"]) symlinkSync(join(e.t, "bin", b), join(strangerBin, b));
+    const refused = spawnSync("sh", [join(e.uso, "ops", "avisos.sh"), "instalar"], { encoding: "utf8", env: { ...process.env, HOME: e.home, PATH: `${strangerBin}:/usr/bin:/bin`, FC_CANDADOS_RAIZ: e.locks } });
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /no identifico el programa de finco/);
+    assert.match(refused.stderr, /Contents\/Resources\/bin/);
+    assert.equal(existsSync(e.plist(AVISOS)), false);
+
+    // The folder is always the ops script's own: the entry point without it is a usage error, not a guess.
+    const bare = spawnSync(process.execPath, [join(e.uso, "scripts", "agentes.mjs"), "avisos", "estado"], { encoding: "utf8", env: { ...process.env, HOME: e.home, FINCO_CARPETA: "" } });
+    assert.equal(bare.status, 2);
+
+    const before = e.log();
+    const shown = e.sh(e.uso, "avisos.sh", "plist", "5");
+    assert.equal(shown.status, 0, shown.stderr);
+    assert.match(shown.stdout, /<string>--dias<\/string><string>5<\/string>/);
+    assert.equal(e.log(), before, "showing the plist asked launchd nothing");
   } finally { e.cleanup(); }
 });
 

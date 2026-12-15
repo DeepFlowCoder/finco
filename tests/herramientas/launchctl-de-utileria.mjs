@@ -1,7 +1,7 @@
 // A stand-in `launchctl` for tests that open «Tu registro» through a real receiver process: the page reads
 // launchd for the «Lo que corre solo» block, and a test must never ask this Mac's launchd. The stand-in
 // answers every `print` the way launchd does for a service it does not know (exit 113) and refuses the rest.
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** `{HOME, PATH}` for a child process: a temporary home and a PATH whose first entry holds the stand-in. */
@@ -40,4 +40,17 @@ export function agentesEncendidos({ home, log }) {
     if (existsSync(plist)) found.push(plist);
   }
   return found;
+}
+
+/**
+ * A stand-in finco package: `finco.app/Contents/Resources/bin/node` (this process's node) beside an `Info.plist` that carries the
+ * identity `ops/dev/empaquetar.sh` writes. Put the returned `bin` first on the PATH: it is the node a job installed from there may
+ * run on, the same one the app finds. Returns that `bin`.
+ */
+export function paqueteDeUtileria(carpeta) {
+  const contents = join(carpeta, "paquete-utileria", "finco.app", "Contents"), bin = join(contents, "Resources", "bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(contents, "Info.plist"), '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>local.finco.instalable</string></dict></plist>\n');
+  if (!existsSync(join(bin, "node"))) symlinkSync(process.execPath, join(bin, "node"));
+  return bin;
 }

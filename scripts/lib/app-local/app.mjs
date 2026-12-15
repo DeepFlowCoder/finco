@@ -62,7 +62,6 @@ import { RUTEO_ANOTAR_LINEA } from "./rutas/anotar-linea.mjs";
 import { RUTEO_SEMANA } from "./rutas/semana.mjs";
 import { RUTEO_APARATOS } from "./rutas/aparatos.mjs";
 import { RUTEO_AGENTES } from "./rutas/agentes.mjs";
-import { bloqueDeAgentes, dibujaElBloque } from "./rutas/agentes-bloque.mjs";
 
 // Lo que otros módulos y pruebas importan de acá vive en su pantalla.
 export { GLOSAS_DEL_DESPACHO, filaVista } from "./rutas/comun.mjs";
@@ -125,13 +124,7 @@ export const RUTAS_HTTP_APP = Object.freeze([
  * pruebas) sustituye al hijo. Las rutas de GUARDAR de P6, de la ficha y del nivel devuelven una PROMESA.
  */
 export function manejar(peticion) {
-  // «Lo que corre solo» asks launchd, which answers asynchronously: it is read before the route runs, so a slow launchd holds
-  // this request and not the receiver. The two agent routes read it themselves, after their change.
-  const { ruta, ctx } = peticion;
-  const bloque = ctx?.agentes && !ctx.agentesLeidos && dibujaElBloque(ruta) && ![RUTAS.agentesEncender, RUTAS.agentesApagar].includes(ruta);
-  const r = bloque
-    ? bloqueDeAgentes(ctx).then((agentesLeidos) => manejarConCandado({ ...peticion, ctx: { ...ctx, agentesLeidos } }))
-    : manejarConCandado(peticion);
+  const r = manejarConCandado(peticion);
   return typeof r?.then === "function" ? r.then((x) => conVersion(x, peticion.ctx)) : conVersion(r, peticion.ctx);
 }
 

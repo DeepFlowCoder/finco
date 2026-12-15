@@ -16,7 +16,8 @@
 // A change never deletes the working job first: the replacement is written and linted beside it, and when it
 // does not load the old plist is put back (byte for byte) and loaded again. Every refusal says only what was
 // observed: a restore that failed, or that launchd did not confirm, is reported as such (⊘), never as «as it was».
-// A job whose loaded folder and saved plist folder differ is not moved: both are shown and the switch is refused.
+// A job whose loaded folder and saved plist folder differ, or of which either could not be read, is not moved: the switch is
+// refused (the first case shows both folders) and only turning off is offered.
 //
 // ASYNCHRONOUS on purpose: every launchctl and plutil call runs without blocking the event loop (each capped at
 // `LAUNCHCTL_TIMEOUT_MS`), so a launchd that does not answer cannot freeze the other screens of the app. One change per agent
@@ -26,7 +27,7 @@
 // stand-in launchctl under a temporary HOME and never touches the real LaunchAgents.
 import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { accessSync, constants, linkSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, constants, linkSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { PASOS_DE_LA_JUNTA } from "./asesor/junta.mjs";
@@ -147,8 +148,10 @@ function folderFromOutput(a, salida) {
 /** The plist file as found: «presente» with its bytes, «ausente» (no such file) or «ilegible» (anything else went wrong). */
 function readState(file) {
   try {
-    // Only a regular file is read: opening a FIFO or a device could wait forever, outside the launchctl timeout.
-    if (!statSync(file).isFile()) return { estado: "ilegible", bytes: null };
+    // Only a plain, single-name file is read: opening a FIFO or a device could wait forever, outside the launchctl timeout,
+    // and a symlink or a second hard link is a name another process can retarget between the check and the replacement.
+    const st = lstatSync(file);
+    if (!st.isFile() || st.nlink > 1) return { estado: "ilegible", bytes: null };
     return { estado: "presente", bytes: readFileSync(file) };
   } catch (e) { return { estado: e.code === "ENOENT" ? "ausente" : "ilegible", bytes: null }; }
 }
@@ -167,6 +170,7 @@ async function readOne(id, d, state = readState(fileOf(AGENTS[id], d))) {
   const installedFolder = real(reported);
   const savedFolder = real(plist.carpeta);
   const estado = launchd.estado === "desconocido" ? "desconocido" : launchd.estado === "cargado" ? "encendido" : "apagado";
+  const both = estado === "encendido" && Boolean(active) && Boolean(savedFolder);
   return {
     id, estado,
     // «resto»: a plist file nobody loaded. It is inert, and the install guard still refuses to write over it.
@@ -176,7 +180,10 @@ async function readOne(id, d, state = readState(fileOf(AGENTS[id], d))) {
     // Launchd runs the job from one folder while the plist saved for it names another: which one is true is for the person
     // to look at, so both are shown and the switch is refused (turning off still works, it removes both).
     carpetaArchivo: estado === "encendido" && active && savedFolder ? savedFolder : null,
-    divergen: estado === "encendido" && Boolean(active) && Boolean(savedFolder) && real(active) !== savedFolder,
+    divergen: both && real(active) !== savedFolder,
+    // Loaded, but the folder launchd runs it from or the one the saved plist names could not be read: «they match» was never
+    // observed, so the switch is refused just as it is when they differ.
+    sinIdentificar: estado === "encendido" && !both,
     // Loaded but the folder cannot be read is NOT «ours»: the app offers the change and says it could not read it.
     deOtraCarpeta: estado === "encendido" && installedFolder !== mine,
     carpetaIlegible: estado !== "desconocido" && (estado === "encendido" || plist.exists) && !installedFolder,
@@ -211,7 +218,7 @@ async function inspect(id, accion, d, { dias } = {}) {
   const text = bytes === null ? null : bytes.toString("utf8");
   const schedule = scheduleOfPlist(text);
   const token = createHash("sha256")
-    .update(JSON.stringify([id, accion, x.estado, x.resto, x.carpeta, x.carpetaArchivo, x.dias, requested, d.node, folder,
+    .update(JSON.stringify([id, accion, x.estado, x.resto, x.carpeta, x.carpetaArchivo, x.divergen, x.sinIdentificar, x.dias, requested, d.node, folder,
       text === null ? null : sha(bytes), installed.estado, installed.bytes ? sha(installed.bytes) : null]))
     .digest("hex").slice(0, 16);
   return { a, x, requested, real, folder, installed, bytes, text, schedule, token };
@@ -225,7 +232,7 @@ async function inspect(id, accion, d, { dias } = {}) {
 export async function preguntar(id, accion, deps, { dias } = {}) {
   const d = dependencies(deps);
   const { x, schedule, token } = await inspect(id, accion, d, { dias });
-  const base = { id, ...schedule, suelto: accion === "apagar" && x.resto, carpetasDistintas: x.divergen };
+  const base = { id, ...schedule, suelto: accion === "apagar" && x.resto, carpetasDistintas: x.divergen, carpetaSinIdentificar: x.sinIdentificar };
   const info = id !== "junta" ? { ...base, totalesAClaude: null }
     : { ...base, totalesAClaude: PASOS_DE_LA_JUNTA.map((p) => p.para), sobresPorJunta: TOPE_MAX_POR_CORRIDA, sobresAlMes: TOPE_SOBRES_POR_MES };
   return { info, visto: token };
@@ -344,7 +351,10 @@ export async function mostrar(id, { dias } = {}, deps) {
   const a = AGENTS[id];
   if (!a) return refuse("agente-desconocido");
   const d = dependencies(deps);
-  const seen = await inspect(id, "encender", d, { dias });
+  // Only the template and the days: nothing is asked of launchd.
+  const real = realFolder(d.carpeta);
+  const bytes = readBytes(join(real ?? d.carpeta, "ops", a.template));
+  const seen = { real, text: bytes === null ? null : bytes.toString("utf8"), requested: requestedDays(id, dias, false, { dias: null }) };
   return daysAreInvalid(id, seen.requested) ? refuse("dias-invalidos") : render(id, a, d, seen);
 }
 
@@ -357,6 +367,7 @@ async function turnOn(id, a, d, { dias, cambiar = false, visto } = {}) {
   // «Cambiar» was asked for an installation that is no longer there (another window turned it off): never a fresh install.
   if (cambiar && !(before.estado === "encendido" && before.deOtraCarpeta)) return refuse("cambio");
   if (cambiar && before.divergen) return refuse("carpetas-distintas");
+  if (cambiar && before.sinIdentificar) return refuse("carpeta-sin-identificar");
   const installed = before.estado === "encendido" || before.resto;
   if (installed && !cambiar) return refuse("ya-existe");
   const rendered = render(id, a, d, seen);

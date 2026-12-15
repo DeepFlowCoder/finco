@@ -6,8 +6,6 @@
 //   node scripts/agentes.mjs <avisos|cfo|junta> instalar [días] | cambiar [días] | estado | quitar | plist
 // The folder is `FINCO_CARPETA` (the ops script sets it to its own) and the job runs on the node that runs this command.
 import { readSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseArgsCLI } from "./lib/cli-args.mjs";
 import { GLOSAS_DE_AGENTES } from "./lib/agentes-glosas.mjs";
 import { NAMES, WITH_ARTICLE, WHAT_IT_DOES, when } from "./lib/agentes-texto.mjs";
@@ -28,14 +26,18 @@ if (takesDays && extra.length) {
   if (!/^\d{1,2}$/.test(extra[0]) || dias < DIAS_DE_AVISO.min || dias > DIAS_DE_AVISO.max) { console.error("anticipación: de 1 a 14 días"); process.exit(2); }
 }
 
-const carpeta = process.env.FINCO_CARPETA || join(dirname(fileURLToPath(import.meta.url)), "..");
-// The terminal's own node is the one the job runs on, as `command -v node` was for the old scripts; `claude` is the one on the PATH.
-const deps = { carpeta, node: process.execPath, via: "terminal", sitiosDeClaude: [] };
+// The same selection as the app: the folder is FINCO_CARPETA and the job runs on the package's node (the `bin` of finco.app on the
+// PATH, or the node running this command when it is that one); a node of any other install is refused as `node-ajeno`. Only
+// `claude` is looked for on this terminal's own PATH, which is the one the person sees.
+const carpeta = process.env.FINCO_CARPETA;
+if (!carpeta) { console.error("falta FINCO_CARPETA: corre este comando con sh ops/avisos.sh, sh ops/cfo.sh o sh ops/cfo-junta.sh"); process.exit(2); }
+const deps = { carpeta, via: "terminal", sitiosDeClaude: [] };
 
+// No acknowledgement states a schedule: the one that was shown is the one in the template, and it is not read again here.
 const DONE = Object.freeze({
-  avisos: { instalar: "Avisos instalados; primera revisión a las nueve. Permite notificaciones a osascript en macOS.", quitar: "Avisos retirados" },
-  cfo: { instalar: "CFO instalado; primera pasada a las siete y media. Cada acto suyo se deshace desde Tu semana.", quitar: "CFO retirado" },
-  junta: { instalar: "Junta del CFO instalada; la primera, el lunes a las ocho. Gasta hasta 8 de tus 60 sobres al mes por junta.", quitar: "Junta del CFO retirada" },
+  avisos: { instalar: "Avisos instalados. Permite notificaciones a osascript en macOS.", quitar: "Avisos retirados" },
+  cfo: { instalar: "CFO instalado. Cada acto suyo se deshace desde Tu semana.", quitar: "CFO retirado" },
+  junta: { instalar: "Junta del CFO instalada. Gasta hasta 8 de tus 60 sobres al mes por junta.", quitar: "Junta del CFO retirada" },
 });
 
 function confirm(question) {
@@ -46,14 +48,15 @@ function confirm(question) {
   return ["sí", "si"].includes(Buffer.from(bytes).toString("utf8").trim().toLowerCase());
 }
 
-function describe(accion, { info }) {
+function describe(accion, { info }, row) {
   const lines = [];
   if (accion === "apagar") {
     lines.push(info.suelto ? `Quitar el archivo suelto de ${WITH_ARTICLE[id]}: no corre, sólo se borra el archivo.` : `Apagar ${WITH_ARTICLE[id]}: hoy corre solo ${when(info)}; dejará de correr.`);
     if (id === "junta" && !info.suelto) lines.push(`Deja de pedirle a Claude estas consultas: ${info.totalesAClaude.join("; ")}.`);
     return lines;
   }
-  lines.push(WHAT_IT_DOES[id], `Correrá solo ${when(info)}${dias ? `, con ${dias} días de anticipación` : ""}, desde ${carpeta}.`);
+  lines.push(WHAT_IT_DOES[id], `Correrá solo ${when(info)}${dias ? `, con ${dias} días de anticipación` : ""}.`);
+  lines.push(accion === "cambiar" ? `Ahora corre desde ${row?.carpetaIlegible ? "una carpeta que no pude leer" : row?.carpeta}; pasará a correr desde ${carpeta}.` : `Correrá desde ${carpeta}.`);
   if (id === "junta") lines.push(`Le pide a Claude estas consultas: ${info.totalesAClaude.join("; ")}. Sólo viajan agregados, nunca tus movimientos ni tus estados de cuenta. Gasta hasta ${info.sobresPorJunta} de tus ${info.sobresAlMes} consultas al mes por junta.`);
   else lines.push("No manda nada a Claude: todo ocurre en esta Mac.");
   return lines;
@@ -61,6 +64,7 @@ function describe(accion, { info }) {
 
 const refuse = (r) => {
   console.error(GLOSAS_DE_AGENTES[`agentes-${r.motivo}`] ?? r.motivo);
+  if (r.motivo === "node-ajeno") console.error("Desde la terminal: pon la carpeta Contents/Resources/bin de finco.app al inicio del PATH y vuelve a correr el comando.");
   if (r.motivo === "candado-huerfano") console.error("Para verlo: sh ops/candados.sh listar. Para retirarlo, con tu sí: sh ops/candados.sh limpiar.");
   process.exit(1);
 };
@@ -76,13 +80,15 @@ if (sub === "plist") {
   if (x.dias) console.log(`anticipación: ${x.dias} días`);
   console.log(x.estado === "desconocido" ? "launchd: ⊘ no pude mirar" : x.estado === "encendido" ? "launchd: cargado" : "launchd: no cargado");
   if (x.divergen) console.log(`⊘ launchd lo corre desde ${x.carpeta} y el archivo guardado dice ${x.carpetaArchivo}`);
+  else if (x.sinIdentificar) console.log("⊘ no pude comprobar desde qué carpeta corre ni qué carpeta dice su archivo guardado");
   else if (x.deOtraCarpeta && x.carpeta) console.log(`corre desde otra carpeta: ${x.carpeta}`);
 } else {
   const accion = sub === "quitar" ? "apagar" : sub === "cambiar" ? "cambiar" : "encender";
   const asked = await preguntar(id, accion, deps, { dias });
   if (accion === "cambiar" && asked.info.carpetasDistintas) refuse({ motivo: "carpetas-distintas" });
+  if (accion === "cambiar" && asked.info.carpetaSinIdentificar) refuse({ motivo: "carpeta-sin-identificar" });
   console.log(`${NAMES[id]}:`);
-  for (const l of describe(accion, asked)) console.log(`  ${l}`);
+  for (const l of describe(accion, asked, accion === "cambiar" ? (await leer(deps)).agentes.find((y) => y.id === id) : null)) console.log(`  ${l}`);
   if (!confirm("¿Seguir? Escribe sí:")) { console.log("Cancelado; no cambió nada."); process.exit(1); }
   const r = accion === "apagar" ? await apagar(id, deps, { visto: asked.visto }) : await encender(id, { dias, cambiar: accion === "cambiar", visto: asked.visto }, deps);
   if (!r.ok) refuse(r);

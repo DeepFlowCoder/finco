@@ -10,6 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { paqueteDeUtileria } from '../../tests/herramientas/launchctl-de-utileria.mjs';
+
 const RAIZ = fileURLToPath(new URL('../../', import.meta.url));
 
 /** Un HOME y un PATH de descarte; `launchctl` anota cada llamada y «cargado» = existe el archivo de estado. */
@@ -18,6 +20,7 @@ function entorno() {
   const home = join(t, 'home'), bin = join(t, 'bin'), estado = join(t, 'estado'), llamadas = join(t, 'llamadas.log');
   mkdirSync(join(home, 'Library/LaunchAgents'), { recursive: true });
   mkdirSync(bin); mkdirSync(estado);
+  const paquete = paqueteDeUtileria(t);
   writeFileSync(join(bin, 'launchctl'), `#!/bin/sh
 echo "$*" >> "${llamadas}"
 case "$1" in
@@ -29,7 +32,7 @@ esac
 `);
   writeFileSync(join(bin, 'plutil'), '#!/bin/sh\nexit 0\n');
   for (const b of ['launchctl', 'plutil']) chmodSync(join(bin, b), 0o755);
-  const sh = (...a) => spawnSync('sh', [join(RAIZ, 'ops/cfo.sh'), ...a], { encoding: 'utf8', env: { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}` } });
+  const sh = (...a) => spawnSync('sh', [join(RAIZ, 'ops/cfo.sh'), ...a], { encoding: 'utf8', env: { ...process.env, HOME: home, PATH: `${paquete}:${bin}:${process.env.PATH}` } });
   return { t, sh, plist: join(home, 'Library/LaunchAgents/com.finanzas-control.cfo.plist'), llamadas: () => (existsSync(llamadas) ? readFileSync(llamadas, 'utf8') : '') };
 }
 

@@ -11,6 +11,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
+import { paqueteDeUtileria } from "../../../tests/herramientas/launchctl-de-utileria.mjs";
 import { sembrarHogar, HOY } from "../../../tests/fixtures/tablero-hogar/sembrar.mjs";
 import { manejar } from "../app-local/app.mjs";
 import { huellaDeSobre, lineaDeBitacora, MOTIVOS_DE_NEGATIVA, TOPE_MAX_POR_CORRIDA, TOPE_SOBRES_POR_MES } from "./bitacora.mjs";
@@ -61,7 +62,7 @@ function entorno() {
   for (const b of ["claude", "osascript"]) chmodSync(join(bin, b), 0o755);
   const bitacora = join(dir, "asesor");
   const db = join(hogar, "s.sqlite");
-  const env = (extra = {}) => ({ ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, FAKE_LOG: join(dir, "claude.json"), ...extra });
+  const env = (extra = {}) => ({ ...process.env, PATH: `${paqueteDeUtileria(dir)}${delimiter}${bin}${delimiter}${process.env.PATH}`, FAKE_LOG: join(dir, "claude.json"), ...extra });
   const junta = llamadasDeLaJunta({ mes: HOY.slice(0, 7), abonoMensualCentavos: 100000 });
   const correr = (extra = {}, args = ["correr"]) => spawnSync(process.execPath, [CLI, ...args, "--db", db, "--bitacora", bitacora, "--hoy", HOY], { encoding: "utf8", env: env({ FAKE_LLAMADAS: JSON.stringify(junta), ...extra }) });
   return {
@@ -391,9 +392,7 @@ test("sin el programa claude en el PATH no se instala el agente: moriría cada l
   try {
     const l = launchd(e);
     // Una carpeta con SÓLO node: donde claude vive junto a node (npm global) no puede colarse al PATH.
-    const soloNode = join(e.dir, "solo-node");
-    mkdirSync(soloNode);
-    symlinkSync(process.execPath, join(soloNode, "node"));
+    const soloNode = paqueteDeUtileria(join(e.dir, "solo-node"));
     for (const b of ["launchctl", "plutil"]) symlinkSync(join(e.bin, b), join(soloNode, b));
     const sinClaude = spawnSync("sh", [join(RAIZ, "ops/cfo-junta.sh"), "instalar"], { encoding: "utf8", env: { ...process.env, PATH: `${soloNode}:/usr/bin:/bin`, HOME: join(e.dir, "home") } });
     assert.equal(sinClaude.status, 1);

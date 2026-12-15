@@ -12,11 +12,3 @@ export async function bloqueDeAgentes(ctx) {
   const { agentes: lista, carpeta } = await agentes.leer(ctx.agentes);
   return { lista, carpeta, confirmar: null };
 }
-
-/**
- * The pages that draw the block are rendered synchronously, and launchd answers asynchronously: the dispatcher reads the block
- * BEFORE it runs a route of Tu registro and hands it over as `ctx.agentesLeidos`, so a launchd that is slow holds only that
- * request and never the other screens. A route outside Tu registro never reads launchd; a page that draws the block without
- * having read it draws none.
- */
-export const dibujaElBloque = (ruta) => ruta === "/registro" || ruta.startsWith("/registro/") || ruta === "/huecos" || ruta.startsWith("/huecos/");

@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -651,5 +651,76 @@ test("a GET never reaches the agent routes, so opening or importing a folder tur
     await request("GET", RUTAS.registro);
     assert.equal(e.log().includes("bootstrap"), false);
     for (const id of IDS_DE_AGENTES) assert.equal(existsSync(e.plist(id)), false);
+  });
+});
+
+test("a loaded job whose folder cannot be told is not moved: «they match» was never observed, and turning off still works", async () => {
+  await withApp({}, async ({ e, request }) => {
+    const fromOther = e.deps({ carpeta: e.other });
+    assert.equal((await confirmed(request, RUTAS.agentesEncender, { agente: "avisos", confirmar: "1", dias: "4" }, { agentes: fromOther })).codigo, 200);
+    // launchd lists a job whose program arguments name no finco folder at all.
+    const loadedCopy = join(e.t, "estado", LABELS.avisos);
+    writeFileSync(loadedCopy, readFileSync(loadedCopy, "utf8").replaceAll("avisos.mjs", "otra-cosa.mjs"));
+    const row = rowOf((await request("GET", RUTAS.registro)).cuerpo, "avisos");
+    assert.match(row, /No pude comprobar desde qué carpeta corre/);
+    assert.doesNotMatch(row, /Cambiar a esta carpeta/);
+    const asked = await turnOn(request, "avisos", { cambiar: "1" });
+    assert.equal(asked.codigo, 409);
+    assert.match(asked.cuerpo, /no pude comprobar que la carpeta desde la que corre este agente sea la del archivo guardado/);
+    const read = await agentes.preguntar("avisos", "cambiar", e.deps());
+    assert.deepEqual(await agentes.encender("avisos", { cambiar: true, visto: read.visto }, e.deps()), { ok: false, motivo: "carpeta-sin-identificar" });
+    assert.equal(e.log().includes("bootout"), false, "nothing was unloaded");
+    assert.equal((await confirmed(request, RUTAS.agentesApagar, { agente: "avisos", confirmar: "1" })).codigo, 200);
+  });
+});
+
+test("a confirmation made before the move became forbidden is refused, never offered again", async () => {
+  await withApp({}, async ({ e, request }) => {
+    assert.equal((await confirmed(request, RUTAS.agentesEncender, { agente: "avisos", confirmar: "1", dias: "4" }, { agentes: e.deps({ carpeta: e.other }) })).codigo, 200);
+    const question = await turnOn(request, "avisos", { cambiar: "1" });
+    const token = seenTokenOf(question.cuerpo);
+    assert.ok(token, "the move was offered while the folders agreed");
+    // Meanwhile launchd came to run it from yet another folder than the saved plist names.
+    const loadedCopy = join(e.t, "estado", LABELS.avisos);
+    writeFileSync(loadedCopy, readFileSync(loadedCopy, "utf8").replaceAll(e.other, e.inUse));
+    const stale = await request("POST", RUTAS.agentesEncender, { agente: "avisos", cambiar: "1", confirmar: "1", visto: token });
+    assert.equal(stale.codigo, 409);
+    assert.match(stale.cuerpo, /launchd corre este agente desde una carpeta y el archivo guardado dice otra/);
+    assert.doesNotMatch(stale.cuerpo, /name="visto"/, "no confirmation to click again");
+    assert.equal(e.log().includes("bootout"), false);
+  });
+});
+
+test("a plist that is a symlink or has a second hard link is never read through, replaced or removed", async () => {
+  await withApp({}, async ({ e, request }) => {
+    const target = join(e.t, "otro-plist");
+    writeFileSync(target, "<plist><dict/></plist>");
+    for (const make of [() => symlinkSync(target, e.plist("cfo")), () => linkSync(target, e.plist("cfo"))]) {
+      make();
+      const [cfo] = (await agentes.leer(e.deps())).agentes.filter((x) => x.id === "cfo");
+      assert.equal(cfo.estado, "apagado");
+      assert.equal(cfo.archivo, true, "the leftover is shown, not hidden as absent");
+      const off = await agentes.apagar("cfo", e.deps());
+      assert.deepEqual(off, { ok: false, motivo: "archivo-no-leido" });
+      assert.equal(readFileSync(target, "utf8"), "<plist><dict/></plist>", "what the name points at was not touched");
+      assert.equal(existsSync(e.plist("cfo")), true, "the name was not removed");
+      rmSync(e.plist("cfo"));
+    }
+  });
+});
+
+test("only the responses that draw the registro page read launchd: a slow launchd does not hold the others", async () => {
+  await withApp({}, async ({ e, request }) => {
+    writeFileSync(join(e.bin, "launchctl"), `#!/bin/sh\necho "$*" >> "${join(e.t, "calls.log")}"\nexec sleep 20\n`);
+    const started = Date.now();
+    // Opening a card's ficha draws the ficha, never the block.
+    const ficha = await request("POST", RUTAS.registroFicha, { entidad: "cuenta", modo: "editar", etiqueta: "Cheques sint" });
+    assert.equal(ficha.codigo, 200);
+    assert.doesNotMatch(ficha.cuerpo, /Lo que corre solo/);
+    assert.ok(Date.now() - started < 2500, "the ficha did not wait for launchd");
+    assert.equal(e.log(), "", "launchd was not asked for a page that does not draw the block");
+    const page = await request("GET", RUTAS.registro);
+    assert.match(page.cuerpo, /Lo que corre solo/);
+    assert.match(e.log(), /print/);
   });
 });

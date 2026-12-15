@@ -36,12 +36,14 @@ function stateAndButtons(x) {
     return { text: `<span class="age-estado">Apagado</span>${x.resto ? `<p class="age-nota">Quedó un archivo suelto de un intento anterior. ${loose} Quítalo antes de encenderlo.</p>` : ""}`,
       buttons: x.resto ? leftover : form(RUTAS.agentesEncender, x.id, days, "Encender…", "k-boton is-preview") };
   }
-  // Launchd and the saved plist name different folders: both are shown and no switch is offered; only turning off is.
+  // Launchd and the saved plist name different folders, or one of them cannot be read: no switch is offered, only turning off.
   const other = x.divergen
     ? `<p class="age-nota">⊘ Launchd lo corre desde <code>${esc(x.carpeta)}</code>, pero el archivo guardado dice <code>${esc(x.carpetaArchivo)}</code>. No lo traslado hasta que lo mires: apágalo y enciéndelo de nuevo desde la carpeta de esta app.</p>`
-    : x.deOtraCarpeta
-      ? `<p class="age-nota">${x.carpetaIlegible ? "⊘ No pude leer de qué carpeta corre." : `Corre desde otra carpeta: <code>${esc(x.carpeta)}</code>.`} Puedes cambiarlo para que corra desde la de esta app.</p>` : "";
-  const change = x.deOtraCarpeta && !x.divergen ? form(RUTAS.agentesEncender, x.id, hidden("cambiar", 1) + (x.dias ? hidden("dias", x.dias) : ""), "Cambiar a esta carpeta…") : "";
+    : x.sinIdentificar
+      ? `<p class="age-nota">⊘ No pude comprobar desde qué carpeta corre ni qué carpeta dice su archivo guardado. No lo traslado: apágalo y enciéndelo de nuevo desde la carpeta de esta app.</p>`
+      : x.deOtraCarpeta
+        ? `<p class="age-nota">Corre desde otra carpeta: <code>${esc(x.carpeta)}</code>. Puedes cambiarlo para que corra desde la de esta app.</p>` : "";
+  const change = x.deOtraCarpeta && !x.divergen && !x.sinIdentificar ? form(RUTAS.agentesEncender, x.id, hidden("cambiar", 1) + (x.dias ? hidden("dias", x.dias) : ""), "Cambiar a esta carpeta…") : "";
   return { text: `<span class="age-estado age-vivo">Encendido</span>${x.id === "avisos" && x.dias ? ` <span class="age-nota">con ${x.dias} días de anticipación</span>` : ""}${other}`,
     buttons: `${change}${form(RUTAS.agentesApagar, x.id, "", "Apagar…")}` };
 }
