@@ -28,7 +28,7 @@ import { abrirLedgerLectura, movimientosFueraDeDetalle } from "./lib/ledger.mjs"
 import { CLASIFICACION_NO_ESTABLECIDA } from "./lib/fuera-del-detalle.mjs";
 import { evaluacionesDelLedger } from "./lib/pago-hecho-disco.mjs";
 import { resumenDeMarcas } from "./lib/pago-hecho.mjs";
-import { veredictoCanaryCargado, LABEL_CANARY } from "./lib/canary-cargado.mjs";
+import { veredictoCanaryCargado, LABEL_CANARY, RUTA_FLUJO_CANARY, hechosDelFlujoCanary, veredictoFlujoCanary } from "./lib/canary-cargado.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { auditarRegistro, motivosDeAlarma, NOMBRE_INICIO } from "./lib/registro-recibos.mjs";
 import { insumosDeAuditoria } from "./lib/registro-disco.mjs";
@@ -317,30 +317,38 @@ if (ledgerExiste) {
   } catch { documentosRegistro = null; }
 }
 
-// --- SPEC-finanzas§self-audit: ¿el canary periódico está CARGADO en launchd? ---
-// El plist trackeado no se instala solo: la instalación en ~/Library es una acción del capitán.
-// Un plist que vive en el repo pero nunca se cargó produce un mes de silencio leído como salud
-// (el log gitignored ni se escribe). Este chequeo hace que CUALQUIER corrida de self-audit —manual
-// o programada— diga si el periódico está vivo: launchd existe y el job NO está cargado ⇒ ALARMA.
-// Sin launchd (no-macOS) ⇒ omitido (omitido ≠ verde). El veredicto es PURO (`veredictoCanaryCargado`);
-// el `launchctl print` (I/O) vive acá.
-let launchctlDisponible = false;
-let cargado = false;
-try {
-  const uid = typeof process.getuid === "function" ? process.getuid() : null;
-  if (uid == null) throw Object.assign(new Error("sin uid"), { code: "ENOENT" });
-  execFileSync("launchctl", ["print", `gui/${uid}/${LABEL_CANARY}`], { stdio: "ignore" });
-  launchctlDisponible = true;
-  cargado = true;
-} catch (e) {
-  if (e.code === "ENOENT") {
-    launchctlDisponible = false; // no hay launchctl → no-macOS → omitido
-  } else {
-    launchctlDisponible = true; // launchctl respondió con exit ≠ 0 ⇒ job no cargado
-    cargado = false;
+// --- SPEC-finanzas§self-audit: ¿el canary periódico está vivo? ---
+// Con carpeta de desarrollo (recibos e historia), el periódico es el job de launchd de esa carpeta:
+// el plist trackeado no se instala solo, y un plist que nunca se cargó produce un mes de silencio
+// leído como salud. Este chequeo hace que CUALQUIER corrida —manual o programada— diga si el job está
+// cargado: launchd existe y el job NO está ⇒ ALARMA. Sin launchd (no-macOS) ⇒ omitido (omitido ≠ verde).
+// El veredicto es PURO (`veredictoCanaryCargado`); el `launchctl print` (I/O) vive acá.
+// SIN carpeta de desarrollo (la copia pública) no hay job propio que cargar: el periódico es el flujo
+// de GitHub Actions (`.github/workflows/canary.yml`), y eso es lo que se exige (`veredictoFlujoCanary`).
+// Un launchd cargado de OTRA carpeta no prueba nada de esta copia, por eso no cuenta aquí.
+let canaryCargado;
+if (hayRecibos) {
+  let launchctlDisponible = false;
+  let cargado = false;
+  try {
+    const uid = typeof process.getuid === "function" ? process.getuid() : null;
+    if (uid == null) throw Object.assign(new Error("sin uid"), { code: "ENOENT" });
+    execFileSync("launchctl", ["print", `gui/${uid}/${LABEL_CANARY}`], { stdio: "ignore" });
+    launchctlDisponible = true;
+    cargado = true;
+  } catch (e) {
+    if (e.code === "ENOENT") {
+      launchctlDisponible = false; // no hay launchctl → no-macOS → omitido
+    } else {
+      launchctlDisponible = true; // launchctl respondió con exit ≠ 0 ⇒ job no cargado
+      cargado = false;
+    }
   }
+  canaryCargado = veredictoCanaryCargado({ launchctlDisponible, cargado });
+} else {
+  const rutaFlujo = join(ROOT, RUTA_FLUJO_CANARY);
+  canaryCargado = veredictoFlujoCanary(hechosDelFlujoCanary(existsSync(rutaFlujo) ? readFileSync(rutaFlujo, "utf8") : null));
 }
-const canaryCargado = veredictoCanaryCargado({ launchctlDisponible, cargado });
 
 // --- SPEC-PL§N1: los borradores del formulario CADUCAN, y ésta es la mano que corre sola ---
 // El formulario de nómina guarda lo tecleado on-device para que una interrupción no cueste el
@@ -480,11 +488,16 @@ console.log(
   }`,
 );
 console.log(
-  `self-audit: canary cargado en launchd (§self-audit) → ${
-    canaryCargado.estado === "ok" ? "OK (job cargado)"
-    : canaryCargado.estado === "alarma" ? "ALARMA [canary-no-cargado]"
-    : "omitido (sin launchd; omitido ≠ verde)"
-  }`,
+  hayRecibos
+    ? `self-audit: canary cargado en launchd (§self-audit) → ${
+      canaryCargado.estado === "ok" ? "OK (job cargado)"
+      : canaryCargado.estado === "alarma" ? "ALARMA [canary-no-cargado]"
+      : "omitido (sin launchd; omitido ≠ verde)"
+    }`
+    : `self-audit: canary en GitHub Actions (${RUTA_FLUJO_CANARY}) → ${
+      canaryCargado.estado === "ok" ? "OK (horario, disparo manual, Node 26, sin secretos)"
+      : `ALARMA [flujo-canary-incompleto: faltan ${canaryCargado.faltan.join(", ")}]`
+    }`,
 );
 console.log(
   `self-audit: cajas PDF → ${cajasPdf == null ? "omitido (sin directorio de estados; omitido ≠ verde)" :
