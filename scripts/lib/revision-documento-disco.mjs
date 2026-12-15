@@ -15,8 +15,9 @@ import { fileURLToPath } from "node:url";
 import { leerJsonPrivado, escribirJsonPrivado } from "./acciones/json-privado.mjs";
 import { conEscritura } from "./escritura-real.mjs";
 import { validarRegistro, registroVacio } from "./revision-documento.mjs";
+import { rutaHogar } from "./hogar-unidad.mjs";
 
-export const RUTA_REVISIONES_DEFAULT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "data", "revisiones-documento.json");
+export const RUTA_REVISIONES_DEFAULT = rutaHogar("data/revisiones-documento.json", join(dirname(fileURLToPath(import.meta.url)), "..", ".."));
 
 /** @returns {{ok:true, registro, sha:string|null} | {ok:false, motivo:"revisiones-ilegibles"}} */
 export function leerRevisiones(ruta = RUTA_REVISIONES_DEFAULT) {

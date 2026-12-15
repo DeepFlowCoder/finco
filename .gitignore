@@ -2,6 +2,10 @@
 data/
 config/
 output/
+# El hogar en una sola unidad: la generación actual, el puntero que la nombra y el diario de la migración.
+hogares/
+hogar-actual
+hogar-migracion.json
 
 # Respaldos cifrados, instaladores y atajos firmados con tu identidad
 *.enc

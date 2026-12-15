@@ -38,6 +38,7 @@ import { personaDeParticipante } from "./tablero-modelo.mjs";
 import { mapaDesdeDisco } from "./cobertura-disco.mjs";
 import { construirModeloPagos } from "./pagos-modelo.mjs";
 import { validarModeloPagos } from "./pagos-contrato.mjs";
+import { rutaHogar } from "./hogar-unidad.mjs";
 
 /**
  * Abre el libro en SÓLO LECTURA. `null` si el archivo no existe (abrir en sólo lectura un archivo
@@ -72,7 +73,7 @@ export function msiDesdeDisco({ raiz, tarjetas = [], extraer = extraerPaginas } 
   for (const t of tarjetas) {
     const inst = String(t.institucion ?? "").trim();
     if (!inst || inst in out || !conLector.has(claveDePerfil(inst))) continue;
-    const carpeta = join(raiz, "data", "estados_cuenta", inst);
+    const carpeta = rutaHogar(join("data", "estados_cuenta", inst), raiz);
     const pdfs = existsSync(carpeta) ? readdirSync(carpeta).filter((f) => f.toLowerCase().endsWith(".pdf")).sort() : [];
     const ultimo = pdfs[pdfs.length - 1];
     if (!ultimo) { out[inst] = { ok: false, motivo: "sin-pdf", periodo: null, promos: [] }; continue; }

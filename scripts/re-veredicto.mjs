@@ -30,6 +30,7 @@ import { diagnosticoDelReporte, veredictoIngesta } from "./lib/veredicto-explica
 import { evaluarRegresion, decidirReVeredicto } from "./lib/re-veredicto.mjs";
 import { openLedger, migrate, mesCongelado, actualizarVeredictoAsercion, exigirEscrituraSegura } from "./lib/ledger.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
@@ -102,13 +103,13 @@ const veredicto = veredictoIngesta({ totales, verif: ver, diagnostico, convencio
 const sha = createHash("sha256").update(readFileSync(args.file)).digest("hex");
 const extractoFresco = construirExtracto({ institucion: args.institucion, periodo: args.periodo, formato: "pdf", origen_sha256: sha }, r.filas);
 const raiz = args.raiz || join(HERE, "..");
-const rutaBendecido = rutaEsperado(join(raiz, "data", "regresion"), args.institucion, args.periodo);
+const rutaBendecido = rutaEsperado(rutaHogar(join("data", "regresion"), raiz), args.institucion, args.periodo);
 let bendecido = null;
 if (existsSync(rutaBendecido)) { try { bendecido = JSON.parse(readFileSync(rutaBendecido, "utf8")); } catch { bendecido = null; } }
 const regresion = evaluarRegresion(extractoFresco, bendecido);
 
 // --- Guarda (b): candado ---
-const dbPath = args.db || join(raiz, "data", "base_datos", "ledger.sqlite");
+const dbPath = args.db || rutaHogar(join("data", "base_datos", "ledger.sqlite"), raiz);
 const db = openLedger(dbPath);
 // La sonda de volumen va ANTES de migrate: migrate() escribe (aplica los ALTER pendientes), así que
 // probar el volumen DESPUÉS era aplicar el ALTER sin la red que ese guard existe para tender

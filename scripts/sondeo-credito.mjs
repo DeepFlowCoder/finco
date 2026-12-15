@@ -41,6 +41,7 @@ import {
 import {
   sondearEstado, agregarSondeos, lineasDeSondeo, lineasDeAgregado, PERFIL_SONDEABLE,
 } from "./lib/sondeo-credito.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 // LISTA BLANCA obligatoria (AGENTS.md). Una bandera que el parser se traga cae al default y
 // devuelve exit 0 con una salida de aspecto normal: el instrumento mintiendo en la dirección
@@ -94,7 +95,7 @@ for (const f of archivos) {
 // medir con el lector equivocado devuelve cuatro números con forma de respuesta.
 function institucionDerivada() {
   if (args.institucion) return args.institucion;
-  const raiz = resolve(args.raiz || process.cwd(), "data", "estados_cuenta");
+  const raiz = resolve(rutaHogar("data/estados_cuenta", args.raiz || process.cwd()));
   const base = args.dir ? resolve(args.dir) : resolve(archivos[0], "..");
   const rel = relative(raiz, base);
   if (!rel || rel.startsWith("..")) return null;

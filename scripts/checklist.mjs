@@ -37,6 +37,7 @@ import { evaluarFrescura, hashLibsHorneadas, LIBS_HORNEADAS } from "./lib/frescu
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { leerDocumentosDeDisco } from "./lib/documentos-disco.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RAIZ_DEFAULT = join(HERE, "..");
@@ -77,7 +78,7 @@ let coberturaLegibilidadMedida = false;
 let enBandeja = null;
 let docsEnDisco = null;
 {
-  const dbPath = args.db || join(raiz, "data", "base_datos", "ledger.sqlite");
+  const dbPath = args.db || rutaHogar(join("data", "base_datos", "ledger.sqlite"), raiz);
   const mapa = mapaDesdeDisco({ raiz, dbPath, hoy: HOY, rutaRelativaA: raiz });
   coberturaHasta = mapa.hasta;
   if (mapa.cobertura) {
@@ -97,7 +98,7 @@ let docsEnDisco = null;
 let verificacion = null;
 let boda = null;
 try {
-  const dbPath = args.db || join(raiz, "data", "base_datos", "ledger.sqlite");
+  const dbPath = args.db || rutaHogar(join("data", "base_datos", "ledger.sqlite"), raiz);
   if (existsSync(dbPath)) {
     const db = abrirLedgerLectura(dbPath);
     const idx = indexar(leerVerificaciones(db));
@@ -132,14 +133,14 @@ try {
 // ── pendientes ──
 let pendientes = null;
 try {
-  const pPath = join(raiz, "data", "pendientes.json");
+  const pPath = rutaHogar(join("data", "pendientes.json"), raiz);
   pendientes = existsSync(pPath) ? surfacePendientes(JSON.parse(readFileSync(pPath, "utf8")), HOY) : [];
 } catch { pendientes = null; }
 
 // ── aserciones de saldo (SPEC-F1§A5): insumo ilegible ⇒ null ⇒ sin-datos (ciego ≠ verde) ──
 let aserciones = null;
 try {
-  const dbPath = args.db || join(raiz, "data", "base_datos", "ledger.sqlite");
+  const dbPath = args.db || rutaHogar(join("data", "base_datos", "ledger.sqlite"), raiz);
   if (existsSync(dbPath)) {
     const db = abrirLedgerLectura(dbPath);
     if (tablaExiste(db, "estado_cuenta")) {
@@ -157,7 +158,7 @@ try {
 // (ciego ≠ verde). El hash se recalcula del disco: un meta con hash viejo no engaña. ──
 let frescuraHtml = null;
 try {
-  const metaPath = join(raiz, "output", "escenarios-prestamo.meta.json");
+  const metaPath = rutaHogar(join("output", "escenarios-prestamo.meta.json"), raiz);
   const meta = existsSync(metaPath) ? JSON.parse(readFileSync(metaPath, "utf8")) : null;
   let hashActual = null;
   try {
@@ -172,8 +173,8 @@ try {
 // Sin libro o cualquier fallo ⇒ null ⇒ sin-datos (ciego ≠ verde). ──
 let documentos = null;
 try {
-  const dbPath = args.db || join(raiz, "data", "base_datos", "ledger.sqlite");
-  documentos = leerDocumentosDeDisco({ raiz: join(raiz, "data", "documentos"), dbPath, hoy: HOY });
+  const dbPath = args.db || rutaHogar(join("data", "base_datos", "ledger.sqlite"), raiz);
+  documentos = leerDocumentosDeDisco({ raiz: rutaHogar(join("data", "documentos"), raiz), dbPath, hoy: HOY });
 } catch { documentos = null; }
 
 // ── clasificar e imprimir ──
@@ -190,8 +191,8 @@ const declCobertura = declararCobertura({ cobertura, hasta: coberturaHasta, legi
 if (args.html) {
   const { writeFileSync, mkdirSync } = await import("node:fs");
   const { resolve } = await import("node:path");
-  const salida = join(raiz, "output", "checklist.html");
-  mkdirSync(join(raiz, "output"), { recursive: true });
+  const salida = rutaHogar(join("output", "checklist.html"), raiz);
+  mkdirSync(rutaHogar(join("output"), raiz), { recursive: true });
   writeFileSync(salida, generarChecklistHtml({ check, generadoEn: HOY, cobertura: declCobertura }));
   console.log(`checklist --html: escrito output/checklist.html (gitignored, sin red)`);
   console.log("  las casillas son notas TUYAS; el estado real solo cambia corriendo el comando y regenerando.");

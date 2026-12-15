@@ -11,6 +11,7 @@ import { RAIZ_DEL_ARBOL } from './lib/confinamiento.mjs';
 import { DIR_BITACORA_DEFAULT } from './lib/asesor/bitacora-disco.mjs';
 import { leerJunta } from './lib/asesor/junta-guardada.mjs';
 import { correrJuntaSola } from './lib/asesor/junta-sola.mjs';
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const BANDERAS = new Set(['db', 'bitacora', 'hoy', 'notificar']);
 const a = parseArgsCLI('cfo-junta', process.argv.slice(2), new Set(['notificar']), BANDERAS);
@@ -21,7 +22,7 @@ if (sobra.length || (a.notificar && sub !== 'correr')) uso();
 const bitacora = a.bitacora ?? DIR_BITACORA_DEFAULT;
 
 if (sub === 'correr') {
-  const db = a.db ?? join(RAIZ_DEL_ARBOL, 'data/base_datos/ledger.sqlite');
+  const db = a.db ?? rutaHogar('data/base_datos/ledger.sqlite', RAIZ_DEL_ARBOL);
   let r;
   try { r = await correrJuntaSola({ db, bitacora, hoy: a.hoy }); }
   catch (e) { console.error(`cfo-junta: RECHAZADO — [${e.code ?? 'junta-no-guardada'}] no guardé nada.`); process.exit(1); }

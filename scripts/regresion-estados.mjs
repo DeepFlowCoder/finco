@@ -32,6 +32,7 @@ import {
   rutaEsperado, validarBendicion, entradaBendicion, exitDeCorrida,
 } from "./lib/regresion-estados.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RAIZ_DEFAULT = join(HERE, "..");
@@ -42,8 +43,8 @@ const BANDERAS = new Set(["corte", "file", "mes-inicio", "motivo", "perfil", "ra
 const args = parseArgsCLI("regresion-estados", process.argv.slice(2), BOOLEANAS, BANDERAS);
 
 const raiz = args.raiz || RAIZ_DEFAULT;
-const dirEstados = join(raiz, "data", "estados_cuenta");
-const baseRegresion = join(raiz, "data", "regresion");
+const dirEstados = rutaHogar(join("data", "estados_cuenta"), raiz);
+const baseRegresion = rutaHogar(join("data", "regresion"), raiz);
 const HOY = hoyLocal();
 
 if (!existsSync(dirEstados)) { console.error(`regresion-estados: no encuentro ${relative(raiz, dirEstados)}`); process.exit(2); }

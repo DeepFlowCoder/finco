@@ -83,13 +83,14 @@ import { datosDeResolucion, proyeccionResuelta, leerSolicitudesDato, leerVerific
 import { autorDeEscritura } from "./lib/escritura-real.mjs";
 import { convertirCampo } from "./lib/onboarding-proyeccion.mjs";
 import { formaDeSet, juzgarSet, ENTIDADES_CON_LIBRO, BANDERAS_DE_SET, IMPORTES_POR_STDIN, SET_CON_JSON, importesDeStdin, normalizarImportesDeSet } from "./lib/juzgar-set.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
-const DB_DEFAULT = "data/base_datos/ledger.sqlite";
-const STORE_SES = "data/onboarding/sesiones.jsonl";
-const STORE_PRES = "data/presupuesto.json";
-const EMISORES_DEFAULT = "data/estados_cuenta/emisores.json";
+const DB_DEFAULT = rutaHogar("data/base_datos/ledger.sqlite");
+const STORE_SES = rutaHogar("data/onboarding/sesiones.jsonl");
+const STORE_PRES = rutaHogar("data/presupuesto.json");
+const EMISORES_DEFAULT = rutaHogar("data/estados_cuenta/emisores.json");
 
 // Banderas SIN valor. Sin esta lista, `--saldo-a-favor` se comería el siguiente token
 // como si fuera su valor y el argumento de atrás desaparecía en silencio.

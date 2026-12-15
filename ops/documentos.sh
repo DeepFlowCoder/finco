@@ -30,6 +30,7 @@ RAIZ_REPO=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
 cd "$RAIZ_REPO"
 
 ARBOL="${FC_RAIZ:-.}/data/documentos"
+[ -n "${FC_RAIZ:-}" ] || ARBOL="$(node scripts/hogar-unidad.mjs ruta data/documentos)"
 CLI=scripts/documentos.mjs
 
 correr() { # correr <sub> [args…] — el par --db/--store viaja junto o no viaja

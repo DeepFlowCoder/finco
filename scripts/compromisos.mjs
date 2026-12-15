@@ -23,6 +23,7 @@ import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { estadoDeLaFoto, lineasDeLaFoto } from "./lib/boda-ledger.mjs";
 import { pagosDeBodaDesdeDisco, STORE_DEFAULT } from "./lib/boda-ledger-disco.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 // LISTA BLANCA de banderas. Antes cualquier `--loquesea` se guardaba sin usarse y el CLI
 // seguía como si nada: una bandera mal tecleada salía con exit 0 y un resultado que NO era el
@@ -51,7 +52,7 @@ const hoy = hoyLocal();
 let msi = [];
 let periodoMsi = null;
 const avisosMsi = [];
-const dir = args["msi-dir"] ?? "data/estados_cuenta/amex";
+const dir = args["msi-dir"] ?? rutaHogar("data/estados_cuenta/amex");
 if (existsSync(dir)) {
   const pdfs = readdirSync(dir).filter((f) => f.toLowerCase().endsWith(".pdf")).sort();
   const ultimo = pdfs[pdfs.length - 1];
@@ -71,7 +72,7 @@ if (existsSync(dir)) {
 }
 
 // ── modelo del hogar ────────────────────────────────────────────────────────
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 if (!existsSync(dbPath)) { console.error(`compromisos: no hay ledger en ${dbPath} — nada que leer.`); process.exit(2); }
 const db = abrirLedgerLectura(dbPath);
 const prestamos = leerPrestamos(db);

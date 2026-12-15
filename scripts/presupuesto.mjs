@@ -39,6 +39,7 @@ import {
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { declaracionesVigentes } from "./lib/declaraciones.mjs";
 import { insumosDelHorizonte } from "./lib/pagos-disco.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RAIZ = join(HERE, "..");
@@ -101,7 +102,7 @@ if (!cat.ok) {
 const { tax } = cat;
 
 // ── ledger en SÓLO LECTURA ─────────────────────────────────────────────────
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 if (!existsSync(dbPath)) { console.error(`presupuesto: no hay ledger en ${dbPath} — nada que leer.`); process.exit(2); }
 const db = abrirLedgerLectura(dbPath);
 const { comp, filas } = componerLedger(db, { ...cat, hoy, anotaciones: anotacionesDelLibro(dbPath) });

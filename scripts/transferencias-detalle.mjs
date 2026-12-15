@@ -39,6 +39,7 @@ import {
   refuerzoDetalleOcrDeArtefacto,
 } from "./lib/perfil-de-artefacto.mjs";
 import { detallesParaFilas, casarConElLibro, conteoPorCampo, PERFIL_CON_DETALLE } from "./lib/transferencia-detalle.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const NOMBRE = "transferencias-detalle";
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -50,8 +51,8 @@ if (args._.length) {
   console.error(`${NOMBRE}: uso: [--escribir] [--db <ruta>] [--raiz <estados>]`);
   process.exit(2);
 }
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
-const raiz = args.raiz || "data/estados_cuenta";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
+const raiz = args.raiz || rutaHogar("data/estados_cuenta");
 
 // Las herramientas que faltan ABORTAN (exit 3): sin ellas no se lee ningún estado, y un «0 casadas»
 // diría que no hay detalle cuando lo que no hay es lector.

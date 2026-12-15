@@ -57,3 +57,17 @@ without judging them. Keep the existing local trend selector: a second selection
 Account progress and the next action share one panel. Each account row shows the three model steps;
 waiting for a document or having an optional step is not a request to do more work. History and
 alternate actions remain available. See [the screen rules](docs/design-language.md#reading-the-three-overview-screens).
+
+## FC-Entry 088 — the household is one unit behind a pointer; the installation's own state stays in place
+
+**Ratifies:** the household's `data/`, `config/` and `output/` live together in one generation,
+`hogares/<id>/`, named by a pointer file that is replaced with a single rename. An install that has no pointer
+keeps the old folders and resolves to them. What belongs to the installation and not to the household
+(phone access, the advisor key and log, restore points, the installed-version record and the write-invocation log)
+stays in `data/` where it is and is never copied, so revoking a phone cannot be undone by replacing the household.
+Existing installs migrate by one explicit act that renames entries (no copy), keeps a journal until the pointer
+exists, and is finished by whatever reads the household next if it is interrupted.
+
+This is the prerequisite for exporting and importing the household as one replacement. It changes where files live,
+not what the person sees. See `docs/agentes/app-local.md`.
+

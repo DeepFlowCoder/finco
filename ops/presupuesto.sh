@@ -13,7 +13,7 @@ set -euo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$RAIZ"
-DB="${FC_DB:-data/base_datos/ledger.sqlite}"
+DB="${FC_DB:-$(node scripts/hogar-unidad.mjs ruta data/base_datos/ledger.sqlite)}"
 HOY="${FC_HOY:-$(date +%F)}"
 MES="${HOY%-*}"
 COBERTURA=()

@@ -19,11 +19,12 @@ import { openLedger, migrate, materializarConGuarda, contarEntidad, exigirEscrit
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { lineasDeVaciamiento, nombreDeVaciamiento } from "./lib/vaciamiento-modelo.mjs";
 import { exigirDbStoreParejos, registrarInvocacionEscritura } from "./lib/escritura-real.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
 const GUIA = join(HERE, "..", "onboarding", "guia.json");
-const STORE_DEFAULT = "data/onboarding/sesiones.jsonl";
+const STORE_DEFAULT = rutaHogar("data/onboarding/sesiones.jsonl");
 
 // LISTA BLANCA de banderas. Antes cualquier `--loquesea` se guardaba sin usarse y el CLI
 // seguía como si nada: una bandera mal tecleada salía con exit 0 y un resultado que NO era el
@@ -63,7 +64,7 @@ const guia = JSON.parse(readFileSync(GUIA, "utf8"));
 const proy = proyectarEntidades(vigente, guia); // con cruce guia↔MAPEO fail-closed
 const reporte = reporteModelo(proy);
 
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 const db = openLedger(dbPath);
 exigirEscrituraSegura(db, "onboarding-modelo"), migrate(db, MIGRATIONS);
 const ultima = [...sesiones].filter((s) => !s.revocada).sort((a, b) => String(a.generado_en).localeCompare(String(b.generado_en))).at(-1);

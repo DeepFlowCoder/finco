@@ -67,6 +67,7 @@ import { sha256 } from "./lib/custodia.mjs";
 import { columnaDeCampo } from "./lib/verificacion.mjs";
 import { acompananteDeCampo } from "./lib/plan-verificacion.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
@@ -83,9 +84,9 @@ if (!SUBCOMANDOS.includes(sub)) {
   console.error(`documentos: subcomando no reconocido '${sub}' (${SUBCOMANDOS.join(" | ")})`);
   process.exit(2);
 }
-const raiz = args.raiz ?? join(ROOT, "data", "documentos");
-const dbPath = args.db ?? join(ROOT, "data", "base_datos", "ledger.sqlite");
-const storePath = args.store ?? join(ROOT, "data", "onboarding", "sesiones.jsonl");
+const raiz = args.raiz ?? rutaHogar(join("data", "documentos"), ROOT);
+const dbPath = args.db ?? rutaHogar(join("data", "base_datos", "ledger.sqlite"), ROOT);
+const storePath = args.store ?? rutaHogar(join("data", "onboarding", "sesiones.jsonl"), ROOT);
 const HOY = args.hoy ?? hoyLocal();
 if (!/^\d{4}-\d{2}-\d{2}$/.test(HOY)) { console.error("documentos: --hoy debe ser AAAA-MM-DD"); process.exit(2); }
 const AHORA = new Date().toISOString();

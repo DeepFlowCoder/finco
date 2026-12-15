@@ -81,12 +81,13 @@ rsync -a \
 
 echo "▸ snapshot consistente del ledger…"
 mkdir -p "$STAGE/_ledger-snapshot"
-for db in data/base_datos/*.sqlite; do
+LIBROS="$(node scripts/hogar-unidad.mjs ruta data/base_datos)"
+for db in "$LIBROS"/*.sqlite; do
   [[ -e "$db" ]] || continue
   sqlite3 "$db" ".backup '$STAGE/_ledger-snapshot/$(basename "$db")'"
 done
-VIVO_TX="$(sqlite3 data/base_datos/ledger.sqlite 'SELECT COUNT(*) FROM transaccion')"
-VIVO_ES="$(sqlite3 data/base_datos/ledger.sqlite 'SELECT COUNT(*) FROM estado_cuenta')"
+VIVO_TX="$(sqlite3 "$LIBROS/ledger.sqlite" 'SELECT COUNT(*) FROM transaccion')"
+VIVO_ES="$(sqlite3 "$LIBROS/ledger.sqlite" 'SELECT COUNT(*) FROM estado_cuenta')"
 
 cat > "$STAGE/COMO-RESTAURAR.txt" <<TXT
 Respaldo de finanzas-control — $FECHA

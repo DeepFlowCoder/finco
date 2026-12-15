@@ -31,6 +31,7 @@ import {
 import { resumenDeAtaduras } from "./lib/terminaciones.mjs";
 import { anuncioDePagosHechos } from "./lib/pago-hecho-disco.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
@@ -69,7 +70,7 @@ const GLOSAS = {
   "ventana-sin-filas": "el export no trae movimientos posteriores al último corte ingerido (o del mes en curso, sin corte).",
 };
 
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 const db = args["dry-run"] ? abrirLedgerLectura(dbPath) : openLedger(dbPath);
 try {
   if (!args["dry-run"]) {

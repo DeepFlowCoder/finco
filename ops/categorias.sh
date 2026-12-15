@@ -82,10 +82,10 @@ RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$RAIZ"
 # FC_DB / FC_LOCAL / FC_STORE / FC_SESION / FC_APLICADO existen SÓLO para probar este guion contra archivos de
 # descarte (misma convención que ops/verificar.sh y ops/huecos.sh). El capitán no los usa.
-DB="${FC_DB:-data/base_datos/ledger.sqlite}"
-LOCAL="${FC_LOCAL:-data/categorizacion-local.json}"
-STORE="${FC_STORE:-data/reclasificaciones.json}"
-SESION="${FC_SESION:-data/categorizacion-grupos.json}"
+DB="${FC_DB:-$(node scripts/hogar-unidad.mjs ruta data/base_datos/ledger.sqlite)}"
+LOCAL="${FC_LOCAL:-$(node scripts/hogar-unidad.mjs ruta data/categorizacion-local.json)}"
+STORE="${FC_STORE:-$(node scripts/hogar-unidad.mjs ruta data/reclasificaciones.json)}"
+SESION="${FC_SESION:-$(node scripts/hogar-unidad.mjs ruta data/categorizacion-grupos.json)}"
 # Dónde `aplicar` registra la huella de lo aplicado (D9, recibo 0335): junto a tus reglas, donde la app
 # lo lee para decir si hay algo pendiente de aplicar (con FC_LOCAL de descarte, también de descarte).
 APLICADO="${FC_APLICADO:-$(dirname "$LOCAL")/categorizacion-aplicado.json}"

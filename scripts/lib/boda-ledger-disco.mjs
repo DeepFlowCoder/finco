@@ -11,9 +11,10 @@ import { fileURLToPath } from "node:url";
 import { tablaExiste } from "./ledger.mjs";
 import { normalizarStore } from "./reclasificacion.mjs";
 import { pagosDeBodaEnLedger } from "./boda-ledger.mjs";
+import { rutaHogar } from "./hogar-unidad.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-export const STORE_DEFAULT = "data/reclasificaciones.json";
+export const STORE_DEFAULT = rutaHogar("data/reclasificaciones.json");
 export const TAXONOMIA_DEFAULT = join(RAIZ, "taxonomy.json");
 
 /** @returns {{ok, motivo, pagos, contradichos}} (la forma de `pagosDeBodaEnLedger`) */

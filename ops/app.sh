@@ -48,16 +48,16 @@ CLI="scripts/onboarding-formulario.mjs"
 PUERTO="${PUERTO_APP:-8096}"
 # FC_DB / FC_LOCAL / FC_STORE / FC_SESION / FC_APLICADO / FC_ESTADOS / FC_PERFILES / FC_RAIZ — la misma convención que
 # `ops/categorias.sh`: existen SÓLO para el falsador. Sin ellas jamás se toca otra cosa que lo real.
-DB="${FC_DB:-data/base_datos/ledger.sqlite}"
-LOCAL="${FC_LOCAL:-data/categorizacion-local.json}"
-STORE="${FC_STORE:-data/reclasificaciones.json}"
-SESION="${FC_SESION:-data/categorizacion-grupos.json}"
+DB="${FC_DB:-$(node scripts/hogar-unidad.mjs ruta data/base_datos/ledger.sqlite)}"
+LOCAL="${FC_LOCAL:-$(node scripts/hogar-unidad.mjs ruta data/categorizacion-local.json)}"
+STORE="${FC_STORE:-$(node scripts/hogar-unidad.mjs ruta data/reclasificaciones.json)}"
+SESION="${FC_SESION:-$(node scripts/hogar-unidad.mjs ruta data/categorizacion-grupos.json)}"
 # Dónde «Aplicar al libro» registra la huella de lo aplicado (D9, recibo 0335): junto a tus reglas
 # (con FC_LOCAL de descarte, el registro también es de descarte; FC_APLICADO lo fija a mano).
 APLICADO="${FC_APLICADO:-$(dirname "$LOCAL")/categorizacion-aplicado.json}"
 # «Los Huecos» (recibo 0319): dónde buscar el documento de un dato, y la bolsa de reglas de `señalar`
 # (sin FC_PERFILES, la de siempre: el `perfiles.json` del repo, que es donde aprende).
-ESTADOS="${FC_ESTADOS:-data/estados_cuenta}"
+ESTADOS="${FC_ESTADOS:-$(node scripts/hogar-unidad.mjs ruta data/estados_cuenta)}"
 PERFILES_EXTRA=()
 [ -n "${FC_PERFILES:-}" ] && PERFILES_EXTRA=(--perfiles "$FC_PERFILES")
 # FC_RAIZ — la raíz de la cobertura y de los estados que «Corregir un mes» resuelve por el plan
@@ -67,7 +67,7 @@ RAIZ_EXTRA=()
 [ -n "${FC_RAIZ:-}" ] && RAIZ_EXTRA=(--raiz "$FC_RAIZ")
 # El store de SESIONES del modelo: el par de --db que la ficha de «Tu registro» usa para escribir
 # por `set-*` (recibo 0312). Viaja SIEMPRE con --db (recibo 0277): uno sin el otro se niega.
-SESIONES="${FC_SESIONES:-data/onboarding/sesiones.jsonl}"
+SESIONES="${FC_SESIONES:-$(node scripts/hogar-unidad.mjs ruta data/onboarding/sesiones.jsonl)}"
 # Las propuestas del asesor viven junto a su bitácora; el override es sólo para pruebas sintéticas.
 BITACORA="${FC_BITACORA:-data/asesor}"
 # FC_ABRIR — quién abre el navegador. Inyectable SÓLO para el falsador (si no, le abriría un

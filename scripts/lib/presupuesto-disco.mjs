@@ -31,11 +31,12 @@ import { validarTaxonomia } from "./categorizar.mjs";
 import { validarLocal, localVacio, RUTA_LOCAL } from "./categorizacion-local.mjs";
 import { normalizarStore, ponerOverride } from "./reclasificacion.mjs";
 import { composicionPorMes } from "./presupuesto-modelo.mjs";
+import { rutaHogar } from "./hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** La taxonomía es CÓDIGO: la del árbol que corre, nunca la de `data/`. */
 export const RUTA_TAXONOMIA = join(HERE, "..", "..", "taxonomy.json");
-export const RUTA_RECLASIFICACIONES = "data/reclasificaciones.json";
+export const RUTA_RECLASIFICACIONES = rutaHogar("data/reclasificaciones.json");
 
 /** Las negativas de la lectura, con su arreglo (leak-safe: rutas, nunca contenido). */
 export const MOTIVOS_DE_CATEGORIZACION = Object.freeze({

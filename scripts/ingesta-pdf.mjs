@@ -141,6 +141,7 @@ import { anuncioDePagosHechos } from "./lib/pago-hecho-disco.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { registrarInvocacionEscritura, autorDeEscritura } from "./lib/escritura-real.mjs";
 import { detalleDeIngesta, acuseDePlanManual, correccionesDePlanJson } from "./lib/ingesta-contrato.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
@@ -1017,7 +1018,7 @@ if (args.manual) {
     const eventos = construirEventosDeAprendizaje(plan.hechos, { perfil: perfilId, creado_en: ahora });
     const buffer = readFileSync(args.file);
     const origenSha = createHash("sha256").update(buffer).digest("hex");
-    const dbPath = args.db || "data/base_datos/ledger.sqlite";
+    const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
     const db = openLedger(dbPath);
     exigirEscrituraSegura(db, "ingesta-pdf");
     migrate(db, MIGRATIONS);
@@ -1579,7 +1580,7 @@ if (args["rellenar-alcance"]) {
       ? `el perfil '${perfilId}' no declara un bloque de resumen: no hay término que derivar y E1/E2 quedan como siempre.`
       : "el documento no permite derivar el término (ver `alcanceDePieYResumen`). NADA se escribió.", 1);
   }
-  const dbAlcance = args.db || "data/base_datos/ledger.sqlite";
+  const dbAlcance = args.db || rutaHogar("data/base_datos/ledger.sqlite");
   // `openLedger` CREA el archivo si no existe: en un dry-run eso sería escribir.
   if (!existsSync(dbAlcance)) decir("sin-ledger", "no hay ledger en esa ruta: no hay aserción que rellenar.", 1);
   const db = args.escribir ? openLedger(dbAlcance) : abrirLedgerLectura(dbAlcance);
@@ -1621,7 +1622,7 @@ if (args["rellenar-alcance"]) {
 // LEAK-SAFE: periodos y dirección; el residuo sólo con --montos.
 {
   const entraria = !(ver.verificable && !ver.ok && veredicto.veredicto !== "descuadre-explicable");
-  const dbE3 = args.db || "data/base_datos/ledger.sqlite";
+  const dbE3 = args.db || rutaHogar("data/base_datos/ledger.sqlite");
   if (entraria && existsSync(dbE3)) {
     const db = abrirLedgerLectura(dbE3);
     const enc = encadenamientoAlIngerir({
@@ -1669,7 +1670,7 @@ if (ver.verificable && !ver.ok && veredicto.veredicto !== "descuadre-explicable"
 
 const buffer = readFileSync(args.file);
 const origenSha = createHash("sha256").update(buffer).digest("hex");
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 const db = openLedger(dbPath);
 exigirEscrituraSegura(db, "ingesta-pdf"), migrate(db, MIGRATIONS);
 

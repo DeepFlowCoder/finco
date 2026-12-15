@@ -22,7 +22,7 @@ RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$RAIZ"
 # El capitán no pasa nada más que el subcomando: el argumento extra existe SÓLO para poder
 # probar este guion contra una base de descarte (misma convención que FC_DB en ops/cargar.sh).
-DB="${FC_DB:-data/base_datos/ledger.sqlite}"
+DB="${FC_DB:-$(node scripts/hogar-unidad.mjs ruta data/base_datos/ledger.sqlite)}"
 CLI="scripts/calendario-pagos.mjs"
 
 # Pregunta y guarda en la variable $1. Enter vacío ⇒ variable vacía ⇒ bandera omitida, que

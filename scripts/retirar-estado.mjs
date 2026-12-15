@@ -24,6 +24,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openLedger, migrate, retirarEstado, contarTransacciones, exigirEscrituraSegura } from "./lib/ledger.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
@@ -55,7 +56,7 @@ if (!args.institucion || !args.periodo || !args.motivo) {
   process.exit(2);
 }
 
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 const db = openLedger(dbPath);
 // En el puente (volumen montado/sincronizado) ABORTA antes de tocar nada: sqlite no puede
 // crear su journal ahí y una escritura a medias dejaría la base corrupta.

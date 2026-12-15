@@ -34,9 +34,10 @@ import { periodoDesdeNombre } from "../cobertura.mjs";
 import {
   partesDeMultipart, juzgarLote, planDeLote, shaDeBytes, ESTADOS_QUE_SE_MUEVEN, LIMITES_DE_RECEPCION,
 } from "../recepcion-pdf.mjs";
+import { rutaHogar } from "../hogar-unidad.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-const estadosDe = (entrada = {}) => join(entrada.raiz ?? RAIZ, "data", "estados_cuenta");
+const estadosDe = (entrada = {}) => rutaHogar("data/estados_cuenta", entrada.raiz ?? RAIZ);
 const BANDEJA = "_bandeja";
 const esPdfPorNombre = (f) => !f.startsWith(".") && f.toLowerCase().endsWith(".pdf");
 

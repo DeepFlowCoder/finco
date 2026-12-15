@@ -24,6 +24,7 @@ import { correr } from "../verificar-receptor.mjs";
 import { shaDeArchivo } from "./json-privado.mjs";
 import { armarPlan, negativa } from "./comun.mjs";
 import { glosaDePendiente } from "../clasificar-estado.mjs";
+import { rutaHogar } from "../hogar-unidad.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 export const CLI_ORDENAR = join(RAIZ, "scripts", "ordenar-estados.mjs");
@@ -31,7 +32,7 @@ export const CLI_ORDENAR = join(RAIZ, "scripts", "ordenar-estados.mjs");
 export const ESPERA_ORDENAR_MS = 120000;
 
 /** La carpeta de los estados de la raíz que se pide (la del repo, si no se nombra otra). */
-const estadosDe = (entrada = {}) => join(entrada.raiz ?? RAIZ, "data", "estados_cuenta");
+const estadosDe = (entrada = {}) => rutaHogar("data/estados_cuenta", entrada.raiz ?? RAIZ);
 
 /**
  * Los argumentos del hijo: los MISMOS de `ops/ordenar.sh` más `--json` (y la raíz, si es otra). Con

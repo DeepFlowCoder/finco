@@ -23,6 +23,7 @@ import { periodoDesdeNombre, mapaDeCobertura, ultimoMesExigible } from "./cobert
 import { resolverCuenta } from "./resolver-cuenta.mjs";
 import { abrirLedgerLectura, tablaExiste, leerTarjetas, ultimasFechasDeEstados } from "./ledger.mjs";
 import { cortesPorInstitucion } from "./descargas.mjs";
+import { rutaHogar } from "./hogar-unidad.mjs";
 
 /**
  * LA REGLA de legibilidad de un PDF, sobre el texto que `pdftotext` sacó: más de 200 caracteres
@@ -66,7 +67,7 @@ export function insumosDeCobertura({ raiz, dbPath = null, medirLegibilidad = tru
     archivos: [], shasIngeridos: new Set(), ingeridosSinArchivo: [],
     enBandeja: 0, legibilidadMedida: false, cortes: new Map(), ventanas: [], registradas: [],
   };
-  const dirEstados = join(raiz, "data", "estados_cuenta");
+  const dirEstados = rutaHogar(join("data", "estados_cuenta"), raiz);
   if (!existsSync(dirEstados)) return { ok: false, motivo: "sin-directorio-de-estados", ...vacio };
 
   // Forma, no contenido: cuántos caracteres tiene la capa de texto. Cero = imagen, y un PDF de

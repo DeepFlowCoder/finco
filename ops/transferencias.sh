@@ -28,8 +28,8 @@ set -eu
 RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$RAIZ"
 
-DB="${FC_DB:-data/base_datos/ledger.sqlite}"
-ESTADOS="${FC_RAIZ:-data/estados_cuenta}"
+DB="${FC_DB:-$(node scripts/hogar-unidad.mjs ruta data/base_datos/ledger.sqlite)}"
+ESTADOS="${FC_RAIZ:-$(node scripts/hogar-unidad.mjs ruta data/estados_cuenta)}"
 
 case "${1:-}" in
   rellenar)

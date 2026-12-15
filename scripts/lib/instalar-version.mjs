@@ -12,6 +12,7 @@ import { partesDeVersion } from "./version.mjs";
 import { horaLocal } from "./fecha-local.mjs";
 import { shaDeTexto } from "./acciones/json-privado.mjs";
 import { archivoSeguro, escribirVerificado, restaurarParaVersion, falloVersion } from "./version-restaurar.mjs";
+import { rutaHogar } from "./hogar-unidad.mjs";
 
 const ESTADO = "version-instalada.json";
 const LIBRO = ARCHIVOS_RESTAURABLES[0];
@@ -164,7 +165,7 @@ function comprobar(raiz, version) {
   // Comprueba el esquema contra el código que AHORA está en disco, no contra
   // los imports del proceso que arrancó antes del checkout.
   const conocidas = new Set(readdirSync(join(raiz, "db/migrations")).filter((f) => f.endsWith(".sql")));
-  if (migraciones(join(raiz, "data", LIBRO)).some((n) => !conocidas.has(n))) throw falloVersion("version-esquema-incompatible");
+  if (migraciones(rutaHogar(join("data", LIBRO), raiz)).some((n) => !conocidas.has(n))) throw falloVersion("version-esquema-incompatible");
 }
 
 export function estadoVersion(raiz) {
@@ -180,8 +181,9 @@ export async function cambiarVersion(raiz, { version, volver = false, confirmar 
   raiz = realpathSync(raiz);
   exigirLimpio(raiz);
   exigirAppCerrada(raiz);
-  const datos = join(raiz, "data");
-  const rutas = [...ARCHIVOS_RESTAURABLES, "estados_cuenta", "restauracion", ESTADO].map((r) => join(datos, r));
+  // `datos` is the household's data/; the installed-version record, its history and the restore points stay with the installation.
+  const datos = rutaHogar("data", raiz), local = join(raiz, "data");
+  const rutas = [...ARCHIVOS_RESTAURABLES, "estados_cuenta"].map((r) => join(datos, r)).concat(["restauracion", ESTADO].map((r) => join(local, r)));
   const candado = tomarCandados(rutas, autorDeEscritura({ acto: volver ? "version.volver" : "version.instalar" }));
   // Toda salida libera: el finally cubre las excepciones; esto cubre un process.exit
   // directo de cualquier helper y SIGINT/SIGTERM. Sólo SIGKILL deja huérfano (a propósito).
@@ -190,7 +192,7 @@ export async function cambiarVersion(raiz, { version, volver = false, confirmar 
   process.env.FC_CANDADOS_ESCRITURA = JSON.stringify(candado.permisos);
   let original, pendiente, origen, tocado = false, serviciosTocados = false, datosTocados = false;
   try {
-    original = leerEstadoVersion(datos);
+    original = leerEstadoVersion(local);
     origen = { commit: cabeza(raiz), version: original?.actual.version ?? null };
     if (original && original.fase !== "instalada" && !volver) throw falloVersion("version-recuperacion-pendiente");
     if (original?.fase === "instalada" && origen.commit !== original.actual.commit) throw falloVersion("version-checkout-difiere");
@@ -201,14 +203,14 @@ export async function cambiarVersion(raiz, { version, volver = false, confirmar 
     let restaurar = false;
     if (volver) {
       verificarPunto({ raizDatos: datos, id: objetivo.punto });
-      const antes = migraciones(join(datos, "restauracion", objetivo.punto, "contenido", LIBRO));
+      const antes = migraciones(join(local, "restauracion", objetivo.punto, "contenido", LIBRO));
       // Un corte durante el reemplazo puede dejar momentáneamente sin libro.
       // El diario obliga a restaurar; no exige leer ese archivo incompleto.
       const ahora = original.fase !== "instalada" && original.restaurar === true ? [] : migraciones(join(datos, LIBRO));
       restaurar = original.restaurar === true || JSON.stringify(antes) !== JSON.stringify(ahora);
       const conocidas = new Set(git(raiz, ["ls-tree", "--name-only", `${objetivo.commit}:db/migrations`]).split("\n"));
       if ((restaurar ? antes : ahora).some((n) => !conocidas.has(n))) throw falloVersion("version-punto-incompatible");
-      decir(restaurar ? `${cambiosDesde(datos, objetivo.historial)}\nVolver restaura los datos anteriores; se pierden los cambios posteriores del libro, JSON y modelo. Comentarios, historial y sesiones de acceso se conservan.`
+      decir(restaurar ? `${cambiosDesde(local, objetivo.historial)}\nVolver restaura los datos anteriores; se pierden los cambios posteriores del libro, JSON y modelo. Comentarios, historial y sesiones de acceso se conservan.`
         : "Volver cambia el código y conserva los datos actuales: no hubo migraciones.");
       if (!await confirmar("¿Volver a la versión anterior? Escribe sí:")) throw falloVersion("version-cancelada");
       if (restaurar && !await confirmar("Segundo sí: ¿restaurar los datos anteriores? Escribe sí:")) throw falloVersion("version-cancelada");
@@ -218,11 +220,11 @@ export async function cambiarVersion(raiz, { version, volver = false, confirmar 
     let anterior = null;
     if (!volver) {
       const punto = await crearPunto({ raizDatos: datos, motivo: "instalar" });
-      anterior = { ...origen, punto: punto.id, historial: marcaHistorial(historial(datos)) };
+      anterior = { ...origen, punto: punto.id, historial: marcaHistorial(historial(local)) };
     }
     pendiente = { formato: 1, fase: volver ? "volviendo" : "instalando", actual: { version: objetivo.version, commit: objetivo.commit },
       anterior: volver ? objetivo : anterior, servicios, restaurar, instalada_en: new Date().toISOString() };
-    guardarEstado(datos, pendiente);
+    guardarEstado(local, pendiente);
     tocado = true;
     if (restaurar) {
       // Conserva también el estado que se abandona. No lo poda al crear éste.
@@ -230,7 +232,7 @@ export async function cambiarVersion(raiz, { version, volver = false, confirmar 
       if (original.fase === "instalada") {
         const rescate = await crearPunto({ raizDatos: datos, motivo: "manual", retener: Number.MAX_SAFE_INTEGER });
         pendiente.rescate = rescate.id;
-        guardarEstado(datos, pendiente);
+        guardarEstado(local, pendiente);
       }
       serviciosTocados = true;
       detener(raiz, servicios);
@@ -242,7 +244,7 @@ export async function cambiarVersion(raiz, { version, volver = false, confirmar 
     serviciosTocados = true;
     if (restaurar) levantar(raiz, servicios);
     else reiniciar(raiz, servicios);
-    guardarEstado(datos, { ...pendiente, fase: "instalada", anterior: volver ? null : anterior, restaurar: false });
+    guardarEstado(local, { ...pendiente, fase: "instalada", anterior: volver ? null : anterior, restaurar: false });
     decir(volver ? "Versión anterior recuperada y verificada." : "Versión instalada y verificada.");
   } catch (e) {
     if (tocado) {
@@ -250,14 +252,14 @@ export async function cambiarVersion(raiz, { version, volver = false, confirmar 
         try {
           // La validación está bajo candado: nada legítimo pudo escribir desde
           // el punto. Se recuperan también los datos si el código nuevo los tocó.
-          guardarEstado(datos, { ...pendiente, fase: "recuperacion-pendiente", restaurar: true });
+          guardarEstado(local, { ...pendiente, fase: "recuperacion-pendiente", restaurar: true });
           detener(raiz, pendiente.servicios);
           restaurarParaVersion(datos, pendiente.anterior.punto);
           checkout(raiz, origen.commit);
           levantar(raiz, pendiente.servicios);
-          guardarEstado(datos, original);
+          guardarEstado(local, original);
         } catch {
-          guardarEstado(datos, { ...pendiente, fase: "recuperacion-pendiente", restaurar: true });
+          guardarEstado(local, { ...pendiente, fase: "recuperacion-pendiente", restaurar: true });
           throw falloVersion("version-recuperacion-pendiente");
         }
         throw e;
@@ -265,15 +267,15 @@ export async function cambiarVersion(raiz, { version, volver = false, confirmar 
       if (datosTocados) {
         // Tras restaurar datos no se vuelve automáticamente al esquema nuevo.
         // Se conserva el diario y el punto para repetir `volver` con otro sí.
-        guardarEstado(datos, { ...pendiente, fase: "recuperacion-pendiente" });
+        guardarEstado(local, { ...pendiente, fase: "recuperacion-pendiente" });
         throw falloVersion("version-recuperacion-pendiente");
       }
       try {
         checkout(raiz, origen.commit);
         if (serviciosTocados) reiniciar(raiz, pendiente.servicios);
-        guardarEstado(datos, original);
+        guardarEstado(local, original);
       } catch {
-        guardarEstado(datos, { ...pendiente, fase: "recuperacion-pendiente" });
+        guardarEstado(local, { ...pendiente, fase: "recuperacion-pendiente" });
         throw falloVersion("version-recuperacion-pendiente");
       }
     }

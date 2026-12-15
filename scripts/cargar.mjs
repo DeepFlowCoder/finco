@@ -73,6 +73,7 @@ import { GLOSA_FILL, COMANDO_MEDIR, claveDeMes, lineasDeMedicion } from "./lib/f
 import { firmaDeLectura, leerMedicion, escribirMedicion, medirDocumento } from "./lib/fill-rate-disco.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { acuseDeIngesta } from "./lib/acuse-ingesta.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RAIZ_DEFAULT = join(HERE, "..");
@@ -106,7 +107,7 @@ const raiz = args.raiz || RAIZ_DEFAULT;
 const HOY = args.hoy || hoyLocal();
 if (!/^\d{4}-\d{2}-\d{2}$/.test(HOY)) { console.error("cargar: --hoy debe ser YYYY-MM-DD"); process.exit(2); }
 
-const dirEstados = join(raiz, "data", "estados_cuenta");
+const dirEstados = rutaHogar(join("data", "estados_cuenta"), raiz);
 if (!existsSync(dirEstados)) { console.error(`cargar: no encuentro ${relative(raiz, dirEstados)}`); process.exit(2); }
 
 // --- Insumo 1: los archivos en disco ----------------------------------------
@@ -161,7 +162,7 @@ const archivos = caminar(dirEstados)
   }));
 
 // --- Insumo 2: lo que el ledger dice tener -----------------------------------
-const dbPath = args.db || join(raiz, "data", "base_datos", "ledger.sqlite");
+const dbPath = args.db || rutaHogar(join("data", "base_datos", "ledger.sqlite"), raiz);
 let shasIngeridos = new Set();
 let ingeridos = [];
 // SIN LEDGER, TODO CAE A «en-disco», y eso es indistinguible de "no cargaste nada". La terminal
@@ -193,7 +194,7 @@ const ingeridosSinArchivo = ingeridos
 // --- El FILL RATE: la medición cacheada de cada mes pendiente -----------------
 // El caché vive en el árbol del CÓDIGO que corre (no en `--raiz`), como el libro: una corrida
 // contra el árbol de otro no le escribe nada adentro. `--cache` existe para el test.
-const DIR_MEDICIONES = args.cache || join(RAIZ_DEFAULT, "data", "cache", "medicion-lectura");
+const DIR_MEDICIONES = args.cache || rutaHogar(join("data", "cache", "medicion-lectura"), RAIZ_DEFAULT);
 
 /** Lo que el plan OFRECE (las dos vías), con el sha y la vía de su archivo: lo único que se mide.
  *  Un detenido no se mide: su lectura la pararía la ingesta antes de llegar al cuadre. */
@@ -491,7 +492,7 @@ if (cmd === "pagina") {
 
   const decl = declararCobertura({ cobertura: mapa, hasta, legibilidadMedida: hayPdftotext });
   const html = renderPaginaCobertura({ decl, plan, hoy: HOY, ledgerLeido, enBandeja, mediciones: medicionesDelPlan(plan) });
-  const salida = args.salida || join(raiz, "output", "cobertura.html");
+  const salida = args.salida || rutaHogar(join("output", "cobertura.html"), raiz);
   mkdirSync(dirname(salida), { recursive: true });
   writeFileSync(salida, html);
   const rel = relative(process.cwd(), salida);

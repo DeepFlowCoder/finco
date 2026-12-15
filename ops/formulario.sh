@@ -63,11 +63,11 @@ EXTRA=()
 [ -n "${TARJETAS:-}" ]     && EXTRA+=(--tarjetas "$TARJETAS")
 [ -n "${GASTOS:-}" ]       && EXTRA+=(--gastos "$GASTOS")
 [ -n "${EVENTOS:-}" ]      && EXTRA+=(--eventos "$EVENTOS")
-DB="${3:-data/base_datos/ledger.sqlite}"
-STORE="${4:-data/onboarding/sesiones.jsonl}"
+DB="${3:-$(node scripts/hogar-unidad.mjs ruta data/base_datos/ledger.sqlite)}"
+STORE="${4:-$(node scripts/hogar-unidad.mjs ruta data/onboarding/sesiones.jsonl)}"
 # La carpeta la fija el CLI (que también sanea el nombre de archivo); acá sólo se
 # lista para `estado`. Dos jueces del mismo nombre terminan discrepando.
-BORRADORES="data/onboarding/borradores"
+BORRADORES="$(node scripts/hogar-unidad.mjs ruta data/onboarding/borradores)"
 
 maquina() { tailscale status --self --peers=false 2>/dev/null | awk 'NR==1{print $2}'; }
 # Sólo el LISTENER. Una conexión del navegador al mismo puerto no es el proceso que abrimos y

@@ -19,6 +19,7 @@ import { CSP_APP_LOCAL, RUTAS, RUTAS_CSV_ACTIVIDAD } from "./app-local/contrato.
 import { TOPE_DEL_CUERPO } from "./recepcion-pdf.mjs";
 import { cancelarEjecuciones } from "./verificar-receptor.mjs";
 import { paginaEntradaHogar, caraDelHogar } from "./hogar-pantalla.mjs";
+import { rutaHogar } from "./hogar-unidad.mjs";
 
 const RAIZ_CODIGO = fileURLToPath(new URL("../../", import.meta.url));
 const fallo = (motivo) => Object.assign(new Error(motivo), { motivo });
@@ -70,7 +71,7 @@ export function configuracionHogar(args) {
   const puerto = Number(args.puerto ?? PUERTO_HOGAR);
   const nombre = args["tailnet-host"];
   if (puerto !== PUERTO_HOGAR || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(nombre ?? "")) throw fallo("hogar-canal-invalido");
-  const raiz = resolve(args.raiz ?? RAIZ_CODIGO), datos = join(raiz, "data");
+  const raiz = resolve(args.raiz ?? RAIZ_CODIGO), datos = rutaHogar("data", raiz), local = join(raiz, "data");
   const rutas = { db: args.db ?? join(datos, "base_datos/ledger.sqlite"), sesiones: args.store ?? join(datos, "onboarding/sesiones.jsonl"),
     local: args.local ?? join(datos, "categorizacion-local.json"), store: args.reclasificaciones ?? join(datos, "reclasificaciones.json"),
     sesion: args.sesion ?? join(datos, "categorizacion-grupos.json"), aplicado: args.aplicado ?? join(datos, "categorizacion-aplicado.json"),
@@ -79,7 +80,7 @@ export function configuracionHogar(args) {
   // El punto diario debe cubrir exactamente los recursos que luego escribe la app.
   const restaurables = { db: "base_datos/ledger.sqlite", sesiones: "onboarding/sesiones.jsonl", local: "categorizacion-local.json", store: "reclasificaciones.json", sesion: "categorizacion-grupos.json", aplicado: "categorizacion-aplicado.json", etiquetas: "etiquetas.json" };
   if (Object.entries(restaurables).some(([k, v]) => resolve(rutas[k]) !== join(datos, v))) throw fallo("hogar-rutas-fuera-del-punto");
-  return { puerto, nombre, raiz, datos, rutas, dir: args["hogar-dir"] ?? join(datos, "hogar"), bitacora: args.bitacora };
+  return { puerto, nombre, raiz, datos, local, rutas, dir: args["hogar-dir"] ?? join(local, "hogar"), bitacora: args.bitacora };
 }
 
 const JSON_UTF8 = "application/json; charset=utf-8";
@@ -108,7 +109,7 @@ export function crearManejadorHogar({ config, apagar, despachar = manejar, quien
   const juez = crearJuezHogar({ dir: config.dir, quienEs, reloj });
   // Antes de CUALQUIER escritura del hogar: versión aprobada y, para la pareja, el punto diario de restauración.
   const prepararEscritura = async (permiso) => {
-    version(config.datos);
+    version(config.local);
     if (permiso.persona.persona === "pareja") {
       const hoy = hoyLocal(reloj());
       if (!listarPuntos({ raizDatos: config.datos }).some((p) => p.ok && p.motivo === "diario" && hoyLocal(new Date(p.creado_en)) === hoy)) {
@@ -194,7 +195,7 @@ export async function iniciarHogar({ args, crearServidor }) {
   const config = configuracionHogar(args);
   // Arranca sólo sobre una versión instalada por el capitán. Las pruebas ponen
   // git falso primero en PATH, nunca crean tags en el clon compartido.
-  exigirVersionHogar(config.datos);
+  exigirVersionHogar(config.local);
   if (!leerPersonas(config.dir).length) throw fallo("hogar-sin-personas");
   let cerrar;
   const terminado = new Promise((r) => { cerrar = r; });

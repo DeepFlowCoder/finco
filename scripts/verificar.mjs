@@ -59,6 +59,7 @@ import { insumosDeCobertura } from "./lib/cobertura-disco.mjs";
 import { resolverPerfil } from "./lib/perfil-de-artefacto.mjs";
 import { planDeRelleno, veredictoDeRelectura } from "./lib/rellenar-alcance.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(AQUI, "..", "db", "migrations");
@@ -78,7 +79,7 @@ const BANDERAS = new Set([
 const args = parseArgsCLI("verificar", process.argv.slice(2), BOOLEANAS, BANDERAS);
 const HOY = hoyLocal();
 const cmd = args._[0] || "listar";
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 const escribe = ["marcar", "desmarcar", "marcar-lote", "congelar", "descongelar"].includes(cmd)
   || (cmd === "saldos" && args.backfill) || (cmd === "rellenar-alcance" && args.escribir);
 if (escribe) registrarInvocacionEscritura(`verificar ${cmd}`, { entidad: args.entidad });
@@ -165,7 +166,7 @@ if (cmd === "rellenar-alcance") {
   db.close();
   const ins = insumosDeCobertura({ raiz, medirLegibilidad: true });
   if (!ins.ok) {
-    console.error(`verificar rellenar-alcance: RECHAZADO — [${ins.motivo}] no hay estados en ${join(raiz, "data", "estados_cuenta")} (--raiz). Cero cambios.`);
+    console.error(`verificar rellenar-alcance: RECHAZADO — [${ins.motivo}] no hay estados en ${rutaHogar(join("data", "estados_cuenta"), raiz)} (--raiz). Cero cambios.`);
     process.exit(2);
   }
   const perfilDe = (inst) => { try { return resolverPerfil({ institucion: inst }).perfilId; } catch { return null; } };

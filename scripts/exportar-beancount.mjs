@@ -30,6 +30,7 @@ import { exigirLibroDelArbol } from "./lib/confinamiento.mjs";
 import { leerAserciones } from "./lib/ledger.mjs";
 import { libroBeancount, permisoDeSalida } from "./lib/puente-beancount.mjs";
 import { parseArgsCLI } from "./lib/cli-args.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RAIZ = join(HERE, "..");
@@ -39,8 +40,8 @@ const RAIZ = join(HERE, "..");
 const BANDERAS = new Set(["db", "salida"]);
 const args = parseArgsCLI("exportar-beancount", process.argv.slice(2), new Set(), BANDERAS);
 
-const dbPath = args.db || join(RAIZ, "data", "base_datos", "ledger.sqlite");
-const salida = resolve(args.salida || join(RAIZ, "output", "libro.beancount"));
+const dbPath = args.db || rutaHogar(join("data", "base_datos", "ledger.sqlite"), RAIZ);
+const salida = resolve(args.salida || rutaHogar(join("output", "libro.beancount"), RAIZ));
 
 // ── Guarda de salida: el archivo exportado NO puede acabar en un commit ─────────────────────
 //

@@ -34,6 +34,7 @@ import { textoDeSiguiente } from "./lib/cobertura.mjs";
 import { renderPaginaDescargas } from "./lib/descargas-pagina.mjs";
 import { parseArgsCLI } from "./lib/cli-args.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RAIZ_DEFAULT = join(HERE, "..");
@@ -63,7 +64,7 @@ if (!Number.isInteger(gracia) || gracia < 0) {
 // ── Insumo 1: el mapa de cobertura (qué meses hay en disco y cuáles faltan) ──────────────
 // `medirLegibilidad: false`: esta vista no rinde ilegibles, así que no se paga `pdftotext` por
 // archivo. Un llamador que no mide no puede después decir "cero ilegibles" — acá no lo dice.
-const dbPath = args.db || join(raiz, "data", "base_datos", "ledger.sqlite");
+const dbPath = args.db || rutaHogar(join("data", "base_datos", "ledger.sqlite"), raiz);
 const mapa = mapaDesdeDisco({ raiz, dbPath, hoy: HOY, medirLegibilidad: false });
 
 // ── Insumo 2: los días de corte del modelo (tarjeta.corte) ────────────────────────────────
@@ -97,7 +98,7 @@ if (cmd === "pagina") {
     ledgerLeido,
     sinMapa: mapa.cobertura == null,
   });
-  const salida = args.salida || join(raiz, "output", "descargas.html");
+  const salida = args.salida || rutaHogar(join("output", "descargas.html"), raiz);
   mkdirSync(dirname(salida), { recursive: true });
   writeFileSync(salida, html);
   const rel = relative(process.cwd(), salida);

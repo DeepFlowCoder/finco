@@ -17,6 +17,7 @@ import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
+import { rutaHogar } from "./hogar-unidad.mjs";
 import { compararVersiones } from "./version.mjs";
 import { notasParaPersonas } from "./novedades.mjs";
 import { crearPunto, verificarPunto, ARCHIVOS_RESTAURABLES } from "./restauracion-disco.mjs";
@@ -210,9 +211,10 @@ function intercambiar(paquete, nuevo) {
 export async function cambiarPaquete({ raiz, paquete, version, volver = false, confirmar = async () => false, decir = () => {}, sistema = SISTEMA, fuente = fuenteDeVersiones(), chip = chipDelPaquete() }) {
   exigirAppCerrada(raiz);
   exigirEscribible(paquete);
-  const datos = join(raiz, "data");
+  // `datos` is the household's data/; the version record, its history and the restore points stay with the installation.
+  const datos = rutaHogar("data", raiz), local = join(raiz, "data");
   const carpeta = join(raiz, CARPETA);
-  const rutas = [...ARCHIVOS_RESTAURABLES, "estados_cuenta", "restauracion", "version-instalada.json"].map((r) => join(datos, r));
+  const rutas = [...ARCHIVOS_RESTAURABLES, "estados_cuenta"].map((r) => join(datos, r)).concat(["restauracion", "version-instalada.json"].map((r) => join(local, r)));
   const candado = tomarCandados(rutas, autorDeEscritura({ acto: volver ? "version.volver" : "version.instalar" }));
   const desarmar = liberarAlSalir(candado);
   const entornoAnterior = process.env.FC_CANDADOS_ESCRITURA;
@@ -237,13 +239,13 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
       const guardada = leerPaquete(nuevoApp);
       if (guardada.commit !== objetivo.commit || guardada.version !== objetivo.version) throw falloVersion("version-paquete-invalido");
       verificarPunto({ raizDatos: datos, id: objetivo.punto });
-      const antes = migraciones(join(datos, "restauracion", objetivo.punto, "contenido", LIBRO));
+      const antes = migraciones(join(local, "restauracion", objetivo.punto, "contenido", LIBRO));
       // Un corte durante el reemplazo puede dejar momentáneamente sin libro: el diario obliga a restaurar.
       const ahora = original.fase !== "instalada" && original.restaurar === true ? [] : migraciones(join(datos, LIBRO));
       restaurar = original.restaurar === true || JSON.stringify(antes) !== JSON.stringify(ahora);
       const conocidas = new Set(readdirSync(join(nuevoApp, "Contents/Resources/codigo/db/migrations")));
       if ((restaurar ? antes : ahora).some((n) => !conocidas.has(n))) throw falloVersion("version-punto-incompatible");
-      decir(restaurar ? `${cambiosDesde(datos, objetivo.historial)}\nVolver restaura los datos anteriores; se pierden los cambios posteriores del libro, JSON y modelo. Comentarios, historial y sesiones de acceso se conservan.`
+      decir(restaurar ? `${cambiosDesde(local, objetivo.historial)}\nVolver restaura los datos anteriores; se pierden los cambios posteriores del libro, JSON y modelo. Comentarios, historial y sesiones de acceso se conservan.`
         : "Volver cambia el código y conserva los datos actuales: no hubo migraciones.");
       if (!await confirmar("¿Volver a la versión anterior? Escribe sí:")) throw falloVersion("version-cancelada");
       if (restaurar && !await confirmar("Segundo sí: ¿restaurar los datos anteriores? Escribe sí:")) throw falloVersion("version-cancelada");
@@ -286,18 +288,18 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
       mkdirSync(copia, { recursive: true, mode: 0o700 });
       sistema.copiar(paquete, join(copia, "finco.app"));
       limpiezas.push(() => rmSync(copia, { recursive: true, force: true }));
-      anterior = { version: yo.version, commit: yo.commit, punto: puntoRestauracion.id, historial: marcaHistorial(historial(datos)) };
+      anterior = { version: yo.version, commit: yo.commit, punto: puntoRestauracion.id, historial: marcaHistorial(historial(local)) };
     }
     pendiente = { formato: 1, fase: volver ? "volviendo" : "instalando", actual: { version: objetivo.version, commit: objetivo.commit },
       anterior: volver ? objetivo : anterior, servicios: [], restaurar, instalada_en: new Date().toISOString() };
-    guardarEstado(datos, pendiente);
+    guardarEstado(local, pendiente);
     tocado = true;
     if (restaurar) {
       // Conserva también el estado que se abandona.
       if (original.fase === "instalada") {
         const rescate = await crearPunto({ raizDatos: datos, motivo: "manual", retener: Number.MAX_SAFE_INTEGER });
         pendiente.rescate = rescate.id;
-        guardarEstado(datos, pendiente);
+        guardarEstado(local, pendiente);
       }
       datosTocados = true;
       restaurarParaVersion(datos, objetivo.punto);
@@ -309,7 +311,7 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
       rmSync(join(carpeta, "anterior"), { recursive: true, force: true });
       renameSync(join(carpeta, "anterior-nuevo"), join(carpeta, "anterior"));
     } else rmSync(join(carpeta, "anterior"), { recursive: true, force: true });
-    guardarEstado(datos, { ...pendiente, fase: "instalada", anterior: volver ? null : anterior, restaurar: false });
+    guardarEstado(local, { ...pendiente, fase: "instalada", anterior: volver ? null : anterior, restaurar: false });
     rmSync(viejo, { recursive: true, force: true });
     decir(volver ? "Versión anterior recuperada y verificada." : "Versión instalada y verificada.");
   } catch (e) {
@@ -329,14 +331,14 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
       if (!volver) {
         // El código nuevo no llegó a abrir el libro (la app está cerrada), pero un punto no cuesta nada.
         if (datosTocados) restaurarParaVersion(datos, pendiente.anterior.punto);
-        guardarEstado(datos, original);
+        guardarEstado(local, original);
         return;
       }
       if (datosTocados) throw new Error("datos-restaurados");
-      guardarEstado(datos, original);
+      guardarEstado(local, original);
     } catch {
       // Tras restaurar datos no se vuelve sola al esquema nuevo: queda el diario y el punto para repetir `volver`.
-      guardarEstado(datos, { ...pendiente, fase: "recuperacion-pendiente", restaurar: !volver || pendiente.restaurar === true });
+      guardarEstado(local, { ...pendiente, fase: "recuperacion-pendiente", restaurar: !volver || pendiente.restaurar === true });
       throw falloVersion("version-recuperacion-pendiente");
     }
   }

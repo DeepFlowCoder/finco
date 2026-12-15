@@ -42,12 +42,13 @@ import { censoDeHuecos, lineasDeCenso } from "./lib/asesor/censo.mjs";
 import { leerModeloAsesor } from "./lib/asesor/disco.mjs";
 import { hoyLocal, mesLocal } from "./lib/fecha-local.mjs";
 import { instruccionesDelCFO, juzgarJunta, llamadasDeLaJunta, META_SOBRES_DE_LA_JUNTA, NOMBRE_DEL_PROYECTO } from "./lib/asesor/junta.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const BANDERAS = new Set(["db", "node", "bitacora", "ultimas", "hoy", "store", "junta"]);
 const SERVIDOR = fileURLToPath(new URL("./asesor-mcp.mjs", import.meta.url));
 const MANTENIMIENTO = fileURLToPath(new URL("./onboarding-mantenimiento.mjs", import.meta.url));
-const DB_DEFAULT = join(RAIZ_DEL_ARBOL, "data", "base_datos", "ledger.sqlite");
-const STORE_DEFAULT = join(RAIZ_DEL_ARBOL, "data", "onboarding", "sesiones.jsonl");
+const DB_DEFAULT = rutaHogar(join("data", "base_datos", "ledger.sqlite"), RAIZ_DEL_ARBOL);
+const STORE_DEFAULT = rutaHogar(join("data", "onboarding", "sesiones.jsonl"), RAIZ_DEL_ARBOL);
 export const NOMBRE_DEL_SERVIDOR = "finanzas-asesor";
 export const MARCA_INICIO = "----- inicio del bloque JSON -----";
 export const MARCA_FIN = "----- fin del bloque JSON -----";

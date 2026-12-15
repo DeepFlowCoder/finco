@@ -25,6 +25,7 @@ import { RUTA_ETIQUETAS, RUTA_RECURRENTES } from "./lib/recurrentes-disco.mjs";
 import { leer, estadoDe } from "./lib/acciones/recurrentes.mjs";
 import { GLOSAS_DE_ACCION } from "./lib/acciones/comun.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -45,10 +46,10 @@ const HOY = args.hoy ?? hoyLocal();
 if (!/^\d{4}-\d{2}-\d{2}$/.test(HOY)) { console.error("recurrentes: --hoy es AAAA-MM-DD"); process.exit(2); }
 
 const est = leer({
-  db: args.db ?? "data/base_datos/ledger.sqlite",
+  db: args.db ?? rutaHogar("data/base_datos/ledger.sqlite"),
   taxonomia: args.taxonomy ?? join(HERE, "..", "taxonomy.json"),
   local: args.local ?? RUTA_LOCAL,
-  store: args.store ?? "data/reclasificaciones.json",
+  store: args.store ?? rutaHogar("data/reclasificaciones.json"),
   etiquetas: args.etiquetas ?? RUTA_ETIQUETAS,
   recurrentes: args.recurrentes ?? RUTA_RECURRENTES,
 }, { hoy: HOY });

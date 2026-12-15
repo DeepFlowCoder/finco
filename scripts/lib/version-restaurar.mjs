@@ -3,6 +3,7 @@
 import { lstatSync, mkdirSync, readFileSync, writeFileSync, renameSync, rmSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { randomUUID } from "node:crypto";
+import { dirRetenida } from "./hogar-unidad.mjs";
 import { verificarPunto, ARCHIVOS_RESTAURABLES } from "./restauracion-disco.mjs";
 import { shaDeTexto } from "./acciones/json-privado.mjs";
 
@@ -44,7 +45,7 @@ export function restaurarParaVersion(raizDatos, id, { renombrar = renameSync } =
     for (const [i, r] of rutas.entries()) {
       const f = m.archivos.find((f) => f.ruta === r);
       if (f?.sha256) {
-        const bytes = readFileSync(join(raizDatos, "restauracion", id, "contenido", r));
+        const bytes = readFileSync(join(dirRetenida(raizDatos), "restauracion", id, "contenido", r));
         if (shaDeTexto(bytes) !== f.sha256) throw falloVersion("version-punto-alterado");
         escribirVerificado(join(temporal, `nuevo-${i}`), bytes);
       }

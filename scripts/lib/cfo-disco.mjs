@@ -25,19 +25,20 @@ import { hoyLocal } from "./fecha-local.mjs";
 import {
   ACTO_DESHACER, actosConEstado, entradaEncadenada, huellaDeRegla, juzgarCarga, loDeshecho, reglasQueElCfoAcepta, verificarCadena,
 } from "./cfo-actos.mjs";
+import { rutaHogar } from "./hogar-unidad.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-export const RUTA_HISTORIAL = "data/cfo-historial.jsonl";
+export const RUTA_HISTORIAL = rutaHogar("data/cfo-historial.jsonl");
 export const QUIEN_DEL_CFO = "cfo:mac";
-const DB_DEFAULT = "data/base_datos/ledger.sqlite";
+const DB_DEFAULT = rutaHogar("data/base_datos/ledger.sqlite");
 const ESPERA_MS = 10 * 60 * 1000;
 const MOTIVO_DE_RECHAZO = /(?:RECHAZADO|ABORTA) — \[([a-z0-9-]+)\]/;
 
 /** Las rutas del CFO; las que no se dan son las de siempre (relativas a la raíz del repo). */
 export function rutasDelCfo(o = {}) {
   return {
-    raiz: o.raiz ?? RAIZ, db: o.db ?? DB_DEFAULT, local: o.local ?? RUTA_LOCAL, store: o.store ?? "data/reclasificaciones.json",
-    sesion: o.sesion ?? RUTA_SESION, etiquetas: o.etiquetas ?? "data/etiquetas.json", taxonomia: o.taxonomia ?? join(RAIZ, "taxonomy.json"),
+    raiz: o.raiz ?? RAIZ, db: o.db ?? DB_DEFAULT, local: o.local ?? RUTA_LOCAL, store: o.store ?? rutaHogar("data/reclasificaciones.json"),
+    sesion: o.sesion ?? RUTA_SESION, etiquetas: o.etiquetas ?? rutaHogar("data/etiquetas.json"), taxonomia: o.taxonomia ?? join(RAIZ, "taxonomy.json"),
     historial: o.historial ?? RUTA_HISTORIAL,
   };
 }
@@ -116,7 +117,7 @@ function cargarLoQueCuadra(rutas, deshechos) {
   let plan = null;
   try { plan = p.status === 0 ? JSON.parse(p.stdout.trim().split("\n").filter(Boolean).at(-1)) : null; } catch { plan = null; }
   if (plan?.version !== 1 || plan.ok !== true || !Array.isArray(plan.listos)) return { ...out, error: "plan-ilegible" };
-  const estados = join(resolve(rutas.raiz), "data", "estados_cuenta");
+  const estados = rutaHogar(join("data", "estados_cuenta"), resolve(rutas.raiz));
   const retirados = shasRetirados(rutas);
   for (const i of plan.listos) {
     const archivo = resolve(RAIZ, String(i.ruta ?? ""));

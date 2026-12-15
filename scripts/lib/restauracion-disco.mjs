@@ -15,22 +15,9 @@ export const RETENCION_RESTAURACION = 30;
 export const MOTIVOS_RESTAURACION = Object.freeze(["manual", "instalar", "diario"]);
 // Catálogo cerrado de los datos mutables del hogar. Sesiones del MODELO ≠ sesiones
 // de acceso. Comentarios, historial, credenciales y sesiones de acceso quedan fuera.
-export const ARCHIVOS_RESTAURABLES = Object.freeze([
-  "base_datos/ledger.sqlite", "onboarding/sesiones.jsonl", "presupuesto.json",
-  "categorizacion-local.json", "categorizacion-grupos.json", "categorizacion-aplicado.json",
-  "reclasificaciones.json", "etiquetas.json", "pendientes.json", "caja-chica.json",
-  "estados_cuenta/emisores.json",
-  // I3 (recibo 0389): las revisiones en espera de «Corregir un mes». Sobreviven a la re-proyección
-  // (no son del modelo) y vuelven con el punto. El catálogo SÓLO crece por el final.
-  "revisiones-documento.json",
-  // I7: hechos de portal con alcance propio; no se materializan en el modelo.
-  "saldos-hoy.json",
-  // I8: gastos anotados, append-only; vuelven con el punto como el resto de lo provisional propio.
-  "gastos-anotados.json",
-  // «Escríbelo en una línea»: lo por revisar y los apodos de los medios, locales y privados.
-  "lineas-por-revisar.json",
-  "apodos-medios.json",
-]);
+import { ARCHIVOS_RESTAURABLES } from "./archivos-restaurables.mjs";
+import { dirRetenida } from "./hogar-unidad.mjs";
+export { ARCHIVOS_RESTAURABLES };
 // Un punto creado antes de que el catálogo creciera trae un PREFIJO de él: lo que su manifiesto no
 // nombra no existía para ese código (restaurarlo lo deja ausente, como una entrada `null`).
 const CATALOGO_MINIMO = 11;
@@ -110,8 +97,9 @@ function verificarDirectorio(dir) {
 export function verificarPunto({ raizDatos, id }) {
   const raiz = raizDe(raizDatos);
   if (!RE_ID.test(id)) throw error("restauracion-id-invalido");
-  estadoSeguro(raiz, `restauracion/${id}`);
-  const m = verificarDirectorio(join(raiz, "restauracion", id));
+  const local = dirRetenida(raiz);
+  estadoSeguro(local, `restauracion/${id}`);
+  const m = verificarDirectorio(join(local, "restauracion", id));
   if (m.id !== id) throw error("restauracion-manifiesto-invalido");
   return m;
 }
@@ -119,8 +107,9 @@ export function verificarPunto({ raizDatos, id }) {
 /** Sólo nombres y estado; un punto corrupto se declara y jamás se poda. */
 export function listarPuntos({ raizDatos }) {
   const raiz = raizDe(raizDatos);
-  if (!estadoSeguro(raiz, "restauracion")) return [];
-  return readdirSync(join(raiz, "restauracion")).filter((id) => RE_ID.test(id)).map((id) => {
+  const local = dirRetenida(raiz);
+  if (!estadoSeguro(local, "restauracion")) return [];
+  return readdirSync(join(local, "restauracion")).filter((id) => RE_ID.test(id)).map((id) => {
     try { const m = verificarPunto({ raizDatos: raiz, id }); return { id, creado_en: m.creado_en, motivo: m.motivo, ok: true }; }
     catch { return { id, creado_en: null, motivo: null, ok: false }; }
   }).sort((a, b) => (b.creado_en ?? "").localeCompare(a.creado_en ?? "") || b.id.localeCompare(a.id));
@@ -131,7 +120,9 @@ export function listarPuntos({ raizDatos }) {
 export async function crearPunto({ raizDatos, motivo = "manual", ahora = new Date(), retener = RETENCION_RESTAURACION }) {
   if (!MOTIVOS_RESTAURACION.includes(motivo) || !Number.isSafeInteger(retener) || retener < 1 || !(ahora instanceof Date) || !Number.isFinite(ahora.valueOf())) throw error("restauracion-parametros-invalidos");
   const raiz = raizDe(raizDatos);
-  const destino = join(raiz, "restauracion");
+  // Restore points are the installation's own (they stay with it when the household is replaced).
+  const local = dirRetenida(raiz);
+  const destino = join(local, "restauracion");
   const rutas = ARCHIVOS_RESTAURABLES.map((f) => join(raiz, f));
   const candado = tomarCandados([...rutas, destino], autorDeEscritura({ acto: "restauracion.crear" }));
   const id = `${hoyLocal(ahora)}-${motivo}-${randomUUID()}`;
@@ -141,7 +132,7 @@ export async function crearPunto({ raizDatos, motivo = "manual", ahora = new Dat
     const estados = ARCHIVOS_RESTAURABLES.map((f) => estadoSeguro(raiz, f));
     if (!estados[0]?.isFile()) throw error("restauracion-sin-libro");
     if (estados.some((s) => s && !s.isFile())) throw error("restauracion-origen-invalido");
-    estadoSeguro(raiz, "restauracion");
+    estadoSeguro(local, "restauracion");
     mkdirSync(destino, { recursive: true, mode: 0o700 });
     chmodSync(destino, 0o700);
     mkdirSync(parcial, { mode: 0o700 });
@@ -178,9 +169,9 @@ export async function crearPunto({ raizDatos, motivo = "manual", ahora = new Dat
     // V3: el punto de «volver» no caduca mientras esa versión esté instalada.
     // Una bitácora ilegible no autoriza a podar a ciegas.
     let protegido = null;
-    if (estadoSeguro(raiz, "version-instalada.json")) {
+    if (estadoSeguro(local, "version-instalada.json")) {
       try {
-        const e = JSON.parse(readFileSync(join(raiz, "version-instalada.json"), "utf8"));
+        const e = JSON.parse(readFileSync(join(local, "version-instalada.json"), "utf8"));
         protegido = e.anterior?.punto ?? null;
         if (protegido !== null && !RE_ID.test(protegido)) throw error("restauracion-version-invalida");
       } catch { throw error("restauracion-version-invalida"); }
@@ -190,7 +181,7 @@ export async function crearPunto({ raizDatos, motivo = "manual", ahora = new Dat
     for (const p of previos.slice(retener - 1)) {
       verificarPunto({ raizDatos: raiz, id: p.id });
       rmSync(join(destino, p.id), { recursive: true });
-      if (estadoSeguro(raiz, `restauracion/${p.id}`)) throw error("restauracion-retencion-incompleta");
+      if (estadoSeguro(local, `restauracion/${p.id}`)) throw error("restauracion-retencion-incompleta");
       podados++;
     }
     return { ok: true, id, archivos: archivos.filter((f) => f.sha256 !== null).length, podados };

@@ -22,8 +22,9 @@ import { validatePendiente, addPendiente, surfacePendientes } from "./lib/pendie
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { conEscritura } from "./lib/escritura-real.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
-const STORE_DEFAULT = "data/pendientes.json";
+const STORE_DEFAULT = rutaHogar("data/pendientes.json");
 
 // LISTA BLANCA de banderas. Antes cualquier `--loquesea` se guardaba sin usarse y el CLI
 // seguía como si nada: una bandera mal tecleada salía con exit 0 y un resultado que NO era el

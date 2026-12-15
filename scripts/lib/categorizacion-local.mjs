@@ -31,9 +31,10 @@ import { LADOS, ladoAdmite } from "./categorizar.mjs";
 import { erroresDeViviendaMensual } from "./vivienda-mensual.mjs";
 import { terminacionesCasan } from "./terminaciones.mjs";
 import { palabrasDeNombre, MIN_PALABRAS_NOMBRE } from "./destino-transferencia.mjs";
+import { rutaHogar } from "./hogar-unidad.mjs";
 
 export const VERSION_LOCAL = 1;
-export const RUTA_LOCAL = "data/categorizacion-local.json";
+export const RUTA_LOCAL = rutaHogar("data/categorizacion-local.json");
 
 // Lista CERRADA de claves. Una clave mal tecleada (`institucion` por `instituciones`) no puede
 // ensanchar en silencio el alcance de una regla: se rechaza nombrada.

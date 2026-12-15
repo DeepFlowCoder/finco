@@ -39,6 +39,7 @@ import { CADUCA_DIAS_PROPUESTA } from "./lib/asesor/propuestas.mjs";
 import { leerDocumentosDeDisco } from "./lib/documentos-disco.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { auditarVersiones } from "./lib/version-disco.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
@@ -260,7 +261,7 @@ catch { versiones = { ok: false, total: 0, motivos: ["versiones-no-consultables"
 // Si existe el ledger en su ruta default, corre `verificar.mjs saldos` (solo lectura) y
 // traduce su exit: 4 ⇒ ALARMA aserciones-rotas; 0 ⇒ pass; 3 ⇒ aviso sin-aserciones (no
 // rompe: un repo recién clonado no está en rojo perpetuo). Sin ledger ⇒ omitido explícito.
-const ledgerPath = join(ROOT, "data", "base_datos", "ledger.sqlite");
+const ledgerPath = rutaHogar(join("data", "base_datos", "ledger.sqlite"), ROOT);
 let saldosExit;
 const ledgerExiste = existsSync(ledgerPath);
 if (ledgerExiste) {
@@ -312,7 +313,7 @@ if (ledgerExiste) {
 let documentosRegistro = null; // null = omitido (sin ledger); objeto = medido
 if (ledgerExiste) {
   try {
-    const d = leerDocumentosDeDisco({ raiz: join(ROOT, "data", "documentos"), dbPath: ledgerPath, hoy: hoyLocal() });
+    const d = leerDocumentosDeDisco({ raiz: rutaHogar(join("data", "documentos"), ROOT), dbPath: ledgerPath, hoy: hoyLocal() });
     documentosRegistro = d.ledger ? d.resumen : null;
   } catch { documentosRegistro = null; }
 }
@@ -358,7 +359,7 @@ if (hayRecibos) {
 // el único mecanismo del repo que corre sin el capitán, así que el borrado vive acá.
 // El veredicto es PURO (`borradoresCaducados`); acá sólo se ejecuta y se reporta.
 // LEAK-SAFE: conteos. Ni un nombre de archivo (son nombres de persona), ni un valor.
-const dirBorradores = join(ROOT, DIR_BORRADORES);
+const dirBorradores = rutaHogar(DIR_BORRADORES, ROOT);
 const borradores = { vivos: 0, purgados: 0, fallidos: 0 };
 if (existsSync(dirBorradores)) {
   const entradas = [];
@@ -384,7 +385,7 @@ catch { propuestasAsesor = { vivas: 0, purgadas: 0, fallidas: 1, ilegibles: 0 };
 // Un caducado que NO se pudo borrar rompe: la regla de caducidad es lo único que impide que el
 // sueldo de alguien se quede en claro para siempre, y una regla que falla en silencio no es regla.
 // Guarda del marco de coordenadas: sólo metadatos (`pdfinfo -box`) y conteos. No entra al lector.
-const dirEstados = join(ROOT, "data", "estados_cuenta");
+const dirEstados = rutaHogar(join("data", "estados_cuenta"), ROOT);
 const cajasPdf = existsSync(dirEstados) ? auditarCajas(pdfsBajo(dirEstados)) : null;
 
 const ok = versiones.ok && herencia.ok && resumen.invalidos === 0 && resumen.reejec_fail === 0 && canary.pass && noRed.pass && audit.ok && veredictos.inconsistentes.length === 0 && registroRecibos.ok && !saldos.rompe && !canaryCargado.rompe && borradores.fallidos === 0 && propuestasAsesor.fallidas === 0 && (cajasPdf == null || cajasPdf.ok);

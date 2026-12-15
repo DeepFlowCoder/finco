@@ -28,6 +28,7 @@ import { fileURLToPath } from "node:url";
 import { tomarCandados, claveDeRecurso } from "./candado-escritura.mjs";
 import { nombreDePersonaEnDisco } from "./nombre-de-persona-disco.mjs";
 import { exigirEsquemaDeRuta, MOTIVO_ESQUEMA, GLOSA_ESQUEMA } from "./guardia-esquema.mjs";
+import { rutaHogar } from "./hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const RUTA_REGISTRO = process.env.FC_REGISTRO_ESCRITURA
@@ -128,7 +129,7 @@ export function atribucionDelConflicto() {
 /** Recursos mutables del receptor; el catálogo de taxonomía sólo se lee. */
 export function recursosDeApp(ctx, { documentos = false } = {}) {
   const rutas = Object.entries(ctx.rutas).filter(([k]) => k !== "taxonomia").map(([, v]) => v).filter(Boolean);
-  if (documentos) rutas.push(join(ctx.raiz ?? join(HERE, "..", ".."), "data", "estados_cuenta"));
+  if (documentos) rutas.push(rutaHogar("data/estados_cuenta", ctx.raiz ?? join(HERE, "..", "..")));
   return rutas;
 }
 
@@ -167,7 +168,7 @@ export function conEscritura(rutas, datos, ejecutar) {
 // Sólo se leen banderas de RUTA; ningún importe, etiqueta, descripción ni argv completo entra al log.
 function dbDelCLI() {
   const n = process.argv.lastIndexOf("--db");
-  return (n < 0 ? null : process.argv[n + 1]) || "data/base_datos/ledger.sqlite";
+  return (n < 0 ? null : process.argv[n + 1]) || rutaHogar("data/base_datos/ledger.sqlite");
 }
 
 function recursosDelCLI(comando) {

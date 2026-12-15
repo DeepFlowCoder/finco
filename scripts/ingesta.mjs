@@ -29,6 +29,7 @@ import { openLedger, migrate, insertEstado, insertTransacciones, contarTransacci
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { registrarInvocacionEscritura } from "./lib/escritura-real.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
@@ -89,7 +90,7 @@ function abrirSiCongelado(db, institucion, periodo, quien) {
 // ni el otro, y si el nuevo falla te quedaste sin nada.
 if (args.retirar) {
   if (args.confirmar) registrarInvocacionEscritura("ingesta --retirar");
-  const dbPath0 = args.db || "data/base_datos/ledger.sqlite";
+  const dbPath0 = args.db || rutaHogar("data/base_datos/ledger.sqlite");
   const db0 = openLedger(dbPath0);
   exigirEscrituraSegura(db0, "ingesta --retirar");
   const pref = String(args.retirar).toLowerCase();
@@ -169,7 +170,7 @@ if (!norm.ok) {
   process.exit(1);
 }
 
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 const origenSha = createHash("sha256").update(buffer).digest("hex");
 const db = openLedger(dbPath);
 exigirEscrituraSegura(db, "ingesta"), migrate(db, MIGRATIONS);

@@ -17,6 +17,7 @@
 import { readFileSync, existsSync, appendFileSync, writeFileSync } from "node:fs";
 import { verificarIngreso, formatRegistroLine, parseRegistro, REGISTRO_HEADER } from "./lib/custodia.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 // LISTA BLANCA de banderas. Este parser ya rechazaba lo desconocido; la lista lo dice en
 // voz alta y deja que el rechazo NOMBRE las válidas, igual que el resto de los CLI.
@@ -46,7 +47,7 @@ if (!existsSync(args.file)) {
   process.exit(2);
 }
 
-const registroPath = args.registro || "data/registro_ingreso.md";
+const registroPath = args.registro || rutaHogar("data/registro_ingreso.md");
 const contenido = readFileSync(args.file);
 const registroPrevio = existsSync(registroPath) ? parseRegistro(readFileSync(registroPath, "utf8")) : [];
 

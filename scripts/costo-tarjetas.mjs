@@ -10,6 +10,7 @@ import { existsSync } from "node:fs";
 import { abrirLedgerLectura, leerTarjetas, leerMovimientosParaCostoTarjetas, tablaExiste } from "./lib/ledger.mjs";
 import { costosPorTarjetaPeriodo } from "./lib/costo-tarjetas.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const BANDERAS = new Set(["db", "montos", "periodo"]);
 
@@ -38,7 +39,7 @@ if (args.periodo && !/^\d{4}-(0[1-9]|1[0-2])$/.test(args.periodo)) {
   process.exit(2);
 }
 
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 if (!existsSync(dbPath)) { console.error(`costo-tarjetas: no hay ledger en ${dbPath} — nada que leer.`); process.exit(2); }
 const db = abrirLedgerLectura(dbPath);
 if (!tablaExiste(db, "tarjeta") || !tablaExiste(db, "estado_cuenta")) {

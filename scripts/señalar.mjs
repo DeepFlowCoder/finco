@@ -56,10 +56,11 @@ import { sha256 } from "./lib/custodia.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { acompananteDeCampo } from "./lib/plan-verificacion.mjs";
 import { exigirDbStoreParejos } from "./lib/escritura-real.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PERFILES = join(HERE, "..", "perfiles.json");
-const DB_DEFAULT = join(HERE, "..", "data", "base_datos", "ledger.sqlite");
+const DB_DEFAULT = rutaHogar("data/base_datos/ledger.sqlite", join(HERE, ".."));
 
 // LA TABLA DE CAMPOS VIVE EN `lib/campos-senalables.mjs`, no acá. La necesitaban también
 // `plan-verificacion` (para partir los huecos) y `perfiles --anclas` (para saber qué forma de

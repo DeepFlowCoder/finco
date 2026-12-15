@@ -14,13 +14,14 @@
 
 import { readFileSync } from "node:fs";
 import { parseCsv } from "./csv-parse.mjs";
+import { rutaHogar } from "./hogar-unidad.mjs";
 
 // Ruta canónica de la allowlist local (gitignored). La llena el titular con los valores EXACTOS de la
 // columna `Cuenta` de SU export (titular + adicionales). Formato: JSON válido — un array pelón
 // `["v1","v2"]`, un objeto `{ "cuentas": ["v1","v2"] }`, o el MAPA `{ "cuentas": { "v1": "amex",
 // "v2": "amex/Amex2" } }` que además dice a qué carpeta va cada tarjeta (lo exige la actividad
 // provisional cuando hay más de una). Valores opacos: se comparan, jamás se imprimen.
-export const RUTA_ALLOWLIST = "config/oraculo-cuentas.json";
+export const RUTA_ALLOWLIST = rutaHogar("config/oraculo-cuentas.json");
 
 /**
  * Parsea/valida el texto de la allowlist. FAIL-CLOSED: JSON malformado, forma inesperada, o lista

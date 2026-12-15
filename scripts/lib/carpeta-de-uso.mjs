@@ -13,13 +13,14 @@ import { autorDeEscritura } from "./escritura-real.mjs";
 import { ARCHIVOS_RESTAURABLES } from "./restauracion-disco.mjs";
 import { conciliarRegistro, leerPaquete } from "./actualizar-paquete.mjs";
 import { compararVersiones } from "./version.mjs";
+import { ARCHIVO_PUNTERO, DIARIO_DE_MIGRACION } from "./hogar-unidad.mjs";
 
 // Lo que `.gitignore` guarda del hogar: datos crudos, auditoría y respaldos. node_modules, logs y
 // los locales de IDE no son del hogar y se regeneran.
-export const HOGAR_IGNORADO = Object.freeze(["data", "config", "output", "_audit", "backups"]);
+export const HOGAR_IGNORADO = Object.freeze(["data", "config", "output", "hogares", "_audit", "backups"]);
 
 // Lo que viaja a la app instalada: `backups/` queda en la carpeta de uso, que sigue siendo del capitán.
-export const HOGAR_DE_LA_APP = Object.freeze(["data", "config", "output", "_audit"]);
+export const HOGAR_DE_LA_APP = Object.freeze(["data", "config", "output", "hogares", "_audit"]);
 
 export const falloCarpeta = (codigo, texto) => Object.assign(new Error(texto), { codigo });
 
@@ -119,7 +120,7 @@ export function compararInventarios(a, b) {
   return dif;
 }
 
-function exigirAppCerrada(raiz) {
+export function exigirAppCerrada(raiz) {
   try {
     const pids = execFileSync("lsof", ["-nP", "-iTCP:8096", "-sTCP:LISTEN", "-t"], { cwd: raiz, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000 });
     if (pids.trim()) throw falloCarpeta("carpeta-app-abierta", "Cierra la app local antes de mudar los datos: sh ops/app.sh cerrar.");
@@ -143,6 +144,9 @@ export function mudarDatos(raiz, destino) {
   const ocupados = nombres.filter((n) => existsSync(join(destino, n)));
   if (ocupados.length) throw falloCarpeta("carpeta-con-datos", `La carpeta de uso ya tiene ${ocupados.join(", ")}: no lo piso.`);
   for (const n of nombres) if (lstatSync(join(raiz, n)).isSymbolicLink() || !lstatSync(join(raiz, n)).isDirectory()) throw falloCarpeta("carpeta-dato-inesperado", `${n} no es una carpeta: no lo muevo.`);
+  // A household in the single-unit layout is `hogares/<id>/` plus a pointer file, and this tool copies folders only:
+  // copying part of it would leave a pointer without its generation, so it refuses instead.
+  if (existsSync(join(raiz, ARCHIVO_PUNTERO)) || existsSync(join(raiz, DIARIO_DE_MIGRACION))) throw falloCarpeta("carpeta-hogar-en-unidad", "Este hogar ya está en el formato de una sola unidad y esta herramienta todavía no sabe mudarlo: no se movió nada.");
   exigirAppCerrada(raiz);
   return copiarHogar(raiz, destino, nombres, "carpeta-de-uso.mudar");
 }

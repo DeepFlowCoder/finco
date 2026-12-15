@@ -27,11 +27,12 @@ import { detectarRecurrentes } from "./recurrentes-modelo.mjs";
 import { bajasDeConfirmadas, validarStore as validarDecisiones } from "./decisiones-recurrentes.mjs";
 import { storeVacio as etiquetasVacias, normalizarStore as normalizarEtiquetas } from "./etiquetas.mjs";
 import { leerJsonPrivado } from "./acciones/json-privado.mjs";
+import { rutaHogar } from "./hogar-unidad.mjs";
 
 // Las mismas rutas que `recurrentes-disco` (RUTA_ETIQUETAS / RUTA_RECURRENTES), escritas acá porque
 // importarlas de allá cerraría un ciclo (recurrentes-disco → pagos-disco → este módulo).
-const RUTA_ETIQUETAS = "data/etiquetas.json";
-const RUTA_RECURRENTES = "data/recurrentes.json";
+const RUTA_ETIQUETAS = rutaHogar("data/etiquetas.json");
+const RUTA_RECURRENTES = rutaHogar("data/recurrentes.json");
 
 /**
  * Las bajas confirmadas, leídas. `filas` y `tax` son las de la composición viva YA hecha por quien

@@ -19,7 +19,8 @@ set -euo pipefail
 
 PROYECTO="boda"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DESTINO="$REPO/data/$PROYECTO/$PROYECTO.csv"
+DESTINO="$(cd "$REPO" && node scripts/hogar-unidad.mjs ruta "data/$PROYECTO/$PROYECTO.csv")"
+case "$DESTINO" in /*) ;; *) DESTINO="$REPO/$DESTINO" ;; esac
 
 # ── 1. candidato ─────────────────────────────────────────────────────────────
 if [[ $# -ge 1 ]]; then

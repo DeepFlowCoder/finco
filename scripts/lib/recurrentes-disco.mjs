@@ -25,9 +25,10 @@ import { comisionesDelBanco } from "./comisiones-modelo.mjs";
 import { storeVacio as etiquetasVacias, normalizarStore as normalizarEtiquetas } from "./etiquetas.mjs";
 import { storeVacio as decisionesVacias, validarStore as validarDecisiones } from "./decisiones-recurrentes.mjs";
 import { leerJsonPrivado } from "./acciones/json-privado.mjs";
+import { rutaHogar } from "./hogar-unidad.mjs";
 
-export const RUTA_ETIQUETAS = "data/etiquetas.json";
-export const RUTA_RECURRENTES = "data/recurrentes.json";
+export const RUTA_ETIQUETAS = rutaHogar("data/etiquetas.json");
+export const RUTA_RECURRENTES = rutaHogar("data/recurrentes.json");
 
 const enRaiz = (ruta, raiz) => (raiz && !isAbsolute(ruta) ? join(raiz, ruta) : ruta);
 

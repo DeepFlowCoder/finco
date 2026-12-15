@@ -36,10 +36,11 @@ import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { estadoDeLaFoto, lineasDeLaFoto } from "./lib/boda-ledger.mjs";
 import { pagosDeBodaDesdeDisco, STORE_DEFAULT } from "./lib/boda-ledger-disco.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
-const DB_DEFAULT = "data/base_datos/ledger.sqlite";
+const DB_DEFAULT = rutaHogar("data/base_datos/ledger.sqlite");
 // Fecha del evento: dato del titular (2026-08-10, chat). Se puede pisar con --evento.
 const EVENTO_DEFAULT = "2026-08-22";
 

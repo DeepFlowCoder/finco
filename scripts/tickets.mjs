@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import { normalizeTicketTexto, ticketHash, extractTexto } from "./lib/tickets.mjs";
 import { openLedger, migrate, insertTicket, insertTicketItems, contarTicketItems, exigirEscrituraSegura } from "./lib/ledger.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
@@ -74,7 +75,7 @@ if (!norm.ok) {
   process.exit(1);
 }
 
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 const origenSha = createHash("sha256").update(buffer).digest("hex");
 const th = ticketHash(args.comercio, args.fecha, norm.items);
 const db = openLedger(dbPath);

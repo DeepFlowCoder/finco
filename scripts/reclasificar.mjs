@@ -57,6 +57,7 @@ import * as acciones from "./lib/acciones/reclasificar.mjs";
 import { marcarMes } from "./lib/acciones/vivienda.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { registrarInvocacionEscritura } from "./lib/escritura-real.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -80,9 +81,9 @@ function parseArgs(argv) {
 }
 
 const args = parseArgs(process.argv.slice(2));
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 const taxPath = args.taxonomy || join(HERE, "..", "taxonomy.json");
-const storePath = args.store || "data/reclasificaciones.json";
+const storePath = args.store || rutaHogar("data/reclasificaciones.json");
 const HOY = args.hoy || hoyLocal();
 
 if (!existsSync(dbPath)) { console.error(`reclasificar: no encuentro el ledger en ${dbPath}`); process.exit(2); }

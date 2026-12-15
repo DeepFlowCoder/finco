@@ -21,10 +21,11 @@ import { firmaDeLectura } from "../fill-rate-disco.mjs";
 import { ver as verCorreccion } from "./corregir.mjs";
 import { escribirJsonPrivado, shaDeArchivo } from "./json-privado.mjs";
 import { negativa } from "./comun.mjs";
+import { rutaHogar } from "../hogar-unidad.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 export const CLI_CARGAR = join(RAIZ, "scripts", "cargar.mjs");
-export const DIR_GEOMETRIA_DEFAULT = join(RAIZ, "data", "cache", "geometria-filas");
+export const DIR_GEOMETRIA_DEFAULT = rutaHogar(join("data", "cache", "geometria-filas"), RAIZ);
 export const DPI_RECORTE = 144;
 export const MARGEN_PT = 3;
 export const ANCHO_CARTA_PX = 1224;
@@ -79,7 +80,7 @@ const dentroDe = (dir, ruta) => {
  */
 export async function documentoDelPlan(entrada = {}, ejecutar = correr) {
   if (!entrada.institucion || !RE_PERIODO.test(String(entrada.periodo ?? ""))) return negativa("peticion-incompleta");
-  const estados = join(resolve(entrada.raiz ?? RAIZ), "data", "estados_cuenta");
+  const estados = rutaHogar(join("data", "estados_cuenta"), resolve(entrada.raiz ?? RAIZ));
   let nadaPorCargar = true;
   for (const ocr of [false, true]) {
     const r = await ejecutar(argumentosDePlanItem(entrada, ocr), { esperaMs: 30000 });

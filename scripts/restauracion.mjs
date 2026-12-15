@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // V2. Sólo puntos locales; ninguna operación reemplaza datos vivos.
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 import { fileURLToPath } from "node:url";
 import { parseArgsCLI } from "./lib/cli-args.mjs";
 import { crearPunto, listarPuntos, verificarPunto, MOTIVOS_RESTAURACION } from "./lib/restauracion-disco.mjs";
@@ -7,7 +8,7 @@ import { crearPunto, listarPuntos, verificarPunto, MOTIVOS_RESTAURACION } from "
 const BANDERAS = new Set(["raiz"]);
 const args = parseArgsCLI("restauracion", process.argv.slice(2), new Set(), BANDERAS);
 const [sub, valor, ...resto] = args._;
-const raizDatos = args.raiz ?? fileURLToPath(new URL("../data/", import.meta.url));
+const raizDatos = args.raiz ?? rutaHogar("data", fileURLToPath(new URL("..", import.meta.url)));
 if (resto.length || !["crear", "listar", "verificar"].includes(sub)
   || (sub === "crear" && valor && !MOTIVOS_RESTAURACION.includes(valor))
   || (sub === "listar" && valor) || (sub === "verificar" && !valor)

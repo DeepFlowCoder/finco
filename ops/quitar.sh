@@ -25,8 +25,8 @@ set -eu
 
 [ -f scripts/onboarding-mantenimiento.mjs ] || { echo "corre esto desde la raíz del repo" >&2; exit 2; }
 # FC_DB/FC_STORE existen SÓLO para que las pruebas corran este guion contra bases de descarte.
-DB="${FC_DB:-data/base_datos/ledger.sqlite}"
-STORE="${FC_STORE:-data/onboarding/sesiones.jsonl}"
+DB="${FC_DB:-$(node scripts/hogar-unidad.mjs ruta data/base_datos/ledger.sqlite)}"
+STORE="${FC_STORE:-$(node scripts/hogar-unidad.mjs ruta data/onboarding/sesiones.jsonl)}"
 
 uso() { echo "uso: sh ops/quitar.sh tarjeta <etiqueta> [ya]" >&2; exit 2; }
 [ "${1:-}" = "tarjeta" ] || uso

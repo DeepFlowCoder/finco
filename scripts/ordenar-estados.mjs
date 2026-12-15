@@ -52,9 +52,10 @@ import { registrarInvocacionEscritura } from "./lib/escritura-real.mjs";
 import { identificarEstado, cuentaDeContexto } from "./lib/identificar-estado.mjs";
 import { identificarPorOcr } from "./lib/identificar-estado-disco.mjs";
 import { detectarPorNombre } from "./lib/clasificar-estado.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const RAIZ_DEF = join(HERE, "..", "data", "estados_cuenta");
+const RAIZ_DEF = rutaHogar("data/estados_cuenta", join(HERE, ".."));
 
 // LISTA BLANCA de banderas. Antes cualquier `--loquesea` se guardaba sin usarse y el CLI
 // seguía como si nada: una bandera mal tecleada salía con exit 0 y un resultado que NO era el

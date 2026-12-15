@@ -36,7 +36,7 @@ set -eu
 CAMPO="${1:-}"
 EMISOR="${2:-}"
 ETQ="${3:-}"
-RAIZ="data/estados_cuenta"
+RAIZ="$(node scripts/hogar-unidad.mjs ruta data/estados_cuenta)"
 
 case "$CAMPO" in
   ver|tasa|corte|pago|cat|pago_minimo|saldo) ;;

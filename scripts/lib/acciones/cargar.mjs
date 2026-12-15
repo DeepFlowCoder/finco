@@ -38,6 +38,7 @@ import { armarPlan, negativa } from "./comun.mjs";
 import { acuseDeIngesta } from "../acuse-ingesta.mjs";
 import { CLI_INGESTA, ESPERA_INGESTA_MS, ESPERA_VISION_MS } from "./corregir.mjs";
 import { filasDeCarga } from "../filas-de-carga.mjs";
+import { rutaHogar } from "../hogar-unidad.mjs";
 
 export { acuseDeIngesta };
 
@@ -83,7 +84,7 @@ const dentroDe = (dir, ruta) => {
  * `acciones/recorte.mjs`).
  */
 function archivoDelPlan(entrada, ruta) {
-  const estados = join(resolve(entrada.raiz ?? RAIZ), "data", "estados_cuenta");
+  const estados = rutaHogar(join("data", "estados_cuenta"), resolve(entrada.raiz ?? RAIZ));
   const archivo = resolve(RAIZ, String(ruta ?? ""));
   return dentroDe(estados, archivo) ? archivo : null;
 }

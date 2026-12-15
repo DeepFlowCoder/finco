@@ -174,11 +174,12 @@ import { RUTA_LOCAL } from "./lib/categorizacion-local.mjs";
 import { RUTA_APLICADO } from "./lib/categorizacion-aplicado.mjs";
 import { RUTA_SESION } from "./lib/grupos-residuo.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI_MANTENIMIENTO = join(HERE, "onboarding-mantenimiento.mjs");
-const DB_DEFAULT = "data/base_datos/ledger.sqlite";
-const STORE_DEFAULT = "data/onboarding/sesiones.jsonl";
+const DB_DEFAULT = rutaHogar("data/base_datos/ledger.sqlite");
+const STORE_DEFAULT = rutaHogar("data/onboarding/sesiones.jsonl");
 // El borrador guarda dinero, así que nace con los permisos de un archivo de dinero: carpeta
 // 0700 y archivo 0600. Se aplican con `chmod` DESPUÉS de crear porque el `mode` de `mkdir`/
 // `writeFile` lo recorta el umask del capitán y sólo aplica al crear — un archivo reescrito
@@ -424,7 +425,7 @@ for (const s of SECCIONES.filter((x) => x.repetible)) {
 function rutaDeBorrador() {
   if (args.borrador) return args.borrador;
   try {
-    return join(DIR_BORRADORES, archivoDeBorrador(etiqueta));
+    return rutaHogar(join(DIR_BORRADORES, archivoDeBorrador(etiqueta)));
   } catch {
     console.error(`onboarding-formulario: la etiqueta '${etiqueta}' no produce un nombre de archivo seguro para el borrador.`);
     console.error("  usa una etiqueta con letras, números, guión o guión bajo (o pasa --borrador <ruta>).");
@@ -716,12 +717,12 @@ const ADELANTO_APP = MODO_APP_LOCAL ? (await import("./lib/version-adelanto.mjs"
 const RUTAS_APP_LOCAL = MODO_APP_LOCAL ? {
   db: dbPath,
   local: args.local || RUTA_LOCAL,
-  store: args.reclasificaciones || "data/reclasificaciones.json",
+  store: args.reclasificaciones || rutaHogar("data/reclasificaciones.json"),
   // Las ETIQUETAS (recibo 0346): beneficiario y atribución manuales, ortogonales a la categoría.
-  etiquetas: args.etiquetas || "data/etiquetas.json",
+  etiquetas: args.etiquetas || rutaHogar("data/etiquetas.json"),
   // Las DECISIONES sobre lo que se cobra solo (`SPEC-app-local§suscripciones`, PR 6), hermano de las
   // etiquetas: va en las rutas para que el candado de la escritura lo cubra.
-  recurrentes: join(RAIZ_COBERTURA_APP, "data", "recurrentes.json"),
+  recurrentes: rutaHogar(join("data", "recurrentes.json"), RAIZ_COBERTURA_APP),
   sesion: args.sesion || RUTA_SESION,
   taxonomia: args.taxonomia || TAXONOMIA_DEFAULT,
   // El registro de lo aplicado al libro (D9): lo escribe `categorizar --aplicado`, lo lee la portada.
@@ -733,10 +734,10 @@ const RUTAS_APP_LOCAL = MODO_APP_LOCAL ? {
   perfiles: args.perfiles || null,
   // P2 (recibo 0338): la caché de GEOMETRÍA de los recortes (sólo ref/página/tope/paso, sin texto ni
   // cifras), bajo la raíz de la cobertura: con `--raiz` de descarte, nada cae en el `data/` real.
-  geometria: join(RAIZ_COBERTURA_APP, "data", "cache", "geometria-filas"),
+  geometria: rutaHogar(join("data", "cache", "geometria-filas"), RAIZ_COBERTURA_APP),
   // I3 (recibo 0389): las revisiones en espera de «Corregir un mes» (lo tecleado contra el papel, 0600),
   // bajo la misma raíz: con `--raiz` de descarte, nada cae en el `data/` real.
-  revisiones: join(RAIZ_COBERTURA_APP, "data", "revisiones-documento.json"),
+  revisiones: rutaHogar(join("data", "revisiones-documento.json"), RAIZ_COBERTURA_APP),
 } : null;
 const ARCHIVO_ENTRADA = MODO_APP_LOCAL ? args.entrada : null;
 if (MODO_APP_LOCAL) {
