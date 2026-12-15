@@ -314,7 +314,7 @@ test("a swap that fails halfway puts every folder back", async () => {
   }
 });
 
-test("an older ledger (the schema before its last 23 migrations) migrates on import and keeps a restore point of the ledger as it came", async () => {
+test("a GENERIC older ledger (the first 30 current migrations, no published version) migrates on import and keeps a restore point of the ledger as it came", async () => {
   const o = hogar({ nombre: "viejo", hasta: 30, filas: 4 });
   const zip = join(carpeta("salida"), "x.zip");
   await exportarDatos({ raiz: o.raiz, destino: zip, ahora: AHORA });
@@ -342,6 +342,31 @@ test("an older ledger (the schema before its last 23 migrations) migrates on imp
   } finally { punto.close(); }
   const registro = JSON.parse(readFileSync(join(destino, "data/ultima-importacion.json"), "utf8"));
   assert.deepEqual(registro.migrado, imp.migrado);
+});
+
+// Source: SCR-857 real-version-fixture, captain's choice «verificar». v1.4 is commit 0ee1535 (releases/v1.4.md); its db/migrations/ was
+// compared byte by byte with the current one from the project's private history and is identical (52 files, last 0053_declaracion_limite_categoria).
+// The digest pins that: if the schema moves on, v1.4 stops being «the current schema» and this test fails until a migrating v1.4 case is written.
+const MIGRACIONES_DE_V1_4 = "c2469c3d1c561a3bfdeb69c61c9adbfba634fb02a67dd4f891b78410975ac403";
+test("a v1.4 ledger already has the current schema: it imports with no migration and still gets a restore point of the ledger as it came", async () => {
+  const h = createHash("sha256");
+  for (const f of readdirSync(MIGRACIONES_DEL_CODIGO).filter((x) => x.endsWith(".sql")).sort()) h.update(`${f}\0${sha(readFileSync(join(MIGRACIONES_DEL_CODIGO, f)))}\n`);
+  assert.equal(h.digest("hex"), MIGRACIONES_DE_V1_4, "the migrations moved since v1.4: v1.4 now migrates, write that case");
+  const o = hogar({ nombre: "v1-4", filas: 4 });
+  const zip = join(carpeta("salida"), "x.zip");
+  await exportarDatos({ raiz: o.raiz, destino: zip, ahora: AHORA });
+  cerrar(o);
+  const destino = carpeta("destino");
+  const imp = await importa({ origen: zip, raiz: destino });
+  assert.equal(imp.migrado, null);
+  const puntos = listarPuntos({ raizDatos: join(destino, "data") });
+  assert.equal(puntos.length, 1);
+  assert.ok(puntos[0].ok);
+  const punto = new DatabaseSync(join(destino, "data/restauracion", puntos[0].id, "contenido/base_datos/ledger.sqlite"), { readOnly: true });
+  try {
+    assert.equal(punto.prepare("SELECT COUNT(*) AS n FROM _migraciones").get().n, readdirSync(MIGRACIONES_DEL_CODIGO).filter((x) => x.endsWith(".sql")).length);
+    assert.equal(punto.prepare("SELECT COUNT(*) AS n FROM prueba_sintetica").get().n, 4);
+  } finally { punto.close(); }
 });
 
 test("a finco folder with data/ imports, including rows still in the ledger's WAL", async () => {
