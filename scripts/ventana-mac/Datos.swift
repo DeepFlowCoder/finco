@@ -120,9 +120,12 @@ extension Ventana {
             let destinoDicho = Datos.destino(Datos.leerRespuesta(salida))
             DispatchQueue.main.async {
                 guard let s = self else { return }
+                // What the person approved travels with the export: if the folder now syncs differently, nothing is written.
+                var autorizada = "-"
+                if case .sincronizado(let servicio) = destinoDicho { autorizada = servicio }
                 let seguir = {
                     DispatchQueue.global().async {
-                        let (_, fin) = Ventana.correr(datos, ["exportar", destino.path])
+                        let (_, fin) = Ventana.correr(datos, ["exportar", destino.path, autorizada])
                         let r = Datos.leerRespuesta(fin)
                         DispatchQueue.main.async {
                             s.trabajandoDatos = false

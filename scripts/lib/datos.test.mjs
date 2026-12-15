@@ -9,7 +9,7 @@ import { abrirVentana, enrolar } from "./sesiones-telefono.mjs";
 import { escribirSesiones } from "./sesiones-disco.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -23,6 +23,7 @@ import { openLedger, migrate } from "./ledger.mjs";
 import { MIGRACIONES_DEL_CODIGO } from "./guardia-esquema.mjs";
 import { listarPuntos, verificarPunto } from "./restauracion-disco.mjs";
 import { escribirZip, abrirZip, S_IFLNK } from "./datos-zip.mjs";
+import { leerRegular } from "./datos-hogar.mjs";
 import { carpetaSincronizada, excluida, perfilesAprendidos, FORMATO, LIBRO, MANIFIESTO } from "./datos-hogar.mjs";
 import { exportarDatos, nombreDelZip } from "./datos-exportar.mjs";
 import { importarDatos, inspeccionarOrigen, juzgarNombre } from "./datos-importar.mjs";
@@ -782,4 +783,84 @@ test("a folder that links out is not followed when it holds the saved zips", asy
   cerrar(v);
   await assert.rejects(importa({ origen: zip, raiz: v.raiz }), { codigo: "datos-enlace" });
   assert.deepEqual(readdirSync(fuera), [], "nothing was written through the link");
+});
+
+test("a journal that cannot be read moves and deletes nothing: both copies stay for the next recovery", async () => {
+  const o = hogar({ nombre: "origen" });
+  const zip = await exportar(o);
+  cerrar(o);
+  const v = hogar({ nombre: "vivo", filas: 1 });
+  poner(join(v.raiz, "data/solo-en-el-viejo.txt"), "viejo");
+  cerrar(v);
+  let llamadas = 0;
+  const renombrar = (a, b) => { if (a.endsWith("/config") || llamadas > 0) { llamadas++; throw new Error("disco lleno de mentira"); } renameSync(a, b); };
+  await assert.rejects(importa({ origen: zip, raiz: v.raiz, ganchos: { renombrar } }), { codigo: "datos-recuperacion-pendiente" });
+  const prep = join(v.raiz, readdirSync(v.raiz).find((f) => f.startsWith(".finco-importar-")));
+  writeFileSync(join(prep, "diario.json"), "{ esto no es un diario");
+  await assert.rejects(importa({ origen: zip, raiz: v.raiz }), { codigo: "datos-recuperacion-pendiente" });
+  assert.equal(readFileSync(join(prep, "anterior/data/solo-en-el-viejo.txt"), "utf8"), "viejo", "the old household was neither moved nor deleted");
+  assert.ok(existsSync(join(prep, "hogar")), "the staged household is still there");
+});
+
+test("the exporter's temporary is its own only once it was created: an existing name is left alone", () => {
+  const d = carpeta("temporal");
+  const ajeno = join(d, "ya-existe.zip");
+  writeFileSync(ajeno, "de otro");
+  let creado = false;
+  assert.throws(() => escribirZip(ajeno, [], { alCrear: () => { creado = true; } }), { code: "EEXIST" });
+  assert.equal(creado, false);
+  assert.equal(readFileSync(ajeno, "utf8"), "de otro");
+});
+
+test("an export is written only where the person approved: a destination that now classifies differently is not written", async () => {
+  const h = hogar({ nombre: "origen" });
+  const zip = join(carpeta("salida"), "x.zip");
+  await assert.rejects(exportarDatos({ raiz: h.raiz, destino: zip, ahora: AHORA, sincroniza: () => "Dropbox", autorizada: null }), { codigo: "datos-destino-cambio" });
+  await assert.rejects(exportarDatos({ raiz: h.raiz, destino: zip, ahora: AHORA, sincroniza: () => null, autorizada: "Dropbox" }), { codigo: "datos-destino-cambio" });
+  assert.equal(existsSync(zip), false);
+  const e = await exportarDatos({ raiz: h.raiz, destino: zip, ahora: AHORA, sincroniza: () => "Dropbox", autorizada: "Dropbox" });
+  cerrar(h);
+  assert.equal(e.sincronizada, "Dropbox");
+  assert.ok(existsSync(zip));
+});
+
+test("a destination folder that cannot be resolved is «could not check», never taken as it was written", () => {
+  assert.throws(() => carpetaSincronizada(join(carpeta("casa"), "no-existe", "x.zip")), { codigo: "datos-sin-comprobar" });
+});
+
+test("the object actually opened is judged: a linked zip, and a file reached through a linked folder, are refused", () => {
+  const d = carpeta("enlaces");
+  const real = join(d, "real.zip");
+  zipDe(real, { "data/a.txt": "a" });
+  symlinkSync(real, join(d, "enlace.zip"));
+  assert.throws(() => abrirZip(join(d, "enlace.zip")), { code: "ELOOP" });
+  const fuera = carpeta("fuera");
+  poner(join(fuera, "dentro.txt"), "secreto");
+  const base = realpathSync(carpeta("base"));
+  mkdirSync(join(base, "data"));
+  symlinkSync(fuera, join(base, "data/salida"));
+  assert.throws(() => leerRegular(join(base, "data/salida/dentro.txt"), 1024, base), { codigo: "datos-enlace" });
+  poner(join(base, "data/real.txt"), "ok");
+  assert.equal(leerRegular(join(base, "data/real.txt"), 1024, base).toString(), "ok");
+});
+
+test("the confirmation covers whether the source brought its own fingerprint list", async () => {
+  const o = hogar({ nombre: "origen" });
+  const zip = await exportar(o);
+  cerrar(o);
+  const con = carpeta("con-huellas");
+  const z = abrirZip(zip);
+  for (const e of z.entradas) poner(join(con, e.nombre), z.leer(e));
+  z.cerrar();
+  const sin = carpeta("sin-huellas");
+  cpSync(con, sin, { recursive: true });
+  rmSync(join(sin, MANIFIESTO));
+  // Same ledger date on both, so the only difference left is whether the fingerprint list was there.
+  const fecha = new Date(JSON.parse(readFileSync(join(con, MANIFIESTO), "utf8")).libro.fecha);
+  for (const d of [con, sin]) utimesSync(join(d, LIBRO), fecha, fecha);
+  const destino = carpeta("destino");
+  const a = inspeccionarOrigen({ origen: con, raiz: destino }), b = inspeccionarOrigen({ origen: sin, raiz: destino });
+  assert.equal(a.conHuellas, true);
+  assert.equal(b.conHuellas, false);
+  assert.notEqual(a.sello, b.sello);
 });

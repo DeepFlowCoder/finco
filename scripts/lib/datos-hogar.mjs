@@ -68,7 +68,13 @@ export const esLibro = (ruta) => canonica(ruta) === LIBRO;
  * does not block on a pipe (O_NONBLOCK), and the type and size are read from that descriptor, not from the name. A file
  * over `limite` bytes is refused before it is read.
  */
-export function leerRegular(ruta, limite = MAXIMO_ARCHIVO) {
+export function leerRegular(ruta, limite = MAXIMO_ARCHIVO, base = null) {
+  // With a `base` (already resolved), every folder between it and the file must be a real one: O_NOFOLLOW only covers the last name.
+  if (base) {
+    let real;
+    try { real = realpathSync(dirname(ruta)); } catch { throw falloDatos("datos-enlace", "Hay un enlace simbólico o una carpeta que falta en la ruta de un archivo. No se cambió nada."); }
+    if (real !== dirname(ruta) || !(real === base || real.startsWith(base + sep))) throw falloDatos("datos-enlace", "Hay un enlace simbólico en la ruta de un archivo: no lo sigo. No se cambió nada.");
+  }
   let fd;
   try { fd = openSync(ruta, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
   catch (e) {
@@ -207,7 +213,8 @@ function iCloudDeEscritorioYDocumentos() {
  */
 export function carpetaSincronizada(destino, { casa = homedir(), iCloudEscritorio = iCloudDeEscritorioYDocumentos } = {}) {
   let carpeta;
-  try { carpeta = realpathSync(dirname(destino)); } catch { carpeta = dirname(destino); }
+  try { carpeta = realpathSync(dirname(destino)); }
+  catch { throw falloDatos("datos-sin-comprobar", "No pude comprobar dónde se guardaría el .zip. No lo guardo."); }
   let hogar = casa;
   try { hogar = realpathSync(casa); } catch { /* sin resolver */ }
   const bajo = (base) => carpeta === base || carpeta.startsWith(`${base}/`);

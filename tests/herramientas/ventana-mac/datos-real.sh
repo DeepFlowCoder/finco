@@ -10,6 +10,7 @@
 E="${FC_ESTADO_VERSION:?}"
 A="$E/arbol"
 vivo=1; lsof -nP -tiTCP:"${PUERTO_FALSO:?}" -sTCP:LISTEN >/dev/null 2>&1 && vivo=0
+[ "$1" = exportar ] && echo "exportar ${3:-?}" >>"$E/argumentos.log"
 echo "sub=$1 servidor-escuchando=$([ $vivo = 0 ] && echo si || echo no)" >>"$E/datos.log"
 if [ "$1" = aviso-destino ] && [ -f "$E/aviso-falla" ]; then echo '{"ok":false,"codigo":"datos-fallo","texto":"No se pudo completar."}'; exit 1; fi
 if [ "$1" != aviso-destino ]; then

@@ -135,6 +135,8 @@ function abrirCarpeta(ruta) {
   const base = realpathSync.native(ruta);
   exigirCarpetasReales(base);
   const archivos = new Map();
+  const vistos = new Set();
+  const leer = (p, limite) => leerRegular(p, limite, base);
   for (const n of CARPETAS_DEL_HOGAR.filter((c) => existsSync(join(base, c)))) {
     let lista;
     try { lista = inventario(join(base, n), (s) => s.mode & 0o777, (rel) => excluida(`${n}/${rel}`)); }
@@ -145,18 +147,22 @@ function abrirCarpeta(ruta) {
     for (const [r, modo] of lista) {
       const rr = `${n}/${r}`.split(sep).join("/");
       const p = join(base, rr);
-      archivos.set(esLibro(rr) ? LIBRO : rr, { bytes: statSync(p).size, modo, leer: () => leerRegular(p) });
+      // Two names that are one file on this Mac (a case-sensitive source can hold both) would overwrite each other.
+      const clave = canonica(rr);
+      if (vistos.has(clave)) throw falloDatos("datos-nombre-repetido", "La carpeta repite un nombre de archivo (en esta Mac son el mismo). No se importó nada.");
+      vistos.add(clave);
+      archivos.set(esLibro(rr) ? LIBRO : rr, { bytes: statSync(p).size, modo, leer: () => leer(p) });
     }
   }
   let manifiesto = null;
-  if (existsSync(join(base, MANIFIESTO))) manifiesto = leerManifiesto(leerRegular(join(base, MANIFIESTO), LIMITE_MANIFIESTO));
+  if (existsSync(join(base, MANIFIESTO))) manifiesto = leerManifiesto(leer(join(base, MANIFIESTO), LIMITE_MANIFIESTO));
   if (existsSync(join(base, "perfiles.json")) && manifiesto?.archivos.some((a) => a.ruta === "perfiles.json")) {
     const p = join(base, "perfiles.json");
-    archivos.set("perfiles.json", { bytes: statSync(p).size, modo: 0o644, leer: () => leerRegular(p) });
+    archivos.set("perfiles.json", { bytes: statSync(p).size, modo: 0o644, leer: () => leer(p) });
   }
   // A finco folder that was in use may hold rows still in the ledger's write-ahead log: they belong to the ledger.
   const lateral = join(base, `${LIBRO}-wal`);
-  const wal = existsSync(lateral) && archivos.has(LIBRO) ? leerRegular(lateral) : null;
+  const wal = existsSync(lateral) && archivos.has(LIBRO) ? leer(lateral) : null;
   return { tipo: manifiesto ? "carpeta-exportada" : "carpeta-finco", manifiesto, archivos, wal, cerrar: () => {}, ruta: base, base };
 }
 
@@ -183,9 +189,11 @@ function cotejarHuellas(fuente) {
   if (!m) return;
   const listados = new Map(m.archivos.map((a) => [canonica(a.ruta), a]));
   if (listados.size !== m.archivos.length) throw distinto();
-  for (const ruta of fuente.archivos.keys()) if (!listados.has(canonica(ruta))) throw distinto();
+  // One index of the source's canonical names serves both directions of the comparison.
+  const indice = new Map([...fuente.archivos.keys()].map((r) => [canonica(r), r]));
+  for (const clave of indice.keys()) if (!listados.has(clave)) throw distinto();
   for (const [clave, a] of listados) {
-    const ruta = [...fuente.archivos.keys()].find((r) => canonica(r) === clave);
+    const ruta = indice.get(clave);
     if (!ruta && excluida(canonica(a.ruta))) continue;
     if (!ruta || fuente.archivos.get(ruta).bytes !== a.bytes || huellas.get(ruta) !== a.sha256) throw distinto();
   }
@@ -252,7 +260,7 @@ export function hogarEnUso(raiz) {
 /** A digest of what was judged: every file's path, size and sha256, the ledger's log, and whether data already exists. */
 function sellar(fuente, enUso, resumen) {
   const h = createHash("sha256");
-  h.update(`vista\0${resumen.version}\0${resumen.fecha}\0${resumen.archivos}\0${resumen.bytes}\0${resumen.libro?.numero}\0${resumen.libro?.pendientes}\0`);
+  h.update(`vista\0${resumen.version}\0${resumen.fecha}\0${resumen.archivos}\0${resumen.bytes}\0${resumen.libro?.numero}\0${resumen.libro?.pendientes}\0${resumen.conHuellas}\0`);
   for (const [ruta, f] of [...fuente.archivos].sort(([a], [b]) => (a < b ? -1 : 1))) h.update(`${ruta}\0${f.bytes}\0${fuente.huellas.get(ruta)}\0`);
   h.update(`wal\0${fuente.wal ? huellaDeArchivo(fuente.wal) : "-"}\0uso\0${enUso.libro}\0${enUso.archivos}\0${enUso.bytes}`);
   return h.digest("hex");
@@ -320,10 +328,19 @@ function loQueFalta(fuente, hogar) {
  */
 const MARCA_PROPIA = "propietario-finco.json";
 
+/** The journal is written whole (temp + rename), so a present one that does not parse is not ours: nothing is moved or deleted on its word. */
+function leerDiario(prep) {
+  const ruta = join(prep, "diario.json");
+  if (!existsSync(ruta)) return [];
+  let d;
+  try { d = JSON.parse(readFileSync(ruta, "utf8")); } catch { d = null; }
+  if (!Array.isArray(d?.existian) || !d.existian.every((n) => CARPETAS_DEL_HOGAR.includes(n))) throw falloDatos("datos-diario-invalido", "El diario de una importación anterior no se puede leer.");
+  return d.existian;
+}
+
 function devolver(raiz, prep, renombrar = renameSync) {
   const hogar = join(prep, "hogar"), viejo = join(prep, "anterior");
-  let existian = [];
-  try { existian = JSON.parse(readFileSync(join(prep, "diario.json"), "utf8")).existian ?? []; } catch { /* no journal: nothing was moved yet */ }
+  const existian = leerDiario(prep);
   for (const n of [...CARPETAS_DEL_HOGAR].reverse()) {
     if (!existsSync(join(viejo, n))) {
       // The home had no such folder and the swap installed the new one: it goes back to the staging folder.
@@ -475,7 +492,8 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     writeFileSync(join(hogar, REGISTRO_DE_IMPORTACION), `${JSON.stringify(registro, null, 2)}\n`, { mode: 0o600 });
 
     // 5 · swap: the journal goes first, and what existed is kept in `anterior` until the new is verified in place
-    writeFileSync(join(prep, "diario.json"), `${JSON.stringify({ carpetas: CARPETAS_DEL_HOGAR, existian: CARPETAS_DEL_HOGAR.filter((n) => existsSync(join(raiz, n))) })}\n`, { mode: 0o600 });
+    writeFileSync(join(prep, "diario.tmp"), `${JSON.stringify({ carpetas: CARPETAS_DEL_HOGAR, existian: CARPETAS_DEL_HOGAR.filter((n) => existsSync(join(raiz, n))) })}\n`, { mode: 0o600 });
+    renameSync(join(prep, "diario.tmp"), join(prep, "diario.json"));
     try {
       for (const n of CARPETAS_DEL_HOGAR) {
         if (existsSync(join(raiz, n))) renombrar(join(raiz, n), join(viejo, n));

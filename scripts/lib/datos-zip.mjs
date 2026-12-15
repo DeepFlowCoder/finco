@@ -4,7 +4,7 @@
 // 4 GiB, or 65 535 entries, is refused instead of written in a form other tools may misread).
 // It judges nothing about WHAT is inside: names are parsed and handed back untouched, and
 // `datos-importar.mjs` decides what is acceptable.
-import { closeSync, fstatSync, openSync, readSync, writeSync } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readSync, writeSync } from "node:fs";
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 
 export const LIMITE_ZIP = 0xFFFFFFFF;
@@ -44,9 +44,10 @@ const cabecera = (tam) => Buffer.alloc(tam);
  * `/` is a folder. Returns the entries as they were written, with their offsets and crc, so a caller can
  * compare them with what it reads back.
  */
-export function escribirZip(destino, entradas) {
+export function escribirZip(destino, entradas, { alCrear = () => {} } = {}) {
   if (entradas.length > MAXIMO_ENTRADAS) throw falloZip("zip-demasiados", "Son demasiados archivos para un .zip.");
   const fd = openSync(destino, "wx", 0o600);
+  alCrear();
   const escritas = [];
   let posicion = 0;
   const poner = (b) => { let n = 0; while (n < b.length) n += writeSync(fd, b, n, b.length - n); posicion += b.length; };
@@ -56,6 +57,7 @@ export function escribirZip(destino, entradas) {
       const esDir = e.nombre.endsWith("/");
       // `bytes` may be a function: the file is read when its turn comes, so the whole household is never held at once.
       const bytes = esDir ? Buffer.alloc(0) : typeof e.bytes === "function" ? e.bytes() : e.bytes;
+      if (bytes.length > MAXIMO_ARCHIVO) throw falloZip("zip-grande", "Los datos son demasiado grandes para un .zip (más de 4 GB).");
       const comprimido = esDir ? bytes : deflateRawSync(bytes);
       // Stored when deflate does not help (PDFs, already compressed files): the reader gets the same bytes either way.
       const metodo = !esDir && comprimido.length < bytes.length ? 8 : 0;
@@ -110,9 +112,12 @@ function leerEn(fd, offset, largo) {
  * entry and checks its size and crc, so a damaged entry never reaches the caller as bytes.
  */
 export function abrirZip(ruta) {
-  const fd = openSync(ruta, "r");
+  // The type is read from the descriptor that is actually read, and a link or a pipe is never opened.
+  const fd = openSync(ruta, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
-    const tam = fstatSync(fd).size;
+    const st = fstatSync(fd);
+    if (!st.isFile()) throw falloZip("zip-invalido", "El archivo no es un .zip.");
+    const tam = st.size;
     if (tam < 22) throw falloZip("zip-invalido", "El archivo no es un .zip.");
     const cola = leerEn(fd, Math.max(0, tam - 22 - 0xFFFF), Math.min(tam, 22 + 0xFFFF));
     let fin = -1;

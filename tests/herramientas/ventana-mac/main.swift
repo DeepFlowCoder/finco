@@ -35,7 +35,7 @@ let v = Ventana(servidor: URL(fileURLWithPath: args[2]), apagar: URL(fileURLWith
                 plazoEntrada: 25, nombreMarco: nombreMarco, mostrar: false)
 /// Las respuestas que la persona daría a los diálogos de versión, en orden; cada pregunta se anota.
 var respuestas: [Bool] = []
-v.preguntar = { titulo, _, _, responder in anotar("preguntas", titulo); responder(respuestas.isEmpty ? false : respuestas.removeFirst()) }
+v.preguntar = { titulo, cuerpo, _, responder in anotar("preguntas", titulo); anotar("cuerpos", cuerpo); responder(respuestas.isEmpty ? false : respuestas.removeFirst()) }
 v.abrirExterno = { anotar("externos", $0.absoluteString) }
 v.elegirDestino = { nombre in anotar("pidioGuardar", nombre); return carpeta.appendingPathComponent("guardado.pdf") }
 v.elegirOrigen = { anotar("pidioOrigen", "si"); return carpeta.appendingPathComponent("origen.zip") }
@@ -330,11 +330,13 @@ Task { @MainActor in
             if hay("falla") { return estado.appendingPathComponent("no-existe/\(nombre)") }
             return (hay("nube") ? nube : estado.appendingPathComponent("salida")).appendingPathComponent(nombre)
         }
-        v.elegirOrigen = { anotar("pidioOrigen", "si"); return estado.appendingPathComponent(hay("ilegible") ? "origen-malo.zip" : "origen.zip") }
+        v.elegirOrigen = { anotar("pidioOrigen", "si"); return estado.appendingPathComponent(hay("ilegible") ? "origen-malo.zip" : hay("carpeta") ? "origen-carpeta" : "origen.zip") }
         func clic(_ id: String) async { _ = await js("document.getElementById('\(id)').click()"); try? await Task.sleep(nanoseconds: 1_500_000_000) }
         func corridas() -> [String] { ((try? String(contentsOf: estado.appendingPathComponent("datos.log"), encoding: .utf8)) ?? "").split(separator: "\n").map(String.init) }
         func preguntas() -> [String] { (registro["preguntas"] as? [String]) ?? [] }
         func avisos() -> [String] { (registro["avisos"] as? [String]) ?? [] }
+        func cuerpos() -> [String] { (registro["cuerpos"] as? [String]) ?? [] }
+        func argumentos() -> [String] { ((try? String(contentsOf: estado.appendingPathComponent("argumentos.log"), encoding: .utf8)) ?? "").split(separator: "\n").map(String.init) }
         func enRegistro() async -> Bool { await esperar(40) { !v.cambiandoVersion && !v.trabajandoDatos && v.inicio != nil && v.web.url?.path == "/registro" && !v.web.isLoading } }
         func sinTrabajo() async -> Bool { await esperar(40) { !v.trabajandoDatos } }
         registro["cargo"] = await cargada("Inicio")
@@ -355,6 +357,7 @@ Task { @MainActor in
         _ = await sinTrabajo()
         registro["exportoLimpio"] = corridas().filter { $0.hasPrefix("sub=aviso") || $0.hasPrefix("sub=exportar") } == ["sub=aviso-destino servidor-escuchando=si", "sub=exportar servidor-escuchando=si"] && preguntas().isEmpty
         registro["avisoExporto"] = avisos().last ?? ""
+        registro["autorizadaLibre"] = argumentos().last ?? ""
         // A syncing folder: with «no» nothing is written; with «sí» it is exported.
         bandera("nube", true)
         let antesN = corridas().count
@@ -364,6 +367,8 @@ Task { @MainActor in
         respuestas = [true]; await clic("exp")
         _ = await sinTrabajo()
         registro["nubeSiExporta"] = corridas().last == "sub=exportar servidor-escuchando=si"
+        // What the person approved travels with the export: the service for a syncing folder, `-` for a free one.
+        registro["autorizadaNube"] = argumentos().last ?? ""
         bandera("nube", false)
         // If the warning cannot be checked, the clear zip is NOT saved: no `exportar` runs, and the person is told.
         bandera("aviso-falla", true)
@@ -383,6 +388,8 @@ Task { @MainActor in
         registro["importoLimpio"] = await enRegistro()
         registro["corridasImportar"] = Array(corridas().dropFirst(antesI))
         registro["preguntasImportar"] = Array(preguntas().dropFirst(antesP))
+        // The preview the person confirmed: what it said (count, version, whether the source's own fingerprints were checked).
+        registro["cuerpoVistaPrevia"] = cuerpos().dropFirst(antesP).first ?? ""
         registro["avisoImporto"] = avisos().last ?? ""
         // With data already in use: the second «no» imports nothing.
         bandera("en-uso", true)
@@ -397,6 +404,14 @@ Task { @MainActor in
         registro["corridasSegundoSi"] = Array(corridas().dropFirst(antesE))
         registro["avisoSegundoSi"] = avisos().last ?? ""
         bandera("en-uso", false)
+        // A folder with its fingerprint list is the other kind of source: same preview, same single «sí».
+        bandera("carpeta", true)
+        let antesC = corridas().count, antesCP = preguntas().count
+        respuestas = [true]; await clic("imp")
+        registro["importoCarpeta"] = await enRegistro()
+        registro["corridasCarpeta"] = Array(corridas().dropFirst(antesC))
+        registro["cuerpoCarpeta"] = cuerpos().dropFirst(antesCP).first ?? ""
+        bandera("carpeta", false)
         // A source that does not pass the judgement is said and shuts nothing down.
         bandera("ilegible", true)
         let antesL = corridas().count

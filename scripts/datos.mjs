@@ -11,11 +11,12 @@ import { exportarDatos } from "./lib/datos-exportar.mjs";
 import { importarDatos, inspeccionarOrigen } from "./lib/datos-importar.mjs";
 
 const BANDERAS = new Set([]);
-const USO = "uso: node scripts/datos.mjs aviso-destino <zip> | exportar <zip> | inspeccionar <origen> | importar <origen> <sello>";
+const USO = "uso: node scripts/datos.mjs aviso-destino <zip> | exportar <zip> <servicio|-> | inspeccionar <origen> | importar <origen> <sello>";
 const args = parseArgsCLI("datos", process.argv.slice(2), new Set(), BANDERAS);
 const [sub, ruta, ...extra] = args._;
-// `importar` carries the sello that `inspeccionar` printed: it imports only what the person was shown.
-if (extra.length !== (sub === "importar" ? 1 : 0) || !["aviso-destino", "exportar", "inspeccionar", "importar"].includes(sub) || !ruta || !isAbsolute(ruta)) {
+// `importar` carries the sello that `inspeccionar` printed: it imports only what the person was shown. `exportar` carries
+// the cloud service the person approved for the destination (`-` for none) and writes nothing if it now differs.
+if (extra.length !== (sub === "importar" || sub === "exportar" ? 1 : 0) || !["aviso-destino", "exportar", "inspeccionar", "importar"].includes(sub) || !ruta || !isAbsolute(ruta)) {
   console.error(USO);
   process.exit(2);
 }
@@ -23,7 +24,7 @@ const raiz = fileURLToPath(new URL("../", import.meta.url));
 const decir = (o) => console.log(JSON.stringify(o));
 try {
   if (sub === "aviso-destino") decir({ ok: true, sincronizada: carpetaSincronizada(ruta) });
-  else if (sub === "exportar") { const r = await exportarDatos({ raiz, destino: ruta }); decir({ ...r, destino: undefined }); }
+  else if (sub === "exportar") { const r = await exportarDatos({ raiz, destino: ruta, autorizada: extra[0] === "-" ? null : extra[0] }); decir({ ...r, destino: undefined }); }
   else if (sub === "inspeccionar") decir({ ok: true, resumen: inspeccionarOrigen({ origen: ruta, raiz }) });
   else decir(await importarDatos({ origen: ruta, raiz, sello: extra[0] }));
 } catch (e) {

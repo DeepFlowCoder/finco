@@ -5,7 +5,7 @@
 // ends by READING THE ZIP BACK and comparing it with the household it came from.
 import { backup } from "node:sqlite";
 import { randomUUID } from "node:crypto";
-import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from "node:fs";
+import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { inventario, tomarHogar } from "./carpeta-de-uso.mjs";
@@ -19,6 +19,7 @@ import {
 /** The name the save panel proposes: `finco-datos-YYYY-MM-DD.zip`, with the local calendar day. */
 export const nombreDelZip = (hoy) => `finco-datos-${hoy}.zip`;
 
+const MENSAJE_GRANDE = "Tus datos son demasiado grandes para exportarlos con seguridad en un .zip.";
 const MENSAJE_ESCRITURA = "Otro proceso está escribiendo tus datos: espera a que termine y repite.";
 
 /** The .zip cannot land inside what is exported: it would read itself. */
@@ -39,9 +40,15 @@ async function libroParaExportar(raiz, descarte) {
   if (!existsSync(origen)) return null;
   // The ledger itself, and its write-ahead sidecars, must be plain files: sqlite would follow a link.
   for (const lado of ["", "-wal", "-shm"]) if (existsSync(origen + lado)) exigirRegular(origen + lado);
+  const antes = lstatSync(origen);
+  if (antes.size > MAXIMO_ARCHIVO) throw falloDatos("datos-demasiado-grande", MENSAJE_GRANDE);
   const copia = join(descarte, "ledger.sqlite");
   const db = abrirLedgerLectura(origen);
   try { await backup(db, copia); } finally { db.close(); }
+  // sqlite opens by name: the file it opened must be the one that was checked (same device and inode, still a plain file).
+  const despues = lstatSync(origen);
+  if (!despues.isFile() || despues.ino !== antes.ino || despues.dev !== antes.dev) throw CAMBIO();
+  if (statSync(copia).size > MAXIMO_ARCHIVO) throw falloDatos("datos-demasiado-grande", MENSAJE_GRANDE);
   const c = abrirCopiaDeLibro(copia);
   try {
     // The backup inherits the live ledger's WAL mode; the copy travels self-sufficient.
@@ -51,12 +58,12 @@ async function libroParaExportar(raiz, descarte) {
   } finally { c.close(); }
 }
 
-const CAMBIO = () => falloDatos("datos-cambio-en-curso", "Un archivo cambió mientras se exportaba: repite el export.");
+function CAMBIO() { return falloDatos("datos-cambio-en-curso", "Un archivo cambió mientras se exportaba: repite el export."); }
 
 /** Reads a household file and checks that it did not change while being read. */
-function leerEstable(p) {
+function leerEstable(p, raiz) {
   const antes = lstatSync(p);
-  const bytes = leerRegular(p);
+  const bytes = leerRegular(p, MAXIMO_ARCHIVO, raiz);
   const despues = lstatSync(p);
   if (antes.size !== despues.size || antes.mtimeMs !== despues.mtimeMs || bytes.length !== antes.size) throw CAMBIO();
   return { bytes, st: antes };
@@ -67,11 +74,14 @@ function leerEstable(p) {
  * `{archivos, bytes, destino, igualesAlLibro, sincronizada, texto}`. It prints nothing and names no file.
  * `ahora` and `antesDeRelear` exist for tests. `yaBloqueado` is set by whoever already holds the household locks
  * (the import, which saves this .zip and replaces under ONE exclusion); `sinReemplazar` refuses to overwrite a .zip.
+ * `autorizada` is the cloud service (or `null`) the person approved for the destination: if it now classifies differently
+ * the .zip is not written.
  */
-export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDeRelear = () => {}, sincroniza = carpetaSincronizada, yaBloqueado = false, sinReemplazar = false }) {
+export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDeRelear = () => {}, sincroniza = carpetaSincronizada, yaBloqueado = false, sinReemplazar = false, autorizada }) {
   raiz = realpathSync(raiz);
   const final = exigirDestinoFuera(raiz, destino);
   const sincronizada = sincroniza(final);
+  if (autorizada !== undefined && sincronizada !== autorizada) throw falloDatos("datos-destino-cambio", "Esa carpeta ya no es la que aprobaste (ahora se sincroniza distinto). No guardo el .zip.");
   let candado = null, desarmar = () => {};
   const descarte = mkdtempSync(join(tmpdir(), "finco-exportar-"));
   const temporal = join(dirname(final), `.${final.slice(dirname(final).length + 1)}.finco-${process.pid}-${randomUUID().slice(0, 8)}`);
@@ -88,12 +98,13 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
     lista.delete(LIBRO);
     // Same bounds and same names as the importer applies, checked BEFORE any file is read: finco never writes a zip it would refuse.
     exigirNombresDeVuelta([...lista.keys(), ...(libro ? [LIBRO] : [])]);
+    const tamPerfiles = existsSync(join(raiz, "perfiles.json")) ? lstatSync(join(raiz, "perfiles.json")).size : 0;
     let total = libro ? statSync(libro.ruta).size : 0;
-    for (const v of lista.values()) {
+    for (const v of [...lista.values(), tamPerfiles]) {
       total += v;
-      if (v > MAXIMO_ARCHIVO || total > MAXIMO_TOTAL) throw falloDatos("datos-demasiado-grande", "Tus datos son demasiado grandes para exportarlos con seguridad en un .zip.");
+      if (v > MAXIMO_ARCHIVO) throw falloDatos("datos-demasiado-grande", MENSAJE_GRANDE);
     }
-    if (libro && total > MAXIMO_TOTAL) throw falloDatos("datos-demasiado-grande", "Tus datos son demasiado grandes para exportarlos con seguridad en un .zip.");
+    if (total > MAXIMO_TOTAL) throw falloDatos("datos-demasiado-grande", MENSAJE_GRANDE);
     // First pass: each file's digest, without keeping it. The second pass reads it again when writing and checks it.
     const archivos = [];
     const lecturas = new Map();
@@ -103,12 +114,12 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
     };
     for (const ruta of [...lista.keys(), ...(libro ? [LIBRO] : [])].sort()) {
       if (ruta === LIBRO) {
-        const bytes = readFileSync(libro.ruta);
-        poner(ruta, huellaDeArchivo(bytes), bytes.length, () => readFileSync(libro.ruta), 0o600, ahora.getTime());
+        const bytes = leerRegular(libro.ruta);
+        poner(ruta, huellaDeArchivo(bytes), bytes.length, () => leerRegular(libro.ruta), 0o600, ahora.getTime());
         continue;
       }
-      const { bytes, st } = leerEstable(join(raiz, ruta));
-      poner(ruta, huellaDeArchivo(bytes), bytes.length, () => leerEstable(join(raiz, ruta)).bytes, st.mode & 0o777, st.mtimeMs);
+      const { bytes, st } = leerEstable(join(raiz, ruta), raiz);
+      poner(ruta, huellaDeArchivo(bytes), bytes.length, () => leerEstable(join(raiz, ruta), raiz).bytes, st.mode & 0o777, st.mtimeMs);
     }
     const perfiles = perfilesAprendidos(raiz);
     if (perfiles) poner("perfiles.json", huellaDeArchivo(perfiles), perfiles.length, () => perfiles, 0o644, ahora.getTime());
@@ -129,8 +140,8 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
       const leer = () => { const b = l.leer(); if (huellaDeArchivo(b) !== a.sha256) throw CAMBIO(); return b; };
       return { nombre: a.ruta, bytes: leer, modo: l.modo, mtimeMs: l.mtimeMs };
     });
-    creado = true;
-    escribirZip(temporal, [{ nombre: MANIFIESTO, bytes: textoManifiesto, modo: 0o644, mtimeMs: ahora.getTime() }, ...entradas]);
+    // Cleanup removes the temporary only once this process created it: an exclusive open that fails owns nothing.
+    escribirZip(temporal, [{ nombre: MANIFIESTO, bytes: textoManifiesto, modo: 0o644, mtimeMs: ahora.getTime() }, ...entradas], { alCrear: () => { creado = true; } });
 
     antesDeRelear();
     const releido = relerExportado({ zip: temporal, raiz, libro, manifiesto, textoManifiesto });
@@ -171,7 +182,7 @@ function relerExportado({ zip, raiz, libro, manifiesto, textoManifiesto }) {
     const enZip = new Map(esperados.filter((a) => a.ruta !== LIBRO && a.ruta !== "perfiles.json").map((a) => [a.ruta, a]));
     if (vivos.size !== enZip.size) throw CAMBIO();
     for (const [ruta, a] of enZip) {
-      if (!vivos.has(ruta) || huellaDeArchivo(leerRegular(join(raiz, ruta))) !== a.sha256) throw CAMBIO();
+      if (!vivos.has(ruta) || huellaDeArchivo(leerRegular(join(raiz, ruta), MAXIMO_ARCHIVO, raiz)) !== a.sha256) throw CAMBIO();
     }
     const perfiles = perfilesAprendidos(raiz);
     const trae = esperados.find((a) => a.ruta === "perfiles.json");

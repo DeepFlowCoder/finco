@@ -65,6 +65,14 @@ else if (orden === "arbol") {
   await exportar.exportarDatos({ raiz: origen, destino: join(estado, "origen.zip") });
   const zip = readFileSync(join(estado, "origen.zip"));
   writeFileSync(join(estado, "origen-malo.zip"), zip.subarray(0, zip.length - 40));
+  // The same household as a plain folder with its fingerprint list: the second kind of source a person can pick.
+  const { abrirZip } = await import(pathToFileURL(join(arbol, "scripts/lib/datos-zip.mjs")).href);
+  const z = abrirZip(join(estado, "origen.zip"));
+  for (const e of z.entradas) {
+    mkdirSync(dirname(join(estado, "origen-carpeta", e.nombre)), { recursive: true });
+    writeFileSync(join(estado, "origen-carpeta", e.nombre), z.leer(e));
+  }
+  z.cerrar();
   rmSync(origen, { recursive: true, force: true });
   mkdirSync(join(estado, "salida"), { recursive: true });
   mkdirSync(join(estado, "casa/Library/Mobile Documents/com~apple~CloudDocs"), { recursive: true });
