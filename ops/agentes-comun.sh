@@ -31,8 +31,22 @@ is_finco_node() {
 
 run_agent() {
   agent="$1"; shift
-  finco_node=""
-  case "$(command -v node 2>/dev/null || true)" in */Contents/Resources/bin/node) is_finco_node "$(command -v node)" && finco_node="$(command -v node)" ;; esac
+  case "${1:-}" in
+    instalar|cambiar|estado|quitar|plist) ;;
+    *) echo "uso: sh ops/$(basename "$0") instalar [días] | cambiar [días] | estado | quitar" >&2; return 2 ;;
+  esac
+  finco_node=""; plain_node=""
+  # Every node on the PATH is looked at, none of them run: the first one that is finco's package wins, the first ordinary one is
+  # kept for the commands that may use it, and a bundle that is not finco's is skipped.
+  rest="$PATH:"
+  while [ -n "$rest" ] && [ -z "$finco_node" ]; do
+    dir="${rest%%:*}"; rest="${rest#*:}"
+    [ -n "$dir" ] && [ -x "$dir/node" ] || continue
+    case "$dir/node" in
+      */Contents/Resources/bin/node) is_finco_node "$dir/node" && finco_node="$dir/node" ;;
+      *) [ -n "$plain_node" ] || plain_node="$dir/node" ;;
+    esac
+  done
   if [ -z "$finco_node" ]; then
     folders="${FINCO_APLICACIONES:-${HOME:-/nonexistent}/Applications:/Applications}"
     rest="$folders:"
@@ -43,13 +57,10 @@ run_agent() {
   fi
   # The package's folder first on the PATH: the job gets the statement readers that live beside its node.
   case "$finco_node" in */Contents/Resources/bin/node) PATH="${finco_node%/*}:$PATH"; export PATH ;; esac
-  # No finco package found: only the commands that change nothing of finco's own runtime may use another node; an install or a
-  # switch needs the package's. A node of a package that was rejected above is never picked again.
+  # No finco package found: an install or a switch needs the package's node; the other commands may use an ordinary one.
   if [ -z "$finco_node" ]; then
     case "$1" in
-      estado|quitar|plist)
-        finco_node="$(command -v node 2>/dev/null || true)"
-        case "$finco_node" in */Contents/Resources/bin/node) finco_node="" ;; esac ;;
+      estado|quitar|plist) finco_node="$plain_node" ;;
       *) echo "instalar y cambiar necesitan el node de finco.app: instálala en Aplicaciones, o pon la carpeta Contents/Resources/bin de finco.app al inicio del PATH" >&2; return 1 ;;
     esac
   fi

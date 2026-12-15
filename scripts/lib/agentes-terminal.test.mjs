@@ -211,6 +211,19 @@ test("from a clean terminal the wrappers use the node of the installed finco app
     assert.match(run(rejectedOnly, "estado").stderr, /no encuentro node/);
     assert.equal(existsSync(ran), false);
 
+    // The search goes past a rejected bundle: a finco package or an ordinary node further on the PATH is still found.
+    const plainDir = join(e.t, "node-corriente");
+    mkdirSync(plainDir);
+    symlinkSync(process.execPath, join(plainDir, "node"));
+    const behindRejected = { ...clean, PATH: `${foreignBin}:${plainDir}:${tools}`, FINCO_APLICACIONES: join(e.t, "vacia") };
+    assert.match(run(behindRejected, "estado").stdout, /plantilla/, "an ordinary node behind the rejected bundle serves `estado`");
+    assert.match(run(behindRejected, "instalar", "4").stderr, /necesitan el node de finco\.app/, "but never an install");
+    assert.equal(existsSync(ran), false);
+    // An unknown subcommand is a usage error (2) whether or not a package exists.
+    const unknown = run(rejectedOnly, "correr");
+    assert.equal(unknown.status, 2);
+    assert.match(unknown.stderr, /^uso: sh ops\/avisos\.sh/);
+
     // A fragment of a plist (a dict outside a plist) is not finco's identity either.
     writeFileSync(join(apps, "finco.app", "Contents", "Info.plist"), '<dict><key>CFBundleIdentifier</key><string>local.finco.instalable</string></dict>');
     assert.match(run({ ...clean, PATH: tools }, "instalar", "4").stderr, /necesitan el node de finco\.app/);
@@ -239,14 +252,15 @@ test("quitar says only what it observed: an agent already off with no file has n
   try {
     const r = off.sh(off.uso, "avisos.sh", "quitar");
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /ya está apagado y no tiene archivo guardado/);
+    assert.match(r.stdout, /ya está apagado y no encontré un archivo guardado en la ruta que consulté/);
     assert.doesNotMatch(r.stdout, /deja de correr solo|¿Seguir/);
   } finally { off.cleanup(); }
   const sick = sandbox({ sick: true });
   try {
     const r = sick.sh(sick.uso, "cfo.sh", "quitar");
     assert.equal(r.status, 1);
-    assert.doesNotMatch(r.stdout, /¿Seguir/);
+    // Without a terminal the question itself is never printed, so the header and the description that come before it are the observer.
+    assert.equal(r.stdout, "", "nothing is described before the refusal");
     assert.match(r.stderr, /no dijo en qué estado/);
   } finally { sick.cleanup(); }
 });
