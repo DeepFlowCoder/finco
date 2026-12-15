@@ -171,6 +171,7 @@ async function readOne(id, d, state = readState(fileOf(AGENTS[id], d))) {
   const savedFolder = real(plist.carpeta);
   const estado = launchd.estado === "desconocido" ? "desconocido" : launchd.estado === "cargado" ? "encendido" : "apagado";
   const both = estado === "encendido" && Boolean(active) && Boolean(savedFolder);
+  const divergen = both && real(active) !== savedFolder;
   return {
     id, estado,
     // «resto»: a plist file nobody loaded. It is inert, and the install guard still refuses to write over it.
@@ -180,14 +181,18 @@ async function readOne(id, d, state = readState(fileOf(AGENTS[id], d))) {
     // Launchd runs the job from one folder while the plist saved for it names another: which one is true is for the person
     // to look at, so both are shown and the switch is refused (turning off still works, it removes both).
     carpetaArchivo: estado === "encendido" && active && savedFolder ? savedFolder : null,
-    divergen: both && real(active) !== savedFolder,
+    divergen,
     // Loaded, but the folder launchd runs it from or the one the saved plist names could not be read: «they match» was never
     // observed, so the switch is refused just as it is when they differ.
     sinIdentificar: estado === "encendido" && !both,
-    // Loaded but the folder cannot be read is NOT «ours»: the app offers the change and says it could not read it.
+    // Loaded from a folder other than this one (or one that cannot be read): the switch is offered only when `puedeCambiar`.
     deOtraCarpeta: estado === "encendido" && installedFolder !== mine,
     carpetaIlegible: estado !== "desconocido" && (estado === "encendido" || plist.exists) && !installedFolder,
-    dias: id === "avisos" ? plist.dias : null,
+    // The days live in the saved plist: they describe the running job only when launchd and that file name the same folder.
+    dias: id === "avisos" && (estado !== "encendido" || (both && !divergen)) ? plist.dias : null,
+    // A switch is possible only from a loaded job that runs from another folder and is the saved one: the screen and the
+    // terminal offer it from this very read, so an action that can no longer work is never offered.
+    puedeCambiar: estado === "encendido" && both && !divergen && installedFolder !== mine,
   };
 }
 
@@ -216,9 +221,10 @@ async function inspect(id, accion, d, { dias } = {}) {
   // of the folder it would run from. Never the template of some other copy.
   const bytes = turningOff ? (x.resto ? null : installed.bytes) : readBytes(join(folder, "ops", a.template));
   const text = bytes === null ? null : bytes.toString("utf8");
-  const schedule = scheduleOfPlist(text);
+  // The schedule of a file launchd is not known to be running is the file's, not the job's: stated only when they match.
+  const schedule = turningOff && x.estado === "encendido" && (x.divergen || x.sinIdentificar) ? scheduleOfPlist(null) : scheduleOfPlist(text);
   const token = createHash("sha256")
-    .update(JSON.stringify([id, accion, x.estado, x.resto, x.carpeta, x.carpetaArchivo, x.divergen, x.sinIdentificar, x.dias, requested, d.node, folder,
+    .update(JSON.stringify([id, accion, x.estado, x.resto, x.carpeta, x.carpetaArchivo, x.divergen, x.sinIdentificar, x.puedeCambiar, x.dias, requested, d.node, folder,
       text === null ? null : sha(bytes), installed.estado, installed.bytes ? sha(installed.bytes) : null]))
     .digest("hex").slice(0, 16);
   return { a, x, requested, real, folder, installed, bytes, text, schedule, token };
@@ -232,7 +238,7 @@ async function inspect(id, accion, d, { dias } = {}) {
 export async function preguntar(id, accion, deps, { dias } = {}) {
   const d = dependencies(deps);
   const { x, schedule, token } = await inspect(id, accion, d, { dias });
-  const base = { id, ...schedule, suelto: accion === "apagar" && x.resto, carpetasDistintas: x.divergen, carpetaSinIdentificar: x.sinIdentificar };
+  const base = { id, ...schedule, suelto: accion === "apagar" && x.resto, carpetasDistintas: x.divergen, carpetaSinIdentificar: x.sinIdentificar, puedeCambiar: x.puedeCambiar };
   const info = id !== "junta" ? { ...base, totalesAClaude: null }
     : { ...base, totalesAClaude: PASOS_DE_LA_JUNTA.map((p) => p.para), sobresPorJunta: TOPE_MAX_POR_CORRIDA, sobresAlMes: TOPE_SOBRES_POR_MES };
   return { info, visto: token };
@@ -274,14 +280,17 @@ function fileIs(file, bytes) {
 /**
  * One change per agent at a time across finco processes (the app's windows and the terminal): the check of the file and the change
  * that follows it are two operations, and another one between them would be overwritten or undone. It is the project's write lock on
- * the plist's path. A lock held by a live process is «ocupado»; one whose owner is gone is NEVER taken over here (only a SIGKILL
+ * the service's plist path under the user's LaunchAgents. A lock held by a live process is «ocupado»; one whose owner is gone is NEVER taken over here (only a SIGKILL
  * leaves one): `sh ops/candados.sh limpiar` shows it and retires it with the captain's yes.
  */
-async function withLock(file, d, id, work) {
+async function withLock(id, a, d, work) {
   let candado;
+  // The resource is the service (its label under this user's LaunchAgents), not the file: `FC_LAUNCHAGENTS` moves the plist of the
+  // notices elsewhere, and two paths for one launchd service would give two locks.
+  const resource = join(d.launchAgents, `${a.label}.plist`);
   try {
-    mkdirSync(dirname(file), { recursive: true });
-    candado = tomarCandados([file], autorDeEscritura({ via: d.via, acto: `agentes.${id}` }));
+    mkdirSync(dirname(resource), { recursive: true });
+    candado = tomarCandados([resource], autorDeEscritura({ via: d.via, acto: `agentes.${id}` }));
   } catch (e) { return refuse(e.codigo === "escritura-en-curso" ? (e.huerfano ? "candado-huerfano" : "ocupado") : "no-se-escribio"); }
   const disarm = liberarAlSalir(candado);
   try { return await work(); } finally { disarm(); candado.liberar(); }
@@ -316,8 +325,8 @@ const afterFailure = (restored, base) => refuse(restored === "repuesto" ? base :
 const fileRefusal = (there) => refuse(there === "otro" ? "archivo-ajeno" : "archivo-ilegible");
 
 /**
- * Turn an agent on. `cambiar` replaces one that is already installed from another folder (or whose folder cannot
- * be read); every guard runs BEFORE the old job is touched, the replacement is linted beside it, and a replacement
+ * Turn an agent on. `cambiar` replaces one that is loaded from another folder and whose saved plist names that same folder;
+ * every guard runs BEFORE the old job is touched, the replacement is linted beside it, and a replacement
  * that does not load puts the old job back. `visto`, when given, is the token the confirmation carried: it is checked against
  * the same read the plist is rendered from. `{ok:true}` or `{ok:false, motivo}`.
  */
@@ -325,21 +334,23 @@ export async function encender(id, opciones = {}, deps) {
   const a = AGENTS[id];
   if (!a) return refuse("agente-desconocido");
   const d = dependencies(deps);
-  return withLock(fileOf(a, d), d, id, () => turnOn(id, a, d, opciones));
+  return withLock(id, a, d, () => turnOn(id, a, d, opciones));
 }
 
 const daysAreInvalid = (id, days) => id === "avisos" && (!Number.isInteger(days) || days < DIAS_DE_AVISO.min || days > DIAS_DE_AVISO.max);
 
 /** The guards of a turn-on that need no launchd, then the plist text rendered from the template: `{ok, text, carpeta}` or a refusal. */
-function render(id, a, d, seen) {
+function render(id, a, d, seen, { preview = false } = {}) {
   if (!isAbsolute(d.carpeta)) return refuse("carpeta-relativa");
   const carpeta = seen.real;
   if (!carpeta || !isFile(join(carpeta, "scripts", a.script)) || seen.text === null) return refuse("carpeta-sin-codigo", { carpeta: d.carpeta });
-  if (!isExecutable(d.node)) return refuse("sin-node");
-  if (!d.nodeIsPackage) return refuse("node-ajeno");
+  // A preview only shows the text: the guards of an install (a runtime that belongs to finco, `claude` for the meeting) are for
+  // installing, so the template can be inspected without them.
+  if (!preview && !isExecutable(d.node)) return refuse("sin-node");
+  if (!preview && !d.nodeIsPackage) return refuse("node-ajeno");
   // Without `claude` the meeting would die every Monday where nobody sees it.
   const claude = a.needsClaude ? findClaude(d) : null;
-  if (a.needsClaude && !claude) return refuse("sin-claude");
+  if (!preview && a.needsClaude && !claude) return refuse("sin-claude");
   let text = seen.text.replaceAll("@@RAIZ@@", escapeXml(carpeta)).replaceAll("@@NODE@@", escapeXml(d.node));
   if (id === "avisos") text = text.replaceAll("@@DIAS@@", String(seen.requested));
   if (a.needsClaude || a.needsReaders) text = text.replaceAll("@@PATH@@", escapeXml(agentPath(a, d, claude)));
@@ -355,7 +366,7 @@ export async function mostrar(id, { dias } = {}, deps) {
   const real = realFolder(d.carpeta);
   const bytes = readBytes(join(real ?? d.carpeta, "ops", a.template));
   const seen = { real, text: bytes === null ? null : bytes.toString("utf8"), requested: requestedDays(id, dias, false, { dias: null }) };
-  return daysAreInvalid(id, seen.requested) ? refuse("dias-invalidos") : render(id, a, d, seen);
+  return daysAreInvalid(id, seen.requested) ? refuse("dias-invalidos") : render(id, a, d, seen, { preview: true });
 }
 
 async function turnOn(id, a, d, { dias, cambiar = false, visto } = {}) {
@@ -365,9 +376,9 @@ async function turnOn(id, a, d, { dias, cambiar = false, visto } = {}) {
   if (visto !== undefined && visto !== seen.token) return refuse("cambio");
   if (daysAreInvalid(id, seen.requested)) return refuse("dias-invalidos");
   // «Cambiar» was asked for an installation that is no longer there (another window turned it off): never a fresh install.
-  if (cambiar && !(before.estado === "encendido" && before.deOtraCarpeta)) return refuse("cambio");
   if (cambiar && before.divergen) return refuse("carpetas-distintas");
   if (cambiar && before.sinIdentificar) return refuse("carpeta-sin-identificar");
+  if (cambiar && !before.puedeCambiar) return refuse("cambio");
   const installed = before.estado === "encendido" || before.resto;
   if (installed && !cambiar) return refuse("ya-existe");
   const rendered = render(id, a, d, seen);
@@ -435,7 +446,7 @@ export async function apagar(id, deps, { visto } = {}) {
   const a = AGENTS[id];
   if (!a) return refuse("agente-desconocido");
   const d = dependencies(deps);
-  return withLock(fileOf(a, d), d, id, () => turnOff(id, a, d, visto));
+  return withLock(id, a, d, () => turnOff(id, a, d, visto));
 }
 
 async function turnOff(id, a, d, visto) {

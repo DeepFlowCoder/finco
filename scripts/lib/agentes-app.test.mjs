@@ -18,7 +18,7 @@ import { AGENTES_DEL_HOGAR } from "./app-local/contrato-agentes.mjs";
 import { IDS_DE_AGENTES, agentes } from "./acciones/agentes.mjs";
 import { claseDeRuta } from "./rutas-hogar.mjs";
 import { claveDeRecurso, retirarCandadoHuerfano, rutaDelCandado, tomarCandados } from "./candado-escritura.mjs";
-import { autorDeEscritura } from "./escritura-real.mjs";
+import { autorDeEscritura, conEscritura, recursosDeApp } from "./escritura-real.mjs";
 import { permiteClase } from "./personas-hogar.mjs";
 import { nodeOptionsConRelojFijo } from "../../tests/herramientas/reloj-fijo-opciones.mjs";
 
@@ -495,6 +495,8 @@ test("a schedule that is not one daily or weekly interval is never described as 
       ["a weekday out of range", original.replace("<key>Hour</key>", "<key>Weekday</key><integer>9</integer><key>Hour</key>")],
       ["a run at load switched on", original.replace(/<key>RunAtLoad<\/key>\s*<false\/>/, "<key>RunAtLoad</key><true/>")],
       ["a job kept alive", original.replace("<key>RunAtLoad</key>", "<key>KeepAlive</key><true/><key>RunAtLoad</key>")],
+      ["a socket that also starts it", original.replace("<key>RunAtLoad</key>", "<key>Sockets</key><dict></dict><key>RunAtLoad</key>")],
+      ["a Mach service that also starts it", original.replace("<key>RunAtLoad</key>", "<key>MachServices</key><dict></dict><key>RunAtLoad</key>")],
     ]) {
       writeFileSync(template, mutated);
       const question = (await turnOn(request, "cfo")).cuerpo;
@@ -642,7 +644,7 @@ test("a launchd that answers slowly holds only its own request: the event loop k
   });
 });
 
-test("a GET never reaches the agent routes, so opening or importing a folder turns nothing on", async () => {
+test("a GET to the agent routes is refused and opening Tu registro turns nothing on", async () => {
   await withApp({}, async ({ e, request }) => {
     for (const route of [RUTAS.agentesEncender, RUTAS.agentesApagar]) {
       const r = await request("GET", route, {});
@@ -722,5 +724,57 @@ test("only the responses that draw the registro page read launchd: a slow launch
     const page = await request("GET", RUTAS.registro);
     assert.match(page.cuerpo, /Lo que corre solo/);
     assert.match(e.log(), /print/);
+  });
+});
+
+test("the home's write lock is released before launchd is read for the page that follows a save, so another window is not refused after the write is done", async () => {
+  await withApp({}, async ({ e, ctx, request }) => {
+    // A launchd that answers late (its read ends at its own limit): the page that follows the save waits for it, the lock must not.
+    writeFileSync(join(e.bin, "launchctl"), `#!/bin/sh\nexec sleep 20\n`);
+    const pending = request("POST", RUTAS.registroDatoGuardar, { token: "x", entidad: "cuenta", etiqueta: "Nadie", bandera: "saldo", acto: "usar" });
+    await new Promise((done) => setTimeout(done, 400));
+    const other = conEscritura(recursosDeApp(ctx), { db: ctx.rutas.db, via: "app-local", acto: "otra-ventana" }, () => "pudo escribir");
+    assert.equal(other, "pudo escribir", "a second window takes the lock while the first waits for launchd");
+    const first = await pending;
+    assert.equal(first.codigo, 409);
+    assert.match(first.cuerpo, /Lo que corre solo/, "the answer still draws the block, read after the lock");
+  });
+});
+
+test("a switch is not offered once the job it would move is gone, and the notices' days are not told when launchd and the file disagree", async () => {
+  await withApp({}, async ({ e, request }) => {
+    assert.equal((await confirmed(request, RUTAS.agentesEncender, { agente: "avisos", confirmar: "1", dias: "6" }, { agentes: e.deps({ carpeta: e.other }) })).codigo, 200);
+    const loadedCopy = join(e.t, "estado", LABELS.avisos);
+    // The other window turns it off while this window still shows «Cambiar a esta carpeta…».
+    assert.equal((await agentes.apagar("avisos", e.deps())).ok, true);
+    const gone = await turnOn(request, "avisos", { cambiar: "1" });
+    assert.equal(gone.codigo, 409);
+    assert.match(gone.cuerpo, /algo cambió mientras decidías/);
+    assert.doesNotMatch(gone.cuerpo, /name="visto"|Sí, cambiar/, "no switch is offered for a job that is not there");
+    assert.equal(e.log().includes("bootstrap gui/501 " + e.plist("avisos")) && e.isLoaded("avisos"), false);
+
+    // Loaded from one folder while the saved file names another: the days belong to the file, so neither the row nor the stop says them.
+    assert.equal((await confirmed(request, RUTAS.agentesEncender, { agente: "avisos", confirmar: "1", dias: "6" }, { agentes: e.deps({ carpeta: e.other }) })).codigo, 200);
+    writeFileSync(loadedCopy, readFileSync(loadedCopy, "utf8").replaceAll(e.other, e.inUse));
+    const row = rowOf((await request("GET", RUTAS.registro)).cuerpo, "avisos");
+    assert.doesNotMatch(row, /6 días de anticipación/);
+    const stop = await turnOff(request, "avisos");
+    assert.match(stop.cuerpo, /con un horario que no pude comprobar/);
+    assert.doesNotMatch(stop.cuerpo, /todos los días a las/);
+  });
+});
+
+test("a plist of the notices in another LaunchAgents folder is still the same service: one lock for the label, so a held change is refused", async () => {
+  await withApp({}, async ({ e, request }) => {
+    const elsewhere = join(e.t, "otros-launchagents");
+    mkdirSync(elsewhere);
+    const held = tomarCandados([e.plist("avisos")], autorDeEscritura({ acto: "agentes.avisos" }));
+    try {
+      const busy = await confirmed(request, RUTAS.agentesEncender, { agente: "avisos", confirmar: "1" }, { agentes: e.deps({ env: { PATH: `${e.bin}:/usr/bin:/bin`, FC_LAUNCHAGENTS: elsewhere } }) });
+      assert.equal(busy.codigo, 409);
+      assert.match(busy.cuerpo, /otra ventana o la terminal está cambiando este agente/);
+      assert.equal(e.log().includes("bootstrap"), false);
+      assert.deepEqual(readdirSync(elsewhere), []);
+    } finally { held.liberar(); }
   });
 });

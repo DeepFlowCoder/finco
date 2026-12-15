@@ -85,6 +85,9 @@ export function leerRegistro(ctx, hoy, { conBaja = false } = {}) {
   // read otherwise; `leerAgentes()` is the same for a handler that is already async.
   Object.defineProperty(v, "conAgentes", { value: (seguir) => leido ? seguir(v) : bloqueDeAgentes(ctx).then((b) => { agentes = b; leido = true; return seguir(v); }) });
   Object.defineProperty(v, "leerAgentes", { value: () => v.conAgentes((x) => x) });
+  // For a response drawn inside the home's write lock: the read of launchd must not be waited on while the lock is held (another
+  // window would get a 409 after the write was done). It answers `{diferida}`, which `manejar` resolves once the lock is released.
+  Object.defineProperty(v, "dibujaConAgentes", { value: (seguir) => leido ? seguir(v) : { diferida: () => v.conAgentes(seguir) } });
   return { est, v };
 }
 
@@ -175,7 +178,7 @@ export function estadoDeFicha({ est, v }, { entidad, modo, etiqueta, marcado = n
   });
 }
 
-export const noEsta = (v) => v.conAgentes((w) => dibujar(estadoDeRegistro(w, { huecos: [hueco("ficha-no-esta")] }), 409));
+export const noEsta = (v) => v.dibujaConAgentes((w) => dibujar(estadoDeRegistro(w, { huecos: [hueco("ficha-no-esta")] }), 409));
 
 function abrirFicha(_ins, { cuerpo, ctx, hoy }) {
   if (!cuerpo.entidad || !cuerpo.modo || (cuerpo.modo === "editar" && !cuerpo.etiqueta)) return rechazo("Faltan datos", [hueco("peticion-incompleta")], 400);
@@ -217,7 +220,7 @@ async function guardarFicha(_ins, { cuerpo, ctx, hoy, ejecutar }) {
   // I2: abierta desde la puesta a punto y escrita ENTERA, se vuelve al MISMO pendiente (releído:
   // resuelto o todavía ahí). Una marca que no entró se queda en la ficha, que lo dice.
   const vuelta = vueltaDe(cuerpo);
-  if (vuelta && acuse.ok) return dibujar(estadoDeRegistro(await despues.v.leerAgentes(), { acuse: textoDeAcuse(plan), vuelta }));
+  if (vuelta && acuse.ok) return despues.v.dibujaConAgentes((v) => dibujar(estadoDeRegistro(v, { acuse: textoDeAcuse(plan), vuelta })));
   const e = estadoDeFicha(despues, {
     entidad: plan.entidad, modo: "editar", etiqueta: plan.etiqueta,
     acuse: textoDeAcuse(plan), huecos: acuse.ok ? [] : [hueco(acuse.motivo, (acuse.marcas_no_escritas ?? []).map((m) => m.campo).join(", ") || null)], vuelta,
@@ -264,7 +267,7 @@ async function guardarDato(_ins, { cuerpo, ctx, hoy, ejecutar }) {
   if (despues.negativa) return despues.negativa;
   const texto = textoDeAcuseDeDato(plan);
   const vuelta = vueltaDe(cuerpo);
-  if (vuelta) return dibujar(estadoDeRegistro(await despues.v.leerAgentes(), { acuse: texto, vuelta }));
+  if (vuelta) return despues.v.dibujaConAgentes((v) => dibujar(estadoDeRegistro(v, { acuse: texto, vuelta })));
   const e = estadoDeFicha(despues, { entidad: plan.entidad, modo: "editar", etiqueta: plan.etiqueta, acuse: texto, vuelta });
   return e ? dibujar(e) : noEsta(despues.v);
 }

@@ -6,7 +6,7 @@
 // SYNTHETIC: a package with the shape of the real one, a stand-in launchctl that logs every call and a temporary HOME.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync, execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -29,6 +29,12 @@ function paquete(t, version, stand) {
   cpSync(join(ROOT, "instalador", "fonts.conf"), join(res, "fonts.conf"));
   // The installer puts the package's own `bin` first on its PATH: a launchctl there is the only one it can reach.
   cpSync(stand.bin, join(res, "bin"), { recursive: true });
+  // The package must be able to run a normal turn-on, or an accidental one would stop at a missing module before it reached the
+  // observer: the CLI behind the wrappers with its library, and a node that is identified as finco's own.
+  copyFileSync(join(ROOT, "scripts", "agentes.mjs"), join(codigo, "scripts", "agentes.mjs"));
+  symlinkSync(join(ROOT, "scripts", "lib"), join(codigo, "scripts", "lib"));
+  writeFileSync(join(app, "Contents", "Info.plist"), '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>local.finco.instalable</string></dict></plist>\n');
+  symlinkSync(process.execPath, join(res, "bin", "node"));
   return app;
 }
 
@@ -62,6 +68,22 @@ test("installing finco, then updating it, then opening Tu registro leaves avisos
     assert.equal((page.cuerpo.match(/Apagado/g) ?? []).length, 3, "the three agents read as off");
     assert.deepEqual(agentesEncendidos({ home, log: stand.log }), []);
     rmSync(dir, { recursive: true, force: true });
+  } finally { rmSync(t, { recursive: true, force: true }); }
+});
+
+test("the install observer sees a normal turn-on introduced in the preparation, through the package's own wrapper", () => {
+  const t = realpathSync(mkdtempSync(join(tmpdir(), "nada-solo-entrada-")));
+  try {
+    const home = join(t, "home"), uso = join(home, "finco"), locks = join(t, "candados");
+    mkdirSync(join(home, "Library", "LaunchAgents"), { recursive: true });
+    const stand = launchctlQueRegistra(t);
+    const app = paquete(t, "v1.0-aaaaaaa", stand);
+    // What a regression would look like: the preparation also runs the ordinary turn-on of the notices.
+    const r = spawnSync("sh", ["-c", `PAQUETE='${app}'; . '${PREPARAR}'; preparar_uso && sh "$FINCO_CARPETA/ops/avisos.sh" instalar`],
+      { env: { PATH: "/usr/bin:/bin", HOME: home, FINCO_CARPETA: uso, FC_CANDADOS_RAIZ: locks }, encoding: "utf8" });
+    // The stand-in launchctl refuses a load, so the install itself fails: what matters is that the call reached it and was seen.
+    assert.match(r.stdout, /Correrá desde /, r.stderr);
+    assert.ok(agentesEncendidos({ home, log: stand.log }).some((x) => x.includes("bootstrap")), "the stand-in launchctl logged the bootstrap");
   } finally { rmSync(t, { recursive: true, force: true }); }
 });
 

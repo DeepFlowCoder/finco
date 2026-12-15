@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// The terminal side of «Lo que corre solo»: `ops/avisos.sh`, `ops/cfo.sh` and `ops/cfo-junta.sh` run this, and it calls the SAME
-// operation the app does (`lib/agentes-disco.mjs`), so the guards, the confirmation, the switch from another folder, the write
+// The terminal side of «Lo que corre solo»: `ops/avisos.sh`, `ops/cfo.sh` and `ops/cfo-junta.sh` run this, and it calls the same
+// library the app does (`lib/agentes-disco.mjs`), so the guards, the confirmation, the switch from another folder, the write
 // lock and the recovery are one thing. Nothing here turns an agent on by itself: only the explicit `instalar` / `cambiar` does,
-// after saying what it does and, at a terminal, asking.
-//   node scripts/agentes.mjs <avisos|cfo|junta> instalar [días] | cambiar [días] | estado | quitar | plist
-// The folder is `FINCO_CARPETA` (the ops script sets it to its own) and the job runs on the node that runs this command.
+// after saying what it does and asking for a yes (`cambiar` insists on one even without a terminal).
+//   node scripts/agentes.mjs <avisos|cfo|junta> instalar [días] | cambiar [días] | estado | quitar   (junta also: plist)
+// The folder is `FINCO_CARPETA` (an ops script keeps one that is already set, else uses its own) and the job runs on the
+// package's node, as in the app.
 import { readSync } from "node:fs";
 import { parseArgsCLI } from "./lib/cli-args.mjs";
 import { GLOSAS_DE_AGENTES } from "./lib/agentes-glosas.mjs";
@@ -17,8 +18,8 @@ const [id, sub, ...extra] = args._;
 const USO = "uso: sh ops/avisos.sh instalar [días] | cambiar [días] | estado | quitar   (igual para ops/cfo.sh y ops/cfo-junta.sh; la junta también acepta plist)";
 const usage = () => { console.error(USO); process.exit(2); };
 
-if (!IDS_DE_AGENTES.includes(id) || !["instalar", "cambiar", "estado", "quitar", "plist"].includes(sub)) usage();
-const takesDays = id === "avisos" && ["instalar", "cambiar", "plist"].includes(sub);
+if (!IDS_DE_AGENTES.includes(id) || !["instalar", "cambiar", "estado", "quitar", "plist"].includes(sub) || (sub === "plist" && id !== "junta")) usage();
+const takesDays = id === "avisos" && ["instalar", "cambiar"].includes(sub);
 if (extra.length > (takesDays ? 1 : 0)) usage();
 let dias;
 if (takesDays && extra.length) {
@@ -40,8 +41,9 @@ const DONE = Object.freeze({
   junta: { instalar: "Junta del CFO instalada. Gasta hasta 8 de tus 60 sobres al mes por junta.", quitar: "Junta del CFO retirada" },
 });
 
-function confirm(question) {
-  if (!process.stdin.isTTY) return true;
+// Without a terminal `instalar` and `quitar` keep their old behaviour (they go on); a switch never does: it needs a typed yes.
+function confirm(question, { strict = false } = {}) {
+  if (!process.stdin.isTTY && !strict) return true;
   console.log(question);
   const b = Buffer.alloc(1), bytes = [];
   while (readSync(0, b, 0, 1, null) && b[0] !== 10) { if (bytes.length > 20) return false; bytes.push(b[0]); }
@@ -87,9 +89,10 @@ if (sub === "plist") {
   const asked = await preguntar(id, accion, deps, { dias });
   if (accion === "cambiar" && asked.info.carpetasDistintas) refuse({ motivo: "carpetas-distintas" });
   if (accion === "cambiar" && asked.info.carpetaSinIdentificar) refuse({ motivo: "carpeta-sin-identificar" });
+  if (accion === "cambiar" && !asked.info.puedeCambiar) refuse({ motivo: "cambio" });
   console.log(`${NAMES[id]}:`);
   for (const l of describe(accion, asked, accion === "cambiar" ? (await leer(deps)).agentes.find((y) => y.id === id) : null)) console.log(`  ${l}`);
-  if (!confirm("¿Seguir? Escribe sí:")) { console.log("Cancelado; no cambió nada."); process.exit(1); }
+  if (!confirm("¿Seguir? Escribe sí:", { strict: accion === "cambiar" })) { console.log("Cancelado; no cambió nada."); process.exit(1); }
   const r = accion === "apagar" ? await apagar(id, deps, { visto: asked.visto }) : await encender(id, { dias, cambiar: accion === "cambiar", visto: asked.visto }, deps);
   if (!r.ok) refuse(r);
   console.log(DONE[id][accion === "apagar" ? "quitar" : "instalar"]);

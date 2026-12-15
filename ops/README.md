@@ -1130,12 +1130,12 @@ sh ops/cfo.sh estado
 sh ops/cfo.sh quitar
 ```
 
-Los tres agentes (CFO, junta y avisos) los enciende y apaga lo mismo «Tu registro › Lo que corre solo» y estos
-comandos: los scripts de `ops/` sólo llaman a `scripts/agentes.mjs`, la operación que usa la app, con las mismas
-guardas, el mismo candado de escritura y la misma recuperación. `cambiar` traslada a esta carpeta un agente que
-corre desde otra, salvo que launchd y el archivo guardado nombren carpetas distintas (entonces se niega y se
-nombran las dos). Si un cambio cortado con SIGKILL dejó su candado, `sh ops/candados.sh limpiar` lo muestra y lo
-retira con tu sí.
+The three agents (CFO, meeting and notices) are turned on and off by «Tu registro › Lo que corre solo» and by these
+commands alike: the `ops/` scripts only call `scripts/agentes.mjs`, which uses the same library as the app, so the guards, the
+write lock and the recovery are the same. `cambiar` moves an agent that runs from another folder to this one, unless launchd and
+the saved file name different folders or one of them cannot be read (it is then refused and, when both are known, both are
+named); it needs a typed yes even without a terminal. A `FINCO_CARPETA` already set is kept as the folder of use. If a change
+cut by SIGKILL left its lock, `sh ops/candados.sh limpiar` shows it and removes it with your yes.
 
 ## La junta del CFO, sola cada lunes
 
@@ -1171,7 +1171,7 @@ La anticipación predeterminada es tres días. Puedes elegir de uno a catorce:
 sh ops/avisos.sh instalar 7
 ```
 
-Para cambiarla, quita e instala otra vez, o usa `sh ops/avisos.sh cambiar 7` cuando corre desde otra carpeta. La plantilla hornea la ruta de Node y
+Para cambiarla, quita e instala otra vez, o usa `sh ops/avisos.sh cambiar 7` cuando corre desde otra carpeta (la app y la terminal piden confirmación). La plantilla hornea la ruta de Node y
 del checkout (Finder/launchd no heredan tu PATH). Revisa límites de tarjeta,
 préstamo con día y primas, también el vencimiento y el corte de hoy. Una fecha
 sin confirmar o una lectura fallida se anuncia genéricamente. El mensaje sólo

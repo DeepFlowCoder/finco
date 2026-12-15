@@ -88,12 +88,12 @@ export function daysOfPlist(xml) {
 }
 
 // Keys that start a job besides the calendar: any of them makes «every day at nine» an incomplete description.
-const OTHER_TRIGGERS = ["StartInterval", "WatchPaths", "QueueDirectories", "StartOnMount"];
+const OTHER_TRIGGERS = ["StartInterval", "WatchPaths", "QueueDirectories", "StartOnMount", "Sockets", "MachServices"];
 
 /**
  * The weekday, hour and minute a plist fires at, and whether that is the one shape the screen can state: a single
  * `StartCalendarInterval` dictionary holding only an hour and a minute in range and, optionally, a weekday 0–6, with no other
- * trigger — no interval, watched path or mount, and neither `RunAtLoad` nor `KeepAlive` switched on (they start the job outside
+ * trigger — no interval, watched path, mount, socket or Mach service, and neither `RunAtLoad` nor `KeepAlive` switched on (they start the job outside
  * the calendar). Any other shape is `horarioVerificado: false` with `null`s, so nothing is made up.
  */
 export function scheduleOfPlist(xml) {

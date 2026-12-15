@@ -25,8 +25,8 @@ const refusal = (ctx, hoy, motivo, extra = {}) => page(ctx, hoy, { huecos: [huec
 /** The confirmation of an action: what the agent does and the token of the state it was asked from. */
 const question = async (ctx, id, accion, dias) => ({ id, accion, ...(dias !== undefined ? { dias } : {}), ...(await agentes.preguntar(id, accion, ctx.agentes, { dias })) });
 // A missing token is a stale one: the act compares it against the very read it applies, so it can never be left out.
-/** Why a switch is not offered (the folder launchd runs it from is not the saved one, or one of them could not be read), or null. */
-const noSwitch = (asked) => asked.info.carpetasDistintas ? "carpetas-distintas" : asked.info.carpetaSinIdentificar ? "carpeta-sin-identificar" : null;
+/** Why a switch is not offered: the folders differ, one could not be read, or there is no loaded job elsewhere to move; else null. */
+const noSwitch = (asked) => asked.info.carpetasDistintas ? "carpetas-distintas" : asked.info.carpetaSinIdentificar ? "carpeta-sin-identificar" : asked.info.puedeCambiar ? null : "cambio";
 const seenOf = (cuerpo) => String(cuerpo.visto ?? "");
 const agentOf = (cuerpo) => (IDS_DE_AGENTES.includes(cuerpo?.agente) ? cuerpo.agente : null);
 

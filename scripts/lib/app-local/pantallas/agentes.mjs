@@ -43,7 +43,7 @@ function stateAndButtons(x) {
       ? `<p class="age-nota">⊘ No pude comprobar desde qué carpeta corre ni qué carpeta dice su archivo guardado. No lo traslado: apágalo y enciéndelo de nuevo desde la carpeta de esta app.</p>`
       : x.deOtraCarpeta
         ? `<p class="age-nota">Corre desde otra carpeta: <code>${esc(x.carpeta)}</code>. Puedes cambiarlo para que corra desde la de esta app.</p>` : "";
-  const change = x.deOtraCarpeta && !x.divergen && !x.sinIdentificar ? form(RUTAS.agentesEncender, x.id, hidden("cambiar", 1) + (x.dias ? hidden("dias", x.dias) : ""), "Cambiar a esta carpeta…") : "";
+  const change = x.puedeCambiar ? form(RUTAS.agentesEncender, x.id, hidden("cambiar", 1) + (x.dias ? hidden("dias", x.dias) : ""), "Cambiar a esta carpeta…") : "";
   return { text: `<span class="age-estado age-vivo">Encendido</span>${x.id === "avisos" && x.dias ? ` <span class="age-nota">con ${x.dias} días de anticipación</span>` : ""}${other}`,
     buttons: `${change}${form(RUTAS.agentesApagar, x.id, "", "Apagar…")}` };
 }

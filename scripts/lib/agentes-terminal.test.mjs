@@ -45,8 +45,9 @@ esac
   for (const b of ["launchctl", "plutil"]) chmodSync(join(bin, b), 0o755);
   const env = { ...process.env, HOME: home, PATH: `${paqueteDeUtileria(t)}:${bin}:${process.env.PATH}`, FC_CANDADOS_RAIZ: locks };
   const sh = (dir, script, ...a) => spawnSync("sh", [join(dir, "ops", script), ...a], { encoding: "utf8", env });
+  const shWith = (dir, script, opts, ...a) => spawnSync("sh", [join(dir, "ops", script), ...a], { encoding: "utf8", env: { ...env, ...opts.env }, input: opts.input });
   return {
-    t, home, sh, locks, uso: folder(t, "uso"), otra: folder(t, "otra"),
+    t, home, sh, shWith, locks, uso: folder(t, "uso"), otra: folder(t, "otra"),
     plist: (label) => join(home, "Library/LaunchAgents", `${label}.plist`),
     log: () => (existsSync(calls) ? readFileSync(calls, "utf8") : ""),
     loadedCopy: (label) => join(stateDir, label),
@@ -98,14 +99,21 @@ test("from the terminal an agent installed from another folder is switched with 
     const kept = readFileSync(loaded, "utf8");
     writeFileSync(loaded, kept.replaceAll(e.otra, e.uso));
     writeFileSync(e.plist(AVISOS), readFileSync(e.plist(AVISOS), "utf8").replaceAll(e.otra, join(e.t, "tercera")));
-    const refused = e.sh(e.uso, "avisos.sh", "cambiar");
+    const refused = e.shWith(e.uso, "avisos.sh", { input: "sí\n" }, "cambiar");
     assert.equal(refused.status, 1);
     assert.match(refused.stderr, /launchd corre este agente desde una carpeta y el archivo guardado dice otra/);
     assert.equal(e.log().includes("bootout"), false, "nothing was unloaded");
 
     writeFileSync(loaded, kept);
     writeFileSync(e.plist(AVISOS), kept);
-    const done = e.sh(e.uso, "avisos.sh", "cambiar");
+    // Without a terminal a switch needs a typed yes: an empty input, EOF or a «no» cancels it before anything is unloaded.
+    for (const input of ["", "\n", "no\n"]) {
+      const cancelled = e.shWith(e.uso, "avisos.sh", { input }, "cambiar");
+      assert.equal(cancelled.status, 1, JSON.stringify(input));
+      assert.match(cancelled.stdout, /Cancelado; no cambió nada/);
+      assert.equal(e.log().includes("bootout"), false, "nothing was unloaded");
+    }
+    const done = e.shWith(e.uso, "avisos.sh", { input: "sí\n" }, "cambiar");
     assert.equal(done.status, 0, done.stderr);
     const text = readFileSync(e.plist(AVISOS), "utf8");
     assert.ok(text.includes(`${e.uso}/scripts/avisos.mjs`) && !text.includes(e.otra));
@@ -129,15 +137,24 @@ test("the terminal picks the node and the folder the way the app does: a node th
     assert.match(refused.stderr, /Contents\/Resources\/bin/);
     assert.equal(existsSync(e.plist(AVISOS)), false);
 
-    // The folder is always the ops script's own: the entry point without it is a usage error, not a guess.
+    // A `FINCO_CARPETA` that is already set is the folder of use (the wrapper does not replace it with its own checkout).
+    const chosen = e.shWith(e.uso, "avisos.sh", { env: { FINCO_CARPETA: e.otra } }, "instalar", "4");
+    assert.equal(chosen.status, 0, chosen.stderr);
+    assert.ok(readFileSync(e.plist(AVISOS), "utf8").includes(`${e.otra}/scripts/avisos.mjs`), "installed from the folder chosen");
+    assert.equal(e.sh(e.uso, "avisos.sh", "quitar").status, 0);
+
+    // The entry point without a folder is a usage error, not a guess.
     const bare = spawnSync(process.execPath, [join(e.uso, "scripts", "agentes.mjs"), "avisos", "estado"], { encoding: "utf8", env: { ...process.env, HOME: e.home, FINCO_CARPETA: "" } });
     assert.equal(bare.status, 2);
 
     const before = e.log();
-    const shown = e.sh(e.uso, "avisos.sh", "plist", "5");
+    // The preview of the meeting needs neither launchd nor `claude`; the other two never had one.
+    const shown = e.shWith(e.uso, "cfo-junta.sh", { env: { PATH: `${paqueteDeUtileria(e.t)}:/usr/bin:/bin` } }, "plist");
     assert.equal(shown.status, 0, shown.stderr);
-    assert.match(shown.stdout, /<string>--dias<\/string><string>5<\/string>/);
+    assert.match(shown.stdout, /scripts\/cfo-junta\.mjs/);
     assert.equal(e.log(), before, "showing the plist asked launchd nothing");
+    assert.equal(e.sh(e.uso, "avisos.sh", "plist").status, 2);
+    assert.equal(e.sh(e.uso, "cfo.sh", "plist").status, 2);
   } finally { e.cleanup(); }
 });
 
