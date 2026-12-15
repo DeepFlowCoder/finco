@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { manejar } from "./app-local/app.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
-import { agentesEncendidos, launchctlQueRegistra } from "../../tests/herramientas/launchctl-de-utileria.mjs";
+import { agentesEncendidos, launchctlQueRegistra, lectorDePlistDeUtileria } from "../../tests/herramientas/launchctl-de-utileria.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const PREPARAR = join(ROOT, "instalador", "preparar.sh");
@@ -83,7 +83,7 @@ test("the install observer sees a normal turn-on introduced in the preparation, 
     const app = paquete(t, "v1.0-aaaaaaa", stand);
     // What a regression would look like: the preparation also runs the ordinary turn-on of the notices.
     const r = spawnSync("sh", ["-c", `PAQUETE='${app}'; . '${PREPARAR}'; preparar_uso && sh "$FINCO_CARPETA/ops/avisos.sh" instalar`],
-      { env: { PATH: "/usr/bin:/bin", HOME: home, FINCO_CARPETA: uso, FC_CANDADOS_RAIZ: locks }, encoding: "utf8" });
+      { env: { PATH: "/usr/bin:/bin", HOME: home, FINCO_CARPETA: uso, FC_CANDADOS_RAIZ: locks, FINCO_PLUTIL: lectorDePlistDeUtileria(t) }, encoding: "utf8" });
     // The stand-in launchctl refuses a load, so the install itself fails: what matters is that the call reached it and was seen.
     assert.match(r.stdout, /Correrá desde /, r.stderr);
     assert.ok(agentesEncendidos({ home, log: stand.log }).some((x) => x.includes("bootstrap")), "the stand-in launchctl logged the bootstrap");

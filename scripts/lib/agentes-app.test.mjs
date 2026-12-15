@@ -5,6 +5,7 @@
 // FINCO_CARPETA with the app's node, an agent installed from another folder is named and can be changed, nothing turns
 // on by itself, and only the captain on the Mac can use it.
 // SYNTHETIC: a stand-in launchctl and plutil under a temporary HOME; the real LaunchAgents and launchd are never touched.
+import "../../tests/herramientas/registro-de-escritura-propio.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -866,6 +867,7 @@ test("a 409 save whose page waits for launchd names the author of the change tha
   await withApp({}, async ({ ctx, request }) => {
     // Another person changes a resource of the home (its mtime moves, its content stays readable), so the refusal is theirs to explain.
     conEscritura(recursosDeApp(ctx), { db: ctx.rutas.db, via: "terminal", acto: "otra-ventana", quien: "luis:mac" }, () => { const later = new Date(Date.now() + 5000); utimesSync(ctx.rutas.db, later, later); return "escribió"; });
+    assert.match(RUTA_REGISTRO, /registro-escritura-/, "the rows read below are this file's own, not the log every test shares");
     const logBefore = readFileSync(RUTA_REGISTRO, "utf8").length;
     const r = await request("POST", RUTAS.registroDatoGuardar, { token: "x", entidad: "cuenta", etiqueta: "Nadie", bandera: "saldo", acto: "usar" }, { quien: "ana:mac" });
     assert.equal(r.codigo, 409, r.cuerpo.replace(/<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 500));

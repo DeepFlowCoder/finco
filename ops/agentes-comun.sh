@@ -10,30 +10,34 @@
 
 # Whether a package node (`.../finco.app/Contents/Resources/bin/node`) is finco's. The candidate is never run to ask: its
 # Info.plist is read with macOS's own reader (`plutil`, at its system path or `FINCO_PLUTIL`, never looked up on the PATH), and
-# it counts only when the ROOT dict holds a string `CFBundleIdentifier` equal to the identity `ops/dev/empaquetar.sh` writes.
-# A plist the reader cannot parse, a key that is not at the root, or a Mac without the reader is not finco's.
+# it counts only when the ROOT dict holds a STRING `CFBundleIdentifier` equal to the identity `ops/dev/empaquetar.sh` writes.
+# The reader's whole output is compared (`raw` prints a value and one newline, and `-expect string` refuses a dict or a number),
+# so a value with a newline of its own never matches. A plist the reader cannot parse, a key that is not at the root, or a Mac
+# without the reader is not finco's.
 is_finco_node() {
   plist="${1%/Resources/bin/node}/Info.plist"
   plutil="${FINCO_PLUTIL:-/usr/bin/plutil}"
   [ -f "$plist" ] && [ -x "$plutil" ] || return 1
-  [ "$("$plutil" -extract CFBundleIdentifier raw -o - "$plist" 2>/dev/null)" = "local.finco.instalable" ]
+  got="$("$plutil" -extract CFBundleIdentifier raw -expect string -o - "$plist" 2>/dev/null && printf x)" || return 1
+  [ "$got" = "local.finco.instalable
+x" ]
 }
 
+# The caller has checked the subcommand against its own usage line (`instalar`, `cambiar`, `estado`, `quitar`, and `plist` for the
+# meeting only), before any program is looked for.
 run_agent() {
   agent="$1"; shift
-  case "${1:-}" in
-    instalar|cambiar|estado|quitar|plist) ;;
-    *) echo "uso: sh ops/$(basename "$0") instalar [días] | cambiar [días] | estado | quitar" >&2; return 2 ;;
-  esac
   finco_node=""; plain_node=""
-  # Every node on the PATH is looked at, none of them run: the first one that is finco's package wins, the first ordinary one is
-  # kept for the commands that may use it, and a bundle that is not finco's is skipped.
+  # Every node on the PATH is looked at, none of them run. A folder is resolved first (`pwd -P`), so a link or a `..` cannot hide
+  # which application it is in, and only a regular executable file counts. The first node of a finco package wins; a bundle that
+  # is not finco's is skipped and never kept as an ordinary node; the first ordinary one is kept for the commands that may use it.
   rest="$PATH:"
   while [ -n "$rest" ] && [ -z "$finco_node" ]; do
     dir="${rest%%:*}"; rest="${rest#*:}"
-    [ -n "$dir" ] && [ -x "$dir/node" ] || continue
-    case "$dir/node" in
-      */Contents/Resources/bin/node) is_finco_node "$dir/node" && finco_node="$dir/node" ;;
+    [ -n "$dir" ] && dir="$(cd "$dir" 2>/dev/null && pwd -P)" || continue
+    [ -f "$dir/node" ] && [ -x "$dir/node" ] || continue
+    case "$dir" in
+      *.app/Contents/Resources/bin) is_finco_node "$dir/node" && finco_node="$dir/node" ;;
       *) [ -n "$plain_node" ] || plain_node="$dir/node" ;;
     esac
   done
@@ -42,7 +46,7 @@ run_agent() {
     rest="$folders:"
     while [ -n "$rest" ]; do
       folder="${rest%%:*}"; rest="${rest#*:}"
-      if [ -n "$folder" ] && [ -x "$folder/finco.app/Contents/Resources/bin/node" ] && is_finco_node "$folder/finco.app/Contents/Resources/bin/node"; then finco_node="$folder/finco.app/Contents/Resources/bin/node"; break; fi
+      if [ -n "$folder" ] && [ -f "$folder/finco.app/Contents/Resources/bin/node" ] && [ -x "$folder/finco.app/Contents/Resources/bin/node" ] && is_finco_node "$folder/finco.app/Contents/Resources/bin/node"; then finco_node="$folder/finco.app/Contents/Resources/bin/node"; break; fi
     done
   fi
   # The package's folder first on the PATH: the job gets the statement readers that live beside its node.

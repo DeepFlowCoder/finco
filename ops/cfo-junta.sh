@@ -8,6 +8,6 @@
 # `scripts/agentes.mjs` (see ops/agentes-comun.sh), with the same guards, write lock and recovery.
 set -eu
 RAIZ="$(cd "$(dirname "$0")/.." && pwd -P)"
-[ "$#" -ge 1 ] || { echo 'uso: sh ops/cfo-junta.sh instalar | cambiar | estado | quitar | plist' >&2; exit 2; }
+case "${1:-}" in instalar|cambiar|estado|quitar|plist) ;; *) echo 'uso: sh ops/cfo-junta.sh instalar | cambiar | estado | quitar | plist' >&2; exit 2 ;; esac
 . "$RAIZ/ops/agentes-comun.sh"
 run_agent junta "$@"

@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { paqueteDeUtileria } from '../../tests/herramientas/launchctl-de-utileria.mjs';
+import { lectorDePlistDeUtileria, paqueteDeUtileria } from '../../tests/herramientas/launchctl-de-utileria.mjs';
 
 const RAIZ = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -32,7 +32,7 @@ esac
 `);
   writeFileSync(join(bin, 'plutil'), '#!/bin/sh\nexit 0\n');
   for (const b of ['launchctl', 'plutil']) chmodSync(join(bin, b), 0o755);
-  const sh = (...a) => spawnSync('sh', [join(RAIZ, 'ops/cfo.sh'), ...a], { encoding: 'utf8', env: { ...process.env, HOME: home, PATH: `${paquete}:${bin}:${process.env.PATH}` } });
+  const sh = (...a) => spawnSync('sh', [join(RAIZ, 'ops/cfo.sh'), ...a], { encoding: 'utf8', env: { ...process.env, HOME: home, PATH: `${paquete}:${bin}:${process.env.PATH}`, FINCO_PLUTIL: lectorDePlistDeUtileria(t) } });
   return { t, sh, plist: join(home, 'Library/LaunchAgents/com.finanzas-control.cfo.plist'), llamadas: () => (existsSync(llamadas) ? readFileSync(llamadas, 'utf8') : '') };
 }
 

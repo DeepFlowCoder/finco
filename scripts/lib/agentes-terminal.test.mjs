@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { claveDeRecurso, retirarCandadoHuerfano, rutaDelCandado, tomarCandados } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
-import { paqueteDeUtileria } from "../../tests/herramientas/launchctl-de-utileria.mjs";
+import { lectorDePlistDeUtileria, paqueteDeUtileria } from "../../tests/herramientas/launchctl-de-utileria.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const AVISOS = "com.finanzas-control.avisos";
@@ -41,7 +41,7 @@ function cleanTerminal(e, plistText) {
   mkdirSync(tools);
   for (const b of ["launchctl", "plutil"]) symlinkSync(join(e.t, "bin", b), join(tools, b));
   // The stand-in launchctl itself needs these tools, and the wrapper needs `dirname`.
-  for (const b of ["dirname", "cp", "basename", "rm", "tr", "awk", "grep"]) symlinkSync(spawnSync("sh", ["-c", `command -v ${b}`], { encoding: "utf8" }).stdout.trim(), join(tools, b));
+  for (const b of ["dirname", "cp", "basename", "rm", "tr", "awk", "grep", "sed"]) symlinkSync(spawnSync("sh", ["-c", `command -v ${b}`], { encoding: "utf8" }).stdout.trim(), join(tools, b));
   const apps = join(e.t, "aplicaciones");
   const appBin = join(apps, "finco.app", "Contents", "Resources", "bin");
   mkdirSync(appBin, { recursive: true });
@@ -72,7 +72,7 @@ esac
   for (const b of ["launchctl", "plutil"]) chmodSync(join(bin, b), 0o755);
   const env = { ...process.env, HOME: home, PATH: `${paqueteDeUtileria(t)}:${bin}:${process.env.PATH}`, FC_CANDADOS_RAIZ: locks,
     // The wrapper looks for the installed app in these folders: never this Mac's own finco.app.
-    FINCO_APLICACIONES: join(t, "sin-aplicaciones") };
+    FINCO_APLICACIONES: join(t, "sin-aplicaciones"), FINCO_PLUTIL: lectorDePlistDeUtileria(t) };
   const sh = (dir, script, ...a) => spawnSync("sh", [join(dir, "ops", script), ...a], { encoding: "utf8", env });
   const shWith = (dir, script, opts, ...a) => spawnSync("sh", [join(dir, "ops", script), ...a], { encoding: "utf8", env: { ...env, ...opts.env }, input: opts.input });
   return {
@@ -244,6 +244,8 @@ test("from a clean terminal the wrappers use the node of the installed finco app
       ["a dict inside a list", `<plist><array><dict><key>CFBundleIdentifier</key><string>${FINCO_ID}</string></dict></array></plist>`],
       ["a value that is not a string", "<plist><dict><key>CFBundleIdentifier</key><integer>1</integer></dict></plist>"],
       ["a plist cut short", `<plist><dict><key>CFBundleIdentifier</key><string>${FINCO_ID}</string>`],
+      ["a dict that has the identity for a key", `<plist><dict><key>CFBundleIdentifier</key><dict><key>${FINCO_ID}</key><string>x</string></dict></dict></plist>`],
+      ["a string that ends with a newline", `<plist><dict><key>CFBundleIdentifier</key><string>${FINCO_ID}\n</string></dict></plist>`],
     ]) {
       writeFileSync(infoPath, text);
       assert.match(run({ ...clean, PATH: tools }, "instalar", "4").stderr, /necesitan el node de finco\.app/, what);
@@ -252,6 +254,54 @@ test("from a clean terminal the wrappers use the node of the installed finco app
     const none = run({ ...clean, FINCO_APLICACIONES: join(e.t, "vacia") }, "estado");
     assert.equal(none.status, 1);
     assert.match(none.stderr, /no encuentro node/);
+  } finally { e.cleanup(); }
+});
+
+test("the node search resolves each folder and takes only a regular executable file: a link cannot hide an application, a folder named node is no node", () => {
+  const e = sandbox();
+  try {
+    // The stand-in reader answers on any machine; what the real reader accepts is tested above.
+    const { tools, apps, clean, run } = cleanTerminal(e, infoPlist(FINCO_ID));
+    const portable = { ...clean, FINCO_PLUTIL: lectorDePlistDeUtileria(e.t), FINCO_APLICACIONES: join(e.t, "vacia") };
+    const ran = join(e.t, "ajeno-corrio");
+    const foreignBin = join(e.t, "ajena.app", "Contents", "Resources", "bin");
+    mkdirSync(foreignBin, { recursive: true });
+    writeFileSync(join(foreignBin, "node"), `#!/bin/sh\necho x > "${ran}"\nexit 3\n`);
+    chmodSync(join(foreignBin, "node"), 0o755);
+    writeFileSync(join(foreignBin, "..", "..", "Info.plist"), infoPlist("com.example.ajena"));
+    // A link to another application's folder is that application's, not an ordinary node: it is neither run nor used for `estado`.
+    symlinkSync(foreignBin, join(e.t, "enlace-ajeno"));
+    const linked = run({ ...portable, PATH: `${join(e.t, "enlace-ajeno")}:${tools}` }, "estado");
+    assert.equal(linked.status, 1);
+    assert.match(linked.stderr, /no encuentro node/);
+    assert.equal(existsSync(ran), false, "the node behind the link was never run");
+    // A folder with a directory named `node` (searchable, not executable as a program) is no node.
+    const trap = join(e.t, "con-carpeta-node");
+    mkdirSync(join(trap, "node"), { recursive: true });
+    assert.match(run({ ...portable, PATH: `${trap}:${tools}` }, "estado").stderr, /no encuentro node/);
+    // A link to finco's own package folder IS the package: the install goes through.
+    symlinkSync(join(apps, "finco.app", "Contents", "Resources", "bin"), join(e.t, "enlace-paquete"));
+    const viaLink = run({ ...portable, PATH: `${join(e.t, "enlace-paquete")}:${tools}` }, "instalar", "4");
+    assert.equal(viaLink.status, 0, viaLink.stderr);
+    assert.equal(existsSync(e.plist(AVISOS)), true);
+  } finally { e.cleanup(); }
+});
+
+test("each wrapper answers an unknown subcommand with its own usage line and status 2, before it looks for any program", () => {
+  const e = sandbox();
+  try {
+    const empty = join(e.t, "sin-nada");
+    mkdirSync(empty);
+    const env = { PATH: empty, HOME: e.home, FINCO_APLICACIONES: join(e.t, "vacia") };
+    const asked = (script, ...a) => spawnSync("/bin/sh", [join(e.uso, "ops", script), ...a], { encoding: "utf8", env });
+    // The notices take a number of days; the CFO and the meeting do not; only the meeting has a `plist` preview.
+    for (const [script, bad, usage] of [["avisos.sh", "plist", /instalar \[días\] \| cambiar \[días\] \| estado \| quitar$/m], ["cfo.sh", "plist", /instalar \| cambiar \| estado \| quitar$/m], ["cfo.sh", "correr", /instalar \| cambiar \| estado \| quitar$/m], ["cfo-junta.sh", "correr", /estado \| quitar \| plist$/m], ["avisos.sh", "", /instalar \[días\]/]]) {
+      const r = asked(script, ...(bad ? [bad] : []));
+      assert.equal(r.status, 2, `${script} ${bad}: ${r.stderr}`);
+      assert.match(r.stderr, usage, `${script} ${bad}`);
+    }
+    // With no program anywhere the allowed subcommands still get past the usage check, to the node they need.
+    assert.equal(asked("cfo-junta.sh", "plist").status, 1);
   } finally { e.cleanup(); }
 });
 

@@ -54,3 +54,17 @@ export function paqueteDeUtileria(carpeta) {
   if (!existsSync(join(bin, "node"))) symlinkSync(process.execPath, join(bin, "node"));
   return bin;
 }
+
+/**
+ * A stand-in for macOS's `plutil`, for the tests of the wrappers that must run where there is none: set the returned path as
+ * `FINCO_PLUTIL`. It answers only `-extract CFBundleIdentifier raw ... FILE` for the one-line stand-in packages (`paqueteDeUtileria`),
+ * so the tests that pick a package reach their own assertions on any machine; what the real reader accepts is tested on a Mac.
+ */
+export function lectorDePlistDeUtileria(carpeta) {
+  const lector = join(carpeta, "lector-de-plist-utileria");
+  if (!existsSync(lector)) {
+    writeFileSync(lector, `#!/bin/sh\nfor last; do :; done\nsed -n 's|.*<key>CFBundleIdentifier</key><string>\\([^<]*\\)</string>.*|\\1|p' "$last" | grep .\n`);
+    chmodSync(lector, 0o755);
+  }
+  return lector;
+}
