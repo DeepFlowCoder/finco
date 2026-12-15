@@ -674,6 +674,36 @@ test("the program end to end on a synthetic home: inspect, then import only with
 
 // ── recovery, bounds and the real program ───────────────────────────────────────────────────────────
 
+// Source: SCR-857 finding config-only-destination: «importar y preservar lo anterior» also holds for a home with only settings or reports.
+test("a destination with only a setting and a report is saved before it is replaced, and a failed swap puts it back", async () => {
+  const o = hogar({ nombre: "origen" });
+  const zip = join(carpeta("salida"), "x.zip");
+  await exportarDatos({ raiz: o.raiz, destino: zip, ahora: AHORA });
+  cerrar(o);
+  const solo = () => {
+    const v = carpeta("solo-ajustes");
+    poner(join(v, "config/ajuste-local.json"), '{"mio":true}');
+    poner(join(v, "output/informe-local.txt"), "informe local\n");
+    return v;
+  };
+  const v = solo();
+  const r = await importa({ origen: zip, raiz: v });
+  assert.ok(r.antes, "the safety copy is not skipped");
+  const z = abrirZip(r.antes);
+  try {
+    const guardado = new Map(z.entradas.map((e) => [e.nombre, z.leer(e).toString()]));
+    assert.equal(guardado.get("config/ajuste-local.json"), '{"mio":true}');
+    assert.equal(guardado.get("output/informe-local.txt"), "informe local\n");
+  } finally { z.cerrar?.(); }
+  const w = solo();
+  const antes = foto(w);
+  await assert.rejects(importa({ origen: zip, raiz: w, ganchos: { alCambiar: (p) => { if (p === "config-dentro") throw new Error("falla simulada"); } } }), { codigo: "datos-cambio-fallido" });
+  const despues = foto(w);
+  for (const [ruta, huella] of antes) assert.equal(despues.get(ruta), huella, ruta);
+  // A person's own export still refuses such a home: it could not be imported back as a household of data.
+  await assert.rejects(exportarDatos({ raiz: solo(), destino: join(carpeta("salida"), "y.zip"), ahora: AHORA }), { codigo: "datos-nada-que-exportar" });
+});
+
 test("an origin with data but no ledger imports without creating one, and says so", async () => {
   const a = Buffer.from("solo datos");
   const zip = zipDe(join(carpeta("zips"), "sin-libro.zip"), { "data/a.txt": a });

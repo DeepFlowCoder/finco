@@ -419,7 +419,7 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
       const dueno = lstatSync(carpeta);
       if (dueno.isSymbolicLink() || !dueno.isDirectory()) throw falloDatos("datos-enlace", "La carpeta de respaldos es un enlace: no guardo ahí. No se cambió nada.");
       chmodSync(carpeta, 0o700);
-      antes = (await exportarDatos({ raiz, destino: join(carpeta, nombreDeRespaldo(carpeta, ahora)), ahora, yaBloqueado: true, sinReemplazar: true, sincroniza: sinNube })).destino;
+      antes = (await exportarDatos({ raiz, destino: join(carpeta, nombreDeRespaldo(carpeta, ahora)), ahora, yaBloqueado: true, sinReemplazar: true, sincroniza: sinNube, permitirSinDatos: true })).destino;
     }
     prep = mkdtempSync(join(raiz, ".finco-importar-"));
     chmodSync(prep, 0o700);

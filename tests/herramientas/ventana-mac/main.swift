@@ -383,7 +383,7 @@ Task { @MainActor in
         registro["avisoFallaExport"] = avisos().last ?? ""
         // Importing with no previous data: one «sí»; finco shuts down BEFORE importing and returns to «Tu registro».
         bandera("en-uso", false)
-        let antesI = corridas().count, antesP = preguntas().count
+        let antesI = corridas().count, antesP = preguntas().count, antesAI = avisos().count
         respuestas = [true]; await clic("imp")
         registro["importoLimpio"] = await enRegistro()
         registro["corridasImportar"] = Array(corridas().dropFirst(antesI))
@@ -392,7 +392,7 @@ Task { @MainActor in
         registro["cuerpoVistaPrevia"] = cuerpos().dropFirst(antesP).first ?? ""
         registro["avisoImporto"] = avisos().last ?? ""
         // «Back in Tu registro» is not enough: the program must have said it imported, after inspecting and then importing.
-        registro["importoDeVerdad"] = (avisos().last ?? "").hasPrefix("Importé tus datos") && registro["corridasImportar"] as? [String] == ["sub=inspeccionar servidor-escuchando=si", "sub=importar servidor-escuchando=no"]
+        registro["importoDeVerdad"] = avisos().count == antesAI + 1 && (avisos().last ?? "").hasPrefix("Importé tus datos") && registro["corridasImportar"] as? [String] == ["sub=inspeccionar servidor-escuchando=si", "sub=importar servidor-escuchando=no"]
         // With data already in use: the second «no» imports nothing.
         bandera("en-uso", true)
         let antesD = corridas().count, antesQ = preguntas().count
@@ -408,12 +408,13 @@ Task { @MainActor in
         bandera("en-uso", false)
         // A folder with its fingerprint list is the other kind of source: same preview, same single «sí».
         bandera("carpeta", true)
-        let antesC = corridas().count, antesCP = preguntas().count
+        let antesC = corridas().count, antesCP = preguntas().count, antesAC = avisos().count
         respuestas = [true]; await clic("imp")
         registro["importoCarpeta"] = await enRegistro()
         registro["corridasCarpeta"] = Array(corridas().dropFirst(antesC))
         registro["cuerpoCarpeta"] = cuerpos().dropFirst(antesCP).first ?? ""
-        registro["importoCarpetaDeVerdad"] = (avisos().last ?? "").hasPrefix("Importé tus datos") && (registro["corridasCarpeta"] as? [String]) == ["sub=inspeccionar servidor-escuchando=si", "sub=importar servidor-escuchando=no"]
+        // A notice of its own: the zip's «Importé…» that came before must not satisfy it.
+        registro["importoCarpetaDeVerdad"] = avisos().count == antesAC + 1 && (avisos().last ?? "").hasPrefix("Importé tus datos") && (registro["corridasCarpeta"] as? [String]) == ["sub=inspeccionar servidor-escuchando=si", "sub=importar servidor-escuchando=no"]
         bandera("carpeta", false)
         // A source that does not pass the judgement is said and shuts nothing down.
         bandera("ilegible", true)

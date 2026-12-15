@@ -77,9 +77,10 @@ function leerEstable(p, raiz) {
  * `ahora` and `antesDeRelear` exist for tests. `yaBloqueado` is set by whoever already holds the household locks
  * (the import, which saves this .zip and replaces under ONE exclusion); `sinReemplazar` refuses to overwrite a .zip.
  * `autorizada` is the cloud service (or `null`) the person approved for the destination: if it now classifies differently
- * the .zip is not written.
+ * the .zip is not written. `permitirSinDatos` is set only by the import's safety copy: a household with settings or reports but
+ * no data/ still gets saved before it is replaced (a person's export refuses it, as it could not be imported back).
  */
-export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDeRelear = () => {}, sincroniza = carpetaSincronizada, yaBloqueado = false, sinReemplazar = false, autorizada }) {
+export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDeRelear = () => {}, sincroniza = carpetaSincronizada, yaBloqueado = false, sinReemplazar = false, autorizada, permitirSinDatos = false }) {
   raiz = realpathSync(raiz);
   const final = exigirDestinoFuera(raiz, destino);
   const sincronizada = sincroniza(final);
@@ -131,7 +132,7 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
     // The total that really travels: a profile that is the app's own does not, and the sizes read are the ones that count.
     exigirTamanos(archivos.map((a) => a.bytes));
     // A .zip with nothing under data/ could not be imported back: a useless backup is not handed over.
-    if (!archivos.some((a) => a.ruta.startsWith("data/"))) throw falloDatos("datos-nada-que-exportar", "Aún no hay datos que exportar.");
+    if (!permitirSinDatos && !archivos.some((a) => a.ruta.startsWith("data/"))) throw falloDatos("datos-nada-que-exportar", "Aún no hay datos que exportar.");
 
     const manifiesto = {
       formato: FORMATO,
