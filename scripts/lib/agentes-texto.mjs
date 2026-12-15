@@ -12,3 +12,14 @@ const WEEKDAYS = ["domingos", "lunes", "martes", "miércoles", "jueves", "vierne
 /** «todos los días a las 9:00» / «los lunes a las 8:00», from the template's own schedule. */
 export const when = ({ diaDeSemana, hora, minuto, horarioVerificado }) => !horarioVerificado ? "con un horario que no pude comprobar" : `${diaDeSemana === null ? "todos los días" : `los ${WEEKDAYS[diaDeSemana]}`} a las ${hora}:${String(minuto).padStart(2, "0")}`;
 
+
+/**
+ * What turning off a loaded agent says about its schedule. launchd's own schedule is not read, so it is the saved plist's, and
+ * the sentence says so; it never claims the job «runs» that way.
+ */
+export const savedScheduleSentence = (id, info) => (info.horarioVerificado
+  ? `Según su archivo guardado, ${WITH_ARTICLE[id]} corre solo ${when(info)}; no comprobé que launchd lo corra así. Al apagarlo deja de correr solo.`
+  : `No pude comprobar cada cuánto corre ${WITH_ARTICLE[id]}. Al apagarlo deja de correr solo.`);
+
+/** The answer to a turn-off that unloaded the job but found no file at the path it was checking: only what was observed. */
+export const unloadedOnlySentence = (id, file) => `Descargué ${WITH_ARTICLE[id]} de launchd, pero no encontré su archivo en ${file}. Si hay otro archivo suyo guardado en otra carpeta, volverá a encenderse al iniciar sesión: mira la lista.`;

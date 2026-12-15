@@ -9,7 +9,7 @@
 import { readSync } from "node:fs";
 import { parseArgsCLI } from "./lib/cli-args.mjs";
 import { GLOSAS_DE_AGENTES } from "./lib/agentes-glosas.mjs";
-import { NAMES, WITH_ARTICLE, WHAT_IT_DOES, when } from "./lib/agentes-texto.mjs";
+import { NAMES, WITH_ARTICLE, WHAT_IT_DOES, savedScheduleSentence, unloadedOnlySentence, when } from "./lib/agentes-texto.mjs";
 import { DIAS_DE_AVISO, IDS_DE_AGENTES, apagar, encender, leer, mostrar, preguntar } from "./lib/agentes-disco.mjs";
 
 const BANDERAS = new Set([]);
@@ -50,15 +50,16 @@ function confirm(question, { strict = false } = {}) {
   return ["sí", "si"].includes(Buffer.from(bytes).toString("utf8").trim().toLowerCase());
 }
 
-function describe(accion, { info }, row) {
-  const lines = [];
+// Everything said here comes from the one read the confirmation token was signed over (`asked.info`), never from a second one.
+function describe(accion, { info }) {
   if (accion === "apagar") {
-    lines.push(info.suelto ? `Quitar el archivo suelto de ${WITH_ARTICLE[id]}: no corre, sólo se borra el archivo.` : `Apagar ${WITH_ARTICLE[id]}: hoy corre solo ${when(info)}; dejará de correr.`);
-    if (id === "junta" && !info.suelto) lines.push(`Deja de pedirle a Claude estas consultas: ${info.totalesAClaude.join("; ")}.`);
+    if (info.suelto) return [`Quitar el archivo suelto de ${WITH_ARTICLE[id]}: no corre, sólo se borra el archivo.`];
+    const lines = [`Apagar ${WITH_ARTICLE[id]}.`, savedScheduleSentence(id, info)];
+    if (id === "junta") lines.push(`Deja de pedirle a Claude estas consultas: ${info.totalesAClaude.join("; ")}.`);
     return lines;
   }
-  lines.push(WHAT_IT_DOES[id], `Correrá solo ${when(info)}${dias ? `, con ${dias} días de anticipación` : ""}.`);
-  lines.push(accion === "cambiar" ? `Ahora corre desde ${row?.carpetaIlegible ? "una carpeta que no pude leer" : row?.carpeta}; pasará a correr desde ${carpeta}.` : `Correrá desde ${carpeta}.`);
+  const lines = [WHAT_IT_DOES[id], `Correrá solo ${when(info)}${info.dias ? `, con ${info.dias} días de anticipación` : ""}.`];
+  lines.push(accion === "cambiar" ? `Ahora corre desde ${info.carpetaIlegible ? "una carpeta que no pude leer" : info.carpetaActual}; pasará a correr desde ${info.carpetaDestino}.` : `Correrá desde ${info.carpetaDestino}.`);
   if (id === "junta") lines.push(`Le pide a Claude estas consultas: ${info.totalesAClaude.join("; ")}. Sólo viajan agregados, nunca tus movimientos ni tus estados de cuenta. Gasta hasta ${info.sobresPorJunta} de tus ${info.sobresAlMes} consultas al mes por junta.`);
   else lines.push("No manda nada a Claude: todo ocurre en esta Mac.");
   return lines;
@@ -79,10 +80,10 @@ if (sub === "plist") {
   const { agentes: lista } = await leer(deps);
   const x = lista.find((y) => y.id === id);
   console.log(x.archivo ? "plantilla instalada" : "plantilla ausente");
-  if (x.dias) console.log(`anticipación: ${x.dias} días`);
+  if (x.dias) console.log(`anticipación (según el archivo guardado): ${x.dias} días`);
   console.log(x.estado === "desconocido" ? "launchd: ⊘ no pude mirar" : x.estado === "encendido" ? "launchd: cargado" : "launchd: no cargado");
-  if (x.divergen) console.log(`⊘ launchd lo corre desde ${x.carpeta} y el archivo guardado dice ${x.carpetaArchivo}`);
-  else if (x.sinIdentificar) console.log("⊘ no pude comprobar desde qué carpeta corre ni qué carpeta dice su archivo guardado");
+  if (x.divergen) console.log(`⊘ launchd lo corre desde ${x.carpetaLaunchd} y el archivo guardado dice ${x.carpetaArchivo}`);
+  else if (x.sinIdentificar) console.log(`⊘ launchd: ${x.carpetaLaunchd ?? "no pude leer desde qué carpeta lo corre"}; archivo guardado: ${x.carpetaArchivo ?? "no pude leer qué carpeta dice"}`);
   else if (x.deOtraCarpeta && x.carpeta) console.log(`corre desde otra carpeta: ${x.carpeta}`);
 } else {
   const accion = sub === "quitar" ? "apagar" : sub === "cambiar" ? "cambiar" : "encender";
@@ -91,9 +92,9 @@ if (sub === "plist") {
   if (accion === "cambiar" && asked.info.carpetaSinIdentificar) refuse({ motivo: "carpeta-sin-identificar" });
   if (accion === "cambiar" && !asked.info.puedeCambiar) refuse({ motivo: "cambio" });
   console.log(`${NAMES[id]}:`);
-  for (const l of describe(accion, asked, accion === "cambiar" ? (await leer(deps)).agentes.find((y) => y.id === id) : null)) console.log(`  ${l}`);
+  for (const l of describe(accion, asked)) console.log(`  ${l}`);
   if (!confirm("¿Seguir? Escribe sí:", { strict: accion === "cambiar" })) { console.log("Cancelado; no cambió nada."); process.exit(1); }
   const r = accion === "apagar" ? await apagar(id, deps, { visto: asked.visto }) : await encender(id, { dias, cambiar: accion === "cambiar", visto: asked.visto }, deps);
   if (!r.ok) refuse(r);
-  console.log(DONE[id][accion === "apagar" ? "quitar" : "instalar"]);
+  console.log(r.soloDescargado ? unloadedOnlySentence(id, r.archivo) : DONE[id][accion === "apagar" ? "quitar" : "instalar"]);
 }

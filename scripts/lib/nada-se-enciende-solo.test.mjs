@@ -6,7 +6,7 @@
 // SYNTHETIC: a package with the shape of the real one, a stand-in launchctl that logs every call and a temporary HOME.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync, execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -35,6 +35,9 @@ function paquete(t, version, stand) {
   symlinkSync(join(ROOT, "scripts", "lib"), join(codigo, "scripts", "lib"));
   writeFileSync(join(app, "Contents", "Info.plist"), '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>local.finco.instalable</string></dict></plist>\n');
   symlinkSync(process.execPath, join(res, "bin", "node"));
+  // The turn-on lints its plist with `plutil`: a stand-in in the package's own `bin`, so the control reaches `bootstrap` on any machine.
+  writeFileSync(join(res, "bin", "plutil"), "#!/bin/sh\nexit 0\n");
+  chmodSync(join(res, "bin", "plutil"), 0o755);
   return app;
 }
 

@@ -2,6 +2,7 @@ import { RUTAS } from "../contrato.mjs";
 import { agentes, IDS_DE_AGENTES } from "../../acciones/agentes.mjs";
 import { estadoDeRegistro, leerRegistro } from "./registro.mjs";
 import { dibujar, hueco, rechazo } from "./comun.mjs";
+import { unloadedOnlySentence } from "../../agentes-texto.mjs";
 
 // «Lo que corre solo»: turn avisos, CFO and junta on and off from «Tu registro». The two POSTs are `solo-mac`
 // (`rutas-hogar.mjs`). Without `confirmar` nothing runs: the page comes back with what the agent does and the
@@ -58,10 +59,14 @@ async function apagar(_ins, { ctx, cuerpo, hoy }) {
   if (!ctx.agentes) return rechazo("No se puede apagar", [hueco("agentes-no-disponible")], 409);
   const id = agentOf(cuerpo);
   if (!id) return refusal(ctx, hoy, "agente-desconocido");
-  if (!isConfirmed(cuerpo)) return page(ctx, hoy, { confirmar: await question(ctx, id, "apagar") });
+  if (!isConfirmed(cuerpo)) {
+    const asked = await question(ctx, id, "apagar");
+    // Nothing loaded and no leftover file: there is nothing to turn off, so no confirmation is drawn, only the list as it is.
+    return page(ctx, hoy, asked.info.estadoVisto === "apagado" && !asked.info.restoVisto ? {} : { confirmar: asked });
+  }
   const r = await agentes.apagar(id, ctx.agentes, { visto: seenOf(cuerpo) });
   if (r.motivo === "cambio") return refusal(ctx, hoy, "cambio", { confirmar: await question(ctx, id, "apagar") });
-  return r.ok ? page(ctx, hoy, { acuse: ACKS[id].apagado }) : refusal(ctx, hoy, r.motivo);
+  return r.ok ? page(ctx, hoy, { acuse: r.soloDescargado ? unloadedOnlySentence(id, r.archivo) : ACKS[id].apagado }) : refusal(ctx, hoy, r.motivo);
 }
 
 export const RUTEO_AGENTES = Object.freeze({

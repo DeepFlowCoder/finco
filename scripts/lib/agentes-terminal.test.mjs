@@ -43,7 +43,9 @@ esac
 `);
   writeFileSync(join(bin, "plutil"), "#!/bin/sh\nexit 0\n");
   for (const b of ["launchctl", "plutil"]) chmodSync(join(bin, b), 0o755);
-  const env = { ...process.env, HOME: home, PATH: `${paqueteDeUtileria(t)}:${bin}:${process.env.PATH}`, FC_CANDADOS_RAIZ: locks };
+  const env = { ...process.env, HOME: home, PATH: `${paqueteDeUtileria(t)}:${bin}:${process.env.PATH}`, FC_CANDADOS_RAIZ: locks,
+    // The wrapper looks for the installed app in these folders: never this Mac's own finco.app.
+    FINCO_APLICACIONES: join(t, "sin-aplicaciones") };
   const sh = (dir, script, ...a) => spawnSync("sh", [join(dir, "ops", script), ...a], { encoding: "utf8", env });
   const shWith = (dir, script, opts, ...a) => spawnSync("sh", [join(dir, "ops", script), ...a], { encoding: "utf8", env: { ...env, ...opts.env }, input: opts.input });
   return {
@@ -60,7 +62,8 @@ test("the terminal and the app share one write lock: a change held elsewhere is 
   const before = process.env.FC_CANDADOS_RAIZ;
   process.env.FC_CANDADOS_RAIZ = e.locks;
   try {
-    const held = tomarCandados([e.plist(AVISOS)], autorDeEscritura({ acto: "agentes.avisos" }));
+    const service = join("/", "gui", String(process.getuid()), AVISOS);
+    const held = tomarCandados([service], autorDeEscritura({ acto: "agentes.avisos" }));
     const busy = e.sh(e.uso, "avisos.sh", "instalar", "4");
     held.liberar();
     assert.equal(busy.status, 1, busy.stderr);
@@ -69,9 +72,9 @@ test("the terminal and the app share one write lock: a change held elsewhere is 
     assert.equal(existsSync(e.plist(AVISOS)), false);
 
     // A lock whose owner is gone (what a SIGKILL leaves) is never taken over: the terminal says how to retire it.
-    const key = claveDeRecurso(e.plist(AVISOS));
-    mkdirSync(rutaDelCandado(e.plist(AVISOS)), { recursive: true });
-    writeFileSync(join(rutaDelCandado(e.plist(AVISOS)), "dueno.json"), JSON.stringify({ clave: key, token: "t", pid: spawnSync(process.execPath, ["-e", ""]).pid, autor: autorDeEscritura({ acto: "agentes.avisos" }) }));
+    const key = claveDeRecurso(service);
+    mkdirSync(rutaDelCandado(service), { recursive: true });
+    writeFileSync(join(rutaDelCandado(service), "dueno.json"), JSON.stringify({ clave: key, token: "t", pid: spawnSync(process.execPath, ["-e", ""]).pid, autor: autorDeEscritura({ acto: "agentes.avisos" }) }));
     const orphan = e.sh(e.uso, "avisos.sh", "instalar", "4");
     assert.equal(orphan.status, 1);
     assert.match(orphan.stderr, /sh ops\/candados\.sh limpiar/);
@@ -131,7 +134,7 @@ test("the terminal picks the node and the folder the way the app does: a node th
     mkdirSync(strangerBin);
     symlinkSync(process.execPath, join(strangerBin, "node"));
     for (const b of ["launchctl", "plutil"]) symlinkSync(join(e.t, "bin", b), join(strangerBin, b));
-    const refused = spawnSync("sh", [join(e.uso, "ops", "avisos.sh"), "instalar"], { encoding: "utf8", env: { ...process.env, HOME: e.home, PATH: `${strangerBin}:/usr/bin:/bin`, FC_CANDADOS_RAIZ: e.locks } });
+    const refused = spawnSync("sh", [join(e.uso, "ops", "avisos.sh"), "instalar"], { encoding: "utf8", env: { ...process.env, HOME: e.home, PATH: `${strangerBin}:/usr/bin:/bin`, FC_CANDADOS_RAIZ: e.locks, FINCO_APLICACIONES: join(e.t, "sin-aplicaciones") } });
     assert.equal(refused.status, 1);
     assert.match(refused.stderr, /no identifico el programa de finco/);
     assert.match(refused.stderr, /Contents\/Resources\/bin/);
@@ -149,12 +152,45 @@ test("the terminal picks the node and the folder the way the app does: a node th
 
     const before = e.log();
     // The preview of the meeting needs neither launchd nor `claude`; the other two never had one.
-    const shown = e.shWith(e.uso, "cfo-junta.sh", { env: { PATH: `${paqueteDeUtileria(e.t)}:/usr/bin:/bin` } }, "plist");
+    // The stand-in launchctl stays on the PATH so that a preview that did ask launchd would leave a call in its log.
+    const shown = e.shWith(e.uso, "cfo-junta.sh", { env: { PATH: `${paqueteDeUtileria(e.t)}:${join(e.t, "bin")}:/usr/bin:/bin` } }, "plist");
     assert.equal(shown.status, 0, shown.stderr);
     assert.match(shown.stdout, /scripts\/cfo-junta\.mjs/);
     assert.equal(e.log(), before, "showing the plist asked launchd nothing");
     assert.equal(e.sh(e.uso, "avisos.sh", "plist").status, 2);
     assert.equal(e.sh(e.uso, "cfo.sh", "plist").status, 2);
+  } finally { e.cleanup(); }
+});
+
+test("from a clean terminal the wrappers use the node of the installed finco app: `estado` and `quitar` need no node on the PATH, and with none anywhere they say so", () => {
+  const e = sandbox();
+  try {
+    // A PATH that holds only the stand-in programs and the basic tools: no node at all.
+    const tools = join(e.t, "solo-herramientas");
+    mkdirSync(tools);
+    for (const b of ["launchctl", "plutil"]) symlinkSync(join(e.t, "bin", b), join(tools, b));
+    // The stand-in launchctl itself needs these tools, and the wrapper needs `dirname`.
+    for (const b of ["dirname", "cp", "basename", "rm", "tr"]) symlinkSync(spawnSync("sh", ["-c", `command -v ${b}`], { encoding: "utf8" }).stdout.trim(), join(tools, b));
+    const apps = join(e.t, "aplicaciones");
+    const appBin = join(apps, "finco.app", "Contents", "Resources", "bin");
+    mkdirSync(appBin, { recursive: true });
+    symlinkSync(process.execPath, join(appBin, "node"));
+    writeFileSync(join(apps, "finco.app", "Contents", "Info.plist"), '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>local.finco.instalable</string></dict></plist>');
+    const clean = { PATH: tools, FINCO_APLICACIONES: apps };
+    // `sh` is named by path: the PATH under test holds no program but the stand-ins.
+    const run = (env, ...a) => spawnSync("/bin/sh", [join(e.uso, "ops", "avisos.sh"), ...a], { encoding: "utf8", env: { HOME: e.home, FC_CANDADOS_RAIZ: e.locks, ...env } });
+
+    const installed = run(clean, "instalar", "4");
+    assert.equal(installed.status, 0, `the app's node installs too: it is finco's. ${installed.stderr}`);
+    const state = run(clean, "estado");
+    assert.equal(state.status, 0, state.stderr);
+    assert.match(state.stdout, /plantilla instalada/);
+    assert.equal(run(clean, "quitar").status, 0);
+    assert.equal(existsSync(e.plist(AVISOS)), false);
+
+    const none = run({ ...clean, FINCO_APLICACIONES: join(e.t, "vacia") }, "estado");
+    assert.equal(none.status, 1);
+    assert.match(none.stderr, /no encuentro node/);
   } finally { e.cleanup(); }
 });
 

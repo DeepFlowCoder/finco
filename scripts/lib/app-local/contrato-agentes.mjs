@@ -22,7 +22,7 @@ export function erroresDeAgentes(estado) {
   if (!Array.isArray(a.lista) || a.lista.length !== AGENTES_DEL_HOGAR.length
     || a.lista.some((x, i) => x?.id !== AGENTES_DEL_HOGAR[i] || !["encendido", "apagado", "desconocido"].includes(x.estado)
       || typeof x.resto !== "boolean" || typeof x.deOtraCarpeta !== "boolean" || typeof x.carpetaIlegible !== "boolean"
-      || typeof x.divergen !== "boolean" || typeof x.sinIdentificar !== "boolean" || typeof x.puedeCambiar !== "boolean" || (x.carpetaArchivo !== null && typeof x.carpetaArchivo !== "string")
+      || typeof x.divergen !== "boolean" || typeof x.sinIdentificar !== "boolean" || typeof x.puedeCambiar !== "boolean" || (x.carpetaArchivo !== null && typeof x.carpetaArchivo !== "string") || (x.carpetaLaunchd !== null && typeof x.carpetaLaunchd !== "string")
       || (x.carpeta !== null && typeof x.carpeta !== "string"))) e.push("agentes:lista-sin-forma");
   const c = a.confirmar;
   if (c !== null && (!c || !AGENTES_DEL_HOGAR.includes(c.id) || !["encender", "apagar", "cambiar"].includes(c.accion)

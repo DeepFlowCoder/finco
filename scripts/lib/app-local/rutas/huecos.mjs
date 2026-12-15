@@ -15,7 +15,7 @@ export function leerHuecos(ctx, hoy) {
 /** La lista vive dentro de Tu registro: se dibuja esa página, con el paso y su filtro de panel. */
 function aRegistro(ctx, hoy, opciones, codigo = 200) {
   const r = leerRegistro(ctx, hoy);
-  return r.negativa ?? r.v.dibujaConAgentes((v) => dibujar(estadoDeRegistro(v, opciones), codigo));
+  return r.negativa ?? r.v.dibujaConAgentes((v) => estadoDeRegistro(v, opciones), codigo);
 }
 
 /** Un dato que ya no está (o que cambió de vía) vuelve al PASO con su motivo: la pantalla era vieja. */

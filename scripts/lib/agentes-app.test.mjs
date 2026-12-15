@@ -105,6 +105,8 @@ async function confirmed(request, route, body, overrides = {}) {
 }
 const turnOn = (request, agent, overrides = {}) => (overrides.confirmar === "1" ? confirmed(request, RUTAS.agentesEncender, { agente: agent, ...overrides }) : request("POST", RUTAS.agentesEncender, { agente: agent, ...overrides }));
 const turnOff = (request, agent, overrides = {}) => (overrides.confirmar === "1" ? confirmed(request, RUTAS.agentesApagar, { agente: agent, ...overrides }) : request("POST", RUTAS.agentesApagar, { agente: agent, ...overrides }));
+/** The resource the write lock names for a service: the launchd service, never a plist path or a HOME. */
+const serviceOf = (id) => join("/", "gui", "501", LABELS[id]);
 const rowOf = (html, id) => new RegExp(`<li class="age-fila" data-agente="${id}">[\\s\\S]*?</li>`).exec(html)?.[0] ?? "";
 
 test("the contract lists the same agents, in the same order, as the action", () => {
@@ -158,12 +160,12 @@ test("confirmed enable installs from FINCO_CARPETA with the app's node, mode 060
     assert.match(readFileSync(e.plist("junta"), "utf8"), new RegExp(`<key>PATH</key><string>[^<]*${e.bin}[^<]*</string>`), "the meeting's PATH reaches claude");
     const page = (await request("GET", RUTAS.registro)).cuerpo;
     for (const id of ["avisos", "cfo", "junta"]) assert.match(rowOf(page, id), /Encendido/);
-    assert.match(rowOf(page, "avisos"), /con 5 días de anticipación/);
+    assert.match(rowOf(page, "avisos"), /su archivo guardado dice 5 días de anticipación/);
 
     for (const id of ["avisos", "cfo", "junta"]) {
       const turnOffQuestion = (await turnOff(request, id)).cuerpo;
       assert.match(turnOffQuestion, /¿Apagar/);
-      assert.match(turnOffQuestion, /Hoy corre solo (todos los días a las \d+:\d\d|los lunes a las 8:00)/);
+      assert.match(turnOffQuestion, /Según su archivo guardado, [^;]+ corre solo (todos los días a las \d+:\d\d|los lunes a las 8:00); no comprobé que launchd lo corra así/);
       assert.ok(e.isLoaded(id), "asking does not turn it off");
       assert.equal((await turnOff(request, id, { confirmar: "1" })).codigo, 200);
       assert.equal(e.isLoaded(id), false);
@@ -374,14 +376,14 @@ test("turning off says how often it runs and what stops going to Claude, and a l
   await withApp({}, async ({ e, request }) => {
     assert.equal((await turnOn(request, "junta", { confirmar: "1" })).codigo, 200);
     const question = (await turnOff(request, "junta")).cuerpo;
-    assert.match(question, /Hoy corre solo los lunes a las 8:00/);
+    assert.match(question, /Según su archivo guardado, la junta del CFO corre solo los lunes a las 8:00/);
     assert.match(question, /Deja de pedirle a Claude estas consultas: .*qué cortes y pagos vienen/);
     assert.equal((await turnOn(request, "cfo", { confirmar: "1" })).codigo, 200);
     assert.match((await turnOff(request, "cfo")).cuerpo, /No manda nada a Claude/);
     rmSync(join(e.t, "estado", LABELS.cfo));
     const looseFile = (await turnOff(request, "cfo")).cuerpo;
     assert.match(looseFile, /quedó de un intento anterior y no corre/);
-    assert.doesNotMatch(looseFile, /Hoy corre solo/);
+    assert.doesNotMatch(looseFile, /Según su archivo guardado/);
   });
 });
 
@@ -413,7 +415,7 @@ test("an unload launchd cannot confirm is ⊘ and keeps the plist; a stop of a j
   await withApp({}, async ({ e, request }) => {
     assert.equal((await turnOn(request, "cfo", { confirmar: "1" })).codigo, 200);
     rmSync(e.plist("cfo"));
-    assert.match((await turnOff(request, "cfo")).cuerpo, /Hoy corre solo con un horario que no pude comprobar/);
+    assert.match((await turnOff(request, "cfo")).cuerpo, /No pude comprobar cada cuánto corre el CFO/);
     assert.equal((await turnOn(request, "junta", { confirmar: "1" })).codigo, 200);
     e.flip("FALLA_TRAS_BOOTOUT");
     const r = await turnOff(request, "junta", { confirmar: "1" });
@@ -507,7 +509,7 @@ test("a schedule that is not one daily or weekly interval is never described as 
     assert.equal((await turnOn(request, "cfo", { confirmar: "1" })).codigo, 200);
     const installed = readFileSync(e.plist("cfo"), "utf8");
     writeFileSync(e.plist("cfo"), installed.replace("<key>Hour</key>", "<key>Day</key><integer>1</integer><key>Hour</key>"));
-    assert.match((await turnOff(request, "cfo")).cuerpo, /con un horario que no pude comprobar/);
+    assert.match((await turnOff(request, "cfo")).cuerpo, /No pude comprobar cada cuánto corre el CFO/);
     const ack = await turnOn(request, "junta", { confirmar: "1" });
     assert.equal(ack.codigo, 200);
     assert.match(ack.cuerpo, /La junta del CFO quedó encendida\./);
@@ -530,9 +532,9 @@ test("the identity under a nested dictionary does not name the package", async (
 
 test("two finco windows never change the same agent at once, and a lock a killed process left is shown for the captain to retire, never taken over", async () => {
   await withApp({}, async ({ e, request }) => {
-    const file = e.plist("cfo");
+    const file = e.plist("cfo"), service = serviceOf("cfo");
     // A live owner (this very process): the second change is refused and nothing is touched.
-    const held = tomarCandados([file], autorDeEscritura({ acto: "agentes.cfo" }));
+    const held = tomarCandados([service], autorDeEscritura({ acto: "agentes.cfo" }));
     try {
       const busy = await turnOn(request, "cfo", { confirmar: "1" });
       assert.equal(busy.codigo, 409);
@@ -542,19 +544,19 @@ test("two finco windows never change the same agent at once, and a lock a killed
     } finally { held.liberar(); }
     // An owner that no longer exists (the lock a SIGKILL leaves): refused, and told how to retire it; nothing is taken over.
     const dead = spawnSync(process.execPath, ["-e", ""]).pid;
-    const key = claveDeRecurso(file);
-    mkdirSync(rutaDelCandado(file), { recursive: true });
-    writeFileSync(join(rutaDelCandado(file), "dueno.json"), JSON.stringify({ clave: key, token: "t", pid: dead, autor: autorDeEscritura({ acto: "agentes.cfo" }) }));
+    const key = claveDeRecurso(service);
+    mkdirSync(rutaDelCandado(service), { recursive: true });
+    writeFileSync(join(rutaDelCandado(service), "dueno.json"), JSON.stringify({ clave: key, token: "t", pid: dead, autor: autorDeEscritura({ acto: "agentes.cfo" }) }));
     const orphan = await turnOn(request, "cfo", { confirmar: "1" });
     assert.equal(orphan.codigo, 409);
     assert.match(orphan.cuerpo, /dejó su candado de escritura/);
     assert.equal(e.log().includes("bootstrap"), false);
     assert.equal(existsSync(file), false);
-    assert.equal(existsSync(rutaDelCandado(file)), true, "the orphan lock is still there: only the captain's yes retires it");
+    assert.equal(existsSync(rutaDelCandado(service)), true, "the orphan lock is still there: only the captain's yes retires it");
     // Retired through the project's own tool, the same change goes through and releases its lock.
     assert.equal(retirarCandadoHuerfano(key).retirado, true);
     assert.equal((await turnOn(request, "cfo", { confirmar: "1" })).codigo, 200);
-    assert.equal(existsSync(rutaDelCandado(file)), false, "the lock is released");
+    assert.equal(existsSync(rutaDelCandado(service)), false, "the lock is released");
   });
 });
 
@@ -664,7 +666,7 @@ test("a loaded job whose folder cannot be told is not moved: «they match» was 
     const loadedCopy = join(e.t, "estado", LABELS.avisos);
     writeFileSync(loadedCopy, readFileSync(loadedCopy, "utf8").replaceAll("avisos.mjs", "otra-cosa.mjs"));
     const row = rowOf((await request("GET", RUTAS.registro)).cuerpo, "avisos");
-    assert.match(row, /No pude comprobar desde qué carpeta corre/);
+    assert.match(row, /Launchd: no pude leer desde qué carpeta lo corre\. Archivo guardado: dice <code>/);
     assert.doesNotMatch(row, /Cambiar a esta carpeta/);
     const asked = await turnOn(request, "avisos", { cambiar: "1" });
     assert.equal(asked.codigo, 409);
@@ -753,28 +755,63 @@ test("a switch is not offered once the job it would move is gone, and the notice
     assert.doesNotMatch(gone.cuerpo, /name="visto"|Sí, cambiar/, "no switch is offered for a job that is not there");
     assert.equal(e.log().includes("bootstrap gui/501 " + e.plist("avisos")) && e.isLoaded("avisos"), false);
 
-    // Loaded from one folder while the saved file names another: the days belong to the file, so neither the row nor the stop says them.
+    // Loaded from one folder while the saved file names another: the days are the file's, and the row says so; the stop states no schedule.
     assert.equal((await confirmed(request, RUTAS.agentesEncender, { agente: "avisos", confirmar: "1", dias: "6" }, { agentes: e.deps({ carpeta: e.other }) })).codigo, 200);
     writeFileSync(loadedCopy, readFileSync(loadedCopy, "utf8").replaceAll(e.other, e.inUse));
     const row = rowOf((await request("GET", RUTAS.registro)).cuerpo, "avisos");
-    assert.doesNotMatch(row, /6 días de anticipación/);
+    assert.match(row, /su archivo guardado dice 6 días de anticipación/);
+    assert.doesNotMatch(row, /con 6 días de anticipación/, "never said as the running job's own");
     const stop = await turnOff(request, "avisos");
-    assert.match(stop.cuerpo, /con un horario que no pude comprobar/);
+    assert.match(stop.cuerpo, /No pude comprobar cada cuánto corre los avisos/);
     assert.doesNotMatch(stop.cuerpo, /todos los días a las/);
   });
 });
 
-test("a plist of the notices in another LaunchAgents folder is still the same service: one lock for the label, so a held change is refused", async () => {
+test("one lock per launchd service: another HOME or LaunchAgents folder naming a plist for the same label is refused while a change is held", async () => {
   await withApp({}, async ({ e, request }) => {
-    const elsewhere = join(e.t, "otros-launchagents");
-    mkdirSync(elsewhere);
-    const held = tomarCandados([e.plist("avisos")], autorDeEscritura({ acto: "agentes.avisos" }));
+    const elsewhere = join(e.t, "otros-launchagents"), otherHome = join(e.t, "otro-home");
+    mkdirSync(elsewhere); mkdirSync(join(otherHome, "Library", "LaunchAgents"), { recursive: true });
+    const held = tomarCandados([serviceOf("avisos")], autorDeEscritura({ acto: "agentes.avisos" }));
     try {
-      const busy = await confirmed(request, RUTAS.agentesEncender, { agente: "avisos", confirmar: "1" }, { agentes: e.deps({ env: { PATH: `${e.bin}:/usr/bin:/bin`, FC_LAUNCHAGENTS: elsewhere } }) });
-      assert.equal(busy.codigo, 409);
-      assert.match(busy.cuerpo, /otra ventana o la terminal está cambiando este agente/);
+      for (const deps of [e.deps({ env: { PATH: `${e.bin}:/usr/bin:/bin`, FC_LAUNCHAGENTS: elsewhere } }), e.deps({ home: otherHome })]) {
+        const busy = await confirmed(request, RUTAS.agentesEncender, { agente: "avisos", confirmar: "1" }, { agentes: deps });
+        assert.equal(busy.codigo, 409);
+        assert.match(busy.cuerpo, /otra ventana o la terminal está cambiando este agente/);
+      }
       assert.equal(e.log().includes("bootstrap"), false);
       assert.deepEqual(readdirSync(elsewhere), []);
+      assert.deepEqual(readdirSync(join(otherHome, "Library", "LaunchAgents")), []);
     } finally { held.liberar(); }
+  });
+});
+
+test("a job unloaded while its file is looked for elsewhere says only that: the saved file stays and nothing is deleted at a path nobody confirmed", async () => {
+  await withApp({}, async ({ e, request }) => {
+    assert.equal((await turnOn(request, "avisos", { confirmar: "1", dias: "4" })).codigo, 200);
+    const empty = join(e.t, "carpeta-vacia");
+    mkdirSync(empty);
+    const moved = e.deps({ env: { PATH: `${e.bin}:/usr/bin:/bin`, FC_LAUNCHAGENTS: empty } });
+    const r = await confirmed(request, RUTAS.agentesApagar, { agente: "avisos", confirmar: "1" }, { agentes: moved });
+    assert.match(r.cuerpo, /Descargué los avisos de launchd, pero no encontré su archivo/);
+    assert.doesNotMatch(r.cuerpo, /ya no corren solos/, "the saved file can still start it at the next login");
+    assert.equal(e.isLoaded("avisos"), false);
+    assert.ok(existsSync(e.plist("avisos")), "the original plist is not deleted");
+    assert.deepEqual(readdirSync(empty), []);
+  });
+});
+
+test("a confirmation whose agent changed before the page was drawn is not drawn again, and an already-off agent is not offered «Apagar»", async () => {
+  await withApp({}, async ({ e, request }) => {
+    assert.equal((await turnOn(request, "cfo", { confirmar: "1" })).codigo, 200);
+    const asked = await turnOff(request, "cfo");
+    assert.match(asked.cuerpo, /¿Apagar el CFO\?/);
+    // Another window turns it off between the question and the page's own read of the list.
+    const seen = (await agentes.preguntar("cfo", "apagar", e.deps(), {})).info;
+    await confirmed(request, RUTAS.agentesApagar, { agente: "cfo", confirmar: "1" });
+    assert.equal(e.isLoaded("cfo"), false);
+    assert.equal(seen.estadoVisto, "encendido");
+    const again = await request("POST", RUTAS.agentesApagar, { agente: "cfo" });
+    assert.doesNotMatch(again.cuerpo, /name="visto"[^>]*>[\s\S]*Sí, apagar/, "no confirmation to turn off what is already off");
+    assert.doesNotMatch(rowOf(again.cuerpo, "cfo"), /Apagar…/);
   });
 });

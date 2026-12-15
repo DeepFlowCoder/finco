@@ -99,9 +99,8 @@ export const codigoDe = (motivo) => CODIGO_DE_NEGATIVA[motivo] ?? 200;
 export const HTML = "text/html; charset=utf-8";
 
 /** Dibuja un estado. Uno que no cumple el contrato NO se dibuja: 500 nombrado, sin datos. `personas` son los nombres que la frontera leyó del libro de la página (el Historial los usa). */
-export function dibujar(estado, codigo = 200, personas = []) {
+export function dibujar(estado, codigo = 200, personas = [], atribucion = codigo === 409 ? atribucionDelConflicto() : null) {
   if (codigo === 409) {
-    const atribucion = atribucionDelConflicto();
     if (atribucion) estado = { ...estado, huecos: estado.huecos.map((h, i) => i === 0 ? { ...h, glosa: `${h.glosa}. ${atribucion}` } : h) };
   }
   const errores = validarEstado(estado);

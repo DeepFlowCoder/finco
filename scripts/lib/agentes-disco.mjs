@@ -17,11 +17,15 @@
 // does not load the old plist is put back (byte for byte) and loaded again. Every refusal says only what was
 // observed: a restore that failed, or that launchd did not confirm, is reported as such (⊘), never as «as it was».
 // A job whose loaded folder and saved plist folder differ, or of which either could not be read, is not moved: the switch is
-// refused (the first case shows both folders) and only turning off is offered.
+// refused (the first case shows both folders) and only turning off is offered. What launchd reports (the loaded folder) and what
+// the saved plist says (its folder, days, schedule) are kept apart: a matching folder does not prove the loaded process uses the
+// saved days or schedule, so those are told as «according to its saved file». Turning off a loaded job whose file is not at the path
+// being checked only unloads it (`soloDescargado`): it never claims it no longer runs by itself, and deletes nothing there.
 //
 // ASYNCHRONOUS on purpose: every launchctl and plutil call runs without blocking the event loop (each capped at
 // `LAUNCHCTL_TIMEOUT_MS`), so a launchd that does not answer cannot freeze the other screens of the app. One change per agent
-// at a time, across processes, through the project's write lock (`candado-escritura.mjs`): a second change is refused as
+// at a time, across processes, through the project's write lock (`candado-escritura.mjs`) taken on the launchd SERVICE
+// (`/gui/<uid>/<label>`), not on a plist path, so another HOME or LaunchAgents folder names the same lock: a second change is refused as
 // «ocupado», and a lock a killed process left behind is never taken over here — `sh ops/candados.sh limpiar` retires it with the
 // captain's yes. IMPURE (launchctl, plutil, the plist on disk); every dependency is injected so a test runs against a
 // stand-in launchctl under a temporary HOME and never touches the real LaunchAgents.
@@ -166,21 +170,22 @@ async function readOne(id, d, state = readState(fileOf(AGENTS[id], d))) {
   const real = (path) => (path ? realFolder(path) ?? path : null);
   // A loaded job tells its own folder; the file on disk is the fallback, and a leftover file is all there is.
   const active = launchd.estado === "cargado" ? folderFromOutput(a, launchd.salida) : null;
-  const reported = active ?? plist.carpeta;
-  const installedFolder = real(reported);
+  const launchdFolder = real(active);
+  const installedFolder = real(active ?? plist.carpeta);
   const savedFolder = real(plist.carpeta);
   const estado = launchd.estado === "desconocido" ? "desconocido" : launchd.estado === "cargado" ? "encendido" : "apagado";
   const both = estado === "encendido" && Boolean(active) && Boolean(savedFolder);
-  const divergen = both && real(active) !== savedFolder;
+  const divergen = both && launchdFolder !== savedFolder;
   return {
     id, estado,
     // «resto»: a plist file nobody loaded. It is inert, and the install guard still refuses to write over it.
     resto: estado === "apagado" && plist.exists,
     archivo: plist.exists,
     carpeta: estado === "desconocido" ? null : installedFolder,
-    // Launchd runs the job from one folder while the plist saved for it names another: which one is true is for the person
-    // to look at, so both are shown and the switch is refused (turning off still works, it removes both).
-    carpetaArchivo: estado === "encendido" && active && savedFolder ? savedFolder : null,
+    // The two origins stay apart: what launchd itself reported for the loaded job, and what the saved plist names. When they
+    // differ, which one is true is for the person to look at: the switch is refused (turning off still works).
+    carpetaLaunchd: estado === "encendido" ? launchdFolder : null,
+    carpetaArchivo: savedFolder,
     divergen,
     // Loaded, but the folder launchd runs it from or the one the saved plist names could not be read: «they match» was never
     // observed, so the switch is refused just as it is when they differ.
@@ -188,8 +193,8 @@ async function readOne(id, d, state = readState(fileOf(AGENTS[id], d))) {
     // Loaded from a folder other than this one (or one that cannot be read): the switch is offered only when `puedeCambiar`.
     deOtraCarpeta: estado === "encendido" && installedFolder !== mine,
     carpetaIlegible: estado !== "desconocido" && (estado === "encendido" || plist.exists) && !installedFolder,
-    // The days live in the saved plist: they describe the running job only when launchd and that file name the same folder.
-    dias: id === "avisos" && (estado !== "encendido" || (both && !divergen)) ? plist.dias : null,
+    // Always the SAVED plist's days: launchd's own are not read, so the screens call them what they are.
+    dias: id === "avisos" ? plist.dias : null,
     // A switch is possible only from a loaded job that runs from another folder and is the saved one: the screen and the
     // terminal offer it from this very read, so an action that can no longer work is never offered.
     puedeCambiar: estado === "encendido" && both && !divergen && installedFolder !== mine,
@@ -237,8 +242,15 @@ async function inspect(id, accion, d, { dias } = {}) {
  */
 export async function preguntar(id, accion, deps, { dias } = {}) {
   const d = dependencies(deps);
-  const { x, schedule, token } = await inspect(id, accion, d, { dias });
-  const base = { id, ...schedule, suelto: accion === "apagar" && x.resto, carpetasDistintas: x.divergen, carpetaSinIdentificar: x.sinIdentificar, puedeCambiar: x.puedeCambiar };
+  const { x, schedule, token, folder, requested } = await inspect(id, accion, d, { dias });
+  // Everything the confirmation says comes from this one read: the folders, the days, the schedule and the state it was asked in.
+  // `horarioDeArchivo`: turning off a loaded job states what its saved plist says; launchd's own schedule is not read.
+  const base = {
+    id, ...schedule, suelto: accion === "apagar" && x.resto, carpetasDistintas: x.divergen, carpetaSinIdentificar: x.sinIdentificar, puedeCambiar: x.puedeCambiar,
+    horarioDeArchivo: accion === "apagar" && x.estado === "encendido",
+    estadoVisto: x.estado, restoVisto: x.resto, carpetaActual: x.carpeta, carpetaLaunchd: x.carpetaLaunchd, carpetaArchivo: x.carpetaArchivo, carpetaIlegible: x.carpetaIlegible,
+    carpetaDestino: folder, dias: requested,
+  };
   const info = id !== "junta" ? { ...base, totalesAClaude: null }
     : { ...base, totalesAClaude: PASOS_DE_LA_JUNTA.map((p) => p.para), sobresPorJunta: TOPE_MAX_POR_CORRIDA, sobresAlMes: TOPE_SOBRES_POR_MES };
   return { info, visto: token };
@@ -247,7 +259,7 @@ export async function preguntar(id, accion, deps, { dias } = {}) {
 /** The days a turn-on would set: the ones asked for, else the installed ones when changing, else the default. NaN when invalid. */
 function requestedDays(id, dias, cambiar, prior) {
   if (id !== "avisos") return null;
-  return dias === undefined || dias === "" ? (cambiar && prior.dias) || DIAS_DE_AVISO.porOmision : Number(dias);
+  return dias === undefined || dias === "" ? (cambiar && prior.puedeCambiar && prior.dias) || DIAS_DE_AVISO.porOmision : Number(dias);
 }
 
 /** The PATH a job gets: its node's folder, the package's `bin`, where Claude or the statement readers live, then the system's. */
@@ -280,18 +292,16 @@ function fileIs(file, bytes) {
 /**
  * One change per agent at a time across finco processes (the app's windows and the terminal): the check of the file and the change
  * that follows it are two operations, and another one between them would be overwritten or undone. It is the project's write lock on
- * the service's plist path under the user's LaunchAgents. A lock held by a live process is «ocupado»; one whose owner is gone is NEVER taken over here (only a SIGKILL
- * leaves one): `sh ops/candados.sh limpiar` shows it and retires it with the captain's yes.
+ * the launchd service itself (`gui/<uid>/<label>`), not on a file or a HOME: `HOME` and `FC_LAUNCHAGENTS` can name other plist paths
+ * for what launchd treats as one service. A lock held by a live process is «ocupado»; one whose owner is gone is NEVER taken over
+ * here (only a SIGKILL leaves one): `sh ops/candados.sh limpiar` shows it and retires it with the captain's yes.
  */
 async function withLock(id, a, d, work) {
   let candado;
-  // The resource is the service (its label under this user's LaunchAgents), not the file: `FC_LAUNCHAGENTS` moves the plist of the
-  // notices elsewhere, and two paths for one launchd service would give two locks.
-  const resource = join(d.launchAgents, `${a.label}.plist`);
-  try {
-    mkdirSync(dirname(resource), { recursive: true });
-    candado = tomarCandados([resource], autorDeEscritura({ via: d.via, acto: `agentes.${id}` }));
-  } catch (e) { return refuse(e.codigo === "escritura-en-curso" ? (e.huerfano ? "candado-huerfano" : "ocupado") : "no-se-escribio"); }
+  // Never created on disk: the lock only needs a stable name, and its key is the hash of this one.
+  const resource = join("/", "gui", String(d.uid), a.label);
+  try { candado = tomarCandados([resource], autorDeEscritura({ via: d.via, acto: `agentes.${id}` })); }
+  catch (e) { return refuse(e.codigo === "escritura-en-curso" ? (e.huerfano ? "candado-huerfano" : "ocupado") : "no-se-escribio"); }
   const disarm = liberarAlSalir(candado);
   try { return await work(); } finally { disarm(); candado.liberar(); }
 }
@@ -462,8 +472,9 @@ async function turnOff(id, a, d, visto) {
   if (unloaded === "sigue") return refuse("no-se-descargo");
   // Absent before: whatever is there now is not what was shown, unless it is still absent; an error reading it proves neither.
   const there = estado === "ausente" ? (() => { const now = readState(file).estado; return now === "presente" ? "otro" : now; })() : fileIs(file, bytes);
-  // Gone already: what this asks for holds. Anything but the bytes that were shown is not ours to remove.
-  if (there === "ausente") return { ok: true };
+  // Nothing at the path this install uses. A job launchd had loaded was unloaded, but the file it was started from may be elsewhere
+  // (a `FC_LAUNCHAGENTS` that moved since): say only that, and delete nothing at a path nobody confirmed.
+  if (there === "ausente") return seen.x.estado === "encendido" ? { ok: true, soloDescargado: true, archivo: file } : { ok: true };
   if (there !== "igual") return fileRefusal(there);
   try { d.remove(file); } catch { /* what is left is judged by reading it again */ }
   // The agent is unloaded by now: these say what the file did, not what the job does.

@@ -4,7 +4,7 @@
 import { esc, franja, panel } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";
 import { DIAS_DE_AVISO } from "../../acciones/agentes.mjs";
-import { NAMES, WITH_ARTICLE, WHAT_IT_DOES, when } from "../../agentes-texto.mjs";
+import { NAMES, WITH_ARTICLE, WHAT_IT_DOES, savedScheduleSentence, when } from "../../agentes-texto.mjs";
 
 export const CSS_AGENTES = `
 .age-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
@@ -32,19 +32,19 @@ function stateAndButtons(x) {
   if (x.estado === "apagado") {
     const days = x.id === "avisos" ? daysSelector(DIAS_DE_AVISO.porOmision) : "";
     const leftover = x.resto ? form(RUTAS.agentesApagar, x.id, "", "Quitar el archivo suelto") : "";
-    const loose = x.carpetaIlegible ? "No pude leer de qué carpeta venía." : `Venía de <code>${esc(x.carpeta ?? "")}</code>${x.id === "avisos" && x.dias ? `, con ${x.dias} días de anticipación` : ""}.`;
+    const loose = x.carpetaIlegible ? "No pude leer de qué carpeta venía." : `Venía de <code>${esc(x.carpeta ?? "")}</code>${x.id === "avisos" && x.dias ? `, con ${x.dias} días de anticipación según su archivo` : ""}.`;
     return { text: `<span class="age-estado">Apagado</span>${x.resto ? `<p class="age-nota">Quedó un archivo suelto de un intento anterior. ${loose} Quítalo antes de encenderlo.</p>` : ""}`,
       buttons: x.resto ? leftover : form(RUTAS.agentesEncender, x.id, days, "Encender…", "k-boton is-preview") };
   }
   // Launchd and the saved plist name different folders, or one of them cannot be read: no switch is offered, only turning off.
   const other = x.divergen
-    ? `<p class="age-nota">⊘ Launchd lo corre desde <code>${esc(x.carpeta)}</code>, pero el archivo guardado dice <code>${esc(x.carpetaArchivo)}</code>. No lo traslado hasta que lo mires: apágalo y enciéndelo de nuevo desde la carpeta de esta app.</p>`
+    ? `<p class="age-nota">⊘ Launchd lo corre desde <code>${esc(x.carpetaLaunchd)}</code>, pero el archivo guardado dice <code>${esc(x.carpetaArchivo)}</code>. No lo traslado hasta que lo mires: apágalo y enciéndelo de nuevo desde la carpeta de esta app.</p>`
     : x.sinIdentificar
-      ? `<p class="age-nota">⊘ No pude comprobar desde qué carpeta corre ni qué carpeta dice su archivo guardado. No lo traslado: apágalo y enciéndelo de nuevo desde la carpeta de esta app.</p>`
+      ? `<p class="age-nota">⊘ Launchd: ${x.carpetaLaunchd ? `lo corre desde <code>${esc(x.carpetaLaunchd)}</code>` : "no pude leer desde qué carpeta lo corre"}. Archivo guardado: ${x.carpetaArchivo ? `dice <code>${esc(x.carpetaArchivo)}</code>` : "no pude leer qué carpeta dice"}. No lo traslado: apágalo y enciéndelo de nuevo desde la carpeta de esta app.</p>`
       : x.deOtraCarpeta
         ? `<p class="age-nota">Corre desde otra carpeta: <code>${esc(x.carpeta)}</code>. Puedes cambiarlo para que corra desde la de esta app.</p>` : "";
   const change = x.puedeCambiar ? form(RUTAS.agentesEncender, x.id, hidden("cambiar", 1) + (x.dias ? hidden("dias", x.dias) : ""), "Cambiar a esta carpeta…") : "";
-  return { text: `<span class="age-estado age-vivo">Encendido</span>${x.id === "avisos" && x.dias ? ` <span class="age-nota">con ${x.dias} días de anticipación</span>` : ""}${other}`,
+  return { text: `<span class="age-estado age-vivo">Encendido</span>${x.id === "avisos" && x.dias ? ` <span class="age-nota">su archivo guardado dice ${x.dias} días de anticipación</span>` : ""}${other}`,
     buttons: `${change}${form(RUTAS.agentesApagar, x.id, "", "Apagar…")}` };
 }
 
@@ -57,25 +57,34 @@ function claudeNote(c, verb) {
     : `<p class="age-nota">Le pide a Claude estas consultas: ${queries}. Sólo viajan los agregados que admite el filtro del asesor, nunca tus movimientos ni tus estados de cuenta. Gasta hasta ${c.info.sobresPorJunta} de tus ${c.info.sobresAlMes} consultas al mes por junta.</p>`;
 }
 
+/**
+ * The confirmation, drawn only from the question's own read (`c.info`): the folders, the days and the schedule it signed. The row of
+ * the list is a SECOND read, used only to check that the state the question was asked in still holds: when it does not (another
+ * window turned the agent off, or moved it), the confirmation is not drawn again and the list says what is true now.
+ */
 function confirmation(a) {
   const c = a.confirmar;
   if (!c) return "";
   const row = a.lista.find((x) => x.id === c.id);
-  const days = c.id === "avisos" ? (c.dias ?? row?.dias ?? DIAS_DE_AVISO.porOmision) : null;
+  const info = c.info;
+  if (!row || row.estado !== info.estadoVisto || row.resto !== info.restoVisto || (c.accion === "cambiar" && !row.puedeCambiar)) {
+    return panel("Esto cambió mientras decidías", "mira la lista", `<p class="age-nota">${esc(NAMES[c.id])} ya no está como cuando se pidió la confirmación; no la repito. La lista de abajo dice cómo está ahora.</p><div class="age-acciones"><form method="get" action="${RUTAS.registro}"><button class="otra" type="submit">Entendido</button></form></div>`);
+  }
+  const days = c.id === "avisos" ? (info.dias ?? DIAS_DE_AVISO.porOmision) : null;
   const name = WITH_ARTICLE[c.id];
   const hiddenFields = hidden("confirmar", 1) + hidden("visto", c.visto) + (c.accion === "cambiar" ? hidden("cambiar", 1) : "") + (days ? hidden("dias", days) : "");
   const notNow = `<form method="get" action="${RUTAS.registro}"><button class="otra" type="submit">Ahora no</button></form>`;
   if (c.accion === "apagar") {
     // A leftover file nobody loaded does not run: it is only deleted.
-    const what = c.info.suelto
+    const what = info.suelto
       ? `<p>Este archivo quedó de un intento anterior y no corre. Al quitarlo se borra el archivo; no cambia nada más.</p>`
-      : `<p>Hoy corre solo ${esc(when(c.info))}. Al apagarlo deja de correr solo.</p>${claudeNote(c, "apagar")}`;
-    return panel(`¿${c.info.suelto ? "Quitar el archivo suelto de" : "Apagar"} ${name}?`, "hace falta una confirmación", `${what}<p class="age-nota">No se borra nada de tus datos${c.info.suelto ? "" : " y puedes encenderlo otra vez"}.</p>
-<div class="age-acciones">${form(RUTAS.agentesApagar, c.id, hiddenFields, c.info.suelto ? "Sí, quitarlo" : "Sí, apagar", "k-boton is-filled")}${notNow}</div>`);
+      : `<p>${esc(savedScheduleSentence(c.id, info))}</p>${claudeNote(c, "apagar")}`;
+    return panel(`¿${info.suelto ? "Quitar el archivo suelto de" : "Apagar"} ${name}?`, "hace falta una confirmación", `${what}<p class="age-nota">No se borra nada de tus datos${info.suelto ? "" : " y puedes encenderlo otra vez"}.</p>
+<div class="age-acciones">${form(RUTAS.agentesApagar, c.id, hiddenFields, info.suelto ? "Sí, quitarlo" : "Sí, apagar", "k-boton is-filled")}${notNow}</div>`);
   }
-  const changes = c.accion === "cambiar" ? `<p class="age-nota">Ahora corre desde ${row?.carpetaIlegible ? "una carpeta que no pude leer" : `<code>${esc(row?.carpeta ?? "")}</code>`}; pasará a correr desde <code>${esc(a.carpeta)}</code>.</p>` : `<p class="age-nota">Correrá desde <code>${esc(a.carpeta)}</code>.</p>`;
+  const changes = c.accion === "cambiar" ? `<p class="age-nota">Ahora corre desde ${info.carpetaIlegible ? "una carpeta que no pude leer" : `<code>${esc(info.carpetaActual ?? "")}</code>`}; pasará a correr desde <code>${esc(info.carpetaDestino)}</code>.</p>` : `<p class="age-nota">Correrá desde <code>${esc(info.carpetaDestino)}</code>.</p>`;
   return panel(`¿${c.accion === "cambiar" ? "Cambiar" : "Encender"} ${name}?`, "hace falta una confirmación", `<p>${esc(WHAT_IT_DOES[c.id])}</p>
-<p>Corre solo ${esc(when(c.info))}${days ? `, con ${days} días de anticipación` : ""}.</p>${claudeNote(c, "encender")}${changes}
+<p>Corre solo ${esc(when(info))}${days ? `, con ${days} días de anticipación` : ""}.</p>${claudeNote(c, "encender")}${changes}
 <div class="age-acciones">${form(RUTAS.agentesEncender, c.id, hiddenFields, c.accion === "cambiar" ? "Sí, cambiar" : "Sí, encender", "k-boton is-filled")}${notNow}</div>`);
 }
 
