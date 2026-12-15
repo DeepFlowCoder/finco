@@ -1,64 +1,74 @@
-# Cómo contribuir a finco
+# Contributing to finco
 
-Gracias por querer mejorar finco. Es una herramienta personal para llevar las finanzas del hogar desde los
-estados de cuenta de tus bancos, y vive en este repositorio: el trabajo diario, la discusión y las
-versiones suceden aquí, a la vista de todas las personas que lo lean. Eso tiene una consecuencia que importa más que todo lo demás:
+Thank you for wanting to improve finco. It is a personal tool for keeping a household's finances from its
+bank statements, and it lives in this repository: day-to-day work, discussion and releases happen here, in
+public. That has one consequence that matters more than everything else:
 
-**nunca pegues datos reales en un issue, un PR, un comentario ni un commit.** Ni estados de cuenta, ni
-cifras de tu libro, ni cuentas, nombres o correos de tu hogar. Para reproducir un problema usa una fixture
-sintética (`tests/fixtures/`) o describe la forma del dato sin su valor. Lo que se publica aquí no se
-deshace: borrar el comentario o la rama no lo saca de la historia ni de las copias que ya se hicieron.
+**never paste real data into an issue, a pull request, a comment or a commit.** That means no bank
+statements, no figures from your ledger, and no accounts, names or emails from your household. To reproduce a
+problem, use a synthetic fixture (`tests/fixtures/`) or describe the shape of the data without its value.
+What is published here cannot be undone: deleting the comment or the branch does not remove it from history
+or from copies already made.
 
-## Antes de escribir código
+## Before you write code
 
-- **Un cambio pequeño** (una errata, un arreglo de una línea, una prueba que falta) puede ir directo en un
-  pull request.
-- **Un cambio grande** (una pantalla nueva, otro banco, otro formato de estado de cuenta, tocar el modelo
-  del libro o el instalador) necesita un issue **antes**. Ahí se acuerda si encaja y cómo. Un PR grande sin
-  issue previo se cierra con una invitación a abrirlo.
-- ¿Una duda o una idea suelta? Hay formularios de issue para un **problema**, una **idea** y una
-  **pregunta**. Los problemas de seguridad no van en un issue: ver `SECURITY.md`.
+- **A small change** (a typo, a one-line fix, a missing test) can go straight into a pull request.
+- **A big change** (a new screen, another bank, another statement format, touching the ledger model or the
+  installer) needs an issue **first**, where we agree whether it fits and how. A big pull request without a
+  prior issue is closed with an invitation to open one.
+- A question or a loose idea? There are issue forms for a **problem**, an **idea** and a **question**.
+  Security problems do not go in an issue: see `SECURITY.md`.
 
-## Cómo preparar el cambio
+## Preparing the change
 
-1. Haz un fork y una rama con un nombre corto (`fix-redondeo-pagos`).
-2. Lee `AGENTS.md` y el `docs/agentes/` del área que tocas: son las reglas del proyecto y su porqué.
-3. Corre las pruebas, que no necesitan datos reales ni red:
+1. Fork the repository and create a branch with a short name (`fix-payment-rounding`).
+2. Read `AGENTS.md` and the `docs/agentes/` file for the area you touch: they are the project's rules and
+   their reasons.
+3. Run the tests, which need neither real data nor a network:
 
    ```sh
    node --test $(node scripts/tandas.mjs rapidas)
    node --test $(node scripts/tandas.mjs lentas)
    ```
 
-4. Si tu cambio pide un recibo (la prueba de que verificaste algo), acuña el número con
-   `node scripts/recibo.mjs nuevo <slug>`; nunca lo teclees.
+4. If your change calls for a receipt (the proof that you verified something), mint its number with
+   `node scripts/recibo.mjs nuevo <slug>`; never type it by hand.
 5. Turn on the hooks from your main checkout with
    `git config core.hooksPath "$(git rev-parse --show-toplevel)/.githooks"`. The path is absolute so that every
    worktree of your clone runs the same hooks, whatever its own branch holds. On your fork the pre-push checks that
    what you push descends from finco's history and runs the privacy detector on it; it is a mechanical floor, not a
    permission to paste data.
-6. Commit messages and PR titles use the form `type(scope): summary` (`fix`, `feat`, `docs`, `test`,
+6. Commit messages and pull request titles use the form `type(scope): summary` (`fix`, `feat`, `docs`, `test`,
    `refactor`, `chore`), in English.
+7. Raise the pull request through [no-mistakes](https://github.com/kunchenguid/no-mistakes): push with
+   `git push no-mistakes` instead of `git push`, let its pipeline finish, and keep the Pipeline section it
+   writes in the pull request description. A pull request raised any other way fails the
+   `PR must be raised via no-mistakes` check and is not reviewed until it passes.
 
-## Cómo se revisa un aporte
+## How a contribution is handled
 
-- Un PR de una cuenta que no ha contribuido antes espera a que el mantenedor **apruebe la corrida del CI**;
-  hasta entonces no corre nada. No hace falta que lo pidas.
-- El CI del PR corre la suite rápida, el detector de privacidad sobre las líneas que añade el PR y sobre su
-  título y cuerpo; la suite lenta corre al fusionar en `main`. Si el detector acusa, el check queda en rojo y se corrige en el mismo PR; si acusa algo
-  que ya subiste, avisa por el canal privado de `SECURITY.md` antes de seguir.
-- El mantenedor lee el diff completo contra el issue o la descripción. Pide cambios o acepta, y fusiona con
-  squash. Lo que no encaja se cierra con el motivo.
-- Una regla nueva o un cambio de comportamiento viene con la prueba que fallaría sin él.
+- The maintainer's AI agents read each issue and pull request, answer it, and review the whole diff against the
+  issue or the description. Their replies say so at the top. They ask for changes or recommend accepting.
+- A pull request from an account that has not contributed before waits for the maintainer to **approve the
+  CI run**; nothing runs until then. You do not need to ask.
+- CI runs on GitHub's machines, never on the maintainer's: the fast suite, the privacy detector on the lines the
+  pull request adds and on its title and body, and the no-mistakes check. The slow suite runs when the change
+  is merged into `main`. If the detector flags something, the check stays red and you fix it in the same
+  pull request; if it flags something you already pushed, say so through the private channel in
+  `SECURITY.md` before going on.
+- **Only the maintainer merges**, with a squash. What does not fit is closed with the reason.
+- A new rule or a change in behavior comes with the test that would fail without it.
 
-## Límites para que la revisión sea posible
+## Limits so that review stays possible
 
-- **Máximo 3 PR abiertos por cuenta** al mismo tiempo. Cierra o termina uno para abrir otro.
-- **A los 14 días sin actividad** el mantenedor deja un recordatorio en el PR; si pasan 14 más sin respuesta,
-  se cierra y puedes reabrirlo cuando retomes.
-- No hay CLA ni formulario de cesión: tu aporte se publica bajo la misma licencia MIT del proyecto (`LICENSE`).
+- **At most 3 open pull requests per account** at a time. Close or finish one to open another.
+- **After 14 days without activity** a reminder is left on the pull request; if 14 more days pass without a
+  reply, it is closed, and you can reopen it when you pick it up again.
+- There is no CLA and no assignment form: your contribution is published under the project's MIT license
+  (`LICENSE`).
 
-## Qué no se acepta
+## What is not accepted
 
-Datos reales de cualquier persona, dependencias de npm (el proyecto no tiene `package.json`; the only exception is `.github/tipos/package.json`, used only by CI for type checking), cambios que
-manden datos del hogar fuera de la Mac, y cambios que apaguen o rodeen el detector de privacidad.
+Real data of any person; npm dependencies (the project has no `package.json`; the only exception is
+`.github/tipos/package.json`, used only by CI for type checking); changes that send household data off the Mac;
+and changes that turn off or work around the privacy detector.
