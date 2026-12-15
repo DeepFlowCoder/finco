@@ -3,6 +3,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { checkCode, MANIFEST_IN_FOLDER, parseManifest } from "../app-code-manifest.mjs";
 import { abrirLedgerLectura, tablaExiste, leerAserciones, movimientosPorEstado } from "../ledger.mjs";
 import { mapaDesdeDisco } from "../cobertura-disco.mjs";
 import { declararCobertura } from "../cobertura-declarada.mjs";
@@ -11,6 +13,7 @@ import { evaluarAserciones } from "../aserciones.mjs";
 import { leerPendientesDatos, clasificacionDelLibro } from "../pendientes-datos-disco.mjs";
 import { nombreDeCuentaDeCobertura } from "../nombres-del-hogar.mjs";
 
+const CODIGO = fileURLToPath(new URL("../../../", import.meta.url));
 const intentar = (fn) => { try { return fn(); } catch { return null; } };
 
 /** Del log del canary sólo sale su último cierre reconocido; nunca prosa libre. */
@@ -20,10 +23,18 @@ export function ultimoCanary(texto) {
   return m ? { fecha: m[1], estado: m[2] === "OK" ? "ok" : "alarma" } : null;
 }
 
+// Sin git (la copia que instala finco.app): el manifiesto del código, probado archivo por archivo contra sí mismo.
+export function versionDeManifiesto(codigo) {
+  const texto = readFileSync(join(codigo, MANIFEST_IN_FOLDER), "utf8");
+  const m = parseManifest(texto);
+  if (!m?.tag || !checkCode({ codeRoot: codigo, manifestText: texto, version: m.tag, commit: m.commit }).ok) return null;
+  return { revision: m.commit.slice(0, 7), etiqueta: m.tag };
+}
+
 function versionDe(raiz) {
   const git = (args) => execFileSync("git", ["-C", raiz, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   const revision = intentar(() => git(["rev-parse", "--short=7", "HEAD"]));
-  if (!/^[a-f0-9]{7,40}$/.test(revision ?? "")) return null;
+  if (!/^[a-f0-9]{7,40}$/.test(revision ?? "")) return intentar(() => versionDeManifiesto(CODIGO));
   const tag = intentar(() => git(["describe", "--tags", "--exact-match", "--match", "v[0-9]*", "HEAD"]));
   return { revision, etiqueta: /^v\d+\.\d+(?:\.\d+)?$/.test(tag ?? "") ? tag : null };
 }

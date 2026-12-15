@@ -3,6 +3,9 @@
 // con un commit y ve cambiar el repositorio o el registro debajo sigue diciendo lo que midió al
 // arrancar (o que el registro nuevo no se comparó); reiniciarla remide.
 import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { checkCode, MANIFEST_IN_FOLDER, parseManifest } from "./app-code-manifest.mjs";
 import { leerEstadoVersion } from "./instalar-version.mjs";
 
 const RE_SHA = /^[a-f0-9]{40}$/;
@@ -12,6 +15,20 @@ const ENTORNO_GIT = { ...process.env, GIT_OPTIONAL_LOCKS: "0" };
 
 function git(raiz, args) {
   return execFileSync("git", args, { cwd: raiz, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 10000, env: ENTORNO_GIT }).trim();
+}
+
+// La carpeta que finco.app instala no tiene git: su manifiesto de código prueba lo mismo, archivo por
+// archivo (como la puerta del teléfono). Etiqueta o commit distintos del registro = historia ajena
+// (`head` es el del manifiesto, sin número de cambios); un archivo distinto = ediciones sin guardar.
+function medirPorManifiesto(codigo, registrado, version) {
+  let texto;
+  try { texto = readFileSync(join(codigo, MANIFEST_IN_FOLDER), "utf8"); } catch { return { registrado, head: null, cambios: null, sucio: false }; }
+  const m = parseManifest(texto);
+  if (!m) return { registrado, head: null, cambios: null, sucio: false };
+  const r = checkCode({ codeRoot: codigo, manifestText: texto, version, commit: registrado });
+  if (r.ok) return { registrado, head: registrado, cambios: 0, sucio: false };
+  if (r.reason === "version-differs" || r.reason === "commit-differs" || r.reason === "untagged-build") return { registrado, head: m.commit, cambios: null, sucio: false };
+  return { registrado, head: registrado, cambios: 0, sucio: true };
 }
 
 /**
@@ -28,6 +45,7 @@ export function medirAdelanto({ codigo, datos = codigo }) {
   try { e = leerEstadoVersion(`${datos}/data`); } catch { e = null; }
   if (!e || e.fase !== "instalada") return { registrado: null, head: null, cambios: null, sucio: false };
   const registrado = e.actual.commit;
+  if (!existsSync(join(codigo, ".git")) && existsSync(join(codigo, MANIFEST_IN_FOLDER))) return medirPorManifiesto(codigo, registrado, e.actual.version);
   let head, sucio;
   try {
     head = git(codigo, ["rev-parse", "--verify", "HEAD^{commit}"]);
