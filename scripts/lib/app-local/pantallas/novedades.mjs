@@ -3,6 +3,7 @@
 import { esc, franja, panel } from "../../pagina-local.mjs";
 import { fechaCorta } from "../../nombres-del-hogar.mjs";
 import { RUTAS } from "../contrato.mjs";
+import { enEspanol } from "../../novedades-es.mjs";
 import { pagina } from "./marco.mjs";
 import { CSS_SALUD, bloqueInstalacion, enHoja } from "./salud-bloques.mjs";
 
@@ -37,7 +38,7 @@ function queCorre(i) {
 }
 
 function bloque(v) {
-  const lista = (xs) => `<ul class="nov-lista">${xs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  const lista = (xs) => `<ul class="nov-lista">${xs.map((x) => `<li>${esc(enEspanol(x))}</li>`).join("")}</ul>`;
   const dentro = v.por_dentro === 1 ? "Por dentro: 1 cambio que no se ve." : `Por dentro: ${v.por_dentro} cambios que no se ven.`;
   return `${v.nuevos.length ? `<h4>Lo nuevo</h4>${lista(v.nuevos)}` : ""}${v.arreglos.length ? `<h4>Arreglos</h4>${lista(v.arreglos)}` : ""}`
     + `${!v.nuevos.length && !v.arreglos.length ? `<p class="nov-nota">Sin cambios visibles declarados.</p>` : ""}<p class="nov-nota">${esc(dentro)}</p>`;
