@@ -1000,6 +1000,7 @@ salida de `ops/app.sh abrir` y no queda en argumentos ni en el log. El paquete d
 versión desde la ventana, ésta rehace el paquete con la versión que quedó y se vuelve a abrir sola; si no
 puede compilar la ventana nueva, no toca el paquete y lo dice. **Sin `swiftc`
 (o si no compila) el instalador lo dice y deja el lanzador de siempre**, que abre el navegador.
+La ventana también trae `datos` (`scripts/datos.mjs`): «Exportar mis datos» e «Importar» de «Tu registro», sólo desde la ventana.
 Falsador de la ventana: `sh tests/herramientas/falsar-ventana-mac.sh` (sólo en una Mac).
 
 **Doble clic dos veces NO levanta dos servidores.** Si ya está encendida, el icono sólo te abre

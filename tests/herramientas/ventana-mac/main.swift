@@ -27,10 +27,10 @@ let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 // Oculta siempre: el arnés ordena la ventana casi transparente y sin foco (ni la ve la persona).
 let entorno = ProcessInfo.processInfo.environment
-let deVersiones = ["versiones", "rehacer-real"].contains(escenario)
+let deVersiones = ["versiones", "rehacer-real", "datos"].contains(escenario)
 func ruta(_ clave: String) -> URL? { deVersiones ? entorno[clave].map { URL(fileURLWithPath: $0) } : nil }
 let v = Ventana(servidor: URL(fileURLWithPath: args[2]), apagar: URL(fileURLWithPath: args[3]),
-                ofertas: ruta("FC_OFERTAS"), cambiar: ruta("FC_CAMBIAR"), reinstalar: ruta("FC_REINSTALAR"),
+                ofertas: ruta("FC_OFERTAS"), cambiar: ruta("FC_CAMBIAR"), reinstalar: ruta("FC_REINSTALAR"), datos: ruta("FC_DATOS"),
                 ejecutable: ruta("FC_EJECUTABLE"), trasCambio: escenario == "tras-cambio" ? entorno["FC_TRAS_CAMBIO"] : nil,
                 plazoEntrada: 25, nombreMarco: nombreMarco, mostrar: false)
 /// Las respuestas que la persona daría a los diálogos de versión, en orden; cada pregunta se anota.
@@ -38,6 +38,7 @@ var respuestas: [Bool] = []
 v.preguntar = { titulo, _, _, responder in anotar("preguntas", titulo); responder(respuestas.isEmpty ? false : respuestas.removeFirst()) }
 v.abrirExterno = { anotar("externos", $0.absoluteString) }
 v.elegirDestino = { nombre in anotar("pidioGuardar", nombre); return carpeta.appendingPathComponent("guardado.pdf") }
+v.elegirOrigen = { anotar("pidioOrigen", "si"); return carpeta.appendingPathComponent("origen.zip") }
 v.elegirArchivos = { _ in anotar("pidioArchivo", "si"); return [carpeta.appendingPathComponent("subir.pdf")] }
 v.mostrarFallo = { anotar("fallos", $0) }
 v.avisar = { anotar("avisos", $0) }
@@ -310,6 +311,73 @@ Task { @MainActor in
         registro["volverNoEnciende"] = v.cambiandoVersion && !v.iniciando
         registro["terminoLento"] = await listo()
         registro["cambiosTotales"] = registroCambios()
+        _ = v.applicationShouldTerminate(NSApp)
+        imprimirYSalir()
+    case "datos":
+        // «Exportar mis datos» e «Importar» de «Tu registro»: los enlaces los atiende la ventana y nadie más, el .zip
+        // sólo se guarda tras la pregunta de una carpeta que se sincroniza, y importar pide dos sí si ya hay datos.
+        let estado = URL(fileURLWithPath: entorno["FC_ESTADO_VERSION"]!)
+        func bandera(_ n: String, _ puesta: Bool) {
+            let f = estado.appendingPathComponent(n)
+            if puesta { FileManager.default.createFile(atPath: f.path, contents: Data()) } else { try? FileManager.default.removeItem(at: f) }
+        }
+        func clic(_ id: String) async { _ = await js("document.getElementById('\(id)').click()"); try? await Task.sleep(nanoseconds: 900_000_000) }
+        func corridas() -> [String] { ((try? String(contentsOf: estado.appendingPathComponent("datos.log"), encoding: .utf8)) ?? "").split(separator: "\n").map(String.init) }
+        func preguntas() -> [String] { (registro["preguntas"] as? [String]) ?? [] }
+        func avisos() -> [String] { (registro["avisos"] as? [String]) ?? [] }
+        func enRegistro() async -> Bool { await esperar(40) { !v.cambiandoVersion && !v.trabajandoDatos && v.inicio != nil && v.web.url?.path == "/registro" && !v.web.isLoading } }
+        registro["cargo"] = await cargada("Inicio")
+        v.web.load(URLRequest(url: v.urlDe("/registro")!))
+        registro["cargoRegistro"] = await cargada("Registro")
+        // Lo que no es un clic de la persona sobre la página principal no pide nada.
+        _ = await js("location.href='finco-ventana:exportar'")
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        _ = await esperar { await js("document.getElementById('marco').contentDocument.getElementById('dentro') ? 'si' : 'no'") == "si" }
+        _ = await js("document.getElementById('marco').contentDocument.getElementById('dentro').click()")
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        registro["sinClicNoPide"] = (registro["pidioGuardar"] == nil) && registro["pidioOrigen"] == nil && corridas().isEmpty
+        // Exportar a una carpeta que no se sincroniza: se corre sin preguntar y se dice «iguales a tu libro».
+        await clic("exp")
+        registro["exportoLimpio"] = corridas() == ["sub=aviso-destino servidor-escuchando=si", "sub=exportar servidor-escuchando=si"] && preguntas().isEmpty
+        registro["avisoExporto"] = avisos().last ?? ""
+        // Una carpeta que se sincroniza: con «no» no se escribe nada; con «sí» se exporta.
+        bandera("nube", true)
+        let antesN = corridas().count
+        respuestas = [false]; await clic("exp")
+        registro["nubeNoExporta"] = corridas().dropFirst(antesN).map { $0.prefix(14) } == ["sub=aviso-dest"] && preguntas().last?.contains("iCloud Drive") == true
+        respuestas = [true]; await clic("exp")
+        registro["nubeSiExporta"] = corridas().last == "sub=exportar servidor-escuchando=si"
+        bandera("nube", false)
+        // Un export que falla lo dice con la frase del programa.
+        bandera("falla", true); await clic("exp"); bandera("falla", false)
+        registro["avisoFallaExport"] = avisos().last ?? ""
+        // Importar sin datos previos: un solo sí; finco se apaga ANTES de importar y vuelve a «Tu registro».
+        let antesI = corridas().count, antesP = preguntas().count
+        respuestas = [true]; await clic("imp")
+        registro["importoLimpio"] = await enRegistro()
+        registro["corridasImportar"] = Array(corridas().dropFirst(antesI))
+        registro["preguntasImportar"] = Array(preguntas().dropFirst(antesP))
+        registro["avisoImporto"] = avisos().last ?? ""
+        // Con datos ya en uso: el segundo «no» no importa nada.
+        bandera("en-uso", true)
+        let antesD = corridas().count, antesQ = preguntas().count
+        respuestas = [true, false]; await clic("imp")
+        registro["segundoNoImporta"] = await enRegistro()
+        registro["corridasSegundoNo"] = Array(corridas().dropFirst(antesD))
+        registro["preguntasSegundoNo"] = Array(preguntas().dropFirst(antesQ))
+        let antesE = corridas().count
+        respuestas = [true, true]; await clic("imp")
+        registro["segundoSiImporta"] = await enRegistro()
+        registro["corridasSegundoSi"] = Array(corridas().dropFirst(antesE))
+        bandera("en-uso", false)
+        // Un origen que no pasa el juicio se dice y no apaga nada.
+        bandera("ilegible", true)
+        let antesL = corridas().count
+        await clic("imp")
+        registro["ilegible"] = Array(corridas().dropFirst(antesL))
+        registro["avisoIlegible"] = avisos().last ?? ""
+        bandera("ilegible", false)
+        registro["siguePresente"] = v.web.url?.path == "/registro" && !v.cambiandoVersion
         _ = v.applicationShouldTerminate(NSApp)
         imprimirYSalir()
     case "tras-cambio":

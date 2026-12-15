@@ -94,11 +94,13 @@ export function crearCarpeta(raiz, destino) {
  * Cantidad y tamaño por archivo (o lo que mida `medir` sobre su `lstat`), sin abrir el contenido. Un enlace
  * o un archivo que no es regular se rechaza sin nombrarlo: el nombre de un archivo del hogar es privado.
  */
-export function inventario(base, medir = (st) => st.size) {
+export function inventario(base, medir = (st) => st.size, excluir = () => false) {
   const mapa = new Map();
   const andar = (dir) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const ruta = join(dir, e.name);
+      // Lo excluido ni se mide ni se juzga: un enlace dentro de una carpeta que no viaja no estorba.
+      if (excluir(relative(base, ruta))) continue;
       const st = lstatSync(ruta);
       if (st.isSymbolicLink()) throw falloCarpeta("carpeta-enlace", "Hay un enlace simbólico dentro del hogar: no se muda lo que puede apuntar fuera de la carpeta.");
       if (st.isDirectory()) andar(ruta);
@@ -168,7 +170,7 @@ function exigirSinMigracionPendiente(raiz) {
 }
 
 /** Los candados de escritura del hogar de cada carpeta dada, sin espera: o los toma todos o se niega. */
-function tomarHogar(raices, acto) {
+export function tomarHogar(raices, acto) {
   // The household's files are locked where they live now (its generation, for a unit install); what stays with the
   // installation, in `<raiz>/data`.
   const rutas = raices.flatMap((r) => [
@@ -183,17 +185,23 @@ function tomarHogar(raices, acto) {
 
 /**
  * Copia cada carpeta de `nombres` a `prep` y la coteja con el origen sin abrir su contenido: mismos archivos,
- * tamaños, permisos y fechas. Devuelve cuántos archivos y bytes coinciden.
+ * tamaños, permisos y fechas. Devuelve cuántos archivos y bytes coinciden. `excluir(ruta)` recibe la ruta
+ * relativa a `raiz` (`data/…`) y deja fuera de la copia y del cotejo lo que diga que sí.
  */
-function copiarYCotejar(raiz, prep, nombres) {
+export function copiarYCotejar(raiz, prep, nombres, excluir = () => false) {
   const total = { archivos: 0, bytes: 0 };
   for (const n of nombres) {
-    cpSync(join(raiz, n), join(prep, n), { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true });
+    const fuera = (r) => excluir(`${n}/${r}`.replace(/\/+$/, ""));
+    // Con `filter`, cpSync copia en JS y se niega ante un archivo especial con su propio mensaje, que puede nombrarlo:
+    // el inventario de origen va PRIMERO para que ese rechazo sea el de siempre, sin nombre.
+    inventario(join(raiz, n), undefined, fuera);
+    cpSync(join(raiz, n), join(prep, n), { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true,
+      filter: (src) => !excluir(relative(raiz, src)) });
     // Los datos del hogar son privados: la carpeta copiada conserva el permiso de la original.
     chmodSync(join(prep, n), lstatSync(join(raiz, n)).mode & 0o777);
-    const a = inventario(join(raiz, n));
-    const dif = compararInventarios(a, inventario(join(prep, n)));
-    const difMeta = compararInventarios(inventario(join(raiz, n), medirMetadatos), inventario(join(prep, n), medirMetadatos));
+    const a = inventario(join(raiz, n), undefined, fuera);
+    const dif = compararInventarios(a, inventario(join(prep, n), undefined, fuera));
+    const difMeta = compararInventarios(inventario(join(raiz, n), medirMetadatos, fuera), inventario(join(prep, n), medirMetadatos, fuera));
     if (dif.length || difMeta.length) throw falloCarpeta("carpeta-no-coincide", `${n} no coincide con su origen (${Math.max(dif.length, difMeta.length)} diferencias): no la uses.`);
     total.archivos += a.size;
     for (const v of a.values()) total.bytes += v;

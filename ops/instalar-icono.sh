@@ -25,7 +25,7 @@
 #
 # QUÉ CONSTRUYE: un bundle `.app` mínimo y sin dependencias. Con `swiftc`: la VENTANA PROPIA
 # (`scripts/ventana-mac/`, Swift y WebKit) como `Contents/MacOS/<ejecutable>`, más `servidor`, `apagar`,
-# `ofertas`, `cambiar` y `reinstalar` (guiones que la ventana lanza), `Contents/Info.plist` con la versión
+# `ofertas`, `cambiar`, `reinstalar` y `datos` (guiones que la ventana lanza), `Contents/Info.plist` con la versión
 # INSTALADA y `Contents/Resources/<icono>.icns`. Sin `swiftc` (o si no compila) se DICE y el ejecutable es el
 # lanzador de navegador de siempre. Sin Automator, sin firmar, sin permisos especiales, sin
 # instalar nada. Es una carpeta; se tira a la papelera y no queda rastro.
@@ -379,7 +379,9 @@ PLIST
     { cabecera_horneada; cat "$RAIZ/scripts/ventana-mac/ofertas.sh"; } > "$CONT/MacOS/ofertas"
     { cabecera_horneada; cat "$RAIZ/scripts/ventana-mac/cambiar.sh"; } > "$CONT/MacOS/cambiar"
     { cabecera_horneada; cat "$RAIZ/scripts/ventana-mac/reinstalar.sh"; } > "$CONT/MacOS/reinstalar"
-    chmod 755 "$CONT/MacOS/servidor" "$CONT/MacOS/apagar" "$CONT/MacOS/ofertas" "$CONT/MacOS/cambiar" "$CONT/MacOS/reinstalar"
+    # `datos` es `scripts/datos.mjs`: exportar e importar los datos desde «Tu registro».
+    { cabecera_horneada; cat "$RAIZ/scripts/ventana-mac/datos.sh"; } > "$CONT/MacOS/datos"
+    chmod 755 "$CONT/MacOS/servidor" "$CONT/MacOS/apagar" "$CONT/MacOS/ofertas" "$CONT/MacOS/cambiar" "$CONT/MacOS/reinstalar" "$CONT/MacOS/datos"
   else
     lanzador_navegador
   fi

@@ -77,3 +77,18 @@ not what the person sees. See `docs/agentes/app-local.md`.
 **Amends:** FC-Entry 088 on who finishes an interrupted migration. While the journal exists, readers refuse; the
 launchers, the installer and `recuperar` finish it before anything else runs, and they also retire the locks a dead
 migrator left. Status and phone-access commands do not read the household, so they work during the interruption.
+
+
+## FC-Entry 090 — the household moves in one plain .zip, from the Mac window only
+
+**Ratifies:** "Tus datos" exports `data/`, `config/` and `output/` to ONE plain `.zip` (no password, chosen by the
+captain in SCR-560) and imports a `.zip`, an exported folder or a finco folder. Both acts exist only as
+`finco-ventana:` requests answered by the Mac window; no HTTP route and no phone screen reaches them.
+What stays on its machine is a closed list: pairing and sessions, the advisor key, restore points, the installed-version
+record, the import record, locks, logs and temporaries. A zip in the clear is the price of a file the captain can open
+anywhere, so the window warns before saving to a synced folder.
+
+An import judges before it writes and replaces folder by folder with a restore in reverse order. Data that exists is
+saved to `antes-de-importar/` first and needs a second yes. The plan in SCR-560 asked for a single rename of the home;
+the home also holds installation state (`data/restauracion`, pairing) that must not move, so each of `data/`,
+`config/` and `output/` is swapped on its own, and the import record is a separate excluded file.

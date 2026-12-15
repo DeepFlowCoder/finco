@@ -615,6 +615,19 @@ const mantenimiento = () => `<details class="reg-mantenimiento" id="mantenimient
 <p class="meta">Estos pasos todavía no tienen pantalla. Se hacen en la terminal de la Mac.</p>
 <ul>${PARA_QUIEN_MANTIENE.map(([que, cmd]) => `<li><span>${esc(que)}</span><code>${esc(cmd)}</code></li>`).join("")}</ul></details>`;
 
+const bytesLegibles = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+
+// «Tus datos»: los enlaces `finco-ventana:` no son rutas de esta app. Sólo la ventana de finco en la Mac los atiende
+// (elige dónde guardar o qué importar, y confirma); un navegador no los abre, y por eso este panel no se dibuja al teléfono.
+export function panelDeDatos(e) {
+  if (!e.datos) return "";
+  const i = e.datos.importacion;
+  const ultima = i ? `<p class="reg-glosa" data-importacion>Última importación: ${i.archivos} archivos, iguales ${i.origen === "zip" ? "al .zip" : "a la carpeta"} (${esc(bytesLegibles(i.bytes))}).${i.migrado ? ` Tu libro pasó de la versión ${esc(i.migrado.de)} a la ${esc(i.migrado.a)}; quedó un punto de restauración.` : ""}${i.guardado ? " Lo que tenías se guardó antes en un .zip." : ""}</p>${i.falta.length ? `<div data-lo-que-falta><b>Lo que falta</b><ul>${i.falta.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>` : ""}` : "";
+  return `<section class="reg-panel" id="tus-datos" aria-labelledby="reg-datos-t"><div class="reg-cab"><h3 id="reg-datos-t">Tus datos</h3><span class="reg-glosa">salen y entran sin salir de tu Mac</span></div>
+<p>Exporta todo a un .zip que se abre con cualquier programa, o importa una carpeta o un .zip de finco. El .zip va en claro, sin contraseña: guárdalo donde sólo tú lo veas.</p>
+<div class="reg-agregar"><a class="reg-volver" href="finco-ventana:exportar">Exportar mis datos</a><a class="reg-volver" href="finco-ventana:importar">Importar una carpeta o un .zip</a></div>${ultima}</section>`;
+}
+
 /** El libro recién creado: nada que mostrar todavía, sólo por dónde empezar. Se va con la primera cosa agregada. */
 export const sinNingunaCosa = (e) => ["prestamo", "tarjeta", "cuenta"].every((ent) => !e.fichas[ent].length) && ["tarjeta", "prestamo"].every((ent) => !e.retiradas[ent].length);
 function bienvenida(e) {
@@ -622,7 +635,7 @@ function bienvenida(e) {
   const botones = ["cuenta", "tarjeta", "prestamo"].map((ent) => botonDeFicha({ entidad: ent, modo: "alta", texto: AGREGAR[ent], clase: "reg-sec reg-chico" })).join("");
   return `<section class="reg-panel" id="bienvenida" aria-labelledby="reg-bienvenida-t"><h2 id="reg-bienvenida-t">Bienvenido a finco</h2>
 <p>Tu registro está vacío: aquí empieza todo. Agrega una cuenta, una tarjeta o un préstamo y el tablero se arma con lo que anotes.</p>
-<p class="reg-glosa">Lo que escribas se guarda sólo en esta Mac.</p><div class="reg-agregar">${botones}</div></section>`;
+<p class="reg-glosa">Lo que escribas se guarda sólo en esta Mac.</p><div class="reg-agregar">${botones}</div>${e.datos ? `<p class="reg-glosa">¿Ya usabas finco en otra carpeta o Mac? <a class="reg-volver" href="finco-ventana:importar">Ya tengo datos de finco</a></p>` : ""}</section>`;
 }
 
 export function paginaRegistro(e) {
@@ -638,6 +651,7 @@ ${franja("reg-debes-t", "Lo que debes", "préstamos y tarjetas", par(panelDeCosa
 ${franja("reg-tienes-t", "Lo que tienes", "cuentas y lo que ya no cuenta", par(panelDeCosas(e, "cuenta"), panelDeRetiradas(e)))}
 </details>
 ${bloqueDeAgentesPantalla(e)}
+${panelDeDatos(e)}
 ${mantenimiento()}
 </div>`;
   return pagina({
