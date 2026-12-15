@@ -9,9 +9,9 @@ import { removedUnprovenSentence, unloadedOnlySentence } from "../../agentes-tex
 // button that confirms. A GET never reaches here, so opening or importing a folder never turns anything on.
 
 const ACKS = Object.freeze({
-  avisos: { encendido: "Los avisos quedaron encendidos.", apagado: "Los avisos quedaron apagados: ya no corren solos." },
-  cfo: { encendido: "El CFO quedó encendido.", apagado: "El CFO quedó apagado: ya no corre solo." },
-  junta: { encendido: "La junta del CFO quedó encendida.", apagado: "La junta del CFO quedó apagada: ya no corre sola." },
+  avisos: { encendido: "Los avisos quedaron encendidos.", apagado: "Los avisos quedaron apagados." },
+  cfo: { encendido: "El CFO quedó encendido.", apagado: "El CFO quedó apagado." },
+  junta: { encendido: "La junta del CFO quedó encendida.", apagado: "La junta del CFO quedó apagada." },
 });
 const isConfirmed = (cuerpo) => cuerpo?.confirmar === "1";
 

@@ -21,7 +21,7 @@ function folder(t, name) {
   const d = join(t, name);
   mkdirSync(join(d, "scripts"), { recursive: true });
   cpSync(join(ROOT, "ops"), join(d, "ops"), { recursive: true });
-  for (const s of ["agentes.mjs", "identidad-paquete.mjs"]) copyFileSync(join(ROOT, "scripts", s), join(d, "scripts", s));
+  for (const s of ["agentes.mjs"]) copyFileSync(join(ROOT, "scripts", s), join(d, "scripts", s));
   symlinkSync(join(ROOT, "scripts", "lib"), join(d, "scripts", "lib"));
   for (const s of ["avisos.mjs", "cfo.mjs", "cfo-junta.mjs"]) writeFileSync(join(d, "scripts", s), "");
   return d;
@@ -170,7 +170,7 @@ test("from a clean terminal the wrappers use the node of the installed finco app
     mkdirSync(tools);
     for (const b of ["launchctl", "plutil"]) symlinkSync(join(e.t, "bin", b), join(tools, b));
     // The stand-in launchctl itself needs these tools, and the wrapper needs `dirname`.
-    for (const b of ["dirname", "cp", "basename", "rm", "tr"]) symlinkSync(spawnSync("sh", ["-c", `command -v ${b}`], { encoding: "utf8" }).stdout.trim(), join(tools, b));
+    for (const b of ["dirname", "cp", "basename", "rm", "tr", "awk", "grep"]) symlinkSync(spawnSync("sh", ["-c", `command -v ${b}`], { encoding: "utf8" }).stdout.trim(), join(tools, b));
     const apps = join(e.t, "aplicaciones");
     const appBin = join(apps, "finco.app", "Contents", "Resources", "bin");
     mkdirSync(appBin, { recursive: true });
@@ -191,10 +191,15 @@ test("from a clean terminal the wrappers use the node of the installed finco app
     // Another application's node first on the PATH does not hide the installed finco: it is not finco's, so the search goes on.
     const foreignBin = join(e.t, "ajena.app", "Contents", "Resources", "bin");
     mkdirSync(foreignBin, { recursive: true });
-    symlinkSync(process.execPath, join(foreignBin, "node"));
-    writeFileSync(join(foreignBin, "..", "..", "Info.plist"), '<plist><dict><key>CFBundleIdentifier</key><string>com.example.ajena</string></dict></plist>');
+    // The other app's node must never run, not even to be asked who it is: it leaves a mark if it does.
+    const ran = join(e.t, "ajeno-corrio");
+    writeFileSync(join(foreignBin, "node"), `#!/bin/sh\necho x > "${ran}"\nexit 3\n`);
+    chmodSync(join(foreignBin, "node"), 0o755);
+    // The finco identity sits in a NESTED dict: only the root one counts.
+    writeFileSync(join(foreignBin, "..", "..", "Info.plist"), '<plist><dict><key>CFBundleIdentifier</key><string>com.example.ajena</string><key>Otra</key><dict><key>CFBundleIdentifier</key><string>local.finco.instalable</string></dict></dict></plist>');
     const behindForeign = run({ ...clean, PATH: `${foreignBin}:${tools}` }, "instalar", "4");
     assert.equal(behindForeign.status, 0, behindForeign.stderr);
+    assert.equal(existsSync(ran), false, "the candidate node was never executed");
     assert.equal(run(clean, "quitar").status, 0);
 
     const none = run({ ...clean, FINCO_APLICACIONES: join(e.t, "vacia") }, "estado");

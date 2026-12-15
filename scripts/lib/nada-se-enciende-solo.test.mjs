@@ -31,7 +31,7 @@ function paquete(t, version, stand) {
   cpSync(stand.bin, join(res, "bin"), { recursive: true });
   // The package must be able to run a normal turn-on, or an accidental one would stop at a missing module before it reached the
   // observer: the CLI behind the wrappers with its library, and a node that is identified as finco's own.
-  for (const s of ["agentes.mjs", "identidad-paquete.mjs"]) copyFileSync(join(ROOT, "scripts", s), join(codigo, "scripts", s));
+  for (const s of ["agentes.mjs"]) copyFileSync(join(ROOT, "scripts", s), join(codigo, "scripts", s));
   symlinkSync(join(ROOT, "scripts", "lib"), join(codigo, "scripts", "lib"));
   writeFileSync(join(app, "Contents", "Info.plist"), '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>local.finco.instalable</string></dict></plist>\n');
   symlinkSync(process.execPath, join(res, "bin", "node"));

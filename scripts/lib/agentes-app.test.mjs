@@ -802,6 +802,8 @@ test("a job unloaded while its file is looked for elsewhere says only that: the 
     assert.equal(e.isLoaded("avisos"), false);
     assert.ok(existsSync(e.plist("avisos")), "the original plist is not deleted");
     assert.deepEqual(readdirSync(empty), []);
+    assert.doesNotMatch(r.cuerpo, /volverá a encenderse/, "another file is only a possibility, never promised");
+    assert.match(r.cuerpo, /podría volver a encenderse/);
   });
 });
 
@@ -896,5 +898,22 @@ test("an agent launchd cannot be asked about is not offered a confirmation to tu
       assert.doesNotMatch(r.cuerpo, /Sí, apagar|Sí, encender|name="visto"/, route);
       assert.match(r.cuerpo, /No pude mirar si está encendido/);
     }
+  });
+});
+
+test("a switch whose agent moves from one folder to another between the two reads, both still eligible, is not confirmed against the first folder", async () => {
+  await withApp({}, async ({ e, request }) => {
+    const first = e.other, second = folder(e.t, "tercera");
+    assert.equal((await confirmed(request, RUTAS.agentesEncender, { agente: "avisos", confirmar: "1", dias: "6" }, { agentes: e.deps({ carpeta: first }) })).codigo, 200);
+    // After answering the first print, the stand-in moves launchd's copy and the saved file to the other folder: the second read finds both there, and the switch to this app's folder stays possible.
+    const real = readFileSync(join(e.bin, "launchctl"), "utf8");
+    const moved = join(e.t, "moved-avisos");
+    const move = `perl -pi -e 's#${first}#${second}#g' "${join(e.t, "estado", LABELS.avisos)}" "${e.plist("avisos")}"`;
+    const printed = "tr '<>' '\n\n' < \"" + join(e.t, "estado") + "/${2##*/}\" ;;";
+    assert.ok(real.includes(printed), "the stand-in's print line is the one this test extends");
+    writeFileSync(join(e.bin, "launchctl"), real.replace(printed, printed.slice(0, -2) + `; case "$2" in *avisos) [ -f "${moved}" ] || { touch "${moved}"; ${move}; } ;; esac ;;`));
+    const asked = await request("POST", RUTAS.agentesEncender, { agente: "avisos", cambiar: "1" });
+    console.log(asked.cuerpo.replace(/<style.*?<\/style>/gs,"").replace(/<[^>]+>/g," ").replace(/\s+/g," ").slice(-1800));
+    assert.doesNotMatch(asked.cuerpo, /Sí, cambiar|name="visto"/);
   });
 });

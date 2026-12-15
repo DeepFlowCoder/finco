@@ -8,10 +8,21 @@
 # colon-separated list of folders, replaces that search), else whichever `node` the PATH has
 # (which `scripts/agentes.mjs` accepts for `estado` and `quitar` but refuses for an install, naming the way out).
 
-# Whether a package node (`.../finco.app/Contents/Resources/bin/node`) is finco's: the node itself reads the ROOT
-# `CFBundleIdentifier` of its Info.plist (`scripts/identidad-paquete.mjs`), the same judgment `scripts/agentes.mjs` makes.
+# Whether a package node (`.../finco.app/Contents/Resources/bin/node`) is finco's. The candidate is never run to ask: its
+# Info.plist is read as text and only the ROOT dict's `CFBundleIdentifier` counts (the identity `ops/dev/empaquetar.sh` writes,
+# the same judgment `scripts/agentes.mjs` makes). A plist this reader does not understand (binary, comments) is not finco's.
 is_finco_node() {
-  "$1" "$RAIZ/scripts/identidad-paquete.mjs" "${1%/Resources/bin/node}/Info.plist" 2>/dev/null
+  plist="${1%/Resources/bin/node}/Info.plist"
+  [ -f "$plist" ] && ! grep -q '<!--' "$plist" 2>/dev/null || return 1
+  [ "$(awk -v RS='<' '
+    { tag = $0; sub(/>.*/, "", tag); text = $0; sub(/^[^>]*>/, "", text); sub(/[ \t\r\n]+$/, "", text) }
+    tag == "dict" { depth++; next }
+    tag == "/dict" { depth--; next }
+    depth == 1 && tag == "key" { want = (text == "CFBundleIdentifier"); next }
+    depth == 1 && tag == "/key" { next }
+    depth == 1 && want && tag == "string" { print text; exit }
+    depth == 1 { want = 0 }
+  ' "$plist" 2>/dev/null)" = "local.finco.instalable" ]
 }
 
 run_agent() {

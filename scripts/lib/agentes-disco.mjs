@@ -250,7 +250,7 @@ export async function preguntar(id, accion, deps, { dias } = {}) {
     horarioDeArchivo: accion === "apagar" && x.estado === "encendido",
     // Turning off unloads for certain, but which plist launchd loaded the job from is not read (two copies can name the same
     // folder), so nothing is promised about the next login while the job is loaded.
-    persistenciaComprobada: x.estado !== "encendido",
+    persistenciaComprobada: x.estado === "apagado",
     estadoVisto: x.estado, restoVisto: x.resto, carpetaActual: x.carpeta, carpetaLaunchd: x.carpetaLaunchd, carpetaArchivo: x.carpetaArchivo, carpetaIlegible: x.carpetaIlegible,
     carpetaDestino: folder, dias: requested,
   };
