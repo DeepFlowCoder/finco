@@ -353,20 +353,21 @@ Task { @MainActor in
         bandera("en-uso", true)
         // A folder that does not sync: it runs without asking, and says «iguales a tu libro».
         _ = await js("1")
+        let antesAL = avisos().count
         await clic("exp")
         _ = await sinTrabajo()
-        registro["exportoLimpio"] = corridas().filter { $0.hasPrefix("sub=aviso") || $0.hasPrefix("sub=exportar") } == ["sub=aviso-destino servidor-escuchando=si", "sub=exportar servidor-escuchando=si"] && preguntas().isEmpty
+        registro["exportoLimpio"] = avisos().count == antesAL + 1 && (avisos().last ?? "").hasPrefix("Exporté tus datos") && corridas().filter { $0.hasPrefix("sub=aviso") || $0.hasPrefix("sub=exportar") } == ["sub=aviso-destino servidor-escuchando=si", "sub=exportar servidor-escuchando=si"] && preguntas().isEmpty
         registro["avisoExporto"] = avisos().last ?? ""
         registro["autorizadaLibre"] = argumentos().last ?? ""
         // A syncing folder: with «no» nothing is written; with «sí» it is exported.
         bandera("nube", true)
-        let antesN = corridas().count
+        let antesN = corridas().count, avisosN = avisos().count
         respuestas = [false]; await clic("exp")
         _ = await sinTrabajo()
-        registro["nubeNoExporta"] = corridas().dropFirst(antesN).map { $0.prefix(14) } == ["sub=aviso-dest"] && preguntas().last?.contains("iCloud Drive") == true
+        registro["nubeNoExporta"] = corridas().dropFirst(antesN).map { $0.prefix(14) } == ["sub=aviso-dest"] && preguntas().last?.contains("iCloud Drive") == true && avisos().count == avisosN
         respuestas = [true]; await clic("exp")
         _ = await sinTrabajo()
-        registro["nubeSiExporta"] = corridas().last == "sub=exportar servidor-escuchando=si"
+        registro["nubeSiExporta"] = corridas().last == "sub=exportar servidor-escuchando=si" && avisos().count == avisosN + 1 && (avisos().last ?? "").hasPrefix("Exporté tus datos")
         // What the person approved travels with the export: the service for a syncing folder, `-` for a free one.
         registro["autorizadaNube"] = argumentos().last ?? ""
         bandera("nube", false)
@@ -395,15 +396,18 @@ Task { @MainActor in
         registro["importoDeVerdad"] = avisos().count == antesAI + 1 && (avisos().last ?? "").hasPrefix("Importé tus datos") && registro["corridasImportar"] as? [String] == ["sub=inspeccionar servidor-escuchando=si", "sub=importar servidor-escuchando=no"]
         // With data already in use: the second «no» imports nothing.
         bandera("en-uso", true)
-        let antesD = corridas().count, antesQ = preguntas().count
+        let antesD = corridas().count, antesQ = preguntas().count, antesAD = avisos().count
         respuestas = [true, false]; await clic("imp")
-        registro["segundoNoImporta"] = await enRegistro()
+        let volvioNo = await enRegistro()
         registro["corridasSegundoNo"] = Array(corridas().dropFirst(antesD))
         registro["preguntasSegundoNo"] = Array(preguntas().dropFirst(antesQ))
-        let antesE = corridas().count
+        // The second «no» is only honoured if two questions were asked, the program inspected and never imported, and no notice says it imported.
+        registro["segundoNoImporta"] = volvioNo && preguntas().count == antesQ + 2 && (registro["corridasSegundoNo"] as? [String]) == ["sub=inspeccionar servidor-escuchando=si"] && !avisos().dropFirst(antesAD).contains { $0.hasPrefix("Importé tus datos") }
+        let antesE = corridas().count, antesQE = preguntas().count, antesAE = avisos().count
         respuestas = [true, true]; await clic("imp")
-        registro["segundoSiImporta"] = await enRegistro()
+        let volvioSi = await enRegistro()
         registro["corridasSegundoSi"] = Array(corridas().dropFirst(antesE))
+        registro["segundoSiImporta"] = volvioSi && preguntas().count == antesQE + 2 && (registro["corridasSegundoSi"] as? [String]) == ["sub=inspeccionar servidor-escuchando=si", "sub=importar servidor-escuchando=no"] && avisos().count == antesAE + 1 && (avisos().last ?? "").hasPrefix("Importé tus datos")
         registro["avisoSegundoSi"] = avisos().last ?? ""
         bandera("en-uso", false)
         // A folder with its fingerprint list is the other kind of source: same preview, same single «sí».
