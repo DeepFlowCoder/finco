@@ -344,28 +344,85 @@ test("a GENERIC older ledger (the first 30 current migrations, no published vers
   assert.deepEqual(registro.migrado, imp.migrado);
 });
 
-// v1.4 is commit 0ee1535 (releases/v1.4.md); its db/migrations/ is identical to the current one (52 files, last 0053_declaracion_limite_categoria).
-// The digest pins that: if the schema moves on, v1.4 stops being «the current schema» and this test fails until a migrating v1.4 case is written.
-const MIGRACIONES_DE_V1_4 = "c2469c3d1c561a3bfdeb69c61c9adbfba634fb02a67dd4f891b78410975ac403";
-test("a v1.4 ledger already has the current schema: it imports with no migration and still gets a restore point of the ledger as it came", async () => {
-  const h = createHash("sha256");
-  for (const f of readdirSync(MIGRACIONES_DEL_CODIGO).filter((x) => x.endsWith(".sql")).sort()) h.update(`${f}\0${sha(readFileSync(join(MIGRACIONES_DEL_CODIGO, f)))}\n`);
-  assert.equal(h.digest("hex"), MIGRACIONES_DE_V1_4, "the migrations moved since v1.4: v1.4 now migrates, write that case");
-  const o = hogar({ nombre: "v1-4", filas: 4 });
-  const zip = join(carpeta("salida"), "x.zip");
-  await exportarDatos({ raiz: o.raiz, destino: zip, ahora: AHORA });
+// v1.4 is commit 0ee1535 (releases/v1.4.md). Its db/migrations/ had these 52 files; the first 16 hex digits of each file's sha256
+// pin them, so the sample stays the v1.4 schema when newer migrations are added after them.
+const MIGRACIONES_DE_V1_4 = [
+  ["0001_ledger_init.sql", "cba5a331cb8c4cf3"],
+  ["0002_tickets_init.sql", "44f5f25fd71ce2a6"],
+  ["0003_categorizacion.sql", "043c169ddce840f5"],
+  ["0004_snapshot.sql", "edb722f2e51ed801"],
+  ["0005_onboarding_modelo.sql", "7e0ccaacf8e92119"],
+  ["0006_modelo_editable.sql", "bd7ed9c774119411"],
+  ["0007_transaccion_ordinal.sql", "f72fcadfc42ad164"],
+  ["0008_verificacion.sql", "bff684e76036e9a7"],
+  ["0009_entidad_retirada.sql", "0873f9964049a356"],
+  ["0010_boda_pago.sql", "93b36805631c478c"],
+  ["0011_asercion_saldo.sql", "f971fe61a346c58e"],
+  ["0012_cuenta_saldo.sql", "dd0813e48fb01ddc"],
+  ["0013_mes_congelado.sql", "713d1ca302cb0b65"],
+  ["0014_asercion_veredicto.sql", "d686387dbc90bf45"],
+  ["0015_estado_retirado.sql", "655b7fde2785c699"],
+  ["0016_tarjeta_institucion.sql", "2988269fc04dfd9f"],
+  ["0017_asercion_saldo_a_meses.sql", "86cf5bebd9632a4c"],
+  ["0018_ingreso_prestacion.sql", "1f3b2206338a4fb7"],
+  ["0019_quincena_y_ventana.sql", "3c37fa4c6dcc87a9"],
+  ["0020_gasto_fijo_clase_flujo.sql", "c4aa653575480aca"],
+  ["0021_transaccion_reconstruida.sql", "b6fc56d8b3cd4284"],
+  ["0022_movimiento_fuera_de_detalle.sql", "ddd5c49920449b08"],
+  ["0023_fuera_de_detalle_importe_via.sql", "0a0fd8d1af94338d"],
+  ["0024_tarjeta_cat.sql", "e833cb4920c667e7"],
+  ["0025_reconciliacion_completa.sql", "b8c896e8216dcdf5"],
+  ["0026_prestamo_prioritaria.sql", "e30414b223787923"],
+  ["0027_aprendizaje_ingesta.sql", "099057bd05ba1bcb"],
+  ["0028_aprendizaje_direccion_mal_leida.sql", "09fb73fd9ffabb21"],
+  ["0029_transaccion_adoptada.sql", "8b211bce55360d7b"],
+  ["0030_asercion_alcance_pie_resumen.sql", "e97dd946fa281e90"],
+  ["0031_declaracion.sql", "a386e7dc73aeec42"],
+  ["0032_tarjeta_pago_minimo.sql", "d5fe7446b7a4543a"],
+  ["0033_declaracion_pct.sql", "40fdeaf7fd566e55"],
+  ["0034_actividad_provisional.sql", "e3dfd8b50ac921c9"],
+  ["0035_actividad_provisional_por_corte.sql", "0b26962040ed07b5"],
+  ["0036_terminacion_de_estado.sql", "fb74d99adc54c7e1"],
+  ["0037_pago_hecho.sql", "0f6abf1b5382014e"],
+  ["0038_seguro.sql", "38fb3db478c0d45d"],
+  ["0039_meta_cadena.sql", "aba57a1a0335209b"],
+  ["0040_dia_de_pago.sql", "0d4c8e6a3b9232fa"],
+  ["0041_documento.sql", "66c9b330ea11fef2"],
+  ["0042_pago_mensual_prestamo.sql", "2cc571da2100d830"],
+  ["0043_transferencia_detalle.sql", "bcbf98a49c5e3b5d"],
+  ["0044_transferencia_detalle_lado.sql", "94fbc91b7a0e904a"],
+  ["0045_revision_semanal.sql", "c94392a05d69715c"],
+  ["0046_gasto_fijo_anual.sql", "524eaa5ba0d023d5"],
+  ["0047_cuenta_de_gasto.sql", "e999482e86caa2fa"],
+  ["0048_titularidad_pendientes.sql", "005d0fa11f1ef7ca"],
+  ["0050_dato_entre_fuentes.sql", "d659a1b73541b965"],
+  ["0051_pago_por_traspaso.sql", "d2d71aa1d4b8846b"],
+  ["0052_casado_actividad.sql", "f791623f276eeb88"],
+  ["0053_declaracion_limite_categoria.sql", "10adca5612132a21"],
+];
+const nombresDeV1_4 = MIGRACIONES_DE_V1_4.map(([n]) => n);
+test("a v1.4 household folder imports: the installed ledger and the restore point both hold its 52 migrations and its known rows", async () => {
+  const actuales = readdirSync(MIGRACIONES_DEL_CODIGO).filter((x) => x.endsWith(".sql")).sort();
+  for (const [nombre, huella] of MIGRACIONES_DE_V1_4) assert.equal(sha(readFileSync(join(MIGRACIONES_DEL_CODIGO, nombre))).slice(0, 16), huella, `${nombre} is not the v1.4 file`);
+  const o = hogar({ nombre: "v1-4", hasta: MIGRACIONES_DE_V1_4.length, filas: 4 });
   cerrar(o);
   const destino = carpeta("destino");
-  const imp = await importa({ origen: zip, raiz: destino });
-  assert.equal(imp.migrado, null);
+  const imp = await importa({ origen: o.raiz, raiz: destino });
+  assert.equal(imp.migrado === null, actuales.length === MIGRACIONES_DE_V1_4.length, "a migration is reported exactly when newer ones exist");
+  const marcas = ["fila-0", "fila-1", "fila-2", "fila-3"];
+  const leer = (ruta) => {
+    const db = new DatabaseSync(ruta, { readOnly: true });
+    try { return { nombres: db.prepare("SELECT nombre FROM _migraciones ORDER BY nombre").all().map((x) => x.nombre), marcas: db.prepare("SELECT marca FROM prueba_sintetica ORDER BY rowid").all().map((x) => x.marca) }; } finally { db.close(); }
+  };
+  const instalado = leer(join(destino, LIBRO));
+  assert.deepEqual(instalado.nombres.slice(0, nombresDeV1_4.length), nombresDeV1_4);
+  assert.deepEqual(instalado.marcas, marcas);
   const puntos = listarPuntos({ raizDatos: join(destino, "data") });
   assert.equal(puntos.length, 1);
   assert.ok(puntos[0].ok);
-  const punto = new DatabaseSync(join(destino, "data/restauracion", puntos[0].id, "contenido/base_datos/ledger.sqlite"), { readOnly: true });
-  try {
-    assert.equal(punto.prepare("SELECT COUNT(*) AS n FROM _migraciones").get().n, readdirSync(MIGRACIONES_DEL_CODIGO).filter((x) => x.endsWith(".sql")).length);
-    assert.equal(punto.prepare("SELECT COUNT(*) AS n FROM prueba_sintetica").get().n, 4);
-  } finally { punto.close(); }
+  const punto = leer(join(destino, "data/restauracion", puntos[0].id, "contenido/base_datos/ledger.sqlite"));
+  assert.deepEqual(punto.nombres, nombresDeV1_4);
+  assert.deepEqual(punto.marcas, marcas);
 });
 
 test("a finco folder with data/ imports, including rows still in the ledger's WAL", async () => {
