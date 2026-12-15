@@ -5,8 +5,8 @@
 // FINCO_CARPETA with the app's node, an agent installed from another folder is named and can be changed, nothing turns
 // on by itself, and only the captain on the Mac can use it.
 // SYNTHETIC: a stand-in launchctl and plutil under a temporary HOME; the real LaunchAgents and launchd are never touched.
-import "../../tests/herramientas/registro-de-escritura-propio.mjs";
-import { test } from "node:test";
+import { removePrivateLog } from "../../tests/herramientas/registro-de-escritura-propio.mjs";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
@@ -18,12 +18,14 @@ import { RUTAS } from "./app-local/contrato.mjs";
 import { AGENTES_DEL_HOGAR } from "./app-local/contrato-agentes.mjs";
 import { IDS_DE_AGENTES, agentes } from "./acciones/agentes.mjs";
 import { claseDeRuta } from "./rutas-hogar.mjs";
+
 import { claveDeRecurso, retirarCandadoHuerfano, rutaDelCandado, tomarCandados } from "./candado-escritura.mjs";
 import { RUTA_REGISTRO, autorDeEscritura, conEscritura, recursosDeApp } from "./escritura-real.mjs";
 import { permiteClase } from "./personas-hogar.mjs";
 import { nodeOptionsConRelojFijo } from "../../tests/herramientas/reloj-fijo-opciones.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+after(removePrivateLog);
 const TODAY = "2026-10-08";
 process.env.FC_RELOJ_FIJO = "2026-10-08T17:00:00Z";
 process.env.NODE_OPTIONS = nodeOptionsConRelojFijo();

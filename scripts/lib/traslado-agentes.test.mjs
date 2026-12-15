@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, readFileSync, existsSync, rmSync, chmodSync, readdirSync, realpathSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
-import { lectorDePlistDeUtileria, paqueteDeUtileria } from "../../tests/herramientas/launchctl-de-utileria.mjs";
+import { plistReaderStandIn, paqueteDeUtileria } from "../../tests/herramientas/launchctl-de-utileria.mjs";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
@@ -48,7 +48,7 @@ function carpeta(nombre) {
 }
 const trabajo = carpeta("trabajo");
 const uso = carpeta("uso");
-const sh = (cwd, ...a) => spawnSync("sh", a, { cwd, encoding: "utf8", env: { ...process.env, HOME, PATH: `${PAQUETE}:${BIN}:${process.env.PATH}`, FINCO_APLICACIONES: join(TMP, "sin-aplicaciones"), FINCO_PLUTIL: lectorDePlistDeUtileria(TMP) } });
+const sh = (cwd, ...a) => spawnSync("sh", a, { cwd, encoding: "utf8", env: { ...process.env, HOME, PATH: `${PAQUETE}:${BIN}:${process.env.PATH}`, FINCO_APLICACIONES: join(TMP, "sin-aplicaciones"), FINCO_PLUTIL: plistReaderStandIn(TMP) } });
 const cargado = (etiqueta) => existsSync(join(ESTADO, etiqueta));
 const plistInstalado = (etiqueta) => readFileSync(join(HOME, "Library/LaunchAgents", `${etiqueta}.plist`), "utf8");
 const CANARY = "com.finanzas-control.self-audit";

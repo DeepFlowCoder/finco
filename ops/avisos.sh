@@ -4,7 +4,7 @@
 # `scripts/agentes.mjs` (see ops/agentes-comun.sh), with the same guards, write lock and recovery. To retire a lock a SIGKILL left
 # behind: `sh ops/candados.sh limpiar`.
 set -eu
-RAIZ="$(cd "$(dirname "$0")/.." && pwd -P)"
 case "${1:-}" in instalar|cambiar|estado|quitar) ;; *) echo 'uso: sh ops/avisos.sh instalar [días] | cambiar [días] | estado | quitar' >&2; exit 2 ;; esac
+RAIZ="$(cd "$(dirname "$0")/.." && pwd -P)"
 . "$RAIZ/ops/agentes-comun.sh"
 run_agent avisos "$@"

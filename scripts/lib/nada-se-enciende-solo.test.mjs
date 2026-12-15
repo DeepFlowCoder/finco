@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { manejar } from "./app-local/app.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
-import { agentesEncendidos, launchctlQueRegistra, lectorDePlistDeUtileria } from "../../tests/herramientas/launchctl-de-utileria.mjs";
+import { agentesEncendidos, launchctlQueRegistra, plistReaderStandIn } from "../../tests/herramientas/launchctl-de-utileria.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const PREPARAR = join(ROOT, "instalador", "preparar.sh");
@@ -41,6 +41,10 @@ function paquete(t, version, stand) {
   return app;
 }
 
+// The environment of the installer's preparation, the same for the ordinary run and for the control that adds a turn-on to it: a
+// reader of the package identity and a lock folder of their own, so a stop before the registry cannot hide an activation.
+const preparationEnv = (t, home, uso) => ({ PATH: "/usr/bin:/bin", HOME: home, FINCO_CARPETA: uso, FC_CANDADOS_RAIZ: join(t, "candados"), FINCO_PLUTIL: plistReaderStandIn(t) });
+
 function household(t) {
   const dir = join(t, "hogar");
   mkdirSync(dir);
@@ -55,7 +59,7 @@ test("installing finco, then updating it, then opening Tu registro leaves avisos
     const home = join(t, "home"), uso = join(home, "finco");
     mkdirSync(join(home, "Library", "LaunchAgents"), { recursive: true });
     const stand = launchctlQueRegistra(t);
-    const install = (app) => spawnSync("sh", ["-c", `PAQUETE='${app}'; . '${PREPARAR}'; preparar_uso`], { env: { PATH: "/usr/bin:/bin", HOME: home, FINCO_CARPETA: uso }, encoding: "utf8" });
+    const install = (app) => spawnSync("sh", ["-c", `PAQUETE='${app}'; . '${PREPARAR}'; preparar_uso`], { env: preparationEnv(t, home, uso), encoding: "utf8" });
     for (const version of ["v1.0-aaaaaaa", "v1.1-bbbbbbb"]) {
       const r = install(paquete(t, version, stand));
       assert.equal(r.status, 0, r.stderr);
@@ -77,13 +81,13 @@ test("installing finco, then updating it, then opening Tu registro leaves avisos
 test("the install observer sees a normal turn-on introduced in the preparation, through the package's own wrapper", () => {
   const t = realpathSync(mkdtempSync(join(tmpdir(), "nada-solo-entrada-")));
   try {
-    const home = join(t, "home"), uso = join(home, "finco"), locks = join(t, "candados");
+    const home = join(t, "home"), uso = join(home, "finco");
     mkdirSync(join(home, "Library", "LaunchAgents"), { recursive: true });
     const stand = launchctlQueRegistra(t);
     const app = paquete(t, "v1.0-aaaaaaa", stand);
     // What a regression would look like: the preparation also runs the ordinary turn-on of the notices.
     const r = spawnSync("sh", ["-c", `PAQUETE='${app}'; . '${PREPARAR}'; preparar_uso && sh "$FINCO_CARPETA/ops/avisos.sh" instalar`],
-      { env: { PATH: "/usr/bin:/bin", HOME: home, FINCO_CARPETA: uso, FC_CANDADOS_RAIZ: locks, FINCO_PLUTIL: lectorDePlistDeUtileria(t) }, encoding: "utf8" });
+      { env: preparationEnv(t, home, uso), encoding: "utf8" });
     // The stand-in launchctl refuses a load, so the install itself fails: what matters is that the call reached it and was seen.
     assert.match(r.stdout, /Correrá desde /, r.stderr);
     assert.ok(agentesEncendidos({ home, log: stand.log }).some((x) => x.includes("bootstrap")), "the stand-in launchctl logged the bootstrap");

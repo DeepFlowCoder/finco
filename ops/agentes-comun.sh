@@ -13,10 +13,12 @@
 # it counts only when the ROOT dict holds a STRING `CFBundleIdentifier` equal to the identity `ops/dev/empaquetar.sh` writes.
 # The reader's whole output is compared (`raw` prints a value and one newline, and `-expect string` refuses a dict or a number),
 # so a value with a newline of its own never matches. A plist the reader cannot parse, a key that is not at the root, or a Mac
-# without the reader is not finco's.
+# without the reader is not finco's. `FINCO_PLUTIL` must be an absolute path: a bare name would be checked in the current folder
+# and then looked up on the PATH, so the tool tested would not be the tool run.
 is_finco_node() {
   plist="${1%/Resources/bin/node}/Info.plist"
   plutil="${FINCO_PLUTIL:-/usr/bin/plutil}"
+  case "$plutil" in /*) ;; *) return 1 ;; esac
   [ -f "$plist" ] && [ -x "$plutil" ] || return 1
   got="$("$plutil" -extract CFBundleIdentifier raw -expect string -o - "$plist" 2>/dev/null && printf x)" || return 1
   [ "$got" = "local.finco.instalable

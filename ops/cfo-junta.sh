@@ -7,7 +7,7 @@
 # Does the SAME as «Lo que corre solo» in Tu registro: both run lib/agentes-disco.mjs, the app directly and this wrapper through
 # `scripts/agentes.mjs` (see ops/agentes-comun.sh), with the same guards, write lock and recovery.
 set -eu
-RAIZ="$(cd "$(dirname "$0")/.." && pwd -P)"
 case "${1:-}" in instalar|cambiar|estado|quitar|plist) ;; *) echo 'uso: sh ops/cfo-junta.sh instalar | cambiar | estado | quitar | plist' >&2; exit 2 ;; esac
+RAIZ="$(cd "$(dirname "$0")/.." && pwd -P)"
 . "$RAIZ/ops/agentes-comun.sh"
 run_agent junta "$@"

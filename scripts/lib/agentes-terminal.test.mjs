@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { claveDeRecurso, retirarCandadoHuerfano, rutaDelCandado, tomarCandados } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
-import { lectorDePlistDeUtileria, paqueteDeUtileria } from "../../tests/herramientas/launchctl-de-utileria.mjs";
+import { plistReaderStandIn, paqueteDeUtileria } from "../../tests/herramientas/launchctl-de-utileria.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const AVISOS = "com.finanzas-control.avisos";
@@ -72,7 +72,7 @@ esac
   for (const b of ["launchctl", "plutil"]) chmodSync(join(bin, b), 0o755);
   const env = { ...process.env, HOME: home, PATH: `${paqueteDeUtileria(t)}:${bin}:${process.env.PATH}`, FC_CANDADOS_RAIZ: locks,
     // The wrapper looks for the installed app in these folders: never this Mac's own finco.app.
-    FINCO_APLICACIONES: join(t, "sin-aplicaciones"), FINCO_PLUTIL: lectorDePlistDeUtileria(t) };
+    FINCO_APLICACIONES: join(t, "sin-aplicaciones"), FINCO_PLUTIL: plistReaderStandIn(t) };
   const sh = (dir, script, ...a) => spawnSync("sh", [join(dir, "ops", script), ...a], { encoding: "utf8", env });
   const shWith = (dir, script, opts, ...a) => spawnSync("sh", [join(dir, "ops", script), ...a], { encoding: "utf8", env: { ...env, ...opts.env }, input: opts.input });
   return {
@@ -262,7 +262,7 @@ test("the node search resolves each folder and takes only a regular executable f
   try {
     // The stand-in reader answers on any machine; what the real reader accepts is tested above.
     const { tools, apps, clean, run } = cleanTerminal(e, infoPlist(FINCO_ID));
-    const portable = { ...clean, FINCO_PLUTIL: lectorDePlistDeUtileria(e.t), FINCO_APLICACIONES: join(e.t, "vacia") };
+    const portable = { ...clean, FINCO_PLUTIL: plistReaderStandIn(e.t), FINCO_APLICACIONES: join(e.t, "vacia") };
     const ran = join(e.t, "ajeno-corrio");
     const foreignBin = join(e.t, "ajena.app", "Contents", "Resources", "bin");
     mkdirSync(foreignBin, { recursive: true });
@@ -287,21 +287,30 @@ test("the node search resolves each folder and takes only a regular executable f
   } finally { e.cleanup(); }
 });
 
-test("each wrapper answers an unknown subcommand with its own usage line and status 2, before it looks for any program", () => {
+test("each wrapper answers an unknown subcommand with its own usage line and status 2, before it resolves its folder or looks for any program", () => {
   const e = sandbox();
   try {
-    const empty = join(e.t, "sin-nada");
-    mkdirSync(empty);
-    const env = { PATH: empty, HOME: e.home, FINCO_APLICACIONES: join(e.t, "vacia") };
+    // `dirname` is the first program a wrapper runs to find its folder: this one leaves a mark when it is run.
+    const bin = join(e.t, "con-marca");
+    mkdirSync(bin);
+    const mark = join(e.t, "dirname-corrio");
+    const realDirname = spawnSync("sh", ["-c", "command -v dirname"], { encoding: "utf8" }).stdout.trim();
+    writeFileSync(join(bin, "dirname"), `#!/bin/sh\n: > '${mark}'\nexec '${realDirname}' "$@"\n`);
+    chmodSync(join(bin, "dirname"), 0o755);
+    const env = { PATH: bin, HOME: e.home, FINCO_APLICACIONES: join(e.t, "vacia") };
     const asked = (script, ...a) => spawnSync("/bin/sh", [join(e.uso, "ops", script), ...a], { encoding: "utf8", env });
     // The notices take a number of days; the CFO and the meeting do not; only the meeting has a `plist` preview.
     for (const [script, bad, usage] of [["avisos.sh", "plist", /instalar \[días\] \| cambiar \[días\] \| estado \| quitar$/m], ["cfo.sh", "plist", /instalar \| cambiar \| estado \| quitar$/m], ["cfo.sh", "correr", /instalar \| cambiar \| estado \| quitar$/m], ["cfo-junta.sh", "correr", /estado \| quitar \| plist$/m], ["avisos.sh", "", /instalar \[días\]/]]) {
       const r = asked(script, ...(bad ? [bad] : []));
       assert.equal(r.status, 2, `${script} ${bad}: ${r.stderr}`);
       assert.match(r.stderr, usage, `${script} ${bad}`);
+      assert.equal(existsSync(mark), false, `${script} ${bad}: the usage check ran before the folder was resolved`);
     }
-    // With no program anywhere the allowed subcommands still get past the usage check, to the node they need.
-    assert.equal(asked("cfo-junta.sh", "plist").status, 1);
+    // A valid subcommand gets past the usage check: it resolves its folder and then stops, by name, at the node it needs.
+    const valid = asked("cfo-junta.sh", "plist");
+    assert.equal(existsSync(mark), true);
+    assert.equal(valid.status, 1, valid.stderr);
+    assert.match(valid.stderr, /no encuentro node/);
   } finally { e.cleanup(); }
 });
 
@@ -312,6 +321,13 @@ test("without macOS's plist reader no package is recognised: an app whose Info.p
     const refused = run({ ...clean, FINCO_PLUTIL: join(e.t, "no-hay-plutil") }, "instalar", "4");
     assert.equal(refused.status, 1);
     assert.match(refused.stderr, /necesitan el node de finco\.app/);
+    assert.equal(existsSync(e.plist(AVISOS)), false);
+    // A bare name is no path: the reader that was tested would not be the one run, so it is refused even where it would work.
+    // The reader is on the PATH and in the current folder, so a bare name would both pass the file test and be found when run.
+    symlinkSync(plistReaderStandIn(e.t), join(clean.PATH, "reader"));
+    const bare = spawnSync("/bin/sh", [join(e.uso, "ops", "avisos.sh"), "instalar", "4"], { encoding: "utf8", cwd: clean.PATH, env: { HOME: e.home, FC_CANDADOS_RAIZ: e.locks, ...clean, FINCO_PLUTIL: "reader" } });
+    assert.equal(bare.status, 1);
+    assert.match(bare.stderr, /necesitan el node de finco\.app/);
     assert.equal(existsSync(e.plist(AVISOS)), false);
   } finally { e.cleanup(); }
 });
