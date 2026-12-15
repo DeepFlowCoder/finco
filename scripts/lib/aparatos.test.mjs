@@ -239,15 +239,15 @@ test("Tailscale caído: encender no corre instalar y dice qué hacer; cada negat
   }
 });
 
-test("sin QR, la pantalla dice por qué: sin el programa de Tailscale pliega cómo reinstalar el icono; sin nombre, pide revisar Tailscale", async (t) => {
+test("without a QR the screen says why: without Tailscale's program, check it is installed (the icon step only for a development icon, folded); without the name, check Tailscale", async (t) => {
   const sinPrograma = hogar(t, { tailnet: { nombre: null, motivo: "sin-programa" } });
   for (const ruta of [RUTAS.aparatosEmparejar, RUTAS.aparatosEmparejarAtajo]) {
     const html = await pagina(sinPrograma.mac("POST", ruta, { persona: "titular" }));
     assert.ok(html.includes("ABCD-EFGH"), `${ruta}: el código tecleable sigue a la vista`);
     assert.doesNotMatch(html, /aria-label="Código QR/, ruta);
-    assert.match(textoVisible(html), /finco no encuentra el programa de Tailscale, así que no hay código QR\. Se arregla volviendo a instalar el icono de finco\./, ruta);
-    assert.ok(!textoVisible(html).includes("instalar-icono"), `${ruta}: el comando no sale del bloque de mantenimiento`);
-    assert.ok(textoVisible(html, { conMantenimiento: true }).includes("sh ops/instalar-icono.sh"), ruta);
+    assert.match(textoVisible(html), /finco no encuentra el programa de Tailscale, así que no hay código QR\. Revisa que Tailscale siga instalado en esta Mac\./, ruta);
+    assert.doesNotMatch(textoVisible(html), /icono|instalar-icono/, `${ruta}: FIC-228, the .dmg app has no icon to reinstall`);
+    assert.match(textoVisible(html, { conMantenimiento: true }), /Si abres finco con el icono de una carpeta de desarrollo, .*: sh ops\/instalar-icono\.sh/, ruta);
     assert.deepEqual(juzgarPagina(html), [], ruta);
   }
   const sinNombre = hogar(t, { tailnet: { nombre: null, motivo: "sin-nombre" } });
@@ -257,6 +257,18 @@ test("sin QR, la pantalla dice por qué: sin el programa de Tailscale pliega có
     assert.ok(!textoVisible(html, { conMantenimiento: true }).includes("instalar-icono"), `${ruta}: reinstalar el icono no arregla un nombre que Tailscale no da`);
     assert.deepEqual(juzgarPagina(html), [], ruta);
   }
+});
+
+// FIC-228: on the app installed from the .dmg the notice asked to reinstall an icon that installation does not have.
+test("FIC-228: turning the door on without Tailscale's program says to install Tailscale, runs nothing, and names no icon", async (t) => {
+  const h = hogar(t, { puerta: "apagada", tailnet: { nombre: null, motivo: "sin-programa" } });
+  const r = await h.mac("POST", RUTAS.aparatosEncender, { confirmar: "1" });
+  assert.equal(r.codigo, 409);
+  const html = String(r.cuerpo);
+  assert.match(textoVisible(html), /finco no encuentra el programa de Tailscale en esta Mac: instálalo desde tailscale\.com, ábrelo y conéctalo/);
+  assert.doesNotMatch(textoVisible(html, { conMantenimiento: true }), /icono/);
+  assert.equal(h.llamadas.instalar, 0);
+  assert.deepEqual(juzgarPagina(html), []);
 });
 
 test("el teléfono no alcanza «Aparatos» ni su emparejamiento, ni sin sesión ni con ella", async (t) => {

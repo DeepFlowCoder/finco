@@ -127,6 +127,9 @@ function lanzar(p) {
   // La costura de candados SÍ cruza al "launchd" de descarte: modela que servicio y terminal
   // comparten UNA raíz (en producción los dos caen al default real; recibo 0404).
   if (process.env.FC_CANDADOS_RAIZ) base.FC_CANDADOS_RAIZ = process.env.FC_CANDADOS_RAIZ;
+  // So do the test's Tailscale places (instalador/tailscale.sh): with the package's bin first on the service's PATH,
+  // a service without them would run the Tailscale installed on this computer, the real one.
+  if (process.env.FC_TAILSCALE_CANDIDATES) base.FC_TAILSCALE_CANDIDATES = process.env.FC_TAILSCALE_CANDIDATES;
   const h = spawn(p.args[0], p.args.slice(1), { cwd: p.cwd, env: { ...base, ...p.env }, detached: true, stdio: ["ignore", fd, fd] });
   h.unref();
   fs.writeFileSync(archivo(p.etiqueta, "pid"), String(h.pid));

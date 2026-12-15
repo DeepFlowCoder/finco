@@ -67,6 +67,7 @@ done
 # El lector de Vision, compilado desde el MISMO fuente que usa el código (scripts/lib/vision-ocr.swift).
 swiftc -O -target "$CHIP-apple-macos12.0" scripts/lib/vision-ocr.swift -o "$RES/bin/vision-ocr"
 cp instalador/git.sh "$RES/bin/git"
+cp instalador/tailscale.sh "$RES/bin/tailscale"
 chmod 755 "$RES"/bin/*
 node ops/dev/empaquetar-dylibs.mjs --origen "$ORIGEN" --bin "$RES/bin" --lib "$RES/lib" --chip "$CHIP" --copies "$COPIES"
 # tesseract con español: el mismo tessdata que lee el desarrollo (spa + eng + osd y las configs, entre
