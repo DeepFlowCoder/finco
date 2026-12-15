@@ -303,8 +303,10 @@ test("the CLI path lookup finishes an interrupted move first, so a launcher neve
   assert.equal(existsSync(join(raiz, "data", "estados_cuenta")), false);
 }));
 
-test("migrating twice leaves one generation: the second call finds the pointer under the lock and does nothing", () => instalacion((raiz) => {
-  assert.equal(migrarHogar(raiz), true);
-  assert.equal(migrarHogar(raiz), false);
-  assert.equal(readdirSync(join(raiz, DIR_GENERACIONES)).length, 1);
+test("a second migrator that saw no pointer before the locks finds the first one's pointer under them and publishes nothing", () => instalacion((raiz) => {
+  let primero;
+  assert.equal(migrarHogar(raiz, { antesDeCandados: () => { primero = migrarHogar(raiz); } }), false);
+  assert.equal(primero, true);
+  assert.equal(readdirSync(join(raiz, DIR_GENERACIONES)).length, 1, "one generation, not two");
+  assert.equal(contenido(raizHogar(raiz), "data/reclasificaciones.json"), DEL_HOGAR["data/reclasificaciones.json"]);
 }));

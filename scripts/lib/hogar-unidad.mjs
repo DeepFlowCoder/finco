@@ -207,14 +207,16 @@ function juzgarInventario(raiz, unidad, entradas) {
  * layout. The locks come FIRST and the layout is read under them, so two migrators never both see "no pointer"; it
  * refuses (and leaves the install as it was) when another process holds a write lock, when a folder is a link or on
  * another volume, or when an entry exists both in the legacy folder and the generation.
- * `alMover(rel)` is called after each entry moves; it exists so a test can interrupt the migration at a chosen point.
+ * `alMover(rel)` is called after each entry moves, and `antesDeCandados()` just before the locks are taken; they exist so
+ * a test can interrupt the migration at a chosen point or run a second migrator in the window between the two.
  */
-export function migrarHogar(raiz, { alMover } = {}) {
+export function migrarHogar(raiz, { alMover, antesDeCandados } = {}) {
   raiz = resolve(raiz);
   const rutaDiario = join(raiz, DIARIO_DE_MIGRACION);
   if (leerPuntero(raiz) !== null && !tipo(rutaDiario)) return false;
   if (!tipo(rutaDiario) && !CARPETAS_DEL_HOGAR.some((c) => tipo(join(raiz, c)))) return false;
 
+  antesDeCandados?.();
   const candado = tomarCandadosDelHogar(raiz);
   const desarmar = liberarAlSalir(candado);
   try {
