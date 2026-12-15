@@ -112,8 +112,8 @@ html[data-ventana] .cabeza a.actualizar{display:inline-flex}
 @media (min-width:761px) and (max-width:949px){.cabeza a.version{display:none}}
 @media (max-width:760px){.cabeza .v-ancho{display:none}}
 /* Con el control, la fila de cuatro destinos ya no cabe de 761 a 1000 px: se quitan sus iconos (el nombre queda) antes que ocultar la acción o encimar la navegación. De 480 px para abajo la fila baja a dos renglones. */
-@media (min-width:761px) and (max-width:1000px){.cabeza a.destino svg{display:none}}
-@media (max-width:480px){.cabeza{flex-wrap:wrap;row-gap:0;padding-bottom:var(--sp-1)}}
+@media (min-width:761px) and (max-width:1000px){html[data-ventana] .cabeza a.destino svg{display:none}}
+@media (max-width:480px){html[data-ventana] .cabeza{flex-wrap:wrap;row-gap:0;padding-bottom:var(--sp-1)}}
 /* LA CARA DEL HOGAR (P3, SPEC-app-local§hogar H13): «Estás como: <nombre> · Novedades · Salir». Sólo la
    pone el modo --hogar (hogar-pantalla.mjs), y --app con «¿Quién eres?» («· Cambiar», recibo 0396). Va en su PROPIO renglón de la barra,
    alineada a la derecha: junto a los cinco destinos no cabe a 1100 px sin encimarse (medido con cinco, antes de FIC-48). En el
