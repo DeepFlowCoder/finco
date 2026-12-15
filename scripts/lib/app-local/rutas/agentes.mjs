@@ -1,7 +1,7 @@
 import { RUTAS } from "../contrato.mjs";
 import { agentes, IDS_DE_AGENTES } from "../../acciones/agentes.mjs";
 import { estadoDeRegistro, leerRegistro } from "./registro.mjs";
-import { dibujar, hueco, rechazo } from "./comun.mjs";
+import { hueco, rechazo } from "./comun.mjs";
 import { removedUnprovenSentence, unloadedOnlySentence } from "../../agentes-texto.mjs";
 
 // «Lo que corre solo»: turn avisos, CFO and junta on and off from «Tu registro». The two POSTs are `solo-mac`
@@ -15,11 +15,12 @@ const ACKS = Object.freeze({
 });
 const isConfirmed = (cuerpo) => cuerpo?.confirmar === "1";
 
-async function page(ctx, hoy, { confirmar = null, acuse = null, huecos = [], codigo = 200 } = {}) {
+function page(ctx, hoy, { confirmar = null, acuse = null, huecos = [], codigo = 200 } = {}) {
   // Read AFTER the change: the page shows what launchd says now, not what it said when the request arrived.
   const r = leerRegistro(ctx, hoy);
   if (r.negativa) return r.negativa;
-  return dibujar(estadoDeRegistro(await r.v.readAgents(), { acuse, huecos, confirmarAgente: confirmar }), codigo);
+  // The household part is read now; launchd is waited for after, and only its block is added.
+  return r.v.drawWithAgents((v) => estadoDeRegistro(v, { acuse, huecos }), codigo, confirmar);
 }
 
 const refusal = (ctx, hoy, motivo, extra = {}) => page(ctx, hoy, { huecos: [hueco(`agentes-${motivo}`)], codigo: 409, ...extra });
@@ -33,8 +34,9 @@ const noSwitch = (asked) => asked.info.carpetasDistintas ? "carpetas-distintas" 
  * turning off one that is loaded or has a leftover, a switch one `noSwitch` does not refuse. The same rule for a first question and a retry.
  */
 const isOffered = (asked, accion) => {
-  const off = asked.info.estadoVisto === "apagado" && !asked.info.restoVisto;
-  return accion === "apagar" ? !off : accion === "cambiar" ? !noSwitch(asked) : off;
+  const { estadoVisto: state, restoVisto: leftover } = asked.info;
+  const off = state === "apagado" && !leftover;
+  return accion === "apagar" ? state === "encendido" || (state === "apagado" && leftover) : accion === "cambiar" ? !noSwitch(asked) : off;
 };
 const seenOf = (cuerpo) => String(cuerpo.visto ?? "");
 const agentOf = (cuerpo) => (IDS_DE_AGENTES.includes(cuerpo?.agente) ? cuerpo.agente : null);

@@ -840,16 +840,61 @@ test("a retry with the token of a question another window already answered offer
   });
 });
 
-test("turning off a job whose saved file is not proven to be the one launchd loaded says so before and after: it unloads and removes that file, nothing more is claimed", async () => {
+test("turning off a loaded job never promises it stays off: two identical plist copies name the same folder, and only the one that was checked is removed", async () => {
   await withApp({}, async ({ e, request }) => {
     assert.equal((await turnOn(request, "avisos", { confirmar: "1", dias: "5" })).codigo, 200);
-    const loadedCopy = join(e.t, "estado", LABELS.avisos);
-    writeFileSync(loadedCopy, readFileSync(loadedCopy, "utf8").replaceAll(e.inUse, e.other));
-    const asked = await turnOff(request, "avisos");
-    assert.match(asked.cuerpo, /no puedo comprobar que ningún archivo guardado lo vuelva a encender/);
+    // A second copy in another folder names the very same script folder, so launchd's folder and the file's folder agree.
+    const copies = join(e.t, "copias");
+    mkdirSync(copies);
+    writeFileSync(join(copies, `${LABELS.avisos}.plist`), readFileSync(e.plist("avisos")));
+    const viaCopy = { agentes: e.deps({ env: { PATH: `${e.bin}:/usr/bin:/bin`, FC_LAUNCHAGENTS: copies } }) };
+    const asked = await request("POST", RUTAS.agentesApagar, { agente: "avisos" }, viaCopy);
+    assert.match(asked.cuerpo, /no puedo comprobar desde qué archivo lo cargó launchd/);
     assert.doesNotMatch(asked.cuerpo, /Al apagarlo deja de correr solo/);
-    const done = await confirmed(request, RUTAS.agentesApagar, { agente: "avisos", confirmar: "1" });
-    assert.match(done.cuerpo, /No comprobé que no haya otro archivo suyo/);
+    const done = await confirmed(request, RUTAS.agentesApagar, { agente: "avisos", confirmar: "1" }, viaCopy);
+    assert.match(done.cuerpo, /No comprobé desde qué archivo lo cargó launchd/);
     assert.doesNotMatch(done.cuerpo, /ya no corren solos/);
+    assert.equal(e.isLoaded("avisos"), false);
+    assert.deepEqual(readdirSync(copies), [], "the copy that was checked is gone");
+    assert.ok(existsSync(e.plist("avisos")), "the other copy is neither searched for nor deleted");
+  });
+});
+
+test("a 409 save whose page waits for launchd keeps its own write-log row and stays an exit-1 row of its own after another author wrote", async () => {
+  await withApp({}, async ({ ctx, request }) => {
+    // Another author writes a home resource, so this save's refusal is attributed to them.
+    conEscritura(recursosDeApp(ctx), { db: ctx.rutas.db, via: "terminal", acto: "otra-ventana" }, () => "escribió");
+    const logBefore = readFileSync(RUTA_REGISTRO, "utf8").length;
+    const r = await request("POST", RUTAS.registroDatoGuardar, { token: "x", entidad: "cuenta", etiqueta: "Nadie", bandera: "saldo", acto: "usar" });
+    assert.equal(r.codigo, 409, r.cuerpo.slice(0, 300));
+    assert.match(r.cuerpo, /Lo que corre solo/);
+    const rows = readFileSync(RUTA_REGISTRO, "utf8").slice(logBefore).trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
+    const own = rows.filter((x) => x.comando === "registro.dato.guardar");
+    assert.equal(own.length, 1, JSON.stringify(rows.map((x) => [x.comando, x.exit])));
+    assert.equal(own[0].exit, 1);
+  });
+});
+
+test("the second read of one request is the one that decides: an agent that goes off between the question and the page's list is not confirmed", async () => {
+  await withApp({}, async ({ e, request }) => {
+    assert.equal((await turnOn(request, "cfo", { confirmar: "1" })).codigo, 200);
+    // Stand-in launchd that answers «loaded» to the first print of the cfo job and «not found» to every later one.
+    const real = readFileSync(join(e.bin, "launchctl"), "utf8");
+    const counter = join(e.t, "prints-cfo");
+    writeFileSync(join(e.bin, "launchctl"), real.replace('  print) ', `  print) case "$2" in *cfo) echo x >> "${counter}"; [ "$(wc -l < "${counter}")" -ge 2 ] && exit 113 ;; esac; `));
+    const asked = await request("POST", RUTAS.agentesApagar, { agente: "cfo" });
+    assert.match(asked.cuerpo, /Esto cambió mientras decidías/);
+    assert.doesNotMatch(asked.cuerpo, /Sí, apagar|name="visto"/);
+  });
+});
+
+test("an agent launchd cannot be asked about is not offered a confirmation to turn off or on", async () => {
+  await withApp({}, async ({ e, request }) => {
+    e.flip("FALLA");
+    for (const route of [RUTAS.agentesApagar, RUTAS.agentesEncender]) {
+      const r = await request("POST", route, { agente: "cfo" });
+      assert.doesNotMatch(r.cuerpo, /Sí, apagar|Sí, encender|name="visto"/, route);
+      assert.match(r.cuerpo, /No pude mirar si está encendido/);
+    }
   });
 });

@@ -41,7 +41,7 @@ function carpeta(nombre) {
   mkdirSync(join(d, "scripts"), { recursive: true });
   for (const f of ["canary.sh", "avisos.sh", "agentes-comun.sh", "com.finanzas-control.self-audit.plist.plantilla", "com.finanzas-control.avisos.plist.plantilla"]) copyFileSync(join(ROOT, "ops", f), join(d, "ops", f));
   // The ops script runs the shared operation of ITS folder: the entry point is copied and the library is the real one.
-  copyFileSync(join(ROOT, "scripts", "agentes.mjs"), join(d, "scripts", "agentes.mjs"));
+  for (const s of ["agentes.mjs", "identidad-paquete.mjs"]) copyFileSync(join(ROOT, "scripts", s), join(d, "scripts", s));
   symlinkSync(join(ROOT, "scripts", "lib"), join(d, "scripts", "lib"));
   for (const f of ["self-audit-cron.sh", "avisos.mjs"]) { writeFileSync(join(d, "scripts", f), "#!/bin/sh\nexit 0\n"); chmodSync(join(d, "scripts", f), 0o755); }
   return d;

@@ -24,11 +24,11 @@ export const savedScheduleSentence = (id, info) => {
   // Unloading is certain; that nothing else starts it at the next login is only said when the file launchd loaded it from was seen.
   return `${how} ${info.persistenciaComprobada
     ? "Al apagarlo deja de correr solo."
-    : "Al apagarlo lo descargo de launchd, pero no puedo comprobar que ningún archivo guardado lo vuelva a encender al iniciar sesión."}`;
+    : "Al apagarlo lo descargo de launchd y quito su archivo guardado; no puedo comprobar desde qué archivo lo cargó launchd, así que no prometo que no vuelva a encenderse al iniciar sesión."}`;
 };
 
 /** The answer to a turn-off that unloaded the job but found no file at the path it was checking: only what was observed. */
 export const unloadedOnlySentence = (id, file) => `Descargué ${WITH_ARTICLE[id]} de launchd, pero no encontré su archivo en ${file}. Si hay otro archivo suyo guardado en otra carpeta, volverá a encenderse al iniciar sesión: mira la lista.`;
 
 /** The answer to a turn-off that unloaded the job and removed one saved file, without proof that no other file starts it. */
-export const removedUnprovenSentence = (id, file) => `Descargué ${WITH_ARTICLE[id]} de launchd y quité ${file}. No comprobé que no haya otro archivo suyo que lo vuelva a encender al iniciar sesión: mira la lista.`;
+export const removedUnprovenSentence = (id, file) => `Descargué ${WITH_ARTICLE[id]} de launchd y quité ${file}. No comprobé desde qué archivo lo cargó launchd ni busqué otros: si hay otro archivo suyo, volverá a encenderse al iniciar sesión.`;

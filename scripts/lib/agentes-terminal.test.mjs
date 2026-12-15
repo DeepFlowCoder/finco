@@ -21,7 +21,7 @@ function folder(t, name) {
   const d = join(t, name);
   mkdirSync(join(d, "scripts"), { recursive: true });
   cpSync(join(ROOT, "ops"), join(d, "ops"), { recursive: true });
-  copyFileSync(join(ROOT, "scripts", "agentes.mjs"), join(d, "scripts", "agentes.mjs"));
+  for (const s of ["agentes.mjs", "identidad-paquete.mjs"]) copyFileSync(join(ROOT, "scripts", s), join(d, "scripts", s));
   symlinkSync(join(ROOT, "scripts", "lib"), join(d, "scripts", "lib"));
   for (const s of ["avisos.mjs", "cfo.mjs", "cfo-junta.mjs"]) writeFileSync(join(d, "scripts", s), "");
   return d;

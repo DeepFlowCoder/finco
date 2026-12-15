@@ -67,7 +67,8 @@ function confirmation(a) {
   if (!c) return "";
   const row = a.lista.find((x) => x.id === c.id);
   const info = c.info;
-  if (!row || row.estado !== info.estadoVisto || row.resto !== info.restoVisto || (c.accion === "cambiar" && !row.puedeCambiar)) {
+  if (!row || row.estado !== info.estadoVisto || row.resto !== info.restoVisto || (c.accion === "cambiar" && !row.puedeCambiar)
+    || row.carpeta !== info.carpetaActual || row.carpetaLaunchd !== info.carpetaLaunchd || row.carpetaArchivo !== info.carpetaArchivo) {
     return panel("Esto cambió mientras decidías", "mira la lista", `<p class="age-nota">${esc(NAMES[c.id])} ya no está como cuando se pidió la confirmación; no la repito. La lista de abajo dice cómo está ahora.</p><div class="age-acciones"><form method="get" action="${RUTAS.registro}"><button class="otra" type="submit">Entendido</button></form></div>`);
   }
   const days = c.id === "avisos" ? (info.dias ?? DIAS_DE_AVISO.porOmision) : null;

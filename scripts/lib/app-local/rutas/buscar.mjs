@@ -15,7 +15,7 @@ const estadoDeBuscar = (p, de, extra) => base("buscar", { entidad: p.entidad, et
 function aPonerAlDia(ctx, hoy, motivo, de) {
   const l = leerRegistro(ctx, hoy);
   if (l.negativa) return l.negativa;
-  return dibujar(estadoDeRegistro(l.v, { huecos: [hueco(motivo)], vuelta: de ? { de, pendiente: null } : null }), 409);
+  return l.v.drawWithAgents((v) => estadoDeRegistro(v, { huecos: [hueco(motivo)], vuelta: de ? { de, pendiente: null } : null }), 409);
 }
 
 /** Los renglones del estado (o por qué no hay), con los huecos que traiga la vuelta. */

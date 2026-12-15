@@ -248,9 +248,9 @@ export async function preguntar(id, accion, deps, { dias } = {}) {
   const base = {
     id, ...schedule, suelto: accion === "apagar" && x.resto, carpetasDistintas: x.divergen, carpetaSinIdentificar: x.sinIdentificar, puedeCambiar: x.puedeCambiar,
     horarioDeArchivo: accion === "apagar" && x.estado === "encendido",
-    // Turning off unloads for certain; that nothing starts the job again is only proven when launchd's folder and the saved file
-    // that is read here agree.
-    persistenciaComprobada: x.estado !== "encendido" || (installed.estado === "presente" && !x.divergen && !x.sinIdentificar),
+    // Turning off unloads for certain, but which plist launchd loaded the job from is not read (two copies can name the same
+    // folder), so nothing is promised about the next login while the job is loaded.
+    persistenciaComprobada: x.estado !== "encendido",
     estadoVisto: x.estado, restoVisto: x.resto, carpetaActual: x.carpeta, carpetaLaunchd: x.carpetaLaunchd, carpetaArchivo: x.carpetaArchivo, carpetaIlegible: x.carpetaIlegible,
     carpetaDestino: folder, dias: requested,
   };
@@ -482,5 +482,5 @@ async function turnOff(id, a, d, visto) {
   try { d.remove(file); } catch { /* what is left is judged by reading it again */ }
   // The agent is unloaded by now: these say what the file did, not what the job does.
   const left = readState(file).estado;
-  return left === "ausente" ? (seen.x.estado === "encendido" && (seen.x.divergen || seen.x.sinIdentificar) ? { ok: true, persistenciaSinComprobar: true, archivo: file } : { ok: true }) : refuse(left === "ilegible" ? "borrado-sin-comprobar" : "borrado-sigue");
+  return left === "ausente" ? (seen.x.estado === "encendido" ? { ok: true, persistenciaSinComprobar: true, archivo: file } : { ok: true }) : refuse(left === "ilegible" ? "borrado-sin-comprobar" : "borrado-sigue");
 }

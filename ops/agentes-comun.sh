@@ -8,15 +8,10 @@
 # colon-separated list of folders, replaces that search), else whichever `node` the PATH has
 # (which `scripts/agentes.mjs` accepts for `estado` and `quitar` but refuses for an install, naming the way out).
 
-# Whether a package node (`.../finco.app/Contents/Resources/bin/node`) belongs to finco: its Info.plist names finco's identity.
-# `scripts/agentes.mjs` judges the same file again by its root key; this only keeps another app's node from hiding the installed one.
+# Whether a package node (`.../finco.app/Contents/Resources/bin/node`) is finco's: the node itself reads the ROOT
+# `CFBundleIdentifier` of its Info.plist (`scripts/identidad-paquete.mjs`), the same judgment `scripts/agentes.mjs` makes.
 is_finco_node() {
-  plist="${1%/Resources/bin/node}/Info.plist"
-  [ -r "$plist" ] || return 1
-  while IFS= read -r line || [ -n "$line" ]; do
-    case "$line" in *local.finco.instalable*) return 0 ;; esac
-  done < "$plist"
-  return 1
+  "$1" "$RAIZ/scripts/identidad-paquete.mjs" "${1%/Resources/bin/node}/Info.plist" 2>/dev/null
 }
 
 run_agent() {

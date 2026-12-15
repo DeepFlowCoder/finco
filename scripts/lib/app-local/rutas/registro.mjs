@@ -90,13 +90,13 @@ export function leerRegistro(ctx, hoy, { conBaja = false } = {}) {
   // window would get a 409 after the write was done). What the write decided stays with the response: its status (`codigo`, which
   // the write log reads) and, for a 409, whom the conflict is attributed to (known only while the lock is held). It answers
   // `{codigo, deferred}`, which `manejar` resolves once the lock is released.
-  Object.defineProperty(v, "drawWithAgents", { value: (stateOf, codigo = 200) => {
+  Object.defineProperty(v, "drawWithAgents", { value: (stateOf, codigo = 200, confirmarAgente = null) => {
     if (agentsRead) return dibujar(stateOf(v), codigo);
     const attribution = codigo === 409 ? atribucionDelConflicto() : null;
     // The household part (cards, unconfirmed data, health) is built NOW, from the home this write left; only the agents block is
     // added after launchd answers, so another write in the meantime cannot make the blocks of one page disagree.
     const estado = stateOf(v);
-    return { codigo, deferred: () => v.withAgents((w) => dibujar(w.agentes ? { ...estado, agentes: { ...w.agentes, confirmar: null } } : estado, codigo, [], attribution)) };
+    return { codigo, deferred: () => v.withAgents((w) => dibujar(w.agentes ? { ...estado, agentes: { ...w.agentes, confirmar: confirmarAgente } } : estado, codigo, [], attribution)) };
   } });
   return { est, v };
 }
@@ -118,11 +118,11 @@ function verRegistro(_ins, { metodo, consulta, cuerpo, ctx, hoy }) {
   }
   // Sin filtro pedido, quien eligió en la Mac abre en SU puerta (recibo 0396); «todo» se pide con `?de=todo`.
   const propia = ctx.persona ? puertaDePersona(ctx.persona.nombre, r.v.participantes) : null;
-  return r.v.withAgents((v) => {
+  return r.v.drawWithAgents((v) => {
     const estado = estadoDeRegistro(v, { tablero: filtroDelPaso(consulta), vuelta: (metodo === "POST" ? vueltaDe(cuerpo) : vueltaDe(consulta, { conPendiente: false })) ?? (propia ? { de: propia, pendiente: null } : null) });
     // Desde el tablero también llegan estados/documentos: una fuente ilegible no prueba su cierre.
     if (metodo === "POST" && estado.puesta.foco) estado.puesta.foco.decidible = estado.puesta.desconocidas.length === 0;
-    return dibujar(estado);
+    return estado;
   });
 }
 
