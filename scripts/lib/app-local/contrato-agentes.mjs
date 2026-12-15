@@ -10,7 +10,7 @@ export const AGENTES_DEL_HOGAR = Object.freeze(["avisos", "cfo", "junta"]);
 
 export const HUECOS_AGENTES = Object.freeze(["agentes-no-disponible", "agentes-agente-desconocido", "agentes-launchd-no-responde", "agentes-dias-invalidos",
   "agentes-ya-existe", "agentes-carpeta-relativa", "agentes-carpeta-sin-codigo", "agentes-sin-node", "agentes-sin-claude", "agentes-no-se-descargo",
-  "agentes-plist-no-verificado", "agentes-plist-invalido", "agentes-no-cargo"]);
+  "agentes-plist-no-verificado", "agentes-plist-invalido", "agentes-no-cargo", "agentes-no-se-escribio", "agentes-estado-incierto", "agentes-cambio"]);
 
 /** The block under «Tu registro»: the three agents as read from launchd, and the confirmation waiting for a click, if any. */
 export function erroresDeAgentes(estado) {
@@ -25,6 +25,6 @@ export function erroresDeAgentes(estado) {
       || (x.carpeta !== null && typeof x.carpeta !== "string"))) e.push("agentes:lista-sin-forma");
   const c = a.confirmar;
   if (c !== null && (!c || !AGENTES_DEL_HOGAR.includes(c.id) || !["encender", "apagar", "cambiar"].includes(c.accion)
-    || (c.dias != null && !Number.isInteger(c.dias)) || !c.info || typeof c.info !== "object")) e.push("agentes:confirmar-sin-forma");
+    || (c.dias != null && !Number.isInteger(c.dias)) || typeof c.visto !== "string" || !c.info || typeof c.info !== "object")) e.push("agentes:confirmar-sin-forma");
   return e;
 }

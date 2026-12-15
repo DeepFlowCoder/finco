@@ -68,7 +68,7 @@ Detalle: docs/agentes/app-local.md (20 secciones).
 - El CFO hace SOLO dos actos reversibles, y cada uno se deshace (FIC-91)
 - El INSTALADOR `finco.dmg`: el paquete no se escribe, y lo que entra es una LISTA BLANCA (FIC-149)
 - Versiones desde el paquete: se consulta SÓLO al presionar, y `data/` no se toca (FIC-149)
-- «Lo que corre solo»: avisos, CFO y junta se encienden desde «Tu registro», y nada se enciende solo (SCR-852)
+- «Lo que corre solo»: avisos, CFO and junta turn on and off from «Tu registro», and nothing turns on by itself
 
 ### Categorización, grupos y ledger
 

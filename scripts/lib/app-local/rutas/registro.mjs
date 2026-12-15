@@ -35,7 +35,7 @@ function pasoConfirmarUnDato(v, tablero, resultado) {
   return { tablero: lista.filtro.tablero, lista, resultado };
 }
 
-export function estadoDeRegistro(v, { acuse = null, huecos = [], vuelta = null, tablero = "", resultado = null } = {}) {
+export function estadoDeRegistro(v, { acuse = null, huecos = [], vuelta = null, tablero = "", resultado = null, confirmarAgente = null } = {}) {
   const fichas = Object.fromEntries(Object.entries(v.fichas).map(([entidad, lista]) => [entidad,
     lista.map((f) => ({ etiqueta: f.etiqueta, conteo: f.conteo, pendientes: f.pendientes, primer_estado: f.primer_estado ?? null, campos: conPide(entidad, f.etiqueta, f.campos, v.pide.pide) }))]));
   // Cada dato pedido lleva su BANDERA (el nombre del dato en la ficha), de la plantilla de su cosa.
@@ -44,7 +44,9 @@ export function estadoDeRegistro(v, { acuse = null, huecos = [], vuelta = null, 
   // I10: abrir un pendiente concreto conserva el expediente de I1 y relee su vigencia.
   if (puesta.foco?.sigue && puesta.n > 0) puesta.siguiente = puesta.foco.sigue;
   const confirmar = pasoConfirmarUnDato(v, typeof tablero === "string" ? tablero : "", resultado);
-  return base("registro", { acuse, huecos, hoy: v.hoy, fichas, pide, resumen: v.resumen, retiradas: v.retiradas, participantes: v.participantes, puesta, salud: v.salud, ...(confirmar ? { confirmar } : {}) });
+  // «Lo que corre solo» goes with every page of Tu registro, so saving a ficha or a dato never makes it vanish.
+  const agentes = v.agentes;
+  return base("registro", { acuse, huecos, hoy: v.hoy, fichas, pide, resumen: v.resumen, retiradas: v.retiradas, participantes: v.participantes, puesta, salud: v.salud, ...(confirmar ? { confirmar } : {}), ...(agentes ? { agentes: { ...agentes, confirmar: confirmarAgente } } : {}) });
 }
 
 /**
@@ -73,6 +75,9 @@ export function leerRegistro(ctx, hoy, { conBaja = false } = {}) {
   // FIC-101: «Campos verificados» (antes en Salud) va junto al resumen de confianza; misma razón: sólo si se dibuja.
   let camposVerificados;
   Object.defineProperty(v, "salud", { get: () => (camposVerificados ??= saludDe(ctx, hoy, ["campos"])) });
+  // Reads launchd, so only when the page draws the block (never for a window without `ctx.agentes`).
+  let lo;
+  Object.defineProperty(v, "agentes", { get: () => (lo ??= { bloque: bloqueDeAgentes(ctx) }).bloque });
   return { est, v };
 }
 
@@ -96,8 +101,6 @@ function verRegistro(_ins, { metodo, consulta, cuerpo, ctx, hoy }) {
   const estado = estadoDeRegistro(r.v, { tablero: filtroDelPaso(consulta), vuelta: (metodo === "POST" ? vueltaDe(cuerpo) : vueltaDe(consulta, { conPendiente: false })) ?? (propia ? { de: propia, pendiente: null } : null) });
   // Desde el tablero también llegan estados/documentos: una fuente ilegible no prueba su cierre.
   if (metodo === "POST" && estado.puesta.foco) estado.puesta.foco.decidible = estado.puesta.desconocidas.length === 0;
-  const agentes = bloqueDeAgentes(ctx);
-  if (agentes) estado.agentes = agentes;
   return dibujar(estado);
 }
 

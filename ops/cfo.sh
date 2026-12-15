@@ -7,6 +7,22 @@ ETIQUETA=com.finanzas-control.cfo
 DOMINIO="gui/$(id -u)"
 RAIZ="$(cd "$(dirname "$0")/.." && pwd -P)"
 DESTINO="$HOME/Library/LaunchAgents/$ETIQUETA.plist"
+
+# EL PATH SE HORNEA (como el de la junta): launchd da el mínimo (/usr/bin:/bin:/usr/sbin:/sbin) y el CFO lee
+# estados con pdftotext y tesseract. La carpeta de cada uno tal como la ve ESTA terminal al instalar, y las del sistema.
+path_del_cfo() {
+  out=""
+  for c in node pdftotext tesseract; do
+    d="$(command -v "$c" 2>/dev/null)" || continue
+    d="$(dirname "$d")"
+    case ":$out:" in *":$d:"*) ;; *) out="${out:+$out:}$d" ;; esac
+  done
+  for d in /usr/bin /bin /usr/sbin /sbin; do
+    case ":$out:" in *":$d:"*) ;; *) out="${out:+$out:}$d" ;; esac
+  done
+  printf '%s' "$out"
+}
+
 case "${1:-}" in
   instalar)
     [ "$#" -eq 1 ] || { echo 'uso: sh ops/cfo.sh instalar | estado | quitar' >&2; exit 2; }
@@ -16,12 +32,12 @@ case "${1:-}" in
     NODE="$(command -v node)"
     [ -f "$RAIZ/scripts/cfo.mjs" ] || exit 1
     mkdir -p "$(dirname "$DESTINO")"
-    node --input-type=module - "$RAIZ" "$NODE" "$DESTINO" <<'JS'
+    node --input-type=module - "$RAIZ" "$NODE" "$DESTINO" "$(path_del_cfo)" <<'JS'
 import { readFileSync, writeFileSync } from 'node:fs';
-const [raiz, node, destino] = process.argv.slice(2);
+const [raiz, node, destino, path] = process.argv.slice(2);
 const xml = (s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');
 const plantilla = readFileSync(`${raiz}/ops/com.finanzas-control.cfo.plist.plantilla`, 'utf8');
-const texto = plantilla.replaceAll('@@RAIZ@@', xml(raiz)).replaceAll('@@NODE@@', xml(node));
+const texto = plantilla.replaceAll('@@RAIZ@@', xml(raiz)).replaceAll('@@NODE@@', xml(node)).replaceAll('@@PATH@@', xml(path));
 writeFileSync(destino, texto, { mode: 0o600, flag: 'wx' });
 if (readFileSync(destino, 'utf8') !== texto) throw new Error('plist-no-verificado');
 JS

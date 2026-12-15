@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { request } from "node:http";
 import { guardarPersonas } from "./hogar-disco.mjs";
+import { entornoConLaunchctlDeUtileria } from "../../tests/herramientas/launchctl-de-utileria.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -64,7 +65,8 @@ test("QV · EN VIVO: la Mac pregunta quién eres; la pareja elegida firma `parej
   const db = join(tmp, "data", "ledger.sqlite"), store = join(tmp, "data", "sesiones.jsonl"), entrada = join(tmp, "e", "entrada");
   const registro = join(tmp, "invocaciones.log");
   mkdirSync(join(tmp, "data"), { recursive: true });
-  const env = { FC_REGISTRO_ESCRITURA: registro };
+  // Tu registro reads launchd for «Lo que corre solo»: the receiver gets a stand-in launchctl, never this Mac's.
+  const env = { FC_REGISTRO_ESCRITURA: registro, ...entornoConLaunchctlDeUtileria(tmp) };
   const s = spawnSync(process.execPath, [join(RAIZ, "scripts", "onboarding-mantenimiento.mjs"), "set-prestamo", "--etiqueta", "presta-sint", "--monto", "77777.77", "--db", db, "--store", store], { encoding: "utf8", env: { ...process.env, ...env } });
   assert.equal(s.status, 0, s.stderr);
   const tarjeta = spawnSync(process.execPath, [join(RAIZ, "scripts", "onboarding-mantenimiento.mjs"), "set-tarjeta", "--etiqueta", "Azul sint", "--institucion", "bbva", "--saldo", "-", "--db", db, "--store", store], { encoding: "utf8", input: "100\n", env: { ...process.env, ...env } });

@@ -22,7 +22,7 @@ const CON_ARTICULO = Object.freeze({ avisos: "los avisos", cfo: "el CFO", junta:
 const QUE_HACE = Object.freeze({
   avisos: "Te manda una notificación de la Mac cuando vence pronto una tarjeta, un préstamo o una prima de seguro, y cuando tu CFO tiene asuntos nuevos.",
   cfo: "Carga los estados de cuenta que cuadran exacto y vuelve regla una categoría que confirmaste cinco veces. Cada cosa que hace se deshace desde Tu semana.",
-  junta: "Pide a Claude la junta de la semana con los totales de tu hogar y la deja lista en Tu semana.",
+  junta: "Pide a Claude la junta de la semana, con consultas de totales de tu hogar, y la deja lista en Tu semana.",
 });
 const DIAS = ["domingos", "lunes", "martes", "miércoles", "jueves", "viernes", "sábados"];
 
@@ -43,7 +43,8 @@ function estadoYBotones(x) {
   if (x.estado === "apagado") {
     const dias = x.id === "avisos" ? selectorDeDias(DIAS_DE_AVISO.porOmision) : "";
     const resto = x.resto ? formulario(RUTAS.agentesApagar, x.id, "", "Quitar el archivo suelto") : "";
-    return { texto: `<span class="age-estado">Apagado</span>${x.resto ? `<p class="age-nota">Quedó un archivo suelto de un intento anterior: quítalo antes de encenderlo.</p>` : ""}`,
+    const suelto = x.carpetaIlegible ? "No pude leer de qué carpeta venía." : `Venía de <code>${esc(x.carpeta ?? "")}</code>${x.id === "avisos" && x.dias ? `, con ${x.dias} días de anticipación` : ""}.`;
+    return { texto: `<span class="age-estado">Apagado</span>${x.resto ? `<p class="age-nota">Quedó un archivo suelto de un intento anterior. ${suelto} Quítalo antes de encenderlo.</p>` : ""}`,
       botones: x.resto ? resto : formulario(RUTAS.agentesEncender, x.id, dias, "Encender…", "k-boton is-preview") };
   }
   const otra = x.deOtraCarpeta
@@ -59,13 +60,14 @@ function confirmacion(a) {
   const fila = a.lista.find((x) => x.id === c.id);
   const dias = c.id === "avisos" ? (c.dias ?? fila?.dias ?? DIAS_DE_AVISO.porOmision) : null;
   const nombre = CON_ARTICULO[c.id];
-  const ocultos = oculto("confirmar", 1) + (c.accion === "cambiar" ? oculto("cambiar", 1) : "") + (dias ? oculto("dias", dias) : "");
+  const ocultos = oculto("confirmar", 1) + oculto("visto", c.visto) + (c.accion === "cambiar" ? oculto("cambiar", 1) : "") + (dias ? oculto("dias", dias) : "");
   if (c.accion === "apagar") {
-    return panel(`¿Apagar ${nombre}?`, "hace falta una confirmación", `<p class="age-nota">Deja de correr solo. No se borra nada de tus datos y puedes encenderlo otra vez.</p>
+    const deja = c.id === "junta" ? " Deja de pedirle consultas a Claude." : "";
+    return panel(`¿Apagar ${nombre}?`, "hace falta una confirmación", `<p>Hoy corre solo ${esc(cuando(c.info))}.${deja}</p><p class="age-nota">Al apagarlo deja de correr solo. No se borra nada de tus datos y puedes encenderlo otra vez.</p>
 <div class="age-acciones">${formulario(RUTAS.agentesApagar, c.id, ocultos, "Sí, apagar", "k-boton is-filled")}<form method="get" action="${RUTAS.registro}"><button class="otra" type="submit">Ahora no</button></form></div>`);
   }
   const claude = c.id === "junta"
-    ? `<p class="age-nota">A Claude viajan sólo totales de tu hogar, nunca tus movimientos ni tus estados de cuenta: ${c.info.totalesAClaude.map((t) => esc(t)).join("; ")}. Gasta hasta ${c.info.sobresPorJunta} de tus ${c.info.sobresAlMes} consultas al mes por junta.</p>`
+    ? `<p class="age-nota">Le pide a Claude estas consultas: ${c.info.totalesAClaude.map((t) => esc(t)).join("; ")}. Sólo viajan los agregados que admite el filtro del asesor, nunca tus movimientos ni tus estados de cuenta. Gasta hasta ${c.info.sobresPorJunta} de tus ${c.info.sobresAlMes} consultas al mes por junta.</p>`
     : `<p class="age-nota">No manda nada a Claude: todo ocurre en esta Mac.</p>`;
   const cambia = c.accion === "cambiar" ? `<p class="age-nota">Ahora corre desde ${fila?.carpetaIlegible ? "una carpeta que no pude leer" : `<code>${esc(fila?.carpeta ?? "")}</code>`}; pasará a correr desde <code>${esc(a.carpeta)}</code>.</p>` : `<p class="age-nota">Correrá desde <code>${esc(a.carpeta)}</code>.</p>`;
   return panel(`¿${c.accion === "cambiar" ? "Cambiar" : "Encender"} ${nombre}?`, "hace falta una confirmación", `<p>${esc(QUE_HACE[c.id])}</p>

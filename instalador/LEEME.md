@@ -31,14 +31,17 @@ Desde entonces se abre con doble clic.
   instala la versión con una confirmación, guarda la anterior (puedes **volver**) y no toca tus datos. También
   puedes arrastrar la app nueva a Aplicaciones.
 - El teléfono, los atajos del iPhone, el asesor de Claude Desktop y el respaldo cifrado vienen incluidos
-  y **apagados**. El teléfono se enciende desde **Aparatos**, y los avisos, el CFO y la junta del CFO desde
-  **Tu registro › Lo que corre solo**, cada uno tras una confirmación que dice qué hace y cada cuánto. El
-  asesor de Claude Desktop y el respaldo cifrado todavía se encienden desde la terminal (`ops/`), no desde la app.
-  Nada se enciende solo al instalar o importar.
+  y **apagados**. The phone is turned on from **Aparatos**; the notices, the CFO and the CFO's weekly meeting from
+  **Tu registro › Lo que corre solo**, each after a confirmation that says what it does and how often. The
+  Claude Desktop advisor and the encrypted backup are still turned on from the terminal (`ops/`), not from the app.
+  Nothing turns on by itself after installing or importing.
 
 ## Quitar finco
 
 Tira **finco** a la papelera. Tus datos quedan en `~/finco`; bórrala también si ya no los quieres.
+
+Before removing the package, turn off avisos, CFO and the CFO's weekly meeting from **Tu registro › Lo que
+corre solo**: they are background jobs of this Mac that keep pointing at the removed code until they are turned off.
 
 ## Requisitos
 

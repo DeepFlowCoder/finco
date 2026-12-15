@@ -88,7 +88,10 @@ export const GLOSAS_DEL_DESPACHO = Object.freeze({
   "agentes-no-se-descargo": "no pude descargarlo de esta Mac; sigue como estaba",
   "agentes-plist-no-verificado": "no pude comprobar el archivo que se escribió, así que no se encendió",
   "agentes-plist-invalido": "el archivo que se escribió no es válido, así que no se encendió",
-  "agentes-no-cargo": "la Mac no lo cargó, así que no quedó encendido",
+  "agentes-no-cargo": "la Mac no lo cargó, así que no quedó encendido; si había uno antes, lo volví a dejar como estaba",
+  "agentes-no-se-escribio": "no pude escribir el archivo en esta Mac, así que no cambié nada",
+  "agentes-estado-incierto": "⊘ lo pedí, pero la Mac no me dijo si quedó encendido: mira esta lista otra vez antes de repetirlo",
+  "agentes-cambio": "algo cambió mientras decidías: mira lo que dice ahora y confirma otra vez, o deja las cosas como están",
 });
 
 export const glosa = (motivo) => GLOSAS_DE_ACCION[motivo] ?? GLOSAS_DEL_DESPACHO[motivo] ?? GLOSAS_DE_INSUMOS[motivo] ?? motivo;
