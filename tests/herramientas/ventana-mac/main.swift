@@ -245,6 +245,8 @@ Task { @MainActor in
         registro["ofertaCambio"] = preguntas().isEmpty && registroCambios().isEmpty && avisos().last?.hasPrefix("La oferta cambió: ya no es v9.9") == true
         respuestas = [false]; await clic("inst-v")
         registro["pideLaMostrada"] = preguntas() == ["¿Instalar v1.1?"] && registroCambios().isEmpty
+        await clic("busc")
+        registro["buscaYVaANovedades"] = await listo() && !(v.oferta == nil) && preguntas().count == 1
         registro["menuBuscar"] = "\(NSApp.mainMenu?.items.first?.submenu?.items.prefix(3).map { $0.title } ?? [])"
         registro["atajoIr"] = NSApp.mainMenu?.items.compactMap { $0.submenu }.flatMap { $0.items }.filter { $0.title == "Buscar versión nueva" }.map { $0.keyEquivalent }.first ?? ""
         registro["preguntas"] = [String]()
