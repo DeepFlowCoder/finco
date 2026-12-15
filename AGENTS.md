@@ -47,7 +47,7 @@ Detalle: docs/agentes/tablero-y-pagos.md (20 secciones).
 
 ### App local y registro
 
-Detalle: docs/agentes/app-local.md (20 secciones).
+Detalle: docs/agentes/app-local.md (21 secciones).
 
 - La APP LOCAL del capitán (`SPEC-app-local`)
 - El plan de huecos: pegable y con la fuente honesta
