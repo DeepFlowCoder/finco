@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { REGISTRO_DE_IMPORTACION } from "../datos-hogar.mjs";
 
-/** El registro de la última importación, o `null` si no hay uno legible con la forma esperada. */
+/** The record of the last import, or `null` when there is none readable with the expected shape. */
 export function leerImportacion(raiz) {
   if (!raiz) return null;
   let r;

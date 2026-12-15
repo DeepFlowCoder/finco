@@ -1,12 +1,12 @@
 ---
-receipt: 0496
+receipt: 0501
 clauses: [SPEC-app-local§identidad]
 code_sha: 3e123c5
 verifier: code
 novedad: You can export your data to one .zip from Tu registro and import a folder or .zip, with checks before anything is written.
 ---
 
-# 0496 — Tus datos: export and import
+# 0501 — Tus datos: export and import
 
 ## red
 

@@ -31,7 +31,7 @@ const APARATOS = pagina("Aparatos", `
   <a id="esquema" href="finco-ventana:copiar?u=${encodeURIComponent("javascript:alert(1)")}">esquema</a>
   <iframe id="marco" src="/marco-copiar"></iframe>`);
 
-// «Tu registro» con los enlaces de «Tus datos»; el marco intenta el mismo pedido sin ser la página principal.
+// «Tu registro» with the «Tus datos» links; the frame tries the same request without being the main page.
 const REGISTRO = pagina("Registro", `
   <a id="exp" href="finco-ventana:exportar">exportar</a>
   <a id="imp" href="finco-ventana:importar">importar</a>

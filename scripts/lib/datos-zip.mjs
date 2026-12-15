@@ -9,6 +9,8 @@ import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 
 export const LIMITE_ZIP = 0xFFFFFFFF;
 export const MAXIMO_ENTRADAS = 0xFFFF;
+/** One entry is held whole in memory while it is read or written, so one entry is bounded; the total is the caller's limit. */
+export const MAXIMO_ARCHIVO = 1 << 30;
 const FIRMA_LOCAL = 0x04034b50;
 const FIRMA_CENTRAL = 0x02014b50;
 const FIRMA_FIN = 0x06054b50;
@@ -48,12 +50,13 @@ export function escribirZip(destino, entradas) {
     for (const e of entradas) {
       const nombre = Buffer.from(e.nombre, "utf8");
       const esDir = e.nombre.endsWith("/");
-      const bytes = esDir ? Buffer.alloc(0) : e.bytes;
+      // `bytes` may be a function: the file is read when its turn comes, so the whole household is never held at once.
+      const bytes = esDir ? Buffer.alloc(0) : typeof e.bytes === "function" ? e.bytes() : e.bytes;
       const comprimido = esDir ? bytes : deflateRawSync(bytes);
       // Stored when deflate does not help (PDFs, already compressed files): the reader gets the same bytes either way.
       const metodo = !esDir && comprimido.length < bytes.length ? 8 : 0;
       const datos = metodo === 8 ? comprimido : bytes;
-      if (bytes.length > LIMITE_ZIP || datos.length > LIMITE_ZIP || posicion + datos.length + nombre.length + 30 > LIMITE_ZIP) {
+      if (bytes.length > MAXIMO_ARCHIVO || bytes.length > LIMITE_ZIP || datos.length > LIMITE_ZIP || posicion + datos.length + nombre.length + 30 > LIMITE_ZIP) {
         throw falloZip("zip-grande", "Los datos son demasiado grandes para un .zip (más de 4 GB).");
       }
       const { hora, dia } = fechaDos(e.mtimeMs ?? 0);
@@ -134,13 +137,14 @@ export function abrirZip(ruta) {
         metodo: central.readUInt16LE(p + 10), crc: central.readUInt32LE(p + 16),
         comprimido: central.readUInt32LE(p + 20), bytes: central.readUInt32LE(p + 24),
         offset: central.readUInt32LE(p + 42),
-        // Only a Unix-made entry carries a mode; a DOS-made one is a plain file unless it says it is a folder.
-        modo: anfitrion === 3 ? (atributos >>> 16) : null,
+        // Only a Unix-made entry (host 3) or a macOS-made one (host 19) carries a mode; a DOS-made one is a plain file unless it says it is a folder.
+        modo: anfitrion === 3 || anfitrion === 19 ? (atributos >>> 16) : null,
         dosDir: (atributos & 0x10) !== 0,
       });
       p += 46 + lNombre + lExtra + lComentario;
     }
     const leer = (e) => {
+      if (e.bytes > MAXIMO_ARCHIVO) throw falloZip("zip-grande", "Un archivo del .zip es demasiado grande para leerlo con seguridad.");
       if (e.cifrada) throw falloZip("zip-cifrado", "Este .zip tiene contraseña, y finco no lo abre.");
       if (e.metodo !== 0 && e.metodo !== 8) throw falloZip("zip-metodo", "Este .zip usa una compresión que finco no lee.");
       const h = leerEn(fd, e.offset, 30);

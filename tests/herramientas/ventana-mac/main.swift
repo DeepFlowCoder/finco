@@ -314,51 +314,77 @@ Task { @MainActor in
         _ = v.applicationShouldTerminate(NSApp)
         imprimirYSalir()
     case "datos":
-        // «Exportar mis datos» e «Importar» de «Tu registro»: los enlaces los atiende la ventana y nadie más, el .zip
-        // sólo se guarda tras la pregunta de una carpeta que se sincroniza, y importar pide dos sí si ya hay datos.
+        // «Exportar mis datos» and «Importar» in «Tu registro», against the REAL `datos` program on a synthetic tree
+        // (see datos-real.sh): only the window's own links start them, the zip is saved only after the question about a
+        // syncing folder (and never when that cannot be checked), and importing asks twice when data exists.
         let estado = URL(fileURLWithPath: entorno["FC_ESTADO_VERSION"]!)
         func bandera(_ n: String, _ puesta: Bool) {
             let f = estado.appendingPathComponent(n)
             if puesta { FileManager.default.createFile(atPath: f.path, contents: Data()) } else { try? FileManager.default.removeItem(at: f) }
         }
-        func clic(_ id: String) async { _ = await js("document.getElementById('\(id)').click()"); try? await Task.sleep(nanoseconds: 900_000_000) }
+        func hay(_ n: String) -> Bool { FileManager.default.fileExists(atPath: estado.appendingPathComponent(n).path) }
+        let nube = estado.appendingPathComponent("casa/Library/Mobile Documents/com~apple~CloudDocs")
+        v.elegirDestino = { nombre in
+            anotar("pidioGuardar", nombre)
+            // «falla» points the save panel at a folder that does not exist, so the real exporter fails.
+            if hay("falla") { return estado.appendingPathComponent("no-existe/\(nombre)") }
+            return (hay("nube") ? nube : estado.appendingPathComponent("salida")).appendingPathComponent(nombre)
+        }
+        v.elegirOrigen = { anotar("pidioOrigen", "si"); return estado.appendingPathComponent(hay("ilegible") ? "origen-malo.zip" : "origen.zip") }
+        func clic(_ id: String) async { _ = await js("document.getElementById('\(id)').click()"); try? await Task.sleep(nanoseconds: 1_500_000_000) }
         func corridas() -> [String] { ((try? String(contentsOf: estado.appendingPathComponent("datos.log"), encoding: .utf8)) ?? "").split(separator: "\n").map(String.init) }
         func preguntas() -> [String] { (registro["preguntas"] as? [String]) ?? [] }
         func avisos() -> [String] { (registro["avisos"] as? [String]) ?? [] }
         func enRegistro() async -> Bool { await esperar(40) { !v.cambiandoVersion && !v.trabajandoDatos && v.inicio != nil && v.web.url?.path == "/registro" && !v.web.isLoading } }
+        func sinTrabajo() async -> Bool { await esperar(40) { !v.trabajandoDatos } }
         registro["cargo"] = await cargada("Inicio")
         v.web.load(URLRequest(url: v.urlDe("/registro")!))
         registro["cargoRegistro"] = await cargada("Registro")
-        // Lo que no es un clic de la persona sobre la página principal no pide nada.
+        // Whatever is not a click of the person on the main page asks for nothing.
         _ = await js("location.href='finco-ventana:exportar'")
         try? await Task.sleep(nanoseconds: 500_000_000)
         _ = await esperar { await js("document.getElementById('marco').contentDocument.getElementById('dentro') ? 'si' : 'no'") == "si" }
         _ = await js("document.getElementById('marco').contentDocument.getElementById('dentro').click()")
         try? await Task.sleep(nanoseconds: 700_000_000)
         registro["sinClicNoPide"] = (registro["pidioGuardar"] == nil) && registro["pidioOrigen"] == nil && corridas().isEmpty
-        // Exportar a una carpeta que no se sincroniza: se corre sin preguntar y se dice «iguales a tu libro».
+        // The synthetic tree holds data to export.
+        bandera("en-uso", true)
+        // A folder that does not sync: it runs without asking, and says «iguales a tu libro».
+        _ = await js("1")
         await clic("exp")
-        registro["exportoLimpio"] = corridas() == ["sub=aviso-destino servidor-escuchando=si", "sub=exportar servidor-escuchando=si"] && preguntas().isEmpty
+        _ = await sinTrabajo()
+        registro["exportoLimpio"] = corridas().filter { $0.hasPrefix("sub=aviso") || $0.hasPrefix("sub=exportar") } == ["sub=aviso-destino servidor-escuchando=si", "sub=exportar servidor-escuchando=si"] && preguntas().isEmpty
         registro["avisoExporto"] = avisos().last ?? ""
-        // Una carpeta que se sincroniza: con «no» no se escribe nada; con «sí» se exporta.
+        // A syncing folder: with «no» nothing is written; with «sí» it is exported.
         bandera("nube", true)
         let antesN = corridas().count
         respuestas = [false]; await clic("exp")
+        _ = await sinTrabajo()
         registro["nubeNoExporta"] = corridas().dropFirst(antesN).map { $0.prefix(14) } == ["sub=aviso-dest"] && preguntas().last?.contains("iCloud Drive") == true
         respuestas = [true]; await clic("exp")
+        _ = await sinTrabajo()
         registro["nubeSiExporta"] = corridas().last == "sub=exportar servidor-escuchando=si"
         bandera("nube", false)
-        // Un export que falla lo dice con la frase del programa.
-        bandera("falla", true); await clic("exp"); bandera("falla", false)
+        // If the warning cannot be checked, the clear zip is NOT saved: no `exportar` runs, and the person is told.
+        bandera("aviso-falla", true)
+        let antesF = corridas().count, avisosF = avisos().count
+        await clic("exp")
+        _ = await sinTrabajo()
+        registro["avisoFallaNoExporta"] = corridas().dropFirst(antesF).map { $0.prefix(14) } == ["sub=aviso-dest"] && avisos().count == avisosF + 1
+        registro["textoAvisoFalla"] = avisos().last ?? ""
+        bandera("aviso-falla", false)
+        // An export that fails says it with the program's own sentence.
+        bandera("falla", true); await clic("exp"); _ = await sinTrabajo(); bandera("falla", false)
         registro["avisoFallaExport"] = avisos().last ?? ""
-        // Importar sin datos previos: un solo sí; finco se apaga ANTES de importar y vuelve a «Tu registro».
+        // Importing with no previous data: one «sí»; finco shuts down BEFORE importing and returns to «Tu registro».
+        bandera("en-uso", false)
         let antesI = corridas().count, antesP = preguntas().count
         respuestas = [true]; await clic("imp")
         registro["importoLimpio"] = await enRegistro()
         registro["corridasImportar"] = Array(corridas().dropFirst(antesI))
         registro["preguntasImportar"] = Array(preguntas().dropFirst(antesP))
         registro["avisoImporto"] = avisos().last ?? ""
-        // Con datos ya en uso: el segundo «no» no importa nada.
+        // With data already in use: the second «no» imports nothing.
         bandera("en-uso", true)
         let antesD = corridas().count, antesQ = preguntas().count
         respuestas = [true, false]; await clic("imp")
@@ -369,11 +395,13 @@ Task { @MainActor in
         respuestas = [true, true]; await clic("imp")
         registro["segundoSiImporta"] = await enRegistro()
         registro["corridasSegundoSi"] = Array(corridas().dropFirst(antesE))
+        registro["avisoSegundoSi"] = avisos().last ?? ""
         bandera("en-uso", false)
-        // Un origen que no pasa el juicio se dice y no apaga nada.
+        // A source that does not pass the judgement is said and shuts nothing down.
         bandera("ilegible", true)
         let antesL = corridas().count
         await clic("imp")
+        _ = await sinTrabajo()
         registro["ilegible"] = Array(corridas().dropFirst(antesL))
         registro["avisoIlegible"] = avisos().last ?? ""
         bandera("ilegible", false)

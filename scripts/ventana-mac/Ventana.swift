@@ -55,10 +55,10 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     /// `reinstalar` rehace el paquete tras un cambio que salió bien; `ejecutable` es el programa que se relanza
     /// desde el paquete rehecho. Sin ellos (el arnés de las demás pruebas) la ventana sigue tras el cambio.
     let reinstalar: URL?
-    /// `datos` es `scripts/datos.mjs`: «Exportar mis datos» e «Importar» de «Tu registro». Sin él la ventana no los ofrece.
+    /// `datos` is `scripts/datos.mjs`: «Exportar mis datos» and «Importar» of «Tu registro». Without it the window does not offer them.
     let datos: URL?
     let ejecutable: URL?
-    /// Hay una exportación o la lectura de un origen en curso: no se empieza otra encima.
+    /// An export or the reading of a source is under way: another is not started on top of it.
     var trabajandoDatos = false
     /// Lo que la ventana anterior dejó dicho al relanzarse tras un cambio de versión: se dice al abrir y se
     /// abre en «Novedades» (`primeraRuta`, que se usa una vez, con la primera entrada).
@@ -83,7 +83,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         p.nameFieldStringValue = nombre
         return p.runModal() == .OK ? p.url : nil
     }
-    /// «Importar una carpeta o un .zip»: una sola elección, de archivo o de carpeta.
+    /// «Importar una carpeta o un .zip»: a single choice, of a file or of a folder.
     var elegirOrigen: () -> URL? = {
         let p = NSOpenPanel()
         p.allowsMultipleSelection = false

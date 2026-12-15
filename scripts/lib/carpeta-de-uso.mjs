@@ -99,7 +99,7 @@ export function inventario(base, medir = (st) => st.size, excluir = () => false)
   const andar = (dir) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const ruta = join(dir, e.name);
-      // Lo excluido ni se mide ni se juzga: un enlace dentro de una carpeta que no viaja no estorba.
+      // What is excluded is neither measured nor judged: a link inside a folder that does not travel is no obstacle.
       if (excluir(relative(base, ruta))) continue;
       const st = lstatSync(ruta);
       if (st.isSymbolicLink()) throw falloCarpeta("carpeta-enlace", "Hay un enlace simbólico dentro del hogar: no se muda lo que puede apuntar fuera de la carpeta.");
@@ -185,15 +185,15 @@ export function tomarHogar(raices, acto) {
 
 /**
  * Copia cada carpeta de `nombres` a `prep` y la coteja con el origen sin abrir su contenido: mismos archivos,
- * tamaños, permisos y fechas. Devuelve cuántos archivos y bytes coinciden. `excluir(ruta)` recibe la ruta
- * relativa a `raiz` (`data/…`) y deja fuera de la copia y del cotejo lo que diga que sí.
+ * sizes, permissions and dates. Returns how many files and bytes match. `excluir(ruta)` receives the path relative to
+ * `raiz` (`data/…`) and leaves out of the copy and of the comparison whatever it says yes to.
  */
 export function copiarYCotejar(raiz, prep, nombres, excluir = () => false) {
   const total = { archivos: 0, bytes: 0 };
   for (const n of nombres) {
     const fuera = (r) => excluir(`${n}/${r}`.replace(/\/+$/, ""));
-    // Con `filter`, cpSync copia en JS y se niega ante un archivo especial con su propio mensaje, que puede nombrarlo:
-    // el inventario de origen va PRIMERO para que ese rechazo sea el de siempre, sin nombre.
+    // With `filter`, cpSync copies in JS and refuses a special file with its own message, which may name it:
+    // the source inventory goes FIRST so that refusal is the usual one, without a name.
     inventario(join(raiz, n), undefined, fuera);
     cpSync(join(raiz, n), join(prep, n), { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true,
       filter: (src) => !excluir(relative(raiz, src)) });

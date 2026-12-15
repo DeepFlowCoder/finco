@@ -4,7 +4,7 @@
 // household are private (carpeta-de-uso.mjs `inventario`).
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -21,24 +21,62 @@ export const CARPETA_DE_ANTES = "antes-de-importar";
 
 export const falloDatos = (codigo, texto) => Object.assign(new Error(texto), { codigo });
 
-// Sessions and pairing, the advisor key, restore points and the installed-version record belong to this
-// installation: a pairing or a key copied to another Mac would be a credential copied. Lock files,
-// logs and temporaries are noise, and the ledger's sidecars would contradict the ledger copy that
-// travels (the export writes the ledger with sqlite's own backup, journal mode DELETE).
+// Phone access (data/hogar, plus the legacy data/tablero), the advisor key, restore points and the
+// installed-version record belong to this installation: a pairing or a key copied to another Mac would be a
+// credential copied. The local history (advisor log, write-invocation log) never travels either, but it is not
+// deleted when data arrives: `seQuedaAqui` says what an import carries over from the home it replaces. Lock files,
+// other logs and temporaries are noise, and the ledger's sidecars would contradict the ledger copy that travels
+// (the export writes the ledger with sqlite's own `backup`, journal mode DELETE).
 const SEGMENTO_TEMPORAL = /^\.(finco-|parcial-|sqlite-escritura-probe)/;
-const ARCHIVO_DE_RUIDO = /(\.(lock|candado|log|tmp)|\.sqlite-(journal|wal|shm))$|^\.DS_Store$/;
+// `.tmp-<pid>` is what the private-file writer leaves (acciones/json-privado.mjs); `.tmp` alone is older writers.
+const ARCHIVO_DE_RUIDO = /(\.(lock|candado|log|tmp)|\.tmp-\d+|\.sqlite-(journal|wal|shm))$|^\.ds_store$/;
+const HISTORIA = /^data\/(?:.*\/)?(?:bitacora[^/]*\.jsonl|invocaciones-escritura[^/]*\.log)$/;
+const DE_ESTA_INSTALACION = ["data/hogar", "data/tablero", "data/asesor/clave", "data/restauracion"];
+
+/**
+ * The identity a path has on the Mac's volume: Unicode-normalised (NFC) and case-folded, per segment. Two names that
+ * differ only that way are the SAME file there, so the exclusion list, duplicate detection and the ledger's identity
+ * all judge this form, never the raw string.
+ */
+export const canonica = (ruta) => ruta.normalize("NFC").toLowerCase().split("/").filter(Boolean).join("/");
+
+const bajo = (r, base) => r === base || r.startsWith(`${base}/`);
 
 /** ¿Esta ruta del hogar (`data/…`, con `/`) se queda en su Mac? Pura; vale igual al exportar y al importar. */
 export function excluida(ruta) {
-  const partes = ruta.split("/").filter(Boolean);
-  const r = partes.join("/");
-  if (r === "data/tablero" || r.startsWith("data/tablero/")) return true;
-  if (r === "data/asesor/clave" || r.startsWith("data/asesor/clave/")) return true;
-  if (r === "data/restauracion" || r.startsWith("data/restauracion/")) return true;
-  if (r === "data/version-instalada.json" || r === REGISTRO_DE_IMPORTACION) return true;
+  const r = canonica(ruta);
+  if (DE_ESTA_INSTALACION.some((e) => bajo(r, e)) || r === "data/version-instalada.json" || r === REGISTRO_DE_IMPORTACION || HISTORIA.test(r)) return true;
+  const partes = r.split("/");
   if (partes.some((p) => SEGMENTO_TEMPORAL.test(p))) return true;
-  const nombre = partes.at(-1) ?? "";
-  return ARCHIVO_DE_RUIDO.test(nombre) || (partes[0] === "data" && /^bitacora[^/]*\.jsonl$/.test(nombre));
+  return ARCHIVO_DE_RUIDO.test(partes.at(-1) ?? "");
+}
+
+/** What an import carries over from the home it replaces: this installation's own state and local history, never noise. */
+export function seQuedaAqui(ruta) {
+  const r = canonica(ruta);
+  if (r === REGISTRO_DE_IMPORTACION) return false;
+  return DE_ESTA_INSTALACION.some((e) => bajo(r, e)) || r === "data/version-instalada.json" || HISTORIA.test(r);
+}
+
+/** ¿Esta ruta es el libro? Por identidad de volumen, no por cadena. */
+export const esLibro = (ruta) => canonica(ruta) === LIBRO;
+
+/** Reads a file only if it is a plain file on disk itself: a link or a special file (a pipe would block the read) is refused unread. */
+export function leerRegular(ruta) {
+  const st = lstatSync(ruta);
+  if (st.isSymbolicLink()) throw falloDatos("datos-enlace", "Hay un enlace simbólico donde debía haber un archivo: no lo sigo. No se cambió nada.");
+  if (!st.isFile()) throw falloDatos("datos-archivo-especial", "Hay algo que no es un archivo común donde debía haber uno. No se cambió nada.");
+  return readFileSync(ruta);
+}
+
+/** data/, config/ and output/ must be real folders: a link there would send the export or the swap somewhere else. */
+export function exigirCarpetasReales(raiz) {
+  for (const n of CARPETAS_DEL_HOGAR) {
+    let st;
+    try { st = lstatSync(join(raiz, n)); } catch { continue; }
+    if (st.isSymbolicLink()) throw falloDatos("datos-enlace", `${n} es un enlace simbólico: no lo sigo. No se cambió nada.`);
+    if (!st.isDirectory()) throw falloDatos("datos-archivo-especial", `${n} no es una carpeta. No se cambió nada.`);
+  }
 }
 
 /** La huella SHA-256 de unos bytes, en hexadecimal. */
@@ -58,6 +96,25 @@ export function listarHogar(raiz, inventario) {
 export function conteosDelLibro(db) {
   const tablas = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all();
   return Object.fromEntries(tablas.map((t) => [t.name, db.prepare(`SELECT COUNT(*) AS n FROM "${t.name.replaceAll('"', '""')}"`).get().n]));
+}
+
+/**
+ * A digest of every row of every table, order independent (each row hashed, the hashes summed per table). It reads
+ * values in this process only and never prints one: it tells «the same ledger» from «a row changed» when counts match.
+ */
+export function huellaDelLibro(db) {
+  const tablas = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all();
+  const total = createHash("sha256");
+  for (const t of tablas) {
+    let suma = 0n, filas = 0;
+    for (const f of db.prepare(`SELECT * FROM "${t.name.replaceAll('"', '""')}"`).iterate()) {
+      const h = createHash("sha256");
+      for (const v of Object.values(f)) h.update(v instanceof Uint8Array ? v : `${typeof v}:${String(v)}`).update("\0");
+      suma = (suma + BigInt(`0x${h.digest("hex").slice(0, 16)}`)) % (1n << 64n); filas++;
+    }
+    total.update(`${t.name}\0${filas}\0${suma}\0`);
+  }
+  return total.digest("hex");
 }
 
 /** Las migraciones aplicadas de un libro abierto: `{n, ultima}` (`ultima` es el nombre de la última, p. ej. `0053_…sql`). */
@@ -137,7 +194,7 @@ export function carpetaSincronizada(destino, { casa = homedir(), iCloudEscritori
 export function perfilesAprendidos(raiz, { paquete = process.env.FC_PAQUETE ?? null } = {}) {
   const ruta = join(raiz, "perfiles.json");
   if (!existsSync(ruta)) return null;
-  const propios = readFileSync(ruta);
+  const propios = leerRegular(ruta);
   let de = null;
   try {
     de = paquete

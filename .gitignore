@@ -28,6 +28,6 @@ __pycache__/
 node_modules/
 dist/
 
-# Copias de «Importar» (SCR-849): el .zip de lo que había, antes de reemplazarlo
+# «Importar» copies: the .zip of what existed, saved before it is replaced
 antes-de-importar/
 .finco-importar-*/

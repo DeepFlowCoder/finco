@@ -617,8 +617,8 @@ const mantenimiento = () => `<details class="reg-mantenimiento" id="mantenimient
 
 const bytesLegibles = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
-// «Tus datos»: los enlaces `finco-ventana:` no son rutas de esta app. Sólo la ventana de finco en la Mac los atiende
-// (elige dónde guardar o qué importar, y confirma); un navegador no los abre, y por eso este panel no se dibuja al teléfono.
+// «Tus datos»: `finco-ventana:` links are not routes of this app. Only the finco window on the Mac handles them
+// (it picks where to save or what to import, and confirms); a browser does not open them, so this panel is not drawn on the phone.
 export function panelDeDatos(e) {
   if (!e.datos) return "";
   const i = e.datos.importacion;
