@@ -1,10 +1,11 @@
-## Qué cambia y por qué
+## What changes and why
 
-<!-- El problema o el issue (`Cierra #N`), y qué hace el cambio. -->
+<!-- The problem or the issue (`Closes #N`), and what the change does. -->
 
-## Cómo lo probaste
+## How you tested it
 
-<!-- Los comandos que corriste y su resultado. Un cambio de comportamiento trae la prueba que fallaría sin él. -->
+<!-- The commands you ran and their result. A change in behavior brings the test that would fail without it. -->
 
-- [ ] Corrí `node --test $(node scripts/tandas.mjs rapidas)` y `lentas`.
-- [ ] Este PR (título, cuerpo, commits y archivos) no trae datos reales de nadie.
+- [ ] I ran `node --test $(node scripts/tandas.mjs rapidas)` and `lentas`.
+- [ ] This pull request (title, body, commits and files) carries no real data of anyone.
+- [ ] I raised it through no-mistakes (`git push no-mistakes`) and kept its Pipeline section below.

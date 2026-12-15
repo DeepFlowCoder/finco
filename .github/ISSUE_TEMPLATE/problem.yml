@@ -1,0 +1,35 @@
+name: Problem
+description: Something does not work as it should
+labels: ["bug", "needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste real data**: no bank statements, no figures from your ledger, no accounts, names or emails.
+        Describe the shape of the data, not its value. A security problem goes through `SECURITY.md`, not here.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you got.
+    validations:
+      required: true
+  - type: textarea
+    id: how-to-reproduce
+    attributes:
+      label: How to reproduce it
+      description: Steps or a synthetic fixture that shows it. No real data.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: finco version
+      description: The one shown in the app's bar, or `git describe --tags`.
+  - type: checkboxes
+    id: no-real-data
+    attributes:
+      label: Privacy
+      options:
+        - label: I checked that this issue carries no real data of anyone.
+          required: true

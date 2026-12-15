@@ -1,28 +1,28 @@
 name: Idea
-description: Una mejora o una función nueva
-labels: ["idea"]
+description: An improvement or a new feature
+labels: ["enhancement", "needs triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        Un cambio grande necesita un issue antes del PR: aquí se acuerda si encaja y cómo.
-        **No pegues datos reales**.
+        A big change needs an issue before the pull request: here we agree whether it fits and how.
+        **Do not paste real data**.
   - type: textarea
-    id: necesidad
+    id: need
     attributes:
-      label: Qué necesitas
-      description: El problema que quieres resolver, antes de la solución.
+      label: What you need
+      description: The problem you want to solve, before the solution.
     validations:
       required: true
   - type: textarea
-    id: propuesta
+    id: proposal
     attributes:
-      label: Cómo lo imaginas
-      description: Opcional. Si ya pensaste una solución, descríbela.
+      label: How you imagine it
+      description: Optional. If you already thought of a solution, describe it.
   - type: checkboxes
-    id: sin-datos
+    id: no-real-data
     attributes:
-      label: Privacidad
+      label: Privacy
       options:
-        - label: Revisé que este issue no trae datos reales de nadie.
+        - label: I checked that this issue carries no real data of anyone.
           required: true

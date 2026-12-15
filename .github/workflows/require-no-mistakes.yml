@@ -1,0 +1,27 @@
+# require-no-mistakes — a pull request must be raised through no-mistakes (`git push no-mistakes`)
+# and keep the Pipeline section it writes in the PR body.
+#
+# `pull_request` (never `pull_request_target`): the action reads the PR body and head through the
+# API and never checks out or runs the PR's code. The job name is the check's name; keep it exact.
+# The action is pinned to the commit of release v1.106.1, never `@main`, which the PR being judged could edit.
+# Exempt: the maintainer's own account and every bot author.
+
+name: Require no-mistakes
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  check:
+    name: PR must be raised via no-mistakes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: kunchenguid/no-mistakes/.github/actions/require-no-mistakes@5732d1ed88a1572fa6115d6ede5d69bfec097946 # v1.106.1
+        with:
+          exempt-authors: DeepFlowCoder
+          exempt-bot-authors: true

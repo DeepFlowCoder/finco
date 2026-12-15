@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Reportar una vulnerabilidad (privado)
+  - name: Report a vulnerability (private)
     url: https://github.com/DeepFlowCoder/finco/security/advisories/new
-    about: Un problema de seguridad o datos reales subidos por error van por el reporte privado, nunca en un issue.
+    about: A security problem, or real data uploaded by mistake, goes through the private report, never an issue.
