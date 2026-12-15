@@ -7,7 +7,7 @@
 // SYNTHETIC: a stand-in launchctl and plutil under a temporary HOME; the real LaunchAgents and launchd are never touched.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -240,8 +240,8 @@ test("only the captain on the Mac reaches the routes, and a window without launc
   await withApp({}, async ({ e, pedir }) => {
     const sin = await pedir("GET", RUTAS.registro, {}, { agentes: undefined });
     assert.doesNotMatch(sin.cuerpo, /Lo que corre solo/);
-    const negado = await pedir("POST", RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: undefined });
-    assert.equal(negado.codigo, 409);
+    const refused = await pedir("POST", RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: undefined });
+    assert.equal(refused.codigo, 409);
     assert.equal(e.log(), "");
   });
 });
@@ -452,19 +452,99 @@ test("only the identifier key names the bundle: the finco identity under another
 
 test("a schedule the screen cannot state in full is called unverified, and a template changed after the question is asked again", async () => {
   await withApp({}, async ({ e, pedir }) => {
-    const plantilla = join(e.uso, "ops", "com.finanzas-control.cfo.plist.plantilla");
-    const original = readFileSync(plantilla, "utf8");
-    writeFileSync(plantilla, original.replace(/<key>Minute<\/key>\s*<integer>\d+<\/integer>/, ""));
+    const template = join(e.uso, "ops", "com.finanzas-control.cfo.plist.plantilla");
+    const original = readFileSync(template, "utf8");
+    writeFileSync(template, original.replace(/<key>Minute<\/key>\s*<integer>\d+<\/integer>/, ""));
     const question = await encender(pedir, "cfo");
     assert.match(question.cuerpo, /con un horario que no pude comprobar/);
     assert.doesNotMatch(question.cuerpo, /null|undefined/);
 
-    writeFileSync(plantilla, original);
+    writeFileSync(template, original);
     const visto = seenTokenOf((await encender(pedir, "cfo")).cuerpo);
-    writeFileSync(plantilla, original.replace(/(<key>Hour<\/key>\s*<integer>)\d+/, (_m, key) => `${key}23`));
+    writeFileSync(template, original.replace(/(<key>Hour<\/key>\s*<integer>)\d+/, (_m, key) => `${key}23`));
     const stale = await pedir("POST", RUTAS.agentesEncender, { agente: "cfo", confirmar: "1", visto });
     assert.equal(stale.codigo, 409);
     assert.match(stale.cuerpo, /algo cambió mientras decidías/);
     assert.equal(e.log().includes("bootstrap"), false, "the confirmed schedule is the one applied: a different one is not installed");
+  });
+});
+
+test("a leftover plist swapped for another with the same folder and days after the question is not the one removed", async () => {
+  await withApp({}, async ({ e, pedir }) => {
+    assert.equal((await encender(pedir, "avisos", { confirmar: "1", dias: "6" })).codigo, 200);
+    rmSync(join(e.t, "estado", ETIQUETAS.avisos));
+    const question = await apagar(pedir, "avisos");
+    const seen = seenTokenOf(question.cuerpo);
+    writeFileSync(e.plist("avisos"), readFileSync(e.plist("avisos"), "utf8").replace("<key>RunAtLoad</key>", "<!-- replaced -->\n<key>RunAtLoad</key>"));
+    const stale = await pedir("POST", RUTAS.agentesApagar, { agente: "avisos", confirmar: "1", visto: seen });
+    assert.equal(stale.codigo, 409);
+    assert.match(stale.cuerpo, /algo cambió mientras decidías/);
+    assert.ok(readFileSync(e.plist("avisos"), "utf8").includes("<!-- replaced -->"), "the replacement stays");
+  });
+});
+
+test("a schedule that is not one daily or weekly interval is never described as one, turning on or off", async () => {
+  await withApp({}, async ({ e, pedir }) => {
+    const template = join(e.uso, "ops", "com.finanzas-control.cfo.plist.plantilla");
+    const original = readFileSync(template, "utf8");
+    for (const [nombre, mutado] of [
+      ["a day of the month", original.replace("<key>Hour</key>", "<key>Day</key><integer>1</integer><key>Hour</key>")],
+      ["a fixed interval", original.replace("<key>RunAtLoad</key>", "<key>StartInterval</key><integer>60</integer><key>RunAtLoad</key>")],
+      ["a weekday out of range", original.replace("<key>Hour</key>", "<key>Weekday</key><integer>9</integer><key>Hour</key>")],
+    ]) {
+      writeFileSync(template, mutado);
+      const question = (await encender(pedir, "cfo")).cuerpo;
+      assert.match(question, /con un horario que no pude comprobar/, nombre);
+      assert.doesNotMatch(question, /todos los días a las/, nombre);
+    }
+    writeFileSync(template, original);
+    assert.equal((await encender(pedir, "cfo", { confirmar: "1" })).codigo, 200);
+    const installed = readFileSync(e.plist("cfo"), "utf8");
+    writeFileSync(e.plist("cfo"), installed.replace("<key>Hour</key>", "<key>Day</key><integer>1</integer><key>Hour</key>"));
+    assert.match((await apagar(pedir, "cfo")).cuerpo, /con un horario que no pude comprobar/);
+    assert.doesNotMatch((await encender(pedir, "junta", { confirmar: "1" })).cuerpo, /cada lunes|cada día/, "the acknowledgement states no schedule of its own");
+  });
+});
+
+test("the identity under a nested dictionary does not name the package", async () => {
+  await withApp({}, async ({ e, pedir }) => {
+    const foreignBin = join(e.t, "anidada.app", "Contents", "Resources", "bin");
+    mkdirSync(foreignBin, { recursive: true });
+    symlinkSync(process.execPath, join(foreignBin, "node"));
+    writeFileSync(join(foreignBin, "..", "..", "Info.plist"),
+      "<plist><dict><key>Extra</key><dict><key>CFBundleIdentifier</key><string>local.finco.instalable</string></dict></dict></plist>");
+    const { node: _n, ...withoutNode } = e.deps({ env: { PATH: `${foreignBin}:${e.bin}:/usr/bin:/bin` } });
+    const r = await confirmed(pedir, RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: withoutNode });
+    assert.match(r.cuerpo, /no identifico el programa de finco/);
+  });
+});
+
+test("two finco windows never change the same agent at once, and a lock left by a dead process is taken over", async () => {
+  await withApp({}, async ({ e, pedir }) => {
+    const lock = `${e.plist("cfo")}.lock`;
+    mkdirSync(lock);
+    writeFileSync(join(lock, "pid"), String(process.pid));
+    const busy = await encender(pedir, "cfo", { confirmar: "1" });
+    assert.equal(busy.codigo, 409);
+    assert.match(busy.cuerpo, /otra ventana de finco está cambiando este agente/);
+    assert.equal(e.log().includes("bootstrap"), false);
+    assert.equal(existsSync(e.plist("cfo")), false);
+    writeFileSync(join(lock, "pid"), String(spawnSync(process.execPath, ["-e", ""]).pid));
+    assert.equal((await encender(pedir, "cfo", { confirmar: "1" })).codigo, 200);
+    assert.equal(existsSync(lock), false, "the lock is released");
+  });
+});
+
+test("a plist that cannot be read is not described as gone or unloaded: turning off touches nothing", async () => {
+  await withApp({}, async ({ e, pedir }) => {
+    assert.equal((await encender(pedir, "cfo", { confirmar: "1" })).codigo, 200);
+    chmodSync(e.plist("cfo"), 0o000);
+    try {
+      const r = await apagar(pedir, "cfo", { confirmar: "1" });
+      assert.equal(r.codigo, 409);
+      assert.match(r.cuerpo, /no pude leer el archivo de este agente/);
+      assert.equal(e.log().includes("bootout"), false, "nothing was unloaded");
+      assert.ok(e.cargado("cfo"));
+    } finally { chmodSync(e.plist("cfo"), 0o600); }
   });
 });

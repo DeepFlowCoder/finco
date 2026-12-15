@@ -25,15 +25,12 @@ import { createHash, randomBytes } from "node:crypto";
 import { accessSync, constants, linkSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { PASOS_DE_LA_JUNTA } from "./asesor/junta.mjs";
 import { TOPE_MAX_POR_CORRIDA, TOPE_SOBRES_POR_MES } from "./asesor/bitacora.mjs";
 
 export const IDS_DE_AGENTES = Object.freeze(["avisos", "cfo", "junta"]);
 export const DIAS_DE_AVISO = Object.freeze({ min: 1, max: 14, porOmision: 3 });
 
-// The code of THIS copy: the fallback for a template when the install folder cannot be read.
-const CODE_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SYSTEM_DIRS = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"];
 const LAUNCHCTL_TIMEOUT_MS = 3000;
 // `launchctl print` of a service launchd does not know (the same code `instalar-version.mjs` reads).
@@ -46,13 +43,13 @@ const PACKAGE_NODE = /\.app\/Contents\/Resources\/bin\/node$/;
 
 /**
  * One entry per agent: label in launchd, the script its plist runs and the template it is rendered from.
- * `pideClaude`: the job launches `claude`; `pideLectores`: it reads statements with the bundled pdftotext/tesseract.
+ * `needsClaude`: the job launches `claude`; `needsReaders`: it reads statements with the bundled pdftotext/tesseract.
  * Both bake a PATH, because launchd gives a job only /usr/bin:/bin:/usr/sbin:/sbin.
  */
 const AGENTS = Object.freeze({
-  avisos: { etiqueta: "com.finanzas-control.avisos", script: "avisos.mjs", plantilla: "com.finanzas-control.avisos.plist.plantilla", carpetaDeEntorno: "FC_LAUNCHAGENTS" },
-  cfo: { etiqueta: "com.finanzas-control.cfo", script: "cfo.mjs", plantilla: "com.finanzas-control.cfo.plist.plantilla", pideLectores: true },
-  junta: { etiqueta: "com.finanzas-control.cfo-junta", script: "cfo-junta.mjs", plantilla: "com.finanzas-control.cfo-junta.plist.plantilla", pideClaude: true },
+  avisos: { label: "com.finanzas-control.avisos", script: "avisos.mjs", template: "com.finanzas-control.avisos.plist.plantilla", folderEnv: "FC_LAUNCHAGENTS" },
+  cfo: { label: "com.finanzas-control.cfo", script: "cfo.mjs", template: "com.finanzas-control.cfo.plist.plantilla", needsReaders: true },
+  junta: { label: "com.finanzas-control.cfo-junta", script: "cfo-junta.mjs", template: "com.finanzas-control.cfo-junta.plist.plantilla", needsClaude: true },
 });
 
 const refuse = (motivo, extra = {}) => ({ ok: false, motivo, ...extra });
@@ -76,13 +73,26 @@ const searchIn = (dirs, programa) => dirs.filter(Boolean).map((x) => join(x, pro
 const pathDirs = (env) => (env.PATH ?? "").split(delimiter).filter(Boolean);
 const unique = (lista) => lista.filter((x, i) => x && lista.indexOf(x) === i);
 
+/**
+ * The string value of `wanted` in the ROOT dictionary of an XML plist, or `null`. Nested dictionaries, arrays and comments never
+ * answer for the root key (the same text as the value of another key, or deeper down, is not the bundle's identity).
+ */
+function rootStringKey(xml, wanted) {
+  const text = xml.replace(/<!--[\s\S]*?-->/g, "").replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, "");
+  let depth = 0, key = null;
+  for (const m of text.matchAll(/<(\/?)(dict|array)\s*>|<key>([^<]*)<\/key>|<string>([^<]*)<\/string>|<(?:integer|real|date|data)>[^<]*<\/(?:integer|real|date|data)>|<(?:true|false)\s*\/>/g)) {
+    if (m[2]) { depth += m[1] ? -1 : 1; key = null; continue; }
+    if (depth !== 1) continue;
+    if (m[3] !== undefined) { key = m[3]; continue; }
+    if (m[4] !== undefined && key === wanted) return m[4];
+    key = null;
+  }
+  return null;
+}
+
 /** Whether `bin` (`X.app/Contents/Resources/bin`) belongs to the finco bundle, by the identity in its Info.plist. */
 function isFincoBin(bin) {
-  try {
-    // The value of the identifier key itself: the same text under another key (a URL scheme, a group) is not the bundle's identity.
-    const m = /<key>CFBundleIdentifier<\/key>\s*<string>([^<]*)<\/string>/.exec(readFileSync(join(bin, "..", "..", "Info.plist"), "utf8"));
-    return m?.[1] === FINCO_BUNDLE_ID;
-  } catch { return false; }
+  try { return rootStringKey(readFileSync(join(bin, "..", "..", "Info.plist"), "utf8"), "CFBundleIdentifier") === FINCO_BUNDLE_ID; } catch { return false; }
 }
 
 /** The `bin` folder of the finco package when this process's PATH carries it with a node inside. */
@@ -112,11 +122,11 @@ function dependencies(deps = {}) {
 }
 
 const domain = (d) => `gui/${d.uid}`;
-const fileOf = (a, d) => join(a.carpetaDeEntorno && d.env[a.carpetaDeEntorno] ? d.env[a.carpetaDeEntorno] : d.launchAgents, `${a.etiqueta}.plist`);
+const fileOf = (a, d) => join(a.folderEnv && d.env[a.folderEnv] ? d.env[a.folderEnv] : d.launchAgents, `${a.label}.plist`);
 
 /** Read from launchd: `{estado: «cargado» | «no-cargado» | «desconocido», salida}`. */
 function loaded(a, d) {
-  const r = d.launchctl(["print", `${domain(d)}/${a.etiqueta}`]);
+  const r = d.launchctl(["print", `${domain(d)}/${a.label}`]);
   if (r.ausente || r.codigo === null || r.codigo === undefined) return { estado: "desconocido", salida: "" };
   if (r.codigo === 0) return { estado: "cargado", salida: r.salida ?? "" };
   return { estado: r.codigo === SERVICE_NOT_FOUND ? "no-cargado" : "desconocido", salida: "" };
@@ -142,18 +152,29 @@ function folderFromOutput(a, salida) {
 }
 
 /**
- * The weekday, hour and minute a plist or template fires at, and whether that is the one shape the screen can state:
- * a single calendar interval with an hour and a minute in range and a weekday that is absent (every day) or 0–6.
- * `null`s when the text says none, so nothing is made up.
+ * The weekday, hour and minute a plist or template fires at, and whether that is the one shape the screen can state: a single
+ * `StartCalendarInterval` dictionary holding only an hour and a minute in range and, optionally, a weekday 0–6, and no other
+ * trigger. Any other shape (a day of the month, an array of intervals, a fixed interval) is `horarioVerificado: false` with
+ * `null`s, so nothing is made up.
  */
 function scheduleFromText(t) {
+  const none = { diaDeSemana: null, hora: null, minuto: null, horarioVerificado: false };
   const text = t ?? "";
-  const all = (k) => [...text.matchAll(new RegExp(`<key>${k}</key>\\s*<integer>(\\d+)</integer>`, "g"))].map((m) => Number(m[1]));
-  const count = (k) => (text.match(new RegExp(`<key>${k}</key>`, "g")) ?? []).length;
-  const [weekday, hour, minute] = ["Weekday", "Hour", "Minute"].map((k) => all(k)[0] ?? null);
-  const verified = count("Hour") === 1 && count("Minute") === 1 && count("Weekday") <= 1 && all("Hour").length === 1 && all("Minute").length === 1 && all("Weekday").length === count("Weekday")
-    && hour <= 23 && minute <= 59 && (weekday === null || weekday <= 6);
-  return { diaDeSemana: weekday, hora: hour, minuto: minute, horarioVerificado: verified };
+  if (/<key>(StartInterval|WatchPaths|QueueDirectories|StartOnMount)<\/key>/.test(text)) return none;
+  if (text.split("<key>StartCalendarInterval</key>").length !== 2) return none;
+  const m = /<key>StartCalendarInterval<\/key>\s*<dict>([\s\S]*?)<\/dict>/.exec(text);
+  if (!m) return none;
+  const pair = /<key>(\w+)<\/key>\s*<integer>(\d+)<\/integer>/g;
+  const pairs = [...m[1].matchAll(pair)];
+  const keys = pairs.map((x) => x[1]);
+  if (m[1].replace(pair, "").trim() !== "" || new Set(keys).size !== keys.length || keys.some((k) => !["Hour", "Minute", "Weekday"].includes(k))) return none;
+  const v = Object.fromEntries(pairs.map((x) => [x[1], Number(x[2])]));
+  if (!(v.Hour <= 23 && v.Minute <= 59) || (v.Weekday !== undefined && v.Weekday > 6)) return none;
+  return { diaDeSemana: v.Weekday ?? null, hora: v.Hour, minuto: v.Minute, horarioVerificado: true };
+}
+/** The plist file as found: «presente» with its bytes, «ausente» (no such file) or «ilegible» (anything else went wrong). */
+function readState(file) {
+  try { return { estado: "presente", bytes: readFileSync(file) }; } catch (e) { return { estado: e.code === "ENOENT" ? "ausente" : "ilegible", bytes: null }; }
 }
 function readBytes(ruta) { try { return readFileSync(ruta); } catch { return null; } }
 
@@ -196,21 +217,26 @@ export function leer(deps) {
  * `text` is the template that would be installed (turning on) or the installed plist (turning off): the same bytes are hashed
  * into the token and, when the confirm arrives, rendered, so the shown schedule is the applied one.
  */
+const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
 function inspect(id, accion, d, { dias } = {}) {
   const a = AGENTS[id];
   const x = readOne(id, d);
-  const seApaga = accion === "apagar";
+  const turningOff = accion === "apagar";
   const requested = requestedDays(id, dias, accion === "cambiar", x);
-  const folder = realFolder(d.carpeta) ?? d.carpeta;
+  const real = realFolder(d.carpeta);
+  const folder = real ?? d.carpeta;
   // Turning off describes what is INSTALLED (its own plist, or nothing when only a leftover is there); turning on, the template
   // of the folder it would run from. Never the template of some other copy.
-  const bytes = seApaga ? (x.resto ? null : readBytes(fileOf(a, d))) : readBytes(join(folder, "ops", a.plantilla));
+  const installed = readState(fileOf(a, d));
+  const bytes = turningOff ? (x.resto ? null : installed.bytes) : readBytes(join(folder, "ops", a.template));
   const text = bytes === null ? null : bytes.toString("utf8");
   const schedule = scheduleFromText(text);
   const token = createHash("sha256")
-    .update(JSON.stringify([id, accion, x.estado, x.resto, x.carpeta, x.dias, requested, d.node, folder, text === null ? null : createHash("sha256").update(bytes).digest("hex")]))
+    .update(JSON.stringify([id, accion, x.estado, x.resto, x.carpeta, x.dias, requested, d.node, folder,
+      text === null ? null : sha(bytes), installed.estado, installed.bytes ? sha(installed.bytes) : null]))
     .digest("hex").slice(0, 16);
-  return { a, x, requested, folder, bytes, text, schedule, token };
+  return { a, x, requested, real, folder, installed, bytes, text, schedule, token };
 }
 
 /**
@@ -235,8 +261,8 @@ function requestedDays(id, dias, cambiar, prior) {
 
 /** The PATH a job gets: its node's folder, the package's `bin`, where Claude or the statement readers live, then the system's. */
 function agentPath(a, d, claude) {
-  const lectores = a.pideLectores ? ["pdftotext", "tesseract"].map((p) => searchIn(pathDirs(d.env), p) ?? searchIn(d.paquete ? [d.paquete] : [], p)).filter(Boolean) : [];
-  return unique([d.paquete, dirname(d.node), claude ? dirname(claude) : null, ...lectores.map((x) => dirname(x)), ...SYSTEM_DIRS]).join(delimiter);
+  const readers = a.needsReaders ? ["pdftotext", "tesseract"].map((p) => searchIn(pathDirs(d.env), p) ?? searchIn(d.paquete ? [d.paquete] : [], p)).filter(Boolean) : [];
+  return unique([d.paquete, dirname(d.node), claude ? dirname(claude) : null, ...readers.map((x) => dirname(x)), ...SYSTEM_DIRS]).join(delimiter);
 }
 
 /** `claude` as the person's terminal and the Finder-opened app see it: the PATH, then where its installers put it. */
@@ -246,18 +272,40 @@ const findClaude = (d) => searchIn([...pathDirs(d.env), join(d.home, ".local", "
 function unload(a, d) {
   const prior = loaded(a, d).estado;
   if (prior === "desconocido") return "incierto";
-  if (prior === "cargado") d.launchctl(["bootout", `${domain(d)}/${a.etiqueta}`]);
+  if (prior === "cargado") d.launchctl(["bootout", `${domain(d)}/${a.label}`]);
   const later = loaded(a, d).estado;
   return later === "no-cargado" ? "descargado" : later === "cargado" ? "sigue" : "incierto";
 }
 
 /**
- * Whether the plist on disk is still `bytes`: «igual», «otro» (another install wrote it) or «ilegible» (gone or unreadable:
- * nothing can be confirmed, which is not the same as someone else having written it).
+ * Whether the plist on disk is still `bytes`: «igual», «otro» (another install wrote it), «ausente» (gone) or «ilegible»
+ * (unreadable). Only «otro» is someone else's write; the others are what could not be confirmed.
  */
 function fileIs(file, bytes) {
-  const now = readBytes(file);
-  return now === null ? "ilegible" : now.equals(bytes) ? "igual" : "otro";
+  const now = readState(file);
+  return now.estado !== "presente" ? now.estado : now.bytes.equals(bytes) ? "igual" : "otro";
+}
+
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
+
+/**
+ * One change per agent at a time across finco processes: the check of the file and the change that follows it are two operations,
+ * and another finco window between them would be overwritten or undone. The lock is a directory next to the plist (`mkdir` is
+ * atomic) holding its owner's pid; one whose owner is gone is taken over once.
+ */
+function withLock(file, work) {
+  const lock = `${file}.lock`;
+  try { mkdirSync(dirname(file), { recursive: true }); } catch { return refuse("no-se-escribio"); }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try { mkdirSync(lock); } catch (e) {
+      if (e.code !== "EEXIST") return refuse("no-se-escribio");
+      const pid = Number(readBytes(join(lock, "pid"))?.toString());
+      if (attempt === 0 && Number.isInteger(pid) && pid > 0 && !alive(pid)) { rmSync(lock, { recursive: true, force: true }); continue; }
+      return refuse("ocupado");
+    }
+    try { writeFileSync(join(lock, "pid"), String(process.pid)); return work(); } finally { rmSync(lock, { recursive: true, force: true }); }
+  }
+  return refuse("ocupado");
 }
 
 /**
@@ -294,10 +342,14 @@ const fileRefusal = (there) => refuse(there === "otro" ? "archivo-ajeno" : "arch
  * that does not load puts the old job back. `visto`, when given, is the token the confirmation carried: it is checked against
  * the same read the plist is rendered from. `{ok:true}` or `{ok:false, motivo}`.
  */
-export function encender(id, { dias, cambiar = false, visto } = {}, deps) {
+export function encender(id, opciones = {}, deps) {
   const a = AGENTS[id];
   if (!a) return refuse("agente-desconocido");
   const d = dependencies(deps);
+  return withLock(fileOf(a, d), () => turnOn(id, a, d, opciones));
+}
+
+function turnOn(id, a, d, { dias, cambiar = false, visto } = {}) {
   const seen = inspect(id, cambiar ? "cambiar" : "encender", d, { dias });
   const before = seen.x;
   if (before.estado === "desconocido") return refuse("launchd-no-responde");
@@ -309,17 +361,17 @@ export function encender(id, { dias, cambiar = false, visto } = {}, deps) {
   const installed = before.estado === "encendido" || before.resto;
   if (installed && !cambiar) return refuse("ya-existe");
   if (!isAbsolute(d.carpeta)) return refuse("carpeta-relativa");
-  const carpeta = realFolder(d.carpeta);
+  const carpeta = seen.real;
   if (!carpeta || !isFile(join(carpeta, "scripts", a.script)) || seen.text === null) return refuse("carpeta-sin-codigo", { carpeta: d.carpeta });
   if (!isExecutable(d.node)) return refuse("sin-node");
   if (!d.nodeDelPaquete) return refuse("node-ajeno");
   // Without `claude` the meeting would die every Monday where nobody sees it.
-  const claude = a.pideClaude ? findClaude(d) : null;
-  if (a.pideClaude && !claude) return refuse("sin-claude");
+  const claude = a.needsClaude ? findClaude(d) : null;
+  if (a.needsClaude && !claude) return refuse("sin-claude");
 
   let text = seen.text.replaceAll("@@RAIZ@@", escapeXml(carpeta)).replaceAll("@@NODE@@", escapeXml(d.node));
   if (id === "avisos") text = text.replaceAll("@@DIAS@@", String(daysSet));
-  if (a.pideClaude || a.pideLectores) text = text.replaceAll("@@PATH@@", escapeXml(agentPath(a, d, claude)));
+  if (a.needsClaude || a.needsReaders) text = text.replaceAll("@@PATH@@", escapeXml(agentPath(a, d, claude)));
 
   const file = fileOf(a, d);
   // Its own candidate name: another instance or the terminal installing at once never shares, or deletes, this file.
@@ -334,7 +386,8 @@ export function encender(id, { dias, cambiar = false, visto } = {}, deps) {
 
   let previous = null;
   if (installed) {
-    previous = readBytes(file);
+    // The bytes the confirmation was drawn from (they are in its token): the file replaced is that one and no other.
+    previous = seen.installed.bytes;
     if (previous === null) return discard("no-se-escribio");
     const unloaded = unload(a, d);
     // Still loaded: nothing was lost. Not told: it may or may not be, and the page says so.
@@ -375,26 +428,29 @@ export function encender(id, { dias, cambiar = false, visto } = {}, deps) {
 
 /**
  * Turn an agent off: boot it out, confirm it is gone and remove its plist. Also clears a plist nobody loaded.
- * `visto`, when given, is the confirmation's token; the plist removed is the one that was read.
+ * `visto`, when given, is the confirmation's token; the plist removed is the one it was drawn from, byte for byte.
  */
 export function apagar(id, deps, { visto } = {}) {
   const a = AGENTS[id];
   if (!a) return refuse("agente-desconocido");
   const d = dependencies(deps);
+  return withLock(fileOf(a, d), () => turnOff(id, a, d, visto));
+}
+
+function turnOff(id, a, d, visto) {
   const seen = inspect(id, "apagar", d);
   if (seen.x.estado === "desconocido") return refuse("launchd-no-responde");
   if (visto !== undefined && visto !== seen.token) return refuse("cambio");
   const file = fileOf(a, d);
-  // A leftover file is not described by the token (it has no schedule), so its bytes are read here to guard the removal.
-  const previous = isFile(file) ? readBytes(file) : null;
-  if (isFile(file) && previous === null) return refuse("archivo-ilegible");
+  const { estado, bytes } = seen.installed;
+  // Before anything is touched: a file that cannot be read cannot be shown, confirmed or removed.
+  if (estado === "ilegible") return refuse("archivo-no-leido");
   const unloaded = unload(a, d);
   if (unloaded === "incierto") return refuse("estado-incierto");
   if (unloaded === "sigue") return refuse("no-se-descargo");
-  if (previous === null) return isFile(file) ? refuse("archivo-ajeno") : { ok: true };
-  const there = fileIs(file, previous);
-  // Gone since it was read: what this asks for already holds.
-  if (there === "ilegible" && !isFile(file)) return { ok: true };
+  const there = estado === "ausente" ? readState(file).estado === "ausente" ? "ausente" : "otro" : fileIs(file, bytes);
+  // Gone already: what this asks for holds. Anything but the bytes that were shown is not ours to remove.
+  if (there === "ausente") return { ok: true };
   if (there !== "igual") return fileRefusal(there);
   rmSync(file, { force: true });
   return isFile(file) ? refuse("no-se-descargo") : { ok: true };

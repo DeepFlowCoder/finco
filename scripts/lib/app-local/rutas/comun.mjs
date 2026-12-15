@@ -96,6 +96,8 @@ export const GLOSAS_DEL_DESPACHO = Object.freeze({
   "agentes-no-se-escribio": "no pude escribir el archivo en esta Mac, así que no cambié nada",
   "agentes-estado-incierto": "⊘ la Mac no dijo en qué estado quedó: mira esta lista otra vez antes de repetirlo",
   "agentes-archivo-ilegible": "no pude confirmar que el archivo siga siendo el anterior: no lo toqué y el anterior quedó descargado; mira la lista y decide",
+  "agentes-archivo-no-leido": "no pude leer el archivo de este agente: no lo toqué ni lo descargué, sigue como estaba",
+  "agentes-ocupado": "otra ventana de finco está cambiando este agente: espera a que termine y mira la lista otra vez",
   "agentes-archivo-ajeno": "otra instalación cambió el archivo mientras se hacía el cambio: no lo toqué y el anterior quedó descargado; mira la lista y decide",
   "agentes-cambio": "algo cambió mientras decidías: mira lo que dice ahora y confirma otra vez, o deja las cosas como están",
 });
