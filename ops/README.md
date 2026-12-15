@@ -1013,8 +1013,8 @@ log. Nunca te deja mirando una ventana vacía sin saber qué pasó.
 encuentra te lo dice en vez de adivinar. **Lo mismo con node** (recibo 0304): el Finder no ve
 el PATH de tu terminal, así que el instalador hornea la carpeta donde está node al instalar; si
 node se mueve (p. ej. otra instalación), el icono te lo dice y basta con reinstalarlo. También hornea
-la de `tailscale` (y `/usr/local/bin`, donde lo deja Tailscale en macOS): sin él, «Aparatos» no puede
-encender la puerta por ti y te dice que reinstales el icono. Con la puerta ya encendida el QR no lo necesita:
+la de `tailscale` (y `/usr/local/bin`, donde lo deja Tailscale en macOS). Without it «Aparatos» cannot turn the door
+on for you and says it does not find Tailscale's program: reinstall the icon. Con la puerta ya encendida el QR no lo necesita:
 el nombre de la Mac sale del `--tailnet-host` del receptor.
 
 El icono se **genera** desde `scripts/lib/icono-finanzas.mjs`

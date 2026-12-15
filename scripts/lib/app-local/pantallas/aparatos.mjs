@@ -34,10 +34,11 @@ const CSS_APARATOS = `
 const COMANDO_DE_PERSONA = "sh ops/hogar.sh persona <titular|pareja>";
 const COMANDO_DEL_ICONO = "sh ops/instalar-icono.sh";
 const HORA = (iso) => { const h = horaLocal(iso); return h === "?" ? "?" : `${fechaCorta(h)}, ${h.slice(11)}`; };
-// Por qué no hay QR (`nombreDeLaTailnet`). Con la puerta encendida Tailscale está en esta Mac: si finco no
-// encuentra su programa, es el PATH que el icono horneó al instalarse, y se arregla reinstalándolo.
+// Why there is no QR (`nombreDeLaTailnet`). With the door on, Tailscale is on this Mac. The app installed from the .dmg
+// looks for it where Tailscale installs it (instalador/tailscale.sh), so there a missing program means Tailscale was
+// removed. Only the development icon depends on the PATH it baked when installed: the maintainer's step names that icon.
 const SIN_QR = Object.freeze({
-  "sin-programa": "finco no encuentra el programa de Tailscale, así que no hay código QR. Se arregla volviendo a instalar el icono de finco.",
+  "sin-programa": "finco no encuentra el programa de Tailscale, así que no hay código QR. Revisa que Tailscale siga instalado en esta Mac.",
   "sin-nombre": "No encontré el nombre de esta Mac en Tailscale, así que no hay código QR. Revisa que Tailscale esté abierto y conectado.",
 });
 const ESTADOS = Object.freeze({ viva: ["Activo", "ap-vivo"], caducada: ["Vencido", "ap-fuera"], revocada: ["Revocado", "ap-fuera"] });
@@ -91,7 +92,7 @@ function emparejar(a) {
     ? (e.tipo === "atajo" ? "En el iPhone, abre el atajo «Gasto emparejar» y escanea este código QR una sola vez." : "Apunta la cámara del teléfono al código QR: abre la entrada con el código ya puesto y sólo falta tocar «Entrar».")
     : (SIN_QR[e.sinQr] ?? "No pude dibujar el código QR.")}${e.entrada && e.tipo !== "atajo" ? ` También puedes abrir <code>${esc(e.entrada)}</code> en el teléfono y teclear el código.` : ""}</p>
 ${e.tipo === "atajo" && e.url ? enlaceDelAtajo(e.url) : ""}
-${!e.svg && e.sinQr === "sin-programa" ? plegado("En la terminal de la Mac, desde la carpeta de finco, vuelve a instalar su icono", COMANDO_DEL_ICONO) : ""}</div></div>`;
+${!e.svg && e.sinQr === "sin-programa" ? plegado("Si abres finco con el icono de una carpeta de desarrollo, en la terminal de la Mac y desde esa carpeta vuelve a instalar el icono", COMANDO_DEL_ICONO) : ""}</div></div>`;
   const hayAtajo = atajos ? `<div class="ap-pers">${atajos}</div>` : `<p class="ap-nota">Nadie con permiso de escritura puede emparejar el atajo «Gasto».</p>`;
   return `${a.personas.length ? `<div class="ap-pers">${botones}</div>` : `<p class="ap-nota">No hay personas en la lista del hogar: se agregan desde la Mac.</p>${plegado("En la terminal de la Mac", COMANDO_DE_PERSONA)}`}${a.personas.length ? hayAtajo : ""}${abierto}`;
 }

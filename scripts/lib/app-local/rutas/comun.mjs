@@ -68,7 +68,7 @@ export const GLOSAS_DEL_DESPACHO = Object.freeze({
   "aparatos-lista-ilegible": "la lista del hogar no se pudo leer; no se cambió nada",
   "aparatos-ventana-no-abierta": "no se pudo abrir la ventana del código; no se cambió nada",
   "aparatos-tailscale-caido": "Tailscale no está conectado en esta Mac: ábrelo y conéctalo",
-  "aparatos-tailscale-sin-programa": "finco no encuentra el programa de Tailscale en esta Mac: ábrelo una vez o vuelve a instalar el icono de finco",
+  "aparatos-tailscale-sin-programa": "finco no encuentra el programa de Tailscale en esta Mac: instálalo desde tailscale.com, ábrelo y conéctalo",
   "aparatos-puerto-ocupado": "otro programa ocupa el puerto de la puerta; finco no lo cierra por ti, así que la puerta no se encendió",
   "aparatos-version-no-aprobada": "esta carpeta no es una versión aprobada de finco (o cambió desde que se instaló): vuelve a instalar la versión desde «Novedades»",
   "aparatos-serve-ajeno": "Tailscale ya publica otra cosa en ese puerto (o con Funnel): finco no la pisa, así que la puerta no se encendió",

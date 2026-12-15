@@ -1,7 +1,7 @@
 // Falsador P2. HTTP/procesos se ejercitan sólo con servicios y personas falsos.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, chmodSync, rmSync, existsSync, symlinkSync, copyFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, chmodSync, rmSync, existsSync, symlinkSync, copyFileSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, basename, dirname } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -588,8 +588,10 @@ test("el modo hogar no vuelca archivos ni acepta otra superficie, reloj o puerto
 // FIC-227: the folder finco.app copies its code to (`~/finco`) has no git, and the door has to start there
 // without loosening its version guard. The folder is built the way the app builds it: the package's code
 // (instalador-lista) and its code manifest in a finco.app, copied by the real instalador/preparar.sh, the
-// registry reconciled with the package as the window does when it opens, and the package's git stub
-// (instalador/git.sh, exit 128) ahead of any real git.
+// registry reconciled with the package as the window does when it opens, and the package's PATH (preparar.sh): its
+// bin first, with the git stub (instalador/git.sh, exit 128) and the Tailscale finder (instalador/tailscale.sh). No
+// tailscale is on that PATH: the stand-in is «installed» in an Applications folder of the fixture and reached only
+// through FC_TAILSCALE_CANDIDATES, which also crosses to the stand-in launchd, so this Mac's Tailscale is never run.
 async function servicioDeLaApp(t) {
   const base = mkdtempSync(join(tmpdir(), "fc-hogar-app-"));
   const limpiezas = [];
@@ -611,8 +613,10 @@ async function servicioDeLaApp(t) {
   writeFileSync(join(res, MANIFEST_IN_PACKAGE), JSON.stringify(buildManifest({ codeDir: codigo, commit, tag: "v2.0" })));
   for (const f of ["preparar.sh", "fonts.conf"]) copyFileSync(join(RAIZ, "instalador", f), join(res, f));
   mkdirSync(join(res, "bin"));
-  copyFileSync(join(RAIZ, "instalador", "git.sh"), join(res, "bin", "git"));
-  chmodSync(join(res, "bin", "git"), 0o755);
+  for (const [programa, guion] of [["git", "git.sh"], ["tailscale", "tailscale.sh"]]) {
+    copyFileSync(join(RAIZ, "instalador", guion), join(res, "bin", programa));
+    chmodSync(join(res, "bin", programa), 0o755);
+  }
   const preparar = spawnSync("sh", ["-c", `PAQUETE="$1"; . "$PAQUETE/Contents/Resources/preparar.sh"; preparar_uso`, "sh", join(base, "finco.app")],
     { env: { PATH: "/usr/bin:/bin", HOME: base, FINCO_CARPETA: uso }, encoding: "utf8" });
   assert.equal(preparar.status, 0, preparar.stderr);
@@ -621,7 +625,11 @@ async function servicioDeLaApp(t) {
   guardarPersonas(config.dir, personas());
   await sembrarHogar(config.rutas.db, { raiz: uso });
   const { stubs } = stubsDelHogar(join(base, "stubs"));
-  const env = { ...process.env, PATH: `${stubs.bin}:${join(res, "bin")}:${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: join(base, "home"),
+  const tailscale = join(base, "Applications", "Tailscale.app", "Contents", "MacOS", "Tailscale");
+  mkdirSync(dirname(tailscale), { recursive: true });
+  renameSync(join(stubs.bin, "tailscale"), tailscale);
+  const env = { ...process.env, PATH: `${join(res, "bin")}:${stubs.bin}:${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: join(base, "home"),
+    FC_TAILSCALE_CANDIDATES: `${join(base, "opt", "homebrew", "bin", "tailscale")}:${tailscale}`,
     FC_HOGAR_LOG: join(base, "hogar.log"), FC_LAUNCHAGENTS: join(base, "agentes"), FC_REGISTRO_ESCRITURA: join(config.datos, "invocaciones-escritura.log") };
   const ops = (...a) => spawnSync("bash", ["ops/hogar.sh", ...a], { cwd: uso, env, encoding: "utf8", timeout: 45000 });
   limpiezas.push(() => ops("apagar"));
@@ -633,7 +641,7 @@ async function servicioDeLaApp(t) {
     });
     r.on("error", no); r.end(cuerpo ? new URLSearchParams(cuerpo).toString() : "");
   });
-  return { uso, config, env, ops, cli, cabeceras, http };
+  return { uso, config, stubs, env, ops, cli, cabeceras, http };
 }
 
 test("FIC-227: in the app's folder, with no git, the door starts and writes on the tagged version; an edited code file stops it", async (t) => {
@@ -676,4 +684,24 @@ test("FIC-227: in the app's folder the door still refuses a package without a co
   writeFileSync(manifiesto, JSON.stringify({ ...JSON.parse(texto), tag: null }));
   assert.match(f.ops("instalar").stdout, /la versión instalada no está aprobada o esta carpeta cambió; no se instala/);
   assert.equal(existsSync(join(f.env.FC_LAUNCHAGENTS, "com.finanzas-control.hogar.plist")), false);
+});
+
+// FIC-228: finco.app runs with the package's PATH, where Tailscale is not, so «Aparatos» never turned the door on from
+// the app installed with the .dmg. It has to find the person's Tailscale where Tailscale installs it, and name it
+// missing, not disconnected, when it is not there.
+test("FIC-228: from the app's folder, with the package's PATH, «Aparatos» finds Tailscale where it is installed and turns the door on", async (t) => {
+  const f = await servicioDeLaApp(t);
+  const { aparatos: acto, nombreDeLaTailnet: nombre } = await import(pathToFileURL(join(f.uso, "scripts/lib/acciones/aparatos.mjs")).href);
+  const encender = () => acto.encender({ raiz: f.uso, dir: f.config.dir, deps: { entornoDeInstalar: f.env, nombreTailnet: ({ env } = {}) => nombre({ env }) } });
+  const instalado = f.env.FC_TAILSCALE_CANDIDATES;
+  f.env.FC_TAILSCALE_CANDIDATES = join(f.uso, "sin-tailscale", "tailscale");
+  assert.deepEqual(await encender(), { ok: false, motivo: "tailscale-sin-programa" });
+  assert.equal(existsSync(f.stubs.launchctlLog), false, "launchd is not touched");
+
+  f.env.FC_TAILSCALE_CANDIDATES = instalado;
+  assert.deepEqual(await encender(), { ok: true });
+  assert.equal(f.ops("estado").status, 0);
+  const llamadas = readFileSync(f.stubs.log, "utf8");
+  assert.match(llamadas, /^status --json$/m, "«Aparatos» asked Tailscale for this Mac's name");
+  assert.match(llamadas, new RegExp(`^serve --bg --http=${PUERTO} http://127\\.0\\.0\\.1:${PUERTO}$`, "m"), "the door's service published itself through the same Tailscale");
 });

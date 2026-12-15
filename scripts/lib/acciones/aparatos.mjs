@@ -60,16 +60,17 @@ export async function puertaDelHogar() {
 }
 
 /**
- * El nombre de esta Mac en la tailnet: `{ nombre }`, o `{ nombre: null, motivo }`. «sin-programa» si esta
- * app no encuentra el comando `tailscale` en su PATH (el del icono es el que se horneó al instalarlo);
- * «sin-nombre» si Tailscale contesta sin darlo. Son dos arreglos distintos y la pantalla dice cuál.
+ * This Mac's name on the tailnet: `{ nombre }`, or `{ nombre: null, motivo }`. «sin-programa» when there is no
+ * Tailscale to run: no `tailscale` on this app's PATH (the development icon's is the one baked when it was installed),
+ * or the .dmg app's `bin/tailscale` (instalador/tailscale.sh) found none where Tailscale installs it and exited 127.
+ * «sin-nombre» when Tailscale answers without the name. They are two different fixes, and the screen says which.
  */
 export async function nombreDeLaTailnet({ env = process.env } = {}) {
   try {
     const { stdout } = await correr("tailscale", ["status", "--json"], { timeout: 3000, maxBuffer: 4 * 1024 * 1024, env });
     const d = datosDeTailnet(stdout);
     return d.ok ? { nombre: d.nombre, motivo: null } : { nombre: null, motivo: "sin-nombre" };
-  } catch (e) { return { nombre: null, motivo: e.code === "ENOENT" ? "sin-programa" : "sin-nombre" }; }
+  } catch (e) { return { nombre: null, motivo: e.code === "ENOENT" || e.code === 127 ? "sin-programa" : "sin-nombre" }; }
 }
 
 /** La carpeta del hogar de ESTA copia: la misma que lee `--hogar` (`data/hogar`), o la de descarte que llegue. */
