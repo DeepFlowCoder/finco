@@ -88,7 +88,7 @@ async function withApp(options, fn) {
   try {
     const ctx = {
       rutas: { db: join(dir, "l.sqlite"), sesiones: join(dir, "s.jsonl"), local: join(dir, "local.json"), store: join(dir, "recl.json"), sesion: join(dir, "ses.json"), taxonomia: join(ROOT, "taxonomy.json") },
-      raiz: dir, hoy: TODAY, turnOff() {}, agentes: e.deps(),
+      raiz: dir, hoy: TODAY, apagar() {}, agentes: e.deps(),
     };
     const request = (method, route, body = {}, overrides = {}) => manejar({ metodo: method, ruta: route, cuerpo: body, consulta: {}, ctx: { ...ctx, ...overrides } });
     await fn({ e, request, ctx });
