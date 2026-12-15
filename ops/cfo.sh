@@ -8,8 +8,8 @@ DOMINIO="gui/$(id -u)"
 RAIZ="$(cd "$(dirname "$0")/.." && pwd -P)"
 DESTINO="$HOME/Library/LaunchAgents/$ETIQUETA.plist"
 
-# EL PATH SE HORNEA (como el de la junta): launchd da el mínimo (/usr/bin:/bin:/usr/sbin:/sbin) y el CFO lee
-# estados con pdftotext y tesseract. La carpeta de cada uno tal como la ve ESTA terminal al instalar, y las del sistema.
+# The PATH is baked in, like the meeting's: launchd gives a job only /usr/bin:/bin:/usr/sbin:/sbin and the CFO
+# reads statements with pdftotext and tesseract. Each one's folder as THIS terminal sees it at install time, then the system's.
 path_del_cfo() {
   out=""
   for c in node pdftotext tesseract; do

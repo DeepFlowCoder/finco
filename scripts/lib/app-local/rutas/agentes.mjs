@@ -7,47 +7,50 @@ import { dibujar, hueco, rechazo } from "./comun.mjs";
 // (`rutas-hogar.mjs`). Without `confirmar` nothing runs: the page comes back with what the agent does and the
 // button that confirms. A GET never reaches here, so opening or importing a folder never turns anything on.
 
-const ACUSES = Object.freeze({
+const ACKS = Object.freeze({
   avisos: { encendido: "Los avisos quedaron encendidos: corren solos cada día.", apagado: "Los avisos quedaron apagados: ya no corren solos." },
   cfo: { encendido: "El CFO quedó encendido: corre solo cada día.", apagado: "El CFO quedó apagado: ya no corre solo." },
   junta: { encendido: "La junta del CFO quedó encendida: corre sola cada lunes.", apagado: "La junta del CFO quedó apagada: ya no corre sola." },
 });
-const confirmo = (cuerpo) => cuerpo?.confirmar === "1";
+const isConfirmed = (cuerpo) => cuerpo?.confirmar === "1";
 
-function pagina(ctx, hoy, { confirmar = null, acuse = null, huecos = [], codigo = 200 } = {}) {
+function page(ctx, hoy, { confirmar = null, acuse = null, huecos = [], codigo = 200 } = {}) {
   const r = leerRegistro(ctx, hoy);
   if (r.negativa) return r.negativa;
   return dibujar(estadoDeRegistro(r.v, { acuse, huecos, confirmarAgente: confirmar }), codigo);
 }
 
-const negativa = (ctx, hoy, motivo, extra = {}) => pagina(ctx, hoy, { huecos: [hueco(`agentes-${motivo}`)], codigo: 409, ...extra });
+const refusal = (ctx, hoy, motivo, extra = {}) => page(ctx, hoy, { huecos: [hueco(`agentes-${motivo}`)], codigo: 409, ...extra });
 /** The confirmation of an action: what the agent does and the token of the state it was asked from. */
-const pregunta = (ctx, id, accion, dias) => ({ id, accion, ...(dias !== undefined ? { dias } : {}), info: agentes.describir(id, ctx.agentes), visto: agentes.visto(id, accion, ctx.agentes) });
-const agenteDe = (cuerpo) => (IDS_DE_AGENTES.includes(cuerpo?.agente) ? cuerpo.agente : null);
+const question = (ctx, id, accion, dias) => ({
+  id, accion, ...(dias !== undefined ? { dias } : {}),
+  info: agentes.describir(id, ctx.agentes, { apagar: accion === "apagar" }), visto: agentes.visto(id, accion, ctx.agentes, { dias }),
+});
+const agentOf = (cuerpo) => (IDS_DE_AGENTES.includes(cuerpo?.agente) ? cuerpo.agente : null);
 
 function encender(_ins, { ctx, cuerpo, hoy }) {
   if (!ctx.agentes) return rechazo("No se puede encender", [hueco("agentes-no-disponible")], 409);
-  const id = agenteDe(cuerpo);
-  if (!id) return negativa(ctx, hoy, "agente-desconocido");
+  const id = agentOf(cuerpo);
+  if (!id) return refusal(ctx, hoy, "agente-desconocido");
   const cambiar = cuerpo.cambiar === "1";
   const dias = id === "avisos" && cuerpo.dias != null && cuerpo.dias !== "" ? Number(cuerpo.dias) : undefined;
-  if (dias !== undefined && !Number.isInteger(dias)) return negativa(ctx, hoy, "dias-invalidos");
+  if (dias !== undefined && !Number.isInteger(dias)) return refusal(ctx, hoy, "dias-invalidos");
   const accion = cambiar ? "cambiar" : "encender";
-  if (!confirmo(cuerpo)) return pagina(ctx, hoy, { confirmar: pregunta(ctx, id, accion, dias) });
+  if (!isConfirmed(cuerpo)) return page(ctx, hoy, { confirmar: question(ctx, id, accion, dias) });
   // A confirm made from a state that is not the current one (the other window turned it on, the folder moved) asks again.
-  if (cuerpo.visto !== agentes.visto(id, accion, ctx.agentes)) return negativa(ctx, hoy, "cambio", { confirmar: pregunta(ctx, id, accion, dias) });
+  if (cuerpo.visto !== agentes.visto(id, accion, ctx.agentes, { dias })) return refusal(ctx, hoy, "cambio", { confirmar: question(ctx, id, accion, dias) });
   const r = agentes.encender(id, { dias, cambiar }, ctx.agentes);
-  return r.ok ? pagina(ctx, hoy, { acuse: ACUSES[id].encendido }) : negativa(ctx, hoy, r.motivo);
+  return r.ok ? page(ctx, hoy, { acuse: ACKS[id].encendido }) : refusal(ctx, hoy, r.motivo);
 }
 
 function apagar(_ins, { ctx, cuerpo, hoy }) {
   if (!ctx.agentes) return rechazo("No se puede apagar", [hueco("agentes-no-disponible")], 409);
-  const id = agenteDe(cuerpo);
-  if (!id) return negativa(ctx, hoy, "agente-desconocido");
-  if (!confirmo(cuerpo)) return pagina(ctx, hoy, { confirmar: pregunta(ctx, id, "apagar") });
-  if (cuerpo.visto !== agentes.visto(id, "apagar", ctx.agentes)) return negativa(ctx, hoy, "cambio", { confirmar: pregunta(ctx, id, "apagar") });
+  const id = agentOf(cuerpo);
+  if (!id) return refusal(ctx, hoy, "agente-desconocido");
+  if (!isConfirmed(cuerpo)) return page(ctx, hoy, { confirmar: question(ctx, id, "apagar") });
+  if (cuerpo.visto !== agentes.visto(id, "apagar", ctx.agentes)) return refusal(ctx, hoy, "cambio", { confirmar: question(ctx, id, "apagar") });
   const r = agentes.apagar(id, ctx.agentes);
-  return r.ok ? pagina(ctx, hoy, { acuse: ACUSES[id].apagado }) : negativa(ctx, hoy, r.motivo);
+  return r.ok ? page(ctx, hoy, { acuse: ACKS[id].apagado }) : refusal(ctx, hoy, r.motivo);
 }
 
 export const RUTEO_AGENTES = Object.freeze({

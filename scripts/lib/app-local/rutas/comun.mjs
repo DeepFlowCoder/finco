@@ -88,9 +88,13 @@ export const GLOSAS_DEL_DESPACHO = Object.freeze({
   "agentes-no-se-descargo": "no pude descargarlo de esta Mac; sigue como estaba",
   "agentes-plist-no-verificado": "no pude comprobar el archivo que se escribió, así que no se encendió",
   "agentes-plist-invalido": "el archivo que se escribió no es válido, así que no se encendió",
-  "agentes-no-cargo": "la Mac no lo cargó, así que no quedó encendido; si había uno antes, lo volví a dejar como estaba",
+  "agentes-no-cargo": "la Mac no lo cargó, así que no quedó encendido",
+  "agentes-no-cargo-repuesto": "la Mac no cargó el cambio; el anterior volvió a quedar encendido como estaba",
+  "agentes-no-restaurado": "el cambio no se cargó y no pude volver a dejar el anterior: mira la lista y enciéndelo de nuevo",
+  "agentes-restauracion-incierta": "⊘ el cambio no se cargó y la Mac no dijo si el anterior volvió: mira la lista antes de repetirlo",
+  "agentes-node-ajeno": "no identifico el programa de finco con el que correría, así que no lo encendí: abre la app desde el icono de finco",
   "agentes-no-se-escribio": "no pude escribir el archivo en esta Mac, así que no cambié nada",
-  "agentes-estado-incierto": "⊘ lo pedí, pero la Mac no me dijo si quedó encendido: mira esta lista otra vez antes de repetirlo",
+  "agentes-estado-incierto": "⊘ la Mac no dijo si quedó encendido: mira esta lista otra vez antes de repetirlo",
   "agentes-cambio": "algo cambió mientras decidías: mira lo que dice ahora y confirma otra vez, o deja las cosas como están",
 });
 

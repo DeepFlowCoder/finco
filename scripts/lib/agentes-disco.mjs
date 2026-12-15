@@ -15,12 +15,12 @@
 //
 // SYNCHRONOUS on purpose: the screen that shows the state is rendered synchronously and a single thread
 // already serializes two clicks, so no install can see another one half done. Each launchctl call is capped
-// at `TOPE_DE_LAUNCHCTL_MS` so a launchd that does not answer cannot hold the window for long.
+// at `LAUNCHCTL_TIMEOUT_MS` so a launchd that does not answer cannot hold the window for long.
 // IMPURE (launchctl, plutil, the plist on disk); every dependency is injected so a test runs against a
 // stand-in launchctl under a temporary HOME and never touches the real LaunchAgents.
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { accessSync, constants, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { accessSync, constants, linkSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,56 +31,61 @@ export const IDS_DE_AGENTES = Object.freeze(["avisos", "cfo", "junta"]);
 export const DIAS_DE_AVISO = Object.freeze({ min: 1, max: 14, porOmision: 3 });
 
 // The code of THIS copy: the fallback for a template when the install folder cannot be read.
-const RAIZ_DEL_CODIGO = fileURLToPath(new URL("../../", import.meta.url));
-const SISTEMA = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"];
-const TOPE_DE_LAUNCHCTL_MS = 3000;
+const CODE_ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const SYSTEM_DIRS = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"];
+const LAUNCHCTL_TIMEOUT_MS = 3000;
 // `launchctl print` of a service launchd does not know (the same code `instalar-version.mjs` reads).
-const SERVICIO_AUSENTE = 113;
-const PAQUETE_BIN = /\/Contents\/Resources\/bin$/;
+const SERVICE_NOT_FOUND = 113;
+// The installed app bundle: `finco.app/Contents/Resources/bin`. A folder that merely ends like it is not the package.
+const PACKAGE_BIN = /\.app\/Contents\/Resources\/bin$/;
+const PACKAGE_NODE = /\.app\/Contents\/Resources\/bin\/node$/;
 
 /**
  * One entry per agent: label in launchd, the script its plist runs and the template it is rendered from.
  * `pideClaude`: the job launches `claude`; `pideLectores`: it reads statements with the bundled pdftotext/tesseract.
  * Both bake a PATH, because launchd gives a job only /usr/bin:/bin:/usr/sbin:/sbin.
  */
-const AGENTES = Object.freeze({
+const AGENTS = Object.freeze({
   avisos: { etiqueta: "com.finanzas-control.avisos", script: "avisos.mjs", plantilla: "com.finanzas-control.avisos.plist.plantilla", carpetaDeEntorno: "FC_LAUNCHAGENTS" },
   cfo: { etiqueta: "com.finanzas-control.cfo", script: "cfo.mjs", plantilla: "com.finanzas-control.cfo.plist.plantilla", pideLectores: true },
   junta: { etiqueta: "com.finanzas-control.cfo-junta", script: "cfo-junta.mjs", plantilla: "com.finanzas-control.cfo-junta.plist.plantilla", pideClaude: true },
 });
 
-const no = (motivo, extra = {}) => ({ ok: false, motivo, ...extra });
-const xml = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
-const sinXml = (s) => s.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", '"').replaceAll("&apos;", "'").replaceAll("&amp;", "&");
+const refuse = (motivo, extra = {}) => ({ ok: false, motivo, ...extra });
+const escapeXml = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
+const unescapeXml = (s) => s.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", '"').replaceAll("&apos;", "'").replaceAll("&amp;", "&");
 
-function correr(programa, args, env) {
-  const r = spawnSync(programa, args, { encoding: "utf8", timeout: TOPE_DE_LAUNCHCTL_MS, env });
+function run(programa, args, env) {
+  const r = spawnSync(programa, args, { encoding: "utf8", timeout: LAUNCHCTL_TIMEOUT_MS, env });
   // `status` null = the process never ended on its own (timeout, signal): launchd did not answer.
   if (r.error?.code === "ENOENT") return { ausente: true, codigo: null, salida: "" };
   return { ausente: false, codigo: r.status, salida: r.stdout ?? "" };
 }
 
-function esEjecutable(ruta) {
+function isExecutable(ruta) {
   try { accessSync(ruta, constants.X_OK); return statSync(ruta).isFile(); } catch { return false; }
 }
-function esArchivo(ruta) {
+function isFile(ruta) {
   try { return statSync(ruta).isFile(); } catch { return false; }
 }
-const buscarEn = (dirs, programa) => dirs.filter(Boolean).map((x) => join(x, programa)).find(esEjecutable) ?? null;
-const dirsDelPath = (env) => (env.PATH ?? "").split(delimiter).filter(Boolean);
-const unicos = (lista) => lista.filter((x, i) => x && lista.indexOf(x) === i);
+const searchIn = (dirs, programa) => dirs.filter(Boolean).map((x) => join(x, programa)).find(isExecutable) ?? null;
+const pathDirs = (env) => (env.PATH ?? "").split(delimiter).filter(Boolean);
+const unique = (lista) => lista.filter((x, i) => x && lista.indexOf(x) === i);
 
 /** The `bin` folder of the installed package (`.../Contents/Resources/bin`) when this process's PATH carries it with a node inside. */
-const binDelPaquete = (env) => dirsDelPath(env).find((x) => PAQUETE_BIN.test(x) && esEjecutable(join(x, "node"))) ?? null;
+const packageBin = (env) => pathDirs(env).find((x) => PACKAGE_BIN.test(x) && isExecutable(join(x, "node"))) ?? null;
 
-function dependencias(deps = {}) {
+function dependencies(deps = {}) {
   const home = deps.home ?? homedir();
   const env = deps.env ?? process.env;
   const carpeta = deps.carpeta ?? (env.FINCO_CARPETA || join(home, "finco"));
-  const paquete = binDelPaquete(env);
+  const paquete = packageBin(env);
   return {
-    launchctl: (args) => correr("launchctl", args, env),
-    plutil: (archivo) => correr("plutil", ["-lint", archivo], env),
+    // The job must run on a node that belongs to finco: the package's, or one a test injected. A node of some
+    // other install (a receiver opened from `ops/`) would leave the job without its runtime once that is removed.
+    nodeDelPaquete: deps.node !== undefined || Boolean(paquete) || PACKAGE_NODE.test(process.execPath),
+    launchctl: (args) => run("launchctl", args, env),
+    plutil: (archivo) => run("plutil", ["-lint", archivo], env),
     uid: process.getuid?.() ?? 0,
     // The package's own node when the app was opened from it: the job must not outlive a node someone else installed.
     node: paquete ? join(paquete, "node") : process.execPath,
@@ -93,55 +98,55 @@ function dependencias(deps = {}) {
   };
 }
 
-const dominio = (d) => `gui/${d.uid}`;
-const archivoDe = (a, d) => join(a.carpetaDeEntorno && d.env[a.carpetaDeEntorno] ? d.env[a.carpetaDeEntorno] : d.launchAgents, `${a.etiqueta}.plist`);
+const domain = (d) => `gui/${d.uid}`;
+const fileOf = (a, d) => join(a.carpetaDeEntorno && d.env[a.carpetaDeEntorno] ? d.env[a.carpetaDeEntorno] : d.launchAgents, `${a.etiqueta}.plist`);
 
 /** Read from launchd: `{estado: «cargado» | «no-cargado» | «desconocido», salida}`. */
-function cargado(a, d) {
-  const r = d.launchctl(["print", `${dominio(d)}/${a.etiqueta}`]);
+function loaded(a, d) {
+  const r = d.launchctl(["print", `${domain(d)}/${a.etiqueta}`]);
   if (r.ausente || r.codigo === null || r.codigo === undefined) return { estado: "desconocido", salida: "" };
   if (r.codigo === 0) return { estado: "cargado", salida: r.salida ?? "" };
-  return { estado: r.codigo === SERVICIO_AUSENTE ? "no-cargado" : "desconocido", salida: "" };
+  return { estado: r.codigo === SERVICE_NOT_FOUND ? "no-cargado" : "desconocido", salida: "" };
 }
 
-const carpetaReal = (ruta) => { try { return realpathSync(ruta); } catch { return null; } };
-const patronDeScript = (a) => a.script.replace(".", "\\.");
+const realFolder = (ruta) => { try { return realpathSync(ruta); } catch { return null; } };
+const scriptPattern = (a) => a.script.replace(".", "\\.");
 
 /** What the installed plist says: the folder it runs from and, for avisos, its days. `null` fields when it cannot be read. */
-function leerPlist(a, d) {
-  const archivo = archivoDe(a, d);
-  if (!esArchivo(archivo)) return { hay: false, carpeta: null, dias: null };
+function readPlist(a, d) {
+  const archivo = fileOf(a, d);
+  if (!isFile(archivo)) return { hay: false, carpeta: null, dias: null };
   let texto;
   try { texto = readFileSync(archivo, "utf8"); } catch { return { hay: true, carpeta: null, dias: null }; }
-  const m = new RegExp(`<string>([^<]+)/scripts/${patronDeScript(a)}</string>`).exec(texto);
+  const m = new RegExp(`<string>([^<]+)/scripts/${scriptPattern(a)}</string>`).exec(texto);
   const dias = /<string>--dias<\/string><string>(\d{1,2})<\/string>/.exec(texto);
-  return { hay: true, carpeta: m ? sinXml(m[1]) : null, dias: dias ? Number(dias[1]) : null };
+  return { hay: true, carpeta: m ? unescapeXml(m[1]) : null, dias: dias ? Number(dias[1]) : null };
 }
 
 /** The folder launchd itself reports for a loaded job (its `print` lists the program arguments one per line). */
-function carpetaDeLaSalida(a, salida) {
-  const m = new RegExp(`^\\s*(/.+)/scripts/${patronDeScript(a)}\\s*$`, "m").exec(salida);
+function folderFromOutput(a, salida) {
+  const m = new RegExp(`^\\s*(/.+)/scripts/${scriptPattern(a)}\\s*$`, "m").exec(salida);
   return m ? m[1] : null;
 }
 
 /** The weekday, hour and minute a template fires at, so the confirmation can say «cada cuánto» from the template itself. */
-function horarioDe(a, carpeta) {
+function scheduleOf(a, carpeta) {
   const leer = (raiz) => readFileSync(join(raiz, "ops", a.plantilla), "utf8");
   let t;
-  try { t = leer(carpeta); } catch { t = leer(RAIZ_DEL_CODIGO); }
+  try { t = leer(carpeta); } catch { t = leer(CODE_ROOT); }
   const n = (k) => { const m = new RegExp(`<key>${k}</key><integer>(\\d+)</integer>`).exec(t); return m ? Number(m[1]) : null; };
   return { diaDeSemana: n("Weekday"), hora: n("Hour"), minuto: n("Minute") };
 }
 
 /** One agent as the screen shows it. */
-function leerUno(id, d) {
-  const a = AGENTES[id];
-  const launchd = cargado(a, d);
-  const plist = leerPlist(a, d);
-  const mia = carpetaReal(d.carpeta);
+function readOne(id, d) {
+  const a = AGENTS[id];
+  const launchd = loaded(a, d);
+  const plist = readPlist(a, d);
+  const mia = realFolder(d.carpeta);
   // A loaded job tells its own folder; the file on disk is the fallback, and a leftover file is all there is.
-  const dicha = (launchd.estado === "cargado" ? carpetaDeLaSalida(a, launchd.salida) : null) ?? plist.carpeta;
-  const instalada = dicha ? carpetaReal(dicha) ?? dicha : null;
+  const dicha = (launchd.estado === "cargado" ? folderFromOutput(a, launchd.salida) : null) ?? plist.carpeta;
+  const instalada = dicha ? realFolder(dicha) ?? dicha : null;
   const estado = launchd.estado === "desconocido" ? "desconocido" : launchd.estado === "cargado" ? "encendido" : "apagado";
   return {
     id, estado,
@@ -157,58 +162,71 @@ function leerUno(id, d) {
 
 /** The state of the three agents, and the folder an install from here would use. */
 export function leer(deps) {
-  const d = dependencias(deps);
-  return { agentes: IDS_DE_AGENTES.map((id) => leerUno(id, d)), carpeta: d.carpeta };
+  const d = dependencies(deps);
+  return { agentes: IDS_DE_AGENTES.map((id) => readOne(id, d)), carpeta: d.carpeta };
 }
 
 /**
  * What an agent does, for the confirmation: how often (from the template of the folder it would run from) and,
  * for the meeting, which consultations it asks Claude for.
  */
-export function describir(id, deps) {
-  const a = AGENTES[id];
-  const d = dependencias(deps);
-  const { diaDeSemana, hora, minuto } = horarioDe(a, carpetaReal(d.carpeta) ?? d.carpeta);
-  const base = { id, diaDeSemana, hora, minuto };
+export function describir(id, deps, { apagar: seApaga = false } = {}) {
+  const a = AGENTS[id];
+  const d = dependencies(deps);
+  // Turning off describes what is installed (its folder's schedule, a leftover file as such); turning on, what would be installed.
+  const instalado = seApaga ? readOne(id, d) : null;
+  const { diaDeSemana, hora, minuto } = scheduleOf(a, instalado?.carpeta ?? realFolder(d.carpeta) ?? d.carpeta);
+  const base = { id, diaDeSemana, hora, minuto, suelto: instalado?.resto === true };
   if (id !== "junta") return { ...base, totalesAClaude: null };
   return { ...base, totalesAClaude: PASOS_DE_LA_JUNTA.map((p) => p.para), sobresPorJunta: TOPE_MAX_POR_CORRIDA, sobresAlMes: TOPE_SOBRES_POR_MES };
 }
 
 /**
- * What the screen saw when it asked for confirmation: agent, action, state, installed folder, days and the folder an
- * install would use. A confirm that carries a different token is stale (launchd or the folder changed in between)
+ * What the screen saw when it asked for confirmation: agent, action, state, installed folder and days, the days that would be
+ * set, and the folder and node an install would use. A confirm that carries a different token is stale (launchd or the folder changed in between)
  * and is asked again instead of acting.
  */
-export function visto(id, accion, deps) {
-  const d = dependencias(deps);
-  const x = leerUno(id, d);
-  return createHash("sha256").update(JSON.stringify([id, accion, x.estado, x.resto, x.carpeta, x.dias, carpetaReal(d.carpeta) ?? d.carpeta])).digest("hex").slice(0, 16);
+export function visto(id, accion, deps, { dias } = {}) {
+  const d = dependencies(deps);
+  const x = readOne(id, d);
+  const pedidos = requestedDays(id, dias, accion === "cambiar", x);
+  return createHash("sha256").update(JSON.stringify([id, accion, x.estado, x.resto, x.carpeta, x.dias, pedidos, d.node, realFolder(d.carpeta) ?? d.carpeta])).digest("hex").slice(0, 16);
+}
+
+/** The days a turn-on would set: the ones asked for, else the installed ones when changing, else the default. NaN when invalid. */
+function requestedDays(id, dias, cambiar, antes) {
+  if (id !== "avisos") return null;
+  return dias === undefined || dias === "" ? (cambiar && antes.dias) || DIAS_DE_AVISO.porOmision : Number(dias);
 }
 
 /** The PATH a job gets: its node's folder, the package's `bin`, where Claude or the statement readers live, then the system's. */
-function pathDelAgente(a, d, claude) {
-  const lectores = a.pideLectores ? ["pdftotext", "tesseract"].map((p) => buscarEn(dirsDelPath(d.env), p) ?? buscarEn(d.paquete ? [d.paquete] : [], p)).filter(Boolean) : [];
-  return unicos([d.paquete, dirname(d.node), claude ? dirname(claude) : null, ...lectores.map((x) => dirname(x)), ...SISTEMA]).join(delimiter);
+function agentPath(a, d, claude) {
+  const lectores = a.pideLectores ? ["pdftotext", "tesseract"].map((p) => searchIn(pathDirs(d.env), p) ?? searchIn(d.paquete ? [d.paquete] : [], p)).filter(Boolean) : [];
+  return unique([d.paquete, dirname(d.node), claude ? dirname(claude) : null, ...lectores.map((x) => dirname(x)), ...SYSTEM_DIRS]).join(delimiter);
 }
 
 /** `claude` as the person's terminal and the Finder-opened app see it: the PATH, then where its installers put it. */
-const buscarClaude = (d) => buscarEn([...dirsDelPath(d.env), join(d.home, ".local", "bin"), join(d.home, ".claude", "local"), join(d.home, ".npm-global", "bin"), ...d.sitiosDeClaude], "claude");
+const findClaude = (d) => searchIn([...pathDirs(d.env), join(d.home, ".local", "bin"), join(d.home, ".claude", "local"), join(d.home, ".npm-global", "bin"), ...d.sitiosDeClaude], "claude");
 
 /** Boot the job out and confirm launchd no longer has it. A state nobody could read is NOT a success. */
-function descargar(a, d) {
-  const antes = cargado(a, d).estado;
+function unload(a, d) {
+  const antes = loaded(a, d).estado;
   if (antes === "desconocido") return false;
-  if (antes === "cargado") d.launchctl(["bootout", `${dominio(d)}/${a.etiqueta}`]);
-  return cargado(a, d).estado === "no-cargado";
+  if (antes === "cargado") d.launchctl(["bootout", `${domain(d)}/${a.etiqueta}`]);
+  return loaded(a, d).estado === "no-cargado";
 }
 
-/** Put a plist back as it was and load it; `true` when launchd has it again. */
-function reponer(a, d, texto) {
-  const archivo = archivoDe(a, d);
-  try { writeFileSync(archivo, texto, { mode: 0o600 }); } catch { return false; }
-  d.launchctl(["bootstrap", dominio(d), archivo]);
-  return cargado(a, d).estado === "cargado";
+/** Put a plist back byte for byte and load it: «repuesto», «no-repuesto» or «incierto» (launchd did not say). */
+function restore(a, d, bytes) {
+  const archivo = fileOf(a, d);
+  try { writeFileSync(archivo, bytes, { mode: 0o600 }); } catch { return "no-repuesto"; }
+  d.launchctl(["bootstrap", domain(d), archivo]);
+  const estado = loaded(a, d).estado;
+  return estado === "cargado" ? "repuesto" : estado === "desconocido" ? "incierto" : "no-repuesto";
 }
+
+/** The refusal to give after a change that went wrong: the base reason when the old job is back, else what happened to it. */
+const afterFailure = (repuesto, base) => refuse(repuesto === "repuesto" ? base : repuesto === "incierto" ? "restauracion-incierta" : "no-restaurado");
 
 /**
  * Turn an agent on. `cambiar` replaces one that is already installed from another folder (or whose folder cannot
@@ -216,74 +234,87 @@ function reponer(a, d, texto) {
  * that does not load puts the old job back. `{ok:true}` or `{ok:false, motivo}`.
  */
 export function encender(id, { dias, cambiar = false } = {}, deps) {
-  const a = AGENTES[id];
-  if (!a) return no("agente-desconocido");
-  const d = dependencias(deps);
-  const antes = leerUno(id, d);
-  if (antes.estado === "desconocido") return no("launchd-no-responde");
-  let diasPuestos = null;
-  if (id === "avisos") {
-    diasPuestos = dias === undefined || dias === "" ? (cambiar && antes.dias) || DIAS_DE_AVISO.porOmision : Number(dias);
-    if (!Number.isInteger(diasPuestos) || diasPuestos < DIAS_DE_AVISO.min || diasPuestos > DIAS_DE_AVISO.max) return no("dias-invalidos");
-  }
+  const a = AGENTS[id];
+  if (!a) return refuse("agente-desconocido");
+  const d = dependencies(deps);
+  const antes = readOne(id, d);
+  if (antes.estado === "desconocido") return refuse("launchd-no-responde");
+  const diasPuestos = requestedDays(id, dias, cambiar, antes);
+  if (id === "avisos" && (!Number.isInteger(diasPuestos) || diasPuestos < DIAS_DE_AVISO.min || diasPuestos > DIAS_DE_AVISO.max)) return refuse("dias-invalidos");
+  // «Cambiar» was asked for an installation that is no longer there (another window turned it off): never a fresh install.
+  if (cambiar && !(antes.estado === "encendido" && antes.deOtraCarpeta)) return refuse("cambio");
   const instalado = antes.estado === "encendido" || antes.resto;
-  if (instalado && !(cambiar && antes.estado === "encendido" && antes.deOtraCarpeta)) return no("ya-existe");
-  if (!isAbsolute(d.carpeta)) return no("carpeta-relativa");
-  const carpeta = carpetaReal(d.carpeta);
-  if (!carpeta || !esArchivo(join(carpeta, "scripts", a.script)) || !esArchivo(join(carpeta, "ops", a.plantilla))) return no("carpeta-sin-codigo", { carpeta: d.carpeta });
-  if (!esEjecutable(d.node)) return no("sin-node");
+  if (instalado && !cambiar) return refuse("ya-existe");
+  if (!isAbsolute(d.carpeta)) return refuse("carpeta-relativa");
+  const carpeta = realFolder(d.carpeta);
+  if (!carpeta || !isFile(join(carpeta, "scripts", a.script)) || !isFile(join(carpeta, "ops", a.plantilla))) return refuse("carpeta-sin-codigo", { carpeta: d.carpeta });
+  if (!isExecutable(d.node)) return refuse("sin-node");
+  if (!d.nodeDelPaquete) return refuse("node-ajeno");
   // Without `claude` the meeting would die every Monday where nobody sees it.
-  const claude = a.pideClaude ? buscarClaude(d) : null;
-  if (a.pideClaude && !claude) return no("sin-claude");
+  const claude = a.pideClaude ? findClaude(d) : null;
+  if (a.pideClaude && !claude) return refuse("sin-claude");
 
   let texto = readFileSync(join(carpeta, "ops", a.plantilla), "utf8")
-    .replaceAll("@@RAIZ@@", xml(carpeta)).replaceAll("@@NODE@@", xml(d.node));
+    .replaceAll("@@RAIZ@@", escapeXml(carpeta)).replaceAll("@@NODE@@", escapeXml(d.node));
   if (id === "avisos") texto = texto.replaceAll("@@DIAS@@", String(diasPuestos));
-  if (a.pideClaude || a.pideLectores) texto = texto.replaceAll("@@PATH@@", xml(pathDelAgente(a, d, claude)));
+  if (a.pideClaude || a.pideLectores) texto = texto.replaceAll("@@PATH@@", escapeXml(agentPath(a, d, claude)));
 
-  const archivo = archivoDe(a, d);
-  const nuevo = `${archivo}.nuevo`;
+  const archivo = fileOf(a, d);
+  // Its own candidate name: another instance or the terminal installing at once never shares, or deletes, this file.
+  const nuevo = `${archivo}.${process.pid}.${randomBytes(4).toString("hex")}.nuevo`;
   try {
     mkdirSync(dirname(archivo), { recursive: true });
-    // A candidate left by an interrupted run is never launchd's: only `archivo` is.
-    rmSync(nuevo, { force: true });
     writeFileSync(nuevo, texto, { mode: 0o600, flag: "wx" });
-  } catch { return no("no-se-escribio"); }
-  const descartar = (motivo) => { rmSync(nuevo, { force: true }); return no(motivo); };
+  } catch { return refuse("no-se-escribio"); }
+  const descartar = (motivo) => { rmSync(nuevo, { force: true }); return refuse(motivo); };
   if (readFileSync(nuevo, "utf8") !== texto) return descartar("plist-no-verificado");
   if (d.plutil(nuevo).codigo !== 0) return descartar("plist-invalido");
 
   let viejo = null;
   if (instalado) {
-    try { viejo = readFileSync(archivo, "utf8"); } catch { return descartar("no-se-escribio"); }
-    if (!descargar(a, d)) {
+    try { viejo = readFileSync(archivo); } catch { return descartar("no-se-escribio"); }
+    if (!unload(a, d)) {
       // Half done: if launchd lost the old job, bring it back before saying no.
-      if (cargado(a, d).estado === "no-cargado") reponer(a, d, viejo);
-      return descartar("no-se-descargo");
+      const perdido = loaded(a, d).estado === "no-cargado";
+      const r = perdido ? restore(a, d, viejo) : "repuesto";
+      rmSync(nuevo, { force: true });
+      return afterFailure(r, "no-se-descargo");
     }
+    // The file must still be the one that was read: a different one is somebody else's job, not ours to replace.
+    let ahora = null;
+    try { ahora = readFileSync(archivo); } catch { /* gone: nothing to protect */ }
+    if (ahora !== null && !ahora.equals(viejo)) { rmSync(nuevo, { force: true }); return afterFailure(restore(a, d, viejo), "cambio"); }
+    try { renameSync(nuevo, archivo); } catch {
+      rmSync(nuevo, { force: true });
+      return afterFailure(restore(a, d, viejo), "no-se-escribio");
+    }
+  } else {
+    // A new install never overwrites: `link` fails when the file exists, unlike `rename`.
+    try { linkSync(nuevo, archivo); } catch (e) { return descartar(e.code === "EEXIST" ? "ya-existe" : "no-se-escribio"); }
+    rmSync(nuevo, { force: true });
   }
-  try { renameSync(nuevo, archivo); } catch {
-    if (viejo !== null) reponer(a, d, viejo);
-    return descartar("no-se-escribio");
+  d.launchctl(["bootstrap", domain(d), archivo]);
+  const despues = loaded(a, d);
+  if (despues.estado === "cargado") {
+    // The job launchd now has must be the one asked for; another install that won the race is not ours to call done.
+    const suya = folderFromOutput(a, despues.salida);
+    if (suya && (realFolder(suya) ?? suya) !== carpeta) return refuse("ya-existe");
+    return { ok: true };
   }
-  d.launchctl(["bootstrap", dominio(d), archivo]);
-  const despues = cargado(a, d).estado;
-  if (despues === "cargado") return { ok: true };
   // launchd did not answer: the new plist is the one on disk and may well be loaded, so keep it and say so.
-  if (despues === "desconocido") return no("estado-incierto");
+  if (despues.estado === "desconocido") return refuse("estado-incierto");
   rmSync(archivo, { force: true });
-  const repuesto = viejo !== null && reponer(a, d, viejo);
-  return no("no-cargo", { restaurado: repuesto });
+  return viejo === null ? refuse("no-cargo") : afterFailure(restore(a, d, viejo), "no-cargo-repuesto");
 }
 
 /** Turn an agent off: boot it out, confirm it is gone and remove its plist. Also clears a plist nobody loaded. */
 export function apagar(id, deps) {
-  const a = AGENTES[id];
-  if (!a) return no("agente-desconocido");
-  const d = dependencias(deps);
-  if (cargado(a, d).estado === "desconocido") return no("launchd-no-responde");
-  if (!descargar(a, d)) return no("no-se-descargo");
-  const archivo = archivoDe(a, d);
+  const a = AGENTS[id];
+  if (!a) return refuse("agente-desconocido");
+  const d = dependencies(deps);
+  if (loaded(a, d).estado === "desconocido") return refuse("launchd-no-responde");
+  if (!unload(a, d)) return refuse("no-se-descargo");
+  const archivo = fileOf(a, d);
   rmSync(archivo, { force: true });
-  return esArchivo(archivo) ? no("no-se-descargo") : { ok: true };
+  return isFile(archivo) ? refuse("no-se-descargo") : { ok: true };
 }

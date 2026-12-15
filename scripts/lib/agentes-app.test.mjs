@@ -36,7 +36,7 @@ function carpeta(t, nombre) {
   return d;
 }
 
-function entorno({ conClaude = true, conLaunchctl = true, claudeEn = null } = {}) {
+function sandbox({ conClaude = true, conLaunchctl = true, claudeEn = null } = {}) {
   const t = realpathSync(mkdtempSync(join(tmpdir(), "agentes-app-")));
   const home = join(t, "home"), bin = join(t, "bin"), estado = join(t, "estado"), llamadas = join(t, "llamadas.log");
   mkdirSync(join(home, "Library/LaunchAgents"), { recursive: true });
@@ -65,22 +65,22 @@ esac
   if (conClaude) chmodSync(join(dirDeClaude, "claude"), 0o755);
   const uso = carpeta(t, "uso"), otra = carpeta(t, "otra");
   // Without the stand-in launchctl the PATH holds nothing else: this Mac's real launchctl must never answer a test.
-  const deps = (extra = {}) => ({ home, carpeta: uso, env: { PATH: conLaunchctl ? `${bin}:/usr/bin:/bin` : bin }, uid: 501, sitiosDeClaude: [], ...extra });
+  const deps = (extra = {}) => ({ home, carpeta: uso, env: { PATH: conLaunchctl ? `${bin}:/usr/bin:/bin` : bin }, uid: 501, node: process.execPath, sitiosDeClaude: [], ...extra });
   const plist = (id) => join(home, "Library/LaunchAgents", `${ETIQUETAS[id]}.plist`);
   const log = () => (existsSync(llamadas) ? readFileSync(llamadas, "utf8") : "");
   const interruptor = (nombre, texto = "") => writeFileSync(join(estado, nombre), texto);
   return { t, home, bin, uso, otra, deps, plist, log, interruptor, cargado: (id) => existsSync(join(estado, ETIQUETAS[id])), limpiar: () => rmSync(t, { recursive: true, force: true }) };
 }
 
-function hogar() {
+function householdDir() {
   const dir = mkdtempSync(join(tmpdir(), "agentes-hogar-"));
   execFileSync("node", [MANT, "set-cuenta", "--etiqueta", "Cheques sint", "--institucion", "banco-sint", "--saldo", "-", "--db", join(dir, "l.sqlite"), "--store", join(dir, "s.jsonl")],
     { cwd: RAIZ, input: "3000\n", env: { ...process.env, NODE_NO_WARNINGS: "1" }, stdio: ["pipe", "pipe", "pipe"] });
   return dir;
 }
 
-async function conApp(opciones, fn) {
-  const e = entorno(opciones), dir = hogar();
+async function withApp(opciones, fn) {
+  const e = sandbox(opciones), dir = householdDir();
   try {
     const ctx = {
       rutas: { db: join(dir, "l.sqlite"), sesiones: join(dir, "s.jsonl"), local: join(dir, "local.json"), store: join(dir, "recl.json"), sesion: join(dir, "ses.json"), taxonomia: join(RAIZ, "taxonomy.json") },
@@ -91,25 +91,25 @@ async function conApp(opciones, fn) {
   } finally { e.limpiar(); rmSync(dir, { recursive: true, force: true }); }
 }
 
-const vistoDe = (html) => /name="visto" value="([^"]+)"/.exec(html)?.[1];
+const seenTokenOf = (html) => /name="visto" value="([^"]+)"/.exec(html)?.[1];
 /** A confirmed POST the way the browser makes it: ask first, then send the token the confirmation panel carried. */
-async function confirmado(pedir, ruta, cuerpo, extra = {}) {
+async function confirmed(pedir, ruta, cuerpo, extra = {}) {
   const pregunta = await pedir("POST", ruta, { ...cuerpo, confirmar: undefined }, extra);
-  return pedir("POST", ruta, { ...cuerpo, visto: vistoDe(pregunta.cuerpo) }, extra);
+  return pedir("POST", ruta, { ...cuerpo, visto: seenTokenOf(pregunta.cuerpo) }, extra);
 }
-const encender = (pedir, agente, extra = {}) => (extra.confirmar === "1" ? confirmado(pedir, RUTAS.agentesEncender, { agente, ...extra }) : pedir("POST", RUTAS.agentesEncender, { agente, ...extra }));
-const apagar = (pedir, agente, extra = {}) => (extra.confirmar === "1" ? confirmado(pedir, RUTAS.agentesApagar, { agente, ...extra }) : pedir("POST", RUTAS.agentesApagar, { agente, ...extra }));
-const fila = (html, id) => new RegExp(`<li class="age-fila" data-agente="${id}">[\\s\\S]*?</li>`).exec(html)?.[0] ?? "";
+const encender = (pedir, agente, extra = {}) => (extra.confirmar === "1" ? confirmed(pedir, RUTAS.agentesEncender, { agente, ...extra }) : pedir("POST", RUTAS.agentesEncender, { agente, ...extra }));
+const apagar = (pedir, agente, extra = {}) => (extra.confirmar === "1" ? confirmed(pedir, RUTAS.agentesApagar, { agente, ...extra }) : pedir("POST", RUTAS.agentesApagar, { agente, ...extra }));
+const rowOf = (html, id) => new RegExp(`<li class="age-fila" data-agente="${id}">[\\s\\S]*?</li>`).exec(html)?.[0] ?? "";
 
 test("the contract lists the same agents, in the same order, as the action", () => {
   assert.deepEqual([...AGENTES_DEL_HOGAR], [...IDS_DE_AGENTES]);
 });
 
 test("opening Tu registro shows the three agents off and reads launchd without turning anything on", async () => {
-  await conApp({}, async ({ e, pedir }) => {
+  await withApp({}, async ({ e, pedir }) => {
     const r = await pedir("GET", RUTAS.registro);
     assert.equal(r.codigo, 200, JSON.stringify(r.errores));
-    for (const id of ["avisos", "cfo", "junta"]) assert.match(fila(r.cuerpo, id), /Apagado/);
+    for (const id of ["avisos", "cfo", "junta"]) assert.match(rowOf(r.cuerpo, id), /Apagado/);
     assert.match(r.cuerpo, /Lo que corre solo/);
     const llamadas = e.log().trim().split("\n");
     assert.equal(llamadas.length, 3);
@@ -119,7 +119,7 @@ test("opening Tu registro shows the three agents off and reads launchd without t
 });
 
 test("enabling asks first: the confirmation says what it does, how often and what goes to Claude, and runs nothing", async () => {
-  await conApp({}, async ({ e, pedir }) => {
+  await withApp({}, async ({ e, pedir }) => {
     const junta = await encender(pedir, "junta");
     assert.equal(junta.codigo, 200);
     assert.match(junta.cuerpo, /¿Encender la junta del CFO\?/);
@@ -137,7 +137,7 @@ test("enabling asks first: the confirmation says what it does, how often and wha
 });
 
 test("confirmed enable installs from FINCO_CARPETA with the app's node, mode 0600, and disable removes it", async () => {
-  await conApp({}, async ({ e, pedir }) => {
+  await withApp({}, async ({ e, pedir }) => {
     for (const [id, extra] of [["avisos", { dias: "5" }], ["cfo", {}], ["junta", {}]]) {
       const r = await encender(pedir, id, { confirmar: "1", ...extra });
       assert.equal(r.codigo, 200, r.cuerpo);
@@ -151,8 +151,8 @@ test("confirmed enable installs from FINCO_CARPETA with the app's node, mode 060
     assert.match(readFileSync(e.plist("avisos"), "utf8"), /<string>--dias<\/string><string>5<\/string>/);
     assert.match(readFileSync(e.plist("junta"), "utf8"), new RegExp(`<key>PATH</key><string>[^<]*${e.bin}[^<]*</string>`), "the meeting's PATH reaches claude");
     const pagina = (await pedir("GET", RUTAS.registro)).cuerpo;
-    for (const id of ["avisos", "cfo", "junta"]) assert.match(fila(pagina, id), /Encendido/);
-    assert.match(fila(pagina, "avisos"), /con 5 días de anticipación/);
+    for (const id of ["avisos", "cfo", "junta"]) assert.match(rowOf(pagina, id), /Encendido/);
+    assert.match(rowOf(pagina, "avisos"), /con 5 días de anticipación/);
 
     for (const id of ["avisos", "cfo", "junta"]) {
       const preguntaDeApagar = (await apagar(pedir, id)).cuerpo;
@@ -168,7 +168,7 @@ test("confirmed enable installs from FINCO_CARPETA with the app's node, mode 060
 });
 
 test("the guards of the ops scripts hold: days 1–14, no second install, claude required, the folder must carry the code", async () => {
-  await conApp({ conClaude: false }, async ({ e, pedir, ctx }) => {
+  await withApp({ conClaude: false }, async ({ e, pedir, ctx }) => {
     for (const dias of ["0", "15", "abc"]) {
       const r = await encender(pedir, "avisos", { confirmar: "1", dias });
       assert.equal(r.codigo, 409);
@@ -182,7 +182,7 @@ test("the guards of the ops scripts hold: days 1–14, no second install, claude
     assert.match(otra.cuerpo, /ya hay uno instalado/);
     assert.equal(e.log().split("\n").filter((l) => l.startsWith("bootstrap")).length, 1);
     const vacia = join(e.t, "vacia"); mkdirSync(vacia);
-    const sinCodigo = await confirmado(pedir, RUTAS.agentesEncender, { agente: "avisos", confirmar: "1" }, { agentes: e.deps({ carpeta: vacia }) });
+    const sinCodigo = await confirmed(pedir, RUTAS.agentesEncender, { agente: "avisos", confirmar: "1" }, { agentes: e.deps({ carpeta: vacia }) });
     assert.match(sinCodigo.cuerpo, /no encuentro el código de finco/);
     assert.equal(existsSync(e.plist("avisos")), false);
     assert.equal(ctx.agentes.carpeta, e.uso);
@@ -190,11 +190,11 @@ test("the guards of the ops scripts hold: days 1–14, no second install, claude
 });
 
 test("a launchctl that is missing reads ⊘, offers no switch and a confirmed enable changes nothing", async () => {
-  await conApp({ conLaunchctl: false }, async ({ e, pedir }) => {
+  await withApp({ conLaunchctl: false }, async ({ e, pedir }) => {
     const r = await pedir("GET", RUTAS.registro);
     for (const id of ["avisos", "cfo", "junta"]) {
-      assert.match(fila(r.cuerpo, id), /⊘ No pude mirar/);
-      assert.doesNotMatch(fila(r.cuerpo, id), /<form/);
+      assert.match(rowOf(r.cuerpo, id), /⊘ No pude mirar/);
+      assert.doesNotMatch(rowOf(r.cuerpo, id), /<form/);
     }
     const intento = await encender(pedir, "cfo", { confirmar: "1" });
     assert.equal(intento.codigo, 409);
@@ -204,14 +204,14 @@ test("a launchctl that is missing reads ⊘, offers no switch and a confirmed en
 });
 
 test("an agent installed from another folder is named and offered a change; confirming moves it and keeps the days", async () => {
-  await conApp({}, async ({ e, pedir }) => {
+  await withApp({}, async ({ e, pedir }) => {
     const desdeOtra = e.deps({ carpeta: e.otra });
-    assert.equal((await confirmado(pedir, RUTAS.agentesEncender, { agente: "avisos", confirmar: "1", dias: "7" }, { agentes: desdeOtra })).codigo, 200);
+    assert.equal((await confirmed(pedir, RUTAS.agentesEncender, { agente: "avisos", confirmar: "1", dias: "7" }, { agentes: desdeOtra })).codigo, 200);
     assert.ok(readFileSync(e.plist("avisos"), "utf8").includes(`${e.otra}/scripts/avisos.mjs`));
 
     const pagina = (await pedir("GET", RUTAS.registro)).cuerpo;
-    assert.ok(fila(pagina, "avisos").includes(`<code>${e.otra}</code>`), "names the other folder");
-    assert.match(fila(pagina, "avisos"), /Cambiar a esta carpeta/);
+    assert.ok(rowOf(pagina, "avisos").includes(`<code>${e.otra}</code>`), "names the other folder");
+    assert.match(rowOf(pagina, "avisos"), /Cambiar a esta carpeta/);
     assert.equal((await encender(pedir, "avisos", { confirmar: "1" })).codigo, 409, "without asking for the change a second install is refused");
 
     const pregunta = await encender(pedir, "avisos", { cambiar: "1" });
@@ -224,7 +224,7 @@ test("an agent installed from another folder is named and offered a change; conf
     assert.ok(texto.includes(`${e.uso}/scripts/avisos.mjs`) && !texto.includes(e.otra));
     assert.match(texto, /<string>--dias<\/string><string>7<\/string>/);
     assert.ok(e.cargado("avisos"));
-    assert.doesNotMatch(fila((await pedir("GET", RUTAS.registro)).cuerpo, "avisos"), /otra carpeta/);
+    assert.doesNotMatch(rowOf((await pedir("GET", RUTAS.registro)).cuerpo, "avisos"), /otra carpeta/);
   });
 });
 
@@ -233,7 +233,7 @@ test("only the captain on the Mac reaches the routes, and a window without launc
     assert.equal(claseDeRuta("POST", ruta, {}), "solo-mac");
     for (const rol of ["escritura", "lectura"]) assert.equal(permiteClase(rol, "solo-mac"), false);
   }
-  await conApp({}, async ({ e, pedir }) => {
+  await withApp({}, async ({ e, pedir }) => {
     const sin = await pedir("GET", RUTAS.registro, {}, { agentes: undefined });
     assert.doesNotMatch(sin.cuerpo, /Lo que corre solo/);
     const negado = await pedir("POST", RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: undefined });
@@ -243,12 +243,12 @@ test("only the captain on the Mac reaches the routes, and a window without launc
 });
 
 test("a launchctl that answers with an error is ⊘, not «off»: nothing is written and nothing installed is deleted", async () => {
-  await conApp({}, async ({ e, pedir }) => {
+  await withApp({}, async ({ e, pedir }) => {
     assert.equal((await encender(pedir, "cfo", { confirmar: "1" })).codigo, 200);
     const antes = readFileSync(e.plist("cfo"), "utf8");
     e.interruptor("FALLA");
     const pagina = (await pedir("GET", RUTAS.registro)).cuerpo;
-    for (const id of ["avisos", "cfo", "junta"]) assert.match(fila(pagina, id), /⊘ No pude mirar/);
+    for (const id of ["avisos", "cfo", "junta"]) assert.match(rowOf(pagina, id), /⊘ No pude mirar/);
     const apagado = await apagar(pedir, "cfo", { confirmar: "1" });
     assert.equal(apagado.codigo, 409);
     assert.match(apagado.cuerpo, /no pude mirar el estado en esta Mac/);
@@ -261,12 +261,12 @@ test("a launchctl that answers with an error is ⊘, not «off»: nothing is wri
 });
 
 test("a plist nobody loaded is named with its folder and days, refuses a new install and is removed on request", async () => {
-  await conApp({}, async ({ e, pedir }) => {
+  await withApp({}, async ({ e, pedir }) => {
     assert.equal((await encender(pedir, "avisos", { confirmar: "1", dias: "6" })).codigo, 200);
     rmSync(join(e.t, "estado", ETIQUETAS.avisos));
     const pagina = (await pedir("GET", RUTAS.registro)).cuerpo;
-    assert.match(fila(pagina, "avisos"), /Apagado/);
-    assert.ok(fila(pagina, "avisos").includes(`<code>${e.uso}</code>`) && /con 6 días de anticipación/.test(fila(pagina, "avisos")));
+    assert.match(rowOf(pagina, "avisos"), /Apagado/);
+    assert.ok(rowOf(pagina, "avisos").includes(`<code>${e.uso}</code>`) && /con 6 días de anticipación/.test(rowOf(pagina, "avisos")));
     assert.equal((await encender(pedir, "avisos", { confirmar: "1" })).codigo, 409);
     assert.equal((await apagar(pedir, "avisos", { confirmar: "1" })).codigo, 200);
     assert.equal(existsSync(e.plist("avisos")), false);
@@ -274,14 +274,14 @@ test("a plist nobody loaded is named with its folder and days, refuses a new ins
 });
 
 test("a change that does not load puts the old job back, and one that launchd cannot confirm keeps the new plist and says so", async () => {
-  await conApp({}, async ({ e, pedir }) => {
+  await withApp({}, async ({ e, pedir }) => {
     const desdeOtra = e.deps({ carpeta: e.otra });
-    assert.equal((await confirmado(pedir, RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: desdeOtra })).codigo, 200);
+    assert.equal((await confirmed(pedir, RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: desdeOtra })).codigo, 200);
     const viejo = readFileSync(e.plist("cfo"), "utf8");
     e.interruptor("NOCARGA", `${e.uso}/scripts/cfo.mjs`);
     const fallo = await encender(pedir, "cfo", { cambiar: "1", confirmar: "1" });
     assert.equal(fallo.codigo, 409);
-    assert.match(fallo.cuerpo, /la Mac no lo cargó/);
+    assert.match(fallo.cuerpo, /el anterior volvió a quedar encendido como estaba/);
     assert.equal(readFileSync(e.plist("cfo"), "utf8"), viejo, "the old plist is back as it was");
     assert.ok(e.cargado("cfo"), "and loaded again");
     assert.equal(existsSync(`${e.plist("cfo")}.nuevo`), false);
@@ -290,15 +290,15 @@ test("a change that does not load puts the old job back, and one that launchd ca
     e.interruptor("INCIERTO");
     const incierto = await encender(pedir, "cfo", { cambiar: "1", confirmar: "1" });
     assert.equal(incierto.codigo, 409);
-    assert.match(incierto.cuerpo, /la Mac no me dijo si quedó encendido/);
+    assert.match(incierto.cuerpo, /la Mac no dijo si quedó encendido/);
     assert.ok(readFileSync(e.plist("cfo"), "utf8").includes(`${e.uso}/scripts/cfo.mjs`), "the replacement stays on disk: it may well be loaded");
   });
 });
 
 test("a confirmation made from a state that has since changed is asked again instead of acting", async () => {
-  await conApp({}, async ({ e, pedir, ctx }) => {
+  await withApp({}, async ({ e, pedir, ctx }) => {
     const pregunta = await encender(pedir, "cfo");
-    const visto = vistoDe(pregunta.cuerpo);
+    const visto = seenTokenOf(pregunta.cuerpo);
     assert.ok(visto);
     // Another window turns it on while this one still shows the question.
     assert.equal((await encender(pedir, "cfo", { confirmar: "1" })).codigo, 200);
@@ -314,13 +314,15 @@ test("a confirmation made from a state that has since changed is asked again ins
 });
 
 test("the job runs on the package's node and with a PATH that reaches claude and the statement readers when the app was opened from the Finder", async () => {
-  await conApp({ claudeEn: ".local/bin" }, async ({ e, pedir }) => {
+  await withApp({ claudeEn: ".local/bin" }, async ({ e, pedir }) => {
     const paquete = join(e.t, "finco.app", "Contents", "Resources", "bin"), lectores = join(e.t, "lectores");
     mkdirSync(paquete, { recursive: true }); mkdirSync(lectores);
     symlinkSync(process.execPath, join(paquete, "node"));
     for (const p of ["pdftotext", "tesseract"]) { writeFileSync(join(lectores, p), "#!/bin/sh\n"); chmodSync(join(lectores, p), 0o755); }
-    const finder = { agentes: e.deps({ env: { PATH: `${paquete}:${lectores}:${e.bin}:/usr/bin:/bin` } }) };
-    for (const id of ["cfo", "junta"]) assert.equal((await confirmado(pedir, RUTAS.agentesEncender, { agente: id, confirmar: "1" }, finder)).codigo, 200, id);
+    // No injected node: the app finds the package's on its PATH, as when it is opened from the Finder.
+    const { node: _inyectado, ...sinNodo } = e.deps({ env: { PATH: `${paquete}:${lectores}:${e.bin}:/usr/bin:/bin` } });
+    const finder = { agentes: sinNodo };
+    for (const id of ["cfo", "junta"]) assert.equal((await confirmed(pedir, RUTAS.agentesEncender, { agente: id, confirmar: "1" }, finder)).codigo, 200, id);
     const cfo = readFileSync(e.plist("cfo"), "utf8"), junta = readFileSync(e.plist("junta"), "utf8");
     for (const texto of [cfo, junta]) assert.ok(texto.includes(`<string>${join(paquete, "node")}</string>`), "the package's node runs the job");
     assert.ok(new RegExp(`<key>PATH</key><string>${paquete}:[^<]*${lectores}[^<]*:/usr/bin`).test(cfo), "the CFO reaches pdftotext and tesseract");
@@ -329,7 +331,7 @@ test("the job runs on the package's node and with a PATH that reaches claude and
 });
 
 test("«Lo que corre solo» stays on every page of Tu registro and is hidden from a role that cannot use it", async () => {
-  await conApp({}, async ({ e, pedir }) => {
+  await withApp({}, async ({ e, pedir }) => {
     const sinFicha = await pedir("POST", RUTAS.registroFicha, { entidad: "cuenta", modo: "editar", etiqueta: "no existe" });
     assert.equal(sinFicha.codigo, 409);
     assert.match(sinFicha.cuerpo, /Lo que corre solo/);
@@ -339,5 +341,39 @@ test("«Lo que corre solo» stays on every page of Tu registro and is hidden fro
     assert.equal(e.log(), antes, "launchd is not asked for a role that cannot use the block");
     const capitan = await pedir("GET", RUTAS.registro, {}, { persona: { persona: "titular", nombre: "Titular sint", rol: "capitan" } });
     assert.match(capitan.cuerpo, /Lo que corre solo/);
+  });
+});
+
+test("a node that is not the package's is refused, and a restore that fails is told apart from one that worked", async () => {
+  await withApp({}, async ({ e, pedir }) => {
+    const { node: _inyectado, ...ajeno } = e.deps();
+    const r = await confirmed(pedir, RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: ajeno });
+    assert.equal(r.codigo, 409);
+    assert.match(r.cuerpo, /no identifico el programa de finco/);
+    assert.equal(existsSync(e.plist("cfo")), false);
+
+    const desdeOtra = e.deps({ carpeta: e.otra });
+    assert.equal((await confirmed(pedir, RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: desdeOtra })).codigo, 200);
+    // Neither the new nor the old plist loads: the old one cannot be put back, and the page does not say it was.
+    e.interruptor("NOCARGA", "/scripts/cfo.mjs");
+    const sinVolver = await encender(pedir, "cfo", { cambiar: "1", confirmar: "1" });
+    assert.equal(sinVolver.codigo, 409);
+    assert.match(sinVolver.cuerpo, /no pude volver a dejar el anterior/);
+    assert.doesNotMatch(sinVolver.cuerpo, /volvió a quedar encendido/);
+  });
+});
+
+test("turning off says how often it runs and what stops going to Claude, and a leftover file is called what it is", async () => {
+  await withApp({}, async ({ e, pedir }) => {
+    assert.equal((await encender(pedir, "junta", { confirmar: "1" })).codigo, 200);
+    const pregunta = (await apagar(pedir, "junta")).cuerpo;
+    assert.match(pregunta, /Hoy corre solo los lunes a las 8:00/);
+    assert.match(pregunta, /Deja de pedirle a Claude estas consultas: .*qué cortes y pagos vienen/);
+    assert.equal((await encender(pedir, "cfo", { confirmar: "1" })).codigo, 200);
+    assert.match((await apagar(pedir, "cfo")).cuerpo, /No manda nada a Claude/);
+    rmSync(join(e.t, "estado", ETIQUETAS.cfo));
+    const suelto = (await apagar(pedir, "cfo")).cuerpo;
+    assert.match(suelto, /quedó de un intento anterior y no corre/);
+    assert.doesNotMatch(suelto, /Hoy corre solo/);
   });
 });

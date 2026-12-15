@@ -143,7 +143,7 @@ test("LANZADOR_DE_CLAUDE nombra UN archivo, sin acceso a sobres, compuerta, mode
   const buscador = sinComentarios(leer(BUSCADOR_DE_CLAUDE));
   assert.doesNotMatch(buscador, /--strict-mcp-config|--mcp-config/);
   assert.equal(buscador.match(/["']claude["']/g).length, 1);
-  assert.match(buscador, /buscar\("claude", d\)/);
+  assert.match(buscador, /searchIn\(.*, "claude"\)/);
   const armadores = fuentes("scripts", mjs).filter((r) => r !== BUSCADOR_DE_CLAUDE && /--strict-mcp-config|--mcp-config|["']claude["']/.test(sinComentarios(leer(r))));
   assert.deepEqual(armadores, LANZADOR_DE_CLAUDE, "otro archivo arma el comando de claude");
 });
