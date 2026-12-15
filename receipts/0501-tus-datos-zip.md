@@ -1,7 +1,7 @@
 ---
 receipt: 0501
 clauses: [SPEC-app-local§identidad]
-code_sha: a107473
+code_sha: 43b7b9d
 verifier: code
 novedad: You can export your data to one .zip from Tu registro and import a folder or .zip, with checks before anything is written.
 ---
@@ -14,7 +14,7 @@ Before the change there was no way to move a household between Macs: copying `~/
 
 ## green
 
-- `node --test scripts/lib/datos.test.mjs => 32 pass, 0 fail @ a107473`, ten consecutive runs, no retries. Synthetic households only: identical round trip, an exported folder, learned profiles, each rejection (absolute and `..` paths, links, pipes, macOS-declared links, changed fingerprint, missing fingerprint list, oversized entry, damaged, foreign-key-broken or newer ledger, newer format), the confirmation seal, recovery after a failed restore, the single lock, unique saved zips, and the real program run end to end.
+- `node --test scripts/lib/datos.test.mjs => 41 pass, 0 fail @ 43b7b9d`, ten consecutive runs, no retries. Synthetic households only: identical round trip, an exported folder, learned profiles, each rejection (absolute and `..` paths, links, pipes, macOS-declared links, changed fingerprint, missing fingerprint list, oversized entry, damaged, foreign-key-broken or newer ledger, newer format), the confirmation seal, recovery after a failed restore, the single lock, unique saved zips, and the real program run end to end.
 - The "older ledger" fixture is the current schema cut at its first 30 migrations (there is no published earlier tag with a different schema to anchor to); the test checks rows and that the restore point holds the ledger as it arrived.
 - Mutations, each restored afterwards (`mutaciones.txt` in the task evidence): break the behavior, see the named test fail.
 
@@ -31,9 +31,10 @@ Before the change there was no way to move a household between Macs: copying `~/
 | size bound off | `a zip without finco's fingerprint list is refused, and so is one that is too large…` |
 | lock released before the swap | `…under ONE lock…`, swap and phone-access tests |
 
-- Window: the `datos` scenario of `tests/herramientas/ventana-mac/main.swift` drives the REAL `scripts/datos.mjs` on a synthetic tree (`preparar-datos.mjs`, `datos-real.sh`), run by hand because `falsar-ventana-mac.sh` is not in this repository. It shows a request that is not a click on the main frame asking for nothing, a synced folder asking first, no export when the sync check fails, importing over data needing two yes answers with finco shut down first, and a damaged source shutting nothing down. Stand-ins: `aviso-destino` failing, `lsof` answering «nobody on 8096», and a synthetic HOME.
+- Second-round mutations (`mutaciones-2.txt` in the task evidence), each restored: undo that leaves a new folder installed, recovery that deletes lookalike folders, a seal that ignores the preview, an unconditional ledger check, backslash conversion in names, a sync-check failure read as «not synced», a linked backup folder followed, an unbounded central directory, pairing judged from `personas.json`. Each turned exactly the test named for it red.
+- Window: the `datos` scenario of `tests/herramientas/ventana-mac/main.swift` drives the REAL `scripts/datos.mjs` on a synthetic tree made under the system temp folder (`preparar-datos.mjs`, `datos-real.sh`; the preparer only writes inside a tree it marked), run by hand because `falsar-ventana-mac.sh` is not in this repository. It shows a request that is not a click on the main frame asking for nothing, a synced folder asking first, no export when the sync check fails, importing over data needing two yes answers with finco shut down first, and a damaged source shutting nothing down. Stand-ins: `aviso-destino` failing, `lsof` answering «nobody on 8096», and a synthetic HOME.
 - Rapid and slow lanes of `scripts/tandas.mjs` at the final commit: see the report.
 
 ## note
 
-Measured on synthetic data only; no real household was read. The swap is journaled with recovery, not a single rename (FC-Entry 089).
+Measured on synthetic data only; no real household was read. The swap is journaled with recovery, not a single rename (FC-Entry 089, narrowed by 090). The window path that keeps finco closed when an undo fails is compiled and read but not exercised by the harness.
