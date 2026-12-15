@@ -1,5 +1,6 @@
 // Transporte de --hogar en el receptor único. Sin imports de red: el receptor
 // inyecta createServer. Todo detalle se arma por el despacho existente, en RAM.
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
@@ -12,6 +13,7 @@ import { leerBytesPrivados } from "./sesiones-disco.mjs";
 import { archivoSeguro } from "./version-restaurar.mjs";
 import { crearPunto, listarPuntos } from "./restauracion-disco.mjs";
 import { hoyLocal } from "./fecha-local.mjs";
+import { checkCode, MANIFEST_IN_FOLDER } from "./app-code-manifest.mjs";
 import { manejar } from "./app-local/app.mjs";
 import { CSP_APP_LOCAL, RUTAS, RUTAS_CSV_ACTIVIDAD } from "./app-local/contrato.mjs";
 import { TOPE_DEL_CUERPO } from "./recepcion-pdf.mjs";
@@ -22,8 +24,10 @@ const RAIZ_CODIGO = fileURLToPath(new URL("../../", import.meta.url));
 const fallo = (motivo) => Object.assign(new Error(motivo), { motivo });
 const git = (args) => execFileSync("git", args, { cwd: RAIZ_CODIGO, encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] }).trim();
 
-// El registro de V3 acredita el acto del capitán; el tag anotado y HEAD deben
-// coincidir. Ninguna bandera/variable del receptor salta esta comprobación.
+// The V3 registry records the captain's install; the code that runs must be that version. In a checkout,
+// git proves it (annotated tag, HEAD and a clean tree); in the folder finco.app copies its code to, which
+// has no git, the package's code manifest proves the same three facts. No flag or variable of the
+// receiver skips either check.
 export function exigirVersionHogar(raizDatos) {
   archivoSeguro(raizDatos, "version-instalada.json");
   let e;
@@ -32,6 +36,14 @@ export function exigirVersionHogar(raizDatos) {
   const v = e?.actual?.version;
   if (e?.formato !== 1 || e.fase !== "instalada" || !/^v\d+\.\d+(?:\.\d+)?$/.test(v ?? "")
     || !/^[a-f0-9]{40}$/.test(e.actual.commit)) throw fallo("hogar-sin-version-aprobada");
+  // A checkout is judged by git even if a manifest shows up in it.
+  const manifestPath = join(RAIZ_CODIGO, MANIFEST_IN_FOLDER);
+  if (!existsSync(join(RAIZ_CODIGO, ".git")) && existsSync(manifestPath)) {
+    let manifestText;
+    try { archivoSeguro(RAIZ_CODIGO, MANIFEST_IN_FOLDER); manifestText = readFileSync(manifestPath, "utf8"); } catch { throw fallo("hogar-version-difiere"); }
+    if (!checkCode({ codeRoot: RAIZ_CODIGO, manifestText, version: v, commit: e.actual.commit }).ok) throw fallo("hogar-version-difiere");
+    return;
+  }
   try {
     if (git(["cat-file", "-t", `refs/tags/${v}`]) !== "tag"
       || git(["rev-parse", "HEAD"]) !== e.actual.commit

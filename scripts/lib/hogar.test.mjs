@@ -23,6 +23,9 @@ import { listarPuntos, verificarPunto } from "./restauracion-disco.mjs";
 import { openLedger } from "./ledger.mjs";
 import { crearStubs, perilla, NOMBRE_SINT, CUENTA_SINT } from "../../tests/herramientas/stubs-tablero.mjs";
 import { sembrarHogar } from "../../tests/fixtures/tablero-hogar/sembrar.mjs";
+import { listaDelPaquete } from "./instalador-lista.mjs";
+import { buildManifest, MANIFEST_IN_FOLDER, MANIFEST_IN_PACKAGE } from "./app-code-manifest.mjs";
+import { conciliarRegistro } from "./actualizar-paquete.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const RAIZ = fileURLToPath(new URL("../../", import.meta.url)).replace(/\/$/, "");
@@ -210,17 +213,22 @@ test("H9–H11: antes de guardar se verifica punto diario; una versión no aprob
 });
 
 // Stubs nuevos viven ANTES de todo binario real y también llegan al plist.
-async function servicio(t) {
-  const f = await fixture(t, { semilla: true });
-  const stubs = crearStubs(join(f.config.raiz, "stubs"));
+function stubsDelHogar(dir) {
+  const stubs = crearStubs(dir);
   const ejecutar = (n, texto) => { escribir(join(stubs.bin, n), texto, 0o755); chmodSync(join(stubs.bin, n), 0o755); };
   for (const n of ["security", "op"]) ejecutar(n, "#!/bin/sh\necho credential-stub-invoked >&2\nexit 99\n");
-  // El wrapper de git sólo modela lecturas locales del guard V3.
-  const sha = "a".repeat(40);
-  ejecutar("git", `#!/bin/sh\ncase "$1" in\ncat-file) echo tag;;\nrev-parse) echo ${sha};;\nstatus) exit 0;;\n*) exit 99;;\nesac\n`);
   // whois refleja a la propietaria para su IP, sin cambiar el stub común del 8095.
   const ts = readFileSync(join(stubs.bin, "tailscale"), "utf8");
   escribir(join(stubs.bin, "tailscale"), ts.replace('ip="$3"', `ip="$3"\n    cuenta="${CUENTA_SINT}"; [ "$ip" = 100.64.0.2 ] && cuenta="${PAREJA}"`).replace(`"UserProfile":{"LoginName":"${CUENTA_SINT}"}`, '"UserProfile":{"LoginName":"%s"}').replace('"$id" "$id" "$id"', '"$id" "$id" "$id" "$cuenta"'), 0o755);
+  return { stubs, ejecutar };
+}
+
+async function servicio(t) {
+  const f = await fixture(t, { semilla: true });
+  const { stubs, ejecutar } = stubsDelHogar(join(f.config.raiz, "stubs"));
+  // El wrapper de git sólo modela lecturas locales del guard V3.
+  const sha = "a".repeat(40);
+  ejecutar("git", `#!/bin/sh\ncase "$1" in\ncat-file) echo tag;;\nrev-parse) echo ${sha};;\nstatus) exit 0;;\n*) exit 99;;\nesac\n`);
   json(join(f.config.datos, "version-instalada.json"), { formato: 1, fase: "instalada", actual: { version: "v2.0", commit: sha } });
   const env = { ...process.env, PATH: `${stubs.bin}:${process.env.PATH}`, HOME: join(f.config.raiz, "home"), FC_RAIZ: f.config.raiz,
     FC_HOGAR_DIR: f.config.dir, FC_HOGAR_LOG: join(f.config.raiz, "hogar.log"), FC_LAUNCHAGENTS: join(f.config.raiz, "agentes"), FC_REGISTRO_ESCRITURA: join(f.config.datos, "invocaciones-escritura.log") };
@@ -575,4 +583,97 @@ test("el modo hogar no vuelca archivos ni acepta otra superficie, reloj o puerto
   const codigo = ["ops/hogar.sh", "scripts/hogar-siempre.sh"].map((f) => readFileSync(join(RAIZ, f), "utf8").split("\n").filter((l) => !l.trim().startsWith("#")).join("\n")).join("\n");
   assert.doesNotMatch(codigo, /\bfunnel\b|--https|0\.0\.0\.0|\bshare\b/);
   assert.match(readFileSync(join(RAIZ, "ops/com.finanzas-control.hogar.plist.plantilla"), "utf8"), /SuccessfulExit<\/key><false\/>/);
+});
+
+// FIC-227: the folder finco.app copies its code to (`~/finco`) has no git, and the door has to start there
+// without loosening its version guard. The folder is built the way the app builds it: the package's code
+// (instalador-lista) and its code manifest in a finco.app, copied by the real instalador/preparar.sh, the
+// registry reconciled with the package as the window does when it opens, and the package's git stub
+// (instalador/git.sh, exit 128) ahead of any real git.
+async function servicioDeLaApp(t) {
+  const base = mkdtempSync(join(tmpdir(), "fc-hogar-app-"));
+  const limpiezas = [];
+  t.after(async () => {
+    for (const limpiar of limpiezas) await limpiar();
+    rmSync(base, { recursive: true, force: true });
+  });
+  const res = join(base, "finco.app", "Contents", "Resources"), codigo = join(res, "codigo"), uso = join(base, "finco");
+  const lista = spawnSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: RAIZ, encoding: "utf8" });
+  assert.equal(lista.status, 0, lista.stderr);
+  // From the port-shifted copy, so the door listens where this test can reach it.
+  for (const ruta of listaDelPaquete(lista.stdout.split("\0").filter(Boolean)).filter((r) => existsSync(join(COPIA, r)))) {
+    mkdirSync(dirname(join(codigo, ruta)), { recursive: true });
+    copyFileSync(join(COPIA, ruta), join(codigo, ruta));
+  }
+  const commit = spawnSync("git", ["rev-parse", "HEAD"], { cwd: RAIZ, encoding: "utf8" }).stdout.trim();
+  writeFileSync(join(res, "version"), `v2.0-${commit.slice(0, 7)}\n`);
+  writeFileSync(join(res, "commit"), `${commit}\n`);
+  writeFileSync(join(res, MANIFEST_IN_PACKAGE), JSON.stringify(buildManifest({ codeDir: codigo, commit, tag: "v2.0" })));
+  for (const f of ["preparar.sh", "fonts.conf"]) copyFileSync(join(RAIZ, "instalador", f), join(res, f));
+  mkdirSync(join(res, "bin"));
+  copyFileSync(join(RAIZ, "instalador", "git.sh"), join(res, "bin", "git"));
+  chmodSync(join(res, "bin", "git"), 0o755);
+  const preparar = spawnSync("sh", ["-c", `PAQUETE="$1"; . "$PAQUETE/Contents/Resources/preparar.sh"; preparar_uso`, "sh", join(base, "finco.app")],
+    { env: { PATH: "/usr/bin:/bin", HOME: base, FINCO_CARPETA: uso }, encoding: "utf8" });
+  assert.equal(preparar.status, 0, preparar.stderr);
+  assert.equal(conciliarRegistro({ raiz: uso, paquete: join(base, "finco.app") }).estado, "listo");
+  const config = configuracionHogar({ hogar: true, raiz: uso, "tailnet-host": NOMBRE_SINT });
+  guardarPersonas(config.dir, personas());
+  await sembrarHogar(config.rutas.db, { raiz: uso });
+  const { stubs } = stubsDelHogar(join(base, "stubs"));
+  const env = { ...process.env, PATH: `${stubs.bin}:${join(res, "bin")}:${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: join(base, "home"),
+    FC_HOGAR_LOG: join(base, "hogar.log"), FC_LAUNCHAGENTS: join(base, "agentes"), FC_REGISTRO_ESCRITURA: join(config.datos, "invocaciones-escritura.log") };
+  const ops = (...a) => spawnSync("bash", ["ops/hogar.sh", ...a], { cwd: uso, env, encoding: "utf8", timeout: 45000 });
+  limpiezas.push(() => ops("apagar"));
+  const cli = (args) => spawnSync(process.execPath, ["scripts/hogar.mjs", ...args, "--dir", config.dir], { cwd: uso, env, encoding: "utf8" });
+  const cabeceras = { host: `${NOMBRE_SINT}:${PUERTO}`, origin: `http://${NOMBRE_SINT}:${PUERTO}`, "tailscale-user-login": PAREJA, "x-forwarded-for": "100.64.0.2" };
+  const http = (ruta, cuerpo) => new Promise((ok, no) => {
+    const r = request({ host: "127.0.0.1", port: PUERTO, path: ruta, method: cuerpo ? "POST" : "GET", headers: { "content-type": "application/x-www-form-urlencoded", ...cabeceras } }, (s) => {
+      let texto = ""; s.on("data", (b) => { texto += b; }); s.on("end", () => ok({ codigo: s.statusCode, cuerpo: texto, cabeceras: s.headers }));
+    });
+    r.on("error", no); r.end(cuerpo ? new URLSearchParams(cuerpo).toString() : "");
+  });
+  return { uso, config, env, ops, cli, cabeceras, http };
+}
+
+test("FIC-227: in the app's folder, with no git, the door starts and writes on the tagged version; an edited code file stops it", async (t) => {
+  const f = await servicioDeLaApp(t);
+  assert.equal(existsSync(join(f.uso, ".git")), false);
+  const instalar = f.ops("instalar");
+  assert.equal(instalar.status, 0, instalar.stdout + instalar.stderr + (existsSync(f.env.FC_HOGAR_LOG) ? readFileSync(f.env.FC_HOGAR_LOG, "utf8") : ""));
+  assert.match(f.cli(["comprobar", "--datos", f.config.datos]).stdout, /Versión aprobada y personas válidas/);
+  const alta = f.cli(["enrolar", "pareja"]);
+  const codigo = /CÓDIGO DE ENROLAMIENTO:\s+([A-Z0-9-]+)/.exec(alta.stdout)[1];
+  const entrada = await f.http("/entrar", { codigo });
+  assert.equal(entrada.codigo, 303);
+  f.cabeceras.cookie = entrada.cabeceras["set-cookie"][0].split(";")[0];
+  assert.equal(f.cli(["rol", "pareja", "escritura"]).status, 0);
+  // Each write asks for a level the household is not on yet (the seeded one is «moderado»).
+  const guardar = async (nivel) => {
+    const sim = await f.http("/tablero/nivel/simular", { nivel });
+    assert.equal(sim.codigo, 200);
+    const token = /name="token" value="([^"]+)"/.exec(sim.cuerpo)[1];
+    return (await f.http("/tablero/nivel/guardar", { nivel, token, quien: "titular:mac" })).codigo;
+  };
+  assert.equal(await guardar("conservador"), 200);
+
+  const receptor = join(f.uso, "scripts/lib/hogar-receptor.mjs");
+  writeFileSync(receptor, `${readFileSync(receptor, "utf8")}\n`);
+  const negada = f.cli(["comprobar", "--datos", f.config.datos]);
+  assert.equal(negada.status, 2);
+  assert.match(negada.stderr, /hogar-version-difiere/);
+  assert.equal(await guardar("agresivo"), 409, "a write through the running door is refused too");
+  assert.notEqual(f.ops("estado").status, 0);
+});
+
+test("FIC-227: in the app's folder the door still refuses a package without a code manifest, or one not built from the tag", async (t) => {
+  const f = await servicioDeLaApp(t);
+  const manifiesto = join(f.uso, MANIFEST_IN_FOLDER), texto = readFileSync(manifiesto, "utf8");
+  rmSync(manifiesto);
+  const sinManifiesto = f.ops("instalar");
+  assert.notEqual(sinManifiesto.status, 0);
+  assert.match(sinManifiesto.stdout, /la versión instalada no está aprobada o esta carpeta cambió; no se instala/);
+  writeFileSync(manifiesto, JSON.stringify({ ...JSON.parse(texto), tag: null }));
+  assert.match(f.ops("instalar").stdout, /la versión instalada no está aprobada o esta carpeta cambió; no se instala/);
+  assert.equal(existsSync(join(f.env.FC_LAUNCHAGENTS, "com.finanzas-control.hogar.plist")), false);
 });

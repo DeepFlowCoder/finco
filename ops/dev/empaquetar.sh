@@ -89,6 +89,9 @@ tar -cf - -T "$TMP/lista.txt" | tar -xf - -C "$RES/codigo"
 printf '%s-%s\n' "$VERSION" "$COMMIT" > "$RES/version"
 # El commit COMPLETO: el registro de versión (data/version-instalada.json) lo exige y la actualización lo compara con el de la versión publicada.
 git rev-parse HEAD > "$RES/commit"
+# The folder the app copies its code to has no git: this manifest lets the phone door prove there that it runs
+# the tagged version, file by file (scripts/lib/app-code-manifest.mjs).
+node ops/dev/code-manifest.mjs write --codigo "$RES/codigo" --version "$VERSION" > "$RES/code-manifest.json"
 cp instalador/preparar.sh instalador/fonts.conf "$RES/"
 
 # ── la ventana, sus programas, el icono y el Info.plist ────────────────────────────────
