@@ -361,13 +361,15 @@ Task { @MainActor in
         registro["autorizadaLibre"] = argumentos().last ?? ""
         // A syncing folder: with «no» nothing is written; with «sí» it is exported.
         bandera("nube", true)
-        let antesN = corridas().count, avisosN = avisos().count
+        let antesN = corridas().count, avisosN = avisos().count, preguntasN = preguntas().count
         respuestas = [false]; await clic("exp")
         _ = await sinTrabajo()
-        registro["nubeNoExporta"] = corridas().dropFirst(antesN).map { $0.prefix(14) } == ["sub=aviso-dest"] && preguntas().last?.contains("iCloud Drive") == true && avisos().count == avisosN
+        registro["nubeNoExporta"] = corridas().dropFirst(antesN).map { $0.prefix(14) } == ["sub=aviso-dest"] && preguntas().dropFirst(preguntasN).count == 1 && preguntas().last?.contains("iCloud Drive") == true && !avisos().dropFirst(avisosN).contains { $0.hasPrefix("Exporté tus datos") }
+        // The «sí» is its own attempt: it must ask again, run the export and announce its own success.
+        let antesS = corridas().count, avisosS = avisos().count, preguntasS = preguntas().count
         respuestas = [true]; await clic("exp")
         _ = await sinTrabajo()
-        registro["nubeSiExporta"] = corridas().last == "sub=exportar servidor-escuchando=si" && avisos().count == avisosN + 1 && (avisos().last ?? "").hasPrefix("Exporté tus datos")
+        registro["nubeSiExporta"] = preguntas().dropFirst(preguntasS).count == 1 && preguntas().last?.contains("iCloud Drive") == true && corridas().dropFirst(antesS).last == "sub=exportar servidor-escuchando=si" && avisos().count == avisosS + 1 && (avisos().last ?? "").hasPrefix("Exporté tus datos")
         // What the person approved travels with the export: the service for a syncing folder, `-` for a free one.
         registro["autorizadaNube"] = argumentos().last ?? ""
         bandera("nube", false)
@@ -401,7 +403,6 @@ Task { @MainActor in
         let volvioNo = await enRegistro()
         registro["corridasSegundoNo"] = Array(corridas().dropFirst(antesD))
         registro["preguntasSegundoNo"] = Array(preguntas().dropFirst(antesQ))
-        // The second «no» is only honoured if two questions were asked, the program inspected and never imported, and no notice says it imported.
         registro["segundoNoImporta"] = volvioNo && preguntas().count == antesQ + 2 && (registro["corridasSegundoNo"] as? [String]) == ["sub=inspeccionar servidor-escuchando=si"] && !avisos().dropFirst(antesAD).contains { $0.hasPrefix("Importé tus datos") }
         let antesE = corridas().count, antesQE = preguntas().count, antesAE = avisos().count
         respuestas = [true, true]; await clic("imp")
