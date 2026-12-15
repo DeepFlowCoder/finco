@@ -1,7 +1,7 @@
 ---
 receipt: 0501
 clauses: [SPEC-app-local§identidad]
-code_sha: 0b2516c
+code_sha: c24f7d8
 verifier: code
 novedad: You can export your data to one .zip from Tu registro and import a folder or .zip, with checks before anything is written.
 ---
@@ -14,7 +14,7 @@ Before the change there was no way to move a household between Macs: copying `~/
 
 ## green
 
-- `node --test scripts/lib/datos.test.mjs => 41 pass, 0 fail @ 0b2516c`, ten consecutive runs, no retries. Synthetic households only: identical round trip, an exported folder, learned profiles, each rejection (absolute and `..` paths, links, pipes, macOS-declared links, changed fingerprint, missing fingerprint list, oversized entry, damaged, foreign-key-broken or newer ledger, newer format), the confirmation seal, recovery after a failed restore, the single lock, unique saved zips, and the real program run end to end.
+- `node --test scripts/lib/datos.test.mjs => 47 pass, 0 fail @ c24f7d8`, ten consecutive runs run at that commit (`repeticiones-3.txt`), no retries. Synthetic households only: identical round trip, an exported folder, learned profiles, each rejection (absolute and `..` paths, links, pipes, macOS-declared links, changed fingerprint, missing fingerprint list, oversized entry, damaged, foreign-key-broken or newer ledger, newer format), the confirmation seal, recovery after a failed restore, the single lock, unique saved zips, and the real program run end to end.
 - The "older ledger" fixture is the current schema cut at its first 30 migrations (there is no published earlier tag with a different schema to anchor to); the test checks rows and that the restore point holds the ledger as it arrived.
 - Mutations, each restored afterwards (`mutaciones.txt` in the task evidence): break the behavior, see the named test fail.
 
@@ -33,7 +33,8 @@ Before the change there was no way to move a household between Macs: copying `~/
 
 - Second-round mutations (`mutaciones-2.txt` in the task evidence), each restored: undo that leaves a new folder installed, recovery that deletes lookalike folders, a seal that ignores the preview, an unconditional ledger check, backslash conversion in names, a sync-check failure read as «not synced», a linked backup folder followed, an unbounded central directory, pairing judged from `personas.json`. Each turned exactly the test named for it red.
 - Window: the `datos` scenario of `tests/herramientas/ventana-mac/main.swift` drives the REAL `scripts/datos.mjs` on a synthetic tree made under the system temp folder (`preparar-datos.mjs`, `datos-real.sh`; the preparer only writes inside a tree it marked), run by hand because `falsar-ventana-mac.sh` is not in this repository. It shows a request that is not a click on the main frame asking for nothing, a synced folder asking first, no export when the sync check fails, importing over data needing two yes answers with finco shut down first, and a damaged source shutting nothing down. Stand-ins: `aviso-destino` failing, `lsof` answering «nobody on 8096», and a synthetic HOME.
-- Rapid and slow lanes of `scripts/tandas.mjs` at the final commit: see the report.
+- Rapid and slow lanes of `scripts/tandas.mjs` at c24f7d8: rapidas 3859 pass, 0 fail; lentas 1473 pass, 0 fail. The earlier runs at 43b7b9d do not count for this commit; history was rewritten after them and the code changed again.
+- Third-round mutations (`mutaciones-4.txt` in the task evidence), each restored: unreadable journal treated as empty, exporter claiming a temporary it did not create, a path read through a linked folder, a seal that ignores whether the source brought its fingerprint list; each fails the test named for it. Not exercised: the exporter's 1 GiB per-file and 8 GiB total bounds and a case-sensitive source with colliding names (a 1 GiB buffer and a case-sensitive volume are not available to the suite).
 
 ## note
 
