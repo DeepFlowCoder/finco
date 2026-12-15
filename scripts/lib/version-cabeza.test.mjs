@@ -12,6 +12,8 @@ import { sembrarHogar, HOY } from "../../tests/fixtures/tablero-hogar/sembrar.mj
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { medirAdelanto } from "./version-adelanto.mjs";
+import { buildManifest, MANIFEST_IN_FOLDER } from "./app-code-manifest.mjs";
+import { versionDeManifiesto } from "./acciones/salud.mjs";
 
 const RAIZ = fileURLToPath(new URL("../../", import.meta.url)).replace(/\/$/, "");
 const REGISTRO = (extra = {}) => ({ formato: 1, fase: "instalada", actual: { version: "v1.0.2", commit: "a".repeat(40) }, anterior: null,
@@ -157,6 +159,39 @@ test("medirAdelanto mide el código que ejecuta, y los datos son los de --raiz: 
   const m = medirAdelanto({ codigo: otro, datos: raiz });
   assert.equal(m.head, git(otro, "rev-parse", "HEAD"));
   assert.equal(m.cambios, null, "el registro de los datos no está en la historia del código que corre");
+});
+
+// FINC-25: la copia que instala finco.app no tiene git; su manifiesto prueba la versión como en la puerta del teléfono.
+test("medirAdelanto sin git: el manifiesto del código prueba la versión registrada, y lo que difiere se dice sin adivinar", async (t) => {
+  const { raiz, registro } = await hogar(t);
+  const commit = "c".repeat(40);
+  const codigo = mkdtempSync(join(tmpdir(), "fc-codigo-instalado-"));
+  t.after(() => rmSync(codigo, { recursive: true, force: true }));
+  mkdirSync(join(codigo, "scripts"));
+  writeFileSync(join(codigo, "main.mjs"), "export {};\n");
+  writeFileSync(join(codigo, "scripts/a.mjs"), "export const a = 1;\n");
+  writeFileSync(join(codigo, MANIFEST_IN_FOLDER), JSON.stringify(buildManifest({ codeDir: codigo, commit, tag: "v1.6" })));
+  registro(REGISTRO({ actual: { version: "v1.6", commit } }));
+  assert.deepEqual(medirAdelanto({ codigo, datos: raiz }), { registrado: commit, head: commit, cambios: 0, sucio: false });
+  writeFileSync(join(codigo, "scripts/a.mjs"), "export const a = 2;\n");
+  assert.deepEqual(medirAdelanto({ codigo, datos: raiz }), { registrado: commit, head: commit, cambios: 0, sucio: true }, "un archivo cambiado no es la versión");
+  writeFileSync(join(codigo, "scripts/a.mjs"), "export const a = 1;\n");
+  registro(REGISTRO({ actual: { version: "v1.5", commit } }));
+  const otra = medirAdelanto({ codigo, datos: raiz });
+  assert.equal(otra.cambios, null, "otra etiqueta que la registrada no se cuenta");
+  assert.notEqual(otra.head, null);
+  writeFileSync(join(codigo, MANIFEST_IN_FOLDER), "{}");
+  assert.equal(medirAdelanto({ codigo, datos: raiz }).head, null, "un manifiesto ilegible es sin comparar");
+});
+
+test("Código en uso sin git: etiqueta y revisión salen del manifiesto probado, y un archivo cambiado no da versión", async (t) => {
+  const { raiz } = await hogar(t);
+  const commit = "c0ffee1".padEnd(40, "0");
+  writeFileSync(join(raiz, "main.mjs"), "export {};\n");
+  writeFileSync(join(raiz, MANIFEST_IN_FOLDER), JSON.stringify(buildManifest({ codeDir: raiz, commit, tag: "v1.6" })));
+  assert.deepEqual(versionDeManifiesto(raiz), { revision: "c0ffee1", etiqueta: "v1.6" });
+  writeFileSync(join(raiz, "main.mjs"), "export const x = 1;\n");
+  assert.equal(versionDeManifiesto(raiz), null);
 });
 
 test("manejar: con 38 cambios de más la cabecera y Novedades dicen código sin versión y cuántos; al día dicen vX", async (t) => {

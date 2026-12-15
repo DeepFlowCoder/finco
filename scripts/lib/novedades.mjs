@@ -2,6 +2,7 @@
 // (`releases/vX.Y.md`, las arma `version.mjs notas`) a lo que una persona lee. Sin disco ni reloj.
 // Las notas ya pasaron el gate de privacidad al cortarse; aquí sólo se quitan los enlaces a recibos
 // (son para el registro técnico, no para el hogar) y se cuentan los cambios por dentro.
+import { enEspanol } from "./notas-es.mjs";
 import { compararVersiones, leerCabeceraDeVersion } from "./version.mjs";
 
 // Las notas nuevas van en inglés; las de antes de la copia siguen en español (versiones heredadas).
@@ -36,7 +37,7 @@ export function componerNovedades({ instalada, notas }) {
   const versiones = [];
   let ilegibles = 0;
   for (const texto of notas) {
-    try { versiones.push(notasParaPersonas(texto)); } catch { ilegibles++; }
+    try { versiones.push(enEspanol(notasParaPersonas(texto))); } catch { ilegibles++; }
   }
   const tope = instalada?.version ?? null;
   return {
