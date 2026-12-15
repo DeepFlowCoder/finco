@@ -29,59 +29,59 @@ const WEEKDAYS = ["domingos", "lunes", "martes", "miércoles", "jueves", "vierne
 /** «todos los días a las 9:00» / «los lunes a las 8:00», from the template's own schedule. */
 const when = ({ diaDeSemana, hora, minuto, horarioVerificado }) => !horarioVerificado ? "con un horario que no pude comprobar" : `${diaDeSemana === null ? "todos los días" : `los ${WEEKDAYS[diaDeSemana]}`} a las ${hora}:${String(minuto).padStart(2, "0")}`;
 
-const form = (accion, id, campos, texto, clase = "otra") => `<form method="post" action="${accion}"><input type="hidden" name="agente" value="${esc(id)}">${campos}<button class="${clase}" type="submit">${esc(texto)}</button></form>`;
+const form = (action, id, fields, label, cls = "otra") => `<form method="post" action="${action}"><input type="hidden" name="agente" value="${esc(id)}">${fields}<button class="${cls}" type="submit">${esc(label)}</button></form>`;
 const hidden = (n, v) => `<input type="hidden" name="${n}" value="${esc(String(v))}">`;
 
-function daysSelector(actual) {
+function daysSelector(current) {
   const options = Array.from({ length: DIAS_DE_AVISO.max - DIAS_DE_AVISO.min + 1 }, (_, i) => DIAS_DE_AVISO.min + i)
-    .map((n) => `<option value="${n}"${n === actual ? " selected" : ""}>${n}</option>`).join("");
+    .map((n) => `<option value="${n}"${n === current ? " selected" : ""}>${n}</option>`).join("");
   return `<label class="age-dias">Avisar con <select name="dias">${options}</select> días de anticipación </label>`;
 }
 
 function stateAndButtons(x) {
-  if (x.estado === "desconocido") return { texto: `<span class="age-estado">⊘ No pude mirar si está encendido en esta Mac.</span>`, botones: "" };
+  if (x.estado === "desconocido") return { text: `<span class="age-estado">⊘ No pude mirar si está encendido en esta Mac.</span>`, buttons: "" };
   if (x.estado === "apagado") {
-    const dias = x.id === "avisos" ? daysSelector(DIAS_DE_AVISO.porOmision) : "";
-    const resto = x.resto ? form(RUTAS.agentesApagar, x.id, "", "Quitar el archivo suelto") : "";
-    const suelto = x.carpetaIlegible ? "No pude leer de qué carpeta venía." : `Venía de <code>${esc(x.carpeta ?? "")}</code>${x.id === "avisos" && x.dias ? `, con ${x.dias} días de anticipación` : ""}.`;
-    return { texto: `<span class="age-estado">Apagado</span>${x.resto ? `<p class="age-nota">Quedó un archivo suelto de un intento anterior. ${suelto} Quítalo antes de encenderlo.</p>` : ""}`,
-      botones: x.resto ? resto : form(RUTAS.agentesEncender, x.id, dias, "Encender…", "k-boton is-preview") };
+    const days = x.id === "avisos" ? daysSelector(DIAS_DE_AVISO.porOmision) : "";
+    const leftover = x.resto ? form(RUTAS.agentesApagar, x.id, "", "Quitar el archivo suelto") : "";
+    const loose = x.carpetaIlegible ? "No pude leer de qué carpeta venía." : `Venía de <code>${esc(x.carpeta ?? "")}</code>${x.id === "avisos" && x.dias ? `, con ${x.dias} días de anticipación` : ""}.`;
+    return { text: `<span class="age-estado">Apagado</span>${x.resto ? `<p class="age-nota">Quedó un archivo suelto de un intento anterior. ${loose} Quítalo antes de encenderlo.</p>` : ""}`,
+      buttons: x.resto ? leftover : form(RUTAS.agentesEncender, x.id, days, "Encender…", "k-boton is-preview") };
   }
-  const otra = x.deOtraCarpeta
+  const other = x.deOtraCarpeta
     ? `<p class="age-nota">${x.carpetaIlegible ? "⊘ No pude leer de qué carpeta corre." : `Corre desde otra carpeta: <code>${esc(x.carpeta)}</code>.`} Puedes cambiarlo para que corra desde la de esta app.</p>` : "";
-  const cambiar = x.deOtraCarpeta ? form(RUTAS.agentesEncender, x.id, hidden("cambiar", 1) + (x.dias ? hidden("dias", x.dias) : ""), "Cambiar a esta carpeta…") : "";
-  return { texto: `<span class="age-estado age-vivo">Encendido</span>${x.id === "avisos" && x.dias ? ` <span class="age-nota">con ${x.dias} días de anticipación</span>` : ""}${otra}`,
-    botones: `${cambiar}${form(RUTAS.agentesApagar, x.id, "", "Apagar…")}` };
+  const change = x.deOtraCarpeta ? form(RUTAS.agentesEncender, x.id, hidden("cambiar", 1) + (x.dias ? hidden("dias", x.dias) : ""), "Cambiar a esta carpeta…") : "";
+  return { text: `<span class="age-estado age-vivo">Encendido</span>${x.id === "avisos" && x.dias ? ` <span class="age-nota">con ${x.dias} días de anticipación</span>` : ""}${other}`,
+    buttons: `${change}${form(RUTAS.agentesApagar, x.id, "", "Apagar…")}` };
 }
 
 /** What goes to Claude, said once for turning on and for turning off (`verbo`). */
-function claudeNote(c, verbo) {
+function claudeNote(c, verb) {
   if (c.id !== "junta") return `<p class="age-nota">No manda nada a Claude: todo ocurre en esta Mac.</p>`;
-  const consultas = c.info.totalesAClaude.map((t) => esc(t)).join("; ");
-  return verbo === "apagar"
-    ? `<p class="age-nota">Deja de pedirle a Claude estas consultas: ${consultas}.</p>`
-    : `<p class="age-nota">Le pide a Claude estas consultas: ${consultas}. Sólo viajan los agregados que admite el filtro del asesor, nunca tus movimientos ni tus estados de cuenta. Gasta hasta ${c.info.sobresPorJunta} de tus ${c.info.sobresAlMes} consultas al mes por junta.</p>`;
+  const queries = c.info.totalesAClaude.map((t) => esc(t)).join("; ");
+  return verb === "apagar"
+    ? `<p class="age-nota">Deja de pedirle a Claude estas consultas: ${queries}.</p>`
+    : `<p class="age-nota">Le pide a Claude estas consultas: ${queries}. Sólo viajan los agregados que admite el filtro del asesor, nunca tus movimientos ni tus estados de cuenta. Gasta hasta ${c.info.sobresPorJunta} de tus ${c.info.sobresAlMes} consultas al mes por junta.</p>`;
 }
 
 function confirmation(a) {
   const c = a.confirmar;
   if (!c) return "";
-  const fila = a.lista.find((x) => x.id === c.id);
-  const dias = c.id === "avisos" ? (c.dias ?? fila?.dias ?? DIAS_DE_AVISO.porOmision) : null;
-  const nombre = WITH_ARTICLE[c.id];
-  const hiddenFields = hidden("confirmar", 1) + hidden("visto", c.visto) + (c.accion === "cambiar" ? hidden("cambiar", 1) : "") + (dias ? hidden("dias", dias) : "");
+  const row = a.lista.find((x) => x.id === c.id);
+  const days = c.id === "avisos" ? (c.dias ?? row?.dias ?? DIAS_DE_AVISO.porOmision) : null;
+  const name = WITH_ARTICLE[c.id];
+  const hiddenFields = hidden("confirmar", 1) + hidden("visto", c.visto) + (c.accion === "cambiar" ? hidden("cambiar", 1) : "") + (days ? hidden("dias", days) : "");
   const notNow = `<form method="get" action="${RUTAS.registro}"><button class="otra" type="submit">Ahora no</button></form>`;
   if (c.accion === "apagar") {
     // A leftover file nobody loaded does not run: it is only deleted.
-    const que = c.info.suelto
+    const what = c.info.suelto
       ? `<p>Este archivo quedó de un intento anterior y no corre. Al quitarlo se borra el archivo; no cambia nada más.</p>`
       : `<p>Hoy corre solo ${esc(when(c.info))}. Al apagarlo deja de correr solo.</p>${claudeNote(c, "apagar")}`;
-    return panel(`¿${c.info.suelto ? "Quitar el archivo suelto de" : "Apagar"} ${nombre}?`, "hace falta una confirmación", `${que}<p class="age-nota">No se borra nada de tus datos${c.info.suelto ? "" : " y puedes encenderlo otra vez"}.</p>
+    return panel(`¿${c.info.suelto ? "Quitar el archivo suelto de" : "Apagar"} ${name}?`, "hace falta una confirmación", `${what}<p class="age-nota">No se borra nada de tus datos${c.info.suelto ? "" : " y puedes encenderlo otra vez"}.</p>
 <div class="age-acciones">${form(RUTAS.agentesApagar, c.id, hiddenFields, c.info.suelto ? "Sí, quitarlo" : "Sí, apagar", "k-boton is-filled")}${notNow}</div>`);
   }
-  const cambia = c.accion === "cambiar" ? `<p class="age-nota">Ahora corre desde ${fila?.carpetaIlegible ? "una carpeta que no pude leer" : `<code>${esc(fila?.carpeta ?? "")}</code>`}; pasará a correr desde <code>${esc(a.carpeta)}</code>.</p>` : `<p class="age-nota">Correrá desde <code>${esc(a.carpeta)}</code>.</p>`;
-  return panel(`¿${c.accion === "cambiar" ? "Cambiar" : "Encender"} ${nombre}?`, "hace falta una confirmación", `<p>${esc(WHAT_IT_DOES[c.id])}</p>
-<p>Corre solo ${esc(when(c.info))}${dias ? `, con ${dias} días de anticipación` : ""}.</p>${claudeNote(c, "encender")}${cambia}
+  const changes = c.accion === "cambiar" ? `<p class="age-nota">Ahora corre desde ${row?.carpetaIlegible ? "una carpeta que no pude leer" : `<code>${esc(row?.carpeta ?? "")}</code>`}; pasará a correr desde <code>${esc(a.carpeta)}</code>.</p>` : `<p class="age-nota">Correrá desde <code>${esc(a.carpeta)}</code>.</p>`;
+  return panel(`¿${c.accion === "cambiar" ? "Cambiar" : "Encender"} ${name}?`, "hace falta una confirmación", `<p>${esc(WHAT_IT_DOES[c.id])}</p>
+<p>Corre solo ${esc(when(c.info))}${days ? `, con ${days} días de anticipación` : ""}.</p>${claudeNote(c, "encender")}${changes}
 <div class="age-acciones">${form(RUTAS.agentesEncender, c.id, hiddenFields, c.accion === "cambiar" ? "Sí, cambiar" : "Sí, encender", "k-boton is-filled")}${notNow}</div>`);
 }
 
@@ -89,9 +89,9 @@ function confirmation(a) {
 export function bloqueDeAgentesPantalla(e) {
   const a = e.agentes;
   if (!a) return "";
-  const filas = a.lista.map((x) => {
-    const { texto, botones } = stateAndButtons(x);
-    return `<li class="age-fila" data-agente="${esc(x.id)}"><span><b>${esc(NAMES[x.id])}</b><br>${esc(WHAT_IT_DOES[x.id])}<br>${texto}</span>${botones}</li>`;
+  const rows = a.lista.map((x) => {
+    const { text, buttons } = stateAndButtons(x);
+    return `<li class="age-fila" data-agente="${esc(x.id)}"><span><b>${esc(NAMES[x.id])}</b><br>${esc(WHAT_IT_DOES[x.id])}<br>${text}</span>${buttons}</li>`;
   }).join("");
-  return `<div id="lo-que-corre-solo">${franja("age-t", "Lo que corre solo", "avisos, CFO y junta; ninguno se enciende sin tu confirmación", `${confirmation(a)}<ul class="age-lista">${filas}</ul>`)}</div>`;
+  return `<div id="lo-que-corre-solo">${franja("age-t", "Lo que corre solo", "avisos, CFO y junta; ninguno se enciende sin tu confirmación", `${confirmation(a)}<ul class="age-lista">${rows}</ul>`)}</div>`;
 }
