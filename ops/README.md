@@ -1230,6 +1230,8 @@ sin dueño legible jamás se toca.
 writes `finco-<version>-<chip>.dmg` with finco.app inside and a shortcut to Applications. It only reads files git
 tracks: it never opens `data/`. It downloads Node from nodejs.org and checks its SHA256. Each chip needs its own
 Homebrew programs (`--origen`): without them it refuses. It also refuses if a third-party component lacks its
-license text or the address of its source code (they go in `finco.app/Contents/Resources/licenses`). How it works
+license text or the address of its source code (they go in `finco.app/Contents/Resources/licenses`). It writes
+`Resources/code-manifest.json`, which lets the phone door start from the app's folder: it names the version only when
+the build is that annotated tag on a clean tree, so a dmg built from anything else never turns the door on. How it works
 and why: `docs/agentes/app-local.md`, «El INSTALADOR».
 

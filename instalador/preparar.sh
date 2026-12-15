@@ -47,6 +47,12 @@ preparar_uso() {
     done
     mv -f "$NUEVO/perfiles.json" "$USO/perfiles.json"
     mv -f "$NUEVO/taxonomy.json" "$USO/taxonomy.json"
+    # The code manifest goes with the code it describes, before the mark: the phone door reads it to prove the
+    # version here, where there is no git. One left by another version names another tag and commit, so the
+    # door refuses it; a package without one needs no cleanup.
+    if [ -f "$RES/code-manifest.json" ]; then
+      cp "$RES/code-manifest.json" "$USO/.finco-code-manifest.json" || { echo "no pude poner el manifiesto del código en $USO" >&2; return 1; }
+    fi
     rm -rf "$NUEVO"
     printf '%s\n%s\n' "$VERSION" "$HUELLA" > "$MARCA"
   fi
