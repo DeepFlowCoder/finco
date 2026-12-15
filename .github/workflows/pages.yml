@@ -36,12 +36,18 @@ jobs:
       - run: node --test scripts/site.test.mjs
       - name: Look for a stable release
         id: latest
+        # Anonymous API calls share the hosted runner's address limit with other jobs and can fail with HTTP 403.
+        # The job token has a limit of its own and only needs contents: read to see releases.
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          status=$(curl -sS -o "$RUNNER_TEMP/release.json" -w '%{http_code}' https://api.github.com/repos/DeepFlowCoder/finco/releases/latest)
+          status=$(curl -sS -o "$RUNNER_TEMP/release.json" -w '%{http_code}' \
+            -H 'Accept: application/vnd.github+json' -H "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/DeepFlowCoder/finco/releases/latest)
           case "$status" in
             200) echo 'available=true' >> "$GITHUB_OUTPUT" ;;
             404) echo '::notice::No stable release yet. Download verification and deployment skipped.' ;;
-            *) echo "GitHub releases: HTTP $status" >&2; exit 1 ;;
+            *) echo "GitHub releases: HTTP $status" >&2; cat "$RUNNER_TEMP/release.json" >&2; exit 1 ;;
           esac
       - name: Verify public downloads and build the site
         id: verify
