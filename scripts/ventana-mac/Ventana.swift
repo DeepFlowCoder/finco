@@ -144,7 +144,11 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
 
     func applicationDidFinishLaunching(_ n: Notification) {
         NSApp.mainMenu = menu()
-        web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let configuracion = WKWebViewConfiguration()
+        // Las páginas de finco sólo muestran el control de actualizar donde alguien atiende `finco-ventana:`: esta ventana.
+        configuracion.userContentController.addUserScript(WKUserScript(source: "document.documentElement.setAttribute('data-ventana','1')",
+                                                                       injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        web = WKWebView(frame: .zero, configuration: configuracion)
         web.navigationDelegate = self
         web.uiDelegate = self
         web.allowsBackForwardNavigationGestures = true

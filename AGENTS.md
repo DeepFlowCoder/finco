@@ -62,6 +62,7 @@ Detalle: docs/agentes/app-local.md (20 secciones).
 - Una re-proyección NO vacía un valor declarado
 - Un dato entre dos fuentes se RESUELVE (I5 préstamo, recibo 0400; I6 tarjeta y cuenta, recibo 0401)
 - Los registros locales sobreviven al modelo
+- The window offers the update next to the version (FINC-28)
 - La app dice si corre código SIN VERSIÓN, y el icono sólo sale de una carpeta de uso (FIC-38)
 - «Aparatos» y la identidad instalable (FIC-38, recibo 0450)
 - Lo que se RENDERIZA habla claro: la lista cerrada vive en `lenguaje-claro.mjs` (FIC-38)

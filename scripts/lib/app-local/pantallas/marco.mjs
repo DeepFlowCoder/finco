@@ -99,17 +99,21 @@ a.k-action{max-width:100%}
 .cabeza a.version:hover{color:var(--tinta)}
 /* El control de actualizar: 24 px visibles (fondo verde suave, texto de 13 px, flecha de 14 px) y un blanco de 44 px de alto
    con un ::after transparente, para que el relleno no crezca. El alto cede al texto ampliado (min-height, rem). */
-.cabeza a.actualizar{position:relative;display:inline-flex;align-items:center;gap:6px;min-height:24px;margin:0 var(--sp-2);padding:0 var(--sp-2);border-radius:var(--r-2);font-size:max(13px,.8125rem);font-weight:600;line-height:1.2;white-space:nowrap;text-decoration:none;color:var(--t-acento-texto);background:var(--t-acento-suave)}
+.cabeza a.actualizar{position:relative;display:none;min-width:0;align-items:center;gap:6px;min-height:24px;margin:0 var(--sp-2);padding:0 var(--sp-2);border-radius:var(--r-2);font-size:max(13px,.8125rem);font-weight:600;line-height:1.2;white-space:nowrap;text-decoration:none;color:var(--t-acento-texto);background:var(--t-acento-suave)}
+/* Sólo la ventana de la Mac atiende los enlaces de la ventana: ella marca sus páginas con data-ventana (script de usuario de WKWebView); en un navegador o en el teléfono el enlace estaría muerto. */
+html[data-ventana] .cabeza a.actualizar{display:inline-flex}
 .cabeza a.actualizar::after{content:"";position:absolute;inset:-10px -4px}
 .cabeza a.actualizar.buscar{color:var(--suave);background:none}
 .cabeza a.actualizar.buscar:hover{color:var(--tinta);background:var(--papel)}
 .cabeza a.actualizar svg{flex:none}
-.cabeza a.actualizar{min-width:0}
 .cabeza a.actualizar span{overflow:hidden;text-overflow:ellipsis}
 @media (max-width:1149px){.cabeza .v-mas{display:none}}
 @media (max-width:1000px){.cabeza a.version{padding:0 var(--sp-1)}}
 @media (min-width:761px) and (max-width:949px){.cabeza a.version{display:none}}
 @media (max-width:760px){.cabeza .v-ancho{display:none}}
+/* Con el control, la fila de cuatro destinos ya no cabe de 761 a 1000 px: se quitan sus iconos (el nombre queda) antes que ocultar la acción o encimar la navegación. De 480 px para abajo la fila baja a dos renglones. */
+@media (min-width:761px) and (max-width:1000px){.cabeza a.destino svg{display:none}}
+@media (max-width:480px){.cabeza{flex-wrap:wrap;row-gap:0;padding-bottom:var(--sp-1)}}
 /* LA CARA DEL HOGAR (P3, SPEC-app-local§hogar H13): «Estás como: <nombre> · Novedades · Salir». Sólo la
    pone el modo --hogar (hogar-pantalla.mjs), y --app con «¿Quién eres?» («· Cambiar», recibo 0396). Va en su PROPIO renglón de la barra,
    alineada a la derecha: junto a los cinco destinos no cabe a 1100 px sin encimarse (medido con cinco, antes de FIC-48). En el
