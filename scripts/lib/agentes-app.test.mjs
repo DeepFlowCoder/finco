@@ -28,8 +28,8 @@ const MANT = join(RAIZ, "scripts", "onboarding-mantenimiento.mjs");
 const ETIQUETAS = { avisos: "com.finanzas-control.avisos", cfo: "com.finanzas-control.cfo", junta: "com.finanzas-control.cfo-junta" };
 
 /** A finco folder with the scripts and templates an install reads; the scripts themselves are never run. */
-function carpeta(t, nombre) {
-  const d = join(t, nombre);
+function folder(t, name) {
+  const d = join(t, name);
   mkdirSync(join(d, "scripts"), { recursive: true });
   cpSync(join(RAIZ, "ops"), join(d, "ops"), { recursive: true });
   for (const s of ["avisos.mjs", "cfo.mjs", "cfo-junta.mjs"]) writeFileSync(join(d, "scripts", s), "");
@@ -46,7 +46,8 @@ function sandbox({ conClaude = true, conLaunchctl = true, claudeEn = null } = {}
   // lists the program arguments; anything else fails with 113 like a service launchd does not know.
   // Switches a test flips by creating a file in `estado`: FALLA (print answers 1, as when launchd is sick),
   // NOCARGA (bootstrap refuses a plist that holds the text in that file), INCIERTO (print fails once bootstrap ran),
-  // FALLA_TRAS_BOOTOUT (print fails once bootout ran), AJENO (another install rewrites the cfo plist during bootout).
+  // FALLA_TRAS_BOOTOUT (print fails once bootout ran), AJENO (another install rewrites the cfo plist during bootout),
+  // QUITA (another install removes it during bootout).
   if (conLaunchctl) writeFileSync(join(bin, "launchctl"), `#!/bin/sh
 echo "$*" >> "${llamadas}"
 case "$1" in
@@ -54,6 +55,7 @@ case "$1" in
   bootstrap) if [ -f "${estado}/NOCARGA" ] && grep -qF "$(cat "${estado}/NOCARGA")" "$3"; then exit 5; fi
     cp "$3" "${estado}/$(basename "$3" .plist)"; [ -f "${estado}/INCIERTO" ] && touch "${estado}/FALLA"; exit 0 ;;
   bootout) rm -f "${estado}/\${2##*/}"; [ -f "${estado}/FALLA_TRAS_BOOTOUT" ] && touch "${estado}/FALLA"
+    [ -f "${estado}/QUITA" ] && rm -f "${home}/Library/LaunchAgents/com.finanzas-control.cfo.plist"
     [ -f "${estado}/AJENO" ] && printf ajeno > "${home}/Library/LaunchAgents/com.finanzas-control.cfo.plist"; exit 0 ;;
   *) exit 1 ;;
 esac
@@ -65,7 +67,7 @@ esac
   if (conClaude) writeFileSync(join(dirDeClaude, "claude"), "#!/bin/sh\nexit 0\n");
   for (const b of ["launchctl", "plutil"]) if (existsSync(join(bin, b))) chmodSync(join(bin, b), 0o755);
   if (conClaude) chmodSync(join(dirDeClaude, "claude"), 0o755);
-  const uso = carpeta(t, "uso"), otra = carpeta(t, "otra");
+  const uso = folder(t, "uso"), otra = folder(t, "otra");
   // Without the stand-in launchctl the PATH holds nothing else: this Mac's real launchctl must never answer a test.
   const deps = (extra = {}) => ({ home, carpeta: uso, env: { PATH: conLaunchctl ? `${bin}:/usr/bin:/bin` : bin }, uid: 501, node: process.execPath, sitiosDeClaude: [], ...extra });
   const plist = (id) => join(home, "Library/LaunchAgents", `${ETIQUETAS[id]}.plist`);
@@ -96,8 +98,8 @@ async function withApp(opciones, fn) {
 const seenTokenOf = (html) => /name="visto" value="([^"]+)"/.exec(html)?.[1];
 /** A confirmed POST the way the browser makes it: ask first, then send the token the confirmation panel carried. */
 async function confirmed(pedir, ruta, cuerpo, extra = {}) {
-  const pregunta = await pedir("POST", ruta, { ...cuerpo, confirmar: undefined }, extra);
-  return pedir("POST", ruta, { ...cuerpo, visto: seenTokenOf(pregunta.cuerpo) }, extra);
+  const question = await pedir("POST", ruta, { ...cuerpo, confirmar: undefined }, extra);
+  return pedir("POST", ruta, { ...cuerpo, visto: seenTokenOf(question.cuerpo) }, extra);
 }
 const encender = (pedir, agente, extra = {}) => (extra.confirmar === "1" ? confirmed(pedir, RUTAS.agentesEncender, { agente, ...extra }) : pedir("POST", RUTAS.agentesEncender, { agente, ...extra }));
 const apagar = (pedir, agente, extra = {}) => (extra.confirmar === "1" ? confirmed(pedir, RUTAS.agentesApagar, { agente, ...extra }) : pedir("POST", RUTAS.agentesApagar, { agente, ...extra }));
@@ -207,8 +209,8 @@ test("a launchctl that is missing reads ⊘, offers no switch and a confirmed en
 
 test("an agent installed from another folder is named and offered a change; confirming moves it and keeps the days", async () => {
   await withApp({}, async ({ e, pedir }) => {
-    const desdeOtra = e.deps({ carpeta: e.otra });
-    assert.equal((await confirmed(pedir, RUTAS.agentesEncender, { agente: "avisos", confirmar: "1", dias: "7" }, { agentes: desdeOtra })).codigo, 200);
+    const fromOther = e.deps({ carpeta: e.otra });
+    assert.equal((await confirmed(pedir, RUTAS.agentesEncender, { agente: "avisos", confirmar: "1", dias: "7" }, { agentes: fromOther })).codigo, 200);
     assert.ok(readFileSync(e.plist("avisos"), "utf8").includes(`${e.otra}/scripts/avisos.mjs`));
 
     const pagina = (await pedir("GET", RUTAS.registro)).cuerpo;
@@ -216,8 +218,8 @@ test("an agent installed from another folder is named and offered a change; conf
     assert.match(rowOf(pagina, "avisos"), /Cambiar a esta carpeta/);
     assert.equal((await encender(pedir, "avisos", { confirmar: "1" })).codigo, 409, "without asking for the change a second install is refused");
 
-    const pregunta = await encender(pedir, "avisos", { cambiar: "1" });
-    assert.ok(pregunta.cuerpo.includes(`<code>${e.otra}</code>`) && pregunta.cuerpo.includes(`<code>${e.uso}</code>`));
+    const question = await encender(pedir, "avisos", { cambiar: "1" });
+    assert.ok(question.cuerpo.includes(`<code>${e.otra}</code>`) && question.cuerpo.includes(`<code>${e.uso}</code>`));
     assert.ok(readFileSync(e.plist("avisos"), "utf8").includes(`${e.otra}/scripts`), "asking changes nothing");
 
     const hecho = await encender(pedir, "avisos", { cambiar: "1", confirmar: "1" });
@@ -247,14 +249,14 @@ test("only the captain on the Mac reaches the routes, and a window without launc
 test("a launchctl that answers with an error is ⊘, not «off»: nothing is written and nothing installed is deleted", async () => {
   await withApp({}, async ({ e, pedir }) => {
     assert.equal((await encender(pedir, "cfo", { confirmar: "1" })).codigo, 200);
-    const antes = readFileSync(e.plist("cfo"), "utf8");
+    const before = readFileSync(e.plist("cfo"), "utf8");
     e.interruptor("FALLA");
     const pagina = (await pedir("GET", RUTAS.registro)).cuerpo;
     for (const id of ["avisos", "cfo", "junta"]) assert.match(rowOf(pagina, id), /⊘ No pude mirar/);
     const apagado = await apagar(pedir, "cfo", { confirmar: "1" });
     assert.equal(apagado.codigo, 409);
     assert.match(apagado.cuerpo, /no pude mirar el estado en esta Mac/);
-    assert.equal(readFileSync(e.plist("cfo"), "utf8"), antes, "the installed plist is untouched");
+    assert.equal(readFileSync(e.plist("cfo"), "utf8"), before, "the installed plist is untouched");
     const encendido = await encender(pedir, "avisos", { confirmar: "1" });
     assert.equal(encendido.codigo, 409);
     assert.equal(existsSync(e.plist("avisos")), false);
@@ -277,8 +279,8 @@ test("a plist nobody loaded is named with its folder and days, refuses a new ins
 
 test("a change that does not load puts the old job back, and one that launchd cannot confirm keeps the new plist and says so", async () => {
   await withApp({}, async ({ e, pedir }) => {
-    const desdeOtra = e.deps({ carpeta: e.otra });
-    assert.equal((await confirmed(pedir, RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: desdeOtra })).codigo, 200);
+    const fromOther = e.deps({ carpeta: e.otra });
+    assert.equal((await confirmed(pedir, RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: fromOther })).codigo, 200);
     const viejo = readFileSync(e.plist("cfo"), "utf8");
     e.interruptor("NOCARGA", `${e.uso}/scripts/cfo.mjs`);
     const fallo = await encender(pedir, "cfo", { cambiar: "1", confirmar: "1" });
@@ -299,16 +301,16 @@ test("a change that does not load puts the old job back, and one that launchd ca
 
 test("a confirmation made from a state that has since changed is asked again instead of acting", async () => {
   await withApp({}, async ({ e, pedir, ctx }) => {
-    const pregunta = await encender(pedir, "cfo");
-    const visto = seenTokenOf(pregunta.cuerpo);
+    const question = await encender(pedir, "cfo");
+    const visto = seenTokenOf(question.cuerpo);
     assert.ok(visto);
     // Another window turns it on while this one still shows the question.
     assert.equal((await encender(pedir, "cfo", { confirmar: "1" })).codigo, 200);
-    const rancio = await pedir("POST", RUTAS.agentesEncender, { agente: "cfo", confirmar: "1", visto });
-    assert.equal(rancio.codigo, 409);
-    assert.match(rancio.cuerpo, /algo cambió mientras decidías/);
-    const sinToken = await pedir("POST", RUTAS.agentesApagar, { agente: "cfo", confirmar: "1" });
-    assert.match(sinToken.cuerpo, /algo cambió mientras decidías/);
+    const stale = await pedir("POST", RUTAS.agentesEncender, { agente: "cfo", confirmar: "1", visto });
+    assert.equal(stale.codigo, 409);
+    assert.match(stale.cuerpo, /algo cambió mientras decidías/);
+    const withoutToken = await pedir("POST", RUTAS.agentesApagar, { agente: "cfo", confirmar: "1" });
+    assert.match(withoutToken.cuerpo, /algo cambió mientras decidías/);
     assert.ok(e.cargado("cfo"), "a stale confirmation turned nothing off");
     assert.equal(e.log().split("\n").filter((l) => l.startsWith("bootstrap")).length, 1);
     assert.equal(ctx.agentes.carpeta, e.uso);
@@ -323,8 +325,8 @@ test("the job runs on the package's node and with a PATH that reaches claude and
     symlinkSync(process.execPath, join(paquete, "node"));
     for (const p of ["pdftotext", "tesseract"]) { writeFileSync(join(lectores, p), "#!/bin/sh\n"); chmodSync(join(lectores, p), 0o755); }
     // No injected node: the app finds the package's on its PATH, as when it is opened from the Finder.
-    const { node: _inyectado, ...sinNodo } = e.deps({ env: { PATH: `${paquete}:${lectores}:${e.bin}:/usr/bin:/bin` } });
-    const finder = { agentes: sinNodo };
+    const { node: _inyectado, ...withoutNode } = e.deps({ env: { PATH: `${paquete}:${lectores}:${e.bin}:/usr/bin:/bin` } });
+    const finder = { agentes: withoutNode };
     for (const id of ["cfo", "junta"]) assert.equal((await confirmed(pedir, RUTAS.agentesEncender, { agente: id, confirmar: "1" }, finder)).codigo, 200, id);
     const cfo = readFileSync(e.plist("cfo"), "utf8"), junta = readFileSync(e.plist("junta"), "utf8");
     for (const texto of [cfo, junta]) assert.ok(texto.includes(`<string>${join(paquete, "node")}</string>`), "the package's node runs the job");
@@ -338,10 +340,10 @@ test("«Lo que corre solo» stays on every page of Tu registro and is hidden fro
     const sinFicha = await pedir("POST", RUTAS.registroFicha, { entidad: "cuenta", modo: "editar", etiqueta: "no existe" });
     assert.equal(sinFicha.codigo, 409);
     assert.match(sinFicha.cuerpo, /Lo que corre solo/);
-    const antes = e.log();
+    const before = e.log();
     const pareja = await pedir("GET", RUTAS.registro, {}, { persona: { persona: "pareja", nombre: "Pareja sint", rol: "escritura" } });
     assert.doesNotMatch(pareja.cuerpo, /Lo que corre solo/);
-    assert.equal(e.log(), antes, "launchd is not asked for a role that cannot use the block");
+    assert.equal(e.log(), before, "launchd is not asked for a role that cannot use the block");
     const capitan = await pedir("GET", RUTAS.registro, {}, { persona: { persona: "titular", nombre: "Titular sint", rol: "capitan" } });
     assert.match(capitan.cuerpo, /Lo que corre solo/);
   });
@@ -355,8 +357,8 @@ test("a node that is not the package's is refused, and a restore that fails is t
     assert.match(r.cuerpo, /no identifico el programa de finco/);
     assert.equal(existsSync(e.plist("cfo")), false);
 
-    const desdeOtra = e.deps({ carpeta: e.otra });
-    assert.equal((await confirmed(pedir, RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: desdeOtra })).codigo, 200);
+    const fromOther = e.deps({ carpeta: e.otra });
+    assert.equal((await confirmed(pedir, RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: fromOther })).codigo, 200);
     // Neither the new nor the old plist loads: the old one cannot be put back, and the page does not say it was.
     e.interruptor("NOCARGA", "/scripts/cfo.mjs");
     const sinVolver = await encender(pedir, "cfo", { cambiar: "1", confirmar: "1" });
@@ -369,9 +371,9 @@ test("a node that is not the package's is refused, and a restore that fails is t
 test("turning off says how often it runs and what stops going to Claude, and a leftover file is called what it is", async () => {
   await withApp({}, async ({ e, pedir }) => {
     assert.equal((await encender(pedir, "junta", { confirmar: "1" })).codigo, 200);
-    const pregunta = (await apagar(pedir, "junta")).cuerpo;
-    assert.match(pregunta, /Hoy corre solo los lunes a las 8:00/);
-    assert.match(pregunta, /Deja de pedirle a Claude estas consultas: .*qué cortes y pagos vienen/);
+    const question = (await apagar(pedir, "junta")).cuerpo;
+    assert.match(question, /Hoy corre solo los lunes a las 8:00/);
+    assert.match(question, /Deja de pedirle a Claude estas consultas: .*qué cortes y pagos vienen/);
     assert.equal((await encender(pedir, "cfo", { confirmar: "1" })).codigo, 200);
     assert.match((await apagar(pedir, "cfo")).cuerpo, /No manda nada a Claude/);
     rmSync(join(e.t, "estado", ETIQUETAS.cfo));
@@ -384,23 +386,23 @@ test("turning off says how often it runs and what stops going to Claude, and a l
 test("only the finco bundle counts as the package, and an install that another instance rewrote is neither overwritten nor restored over", async () => {
   await withApp({}, async ({ e, pedir }) => {
     // Another app's `bin` with a node inside, ending the same way, is not finco's.
-    const ajena = join(e.t, "otra.app", "Contents", "Resources", "bin");
-    mkdirSync(ajena, { recursive: true });
-    symlinkSync(process.execPath, join(ajena, "node"));
-    writeFileSync(join(ajena, "..", "..", "Info.plist"), "<plist><dict><key>CFBundleIdentifier</key><string>com.otra.app</string></dict></plist>");
-    const { node: _n, ...sinNodo } = e.deps({ env: { PATH: `${ajena}:${e.bin}:/usr/bin:/bin` } });
-    const r = await confirmed(pedir, RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: sinNodo });
+    const foreignBin = join(e.t, "otra.app", "Contents", "Resources", "bin");
+    mkdirSync(foreignBin, { recursive: true });
+    symlinkSync(process.execPath, join(foreignBin, "node"));
+    writeFileSync(join(foreignBin, "..", "..", "Info.plist"), "<plist><dict><key>CFBundleIdentifier</key><string>com.otra.app</string></dict></plist>");
+    const { node: _n, ...withoutNode } = e.deps({ env: { PATH: `${foreignBin}:${e.bin}:/usr/bin:/bin` } });
+    const r = await confirmed(pedir, RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: withoutNode });
     assert.match(r.cuerpo, /no identifico el programa de finco/);
 
-    const desdeOtra = e.deps({ carpeta: e.otra });
-    assert.equal((await confirmed(pedir, RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: desdeOtra })).codigo, 200);
+    const fromOther = e.deps({ carpeta: e.otra });
+    assert.equal((await confirmed(pedir, RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: fromOther })).codigo, 200);
     e.interruptor("AJENO");
-    const antes = e.log().split("\n").filter((l) => l.startsWith("bootstrap")).length;
+    const before = e.log().split("\n").filter((l) => l.startsWith("bootstrap")).length;
     const cambio = await encender(pedir, "cfo", { cambiar: "1", confirmar: "1" });
     assert.equal(cambio.codigo, 409);
     assert.match(cambio.cuerpo, /otra instalación cambió el archivo/);
     assert.equal(readFileSync(e.plist("cfo"), "utf8"), "ajeno", "the other install's file is untouched");
-    assert.equal(e.log().split("\n").filter((l) => l.startsWith("bootstrap")).length, antes, "nothing was bootstrapped over it");
+    assert.equal(e.log().split("\n").filter((l) => l.startsWith("bootstrap")).length, before, "nothing was bootstrapped over it");
     assert.deepEqual(readdirSync(dirname(e.plist("cfo"))).filter((f) => f.endsWith(".nuevo")), []);
   });
 });
@@ -416,5 +418,53 @@ test("an unload launchd cannot confirm is ⊘ and keeps the plist; a stop of a j
     assert.equal(r.codigo, 409);
     assert.match(r.cuerpo, /la Mac no dijo en qué estado quedó/);
     assert.ok(existsSync(e.plist("junta")), "the plist stays: nobody knows whether the job is still loaded");
+  });
+});
+
+test("a plist removed while the change runs is not recreated or loaded, and is not called another install's", async () => {
+  await withApp({}, async ({ e, pedir }) => {
+    assert.equal((await confirmed(pedir, RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: e.deps({ carpeta: e.otra }) })).codigo, 200);
+    e.interruptor("QUITA");
+    const before = e.log().split("\n").filter((l) => l.startsWith("bootstrap")).length;
+    const r = await encender(pedir, "cfo", { cambiar: "1", confirmar: "1" });
+    assert.equal(r.codigo, 409);
+    assert.match(r.cuerpo, /no pude confirmar que el archivo siga siendo el anterior/);
+    assert.doesNotMatch(r.cuerpo, /otra instalación/);
+    assert.equal(existsSync(e.plist("cfo")), false, "the removed file is not written back");
+    assert.equal(e.log().split("\n").filter((l) => l.startsWith("bootstrap")).length, before);
+    assert.deepEqual(readdirSync(dirname(e.plist("cfo"))).filter((f) => f.endsWith(".nuevo")), []);
+  });
+});
+
+test("only the identifier key names the bundle: the finco identity under another key is not the package", async () => {
+  await withApp({}, async ({ e, pedir }) => {
+    const foreignBin = join(e.t, "mixta.app", "Contents", "Resources", "bin");
+    mkdirSync(foreignBin, { recursive: true });
+    symlinkSync(process.execPath, join(foreignBin, "node"));
+    writeFileSync(join(foreignBin, "..", "..", "Info.plist"),
+      "<plist><dict><key>CFBundleIdentifier</key><string>com.otra.app</string><key>CFBundleURLName</key><string>local.finco.instalable</string></dict></plist>");
+    const { node: _n, ...withoutNode } = e.deps({ env: { PATH: `${foreignBin}:${e.bin}:/usr/bin:/bin` } });
+    const r = await confirmed(pedir, RUTAS.agentesEncender, { agente: "cfo", confirmar: "1" }, { agentes: withoutNode });
+    assert.match(r.cuerpo, /no identifico el programa de finco/);
+    assert.equal(e.log().includes("bootstrap"), false);
+  });
+});
+
+test("a schedule the screen cannot state in full is called unverified, and a template changed after the question is asked again", async () => {
+  await withApp({}, async ({ e, pedir }) => {
+    const plantilla = join(e.uso, "ops", "com.finanzas-control.cfo.plist.plantilla");
+    const original = readFileSync(plantilla, "utf8");
+    writeFileSync(plantilla, original.replace(/<key>Minute<\/key>\s*<integer>\d+<\/integer>/, ""));
+    const question = await encender(pedir, "cfo");
+    assert.match(question.cuerpo, /con un horario que no pude comprobar/);
+    assert.doesNotMatch(question.cuerpo, /null|undefined/);
+
+    writeFileSync(plantilla, original);
+    const visto = seenTokenOf((await encender(pedir, "cfo")).cuerpo);
+    writeFileSync(plantilla, original.replace(/(<key>Hour<\/key>\s*<integer>)\d+/, (_m, key) => `${key}23`));
+    const stale = await pedir("POST", RUTAS.agentesEncender, { agente: "cfo", confirmar: "1", visto });
+    assert.equal(stale.codigo, 409);
+    assert.match(stale.cuerpo, /algo cambió mientras decidías/);
+    assert.equal(e.log().includes("bootstrap"), false, "the confirmed schedule is the one applied: a different one is not installed");
   });
 });

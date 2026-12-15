@@ -22,10 +22,9 @@ function page(ctx, hoy, { confirmar = null, acuse = null, huecos = [], codigo = 
 
 const refusal = (ctx, hoy, motivo, extra = {}) => page(ctx, hoy, { huecos: [hueco(`agentes-${motivo}`)], codigo: 409, ...extra });
 /** The confirmation of an action: what the agent does and the token of the state it was asked from. */
-const question = (ctx, id, accion, dias) => ({
-  id, accion, ...(dias !== undefined ? { dias } : {}),
-  info: agentes.describir(id, ctx.agentes, { apagar: accion === "apagar" }), visto: agentes.visto(id, accion, ctx.agentes, { dias }),
-});
+const question = (ctx, id, accion, dias) => ({ id, accion, ...(dias !== undefined ? { dias } : {}), ...agentes.preguntar(id, accion, ctx.agentes, { dias }) });
+// A missing token is a stale one: the act compares it against the very read it applies, so it can never be left out.
+const seenOf = (cuerpo) => String(cuerpo.visto ?? "");
 const agentOf = (cuerpo) => (IDS_DE_AGENTES.includes(cuerpo?.agente) ? cuerpo.agente : null);
 
 function encender(_ins, { ctx, cuerpo, hoy }) {
@@ -38,8 +37,8 @@ function encender(_ins, { ctx, cuerpo, hoy }) {
   const accion = cambiar ? "cambiar" : "encender";
   if (!isConfirmed(cuerpo)) return page(ctx, hoy, { confirmar: question(ctx, id, accion, dias) });
   // A confirm made from a state that is not the current one (the other window turned it on, the folder moved) asks again.
-  if (cuerpo.visto !== agentes.visto(id, accion, ctx.agentes, { dias })) return refusal(ctx, hoy, "cambio", { confirmar: question(ctx, id, accion, dias) });
-  const r = agentes.encender(id, { dias, cambiar }, ctx.agentes);
+  const r = agentes.encender(id, { dias, cambiar, visto: seenOf(cuerpo) }, ctx.agentes);
+  if (r.motivo === "cambio") return refusal(ctx, hoy, "cambio", { confirmar: question(ctx, id, accion, dias) });
   return r.ok ? page(ctx, hoy, { acuse: ACKS[id].encendido }) : refusal(ctx, hoy, r.motivo);
 }
 
@@ -48,8 +47,8 @@ function apagar(_ins, { ctx, cuerpo, hoy }) {
   const id = agentOf(cuerpo);
   if (!id) return refusal(ctx, hoy, "agente-desconocido");
   if (!isConfirmed(cuerpo)) return page(ctx, hoy, { confirmar: question(ctx, id, "apagar") });
-  if (cuerpo.visto !== agentes.visto(id, "apagar", ctx.agentes)) return refusal(ctx, hoy, "cambio", { confirmar: question(ctx, id, "apagar") });
-  const r = agentes.apagar(id, ctx.agentes);
+  const r = agentes.apagar(id, ctx.agentes, { visto: seenOf(cuerpo) });
+  if (r.motivo === "cambio") return refusal(ctx, hoy, "cambio", { confirmar: question(ctx, id, "apagar") });
   return r.ok ? page(ctx, hoy, { acuse: ACKS[id].apagado }) : refusal(ctx, hoy, r.motivo);
 }
 
