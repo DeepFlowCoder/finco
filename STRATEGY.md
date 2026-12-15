@@ -49,7 +49,7 @@ Until the people set a goal's figure, the meter uses a provisional one, marked a
 The system also writes unprompted: a weekly summary, an unusual charge, a subscription whose price went up.
 At year end it builds a complete package for the accountant on the household's computer; the people hand it over, the system never sends it, and whoever builds that feature tests it on an invented household.
 Any act that moves money, signs, contracts, cancels or cannot be undone belongs to people; the system does not pay, invest or enter online banking.
-The system acts alone only in the closed list of acts the project has expressly authorized: loading a statement that reconciles exactly, and a category rule confirmed many times without correction, which applies by itself, stays in the history and can be withdrawn. Being reversible and recorded does not by itself add an act to that list; widening it needs the maintainer's approval.
+The system acts alone only in the closed list of acts the project has expressly authorized: loading a statement and applying a category rule, each only when its judge in [`scripts/lib/cfo-actos.mjs`](scripts/lib/cfo-actos.mjs) allows it (for example, a statement that reconciles exactly and was not read by OCR, or a rule confirmed many times without correction and matching what the ledger remembers); each is recorded in the history and can be withdrawn. Being reversible and recorded does not by itself add an act to that list; widening it needs the maintainer's approval.
 Every other change is shown first and applied with a confirmation that expires if the ledger changed in the meantime; deleting rows asks for a second yes.
 
 ### The people of the household
@@ -90,7 +90,7 @@ Real data, documents and PDF crops stay in the household; what is published is c
 
 ### Aligning and resisting
 
-A change aligns when it fits this vision or a recorded decision and keeps data in the household. Beyond that, apply the conditions that fit its kind: a code change uses an existing judge (or a new one the maintainer approved first), says what it does not know, and is tested on an invented household; a feature either removes typing work or brings a household closer to its goals by showing its arithmetic. A small fix, such as a typo, needs only to fit the vision.
+A change aligns when it fits this vision or a recorded decision and keeps data in the household. Beyond that, apply the conditions that fit its kind: a change in code that decides a financial question uses an existing judge (or a new one the maintainer approved first), says what it does not know, and is tested on an invented household; a feature either removes typing work or brings a household closer to its goals by showing its arithmetic. A change with no effect on behavior, such as a typo, needs only to fit the vision.
 
 A change must be resisted when it:
 
