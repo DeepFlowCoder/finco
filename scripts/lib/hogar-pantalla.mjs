@@ -60,8 +60,8 @@ const RE_TARJETA_POR_DECIDIR = /<article class="pd-tarjeta" data-por-decidir-tar
 const RE_ENLACE_PROPIO = /<a\b[^>]*\shref="(\/[^"]*)"[^>]*>[\s\S]*?<\/a>/g;
 
 /**
- * ¿Deja pasar el servidor este enlace a una ruta propia? `data-guarda` = la ruta POST del acto al que lleva: abrir la
- * página es lectura, pero un botón de «guardar» que el rol no puede usar no se ofrece (un acto cotidiano, no una lectura).
+ * Does the server let this link to an own route through? `data-guarda` = the POST route of the act it leads to: opening
+ * the page is a read, but a «save» button the role cannot use is not offered (an everyday act, not a read).
  */
 function enlacePermitido(a, href, clase, quitadas) {
   const guarda = ATRIBUTO(a.slice(0, a.indexOf(">") + 1), "data-guarda");
@@ -127,7 +127,7 @@ export function conCara(html, cara) {
 export function caraDelHogar(html, { persona, clase, cara = caraDeCabeza({ nombre: persona.nombre }), enLaMac = false }) {
   if (typeof html !== "string" || !html.includes(`<div class="cabeza">`)) return html;
   const quitadas = new Set();
-  // «Por decidir»: una tarjeta cuyo botón de acto el rol no puede usar no se entrega, ni una que se quedó sin ninguna acción.
+  // «Por decidir»: a card whose act button the role cannot use is not delivered, nor one left with no action at all.
   let compuesta = html.replace(RE_TARJETA_POR_DECIDIR, (tarjeta) => {
     const actos = (t) => (t.match(/<form class="pd-acto"/g) ?? []).length;
     const juzgada = tarjeta.replace(RE_FORM, (form) => { const r = juzgarFormulario(form, clase); r.quitadas.forEach((c) => quitadas.add(c)); return r.html; })

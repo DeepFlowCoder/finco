@@ -186,7 +186,7 @@ export const RUTAS = Object.freeze({
   // D-9 «fijar el nivel» (recibo 0315): desde el tablero, por la puerta de `ops/presupuesto.sh
   // declarar`; SIMULA antes de guardar y el nivel viaja en el CUERPO.
   nivelSimular: "/tablero/nivel/simular", nivelGuardar: "/tablero/nivel/guardar",
-  decidirSimular: "/tablero/decidir/simular", decidirGuardar: "/tablero/decidir/guardar", // «Por decidir»: el tipo de la tarjeta viaja en el CUERPO
+  decidirSimular: "/tablero/decidir/simular", decidirGuardar: "/tablero/decidir/guardar", // «Por decidir»: the card's type travels in the BODY
   // «Armar escenario» (recibo 0331): mirar es GET (los valores de tu plan) o POST «Recalcular» (las
   // variables viajan en el CUERPO: un abono extra es una cifra, y una cifra no va en una URL);
   // «Usar este escenario» SIMULA antes de guardar.

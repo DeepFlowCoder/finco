@@ -39,7 +39,7 @@ function dibujarTablero(ctx, hoy, { mira = null, simulacion = null, acuse = null
   });
   // La cabeza del diseño (recibo 0357): ceja y título; el selector de nivel va en el cuerpo, bajo «Hoy».
   const { ceja } = cabezaDelTablero(t);
-  // «Por decidir» sale de los jueces de siempre y se lee cada vez: sin insumos (un tablero que no los trae) no se dibuja.
+  // «Por decidir» comes from the usual judges and is read on every render: without insumos (a board that does not bring them) it is not drawn.
   const decidir = insumos ? bloqueDeDecidir(reunirTarjetas(ctx, insumos, hoy), { simulacion: decidida }) : "";
   return dibujar(base("tablero", { cuerpo, ceja, acuse, huecos, nivel: simulacion, nivelMirado: t.nivel.elegido, remoto: ctx.via === "hogar", decidir }), codigo);
 }
@@ -90,11 +90,11 @@ async function guardarNivel(insumos, { cuerpo, ctx, hoy, ejecutar, releer }) {
   return dibujarTablero(ctx, hoy, { acuse: textoDeNivel(acuse), insumos: releer().insumos ?? insumos });
 }
 
-// ── «POR DECIDIR»: LA RESPUESTA EN BOTONES CORRE EL ACTO DE SU PANTALLA ─────────────────────────
+// ── «POR DECIDIR»: THE ANSWER IN BUTTONS RUNS ITS SOURCE SCREEN'S ACT ───────────────────────────
 //
-// El botón de una tarjeta SIMULA por el MISMO acto que su pantalla de origen y dibuja «Antes de guardar»
-// dentro de la tarjeta; guardar vuelve a simular sobre lo que hay HOY, compara el token y escribe. Un
-// token que ya no es lo que hay (el libro cambió en el medio) no escribe y la tarjeta vuelve a mostrarse.
+// A card's button SIMULATES through the SAME act as its source screen and draws «Antes de guardar» inside
+// the card; saving simulates again over what is there TODAY, compares the token and writes. A token that
+// no longer matches (the ledger changed meanwhile) writes nothing and the card is shown again.
 
 function simularTarjeta(insumos, { cuerpo, ctx, hoy }) {
   const pedido = pedidoDeTarjeta(cuerpo, ctx);
@@ -113,7 +113,7 @@ function guardarTarjeta(insumos, { cuerpo, ctx, hoy, releer }) {
   const negar = (motivo, decidida = null) => dibujarTablero(ctx, hoy, { huecos: [hueco(motivo)], insumos, decidida }, codigoDe(motivo) === 200 ? 409 : codigoDe(motivo));
   if (!sim.ok) return negar(sim.motivo);
   const acuse = pedido.acto.aplicar(plan, { token: cuerpo.token, segundoSi: cuerpo.segundo_si === "1" });
-  // Sin el segundo «sí» la tarjeta sigue a medias, con su mismo token: lo visto sigue siendo lo que hay.
+  // Without the second «sí» the card stays half answered with the same token: what was seen is still what is there.
   if (!acuse.ok) return negar(acuse.motivo, acuse.motivo === "falta-segundo-si" ? { ...sim, token: cuerpo.token } : null);
   const despues = releer();
   if (!despues.ok) return rechazo("Se escribió, pero no se pudo releer", [hueco("insumos-invalidos", despues.motivo)], 500);

@@ -1,36 +1,36 @@
-// «Por decidir»: lo abierto del hogar, como tarjetas sobre el tablero. PURO.
+// «Por decidir»: the household's open matters as cards above the board. PURE.
 //
-// No juzga y no agrega una lista: los asuntos son la salida de `componerAsuntos` (sus jueces, su orden)
-// y las tres fuentes nuevas son las que NINGÚN juez dice todavía: una categoría dudosa, una versión
-// nueva y traer tus datos (importar). Sin modelo y sin contador: se dibujan hasta `TOPE_DE_TARJETAS` y
-// la puerta a la lista entera es «Ver todo».
+// It judges nothing and adds no list: the matters are the output of `componerAsuntos` (its judges, its
+// order); the three extra sources are the ones NO judge says yet: a doubtful category, a new version and
+// bringing your data in (import). No model, no counter: at most `TOPE_DE_TARJETAS` cards are drawn and
+// the door to the whole list is «Ver todo».
 //
-// UNA TARJETA SE RESPONDE SEGÚN QUÉ TAN CORTA ES LA RESPUESTA (RS6, cambiada por pedido del capitán):
-//   · cabe en botones ⇒ `acto`: el botón corre el MISMO acto que su pantalla de origen (simular y luego
-//     aplicar con token); quien lo borra todo pide el segundo «sí» (lo exige el plan, no esta lib);
-//   · es una acción de la ventana de la Mac ⇒ `ventana` (`finco-ventana:`), jamás una ruta HTTP;
-//   · todo lo demás ⇒ `ir`: lleva a su puerta de siempre y la puerta confirma.
+// A CARD IS ANSWERED ACCORDING TO HOW SHORT ITS ANSWER IS (RS6, changed at the captain's request):
+//   · it fits in buttons ⇒ `acto`: the button runs the SAME act as its source screen (simulate, then apply
+//     with a token); a plan that asks for the second «sí» gets it from the plan, not from this lib;
+//   · it is an action of the Mac window ⇒ `ventana` (`finco-ventana:`), never an HTTP route;
+//   · everything else ⇒ `ir`: it leads to its usual door and the door confirms.
 import { RUTAS } from './contrato.mjs';
 import { JUECES, NOMBRES_DE_ESTADO, abiertos } from '../asuntos-cfo.mjs';
 
 export const TOPE_DE_TARJETAS = 3;
-/** Cuánto «Lo que falta» de una importación sigue pidiendo atención; después lo dice sólo «Tus datos». */
+/** How long an import's «Lo que falta» keeps asking for attention; after that only «Tus datos» says it. */
 export const DIAS_DE_LO_QUE_FALTA = 14;
-export const TIPOS_DE_ACTO = Object.freeze(['categoria']);
 
 const MS_DIA = 86400000;
 
+// FIC-99: the statements door is the captain's; `data-guarda` lets the household face drop the link for a role that cannot use it.
 const deAsunto = (a) => ({
-  id: a.id, fuente: 'asunto', etiqueta: NOMBRES_DE_ESTADO[a.estado], titulo: a.titulo,
+  id: a.id, fuente: 'asunto', etiqueta: NOMBRES_DE_ESTADO[a.estado], titulo: a.titulo, fecha: a.fecha,
   detalle: `Lo dice: ${JUECES[a.juez]}${a.nota ? ` · ${a.nota}` : ''}`,
-  acciones: [{ tipo: 'ir', texto: a.boton, href: a.destino }],
+  acciones: [{ tipo: 'ir', texto: a.boton, href: a.destino, ...(a.destino === RUTAS.estados ? { guarda: RUTAS.estadosRecibirGuardar } : {}) }],
 });
 
 const deImportar = ({ vacio, importacion, hoy }) => {
   const tarjetas = [];
   if (vacio) {
     tarjetas.push({
-      id: 'importar|trae', fuente: 'importar', etiqueta: 'Empezar', titulo: 'Trae tus datos',
+      id: 'importar|trae', fuente: 'importar', etiqueta: 'Empezar', titulo: 'Trae tus datos', soloVentana: true,
       detalle: 'Tu registro está vacío. Si ya usabas finco en otra carpeta o en otra Mac, importa su carpeta o su .zip.',
       acciones: [{ tipo: 'ventana', texto: 'Importar una carpeta o un .zip', href: 'finco-ventana:importar' }],
     });
@@ -47,8 +47,8 @@ const deImportar = ({ vacio, importacion, hoy }) => {
 };
 
 const deCategoria = (c) => (c ? [{
-  id: `categoria|${c.linea_hash}`, fuente: 'categoria', etiqueta: 'Decide tú', titulo: `¿«${c.descripcion}» es ${c.nombre}?`,
-  detalle: `${c.fecha ?? ''}${c.fecha ? ' · ' : ''}Tu libro lo recuerda de otras veces que lo confirmaste, pero sigue sin categoría.`,
+  id: `categoria|${c.linea_hash}`, fuente: 'categoria', etiqueta: 'Decide tú', titulo: `¿«${c.descripcion}» es ${c.nombre}?`, fecha: c.fecha,
+  detalle: 'Tu libro lo recuerda de otras veces que lo confirmaste, pero sigue sin categoría.',
   acciones: [
     { tipo: 'acto', texto: `Sí, es ${c.nombre}`, tipoDeActo: 'categoria', campos: { linea_hash: c.linea_hash, categoria: c.categoria } },
     { tipo: 'ir', texto: 'Elegir otra', href: `${RUTAS.cola}?c=pendientes` },
@@ -56,16 +56,16 @@ const deCategoria = (c) => (c ? [{
 }] : []);
 
 const deVersion = (v) => (v ? [{
-  id: `version|${v}`, fuente: 'version', etiqueta: 'Te espera', titulo: `Hay una versión nueva: ${v}`,
+  id: `version|${v}`, fuente: 'version', etiqueta: 'Te espera', titulo: `Hay una versión nueva: ${v}`, soloVentana: true,
   detalle: 'Se instala desde la ventana de la Mac, que te pide confirmar antes.',
   acciones: [{ tipo: 'ventana', texto: `Actualizar a ${v}`, href: `finco-ventana:instalar?v=${v}` }],
 }] : []);
 
 /**
- * Las tarjetas en su orden: primero lo que se despeja con un toque (traer tus datos, la categoría dudosa, la
- * versión nueva), que no se quedan detrás de una lista larga; luego los asuntos tal como los compone `componerAsuntos`.
- * Las fuentes de la ventana (`enMac`) no existen para un teléfono. Una fuente que no se pudo leer llega
- * `null` y no aporta tarjetas.
+ * The cards in their order: first what one tap clears (bring your data, the doubtful category, the new
+ * version), which must not sit behind a long list; then the matters as `componerAsuntos` composes them.
+ * The window sources (`enMac`) do not exist for a phone. A source that could not be read arrives `null`
+ * and adds no cards.
  */
 export function componerTarjetas({ asuntos = null, categoria = null, version = null, vacio = false, importacion = null, enMac = false, hoy }) {
   const ventana = enMac ? deImportar({ vacio, importacion, hoy }) : [];

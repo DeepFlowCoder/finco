@@ -435,17 +435,18 @@ export function versionDeCabeza(i) {
 
 const ICONO_DESCARGA = `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
+/** The newest verified version on offer, or null when there is none to install. */
+export function versionOfrecida(instalada, oferta) {
+  const verificada = instalada?.estado === "instalada" && instalada.version;
+  return verificada && oferta?.estado === "lista" && oferta.version && compararVersiones(oferta.version, instalada.version) > 0 ? oferta.version : null;
+}
+
 /**
  * El control de actualizar junto a la versión (FINC-28): «Actualizar a vX» sólo con una oferta que `leerOferta` ya
  * comparó con el registro (versión y commit) y que es MÁS NUEVA que la instalada y verificada; si no, la búsqueda
  * manual. Nunca dice «al día» ni ofrece sobre una versión sin verificar. Son enlaces `finco-ventana:`: sólo la
  * ventana de la Mac los atiende, y el destino viaja en el enlace para que la ventana rechace una oferta que cambió.
  */
-export function versionOfrecida(instalada, oferta) {
-  const verificada = instalada?.estado === "instalada" && instalada.version;
-  return verificada && oferta?.estado === "lista" && oferta.version && compararVersiones(oferta.version, instalada.version) > 0 ? oferta.version : null;
-}
-
 export function controlDeActualizar(instalada, oferta) {
   const nueva = versionOfrecida(instalada, oferta);
   if (nueva) {

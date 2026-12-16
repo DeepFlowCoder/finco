@@ -72,7 +72,7 @@ Detalle: docs/agentes/app-local.md (23 secciones).
 - «Lo que corre solo»: avisos, CFO and junta turn on and off from «Tu registro», and nothing turns on by itself
 - The household is ONE unit: `hogares/<id>/` behind a pointer, and what stays with the installation
 - «Tus datos»: exportar e importar viven en la VENTANA, jamás en una ruta HTTP (SCR-849)
-- «Por decidir»: los asuntos abiertos como tarjetas sobre el tablero; la respuesta en botones corre el acto de su pantalla (FC-Entry 096)
+- “Por decidir”: the open matters as cards above the household board; an answer that fits in buttons runs its source screen's act (FC-Entry 096)
 
 ### Categorización, grupos y ledger
 
