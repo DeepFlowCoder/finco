@@ -18,11 +18,12 @@ process.env.FC_CANDADOS_RAIZ = mkdtempSync(join(tmpdir(), "a-la-app-candados-"))
 after(() => rmSync(process.env.FC_CANDADOS_RAIZ, { recursive: true, force: true }));
 
 import { openLedger, migrate } from "./ledger.mjs";
-import { aLaApp, compararInventarios, inventario, medirMetadatos } from "./carpeta-de-uso.mjs";
+import { aLaApp, compararInventarios, mudarDatos, inventario, medirMetadatos } from "./carpeta-de-uso.mjs";
 import { leerEstadoVersion, migraciones } from "./instalar-version.mjs";
 import { listarPuntos, verificarPunto } from "./restauracion-disco.mjs";
 import { tomarCandados } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
+import { leerPuntero, migrarHogar, raizHogar } from "./hogar-unidad.mjs";
 
 const REPO = realpathSync(fileURLToPath(new URL("../../", import.meta.url)));
 const COMMIT_V15 = "b".repeat(40);
@@ -441,4 +442,90 @@ test("el cotejo de cantidad y tamaño nombra lo que falta, lo que sobra y lo que
   const origen = new Map([["a.txt", 3], ["b.txt", 5], ["c.txt", 7]]);
   const copia = new Map([["a.txt", 3], ["b.txt", 6], ["d.txt", 1]]);
   assert.deepEqual(compararInventarios(origen, copia), ["tamaño distinto b.txt", "falta c.txt", "sobra d.txt"]);
+});
+
+// A household that already lives in one generation travels whole: generations, pointer and the installation's own data.
+test("un hogar en una sola unidad se copia entero y la copia abre completa con el mismo hogar", (t) => {
+  const uso = carpetaDeUso(t);
+  writeFileSync(join(uso, ".gitignore"), "data/\nconfig/\noutput/\n_audit/\nbackups/\nhogares/\nhogar-actual\n");
+  git(uso, "commit", "-q", "-a", "-m", "ignora la unidad");
+  const registro = JSON.parse(readFileSync(join(uso, "data", "version-instalada.json"), "utf8"));
+  writeFileSync(join(uso, "data", "version-instalada.json"), JSON.stringify({ ...registro, actual: { ...registro.actual, commit: commitDe(uso) } }));
+  assert.equal(migrarHogar(uso), true);
+  const id = leerPuntero(uso);
+  const destino = nuevaCarpeta();
+  const r = correr(uso, destino);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(leerPuntero(destino), id, "the pointer travels with its generation");
+  assert.equal(raizHogar(destino), join(realpathSync(destino), "hogares", id));
+  assert.equal(existsSync(join(destino, "hogares", id, "data", "base_datos", "ledger.sqlite")), true);
+  assert.equal(existsSync(join(destino, "data", "base_datos")), false, "no second ledger beside the generation");
+  assert.deepEqual(readdirSync(destino).filter((n) => n.startsWith(".finco-mudanza")), []);
+});
+
+function usoEnUnidadConClon(t) {
+  const uso = carpetaDeUso(t);
+  writeFileSync(join(uso, ".gitignore"), "data/\nconfig/\noutput/\n_audit/\nbackups/\nhogares/\nhogar-actual\nhogar-migracion.json*\n");
+  // The code at the destination's commit must know the layout, or the copy would open as a legacy household.
+  mkdirSync(join(uso, "scripts", "lib"), { recursive: true });
+  writeFileSync(join(uso, "scripts", "lib", "hogar-unidad.mjs"), "export {};\n");
+  git(uso, "add", "scripts");
+  git(uso, "commit", "-q", "-a", "-m", "ignora la unidad");
+  const registro = JSON.parse(readFileSync(join(uso, "data", "version-instalada.json"), "utf8"));
+  writeFileSync(join(uso, "data", "version-instalada.json"), JSON.stringify({ ...registro, actual: { ...registro.actual, commit: commitDe(uso) } }));
+  assert.equal(migrarHogar(uso), true);
+  const clon = join(mkdtempSync(join(base, "clon-")), "uso");
+  git(base, "clone", "-q", uso, clon);
+  return { uso, clon };
+}
+
+test("mudar copia un hogar en unidad con su puntero y la copia abre completa", (t) => {
+  const { uso, clon } = usoEnUnidadConClon(t);
+  const antes = huella(uso);
+  mudarDatos(uso, clon);
+  assert.equal(leerPuntero(clon), leerPuntero(uso));
+  assert.equal(raizHogar(clon), join(realpathSync(clon), "hogares", leerPuntero(uso)));
+  assert.deepEqual(huella(uso), antes, "the source is not touched");
+});
+
+test("mudar no pisa un puntero que el destino ya tiene, aunque las carpetas a copiar estén libres", (t) => {
+  const { uso, clon } = usoEnUnidadConClon(t);
+  writeFileSync(join(clon, "hogar-actual"), "11111111-2222-4333-8444-555555555555\n");
+  assert.throws(() => mudarDatos(uso, clon), (e) => e.codigo === "carpeta-con-datos");
+  assert.equal(readFileSync(join(clon, "hogar-actual"), "utf8"), "11111111-2222-4333-8444-555555555555\n");
+  assert.equal(existsSync(join(clon, "hogares")), false);
+});
+
+test("mudar does not hide legacy folders of the destination: an existing config/ is refused even if the source has none", (t) => {
+  const { uso, clon } = usoEnUnidadConClon(t);
+  mkdirSync(join(clon, "config"));
+  writeFileSync(join(clon, "config", "mio.json"), "{}\n");
+  assert.throws(() => mudarDatos(uso, clon), (e) => e.codigo === "carpeta-con-datos" && /config/.test(e.message));
+  assert.equal(existsSync(join(clon, "hogar-actual")), false, "no pointer over a legacy folder");
+  assert.equal(readFileSync(join(clon, "config", "mio.json"), "utf8"), "{}\n");
+});
+
+test("mudar and a-la-app refuse a destination whose code does not understand the unit household", (t) => {
+  const { uso, clon } = usoEnUnidadConClon(t);
+  git(clon, "rm", "-q", "scripts/lib/hogar-unidad.mjs");
+  assert.throws(() => mudarDatos(uso, clon), (e) => e.codigo === "carpeta-sin-formato-hogar");
+  assert.equal(existsSync(join(clon, "hogares")), false);
+  const viejo = paqueteMinimo(join(base, "paquete-sin-unidad", "finco.app"), "v1.5", COMMIT_V15);
+  writeFileSync(join(viejo, "Contents", "Resources", "commit"), `${COMMIT_V15}\n`);
+  const destino = nuevaCarpeta();
+  const r = correr(uso, destino, { paquete: viejo });
+  assert.equal(codigoDeError(r), "carpeta-sin-formato-hogar", r.stderr);
+  assert.equal(existsSync(destino), false);
+});
+
+test("a cut between two published names leaves the pointer without its generation, which the app refuses instead of opening as legacy", (t) => {
+  const { uso, clon } = usoEnUnidadConClon(t);
+  const modulo = JSON.stringify(new URL("./carpeta-de-uso.mjs", import.meta.url).href);
+  const env = { ...process.env, FC_CANDADOS_RAIZ: mkdtempSync(join(base, "candados-")) };
+  delete env.NODE_TEST_CONTEXT;
+  const hijo = spawnSync(process.execPath, ["--input-type=module", "-e", `import { mudarDatos } from ${modulo}; mudarDatos(process.argv[1], process.argv[2], { alPublicar: () => process.kill(process.pid, "SIGKILL") });`, uso, clon], { env, encoding: "utf8" });
+  assert.equal(hijo.signal, "SIGKILL");
+  assert.equal(existsSync(join(clon, "hogar-actual")), true, "the pointer was published first");
+  assert.equal(existsSync(join(clon, "data")), false);
+  assert.throws(() => raizHogar(clon), (e) => e.codigo === "hogar-incompleto");
 });

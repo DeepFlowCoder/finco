@@ -148,7 +148,7 @@ import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { exigirDbStoreParejos } from "./lib/escritura-real.mjs";
 // Los hijos que la app lanza (los `set-*`, `verificar marcar`, `señalar`) viven en este registro, y
 // `apagar` los cancela; la raíz de los estados de cuenta es la de «Los Huecos» de la app.
-import { cancelarEjecuciones, RAIZ_ESTADOS } from "./lib/verificar-receptor.mjs";
+import { cancelarEjecuciones, raizEstados } from "./lib/verificar-receptor.mjs";
 import { REFERENTE_DE_PORTERO } from "./lib/pagina-local.mjs";
 // LA CUARTA. La puerta entera vive allá, sin socket.
 import {
@@ -174,11 +174,12 @@ import { RUTA_LOCAL } from "./lib/categorizacion-local.mjs";
 import { RUTA_APLICADO } from "./lib/categorizacion-aplicado.mjs";
 import { RUTA_SESION } from "./lib/grupos-residuo.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { escribirBorrador } from "./lib/borrador-disco.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI_MANTENIMIENTO = join(HERE, "onboarding-mantenimiento.mjs");
-const DB_DEFAULT = "data/base_datos/ledger.sqlite";
-const STORE_DEFAULT = "data/onboarding/sesiones.jsonl";
+const dbDefault = () => rutaHogar("data/base_datos/ledger.sqlite"), storeDefault = () => rutaHogar("data/onboarding/sesiones.jsonl");
 // El borrador guarda dinero, así que nace con los permisos de un archivo de dinero: carpeta
 // 0700 y archivo 0600. Se aplican con `chmod` DESPUÉS de crear porque el `mode` de `mkdir`/
 // `writeFile` lo recorta el umask del capitán y sólo aplica al crear — un archivo reescrito
@@ -395,8 +396,7 @@ if (!SIN_FORMULARIO && (!etiqueta || String(etiqueta).trim() === "")) {
   process.exit(2);
 }
 
-const dbPath = args.db || DB_DEFAULT;
-const storePath = args.store || STORE_DEFAULT;
+const dbPath = args.db || dbDefault(), storePath = args.store || storeDefault();
 // Las banderas de conteo y sus defaults salen de las SECCIONES, no de una lista escrita a mano
 // acá: una sección repetible nueva trae su bandera sola, y el default que se imprime en el
 // error es SIEMPRE el que el render va a usar. Dos números escritos aparte se separan un día.
@@ -424,7 +424,7 @@ for (const s of SECCIONES.filter((x) => x.repetible)) {
 function rutaDeBorrador() {
   if (args.borrador) return args.borrador;
   try {
-    return join(DIR_BORRADORES, archivoDeBorrador(etiqueta));
+    return rutaHogar(join(DIR_BORRADORES, archivoDeBorrador(etiqueta)));
   } catch {
     console.error(`onboarding-formulario: la etiqueta '${etiqueta}' no produce un nombre de archivo seguro para el borrador.`);
     console.error("  usa una etiqueta con letras, números, guión o guión bajo (o pasa --borrador <ruta>).");
@@ -434,11 +434,12 @@ function rutaDeBorrador() {
 // `null` en la página de huecos: ahí NO hay borrador, y la ausencia es la decisión (ver la
 // cabecera). Todo lo que lo toca comprueba primero, para que no exista un camino en el que un
 // `null` se convierta en una ruta plausible.
-const BORRADOR = SIN_FORMULARIO ? null : rutaDeBorrador();
+let BORRADOR = SIN_FORMULARIO ? null : rutaDeBorrador(); // resolved again by each operation: the household may have moved
+const refrescarBorrador = () => (BORRADOR = SIN_FORMULARIO ? null : rutaDeBorrador());
 
 /** Borra el borrador si existe, y lo DICE. Devuelve si había algo que borrar. */
 function borrarBorrador(motivo) {
-  if (!BORRADOR || !existsSync(BORRADOR)) return false;
+  if (!refrescarBorrador() || !existsSync(BORRADOR)) return false;
   rmSync(BORRADOR, { force: true });
   console.log(`  ▁ borrador BORRADO — ${motivo} · ${BORRADOR}`);
   return true;
@@ -454,7 +455,7 @@ function borrarBorrador(motivo) {
  *   · ilegible ⇒ tampoco se carga, y se dice. Un JSON roto no se repara adivinando.
  */
 function leerBorrador() {
-  if (!BORRADOR || !existsSync(BORRADOR)) return null;
+  if (!refrescarBorrador() || !existsSync(BORRADOR)) return null;
   let edadMs;
   try {
     const st = statSync(BORRADOR);
@@ -497,11 +498,7 @@ function guardarBorrador(cuerpo) {
   // sin querer, y borrar lo que ya había por eso sería la cuarta forma de borrado — accidental,
   // y la única que nadie pidió. El borrado tiene TRES momentos, y todos son deliberados.
   if (!b.campos.length) { console.log("  ◇ el envío llegó vacío: no hay nada que guardar (lo que ya había sigue en pie)"); return b; }
-  const dir = dirname(BORRADOR);
-  if (dir && !existsSync(dir)) mkdirSync(dir, { recursive: true, mode: MODO_DIR });
-  try { chmodSync(dir, MODO_DIR); } catch { /* la carpeta puede no ser nuestra: el archivo sí */ }
-  writeFileSync(BORRADOR, `${JSON.stringify({ etiqueta, guardado_en: new Date().toISOString(), valores: b.valores }, null, 2)}\n`, { mode: MODO_ARCHIVO });
-  chmodSync(BORRADOR, MODO_ARCHIVO);
+  escribirBorrador(refrescarBorrador(), `${JSON.stringify({ etiqueta, guardado_en: new Date().toISOString(), valores: b.valores }, null, 2)}\n`, { modoDir: MODO_DIR, modoArchivo: MODO_ARCHIVO });
   return b;
 }
 
@@ -715,28 +712,28 @@ const RAIZ_COBERTURA_APP = args.raiz || join(HERE, "..");
 const ADELANTO_APP = MODO_APP_LOCAL ? (await import("./lib/version-adelanto.mjs")).medirAdelanto({ codigo: join(HERE, ".."), datos: RAIZ_COBERTURA_APP }) : null; // una vez, aquí: el receptor no corre git
 const RUTAS_APP_LOCAL = MODO_APP_LOCAL ? {
   db: dbPath,
-  local: args.local || RUTA_LOCAL,
-  store: args.reclasificaciones || "data/reclasificaciones.json",
+  local: rutaHogar(args.local || RUTA_LOCAL),
+  store: args.reclasificaciones || rutaHogar("data/reclasificaciones.json"),
   // Las ETIQUETAS (recibo 0346): beneficiario y atribución manuales, ortogonales a la categoría.
-  etiquetas: args.etiquetas || "data/etiquetas.json",
+  etiquetas: args.etiquetas || rutaHogar("data/etiquetas.json"),
   // Las DECISIONES sobre lo que se cobra solo (`SPEC-app-local§suscripciones`, PR 6), hermano de las
   // etiquetas: va en las rutas para que el candado de la escritura lo cubra.
-  recurrentes: join(RAIZ_COBERTURA_APP, "data", "recurrentes.json"),
-  sesion: args.sesion || RUTA_SESION,
+  recurrentes: rutaHogar(join("data", "recurrentes.json"), RAIZ_COBERTURA_APP),
+  sesion: rutaHogar(args.sesion || RUTA_SESION),
   taxonomia: args.taxonomia || TAXONOMIA_DEFAULT,
   // El registro de lo aplicado al libro (D9): lo escribe `categorizar --aplicado`, lo lee la portada.
-  aplicado: args.aplicado || RUTA_APLICADO,
+  aplicado: rutaHogar(args.aplicado || RUTA_APLICADO),
   // El store de SESIONES del modelo: la ficha de «Tu registro» escribe por `set-*` con el par.
   sesiones: storePath,
   // «Los Huecos» (recibo 0319): dónde buscar el documento de un dato y la bolsa de reglas de `señalar`.
-  estados: args.estados || RAIZ_ESTADOS,
+  estados: args.estados || raizEstados(),
   perfiles: args.perfiles || null,
   // P2 (recibo 0338): la caché de GEOMETRÍA de los recortes (sólo ref/página/tope/paso, sin texto ni
   // cifras), bajo la raíz de la cobertura: con `--raiz` de descarte, nada cae en el `data/` real.
-  geometria: join(RAIZ_COBERTURA_APP, "data", "cache", "geometria-filas"),
+  geometria: rutaHogar(join("data", "cache", "geometria-filas"), RAIZ_COBERTURA_APP),
   // I3 (recibo 0389): las revisiones en espera de «Corregir un mes» (lo tecleado contra el papel, 0600),
   // bajo la misma raíz: con `--raiz` de descarte, nada cae en el `data/` real.
-  revisiones: join(RAIZ_COBERTURA_APP, "data", "revisiones-documento.json"),
+  revisiones: rutaHogar(join("data", "revisiones-documento.json"), RAIZ_COBERTURA_APP), actividadAllowlist: rutaHogar("config/oraculo-cuentas.json", RAIZ_COBERTURA_APP),
 } : null;
 const ARCHIVO_ENTRADA = MODO_APP_LOCAL ? args.entrada : null;
 if (MODO_APP_LOCAL) {
@@ -1168,7 +1165,11 @@ const servidor = createServer((req, res) => {
       // campo que no admitía su respuesta, un dato que había que ir a preguntar— costaba el
       // formulario completo. Pasó dos veces el 2026-09-05. Escribir primero también hace que un
       // rechazo de los guards no le cueste nada: el borrador ya tiene lo suyo.
-      const b = guardarBorrador(cuerpo);
+      let b;
+      try { b = guardarBorrador(cuerpo); } catch (e) { // a moved household or a held lock: say it was NOT saved, keep what was typed
+        console.log(`  ⚠ borrador NO guardado — [${e.codigo ?? "fallo"}]`);
+        return responder(res, 409, paginaFormulario({ etiqueta, cuentas: etiquetasDeCuentas(), limite: horaDeReloj(cuando), recordatorio: RECORDATORIO, ...bloques, valores: borradorDeCuerpo(cuerpo, bloques).valores, borrador: { tipo: "no-guardado" } }));
+      }
       // El borrador es la memoria viva de esta página: si el receptor sigue vivo, lo que ella
       // acaba de escribir tiene que volver aunque recargue. Un envío vacío no lo pisa, por la
       // misma razón por la que no borra el archivo.

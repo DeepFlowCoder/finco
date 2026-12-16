@@ -66,6 +66,7 @@ import * as accionesVivienda from "./lib/acciones/vivienda.mjs";
 import * as cuentasPropias from "./lib/acciones/cuentas-propias.mjs";
 import * as nombresPropios from "./lib/acciones/nombres-propios.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const NOMBRE = "categorizacion-local";
@@ -97,8 +98,8 @@ if (!["ver", "agregar", "quitar", "vivienda", "cuenta-propia", "nombre-propio"].
   console.error(`${NOMBRE}: subcomando: ver | agregar | quitar | vivienda | cuenta-propia | nombre-propio`);
   process.exit(2);
 }
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
-const localPath = args.local || RUTA_LOCAL;
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
+const localPath = rutaHogar(args.local || RUTA_LOCAL);
 const taxPath = args.taxonomy || join(HERE, "..", "taxonomy.json");
 const HOY = args.hoy || hoyLocal();
 
@@ -135,8 +136,8 @@ function abrirLedger() {
 // Tus overrides, para que la simulación vea lo mismo que `categorizar`. Ilegible ⇒ se simula sin
 // ellos (lo rechaza `categorizar` al aplicar).
 function storeDelArbol() {
-  if (!existsSync("data/reclasificaciones.json")) return null;
-  try { return normalizarStore(JSON.parse(readFileSync("data/reclasificaciones.json", "utf8"))); } catch { return null; }
+  if (!existsSync(rutaHogar("data/reclasificaciones.json"))) return null;
+  try { return normalizarStore(JSON.parse(readFileSync(rutaHogar("data/reclasificaciones.json"), "utf8"))); } catch { return null; }
 }
 
 const local = leerLocal();

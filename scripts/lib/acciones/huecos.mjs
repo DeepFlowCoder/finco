@@ -29,7 +29,7 @@
 
 import { createHash } from "node:crypto";
 import {
-  estadoDelModelo, ejecutarCierre, correr, huellaDeArchivo, nombreDeArchivo, RAIZ_ESTADOS,
+  estadoDelModelo, ejecutarCierre, correr, huellaDeArchivo, nombreDeArchivo, raizEstados,
   documentosDe, listarCandidatosConHuella,
 } from "../verificar-receptor.mjs";
 import { control, planDeCierre, conAcompanante } from "../cierre-de-huecos.mjs";
@@ -139,7 +139,7 @@ const conteos = (m) => ({ verificados: m.resumen.verificados, total: m.resumen.t
 /** VER: el estado (con valores) y el modelo. Un ledger sin el modelo del hogar se NOMBRA. */
 export function ver(rutasDadas, { hoy } = {}) {
   // La raíz de los estados de cuenta: la del receptor, o la de siempre (relativa al árbol).
-  const rutas = { ...rutasDadas, estados: rutasDadas.estados ?? RAIZ_ESTADOS };
+  const rutas = { ...rutasDadas, estados: rutasDadas.estados ?? raizEstados() };
   try {
     const modelo = estadoDelModelo(rutas.db);
     const estado = leerEstado({ dbPath: rutas.db, hoy });

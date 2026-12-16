@@ -50,6 +50,7 @@ import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { registrarInvocacionEscritura } from "./lib/escritura-real.mjs";
 import { shaDeTexto, escribirJsonPrivado } from "./lib/acciones/json-privado.mjs";
 import { registroDeAplicado } from "./lib/categorizacion-aplicado.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
@@ -88,7 +89,7 @@ function parseArgs(argv) {
 
 const args = parseArgs(process.argv.slice(2));
 if (!args.dryRun && !args.sinCat) registrarInvocacionEscritura("categorizar");
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 const taxPath = args.taxonomy || join(HERE, "..", "taxonomy.json");
 const minCobertura = args["min-cobertura"] != null ? Number(args["min-cobertura"]) : 0;
 if (args.aplicado != null && (args.dryRun || args.sinCat)) {
@@ -143,7 +144,7 @@ if (amb.fantasma.length) {
 // LAS DECLARACIONES LOCALES DEL CAPITÁN (D2): `data/categorizacion-local.json`, gitignored.
 // Ausente es normal (todavía no declaró nada) y SE DICE; ilegible o inválido se RECHAZA: no se
 // categoriza a medias con media declaración suya.
-const localPath = args.local || RUTA_LOCAL;
+const localPath = rutaHogar(args.local || RUTA_LOCAL);
 let reglasLocales = [];
 let viviendaMensual = null;
 let cuentasPropias = [];
@@ -177,7 +178,7 @@ if (existsSync(localPath)) {
 // nueva podría pisar una corrección explícita, que es justo lo contrario de lo que quiere alguien
 // que se sentó a corregir. La clave es `linea_hash`, no el `id`: los ids se reasignan al
 // re-ingerir un estado y las correcciones apuntarían a filas que ya no existen.
-const storePath = args.reclasificaciones || "data/reclasificaciones.json";
+const storePath = args.reclasificaciones || rutaHogar("data/reclasificaciones.json");
 let store = { version: 1, overrides: [] };
 if (existsSync(storePath)) {
   try {

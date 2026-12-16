@@ -12,13 +12,14 @@ import {
   errorDeCorreccion, ponerRevision, quitarRevision, revisionDe, revisionesDeOtroArchivo,
   vigenciaDeRevision, resumenDeEsperas,
 } from "../revision-documento.mjs";
-import { leerRevisiones, mutarRevisiones, RUTA_REVISIONES_DEFAULT } from "../revision-documento-disco.mjs";
+import { leerRevisiones, mutarRevisiones, RAIZ_DEL_CODIGO, RUTA_REVISIONES_DEFAULT } from "../revision-documento-disco.mjs";
+import { rutaHogar } from "../hogar-unidad.mjs";
 
 export { errorDeCorreccion };
 
 /** Con `--raiz` de descarte (pruebas, falsadores), nada cae en el `data/` real. */
 export const rutaDeRevisiones = ({ rutas = {}, raiz = null } = {}) =>
-  rutas.revisiones ?? (raiz ? join(raiz, "data", "revisiones-documento.json") : RUTA_REVISIONES_DEFAULT);
+  rutas.revisiones ?? rutaHogar(RUTA_REVISIONES_DEFAULT, raiz ?? RAIZ_DEL_CODIGO);
 
 /** La versión de la lectura de un documento del plan: la firma del perfil (cambia ⇒ otras `ref`). */
 export const lecturaDe = ({ carpeta, ocr }) => firmaDeLectura({ institucion: carpeta, ocr });

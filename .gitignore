@@ -2,6 +2,10 @@
 data/
 config/
 output/
+# The single-unit household: its generations, the pointer that names the current one and the migration journal.
+hogares/
+hogar-actual*
+hogar-migracion.json*
 
 # Respaldos cifrados, instaladores y atajos firmados con tu identidad
 *.enc

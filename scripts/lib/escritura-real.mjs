@@ -28,6 +28,7 @@ import { fileURLToPath } from "node:url";
 import { tomarCandados, claveDeRecurso } from "./candado-escritura.mjs";
 import { nombreDePersonaEnDisco } from "./nombre-de-persona-disco.mjs";
 import { exigirEsquemaDeRuta, MOTIVO_ESQUEMA, GLOSA_ESQUEMA } from "./guardia-esquema.mjs";
+import { rutaAnterior, rutaHogar } from "./hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const RUTA_REGISTRO = process.env.FC_REGISTRO_ESCRITURA
@@ -89,7 +90,8 @@ const recursosModificados = (foto) => foto.filter((r) => firmaDeArchivo(r.ruta) 
 
 /** Los registros antiguos siguen siendo legibles, pero no se inventa su autor. */
 export function ultimoAutor(rutas) {
-  const claves = new Set(rutas.filter(Boolean).map(claveDeRecurso));
+  // A row written before the household became one unit names the old path of the same file.
+  const claves = new Set(rutas.filter(Boolean).flatMap((r) => [claveDeRecurso(r), claveDeRecurso(rutaAnterior(r))]));
   let lineas;
   try { lineas = readFileSync(RUTA_REGISTRO, "utf8").trim().split("\n"); }
   catch { return null; }
@@ -128,7 +130,7 @@ export function atribucionDelConflicto() {
 /** Recursos mutables del receptor; el catálogo de taxonomía sólo se lee. */
 export function recursosDeApp(ctx, { documentos = false } = {}) {
   const rutas = Object.entries(ctx.rutas).filter(([k]) => k !== "taxonomia").map(([, v]) => v).filter(Boolean);
-  if (documentos) rutas.push(join(ctx.raiz ?? join(HERE, "..", ".."), "data", "estados_cuenta"));
+  if (documentos) rutas.push(rutaHogar("data/estados_cuenta", ctx.raiz ?? join(HERE, "..", "..")));
   return rutas;
 }
 
@@ -167,12 +169,12 @@ export function conEscritura(rutas, datos, ejecutar) {
 // Sólo se leen banderas de RUTA; ningún importe, etiqueta, descripción ni argv completo entra al log.
 function dbDelCLI() {
   const n = process.argv.lastIndexOf("--db");
-  return (n < 0 ? null : process.argv[n + 1]) || "data/base_datos/ledger.sqlite";
+  return (n < 0 ? null : process.argv[n + 1]) || rutaHogar("data/base_datos/ledger.sqlite");
 }
 
 function recursosDelCLI(comando) {
   const argv = process.argv.slice(2);
-  const ruta = (bandera, defecto) => { const n = argv.lastIndexOf(`--${bandera}`); return n < 0 ? defecto : argv[n + 1]; };
+  const ruta = (bandera, defecto) => { const n = argv.lastIndexOf(`--${bandera}`); return n < 0 ? rutaHogar(defecto) : argv[n + 1]; };
   const recursos = [ruta("db", "data/base_datos/ledger.sqlite")];
   if (/onboarding|documentos/.test(comando)) recursos.push(ruta("store", "data/onboarding/sesiones.jsonl"));
   if (/reclasificar/.test(comando)) recursos.push(ruta("store", "data/reclasificaciones.json"));

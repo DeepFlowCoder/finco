@@ -19,16 +19,18 @@
 // crea `asercion_saldo`; el mecanismo vive en la ingesta PDF, que sí extrae el bloque de
 // totales. Simular una aserción desde un CSV sería inventar la red, no tenerla.
 
+import { citarShell } from "./lib/perfil-de-artefacto.mjs";
 import { readFileSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { normalizeEstadoCsv } from "./lib/ingesta.mjs";
 import { adaptar, adaptadoresDisponibles } from "./lib/ingesta-adaptador.mjs";
-import { openLedger, migrate, insertEstado, insertTransacciones, contarTransacciones, estadoPorSha, borrarEstado, retirarEstado, exigirEscrituraSegura, mesCongelado, descongelarMes } from "./lib/ledger.mjs";
+import { openLedger, abrirLedgerLectura, migrate, insertEstado, insertTransacciones, contarTransacciones, estadoPorSha, borrarEstado, retirarEstado, exigirEscrituraSegura, mesCongelado, descongelarMes } from "./lib/ledger.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { registrarInvocacionEscritura } from "./lib/escritura-real.mjs";
+import { rutaHogar, tomarHogarParaEscribir } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
@@ -89,9 +91,11 @@ function abrirSiCongelado(db, institucion, periodo, quien) {
 // ni el otro, y si el nuevo falla te quedaste sin nada.
 if (args.retirar) {
   if (args.confirmar) registrarInvocacionEscritura("ingesta --retirar");
-  const dbPath0 = args.db || "data/base_datos/ledger.sqlite";
-  const db0 = openLedger(dbPath0);
-  exigirEscrituraSegura(db0, "ingesta --retirar");
+  const dbPath0 = args.db || rutaHogar("data/base_datos/ledger.sqlite");
+  // A dry run only reads: it neither creates the ledger nor migrates it. The confirmed run locks the household first.
+  if (args.confirmar) tomarHogarParaEscribir([dbPath0], "ingesta.retirar", "ingesta");
+  const db0 = args.confirmar ? openLedger(dbPath0) : abrirLedgerLectura(dbPath0);
+  if (args.confirmar) exigirEscrituraSegura(db0, "ingesta --retirar");
   const pref = String(args.retirar).toLowerCase();
   const todos = db0.prepare("SELECT id, institucion, periodo, origen_sha256, filas FROM estado_cuenta").all();
   const hits = todos.filter((r) => r.origen_sha256.toLowerCase().startsWith(pref));
@@ -108,7 +112,7 @@ if (args.retirar) {
   const e = hits[0];
   if (!args.confirmar) {
     console.error(`ingesta: DRY-RUN --retirar — BORRARÍA el estado id=${e.id} (${e.institucion} ${e.periodo}) con ${e.filas} transacción(es), sha ${e.origen_sha256.slice(0, 8)}…`);
-    console.error("  RESPALDA PRIMERO:  cp data/base_datos/ledger.sqlite data/base_datos/ledger.bak.sqlite");
+    console.error(`  RESPALDA PRIMERO:  cp ${citarShell(dbPath0)} ${citarShell(join(dirname(dbPath0), "ledger.bak.sqlite"))}`);
     console.error("  Re-corre con --confirmar para EJECUTAR (DESTRUCTIVO, y posiblemente irrecuperable).");
     process.exit(3);
   }
@@ -169,10 +173,13 @@ if (!norm.ok) {
   process.exit(1);
 }
 
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 const origenSha = createHash("sha256").update(buffer).digest("hex");
-const db = openLedger(dbPath);
-exigirEscrituraSegura(db, "ingesta"), migrate(db, MIGRATIONS);
+// The `--reingerir` dry run only reads; every other path writes and holds the household locks from before it opens the ledger.
+const soloLee = args.reingerir && !args.confirmar && !args.descongelar;
+if (!soloLee) tomarHogarParaEscribir([dbPath], "ingesta", "ingesta");
+const db = soloLee ? abrirLedgerLectura(dbPath) : openLedger(dbPath);
+if (!soloLee) { exigirEscrituraSegura(db, "ingesta"); migrate(db, MIGRATIONS); }
 
 // SPEC-F1§C3: candado del mes. Se resuelve ACÁ (traducción del guard de la puerta única) para
 // borrarEstado (--reingerir) e insertEstado por igual; --descongelar --motivo lo abre con huella.

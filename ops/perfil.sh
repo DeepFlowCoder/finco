@@ -27,8 +27,8 @@ RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$RAIZ"
 # El capitán NO pasa nada más que el subcomando: los dos argumentos extra existen SÓLO para
 # poder probar este guion contra archivos de descarte, sin tocar su base ni su store.
-DB="${2:-data/base_datos/ledger.sqlite}"
-STORE="${3:-data/onboarding/sesiones.jsonl}"
+DB="${2:-$(node scripts/hogar-unidad.mjs ruta data/base_datos/ledger.sqlite)}"
+STORE="${3:-$(node scripts/hogar-unidad.mjs ruta data/onboarding/sesiones.jsonl)}"
 CLI="scripts/onboarding-mantenimiento.mjs"
 
 # Pregunta y guarda en la variable $1. Enter vacío ⇒ variable vacía ⇒ bandera omitida.

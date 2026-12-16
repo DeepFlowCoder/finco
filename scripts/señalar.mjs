@@ -56,10 +56,11 @@ import { sha256 } from "./lib/custodia.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { acompananteDeCampo } from "./lib/plan-verificacion.mjs";
 import { exigirDbStoreParejos } from "./lib/escritura-real.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PERFILES = join(HERE, "..", "perfiles.json");
-const DB_DEFAULT = join(HERE, "..", "data", "base_datos", "ledger.sqlite");
+const dbDefault = () => rutaHogar("data/base_datos/ledger.sqlite", join(HERE, ".."));
 
 // LA TABLA DE CAMPOS VIVE EN `lib/campos-senalables.mjs`, no acá. La necesitaban también
 // `plan-verificacion` (para partir los huecos) y `perfiles --anclas` (para saber qué forma de
@@ -322,7 +323,7 @@ const cmd = [`scripts/onboarding-mantenimiento.mjs`, `set-${cfg.entidad}`, "--et
 // LA FECHA DEL PAPEL (D4, recibo 0427). Un dato DEL CORTE señalado en un estado YA CARGADO se fecha con
 // ese estado, como lo fecharía la ingesta: el mes del estado sale del libro por la huella del archivo
 // (jamás del nombre) y el día, del corte de la tarjeta. Sin estado cargado, como siempre: hoy.
-const fechaDelPapel = seFechaConElEstado(args.campo) ? fechaDelEstadoCargado(args.file, args.db || DB_DEFAULT, args.etiqueta) : null;
+const fechaDelPapel = seFechaConElEstado(args.campo) ? fechaDelEstadoCargado(args.file, args.db || dbDefault(), args.etiqueta) : null;
 if (fechaDelPapel) {
   cmd.push("--fecha", fechaDelPapel);
   console.log(`  fechado con tu estado de ${fechaDelPapel.slice(0, 7)} (el del documento, no hoy)`);

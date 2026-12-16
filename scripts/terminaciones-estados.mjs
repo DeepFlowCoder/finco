@@ -21,6 +21,7 @@ import {
   openLedger, abrirLedgerLectura, migrate, exigirEscrituraSegura, estadosParaTerminaciones, insertTerminaciones,
 } from "./lib/ledger.mjs";
 import { pdfsPorHuella, terminacionesDelPdf } from "./lib/terminaciones-disco.mjs";
+import { rutaHogar, tomarHogarParaEscribir } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
@@ -31,12 +32,13 @@ if (args._.length) {
   console.error("terminaciones-estados: uso: [--escribir] [--db <ruta>] [--raiz <estados>]");
   process.exit(2);
 }
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
-const raiz = args.raiz || "data/estados_cuenta";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
+const raiz = args.raiz || rutaHogar("data/estados_cuenta");
 
 let db;
 try {
   if (args.escribir) {
+    tomarHogarParaEscribir([dbPath], "terminaciones-estados", "terminaciones-estados");
     db = openLedger(dbPath);
     exigirEscrituraSegura(db, "terminaciones-estados");
     migrate(db, MIGRATIONS);

@@ -18,8 +18,9 @@ import { dirname } from "node:path";
 import { parseMontoMXN, declararCajaChica, estadoCajaChica } from "./lib/caja-chica.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { conEscritura } from "./lib/escritura-real.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
-const STORE_DEFAULT = "data/caja-chica.json";
+const storeDefault = () => rutaHogar("data/caja-chica.json");
 
 // LISTA BLANCA de banderas. Antes cualquier `--loquesea` se guardaba sin usarse y el CLI
 // seguía como si nada: una bandera mal tecleada salía con exit 0 y un resultado que NO era el
@@ -45,7 +46,7 @@ function centavosAMXN(c) {
 
 const args = parseArgs(process.argv.slice(2));
 const cmd = args._[0] || "estado";
-const store = args.store || STORE_DEFAULT;
+const store = args.store || storeDefault();
 
 if (cmd === "set") {
   const monto_centavos = parseMontoMXN(args.monto);

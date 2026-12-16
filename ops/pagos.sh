@@ -50,7 +50,7 @@ RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$RAIZ"
 # El capitán no pasa nada más que el subcomando: FC_DB y FC_RAIZ existen SÓLO para poder probar
 # este guion contra una base y una raíz de descarte (misma convención que ops/cargar.sh).
-DB="${FC_DB:-data/base_datos/ledger.sqlite}"
+DB="${FC_DB:-$(node scripts/hogar-unidad.mjs ruta data/base_datos/ledger.sqlite)}"
 CLI="scripts/onboarding-mantenimiento.mjs"
 HOY="$(date +%F)"
 MES="${HOY%-*}"

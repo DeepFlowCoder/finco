@@ -41,6 +41,7 @@ import { DATOS_FISCALES_2026 } from "./lib/neto.mjs";
 import { parseAmountToCentavos } from "./lib/ingesta.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 // LISTA BLANCA de banderas (recibo 0099): lo que no está acá se RECHAZA nombrado (exit 2) —
 // una bandera mal tecleada que cae al default sale con exit 0 y una respuesta que NO era la
@@ -110,7 +111,7 @@ const metodo = args.metodo ?? "avalancha";
 
 // ── el modelo: TODA la deuda del ledger ─────────────────────────────────────
 const hoy = hoyLocal();
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 if (!existsSync(dbPath)) { console.error(`abono-deuda: no hay ledger en ${dbPath} — nada que leer.`); process.exit(2); }
 const db = abrirLedgerLectura(dbPath);
 if (!tablaExiste(db, "tarjeta")) {
@@ -141,7 +142,7 @@ if (tot.n_deudas === 0) {
 // (normalizarCompromisos), o el simulacro y la proyección cuentan dos préstamos distintos.
 let msi = [];
 let periodoMsi = null;
-const dir = args["msi-dir"] ?? "data/estados_cuenta/amex";
+const dir = args["msi-dir"] ?? rutaHogar("data/estados_cuenta/amex");
 if (existsSync(dir)) {
   const pdfs = readdirSync(dir).filter((f) => f.toLowerCase().endsWith(".pdf")).sort();
   const ultimo = pdfs[pdfs.length - 1];

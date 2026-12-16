@@ -33,6 +33,7 @@ import {
   sondearEstado, cruceConExtractor, agregarSondeos, lineasDeSondeo, lineasDeAgregado,
   LEYENDA_POR_ESTADO, PERFIL_SONDEABLE,
 } from "./lib/sondeo-transferencias.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const NOMBRE = "sondeo-transferencias";
 // LISTA BLANCA obligatoria (AGENTS.md): lo que no está acá se RECHAZA nombrado.
@@ -83,7 +84,7 @@ for (const f of archivos) {
 // ── LA INSTITUCIÓN decide el perfil: se DERIVA de la carpeta, jamás se adivina ──────────────
 function institucionDerivada() {
   if (args.institucion) return args.institucion;
-  const raiz = resolve(args.raiz || process.cwd(), "data", "estados_cuenta");
+  const raiz = resolve(rutaHogar("data/estados_cuenta", args.raiz || process.cwd()));
   const base = args.dir ? resolve(args.dir) : resolve(archivos[0], "..");
   const rel = relative(raiz, base);
   if (!rel || rel.startsWith("..")) return null;

@@ -34,7 +34,6 @@ set -eu
 
 # FC_RAIZ — existe para los TESTS, que corren este guion entero contra un árbol SINTÉTICO.
 # Vacío = el repo, que es lo que pasa siempre que el capitán lo corre.
-RAIZ="${FC_RAIZ:-.}/data/estados_cuenta"
 [ -f scripts/sondeo-transferencias.mjs ] || { echo "corre esto desde la raíz del repo" >&2; exit 2; }
 
 case "${1:-}" in
@@ -43,6 +42,8 @@ case "${1:-}" in
     exit 0 ;;
 esac
 
+# Read-only (`consultar`): a probe never finishes a household migration, and help needs no household at all.
+RAIZ="$(FC_HOGAR_RAIZ="${FC_RAIZ:-}" node scripts/hogar-unidad.mjs consultar data/estados_cuenta)" || exit 2
 [ -d "$RAIZ" ] || { echo "no encuentro $RAIZ — corre esto desde la raíz del repo" >&2; exit 2; }
 
 # ── sin argumento: qué carpetas hay ──────────────────────────────────────────

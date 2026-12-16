@@ -13,15 +13,15 @@ set -euo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$RAIZ"
-DB="${FC_DB:-data/base_datos/ledger.sqlite}"
+DB="${FC_DB:-$(node scripts/hogar-unidad.mjs ruta data/base_datos/ledger.sqlite)}"
 HOY="${FC_HOY:-$(date +%F)}"
 MES="${HOY%-*}"
 COBERTURA=()
 DATOS_PRESUPUESTO=()
 if [ -n "${FC_RAIZ:-}" ]; then
   COBERTURA=(--raiz "$FC_RAIZ")
-  DATOS_PRESUPUESTO=(--local "$FC_RAIZ/data/categorizacion-local.json"
-    --reclasificaciones "$FC_RAIZ/data/reclasificaciones.json")
+  DATOS_PRESUPUESTO=(--local "$(FC_HOGAR_RAIZ="$FC_RAIZ" node scripts/hogar-unidad.mjs ruta data/categorizacion-local.json)"
+    --reclasificaciones "$(FC_HOGAR_RAIZ="$FC_RAIZ" node scripts/hogar-unidad.mjs ruta data/reclasificaciones.json)")
 fi
 
 preguntar() {

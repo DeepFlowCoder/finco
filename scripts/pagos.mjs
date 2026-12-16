@@ -51,6 +51,7 @@ import { juzgarSalida, escribirSalidaSegura } from "./lib/salida-segura.mjs";
 import { escribirEnPantalla } from "./lib/pantalla.mjs";
 import { resumenDeMarcas, montoDelModelo, porPagarDelModelo } from "./lib/pago-hecho.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -98,7 +99,7 @@ function rechazarSalida(motivo) {
   process.exit(2);
 }
 
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 // EL MISMO ARMADO que la pantalla de sesión (`leerModeloPagos`, `lib/pagos-disco.mjs`): dos
 // superficies, un modelo.
 const leido = leerModeloPagos({ dbPath, raiz: args.raiz || RAIZ, hoy });

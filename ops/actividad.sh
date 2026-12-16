@@ -22,7 +22,7 @@ set -euo pipefail
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$RAIZ"
 
-DB="${FC_DB:-data/base_datos/ledger.sqlite}"
+DB="${FC_DB:-$(node scripts/hogar-unidad.mjs ruta data/base_datos/ledger.sqlite)}"
 
 if [ "${1:-}" = "rellenar" ]; then
   ESCRIBIR=""
@@ -33,7 +33,7 @@ if [ "${1:-}" = "rellenar" ]; then
   esac
   exec node scripts/terminaciones-estados.mjs \
     --db "$DB" \
-    --raiz "${FC_RAIZ:-data/estados_cuenta}" \
+    --raiz "${FC_RAIZ:-$(node scripts/hogar-unidad.mjs ruta data/estados_cuenta)}" \
     $ESCRIBIR
 fi
 
@@ -43,7 +43,7 @@ if [ "$#" -ne 1 ]; then
 fi
 
 HOY="${FC_HOY:-$(date +%F)}"
-ALLOWLIST="${FC_ALLOWLIST:-config/oraculo-cuentas.json}"
+ALLOWLIST="${FC_ALLOWLIST:-$(node scripts/hogar-unidad.mjs ruta config/oraculo-cuentas.json)}"
 INSTITUCION=()
 if [ -n "${FC_INSTITUCION:-}" ]; then INSTITUCION=(--institucion "$FC_INSTITUCION"); fi
 

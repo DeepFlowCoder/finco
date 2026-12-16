@@ -30,6 +30,7 @@ import { categorizarLedger } from "./lib/categorizacion-ledger.mjs";
 import { proponer, simular, normalizarDescripcion } from "./lib/proponer.mjs";
 import { formaDeTraspaso } from "./lib/descriptor.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 // LISTA BLANCA de banderas. Antes cualquier `--loquesea` se guardaba sin usarse y el CLI
 // seguía como si nada: una bandera mal tecleada salía con exit 0 y un resultado que NO era el
@@ -51,7 +52,7 @@ function parseArgs(argv) {
 }
 
 const args = parseArgs(process.argv.slice(2));
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 const taxPath = args.taxonomy || "taxonomy.json";
 if (!existsSync(dbPath)) { console.error(`proponer-reglas: no encuentro el ledger en ${dbPath}`); process.exit(2); }
 if (!existsSync(taxPath)) { console.error(`proponer-reglas: no encuentro ${taxPath}`); process.exit(2); }
@@ -75,7 +76,7 @@ let reglasLocales = [];
 let viviendaMensual = null;
 let cuentasPropias = [];
 let nombresPropios = [];
-const localPath = args.local || RUTA_LOCAL;
+const localPath = rutaHogar(args.local || RUTA_LOCAL);
 if (existsSync(localPath)) {
   let raw;
   try { raw = JSON.parse(readFileSync(localPath, "utf8")); } catch { console.error(`proponer-reglas: ${localPath} no es JSON válido`); process.exit(2); }
@@ -86,7 +87,7 @@ if (existsSync(localPath)) {
   cuentasPropias = vl.cuentasPropias;
   nombresPropios = vl.nombresPropios;
 }
-const storePath = args.reclasificaciones || "data/reclasificaciones.json";
+const storePath = args.reclasificaciones || rutaHogar("data/reclasificaciones.json");
 let store = null;
 if (existsSync(storePath)) {
   try { store = normalizarStore(JSON.parse(readFileSync(storePath, "utf8"))); } catch { console.error(`proponer-reglas: ${storePath} no es JSON válido`); process.exit(2); }

@@ -8,7 +8,6 @@ import { leerPersonas, guardarPersonas, abrirEnrolamiento, sesionesDeHogar, revo
 import { tomarCandados } from "./lib/candado-escritura.mjs";
 import { sortearCodigo, codigoParaLeer } from "./lib/pagos-app.mjs";
 import { horaLocal } from "./lib/fecha-local.mjs";
-import { exigirVersionHogar } from "./lib/hogar-receptor.mjs";
 import { revocarTodoHogar } from "./lib/atajo-disco.mjs";
 
 const BANDERAS = new Set(["dir", "raiz", "path", "registro", "datos"]);
@@ -60,7 +59,9 @@ try {
     console.log(`Sesiones revocadas: ${n}`);
   } else if (sub === "comprobar") {
     if (persona || !a.datos) fail();
-    exigirVersionHogar(resolve(a.datos));
+    // Loaded here, not at the top: that module reads the household on import, and revoking access (above) must work
+    // from this installation's own state alone, even while a household migration is pending.
+    (await import("./lib/hogar-receptor.mjs")).exigirVersionHogar(resolve(a.datos));
     if (!leerPersonas(dir).some((p) => p.persona === "titular")) fail();
     console.log("Versión aprobada y personas válidas.");
   } else if (sub === "plist") {

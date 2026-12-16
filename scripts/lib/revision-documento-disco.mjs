@@ -15,12 +15,14 @@ import { fileURLToPath } from "node:url";
 import { leerJsonPrivado, escribirJsonPrivado } from "./acciones/json-privado.mjs";
 import { conEscritura } from "./escritura-real.mjs";
 import { validarRegistro, registroVacio } from "./revision-documento.mjs";
+import { rutaHogar } from "./hogar-unidad.mjs";
 
-export const RUTA_REVISIONES_DEFAULT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "data", "revisiones-documento.json");
+export const RUTA_REVISIONES_DEFAULT = "data/revisiones-documento.json";
+export const RAIZ_DEL_CODIGO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** @returns {{ok:true, registro, sha:string|null} | {ok:false, motivo:"revisiones-ilegibles"}} */
 export function leerRevisiones(ruta = RUTA_REVISIONES_DEFAULT) {
-  const l = leerJsonPrivado(ruta);
+  const l = leerJsonPrivado(rutaHogar(ruta, RAIZ_DEL_CODIGO));
   if (!l.existe) return { ok: true, registro: registroVacio(), sha: null };
   if (!l.ok) return { ok: false, motivo: "revisiones-ilegibles" };
   const v = validarRegistro(l.valor);

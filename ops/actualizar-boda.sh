@@ -19,7 +19,8 @@ set -euo pipefail
 
 PROYECTO="boda"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DESTINO="$REPO/data/$PROYECTO/$PROYECTO.csv"
+DESTINO="$(cd "$REPO" && node scripts/hogar-unidad.mjs ruta "data/$PROYECTO/$PROYECTO.csv")"
+case "$DESTINO" in /*) ;; *) DESTINO="$REPO/$DESTINO" ;; esac
 
 # ── 1. candidato ─────────────────────────────────────────────────────────────
 if [[ $# -ge 1 ]]; then
@@ -43,8 +44,21 @@ if ! node "$REPO/scripts/$PROYECTO.mjs" --cargar --file "$CANDIDATO" --dry-run; 
 fi
 
 # ── 3. mover, cargar en serio, mostrar ──────────────────────────────────────
-mkdir -p "$(dirname "$DESTINO")"
-mv "$CANDIDATO" "$DESTINO"
+# Under the household write lock: a migration that ran since DESTINO was resolved refuses this move instead of
+# leaving the CSV in the abandoned layout. A rename keeps the move atomic; only another volume (EXDEV) needs a copy.
+(cd "$REPO" && node --input-type=module -e '
+const { escribirEnHogarOSalir } = await import(process.argv[1] + "/scripts/lib/hogar-unidad.mjs");
+const { copyFileSync, mkdirSync, renameSync, unlinkSync } = await import("node:fs");
+const { dirname } = await import("node:path");
+const [, , candidato, destino] = process.argv;
+escribirEnHogarOSalir([destino], "actualizar-boda", "actualizar-boda", () => {
+  mkdirSync(dirname(destino), { recursive: true });
+  try { renameSync(candidato, destino); } catch (e) {
+    if (e.code !== "EXDEV") throw e;
+    copyFileSync(candidato, destino + ".nuevo"); renameSync(destino + ".nuevo", destino); unlinkSync(candidato);
+  }
+});
+' "$REPO" "$CANDIDATO" "$DESTINO")
 node "$REPO/scripts/$PROYECTO.mjs" --cargar --file "$DESTINO"
 echo ""
 node "$REPO/scripts/$PROYECTO.mjs" --estado

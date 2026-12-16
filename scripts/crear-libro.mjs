@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { openLedger, migrate, exigirEscrituraSegura } from "./lib/ledger.mjs";
 import { parseArgsCLI } from "./lib/cli-args.mjs";
 import { registrarInvocacionEscritura } from "./lib/escritura-real.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
@@ -29,7 +30,7 @@ if (args._.length) {
   console.error(`crear-libro: argumento no reconocido: ${args._[0]}`);
   process.exit(2);
 }
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 
 registrarInvocacionEscritura("crear-libro", { entidad: "modelo" });
 

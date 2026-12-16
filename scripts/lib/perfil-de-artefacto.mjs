@@ -533,10 +533,10 @@ export function entradaSinAsercion({ fecha, institucion, periodo, sha, perfil, m
   return `${JSON.stringify({ fecha, institucion, periodo, origen_sha256: sha ?? null, perfil, motivo })}\n`;
 }
 
-/** Cita un token para un comando de shell sólo si lo necesita (espacios, etc.). */
-function citarShell(s) {
+/** Cita un token para un comando de shell sólo si lo necesita: entre comillas simples, que no interpretan nada (`$`, comilla invertida, `\`). */
+export function citarShell(s) {
   const v = String(s ?? "");
-  return v === "" || /[^\w./@:+-]/.test(v) ? `"${v}"` : v;
+  return v === "" || /[^\w./@:+-]/.test(v) ? `'${v.replaceAll("'", "'\\''")}'` : v;
 }
 
 /**

@@ -14,6 +14,7 @@
 
 import { readFileSync } from "node:fs";
 import { parseCsv } from "./csv-parse.mjs";
+import { rutaHogar } from "./hogar-unidad.mjs";
 
 // Ruta canónica de la allowlist local (gitignored). La llena el titular con los valores EXACTOS de la
 // columna `Cuenta` de SU export (titular + adicionales). Formato: JSON válido — un array pelón
@@ -47,7 +48,7 @@ export function parseAllowlistCuentas(text) {
 /** Lee la allowlist del disco. Archivo ausente o ilegible ⇒ fail-closed { ok:false, motivo }. */
 export function cargarAllowlistCuentas(ruta = RUTA_ALLOWLIST) {
   let text;
-  try { text = readFileSync(ruta, "utf8"); } catch { return { ok: false, motivo: "archivo-ausente" }; }
+  try { text = readFileSync(rutaHogar(ruta), "utf8"); } catch { return { ok: false, motivo: "archivo-ausente" }; }
   return parseAllowlistCuentas(text);
 }
 

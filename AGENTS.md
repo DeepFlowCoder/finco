@@ -70,6 +70,7 @@ Detalle: docs/agentes/app-local.md (21 secciones).
 - El INSTALADOR `finco.dmg`: el paquete no se escribe, y lo que entra es una LISTA BLANCA (FIC-149)
 - Versiones desde el paquete: se consulta SÓLO al presionar, y `data/` no se toca (FIC-149)
 - «Lo que corre solo»: avisos, CFO and junta turn on and off from «Tu registro», and nothing turns on by itself
+- The household is ONE unit: `hogares/<id>/` behind a pointer, and what stays with the installation
 
 ### Categorización, grupos y ledger
 

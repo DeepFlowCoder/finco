@@ -17,6 +17,7 @@
 import { readFileSync, existsSync, appendFileSync, writeFileSync } from "node:fs";
 import { verificarIngreso, formatRegistroLine, parseRegistro, REGISTRO_HEADER } from "./lib/custodia.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
+import { escribirEnHogar, rutaHogar } from "./lib/hogar-unidad.mjs";
 
 // LISTA BLANCA de banderas. Este parser ya rechazaba lo desconocido; la lista lo dice en
 // voz alta y deja que el rechazo NOMBRE las válidas, igual que el resto de los CLI.
@@ -46,28 +47,39 @@ if (!existsSync(args.file)) {
   process.exit(2);
 }
 
-const registroPath = args.registro || "data/registro_ingreso.md";
+const registroPath = args.registro || rutaHogar("data/registro_ingreso.md");
 const contenido = readFileSync(args.file);
-const registroPrevio = existsSync(registroPath) ? parseRegistro(readFileSync(registroPath, "utf8")) : [];
 
-const v = verificarIngreso({
-  filename: args.file,
-  contenido,
-  institucion: args.institucion,
-  periodo: args.periodo,
-  registro: registroPrevio,
-});
-
+// Read, judge and append happen under the registry's write lock: a write whose path was resolved before the household
+// moved is refused instead of landing in the old folders, and two runs never judge against the same previous state.
+let salida;
+try {
+  salida = escribirEnHogar([registroPath], "custodia.ingreso", () => {
+    const registroPrevio = existsSync(registroPath) ? parseRegistro(readFileSync(registroPath, "utf8")) : [];
+    const v = verificarIngreso({
+      filename: args.file,
+      contenido,
+      institucion: args.institucion,
+      periodo: args.periodo,
+      registro: registroPrevio,
+    });
+    if (!v.ok) return { v };
+    // VERDE: registrar SÓLO metadatos, append-only. La fecha se estampa acá.
+    const fecha = new Date().toISOString();
+    if (!existsSync(registroPath)) writeFileSync(registroPath, REGISTRO_HEADER);
+    appendFileSync(registroPath, `${formatRegistroLine(v.record, fecha)}\n`);
+    return { v };
+  });
+} catch (e) {
+  console.error(`custodia-ingreso: NO REGISTRADO — [${e.codigo ?? e.message}] el hogar se movió o está en uso: repite el comando.`);
+  process.exit(1);
+}
+const { v } = salida;
 if (!v.ok) {
   console.error(`custodia-ingreso: RECHAZADO — [${v.motivos.join(",")}] (${v.motivos.length})`);
   console.error("  (salida leak-safe: categorías de motivo, nunca el contenido ni un valor)");
   process.exit(1);
 }
-
-// VERDE: registrar SÓLO metadatos, append-only. La fecha se estampa acá.
-const fecha = new Date().toISOString();
-if (!existsSync(registroPath)) writeFileSync(registroPath, REGISTRO_HEADER);
-appendFileSync(registroPath, `${formatRegistroLine(v.record, fecha)}\n`);
 
 console.log(
   `custodia-ingreso: REGISTRADO — institucion=${v.record.institucion} periodo=${v.record.periodo} ` +

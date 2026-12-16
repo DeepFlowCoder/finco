@@ -19,6 +19,7 @@ calendario de pagos, el plan para salir de deudas y los avisos.
 
 - Todo lo tuyo vive en `data/`, `config/` y `output/` dentro de tu copia. Git ignora esas tres
   carpetas (`.gitignore`), así que no se suben aunque hagas `git push`.
+- Once the household has been migrated to a single unit (`sh ops/hogar-unidad.sh migrar`), those three folders live under `hogares/<id>/`; every `data/…` path in these docs means the same file there (phone access, the advisor key and log, restore points and the installed-version record stay in the installation's own `data/`), and `sh ops/hogar-unidad.sh ruta data/estados_cuenta` prints where it is now.
 - Este repositorio no trae ningún dato de nadie: las pruebas usan estados de cuenta sintéticos
   (`tests/fixtures/`).
 - La app escucha sólo en `127.0.0.1`. El teléfono, los atajos del iPhone, el asesor de Claude Desktop

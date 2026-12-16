@@ -598,7 +598,7 @@ function panelDeRetiradas(e) {
 // Lo que todavía no tiene pantalla: un sitio donde un comando se nombra, plegado y al final (lenguaje-claro.mjs;
 // el otro es «Aparatos»). Ninguna otra pantalla de uso diario manda a la terminal.
 export const PARA_QUIEN_MANTIENE = [
-  ["Registrar un documento (préstamo, seguro): deja su PDF en data/documentos/_bandeja y ordénalo", "sh ops/documentos.sh ordenar"],
+  ["Registrar un documento (préstamo, seguro): deja su PDF en la bandeja data/documentos/_bandeja (dónde está hoy: sh ops/hogar-unidad.sh consultar data/documentos/_bandeja) y ordénalo", "sh ops/documentos.sh ordenar"],
   ["Ver los documentos registrados", "sh ops/documentos.sh"],
   ["Declarar tus cuentas propias", "sh ops/categorias.sh cuenta-propia"],
   ["Declarar tu nombre para reconocer tus transferencias", "sh ops/categorias.sh nombre-propio"],

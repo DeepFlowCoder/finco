@@ -1024,7 +1024,7 @@ test("§N1 enm(3) · `selloDeReloj` es 24 h y sin locale (la máquina que sirve 
 
 test("§N1 enm(3) · el receptor GUARDA antes de juzgar, y borra sólo cuando todo entró al modelo", () => {
   const codigo = readFileSync(join(RAIZ, "scripts", "onboarding-formulario.mjs"), "utf8");
-  const iGuarda = codigo.indexOf("const b = guardarBorrador(cuerpo);");
+  const iGuarda = codigo.indexOf("try { b = guardarBorrador(cuerpo); }");
   const iPlan = codigo.indexOf("const plan = planDeEnvio(cuerpo,");
   assert.ok(iGuarda > 0 && iGuarda < iPlan,
     "guardar tiene que ocurrir ANTES de armar el plan: un rechazo de los guards no puede costar el formulario");

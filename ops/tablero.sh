@@ -43,7 +43,6 @@ ETIQUETA="com.finanzas-control.tablero"
 DOMINIO="gui/$(id -u)"
 AGENTES="${FC_LAUNCHAGENTS:-$HOME/Library/LaunchAgents}"
 PLIST="$AGENTES/$ETIQUETA.plist"
-DB="${FC_DB:-data/base_datos/ledger.sqlite}"
 DIR="${FC_TABLERO_DIR:-data/tablero}"
 LOG="${FC_TABLERO_LOG:-_audit/tablero.log}"
 PUERTO="${PUERTO_TABLERO:-8095}"
@@ -154,6 +153,9 @@ case "${1:-}" in
       echo "  mira quién es con: ps -o command= -p $(quien)" >&2
       exit 1
     fi
+    # Only here does the household get resolved: `estado`, `apagar` and the rest must work while a move is pending.
+    node scripts/hogar-unidad.mjs recuperar || exit 1
+    DB="${FC_DB:-$(node scripts/hogar-unidad.mjs ruta data/base_datos/ledger.sqlite)}"
     if [ ! -r "$DB" ]; then
       echo "NO SE INSTALA: no se puede leer el ledger ($DB)." >&2
       exit 1

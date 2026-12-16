@@ -21,10 +21,11 @@ import { firmaDeLectura } from "../fill-rate-disco.mjs";
 import { ver as verCorreccion } from "./corregir.mjs";
 import { escribirJsonPrivado, shaDeArchivo } from "./json-privado.mjs";
 import { negativa } from "./comun.mjs";
+import { rutaHogar } from "../hogar-unidad.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 export const CLI_CARGAR = join(RAIZ, "scripts", "cargar.mjs");
-export const DIR_GEOMETRIA_DEFAULT = join(RAIZ, "data", "cache", "geometria-filas");
+export const DIR_GEOMETRIA_DEFAULT = "data/cache/geometria-filas";
 export const DPI_RECORTE = 144;
 export const MARGEN_PT = 3;
 export const ANCHO_CARTA_PX = 1224;
@@ -79,7 +80,7 @@ const dentroDe = (dir, ruta) => {
  */
 export async function documentoDelPlan(entrada = {}, ejecutar = correr) {
   if (!entrada.institucion || !RE_PERIODO.test(String(entrada.periodo ?? ""))) return negativa("peticion-incompleta");
-  const estados = join(resolve(entrada.raiz ?? RAIZ), "data", "estados_cuenta");
+  const estados = rutaHogar(join("data", "estados_cuenta"), resolve(entrada.raiz ?? RAIZ));
   let nadaPorCargar = true;
   for (const ocr of [false, true]) {
     const r = await ejecutar(argumentosDePlanItem(entrada, ocr), { esperaMs: 30000 });
@@ -187,7 +188,7 @@ export function escribirGeometria(dir, sha, firma, geometria) {
  * esto, cada `<img>` relanzaría la extracción —la parte cara en un documento de imagen—).
  * `sha` (opcional) es el que el capitán vio: distinto del de hoy ⇒ `documento-cambio`.
  */
-export async function detalleDelPlan(entrada = {}, { ejecutar = correr, cacheDir = DIR_GEOMETRIA_DEFAULT } = {}) {
+export async function detalleDelPlan(entrada = {}, { ejecutar = correr, cacheDir = rutaHogar(DIR_GEOMETRIA_DEFAULT, RAIZ) } = {}) {
   const base = entrada.base ?? "produccion";
   if (!BASES_DE_LECTURA.includes(base)) return negativa("peticion-incompleta");
   const doc = await documentoDelPlan(entrada, ejecutar);
@@ -235,7 +236,7 @@ export function pngDeRenglon(archivo, geometria, ejecutar = execFileSync) {
  * documento salen); la `ref` tiene que existir en la geometría de ESA lectura.
  * @returns {{ok:true, png:Buffer, geometria:object, banda:string} | {ok:false, motivo:string}}
  */
-export async function recortar(consulta = {}, { ejecutar = correr, cacheDir = DIR_GEOMETRIA_DEFAULT, rasterizar = pngDeRenglon, raiz = null, db = null } = {}) {
+export async function recortar(consulta = {}, { ejecutar = correr, cacheDir = rutaHogar(DIR_GEOMETRIA_DEFAULT, RAIZ), rasterizar = pngDeRenglon, raiz = null, db = null } = {}) {
   const p = peticionDeRecorte(consulta);
   if (!p.ok) return p;
   const { institucion, periodo, sha, ref, base, banda } = p.peticion;

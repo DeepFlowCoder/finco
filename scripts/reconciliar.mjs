@@ -26,6 +26,7 @@ import {
 import { evaluarAserciones, resumirSaldos } from "./lib/aserciones.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
+import { rutaHogar, tomarHogarParaEscribir } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
@@ -54,8 +55,8 @@ function parseArgs(argv) {
 const pesos = (c) => `$${(c / 100).toFixed(2)}`;
 
 const args = parseArgs(process.argv.slice(2));
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
-const presuPath = args.presupuesto || "data/presupuesto.json";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
+const presuPath = args.presupuesto || rutaHogar("data/presupuesto.json");
 const fecha = args.fecha || hoyLocal();
 
 let presupuesto = {};
@@ -68,6 +69,7 @@ if (existsSync(presuPath)) {
 // (`readOnly` de sqlite no se puede prometer: en modo WAL el motor escribe el `-shm`
 // aun para leer. Se sostiene la garantía verificable, no la que suena mejor.)
 const soloLectura = Boolean(args.porMes || args.dryRun);
+if (!soloLectura) tomarHogarParaEscribir([dbPath], "reconciliar", "reconciliar");
 const db = soloLectura ? abrirLedgerLectura(dbPath) : openLedger(dbPath);
 if (!soloLectura) exigirEscrituraSegura(db, "reconciliar"), migrate(db, MIGRATIONS);
 

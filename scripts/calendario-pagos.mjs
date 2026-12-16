@@ -44,6 +44,7 @@ import {
 } from "./lib/cortes-de-pago.mjs";
 import { normalizarCompromisos, cruceConContrato } from "./lib/compromisos.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 // LISTA BLANCA de banderas. Antes cualquier `--loquesea` se guardaba sin usarse y el CLI
 // seguía como si nada: una bandera mal tecleada salía con exit 0 y un resultado que NO era el
@@ -96,7 +97,7 @@ const parPesos = (raw, nombre) => {
   return [String(raw).slice(0, i), aCentavos(String(raw).slice(i + 1), nombre)];
 };
 
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 if (!existsSync(dbPath)) { console.error(`calendario-pagos: no hay ledger en ${dbPath} — nada que leer.`); process.exit(2); }
 const db = abrirLedgerLectura(dbPath);
 if (!tablaExiste(db, "tarjeta")) {

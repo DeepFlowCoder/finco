@@ -36,6 +36,7 @@ import { categorizarLedger } from "./lib/categorizacion-ledger.mjs";
 import { leerLedger } from "./lib/acciones/comun.mjs";
 import { censoDeFormas, CATEGORIA_TRANSFERENCIA, OTRAS } from "./lib/formas-transferencia.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const NOMBRE = "formas";
@@ -70,9 +71,9 @@ function parseArgs(argv) {
 const args = parseArgs(process.argv.slice(2));
 const lado = args.lado ?? "cargo";
 if (lado !== "cargo" && lado !== "abono") rechazar(2, "lado-invalido", "--lado es cargo o abono");
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
-const localPath = args.local || RUTA_LOCAL;
-const storePath = args.reclasificaciones || "data/reclasificaciones.json";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
+const localPath = rutaHogar(args.local || RUTA_LOCAL);
+const storePath = args.reclasificaciones || rutaHogar("data/reclasificaciones.json");
 const taxPath = args.taxonomy || join(HERE, "..", "taxonomy.json");
 
 function leerJson(ruta, motivo) {

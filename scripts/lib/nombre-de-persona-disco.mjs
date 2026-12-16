@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { validarPersonas } from "./personas-hogar.mjs";
 import { nombreDePersona } from "./nombre-de-persona.mjs";
 import { abrirLedgerLectura, leerParticipantes } from "./ledger.mjs";
+import { rutaHogar } from "./hogar-unidad.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -22,7 +23,7 @@ let memo = null;
  * y, para quien ahí no esté, la etiqueta de su alta en el libro `db` (`FC_DB` si no se dice). Ausente o ilegible ⇒ `[]`.
  * Se relee sólo si cambió alguno de los dos archivos: una pantalla pide el nombre varias veces.
  */
-export function personasDelHogar(dir = process.env.FC_HOGAR_DIR ?? join(RAIZ, "data", "hogar"), db = process.env.FC_DB ?? join(RAIZ, "data", "base_datos", "ledger.sqlite")) {
+export function personasDelHogar(dir = process.env.FC_HOGAR_DIR ?? join(RAIZ, "data", "hogar"), db = process.env.FC_DB ?? rutaHogar(join("data", "base_datos", "ledger.sqlite"), RAIZ)) {
   const archivo = join(dir, "personas.json");
   const llave = `${archivo}|${db}|${marca(archivo)}|${marca(db)}`;
   if (memo?.llave === llave) return memo.personas;

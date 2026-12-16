@@ -11,13 +11,14 @@ import { fileURLToPath } from "node:url";
 import { tablaExiste } from "./ledger.mjs";
 import { normalizarStore } from "./reclasificacion.mjs";
 import { pagosDeBodaEnLedger } from "./boda-ledger.mjs";
+import { rutaHogar } from "./hogar-unidad.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const STORE_DEFAULT = "data/reclasificaciones.json";
 export const TAXONOMIA_DEFAULT = join(RAIZ, "taxonomy.json");
 
 /** @returns {{ok, motivo, pagos, contradichos}} (la forma de `pagosDeBodaEnLedger`) */
-export function pagosDeBodaDesdeDisco(db, { storePath = STORE_DEFAULT, taxPath = TAXONOMIA_DEFAULT } = {}) {
+export function pagosDeBodaDesdeDisco(db, { storePath = rutaHogar(STORE_DEFAULT), taxPath = TAXONOMIA_DEFAULT } = {}) {
   let tax;
   try { tax = JSON.parse(readFileSync(taxPath, "utf8")); } catch { return { ok: false, motivo: "taxonomia-ilegible", pagos: [], contradichos: 0 }; }
   let store = { version: 1, overrides: [] };

@@ -31,7 +31,7 @@ set -uo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 cd "$RAIZ" || exit 3
-DB="${FC_DB:-data/base_datos/ledger.sqlite}"
+DB="${FC_DB:-$(node scripts/hogar-unidad.mjs ruta data/base_datos/ledger.sqlite)}"
 DIR="${FC_TABLERO_DIR:-data/tablero}"
 PUERTO="${PUERTO_TABLERO:-8095}"
 COBERTURA=()

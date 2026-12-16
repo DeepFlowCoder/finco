@@ -69,7 +69,7 @@ ARG5="${5:-}"
 ARG6="${6:-}"
 BASE=""
 DPI=""
-DB="${FC_DB:-data/base_datos/ledger.sqlite}"
+DB="${FC_DB:-$(node scripts/hogar-unidad.mjs ruta data/base_datos/ledger.sqlite)}"
 
 [ -f scripts/cargar.mjs ] || { echo "corre esto desde la raíz del repo" >&2; exit 2; }
 

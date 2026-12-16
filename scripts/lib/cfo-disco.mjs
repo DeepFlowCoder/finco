@@ -25,20 +25,25 @@ import { hoyLocal } from "./fecha-local.mjs";
 import {
   ACTO_DESHACER, actosConEstado, entradaEncadenada, huellaDeRegla, juzgarCarga, loDeshecho, reglasQueElCfoAcepta, verificarCadena,
 } from "./cfo-actos.mjs";
+import { rutaHogar } from "./hogar-unidad.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const RUTA_HISTORIAL = "data/cfo-historial.jsonl";
 export const QUIEN_DEL_CFO = "cfo:mac";
-const DB_DEFAULT = "data/base_datos/ledger.sqlite";
 const ESPERA_MS = 10 * 60 * 1000;
 const MOTIVO_DE_RECHAZO = /(?:RECHAZADO|ABORTA) — \[([a-z0-9-]+)\]/;
 
-/** Las rutas del CFO; las que no se dan son las de siempre (relativas a la raíz del repo). */
+// The child runs from RAIZ, whatever household the caller selected, so it is always told which ledger to use, by absolute path.
+const libroDelHijo = (rutas) => resolve(RAIZ, rutas.db);
+
+/** The CFO's paths; those not given are the household of installation `raiz`, each resolved once against it. */
 export function rutasDelCfo(o = {}) {
+  const raiz = o.raiz ?? RAIZ;
+  const hogar = (rel) => rutaHogar(rel, resolve(raiz));
   return {
-    raiz: o.raiz ?? RAIZ, db: o.db ?? DB_DEFAULT, local: o.local ?? RUTA_LOCAL, store: o.store ?? "data/reclasificaciones.json",
-    sesion: o.sesion ?? RUTA_SESION, etiquetas: o.etiquetas ?? "data/etiquetas.json", taxonomia: o.taxonomia ?? join(RAIZ, "taxonomy.json"),
-    historial: o.historial ?? RUTA_HISTORIAL,
+    raiz, db: o.db ?? hogar("data/base_datos/ledger.sqlite"), local: o.local ?? hogar(RUTA_LOCAL), store: o.store ?? hogar("data/reclasificaciones.json"),
+    sesion: o.sesion ?? hogar(RUTA_SESION), etiquetas: o.etiquetas ?? hogar("data/etiquetas.json"), taxonomia: o.taxonomia ?? join(RAIZ, "taxonomy.json"),
+    historial: o.historial ?? hogar(RUTA_HISTORIAL),
   };
 }
 
@@ -49,7 +54,7 @@ export function rutasDelCfoDeApp(rutas) {
 }
 
 /** La bitácora, leída y verificada. `ok:false` con `motivo` si no se puede confiar en ella. */
-export function leerHistorial(ruta = RUTA_HISTORIAL) {
+export function leerHistorial(ruta = rutaHogar(RUTA_HISTORIAL)) {
   if (!existsSync(ruta)) return { ok: true, entradas: [] };
   let entradas;
   try { entradas = readFileSync(ruta, "utf8").split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l)); }
@@ -116,7 +121,7 @@ function cargarLoQueCuadra(rutas, deshechos) {
   let plan = null;
   try { plan = p.status === 0 ? JSON.parse(p.stdout.trim().split("\n").filter(Boolean).at(-1)) : null; } catch { plan = null; }
   if (plan?.version !== 1 || plan.ok !== true || !Array.isArray(plan.listos)) return { ...out, error: "plan-ilegible" };
-  const estados = join(resolve(rutas.raiz), "data", "estados_cuenta");
+  const estados = rutaHogar(join("data", "estados_cuenta"), resolve(rutas.raiz));
   const retirados = shasRetirados(rutas);
   for (const i of plan.listos) {
     const archivo = resolve(RAIZ, String(i.ruta ?? ""));
@@ -125,7 +130,7 @@ function cargarLoQueCuadra(rutas, deshechos) {
     const huella = sha.slice(0, 16);
     if (i.via !== "pegar") { espera("por-ocr"); continue; }
     if (retirados.has(sha)) { espera("ya-deshecha"); continue; }
-    const args = argumentosDeIngesta({ ...i, ruta: archivo }, { db: rutas.db === DB_DEFAULT ? null : rutas.db });
+    const args = argumentosDeIngesta({ ...i, ruta: archivo }, { db: libroDelHijo(rutas) });
     const seco = hijo([...args, "--dry-run"], { FC_QUIEN: QUIEN_DEL_CFO });
     const juicio = juzgarCarga({ via: i.via, simulacion: { salio: seco.status === 0, verificacion: verificacionDeSimulacion(texto(seco)) }, yaDeshecha: deshechos.archivos.has(huella) });
     if (!juicio.hace) { espera(juicio.motivo); continue; }
@@ -213,7 +218,7 @@ export function deshacerCfo(n, o = {}) {
       if (!estadoDeLaHuella(rutas, acto.ref.estado, acto.ref.institucion, acto.ref.periodo)) return { ok: false, motivo: "estado-cambio" };
       // Por el documento exacto, no por cuenta y mes: un mes con dos estados no lo vuelve irreversible.
       const r = hijo([join(RAIZ, "scripts", "ingesta.mjs"), "--retirar", acto.ref.estado,
-        "--motivo", "deshecho desde Tu semana (acto del CFO)", "--confirmar", ...(rutas.db === DB_DEFAULT ? [] : ["--db", rutas.db])]);
+        "--motivo", "deshecho desde Tu semana (acto del CFO)", "--confirmar", "--db", libroDelHijo(rutas)]);
       if (r.status !== 0) return { ok: false, motivo: motivoDe(r) };
       anotar();
       return { ok: true, acto: "cargar" };

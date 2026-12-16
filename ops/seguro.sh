@@ -4,8 +4,8 @@ set -euo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$RAIZ"
-DB="${FC_DB:-data/base_datos/ledger.sqlite}"
-STORE="${FC_STORE:-data/onboarding/sesiones.jsonl}"
+DB="${FC_DB:-$(node scripts/hogar-unidad.mjs ruta data/base_datos/ledger.sqlite)}"
+STORE="${FC_STORE:-$(node scripts/hogar-unidad.mjs ruta data/onboarding/sesiones.jsonl)}"
 CLI=scripts/onboarding-mantenimiento.mjs
 
 preguntar() {

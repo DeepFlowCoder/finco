@@ -22,11 +22,11 @@
 // IMPURO (lee dos archivos). No imprime nada; lo que devuelve son centavos por categoría, jamás
 // nombres ni descripciones.
 
-import { join } from "node:path";
 import { detectarRecurrentes } from "./recurrentes-modelo.mjs";
 import { bajasDeConfirmadas, validarStore as validarDecisiones } from "./decisiones-recurrentes.mjs";
 import { storeVacio as etiquetasVacias, normalizarStore as normalizarEtiquetas } from "./etiquetas.mjs";
 import { leerJsonPrivado } from "./acciones/json-privado.mjs";
+import { rutaHogar } from "./hogar-unidad.mjs";
 
 // Las mismas rutas que `recurrentes-disco` (RUTA_ETIQUETAS / RUTA_RECURRENTES), escritas acá porque
 // importarlas de allá cerraría un ciclo (recurrentes-disco → pagos-disco → este módulo).
@@ -41,10 +41,10 @@ const RUTA_RECURRENTES = "data/recurrentes.json";
 export function leerBajasConfirmadas({ raiz, hoy, filas, tax, intervalos = [] } = {}) {
   const sin = { bajas: {} };
   if (!raiz) return sin;
-  const d = leerJsonPrivado(join(raiz, RUTA_RECURRENTES));
+  const d = leerJsonPrivado(rutaHogar(RUTA_RECURRENTES, raiz));
   if (!d.existe || !d.ok || !validarDecisiones(d.valor).ok) return sin;
   if (!d.valor.decisiones.some((x) => x.decision === "cancelar")) return sin;
-  const e = leerJsonPrivado(join(raiz, RUTA_ETIQUETAS));
+  const e = leerJsonPrivado(rutaHogar(RUTA_ETIQUETAS, raiz));
   // Un store de etiquetas ILEGIBLE cambiaría los grupos del detector respecto de los que el capitán
   // decidió: en la duda, ninguna baja. Ausente sí es un estado legítimo («no hay etiquetas»).
   const etiquetas = !e.existe ? etiquetasVacias() : e.ok ? normalizarEtiquetas(e.valor) : null;

@@ -54,6 +54,7 @@ import { hashLibsHorneadas, LIBS_HORNEADAS } from "./lib/frescura-html.mjs";
 import { parseAmountToCentavos } from "./lib/ingesta.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
+import { escribirEnHogarOSalir, rutaHogar } from "./lib/hogar-unidad.mjs";
 
 // LISTA BLANCA de banderas. Antes cualquier `--loquesea` se guardaba sin usarse y el CLI
 // seguía como si nada: una bandera mal tecleada salía con exit 0 y un resultado que NO era el
@@ -101,7 +102,7 @@ if (!/^\d{4}-\d{2}$/.test(primerSueldo)) { console.error("escenarios-prestamo: -
 // ── el modelo: mismo armado que compromisos.mjs ─────────────────────────────
 let msi = [];
 let periodoMsi = null;
-const dir = args["msi-dir"] ?? "data/estados_cuenta/amex";
+const dir = args["msi-dir"] ?? rutaHogar("data/estados_cuenta/amex");
 if (existsSync(dir)) {
   const pdfs = readdirSync(dir).filter((f) => f.toLowerCase().endsWith(".pdf")).sort();
   const ultimo = pdfs[pdfs.length - 1];
@@ -116,7 +117,7 @@ if (existsSync(dir)) {
   }
 }
 const hoy = hoyLocal();
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 if (!existsSync(dbPath)) { console.error(`escenarios-prestamo: no hay ledger en ${dbPath} — nada que leer.`); process.exit(2); }
 const db = abrirLedgerLectura(dbPath);
 // LA COBERTURA de los compromisos que esta calculadora proyecta. Sale del DISCO por la misma
@@ -223,9 +224,8 @@ if (args.html) {
   // Implements: SPEC-DP§P4 — las etiquetas de los permanentes que el modelo YA cuenta se
   // hornean (derivadas de compromisos.mjs, jamás hardcodeadas) para el aviso anti-doble-conteo.
   const etiquetasPermanentes = etiquetasComprometidasEnVida(r);
-  const salida = "output/escenarios-prestamo.html";
-  mkdirSync("output", { recursive: true });
-  writeFileSync(salida, generarHtml({ mesesModelo, hoy, generadoEn: hoy, ingreso, etiquetasPermanentes, registro, cobertura: declCobertura, nombreTitular: nombreDePersonaEnDisco("titular", dbPath), nombrePareja: nombreDePersonaEnDisco("pareja", dbPath) }));
+  const salida = rutaHogar("output/escenarios-prestamo.html");
+  const html = generarHtml({ mesesModelo, hoy, generadoEn: hoy, ingreso, etiquetasPermanentes, registro, cobertura: declCobertura, nombreTitular: nombreDePersonaEnDisco("titular", dbPath), nombrePareja: nombreDePersonaEnDisco("pareja", dbPath) });
   // Implements: SPEC-DP§P5 — junto al HTML, el meta con SOLO metadatos (hash de las libs
   // horneadas + timestamp; CERO cifras). El checklist lo lee para cazar un HTML stale sin
   // mirar mtime. El hash sale del DISCO, no del HTML: se recalcula, no se confía.
@@ -233,7 +233,12 @@ if (args.html) {
   const contenidos = {};
   for (const ruta of LIBS_HORNEADAS) contenidos[ruta] = readFileSync(join(HERE, ruta), "utf8");
   const hash = hashLibsHorneadas(contenidos);
-  writeFileSync(join("output", "escenarios-prestamo.meta.json"), JSON.stringify({ hash, generadoEn: hoy }, null, 2) + "\n");
+  const meta = rutaHogar("output/escenarios-prestamo.meta.json");
+  escribirEnHogarOSalir([salida, meta], "escenarios-prestamo.informe", "escenarios-prestamo", () => {
+    mkdirSync(dirname(salida), { recursive: true });
+    writeFileSync(salida, html);
+    writeFileSync(meta, JSON.stringify({ hash, generadoEn: hoy }, null, 2) + "\n");
+  });
   console.log(`escenarios-prestamo --html: escrito ${salida} (cifras ADENTRO; output/ es gitignored)`);
   console.log(`  cobertura: ${declCobertura.conocida
     ? `${declCobertura.cargados}/${declCobertura.exigibles} estados cargados (${pctTexto(declCobertura)}) — la página lo dice arriba`

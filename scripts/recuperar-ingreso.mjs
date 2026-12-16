@@ -21,6 +21,7 @@ import { escribirEnPantalla } from "./lib/pantalla.mjs";
 import { recuperarIngreso, GLOSA_DE_RECUPERACION } from "./lib/ingreso-legado.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { exigirDbStoreParejos } from "./lib/escritura-real.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, "onboarding-mantenimiento.mjs");
@@ -36,8 +37,8 @@ for (let i = 0; i < argv.length; i++) {
   }
   a[x.slice(2)] = argv[++i];
 }
-const dbPath = a.db || "data/base_datos/ledger.sqlite";
-const store = a.store || "data/onboarding/sesiones.jsonl";
+const dbPath = a.db || rutaHogar("data/base_datos/ledger.sqlite");
+const store = a.store || rutaHogar("data/onboarding/sesiones.jsonl");
 // D3 (a) — recuperar ESCRIBE por `set-ingreso` con `--db`/`--store`: el par viaja junto o el
 // `set-*` deja el que falta en el archivo REAL (recibo 0277).
 exigirDbStoreParejos(a, { quien: "recuperar-ingreso" });

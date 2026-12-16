@@ -42,12 +42,13 @@ import { censoDeHuecos, lineasDeCenso } from "./lib/asesor/censo.mjs";
 import { leerModeloAsesor } from "./lib/asesor/disco.mjs";
 import { hoyLocal, mesLocal } from "./lib/fecha-local.mjs";
 import { instruccionesDelCFO, juzgarJunta, llamadasDeLaJunta, META_SOBRES_DE_LA_JUNTA, NOMBRE_DEL_PROYECTO } from "./lib/asesor/junta.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const BANDERAS = new Set(["db", "node", "bitacora", "ultimas", "hoy", "store", "junta"]);
 const SERVIDOR = fileURLToPath(new URL("./asesor-mcp.mjs", import.meta.url));
 const MANTENIMIENTO = fileURLToPath(new URL("./onboarding-mantenimiento.mjs", import.meta.url));
-const DB_DEFAULT = join(RAIZ_DEL_ARBOL, "data", "base_datos", "ledger.sqlite");
-const STORE_DEFAULT = join(RAIZ_DEL_ARBOL, "data", "onboarding", "sesiones.jsonl");
+const dbDefault = () => rutaHogar(join("data", "base_datos", "ledger.sqlite"), RAIZ_DEL_ARBOL);
+const storeDefault = () => rutaHogar(join("data", "onboarding", "sesiones.jsonl"), RAIZ_DEL_ARBOL);
 export const NOMBRE_DEL_SERVIDOR = "finanzas-asesor";
 export const MARCA_INICIO = "----- inicio del bloque JSON -----";
 export const MARCA_FIN = "----- fin del bloque JSON -----";
@@ -60,7 +61,7 @@ export function bloqueDeConfiguracion({ node, servidor, db }) {
 }
 
 function conectar(args) {
-  const db = resolve(args.db ?? DB_DEFAULT);
+  const db = resolve(args.db ?? dbDefault());
   // El `node` del PATH (p. ej. el enlace estable de Homebrew) sobrevive a una actualización;
   // `process.execPath` es la ruta versionada a la que apunta. Sólo se acepta una ruta absoluta.
   const node = typeof args.node === "string" && isAbsolute(args.node) ? args.node : process.execPath;
@@ -197,7 +198,7 @@ async function probarJunta() {
 }
 
 function censo(args) {
-  const dbPath = resolve(args.db ?? DB_DEFAULT);
+  const dbPath = resolve(args.db ?? dbDefault());
   const hoy = args.hoy ?? hoyLocal();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(hoy)) {
     console.error("asesor: --hoy es AAAA-MM-DD");
@@ -268,8 +269,8 @@ function existeEntidad(dbPath) {
 async function aplicar(args, id) {
   exigirDbStoreParejos(args, { quien: "asesor" });
   const { dir, clave, propuesta } = leerUna("aplicar", args, id);
-  const dbPath = resolve(args.db ?? DB_DEFAULT);
-  const store = resolve(args.store ?? STORE_DEFAULT);
+  const dbPath = resolve(args.db ?? dbDefault());
+  const store = resolve(args.store ?? storeDefault());
   // Las respuestas por el ITERADOR de líneas (con tubería `rl.question` pierde líneas: AGENTS.md).
   const rl = createInterface({ input: process.stdin, terminal: false });
   const lineas = rl[Symbol.asyncIterator]();

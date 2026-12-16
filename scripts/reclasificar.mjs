@@ -57,6 +57,7 @@ import * as acciones from "./lib/acciones/reclasificar.mjs";
 import { marcarMes } from "./lib/acciones/vivienda.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { registrarInvocacionEscritura } from "./lib/escritura-real.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -80,9 +81,9 @@ function parseArgs(argv) {
 }
 
 const args = parseArgs(process.argv.slice(2));
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 const taxPath = args.taxonomy || join(HERE, "..", "taxonomy.json");
-const storePath = args.store || "data/reclasificaciones.json";
+const storePath = args.store || rutaHogar("data/reclasificaciones.json");
 const HOY = args.hoy || hoyLocal();
 
 if (!existsSync(dbPath)) { console.error(`reclasificar: no encuentro el ledger en ${dbPath}`); process.exit(2); }
@@ -161,7 +162,7 @@ const objetivo = juicio.objetivo;
 // La categoría «actual» de cada fila sale de la MISMA composición que escribe `categorizar`
 // (taxonomía con contrato de lado → reglas locales → estructura → tus overrides). Si acá se
 // usara sólo la taxonomía, esta lista te mostraría filas que ya no están donde dice.
-const localPath = args.local || RUTA_LOCAL;
+const localPath = rutaHogar(args.local || RUTA_LOCAL);
 let reglasLocales = [];
 let viviendaMensual = null;
 if (existsSync(localPath)) {

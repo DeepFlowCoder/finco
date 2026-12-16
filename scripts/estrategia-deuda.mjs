@@ -22,6 +22,7 @@ import { leerVerificaciones } from "./lib/ledger.mjs";
 import { indexar, estadoDeEntidad, confianzaDeSalida, estadoDeConfianza, SIMBOLO_DE_CONFIANZA } from "./lib/verificacion.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
+import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 // LISTA BLANCA de banderas. Antes cualquier `--loquesea` se guardaba sin usarse y el CLI
 // seguía como si nada: una bandera mal tecleada salía con exit 0 y un resultado que NO era el
@@ -45,7 +46,7 @@ function parseArgs(argv) {
 const args = parseArgs(process.argv.slice(2));
 const HOY = hoyLocal();
 const pesos = (c) => `$${(Math.abs(c) / 100).toFixed(2)}`;
-const dbPath = args.db || "data/base_datos/ledger.sqlite";
+const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 if (!existsSync(dbPath)) { console.error(`estrategia-deuda: no hay ledger en ${dbPath} — nada que leer.`); process.exit(2); }
 const db = abrirLedgerLectura(dbPath);
 if (!tablaExiste(db, "tarjeta")) {

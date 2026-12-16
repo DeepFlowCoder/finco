@@ -63,11 +63,13 @@ EXTRA=()
 [ -n "${TARJETAS:-}" ]     && EXTRA+=(--tarjetas "$TARJETAS")
 [ -n "${GASTOS:-}" ]       && EXTRA+=(--gastos "$GASTOS")
 [ -n "${EVENTOS:-}" ]      && EXTRA+=(--eventos "$EVENTOS")
-DB="${3:-data/base_datos/ledger.sqlite}"
-STORE="${4:-data/onboarding/sesiones.jsonl}"
-# La carpeta la fija el CLI (que también sanea el nombre de archivo); acá sólo se
-# lista para `estado`. Dos jueces del mismo nombre terminan discrepando.
-BORRADORES="data/onboarding/borradores"
+# The household paths are read only by the subcommands that need them, so a broken pointer or a pending journal never
+# keeps `estado` or `cerrar` from shutting the receiver down. Recovery of an interrupted migration comes first.
+resolver_hogar() {
+  node scripts/hogar-unidad.mjs recuperar || exit 1
+  DB="${3:-$(node scripts/hogar-unidad.mjs ruta data/base_datos/ledger.sqlite)}"
+  STORE="${4:-$(node scripts/hogar-unidad.mjs ruta data/onboarding/sesiones.jsonl)}"
+}
 
 maquina() { tailscale status --self --peers=false 2>/dev/null | awk 'NR==1{print $2}'; }
 # Sólo el LISTENER. Una conexión del navegador al mismo puerto no es el proceso que abrimos y
@@ -106,6 +108,7 @@ case "${1:-}" in
     if [ -z "$ET" ]; then
       echo "falta la etiqueta. Ej: ops/formulario.sh abrir Luna"; exit 2
     fi
+    resolver_hogar "$@"
     # FAIL-CLOSED: si el puerto ya está ocupado NO se mata a ciegas — podría ser
     # otro proceso del capitán. Se dice quién lo tiene y se para.
     if [ -n "$(quien)" ]; then
@@ -150,7 +153,10 @@ case "${1:-}" in
     # Un borrador es el sueldo de alguien en claro: si existe, se VE acá. Se
     # listan nombre y fecha, jamás el contenido.
     echo "borradores (se borran solos a los 7 días):"
-    ls -lT "$BORRADORES" 2>/dev/null | tail -n +2 || echo "  (ninguno)"
+    # The CLI fixes the folder (and sanitizes the file name); this only lists it. A household
+    # that cannot be resolved must not stop the status from saying whether the receiver is on.
+    BORRADORES="$(node scripts/hogar-unidad.mjs consultar data/onboarding/borradores 2>/dev/null || true)"
+    [ -z "$BORRADORES" ] || ls -lT "$BORRADORES" 2>/dev/null | tail -n +2 || echo "  (ninguno)"
     ;;
 
   cerrar) cerrar ;;
