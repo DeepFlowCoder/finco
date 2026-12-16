@@ -15,7 +15,7 @@ Turning avisos, CFO or the weekly meeting on or off meant running a terminal com
 ## green
 
 - `node --test scripts/lib/agentes-app.test.mjs => 46 pass, 0 fail @ 79a3cca`. The confirmation is tied to the state that was read, a second read decides, an agent from another folder is named, and a refused save names its author.
-- The rules that the terminal scripts and the app share are pinned in the same library (`scripts/lib/agentes-disco.mjs`), with the stand-in launchctl under a temporary HOME; nothing turns on by itself after installing or importing.
+- `node --test scripts/lib/agentes-terminal.test.mjs scripts/lib/nada-se-enciende-solo.test.mjs => 11 pass, 0 fail @ 79a3cca`; two Mac-only tests are skipped on the Linux crew machine. The terminal test pins the wrappers and the rules the app shares (`scripts/lib/agentes-disco.mjs`) under a stand-in launchctl and a temporary HOME. `nada-se-enciende-solo.test.mjs` pins only installing: nothing turns on after it. No test pins importing a folder or a zip; the import code never calls launchctl, but nothing checks that.
 
 ## note
 
