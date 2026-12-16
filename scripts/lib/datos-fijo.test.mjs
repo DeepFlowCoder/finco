@@ -1,10 +1,11 @@
 // Intent: exporting with the ledger in use reads that same ledger and puts the clear .zip only into the folder the
 // person approved, or refuses and leaves no copy anywhere; the safety .zip an import saves first obeys the same rule.
-// Another process holds the ledger open in WAL mode, as the running app does. Synthetic households only; no real data.
+// Another process holds the ledger open in WAL mode, the harder case of a ledger in use (finco's own ledger keeps sqlite's
+// default rollback journal). Synthetic households only; no real data.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -51,7 +52,7 @@ function hogar({ en = null, marcas = ["fila-0", "fila-1", "fila-2"] } = {}) {
   return raiz;
 }
 
-// The running app: the ledger in WAL mode with a committed row only in the log, and a read transaction left open, so
+// A ledger in use, in its harder form: WAL mode with a committed row only in the log, and a read transaction left open, so
 // nothing checkpoints it. It prints «listo» once that holds and stays until it is killed.
 const SOSTEN = `
 import { DatabaseSync } from "node:sqlite";
@@ -141,8 +142,6 @@ test("a ledger whose name becomes another file while it is copied is refused, an
   const casos = {
     // The name is another file from before the copy to the end.
     "swapped once opened": { abierto: cambiar },
-    // The name is another file only while the copy is made: renaming a file sets its change time, so the ledger is not the same.
-    "swapped and put back": { abierto: () => renameSync(ledger, aparte), copiado: () => renameSync(aparte, ledger) },
     "swapped once copied": { copiado: cambiar },
   };
   for (const [nombre, pasos] of Object.entries(casos)) {
@@ -164,7 +163,7 @@ test("a ledger whose name becomes another file while it is copied is refused, an
   await soltar();
 });
 
-test("a row written by another process while the ledger is copied is refused, and so is a journal that appears", async () => {
+test("a ledger changed while it is copied is refused: a row from another process, a rewrite that keeps size and time, a new journal", async () => {
   const raiz = hogar();
   const soltar = await sostener(raiz);
   const salida = carpeta("salida");
@@ -173,8 +172,21 @@ test("a row written by another process while the ledger is copied is refused, an
   sinDescarte();
   await soltar();
 
+  // Rewritten in place with its size and modification time kept: only the change time, which no program can set, tells.
   const quieto = hogar();
-  await assert.rejects(exportar(quieto, join(salida, "x.zip"), { ganchos: { libro: (p) => p === "abierto" && writeFileSync(join(quieto, `${LIBRO}-journal`), "") } }), { codigo: "datos-cambio-en-curso" });
+  const ledger = join(quieto, LIBRO), hora = new Date("2026-12-01T12:00:00Z");
+  utimesSync(ledger, hora, hora);
+  const reescribir = () => {
+    const fd = openSync(ledger, "r+"), b = Buffer.alloc(1);
+    try { readSync(fd, b, 0, 1, statSync(ledger).size - 1); b[0] ^= 0xff; writeSync(fd, b, 0, 1, statSync(ledger).size - 1); } finally { closeSync(fd); }
+    utimesSync(ledger, hora, hora);
+  };
+  await assert.rejects(exportar(quieto, join(salida, "x.zip"), { ganchos: { libro: (p) => p === "abierto" && reescribir() } }), { codigo: "datos-cambio-en-curso" });
+  assert.deepEqual(readdirSync(salida), []);
+  sinDescarte();
+
+  const otro = hogar();
+  await assert.rejects(exportar(otro, join(salida, "x.zip"), { ganchos: { libro: (p) => p === "abierto" && writeFileSync(join(otro, `${LIBRO}-journal`), "") } }), { codigo: "datos-cambio-en-curso" });
   assert.deepEqual(readdirSync(salida), []);
   sinDescarte();
 });
