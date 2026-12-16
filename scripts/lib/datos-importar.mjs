@@ -390,7 +390,8 @@ function nombreDeRespaldo(carpeta, ahora) {
 /**
  * Imports `origen` into `raiz`, if what is judged now is what the person confirmed (`sello`). With data in use, it first
  * saves a new .zip in `antes-de-importar/`. Returns `{archivos, bytes, texto, migrado, antes, falta}`. `ganchos` exists
- * for tests: `alCambiar(step)` runs just before the pointer changes (`antes-del-puntero`) and just after (`puntero`), and `renombrar` replaces `renameSync` for the pointer.
+ * for tests: `alCambiar(step)` runs just before the pointer changes (`antes-del-puntero`) and just after (`puntero`), `renombrar` replaces `renameSync` for the pointer,
+ * and `respaldo` is handed to the export of the saved .zip as its `ganchos`.
  */
 export async function importarDatos({ origen, raiz, sello, ahora = new Date(), ganchos = {}, comprobarApp = exigirAppCerrada }) {
   raiz = realpathSync(raiz);
@@ -430,7 +431,7 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
       const dueno = lstatSync(carpeta);
       if (dueno.isSymbolicLink() || !dueno.isDirectory()) throw falloDatos("datos-enlace", "La carpeta de respaldos es un enlace: no guardo ahí. No se cambió nada.");
       chmodSync(carpeta, 0o700);
-      antes = (await exportarDatos({ raiz, destino: join(carpeta, nombreDeRespaldo(carpeta, ahora)), ahora, yaBloqueado: true, sinReemplazar: true, sincroniza: sinNube, permitirSinDatos: true })).destino;
+      antes = (await exportarDatos({ raiz, destino: join(carpeta, nombreDeRespaldo(carpeta, ahora)), ahora, yaBloqueado: true, sinReemplazar: true, sincroniza: sinNube, permitirSinDatos: true, carpetaAprobada: dueno, ganchos: ganchos.respaldo })).destino;
     }
     prep = mkdtempSync(join(raiz, ".finco-importar-"));
     chmodSync(prep, 0o700);

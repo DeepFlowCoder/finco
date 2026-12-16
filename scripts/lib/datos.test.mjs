@@ -23,7 +23,7 @@ import { openLedger, migrate } from "./ledger.mjs";
 import { MIGRACIONES_DEL_CODIGO } from "./guardia-esquema.mjs";
 import { listarPuntos, verificarPunto } from "./restauracion-disco.mjs";
 import { escribirZip, abrirZip, S_IFLNK } from "./datos-zip.mjs";
-import { exigirTamanos, fijarArchivo, leerRegular } from "./datos-hogar.mjs";
+import { exigirTamanos, leerRegular } from "./datos-hogar.mjs";
 import { MAXIMO_ARCHIVO, MAXIMO_TOTAL } from "./datos-zip.mjs";
 import { carpetaSincronizada, excluida, perfilesAprendidos, FORMATO, LIBRO, MANIFIESTO } from "./datos-hogar.mjs";
 import { exportarDatos, nombreDelZip } from "./datos-exportar.mjs";
@@ -954,17 +954,4 @@ test("the total that may travel is judged on sizes, without any file of that siz
   assert.equal(MAXIMO_TOTAL, 8 * MAXIMO_ARCHIVO);
   assert.throws(() => exigirTamanos([...Array(8).fill(MAXIMO_ARCHIVO), 1]), { codigo: "datos-demasiado-grande" });
   assert.throws(() => exigirTamanos([MAXIMO_ARCHIVO + 1]), { codigo: "datos-demasiado-grande" });
-});
-
-test("a file held by descriptor is refused when the name now is another file", () => {
-  const base = realpathSync(carpeta("fijo"));
-  const ruta = join(base, "libro");
-  writeFileSync(ruta, "uno");
-  const fijo = fijarArchivo(ruta, base);
-  try {
-    assert.doesNotThrow(() => fijo.comprobar());
-    renameSync(ruta, join(base, "apartado"));
-    writeFileSync(ruta, "otro");
-    assert.throws(() => fijo.comprobar(), { codigo: "datos-cambio-en-curso" });
-  } finally { fijo.cerrar(); }
 });

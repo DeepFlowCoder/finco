@@ -1,19 +1,18 @@
 // «Exportar mis datos»: the household's data/, config/ and output/ in ONE plain .zip (the captain chose a
 // zip without a password, SCR-560) with `finco-datos.json` listing every file's path, size and sha256.
-// The ledger travels as sqlite's own `backup` taken under the household's write locks, journal mode
-// DELETE and checked with integrity_check, never as a raw copy of a file that may be mid-write. The export
-// ends by READING THE ZIP BACK and comparing it with the household it came from.
-import { backup } from "node:sqlite";
-import { randomUUID } from "node:crypto";
-import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync } from "node:fs";
+// The ledger travels as a copy read through descriptors (`copiarLibroFijo`) under the household's write locks, put in
+// journal mode DELETE and checked with integrity_check; sqlite never opens the live ledger. The .zip is written and READ
+// BACK in a private temporary folder of this process, compared with the household it came from, and only then published
+// into the folder the person approved (`publicarEnCarpeta`): the clear .zip never exists anywhere else.
+import { createHash, randomUUID } from "node:crypto";
+import { closeSync, constants, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { inventario, tomarHogar } from "./carpeta-de-uso.mjs";
-import { abrirLedgerLectura } from "./ledger.mjs";
 import { raizHogar } from "./hogar-unidad.mjs";
-import { MAXIMO_ARCHIVO, MAXIMO_TOTAL, abrirZip, escribirZip } from "./datos-zip.mjs";
+import { MAXIMO_ARCHIVO, abrirZip, escribirZip } from "./datos-zip.mjs";
 import {
-  FORMATO, LIBRO, MANIFIESTO, abrirCopiaDeLibro, carpetaSincronizada, exigirCarpetasReales, exigirNombresDeVuelta, exigirRegular, exigirTamanos, falloDatos, fijarArchivo, huellaDeArchivo, huellaDelLibro,
+  FORMATO, LIBRO, MANIFIESTO, abrirCopiaDeLibro, carpetaSincronizada, copiarLibroFijo, exigirCarpetasReales, exigirNombresDeVuelta, exigirTamanos, falloDatos, huellaDeArchivo, huellaDelLibro,
   leerRegular, libroSano, listarHogar, migracionesDelLibro, perfilesAprendidos, versionDeFinco,
 } from "./datos-hogar.mjs";
 
@@ -35,33 +34,29 @@ function exigirDestinoFuera(raiz, destino) {
   return real;
 }
 
-/** The ledger, through sqlite's backup, into a scratch file: returns its path, what it says about itself and its row digest. */
-async function libroParaExportar(raiz, descarte) {
+const existe = (p) => lstatSync(p, { throwIfNoEntry: false }) !== undefined;
+
+/** The ledger, copied through descriptors into `descarte`: returns its path, its identity, what it says about itself and its row digest. */
+function libroParaExportar(raiz, descarte, alPaso) {
   const origen = join(raiz, LIBRO);
-  if (!existsSync(origen)) return null;
-  // The ledger itself, and its write-ahead sidecars, must be plain files: sqlite would follow a link.
-  for (const lado of ["", "-wal", "-shm"]) if (existsSync(origen + lado)) exigirRegular(origen + lado);
-  // sqlite opens by name, so a descriptor opened without following links holds the file meanwhile: afterwards the name must
-  // still be that very file (device and inode) under real folders, or the export is refused.
-  const fijo = fijarArchivo(origen, raiz);
-  const copia = join(descarte, "ledger.sqlite");
+  if (!existe(origen)) return null;
+  const carpeta = join(descarte, "libro");
+  mkdirSync(carpeta, { mode: 0o700 });
+  const fijo = copiarLibroFijo(origen, raiz, carpeta, { alPaso });
+  let libro;
+  const c = abrirCopiaDeLibro(fijo.ruta);
   try {
-    if (fijo.tamano > MAXIMO_ARCHIVO) throw falloDatos("datos-demasiado-grande", MENSAJE_GRANDE);
-    const db = abrirLedgerLectura(origen);
-    try { await backup(db, copia); } finally { db.close(); }
-    fijo.comprobar();
-  } finally { fijo.cerrar(); }
-  if (statSync(copia).size > MAXIMO_ARCHIVO) throw falloDatos("datos-demasiado-grande", MENSAJE_GRANDE);
-  const c = abrirCopiaDeLibro(copia);
-  try {
-    // The backup inherits the live ledger's WAL mode; the copy travels self-sufficient.
+    // A copy of a ledger in WAL mode brings its log; journal mode DELETE folds it in, so the copy travels self-sufficient.
     if (c.prepare("PRAGMA journal_mode=DELETE").get().journal_mode !== "delete") throw falloDatos("datos-libro-invalido", "No pude dejar el libro en un solo archivo.");
     if (!libroSano(c)) throw falloDatos("datos-libro-invalido", "Tu libro no pasó la comprobación de integridad: no exporto una copia dañada.");
-    return { ruta: copia, migraciones: migracionesDelLibro(c), huella: huellaDelLibro(c), fecha: statSync(origen).mtime.toISOString() };
+    libro = { ruta: fijo.ruta, dev: fijo.dev, ino: fijo.ino, migraciones: migracionesDelLibro(c), huella: huellaDelLibro(c), fecha: fijo.fecha.toISOString() };
   } finally { c.close(); }
+  if (statSync(fijo.ruta).size > MAXIMO_ARCHIVO) throw falloDatos("datos-demasiado-grande", MENSAJE_GRANDE);
+  return libro;
 }
 
 function CAMBIO() { return falloDatos("datos-cambio-en-curso", "Un archivo cambió mientras se exportaba: repite el export."); }
+function DESTINO_CAMBIO() { return falloDatos("datos-destino-cambio", "Esa carpeta ya no es la que aprobaste. No guardo el .zip."); }
 
 /** Reads a household file and checks that it did not change while being read. */
 function leerEstable(p, raiz) {
@@ -72,35 +67,37 @@ function leerEstable(p, raiz) {
   return { bytes, st: antes };
 }
 
+/** The SHA-256 of a whole file read through `fd`, a piece at a time (a .zip may be larger than one buffer). */
+function huellaDeDescriptor(fd) {
+  const h = createHash("sha256"), trozo = Buffer.alloc(1 << 20);
+  for (let pos = 0, n; (n = readSync(fd, trozo, 0, trozo.length, pos)) > 0; pos += n) h.update(trozo.subarray(0, n));
+  return h.digest("hex");
+}
+
 /**
  * Exports the household of `raiz` to `destino` (a new .zip, or one the person confirmed replacing). Returns
  * `{archivos, bytes, destino, igualesAlLibro, sincronizada, texto}`. It prints nothing and names no file.
- * `ahora` and `antesDeRelear` exist for tests. `yaBloqueado` is set by whoever already holds the household locks
- * (the import, which saves this .zip and replaces under ONE exclusion); `sinReemplazar` refuses to overwrite a .zip.
- * `autorizada` is the cloud service (or `null`) the person approved for the destination: if it now classifies differently
- * the .zip is not written. `permitirSinDatos` is set only by the import's safety copy: a household with settings or reports but
- * no data/ still gets saved before it is replaced (a person's export refuses it, as it could not be imported back).
+ * `ahora`, `antesDeRelear` and `ganchos` exist for tests (`ganchos.libro(paso)` from `copiarLibroFijo`, `ganchos.publicando(paso)`
+ * from `publicarEnCarpeta`). `yaBloqueado` is set by whoever already holds the household locks (the import, which saves this
+ * .zip and replaces under ONE exclusion); `sinReemplazar` refuses to overwrite a .zip; `carpetaAprobada` ({dev, ino}) is the
+ * folder the caller checked itself (the import's `antes-de-importar`). `autorizada` is the cloud service (or `null`) the person
+ * approved for the destination: if it now classifies differently the .zip is not written. `permitirSinDatos` is set only by the
+ * import's safety copy: a household with settings or reports but no data/ still gets saved before it is replaced (a person's
+ * export refuses it, as it could not be imported back). Nothing in it awaits: `publicarEnCarpeta` moves the working directory.
  */
-export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDeRelear = () => {}, sincroniza = carpetaSincronizada, yaBloqueado = false, sinReemplazar = false, autorizada, permitirSinDatos = false }) {
+export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDeRelear = () => {}, ganchos = {}, sincroniza = carpetaSincronizada, yaBloqueado = false, sinReemplazar = false, carpetaAprobada, autorizada, permitirSinDatos = false }) {
   const instalacion = realpathSync(raiz);
   // The household may live in a generation behind a pointer; what stays with the installation is read from its own folder.
   raiz = raizHogar(instalacion);
   const final = exigirDestinoFuera(raiz, destino);
   const sincronizada = sincroniza(final);
   if (autorizada !== undefined && sincronizada !== autorizada) throw falloDatos("datos-destino-cambio", "Esa carpeta ya no es la que aprobaste (ahora se sincroniza distinto). No guardo el .zip.");
-  // The approval is for THIS folder: before the clear .zip is created and again before it is published, the folder must still
-  // be the same one (device and inode, no link in its path) and classify as it did.
+  // The approval is for THIS folder: the one at that place now, or the one the caller checked.
   const carpetaDestino = dirname(final), idDestino = statSync(carpetaDestino);
-  const mismoDestino = () => {
-    let real = null;
-    try { real = realpathSync(carpetaDestino); } catch { /* falls to the refusal below */ }
-    const ahora = real === carpetaDestino ? statSync(carpetaDestino) : null;
-    if (!ahora || ahora.ino !== idDestino.ino || ahora.dev !== idDestino.dev || sincroniza(final) !== sincronizada) throw falloDatos("datos-destino-cambio", "Esa carpeta ya no es la que aprobaste. No guardo el .zip.");
-  };
+  if (carpetaAprobada && (carpetaAprobada.dev !== idDestino.dev || carpetaAprobada.ino !== idDestino.ino)) throw DESTINO_CAMBIO();
   let candado = null, desarmar = () => {};
+  // finco's own temporary folder (private to this user, 0700): the ledger copies and the clear .zip live only here until published.
   const descarte = mkdtempSync(join(tmpdir(), "finco-exportar-"));
-  const temporal = join(dirname(final), `.${final.slice(dirname(final).length + 1)}.finco-${process.pid}-${randomUUID().slice(0, 8)}`);
-  let creado = false;
   try {
     if (!yaBloqueado) {
       try { ({ candado, desarmar } = tomarHogar([instalacion], "datos.exportar")); }
@@ -108,7 +105,7 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
     }
     exigirCarpetasReales(raiz);
 
-    const libro = await libroParaExportar(raiz, descarte);
+    const libro = libroParaExportar(raiz, descarte, ganchos.libro);
     const lista = listarHogar(raiz, inventario);
     lista.delete(LIBRO);
     // Same bounds and same names as the importer applies, checked BEFORE any file is read: finco never writes a zip it would refuse.
@@ -145,27 +142,20 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
       archivos,
     };
     const textoManifiesto = Buffer.from(`${JSON.stringify(manifiesto, null, 2)}\n`);
-    mkdirSync(dirname(final), { recursive: true });
     const entradas = archivos.map((a) => {
       const l = lecturas.get(a.ruta);
       const leer = () => { const b = l.leer(); if (huellaDeArchivo(b) !== a.sha256) throw CAMBIO(); return b; };
       return { nombre: a.ruta, bytes: leer, modo: l.modo, mtimeMs: l.mtimeMs };
     });
-    mismoDestino();
-    // Cleanup removes the temporary only once this process created it: an exclusive open that fails owns nothing.
-    escribirZip(temporal, [{ nombre: MANIFIESTO, bytes: textoManifiesto, modo: 0o644, mtimeMs: ahora.getTime() }, ...entradas], { alCrear: () => { creado = true; } });
+    const zip = join(descarte, "datos.zip");
+    escribirZip(zip, [{ nombre: MANIFIESTO, bytes: textoManifiesto, modo: 0o644, mtimeMs: ahora.getTime() }, ...entradas]);
 
     antesDeRelear();
-    const releido = relerExportado({ zip: temporal, raiz, instalacion, libro, manifiesto, textoManifiesto });
-    mismoDestino();
-    if (sinReemplazar) {
-      try { linkSync(temporal, final); }
-      catch (e) { throw e.code === "EEXIST" ? falloDatos("datos-destino-existe", "Ya hay un .zip con ese nombre: no lo piso.") : e; }
-    } else renameSync(temporal, final);
+    const releido = relerExportado({ zip, raiz, instalacion, libro, manifiesto, textoManifiesto, descarte });
+    publicarEnCarpeta({ zip, carpeta: carpetaDestino, id: idDestino, nombre: final.slice(carpetaDestino.length + 1), sincroniza, sincronizada, sinReemplazar, alPaso: ganchos.publicando });
     const bytes = archivos.reduce((s, a) => s + a.bytes, 0);
     return { ok: true, archivos: archivos.length, bytes, destino: final, sincronizada, igualesAlLibro: releido, texto: `${archivos.length} archivos, iguales a tu libro` };
   } finally {
-    if (creado) rmSync(temporal, { force: true });
     rmSync(descarte, { recursive: true, force: true });
     desarmar();
     candado?.liberar();
@@ -173,11 +163,92 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
 }
 
 /**
+ * Puts the finished, reread `zip` (in finco's temporary folder) into `carpeta` as `nombre`. Node has no openat: the one
+ * folder reference it can hold is the working directory, which the kernel keeps by inode, like a descriptor. While it
+ * points at the approved folder, the temporary is created there, renamed there and, on any failure, removed from there,
+ * by relative names, wherever that folder's name has gone meanwhile. Before the temporary is placed, once it is placed
+ * and once the .zip is published, the folder must still be at the place it had, be the same folder (`id`) and classify
+ * as approved (`sincronizada`); otherwise the .zip is taken away and nothing is left there. It never awaits, so no other
+ * code of this process runs with the moved working directory, and it puts the previous one back before returning.
+ * `alPaso(paso)` exists for tests: `antes`, `colocado`, `publicado`, each just before its check.
+ */
+function publicarEnCarpeta({ zip, carpeta, id, nombre, sincroniza, sincronizada, sinReemplazar, alPaso = () => {} }) {
+  let previa = null;
+  try { previa = process.cwd(); } catch { /* a working directory that no longer exists is not put back */ }
+  const temporal = `.${nombre}.finco-${process.pid}-${randomUUID().slice(0, 8)}`;
+  // `nuestro` is the inode of the .zip once it is in the folder: cleanup removes a name only while it still is that file.
+  let nuestro = null, publicado = false;
+  const quitarSiEsNuestro = (n) => {
+    const st = lstatSync(n, { throwIfNoEntry: false });
+    if (st && nuestro && st.ino === nuestro.ino && st.dev === nuestro.dev) unlinkSync(n);
+  };
+  try {
+    try { process.chdir(carpeta); } catch { throw DESTINO_CAMBIO(); }
+    const aqui = statSync(".");
+    if (aqui.ino !== id.ino || aqui.dev !== id.dev) throw DESTINO_CAMBIO();
+    // The place is judged as the kernel spells it (realpath(3) of "."), compared only with that same spelling.
+    const lugar = realpathSync.native(".");
+    if (realpathSync.native(carpeta) !== lugar) throw DESTINO_CAMBIO();
+    const enSuSitio = (paso) => {
+      alPaso(paso);
+      let ahora = null, st = null;
+      try { ahora = realpathSync.native("."); st = statSync(lugar); } catch { /* falls to the refusal below */ }
+      if (ahora !== lugar || !st || st.ino !== aqui.ino || st.dev !== aqui.dev || sincroniza(join(carpeta, nombre)) !== sincronizada) throw DESTINO_CAMBIO();
+    };
+
+    enSuSitio("antes");
+    try {
+      // Same volume: one rename, so no partial .zip is ever in the folder. A rename keeps the inode, so it is known first.
+      nuestro = lstatSync(zip);
+      renameSync(zip, temporal);
+    } catch (e) {
+      if (e.code !== "EXDEV") throw e;
+      // Another volume: a new file of the folder, written, synced and then compared with the reread .zip byte for byte.
+      const de = openSync(zip, constants.O_RDONLY);
+      try {
+        const a = openSync(temporal, "wx", 0o600);
+        try {
+          nuestro = fstatSync(a);
+          const trozo = Buffer.alloc(1 << 20);
+          for (let pos = 0, n; (n = readSync(de, trozo, 0, trozo.length, pos)) > 0; pos += n) {
+            for (let w = 0; w < n;) w += writeSync(a, trozo, w, n - w);
+          }
+          fsyncSync(a);
+        } finally { closeSync(a); }
+        const copia = openSync(temporal, constants.O_RDONLY | constants.O_NOFOLLOW);
+        try {
+          const st = fstatSync(copia);
+          if (st.ino !== nuestro.ino || huellaDeDescriptor(copia) !== huellaDeDescriptor(de)) throw falloDatos("datos-zip-distinto", "El .zip no quedó igual a tus datos: no lo uses.");
+        } finally { closeSync(copia); }
+      } finally { closeSync(de); }
+    }
+    enSuSitio("colocado");
+    if (sinReemplazar) {
+      try { linkSync(temporal, nombre); }
+      catch (e) { throw e.code === "EEXIST" ? falloDatos("datos-destino-existe", "Ya hay un .zip con ese nombre: no lo piso.") : e; }
+      publicado = true;
+      unlinkSync(temporal);
+    } else {
+      renameSync(temporal, nombre);
+      publicado = true;
+    }
+    enSuSitio("publicado");
+  } catch (e) {
+    // Relative names: these act on the approved folder itself, wherever it is now. A .zip it replaced stays replaced.
+    if (publicado) try { quitarSiEsNuestro(nombre); } catch { /* the error that brought us here is the one to report */ }
+    throw e;
+  } finally {
+    if (nuestro) try { quitarSiEsNuestro(temporal); } catch { /* nothing more can be done from here */ }
+    try { process.chdir(previa ?? tmpdir()); } catch { process.chdir(tmpdir()); }
+  }
+}
+
+/**
  * Rereads the .zip just written and compares it with the live household: the whole fingerprint list, each file of the
  * .zip against its fingerprint, the live inventory (nothing extra, missing or changed, profiles included) and the live
- * ledger by a digest of all its rows. Throws if anything differs.
+ * ledger, copied again through descriptors: the same file, with the same digest of all its rows. Throws if anything differs.
  */
-function relerExportado({ zip, raiz, instalacion, libro, manifiesto, textoManifiesto }) {
+function relerExportado({ zip, raiz, instalacion, libro, manifiesto, textoManifiesto, descarte }) {
   const distinto = () => falloDatos("datos-zip-distinto", "El .zip no quedó igual a tus datos: no lo uses.");
   const z = abrirZip(zip);
   try {
@@ -200,15 +271,16 @@ function relerExportado({ zip, raiz, instalacion, libro, manifiesto, textoManifi
     const perfiles = perfilesAprendidos(instalacion);
     const trae = esperados.find((a) => a.ruta === "perfiles.json");
     if (!!perfiles !== !!trae || (perfiles && huellaDeArchivo(perfiles) !== trae.sha256)) throw CAMBIO();
-    if (!!libro !== existsSync(join(raiz, LIBRO))) throw CAMBIO();
+    if (!!libro !== existe(join(raiz, LIBRO))) throw CAMBIO();
     if (libro) {
-      const fijo = fijarArchivo(join(raiz, LIBRO), raiz);
-      try {
-        const vivo = abrirLedgerLectura(join(raiz, LIBRO));
-        try { if (huellaDelLibro(vivo) !== libro.huella) throw falloDatos("datos-cambio-en-curso", "Tu libro cambió mientras se exportaba: repite el export."); }
-        finally { vivo.close(); }
-        fijo.comprobar();
-      } finally { fijo.cerrar(); }
+      const carpeta = join(descarte, "relectura");
+      mkdirSync(carpeta, { mode: 0o700 });
+      const otra = copiarLibroFijo(join(raiz, LIBRO), raiz, carpeta);
+      const cambio = () => falloDatos("datos-cambio-en-curso", "Tu libro cambió mientras se exportaba: repite el export.");
+      if (otra.dev !== libro.dev || otra.ino !== libro.ino) throw cambio();
+      const vivo = abrirCopiaDeLibro(otra.ruta);
+      try { if (huellaDelLibro(vivo) !== libro.huella) throw cambio(); }
+      finally { vivo.close(); }
     }
     return true;
   } finally { z.cerrar(); }

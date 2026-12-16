@@ -5,7 +5,7 @@
 import { esRetenido } from "./hogar-retenido.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readSync, readdirSync, realpathSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -27,7 +27,7 @@ export const falloDatos = (codigo, texto) => Object.assign(new Error(texto), { c
 // write-invocation log) belongs to this installation and stays where it is: a pairing or a key copied to another Mac would
 // be a credential copied, and what is signed with the local key is of no use elsewhere. Lock files, other logs and
 // temporaries are noise, and the ledger's sidecars would contradict the ledger copy that travels
-// (the export writes the ledger with sqlite's own `backup`, journal mode DELETE).
+// (the export folds the copied log into the ledger copy, journal mode DELETE).
 // `.version-<uuid>` and `.oferta-<uuid>` are what instalar-version.mjs and version-ofertas.mjs leave next to the data they write.
 const SEGMENTO_TEMPORAL = /^\.(finco-|parcial-|sqlite-escritura-probe|version-|oferta-)/;
 // `.tmp-<pid>` is what the private-file writer leaves (acciones/json-privado.mjs); `.tmp` alone is older writers.
@@ -81,27 +81,78 @@ export function exigirRutaReal(ruta, base) {
   if (real !== dirname(ruta) || !(real === base || real.startsWith(base + sep))) throw falloDatos("datos-enlace", "Hay un enlace simbólico en la ruta de un archivo: no lo sigo. No se cambió nada.");
 }
 
+// What sqlite would read beside the ledger: its write-ahead log, and the rollback journal of a write that never finished.
+// The shared-memory index (`-shm`) is not copied: sqlite rebuilds it from the log.
+const LADOS_DEL_LIBRO = ["", "-wal", "-journal"];
+const CAMBIO_DEL_LIBRO = () => falloDatos("datos-cambio-en-curso", "Tu libro cambió mientras se exportaba: repite el export.");
+
+/** Copies what a descriptor reads, from its start, into a new file; more bytes than `tamano` means the file grew meanwhile. */
+function copiarDescriptor(fd, destino, tamano) {
+  const salida = openSync(destino, "wx", 0o600);
+  try {
+    const trozo = Buffer.alloc(1 << 20);
+    let leidos = 0, n;
+    while ((n = readSync(fd, trozo, 0, trozo.length, leidos)) > 0) {
+      leidos += n;
+      if (leidos > tamano) throw CAMBIO_DEL_LIBRO();
+      let escritos = 0;
+      while (escritos < n) escritos += writeSync(salida, trozo, escritos, n - escritos);
+    }
+    if (leidos !== tamano) throw CAMBIO_DEL_LIBRO();
+  } finally { closeSync(salida); }
+}
+
 /**
- * Holds a plain file by a descriptor opened without following links while something else (sqlite) opens it by name.
- * `comprobar()` says whether the name still is that very file (device and inode) under real folders; call it after the
- * other open is done. `cerrar()` releases the descriptor.
+ * Copies the live ledger, with its write-ahead log or rollback journal when there is one, into `carpeta` (a folder of
+ * finco's own) reading ONLY through descriptors opened without following links: sqlite then opens the copy, never the live
+ * ledger by name, so a name swapped meanwhile cannot put another file in the export. Each descriptor must be the file its
+ * name holds under real folders, before and after the copy, and none may change while it is copied (size, modification and
+ * change times in nanoseconds); a sidecar that appears or goes meanwhile counts as a change. Returns `{ruta, dev, ino, fecha}`:
+ * the copy, the live ledger's identity and the time of its last change (the later of the ledger and its log).
+ * `alPaso(paso)` exists for tests: `abierto` once every descriptor is open, `copiado` once every copy is written.
+ *
+ * The process must hold no sqlite connection to the live ledger: closing a descriptor drops every POSIX lock this process
+ * holds on that file, sqlite's own included.
  */
-export function fijarArchivo(ruta, base) {
+export function copiarLibroFijo(ruta, base, carpeta, { alPaso = () => {} } = {}) {
   exigirRutaReal(ruta, base);
-  let fd;
-  try { fd = openSync(ruta, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
-  catch (e) { throw e.code === "ELOOP" ? falloDatos("datos-enlace", "Hay un enlace simbólico donde debía haber un archivo: no lo sigo. No se cambió nada.") : e; }
-  const st = fstatSync(fd);
-  if (!st.isFile()) { closeSync(fd); throw falloDatos("datos-archivo-especial", "Hay algo que no es un archivo común donde debía haber uno. No se cambió nada."); }
-  return {
-    tamano: st.size,
-    comprobar() {
+  const piezas = [];
+  try {
+    for (const lado of LADOS_DEL_LIBRO) {
+      let fd = null;
+      try { fd = openSync(ruta + lado, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
+      catch (e) {
+        if (e.code === "ELOOP") throw falloDatos("datos-enlace", "Hay un enlace simbólico donde debía haber un archivo: no lo sigo. No se cambió nada.");
+        if (e.code !== "ENOENT") throw e;
+        if (lado === "") throw CAMBIO_DEL_LIBRO();
+      }
+      const st = fd === null ? null : fstatSync(fd, { bigint: true });
+      piezas.push({ lado, fd, st });
+      if (st && !st.isFile()) throw falloDatos("datos-archivo-especial", "Hay algo que no es un archivo común donde debía haber uno. No se cambió nada.");
+      if (st && st.size > BigInt(MAXIMO_ARCHIVO)) throw falloDatos("datos-demasiado-grande", "Tu libro es demasiado grande para exportarlo con seguridad en un .zip.");
+    }
+    const mismos = () => {
       exigirRutaReal(ruta, base);
-      const ahora = lstatSync(ruta);
-      if (!ahora.isFile() || ahora.ino !== st.ino || ahora.dev !== st.dev) throw falloDatos("datos-cambio-en-curso", "Un archivo cambió mientras se exportaba: repite el export.");
-    },
-    cerrar() { closeSync(fd); },
-  };
+      for (const { lado, fd, st } of piezas) {
+        const ahora = lstatSync(ruta + lado, { bigint: true, throwIfNoEntry: false }) ?? null;
+        if (!st) { if (ahora) throw CAMBIO_DEL_LIBRO(); continue; }
+        const leido = fstatSync(fd, { bigint: true });
+        if (!ahora?.isFile() || ahora.ino !== st.ino || ahora.dev !== st.dev) throw CAMBIO_DEL_LIBRO();
+        if (leido.size !== st.size || leido.mtimeNs !== st.mtimeNs || leido.ctimeNs !== st.ctimeNs) throw CAMBIO_DEL_LIBRO();
+      }
+    };
+    mismos();
+    alPaso("abierto");
+    const copia = join(carpeta, "ledger.sqlite");
+    for (const { lado, fd, st } of piezas) if (fd !== null) copiarDescriptor(fd, copia + lado, Number(st.size));
+    alPaso("copiado");
+    mismos();
+    const [libro, log] = piezas;
+    const ultimo = log.st && log.st.mtimeMs > libro.st.mtimeMs ? log.st.mtimeMs : libro.st.mtimeMs;
+    return { ruta: copia, dev: libro.st.dev, ino: libro.st.ino, fecha: new Date(Number(ultimo)) };
+  } finally {
+    for (const { fd } of piezas) if (fd !== null) closeSync(fd);
+  }
 }
 
 /** What would travel must fit the importer's bounds: each size under the per-file limit and their sum under the total. */
@@ -111,13 +162,6 @@ export function exigirTamanos(tamanos) {
     total += t;
     if (t > MAXIMO_ARCHIVO || total > MAXIMO_TOTAL) throw falloDatos("datos-demasiado-grande", "Tus datos son demasiado grandes para exportarlos con seguridad en un .zip.");
   }
-}
-
-/** Refuses a path that is a link or not a plain file, without opening it (used before handing a path to sqlite). */
-export function exigirRegular(ruta) {
-  const st = lstatSync(ruta);
-  if (st.isSymbolicLink()) throw falloDatos("datos-enlace", "Hay un enlace simbólico donde debía haber un archivo: no lo sigo. No se cambió nada.");
-  if (!st.isFile()) throw falloDatos("datos-archivo-especial", "Hay algo que no es un archivo común donde debía haber uno. No se cambió nada.");
 }
 
 /**

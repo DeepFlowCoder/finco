@@ -139,3 +139,13 @@ journal are cleaned by whatever runs next, never by putting the old household ba
 as-received restore point is made apart and joins the live ones only after the commit. What `esRetenido` names stays with the
 installation, so proposals, the CFO meeting and the offer record no longer travel (they are signed with the local key).
 `wal-verificado` (file identity held from check to write) is not part of this entry.
+
+## FC-Entry 095 — the export reads one ledger through descriptors and publishes only into the approved folder
+
+**Amends:** FC-Entry 094, whose last line left this out. sqlite never opens the live ledger during an export: the ledger and
+its write-ahead log or rollback journal are copied through descriptors opened without following links into finco's own
+temporary folder, and the export is refused unless each name is still the file it opened, unchanged, before and after the
+copy. The clear .zip is written and reread in that temporary folder and then moved into the folder the person approved,
+which is held by its identity while the .zip is placed; if that folder moved, was replaced at its place or now syncs
+differently, the .zip is removed from it and nothing is left. The safety .zip an import saves first follows the same rule
+for its own backup folder. The Mac window and the program's arguments are unchanged.
