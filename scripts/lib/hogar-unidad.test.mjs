@@ -591,3 +591,19 @@ for (const [nombre, banderas, recurso] of CLI_ESCRITORES) {
     } finally { rmSync(raiz, { recursive: true, force: true }); rmSync(candados, { recursive: true, force: true }); }
   });
 }
+
+// Review finding: these CLIs resolved their default paths when the module loaded, so a pending migration made them
+// fail on import even when every path was given, or when only the usage text was asked for.
+for (const guion of ["onboarding-mantenimiento.mjs", "señalar.mjs"]) {
+  test(`${guion} loads and answers while a migration is pending, because it resolves defaults when an operation needs them`, () => {
+    const tmp = mkdtempSync(join(tmpdir(), "hogar-paquete-"));
+    try {
+      const { uso, reabrir, entorno } = paqueteSintetico(tmp, join(tmp, "candados"));
+      assert.equal(reabrir().status, 0);
+      writeFileSync(join(uso, DIARIO_DE_MIGRACION), "{}\n");
+      assert.throws(() => raizHogar(uso), (e) => e.codigo === "hogar-migracion-pendiente", "the install really is mid-migration");
+      const r = spawnSync(process.execPath, [join(uso, "scripts", guion), "--ayuda-inexistente"], { cwd: uso, env: entorno, encoding: "utf8" });
+      assert.doesNotMatch(r.stderr, /hogar-migracion-pendiente/, r.stderr);
+    } finally { rmSync(tmp, { recursive: true, force: true }); }
+  });
+}
