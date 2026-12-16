@@ -242,13 +242,13 @@ test("a plan that asks for the second «sí» shows it on the card and without i
 const PAREJA = "pareja@ejemplo.invalid";
 const personas = (rol) => [{ login: CUENTA_SINT, persona: "titular", nombre: "Capitán sintético", rol: "capitan" }, { login: PAREJA, persona: "pareja", nombre: "Pareja sintética", rol }];
 
-async function hogarRemoto(t, rol) {
+async function hogarRemoto(t, rol, variante = "completo") {
   const raiz = mkdtempSync(join(tmpdir(), "fc-decidir-hogar-"));
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   const config = configuracionHogar({ hogar: true, raiz, "tailnet-host": NOMBRE_SINT });
   mkdirSync(config.datos, { mode: 0o700 });
-  await sembrarHogar(config.rutas.db, { raiz: RAIZ });
-  confirmarDosPendientes(config.rutas);
+  await sembrarHogar(config.rutas.db, { raiz: RAIZ, variante });
+  if (variante === "completo") confirmarDosPendientes(config.rutas);
   const ahora = new Date(`${HOY}T18:00:00Z`);
   const manejador = crearManejadorHogar({ config, apagar() {}, version() {}, reloj: () => ahora, quienEs: () => ({ id: "nodo-sint", login: PAREJA }) });
   guardarPersonas(config.dir, personas(rol));
@@ -277,6 +277,12 @@ const paginaCon = (tarjetasDelBloque) => `<div class="cabeza">\n</div>\n<main>\n
 const juezDe = (rol) => { const lista = personas(rol); return (m, r, c) => ({ ok: juzgarPermisoHogar({ login: PAREJA, metodo: m, ruta: r, cuerpo: c }, lista).ok, clase: claseDeRuta(m, r, c) }); };
 const caraDe = (rol, html) => caraDelHogar(html, { persona: { nombre: "Pareja sintética", rol }, clase: juezDe(rol) });
 const asuntoDe = (extra) => ({ id: "x1", juez: "semanal", estado: "te-espera", titulo: "Revisa tu semana", destino: "/semana", boton: "Abrir la vista", nota: null, ...extra });
+
+test("a phone never gets the window cards, even on an empty register that asks for «Trae tus datos»", async (t) => {
+  const r = await (await hogarRemoto(t, "escritura", "vacio"))("GET", RUTAS.tablero);
+  assert.equal(r.codigo, 200);
+  assert.doesNotMatch(r.cuerpo, /finco-ventana:|Trae tus datos/);
+});
 
 test("a role that can use no card action gets no block: no title and no «Ver todo»", () => {
   const solo = componerTarjetas({ hoy: HOY, categoria: categoriaDeEjemplo });
