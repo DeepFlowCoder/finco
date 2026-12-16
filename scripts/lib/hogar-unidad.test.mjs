@@ -515,6 +515,7 @@ test("an independent SQLite writer holding the household blocks the move, keeps 
   const raiz = mkdtempSync(join(tmpdir(), "hogar-unidad-"));
   const candados = mkdtempSync(join(tmpdir(), "hogar-candados-"));
   const env = entornoSinPrueba(candados);
+  let escritor;
   try {
     mkdirSync(join(raiz, "data", "base_datos"), { recursive: true });
     const libro = join(raiz, "data", "base_datos", "ledger.sqlite");
@@ -524,7 +525,7 @@ test("an independent SQLite writer holding the household blocks the move, keeps 
     db.close();
     const ino = statSync(libro).ino;
     // The writer: takes the household locks like every writer, opens a transaction, announces it, and commits on stdin.
-    const escritor = spawn(process.execPath, ["--input-type=module", "-e", `
+    escritor = spawn(process.execPath, ["--input-type=module", "-e", `
       import { DatabaseSync } from "node:sqlite";
       import { tomarCandados } from ${JSON.stringify(LIB("candado-escritura.mjs"))};
       const c = tomarCandados([process.argv[1]], { quien: "titular", dispositivo: "mac", via: "terminal", acto: "escritor-sintetico", entidad: "modelo" });
@@ -548,11 +549,11 @@ test("an independent SQLite writer holding the household blocks the move, keeps 
     assert.deepEqual(lectura.prepare("SELECT n FROM sintetica").all().map((f) => f.n), [42]);
     assert.equal(lectura.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
     lectura.close();
-  } finally { rmSync(raiz, { recursive: true, force: true }); rmSync(candados, { recursive: true, force: true }); }
+  } finally { escritor?.kill(); rmSync(raiz, { recursive: true, force: true }); rmSync(candados, { recursive: true, force: true }); }
 });
 
-// Review finding: these CLIs wrote the ledger or the regression folder without any lock, so a migration could rename
-// the folder in the middle of the write. With another writer holding the household they must now refuse, changing nothing.
+// A CLI that writes the ledger or the regression folder takes the household locks first: with another writer holding
+// the household it refuses and changes nothing.
 const FIXTURE_TICKET = fileURLToPath(new URL("../../tests/fixtures/tickets/ticket-bien-formado.txt", import.meta.url));
 // [CLI, flags, resource the other writer holds: the ledger, or the regression folder]
 const CLI_ESCRITORES = [
@@ -567,13 +568,14 @@ for (const [nombre, banderas, recurso] of CLI_ESCRITORES) {
     const raiz = mkdtempSync(join(tmpdir(), "hogar-unidad-"));
     const candados = mkdtempSync(join(tmpdir(), "hogar-candados-"));
     const env = entornoSinPrueba(candados);
+    let escritor;
     try {
       mkdirSync(join(raiz, "data", "base_datos"), { recursive: true });
       mkdirSync(join(raiz, "data", "estados_cuenta"), { recursive: true });
       const libro = join(raiz, "data", "base_datos", "ledger.sqlite");
       const db = openLedger(libro); migrate(db, MIGRACIONES_DEL_CODIGO); db.close();
       const antes = readFileSync(libro);
-      const escritor = spawn(process.execPath, ["--input-type=module", "-e", `
+      escritor = spawn(process.execPath, ["--input-type=module", "-e", `
         import { tomarCandados } from ${JSON.stringify(LIB("candado-escritura.mjs"))};
         tomarCandados([process.argv[1]], { quien: "titular", dispositivo: "mac", via: "terminal", acto: "escritor-sintetico", entidad: "modelo" });
         console.log("listo");
@@ -588,12 +590,12 @@ for (const [nombre, banderas, recurso] of CLI_ESCRITORES) {
       assert.match(r.stderr, /RECHAZADO — \[escritura-en-curso\]/, r.stderr);
       assert.deepEqual(readFileSync(libro), antes, "the ledger is untouched");
       assert.equal(existsSync(join(raiz, "data", "regresion")), false, "no folder was created");
-    } finally { rmSync(raiz, { recursive: true, force: true }); rmSync(candados, { recursive: true, force: true }); }
+    } finally { escritor?.kill(); rmSync(raiz, { recursive: true, force: true }); rmSync(candados, { recursive: true, force: true }); }
   });
 }
 
-// Review finding: these CLIs resolved their default paths when the module loaded, so a pending migration made them
-// fail on import even when every path was given, or when only the usage text was asked for.
+// These CLIs resolve their default paths when an operation needs them, so a pending migration does not stop
+// them from loading and answering, even when only the usage text is asked for.
 for (const guion of ["onboarding-mantenimiento.mjs", "señalar.mjs"]) {
   test(`${guion} loads and answers while a migration is pending, because it resolves defaults when an operation needs them`, () => {
     const tmp = mkdtempSync(join(tmpdir(), "hogar-paquete-"));
@@ -603,6 +605,8 @@ for (const guion of ["onboarding-mantenimiento.mjs", "señalar.mjs"]) {
       writeFileSync(join(uso, DIARIO_DE_MIGRACION), "{}\n");
       assert.throws(() => raizHogar(uso), (e) => e.codigo === "hogar-migracion-pendiente", "the install really is mid-migration");
       const r = spawnSync(process.execPath, [join(uso, "scripts", guion), "--ayuda-inexistente"], { cwd: uso, env: entorno, encoding: "utf8" });
+      assert.equal(r.status, 2, r.stderr);
+      assert.match(r.stderr, /no reconocid/, "the CLI answered its own usage error");
       assert.doesNotMatch(r.stderr, /hogar-migracion-pendiente/, r.stderr);
     } finally { rmSync(tmp, { recursive: true, force: true }); }
   });

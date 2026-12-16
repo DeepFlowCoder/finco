@@ -45,16 +45,19 @@ fi
 
 # ── 3. mover, cargar en serio, mostrar ──────────────────────────────────────
 # Under the household write lock: a migration that ran since DESTINO was resolved refuses this move instead of
-# leaving the CSV in the abandoned layout.
+# leaving the CSV in the abandoned layout. A rename keeps the move atomic; only another volume (EXDEV) needs a copy.
 (cd "$REPO" && node --input-type=module -e '
-const { escribirEnHogar } = await import(process.argv[1] + "/scripts/lib/hogar-unidad.mjs");
-const { copyFileSync, mkdirSync, unlinkSync } = await import("node:fs");
+const { escribirEnHogarOSalir } = await import(process.argv[1] + "/scripts/lib/hogar-unidad.mjs");
+const { copyFileSync, mkdirSync, renameSync, unlinkSync } = await import("node:fs");
 const { dirname } = await import("node:path");
 const [, , candidato, destino] = process.argv;
-try {
-  escribirEnHogar([destino], "actualizar-boda", () => { mkdirSync(dirname(destino), { recursive: true }); copyFileSync(candidato, destino); });
-  unlinkSync(candidato);
-} catch (e) { console.error(`actualizar-boda: RECHAZADO — [${e.codigo ?? "fallo"}] el hogar cambió de carpeta o está ocupado. Cero cambios; repite.`); process.exit(1); }
+escribirEnHogarOSalir([destino], "actualizar-boda", "actualizar-boda", () => {
+  mkdirSync(dirname(destino), { recursive: true });
+  try { renameSync(candidato, destino); } catch (e) {
+    if (e.code !== "EXDEV") throw e;
+    copyFileSync(candidato, destino + ".nuevo"); renameSync(destino + ".nuevo", destino); unlinkSync(candidato);
+  }
+});
 ' "$REPO" "$CANDIDATO" "$DESTINO")
 node "$REPO/scripts/$PROYECTO.mjs" --cargar --file "$DESTINO"
 echo ""

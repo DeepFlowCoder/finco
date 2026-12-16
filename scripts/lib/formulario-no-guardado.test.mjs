@@ -1,4 +1,4 @@
-// Review finding: when the household is busy or moved, saving the form's draft is refused. The person must get the
+// When the household is busy or moved, saving the form's draft is refused. The person gets the
 // same form back with what they typed and a notice that it was NOT saved, never a bare error page.
 import { test } from "node:test";
 import assert from "node:assert/strict";

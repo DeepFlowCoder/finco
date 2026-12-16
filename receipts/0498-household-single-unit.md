@@ -22,8 +22,12 @@ writers' temporaries moved with the household, and the layout read before the lo
 journal does not list on resume, a link inside an entry, locks left without a journal, `custodia-ingreso` writing
 without the lock, the phone-access command loading the household on import, the installer reopening through the
 legacy `mkdir`, its tray path left relative, and a copy tool ignoring an occupied pointer. Each is caught by at least
-one test, except publishing the pointer first in the copy tool, which no test observes.
-The fourth round adds: `tickets`, `terminaciones-estados`, `transferencias-detalle`, `reconciliar` and
+one test; the copy tool's pointer-first publication (M10) was first missed and is caught since the cut-between-two-names test.
+The tests added in the third round fail against their own breakages (`mutations-round5.txt`): a destination check that
+looks only at the pointer, a disabled destination-code check, the pointer published last, the household resource
+dropped from the locks, an empty lock directory claimed over, `citarShell` quoting only spaces, a journal that allows
+duplicates, the installer reopening without recovering first, `hogar.mjs` resolving the household before a revocation,
+and a migrator that takes no locks (the independent SQLite writer test). The fourth round adds: `tickets`, `terminaciones-estados`, `transferencias-detalle`, `reconciliar` and
 `regresion-estados` writing without the household locks (each lock removed on its own, the test fails), the CLI
 refusal ignoring a busy writer, the two CLIs that resolved their defaults when loaded (made eager again, the test
 fails) and the form's unsaved notice replaced by the saved one.
@@ -43,8 +47,8 @@ fails) and the form's unsaved notice replaced by the saved one.
 - Not covered by a test: a mount point inside the installation and the atomic creation of a lock directory with its
   owner. A SQLite writer in another process and the order in which the copy tool publishes the pointer are covered
   by `hogar-unidad.test.mjs` and `carpeta-a-la-app.test.mjs`.
-- `node --test scripts/lib/hogar-unidad.test.mjs` => 38 passed, 0 failed
-- `node --test scripts/lib/formulario-no-guardado.test.mjs` => 1 passed, 0 failed
+- `node --test scripts/lib/hogar-unidad.test.mjs => 38 pass, 0 fail`
+- `node --test scripts/lib/formulario-no-guardado.test.mjs => 1 pass, 0 fail`
 
 ## note
 
