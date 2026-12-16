@@ -87,9 +87,9 @@ export function metasDelLibro(db, hoy) {
  * @param {string} [p.bitacora]  el directorio de la bitácora del asesor (las pruebas pasan uno de descarte)
  * @returns {{ok:true, tablero:object|null, tablero_motivo?:string, modelo:object} | {ok:false, motivo:string, errores?:object[]}}
  */
-export function leerTableroHogar({ dbPath, raiz = null, hoy, nivel = null, categorizacion = null, asesor = true, bitacora = DIR_BITACORA_DEFAULT, quien = "tablero", ventanaDias = 7, extra = null } = {}) {
+export function leerTableroHogar({ dbPath, raiz = null, hoy, nivel = null, categorizacion = null, asesor = true, bitacora = DIR_BITACORA_DEFAULT, quien = "tablero", ventanaDias = 7, extra = null, tambienVentanas = [] } = {}) {
   const leido = leerModeloPagos({
-    dbPath, raiz, hoy, quien, categorizacion, ventanaDias,
+    dbPath, raiz, hoy, quien, categorizacion, ventanaDias, tambienVentanas,
     extra: (db, insumos) => ({
       adicional: extra ? extra(db, insumos) : null,
       registro: {
@@ -123,5 +123,10 @@ export function leerTableroHogar({ dbPath, raiz = null, hoy, nivel = null, categ
   } catch (e) {
     return { ok: true, tablero: null, tablero_motivo: /\[([a-z-]+)\]/.exec(String(e?.message))?.[1] ?? "tablero-ilegible", modelo: leido.modelo };
   }
-  return { ok: true, tablero, modelo: leido.modelo, adicional: leido.adicional, pendientes: leido.registro.pendientes };
+  // The board for each extra window, default level: what a surface that reads another window (weekly view, 14 days) composes on.
+  let porVentana;
+  try {
+    porVentana = Object.fromEntries(Object.entries(leido.modelosPorVentana ?? {}).map(([v, modelo]) => [v, { modelo, tablero: construirTableroHogar({ modelo, nivel: null, ...leido.registro, asesor: null }) }]));
+  } catch { porVentana = {}; }
+  return { ok: true, tablero, modelo: leido.modelo, adicional: leido.adicional, pendientes: leido.registro.pendientes, ...(leido.modelosPorVentana ? { porVentana } : {}) };
 }
