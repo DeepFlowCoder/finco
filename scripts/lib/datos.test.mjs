@@ -377,6 +377,20 @@ test("a v1.4 household folder imports: the installed ledger and the restore poin
   assert.deepEqual(punto.marcas, marcas);
 });
 
+test("a folder whose files were last written in a second's last half millisecond imports, dates kept", async () => {
+  const o = hogar({ nombre: "medio-milisegundo" });
+  cerrar(o);
+  const segundo = Math.floor(Date.now() / 1000) - 60;
+  for (const r of ["data/presupuesto.json", "config/preferencias.json"]) utimesSync(join(o.raiz, r), segundo, segundo + 0.9996);
+  const destino = carpeta("destino");
+  const imp = await importa({ origen: o.raiz, raiz: destino });
+  assert.equal(imp.ok, true);
+  for (const r of ["data/presupuesto.json", "config/preferencias.json"]) {
+    assert.equal(readFileSync(rutaHogar(r, destino), "utf8"), readFileSync(join(o.raiz, r), "utf8"));
+    assert.equal(Math.round(lstatSync(rutaHogar(r, destino)).mtimeMs), Math.round(lstatSync(join(o.raiz, r)).mtimeMs), `${r} keeps its date to the millisecond`);
+  }
+});
+
 test("a finco folder with data/ imports, including rows still in the ledger's WAL", async () => {
   const o = hogar({ nombre: "carpeta-finco", conWal: true });
   // The folder is copied while the source's connection is open, as a folder of an app that was not closed.

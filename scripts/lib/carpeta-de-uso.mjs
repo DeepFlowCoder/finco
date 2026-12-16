@@ -112,8 +112,13 @@ export function inventario(base, medir = (st) => st.size, excluir = () => false)
   return mapa;
 }
 
-/** Tamaño, permisos y fecha (al segundo): lo que `cpSync` con `preserveTimestamps` debe dejar igual. */
-export const medirMetadatos = (st) => `${st.size}:${st.mode & 0o7777}:${Math.floor(st.mtimeMs / 1000)}`;
+/**
+ * Size, permissions and date to the second: what `cpSync` with `preserveTimestamps` must leave unchanged. The date is
+ * read at the millisecond the copy gets: with a `filter`, cpSync copies in JavaScript and dates the copy from
+ * `Stats.mtime`, a Date rounded to the millisecond, so a file written in a second's last half millisecond is copied
+ * into the next second.
+ */
+export const medirMetadatos = (st) => `${st.size}:${st.mode & 0o7777}:${Math.floor(Math.round(st.mtimeMs) / 1000)}`;
 
 export function compararInventarios(a, b) {
   const dif = [];
