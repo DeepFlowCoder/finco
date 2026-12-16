@@ -474,6 +474,21 @@ test("after an import Tu registro says «N archivos, iguales al .zip» and «Lo 
   assert.equal(leerImportacion(destino), null, "an unreadable record says nothing");
 });
 
+test("a household of one file is «1 archivo, igual …» on export, import and «Última importación»", async () => {
+  const solo = carpeta("solo-libro");
+  const db = openLedger(join(solo, LIBRO));
+  migrate(db, MIGRACIONES_DEL_CODIGO);
+  db.close();
+  const zip = join(carpeta("salida"), "x.zip");
+  const e = await exportarDatos({ raiz: solo, destino: zip, ahora: AHORA });
+  assert.deepEqual([e.archivos, e.texto], [1, "1 archivo, igual a tu libro"]);
+  const destino = carpeta("destino");
+  const r = await importa({ origen: zip, raiz: destino });
+  assert.deepEqual([r.archivos, r.texto], [1, "1 archivo, igual al .zip"]);
+  assert.ok(panelDeDatos({ datos: { importacion: leerImportacion(destino) } }).includes("Última importación: 1 archivo, igual al .zip ("));
+  assert.equal((await importa({ origen: solo, raiz: carpeta("destino") })).texto, "1 archivo, igual a la carpeta");
+});
+
 // ── confirmation, exclusions, recovery and hostile inputs ────────────────────────────────────────────────────────
 
 const exportar = async (h, nombre = "x.zip") => { const zip = join(carpeta("salida"), nombre); await exportarDatos({ raiz: h.raiz, destino: zip, ahora: AHORA }); return zip; };
