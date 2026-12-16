@@ -259,7 +259,12 @@ test("a .zip the person confirmed replacing is replaced, a saved one is never ov
     const r = await exportar(raiz, join(lejos, "x.zip"));
     await soltar();
     assert.equal(r.igualesAlLibro, true);
-    assert.deepEqual(readdirSync(lejos), ["x.zip"]);
+    // On a volume without extended attributes, such as FAT32, macOS keeps a file's attributes in an AppleDouble file
+    // «._<name>» beside it, which starts with the AppleDouble magic number; only x.zip's may sit beside it.
+    const appleDouble = readdirSync(lejos).filter((n) => n.startsWith("._"));
+    for (const n of appleDouble) assert.equal(readFileSync(join(lejos, n)).readUInt32BE(0), 0x00051607, `${n} is an AppleDouble file`);
+    assert.deepEqual(readdirSync(lejos).filter((n) => !appleDouble.includes(n)), ["x.zip"]);
+    assert.ok(appleDouble.every((n) => n === "._x.zip"), `only x.zip has attributes beside it: ${appleDouble}`);
     assert.deepEqual(libroDelZip(join(lejos, "x.zip")).marcas, ["fila-0", "fila-1", "fila-2", "solo-en-el-wal"]);
     sinDescarte();
   } finally { rmSync(lejos, { recursive: true, force: true }); }
