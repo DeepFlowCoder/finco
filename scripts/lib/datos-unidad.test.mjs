@@ -132,3 +132,14 @@ test("an origin inside the household that finco already uses is refused, in a ge
   await assert.rejects(async () => inspeccionarOrigen({ origen: join(raizHogar(v), "data"), raiz: v }), { codigo: "datos-origen-dentro" });
   assert.ok(existsSync(join(v, "hogares")));
 });
+
+test("an import refused for a stale seal leaves an install without a pointer exactly as it was", async () => {
+  const zip = await zipDe(enUnidad("origen", "origen"));
+  const v = hogar("vivo", "vivo");
+  const antes = propias(v);
+  await assert.rejects(importarDatos({ origen: zip, raiz: v, sello: "0".repeat(64), ahora: AHORA, comprobarApp: () => {} }), { codigo: "datos-cambio-origen" });
+  assert.equal(leerPuntero(v), null, "finco must not refuse older versions because of an import that changed nothing");
+  assert.ok(!existsSync(join(v, "hogares")));
+  assert.deepEqual(propias(v), antes);
+  assert.deepEqual(filas(v), ["vivo-0", "vivo-1", "vivo-2"]);
+});

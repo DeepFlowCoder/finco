@@ -401,8 +401,17 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
   const renombrar = ganchos.renombrar ?? renameSync;
   try {
     // An install that still keeps its household in the three folders becomes one unit first (it renames, never copies, and
-    // takes its own locks), so every import replaces the household with one change of the pointer.
-    migrarHogar(raiz);
+    // takes its own locks), so every import replaces the household with one change of the pointer. It does so only once the
+    // seal and the space passed: a refused import must not leave a pointer behind, because finco will not go back to a version
+    // from before the unit once there is one.
+    if (!leerPuntero(raiz)) {
+      const previo = juzgar({ origen, raiz });
+      try {
+        if (previo.sello !== sello) throw falloDatos("datos-cambio-origen", "Lo que elegiste, o lo que ya tienes en finco, cambió desde que lo viste: vuelve a elegirlo. No se importó nada.");
+        exigirEspacio(raiz, previo.resumen, previo.enUso);
+      } finally { previo.fuente.cerrar(); }
+      migrarHogar(raiz);
+    }
     // One exclusion from the first look to the swap: the zip of what exists, the copy and the replacement see one household.
     try { ({ candado, desarmar } = tomarHogar([raiz], "datos.importar", { restauracion: false })); }
     catch (e) { throw e.codigo === "carpeta-escritura-en-curso" ? falloDatos("datos-escritura-en-curso", "Otro proceso está escribiendo tus datos: espera a que termine y repite.") : e; }
