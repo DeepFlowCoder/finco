@@ -29,7 +29,6 @@ import { leerInsumos } from "./insumos.mjs";
 import { GLOSAS_DE_ACCION } from "../acciones/comun.mjs";
 import { conEscritura, textoDeConflicto, recursosDeApp } from "../escritura-real.mjs";
 import { MARCA_DE_VERSION, conVersionEnCabeza } from "./pantallas/marco.mjs";
-import { leerOferta } from "../version-ofertas.mjs";
 import { novedades as actoNovedades } from "../acciones/novedades.mjs";
 import { hoyLocal } from "../fecha-local.mjs";
 import { HTML, base, dibujar, glosa, hueco, rechazo } from "./rutas/comun.mjs";
@@ -140,8 +139,8 @@ export function manejar(peticion) {
 function conVersion(r, ctx) {
   if (typeof r?.cuerpo !== "string" || !r.cuerpo.includes(MARCA_DE_VERSION)) return r;
   const instalada = ctx?.raiz && ctx.via !== "hogar" ? actoNovedades.instalada({ raiz: ctx.raiz, adelanto: ctx.adelanto }) : null;
-  // La oferta se lee del archivo que dejó la ventana: sin red, y `leerOferta` la descarta si ya no corresponde al registro.
-  return { ...r, cuerpo: conVersionEnCabeza(r.cuerpo, instalada, instalada ? leerOferta(ctx.raiz) : null) };
+  // La oferta se lee del archivo que dejó la ventana: sin red, y `oferta` la descarta si ya no corresponde al registro.
+  return { ...r, cuerpo: conVersionEnCabeza(r.cuerpo, instalada, instalada ? actoNovedades.oferta({ raiz: ctx.raiz }) : null) };
 }
 
 function manejarConCandado(peticion) {

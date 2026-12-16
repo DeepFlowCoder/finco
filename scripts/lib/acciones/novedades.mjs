@@ -43,4 +43,9 @@ function instalada({ raiz = RAIZ_CODIGO, adelanto = null } = {}) {
   return instaladaDe(join(raiz, "data"), adelanto);
 }
 
-export const novedades = Object.freeze({ ver, instalada });
+/** La oferta guardada, leída sin red: `leerOferta` la descarta si ya no corresponde al registro. */
+function oferta({ raiz = RAIZ_CODIGO } = {}) {
+  return leerOferta(raiz);
+}
+
+export const novedades = Object.freeze({ ver, instalada, oferta });
