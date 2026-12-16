@@ -109,7 +109,7 @@ apertura del libro por `leerModeloPagos({extra})`). El nivel se ELIGE con `?nive
 y NO se escribe. Sin montos se dibuja `proyectarSinMontos`, sin gráficas ni barra. **⚠ `sumarMeses`
 no acepta negativos: usá `moverMes`.** A 360 px se mide con `sh tests/herramientas/medir-tablero-hogar.sh`
 (desborde, cifras ≥ 16 px, tocables ≥ 44 px; el `eval` del puente: bajo `emulate` no guarda capturas;
-el medidor necesita una página ya seleccionada en su sesión de navegador). La disposición es el diseño aprobado («Por decidir» —hasta 3 tarjetas, y nada si no hay nada abierto— · Hoy · Nivel de ajuste · Este mes · A futuro; el selector de nivel ya no vive en la cabeza, recibo 0449): **un ESTADO VACÍO
+el medidor necesita una página ya seleccionada en su sesión de navegador). La disposición es el diseño aprobado («Por decidir» (up to 3 cards, nothing when nothing is open) · Hoy · Nivel de ajuste · Este mes · A futuro; el selector de nivel ya no vive en la cabeza, recibo 0449): **un ESTADO VACÍO
 (lo que el modelo aún no tiene: una primera meta) va en borde `linea` y lo DECLARA el modelo
 (`metas`); un HUECO sigue en borde `ojo`.** El presupuesto por categoría (`categorias`, versión 3)
 es el desglose de P1: su juez ES el objeto `mes.tope`, sin pastilla por categoría, y se queda en la
@@ -117,7 +117,7 @@ Mac; al teléfono van sólo los AVISOS de las categorías con límite propio cer
 (`seccionLimitesCompacta`, FC-Entry 058 retira D2=a; recibo 0442), con las clases de la lista de metas
 para que sin límites la página no cambie ni un byte, y con el glifo, la palabra y el orden de
 `avisos-de-limite.mjs`, los mismos de la Mac (recibo 0444). **Pulido visible (recibo 0449).** En el teléfono lo secundario llega PLEGADO con `plegableTel` / `bloquePlegable`
-(`<details>`, sin JS; a lo ancho `::details-content` los abre solos): la primera pantalla trae «Por decidir» (si hay algo abierto), lo libre del día, el
+(`<details>`, sin JS; a lo ancho `::details-content` los abre solos): the first screen brings «Por decidir» (when something is open), lo libre del día, el
 próximo pago y a lo sumo un aviso, y `medir-app-local.sh` falla si el tablero pasa de 2532 px a 360. **Each SVG chart has two drawings**
 (`g-ancho` and `g-angosto`, produced by `conVersionAngosta` in `graficas.mjs`). Include `CSS_GRAFICAS`:
 it chooses by container width to keep labels at least 13 px even inside a desktop column. Tests counting

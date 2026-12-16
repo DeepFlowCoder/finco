@@ -307,6 +307,8 @@ test("window-only cards carry the marker that keeps them hidden outside the wind
   const html = bloqueDeDecidir(todas);
   const marcadas = tarjetas(html).filter((t) => t.includes("data-solo-ventana")).map(titulo);
   assert.deepEqual(marcadas, ["Trae tus datos"]);
+  const conVersion = componerTarjetas({ hoy: HOY, enMac: true, version: "v2.0" });
+  assert.deepEqual(tarjetas(bloqueDeDecidir(conVersion)).filter((t) => t.includes("data-solo-ventana")).map(titulo), ["Hay una versión nueva: v2.0"], "the version card is window-only too");
 });
 
 test("the simulated and the refused card speak in words: category names and dates, no internal ids", async () => {
