@@ -29,7 +29,7 @@ try {
   else decir(await importarDatos({ origen: ruta, raiz, sello: extra[0] }));
 } catch (e) {
   // A code of our own brings its sentence; anything else (system errors) stays inside: it could name paths.
-  const propio = /^(datos|zip|carpeta)-[a-z-]+$/.test(e.codigo ?? "");
+  const propio = /^(datos|zip|carpeta|hogar)-[a-z-]+$/.test(e.codigo ?? "");
   decir({ ok: false, codigo: propio ? e.codigo : "datos-fallo", texto: propio ? e.message : "No se pudo completar. No se cambió nada." });
   process.exitCode = 1;
 }

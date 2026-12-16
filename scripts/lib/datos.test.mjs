@@ -678,6 +678,20 @@ test("the program end to end on a synthetic home: inspect, then import only with
   assert.equal(readFileSync(rutaHogar("data/presupuesto.json", arbol), "utf8"), '{"sintetico":true}');
 });
 
+test("the program tells the person why the household cannot be used, in the household's own words", async () => {
+  const arbol = carpeta("arbol-hogar-roto");
+  const aqui = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+  cpSync(join(aqui, "scripts"), join(arbol, "scripts"), { recursive: true });
+  cpSync(join(aqui, "db"), join(arbol, "db"), { recursive: true });
+  poner(join(arbol, "hogar-actual"), "no-es-un-id\n");
+  const shim = carpeta("shim-hogar");
+  poner(join(shim, "lsof"), '#!/bin/sh\nexit 1\n', 0o755);
+  const r = spawnSync(process.execPath, [join(arbol, "scripts/datos.mjs"), "importar", carpeta("origen-vacio"), "0".repeat(64)], { encoding: "utf8", env: { ...process.env, PATH: `${shim}:${process.env.PATH}` }, cwd: arbol });
+  const dicho = JSON.parse(r.stdout.trim().split("\n").at(-1));
+  assert.deepEqual([dicho.ok, dicho.codigo], [false, "hogar-puntero-invalido"]);
+  assert.match(dicho.texto, /puntero del hogar/);
+});
+
 // ── recovery, bounds and the real program ───────────────────────────────────────────────────────────
 
 // «Import and keep what was there» also holds for a home with only settings or reports.
