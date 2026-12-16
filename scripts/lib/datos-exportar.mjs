@@ -211,7 +211,12 @@ function publicarEnCarpeta({ zip, carpeta, id, nombre, sincroniza, sincronizada,
           nuestro = fstatSync(a);
           const trozo = Buffer.alloc(1 << 20);
           for (let pos = 0, n; (n = readSync(de, trozo, 0, trozo.length, pos)) > 0; pos += n) {
-            for (let w = 0; w < n;) w += writeSync(a, trozo, w, n - w);
+            for (let w = 0; w < n;) {
+              w += writeSync(a, trozo, w, n - w);
+              // macOS's FAT driver numbers an empty file with one placeholder and a written one by its first cluster:
+              // retaken after each write, the identity cleanup and the reread trust is the file as it now stands.
+              nuestro = fstatSync(a);
+            }
           }
           fsyncSync(a);
         } finally { closeSync(a); }
