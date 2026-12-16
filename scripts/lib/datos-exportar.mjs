@@ -5,7 +5,7 @@
 // BACK in a private temporary folder of this process, compared with the household it came from, and only then published
 // into the folder the person approved (`publicarEnCarpeta`): the clear .zip never exists anywhere else.
 import { createHash, randomUUID } from "node:crypto";
-import { closeSync, constants, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeSync } from "node:fs";
+import { closeSync, constants, fstatSync, fsyncSync, ftruncateSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { inventario, tomarHogar } from "./carpeta-de-uso.mjs";
@@ -203,27 +203,32 @@ function publicarEnCarpeta({ zip, carpeta, id, nombre, sincroniza, sincronizada,
       renameSync(zip, temporal);
     } catch (e) {
       if (e.code !== "EXDEV") throw e;
-      // Another volume: a new file of the folder, written, synced and then compared with the reread .zip byte for byte.
+      // Another volume: a new file of the folder, written, synced, closed, then reopened and compared with the reread .zip
+      // byte for byte. macOS's FAT drivers give an empty file one placeholder inode, and FSKit's gives it as well to a
+      // descriptor open for writing, however much it wrote; only a lookup after close names the file's own number.
       const de = openSync(zip, constants.O_RDONLY);
       try {
         const a = openSync(temporal, "wx", 0o600);
+        // The empty file's identity: what a lookup reports for it while it stays empty, on every file system.
+        nuestro = fstatSync(a);
         try {
-          nuestro = fstatSync(a);
           const trozo = Buffer.alloc(1 << 20);
           for (let pos = 0, n; (n = readSync(de, trozo, 0, trozo.length, pos)) > 0; pos += n) {
-            for (let w = 0; w < n;) {
-              w += writeSync(a, trozo, w, n - w);
-              // macOS's FAT driver numbers an empty file with one placeholder and a written one by its first cluster:
-              // retaken after each write, the identity cleanup and the reread trust is the file as it now stands.
-              nuestro = fstatSync(a);
-            }
+            for (let w = 0; w < n;) w += writeSync(a, trozo, w, n - w);
           }
           fsyncSync(a);
+        } catch (fallo) {
+          // A write that failed (a full drive) leaves part of the clear .zip: emptied through its own descriptor, the file
+          // is back to the identity it was created with, so the cleanup removes it.
+          try { ftruncateSync(a, 0); } catch { /* the cleanup still tries the name */ }
+          throw fallo;
         } finally { closeSync(a); }
         const copia = openSync(temporal, constants.O_RDONLY | constants.O_NOFOLLOW);
         try {
           const st = fstatSync(copia);
-          if (st.ino !== nuestro.ino || huellaDeDescriptor(copia) !== huellaDeDescriptor(de)) throw falloDatos("datos-zip-distinto", "El .zip no quedó igual a tus datos: no lo uses.");
+          if (!st.isFile() || huellaDeDescriptor(copia) !== huellaDeDescriptor(de)) throw falloDatos("datos-zip-distinto", "El .zip no quedó igual a tus datos: no lo uses.");
+          // A file at that name with exactly the .zip's bytes is this export's copy: from here the cleanup knows it by this lookup.
+          nuestro = st;
         } finally { closeSync(copia); }
       } finally { closeSync(de); }
     }
