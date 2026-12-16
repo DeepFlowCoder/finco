@@ -128,3 +128,14 @@ passed its check. What stays with the installation (phone access, advisor key, r
 copied, so nothing of it can be brought back by an import. The journal names both generations and is written before the new
 one exists: an interrupted import puts the pointer back on the old generation, or, if it had been confirmed, finishes by
 deleting the old one. An install with no pointer keeps the folder-by-folder swap of FC-Entry 091 until it migrates.
+
+## FC-Entry 094 — every import goes through the pointer, and the pointer is the only commit point
+
+**Amends:** FC-Entry 091 and FC-Entry 093. The folder-by-folder swap and the journal that listed which folders existed are
+gone: an install that still keeps its three folders is migrated to one unit before the import (renames only), and every
+import then builds a new generation and replaces the pointer with one rename. The pointer alone says whether the import
+happened. A failure before it removes the new generation and leaves no restore point; after it the old generation and the
+journal are cleaned by whatever runs next, never by putting the old household back over what was written since. The
+as-received restore point is made apart and joins the live ones only after the commit. What `esRetenido` names stays with the
+installation, so proposals, the CFO meeting and the offer record no longer travel (they are signed with the local key).
+`wal-verificado` (file identity held from check to write) is not part of this entry.

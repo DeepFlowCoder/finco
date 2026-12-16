@@ -2,6 +2,7 @@
 // or ONE moment. Shared by the export (datos-exportar.mjs) and the importer (datos-importar.mjs) so that
 // both sides agree on what travels. This lib never prints a file name or a value: the names in a
 // household are private (carpeta-de-uso.mjs `inventario`).
+import { esRetenido } from "./hogar-retenido.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readdirSync, realpathSync } from "node:fs";
@@ -22,18 +23,16 @@ export const CARPETA_DE_ANTES = "antes-de-importar";
 
 export const falloDatos = (codigo, texto) => Object.assign(new Error(texto), { codigo });
 
-// Phone access (data/hogar, plus the legacy data/tablero), the advisor key, restore points and the
-// installed-version record belong to this installation: a pairing or a key copied to another Mac would be a
-// credential copied. The local history (advisor log, write-invocation log) never travels either, but it is not
-// deleted when data arrives: `seQuedaAqui` says what an import carries over from the home it replaces. Lock files,
-// other logs and temporaries are noise, and the ledger's sidecars would contradict the ledger copy that travels
+// What `esRetenido` names (phone access, the advisor's key, proposals and log, restore points, the version records and the
+// write-invocation log) belongs to this installation and stays where it is: a pairing or a key copied to another Mac would
+// be a credential copied, and what is signed with the local key is of no use elsewhere. Lock files, other logs and
+// temporaries are noise, and the ledger's sidecars would contradict the ledger copy that travels
 // (the export writes the ledger with sqlite's own `backup`, journal mode DELETE).
 // `.version-<uuid>` and `.oferta-<uuid>` are what instalar-version.mjs and version-ofertas.mjs leave next to the data they write.
 const SEGMENTO_TEMPORAL = /^\.(finco-|parcial-|sqlite-escritura-probe|version-|oferta-)/;
 // `.tmp-<pid>` is what the private-file writer leaves (acciones/json-privado.mjs); `.tmp` alone is older writers.
 const ARCHIVO_DE_RUIDO = /(\.(lock|candado|log|tmp)|\.tmp-\d+|\.sqlite-(journal|wal|shm))$|^\.ds_store$/;
 const HISTORIA = /^data\/(?:.*\/)?(?:bitacora[^/]*\.jsonl|invocaciones-escritura[^/]*\.log)$/;
-const DE_ESTA_INSTALACION = ["data/hogar", "data/tablero", "data/asesor/clave", "data/restauracion"];
 
 /**
  * The identity a path has on the Mac's volume: Unicode-normalised (NFC) and case-folded, per segment. Two names that
@@ -42,22 +41,13 @@ const DE_ESTA_INSTALACION = ["data/hogar", "data/tablero", "data/asesor/clave", 
  */
 export const canonica = (ruta) => ruta.normalize("NFC").toLowerCase().split("/").filter((p) => p && p !== ".").join("/");
 
-const bajo = (r, base) => r === base || r.startsWith(`${base}/`);
-
 /** Does this household path (`data/…`, with `/`) stay on its own Mac? Pure; the same on export and import. */
 export function excluida(ruta) {
   const r = canonica(ruta);
-  if (DE_ESTA_INSTALACION.some((e) => bajo(r, e)) || r === "data/version-instalada.json" || r === REGISTRO_DE_IMPORTACION || HISTORIA.test(r)) return true;
+  if (esRetenido(r) || r === REGISTRO_DE_IMPORTACION || HISTORIA.test(r)) return true;
   const partes = r.split("/");
   if (partes.some((p) => SEGMENTO_TEMPORAL.test(p))) return true;
   return ARCHIVO_DE_RUIDO.test(partes.at(-1) ?? "");
-}
-
-/** What an import carries over from the home it replaces: this installation's own state and local history, never noise. */
-export function seQuedaAqui(ruta) {
-  const r = canonica(ruta);
-  if (r === REGISTRO_DE_IMPORTACION) return false;
-  return DE_ESTA_INSTALACION.some((e) => bajo(r, e)) || r === "data/version-instalada.json" || HISTORIA.test(r);
 }
 
 /** Is this path the ledger? By volume identity, not by string. */

@@ -4,12 +4,11 @@
 //     system temporary folder, for the ledger checks). It refuses with a code and a plain reason, and hands back a
 //     `sello`: a digest of exactly what it judged (every file's bytes and sha256, and whether data already exists).
 //   · `importarDatos` opens the source ONCE, judges it again, and goes on only if its sello is the one the person
-//     confirmed. It then saves a zip of what is there now (when there is something), builds the new household
-//     next to the old one on the same volume, compares every file with the source, swaps the folders and puts the
-//     old ones back, from a journal, if the swap fails or the process dies half way.
-// It takes only data/, config/ and output/, minus `excluida` (phone access, the advisor key, restore points, the
-// installed-version record, the local history, locks, temporaries): those stay with THIS installation, and what
-// `seQuedaAqui` names is carried over from the household being replaced.
+//     confirmed. It then saves a zip of what is there now (when there is something), builds the new household as a new
+//     generation next to the old one, compares every file with the source and changes the pointer with one rename: the pointer
+//     is the commit point, so a process that dies is finished or taken back from a journal by looking at it.
+// It takes only data/, config/ and output/, minus `excluida` (what stays with THIS installation: phone access, the advisor key
+// and log, restore points, the version records, locks, temporaries); that state is never copied, so it cannot go back in time.
 import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, statfsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,11 +19,11 @@ import { MAXIMO_ARCHIVO, MAXIMO_TOTAL, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG, abrirZ
 import {
   CARPETAS_DEL_HOGAR, CARPETA_DE_ANTES, FORMATO, LIBRO, MANIFIESTO, REGISTRO_DE_IMPORTACION, abrirCopiaDeLibro, canonica, carpetaSincronizada, conteosDelLibro, esLibro,
   exigirCarpetasReales, excluida, falloDatos, huellaDeArchivo, huellaDelLibro, leerRegular, libroSano, listarHogar, migracionesDelCodigo,
-  migracionesDelLibro, seQuedaAqui, versionDeFinco,
+  migracionesDelLibro, versionDeFinco,
 } from "./datos-hogar.mjs";
 import { sesionesDeHogar } from "./hogar-disco.mjs";
 import { llavesDeHogar } from "./atajo-disco.mjs";
-import { cambiarPuntero, dirDeGeneracion, leerPuntero, raizHogar, DIR_GENERACIONES } from "./hogar-unidad.mjs";
+import { cambiarPuntero, dirDeGeneracion, leerPuntero, migrarHogar, raizHogar, DIR_GENERACIONES } from "./hogar-unidad.mjs";
 import { exigirAppCerrada } from "./instalar-version.mjs";
 import { migrate } from "./ledger.mjs";
 import { MIGRACIONES_DEL_CODIGO } from "./guardia-esquema.mjs";
@@ -291,19 +290,6 @@ export function inspeccionarOrigen({ origen, raiz }) {
 
 // ── armar, cotejar y cambiar ───────────────────────────────────────────────────────────────────────
 
-/** Every file of the household being replaced that this installation keeps (its own state and local history). */
-function archivosQueSeQuedan(raiz) {
-  const lista = [];
-  for (const n of CARPETAS_DEL_HOGAR) {
-    if (!existsSync(join(raiz, n))) continue;
-    for (const e of readdirSync(join(raiz, n), { recursive: true, withFileTypes: true })) {
-      const p = join(e.parentPath, e.name);
-      if (e.isFile() && !lstatSync(p).isSymbolicLink() && seQuedaAqui(p.slice(raiz.length + 1).split(sep).join("/"))) lista.push(p.slice(raiz.length + 1));
-    }
-  }
-  return lista;
-}
-
 function extraer(fuente, hogar) {
   for (const [ruta, f] of fuente.archivos) {
     if (ruta === "perfiles.json") continue;
@@ -326,11 +312,8 @@ function loQueFalta(fuente, raiz) {
   return falta;
 }
 
-/**
- * Puts back every folder that the swap moved out, newest first. Idempotent: it looks at what is where, so it also
- * finishes the work of a process that died half way. Throws if it cannot, and then leaves `anterior` where it is.
- */
 const MARCA_PROPIA = "propietario-finco.json";
+const ES_ID = (x) => typeof x === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 
 /** The journal is written whole (temp + rename), so a present one that does not parse is not ours: nothing is moved or deleted on its word. */
 function leerDiario(prep) {
@@ -338,52 +321,45 @@ function leerDiario(prep) {
   if (!existsSync(ruta)) return null;
   let d;
   try { d = JSON.parse(readFileSync(ruta, "utf8")); } catch { d = null; }
-  const id = (x) => typeof x === "string" && /^[0-9a-f-]{36}$/.test(x);
-  const bien = d?.unidad === true ? id(d.anterior) && id(d.nueva) : Array.isArray(d?.existian) && d.existian.every((n) => CARPETAS_DEL_HOGAR.includes(n));
-  if (!bien) throw falloDatos("datos-diario-invalido", "El diario de una importación anterior no se puede leer.");
+  if (!ES_ID(d?.nueva) || !(d.anterior === null || ES_ID(d.anterior))) throw falloDatos("datos-diario-invalido", "El diario de una importación anterior no se puede leer.");
   return d;
 }
 
 /**
- * Undoes, or finishes, a swap of generations. The pointer is the only thing the swap changes in place, so it is either
- * on the old generation (the new one is garbage) or on the new one: confirmed (the old one is garbage) or not (it goes back).
+ * Moves the as-received restore point, made in the import's own folder, into the installation's live restore points. It runs
+ * only after the pointer changed: a failed import leaves no point of a ledger that was never installed and prunes none.
  */
-function devolverUnidad(raiz, d, renombrar = renameSync) {
+function publicarPunto(raiz, prep) {
+  const origen = join(prep, "punto", "data", "restauracion");
+  if (!existsSync(origen)) return;
+  const destino = join(raiz, "data", "restauracion");
+  mkdirSync(destino, { recursive: true, mode: 0o700 });
+  for (const id of readdirSync(origen)) {
+    renameSync(join(origen, id), join(destino, id));
+    verificarPunto({ raizDatos: join(raizHogar(raiz), "data"), id });
+  }
+}
+
+/**
+ * Finishes an import that stopped. The pointer is the only commit point: on the new generation the import happened (the old
+ * one goes and the as-received point is kept); on the old one nothing did (the new one goes). Anything else is not ours.
+ */
+function terminar(raiz, prep, d) {
   const actual = leerPuntero(raiz);
-  const nueva = dirDeGeneracion(raiz, d.nueva), anterior = dirDeGeneracion(raiz, d.anterior);
   if (actual !== d.nueva && actual !== d.anterior) throw falloDatos("datos-recuperacion-pendiente", "El hogar actual no es ninguno de los dos de la importación: no borro nada.");
-  if (actual === d.nueva && d.confirmada) rmSync(anterior, { recursive: true, force: true });
-  else {
-    if (actual === d.nueva) cambiarPuntero(raiz, d.anterior, renombrar);
-    rmSync(nueva, { recursive: true, force: true });
-  }
+  if (actual === d.nueva) {
+    publicarPunto(raiz, prep);
+    if (d.anterior !== null) rmSync(dirDeGeneracion(raiz, d.anterior), { recursive: true, force: true });
+  } else rmSync(dirDeGeneracion(raiz, d.nueva), { recursive: true, force: true });
 }
 
-function devolver(raiz, prep, renombrar = renameSync) {
-  const hogar = join(prep, "hogar"), viejo = join(prep, "anterior");
-  const d = leerDiario(prep);
-  if (d?.unidad) return devolverUnidad(raiz, d, renombrar);
-  const existian = d?.existian ?? [];
-  for (const n of [...CARPETAS_DEL_HOGAR].reverse()) {
-    if (!existsSync(join(viejo, n))) {
-      // The home had no such folder and the swap installed the new one: it goes back to the staging folder.
-      if (!existian.includes(n) && existsSync(join(raiz, n)) && !existsSync(join(hogar, n))) renombrar(join(raiz, n), join(hogar, n));
-      continue;
-    }
-    if (existsSync(join(raiz, n))) renombrar(join(raiz, n), join(hogar, n));
-    renombrar(join(viejo, n), join(raiz, n));
-  }
-}
-
-/** A swap that a dead process left half done is undone before anything else touches the household. */
+/** An import that a dead process left half done is finished, or taken back, before anything else touches the household. */
 function recuperarPendientes(raiz) {
   for (const e of readdirSync(raiz, { withFileTypes: true })) {
     if (!e.isDirectory() || !e.name.startsWith(".finco-importar-")) continue;
     const prep = join(raiz, e.name);
     if (!existsSync(join(prep, MARCA_PROPIA)) || lstatSync(join(prep, MARCA_PROPIA)).isSymbolicLink()) continue;
-    if (existsSync(join(prep, "diario.json"))) {
-      try { devolver(raiz, prep); } catch { throw falloDatos("datos-recuperacion-pendiente", `Una importación anterior quedó a medias y no pude devolver tus datos. Están a salvo en la carpeta ${e.name} de finco: no borres nada y pide ayuda.`); }
-    }
+    try { const d = leerDiario(prep); if (d) terminar(raiz, prep, d); } catch { throw falloDatos("datos-recuperacion-pendiente", `Una importación anterior quedó a medias y no pude terminarla. Tus datos están a salvo: no borres nada de la carpeta ${e.name} de finco y pide ayuda.`); }
     rmSync(prep, { recursive: true, force: true });
   }
 }
@@ -414,23 +390,24 @@ function nombreDeRespaldo(carpeta, ahora) {
 /**
  * Imports `origen` into `raiz`, if what is judged now is what the person confirmed (`sello`). With data in use, it first
  * saves a new .zip in `antes-de-importar/`. Returns `{archivos, bytes, texto, migrado, antes, falta}`. `ganchos` exists
- * for tests: `alCambiar(step)` runs between the renames and `renombrar` replaces `renameSync` in the swap.
+ * for tests: `alCambiar(step)` runs just before the pointer changes (`antes-del-puntero`) and just after (`puntero`), and `renombrar` replaces `renameSync` for the pointer.
  */
 export async function importarDatos({ origen, raiz, sello, ahora = new Date(), ganchos = {}, comprobarApp = exigirAppCerrada }) {
   raiz = realpathSync(raiz);
   try { comprobarApp(raiz); }
   catch (e) { throw falloDatos("datos-app-abierta", e.codigo === "version-cierra-app-local" ? "finco sigue abierto: ciérralo antes de importar." : "No pude comprobar que finco esté cerrado: no importo."); }
   if (typeof sello !== "string" || !/^[0-9a-f]{64}$/.test(sello)) throw falloDatos("datos-sin-confirmacion", "Falta la confirmación de lo que se va a importar. No se importó nada.");
-  let candado = null, desarmar = () => {}, fuente = null, prep = null, conservar = false;
+  let candado = null, desarmar = () => {}, fuente = null, prep = null, conservar = false, hogar = null, nueva = null;
   const renombrar = ganchos.renombrar ?? renameSync;
   try {
+    // An install that still keeps its household in the three folders becomes one unit first (it renames, never copies, and
+    // takes its own locks), so every import replaces the household with one change of the pointer.
+    migrarHogar(raiz);
     // One exclusion from the first look to the swap: the zip of what exists, the copy and the replacement see one household.
-    try { ({ candado, desarmar } = tomarHogar([raiz], "datos.importar", { restauracion: leerPuntero(raiz) === null })); }
+    try { ({ candado, desarmar } = tomarHogar([raiz], "datos.importar", { restauracion: false })); }
     catch (e) { throw e.codigo === "carpeta-escritura-en-curso" ? falloDatos("datos-escritura-en-curso", "Otro proceso está escribiendo tus datos: espera a que termine y repite.") : e; }
     recuperarPendientes(raiz);
-    const casa = raizHogar(raiz);
-    const unidad = casa !== raiz;
-    exigirCarpetasReales(casa);
+    exigirCarpetasReales(raizHogar(raiz));
     const j = juzgar({ origen, raiz });
     fuente = j.fuente;
     const { resumen, enUso, libro } = j;
@@ -450,23 +427,14 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     chmodSync(prep, 0o700);
     // Recovery touches only a folder that carries this marker: an unknown folder with the same prefix is left alone.
     writeFileSync(join(prep, MARCA_PROPIA), `${JSON.stringify({ pid: process.pid })}\n`, { mode: 0o600 });
-    // A household behind a pointer is replaced as a whole: the new generation is built beside the old one and the pointer
-    // is the only thing that changes. Without a pointer the three folders are swapped one by one, as before.
-    const nueva = unidad ? randomUUID() : null;
-    const hogar = unidad ? dirDeGeneracion(raiz, nueva) : join(prep, "hogar");
-    const viejo = join(prep, "anterior");
-    const diario = unidad ? { unidad: true, anterior: leerPuntero(raiz), nueva, confirmada: false } : null;
-    if (unidad) {
-      // The journal exists before the generation does, so a process that dies while building it leaves a way to take it away.
-      writeFileSync(join(prep, "diario.tmp"), `${JSON.stringify(diario)}\n`, { mode: 0o600 });
-      renameSync(join(prep, "diario.tmp"), join(prep, "diario.json"));
-      mkdirSync(join(raiz, DIR_GENERACIONES), { recursive: true, mode: 0o700 });
-      mkdirSync(hogar, { mode: 0o700 });
-      for (const n of CARPETAS_DEL_HOGAR) mkdirSync(join(hogar, n), { mode: 0o700 });
-    } else {
-      mkdirSync(hogar, { mode: 0o700 });
-      mkdirSync(viejo, { mode: 0o700 });
-    }
+    nueva = randomUUID();
+    hogar = dirDeGeneracion(raiz, nueva);
+    const diario = { anterior: leerPuntero(raiz), nueva };
+    // The journal exists before the generation does, so a process that dies while building it leaves a way to take it away.
+    writeFileSync(join(prep, "diario.tmp"), `${JSON.stringify(diario)}\n`, { mode: 0o600 });
+    renameSync(join(prep, "diario.tmp"), join(prep, "diario.json"));
+    mkdirSync(join(raiz, DIR_GENERACIONES), { recursive: true, mode: 0o700 });
+    mkdirSync(hogar, { mode: 0o700 });
 
     // 1 · stage: every file of the source lands in the new folder and is compared with the digest that was judged.
     if (fuente.tipo === "zip") extraer(fuente, hogar);
@@ -474,6 +442,8 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
       const nombres = CARPETAS_DEL_HOGAR.filter((n) => existsSync(join(fuente.base, n)));
       copiarYCotejar(fuente.base, hogar, nombres, excluida);
     }
+    // A generation holds all three folders, even the ones the source did not bring.
+    for (const n of CARPETAS_DEL_HOGAR) mkdirSync(join(hogar, n), { recursive: true, mode: 0o700 });
     const preparados = listarHogar(hogar, inventario);
     const esperados = [...fuente.archivos.keys()].filter((r) => r !== "perfiles.json");
     if (preparados.size !== esperados.length) throw falloDatos("datos-no-coincide", "La copia no quedó igual al origen: no la uso. No se cambió nada.");
@@ -482,14 +452,7 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
       if (!existsSync(p) || huellaDeArchivo(leerRegular(p)) !== fuente.huellas.get(ruta)) throw falloDatos("datos-no-coincide", "La copia no quedó igual al origen: no la uso. No se cambió nada.");
     }
 
-    // 2 · what stays with this installation, with its local history, moves from the current folder to the new one
-    // (A household behind a pointer has nothing to carry: those files never left the installation's own folder.)
-    for (const r of unidad ? [] : archivosQueSeQuedan(raiz)) {
-      mkdirSync(dirname(join(hogar, r)), { recursive: true, mode: 0o700 });
-      copyFileSync(join(raiz, r), join(hogar, r));
-    }
-
-    // 3 · the ledger: its write-ahead log is consolidated, and the one to install is healthy, complete and up to date
+    // 2 · the ledger: its write-ahead log is consolidated, and the one to install is healthy, complete and up to date
     let migrado = null;
     const ledgerNuevo = join(hogar, LIBRO);
     if (existsSync(ledgerNuevo)) {
@@ -500,9 +463,13 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
       } finally { db.close(); }
       rmSync(`${ledgerNuevo}-wal`, { force: true });
       rmSync(`${ledgerNuevo}-shm`, { force: true });
-      // A point of the ledger as received, whether or not it needs migrating: finco makes a new one on every import.
-      const punto = await crearPunto({ raizDatos: join(hogar, "data"), motivo: "manual", ahora });
-      verificarPunto({ raizDatos: join(hogar, "data"), id: punto.id });
+      // A point of the ledger as received, whether or not it needs migrating: finco makes a new one on every import. It is made in
+      // the import's own folder and joins the installation's restore points only once the pointer has changed.
+      const recibido = join(prep, "punto", "data", "base_datos", "ledger.sqlite");
+      mkdirSync(dirname(recibido), { recursive: true, mode: 0o700 });
+      copyFileSync(ledgerNuevo, recibido);
+      const punto = await crearPunto({ raizDatos: join(prep, "punto", "data"), motivo: "manual", ahora });
+      verificarPunto({ raizDatos: join(prep, "punto", "data"), id: punto.id });
       const d = abrirCopiaDeLibro(ledgerNuevo);
       try {
         const m = migracionesDelLibro(d);
@@ -522,7 +489,7 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
       } finally { d.close(); }
     }
 
-    // 4 · the record of what happened, which the app shows on opening
+    // 3 · the record of what happened, which the app shows on opening
     const falta = loQueFalta(fuente, raiz);
     const registro = {
       formato: 1, importado_en: ahora.toISOString(), origen: fuente.tipo === "zip" ? "zip" : "carpeta", archivos: resumen.archivos, bytes: resumen.bytes,
@@ -531,50 +498,25 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     mkdirSync(dirname(join(hogar, REGISTRO_DE_IMPORTACION)), { recursive: true, mode: 0o700 });
     writeFileSync(join(hogar, REGISTRO_DE_IMPORTACION), `${JSON.stringify(registro, null, 2)}\n`, { mode: 0o600 });
 
-    // 5 · swap: the journal goes first, and what existed is kept until the new is verified in place
-    if (unidad) {
-      try {
-        cambiarPuntero(raiz, nueva, renombrar);
-        ganchos.alCambiar?.("puntero");
-        // Only a ledger the source brought is checked: opening a missing one would create it.
-        if (fuente.archivos.has(LIBRO)) {
-          const instalado = abrirCopiaDeLibro(join(raizHogar(raiz), LIBRO), { readOnly: true });
-          try { if (!libroSano(instalado)) throw falloDatos("datos-libro-invalido", "El libro instalado no pasó la comprobación: dejé tus datos como estaban."); } finally { instalado.close(); }
-        }
-        writeFileSync(join(prep, "diario.tmp"), `${JSON.stringify({ ...diario, confirmada: true })}\n`, { mode: 0o600 });
-        renameSync(join(prep, "diario.tmp"), join(prep, "diario.json"));
-      } catch (e) {
-        try { devolverUnidad(raiz, diario, renombrar); }
-        catch { conservar = true; throw falloDatos("datos-recuperacion-pendiente", `No pude devolver tus datos anteriores. Están a salvo en la carpeta ${prep.slice(raiz.length + 1)} de finco: no borres nada y pide ayuda.`); }
-        throw e.codigo ? e : falloDatos("datos-cambio-fallido", "No pude cambiar el hogar: dejé tus datos como estaban.");
-      }
-      rmSync(dirDeGeneracion(raiz, diario.anterior), { recursive: true, force: true });
-      const sujeto = fuente.tipo === "zip" ? "al .zip" : "a la carpeta";
-      return { ok: true, archivos: resumen.archivos, bytes: resumen.bytes, texto: `${resumen.archivos} archivos, iguales ${sujeto}`, migrado, antes, falta };
-    }
-    writeFileSync(join(prep, "diario.tmp"), `${JSON.stringify({ carpetas: CARPETAS_DEL_HOGAR, existian: CARPETAS_DEL_HOGAR.filter((n) => existsSync(join(raiz, n))) })}\n`, { mode: 0o600 });
-    renameSync(join(prep, "diario.tmp"), join(prep, "diario.json"));
+    // 4 · commit: the pointer is the one change. A failure before it removes the new generation; after it nothing is undone.
     try {
-      for (const n of CARPETAS_DEL_HOGAR) {
-        if (existsSync(join(raiz, n))) renombrar(join(raiz, n), join(viejo, n));
-        ganchos.alCambiar?.(`${n}-fuera`);
-        if (existsSync(join(hogar, n))) renombrar(join(hogar, n), join(raiz, n));
-        ganchos.alCambiar?.(`${n}-dentro`);
-      }
-      // Only a ledger the source brought is checked: opening a missing one would create it.
-      if (fuente.archivos.has(LIBRO)) {
-        const instalado = abrirCopiaDeLibro(join(raiz, LIBRO), { readOnly: true });
-        try { if (!libroSano(instalado)) throw falloDatos("datos-libro-invalido", "El libro instalado no pasó la comprobación: dejé tus datos como estaban."); } finally { instalado.close(); }
-      }
+      ganchos.alCambiar?.("antes-del-puntero");
+      cambiarPuntero(raiz, nueva, renombrar);
     } catch (e) {
-      try { devolver(raiz, prep, renombrar); }
-      catch { conservar = true; throw falloDatos("datos-recuperacion-pendiente", `No pude devolver tus datos anteriores. Están a salvo en la carpeta ${prep.slice(raiz.length + 1)} de finco: no borres nada y pide ayuda.`); }
-      throw e.codigo ? e : falloDatos("datos-cambio-fallido", "No pude cambiar las carpetas: dejé tus datos como estaban.");
+      if (leerPuntero(raiz) !== nueva) throw e.codigo ? e : falloDatos("datos-cambio-fallido", "No pude cambiar el hogar: dejé tus datos como estaban.");
     }
+    ganchos.alCambiar?.("puntero");
+    const diarioHecho = leerDiario(prep);
+    try { publicarPunto(raiz, prep); }
+    catch { falta.push("No pude guardar el punto de restauración del libro tal como llegó."); }
+    try { if (diarioHecho.anterior !== null) rmSync(dirDeGeneracion(raiz, diarioHecho.anterior), { recursive: true, force: true }); }
+    catch { conservar = true; }
     const sujeto = fuente.tipo === "zip" ? "al .zip" : "a la carpeta";
     return { ok: true, archivos: resumen.archivos, bytes: resumen.bytes, texto: `${resumen.archivos} archivos, iguales ${sujeto}`, migrado, antes, falta };
   } finally {
     fuente?.cerrar();
+    // A generation that was built and never became the household goes with the import that built it.
+    try { if (hogar && !conservar && leerPuntero(raiz) !== nueva) rmSync(hogar, { recursive: true, force: true }); } catch { conservar = true; }
     if (prep && !conservar) rmSync(prep, { recursive: true, force: true });
     desarmar();
     candado?.liberar();

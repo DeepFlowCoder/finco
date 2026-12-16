@@ -22,14 +22,14 @@ Before the change there was no way to move a household between Macs: copying `~/
 | --- | --- |
 | phone access (`data/hogar`) no longer excluded | `phone access and the local history stay where they are…`, the exclusion list, the round trip |
 | seal no longer compared | `what was confirmed is what is imported…`, the end-to-end program test |
-| failed swap not undone | `a swap that fails halfway puts every folder back`, `if putting the old folders back fails too…` |
+| pointer change not the only commit point | the `datos-unidad` tests: interruption before and after the pointer rename, and a failed rename that leaves the old household in place |
 | saved zip name not unique | `…two saved zips never collide`, the recovery test |
 | fingerprint list optional | `a zip without finco's fingerprint list is refused…` |
 | export reread ignores extra live files | `the export's own reread catches a new file…` |
 | names not canonicalised | `names are judged as the volume knows them…`, the exclusion list |
 | links followed | `a pipe is refused as the source, and a zip made on macOS that declares a link…` |
 | size bound off | `a zip without finco's fingerprint list is refused, and so is one that is too large…` |
-| lock released before the swap | `…under ONE lock…`, swap and phone-access tests |
+| lock released before the pointer change | `…under ONE lock…`, pointer and phone-access tests |
 
 - Second-round mutations (`mutaciones-2.txt` in the task evidence), each restored: undo that leaves a new folder installed, recovery that deletes lookalike folders, a seal that ignores the preview, an unconditional ledger check, backslash conversion in names, a sync-check failure read as «not synced», a linked backup folder followed, an unbounded central directory, pairing judged from `personas.json`. Each turned exactly the test named for it red.
 - Window: the `datos` scenario of `tests/herramientas/ventana-mac/main.swift` drives the REAL `scripts/datos.mjs` on a synthetic tree made under the system temp folder (`preparar-datos.mjs`, `datos-real.sh`; the preparer only writes inside a tree it marked), run by hand because `falsar-ventana-mac.sh` is not in this repository. It shows a request that is not a click on the main frame asking for nothing, a synced folder asking first, no export when the sync check fails, importing over data needing two yes answers with finco shut down first, and a damaged source shutting nothing down. Stand-ins: `aviso-destino` failing, `lsof` answering «nobody on 8096», and a synthetic HOME.
@@ -40,6 +40,6 @@ Before the change there was no way to move a household between Macs: copying `~/
 
 ## note
 
-Measured on synthetic data only; no real household was read. The swap is journaled with recovery (FC-Entry 091, narrowed by 092); on a household behind a pointer it is one rename of the pointer (FC-Entry 093, `datos-unidad.test.mjs`). The window path that keeps finco closed when an undo fails is compiled and read but not exercised by the harness.
+Measured on synthetic data only; no real household was read. The swap is journaled with recovery (FC-Entry 091, narrowed by 092); on a household behind a pointer it is one rename of the pointer (FC-Entry 093 and 094, `datos-unidad.test.mjs`). The window path that keeps finco closed when an undo fails is compiled and read but not exercised by the harness.
 - v1.4 provenance: `releases/v1.4.md` names commit 0ee1535; its `db/migrations/` (52 files, code only) is identical to the tree of tag v1.4. `datos.test.mjs` pins each of those 52 files by the first 16 hex digits of its sha256, imports a synthetic v1.4 household FOLDER built from exactly them, and compares the known rows and the 52 migration names in both the installed ledger and the restore point; a migration is expected only if newer ones exist. Mutation: removing the restore point from the import fails that test (50 pass, 2 fail), restored. The 30-migration test is named generic and claims no published version. Lanes were not rerun for this test-only change.
 - Restore of a settings-only backup: a finco zip or exported folder WITH its fingerprint list and WITHOUT `data/` (the importer's own safety copy of a home with only config or output) is accepted; its preview says there is no ledger and the second yes still applies when the destination is in use. A source without the list and without `data/` is still refused (`datos-sin-datos`). `datos.test.mjs` restores such a safety copy and compares both folders; mutation: restoring the old `data/`-only check fails that test (restored).
