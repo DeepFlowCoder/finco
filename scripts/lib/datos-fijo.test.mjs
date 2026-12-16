@@ -247,8 +247,12 @@ test("a .zip the person confirmed replacing is replaced, a saved one is never ov
   assert.deepEqual(readdirSync(salida).sort(), ["x.zip", "y.zip"], "no temporary is left beside them");
   sinDescarte();
 
-  const otro = "/dev/shm";
-  if (!existsSync(otro) || statSync(otro).dev === statSync(temporal).dev) return t.skip("no folder on another volume here");
+  // FC_OTRO_VOLUMEN names a folder on another volume, such as an attached FAT32 disk image on a Mac, where a new empty file
+  // has a placeholder inode that changes once it is written. Named, it must be another volume: a skip would hide that.
+  const pedido = process.env.FC_OTRO_VOLUMEN;
+  const otro = pedido || "/dev/shm";
+  if (!pedido && (!existsSync(otro) || statSync(otro).dev === statSync(temporal).dev)) return t.skip("no folder on another volume here");
+  assert.notEqual(statSync(otro).dev, statSync(temporal).dev, `FC_OTRO_VOLUMEN (${otro}) is on the temporary folder's volume`);
   const lejos = mkdtempSync(join(otro, "datos-fijo-"));
   try {
     const soltar = await sostener(raiz);
