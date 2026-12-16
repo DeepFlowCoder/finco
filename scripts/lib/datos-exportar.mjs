@@ -226,9 +226,11 @@ function publicarEnCarpeta({ zip, carpeta, id, nombre, sincroniza, sincronizada,
         const copia = openSync(temporal, constants.O_RDONLY | constants.O_NOFOLLOW);
         try {
           const st = fstatSync(copia);
-          if (!st.isFile() || huellaDeDescriptor(copia) !== huellaDeDescriptor(de)) throw falloDatos("datos-zip-distinto", "El .zip no quedó igual a tus datos: no lo uses.");
-          // A file at that name with exactly the .zip's bytes is this export's copy: from here the cleanup knows it by this lookup.
+          if (!st.isFile()) throw falloDatos("datos-zip-distinto", "El .zip no quedó igual a tus datos: no lo uses.");
+          // The file at this export's own random name, just written: from here the cleanup knows it by this lookup, taken
+          // before its bytes are compared, so a copy that reads back wrong is removed too.
           nuestro = st;
+          if (huellaDeDescriptor(copia) !== huellaDeDescriptor(de)) throw falloDatos("datos-zip-distinto", "El .zip no quedó igual a tus datos: no lo uses.");
         } finally { closeSync(copia); }
       } finally { closeSync(de); }
     }
