@@ -515,6 +515,11 @@ test("an independent SQLite writer holding the household blocks the move, keeps 
   const raiz = mkdtempSync(join(tmpdir(), "hogar-unidad-"));
   const candados = mkdtempSync(join(tmpdir(), "hogar-candados-"));
   const env = entornoSinPrueba(candados);
+  // `migrar` asks `lsof` about port 8096; a stub that finds no listener keeps the refusal attributable to the writer's locks.
+  const sinOyente = mkdtempSync(join(tmpdir(), "hogar-lsof-"));
+  writeFileSync(join(sinOyente, "lsof"), "#!/bin/sh\nexit 1\n");
+  chmodSync(join(sinOyente, "lsof"), 0o755);
+  env.PATH = `${sinOyente}:${process.env.PATH}`;
   let escritor;
   try {
     mkdirSync(join(raiz, "data", "base_datos"), { recursive: true });
@@ -549,7 +554,7 @@ test("an independent SQLite writer holding the household blocks the move, keeps 
     assert.deepEqual(lectura.prepare("SELECT n FROM sintetica").all().map((f) => f.n), [42]);
     assert.equal(lectura.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
     lectura.close();
-  } finally { escritor?.kill(); rmSync(raiz, { recursive: true, force: true }); rmSync(candados, { recursive: true, force: true }); }
+  } finally { escritor?.kill(); rmSync(raiz, { recursive: true, force: true }); rmSync(candados, { recursive: true, force: true }); rmSync(sinOyente, { recursive: true, force: true }); }
 });
 
 // A CLI that writes the ledger or the regression folder takes the household locks first: with another writer holding
