@@ -67,6 +67,7 @@ export const CSS_REGISTRO = `
 .reg-cosas .vacio{display:flex;flex-direction:column;gap:4px}
 .reg-cosas .reg-cab{align-items:baseline}
 .reg-agregar{display:flex;flex-wrap:wrap;gap:8px}
+.reg-enlaces{column-gap:24px}
 .registro button.reg-chico{padding:8px 14px;font-size:14px}
 .reg-cifra{font-family:var(--t-display);font-size:var(--t-2xl);font-weight:600;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .reg-cifra .flecha{color:var(--suave);font-weight:400}
@@ -625,7 +626,7 @@ export function panelDeDatos(e) {
   const ultima = i ? `<p class="reg-glosa" data-importacion>Última importación: ${i.archivos} archivos, iguales ${i.origen === "zip" ? "al .zip" : "a la carpeta"} (${esc(bytesLegibles(i.bytes))}).${i.migrado ? ` Tu libro pasó de la versión ${esc(i.migrado.de)} a la ${esc(i.migrado.a)}; quedó un punto de restauración.` : ""}${i.guardado ? " Lo que tenías se guardó antes en un .zip." : ""}</p>${i.falta.length ? `<div data-lo-que-falta><b>Lo que falta</b><ul>${i.falta.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>` : ""}` : "";
   return `<section class="reg-panel" id="tus-datos" aria-labelledby="reg-datos-t"><div class="reg-cab"><h3 id="reg-datos-t">Tus datos</h3><span class="reg-glosa">salen y entran sin salir de tu Mac</span></div>
 <p>Exporta todo a un .zip que se abre con cualquier programa, o importa una carpeta o un .zip de finco. El .zip va en claro, sin contraseña: guárdalo donde sólo tú lo veas.</p>
-<div class="reg-agregar"><a class="reg-volver" href="finco-ventana:exportar">Exportar mis datos</a><a class="reg-volver" href="finco-ventana:importar">Importar una carpeta o un .zip</a></div>${ultima}</section>`;
+<div class="reg-agregar reg-enlaces"><a class="reg-volver" href="finco-ventana:exportar">Exportar mis datos</a><a class="reg-volver" href="finco-ventana:importar">Importar una carpeta o un .zip</a></div>${ultima}</section>`;
 }
 
 /** El libro recién creado: nada que mostrar todavía, sólo por dónde empezar. Se va con la primera cosa agregada. */
