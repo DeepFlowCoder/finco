@@ -30,7 +30,7 @@ import { diagnosticoDelReporte, veredictoIngesta } from "./lib/veredicto-explica
 import { evaluarRegresion, decidirReVeredicto } from "./lib/re-veredicto.mjs";
 import { openLedger, migrate, mesCongelado, actualizarVeredictoAsercion, exigirEscrituraSegura } from "./lib/ledger.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
-import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { rutaHogar, tomarHogarParaEscribir } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
@@ -110,6 +110,7 @@ const regresion = evaluarRegresion(extractoFresco, bendecido);
 
 // --- Guarda (b): candado ---
 const dbPath = args.db || rutaHogar(join("data", "base_datos", "ledger.sqlite"), raiz);
+tomarHogarParaEscribir([dbPath], "re-veredicto", "re-veredicto");
 const db = openLedger(dbPath);
 // La sonda de volumen va ANTES de migrate: migrate() escribe (aplica los ALTER pendientes), así que
 // probar el volumen DESPUÉS era aplicar el ALTER sin la red que ese guard existe para tender

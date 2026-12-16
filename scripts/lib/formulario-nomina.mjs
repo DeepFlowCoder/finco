@@ -1140,9 +1140,7 @@ export function paginaFormulario(opts = {}) {
   // EL AVISO DEL BORRADOR. Se dice CUÁNDO se guardó, no sólo que se guardó: "lo que escribiste"
   // sin fecha no se distingue de lo de hace una semana, y un sueldo pudo cambiar en medio.
   const avisoBorrador = borrador
-    ? (borrador.tipo === "guardado"
-      ? `<p class="nota">Guardado el <strong>${esc(borrador.sello)}</strong>. Puedes cerrar esta página y seguir después: lo que escribiste te va a estar esperando. <strong>Todavía no se ha enviado nada.</strong></p>`
-      : `<p class="nota">Esto es lo que dejaste escrito el <strong>${esc(borrador.sello)}</strong>. Revísalo, complétalo y envíalo cuando lo tengas.</p>`)
+    ? (borrador.tipo === "no-guardado" ? `<p class="nota"><strong>No se pudo guardar lo que escribiste:</strong> la carpeta de datos está ocupada o cambió de lugar. Lo que tecleaste sigue aquí abajo; espera un momento y vuelve a presionar el botón.</p>` : borrador.tipo === "guardado" ? `<p class="nota">Guardado el <strong>${esc(borrador.sello)}</strong>. Puedes cerrar esta página y seguir después: lo que escribiste te va a estar esperando. <strong>Todavía no se ha enviado nada.</strong></p>` : `<p class="nota">Esto es lo que dejaste escrito el <strong>${esc(borrador.sello)}</strong>. Revísalo, complétalo y envíalo cuando lo tengas.</p>`)
     : "";
 
   return envolver({

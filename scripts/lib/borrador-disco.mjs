@@ -8,7 +8,7 @@ export function escribirBorrador(ruta, texto, { modoDir, modoArchivo }) {
   const dir = dirname(ruta);
   escribirEnHogar([ruta], "onboarding.borrador", () => {
     if (dir && !existsSync(dir)) mkdirSync(dir, { recursive: true, mode: modoDir });
-    try { chmodSync(dir, modoDir); } catch { /* la carpeta puede no ser nuestra: el archivo sí */ }
+    try { chmodSync(dir, modoDir); } catch { /* the folder may not be ours: the file still gets its mode */ }
     writeFileSync(ruta, texto, { mode: modoArchivo });
     chmodSync(ruta, modoArchivo);
   });

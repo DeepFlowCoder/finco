@@ -1166,9 +1166,9 @@ const servidor = createServer((req, res) => {
       // formulario completo. Pasó dos veces el 2026-09-05. Escribir primero también hace que un
       // rechazo de los guards no le cueste nada: el borrador ya tiene lo suyo.
       let b;
-      try { b = guardarBorrador(cuerpo); } catch (e) { // a moved household or a held lock: say it was NOT saved
+      try { b = guardarBorrador(cuerpo); } catch (e) { // a moved household or a held lock: say it was NOT saved, keep what was typed
         console.log(`  ⚠ borrador NO guardado — [${e.codigo ?? "fallo"}]`);
-        return responder(res, 409, "No se guardó lo tecleado: el hogar cambió de carpeta o está ocupado. Reabre el formulario y repite.");
+        return responder(res, 409, paginaFormulario({ etiqueta, cuentas: etiquetasDeCuentas(), limite: horaDeReloj(cuando), recordatorio: RECORDATORIO, ...bloques, valores: borradorDeCuerpo(cuerpo, bloques).valores, borrador: { tipo: "no-guardado" } }));
       }
       // El borrador es la memoria viva de esta página: si el receptor sigue vivo, lo que ella
       // acaba de escribir tiene que volver aunque recargue. Un envío vacío no lo pisa, por la

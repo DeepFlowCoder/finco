@@ -54,7 +54,7 @@ import { hashLibsHorneadas, LIBS_HORNEADAS } from "./lib/frescura-html.mjs";
 import { parseAmountToCentavos } from "./lib/ingesta.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
-import { escribirEnHogar, rutaHogar } from "./lib/hogar-unidad.mjs";
+import { escribirEnHogarOSalir, rutaHogar } from "./lib/hogar-unidad.mjs";
 
 // LISTA BLANCA de banderas. Antes cualquier `--loquesea` se guardaba sin usarse y el CLI
 // seguía como si nada: una bandera mal tecleada salía con exit 0 y un resultado que NO era el
@@ -234,7 +234,7 @@ if (args.html) {
   for (const ruta of LIBS_HORNEADAS) contenidos[ruta] = readFileSync(join(HERE, ruta), "utf8");
   const hash = hashLibsHorneadas(contenidos);
   const meta = rutaHogar("output/escenarios-prestamo.meta.json");
-  escribirEnHogar([salida, meta], "escenarios-prestamo.informe", () => {
+  escribirEnHogarOSalir([salida, meta], "escenarios-prestamo.informe", "escenarios-prestamo", () => {
     mkdirSync(dirname(salida), { recursive: true });
     writeFileSync(salida, html);
     writeFileSync(meta, JSON.stringify({ hash, generadoEn: hoy }, null, 2) + "\n");

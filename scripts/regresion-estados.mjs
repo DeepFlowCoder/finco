@@ -32,7 +32,7 @@ import {
   rutaEsperado, validarBendicion, entradaBendicion, exitDeCorrida,
 } from "./lib/regresion-estados.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
-import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { rutaHogar, tomarHogarParaEscribir } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RAIZ_DEFAULT = join(HERE, "..");
@@ -115,6 +115,7 @@ if (args.rebendecir) {
   const ex = extraerArchivo(args.file, args.perfil); // --perfil override SÓLO acá (--file puntual)
   if (ex.estado === "extractor-ausente") { console.error("regresion-estados: ABORTA — [pdftotext-ausente] brew install poppler"); process.exit(3); }
   if (ex.estado !== "extraible") { console.error(`regresion-estados: RECHAZADO — [${ex.estado}${ex.motivo ? `:${ex.motivo}` : ""}] no hay extract fresco que bendecir. Cero cambios.`); process.exit(1); }
+  tomarHogarParaEscribir([baseRegresion], "regresion-estados.rebendecir", "regresion-estados");
   const ruta = rutaEsperado(baseRegresion, ex.institucion, ex.periodo);
   const shaViejo = existsSync(ruta) ? (JSON.parse(readFileSync(ruta, "utf8")).origen_sha256 ?? null) : null;
   mkdirSync(dirname(ruta), { recursive: true });
@@ -137,6 +138,7 @@ const ingeribles = extraidos.filter((e) => e.estado === "extraible" || e.estado 
 
 // ─── modo BENDECIR: escribe SOLO donde no hay esperado ─────────────────────────────────────
 if (args.bendecir) {
+  tomarHogarParaEscribir([baseRegresion], "regresion-estados.bendecir", "regresion-estados");
   let bendecidos = 0, yaTenian = 0, noExtraibles = 0;
   for (const e of ingeribles) {
     const ruta = rutaEsperado(baseRegresion, e.institucion, e.periodo);

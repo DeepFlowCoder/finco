@@ -321,11 +321,18 @@ export function tomarHogarParaEscribir(rutas, acto, nombre) {
     const candado = tomarCandados(rutas, { quien: "titular", dispositivo: "mac", via: "terminal", acto, entidad: "modelo" });
     liberarAlSalir(candado);
     return candado;
-  } catch (e) {
-    if (!["hogar-migrado", "escritura-en-curso"].includes(e.codigo)) throw e;
-    console.error(`${nombre}: RECHAZADO — [${e.codigo}] el hogar cambió de carpeta o otro proceso está escribiendo. Cero cambios; repite.`);
-    process.exit(1);
-  }
+  } catch (e) { salirSiRechazado(e, nombre); }
+}
+
+/** `escribirEnHogar` for a one-shot CLI: a refusal ends the run with the reason named, not with a stack trace. */
+export function escribirEnHogarOSalir(rutas, acto, nombre, escribir) {
+  try { return escribirEnHogar(rutas, acto, escribir); } catch (e) { salirSiRechazado(e, nombre); }
+}
+
+function salirSiRechazado(e, nombre) {
+  if (!["hogar-migrado", "escritura-en-curso"].includes(e.codigo)) throw e;
+  console.error(`${nombre}: RECHAZADO — [${e.codigo}] el hogar cambió de carpeta o otro proceso está escribiendo. Cero cambios; repite.`);
+  process.exit(1);
 }
 
 /** Finishes an interrupted migration, if there is one. The launchers call it before anything creates a folder. */

@@ -88,9 +88,9 @@ import { rutaHogar } from "./lib/hogar-unidad.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
 const dbDefault = () => rutaHogar("data/base_datos/ledger.sqlite");
-const STORE_SES = rutaHogar("data/onboarding/sesiones.jsonl");
-const STORE_PRES = rutaHogar("data/presupuesto.json");
-const EMISORES_DEFAULT = rutaHogar("data/estados_cuenta/emisores.json");
+const STORE_SES = () => rutaHogar("data/onboarding/sesiones.jsonl");
+const STORE_PRES = () => rutaHogar("data/presupuesto.json");
+const EMISORES_DEFAULT = () => rutaHogar("data/estados_cuenta/emisores.json");
 
 // Banderas SIN valor. Sin esta lista, `--saldo-a-favor` se comería el siguiente token
 // como si fuera su valor y el argumento de atrás desaparecía en silencio.
@@ -454,7 +454,7 @@ function setEntidad(entidad, banderas, a) {
   const nuevasDe = migrados.length ? (db) => nuevasDeSet(db, { entidad, etiqueta, respuestas, migrados, fuente: a.fuente ?? null,
     fecha: fechaDeMarca, nota: a.nota ?? null, autor: `${autor.quien}:${autor.dispositivo}`, capturado }) : null;
 
-  const store = a.store || STORE_SES;
+  const store = a.store || STORE_SES();
   const r = reproyectar(store, a.db || dbDefault(), armarSesion(respuestas, a.participante), { nuevasDe });
 
   // LA VERIFICACIÓN VA ATADA AL VALOR, NO AL CAMPO.
@@ -651,16 +651,16 @@ const COMANDOS_DE_ESCRITURA = new Set([
   "resolver-dato", "solicitar-dato",
 ]);
 function recursosDeEscritura() {
-  if (cmd === "presupuesto-set") return [a.store || STORE_PRES];
-  if (cmd === "slot-set" && !a.db) return [a.store || STORE_SES];
+  if (cmd === "presupuesto-set") return [a.store || STORE_PRES()];
+  if (cmd === "slot-set" && !a.db) return [a.store || STORE_SES()];
   const recursos = [a.db || dbDefault()];
-  if (!["set-declaracion", "retirar", "reactivar", "marcar-pago", "retirar-pago", "solicitar-dato"].includes(cmd)) recursos.push(a.store || STORE_SES);
+  if (!["set-declaracion", "retirar", "reactivar", "marcar-pago", "retirar-pago", "solicitar-dato"].includes(cmd)) recursos.push(a.store || STORE_SES());
   return recursos;
 }
 if (COMANDOS_DE_ESCRITURA.has(cmd)) registrarInvocacionEscritura(`onboarding-mantenimiento ${cmd}`, { entidad: a.entidad, recursos: recursosDeEscritura() });
 
 if (cmd === "vincular-emisores") {
-  const rutaMapa = a.emisores || EMISORES_DEFAULT;
+  const rutaMapa = a.emisores || EMISORES_DEFAULT();
   if (!existsSync(rutaMapa)) {
     console.error(`onboarding-mantenimiento: RECHAZADO — [mapa-ausente] no existe ${rutaMapa} (cero cambios)`);
     process.exit(1);
@@ -704,7 +704,7 @@ if (cmd === "vincular-emisores") {
   exigirDbStoreParejos(a, { quien: "onboarding-mantenimiento" });
 
   const respuestas = Object.fromEntries(plan.propuestas.map((p) => [`tarjeta[${p.etiqueta}].institucion`, p.institucion]));
-  const store = a.store || STORE_SES;
+  const store = a.store || STORE_SES();
   const r = reproyectar(store, dbPath, armarSesion(respuestas, a.participante));
   const despues = new Map(leerTarjetas(r.db).map((t) => [t.etiqueta, t.institucion]));
   const fallidas = plan.propuestas.filter((p) => despues.get(p.etiqueta) !== p.institucion);
@@ -880,7 +880,7 @@ if (cmd === "quitar-tarjeta") {
     exigirDbStoreParejos(a, { quien: "onboarding-mantenimiento" });
   }
   const dbPath = a.db || dbDefault();
-  const store = a.store || STORE_SES;
+  const store = a.store || STORE_SES();
   for (const [ruta, motivo] of [[store, "store-ausente"], [dbPath, "modelo-ausente"]]) {
     if (!existsSync(ruta)) {
       console.error(`onboarding-mantenimiento: RECHAZADO — [${motivo}] no existe ${ruta} (nada se escribió)`);
@@ -1095,7 +1095,7 @@ if (cmd === "presupuesto-set") {
   const p = { categoria: a.categoria, monto_centavos: montoACentavos(a.monto) };
   const v = validarPresupuesto(p);
   if (!v.ok) fail(v.errores);
-  const store = a.store || STORE_PRES;
+  const store = a.store || STORE_PRES();
   const actual = existsSync(store) ? JSON.parse(readFileSync(store, "utf8")) : {};
   actual[p.categoria] = p.monto_centavos;
   ensureDir(store);
@@ -1126,7 +1126,7 @@ if (cmd === "resolver-dato") {
     if (String(elegida.id) !== String(a.observacion)) fail(["resolucion-caducada"]);
     return { resoluciones: [{ entidad, clave: r.clave, campo: a.campo, acto: a.acto, observacion_id: elegida.id, autor: `${autor.quien}:${autor.dispositivo}`, resuelto_en: ahora }] };
   };
-  const r = reproyectar(a.store || STORE_SES, dbPath, null, { nuevasDe });
+  const r = reproyectar(a.store || STORE_SES(), dbPath, null, { nuevasDe });
   const [d] = estadosDeDatos(r.db, entidad, a.etiqueta, [a.campo]);
   if (ACUSE_JSON) console.log(JSON.stringify({ version: 1, ok: true, accion: cmd, escrito: true, entidad, etiqueta: a.etiqueta, campo: a.campo, acto: a.acto, estado: d.estado }));
   else console.log(`onboarding-mantenimiento: dato ${entidad}/${a.etiqueta}.${a.campo} — ${a.acto} → ${NOMBRES_DE_ESTADO[d.estado]} (re-proyectado; valores gitignored)`);
@@ -1170,7 +1170,7 @@ if (cmd === "slot-set") {
   if (slotMeta?.entidad === "meta" && CAMPOS_META_SOLO_POR_PUERTA.has(slotMeta.campo)) failConArreglo(["campo-solo-por-set-meta"]);
   // D7 = a: ninguna meta se llama como el valor reservado de `depende_de`, tampoco por la puerta lateral.
   if (slotMeta?.entidad === "meta" && esLibreDeDeudas(slotMeta.etiqueta)) failConArreglo(["etiqueta-reservada"]);
-  const store = a.store || STORE_SES;
+  const store = a.store || STORE_SES();
   const sesion = armarSesion({ [a.slot]: a.valor }, a.participante);
   // D3 (a) — slot-set SIN --db sólo anexa al store apuntado (no toca el ledger): eso es seguro
   // y no se juzga. CON --db re-proyecta en los DOS, así que ahí el par viaja junto (recibo 0277).

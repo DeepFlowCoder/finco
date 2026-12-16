@@ -21,7 +21,7 @@ import {
   openLedger, abrirLedgerLectura, migrate, exigirEscrituraSegura, estadosParaTerminaciones, insertTerminaciones,
 } from "./lib/ledger.mjs";
 import { pdfsPorHuella, terminacionesDelPdf } from "./lib/terminaciones-disco.mjs";
-import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { rutaHogar, tomarHogarParaEscribir } from "./lib/hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
@@ -38,6 +38,7 @@ const raiz = args.raiz || rutaHogar("data/estados_cuenta");
 let db;
 try {
   if (args.escribir) {
+    tomarHogarParaEscribir([dbPath], "terminaciones-estados", "terminaciones-estados");
     db = openLedger(dbPath);
     exigirEscrituraSegura(db, "terminaciones-estados");
     migrate(db, MIGRATIONS);

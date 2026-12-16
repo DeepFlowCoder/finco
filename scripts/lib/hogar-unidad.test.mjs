@@ -536,6 +536,7 @@ test("an independent SQLite writer holding the household blocks the move, keeps 
     await new Promise((ok) => escritor.stdout.once("data", ok));
     const bloqueado = spawnSync(process.execPath, [CLI, "migrar"], { cwd: raiz, env, encoding: "utf8" });
     assert.notEqual(bloqueado.status, 0);
+    assert.match(bloqueado.stderr, /hogar-escritura-en-curso/, "refused by the writer's locks, not by a busy port or a missing tool");
     assert.equal(leerPuntero(raiz), null, "nothing moved while the writer held the household");
     const termino = new Promise((ok) => escritor.on("exit", ok));
     escritor.stdin.write("fin\n");
@@ -549,3 +550,44 @@ test("an independent SQLite writer holding the household blocks the move, keeps 
     lectura.close();
   } finally { rmSync(raiz, { recursive: true, force: true }); rmSync(candados, { recursive: true, force: true }); }
 });
+
+// Review finding: these CLIs wrote the ledger or the regression folder without any lock, so a migration could rename
+// the folder in the middle of the write. With another writer holding the household they must now refuse, changing nothing.
+const FIXTURE_TICKET = fileURLToPath(new URL("../../tests/fixtures/tickets/ticket-bien-formado.txt", import.meta.url));
+// [CLI, flags, resource the other writer holds: the ledger, or the regression folder]
+const CLI_ESCRITORES = [
+  ["tickets", (r, libro) => ["--file", FIXTURE_TICKET, "--comercio", "Sintetico", "--fecha", "2026-01-05", "--from", "text", "--db", libro], "libro"],
+  ["terminaciones-estados", (r, libro) => ["--escribir", "--db", libro], "libro"],
+  ["transferencias-detalle", (r, libro) => ["--escribir", "--db", libro], "libro"],
+  ["reconciliar", (r, libro) => ["--db", libro], "libro"],
+  ["regresion-estados", (r) => ["--bendecir", "--raiz", r], "regresion"],
+];
+for (const [nombre, banderas, recurso] of CLI_ESCRITORES) {
+  test(`${nombre} refuses to write while another process holds the household`, async () => {
+    const raiz = mkdtempSync(join(tmpdir(), "hogar-unidad-"));
+    const candados = mkdtempSync(join(tmpdir(), "hogar-candados-"));
+    const env = entornoSinPrueba(candados);
+    try {
+      mkdirSync(join(raiz, "data", "base_datos"), { recursive: true });
+      mkdirSync(join(raiz, "data", "estados_cuenta"), { recursive: true });
+      const libro = join(raiz, "data", "base_datos", "ledger.sqlite");
+      const db = openLedger(libro); migrate(db, MIGRACIONES_DEL_CODIGO); db.close();
+      const antes = readFileSync(libro);
+      const escritor = spawn(process.execPath, ["--input-type=module", "-e", `
+        import { tomarCandados } from ${JSON.stringify(LIB("candado-escritura.mjs"))};
+        tomarCandados([process.argv[1]], { quien: "titular", dispositivo: "mac", via: "terminal", acto: "escritor-sintetico", entidad: "modelo" });
+        console.log("listo");
+        process.stdin.once("data", () => process.exit(0));
+      `, recurso === "libro" ? libro : join(raiz, "data", "regresion")], { env, stdio: ["pipe", "pipe", "inherit"] });
+      await new Promise((ok) => escritor.stdout.once("data", ok));
+      const guion = fileURLToPath(new URL(`../${nombre}.mjs`, import.meta.url));
+      const r = spawnSync(process.execPath, [guion, ...banderas(raiz, libro)], { cwd: raiz, env, encoding: "utf8" });
+      escritor.stdin.write("fin\n");
+      await new Promise((ok) => escritor.on("exit", ok));
+      assert.equal(r.status, 1, r.stdout + r.stderr);
+      assert.match(r.stderr, /RECHAZADO — \[escritura-en-curso\]/, r.stderr);
+      assert.deepEqual(readFileSync(libro), antes, "the ledger is untouched");
+      assert.equal(existsSync(join(raiz, "data", "regresion")), false, "no folder was created");
+    } finally { rmSync(raiz, { recursive: true, force: true }); rmSync(candados, { recursive: true, force: true }); }
+  });
+}

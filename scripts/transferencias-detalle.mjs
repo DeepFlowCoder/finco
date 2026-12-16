@@ -39,7 +39,7 @@ import {
   refuerzoDetalleOcrDeArtefacto,
 } from "./lib/perfil-de-artefacto.mjs";
 import { detallesParaFilas, casarConElLibro, conteoPorCampo, PERFIL_CON_DETALLE } from "./lib/transferencia-detalle.mjs";
-import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { rutaHogar, tomarHogarParaEscribir } from "./lib/hogar-unidad.mjs";
 
 const NOMBRE = "transferencias-detalle";
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -101,6 +101,7 @@ function casarLectura(l, perfil, periodo, libro) {
 let db;
 try {
   if (args.escribir) {
+    tomarHogarParaEscribir([dbPath], "transferencias-detalle", NOMBRE);
     db = openLedger(dbPath);
     exigirEscrituraSegura(db, NOMBRE);
     migrate(db, MIGRATIONS);

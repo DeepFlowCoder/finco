@@ -496,7 +496,7 @@ test("mudar no pisa un puntero que el destino ya tiene, aunque las carpetas a co
   assert.equal(existsSync(join(clon, "hogares")), false);
 });
 
-test("mudar no esconde carpetas heredadas del destino: un config/ que ya hay se niega aunque el origen no lo tenga", (t) => {
+test("mudar does not hide legacy folders of the destination: an existing config/ is refused even if the source has none", (t) => {
   const { uso, clon } = usoEnUnidadConClon(t);
   mkdirSync(join(clon, "config"));
   writeFileSync(join(clon, "config", "mio.json"), "{}\n");
@@ -505,7 +505,7 @@ test("mudar no esconde carpetas heredadas del destino: un config/ que ya hay se 
   assert.equal(readFileSync(join(clon, "config", "mio.json"), "utf8"), "{}\n");
 });
 
-test("mudar y a-la-app niegan un destino cuyo código no entiende el hogar en unidad", (t) => {
+test("mudar and a-la-app refuse a destination whose code does not understand the unit household", (t) => {
   const { uso, clon } = usoEnUnidadConClon(t);
   git(clon, "rm", "-q", "scripts/lib/hogar-unidad.mjs");
   assert.throws(() => mudarDatos(uso, clon), (e) => e.codigo === "carpeta-sin-formato-hogar");
