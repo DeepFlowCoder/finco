@@ -1,4 +1,5 @@
 import { RUTAS, RESPUESTAS_DE_CONFIRMACION } from "../contrato.mjs";
+import { leerImportacion } from "../../acciones/datos.mjs";
 import { registro, glosaDeRegistro, PAPELES_CON_FECHA, puestaDeRegistro, esClaveDePendiente, puertaDePersona } from "../../acciones/registro.mjs";
 import { textoDeAcuse, textoDeAcuseDeDato } from "../pantallas/ficha.mjs";
 import { textoDeAcuseConfirmar } from "../pantallas/confirmar.mjs";
@@ -122,6 +123,8 @@ function verRegistro(_ins, { metodo, consulta, cuerpo, ctx, hoy }) {
     const estado = estadoDeRegistro(v, { tablero: filtroDelPaso(consulta), vuelta: (metodo === "POST" ? vueltaDe(cuerpo) : vueltaDe(consulta, { conPendiente: false })) ?? (propia ? { de: propia, pendiente: null } : null) });
     // Desde el tablero también llegan estados/documentos: una fuente ilegible no prueba su cierre.
     if (metodo === "POST" && estado.puesta.foco) estado.puesta.foco.decidible = estado.puesta.desconocidas.length === 0;
+    // «Tus datos» exists only in the Mac window: it handles its links, and a phone does not understand them.
+    if (ctx.via !== "hogar") estado.datos = { importacion: leerImportacion(ctx.raiz) };
     return estado;
   });
 }

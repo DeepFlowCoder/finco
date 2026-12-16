@@ -49,12 +49,18 @@ function fsyncDir(dir) {
 }
 
 // The temporary is exclusive (`wx`): a link planted at a predictable name is refused, never followed.
-function escribirAtomico(destino, texto) {
+function escribirAtomico(destino, texto, renombrar = renameSync) {
   const tmp = `${destino}.tmp-${randomUUID()}`; // matched by .gitignore: it holds real entry names
   const fd = openSync(tmp, "wx", 0o600);
   try { writeSync(fd, texto); fsyncSync(fd); } finally { closeSync(fd); }
-  renameSync(tmp, destino);
+  renombrar(tmp, destino);
   fsyncDir(dirname(destino));
+}
+
+/** Makes `id` (a generation that already holds the three folders) the household: ONE rename of the pointer, the same one an import undoes. */
+export function cambiarPuntero(raiz, id, renombrar = renameSync) {
+  if (!ID.test(id)) throw falloHogar("hogar-puntero-invalido", "El puntero del hogar no es válido: no se cambió nada.");
+  escribirAtomico(join(raiz, ARCHIVO_PUNTERO), id + "\n", renombrar);
 }
 
 /** The id the pointer names, or null when there is no pointer. A pointer that is not a plain id is refused, never followed. */

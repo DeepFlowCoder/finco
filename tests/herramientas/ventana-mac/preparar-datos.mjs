@@ -1,0 +1,81 @@
+// Builds the synthetic tree the window harness runs the real `datos` program against.
+//   node preparar-datos.mjs arbol                       makes a NEW state folder under the system temp folder, with a copy
+//                                                       of the code and an exported .zip (and a damaged one); prints its path
+//   (the other two only act on the `arbol` of a state folder this script made: it carries a marker file)
+//   node preparar-datos.mjs poblar <arbol>              made-up household data in the tree (a finco «in use»)
+//   node preparar-datos.mjs vaciar <arbol>              the tree without data
+// Everything it writes is invented; nothing of the person's is read.
+import { basename } from "node:path";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+const [orden, destino] = process.argv.slice(2);
+const MARCA = ".finco-arnes-propio";
+
+/** Writes or deletes only inside a tree this script made: named `arbol`, beside the marker, under the system temp folder. */
+function exigirPropio(arbol) {
+  const real = realpathSync(arbol);
+  const estado = dirname(real);
+  if (basename(real) !== "arbol" || !existsSync(join(estado, MARCA)) || !estado.startsWith(`${realpathSync(tmpdir())}/`)) {
+    console.error("preparar-datos: no es un árbol sintético de este arnés"); process.exit(2);
+  }
+  return real;
+}
+
+async function libs(arbol) {
+  const l = (n) => import(pathToFileURL(join(arbol, "scripts/lib", n)).href);
+  return { ...(await l("ledger.mjs")), ...(await l("guardia-esquema.mjs")), exportar: await l("datos-exportar.mjs") };
+}
+
+async function poblar(codigo, hogar = codigo) {
+  const { openLedger, migrate, MIGRACIONES_DEL_CODIGO } = await libs(codigo);
+  const dir = join(hogar, "data");
+  mkdirSync(join(dir, "base_datos"), { recursive: true });
+  if (!existsSync(join(dir, "base_datos/ledger.sqlite"))) {
+    const db = openLedger(join(dir, "base_datos/ledger.sqlite"));
+    migrate(db, MIGRACIONES_DEL_CODIGO);
+    db.exec("CREATE TABLE prueba_sintetica (marca TEXT); INSERT INTO prueba_sintetica VALUES ('fila-0'),('fila-1')");
+    db.close();
+  }
+  writeFileSync(join(dir, "presupuesto.json"), '{"sintetico":true}');
+}
+
+function vaciar(arbol) {
+  for (const n of ["data", "config", "output", "antes-de-importar"]) rmSync(join(arbol, n), { recursive: true, force: true });
+}
+
+if (orden === "poblar") await poblar(exigirPropio(destino));
+else if (orden === "vaciar") vaciar(exigirPropio(destino));
+else if (orden === "arbol") {
+  const estado = mkdtempSync(join(tmpdir(), "finco-arnes-estado-"));
+  writeFileSync(join(estado, MARCA), "");
+  const arbol = join(estado, "arbol");
+  mkdirSync(arbol, { recursive: true });
+  cpSync(join(RAIZ, "scripts"), join(arbol, "scripts"), { recursive: true });
+  cpSync(join(RAIZ, "db"), join(arbol, "db"), { recursive: true });
+  // The origin: a household exported by the real exporter (in the temp folder, where a ledger may be opened).
+  const origen = mkdtempSync(join(tmpdir(), "finco-arnes-"));
+  mkdirSync(join(origen, "config"), { recursive: true });
+  writeFileSync(join(origen, "config/preferencias.json"), '{"sintetico":1}');
+  const { exportar } = await libs(arbol);
+  await poblar(arbol, origen);
+  await exportar.exportarDatos({ raiz: origen, destino: join(estado, "origen.zip") });
+  const zip = readFileSync(join(estado, "origen.zip"));
+  writeFileSync(join(estado, "origen-malo.zip"), zip.subarray(0, zip.length - 40));
+  // The same household as a plain folder with its fingerprint list: the second kind of source a person can pick.
+  const { abrirZip } = await import(pathToFileURL(join(arbol, "scripts/lib/datos-zip.mjs")).href);
+  const z = abrirZip(join(estado, "origen.zip"));
+  for (const e of z.entradas) {
+    mkdirSync(dirname(join(estado, "origen-carpeta", e.nombre)), { recursive: true });
+    writeFileSync(join(estado, "origen-carpeta", e.nombre), z.leer(e));
+  }
+  z.cerrar();
+  rmSync(origen, { recursive: true, force: true });
+  mkdirSync(join(estado, "salida"), { recursive: true });
+  mkdirSync(join(estado, "casa/Library/Mobile Documents/com~apple~CloudDocs"), { recursive: true });
+  cpSync(fileURLToPath(import.meta.url), join(estado, "preparar-datos.mjs"));
+  console.log(estado);
+} else { console.error("uso: preparar-datos.mjs arbol | poblar <arbol> | vaciar <arbol>"); process.exit(2); }

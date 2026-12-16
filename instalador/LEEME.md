@@ -35,6 +35,10 @@ Desde entonces se abre con doble clic.
   **Tu registro › Lo que corre solo**, each after a confirmation that says what it does and how often. The
   Claude Desktop advisor and the encrypted backup are still turned on from the terminal (`ops/`), not from the app.
   Nothing turns on by itself after installing or importing.
+- **Your data moves in a `.zip`**: in **Tu registro › Tus datos** pick **Exportar mis datos** (a plain `.zip`, with no
+  password, so do not save it in a folder that syncs to the cloud) or **Importar una carpeta o un .zip** (also on the
+  welcome screen, «Ya tengo datos de finco»). If you already have data, finco first saves a `.zip` of it in
+  `antes-de-importar` inside `~/finco`. Phone access and pairings stay with each installation and are never moved.
 
 ## Quitar finco
 

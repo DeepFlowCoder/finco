@@ -1,0 +1,26 @@
+#!/bin/sh
+# `datos` for the window harness: runs the REAL `scripts/datos.mjs` of a synthetic tree (a copy of the code with made-up
+# data, built by `preparar-datos.mjs`), so the window is exercised against the program's true answers.
+# It logs the subcommand and whether the fake server was still listening in $FC_ESTADO_VERSION/datos.log. Flags there:
+#   en-uso      the synthetic tree holds data (otherwise it is emptied before each run, except `aviso-destino`)
+#   aviso-falla `aviso-destino` fails (the one stand-in: the real program has no cheap way to fail there)
+# Two stand-ins, both only about the surroundings: HOME is the synthetic one (so a folder under it can «sync»), and
+# `lsof` answers «nobody listens on 8096» (the harness's fake server listens elsewhere; a real finco on this Mac must
+# not make the harness refuse to import).
+E="${FC_ESTADO_VERSION:?}"
+A="$E/arbol"
+vivo=1; lsof -nP -tiTCP:"${PUERTO_FALSO:?}" -sTCP:LISTEN >/dev/null 2>&1 && vivo=0
+[ "$1" = exportar ] && echo "exportar ${3:-?}" >>"$E/argumentos.log"
+echo "sub=$1 servidor-escuchando=$([ $vivo = 0 ] && echo si || echo no)" >>"$E/datos.log"
+if [ "$1" = aviso-destino ] && [ -f "$E/aviso-falla" ]; then echo '{"ok":false,"codigo":"datos-fallo","texto":"No se pudo completar."}'; exit 1; fi
+if [ "$1" != aviso-destino ]; then
+  if [ -f "$E/en-uso" ]; then node "$E/preparar-datos.mjs" poblar "$A" >/dev/null; else node "$E/preparar-datos.mjs" vaciar "$A" >/dev/null; fi
+fi
+mkdir -p "$E/shim"
+cat >"$E/shim/lsof" <<'SHIM'
+#!/bin/sh
+case "$*" in *:8096*) exit 1 ;; esac
+exec /usr/sbin/lsof "$@"
+SHIM
+chmod +x "$E/shim/lsof"
+HOME="$E/casa" PATH="$E/shim:$PATH" exec node "$A/scripts/datos.mjs" "$@"

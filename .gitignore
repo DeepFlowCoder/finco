@@ -27,3 +27,7 @@ _audit/
 __pycache__/
 node_modules/
 dist/
+
+# «Importar» copies: the .zip of what existed, saved before it is replaced
+antes-de-importar/
+.finco-importar-*/

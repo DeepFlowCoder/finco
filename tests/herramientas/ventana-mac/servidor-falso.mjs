@@ -31,6 +31,12 @@ const APARATOS = pagina("Aparatos", `
   <a id="esquema" href="finco-ventana:copiar?u=${encodeURIComponent("javascript:alert(1)")}">esquema</a>
   <iframe id="marco" src="/marco-copiar"></iframe>`);
 
+// «Tu registro» with the «Tus datos» links; the frame tries the same request without being the main page.
+const REGISTRO = pagina("Registro", `
+  <a id="exp" href="finco-ventana:exportar">exportar</a>
+  <a id="imp" href="finco-ventana:importar">importar</a>
+  <iframe id="marco" srcdoc="&lt;a id=&quot;dentro&quot; href=&quot;finco-ventana:exportar&quot;&gt;x&lt;/a&gt;"></iframe>`);
+
 http.createServer((req, res) => {
   const ruta = new URL(req.url, "http://x").pathname;
   const html = (c) => { res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); res.end(c); };
@@ -38,6 +44,7 @@ http.createServer((req, res) => {
   if (ruta === "/") return html(INICIO);
   if (ruta === "/novedades") return html(NOVEDADES);
   if (ruta === "/aparatos") return html(APARATOS);
+  if (ruta === "/registro") return html(REGISTRO);
   // Un marco del MISMO origen: el origen no lo frena, sólo el que el clic sea de la página principal.
   if (ruta === "/marco-copiar") return html(pagina("Marco", `<a id="dentro" href="finco-ventana:copiar?u=${encodeURIComponent("http://maquina-sint.tail0000.ts.net:8094/atajo/emparejar?codigo=zzzzzzzz")}">x</a>`));
   if (ruta === "/segunda") return html(pagina("Segunda", "<p>dos</p>"));

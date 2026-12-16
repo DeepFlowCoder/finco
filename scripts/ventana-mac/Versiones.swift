@@ -5,7 +5,7 @@ import Foundation
 /// y lo hace `ops/version.sh`; aquí sólo se leen sus respuestas y se dicen en palabras.
 enum Versiones {
     /// Las acciones que una página de finco puede pedirle a la ventana con un enlace `finco-ventana:`.
-    enum Accion: String { case instalar, buscar, volver }
+    enum Accion: String { case instalar, buscar, volver, exportar, importar }
 
     static let esquema = "finco-ventana"
 

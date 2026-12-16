@@ -88,6 +88,12 @@ export const recursoDelHogar = (raiz) => join(raiz, "hogar-actual");
  */
 function hogarYaMigrado(ruta) {
   const abs = canonica(ruta);
+  const partes = abs.split("/");
+  // A generation that the pointer no longer names was replaced by an import: a writer that kept its path writes where nobody reads.
+  const g = partes.findLastIndex((p, k) => p === "hogares" && ID_GENERACION.test(partes[k + 1] ?? "") && ["data", "config", "output"].includes(partes[k + 2] ?? ""));
+  if (g >= 0) {
+    try { return readFileSync(join(partes.slice(0, g).join("/"), "hogar-actual"), "utf8").trim() !== partes[g + 1]; } catch { return false; }
+  }
   for (let d = dirname(abs); dirname(d) !== d; d = dirname(d)) {
     if (!["data", "config", "output"].includes(basename(d))) continue;
     const raiz = dirname(d);

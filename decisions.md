@@ -77,3 +77,75 @@ not what the person sees. See `docs/agentes/app-local.md`.
 **Amends:** FC-Entry 088 on who finishes an interrupted migration. While the journal exists, readers refuse; the
 launchers, the installer and `recuperar` finish it before anything else runs, and they also retire the locks a dead
 migrator left. Status and phone-access commands do not read the household, so they work during the interruption.
+
+
+## FC-Entry 090 — the household moves in one plain .zip, from the Mac window only
+
+**Ratifies:** "Tus datos" exports `data/`, `config/` and `output/` to ONE plain `.zip` (no password, chosen by the
+captain in SCR-560) and imports a `.zip`, an exported folder or a finco folder. Both acts exist only as
+`finco-ventana:` requests answered by the Mac window; no HTTP route and no phone screen reaches them.
+What stays on its machine is a closed list: pairing and sessions, the advisor key, restore points, the installed-version
+record, the import record, locks, logs and temporaries. A zip in the clear is the price of a file the captain can open
+anywhere, so the window warns before saving to a synced folder.
+
+An import judges before it writes and replaces folder by folder with a restore in reverse order. Data that exists is
+saved to `antes-de-importar/` first and needs a second yes. The plan in SCR-560 asked for a single rename of the home;
+the home also holds installation state (`data/restauracion`, pairing) that must not move, so each of `data/`,
+`config/` and `output/` is swapped on its own, and the import record is a separate excluded file.
+
+## FC-Entry 091 — the import swap is journaled, not atomic; it supersedes the last paragraph of FC-Entry 090
+
+**Ratifies:** FC-Entry 090's last paragraph, which said an import swaps `data/`, `config/` and `output/` folder by
+folder with a restore in reverse order and ratified that deviation from the single rename SCR-560 planned, is replaced by
+this one. The confirmation the person gives is bound to what is published: it carries a seal of the source and of the
+data it would replace, and the import refuses if either changed. One lock covers the saved zip in `antes-de-importar/`
+(a name that never overwrites another), the staging and the swap. The new folders are built beside the home on the same
+volume and verified (every staged file by sha256; the installed ledger by integrity, foreign-key and compatibility
+checks; always a restore point of the ledger as received). The swap writes a journal, moves the three folders one by one
+and, on failure, puts the old ones back in reverse order. If that also fails the old home is kept untouched and the next
+import finishes the recovery from the journal before anything else. A single rename of the home is not possible because
+the home also holds code and installation state (restore points, pairing) that must not move; the swap is therefore
+recoverable, not atomic, and a crash between two renames leaves a recoverable state, never a published partial home.
+Phone access and pairing (`data/hogar`, `data/tablero`) and the local history logs stay with each installation, both
+ways.
+
+## FC-Entry 092 — what the confirmation seal covers, and what happens when an undo fails
+
+**Ratifies:** FC-Entry 091's guarantees are narrowed to what the code does. The seal covers every source file's path,
+size and sha256, the ledger's write-ahead log, the summary the person was shown (version, ledger date, counts, ledger
+number) and the destination's file count, byte total and whether it has a ledger; a change anywhere else in the replaced
+data is caught by the saved zip and the verified swap, not by the seal. If a swap fails and the old folders cannot be put
+back, the window stays on a page that says the data is safe and does not reopen finco; the journal is finished by the
+next import, which first recovers the old home and then asks the person to confirm again. Recovery only touches
+staging folders that carry finco's own marker.
+
+## FC-Entry 093 — an import into a household behind a pointer replaces it with one rename of the pointer
+
+**Amends:** FC-Entry 091 for installs that already keep the household in one unit (FC-Entry 088). The new household is built
+as a new generation beside the current one, with the three folders and the import record, and verified like any import;
+the pointer is then replaced with a single rename, and the old generation is deleted only after the installed ledger has
+passed its check. What stays with the installation (phone access, advisor key, restore points, version record) is never
+copied, so nothing of it can be brought back by an import. The journal names both generations and is written before the new
+one exists: an interrupted import puts the pointer back on the old generation, or, if it had been confirmed, finishes by
+deleting the old one. An install with no pointer keeps the folder-by-folder swap of FC-Entry 091 until it migrates.
+
+## FC-Entry 094 — every import goes through the pointer, and the pointer is the only commit point
+
+**Amends:** FC-Entry 091 and FC-Entry 093. The folder-by-folder swap and the journal that listed which folders existed are
+gone: an install that still keeps its three folders is migrated to one unit before the import (renames only), and every
+import then builds a new generation and replaces the pointer with one rename. The pointer alone says whether the import
+happened. A failure before it removes the new generation and leaves no restore point; after it the old generation and the
+journal are cleaned by whatever runs next, never by putting the old household back over what was written since. The
+as-received restore point is made apart and joins the live ones only after the commit. What `esRetenido` names stays with the
+installation, so proposals, the CFO meeting and the offer record no longer travel (they are signed with the local key).
+`wal-verificado` (file identity held from check to write) is not part of this entry.
+
+## FC-Entry 095 — the export reads one ledger through descriptors and publishes only into the approved folder
+
+**Amends:** FC-Entry 094, whose last line left this out. sqlite never opens the live ledger during an export: the ledger and
+its write-ahead log or rollback journal are copied through descriptors opened without following links into finco's own
+temporary folder, and the export is refused unless each name is still the file it opened, unchanged, before and after the
+copy. The clear .zip is written and reread in that temporary folder and then moved into the folder the person approved,
+which is held by its identity while the .zip is placed; if that folder moved, was replaced at its place or now syncs
+differently, the .zip is removed from it and nothing is left. The safety .zip an import saves first follows the same rule
+for its own backup folder. The Mac window and the program's arguments are unchanged.

@@ -107,14 +107,14 @@ function instalarDeVerdad({ swiftc, datos, extra, args }) {
   return { r, escritorio, app: join(escritorio, "finco.app"), anota };
 }
 
-test("con swiftc, instala la ventana: compila scripts/ventana-mac, trae servidor, apagar, ofertas, cambiar y reinstalar, y declara la versión", () => {
+test("con swiftc, instala la ventana: compila scripts/ventana-mac, trae servidor, apagar, ofertas, cambiar, reinstalar y datos, y declara la versión", () => {
   const datos = datosCompartidos();
   const { r, app, anota } = instalar({ swiftc: "ok", datos });
   assert.equal(r.status, 0, r.stderr);
   const llamada = readFileSync(anota, "utf8");
   for (const f of readdirSync(SWIFT).filter((n) => n.endsWith(".swift"))) assert.match(llamada, new RegExp(`scripts/ventana-mac/${f}`), f);
   assert.match(llamada, /-o .*finco\.app\/Contents\/MacOS\/finanzas/);
-  assert.deepEqual(readdirSync(join(app, "Contents", "MacOS")).sort(), ["apagar", "cambiar", "finanzas", "ofertas", "reinstalar", "servidor"]);
+  assert.deepEqual(readdirSync(join(app, "Contents", "MacOS")).sort(), ["apagar", "cambiar", "datos", "finanzas", "ofertas", "reinstalar", "servidor"]);
   const plist = readFileSync(join(app, "Contents", "Info.plist"), "utf8");
   assert.match(plist, /CFBundleShortVersionString<\/key><string>1\.0\.4</);
   assert.match(plist, /CFBundleVersion<\/key><string>0123456</);
@@ -246,7 +246,7 @@ test("`reinstalar` sólo rehace un finco.app nuestro, y lo rehace donde está co
   assert.match(plist, /CFBundleShortVersionString<\/key><string>1\.1</);
   assert.match(plist, /CFBundleVersion<\/key><string>fedcba9</);
   assert.ok(!existsSync(join(app, "Contents", "Resources", "de-antes")), "el paquete se rehízo entero, no se retocó");
-  assert.deepEqual(readdirSync(join(app, "Contents", "MacOS")).sort(), ["apagar", "cambiar", "finanzas", "ofertas", "reinstalar", "servidor"]);
+  assert.deepEqual(readdirSync(join(app, "Contents", "MacOS")).sort(), ["apagar", "cambiar", "datos", "finanzas", "ofertas", "reinstalar", "servidor"]);
   assert.deepEqual(readdirSync(escritorio), ["finco.app"], "ni un paquete de más junto al rehecho");
 });
 
