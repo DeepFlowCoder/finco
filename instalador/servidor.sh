@@ -9,7 +9,7 @@ LOG="${FC_LOG:-${TMPDIR:-/tmp}/finco.log}"
 preparar_uso 2>>"$LOG" || { cat "$LOG"; exit 1; }
 export FC_ABRIR=echo
 trap '' HUP
-# app.sh is a bash script: through `sh` it only runs where sh is bash (macOS), and dash stops at its first line.
+# app.sh is a bash script: through `sh` it only runs where sh is bash (macOS); dash stops at its first bash-only line.
 bash "$USO/ops/app.sh" abrir 2>>"$LOG"
 SALIDA=$?
 if [ "$SALIDA" -ne 0 ]; then
