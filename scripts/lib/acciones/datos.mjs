@@ -1,14 +1,14 @@
 // The act behind «Tus datos» in Tu registro: what the screen says when the app opens after an import: the record `importarDatos` left in
 // data/ultima-importacion.json. Counts and sentences only, never a file name or a value.
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { REGISTRO_DE_IMPORTACION } from "../datos-hogar.mjs";
+import { rutaHogar } from "../hogar-unidad.mjs";
 
 /** The record of the last import, or `null` when there is none readable with the expected shape. */
 export function leerImportacion(raiz) {
   if (!raiz) return null;
   let r;
-  try { r = JSON.parse(readFileSync(join(raiz, REGISTRO_DE_IMPORTACION), "utf8")); } catch { return null; }
+  try { r = JSON.parse(readFileSync(rutaHogar(REGISTRO_DE_IMPORTACION, raiz), "utf8")); } catch { return null; }
   if (r?.formato !== 1 || !Number.isSafeInteger(r.archivos) || !Number.isSafeInteger(r.bytes) || r.iguales !== true || !Number.isFinite(Date.parse(r.importado_en))) return null;
   return {
     importado_en: r.importado_en, origen: r.origen === "zip" ? "zip" : "carpeta", archivos: r.archivos, bytes: r.bytes,

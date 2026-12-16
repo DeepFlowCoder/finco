@@ -10,7 +10,7 @@
 // It takes only data/, config/ and output/, minus `excluida` (phone access, the advisor key, restore points, the
 // installed-version record, the local history, locks, temporaries): those stay with THIS installation, and what
 // `seQuedaAqui` names is carried over from the household being replaced.
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, statfsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
@@ -24,6 +24,7 @@ import {
 } from "./datos-hogar.mjs";
 import { sesionesDeHogar } from "./hogar-disco.mjs";
 import { llavesDeHogar } from "./atajo-disco.mjs";
+import { cambiarPuntero, dirDeGeneracion, leerPuntero, raizHogar, DIR_GENERACIONES } from "./hogar-unidad.mjs";
 import { exigirAppCerrada } from "./instalar-version.mjs";
 import { migrate } from "./ledger.mjs";
 import { MIGRACIONES_DEL_CODIGO } from "./guardia-esquema.mjs";
@@ -245,17 +246,19 @@ function resumenDe(fuente, libro) {
 function exigirFuera(raiz, origen) {
   let real;
   try { real = realpathSync.native(origen); } catch { throw falloDatos("datos-origen-invalido", "No encuentro lo que elegiste. No se importó nada."); }
-  const r = realpathSync.native(raiz);
-  const cr = canonica(real), crr = canonica(r);
-  if (cr === crr || cr.startsWith(`${crr}/`) && CARPETAS_DEL_HOGAR.some((n) => cr === `${crr}/${n}` || cr.startsWith(`${crr}/${n}/`))) {
+  const cr = canonica(real);
+  // A household behind a pointer lives in a generation; its folders, and the installation's own, are both «what finco already uses».
+  const enUso = [...new Set([raiz, raizHogar(raiz)])].map((d) => canonica(realpathSync.native(d)));
+  if (enUso.some((crr) => cr === crr || cr.startsWith(`${crr}/`) && CARPETAS_DEL_HOGAR.some((n) => cr === `${crr}/${n}` || cr.startsWith(`${crr}/${n}/`)))) {
     throw falloDatos("datos-origen-dentro", "Elegiste los datos que finco ya usa: no hay nada que importar de ahí. No se importó nada.");
   }
 }
 
 /** Is any of the household in use? It decides whether to ask the second «sí» and save a .zip first. */
 export function hogarEnUso(raiz) {
-  const lista = listarHogar(raiz, inventario);
-  return { libro: existsSync(join(raiz, LIBRO)), archivos: lista.size, bytes: [...lista.values()].reduce((s, v) => s + v, 0) };
+  const casa = raizHogar(raiz);
+  const lista = listarHogar(casa, inventario);
+  return { libro: existsSync(join(casa, LIBRO)), archivos: lista.size, bytes: [...lista.values()].reduce((s, v) => s + v, 0) };
 }
 
 /** A digest of what was judged: every file's path, size and sha256, the ledger's log, and whether data already exists. */
@@ -315,9 +318,9 @@ function hayAparatos(dir) {
   try { return [...sesionesDeHogar(dir), ...llavesDeHogar(dir)].some((s) => s.estado === "viva"); } catch { return false; }
 }
 
-function loQueFalta(fuente, hogar) {
+function loQueFalta(fuente, raiz) {
   const falta = [];
-  if (!hayAparatos(join(hogar, "data", "hogar"))) falta.push("Tus teléfonos: el acceso y los emparejamientos no viajan. Vuelve a emparejarlos en «Aparatos del hogar».");
+  if (!hayAparatos(join(raiz, "data", "hogar"))) falta.push("Tus teléfonos: el acceso y los emparejamientos no viajan. Vuelve a emparejarlos en «Aparatos del hogar».");
   if (fuente.archivos.has("perfiles.json")) falta.push("Las reglas de lectura que aprendiste (perfiles.json) vienen en el origen, pero finco no las aplica solo.");
   if (!fuente.archivos.has(LIBRO)) falta.push("El origen no trae un libro: finco abre con uno vacío.");
   return falta;
@@ -332,16 +335,35 @@ const MARCA_PROPIA = "propietario-finco.json";
 /** The journal is written whole (temp + rename), so a present one that does not parse is not ours: nothing is moved or deleted on its word. */
 function leerDiario(prep) {
   const ruta = join(prep, "diario.json");
-  if (!existsSync(ruta)) return [];
+  if (!existsSync(ruta)) return null;
   let d;
   try { d = JSON.parse(readFileSync(ruta, "utf8")); } catch { d = null; }
-  if (!Array.isArray(d?.existian) || !d.existian.every((n) => CARPETAS_DEL_HOGAR.includes(n))) throw falloDatos("datos-diario-invalido", "El diario de una importación anterior no se puede leer.");
-  return d.existian;
+  const id = (x) => typeof x === "string" && /^[0-9a-f-]{36}$/.test(x);
+  const bien = d?.unidad === true ? id(d.anterior) && id(d.nueva) : Array.isArray(d?.existian) && d.existian.every((n) => CARPETAS_DEL_HOGAR.includes(n));
+  if (!bien) throw falloDatos("datos-diario-invalido", "El diario de una importación anterior no se puede leer.");
+  return d;
+}
+
+/**
+ * Undoes, or finishes, a swap of generations. The pointer is the only thing the swap changes in place, so it is either
+ * on the old generation (the new one is garbage) or on the new one: confirmed (the old one is garbage) or not (it goes back).
+ */
+function devolverUnidad(raiz, d, renombrar = renameSync) {
+  const actual = leerPuntero(raiz);
+  const nueva = dirDeGeneracion(raiz, d.nueva), anterior = dirDeGeneracion(raiz, d.anterior);
+  if (actual !== d.nueva && actual !== d.anterior) throw falloDatos("datos-recuperacion-pendiente", "El hogar actual no es ninguno de los dos de la importación: no borro nada.");
+  if (actual === d.nueva && d.confirmada) rmSync(anterior, { recursive: true, force: true });
+  else {
+    if (actual === d.nueva) cambiarPuntero(raiz, d.anterior, renombrar);
+    rmSync(nueva, { recursive: true, force: true });
+  }
 }
 
 function devolver(raiz, prep, renombrar = renameSync) {
   const hogar = join(prep, "hogar"), viejo = join(prep, "anterior");
-  const existian = leerDiario(prep);
+  const d = leerDiario(prep);
+  if (d?.unidad) return devolverUnidad(raiz, d, renombrar);
+  const existian = d?.existian ?? [];
   for (const n of [...CARPETAS_DEL_HOGAR].reverse()) {
     if (!existsSync(join(viejo, n))) {
       // The home had no such folder and the swap installed the new one: it goes back to the staging folder.
@@ -403,10 +425,12 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
   const renombrar = ganchos.renombrar ?? renameSync;
   try {
     // One exclusion from the first look to the swap: the zip of what exists, the copy and the replacement see one household.
-    try { ({ candado, desarmar } = tomarHogar([raiz], "datos.importar")); }
+    try { ({ candado, desarmar } = tomarHogar([raiz], "datos.importar", { restauracion: leerPuntero(raiz) === null })); }
     catch (e) { throw e.codigo === "carpeta-escritura-en-curso" ? falloDatos("datos-escritura-en-curso", "Otro proceso está escribiendo tus datos: espera a que termine y repite.") : e; }
     recuperarPendientes(raiz);
-    exigirCarpetasReales(raiz);
+    const casa = raizHogar(raiz);
+    const unidad = casa !== raiz;
+    exigirCarpetasReales(casa);
     const j = juzgar({ origen, raiz });
     fuente = j.fuente;
     const { resumen, enUso, libro } = j;
@@ -426,10 +450,23 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     chmodSync(prep, 0o700);
     // Recovery touches only a folder that carries this marker: an unknown folder with the same prefix is left alone.
     writeFileSync(join(prep, MARCA_PROPIA), `${JSON.stringify({ pid: process.pid })}\n`, { mode: 0o600 });
-    const hogar = join(prep, "hogar");
+    // A household behind a pointer is replaced as a whole: the new generation is built beside the old one and the pointer
+    // is the only thing that changes. Without a pointer the three folders are swapped one by one, as before.
+    const nueva = unidad ? randomUUID() : null;
+    const hogar = unidad ? dirDeGeneracion(raiz, nueva) : join(prep, "hogar");
     const viejo = join(prep, "anterior");
-    mkdirSync(hogar, { mode: 0o700 });
-    mkdirSync(viejo, { mode: 0o700 });
+    const diario = unidad ? { unidad: true, anterior: leerPuntero(raiz), nueva, confirmada: false } : null;
+    if (unidad) {
+      // The journal exists before the generation does, so a process that dies while building it leaves a way to take it away.
+      writeFileSync(join(prep, "diario.tmp"), `${JSON.stringify(diario)}\n`, { mode: 0o600 });
+      renameSync(join(prep, "diario.tmp"), join(prep, "diario.json"));
+      mkdirSync(join(raiz, DIR_GENERACIONES), { recursive: true, mode: 0o700 });
+      mkdirSync(hogar, { mode: 0o700 });
+      for (const n of CARPETAS_DEL_HOGAR) mkdirSync(join(hogar, n), { mode: 0o700 });
+    } else {
+      mkdirSync(hogar, { mode: 0o700 });
+      mkdirSync(viejo, { mode: 0o700 });
+    }
 
     // 1 · stage: every file of the source lands in the new folder and is compared with the digest that was judged.
     if (fuente.tipo === "zip") extraer(fuente, hogar);
@@ -446,7 +483,8 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     }
 
     // 2 · what stays with this installation, with its local history, moves from the current folder to the new one
-    for (const r of archivosQueSeQuedan(raiz)) {
+    // (A household behind a pointer has nothing to carry: those files never left the installation's own folder.)
+    for (const r of unidad ? [] : archivosQueSeQuedan(raiz)) {
       mkdirSync(dirname(join(hogar, r)), { recursive: true, mode: 0o700 });
       copyFileSync(join(raiz, r), join(hogar, r));
     }
@@ -485,7 +523,7 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     }
 
     // 4 · the record of what happened, which the app shows on opening
-    const falta = loQueFalta(fuente, hogar);
+    const falta = loQueFalta(fuente, raiz);
     const registro = {
       formato: 1, importado_en: ahora.toISOString(), origen: fuente.tipo === "zip" ? "zip" : "carpeta", archivos: resumen.archivos, bytes: resumen.bytes,
       iguales: true, con_huellas: resumen.conHuellas, migrado, antes: antes ? antes.slice(raiz.length + 1) : null, falta,
@@ -493,7 +531,27 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     mkdirSync(dirname(join(hogar, REGISTRO_DE_IMPORTACION)), { recursive: true, mode: 0o700 });
     writeFileSync(join(hogar, REGISTRO_DE_IMPORTACION), `${JSON.stringify(registro, null, 2)}\n`, { mode: 0o600 });
 
-    // 5 · swap: the journal goes first, and what existed is kept in `anterior` until the new is verified in place
+    // 5 · swap: the journal goes first, and what existed is kept until the new is verified in place
+    if (unidad) {
+      try {
+        cambiarPuntero(raiz, nueva, renombrar);
+        ganchos.alCambiar?.("puntero");
+        // Only a ledger the source brought is checked: opening a missing one would create it.
+        if (fuente.archivos.has(LIBRO)) {
+          const instalado = abrirCopiaDeLibro(join(raizHogar(raiz), LIBRO), { readOnly: true });
+          try { if (!libroSano(instalado)) throw falloDatos("datos-libro-invalido", "El libro instalado no pasó la comprobación: dejé tus datos como estaban."); } finally { instalado.close(); }
+        }
+        writeFileSync(join(prep, "diario.tmp"), `${JSON.stringify({ ...diario, confirmada: true })}\n`, { mode: 0o600 });
+        renameSync(join(prep, "diario.tmp"), join(prep, "diario.json"));
+      } catch (e) {
+        try { devolverUnidad(raiz, diario, renombrar); }
+        catch { conservar = true; throw falloDatos("datos-recuperacion-pendiente", `No pude devolver tus datos anteriores. Están a salvo en la carpeta ${prep.slice(raiz.length + 1)} de finco: no borres nada y pide ayuda.`); }
+        throw e.codigo ? e : falloDatos("datos-cambio-fallido", "No pude cambiar el hogar: dejé tus datos como estaban.");
+      }
+      rmSync(dirDeGeneracion(raiz, diario.anterior), { recursive: true, force: true });
+      const sujeto = fuente.tipo === "zip" ? "al .zip" : "a la carpeta";
+      return { ok: true, archivos: resumen.archivos, bytes: resumen.bytes, texto: `${resumen.archivos} archivos, iguales ${sujeto}`, migrado, antes, falta };
+    }
     writeFileSync(join(prep, "diario.tmp"), `${JSON.stringify({ carpetas: CARPETAS_DEL_HOGAR, existian: CARPETAS_DEL_HOGAR.filter((n) => existsSync(join(raiz, n))) })}\n`, { mode: 0o600 });
     renameSync(join(prep, "diario.tmp"), join(prep, "diario.json"));
     try {

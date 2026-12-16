@@ -170,12 +170,13 @@ function exigirSinMigracionPendiente(raiz) {
 }
 
 /** Los candados de escritura del hogar de cada carpeta dada, sin espera: o los toma todos o se niega. */
-export function tomarHogar(raices, acto) {
+export function tomarHogar(raices, acto, { restauracion = true } = {}) {
   // The household's files are locked where they live now (its generation, for a unit install); what stays with the
   // installation, in `<raiz>/data`.
   const rutas = raices.flatMap((r) => [
     ...[...ARCHIVOS_RESTAURABLES, "estados_cuenta"].map((f) => join(raizHogar(r), "data", f)),
-    ...["restauracion", "version-instalada.json"].map((f) => join(r, "data", f)),
+    // An import into a unit household copies no restore point and makes its own (which takes this lock itself).
+    ...[...(restauracion ? ["restauracion"] : []), "version-instalada.json"].map((f) => join(r, "data", f)),
   ]);
   let candado;
   try { candado = tomarCandados(rutas, autorDeEscritura({ acto })); }

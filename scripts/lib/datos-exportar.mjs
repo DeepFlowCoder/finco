@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { inventario, tomarHogar } from "./carpeta-de-uso.mjs";
 import { abrirLedgerLectura } from "./ledger.mjs";
+import { raizHogar } from "./hogar-unidad.mjs";
 import { MAXIMO_ARCHIVO, MAXIMO_TOTAL, abrirZip, escribirZip } from "./datos-zip.mjs";
 import {
   FORMATO, LIBRO, MANIFIESTO, abrirCopiaDeLibro, carpetaSincronizada, exigirCarpetasReales, exigirNombresDeVuelta, exigirRegular, exigirTamanos, falloDatos, fijarArchivo, huellaDeArchivo, huellaDelLibro,
@@ -81,7 +82,9 @@ function leerEstable(p, raiz) {
  * no data/ still gets saved before it is replaced (a person's export refuses it, as it could not be imported back).
  */
 export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDeRelear = () => {}, sincroniza = carpetaSincronizada, yaBloqueado = false, sinReemplazar = false, autorizada, permitirSinDatos = false }) {
-  raiz = realpathSync(raiz);
+  const instalacion = realpathSync(raiz);
+  // The household may live in a generation behind a pointer; what stays with the installation is read from its own folder.
+  raiz = raizHogar(instalacion);
   const final = exigirDestinoFuera(raiz, destino);
   const sincronizada = sincroniza(final);
   if (autorizada !== undefined && sincronizada !== autorizada) throw falloDatos("datos-destino-cambio", "Esa carpeta ya no es la que aprobaste (ahora se sincroniza distinto). No guardo el .zip.");
@@ -100,7 +103,7 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
   let creado = false;
   try {
     if (!yaBloqueado) {
-      try { ({ candado, desarmar } = tomarHogar([raiz], "datos.exportar")); }
+      try { ({ candado, desarmar } = tomarHogar([instalacion], "datos.exportar")); }
       catch (e) { throw e.codigo === "carpeta-escritura-en-curso" ? falloDatos("datos-escritura-en-curso", MENSAJE_ESCRITURA) : e; }
     }
     exigirCarpetasReales(raiz);
@@ -127,7 +130,7 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
       const { bytes, st } = leerEstable(join(raiz, ruta), raiz);
       poner(ruta, huellaDeArchivo(bytes), bytes.length, () => leerEstable(join(raiz, ruta), raiz).bytes, st.mode & 0o777, st.mtimeMs);
     }
-    const perfiles = perfilesAprendidos(raiz);
+    const perfiles = perfilesAprendidos(instalacion);
     if (perfiles) poner("perfiles.json", huellaDeArchivo(perfiles), perfiles.length, () => perfiles, 0o644, ahora.getTime());
     // The total that really travels: a profile that is the app's own does not, and the sizes read are the ones that count.
     exigirTamanos(archivos.map((a) => a.bytes));
@@ -136,7 +139,7 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
 
     const manifiesto = {
       formato: FORMATO,
-      finco: { version: versionDeFinco(raiz) },
+      finco: { version: versionDeFinco(instalacion) },
       libro: libro ? { migraciones: libro.migraciones.n, ultima: libro.migraciones.ultima, fecha: libro.fecha } : null,
       creado_en: ahora.toISOString(),
       archivos,
@@ -153,7 +156,7 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
     escribirZip(temporal, [{ nombre: MANIFIESTO, bytes: textoManifiesto, modo: 0o644, mtimeMs: ahora.getTime() }, ...entradas], { alCrear: () => { creado = true; } });
 
     antesDeRelear();
-    const releido = relerExportado({ zip: temporal, raiz, libro, manifiesto, textoManifiesto });
+    const releido = relerExportado({ zip: temporal, raiz, instalacion, libro, manifiesto, textoManifiesto });
     mismoDestino();
     if (sinReemplazar) {
       try { linkSync(temporal, final); }
@@ -174,7 +177,7 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
  * .zip against its fingerprint, the live inventory (nothing extra, missing or changed, profiles included) and the live
  * ledger by a digest of all its rows. Throws if anything differs.
  */
-function relerExportado({ zip, raiz, libro, manifiesto, textoManifiesto }) {
+function relerExportado({ zip, raiz, instalacion, libro, manifiesto, textoManifiesto }) {
   const distinto = () => falloDatos("datos-zip-distinto", "El .zip no quedó igual a tus datos: no lo uses.");
   const z = abrirZip(zip);
   try {
@@ -194,7 +197,7 @@ function relerExportado({ zip, raiz, libro, manifiesto, textoManifiesto }) {
     for (const [ruta, a] of enZip) {
       if (!vivos.has(ruta) || huellaDeArchivo(leerRegular(join(raiz, ruta), MAXIMO_ARCHIVO, raiz)) !== a.sha256) throw CAMBIO();
     }
-    const perfiles = perfilesAprendidos(raiz);
+    const perfiles = perfilesAprendidos(instalacion);
     const trae = esperados.find((a) => a.ruta === "perfiles.json");
     if (!!perfiles !== !!trae || (perfiles && huellaDeArchivo(perfiles) !== trae.sha256)) throw CAMBIO();
     if (!!libro !== existsSync(join(raiz, LIBRO))) throw CAMBIO();

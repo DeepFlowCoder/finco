@@ -118,3 +118,13 @@ data is caught by the saved zip and the verified swap, not by the seal. If a swa
 back, the window stays on a page that says the data is safe and does not reopen finco; the journal is finished by the
 next import, which first recovers the old home and then asks the person to confirm again. Recovery only touches
 staging folders that carry finco's own marker.
+
+## FC-Entry 093 — an import into a household behind a pointer replaces it with one rename of the pointer
+
+**Amends:** FC-Entry 091 for installs that already keep the household in one unit (FC-Entry 088). The new household is built
+as a new generation beside the current one, with the three folders and the import record, and verified like any import;
+the pointer is then replaced with a single rename, and the old generation is deleted only after the installed ledger has
+passed its check. What stays with the installation (phone access, advisor key, restore points, version record) is never
+copied, so nothing of it can be brought back by an import. The journal names both generations and is written before the new
+one exists: an interrupted import puts the pointer back on the old generation, or, if it had been confirmed, finishes by
+deleting the old one. An install with no pointer keeps the folder-by-folder swap of FC-Entry 091 until it migrates.
