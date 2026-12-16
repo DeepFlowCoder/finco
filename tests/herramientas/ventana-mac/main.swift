@@ -330,7 +330,7 @@ Task { @MainActor in
             if hay("falla") { return estado.appendingPathComponent("no-existe/\(nombre)") }
             return (hay("nube") ? nube : estado.appendingPathComponent("salida")).appendingPathComponent(nombre)
         }
-        v.elegirOrigen = { anotar("pidioOrigen", "si"); return estado.appendingPathComponent(hay("ilegible") ? "origen-malo.zip" : hay("carpeta") ? "origen-carpeta" : "origen.zip") }
+        v.elegirOrigen = { anotar("pidioOrigen", "si"); return estado.appendingPathComponent(hay("ilegible") ? "origen-malo.zip" : hay("carpeta") ? "origen-carpeta" : hay("ajustes") ? "origen-ajustes.zip" : "origen.zip") }
         func clic(_ id: String) async { _ = await js("document.getElementById('\(id)').click()"); try? await Task.sleep(nanoseconds: 1_500_000_000) }
         func corridas() -> [String] { ((try? String(contentsOf: estado.appendingPathComponent("datos.log"), encoding: .utf8)) ?? "").split(separator: "\n").map(String.init) }
         func preguntas() -> [String] { (registro["preguntas"] as? [String]) ?? [] }
@@ -403,12 +403,14 @@ Task { @MainActor in
         let volvioNo = await enRegistro()
         registro["corridasSegundoNo"] = Array(corridas().dropFirst(antesD))
         registro["preguntasSegundoNo"] = Array(preguntas().dropFirst(antesQ))
+        registro["segundoNoSinPuntero"] = !FileManager.default.fileExists(atPath: estado.appendingPathComponent("arbol/hogar-actual").path)
         registro["segundoNoImporta"] = volvioNo && preguntas().count == antesQ + 2 && (registro["corridasSegundoNo"] as? [String]) == ["sub=inspeccionar servidor-escuchando=si"] && !avisos().dropFirst(antesAD).contains { $0.hasPrefix("Importé tus datos") }
         let antesE = corridas().count, antesQE = preguntas().count, antesAE = avisos().count
         respuestas = [true, true]; await clic("imp")
         let volvioSi = await enRegistro()
         registro["corridasSegundoSi"] = Array(corridas().dropFirst(antesE))
         registro["segundoSiImporta"] = volvioSi && preguntas().count == antesQE + 2 && (registro["corridasSegundoSi"] as? [String]) == ["sub=inspeccionar servidor-escuchando=si", "sub=importar servidor-escuchando=no"] && avisos().count == antesAE + 1 && (avisos().last ?? "").hasPrefix("Importé tus datos")
+        registro["segundoSiUnidad"] = FileManager.default.fileExists(atPath: estado.appendingPathComponent("arbol/hogar-actual").path)
         registro["avisoSegundoSi"] = avisos().last ?? ""
         bandera("en-uso", false)
         // A folder with its fingerprint list is the other kind of source: same preview, same single «sí».
@@ -421,6 +423,19 @@ Task { @MainActor in
         // A notice of its own: the zip's «Importé…» that came before must not satisfy it.
         registro["importoCarpetaDeVerdad"] = avisos().count == antesAC + 1 && (avisos().last ?? "").hasPrefix("Importé tus datos") && (registro["corridasCarpeta"] as? [String]) == ["sub=inspeccionar servidor-escuchando=si", "sub=importar servidor-escuchando=no"]
         bandera("carpeta", false)
+        // The backup of a home with settings and no ledger, restored over an install in use: the preview says so, the
+        // second «no» changes nothing and the second «sí» restores it.
+        bandera("ajustes", true); bandera("en-uso", true)
+        let antesAjD = corridas().count, antesAjA = avisos().count, antesAjC = cuerpos().count
+        respuestas = [true, false]; await clic("imp")
+        let volvioAjNo = await enRegistro()
+        registro["ajustesCuerpo"] = cuerpos().dropFirst(antesAjC).first ?? ""
+        registro["ajustesSegundoNo"] = volvioAjNo && (registro["ajustesCuerpo"] as? String)?.contains("No trae libro") == true && Array(corridas().dropFirst(antesAjD)) == ["sub=inspeccionar servidor-escuchando=si"] && avisos().count == antesAjA
+        let antesAjE = corridas().count, antesAjB = avisos().count
+        respuestas = [true, true]; await clic("imp")
+        let volvioAjSi = await enRegistro()
+        registro["ajustesSegundoSi"] = volvioAjSi && Array(corridas().dropFirst(antesAjE)) == ["sub=inspeccionar servidor-escuchando=si", "sub=importar servidor-escuchando=no"] && avisos().count == antesAjB + 1 && (avisos().last ?? "").hasPrefix("Importé tus datos")
+        bandera("ajustes", false); bandera("en-uso", false)
         // A source that does not pass the judgement is said and shuts nothing down.
         bandera("ilegible", true)
         let antesL = corridas().count

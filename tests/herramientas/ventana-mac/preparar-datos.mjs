@@ -32,6 +32,9 @@ async function libs(arbol) {
 
 async function poblar(codigo, hogar = codigo) {
   const { openLedger, migrate, MIGRACIONES_DEL_CODIGO } = await libs(codigo);
+  // An earlier import leaves the household behind its pointer, which the program reads instead of data/ here: this
+  // makes the tree an install «in use» WITHOUT a pointer, the first import of every existing install.
+  for (const n of ["hogar-actual", "hogares"]) rmSync(join(hogar, n), { recursive: true, force: true });
   const dir = join(hogar, "data");
   mkdirSync(join(dir, "base_datos"), { recursive: true });
   if (!existsSync(join(dir, "base_datos/ledger.sqlite"))) {
@@ -44,7 +47,8 @@ async function poblar(codigo, hogar = codigo) {
 }
 
 function vaciar(arbol) {
-  for (const n of ["data", "config", "output", "antes-de-importar"]) rmSync(join(arbol, n), { recursive: true, force: true });
+  // An import leaves the household behind its pointer; if it stayed, the tree would still read as «in use».
+  for (const n of ["data", "config", "output", "antes-de-importar", "hogar-actual", "hogares"]) rmSync(join(arbol, n), { recursive: true, force: true });
 }
 
 if (orden === "poblar") await poblar(exigirPropio(destino));
@@ -74,6 +78,12 @@ else if (orden === "arbol") {
   }
   z.cerrar();
   rmSync(origen, { recursive: true, force: true });
+  // The backup finco itself saves for a home with settings but no ledger: the source of «No trae libro».
+  const ajustes = mkdtempSync(join(tmpdir(), "finco-arnes-"));
+  mkdirSync(join(ajustes, "config"), { recursive: true });
+  writeFileSync(join(ajustes, "config/preferencias.json"), '{"sintetico":2}');
+  await exportar.exportarDatos({ raiz: ajustes, destino: join(estado, "origen-ajustes.zip"), permitirSinDatos: true });
+  rmSync(ajustes, { recursive: true, force: true });
   mkdirSync(join(estado, "salida"), { recursive: true });
   mkdirSync(join(estado, "casa/Library/Mobile Documents/com~apple~CloudDocs"), { recursive: true });
   cpSync(fileURLToPath(import.meta.url), join(estado, "preparar-datos.mjs"));
