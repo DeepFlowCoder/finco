@@ -1,7 +1,7 @@
 ---
 receipt: 0498
 clauses: [SPEC-app-local§hogar]
-code_sha: a07d1d6
+code_sha: a2f010a
 verifier: code
 ---
 
@@ -12,7 +12,7 @@ verifier: code
 The household was three folders (`data/`, `config/`, `output/`) that an import would have had to replace one after
 another, so a failure between two renames left a mixed household, and about seventy readers and launchers named
 `data/…` directly. The tests of `hogar-unidad.test.mjs` fail against these changes to the resolver, each applied to a
-copy of the tree (kept in `mutations.txt`, `mutations-review-repairs.txt` and `mutations-round3.txt`): retained state moved with the household,
+copy of the tree (kept in `mutations.txt`, `mutations-review-repairs.txt`, `mutations-round3.txt` and `mutations-round4.txt`): retained state moved with the household,
 no recovery of an interrupted move, no lock before moving, a mixed entry merged, the pointer written before the
 moves, a missing generation falling back to the legacy folders, a linked folder moved, restore points looked up inside
 the generation, recovery retiring the locks of any act, a journal of any shape accepted, an entry present in neither
@@ -23,6 +23,10 @@ journal does not list on resume, a link inside an entry, locks left without a jo
 without the lock, the phone-access command loading the household on import, the installer reopening through the
 legacy `mkdir`, its tray path left relative, and a copy tool ignoring an occupied pointer. Each is caught by at least
 one test, except publishing the pointer first in the copy tool, which no test observes.
+The fourth round adds: `tickets`, `terminaciones-estados`, `transferencias-detalle`, `reconciliar` and
+`regresion-estados` writing without the household locks (each lock removed on its own, the test fails), the CLI
+refusal ignoring a busy writer, the two CLIs that resolved their defaults when loaded (made eager again, the test
+fails) and the form's unsaved notice replaced by the saved one.
 
 ## green
 
@@ -36,9 +40,11 @@ one test, except publishing the pointer first in the copy tool, which no test ob
 - The synthetic end-to-end run in `e2e-synthetic-migration.txt` migrates a scratch install with the CLI
   (`migrar`), then resolves paths through the CLI `ruta`; the later call of the ledger-creating wrapper
   (`crear-libro.mjs`) only refuses because the book already exists in the unit. No real household data was opened.
-- Not covered by a test: a mount point inside the installation, the atomic creation of a lock directory with its
-  owner, a SQLite writer in another process (the concurrent-writer test appends to a JSON file), and the order in
-  which the copy tool publishes the pointer.
+- Not covered by a test: a mount point inside the installation and the atomic creation of a lock directory with its
+  owner. A SQLite writer in another process and the order in which the copy tool publishes the pointer are covered
+  by `hogar-unidad.test.mjs` and `carpeta-a-la-app.test.mjs`.
+- `node --test scripts/lib/hogar-unidad.test.mjs` => 38 passed, 0 failed
+- `node --test scripts/lib/formulario-no-guardado.test.mjs` => 1 passed, 0 failed
 
 ## note
 
