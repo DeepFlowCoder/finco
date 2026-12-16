@@ -47,7 +47,7 @@ Detalle: docs/agentes/tablero-y-pagos.md (20 secciones).
 
 ### App local y registro
 
-Detalle: docs/agentes/app-local.md (22 secciones).
+Detalle: docs/agentes/app-local.md (23 secciones).
 
 - La APP LOCAL del capitán (`SPEC-app-local`)
 - El plan de huecos: pegable y con la fuente honesta
@@ -72,6 +72,7 @@ Detalle: docs/agentes/app-local.md (22 secciones).
 - «Lo que corre solo»: avisos, CFO and junta turn on and off from «Tu registro», and nothing turns on by itself
 - The household is ONE unit: `hogares/<id>/` behind a pointer, and what stays with the installation
 - «Tus datos»: exportar e importar viven en la VENTANA, jamás en una ruta HTTP (SCR-849)
+- «Por decidir»: los asuntos abiertos como tarjetas sobre el tablero; la respuesta en botones corre el acto de su pantalla (FC-Entry 096)
 
 ### Categorización, grupos y ledger
 

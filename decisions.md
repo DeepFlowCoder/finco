@@ -149,3 +149,18 @@ copy. The clear .zip is written and reread in that temporary folder and then mov
 which is held by its identity while the .zip is placed; if that folder moved, was replaced at its place or now syncs
 differently, the .zip is removed from it and nothing is left. The safety .zip an import saves first follows the same rule
 for its own backup folder. The Mac window and the program's arguments are unchanged.
+
+## FC-Entry 096 — «Por decidir»: the open matters arrive as cards above the household board, and RS6 gives way where the answer fits in buttons
+
+**Amends:** RS6 of the weekly review (a button only leads to its door, and the door confirms). The change was asked for by
+the captain: where the answer fits in buttons the card brings them and runs the act its source screen already runs
+(simulate, then apply with the token; a token that no longer matches writes nothing and the card shows again); an act whose
+plan asks for a second «sí» (anything that deletes) asks it on the card; everything else still leads to its door. The block
+adds no judge and no list: its cards are the open items `componerAsuntos` already returns, in its order, plus three sources
+no judge says yet: a doubtful category (the largest pending movement the memory of what was confirmed can name), a new version
+and bringing your data in («Trae tus datos» on an empty register, «Lo que falta» for 14 days after an import). The one-tap
+sources go first so a long list never hides them; at most 3 cards show, «Ver todo» leads to «Tus asuntos abiertos», and no
+count of what is pending is drawn. No script and no model. Window actions are `finco-ventana:` links, drawn only in the Mac
+window. Roles: a card is delivered only if the role can use its act (`caraDelHogar` drops the card, and the block when it
+empties), so the phone shows its own cards on the same board. The only act with buttons today is the category one
+(`cotidiana`, the class of the queue it reuses); a source with another class needs its own route pair.

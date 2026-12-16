@@ -185,8 +185,8 @@ export const RUTAS = Object.freeze({
   huecosGuardar: "/huecos/guardar",
   // D-9 «fijar el nivel» (recibo 0315): desde el tablero, por la puerta de `ops/presupuesto.sh
   // declarar`; SIMULA antes de guardar y el nivel viaja en el CUERPO.
-  nivelSimular: "/tablero/nivel/simular",
-  nivelGuardar: "/tablero/nivel/guardar",
+  nivelSimular: "/tablero/nivel/simular", nivelGuardar: "/tablero/nivel/guardar",
+  decidirSimular: "/tablero/decidir/simular", decidirGuardar: "/tablero/decidir/guardar", // «Por decidir»: el tipo de la tarjeta viaja en el CUERPO
   // «Armar escenario» (recibo 0331): mirar es GET (los valores de tu plan) o POST «Recalcular» (las
   // variables viajan en el CUERPO: un abono extra es una cifra, y una cifra no va en una URL);
   // «Usar este escenario» SIMULA antes de guardar.
@@ -1855,7 +1855,7 @@ export function validarEstado(estado) {
     // sitio que importa la vista del tablero. Acá sólo se exige que haya algo que envolver.
     if (typeof estado.cuerpo !== "string" || !estado.cuerpo) e.push("tablero-sin-cuerpo");
     // Su cabeza (recibo 0357) llega igual de dibujada: la ceja y el selector, como texto.
-    for (const k of ["ceja", "lado"]) if (estado[k] != null && typeof estado[k] !== "string") e.push(`tablero-${k}-sin-forma`);
+    for (const k of ["ceja", "lado", "decidir"]) if (estado[k] != null && typeof estado[k] !== "string") e.push(`tablero-${k}-sin-forma`);
     if (estado.remoto != null && typeof estado.remoto !== "boolean") e.push("tablero-remoto-sin-forma");
     // Fijar el nivel (D-9): la simulación trae su token, el nivel y el antes/después; o sus errores.
     const s = estado.nivel;

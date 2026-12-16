@@ -441,10 +441,15 @@ const ICONO_DESCARGA = `<svg viewBox="0 0 16 16" width="14" height="14" aria-hid
  * manual. Nunca dice «al día» ni ofrece sobre una versión sin verificar. Son enlaces `finco-ventana:`: sólo la
  * ventana de la Mac los atiende, y el destino viaja en el enlace para que la ventana rechace una oferta que cambió.
  */
-export function controlDeActualizar(instalada, oferta) {
+export function versionOfrecida(instalada, oferta) {
   const verificada = instalada?.estado === "instalada" && instalada.version;
-  if (verificada && oferta?.estado === "lista" && oferta.version && compararVersiones(oferta.version, instalada.version) > 0) {
-    const v = esc(oferta.version);
+  return verificada && oferta?.estado === "lista" && oferta.version && compararVersiones(oferta.version, instalada.version) > 0 ? oferta.version : null;
+}
+
+export function controlDeActualizar(instalada, oferta) {
+  const nueva = versionOfrecida(instalada, oferta);
+  if (nueva) {
+    const v = esc(nueva);
     return `<a class="actualizar" href="finco-ventana:instalar?v=${v}" title="Confirmar la instalación de ${v}">${ICONO_DESCARGA}<span>Actualizar a ${v}</span></a>`;
   }
   return `<a class="actualizar buscar" href="finco-ventana:buscar" title="Consultar GitHub y abrir Novedades"><span>Buscar versión nueva</span></a>`;

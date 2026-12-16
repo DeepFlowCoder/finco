@@ -56,6 +56,21 @@ function ocultosDe(form) {
   return cuerpo;
 }
 
+const RE_TARJETA_POR_DECIDIR = /<article class="pd-tarjeta" data-por-decidir-tarjeta\b[\s\S]*?<\/article>/g;
+const RE_ENLACE_PROPIO = /<a\b[^>]*\shref="(\/[^"]*)"[^>]*>[\s\S]*?<\/a>/g;
+
+/**
+ * ¿Deja pasar el servidor este enlace a una ruta propia? `data-guarda` = la ruta POST del acto al que lleva: abrir la
+ * página es lectura, pero un botón de «guardar» que el rol no puede usar no se ofrece (un acto cotidiano, no una lectura).
+ */
+function enlacePermitido(a, href, clase, quitadas) {
+  const guarda = ATRIBUTO(a.slice(0, a.indexOf(">") + 1), "data-guarda");
+  const c = guarda ? clase("POST", desescapar(guarda).split(/[?#]/)[0], {}) : clase("GET", desescapar(href).split(/[?#]/)[0], {});
+  if (c.ok) return true;
+  quitadas.add(c.clase);
+  return false;
+}
+
 /** Juzga un formulario: `{html, quitadas:[clase…]}` con lo que el rol no permite fuera. */
 function juzgarFormulario(form, clase) {
   const m = RE_FORM_EXACTO.exec(form);
@@ -112,20 +127,20 @@ export function conCara(html, cara) {
 export function caraDelHogar(html, { persona, clase, cara = caraDeCabeza({ nombre: persona.nombre }), enLaMac = false }) {
   if (typeof html !== "string" || !html.includes(`<div class="cabeza">`)) return html;
   const quitadas = new Set();
-  let compuesta = html.replace(RE_FORM, (form) => {
+  // «Por decidir»: una tarjeta cuyo botón de acto el rol no puede usar no se entrega, ni una que se quedó sin ninguna acción.
+  let compuesta = html.replace(RE_TARJETA_POR_DECIDIR, (tarjeta) => {
+    const actos = (t) => (t.match(/<form class="pd-acto"/g) ?? []).length;
+    const juzgada = tarjeta.replace(RE_FORM, (form) => { const r = juzgarFormulario(form, clase); r.quitadas.forEach((c) => quitadas.add(c)); return r.html; })
+      .replace(RE_ENLACE_PROPIO, (a, href) => (enlacePermitido(a, href, clase, quitadas) ? a : ""));
+    return actos(juzgada) < actos(tarjeta) || !/<(?:a|form)\b/.test(juzgada.replace(/<h3>[\s\S]*?<\/h3>/, "")) ? "" : juzgada;
+  });
+  compuesta = compuesta.replace(/<section class="caja pd-bloque" data-por-decidir\b[\s\S]*?<\/section>/, (b) => (b.includes("data-por-decidir-tarjeta") ? b : ""));
+  compuesta = compuesta.replace(RE_FORM, (form) => {
     const r = juzgarFormulario(form, clase);
     r.quitadas.forEach((c) => quitadas.add(c));
     return r.html;
   });
-  compuesta = compuesta.replace(/<a\b[^>]*\shref="(\/[^"]*)"[^>]*>[\s\S]*?<\/a>/g, (a, href) => {
-    // `data-guarda` = la ruta POST del acto al que lleva el enlace: abrir la página es lectura, pero un
-    // botón de «guardar» que el rol no puede usar no se ofrece (un acto cotidiano, no una lectura).
-    const guarda = ATRIBUTO(a.slice(0, a.indexOf(">") + 1), "data-guarda");
-    const c = guarda ? clase("POST", desescapar(guarda).split(/[?#]/)[0], {}) : clase("GET", desescapar(href).split(/[?#]/)[0], {});
-    if (c.ok) return a;
-    quitadas.add(c.clase);
-    return "";
-  });
+  compuesta = compuesta.replace(RE_ENLACE_PROPIO, (a, href) => (enlacePermitido(a, href, clase, quitadas) ? a : ""));
   compuesta = conCara(compuesta, cara);
   const aviso = avisoDeRol(persona.rol, quitadas, enLaMac);
   return aviso ? compuesta.replace("<main>\n", `<main>\n<p class="cara-aviso" role="note">${esc(aviso)}</p>\n`) : compuesta;

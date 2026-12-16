@@ -14,7 +14,11 @@ export const JUECES = Object.freeze({
   agenda: 'Agenda de pagos', semanal: 'Revisión semanal', cobertura: 'Cobertura de estados',
   puesta: 'Puesta a punto', asesor: 'Propuestas del asesor',
 });
-/** La puerta de siempre de cada vía de la puesta a punto; el botón sólo lleva ahí, la puerta confirma. */
+/**
+ * La puerta de siempre de cada vía de la puesta a punto. Un asunto sólo lleva ahí y la puerta confirma. Sobre el
+ * tablero, «Por decidir» (`app-local/por-decidir.mjs`) cambia la regla RS6 por pedido del capitán: sólo donde la
+ * respuesta cabe en botones la tarjeta los trae y corre el acto de la puerta; ningún asunto de esta lib lo hace todavía.
+ */
 const PUERTA_DE_VIA = Object.freeze({
   ficha: RUTAS.registro, alta: RUTAS.registro, perfil: RUTAS.registro, documentos: RUTAS.registro,
   bandeja: LISTA_DE_LA_BANDEJA, portal: RUTAS.estados, huecos: PASO_CONFIRMAR_UN_DATO, saldo: RUTAS.saldoHoy, anotar: RUTAS.anotar,
