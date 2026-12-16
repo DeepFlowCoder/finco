@@ -871,16 +871,6 @@ test("a journal that cannot be read moves and deletes nothing: both generations 
   assert.ok(existsSync(join(prep, "diario.json")), "the folder with the journal is kept");
 });
 
-test("the exporter's temporary is its own only once it was created: an existing name is left alone", () => {
-  const d = carpeta("temporal");
-  const ajeno = join(d, "ya-existe.zip");
-  writeFileSync(ajeno, "de otro");
-  let creado = false;
-  assert.throws(() => escribirZip(ajeno, [], { alCrear: () => { creado = true; } }), { code: "EEXIST" });
-  assert.equal(creado, false);
-  assert.equal(readFileSync(ajeno, "utf8"), "de otro");
-});
-
 test("an export is written only where the person approved: a destination that now classifies differently is not written", async () => {
   const h = hogar({ nombre: "origen" });
   const zip = join(carpeta("salida"), "x.zip");

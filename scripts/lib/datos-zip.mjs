@@ -44,10 +44,9 @@ const cabecera = (tam) => Buffer.alloc(tam);
  * `/` is a folder. Returns the entries as they were written, with their offsets and crc, so a caller can
  * compare them with what it reads back.
  */
-export function escribirZip(destino, entradas, { alCrear = () => {} } = {}) {
+export function escribirZip(destino, entradas) {
   if (entradas.length > MAXIMO_ENTRADAS) throw falloZip("zip-demasiados", "Son demasiados archivos para un .zip.");
   const fd = openSync(destino, "wx", 0o600);
-  alCrear();
   const escritas = [];
   let posicion = 0;
   const poner = (b) => { let n = 0; while (n < b.length) n += writeSync(fd, b, n, b.length - n); posicion += b.length; };
