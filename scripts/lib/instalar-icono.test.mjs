@@ -15,7 +15,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -297,10 +297,21 @@ function carpetaCon(nombre, cuerpo) {
   chmodSync(join(dir, nombre), 0o755);
   return dir;
 }
-/** El PATH que el instalador hornearía si su terminal tuviera `path`: `path_lanzador` tal cual, corrido en bash. */
+/** A program's absolute path in the PATH the tests themselves run with. */
+function absolutePath(program) {
+  return execFileSync("bash", ["-c", 'command -v "$1"', "bash", program], { encoding: "utf8" }).trim();
+}
+/** A throwaway folder standing in for the system folders: it holds only `dirname`, the one outside program `path_lanzador` runs. */
+function systemStandIn() {
+  const dir = mkdtempSync(join(tmpdir(), "icono-bin-system-"));
+  symlinkSync(absolutePath("dirname"), join(dir, "dirname"));
+  return dir;
+}
+/** The PATH the installer would bake if its terminal had `path`: `path_lanzador` as is, run in bash. */
 function pathHorneado(path) {
   const funcion = CODIGO.slice(CODIGO.indexOf("path_lanzador() {"), CODIGO.indexOf("exigir_version() {"));
-  return execFileSync("bash", ["-c", `${funcion}\npath_lanzador`], { encoding: "utf8", env: { PATH: path } });
+  // Node looks the program up in the child's PATH, and `path` holds only throwaway folders: bash goes by its absolute path.
+  return execFileSync(absolutePath("bash"), ["-c", `${funcion}\npath_lanzador`], { encoding: "utf8", env: { PATH: path } });
 }
 const ESTADO_SINT = JSON.stringify({ BackendState: "Running", Self: { DNSName: `${NOMBRE_SINT}.`, UserID: 1 }, User: { 1: { LoginName: CUENTA_SINT } } });
 
@@ -309,18 +320,22 @@ const ESTADO_SINT = JSON.stringify({ BackendState: "Running", Self: { DNSName: `
 test("el PATH horneado lleva la carpeta de tailscale, y con ese PATH «Aparatos» encuentra el nombre de la Mac", async (t) => {
   const node = carpetaCon("node", "exit 0"), lsof = carpetaCon("lsof", "exit 0"), open = carpetaCon("open", "exit 0");
   const tailscale = carpetaCon("tailscale", `[ "$1 $2" = "status --json" ] || exit 2\nprintf '%s' '${ESTADO_SINT}'`);
-  t.after(() => { for (const d of [node, lsof, open, tailscale]) rmSync(d, { recursive: true, force: true }); });
+  // The terminal's system folders are a stand-in, never the real /usr/bin and /bin: a host's /usr/bin can hold
+  // tailscale or claude (a Linux server running Tailscale does), and `command -v` would then bake /usr/bin among
+  // the program folders.
+  const sistema = systemStandIn();
+  t.after(() => { for (const d of [node, lsof, open, tailscale, sistema]) rmSync(d, { recursive: true, force: true }); });
   const SISTEMA = "/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin";
 
-  const horneado = pathHorneado(`${node}:${lsof}:${open}:${tailscale}:/usr/bin:/bin`);
-  assert.equal(horneado, `${node}:${lsof}:${open}:${tailscale}:${SISTEMA}`, "cada carpeta una vez, las del sistema después");
-  // Sin tailscale en la terminal (o con un PATH ya horneado sin él), /usr/local/bin sigue: ahí lo deja Tailscale en macOS.
-  assert.equal(pathHorneado(`${node}:${lsof}:${open}:/usr/bin:/bin`), `${node}:${lsof}:${open}:${SISTEMA}`);
+  const horneado = pathHorneado(`${node}:${lsof}:${open}:${tailscale}:${sistema}`);
+  assert.equal(horneado, `${node}:${lsof}:${open}:${tailscale}:${SISTEMA}`, "each folder once, the system folders after");
+  // With no tailscale in the terminal (or a PATH already baked without it), /usr/local/bin still follows: Tailscale puts it there on macOS.
+  assert.equal(pathHorneado(`${node}:${lsof}:${open}:${sistema}`), `${node}:${lsof}:${open}:${SISTEMA}`);
 
-  // «Tu semana» lanza `claude` por el PATH (§asesor-A9): su carpeta (p. ej. ~/.local/bin del instalador nativo) se hornea también.
+  // «Tu semana» runs `claude` through the PATH (§asesor-A9): its folder (such as ~/.local/bin from the native installer) is baked too.
   const claude = carpetaCon("claude", "exit 0");
   t.after(() => rmSync(claude, { recursive: true, force: true }));
-  assert.equal(pathHorneado(`${node}:${lsof}:${open}:${claude}:/usr/bin:/bin`), `${node}:${lsof}:${open}:${claude}:${SISTEMA}`);
+  assert.equal(pathHorneado(`${node}:${lsof}:${open}:${claude}:${sistema}`), `${node}:${lsof}:${open}:${claude}:${SISTEMA}`);
 
   // La app abierta desde el icono corre con ESE PATH. El `tailscale` de descarte va antes que /usr/local/bin,
   // así que el real jamás se invoca.
