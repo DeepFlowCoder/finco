@@ -44,7 +44,8 @@ async function poblar(codigo, hogar = codigo) {
 }
 
 function vaciar(arbol) {
-  for (const n of ["data", "config", "output", "antes-de-importar"]) rmSync(join(arbol, n), { recursive: true, force: true });
+  // An import leaves the household behind its pointer; if it stayed, the tree would still read as «in use».
+  for (const n of ["data", "config", "output", "antes-de-importar", "hogar-actual", "hogares"]) rmSync(join(arbol, n), { recursive: true, force: true });
 }
 
 if (orden === "poblar") await poblar(exigirPropio(destino));
