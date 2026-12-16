@@ -1,7 +1,7 @@
 ---
 receipt: 0498
 clauses: [SPEC-app-local§hogar]
-code_sha: a2f010a
+code_sha: b51d22b
 verifier: code
 ---
 
