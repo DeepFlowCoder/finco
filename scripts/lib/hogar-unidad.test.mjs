@@ -371,7 +371,7 @@ test("after a killed migration the packaged launcher (servidor.sh, then app.sh) 
   const puerto = String(20000 + Math.floor(Math.random() * 20000));
   const { app, uso, entorno, reabrir } = paqueteSintetico(tmp, candados);
   let lanzador;
-  const cerrar = () => spawnSync("sh", [join(uso, "ops", "app.sh"), "cerrar"], { cwd: uso, env: { ...entorno, PUERTO_APP: puerto }, encoding: "utf8" });
+  const cerrar = () => spawnSync("bash", [join(uso, "ops", "app.sh"), "cerrar"], { cwd: uso, env: { ...entorno, PUERTO_APP: puerto }, encoding: "utf8" });
   try {
     assert.equal(reabrir().status, 0);
     mkdirSync(join(uso, "data", "base_datos"), { recursive: true });
