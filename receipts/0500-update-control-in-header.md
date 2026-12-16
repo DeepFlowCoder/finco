@@ -1,7 +1,7 @@
 ---
 receipt: 0500
 clauses: [SPEC-app-local§version-en-la-cabeza]
-code_sha: 6b57f57
+code_sha: e9c7600
 verifier: code
 novedad: The Mac window now shows the installed version at the top left beside finco, with a compact «Actualizar a vX» (or «Buscar versión nueva») control, and the app menu has «Buscar versión nueva…» under «Acerca de finco».
 ---
@@ -15,7 +15,7 @@ Novedades. A cached offer was never visible from the header.
 
 ## green
 
-- `node --test scripts/lib/version-cabeza.test.mjs => 16 pass, 0 fail` @ 6b57f57. The chip follows the brand; an offer
+- `node --test scripts/lib/version-cabeza.test.mjs => 16 pass, 0 fail` @ e9c7600. The chip follows the brand; an offer
   newer than the verified install reads «Actualizar a v1.6» and asks for that version; a missing, equal, older, errored
   or «al día» offer, or unverified code, reads the manual search and never «al día»; an offer of another commit is not
   shown; `--hogar` carries neither chip nor control.
