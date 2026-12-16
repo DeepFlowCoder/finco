@@ -18,6 +18,15 @@ export const NOTAS_ES = Object.freeze({
       "Desde la app del Mac instalada con el disco, «Aparatos» ahora encuentra Tailscale y enciende la puerta del teléfono.",
     ],
   },
+  "v1.7": {
+    nuevos: [
+      "La app del Mac instalada con el disco muestra su número de versión en el encabezado, en Novedades y en «Código en uso», y Novedades muestra las notas de la versión en español.",
+      "La ventana del Mac muestra la versión instalada arriba a la izquierda, junto a finco, con un control «Actualizar a vX» (o «Buscar versión nueva») compacto, y el menú de la app tiene «Buscar versión nueva…» bajo «Acerca de finco».",
+      "Puedes exportar tus datos a un .zip desde Tu registro e importar una carpeta o un .zip, con revisiones antes de escribir nada.",
+      "En Tu registro de la ventana del Mac aparece «Lo que corre solo»: avisos, CFO y la junta semanal, cada uno encendido, apagado o desconocido, y lo enciendes o apagas tras una confirmación que dice qué hace y con qué frecuencia corre.",
+    ],
+    arreglos: [],
+  },
 });
 
 /** `v` con sus viñetas en español, o `v` sin tocar si no hay traducción que calce con el original. */
