@@ -12,7 +12,7 @@ import { inventario, tomarHogar } from "./carpeta-de-uso.mjs";
 import { raizHogar } from "./hogar-unidad.mjs";
 import { MAXIMO_ARCHIVO, abrirZip, escribirZip } from "./datos-zip.mjs";
 import {
-  FORMATO, LIBRO, MANIFIESTO, abrirCopiaDeLibro, carpetaSincronizada, copiarLibroFijo, exigirCarpetasReales, exigirNombresDeVuelta, exigirTamanos, falloDatos, huellaDeArchivo, huellaDelLibro,
+  FORMATO, LIBRO, MANIFIESTO, abrirCopiaDeLibro, archivosIguales, carpetaSincronizada, copiarLibroFijo, exigirCarpetasReales, exigirNombresDeVuelta, exigirTamanos, falloDatos, huellaDeArchivo, huellaDelLibro,
   leerRegular, libroSano, listarHogar, migracionesDelLibro, perfilesAprendidos, versionDeFinco,
 } from "./datos-hogar.mjs";
 
@@ -154,7 +154,7 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
     const releido = relerExportado({ zip, raiz, instalacion, libro, manifiesto, textoManifiesto, descarte });
     publicarEnCarpeta({ zip, carpeta: carpetaDestino, id: idDestino, nombre: final.slice(carpetaDestino.length + 1), sincroniza, sincronizada, sinReemplazar, alPaso: ganchos.publicando });
     const bytes = archivos.reduce((s, a) => s + a.bytes, 0);
-    return { ok: true, archivos: archivos.length, bytes, destino: final, sincronizada, igualesAlLibro: releido, texto: `${archivos.length} archivos, iguales a tu libro` };
+    return { ok: true, archivos: archivos.length, bytes, destino: final, sincronizada, igualesAlLibro: releido, texto: archivosIguales(archivos.length, "a tu libro") };
   } finally {
     rmSync(descarte, { recursive: true, force: true });
     desarmar();

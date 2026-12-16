@@ -75,7 +75,8 @@ enum Datos {
     /// What the person sees before importing: file count, size, version and the ledger's day. Never a file name or a value.
     static func textoDeResumen(_ r: [String: Any]?) -> String? {
         guard ok(r), let s = r?["resumen"] as? [String: Any], let n = s["archivos"] as? Int else { return nil }
-        var partes = ["\(n) archivos (\(bytesLegibles(s["bytes"] as? Int ?? 0)))"]
+        let cuantos = n == 1 ? "1 archivo" : "\(n) archivos"
+        var partes = ["\(cuantos) (\(bytesLegibles(s["bytes"] as? Int ?? 0)))"]
         if let v = s["version"] as? String, Versiones.esVersion(v) { partes.append("de finco \(v)") } else { partes.append("sin versión de finco conocida") }
         if let f = s["fecha"] as? String, let dia = diaLocal(f) { partes.append("del \(dia)") }
         var texto = "Encontré " + partes.joined(separator: ", ") + "."

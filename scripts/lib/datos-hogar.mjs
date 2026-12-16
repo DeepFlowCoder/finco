@@ -22,6 +22,8 @@ export const REGISTRO_DE_IMPORTACION = "data/ultima-importacion.json";
 export const CARPETA_DE_ANTES = "antes-de-importar";
 
 export const falloDatos = (codigo, texto) => Object.assign(new Error(texto), { codigo });
+/** «1 archivo, igual al .zip», «3 archivos, iguales al .zip»: the export, the import and «Última importación» all take it from here, so they agree in number. */
+export const archivosIguales = (n, aQue) => (n === 1 ? `1 archivo, igual ${aQue}` : `${n} archivos, iguales ${aQue}`);
 
 // What `esRetenido` names (phone access, the advisor's key, proposals and log, restore points, the version records and the
 // write-invocation log) belongs to this installation and stays where it is: a pairing or a key copied to another Mac would

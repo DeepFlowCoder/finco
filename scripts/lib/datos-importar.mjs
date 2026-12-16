@@ -17,7 +17,7 @@ import { copiarYCotejar, inventario, tomarHogar } from "./carpeta-de-uso.mjs";
 import { exportarDatos } from "./datos-exportar.mjs";
 import { MAXIMO_ARCHIVO, MAXIMO_TOTAL, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG, abrirZip } from "./datos-zip.mjs";
 import {
-  CARPETAS_DEL_HOGAR, CARPETA_DE_ANTES, FORMATO, LIBRO, MANIFIESTO, REGISTRO_DE_IMPORTACION, abrirCopiaDeLibro, canonica, carpetaSincronizada, conteosDelLibro, esLibro,
+  CARPETAS_DEL_HOGAR, CARPETA_DE_ANTES, FORMATO, LIBRO, MANIFIESTO, REGISTRO_DE_IMPORTACION, abrirCopiaDeLibro, archivosIguales, canonica, carpetaSincronizada, conteosDelLibro, esLibro,
   exigirCarpetasReales, excluida, falloDatos, huellaDeArchivo, huellaDelLibro, leerRegular, libroSano, listarHogar, migracionesDelCodigo,
   migracionesDelLibro, versionDeFinco,
 } from "./datos-hogar.mjs";
@@ -522,7 +522,7 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     try { if (diarioHecho.anterior !== null) rmSync(dirDeGeneracion(raiz, diarioHecho.anterior), { recursive: true, force: true }); }
     catch { conservar = true; }
     const sujeto = fuente.tipo === "zip" ? "al .zip" : "a la carpeta";
-    return { ok: true, archivos: resumen.archivos, bytes: resumen.bytes, texto: `${resumen.archivos} archivos, iguales ${sujeto}`, migrado, antes, falta };
+    return { ok: true, archivos: resumen.archivos, bytes: resumen.bytes, texto: archivosIguales(resumen.archivos, sujeto), migrado, antes, falta };
   } finally {
     fuente?.cerrar();
     // A generation that was built and never became the household goes with the import that built it.
