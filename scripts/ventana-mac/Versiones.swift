@@ -10,8 +10,16 @@ enum Versiones {
     static let esquema = "finco-ventana"
 
     static func accion(_ url: URL) -> Accion? {
-        guard url.scheme?.lowercased() == esquema else { return nil }
-        return Accion(rawValue: String(url.absoluteString.dropFirst(esquema.count + 1)))
+        guard url.scheme?.lowercased() == esquema, let c = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        return Accion(rawValue: c.path)
+    }
+
+    /// La versión que la página mostraba al pedir `instalar` (`finco-ventana:instalar?v=v1.6`). Sin ella, o mal formada, nil:
+    /// la ventana entonces instala sólo lo que ella misma leyó (enlaces anteriores sin destino).
+    static func objetivo(_ url: URL) -> String? {
+        guard let c = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let v = c.queryItems?.first(where: { $0.name == "v" })?.value, esVersion(v) else { return nil }
+        return v
     }
 
     /// Las direcciones que «Copiar enlace» puede dejar en el portapapeles: sólo la dirección del QR del atajo a la puerta del

@@ -17,6 +17,8 @@ const INICIO = pagina("Inicio", `
 // «Novedades» con los enlaces que sólo la ventana atiende; `/atacar` intenta el mismo pedido sin un clic de la persona.
 const NOVEDADES = pagina("Novedades", `
   <a id="inst" href="finco-ventana:instalar">instalar</a>
+  <a id="inst-v" href="finco-ventana:instalar?v=v1.1">instalar la que se ve</a>
+  <a id="inst-viejo" href="finco-ventana:instalar?v=v9.9">instalar una oferta que cambió</a>
   <a id="volv" href="finco-ventana:volver">volver</a>
   <a id="busc" href="finco-ventana:buscar">buscar</a>
   <a id="otro" href="finco-ventana:formatear">otro</a>

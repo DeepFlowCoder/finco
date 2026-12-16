@@ -230,6 +230,7 @@ Task { @MainActor in
         _ = await esperar(20) { v.oferta?.lista == true }
         registro["ofertaAlAbrir"] = v.oferta?.version ?? ""
         _ = await ir("Novedades", "/novedades")
+        registro["marcaVentana"] = await js("document.documentElement.getAttribute('data-ventana') ?? 'no'")
         // Lo que no es un clic de la persona sobre una página de finco no pide nada.
         _ = await js("location.href='finco-ventana:instalar'")
         try? await Task.sleep(nanoseconds: 500_000_000)
@@ -238,6 +239,24 @@ Task { @MainActor in
         _ = await js("document.getElementById('marco').contentDocument.getElementById('dentro').click()")
         try? await Task.sleep(nanoseconds: 700_000_000)
         registro["sinClicNoPide"] = preguntas().isEmpty && registroCambios().isEmpty && v.web.url?.path == "/novedades"
+        // La página dice QUÉ versión mostraba: si la oferta de la ventana ya es otra, no se confirma nada.
+        respuestas = [true]; await clic("inst-viejo")
+        _ = await esperar(20) { !v.buscando && !v.web.isLoading }
+        registro["ofertaCambio"] = preguntas().isEmpty && registroCambios().isEmpty && avisos().last?.hasPrefix("La oferta cambió: ya no es v9.9") == true
+        respuestas = [false]; await clic("inst-v")
+        registro["pideLaMostrada"] = preguntas() == ["¿Instalar v1.1?"] && registroCambios().isEmpty
+        // La búsqueda es observable: la oferta cambia ANTES del clic y la ventana sólo la toma si consulta (--consultar) y vuelve a Novedades.
+        func consultas() -> Int { ((try? String(contentsOf: estado.appendingPathComponent("consultas.log"), encoding: .utf8)) ?? "").split(separator: "\n").count }
+        let consultasAntes = consultas()
+        oferta(#"{"estado":"lista","version":"v1.3","actual":"v1.0","puede_volver":false}"#)
+        await clic("busc")
+        _ = await esperar(20) { v.oferta?.version == "v1.3" && !v.buscando && !v.web.isLoading && v.web.url?.path == "/novedades" }
+        registro["buscaYVaANovedades"] = v.oferta?.version == "v1.3" && consultas() == consultasAntes + 1 && v.web.url?.path == "/novedades"
+        oferta(#"{"estado":"lista","version":"v1.1","actual":"v1.0","puede_volver":false}"#)
+        v.buscarVersion(); _ = await esperar(20) { v.oferta?.version == "v1.1" && !v.buscando && !v.web.isLoading }
+        registro["menuBuscar"] = "\(NSApp.mainMenu?.items.first?.submenu?.items.prefix(3).map { $0.title } ?? [])"
+        registro["atajoIr"] = NSApp.mainMenu?.items.compactMap { $0.submenu }.flatMap { $0.items }.filter { $0.title == "Buscar versión nueva" }.map { $0.keyEquivalent }.first ?? ""
+        registro["preguntas"] = [String]()
         // Instalar: se dice que no, no corre nada; se dice que sí, se apaga finco y corre `cambiar`.
         respuestas = [false]; await clic("inst")
         registro["noInstala"] = preguntas() == ["¿Instalar v1.1?"] && registroCambios().isEmpty

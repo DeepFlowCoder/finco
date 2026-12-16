@@ -139,7 +139,8 @@ export function manejar(peticion) {
 function conVersion(r, ctx) {
   if (typeof r?.cuerpo !== "string" || !r.cuerpo.includes(MARCA_DE_VERSION)) return r;
   const instalada = ctx?.raiz && ctx.via !== "hogar" ? actoNovedades.instalada({ raiz: ctx.raiz, adelanto: ctx.adelanto }) : null;
-  return { ...r, cuerpo: conVersionEnCabeza(r.cuerpo, instalada) };
+  // La oferta se lee del archivo que dejó la ventana: sin red, y `oferta` la descarta si ya no corresponde al registro.
+  return { ...r, cuerpo: conVersionEnCabeza(r.cuerpo, instalada, instalada ? actoNovedades.oferta({ raiz: ctx.raiz }) : null) };
 }
 
 function manejarConCandado(peticion) {

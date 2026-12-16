@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { manejar } from "./app-local/app.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
-import { MARCA_DE_VERSION, conVersionEnCabeza, versionDeCabeza, pagina } from "./app-local/pantallas/marco.mjs";
+import { MARCA_DE_VERSION, conVersionEnCabeza, controlDeActualizar, versionDeCabeza, pagina } from "./app-local/pantallas/marco.mjs";
 import { sembrarHogar, HOY } from "../../tests/fixtures/tablero-hogar/sembrar.mjs";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
@@ -66,7 +66,8 @@ test("conVersionEnCabeza: la marca se vuelve el chip, o se quita sin rastro; sin
   assert.ok(!sin.includes(MARCA_DE_VERSION) && !sin.includes(`class="version"`));
   assert.equal(sin, html.replace(`${MARCA_DE_VERSION}\n`, ""));
   const con = conVersionEnCabeza(html, { estado: "instalada", version: "v1.0", desde: "2026-11-19" });
-  assert.match(con, /<div class="cabeza">[\s\S]*<\/nav>\n<a class="version"[^>]*><span>v1\.0<span class="v-mas"> · instalada el 19 nov<\/span><\/span><\/a>\n/);
+  // FINC-28: la versión va pegada a la marca, a la izquierda, y antes de las secciones.
+  assert.match(con, /<div class="cabeza">\n<a class="marca"[^>]*>finco<\/a>\n<a class="version"[^>]*><span>v1\.0<span class="v-mas"> · instalada el 19 nov<\/span><\/span><\/a>\n<a class="actualizar buscar" href="finco-ventana:buscar"[^>]*><span>Buscar versión nueva<\/span><\/a>\n<nav/);
   const sinCabeza = pagina({ titulo: "t", encabezado: "Entrada", cuerpo: "", sinCabeza: true });
   assert.equal(conVersionEnCabeza(sinCabeza, { estado: "sin-registro" }), sinCabeza);
 });
@@ -259,4 +260,42 @@ test("un registro que cambió o apareció después del arranque NO se anuncia in
   assert.match(await chip(ctx), /^v1\.0\.5 · instalada el \d{1,2} nov$/);
   assert.equal(texto(versionDeCabeza({ estado: "adelantada", version: "v1.0.4", desde: "2026-11-20", cambios: null })), "⊘ código distinto del registro");
   assert.equal(texto(versionDeCabeza({ estado: "adelantada", version: null, desde: "2026-11-20", cambios: 3 })), "⊘ +3 sin versión · sobre un código sin etiqueta");
+});
+
+// FINC-28 · el control de actualizar junto a la versión. Ofertas inventadas; sin red ni git.
+const INSTALADA = { estado: "instalada", version: "v1.5", desde: "2026-11-19" };
+const LISTA = (version) => ({ estado: "lista", version, leida_en: "2026-12-01T10:00:00Z", puede_volver: false, omitidas: [] });
+
+test("controlDeActualizar: una oferta más nueva sobre una versión verificada dice «Actualizar a vX» y pide ESA versión", () => {
+  const c = controlDeActualizar(INSTALADA, LISTA("v1.6"));
+  assert.match(c, /^<a class="actualizar" href="finco-ventana:instalar\?v=v1\.6"/);
+  assert.equal(texto(c), "Actualizar a v1.6");
+  assert.match(c, /<svg viewBox="0 0 16 16" width="14" height="14"/, "flecha de 14 px");
+});
+
+test("controlDeActualizar: sin oferta apta se ofrece la búsqueda, nunca «al día» ni una versión sin verificar", () => {
+  const BUSCAR = /^<a class="actualizar buscar" href="finco-ventana:buscar"/;
+  for (const oferta of [null, { ...LISTA("v1.6"), estado: "al-dia" }, { ...LISTA("v1.6"), estado: "no-leida" },
+    LISTA("v1.5"), LISTA("v1.4")]) assert.match(controlDeActualizar(INSTALADA, oferta), BUSCAR, JSON.stringify(oferta));
+  for (const i of [{ estado: "adelantada", version: "v1.5", cambios: 2 }, { estado: "sin-comparar", version: "v1.5" }, { estado: "a-medias" }]) {
+    const c = controlDeActualizar(i, LISTA("v1.6"));
+    assert.match(c, BUSCAR, i.estado);
+    assert.ok(!/instalar|Actualizar a/.test(c), `${i.estado}: no ofrece instalar`);
+  }
+});
+
+test("manejar: la oferta guardada se lee SIN red y sólo si corresponde al registro; la puerta del hogar no lleva control", async (t) => {
+  const { ctx, registro, raiz } = await hogar(t);
+  registro(REGISTRO());
+  const oferta = (extra = {}) => writeFileSync(join(raiz, "data/version-oferta.json"), JSON.stringify({ formato: 1, leida_en: "2026-12-01T10:00:00Z",
+    actual: { version: "v1.0.2", commit: "a".repeat(40) }, estado: "lista", version: "v1.1", commit: "b".repeat(40), puede_volver: false, omitidas: [],
+    notas: "---\nversion: v1.1\ndesde: v1.0.2\nhasta: " + "b".repeat(40) + "\nfecha: 2026-12-01\n---\n\n# v1.1 — 1 Dec 2026\n\n## What's new\n\n- Something new.\n\n## Fixes\n\n- One fix.\n\nUnder the hood: 1 change you don't see.\n", ...extra }), { mode: 0o600 });
+  const pedir = (c) => manejar({ metodo: "GET", ruta: RUTAS.tablero, consulta: {}, cuerpo: {}, ctx: c });
+  oferta();
+  assert.match((await pedir(ctx)).cuerpo, /<a class="actualizar" href="finco-ventana:instalar\?v=v1\.1"/);
+  oferta({ actual: { version: "v1.0.2", commit: "c".repeat(40) } });
+  const vieja = (await pedir(ctx)).cuerpo;
+  assert.ok(!vieja.includes("Actualizar a") && vieja.includes("finco-ventana:buscar"), "una oferta de otro commit no se muestra");
+  oferta();
+  assert.ok(!(await pedir({ ...ctx, via: "hogar" })).cuerpo.includes("finco-ventana"));
 });

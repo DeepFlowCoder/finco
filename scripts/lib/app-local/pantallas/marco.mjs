@@ -19,6 +19,7 @@
 
 import { esc, envolver, REFERENTE_DE_PORTERO, CSS_GRAFICAS, CSS_TABLERO, CSS_KIT, cabezaDePagina, tabs, declararTokens, pesosRedondos } from "../../pagina-local.mjs";
 import { RUTAS, glifoDeHueco } from "../contrato.mjs";
+import { compararVersiones } from "../../version.mjs";
 import { ETIQUETAS_DE_APP } from "../../identidad-instalable.mjs";
 import { nombreDeCategoria, nombreDeFiltro, nombreDeOrigen, idDeOrigen, fechaCorta } from "../../nombres-del-hogar.mjs";
 
@@ -96,10 +97,23 @@ a.k-action{max-width:100%}
 .cabeza a.version{display:inline-flex;align-items:center;min-height:var(--ctl);min-width:var(--ctl);font-size:var(--t-xs);padding:0 var(--sp-2);color:var(--suave);font-weight:600;text-decoration:none;white-space:nowrap}
 .cabeza a.version>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .cabeza a.version:hover{color:var(--tinta)}
+/* El control de actualizar: 24 px visibles (fondo verde suave, texto de 13 px, flecha de 14 px) y un blanco de 44 px de alto
+   con un ::after transparente, para que el relleno no crezca. El alto cede al texto ampliado (min-height, rem). */
+.cabeza a.actualizar{position:relative;display:none;min-width:0;align-items:center;gap:6px;min-height:24px;margin:0 var(--sp-2);padding:0 var(--sp-2);border-radius:var(--r-2);font-size:max(13px,.8125rem);font-weight:600;line-height:1.2;white-space:nowrap;text-decoration:none;color:var(--t-acento-texto);background:var(--t-acento-suave)}
+/* Sólo la ventana de la Mac atiende los enlaces de la ventana: ella marca sus páginas con data-ventana (script de usuario de WKWebView); en un navegador o en el teléfono el enlace estaría muerto. */
+html[data-ventana] .cabeza a.actualizar{display:inline-flex}
+.cabeza a.actualizar::after{content:"";position:absolute;inset:-10px -4px}
+.cabeza a.actualizar.buscar{color:var(--suave);background:none}
+.cabeza a.actualizar.buscar:hover{color:var(--tinta);background:var(--papel)}
+.cabeza a.actualizar svg{flex:none}
+.cabeza a.actualizar span{overflow:hidden;text-overflow:ellipsis}
 @media (max-width:1149px){.cabeza .v-mas{display:none}}
 @media (max-width:1000px){.cabeza a.version{padding:0 var(--sp-1)}}
 @media (min-width:761px) and (max-width:949px){.cabeza a.version{display:none}}
 @media (max-width:760px){.cabeza .v-ancho{display:none}}
+/* Con el control, la fila de cuatro destinos ya no cabe de 761 a 1000 px: se quitan sus iconos (el nombre queda) antes que ocultar la acción o encimar la navegación. De 480 px para abajo la fila baja a dos renglones. */
+@media (min-width:761px) and (max-width:1000px){html[data-ventana] .cabeza a.destino svg{display:none}}
+@media (max-width:480px){html[data-ventana] .cabeza{flex-wrap:wrap;row-gap:0;padding-bottom:var(--sp-1)}}
 /* LA CARA DEL HOGAR (P3, SPEC-app-local§hogar H13): «Estás como: <nombre> · Novedades · Salir». Sólo la
    pone el modo --hogar (hogar-pantalla.mjs), y --app con «¿Quién eres?» («· Cambiar», recibo 0396). Va en su PROPIO renglón de la barra,
    alineada a la derecha: junto a los cinco destinos no cabe a 1100 px sin encimarse (medido con cinco, antes de FIC-48). En el
@@ -365,10 +379,10 @@ export function pagina({ titulo, encabezado, cuerpo, acuse = null, huecos = [], 
     .map(([ruta, , corto]) => `<a href="${ruta}"${ruta === aqui ? ` aria-current="page"` : ""}>${ICONOS_DE_DESTINO[ruta]}<span>${esc(corto)}</span></a>`).join("")}</nav>`;
   const cabeza = sinCabeza ? "" : `<div class="cabeza">
 <a class="marca" href="${RUTAS.portada}" title="${esc(aPortada)}">finco</a>
+${MARCA_DE_VERSION}
 <nav aria-label="Secciones">
 ${nav}
 </nav>
-${MARCA_DE_VERSION}
 ${botonApagar()}
 </div>`;
   const avisos = [
@@ -419,10 +433,27 @@ export function versionDeCabeza(i) {
   return `<a class="version" href="${RUTAS.novedades}" title="Novedades: qué versión tienes y qué trajo" data-version="${esc(i?.estado ?? "sin-registro")}"><span>${nucleo}${ancho ? `<span class="v-ancho">${ancho}</span>` : ""}<span class="v-mas">${mas}</span></span></a>`;
 }
 
-/** Compone la página ya dibujada: la marca de la barra se vuelve el chip, o se quita con `instalada` nula. */
-export function conVersionEnCabeza(html, instalada) {
+const ICONO_DESCARGA = `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+/**
+ * El control de actualizar junto a la versión (FINC-28): «Actualizar a vX» sólo con una oferta que `leerOferta` ya
+ * comparó con el registro (versión y commit) y que es MÁS NUEVA que la instalada y verificada; si no, la búsqueda
+ * manual. Nunca dice «al día» ni ofrece sobre una versión sin verificar. Son enlaces `finco-ventana:`: sólo la
+ * ventana de la Mac los atiende, y el destino viaja en el enlace para que la ventana rechace una oferta que cambió.
+ */
+export function controlDeActualizar(instalada, oferta) {
+  const verificada = instalada?.estado === "instalada" && instalada.version;
+  if (verificada && oferta?.estado === "lista" && oferta.version && compararVersiones(oferta.version, instalada.version) > 0) {
+    const v = esc(oferta.version);
+    return `<a class="actualizar" href="finco-ventana:instalar?v=${v}" title="Confirmar la instalación de ${v}">${ICONO_DESCARGA}<span>Actualizar a ${v}</span></a>`;
+  }
+  return `<a class="actualizar buscar" href="finco-ventana:buscar" title="Consultar GitHub y abrir Novedades"><span>Buscar versión nueva</span></a>`;
+}
+
+/** Compone la página ya dibujada: la marca de la barra se vuelve el chip y el control, o se quita con `instalada` nula. */
+export function conVersionEnCabeza(html, instalada, oferta = null) {
   if (typeof html !== "string" || !html.includes(MARCA_DE_VERSION)) return html;
-  return html.replace(`${MARCA_DE_VERSION}\n`, instalada ? `${versionDeCabeza(instalada)}\n` : "");
+  return html.replace(`${MARCA_DE_VERSION}\n`, instalada ? `${versionDeCabeza(instalada)}\n${controlDeActualizar(instalada, oferta)}\n` : "");
 }
 
 /** La cara en la Mac (recibo 0396): sin salir ni novedades; «Cambiar» vuelve a «¿Quién eres?». */

@@ -144,7 +144,11 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
 
     func applicationDidFinishLaunching(_ n: Notification) {
         NSApp.mainMenu = menu()
-        web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let configuracion = WKWebViewConfiguration()
+        // Las páginas de finco sólo muestran el control de actualizar donde alguien atiende `finco-ventana:`: esta ventana.
+        configuracion.userContentController.addUserScript(WKUserScript(source: "document.documentElement.setAttribute('data-ventana','1')",
+                                                                       injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        web = WKWebView(frame: .zero, configuration: configuracion)
         web.navigationDelegate = self
         web.uiDelegate = self
         web.allowsBackForwardNavigationGestures = true
@@ -195,6 +199,8 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         let barra = NSMenu()
         barra.addItem(hacer("finco", [
             item("Acerca de finco", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), "", target: NSApp),
+            // Sin atajo aquí: ⇧⌘U vive en «Ir», y dos elementos con la misma tecla se pelearían.
+            item("Buscar versión nueva…", #selector(buscarDesdeMenu), "", target: self),
             .separator(),
             item("Ocultar finco", #selector(NSApplication.hide(_:)), "h"),
             item("Apagar finco", #selector(NSApplication.terminate(_:)), "q"),
@@ -457,10 +463,10 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         }
     }
 
-    func accionDeVentana(_ a: Versiones.Accion) {
+    func accionDeVentana(_ a: Versiones.Accion, objetivo: String? = nil) {
         switch a {
         case .buscar: buscarDesdeMenu()
-        case .instalar: instalarOferta()
+        case .instalar: instalarOferta(objetivo: objetivo)
         case .volver: volverDeVersion()
         }
     }
@@ -513,11 +519,17 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         }
     }
 
-    func instalarOferta() {
+    /// `objetivo` es la versión que la página mostraba al hacer clic: si la oferta que la ventana tiene ya es otra,
+    /// no se confirma nada (la persona vio una cosa y se instalaría otra).
+    func instalarOferta(objetivo: String? = nil) {
         guard !cambiandoVersion else { return }
         if buscando { avisar("Estoy leyendo la fuente de versiones. Inténtalo en un momento."); return }
         guard let o = oferta, o.lista, let version = o.version else {
-            avisar("No hay una versión lista. Elige «Buscar versión nueva» en el menú Ir."); return
+            avisar("No hay una versión lista. Elige «Buscar versión nueva» en el menú de finco."); return
+        }
+        if let objetivo = objetivo, objetivo != version {
+            avisar("La oferta cambió: ya no es \(objetivo). Se actualiza la pantalla; no se instaló nada.")
+            buscarVersion { [weak self] in self?.web.reload() }; return
         }
         preguntar("¿Instalar \(version)?", Versiones.textoDeInstalar(paquete: o.paquete), "Instalar") { [weak self] si in
             if si { self?.cambiarVersion(["instalar", version], version: version, volver: false) }
@@ -639,7 +651,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
             decisionHandler(.cancel)
             if a.navigationType == .linkActivated, a.sourceFrame.isMainFrame,
                let origen = a.sourceFrame.request.url, let base = inicio, origen.host == base.host, origen.port == base.port {
-                if let accion = Versiones.accion(u) { accionDeVentana(accion) }
+                if let accion = Versiones.accion(u) { accionDeVentana(accion, objetivo: Versiones.objetivo(u)) }
                 else if let enlace = Versiones.enlaceACopiar(u) { enlaceCopiado(enlace) }
             }
             return
