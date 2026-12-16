@@ -27,8 +27,8 @@ import { guardarPersonas, abrirEnrolamiento } from "./hogar-disco.mjs";
 import { caraDelHogar } from "./hogar-pantalla.mjs";
 import { juzgarPermisoHogar } from "./personas-hogar.mjs";
 import { claseDeRuta } from "./rutas-hogar.mjs";
-import { armarPlan } from "./acciones/comun.mjs";
-import { escribirJsonPrivado } from "./acciones/json-privado.mjs";
+import { armarPlan, aplicarPlan } from "./acciones/comun.mjs";
+import { escribirJsonPrivado, shaDeArchivo } from "./acciones/json-privado.mjs";
 import { ponerOverride, storeVacio } from "./reclasificacion.mjs";
 
 const RAIZ = fileURLToPath(new URL("../../", import.meta.url)).replace(/\/$/, "");
@@ -210,20 +210,27 @@ test("el plan que pide un segundo «sí» lo muestra en la tarjeta y sin él no 
   await conHogar(({ dir, app }) => {
     const destino = join(dir, "borrar.json");
     writeFileSync(destino, "{\"viejo\":true}\n");
-    // Un acto con la forma de cualquier otro: su plan lleva el hueco `segundo-si` que `aplicarPlan` ya sabe exigir.
+    // Un acto con la forma de los de la tabla: su plan, armado y aplicado por las funciones comunes, lleva el hueco que `aplicarPlan` ya exige.
     const acto = {
       pedido: (c) => ({ cosa: String(c.cosa) }),
-      simular: () => ({ ...armarPlan({ accion: "prueba.borrar", escrituras: [{ ruta: destino, sha_antes: null, valor: { nuevo: true } }], firma: {}, huecos: [{ clase: "robo", exige: "segundo-si" }], aceptadas: [{}], efecto: {} }), fila: {} }),
-      aplicar: async (plan, e) => (await import("./acciones/comun.mjs")).aplicarPlan(plan, e),
+      simular: () => armarPlan({ accion: "prueba.borrar", escrituras: [{ ruta: destino, sha_antes: shaDeArchivo(destino), valor: { nuevo: true } }], firma: {}, huecos: [{ clase: "robo", exige: "segundo-si" }], aceptadas: [{}], efecto: {} }),
+      aplicar: (plan, e) => aplicarPlan(plan, e),
       id: (c) => `prueba|${c.cosa}`,
       frase: () => "Se borra todo.",
     };
-    assert.ok(acto, "el acto de prueba existe");
     const p = app({ actosDeTarjeta: { borrar: acto } });
-    // Sin el hueco de sha_antes coherente el plan no aplicaría: se mide contra el archivo que hay.
     const sim = p("POST", RUTAS.decidirSimular, { tipo: "borrar", cosa: "x" });
     assert.equal(sim.codigo, 200, sim.cuerpo.slice(0, 400));
     assert.match(sim.cuerpo, /name="segundo_si" value="1" required/);
+    const [guardar] = formas(sim.cuerpo).filter((f) => f.accion === RUTAS.decidirGuardar);
+    const sin = p("POST", RUTAS.decidirGuardar, guardar.campos);
+    assert.equal(sin.codigo, 400);
+    assert.match(sin.cuerpo, /segundo «sí»/);
+    assert.match(sin.cuerpo, /name="segundo_si"/, "la tarjeta sigue a medias, pidiéndolo");
+    assert.equal(readFileSync(destino, "utf8"), "{\"viejo\":true}\n", "sin el segundo «sí» no se escribe");
+    const con = p("POST", RUTAS.decidirGuardar, { ...guardar.campos, segundo_si: "1" });
+    assert.equal(con.codigo, 200, con.cuerpo.slice(0, 300));
+    assert.deepEqual(JSON.parse(readFileSync(destino, "utf8")), { nuevo: true });
   });
 });
 
