@@ -38,6 +38,7 @@ export const SIN_FORMA_DE_SIGNO = Object.freeze({
   DATOS_CORTOS: "sello-con-datos-cortos",
   FILTRO: "sello-con-filtro-no-entendido",
   NO_ES_SELLO: "imagen-que-no-es-sello",
+  EXCEDE_TOPE: "sello-inflado-excede-tope",
 });
 
 /**

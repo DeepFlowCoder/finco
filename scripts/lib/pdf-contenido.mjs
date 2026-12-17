@@ -21,7 +21,7 @@
 // Lo que este módulo NO hace, declarado: no desencripta. Un PDF cifrado entrega streams que no
 // inflan, y eso se CUENTA con su motivo en vez de devolver basura con forma de geometría.
 
-import { inflateSync } from "node:zlib";
+import { inflarAcotado } from "./pdf-inflado.mjs";
 
 /** ¿Es un byte de espacio de PDF? (los seis que la especificación llama white-space) */
 export const esBlanco = (c) => c === 0x00 || c === 0x09 || c === 0x0a || c === 0x0c || c === 0x0d || c === 0x20;
@@ -223,7 +223,7 @@ export function streamDesfiltrado(buf, s, off) {
   const lista = filtros ? (filtros[1].match(/\/(\w+)/g) || []).map((f) => f.slice(1)) : [];
   if (!lista.length) return { datos: crudo };
   if (lista.length === 1 && (lista[0] === "FlateDecode" || lista[0] === "Fl")) {
-    try { return { datos: inflateSync(crudo) }; } catch { return { motivo: "no-infla" }; }
+    return inflarAcotado(crudo);
   }
   return { motivo: "filtro-no-entendido" };
 }

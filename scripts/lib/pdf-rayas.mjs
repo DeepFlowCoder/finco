@@ -51,7 +51,7 @@
 //     negativa. Ciego no es verde.
 //   · SIN CAJA NO HAY MARCO (`pagina-sin-caja`). No se inventa un tamaño carta.
 
-import { inflateSync } from "node:zlib";
+import { inflarAcotado, MOTIVOS_DE_INFLADO } from "./pdf-inflado.mjs";
 import {
   abrirDocumento, paginasOrdenadas, refsDe, tokensDeContenido, subdiccionario, entradasIndirectas,
   rectanguloDe,
@@ -311,7 +311,11 @@ function selloInline(buf, toks, kBI, kID, kEI, ctm) {
     if (filtros.length === 1 && (filtros[0] === "Fl" || filtros[0] === "FlateDecode")) {
       let inflado = null;
       for (const corte of [0, 1]) {
-        try { inflado = inflateSync(datos.subarray(0, datos.length - corte)); break; } catch { /* el blanco era separador */ }
+        const r = inflarAcotado(datos.subarray(0, datos.length - corte));
+        if (r.datos) { inflado = r.datos; break; }
+        // Past the ceiling the other cut would only fail the same way: refuse, with the refusal named.
+        if (r.motivo === MOTIVOS_DE_INFLADO.EXCEDE_TOPE) return { ...cajaDe(0, 0, 1, 1), forma: null, motivo: SIN_FORMA_DE_SIGNO.EXCEDE_TOPE };
+        // else: the trailing blank was a separator, try one byte shorter
       }
       if (!inflado) return { ...cajaDe(0, 0, 1, 1), forma: null, motivo: SIN_FORMA_DE_SIGNO.FILTRO };
       datos = inflado;
