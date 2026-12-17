@@ -940,7 +940,7 @@ test("turning the junta on states the conditions and asks for the account settin
   await withApp({}, async ({ e, request, ctx }) => {
     const ask = await turnOn(request, "junta");
     for (const l of lineasDeCondiciones()) assert.ok(ask.cuerpo.includes(esc(l)), l);
-    assert.match(ask.cuerpo, /name="ajuste_apagado" value="1" required/);
+    assert.match(ask.cuerpo, /name="ajuste_apagado" value="1" form="age-confirmar-encendido" required/);
     const refused = await turnOn(request, "junta", { confirmar: "1", ajuste_apagado: "" });
     assert.equal(refused.codigo, 409);
     assert.match(refused.cuerpo, /confirma que «Ayudar a mejorar Claude» está apagado/);

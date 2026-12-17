@@ -19,7 +19,8 @@ export const CSS_AGENTES = `
 .age-dias select{min-height:44px}
 `.trim();
 
-const form = (action, id, fields, label, cls = "otra") => `<form method="post" action="${action}"><input type="hidden" name="agente" value="${esc(id)}">${fields}<button class="${cls}" type="submit">${esc(label)}</button></form>`;
+const FORM_DE_ENCENDER = "age-confirmar-encendido";
+const form = (action, id, fields, label, cls = "otra", formId = "") => `<form${formId ? ` id="${formId}"` : ""} method="post" action="${action}"><input type="hidden" name="agente" value="${esc(id)}">${fields}<button class="${cls}" type="submit">${esc(label)}</button></form>`;
 const hidden = (n, v) => `<input type="hidden" name="${n}" value="${esc(String(v))}">`;
 
 function daysSelector(current) {
@@ -62,7 +63,7 @@ function claudeNote(c, verb) {
 function settingAsk(conditions) {
   if (conditions?.estado === "confirmada") return { html: `<p class="age-nota">Confirmaste el ${esc(conditions.fecha)} que ese ajuste está apagado; no lo pido otra vez.</p>`, field: "" };
   const again = conditions?.estado === "texto-nuevo" ? `<p class="age-nota">Estas condiciones cambiaron desde que confirmaste el ${esc(conditions.fecha)}: confírmalas otra vez.</p>` : "";
-  return { html: again, field: `<label class="age-nota"><input type="checkbox" name="ajuste_apagado" value="1" required> ${esc(AFIRMACION_DEL_AJUSTE)}</label>` };
+  return { html: again, field: `<label class="age-nota"><input type="checkbox" name="ajuste_apagado" value="1" form="${FORM_DE_ENCENDER}" required> ${esc(AFIRMACION_DEL_AJUSTE)}</label>` };
 }
 
 /** The line on the junta's row: when the person confirmed, never that the setting IS off (finco cannot read it). */
@@ -92,7 +93,7 @@ function confirmation(a) {
   const days = c.id === "avisos" ? (info.dias ?? DIAS_DE_AVISO.porOmision) : null;
   const name = WITH_ARTICLE[c.id];
   const ask = c.id === "junta" && c.accion !== "apagar" ? settingAsk(a.condiciones) : { html: "", field: "" };
-  const hiddenFields = ask.field + hidden("confirmar", 1) + hidden("visto", c.visto) + (c.accion === "cambiar" ? hidden("cambiar", 1) : "") + (days ? hidden("dias", days) : "");
+  const hiddenFields = hidden("confirmar", 1) + hidden("visto", c.visto) + (c.accion === "cambiar" ? hidden("cambiar", 1) : "") + (days ? hidden("dias", days) : "");
   const notNow = `<form method="get" action="${RUTAS.registro}"><button class="otra" type="submit">Ahora no</button></form>`;
   if (c.accion === "apagar") {
     // A leftover file nobody loaded does not run: it is only deleted.
@@ -104,8 +105,8 @@ function confirmation(a) {
   }
   const changes = c.accion === "cambiar" ? `<p class="age-nota">Ahora corre desde ${info.carpetaIlegible ? "una carpeta que no pude leer" : `<code>${esc(info.carpetaActual ?? "")}</code>`}; pasará a correr desde <code>${esc(info.carpetaDestino)}</code>.</p>` : `<p class="age-nota">Correrá desde <code>${esc(info.carpetaDestino)}</code>.</p>`;
   return panel(`¿${c.accion === "cambiar" ? "Cambiar" : "Encender"} ${name}?`, "hace falta una confirmación", `<p>${esc(WHAT_IT_DOES[c.id])}</p>
-<p>Corre solo ${esc(when(info))}${days ? `, con ${days} días de anticipación` : ""}.</p>${claudeNote(c, "encender")}${c.id === "junta" ? `<p><b>Qué sale y quién lo guarda</b></p>${condicionesHtml(esc)}${ask.html}` : ""}${changes}
-<div class="age-acciones">${form(RUTAS.agentesEncender, c.id, hiddenFields, c.accion === "cambiar" ? "Sí, cambiar" : "Sí, encender", "k-boton is-filled")}${notNow}</div>`);
+<p>Corre solo ${esc(when(info))}${days ? `, con ${days} días de anticipación` : ""}.</p>${claudeNote(c, "encender")}${c.id === "junta" ? `<p><b>Qué sale y quién lo guarda</b></p>${condicionesHtml(esc, "age-nota")}${ask.html}` : ""}${changes}${ask.field ? `<p>${ask.field}</p>` : ""}
+<div class="age-acciones">${form(RUTAS.agentesEncender, c.id, hiddenFields, c.accion === "cambiar" ? "Sí, cambiar" : "Sí, encender", "k-boton is-filled", FORM_DE_ENCENDER)}${notNow}</div>`);
 }
 
 /** The block, or nothing when the window was opened without launchd access (`e.agentes` absent). */

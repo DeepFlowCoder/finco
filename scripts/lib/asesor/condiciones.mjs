@@ -30,7 +30,7 @@ export const AFIRMACION_DEL_AJUSTE = "Confirmo que «Ayudar a mejorar Claude» e
 export const lineasDeCondiciones = () => ORDEN_DE_CONDICIONES.map((k) => CONDICIONES_DE_SALIDA[k]);
 
 /** The lines as one block of paragraphs for a screen; `esc` is the page's own escaper, so this module imports nothing. */
-export const condicionesHtml = (esc) => `<div class="meta" data-condiciones-salida>${lineasDeCondiciones().map((l) => `<p>${esc(l)}</p>`).join("")}</div>`;
+export const condicionesHtml = (esc, clase = "meta") => `<div class="${clase}" data-condiciones-salida>${lineasDeCondiciones().map((l) => `<p style="margin:0 0 6px">${esc(l)}</p>`).join("")}</div>`;
 
 /** A short stamp of the wording: a confirmation made on other words is asked again. FNV-1a, enough to tell wordings apart. */
 export function versionDeCondiciones() {
