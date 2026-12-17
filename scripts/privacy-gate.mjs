@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // privacy-gate — gate de privacidad de finanzas-control (SPEC-privacy-finanzas§1).
 //
-// Ataja PII financiera MX + credenciales en el contenido que va a quedar
+// Ataja PII financiera MX, credenciales e identidad (correos, carpetas personales, nombres de red
+// privada) en el contenido que va a quedar
 // TRACKEADO. Es forward-only por construcción: escanea las líneas AÑADIDAS del
 // stage (o los archivos dados como argumento), no el árbol histórico.
 //
@@ -105,7 +106,7 @@ if (args.includes("--staged")) {
 }
 
 if (findings.length > 0) {
-  console.error("privacy-gate: PII financiera / credencial detectada — bloqueado.");
+  console.error("privacy-gate: PII financiera / credencial / identidad detectada — bloqueado.");
   for (const f of findings) {
     console.error(`  ${f.file}:${f.line} [${f.categories.join(",")}] (${f.categories.length})`);
   }

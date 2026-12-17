@@ -90,6 +90,7 @@ test("countHits devuelve conteo + categorías, nunca el match", () => {
   // La forma no expone ningún substring del token.
   assert.equal(typeof r.total, "number");
   assert.ok(Array.isArray(r.categories));
+  assert.ok(!JSON.stringify(r).includes(synthClabe) && !JSON.stringify(r).includes(synthRfc));
 });
 
 // --- números financieros adyacentes a hex ------------------------------------
@@ -146,24 +147,24 @@ test("CLABE de 18 díg en prosa SIGUE disparando [clabe] (NO se debilitó)", () 
   assert.ok(scanLine(synthClabe).includes("clabe")); // sola en la línea (bordes)
 });
 
-// --- Identidad: correo, carpeta personal y máquina de red privada ------------
-// Intención: el detector acusa lo que identifica a una persona o a una máquina (FINC-50, pieza
-// detector-identidad). Todo valor «real» se construye al correr con `junta`, para que el literal
-// del archivo no se acuse a sí mismo.
-const junta = (...partes) => partes.join("");
-const CORREO_REAL = junta("alguien", "@", "gmail", ".com");
-const CORREO_CORPORATIVO = junta("nombre.apellido", "@", "empresa-real", ".mx");
-const RUTA_MAC = junta("/Us", "ers/", "juana", "/Documents");
-const RUTA_LINUX = junta("/ho", "me/", "carlos", "/finco");
-const RUTA_WINDOWS = junta("C:", "\\Us", "ers\\", "Pepe", "\\Desktop");
-const MAQUINA_REAL = junta("mac-de-juana", ".tail", "1a2b3", ".ts.", "net");
+// --- Identity: e-mail, home folder and private-network host --------------------
+// Intent: the detector reports what identifies a person or a machine (FINC-50, part
+// detector-identidad). Every "real" value is built at run time with `join`, so the file's own
+// text does not trip the gate.
+const join = (...parts) => parts.join("");
+const REAL_EMAIL = join("alguien", "@", "gmail", ".com");
+const CORPORATE_EMAIL = join("nombre.apellido", "@", "empresa-real", ".mx");
+const MAC_PATH = join("/Us", "ers/", "juana", "/Documents");
+const LINUX_PATH = join("/ho", "me/", "carlos", "/finco");
+const WINDOWS_PATH = join("C:", "\\Us", "ers\\", "Pepe", "\\Desktop");
+const REAL_HOST = join("mac-de-juana", ".tail", "1a2b3", ".ts.", "net");
 
-test("un correo fuera de la lista cerrada dispara [correo], también uno corporativo", () => {
-  assert.deepEqual(scanLine(`escribe a ${CORREO_REAL} mañana`), ["correo"]);
-  assert.deepEqual(scanLine(`<${CORREO_CORPORATIVO}>`), ["correo"]);
+test("an e-mail outside the closed list is reported as [email], a corporate one too", () => {
+  assert.deepEqual(scanLine(`escribe a ${REAL_EMAIL} mañana`), ["email"]);
+  assert.deepEqual(scanLine(`<${CORPORATE_EMAIL}>`), ["email"]);
 });
 
-test("los correos inventados, los noreply y las convenciones de nombre NO disparan", () => {
+test("invented addresses, noreply hosts and naming conventions are NOT reported", () => {
   for (const ok of [
     "pareja@ejemplo.invalid", "capitan@sintetico.example", "uno@ejemplo.test", "otra@ejemplo.org", "alguien@example.com",
     "199417395+DeepFlowCoder@users.noreply.github.com", "noreply@github.com", "git@github.com:DeepFlowCoder/finco.git",
@@ -171,32 +172,43 @@ test("los correos inventados, los noreply y las convenciones de nombre NO dispar
   ]) assert.deepEqual(scanLine(ok), [], ok);
 });
 
-test("el sufijo falso de un dominio inventado no lo salva: otro usuario en github.com sí es un correo", () => {
-  assert.deepEqual(scanLine(junta("capitan@ejemplo.invalid", ".com")), ["correo"]);
-  assert.deepEqual(scanLine(junta("juana", "@", "github.com")), ["correo"]);
+test("version pins that look like user@host are NOT e-mails", () => {
+  for (const ok of ["uses: actions/checkout@v4.2.2", "typescript@5.6.3", "python@3.12", "node@26"]) assert.deepEqual(scanLine(ok), [], ok);
 });
 
-test("una carpeta personal de macOS, Linux o Windows dispara [ruta-personal]", () => {
-  for (const ruta of [RUTA_MAC, RUTA_LINUX, RUTA_WINDOWS]) assert.deepEqual(scanLine(`abre ${ruta}`), ["ruta-personal"], ruta);
+test("a fake suffix on an invented domain does not save it, and another user at github.com is an e-mail", () => {
+  assert.deepEqual(scanLine(join("capitan@ejemplo.invalid", ".com")), ["email"]);
+  assert.deepEqual(scanLine(join("juana", "@", "github.com")), ["email"]);
 });
 
-test("los nombres inventados, el CI y un marcador de lugar NO disparan [ruta-personal]", () => {
+test("a personal folder on macOS, Linux or Windows is reported as [home-path]", () => {
+  for (const path of [MAC_PATH, LINUX_PATH, WINDOWS_PATH]) assert.deepEqual(scanLine(`abre ${path}`), ["home-path"], path);
+});
+
+test("invented names, the CI runner and a placeholder are NOT reported as [home-path]", () => {
   for (const ok of ["/Users/x/.compuerta/ab.git", "/Users/sint/fc", "/Users/alguien/Descargas/a.pdf", "/home/runner/work/finco", "/Users/<nombre>/Library", "/Users/$USER/", "~/Documents", "/opt/home/x"]) {
     assert.deepEqual(scanLine(ok), [], ok);
   }
 });
 
-test("una máquina de una tailnet real dispara [maquina-privada]; las de las fixtures no", () => {
-  assert.deepEqual(scanLine(`ssh ${MAQUINA_REAL}`), ["maquina-privada"]);
-  assert.deepEqual(scanLine(junta("tail", "1a2b3", ".ts.", "net")), ["maquina-privada"]);
+test("a machine on a real tailnet is reported as [private-host]; the fixtures' are not", () => {
+  assert.deepEqual(scanLine(`ssh ${REAL_HOST}`), ["private-host"]);
+  assert.deepEqual(scanLine(join("tail", "1a2b3", ".ts.", "net")), ["private-host"]);
   for (const ok of ["maquina-sint.tail0000.ts.net", "mac-sint.tailnet-sint.ts.net", "evil.maquina-sint.tail0000.ts.net", "*.ts.net"]) {
     assert.deepEqual(scanLine(ok), [], ok);
   }
 });
 
-test("la salida de identidad lleva sólo la categoría, nunca el valor", () => {
-  const r = countHits(`${CORREO_REAL}\n${RUTA_MAC}\n${MAQUINA_REAL}`);
+test("a very long dotted line is scanned in linear time", () => {
+  const line = "a.".repeat(20000) + "ts.net";
+  const t0 = process.hrtime.bigint();
+  scanLine(line);
+  assert.ok(Number(process.hrtime.bigint() - t0) / 1e6 < 500);
+});
+
+test("identity output carries only the category, never the value", () => {
+  const r = countHits(`${REAL_EMAIL}\n${MAC_PATH}\n${REAL_HOST}`);
   assert.equal(r.total, 3);
-  assert.deepEqual(r.categories.sort(), ["correo", "maquina-privada", "ruta-personal"]);
+  assert.deepEqual(r.categories.sort(), ["email", "home-path", "private-host"]);
   assert.ok(!JSON.stringify(r).includes("juana"));
 });

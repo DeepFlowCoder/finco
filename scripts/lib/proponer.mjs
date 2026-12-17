@@ -53,8 +53,8 @@ export const RUIDO_ESTRUCTURAL = new Set([
  *
  * Es la señal que separa comercio de ubicación sin ninguna lista de lugares: los
  * descriptores de tarjeta arrancan con el comercio y terminan con avenida, ciudad y
- * estado. Con descriptores inventados de la misma forma: `zorpet7`, `vercel`, `smart` y `reversion` encabezan el
- * 100% de las veces; `brisa`, `nova`, `vega` y `nuevo` NUNCA.
+ * estado. A merchant heads its descriptor; the avenue, city and state do not
+ * (pinned by `proponer.test.mjs`).
  *
  * Se prefirió esto a un umbral sobre la posición media, y la razón importa: la posición
  * media obliga a elegir un número ("¿0.25 o 0.5?") que no sale de ningún lado y que uno

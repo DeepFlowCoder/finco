@@ -422,20 +422,20 @@ test("pre-push real: a remote main this clone has not fetched refuses the push u
   } finally { rmSync(e.t, { recursive: true, force: true }); }
 });
 
-test("pre-push real: un correo y una carpeta personal añadidos no salen, sin escribir el valor; los inventados sí", () => {
+test("pre-push real: an added e-mail and home folder do not leave, without printing the value; invented ones do", () => {
   const e = escenario();
   try {
     const correo = ["alguien", "@", "gmail", ".com"].join("");
     const ruta = ["/Us", "ers/", "juana", "/fc"].join("");
-    hacer(e, "feat: un cambio", {}, `contacto: ${correo}\nraíz: ${ruta}\n`);
+    hacer(e, "feat: a change", {}, `contact: ${correo}\nroot: ${ruta}\n`);
     const negado = empujar(e);
     assert.notEqual(negado.status, 0);
-    assert.match(negado.stderr, /nota\.txt:1 \[correo\]/);
-    assert.match(negado.stderr, /nota\.txt:2 \[ruta-personal\]/);
+    assert.match(negado.stderr, /nota\.txt:1 \[email\]/);
+    assert.match(negado.stderr, /nota\.txt:2 \[home-path\]/);
     assert.doesNotMatch(negado.stderr, /gmail|juana/);
     assert.equal(contar(e.remoto), "1");
-    e.g({}, "commit", "-q", "--amend", "-m", "feat: un cambio limpio");
-    writeFileSync(join(e.trabajo, "nota.txt"), "contacto: pareja@ejemplo.invalid\nraíz: /Users/sint/fc\n");
+    e.g({}, "commit", "-q", "--amend", "-m", "feat: a clean change");
+    writeFileSync(join(e.trabajo, "nota.txt"), "contact: pareja@ejemplo.invalid\nroot: /Users/sint/fc\n");
     e.g({}, "add", "nota.txt");
     e.g({}, "commit", "-q", "--amend", "--no-edit");
     const ok = empujar(e);

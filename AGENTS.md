@@ -165,7 +165,7 @@ guard at all. A destination that is not a `finco` repository passes untouched, e
 one (a local gate with an opaque path is judged by the origin); an annotated tag is judged like a commit, and in
 someone else's fork the identity rule and the mandatory list do not apply. The **`pr-texto`** check reads each PR's
 title and body as DATA (`scripts/texto-pr.mjs`, with `pull_request` and no secrets): it only runs the detector,
-because the private list is not on the runner. The recognizer also flags what identifies a person or a machine (`finance-recognizers.mjs`: e-mail addresses, home-folder paths, `*.ts.net` names), each outside a CLOSED list of invented values and the noreply hosts: a new legitimate string joins that list on purpose, never by an open pattern; fixtures use only invented data. Fixing a commit that already left does not remove it from public
+because the private list is not on the runner. The recognizer also flags what identifies a person or a machine (`finance-recognizers.mjs`: e-mail addresses, home-folder paths, `*.ts.net` names), each judged against a CLOSED list of invented values and the noreply hosts; the only exemptions by pattern are the reserved TLDs, the `@2x.png` image suffix and every account under `users.noreply.github.com`, and a new legitimate string joins a list on purpose. Fixtures use only invented data. Fixing a commit that already left does not remove it from public
 history: that is why the pre-push comes first. See `SECURITY.md` and `CONTRIBUTING.md`.
 ## Actions are pinned by commit SHA, with the version in a comment
 Every `uses:` in `.github/workflows` reads `owner/repo@<full SHA> # vX.Y.Z`: a tag can be moved to other code
