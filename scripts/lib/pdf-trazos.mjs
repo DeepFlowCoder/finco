@@ -154,7 +154,7 @@ export function contenidosDePaginas(buf) {
  *   `anulados`    operadores de trazo neutralizados (0 = el documento no dibujaba rayas ahí).
  *   `conTrazo`    operadores que pintan Y trazan que quedaron enteros (des-lineado a medias).
  *   `noInflables` streams de contenido que no se dejaron inflar (¿otro filtro?).
- *   `excedenTope` streams que se HINCHARÍAN más allá de `TOPE_INFLADO_BYTES`: se niegan y quedan con sus trazos.
+ *   `excedenTope` streams that would INFLATE past `TOPE_INFLADO_BYTES`: they are refused and keep their strokes.
  * @throws {Error} `.codigo` = `sin-trazos-sin-contenido` · `sin-trazos-sin-streams`
  */
 export function quitarTrazos(pdf) {

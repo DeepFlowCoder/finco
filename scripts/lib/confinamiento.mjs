@@ -111,11 +111,11 @@ export const RAIZ_DEL_ARBOL = (() => {
  * suite entera se cae. Es un HUECO declarado (un trabajador podría copiar el libro a
  * `/tmp` y leerlo desde ahí) — pero eso ya no es un accidente, son dos actos.
  *
- * BAJO EL CORREDOR DE PRUEBAS (`NODE_TEST_CONTEXT`, que el runner hereda a sus hijos) el árbol
- * NO es una raíz: sólo el temporal del sistema. Una prueba que olvida aislarse no puede abrir un
- * libro bajo `data/` del árbol; se niega con `fuera-del-arbol` y la prueba se pone roja en vez
- * de tocar los datos de quien corre la suite. `entorno` es un parámetro de función SÓLO para
- * probar las dos ramas; no hay bandera ni variable que lo afloje.
+ * UNDER THE TEST RUNNER (`NODE_TEST_CONTEXT`, which the runner passes to its children) the tree
+ * is NOT a root: only the system temp folder is. A test that forgets to isolate cannot open a
+ * ledger under the tree's `data/`; it is refused with `fuera-del-arbol` and goes red instead of
+ * touching the data of whoever runs the suite. `entorno` is a function parameter ONLY so both
+ * branches can be tested; no flag or variable loosens it.
  */
 export function raicesPermitidas(entorno = process.env) {
   const raices = entorno.NODE_TEST_CONTEXT ? [] : [RAIZ_DEL_ARBOL];

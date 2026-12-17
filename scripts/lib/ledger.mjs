@@ -1850,8 +1850,8 @@ export function estadosConSaldoUltimo(db) {
 // --- Meses congelados (SPEC-F1§C1: cleared→locked, con historial de descongelo) ----
 
 /**
- * ¿Está congelado (I, P) HOY? Existe fila vigente (descongelado_en IS NULL). `false` SÓLO si falta la tabla (migración 0013);
- * todo otro fallo (base ocupada, disco) se RELANZA: «no congelado» tras fallar dejaría pasar lo que el candado niega.
+ * Is (I, P) frozen TODAY? A current row exists (descongelado_en IS NULL). `false` ONLY when the table is missing (migration 0013);
+ * every other failure (busy database, disk) is RETHROWN: answering «not frozen» after a failure would let through what the lock refuses.
  */
 export function mesCongelado(db, institucion, periodo) {
   try {

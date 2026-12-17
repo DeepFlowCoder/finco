@@ -163,7 +163,7 @@ import { crearJuezPermanente } from "./lib/sesiones-disco.mjs";
 import { crearQuienEs, PUERTO_TABLERO, RUTAS_TABLERO, TOPE_WHOIS_MS } from "./lib/tablero-siempre.mjs";
 // LA QUINTA: la app local. El despacho, el portero (juez PURO) y la lectura de insumos viven allá.
 import { manejar as manejarAppLocal } from "./lib/app-local/app.mjs";
-import { peticionEsLocal } from "./lib/origen-local.mjs";
+import { peticionEsLocal, nombreDeMaquina } from "./lib/origen-local.mjs";
 import { juzgar as juzgarAppLocal, cabeceraDeSesion, MOTIVOS_DE_PORTERO, VIGENCIA_ENTRADA_MS, MAX_SESIONES } from "./lib/app-local/portero.mjs";
 import { PUERTO_APP, RUTA_DE_ENTRADA, CSP_APP_LOCAL, RUTAS as RUTAS_APP, RUTAS_CSV_ACTIVIDAD } from "./lib/app-local/contrato.mjs";
 import { TOPE_DEL_CUERPO as TOPE_RECEPCION_PDF } from "./lib/recepcion-pdf.mjs";
@@ -231,7 +231,7 @@ const BANDERAS = new Set([
   "etiquetas",
   // La sexta: la puerta permanente. `--sesiones` y `--enrolar` son los dos archivos del juez
   // (el de las sesiones y el de la ventana); el nombre y la cuenta de la tailnet, los de `--pagos`.
-  "tablero", "sesiones", "enrolar", "hogar", "hogar-dir",
+  "tablero", "sesiones", "enrolar", "hogar", "hogar-dir", "nombre-formulario",
 ]);
 // Banderas SIN valor. Sin esta lista se comerían el siguiente token como si fuera su valor y el
 // argumento de atrás desaparecería en silencio (mismo criterio que `onboarding-mantenimiento`).
@@ -766,6 +766,7 @@ if (!SIN_FORMULARIO) exigirEtiquetaValida();
 
 // --- El reloj -------------------------------------------------------------------
 // Mide INACTIVIDAD, no tiempo desde el encendido, y tiene un techo que la actividad no corre.
+const NOMBRE_FORMULARIO = nombreDeMaquina(args["nombre-formulario"]); if (args["nombre-formulario"] != null && (MODO_PUERTA || MODO_APP_LOCAL || !NOMBRE_FORMULARIO)) { console.error("onboarding-formulario: RECHAZADO — [nombre-formulario] --nombre-formulario es sólo del formulario suelto y lleva un nombre de máquina válido."); process.exit(2); }
 const NACIDO = Date.now();
 const TECHO = NACIDO + TECHO_DEL_MODO * 1000;
 let visitada = false;      // ¿alguien llegó a abrir la página? — es lo que el capitán necesita saber
@@ -1129,8 +1130,7 @@ const servidor = createServer((req, res) => {
     return undefined;
   }
 
-  // The standalone form, like the app's porter, judges Host and Origin with `peticionEsLocal`, before the clock restarts.
-  const origen = peticionEsLocal({ host: req.headers.host, origin: req.headers.origin }, { puerto });
+  const origen = peticionEsLocal({ host: req.headers.host, origin: req.headers.origin }, { puerto, nombresPermitidos: NOMBRE_FORMULARIO ? [{ esquema: "http", nombre: NOMBRE_FORMULARIO, puerto }] : [] });
   if (!origen.ok) return rechazarEnLaPuerta(res, req.method, ruta, origen.motivo);
 
   if (req.method === "GET" && ruta === "/") {

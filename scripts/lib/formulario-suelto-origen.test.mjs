@@ -27,11 +27,11 @@ function pedir(puerto, { metodo = "GET", ruta = "/", cabeceras = {}, cuerpo = nu
   });
 }
 
-async function encender(tmp) {
+async function encender(tmp, extra = []) {
   for (let intento = 0; intento < 5; intento++) {
     const puerto = 30000 + Math.floor(Math.random() * 20000);
     const hijo = spawn(process.execPath, [RECEPTOR, "--etiqueta", "Uno", "--puerto", String(puerto), "--db", join(tmp, "l.sqlite"),
-      "--store", join(tmp, "s.jsonl"), "--borrador", join(tmp, "b.json")], { stdio: ["ignore", "pipe", "pipe"] });
+      "--store", join(tmp, "s.jsonl"), "--borrador", join(tmp, "b.json"), ...extra], { stdio: ["ignore", "pipe", "pipe"] });
     let salida = "";
     hijo.stdout.on("data", (t) => { salida += t; });
     hijo.stderr.on("data", (t) => { salida += t; });
@@ -43,10 +43,10 @@ async function encender(tmp) {
     if (arrancó) return { hijo, puerto };
     hijo.kill("SIGKILL");
   }
-  throw new Error("el receptor no encendió");
+  throw new Error("the receiver did not start");
 }
 
-test("el formulario suelto niega un Host ajeno y un Origin ajeno o null, y deja pasar el suyo", async () => {
+test("the standalone form refuses a foreign Host and a foreign or null Origin, and lets its own through", async () => {
   const tmp = mkdtempSync(join(tmpdir(), "form-suelto-"));
   let h;
   try {
@@ -56,24 +56,51 @@ test("el formulario suelto niega un Host ajeno y un Origin ajeno o null, y deja 
 
     const propia = await pedir(h.puerto);
     assert.equal(propia.codigo, 200);
-    assert.equal(propia.cabeceras["referrer-policy"], "same-origin", "sin esto el navegador manda Origin: null y la persona se niega a sí misma");
+    assert.equal(propia.cabeceras["referrer-policy"], "same-origin", "without it the browser sends Origin: null and the person is refused by their own form");
     assert.match(propia.texto, /<meta name="referrer" content="same-origin">/);
 
     const hostAjeno = await pedir(h.puerto, { cabeceras: { host: `evil.example:${h.puerto}` } });
     assert.equal(hostAjeno.codigo, 403);
     assert.match(hostAjeno.texto, /host-no-local/);
-    assert.doesNotMatch(hostAjeno.texto, /<form/, "la negativa no lleva el formulario");
+    assert.doesNotMatch(hostAjeno.texto, /<form/, "the refusal does not carry the form");
 
     for (const origin of ["https://evil.example", "null"]) {
       const r = await pedir(h.puerto, { metodo: "POST", ruta: "/borrador", cabeceras: { ...forma, origin }, cuerpo });
       assert.equal(r.codigo, 403, `Origin ${origin}`);
       assert.match(r.texto, /origen-foraneo/);
     }
-    assert.ok(!existsSync(join(tmp, "b.json")), "un borrador negado no escribe nada");
+    assert.ok(!existsSync(join(tmp, "b.json")), "a refused draft writes nothing");
 
     const suyo = await pedir(h.puerto, { metodo: "POST", ruta: "/borrador", cabeceras: { ...forma, origin: `http://127.0.0.1:${h.puerto}` }, cuerpo });
     assert.equal(suyo.codigo, 200);
-    assert.ok(existsSync(join(tmp, "b.json")), "con su propio Origin el borrador se guarda");
+    assert.ok(existsSync(join(tmp, "b.json")), "with its own Origin the draft is saved");
+  } finally {
+    h?.hijo.kill("SIGKILL");
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+// ops/formulario.sh abrir publishes the form with `tailscale serve` and passes the machine name it prints;
+// Serve forwards the phone's Host and Origin unchanged (receipt 0255), so exactly that name must save a draft.
+test("with --nombre-formulario the phone's tailnet Host and Origin save a draft, and every other name is still refused", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "form-suelto-"));
+  let h;
+  try {
+    h = await encender(tmp, ["--nombre-formulario", "mac-de-prueba"]);
+    const forma = { "content-type": "application/x-www-form-urlencoded" };
+    const cuerpo = "etiqueta=Uno&ingreso.monto=1234";
+    const telefono = { host: `mac-de-prueba:${h.puerto}`, origin: `http://mac-de-prueba:${h.puerto}` };
+
+    assert.equal((await pedir(h.puerto, { cabeceras: { host: telefono.host } })).codigo, 200);
+    const otroNombre = await pedir(h.puerto, { cabeceras: { host: `otra-maquina:${h.puerto}` } });
+    assert.equal(otroNombre.codigo, 403);
+    const origenAjeno = await pedir(h.puerto, { metodo: "POST", ruta: "/borrador", cabeceras: { ...forma, host: telefono.host, origin: "http://otra-maquina" }, cuerpo });
+    assert.equal(origenAjeno.codigo, 403);
+    assert.ok(!existsSync(join(tmp, "b.json")));
+
+    const guardado = await pedir(h.puerto, { metodo: "POST", ruta: "/borrador", cabeceras: { ...forma, ...telefono }, cuerpo });
+    assert.equal(guardado.codigo, 200);
+    assert.ok(existsSync(join(tmp, "b.json")), "the tailnet name saves the draft");
   } finally {
     h?.hijo.kill("SIGKILL");
     rmSync(tmp, { recursive: true, force: true });

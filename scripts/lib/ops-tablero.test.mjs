@@ -287,7 +287,11 @@ test("EN VIVO: con el puerto reservado en manos de OTRO, el envoltorio no public
   const otro = spawn(process.execPath, ["-e", `require("node:http").createServer((q,s)=>s.end("otro")).listen(${a.puerto},"127.0.0.1",()=>console.log("escuchando"))`]);
   try {
     // A fixed polling budget lost the race on a loaded machine: the child's own word is the signal.
-    await new Promise((ok, mal) => { otro.once("error", mal); otro.stdout.once("data", ok); });
+    await new Promise((ok, mal) => {
+      otro.once("error", mal);
+      otro.once("exit", (c) => mal(new Error(`the child exited (${c}) before it was listening`)));
+      otro.stdout.once("data", ok);
+    });
     assert.notEqual(listeners(a.puerto), "", "el otro proceso no escucha");
     const r = spawnSync("bash", [ENVOLTORIO], { env: a.env, encoding: "utf8" });
     assert.notEqual(r.status, 0);

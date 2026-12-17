@@ -15,29 +15,29 @@ const B = (s) => Buffer.from(s, "latin1");
 const BOMBA = deflateSync(Buffer.alloc(TOPE_INFLADO_BYTES + 1), { level: 9 });
 const JUSTA = deflateSync(Buffer.alloc(TOPE_INFLADO_BYTES), { level: 9 });
 
-test("inflarAcotado: lo que cabe en el tope se infla, lo que lo pasa por un byte se NIEGA por nombre, lo que no es deflate también", () => {
-  assert.ok(BOMBA.length < 1024 * 1024, "el instrumento: la bomba cabe en un MB");
+test("inflarAcotado: what fits under the ceiling inflates, one byte over is REFUSED by name, and so is what is not deflate", () => {
+  assert.ok(BOMBA.length < 1024 * 1024, "the instrument: the bomb fits in one MB");
   assert.equal(inflarAcotado(JUSTA).datos.length, TOPE_INFLADO_BYTES);
   assert.deepEqual(inflarAcotado(BOMBA), { motivo: MOTIVOS_DE_INFLADO.EXCEDE_TOPE });
   assert.deepEqual(inflarAcotado(B("esto no es deflate")), { motivo: MOTIVOS_DE_INFLADO.NO_INFLA });
   assert.equal(MOTIVOS_DE_INFLADO.EXCEDE_TOPE, "inflado-excede-tope");
 });
 
-test("pdf-contenido · un stream /FlateDecode que se hincharía más allá del tope sale con motivo, sin datos", () => {
+test("pdf-contenido · a /FlateDecode stream that would inflate past the ceiling comes out with a reason and no data", () => {
   const pdf = Buffer.concat([B(`1 0 obj << /Length ${BOMBA.length} /Filter /FlateDecode >>\nstream\n`), BOMBA, B("\nendstream endobj\n")]);
   const r = streamDesfiltrado(pdf, pdf.toString("latin1"), 0);
   assert.equal(r.datos, undefined);
   assert.equal(r.motivo, "inflado-excede-tope");
 });
 
-test("pdf-rayas · un sello inline /Fl que se hincharía más allá del tope se NIEGA con su motivo, no se lee como glifo", () => {
+test("pdf-rayas · an inline /Fl stamp that would inflate past the ceiling is REFUSED with its reason, not read as a glyph", () => {
   const prog = Buffer.concat([B("q 4 0 0 4 0 0 cm BI /W 8 /H 8 /IM true /BPC 1 /F /Fl ID "), BOMBA, B("\nEI Q")]);
   const g = geometriaDeContenido(prog, { sellos: true });
   assert.equal(g.sellos.length, 1);
   assert.deepEqual([g.sellos[0].forma, g.sellos[0].motivo], [null, SIN_FORMA_DE_SIGNO.EXCEDE_TOPE]);
 });
 
-test("pdf-trazos · un content stream que se hincharía más allá del tope se cuenta APARTE, queda como estaba y no revienta", () => {
+test("pdf-trazos · a content stream that would inflate past the ceiling is counted APART, stays as it was and does not blow up", () => {
   const partes = [
     B("%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n"),
     B("3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >> endobj\n"),

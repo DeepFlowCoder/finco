@@ -53,7 +53,7 @@ test("§C1-3: mesCongelado sobre db sin la migración ⇒ false sin explotar", (
   assert.equal(mesCongelado(db, I, P), false);
 });
 
-test("§C1-3b: una lectura que FALLA (base ocupada) no se contesta «no congelado»: se relanza, y los dos llamadores se niegan", () => {
+test("§C1-3b: a read that FAILS (busy database) is not answered «not frozen»: it is rethrown, and both callers refuse", () => {
   const dir = mkdtempSync(join(tmpdir(), "congelado-ocupada-"));
   const ruta = join(dir, "ledger.sqlite");
   let ocupa;
@@ -69,10 +69,10 @@ test("§C1-3b: una lectura que FALLA (base ocupada) no se contesta «no congelad
     assert.throws(() => insertEstado(db, { institucion: I, periodo: P, archivo: "b.pdf", origen_sha256: "b".repeat(64), formato: "pdf", ingerido_en: "2026-01-01T00:00:00Z" }), /locked/);
     assert.throws(() => borrarEstado(db, id), /locked/);
     ocupa.exec("ROLLBACK");
-    assert.equal(db.prepare("SELECT COUNT(*) c FROM estado_cuenta").get().c, 1, "nada se escribió ni se borró mientras estaba ocupada");
+    assert.equal(db.prepare("SELECT COUNT(*) c FROM estado_cuenta").get().c, 1, "nothing was written or deleted while it was busy");
     db.close();
   } finally {
-    try { ocupa?.close(); } catch { /* ya cerrada */ }
+    try { ocupa?.close(); } catch { /* already closed */ }
     rmSync(dir, { recursive: true, force: true });
   }
 });

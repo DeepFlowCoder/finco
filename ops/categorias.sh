@@ -251,7 +251,7 @@ case "${1:-}" in
     preguntar n "número a quitar (v = vivienda, c2 = cuenta #2)"
     case "$n" in
       v) QUE=(--vivienda) ;;
-      c*) QUE=(--cuenta "${n#c}" --db "$DB") ;;
+      c*) QUE=(--cuenta "${n#c}") ;;
       *) QUE=(--n "$n") ;;
     esac
     node "$CLI" quitar --db "$DB" --local "$LOCAL" "${QUE[@]}"

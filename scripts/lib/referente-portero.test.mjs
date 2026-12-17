@@ -48,7 +48,7 @@ test("§REF-1 · la política es `same-origin`, escrita UNA vez en el fuente", (
 test("§REF-2 · toda página de las superficies con portero pasa la política al esqueleto (ninguna se queda atrás)", () => {
   for (const rel of [
     "scripts/lib/pagos-app.mjs", "scripts/lib/pagos-pantalla.mjs",
-    "scripts/lib/app-local/pantallas/marco.mjs",
+    "scripts/lib/app-local/pantallas/marco.mjs", "scripts/lib/formulario-nomina.mjs",
   ]) {
     const codigo = codigoDe(rel);
     // Cada llamada a `envolver({…})` hasta su cierre `})`, y cada una lleva el referente del portero.
@@ -72,7 +72,7 @@ test("§REF-3 · las páginas que se pueden dibujar sin modelo llevan el `<meta>
 test("§REF-4 · el receptor: toda superficie juzga el Origin, así que la política es UNA y es la del portero", () => {
   const c = codigoDe("scripts/onboarding-formulario.mjs");
   assert.match(c, /const POLITICA_DE_REFERENTE = REFERENTE_DE_PORTERO;/);
-  // La cabecera de toda respuesta sale de esa constante, no de un literal suelto.
+  // Every response header comes from that constant, not from a loose literal.
   assert.doesNotMatch(c, /"referrer-policy": "/);
 });
 
