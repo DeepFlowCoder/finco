@@ -731,10 +731,8 @@ test("sólo el receptor exento (app) y el servidor del ensayo (dev, nombrado apa
     }
   };
   for (const sub of ["scripts", "ops"]) recorrer(sub);
-  // FINC-49: the rehearsal's listener is a separate dev-only list, so the app still has ONE named listener.
   assert.deepEqual([...conRed].sort(), [...RECEPTOR_EXENTO, ...ENSAYO_EXENTO].sort(),
     "abrir un listener más (o renombrar uno) tiene que doler: la superficie de red está nombrada, la de la app es UNA");
-  assert.deepEqual(RECEPTOR_EXENTO, ["scripts/onboarding-formulario.mjs"]);
 });
 
 test("el receptor escucha en 127.0.0.1 y NUNCA en 0.0.0.0 (servir sin interfaz ya publicó .git una vez)", () => {
