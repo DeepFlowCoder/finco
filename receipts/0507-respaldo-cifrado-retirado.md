@@ -3,7 +3,7 @@ receipt: 0507
 clauses: [SPEC-app-local§registro]
 code_sha: 89cc864
 verifier: code
-novedad: cambio: finco ya no incluye `ops/respaldo-cifrado.sh`; «Tus datos» y los documentos dicen qué protege una copia.
+novedad: The encrypted backup script no longer ships, and Tus datos now says what protects a copy: the plain export you guard and your own backup tool.
 ---
 
 # 0507 — the encrypted backup script leaves the package
