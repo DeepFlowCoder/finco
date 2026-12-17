@@ -67,7 +67,7 @@ test("GET /etiquetas: la historia con su categoría, «sin asignar» visible y l
 test("simular → guardar: las etiquetas persisten, las dimensiones son independientes y nada más se toca", async () => {
   await conApp(async ({ pedir, rutas, db }) => {
     const antes = volcado(db);
-    const hashZorvex = await lineaHashDe(db, "ZORVEX MONTERREY", { raiz: RAIZ });
+    const hashZorvex = await lineaHashDe(db, "ZORVEX VELMONTE", { raiz: RAIZ });
     const hashLunaria = await lineaHashDe(db, "LUNARIA", { raiz: RAIZ });
 
     const get = pedir("GET", RUTAS.etiquetas);
@@ -129,7 +129,7 @@ test("«sin asignar» se elige y se quita: el selector vacío limpia y la fila v
 
 test("un store que cambió entre simular y guardar ⇒ 409 simulacion-caducada, nada escrito", async () => {
   await conApp(async ({ pedir, rutas, db }) => {
-    const hash = await lineaHashDe(db, "ZORVEX MONTERREY", { raiz: RAIZ });
+    const hash = await lineaHashDe(db, "ZORVEX VELMONTE", { raiz: RAIZ });
     const get = pedir("GET", RUTAS.etiquetas);
     const sim = formDe(get.cuerpo, RUTAS.etiquetasSimular);
     const r1 = pedir("POST", RUTAS.etiquetasSimular, { cuerpo: { ...sim.ocultos, [`b.${hash}`]: "1" } });
@@ -162,7 +162,7 @@ test("el juez de la pregunta se niega nombrado (filtro inventado) y el contrato 
 
 test("el filtro de la vista es un subconjunto: la base se declara intacta y las sin asignar se quedan", async () => {
   await conApp(async ({ pedir, db, rutas }) => {
-    const hash = await lineaHashDe(db, "ZORVEX MONTERREY", { raiz: RAIZ });
+    const hash = await lineaHashDe(db, "ZORVEX VELMONTE", { raiz: RAIZ });
     const { escribirJsonPrivado } = await import("./acciones/json-privado.mjs");
     escribirJsonPrivado(rutas.etiquetas, { version: 1, marcas: [{ linea_hash: hash, atribucion: "hermano", fecha: HOY }] });
     const r = pedir("GET", RUTAS.etiquetas, { consulta: { atribucion: "hermano" } });

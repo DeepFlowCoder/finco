@@ -53,8 +53,8 @@ export const RUIDO_ESTRUCTURAL = new Set([
  *
  * Es la señal que separa comercio de ubicación sin ninguna lista de lugares: los
  * descriptores de tarjeta arrancan con el comercio y terminan con avenida, ciudad y
- * estado. Medido en este ledger: `petro7`, `vercel`, `smart` y `reversion` encabezan el
- * 100% de las veces; `garza`, `sada`, `vega` y `nuevo` NUNCA.
+ * estado. Con descriptores inventados de la misma forma: `zorpet7`, `vercel`, `smart` y `reversion` encabezan el
+ * 100% de las veces; `brisa`, `nova`, `vega` y `nuevo` NUNCA.
  *
  * Se prefirió esto a un umbral sobre la posición media, y la razón importa: la posición
  * media obliga a elegir un número ("¿0.25 o 0.5?") que no sale de ningún lado y que uno
@@ -172,7 +172,7 @@ export function proponer({ residuo = [], clasificadas = [], minN = 2, top = 25, 
   propuestas.sort((a, b) => rango(a) - rango(b) || b.pct - a.pct);
 
   // Un token contenido en otro que captura lo mismo es ruido: "farmacia" y
-  // "farmacia guadalajara" con el mismo n y el mismo peso son la misma regla escrita
+  // "farmacia lunaria" con el mismo n y el mismo peso son la misma regla escrita
   // dos veces. Se queda el MÁS CORTO —captura igual o más— y se descarta el largo.
   const vistos = [];
   const podadas = [];

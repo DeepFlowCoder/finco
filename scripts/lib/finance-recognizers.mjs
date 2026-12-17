@@ -115,6 +115,69 @@ function cardCategoriesInLine(line) {
   return cats;
 }
 
+// --- Identidad: lo que señala a una persona o a una máquina ---------------------
+// Lo que hoy sólo atrapa la lista privada de marcadores (que el CI público no tiene). Cada clase
+// es una lista CERRADA de lo inventado: lo que no está en ella acusa. Una cadena nueva y legítima
+// se agrega aquí a propósito, nunca se exime por patrón abierto.
+
+// Correo: los dominios que las fixtures inventan (TLD reservados de RFC 2606 / 6761 más los
+// nombres de ejemplo) y los hosts noreply que el proyecto ya usa. `git@github.com` y
+// `noreply@github.com` sólo valen completos: otro usuario en github.com sí es un correo.
+const CORREO_RE = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g;
+const TLD_INVENTADOS = new Set(["invalid", "example", "test", "localhost"]);
+const DOMINIOS_INVENTADOS = new Set([
+  "example.com", "example.org", "example.net", "ejemplo.com", "ejemplo.org", "ejemplo.mx", "users.noreply.github.com",
+  // El correo con sufijo falso que `origen-local.test.mjs` prueba que NO se acepta como el login.
+  "ejemplo.invalid.evil",
+]);
+// Los correos completos: `git@github.com`, el `noreply@github.com` del committer de GitHub y las dos
+// listas públicas de FreeType que nombra el texto de su licencia, vendido tal cual en `instalador/`.
+const CORREOS_DE_SERVICIO = new Set(["git@github.com", "noreply@github.com", "freetype@nongnu.org", "freetype-devel@nongnu.org"]);
+// `icon_16x16@2x.png`: la convención de nombre de imagen en pantallas de alta densidad, no un correo.
+const SUFIJO_DE_IMAGEN_RE = /^\d+x\.(?:png|jpe?g|gif|webp|svg)$/i;
+
+function correoInventado(correo, dominio) {
+  const d = dominio.toLowerCase();
+  if (CORREOS_DE_SERVICIO.has(correo.toLowerCase())) return true;
+  if (SUFIJO_DE_IMAGEN_RE.test(d)) return true;
+  if (DOMINIOS_INVENTADOS.has(d)) return true;
+  return TLD_INVENTADOS.has(d.slice(d.lastIndexOf(".") + 1));
+}
+
+// Ruta de la carpeta personal: `/Users/<nombre>/`, `/home/<nombre>/` y `C:\Users\<nombre>\`.
+// `runner` (el CI de GitHub), `linuxbrew` y `shared` no son una persona.
+const RUTA_PERSONAL_RES = [
+  /(?<![A-Za-z0-9_.-])\/(?:Users|home)\/([A-Za-z0-9._-]+)/g,
+  /(?<![A-Za-z0-9_])[A-Za-z]:\\Users\\([A-Za-z0-9._ -]+)/g,
+];
+const NOMBRES_INVENTADOS = new Set([
+  "x", "sint", "sintetico", "sintetica", "alguien", "usuario", "ejemplo", "example", "user", "runner", "linuxbrew", "shared", "public", "default",
+]);
+
+// Máquina de una red privada: el nombre completo lo emite Tailscale por tailnet. Las fixtures
+// usan la tailnet inventada `tail0000` o `tailnet-sint`; cualquier otra identifica una red real.
+const TSNET_RE = /(?<![A-Za-z0-9-])(?:[A-Za-z0-9-]+\.)*([A-Za-z0-9-]+)\.ts\.net(?![A-Za-z0-9-])/gi;
+const TAILNETS_INVENTADAS = new Set(["tail0000", "tailnet-sint"]);
+
+function identidadEnLinea(line) {
+  const cats = [];
+  CORREO_RE.lastIndex = 0;
+  for (const m of line.matchAll(CORREO_RE)) {
+    if (!correoInventado(m[0], m[1])) cats.push("correo");
+  }
+  for (const re of RUTA_PERSONAL_RES) {
+    re.lastIndex = 0;
+    for (const m of line.matchAll(re)) {
+      if (!NOMBRES_INVENTADOS.has(m[1].toLowerCase())) cats.push("ruta-personal");
+    }
+  }
+  TSNET_RE.lastIndex = 0;
+  for (const m of line.matchAll(TSNET_RE)) {
+    if (!TAILNETS_INVENTADAS.has(m[1].toLowerCase())) cats.push("maquina-privada");
+  }
+  return cats;
+}
+
 /**
  * Categorías presentes en UNA línea. Devuelve nombres de categoría (con
  * repetición por cada hit), NUNCA el match. Base del reporte por-línea del gate.
@@ -130,6 +193,7 @@ export function scanLine(line) {
   }
   cats.push(...financialNumberCategoriesInLine(line));
   cats.push(...cardCategoriesInLine(line));
+  cats.push(...identidadEnLinea(line));
   return cats;
 }
 

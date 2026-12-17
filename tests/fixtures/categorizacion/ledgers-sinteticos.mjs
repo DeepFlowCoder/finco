@@ -37,7 +37,7 @@ const GRUPOS = {
     ["de marzo PLATAFX QUIMBAMEDIA", -30000, "03"],
     ["de marzo PLATAFX ZORVEXTIENDA", -9000, "04"],
     ["de marzo PLATAFX NETFLIX", -500, "05"],
-    ["de marzo ZORVEX MONTERREY", -40000, "06"],
+    ["de marzo ZORVEX VELMONTE", -40000, "06"],
     ["de marzo ZORVEX NORTE", -1000, "07"],
     ["de marzo LUNARIA", -800, "08"],
     ["SU PAGO GRACIAS SINTETICO", 50000, "09"],
@@ -62,7 +62,7 @@ const DOS_TARJETAS = {
   [TAR]: { c: "a", conv: "deuda", periodo: "2026-03", filas: [
     ["de marzo PLATAFX QUIMBAMEDIA", -30000, "02"],
     ["de marzo PLATAFX QUIMBAMEDIA", -30000, "03"],
-    ["de marzo ZORVEX MONTERREY", -40000, "06"],
+    ["de marzo ZORVEX VELMONTE", -40000, "06"],
     ["de marzo ZORVEX NORTE", -1000, "07"],
   ] },
   [OTRA_TARJETA]: { c: "b", conv: "deuda", periodo: "2026-03", filas: [

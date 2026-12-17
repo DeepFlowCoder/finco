@@ -35,3 +35,15 @@ test("texto-pr: una bandera o un argumento de más sale con exit 2 en vez de juz
     assert.equal(r.status, 2, extra.join(" "));
   }
 });
+
+test("texto-pr: un correo real en el cuerpo y una carpeta personal en el título acusan; los inventados pasan", () => {
+  const correo = ["alguien", "@", "gmail", ".com"].join("");
+  const ruta = ["/Us", "ers/", "juana", "/x"].join("");
+  const r = correr({ PR_TITULO: `fix: ${ruta}`, PR_CUERPO: `Línea.\nEscríbeme a ${correo}\n` });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /título:1 \[ruta-personal\]/);
+  assert.match(r.stderr, /cuerpo:2 \[correo\]/);
+  assert.doesNotMatch(r.stderr, /gmail|juana/);
+  const ok = correr({ PR_TITULO: "fix: algo", PR_CUERPO: "pareja@ejemplo.invalid en /Users/sint/fc vía mac-sint.tailnet-sint.ts.net" });
+  assert.equal(ok.status, 0, ok.stderr);
+});

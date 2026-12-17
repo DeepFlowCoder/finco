@@ -15,7 +15,7 @@ import { propuestasDeCorrecciones } from "./propuestas.mjs";
 import { entrenarMemoria } from "./memoria-categoria.mjs";
 
 const tax = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "taxonomy.json"), "utf8"));
-const COMERCIOS = ["MONTERREY", "NORTE", "SUR", "CENTRO", "ORIENTE", "PONIENTE"];
+const COMERCIOS = ["VELMONTE", "NORTE", "SUR", "CENTRO", "ORIENTE", "PONIENTE"];
 const fila = (i, categoria, origen = "manual") => ({ id: i + 1, linea_hash: `${String(i).padStart(2, "0")}`.repeat(8), descripcion: `de marzo ZORVEX ${COMERCIOS[i]}`, lado: "cargo", institucion: "tarjeta", monto_centavos: -10000, fecha: "2026-03-05", categoria, origen });
 
 function juzgar(categorias, store = { overrides: [] }) {

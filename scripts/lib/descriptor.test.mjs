@@ -31,7 +31,7 @@ test("§DESC-2 · el mapa es CERRADO: sólo una palabra ENTERA de forma `spe`+gl
 });
 
 test("§DESC-3 · el `de <mes>` del ARRANQUE (resto de la fecha de amex) se quita; en otro lugar, o sin mes, no", () => {
-  assert.equal(quitarPrefijoDeFecha("de marzo ZORVEX MONTERREY"), "ZORVEX MONTERREY");
+  assert.equal(quitarPrefijoDeFecha("de marzo ZORVEX VELMONTE"), "ZORVEX VELMONTE");
   assert.equal(quitarPrefijoDeFecha("DE SEPTIEMBRE ZORVEX"), "ZORVEX");
   assert.equal(quitarPrefijoDeFecha("de setiembre ZORVEX"), "ZORVEX");
   assert.equal(quitarPrefijoDeFecha("ZORVEX de marzo"), "ZORVEX de marzo", "sólo en el arranque");
@@ -57,7 +57,7 @@ const tax = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url))
 test("§DESC-6 · formaDeTraspaso reconoce la forma de una mecánica (también la que sólo vale con par), y nada más", () => {
   assert.equal(formaDeTraspaso("DOMICILIACION SERVICIO SINTETICO", tax), "mecanica.pago-deuda");
   assert.equal(formaDeTraspaso("ENLACE ENTRE CUENTAS", tax), "mecanica.traspaso-propio");
-  assert.equal(formaDeTraspaso("ZORVEX MONTERREY", tax), null);
+  assert.equal(formaDeTraspaso("ZORVEX VELMONTE", tax), null);
 });
 
 test("§DESC-7 · la pasarela de pago es formato del banco: se salta para agrupar/proponer; nombres PÚBLICOS, cerrados, sin dígitos ni espacios", () => {

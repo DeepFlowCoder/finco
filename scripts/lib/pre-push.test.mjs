@@ -422,6 +422,27 @@ test("pre-push real: a remote main this clone has not fetched refuses the push u
   } finally { rmSync(e.t, { recursive: true, force: true }); }
 });
 
+test("pre-push real: un correo y una carpeta personal añadidos no salen, sin escribir el valor; los inventados sí", () => {
+  const e = escenario();
+  try {
+    const correo = ["alguien", "@", "gmail", ".com"].join("");
+    const ruta = ["/Us", "ers/", "juana", "/fc"].join("");
+    hacer(e, "feat: un cambio", {}, `contacto: ${correo}\nraíz: ${ruta}\n`);
+    const negado = empujar(e);
+    assert.notEqual(negado.status, 0);
+    assert.match(negado.stderr, /nota\.txt:1 \[correo\]/);
+    assert.match(negado.stderr, /nota\.txt:2 \[ruta-personal\]/);
+    assert.doesNotMatch(negado.stderr, /gmail|juana/);
+    assert.equal(contar(e.remoto), "1");
+    e.g({}, "commit", "-q", "--amend", "-m", "feat: un cambio limpio");
+    writeFileSync(join(e.trabajo, "nota.txt"), "contacto: pareja@ejemplo.invalid\nraíz: /Users/sint/fc\n");
+    e.g({}, "add", "nota.txt");
+    e.g({}, "commit", "-q", "--amend", "--no-edit");
+    const ok = empujar(e);
+    assert.equal(ok.status, 0, ok.stderr);
+  } finally { rmSync(e.t, { recursive: true, force: true }); }
+});
+
 test("sinEntrecomillar: deshace el estilo C de git y deja lo demás", () => {
   assert.equal(sinEntrecomillar('"b/a\\"b.txt"'), 'b/a"b.txt');
   assert.equal(sinEntrecomillar('"b/dos\\\\tres\\tcuatro"'), "b/dos\\tres\tcuatro");

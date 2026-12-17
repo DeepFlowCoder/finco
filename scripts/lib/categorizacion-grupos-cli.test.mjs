@@ -56,7 +56,7 @@ function ledger(dir) {
     ["de marzo PLATAFX QUIMBAMEDIA", -30000, "03"],
     ["de marzo PLATAFX ZORVEXTIENDA", -9000, "04"],
     ["de marzo PLATAFX NETFLIX", -500, "05"],
-    ["de marzo ZORVEX MONTERREY", -40000, "06"],
+    ["de marzo ZORVEX VELMONTE", -40000, "06"],
     ["de marzo ZORVEX NORTE", -1000, "07"],
     ["de marzo LUNARIA", -800, "08"],
   ]);
