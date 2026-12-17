@@ -7,7 +7,7 @@ import { nivel as actoNivel } from "../../acciones/nivel.mjs";
 import { textoDeNivel } from "../pantallas/tablero.mjs";
 import { base, codigoDe, dibujar, glosa, hueco, rechazo } from "./comun.mjs";
 import { rutasDePagos } from "./pagos.mjs";
-import { reunirTarjetas, pedidoDeTarjeta, simulacionDeTarjeta } from "./por-decidir.mjs";
+import { reunirTarjetas, pedidoDeTarjeta, simulacionDeTarjeta, LECTURA_PARA_TARJETAS } from "./por-decidir.mjs";
 import { bloqueDeDecidir } from "../pantallas/por-decidir.mjs";
 import { PARA_QUE_SURTA } from "./compartido.mjs";
 
@@ -20,7 +20,8 @@ export const hrefNivel = (nombre) => `${RUTAS.tablero}?nivel=${encodeURIComponen
  * esta app es el permiso, D2).
  */
 function dibujarTablero(ctx, hoy, { mira = null, simulacion = null, acuse = null, huecos = [], insumos = null, decidida = null } = {}, codigo = 200) {
-  const r = leerTablero(ctx.rutas, { hoy, nivel: mira, raiz: ctx.raiz ?? null, bitacora: ctx.bitacora });
+  // The «Por decidir» matters are composed over THIS reading (the weekly view's 14-day window comes from the same photo of the ledger), not over a second read.
+  const r = leerTablero(ctx.rutas, { hoy, nivel: mira, raiz: ctx.raiz ?? null, bitacora: ctx.bitacora, ...(insumos ? LECTURA_PARA_TARJETAS(hoy) : {}) });
   if (!r.ok) return rechazo("No se pudo dibujar el tablero", [hueco("tablero-ilegible", r.motivo)], 500);
   const t = r.tablero;
   // I10: la clave viaja por POST, desde la MISMA foto de I1 que dio el conteo.
@@ -40,7 +41,7 @@ function dibujarTablero(ctx, hoy, { mira = null, simulacion = null, acuse = null
   // La cabeza del diseño (recibo 0357): ceja y título; el selector de nivel va en el cuerpo, bajo «Hoy».
   const { ceja } = cabezaDelTablero(t);
   // «Por decidir» comes from the usual judges and is read on every render: without insumos (a board that does not bring them) it is not drawn.
-  const decidir = insumos ? bloqueDeDecidir(reunirTarjetas(ctx, insumos, hoy), { simulacion: decidida }) : "";
+  const decidir = insumos ? bloqueDeDecidir(reunirTarjetas(ctx, insumos, hoy, r), { simulacion: decidida }) : "";
   return dibujar(base("tablero", { cuerpo, ceja, acuse, huecos, nivel: simulacion, nivelMirado: t.nivel.elegido, remoto: ctx.via === "hogar", decidir }), codigo);
 }
 

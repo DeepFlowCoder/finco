@@ -19,7 +19,9 @@ import { componerTarjetas, TOPE_DE_TARJETAS, DIAS_DE_LO_QUE_FALTA } from "./app-
 import { bloqueDeDecidir } from "./app-local/pantallas/por-decidir.mjs";
 import { semana } from "./acciones/semana.mjs";
 import { abiertos } from "./asuntos-cfo.mjs";
-import { leerInsumos } from "./app-local/insumos.mjs";
+import { leerInsumos, leerTablero } from "./app-local/insumos.mjs";
+import { LECTURA_PARA_TARJETAS } from "./app-local/rutas/por-decidir.mjs";
+import { componerSobreLectura } from "./acciones/semana.mjs";
 import { reclasificar, filtrosDeCola } from "./acciones/reclasificar.mjs";
 import { juzgarPagina, textoVisible } from "./lenguaje-claro.mjs";
 import { configuracionHogar, crearManejadorHogar } from "./hogar-receptor.mjs";
@@ -74,6 +76,18 @@ test("the board brings up to 3 cards: the first open ones of componerAsuntos, in
     assert.doesNotMatch(r.cuerpo, /<script/);
     assert.deepEqual(juzgarPagina(r.cuerpo), []);
     assert.ok(r.cuerpo.indexOf("data-por-decidir ") < r.cuerpo.indexOf('class="tablero'), "the block sits above the board");
+  });
+});
+
+test("the matters composed over the board's own reading are exactly those of «Tu semana» (semana.ver)", async () => {
+  await conHogar(({ rutas }) => {
+    const bitacora = join(rutas.raiz, "asesor");
+    const lectura = leerTablero(rutas, { hoy: HOY, raiz: rutas.raiz, bitacora, ...LECTURA_PARA_TARJETAS(HOY) });
+    assert.equal(lectura.ok, true);
+    const sobre = componerSobreLectura({ ...lectura.porVentana[14], adicional: lectura.adicional }, { rutas, raiz: rutas.raiz, hoy: HOY, bitacora });
+    const propios = semana.ver(rutas, { hoy: HOY, raiz: rutas.raiz, bitacora });
+    assert.ok(propios.asuntos.length > 0);
+    assert.deepEqual(sobre.asuntos, propios.asuntos);
   });
 });
 

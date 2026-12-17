@@ -136,17 +136,17 @@ export function leerInsumos(rutas, { hoy } = {}) {
  * `?nivel=` de la pantalla: elige qué se dibuja, no escribe nada.
  * @returns {{ok:true, tablero:object} | {ok:false, motivo:string}}
  */
-export function leerTablero(rutas, { hoy, nivel = null, raiz = null, bitacora } = {}) {
+export function leerTablero(rutas, { hoy, nivel = null, raiz = null, bitacora, extra = null, tambienVentanas = [] } = {}) {
   if (!existsSync(rutas.db)) return { ok: false, motivo: "sin-ledger" };
   try {
     const r = leerTableroHogar({
       dbPath: rutas.db, raiz, hoy, nivel, quien: "app-local /tablero",
       categorizacion: { taxonomyPath: rutas.taxonomia, localPath: rutas.local, storePath: rutas.store },
-      ...(bitacora ? { bitacora } : {}),
+      ...(bitacora ? { bitacora } : {}), extra, tambienVentanas,
     });
     if (!r.ok) return { ok: false, motivo: r.motivo };
     // El chip «estados por bajar» lleva al PRIMER pendiente que cuenta, con el MISMO juez (recibo 0426).
-    return r.tablero ? { ok: true, tablero: r.tablero, pendientes: r.pendientes, estado_por_bajar: r.pendientes?.lista.find(estadoPorBajar) ?? null }
+    return r.tablero ? { ok: true, tablero: r.tablero, pendientes: r.pendientes, modelo: r.modelo, adicional: r.adicional, porVentana: r.porVentana ?? {}, estado_por_bajar: r.pendientes?.lista.find(estadoPorBajar) ?? null }
       : { ok: false, motivo: r.tablero_motivo };
   } catch (e) {
     return { ok: false, motivo: e?.codigo ?? e?.code ?? "tablero-ilegible" };

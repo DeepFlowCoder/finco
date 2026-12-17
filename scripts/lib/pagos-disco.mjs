@@ -256,10 +256,11 @@ export function leerModeloPagos({ dbPath, raiz = null, hoy, quien = "pagos", cat
     // of the ledger), so a surface that needs another window (the weekly view's 14 days) shares this photo.
     const otras = {};
     for (const v of tambienVentanas) {
-      const m = construirModeloPagos(insumos, { hoy, ventanaDias: v });
-      const r = validarModeloPagos(m);
-      if (!r.ok) return { ok: false, motivo: "modelo-invalido", errores: r.errores };
-      otras[v] = m;
+      // An extra window that does not build or validate is left out: it never takes the main model down with it.
+      try {
+        const m = construirModeloPagos(insumos, { hoy, ventanaDias: v });
+        if (validarModeloPagos(m).ok) otras[v] = m;
+      } catch { /* left out */ }
     }
     const aparte = tambienVentanas.length ? { modelosPorVentana: otras } : {};
     // `extra(db, insumos)` deja a quien COMPONE sobre este modelo (el Tablero del hogar) leer lo
