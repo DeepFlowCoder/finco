@@ -22,6 +22,8 @@ export const GLOSAS_DE_AGENTES = Object.freeze({
   "agentes-estado-incierto": "⊘ la Mac no dijo en qué estado quedó: mira esta lista otra vez antes de repetirlo",
   "agentes-archivo-ilegible": "no pude confirmar que el archivo siga siendo el anterior: no lo toqué y el anterior quedó descargado; mira la lista y decide",
   "agentes-archivo-no-leido": "no pude leer el archivo de este agente: no lo toqué ni lo descargué, sigue como estaba",
+  "agentes-condiciones-sin-confirmar": "para encender la junta confirma que «Ayudar a mejorar Claude» está apagado; no se cambió nada",
+  "agentes-condiciones-no-se-guardaron": "no pude guardar tu confirmación, así que la junta no se encendió",
   "agentes-ocupado": "otra ventana o la terminal está cambiando este agente: espera a que termine y mira la lista otra vez",
   "agentes-candado-huerfano": "un cambio anterior se cortó y dejó su candado de escritura: pídele a quien mantiene la app que lo muestre y lo retire (sólo retira los de procesos que ya no existen, y con tu sí); no cambié nada",
   "agentes-carpetas-distintas": "launchd corre este agente desde una carpeta y el archivo guardado dice otra: no lo traslado hasta que lo mires; apágalo y vuelve a encenderlo desde esta carpeta",

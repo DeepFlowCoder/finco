@@ -5,7 +5,7 @@
 Available with the first stable release: [See finco in action](https://deepflowcoder.github.io/finco/) · [Download for Mac and first-open instructions](https://deepflowcoder.github.io/finco/download/)
 
 **finco** helps you manage household finances from bank statements. Your PDFs and ledger stay on your Mac.
-If you use the optional CFO, finco sends your question and the totals the CFO consults to Anthropic.
+If you use the optional CFO, finco sends your question and the totals the CFO consults to Anthropic: exact amounts under invented labels such as «tarjeta A», linked to the Claude account signed in on your Mac. What Anthropic keeps depends on the «Ayudar a mejorar Claude» setting of that account, which finco cannot read; the app states the conditions where you turn the CFO on.
 
 Está hecha para estados de cuenta mexicanos en PDF (perfiles de HSBC, BBVA, Santander y American
 Express en `perfiles.json`). Lee el PDF, cuadra los renglones contra los totales que el propio banco

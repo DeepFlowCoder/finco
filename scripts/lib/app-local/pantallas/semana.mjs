@@ -10,6 +10,7 @@ import { MAX_PREGUNTA, JUNTA_COMPLETA, sobresDelPaso } from '../../asesor/consul
 import { MAX_VUELTAS, VIDA_SIN_USO_MS } from '../../asesor/hilo-cfo.mjs';
 import { PASOS_DE_LA_JUNTA, META_SOBRES_DE_LA_JUNTA } from '../../asesor/junta.mjs';
 import { TOPE_SOBRES_POR_MES } from '../../asesor/bitacora.mjs';
+import { condicionesHtml } from '../../asesor/condiciones.mjs';
 
 const PALABRAS = Object.freeze({ subio: 'subió', bajo: 'bajó', igual: 'sin cambio', 'sin-dato': '⊘ sin dato comparable', 'sin-referencia': '⊘ sin revisión anterior', 'ventana-distinta': 'cambió el mes, la quincena o el nivel: no se compara' });
 // La evidencia de D6=b es el CONTEO del estado derivado, dicho en palabras; el comercio se ve en
@@ -84,7 +85,7 @@ function juntaDeLaSemana(junta, hilo) {
   const preguntar = junta.nombresReales ? `<form method="post" action="${RUTAS.semanaPreguntar}" data-junta-cfo-preguntar>${hilo ? oculto('hilo', hilo) : ''}${oculto('junta_guardada', '1')}<button class="otra" type="submit">Preguntar sobre esta junta</button></form>
 <p class="meta">Abre la conversación de abajo con esta junta como primera vuelta. Abrirla no gasta sobres; tu pregunta sí, y sale a Anthropic junto con la junta.</p>` : '';
   return `<section class="caja" data-junta-cfo><h2>La junta de tu CFO</h2>${aviso} La hizo solo el ${fecha(j.fecha)}.</p><p style="white-space:pre-wrap">${esc(j.respuesta)}</p>
-<p class="meta">Herramientas que usó: ${h}. ${gastado(j)} de ${TOPE_SOBRES_POR_MES} al mes.${j.tope ? ' Se alcanzó un tope y una llamada se negó.' : ''} ${junta.nombresReales ? 'El modelo sólo vio seudónimos (tarjeta A, préstamo 1); finco puso tus nombres en esta pantalla.' : junta.deudasCambiaron ? 'Tus deudas cambiaron desde la junta (alguna se agregó, se dio de baja o se renombró), así que van como seudónimos (tarjeta A, préstamo 1): el orden ya no es el de ese día. Por eso tampoco se puede preguntar sobre ella; «Junta completa», abajo, hace una nueva.' : 'Los nombres de tus deudas siguen como seudónimos (tarjeta A, préstamo 1).'} Sólo se guarda la última junta, en esta Mac; la siguiente la reemplaza.</p>${preguntar}</section>`;
+<p class="meta">Herramientas que usó: ${h}. ${gastado(j)} de ${TOPE_SOBRES_POR_MES} al mes.${j.tope ? ' Se alcanzó un tope y una llamada se negó.' : ''} ${junta.nombresReales ? 'El modelo sólo vio seudónimos (tarjeta A, préstamo 1); finco puso tus nombres en esta pantalla.' : junta.deudasCambiaron ? 'Tus deudas cambiaron desde la junta (alguna se agregó, se dio de baja o se renombró), así que van como seudónimos (tarjeta A, préstamo 1): el orden ya no es el de ese día. Por eso tampoco se puede preguntar sobre ella; «Junta completa», abajo, hace una nueva.' : 'Los nombres de tus deudas siguen como seudónimos (tarjeta A, préstamo 1).'} Sólo se guarda la última junta, en esta Mac; la siguiente la reemplaza.</p>${condicionesHtml(esc)}${preguntar}</section>`;
 }
 const gastado = (c) => c.sobres === 1 ? 'Gastó 1 sobre' : `Gastó ${c.sobres} sobres`;
 const hiloVivo = (consulta) => consulta?.hilo && consulta.vueltas?.length ? consulta.hilo : '';
@@ -121,7 +122,7 @@ ${PASOS_DE_LA_JUNTA.map((x) => `<p><button class="otra" type="submit" name="junt
   }
   const nuevo = hilo ? `<form method="post" action="${RUTAS.semanaPreguntar}" data-consulta-cfo-nuevo>${oculto('hilo', hilo)}${oculto('nuevo', '1')}<button class="otra" type="submit">Empezar de nuevo</button></form>` : '';
   return `<section class="caja" data-consulta-cfo><h2>Pregúntale a tu CFO</h2>
-<p class="meta">Lo que preguntes y los totales que el CFO consulte salen a Anthropic, con el mismo sobre sin nombres del asesor y gastando de tus ${TOPE_SOBRES_POR_MES} sobres al mes. Escribe sin nombres ni cifras.</p>${resultado}${form}${nuevo}</section>`;
+<p class="meta">Lo que preguntes y los totales que el CFO consulte salen a Anthropic, con el mismo sobre sin nombres del asesor y gastando de tus ${TOPE_SOBRES_POR_MES} sobres al mes. Escribe sin nombres ni cifras.</p>${condicionesHtml(esc)}${resultado}${form}${nuevo}</section>`;
 }
 export function paginaSemana(e) {
   const s = e.semana, f = s.foto, antes = s.anterior, c = s.comparacion, r = s.recomendacion;

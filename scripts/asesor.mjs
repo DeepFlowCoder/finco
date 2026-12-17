@@ -42,6 +42,7 @@ import { censoDeHuecos, lineasDeCenso } from "./lib/asesor/censo.mjs";
 import { leerModeloAsesor } from "./lib/asesor/disco.mjs";
 import { hoyLocal, mesLocal } from "./lib/fecha-local.mjs";
 import { instruccionesDelCFO, juzgarJunta, llamadasDeLaJunta, META_SOBRES_DE_LA_JUNTA, NOMBRE_DEL_PROYECTO } from "./lib/asesor/junta.mjs";
+import { lineasDeCondiciones } from "./lib/asesor/condiciones.mjs";
 import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const BANDERAS = new Set(["db", "node", "bitacora", "ultimas", "hoy", "store", "junta"]);
@@ -74,10 +75,10 @@ function conectar(args) {
     "1. En Claude Desktop: Configuración > Privacidad.",
     "   APAGA «Ayudar a mejorar Claude». Es condición",
     "   de SPEC-finanzas§asesor: sin eso no conectes.",
-    "   La retención NO es cero: Claude guarda las",
-    "   conversaciones hasta que las borras (y un",
-    "   tiempo después). Para el asesor usa chats sin",
-    "   historial, o borra la conversación al terminar.",
+    "   Para el asesor usa chats sin historial, o",
+    "   borra la conversación al terminar. Lo que sale y",
+    "   quién lo guarda (las mismas condiciones que dice la app):",
+    ...lineasDeCondiciones().map((l) => `   - ${l}`),
     "2. Configuración > Desarrollador > Editar config.",
     "   Se abre claude_desktop_config.json.",
     "3. Pega el bloque de abajo. Si ya hay \"mcpServers\",",
