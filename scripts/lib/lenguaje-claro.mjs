@@ -22,6 +22,9 @@ export const PALABRAS_QUE_NO_LLEGAN = Object.freeze([
   { id: "version-futura", patron: /\(v\d+:/i, decir: "lo que falta, sin la versión que lo traerá" },
   { id: "clave-de-maquina", patron: /(?<![\p{L}\d-])[a-z]{2,}(?:-[a-z]{2,}){2,}:/u, decir: "el nombre de la cifra («Abono extra al mes»)" },
   { id: "pull-request", patron: /(?<![\p{L}\d])(?:PRs?|[Pp]ull [Rr]equests?)(?![\p{L}\d])/u, decir: "lo que falta, sin el cambio de código que lo traerá" },
+  { id: "fecha-cruda", patron: /(?<![\p{L}\d-])20\d\d-\d\d(?:-\d\d)?(?![\p{L}\d-]|\.\p{L})/u, decir: "la fecha en palabras («3 de octubre», «octubre de 2026»)" },
+  { id: "clave-snake", patron: /(?<![\p{L}\d_])[a-z]{2,}(?:_[a-z]+)+(?![\p{L}\d_])/u, decir: "el nombre de la cifra o del paso en palabras («gasto fijo»)" },
+  { id: "referencia-interna", patron: /(?<![\p{L}\d])(?:FIC|FINC|FC|SCR|SPEC)-\d+(?![\p{L}\d])|(?<![\p{L}\d])recibo \d{4}(?![\p{L}\d])/u, decir: "nada: la referencia a la decisión o al registro de trabajo no le sirve a quien mira" },
   // Una tabla del libro se llama con la palabra sin tilde; escrita con tilde, «transacción» sí es de la persona.
   { id: "tabla-del-libro", patron: /(?<![\p{L}\d])(?:transaccion|asercion|verificacion|declaracion|categorizacion)(?![\p{L}\d])/u, decir: "«un estado de cuenta» o «tus movimientos»" },
   { id: "motivo-entre-corchetes", patron: /\[[a-z\d]+(?:-[a-z\d]+)+\]/u, decir: "la glosa del motivo en palabras; la clave queda en un atributo `data-`" },

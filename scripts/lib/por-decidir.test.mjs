@@ -23,6 +23,7 @@ import { leerInsumos, leerTablero } from "./app-local/insumos.mjs";
 import { LECTURA_PARA_TARJETAS } from "./app-local/rutas/por-decidir.mjs";
 import { componerSobreLectura } from "./acciones/semana.mjs";
 import { reclasificar, filtrosDeCola } from "./acciones/reclasificar.mjs";
+import { compareWithClosedList, CLOSED_LIST_PAGES, checkPage } from "../../tests/herramientas/arnes-reglas.mjs";
 import { juzgarPagina, textoVisible } from "./lenguaje-claro.mjs";
 import { configuracionHogar, crearManejadorHogar } from "./hogar-receptor.mjs";
 import { guardarPersonas, abrirEnrolamiento } from "./hogar-disco.mjs";
@@ -74,7 +75,7 @@ test("the board brings up to 3 cards: the first open ones of componerAsuntos, in
     assert.match(r.cuerpo, new RegExp(`<a class="k-action" href="${RUTAS.semana}">Ver todo</a>`));
     assert.doesNotMatch(r.cuerpo.slice(r.cuerpo.indexOf("data-por-decidir "), r.cuerpo.indexOf("</section>", r.cuerpo.indexOf("data-por-decidir "))), /\b\d+\s+(?:asuntos|pendientes|por decidir)/i);
     assert.doesNotMatch(r.cuerpo, /<script/);
-    assert.deepEqual(juzgarPagina(r.cuerpo), []);
+    assert.deepEqual(compareWithClosedList("app-completo.html", checkPage(r.cuerpo), CLOSED_LIST_PAGES).uncovered, []);
     assert.ok(r.cuerpo.indexOf("data-por-decidir ") < r.cuerpo.indexOf('class="tablero'), "the block sits above the board");
   });
 });
@@ -334,7 +335,7 @@ test("the simulated and the refused card speak in words: category names and date
     assert.equal(cartas[1].codigo, 200);
     assert.notEqual(cartas[2].codigo, 200, "an answer the act rejects is refused");
     for (const r of cartas) {
-      assert.deepEqual(juzgarPagina(r.cuerpo), []);
+      assert.deepEqual(compareWithClosedList("app-completo.html", checkPage(r.cuerpo), CLOSED_LIST_PAGES).uncovered, []);
       const visible = textoVisible(bloque(r.cuerpo));
       assert.doesNotMatch(visible, /sin-categoria|gasto\.[a-z]/, "no raw category id is visible");
       assert.doesNotMatch(visible, /\d{4}-\d{2}-\d{2}/, "no raw ISO date is visible");

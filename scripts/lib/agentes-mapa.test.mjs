@@ -63,8 +63,7 @@ function citasAusentes() {
 }
 
 // Citas que hoy no existen en git. Sólo se achica: al crear o renombrar el archivo, la cita sale de
-// aquí en el mismo cambio. Los `falsar-*`/`medir-*` de tests/herramientas esperan a FINC-59, que
-// reemplaza a los medidores de pantalla; cuando su herramienta tenga nombre, esas citas cambian.
+// aquí en el mismo cambio. Los `falsar-*` de tests/herramientas esperan a FINC-59; cuando su herramienta tenga nombre, esas citas cambian.
 const AUSENTES_CERRADOS = [
   "0104-a.md",
   "0104-b.md",
@@ -168,8 +167,6 @@ const AUSENTES_CERRADOS = [
   "lib/recordatorio-gastos.mjs",
   "lib/seguros.mjs",
   "lineas-por-revisar.json",
-  "medir-app-local.sh",
-  "medir-tablero-hogar.sh",
   "medir-texto.js",
   "n/a",
   "output/",
@@ -196,8 +193,6 @@ const AUSENTES_CERRADOS = [
   "tests/herramientas/falsar-instalar-icono.sh",
   "tests/herramientas/falsar-pago-hecho.sh",
   "tests/herramientas/falsar-tablero-siempre.sh",
-  "tests/herramientas/medir-app-local.sh",
-  "tests/herramientas/medir-tablero-hogar.sh",
   "version-instalada.json",
   "version-oferta.json",
 ];

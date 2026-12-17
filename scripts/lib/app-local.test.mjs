@@ -929,7 +929,7 @@ test("§COLAS · los filtros de cada cola son, bandera por bandera, los de `ops/
 });
 
 // ── §VISTA-NOMBRES · la app habla como una persona, no como el código (recibo 0306) ───────────
-// TODA pantalla, dibujada con el hogar sintético (el MISMO volcado que mide `medir-app-local.sh`),
+// TODA pantalla, dibujada con el hogar sintético (el MISMO volcado que mide `tests/herramientas/arnes-visual.mjs`),
 // se lee sin un solo id interno: ni `gasto.x`, ni `mecanica.x`, ni `ingreso.x`, ni `local:n`, ni
 // `sin-categoria`, ni `taxonomia`. El id vive sólo en atributos que no se leen (`title=`, `value=`,
 // `data-*`); lo que se LEE —el texto y lo que un lector de pantalla dice (`aria-label`, `alt`,

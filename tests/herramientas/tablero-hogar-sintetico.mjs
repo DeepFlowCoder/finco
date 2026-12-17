@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tablero-hogar-sintetico — vuelca las páginas del «Tablero del hogar» sobre un hogar SINTÉTICO
 // (`tests/fixtures/tablero-hogar/sembrar.mjs`), para medirlas en un navegador de verdad
-// (`sh tests/herramientas/medir-tablero-hogar.sh`). Ni un byte de `data/`: el ledger, la raíz y la
+// (`node tests/herramientas/arnes-visual.mjs`). Ni un byte de `data/`: el ledger, la raíz y la
 // bitácora del asesor nacen en un temporal que se pasa por argumento.
 //
 // Uso: node tests/herramientas/tablero-hogar-sintetico.mjs <dir-de-salida>
@@ -28,6 +28,7 @@ import { sembrarHogar, HOY } from "../fixtures/tablero-hogar/sembrar.mjs";
 import { manejar } from "../../scripts/lib/app-local/app.mjs";
 import { leerTableroHogar } from "../../scripts/lib/tablero-hogar-disco.mjs";
 import { paginaTableroTelefono, FORM_SALIR, RUTAS_PAGOS } from "../../scripts/lib/pagos-app.mjs";
+import { RUTAS } from "../../scripts/lib/app-local/contrato.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const salida = process.argv[2];
@@ -48,6 +49,8 @@ for (const variante of ["completo", "sin-ingreso", "sin-actividad", "sin-snapsho
     console.log(`${name}.html · ${response.codigo}`);
   };
   exportDashboard(`app-${variante}`);
+  // First run (FINC-48 part 1): a freshly created ledger shows its welcome on «Tu registro» (the board is app-vacio).
+  if (variante === "vacio") writeFileSync(join(salida, "primer-uso-registro.html"), manejar({ metodo: "GET", ruta: RUTAS.registro, consulta: {}, ctx }).cuerpo);
   if (variante === "completo") exportDashboard("tablero-nivel-conservador", { nivel: "conservador" });
   if (variante === "completo" || variante === "metas" || variante === "falta-dato" || variante === "sin-minimo" || variante === "limites") {
     const t = leerTableroHogar({ dbPath: db, raiz: dir, hoy: HOY, asesor: false });

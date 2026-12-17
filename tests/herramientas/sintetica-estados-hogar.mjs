@@ -1,6 +1,6 @@
 // FIC-83 · la pantalla «Tus estados de cuenta» que el capitán ve por la puerta del hogar DESPUÉS de mandar
 // (aviso, «Lo que recibiste», un documento recibido, uno con OCR pendiente y uno por revisar), para
-// medirla a 360 px con `medir-app-local.sh`. Personas y PDF fabricados; vive aparte de
+// medirla con `node tests/herramientas/arnes-visual.mjs`. Personas y PDF fabricados; vive aparte de
 // `app-local-sintetica.mjs` por el tope de líneas.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";

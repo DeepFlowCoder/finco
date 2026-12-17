@@ -74,12 +74,75 @@ both themes: 4.5:1 for text and 3:1 for control boundaries and marks.
   three signed statuses; optional and unread are not pending. Open the account name for supporting
   detail, history and alternate actions. Only an actionable account offers a continuation.
 
+## Page moulds
+
+Every screen is one of four moulds. A mould fixes the order of the page, not its copy: name the
+mould in the page's first comment when you add one, and let the rules in the next section judge it.
+
+- **Board.** A dashboard of several small answers. Its first screen holds the one headline and its
+  main figure, then at most three cards of what needs a decision, each with one action, then the
+  overview figures. Existing: the household board (`/tablero`), with «Tu semana» as its detail.
+- **Act form.** One action the person takes now, such as recording a payment or a purchase. Its first
+  screen holds the form's fields and the one filled button that does the act. The choice of the
+  amount, the date and the account comes before any explanation. Existing: «Ya lo pagué», «Anotar un
+  gasto», «Corregir un mes».
+- **List.** Rows of the same kind, each with a date or a name, an amount and at most one button. Its
+  first screen holds the first rows and the filter that changes them. Existing: the account and card
+  list in «Tu registro», the history.
+- **Guided step.** One task split into numbered steps, one step on screen at a time. Its first screen
+  names the step, says what it needs, and offers the one action that moves on. Existing: the welcome on
+  «Tu registro» with an empty ledger (`primer-uso-registro.html`), the confirmation of a figure.
+
+Every mould shares the top bar with its section marked (see the page rules), the title as the only
+`h1`, and one filled button.
+
+## First screen
+
+The first 800 px at 1100 wide and the first 844 px at 390 wide show the page's main figure or the main
+act. The main figure is the one value the page exists to show (the headline of the board, the balance
+of the account, the amount of the payment). The main act is the one filled button of an act form or
+a guided step. A page with neither (an empty list, say) shows its empty-state sentence and the one
+action that fills it inside those pixels.
+
+The harness measures it (`primeraPantalla.cabeLaFigura` in `measures.json`): it takes the top of the
+first figure or of the first filled button and asks whether it sits above the fold. The measure is a
+proxy: a picture judges whether the figure is the right one. A page that fails the measure is listed
+in the report, not silently changed.
+
+## Page rules
+
+Each rule is a test over the HTML of a rendered synthetic page, with no browser. The fast gate runs them
+on the first-run pages and one full household (`scripts/lib/arnes-visual.test.mjs`); the harness runs
+them on the whole export (`tests/herramientas/arnes-visual.mjs` writes `rules.json`).
+
+- One `h1` per page.
+- At most one `button.is-filled` per page.
+- A page with the top bar marks one destination with `aria-current="page"`.
+- No raw ISO date (`2026-10-05`), no snake_case id (`gasto_fijo`) and no internal reference (`FIC-48`,
+  `recibo 0306`) in the visible text. The phrases are the closed list `PALABRAS_QUE_NO_LLEGAN` in
+  `scripts/lib/lenguaje-claro.mjs`; a file name such as `2026-03.pdf` is not a date.
+- Chart text declares a token of the type scale (`var(--t-xs)` and so on). The static rule cannot see
+  the scaling of an SVG, so the harness measures the rendered size of each chart label in `measures.json`
+  (`svgPx`) and lists the sizes that fall outside the scale.
+- No literal colour (`#rgb`, `#rrggbb`, `rgb()`, `hsl()`) in production code under `scripts/`, except in
+  `scripts/lib/pagina-local.mjs`, which holds the shared tokens. This one reads the code, not the HTML.
+
+**The closed lists only shrink.** `CLOSED_LIST_PAGES` in `tests/herramientas/arnes-reglas.mjs` names, page by page,
+the rules a page breaks today; `CLOSED_LIST_COLORS` names, file by file, the literal colours it has today.
+A new break is red at once. An entry whose rule now passes, whose page is no longer exported, or whose file
+dropped its colours is also red until it is removed, so the lists can only get shorter. Adding an entry to
+make a new page or file pass is not a fix: correct it, or leave it red and say so.
+
 ## Check a change
 
 Run `node --test scripts/lib/design-language.test.mjs scripts/lib/identidad-app.test.mjs` and both
-batches in `CONTRIBUTING.md`. Export synthetic pages with `node tests/herramientas/app-local-sintetica.mjs <dir>`
-and `node tests/herramientas/tablero-hogar-sintetico.mjs <other-dir>`. Use separate empty output
-directories. Check both themes at 1100, 820 and 360 px. Check the labels inside SVG charts, the
+batches in `CONTRIBUTING.md`. Run `node tests/herramientas/arnes-visual.mjs`: it exports both synthetic sets to a folder under the
+system temp, photographs each page at 1100 and 390 px in light and dark, writes `measures.json`, `rules.json`
+and contact sheets (`sheets/`), and exits 1 if a rule breaks outside the closed list. The two exporters
+(`node tests/herramientas/app-local-sintetica.mjs <dir>` and `node tests/herramientas/tablero-hogar-sintetico.mjs <dir>`)
+stay available for one folder at a time. Use separate empty output
+directories. The harness photographs 1100 and 390 px; check 820 px by hand in both themes, and do not expect a
+check to fail on a height limit: `measures.json` reports the heights, and no rule reads them. Check the labels inside SVG charts, the
 longest tab group, keyboard focus, missing data and long values. Wide tables may scroll inside
 their wrapper, never the page. Open disclosures and check each independent target, not a page
 average: the clickable height must be at least 44 px. Count an associated label for a checkbox or

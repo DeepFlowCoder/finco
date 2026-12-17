@@ -1,0 +1,307 @@
+#!/usr/bin/env node
+// arnes-visual — the visual harness. It exports the synthetic pages (the app and the dashboard, both on
+// synthetic households), photographs each one in a real Chrome at 1100 and 390 px in light and dark (the whole
+// page and the first screen), measures them, judges the HTML rules over the whole export, and writes contact
+// sheets. A development tool: it is NOT in the CI gate (the picture step), and it adds no npm dependency:
+// Node's built-in WebSocket speaks the Chrome DevTools Protocol to a locally installed Chrome.
+//
+// Usage:
+//   node tests/herramientas/arnes-visual.mjs [--out <dir>] [--only <text>] [--no-captures]
+//     --out         output folder. Default: a new folder under os.tmpdir(), because the ledger guard
+//                      only accepts a ledger under the code tree or the system temp (scripts/lib/confinamiento.mjs).
+//     --only <text>   only the pages whose file name contains the text.
+//     --no-captures   export and judge the rules only; no browser is started.
+//
+// Writes, under the output folder:
+//   exported/app/*.html, exported/tablero/*.html     the synthetic pages, as the exporters write them
+//   captures/<ancho>-<tema>/<page>.png               the whole page (up to 12000 px tall)
+//   captures/<ancho>-<tema>/<page>.primera.png       the first screen: 800 px at 1100, 844 px at 390
+//   sheets/<ancho>-<tema>-<n>.png                       contact sheets of the first screens
+//   measures.json                                        per page and combination: height, overflow, h1, filled buttons, the
+//                                                       first screen's figure and act, chart text sizes, small targets
+//   rules.json                                        the HTML rules over the export, against the closed list
+// Exit: 0 ok · 1 a rule breaks outside the closed list, or a closed-list entry no longer breaks · 2 usage · 3 no Chrome.
+
+import { spawnSync, spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { checkPage, compareWithClosedList, CLOSED_LIST_PAGES, SCALE_PX, colorFaults } from "./arnes-reglas.mjs";
+
+const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const ANCHOS = { 1100: { alto: 800 }, 390: { alto: 844 } };
+const TEMAS = ["claro", "oscuro"];
+const ALTO_MAXIMO = 12000;
+const EXPORTADORES = {
+  app: join(RAIZ, "tests", "herramientas", "app-local-sintetica.mjs"),
+  tablero: join(RAIZ, "tests", "herramientas", "tablero-hogar-sintetico.mjs"),
+};
+const BANDERAS = new Set(["--out", "--only", "--no-captures"]);
+
+function readArguments(argv) {
+  const opciones = { salida: null, solo: null, noCaptures: false };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (!BANDERAS.has(a)) throw new Error(`unknown flag «${a}»; the valid ones are ${[...BANDERAS].join(", ")}`);
+    if (a === "--no-captures") opciones.noCaptures = true;
+    else {
+      const valor = argv[++i];
+      if (valor === undefined) throw new Error(`${a} needs a value`);
+      if (a === "--out") opciones.salida = resolve(valor);
+      else opciones.solo = valor;
+    }
+  }
+  return opciones;
+}
+
+/** Runs each exporter on its own folder; an exporter creates its ledgers in temporary folders inside it. */
+function exportAll(salida) {
+  const carpetas = {};
+  for (const [nombre, script] of Object.entries(EXPORTADORES)) {
+    const dir = join(salida, "exported", nombre);
+    mkdirSync(dir, { recursive: true });
+    const r = spawnSync(process.execPath, [script, dir], { stdio: ["ignore", "ignore", "inherit"] });
+    if (r.status !== 0) throw new Error(`the ${nombre} exporter exited with ${r.status}`);
+    carpetas[nombre] = dir;
+  }
+  return carpetas;
+}
+
+/** The exported pages: file name → path. A name repeated across exporters is an error. */
+function pagesOf(carpetas, solo) {
+  const pages = new Map();
+  for (const dir of Object.values(carpetas)) {
+    for (const f of readdirSync(dir).filter((x) => x.endsWith(".html")).sort()) {
+      if (pages.has(f)) throw new Error(`dos exportadores escriben ${f}`);
+      if (solo && !f.includes(solo)) continue;
+      pages.set(f, join(dir, f));
+    }
+  }
+  return pages;
+}
+
+// ── Chrome over CDP ──────────────────────────────────────────────────────────────────────────────────────
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function waitFor(fn, ms, que) {
+  const hasta = Date.now() + ms;
+  for (;;) {
+    try { const v = await fn(); if (v) return v; } catch {}
+    if (Date.now() > hasta) throw new Error(`timed out waiting for ${que}`);
+    await pause(100);
+  }
+}
+
+function findChrome() {
+  for (const nombre of ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"]) {
+    const r = spawnSync("sh", ["-c", `command -v ${nombre}`], { encoding: "utf8" });
+    if (r.status === 0 && r.stdout.trim()) return r.stdout.trim();
+  }
+  return null;
+}
+
+/** Opens Chrome on a port it picks (`--remote-debugging-port=0`) and attaches to the first tab. */
+async function openChrome(perfil, ejecutable) {
+  const proceso = spawn(ejecutable, ["--headless=new", "--no-sandbox", "--disable-gpu", "--hide-scrollbars", "--remote-debugging-port=0", `--user-data-dir=${perfil}`, "about:blank"], { stdio: "ignore" });
+  const puerto = await waitFor(() => readFileSync(join(perfil, "DevToolsActivePort"), "utf8").split("\n")[0], 20000, "Chrome's port");
+  const pestana = await waitFor(async () => (await (await fetch(`http://127.0.0.1:${puerto}/json/list`)).json()).find((t) => t.type === "page"), 20000, "the tab");
+  const ws = new WebSocket(pestana.webSocketDebuggerUrl);
+  await new Promise((resolver, rechazar) => { ws.addEventListener("open", resolver); ws.addEventListener("error", rechazar); });
+  let siguiente = 0;
+  const pendientes = new Map();
+  const eventos = [];
+  ws.addEventListener("message", (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.id && pendientes.has(m.id)) { pendientes.get(m.id)(m); pendientes.delete(m.id); }
+    else if (m.method) for (const e of [...eventos]) if (e.metodo === m.method) { eventos.splice(eventos.indexOf(e), 1); e.resolver(m); }
+  });
+  const cdp = (method, params = {}) => new Promise((resolver, rechazar) => {
+    const id = ++siguiente;
+    pendientes.set(id, (m) => (m.error ? rechazar(new Error(`${method}: ${m.error.message}`)) : resolver(m.result)));
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+  /** Espera un evento; el que llega antes de pedirlo no se pierde porque la espera se registra primero. */
+  const evento = (metodo, ms = 8000) => {
+    let resolver;
+    const p = new Promise((r) => { resolver = r; });
+    eventos.push({ metodo, resolver });
+    return Promise.race([p, pause(ms).then(() => null)]);
+  };
+  await cdp("Page.enable");
+  return {
+    cdp,
+    evento,
+    /** Closes Chrome and waits for it to exit: otherwise its profile is still being written and cannot be removed. */
+    cerrar() {
+      try { ws.close(); } catch {}
+      return new Promise((resolver) => {
+        proceso.once("exit", resolver);
+        proceso.kill();
+        setTimeout(resolver, 5000);
+      });
+    },
+  };
+}
+
+/** What is measured on a loaded page. It runs inside Chrome and returns JSON. */
+const MEDIR_JS = `(() => {
+  const visible = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const fuera = (e) => !e.closest('nav, .cabeza, .tabbar');
+  const q = (s) => [...document.querySelectorAll(s)].filter(visible);
+  const h1 = q('h1');
+  const llenos = q('button.is-filled');
+  const marcado = document.querySelector('nav a[aria-current="page"]');
+  const svgs = [];
+  for (const t of q('svg text')) {
+    const svg = t.ownerSVGElement; const vb = svg.viewBox && svg.viewBox.baseVal;
+    const escala = vb && vb.width ? svg.getBoundingClientRect().width / vb.width : 1;
+    svgs.push(Math.round(parseFloat(getComputedStyle(t).fontSize) * escala * 10) / 10);
+  }
+  const objetivos = q('a, button, input:not([type=hidden]), select, summary').filter(fuera).filter((e) => e.getBoundingClientRect().height < 44).length;
+  // Figure: the first drawing or large figure outside the top bar. Act: the filled button, or the first button if there is none.
+  const figura = q('figure, .grande, .kpi, svg').filter(fuera)[0];
+  const botones = q('button, a.k-boton').filter(fuera);
+  const acto = llenos[0] ?? botones[0];
+  const cabeza = h1[0] ? h1[0].getBoundingClientRect().bottom + scrollY : null;
+  return JSON.stringify({
+    alto: document.documentElement.scrollHeight, ancho: document.documentElement.scrollWidth, anchoVentana: innerWidth,
+    palabras: (document.body.innerText || '').split(/\\s+/).filter(Boolean).length,
+    h1: h1.length, h1Texto: h1[0] ? h1[0].innerText.trim().slice(0, 80) : null, h1Fondo: cabeza,
+    llenos: llenos.length, destino: marcado ? marcado.innerText.trim() : null,
+    svgPx: svgs, objetivosPequenos: objetivos,
+    figuraTope: figura ? figura.getBoundingClientRect().top + scrollY : null,
+    actoTope: acto ? acto.getBoundingClientRect().top + scrollY : null,
+  });
+})()`;
+
+/** The numbers the first-screen judgement needs; the verdict is separate and no magic threshold lives here. */
+function measuresOf(m, altoPrimera) {
+  const tope = [m.figuraTope, m.actoTope].filter((v) => v !== null);
+  return {
+    alto: m.alto,
+    desbordeHorizontal: m.ancho > m.anchoVentana + 1,
+    palabras: m.palabras,
+    h1: m.h1,
+    h1Texto: m.h1Texto,
+    llenos: m.llenos,
+    destino: m.destino,
+    svgPx: { minimo: m.svgPx.length ? Math.min(...m.svgPx) : null, maximo: m.svgPx.length ? Math.max(...m.svgPx) : null, fuera: [...new Set(m.svgPx.filter((px) => !SCALE_PX.some((e) => Math.abs(e - px) < 0.6)))] },
+    objetivosPequenos: m.objetivosPequenos,
+    primeraPantalla: {
+      altoPrimera,
+      figuraTope: m.figuraTope,
+      actoTope: m.actoTope,
+      h1Fondo: m.h1Fondo,
+      // What the contract asks (docs/design-language.md): the main figure or the main act starts inside the first screen.
+      cabeLaFigura: tope.length > 0 && Math.min(...tope) < altoPrimera,
+    },
+  };
+}
+
+async function photograph(chrome, archivo, nombre, ancho, tema, salida) {
+  const { alto: altoPrimera } = ANCHOS[ancho];
+  await chrome.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: tema === "claro" ? "light" : "dark" }] });
+  await chrome.cdp("Emulation.setDeviceMetricsOverride", { width: ancho, height: altoPrimera, deviceScaleFactor: 1, mobile: ancho <= 480 });
+  const carga = chrome.evento("Page.loadEventFired");
+  await chrome.cdp("Page.navigate", { url: pathToFileURL(archivo).href });
+  await carga;
+  await pause(150);
+  const { result } = await chrome.cdp("Runtime.evaluate", { expression: MEDIR_JS, returnByValue: true });
+  const m = JSON.parse(result.value);
+  const carpeta = join(salida, "captures", `${ancho}-${tema}`);
+  mkdirSync(carpeta, { recursive: true });
+  const todo = await chrome.cdp("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, width: ancho, height: Math.min(m.alto, ALTO_MAXIMO), scale: 1 } });
+  writeFileSync(join(carpeta, `${nombre}.png`), Buffer.from(todo.data, "base64"));
+  const primera = await chrome.cdp("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: ancho, height: altoPrimera, scale: 1 } });
+  writeFileSync(join(carpeta, `${nombre}.primera.png`), Buffer.from(primera.data, "base64"));
+  return { nombre, ancho, tema, ...measuresOf(m, altoPrimera) };
+}
+
+/** A contact sheet: the first screens in a grid, each with its name below. */
+async function contactSheet(chrome, salida, nombre, pages, ancho, tema) {
+  const celdas = pages.map((p) => `<figure><img src="${pathToFileURL(join(salida, "captures", `${ancho}-${tema}`, `${p}.primera.png`)).href}" alt=""><figcaption>${p}</figcaption></figure>`).join("");
+  const archivo = join(salida, "sheets", `${nombre}.html`);
+  mkdirSync(dirname(archivo), { recursive: true });
+  writeFileSync(archivo, `<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#777;font:12px system-ui;color:#fff;padding:8px;display:grid;grid-template-columns:repeat(6,1fr);gap:8px;width:1500px}figure{margin:0;background:#333;padding:4px}img{width:100%;display:block}figcaption{font-family:monospace;font-size:11px;padding-top:4px;overflow-wrap:anywhere}</style>${celdas}`);
+  const carga = chrome.evento("Page.loadEventFired");
+  await chrome.cdp("Emulation.setDeviceMetricsOverride", { width: 1500, height: 800, deviceScaleFactor: 1, mobile: false });
+  await chrome.cdp("Page.navigate", { url: pathToFileURL(archivo).href });
+  await carga;
+  await pause(400);
+  const { result } = await chrome.cdp("Runtime.evaluate", { expression: "document.documentElement.scrollHeight", returnByValue: true });
+  const alto = Math.min(result.value, ALTO_MAXIMO);
+  const foto = await chrome.cdp("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, width: 1500, height: alto, scale: 1 } });
+  writeFileSync(join(salida, "sheets", `${nombre}.png`), Buffer.from(foto.data, "base64"));
+}
+
+function judgeRules(pages) {
+  const todas = {};
+  const uncovered = [];
+  const stale = [];
+  for (const [f, path] of pages) {
+    const findings = checkPage(readFileSync(path, "utf8"));
+    todas[f] = [...new Set(findings.map((h) => `${h.rule}: ${h.detail}`))];
+    const { uncovered: n, stale: y } = compareWithClosedList(f, findings, CLOSED_LIST_PAGES);
+    if (n.length) uncovered.push({ page: f, rules: n });
+    if (y.length) stale.push({ page: f, rules: y });
+  }
+  // An entry whose page is no longer exported is also surplus: the list only shrinks.
+  for (const f of Object.keys(CLOSED_LIST_PAGES)) if (!pages.has(f)) stale.push({ page: f, rules: ["the page is no longer exported"] });
+  // The code rule: no literal colour outside the shared base (the closed colour list).
+  const code = readdirSync(join(RAIZ, "scripts"), { recursive: true })
+    .filter((f) => f.endsWith(".mjs") && !f.endsWith(".test.mjs"))
+    .map((f) => ({ path: join("scripts", f).split("\\").join("/"), text: readFileSync(join(RAIZ, "scripts", f), "utf8") }));
+  const colores = colorFaults(code);
+  return { uncovered, stale, todas, colores };
+}
+
+async function main() {
+  const opciones = readArguments(process.argv.slice(2));
+  const salida = opciones.salida ?? mkdtempSync(join(tmpdir(), "finco-arnes-"));
+  mkdirSync(salida, { recursive: true });
+  const carpetas = exportAll(salida);
+  const pages = pagesOf(carpetas, opciones.solo);
+  console.log(`${pages.size} pages exported to ${salida}`);
+
+  const rules = judgeRules(pages);
+  writeFileSync(join(salida, "rules.json"), JSON.stringify(rules, null, 1));
+  let code = 0;
+  if (rules.colores.length) { code = 1; console.log(`LITERAL COLOURS outside the shared base: ${rules.colores.length} faults`); }
+  if (rules.uncovered.length) { code = 1; console.log(`BROKEN RULES outside the closed list: ${rules.uncovered.length} pages`); }
+  // Only a full export can tell that an entry no longer breaks.
+  if (rules.stale.length && !opciones.solo) { code = 1; console.log(`CLOSED LIST with entries that no longer break: ${rules.stale.length} pages; remove them`); }
+
+  if (!opciones.noCaptures) {
+    const ejecutable = findChrome();
+    if (!ejecutable) { console.error("No Chrome found: install it, or use --no-captures."); return 3; }
+    const perfil = mkdtempSync(join(tmpdir(), "finco-arnes-perfil-"));
+    const chrome = await openChrome(perfil, ejecutable);
+    const medidas = [];
+    try {
+      for (const ancho of Object.keys(ANCHOS).map(Number)) {
+        for (const tema of TEMAS) {
+          const nombres = [...pages.keys()];
+          for (const f of nombres) medidas.push(await photograph(chrome, pages.get(f), basename(f, ".html"), ancho, tema, salida));
+          const tandas = [];
+          for (let i = 0; i < nombres.length; i += 36) tandas.push(nombres.slice(i, i + 36).map((n) => basename(n, ".html")));
+          for (const [i, grupo] of tandas.entries()) await contactSheet(chrome, salida, `${ancho}-${tema}-${String(i + 1).padStart(2, "0")}`, grupo, ancho, tema);
+        }
+      }
+    } finally {
+      await chrome.cerrar();
+      rmSync(perfil, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+    writeFileSync(join(salida, "measures.json"), JSON.stringify(medidas, null, 1));
+    console.log(`${medidas.length} measurements (${Object.keys(ANCHOS).join(" and ")} px, light and dark)`);
+  }
+  console.log(code === 0 ? "rules: within the closed list" : "rules: see rules.json");
+  return code;
+}
+
+try {
+  process.exitCode = await main();
+} catch (e) {
+  if (e instanceof Error && /^unknown flag|needs a value/.test(e.message)) { console.error(e.message); process.exitCode = 2; }
+  else { console.error(e); process.exitCode = 1; }
+}
