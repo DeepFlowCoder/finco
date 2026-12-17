@@ -177,7 +177,7 @@ async function hasta(cond, ms = 20000) {
 }
 
 // Abre la app con `ops/app.sh abrir` sobre un libro (ausente, o el que `sembrar` arma) y devuelve a dónde manda `/entrar`.
-async function abrirYEntrar(sembrar) {
+async function abrirYEntrar(sembrar, { libroEnLaRaiz = false } = {}) {
   const d = mkdtempSync(join(tmpdir(), "arranque-vacio-"));
   const puerto = await puertoLibre();
   const captura = join(d, "enlace.txt");
@@ -187,12 +187,13 @@ async function abrirYEntrar(sembrar) {
   const tmp = join(d, "tmp");
   mkdirSync(tmp);
   // El libro vive bajo el TMPDIR de la corrida: el confinamiento sólo abre libros del árbol o del temporal.
-  const db = join(tmp, "base", "l.sqlite");
-  if (sembrar) { mkdirSync(join(tmp, "base")); await sembrar(db); }
+  // With `libroEnLaRaiz` the ledger sits where the household keeps it, so the importer's own judge can read it.
+  const db = libroEnLaRaiz ? join(tmp, LIBRO) : join(tmp, "base", "l.sqlite");
+  if (sembrar) { mkdirSync(dirname(db), { recursive: true }); await sembrar(db); }
   const entorno = {
     ...process.env, TMPDIR: tmp, PUERTO_APP: String(puerto), FC_ABRIR: abridor, FC_DB: db,
     FC_SESIONES: join(d, "sesiones.jsonl"), FC_LOCAL: join(d, "local.json"), FC_STORE: join(d, "recl.json"),
-    FC_SESION: join(d, "ses.json"), FC_RAIZ: d, FC_BITACORA: join(d, "asesor"), FC_REGISTRO_ESCRITURA: join(d, "registro.log"),
+    FC_SESION: join(d, "ses.json"), FC_RAIZ: libroEnLaRaiz ? tmp : d, FC_BITACORA: join(d, "asesor"), FC_REGISTRO_ESCRITURA: join(d, "registro.log"),
     FC_CANDADOS_RAIZ: join(d, "candados"),
   };
   const hijo = spawn("bash", ["ops/app.sh", "abrir"], { cwd: RAIZ, env: entorno });
@@ -255,4 +256,27 @@ test("the first import into the ledger crear-libro made takes one «sí»: datos
     assert.equal(existsSync(join(arbol, "antes-de-importar")), false, "no .zip of an empty ledger");
     assert.equal(libroSinMovimientos(rutaHogar(LIBRO, arbol)), false, "the imported household is the one in use");
   } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+// FINC-44: a household with rows but no account, card or loan must not read «vacío» (the importer's judge says it is in use).
+test("Tu registro: en uso pero sin cuentas, tarjetas ni préstamos dice «Aún no tienes…» y conserva las tres altas", () => {
+  const e = { ...estadoVacio(), enUso: true };
+  const html = paginaRegistro(e);
+  assert.match(html, /Aún no tienes cuentas, tarjetas ni préstamos/);
+  assert.ok(!html.includes("Tu registro está vacío"));
+  for (const alta of ["+ Agregar cuenta", "+ Agregar tarjeta", "+ Agregar préstamo"]) assert.ok(html.includes(alta), alta);
+});
+
+test("FINC-44: over a ledger with a fixed expense but no account, card or loan «Tu registro» says «Aún no tienes…», with the three altas", async () => {
+  const sembrar = (db) => {
+    const corre = (...a) => spawnSync(process.execPath, a, { cwd: RAIZ, encoding: "utf8", env: { ...process.env, FC_REGISTRO_ESCRITURA: join(dirname(db), "registro.log") } });
+    assert.equal(corre("scripts/crear-libro.mjs", "--db", db).status, 0);
+    const r = corre("scripts/onboarding-mantenimiento.mjs", "set-gasto-fijo", "--etiqueta", "Renta prueba", "--monto", "8888.88", "--db", db, "--store", join(dirname(db), "sesiones.jsonl"));
+    assert.equal(r.status, 0, r.stderr);
+  };
+  const r = await abrirYEntrar(sembrar, { libroEnLaRaiz: true });
+  assert.equal(r.registro.codigo, 200);
+  assert.match(r.registro.cuerpo, /Aún no tienes cuentas, tarjetas ni préstamos/);
+  assert.ok(!r.registro.cuerpo.includes("Tu registro está vacío"));
+  for (const alta of ["+ Agregar cuenta", "+ Agregar tarjeta", "+ Agregar préstamo"]) assert.ok(r.registro.cuerpo.includes(alta), alta);
 });
