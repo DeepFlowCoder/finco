@@ -797,13 +797,6 @@ export function insertCategorizacion(db, transaccionId, cat) {
   ).run(transaccionId, cat.categoria, cat.meta ?? null, cat.regla ?? null);
 }
 
-/** Conteo de categorizaciones (global o de una categoría). Nunca devuelve valores. */
-export function contarCategorizaciones(db, categoria) {
-  return categoria
-    ? db.prepare("SELECT COUNT(*) c FROM categorizacion WHERE categoria = ?").get(categoria).c
-    : db.prepare("SELECT COUNT(*) c FROM categorizacion").get().c;
-}
-
 // --- Reconciliación / snapshot (SPEC-finanzas§reconciliación) -----------------
 
 /** Lee las transacciones con su categoría (join transaccion + categorizacion). */
