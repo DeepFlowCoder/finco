@@ -311,7 +311,9 @@ function systemStandIn() {
 function pathHorneado(path) {
   const funcion = CODIGO.slice(CODIGO.indexOf("path_lanzador() {"), CODIGO.indexOf("exigir_version() {"));
   // Node looks the program up in the child's PATH, and `path` holds only throwaway folders: bash goes by its absolute path.
-  return execFileSync(absolutePath("bash"), ["-c", `${funcion}\npath_lanzador`], { encoding: "utf8", env: { PATH: path } });
+  // `--norc`: a top-level `bash -c` whose stdin is a socket (Node's pipes are) reads the system bashrc as if sshd had
+  // started it, and nix-darwin's /etc/bashrc then replaces PATH with the system profile's.
+  return execFileSync(absolutePath("bash"), ["--norc", "-c", `${funcion}\npath_lanzador`], { encoding: "utf8", env: { PATH: path } });
 }
 const ESTADO_SINT = JSON.stringify({ BackendState: "Running", Self: { DNSName: `${NOMBRE_SINT}.`, UserID: 1 }, User: { 1: { LoginName: CUENTA_SINT } } });
 
