@@ -19,10 +19,9 @@
 // Las dos pasan por `simular` (`efectoDeRegla`; el robo pide el segundo «sí») y `aplicarPlan` con
 // el token de #138, en `acciones/propuestas.mjs`. Acá sólo se DERIVAN las propuestas.
 //
-// PURO. LEAK-SAFE en lo que DEVUELVE para la medición (`medirPropuestas`: conteos); los ids y las
-// carpetas de institución son de la clase que el informe ya publica. El TEXTO de la regla (un
-// comercio, a veces un nombre) no se devuelve en un error ni en el resumen de la medición: vive en
-// la propuesta y llega a la terminal y a la pantalla del capitán, que es su frontera.
+// PURE. The ids and institution folders it returns are of the class the report already publishes.
+// The rule's TEXT (a merchant, sometimes a name) never goes into an error: it lives in the proposal
+// and reaches only the person's terminal and screen, which is its boundary.
 
 import { palabrasSignificativas, reglaDeGrupo } from "./grupos-residuo.mjs";
 import { ladoAdmite } from "./categorizar.mjs";
@@ -145,17 +144,4 @@ export function propuestasDe({ filas, filasPorId, reglasLocales, tax, memoria, c
     ...propuestasDeAmpliacion({ filas, reglasLocales, tax, memoria, esTarjeta }),
     ...propuestasDeCorrecciones({ filas, filasPorId, reglasLocales, tax, hoy }),
   ];
-}
-
-/**
- * La MEDICIÓN leak-safe (sólo lectura): cuántas propuestas de cada tipo saldrían HOY. Sin un monto,
- * sin un nombre y sin una descripción: dos conteos. Es lo que el capitán (y un agente) pueden ver
- * de un ledger real.
- */
-export function medirPropuestas({ filas, filasPorId, reglasLocales, tax, memoria, convenciones, hoy }) {
-  const p = propuestasDe({ filas, filasPorId, reglasLocales, tax, memoria, convenciones, hoy });
-  return {
-    ampliar: p.filter((x) => x.tipo === TIPO_AMPLIAR).length,
-    convertir: p.filter((x) => x.tipo === TIPO_CONVERTIR).length,
-  };
 }

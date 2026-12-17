@@ -322,28 +322,6 @@ export const GLOSA_ORIGEN_AUTOMATICO = "nadie la tecleó";
 export const ROTULO_ORIGEN_DOCUMENTO = "de documento";
 
 /**
- * P7 · LA PUERTA DE UN RECHAZO. Nombrar un bloqueo sin dar la puerta es media herramienta — la
- * regla que este repo YA se aplicó en `plan-de-carga` (recibo 0114) y que «Los Huecos» no cumplía.
- *
- * EL RECHAZO NO SE AFLOJA NI UN BYTE: `sin-carpeta` sigue negándose a elegir una carpeta en
- * silencio. Lo que se agrega es QUE lo destraba, para que el capitán —que llegó ahí apretando el
- * único botón de la tarjeta— no tenga como única salida volver a donde le espera el mismo botón.
- *
- * VOCABULARIO CERRADO. Un motivo sin puerta declarada devuelve `null` y la página no inventa
- * ninguna: fail-closed hacia el silencio, que es lo que hay hoy.
- */
-export const PUERTA_DE_MOTIVO = {
-  "sin-carpeta": {
-    porque: "Esta entidad no dice de qué institución es, y la carpeta del documento se deriva de ahí.",
-    comando: (h) => `node scripts/onboarding-mantenimiento.mjs set-${String(h?.entidad ?? "tarjeta").replace(/_/g, "-")} --etiqueta ${h?.etiqueta ?? "<etiqueta>"} --institucion <carpeta>`,
-  },
-  "no-hay-documentos": {
-    porque: "La carpeta existe y no tiene ni un estado de cuenta todavía.",
-    comando: () => "sh ops/cargar.sh plan",
-  },
-};
-
-/**
  * P4a · LA EDAD DE UNA MARCA, EN PROPORCIÓN — no un número nuevo.
  *
  * `frescuraDeMarca` ya publica los DOS hechos: `hace N día(s)` y `caduca a los N`. Lo que esta
