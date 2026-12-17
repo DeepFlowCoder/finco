@@ -50,6 +50,24 @@ test("un espacio de nombres cuenta sólo los miembros que el módulo lee", () =>
   assert.deepEqual(exportacionesSinImportador(archivos, resolver).map((h) => h.nombre), ["muerta"]);
 });
 
+test("an import() in a JSDoc type, a comment, a string or a template's text is not a use; real code is", () => {
+  const archivos = [
+    { ruta: "scripts/lib/types.mjs", texto: "export const inJsdoc = 1;\n" },
+    { ruta: "scripts/lib/string.mjs", texto: "export const inString = 1;\n" },
+    { ruta: "scripts/lib/template.mjs", texto: "export const inTemplateText = 1;\n" },
+    { ruta: "scripts/lib/expression.mjs", texto: "export const inTemplateExpression = 1;\n" },
+    { ruta: "scripts/lib/loaded.mjs", texto: "export const loaded = 1;\n" },
+    { ruta: "scripts/b.mjs", texto: [
+      '/** @param {ReturnType<import("./lib/types.mjs").inJsdoc>} x */',
+      '// const m = await import("./lib/types.mjs");',
+      'const s = \'import("./lib/string.mjs")\';',
+      'const t = `import("./lib/template.mjs") ${await import("./lib/expression.mjs")}`;',
+      'const { loaded } = await import("./lib/loaded.mjs");',
+    ].join("\n") },
+  ];
+  assert.deepEqual(exportacionesSinImportador(archivos, resolver).map((h) => h.nombre), ["inJsdoc", "inString", "inTemplateText"]);
+});
+
 test("el alias de un export cuenta por su nombre público", () => {
   const archivos = [
     { ruta: "scripts/lib/a.mjs", texto: "const interno = 1;\nexport { interno as publica };\n" },

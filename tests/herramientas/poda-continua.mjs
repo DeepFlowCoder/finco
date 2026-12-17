@@ -4,6 +4,8 @@
 // Vive en tests/ porque sus propias exportaciones sólo las usan las pruebas: si estuviera en
 // scripts/ la regla la refutaría a sí misma.
 
+import { importsDe } from "../../scripts/lib/fronteras.mjs";
+
 /** Producción = lo rastreado bajo scripts/ que es módulo JS y no es prueba (como en fronteras.mjs). */
 function esProduccion(ruta) {
   return ruta.startsWith("scripts/") && /\.mjs$/.test(ruta) && !/\.test\.mjs$/.test(ruta);
@@ -26,10 +28,13 @@ function exportacionesDe(texto) {
 }
 
 /**
- * Lo que un módulo consume de otro, por el nombre que importa. `"*"` quiere decir «todo»
- * (un `export * from`, un import dinámico con ruta literal, o un espacio de nombres que se pasa entero):
- * ahí el juez no puede ver qué se usa, así que da por usado todo lo del destino (lado seguro: no
- * sugiere borrar nada que quizá se use).
+ * What a module consumes from another, by the name it imports. `"*"` means "everything" (an
+ * `export * from`, a dynamic import with a literal path, or a namespace passed whole): there the judge
+ * cannot see what is used, so it counts every export of the target as used (the safe side: it never
+ * suggests deleting something that may be used).
+ * Dynamic imports come from the token scanner in fronteras.mjs, not from a regex over the raw text:
+ * an `import("./x.mjs")` in a JSDoc type, another comment, a string or a template's text is not code,
+ * and counting it would hide every unused export of that module.
  */
 function consumosDe(texto, rutaOrigen, resolver) {
   const consumos = [];
@@ -56,7 +61,7 @@ function consumosDe(texto, rutaOrigen, resolver) {
     if (m[1] === "*") { agregar(m[3], new Set(["*"])); continue; }
     agregar(m[3], new Set(m[2].split(",").map((p) => p.trim().split(/\s+as\s+/)[0]).filter(Boolean)));
   }
-  for (const m of texto.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)) agregar(m[1], new Set(["*"]));
+  for (const i of importsDe(texto)) if (i.dinamico && i.especificador) agregar(i.especificador, new Set(["*"]));
   return consumos;
 }
 
