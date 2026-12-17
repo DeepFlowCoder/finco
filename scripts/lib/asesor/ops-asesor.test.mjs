@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
+import { lineasDeCondiciones } from "./condiciones.mjs";
 import { MARCA_INICIO, MARCA_FIN, NOMBRE_DEL_SERVIDOR } from "../../asesor.mjs";
 
 const RAIZ = resolve(import.meta.dirname, "../../..");
@@ -33,7 +34,8 @@ test("conectar imprime un bloque JSON válido, con rutas ABSOLUTAS a node, al se
     assert.ok(isAbsolute(s.command) && existsSync(s.command), "node tiene que ir por ruta absoluta");
     assert.deepEqual(s.args, [join(RAIZ, "scripts", "asesor-mcp.mjs"), "--db", db]);
     assert.match(r.stdout, /Ayudar a mejorar Claude/, "la condición del capitán va en los pasos");
-    assert.match(r.stdout, /retención NO es cero/, "la retención aceptada se declara en los pasos");
+    // The conditions come from the constant the app also prints (FINC-50, cfo-condiciones): the retention is declared, not zero.
+    for (const linea of lineasDeCondiciones()) assert.ok(r.stdout.includes(linea), linea);
     assert.match(r.stdout, /chats sin\s+historial[\s\S]*borra la conversación/, "la disciplina del capitán va en los pasos");
     assert.match(r.stdout, /no existe el ledger/);
     assert.equal(existsSync(db), false, "conectar no abre ni crea el ledger");

@@ -17,6 +17,9 @@ import { manejar } from "./app-local/app.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
 import { AGENTES_DEL_HOGAR } from "./app-local/contrato-agentes.mjs";
 import { IDS_DE_AGENTES, agentes } from "./acciones/agentes.mjs";
+import { lineasDeCondiciones } from "./asesor/condiciones.mjs";
+import { leerConfirmacion } from "./asesor/condiciones-disco.mjs";
+import { esc } from "./pagina-local.mjs";
 import { claseDeRuta } from "./rutas-hogar.mjs";
 
 import { claveDeRecurso, retirarCandadoHuerfano, rutaDelCandado, tomarCandados } from "./candado-escritura.mjs";
@@ -74,7 +77,7 @@ esac
   if (withClaude) chmodSync(join(claudeDir, "claude"), 0o755);
   const inUse = folder(t, "uso"), other = folder(t, "otra");
   // Without the stand-in launchctl the PATH holds nothing else: this Mac's real launchctl must never answer a test.
-  const deps = (overrides = {}) => ({ home, carpeta: inUse, env: { PATH: withLaunchctl ? `${bin}:/usr/bin:/bin` : bin }, uid: 501, node: process.execPath, sitiosDeClaude: [], ...overrides });
+  const deps = (overrides = {}) => ({ home, carpeta: inUse, env: { PATH: withLaunchctl ? `${bin}:/usr/bin:/bin` : bin }, uid: 501, node: process.execPath, sitiosDeClaude: [], dirAsesor: join(t, "asesor"), ...overrides });
   const plist = (id) => join(home, "Library/LaunchAgents", `${LABELS[id]}.plist`);
   const log = () => (existsSync(calls) ? readFileSync(calls, "utf8") : "");
   const flip = (name, content = "") => writeFileSync(join(stateDir, name), content);
@@ -104,7 +107,9 @@ const seenTokenOf = (html) => /name="visto" value="([^"]+)"/.exec(html)?.[1];
 /** A confirmed POST the way the browser makes it: ask first, then send the token the confirmation panel carried. */
 async function confirmed(request, route, body, overrides = {}) {
   const question = await request("POST", route, { ...body, confirmar: undefined }, overrides);
-  return request("POST", route, { ...body, visto: seenTokenOf(question.cuerpo) }, overrides);
+  // Turning the junta on needs the person's word about the account setting; a test that is not about it gives it, one that is passes `ajuste_apagado: ""`.
+  const word = body.agente === "junta" && !("ajuste_apagado" in body) ? { ajuste_apagado: "1" } : {};
+  return request("POST", route, { ...body, ...word, visto: seenTokenOf(question.cuerpo) }, overrides);
 }
 const turnOn = (request, agent, overrides = {}) => (overrides.confirmar === "1" ? confirmed(request, RUTAS.agentesEncender, { agente: agent, ...overrides }) : request("POST", RUTAS.agentesEncender, { agente: agent, ...overrides }));
 const turnOff = (request, agent, overrides = {}) => (overrides.confirmar === "1" ? confirmed(request, RUTAS.agentesApagar, { agente: agent, ...overrides }) : request("POST", RUTAS.agentesApagar, { agente: agent, ...overrides }));
@@ -925,5 +930,49 @@ test("a switch whose agent moves from one folder to another between the two read
     assert.ok(asked.cuerpo.includes(`Corre desde otra carpeta: <code>${second}</code>`), "the row names the second folder");
     assert.match(asked.cuerpo, /Cambiar a esta carpeta…/);
     assert.doesNotMatch(asked.cuerpo, /Sí, cambiar|name="visto"/);
+  });
+});
+
+// Intent (FINC-50, piece cfo-condiciones): the app states the conditions under which totals leave where the junta is turned on, asks
+// once whether «Ayudar a mejorar Claude» is off, remembers the date and shows it; finco cannot read the setting and says so.
+// SYNTHETIC: the household above and a temporary folder for the record; the real `data/asesor/` is never written.
+test("turning the junta on states the conditions and asks for the account setting; without the word nothing is installed", async () => {
+  await withApp({}, async ({ e, request, ctx }) => {
+    const ask = await turnOn(request, "junta");
+    for (const l of lineasDeCondiciones()) assert.ok(ask.cuerpo.includes(esc(l)), l);
+    assert.match(ask.cuerpo, /name="ajuste_apagado" value="1" form="age-confirmar-encendido" required/);
+    const refused = await turnOn(request, "junta", { confirmar: "1", ajuste_apagado: "" });
+    assert.equal(refused.codigo, 409);
+    assert.match(refused.cuerpo, /confirma que «Ayudar a mejorar Claude» está apagado/);
+    assert.equal(existsSync(e.plist("junta")), false);
+    assert.deepEqual(leerConfirmacion(ctx.agentes.dirAsesor), { estado: "sin-confirmar", fecha: null });
+  });
+});
+
+test("the word is remembered with the date once: the screen shows it, the second turn-on does not ask again and finco says it cannot read the setting", async () => {
+  await withApp({}, async ({ e, request, ctx }) => {
+    assert.equal((await turnOn(request, "junta", { confirmar: "1" })).codigo, 200);
+    assert.deepEqual(leerConfirmacion(ctx.agentes.dirAsesor), { estado: "confirmada", fecha: TODAY });
+    assert.equal(statSync(join(ctx.agentes.dirAsesor, "condiciones-confirmadas.json")).mode & 0o777, 0o600);
+    const row = rowOf((await request("GET", RUTAS.registro)).cuerpo, "junta");
+    assert.match(row, new RegExp(`confirmadas el ${TODAY}\\. finco no puede leer ese ajuste`));
+    assert.equal((await turnOff(request, "junta", { confirmar: "1" })).codigo, 200);
+    const again = await turnOn(request, "junta");
+    assert.doesNotMatch(again.cuerpo, /name="ajuste_apagado"/);
+    assert.match(again.cuerpo, new RegExp(`Confirmaste el ${TODAY}`));
+    assert.equal((await turnOn(request, "junta", { confirmar: "1", ajuste_apagado: "" })).codigo, 200);
+  });
+});
+
+test("a record made on other words is asked again, and a junta turned on from the terminal shows it never got the word", async () => {
+  await withApp({}, async ({ e, request, ctx }) => {
+    mkdirSync(ctx.agentes.dirAsesor, { recursive: true });
+    writeFileSync(join(ctx.agentes.dirAsesor, "condiciones-confirmadas.json"), JSON.stringify({ fecha: "2026-01-02", version: "00000000" }));
+    const ask = await turnOn(request, "junta");
+    assert.match(ask.cuerpo, /cambiaron desde que confirmaste el 2026-01-02/);
+    assert.match(ask.cuerpo, /name="ajuste_apagado"/);
+    rmSync(join(ctx.agentes.dirAsesor, "condiciones-confirmadas.json"));
+    assert.equal((await agentes.encender("junta", {}, ctx.agentes)).ok, true);
+    assert.match(rowOf((await request("GET", RUTAS.registro)).cuerpo, "junta"), /sin que confirmaras en finco/);
   });
 });

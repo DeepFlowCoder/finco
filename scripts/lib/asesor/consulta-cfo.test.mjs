@@ -17,6 +17,8 @@ import { argumentosDeClaude, entradaDeLaConsulta, gastoDeLasLineas, juzgarPregun
 import { instruccionesDelCFO, META_SOBRES_DE_LA_JUNTA, PASOS_DE_LA_JUNTA } from "./junta.mjs";
 import { conNombresReales, mapaDeNombres } from "./nombres-en-pantalla.mjs";
 import { cabeOtraVuelta, crearAlmacenDeHilos, MAX_CARACTERES_DEL_HILO, MAX_HILOS, MAX_VUELTAS, VIDA_SIN_USO_MS } from "./hilo-cfo.mjs";
+import { lineasDeCondiciones } from "./condiciones.mjs";
+import { esc } from "../pagina-local.mjs";
 import { correrJuntaSola } from "./junta-sola.mjs";
 
 const RAIZ = resolve(import.meta.dirname, "../../..");
@@ -180,6 +182,8 @@ test("«Tu semana» ofrece el formulario y avisa que lo que se pregunta sale a A
     const v = await manejar({ metodo: "GET", ruta: "/semana", cuerpo: {}, ctx: { rutas, hoy: HOY, bitacora: e.bitacora, apagar() {} } });
     assert.match(v.cuerpo, /<form method="post" action="\/semana\/preguntar">/);
     assert.match(v.cuerpo, /salen a Anthropic/);
+    // Intent (FINC-50, cfo-condiciones): the page says the conditions the constant owns, not its own words.
+    for (const l of lineasDeCondiciones()) assert.ok(v.cuerpo.includes(esc(l)), l);
     assert.doesNotMatch(v.cuerpo, /data-consulta-cfo-respuesta/);
   } finally { e.limpiar(); }
 });
