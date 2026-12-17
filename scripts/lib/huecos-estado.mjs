@@ -343,13 +343,6 @@ export const PUERTA_DE_MOTIVO = {
   },
 };
 
-/** La puerta de un motivo, ya resuelta para ESTE hueco. `null` si el motivo no declara ninguna. */
-export function puertaDeRechazo(motivo, hueco = null) {
-  const d = PUERTA_DE_MOTIVO[motivo];
-  if (!d) return null;
-  return { porque: d.porque, comando: d.comando(hueco) };
-}
-
 /**
  * P4a · LA EDAD DE UNA MARCA, EN PROPORCIÓN — no un número nuevo.
  *
@@ -383,8 +376,6 @@ export function proporcionDeVida({ caduca_dias = null, dias_desde = null } = {})
  * el más urgente mientras que ponerlo entre los frescos afirmaría que es reciente. Va al final,
  * con su orden relativo INTACTO (sort estable), que es donde ya estaba.
  */
-export const CRITERIO_POR_EDAD = "ordenados por la marca más vieja primero";
-
 export function ordenarPorEdadDeMarca(huecos = [], marcas = {}) {
   const edad = (h) => {
     const m = marcas?.[claveDeHueco(h)];
@@ -414,8 +405,6 @@ export function ordenarPorEdadDeMarca(huecos = [], marcas = {}) {
  * exactamente el verde vacuo que ese recibo cerró. Los `confiable` van primero: son el único
  * estado que la página no premiaba con nada.
  */
-export const CRITERIO_POR_FALTA = "ordenados por lo que falta";
-
 export function ordenarPorDistanciaAlVerde(confianza = [], juez) {
   const rango = (c) => {
     const e = juez(c);

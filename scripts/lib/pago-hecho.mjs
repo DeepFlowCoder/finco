@@ -57,8 +57,6 @@ export const MOTIVOS_DE_RETIRO = Object.freeze(["error-de-captura", "duplicado",
 export const ESTADOS_DE_PAGO_HECHO = Object.freeze([
   "declarado", "confirmado", "monto-distinto", "no-encontrado", "ambiguo", "sin-carril", "retirado",
 ]);
-/** Quién confirmó (o desmintió) una marca. */
-export const CONFIRMADO_POR = Object.freeze(["estado-de-cuenta", "actividad-provisional"]);
 /** Los estados que son una PREGUNTA para el capitán: salen nombrados, jamás se esconden. */
 export const ALERTAS_DE_PAGO_HECHO = Object.freeze(["monto-distinto", "no-encontrado", "ambiguo"]);
 /** Los estados en que MANDA EL DOCUMENTO y la marca no mueve ninguna cifra. */
@@ -108,7 +106,6 @@ export const GLOSA_DE_ERROR_DE_PAGO = Object.freeze({
 });
 
 const RE_FECHA = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
-const RE_MES = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /**
  * Juzga una marca ANTES de escribirla (la forma; que la deuda exista lo juzga el CLI contra el
@@ -580,6 +577,3 @@ export function evaluacionesDeCarpeta(evaluaciones, institucion) {
   const k = claveDeInstitucion(institucion);
   return evaluaciones.filter((ev) => ev.entidad === "tarjeta" && ev.carril?.clave === k);
 }
-
-/** ¿Una cadena es un mes AAAA-MM? (las superficies la usan para no imprimir basura). */
-export const esMes = (m) => RE_MES.test(String(m ?? ""));

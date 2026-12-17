@@ -11,13 +11,6 @@ import { normalizarEtiqueta } from "./identidad-entidad.mjs";
 
 /** El orden de la lista, de lo que más estorba hoy a lo opcional. Vocabulario CERRADO. */
 export const ETAPAS = Object.freeze(["bloquea", "documento-recibido", "dato-necesario", "por-descargar", "actualidad"]);
-export const NOMBRES_DE_ETAPA = Object.freeze({
-  bloquea: "el tablero lo necesita hoy",
-  "documento-recibido": "documento recibido sin incorporar",
-  "dato-necesario": "dato que falta",
-  "por-descargar": "documento por bajar",
-  actualidad: "confirmar o poner al día",
-});
 /** Los filtros que no son una persona. `todo` es el de entrada: el login no es un titular (I0). */
 export const FILTROS_FIJOS = Object.freeze(["todo", "los-dos", "por-asignar"]);
 export const VIAS = Object.freeze(["ficha", "alta", "bandeja", "portal", "documentos", "huecos", "saldo", "anotar", "perfil"]);

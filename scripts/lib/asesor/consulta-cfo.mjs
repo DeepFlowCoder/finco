@@ -61,7 +61,6 @@ export function argumentosDeClaude({ node = process.execPath, db, bitacora, hoy,
 
 /** Los botones de «Tu semana»: la junta entera o UN paso suyo, del mismo guion que las instrucciones de Claude Desktop. */
 export const JUNTA_COMPLETA = "completa";
-export const IDS_DE_JUNTA = Object.freeze([JUNTA_COMPLETA, ...PASOS_DE_LA_JUNTA.map((p) => p.herramienta)]);
 
 /** Pasos que piden más de una herramienta: cuando-libre-de-deudas necesita el abono que da alcanza-este-mes. */
 export const HERRAMIENTAS_PREVIAS = Object.freeze({ "cuando-libre-de-deudas": ["alcanza-este-mes"] });

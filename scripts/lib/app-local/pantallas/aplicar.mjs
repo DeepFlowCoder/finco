@@ -31,11 +31,6 @@ function lineaDePendiente(a) {
   return `<div class="marca-hueco" data-pendiente="sin-registro"><span class="clase">· sin registro</span> — no hay registro de la última aplicación: no se sabe si hay algo pendiente. Pruébalo; aplicarlo deja el registro.</div>`;
 }
 
-/** La palabra corta de lo pendiente, para la portada y el pie de categorizar. */
-export function palabraDePendiente(a) {
-  return { "al-dia": "al día", pendiente: "pendiente", "sin-registro": "sin registro", "registro-invalido": "registro ilegible" }[a?.estado] ?? "—";
-}
-
 /** El acuse del hijo, en renglones: conteos y porcentajes. */
 function renglonesDelAcuse(a) {
   return `<div class="sim"><b>${a.categorizadas}</b> de <b>${a.total}</b> movimientos con categoría (${pct(a.cobertura)})${a.sin_categoria ? ` · <b>${a.sin_categoria}</b> sin categoría${a.pendientes ? `, de esos ${a.pendientes} pendiente(s) de tu declaración` : ""}` : ""}</div>

@@ -179,15 +179,6 @@ export function resumenDe(entidad, campos) {
 }
 
 /** Los conteos de una cosa, como etiquetas: «✓ 4 con papel» · «1 de memoria o tu palabra» · «falta 1». */
-export function etiquetasDeConteo(c) {
-  return [
-    c.papel ? `<span class="reg-tag calc">✓ ${c.papel} con papel</span>` : "",
-    c.palabra ? `<span class="reg-tag decl">${c.palabra} de memoria o tu palabra</span>` : "",
-    c.sin_papel ? `<span class="reg-tag neutro">${c.sin_papel} sin papel</span>` : "",
-    c.falta ? `<span class="reg-tag ojo">falta ${c.falta}</span>` : "",
-  ].filter(Boolean).join("");
-}
-
 /** Un botón que abre una ficha: un formulario POST con la identidad en el cuerpo. */
 export function botonDeFicha({ entidad, modo, etiqueta = null, campo = null, texto, clase = "reg-sec", vuelta = null }) {
   return `<form method="post" action="${RUTAS.registroFicha}">${oculto("entidad", entidad)}${oculto("modo", modo)}${etiqueta != null ? oculto("etiqueta", etiqueta) : ""}${campo ? oculto("campo", campo) : ""}${ocultosDeVuelta(vuelta)}<button class="${clase}" type="submit">${esc(texto)}</button></form>`;

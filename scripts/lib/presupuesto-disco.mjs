@@ -38,15 +38,6 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const RUTA_TAXONOMIA = join(HERE, "..", "..", "taxonomy.json");
 export const RUTA_RECLASIFICACIONES = "data/reclasificaciones.json";
 
-/** Las negativas de la lectura, con su arreglo (leak-safe: rutas, nunca contenido). */
-export const MOTIVOS_DE_CATEGORIZACION = Object.freeze({
-  "taxonomia-ilegible": "la taxonomía no se pudo leer o no es JSON",
-  "taxonomia-invalida": "la taxonomía no pasa su validador",
-  "local-ilegible": "las reglas locales (data/categorizacion-local.json) no son JSON válido",
-  "local-invalido": "las reglas locales no pasan su validador",
-  "store-corrupto": "los overrides (data/reclasificaciones.json) no son JSON válido",
-});
-
 const enRaiz = (ruta, raiz) => (raiz && !isAbsolute(ruta) ? join(raiz, ruta) : ruta);
 
 /**
