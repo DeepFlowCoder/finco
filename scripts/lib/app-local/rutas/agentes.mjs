@@ -1,8 +1,7 @@
 import { RUTAS } from "../contrato.mjs";
-import { agentes, IDS_DE_AGENTES } from "../../acciones/agentes.mjs";
+import { agentes, condiciones, IDS_DE_AGENTES } from "../../acciones/agentes.mjs";
 import { estadoDeRegistro, leerRegistro } from "./registro.mjs";
 import { hueco, rechazo } from "./comun.mjs";
-import { guardarConfirmacion, leerConfirmacion } from "../../asesor/condiciones-disco.mjs";
 import { removedUnprovenSentence, unloadedOnlySentence } from "../../agentes-texto.mjs";
 
 // «Lo que corre solo»: turn avisos, CFO and junta on and off from «Tu registro». The two POSTs are `solo-mac`
@@ -59,9 +58,9 @@ async function encender(_ins, { ctx, cuerpo, hoy }) {
   }
   // Only the junta sends totals to Claude: it turns on only once the person has confirmed the account setting on the current wording.
   // The date is kept from the first confirmation; finco cannot read the setting, so this is the person's word and nothing more.
-  if (id === "junta" && leerConfirmacion(ctx.agentes.dirAsesor).estado !== "confirmada") {
+  if (id === "junta" && condiciones.leer(ctx.agentes.dirAsesor).estado !== "confirmada") {
     if (cuerpo.ajuste_apagado !== "1") return refusal(ctx, hoy, "condiciones-sin-confirmar", { confirmar: await question(ctx, id, accion, dias) });
-    if (!guardarConfirmacion(ctx.agentes.dirAsesor, hoy).ok) return refusal(ctx, hoy, "condiciones-no-se-guardaron");
+    if (!condiciones.guardar(ctx.agentes.dirAsesor, hoy).ok) return refusal(ctx, hoy, "condiciones-no-se-guardaron");
   }
   // A confirm made from a state that is not the current one (the other window turned it on, the folder moved) asks again.
   const r = await agentes.encender(id, { dias, cambiar, visto: seenOf(cuerpo) }, ctx.agentes);

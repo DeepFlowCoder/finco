@@ -1,5 +1,4 @@
-import { agentes } from "../../acciones/agentes.mjs";
-import { leerConfirmacion } from "../../asesor/condiciones-disco.mjs";
+import { agentes, condiciones } from "../../acciones/agentes.mjs";
 
 /**
  * The «Lo que corre solo» block of the registro state, without a confirmation (the route adds it). `ctx.agentes`
@@ -12,5 +11,5 @@ export async function bloqueDeAgentes(ctx) {
   if (ctx.persona && ctx.persona.rol !== "capitan") return undefined;
   const { agentes: lista, carpeta } = await agentes.leer(ctx.agentes);
   // What the person confirmed about the account setting, read here so the screen only draws it (`ctx.agentes.dirAsesor` is a test seam).
-  return { lista, carpeta, confirmar: null, condiciones: leerConfirmacion(ctx.agentes.dirAsesor) };
+  return { lista, carpeta, confirmar: null, condiciones: condiciones.leer(ctx.agentes.dirAsesor) };
 }
