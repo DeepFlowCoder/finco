@@ -58,7 +58,7 @@ function hechoPorElCfo(cfo) {
 const NEGATIVAS_DE_LA_CONSULTA = Object.freeze({
   'pregunta-vacia': 'Escribe una pregunta.',
   'pregunta-larga': `La pregunta pasa de ${MAX_PREGUNTA} caracteres: acórtala.`,
-  'pregunta-con-datos': 'La pregunta trae una cifra o un número de cuenta, así que no salió. Pregunta sin cifras: el CFO ya ve tus totales por su cuenta.',
+  'pregunta-con-datos': 'La pregunta trae una cifra, un número de cuenta, un correo, una ruta de tu carpeta o un nombre de tu red, así que no salió. Pregunta sin esos datos: el CFO ya ve tus totales por su cuenta.',
   'tope-del-mes': `Ya se gastaron los ${TOPE_SOBRES_POR_MES} sobres de este mes: el CFO no consulta hasta el mes que viene.`,
   'bitacora-ilegible': 'No se pudo leer la bitácora de sobres, así que no se consultó nada.',
   'claude-no-encontrado': 'No encuentro el programa claude en esta Mac. Instálalo e inicia sesión con tu cuenta, y vuelve a preguntar.',

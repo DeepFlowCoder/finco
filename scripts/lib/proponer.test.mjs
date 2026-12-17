@@ -120,17 +120,17 @@ test("simular: probar un token propio antes de escribirlo", () => {
 test("ROJO→VERDE: un token que aparece TARDE no es específico (es la ciudad)", () => {
   // Descriptores con forma real: comercio primero, avenida y ciudad al final.
   const residuo = [
-    R("petro7 estacion garza sada monterrey", 100),
-    R("panaderia luz garza sada monterrey", 100),
-    R("taller uno garza sada monterrey", 100),
+    R("zorpet7 estacion brisa nova velmonte", 100),
+    R("panaderia luz brisa nova velmonte", 100),
+    R("taller uno brisa nova velmonte", 100),
   ];
   const { propuestas } = proponer({ residuo, clasificadas: [], minN: 2 });
-  const garza = propuestas.find((p) => p.token === "garza");
-  assert.ok(garza, "no propuso el token de la avenida");
-  assert.equal(garza.seguro, true, "no roba: eso sigue siendo cierto");
-  assert.equal(garza.especifico, false, "se presentó como buena regla una avenida");
-  assert.equal(garza.fracInicio, 0, "la avenida nunca encabeza el descriptor");
-  assert.equal(garza.bueno, false);
+  const brisa = propuestas.find((p) => p.token === "brisa");
+  assert.ok(brisa, "no propuso el token de la avenida");
+  assert.equal(brisa.seguro, true, "no roba: eso sigue siendo cierto");
+  assert.equal(brisa.especifico, false, "se presentó como buena regla una avenida");
+  assert.equal(brisa.fracInicio, 0, "la avenida nunca encabeza el descriptor");
+  assert.equal(brisa.bueno, false);
 });
 
 test("una forma legal nunca es específica, aunque salga primero", () => {
@@ -145,22 +145,22 @@ test("las BUENAS encabezan aunque una ubicación pese más", () => {
   // pesa poco y encabeza siempre. Si el orden se decidiera sólo por peso, arriba
   // quedaría una avenida — y se aplicaría sin leer.
   const residuo = [
-    R("petro7 sur garza sada monterrey", 10),
-    R("petro7 norte garza sada monterrey", 10),
-    R("alfa uno garza sada monterrey", 500),
-    R("beta dos garza sada monterrey", 500),
+    R("zorpet7 sur brisa nova velmonte", 10),
+    R("zorpet7 norte brisa nova velmonte", 10),
+    R("alfa uno brisa nova velmonte", 500),
+    R("beta dos brisa nova velmonte", 500),
   ];
   const { propuestas } = proponer({ residuo, clasificadas: [], minN: 2 });
   assert.equal(propuestas[0].bueno, true, `encabezó "${propuestas[0].token}", que no es una buena regla`);
-  assert.ok(propuestas[0].token.includes("petro7"));
+  assert.ok(propuestas[0].token.includes("zorpet7"));
 });
 
 test("la cobertura prometida cuenta sólo las BUENAS", () => {
   // Prometer cobertura con tokens de ciudad sería prometer un trabajo que no vas a hacer.
   const residuo = [
-    R("petro7 uno garza sada monterrey", 10),
-    R("petro7 dos garza sada monterrey", 10),
-    R("otro a garza sada monterrey", 980),
+    R("zorpet7 uno brisa nova velmonte", 10),
+    R("zorpet7 dos brisa nova velmonte", 10),
+    R("otro a brisa nova velmonte", 980),
   ];
   const { cubiertoPct } = proponer({ residuo, clasificadas: [], minN: 2 });
   assert.ok(cubiertoPct < 50, `prometió ${cubiertoPct.toFixed(1)}% contando la avenida como regla`);
@@ -188,7 +188,7 @@ test("§P2-1 · una variante OCR de SPEI no es una palabra nueva: ningún token 
 });
 
 test("§P2-2 · el `de <mes>` de amex se quita: el comercio ENCABEZA y el prefijo no sale propuesto como regla", () => {
-  const residuo = [R("de marzo ZORVEX MONTERREY", 100), R("de abril ZORVEX NORTE", 100), R("de mayo ZORVEX SUR", 100)];
+  const residuo = [R("de marzo ZORVEX VELMONTE", 100), R("de abril ZORVEX NORTE", 100), R("de mayo ZORVEX SUR", 100)];
   const { propuestas } = proponer({ residuo, clasificadas: [], minN: 2 });
   const z = propuestas.find((p) => p.token === "zorvex");
   assert.equal(z.fracInicio, 1);

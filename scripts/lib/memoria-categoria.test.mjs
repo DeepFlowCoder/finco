@@ -23,7 +23,7 @@ const E = (descripcion, categoria, { lado = "cargo", origen = "manual", fecha = 
 });
 
 test("§MEM-1 · los rasgos son SÓLO texto: palabras que nombran (≥3 letras, sin dígitos, sin formato ni ruido) y n-gramas con borde", () => {
-  assert.deepEqual(palabrasDeTexto("de marzo ZORVEX MONTERREY 4471"), ["zorvex", "monterrey"], "el prefijo de fecha y los dígitos no cuentan");
+  assert.deepEqual(palabrasDeTexto("de marzo ZORVEX VELMONTE 4471"), ["zorvex", "velmonte"], "el prefijo de fecha y los dígitos no cuentan");
   assert.deepEqual(palabrasDeTexto("PAGO TRANSFERENCIA SPEl HORA 10:11:12"), [], "la cáscara de una transferencia no nombra a nadie");
   assert.deepEqual(palabrasDeTexto("SA DE CV ZORVEX"), ["zorvex"], "el ruido legal no es un rasgo");
   assert.deepEqual(ngramasDePalabra("zorvex"), ["^zo", "zor", "orv", "rve", "vex", "ex$", "^zor", "zorv", "orve", "rvex", "vex$"], "n-gramas de 3 y 4 con marcas de borde");

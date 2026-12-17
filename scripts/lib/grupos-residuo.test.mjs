@@ -29,7 +29,7 @@ const F = (descripcion, monto_centavos, { institucion = TAR, fecha = "2026-03-05
 });
 
 test("§GR-1 · la cabeza es la primera palabra que NOMBRA algo: ni formato, ni fecha de amex, ni SPEI, ni dígitos, ni siglas", () => {
-  assert.deepEqual(palabrasSignificativas("de marzo ZORVEX MONTERREY 4471"), ["zorvex", "monterrey"]);
+  assert.deepEqual(palabrasSignificativas("de marzo ZORVEX VELMONTE 4471"), ["zorvex", "velmonte"]);
   assert.deepEqual(palabrasSignificativas("PAGO TRANSFERENCIA SPEl HORA 10:11:12"), [], "la cáscara de la transferencia no nombra a nadie");
   assert.deepEqual(palabrasSignificativas("PAGO TRANSFERENCIA SPE| CODI 4471"), []);
   assert.deepEqual(palabrasSignificativas("MEX GDL ZORVEX7 QUIMBA"), ["quimba"], `menos de ${MIN_CABEZA} letras o con dígitos no es cabeza`);
@@ -41,7 +41,7 @@ test("§GR-1 · la cabeza es la primera palabra que NOMBRA algo: ni formato, ni 
 
 test("§GR-2 · agrupa por cabeza entre carpetas del MISMO lado, por importe repetido sin texto, y lo de importe único queda suelto", () => {
   const filas = [
-    F("de marzo ZORVEX MONTERREY", -5000), F("ZORVEX NORTE", -7000, { institucion: TAR2 }),
+    F("de marzo ZORVEX VELMONTE", -5000), F("ZORVEX NORTE", -7000, { institucion: TAR2 }),
     F("ZORVEX DEVOLUCION", 1000),                                    // otro lado: otro grupo
     F("PAGO TRANSFERENCIA SPEI HORA 10:11:12", -150000, { institucion: DEB }),
     F("PAGO TRANSFERENCIA SPEl HORA 09:08:07", -150000, { institucion: DEB, fecha: "2026-04-05" }),
@@ -77,7 +77,7 @@ test("§GR-3 · PARTIR: la clave crece una palabra; lo que no trae otra palabra 
 
 test("§GR-4 · la regla de un grupo es ACOTADA y su texto está en el texto CRUDO de cada fila (la regla casa de verdad)", () => {
   const filas = [
-    F("de marzo ZORVEX, MONTERREY", -5000), F("ZORVEX*NORTE", -7000, { institucion: TAR2 }),
+    F("de marzo ZORVEX, VELMONTE", -5000), F("ZORVEX*NORTE", -7000, { institucion: TAR2 }),
     F("PAGO TRANSFERENCIA SPEI HORA 10:11:12", -150000, { institucion: DEB }),
     F("PAGO TRANSFERENCIA SPEl HORA 09:08:07", -150000, { institucion: DEB }),
     F("FARMACIA DE LA LUNA", -800), F("FARMACIA  DE LA LUNA 22", -800), F("FARMACIA DEL SOL", -700),

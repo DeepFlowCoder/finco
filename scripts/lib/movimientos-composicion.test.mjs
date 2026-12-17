@@ -25,7 +25,7 @@ const extra = (rows) => extraerMovimientos(paginas(rows), { periodo: "2026-07", 
 
 test("clasificar: por ancla, primera regla; default catch-all; sin default ⇒ sin-clasificar", () => {
   assert.equal(clasificar("gracias por su pago", REGLAS).clase, "pago/credito");
-  assert.equal(clasificar("mercadopago imypet monterrey", REGLAS).clase, "transaccion-comun"); // NO pago
+  assert.equal(clasificar("mercadopago kimpet velmonte", REGLAS).clase, "transaccion-comun"); // NO pago
   assert.equal(clasificar("iva comision", REGLAS).clase, "cargo-financiero");
   assert.equal(clasificar("cualquier comercio", REGLAS).clase, "transaccion-comun"); // default
   const sinDefault = REGLAS.filter((r) => r.ancla != null);

@@ -18,14 +18,14 @@ test("coma embebida en campo citado NO separa", () => {
 
 test("ROJO del split viejo: newline embebido en campo citado → UN registro, no dos", () => {
   // El fixture: la 'direccion' trae un \n embebido (como el CSV real de comercios).
-  const csv = 'fecha,direccion\n2026-07-19,"Av. Reforma 1\nCol. Juarez"\n';
+  const csv = 'fecha,direccion\n2026-07-19,"Av. Zorvex 1\nCol. Lunaria"\n';
   // Prueba de contraste: el splitter VIEJO (por línea) parte esto en 3 pedazos.
   const viejo = csv.split(/\r?\n/).filter((l) => l !== "");
   assert.equal(viejo.length, 3, "el split por-línea corrompe: 3 pedazos");
   // El parser RFC-4180 lo mantiene como 1 registro de datos con el \n preservado.
   const recs = parseCsv(csv);
   assert.equal(recs.length, 2, "header + 1 registro");
-  assert.deepEqual(recs[1], ["2026-07-19", "Av. Reforma 1\nCol. Juarez"]);
+  assert.deepEqual(recs[1], ["2026-07-19", "Av. Zorvex 1\nCol. Lunaria"]);
 });
 
 test('comilla escapada "" → comilla literal', () => {

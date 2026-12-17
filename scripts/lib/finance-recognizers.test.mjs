@@ -90,6 +90,7 @@ test("countHits devuelve conteo + categorías, nunca el match", () => {
   // La forma no expone ningún substring del token.
   assert.equal(typeof r.total, "number");
   assert.ok(Array.isArray(r.categories));
+  assert.ok(!JSON.stringify(r).includes(synthClabe) && !JSON.stringify(r).includes(synthRfc));
 });
 
 // --- números financieros adyacentes a hex ------------------------------------
@@ -144,4 +145,70 @@ test("Hex legítimo sin corrida financiera NO dispara", () => {
 test("CLABE de 18 díg en prosa SIGUE disparando [clabe] (NO se debilitó)", () => {
   assert.ok(scanLine(`clabe destino: ${synthClabe}`).includes("clabe")); // delimitada por no-hex
   assert.ok(scanLine(synthClabe).includes("clabe")); // sola en la línea (bordes)
+});
+
+// --- Identity: e-mail, home folder and private-network host --------------------
+// Intent: the detector reports what identifies a person or a machine (FINC-50, part
+// detector-identidad). Every "real" value is built at run time with `join`, so the file's own
+// text does not trip the gate.
+const join = (...parts) => parts.join("");
+const REAL_EMAIL = join("alguien", "@", "gmail", ".com");
+const CORPORATE_EMAIL = join("nombre.apellido", "@", "empresa-real", ".mx");
+const MAC_PATH = join("/Us", "ers/", "juana", "/Documents");
+const LINUX_PATH = join("/ho", "me/", "carlos", "/finco");
+const WINDOWS_PATH = join("C:", "\\Us", "ers\\", "Pepe", "\\Desktop");
+const REAL_HOST = join("mac-de-juana", ".tail", "1a2b3", ".ts.", "net");
+
+test("an e-mail outside the closed list is reported as [email], a corporate one too", () => {
+  assert.deepEqual(scanLine(`escribe a ${REAL_EMAIL} mañana`), ["email"]);
+  assert.deepEqual(scanLine(`<${CORPORATE_EMAIL}>`), ["email"]);
+});
+
+test("invented addresses, noreply hosts and naming conventions are NOT reported", () => {
+  for (const ok of [
+    "pareja@ejemplo.invalid", "capitan@sintetico.example", "uno@ejemplo.test", "otra@ejemplo.org", "alguien@example.com",
+    "199417395+DeepFlowCoder@users.noreply.github.com", "noreply@github.com", "git@github.com:DeepFlowCoder/finco.git",
+    "icon_16x16@2x.png", "CAPITAN@EJEMPLO.INVALID",
+  ]) assert.deepEqual(scanLine(ok), [], ok);
+});
+
+test("version pins that look like user@host are NOT e-mails", () => {
+  for (const ok of ["uses: actions/checkout@v4.2.2", "typescript@5.6.3", "python@3.12", "node@26"]) assert.deepEqual(scanLine(ok), [], ok);
+});
+
+test("a fake suffix on an invented domain does not save it, and another user at github.com is an e-mail", () => {
+  assert.deepEqual(scanLine(join("capitan@ejemplo.invalid", ".com")), ["email"]);
+  assert.deepEqual(scanLine(join("juana", "@", "github.com")), ["email"]);
+});
+
+test("a personal folder on macOS, Linux or Windows is reported as [home-path]", () => {
+  for (const path of [MAC_PATH, LINUX_PATH, WINDOWS_PATH]) assert.deepEqual(scanLine(`abre ${path}`), ["home-path"], path);
+});
+
+test("invented names, the CI runner and a placeholder are NOT reported as [home-path]", () => {
+  for (const ok of ["/Users/x/.compuerta/ab.git", "/Users/sint/fc", "/Users/alguien/Descargas/a.pdf", "/home/runner/work/finco", "/Users/<nombre>/Library", "/Users/$USER/", "~/Documents", "/opt/home/x"]) {
+    assert.deepEqual(scanLine(ok), [], ok);
+  }
+});
+
+test("a machine on a real tailnet is reported as [private-host]; the fixtures' are not", () => {
+  assert.deepEqual(scanLine(`ssh ${REAL_HOST}`), ["private-host"]);
+  assert.deepEqual(scanLine(join("tail", "1a2b3", ".ts.", "net")), ["private-host"]);
+  for (const ok of ["maquina-sint.tail0000.ts.net", "mac-sint.tailnet-sint.ts.net", "evil.maquina-sint.tail0000.ts.net", "*.ts.net"]) {
+    assert.deepEqual(scanLine(ok), [], ok);
+  }
+});
+
+test("a very long dotted line is scanned in linear time", () => {
+  const line = "a.".repeat(20000) + "ts.nex"; // no match at the end: a prefixed pattern retries from every dot
+  const t0 = process.hrtime.bigint();
+  scanLine(line);
+  assert.ok(Number(process.hrtime.bigint() - t0) / 1e6 < 500);
+});
+
+test("identity output carries only the category, never the value", () => {
+  const r = countHits(`${REAL_EMAIL}\n${MAC_PATH}\n${REAL_HOST}`);
+  assert.equal(r.total, 3);
+  assert.deepEqual(r.categories.sort(), ["email", "home-path", "private-host"]);
+  assert.ok(!JSON.stringify(r).includes("juana"));
 });

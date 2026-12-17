@@ -1,5 +1,5 @@
-// finance-recognizers — recognizers de PII financiera MX + credenciales para el
-// gate de privacidad de finanzas-control.
+// finance-recognizers — recognizers of MX financial PII, credentials and identity (e-mail addresses,
+// home-folder paths, private-network host names) for the privacy gate.
 //
 // PROVENIENCIA (FC-Entry 001 / condición C5). El contrato leak-safe (conteo +
 // categorías, NUNCA el match), la exención NARROW `isPlaceholder`, y toda la
@@ -11,8 +11,8 @@
 // CATEGORÍA (el gate agrega archivo + línea), NUNCA el match, nunca el patrón,
 // nunca el valor. Un recognizer de finanzas jamás imprime la cifra que ataja.
 //
-// FAIL-CLOSED (FC decisión 6): clabe / rfc / curp / card / account / credencial
-// son bloqueo duro, sin esperar dictamen legal. El costo de un falso positivo es
+// FAIL-CLOSED: clabe / rfc / curp / card / account / credential / email / home-path / private-host
+// are a hard block, without waiting for a legal opinion. El costo de un falso positivo es
 // fricción local; el de una fuga, alto. Funciones puras → node-testables.
 //
 // EXENCIÓN (`isPlaceholder`) — accident-prevention, acotada al TOKEN matcheado:
@@ -115,6 +115,73 @@ function cardCategoriesInLine(line) {
   return cats;
 }
 
+// --- Identity: what points at a person or at a machine ------------------------
+// What only the private marker list caught before (and the public CI does not have it). Each class
+// is judged against a list of what is INVENTED: anything outside it is reported. A legitimate new
+// string joins a list on purpose. The only exemptions by pattern are the three named below:
+// reserved TLDs, the image-name suffix `@2x.png`, and every account under `users.noreply.github.com`.
+
+// E-mail. The last label must start with a letter: a TLD is never numeric, and this keeps version
+// pins such as `actions/checkout@v4.2.2` or `typescript@5.6.3` from reading as addresses.
+// `git@github.com` and `noreply@github.com` are exempt only in full: another user at github.com
+// is an address.
+const EMAIL_RE = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z][A-Za-z0-9-]*)/g;
+const INVENTED_TLDS = new Set(["invalid", "example", "test", "localhost"]); // RFC 2606 / 6761
+const INVENTED_DOMAINS = new Set([
+  "example.com", "example.org", "example.net", "ejemplo.com", "ejemplo.org", "ejemplo.mx", "users.noreply.github.com",
+  // The spoofed-suffix address that `origen-local.test.mjs` proves is NOT accepted as the login.
+  "ejemplo.invalid.evil",
+]);
+// Full addresses: the two GitHub service ones and the two FreeType lists that its license text
+// names, vendored as is under `instalador/`.
+const SERVICE_EMAILS = new Set(["git@github.com", "noreply@github.com", "freetype@nongnu.org", "freetype-devel@nongnu.org"]);
+// `icon_16x16@2x.png`: the high-density image naming convention, not an address.
+const IMAGE_SUFFIX_RE = /^\d+x\.(?:png|jpe?g|gif|webp|svg)$/i;
+
+function inventedEmail(email, domain) {
+  const d = domain.toLowerCase();
+  if (SERVICE_EMAILS.has(email.toLowerCase())) return true;
+  if (IMAGE_SUFFIX_RE.test(d)) return true;
+  if (INVENTED_DOMAINS.has(d)) return true;
+  return INVENTED_TLDS.has(d.slice(d.lastIndexOf(".") + 1));
+}
+
+// Home-folder path: `/Users/<name>`, `/home/<name>` and `C:\Users\<name>`. `runner` (GitHub's CI),
+// `linuxbrew`, `shared`, `public` and `default` are not a person.
+const HOME_PATH_RES = [
+  /(?<![A-Za-z0-9_.-])\/(?:Users|home)\/([A-Za-z0-9._-]+)/g,
+  /(?<![A-Za-z0-9_])[A-Za-z]:\\Users\\([A-Za-z0-9._ -]+)/g,
+];
+const INVENTED_NAMES = new Set([
+  "x", "sint", "sintetico", "sintetica", "alguien", "usuario", "ejemplo", "example", "user", "runner", "linuxbrew", "shared", "public", "default",
+]);
+
+// Private-network host: Tailscale names a machine `<machine>.<tailnet>.ts.net`, and the tailnet
+// label identifies a real network. The fixtures use the invented tailnets `tail0000` and
+// `tailnet-sint`. Only the label before `.ts.net` is judged, so the pattern has no prefix to
+// retry from every dot (a prefix made it quadratic on a long dotted line).
+const PRIVATE_HOST_RE = /(?<![A-Za-z0-9-])([A-Za-z0-9-]+)\.ts\.net(?![A-Za-z0-9-])/gi;
+const INVENTED_TAILNETS = new Set(["tail0000", "tailnet-sint"]);
+
+function identityInLine(line) {
+  const cats = [];
+  EMAIL_RE.lastIndex = 0;
+  for (const m of line.matchAll(EMAIL_RE)) {
+    if (!inventedEmail(m[0], m[1])) cats.push("email");
+  }
+  for (const re of HOME_PATH_RES) {
+    re.lastIndex = 0;
+    for (const m of line.matchAll(re)) {
+      if (!INVENTED_NAMES.has(m[1].toLowerCase())) cats.push("home-path");
+    }
+  }
+  PRIVATE_HOST_RE.lastIndex = 0;
+  for (const m of line.matchAll(PRIVATE_HOST_RE)) {
+    if (!INVENTED_TAILNETS.has(m[1].toLowerCase())) cats.push("private-host");
+  }
+  return cats;
+}
+
 /**
  * Categorías presentes en UNA línea. Devuelve nombres de categoría (con
  * repetición por cada hit), NUNCA el match. Base del reporte por-línea del gate.
@@ -130,6 +197,7 @@ export function scanLine(line) {
   }
   cats.push(...financialNumberCategoriesInLine(line));
   cats.push(...cardCategoriesInLine(line));
+  cats.push(...identityInLine(line));
   return cats;
 }
 

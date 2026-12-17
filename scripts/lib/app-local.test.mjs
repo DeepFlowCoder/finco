@@ -850,7 +850,7 @@ test("§ID-PROP · las PROPUESTAS (paso 5, D2): la terminal y la pantalla dejan 
   try {
     for (const r of [cli, app]) {
       writeFileSync(r.local, textoDeJson({ version: 1, reglas: [{ texto: "platafx", categoria: "gasto.compras", lado: "cargo", instituciones: [TAR], nota: "sintetica", declarada_en: HOY }] }));
-      const h1 = await lineaHashDe(r.db, "ZORVEX MONTERREY", { raiz: ROOT });
+      const h1 = await lineaHashDe(r.db, "ZORVEX VELMONTE", { raiz: ROOT });
       const h2 = await lineaHashDe(r.db, "ZORVEX NORTE", { raiz: ROOT });
       writeFileSync(r.store, textoDeJson({ version: 1, overrides: [{ linea_hash: h1, categoria: "gasto.compras", fecha: HOY }, { linea_hash: h2, categoria: "gasto.compras", fecha: HOY }] }));
     }
@@ -896,7 +896,7 @@ test("§VISTA-PROP · la página de propuestas no dibuja un botón de guardar si
   void cli;
   try {
     writeFileSync(app.local, textoDeJson({ version: 1, reglas: [{ texto: "platafx", categoria: "gasto.compras", lado: "cargo", instituciones: [TAR], nota: "sintetica", declarada_en: HOY }] }));
-    const h1 = await lineaHashDe(app.db, "ZORVEX MONTERREY", { raiz: ROOT });
+    const h1 = await lineaHashDe(app.db, "ZORVEX VELMONTE", { raiz: ROOT });
     const h2 = await lineaHashDe(app.db, "ZORVEX NORTE", { raiz: ROOT });
     writeFileSync(app.store, textoDeJson({ version: 1, overrides: [{ linea_hash: h1, categoria: "gasto.compras", fecha: HOY }, { linea_hash: h2, categoria: "gasto.compras", fecha: HOY }] }));
     const html = pedir(app, "GET", "/propuestas").cuerpo;

@@ -103,7 +103,7 @@ test("simular → aplicar: las marcas persisten, la fusión es independiente y N
       try { return db.prepare("SELECT fecha, descripcion, monto_centavos, linea_hash FROM transaccion ORDER BY id").all(); } finally { db.close(); }
     };
     const filasAntes = antes();
-    const hashZorvex = await lineaHashDe(acc.db, "ZORVEX MONTERREY", { raiz: ROOT });
+    const hashZorvex = await lineaHashDe(acc.db, "ZORVEX VELMONTE", { raiz: ROOT });
     const hashLunaria = await lineaHashDe(acc.db, "LUNARIA", { raiz: ROOT });
     const hashPlatafx = await lineaHashDe(acc.db, "PLATAFX QUIMBAMEDIA", { raiz: ROOT });
 
@@ -163,7 +163,7 @@ test("simular: una fila fuera de la cola niega el lote; un valor fuera del catá
 
 test("aplicar: un store que cambió debajo ⇒ simulacion-caducada, nada escrito; y el token manda", async () => {
   await conGemelos(async ({ acc }) => {
-    const hash = await lineaHashDe(acc.db, "ZORVEX MONTERREY", { raiz: ROOT });
+    const hash = await lineaHashDe(acc.db, "ZORVEX VELMONTE", { raiz: ROOT });
     const est = accion.etiquetas.ver(insumosDe(acc), {});
     const plan = accion.etiquetas.simular(est, [{ linea_hash: hash, beneficiario: "padres" }]);
     // Otro proceso escribió el archivo entre simular y aplicar.
@@ -249,7 +249,7 @@ test("CLI: --estado cuenta sin tocar el ledger; banderas desconocidas y valores 
 
 test("CLI: los totales declaran el subconjunto y la base intacta", async () => {
   await conGemelos(async ({ cli, acc }) => {
-    const hash = await lineaHashDe(acc.db, "ZORVEX MONTERREY", { raiz: ROOT });
+    const hash = await lineaHashDe(acc.db, "ZORVEX VELMONTE", { raiz: ROOT });
     escribirJsonPrivado(cli.etiquetas, { version: 1, marcas: [{ linea_hash: hash, atribucion: "hermano", fecha: HOY }] });
     const r = spawnSync(process.execPath, [CLI, "--db", cli.db, "--etiquetas", cli.etiquetas, "--atribucion", "hermano", "--hoy", HOY], {
       input: "q\n", encoding: "utf8", env: { ...process.env, NODE_NO_WARNINGS: "1" },

@@ -53,8 +53,8 @@ export const RUIDO_ESTRUCTURAL = new Set([
  *
  * Es la señal que separa comercio de ubicación sin ninguna lista de lugares: los
  * descriptores de tarjeta arrancan con el comercio y terminan con avenida, ciudad y
- * estado. Medido en este ledger: `petro7`, `vercel`, `smart` y `reversion` encabezan el
- * 100% de las veces; `garza`, `sada`, `vega` y `nuevo` NUNCA.
+ * estado. A merchant heads its descriptor; the avenue, city and state do not
+ * (pinned by `proponer.test.mjs`).
  *
  * Se prefirió esto a un umbral sobre la posición media, y la razón importa: la posición
  * media obliga a elegir un número ("¿0.25 o 0.5?") que no sale de ningún lado y que uno
@@ -171,9 +171,9 @@ export function proponer({ residuo = [], clasificadas = [], minN = 2, top = 25, 
   const rango = (p) => (p.bueno ? 0 : p.seguro ? 1 : 2);
   propuestas.sort((a, b) => rango(a) - rango(b) || b.pct - a.pct);
 
-  // Un token contenido en otro que captura lo mismo es ruido: "farmacia" y
-  // "farmacia guadalajara" con el mismo n y el mismo peso son la misma regla escrita
-  // dos veces. Se queda el MÁS CORTO —captura igual o más— y se descarta el largo.
+  // A token contained in another that captures the same rows is noise: "farmacia" and
+  // "farmacia lunaria" with the same n and weight are one rule written twice. Keep the
+  // SHORTER one (it captures as much or more) and drop the longer.
   const vistos = [];
   const podadas = [];
   for (const p of propuestas) {

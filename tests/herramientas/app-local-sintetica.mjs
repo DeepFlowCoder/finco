@@ -275,7 +275,7 @@ escribir("hogar-rechazo", { codigo: 403, cuerpo: paginaEntradaHogar("sin-sesion"
   escribir("propuestas-vacia", pedir(ctx, "GET", RUTAS.propuestas));
   const json = (x) => `${JSON.stringify(x, null, 2)}\n`;
   writeFileSync(rutas.local, json({ version: 1, reglas: [{ texto: "platafx", categoria: "gasto.compras", lado: "cargo", instituciones: [TAR], nota: "sintetica", declarada_en: HOY }] }));
-  const h1 = await lineaHashDe(rutas.db, "ZORVEX MONTERREY", { raiz: RAIZ });
+  const h1 = await lineaHashDe(rutas.db, "ZORVEX VELMONTE", { raiz: RAIZ });
   const h2 = await lineaHashDe(rutas.db, "ZORVEX NORTE", { raiz: RAIZ });
   writeFileSync(rutas.store, json({ version: 1, overrides: [{ linea_hash: h1, categoria: "gasto.compras", fecha: HOY }, { linea_hash: h2, categoria: "gasto.compras", fecha: HOY }] }));
   const p = escribir("propuestas", pedir(ctx, "GET", RUTAS.propuestas));

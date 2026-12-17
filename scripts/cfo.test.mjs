@@ -52,7 +52,7 @@ const filasDelLibro = (db) => {
 const entradas = (h) => (existsSync(h) ? readFileSync(h, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
 
 const TAR = "banco-sintetico/tarjeta";
-const COMERCIOS = ["MONTERREY", "NORTE", "SUR", "CENTRO", "ORIENTE", "PONIENTE"];
+const COMERCIOS = ["VELMONTE", "NORTE", "SUR", "CENTRO", "ORIENTE", "PONIENTE"];
 /** Un libro con seis cargos del mismo comercio inventado (ZORVEX) y uno ajeno; devuelve los linea_hash. */
 async function libroConComercio(rutas) {
   const db = openLedger(rutas.db);

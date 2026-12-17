@@ -45,7 +45,7 @@ async function sembrarDosTarjetas(ruta) {
   cargar(TAR, "a".repeat(64), [
     ["de marzo PLATAFX QUIMBAMEDIA", -30000, "02"],
     ["de marzo PLATAFX QUIMBAMEDIA", -30000, "03"],
-    ["de marzo ZORVEX MONTERREY", -40000, "06"],
+    ["de marzo ZORVEX VELMONTE", -40000, "06"],
     ["de marzo ZORVEX NORTE", -1000, "07"],
   ]);
   cargar(OTRA, "b".repeat(64), [
@@ -151,7 +151,7 @@ test("§PROP-3 · AMPLIAR: si la regla ya nombra las dos carpetas, no hay propue
 test("§PROP-4 · CONVERTIR: con UNA corrección no se propone; con DOS del mismo comercio y categoría sí", async () => {
   const uno = await arbol();
   try {
-    const h1 = await lineaHashDe(uno.db, "ZORVEX MONTERREY");
+    const h1 = await lineaHashDe(uno.db, "ZORVEX VELMONTE");
     writeFileSync(uno.store, textoDeJson({ version: 1, overrides: [{ linea_hash: h1, categoria: "gasto.compras", fecha: HOY }] }));
     const e1 = propuestas.ver(insumosDe(uno));
     assert.equal(e1.propuestas.filter((p) => p.tipo === TIPO_CONVERTIR).length, 0, "una sola corrección no es una regla");
@@ -159,7 +159,7 @@ test("§PROP-4 · CONVERTIR: con UNA corrección no se propone; con DOS del mism
 
   const dos = await arbol();
   try {
-    const h1 = await lineaHashDe(dos.db, "ZORVEX MONTERREY");
+    const h1 = await lineaHashDe(dos.db, "ZORVEX VELMONTE");
     const h2 = await lineaHashDe(dos.db, "ZORVEX NORTE");
     writeFileSync(dos.store, textoDeJson({ version: 1, overrides: [{ linea_hash: h1, categoria: "gasto.compras", fecha: HOY }, { linea_hash: h2, categoria: "gasto.compras", fecha: HOY }] }));
     const e = propuestas.ver(insumosDe(dos));
@@ -175,7 +175,7 @@ test("§PROP-4 · CONVERTIR: con UNA corrección no se propone; con DOS del mism
 test("§PROP-5 · CONVERTIR: si ya hay una regla local de la MISMA categoría que las cubre, no se re-propone", async () => {
   const { dir, db, local, store } = await arbol();
   try {
-    const h1 = await lineaHashDe(db, "ZORVEX MONTERREY");
+    const h1 = await lineaHashDe(db, "ZORVEX VELMONTE");
     const h2 = await lineaHashDe(db, "ZORVEX NORTE");
     writeFileSync(store, textoDeJson({ version: 1, overrides: [{ linea_hash: h1, categoria: "gasto.compras", fecha: HOY }, { linea_hash: h2, categoria: "gasto.compras", fecha: HOY }] }));
     writeFileSync(local, textoDeJson({ version: 1, reglas: [{ texto: "platafx", categoria: "gasto.compras", lado: "cargo", instituciones: [TAR], nota: "sintetica", declarada_en: HOY }, { texto: "zorvex", categoria: "gasto.compras", lado: "cargo", instituciones: [TAR], nota: "ya generalizada", declarada_en: HOY }] }));
@@ -189,7 +189,7 @@ test("§PROP-5 · CONVERTIR: si ya hay una regla local de la MISMA categoría qu
 test("§PROP-6 · SIMULAR NO ESCRIBE: la huella del árbol entero es la misma antes y después de simular cada propuesta", async () => {
   const { dir, db, local, store } = await arbol();
   try {
-    const h1 = await lineaHashDe(db, "ZORVEX MONTERREY");
+    const h1 = await lineaHashDe(db, "ZORVEX VELMONTE");
     const h2 = await lineaHashDe(db, "ZORVEX NORTE");
     writeFileSync(store, textoDeJson({ version: 1, overrides: [{ linea_hash: h1, categoria: "gasto.compras", fecha: HOY }, { linea_hash: h2, categoria: "gasto.compras", fecha: HOY }] }));
     const antes = huellaDelArbol(dir);
@@ -228,7 +228,7 @@ test("§PROP-7 · AMPLIAR con ROBO: el plan lleva el hueco del segundo «sí»; 
 test("§PROP-8 · CONVERTIR: escribe la regla aunque hoy no gane filas (vale para los meses que vienen); un token ajeno se niega", async () => {
   const { dir, db, local, store } = await arbol();
   try {
-    const h1 = await lineaHashDe(db, "ZORVEX MONTERREY");
+    const h1 = await lineaHashDe(db, "ZORVEX VELMONTE");
     const h2 = await lineaHashDe(db, "ZORVEX NORTE");
     writeFileSync(store, textoDeJson({ version: 1, overrides: [{ linea_hash: h1, categoria: "gasto.compras", fecha: HOY }, { linea_hash: h2, categoria: "gasto.compras", fecha: HOY }] }));
     let ins = insumosDe({ dir, db, local, store });
@@ -275,7 +275,7 @@ test("§PROP-10 · la IDENTIDAD terminal↔acción: la terminal y la acción dej
     const acc = lado("accion");
     for (const r of [cli, acc]) {
       writeFileSync(r.local, textoDeJson({ version: 1, reglas: [{ texto: "platafx", categoria: "gasto.compras", lado: "cargo", instituciones: [TAR], nota: "sintetica", declarada_en: HOY }] }));
-      const h1 = await lineaHashDe(r.db, "ZORVEX MONTERREY");
+      const h1 = await lineaHashDe(r.db, "ZORVEX VELMONTE");
       const h2 = await lineaHashDe(r.db, "ZORVEX NORTE");
       writeFileSync(r.store, textoDeJson({ version: 1, overrides: [{ linea_hash: h1, categoria: "gasto.compras", fecha: HOY }, { linea_hash: h2, categoria: "gasto.compras", fecha: HOY }] }));
     }

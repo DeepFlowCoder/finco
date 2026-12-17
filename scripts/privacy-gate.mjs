@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// privacy-gate — gate de privacidad de finanzas-control (SPEC-privacy-finanzas§1).
+// privacy-gate — privacy gate for finanzas-control (SPEC-privacy-finanzas§1).
 //
-// Ataja PII financiera MX + credenciales en el contenido que va a quedar
-// TRACKEADO. Es forward-only por construcción: escanea las líneas AÑADIDAS del
-// stage (o los archivos dados como argumento), no el árbol histórico.
+// Blocks Mexican financial PII, credentials and identity data (e-mail addresses, home-folder
+// paths, private-network machine names) in content about to be TRACKED. Forward-only by
+// construction: it scans the ADDED lines of the stage (or the files given as arguments), not
+// the historical tree.
 //
-// LEAK RULE (regla de hierro): la salida es CONTEO + CATEGORÍA + ARCHIVO + LÍNEA.
-// NUNCA el match, nunca el patrón, nunca el valor. Exit 1 ante cualquier hit
-// no-exento (fail-closed, FC decisión 6).
+// LEAK RULE: the output is COUNT + CATEGORY + FILE + LINE, never the match, the pattern or
+// the value. Exit 1 on any non-exempt hit (fail-closed).
 //
 // Modos:
 //   --staged            escanea líneas añadidas de los archivos en el index
@@ -105,11 +105,11 @@ if (args.includes("--staged")) {
 }
 
 if (findings.length > 0) {
-  console.error("privacy-gate: PII financiera / credencial detectada — bloqueado.");
+  console.error("privacy-gate: financial PII / credential / identity data detected — blocked.");
   for (const f of findings) {
     console.error(`  ${f.file}:${f.line} [${f.categories.join(",")}] (${f.categories.length})`);
   }
-  console.error("  (salida leak-safe: categoría + archivo + línea, nunca el valor)");
+  console.error("  (leak-safe output: category + file + line, never the value)");
   process.exit(1);
 }
 
