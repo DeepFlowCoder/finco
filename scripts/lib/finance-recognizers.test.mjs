@@ -200,7 +200,7 @@ test("a machine on a real tailnet is reported as [private-host]; the fixtures' a
 });
 
 test("a very long dotted line is scanned in linear time", () => {
-  const line = "a.".repeat(20000) + "ts.net";
+  const line = "a.".repeat(20000) + "ts.nex"; // no match at the end: a prefixed pattern retries from every dot
   const t0 = process.hrtime.bigint();
   scanLine(line);
   assert.ok(Number(process.hrtime.bigint() - t0) / 1e6 < 500);

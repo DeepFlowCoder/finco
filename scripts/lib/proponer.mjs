@@ -171,9 +171,9 @@ export function proponer({ residuo = [], clasificadas = [], minN = 2, top = 25, 
   const rango = (p) => (p.bueno ? 0 : p.seguro ? 1 : 2);
   propuestas.sort((a, b) => rango(a) - rango(b) || b.pct - a.pct);
 
-  // Un token contenido en otro que captura lo mismo es ruido: "farmacia" y
-  // "farmacia lunaria" con el mismo n y el mismo peso son la misma regla escrita
-  // dos veces. Se queda el MÁS CORTO —captura igual o más— y se descarta el largo.
+  // A token contained in another that captures the same rows is noise: "farmacia" and
+  // "farmacia lunaria" with the same n and weight are one rule written twice. Keep the
+  // SHORTER one (it captures as much or more) and drop the longer.
   const vistos = [];
   const podadas = [];
   for (const p of propuestas) {

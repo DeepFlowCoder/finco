@@ -11,8 +11,8 @@
 // CATEGORÍA (el gate agrega archivo + línea), NUNCA el match, nunca el patrón,
 // nunca el valor. Un recognizer de finanzas jamás imprime la cifra que ataja.
 //
-// FAIL-CLOSED (FC decisión 6): clabe / rfc / curp / card / account / credencial / email / home-path / private-host
-// son bloqueo duro, sin esperar dictamen legal. El costo de un falso positivo es
+// FAIL-CLOSED: clabe / rfc / curp / card / account / credential / email / home-path / private-host
+// are a hard block, without waiting for a legal opinion. El costo de un falso positivo es
 // fricción local; el de una fuga, alto. Funciones puras → node-testables.
 //
 // EXENCIÓN (`isPlaceholder`) — accident-prevention, acotada al TOKEN matcheado:
