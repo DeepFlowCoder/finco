@@ -14,7 +14,11 @@ export const JUECES = Object.freeze({
   agenda: 'Agenda de pagos', semanal: 'Revisión semanal', cobertura: 'Cobertura de estados',
   puesta: 'Puesta a punto', asesor: 'Propuestas del asesor',
 });
-/** La puerta de siempre de cada vía de la puesta a punto; el botón sólo lleva ahí, la puerta confirma. */
+/**
+ * The usual door of each setup path. A matter only leads there and the door confirms. On the board, «Por decidir»
+ * (`app-local/por-decidir.mjs`) changes rule RS6 at the captain's request: only where the answer fits in buttons does
+ * the card bring them and run the door's act; no matter of this lib does so yet.
+ */
 const PUERTA_DE_VIA = Object.freeze({
   ficha: RUTAS.registro, alta: RUTAS.registro, perfil: RUTAS.registro, documentos: RUTAS.registro,
   bandeja: LISTA_DE_LA_BANDEJA, portal: RUTAS.estados, huecos: PASO_CONFIRMAR_UN_DATO, saldo: RUTAS.saldoHoy, anotar: RUTAS.anotar,

@@ -15,6 +15,7 @@ import { esc } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";
 import { pagina, bloqueHueco, oculto, pesosRedondos } from "./marco.mjs";
 import { nombreDeCifra, mesCorto } from "../../nombres-del-hogar.mjs";
+import { CSS_POR_DECIDIR } from "./por-decidir.mjs";
 
 // La app ABRE acá (recibo 0303): las tareas de la portada quedan a UN enlace, dicho en palabras de
 // persona y sin comandos.
@@ -76,11 +77,11 @@ export function paginaTablero(e) {
     // abrir la página; «Tu semana» es sólo lectura y queda para todos.
     ceja: e.ceja ?? "",
     lado: atajosDelDia(e.remoto === true),
-    cuerpo: `${panelDeNivel(e.nivel ?? null)}${e.cuerpo}<p class="tablero-pie"><a class="k-discreto" href="${RUTAS.portada}">${esc(A_LAS_TAREAS)}</a></p>`,
+    cuerpo: `${panelDeNivel(e.nivel ?? null)}${e.decidir ?? ""}${e.cuerpo}<p class="tablero-pie"><a class="k-discreto" href="${RUTAS.portada}">${esc(A_LAS_TAREAS)}</a></p>`,
     acuse: e.acuse ?? null,
     huecos: e.huecos ?? [],
     aPortada: A_LAS_TAREAS,
-    css: `.tablero{padding-inline:0}.tablero .hoy-arriba{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-5)}
+    css: `${CSS_POR_DECIDIR}\n.tablero{padding-inline:0}.tablero .hoy-arriba{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-5)}
 .tablero .day-headline{font-size:var(--t-xl);line-height:1.2;text-wrap:wrap}.day-unit{margin:var(--sp-2) 0 0;color:var(--t-suave)}
 .period-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2)}
 .period-rule{min-width:0}.period-rule[style] .k-ruler-fill{background:linear-gradient(to right,var(--t-suave) var(--cap),var(--t-mal) var(--cap))}.period-rule .apunte{margin-top:var(--sp-2)}

@@ -68,25 +68,39 @@ function propuestasPendientes(bitacora, ahora) {
     return { pendientes: conteosDePropuestas(legibles, ahora).por_estado.pendiente };
   } catch { return null; }
 }
+/**
+ * The weekly composition over an ALREADY-READ board (`r`: a `leerTableroHogar` result for the 14-day window with the
+ * `adicionales` extra). `ver` and the «Por decidir» cards share it, so the matters are the same by construction.
+ * `vigente()` is asked between the steps that take time: `ver` uses it to refuse a ledger that changed meanwhile.
+ * @returns {object|null} null when `vigente()` says the reading is stale
+ */
+export function componerSobreLectura(r, { rutas, raiz = null, hoy, bitacora = DIR_BITACORA_DEFAULT, ahora = new Date(), vigente = () => true }) {
+  const suscripciones = atencionDeSuscripciones({ ...rutas, raiz: raiz ?? rutas.raiz ?? null }, hoy);
+  if (!vigente()) return null;
+  const i = { hoy, modelo: r.modelo, tablero: r.tablero, suscripciones, ...r.adicional };
+  const foto = fotoSemanal(i);
+  const recomendacion = recomendarSemana(i);
+  const historia = r.adicional.historia;
+  // Los límites que van cerca o pasados se nombran; sin límites el estado queda como siempre.
+  const avisos = avisosDelTablero(r.tablero.categorias);
+  const asuntos = componerAsuntos({ agenda: foto.agenda, recomendacion, historia, hoy,
+    tareas: tareasDePuesta(rutas, raiz ?? rutas.raiz ?? null, hoy), asesor: propuestasPendientes(bitacora, ahora) });
+  if (!vigente()) return null;
+  return { foto, recomendacion, historia, avisos, asuntos };
+}
+export const LECTURA_SEMANAL = Object.freeze({ ventanaDias: 14, asesor: false });
+export const extraSemanal = (db, insumos, hoy) => adicionales(db, insumos, hoy);
 export function ver(rutas, { hoy = hoyLocal(), raiz = null, bitacora = DIR_BITACORA_DEFAULT, ahora = new Date() } = {}) {
   try {
     const hashAntes = shaDeArchivo(rutas.db);
-    const r = leerTableroHogar({ dbPath: rutas.db, raiz, hoy, ventanaDias: 14, asesor: false,
+    const r = leerTableroHogar({ dbPath: rutas.db, raiz, hoy, ...LECTURA_SEMANAL,
       categorizacion: { taxonomyPath: rutas.taxonomia, localPath: rutas.local, storePath: rutas.store },
       extra: (db, insumos) => adicionales(db, insumos, hoy), quien: 'semana' });
     if (!r.ok || !r.tablero) return negativa('semana-ilegible');
     if (shaDeArchivo(rutas.db) !== hashAntes) return negativa('simulacion-caducada');
-    const suscripciones = atencionDeSuscripciones({ ...rutas, raiz: raiz ?? rutas.raiz ?? null }, hoy);
-    if (shaDeArchivo(rutas.db) !== hashAntes) return negativa('simulacion-caducada');
-    const i = { hoy, modelo: r.modelo, tablero: r.tablero, suscripciones, ...r.adicional };
-    const foto = fotoSemanal(i);
-    const recomendacion = recomendarSemana(i);
-    const historia = r.adicional.historia;
-    // Los límites que van cerca o pasados se nombran; sin límites el estado queda como siempre.
-    const avisos = avisosDelTablero(r.tablero.categorias);
-    const asuntos = componerAsuntos({ agenda: foto.agenda, recomendacion, historia, hoy,
-      tareas: tareasDePuesta(rutas, raiz ?? rutas.raiz ?? null, hoy), asesor: propuestasPendientes(bitacora, ahora) });
-    if (shaDeArchivo(rutas.db) !== hashAntes) return negativa('simulacion-caducada');
+    const c = componerSobreLectura(r, { rutas, raiz, hoy, bitacora, ahora, vigente: () => shaDeArchivo(rutas.db) === hashAntes });
+    if (!c) return negativa('simulacion-caducada');
+    const { foto, recomendacion, historia, avisos, asuntos } = c;
     // Lo que el CFO hizo solo, para el botón «Deshacer»; una bitácora que no verifica se dice, no se esconde.
     const cfo = leerCfoParaTablero(rutasDelCfoDeApp(rutas));
     return { ok: true, rutas, raiz, hoy, ledger: hashAntes, foto, recomendacion, asuntos, cfo, reglas: REGLAS_SEMANALES,

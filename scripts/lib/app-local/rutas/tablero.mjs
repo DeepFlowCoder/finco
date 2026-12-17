@@ -7,6 +7,9 @@ import { nivel as actoNivel } from "../../acciones/nivel.mjs";
 import { textoDeNivel } from "../pantallas/tablero.mjs";
 import { base, codigoDe, dibujar, glosa, hueco, rechazo } from "./comun.mjs";
 import { rutasDePagos } from "./pagos.mjs";
+import { reunirTarjetas, pedidoDeTarjeta, simulacionDeTarjeta, LECTURA_PARA_TARJETAS } from "./por-decidir.mjs";
+import { bloqueDeDecidir } from "../pantallas/por-decidir.mjs";
+import { PARA_QUE_SURTA } from "./compartido.mjs";
 
 /** El enlace de un nivel del selector: un FILTRO en la URL (no escribe la declaración). */
 export const hrefNivel = (nombre) => `${RUTAS.tablero}?nivel=${encodeURIComponent(nombre)}`;
@@ -16,8 +19,9 @@ export const hrefNivel = (nombre) => `${RUTAS.tablero}?nivel=${encodeURIComponen
  * acuse o sus huecos). Lo lee su armado único (sólo lectura), entero y con sus montos (la cookie de
  * esta app es el permiso, D2).
  */
-function dibujarTablero(ctx, hoy, { mira = null, simulacion = null, acuse = null, huecos = [] } = {}, codigo = 200) {
-  const r = leerTablero(ctx.rutas, { hoy, nivel: mira, raiz: ctx.raiz ?? null, bitacora: ctx.bitacora });
+function dibujarTablero(ctx, hoy, { mira = null, simulacion = null, acuse = null, huecos = [], insumos = null, decidida = null } = {}, codigo = 200) {
+  // The «Por decidir» matters are composed over THIS reading (the weekly view's 14-day window comes from the same photo of the ledger), not over a second read.
+  const r = leerTablero(ctx.rutas, { hoy, nivel: mira, raiz: ctx.raiz ?? null, bitacora: ctx.bitacora, ...(insumos ? LECTURA_PARA_TARJETAS(hoy) : {}) });
   if (!r.ok) return rechazo("No se pudo dibujar el tablero", [hueco("tablero-ilegible", r.motivo)], 500);
   const t = r.tablero;
   // I10: la clave viaja por POST, desde la MISMA foto de I1 que dio el conteo.
@@ -36,12 +40,14 @@ function dibujarTablero(ctx, hoy, { mira = null, simulacion = null, acuse = null
   });
   // La cabeza del diseño (recibo 0357): ceja y título; el selector de nivel va en el cuerpo, bajo «Hoy».
   const { ceja } = cabezaDelTablero(t);
-  return dibujar(base("tablero", { cuerpo, ceja, acuse, huecos, nivel: simulacion, nivelMirado: t.nivel.elegido, remoto: ctx.via === "hogar" }), codigo);
+  // «Por decidir» comes from the usual judges and is read on every render: without insumos (a board that does not bring them) it is not drawn.
+  const decidir = insumos ? bloqueDeDecidir(reunirTarjetas(ctx, insumos, hoy, r), { simulacion: decidida }) : "";
+  return dibujar(base("tablero", { cuerpo, ceja, acuse, huecos, nivel: simulacion, nivelMirado: t.nivel.elegido, remoto: ctx.via === "hogar", decidir }), codigo);
 }
 
 /** `/tablero`: `?nivel=` sólo ELIGE qué nivel se mira. */
-function verTablero(_insumos, { consulta, ctx, hoy }) {
-  return dibujarTablero(ctx, hoy, { mira: typeof consulta.nivel === "string" ? consulta.nivel : null });
+function verTablero(insumos, { consulta, ctx, hoy }) {
+  return dibujarTablero(ctx, hoy, { mira: typeof consulta.nivel === "string" ? consulta.nivel : null, insumos });
 }
 
 // ── D-9 · FIJAR EL NIVEL DESDE EL TABLERO (recibo 0315) ──────────────────────────────────────────
@@ -61,28 +67,58 @@ function leerNivel(ctx, hoy) {
   return est.ok ? { est } : { negativa: rechazo("No se pudo dibujar el tablero", [hueco("tablero-ilegible", est.detalle ?? est.motivo)], 500) };
 }
 
-function simularNivel(_ins, { cuerpo, ctx, hoy }) {
+function simularNivel(insumos, { cuerpo, ctx, hoy }) {
   if (!cuerpo.nivel) return rechazo("Faltan datos", [hueco("peticion-incompleta")], 400);
   const r = leerNivel(ctx, hoy);
   if (r.negativa) return r.negativa;
   const plan = actoNivel.simular(r.est, { nivel: cuerpo.nivel });
-  return dibujarTablero(ctx, hoy, { mira: cuerpo.nivel, simulacion: simulacionDeNivel(plan) }, plan.ok ? 200 : codigoDe(plan.motivo));
+  return dibujarTablero(ctx, hoy, { mira: cuerpo.nivel, simulacion: simulacionDeNivel(plan), insumos }, plan.ok ? 200 : codigoDe(plan.motivo));
 }
 
 /** GUARDAR: re-simula sobre lo que hay HOY, compara el token y escribe por el hijo. */
-async function guardarNivel(_ins, { cuerpo, ctx, hoy, ejecutar }) {
+async function guardarNivel(insumos, { cuerpo, ctx, hoy, ejecutar, releer }) {
   if (!cuerpo.token || !cuerpo.nivel) return rechazo("Faltan datos", [hueco("peticion-incompleta")], 400);
   const r = leerNivel(ctx, hoy);
   if (r.negativa) return r.negativa;
   const plan = actoNivel.simular(r.est, { nivel: cuerpo.nivel });
-  if (!plan.ok) return dibujarTablero(ctx, hoy, { mira: cuerpo.nivel, simulacion: simulacionDeNivel(plan) }, 409);
+  if (!plan.ok) return dibujarTablero(ctx, hoy, { mira: cuerpo.nivel, simulacion: simulacionDeNivel(plan), insumos }, 409);
   const acuse = await actoNivel.aplicar(plan, { token: cuerpo.token }, ejecutar);
   if (!acuse.ok) {
     const c = codigoDe(acuse.motivo);
-    return dibujarTablero(ctx, hoy, { mira: cuerpo.nivel, huecos: [hueco(acuse.motivo, acuse.codigo != null ? `código ${acuse.codigo}` : null)] }, c === 200 ? 409 : c);
+    return dibujarTablero(ctx, hoy, { mira: cuerpo.nivel, huecos: [hueco(acuse.motivo, acuse.codigo != null ? `código ${acuse.codigo}` : null)], insumos }, c === 200 ? 409 : c);
   }
   // Guardado: el tablero se relee del disco, ya al nivel fijado (sin `?nivel=`: rige el declarado).
-  return dibujarTablero(ctx, hoy, { acuse: textoDeNivel(acuse) });
+  return dibujarTablero(ctx, hoy, { acuse: textoDeNivel(acuse), insumos: releer().insumos ?? insumos });
+}
+
+// ── «POR DECIDIR»: THE ANSWER IN BUTTONS RUNS ITS SOURCE SCREEN'S ACT ───────────────────────────
+//
+// A card's button SIMULATES through the SAME act as its source screen and draws «Antes de guardar» inside
+// the card; saving simulates again over what is there TODAY, compares the token and writes. A token that
+// no longer matches (the ledger changed meanwhile) writes nothing and the card is shown again.
+
+function simularTarjeta(insumos, { cuerpo, ctx, hoy }) {
+  const pedido = pedidoDeTarjeta(cuerpo, ctx);
+  if (!pedido) return rechazo("Faltan datos", [hueco("peticion-incompleta")], 400);
+  const plan = pedido.acto.simular(insumos, pedido.campos);
+  const sim = simulacionDeTarjeta(pedido, plan);
+  if (!sim.ok) return dibujarTablero(ctx, hoy, { huecos: [hueco(sim.motivo)], insumos }, codigoDe(sim.motivo) === 200 ? 400 : codigoDe(sim.motivo));
+  return dibujarTablero(ctx, hoy, { decidida: sim, insumos });
+}
+
+function guardarTarjeta(insumos, { cuerpo, ctx, hoy, releer }) {
+  const pedido = pedidoDeTarjeta(cuerpo, ctx);
+  if (!pedido || !cuerpo.token) return rechazo("Faltan datos", [hueco("peticion-incompleta")], 400);
+  const plan = pedido.acto.simular(insumos, pedido.campos);
+  const sim = simulacionDeTarjeta(pedido, plan);
+  const negar = (motivo, decidida = null) => dibujarTablero(ctx, hoy, { huecos: [hueco(motivo)], insumos, decidida }, codigoDe(motivo) === 200 ? 409 : codigoDe(motivo));
+  if (!sim.ok) return negar(sim.motivo);
+  const acuse = pedido.acto.aplicar(plan, { token: cuerpo.token, segundoSi: cuerpo.segundo_si === "1" });
+  // Without the second «sí» the card stays half answered with the same token: what was seen is still what is there.
+  if (!acuse.ok) return negar(acuse.motivo, acuse.motivo === "falta-segundo-si" ? { ...sim, token: cuerpo.token } : null);
+  const despues = releer();
+  if (!despues.ok) return rechazo("Se escribió, pero no se pudo releer", [hueco("insumos-invalidos", despues.motivo)], 500);
+  return dibujarTablero(ctx, hoy, { acuse: `✓ Corrección guardada. ${PARA_QUE_SURTA}`, insumos: despues.insumos });
 }
 
 // ── P6 · «YA LO PAGUÉ» (SPEC-finanzas§pago-hecho-4) ──────────────────────────────────────────────
@@ -97,4 +133,6 @@ export const RUTEO_TABLERO = Object.freeze({
   [`GET ${RUTAS.tablero}`]: verTablero,
   [`POST ${RUTAS.nivelSimular}`]: simularNivel,
   [`POST ${RUTAS.nivelGuardar}`]: guardarNivel,
+  [`POST ${RUTAS.decidirSimular}`]: simularTarjeta,
+  [`POST ${RUTAS.decidirGuardar}`]: guardarTarjeta,
 });

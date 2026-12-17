@@ -242,7 +242,7 @@ export function insumosDePagos({ db, dbPath = null, raiz = null, hoy, categoriza
  *
  * @returns {{ok:true, modelo:object} | {ok:false, motivo:"libro-ausente"|"sin-modelo-del-hogar"|"modelo-invalido", errores?:object[]}}
  */
-export function leerModeloPagos({ dbPath, raiz = null, hoy, quien = "pagos", categorizacion = null, extra = null, ventanaDias = 7 } = {}) {
+export function leerModeloPagos({ dbPath, raiz = null, hoy, quien = "pagos", categorizacion = null, extra = null, ventanaDias = 7, tambienVentanas = [] } = {}) {
   const db = abrirLedgerDeLectura(dbPath, quien);
   if (!db) return { ok: false, motivo: "libro-ausente" };
   try {
@@ -252,9 +252,20 @@ export function leerModeloPagos({ dbPath, raiz = null, hoy, quien = "pagos", cat
     // EL CONTRATO SE CUMPLE O NO SE DIBUJA NADA: un modelo que no valida no sale «con lo que haya».
     const val = validarModeloPagos(modelo);
     if (!val.ok) return { ok: false, motivo: "modelo-invalido", errores: val.errores };
+    // `tambienVentanas`: the same insumos built again for other agenda windows (a pure rebuild, no second read
+    // of the ledger), so a surface that needs another window (the weekly view's 14 days) shares this photo.
+    const otras = {};
+    for (const v of tambienVentanas) {
+      // An extra window that does not build or validate is left out: it never takes the main model down with it.
+      try {
+        const m = construirModeloPagos(insumos, { hoy, ventanaDias: v });
+        if (validarModeloPagos(m).ok) otras[v] = m;
+      } catch { /* left out */ }
+    }
+    const aparte = tambienVentanas.length ? { modelosPorVentana: otras } : {};
     // `extra(db, insumos)` deja a quien COMPONE sobre este modelo (el Tablero del hogar) leer lo
     // suyo en la MISMA apertura del libro, en vez de abrirlo dos veces y arriesgar dos fotos.
-    return extra ? { ok: true, modelo, ...extra(db, insumos) } : { ok: true, modelo };
+    return extra ? { ok: true, modelo, ...aparte, ...extra(db, insumos) } : { ok: true, modelo, ...aparte };
   } finally {
     db.close();
   }

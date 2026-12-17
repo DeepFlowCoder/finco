@@ -72,6 +72,9 @@ export const CLASES_POR_RUTA = Object.freeze({
   [`GET ${RUTAS.tablero}`]: "lectura",
   [`POST ${RUTAS.nivelSimular}`]: "cotidiana",
   [`POST ${RUTAS.nivelGuardar}`]: "cotidiana",
+  // The «Por decidir» card runs the everyday act of the category queue; a type of another class would need its own route.
+  [`POST ${RUTAS.decidirSimular}`]: "cotidiana",
+  [`POST ${RUTAS.decidirGuardar}`]: "cotidiana",
   [`GET ${RUTAS.pagos}`]: "lectura",
   [`POST ${RUTAS.pagosSimular}`]: "cotidiana",
   [`POST ${RUTAS.pagosGuardar}`]: "cotidiana",
