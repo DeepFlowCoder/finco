@@ -94,7 +94,7 @@ datos reales (data/ gitignored, fixtures sintéticas). El gate corre en el PR; f
 `node scripts/migracion.mjs siguiente`** (`migraciones.test.mjs` niega dos con el mismo `NNNN`). →
 recibo 0124 (archivo privado), recibo 0273 (archivo privado). Notas generadas: `releases/README.md` (0373).
 ## A release publishes itself from the merge of its notes, and nobody pushes a tag
-`release.yml` starts after the `suite` of a `main` commit that adds `releases/vX.Y.md` and ends green only when the version is
+`release.yml` starts after the `suite` of a `main` commit that adds a version's notes file under `releases/` and ends green only when the version is
 published and verified (gate, draft, rehearsal on an invented household, publish, live check): see `releases/README.md` «Publishing a
 version». Why: a hand-pushed tag skipped every check. Four rules ride with it: every `uses:` is pinned by full commit SHA (a tag
 can move; `pinned-actions.test.mjs` judges all workflows); the bundled Node is pinned by version and hash in

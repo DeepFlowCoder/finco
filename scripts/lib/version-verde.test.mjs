@@ -54,9 +54,10 @@ test("CLI: `verificar` de un commit rojo sale 1 y de uno verde sale 0", () => {
   assert.equal(verde.status, 0, verde.stderr);
 });
 
-test("CLI: `crear` sobre un commit rojo se niega y no deja tag", () => {
-  const r = correr(["crear", "v9.9", "--commit", "HEAD"], []);
-  assert.equal(r.status, 1);
+// Intent: FINC-49 «nadie empuja etiquetas a mano»: `crear` was retired, so the CLI no longer makes a tag at all.
+test("CLI: `crear` ya no existe: sale 2 y no deja tag", () => {
+  const r = correr(["crear", "v9.9"], []);
+  assert.equal(r.status, 2);
   const tags = execFileSync("git", ["tag", "-l", "v9.9"], { encoding: "utf8" });
   assert.equal(tags, "");
 });
