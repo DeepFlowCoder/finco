@@ -2,6 +2,7 @@
 // data/ultima-importacion.json. Counts and sentences only, never a file name or a value.
 import { readFileSync } from "node:fs";
 import { REGISTRO_DE_IMPORTACION } from "../datos-hogar.mjs";
+import { hogarEnUso } from "../datos-importar.mjs";
 import { rutaHogar } from "../hogar-unidad.mjs";
 
 /** The record of the last import, or `null` when there is none readable with the expected shape. */
@@ -16,4 +17,14 @@ export function leerImportacion(raiz) {
     guardado: typeof r.antes === "string",
     falta: Array.isArray(r.falta) ? r.falta.filter((t) => typeof t === "string").slice(0, 8).map((t) => t.slice(0, 300)) : [],
   };
+}
+
+/**
+ * Does the household hold something the person made? It is the importer's own judge (`hogarEnUso`), so the welcome of
+ * «Tu registro» and the import's second «sí» never disagree. Without a root, or when the judge cannot read the household,
+ * it answers `false`: a doubt keeps the plain welcome.
+ */
+export function hogarConDatos(raiz) {
+  if (!raiz) return false;
+  try { return !hogarEnUso(raiz).vacio; } catch { return false; }
 }

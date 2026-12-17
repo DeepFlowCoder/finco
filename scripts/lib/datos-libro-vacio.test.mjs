@@ -17,7 +17,8 @@ import { MIGRACIONES_DEL_CODIGO } from "./guardia-esquema.mjs";
 import { LIBRO } from "./datos-hogar.mjs";
 import { exportarDatos } from "./datos-exportar.mjs";
 import { importarDatos, inspeccionarOrigen } from "./datos-importar.mjs";
-import { raizHogar } from "./hogar-unidad.mjs";
+import { raizHogar, DIARIO_DE_MIGRACION } from "./hogar-unidad.mjs";
+import { hogarConDatos } from "./acciones/datos.mjs";
 
 const base = mkdtempSync(join(tmpdir(), "datos-libro-vacio-"));
 after(() => rmSync(base, { recursive: true, force: true }));
@@ -140,4 +141,30 @@ test("a row added after the look is a change: the one «sí» never covered it, 
   await assert.rejects(importarDatos({ origen: zip, raiz: v, sello: visto.sello, ahora: AHORA, comprobarApp: () => {} }), { codigo: "datos-cambio-origen" });
   assert.deepEqual(cuentaEn(v), ["Anotada despues"]);
   assert.deepEqual(respaldos(v), []);
+});
+
+// FINC-44: «Tu registro» says «Tu registro está vacío» only over a household the importer would also take as empty, so the
+// welcome and the import's second «sí» never disagree; a household it cannot read keeps the plain welcome.
+test("«Tu registro» judges the household with the importer's judge, and a doubt answers that nothing is there", async () => {
+  const zip = await origen();
+  const casos = {
+    "the fresh install's empty ledger": [() => {}, false],
+    "a fixed expense but no account, card or loan": [(raiz) => {
+      const db = openLedger(join(raiz, LIBRO));
+      db.prepare("INSERT INTO gasto_fijo (etiqueta, monto_centavos) VALUES ('Renta sintetica', 100)").run();
+      db.close();
+    }, true],
+    "a setting beside the empty ledger": [(raiz) => poner(join(raiz, "config/preferencias.json"), '{"mio":1}'), true],
+  };
+  for (const [caso, [hacer, conDatos]] of Object.entries(casos)) {
+    const v = primeraVez("registro");
+    hacer(v);
+    assert.equal(hogarConDatos(v), conDatos, caso);
+    assert.equal(inspeccionarOrigen({ origen: zip, raiz: v }).enUso.vacio, !conDatos, `${caso}: the importer agrees`);
+  }
+  const aMedias = primeraVez("migracion-a-medias");
+  poner(join(aMedias, DIARIO_DE_MIGRACION), "{}");
+  assert.throws(() => inspeccionarOrigen({ origen: zip, raiz: aMedias }), { codigo: "hogar-migracion-pendiente" });
+  assert.equal(hogarConDatos(aMedias), false);
+  assert.equal(hogarConDatos(null), false);
 });
