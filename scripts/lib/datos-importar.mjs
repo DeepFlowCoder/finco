@@ -17,7 +17,7 @@ import { copiarYCotejar, inventario, tomarHogar } from "./carpeta-de-uso.mjs";
 import { exportarDatos } from "./datos-exportar.mjs";
 import { MAXIMO_ARCHIVO, MAXIMO_TOTAL, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG, abrirZip } from "./datos-zip.mjs";
 import {
-  CARPETAS_DEL_HOGAR, CARPETA_DE_ANTES, FORMATO, LIBRO, MANIFIESTO, REGISTRO_DE_IMPORTACION, abrirCopiaDeLibro, archivosIguales, canonica, carpetaSincronizada, conteosDelLibro, esLibro,
+  CARPETAS_DEL_HOGAR, CARPETA_DE_ANTES, FORMATO, LIBRO, MANIFIESTO, REGISTRO_DE_IMPORTACION, abrirCopiaDeLibro, archivosIguales, canonica, carpetaSincronizada, conteosDelLibro, copiarLibroFijo, esLibro,
   exigirCarpetasReales, excluida, falloDatos, huellaDeArchivo, huellaDelLibro, leerRegular, libroSano, listarHogar, migracionesDelCodigo,
   migracionesDelLibro, versionDeFinco,
 } from "./datos-hogar.mjs";
@@ -253,11 +253,38 @@ function exigirFuera(raiz, origen) {
   }
 }
 
-/** Is any of the household in use? It decides whether to ask the second «sí» and save a .zip first. */
+// The one table the first open fills (`crear-libro` migrates the new ledger): a row in any other is something the person made.
+const TABLA_DE_MIGRACIONES = "_migraciones";
+
+/**
+ * Is the ledger the empty one the first open creates: finco's migration log and not one row anywhere else? It reads a copy
+ * made through descriptors with its write-ahead log or journal (`copiarLibroFijo`), never the live ledger, and a ledger it
+ * cannot copy, open or check counts as NOT empty, so a doubt keeps the second «sí» and the saved .zip.
+ */
+function libroVacio(casa) {
+  const descarte = mkdtempSync(join(tmpdir(), "finco-importar-"));
+  try {
+    const base = realpathSync(casa);
+    const db = abrirCopiaDeLibro(copiarLibroFijo(join(base, LIBRO), base, descarte).ruta);
+    try {
+      const tablas = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all().map((t) => t.name);
+      const sinFilas = tablas.every((t) => t === TABLA_DE_MIGRACIONES || !db.prepare(`SELECT 1 FROM "${t.replaceAll('"', '""')}" LIMIT 1`).get());
+      return tablas.includes(TABLA_DE_MIGRACIONES) && sinFilas && libroSano(db);
+    } finally { db.close(); }
+  } catch { return false; } finally { rmSync(descarte, { recursive: true, force: true }); }
+}
+
+/**
+ * Is any of the household in use? It decides whether to ask the second «sí» and save a .zip first. `vacio` says there is
+ * nothing the person made: no file but the ledger, and that ledger still empty (what a fresh install holds after its first
+ * open, whose «Tu registro» says it is empty).
+ */
 export function hogarEnUso(raiz) {
   const casa = raizHogar(raiz);
   const lista = listarHogar(casa, inventario);
-  return { libro: existsSync(join(casa, LIBRO)), archivos: lista.size, bytes: [...lista.values()].reduce((s, v) => s + v, 0) };
+  const libro = existsSync(join(casa, LIBRO));
+  const vacio = [...lista.keys()].every(esLibro) && (!libro || libroVacio(casa));
+  return { libro, archivos: lista.size, bytes: [...lista.values()].reduce((s, v) => s + v, 0), vacio };
 }
 
 /** A digest of what was judged: every file's path, size and sha256, the ledger's log, and whether data already exists. */
@@ -265,7 +292,7 @@ function sellar(fuente, enUso, resumen) {
   const h = createHash("sha256");
   h.update(`vista\0${resumen.version}\0${resumen.fecha}\0${resumen.archivos}\0${resumen.bytes}\0${resumen.libro?.numero}\0${resumen.libro?.pendientes}\0${resumen.conHuellas}\0`);
   for (const [ruta, f] of [...fuente.archivos].sort(([a], [b]) => (a < b ? -1 : 1))) h.update(`${ruta}\0${f.bytes}\0${fuente.huellas.get(ruta)}\0`);
-  h.update(`wal\0${fuente.wal ? huellaDeArchivo(fuente.wal) : "-"}\0uso\0${enUso.libro}\0${enUso.archivos}\0${enUso.bytes}`);
+  h.update(`wal\0${fuente.wal ? huellaDeArchivo(fuente.wal) : "-"}\0uso\0${enUso.libro}\0${enUso.archivos}\0${enUso.bytes}\0${enUso.vacio}`);
   return h.digest("hex");
 }
 
@@ -425,7 +452,7 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     exigirEspacio(raiz, resumen, enUso);
 
     let antes = null;
-    if (enUso.archivos > 0 || enUso.libro) {
+    if (!enUso.vacio) {
       const carpeta = join(raiz, CARPETA_DE_ANTES);
       mkdirSync(carpeta, { recursive: true, mode: 0o700 });
       const dueno = lstatSync(carpeta);

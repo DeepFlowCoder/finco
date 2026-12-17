@@ -93,8 +93,11 @@ enum Datos {
     /// The importer says `datos-recuperacion-pendiente` when it could not undo a failed swap: reopening finco then is wrong.
     static func recuperacionPendiente(_ r: [String: Any]?) -> Bool { r?["codigo"] as? String == "datos-recuperacion-pendiente" }
 
+    /// Whether to ask the second «sí». Only `datos` can tell an empty ledger (the one the first open creates) from one in
+    /// use, because that takes reading it: with `vacio` it says there is nothing of the person's to replace.
     static func enUso(_ r: [String: Any]?) -> Bool {
         guard let u = (r?["resumen"] as? [String: Any])?["enUso"] as? [String: Any] else { return false }
+        if u["vacio"] as? Bool == true { return false }
         return u["libro"] as? Bool == true || (u["archivos"] as? Int ?? 0) > 0
     }
 

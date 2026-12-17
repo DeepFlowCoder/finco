@@ -4,8 +4,10 @@
 //   (the other two only act on the `arbol` of a state folder this script made: it carries a marker file)
 //   node preparar-datos.mjs poblar <arbol>              made-up household data in the tree (a finco «in use»)
 //   node preparar-datos.mjs vaciar <arbol>              the tree without data
+//   node preparar-datos.mjs primera-vez <arbol>         the tree as a fresh install leaves it: only the empty ledger of its first open
 // Everything it writes is invented; nothing of the person's is read.
 import { basename } from "node:path";
+import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -51,8 +53,15 @@ function vaciar(arbol) {
   for (const n of ["data", "config", "output", "antes-de-importar", "hogar-actual", "hogares"]) rmSync(join(arbol, n), { recursive: true, force: true });
 }
 
+/** The first open of a fresh install runs the tree's own `crear-libro` (through `ops/app.sh abrir`) and leaves nothing else. */
+function primeraVez(arbol) {
+  vaciar(arbol);
+  execFileSync(process.execPath, [join(arbol, "scripts/crear-libro.mjs")], { cwd: arbol, stdio: "ignore", env: { ...process.env, FC_REGISTRO_ESCRITURA: join(arbol, "data/invocaciones-escritura.log") } });
+}
+
 if (orden === "poblar") await poblar(exigirPropio(destino));
 else if (orden === "vaciar") vaciar(exigirPropio(destino));
+else if (orden === "primera-vez") primeraVez(exigirPropio(destino));
 else if (orden === "arbol") {
   const estado = mkdtempSync(join(tmpdir(), "finco-arnes-estado-"));
   writeFileSync(join(estado, MARCA), "");
@@ -88,4 +97,4 @@ else if (orden === "arbol") {
   mkdirSync(join(estado, "casa/Library/Mobile Documents/com~apple~CloudDocs"), { recursive: true });
   cpSync(fileURLToPath(import.meta.url), join(estado, "preparar-datos.mjs"));
   console.log(estado);
-} else { console.error("uso: preparar-datos.mjs arbol | poblar <arbol> | vaciar <arbol>"); process.exit(2); }
+} else { console.error("uso: preparar-datos.mjs arbol | poblar <arbol> | vaciar <arbol> | primera-vez <arbol>"); process.exit(2); }

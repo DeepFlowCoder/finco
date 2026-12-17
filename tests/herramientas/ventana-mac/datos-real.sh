@@ -3,6 +3,8 @@
 # data, built by `preparar-datos.mjs`), so the window is exercised against the program's true answers.
 # It logs the subcommand and whether the fake server was still listening in $FC_ESTADO_VERSION/datos.log. Flags there:
 #   en-uso      the synthetic tree holds data (otherwise it is emptied before each run, except `aviso-destino`)
+#   primera-vez the tree holds only the empty ledger a fresh install's first open makes; it is made before the look
+#               (`inspeccionar`) and the import finds it as the look left it
 #   aviso-falla `aviso-destino` fails (the one stand-in: the real program has no cheap way to fail there)
 # Two stand-ins, both only about the surroundings: HOME is the synthetic one (so a folder under it can «sync»), and
 # `lsof` answers «nobody listens on 8096» (the harness's fake server listens elsewhere; a real finco on this Mac must
@@ -14,7 +16,9 @@ vivo=1; lsof -nP -tiTCP:"${PUERTO_FALSO:?}" -sTCP:LISTEN >/dev/null 2>&1 && vivo
 echo "sub=$1 servidor-escuchando=$([ $vivo = 0 ] && echo si || echo no)" >>"$E/datos.log"
 if [ "$1" = aviso-destino ] && [ -f "$E/aviso-falla" ]; then echo '{"ok":false,"codigo":"datos-fallo","texto":"No se pudo completar."}'; exit 1; fi
 if [ "$1" != aviso-destino ]; then
-  if [ -f "$E/en-uso" ]; then node "$E/preparar-datos.mjs" poblar "$A" >/dev/null; else node "$E/preparar-datos.mjs" vaciar "$A" >/dev/null; fi
+  if [ -f "$E/en-uso" ]; then node "$E/preparar-datos.mjs" poblar "$A" >/dev/null
+  elif [ -f "$E/primera-vez" ]; then [ "$1" = inspeccionar ] && node "$E/preparar-datos.mjs" primera-vez "$A" >/dev/null
+  else node "$E/preparar-datos.mjs" vaciar "$A" >/dev/null; fi
 fi
 mkdir -p "$E/shim"
 cat >"$E/shim/lsof" <<'SHIM'

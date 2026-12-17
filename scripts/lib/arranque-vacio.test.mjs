@@ -5,7 +5,8 @@
 //   · `crear-libro` crea el libro vacío y migrado, anota su invocación y NO pisa uno existente;
 //   · `libroSinMovimientos` distingue el libro recién creado de uno con movimientos;
 //   · «Tu registro» da la bienvenida mientras no hay ninguna cosa, y la quita con la primera;
-//   · `ops/app.sh abrir` en una copia sin libro lo crea y entra por «Tu registro».
+//   · `ops/app.sh abrir` en una copia sin libro lo crea y entra por «Tu registro»;
+//   · the first import into that empty ledger takes one «sí»: `datos` says nothing of the person's is there to save.
 //
 // Todo es de descarte: el libro vive en un temporal y nada abre `data/`.
 
@@ -13,7 +14,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -23,6 +24,9 @@ import { fileURLToPath } from "node:url";
 import { abrirLedgerLectura, tablaExiste } from "./ledger.mjs";
 import { libroSinMovimientos, destinoDeEntrada } from "./app-local/insumos.mjs";
 import { paginaRegistro, sinNingunaCosa } from "./app-local/pantallas/registro.mjs";
+import { LIBRO } from "./datos-hogar.mjs";
+import { exportarDatos } from "./datos-exportar.mjs";
+import { rutaHogar } from "./hogar-unidad.mjs";
 import { sembrarLedger } from "../../tests/fixtures/categorizacion/ledgers-sinteticos.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -226,4 +230,29 @@ test("ops/app.sh abrir sobre un libro con movimientos: no lo toca y /entrar sigu
   assert.equal(r.codigo, 303);
   assert.equal(r.destino, "/tablero");
   assert.equal(r.huella(), huella, "abrir la app cambió el libro que ya tenía movimientos");
+});
+
+test("the first import into the ledger crear-libro made takes one «sí»: datos calls it empty and saves no .zip of it", async () => {
+  const d = mkdtempSync(join(tmpdir(), "primera-importacion-"));
+  try {
+    const arbol = join(d, "arbol");
+    for (const c of ["scripts", "db"]) cpSync(join(RAIZ, c), join(arbol, c), { recursive: true });
+    // `lsof` says nobody listens on finco's port, so a finco running on this Mac cannot make the import refuse.
+    mkdirSync(join(d, "shim"));
+    writeFileSync(join(d, "shim", "lsof"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    const env = { ...process.env, PATH: `${join(d, "shim")}:${process.env.PATH}`, FC_CANDADOS_RAIZ: join(d, "candados"), FC_REGISTRO_ESCRITURA: join(arbol, "data", "invocaciones-escritura.log") };
+    const corre = (...a) => spawnSync(process.execPath, a, { cwd: arbol, env, encoding: "utf8" });
+    const dicho = (r) => JSON.parse(r.stdout.trim().split("\n").at(-1));
+    assert.equal(corre("scripts/crear-libro.mjs").status, 0);
+    const origen = join(d, "origen");
+    await sembrarLedger("grupos", join(origen, LIBRO), { raiz: RAIZ });
+    const zip = join(d, "origen.zip");
+    await exportarDatos({ raiz: origen, destino: zip });
+    const visto = dicho(corre("scripts/datos.mjs", "inspeccionar", zip));
+    assert.deepEqual(visto.resumen.enUso, { libro: true, archivos: 1, bytes: visto.resumen.enUso.bytes, vacio: true });
+    const hecho = dicho(corre("scripts/datos.mjs", "importar", zip, visto.resumen.sello));
+    assert.deepEqual([hecho.ok, hecho.antes], [true, null]);
+    assert.equal(existsSync(join(arbol, "antes-de-importar")), false, "no .zip of an empty ledger");
+    assert.equal(libroSinMovimientos(rutaHogar(LIBRO, arbol)), false, "the imported household is the one in use");
+  } finally { rmSync(d, { recursive: true, force: true }); }
 });

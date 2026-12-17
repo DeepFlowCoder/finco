@@ -316,7 +316,8 @@ Task { @MainActor in
     case "datos":
         // «Exportar mis datos» and «Importar» in «Tu registro», against the REAL `datos` program on a synthetic tree
         // (see datos-real.sh): only the window's own links start them, the zip is saved only after the question about a
-        // syncing folder (and never when that cannot be checked), and importing asks twice when data exists.
+        // syncing folder (and never when that cannot be checked), and importing asks twice when data exists, once over the
+        // empty ledger of a fresh install.
         let estado = URL(fileURLWithPath: entorno["FC_ESTADO_VERSION"]!)
         func bandera(_ n: String, _ puesta: Bool) {
             let f = estado.appendingPathComponent(n)
@@ -396,6 +397,16 @@ Task { @MainActor in
         registro["avisoImporto"] = avisos().last ?? ""
         // «Back in Tu registro» is not enough: the program must have said it imported, after inspecting and then importing.
         registro["importoDeVerdad"] = avisos().count == antesAI + 1 && (avisos().last ?? "").hasPrefix("Importé tus datos") && registro["corridasImportar"] as? [String] == ["sub=inspeccionar servidor-escuchando=si", "sub=importar servidor-escuchando=no"]
+        // A fresh install holds only the empty ledger its first open made: that is not data in use, so one «sí» imports and
+        // no .zip of it is saved. A second question would be answered «no» and import nothing.
+        bandera("primera-vez", true)
+        let antesPV = corridas().count, antesPVQ = preguntas().count, antesPVA = avisos().count
+        respuestas = [true]; await clic("imp")
+        let volvioPV = await enRegistro()
+        registro["preguntasPrimeraVez"] = Array(preguntas().dropFirst(antesPVQ))
+        registro["primeraVezUnSi"] = volvioPV && preguntas().count == antesPVQ + 1 && Array(corridas().dropFirst(antesPV)) == ["sub=inspeccionar servidor-escuchando=si", "sub=importar servidor-escuchando=no"] && avisos().count == antesPVA + 1 && (avisos().last ?? "").hasPrefix("Importé tus datos")
+        registro["primeraVezSinRespaldo"] = !FileManager.default.fileExists(atPath: estado.appendingPathComponent("arbol/antes-de-importar").path)
+        bandera("primera-vez", false)
         // With data already in use: the second «no» imports nothing.
         bandera("en-uso", true)
         let antesD = corridas().count, antesQ = preguntas().count, antesAD = avisos().count
