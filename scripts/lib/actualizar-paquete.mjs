@@ -1,10 +1,9 @@
-// Versiones descargables (FIC-149, pieza versiones): instalar la versión siguiente de finco.app, o volver
-// a la anterior, DESDE la app instalada con el dmg. El motor de git (`instalar-version.mjs`) cambia de
-// código con un checkout; el paquete no tiene git, así que aquí lo que cambia es el finco.app entero.
+// The package engine: installs the next finco.app, or goes back to the saved one, FROM the installed app
+// with the .dmg (FIC-149, versions piece). It is the only version engine: the package has no git, so what
+// changes is the whole finco.app.
 //
-// LO QUE SE COMPARTE con el motor de git: el registro `data/version-instalada.json`, el punto de
-// restauración del libro y los candados. Así «Novedades», `leerOferta` y la guardia de esquema leen lo
-// mismo en los dos mundos.
+// What it shares with the household: the record `data/version-instalada.json`, the restore point of the ledger and
+// the write locks. Novedades, the offer reader and the schema guard read the same record.
 //
 // RED: sólo `consultarOferta` y `instalarPaquete` la abren, y sólo cuando la persona presiona «Buscar
 // versión nueva» o «Instalar». La fuente es el repo público fijo; no hay bandera ni archivo que la mueva.

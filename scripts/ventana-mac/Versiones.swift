@@ -1,8 +1,8 @@
 import Foundation
 
 /// Lo puro de instalar y volver de versión desde la ventana. El arnés lo compila solo, sin ventana.
-/// La ventana nunca decide qué es una versión instalable: lo dice `ofertas` (scripts/version-ofertas.mjs)
-/// y lo hace `ops/version.sh`; aquí sólo se leen sus respuestas y se dicen en palabras.
+/// La ventana nunca decide qué es una versión instalable: lo dice `actualizar-paquete.mjs ofertas`
+/// y lo hace el programa `cambiar`; aquí sólo se leen sus respuestas y se dicen en palabras.
 enum Versiones {
     /// Las acciones que una página de finco puede pedirle a la ventana con un enlace `finco-ventana:`.
     enum Accion: String { case instalar, buscar, volver, exportar, importar }
@@ -68,14 +68,14 @@ enum Versiones {
 
     static func esVersion(_ s: String) -> Bool { s.range(of: #"^v\d+\.\d+(\.\d+)?$"#, options: .regularExpression) != nil }
 
-    /// ¿Esta línea de `ops/version.sh` es una de sus confirmaciones? Las dos terminan igual.
+    /// ¿Esta línea de `cambiar` es una de sus confirmaciones? Las dos terminan igual.
     static func esPregunta(_ linea: String) -> Bool { linea.hasSuffix("Escribe sí:") }
 
     static func textoDePregunta(_ linea: String) -> String {
         String(linea.dropLast("Escribe sí:".count)).trimmingCharacters(in: .whitespaces)
     }
 
-    /// El código de categoría que `ops/version.sh` imprime al fallar (`version: [codigo] …`). Nunca su salida cruda.
+    /// El código de categoría que `cambiar` imprime al fallar (`version: [codigo] …`). Nunca su salida cruda.
     static func codigoDeFallo(_ linea: String) -> String? {
         guard let r = linea.range(of: #"^version: \[([a-z-]+)\]"#, options: .regularExpression) else { return nil }
         return String(linea[r]).replacingOccurrences(of: "version: [", with: "").replacingOccurrences(of: "]", with: "")
@@ -103,7 +103,7 @@ enum Versiones {
         case "version-sin-permiso": return "finco no puede reemplazarse donde está. Arrastra finco a Aplicaciones y ábrelo desde ahí."
         case "version-copia-fallo": return "No pude copiar el paquete (¿falta espacio en el disco?)."
         case "escritura-en-curso": return "Algo estaba escribiendo tus datos."
-        case "version-recuperacion-pendiente": return "Quedó a medias. En la terminal: sh ops/version.sh estado, y después sh ops/version.sh volver."
+        case "version-recuperacion-pendiente": return "Quedó a medias. Usa «Volver» para terminar la vuelta a la versión anterior."
         default: return "Falló una comprobación."
         }
     }

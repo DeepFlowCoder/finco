@@ -11,7 +11,7 @@ import { autorDeEscritura } from "./escritura-real.mjs";
 import { ARCHIVOS_RESTAURABLES } from "./restauracion-disco.mjs";
 import { ARCHIVO_PUNTERO, dirDeGeneracion, leerPuntero, raizHogar } from "./hogar-unidad.mjs";
 
-export const falloCarpeta = (codigo, texto) => Object.assign(new Error(texto), { codigo });
+const falloCarpeta = (codigo, texto) => Object.assign(new Error(texto), { codigo });
 
 /**
  * Cantidad y tamaño por archivo (o lo que mida `medir` sobre su `lstat`), sin abrir el contenido. Un enlace
@@ -41,9 +41,9 @@ export function inventario(base, medir = (st) => st.size, excluir = () => false)
  * `Stats.mtime`, a Date rounded to the millisecond, so a file written in a second's last half millisecond is copied
  * into the next second.
  */
-export const medirMetadatos = (st) => `${st.size}:${st.mode & 0o7777}:${Math.floor(Math.round(st.mtimeMs) / 1000)}`;
+const medirMetadatos = (st) => `${st.size}:${st.mode & 0o7777}:${Math.floor(Math.round(st.mtimeMs) / 1000)}`;
 
-export function compararInventarios(a, b) {
+function compararInventarios(a, b) {
   const dif = [];
   for (const [k, v] of a) if (!b.has(k)) dif.push(`falta ${k}`); else if (b.get(k) !== v) dif.push(`tamaño distinto ${k}`);
   for (const k of b.keys()) if (!a.has(k)) dif.push(`sobra ${k}`);

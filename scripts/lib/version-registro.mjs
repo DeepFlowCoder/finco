@@ -12,9 +12,9 @@ import { archivoSeguro, escribirVerificado, falloVersion } from "./version-resta
 import { horaLocal } from "./fecha-local.mjs";
 import { shaDeTexto } from "./acciones/json-privado.mjs";
 
-export const ESTADO = "version-instalada.json";
+const ESTADO = "version-instalada.json";
 const SERVICIOS = Object.freeze(["tablero", "avisos", "hogar"]);
-export const RE_SHA = /^[a-f0-9]{40}$/;
+const RE_SHA = /^[a-f0-9]{40}$/;
 
 /** Lee el registro; `null` si no hay. Un registro que no cumple la forma es `version-estado-invalido`. */
 export function leerEstadoVersion(raizDatos) {

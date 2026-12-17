@@ -44,7 +44,7 @@ function bloque(v) {
 }
 
 // Los enlaces `finco-ventana:` no son rutas de esta app: sólo la ventana de finco los atiende (pide su
-// confirmación y corre `ops/version.sh`). Un navegador no sabe abrirlos (Safari y Firefox muestran un error), y esta página nunca instala.
+// confirmación y corre el programa `cambiar`). Un navegador no sabe abrirlos (Safari y Firefox muestran un error), y esta página nunca instala.
 const ENLACE = (accion) => `finco-ventana:${accion}`;
 
 // Lo que la ventana no puede hacer sola se dice en palabras y manda al bloque plegado de «Tu registro», donde viven los comandos.

@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Raíz de candados PROPIA de este archivo (como instalar-version.test.mjs): la real queda intocable.
+// This file has its own lock root, so the real one stays untouched.
 process.env.FC_CANDADOS_RAIZ = mkdtempSync(join(tmpdir(), "paquete-candados-"));
 after(() => rmSync(process.env.FC_CANDADOS_RAIZ, { recursive: true, force: true }));
 // `exigirAppCerrada` pregunta por el puerto de la app con `lsof`: aquí nada escucha.

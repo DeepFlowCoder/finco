@@ -948,85 +948,6 @@ segundo alias en el `src` de la segunda regla y en `tests`.
 **Opcional:** renombrar la Mac a algo neutro en la consola (la URL lleva su nombre), y dejar puesta
 la caducidad de llave del teléfono (180 días): es una segunda caducidad, de la red.
 
-## `ops/instalar-icono.sh` — el icono del Escritorio (lo corres TÚ, una vez)
-
-Pone en tu Escritorio **«finco»** (verde, tres barras): la app local, la misma que `sh ops/app.sh
-abrir`. **«Los Huecos» ya no tiene icono propio** (recibo 0319): es un paso de Tu registro en «finco». Si
-te quedó el viejo en el Escritorio, sigue funcionando (abre «finco» en Tu registro) y lo
-puedes quitar.
-
-**Si tu Escritorio todavía dice «Finanzas»** (el nombre de antes, hasta el 2026-12-01), reinstala
-el icono desde la **carpeta de uso**, ya en una versión que traiga este instalador (orden y pasos:
-`releases/README.md`, «Carpeta de uso»); quita el `Finanzas.app` viejo y deja `finco.app`:
-
-```sh
-cd ~/Projects/finco && sh ops/instalar-icono.sh
-```
-
-Desde una carpeta que no esté en una versión instalada el instalador se niega y dice cómo llegar.
-
-Si lo tenías en el Dock, quita el viejo de ahí y vuelve a fijar el nuevo. Sólo cambió el nombre que
-ves: los comandos siguen igual y los datos siguen en la carpeta en la que vivan (tras mudar a la carpeta de uso, ahí).
-
-Es lo único de este repo que escribe fuera del proyecto, así que **no se instala solo**: lo corres
-tú, a propósito.
-
-```sh
-cd ~/Projects/finanzas-control
-sh ops/instalar-icono.sh                  # pone «finco»
-sh ops/instalar-icono.sh quitar           # lo saca (y el viejo, si está)
-sh ops/instalar-icono.sh quitar huecos    # sólo el viejo «Los Huecos»
-```
-
-**Para dejarlo en el Dock**: con la app abierta, clic derecho en su icono del Dock → Opciones →
-Mantener en el Dock. O arrastrá `finco.app` del Escritorio al Dock.
-
-**Qué es**: por icono, una carpeta `.app` con un guion adentro, un `Info.plist` y un icono. Sin
-Automator, sin instalar nada, sin pedirte permisos. Se tira a la papelera y no queda rastro.
-
-**La ventana propia (recibo 0446).** Con `swiftc` (viene con `xcode-select --install`), el
-instalador compila `scripts/ventana-mac/` y «finco» se abre en SU ventana, con icono en el Dock y
-menú: **Novedades**, **Apagar finco (⌘Q)**, copiar y pegar, Recargar (⌘R), Atrás y Adelante, y
-**Ir** con los cuatro destinos de la barra en **⌘1 a ⌘4** y **Buscar versión nueva** (⇧⌘U). Cerrar la ventana la deja en el Dock
-con la app encendida; **⌘Q apaga el servidor** (`sh ops/app.sh cerrar`). La ventana recuerda tamaño
-y posición. Si el reloj de 60 minutos o de 4 horas apagó el servidor, la
-ventana NO lo vuelve a encender sola (los relojes conservan su sentido): lo enciende cuando vuelves,
-al activar finco, con ⌘R, ⌘1 a ⌘4 o un clic que falla, y regresa a la misma página (o a la que
-pediste). El botón de la página («apagar la app») hace lo mismo que ⌘Q: apaga el servidor y cierra
-la ventana. Los enlaces externos abren en tu navegador; subir un PDF, descargar y
-guardar usan los paneles de la Mac. El enlace de entrada, de un solo uso, lo lee la ventana de la
-salida de `ops/app.sh abrir` y no queda en argumentos ni en el log. El paquete declara la
-**versión instalada** (la de `sh ops/version.sh estado`; sin registro dice `0.0.0`). Tras instalar o volver de
-versión desde la ventana, ésta rehace el paquete con la versión que quedó y se vuelve a abrir sola; si no
-puede compilar la ventana nueva, no toca el paquete y lo dice. **Sin `swiftc`
-(o si no compila) el instalador lo dice y deja el lanzador de siempre**, que abre el navegador.
-The window also ships `datos` (`scripts/datos.mjs`): «Exportar mis datos» and «Importar» of «Tu registro», from the window only.
-Falsador de la ventana: `sh tests/herramientas/falsar-ventana-mac.sh` (sólo en una Mac).
-
-**Doble clic dos veces NO levanta dos servidores.** Si ya está encendida, el icono sólo te abre
-la ventana (o el navegador, sin `swiftc`) — es la misma regla de `sh ops/app.sh abrir`, no una copia.
-
-**Para apagarla**: ⌘Q (con la ventana propia) o el botón de la propia página («apagar la app»,
-arriba en la portada y el tablero de «finco»). Con el lanzador de navegador, sólo el botón.
-`sh ops/app.sh cerrar` sigue siendo el camino desde la terminal.
-
-**Si no arranca, te lo dice** con una ventana de alerta que incluye el motivo y dónde está el
-log. Nunca te deja mirando una ventana vacía sin saber qué pasó.
-
-**Montos**: «finco» los muestra en su pantalla (como `ops/app.sh`, decisión D2).
-
-**Si movés el repo de carpeta, reinstalá los iconos**: la ruta va horneada adentro, y si no la
-encuentra te lo dice en vez de adivinar. **Lo mismo con node** (recibo 0304): el Finder no ve
-el PATH de tu terminal, así que el instalador hornea la carpeta donde está node al instalar; si
-node se mueve (p. ej. otra instalación), el icono te lo dice y basta con reinstalarlo. También hornea
-la de `tailscale` (y `/usr/local/bin`, donde lo deja Tailscale en macOS). Without it «Aparatos» cannot turn the door
-on for you and says it does not find Tailscale's program: reinstall the icon. Con la puerta ya encendida el QR no lo necesita:
-el nombre de la Mac sale del `--tailnet-host` del receptor.
-
-El icono se **genera** desde `scripts/lib/icono-finanzas.mjs`
-(el dibujo es código, no un archivo de imagen) con `sips` e `iconutil`, las dos herramientas que
-ya trae macOS. Falsador del lanzador de navegador: `sh tests/herramientas/falsar-instalar-icono.sh`.
-
 ## Canary periódico (SPEC-finanzas§self-audit)
 
 **In the public copy the daily run is GitHub Actions, not launchd.** `.github/workflows/canary.yml` runs
@@ -1206,27 +1127,9 @@ direcciones siguen y las dos marcan «Plan». **Presupuesto**
 (`/presupuesto`) es sólo lectura: el tope del mes, la capacidad por nivel y lo
 gastado contra tu referencia por categoría, con los mismos jueces que tu plan.
 
-## Instalar una versión aprobada y volver
+## Installing and going back
 
-`sh ops/version.sh instalar v1.0` fija el código al tag aprobado; `estado` comprueba
-el registro y `volver` ofrece el SHA anterior. Lo ejecuta el capitán después de la
-fusión, con la app local cerrada. Crea primero un punto local y valida lectores,
-pruebas y auditoría antes de reiniciar los servicios de ese checkout.
-Si volver necesita restaurar datos por una migración, explica la pérdida y pide
-dos confirmaciones. En la Mac, la ventana de finco ofrece lo mismo con un clic («Novedades»: «vX está
-lista», «Instalar» y «Volver a la versión anterior»), con el mismo motor y sin red; las confirmaciones
-de volver llegan como diálogos. Procedimiento y recuperación: [`releases/README.md`](../releases/README.md).
-
-## `ops/carpeta-de-uso.sh` — la carpeta fija en la versión (lo corres TÚ)
-
-`crear <carpeta>` clona la de trabajo, por ruta local y sin red, y la deja fija en la versión
-registrada; `mudar <carpeta>` copia ahí los datos del hogar y compara cantidad y tamaño sin abrir
-su contenido; `comprobar` dice si esta carpeta está en su versión instalada. `ops/instalar-icono.sh`
-exige esa carpeta. Pasos completos: [`releases/README.md`](../releases/README.md), «Carpeta de uso».
-
-`a-la-app <carpeta-de-uso> [--paquete <finco.app>]`, desde la carpeta de desarrollo, pasa el hogar de esa
-carpeta a la app instalada (`~/finco`, `FINCO_CARPETA`) con las mismas reglas, y concilia `data/version-instalada.json` con el paquete. Pasos:
-«De la carpeta de uso a la app».
+The package engine is the only update path: install and go-back run from the app («Novedades»), and a copy run from source changes version by hand with git (see the README). There is no `ops/version.sh` or `ops/carpeta-de-uso.sh` (retired in FIC-80).
 
 ## `ops/candados.sh` — revisar y limpiar candados de escritura huérfanos
 

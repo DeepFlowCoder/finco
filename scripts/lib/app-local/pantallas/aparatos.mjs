@@ -32,18 +32,17 @@ const CSS_APARATOS = `
 `.trim();
 
 const COMANDO_DE_PERSONA = "sh ops/hogar.sh persona <titular|pareja>";
-const COMANDO_DEL_ICONO = "sh ops/instalar-icono.sh";
 const HORA = (iso) => { const h = horaLocal(iso); return h === "?" ? "?" : `${fechaCorta(h)}, ${h.slice(11)}`; };
 // Why there is no QR (`nombreDeLaTailnet`). With the door on, Tailscale is on this Mac. The app installed from the .dmg
 // looks for it where Tailscale installs it (instalador/tailscale.sh), so there a missing program means Tailscale was
-// removed. Only the development icon depends on the PATH it baked when installed: the maintainer's step names that icon.
+// removed.
 const SIN_QR = Object.freeze({
   "sin-programa": "finco no encuentra el programa de Tailscale, así que no hay código QR. Revisa que Tailscale siga instalado en esta Mac.",
   "sin-nombre": "No encontré el nombre de esta Mac en Tailscale, así que no hay código QR. Revisa que Tailscale esté abierto y conectado.",
 });
 const ESTADOS = Object.freeze({ viva: ["Activo", "ap-vivo"], caducada: ["Vencido", "ap-fuera"], revocada: ["Revocado", "ap-fuera"] });
 
-// Un comando sólo se nombra plegado y marcado (lenguaje-claro.mjs): los pasos de mantenimiento que la pantalla no hace por la persona (agregar personas, reinstalar el icono) y el comando a mano para encender la puerta.
+// Un comando sólo se nombra plegado y marcado (lenguaje-claro.mjs): los pasos de mantenimiento que la pantalla no hace por la persona (agregar personas) y el comando a mano para encender la puerta.
 const plegado = (paso, comando) => `<details class="ap-nota" ${MARCA_MANTENIMIENTO}><summary>Para quien mantiene la app</summary><p>${paso}: <code>${esc(comando)}</code></p></details>`;
 
 // Se enciende desde esta pantalla, tras una confirmación: es lo mismo que `sh ops/hogar.sh instalar`, con sus guardias.
@@ -91,8 +90,7 @@ function emparejar(a) {
 <p class="ap-nota">Vale una sola vez y hasta las ${esc(horaLocal(e.vence).slice(11))}. ${e.svg
     ? (e.tipo === "atajo" ? "En el iPhone, abre el atajo «Gasto emparejar» y escanea este código QR una sola vez." : "Apunta la cámara del teléfono al código QR: abre la entrada con el código ya puesto y sólo falta tocar «Entrar».")
     : (SIN_QR[e.sinQr] ?? "No pude dibujar el código QR.")}${e.entrada && e.tipo !== "atajo" ? ` También puedes abrir <code>${esc(e.entrada)}</code> en el teléfono y teclear el código.` : ""}</p>
-${e.tipo === "atajo" && e.url ? enlaceDelAtajo(e.url) : ""}
-${!e.svg && e.sinQr === "sin-programa" ? plegado("Si abres finco con el icono de una carpeta de desarrollo, en la terminal de la Mac y desde esa carpeta vuelve a instalar el icono", COMANDO_DEL_ICONO) : ""}</div></div>`;
+${e.tipo === "atajo" && e.url ? enlaceDelAtajo(e.url) : ""}</div></div>`;
   const hayAtajo = atajos ? `<div class="ap-pers">${atajos}</div>` : `<p class="ap-nota">Nadie con permiso de escritura puede emparejar el atajo «Gasto».</p>`;
   return `${a.personas.length ? `<div class="ap-pers">${botones}</div>` : `<p class="ap-nota">No hay personas en la lista del hogar: se agregan desde la Mac.</p>${plegado("En la terminal de la Mac", COMANDO_DE_PERSONA)}`}${a.personas.length ? hayAtajo : ""}${abierto}`;
 }

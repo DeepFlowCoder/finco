@@ -1,5 +1,5 @@
 // P3 · «Novedades»: el acto de sólo lectura (`ver`), el armado impuro UNA vez. Lee sólo el registro de V3 (`data/version-instalada.json`,
-// el mismo validador de `ops/version.sh`) y las notas trackeadas de `releases/` de ESTE código. Sin
+// el mismo validador de `version-registro.mjs`) y las notas trackeadas de `releases/` de ESTE código. Sin
 // git, sin libro, sin red. Componer lo hace `novedades.mjs` (PURO).
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

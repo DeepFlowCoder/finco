@@ -6,7 +6,7 @@
 // clic que falla) y regresa a la página donde estaba o a la que pidió: sin sondeo, los relojes de la
 // app conservan su sentido.
 // Instalar una versión aprobada y volver a la anterior se piden desde «Novedades» con enlaces `finco-ventana:`
-// que sólo esta ventana atiende: pregunta, apaga el servidor y corre `cambiar` (el `ops/version.sh` de la
+// que sólo esta ventana atiende: pregunta, apaga el servidor y corre `cambiar` (el programa `cambiar` de la
 // terminal, con sus mismas confirmaciones como diálogos). Ninguna ruta del servidor instala ni vuelve.
 // Si el cambio salió bien, `reinstalar` rehace finco.app con la versión que quedó instalada y la ventana se
 // relanza desde él; si no se pudo rehacer, sigue esta ventana y lo dice.
@@ -48,7 +48,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     /// El botón «apagar la app» de la página pidió apagar: entre la respuesta y la salida, volver a
     /// finco o un clic que falla no deben encender el servidor otra vez.
     var apagadoAPropósito = false
-    /// `ofertas` lee la fuente local de versiones; `cambiar` es `ops/version.sh`. Sin ellos (el arnés de
+    /// `ofertas` lee la fuente local de versiones; `cambiar` es el programa de versiones del paquete. Sin ellos (el arnés de
     /// las demás pruebas) la ventana no ofrece nada.
     let ofertas: URL?
     let cambiar: URL?
@@ -68,7 +68,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     /// de la página no elige la versión.
     var oferta: Versiones.Oferta?
     var buscando = false
-    /// Mientras `ops/version.sh` trabaja finco está apagado a propósito: ni volver a la ventana, ni un clic,
+    /// Mientras `cambiar` trabaja finco está apagado a propósito: ni volver a la ventana, ni un clic,
     /// ni ⌘R lo encienden, y ⌘Q espera.
     var cambiandoVersion = false
     /// La salida de la app; se cambia en las pruebas para no cerrar el arnés.
@@ -438,7 +438,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     }
 
     func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
-        // Cortar `ops/version.sh` a la mitad es lo único que la herramienta no puede deshacer sola.
+        // Cortar `cambiar` a la mitad es lo único que la herramienta no puede deshacer sola.
         if cambiandoVersion {
             avisar("finco está cambiando de versión. Espera a que termine: cerrarlo ahora podría dejarlo a medias.")
             return .terminateCancel
@@ -556,7 +556,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         guard !cambiandoVersion else { return }
         if buscando { avisar("Estoy leyendo la fuente de versiones. Inténtalo en un momento."); return }
         guard oferta?.puedeVolver == true else { avisar("No hay una versión anterior guardada."); return }
-        // Las confirmaciones las hace `ops/version.sh`, las mismas de la terminal: llegan como diálogos.
+        // Las confirmaciones las hace `cambiar`, las mismas de la terminal: llegan como diálogos.
         cambiarVersion(["volver"], version: nil, volver: true)
     }
 
@@ -570,7 +570,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
                                                    detalle: "finco está apagado mientras tanto. Puede tardar unos minutos; no lo cierres."), baseURL: nil)
         DispatchQueue.global().async { [weak self] in
             guard let s = self else { return }
-            // `ops/version.sh` se niega si la app local sigue abierta: se apaga con el mismo `cerrar` de ⌘Q.
+            // `cambiar` se niega si la app local sigue abierta: se apaga con el mismo `cerrar` de ⌘Q.
             guard s.apagarServidor() else {
                 DispatchQueue.main.async { s.terminarCambio("No pude apagar finco, así que no cambié nada.", destino) }
                 return

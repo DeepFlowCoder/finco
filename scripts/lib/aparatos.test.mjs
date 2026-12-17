@@ -247,7 +247,7 @@ test("without a QR the screen says why: without Tailscale's program, check it is
     assert.doesNotMatch(html, /aria-label="Código QR/, ruta);
     assert.match(textoVisible(html), /finco no encuentra el programa de Tailscale, así que no hay código QR\. Revisa que Tailscale siga instalado en esta Mac\./, ruta);
     assert.doesNotMatch(textoVisible(html), /icono|instalar-icono/, `${ruta}: FIC-228, the .dmg app has no icon to reinstall`);
-    assert.match(textoVisible(html, { conMantenimiento: true }), /Si abres finco con el icono de una carpeta de desarrollo, .*: sh ops\/instalar-icono\.sh/, ruta);
+    assert.doesNotMatch(textoVisible(html, { conMantenimiento: true }), /instalar-icono/, `${ruta}: the icon command is retired with the folder of use`);
     assert.deepEqual(juzgarPagina(html), [], ruta);
   }
   const sinNombre = hogar(t, { tailnet: { nombre: null, motivo: "sin-nombre" } });

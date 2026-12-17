@@ -2,7 +2,7 @@
 // icono-finanzas — escribe el PNG maestro del icono de la app local «finco».
 //
 // Es el único lado IMPURO del icono: el dibujo vive en `lib/icono-finanzas.mjs`. Lo consume
-// `ops/instalar-icono.sh`, igual que a `scripts/icono-huecos.mjs`.
+// `ops/dev/empaquetar.sh` al armar el dmg.
 //
 // Uso:
 //   node scripts/icono-finanzas.mjs --salida <ruta.png> [--lado 1024]

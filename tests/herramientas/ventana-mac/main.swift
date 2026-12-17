@@ -297,7 +297,7 @@ Task { @MainActor in
         respuestas = [true, false]; await clic("volv")
         registro["cancelo"] = await listo()
         registro["avisoCancelo"] = avisos().last ?? ""
-        // ⌘Q mientras `cambiar` trabaja no corta `ops/version.sh` a la mitad.
+        // ⌘Q mientras `cambiar` trabaja no corta la instalación a la mitad.
         try? FileManager.default.removeItem(at: estado.appendingPathComponent("esquema"))
         FileManager.default.createFile(atPath: estado.appendingPathComponent("lento").path, contents: Data())
         oferta(#"{"estado":"lista","version":"v1.2","actual":"v1.1","puede_volver":true}"#)

@@ -1,7 +1,7 @@
 #!/bin/sh
 # «servidor» de finco.app: lo lanza la ventana. Prepara la carpeta de uso (la primera vez copia el código;
 # `ops/app.sh abrir` crea el libro vacío si falta) y entrega el enlace de entrada por la salida estándar.
-# Misma convención que scripts/ventana-mac/servidor.sh: el enlace no va al log.
+# Same convention as the window's other programs: the link never goes to the log.
 PAQUETE="$(cd "$(dirname "$0")/../../.." && pwd -P)"
 . "$PAQUETE/Contents/Resources/preparar.sh"
 LOG="${FC_LOG:-${TMPDIR:-/tmp}/finco.log}"
