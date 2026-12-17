@@ -2,8 +2,9 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, lstatSync } from "node:fs";
 import { join } from "node:path";
-import { compararVersiones, partesDeVersion, siguienteVersion, leerCabeceraDeVersion, renderNotas } from "./version.mjs";
+import { compararVersiones, partesDeVersion, siguienteVersion, leerCabeceraDeVersion, renderNotas, conCuenta, saltoDeCambios, tipoDeAsunto, MAYORES_APROBADAS } from "./version.mjs";
 import { countHits } from "./finance-recognizers.mjs";
+import { parseReceipt } from "./self-audit.mjs";
 
 function git(raiz, args) {
   try {
@@ -84,7 +85,40 @@ function tagsAlcanzables(raiz, hasta) {
   }).sort((a, b) => compararVersiones(a.version, b.version));
 }
 
-export function proximaVersion(raiz, salto = "minor") {
+/** The commit a public copy was born at: what happened before it is not this copy's to account for. */
+function inicioDeCopia(raiz) {
+  if (!esCopia(raiz)) return null;
+  try { return git(raiz, ["log", "--diff-filter=A", "--format=%H", "--", `receipts/registro/${NOMBRE_INICIO}`]).trim().split("\n").filter(Boolean).at(-1) ?? null; } catch { return null; }
+}
+
+/** Commits of the range, newest first: no merges, since this repository squashes. */
+function commitsDelTramo(raiz, baseCommit, hasta) {
+  const base = baseCommit ?? inicioDeCopia(raiz);
+  return git(raiz, ["log", "--no-merges", "--format=%H%x1f%s", base ? `${base}..${hasta}` : hasta])
+    .split("\n").filter(Boolean).map((l) => { const [sha, asunto] = l.split("\x1f"); return { sha, asunto }; });
+}
+
+/**
+ * The version the commits since the last one ask for (FINC-49): a `feat` raises the minor, only `fix`es raise the
+ * patch, and a range with neither has nothing to publish. The major is never proposed.
+ */
+export function versionPropuesta(raiz) {
+  const head = cabezaDeVersion(raiz);
+  const tags = tagsAlcanzables(raiz, head);
+  const heredadas = versionesHeredadas(raiz, head);
+  const piso = [...tags.map((t) => t.version), ...heredadas].sort(compararVersiones).at(-1);
+  if (!piso) return { version: "v1.0", salto: "minor", desde: "inicio", commits: commitsDelTramo(raiz, null, head) };
+  const base = tags.find((t) => t.version === piso);
+  const commits = commitsDelTramo(raiz, base?.commit ?? null, head);
+  let salto = saltoDeCambios(commits.map((c) => ({ asunto: c.asunto })));
+  // Up to the last version before the rule a range without feats or fixes still names the next minor, as it always did.
+  if (!salto && !conCuenta(siguienteVersion(piso, "minor"))) salto = "minor";
+  if (!salto) throw new Error("sin-feat-ni-fix");
+  return { version: siguienteVersion(piso, salto), salto, desde: piso, commits };
+}
+
+export function proximaVersion(raiz, salto) {
+  if (!salto) return versionPropuesta(raiz).version;
   const head = cabezaDeVersion(raiz);
   const tags = tagsAlcanzables(raiz, head).map((t) => t.version);
   const piso = [...tags, ...versionesHeredadas(raiz, head)].sort(compararVersiones).at(-1);
@@ -101,6 +135,49 @@ function recibosEn(raiz, commit) {
     });
 }
 
+const RE_LINEA = /^releases\/lineas\/([0-9a-f]{12})\.md$/;
+
+/** The declared lines of `commit`: one English and Spanish line per feat or fix that has no receipt of its own. */
+function lineasEn(raiz, commit) {
+  if (!commit) return [];
+  return git(raiz, ["ls-tree", "-r", "--name-only", commit, "--", "releases/lineas/"]).split("\n").filter(Boolean).map((ruta) => {
+    const m = RE_LINEA.exec(ruta);
+    if (!m) throw new Error("linea-archivo-invalido");
+    const p = parseReceipt(git(raiz, ["show", `${commit}:${ruta}`]));
+    const sha = p.frontmatter.commit ?? "";
+    if (p.errores.length || !/^[0-9a-f]{40}$/.test(sha) || !sha.startsWith(m[1]) ||
+        !p.frontmatter.novedad || !p.frontmatter.novedad_es) throw new Error("linea-invalida");
+    return { commit: sha, novedad: p.frontmatter.novedad, novedad_es: p.frontmatter.novedad_es };
+  });
+}
+
+/** The code commits a receipt names (`code_sha`: one or more short or full SHAs). */
+const codigoDelRecibo = (texto) => (parseReceipt(texto).frontmatter.code_sha ?? "").split(/[\s,]+/).filter((c) => /^[0-9a-f]{7,40}$/.test(c));
+
+/**
+ * The feats and fixes of the range that no line of the notes accounts for. One is covered by a receipt of the
+ * range that names it in `code_sha`, by a receipt it adds itself, or by a declared line.
+ */
+function sinNota(raiz, commits, recibos, declaradas) {
+  const archivos = new Set(recibos.map((r) => `receipts/${r.archivo}`));
+  return commits.filter((c) => {
+    if (!tipoDeAsunto(c.asunto)) return false;
+    if (declaradas.some((d) => d.commit === c.sha)) return false;
+    if (recibos.some((r) => codigoDelRecibo(r.texto).some((sha) => c.sha.startsWith(sha)))) return false;
+    return !git(raiz, ["diff-tree", "--no-commit-id", "--name-only", "-r", c.sha]).split("\n").some((f) => archivos.has(f));
+  }).map((c) => c.sha);
+}
+
+/** What the number of a version after the rule must be, given what changed since the previous one. */
+function exigirNumero(version, anterior, commits) {
+  if (!conCuenta(version)) return;
+  if (MAYORES_APROBADAS.has(version)) return;
+  if (anterior && partesDeVersion(version)[0] !== partesDeVersion(anterior)[0]) throw new Error("version-mayor-reservada");
+  const salto = saltoDeCambios(commits.map((c) => ({ asunto: c.asunto })));
+  if (!salto) throw new Error("sin-feat-ni-fix");
+  if (version !== siguienteVersion(anterior, salto)) throw new Error("version-fuera-de-la-regla");
+}
+
 function tramo(raiz, version, hasta, head) {
   partesDeVersion(version);
   const tags = tagsAlcanzables(raiz, hasta).filter((t) => compararVersiones(t.version, version) < 0);
@@ -113,8 +190,22 @@ function tramo(raiz, version, hasta, head) {
   if (previos.some((p) => !actuales.some((a) => a.archivo === p.archivo))) throw new Error("recibo-previo-retirado");
   const recibos = actuales.filter((a) => !previos.some((p) => p.archivo === a.archivo && p.oid === a.oid))
     .map((r) => ({ archivo: r.archivo, texto: git(raiz, ["cat-file", "blob", r.oid]) }));
-  return { desde: base?.version ?? "inicio", recibos };
+  const commits = commitsDelTramo(raiz, base?.commit ?? null, hasta);
+  const enRango = new Set(commits.map((c) => c.sha));
+  const declaradas = lineasEn(raiz, hasta).filter((d) => enRango.has(d.commit));
+  return { desde: base?.version ?? "inicio", recibos, commits, declaradas };
 }
+
+/** The checks that only the versions after the rule pass (see `conCuenta`): the number and the accounting. */
+function exigirCuenta(raiz, version, insumos) {
+  if (!conCuenta(version)) return;
+  exigirNumero(version, insumos.desde === "inicio" ? null : insumos.desde, insumos.commits);
+  const faltan = sinNota(raiz, insumos.commits, insumos.recibos, insumos.declaradas);
+  if (faltan.length) throw new Error(`feat-o-fix-sin-nota:${faltan.map((f) => f.slice(0, 7)).join(",")}`);
+}
+
+/** The notes' inputs without the commit list, which only the checks above read. */
+const paraRender = ({ desde, recibos, declaradas }) => ({ desde, recibos, declaradas });
 
 export function prepararNotas(raiz, { version = proximaVersion(raiz), fecha }) {
   const hasta = cabezaDeVersion(raiz);
@@ -124,21 +215,44 @@ export function prepararNotas(raiz, { version = proximaVersion(raiz), fecha }) {
   const anterior = insumos.desde === "inicio" ? null : insumos.desde;
   const permitidas = ["minor", "parche", "mayor"].map((s) => siguienteVersion(anterior, s));
   if (!permitidas.includes(version)) throw new Error("version-fuera-de-secuencia");
-  return renderNotas({ version, hasta, fecha, ...insumos });
+  exigirCuenta(raiz, version, insumos);
+  return renderNotas({ version, hasta, fecha, ...paraRender(insumos) });
+}
+
+/**
+ * The whole proposal for a version card (FINC-49): the number the commits ask for, why, and the notes that go
+ * with it. It never writes anything. Without a coverage of every feat and fix it says which are missing instead
+ * of notes, so the card is never raised with notes the audit would refuse.
+ */
+export function proponerVersion(raiz, { fecha }) {
+  const p = versionPropuesta(raiz);
+  const cuentan = p.commits.map((c) => ({ ...c, ...tipoDeAsunto(c.asunto) })).filter((c) => c.tipo);
+  const cuenta = { feat: cuentan.filter((c) => c.tipo === "feat").length, fix: cuentan.filter((c) => c.tipo === "fix").length };
+  try { return { ...p, cuenta, notas: prepararNotas(raiz, { version: p.version, fecha }), faltan: [] }; }
+  catch (e) {
+    const m = /^feat-o-fix-sin-nota:(.+)$/.exec(e.message);
+    if (!m) throw e;
+    return { ...p, cuenta, notas: null, faltan: m[1].split(",") };
+  }
 }
 
 function mismosRecibos(raiz, a, b) {
-  return JSON.stringify(recibosEn(raiz, a)) === JSON.stringify(recibosEn(raiz, b));
+  const lineas = (c) => JSON.stringify(lineasEn(raiz, c));
+  return JSON.stringify(recibosEn(raiz, a)) === JSON.stringify(recibosEn(raiz, b)) && lineas(a) === lineas(b);
 }
 
 export function auditarVersiones(raiz, soloVersion) {
   const head = cabezaDeVersion(raiz), tags = tagsDeProducto(raiz);
   const dir = join(raiz, "releases");
   if (existsSync(dir) && (!lstatSync(dir).isDirectory() || lstatSync(dir).isSymbolicLink())) throw new Error("releases-directorio-invalido");
-  const archivos = existsSync(dir) ? readdirSync(dir).filter((f) => f !== "README.md") : [];
+  const archivos = existsSync(dir) ? readdirSync(dir).filter((f) => f !== "README.md" && f !== "lineas") : [];
   const motivos = [], avisos = [];
   let total = 0;
   if (soloVersion) partesDeVersion(soloVersion);
+  try {
+    // Every declared line stands on its own: well formed and about a commit of this history.
+    for (const l of lineasEn(raiz, head)) if (!inHistory(raiz, l.commit, head)) throw new Error("linea-commit-ajeno");
+  } catch (e) { motivos.push(e.code ? "notas-no-consultables" : e.message); }
   if (soloVersion && !archivos.includes(`${soloVersion}.md`)) motivos.push("notas-ausentes");
   for (const archivo of archivos) {
     if (soloVersion && archivo !== `${soloVersion}.md`) continue;
@@ -160,7 +274,8 @@ export function auditarVersiones(raiz, soloVersion) {
       if (!ancestro(raiz, meta.hasta, head)) throw new Error("notas-commit-ajeno");
       const insumos = tramo(raiz, meta.version, meta.hasta, head);
       if (insumos.desde !== meta.desde) throw new Error("notas-base-distinta");
-      if (renderNotas({ ...meta, ...insumos }) !== texto) throw new Error("notas-cobertura-o-contenido");
+      exigirCuenta(raiz, meta.version, insumos);
+      if (renderNotas({ ...meta, ...paraRender(insumos) }) !== texto) throw new Error("notas-cobertura-o-contenido");
       const tag = tags.find((t) => t.version === meta.version);
       if (tag && (tag.tipo !== "tag" || !ancestro(raiz, meta.hasta, tag.commit))) throw new Error("notas-tag-invalido");
       if (tag) {

@@ -51,3 +51,11 @@ test("notas: cada recibo una vez, novedades, arreglos e internos; sólo se expor
   assert.throws(() => renderNotas({ ...meta, fecha: "2026-02-30", recibos }), /fecha/);
   assert.throws(() => renderNotas({ ...meta, recibos: [{ archivo: "0001-uno.md", texto: recibo("Tienes 42 pendientes") }] }), /novedad-invalida/);
 });
+
+test("self-audit juzga el español opcional de una novedad como el inglés, y su clase debe coincidir", () => {
+  const con = (es) => recibo("Una frase.").replace("novedad: Una frase.", `novedad: Una frase.\nnovedad_es: ${es}`);
+  assert.ok(classifyReceipt(parseReceipt(con("Otra frase."))).valido);
+  for (const [es, motivo] of [["arreglo: Otra frase.", "novedad-es-clase-distinta"], ["Tienes 42 pendientes", "novedad-es-con-cifras"], ["", "novedad-es-forma"]]) {
+    assert.ok(classifyReceipt(parseReceipt(con(es))).motivos.includes(motivo), es);
+  }
+});

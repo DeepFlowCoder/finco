@@ -1,6 +1,39 @@
 // Versiones de producto: juez y render puros; Git y disco viven en version-disco.
 import { parseReceipt } from "./self-audit.mjs";
-import { validarNovedad } from "./novedad-recibo.mjs";
+import { validarNovedad, validarNovedadEs } from "./novedad-recibo.mjs";
+
+/**
+ * The last version written before the number rule and the accounting of every feat and fix (FINC-49, part 1).
+ * Notes of a higher version must account for each `feat`/`fix` of their range and carry their Spanish; the older
+ * ones keep their typed Spanish (`notas-es.mjs`) and are never judged by these rules.
+ */
+export const ULTIMA_VERSION_ANTERIOR_A_LA_CUENTA = "v1.8";
+export const conCuenta = (version) => compararVersiones(version, ULTIMA_VERSION_ANTERIOR_A_LA_CUENTA) > 0;
+
+/**
+ * Majors the maintainer has approved. A major bump is not a number the commits decide: `2.0` is reserved for
+ * the couple's access, so a notes file that names one is red until the maintainer adds it here in a pull request.
+ */
+export const MAYORES_APROBADAS = Object.freeze(new Set());
+
+const RE_ASUNTO = /^(feat|fix)(\([^)\n]*\))?(!)?: \S/;
+/** `feat` or `fix` from a commit subject (conventional commits), or null for any other kind. */
+export function tipoDeAsunto(asunto) {
+  const m = RE_ASUNTO.exec(String(asunto));
+  return m ? { tipo: m[1], rompe: m[3] === "!" } : null;
+}
+
+/**
+ * The jump the commits of a range ask for: a `feat` raises the minor, only `fix`es raise the patch, and anything
+ * else (docs, tests, chores) asks for none. A breaking mark does not raise the major: that one is reserved.
+ * @param {{asunto:string}[]} commits
+ * @returns {"minor"|"parche"|null}
+ */
+export function saltoDeCambios(commits) {
+  const tipos = commits.map((c) => tipoDeAsunto(c.asunto)?.tipo);
+  if (tipos.includes("feat")) return "minor";
+  return tipos.includes("fix") ? "parche" : null;
+}
 
 export function partesDeVersion(version) {
   const m = /^v([1-9]\d*)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?$/.exec(version);
@@ -42,10 +75,17 @@ export function leerCabeceraDeVersion(texto) {
   return { version, desde, hasta, fecha };
 }
 
-export function renderNotas({ version, desde, hasta, fecha, recibos }) {
+/**
+ * @param {{archivo:string, texto:string}[]} recibos
+ * @param {{commit:string, novedad:string, novedad_es:string}[]} [declaradas] one line per feat or fix that has no
+ *   receipt of its own, in English and in Spanish (`releases/lineas/`).
+ */
+export function renderNotas({ version, desde, hasta, fecha, recibos, declaradas = [] }) {
   partesDeVersion(version);
   validarFechaDeVersion(fecha);
+  const conEspanol = conCuenta(version);
   const nuevos = [], arreglos = [], internos = [], canon = new Set(), vistos = new Set();
+  const nuevosEs = [], arreglosEs = [];
   for (const r of [...recibos].sort((a, b) => a.archivo.localeCompare(b.archivo))) {
     if (!/^\d{4}-[a-zA-Z0-9-]+\.md$/.test(r.archivo) || vistos.has(r.archivo.slice(0, 4))) throw new Error("recibo-identidad-invalida");
     vistos.add(r.archivo.slice(0, 4));
@@ -54,8 +94,21 @@ export function renderNotas({ version, desde, hasta, fecha, recibos }) {
     if (p.errores.length || n.motivos.length) throw new Error(`recibo-${r.archivo.slice(0, 4)}-novedad-invalida`);
     const enlace = `[${r.archivo.slice(0, 4)}](../receipts/${r.archivo})`;
     if (n.clase === "interno") internos.push(enlace);
-    else (n.clase === "arreglo" ? arreglos : nuevos).push(`- ${n.texto} (${enlace})`);
+    else {
+      (n.clase === "arreglo" ? arreglos : nuevos).push(`- ${n.texto} (${enlace})`);
+      if (conEspanol) {
+        const es = validarNovedadEs(p.frontmatter.novedad_es, n.clase);
+        if (es.motivos.length) throw new Error(`recibo-${r.archivo.slice(0, 4)}-${es.motivos[0]}`);
+        (n.clase === "arreglo" ? arreglosEs : nuevosEs).push(`- ${es.texto}`);
+      }
+    }
     for (const m of r.texto.matchAll(/\bFC-Entry\s+(\d{3})\b/g)) canon.add(m[1]);
+  }
+  for (const d of [...declaradas].sort((a, b) => a.commit.localeCompare(b.commit))) {
+    const n = validarNovedad(d.novedad), es = validarNovedadEs(d.novedad_es, n.clase);
+    if (!/^[0-9a-f]{40}$/.test(d.commit) || n.motivos.length || n.clase === "interno" || es.motivos.length) throw new Error(`linea-${String(d.commit).slice(0, 7)}-invalida`);
+    (n.clase === "arreglo" ? arreglos : nuevos).push(`- ${n.texto} ([${d.commit.slice(0, 7)}](../releases/lineas/${d.commit.slice(0, 12)}.md))`);
+    (n.clase === "arreglo" ? arreglosEs : nuevosEs).push(`- ${es.texto}`);
   }
   const [anio, mes, dia] = fecha.split("-");
   const meses = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -69,5 +122,8 @@ export function renderNotas({ version, desde, hasta, fecha, recibos }) {
     `Internal receipts: ${internos.length ? internos.join(", ") : "none"}.`, "",
     `Canon cited by the receipts: ${canon.size ? [...canon].sort().map((n) => `FC-Entry ${n}`).join(", ") : "none"}.`, "",
     "The notes describe changes; installing and going back follow the version procedure.", "",
+    // The Spanish the app shows, written beside the English by the same receipt or line: nobody types it apart.
+    ...(conEspanol ? ["## Notas en español", "", "### Lo nuevo", "", ...(nuevosEs.length ? nuevosEs : ["Sin novedades visibles declaradas."]), "",
+      "### Arreglos", "", ...(arreglosEs.length ? arreglosEs : ["Sin arreglos declarados."]), ""] : []),
   ].join("\n");
 }

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { mkdirSync, writeFileSync, readFileSync, existsSync, lstatSync } from "node:fs";
 import { parseArgsCLI } from "./lib/cli-args.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
-import { proximaVersion, prepararNotas, auditarVersiones } from "./lib/version-disco.mjs";
+import { proximaVersion, prepararNotas, auditarVersiones, proponerVersion } from "./lib/version-disco.mjs";
 import { leerCabeceraDeVersion, partesDeVersion } from "./lib/version.mjs";
 import { releasePageNotes } from "./lib/novedades.mjs";
 
@@ -14,11 +14,11 @@ const args = parseArgsCLI("version", process.argv.slice(2), new Set(["escribir"]
 const [sub, valor, ...extra] = args._;
 const raiz = args.raiz ? resolve(args.raiz) : join(dirname(fileURLToPath(import.meta.url)), "..");
 function uso() {
-  console.error("version: usage: siguiente [minor|parche|mayor] | notas [vX.Y] [--fecha YYYY-MM-DD] [--escribir] | auditar [vX.Y] | page vX.Y");
+  console.error("version: usage: siguiente [minor|parche|mayor] | notas [vX.Y] [--fecha YYYY-MM-DD] [--escribir] | proponer [--fecha YYYY-MM-DD] | auditar [vX.Y] | page vX.Y");
   process.exit(2);
 }
-if (extra.length || !["siguiente", "notas", "auditar", "page"].includes(sub) || (sub === "page" && !valor) ||
-    (sub !== "notas" && (args.escribir || Object.hasOwn(args, "fecha"))) ||
+if (extra.length || !["siguiente", "notas", "auditar", "page", "proponer"].includes(sub) || (sub === "page" && !valor) ||
+    (sub === "proponer" && (valor !== undefined || args.escribir)) || (!["notas", "proponer"].includes(sub) && (args.escribir || Object.hasOwn(args, "fecha"))) ||
     ["raiz", "fecha"].some((k) => Object.hasOwn(args, k) && (!args[k] || args[k].startsWith("--")))) uso();
 try {
   if (sub === "siguiente") console.log(proximaVersion(raiz, valor));
@@ -34,6 +34,16 @@ try {
       if (readFileSync(destino, "utf8") !== texto) throw new Error("notas-escritura-no-verificada");
       console.log(`version: creado releases/${version}.md`);
     } else process.stdout.write(texto);
+  }
+  if (sub === "proponer") {
+    // Everything the version card needs, from commits only: it writes nothing and opens no network.
+    const p = proponerVersion(raiz, { fecha: args.fecha ?? hoyLocal() });
+    console.log(`proposal: ${p.version} (${p.salto === "minor" ? "minor" : "patch"}: ${p.cuenta.feat} feat, ${p.cuenta.fix} fix since ${p.desde})`);
+    if (p.notas === null) {
+      console.log(`blocked: ${p.faltan.length} feat or fix without a receipt or a declared line (releases/lineas/<sha12>.md, English and Spanish):`);
+      for (const sha of p.faltan) console.log(`  ${sha}`);
+      process.exitCode = 1;
+    } else process.stdout.write(`\n${p.notas}`);
   }
   if (sub === "page") {
     partesDeVersion(valor);

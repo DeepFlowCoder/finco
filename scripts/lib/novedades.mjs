@@ -9,8 +9,9 @@ import { compararVersiones, leerCabeceraDeVersion } from "./version.mjs";
 const VACIOS = new Set(["Sin novedades visibles declaradas.", "Sin arreglos declarados.", "No visible changes declared.", "No fixes declared."]);
 const TITULOS = { nuevos: ["Lo nuevo", "What's new"], arreglos: ["Arreglos", "Fixes"] };
 const SIGUIENTE_SECCION = "(?=\\n## |\\nPor dentro: |\\nUnder the hood: )";
-// A bullet ends with its receipt link, `([0492](../receipts/0492-….md))`.
-const RECEIPT_LINK = /\s*\(\[\d{4}\]\([^)]*\)\)$/;
+// A bullet ends with its receipt link, `([0492](../receipts/0492-….md))`, or with the link of its declared line,
+// `([1a2b3c4](../releases/lineas/1a2b3c4d5e6f.md))`.
+const RECEIPT_LINK = /\s*\(\[(?:\d{4}|[0-9a-f]{7})\]\([^)]*\)\)$/;
 const TECHNICAL_RECORD = /^## (?:Registro técnico|Technical record)$/m;
 
 /** Las viñetas de UNA sección (`## Lo nuevo` / `## What's new`, etc.), sin el enlace final al recibo. */
@@ -21,6 +22,25 @@ function vinetas(texto, titulos) {
     if (!l.startsWith("- ")) throw new Error("notas-vineta-invalida");
     return l.slice(2).replace(RECEIPT_LINK, "").trim();
   });
+}
+
+/**
+ * The Spanish bullets the notes carry themselves (`## Notas en español`, written beside the English by the same
+ * receipt or declared line), or null when the notes are older than that and the typed `notas-es.mjs` applies.
+ */
+export function notasEnEspanol(texto) {
+  const i = texto.indexOf("\n## Notas en español\n");
+  if (i < 0) return null;
+  const bloque = texto.slice(i + 1);
+  const seccion = (titulo, vacio) => {
+    const m = new RegExp(`\\n### ${titulo}\\n\\n([\\s\\S]*?)(?=\\n### |$)`).exec(bloque);
+    if (!m) throw new Error("notas-es-seccion-ausente");
+    return m[1].split("\n").map((l) => l.trim()).filter((l) => l && l !== vacio).map((l) => {
+      if (!l.startsWith("- ")) throw new Error("notas-es-vineta-invalida");
+      return l.slice(2).trim();
+    });
+  };
+  return { nuevos: seccion("Lo nuevo", "Sin novedades visibles declaradas."), arreglos: seccion("Arreglos", "Sin arreglos declarados.") };
 }
 
 /** Una versión como la lee el hogar: `{version, fecha, nuevos[], arreglos[], por_dentro}`. Fail-closed. */
@@ -55,7 +75,11 @@ export function componerNovedades({ instalada, notas }) {
   const versiones = [];
   let ilegibles = 0;
   for (const texto of notas) {
-    try { versiones.push(enEspanol(notasParaPersonas(texto))); } catch { ilegibles++; }
+    try {
+      const v = notasParaPersonas(texto), es = notasEnEspanol(texto);
+      // The notes' own Spanish wins; one that does not count as many bullets as the English is shown as written, never mixed.
+      versiones.push(es && es.nuevos.length === v.nuevos.length && es.arreglos.length === v.arreglos.length ? { ...v, ...es } : enEspanol(v));
+    } catch { ilegibles++; }
   }
   const tope = instalada?.version ?? null;
   return {

@@ -15,3 +15,15 @@ export function validarNovedad(valor) {
   if (!texto) motivos.push("novedad-vacia");
   return { texto, clase: arreglo ? "arreglo" : "nuevo", motivos };
 }
+
+/**
+ * The Spanish of a `novedad` (`novedad_es`): the same rules as the English, and the same class, so the English
+ * and the Spanish bullet of one change always land in the same section.
+ */
+export function validarNovedadEs(valor, claseDeLaNovedad) {
+  if (valor === undefined) return { texto: null, clase: null, motivos: ["novedad-es-ausente"] };
+  const v = validarNovedad(valor);
+  const motivos = v.motivos.map((m) => m.replace("novedad-", "novedad-es-"));
+  if (v.clase !== claseDeLaNovedad) motivos.push("novedad-es-clase-distinta");
+  return { texto: v.texto, clase: v.clase, motivos };
+}
