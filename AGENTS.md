@@ -167,6 +167,12 @@ someone else's fork the identity rule and the mandatory list do not apply. The *
 title and body as DATA (`scripts/texto-pr.mjs`, with `pull_request` and no secrets): it only runs the detector,
 because the private list is not on the runner. Fixing a commit that already left does not remove it from public
 history: that is why the pre-push comes first. See `SECURITY.md` and `CONTRIBUTING.md`.
+## Actions are pinned by commit SHA, with the version in a comment
+Every `uses:` in `.github/workflows` reads `owner/repo@<full SHA> # vX.Y.Z`: a tag can be moved to other code
+after review, a SHA cannot. `scripts/lib/pinned-actions.test.mjs` denies any other form, and the repository's
+SHA-pinning setting makes GitHub refuse it too. To update a pin, take the SHA of the new release tag and change
+the comment with it. Tags `v*` and the default branch are guarded by rulesets (no update, no deletion, no force
+push): see the repository's settings, not this file, for their current state.
 ## Maintaining this file
 Sólo conocimiento útil a casi toda sesión futura; apuntá al archivo/comando autoritativo, podá antes de
 agregar, y preservá esta barra de concisión.

@@ -26,11 +26,11 @@ jobs:
       contents: read
     steps:
       # A release may run on an older tag. Never execute its code or consume its workflow artifacts.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
       - run: node --test scripts/site.test.mjs
@@ -53,7 +53,7 @@ jobs:
         id: verify
         if: steps.latest.outputs.available == 'true'
         run: node .github/pages/build.mjs < "$RUNNER_TEMP/release.json"
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: steps.verify.outcome == 'success'
         with:
           path: dist
@@ -70,5 +70,5 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/deploy-pages@v5
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         id: deployment
