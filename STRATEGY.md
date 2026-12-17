@@ -20,7 +20,7 @@ Toward an outside model there is exactly one exit: the advisor's envelope, with 
 Enlarging that envelope requires showing that the extra aggregate is needed for the answer.
 When a model running on the household's own computer answers as well, measured on an invented household, the advisor stops sending outside what that model can handle.
 Notifications from the system carry no figures, merchants or dates, and their content is read only inside the household's private network.
-The aim is for the ledger and documents to be stored encrypted and opened with the device's own biometric unlock, with the key in each device's key store and never in a file, and for anything that runs on its own to stay closed after a restart until a person unlocks it. This is a target, not a guarantee finco enforces today: the ledger is currently opened without a biometric unlock, and the encrypted backup is an optional, separate protection of a copy.
+The aim is for the ledger and documents to be stored encrypted and opened with the device's own biometric unlock, with the key in each device's key store and never in a file, and for anything that runs on its own to stay closed after a restart until a person unlocks it. This is a target, not a guarantee finco enforces today: the ledger is currently opened without a biometric unlock, and a copy is protected by the plain export the administrator guards and by the household's own backup tool.
 Opening another exit, or touching network access, permissions or a credential, is decided by a person, never by an agent.
 Tests and CI run on invented households; an agent never opens the ledger, the data folder or a real statement on its own.
 

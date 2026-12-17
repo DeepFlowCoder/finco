@@ -126,7 +126,7 @@ ilegible, declara que no puede contar la pérdida. Antes conserva un punto adici
 del estado abandonado. Comentarios, historial, documentos y sesiones de acceso no
 pertenecen al catálogo restaurable y sobreviven. No se ejecutan migraciones inversas.
 
-Un punto local no reemplaza el respaldo cifrado externo. La restauración conserva
+Un punto local no reemplaza una copia: una copia se protege con el export en claro que resguarda el administrador y con la herramienta de respaldo del propio hogar. La restauración conserva
 la inversa de cada archivo hasta verificar el conjunto, pero un corte de corriente
 puede interrumpir varios reemplazos. `estado` avisa de un diario pendiente o de un
 checkout distinto; una instalación nueva se niega. Conserva el diario y todos los

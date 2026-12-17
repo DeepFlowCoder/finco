@@ -174,7 +174,7 @@ One operation serves the app and the terminal: `ops/avisos.sh`, `ops/cfo.sh` and
 - **Node:** the package's own (the bundle whose root `CFBundleIdentifier` is `local.finco.instalable`); the wrappers find it in `~/Applications` and `/Applications` (or `FINCO_APLICACIONES`) so `estado` and `quitar` need no node on the PATH; installing refuses any other node (`agentes-node-ajeno`).
 - **Switch:** only offered when launchd and the saved plist agree on the folder; a replacement that does not load puts the old plist back byte for byte and the page says what was observed.
 - **Registro page:** only a response that draws the block waits for launchd (`v.withAgents`); a write that follows keeps its status and conflict attribution and draws the household part before the lock is released.
-- Not touched: the Claude Desktop advisor and the encrypted backup stay in `ops/`.
+- Not touched: the Claude Desktop advisor stays in `ops/`. finco ships no encrypted backup: a copy is protected by the plain export, which the administrator guards, and by the household's own backup tool.
 
 ## The household is ONE unit: `hogares/<id>/` behind a pointer, and what stays with the installation
 `scripts/lib/hogar-unidad.mjs` is the only resolver of where `data/`, `config/` and `output/` live. Rules:

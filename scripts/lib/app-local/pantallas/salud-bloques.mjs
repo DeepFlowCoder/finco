@@ -114,7 +114,7 @@ export function bloqueActividad(s) {
 export function bloqueInstalacion(s) {
   const version = s.version ? `${s.version.etiqueta ?? "Sin versión etiquetada"} · revisión ${s.version.revision}` : "⊘ Sin información de versión";
   const canary = s.canary ? `${s.canary.estado === "ok" ? "✓ Completada" : "⚠ Alarma"} · ${horaLocal(s.canary.fecha)}` : "⊘ Sin registro de una auditoría completada";
-  return panel("Tu instalación", "Última evidencia disponible", `<dl class="sal-sistema"><dt>Código en uso</dt><dd>${esc(version)}</dd><dt>Última auditoría diaria</dt><dd>${esc(canary)}</dd><dt>Último respaldo</dt><dd>⊘ Sin registro local comprobable. El respaldo cifrado deja su comprobante en el disco externo; esta pantalla no lo consulta.</dd></dl>`);
+  return panel("Tu instalación", "Última evidencia disponible", `<dl class="sal-sistema"><dt>Código en uso</dt><dd>${esc(version)}</dd><dt>Última auditoría diaria</dt><dd>${esc(canary)}</dd><dt>Último respaldo</dt><dd>⊘ Sin registro local comprobable. El respaldo de tu Mac es de su propia herramienta; esta pantalla no lo consulta.</dd></dl>`);
 }
 
 /** Los bloques van dentro de `.sal-hoja`, que acota el CSS de `CSS_SALUD`. */
