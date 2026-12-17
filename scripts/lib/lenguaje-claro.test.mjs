@@ -21,6 +21,7 @@ import { paginaAparatos } from "./app-local/pantallas/aparatos.mjs";
 import { COMANDO_DE_LA_PUERTA } from "./acciones/aparatos.mjs";
 import { ESTADOS_OFERTA } from "./version-ofertas.mjs";
 import { paginaNovedades } from "./app-local/pantallas/novedades.mjs";
+import { compareWithClosedList, CLOSED_LIST_PAGES, checkPage } from "../../tests/herramientas/arnes-reglas.mjs";
 import { PALABRAS_QUE_NO_LLEGAN, MARCA_MANTENIMIENTO, juzgarPagina, frasesDe, textoVisible } from "./lenguaje-claro.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -44,6 +45,11 @@ const ASI_HABLABA = {
   "pull-request": "La serie medida por mes llega con su propio PR; los TRES niveles se dibujan abajo, con el orden recomendado.",
   "tabla-del-libro": "PROVISIONAL · 3 fila(s) provisionales (export de actividad o gasto anotado); no entran a transaccion ni al cuadre.",
   "motivo-entre-corchetes": "Sin línea de tiempo [no-se-salda-en-el-horizonte].",
+  // Visual harness (FINC-48 part 1): the app shows «Cargada el 2026-04-16» and «gasto_fijo» on the payment page.
+  "fecha-cruda": "Cargada el 2026-04-16 01:30. No confirma actividad posterior.",
+  "clave-snake": "Clase de gasto: gasto_fijo",
+  // The shape the rule catches; the app does not say it today (the export does not carry it).
+  "referencia-interna": "Lo que falta: FIC-48, en el plan.",
 };
 
 test("la lista cerrada atrapa cada frase que la app decía antes, y sólo una por palabra", () => {
@@ -98,7 +104,7 @@ test("ninguna glosa que llega a una pantalla trae una palabra de la lista", () =
   assert.deepEqual(malas, []);
 });
 
-test("pages exported to a relative directory use plain language and keep commands inside maintenance blocks", () => {
+test("pages exported to a relative directory pass the page rules and keep commands inside maintenance blocks", () => {
   const dir = mkdtempSync(join(tmpdir(), "lenguaje-claro-"));
   try {
     const exporter = join(RAIZ, "tests", "herramientas", "app-local-sintetica.mjs");
@@ -107,7 +113,11 @@ test("pages exported to a relative directory use plain language and keep command
     const paginas = readdirSync(dir).filter((f) => f.endsWith(".html")).sort();
     assert.ok(paginas.length >= 204, `el volcado trae los 204 estados (${paginas.length})`);
     const leidas = Object.fromEntries(paginas.map((f) => [f, readFileSync(join(dir, f), "utf8")]));
-    const malas = paginas.flatMap((f) => juzgarPagina(leidas[f]).map((h) => `${f}: ${h.id} — ${h.fragmento}`));
+    // Every page's rules (text, structure and charts) against the closed list, in both directions.
+    const malas = paginas.flatMap((f) => {
+      const { uncovered, stale } = compareWithClosedList(f, checkPage(leidas[f]), CLOSED_LIST_PAGES);
+      return [...uncovered.map((r) => `${f}: ${r} outside the closed list`), ...stale.map((r) => `${f}: ${r} no longer breaks; remove it from CLOSED_LIST_PAGES`)];
+    });
     assert.deepEqual(malas, []);
 
     // La marca sólo la llevan las dos pantallas que la plan nombra: «Tu registro» y «Aparatos».

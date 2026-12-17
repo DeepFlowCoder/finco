@@ -986,7 +986,7 @@ test("FC-086: only the chosen level follows ?nivel= with a two-pixel accent bord
   } finally { h.fin(); }
 });
 
-test("DISEÑO a lo angosto: toda cifra mide al menos 16 px y lo tocable al menos 44 px (la promesa del CSS; el navegador la mide en medir-tablero-hogar.sh)", () => {
+test("DISEÑO a lo angosto: toda cifra mide al menos 16 px y lo tocable al menos 44 px (la promesa del CSS; el navegador la mide en tests/herramientas/arnes-visual.mjs)", () => {
   const angosto = CSS_TABLERO.match(/@media \(max-width:760px\)\{([^]*?)\}\s*$/)[1];
   assert.match(angosto, /\.tablero \.num,\.tablero \.monto \.num,\.tablero \.lv \.i \.num,\.tablero \.chip b\{font-size:1rem\}/);
   assert.match(CSS_TABLERO, /\.tablero \.grande \.num\{[^}]*font-size:inherit/, "el rango grande no hereda el 16 px de la `.num` de la página que lo hospeda");

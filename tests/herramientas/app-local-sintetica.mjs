@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // app-local-sintetica — vuelca CADA pantalla de la app local sobre ledgers SINTÉTICOS, para medirlas
-// en un navegador de verdad (`sh tests/herramientas/medir-app-local.sh`). Ni un byte de `data/`: los
+// en un navegador de verdad (`node tests/herramientas/arnes-visual.mjs`). Ni un byte de `data/`: los
 // ledgers, la raíz y la bitácora nacen en un temporal que se pasa por argumento.
 //
 // Dos semillas, las de las pruebas: la de categorizar (`tests/fixtures/categorizacion`, para grupos,
