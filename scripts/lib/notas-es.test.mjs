@@ -16,6 +16,13 @@ test("las notas publicadas v1.5 y v1.6 salen con sus viñetas en español y el m
   assert.match(versiones.find((v) => v.version === "v1.5").nuevos[0], /^El instalador ya incluye/);
 });
 
+test("la v1.7 sale con sus cuatro viñetas en español y sin arreglos", () => {
+  const [v] = componerNovedades({ instalada: null, notas: [nota("v1.7")] }).versiones;
+  assert.equal(v.nuevos.length, 4);
+  assert.equal(v.arreglos.length, 0);
+  assert.match(v.nuevos[0], /^La app del Mac/);
+});
+
 test("una nota cuyas viñetas ya no calzan con la traducción se muestra como se publicó, sin mezclar", () => {
   const cambiada = nota("v1.6").replace(/\n- A full meeting[^\n]*/, "");
   const [v] = componerNovedades({ instalada: null, notas: [cambiada] }).versiones;
