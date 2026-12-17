@@ -1,4 +1,5 @@
 import { RUTAS, RESPUESTAS_DE_CONFIRMACION } from "../contrato.mjs";
+import { leerDisco } from "../../acciones/disco.mjs";
 import { leerImportacion, hogarConDatos } from "../../acciones/datos.mjs";
 import { registro, glosaDeRegistro, PAPELES_CON_FECHA, puestaDeRegistro, esClaveDePendiente, puertaDePersona } from "../../acciones/registro.mjs";
 import { sinNingunaCosa } from "../pantallas/registro.mjs";
@@ -126,6 +127,8 @@ function verRegistro(_ins, { metodo, consulta, cuerpo, ctx, hoy }) {
     if (metodo === "POST" && estado.puesta.foco) estado.puesta.foco.decidible = estado.puesta.desconocidas.length === 0;
     // «Tus datos» exists only in the Mac window: it handles its links, and a phone does not understand them.
     if (ctx.via !== "hogar") estado.datos = { importacion: leerImportacion(ctx.raiz) };
+    // Whether the Mac encrypts its disk: read only when the window gave the dependency (`ctx.disco`), like launchd above.
+    if (ctx.via !== "hogar" && ctx.disco) estado.disco = leerDisco(ctx.disco);
     // Without accounts, cards or loans the welcome says «empty» only when the household really is.
     if (sinNingunaCosa(estado)) estado.enUso = hogarConDatos(ctx.raiz);
     return estado;

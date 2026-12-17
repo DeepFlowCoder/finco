@@ -10,8 +10,9 @@
 // migraciones sí (schema no sensible). Ver db/migrations/0001_ledger_init.sql.
 
 import { DatabaseSync } from "node:sqlite";
-import { readFileSync, readdirSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { crearCarpetaPrivada, reservarArchivoPrivado } from "./permisos-hogar.mjs";
 import { exigirLibroDelArbol } from "./confinamiento.mjs";
 import { exigirEsquemaCompatible, exigirEsquemaDeRuta } from "./guardia-esquema.mjs";
 import { lineHash } from "./ingesta.mjs";
@@ -36,8 +37,7 @@ export function openLedger(path) {
   if (path !== ":memory:") {
     exigirLibroDelArbol(path, "openLedger");
     exigirEsquemaDeRuta(path);
-    const dir = dirname(path);
-    if (dir && !existsSync(dir)) mkdirSync(dir, { recursive: true });
+    crearCarpetaPrivada(dirname(path)); reservarArchivoPrivado(path); // 0700 / 0600 from the first byte (permisos-hogar.mjs)
   }
   return new DatabaseSync(path);
 }

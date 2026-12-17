@@ -173,6 +173,8 @@ after review, a SHA cannot. `scripts/lib/pinned-actions.test.mjs` denies any oth
 SHA-pinning setting makes GitHub refuse it too. To update a pin, take the SHA of the new release tag and change
 the comment with it. Tags `v*` and the default branch are guarded by rulesets (no update, no deletion, no force
 push): see the repository's settings, not this file, for their current state.
+## Household modes: folders 0700, files 0600, from `permisos-hogar.mjs`
+Anything that creates household data (`data/`, `config/`, `output/`, `hogares/<id>/`) goes through `scripts/lib/permisos-hogar.mjs`, never a bare `mkdirSync`/`writeFileSync`: the umask only removes bits and an existing file keeps its mode, so the helper also `chmod`s. `openLedger` reserves the ledger at 0600 before sqlite touches it; the app tightens wider modes at start (`apretarAlArrancar`) and `self-audit` reports them. Temporary copies of household data are `mkdtemp` folders (0700) removed in `finally`. «Tu registro» shows the FileVault state (`disco-cifrado.mjs`, `fdesetup status`) and never blocks. → `permisos-hogar.test.mjs`.
 ## Maintaining this file
 Sólo conocimiento útil a casi toda sesión futura; apuntá al archivo/comando autoritativo, podá antes de
 agregar, y preservá esta barra de concisión.
