@@ -210,12 +210,12 @@ test("§CLI-V1 · vivienda: el total entra por STDIN, se SIMULA por mes, y sólo
     const base = ["scripts/categorizacion-local.mjs", "vivienda", "--db", db, "--local", local, "--debito", "--hoy", "2026-10-05"];
     const r = node(base, { input: "9,000\n\n" });
     assert.equal(r.status, 0, salida(r));
-    assert.match(r.stdout, /nueva → vivienda por TOTAL MENSUAL · tolerancia ±50 pesos · 2\.\.3 retiros \+ 1 transferencia · 1 carpeta\(s\)/);
+    assert.match(r.stdout, /nueva → vivienda por TOTAL MENSUAL · tolerancia ±\$50\.00 · 2\.\.3 retiros \+ 1 transferencia · 1 carpeta\(s\)/);
     assert.match(r.stdout, /2026-01 {2}✓ resuelto {2}2 retiro\(s\) \+ 1 transferencia → vivienda/);
     assert.match(r.stdout, /2026-02 {2}\? AMBIGUO {2}2 combinaciones caben: los retiros son los mismos en todas; difieren en la transferencia \(2 candidatas\)/);
     assert.match(r.stdout, /resumen: 1 resuelto\(s\) · 1 ambiguo\(s\) · 0 sin combinación → 3 movimiento\(s\) a vivienda, 0 retiro\(s\) a efectivo/);
     assert.match(r.stdout, /respecto de hoy cambiarían: gasto\.efectivo→gasto\.vivienda=2 sin-categoria→gasto\.vivienda=1/);
-    assert.match(r.stdout, /otra tolerancia \(resueltos\/ambiguos\/sin combinación\): ±0 → 1\/0\/1 · ±25 → 1\/1\/0 · ±50 → 1\/1\/0/);
+    assert.match(r.stdout, /otra tolerancia \(resueltos\/ambiguos\/sin combinación\): ±\$0\.00 → 1\/0\/1 · ±\$25\.00 → 1\/1\/0 · ±\$50\.00 → 1\/1\/0/);
     assert.match(r.stdout, /Un mes AMBIGUO se resuelve marcando a mano cuál transferencia es la de vivienda \(sh ops\/categorias\.sh marcar\)/);
     assert.equal(existsSync(local), false, "una simulación escribió el archivo");
     const r2 = node([...base, "--confirmar"], { input: "9,000\n\n" });
@@ -230,7 +230,7 @@ test("§CLI-V1 · vivienda: el total entra por STDIN, se SIMULA por mes, y sólo
     }
     // Declararla otra vez la REEMPLAZA (hay una sola), y lo dice.
     const r3 = node(base, { input: "9000\n0\n" });
-    assert.match(r3.stdout, /REEMPLAZA la declarada → vivienda por TOTAL MENSUAL · tolerancia ±0 pesos/);
+    assert.match(r3.stdout, /REEMPLAZA la declarada → vivienda por TOTAL MENSUAL · tolerancia ±\$0\.00/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -265,7 +265,7 @@ test("§CLI-V3 · ver muestra la regla y su tabla por mes; quitar --vivienda la 
     node(["scripts/categorizacion-local.mjs", "vivienda", "--db", db, "--local", local, "--debito", "--confirmar"], { input: "9000\n\n" });
     const ver = node(["scripts/categorizacion-local.mjs", "ver", "--db", db, "--local", local]);
     assert.equal(ver.status, 0, salida(ver));
-    assert.match(ver.stdout, /vivienda por TOTAL MENSUAL · tolerancia ±50 pesos/);
+    assert.match(ver.stdout, /vivienda por TOTAL MENSUAL · tolerancia ±\$50\.00/);
     assert.match(ver.stdout, /2026-01 {2}✓ resuelto/);
     assert.match(ver.stdout, /2026-02 {2}\? AMBIGUO/);
     assert.ok(!/sin tarjeta|pago transf/.test(ver.stdout), "ver imprimió los textos sin --textos");

@@ -11,6 +11,7 @@ import { abrirLedgerLectura, leerTarjetas, leerMovimientosParaCostoTarjetas, tab
 import { costosPorTarjetaPeriodo } from "./lib/costo-tarjetas.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { pesos } from "./lib/pesos.mjs";
 
 const BANDERAS = new Set(["db", "montos", "periodo"]);
 
@@ -49,7 +50,6 @@ if (!tablaExiste(db, "tarjeta") || !tablaExiste(db, "estado_cuenta")) {
 const tarjetas = leerTarjetas(db);
 const movimientos = leerMovimientosParaCostoTarjetas(db, { periodo: args.periodo || null });
 const reporte = costosPorTarjetaPeriodo(tarjetas, movimientos);
-const pesos = (c) => `$${(c / 100).toFixed(2)}`;
 
 console.log(`costo-tarjetas: ${reporte.filas.length} tarjeta-periodo · dato observado en estados ingeridos`);
 console.log("  límite: reporte de datos propios; NO es asesoría ni cálculo fiscal.");

@@ -67,6 +67,7 @@ import * as cuentasPropias from "./lib/acciones/cuentas-propias.mjs";
 import * as nombresPropios from "./lib/acciones/nombres-propios.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { pesos } from "./lib/pesos.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const NOMBRE = "categorizacion-local";
@@ -168,10 +169,9 @@ function carpetasDeDebito(db) {
   return r.carpetas;
 }
 
-const pesos = (c) => (c / 100).toLocaleString("es-MX", { maximumFractionDigits: 2 });
 // La regla de vivienda en una línea: parámetros, sin el total.
 function lineaDeVivienda(v) {
-  return `vivienda por TOTAL MENSUAL · tolerancia ±${pesos(v.tolerancia_centavos)} pesos · ${v.min_retiros}..${v.max_retiros} retiros + 1 transferencia · ${v.instituciones.length} carpeta(s)${v.declarada_en ? ` · declarada ${v.declarada_en}` : ""}`;
+  return `vivienda por TOTAL MENSUAL · tolerancia ±${pesos(v.tolerancia_centavos)} · ${v.min_retiros}..${v.max_retiros} retiros + 1 transferencia · ${v.instituciones.length} carpeta(s)${v.declarada_en ? ` · declarada ${v.declarada_en}` : ""}`;
 }
 
 if (sub === "ver") {

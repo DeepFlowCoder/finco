@@ -37,6 +37,7 @@ import {
   leerPromos, avanceEntreEstados, calendario,
   distribucionDeFirmas, esCandidataATabla, coincidenciaConPerfiles, censoDeFormas,
 } from "./lib/msi.mjs";
+import { pesos } from "./lib/pesos.mjs";
 
 // LISTA BLANCA de banderas. Antes cualquier `--loquesea` se guardaba sin usarse y el CLI
 // seguía como si nada: una bandera mal tecleada salía con exit 0 y un resultado que NO era el
@@ -62,7 +63,6 @@ function parseArgs(argv) {
 }
 
 const args = parseArgs(process.argv.slice(2));
-const pesos = (c) => `$${(c / 100).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const monto = (c) => (args.montos ? pesos(c) : "·····");
 
 const perfil = perfilMsi(args.perfil || PERFIL_MSI_AMEX.id);

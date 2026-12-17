@@ -24,6 +24,7 @@ import { estadoDeLaFoto, lineasDeLaFoto } from "./lib/boda-ledger.mjs";
 import { pagosDeBodaDesdeDisco } from "./lib/boda-ledger-disco.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { pesos } from "./lib/pesos.mjs";
 
 // LISTA BLANCA de banderas. Antes cualquier `--loquesea` se guardaba sin usarse y el CLI
 // seguía como si nada: una bandera mal tecleada salía con exit 0 y un resultado que NO era el
@@ -44,7 +45,6 @@ function parseArgs(argv) {
   return out;
 }
 const args = parseArgs(process.argv.slice(2));
-const pesos = (c) => `$${(c / 100).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const monto = (c) => (args.montos ? pesos(c) : "·····");
 const hoy = hoyLocal();
 

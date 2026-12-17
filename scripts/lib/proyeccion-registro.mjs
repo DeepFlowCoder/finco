@@ -33,6 +33,7 @@ import {
   notaDeCalendario,
 } from "./perfil-laboral.mjs";
 import { DATOS_FISCALES_2026, aguinaldoNeto, factorIntegracion, netoMensual, proporcionAnual } from "./neto.mjs";
+import { pesos } from "./pesos.mjs";
 
 export const RE_PERIODO = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -448,7 +449,6 @@ export function planDeRegistro({ ingresos = [], prestaciones = [], periodos = []
 export function leyendaDeVida({ vidaMensualCentavos, reduccionVidaPorMes = {}, montos = false } = {}) {
   const meses = Object.keys(reduccionVidaPorMes).filter((m) => reduccionVidaPorMes[m] > 0).sort();
   if (!meses.length) return "vida: sin prestaciones reduce-vida registradas — la vida declarada corre entera todos los meses.";
-  const pesos = (c) => `$${(c / 100).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const cab = `vida efectiva: ${meses.length} mes(es) bajan por prestaciones reduce-vida (desde ${meses[0]}) — NO restes esto a mano, ya se resta solo.`;
   if (!montos) return cab;
   const primero = meses[0];

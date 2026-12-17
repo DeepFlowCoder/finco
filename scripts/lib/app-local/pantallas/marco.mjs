@@ -1,10 +1,10 @@
 // app-local/pantallas/marco — el MARCO común de las pantallas de la app local. Vista PURA.
 //
-// LA VISTA NO JUZGA (SPEC-app-local§5, la regla de `SPEC-tablero§14-D`): importa SÓLO
-// `pagina-local.mjs`, el contrato y `nombres-del-hogar.mjs` (puro: cómo se DICE un id). Ni
-// `categorizacion-*`, ni `verificacion`, ni `ledger`, ni `node:fs` (un test de sintaxis lo afirma
-// por módulo). Recibe un `estado` ya validado y devuelve HTML; si algo no está en el estado, no se
-// dibuja ni se inventa.
+// THE VIEW DOES NOT JUDGE (SPEC-app-local§5, the rule of `SPEC-tablero§14-D`): it imports page
+// code, the contract and pure wording such as `nombres-del-hogar.mjs` (how an id is SAID) and
+// `pesos.mjs` (how an amount is written). Never `categorizacion-*`, `verificacion`, `ledger` or
+// `node:fs` (a syntax test asserts it per module). It takes an `estado` already validated and
+// returns HTML; what is not in the state is neither drawn nor invented.
 //
 // SIN JAVASCRIPT y SIN NADA DE AFUERA (D6, `pagina-local`): ni `<script>`, ni `<link>`, ni `src=`,
 // ni `url(`, ni `://`. DOS EXCEPCIONES, nombradas y únicas: el `<img src="/recorte?…">` de P2 (D4,
@@ -22,6 +22,7 @@ import { RUTAS, glifoDeHueco } from "../contrato.mjs";
 import { compararVersiones } from "../../version.mjs";
 import { ETIQUETAS_DE_APP } from "../../identidad-instalable.mjs";
 import { nombreDeCategoria, nombreDeFiltro, nombreDeOrigen, idDeOrigen, fechaCorta } from "../../nombres-del-hogar.mjs";
+import { pesos } from "../../pesos.mjs";
 
 /** La palabra que acompaña a cada glifo: el nombre de la clase es de la máquina y no llega a la pantalla. */
 const ROTULO_DE_GLIFO = Object.freeze({ "⚠": "Falta tu sí", "✗": "No se pudo", "↻": "Cambió mientras mirabas", "·": "No hace falta nada" });
@@ -37,6 +38,8 @@ export { nombreDeCategoria };
 // El peso redondo es de `pagina-local` (lo usa también el tablero); acá se reexporta para las
 // pantallas que ya lo importan de este marco.
 export { pesosRedondos };
+// The same for the exact amount, from the one money formatter (`pesos.mjs`).
+export { pesos };
 
 // Lo propio del modo. El Mac manda el ancho: hasta 1100 px y DOS columnas desde 900 px (la pregunta
 // a la izquierda, la simulación a la derecha); por debajo, una. Las tablas anchas scrollean DENTRO
@@ -234,15 +237,6 @@ export const CSS_CATEGORIZAR = `
 .cat-cambios b{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums}
 @media (min-width:900px){.cat-hoja .fija{position:sticky;top:76px}}
 `.trim();
-
-const SEPARAR_MILES = /\B(?=(\d{3})+(?!\d))/g;
-
-/** Un importe en pesos, con signo y miles: `−$1,234.56`. Formato, no juicio. */
-export function pesos(centavos) {
-  const abs = Math.abs(centavos);
-  const entero = String(Math.floor(abs / 100)).replace(SEPARAR_MILES, ",");
-  return `${centavos < 0 ? "−" : ""}$${entero}.${String(abs % 100).padStart(2, "0")}`;
-}
 
 /** Un porcentaje, o «—» si no se pudo medir (null), jamás un cero inventado. */
 export function pct(x) {

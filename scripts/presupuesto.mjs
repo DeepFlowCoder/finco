@@ -40,6 +40,7 @@ import { hoyLocal } from "./lib/fecha-local.mjs";
 import { declaracionesVigentes } from "./lib/declaraciones.mjs";
 import { insumosDelHorizonte } from "./lib/pagos-disco.mjs";
 import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { pesos } from "./lib/pesos.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RAIZ = join(HERE, "..");
@@ -153,8 +154,7 @@ const porCategoria = args["por-categoria"]
   : null;
 const resumenPH = resumenDeMarcas(ph.evaluaciones);
 
-const pesos = (c) => (c == null ? "—" : `${c < 0 ? "−" : ""}$${(Math.abs(c) / 100).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
-const monto = (c) => (args.montos ? pesos(c) : "·····");
+const monto = (c) => (!args.montos ? "·····" : c == null ? "—" : pesos(c));
 const proporcion = (c) => (modelo.gastoRecurrente ? `${(((c / modelo.gastoRecurrente) * 100).toFixed(1))}%` : "—");
 
 /** El desglose de UN nivel para `--json`: sin `--montos`, ids, cubeta, dirección y proporciones. */
@@ -334,7 +334,7 @@ if (porCategoria) {
       : `último mes cerrado ${c.mes}`;
     console.log(`  mes comparado: ${rotulo}`);
     if (c.a_medio_ingerir) console.log(`  ⚠ ${c.mes} viene a medio ingerir: lo gastado se queda corto`);
-    const celda = (f) => (args.montos ? `${pesos(f.referencia)} ${f.direccion}` : f.direccion);
+    const celda = (f) => (args.montos ? `${monto(f.referencia)} ${f.direccion}` : f.direccion);
     const titulos = porCategoria.map((d) => `ref ${d.nombre}`.padStart(20)).join(" ");
     console.log(`  ${"categoría".padEnd(26)} ${"cubeta".padEnd(14)} ${"gastado".padStart(12)} ${titulos}`);
     // Una categoría es la MISMA en todos los niveles (cambia sólo su referencia): se busca por id.

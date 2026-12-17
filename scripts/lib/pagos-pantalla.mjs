@@ -35,6 +35,7 @@ import { esc, envolver, REFERENTE_DE_PORTERO, CSS_GRAFICAS, CSS_TABLERO, CSS_PUE
 import { validarModeloPagos, proyectarSinMontos } from "./pagos-contrato.mjs";
 import { svgBarrasHorizontales, svgLineas, svgPresupuestoDiario, figuraVacia, COLOR_DE_CUBETA } from "./graficas.mjs";
 import { nombreDeCifra, COMPLETALO, COMPLETALO_EN_LA_MAC } from "./nombres-del-hogar.mjs";
+import { FORMATOS_DE_PESOS, pesos } from "./pesos.mjs";
 
 /** Dónde se declara lo disponible y el abono: aún sin pantalla propia, así que se manda al bloque de mantenimiento de «Tu registro» (§14-NO). La página jamás nombra un comando. */
 const DONDE_SE_DECLARA = "en la Mac, al final de «Tu registro», en «Para quien mantiene la app»";
@@ -116,29 +117,6 @@ export const CLASES = {
 };
 
 // ── Las dos reglas: la celda y el hueco ────────────────────────────────────────────────────
-
-/**
- * Los formatos de una cifra (D1 = a del informe de diseño, recibo 0358): `exacto` siempre con
- * centavos (`$1,234.00`), `redondo` al peso más cercano (`$1,234`: lo que se LEE) y `pago` con
- * centavos sólo si no son cero (`$1,234` o `$1,234.56`: lo que se PAGA no se redondea, para no
- * pagar de menos por leer un número redondo).
- */
-export const FORMATOS_DE_PESOS = Object.freeze(["exacto", "redondo", "pago"]);
-
-/**
- * Centavos enteros → `$1,234.56` (o redondo, según `formato`). Formatear no es calcular: la
- * aritmética nunca sale de enteros y redondear es SÓLO cómo se escribe (la mitad sube).
- */
-export function pesos(centavos, { formato = "exacto" } = {}) {
-  if (!FORMATOS_DE_PESOS.includes(formato)) throw new Error(`pesos: formato desconocido «${formato}»`);
-  const abs = Math.abs(centavos);
-  const sinCentavos = formato === "redondo" || (formato === "pago" && abs % 100 === 0);
-  const unidades = sinCentavos ? Math.floor((abs + 50) / 100) : Math.trunc(abs / 100);
-  // Un negativo que se redondea a $0 no lleva signo: «−$0» no es una cifra.
-  const signo = centavos < 0 && (unidades > 0 || !sinCentavos) ? "−" : "";
-  const enteros = String(unidades).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return sinCentavos ? `${signo}$${enteros}` : `${signo}$${enteros}.${String(abs % 100).padStart(2, "0")}`;
-}
 
 /**
  * Las notas de supuestos de UNA sección. Una cifra `derivado` lleva su supuesto a la vista (§14-C:

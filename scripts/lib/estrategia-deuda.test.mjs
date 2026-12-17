@@ -103,7 +103,7 @@ test("el neto negativo (más a favor que deuda) lleva su signo en el CLI", () =>
     const linea = execFileSync(process.execPath, [CLI, "--db", db, "--montos"], {
       cwd: RAIZ, encoding: "utf8", env: { ...process.env, NODE_NO_WARNINGS: "1" },
     }).split("\n").find((l) => /^\s+neto\s/.test(l));
-    assert.match(linea, /neto\s+-\$200\.00\s/, `la línea de neto dice: ${linea}`);
+    assert.match(linea, /neto\s+−\$200\.00\s/, `the net line reads: ${linea}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

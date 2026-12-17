@@ -12,9 +12,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  renderPagos, capaVeredicto, celda, hueco, notas, pesos, CSS_PAGOS,
+  renderPagos, capaVeredicto, celda, hueco, notas, CSS_PAGOS,
   CARAS_DE_VEREDICTO, PASOS, CLASES, MAX_CHIPS,
 } from "./pagos-pantalla.mjs";
+import { pesos } from "./pesos.mjs";
 import { construirModeloPagos, glosaDeMotivo } from "./pagos-modelo.mjs";
 import { juzgarPagina } from "./lenguaje-claro.mjs";
 import { compareWithClosedList } from "../../tests/herramientas/arnes-reglas.mjs";
@@ -53,14 +54,16 @@ const sinCss = (html) => html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/
 
 // ── (1) SINTAXIS: la vista no importa ninguna librería de dominio ──────────────────────────
 
-test("(1) la vista importa SÓLO `pagina-local.mjs` y `pagos-contrato.mjs` — ni dominio, ni `node:*`", () => {
+test("(1) the view imports only page code, the contract, the charts and two wording leaves: no domain, no `node:*`", () => {
   const src = readFileSync(join(HERE, "pagos-pantalla.mjs"), "utf8")
     .split("\n").filter((l) => !/^\s*(\/\/|\*)/.test(l)).join("\n");
   const imports = [...src.matchAll(/^\s*(?:import|export)\s[^;]*?from\s+["']([^"']+)["']/gms)].map((x) => x[1]);
   assert.ok(imports.length >= 2, "no se leyó ni una importación: el test sería vacuo");
-  assert.deepEqual([...new Set(imports)].sort(), ["./graficas.mjs", "./nombres-del-hogar.mjs", "./pagina-local.mjs", "./pagos-contrato.mjs"]);
-  // `nombres-del-hogar` es VOCABULARIO, no dominio: una hoja sin imports (recibos 0306 y 0308).
+  assert.deepEqual([...new Set(imports)].sort(), ["./graficas.mjs", "./nombres-del-hogar.mjs", "./pagina-local.mjs", "./pagos-contrato.mjs", "./pesos.mjs"]);
+  // `nombres-del-hogar` (receipts 0306 and 0308) and `pesos` are wording, not domain: the view may
+  // import them only while each stays a leaf with no imports.
   assert.doesNotMatch(readFileSync(join(HERE, "nombres-del-hogar.mjs"), "utf8"), /^\s*import\s/m, "nombres-del-hogar dejó de ser hoja");
+  assert.doesNotMatch(readFileSync(join(HERE, "pesos.mjs"), "utf8"), /^\s*import\s/m, "pesos.mjs stopped being a leaf");
   // Tampoco por la puerta de atrás: ni un `import(` dinámico ni un `require(`.
   assert.equal(/\bimport\s*\(|\brequire\s*\(/.test(src), false, "la vista carga módulos dinámicamente");
   for (const prohibido of ["verificacion", "tarjetas", "cortes-de-pago", "abono-deuda", "ledger", "pagos-modelo", "node:"]) {
@@ -304,25 +307,6 @@ test("hueco: `confiable` no dibuja nada; `sin-datos` no enumera campos ni da com
   const lleno = hueco({ ...base, estado: "no-confiable", n_faltan: 5, faltan: muchos, desglose: "5 ⏰ vencido", precondicion: { tipo: "comando", texto: "cmd" } }, "x");
   assert.equal((lleno.match(/class="campo"/g) ?? []).length, MAX_CHIPS + 1, "los chips no se topean (+N más)");
   assert.match(lleno, /\+2 más/);
-});
-
-test("pesos: enteros a texto, sin aritmética de flotantes", () => {
-  assert.equal(pesos(0), "$0.00");
-  assert.equal(pesos(5), "$0.05");
-  assert.equal(pesos(123456789), "$1,234,567.89");
-  assert.equal(pesos(-150), "−$1.50");
-});
-
-test("pesos: los formatos de D1 = a — redondo para leer, pago con sus centavos si no son cero (recibo 0358)", () => {
-  assert.equal(pesos(123456, { formato: "exacto" }), pesos(123456), "exacto es el de siempre");
-  assert.equal(pesos(123456, { formato: "redondo" }), "$1,235", "la mitad sube");
-  assert.equal(pesos(123449, { formato: "redondo" }), "$1,234");
-  assert.equal(pesos(-123450, { formato: "redondo" }), "−$1,235");
-  assert.equal(pesos(-49, { formato: "redondo" }), "$0", "un negativo que se redondea a cero no lleva signo");
-  assert.equal(pesos(95276, { formato: "pago" }), "$952.76", "lo que se paga no se redondea");
-  assert.equal(pesos(45000, { formato: "pago" }), "$450");
-  assert.equal(pesos(-150, { formato: "pago" }), "−$1.50");
-  assert.throws(() => pesos(100, { formato: "aprox" }), /formato desconocido/);
 });
 
 test("celda sin marcas: la cifra estimada va limpia y su supuesto queda en la lista (el tablero, D1 = a)", () => {

@@ -27,6 +27,7 @@
 // a su Mac, nunca viajan.
 
 import { CSS_COBERTURA, bannerCobertura, declararCobertura } from "./cobertura-declarada.mjs";
+import { PESOS_PARA_EL_NAVEGADOR } from "./pesos.mjs";
 
 /** Los meses del modelo se hornean como JSON. Sólo forma esperada:
  *  mesesModelo: [{periodo:"YYYY-MM", centavos:int, boda_n:int}] (24 meses)
@@ -418,7 +419,7 @@ export function generarHtml({ mesesModelo = [], hoy, generadoEn, ingreso, etique
     "var CAMPOS = ['vida', 'efectivo', 'colchon', 'tasa', 'primerSueldo', 'pagos', 'abonos',",
     "              'brutoTitular', 'netoPareja', 'prorrateo', 'cuotaProy', 'montoPedir',",
     "              'saldarEn', 'aguinaldoPareja', 'pctTitular', 'pctPareja'];",
-    "function pesos(c) { return '$' + (c / 100).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }",
+    PESOS_PARA_EL_NAVEGADOR,
     // Las etiquetas y notas del REGISTRO las teclea una persona: se escapan antes de innerHTML.
     "function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }",
     "function leer() {",
