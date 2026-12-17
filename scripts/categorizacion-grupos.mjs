@@ -58,6 +58,7 @@ import { grupos, medir as medirGrupos } from "./lib/acciones/grupos.mjs";
 import { medirMemoriaPrequential, UMBRAL_DEFAULT, UMBRAL_CALIBRACION } from "./lib/memoria-categoria.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { pesos } from "./lib/pesos.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const NOMBRE = "categorizacion-grupos";
@@ -149,7 +150,6 @@ let insumos = armarInsumos({
 
 const pct = (x) => (x == null ? "—" : `${x.toFixed(1)}%`);
 const carpeta = (inst) => String(inst ?? "").split("/").filter(Boolean).at(-1) ?? "";
-const pesos = (c) => `$${(c / 100).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const LADO = { cargo: "cargos", abono: "abonos" };
 
 if (sub === "medir") medir();

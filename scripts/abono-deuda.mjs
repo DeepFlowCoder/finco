@@ -42,6 +42,7 @@ import { parseAmountToCentavos } from "./lib/ingesta.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { pesos } from "./lib/pesos.mjs";
 
 // LISTA BLANCA de banderas (recibo 0099): lo que no está acá se RECHAZA nombrado (exit 2) —
 // una bandera mal tecleada que cae al default sale con exit 0 y una respuesta que NO era la
@@ -64,7 +65,6 @@ function parseArgs(argv) {
 }
 
 const args = parseArgs(process.argv.slice(2));
-const pesos = (c) => `$${(c / 100).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const monto = (c) => (args.montos ? pesos(c) : "·····");
 const aCentavos = (raw, nombre) => {
   const c = parseAmountToCentavos(String(raw ?? "").replace(/[$\s]/g, ""));

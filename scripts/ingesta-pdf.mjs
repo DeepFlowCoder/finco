@@ -142,6 +142,7 @@ import { hoyLocal } from "./lib/fecha-local.mjs";
 import { registrarInvocacionEscritura, autorDeEscritura } from "./lib/escritura-real.mjs";
 import { detalleDeIngesta, acuseDePlanManual, correccionesDePlanJson } from "./lib/ingesta-contrato.mjs";
 import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { pesos } from "./lib/pesos.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
@@ -190,7 +191,6 @@ function parseArgs(argv) {
 }
 
 const args = parseArgs(process.argv.slice(2));
-const pesos = (c) => `$${(c / 100).toFixed(2)}`;
 
 // Los modos de lectura no dejan registro. La ingesta ordinaria y el relleno explícitamente
 // escrito sí lo dejan desde el inicio; el carril manual espera al «sí» que lo vuelve escritura.

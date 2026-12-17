@@ -31,10 +31,10 @@ import { evaluarRegresion, decidirReVeredicto } from "./lib/re-veredicto.mjs";
 import { openLedger, migrate, mesCongelado, actualizarVeredictoAsercion, exigirEscrituraSegura } from "./lib/ledger.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { rutaHogar, tomarHogarParaEscribir } from "./lib/hogar-unidad.mjs";
+import { pesos } from "./lib/pesos.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
-const pesos = (c) => `$${(c / 100).toFixed(2)}`;
 
 // LISTA BLANCA de banderas. Antes cualquier `--loquesea` se guardaba sin usarse y el CLI
 // seguía como si nada: una bandera mal tecleada salía con exit 0 y un resultado que NO era el

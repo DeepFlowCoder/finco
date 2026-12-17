@@ -8,7 +8,8 @@
 // Un hueco se dibuja como hueco (celda punteada, serie quebrada), jamás un cero inventado.
 
 import { esc, envolver, REFERENTE_DE_PORTERO, CSS_GRAFICAS, CSS_PUERTA_DISENO } from "./pagina-local.mjs";
-import { COLOR_DE_CUBETA, svgLineas, pesosCortos, pesos } from "./graficas.mjs";
+import { COLOR_DE_CUBETA, svgLineas, pesosCortos } from "./graficas.mjs";
+import { pesos } from "./pesos.mjs";
 import { controlesDeGasto, coberturaDeCalor, evidenciaDeHabito, periodoDeGasto, CSS_GASTO_COMUN } from "./gasto-presentacion.mjs";
 import { nombreDeCategoria, mesCorto, fechaCorta } from "./nombres-del-hogar.mjs";
 

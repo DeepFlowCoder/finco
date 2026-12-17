@@ -5,7 +5,6 @@
 //                 cada acto y queda a propósito.
 //   SOLO_PRUEBAS  sólo lo importan pruebas: decidir al tocar el archivo si es API o sobra.
 //   PENDIENTE     ningún módulo lo importa y no es del registro: se borra o se usa al tocar el archivo.
-// Motivos de las definiciones de pesos: ver DEFINICIONES_DE_PESOS.
 
 export const MOTIVOS = Object.freeze({ REGISTRO: "REGISTRO", SOLO_PRUEBAS: "SOLO_PRUEBAS", PENDIENTE: "PENDIENTE" });
 
@@ -303,7 +302,7 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/pagos-app.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["MAX_FALLOS","LARGO_CODIGO","ALFABETO_CODIGO","COOKIE_SESION","MOTIVOS_DE_PUERTA","huellaDeFicha","CSS_PUERTA","paginaCodigo","paginaNegada","paginaApagada","paginaTelefono","FORM_SALIR","paginaSalida","VOLVER_AL_TABLERO","paginaTableroTelefono","leerCookie"] },
   { archivo: "scripts/lib/pagos-contrato.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["ESTADOS_DE_CELDA","FUENTES_DEL_COLCHON","FUENTES_DE_CELDA","ESTADOS_DE_COMPUERTA","TIPOS_DE_PRECONDICION","MOTIVOS_DE_CABE","PASOS_DE_CASCADA","CLASES_DE_EVENTO","ESTADOS_DE_MSI","ESTADOS_DE_REEMBOLSOS","NIVELES_DE_COBERTURA","ORDENES_DEL_PLAN","DIRECCIONES","FUENTES_DE_PARAMETRO","ESTADOS_DE_PROPUESTA","ORIGENES_DE_CIFRA","ENTIDADES_DE_PAGO_HECHO","TIPOS_DE_PAGO_HECHO","ESTADOS_DE_PAGO_HECHO","CONFIRMADO_POR","EFECTOS_DE_PAGO_HECHO","ESTADOS_DE_CRUCE","OPERACIONES_DE_PASO","DESTINOS_DE_PASO","CLAVES_DE_OPERANDO","MOTIVOS_DE_RECHAZO"] },
   { archivo: "scripts/lib/pagos-modelo.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["MESES_TENDENCIA","COMANDO_PLAN_DE_HUECOS","MOTIVOS_DE_PAGOS","supuestoCalculado","reintegroDeMensualidades","cascadaDeSacrificio","disponibleDelModelo","abonoDelModelo"] },
-  { archivo: "scripts/lib/pagos-pantalla.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["MAX_CHIPS","CARAS_DE_VEREDICTO","ORIGEN","PASOS","CARAS_DE_PAGO_HECHO","CLASES","FORMATOS_DE_PESOS","pesos","fraseDeAccion","capaVeredicto","capaAgenda","fichaTarjeta","pestanaPlanear","CSS_PAGOS"] },
+  { archivo: "scripts/lib/pagos-pantalla.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["MAX_CHIPS","CARAS_DE_VEREDICTO","ORIGEN","PASOS","CARAS_DE_PAGO_HECHO","CLASES","fraseDeAccion","capaVeredicto","capaAgenda","fichaTarjeta","pestanaPlanear","CSS_PAGOS"] },
   { archivo: "scripts/lib/pantalla.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["DESTINO"] },
   { archivo: "scripts/lib/paso-confirmar.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["TIPOS_DE_TARJETA","papelQueConfirma"] },
   { archivo: "scripts/lib/pasos-de-cuenta.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["PASOS_DE_CUENTA","MARCAS_DE_PASO","pasoDePendiente"] },
@@ -419,33 +418,3 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/version.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["validarFechaDeVersion"] },
   { archivo: "scripts/lib/vivienda-mensual.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["MIN_RETIROS_DEFAULT","MAX_RETIROS_DEFAULT","TOPE_RETIROS","TEXTO_RETIRO_DEFAULT","TEXTO_TRANSFERENCIA_DEFAULT","ESTADOS_DE_MES","formaDeCandidata","cubetaDeCercania","resolverMes"] },
 ]);
-
-/**
- * Definiciones locales de `pesos` que hoy existen en producción, con su cuenta por archivo. Un archivo
- * nuevo o una cuenta mayor es rojo: el formateador de dinero se comparte, no se copia. Lista que sólo baja.
- * El de scripts/lib/escenarios-html.mjs no es una definición de este módulo: es texto de un script que
- * viaja al navegador dentro de una cadena.
- */
-export const DEFINICIONES_DE_PESOS = Object.freeze({
-  "scripts/abono-deuda.mjs": 1,
-  "scripts/boda.mjs": 1,
-  "scripts/calendario-pagos.mjs": 1,
-  "scripts/categorizacion-grupos.mjs": 1,
-  "scripts/categorizacion-local.mjs": 1,
-  "scripts/compromisos.mjs": 1,
-  "scripts/costo-tarjetas.mjs": 1,
-  "scripts/escenarios-prestamo.mjs": 1,
-  "scripts/estrategia-deuda.mjs": 1,
-  "scripts/ingesta-pdf.mjs": 1,
-  "scripts/lib/app-local/pantallas/marco.mjs": 1,
-  "scripts/lib/aserciones.mjs": 1,
-  "scripts/lib/escenario.mjs": 1,
-  "scripts/lib/escenarios-html.mjs": 1,
-  "scripts/lib/graficas.mjs": 1,
-  "scripts/lib/pagos-pantalla.mjs": 1,
-  "scripts/lib/proyeccion-registro.mjs": 1,
-  "scripts/msi.mjs": 1,
-  "scripts/presupuesto.mjs": 1,
-  "scripts/re-veredicto.mjs": 1,
-  "scripts/reconciliar.mjs": 1,
-});

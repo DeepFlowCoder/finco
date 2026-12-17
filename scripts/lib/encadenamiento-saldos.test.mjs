@@ -231,7 +231,7 @@ test("★ §R3-11 — CLI: un anterior que no encadena con el cierre previo se R
     assert.equal(real.status, 1, real.salida);
     assert.match(real.salida, /\[anterior-no-encadena\]/);
     assert.equal(estados(db, "2026-02"), 0, "NADA se escribió");
-    assert.match(ingerir(pdf(SIGNO), "2026-02", db, ["--dry-run", "--montos"]).salida, /E3 falta · \$-123\.45/);
+    assert.match(ingerir(pdf(SIGNO), "2026-02", db, ["--dry-run", "--montos"]).salida, /E3 falta · −\$123\.45/);
 
     // El cierre previo que SÍ encadena ⇒ entra, y lo dice.
     sql(db, "UPDATE asercion_saldo SET saldo_cierre_centavos = ? WHERE periodo = '2026-01'", ant);

@@ -8,6 +8,7 @@
 
 import { upsertAsercion, leerAserciones, estadosConSaldoUltimo } from "./ledger.mjs";
 import { identidadDelResumen, identidadInterna } from "./veredicto-explicable.mjs";
+import { pesos } from "./pesos.mjs";
 
 const CONVENCIONES = ["deuda", "activo"];
 
@@ -458,7 +459,6 @@ export function resumirSaldos(filas) {
  * la dirección (sobra/falta). Con `montos`: además el delta en pesos. JAMÁS filas ni saldos.
  */
 export function lineasSaldos(filas, resumen, { montos = false } = {}) {
-  const pesos = (c) => `$${(c / 100).toFixed(2)}`;
   const out = [];
   const firmas = firmasDeLectura(filas);
   for (const f of filas) {

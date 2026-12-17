@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolver } from "./fronteras.mjs";
 import { definicionesDePesos, exportacionesSinImportador } from "../../tests/herramientas/poda-continua.mjs";
-import { DEFINICIONES_DE_PESOS, EXPORTACIONES_SIN_IMPORTADOR } from "../../tests/herramientas/poda-continua-listas.mjs";
+import { EXPORTACIONES_SIN_IMPORTADOR } from "../../tests/herramientas/poda-continua-listas.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const archivosDelRepo = () => execFileSync("git", ["ls-files", "-z"], { cwd: RAIZ, encoding: "utf8" }).split("\0")
@@ -70,9 +70,9 @@ test("una definición local nueva de pesos es rojo; un parámetro llamado pesos 
   ]);
 });
 
-test("las definiciones de pesos del repo son exactamente las de la lista congelada", () => {
+test("pesos is defined once, in scripts/lib/pesos.mjs: every other module imports it", () => {
   const hallazgos = definicionesDePesos(archivosDelRepo());
   const cuenta = {};
   for (const h of hallazgos) cuenta[h.archivo] = (cuenta[h.archivo] ?? 0) + 1;
-  assert.deepEqual(cuenta, DEFINICIONES_DE_PESOS);
+  assert.deepEqual(cuenta, { "scripts/lib/pesos.mjs": 1 }, "import { pesos } from scripts/lib/pesos.mjs instead of defining a copy");
 });

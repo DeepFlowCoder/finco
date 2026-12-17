@@ -348,7 +348,7 @@ export function leerVariables(base, cuerpo = {}) {
   // Un recorte IGUAL al nivel no es un recorte propio: es «como el nivel» (y da el mismo tope, al centavo).
   for (const [k, p] of Object.entries(v.recortes)) if (p === v.nivel) delete v.recortes[k];
 
-  const pesos = (t) => {
+  const centavosTecleados = (t) => {
     const c = parseAmountToCentavos(t.replace(/^\$\s*/, "").replace(/\s+/g, ""));
     return Number.isInteger(c) && c >= 0 ? c : null;
   };
@@ -358,7 +358,7 @@ export function leerVariables(base, cuerpo = {}) {
     if (t === "") continue;
     tecleado[campo] = t;
     const categoria = campo.slice("baja.".length);
-    const c = pesos(t);
+    const c = centavosTecleados(t);
     if (!bajables.has(categoria)) errores.push({ campo, motivo: "categoria-no-bajable" });
     else if (c == null) errores.push({ campo, motivo: "monto-invalido" });
     else if (c > 0) v.bajas[categoria] = c; // una baja de cero es «nada»: el plan tal cual
@@ -374,7 +374,7 @@ export function leerVariables(base, cuerpo = {}) {
   const te = texto(cuerpo.extra);
   if (te !== "") {
     tecleado.extra = te;
-    const c = pesos(te);
+    const c = centavosTecleados(te);
     if (c == null) errores.push({ campo: "extra", motivo: "monto-invalido" });
     else v.extra_centavos = c;
   }

@@ -37,6 +37,7 @@ import { estadoDeLaFoto, lineasDeLaFoto } from "./lib/boda-ledger.mjs";
 import { pagosDeBodaDesdeDisco } from "./lib/boda-ledger-disco.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { rutaHogar, tomarHogarParaEscribir } from "./lib/hogar-unidad.mjs";
+import { pesos } from "./lib/pesos.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(HERE, "..", "db", "migrations");
@@ -68,7 +69,6 @@ function parseArgs(argv) {
 }
 
 const args = parseArgs(process.argv.slice(2));
-const pesos = (c) => `$${(c / 100).toLocaleString("es-MX", { minimumFractionDigits: 2 })}`;
 
 // ---------------------------------------------------------------- inspeccionar
 if (args.inspeccionar) {

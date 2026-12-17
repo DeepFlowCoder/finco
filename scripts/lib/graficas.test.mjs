@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   svgBarrasApiladas, svgLineas, svgBarrasHorizontales, svgPresupuestoDiario, figuraVacia,
-  pesos, pesosCortos,
+  pesosCortos,
 } from "./graficas.mjs";
 import { CSS_GRAFICAS } from "./pagina-local.mjs";
 
@@ -19,12 +19,12 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 
 // ── (1) SINTAXIS: la lib no importa dominio ni `node:fs` ────────────────────────────────────
 
-test("(1) la lib importa SÓLO `pagina-local.mjs` — ni dominio, ni `node:*`", () => {
+test("(1) the lib imports only `pagina-local.mjs` and the money formatter: no domain, no `node:*`", () => {
   const src = readFileSync(join(HERE, "graficas.mjs"), "utf8")
     .split("\n").filter((l) => !/^\s*(\/\/|\*)/.test(l)).join("\n");
   const imports = [...src.matchAll(/^\s*(?:import|export)\s[^;]*?from\s+["']([^"']+)["']/gms)].map((x) => x[1]);
   assert.ok(imports.length >= 1, "no se leyó ni una importación: el test sería vacuo");
-  assert.deepEqual([...new Set(imports)].sort(), ["./pagina-local.mjs"]);
+  assert.deepEqual([...new Set(imports)].sort(), ["./pagina-local.mjs", "./pesos.mjs"]);
   assert.equal(/\bimport\s*\(|\brequire\s*\(/.test(src), false, "la lib carga módulos dinámicamente");
 });
 
@@ -162,9 +162,7 @@ test("(5d) los rótulos directos del acumulado: «hoy · $X» con su punto y «t
 
 // ── formato: aritmética entera, sin flotantes ───────────────────────────────────────────────
 
-test("pesos y pesosCortos formatean enteros sin aritmética de flotantes", () => {
-  assert.equal(pesos(123456), "$1,234.56");
-  assert.equal(pesos(-500), "−$5.00");
+test("pesosCortos writes a short axis label from whole centavos", () => {
   assert.equal(pesosCortos(1200000), "$12k");
   assert.equal(pesosCortos(250000), "$2.5k");
   assert.equal(pesosCortos(9800), "$98");

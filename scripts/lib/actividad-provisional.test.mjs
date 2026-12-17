@@ -287,7 +287,8 @@ test("§AP-5b · ops/actividad.sh pasa por el CLI con las rutas inyectadas y nun
 test("§AP-6 · «Planear» dibuja HOY rotulado PROVISIONAL; sin montos, el acumulado y el rango no salen", async () => {
   const { construirModeloPagos } = await import("./pagos-modelo.mjs");
   const { validarModeloPagos } = await import("./pagos-contrato.mjs");
-  const { renderPagos, pesos } = await import("./pagos-pantalla.mjs");
+  const { renderPagos } = await import("./pagos-pantalla.mjs");
+  const { pesos } = await import("./pesos.mjs");
   const ins = JSON.parse(readFileSync(join(ROOT, "tests", "fixtures", "pagos", "insumos-denso.json"), "utf8"));
   const MES = (extra = {}) => ({ n: 80, necesario: 1_500_000, discrecional: 500_000, mixto: 200_000, deuda: 0, "sin-categoria": 200_000, unico: 0, mecanica: 0, vivienda: 0, ingreso_visto: 0, porDia: {}, porDiaCubeta: {}, n_provisional: 0, ...extra });
   ins.presupuesto = {

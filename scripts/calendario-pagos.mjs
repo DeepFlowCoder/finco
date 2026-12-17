@@ -45,6 +45,7 @@ import {
 import { normalizarCompromisos, cruceConContrato } from "./lib/compromisos.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { pesos } from "./lib/pesos.mjs";
 
 // LISTA BLANCA de banderas. Antes cualquier `--loquesea` se guardaba sin usarse y el CLI
 // seguía como si nada: una bandera mal tecleada salía con exit 0 y un resultado que NO era el
@@ -80,7 +81,6 @@ const HOY = hoyLocal();
 const hoy = args.hoy || HOY;
 if (!/^\d{4}-\d{2}-\d{2}$/.test(hoy)) { console.error("calendario-pagos: --hoy debe ser YYYY-MM-DD"); process.exit(2); }
 const alertaDias = Number(args.alerta ?? 7);
-const pesos = (c) => `$${(c / 100).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 // UN MONTO QUE NO SE PUDO MEDIR NO SE DIBUJA COMO CERO. `·····` es la máscara de los pesos
 // (permiso apagado) y `—` es «no hay número»: son dos cosas distintas y se ven distintas.
 const monto = (c) => (c == null ? "—" : args.montos ? pesos(c) : "·····");

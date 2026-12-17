@@ -1,7 +1,7 @@
 // Vista compartida de filtros y evidencia, sin reloj, red ni lectura del libro.
 import { esc } from "./pagina-local.mjs";
 import { mesCorto, fechaCorta, nombreDeCategoria } from "./nombres-del-hogar.mjs";
-import { pesos } from "./graficas.mjs";
+import { pesos } from "./pesos.mjs";
 export const DIAS_DE_GASTO = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
 export function periodoDeGasto(p) {
   return p.tipo === "semana" ? `semana del ${p.semana ? fechaCorta(p.semana) : "sin datos"}`

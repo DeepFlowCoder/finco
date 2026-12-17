@@ -17,6 +17,7 @@
 // capitán por su cookie; la puerta del teléfono por `--montos`). Acá el permiso viaja explícito.
 
 import { esc } from "./pagina-local.mjs";
+import { pesos } from "./pesos.mjs";
 
 const MASCARA = "·····";
 
@@ -33,14 +34,6 @@ export const COLOR_DE_CUBETA = Object.freeze({
   "sin-categoria": "var(--t-unk)",
   deuda: "var(--t-deu)",
 });
-
-/** Centavos enteros → `$1,234.56`. Formatear no es calcular: aritmética entera, sin flotantes. */
-export function pesos(centavos) {
-  const signo = centavos < 0 ? "−" : "";
-  const abs = Math.abs(centavos);
-  const enteros = String(Math.trunc(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return `${signo}$${enteros}.${String(abs % 100).padStart(2, "0")}`;
-}
 
 /** Un importe corto para las marcas del eje: `$1.2k`, `$98` — escala, no el número exacto. */
 export function pesosCortos(centavos) {
