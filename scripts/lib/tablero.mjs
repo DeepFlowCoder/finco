@@ -37,7 +37,6 @@ import { CSS_COBERTURA, bannerCobertura, declararCobertura, pctTexto } from "./c
 
 // --- Escape: TODO lo que viene del modelo pasa por acá antes de tocar el HTML.
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const pesos = (c) => `$${(Math.abs(c ?? 0) / 100).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 // En una hoja de tablero los centavos son ruido: el número manda por su orden de magnitud,
 // no por su exactitud al centavo. El ledger sigue siendo el que lleva centavos.
 const pesosCortos = (c) => `$${Math.round(Math.abs(c ?? 0) / 100).toLocaleString("es-MX")}`;

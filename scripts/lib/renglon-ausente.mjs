@@ -65,7 +65,6 @@ export const UMBRAL_RENGLON_VACIO = 1.5;
  */
 export const MIN_PASOS_TIPICOS = 3;
 
-export const VEREDICTOS = new Set(["indicio", "ciega", "limpia"]);
 export const EVIDENCIAS = new Set(["tinta-de-movimiento", "renglon-vacio"]);
 export const CEGUERAS = new Set(["extremo-del-bloque", "salto-de-pagina", "sin-paso-tipico", "sin-columnas", "fila-sin-banda", "sin-geometria"]);
 

@@ -3,7 +3,6 @@
 import { RUTAS } from "./app-local/contrato.mjs";
 import { CLASES_DE_LINEA } from "./app-local/contrato-linea.mjs";
 
-export const CLASES_HOGAR = Object.freeze(["lectura", "cotidiana", "solo-capitan", "solo-mac"]);
 export const CLASES_POR_RUTA = Object.freeze({
   [`GET ${RUTAS.portada}`]: "lectura",
   [`GET ${RUTAS.historial}`]: "lectura",

@@ -33,8 +33,6 @@ export const RECIBOS_HEREDADOS = Object.freeze([
 // válidos con un comando basura que no re-ejecutaba nada; con la flecha dentro del span salen
 // `green-no-parseable`. No se reescriben: tocarlos los metería en las notas de la próxima versión
 // como si fueran nuevos. Mismas reglas que la primera lista, con su propio tope.
-export const ULTIMO_FLECHA_FUERA = "0481";
-
 export const RECIBOS_FLECHA_FUERA = Object.freeze([
   "0086", "0087", "0088", "0089", "0090", "0091", "0092", "0113", "0116", "0117",
   "0119", "0120", "0121", "0122", "0123", "0129", "0131", "0132", "0133", "0166",
