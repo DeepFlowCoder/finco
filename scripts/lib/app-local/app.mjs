@@ -66,7 +66,7 @@ import { RUTEO_AGENTES } from "./rutas/agentes.mjs";
 // Lo que otros módulos y pruebas importan de acá vive en su pantalla.
 export { GLOSAS_DEL_DESPACHO, filaVista } from "./rutas/comun.mjs";
 export { hrefNivel } from "./rutas/tablero.mjs";
-export { vueltaDe, pedidoDeCuerpo } from "./rutas/registro.mjs";
+export { pedidoDeCuerpo } from "./rutas/registro.mjs";
 export { pedidoDeRefinanciar } from "./rutas/refinanciar.mjs";
 
 

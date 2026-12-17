@@ -639,8 +639,8 @@ const SECCIONES_HSBC = [
 ];
 const RE_SUBTABLA_HSBC = /^tarjeta (titular|adicional)\b/;
 /** El NOMBRE de las dos columnas que hacen falta, tal como el banco las imprime. */
-export const COLUMNA_MONTO_ORIGINAL = /\bmonto original\b/;
-export const COLUMNA_CONTADOR_DE_PAGO = /\bde pago\b/;
+const COLUMNA_MONTO_ORIGINAL = /\bmonto original\b/;
+const COLUMNA_CONTADOR_DE_PAGO = /\bde pago\b/;
 const RE_CONTADOR = /^(\d{1,3}) ?de ?(\d{1,3})$/;
 
 function textoDeTitulo(fila) {

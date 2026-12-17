@@ -14,7 +14,7 @@ import { escribirJsonPrivado, shaDeTexto } from './json-privado.mjs';
 import { armarPlan, negativa, estable } from './comun.mjs';
 import { conEscritura, autorDeEscritura } from '../escritura-real.mjs';
 import { hoyLocal } from '../fecha-local.mjs';
-export { MEDIOS_DE_GASTO, ESTADOS_DE_ANOTACION, GLOSAS_ANOTAR, pedidoDeAnotacion, estadoDeAnotacion } from '../gasto-anotado.mjs';
+export { ESTADOS_DE_ANOTACION, GLOSAS_ANOTAR, pedidoDeAnotacion, estadoDeAnotacion } from '../gasto-anotado.mjs';
 export { leerAnotaciones, rutaDeAnotaciones, rutaDeLineas, rutaDeApodos } from '../gasto-anotado-disco.mjs';
 export { MOTIVOS_DE_LINEA } from '../linea-de-gasto.mjs';
 export { pedidoDeLinea } from '../linea-por-revisar.mjs';

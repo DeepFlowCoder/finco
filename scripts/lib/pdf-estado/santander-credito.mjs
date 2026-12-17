@@ -300,7 +300,7 @@ export function limiteGeometricoSantanderCredito(paginas) {
  * `estructuraInferida` y `alcanceHSBC`: `extraerMovimientos` consulta el alcance una vez por fila.
  */
 const memoGeometria = new WeakMap();
-export function limiteGeometricoInferido(paginas) {
+function limiteGeometricoInferido(paginas) {
   if (!memoGeometria.has(paginas)) memoGeometria.set(paginas, limiteGeometricoSantanderCredito(paginas));
   return memoGeometria.get(paginas);
 }

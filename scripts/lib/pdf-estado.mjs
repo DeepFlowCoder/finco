@@ -29,19 +29,19 @@ export {
   formaToken, firmaFila, parsePorcentaje, parseImporteACentavos,
 } from "./pdf-estado/tokens.mjs";
 export {
-  importeConMilesConPunto, HOMOGLIFOS_MES_SANTANDER_CREDITO, mesPorHomoglifos, parseFechaSantanderCredito, formaDeFechaIlegible, filaConFechaIlegibleSantanderCredito, limiteDetalleSantanderCredito, detalleGeometricoSantanderCredito, limiteGeometricoSantanderCredito, limiteGeometricoInferido,
+  importeConMilesConPunto, HOMOGLIFOS_MES_SANTANDER_CREDITO, mesPorHomoglifos, parseFechaSantanderCredito, formaDeFechaIlegible, filaConFechaIlegibleSantanderCredito, limiteDetalleSantanderCredito, detalleGeometricoSantanderCredito, limiteGeometricoSantanderCredito,
 } from "./pdf-estado/santander-credito.mjs";
 export {
   resolverFechas, resolverFechasPorCorte, parseFechaBBVA, resolverFechasExplicitas, esCreditoSinDia,
 } from "./pdf-estado/fechas.mjs";
 export {
-  esMovimientoHSBC, extraerTotalesHSBC, TOL_COLUMNA_MONTO_HSBC, alcanceDelDesgloseHSBC, esFilaDelDesgloseHSBC, montoDelDesgloseHSBC, COLUMNA_MONTO_ORIGINAL, COLUMNA_CONTADOR_DE_PAGO, comprasNuevasAMesesHSBC, columnaDeMarcadorHSBC, bandaDelBloqueHSBC,
+  esMovimientoHSBC, extraerTotalesHSBC, TOL_COLUMNA_MONTO_HSBC, alcanceDelDesgloseHSBC, esFilaDelDesgloseHSBC, montoDelDesgloseHSBC, comprasNuevasAMesesHSBC, columnaDeMarcadorHSBC, bandaDelBloqueHSBC,
 } from "./pdf-estado/hsbc.mjs";
 export {
-  SEPARACION_DE_COLUMNA, HOLGURA_DE_COLUMNA, columnasDeEncabezado, columnaLlamada, caeEnLaColumna, encabezadoDeLaTabla, seccionDeLaFila,
+  SEPARACION_DE_COLUMNA, columnasDeEncabezado, columnaLlamada, caeEnLaColumna, encabezadoDeLaTabla, seccionDeLaFila,
 } from "./pdf-estado/columnas.mjs";
 export {
-  NOMBRE_COLUMNA_IMPORTE, MIN_RENGLONES_DE_COLUMNA, HOLGURA_DE_EJE, MAX_HUECO_DE_BANDA, MIN_COLUMNAS_CORROBORADAS, SIN_ESTRUCTURA, SIN_PARTE, ejesDeImporte, tablasDelEje, pieCierraLaTabla, encabezadoDeLaBanda, estructuraDePagina, estructuraDelDocumento, MIN_FECHADAS_EN_REJILLA, filaEnRejilla, rejillasDelDocumento, estructuraInferida, columnaDeLaFila, importesEnLaColumna,
+  NOMBRE_COLUMNA_IMPORTE, MIN_RENGLONES_DE_COLUMNA, SIN_ESTRUCTURA, SIN_PARTE, ejesDeImporte, tablasDelEje, pieCierraLaTabla, estructuraDePagina, estructuraDelDocumento, MIN_FECHADAS_EN_REJILLA, filaEnRejilla, rejillasDelDocumento, estructuraInferida, columnaDeLaFila, importesEnLaColumna,
 } from "./pdf-estado/estructura.mjs";
 export {
   PERFILES, perfilesDisponibles,
@@ -62,5 +62,5 @@ export {
   bandasDeTotalesSantanderCredito, extraerTotalesSantanderCredito, REDACCIONES_DE_PIE, redaccionesDePieNoReconocidas, renglonesDePie,
 } from "./pdf-estado/santander-credito-pie.mjs";
 export {
-  TOL_COLUMNA_TOTALES, importePartidoEnTokens, MARGEN_BANDA_BLOQUE,
+  importePartidoEnTokens, MARGEN_BANDA_BLOQUE,
 } from "./pdf-estado/pie-comun.mjs";
