@@ -630,6 +630,19 @@ export function panelDeDatos(e) {
 <div class="reg-agregar reg-enlaces"><a class="reg-volver" href="finco-ventana:exportar">Exportar mis datos</a><a class="reg-volver" href="finco-ventana:importar">Importar una carpeta o un .zip</a></div>${ultima}</section>`;
 }
 
+const DISCO = {
+  activado: "El disco de esta Mac está cifrado (FileVault está encendido): quien se lleve la Mac apagada no puede leer tus datos.",
+  desactivado: "El disco de esta Mac no está cifrado (FileVault está apagado): quien tenga la Mac en sus manos, o su disco, puede leer tus datos sin tu contraseña. Puedes encenderlo en Ajustes del Sistema, Privacidad y seguridad, FileVault.",
+  "en-curso": "El cifrado del disco de esta Mac (FileVault) está en marcha: mientras no termine, tus datos no están del todo protegidos.",
+  desconocido: "No pude comprobar si el disco de esta Mac está cifrado (FileVault). Revisa en Ajustes del Sistema, Privacidad y seguridad.",
+};
+/** One line about the Mac's disk. It informs and never blocks anything. */
+export function lineaDeDisco(e) {
+  if (!e.disco) return "";
+  const t = DISCO[e.disco.estado] ?? DISCO.desconocido;
+  return `<p class="reg-glosa" data-disco="${esc(e.disco.estado)}">${esc(t)}</p>`;
+}
+
 /** El libro recién creado: nada que mostrar todavía, sólo por dónde empezar. Se va con la primera cosa agregada. */
 export const sinNingunaCosa = (e) => ["prestamo", "tarjeta", "cuenta"].every((ent) => !e.fichas[ent].length) && ["tarjeta", "prestamo"].every((ent) => !e.retiradas[ent].length);
 function bienvenida(e) {
@@ -653,6 +666,7 @@ ${franja("reg-debes-t", "Lo que debes", "préstamos y tarjetas", par(panelDeCosa
 ${franja("reg-tienes-t", "Lo que tienes", "cuentas y lo que ya no cuenta", par(panelDeCosas(e, "cuenta"), panelDeRetiradas(e)))}
 </details>
 ${bloqueDeAgentesPantalla(e)}
+${lineaDeDisco(e)}
 ${panelDeDatos(e)}
 ${mantenimiento()}
 </div>`;

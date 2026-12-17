@@ -133,6 +133,7 @@
 import { createServer } from "node:http";
 import { execFileSync } from "node:child_process";
 import { randomUUID, randomBytes } from "node:crypto";
+import { apretarAlArrancar, MODO_CARPETA as MODO_DIR, MODO_ARCHIVO } from "./lib/permisos-hogar.mjs";
 import { writeFileSync, readFileSync, existsSync, mkdirSync, chmodSync, rmSync, statSync, lstatSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -184,8 +185,6 @@ const dbDefault = () => rutaHogar("data/base_datos/ledger.sqlite"), storeDefault
 // 0700 y archivo 0600. Se aplican con `chmod` DESPUÉS de crear porque el `mode` de `mkdir`/
 // `writeFile` lo recorta el umask del capitán y sólo aplica al crear — un archivo reescrito
 // conservaría los permisos que ya tenía.
-const MODO_DIR = 0o700;
-const MODO_ARCHIVO = 0o600;
 
 const PUERTO_DEFAULT = 8099;   // fuera del bloque 8080-8086 que ya usan las landings
 // EL RELOJ, corregido el 2026-09-05. Eran 900s (15 min) contados DESDE EL ENCENDIDO, y eso
@@ -1087,7 +1086,7 @@ function entregarAppLocal(res, metodo, ruta, consulta, cuerpo, archivos, sesion)
   try {
     r = manejarAppLocal({
       metodo, ruta, consulta, cuerpo, archivos,
-      ctx: { rutas: RUTAS_APP_LOCAL, bitacora: args.bitacora, raiz: RAIZ_COBERTURA_APP, adelanto: ADELANTO_APP, apagar: (motivo) => apagar(motivo, 0), agentes: { via: "app-local" },
+      ctx: { rutas: RUTAS_APP_LOCAL, bitacora: args.bitacora, raiz: RAIZ_COBERTURA_APP, adelanto: ADELANTO_APP, apagar: (motivo) => apagar(motivo, 0), agentes: { via: "app-local" }, disco: {},
         ...(persona ? { quien: quienDeLaMac(persona), persona: { persona: persona.persona, nombre: persona.nombre, rol: persona.rol } } : {}) },
     });
   } catch (e) {
@@ -1245,6 +1244,7 @@ function falloDelReceptor(res, e) {
 // 127.0.0.1 EXPLÍCITO. Nunca 0.0.0.0: servir sin ruta ni interfaz ya publicó `data/`, `state/`,
 // `config/` y `.git` en la red privada del capitán una vez. Lo que sale a la tailnet lo decide
 // `tailscale serve`, que es reversible y se ve en `tailscale serve status`.
+apretarAlArrancar(RAIZ_COBERTURA_APP); // before the first request: modes wider than 0700/0600 are closed (FINC-50)
 servidor.listen(puerto, "127.0.0.1", () => {
   const cuando = reiniciarReloj();
   console.log("");

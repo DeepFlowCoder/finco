@@ -39,6 +39,7 @@ import { leerDocumentosDeDisco } from "./lib/documentos-disco.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { auditarVersiones } from "./lib/version-disco.mjs";
 import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { modosMasAnchos } from "./lib/permisos-hogar.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
@@ -360,7 +361,16 @@ catch { propuestasAsesor = { vivas: 0, purgadas: 0, fallidas: 1, ilegibles: 0 };
 const dirEstados = rutaHogar(join("data", "estados_cuenta"), ROOT);
 const cajasPdf = existsSync(dirEstados) ? auditarCajas(pdfsBajo(dirEstados)) : null;
 
-const ok = versiones.ok && herencia.ok && resumen.invalidos === 0 && resumen.reejec_fail === 0 && canary.pass && noRed.pass && audit.ok && registroRecibos.ok && !saldos.rompe && !canaryCargado.rompe && borradores.fallidos === 0 && propuestasAsesor.fallidas === 0 && (cajasPdf == null || cajasPdf.ok);
+// --- FINC-50: the household's folders are 0700 and its files 0600. LEAK-SAFE: counts per top folder, never a file name. ---
+let permisos;
+try {
+  const anchos = modosMasAnchos(ROOT);
+  const porCarpeta = {};
+  for (const a of anchos) { const c = a.ruta.split("/")[0]; porCarpeta[c] = (porCarpeta[c] || 0) + 1; }
+  permisos = { ok: anchos.length === 0, anchos: anchos.length, porCarpeta };
+} catch { permisos = { ok: false, anchos: 0, porCarpeta: {}, ilegible: true }; }
+
+const ok = permisos.ok && versiones.ok && herencia.ok && resumen.invalidos === 0 && resumen.reejec_fail === 0 && canary.pass && noRed.pass && audit.ok && registroRecibos.ok && !saldos.rompe && !canaryCargado.rompe && borradores.fallidos === 0 && propuestasAsesor.fallidas === 0 && (cajasPdf == null || cajasPdf.ok);
 
 // --- Reporte leak-safe. En --quiet: en éxito solo el resumen; en fallo, detalles.
 const quiet = !!args.quiet;
@@ -407,6 +417,7 @@ console.log(
     `${!hayRegistro ? "" : `(${registroRecibos.total} números acuñados` +
     `${registroRecibos.ok ? "" : `; ${motivosDeAlarma(registroRecibos).join("; ")}`})`}`,
 );
+console.log(`self-audit: permisos del hogar → ${permisos.ok ? "OK" : "ALARMA"} (${permisos.ilegible ? "no se pudo leer" : `${permisos.anchos} entradas más abiertas que 0700/0600${permisos.anchos ? `: ${Object.entries(permisos.porCarpeta).map(([c, n]) => `${c} ${n}`).join(", ")}; la app las cierra al arrancar` : ""}`})`);
 console.log(!hayRegistro ? `self-audit: versiones → omitido (sin receipts/; omitido ≠ verde)` : `self-audit: versiones → ${versiones.ok ? "OK" : "ALARMA"} (${versiones.total} notas${versiones.motivos.length ? `; ${versiones.motivos.join(", ")}` : ""}${versiones.avisos.length ? `; aviso: ${versiones.avisos.join(", ")}` : ""})`);
 console.log(
   `self-audit: borradores de formulario (§N1) → ${borradores.fallidos ? "ALARMA" : "OK"} ` +
