@@ -27,6 +27,13 @@ export const NOTAS_ES = Object.freeze({
     ],
     arreglos: [],
   },
+  "v1.8": {
+    nuevos: ["Los asuntos abiertos aparecen como tarjetas «Por decidir» arriba del Tablero, hasta tres, y el bloque desaparece cuando no hay nada abierto."],
+    arreglos: [
+      "Importar un respaldo en una instalación nueva pide un solo «sí», en lugar de avisar que la app ya tiene tus datos.",
+      "«Tu registro» dice que aún no tienes cuentas, tarjetas ni préstamos cuando de verdad no hay ninguno, aunque el hogar ya tenga otros datos.",
+    ],
+  },
 });
 
 /** `v` con sus viñetas en español, o `v` sin tocar si no hay traducción que calce con el original. */
