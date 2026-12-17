@@ -78,11 +78,11 @@ trae su historia ni sus recibos (`receipts/` parte del número donde se quedó e
 
 ## Versions and updates
 
-Each `vX.Y` tag publishes a version with `finco-X.Y-arm64.dmg` (Apple Silicon), its SHA256 hash and the notes in
-Spanish. `finco-X.Y-x86_64.dmg` (Intel) comes with it only when it builds: Homebrew no longer builds Intel bottles,
-so the Intel dmg is best effort and a version can go out without it. In the app, «Novedades» › «Buscar versión nueva»
-checks GitHub only when you press it, and on an Intel Mac it offers only versions that have an Intel dmg; installing
-and going back to the previous version ask for one confirmation, keep the previous version and never touch `data/`.
+A version is published when its notes merge: the release rehearses the previous published version installing it and going
+back on an invented household, and only then publishes `finco-X.Y-arm64.dmg` (Apple Silicon only, no Intel Mac installer),
+its SHA256 hash and the notes in Spanish. In the app, «Novedades» › «Buscar versión nueva» checks GitHub only when you
+press it; installing and going back to the previous version ask for one confirmation, keep the previous version and never
+touch `data/`. How a release is made: `releases/README.md`.
 
 ## License
 

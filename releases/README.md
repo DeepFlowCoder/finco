@@ -80,8 +80,8 @@ inherited note is the floor: `siguiente` gives the version after it (if the last
 its notes cover the copy's receipts from `INICIO`.
 
 El capitán revisa las notas en inglés antes de autorizar el corte. Sólo entonces se
-creará el tag anotado y el release de GitHub. `push: tags: ['v*']` dispara ambas tandas
-con historia completa. `scripts/version.mjs` no etiqueta, publica, instala ni reinicia.
+fusiona el PR de las notas, y esa fusión es la que publica (sección «Publicar una versión»):
+nadie crea ni empuja un tag a mano. `scripts/version.mjs` no etiqueta, publica, instala ni reinicia.
 
 **The release page.** `node scripts/version.mjs page vX.Y` prints the notes as the GitHub release shows them,
 and `release.yml` publishes exactly that, followed by the install steps and the checksums: without the technical
@@ -321,39 +321,56 @@ ahí) y **mira sólo el código**: sus chequeos de saldos, cajón, pagos y docum
 `data/base_datos/ledger.sqlite` de esa carpeta, que no tiene libro, y dicen «omitido (sin ledger en ruta
 default; omitido ≠ verde)». Ningún agente vigila los datos de `~/finco`.
 
-## Primer corte después de fusionar V3
+## Publicar una versión
 
-Este repositorio fusiona con squash: ni el tag ni las notas finales se cortan sobre
-la cabeza del PR. El SHA `hasta` de las notas debe quedar en la historia de `main`;
-un SHA de la rama desaparece de esa historia al hacer squash, aunque el código sea
-idéntico. Por instrucción de firstmate, el corte inicial queda para después de la
-fusión de V3, a cargo de firstmate o del capitán. Este PR no deja un tag remoto.
-
-En un checkout de desarrollo con `main` actualizado, árbol limpio y CI verde,
-prepara las notas con la herramienta (no requieren otro recibo de empaque):
+Publicar es fusionar el PR que añade `releases/vX.Y.md`: `.github/workflows/release.yml` arranca cuando
+termina la `suite` de ese commit en `main`, y la corrida sólo queda verde si la versión está publicada y verificada.
+Nadie empuja un tag: lo crea el flujo, anotado, justo antes de publicar.
 
 ```sh
-node scripts/version.mjs notas v1.0 --escribir
-node scripts/version.mjs auditar v1.0
+node scripts/version.mjs proponer     # el número y las notas completas, para la tarjeta de la versión
+node scripts/version.mjs notas vX.Y --escribir
+node scripts/version.mjs auditar vX.Y
 ```
 
-Revisa las notas e incorpóralas a `main` por el flujo habitual. Ese cambio lleva sólo
-las notas: así su `hasta` sigue siendo un antecesor de `main` tras el squash. Si se
-fusionaron otros recibos entretanto, regenera desde el nuevo `main`, como exige el
-auditor. Después, con esas notas en `main`, CI verde y el corte aprobado:
+**La regla del número** (versiones posteriores a v1.8; las anteriores conservan su regla): un `feat` en el tramo sube el
+minor, sólo `fix` sube el parche, y un tramo sin `feat` ni `fix` no tiene versión (`sin-feat-ni-fix`). La asignación sale
+del asunto del commit (`type(scope): …`); un `!` no sube el mayor. **2.0 está reservada**: `MAYORES_APROBADAS`
+(`scripts/lib/version.mjs`) está vacío y un mayor sale rojo (`version-mayor-reservada`) hasta que el capitán lo apruebe ahí.
 
-```sh
-node scripts/version.mjs auditar v1.0
-node scripts/etiquetar.mjs crear v1.0
-git push origin refs/tags/v1.0
-```
+**Las notas cuentan cada feat y fix.** Lo cubre (a) un recibo del tramo cuyo `code_sha` es ese commit, (b) un recibo que
+el propio commit añade o (c) una línea declarada `releases/lineas/<sha12>.md` con `commit:`, `novedad:` y `novedad_es:`
+(la clase `arreglo:` debe coincidir en ambas). Falta una y la auditoría sale roja con `feat-o-fix-sin-nota:<sha7,…>`.
+Estas líneas, como los recibos, deben estar en `main` antes del PR de las notas (se leen en `hasta`). El español sale de
+`novedad_es:` y se escribe en las notas bajo `## Notas en español`; ya no se teclea aparte (`NOTAS_ES` no crece).
 
-`etiquetar.mjs crear` se niega si la corrida de `suite` del push a `main` de ese commit no terminó
-verde (la del PR no cuenta: la tanda lenta sólo corre en `main`), y si no, audita las notas y crea
-el tag anotado sin empujarlo. Si alguien empuja un tag a mano, el job `verde-de-main` del CI deja
-rojo el check de ese tag cuando el commit no tiene su suite de main verde.
+**La cadena de `release.yml`**, cada paso detrás del anterior:
 
-Comprueba también las dos tandas del CI disparado por el tag. No lo muevas ni
-sobrescribas. La publicación no instala nada en la Mac: después del corte aprobado,
-el capitán invoca `sh ops/version.sh instalar v1.0` en su checkout de uso.
-La indicación de versión en la app y Novedades siguen siendo V4.
+1. `decidir` se niega si el commit no está en `main`, su `suite` de `main` no terminó verde, la etiqueta ya existe o las
+   notas no pasan `auditar`. Un push a `main` sin notas nuevas termina verde sin construir nada.
+2. `armar` construye el dmg de Apple silicon en `macos-15`, con constancia de procedencia (`gh attestation verify`).
+3. `borrador` crea la versión **como borrador** con el dmg, su `.sha256` y la página de notas.
+4. `ensayo` instala el dmg anterior publicado sobre un hogar inventado, le ofrece el nuevo desde un servidor local
+   (`FC_VERSIONES_FUENTE`), lo instala, abre el hogar, migra su libro y vuelve a la anterior; abre el hogar con las tres.
+5. `publicar` compara los bytes del borrador con lo ensayado, crea y empuja el tag anotado y publica.
+6. `verificar` lee la API pública con el lector de la versión anterior (debe recibir la oferta), arma la página de
+   descargas y comprueba la huella y la constancia.
+
+Lo que se ensaya es el dmg que se publica, no uno parecido. Una versión que no pasa el ensayo queda como borrador y nadie
+la recibe. Si `verificar` falla, la versión ya es pública (los tags y versiones publicados no se reescriben): se corrige con
+un parche. Para repetir una publicación a mano: `workflow_dispatch` desde `main` con `version=vX.Y` (borra el borrador
+huérfano y vuelve a empezar; si el tag existe, se niega).
+
+**Sólo Apple silicon.** No hay dmg para Intel y la página de descargas lo dice. La ventana y el instalador no cambian.
+
+**Node fijado.** El Node que lleva el paquete sale de `ops/dev/node-fijado.json` (versión y hash por chip), no de lo que
+publique nodejs.org ese día. Subirlo: `node ops/dev/descargar-node.mjs --proponer 26.x.y` imprime el JSON para revisar
+contra `SHASUMS256.txt` firmado y se edita el archivo en un PR.
+
+**Acciones fijadas.** Toda `uses:` de `.github/workflows/` va por commit completo con su versión en un comentario;
+`publicacion-flujos.test.mjs` lo exige. Los ajustes del repositorio (reglas de tags `v*`, versiones inmutables, exigir
+acciones fijadas) no viven en este archivo: son del plan de seguridad de datos.
+
+`etiquetar.mjs crear` quedó para rescates de un mantenedor; el job `verde-de-main` de la `suite` sigue dejando rojo un tag
+empujado a mano sobre un commit sin su `suite` de `main` verde. La publicación no instala nada en ninguna Mac: instalar es
+la ventana de finco (V3) o `sh ops/version.sh instalar vX.Y`.

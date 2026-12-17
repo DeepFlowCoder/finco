@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   # release.yml uses the job token, so publishing a release does not trigger a release event.
-  # A failed Intel job can still leave a published Apple silicon package.
+  # The release run ends only after the version is published and verified, so the page it deploys is that version's.
   workflow_run:
     workflows: [release]
     types: [completed]

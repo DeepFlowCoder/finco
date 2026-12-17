@@ -93,6 +93,15 @@ datos reales (data/ gitignored, fixtures sintéticas). El gate corre en el PR; f
 `account`, el gate lo bloquea). **Una migración nueva se numera con
 `node scripts/migracion.mjs siguiente`** (`migraciones.test.mjs` niega dos con el mismo `NNNN`). →
 recibo 0124 (archivo privado), recibo 0273 (archivo privado). Notas generadas: `releases/README.md` (0373).
+## A release publishes itself from the merge of its notes, and nobody pushes a tag
+`release.yml` starts after the `suite` of a `main` commit that adds `releases/vX.Y.md` and ends green only when the version is
+published and verified (gate, draft, rehearsal on an invented household, publish, live check): see `releases/README.md` «Publicar
+una versión». Why: a hand-pushed tag skipped every check. Four rules ride with it: every `uses:` is pinned by full commit SHA (a tag
+can move; `publicacion-flujos.test.mjs` judges all workflows); the bundled Node is pinned by version and hash in
+`ops/dev/node-fijado.json` (change it only with `descargar-node.mjs --proponer`); the number is derived (`feat` → minor, only `fix`
+→ patch, 2.0 reserved in `MAYORES_APROBADAS`); every `feat`/`fix` in a range is covered by a receipt or a `releases/lineas/<sha12>.md`
+line, each with its `novedad_es`, or the audit is red. `node scripts/version.mjs proponer` prints the number and notes. Releases are
+Apple silicon only. Repository settings (tag rules, immutable releases) are not in this repo's files.
 ## El canary diario: se INSTALA, no se instala solo
 El plist trackeado no carga en launchd por existir: `sh ops/canary.sh instalar` es acción del
 capitán. **El guard contra el silencio vive en `self-audit`** (`canary cargado en launchd`;

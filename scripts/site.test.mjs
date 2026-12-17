@@ -65,16 +65,17 @@ test("an Apple-only release does not borrow the Intel installer of another versi
   ]);
 });
 
-test("a release with both chips pairs each download with the right checksum", t => {
+test("an Intel installer in a release is never offered: the page says finco is for Apple silicon only", t => {
   const release = published("v1.6", "finco-1.6-x86_64.dmg", "finco-1.6-arm64.dmg.sha256",
     "finco-1.6-arm64.dmg", "finco-1.6-x86_64.dmg.sha256");
   assert.deepEqual(downloads(t, release), [
     ["Download for Apple silicon", release.assets[2].browser_download_url],
-    ["Download for Intel", release.assets[0].browser_download_url],
     ["Apple silicon", release.assets[1].browser_download_url],
-    ["Intel", release.assets[3].browser_download_url],
     ["Release notes", `${releases}/tag/v1.6`],
   ]);
+  const page = readFileSync(join(preview(t, release), "download/index.html"), "utf8");
+  assert.match(page, /finco is for Macs with Apple silicon \(M1 or later\) only\. There is no installer for Intel Macs\./);
+  assert.doesNotMatch(page, /Download for Intel/);
 });
 
 test("a missing checksum or a link outside the release prevents publishing a broken main download", async t => {
@@ -111,7 +112,8 @@ test("the production build checks every rendered installer and checksum before w
     return new Response(null, { status: 200 });
   });
   const links = downloadLinks(readFileSync(join(directory, "download/index.html"), "utf8"));
-  assert.deepEqual(checked.sort(), release.assets.map(a => a.browser_download_url).sort());
+  const apple = release.assets.slice(0, 2).map(a => a.browser_download_url).sort();
+  assert.deepEqual(checked.sort(), apple);
   assert.deepEqual(links.map(([, url]) => url).filter(url => url.includes("/download/")).sort(), checked);
 });
 
