@@ -326,6 +326,7 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/plan-ahorro.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["COLCHON_MESES_OBJETIVO","ETIQUETA_META_COLCHON","FUENTES_DEL_COLCHON","MSI_PLAZO_SUPUESTO","ORDENES_DE_PLAN","REGLAS_DEL_PLAN","REGLA_DEDUCIBLE_GMM","REGLA_DEDUCIBLE_GMM_ACOTADA","REGLA_COLCHON_CON_META","parametrosDelPlan","nivelesVisibles"] },
   { archivo: "scripts/lib/plan-verificacion.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["INVOCACION","CAMPOS_SENALABLES","ACOMPANANTE_DE_CAMPO","FUENTES_POR_CAMPO","esSenalable","comandoDeSlot"] },
   { archivo: "scripts/lib/pre-push.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["IDENTIDAD_PUBLICA","sinEntrecomillar"] },
+  { archivo: "scripts/lib/pinned-actions.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["findUnpinnedUses"] },
   { archivo: "scripts/lib/presupuesto-disco.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["gastoPorMesDelLedger"] },
   { archivo: "scripts/lib/presupuesto-modelo.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["CUBETAS_CON_LIMITE","UMBRAL_SINCAT_PUNTOS"] },
   { archivo: "scripts/lib/presupuesto-modelo.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["rangoDiarioDeQuincena"] },
