@@ -7,43 +7,39 @@
 //   GET /descargas/<vX.Y>/<file>           → the bytes of the file
 // The version is presented as PUBLISHED (draft: false): it is the only way the reader offers it, and that is why this
 // server never serves anyone but the rehearsal.
-import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { createServer } from "node:http";
+import { createReadStream } from "node:fs";
 
-// A TREE of files is served with `python3 -m http.server` instead of opening a Node listener: the repository pins by
-// test that a single file touches the network (the form receiver), and a rehearsal must not widen that surface.
-// `-u`: through a pipe Python does not flush the port it prints in time. `/api/releases` is a directory with an
-// `index.html` (the server delivers it after a redirect that fetch follows).
+// A plain Node listener on 127.0.0.1, named as the rehearsal's own exemption (`ENSAYO_EXENTO` in
+// scripts/lib/onboarding-privacy.mjs): the network-surface test asserts that list apart from the form receiver's, so
+// no listener hides from it. An earlier version spawned `python3 -m http.server` to avoid the test; that left a
+// listener the test could not see.
 
 /**
  * @param {{ version:string, sha:string, notas:string, archivos:Record<string,string> }} v  `archivos`: name → path on disk.
  * @returns {Promise<{ puerto:number, fuente:string, cerrar:()=>Promise<void> }>}
  */
 export async function servirVersiones({ version, sha, notas, archivos }) {
-  const raiz = mkdtempSync(join(tmpdir(), "versiones-"));
-  const escribe = (ruta, cuerpo) => { mkdirSync(join(raiz, ruta, ".."), { recursive: true }); writeFileSync(join(raiz, ruta), JSON.stringify(cuerpo)); };
-  const proceso = spawn("python3", ["-I", "-u", "-m", "http.server", "0", "--bind", "127.0.0.1", "--directory", raiz], { stdio: ["ignore", "pipe", "pipe"] });
-  const puerto = await new Promise((ok, no) => {
-    let visto = "";
-    const alLeer = (d) => { visto += d; const m = /port (\d+)/.exec(visto); if (m) ok(Number(m[1])); };
-    proceso.stdout.on("data", alLeer); proceso.stderr.on("data", alLeer);
-    proceso.on("error", no);
-    proceso.on("exit", (c) => no(new Error(`servidor-de-versiones-salio-${c}`)));
-  });
-  const base = `http://127.0.0.1:${puerto}`;
-  const release = {
+  let base = "";
+  const release = () => ({
     tag_name: version, draft: false, prerelease: false, body: notas,
     assets: Object.keys(archivos).map((name) => ({ name, state: "uploaded", browser_download_url: `${base}/descargas/${version}/${name}` })),
-  };
-  escribe(`api/releases/index.html`, [release]);
-  escribe(`api/releases/tags/${version}/index.html`, release);
-  escribe(`api/commits/${version}/index.html`, { sha });
-  mkdirSync(join(raiz, "descargas", version), { recursive: true });
-  for (const [nombre, ruta] of Object.entries(archivos)) symlinkSync(resolve(ruta), join(raiz, "descargas", version, nombre));
-  return {
-    puerto, fuente: base,
-    cerrar: () => new Promise((ok) => { proceso.removeAllListeners("exit"); proceso.once("exit", () => { rmSync(raiz, { recursive: true, force: true }); ok(); }); proceso.kill("SIGTERM"); }),
-  };
+  });
+  const json = (res, cuerpo) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(cuerpo)); };
+  const servidor = createServer((req, res) => {
+    const { pathname } = new URL(req.url, "http://127.0.0.1");
+    if (req.method !== "GET") { res.writeHead(405).end(); return; }
+    if (pathname === "/api/releases") return json(res, [release()]);
+    if (pathname === `/api/releases/tags/${version}`) return json(res, release());
+    if (pathname === `/api/commits/${version}`) return json(res, { sha });
+    const m = new RegExp(`^/descargas/${version.replace(/\./g, "\\.")}/([^/]+)$`).exec(pathname);
+    const ruta = m && Object.hasOwn(archivos, decodeURIComponent(m[1])) ? archivos[decodeURIComponent(m[1])] : null;
+    if (!ruta) { res.writeHead(404).end(); return; }
+    res.writeHead(200, { "content-type": "application/octet-stream" });
+    createReadStream(ruta).pipe(res);
+  });
+  await new Promise((ok, no) => { servidor.once("error", no); servidor.listen(0, "127.0.0.1", ok); });
+  const puerto = servidor.address().port;
+  base = `http://127.0.0.1:${puerto}`;
+  return { puerto, fuente: base, cerrar: () => new Promise((ok) => { servidor.close(() => ok()); servidor.closeAllConnections(); }) };
 }

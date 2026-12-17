@@ -173,6 +173,14 @@ export const ARNES_EXENTO = ["scripts/lib/onboarding-privacy.mjs"];
  */
 export const RECEPTOR_EXENTO = ["scripts/onboarding-formulario.mjs"];
 
+/**
+ * Dev-only exemption with its own reason (FINC-49): the publication rehearsal serves the versions API on 127.0.0.1 so the
+ * previous version's reader can be offered the new one before it is published. It runs in CI and on a maintainer's
+ * machine, never in the app. It is named here, apart from the form receiver, so the network surface stays
+ * «one app listener plus one named rehearsal listener» and a third file still fails the surface test.
+ */
+export const ENSAYO_EXENTO = ["ops/dev/publicacion/servidor-versiones.mjs"];
+
 /** Las dos exenciones juntas, que es lo que el harness aplica y reporta. */
 export const EXENTOS = [...ARNES_EXENTO, ...RECEPTOR_EXENTO];
 

@@ -22,7 +22,7 @@ import {
 import { CAMPOS_INGRESO, CAMPOS_PRESTACION, RE_DISPONE_EN } from "./perfil-laboral.mjs";
 import { CAMPOS_GASTO_FIJO } from "./gasto-fijo.mjs";
 import { FUENTES_QUE_VERIFICAN } from "./verificacion.mjs";
-import { RECEPTOR_EXENTO, ARNES_EXENTO, auditarImports } from "./onboarding-privacy.mjs";
+import { RECEPTOR_EXENTO, ENSAYO_EXENTO, ARNES_EXENTO, auditarImports } from "./onboarding-privacy.mjs";
 import { recordatorioDeGastos } from "./recordatorio-gastos.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -713,7 +713,7 @@ test("docs/form-nomina.md es el generado vigente (archivo generado: se regenera,
 
 // --- La superficie de red del repo, acotada por test ---------------------------
 
-test("EXACTAMENTE UN archivo del repo toca un módulo de red, y es el receptor exento", () => {
+test("sólo el receptor exento (app) y el servidor del ensayo (dev, nombrado aparte) tocan un módulo de red", () => {
   // Se usa el detector AUTORITATIVO del repo (`auditarImports`, SPEC-privacy-onboarding§1b), no
   // una segunda regex propia: dos jueces del mismo hecho terminan discrepando. El arnés queda
   // fuera porque LLEVA los patrones como dato (los usa para envenenar), no como import.
@@ -731,8 +731,10 @@ test("EXACTAMENTE UN archivo del repo toca un módulo de red, y es el receptor e
     }
   };
   for (const sub of ["scripts", "ops"]) recorrer(sub);
-  assert.deepEqual(conRed, RECEPTOR_EXENTO,
-    "abrir un segundo listener (o renombrar éste) tiene que doler: la superficie de red es UNA y está nombrada");
+  // FINC-49: the rehearsal's listener is a separate dev-only list, so the app still has ONE named listener.
+  assert.deepEqual([...conRed].sort(), [...RECEPTOR_EXENTO, ...ENSAYO_EXENTO].sort(),
+    "abrir un listener más (o renombrar uno) tiene que doler: la superficie de red está nombrada, la de la app es UNA");
+  assert.deepEqual(RECEPTOR_EXENTO, ["scripts/onboarding-formulario.mjs"]);
 });
 
 test("el receptor escucha en 127.0.0.1 y NUNCA en 0.0.0.0 (servir sin interfaz ya publicó .git una vez)", () => {
