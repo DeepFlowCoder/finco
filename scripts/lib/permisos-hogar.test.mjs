@@ -15,7 +15,10 @@ import { MIGRACIONES_DEL_CODIGO } from "./guardia-esquema.mjs";
 import { LIBRO } from "./datos-hogar.mjs";
 import { exportarDatos } from "./datos-exportar.mjs";
 import { importarDatos, inspeccionarOrigen } from "./datos-importar.mjs";
-import { apretarHogar, modosMasAnchos, crearCarpetaPrivada, escribirArchivoPrivado } from "./permisos-hogar.mjs";
+import { apretarAlArrancar, modosMasAnchos, crearCarpetaPrivada, escribirArchivoPrivado } from "./permisos-hogar.mjs";
+
+// apretarAlArrancar reports a failure on its error line instead of throwing, so the test turns that line into a failure.
+const apretarHogar = (raiz) => apretarAlArrancar(raiz, { log: () => {}, error: (t) => assert.fail(t) });
 
 const base = mkdtempSync(join(tmpdir(), "permisos-hogar-"));
 after(() => rmSync(base, { recursive: true, force: true }));

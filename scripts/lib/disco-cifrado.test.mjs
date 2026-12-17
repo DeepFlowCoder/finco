@@ -2,7 +2,7 @@
 // read with `fdesetup status` and never blocking; when it is off the line says what that means for the person.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { estadoDeFdesetup, leerDisco } from "./disco-cifrado.mjs";
+import { leerDisco } from "./disco-cifrado.mjs";
 import { lineaDeDisco } from "./app-local/pantallas/registro.mjs";
 
 // What `fdesetup status` prints on macOS.
@@ -11,6 +11,7 @@ const SALIDAS = {
   desactivado: "FileVault is Off.\n",
   "en-curso": "Encryption in progress: Percent completed = 43.2\nFileVault is On.\n",
 };
+const estadoDeFdesetup = (texto) => leerDisco({ ejecutar: () => texto }).estado;
 
 test("each real fdesetup answer maps to its state", () => {
   for (const [estado, texto] of Object.entries(SALIDAS)) assert.equal(estadoDeFdesetup(texto), estado);

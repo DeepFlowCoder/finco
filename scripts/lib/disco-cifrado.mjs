@@ -5,14 +5,12 @@
 // an answer this module does not know) is «desconocido», which the screen says plainly instead of guessing.
 import { execFileSync } from "node:child_process";
 
-export const ESTADOS_DE_DISCO = Object.freeze(["activado", "desactivado", "en-curso", "desconocido"]);
-
 /**
  * The state `fdesetup status` printed, from its text. Pure.
  * @param {string} texto
  * @returns {"activado" | "desactivado" | "en-curso" | "desconocido"}
  */
-export function estadoDeFdesetup(texto) {
+function estadoDeFdesetup(texto) {
   const t = String(texto);
   if (/\b(?:encryption|decryption) in progress\b/i.test(t)) return "en-curso";
   if (/^\s*FileVault is On\.?\s*$/im.test(t)) return "activado";
