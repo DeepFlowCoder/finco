@@ -159,6 +159,7 @@ La lista es CERRADA en `scripts/lib/cfo-actos.mjs` (`ACTOS_DEL_CFO`: cargar, reg
 - **Instalar** = bajar `finco-X.Y-<chip>.dmg`, comprobar su `.sha256` publicado, montar, verificar versión/commit/firma/chip, guardar el finco.app de ahora en `~/finco/.versiones/anterior` + un punto de restauración del libro, y cambiar el paquete por `rename` atómico. **Volver** restaura el libro sólo si la versión anterior no conoce sus migraciones (dos sí, como `ops/version.sh`).
 - Comparte con el motor de git el registro `data/version-instalada.json`; el commit completo sale de `Resources/commit`. Un finco.app arrastrado a mano suelta el anterior guardado (`conciliarRegistro`).
 - `.github/workflows/release.yml` builds the dmgs when a tag is pushed: arm64 is required, x86_64 goes out only when it builds; the asset names are a contract with the reader, which on an Intel Mac skips a version without an x86_64 dmg (`sin-paquete`).
+- The release body is a contract too: the reader takes the version from the front matter at its top and skips a version without it (`sin-notas`), and every finco already installed keeps that reader. So the page (`version.mjs page`) drops only the technical record and the receipt links, never the front matter.
 - Probado de punta a punta con dos dmg reales y una GitHub falsa (recibo 0475).
 
 

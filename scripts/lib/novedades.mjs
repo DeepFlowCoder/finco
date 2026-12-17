@@ -1,7 +1,7 @@
-// P3 · «Novedades» (SPEC-app-local§hogar H13). PURO: de las notas trackeadas de una versión
-// (`releases/vX.Y.md`, las arma `version.mjs notas`) a lo que una persona lee. Sin disco ni reloj.
-// Las notas ya pasaron el gate de privacidad al cortarse; aquí sólo se quitan los enlaces a recibos
-// (son para el registro técnico, no para el hogar) y se cuentan los cambios por dentro.
+// P3 · «Novedades» (SPEC-app-local§hogar H13). PURE: from a version's tracked notes (`releases/vX.Y.md`,
+// written by `version.mjs notas`) to what a person reads, in the app and on the GitHub release page. No disk, no
+// clock. The notes passed the privacy gate when they were cut; here only the receipt links and the technical
+// record go (they are for the record, not for the household), and the changes under the hood are counted.
 import { enEspanol } from "./notas-es.mjs";
 import { compararVersiones, leerCabeceraDeVersion } from "./version.mjs";
 
@@ -9,6 +9,9 @@ import { compararVersiones, leerCabeceraDeVersion } from "./version.mjs";
 const VACIOS = new Set(["Sin novedades visibles declaradas.", "Sin arreglos declarados.", "No visible changes declared.", "No fixes declared."]);
 const TITULOS = { nuevos: ["Lo nuevo", "What's new"], arreglos: ["Arreglos", "Fixes"] };
 const SIGUIENTE_SECCION = "(?=\\n## |\\nPor dentro: |\\nUnder the hood: )";
+// A bullet ends with its receipt link, `([0492](../receipts/0492-….md))`.
+const RECEIPT_LINK = /\s*\(\[\d{4}\]\([^)]*\)\)$/;
+const TECHNICAL_RECORD = /^## (?:Registro técnico|Technical record)$/m;
 
 /** Las viñetas de UNA sección (`## Lo nuevo` / `## What's new`, etc.), sin el enlace final al recibo. */
 function vinetas(texto, titulos) {
@@ -16,7 +19,7 @@ function vinetas(texto, titulos) {
   if (!m) throw new Error("notas-seccion-ausente");
   return m[1].split("\n").map((l) => l.trim()).filter((l) => l && !VACIOS.has(l)).map((l) => {
     if (!l.startsWith("- ")) throw new Error("notas-vineta-invalida");
-    return l.slice(2).replace(/\s*\(\[\d{4}\]\([^)]*\)\)$/, "").trim();
+    return l.slice(2).replace(RECEIPT_LINK, "").trim();
   });
 }
 
@@ -26,6 +29,21 @@ export function notasParaPersonas(texto) {
   const dentro = /^(?:Por dentro: (\d+) cambios? que no se ven?|Under the hood: (\d+) changes? you don't see)\.$/m.exec(texto);
   if (!dentro) throw new Error("notas-por-dentro-ausente");
   return { version, fecha, nuevos: vinetas(texto, TITULOS.nuevos), arreglos: vinetas(texto, TITULOS.arreglos), por_dentro: Number(dentro[1] ?? dentro[2]) };
+}
+
+/**
+ * The notes as the GitHub release page shows them (`.github/workflows/release.yml`): without the technical record
+ * and without the receipt links, whose relative paths do not open from a release page. The front matter stays:
+ * every installed finco reads the version from the top of the release body (`ofertable` in
+ * `actualizar-paquete.mjs`) and skips a version whose body lacks it (`sin-notas`). Throws unless the app reads
+ * the page exactly as it reads the notes.
+ */
+export function releasePageNotes(text) {
+  const record = TECHNICAL_RECORD.exec(text);
+  const page = `${(record ? text.slice(0, record.index) : text).split("\n")
+    .map((line) => (line.startsWith("- ") ? line.replace(RECEIPT_LINK, "") : line)).join("\n").trimEnd()}\n`;
+  if (JSON.stringify(notasParaPersonas(page)) !== JSON.stringify(notasParaPersonas(text))) throw new Error("release-page-notes-differ");
+  return page;
 }
 
 /**

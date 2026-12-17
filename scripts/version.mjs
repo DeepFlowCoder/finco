@@ -6,17 +6,18 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync, lstatSync } from "n
 import { parseArgsCLI } from "./lib/cli-args.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { proximaVersion, prepararNotas, auditarVersiones } from "./lib/version-disco.mjs";
-import { leerCabeceraDeVersion } from "./lib/version.mjs";
+import { leerCabeceraDeVersion, partesDeVersion } from "./lib/version.mjs";
+import { releasePageNotes } from "./lib/novedades.mjs";
 
 const BANDERAS = new Set(["raiz", "fecha", "escribir"]);
 const args = parseArgsCLI("version", process.argv.slice(2), new Set(["escribir"]), BANDERAS);
 const [sub, valor, ...extra] = args._;
 const raiz = args.raiz ? resolve(args.raiz) : join(dirname(fileURLToPath(import.meta.url)), "..");
 function uso() {
-  console.error("version: uso: siguiente [minor|parche|mayor] | notas [vX.Y] [--fecha AAAA-MM-DD] [--escribir] | auditar [vX.Y]");
+  console.error("version: usage: siguiente [minor|parche|mayor] | notas [vX.Y] [--fecha YYYY-MM-DD] [--escribir] | auditar [vX.Y] | page vX.Y");
   process.exit(2);
 }
-if (extra.length || !["siguiente", "notas", "auditar"].includes(sub) ||
+if (extra.length || !["siguiente", "notas", "auditar", "page"].includes(sub) || (sub === "page" && !valor) ||
     (sub !== "notas" && (args.escribir || Object.hasOwn(args, "fecha"))) ||
     ["raiz", "fecha"].some((k) => Object.hasOwn(args, k) && (!args[k] || args[k].startsWith("--")))) uso();
 try {
@@ -33,6 +34,12 @@ try {
       if (readFileSync(destino, "utf8") !== texto) throw new Error("notas-escritura-no-verificada");
       console.log(`version: creado releases/${version}.md`);
     } else process.stdout.write(texto);
+  }
+  if (sub === "page") {
+    partesDeVersion(valor);
+    const page = releasePageNotes(readFileSync(join(raiz, "releases", `${valor}.md`), "utf8"));
+    if (leerCabeceraDeVersion(page).version !== valor) throw new Error("notes-of-another-version");
+    process.stdout.write(page);
   }
   if (sub === "auditar") {
     const a = auditarVersiones(raiz, valor);
