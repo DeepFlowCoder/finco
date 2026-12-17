@@ -1,7 +1,7 @@
 ---
 receipt: 0508
 clauses: [SPEC-finanzas§asesor, SPEC-app-local§registro]
-code_sha: 2d09667
+code_sha: 4bab7e3
 verifier: code
 novedad: nuevo: turning on the junta says under what conditions totals leave, asks once that «Ayudar a mejorar Claude» is off and shows the date.
 ---
@@ -14,7 +14,7 @@ Only `asesor.mjs conectar` said that totals leave linked to the sending account 
 
 ## green
 
-- `node --test scripts/lib/agentes-app.test.mjs => 49 pass, 0 fail @ 2d09667`: the junta's confirmation prints every line of the constant and a required checkbox; without the word nothing is installed; the date is kept once (mode 0600), shown with «finco no puede leer ese ajuste», not asked again, and asked again on other wording; a junta installed from the terminal shows it never got the word. Breaking the guard in the route turns the first test red.
+- `node --test scripts/lib/agentes-app.test.mjs => 49 pass, 0 fail @ 4bab7e3`: the junta's confirmation prints every line of the constant and a required checkbox; without the word nothing is installed; the date is kept once (mode 0600), shown with «finco no puede leer ese ajuste», not asked again, and asked again on other wording; a junta installed from the terminal shows it never got the word. Breaking the guard in the route turns the first test red.
 - `node --test scripts/lib/asesor/condiciones.test.mjs scripts/lib/asesor/consulta-cfo.test.mjs scripts/lib/asesor/ops-asesor.test.mjs`: the constant's content, the record judge on typed records, «Tu semana» and the terminal print the same lines.
 - Fast and slow suites (`scripts/tandas.mjs rapidas|lentas`): green apart from the layer test that sent the route through `acciones/agentes.mjs`, fixed in the second commit.
 
