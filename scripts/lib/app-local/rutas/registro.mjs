@@ -1,7 +1,6 @@
 import { RUTAS, RESPUESTAS_DE_CONFIRMACION } from "../contrato.mjs";
-import { leerImportacion } from "../../acciones/datos.mjs";
+import { leerImportacion, hogarConDatos } from "../../acciones/datos.mjs";
 import { registro, glosaDeRegistro, PAPELES_CON_FECHA, puestaDeRegistro, esClaveDePendiente, puertaDePersona } from "../../acciones/registro.mjs";
-import { hogarEnUso } from "../../datos-importar.mjs";
 import { sinNingunaCosa } from "../pantallas/registro.mjs";
 import { textoDeAcuse, textoDeAcuseDeDato } from "../pantallas/ficha.mjs";
 import { textoDeAcuseConfirmar } from "../pantallas/confirmar.mjs";
@@ -127,8 +126,8 @@ function verRegistro(_ins, { metodo, consulta, cuerpo, ctx, hoy }) {
     if (metodo === "POST" && estado.puesta.foco) estado.puesta.foco.decidible = estado.puesta.desconocidas.length === 0;
     // «Tus datos» exists only in the Mac window: it handles its links, and a phone does not understand them.
     if (ctx.via !== "hogar") estado.datos = { importacion: leerImportacion(ctx.raiz) };
-    // Without accounts, cards or loans the welcome says «empty» only when the household really is: the importer's own judge, so the screen and its second «sí» agree.
-    if (sinNingunaCosa(estado) && ctx.raiz) { try { estado.enUso = !hogarEnUso(ctx.raiz).vacio; } catch { /* a doubt keeps the plain welcome */ } }
+    // Without accounts, cards or loans the welcome says «empty» only when the household really is.
+    if (sinNingunaCosa(estado)) estado.enUso = hogarConDatos(ctx.raiz);
     return estado;
   });
 }
