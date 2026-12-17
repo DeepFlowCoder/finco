@@ -23,6 +23,14 @@ test("la v1.7 sale con sus cuatro viñetas en español y sin arreglos", () => {
   assert.match(v.nuevos[0], /^La app del Mac/);
 });
 
+test("la v1.8 sale con su viñeta nueva y sus dos arreglos en español", () => {
+  const [v] = componerNovedades({ instalada: null, notas: [nota("v1.8")] }).versiones;
+  assert.equal(v.nuevos.length, 1);
+  assert.equal(v.arreglos.length, 2);
+  assert.match(v.nuevos[0], /^Los asuntos abiertos aparecen como tarjetas «Por decidir»/);
+  assert.match(v.arreglos[0], /^Importar un respaldo/);
+});
+
 test("una nota cuyas viñetas ya no calzan con la traducción se muestra como se publicó, sin mezclar", () => {
   const cambiada = nota("v1.6").replace(/\n- A full meeting[^\n]*/, "");
   const [v] = componerNovedades({ instalada: null, notas: [cambiada] }).versiones;
