@@ -3,10 +3,10 @@
 // well formed and its wording is today's. The judge of the record is pure, so it is tested on typed records.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CONDICIONES_DE_SALIDA, ORDEN_DE_CONDICIONES, estadoDeLaConfirmacion, lineasDeCondiciones, registroDeConfirmacion } from "./condiciones.mjs";
+import { estadoDeLaConfirmacion, lineasDeCondiciones, registroDeConfirmacion } from "./condiciones.mjs";
 
 test("the constant says who receives the totals, what they look like, both retention cases, the API key and that finco cannot read the setting", () => {
-  assert.deepEqual([...ORDEN_DE_CONDICIONES].sort(), Object.keys(CONDICIONES_DE_SALIDA).sort());
+  assert.equal(new Set(lineasDeCondiciones()).size, 6);
   const todo = lineasDeCondiciones().join(" ");
   for (const parte of [/cuenta de Claude con la que iniciaste sesión en esta Mac/, /ligados a ella|quedan ligados/, /exactos, bajo nombres inventados como «tarjeta A»/,
     /apagado, Anthropic no entrena/, /30 días/, /encendido, Anthropic puede conservarlos hasta cinco años y entrenar/, /llave de API/, /términos comerciales/, /no puede leer ese ajuste/]) {
