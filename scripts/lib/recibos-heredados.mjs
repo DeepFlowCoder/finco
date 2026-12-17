@@ -6,14 +6,16 @@
 // comando sería inventar evidencia que nadie corrió entonces, así que se HEREDAN: `self-audit` los
 // cuenta aparte, como «heredados», jamás como válidos ni verificados, y no los re-ejecuta.
 //
-// La lista sólo puede ACHICARSE:
-//   - un número de acá que ya parsea es ALARMA (`heredado-ya-parsea`): se quita de la lista;
-//   - un número de acá sin archivo es ALARMA (`heredado-sin-recibo`);
-//   - un recibo de acá con otro defecto (frontmatter, novedad) sigue INVALID: la herencia
-//     cubre SÓLO `green-no-parseable`;
-//   - `self-audit.test.mjs` niega agregar un número posterior a `ULTIMO_HEREDADO`.
-// Un recibo nuevo cita un `comando => resultado` parseable, DENTRO de un mismo par de backticks,
-// o sale INVALID.
+// The list can only SHRINK:
+//   - a listed number whose green already parses is an ALARMA in self-audit: take it off the list;
+//   - a listed number with no receipt file is an ALARMA;
+//   - a listed receipt with another defect (frontmatter, `novedad`) stays INVALID: inheriting covers
+//     ONLY `green-no-parseable`;
+//   - `recibos-heredados.test.mjs` refuses a number that the list's closed copy does not hold.
+// self-audit applies the lists, and raises those two alarms, only where `receipts/` holds the old
+// history; a copy with `receipts/registro/INICIO` judges its own receipts without them.
+// A new receipt cites a parseable `command => result` INSIDE one pair of backticks, or it comes out
+// INVALID.
 
 export const ULTIMO_HEREDADO = "0370";
 
