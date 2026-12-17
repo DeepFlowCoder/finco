@@ -37,7 +37,7 @@ export async function comprobarPublicada({ version, previa, repo, raizPrevia, hu
   const commitPrevia = (await lee(`commits/${previa}`)).sha;
   const registro = { fase: "instalada", actual: { version: previa, commit: commitPrevia }, anterior: null };
   let oferta;
-  // La API puede tardar unos segundos en mostrar la versión recién publicada en su lista.
+  // The API can take a few seconds to list a version that was just published.
   for (let i = 0; i < reintentos; i++) {
     oferta = await consultarOferta({ registro, chip: "arm64", fetchFn: pedir });
     if (oferta.estado === "lista" && oferta.version === version) break;

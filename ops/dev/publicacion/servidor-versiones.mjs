@@ -12,8 +12,7 @@ import { createReadStream } from "node:fs";
 
 // A plain Node listener on 127.0.0.1, named as the rehearsal's own exemption (`ENSAYO_EXENTO` in
 // scripts/lib/onboarding-privacy.mjs): the network-surface test asserts that list apart from the form receiver's, so
-// no listener hides from it. An earlier version spawned `python3 -m http.server` to avoid the test; that left a
-// listener the test could not see.
+// no listener hides from it.
 
 /**
  * @param {{ version:string, sha:string, notas:string, archivos:Record<string,string> }} v  `archivos`: name → path on disk.

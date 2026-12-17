@@ -53,6 +53,19 @@ export function decidirPublicacion({ sha, version, io }) {
   return { publicar: true, version: v, sha };
 }
 
+/**
+ * Runs `auditor(dir, version)` in a detached checkout of `sha`. The audit reads notes, receipts and declared lines from
+ * the working tree and refuses notes older than the tree (`notas-desactualizadas`), so auditing main's tip would fail a
+ * repeat once anything merged after the notes.
+ */
+export function auditarEn({ git, sha, version, auditor }) {
+  const arbol = mkdtempSync(join(tmpdir(), "decidir-"));
+  try {
+    git("worktree", "add", "--detach", arbol, sha);
+    return auditor(arbol, version);
+  } finally { try { git("worktree", "remove", "--force", arbol); } catch { /* the runner is discarded anyway */ } }
+}
+
 if (import.meta.main) {
   const { values: o } = parseArgs({ options: { sha: { type: "string" }, version: { type: "string" }, rama: { type: "string" } }, strict: true });
   const raiz = join(fileURLToPath(new URL("../../..", import.meta.url)));
@@ -64,13 +77,7 @@ if (import.meta.main) {
     // `etiquetar.mjs verificar` reads the PUSH run to main of that exact commit with `gh api`.
     verde: (sha) => nodo(join(raiz, "scripts/etiquetar.mjs"), "verificar", sha),
     // The audit reads notes, receipts and declared lines from the working tree, so it runs in a checkout of the notes commit.
-    auditar: (v, sha) => {
-      const arbol = mkdtempSync(join(tmpdir(), "decidir-"));
-      try {
-        git("worktree", "add", "--detach", arbol, sha);
-        return execAuditar(arbol, v);
-      } finally { try { git("worktree", "remove", "--force", arbol); } catch { /* the runner is discarded anyway */ } }
-    },
+    auditar: (v, sha) => auditarEn({ git, sha, version: v, auditor: execAuditar }),
   };
   let r;
   try { r = decidirPublicacion({ sha: o.sha, version: o.version, io }); }

@@ -89,3 +89,17 @@ export function juzgarPublicacion(texto) {
   if (!bloque("verificar").includes("gh attestation verify")) f.push("verificar-no-comprueba-la-procedencia");
   return [...new Set(f)];
 }
+
+/**
+ * @returns {string[]} the rules of `suite.yml` that publication depends on: a push to main is never cancelled by a later
+ * one, because `release.yml` starts from that run and a cancelled run publishes nothing, silently.
+ */
+export function juzgarSuite(texto) {
+  const f = [];
+  const en = texto.slice(0, texto.search(/^jobs:\s*$/m));
+  const c = /^concurrency:\s*\n((?:[ \t]+.*\n)+)/m.exec(en)?.[1] ?? "";
+  const cancela = /^\s+cancel-in-progress:\s*(.+?)\s*$/m.exec(c)?.[1] ?? "";
+  if (cancela === "true" || !/pull_request/.test(cancela)) f.push("suite-cancela-pushes-a-main");
+  if (!/github\.sha/.test(c)) f.push("suite-sin-grupo-por-commit");
+  return f;
+}

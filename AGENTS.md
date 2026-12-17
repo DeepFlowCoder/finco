@@ -82,8 +82,8 @@ EXPLÍCITA de `node scripts/tandas.mjs rapidas|lentas` — la partición vive UN
 propio en el workflow. **Una marca `// tanda: rapida` (primeras 30 líneas) gana sobre la
 expresión**: sólo con una medida por archivo < 1 s en Linux (recibo 0464); ahí vive
 `tope-lineas.test.mjs`, para que el PR atrape lo que antes sólo atrapaba main. **Un tag `v*` sólo sale
-de un commit con la `suite` de main verde**: `release.yml` lo comprueba (`etiquetar.mjs verificar`) y
-el job `verde-de-main` lo repite sobre el tag; nadie crea ni empuja un tag a mano. SIN filtro de `paths:` (un check filtrado no corre y se lee como verde). Node
+de un commit con la `suite` de main verde**: `release.yml` checks it (`etiquetar.mjs verificar`) and
+the `verde-de-main` job repeats it on the tag; nobody creates or pushes a tag by hand. SIN filtro de `paths:` (un check filtrado no corre y se lee como verde). Node
 major FIJO (`26`, jamás `latest`). NO hay `package.json` en la raíz (cero dependencias npm al correr). The ONLY exception is
 `.github/tipos/` (FIC-173): `typescript` and `@types/node` pinned with integrity hashes, used only by the "tipos (tsc,
 sólo CI)" step of `rapidas`; it is not installed on the Mac and does not enter `finco.dmg`. tsc only judges files that open with

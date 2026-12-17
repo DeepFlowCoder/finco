@@ -713,7 +713,7 @@ test("docs/form-nomina.md es el generado vigente (archivo generado: se regenera,
 
 // --- La superficie de red del repo, acotada por test ---------------------------
 
-test("sólo el receptor exento (app) y el servidor del ensayo (dev, nombrado aparte) tocan un módulo de red", () => {
+test("only the exempt receiver (app) and the rehearsal server (dev, named apart) touch a network module", () => {
   // Se usa el detector AUTORITATIVO del repo (`auditarImports`, SPEC-privacy-onboarding§1b), no
   // una segunda regex propia: dos jueces del mismo hecho terminan discrepando. El arnés queda
   // fuera porque LLEVA los patrones como dato (los usa para envenenar), no como import.
@@ -732,7 +732,7 @@ test("sólo el receptor exento (app) y el servidor del ensayo (dev, nombrado apa
   };
   for (const sub of ["scripts", "ops"]) recorrer(sub);
   assert.deepEqual([...conRed].sort(), [...RECEPTOR_EXENTO, ...ENSAYO_EXENTO].sort(),
-    "abrir un listener más (o renombrar uno) tiene que doler: la superficie de red está nombrada, la de la app es UNA");
+    "opening one more listener (or renaming one) must hurt: the network surface is named, the app's is ONE");
 });
 
 test("el receptor escucha en 127.0.0.1 y NUNCA en 0.0.0.0 (servir sin interfaz ya publicó .git una vez)", () => {

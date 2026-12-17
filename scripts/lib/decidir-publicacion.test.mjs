@@ -7,7 +7,8 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decidirPublicacion } from "../../ops/dev/publicacion/decidir.mjs";
+import { auditarVersiones, prepararNotas } from "./version-disco.mjs";
+import { decidirPublicacion, auditarEn } from "../../ops/dev/publicacion/decidir.mjs";
 
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), "decidir-"));
@@ -88,4 +89,22 @@ test("the audit runs at the notes commit, not at main's tip (a repeat after othe
 
 test("a sha that is not a full commit is refused", () => {
   assert.equal(motivo(() => decidirPublicacion({ sha: "abc", io: { git: () => "" } })), "sha-invalido");
+});
+
+test("auditarEn audits at the notes commit: a receipt merged later does not turn the notes stale", () => {
+  const r = repo();
+  r.commit({ "base.txt": "1" }, "chore: base");
+  r.g("tag", "-a", "v1.8", "-m", "v1.8");
+  const recibo = (n, sha) => `---\nreceipt: ${n}\nclauses: [SPEC-app-local§versiones]\ncode_sha: ${sha}\nverifier: code\nnovedad: You can now pin a card.\nnovedad_es: Ahora puedes fijar una tarjeta.\n---\n## green\n\`t => PASS\`\n## note\nSynthetic.\n`;
+  const feat = r.commit({ "f.txt": "1" }, "feat(b): pin cards (#2)");
+  r.commit({ "receipts/0601-fijar.md": recibo("0601", feat.slice(0, 7)) }, "docs(receipts): receipt");
+  const dir = r.dir;
+  const notas = prepararNotas(dir, { version: "v1.9", fecha: "2026-12-20" });
+  const sha = r.commit({ "releases/v1.9.md": notas }, "docs(releases): v1.9");
+  r.commit({ "receipts/0602-otro.md": recibo("0602", sha.slice(0, 7)) }, "docs(receipts): a later receipt");
+  const auditor = (arbol, v) => auditarVersiones(arbol, v).ok;
+  assert.equal(auditor(dir, "v1.9"), false, "at main's tip the notes are stale");
+  assert.equal(auditarEn({ git: (...a) => r.g(...a), sha, version: "v1.9", auditor }), true);
+  assert.deepEqual(r.g("worktree", "list", "--porcelain").split("\n").filter((l) => l.startsWith("worktree ")).length, 1, "the checkout is removed");
+  rmSync(dir, { recursive: true });
 });
