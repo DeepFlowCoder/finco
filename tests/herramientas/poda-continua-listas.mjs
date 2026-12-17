@@ -369,7 +369,6 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/rutas-hogar.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["CLASES_POR_RUTA"] },
   { archivo: "scripts/lib/saldo-hoy.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["validarCapturaSaldo"] },
   { archivo: "scripts/lib/salida-segura.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["resolverRuta"] },
-  { archivo: "scripts/lib/sdd-veredicto.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["GLYPHS","parseVeredictos","derivarVeredicto"] },
   { archivo: "scripts/lib/segunda-lectura.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["GLOSAS_DE_SEGUNDA_LECTURA"] },
   { archivo: "scripts/lib/segunda-lectura.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["segundoLectorDe"] },
   { archivo: "scripts/lib/self-audit.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["extractGreenCommands"] },
