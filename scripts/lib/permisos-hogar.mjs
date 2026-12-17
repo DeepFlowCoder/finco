@@ -53,7 +53,7 @@ export function escribirArchivoPrivado(ruta, datos) {
  * Takes the group and others bits off one file. Returns true when it had to. A symbolic link is never followed.
  * @param {string} ruta
  */
-export function apretarArchivo(ruta) {
+function apretarArchivo(ruta) {
   const st = lstatSync(ruta, { throwIfNoEntry: false });
   if (!st || !st.isFile() || (st.mode & 0o777) === MODO_ARCHIVO) return false;
   chmodSync(ruta, MODO_ARCHIVO);
@@ -105,7 +105,7 @@ export function modosMasAnchos(raiz) {
  * 0600. A mode that is not wider (0400, 0500) is left alone, as the owner chose it. Returns how many entries changed.
  * @param {string} raiz
  */
-export function apretarHogar(raiz) {
+function apretarHogar(raiz) {
   const base = resolve(raiz);
   let cambiados = 0;
   for (const sitio of sitiosDelHogar(base)) {
