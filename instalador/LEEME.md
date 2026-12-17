@@ -30,10 +30,10 @@ Desde entonces se abre con doble clic.
 - **Tus datos viven en `~/finco`** (`data/`, `config/`, `output/`). Para actualizar, abre **Novedades** y elige **Buscar versión nueva**: finco consulta GitHub sólo cuando lo presionas,
   instala la versión con una confirmación, guarda la anterior (puedes **volver**) y no toca tus datos. También
   puedes arrastrar la app nueva a Aplicaciones.
-- The phone, the iPhone shortcuts, the notices, the CFO, the CFO's weekly meeting, the Claude Desktop advisor
-  and the encrypted backup come included and **off** (**apagados**). The phone is turned on from **Aparatos**; the notices, the CFO and the CFO's weekly meeting from
+- The phone, the iPhone shortcuts, the notices, the CFO, the CFO's weekly meeting and the Claude Desktop advisor
+  come included and **off** (**apagados**). The phone is turned on from **Aparatos**; the notices, the CFO and the CFO's weekly meeting from
   **Tu registro › Lo que corre solo**, each after a confirmation that says what it does and how often. The
-  Claude Desktop advisor and the encrypted backup are still turned on from the terminal (`ops/`), not from the app.
+  Claude Desktop advisor is still turned on from the terminal (`ops/`), not from the app.
   Nothing turns on by itself after installing or importing.
 - **Your data moves in a `.zip`**: in **Tu registro › Tus datos** pick **Exportar mis datos** (a plain `.zip`, with no
   password, so do not save it in a folder that syncs to the cloud) or **Importar una carpeta o un .zip** (also on the
