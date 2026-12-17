@@ -84,6 +84,12 @@ its SHA256 hash and the notes (in English on the release page; the app shows the
 press it; installing and going back to the previous version ask for one confirmation, keep the previous version and never
 touch `data/`. How a release is made: `releases/README.md`.
 
+There is one update engine: the package engine that installs `finco.app` and goes back from the app. A copy you run
+from source (the clone in `~/finco-source`) does not update itself: to change its version, fetch the tags and check out
+the approved one by hand with git, `git fetch origin --tags && git checkout --detach vX.Y`. Old code still cannot write
+a ledger that a newer version has migrated: the code refuses to open it (`scripts/lib/guardia-esquema.mjs`), so going back
+to an older version never corrupts newer data.
+
 ## License
 
 MIT, held by DeepFlowCoder. See `LICENSE`. The dmg packages also carry Node, poppler (GPL), tesseract and their
