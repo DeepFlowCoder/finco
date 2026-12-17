@@ -1,5 +1,6 @@
 # release: when a vX.Y tag is pushed, builds finco.app for Apple Silicon and for Intel, and publishes the version
-# on GitHub with each dmg that built, its SHA256 and the English notes (releases/vX.Y.md).
+# on GitHub with each dmg that built, its SHA256 and the English notes (releases/vX.Y.md) as
+# `node scripts/version.mjs page` prints them: without the technical record and the receipt links.
 #
 # WHY ONE dmg PER CHIP: the package carries THAT chip's programs (poppler, tesseract, Node) and
 # ops/dev/empaquetar.sh refuses to mix them. Each chip is built on a runner of its own chip, with that chip's
@@ -14,7 +15,9 @@
 #
 # THE APP UPDATES FROM HERE: «Buscar versión nueva» (scripts/lib/actualizar-paquete.mjs) reads this repo's list of
 # versions, downloads `finco-<version>-<chip>.dmg` and checks it against `finco-<version>-<chip>.dmg.sha256`.
-# So the names below are a contract: do not change them without changing the reader.
+# So the names below are a contract: do not change them without changing the reader. The release body is one too:
+# the reader takes the version from the front matter at its top and skips a version without it (`sin-notas`), and
+# every finco already installed keeps that reader.
 
 name: release
 
@@ -115,6 +118,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.inputs.version || github.ref_name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
       - uses: actions/download-artifact@v4
         with:
           path: paquetes
@@ -134,8 +140,8 @@ jobs:
               echo "no $chip dmg: the version goes out without it"
             fi
           done
-          # El registro técnico enlaza recibos que esta copia no trae: la página de la versión se queda con lo que una persona lee.
-          sed '/^## Registro técnico/,$d' "releases/$VERSION.md" > notas.md
+          # The front matter stays at the top of the body: installed finco reads the version there (see the top).
+          node scripts/version.mjs page "$VERSION" > notas.md
           # shellcheck disable=SC2016
           {
             printf '\n## Install\n\n'

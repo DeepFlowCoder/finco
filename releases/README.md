@@ -83,6 +83,12 @@ El capitán revisa las notas en inglés antes de autorizar el corte. Sólo enton
 creará el tag anotado y el release de GitHub. `push: tags: ['v*']` dispara ambas tandas
 con historia completa. `scripts/version.mjs` no etiqueta, publica, instala ni reinicia.
 
+**The release page.** `node scripts/version.mjs page vX.Y` prints the notes as the GitHub release shows them,
+and `release.yml` publishes exactly that, followed by the install steps and the checksums: without the technical
+record and without the receipt links, whose relative paths do not open from a release page. The front matter
+stays at the top: every installed finco reads the version there and skips a version whose body lacks it
+(`sin-notas`). The command fails when the app would read the page differently from the notes.
+
 ## Instalar una versión aprobada (V3)
 
 Esto lo corre el capitán en su checkout de uso, después de que el PR haya aterrizado.
