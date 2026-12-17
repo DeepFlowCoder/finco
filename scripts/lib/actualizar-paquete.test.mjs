@@ -21,7 +21,7 @@ process.env.PATH = `${BIN_FALSO}:${process.env.PATH}`;
 after(() => rmSync(BIN_FALSO, { recursive: true, force: true }));
 
 import { openLedger, migrate } from "./ledger.mjs";
-import { leerEstadoVersion, migraciones } from "./instalar-version.mjs";
+import { leerEstadoVersion, migraciones } from "./version-registro.mjs";
 import { leerOferta } from "./version-ofertas.mjs";
 import { cambiarPaquete, conciliarRegistro, consultarOferta, fuenteDeVersiones, leerHuella, leerPaquete, ofertas } from "./actualizar-paquete.mjs";
 

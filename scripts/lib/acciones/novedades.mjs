@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { leerEstadoVersion } from "../instalar-version.mjs";
+import { leerEstadoVersion } from "../version-registro.mjs";
 import { hoyLocal } from "../fecha-local.mjs";
 import { componerNovedades } from "../novedades.mjs";
 import { leerOferta } from "../version-ofertas.mjs";

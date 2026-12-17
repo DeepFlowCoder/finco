@@ -3,7 +3,7 @@
 // Lo llama `ops/instalar-icono.sh` con la carpeta `data/` del repo (`FC_DATOS` solo para el falsador).
 // Es lectura pura: no abre el libro ni toca el registro.
 import { pathToFileURL } from "node:url";
-import { leerEstadoVersion } from "./instalar-version.mjs";
+import { leerEstadoVersion } from "./version-registro.mjs";
 
 /** Sin registro, o con código sin etiqueta, el paquete dice 0.0.0: no inventa una versión. */
 export const SIN_VERSION = "0.0.0";

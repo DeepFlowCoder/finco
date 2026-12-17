@@ -12,7 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 import { exigirLibroDelArbol } from "./confinamiento.mjs";
 import { MIGRACIONES_DEL_CODIGO } from "./guardia-esquema.mjs";
 import { MAXIMO_ARCHIVO, MAXIMO_TOTAL } from "./datos-zip.mjs";
-import { leerEstadoVersion } from "./instalar-version.mjs";
+import { leerEstadoVersion } from "./version-registro.mjs";
 
 export const CARPETAS_DEL_HOGAR = Object.freeze(["data", "config", "output"]);
 export const LIBRO = "data/base_datos/ledger.sqlite";

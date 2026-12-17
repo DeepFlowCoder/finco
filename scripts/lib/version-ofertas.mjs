@@ -11,7 +11,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { compararVersiones, partesDeVersion } from "./version.mjs";
 import { notasParaPersonas } from "./novedades.mjs";
-import { leerEstadoVersion } from "./instalar-version.mjs";
+import { leerEstadoVersion } from "./version-registro.mjs";
 import { archivoSeguro, escribirVerificado } from "./version-restaurar.mjs";
 
 export const ARCHIVO_OFERTA = "version-oferta.json";

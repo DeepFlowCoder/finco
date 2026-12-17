@@ -19,7 +19,7 @@ after(() => rmSync(process.env.FC_CANDADOS_RAIZ, { recursive: true, force: true 
 
 import { openLedger, migrate } from "./ledger.mjs";
 import { aLaApp, compararInventarios, mudarDatos, inventario, medirMetadatos } from "./carpeta-de-uso.mjs";
-import { leerEstadoVersion, migraciones } from "./instalar-version.mjs";
+import { leerEstadoVersion, migraciones } from "./version-registro.mjs";
 import { listarPuntos, verificarPunto } from "./restauracion-disco.mjs";
 import { tomarCandados } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";

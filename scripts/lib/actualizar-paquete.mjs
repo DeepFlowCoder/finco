@@ -24,7 +24,7 @@ import { crearPunto, verificarPunto, ARCHIVOS_RESTAURABLES } from "./restauracio
 import { tomarCandados, liberarAlSalir } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
 import { falloVersion, restaurarParaVersion } from "./version-restaurar.mjs";
-import { cambiosDesde, exigirAppCerrada, guardarEstado, historial, leerEstadoVersion, marcaHistorial, migraciones } from "./instalar-version.mjs";
+import { cambiosDesde, exigirAppCerrada, guardarEstado, historial, leerEstadoVersion, marcaHistorial, migraciones } from "./version-registro.mjs";
 import { guardarOferta } from "./version-ofertas.mjs";
 
 export const REPOSITORIO = "DeepFlowCoder/finco";
