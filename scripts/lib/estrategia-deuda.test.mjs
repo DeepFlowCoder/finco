@@ -85,3 +85,26 @@ test("con una deuda que SÍ entra al orden, la confianza vuelve a hablar de camp
   assert.ok(linea.includes("avalancha (tasas): ⚠ NO VERIFICADO"), `la línea dice: ${linea}`);
   assert.ok(!linea.includes("SIN DATOS"), "una deuda que SÍ se miró se rotuló como no medida");
 });
+
+// Intención: FINC-47 pieza poda-continua — un monto negativo conserva su signo en la línea de
+// «neto»: con más saldo a favor que deuda, el neto es negativo y el CLI no lo dibuja como deuda.
+// Fixture: dos tarjetas inventadas: una con deuda de 300 y otra con saldo a favor de 500 (neto -200).
+// El saldo a favor se escribe negativo y con la marca --saldo-a-favor, como exige juzgar-set.mjs.
+test("el neto negativo (más a favor que deuda) lleva su signo en el CLI", () => {
+  const dir = mkdtempSync(join(tmpdir(), "estrategia-signo-"));
+  try {
+    const db = join(dir, "ledger.sqlite");
+    const store = join(dir, "s.jsonl");
+    const alta = (etiqueta, saldo, extra = []) => execFileSync(process.execPath, [MANTENIMIENTO, "set-tarjeta", "--etiqueta", etiqueta,
+      "--institucion", "amex", "--saldo", saldo, ...extra, "--db", db, "--store", store],
+    { cwd: RAIZ, encoding: "utf8", env: { ...process.env, NODE_NO_WARNINGS: "1" } });
+    alta("tarjeta-inventada-deuda", "300.00");
+    alta("tarjeta-inventada-favor", "-500.00", ["--saldo-a-favor"]);
+    const linea = execFileSync(process.execPath, [CLI, "--db", db, "--montos"], {
+      cwd: RAIZ, encoding: "utf8", env: { ...process.env, NODE_NO_WARNINGS: "1" },
+    }).split("\n").find((l) => /^\s+neto\s/.test(l));
+    assert.match(linea, /neto\s+-\$200\.00\s/, `la línea de neto dice: ${linea}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

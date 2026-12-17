@@ -45,7 +45,7 @@ function parseArgs(argv) {
 
 const args = parseArgs(process.argv.slice(2));
 const HOY = hoyLocal();
-const pesos = (c) => `$${(Math.abs(c) / 100).toFixed(2)}`;
+const pesos = (c) => `${c < 0 ? "-" : ""}$${(Math.abs(c) / 100).toFixed(2)}`;
 const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 if (!existsSync(dbPath)) { console.error(`estrategia-deuda: no hay ledger en ${dbPath} — nada que leer.`); process.exit(2); }
 const db = abrirLedgerLectura(dbPath);
