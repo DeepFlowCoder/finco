@@ -151,7 +151,7 @@ test("una pregunta vacía, larga o con cifras o cuentas se niega sin lanzar clau
   const e = entorno();
   try {
     const { preguntar } = await app(e, { llamadas: ["deuda-total"] });
-    for (const [pregunta, glosa] of [["   ", /Escribe una pregunta/], ["a".repeat(401), /pasa de 400 caracteres/], [`¿Puedo pagar con la tarjeta ${["4111", "1111", "1111", "1111"].join(" ")}?`, /cifra o un número de cuenta/]]) {
+    for (const [pregunta, glosa] of [["   ", /Escribe una pregunta/], ["a".repeat(401), /pasa de 400 caracteres/], [`¿Puedo pagar con la tarjeta ${["4111", "1111", "1111", "1111"].join(" ")}?`, /una cifra, un número de cuenta, un correo, una ruta de tu carpeta o un nombre de tu red/]]) {
       const r = await preguntar(pregunta);
       assert.match(r.cuerpo, glosa);
       assert.equal(existsSync(e.log), false);
@@ -459,7 +459,10 @@ test("una vuelta que falla no se guarda y el hilo sigue en la página; la pregun
     assert.equal(hiloDe(f), id, "el formulario conserva el hilo");
     assert.equal(hilos.leer(id).length, 1);
     const cifra = await bueno.preguntar(`Mi tarjeta ${["4111", "1111", "1111", "1111"].join(" ")}`, { hilo: id });
-    assert.match(cifra.cuerpo, /cifra o un número de cuenta/);
+    assert.match(cifra.cuerpo, /una cifra, un número de cuenta, un correo, una ruta de tu carpeta o un nombre de tu red/);
+    // FINC-50 detector-identidad: an e-mail is refused by the same gate, with the same words.
+    const correo = await bueno.preguntar(`Escríbele a ${["alguien", "@", "gmail", ".com"].join("")}`, { hilo: id });
+    assert.match(correo.cuerpo, /un correo/);
     assert.equal(hilos.leer(id).length, 1);
     const sinHilo = almacenConReloj().hilos;
     await (await app(e, { hilos: sinHilo, modo: "falla" })).preguntar("Primera que falla");
