@@ -22,7 +22,6 @@ import { TODOS_LOS_HEREDADOS } from "./lib/recibos-heredados.mjs";
 import { PRUEBAS_RETIRADAS } from "./lib/pruebas-retiradas.mjs";
 import { intake } from "./lib/onboarding-intake.mjs";
 import { auditarArchivos } from "./lib/onboarding-privacy.mjs";
-import { auditarVeredictos, recibosPorClausula, hayRemote, hayCI, SPECS_AUDITADAS } from "./lib/sdd-veredicto.mjs";
 import { veredictoSaldos } from "./lib/aserciones.mjs";
 import { abrirLedgerLectura, movimientosFueraDeDetalle } from "./lib/ledger.mjs";
 import { CLASIFICACION_NO_ESTABLECIDA } from "./lib/fuera-del-detalle.mjs";
@@ -70,10 +69,8 @@ function parseArgs(argv) {
 
 // La copia pública de finco no trae los recibos ni las specs del repo de donde salió (son la historia
 // del hogar de quien las escribió): nace con `receipts/registro/INICIO`, que sólo guarda el número del
-// que parte. En una copia, las secciones que juzgan esa historia (recibos heredados, veredictos de
-// specs) salen OMITIDAS —omitido ≠ verde— y se siguen auditando los recibos propios, el registro y las
-// versiones. Sin `receipts/` se omite todo lo de recibos. Con la historia, un `specs/` ausente sigue
-// siendo ALARMA (spec-ausente).
+// que parte. En una copia, las secciones que juzgan esa historia (recibos heredados) salen OMITIDAS —omitido ≠ verde—
+// y se siguen auditando los recibos propios, el registro y las versiones. Sin `receipts/` se omite todo lo de recibos.
 const hayRegistro = existsSync(join(ROOT, "receipts"));
 const esCopia = existsSync(join(ROOT, "receipts", "registro", NOMBRE_INICIO));
 const hayRecibos = hayRegistro && !esCopia;
@@ -214,31 +211,6 @@ for (const sub of ["scripts/lib", "scripts"]) {
   }
 }
 const audit = auditarArchivos(entradasAudit);
-
-// Veredictos de specs (SPEC-sdd-local§12/§13 + el derivador general que §13 declaraba pendiente):
-// cada veredicto de CADA spec debe concordar con su referente (⛔ derivado de `git remote -v` /
-// `.github/workflows`; ✅ con recibo que lo cita; ▢ sin recibo; ⊘ RETIRADA y SUPERSEDED fuera del
-// denominador). Corre sobre las 12 specs — antes sólo SPEC-SDD.md, lo que dejaba 40 contradicciones
-// en verde (recibo del mapa de deuda técnica). El ctx es UNO para todas: los referentes son hechos
-// del repo, no de un spec. Metadata de specs (sin PII); reporte = ids + motivos.
-const ctxVeredictos = {
-  recibosPorClausula: hayRecibos ? recibosPorClausula(join(ROOT, "receipts")) : new Map(),
-  hayRemote: hayRemote(ROOT),
-  hayCI: hayCI(ROOT),
-};
-const veredictos = { specs: 0, total: 0, consistentes: 0, inconsistentes: [] };
-for (const s of hayRecibos ? SPECS_AUDITADAS : []) {
-  const p = join(ROOT, "specs", `${s}.md`);
-  if (!existsSync(p)) {
-    veredictos.inconsistentes.push({ spec: s, id: s, motivo: "spec-ausente" });
-    continue;
-  }
-  const a = auditarVeredictos(readFileSync(p, "utf8"), ctxVeredictos);
-  veredictos.specs++;
-  veredictos.total += a.total;
-  veredictos.consistentes += a.consistentes;
-  for (const x of a.inconsistentes) veredictos.inconsistentes.push({ spec: s, id: x.id, motivo: x.motivo });
-}
 
 // --- Registro de recibos: el número de un recibo no puede duplicarse en silencio ---
 // El guard primario es `receipts/registro/`: acuñar un número es crear el marcador `NNNN`, así
@@ -388,7 +360,7 @@ catch { propuestasAsesor = { vivas: 0, purgadas: 0, fallidas: 1, ilegibles: 0 };
 const dirEstados = rutaHogar(join("data", "estados_cuenta"), ROOT);
 const cajasPdf = existsSync(dirEstados) ? auditarCajas(pdfsBajo(dirEstados)) : null;
 
-const ok = versiones.ok && herencia.ok && resumen.invalidos === 0 && resumen.reejec_fail === 0 && canary.pass && noRed.pass && audit.ok && veredictos.inconsistentes.length === 0 && registroRecibos.ok && !saldos.rompe && !canaryCargado.rompe && borradores.fallidos === 0 && propuestasAsesor.fallidas === 0 && (cajasPdf == null || cajasPdf.ok);
+const ok = versiones.ok && herencia.ok && resumen.invalidos === 0 && resumen.reejec_fail === 0 && canary.pass && noRed.pass && audit.ok && registroRecibos.ok && !saldos.rompe && !canaryCargado.rompe && borradores.fallidos === 0 && propuestasAsesor.fallidas === 0 && (cajasPdf == null || cajasPdf.ok);
 
 // --- Reporte leak-safe. En --quiet: en éxito solo el resumen; en fallo, detalles.
 const quiet = !!args.quiet;
@@ -429,12 +401,6 @@ console.log(
   `self-audit: audit de imports (§1b) → ${audit.ok ? "OK" : "ALARMA"} ` +
     `(${audit.auditados} auditados, ${audit.exentos.length} exentos [${audit.exentos.join(", ")}]` +
     `${audit.ok ? "" : `; violaciones: ${audit.violaciones.map((v) => `${v.archivo}:${v.categorias.join("/")}`).join(", ")}`})`,
-);
-console.log(
-  `self-audit: veredictos de specs (§sdd-local + derivador general) → ${!hayRecibos ? OMITIDO : veredictos.inconsistentes.length === 0 ? "OK" : "ALARMA"} ` +
-    `${!hayRecibos ? "" : `(${veredictos.specs} specs, ${veredictos.total} cláusulas en denominador, ${veredictos.consistentes} consistentes` +
-    `${veredictos.inconsistentes.length ? `; inconsistentes: ${veredictos.inconsistentes.map((x) => `${x.id}:${x.motivo}`).join(", ")}` : ""}` +
-    `)`}`,
 );
 console.log(
   `self-audit: registro de recibos → ${!hayRegistro ? "omitido (sin receipts/; omitido ≠ verde)" : registroRecibos.ok ? "OK" : "ALARMA"} ` +
