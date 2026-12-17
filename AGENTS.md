@@ -16,134 +16,21 @@ This file is the project's committed home for project-intrinsic agent knowledge:
   qué fixture sintética; la cifra real se queda en la Mac. El detector (`scripts/privacy-gate.mjs`) y el
   pre-push (`.githooks/pre-push`, abajo) son el piso mecánico, no el criterio.
 
-## Áreas: reglas por tema (detalle en docs/agentes/)
+## Limits from the Vision, and the test commands
 
-Cada área lleva su detalle en `docs/agentes/`. Para una regla de un área, abrí ese archivo; el título de cada sección es el índice.
+- **Vision limit, data:** "Tests and CI run on invented households; an agent never opens the ledger, the data folder or a real statement on its own." ([STRATEGY.md](STRATEGY.md#vision))
+- **Vision limit, approval:** "Before code, the maintainer approves separately only what is costly to get wrong: a new or changed judge, a data exit or a privacy rule, a change to the shape of the ledger, or anything that cannot be undone." ([STRATEGY.md](STRATEGY.md#vision))
+- **Test batches:** the fast batch is `node --test $(node scripts/tandas.mjs rapidas)` and the slow one is `node --test $(node scripts/tandas.mjs lentas)`; the CI section below says what each gates.
 
-### Tablero y pagos
+## Areas: rules by topic (detail in docs/agentes/)
 
-Detalle: docs/agentes/tablero-y-pagos.md (20 secciones).
+Each area keeps its rules and their reasons in its file. Open the file before you change that area.
 
-- Tablero (SPEC-tablero)
-- La compuerta de confianza tiene TRES estados, no dos
-- Pagos y deuda (`SPEC-tablero§14`)
-- La puerta PERMANENTE del teléfono (`SPEC-tablero§14-J`)
-- El DÍA DE PAGO de préstamo y gasto fijo (D4 de `SPEC-tablero§14-H`, E6 del asesor)
-- El PRESUPUESTO del hogar (PR-1 del plan de salida de deudas)
-- El MODO AHORRO en el `ModeloPagos` (PR-2)
-- El atajo del PRESUPUESTO (`ops/presupuesto.sh`)
-- El seguimiento INTRA-MES: actividad PROVISIONAL
-- El «Tablero del hogar» (`/tablero` de la app local + compacto en el teléfono)
-- «Ya lo pagué» (`SPEC-finanzas§pago-hecho`, recibo 0275)
-- Lo que vence en CADA corte: `calendario-pagos --cortes`
-- Lado del ingreso: entidad `ingreso` + `prestacion` (SPEC-PL fase E)
-- La proyección de caja LEE el registro (SPEC-PL fase C)
-- Abono para saldar TODA la deuda (`abono-deuda`, §P9)
-- El dial de REPARTOS en `abono-deuda --repartos` (§P10)
-- Un gasto fijo dice QUÉ LE PASA AL DINERO (`clase_flujo`)
-- Formulario: gastos fijos, compromisos, y la lista que impide olvidar
-- Las METAS: `set-meta` es la ÚNICA puerta (`SPEC-finanzas§horizontes-H2`, recibo 0286)
-- El orden de payoff: avalancha sobre TODO + la deuda MARCADA va primero
-
-### App local y registro
-
-Detalle: docs/agentes/app-local.md (23 secciones).
-
-- La APP LOCAL del capitán (`SPEC-app-local`)
-- El plan de huecos: pegable y con la fuente honesta
-- «Confirmar un dato» es un PASO de Tu registro (ex «Los Huecos», D-8 recibo 0319; FIC-100)
-- EL ICONO DEL ESCRITORIO: `ops/instalar-icono.sh` («finco»; «Los Huecos» ya no se construye, 0319)
-- Formulario de ingreso: la superficie de ENTRADA de §N1
-- Quitar una entidad del modelo: una BAJA en el store, no un `DELETE`
-- El JUICIO de un `set-*` es PURO: `juzgarSet` (Altas PR 1, recibo 0310)
-- La FICHA es el acto `registro` (`acciones/registro.mjs`): `set-*` SIN fuente + un `marcar` por papel
-- «Salud de tus datos» NO es una pantalla: sus bloques viven donde se actúa (FIC-48, recibo 0462)
-- Una sola PUESTA A PUNTO: «Tu registro» dice dos cifras y el tablero y la pantalla las comparten
-- Una re-proyección NO vacía un valor declarado
-- Un dato entre dos fuentes se RESUELVE (I5 préstamo, recibo 0400; I6 tarjeta y cuenta, recibo 0401)
-- Los registros locales sobreviven al modelo
-- The window offers the update next to the version (FINC-28)
-- La app dice si corre código SIN VERSIÓN, y el icono sólo sale de una carpeta de uso (FIC-38)
-- «Aparatos» y la identidad instalable (FIC-38, recibo 0450)
-- Lo que se RENDERIZA habla claro: la lista cerrada vive en `lenguaje-claro.mjs` (FIC-38)
-- El CFO hace SOLO dos actos reversibles, y cada uno se deshace (FIC-91)
-- El INSTALADOR `finco.dmg`: el paquete no se escribe, y lo que entra es una LISTA BLANCA (FIC-149)
-- Versiones desde el paquete: se consulta SÓLO al presionar, y `data/` no se toca (FIC-149)
-- «Lo que corre solo»: avisos, CFO and junta turn on and off from «Tu registro», and nothing turns on by itself
-- The household is ONE unit: `hogares/<id>/` behind a pointer, and what stays with the installation
-- «Tus datos»: exportar e importar viven en la VENTANA, jamás en una ruta HTTP (SCR-849)
-- «Por decidir»: the open matters as cards above the Tablero (FC-Entry 096)
-
-### Categorización, grupos y ledger
-
-Detalle: docs/agentes/categorizacion.md (8 secciones).
-
-- Categorización v4: el LADO es un contrato, lo del hogar vive LOCAL
-- La vivienda es un TOTAL por mes, no una lista de importes
-- La SESIÓN DE GRUPOS (P2)
-- Las ETIQUETAS: beneficiario y atribución manuales, ORTOGONALES a la categoría (recibo 0346)
-- La MEMORIA de lo ya confirmado: `memoria-categoria.mjs`
-- La BODA: una categoría de override que NO se suma con su tabla
-- Una regla puede GANAR y no ALCANZAR: el guard de ambigüedad
-- El PUENTE a beancount: Fava es la SUPERFICIE, jamás el modelo
-
-### Ingesta de estados y documentos
-
-Detalle: docs/agentes/ingesta-y-estados.md (12 secciones).
-
-- El ASESOR por Claude Desktop: el único transmisor del sobre
-- La ingesta de DOCUMENTOS (`SPEC-finanzas§documentos`)
-- La cobertura por cuenta como PÁGINA: `cargar.mjs pagina`
-- El exigible es POR CUENTA: corte + 2 días
-- El FILL RATE es un INSTRUMENTO, no una compuerta
-- La vista de DESCARGAS
-- Cargar estados: el plan es de LECTURA, el que ingiere es `ops/cargar.sh`
-- Una carpeta por CUENTA
-- La ingesta aporta el saldo de la tarjeta (observación, no sello)
-- La institución de una tarjeta nace en el modelo
-- Una rota de LECTURA se nombra, y el anterior se encadena AL INGERIR (R3)
-- El CAT (`tarjeta.cat` + `tarjeta.cat_supuesto`, §CAT)
-
-### Lectores de PDF y OCR
-
-Detalle: docs/agentes/lectores-pdf.md (36 secciones).
-
-- `santander-débito`: el importe que el OCR PARTIÓ se RECOMPONE (§SD1)
-- LAS FILAS NO SON DE ALTO UNIFORME
-- El refuerzo Vision llega a `santander-débito`: dpi DEFAULT y SÓLO bajo rechazo
-- Dos lectores para la fila sospechosa, y el carril para corregirla (§DL)
-- La fila PERDIDA entera vuelve: DOS MITADES, nunca una invención (§DL-R)
-- El carril MANUAL: CINCO causas cerradas, el mismo juez (§MANUAL)
-- Carril OCR (los PDFs de IMAGEN)
-- Un glifo confundido NO se adivina: se relee bajo el alcance que lo acusó
-- El MOTOR de lectura es un parámetro: Vision detrás de la MISMA puerta
-- Una página, VARIAS lecturas de OCR: la combinación es una PARTICIÓN
-- El FILETE no era tinta: era una CAPA VECTORIAL (§H1)
-- El lector de fila de HSBC: la columna de MONTO es ASIMÉTRICA
-- HSBC: los DOS bloques, y por qué §B10 no puede tipificarlo
-- HSBC: la compra NUEVA a meses que el pie cuenta y la tabla C no imprime (C3)
-- HSBC: el rótulo de CIERRE partido del bloque se une a su `=`+importe (C4)
-- Las TRES palancas de OCR local: MEDIDAS. Ninguna abre, y una ya estaba hecha
-- HSBC: qué falta exactamente (enmendado por 0142)
-- Subir el DPI puede EMPEORAR: `_cuentas/santander` a 450
-- El mes SIN movimientos de una cuenta: el documento lo DECLARA dos veces (§SD2)
-- La llave del dedup difuso se DESFASA en días, y el traslape es una BANDA (§B2-DESFASE)
-- El LECTOR de `santander-débito`: la columna es el signo (§A2)
-- DÓNDE ESTÁ LA TABLA se INFIERE de la página, no se busca por un literal (§B11-EST)
-- LA TABLA QUE EL BANCO DIBUJA: la capa vectorial NO pasa por el OCR (§B11-GEO)
-- Las TARJETAS de crédito Santander: el juez es el PIE de su propio detalle (§B11)
-- `santander-crédito`: una fila con la FECHA dañada sale OMITIDA, no desaparece
-- `santander-crédito`: la DIRECCIÓN la imprime el banco en la celda de signo (§B11-SIGNO)
-- El PIE del detalle y el RESUMEN del periodo son DOS bloques (§B10 · §D1)
-- El lado del ACTIVO: cuenta de débito (§A2)
-- Perfil HSBC: el bloque SÍ, el lector de filas NO (§H1)
-- Perfil BBVA (§D1)
-- E1/E2 de un emisor de DOS bloques llevan el TÉRMINO DE ALCANCE (migración 0030)
-- El pie CIERRA el detalle: lo que viene después va al CAJÓN (§D1)
-- Perfil amex / Amex2 (§B3b)
-- Aprender un LECTOR sin mirar un valor, y el ⊘ SIN ANCLA
-- El refuerzo Vision 600 del DETALLE: segunda lectura sólo bajo rechazo y con dos jueces
-- `pdf-estado.mjs` is a FACADE: the code lives per bank in `pdf-estado/` (FIC-172)
+- [`docs/agentes/tablero-y-pagos.md`](docs/agentes/tablero-y-pagos.md): open it for the board, payments and debt order, budget, goals and the cut-off calendar.
+- [`docs/agentes/app-local.md`](docs/agentes/app-local.md): open it for the local app and its screens, the household registry, the installer, versions and what the CFO may do.
+- [`docs/agentes/categorizacion.md`](docs/agentes/categorizacion.md): open it for categories, category rules, groups, labels and the beancount export.
+- [`docs/agentes/ingesta-y-estados.md`](docs/agentes/ingesta-y-estados.md): open it for loading statements and documents, account coverage and the advisor's envelope.
+- [`docs/agentes/lectores-pdf.md`](docs/agentes/lectores-pdf.md): open it for a bank statement reader, OCR, table detection and the manual correction lane.
 
 ## El número de recibo se ACUÑA, no se teclea
 **Nunca elijas `NNNN` mirando el último archivo de `main`: corré `node scripts/recibo.mjs nuevo
@@ -223,12 +110,10 @@ development folder. GitHub disables scheduled workflows in a public repository a
 re-enable them from the Actions tab, then dispatch a run to confirm.
 
 **Deleting a test that a `green` cites** requires listing it in `lib/pruebas-retiradas.mjs` in the same PR (recibo 0484 (archivo privado)): without the entry, the daily canary run raises ALARMA, and no PR check catches it.
-## Un `⛔` de SPEC-SDD es una afirmación sobre el mundo, y CADUCA
-Todo veredicto de spec es una aserción verificable; el `⛔` se DERIVA (`self-audit` +
-`sdd-veredicto.test.mjs`) sobre las 12 specs de `SPECS_AUDITADAS` (`sdd-veredicto.mjs`, la única lista;
-desde el recibo 0279). Un rojo ahí = la SPEC envejeció (primera hipótesis), no el instrumento. Un `⛔`
-NOMBRA su bloqueo (qualifier derivable, `Referente:` o `Depende de:`). Toda inversión de un control se
-falsa en el mismo commit. → recibo 0122 (archivo privado).
+## Inverting a control is falsified in the same commit
+
+Every inversion of a control gets its falsifier in the same commit. → recibo 0122 (archivo privado).
+
 ## El LIBRO se abre dentro del árbol que corre el código (§4)
 `openLedger` RECHAZA un libro fuera del árbol del código o del temporal (`confinamiento.mjs`). La
 raíz sale de `import.meta.url`, jamás de bandera/cwd/env. NO hay escotilla. **Un chokepoint deja de

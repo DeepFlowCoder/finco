@@ -24,7 +24,7 @@ const SOLO_DESARROLLO = new Set([
   "scripts/sondeo-credito.mjs", "scripts/sondeo-transferencias.mjs", "scripts/oraculo-csv.mjs",
   "scripts/icono-finanzas.mjs", "scripts/carpeta-de-uso.mjs",
   "scripts/verificar-tarjeta.sh.MOVIDO.md",
-  "scripts/lib/registro-recibos.mjs", "scripts/lib/registro-disco.mjs", "scripts/lib/sdd-veredicto.mjs",
+  "scripts/lib/registro-recibos.mjs", "scripts/lib/registro-disco.mjs",
   "scripts/lib/tandas.mjs", "scripts/lib/tope-lineas.mjs", "scripts/lib/fronteras.mjs", "scripts/lib/canary-cargado.mjs",
   "scripts/lib/recibos-heredados.mjs", "scripts/lib/instalador-lista.mjs", "scripts/lib/package-licenses.mjs",
   // Necesitan un checkout de git de la carpeta de trabajo: el paquete no lo tiene.

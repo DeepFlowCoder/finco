@@ -47,3 +47,29 @@ test("cada detalle de docs/agentes/ tiene su renglón índice en AGENTS.md, y ca
   const sinIndice = enDisco.filter((ruta) => !citados.includes(ruta));
   assert.deepEqual(sinIndice, [], `detalle sin renglón índice en AGENTS.md: ${sinIndice.join(", ")}`);
 });
+
+// Tope en bytes de cada área de docs/agentes/ (FINC-79): el tamaño de hoy, sin tope hasta ahora.
+// Sólo se achica: crecer un área exige podarla o partirla antes, y un archivo nuevo sin tope es rojo.
+// Al achicar un área, se baja su tope en el mismo cambio.
+const TOPES_AREAS = Object.freeze({
+  "app-local.md": 63955,
+  "categorizacion.md": 6540,
+  "ingesta-y-estados.md": 9416,
+  "lectores-pdf.md": 20094,
+  "tablero-y-pagos.md": 22871,
+});
+
+test("cada área de docs/agentes/ tiene tope en bytes y no lo pasa", () => {
+  const areas = readdirSync(join(RAIZ, "docs", "agentes")).filter((n) => n.endsWith(".md"));
+  const sinTope = areas.filter((n) => !(n in TOPES_AREAS));
+  assert.deepEqual(sinTope, [], `área de docs/agentes/ sin tope en bytes: ${sinTope.join(", ")}`);
+  const pasados = areas
+    .filter((n) => n in TOPES_AREAS)
+    .map((n) => [n, Buffer.byteLength(readFileSync(join(RAIZ, "docs", "agentes", n), "utf8"), "utf8"), TOPES_AREAS[n]])
+    .filter(([, bytes, tope]) => bytes > tope);
+  assert.deepEqual(
+    pasados,
+    [],
+    `áreas sobre su tope [archivo, bytes, tope]: ${JSON.stringify(pasados)}. Podá o partí el área; el tope no sube.`
+  );
+});

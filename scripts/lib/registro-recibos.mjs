@@ -82,7 +82,7 @@ export function parseInicio(contenido) {
  */
 export const RE_ENTRADA = /^(\d{4})-[A-Za-z0-9][A-Za-z0-9-]*\.md$/;
 
-/** El mismo filtro que usan `self-audit` y `sdd-veredicto` para decir "esto es un recibo". */
+/** El mismo filtro que usa `self-audit` para decir "esto es un recibo". */
 export const RE_ARCHIVO_RECIBO = /^\d{4}-.*\.md$/;
 
 /**
