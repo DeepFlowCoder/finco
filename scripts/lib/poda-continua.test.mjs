@@ -1,0 +1,78 @@
+// tanda: rapida
+// Intención: FINC-47, pieza poda-continua (aprobada por el capitán): que no vuelvan a acumularse
+// exportaciones de producción sin importador ni copias locales de `pesos`. Las listas congeladas
+// (tests/herramientas/poda-continua-listas.mjs) sólo se achican.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { resolver } from "./fronteras.mjs";
+import { definicionesDePesos, exportacionesSinImportador } from "../../tests/herramientas/poda-continua.mjs";
+import { DEFINICIONES_DE_PESOS, EXPORTACIONES_SIN_IMPORTADOR } from "../../tests/herramientas/poda-continua-listas.mjs";
+
+const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const archivosDelRepo = () => execFileSync("git", ["ls-files", "-z"], { cwd: RAIZ, encoding: "utf8" }).split("\0")
+  .filter((r) => /\.(mjs|js)$/.test(r))
+  .map((ruta) => ({ ruta, texto: readFileSync(join(RAIZ, ruta), "utf8") }));
+const clave = (h) => `${h.archivo}#${h.nombre}`;
+
+test("una exportación de producción sin importador de producción es rojo, salvo en la lista congelada", () => {
+  const hallazgos = exportacionesSinImportador(archivosDelRepo(), resolver);
+  const listadas = new Set(EXPORTACIONES_SIN_IMPORTADOR.flatMap((e) => e.nombres.map((n) => `${e.archivo}#${n}`)));
+  const nuevas = hallazgos.filter((h) => !listadas.has(clave(h))).map((h) => `${clave(h)} (${h.uso})`);
+  assert.deepEqual(nuevas, [], "exportación nueva sin importador de producción: bórrala, o úsala desde producción");
+});
+
+test("la lista de exportaciones es exacta: una ya resuelta sale de la lista", () => {
+  const hallazgos = new Set(exportacionesSinImportador(archivosDelRepo(), resolver).map(clave));
+  const yaResueltas = EXPORTACIONES_SIN_IMPORTADOR.flatMap((e) => e.nombres.map((n) => `${e.archivo}#${n}`))
+    .filter((c) => !hallazgos.has(c));
+  assert.deepEqual(yaResueltas, [], "estas ya tienen importador de producción o ya no existen: quítalas de la lista");
+});
+
+test("un importador de prueba no cuenta como uso de producción", () => {
+  const archivos = [
+    { ruta: "scripts/lib/a.mjs", texto: "export const usada = 1;\nexport const solaPrueba = 2;\n" },
+    { ruta: "scripts/lib/b.mjs", texto: 'import { usada } from "./a.mjs";\nconsole.log(usada);\n' },
+    { ruta: "scripts/lib/a.test.mjs", texto: 'import { solaPrueba } from "./a.mjs";\n' },
+  ];
+  const hallazgos = exportacionesSinImportador(archivos, resolver);
+  assert.deepEqual(hallazgos, [{ archivo: "scripts/lib/a.mjs", nombre: "solaPrueba", uso: "solo-pruebas" }]);
+});
+
+test("un espacio de nombres cuenta sólo los miembros que el módulo lee", () => {
+  const archivos = [
+    { ruta: "scripts/lib/a.mjs", texto: "export const leida = 1;\nexport const muerta = 2;\n" },
+    { ruta: "scripts/b.mjs", texto: 'import * as a from "./lib/a.mjs";\nconsole.log(a.leida);\n' },
+  ];
+  assert.deepEqual(exportacionesSinImportador(archivos, resolver).map((h) => h.nombre), ["muerta"]);
+});
+
+test("el alias de un export cuenta por su nombre público", () => {
+  const archivos = [
+    { ruta: "scripts/lib/a.mjs", texto: "const interno = 1;\nexport { interno as publica };\n" },
+    { ruta: "scripts/b.mjs", texto: 'import { publica } from "./lib/a.mjs";\nconsole.log(publica);\n' },
+  ];
+  assert.deepEqual(exportacionesSinImportador(archivos, resolver), []);
+});
+
+test("una definición local nueva de pesos es rojo; un parámetro llamado pesos no cuenta", () => {
+  const archivos = [
+    { ruta: "scripts/nuevo.mjs", texto: "const pesos = (c) => c;\n" },
+    { ruta: "scripts/otro.mjs", texto: "const f = (pesos) => pesos;\nfunction pesos(c) { return c; }\n" },
+    { ruta: "scripts/lib/a.test.mjs", texto: "const pesos = 1;\n" },
+  ];
+  assert.deepEqual(definicionesDePesos(archivos), [
+    { archivo: "scripts/nuevo.mjs", linea: 1 },
+    { archivo: "scripts/otro.mjs", linea: 2 },
+  ]);
+});
+
+test("las definiciones de pesos del repo son exactamente las de la lista congelada", () => {
+  const hallazgos = definicionesDePesos(archivosDelRepo());
+  const cuenta = {};
+  for (const h of hallazgos) cuenta[h.archivo] = (cuenta[h.archivo] ?? 0) + 1;
+  assert.deepEqual(cuenta, DEFINICIONES_DE_PESOS);
+});

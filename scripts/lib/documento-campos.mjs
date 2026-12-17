@@ -36,9 +36,6 @@ import { CAMPOS, notaDeDocumento } from "./verificacion.mjs";
 import { PERIODICIDADES } from "./seguros.mjs";
 import { esCampoMigrado } from "./dato-resolucion.mjs";
 
-/** Las formas de token que este carril sabe leer. Las tres primeras son las del juez compartido. */
-export const TIPOS_DE_TOKEN = ["IMPORTE", "PORCENTAJE", "FECHA", "ENTERO", "DIA", "PERIODICIDAD"];
-
 const POLIZA = {
   sujeto: "seguro",
   fuente: "poliza",

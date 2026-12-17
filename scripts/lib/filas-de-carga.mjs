@@ -95,8 +95,3 @@ export function filasDeCarga(plan, corrida = null) {
     // Lo cargado, el mes más reciente primero; lo pendiente, en orden de calendario.
     || (x.estado === "cargado" ? String(y.periodo ?? "").localeCompare(String(x.periodo ?? "")) : String(x.periodo ?? "").localeCompare(String(y.periodo ?? ""))));
 }
-
-/** Cuántos renglones hay en cada estado (la línea de arriba de la pantalla). */
-export function conteoDeFilas(filas) {
-  return Object.fromEntries(ESTADOS_DE_FILA.map((e) => [e, filas.filter((f) => f.estado === e).length]));
-}
