@@ -292,7 +292,7 @@ test("EN VIVO: con el puerto reservado en manos de OTRO, el envoltorio no public
       otro.once("exit", (c) => mal(new Error(`the child exited (${c}) before it was listening`)));
       otro.stdout.once("data", ok);
     });
-    assert.notEqual(listeners(a.puerto), "", "el otro proceso no escucha");
+    assert.notEqual(listeners(a.puerto), "", "the other process is not listening");
     const r = spawnSync("bash", [ENVOLTORIO], { env: a.env, encoding: "utf8" });
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /lo tiene OTRO proceso/);

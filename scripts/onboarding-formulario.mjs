@@ -143,7 +143,7 @@ import {
   bloquesQueExigeElBorrador, resumenDeBorrador, archivoDeBorrador, borradoresCaducados,
   SECCIONES, DIR_BORRADORES, BORRADOR_CADUCA_DIAS,
 } from "./lib/formulario-nomina.mjs";
-import { recordatorioDeGastos } from "./lib/recordatorio-gastos.mjs";
+import { leerRecordatorioDeDisco } from "./lib/recordatorio-disco.mjs";
 import { abrirLedgerLectura, leerCuentas, leerParticipantes } from "./lib/ledger.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { exigirDbStoreParejos } from "./lib/escritura-real.mjs";
@@ -231,7 +231,9 @@ const BANDERAS = new Set([
   "etiquetas",
   // La sexta: la puerta permanente. `--sesiones` y `--enrolar` son los dos archivos del juez
   // (el de las sesiones y el de la ventana); el nombre y la cuenta de la tailnet, los de `--pagos`.
-  "tablero", "sesiones", "enrolar", "hogar", "hogar-dir", "nombre-formulario",
+  "tablero", "sesiones", "enrolar", "hogar", "hogar-dir",
+  // The standalone form's own tailnet machine name (the phone's Host), not a flag of the permanent door.
+  "nombre-formulario",
 ]);
 // Banderas SIN valor. Sin esta lista se comerían el siguiente token como si fuera su valor y el
 // argumento de atrás desaparecería en silencio (mismo criterio que `onboarding-mantenimiento`).
@@ -271,24 +273,8 @@ if (args["hogar-dir"] != null) {
 // Existen para poder mirar y probar la página sin encender un receptor: la superficie de red
 // es lo caro, y no hace falta pagarla para revisar el HTML ni para regenerar el papel.
 
-// LA LISTA QUE IMPIDE OLVIDAR sale de `taxonomy.json` — las 25 categorías que el capitán
-// construyó contra su gasto REAL— y no de un catálogo escrito acá. Si el archivo no se puede
-// leer, la lista va VACÍA y se DICE: caer a una lista genérica de "gastos comunes" sería
-// inventarle una vida, que es exactamente lo que el encargo prohibía. El archivo está
-// trackeado y no lleva un solo monto (su propio `_nota` lo declara), así que leerlo acá no
-// mueve la frontera de privacidad.
 const TAXONOMIA_DEFAULT = join(HERE, "..", "taxonomy.json");
-function leerRecordatorio() {
-  const ruta = args.taxonomia || TAXONOMIA_DEFAULT;
-  try {
-    const r = recordatorioDeGastos(JSON.parse(readFileSync(ruta, "utf8")));
-    if (!r.items.length) console.log(`  ⚠ el recordatorio va VACÍO: ${ruta} no declaró ninguna categoría sugerible.`);
-    return r.items;
-  } catch {
-    console.log(`  ⚠ el recordatorio va VACÍO: no se pudo leer ${ruta}. El formulario funciona igual, pero sin la lista contra el olvido.`);
-    return [];
-  }
-}
+const leerRecordatorio = () => leerRecordatorioDeDisco(args.taxonomia || TAXONOMIA_DEFAULT);
 
 if (args.plantilla) {
   writeFileSync(args.plantilla, plantillaMarkdown({ recordatorio: leerRecordatorio() }));
@@ -372,6 +358,13 @@ const TAILNET_USUARIO = args["tailnet-usuario"] == null ? null : String(args["ta
 // «Corregir un mes» resuelve por el plan (`cargar plan-item --raiz`); las pruebas no leen `data/`.
 if (!MODO_PUERTA && (TAILNET_HOST !== null || TAILNET_USUARIO !== null || (args.raiz != null && !MODO_APP_LOCAL))) {
   console.error("onboarding-formulario: RECHAZADO — [bandera-de-pagos] --tailnet-host y --tailnet-usuario son de --pagos y --tablero; --raiz, de ésas y de --app.");
+  process.exit(2);
+}
+// The standalone form is published by `tailscale serve`, which passes the phone's Host and Origin through unchanged
+// (receipt 0255): it admits the one machine name `ops/formulario.sh abrir` prints, and no other surface takes the flag.
+const NOMBRE_FORMULARIO = nombreDeMaquina(args["nombre-formulario"]);
+if (args["nombre-formulario"] != null && (MODO_PUERTA || MODO_APP_LOCAL || !NOMBRE_FORMULARIO)) {
+  console.error("onboarding-formulario: RECHAZADO — [nombre-formulario] --nombre-formulario es sólo del formulario suelto y lleva un nombre de máquina válido.");
   process.exit(2);
 }
 if (MODO_PUERTA && ((TAILNET_HOST === null) !== (TAILNET_USUARIO === null))) {
@@ -766,7 +759,6 @@ if (!SIN_FORMULARIO) exigirEtiquetaValida();
 
 // --- El reloj -------------------------------------------------------------------
 // Mide INACTIVIDAD, no tiempo desde el encendido, y tiene un techo que la actividad no corre.
-const NOMBRE_FORMULARIO = nombreDeMaquina(args["nombre-formulario"]); if (args["nombre-formulario"] != null && (MODO_PUERTA || MODO_APP_LOCAL || !NOMBRE_FORMULARIO)) { console.error("onboarding-formulario: RECHAZADO — [nombre-formulario] --nombre-formulario es sólo del formulario suelto y lleva un nombre de máquina válido."); process.exit(2); }
 const NACIDO = Date.now();
 const TECHO = NACIDO + TECHO_DEL_MODO * 1000;
 let visitada = false;      // ¿alguien llegó a abrir la página? — es lo que el capitán necesita saber
@@ -1130,6 +1122,7 @@ const servidor = createServer((req, res) => {
     return undefined;
   }
 
+  // The standalone form, like the app's porter, judges Host and Origin before the clock restarts: a request that is not the person's is no sign of life.
   const origen = peticionEsLocal({ host: req.headers.host, origin: req.headers.origin }, { puerto, nombresPermitidos: NOMBRE_FORMULARIO ? [{ esquema: "http", nombre: NOMBRE_FORMULARIO, puerto }] : [] });
   if (!origen.ok) return rechazarEnLaPuerta(res, req.method, ruta, origen.motivo);
 

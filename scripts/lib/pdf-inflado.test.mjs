@@ -48,5 +48,5 @@ test("pdf-trazos · a content stream that would inflate past the ceiling is coun
   assert.equal(r.excedenTope, 1);
   assert.equal(r.noInflables, 0);
   assert.equal(r.parchados, 0);
-  assert.ok(r.pdf.equals(pdf), "el archivo queda byte por byte como entró");
+  assert.ok(r.pdf.equals(pdf), "the file stays byte for byte as it came in");
 });

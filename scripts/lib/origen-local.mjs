@@ -197,7 +197,7 @@ export function identidadDeServe({ host, login, reenviadoPor } = {}, { nombresPe
  * A tailnet machine name as the phone types it (short or FQDN, no trailing dot), or null when absent or malformed.
  * The standalone form (`onboarding-formulario.mjs` without `--app`) admits exactly this one name besides the local
  * ones, through `nombresPermitidos`: `ops/formulario.sh abrir` publishes it with `tailscale serve`, which passes the
- * phone's Host and Origin through unchanged (receipt 0255). Like the app's porter, it judges them before the clock restarts.
+ * phone's Host and Origin through unchanged (receipt 0255).
  */
 export function nombreDeMaquina(valor) {
   if (valor === undefined || valor === null) return null;

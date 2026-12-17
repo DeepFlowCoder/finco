@@ -69,7 +69,7 @@ test("§REF-3 · las páginas que se pueden dibujar sin modelo llevan el `<meta>
   }
 });
 
-test("§REF-4 · el receptor: toda superficie juzga el Origin, así que la política es UNA y es la del portero", () => {
+test("§REF-4 · the receiver: every surface judges the Origin, so the policy is ONE and it is the porter's", () => {
   const c = codigoDe("scripts/onboarding-formulario.mjs");
   assert.match(c, /const POLITICA_DE_REFERENTE = REFERENTE_DE_PORTERO;/);
   // Every response header comes from that constant, not from a loose literal.
