@@ -4,7 +4,7 @@
 // la red, el montaje del dmg y la firma son sustitutos, porque el CI no es una Mac.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,6 +21,10 @@ process.env.PATH = `${BIN_FALSO}:${process.env.PATH}`;
 after(() => rmSync(BIN_FALSO, { recursive: true, force: true }));
 
 import { openLedger, migrate } from "./ledger.mjs";
+import { crearPunto, verificarPunto } from "./restauracion-disco.mjs";
+import { tomarCandados } from "./candado-escritura.mjs";
+import { autorDeEscritura } from "./escritura-real.mjs";
+import { restaurarParaVersion } from "./version-restaurar.mjs";
 import { leerEstadoVersion, migraciones } from "./version-registro.mjs";
 import { leerOferta } from "./version-ofertas.mjs";
 import { cambiarPaquete, conciliarRegistro, consultarOferta, fuenteDeVersiones, leerHuella, leerPaquete, ofertas } from "./actualizar-paquete.mjs";
@@ -270,4 +274,63 @@ test("volver sin versión anterior se niega; sin permiso para escribir donde est
   chmodSync(join(h.base, "Aplicaciones"), 0o555);
   try { await assert.rejects(cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: sistema().sistema }), { codigo: "version-sin-permiso" }); }
   finally { chmodSync(join(h.base, "Aplicaciones"), 0o755); }
+});
+
+// The four promises below were pinned twice, by the folder-of-use engine and by this one. They stay here,
+// on the one engine that is left: a write lock refuses, an interrupted install is declared and go-back resumes it,
+// a restore point the record names survives newer backups, and a failed restore runs its inverse steps.
+test("a write lock held by someone else refuses install and go-back, and changes neither the package nor the record", async (t) => {
+  const h = hogar(t);
+  const { sistema: s } = sistema();
+  await cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: s });
+  const registro = leerEstadoVersion(join(h.raiz, "data"));
+  const candado = tomarCandados([join(h.raiz, "data/base_datos/ledger.sqlite")], autorDeEscritura({ acto: "fixture" }), []);
+  try {
+    await assert.rejects(cambiarPaquete({ ...opciones(h), version: "v1.5", sistema: s }), { codigo: "escritura-en-curso" });
+    await assert.rejects(cambiarPaquete({ ...opciones(h), volver: true, sistema: s, confirmar: async () => true }), { codigo: "escritura-en-curso" });
+  } finally { candado.liberar(); }
+  assert.equal(leerPaquete(h.paquete).version, "v1.4");
+  assert.deepEqual(leerEstadoVersion(join(h.raiz, "data")), registro);
+});
+
+test("an interrupted install is declared: install refuses, and go-back resumes it to the previous version", async (t) => {
+  const h = hogar(t);
+  const { sistema: s } = sistema();
+  await cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: s });
+  const estado = leerEstadoVersion(join(h.raiz, "data"));
+  writeFileSync(join(h.raiz, "data/version-instalada.json"), JSON.stringify({ ...estado, fase: "instalando" }));
+  await assert.rejects(cambiarPaquete({ ...opciones(h), version: "v1.5", sistema: s }), { codigo: "version-recuperacion-pendiente" });
+  await cambiarPaquete({ ...opciones(h), volver: true, sistema: s, confirmar: async () => true });
+  assert.equal(leerPaquete(h.paquete).version, "v1.3");
+  assert.equal(leerEstadoVersion(join(h.raiz, "data")).fase, "instalada");
+});
+
+test("retention keeps the restore point the record names, even after newer restore points", async (t) => {
+  const h = hogar(t);
+  const { sistema: s } = sistema();
+  await cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: s });
+  const datos = join(h.raiz, "data");
+  const id = leerEstadoVersion(datos).anterior.punto;
+  await crearPunto({ raizDatos: datos, retener: 1 });
+  await crearPunto({ raizDatos: datos, retener: 1 });
+  verificarPunto({ raizDatos: datos, id });
+  await cambiarPaquete({ ...opciones(h), volver: true, sistema: s, confirmar: async () => true });
+  assert.equal(leerPaquete(h.paquete).version, "v1.3");
+});
+
+test("a restore that fails midway runs its inverse steps and leaves every live datum as it was", async (t) => {
+  const h = hogar(t);
+  const datos = join(h.raiz, "data");
+  writeFileSync(join(datos, "presupuesto.json"), "antes-sintetico");
+  const punto = await crearPunto({ raizDatos: datos });
+  writeFileSync(join(datos, "presupuesto.json"), "despues-sintetico");
+  const libro = readFileSync(join(datos, "base_datos/ledger.sqlite"));
+  let pasos = 0;
+  assert.throws(() => restaurarParaVersion(datos, punto.id, { renombrar: (a, b) => {
+    if (++pasos === 4) throw new Error("fallo-sintetico");
+    renameSync(a, b);
+  } }), /fallo-sintetico/);
+  assert.deepEqual(readFileSync(join(datos, "base_datos/ledger.sqlite")), libro);
+  assert.equal(readFileSync(join(datos, "presupuesto.json"), "utf8"), "despues-sintetico");
+  verificarPunto({ raizDatos: datos, id: punto.id });
 });
