@@ -749,3 +749,48 @@ test("§CHIPS-CLASE las DOS compuertas del rango tratan su precondición igual (
   assert.ok(fiel(html).includes("el rango todavía no está acordado"), "se perdió la frase del rango propio");
   assert.ok(fiel(html).includes("sin acordar"), "se perdió el hueco del rango ajeno");
 });
+
+// ── short pesos on the sheet: the sign stays and a missing amount is a gap ──
+/** The card table row of one card, from its name cell to the end of the row. */
+function filaDe(tabla, etiqueta) {
+  const desde = tabla.indexOf(`<td>${etiqueta}</td>`);
+  assert.ok(desde >= 0, `no row for ${etiqueta}`);
+  return tabla.slice(desde, tabla.indexOf("</tr>", desde));
+}
+const conCambios = (cambiar) => { const m = structuredClone(DENSO); cambiar(m); return m; };
+
+test("§pesos a negative figure keeps its minus sign, once: net worth, a card's credit balance, the 12-month change", () => {
+  const modelo = conCambios((m) => {
+    m.patrimonio.total_centavos = -1240000;
+    m.patrimonio.delta_12m_centavos = -315000;
+    m.tarjetas.find((t) => t.etiqueta === "Bruma").saldo_centavos = -74800;
+  });
+  const html = renderTablero(modelo, { hoy: HOY });
+  const pat = seccion(html, "patrimonio");
+  assert.match(pat, /<div class="hero">−\$12,400<\/div>/, "a negative net worth lost its sign");
+  assert.ok(texto(pat).includes("· −$3,150 en 12 meses"), "the 12-month change lost its sign");
+  assert.ok(!pat.includes("−−"), "the 12-month change printed its minus twice");
+  assert.ok(filaDe(seccion(html, "tarjetas"), "Bruma").includes('<td class="num">−$748</td>'), "a card's credit balance reads as a debt");
+});
+
+test("§pesos a missing figure is a gap, never $0: net worth, two life quadrants, a loan amount", () => {
+  const modelo = conCambios((m) => {
+    delete m.patrimonio.total_centavos;
+    delete m.vida.cuadrantes.fijo_comprimible;
+    delete m.vida.cuadrantes.variable_comprimible;
+    delete m.prestamos.find((p) => p.etiqueta === "Crédito de muebles").monto_centavos;
+  });
+  const html = renderTablero(modelo, { hoy: HOY });
+  assert.match(seccion(html, "patrimonio"), /<div class="hero">—<\/div>/, "a missing net worth printed a figure");
+  const vida = seccion(html, "vida");
+  assert.equal((vida.match(/<div class="v">—<\/div>/g) || []).length, 2, "the two missing quadrants are not gaps");
+  assert.ok(vida.includes('<div class="v">$20,180</div>'), "a quadrant with its amount lost it");
+  assert.ok(!vida.includes("$0<"), "a missing quadrant printed $0");
+  assert.ok(texto(seccion(html, "tarjetas")).includes("Crédito de muebles — sin interés"), "a loan without an amount printed a figure");
+});
+
+test("§pesos a negative that rounds to zero prints $0, not −$0", () => {
+  const modelo = conCambios((m) => { m.tarjetas.find((t) => t.etiqueta === "Bruma").saldo_centavos = -30; });
+  const fila = filaDe(seccion(renderTablero(modelo, { hoy: HOY }), "tarjetas"), "Bruma");
+  assert.ok(fila.includes('<td class="num">$0</td>'), "a 30-centavo credit balance did not print $0");
+});

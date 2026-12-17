@@ -34,12 +34,15 @@ import { primaMensualizada } from "./seguros.mjs";
 import { ENTIDADES_VERIFICABLES, confianzaDeSalida, estadoDeConfianza, estadoDeEntidad, indexar, resumen } from "./verificacion.mjs";
 import { rastroDeFaltantes } from "./huecos-estado.mjs";
 import { CSS_COBERTURA, bannerCobertura, declararCobertura, pctTexto } from "./cobertura-declarada.mjs";
+import { pesosRedondos } from "./pagina-local.mjs";
 
 // --- Escape: TODO lo que viene del modelo pasa por acá antes de tocar el HTML.
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-// En una hoja de tablero los centavos son ruido: el número manda por su orden de magnitud,
-// no por su exactitud al centavo. El ledger sigue siendo el que lleva centavos.
-const pesosCortos = (c) => `$${Math.round(Math.abs(c ?? 0) / 100).toLocaleString("es-MX")}`;
+// On a dashboard sheet centavos are noise: a figure counts by its order of magnitude, not to the
+// centavo; the ledger keeps the centavos. The sign stays (a negative net worth or a card's credit
+// balance is not a debt), and a missing amount prints the dash of this sheet's other empty cells:
+// a gap is not a zero.
+const pesosCortos = (c) => (Number.isFinite(c) ? pesosRedondos(c) : "—");
 const pct = (p) => `${Math.round(p)}%`;
 
 function diasTexto(d) {
@@ -487,7 +490,7 @@ export function renderTablero(modelo, { hoy = modelo?.hoy, alertaDias = 7, monto
     }
     const linea = [
       pt.meses_colchon != null ? `<b>${h(pt.meses_colchon)} meses</b> de colchón` : null,
-      Number.isFinite(pt.delta_12m_centavos) ? `${pt.delta_12m_centavos >= 0 ? "+" : "−"}${h(pesosCortos(pt.delta_12m_centavos))} en 12 meses` : null,
+      Number.isFinite(pt.delta_12m_centavos) ? `${pt.delta_12m_centavos >= 0 ? "+" : ""}${h(pesosCortos(pt.delta_12m_centavos))} en 12 meses` : null,
     ].filter(Boolean).join(" · ");
     return `<section class="card c4" id="patrimonio">
       <h2>Patrimonio</h2>

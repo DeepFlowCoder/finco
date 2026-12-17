@@ -95,7 +95,8 @@ const SEPARAR_MILES = /\B(?=(\d{3})+(?!\d))/g;
 /** Un agregado en pesos, SIN centavos (`$6,000`): las cifras del diseño son redondas (D1 = a). */
 export function pesosRedondos(centavos) {
   const abs = Math.round(Math.abs(centavos) / 100);
-  return `${centavos < 0 ? "−" : ""}$${String(abs).replace(SEPARAR_MILES, ",")}`;
+  // A negative that rounds to $0 carries no sign: «−$0» is not a figure (the same rule as `pesos` in pagos-pantalla).
+  return `${centavos < 0 && abs > 0 ? "−" : ""}$${String(abs).replace(SEPARAR_MILES, ",")}`;
 }
 
 // Lo propio de las FIGURAS (lib/graficas.mjs, plan §6). Vive ACÁ porque
