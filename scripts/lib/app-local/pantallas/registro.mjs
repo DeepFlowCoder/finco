@@ -636,7 +636,7 @@ function bienvenida(e) {
   if (!sinNingunaCosa(e)) return "";
   const botones = ["cuenta", "tarjeta", "prestamo"].map((ent) => botonDeFicha({ entidad: ent, modo: "alta", texto: AGREGAR[ent], clase: "reg-sec reg-chico" })).join("");
   return `<section class="reg-panel" id="bienvenida" aria-labelledby="reg-bienvenida-t"><h2 id="reg-bienvenida-t">Bienvenido a finco</h2>
-<p>Tu registro está vacío: aquí empieza todo. Agrega una cuenta, una tarjeta o un préstamo y el tablero se arma con lo que anotes.</p>
+<p>${e.enUso ? "Aún no tienes cuentas, tarjetas ni préstamos" : "Tu registro está vacío"}: aquí empieza todo. Agrega una cuenta, una tarjeta o un préstamo y el tablero se arma con lo que anotes.</p>
 <p class="reg-glosa">Lo que escribas se guarda sólo en esta Mac.</p><div class="reg-agregar">${botones}</div>${e.datos ? `<p class="reg-glosa">¿Ya usabas finco en otra carpeta o Mac? <a class="reg-volver" href="finco-ventana:importar">Ya tengo datos de finco</a></p>` : ""}</section>`;
 }
 
