@@ -284,9 +284,11 @@ test("EN VIVO: con un tailscale que no dice Running, el envoltorio sale ≠ 0 si
 
 test("EN VIVO: con el puerto reservado en manos de OTRO, el envoltorio no publica (no le pone la tailnet delante)", async () => {
   const a = await arnes();
-  const otro = spawn(process.execPath, ["-e", `require("node:http").createServer((q,s)=>s.end("otro")).listen(${a.puerto},"127.0.0.1")`]);
+  const otro = spawn(process.execPath, ["-e", `require("node:http").createServer((q,s)=>s.end("otro")).listen(${a.puerto},"127.0.0.1",()=>console.log("escuchando"))`]);
   try {
-    for (let i = 0; i < 50 && listeners(a.puerto) === ""; i++) await dormir(100);
+    // A fixed polling budget lost the race on a loaded machine: the child's own word is the signal.
+    await new Promise((ok, mal) => { otro.once("error", mal); otro.stdout.once("data", ok); });
+    assert.notEqual(listeners(a.puerto), "", "el otro proceso no escucha");
     const r = spawnSync("bash", [ENVOLTORIO], { env: a.env, encoding: "utf8" });
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /lo tiene OTRO proceso/);
