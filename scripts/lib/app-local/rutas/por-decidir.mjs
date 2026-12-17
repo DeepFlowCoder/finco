@@ -1,5 +1,5 @@
 import { reclasificar, filtrosDeCola } from "../../acciones/reclasificar.mjs";
-import { semana as actoSemana } from "../../acciones/semana.mjs";
+import { componerSobreLectura, extraSemanal, LECTURA_SEMANAL } from "../../acciones/semana.mjs";
 import { novedades as actoNovedades } from "../../acciones/novedades.mjs";
 import { registro } from "../../acciones/registro.mjs";
 import { leerImportacion } from "../../acciones/datos.mjs";
@@ -21,7 +21,9 @@ function categoriaDudosa(insumos) {
 }
 
 /** An empty register (see `sinNingunaCosa`); a read that fails does not claim it. */
-function registroVacio(ctx, hoy) {
+function registroVacio(ctx, hoy, modelo) {
+  // A card or a loan in the board reading already proves the register is not empty: the full register read (the costly one) is only for homes that show nothing.
+  if (modelo?.fichas?.length || modelo?.prestamos?.length) return false;
   try {
     const est = registro.leer(rutasDeRegistro(ctx), { hoy });
     if (!est.ok) return false;
@@ -29,17 +31,25 @@ function registroVacio(ctx, hoy) {
   } catch { return false; }
 }
 
+/** What the board reading must also bring so the cards can compose the weekly matters over it: its 14-day window and the weekly extras (a failing extra reads as none). */
+export const LECTURA_PARA_TARJETAS = (hoy) => ({
+  tambienVentanas: [LECTURA_SEMANAL.ventanaDias],
+  extra: (db, insumos) => { try { return extraSemanal(db, insumos, hoy); } catch { return null; } },
+});
+
 /**
  * The «Por decidir» cards for this request. The matters are those of «Tu semana» (`componerAsuntos`
  * inside its act, no other judge); the Mac window sources are not read for a phone. A source that could
  * not be read adds nothing, never an invented card.
  */
-export function reunirTarjetas(ctx, insumos, hoy) {
+export function reunirTarjetas(ctx, insumos, hoy, lectura) {
   const enMac = ctx.via !== "hogar";
   let asuntos = null;
   try {
-    const est = actoSemana.ver(ctx.rutas, { hoy, raiz: ctx.raiz ?? null, bitacora: ctx.bitacora ?? BITACORA_PROPUESTAS_DEFAULT, ahora: ctx.ahora ?? new Date() });
-    if (est.ok) asuntos = est.asuntos;
+    const sobre = lectura?.porVentana?.[LECTURA_SEMANAL.ventanaDias];
+    if (sobre && lectura.adicional) {
+      asuntos = componerSobreLectura({ ...sobre, adicional: lectura.adicional }, { rutas: ctx.rutas, raiz: ctx.raiz ?? null, hoy, bitacora: ctx.bitacora ?? BITACORA_PROPUESTAS_DEFAULT, ahora: ctx.ahora ?? new Date() })?.asuntos ?? null;
+    }
   } catch { asuntos = null; }
   let categoria = null;
   try { categoria = categoriaDudosa(insumos); } catch { categoria = null; }
@@ -47,7 +57,7 @@ export function reunirTarjetas(ctx, insumos, hoy) {
   const version = instalada ? versionOfrecida(instalada, actoNovedades.oferta({ raiz: ctx.raiz })) : null;
   return componerTarjetas({
     asuntos, categoria, version, hoy, enMac,
-    vacio: enMac && registroVacio(ctx, hoy), importacion: enMac ? leerImportacion(ctx.raiz) : null,
+    vacio: enMac && registroVacio(ctx, hoy, lectura?.modelo), importacion: enMac ? leerImportacion(ctx.raiz) : null,
   });
 }
 
