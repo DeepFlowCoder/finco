@@ -11,6 +11,7 @@ import { RAIZ_DEL_ARBOL } from './lib/confinamiento.mjs';
 import { DIR_BITACORA_DEFAULT } from './lib/asesor/bitacora-disco.mjs';
 import { leerJunta } from './lib/asesor/junta-guardada.mjs';
 import { correrJuntaSola } from './lib/asesor/junta-sola.mjs';
+import { salirSiCerrado } from './lib/hogar-cerrado.mjs';
 import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
 const BANDERAS = new Set(['db', 'bitacora', 'hoy', 'notificar']);
@@ -22,6 +23,7 @@ if (sobra.length || (a.notificar && sub !== 'correr')) uso();
 const bitacora = a.bitacora ?? DIR_BITACORA_DEFAULT;
 
 if (sub === 'correr') {
+  if (a.db == null) salirSiCerrado('cfo-junta', { raiz: RAIZ_DEL_ARBOL, hoy: a.hoy });
   const db = a.db ?? rutaHogar('data/base_datos/ledger.sqlite', RAIZ_DEL_ARBOL);
   let r;
   try { r = await correrJuntaSola({ db, bitacora, hoy: a.hoy }); }

@@ -135,7 +135,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID, randomBytes } from "node:crypto";
 import { apretarAlArrancar, MODO_CARPETA as MODO_DIR, MODO_ARCHIVO } from "./lib/permisos-hogar.mjs";
 import { writeFileSync, readFileSync, existsSync, mkdirSync, chmodSync, rmSync, statSync, lstatSync, renameSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   paginaFormulario, paginaAcuse, paginaRechazo, paginaParcial, plantillaMarkdown, planDeEnvio,
@@ -175,7 +175,9 @@ import { RUTA_LOCAL } from "./lib/categorizacion-local.mjs";
 import { RUTA_APLICADO } from "./lib/categorizacion-aplicado.mjs";
 import { RUTA_SESION } from "./lib/grupos-residuo.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
-import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { hogarCerrado, rutaHogar } from "./lib/hogar-unidad.mjs";
+import { paginaCerrado, CABECERAS_CERRADO, servirCerrado } from "./lib/hogar-cerrado.mjs";
+import { PUERTO_HOGAR } from "./lib/hogar-disco.mjs";
 import { escribirBorrador } from "./lib/borrador-disco.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -252,6 +254,13 @@ const args = parseArgs(process.argv.slice(2));
 
 // P2: otro portero, mismo receptor y despacho. Salir aquí impide ejecutar
 // prelecturas, borradores o relojes de las demás superficies.
+// Closed household (its volume is not mounted): the phone doors and the app listen and answer only «cerrado», instead
+// of refusing to start and being relaunched by their supervisor every few seconds.
+if ((args.hogar === true || args.tablero === true || args.app === true)
+  && hogarCerrado(resolve(args.raiz ?? join(HERE, "..")))) {
+  const modo = args.hogar === true ? { puerto: PUERTO_HOGAR, pantalla: "finco" } : args.tablero === true ? { puerto: Number(args.puerto ?? PUERTO_TABLERO), pantalla: "finco" } : { puerto: Number(args.puerto ?? PUERTO_APP), pantalla: "Tu registro" };
+  process.exit(await servirCerrado({ crearServidor: createServer, raiz: resolve(args.raiz ?? join(HERE, "..")), ...modo }));
+}
 if (args.hogar === true) {
   try {
     const { iniciarHogar } = await import("./lib/hogar-receptor.mjs");
@@ -1129,6 +1138,12 @@ const servidor = createServer((req, res) => {
     if (!visitada) { visitada = true; console.log(`  ◇ la app se ABRIÓ · el reloj corre hasta las ${horaDeReloj(cuando)}`); }
     if (veredicto.accion === "entrar") return entrarAppLocal(res, consulta.ruta);
     if (req.method === "GET" && ruta === "/favicon.ico") { res.writeHead(204, CABECERAS_APP_LOCAL); return res.end(); }
+    // The household closed while the app was open (idle close): say so instead of failing on a missing ledger.
+    if (hogarCerrado(RAIZ_COBERTURA_APP)) {
+      console.log(`  · ${req.method} ${ruta} → 503 (cerrado)`);
+      res.writeHead(503, { ...CABECERAS_APP_LOCAL, ...CABECERAS_CERRADO });
+      return res.end(paginaCerrado(ruta === "/registro" ? "Tu registro" : "finco"));
+    }
     despacharAppLocal(req, res, ruta, consulta, veredicto.sesion);
     return undefined;
   }
