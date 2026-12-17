@@ -194,7 +194,7 @@ async function abrirYEntrar(sembrar, { libroEnLaRaiz = false } = {}) {
     ...process.env, TMPDIR: tmp, PUERTO_APP: String(puerto), FC_ABRIR: abridor, FC_DB: db,
     FC_SESIONES: join(d, "sesiones.jsonl"), FC_LOCAL: join(d, "local.json"), FC_STORE: join(d, "recl.json"),
     FC_SESION: join(d, "ses.json"), FC_RAIZ: libroEnLaRaiz ? tmp : d, FC_BITACORA: join(d, "asesor"), FC_REGISTRO_ESCRITURA: join(d, "registro.log"),
-    FC_CANDADOS_RAIZ: join(d, "candados"),
+    FC_CANDADOS_RAIZ: join(d, "candados"), FC_HOGAR_RAIZ: tmp,
   };
   const hijo = spawn("bash", ["ops/app.sh", "abrir"], { cwd: RAIZ, env: entorno });
   let huellaDespues = null;

@@ -176,7 +176,7 @@ async function arnes() {
   const puerto = puertoLibre();
   const env = {
     ...process.env, PATH: `${stubs.bin}:${process.env.PATH}`, HOME: join(dir, "home"),
-    FC_DB: join(dir, "ledger.sqlite"), FC_RAIZ: join(dir, "raiz"), FC_TABLERO_DIR: join(dir, "tablero"),
+    FC_DB: join(dir, "ledger.sqlite"), FC_RAIZ: join(dir, "raiz"), FC_HOGAR_RAIZ: join(dir, "raiz"), FC_TABLERO_DIR: join(dir, "tablero"),
     FC_TABLERO_LOG: join(dir, "tablero.log"), FC_LAUNCHAGENTS: join(dir, "agentes"), PUERTO_TABLERO: String(puerto),
   };
   // EL GUARD DE LA FLOTA: antes de correr nada, `tailscale` y `launchctl` TIENEN que ser los descartes.

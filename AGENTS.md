@@ -119,6 +119,7 @@ Every inversion of a control gets its falsifier in the same commit. → recibo 0
 raíz sale de `import.meta.url`, jamás de bandera/cwd/env. NO hay escotilla. **Un chokepoint deja de
 serlo en cuanto alguien abre SQLite directo** (test de sintaxis: todo `new DatabaseSync(` sin
 `exigirLibroDelArbol(` es rojo). Cierra el accidente, NO al malicioso. → recibo 0157 (archivo privado).
+Under `node --test` (`NODE_TEST_CONTEXT`) the tree is NOT a root, only the system temp folder: a test that forgets to isolate fails; give it a temp household (`tests/herramientas/hogar-de-prueba.mjs`). → receipt 0510.
 ## Todo camino de LECTURA del ledger abre con `abrirLedgerLectura`, JAMÁS `openLedger`
 Lectura: `abrirLedgerLectura` (readOnly, no crea ni migra; ausente ⇒ `ledger-ausente`). → recibo 0259 (archivo privado).
 Escritura: `openLedger` + `exigirEscrituraSegura` + `migrate`; `guardia-esquema.mjs` niega el libro del futuro.

@@ -139,7 +139,7 @@ test("§OPS-3 · EN VIVO: contestar N no escribe nada; contestar s escribe la re
   try {
     const db = ledger(dir);
     const local = join(dir, "local.json");
-    const env = { ...process.env, FC_DB: db, FC_LOCAL: local };
+    const env = { ...process.env, FC_DB: db, FC_LOCAL: local, FC_STORE: join(dir, "no-store.json"), FC_SESION: join(dir, "no-sesion.json") };
     const correr = (entrada) => spawnSync("bash", [join(ROOT, "ops", "categorias.sh"), "renta"], { cwd: ROOT, env, input: entrada, encoding: "utf8" });
     const no = correr("1111\n\nn\n");
     assert.equal(no.status, 0, salida(no));
@@ -275,10 +275,10 @@ test("§CLI-V3 · ver muestra la regla y su tabla por mes; quitar --vivienda la 
     assert.match(cat.stdout, /ambiguos \(más de una combinación cabe; no se clasifica\): 2026-02/);
     assert.match(cat.stdout, /gasto\.vivienda=3/);
     for (const r of [ver, cat]) assert.ok(!TOTAL_FUGA.test(salida(r)) && !salida(r).toLowerCase().includes("centinela"));
-    const sim = node(["scripts/categorizacion-local.mjs", "quitar", "--local", local, "--vivienda"]);
+    const sim = node(["scripts/categorizacion-local.mjs", "quitar", "--db", db, "--local", local, "--vivienda"]);
     assert.equal(sim.status, 0, salida(sim));
     assert.ok("vivienda_mensual" in JSON.parse(readFileSync(local, "utf8")), "quitar sin --confirmar la sacó");
-    const q = node(["scripts/categorizacion-local.mjs", "quitar", "--local", local, "--vivienda", "--confirmar"]);
+    const q = node(["scripts/categorizacion-local.mjs", "quitar", "--db", db, "--local", local, "--vivienda", "--confirmar"]);
     assert.equal(q.status, 0, salida(q));
     assert.equal("vivienda_mensual" in JSON.parse(readFileSync(local, "utf8")), false);
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -309,7 +309,7 @@ test("§OPS-V1 · EN VIVO: `marcar` muestra sólo candidatas, elige por número 
     const estadoFebrero = conPropia.prepare("SELECT id, origen_sha256 FROM estado_cuenta WHERE periodo = '2026-02'").get();
     insertTransacciones(conPropia, estadoFebrero.id, [{ fecha: "2026-02-14", descripcion: `PAGO TRANSF 11:30 ${CENTINELA}`, monto_centavos: -99500, moneda: "MXN" }], estadoFebrero.origen_sha256);
     conPropia.close();
-    const env = { ...process.env, FC_DB: db, FC_LOCAL: local, FC_STORE: store };
+    const env = { ...process.env, FC_DB: db, FC_LOCAL: local, FC_STORE: store, FC_SESION: join(dir, "no-sesion.json") };
     const correr = (sub, entrada) => spawnSync("bash", [join(ROOT, "ops", "categorias.sh"), sub], { cwd: ROOT, env, input: entrada, encoding: "utf8" });
     const no = correr("vivienda", "9000\n\nn\n");
     assert.equal(no.status, 0, salida(no));
@@ -447,7 +447,7 @@ test("§OPS-BODA · EN VIVO: `boda` pregunta la ventana y el texto, y marca por 
   try {
     const db = ledgerBoda(dir);
     const store = join(dir, "recl.json");
-    const env = { ...process.env, FC_DB: db, FC_LOCAL: join(dir, "no.json"), FC_STORE: store };
+    const env = { ...process.env, FC_DB: db, FC_LOCAL: join(dir, "no.json"), FC_STORE: store, FC_SESION: join(dir, "no-sesion.json") };
     const correr = (entrada) => spawnSync("bash", [join(ROOT, "ops", "categorias.sh"), "boda"], { cwd: ROOT, env, input: entrada, encoding: "utf8" });
     const r = correr("2026-01\n2026-02\n\ns\n\n\n");
     assert.equal(r.status, 0, salida(r));

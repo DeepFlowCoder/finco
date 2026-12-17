@@ -38,12 +38,12 @@ function mundo() {
   assert.ok(existsSync(bandeja));
   const env = { ...process.env, TMPDIR: dir };
   const cli = (...args) => {
-    const r = spawnSync(process.execPath, [join(ROOT, "scripts/ordenar-estados.mjs"), "--json", "--raiz", join(raiz, "data/estados_cuenta"), ...args], { env, encoding: "utf8", timeout: 90000 });
+    const r = spawnSync(process.execPath, [join(ROOT, "scripts/ordenar-estados.mjs"), "--json", "--raiz", join(raiz, "data/estados_cuenta"), ...args], { cwd: dir, env, encoding: "utf8", timeout: 90000 });
     assert.ok([0, 1].includes(r.status), r.stderr);
     return JSON.parse(r.stdout);
   };
   const ejecutar = async (args) => {
-    const r = spawnSync(process.execPath, args, { env, encoding: "utf8", timeout: 90000 });
+    const r = spawnSync(process.execPath, args, { cwd: dir, env, encoding: "utf8", timeout: 90000 });
     return { ok: r.status === 0, codigo: r.status, stdout: r.stdout, stderr: r.stderr };
   };
   return { dir, raiz, bandeja, cli, ejecutar, cerrar: () => rmSync(dir, { recursive: true, force: true }) };
@@ -190,7 +190,7 @@ test("0428: timeout real del render mata el hijo, libera el turno y deja el PDF 
     writeFileSync(file, bytes);
     assert.equal(sha(readFileSync(file)), sha(bytes));
     const inicio = Date.now();
-    const r = spawnSync(process.execPath, [join(ROOT, "scripts/ordenar-estados.mjs"), "--json", "--raiz", join(m.raiz, "data/estados_cuenta")], { env: { ...process.env, TMPDIR: m.dir, PATH: `${bin}:${process.env.PATH}` }, encoding: "utf8", timeout: 35000 });
+    const r = spawnSync(process.execPath, [join(ROOT, "scripts/ordenar-estados.mjs"), "--json", "--raiz", join(m.raiz, "data/estados_cuenta")], { cwd: m.dir, env: { ...process.env, TMPDIR: m.dir, PATH: `${bin}:${process.env.PATH}` }, encoding: "utf8", timeout: 35000 });
     assert.equal(r.status, 1, r.stderr);
     assert.equal(JSON.parse(r.stdout).pendientes[0].motivo, "ocr-tiempo-agotado");
     assert.ok(Date.now() - inicio < 30000, "el hijo respetó el techo");

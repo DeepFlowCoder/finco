@@ -129,7 +129,7 @@ test("A2 consume el registro REAL de A1 emitido por un hijo sobre recursos sint√
   const codigo = `import { writeFileSync } from 'node:fs'; import { registrarInvocacionEscritura } from ${JSON.stringify(escritor)};
     registrarInvocacionEscritura('onboarding-mantenimiento set-tarjeta', { entidad: 'tarjeta', recursos: [process.argv[1]] });
     writeFileSync(process.argv[1], 'sintetico');`;
-  const hijo = spawnSync(process.execPath, ["--input-type=module", "-e", codigo, recurso], { encoding: "utf8", env: { ...process.env, FC_REGISTRO_ESCRITURA: f.ruta, FC_QUIEN: "pareja:telefono", FC_VIA: "hogar" } });
+  const hijo = spawnSync(process.execPath, ["--input-type=module", "-e", codigo, recurso, "--db", f.db], { encoding: "utf8", env: { ...process.env, FC_REGISTRO_ESCRITURA: f.ruta, FC_QUIEN: "pareja:telefono", FC_VIA: "hogar" } });
   assert.equal(hijo.status, 0, hijo.stderr);
   const r = f.pedir();
   assert.equal(r.codigo, 200);

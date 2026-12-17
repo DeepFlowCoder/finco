@@ -7,6 +7,7 @@
 //   · a role without permission gets no act card; without matters the block is not drawn.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import "../../tests/herramientas/hogar-de-prueba.mjs";
 import { mkdtempSync, mkdirSync, rmSync, readFileSync, copyFileSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

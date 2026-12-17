@@ -149,5 +149,5 @@ for (const shell of SHELLS) test(`§SM-5 ops/metas.sh (${shell}): pregunta, mand
   assert.match(ver.stdout, /1 · ahorro-sintetico · pausada/);
   assert.match(ver.stdout, /objetivo declarado/);
   for (const s of ["48", "765", "4876500"]) assert.equal(ver.stdout.includes(s), false, `ver imprimió ${s}`);
-  assert.equal(guion([], "").status, 2);
+  assert.equal(guion(["otra", db, store], "").status, 2);
 }));

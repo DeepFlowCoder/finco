@@ -110,10 +110,16 @@ export const RAIZ_DEL_ARBOL = (() => {
  * `tests/herramientas/` corren sobre bases de descarte en `mktemp -d`, y sin él la
  * suite entera se cae. Es un HUECO declarado (un trabajador podría copiar el libro a
  * `/tmp` y leerlo desde ahí) — pero eso ya no es un accidente, son dos actos.
+ *
+ * BAJO EL CORREDOR DE PRUEBAS (`NODE_TEST_CONTEXT`, que el runner hereda a sus hijos) el árbol
+ * NO es una raíz: sólo el temporal del sistema. Una prueba que olvida aislarse no puede abrir un
+ * libro bajo `data/` del árbol; se niega con `fuera-del-arbol` y la prueba se pone roja en vez
+ * de tocar los datos de quien corre la suite. `entorno` es un parámetro de función SÓLO para
+ * probar las dos ramas; no hay bandera ni variable que lo afloje.
  */
-export function raicesPermitidas() {
-  const raices = [RAIZ_DEL_ARBOL];
-  for (const t of [tmpdir(), "/tmp"]) {
+export function raicesPermitidas(entorno = process.env) {
+  const raices = entorno.NODE_TEST_CONTEXT ? [] : [RAIZ_DEL_ARBOL];
+  for (const t of entorno.NODE_TEST_CONTEXT ? [tmpdir()] : [tmpdir(), "/tmp"]) {
     try {
       const real = realpathSync(t);
       if (!raices.includes(real)) raices.push(real);

@@ -254,9 +254,9 @@ case "${1:-}" in
       c*) QUE=(--cuenta "${n#c}" --db "$DB") ;;
       *) QUE=(--n "$n") ;;
     esac
-    node "$CLI" quitar --local "$LOCAL" "${QUE[@]}"
+    node "$CLI" quitar --db "$DB" --local "$LOCAL" "${QUE[@]}"
     preguntar ok "¿quitarla? (s/N)"
-    if [ "$ok" = "s" ]; then node "$CLI" quitar --local "$LOCAL" "${QUE[@]}" --confirmar; else echo "no se tocó nada."; fi
+    if [ "$ok" = "s" ]; then node "$CLI" quitar --db "$DB" --local "$LOCAL" "${QUE[@]}" --confirmar; else echo "no se tocó nada."; fi
     ;;
 
   grupos)

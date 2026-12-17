@@ -11,6 +11,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { CWD_DE_PRUEBA } from "../../tests/herramientas/hogar-de-prueba.mjs";
 import { spawnSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -89,7 +90,7 @@ function mundo() {
   migrate(h, join(ROOT, "db", "migrations"));
   h.close();
   const llamadas = [];
-  const ejecutar = (args, opciones) => { llamadas.push(args.map(String)); return correr(args, opciones); };
+  const ejecutar = (args, opciones) => { llamadas.push(args.map(String)); return correr(args, args[0]?.endsWith("ordenar-estados.mjs") ? { ...opciones, cwd: CWD_DE_PRUEBA } : opciones); };
   const ctx = {
     rutas: { db, local: join(dir, "local.json"), store: join(dir, "recl.json"), sesion: join(dir, "ses.json"), taxonomia: join(ROOT, "taxonomy.json") },
     raiz, hoy: "2026-11-24", apagar: () => {}, ejecutar,

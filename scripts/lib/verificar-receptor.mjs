@@ -323,10 +323,10 @@ const HIJOS = new Set();
  * Corre un CLI sin bloquear el hilo del receptor. Cada hijo tiene techo: un extractor trabado
  * no puede conservar el puerto mientras todas las peticiones nuevas esperan detrás de él.
  */
-export function correr(args, { esperaMs = 30000, entrada = null } = {}) {
+export function correr(args, { esperaMs = 30000, entrada = null, cwd = RAIZ } = {}) {
   return new Promise((resolve) => {
     const hijo = execFile(process.execPath, args, {
-      cwd: RAIZ, encoding: "utf8", timeout: esperaMs, killSignal: "SIGKILL",
+      cwd, encoding: "utf8", timeout: esperaMs, killSignal: "SIGKILL",
       maxBuffer: 4 * 1024 * 1024,
       env: { ...process.env, ...entornoDeEscritura(), NODE_NO_WARNINGS: "1" },
     }, (e, stdout, stderr) => {
