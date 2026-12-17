@@ -1,23 +1,24 @@
-// servidor-versiones — se hace pasar por la API pública de versiones de GitHub, en esta misma máquina, para que el
-// finco.app de la versión ANTERIOR reciba la oferta de la nueva ANTES de publicarla (`FC_VERSIONES_FUENTE`, que
-// `actualizar-paquete.mjs` sólo acepta si apunta a http://127.0.0.1:<puerto>). Sirve exactamente lo que el lector pide:
-//   GET /api/releases?per_page=30          → [la versión]
-//   GET /api/releases/tags/<vX.Y>          → la versión
+// servidor-versiones — stands in for GitHub's public versions API, on this same machine, so the PREVIOUS version's
+// finco.app is offered the new one BEFORE it is published (`FC_VERSIONES_FUENTE`, which `actualizar-paquete.mjs`
+// accepts only if it points to http://127.0.0.1:<port>). It serves exactly what the reader asks for:
+//   GET /api/releases?per_page=30          → [the version]
+//   GET /api/releases/tags/<vX.Y>          → the version
 //   GET /api/commits/<vX.Y>                → { sha }
-//   GET /descargas/<vX.Y>/<archivo>        → los bytes del archivo
-// La versión se presenta como PUBLICADA (draft: false): es el único modo de que el lector la ofrezca, y por eso este
-// servidor jamás sirve a nadie más que al ensayo.
+//   GET /descargas/<vX.Y>/<file>           → the bytes of the file
+// The version is presented as PUBLISHED (draft: false): it is the only way the reader offers it, and that is why this
+// server never serves anyone but the rehearsal.
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-// Se sirve un ÁRBOL de archivos con `python3 -m http.server` en vez de abrir un listener en Node: el repo acota por
-// prueba que un solo archivo toque la red (el receptor del formulario) y un ensayo no debe ensanchar esa superficie.
-// `-u`: con tubería Python no suelta a tiempo el puerto que imprime. `/api/releases` es un directorio con `index.html` (el servidor lo entrega tras una redirección que fetch sigue).
+// A TREE of files is served with `python3 -m http.server` instead of opening a Node listener: the repository pins by
+// test that a single file touches the network (the form receiver), and a rehearsal must not widen that surface.
+// `-u`: through a pipe Python does not flush the port it prints in time. `/api/releases` is a directory with an
+// `index.html` (the server delivers it after a redirect that fetch follows).
 
 /**
- * @param {{ version:string, sha:string, notas:string, archivos:Record<string,string> }} v  `archivos`: nombre → ruta en disco.
+ * @param {{ version:string, sha:string, notas:string, archivos:Record<string,string> }} v  `archivos`: name → path on disk.
  * @returns {Promise<{ puerto:number, fuente:string, cerrar:()=>Promise<void> }>}
  */
 export async function servirVersiones({ version, sha, notas, archivos }) {

@@ -1,6 +1,6 @@
 # release: publishes a version of finco in minutes, rehearsed before it is offered and verified after, and ends green
 # only when the version is published and verified. Nobody pushes a tag: merging the pull request that adds
-# releases/vX.Y.md to main starts it (releases/README.md, «Publicar una versión»).
+# releases/vX.Y.md to main starts it (releases/README.md, «Publishing a version»).
 #
 # THE STEPS, IN ORDER (each job needs the one before):
 #   decidir   refuses unless the commit is on main, ITS suite run on main finished green, the tag does not exist and
@@ -25,7 +25,7 @@
 # installed keeps that reader.
 #
 # EVERY ACTION IS PINNED BY ITS FULL COMMIT SHA (the comment names the version): a moved tag cannot change what runs
-# (tj-actions/changed-files, CVE-2025-30066). `workflows-pins.test.mjs` refuses an action that is not.
+# (tj-actions/changed-files, CVE-2025-30066). `pinned-actions.test.mjs` refuses an action that is not.
 
 name: release
 
@@ -39,7 +39,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version vX.Y cuyas notas ya están en main'
+        description: 'Version vX.Y whose notes are already on main'
         required: true
 
 permissions: {}
@@ -52,7 +52,7 @@ concurrency:
 
 jobs:
   decidir:
-    name: decidir si hay una versión que publicar
+    name: decide whether there is a version to publish
     # A fork cannot publish: its suite run is not this repository's, and a pull request run is not a push to main.
     if: >-
       ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
@@ -81,7 +81,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
-      - name: Decidir
+      - name: Decide
         id: decidir
         env:
           SHA: ${{ github.event.workflow_run.head_sha }}
@@ -89,12 +89,12 @@ jobs:
         run: |
           git fetch --quiet origin main --tags
           node ops/dev/publicacion/decidir.mjs --sha "${SHA:-$(git rev-parse origin/main)}" ${VERSION:+--version "$VERSION"}
-      - name: La versión publicada anterior, con la que se ensaya
+      - name: The previously published version, which the rehearsal starts from
         id: previa
         if: ${{ steps.decidir.outputs.publicar == 'true' }}
         run: |
           previa="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"
-          case "$previa" in v[0-9]*.[0-9]*) ;; *) echo "no hay una versión publicada anterior con la que ensayar: $previa"; exit 1 ;; esac
+          case "$previa" in v[0-9]*.[0-9]*) ;; *) echo "there is no previously published version to rehearse from: $previa"; exit 1 ;; esac
           echo "previa=$previa" >> "$GITHUB_OUTPUT"
 
   armar:
@@ -121,28 +121,28 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
-      - name: Una tag local para armar (no se empuja)
+      - name: A local tag for the build (not pushed)
         # The package's code manifest names the version only on an annotated tag at HEAD (ops/dev/code-manifest.mjs):
         # without it the phone door will not start from the package. The pushed tag comes later, in `publicar`.
-        run: git -c user.name=release -c user.email=release@users.noreply.github.com tag -a "$VERSION" "$SHA" -m "$VERSION"
-      - name: Programas de este chip (poppler, tesseract, español)
+        run: git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com tag -a -f "$VERSION" "$SHA" -m "$VERSION"
+      - name: Programs for this chip (poppler, tesseract, Spanish data)
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
           HOMEBREW_NO_INSTALL_CLEANUP: '1'
         run: |
           brew install poppler tesseract tesseract-lang
-          [ "$(uname -m)" = arm64 ] || { echo "el runner no es arm64"; exit 1; }
+          [ "$(uname -m)" = arm64 ] || { echo "the runner is not arm64"; exit 1; }
           for p in pdftotext tesseract; do lipo -archs "$(readlink -f "$(brew --prefix)/bin/$p")" | grep -qw arm64; done
-      - name: Armar el dmg
+      - name: Build the dmg
         run: |
           mkdir -p "$RUNNER_TEMP/salida"
           bash ops/dev/empaquetar.sh --chip arm64 --origen "$(brew --prefix)" --salida "$RUNNER_TEMP/salida" --version "$VERSION"
-      - name: Comprobar el paquete y calcular su huella
+      - name: Check the package and compute its hash
         id: huella
         run: |
           cd "$RUNNER_TEMP/salida"
           set -- finco-*.dmg
-          if [ "$#" != 1 ] || [ ! -f "$1" ]; then echo "debe haber un solo dmg"; exit 1; fi
+          if [ "$#" != 1 ] || [ ! -f "$1" ]; then echo "there must be exactly one dmg"; exit 1; fi
           dmg="$1"
           hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$RUNNER_TEMP/mnt"
           codesign --verify --deep --strict "$RUNNER_TEMP/mnt/finco.app"
@@ -154,12 +154,12 @@ jobs:
           grep -A6 '^POPPLER SOURCE CODE' "$lic/NOTICES.txt"
           test -s "$lic/node/LICENSE"
           test -s "$lic/poppler/COPYING"
-          for f in "$RUNNER_TEMP"/mnt/finco.app/Contents/Resources/bin/*; do file "$f" | grep -q Mach-O && ! lipo -archs "$f" | grep -qw arm64 && { echo "no es arm64: $f"; exit 1; }; done
+          for f in "$RUNNER_TEMP"/mnt/finco.app/Contents/Resources/bin/*; do file "$f" | grep -q Mach-O && ! lipo -archs "$f" | grep -qw arm64 && { echo "not arm64: $f"; exit 1; }; done
           hdiutil detach "$RUNNER_TEMP/mnt"
           shasum -a 256 "$dmg" > "$dmg.sha256"
           cat "$dmg.sha256"
           echo "huella=$(cut -d' ' -f1 "$dmg.sha256")" >> "$GITHUB_OUTPUT"
-      - name: Constancia de procedencia del dmg
+      - name: Build provenance attestation of the dmg
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/salida/finco-*.dmg
@@ -172,7 +172,7 @@ jobs:
           if-no-files-found: error
 
   borrador:
-    name: crear el borrador
+    name: create the draft
     needs: [decidir, armar]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -195,11 +195,11 @@ jobs:
         with:
           name: finco-arm64
           path: paquetes
-      - name: Escribir las notas con su huella
+      - name: Write the notes with their hash
         run: |
           find paquetes -type f
           dmg="paquetes/finco-${VERSION#v}-arm64.dmg"
-          [ -f "$dmg" ] && [ -f "$dmg.sha256" ] || { echo "falta el dmg arm64 o su huella: no se crea el borrador"; exit 1; }
+          [ -f "$dmg" ] && [ -f "$dmg.sha256" ] || { echo "the arm64 dmg or its hash is missing: no draft is created"; exit 1; }
           # The front matter stays at the top of the body: installed finco reads the version there (see the top).
           node scripts/version.mjs page "$VERSION" > notas.md
           # shellcheck disable=SC2016
@@ -211,9 +211,9 @@ jobs:
             cat "$dmg.sha256"
             printf '```\n'
           } >> notas.md
-      - name: Crear el borrador (un borrador viejo de esta versión se reemplaza)
+      - name: Create the draft (an older draft of this version is replaced)
         run: |
-          if gh release view "$VERSION" --json isDraft --jq .isDraft 2>/dev/null | grep -qx false; then echo "la versión $VERSION ya está publicada; no se reescribe"; exit 1; fi
+          if gh release view "$VERSION" --json isDraft --jq .isDraft 2>/dev/null | grep -qx false; then echo "$VERSION is already published; it is not rewritten"; exit 1; fi
           for id in $(gh api "repos/$GH_REPO/releases" --paginate --jq ".[] | select(.draft and .tag_name == \"$VERSION\") | .id"); do
             gh api -X DELETE "repos/$GH_REPO/releases/$id"
           done
@@ -226,7 +226,7 @@ jobs:
           if-no-files-found: error
 
   ensayo:
-    name: ensayar sobre un hogar inventado
+    name: rehearse on an invented household
     needs: [decidir, armar, borrador]
     runs-on: macos-15
     timeout-minutes: 30
@@ -254,14 +254,14 @@ jobs:
         with:
           name: notas-de-la-version
           path: notas
-      - name: El dmg publicado de la versión anterior
+      - name: The published dmg of the previous version
         run: gh release download "$PREVIA" --pattern "finco-${PREVIA#v}-arm64.dmg" --pattern "finco-${PREVIA#v}-arm64.dmg.sha256" --dir previo
-      - name: Ensayo
+      - name: Rehearsal
         run: |
           node ops/dev/publicacion/ensayar.mjs --version "$VERSION" --sha "$SHA" --nuevo nuevo --previo previo --previa "$PREVIA" --notas notas/notas.md
 
   publicar:
-    name: publicar la versión
+    name: publish the version
     needs: [decidir, armar, borrador, ensayo]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -281,25 +281,36 @@ jobs:
         with:
           name: finco-arm64
           path: paquetes
-      - name: El borrador tiene los bytes que se ensayaron
+      - name: The draft holds the bytes that were rehearsed
         run: |
           id="$(gh api "repos/$GH_REPO/releases" --paginate --jq ".[] | select(.draft and .tag_name == \"$VERSION\") | .id")"
-          [ -n "$id" ] && [ "$(printf '%s\n' "$id" | wc -l)" = 1 ] || { echo "debe haber un solo borrador de $VERSION"; exit 1; }
+          [ -n "$id" ] && [ "$(printf '%s\n' "$id" | wc -l)" = 1 ] || { echo "there must be exactly one draft of $VERSION"; exit 1; }
           echo "RELEASE_ID=$id" >> "$GITHUB_ENV"
           for nombre in "finco-${VERSION#v}-arm64.dmg" "finco-${VERSION#v}-arm64.dmg.sha256"; do
             asset="$(gh api "repos/$GH_REPO/releases/$id" --jq ".assets[] | select(.name == \"$nombre\") | .id")"
-            [ -n "$asset" ] || { echo "el borrador no trae $nombre"; exit 1; }
+            [ -n "$asset" ] || { echo "the draft has no $nombre"; exit 1; }
             gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$asset" > "borrador-$nombre"
-            cmp "borrador-$nombre" "paquetes/$nombre" || { echo "$nombre del borrador no es el que se ensayó"; exit 1; }
+            cmp "borrador-$nombre" "paquetes/$nombre" || { echo "$nombre in the draft is not the one that was rehearsed"; exit 1; }
           done
-      - name: La etiqueta anotada y la publicación
+      - name: The annotated tag and the publication
         run: |
-          git -c user.name=release -c user.email=release@users.noreply.github.com tag -a "$VERSION" "$SHA" -m "$VERSION"
-          git push origin "refs/tags/$VERSION"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # A re-run after a failure between the push and the publication finds the tag already on SHA (the ruleset
+          # forbids deleting it): push only when it is not there, then finish publishing.
+          remoto="$(git ls-remote origin "refs/tags/$VERSION^{}" | cut -f1)"
+          if [ "$remoto" = "$SHA" ]; then
+            echo "tag $VERSION is already on $SHA; publishing the draft"
+          elif [ -n "$remoto" ]; then
+            echo "tag $VERSION is on another commit ($remoto)"; exit 1
+          else
+            git tag -a "$VERSION" "$SHA" -m "$VERSION"
+            git push origin "refs/tags/$VERSION"
+          fi
           gh api -X PATCH "repos/$GH_REPO/releases/$RELEASE_ID" -F draft=false -f make_latest=true --jq '.html_url'
 
   verificar:
-    name: comprobar la versión publicada
+    name: check the published version
     needs: [decidir, armar, publicar]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -322,13 +333,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
-      - name: Las notas y la etiqueta publicadas pasan la auditoría
+      - name: The published notes and tag pass the audit
         run: git fetch --quiet origin --tags && node scripts/version.mjs auditar "$VERSION"
-      - name: El código de la versión anterior, que es su lector
+      - name: The previous version's code, which is its reader
         run: git worktree add "$RUNNER_TEMP/previa" "$PREVIA"
-      - name: La constancia de procedencia del dmg público
+      - name: The provenance attestation of the public dmg
         run: |
           curl -fsSL -o "$RUNNER_TEMP/finco.dmg" "https://github.com/$GH_REPO/releases/download/$VERSION/finco-${VERSION#v}-arm64.dmg"
           gh attestation verify "$RUNNER_TEMP/finco.dmg" --repo "$GH_REPO" --signer-workflow "$GH_REPO/.github/workflows/release.yml"
-      - name: En vivo (el lector anterior, la página de descargas y la huella)
+      - name: Live (the previous reader, the download page and the hash)
         run: node ops/dev/publicacion/comprobar-publicada.mjs --version "$VERSION" --previa "$PREVIA" --repo "$GH_REPO" --raiz-previa "$RUNNER_TEMP/previa" --huella "$HUELLA"

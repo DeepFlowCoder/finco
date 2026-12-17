@@ -1,7 +1,7 @@
-// Sustitutos para ensayar la publicación en Linux: un `finco.app` falso armado desde el árbol del repositorio (el mismo
-// código que va al paquete real, `instalador-lista.mjs`) dentro de un «dmg» que es un tar, y los programas de macOS que
-// el ensayo llama (`hdiutil`, `ditto`, `codesign`, `lipo`) reducidos a lo que ese ensayo les pide.
-// Lo que NO prueba: el dmg firmado real, Gatekeeper, ni nada que sólo ocurra en una Mac.
+// Stand-ins to rehearse the publication on Linux: a fake `finco.app` built from the repository tree (the same code that
+// goes into the real package, `instalador-lista.mjs`) inside a «dmg» that is a tar, and the macOS programs the
+// rehearsal calls (`hdiutil`, `ditto`, `codesign`, `lipo`) reduced to what that rehearsal asks of them.
+// What it does NOT prove: the real signed dmg, Gatekeeper, or anything that only happens on a Mac.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, readdirSync } from "node:fs";
@@ -24,7 +24,7 @@ esac
 `,
 };
 
-/** Carpeta con los programas de Mac sustitutos, lista para ponerse al frente del PATH. */
+/** Folder with the stand-in Mac programs, ready to put at the front of PATH. */
 export function sustitutosDeMac(dir) {
   mkdirSync(dir, { recursive: true });
   for (const [n, t] of Object.entries(SUSTITUTOS)) { writeFileSync(join(dir, n), t); chmodSync(join(dir, n), 0o755); }
@@ -32,9 +32,9 @@ export function sustitutosDeMac(dir) {
 }
 
 /**
- * Arma `finco-<v>-<chip>.dmg` (+ `.sha256`) en `destino`. `ajustar(codigo)` deja tocar el código ya copiado
- * (quitar una migración, añadir una rota) para fabricar una versión que no arranca.
- * @returns {{sha:string}} el commit inventado que declara su manifiesto
+ * Builds `finco-<v>-<chip>.dmg` (+ `.sha256`) in `destino`. `ajustar(codigo)` lets a test touch the copied code
+ * (drop a migration, add a broken one) to fabricate a version that does not start.
+ * @returns {{sha:string}} the invented commit its manifest declares
  */
 export function paqueteFalso({ version, destino, chip = "x86_64", sustitutos, ajustar = () => {} }) {
   const t = mkdtempSync(join(tmpdir(), "paquete-falso-"));
@@ -47,7 +47,7 @@ export function paqueteFalso({ version, destino, chip = "x86_64", sustitutos, aj
     ajustar(join(res, "codigo"));
     symlinkSync(process.execPath, join(res, "bin/node"));
     for (const f of readdirSync(sustitutos)) copyFileSync(join(sustitutos, f), join(res, "bin", f));
-    // El `git` del paquete no existe en la Mac del hogar: sale 128 como fuera de un repositorio.
+    // The package's `git` does not exist on the household's Mac: it exits 128 as outside a repository.
     writeFileSync(join(res, "bin/git"), "#!/bin/sh\nexit 128\n"); chmodSync(join(res, "bin/git"), 0o755);
     const sha = createHash("sha1").update(version).digest("hex");
     writeFileSync(join(res, "version"), `${version}-${sha.slice(0, 7)}\n`);

@@ -1,6 +1,6 @@
-// Intent: FINC-49: «tras publicar, el lector de la versión anterior lee la API en vivo y debe recibir la oferta de la
-// nueva, y se verifica la página de descargas». Corre `comprobarPublicada` con el lector REAL de este repositorio
-// (como `raizPrevia`) contra una API de GitHub inventada en memoria; cada fallo que debe atrapar se fabrica rompiendo una pieza.
+// Intent: FINC-49: «after publishing, the previous version's reader reads the live API and must be offered the new
+// one, and the download page is verified». It runs `comprobarPublicada` with this repository's REAL reader
+// (as `raizPrevia`) against a GitHub API invented in memory; each failure it must catch is made by breaking one piece.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -33,7 +33,7 @@ Under the hood: 0 changes you don't see.
 const API = `https://api.github.com/repos/${REPOSITORIO}`;
 const BAJADA = `https://github.com/${REPOSITORIO}/releases/download/v1.9`;
 
-/** Una API de GitHub inventada: lo que hay publicado, y cómo romperla pieza por pieza. */
+/** An invented GitHub API: what is published, and how to break it piece by piece. */
 function mundo({ borrador = false, assets = ["finco-1.9-arm64.dmg", "finco-1.9-arm64.dmg.sha256"], bytes = DMG, notas = NOTAS, pagina200 = true } = {}) {
   const release = { tag_name: "v1.9", draft: borrador, prerelease: false, body: notas, assets: assets.map((name) => ({ name, state: "uploaded", browser_download_url: `${BAJADA}/${name}` })) };
   return async (url, opciones = {}) => {
@@ -49,23 +49,23 @@ function mundo({ borrador = false, assets = ["finco-1.9-arm64.dmg", "finco-1.9-a
 }
 const comprobar = (fetchFn, huella = HUELLA) => comprobarPublicada({ version: "v1.9", previa: "v1.8", repo: REPOSITORIO, raizPrevia: RAIZ, huella, fetchFn, reintentos: 1, espera: 0, decir: () => {} });
 
-test("una versión publicada, ofrecida a su lector anterior, con página y huella correctas, pasa", async () => {
+test("a published version, offered to its previous reader, with a correct page and hash, passes", async () => {
   await comprobar(mundo());
 });
 
 const rotas = {
-  "sigue siendo borrador": [mundo({ borrador: true }), "version-no-publicada"],
-  "no trae el dmg para el lector anterior": [mundo({ assets: ["finco-1.9-arm64.dmg.sha256"] }), "la-anterior-no-la-ofrece"],
-  "trae notas que no son de esa versión": [mundo({ notas: NOTAS.replace("version: v1.9", "version: v1.7") }), "la-anterior-no-la-ofrece"],
-  "no tiene el archivo que la página ofrece": [mundo({ pagina200: false }), "pagina-de-descargas"],
-  "tiene otros bytes que los ensayados": [mundo({ bytes: Buffer.from("otro dmg") }), "huella-distinta"],
+  "is still a draft": [mundo({ borrador: true }), "version-no-publicada"],
+  "has no dmg for the previous reader": [mundo({ assets: ["finco-1.9-arm64.dmg.sha256"] }), "la-anterior-no-la-ofrece"],
+  "carries notes that are not of that version": [mundo({ notas: NOTAS.replace("version: v1.9", "version: v1.7") }), "la-anterior-no-la-ofrece"],
+  "lacks the file the page offers": [mundo({ pagina200: false }), "pagina-de-descargas"],
+  "has other bytes than the rehearsed ones": [mundo({ bytes: Buffer.from("otro dmg") }), "huella-distinta"],
 };
 for (const [nombre, [mundoRoto, paso]] of Object.entries(rotas)) {
-  test(`se rechaza una publicación que ${nombre}`, async () => {
+  test(`a publication that ${nombre} is rejected`, async () => {
     await assert.rejects(comprobar(mundoRoto), (e) => e.paso === paso);
   });
 }
 
-test("se rechaza una publicación cuya huella publicada no es la ensayada", async () => {
+test("a publication whose published hash is not the rehearsed one is rejected", async () => {
   await assert.rejects(comprobar(mundo(), "0".repeat(64)), (e) => e.paso === "huella-distinta");
 });

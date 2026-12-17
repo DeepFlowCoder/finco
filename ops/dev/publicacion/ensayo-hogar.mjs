@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-// ensayo-hogar — llena el libro de un hogar INVENTADO para el ensayo de la publicación. Lo corre el Node del
-// finco.app de la versión ANTERIOR, desde la carpeta de uso que ese finco.app preparó, para que el libro tenga
-// el esquema de esa versión. Todo es inventado: las etiquetas dicen «ensayo».
-// Con `--migrar` hace lo que hace la versión NUEVA en su primera escritura (`migrate` sobre el libro): abrir el hogar
-// sólo lee, así que sin este paso una migración rota no se vería en el ensayo.
+// ensayo-hogar — fills the ledger of an INVENTED household for the publication rehearsal. The Node of the PREVIOUS
+// version's finco.app runs it, from the usage folder that finco.app prepared, so the ledger has that version's
+// schema. Everything is invented: the labels say «ensayo».
+// With `--migrar` it does what the NEW version does on its first write (`migrate` on the ledger): opening the household
+// only reads, so without this step a broken migration would not show in the rehearsal.
 //
-// Uso (cwd = carpeta de uso): node ensayo-hogar.mjs [--migrar]
-// Escribe sólo filas en tablas que la versión anterior tenga, con las columnas que tenga: el ensayo no se rompe
-// porque una versión agregue o quite una columna que éste no necesita. Sale 1 sin dar valores si algo falla.
+// Usage (cwd = usage folder): node ensayo-hogar.mjs [--migrar]
+// It writes only rows into tables the previous version has, with the columns it has: the rehearsal does not break
+// because a version adds or drops a column this does not need. Exits 1 without printing values if anything fails.
+
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -21,7 +22,7 @@ const FILAS = [
   ["prestamo", { etiqueta: ETIQUETAS.prestamo, participante_id: 1, monto_centavos: 200000, plazo: "10", tasa: "0", prioritaria: 0, sesion_id: "ensayo" }],
 ];
 
-/** Inserta cada fila en su tabla con las columnas que existan; devuelve cuántas entraron. */
+/** Inserts each row into its table with the columns that exist; returns how many went in. */
 export function sembrar(db) {
   let n = 0;
   for (const [tabla, fila] of FILAS) {

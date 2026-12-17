@@ -1,16 +1,16 @@
 #!/usr/bin/env node
-// comprobar-publicada — lo que se mira DESPUÉS de publicar, en vivo, antes de dar la publicación por buena:
-//   1. la API pública de GitHub lista la versión como publicada (no borrador);
-//   2. el lector de la versión ANTERIOR (su propio código, la etiqueta anterior en otra carpeta) lee esa API y
-//      recibe la oferta de la nueva: es lo que hará cada finco instalado cuando alguien presione «Buscar versión nueva»;
-//   3. la página de descargas se arma con esa versión y cada archivo que ofrece responde 200, y dice que es sólo
-//      para Apple silicon;
-//   4. el dmg que baja cualquiera tiene la huella que se ensayó y la que se publicó junto a él.
-// Sale 0 sólo si las cuatro cosas son ciertas; si no, la publicación queda en rojo con el motivo.
+// comprobar-publicada — what is checked AFTER publishing, live, before the publication counts as good:
+//   1. GitHub's public API lists the version as published (not a draft);
+//   2. the reader of the PREVIOUS version (its own code, the previous tag in another folder) reads that API and is
+//      offered the new one: it is what every installed finco does when someone presses «Buscar versión nueva»;
+//   3. the download page is built with that version and every file it offers answers 200, and it says the package
+//      is for Apple silicon only;
+//   4. the dmg anyone downloads has the hash that was rehearsed and the one published beside it.
+// Exits 0 only if all four hold; otherwise the publication stays red with the reason.
 //
-// Uso: node ops/dev/publicacion/comprobar-publicada.mjs --version vX.Y --previa vA.B --repo dueño/repo
-//        --raiz-previa <carpeta con el código de vA.B> --huella <sha256 del dmg que se ensayó> [--dist <carpeta>]
-// GITHUB_TOKEN (opcional) sube el límite de la API anónima, que las máquinas compartidas agotan.
+// Usage: node ops/dev/publicacion/comprobar-publicada.mjs --version vX.Y --previa vA.B --repo owner/repo
+//        --raiz-previa <folder with the code of vA.B> --huella <sha256 of the dmg that was rehearsed>
+// GITHUB_TOKEN (optional) raises the anonymous API limit, which shared machines exhaust.
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,7 +24,7 @@ const falla = (paso, detalle = "") => { const e = new Error(`${paso}${detalle ? 
 
 export async function comprobarPublicada({ version, previa, repo, raizPrevia, huella, token, fetchFn = fetch, reintentos = 6, espera = 10000, decir = console.log }) {
   const api = `https://api.github.com/repos/${repo}`;
-  // El token sólo viaja a la API de GitHub; las descargas públicas se piden sin él.
+  // The token travels only to GitHub's API; public downloads are requested without it.
   const pedir = (url, o = {}) => fetchFn(url, token && url.startsWith("https://api.github.com/")
     ? { ...o, headers: { ...o.headers, authorization: `Bearer ${token}` } } : o);
 

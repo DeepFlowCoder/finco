@@ -1,6 +1,6 @@
 // tanda: lenta
-// Intención (FINC-49, parte publicacion): la regla de números y las notas que dan cuenta de cada feat y fix del
-// rango, con el español escrito junto al inglés. Repos sintéticos y recibos inventados; sin red ni datos.
+// Intent (FINC-49, part publicacion): the number rule and the notes that account for every feat and fix of the
+// range, with the Spanish written beside the English. Synthetic repos and invented receipts; no network or data.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { auditarVersiones, prepararNotas, proponerVersion, versionPropuesta } from "./version-disco.mjs";
 import { notasEnEspanol, componerNovedades } from "./novedades.mjs";
-import { saltoDeCambios, tipoDeAsunto, conCuenta, MAYORES_APROBADAS } from "./version.mjs";
+import { saltoDeCambios, tipoDeAsunto, conCuenta, renderNotas, MAYORES_APROBADAS } from "./version.mjs";
 import { NOTAS_ES } from "./notas-es.mjs";
 
 const ENV = { PATH: process.env.PATH, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@ejemplo.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@ejemplo.org" };
@@ -35,18 +35,18 @@ function repo(t, asuntos = []) {
 const LINEA = (sha, novedad, novedad_es) => `---\ncommit: ${sha}\nnovedad: ${novedad}\nnovedad_es: ${novedad_es}\n---\n`;
 const feat = recibo("0601", { codigo: "SHA7", novedad: "You can now pin a card to the top of the board.", novedad_es: "Ahora puedes fijar una tarjeta arriba del tablero." });
 
-test("el salto: algo nuevo sube el segundo número, sólo arreglos el tercero, y nada publicable no propone", () => {
+test("the jump: something new raises the second number, only fixes the third, and nothing publishable proposes nothing", () => {
   const a = (...s) => s.map((asunto) => ({ asunto }));
   assert.equal(saltoDeCambios(a("fix(x): y", "feat(app): z", "docs: w")), "minor");
   assert.equal(saltoDeCambios(a("fix: y", "docs: w")), "parche");
   assert.equal(saltoDeCambios(a("docs: w", "chore: v", "test(x): u")), null);
   assert.equal(tipoDeAsunto("feat(app)!: z (#12)").rompe, true);
-  assert.equal(saltoDeCambios(a("feat!: z")), "minor", "una marca de ruptura no sube el mayor: el 2.0 está reservado");
+  assert.equal(saltoDeCambios(a("feat!: z")), "minor", "a breaking mark does not raise the major: 2.0 is reserved");
   assert.equal(tipoDeAsunto("feature: z"), null);
   assert.equal(tipoDeAsunto("fixed it"), null);
 });
 
-test("la propuesta sale de los commits: feat ⇒ v1.9, sólo fix ⇒ v1.8.1, sin ninguno ⇒ nada que publicar", (t) => {
+test("the proposal comes from the commits: feat ⇒ v1.9, only fix ⇒ v1.8.1, neither ⇒ nothing to publish", (t) => {
   const con = repo(t, ["fix(a): uno (#1)", "feat(b): dos (#2)"]);
   assert.equal(versionPropuesta(con.dir).version, "v1.9");
   const solo = repo(t, ["fix(a): uno (#1)", "docs: tres"]);
@@ -55,31 +55,31 @@ test("la propuesta sale de los commits: feat ⇒ v1.9, sólo fix ⇒ v1.8.1, sin
   assert.throws(() => versionPropuesta(nada.dir), /sin-feat-ni-fix/);
 });
 
-test("un feat sin recibo ni línea declarada bloquea las notas y la auditoría, y la línea declarada lo cubre en inglés y español", (t) => {
+test("a feat with no receipt or declared line blocks the notes and the audit, and the declared line covers it in English and Spanish", (t) => {
   const r = repo(t, ["feat(b): fija tarjetas (#2)", "fix(a): arregla algo (#3)"]);
   const [sFeat, sFix] = r.shas;
   r.confirmar("docs(receipts): recibo del feat", { "receipts/0601-fijar.md": feat.replace("SHA7", sFeat.slice(0, 7)) });
-  // Sólo el feat está cubierto (por el code_sha del recibo): el fix no.
+  // Only the feat is covered (by the receipt's code_sha): the fix is not.
   assert.throws(() => prepararNotas(r.dir, { version: "v1.9", fecha: FECHA }), new RegExp(`feat-o-fix-sin-nota:${sFix.slice(0, 7)}$`));
   const p = proponerVersion(r.dir, { fecha: FECHA });
   assert.deepEqual([p.version, p.notas, p.faltan], ["v1.9", null, [sFix.slice(0, 7)]]);
-  // La línea declarada del fix, en inglés y en español, entra a las notas.
+  // The fix's declared line, in English and Spanish, enters the notes.
   r.confirmar("docs(releases): línea del fix", { [`releases/lineas/${sFix.slice(0, 12)}.md`]: LINEA(sFix, "arreglo: Cards no longer jump when the board reloads.", "arreglo: Las tarjetas ya no saltan al recargar el tablero.") });
   const notas = prepararNotas(r.dir, { version: "v1.9", fecha: FECHA });
   assert.match(notas, /## Fixes\n\n- Cards no longer jump when the board reloads\. \(\[[0-9a-f]{7}\]\(\.\.\/releases\/lineas\/[0-9a-f]{12}\.md\)\)\n/);
   assert.match(notas, /## Notas en español\n\n### Lo nuevo\n\n- Ahora puedes fijar una tarjeta arriba del tablero\.\n\n### Arreglos\n\n- Las tarjetas ya no saltan al recargar el tablero\.\n/);
   const es = notasEnEspanol(notas);
   assert.deepEqual(es, { nuevos: ["Ahora puedes fijar una tarjeta arriba del tablero."], arreglos: ["Las tarjetas ya no saltan al recargar el tablero."] });
-  // La app muestra ese español, no uno tecleado aparte.
+  // The app shows that Spanish, not one typed apart.
   const [v] = componerNovedades({ instalada: { version: null }, notas: [notas] }).versiones;
   assert.deepEqual([v.nuevos, v.arreglos], [es.nuevos, es.arreglos]);
-  // Con las notas en el árbol, la auditoría las acepta.
+  // With the notes in the tree, the audit accepts them.
   r.confirmar("docs(releases): v1.9", { "releases/v1.9.md": notas });
   const a = auditarVersiones(r.dir, "v1.9");
   assert.deepEqual([a.ok, a.motivos], [true, []]);
 });
 
-/** Un rango con un feat cubierto por recibo y un fix cubierto por línea, con sus notas ya en el árbol. */
+/** A range with a feat covered by a receipt and a fix covered by a line, with its notes already in the tree. */
 function conNotas(t) {
   const r = repo(t, ["feat(b): fija tarjetas (#2)", "fix(a): arregla algo (#3)"]);
   const [sFeat, sFix] = r.shas;
@@ -91,7 +91,7 @@ function conNotas(t) {
   return { ...r, linea, sFeat, sFix };
 }
 
-test("sabotaje: quitar la línea declarada de un fix deja la auditoría de notas ya hechas en rojo", (t) => {
+test("sabotage: removing a fix's declared line turns the audit of finished notes red", (t) => {
   const r = conNotas(t);
   const antes = auditarVersiones(r.dir, "v1.9");
   assert.deepEqual([antes.ok, antes.motivos], [true, []]);
@@ -99,10 +99,36 @@ test("sabotaje: quitar la línea declarada de un fix deja la auditoría de notas
   r.g("commit", "-q", "-m", "docs(releases): quita la línea");
   const a = auditarVersiones(r.dir, "v1.9");
   assert.equal(a.ok, false);
-  assert.ok(a.motivos.some((m) => m === `feat-o-fix-sin-nota:${r.sFix.slice(0, 7)}`) || a.motivos.includes("notas-desactualizadas"), a.motivos.join());
+  // Declared lines are read at the notes' `hasta`, so removing one later shows as stale notes, not as a missing line.
+  assert.deepEqual(a.motivos, ["notas-desactualizadas"]);
 });
 
-test("sabotaje: un recibo con novedad pero sin su español rompe las notas, no las deja sin traducción", (t) => {
+/** Notes for the range up to the receipt commit, rendered by hand so they leave the fix uncovered: `prepararNotas` refuses to. */
+function notasConFixSinCubrir(t, version) {
+  const r = repo(t, ["feat(b): fija tarjetas (#2)", "fix(a): arregla algo (#3)"]);
+  const recibos = [{ archivo: "0601-fijar.md", texto: feat.replace("SHA7", r.shas[0].slice(0, 7)) }];
+  const hasta = r.confirmar("docs(receipts): recibo del feat", { "receipts/0601-fijar.md": recibos[0].texto });
+  const notas = renderNotas({ version, desde: "v1.8", hasta, fecha: FECHA, recibos, declaradas: [] });
+  r.confirmar(`docs(releases): ${version}`, { [`releases/${version}.md`]: notas });
+  return r;
+}
+
+test("the audit turns red for notes that leave a fix with no receipt or declared line", (t) => {
+  const r = notasConFixSinCubrir(t, "v1.9");
+  const a = auditarVersiones(r.dir, "v1.9");
+  assert.equal(a.ok, false);
+  assert.deepEqual(a.motivos, [`feat-o-fix-sin-nota:${r.shas[1].slice(0, 7)}`]);
+});
+
+test("the audit turns red for notes whose number is outside the rule", (t) => {
+  const r = notasConFixSinCubrir(t, "v1.8.1");
+  r.confirmar("docs(releases): línea del fix", { [`releases/lineas/${r.shas[1].slice(0, 12)}.md`]: LINEA(r.shas[1], "arreglo: Cards no longer jump.", "arreglo: Las tarjetas ya no saltan.") });
+  const a = auditarVersiones(r.dir, "v1.8.1");
+  assert.equal(a.ok, false);
+  assert.ok(a.motivos.includes("version-fuera-de-la-regla"), a.motivos.join());
+});
+
+test("sabotage: a receipt with a novelty but no Spanish breaks the notes instead of leaving them untranslated", (t) => {
   const r = repo(t, ["feat(b): fija tarjetas (#2)"]);
   r.confirmar("docs(receipts): recibo sin español", { "receipts/0601-fijar.md": recibo("0601", { codigo: r.shas[0].slice(0, 7), novedad: "You can now pin a card to the top of the board." }) });
   assert.throws(() => prepararNotas(r.dir, { version: "v1.9", fecha: FECHA }), /recibo-0601-novedad-es-ausente/);
@@ -110,7 +136,7 @@ test("sabotaje: un recibo con novedad pero sin su español rompe las notas, no l
   assert.throws(() => prepararNotas(r.dir, { version: "v1.9", fecha: FECHA }), /recibo-0601-novedad-es-clase-distinta/);
 });
 
-test("sabotaje: la regla de números rechaza un parche con un feat, un minor con sólo fixes y un mayor sin aprobar", (t) => {
+test("sabotage: the number rule rejects a patch with a feat, a minor with only fixes and an unapproved major", (t) => {
   const conFeat = repo(t, ["feat(b): fija tarjetas (#2)"]);
   conFeat.confirmar("docs(receipts): r", { "receipts/0601-fijar.md": feat.replace("SHA7", conFeat.shas[0].slice(0, 7)) });
   assert.match(prepararNotas(conFeat.dir, { version: "v1.9", fecha: FECHA }), /^---\nversion: v1\.9\n/);
@@ -120,10 +146,10 @@ test("sabotaje: la regla de números rechaza un parche con un feat, un minor con
   soloFix.confirmar("docs(releases): línea", { [`releases/lineas/${soloFix.shas[0].slice(0, 12)}.md`]: LINEA(soloFix.shas[0], "arreglo: Cards no longer jump.", "arreglo: Las tarjetas ya no saltan.") });
   assert.throws(() => prepararNotas(soloFix.dir, { version: "v1.9", fecha: FECHA }), /version-fuera-de-la-regla/);
   assert.match(prepararNotas(soloFix.dir, { version: "v1.8.1", fecha: FECHA }), /^---\nversion: v1\.8\.1\n/);
-  assert.equal(MAYORES_APROBADAS.size, 0, "el 2.0 sigue reservado: se aprueba editando MAYORES_APROBADAS en un pull request");
+  assert.equal(MAYORES_APROBADAS.size, 0, "2.0 stays reserved: it is approved by editing MAYORES_APROBADAS in a pull request");
 });
 
-test("una línea declarada mal formada o de un commit ajeno deja la auditoría en rojo", (t) => {
+test("a malformed declared line, or one about a foreign commit, turns the audit red", (t) => {
   const r = repo(t, ["fix(a): arregla algo (#3)"]);
   r.confirmar("docs(releases): línea sin español", { [`releases/lineas/${r.shas[0].slice(0, 12)}.md`]: `---\ncommit: ${r.shas[0]}\nnovedad: arreglo: Cards no longer jump.\n---\n` });
   assert.ok(auditarVersiones(r.dir).motivos.includes("linea-invalida"));
@@ -132,6 +158,6 @@ test("una línea declarada mal formada o de un commit ajeno deja la auditoría e
   assert.ok(auditarVersiones(ajena.dir).motivos.includes("linea-commit-ajeno"));
 });
 
-test("el español de una versión nueva no se teclea aparte: notas-es.mjs no tiene entradas después de la última anterior a la regla", () => {
+test("the Spanish of a new version is not typed apart: notas-es.mjs has no entries after the last one before the rule", () => {
   assert.deepEqual(Object.keys(NOTAS_ES).filter(conCuenta), []);
 });

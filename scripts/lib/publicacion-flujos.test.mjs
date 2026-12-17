@@ -1,45 +1,36 @@
-// Intent: FINC-49 (publicar finco en minutos, ensayado antes y comprobado después): nadie empuja una etiqueta a mano,
-// la versión nace borrador, sólo se publica tras el ensayo, cada acción va fijada por commit y sólo hay Apple silicon.
-// Cada regla se prueba sobre los archivos reales y saboteando su texto: un juez que nunca falla no vigila nada.
+// Intent: FINC-49 (publish finco in minutes, rehearsed before and checked after): nobody pushes a tag by hand, the
+// version is born a draft, it is published only after the rehearsal, and only Apple silicon is built. The pinning of
+// every action by commit is judged by `pinned-actions.test.mjs`, which owns that rule.
+// Each rule is tested on the real files and by sabotaging their text: a judge that never fails guards nothing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
-import { accionesSinFijar, juzgarPublicacion } from "../../ops/dev/publicacion/juez-flujos.mjs";
+import { readFileSync } from "node:fs";
+import { juzgarPublicacion } from "../../ops/dev/publicacion/juez-flujos.mjs";
 
 const DIR = new URL("../../.github/workflows/", import.meta.url);
 const leer = (n) => readFileSync(new URL(n, DIR), "utf8");
 const RELEASE = leer("release.yml");
 
-test("release.yml del repositorio cumple todas las reglas de la publicación", () => {
+test("the repository's release.yml meets every publication rule", () => {
   assert.deepEqual(juzgarPublicacion(RELEASE), []);
 });
 
-test("toda acción de todo flujo va fijada por su commit completo con la versión en el comentario", () => {
-  for (const f of readdirSync(DIR).filter((n) => n.endsWith(".yml"))) {
-    assert.deepEqual(accionesSinFijar(leer(f)), [], f);
-  }
-});
-
 const sabotajes = {
-  "una etiqueta v* a mano dispara la publicación": [(t) => t.replace(/^on:\n/m, "on:\n  push:\n    tags: ['v*']\n"), "dispara-con-push-o-etiqueta"],
-  "no espera a la suite de main": [(t) => t.replace("workflows: [suite]", "workflows: [canary]"), "no-espera-la-suite-de-main"],
-  "acepta una suite roja": [(t) => t.replaceAll("conclusion == 'success'", "conclusion != ''"), "la-puerta-no-exige-conclusion"],
-  "publica sin pasar por el ensayo": [(t) => t.replace(/(^  publicar:\n[\s\S]*?needs:\s*)\[[^\]]*\]/m, "$1[borrador]"), "publicar-no-necesita-el-ensayo"],
-  "crea la versión ya publicada": [(t) => t.replace("--draft", ""), "el-borrador-no-es-borrador"],
-  "vuelve a armar Intel": [(t) => t.replace("runs-on: macos-15\n", "runs-on: macos-15\n    strategy:\n      matrix:\n        chip: [arm64, x86_64]\n"), "sigue-armando-intel"],
-  "sin constancia de procedencia": [(t) => t.replace(/actions\/attest-build-provenance@/g, "actions/otra@"), "sin-constancia-de-procedencia"],
-  "verificar ya no comprueba en vivo": [(t) => t.replace("comprobar-publicada.mjs", "nada.mjs"), "verificar-no-comprueba-en-vivo"],
-  "permisos de arriba abiertos": [(t) => t.replace(/^permissions:\s*\{\}/m, "permissions:\n  contents: write"), "permisos-de-arriba-no-vacios"],
+  "a v* tag pushed by hand triggers the publication": [(t) => t.replace(/^on:\n/m, "on:\n  push:\n    tags: ['v*']\n"), "dispara-con-push-o-etiqueta"],
+  "does not wait for the main suite": [(t) => t.replace("workflows: [suite]", "workflows: [canary]"), "no-espera-la-suite-de-main"],
+  "accepts a red suite": [(t) => t.replaceAll("conclusion == 'success'", "conclusion != ''"), "la-puerta-no-exige-conclusion"],
+  "publishes without the rehearsal": [(t) => t.replace(/(^  publicar:\n[\s\S]*?needs:\s*)\[[^\]]*\]/m, "$1[borrador]"), "publicar-no-necesita-el-ensayo"],
+  "creates the version already published": [(t) => t.replace("--draft", ""), "el-borrador-no-es-borrador"],
+  "builds Intel again": [(t) => t.replace("runs-on: macos-15\n", "runs-on: macos-15\n    strategy:\n      matrix:\n        chip: [arm64, x86_64]\n"), "sigue-armando-intel"],
+  "has no provenance attestation": [(t) => t.replace(/actions\/attest-build-provenance@/g, "actions/otra@"), "sin-constancia-de-procedencia"],
+  "no longer checks live after publishing": [(t) => t.replace("comprobar-publicada.mjs", "nada.mjs"), "verificar-no-comprueba-en-vivo"],
+  "pushes the tag even if it is already on the remote, so a re-run cannot finish": [(t) => t.replace(/ls-remote/g, "ls-nada"), "publicar-no-reanuda"],
+  "leaves the top-level permissions open": [(t) => t.replace(/^permissions:\s*\{\}/m, "permissions:\n  contents: write"), "permisos-de-arriba-no-vacios"],
 };
 for (const [nombre, [rompe, motivo]] of Object.entries(sabotajes)) {
-  test(`el juez rechaza un flujo que ${nombre}`, () => {
+  test(`the judge rejects a workflow that ${nombre}`, () => {
     const roto = rompe(RELEASE);
-    assert.notEqual(roto, RELEASE, "el sabotaje no cambió el texto: la prueba no prueba nada");
+    assert.notEqual(roto, RELEASE, "the sabotage did not change the text: the test proves nothing");
     assert.ok(juzgarPublicacion(roto).some((m) => m.startsWith(motivo)), `esperaba ${motivo}`);
   });
 }
-
-test("el juez rechaza una acción fijada por etiqueta", () => {
-  const roto = RELEASE.replace(/(actions\/checkout)@[0-9a-f]{40}\s+# v[\d.]+/, "$1@v4");
-  assert.equal(accionesSinFijar(roto).length, 1);
-});

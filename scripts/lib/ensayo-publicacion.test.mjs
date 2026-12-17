@@ -1,8 +1,8 @@
 // tanda: lenta
-// Intent: FINC-49: «antes de publicar, instalar el dmg anterior sobre un hogar inventado, ofrecerle el nuevo desde un
-// servidor local, instalarlo, abrir el hogar y volver; publicar sólo si pasa». Corre el ensayo REAL (`ensayar.mjs`)
-// sobre paquetes falsos armados con el código de este repositorio y los programas de Mac sustituidos
-// (tests/herramientas/ensayo-falso.mjs); lo que no prueba, el dmg firmado real, lo dice esa herramienta.
+// Intent: FINC-49: «before publishing, install the previous dmg on an invented household, offer it the new one from a
+// local server, install it, open the household and go back; publish only if it passes». It runs the REAL rehearsal
+// (`ensayar.mjs`) on fake packages built from this repository's code and stand-in Mac programs
+// (tests/herramientas/ensayo-falso.mjs); what it does not prove, the real signed dmg, that tool states.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, readdirSync, rmSync, unlinkSync } from "node:fs";
@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { ensayar } from "../../ops/dev/publicacion/ensayar.mjs";
 import { paqueteFalso, sustitutosDeMac } from "../../tests/herramientas/ensayo-falso.mjs";
 
-// La página de notas que la oferta exige (`notasParaPersonas`): sin ella la versión se omite como «sin-notas».
+// The notes page the offer requires (`notasParaPersonas`): without it the version is skipped as «sin-notas».
 const NOTAS = `---
 version: v1.8
 desde: v1.7
@@ -37,13 +37,13 @@ const puertoLibre = () => new Promise((ok) => { const s = createServer(); s.list
 
 async function ensayo({ ajustarNuevo }) {
   const t = mkdtempSync(join(tmpdir(), "ensayo-pub-"));
-  // `node --test` marca a sus hijos; sin quitarlo los programas del paquete hablan el protocolo de pruebas.
+  // `node --test` marks its children; without removing it the package's programs speak the test protocol.
   delete process.env.NODE_TEST_CONTEXT;
   const antes = process.env.PATH, puerto = process.env.PUERTO_APP;
   try {
     const sust = sustitutosDeMac(join(t, "sust"));
     const previo = join(t, "previo"), nuevo = join(t, "nuevo");
-    // La versión anterior no conoce la última migración: el cambio debe migrar el hogar y la vuelta debe restaurarlo.
+    // The previous version does not know the last migration: the switch must migrate the household and going back must restore it.
     paqueteFalso({ version: "v1.7", destino: previo, sustitutos: sust, ajustar: (c) => { const m = join(c, "db/migrations"); unlinkSync(join(m, readdirSync(m).sort().at(-1))); } });
     const { sha } = paqueteFalso({ version: "v1.8", destino: nuevo, sustitutos: sust, ajustar: ajustarNuevo });
     const notas = join(t, "notas.md");
@@ -58,18 +58,18 @@ async function ensayo({ ajustarNuevo }) {
   }
 }
 
-test("un par de versiones sanas pasa: instala, abre el hogar con la nueva y vuelve", { timeout: 240_000 }, async () => {
+test("a healthy pair of versions passes: installs, opens the household with the new one and goes back", { timeout: 240_000 }, async () => {
   await ensayo({ ajustarNuevo: () => {} });
 });
 
-test("una versión nueva cuya migración falla no se publica", { timeout: 240_000 }, async () => {
+test("a new version whose migration fails is not published", { timeout: 240_000 }, async () => {
   await assert.rejects(
     ensayo({ ajustarNuevo: (c) => writeFileSync(join(c, "db/migrations/9999_rota.sql"), "ESTO NO ES SQL;\n") }),
     (e) => e.paso === "migracion-falla",
   );
 });
 
-test("una versión nueva que no arranca no se publica", { timeout: 240_000 }, async () => {
+test("a new version that does not start is not published", { timeout: 240_000 }, async () => {
   await assert.rejects(
     ensayo({ ajustarNuevo: (c) => unlinkSync(join(c, "scripts/onboarding-formulario.mjs")) }),
     (e) => e.paso === "hogar-no-abre",

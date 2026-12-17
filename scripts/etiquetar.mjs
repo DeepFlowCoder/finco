@@ -1,13 +1,12 @@
 #!/usr/bin/env node
-// etiquetar — la puerta de una versión `v*`: sólo se etiqueta desde un commit con la suite de main verde.
+// etiquetar — the gate of a `v*` version: a commit counts only when its main suite run is green.
 //
-// Uso:
-//   node scripts/etiquetar.mjs verificar <sha>          # exit 0 sólo si la suite de main de ese commit terminó verde
-//   node scripts/etiquetar.mjs crear vX.Y [--commit <sha>]   # verifica, audita las notas y crea el tag anotado (no lo empuja)
+// Usage:
+//   node scripts/etiquetar.mjs verificar <sha>   # exit 0 only if the main suite run of that commit finished green
 //
-// Lo corre también el job `verde-de-main` del workflow sobre un tag empujado a mano: el tag que
-// se salta `crear` queda con el CI en rojo. Lee Actions con `gh api` (red); `GH_REPO` o el remoto
-// `origin` dicen el repo. Exit: 0 = ok · 1 = negado · 2 = uso.
+// Nobody makes or pushes a tag by hand: `release.yml` creates it after the rehearsal. `decidir.mjs` calls this
+// command, and so does the `verde-de-main` job of the suite on a tag pushed anyway. It reads Actions with `gh api`
+// (network); `GH_REPO` or the `origin` remote name the repository. Exit: 0 = ok · 1 = refused · 2 = usage.
 
 import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
@@ -15,19 +14,15 @@ import { fileURLToPath } from "node:url";
 import { parseArgsCLI } from "./lib/cli-args.mjs";
 import { veredictoDeVerde } from "./lib/version-verde.mjs";
 
-const BANDERAS = new Set(["commit"]);
-const args = parseArgsCLI("etiquetar", process.argv.slice(2), new Set(), BANDERAS);
+const args = parseArgsCLI("etiquetar", process.argv.slice(2), new Set(), new Set());
 const [sub, valor, ...extra] = args._;
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 function uso() {
-  console.error("etiquetar: uso: verificar <sha> | crear vX.Y [--commit <sha>]");
+  console.error("etiquetar: usage: verificar <sha>");
   process.exit(2);
 }
-if (extra.length || !["verificar", "crear"].includes(sub) || !valor ||
-    (sub === "verificar" && Object.hasOwn(args, "commit")) ||
-    (Object.hasOwn(args, "commit") && !args.commit)) uso();
-if (sub === "crear" && !/^v\d+\.\d+(\.\d+)?$/.test(valor)) uso();
+if (extra.length || sub !== "verificar" || !valor) uso();
 
 const git = (...a) => execFileSync("git", a, { cwd: RAIZ, encoding: "utf8" }).trim();
 
@@ -51,18 +46,9 @@ function verificar(sha) {
 }
 
 try {
-  if (sub === "verificar") process.exitCode = verificar(valor) ? 0 : 1;
-  else {
-    const sha = args.commit ? git("rev-parse", `${args.commit}^{commit}`) : git("rev-parse", "origin/main");
-    if (!verificar(sha)) process.exitCode = 1;
-    else {
-      execFileSync(process.execPath, [join(RAIZ, "scripts/version.mjs"), "auditar", valor], { cwd: RAIZ, stdio: "inherit" });
-      git("tag", "-a", valor, sha, "-m", valor);
-      console.log(`etiquetar: creado ${valor}; empújalo con: git push origin refs/tags/${valor}`);
-    }
-  }
+  process.exitCode = verificar(valor) ? 0 : 1;
 } catch (e) {
-  // Salidas de gh/git pueden traer texto ajeno: sólo categoría.
+  // gh and git output can carry foreign text: only the category.
   console.error(`etiquetar: ${e.message?.startsWith("repo-") ? e.message : "no-se-pudo-comprobar"}`);
   process.exitCode = 1;
 }

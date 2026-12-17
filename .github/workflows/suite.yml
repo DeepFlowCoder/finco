@@ -19,9 +19,12 @@ on:
 permissions:
   contents: read
 
+# A push to main gets its own group per commit and is never cancelled: a later merge must not cancel the suite run of
+# the notes commit, because release.yml starts from that run and a cancelled run publishes nothing, silently.
+# Only pull request runs are replaced by a newer push.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   rapidas:
@@ -140,10 +143,10 @@ jobs:
           test -n "$lista"
           node --test scripts/lib/rutas-con-espacio.test.mjs $lista
 
-  # LA PUERTA DE UNA VERSIÓN: un tag `v*` sólo vale si la suite de main de ESE commit terminó verde.
-  # `scripts/etiquetar.mjs crear` ya se niega a crear el tag; este job cubre el tag empujado a mano: si el
-  # commit no tiene su corrida verde de push a main, el check del tag queda rojo y nadie puede leer esa
-  # versión como buena. Lee las corridas de ESTE repositorio (`GH_REPO`) con el token del run.
+  # A VERSION'S GATE: a `v*` tag counts only if the main suite run of THAT commit finished green.
+  # `release.yml` creates the tag only after that check; this job covers a tag pushed by hand: if the
+  # commit has no green push run on main, the tag's check stays red and nobody can read that version as good.
+  # It reads THIS repository's runs (`GH_REPO`) with the run's token.
   verde-de-main:
     name: la suite de main de este commit es verde (sólo en tags)
     if: startsWith(github.ref, 'refs/tags/v')

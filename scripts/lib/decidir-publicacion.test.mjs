@@ -1,6 +1,6 @@
-// Intent: FINC-49: «negarse a construir salvo que el commit esté en main, su suite de main esté verde y las notas pasen
-// la auditoría; nadie empuja una etiqueta a mano». Git real sobre un repositorio inventado; sólo la suite y la auditoría
-// (que viven en GitHub y en version.mjs) se inyectan.
+// Intent: FINC-49: «refuse to build unless the commit is on main, its main suite run is green and the notes pass the
+// audit; nobody pushes a tag by hand». Real git on an invented repository; only the suite and the audit (which live
+// on GitHub and in version.mjs) are injected.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -23,7 +23,7 @@ function repo() {
 const io = (r, extra = {}) => ({ git: (...a) => r.g(...a), rama: "main", verde: () => true, auditar: () => true, ...extra });
 const motivo = (fn) => { try { fn(); } catch (e) { return e.motivo; } return null; };
 
-test("un commit de main con notas nuevas, suite verde y auditoría limpia puede salir", () => {
+test("a main commit with new notes, a green suite and a clean audit may go out", () => {
   const r = repo();
   r.commit({ "a.txt": "1" }, "chore: base");
   const sha = r.commit({ "releases/v1.9.md": "# v1.9\n" }, "docs(releases): add v1.9");
@@ -31,7 +31,7 @@ test("un commit de main con notas nuevas, suite verde y auditoría limpia puede 
   rmSync(r.dir, { recursive: true });
 });
 
-test("un push a main sin notas nuevas no publica nada", () => {
+test("a push to main without new notes publishes nothing", () => {
   const r = repo();
   r.commit({ "releases/v1.8.md": "# v1.8\n" }, "docs: v1.8");
   const sha = r.commit({ "a.txt": "2" }, "fix: algo");
@@ -40,14 +40,14 @@ test("un push a main sin notas nuevas no publica nada", () => {
 });
 
 const negadas = {
-  "un commit que no está en main": [(r) => { r.commit({ "a.txt": "1" }, "base"); r.g("checkout", "-q", "-b", "otra"); return r.commit({ "releases/v1.9.md": "x" }, "notas"); }, (r) => io(r), "commit-fuera-de-main"],
-  "una suite de main que no está verde": [(r) => { r.commit({ "a.txt": "1" }, "base"); return r.commit({ "releases/v1.9.md": "x" }, "notas"); }, (r) => io(r, { verde: () => false }), "suite-de-main-no-verde"],
-  "notas que no pasan la auditoría": [(r) => { r.commit({ "a.txt": "1" }, "base"); return r.commit({ "releases/v1.9.md": "x" }, "notas"); }, (r) => io(r, { auditar: () => false }), "notas-no-pasan-la-auditoria"],
-  "una etiqueta que ya existe, empujada a mano": [(r) => { r.commit({ "a.txt": "1" }, "base"); const s = r.commit({ "releases/v1.9.md": "x" }, "notas"); r.g("tag", "-a", "v1.9", "-m", "v1.9"); return s; }, (r) => io(r), "etiqueta-ya-existe"],
-  "dos versiones de notas en un commit": [(r) => { r.commit({ "a.txt": "1" }, "base"); return r.commit({ "releases/v1.9.md": "x", "releases/v1.10.md": "y" }, "notas"); }, (r) => io(r), "varias-notas-en-un-commit"],
+  "a commit that is not on main": [(r) => { r.commit({ "a.txt": "1" }, "base"); r.g("checkout", "-q", "-b", "otra"); return r.commit({ "releases/v1.9.md": "x" }, "notas"); }, (r) => io(r), "commit-fuera-de-main"],
+  "a main suite that is not green": [(r) => { r.commit({ "a.txt": "1" }, "base"); return r.commit({ "releases/v1.9.md": "x" }, "notas"); }, (r) => io(r, { verde: () => false }), "suite-de-main-no-verde"],
+  "notes that fail the audit": [(r) => { r.commit({ "a.txt": "1" }, "base"); return r.commit({ "releases/v1.9.md": "x" }, "notas"); }, (r) => io(r, { auditar: () => false }), "notas-no-pasan-la-auditoria"],
+  "a tag of that version on another commit, pushed by hand": [(r) => { r.commit({ "a.txt": "1" }, "base"); r.g("tag", "-a", "v1.9", "-m", "v1.9"); return r.commit({ "releases/v1.9.md": "x" }, "notas"); }, (r) => io(r), "etiqueta-ya-existe"],
+  "two versions of notes in one commit": [(r) => { r.commit({ "a.txt": "1" }, "base"); return r.commit({ "releases/v1.9.md": "x", "releases/v1.10.md": "y" }, "notas"); }, (r) => io(r), "varias-notas-en-un-commit"],
 };
 for (const [nombre, [arma, ioDe, esperado]] of Object.entries(negadas)) {
-  test(`se niega ante ${nombre}`, () => {
+  test(`refuses ${nombre}`, () => {
     const r = repo();
     const sha = arma(r);
     assert.equal(motivo(() => decidirPublicacion({ sha, io: ioDe(r) })), esperado);
@@ -55,7 +55,7 @@ for (const [nombre, [arma, ioDe, esperado]] of Object.entries(negadas)) {
   });
 }
 
-test("al repetir a mano una versión se busca el commit de main que añadió sus notas", () => {
+test("repeating a version by hand finds the main commit that added its notes", () => {
   const r = repo();
   r.commit({ "a.txt": "1" }, "base");
   const sha = r.commit({ "releases/v1.9.md": "x" }, "notas");
@@ -65,6 +65,27 @@ test("al repetir a mano una versión se busca el commit de main que añadió sus
   rmSync(r.dir, { recursive: true });
 });
 
-test("un sha que no es un commit completo se niega", () => {
+test("a tag on the notes commit (a half-finished run) does not stop finishing the publication", () => {
+  const r = repo();
+  r.commit({ "a.txt": "1" }, "base");
+  const sha = r.commit({ "releases/v1.9.md": "x" }, "notas");
+  r.g("tag", "-a", "v1.9", "-m", "v1.9");
+  r.commit({ "a.txt": "2" }, "fix: después de las notas");
+  assert.deepEqual(decidirPublicacion({ sha: "0".repeat(40), version: "v1.9", io: io(r) }), { publicar: true, version: "v1.9", sha });
+  rmSync(r.dir, { recursive: true });
+});
+
+test("the audit runs at the notes commit, not at main's tip (a repeat after other merges)", () => {
+  const r = repo();
+  r.commit({ "a.txt": "1" }, "base");
+  const sha = r.commit({ "releases/v1.9.md": "x" }, "notas");
+  r.commit({ "a.txt": "2" }, "fix: después de las notas");
+  let visto = null;
+  decidirPublicacion({ sha: "0".repeat(40), version: "v1.9", io: io(r, { auditar: (v, en) => { visto = [v, en]; return true; } }) });
+  assert.deepEqual(visto, ["v1.9", sha]);
+  rmSync(r.dir, { recursive: true });
+});
+
+test("a sha that is not a full commit is refused", () => {
   assert.equal(motivo(() => decidirPublicacion({ sha: "abc", io: { git: () => "" } })), "sha-invalido");
 });

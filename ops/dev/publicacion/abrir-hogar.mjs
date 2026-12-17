@@ -1,18 +1,18 @@
-// abrir-hogar — abre el hogar como lo hace la ventana: entra por el enlace de un solo uso que imprime `servidor`
-// y pide pantallas con la cookie que deja `/entrar`. Dice QUÉ versión corre (el chip de la cabecera) y si el libro
-// del hogar abrió con sus filas. Es la prueba de que una versión «abrió el libro», que es lo que la hace instalada.
+// abrir-hogar — opens the household the way the window does: it enters through the single-use link `servidor` prints
+// and asks for screens with the cookie `/entrar` leaves. It says WHICH version runs (the header's chip) and whether the
+// household ledger opened with its rows. It is the proof that a version «opened the ledger», which is what makes it installed.
 //
-// La cookie se manda a mano, sin el atributo Secure: el servidor es http://127.0.0.1 y no hay otro modo de que un
-// cliente sin navegador la devuelva.
+// The cookie is sent by hand, without the Secure attribute: the server is http://127.0.0.1 and there is no other way
+// for a client without a browser to send it back.
 const RE_ENLACE = /http:\/\/127\.0\.0\.1:\d+\/entrar\?[^\s"']*t=[A-Za-z0-9_-]+/;
 
-/** El enlace de entrada dentro de lo que `servidor` imprimió, o null. */
+/** The entry link inside what `servidor` printed, or null. */
 export const enlaceDe = (salida) => RE_ENLACE.exec(salida)?.[0] ?? null;
 
 const cookieDe = (res) => (res.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).join("; ");
 
 /**
- * @returns {Promise<{version:string|null, etiquetas:string[]}>}  lo que dice la cabecera y cuáles de `esperadas` aparecen en «Tu registro».
+ * @returns {Promise<{version:string|null, etiquetas:string[]}>}  what the header says and which of `esperadas` appear in «Tu registro».
  */
 export async function abrirHogar({ enlace, esperadas = [], fetchFn = fetch }) {
   if (!RE_ENLACE.test(enlace ?? "")) throw new Error("enlace-invalido");
@@ -26,7 +26,6 @@ export async function abrirHogar({ enlace, esperadas = [], fetchFn = fetch }) {
     return r.text();
   };
   const registro = await pedir("/registro");
-  if (process.env.FC_DEPURAR) console.error(registro.match(/<a class="version"[^\n]*/)?.[0]);
   const version = /<a class="version"[^>]*><span>(v\d+\.\d+(?:\.\d+)?)/.exec(registro)?.[1] ?? null;
   return { version, etiquetas: esperadas.filter((e) => registro.includes(e)) };
 }
