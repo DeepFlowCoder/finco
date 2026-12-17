@@ -163,6 +163,7 @@ import { crearJuezPermanente } from "./lib/sesiones-disco.mjs";
 import { crearQuienEs, PUERTO_TABLERO, RUTAS_TABLERO, TOPE_WHOIS_MS } from "./lib/tablero-siempre.mjs";
 // LA QUINTA: la app local. El despacho, el portero (juez PURO) y la lectura de insumos viven allá.
 import { manejar as manejarAppLocal } from "./lib/app-local/app.mjs";
+import { peticionEsLocal } from "./lib/origen-local.mjs";
 import { juzgar as juzgarAppLocal, cabeceraDeSesion, MOTIVOS_DE_PORTERO, VIGENCIA_ENTRADA_MS, MAX_SESIONES } from "./lib/app-local/portero.mjs";
 import { PUERTO_APP, RUTA_DE_ENTRADA, CSP_APP_LOCAL, RUTAS as RUTAS_APP, RUTAS_CSV_ACTIVIDAD } from "./lib/app-local/contrato.mjs";
 import { TOPE_DEL_CUERPO as TOPE_RECEPCION_PDF } from "./lib/recepcion-pdf.mjs";
@@ -844,13 +845,8 @@ function apagar(motivo, codigo) {
   process.exit(codigo);
 }
 
-// `no-referrer` en todas las superficies salvo las cuyo portero juzga el `Origin` (la app local y
-// las puertas), que usan `same-origin` — la razón está medida en
-// `REFERENTE_DE_PORTERO` (`lib/pagina-local.mjs`): con `no-referrer` el navegador manda
-// `Origin: null` en los POST de sus propios formularios y el portero los negaría. La condición es
-// UNA y nombra el hecho («este modo juzga el Origin»), no una lista de excepciones por superficie.
-const JUZGA_EL_ORIGEN = MODO_APP_LOCAL || MODO_PUERTA;
-const POLITICA_DE_REFERENTE = JUZGA_EL_ORIGEN ? REFERENTE_DE_PORTERO : "no-referrer";
+// Every surface judges the `Origin` now, so all say `same-origin`: with `no-referrer` the person's own POST sends `Origin: null`.
+const POLITICA_DE_REFERENTE = REFERENTE_DE_PORTERO;
 
 function responder(res, codigo, cuerpo, tipo = "text/html; charset=utf-8", extra = {}) {
   res.writeHead(codigo, {
@@ -1132,6 +1128,10 @@ const servidor = createServer((req, res) => {
     despacharAppLocal(req, res, ruta, consulta, veredicto.sesion);
     return undefined;
   }
+
+  // The standalone form, like the app's porter, judges Host and Origin with `peticionEsLocal`, before the clock restarts.
+  const origen = peticionEsLocal({ host: req.headers.host, origin: req.headers.origin }, { puerto });
+  if (!origen.ok) return rechazarEnLaPuerta(res, req.method, ruta, origen.motivo);
 
   if (req.method === "GET" && ruta === "/") {
     // SEÑAL DE VIDA: alguien tiene el formulario delante. El reloj se reinicia ANTES de armar la

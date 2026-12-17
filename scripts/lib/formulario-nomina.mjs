@@ -33,7 +33,7 @@ import { CAMPOS } from "./verificacion.mjs";
 // El CSS y el escape viven en `pagina-local.mjs`, no acá: el repo sirve DOS superficies web y
 // la promesa "la página no trae nada de afuera" no se sostiene con dos hojas de estilo. La que
 // se queda atrás es la que un día estrena un `url(...)` que nadie miró.
-import { esc, CSS, envolver } from "./pagina-local.mjs";
+import { esc, CSS, envolver, REFERENTE_DE_PORTERO } from "./pagina-local.mjs";
 
 /** Campos de `tarjeta` que el formulario ofrece. Los cinco verificables de `CAMPOS.tarjeta`
  *  más los tres descriptivos que el CLI acepta y ningún documento respalda. */
@@ -1144,6 +1144,7 @@ export function paginaFormulario(opts = {}) {
     : "";
 
   return envolver({
+    referente: REFERENTE_DE_PORTERO,
     titulo, encabezado: titulo,
     subtitulo: "Se guarda en la computadora de la casa. No sale de ahí.",
     cuerpo: `<p class="nota">Sólo las dos primeras preguntas son obligatorias. Lo que dejes en blanco queda como <strong>“no lo dijo”</strong>, nunca como cero. Y no hace falta terminarlo de un tirón: con <strong>“Guardar y seguir después”</strong> se queda lo que llevas escrito, aunque falten respuestas.</p>
@@ -1214,6 +1215,7 @@ export function mensajeDeRechazo(e) {
 
 function pagina(titulo, encabezado, subtitulo, cuerpo) {
   return envolver({
+    referente: REFERENTE_DE_PORTERO,
     titulo, encabezado, subtitulo, cuerpo,
     css: `.ok{font-size:3rem;text-align:center;margin:.4em 0}
 ul{padding-left:1.2em}li{margin:0 0 8px}

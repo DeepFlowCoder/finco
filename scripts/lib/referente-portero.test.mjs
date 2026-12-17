@@ -69,10 +69,9 @@ test("§REF-3 · las páginas que se pueden dibujar sin modelo llevan el `<meta>
   }
 });
 
-test("§REF-4 · el receptor: la condición es UNA y cubre los modos cuyo portero juzga el Origin", () => {
+test("§REF-4 · el receptor: toda superficie juzga el Origin, así que la política es UNA y es la del portero", () => {
   const c = codigoDe("scripts/onboarding-formulario.mjs");
-  assert.match(c, /const JUZGA_EL_ORIGEN = MODO_APP_LOCAL \|\| MODO_PUERTA;/);
-  assert.match(c, /const POLITICA_DE_REFERENTE = JUZGA_EL_ORIGEN \? REFERENTE_DE_PORTERO : "no-referrer";/);
+  assert.match(c, /const POLITICA_DE_REFERENTE = REFERENTE_DE_PORTERO;/);
   // La cabecera de toda respuesta sale de esa constante, no de un literal suelto.
   assert.doesNotMatch(c, /"referrer-policy": "/);
 });
