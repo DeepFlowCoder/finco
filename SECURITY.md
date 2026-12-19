@@ -1,8 +1,7 @@
 # Seguridad
 
-finco corre en tu Mac, guarda todo en un archivo local y no manda tus datos a ningún servidor de finco. Hacia Anthropic sólo sale, si preguntas al CFO, el sobre del asesor y lo que tú escribes en la pregunta. Aun así,
-un defecto puede exponer datos financieros: una ruta de la app local que responda a quien no debe, un
-archivo con datos reales que llegue a este repositorio público, una dependencia del instalador.
+finco runs on your Mac, keeps everything in a local file and sends no data to any finco server. Toward Anthropic, only the advisor's envelope leaves, when the optional advisor runs (the scheduled meeting included, with no typed question), plus what you type when you ask the CFO; a follow-up question resends the earlier turns of its thread. Even so,
+a defect can expose financial data: a route of the local app that answers whoever it should not, a file with real data that reaches this public repository, an installer dependency.
 
 ## Cómo reportar una vulnerabilidad
 

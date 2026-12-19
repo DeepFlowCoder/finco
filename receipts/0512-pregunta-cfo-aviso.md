@@ -12,8 +12,6 @@ novedad: The «Pregúntale a tu CFO» notice now says that what you type leaves 
 
 The notice ended «Escribe sin nombres ni cifras.», but `juzgarPregunta` refuses only an empty or too long question or one with an identifier that `hasSensitive` recognizes. With invented sentences it approved «¿Puedo pagar $4,500 en Liverpool el 15 de enero con mi sueldo?» and «Mi nombre es Carla Rivas y gano 38000 al mes…», and refused a ten-digit run. The refusal message also promised that a «cifra» was refused.
 
-## red
-
 Against the previous `semana.mjs` (main's) the new test and three others that read the refusal or the response text fail: 4 fail, 26 pass.
 
 ## green
