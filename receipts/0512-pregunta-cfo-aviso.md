@@ -1,7 +1,7 @@
 ---
 receipt: 0512
 clauses: [STRATEGY§vision]
-code_sha: b69c05f
+code_sha: 258604c
 verifier: code
 novedad: The «Pregúntale a tu CFO» notice now says that what you type leaves as written and that finco only stops the identifiers it recognizes, such as account and card numbers, e-mails, home-folder paths and private-network names.
 ---
@@ -12,12 +12,16 @@ novedad: The «Pregúntale a tu CFO» notice now says that what you type leaves 
 
 The notice ended «Escribe sin nombres ni cifras.», but `juzgarPregunta` refuses only an empty or too long question or one with an identifier that `hasSensitive` recognizes. With invented sentences it approved «¿Puedo pagar $4,500 en Liverpool el 15 de enero con mi sueldo?» and «Mi nombre es Carla Rivas y gano 38000 al mes…», and refused a ten-digit run. The refusal message also promised that a «cifra» was refused.
 
+## red
+
+Against the previous `semana.mjs` (main's) the new test and three others that read the refusal or the response text fail: 4 fail, 26 pass.
+
 ## green
 
-- `node --test scripts/lib/asesor/consulta-cfo.test.mjs => 30 pass, 0 fail` @ 599753f plus this change. The new test «el juez de la pregunta frena sólo identificadores y la pantalla lo dice» approves the amount, merchant, date, name and salary sentences, refuses the ten-digit run and the card number with `pregunta-con-datos`, and reads the rendered screen. Run against the previous `semana.mjs` it fails (3 fail: the new test and the two that read the refusal message).
-- The refusal rule is unchanged; only the notice and the refusal message changed. `STRATEGY.md` gains the Vision sentence after the advisor's envelope.
+- `node --test scripts/lib/asesor/consulta-cfo.test.mjs => 30 pass, 0 fail` @ 258604c. The test approves the amount, merchant, date and name sentences, refuses the ten-digit run and the card number with `pregunta-con-datos`, submits an allowed invented question to the fake client and checks it arrives unchanged, and reads the full notice before and after the answer.
+- The refusal rule is unchanged; the notice, the refusal message and the response note changed. `STRATEGY.md` gains the Vision sentence and its limit; `AGENTS.md` and `SECURITY.md` scope their exit claims; `decisions.md` records FC-Entry 097.
 
 ## note
 
-- On-screen text stays in Spanish; a data exit rule, approved by the maintainer on the merge card.
+- On-screen text stays in Spanish. This is a data exit rule: the maintainer approves it on the merge card; no approval is recorded here.
 - Tests use invented sentences only; no real household data was opened.
