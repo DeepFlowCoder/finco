@@ -119,6 +119,7 @@ ${panelDeFiltros(e)}
     titulo: "finco · etiquetas",
     encabezado: "Tus etiquetas",
     ceja: "Categorizar",
+    actual: "categorizar", volver: { href: RUTAS.gasto, texto: "Volver a Tu gasto" },
     css: CSS_CATEGORIZAR,
     cuerpo, acuse: e.acuse ?? null, huecos: e.huecos ?? [],
   });

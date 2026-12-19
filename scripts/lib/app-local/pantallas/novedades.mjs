@@ -94,7 +94,7 @@ export function paginaNovedades(e) {
   const antes = previas.length ? panel("Versiones anteriores", `${previas.length}`, previas.map((v) => `<div class="nov-version"><details><summary>${esc(titulo(v))}</summary>${bloque(v)}</details></div>`).join("")) : "";
   const ilegibles = n.ilegibles ? `<p class="nov-nota">⊘ ${n.ilegibles === 1 ? "Una nota de versión no se pudo leer" : `${n.ilegibles} notas de versión no se pudieron leer`} y no se muestra.</p>` : "";
   return pagina({ titulo: "finco · novedades", encabezado: "Novedades", ceja: "Finanzas del hogar",
-    volver: { href: RUTAS.portada, texto: "Tus tareas" }, css: `${CSS_NOVEDADES}\n${CSS_SALUD}`,
+    actual: "registro", volver: { href: RUTAS.registro, texto: "Volver a Tu registro" }, css: `${CSS_NOVEDADES}\n${CSS_SALUD}`,
     debajo: `<p class="nov-nota">${queCorre(n.instalada)}</p>`,
     cuerpo: ofertaDeVersion(n.oferta, n.instalada) + (e.salud ? enHoja(bloqueInstalacion(e.salud)) : "") + franja("nov-lo-nuevo", "Lo que trajo", "de la más nueva a la más vieja", `${reciente}${antes}${ilegibles}`),
     huecos: e.huecos ?? [], acuse: e.acuse ?? null });

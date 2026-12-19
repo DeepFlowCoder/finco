@@ -124,6 +124,7 @@ ${otras}</div><div class="cat-col derecha">${panelDeRegla(e)}</div></div>
     titulo: "finco · reglas",
     encabezado: "Tus reglas",
     ceja: "Categorizar",
+    actual: "categorizar", volver: { href: RUTAS.gasto, texto: "Volver a Tu gasto" },
     css: CSS_CATEGORIZAR,
     cuerpo, acuse: e.acuse ?? null, huecos: e.huecos ?? [],
   });

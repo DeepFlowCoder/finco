@@ -539,6 +539,20 @@ small,code,.ob,.pie{font-size:var(--t-xs)}
 a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--acento);outline-offset:2px}
 `.trim();
 
+// EL ESTADO DE PULSADO y la transición de color de todo lo que se toca (botones, filas, enlaces del kit y de las
+// barras). 140 ms: dentro de los 120-160 que se sienten inmediatos y aún se ven. El pulsado oscurece y encoge un
+// 2 %: lo sostiene el dedo, sin cambiar de tamaño de caja (`transform`). Sin movimiento, el pulsado sigue
+// siendo visible por el filtro y la transición se quita (prefers-reduced-motion). Sólo toca `filter` y
+// `transform`, que ninguna regla de hover de las pantallas fija, para ganarles sin subir su especificidad.
+const TOCABLES = "button,a.k-boton,.k-atajos a,.k-selector a,.k-volver,.k-discreto,.tabbar a,.cabeza a,.nav-tel a,summary,.tablero .lista .ir,.colas a,.op";
+export const CSS_PULSADO = `
+${TOCABLES}{-webkit-tap-highlight-color:transparent}
+:is(${TOCABLES}):active{filter:brightness(.92)}
+@media (prefers-reduced-motion:no-preference){
+:is(${TOCABLES}){transition:background-color .14s ease,border-color .14s ease,color .14s ease,transform .14s ease,filter .14s ease}
+:is(${TOCABLES}):active{transform:scale(.98)}
+}`.trim();
+
 // SIN NI UNA REFERENCIA EXTERNA, por contrato. Los tests de las dos superficies lo AFIRMAN
 // sobre el HTML entero, en vez de confiar en que nadie metió ninguna.
 export const CSS = `
@@ -580,6 +594,7 @@ button.otra{background:var(--caja);color:var(--tinta);border:1px solid var(--lin
 .recuerdo li{margin:0 0 3px}
 a{color:var(--acento)}
 .volver{display:inline-block;margin:0 0 24px;font-weight:600;color:var(--acento)}
+${CSS_PULSADO}
 `.trim();
 
 /**

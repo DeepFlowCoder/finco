@@ -232,7 +232,7 @@ function dejarEnEspera(d) {
 
 export function paginaCorregir(e) {
   if (!e.documento) return pagina({
-    titulo: "finco · corregir", encabezado: "Corregir un mes", ceja: "Tus documentos",
+    titulo: "finco · corregir", encabezado: "Corregir un mes", ceja: "Tus documentos", actual: "registro", volver: { href: RUTAS.registro, texto: "Volver a Tu registro" },
     cuerpo: selectorDeDocumento(e), acuse: e.acuse ?? null, huecos: e.huecos ?? [], css: CSS_CORREGIR,
   });
   const d = { ...e.documento, causas: e.causas, componentes: e.componentes, rev: e.revision?.rev ?? 0 };
@@ -240,7 +240,7 @@ export function paginaCorregir(e) {
 ${automatico(d, e.auto)}
 <div class="grid"><div>${detalle(d, e.correcciones, e.ref)}</div><div>${botonesDeCausa(d, e.correcciones, e.ref)}${camposDeCausa(d, e.correcciones, e.ref, e.modo)}${simulacionManual(d, e.correcciones, e.simulacion)}</div></div>`;
   return pagina({
-    titulo: "finco · corregir", encabezado: "Corregir un mes", ceja: "Tus documentos",
+    titulo: "finco · corregir", encabezado: "Corregir un mes", ceja: "Tus documentos", actual: "registro", volver: { href: RUTAS.registro, texto: "Volver a Tu registro" },
     cuerpo, acuse: e.acuse ?? null, huecos: e.huecos ?? [], css: CSS_CORREGIR,
   });
 }

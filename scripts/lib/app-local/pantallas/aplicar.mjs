@@ -84,6 +84,7 @@ ${panelDePrueba(e)}
     titulo: "finco · aplicar",
     encabezado: "Aplicar al libro",
     ceja: "Categorizar",
+    actual: "categorizar", volver: { href: RUTAS.gasto, texto: "Volver a Tu gasto" },
     cuerpo, acuse: e.acuse ?? null, huecos: e.huecos ?? [],
   });
 }

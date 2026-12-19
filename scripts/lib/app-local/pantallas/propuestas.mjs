@@ -82,6 +82,7 @@ ${lista}
     titulo: "finco · propuestas",
     encabezado: "Categorías propuestas",
     ceja: "Categorizar · lo que ya confirmaste",
+    actual: "categorizar", volver: { href: RUTAS.gasto, texto: "Volver a Tu gasto" },
     css: CSS_CATEGORIZAR,
     cuerpo, acuse: e.acuse ?? null, huecos: e.huecos ?? [],
   });

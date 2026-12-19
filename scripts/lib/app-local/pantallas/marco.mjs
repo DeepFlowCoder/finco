@@ -351,9 +351,9 @@ export function erroresDelJuez(errores) {
  * 0307): su hoja va DESPUÉS de la de la app, nunca en su lugar. `actual` es el id de la página en
  * curso (`estado.pagina`): marca su destino con `aria-current`, servido, sin JavaScript. `volver`
  * (`{href, texto}`) es la pantalla MADRE que la barra no tiene (una cola vuelve a sus grupos): va
- * arriba de la ceja, en acento.
+ * arriba de la ceja, en acento. `sinDestino` es SÓLO de la página de rechazo, que no pertenece a ningún destino.
  */
-export function pagina({ titulo, encabezado, cuerpo, acuse = null, huecos = [], sinCabeza = false, aPortada = "a la portada", cabecera = null, css = "", actual = null, ceja = "Finanzas del hogar", lado = "", debajo = "", volver = null, refrescar = null }) {
+export function pagina({ titulo, encabezado, cuerpo, acuse = null, huecos = [], sinCabeza = false, aPortada = "a la portada", cabecera = null, css = "", actual = null, ceja = "Finanzas del hogar", lado = "", debajo = "", volver = null, refrescar = null, sinDestino = false }) {
   // «Tu registro» (recibo 0312) está a un enlace desde toda pantalla: es donde se completa lo que el
   // tablero pide y se da de alta lo que falta. LOS DESTINOS PERSISTENTES (mock aprobado por el
   // capitán 2026-11-15; cuatro desde FIC-48); la sección en curso se marca con `aria-current`. «Tu semana» y
@@ -371,7 +371,8 @@ export function pagina({ titulo, encabezado, cuerpo, acuse = null, huecos = [], 
   // barra fija jamás tape el contenido.
   const tabbar = sinCabeza ? "" : `<nav class="tabbar" aria-label="Secciones">${destinos
     .map(([ruta, , corto]) => `<a href="${ruta}"${ruta === aqui ? ` aria-current="page"` : ""}>${ICONOS_DE_DESTINO[ruta]}<span>${esc(corto)}</span></a>`).join("")}</nav>`;
-  const cabeza = sinCabeza ? "" : `<div class="cabeza">
+  // Una página de rechazo no pertenece a ningún destino: lo declara, y la regla del arnés la exime por esa marca.
+  const cabeza = sinCabeza ? "" : `<div class="cabeza"${sinDestino ? " data-sin-destino" : ""}>
 <a class="marca" href="${RUTAS.portada}" title="${esc(aPortada)}">finco</a>
 ${MARCA_DE_VERSION}
 <nav aria-label="Secciones">
@@ -513,4 +514,6 @@ const RUTA_DE_PAGINA = Object.freeze({
   ficha: RUTAS.registro,
   baja: RUTAS.registro,
   refinanciar: RUTAS.registro,
+  // Categorizar (grupos, colas, reglas, vivienda, etiquetas, propuestas, aplicar) es lo que se hace con «Tu gasto».
+  categorizar: RUTAS.gasto,
 });

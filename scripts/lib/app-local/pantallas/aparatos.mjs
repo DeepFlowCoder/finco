@@ -111,7 +111,7 @@ function lista(a) {
 export function paginaAparatos(e) {
   const a = e.aparatos;
   return pagina({ titulo: "finco · aparatos", encabezado: "Aparatos", ceja: "Finanzas del hogar",
-    volver: { href: RUTAS.portada, texto: "Tus tareas" }, css: CSS_APARATOS,
+    actual: "registro", volver: { href: RUTAS.registro, texto: "Volver a Tu registro" }, css: CSS_APARATOS,
     cuerpo: franja("ap-puerta", "La puerta del hogar", "por dónde entran los teléfonos",
       `${confirmacion(a)}${panel("Estado de la puerta", "", puerta(a.puerta, a.comando))}${panel("Emparejar un aparato", "un código de un solo uso, dos minutos", emparejar(a))}${panel("Aparatos emparejados", `${a.dispositivos.length}`, lista(a))}`),
     huecos: e.huecos ?? [], acuse: e.acuse ?? null });

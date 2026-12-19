@@ -194,8 +194,11 @@ export function huellaDeFicha(f) {
 export const CSS_PUERTA = `
 .codigo input{letter-spacing:.2em;text-transform:uppercase;text-align:center;border-color:var(--t-linea-fuerte)}
 .aviso{border-left:3px solid var(--alarma);padding:.6em .9em;background:var(--caja);border-radius:0 6px 6px 0;margin:0 0 1.2em}
-.nav-tel{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
-.nav-tel a{flex:1 1 8ch;min-height:44px;display:flex;align-items:center;justify-content:center;border:1px solid var(--linea);border-radius:10px;text-decoration:none;font-weight:600;background:var(--caja)}
+.nav-tel{display:flex;gap:4px;margin:0 0 16px;padding:4px;border:1px solid var(--linea);border-radius:10px;background:var(--caja)}
+.nav-tel a{flex:1 1 0;min-width:0;min-height:44px;display:flex;align-items:center;justify-content:center;padding:0 8px;border-radius:8px;text-decoration:none;font-weight:600;color:var(--suave);text-align:center}
+.nav-tel a:hover{color:var(--tinta);background:var(--papel)}
+form.salir{margin:0 0 8px}
+form.salir button{width:auto;min-height:44px;margin:0;padding:0 16px;font-size:var(--t-sm);background:transparent;color:var(--suave);border:1px solid var(--linea)}
 `;
 
 // TODA la puerta viste los tokens del diseño (PR 6, D2; recibo 0362): la hoja de siempre MÁS la
@@ -323,8 +326,8 @@ export function paginaTableroTelefono(tablero, { cobertura, montos = false, ruta
     titulo: "Tablero del hogar",
     cabecera: cabezaDePagina({ ceja: cejaDelTablero(tablero), titulo: "Tablero del hogar",
       lado: selectorDeNivel(tablero, hrefNivel) }),
-    cuerpo: `${tiraDeCobertura(cobertura)}${tira}${tableroCompacto(tablero, { montos })}<nav class="nav-tel" aria-label="secciones">${enlaces}</nav>${abajo}`
-      + `<p class="pie">${PIE_SOLO_LECTURA}.</p>`,
+    cuerpo: `${tiraDeCobertura(cobertura)}${tira}${tableroCompacto(tablero, { montos })}<nav class="nav-tel" aria-label="secciones">${enlaces}</nav>`
+      + `<p class="pie">${PIE_SOLO_LECTURA}.</p>${abajo}`,
     css: `${CSS_DE_LA_PUERTA}\n${CSS_KIT}\n${CSS_GRAFICAS}\n${CSS_TABLERO}`,
   });
 }
