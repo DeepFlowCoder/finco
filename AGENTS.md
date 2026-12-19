@@ -124,7 +124,10 @@ Lectura: `abrirLedgerLectura` (readOnly, no crea ni migra; ausente ⇒ `ledger-a
 Escritura: `openLedger` + `exigirEscrituraSegura` + `migrate`; `guardia-esquema.mjs` niega el libro del futuro.
 Volver de código no baja el esquema: `sh ops/version.sh` sólo por acto del capitán; catálogo en `restauracion-disco.mjs` (sin sesiones de acceso/historial), diario y recuperación en `releases/README.md`. Conservar puntos y candados para recuperar código y esquema juntos. → recibos 0376 y 0380.
 ## The advisor's boundary is already DECIDED: aggregates cross (§frontera, §horizontes)
-`§frontera-R0` is PERMANENT («watches privacy and security»); what was NARROWED was not lifted (`§frontera-R6`). The only exit of the ledger toward a model is the ENVELOPE (plus the text the person types in a question, which leaves as written); widening the envelope is its own decision with its own GO. → `SPEC-finanzas§frontera`, `§horizontes`; receipt 0161 (private archive).
+`§frontera-R0` is PERMANENT («watches privacy and security»); what was NARROWED was not lifted
+(`§frontera-R6`). The only exit of the ledger toward a model is the ENVELOPE (plus the text the person
+types in a question, which leaves as written); widening the envelope is its own decision with its own GO.
+→ `SPEC-finanzas§frontera`, `§horizontes`; receipt 0161 (private archive).
 ## Material superado
 `docs/superado/` guarda lo que dejó de mandar y NO se borra; nada entra sin decir qué lo reemplazó y sin
 un puntero `<nombre>.MOVIDO.md` donde estaba (→ `docs/superado/README.md`). **`ops/` es sólo lo que corre el capitán**; lo de desarrollador va en `ops/dev/` (recibo 0321).
