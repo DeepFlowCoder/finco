@@ -17,6 +17,7 @@ No commit, receipt, spec, pull request, prompt or agent message carries an accou
 The automatic privacy filter is the minimum; what it cannot detect remains a human judgment.
 These lines are fixed. For a case they do not name, the test is reasonable privacy for a household: protect what identifies people or exposes their transactions, and do not give up something useful over a risk that does not apply.
 Toward an outside model there is exactly one exit: the advisor's envelope, with exact totals under invented labels, linked to the account that sends them, and the minimum needed to answer.
+A question the person types leaves as written; finco stops only the identifiers it recognizes, such as account and card numbers.
 Enlarging that envelope requires showing that the extra aggregate is needed for the answer.
 When a model running on the household's own computer answers as well, measured on an invented household, the advisor stops sending outside what that model can handle.
 Notifications from the system carry no figures, merchants or dates, and their content is read only inside the household's private network.

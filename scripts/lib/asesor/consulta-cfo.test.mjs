@@ -153,7 +153,7 @@ test("una pregunta vacía, larga o con cifras o cuentas se niega sin lanzar clau
   const e = entorno();
   try {
     const { preguntar } = await app(e, { llamadas: ["deuda-total"] });
-    for (const [pregunta, glosa] of [["   ", /Escribe una pregunta/], ["a".repeat(401), /pasa de 400 caracteres/], [`¿Puedo pagar con la tarjeta ${["4111", "1111", "1111", "1111"].join(" ")}?`, /una cifra, un número de cuenta, un correo, una ruta de tu carpeta o un nombre de tu red/]]) {
+    for (const [pregunta, glosa] of [["   ", /Escribe una pregunta/], ["a".repeat(401), /pasa de 400 caracteres/], [`¿Puedo pagar con la tarjeta ${["4111", "1111", "1111", "1111"].join(" ")}?`, /identificador que finco reconoce \(un número de cuenta o de tarjeta, un correo, una ruta de tu carpeta o un nombre de tu red\)/]]) {
       const r = await preguntar(pregunta);
       assert.match(r.cuerpo, glosa);
       assert.equal(existsSync(e.log), false);
@@ -185,6 +185,28 @@ test("«Tu semana» ofrece el formulario y avisa que lo que se pregunta sale a A
     // Intent (FINC-50, cfo-condiciones): the page says the conditions the constant owns, not its own words.
     for (const l of lineasDeCondiciones()) assert.ok(v.cuerpo.includes(esc(l)), l);
     assert.doesNotMatch(v.cuerpo, /data-consulta-cfo-respuesta/);
+  } finally { e.limpiar(); }
+});
+
+// Intent (FINC-47 plan, pregunta-cfo, answer aviso-veraz): finco stops only the identifiers it recognizes and the
+// screen says so; an amount, a name or a date leaves as written.
+test("el juez de la pregunta frena sólo identificadores y la pantalla lo dice", async () => {
+  const sale = (t) => assert.equal(juzgarPregunta(t).ok, true, t);
+  sale("¿Puedo pagar $4,500 en Liverpool el 15 de enero con mi sueldo?");
+  sale("Mi nombre es Carla Rivas y gano 38000 al mes, ¿qué deuda pago primero?");
+  const frena = (t) => assert.deepEqual(juzgarPregunta(t), { ok: false, motivo: "pregunta-con-datos" }, t);
+  frena(`Mi cuenta es ${["01234", "56789"].join("")}, ¿cuánto debo?`);
+  frena(`Paga con la tarjeta ${["4111", "1111", "1111", "1111"].join(" ")}, ¿cuánto queda?`);
+  const e = entorno();
+  try {
+    const a = await app(e);
+    const v = await a.ver();
+    assert.doesNotMatch(v.cuerpo, /Escribe sin nombres ni cifras/);
+    assert.match(v.cuerpo, /Lo que escribes sale tal como lo escribes/);
+    assert.match(v.cuerpo, /sólo frena los identificadores que reconoce, como números de cuenta o de tarjeta/);
+    const n = await a.preguntar(`Mi cuenta es ${["01234", "56789"].join("")}`);
+    assert.match(n.cuerpo, /data-consulta-cfo-negada/);
+    assert.doesNotMatch(n.cuerpo, /trae una cifra/);
   } finally { e.limpiar(); }
 });
 
@@ -463,7 +485,7 @@ test("una vuelta que falla no se guarda y el hilo sigue en la página; la pregun
     assert.equal(hiloDe(f), id, "el formulario conserva el hilo");
     assert.equal(hilos.leer(id).length, 1);
     const cifra = await bueno.preguntar(`Mi tarjeta ${["4111", "1111", "1111", "1111"].join(" ")}`, { hilo: id });
-    assert.match(cifra.cuerpo, /una cifra, un número de cuenta, un correo, una ruta de tu carpeta o un nombre de tu red/);
+    assert.match(cifra.cuerpo, /identificador que finco reconoce \(un número de cuenta o de tarjeta, un correo, una ruta de tu carpeta o un nombre de tu red\)/);
     // FINC-50 detector-identidad: an e-mail is refused by the same gate, with the same words.
     const correo = await bueno.preguntar(`Escríbele a ${["alguien", "@", "gmail", ".com"].join("")}`, { hilo: id });
     assert.match(correo.cuerpo, /un correo/);

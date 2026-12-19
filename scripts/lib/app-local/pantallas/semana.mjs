@@ -58,7 +58,7 @@ function hechoPorElCfo(cfo) {
 const NEGATIVAS_DE_LA_CONSULTA = Object.freeze({
   'pregunta-vacia': 'Escribe una pregunta.',
   'pregunta-larga': `La pregunta pasa de ${MAX_PREGUNTA} caracteres: acórtala.`,
-  'pregunta-con-datos': 'La pregunta trae una cifra, un número de cuenta, un correo, una ruta de tu carpeta o un nombre de tu red, así que no salió. Pregunta sin esos datos: el CFO ya ve tus totales por su cuenta.',
+  'pregunta-con-datos': 'La pregunta trae un identificador que finco reconoce (un número de cuenta o de tarjeta, un correo, una ruta de tu carpeta o un nombre de tu red), así que no salió. Quítalo y vuelve a preguntar: el CFO ya ve tus totales por su cuenta.',
   'tope-del-mes': `Ya se gastaron los ${TOPE_SOBRES_POR_MES} sobres de este mes: el CFO no consulta hasta el mes que viene.`,
   'bitacora-ilegible': 'No se pudo leer la bitácora de sobres, así que no se consultó nada.',
   'claude-no-encontrado': 'No encuentro el programa claude en esta Mac. Instálalo e inicia sesión con tu cuenta, y vuelve a preguntar.',
@@ -122,7 +122,7 @@ ${PASOS_DE_LA_JUNTA.map((x) => `<p><button class="otra" type="submit" name="junt
   }
   const nuevo = hilo ? `<form method="post" action="${RUTAS.semanaPreguntar}" data-consulta-cfo-nuevo>${oculto('hilo', hilo)}${oculto('nuevo', '1')}<button class="otra" type="submit">Empezar de nuevo</button></form>` : '';
   return `<section class="caja" data-consulta-cfo><h2>Pregúntale a tu CFO</h2>
-<p class="meta">Lo que preguntes y los totales que el CFO consulte salen a Anthropic, con el mismo sobre sin nombres del asesor y gastando de tus ${TOPE_SOBRES_POR_MES} sobres al mes. Escribe sin nombres ni cifras.</p>${condicionesHtml(esc)}${resultado}${form}${nuevo}</section>`;
+<p class="meta">Lo que preguntes y los totales que el CFO consulte salen a Anthropic, con el mismo sobre sin nombres del asesor y gastando de tus ${TOPE_SOBRES_POR_MES} sobres al mes. Lo que escribes sale tal como lo escribes: finco sólo frena los identificadores que reconoce, como números de cuenta o de tarjeta, correos, rutas de tu carpeta o nombres de tu red. Un nombre, un monto o una fecha salen igual.</p>${condicionesHtml(esc)}${resultado}${form}${nuevo}</section>`;
 }
 export function paginaSemana(e) {
   const s = e.semana, f = s.foto, antes = s.anterior, c = s.comparacion, r = s.recomendacion;
