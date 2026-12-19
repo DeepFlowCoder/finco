@@ -77,21 +77,16 @@ import { esLibreDeDeudas } from "./meta.mjs";
 import { MOTIVOS_DE_VENTANA } from "./ventana-de-pagos.mjs";
 import { NIVELES_DE_AJUSTE } from "./presupuesto-modelo.mjs";
 import { svgBarrasApiladas, svgLineas, svgPresupuestoDiario, figuraVacia, COLOR_DE_CUBETA } from "./graficas.mjs";
+import { fechaCorta as fechaDePalabras, mesCorto as mesDePalabras } from "./fecha-palabras.mjs";
 import { avisosDelComparado, avisosDelTablero, lineaDeAviso, palabraDeLimite, todosDentro, PALABRAS_DE_LIMITE } from "./avisos-de-limite.mjs";
 
 const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const NOMBRE_MES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
-/** `2026-10-22` → `22 oct`. Formato, no juicio. */
-export function fechaCorta(f) {
-  const s = String(f ?? "");
-  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? `${Number(s.slice(8, 10))} ${MESES_CORTOS[Number(s.slice(5, 7)) - 1]}` : esc(s);
-}
-/** `2027-03` → `mar 2027`. */
-export function mesCorto(m) {
-  const s = String(m ?? "");
-  return /^\d{4}-\d{2}$/.test(s) ? `${MESES_CORTOS[Number(s.slice(5, 7)) - 1]} ${s.slice(0, 4)}` : esc(s);
-}
+/** `2026-10-22` → `22 oct`, escapado para HTML. El formato es el de `fecha-palabras.mjs`. */
+export const fechaCorta = (f) => esc(fechaDePalabras(f));
+/** `2027-03` → `mar 2027`, escapado para HTML. */
+export const mesCorto = (m) => esc(mesDePalabras(m));
 const capital = (x) => String(x ?? "").replace(/^./, (c) => c.toUpperCase());
 
 /**

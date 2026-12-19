@@ -115,14 +115,8 @@ export function idDeOrigen({ origen = null, regla = null } = {}) {
   return origen === "local" && regla ? regla : origen;
 }
 
-const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-
-/** `2026-05-14` → «14 may». Lo que no tiene forma de fecha vuelve tal cual (nunca un blanco inventado). */
-export function fechaCorta(fecha) {
-  const m = String(fecha ?? "").match(/^\d{4}-(\d{2})-(\d{2})/);
-  if (!m || Number(m[1]) < 1 || Number(m[1]) > 12) return String(fecha ?? "");
-  return `${Number(m[2])} ${MESES_CORTOS[Number(m[1]) - 1]}`;
-}
+// La fecha en palabras vive en `fecha-palabras.mjs`; se re-exporta porque estas dos ya se pedían de aquí.
+export { fechaCorta, mesCorto } from "./fecha-palabras.mjs";
 
 // ── el NOMBRE de cada cifra ─────────────────────────────────────────────────────────────────
 //
@@ -220,13 +214,6 @@ export function nombreDeCifra(clave, { mayuscula = false } = {}) {
   const n = NOMBRES_DE_CIFRA[clave];
   if (!n) throw new Error(`nombres-del-hogar: [cifra-desconocida] ${clave}`);
   return mayuscula ? n[0].toUpperCase() + n.slice(1) : n;
-}
-
-/** `2027-03` → «mar 2027». Lo que no tiene forma de mes vuelve tal cual. */
-export function mesCorto(mes) {
-  const m = String(mes ?? "").match(/^(\d{4})-(\d{2})$/);
-  if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return String(mes ?? "");
-  return `${MESES_CORTOS[Number(m[2]) - 1]} ${m[1]}`;
 }
 
 /** Las palabras de una carpeta de estados: banco y producto; una terminación, RFC o cuenta no sale. */

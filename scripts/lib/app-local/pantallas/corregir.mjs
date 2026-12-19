@@ -119,7 +119,7 @@ function fila(d, f, correcciones, seleccionada) {
   const perdida = f.perdida ? ` <span class="clase">⚠ perdida</span>` : "";
   return `<li class="cor-fila${clase}" id="fila-${esc(f.ref)}">
 <div class="cor-dato">
-<form method="post" action="${RUTAS.corregirElegir}">${identidad(d)}<button class="otra cor-ref" type="submit" name="ref" value="${esc(f.ref)}">elegir ${esc(f.ref)}</button></form>
+<form method="post" action="${RUTAS.corregirElegir}">${identidad(d)}<button class="otra cor-ref" type="submit" name="ref" value="${esc(f.ref)}">${esc(etiquetaDeFila(f.ref))}</button></form>
 <span class="cor-fecha">${fecha}</span><span class="cor-desc">${esc(f.descripcion || "sin descripción leída")}${perdida}</span><span class="cor-monto">${importe}</span>
 </div>
 <div>${papel(d, f.ref)}</div>
@@ -145,7 +145,7 @@ function botonesDeCausa(d, correcciones, ref) {
   const conRef = ref
     ? d.causas.filter((c) => c !== "fila-ausente").map((c) => `<button type="submit" name="modo" value="${esc(c)}">${esc(NOMBRES_DE_CAUSA[c] ?? c)}</button>`).join("")
     : "";
-  const pie = ref ? `<p>Fila elegida: <b>${esc(ref)}</b>. ¿Qué leyó mal?</p>` : `<p class="meta">Toca «elegir pN:M» en un renglón para corregirlo (la referencia nunca se teclea). Si falta un renglón entero, «fila ausente».</p>`;
+  const pie = ref ? `<p>Fila elegida: <b>${esc(etiquetaDeRef(ref))}</b>. ¿Qué leyó mal?</p>` : `<p class="meta">Toca «Corregir línea…» en un renglón para corregirlo (la referencia nunca se teclea). Si falta un renglón entero, «fila ausente».</p>`;
   return `<section class="caja"><h2>Corregir contra el papel</h2>${pie}
 <form method="post" action="${RUTAS.corregirCausa}">${identidad(d)}${ref ? oculto("ref", ref) : ""}
 <div class="menu cor-causas">${ausente}${conRef}</div>
@@ -202,6 +202,13 @@ function automatico(d, auto) {
   return `<section class="caja"><h2>Intento automático listo para confirmar</h2><p class="sim">La máquina volvió a leer el documento. El CLI decidirá sobre esos mismos bytes si entra exacto.</p>
 <form method="post" action="${RUTAS.corregirAutoGuardar}">${identidad(d)}${oculto("token", auto.token)}<div class="botones"><button class="k-boton is-filled" type="submit">intentar e ingresar si cierra exacto</button></div></form></section>`;
 }
+
+/** `p2:3` → «línea 3 de la página 2»; una referencia con otra forma sale tal cual (nunca un blanco). */
+function etiquetaDeRef(ref) {
+  const m = /^p(\d+):(\d+)$/.exec(String(ref ?? ""));
+  return m ? `línea ${m[2]} de la página ${m[1]}` : String(ref ?? "");
+}
+const etiquetaDeFila = (ref) => `Corregir ${etiquetaDeRef(ref)}`;
 
 const CSS_CORREGIR = `
 .cor-filas{list-style:none;margin:0;padding:0}.cor-fila{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:14px 0;border-top:1px solid var(--linea)}.cor-fila:first-child{border-top:0}.cor-fila>*{min-width:0}.cor-fila.cor-elegida{outline:2px solid var(--acento);outline-offset:4px;border-radius:8px}.cor-dato{display:grid;grid-template-columns:auto 7.5em minmax(12em,1fr) auto;gap:8px;align-items:center;min-width:0}.cor-dato form{margin:0}.cor-ref{min-height:44px;margin:0;width:auto;padding:8px 10px}.cor-fecha,.cor-monto{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}.cor-desc{overflow-wrap:anywhere}.cor-falta{color:var(--t-ojo-texto);font-weight:700}.cor-papel{overflow-x:auto;border:1px solid var(--linea);border-radius:8px;background:#fff}.cor-papel img{display:block;max-width:none;min-width:100%;height:auto}.cor-entera summary,.cor-ver summary{min-height:44px;display:flex;align-items:center;cursor:pointer}.cor-causas{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.cor-esperas{list-style:none;margin:0;padding:0}.cor-espera{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--linea)}.cor-espera:first-child{border-top:0}.cor-espera>*{min-width:0}.cor-espera p{margin:2px 0 0}.cor-espera-acciones{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.cor-espera-acciones form{margin:0}@media (max-width:620px){.cor-espera{grid-template-columns:minmax(0,1fr)}}@media (min-width:900px){.cor-fila{grid-template-columns:minmax(0,1fr) minmax(360px,1fr)}}@media (max-width:620px){.cor-dato{grid-template-columns:1fr auto;grid-template-areas:"ref monto" "fecha fecha" "desc desc"}.cor-dato form{grid-area:ref}.cor-monto{grid-area:monto}.cor-fecha{grid-area:fecha}.cor-desc{grid-area:desc}}

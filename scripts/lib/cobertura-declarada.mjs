@@ -88,7 +88,7 @@ export function declararCobertura({ cobertura = null, hasta = null, legibilidadM
     return {
       ...base,
       motivo: "sin-mapa",
-      frase: "No puedo decir sobre cuántos documentos hablo: no pude leer el mapa de cobertura. Nada de lo que sigue tiene denominador.",
+      frase: "No puedo decir sobre cuántos documentos hablo: no pude leer el mapa de cobertura. Nada de lo que sigue dice cuántos documentos faltan.",
       cuentas: [], nCuentas: 0, pct: null,
       cargados: null, enDisco: null, faltan: null, exigibles: null,
       huerfanos: 0, sinPeriodo: 0, ilegibles: null, meses: null,

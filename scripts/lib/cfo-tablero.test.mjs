@@ -20,6 +20,7 @@ import { localVacio, } from "./categorizacion-local.mjs";
 import { textoDeJson } from "./acciones/json-privado.mjs";
 import { entradaEncadenada, huellaDeRegla } from "./cfo-actos.mjs";
 import { leerHistorial } from "./cfo-disco.mjs";
+import { fechaLarga } from "./fecha-palabras.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const REGLA = { texto: "zorvex", categoria: "gasto.restaurantes", lado: "cargo", instituciones: ["bbva"], declarada_en: HOY };
@@ -91,6 +92,6 @@ test("«Tu semana» fecha el acto con el día LOCAL: de noche en la Ciudad de M�
     const g = await p("GET", RUTAS.semana);
     assert.equal(g.codigo, 200, g.cuerpo.slice(0, 300));
     const fila = g.cuerpo.match(/data-cfo-acto="1"[\s\S]*?<\/li>/)[0];
-    assert.ok(fila.includes(`title="${local}"`), `el acto sale con el día local ${local}`);
+    assert.ok(fila.includes(`title="${fechaLarga(local)}"`), `el acto sale con el día local ${local}`);
   } finally { if (antes === undefined) delete process.env.TZ; else process.env.TZ = antes; }
 });

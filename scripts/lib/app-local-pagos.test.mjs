@@ -53,14 +53,32 @@ test("P6 · ver: la lista de lo por pagar (la MISMA de la terminal), cero JavaSc
   } finally { a.limpiar(); }
 });
 
+test("FINC-61 · «Ya lo pagué»: una fila por pago con su fecha en palabras, sus botones y NADA elegido de antemano", () => {
+  const a = app();
+  try {
+    const r = a.pedir("GET", RUTAS.pagos);
+    assert.equal(r.codigo, 200, r.cuerpo);
+    const botones = (etiqueta) => [...r.cuerpo.matchAll(new RegExp(`<form method="post" action="${RUTAS.pagosSimular}">(?:(?!</form>)[\\s\\S])*?<b>${etiqueta}</b>([\\s\\S]*?)</form>`, "g"))]
+      .flatMap((m) => [...m[1].matchAll(/<(?:button|summary)[^>]*>([^<]*)</g)].map((b) => b[1]));
+    assert.deepEqual(botones("Azul"), ["Pagué el total", "El mínimo", "Otro monto", "Ver qué cambiaría"]);
+    assert.deepEqual(botones("Auto"), ["Pagué lo previsto", "Otro monto", "Ver qué cambiaría"]);
+    assert.deepEqual(botones("Renta"), ["Pagué lo previsto", "Otro monto", "Ver qué cambiaría"]);
+    assert.match(r.cuerpo, /<small>Tarjeta · vence el \d{1,2} (?:ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)<\/small>/);
+    assert.match(r.cuerpo, /para no generar intereses · mínimo \$500/);
+    assert.doesNotMatch(r.cuerpo, /<select name="tipo"|<option|selected/, "ningún tipo llega elegido");
+    const texto = r.cuerpo.replace(/<style>[\s\S]*?<\/style>/g, " ").replace(/<[^>]+>/g, " ");
+    assert.doesNotMatch(texto, /gasto_fijo|\(del modelo\)|simular|2026-1\d-\d\d/);
+  } finally { a.limpiar(); }
+});
+
 test("P6 · simular NO escribe: enseña el antes/después y el estado que la marca tendría, con su TOKEN", () => {
   const a = app();
   try {
     const r = a.pedir("POST", RUTAS.pagosSimular, { entidad: "tarjeta", etiqueta: "Azul", tipo: "otro", fecha: AYER, monto: "4000" });
     assert.equal(r.codigo, 200, r.cuerpo);
     assert.ok(token(r.cuerpo));
-    assert.match(r.cuerpo, /quedaría <b>~ declarado<\/b>/);
-    assert.match(r.cuerpo, /lo que se debe \(tras pagos\)<\/td><td class="num">\$10,000\.00<\/td><td class="num">\$6,000\.00/);
+    assert.match(r.cuerpo, /Quedaría <b>~ declarado<\/b>/);
+    assert.match(r.cuerpo, /Lo que se debe, tras tus pagos<\/td><td class="num">\$10,000<\/td><td class="num">\$6,000</);
     assert.equal(filas(a.ruta).length, 0);
   } finally { a.limpiar(); }
 });

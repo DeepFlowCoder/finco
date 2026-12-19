@@ -1,9 +1,18 @@
 import { RUTAS } from "../contrato.mjs";
+import { montoDelModelo } from "../../pago-hecho.mjs";
 import { pagosHechos } from "../../acciones/pagos-hechos.mjs";
 import { base, codigoDe, dibujar, glosa, hueco, rechazo } from "./comun.mjs";
 
 /** Las rutas del acto: las de la app más la RAÍZ de la cobertura y del presupuesto (la de `ctx`, como `/tablero`). */
 export const rutasDePagos = (ctx) => ({ ...ctx.rutas, raiz: ctx.raiz ?? null });
+
+/** Los montos que el modelo YA prevé para cada tipo de la deuda (`montoDelModelo`, jamás recalculados); `null` es «sin dato», no cero. */
+function montosDe(modelo, x) {
+  return Object.fromEntries(x.tipos.filter((t) => t !== "otro").map((t) => {
+    const r = montoDelModelo(modelo, { entidad: x.entidad, etiqueta: x.etiqueta, tipo: t });
+    return [t, r.ok ? r.centavos : null];
+  }));
+}
 
 function estadoDePagos(est, { simulacion = null, acuse = null, huecos = [] } = {}) {
   const v = est.modelo.veredicto;
@@ -13,7 +22,7 @@ function estadoDePagos(est, { simulacion = null, acuse = null, huecos = [] } = {
       mes: v.mes, cabe: v.cabe, motivo: v.motivo,
       disponible_centavos: v.disponible.centavos ?? null, disponible_origen: v.disponible_origen ?? null, pagado_centavos: v.pagado.centavos ?? null, queda_centavos: v.queda.centavos ?? null,
     },
-    por_pagar: est.porPagar,
+    por_pagar: est.porPagar.map((x) => ({ ...x, montos: montosDe(est.modelo, x) })),
     marcas: est.marcas.map((x) => ({
       id: x.id, entidad: x.entidad, etiqueta: x.etiqueta, fecha: x.fecha, tipo: x.tipo, estado: x.estado, por: x.por,
       glosa: x.glosa, efecto_glosa: x.efecto_glosa ?? null, monto_centavos: x.monto.centavos,

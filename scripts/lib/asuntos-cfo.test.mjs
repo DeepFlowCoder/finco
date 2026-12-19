@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sembrarHogar, HOY } from '../../tests/fixtures/tablero-hogar/sembrar.mjs';
 import { semana } from './acciones/semana.mjs';
-import { componerAsuntos, abiertos, ESTADOS_DE_ASUNTO } from './asuntos-cfo.mjs';
+import { componerAsuntos, abiertos, ESTADOS_DE_ASUNTO, botonA } from './asuntos-cfo.mjs';
 import { CATALOGO_SEMANAL, REGLAS_SEMANALES } from './revision-semanal.mjs';
 import { manejar } from './app-local/app.mjs';
 const raiz = fileURLToPath(new URL('../../', import.meta.url));
@@ -45,13 +45,16 @@ test('el orden sigue REGLAS_SEMANALES y luego la fecha; lo sin regla va después
   assert.deepEqual(fechas, [...fechas].sort());
 });
 
-test('la pantalla dice qué juez lo dice y lleva a la puerta de siempre', async () => {
+test('la pantalla dice de qué sección viene cada asunto y su botón nombra el lugar al que lleva', async () => {
   const { rutas, bitacora } = await hogar();
   const r = await manejar({ metodo: 'GET', ruta: '/semana', cuerpo: {}, ctx: { rutas, hoy: HOY, bitacora, apagar() {} } });
   assert.equal(r.codigo, 200);
   assert.match(r.cuerpo, /Tus asuntos abiertos/);
-  assert.match(r.cuerpo, /Lo dice: Agenda de pagos/);
-  assert.match(r.cuerpo, /Lo dice: Puesta a punto/);
+  assert.match(r.cuerpo, /Viene de: Agenda de pagos/);
+  assert.match(r.cuerpo, /Viene de: Puesta a punto/);
+  assert.match(r.cuerpo, /class="sem-ir" href="\/pagos">Abrir «Ya lo pagué» →/);
+  const texto = r.cuerpo.replace(/<style>[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ');
+  assert.doesNotMatch(texto, /\bjuez\b|denominador|derivad[oa]|Abrir la (?:puerta|vista)/i);
   assert.match(r.cuerpo, /data-estado="te-espera"/);
   assert.match(r.cuerpo, /href="\/pagos"/);
 });
@@ -102,4 +105,9 @@ test('el aviso del lunes suma «Tu CFO tiene asuntos nuevos» sólo cuando hay u
   // 2026-10-05 es lunes y 2026-10-06 martes; en los dos hay las mismas tarjetas por vencer.
   assert.equal(correr('2026-10-05'), 'avisos: 3 aviso(s) previstos; sin notificar');
   assert.equal(correr('2026-10-06'), 'avisos: 2 aviso(s) previstos; sin notificar');
+});
+
+test('un destino sin nombre cae en «Abrir» a secas, nunca en un blanco', () => {
+  assert.equal(botonA('/tablero'), 'Abrir el tablero');
+  assert.equal(botonA('/ruta-que-no-existe'), 'Abrir');
 });

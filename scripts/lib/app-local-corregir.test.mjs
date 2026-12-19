@@ -102,12 +102,14 @@ async function verMes(m) {
   return r.cuerpo;
 }
 
-test("§P2-1 · el mes se ve por el plan: cada renglón con su botón «elegir pN:M» y su <img src=\"/recorte?…\">, sin nada de afuera", async () => {
+test("§P2-1 · el mes se ve por el plan: cada renglón con su botón «Corregir línea M de la página N» y su <img src=\"/recorte?…\">, sin nada de afuera", async () => {
   const m = await mundo();
   try {
     const html = await verMes(m);
     const refs = formularios(html).filter((f) => f.action === RUTAS.corregirElegir).flatMap((f) => f.botones.map((b) => b.value));
     assert.deepEqual(refs, ["p2:2", "p2:3", "p2:4", "p2:5"]);
+    const rotulos = [...html.matchAll(/name="ref" value="p2:\d">([^<]*)</g)].map((m) => m[1]);
+    assert.deepEqual(rotulos, ["Corregir línea 2 de la página 2", "Corregir línea 3 de la página 2", "Corregir línea 4 de la página 2", "Corregir línea 5 de la página 2"]);
     // Control positivo: la pantalla del capitán SÍ trae lo que el estado imprime (D2).
     assert.ok(html.includes("TRASPASO"), "la descripción del renglón no se dibujó");
     // La ÚNICA carga de recurso es el recorte, del MISMO origen, y una por renglón (y su página entera).
