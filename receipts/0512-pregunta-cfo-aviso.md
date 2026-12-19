@@ -1,7 +1,7 @@
 ---
 receipt: 0512
 clauses: [STRATEGY§vision]
-code_sha: 258604c
+code_sha: b42030e
 verifier: code
 novedad: The «Pregúntale a tu CFO» notice now says that what you type leaves as written and that finco only stops the identifiers it recognizes, such as account and card numbers, e-mails, home-folder paths and private-network names.
 ---
@@ -16,7 +16,7 @@ Against the previous `semana.mjs` (main's) the new test and three others that re
 
 ## green
 
-- `node --test scripts/lib/asesor/consulta-cfo.test.mjs => 30 pass, 0 fail` @ 258604c. The test approves the amount, merchant, date and name sentences, refuses the ten-digit run and the card number with `pregunta-con-datos`, submits an allowed invented question to the fake client and checks it arrives unchanged, and reads the full notice before and after the answer.
+- `node --test scripts/lib/asesor/consulta-cfo.test.mjs => 30 pass, 0 fail` @ b42030e. The test approves the amount, merchant, date and name sentences, refuses the ten-digit run and the card number with `pregunta-con-datos`, submits an allowed invented question to the fake client and checks it arrives unchanged, and reads the full notice before and after the answer.
 - The refusal rule is unchanged; the notice, the refusal message and the response note changed. `STRATEGY.md` gains the Vision sentence and its limit; `AGENTS.md` and `SECURITY.md` scope their exit claims; `decisions.md` records FC-Entry 097.
 
 ## note
