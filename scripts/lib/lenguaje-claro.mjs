@@ -29,7 +29,7 @@ export const PALABRAS_QUE_NO_LLEGAN = Object.freeze([
   { id: "tabla-del-libro", patron: /(?<![\p{L}\d])(?:transaccion|asercion|verificacion|declaracion|categorizacion)(?![\p{L}\d])/u, decir: "«un estado de cuenta» o «tus movimientos»" },
   { id: "motivo-entre-corchetes", patron: /\[[a-z\d]+(?:-[a-z\d]+)+\]/u, decir: "la glosa del motivo en palabras; la clave queda en un atributo `data-`" },
   // FINC-61: palabras de adentro de finco que «Ya lo pagué», «Tu semana» y las páginas de corrección dejaron de decir.
-  { id: "jerga-de-juez", patron: /(?<![\p{L}\d])jueces?(?![\p{L}\d])/iu, decir: "la sección que lo dice («tu agenda de pagos», «tu revisión semanal»)" },
+  { id: "jerga-de-juez", patron: /(?<![\p{L}\d])juez(?:ces)?(?![\p{L}\d])/iu, decir: "la sección que lo dice («tu agenda de pagos», «tu revisión semanal»)" },
   { id: "jerga-de-cifra", patron: /(?<![\p{L}\d])(?:denominador|derivad[oa]s?)(?![\p{L}\d])/iu, decir: "«calculado» o la base de la cifra en palabras" },
   { id: "abrir-la-puerta", patron: /(?<![\p{L}\d])Abrir la (?:puerta|vista)(?![\p{L}\d])/u, decir: "un botón que nombra el lugar al que lleva («Abrir el tablero»)" },
   { id: "del-modelo", patron: /\(del modelo\)/i, decir: "nada: el origen de la cifra se dice en palabras («para no generar intereses»)" },

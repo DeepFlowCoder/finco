@@ -121,11 +121,11 @@ const CSS_PAGOS = `
 .mq-resumen div small{color:var(--t-suave);font-size:var(--t-xs)}
 .mq-lista{background:var(--t-sup);border:1px solid var(--t-linea);border-radius:var(--r-3);padding:var(--sp-2) var(--sp-5);margin:0 0 var(--sp-5)}
 .mq-lista h2{font-size:var(--t-lg);margin:var(--sp-3) 0 var(--sp-1)}
-.mq-pago{display:grid;grid-template-columns:30% minmax(0,1fr) 40%;gap:var(--sp-4);align-items:center;padding:var(--sp-3) 0;border-top:1px solid var(--t-linea)}
+.mq-pago{display:grid;grid-template-columns:24% minmax(0,1fr) 48%;gap:var(--sp-4);align-items:center;padding:var(--sp-3) 0;border-top:1px solid var(--t-linea)}
 .mq-pago b{font-size:var(--t-md)}.mq-pago small{display:block;color:var(--t-suave);font-size:var(--t-xs)}
 .mq-pago .cifra{font-weight:600;font-variant-numeric:tabular-nums;font-size:var(--t-lg)}
 .mq-pago .acc{display:flex;gap:var(--sp-2);flex-wrap:wrap;justify-content:flex-end;align-items:flex-start}
-.mq-otro summary{list-style:none;cursor:pointer}.mq-otro summary::-webkit-details-marker{display:none}
+.mq-otro summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}.mq-otro summary::-webkit-details-marker{display:none}.mq-otro summary::after{content:none}
 .mq-otro[open]{flex-basis:100%}
 .mq-otro-campos{display:grid;gap:var(--sp-2);margin-top:var(--sp-2)}
 .mq-nota{margin:var(--sp-2) 0 var(--sp-4);color:var(--t-suave);font-size:var(--t-xs)}

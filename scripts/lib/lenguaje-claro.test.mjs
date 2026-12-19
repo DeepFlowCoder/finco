@@ -48,6 +48,12 @@ const ASI_HABLABA = {
   // Visual harness (FINC-48 part 1): the app shows «Cargada el 2026-04-16» and «gasto_fijo» on the payment page.
   "fecha-cruda": "Cargada el 2026-04-16 01:30. No confirma actividad posterior.",
   "clave-snake": "Clase de gasto: gasto_fijo",
+  "jerga-de-juez": "Lo dice el juez de la quincena.",
+  "jerga-de-cifra": "Cada cifra trae su denominador y su estado derivado.",
+  "abrir-la-puerta": "<a href=\"/registro\">Abrir la puerta</a> o Abrir la vista",
+  "del-modelo": "<option>el mínimo (del modelo)</option>",
+  "simular-en-pagos": "<button>simular el retiro</button>",
+  "elegir-referencia": "<button>elegir p2:2</button>",
   // The shape the rule catches; the app does not say it today (the export does not carry it).
   "referencia-interna": "Lo que falta: FIC-48, en el plan.",
 };

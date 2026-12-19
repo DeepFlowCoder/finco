@@ -10,6 +10,7 @@
 
 import { esc, franja, panel } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";
+import { fechaCorta, mesLargo } from "../../fecha-palabras.mjs";
 import { pagina, oculto, pesos, bloqueHueco, carpeta } from "./marco.mjs";
 
 const NOMBRES_DE_CAUSA = Object.freeze({
@@ -83,7 +84,7 @@ function formDescartar(x, { filtros = null, texto = "descartar la revisión" } =
 function listaDeEsperas(esperas) {
   if (esperas == null) return "";
   if (!esperas.length) return franja("cor-esperas", "En espera", "nada pendiente de retomar", `<div class="vacio">No dejaste ninguna lectura a medias. Cuando un mes no cuadre, lo que corrijas queda aquí aunque cierres la app.</div>`);
-  const fila = (x) => `<li class="cor-espera"><div><b>${esc(carpeta(x.carpeta))} · ${esc(x.periodo)}</b>
+  const fila = (x) => `<li class="cor-espera"><div><b>${esc(carpeta(x.carpeta))} · ${esc(mesLargo(x.periodo))}</b>
 <p class="meta">${esc(NOMBRES_DE_ESTADO[x.estado])} · ${x.n_correcciones} corrección(es) guardada(s) · ${esc(NOMBRES_DE_INTENTO[x.intento])} · base ${esc(nombreDeBase(x.base))}</p></div>
 <div class="cor-espera-acciones"><a class="k-volver" href="${esc(hrefDeRetomar(x))}">Retomar lectura</a>${formDescartar(x)}</div></li>`;
   return franja("cor-esperas", "En espera", "lo que dejaste a medias, por documento", panel("", "", `<ul class="cor-esperas">${esperas.map(fila).join("\n")}</ul>
@@ -114,7 +115,7 @@ function estadoDelMes(d) {
 
 function fila(d, f, correcciones, seleccionada) {
   const importe = Number.isInteger(f.monto_centavos) ? pesos(f.monto_centavos) : `<span class="cor-falta">⚠ importe no legible</span>`;
-  const fecha = f.fecha ? esc(f.fecha) : `<span class="cor-falta">⚠ fecha no legible</span>`;
+  const fecha = f.fecha ? esc(fechaCorta(f.fecha)) : `<span class="cor-falta">⚠ fecha no legible</span>`;
   const clase = seleccionada === f.ref ? " cor-elegida" : "";
   const perdida = f.perdida ? ` <span class="clase">⚠ perdida</span>` : "";
   return `<li class="cor-fila${clase}" id="fila-${esc(f.ref)}">
@@ -243,7 +244,7 @@ export function paginaCorregir(e) {
     cuerpo: selectorDeDocumento(e), acuse: e.acuse ?? null, huecos: e.huecos ?? [], css: CSS_CORREGIR,
   });
   const d = { ...e.documento, causas: e.causas, componentes: e.componentes, rev: e.revision?.rev ?? 0 };
-  const cuerpo = `<section class="caja"><h2>${esc(carpeta(d.carpeta))} · ${esc(d.periodo)}</h2>${estadoDelMes(d)}${avisoDeRevision(d, e.revision, e.otras)}<p class="meta">sha atado al plan · ${d.ocr ? "documento de imagen" : "capa de texto"} · el PNG no se guarda · lo que corrijas queda guardado aunque cierres la app</p>${e.revision && !e.revision.vigente ? "" : dejarEnEspera(d)}</section>
+  const cuerpo = `<section class="caja"><h2>${esc(carpeta(d.carpeta))} · ${esc(mesLargo(d.periodo))}</h2>${estadoDelMes(d)}${avisoDeRevision(d, e.revision, e.otras)}<p class="meta">sha atado al plan · ${d.ocr ? "documento de imagen" : "capa de texto"} · el PNG no se guarda · lo que corrijas queda guardado aunque cierres la app</p>${e.revision && !e.revision.vigente ? "" : dejarEnEspera(d)}</section>
 ${automatico(d, e.auto)}
 <div class="grid"><div>${detalle(d, e.correcciones, e.ref)}</div><div>${botonesDeCausa(d, e.correcciones, e.ref)}${camposDeCausa(d, e.correcciones, e.ref, e.modo)}${simulacionManual(d, e.correcciones, e.simulacion)}</div></div>`;
   return pagina({
