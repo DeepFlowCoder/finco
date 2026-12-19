@@ -94,8 +94,12 @@ test("with --nombre-formulario the phone's tailnet Host and Origin save a draft,
     assert.equal((await pedir(h.puerto, { cabeceras: { host: telefono.host } })).codigo, 200);
     const otroNombre = await pedir(h.puerto, { cabeceras: { host: `otra-maquina:${h.puerto}` } });
     assert.equal(otroNombre.codigo, 403);
-    const origenAjeno = await pedir(h.puerto, { metodo: "POST", ruta: "/borrador", cabeceras: { ...forma, host: telefono.host, origin: "http://otra-maquina" }, cuerpo });
-    assert.equal(origenAjeno.codigo, 403);
+    assert.match(otroNombre.texto, /host-no-local/);
+    for (const origin of ["http://otra-maquina", "null"]) {
+      const r = await pedir(h.puerto, { metodo: "POST", ruta: "/borrador", cabeceras: { ...forma, host: telefono.host, origin }, cuerpo });
+      assert.equal(r.codigo, 403, `Origin ${origin}`);
+      assert.match(r.texto, /origen-foraneo/);
+    }
     assert.ok(!existsSync(join(tmp, "b.json")));
 
     const guardado = await pedir(h.puerto, { metodo: "POST", ruta: "/borrador", cabeceras: { ...forma, ...telefono }, cuerpo });
