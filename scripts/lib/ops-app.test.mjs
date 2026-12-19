@@ -163,7 +163,7 @@ test("§APP-RX-1 · el portero corre ANTES del reloj y del despacho, y un `!ok` 
   const reloj = rama.indexOf("reiniciarReloj()");
   const despacho = rama.indexOf("despacharAppLocal(");
   assert.ok(guard > 0 && corte > guard && reloj > corte && despacho > reloj, "portero → corte → reloj → despacho");
-  assert.match(rama, /despacharAppLocal\(req, res, ruta, consulta, veredicto\.sesion\);\n    return undefined;/, "la app local sale sin tocar nada más");
+  assert.match(rama, /despacharAppLocal\(req, res, ruta, consulta, veredicto\.sesion\);\n  \}/, "la app local sale sin tocar nada más");
 });
 
 test("§APP-RX-2 · la ENTRADA y la SESIÓN jamás pasan por la terminal", () => {

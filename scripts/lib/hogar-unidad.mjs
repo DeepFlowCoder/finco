@@ -76,7 +76,7 @@ export function leerPuntero(raiz) {
 
 export const dirDeGeneracion = (raiz, id) => join(raiz, DIR_GENERACIONES, id);
 
-export const MENSAJE_CERRADO = "El hogar está cerrado: no escribo nada hasta que se abra.";
+const MENSAJE_CERRADO = "El hogar está cerrado: no escribo nada hasta que se abra.";
 
 /**
  * True when the pointer names a household whose folder is missing or is an empty mount point: the volume that holds
@@ -96,9 +96,6 @@ export function hogarCerrado(raiz = process.cwd()) {
     return t.isDirectory() && !t.isSymbolicLink() && readdirSync(dirDeGeneracion(raiz, id)).length === 0;
   } catch { return false; }
 }
-
-/** The household was refused because it is closed (`hogar-cerrado`), not because it is damaged. */
-export const esFalloCerrado = (e) => e?.codigo === "hogar-cerrado";
 
 /**
  * Refuses, creating nothing, a path inside the generation a closed household's pointer names. Called by the helpers

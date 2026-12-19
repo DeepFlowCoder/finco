@@ -318,7 +318,6 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/perfil-laboral.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["DIAS_POR_PERIODICIDAD"] },
   { archivo: "scripts/lib/perfil-laboral.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["mesesDeDisposicion","notasDePrestaciones"] },
   { archivo: "scripts/lib/perfiles.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["SEMANTICA_CAMPO","RANGO_PLAUSIBLE","estadoDeCelda"] },
-  { archivo: "scripts/lib/permisos-hogar.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["escribirArchivoPrivado"] },
   { archivo: "scripts/lib/personas-hogar.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["ROLES_HOGAR"] },
   { archivo: "scripts/lib/personas-hogar.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["personaDeLogin"] },
   { archivo: "scripts/lib/piso-caja.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["MOTIVOS_DE_CAJA"] },

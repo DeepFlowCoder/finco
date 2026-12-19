@@ -10,17 +10,19 @@ import { readFileSync, renameSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { escribirArchivoPrivado } from "./permisos-hogar.mjs";
 import { hogarCerrado } from "./hogar-unidad.mjs";
+export { rutaHogar } from "./hogar-unidad.mjs";
 import { hoyLocal } from "./fecha-local.mjs";
+import { PUERTO_HOGAR } from "./hogar-disco.mjs";
 
 /** The jobs that run without the captain and may be due while the household is closed. */
-export const TRABAJOS = Object.freeze(["avisos", "cfo", "cfo-junta"]);
-export const ARCHIVO_PENDIENTES = "trabajos-pendientes.json";
+const TRABAJOS = Object.freeze(["avisos", "cfo", "cfo-junta"]);
+const ARCHIVO_PENDIENTES = "trabajos-pendientes.json";
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const rutaPendientes = (raiz) => join(resolve(raiz), "data", ARCHIVO_PENDIENTES);
 
 /** Every marker, oldest first. A file that cannot be read or does not have the shape is no marker at all. */
-export function leerPendientes(raiz) {
+function leerPendientes(raiz) {
   let lista;
   try { lista = JSON.parse(readFileSync(rutaPendientes(raiz), "utf8")); } catch { return []; }
   if (!Array.isArray(lista)) return [];
@@ -38,20 +40,11 @@ function guardar(raiz, lista) {
 }
 
 /** Leaves the marker for `trabajo` due on `debido`; the same pair twice is one marker. Only those two fields are kept. */
-export function anotarPendiente(raiz, trabajo, debido) {
+function anotarPendiente(raiz, trabajo, debido) {
   if (!TRABAJOS.includes(trabajo) || !FECHA.test(debido)) throw new Error("pendiente-invalido");
   const lista = leerPendientes(raiz);
   if (lista.some((p) => p.trabajo === trabajo && p.debido === debido)) return false;
   guardar(raiz, [...lista, { trabajo, debido }]);
-  return true;
-}
-
-/** Takes a marker away once its job has run. Returns whether there was one. */
-export function retirarPendiente(raiz, trabajo, debido) {
-  const lista = leerPendientes(raiz);
-  const resto = lista.filter((p) => !(p.trabajo === trabajo && p.debido === debido));
-  if (resto.length === lista.length) return false;
-  guardar(raiz, resto);
   return true;
 }
 
@@ -70,7 +63,7 @@ export function salirSiCerrado(trabajo, { raiz, hoy = hoyLocal(), salir = (c) =>
 }
 
 /** The page a door serves while the household is closed: no household data, no script, no link, no style. */
-export function paginaCerrado(pantalla = "finco") {
+function paginaCerrado(pantalla = "finco") {
   const t = String(pantalla).replace(/[^\p{L}\p{N} ]/gu, "");
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`
     + `<title>${t}: hogar cerrado</title></head><body>`
@@ -79,7 +72,7 @@ export function paginaCerrado(pantalla = "finco") {
     + `y los avisos y las juntas que toquen en ese rato se hacen cuando lo abras.</p></body></html>`;
 }
 
-export const CABECERAS_CERRADO = Object.freeze({
+const CABECERAS_CERRADO = Object.freeze({
   "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "retry-after": "10", "referrer-policy": "no-referrer",
   "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'",
 });
@@ -90,7 +83,7 @@ export const CABECERAS_CERRADO = Object.freeze({
  * relaunched it before (launchd, every 10 s) now relaunches it into the real door. SIGTERM/SIGINT end it with 0.
  * Resolves with the exit code; `abierto` and `cadaMs` are injectable for tests.
  */
-export function servirCerrado({ crearServidor, puerto, raiz, pantalla = "finco", cadaMs = 5000, abierto = () => !hogarCerrado(raiz), log = console.log }) {
+function servirCerrado({ crearServidor, puerto, raiz, pantalla = "finco", cadaMs = 5000, abierto = () => !hogarCerrado(raiz), log = console.log }) {
   return new Promise((terminar) => {
     const servidor = crearServidor((req, res) => {
       res.writeHead(503, CABECERAS_CERRADO);
@@ -104,4 +97,27 @@ export function servirCerrado({ crearServidor, puerto, raiz, pantalla = "finco",
     for (const s of ["SIGTERM", "SIGINT"]) process.once(s, () => fin(0));
     servidor.listen(puerto, "127.0.0.1", () => log("hogar: cerrado; sólo contesto la página de «cerrado»"));
   });
+}
+
+/**
+ * Entry guard for the three listening surfaces (`--hogar`, `--tablero`, `--app`): when the household is closed it
+ * serves the «cerrado» page and then exits with the code of `servirCerrado`; otherwise it returns and startup goes on.
+ */
+export async function servirSiCerrado(args, { crearServidor, raizPorDefecto, puertoTablero, puertoApp, salir = (c) => process.exit(c), ...inyectable }) {
+  if (args.hogar !== true && args.tablero !== true && args.app !== true) return;
+  const raiz = resolve(args.raiz ?? raizPorDefecto);
+  if (!hogarCerrado(raiz)) return;
+  const modo = args.hogar === true ? { puerto: PUERTO_HOGAR, pantalla: "finco" }
+    : args.tablero === true ? { puerto: Number(args.puerto ?? puertoTablero), pantalla: "finco" }
+      : { puerto: Number(args.puerto ?? puertoApp), pantalla: "Tu registro" };
+  salir(await servirCerrado({ crearServidor, raiz, ...modo, ...inyectable }));
+}
+
+/** The household closed while the app was open (idle close): answers 503 «cerrado» and returns true. */
+export function responderSiCerrado(raiz, res, ruta, cabeceras, log = console.log) {
+  if (!hogarCerrado(raiz)) return false;
+  log(`  · ${ruta} → 503 (cerrado)`);
+  res.writeHead(503, { ...cabeceras, ...CABECERAS_CERRADO });
+  res.end(paginaCerrado(ruta === "/registro" ? "Tu registro" : "finco"));
+  return true;
 }

@@ -10,12 +10,14 @@ import { createServer as servidorTcp } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ARCHIVO_PUNTERO, DIR_GENERACIONES, esFalloCerrado, exigirFueraDeHogarCerrado, hogarCerrado, raizHogar, rutaHogar } from "./hogar-unidad.mjs";
-import { anotarPendiente, leerPendientes, retirarPendiente, salirSiCerrado, servirCerrado } from "./hogar-cerrado.mjs";
+import { ARCHIVO_PUNTERO, DIR_GENERACIONES, exigirFueraDeHogarCerrado, hogarCerrado, raizHogar, rutaHogar } from "./hogar-unidad.mjs";
+import { salirSiCerrado, servirSiCerrado } from "./hogar-cerrado.mjs";
 import { crearCarpetaPrivada, escribirArchivoPrivado } from "./permisos-hogar.mjs";
 import { guardarPersonas } from "./hogar-disco.mjs";
 import { entornoConLaunchctlDeUtileria } from "../../tests/herramientas/launchctl-de-utileria.mjs";
 
+/** The markers a closed job left in the installation's data folder, read straight from their file. */
+const pendientes = (raiz) => { try { return JSON.parse(readFileSync(join(raiz, "data", "trabajos-pendientes.json"), "utf8")); } catch { return []; } };
 const CODIGO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ID = "11111111-2222-4333-8444-555555555555";
 
@@ -38,7 +40,7 @@ after(() => rmSync(base, { recursive: true, force: true }));
 test("an empty mount point is refused as hogar-cerrado and nothing is created; a missing folder stays hogar-incompleto", () => {
   const { raiz, dir } = instalacion(base, "montaje");
   const antes = arbol(raiz);
-  assert.throws(() => raizHogar(raiz), (e) => e.codigo === "hogar-cerrado" && esFalloCerrado(e));
+  assert.throws(() => raizHogar(raiz), (e) => e.codigo === "hogar-cerrado");
   assert.throws(() => rutaHogar("data/base_datos/ledger.sqlite", raiz), (e) => e.codigo === "hogar-cerrado");
   assert.deepEqual(arbol(raiz), antes, "reading must create nothing");
   assert.deepEqual(readdirSync(dir), []);
@@ -77,7 +79,7 @@ test("the helpers that create household folders and files refuse under a closed 
   assert.ok(existsSync(otra));
 });
 
-test("a closed job says cerrado, leaves one marker with only its name and due date, and the marker is read back", () => {
+test("a closed job says cerrado, leaves one marker with only its name and due date, and the same pair twice is one marker", () => {
   const { raiz, dir } = instalacion(base, "montaje");
   const dicho = [];
   let codigo;
@@ -86,17 +88,13 @@ test("a closed job says cerrado, leaves one marker with only its name and due da
   salirSiCerrado("avisos", { raiz, hoy: "2026-12-15", salir: () => {}, log: () => {} });
   assert.equal(codigo, 0, "a closed household is an expected outcome: success, so nothing retries");
   assert.match(dicho[0], /^cfo: cerrado/);
-  assert.deepEqual(leerPendientes(raiz), [{ trabajo: "cfo", debido: "2026-12-14" }, { trabajo: "avisos", debido: "2026-12-15" }]);
+  assert.deepEqual(pendientes(raiz), [{ trabajo: "cfo", debido: "2026-12-14" }, { trabajo: "avisos", debido: "2026-12-15" }]);
   assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(raiz, "data", "trabajos-pendientes.json"), "utf8"))[0]).sort(), ["debido", "trabajo"]);
   assert.deepEqual(readdirSync(dir), [], "the marker is not written under the mount point");
-  assert.equal(retirarPendiente(raiz, "cfo", "2026-12-14"), true);
-  assert.deepEqual(leerPendientes(raiz), [{ trabajo: "avisos", debido: "2026-12-15" }]);
 
   const abierto = instalacion(base, "abierto");
   assert.equal(salirSiCerrado("cfo", { raiz: abierto.raiz, hoy: "2026-12-14", salir: () => assert.fail("must not exit"), log: () => assert.fail("must not speak") }), false);
-  assert.deepEqual(leerPendientes(abierto.raiz), []);
-  assert.throws(() => anotarPendiente(raiz, "cfo", "mañana"), /pendiente-invalido/);
-  assert.throws(() => anotarPendiente(raiz, "ledger-de-alguien", "2026-12-14"), /pendiente-invalido/);
+  assert.deepEqual(pendientes(abierto.raiz), []);
 });
 
 // The jobs and self-audit find their household from the code tree they run in, so they run from a copy of the code.
@@ -116,7 +114,7 @@ test("the notices, CFO and junta jobs exit 0 with «cerrado», no retry, one mar
     assert.equal(r.status, 0, `${nombre}: ${r.stderr}`);
     assert.match(r.stdout, new RegExp(`^${nombre}: cerrado`), nombre);
   }
-  assert.deepEqual(leerPendientes(copia), [{ trabajo: "avisos", debido: "2026-12-14" }, { trabajo: "cfo", debido: "2026-12-14" }, { trabajo: "cfo-junta", debido: "2026-12-14" }]);
+  assert.deepEqual(pendientes(copia), [{ trabajo: "avisos", debido: "2026-12-14" }, { trabajo: "cfo", debido: "2026-12-14" }, { trabajo: "cfo-junta", debido: "2026-12-14" }]);
   assert.deepEqual(readdirSync(dir), []);
   assert.deepEqual(readdirSync(join(copia, "data")), ["trabajos-pendientes.json"], "no key, ledger or log is created beside the marker");
 
@@ -183,11 +181,13 @@ test("the phone door (--hogar) starts while closed instead of refusing, on its f
 test("a closed door ends with 1 once the household opens, so its supervisor relaunches the real door; a signal ends it with 0", async () => {
   let abierta = false;
   const puerto = await puertoLibre();
-  const fin = servirCerrado({ crearServidor: createServer, puerto, raiz: "no-se-lee", cadaMs: 20, abierto: () => abierta, log: () => {} });
+  let codigo;
+  const fin = servirSiCerrado({ app: true, puerto: String(puerto), raiz: instalacion(base, "montaje").raiz }, { crearServidor: createServer, cadaMs: 20, abierto: () => abierta, log: () => {}, salir: (c) => { codigo = c; } });
   await new Promise((ok) => setTimeout(ok, 100));
   assert.equal((await pedir(puerto)).codigo, 503);
   abierta = true;
-  assert.equal(await fin, 1);
+  await fin;
+  assert.equal(codigo, 1);
 });
 
 test("the running app answers «Tu registro» as closed when the household closes mid-session", async (t) => {
