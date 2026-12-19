@@ -58,7 +58,7 @@ function hechoPorElCfo(cfo) {
 const NEGATIVAS_DE_LA_CONSULTA = Object.freeze({
   'pregunta-vacia': 'Escribe una pregunta.',
   'pregunta-larga': `La pregunta pasa de ${MAX_PREGUNTA} caracteres: acórtala.`,
-  'pregunta-con-datos': 'La pregunta trae un identificador que finco reconoce (un número de cuenta o de tarjeta, un correo, una ruta de tu carpeta o un nombre de tu red), así que no salió. Quítalo y vuelve a preguntar: el CFO ya ve tus totales por su cuenta.',
+  'pregunta-con-datos': 'La pregunta parece traer un dato sensible que finco reconoce (por ejemplo, un número de cuenta o de tarjeta, un correo o una ruta de tu carpeta), así que no salió. Quítalo y vuelve a preguntar: el CFO ya ve tus totales por su cuenta.',
   'tope-del-mes': `Ya se gastaron los ${TOPE_SOBRES_POR_MES} sobres de este mes: el CFO no consulta hasta el mes que viene.`,
   'bitacora-ilegible': 'No se pudo leer la bitácora de sobres, así que no se consultó nada.',
   'claude-no-encontrado': 'No encuentro el programa claude en esta Mac. Instálalo e inicia sesión con tu cuenta, y vuelve a preguntar.',
@@ -107,7 +107,7 @@ ${PASOS_DE_LA_JUNTA.map((x) => `<p><button class="otra" type="submit" name="junt
     ? `<li data-vuelta="${i + 1}" data-vuelta-junta><p class="meta">La junta que tu CFO hizo solo el ${fecha(v.junta)}.</p><details><summary>Ver la junta</summary><div class="cuerpo"><p style="white-space:pre-wrap">${esc(v.respuesta)}</p></div></details></li>`
     : `<li data-vuelta="${i + 1}"><p class="meta">Tú: ${esc(v.pregunta)}</p><p style="white-space:pre-wrap">${esc(v.respuesta)}</p></li>`;
   const hilo_html = vueltas.length ? `<ol data-consulta-cfo-hilo class="sem-lista">${vueltas.map(vuelta).join('')}</ol>` : '';
-  const nombres = consulta?.nombresReales ? 'El modelo sólo vio seudónimos (tarjeta A, préstamo 1); finco puso tus nombres en esta pantalla.' : 'Los nombres de tus deudas siguen como seudónimos (tarjeta A, préstamo 1).';
+  const nombres = consulta?.nombresReales ? 'En los totales del libro el modelo sólo vio seudónimos (tarjeta A, préstamo 1); finco puso tus nombres en esta pantalla. Lo que tú escribiste le llegó tal como lo escribiste.' : 'En los totales del libro, los nombres de tus deudas siguen como seudónimos (tarjeta A, préstamo 1). Lo que tú escribes le llega tal como lo escribes.';
   const memoria = `Esta conversación vive sólo en la memoria de finco: hasta ${MAX_VUELTAS} vueltas, se borra tras ${VIDA_SIN_USO_MS / 60000} minutos sin uso, al cerrar finco o con «Empezar de nuevo», y no se guarda en disco. Cada pregunta nueva vuelve a mandar las vueltas anteriores a Anthropic.`;
   if (sobreLaJunta) {
     resultado = `<article data-consulta-cfo-sobre-la-junta><p class="meta"><b>Conversación sobre la junta del ${fecha(consulta.sobreLaJunta)}.</b> Vuelta ${vueltas.length} de ${MAX_VUELTAS}. Abrirla no consultó al CFO ni gastó sobres.</p>${hilo_html}
@@ -122,7 +122,7 @@ ${PASOS_DE_LA_JUNTA.map((x) => `<p><button class="otra" type="submit" name="junt
   }
   const nuevo = hilo ? `<form method="post" action="${RUTAS.semanaPreguntar}" data-consulta-cfo-nuevo>${oculto('hilo', hilo)}${oculto('nuevo', '1')}<button class="otra" type="submit">Empezar de nuevo</button></form>` : '';
   return `<section class="caja" data-consulta-cfo><h2>Pregúntale a tu CFO</h2>
-<p class="meta">Lo que preguntes y los totales que el CFO consulte salen a Anthropic, con el mismo sobre sin nombres del asesor y gastando de tus ${TOPE_SOBRES_POR_MES} sobres al mes. Lo que escribes sale tal como lo escribes: finco sólo frena los identificadores que reconoce, como números de cuenta o de tarjeta, correos, rutas de tu carpeta o nombres de tu red. Un nombre, un monto o una fecha salen igual.</p>${condicionesHtml(esc)}${resultado}${form}${nuevo}</section>`;
+<p class="meta">Lo que preguntes y los totales que el CFO consulte salen a Anthropic, gastando de tus ${TOPE_SOBRES_POR_MES} sobres al mes. Los totales del libro salen en el sobre del asesor, bajo nombres inventados, y las condiciones de abajo hablan de ellos. Lo que tú escribes sale tal como lo escribes, con los nombres, montos y fechas que lleve. Antes de salir, finco frena la pregunta si reconoce un posible dato sensible, por ejemplo un número de cuenta o de tarjeta, un correo o una ruta de tu carpeta.</p>${condicionesHtml(esc)}${resultado}${form}${nuevo}</section>`;
 }
 export function paginaSemana(e) {
   const s = e.semana, f = s.foto, antes = s.anterior, c = s.comparacion, r = s.recomendacion;

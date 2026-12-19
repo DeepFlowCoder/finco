@@ -125,7 +125,7 @@ Escritura: `openLedger` + `exigirEscrituraSegura` + `migrate`; `guardia-esquema.
 Volver de código no baja el esquema: `sh ops/version.sh` sólo por acto del capitán; catálogo en `restauracion-disco.mjs` (sin sesiones de acceso/historial), diario y recuperación en `releases/README.md`. Conservar puntos y candados para recuperar código y esquema juntos. → recibos 0376 y 0380.
 ## La frontera del consejo ya está DECIDIDA: cruzan AGREGADOS (§frontera, §horizontes)
 `§frontera-R0` es PERMANENTE («vigila privacidad y seguridad»); lo que se ACOTÓ no se levantó
-(`§frontera-R6`). La única salida hacia un modelo es el SOBRE; ensanchar el sobre es su propia
+(`§frontera-R6`). La única salida del libro hacia un modelo es el SOBRE (más el texto que la persona teclea en una pregunta, que sale como lo escribió); ensanchar el sobre es su propia
 decisión con su propio GO. → `SPEC-finanzas§frontera`, `§horizontes`; recibo 0161 (archivo privado).
 ## Material superado
 `docs/superado/` guarda lo que dejó de mandar y NO se borra; nada entra sin decir qué lo reemplazó y sin

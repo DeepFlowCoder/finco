@@ -1,6 +1,6 @@
 # Seguridad
 
-finco corre en tu Mac, guarda todo en un archivo local y no manda tus datos a ningún servidor. Aun así,
+finco corre en tu Mac, guarda todo en un archivo local y no manda tus datos a ningún servidor de finco. Hacia Anthropic sólo sale, si preguntas al CFO, el sobre del asesor y lo que tú escribes en la pregunta. Aun así,
 un defecto puede exponer datos financieros: una ruta de la app local que responda a quien no debe, un
 archivo con datos reales que llegue a este repositorio público, una dependencia del instalador.
 
