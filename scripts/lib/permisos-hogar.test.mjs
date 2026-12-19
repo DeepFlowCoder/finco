@@ -123,22 +123,24 @@ function libroInventado(raiz) {
 test("export stages the ledger copy in a 0700 folder and removes it on success and on a failure after staging", async () => {
   const antesTmp = process.env.TMPDIR;
   const tmp = casa();
+  const dentro = () => mkdtempSync(join(tmp, "casa-")); // under the runner the only ledger root is TMPDIR
+  const restos = () => readdirSync(tmp).filter((x) => !x.startsWith("casa-"));
   process.env.TMPDIR = tmp;
   try {
     await conUmask(0o000, async () => {
-      const raiz = casa(); libroInventado(raiz);
+      const raiz = dentro(); libroInventado(raiz);
       const visto = [];
       const mira = () => { for (const d of readdirSync(tmp).filter((x) => x.startsWith("finco-exportar-"))) { visto.push(octal(modo(join(tmp, d)))); for (const s of readdirSync(join(tmp, d), { recursive: true })) visto.push(`${s}:${octal(modo(join(tmp, d, s)))}`); } };
-      const salida = casa();
+      const salida = dentro();
       await exportarDatos({ raiz, destino: join(salida, "a.zip"), ahora: AHORA, ganchos: { publicando: () => { if (!visto.length) mira(); } } });
       assert.ok(visto.length > 2, "the hook saw the staging folder");
       for (const v of visto) assert.match(v, /^(700|[^:]+:(700|600))$/, v);
-      assert.deepEqual(readdirSync(tmp), [], "nothing left after success");
+      assert.deepEqual(restos(), [], "nothing left after success");
       visto.length = 0;
       await assert.rejects(exportarDatos({ raiz, destino: join(salida, "b.zip"), ahora: AHORA, ganchos: { publicando: () => { mira(); throw new Error("falla despues de preparar"); } } }), /falla despues de preparar/);
       assert.ok(visto.length > 2);
       for (const v of visto) assert.match(v, /^(700|[^:]+:(700|600))$/, v);
-      assert.deepEqual(readdirSync(tmp), [], "nothing left after a failure");
+      assert.deepEqual(restos(), [], "nothing left after a failure");
     });
   } finally { if (antesTmp === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = antesTmp; }
 });
@@ -146,20 +148,22 @@ test("export stages the ledger copy in a 0700 folder and removes it on success a
 test("import stages in a 0700 folder and removes it when the import fails before the household changes", async () => {
   const antesTmp = process.env.TMPDIR;
   const tmp = casa();
+  const dentro = () => mkdtempSync(join(tmp, "casa-")); // under the runner the only ledger root is TMPDIR
+  const restos = () => readdirSync(tmp).filter((x) => !x.startsWith("casa-"));
   process.env.TMPDIR = tmp;
   try {
     await conUmask(0o000, async () => {
-      const origen = casa(); libroInventado(origen);
-      const zip = join(casa(), "o.zip");
+      const origen = dentro(); libroInventado(origen);
+      const zip = join(dentro(), "o.zip");
       await exportarDatos({ raiz: origen, destino: zip, ahora: AHORA });
-      const destino = casa(); libroInventado(destino);
+      const destino = dentro(); libroInventado(destino);
       const visto = [];
       const mira = () => { for (const d of readdirSync(destino).filter((x) => x.startsWith(".finco-importar-"))) visto.push(octal(modo(join(destino, d)))); };
       await assert.rejects(importarDatos({ origen: zip, raiz: destino, ahora: AHORA, comprobarApp: () => {}, sello: inspeccionarOrigen({ origen: zip, raiz: destino }).sello,
         ganchos: { alCambiar: (paso) => { mira(); if (paso === "antes-del-puntero") throw Object.assign(new Error("falla"), { codigo: "datos-prueba" }); } } }), /falla/);
       assert.ok(visto.length > 0 && visto.every((v) => v === "700"), `staging modes ${visto}`);
       assert.deepEqual(readdirSync(destino).filter((x) => x.startsWith(".finco-importar-")), [], "staging gone");
-      assert.deepEqual(readdirSync(tmp), [], "no scratch left in the temp folder");
+      assert.deepEqual(restos(), [], "no scratch left in the temp folder");
     });
   } finally { if (antesTmp === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = antesTmp; }
 });

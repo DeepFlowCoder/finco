@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { deflateSync } from "node:zlib";
-import { inflarAcotado, TOPE_INFLADO_BYTES, MOTIVOS_DE_INFLADO } from "./pdf-inflado.mjs";
+import { inflarAcotado, MOTIVOS_DE_INFLADO } from "./pdf-inflado.mjs";
 import { streamDesfiltrado } from "./pdf-contenido.mjs";
 import { geometriaDeContenido } from "./pdf-rayas.mjs";
 import { quitarTrazos } from "./pdf-trazos.mjs";
@@ -12,6 +12,7 @@ import { SIN_FORMA_DE_SIGNO } from "./glifo-de-signo.mjs";
 
 const B = (s) => Buffer.from(s, "latin1");
 // Zeros one byte past the ceiling, deflated: about 64 KB on the wire.
+const TOPE_INFLADO_BYTES = 64 * 1024 * 1024; // the readers' documented limit, typed on purpose
 const BOMBA = deflateSync(Buffer.alloc(TOPE_INFLADO_BYTES + 1), { level: 9 });
 const JUSTA = deflateSync(Buffer.alloc(TOPE_INFLADO_BYTES), { level: 9 });
 

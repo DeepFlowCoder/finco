@@ -8,7 +8,7 @@
 
 import { inflateSync } from "node:zlib";
 
-export const TOPE_INFLADO_BYTES = 64 * 1024 * 1024;
+const TOPE_INFLADO_BYTES = 64 * 1024 * 1024;
 
 /** The closed vocabulary of why a stream was not inflated. */
 export const MOTIVOS_DE_INFLADO = Object.freeze({
