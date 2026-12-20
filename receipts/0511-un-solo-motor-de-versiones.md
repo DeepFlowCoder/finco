@@ -1,9 +1,10 @@
 ---
 receipt: 0511
 clauses: [SPEC-app-local§registro]
-code_sha: b9185cd
+code_sha: 01ab344
 verifier: code
 novedad: Finco keeps one update engine, the package engine that installs and goes back from the app. A copy run from source now changes version by hand with git, and the phone accepts it only after an explicit recorded act.
+novedad_es: finco conserva un solo motor de versiones, el del paquete que instala y vuelve desde la app. Una copia corrida desde el código cambia de versión a mano con git, y el teléfono la acepta sólo después de un acto explícito que la registra.
 ---
 
 # 0511 — one update engine: the package engine
@@ -25,11 +26,15 @@ Two update engines ran side by side: the folder-of-use engine (install and go-ba
   - judge refusal: the previous record not put back → the judge-refusal test fails.
   - offer reader: the install-phase condition put back on Volver → the cut-install offer test fails.
   - destinations: a menu destination changed → the window contract test fails.
+  - Recorded act: the household's data folder put back to the code folder's `data` → the household-folder test fails (`node --test scripts/lib/version-registrar-tag.test.mjs => fails with the guard removed`); the checkout root taken from the script's own folder → the copy test fails; the judge's refusal not restored → the judge-refusal test fails.
+  - Reconciliation: a data folder created without the private helper → the private-folder test fails.
+  - Offer reader: the stored flag trusted over the record → the stored-flag test fails; an «a medias» offer kept after a finished install → its test fails.
+  - Cleanup after the final record: the cleanup error sent to the undo → the cleanup test fails.
   - Phone and app routes: a change route accepted by the local app or skipped by the phone gate → the two route tests fail (`node --test scripts/lib/version-rutas.test.mjs => both route tests fail`).
   - Icon: the retired icon command put back in the Aparatos message → the Aparatos test fails.
-- The recorded tag act refuses a lightweight tag, a tree with changes and a HEAD outside the tag, and writes nothing then (`node --test scripts/lib/version-registrar-tag.test.mjs => 4 pass`).
-- Fast gate (`node --test` over the `rapidas` tanda) at the code commit: 3923 tests, 3923 pass, 0 fail, exit 0.
-- Slow gate (`lentas`) at the code commit: 1577 tests, 1575 pass, 0 fail, 2 skipped, exit 0.
+- The recorded tag act refuses a lightweight tag, a tree with changes and a HEAD outside the tag, and writes nothing then (`node --test scripts/lib/version-registrar-tag.test.mjs => 9 pass`).
+- Fast gate (`node --test` over the `rapidas` tanda) at the code commit: 3977 tests, 3977 pass, 0 fail, exit 0.
+- Slow gate (`lentas`) at the code commit: 1607 tests, 1604 pass, 1 fail, 2 skipped, exit 1. The one failure is the page test in `scripts/lib/lenguaje-claro.test.mjs` (`tablero-nivel-simulado.html` has two filled buttons); it fails the same way on untouched main, so it is not part of this change.
 - The retired test files that old receipts cite in a `green` are listed in `scripts/lib/pruebas-retiradas.mjs`, so the daily canary does not raise on them.
 
 ## note
