@@ -20,10 +20,38 @@ export const DIAS_DE_LO_QUE_FALTA = 14;
 const MS_DIA = 86400000;
 
 // FIC-99: the statements door is the captain's; `data-guarda` lets the household face drop the link for a role that cannot use it.
-const deAsunto = (a) => ({
+const PAGABLES = new Set(['tarjeta', 'prestamo']);
+
+/**
+ * What the payments judge says about a due date, read from the SAME events as «Próximos 7 días» (`tablero.proximos`):
+ * what avoids interest first (`pngi`, else the plain amount, as that panel reads it) and the minimum second. A date the
+ * panel's window does not reach, or a cell it could not fill, arrives as `null`: the row draws the gap, never a zero.
+ */
+const montoDeAgenda = (ref, fecha, eventos) => {
+  const e = (eventos ?? []).find((x) => x.clase === 'limite' && x.etiqueta === ref.etiqueta && x.fecha === fecha);
+  return { principal: e ? (e.pngi ?? e.monto ?? null) : null, minimo: e?.minimo ?? null };
+};
+
+/** An agenda matter in plain words, with its amount; a due card or loan opens «Ya lo pagué» at that payment. */
+const deAgendaSencillo = (a, eventos) => {
+  const { ref } = a;
+  const limite = ref.clase === 'limite';
+  const pagable = limite && PAGABLES.has(ref.entidad);
+  const card = ref.entidad === 'tarjeta';
+  return {
+    titulo: limite ? `Paga ${ref.etiqueta}` : `Corta ${ref.etiqueta}`,
+    detalle: !limite ? 'lo que compres después entra al siguiente estado'
+      : card ? 'fecha límite · para no pagar intereses' : 'fecha límite · tu mensualidad',
+    ...(limite ? { monto: montoDeAgenda(ref, a.fecha, eventos) } : {}),
+    ...(pagable ? { acciones: [{ tipo: 'pago', texto: 'Ya lo pagué', entidad: ref.entidad, etiqueta: ref.etiqueta }] } : {}),
+  };
+};
+
+const deAsunto = (eventos) => (a) => ({
   id: a.id, fuente: 'asunto', etiqueta: NOMBRES_DE_ESTADO[a.estado], titulo: a.titulo, fecha: a.fecha,
   detalle: `Lo dice: ${JUECES[a.juez]}${a.nota ? ` · ${a.nota}` : ''}`,
   acciones: [{ tipo: 'ir', texto: a.boton, href: a.destino, ...(a.destino === RUTAS.estados ? { guarda: RUTAS.estadosRecibirGuardar } : {}) }],
+  ...(a.ref ? deAgendaSencillo(a, eventos) : {}),
 });
 
 const deImportar = ({ vacio, importacion, hoy }) => {
@@ -64,11 +92,12 @@ const deVersion = (v) => (v ? [{
 /**
  * The cards in their order: first what one tap clears (bring your data, the doubtful category, the new
  * version), which must not sit behind a long list; then the matters as `componerAsuntos` composes them.
+ * `proximos` is the board's «Próximos 7 días» reading: the amounts of a payment matter are read from it, never computed.
  * The window sources (`enMac`) do not exist for a phone. A source that could not be read arrives `null`
  * and adds no cards.
  */
-export function componerTarjetas({ asuntos = null, categoria = null, version = null, vacio = false, importacion = null, enMac = false, hoy }) {
+export function componerTarjetas({ asuntos = null, categoria = null, version = null, vacio = false, importacion = null, enMac = false, proximos = null, hoy }) {
   const ventana = enMac ? deImportar({ vacio, importacion, hoy }) : [];
-  const todas = [...ventana, ...deCategoria(categoria), ...(enMac ? deVersion(version) : []), ...abiertos(asuntos ?? []).map(deAsunto)];
+  const todas = [...ventana, ...deCategoria(categoria), ...(enMac ? deVersion(version) : []), ...abiertos(asuntos ?? []).map(deAsunto(proximos?.eventos))];
   return todas.slice(0, TOPE_DE_TARJETAS);
 }

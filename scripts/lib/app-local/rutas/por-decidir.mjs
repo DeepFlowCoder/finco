@@ -56,7 +56,7 @@ export function reunirTarjetas(ctx, insumos, hoy, lectura) {
   const instalada = enMac && ctx.raiz ? actoNovedades.instalada({ raiz: ctx.raiz, adelanto: ctx.adelanto }) : null;
   const version = instalada ? versionOfrecida(instalada, actoNovedades.oferta({ raiz: ctx.raiz })) : null;
   return componerTarjetas({
-    asuntos, categoria, version, hoy, enMac,
+    asuntos, categoria, version, hoy, enMac, proximos: lectura?.tablero?.proximos ?? null,
     vacio: enMac && registroVacio(ctx, hoy, lectura?.modelo), importacion: enMac ? leerImportacion(ctx.raiz) : null,
   });
 }

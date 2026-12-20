@@ -27,7 +27,7 @@ const SIN_REGLA = REGLAS_SEMANALES.length;
 const DIAS_DE_HECHO = 30;
 const MAX_HECHOS = 5;
 
-const asunto = (a) => Object.freeze({ nota: null, fecha: null, revision: null, ...a });
+const asunto = (a) => Object.freeze({ nota: null, fecha: null, revision: null, ref: null, ...a });
 
 function deAgenda(agenda) {
   if (!agenda?.eventos) return [];
@@ -35,6 +35,7 @@ function deAgenda(agenda) {
     .filter((x) => x.dias >= 0 && (x.clase === 'limite' || x.entidad === 'seguro' || x.clase === 'corte') && (x.entidad !== 'tarjeta' || agenda.compuerta?.estado === 'confiable'))
     .map((x) => asunto({
       id: `agenda|${x.entidad}|${x.clase}|${x.etiqueta}|${x.fecha}`, juez: 'agenda', estado: 'te-espera', regla: 0, fecha: x.fecha,
+      ref: Object.freeze({ entidad: x.entidad, clase: x.clase, etiqueta: x.etiqueta }),
       titulo: `${x.clase === 'corte' ? 'Corta' : 'Vence'} ${nombreDeEntidad(x.entidad)} · ${x.etiqueta}`,
       destino: x.entidad === 'tarjeta' || x.entidad === 'prestamo' ? RUTAS.pagos : RUTAS.tablero, boton: 'Abrir pagos y deuda',
     }));

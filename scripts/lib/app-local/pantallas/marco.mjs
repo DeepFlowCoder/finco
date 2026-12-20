@@ -275,6 +275,9 @@ export function procedencia(f) {
   return `${categoria(f.categoria)} <span class="origen"${id ? ` title="${esc(id)}"` : ""}>${esc(nombreDeOrigen(f))}</span>`;
 }
 
+/** The page fragment of a debt on «Ya lo pagué»: the board's row links to it, so both sides build it here. */
+export const anclaDePago = (entidad, etiqueta) => `pago-${`${entidad}-${etiqueta}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`;
+
 /** La fecha corta («14 may»), con la fecha entera en `title=`. */
 export function fecha(f) {
   const entera = String(f ?? "").slice(0, 10);
