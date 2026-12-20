@@ -374,11 +374,11 @@ export function pagina({ titulo, encabezado, cuerpo, acuse = null, huecos = [], 
   // barra fija jamás tape el contenido.
   const tabbar = sinCabeza ? "" : `<nav class="tabbar" aria-label="Secciones">${destinos
     .map(([ruta, , corto]) => `<a href="${ruta}"${ruta === aqui ? ` aria-current="page"` : ""}>${ICONOS_DE_DESTINO[ruta]}<span>${esc(corto)}</span></a>`).join("")}</nav>`;
-  // Una página de rechazo no pertenece a ningún destino: lo declara, y la regla del arnés la exime por esa marca.
-  const cabeza = sinCabeza ? "" : `<div class="cabeza"${sinDestino ? " data-sin-destino" : ""}>
+  // Household identity is composed into the shared wrapper. The no-destination marker belongs to its navigation.
+  const cabeza = sinCabeza ? "" : `<div class="cabeza">
 <a class="marca" href="${RUTAS.portada}" title="${esc(aPortada)}">finco</a>
 ${MARCA_DE_VERSION}
-<nav aria-label="Secciones">
+<nav aria-label="Secciones"${sinDestino ? " data-sin-destino" : ""}>
 ${nav}
 </nav>
 ${botonApagar()}

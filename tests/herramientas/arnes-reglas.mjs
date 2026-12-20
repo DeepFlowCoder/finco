@@ -35,9 +35,9 @@ export function countFilledButtons(html) {
  * refusal page: it declares it with `data-sin-destino` on the bar, which is the only way out of the rule.
  */
 export function barWithoutDestination(html) {
-  const cabeza = /<div class="cabeza"([^>]*)>([\s\S]*?)<\/nav>/.exec(html);
-  if (!cabeza || cabeza[1].includes("data-sin-destino")) return false;
-  return !cabeza[2].includes('aria-current="page"');
+  const nav = /<div class="cabeza"[^>]*>[\s\S]*?<nav\b([^>]*)>([\s\S]*?)<\/nav>/.exec(html);
+  if (!nav || /\sdata-sin-destino(?:\s|$)/.test(nav[1])) return false;
+  return !nav[2].includes('aria-current="page"');
 }
 
 /**
