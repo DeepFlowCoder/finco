@@ -26,8 +26,9 @@ import { tiraDeCobertura } from "../../pagos-pantalla.mjs";
 const cifra = (c) => (Number.isInteger(c) ? pesos(c, { formato: "pago" }) : "— sin dato");
 const deQue = (x) => `${nombreDeEntidad(x.entidad)} ${x.etiqueta}`;
 
-/** When it is paid: a card, its due day; a loan or a fixed cost, the month. */
+/** When it is paid: its due day when the model knows it; otherwise a card has no day, and a loan or a fixed cost shows the month. */
 function cuando(x) {
+  if (x.vence) return `vence el ${fechaCorta(x.vence)}`;
   if (x.entidad === "tarjeta") return x.cuando ? `vence el ${fechaCorta(x.cuando)}` : "sin día de pago";
   return x.cuando ? nombreDelMes(x.cuando) : "este mes";
 }
@@ -152,7 +153,7 @@ export function paginaPagos(e) {
   const origen = v.disponible_origen === "declarado" || v.disponible_origen === "calculado" ? v.disponible_origen : "";
   const cifraResumen = (nombre, valor, base) => `<div><span>${esc(nombre)}</span><b>${esc(valor)}</b><small>${base ? esc(base) : "&nbsp;"}</small></div>`;
   const juicio = veredictoEnPalabras(v);
-  const resumen = `<div class="mq-resumen">${cifraResumen(nombreDeCifra("pagos-mes", { mayuscula: true }), cifra(v.disponible_centavos), origen || (Number.isInteger(v.disponible_centavos) ? "" : "nadie lo ha declarado"))}${cifraResumen("Ya pagaste", cifra(v.pagado_centavos), "lo que marcaste y sí descontó de lo que tenías (de un préstamo, sólo lo que pasa de su mensualidad); sin gastos fijos ni traspasos")}${cifraResumen("Te queda para pagar", cifra(v.queda_centavos), "lo que tienes para pagar deudas, menos lo que ya pagaste")}${cifraResumen("¿Cabe en tu mes?", juicio.valor, juicio.base)}</div>`;
+  const resumen = `<div class="mq-resumen">${cifraResumen(nombreDeCifra("pagos-mes", { mayuscula: true }), cifra(v.disponible_centavos), origen || (Number.isInteger(v.disponible_centavos) ? "" : "nadie lo ha declarado"))}${cifraResumen("Ya pagaste", cifra(v.pagado_centavos), "lo que marcaste y ya descontó de lo que tenías (una mensualidad ya descontada no se resta dos veces); sin gastos fijos ni traspasos")}${cifraResumen("Te queda para pagar", cifra(v.queda_centavos), "lo que tienes para pagar deudas, menos lo que ya pagaste")}${cifraResumen("¿Cabe en tu mes?", juicio.valor, juicio.base)}</div>`;
   const alertas = e.marcas.filter((x) => ["monto-distinto", "no-encontrado", "ambiguo"].includes(x.estado));
   const aviso = alertas.length
     ? `<div class="marca-hueco"><span class="clase">⚠ ${alertas.length === 1 ? "Un pago marcado no casa" : `${alertas.length} pagos marcados no casan`} con el documento</span> — retíralos y vuelve a marcar el monto real, o revisa la fecha.</div>` : "";

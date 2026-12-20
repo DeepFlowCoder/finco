@@ -23,17 +23,21 @@ const DETALLE_DE_PAGOS = Object.freeze({
   "tipo-no-aplica": "ese tipo de pago no es de esta deuda", "monto-invalido": "el monto debe ser mayor que cero", "fecha-futura": "el día no puede ser después de hoy",
   "fecha-invalida": "el día no es válido", "fecha-requerida": "falta el día", "traspaso-no-aplica": "un traspaso no se marca aquí",
   "motivo-invalido": "el motivo del retiro no es uno de la lista",
+  "libro-ausente": "no se encuentra tu libro", "sin-modelo-del-hogar": "todavía no hay deudas ni gastos registrados", "modelo-invalido": "el modelo de pagos no pasó su revisión",
 });
 /** A 409 here names its author in the screen's words, never «vuelve a simular». */
 const dibujar = (estado, codigo = 200) => dibujarComun(estado, codigo, [], codigo === 409 ? atribucionDelConflicto({ enPalabras: true }) : null);
 const huecoDePago = (motivo, detalle = null) => {
-  const dicho = detalle && DETALLE_DE_PAGOS[detalle] ? DETALLE_DE_PAGOS[detalle]
-    : motivo === "marca-duplicada" && /^#\d+$/.test(detalle ?? "") ? `es el pago ${detalle}` : null;
-  const h = hueco(motivo, dicho);
+  const codigos = [detalle].flat().filter(Boolean);
+  const dicho = codigos.map((c) => DETALLE_DE_PAGOS[c] ?? (motivo === "marca-duplicada" && /^#\d+$/.test(c) ? `es el pago ${c}` : null)).filter(Boolean).join("; ");
+  const h = hueco(motivo, dicho || null);
   return GLOSAS_DE_PAGOS[motivo] ? { ...h, glosa: GLOSAS_DE_PAGOS[motivo] } : h;
 };
-/** The reason a refusal names beyond its code: an emitted error code, or the number of the duplicate mark. */
-const detalleDe = (r) => (r.errores ?? []).find((c) => DETALLE_DE_PAGOS[c]) ?? (typeof r.detalle === "string" ? r.detalle : null);
+/** Every reason a refusal names beyond its code: each emitted error code (several can hold at once) or the number of the duplicate mark. */
+const detalleDe = (r) => {
+  const codigos = (r.errores ?? []).filter((c) => DETALLE_DE_PAGOS[c]);
+  return codigos.length ? codigos : typeof r.detalle === "string" ? r.detalle : null;
+};
 
 function estadoDePagos(est, { simulacion = null, acuse = null, huecos = [] } = {}) {
   const v = est.modelo.veredicto;

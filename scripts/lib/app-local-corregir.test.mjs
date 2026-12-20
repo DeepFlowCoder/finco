@@ -102,7 +102,7 @@ async function verMes(m) {
   return r.cuerpo;
 }
 
-test("§P2-1 · el mes se ve por el plan: cada renglón con su botón «Corregir línea M de la página N» y su <img src=\"/recorte?…\">, sin nada de afuera", async () => {
+test("§P2-1 · the month is read through the plan: each row has its «Corregir línea M de la página N» button and its <img src=\"/recorte?…\">, nothing from outside", async () => {
   const m = await mundo();
   try {
     const html = await verMes(m);

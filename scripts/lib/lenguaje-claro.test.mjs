@@ -65,7 +65,7 @@ test("la lista cerrada atrapa cada frase que la app decía antes, y sólo una po
   }
 });
 
-test("FINC-61 · «ya lo pagué» no dice ninguna forma de «simular», y las otras pantallas la conservan", () => {
+test("FINC-61 · «Ya lo pagué» says no form of «simular», and the other screens keep it", () => {
   for (const frase of ["Simular", "simular el retiro", "Algo cambió: vuelve a simular", "Simulación · Auto", "ya simulado", "el juez de la quincena", "los jueces del plan"]) {
     const pagos = `<title>finco · pagos hechos</title><main><p>${frase}</p></main>`;
     assert.ok(ids(pagos).length > 0, `no atrapa «${frase}»`);

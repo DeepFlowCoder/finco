@@ -45,7 +45,7 @@ test('el orden sigue REGLAS_SEMANALES y luego la fecha; lo sin regla va después
   assert.deepEqual(fechas, [...fechas].sort());
 });
 
-test('la pantalla dice de qué sección viene cada asunto y su botón nombra el lugar al que lleva', async () => {
+test('the screen says which section each matter comes from and its button names the place it leads to', async () => {
   const { rutas, bitacora } = await hogar();
   const r = await manejar({ metodo: 'GET', ruta: '/semana', cuerpo: {}, ctx: { rutas, hoy: HOY, bitacora, apagar() {} } });
   assert.equal(r.codigo, 200);
@@ -107,7 +107,7 @@ test('el aviso del lunes suma «Tu CFO tiene asuntos nuevos» sólo cuando hay u
   assert.equal(correr('2026-10-06'), 'avisos: 2 aviso(s) previstos; sin notificar');
 });
 
-test('un destino sin nombre cae en «Abrir» a secas, nunca en un blanco', () => {
+test('a destination without a name falls back to a bare «Abrir», never a blank', () => {
   assert.equal(botonA('/tablero'), 'Abrir el tablero');
   assert.equal(botonA('/ruta-que-no-existe'), 'Abrir');
 });

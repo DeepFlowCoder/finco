@@ -21,6 +21,7 @@ import { argumentosDelHijo } from "./acciones/pagos-hechos.mjs";
 import { correr } from "./verificar-receptor.mjs";
 import { hoyLocal } from "./fecha-local.mjs";
 import { caraDelHogar } from "./hogar-pantalla.mjs";
+import { efectosDePagos } from "./pago-hecho.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CLI = join(ROOT, "scripts", "onboarding-mantenimiento.mjs");
@@ -86,8 +87,9 @@ const formDe = (html, accion) => formularios(html).find((f) => f.accion === acci
 /** simulate → save with what the page itself offers, as a person would do. */
 async function marcarComoPersona(a, etiqueta, { boton, forma = 0, escribe = {}, ejecutar } = {}) {
   const inicio = a.pedir("GET", RUTAS.pagos);
-  const pedido = envio(renglon(inicio.cuerpo, etiqueta)[forma], { boton, escribe });
-  const sim = a.pedir("POST", RUTAS.pagosSimular, pedido);
+  const form = renglon(inicio.cuerpo, etiqueta)[forma];
+  const pedido = envio(form, { boton, escribe });
+  const sim = a.pedir("POST", form.accion, pedido);
   assert.equal(sim.codigo, 200, sinMarcado(sim.cuerpo));
   const antes = filas(a.ruta).length;
   const guardar = formDe(sim.cuerpo, RUTAS.pagosGuardar);
@@ -111,7 +113,7 @@ test("FINC-61 · «Ya lo pagué» shows one row per payment with its date in wor
     assert.doesNotMatch(r.cuerpo.replace(/<select name="motivo">[\s\S]*?<\/select>/g, ""), /<option/, "sin marcas no hay otra lista que elegir");
     assert.doesNotMatch(sinMarcado(r.cuerpo), /gasto_fijo|\(del modelo\)|simular|2026-1\d-\d\d/);
     assert.match(sinMarcado(r.cuerpo), /Te queda para pagar/);
-    assert.match(sinMarcado(r.cuerpo), /Ya pagaste[\s\S]*sí descontó de lo que tenías \(de un préstamo, sólo lo que pasa de su mensualidad\); sin gastos fijos ni traspasos/, "the base says what was left out of the figure");
+    assert.match(sinMarcado(r.cuerpo), /Ya pagaste[\s\S]*ya descontó de lo que tenías \(una mensualidad ya descontada no se resta dos veces\); sin gastos fijos ni traspasos/, "the base says what was left out of the figure");
     assert.match(sinMarcado(r.cuerpo), /el mínimo \$500 \(~ declarado\)/, "a declared minimum never reads as a documented one");
     assert.match(sinMarcado(r.cuerpo), /los datos de esta tarjeta aún no están verificados con su estado de cuenta/, "the card's closed gate is said beside its amounts");
   } finally { a.limpiar(); }
@@ -136,7 +138,13 @@ test("FINC-61 · each button carries the model’s payment through to saving: to
       const { pedido, sim, antes, g } = await marcarComoPersona(a, etiqueta, { boton });
       assert.equal(pedido.tipo, tipo);
       assert.equal(antes, 0, "ver qué cambiaría no escribe");
-      assert.match(sinMarcado(sim.cuerpo), /Qué cambiaría/);
+      const visto = sinMarcado(sim.cuerpo);
+      const cara = { Azul: "Tarjeta", Auto: "Préstamo", Renta: "Gasto fijo" }[etiqueta];
+      assert.match(visto, new RegExp(`Qué cambiaría · ${cara} ${etiqueta}`));
+      const monto = "\\$" + (centavos / 100).toLocaleString("en-US", { minimumFractionDigits: 2 });
+      const clase = { pngi: "el total, para no generar intereses", minimo: "el mínimo", previsto: "lo previsto" }[tipo];
+      assert.match(visto, new RegExp(`Pagado el\\s+[^·]+·\\s+${monto}\\s+·\\s+${clase}`), "before confirming, the person sees the amount and kind of this button");
+      assert.match(visto, /Antes\s+Después/);
       assert.equal(g.codigo, 200, sinMarcado(g.cuerpo));
       const [f] = filas(a.ruta);
       assert.deepEqual([f.etiqueta, f.tipo, f.centavos, f.fecha], [etiqueta, tipo, centavos, HOY]);
@@ -308,6 +316,8 @@ test("FINC-61 · a refused payment speaks in payment words: no model, a busy loc
     const sinModelo = a.pedir("POST", RUTAS.pagosSimular, { entidad: "tarjeta", etiqueta: "Azul", tipo: "pngi" });
     assert.match(sinMarcado(sinModelo.cuerpo), /no se puede marcar ni retirar nada/);
     assert.doesNotMatch(sinMarcado(sinModelo.cuerpo), /simular/i);
+    assert.match(sinMarcado(sinModelo.cuerpo), /todavía no hay deudas ni gastos registrados|el modelo de pagos no pasó su revisión/, "the read cause is spoken in payment words");
+    assert.doesNotMatch(sinMarcado(sinModelo.cuerpo), /sin-modelo-del-hogar|modelo-invalido|libro-ausente/);
   } finally { a.limpiar(); }
   const b = app();
   try {
@@ -339,4 +349,43 @@ test("P6 · el contrato de la página es FAIL-CLOSED: un estado sin glosa o con 
   assert.ok(validarEstado({ ...base, marcas: [{ id: 1, entidad: "tarjeta", estado: "pagado", glosa: "una glosa larga", monto_centavos: 1 }] }).some((e) => /estado-desconocido/.test(e)));
   assert.ok(validarEstado({ ...base, simulacion: { ok: true, token: "x", antes: {}, despues: {} } }).some((e) => /sin-token/.test(e)));
   assert.deepEqual(argumentosDelHijo({ accion: "marcar", rutas: { db: "x" }, marca: { entidad: "tarjeta", etiqueta: "A", fecha: "2026-10-01", tipo: "otro", centavos: 5 } }).filter((x) => /^\d+(\.\d+)?$/.test(x)), [], "ningún número en el argv del hijo");
+});
+
+test("FINC-61 · a loan payment counts whole with a declared month or a due day still in the plan, and only its excess over the monthly payment otherwise", () => {
+  const marca = { id: 1, entidad: "prestamo", etiqueta: "Auto", centavos: 300000, mes: "2026-10", fecha: "2026-10-05", estado: "declarado", traspaso: null, vencimiento: null };
+  const corre = (ev, origen) => efectosDePagos({
+    evaluaciones: [ev], referenciaDeDeuda: () => ({ tipo: "declarada", fecha: "2026-09-01" }),
+    origenPorMes: { "2026-10": origen }, mensualidadPorPrestamo: { Auto: 235367 }, hoy: "2026-10-20",
+  }).pagadoPorMes["2026-10"];
+  assert.equal(corre(marca, "declarado"), 300000, "with a declared month the whole payment is already out of what you had");
+  assert.equal(corre(marca, "calculado"), 64633, "with a calculated month the monthly payment was already taken out: only the excess counts");
+  assert.equal(corre({ ...marca, vencimiento: "2026-10-25" }, "calculado"), 300000, "a due day still in the plan counts whole");
+});
+
+test("FINC-61 · a loan and a fixed cost show the due day the model knows, and the month only when it knows none", () => {
+  const sin = app();
+  const con = app();
+  try {
+    const tarjetas = (a) => sinMarcado(a.pedir("GET", RUTAS.pagos, {}, { hoy: HOY_SINT }).cuerpo);
+    assert.match(tarjetas(sin), /Auto\s+Préstamo · octubre/);
+    assert.match(tarjetas(sin), /Renta\s+Gasto fijo · octubre/);
+    const db = openLedger(con.ruta);
+    db.exec("UPDATE prestamo SET dia_pago = 25, pago_mensual_centavos = 235367; UPDATE gasto_fijo SET dia_pago = 28");
+    db.close();
+    assert.match(tarjetas(con), /Auto\s+Préstamo · vence el 25 oct/);
+    assert.match(tarjetas(con), /Renta\s+Gasto fijo · vence el 28 oct/);
+  } finally { sin.limpiar(); con.limpiar(); }
+});
+
+test("FINC-61 · a zero amount shows its figure and why nothing can be marked, an absent one shows «sin dato» and the model's gloss", async () => {
+  const { paginaPagos } = await import("./app-local/pantallas/pagos.mjs");
+  const celda = (c) => ({ estado: "calculado", vigente: true, registrable: false, ...c });
+  const fila = (etiqueta, pngi) => ({ entidad: "tarjeta", etiqueta, vence: null, tipos: ["pngi", "minimo"], mes: "2026-10", montos: { pngi, minimo: null }, ficha_abierta: true });
+  const html = sinMarcado(paginaPagos({
+    hoy: HOY_SINT, marcas: [], simulacion: null, cobertura: null,
+    veredicto: { disponible_centavos: null, disponible_origen: "", pagado_centavos: 0, mes: "2026-10" },
+    por_pagar: [fila("Cero", celda({ centavos: 0 })), fila("Ausente", celda({ centavos: null, glosa: "falta el estado de cuenta" }))],
+  }));
+  assert.match(html, /Cero[\s\S]*?\$0[\s\S]*?no hay un pago que marcar con este monto/);
+  assert.match(html, /Ausente[\s\S]*?— sin dato[\s\S]*?falta el estado de cuenta/);
 });

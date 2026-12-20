@@ -250,7 +250,7 @@ function dibujarBarrasApiladas({ meses, series, linea = null, titulo, montos = f
  * Una o varias líneas por mes. Cada `lineas[i].datos[j] === null` quiebra la línea en ese punto
  * (un hueco, no un puente entre vecinos); `ciegos` son los índices donde el mes es INCOMPLETO y se
  * dibujan con un marcador hueco. Sin un solo punto con dato, no hay línea.
- * `etiquetas` (opcional) reemplaza las marcas del eje (por defecto el mes en palabras, `mesCorto`);
+ * `etiquetas` (optional) replaces the axis marks (default: the month in words, `mesCorto`);
  * `lineas[].atributo` (opcional) se inserta literal en cada `<polyline>` de la serie (un
  * `data-*` para que la página la identifique — el JS ACOTADO de `/gasto`, D-GASTO 2026-11-11).
  */

@@ -82,11 +82,20 @@ function fichaAbierta(modelo, x) {
   return f ? f.compuerta?.estado === "confiable" : null;
 }
 
+/** The day a loan or a fixed cost falls due when the model knows it (the earliest valid cut of the loan, or the cost's own day); null keeps the month. */
+function vencimientoDe(modelo, x) {
+  if (x.entidad === "gasto_fijo") return modelo.necesarios.find((y) => normalizarEtiqueta(y.etiqueta) === normalizarEtiqueta(x.etiqueta))?.fecha ?? null;
+  if (x.entidad !== "prestamo") return null;
+  const dias = modelo.veredicto.meses.flatMap((m) => m.cortes)
+    .filter((c) => c.entidad === "prestamo" && c.vigente && normalizarEtiqueta(c.etiqueta) === normalizarEtiqueta(x.etiqueta)).map((c) => c.fecha).sort();
+  return dias[0] ?? null;
+}
+
 /** VER: lo por pagar y las marcas, con su estado. */
 export function ver(rutas, { hoy } = {}) {
   const l = leer(rutas, hoy);
   if (!l.ok) return l;
-  return { ok: true, hoy, rutas, insumos: l.insumos, modelo: l.modelo, porPagar: porPagarDelModelo(l.modelo).map((x) => ({ ...x, montos: montosDe(l.modelo, x), ficha_abierta: fichaAbierta(l.modelo, x) })), marcas: l.modelo.pagos_hechos };
+  return { ok: true, hoy, rutas, insumos: l.insumos, modelo: l.modelo, porPagar: porPagarDelModelo(l.modelo).map((x) => ({ ...x, montos: montosDe(l.modelo, x), ficha_abierta: fichaAbierta(l.modelo, x), vence: vencimientoDe(l.modelo, x) })), marcas: l.modelo.pagos_hechos };
 }
 
 const mismo = (a, b) => normalizarEtiqueta(a) === normalizarEtiqueta(b);
