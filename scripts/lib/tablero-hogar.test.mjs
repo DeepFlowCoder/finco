@@ -260,8 +260,7 @@ test("3a-diseño · el mes EN CURSO se dibuja al 55 % con «*» y SIN caja punte
     assert.match(s.slice(0, oct), /opacity="0\.55"/, "las barras del mes en curso van al 55 %");
     // Las cajas punteadas quedan para los meses sin movimientos (may, jun) — el hueco se dibuja hueco.
     const tramos = s.match(/stroke-dasharray="3 3"/g) ?? [];
-    const dibujos = (s.match(/<svg class="gv"/g) ?? []).length;
-    assert.ok(dibujos >= 2);
+    const dibujos = (s.match(/<svg class="gv"/g) ?? []).length; assert.ok(dibujos >= 2);
     assert.equal(tramos.length, 2 * dibujos, "sólo los dos meses sin datos llevan el tramo punteado, una vez por dibujo");
     assert.doesNotMatch(s, /en curso( · PROVISIONAL)?<\/title>/, "«en curso» ya no es una caja punteada");
   } finally { h.fin(); }
