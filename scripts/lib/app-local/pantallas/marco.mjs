@@ -453,19 +453,21 @@ export function versionOfrecida(instalada, oferta) {
  * manual. Nunca dice «al día» ni ofrece sobre una versión sin verificar. Son enlaces `finco-ventana:`: sólo la
  * ventana de la Mac los atiende, y el destino viaja en el enlace para que la ventana rechace una oferta que cambió.
  */
-export function controlDeActualizar(instalada, oferta) {
+export function controlDeActualizar(instalada, oferta, { buscar = true } = {}) {
   const nueva = versionOfrecida(instalada, oferta);
   if (nueva) {
     const v = esc(nueva);
     return `<a class="actualizar" href="finco-ventana:instalar?v=${v}" title="Confirmar la instalación de ${v}">${ICONO_DESCARGA}<span>Actualizar a ${v}</span></a>`;
   }
+  // Only the installed app's window serves finco-ventana:buscar; a copy run from source has no such window.
+  if (!buscar) return "";
   return `<a class="actualizar buscar" href="finco-ventana:buscar" title="Consultar GitHub y abrir Novedades"><span>Buscar versión nueva</span></a>`;
 }
 
 /** Compone la página ya dibujada: la marca de la barra se vuelve el chip y el control, o se quita con `instalada` nula. */
-export function conVersionEnCabeza(html, instalada, oferta = null) {
+export function conVersionEnCabeza(html, instalada, oferta = null, opciones = {}) {
   if (typeof html !== "string" || !html.includes(MARCA_DE_VERSION)) return html;
-  return html.replace(`${MARCA_DE_VERSION}\n`, instalada ? `${versionDeCabeza(instalada)}\n${controlDeActualizar(instalada, oferta)}\n` : "");
+  return html.replace(`${MARCA_DE_VERSION}\n`, instalada ? `${versionDeCabeza(instalada)}\n${controlDeActualizar(instalada, oferta, opciones)}\n` : "");
 }
 
 /** La cara en la Mac (recibo 0396): sin salir ni novedades; «Cambiar» vuelve a «¿Quién eres?». */

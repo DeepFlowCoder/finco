@@ -33,7 +33,7 @@ function queCorre(i) {
   if (i?.estado === "instalada") return "Corre un código anterior a las versiones con nombre.";
   if (i?.estado === "a-medias") return "⊘ Una instalación quedó a medias: vuelve a la versión anterior desde «Versión nueva».";
   if (i?.estado === "ilegible") return "⊘ El registro de la versión instalada no se pudo leer.";
-  return "⊘ Esta copia no se instaló con la herramienta de versiones: no se sabe qué versión corre.";
+  return "⊘ Esta copia no es la app instalada: no se sabe qué versión corre.";
 }
 
 function bloque(v) {
@@ -74,9 +74,9 @@ function ofertaDeVersion(o, instalada) {
   } else if (o.estado === "no-leida") {
     cuerpo = `<p>No pude leer la fuente de versiones. No se cambió nada.</p>`;
   } else if (o.estado === "a-medias") {
-    cuerpo = `<p>Una instalación quedó a medias y finco no puede terminarla sola. «Volver a la versión anterior» la deshace y te deja en la versión que tenías.</p>`;
+    cuerpo = `<p>Una instalación quedó a medias y finco no puede terminarla sola. «Volver a la versión anterior» la deshace si la app instalada está en su sitio. Si una interrupción dejó un candado, la vuelta espera a que lo limpies con la confirmación que describe ops/README.md.</p>`;
   } else {
-    cuerpo = `<p>Esta copia no se instaló con la herramienta de versiones: no sé cuál es la siguiente.</p>`;
+    cuerpo = `<p>Esta copia no es la app instalada: no sé cuál es la siguiente versión.</p>`;
   }
   const omitidas = o.omitidas.length ? `<p class="nov-nota">${o.omitidas.length === 1 ? `${esc(o.omitidas[0].version)} no se ofrece` : `${o.omitidas.map((x) => esc(x.version)).join(", ")} no se ofrecen`}: ${o.omitidas.length === 1 ? "no cumple" : "no cumplen"} lo que se exige a una versión aprobada (etiqueta anotada en la rama principal y notas que pasan la auditoría).</p>` : "";
   acciones.push(`<a href="${ENLACE("buscar")}">Buscar versión nueva</a>`);

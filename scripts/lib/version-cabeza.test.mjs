@@ -273,6 +273,11 @@ test("controlDeActualizar: una oferta más nueva sobre una versión verificada d
   assert.match(c, /<svg viewBox="0 0 16 16" width="14" height="14"/, "flecha de 14 px");
 });
 
+test("controlDeActualizar: a copy run from source (no search window) draws no search control, only a real offer", () => {
+  assert.equal(controlDeActualizar(INSTALADA, null, { buscar: false }), "");
+  assert.match(controlDeActualizar(INSTALADA, LISTA("v1.6"), { buscar: false }), /finco-ventana:instalar\?v=v1\.6/);
+});
+
 test("controlDeActualizar: sin oferta apta se ofrece la búsqueda, nunca «al día» ni una versión sin verificar", () => {
   const BUSCAR = /^<a class="actualizar buscar" href="finco-ventana:buscar"/;
   for (const oferta of [null, { ...LISTA("v1.6"), estado: "al-dia" }, { ...LISTA("v1.6"), estado: "no-leida" },
