@@ -14,9 +14,10 @@ export { rutaHogar } from "./hogar-unidad.mjs";
 import { hoyLocal } from "./fecha-local.mjs";
 import { PUERTO_HOGAR } from "./hogar-disco.mjs";
 import { hardenServer, NO_FRAMING_DIRECTIVE } from "./server-hardening.mjs";
+import { marcarUso } from "./volumen-estado.mjs";
 
 /** The jobs that run without the captain and may be due while the household is closed. */
-const TRABAJOS = Object.freeze(["avisos", "cfo", "cfo-junta"]);
+export const TRABAJOS = Object.freeze(["avisos", "cfo", "cfo-junta"]);
 const ARCHIVO_PENDIENTES = "trabajos-pendientes.json";
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
@@ -47,6 +48,16 @@ function anotarPendiente(raiz, trabajo, debido) {
   if (lista.some((p) => p.trabajo === trabajo && p.debido === debido)) return false;
   guardar(raiz, [...lista, { trabajo, debido }]);
   return true;
+}
+
+/** The markers waiting for the household to open, oldest first (what `repetirPendientes` replays). */
+export const pendientesDe = leerPendientes;
+
+/** Removes the given `{trabajo, debido}` markers once their job ran; a marker left meanwhile by someone else stays. */
+export function retirarPendientes(raiz, pares) {
+  const sobran = new Set(pares.map((p) => `${p.trabajo}\u0000${p.debido}`));
+  const quedan = leerPendientes(raiz).filter((p) => !sobran.has(`${p.trabajo}\u0000${p.debido}`));
+  guardar(raiz, quedan);
 }
 
 /**
@@ -117,7 +128,7 @@ export async function servirSiCerrado(args, { crearServidor, raizPorDefecto, pue
 
 /** The household closed while the app was open (idle close): answers 503 «cerrado» and returns true. */
 export function responderSiCerrado(raiz, res, ruta, cabeceras, log = console.log) {
-  if (!hogarCerrado(raiz)) return false;
+  if (!hogarCerrado(raiz)) { marcarUso(raiz); return false; }
   log(`  · ${ruta} → 503 (cerrado)`);
   res.writeHead(503, { ...cabeceras, ...CABECERAS_CERRADO });
   res.end(paginaCerrado(ruta === "/registro" ? "Tu registro" : "finco"));

@@ -22,6 +22,7 @@ import { claveDeRecurso, inventarioDeCandados, liberarAlSalir, recursoDelHogar, 
 import { exigirLibroDelArbol } from "./confinamiento.mjs";
 import { ARCHIVOS_RESTAURABLES } from "./archivos-restaurables.mjs";
 import { esRetenido } from "./hogar-retenido.mjs";
+import { CARPETA_RETENIDA, RETENIDOS_EN_EL_VOLUMEN, dirRetenidaDeInstalacion, estaMontado, volumenActivo } from "./volumen-estado.mjs";
 
 export { esRetenido };
 export const CARPETAS_DEL_HOGAR = Object.freeze(["data", "config", "output"]);
@@ -89,6 +90,8 @@ export function hogarCerrado(raiz = process.cwd()) {
   raiz = resolve(raiz);
   try {
     if (tipo(join(raiz, DIARIO_DE_MIGRACION))) return false;
+    // With the encrypted volume active, an unmounted mount point IS the closed household, whatever the pointer says.
+    if (volumenActivo(raiz) && !estaMontado(raiz)) return true;
     const id = leerPuntero(raiz);
     if (id === null) return false;
     const t = tipo(dirDeGeneracion(raiz, id));
@@ -104,7 +107,16 @@ export function hogarCerrado(raiz = process.cwd()) {
  */
 export function exigirFueraDeHogarCerrado(ruta) {
   const partes = resolve(ruta).split(sep);
-  const i = partes.findIndex((p, k) => p === DIR_GENERACIONES && ID.test(partes[k + 1] ?? ""));
+  // Anything under the mount point of an active but unmounted volume would land in clear and be hidden by the mount.
+  const m = partes.findIndex((p, k) => p === DIR_GENERACIONES && (ID.test(partes[k + 1] ?? "") || partes[k + 1] === CARPETA_RETENIDA));
+  if (m >= 0 && partes[m + 1] === CARPETA_RETENIDA) {
+    const raizVolumen = partes.slice(0, m).join(sep) || sep;
+    let cerrado = false;
+    try { cerrado = volumenActivo(raizVolumen) && !estaMontado(raizVolumen); } catch { cerrado = true; }
+    if (cerrado) throw falloHogar("hogar-cerrado", MENSAJE_CERRADO);
+    return;
+  }
+  const i = m;
   if (i < 0) return;
   const raiz = partes.slice(0, i).join(sep) || sep;
   let id = null;
@@ -144,6 +156,7 @@ export function raizHogar(raiz = process.cwd()) {
   const id = leerPuntero(raiz);
   if (id === null) return raiz;
   const dir = dirDeGeneracion(raiz, id);
+  if (volumenActivo(raiz) && !estaMontado(raiz)) throw falloHogar("hogar-cerrado", MENSAJE_CERRADO);
   exigirCarpetaReal(join(raiz, DIR_GENERACIONES), raiz);
   if (!exigirCarpetaReal(dir, raiz)) throw falloHogar("hogar-incompleto", "El hogar actual no está completo: no abro otro en su lugar.");
   if (readdirSync(dir).length === 0) throw falloHogar("hogar-cerrado", MENSAJE_CERRADO);
@@ -164,19 +177,23 @@ export function rutaHogar(rel, raiz) {
   if (isAbsolute(rel) || !/^(data|config|output)(\/|$)/.test(rel)) return rel;
   const base = raizHogar(raiz ?? process.cwd());
   const actual = resolve(raiz ?? process.cwd());
+  // The entries of `data/` that hold household data live in the encrypted volume once it is active.
+  const [, nombre, ...resto] = rel.split("/");
+  if (nombre && RETENIDOS_EN_EL_VOLUMEN.includes(nombre.toLowerCase()) && volumenActivo(actual)) return join(actual, DIR_GENERACIONES, CARPETA_RETENIDA, nombre.toLowerCase(), ...resto);
   if (esRetenido(rel) || base === actual) return raiz === undefined ? rel : join(raiz, rel);
   return join(base, rel);
 }
 
 /**
- * The `data/` folder that holds what stays with the installation, given the household's own `data/` folder: the same
- * folder in a legacy install, `<raiz>/data` for a generation's `data/`. Code that is handed ONE data folder and needs
- * both the household's files and the installation's (restore points beside the ledger) derives the second from it.
+ * The folder that holds the entry `nombre` of what stays with the installation, given the household's own `data/`
+ * folder: the same folder in a legacy install, `<raiz>/data` for a generation's `data/`, and `hogares/_retenido` for the
+ * entries that hold household data (restore points, the advisor's log) once the encrypted volume is active. Code that is
+ * handed ONE data folder and needs both the household's files and the installation's derives the second from it.
  */
-export function dirRetenida(dirDatos) {
+export function dirRetenida(dirDatos, nombre) {
   const d = resolve(dirDatos);
   const partes = d.split(sep);
-  if (partes.at(-1) === "data" && partes.at(-3) === DIR_GENERACIONES && ID.test(partes.at(-2) ?? "")) return join(dirname(dirname(dirname(d))), "data");
+  if (partes.at(-1) === "data" && partes.at(-3) === DIR_GENERACIONES && ID.test(partes.at(-2) ?? "")) return dirRetenidaDeInstalacion(dirname(dirname(dirname(d))), nombre);
   return d;
 }
 
@@ -194,7 +211,7 @@ export function rutaAnterior(ruta) {
 /** The write locks a migration needs: the same files an act that writes the household takes. */
 function candadosDelHogar(raiz) {
   const datos = join(raiz, "data");
-  return [recursoDelHogar(raiz), ...[...ARCHIVOS_RESTAURABLES, "estados_cuenta", "restauracion", "version-instalada.json"].map((f) => join(datos, f))];
+  return [recursoDelHogar(raiz), ...[...ARCHIVOS_RESTAURABLES, "estados_cuenta", "version-instalada.json"].map((f) => join(datos, f)), join(dirRetenidaDeInstalacion(raiz, "restauracion"), "restauracion")];
 }
 
 /**

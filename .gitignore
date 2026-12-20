@@ -4,6 +4,8 @@ config/
 output/
 # The single-unit household: its generations, the pointer that names the current one and the migration journal.
 hogares/
+# The encrypted household volume: its bands, its wrapped keys and its state. Nothing in it is readable without this Mac and a fingerprint.
+volumen/
 hogar-actual*
 hogar-migracion.json*
 

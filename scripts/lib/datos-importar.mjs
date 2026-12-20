@@ -24,6 +24,7 @@ import {
 import { sesionesDeHogar } from "./hogar-disco.mjs";
 import { llavesDeHogar } from "./atajo-disco.mjs";
 import { cambiarPuntero, dirDeGeneracion, leerPuntero, migrarHogar, raizHogar, DIR_GENERACIONES } from "./hogar-unidad.mjs";
+import { dirRetenidaDeInstalacion } from "./volumen-estado.mjs";
 import { exigirAppCerrada } from "./version-registro.mjs";
 import { migrate } from "./ledger.mjs";
 import { MIGRACIONES_DEL_CODIGO } from "./guardia-esquema.mjs";
@@ -360,7 +361,7 @@ function leerDiario(prep) {
 function publicarPunto(raiz, prep) {
   const origen = join(prep, "punto", "data", "restauracion");
   if (!existsSync(origen)) return;
-  const destino = join(raiz, "data", "restauracion");
+  const destino = join(dirRetenidaDeInstalacion(raiz, "restauracion"), "restauracion");
   mkdirSync(destino, { recursive: true, mode: 0o700 });
   for (const id of readdirSync(origen)) {
     renameSync(join(origen, id), join(destino, id));

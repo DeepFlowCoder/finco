@@ -1,0 +1,96 @@
+// When the volume closes by itself. Intent: FINC-71 plan card, «cierre»: the captain chose «A los 15 minutos sin usar finco y
+// al dormir la Mac». The real sleep notification is the chip helper's and cannot be provoked here; what is checked is the
+// decision, the loop and the wake-up net (a clock that jumped means the Mac slept).
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { INACTIVIDAD_MS, VUELTA_MS, iniciarGuardia, motivoDeCierre, vigilarVolumen } from "./volumen-guardia.mjs";
+import { rutasDelVolumen } from "./volumen-estado.mjs";
+
+const MIN = 60 * 1000;
+
+test("the volume closes at exactly 15 minutes without use, and not a second before", () => {
+  const ultimoUso = 10_000_000;
+  assert.equal(INACTIVIDAD_MS, 15 * MIN);
+  assert.equal(motivoDeCierre({ ahora: ultimoUso + 15 * MIN - 1, ultimoUso, ultimaVuelta: ultimoUso + 15 * MIN - 1 - VUELTA_MS }), null);
+  assert.equal(motivoDeCierre({ ahora: ultimoUso + 15 * MIN, ultimoUso, ultimaVuelta: ultimoUso + 15 * MIN - VUELTA_MS }), "inactividad");
+});
+
+test("a tick that came much later than planned means the Mac slept, even with recent use", () => {
+  const ahora = 50_000_000;
+  assert.equal(motivoDeCierre({ ahora, ultimoUso: ahora - 1000, ultimaVuelta: ahora - 8 * MIN }), "sueno");
+  assert.equal(motivoDeCierre({ ahora, ultimoUso: ahora - 1000, ultimaVuelta: ahora - VUELTA_MS - 20 * 1000 }), null, "a slow tick is not a sleep");
+  assert.equal(motivoDeCierre({ ahora, ultimoUso: ahora - 1000, ultimaVuelta: null }), null);
+});
+
+let base;
+before(() => { base = mkdtempSync(join(tmpdir(), "volumen-guardia-")); });
+after(() => rmSync(base, { recursive: true, force: true }));
+const instalacion = () => {
+  const raiz = mkdtempSync(join(base, "inst-"));
+  mkdirSync(rutasDelVolumen(raiz).dir);
+  return raiz;
+};
+
+/** A clock the test moves; `esperar` advances it by the tick, like time passing between ticks. */
+function reloj(inicio) {
+  let t = inicio;
+  return { ahora: () => t, esperar: async (ms) => { t += ms; }, saltar: (ms) => { t += ms; } };
+}
+
+test("the loop closes the volume after 15 idle minutes, ends once it is closed, and removes its pid file", async () => {
+  const raiz = instalacion(), r = reloj(1_000_000_000);
+  utimesSync(writeUso(raiz), r.ahora() / 1000, r.ahora() / 1000);
+  let abierto = true, cierres = 0;
+  const fin = await vigilarVolumen({ raiz, ahora: r.ahora, esperar: r.esperar, montado: () => abierto, log: () => {}, cerrar: () => { cierres++; abierto = false; } });
+  assert.equal(fin, "cerrado");
+  assert.equal(cierres, 1);
+  assert.ok(r.ahora() - 1_000_000_000 >= 15 * MIN && r.ahora() - 1_000_000_000 < 15 * MIN + 2 * VUELTA_MS);
+  assert.equal(existsSync(rutasDelVolumen(raiz).guardia), false);
+});
+
+function writeUso(raiz) { writeFileSync(rutasDelVolumen(raiz).uso, ""); return rutasDelVolumen(raiz).uso; }
+
+test("use keeps it open; a close refused because a program holds the volume is retried on the next tick, never forced", async () => {
+  const raiz = instalacion(), r = reloj(2_000_000_000);
+  const uso = writeUso(raiz);
+  let abierto = true, intentos = 0;
+  const fin = await vigilarVolumen({
+    raiz, ahora: r.ahora, montado: () => abierto, log: () => {},
+    esperar: async (ms) => { r.saltar(ms); if (r.ahora() < 2_000_000_000 + 10 * MIN) utimesSync(uso, r.ahora() / 1000, r.ahora() / 1000); },
+    cerrar: () => { intentos++; if (intentos < 3) throw Object.assign(new Error("ocupado"), { codigo: "volumen-ocupado" }); abierto = false; },
+  });
+  assert.equal(fin, "cerrado");
+  assert.equal(intentos, 3);
+  assert.ok(r.ahora() >= 2_000_000_000 + 25 * MIN, "closed only after the last use plus 15 minutes");
+});
+
+test("a clock that jumped while the process was frozen closes the volume at once, whatever the last use", async () => {
+  const raiz = instalacion(), r = reloj(3_000_000_000);
+  const uso = writeUso(raiz);
+  let abierto = true, tick = 0;
+  const fin = await vigilarVolumen({
+    raiz, ahora: r.ahora, montado: () => abierto, log: () => {},
+    esperar: async (ms) => { tick++; r.saltar(tick === 2 ? 6 * MIN : ms); utimesSync(uso, r.ahora() / 1000, r.ahora() / 1000); },
+    cerrar: () => { abierto = false; },
+  });
+  assert.equal(fin, "cerrado");
+  assert.ok(r.ahora() - 3_000_000_000 < 8 * MIN, "closed on waking, long before 15 idle minutes");
+});
+
+test("a second guardian is not started while one runs, and a stale pid file does not stop a new one", () => {
+  const raiz = instalacion();
+  const lanzados = [];
+  const lanzar = (cmd, args, opciones) => lanzados.push({ cmd, args, opciones });
+  assert.equal(iniciarGuardia(raiz, { lanzar }), true);
+  assert.match(lanzados[0].args[0], /scripts\/volumen\.mjs$/);
+  assert.equal(lanzados[0].args[1], "guardia");
+  assert.equal(lanzados[0].opciones.detached, true);
+  writeFileSync(rutasDelVolumen(raiz).guardia, "999999\n"); // no such process
+  assert.equal(iniciarGuardia(raiz, { lanzar }), true);
+  writeFileSync(rutasDelVolumen(raiz).guardia, `${process.pid}\n`); // alive, but this is not a guardian
+  assert.equal(iniciarGuardia(raiz, { lanzar }), true);
+  assert.equal(lanzados.length, 3);
+});

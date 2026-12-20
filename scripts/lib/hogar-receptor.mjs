@@ -21,6 +21,7 @@ import { cancelarEjecuciones } from "./verificar-receptor.mjs";
 import { paginaEntradaHogar, caraDelHogar } from "./hogar-pantalla.mjs";
 import { rutaHogar } from "./hogar-unidad.mjs";
 import { hardenServer, FRAME_HEADERS } from "./server-hardening.mjs";
+import { marcarUso } from "./volumen-estado.mjs";
 
 const RAIZ_CODIGO = fileURLToPath(new URL("../../", import.meta.url));
 const fallo = (motivo) => Object.assign(new Error(motivo), { motivo });
@@ -210,6 +211,7 @@ export async function iniciarHogar({ args, crearServidor }) {
   const apagar = () => { cancelarEjecuciones(); servidor.close(() => cerrar(0)); servidor.closeAllConnections(); };
   const manejarHogar = crearManejadorHogar({ config, apagar });
   const servidor = crearServidor((req, res) => {
+    marcarUso(config.raiz);
     const ruta = (req.url ?? "/").split("?")[0];
     const responder = (r) => {
       // Nunca se refleja una ruta/cabecera/cuerpo del solicitante en el registro.

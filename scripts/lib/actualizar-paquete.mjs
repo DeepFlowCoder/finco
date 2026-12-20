@@ -19,6 +19,7 @@ import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
 import { rutaHogar } from "./hogar-unidad.mjs";
+import { dirRetenidaDeInstalacion } from "./volumen-estado.mjs";
 import { compararVersiones } from "./version.mjs";
 import { notasParaPersonas } from "./novedades.mjs";
 import { crearPunto, verificarPunto, ARCHIVOS_RESTAURABLES } from "./restauracion-disco.mjs";
@@ -261,7 +262,7 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
   // `datos` is the household's data/; the version record, its history and the restore points stay with the installation.
   const datos = rutaHogar("data", raiz), local = join(raiz, "data");
   const carpeta = join(raiz, CARPETA);
-  const rutas = [...ARCHIVOS_RESTAURABLES, "estados_cuenta"].map((r) => join(datos, r)).concat(["restauracion", "version-instalada.json"].map((r) => join(local, r)));
+  const rutas = [...ARCHIVOS_RESTAURABLES, "estados_cuenta"].map((r) => join(datos, r)).concat([join(dirRetenidaDeInstalacion(raiz, "restauracion"), "restauracion"), join(local, "version-instalada.json")]);
   const candado = tomarCandados(rutas, autorDeEscritura({ acto: volver ? "version.volver" : "version.instalar" }));
   const desarmar = liberarAlSalir(candado);
   const entornoAnterior = process.env.FC_CANDADOS_ESCRITURA;
@@ -286,7 +287,7 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
       // install is cut before its swap, `anterior` after it. Whichever step the cut reached, one of them matches.
       const guardadaApp = copiaGuardada(carpeta, objetivo);
       verificarPunto({ raizDatos: datos, id: objetivo.punto });
-      const antes = migraciones(join(local, "restauracion", objetivo.punto, "contenido", LIBRO));
+      const antes = migraciones(join(dirRetenidaDeInstalacion(raiz, "restauracion"), "restauracion", objetivo.punto, "contenido", LIBRO));
       // Un corte durante el reemplazo puede dejar momentáneamente sin libro: el diario obliga a restaurar.
       const ahora = original.fase !== "instalada" && original.restaurar === true ? [] : migraciones(join(datos, LIBRO));
       restaurar = original.restaurar === true || JSON.stringify(antes) !== JSON.stringify(ahora);

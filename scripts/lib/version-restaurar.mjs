@@ -45,7 +45,7 @@ export function restaurarParaVersion(raizDatos, id, { renombrar = renameSync } =
     for (const [i, r] of rutas.entries()) {
       const f = m.archivos.find((f) => f.ruta === r);
       if (f?.sha256) {
-        const bytes = readFileSync(join(dirRetenida(raizDatos), "restauracion", id, "contenido", r));
+        const bytes = readFileSync(join(dirRetenida(raizDatos, "restauracion"), "restauracion", id, "contenido", r));
         if (shaDeTexto(bytes) !== f.sha256) throw falloVersion("version-punto-alterado");
         escribirVerificado(join(temporal, `nuevo-${i}`), bytes);
       }

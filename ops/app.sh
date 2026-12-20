@@ -164,6 +164,14 @@ resolver_hogar() {
   APLICADO="${FC_APLICADO:-$(dirname "$LOCAL")/categorizacion-aplicado.json}"
   ESTADOS="${FC_ESTADOS:-$(node scripts/hogar-unidad.mjs ruta data/estados_cuenta)}"
   SESIONES="${FC_SESIONES:-$(node scripts/hogar-unidad.mjs ruta data/onboarding/sesiones.jsonl)}"
+  [ -n "${FC_BITACORA:-}" ] || BITACORA="$(node scripts/hogar-unidad.mjs ruta data/asesor)"
+}
+
+# With the household in the encrypted volume, opening it (a fingerprint) comes before any household path is read: the
+# window runs this launcher, so this is the step that opens the volume. A refusal ends the launch and says why; without
+# a volume, or with it already open, it does nothing.
+abrir_hogar_cifrado() {
+  node scripts/volumen.mjs abrir --si-hace-falta || exit 1
 }
 
 case "${1:-}" in
@@ -174,6 +182,7 @@ case "${1:-}" in
       exit 2
     fi
     if [ -n "${2:-}" ]; then echo "no entiendo '${2}'. abrir no lleva nada más."; exit 2; fi
+    abrir_hogar_cifrado
     resolver_hogar
     mkdir -p "$DIR_ENTRADA"
     chmod 700 "$DIR_ENTRADA"

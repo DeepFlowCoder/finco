@@ -1,0 +1,86 @@
+// The volume on a real Mac: a real encrypted sparse bundle made, attached and ejected with `diskutil image`, the chip
+// replaced by a stand-in that keeps the passphrase behind a file (no touch is asked here; the chip is measured by hand in
+// ops/dev/volumen-aceptacion.mjs). Intent: FINC-71 part volumen-cifrado, (3), (4) and (6). Skipped off macOS. The household
+// is invented and lives in a temporary folder.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ARCHIVO_PUNTERO, DIR_GENERACIONES, dirRetenida, hogarCerrado, raizHogar } from "./hogar-unidad.mjs";
+import { abrirVolumen, activarVolumen, cerrarVolumen, crearVolumen, exigirPuntoVacio } from "./volumen-hogar.mjs";
+import { estaMontado, rutasDelVolumen } from "./volumen-estado.mjs";
+import { codigoNuevo, codigoParaMostrar } from "./volumen-codigo.mjs";
+
+const enMac = process.platform === "darwin" && spawnSync("diskutil", ["image"], { encoding: "utf8" }).stderr !== undefined && !spawnSync("diskutil", ["image"]).error;
+const ID = "11111111-2222-4333-8444-555555555555";
+const CODIGO = codigoNuevo(() => Buffer.alloc(20, 0x5a));
+
+/** The chip stand-in: keeps the secret in the wrapped file, refuses a non-interactive call like the real helper does. */
+const chip = {
+  bin: "llave-falsa",
+  ejecutar: (bin, args, { entrada }) => {
+    const [orden, blob, envuelto] = args;
+    const ok = (salida = "") => ({ estado: 0, salida: Buffer.from(salida), errores: "" });
+    if (orden === "crear") { writeFileSync(blob, "BLOB", { mode: 0o600 }); return ok(); }
+    if (orden === "envolver") { writeFileSync(envuelto, entrada, { mode: 0o600 }); return ok(); }
+    if (args.includes("--sin-interaccion")) return { estado: 10, salida: Buffer.alloc(0), errores: '{"error":"interaccion-no-permitida"}' };
+    return ok(readFileSync(envuelto, "utf8"));
+  },
+};
+
+let raiz;
+before(() => { if (enMac) raiz = mkdtempSync(join(tmpdir(), "volumen-mac-")); });
+after(() => {
+  if (!raiz) return;
+  if (estaMontado(raiz)) spawnSync("diskutil", ["eject", rutasDelVolumen(raiz).punto]);
+  rmSync(raiz, { recursive: true, force: true });
+});
+
+test("a real encrypted volume opens at an empty mount point, holds the household, closes, and is empty again", { skip: !enMac, timeout: 120000 }, () => {
+  crearVolumen({ raiz, tamano: "64m", mostrarCodigo: () => {}, pedirCodigo: () => codigoParaMostrar(CODIGO), azar: () => Buffer.alloc(20, 0x5a), opcionesLlave: chip });
+  const r = rutasDelVolumen(raiz);
+  assert.equal(readFileSync(join(r.imagen, "token")).subarray(0, 8).toString(), "encrcdsa", "the bands are encrypted");
+  activarVolumen(raiz);
+  writeFileSync(join(raiz, ARCHIVO_PUNTERO), ID + "\n");
+  assert.equal(hogarCerrado(raiz), true, "an active volume that is not mounted is the closed household");
+  assert.throws(() => raizHogar(raiz), { codigo: "hogar-cerrado" });
+
+  assert.throws(() => abrirVolumen({ raiz, sinInteraccion: true, opcionesLlave: chip }), { codigo: "llave-sin-interaccion" });
+  assert.equal(estaMontado(raiz), false);
+
+  abrirVolumen({ raiz, opcionesLlave: chip });
+  assert.equal(estaMontado(raiz), true);
+  assert.match(spawnSync("mount", { encoding: "utf8" }).stdout.split("\n").find((l) => l.includes(r.punto)) ?? "", /nobrowse/, "not browsable");
+  for (const c of ["data", "config", "output"]) mkdirSync(join(r.punto, ID, c), { recursive: true });
+  mkdirSync(join(r.punto, "_retenido", "restauracion"), { recursive: true });
+  assert.equal(hogarCerrado(raiz), false);
+  assert.equal(raizHogar(raiz), join(r.punto, ID));
+  assert.equal(dirRetenida(join(r.punto, ID, "data"), "restauracion"), join(r.punto, "_retenido"));
+  writeFileSync(join(r.punto, ID, "data", "nota.txt"), "hogar inventado");
+  assert.equal(abrirVolumen({ raiz, opcionesLlave: chip }).yaAbierto, true);
+
+  const sosten = spawn("sleep", ["30"], { cwd: join(r.punto, ID, "data"), stdio: "ignore" });
+  try {
+    assert.throws(() => cerrarVolumen({ raiz, esperaMs: 0 }), (e) => e.codigo === "volumen-ocupado" && /sleep/.test(e.message));
+    assert.equal(estaMontado(raiz), true, "a holder keeps the volume open: nothing is forced");
+  } finally { sosten.kill(); }
+  spawnSync("sleep", ["1"]);
+  cerrarVolumen({ raiz });
+  assert.equal(estaMontado(raiz), false);
+  assert.deepEqual(readdirSync(r.punto), [], "the mount point is empty again");
+  assert.equal(spawnSync("hdiutil", ["info"], { encoding: "utf8" }).stdout.includes(r.imagen), false, "the image is detached, not only unmounted");
+
+  abrirVolumen({ raiz, opcionesLlave: chip });
+  assert.equal(readFileSync(join(r.punto, ID, "data", "nota.txt"), "utf8"), "hogar inventado", "what was written survives a close and an open");
+  cerrarVolumen({ raiz });
+});
+
+test("a mount point with a file in it is refused on the real filesystem and the file is not hidden", { skip: !enMac }, () => {
+  const punto = join(raiz, "otro-punto");
+  mkdirSync(punto);
+  writeFileSync(join(punto, "en-claro.txt"), "x");
+  assert.throws(() => exigirPuntoVacio(punto), (e) => e.codigo === "volumen-punto-ocupado" && e.message.includes("en-claro.txt"));
+  assert.equal(existsSync(join(punto, "en-claro.txt")), true);
+});

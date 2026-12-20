@@ -22,8 +22,11 @@ import { join } from "node:path";
 import { permisoDeLibro, RAIZ_DEL_ARBOL } from "../confinamiento.mjs";
 import { NOMBRES_DE_HERRAMIENTA } from "./herramientas.mjs";
 import { parsearBitacora, RESULTADOS, validarLinea } from "./bitacora.mjs";
+import { dirRetenidaDeInstalacion } from "../volumen-estado.mjs";
 
-export const DIR_BITACORA_DEFAULT = join(RAIZ_DEL_ARBOL, "data", "asesor");
+// Fixed when the process starts: with the encrypted volume active the log lives in the volume. A process that began before
+// the household moved there keeps the old folder until it is restarted, which the move's own step does.
+export const DIR_BITACORA_DEFAULT = join(dirRetenidaDeInstalacion(RAIZ_DEL_ARBOL, "asesor"), "asesor");
 const ARCHIVO = "bitacora.jsonl";
 const CLAVE = "clave";
 
