@@ -35,7 +35,7 @@ function ver({ raiz = RAIZ_CODIGO, codigo = RAIZ_CODIGO, adelanto = null, conOfe
   // Sólo una versión instalada y completa acota la lista; a medias o sin registro se dice y se muestra todo.
   // Con código adelantado la lista acaba en la versión registrada: lo de después no tiene notas.
   const n = componerNovedades({ instalada: ["instalada", "adelantada", "sin-comparar"].includes(i.estado) && i.version ? i : { ...i, version: null }, notas });
-  return conOferta ? { ...n, oferta: leerOferta(raiz) } : n;
+  return { ...(conOferta ? { ...n, oferta: leerOferta(raiz) } : n), ventana: buscable({ codigo }) };
 }
 
 /** V4 · lo que la cabeza de `--app` dice: SÓLO el registro de V3, sin leer notas (corre en cada página). */
@@ -48,9 +48,9 @@ function oferta({ raiz = RAIZ_CODIGO } = {}) {
   return leerOferta(raiz);
 }
 
-/** Whether finco can offer «Buscar versión nueva» from this folder: only the installed app's window answers that link, so a copy with a .git folder cannot. */
-function buscable({ raiz = RAIZ_CODIGO } = {}) {
-  return !existsSync(join(raiz, ".git"));
+/** Whether the running code folder is the installed app, the only one whose window answers finco-ventana links (search, install, go back). A copy with a .git folder is run from source and has no window. */
+function buscable({ codigo = RAIZ_CODIGO } = {}) {
+  return !existsSync(join(codigo, ".git"));
 }
 
 export const novedades = Object.freeze({ ver, instalada, oferta, buscable });

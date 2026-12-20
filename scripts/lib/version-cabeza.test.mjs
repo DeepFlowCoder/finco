@@ -273,9 +273,9 @@ test("controlDeActualizar: una oferta más nueva sobre una versión verificada d
   assert.match(c, /<svg viewBox="0 0 16 16" width="14" height="14"/, "flecha de 14 px");
 });
 
-test("controlDeActualizar: a copy run from source (no search window) draws no search control, only a real offer", () => {
+test("controlDeActualizar: a copy run from source (no window) draws no control, not even for a real offer", () => {
   assert.equal(controlDeActualizar(INSTALADA, null, { buscar: false }), "");
-  assert.match(controlDeActualizar(INSTALADA, LISTA("v1.6"), { buscar: false }), /finco-ventana:instalar\?v=v1\.6/);
+  assert.equal(controlDeActualizar(INSTALADA, LISTA("v1.6"), { buscar: false }), "");
 });
 
 test("controlDeActualizar: sin oferta apta se ofrece la búsqueda, nunca «al día» ni una versión sin verificar", () => {
@@ -290,7 +290,9 @@ test("controlDeActualizar: sin oferta apta se ofrece la búsqueda, nunca «al d�
 });
 
 test("manejar: la oferta guardada se lee SIN red y sólo si corresponde al registro; la puerta del hogar no lleva control", async (t) => {
-  const { ctx, registro, raiz } = await hogar(t);
+  const { ctx: ctxDeHogar, registro, raiz } = await hogar(t);
+  // The test runs from a checkout with a .git folder, so the window capability is granted explicitly here.
+  const ctx = { ...ctxDeHogar, ventana: true };
   registro(REGISTRO());
   const oferta = (extra = {}) => writeFileSync(join(raiz, "data/version-oferta.json"), JSON.stringify({ formato: 1, modo: "paquete", leida_en: "2026-12-01T10:00:00Z",
     actual: { version: "v1.0.2", commit: "a".repeat(40) }, estado: "lista", version: "v1.1", commit: "b".repeat(40), puede_volver: false, omitidas: [],

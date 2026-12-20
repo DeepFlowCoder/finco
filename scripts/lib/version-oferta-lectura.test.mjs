@@ -69,3 +69,12 @@ test("a pending install shows «a medias» even when the saved offer reads a ver
     puede_volver: true, omitidas: [], modo: "paquete", version: "v1.6", commit: "d".repeat(40), notas: "x" });
   assert.equal(leerOferta(raiz).estado, "a-medias");
 });
+
+// The window capability: a copy run from source has no window, so no finco-ventana link may be drawn in Novelties.
+test("a copy run from source draws no window link in Novelties, even for a stored offer with a previous version", (t) => {
+  const raiz = hogar(t, instalada);
+  guardarOferta(raiz, oferta({ estado: "lista", puede_volver: true, actual: { version: "v1.4", commit: SHA_ACTUAL } }));
+  const leida = leerOferta(raiz);
+  const html = paginaNovedades({ novedades: { versiones: [], instalada: { estado: "instalada", version: "v1.4", desde: "2026-12-01" }, oferta: leida, ventana: false } });
+  assert.doesNotMatch(html, /finco-ventana:/);
+});

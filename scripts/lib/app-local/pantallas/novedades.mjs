@@ -51,7 +51,7 @@ const ENLACE = (accion) => `finco-ventana:${accion}`;
 const EnLaMac = (paso) => `<p class="nov-nota">${paso}, el paso se hace en la Mac y está al final de <a href="${RUTAS.registro}#mantenimiento">Tu registro</a>, en «Para quien mantiene la app».</p>`;
 
 /** «Versión nueva»: lo que la ventana leyó de la fuente local de versiones. Sólo se dibuja si hay oferta. */
-function ofertaDeVersion(o, instalada) {
+function ofertaDeVersion(o, instalada, ventana = true) {
   if (!o) return "";
   const acciones = [];
   let titulo = "Buscar versión nueva", detalle = "", cuerpo = "";
@@ -60,7 +60,7 @@ function ofertaDeVersion(o, instalada) {
     detalle = "aprobada y con notas";
     cuerpo = `<p><b>${esc(o.version)} está lista.</b> Estas son sus notas.</p><div class="nov-version">${bloque(o.notas)}</div>`
       + `<p class="nov-nota">Al instalar, finco se apaga unos minutos: guarda un punto de restauración y la versión que tienes, instala la nueva y se vuelve a abrir. Si algo falla, te quedas con la que tienes. Tus datos no se tocan.</p>`;
-    acciones.push(`<a class="nov-principal" href="${ENLACE("instalar")}?v=${esc(o.version)}">Instalar ${esc(o.version)}</a>`);
+    if (ventana) acciones.push(`<a class="nov-principal" href="${ENLACE("instalar")}?v=${esc(o.version)}">Instalar ${esc(o.version)}</a>`);
   } else if (o.estado === "al-dia") {
     cuerpo = instalada?.estado === "instalada" && instalada.version ? `<p>Ya tienes <b>${esc(instalada.version)}</b>. No hay una versión más nueva lista.</p>` : "<p>No hay una versión más nueva lista.</p>";
   } else if (o.estado === "fuente-no-local") {
@@ -79,8 +79,8 @@ function ofertaDeVersion(o, instalada) {
     cuerpo = `<p>Esta copia no es la app instalada: no sé cuál es la siguiente versión.</p>`;
   }
   const omitidas = o.omitidas.length ? `<p class="nov-nota">${o.omitidas.length === 1 ? `${esc(o.omitidas[0].version)} no se ofrece` : `${o.omitidas.map((x) => esc(x.version)).join(", ")} no se ofrecen`}: ${o.omitidas.length === 1 ? "no cumple" : "no cumplen"} lo que se exige a una versión aprobada (etiqueta anotada en la rama principal y notas que pasan la auditoría).</p>` : "";
-  acciones.push(`<a href="${ENLACE("buscar")}">Buscar versión nueva</a>`);
-  if (o.puede_volver) acciones.push(`<a href="${ENLACE("volver")}">Volver a la versión anterior</a>`);
+  if (ventana) acciones.push(`<a href="${ENLACE("buscar")}">Buscar versión nueva</a>`);
+  if (ventana && o.puede_volver) acciones.push(`<a href="${ENLACE("volver")}">Volver a la versión anterior</a>`);
   return franja("nov-version-nueva", "Versión nueva", o.estado === "lista" ? o.version : "", panel(titulo, detalle, `${cuerpo}${omitidas}<p class="nov-acciones">${acciones.join("")}</p>`));
 }
 
@@ -95,6 +95,6 @@ export function paginaNovedades(e) {
   return pagina({ titulo: "finco · novedades", encabezado: "Novedades", ceja: "Finanzas del hogar",
     actual: "registro", volver: { href: RUTAS.registro, texto: "Volver a Tu registro" }, css: `${CSS_NOVEDADES}\n${CSS_SALUD}`,
     debajo: `<p class="nov-nota">${queCorre(n.instalada)}</p>`,
-    cuerpo: ofertaDeVersion(n.oferta, n.instalada) + (e.salud ? enHoja(bloqueInstalacion(e.salud)) : "") + franja("nov-lo-nuevo", "Lo que trajo", "de la más nueva a la más vieja", `${reciente}${antes}${ilegibles}`),
+    cuerpo: ofertaDeVersion(n.oferta, n.instalada, n.ventana !== false) + (e.salud ? enHoja(bloqueInstalacion(e.salud)) : "") + franja("nov-lo-nuevo", "Lo que trajo", "de la más nueva a la más vieja", `${reciente}${antes}${ilegibles}`),
     huecos: e.huecos ?? [], acuse: e.acuse ?? null });
 }
