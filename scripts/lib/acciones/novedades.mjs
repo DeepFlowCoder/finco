@@ -1,7 +1,7 @@
 // P3 · «Novedades»: el acto de sólo lectura (`ver`), el armado impuro UNA vez. Lee sólo el registro de V3 (`data/version-instalada.json`,
 // el mismo validador de `version-registro.mjs`) y las notas trackeadas de `releases/` de ESTE código. Sin
 // git, sin libro, sin red. Componer lo hace `novedades.mjs` (PURO).
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { leerEstadoVersion } from "../version-registro.mjs";
@@ -48,4 +48,9 @@ function oferta({ raiz = RAIZ_CODIGO } = {}) {
   return leerOferta(raiz);
 }
 
-export const novedades = Object.freeze({ ver, instalada, oferta });
+/** Whether finco can offer «Buscar versión nueva» from this folder: only the installed app's window answers that link, so a copy with a .git folder cannot. */
+function buscable({ raiz = RAIZ_CODIGO } = {}) {
+  return !existsSync(join(raiz, ".git"));
+}
+
+export const novedades = Object.freeze({ ver, instalada, oferta, buscable });
