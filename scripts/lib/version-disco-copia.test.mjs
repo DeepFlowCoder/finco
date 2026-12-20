@@ -94,7 +94,10 @@ test("en una copia la nota heredada más alta es el piso: la versión siguiente 
 // copy (fetched from the origin's remote) audits its inherited notes the same as a clean clone.
 function copyHoldingTheOrigin({ tags }) {
   const origin = mkdtempSync(join(tmpdir(), "version-origin-"));
-  const go = (...a) => execFileSync("git", a, { cwd: origin, env: ENV, encoding: "utf8" });
+  // Both dates affect the commit ID copied into the note; the wall clock can make it resemble a card number.
+  const date = "2000-01-01T00:00:00Z";
+  const env = { ...ENV, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date };
+  const go = (...a) => execFileSync("git", a, { cwd: origin, env, encoding: "utf8" });
   go("init", "-q", "-b", "main");
   writeFileSync(join(origin, "history.txt"), "origin\n");
   go("add", "-A");
