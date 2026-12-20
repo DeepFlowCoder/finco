@@ -598,8 +598,8 @@ ${CSS_PULSADO}
 `.trim();
 
 /**
- * LA POLÍTICA DEL REFERENTE DE TODA SUPERFICIE CUYO PORTERO JUZGA EL `Origin` — hoy la app local
- * (`--app`) y las puertas del teléfono (`--pagos`, `--tablero`; «Los Huecos» se retiró: recibo 0319). UNA
+ * THE REFERRER POLICY OF EVERY SURFACE WHOSE PORTER JUDGES THE `Origin` — today the local app
+ * (`--app`), the standalone form and the phone doors (`--pagos`, `--tablero`; «Los Huecos» was retired: receipt 0319). UNA
  * definición: la cabecera del receptor y el `<meta>` de cada página la leen de acá, y el `<meta>`
  * es el que manda (el navegador aplica el del documento DESPUÉS de la cabecera).
  *
@@ -628,7 +628,7 @@ export const REFERENTE_DE_PORTERO = "same-origin";
  * promesa, no de la decoración.
  *
  * `referente` existe por UNA medición: ver `REFERENTE_DE_PORTERO` justo arriba. Lo pasan las
- * páginas de las superficies cuyo portero juzga el `Origin`; las demás conservan `no-referrer`.
+ * páginas de las superficies cuyo portero juzga el `Origin` (including the standalone form); the others keep `no-referrer`.
  *
  * `cabecera` (HTML ya escapado, con su `<h1>`) reemplaza al `<h1>` + subtítulo de siempre: la usa la
  * pantalla que viste la cabecera del tablero (ceja, título y su enlace de vuelta en una fila).

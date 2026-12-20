@@ -141,14 +141,28 @@ test("`realpathDelAncestro` resuelve el primer ancestro REAL y repega lo que fal
 
 // ── Las raíces reales ─────────────────────────────────────────────────────────
 
-test("las raíces son el ÁRBOL DE ESTE CÓDIGO más el temporal, y nada más", () => {
-  const r = raicesPermitidas();
+test("outside the test runner the roots are THIS CODE'S TREE plus the temp folder, and nothing else", () => {
+  const r = raicesPermitidas({});
   assert.equal(r[0], RAIZ_DEL_ARBOL);
   assert.ok(r.length <= 3, `raíces de más: ${r.length}`);
   for (const raiz of r) {
     assert.notEqual(raiz, "/", "`/` como raíz permitida anula la guarda entera");
     assert.notEqual(raiz, process.env.HOME, "el home entero anula la guarda entera");
   }
+});
+
+test("under the test runner (NODE_TEST_CONTEXT) the ONLY root is the system temp folder: the tree no longer counts", () => {
+  const r = raicesPermitidas({ NODE_TEST_CONTEXT: "child-v8" });
+  assert.deepEqual(r, [realpathSync(tmpdir())]);
+  assert.equal(raizQueContiene(join(RAIZ_DEL_ARBOL, "data", "base_datos", "ledger.sqlite"), r), null);
+});
+
+test("this file runs under the runner: `raicesPermitidas()` with no argument is already the temp list, and a ledger under the tree's `data/` is REFUSED leaving no trace", () => {
+  assert.ok(process.env.NODE_TEST_CONTEXT, "the instrument: this test must run under `node --test`");
+  assert.deepEqual(raicesPermitidas(), [realpathSync(tmpdir())]);
+  const enElArbol = join(RAIZ_DEL_ARBOL, "data", "confin-prueba-olvido-aislarse", "base_datos", "ledger.sqlite");
+  assert.throws(() => openLedger(enElArbol), (e) => e.code === MOTIVOS.FUERA);
+  assert.equal(existsSync(join(RAIZ_DEL_ARBOL, "data", "confin-prueba-olvido-aislarse")), false, "the guard left a directory in the tree");
 });
 
 test("la raíz sale de DÓNDE VIVE EL CÓDIGO: contiene a este propio fichero de prueba", () => {
@@ -249,9 +263,14 @@ test("NINGÚN script abre sqlite por su cuenta sin pasar por la guarda", () => {
     `abren sqlite sin consultar la guarda: ${sospechosos.join(", ")}`);
 });
 
-test("el módulo no ofrece una escotilla por variable de entorno", () => {
+test("the module offers no environment-variable hatch: the only one it reads, NODE_TEST_CONTEXT, only NARROWS the roots", () => {
   const src = readFileSync(join(AQUI, "confinamiento.mjs"), "utf8");
-  assert.ok(!/process\.env/.test(src), "una marca de entorno es fail-OPEN: si falta, no hay guarda");
+  const claves = new Set([...src.matchAll(/\b(?:entorno|process\.env)\.([A-Z_]+)/g)].map((m) => m[1]));
+  assert.deepEqual([...claves], ["NODE_TEST_CONTEXT"], "an environment mark that widens is fail-OPEN: if absent, there is no guard");
+  const base = raicesPermitidas({});
+  for (const marca of ["FC_RAIZ", "FC_FUERA", "FC_CONFINAMIENTO", "NODE_TEST_CONTEXT"]) {
+    for (const r of raicesPermitidas({ [marca]: "1" })) assert.ok(base.includes(r), `${marca} widened the roots with ${r}`);
+  }
 });
 
 test("`exigirLibroDelArbol` devuelve el permiso cuando pasa, y TIRA cuando no", () => conTmp((d) => {

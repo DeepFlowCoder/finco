@@ -15,7 +15,7 @@ export const EXCEPCIONES = Object.freeze({
   "scripts/lib/huecos-estado.test.mjs": 2197,
   "scripts/ingesta-pdf.mjs": 1975,
   "scripts/lib/app-local/contrato.mjs": 1880,
-  "scripts/onboarding-formulario.mjs": 1321,
+  "scripts/onboarding-formulario.mjs": 1314,
   "scripts/lib/tablero-hogar.test.mjs": 1275,
   "scripts/onboarding-mantenimiento.mjs": 1266,
   "scripts/lib/formulario-nomina.mjs": 1263,

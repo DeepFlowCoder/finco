@@ -101,7 +101,7 @@ test("ops/dev/corregir.sh fila … refuerzo también la pasa; sin la palabra, no
 });
 
 test("ops/dev/corregir.sh: una 4ª palabra desconocida, o `refuerzo` fuera de manual/fila, se RECHAZA", () => {
-  const sh = (...a) => spawnSync("sh", [GUION, ...a], { encoding: "utf8", cwd: RAIZ });
+  const sh = (...a) => spawnSync("sh", [GUION, ...a], { encoding: "utf8", cwd: RAIZ, env: { ...process.env, FC_DB: join(tmpdir(), "base-refuerzo-sin-libro.sqlite") } });
   let r = sh("manual", "likeu", "2026-03", "vision");
   assert.equal(r.status, 2); assert.match(r.stderr, /palabra desconocida/);
   r = sh("ver", "likeu", "2026-03", "refuerzo");

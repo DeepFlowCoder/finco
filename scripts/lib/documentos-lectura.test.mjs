@@ -6,6 +6,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { CWD_DE_PRUEBA } from "../../tests/herramientas/hogar-de-prueba.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,7 +21,7 @@ const SHA = "c3".repeat(32);
 
 function nodo(script, argv, input = "", env = {}) {
   return spawnSync(process.execPath, [join(ROOT, "scripts", script), ...argv], {
-    cwd: ROOT, encoding: "utf8", input, env: { ...process.env, ...env },
+    cwd: CWD_DE_PRUEBA, encoding: "utf8", input, env: { ...process.env, ...env },
   });
 }
 

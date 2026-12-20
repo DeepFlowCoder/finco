@@ -138,7 +138,7 @@ test("§FCLI-5 · FUGA: ni el nombre, ni el número, ni la terminación, ni un i
 
 test("§FCLI-6 · EN VIVO: `sh ops/categorias.sh formas [abonos]` arma la invocación; otra palabra es uso", () => {
   enDescarte((dir, db) => {
-    const env = { ...process.env, FC_DB: db, FC_LOCAL: join(dir, "no-local.json"), FC_STORE: join(dir, "no-store.json") };
+    const env = { ...process.env, FC_DB: db, FC_LOCAL: join(dir, "no-local.json"), FC_STORE: join(dir, "no-store.json"), FC_SESION: join(dir, "no-sesion.json") };
     const correr = (...a) => spawnSync("bash", [join(ROOT, "ops", "categorias.sh"), ...a], { cwd: ROOT, env, encoding: "utf8" });
     const c = correr("formas");
     assert.equal(c.status, 0, salida(c));

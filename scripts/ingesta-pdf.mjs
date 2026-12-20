@@ -414,6 +414,7 @@ if (args.ocr) {
     if (infoTrazos.saltados) console.error(`  ⚠ ${infoTrazos.saltados} stream(s) quedaron CON sus trazos (el re-deflado no entró en su hueco): des-lineado a medias`);
     if (infoTrazos.conTrazo) console.error(`  ⚠ ${infoTrazos.conTrazo} operador(es) que pintan Y trazan quedaron enteros: des-lineado a medias`);
     if (infoTrazos.noInflables) console.error(`  ⚠ ${infoTrazos.noInflables} stream(s) de contenido no se dejaron inflar`);
+    if (infoTrazos.excedenTope) console.error(`  ⚠ ${infoTrazos.excedenTope} stream(s) de contenido se negaron: se inflarían más allá del tope (inflado-excede-tope); quedaron CON sus trazos`);
     if (!infoTrazos.anulados) console.error("  ⚠ CERO trazos anulados: este documento no dibujaba rayas vectoriales, así que se leyó igual que siempre");
   }
   // QUIÉN LEYÓ. Callarlo deja creer que fue el de siempre — y los dos motores no leen lo mismo.

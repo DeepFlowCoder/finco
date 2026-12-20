@@ -11,6 +11,7 @@
 // Usage: node tests/herramientas/app-local-sintetica.mjs <output-directory> (relative to the caller or absolute).
 // Writes one HTML file per screen and prints its name and status.
 
+import { correr } from "../../scripts/lib/verificar-receptor.mjs";
 import { mkdirSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, dirname, resolve } from "node:path";
@@ -40,7 +41,6 @@ import { juzgarPermisoHogar } from "../../scripts/lib/personas-hogar.mjs";
 import { claseDeRuta } from "../../scripts/lib/rutas-hogar.mjs";
 import { estadosMandadoPorElHogar } from "./sintetica-estados-hogar.mjs";
 import { escribirAparatos } from "./app-local-sintetica-aparatos.mjs";
-
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 if (!process.argv[2]) { console.error("Usage: node tests/herramientas/app-local-sintetica.mjs <output-directory>"); process.exit(2); }
 const salida = resolve(process.argv[2]);
@@ -73,12 +73,14 @@ async function ladoCategorizar(tipo) {
 // V4 (recibo 0395): toda raíz trae un registro de V3 SINTÉTICO, así la barra se mide con su forma más
 // larga («v1.0.2 · instalada el 20 nov»); el commit es inventado y no apunta a nada.
 const VERSION_SINT = { formato: 1, fase: "instalada", actual: { version: "v1.0.2", commit: "a".repeat(40) }, anterior: null, servicios: [], instalada_en: "2026-11-20T18:00:00Z" };
+// `ordenar-estados.mjs` resolves a household from its working folder; `node --test` refuses the tree, so it runs from temp.
+const correrDesdeTemp = (args, opciones) => correr(args, String(args[0]).endsWith("ordenar-estados.mjs") ? { ...opciones, cwd: process.env.TMPDIR ?? "/tmp" } : opciones);
 const ctxDe = (rutas, extra = {}) => {
   if (extra.raiz) {
     mkdirSync(join(extra.raiz, "data"), { recursive: true, mode: 0o700 });
     writeFileSync(join(extra.raiz, "data/version-instalada.json"), JSON.stringify(VERSION_SINT), { mode: 0o600 });
   }
-  return { rutas, hoy: HOY, apagar() {}, ...extra };
+  return { rutas, hoy: HOY, apagar() {}, ejecutar: correrDesdeTemp, ...extra };
 };
 const pedir = (ctx, metodo, ruta, { consulta = {}, cuerpo = {} } = {}) => manejar({ metodo, ruta, consulta, cuerpo, ctx });
 const enviar = (ctx, form, { boton = null, extra = {} } = {}) => {
@@ -705,9 +707,7 @@ escribir("hogar-rechazo", { codigo: 403, cuerpo: paginaEntradaHogar("sin-sesion"
 {
   const { openLedger, migrate } = await import("../../scripts/lib/ledger.mjs");
   const { parseFixture, pdfDeTexto } = await import("./fixture-a-pdf.mjs");
-  const { correr } = await import("../../scripts/lib/verificar-receptor.mjs");
   const { cargar } = await import("../../scripts/lib/acciones/cargar.mjs");
-  const { readFileSync } = await import("node:fs");
   const dir = mkdtempSync(join(salida, "bandeja-"));
   const raiz = join(dir, "raiz");
   const estados = join(raiz, "data", "estados_cuenta");
@@ -736,7 +736,7 @@ escribir("hogar-rechazo", { codigo: 403, cuerpo: paginaEntradaHogar("sin-sesion"
   let darPaso;
   const paso = new Promise((r) => { darPaso = r; });
   const ejecutar = async (args, opciones) => {
-    if (!(String(args[0]).endsWith("ingesta-pdf.mjs") && args.map(String).includes("--ocr"))) return correr(args, opciones);
+    if (!(String(args[0]).endsWith("ingesta-pdf.mjs") && args.map(String).includes("--ocr"))) return correrDesdeTemp(args, opciones);
     await paso;
     const salidaOcr = "ingesta-pdf: INGERIDO — filas_nuevas=4\n  verificación contra totales declarados: CUADRA (4 movimientos)\n";
     return { codigo: 0, stdout: salidaOcr, stderr: "", salida: salidaOcr };

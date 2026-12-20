@@ -1850,17 +1850,17 @@ export function estadosConSaldoUltimo(db) {
 // --- Meses congelados (SPEC-F1§C1: cleared→locked, con historial de descongelo) ----
 
 /**
- * ¿Está congelado (I, P) HOY? Se DERIVA: existe fila vigente (descongelado_en IS NULL).
- * `false` si la tabla aún no existe (migración 0013): patrón degradable de leerRetiradas —
- * un candado que aún no existe no puede bloquear nada.
+ * Is (I, P) frozen TODAY? A current row exists (descongelado_en IS NULL). `false` ONLY when the table is missing (migration 0013);
+ * every other failure (busy database, disk) is RETHROWN: answering «not frozen» after a failure would let through what the lock refuses.
  */
 export function mesCongelado(db, institucion, periodo) {
   try {
     return Boolean(
       db.prepare("SELECT 1 ok FROM mes_congelado WHERE institucion=? AND periodo=? AND descongelado_en IS NULL").get(institucion, periodo),
     );
-  } catch {
-    return false;
+  } catch (e) {
+    if (/no such table: mes_congelado/i.test(String(e?.message))) return false;
+    throw e;
   }
 }
 

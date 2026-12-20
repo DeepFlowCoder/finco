@@ -106,5 +106,7 @@ test("CLI: plan y retirar no dicen un nombre de archivo por stdout ni stderr", (
 test("CLI: banderas y subcomandos fuera de la lista se rechazan (exit 2)", () => {
   assert.equal(cli(["plan", "--bd", "x"]).status, 2);
   assert.equal(cli(["leerr", "1"]).status, 2);   // `leer` existe desde el PR 4 (documentos-lectura.test.mjs)
-  assert.equal(cli(["retirar"]).status, 2);
+  // The ledger is a throwaway: without `--db` the CLI would reach for the tree's own household, which the test runner refuses.
+  const dir = mkdtempSync(join(tmpdir(), "documentos-"));
+  try { assert.equal(cli(["retirar", "--db", join(dir, "ledger.sqlite")]).status, 2); } finally { rmSync(dir, { recursive: true, force: true }); }
 });

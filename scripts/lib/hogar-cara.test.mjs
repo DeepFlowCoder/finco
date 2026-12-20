@@ -37,7 +37,7 @@ const PANTALLAS = [
 async function hogar(t) {
   const raiz = mkdtempSync(join(tmpdir(), "fc-cara-"));
   t.after(() => { rmSync(raiz, { recursive: true, force: true }); assert.equal(existsSync(raiz), false); });
-  const config = configuracionHogar({ hogar: true, raiz, "tailnet-host": NOMBRE_SINT });
+  const config = configuracionHogar({ hogar: true, raiz, "tailnet-host": NOMBRE_SINT, bitacora: join(raiz, "asesor") });
   mkdirSync(config.datos, { mode: 0o700 });
   await sembrarHogar(config.rutas.db, { raiz: RAIZ });
   const ahora = new Date("2026-10-06T18:00:00Z");

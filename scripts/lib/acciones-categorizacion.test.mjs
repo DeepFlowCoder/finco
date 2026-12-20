@@ -14,6 +14,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import "../../tests/herramientas/hogar-de-prueba.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, existsSync, mkdtempSync, rmSync, statSync, copyFileSync, mkdirSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -189,7 +190,7 @@ test("§ACC-ID-3 · reglas: agregar y quitar por la terminal y por la acción de
     }
     assert.equal(bytes(acc.local), bytes(cli.local));
 
-    assert.equal(node(["scripts/categorizacion-local.mjs", "quitar", "--local", cli.local, "--n", "1", "--confirmar"]).status, 0);
+    assert.equal(node(["scripts/categorizacion-local.mjs", "quitar", "--db", cli.db, "--local", cli.local, "--n", "1", "--confirmar"]).status, 0);
     const q = reglas.quitar.simular(reglas.quitar.ver(insumosDe(acc, { conLedger: false })), { n: 1 });
     assert.equal(reglas.quitar.aplicar(q, { token: q.token }).ok, true);
     assert.equal(bytes(acc.local), bytes(cli.local));
@@ -213,7 +214,7 @@ test("§ACC-ID-4 · vivienda: declarar (el total por stdin en la terminal) y qui
     assert.equal(vivienda.declarar.aplicar(plan, { token: plan.token }).ok, true);
     assert.equal(bytes(acc.local), bytes(cli.local));
 
-    assert.equal(node(["scripts/categorizacion-local.mjs", "quitar", "--local", cli.local, "--vivienda", "--confirmar"]).status, 0);
+    assert.equal(node(["scripts/categorizacion-local.mjs", "quitar", "--db", cli.db, "--local", cli.local, "--vivienda", "--confirmar"]).status, 0);
     const q = vivienda.quitar.simular(vivienda.quitar.ver(insumosDe(acc, { conLedger: false })));
     assert.equal(vivienda.quitar.aplicar(q, { token: q.token }).ok, true);
     assert.equal(bytes(acc.local), bytes(cli.local));

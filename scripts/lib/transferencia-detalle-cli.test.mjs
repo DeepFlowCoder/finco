@@ -19,6 +19,8 @@ const FIXTURE = join(RAIZ, "tests", "fixtures", "pdf-estado", "estado-santander-
 const XHTML = readFileSync(FIXTURE, "utf8");
 const TMP = mkdtempSync(join(tmpdir(), "transferencias-detalle-cli-"));
 after(() => rmSync(TMP, { recursive: true, force: true }));
+// The usage paths never touch a household; the launcher still resolves one first, and under `node --test` the tree is refused.
+const ENTORNO_SIN_HOGAR = { ...process.env, FC_DB: join(TMP, "sin-uso.sqlite"), FC_RAIZ: join(TMP, "sin-uso") };
 
 const CARPETA = "_cuentas/santander/sintetica";
 const CLABE = ["0121", "8000", "1122", "3344", "56"].join("") + "78";
@@ -130,8 +132,8 @@ test("§TDC-3 — FUGA: ni la ingesta ni el relleno imprimen nada del detalle, c
 });
 
 test("§TDC-4 — uso: un subcomando desconocido o una bandera desconocida es exit 2, y sin libro es exit 1", () => {
-  assert.equal(spawnSync("sh", ["ops/transferencias.sh", "otra"], { cwd: RAIZ }).status, 2);
-  assert.equal(spawnSync("sh", ["ops/transferencias.sh", "rellenar", "quizas"], { cwd: RAIZ }).status, 2);
+  assert.equal(spawnSync("sh", ["ops/transferencias.sh", "otra"], { cwd: RAIZ, env: ENTORNO_SIN_HOGAR }).status, 2);
+  assert.equal(spawnSync("sh", ["ops/transferencias.sh", "rellenar", "quizas"], { cwd: RAIZ, env: ENTORNO_SIN_HOGAR }).status, 2);
   const r = spawnSync(process.execPath, ["scripts/transferencias-detalle.mjs", "--bd", "x"], { cwd: RAIZ, encoding: "utf8" });
   assert.equal(r.status, 2);
   assert.match(r.stderr, /--bd/);

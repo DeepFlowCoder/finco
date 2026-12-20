@@ -30,8 +30,8 @@ try {
     console.log(rutaHogar(rel, raizPedida));
   } else if (sub === "recuperar" && !rel) {
     // Also frees the locks a migrator left behind when it died after removing its journal.
-    recuperarHogar(raiz);
-    raizHogar(raiz);
+    recuperarHogar(raizPedida ?? raiz);
+    raizHogar(raizPedida ?? raiz);
   } else if (sub === "migrar" && !rel) {
     if (leerPuntero(raiz) !== null && !existsSync(join(raiz, DIARIO_DE_MIGRACION))) { raizHogar(raiz); console.log("El hogar ya está en una sola unidad."); process.exit(0); }
     exigirAppCerrada(raiz);

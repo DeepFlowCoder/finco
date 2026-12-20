@@ -132,7 +132,8 @@ case "${1:-}" in
     echo "ABRE ESTO EN SU TELÉFONO (misma tailnet):"
     echo "  http://$(maquina):$PUERTO"
     echo ""
-    node "$CLI" --etiqueta "$ET" --puerto "$PUERTO" --db "$DB" --store "$STORE" ${EXTRA[@]+"${EXTRA[@]}"}
+    NOMBRE="$(maquina)"
+    node "$CLI" --etiqueta "$ET" --puerto "$PUERTO" --db "$DB" --store "$STORE" ${NOMBRE:+--nombre-formulario "$NOMBRE"} ${EXTRA[@]+"${EXTRA[@]}"}
     ;;
 
   huecos)

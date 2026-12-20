@@ -15,6 +15,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { CWD_DE_PRUEBA } from "../../tests/herramientas/hogar-de-prueba.mjs";
 import { spawnSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -103,7 +104,7 @@ function mundo({ bandeja = false, carga = false } = {}) {
   migrate(h, join(ROOT, "db", "migrations"));
   h.close();
   const llamadas = [];
-  const ejecutar = (args, opciones) => { llamadas.push(args.map(String)); return correr(args, opciones); };
+  const ejecutar = (args, opciones) => { llamadas.push(args.map(String)); return correr(args, args[0]?.endsWith("ordenar-estados.mjs") ? { ...opciones, cwd: CWD_DE_PRUEBA } : opciones); };
   const ctx = {
     rutas: { db, local: join(dir, "local.json"), store: join(dir, "recl.json"), sesion: join(dir, "ses.json"), taxonomia: join(ROOT, "taxonomy.json") },
     raiz, hoy: "2026-10-27", apagar: () => {}, ejecutar,
@@ -140,7 +141,7 @@ const enviar = (m, form, extra = {}) => m.pedir("POST", form.action, { cuerpo: {
 // ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 const CLI_ORDENAR = join(ROOT, "scripts", "ordenar-estados.mjs");
-const ordenarCli = (args) => spawnSync(process.execPath, [CLI_ORDENAR, ...args], { cwd: ROOT, encoding: "utf8" });
+const ordenarCli = (args) => spawnSync(process.execPath, [CLI_ORDENAR, ...args], { cwd: CWD_DE_PRUEBA, encoding: "utf8" });
 
 test("§P4-1 · `ordenar-estados --json`: UNA línea con clasificados, pendientes y movidos, y el MISMO árbol que la terminal", () => {
   const a = mundo({ bandeja: true });
@@ -264,7 +265,7 @@ test("§P4-4 · `acuseDeIngesta` dice lo MISMO que el `sed` de la terminal, y `o
   const sh = readFileSync(join(ROOT, "ops", "cargar.sh"), "utf8");
   assert.doesNotMatch(sh, /filas_nuevas=\\\(/);
   assert.match(sh, /node scripts\/cargar\.mjs acuse --codigo "\$RC"/);
-  const r = spawnSync(process.execPath, [join(ROOT, "scripts", "cargar.mjs"), "acuse", "--codigo", "1"], { cwd: ROOT, encoding: "utf8", input: casos[4][0] });
+  const r = spawnSync(process.execPath, [join(ROOT, "scripts", "cargar.mjs"), "acuse", "--codigo", "1"], { cwd: CWD_DE_PRUEBA, encoding: "utf8", input: casos[4][0] });
   assert.equal(r.stdout, "\tdescuadre-contra-totales\n");
 });
 
@@ -285,7 +286,7 @@ test("§P4-4b · el acuse dice si lo que entró CUADRA, entró con un descuadre 
 
 const CLI_CARGAR = join(ROOT, "scripts", "cargar.mjs");
 const planJson = (m) => {
-  const r = spawnSync(process.execPath, [CLI_CARGAR, "plan", "--json", "--raiz", m.raiz, "--db", m.db], { cwd: ROOT, encoding: "utf8" });
+  const r = spawnSync(process.execPath, [CLI_CARGAR, "plan", "--json", "--raiz", m.raiz, "--db", m.db], { cwd: CWD_DE_PRUEBA, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   const lineas = r.stdout.trim().split("\n");
   assert.equal(lineas.length, 1, "stdout es UNA línea JSON");

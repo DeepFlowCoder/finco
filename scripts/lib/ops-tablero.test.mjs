@@ -176,7 +176,7 @@ async function arnes() {
   const puerto = puertoLibre();
   const env = {
     ...process.env, PATH: `${stubs.bin}:${process.env.PATH}`, HOME: join(dir, "home"),
-    FC_DB: join(dir, "ledger.sqlite"), FC_RAIZ: join(dir, "raiz"), FC_TABLERO_DIR: join(dir, "tablero"),
+    FC_DB: join(dir, "ledger.sqlite"), FC_RAIZ: join(dir, "raiz"), FC_HOGAR_RAIZ: join(dir, "raiz"), FC_TABLERO_DIR: join(dir, "tablero"),
     FC_TABLERO_LOG: join(dir, "tablero.log"), FC_LAUNCHAGENTS: join(dir, "agentes"), PUERTO_TABLERO: String(puerto),
   };
   // EL GUARD DE LA FLOTA: antes de correr nada, `tailscale` y `launchctl` TIENEN que ser los descartes.
@@ -284,9 +284,15 @@ test("EN VIVO: con un tailscale que no dice Running, el envoltorio sale ≠ 0 si
 
 test("EN VIVO: con el puerto reservado en manos de OTRO, el envoltorio no publica (no le pone la tailnet delante)", async () => {
   const a = await arnes();
-  const otro = spawn(process.execPath, ["-e", `require("node:http").createServer((q,s)=>s.end("otro")).listen(${a.puerto},"127.0.0.1")`]);
+  const otro = spawn(process.execPath, ["-e", `require("node:http").createServer((q,s)=>s.end("otro")).listen(${a.puerto},"127.0.0.1",()=>console.log("escuchando"))`]);
   try {
-    for (let i = 0; i < 50 && listeners(a.puerto) === ""; i++) await dormir(100);
+    // A fixed polling budget lost the race on a loaded machine: the child's own word is the signal.
+    await new Promise((ok, mal) => {
+      otro.once("error", mal);
+      otro.once("exit", (c) => mal(new Error(`the child exited (${c}) before it was listening`)));
+      otro.stdout.once("data", ok);
+    });
+    assert.notEqual(listeners(a.puerto), "", "the other process is not listening");
     const r = spawnSync("bash", [ENVOLTORIO], { env: a.env, encoding: "utf8" });
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /lo tiene OTRO proceso/);

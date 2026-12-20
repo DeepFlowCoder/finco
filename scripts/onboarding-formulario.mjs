@@ -143,7 +143,7 @@ import {
   bloquesQueExigeElBorrador, resumenDeBorrador, archivoDeBorrador, borradoresCaducados,
   SECCIONES, DIR_BORRADORES, BORRADOR_CADUCA_DIAS,
 } from "./lib/formulario-nomina.mjs";
-import { recordatorioDeGastos } from "./lib/recordatorio-gastos.mjs";
+import { leerRecordatorioDeDisco } from "./lib/recordatorio-disco.mjs";
 import { abrirLedgerLectura, leerCuentas, leerParticipantes } from "./lib/ledger.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { exigirDbStoreParejos } from "./lib/escritura-real.mjs";
@@ -163,6 +163,7 @@ import { crearJuezPermanente } from "./lib/sesiones-disco.mjs";
 import { crearQuienEs, PUERTO_TABLERO, RUTAS_TABLERO, TOPE_WHOIS_MS } from "./lib/tablero-siempre.mjs";
 // LA QUINTA: la app local. El despacho, el portero (juez PURO) y la lectura de insumos viven allá.
 import { manejar as manejarAppLocal } from "./lib/app-local/app.mjs";
+import { peticionEsLocal, nombreDeMaquina } from "./lib/origen-local.mjs";
 import { juzgar as juzgarAppLocal, cabeceraDeSesion, MOTIVOS_DE_PORTERO, VIGENCIA_ENTRADA_MS, MAX_SESIONES } from "./lib/app-local/portero.mjs";
 import { PUERTO_APP, RUTA_DE_ENTRADA, CSP_APP_LOCAL, RUTAS as RUTAS_APP, RUTAS_CSV_ACTIVIDAD } from "./lib/app-local/contrato.mjs";
 import { TOPE_DEL_CUERPO as TOPE_RECEPCION_PDF } from "./lib/recepcion-pdf.mjs";
@@ -231,6 +232,8 @@ const BANDERAS = new Set([
   // La sexta: la puerta permanente. `--sesiones` y `--enrolar` son los dos archivos del juez
   // (el de las sesiones y el de la ventana); el nombre y la cuenta de la tailnet, los de `--pagos`.
   "tablero", "sesiones", "enrolar", "hogar", "hogar-dir",
+  // The standalone form's own tailnet machine name (the phone's Host), not a flag of the permanent door.
+  "nombre-formulario",
 ]);
 // Banderas SIN valor. Sin esta lista se comerían el siguiente token como si fuera su valor y el
 // argumento de atrás desaparecería en silencio (mismo criterio que `onboarding-mantenimiento`).
@@ -270,24 +273,8 @@ if (args["hogar-dir"] != null) {
 // Existen para poder mirar y probar la página sin encender un receptor: la superficie de red
 // es lo caro, y no hace falta pagarla para revisar el HTML ni para regenerar el papel.
 
-// LA LISTA QUE IMPIDE OLVIDAR sale de `taxonomy.json` — las 25 categorías que el capitán
-// construyó contra su gasto REAL— y no de un catálogo escrito acá. Si el archivo no se puede
-// leer, la lista va VACÍA y se DICE: caer a una lista genérica de "gastos comunes" sería
-// inventarle una vida, que es exactamente lo que el encargo prohibía. El archivo está
-// trackeado y no lleva un solo monto (su propio `_nota` lo declara), así que leerlo acá no
-// mueve la frontera de privacidad.
 const TAXONOMIA_DEFAULT = join(HERE, "..", "taxonomy.json");
-function leerRecordatorio() {
-  const ruta = args.taxonomia || TAXONOMIA_DEFAULT;
-  try {
-    const r = recordatorioDeGastos(JSON.parse(readFileSync(ruta, "utf8")));
-    if (!r.items.length) console.log(`  ⚠ el recordatorio va VACÍO: ${ruta} no declaró ninguna categoría sugerible.`);
-    return r.items;
-  } catch {
-    console.log(`  ⚠ el recordatorio va VACÍO: no se pudo leer ${ruta}. El formulario funciona igual, pero sin la lista contra el olvido.`);
-    return [];
-  }
-}
+const leerRecordatorio = () => leerRecordatorioDeDisco(args.taxonomia || TAXONOMIA_DEFAULT);
 
 if (args.plantilla) {
   writeFileSync(args.plantilla, plantillaMarkdown({ recordatorio: leerRecordatorio() }));
@@ -371,6 +358,13 @@ const TAILNET_USUARIO = args["tailnet-usuario"] == null ? null : String(args["ta
 // «Corregir un mes» resuelve por el plan (`cargar plan-item --raiz`); las pruebas no leen `data/`.
 if (!MODO_PUERTA && (TAILNET_HOST !== null || TAILNET_USUARIO !== null || (args.raiz != null && !MODO_APP_LOCAL))) {
   console.error("onboarding-formulario: RECHAZADO — [bandera-de-pagos] --tailnet-host y --tailnet-usuario son de --pagos y --tablero; --raiz, de ésas y de --app.");
+  process.exit(2);
+}
+// The standalone form is published by `tailscale serve`, which passes the phone's Host and Origin through unchanged
+// (receipt 0255): it admits the one machine name `ops/formulario.sh abrir` prints, and no other surface takes the flag.
+const NOMBRE_FORMULARIO = nombreDeMaquina(args["nombre-formulario"]);
+if (args["nombre-formulario"] != null && (MODO_PUERTA || MODO_APP_LOCAL || !NOMBRE_FORMULARIO)) {
+  console.error("onboarding-formulario: RECHAZADO — [nombre-formulario] --nombre-formulario es sólo del formulario suelto y lleva un nombre de máquina válido.");
   process.exit(2);
 }
 if (MODO_PUERTA && ((TAILNET_HOST === null) !== (TAILNET_USUARIO === null))) {
@@ -844,13 +838,8 @@ function apagar(motivo, codigo) {
   process.exit(codigo);
 }
 
-// `no-referrer` en todas las superficies salvo las cuyo portero juzga el `Origin` (la app local y
-// las puertas), que usan `same-origin` — la razón está medida en
-// `REFERENTE_DE_PORTERO` (`lib/pagina-local.mjs`): con `no-referrer` el navegador manda
-// `Origin: null` en los POST de sus propios formularios y el portero los negaría. La condición es
-// UNA y nombra el hecho («este modo juzga el Origin»), no una lista de excepciones por superficie.
-const JUZGA_EL_ORIGEN = MODO_APP_LOCAL || MODO_PUERTA;
-const POLITICA_DE_REFERENTE = JUZGA_EL_ORIGEN ? REFERENTE_DE_PORTERO : "no-referrer";
+// Every surface judges the `Origin` now, so all say `same-origin`: with `no-referrer` the person's own POST sends `Origin: null`.
+const POLITICA_DE_REFERENTE = REFERENTE_DE_PORTERO;
 
 function responder(res, codigo, cuerpo, tipo = "text/html; charset=utf-8", extra = {}) {
   res.writeHead(codigo, {
@@ -1132,6 +1121,10 @@ const servidor = createServer((req, res) => {
     despacharAppLocal(req, res, ruta, consulta, veredicto.sesion);
     return undefined;
   }
+
+  // The standalone form, like the app's porter, judges Host and Origin before the clock restarts: a request that is not the person's is no sign of life.
+  const origen = peticionEsLocal({ host: req.headers.host, origin: req.headers.origin }, { puerto, nombresPermitidos: NOMBRE_FORMULARIO ? [{ esquema: "http", nombre: NOMBRE_FORMULARIO, puerto }] : [] });
+  if (!origen.ok) return rechazarEnLaPuerta(res, req.method, ruta, origen.motivo);
 
   if (req.method === "GET" && ruta === "/") {
     // SEÑAL DE VIDA: alguien tiene el formulario delante. El reloj se reinicia ANTES de armar la

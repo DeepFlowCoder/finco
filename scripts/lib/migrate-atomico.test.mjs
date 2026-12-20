@@ -75,30 +75,72 @@ test("ARREGLO 1 — idempotencia: re-migrar sin nada pendiente devuelve 0 y no c
   }
 });
 
-// ─── ARREGLO 3 — guard de ORDEN en los CLIs ─────────────────────────────────────────────────
-// Escanea scripts/*.mjs (los CLIs; NO lib, NO tests). Para cada uno que CORRA migrate(), exige que
-// exigirEscrituraSegura() aparezca ANTES. Robustez: se strippean comentarios primero (si no, la
-// propia PROSA que documenta el patrón —"exigirEscrituraSegura(...), migrate(...)"— daría falso
-// rojo) y se cuentan sólo llamadas reales `nombre(`.
+// ─── FIX 3 — ORDER guard in the CLIs and in lib/ ─────────────────────────────────────────────
+// Scans scripts/*.mjs (the CLIs) AND scripts/lib (recursive, no tests). Every file that RUNS migrate()
+// must call exigirEscrituraSegura() BEFORE it. It used to look only at the first level: a lib/ module
+// migrating a real database without probing the volume went unseen.
+// Comments are stripped first (the prose that documents the pattern would give a false red) and only
+// real `name(` calls are counted.
 function stripComentarios(src) {
   return src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
 }
 
-test("ARREGLO 3 — en cada CLI que migra, exigirEscrituraSegura() precede a migrate() (la sonda antes de escribir)", () => {
-  const scriptsDir = join(dirname(fileURLToPath(import.meta.url)), "..");
-  const clis = readdirSync(scriptsDir).filter((f) => f.endsWith(".mjs"));
-  let revisados = 0;
+function fuentesDe(dir, { recursivo }) {
+  const out = [];
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const ruta = join(dir, e.name);
+    if (e.isDirectory()) { if (recursivo) out.push(...fuentesDe(ruta, { recursivo })); continue; }
+    if (e.name.endsWith(".mjs") && !e.name.endsWith(".test.mjs")) out.push(ruta);
+  }
+  return out;
+}
+
+/** The sources in `fuentes` that migrate without probing first. Pure over the text: the cases below test it. */
+function invertidosEn(fuentes) {
   const invertidos = [];
-  for (const f of clis) {
-    const src = stripComentarios(readFileSync(join(scriptsDir, f), "utf8"));
+  let revisados = 0;
+  for (const [nombre, texto] of fuentes) {
+    const src = stripComentarios(texto);
     const iMigrate = src.search(/\bmigrate\(/);
-    if (iMigrate === -1) continue; // este CLI no migra (lector puro): no aplica
+    if (iMigrate === -1) continue; // does not migrate (pure reader): not applicable
     const iProbe = src.search(/\bexigirEscrituraSegura\(/);
     revisados++;
-    if (iProbe === -1 || iProbe > iMigrate) invertidos.push(f);
+    if (iProbe === -1 || iProbe > iMigrate) invertidos.push(nombre);
   }
-  assert.ok(revisados >= 10, `esperaba escanear los ~12 CLIs que migran, escaneé ${revisados}`);
-  assert.deepEqual(invertidos, [], `estos CLIs migran sin sondar antes (bug de re-veredicto): ${invertidos.join(", ")}`);
+  return { invertidos, revisados };
+}
+
+// The lib/ modules that migrate WITHOUT probing, each with its reason. The list only shrinks: a new
+// entry is a module migrating a database without looking at the volume, and must say why that is safe.
+const LIB_SIN_SONDA = new Map([
+  ["datos-importar.mjs", "migrates a temporary COPY of the imported ledger, never the live one"],
+  ["pago-hecho-sintetico.mjs", "seeds a `db` the test passes in (synthetic, in memory or in a temp folder)"],
+  ["asesor/ledger-sintetico.mjs", "creates the advisor's synthetic ledger at the throwaway path it is given"],
+]);
+
+test("FIX 3 — in every CLI and lib/ module that migrates, exigirEscrituraSegura() precedes migrate() (probe before writing)", () => {
+  const aqui = dirname(fileURLToPath(import.meta.url));
+  const scriptsDir = join(aqui, "..");
+  const leer = (rutas, base) => rutas.map((r) => [r.slice(base.length + 1), readFileSync(r, "utf8")]);
+  const clis = invertidosEn(leer(fuentesDe(scriptsDir, { recursivo: false }), scriptsDir));
+  const libs = invertidosEn(leer(fuentesDe(aqui, { recursivo: true }), aqui));
+  assert.ok(clis.revisados >= 10, `expected to scan the ~12 CLIs that migrate, scanned ${clis.revisados}`);
+  assert.ok(libs.revisados >= 5, `expected to scan the lib/ modules that migrate, scanned ${libs.revisados}`);
+  assert.deepEqual(clis.invertidos, [], `these CLIs migrate without probing first: ${clis.invertidos.join(", ")}`);
+  const sinRazon = libs.invertidos.filter((n) => !LIB_SIN_SONDA.has(n));
+  assert.deepEqual(sinRazon, [], `these lib/ modules migrate without probing first and without a stated reason: ${sinRazon.join(", ")}`);
+  const vencidas = [...LIB_SIN_SONDA.keys()].filter((n) => !libs.invertidos.includes(n));
+  assert.deepEqual(vencidas, [], `these exceptions are no longer needed (remove them from LIB_SIN_SONDA): ${vencidas.join(", ")}`);
+});
+
+test("FIX 3 — the scanner judges ORDER: probe after, probe absent and migrate only in a comment", () => {
+  const casos = [
+    ["despues.mjs", "migrate(db, d); exigirEscrituraSegura(db);"],
+    ["ausente.mjs", "const db = x; migrate(db, d);"],
+    ["antes.mjs", "exigirEscrituraSegura(db); migrate(db, d);"],
+    ["comentario.mjs", "// migrate(db) es forward-only\n/* migrate( */ const x = 1;"],
+  ];
+  assert.deepEqual(invertidosEn(casos).invertidos, ["despues.mjs", "ausente.mjs"]);
 });
 
 // ─── P1 — guard contra la RE-APARICIÓN de la resolución de perfil por string ────────────────────

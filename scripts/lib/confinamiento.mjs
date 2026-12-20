@@ -110,10 +110,16 @@ export const RAIZ_DEL_ARBOL = (() => {
  * `tests/herramientas/` corren sobre bases de descarte en `mktemp -d`, y sin él la
  * suite entera se cae. Es un HUECO declarado (un trabajador podría copiar el libro a
  * `/tmp` y leerlo desde ahí) — pero eso ya no es un accidente, son dos actos.
+ *
+ * UNDER THE TEST RUNNER (`NODE_TEST_CONTEXT`, which the runner passes to its children) the tree
+ * is NOT a root: only the system temp folder is. A test that forgets to isolate cannot open a
+ * ledger under the tree's `data/`; it is refused with `fuera-del-arbol` and goes red instead of
+ * touching the data of whoever runs the suite. `entorno` is a function parameter ONLY so both
+ * branches can be tested; no flag or variable loosens it.
  */
-export function raicesPermitidas() {
-  const raices = [RAIZ_DEL_ARBOL];
-  for (const t of [tmpdir(), "/tmp"]) {
+export function raicesPermitidas(entorno = process.env) {
+  const raices = entorno.NODE_TEST_CONTEXT ? [] : [RAIZ_DEL_ARBOL];
+  for (const t of entorno.NODE_TEST_CONTEXT ? [tmpdir()] : [tmpdir(), "/tmp"]) {
     try {
       const real = realpathSync(t);
       if (!raices.includes(real)) raices.push(real);

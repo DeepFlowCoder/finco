@@ -251,12 +251,12 @@ case "${1:-}" in
     preguntar n "número a quitar (v = vivienda, c2 = cuenta #2)"
     case "$n" in
       v) QUE=(--vivienda) ;;
-      c*) QUE=(--cuenta "${n#c}" --db "$DB") ;;
+      c*) QUE=(--cuenta "${n#c}") ;;
       *) QUE=(--n "$n") ;;
     esac
-    node "$CLI" quitar --local "$LOCAL" "${QUE[@]}"
+    node "$CLI" quitar --db "$DB" --local "$LOCAL" "${QUE[@]}"
     preguntar ok "¿quitarla? (s/N)"
-    if [ "$ok" = "s" ]; then node "$CLI" quitar --local "$LOCAL" "${QUE[@]}" --confirmar; else echo "no se tocó nada."; fi
+    if [ "$ok" = "s" ]; then node "$CLI" quitar --db "$DB" --local "$LOCAL" "${QUE[@]}" --confirmar; else echo "no se tocó nada."; fi
     ;;
 
   grupos)

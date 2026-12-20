@@ -48,7 +48,8 @@
 // corrida saldría anunciando una lectura que no ocurrió — el instrumento mintiendo en la
 // dirección que tranquiliza.
 
-import { inflateSync, deflateSync } from "node:zlib";
+import { deflateSync } from "node:zlib";
+import { inflarAcotado, MOTIVOS_DE_INFLADO } from "./pdf-inflado.mjs";
 import { tokensDeContenido, objetosIndirectos, diccionarioEn } from "./pdf-contenido.mjs";
 
 function err(codigo, mensaje) {
@@ -147,12 +148,13 @@ export function contenidosDePaginas(buf) {
  *
  * @param {Buffer} pdf  los bytes del archivo
  * @returns {{pdf:Buffer, paginas:number, parchados:number, saltados:number,
- *            anulados:number, conTrazo:number, noInflables:number}}
+ *            anulados:number, conTrazo:number, noInflables:number, excedenTope:number}}
  *   `paginas`     objetos de contenido que el documento declara.
  *   `parchados`   streams reescritos · `saltados` los que no entraron en su hueco.
  *   `anulados`    operadores de trazo neutralizados (0 = el documento no dibujaba rayas ahí).
  *   `conTrazo`    operadores que pintan Y trazan que quedaron enteros (des-lineado a medias).
  *   `noInflables` streams de contenido que no se dejaron inflar (¿otro filtro?).
+ *   `excedenTope` streams that would INFLATE past `TOPE_INFLADO_BYTES`: they are refused and keep their strokes.
  * @throws {Error} `.codigo` = `sin-trazos-sin-contenido` · `sin-trazos-sin-streams`
  */
 export function quitarTrazos(pdf) {
@@ -165,7 +167,7 @@ export function quitarTrazos(pdf) {
   const objetos = objetosIndirectos(buf);
   const s = buf.toString("latin1");
   const out = Buffer.from(buf);
-  let parchados = 0, saltados = 0, anulados = 0, conTrazo = 0, noInflables = 0, vistos = 0;
+  let parchados = 0, saltados = 0, anulados = 0, conTrazo = 0, noInflables = 0, excedenTope = 0, vistos = 0;
 
   for (const num of contenidos) {
     const off = objetos.get(num);
@@ -178,8 +180,13 @@ export function quitarTrazos(pdf) {
     const b = s.indexOf("endstream", d0);
     if (b < 0) continue;
     vistos++;
-    let dec;
-    try { dec = inflateSync(buf.subarray(d0, b)); } catch { noInflables++; continue; }
+    const inflado = inflarAcotado(buf.subarray(d0, b));
+    if (!inflado.datos) {
+      // Left untouched (strokes stay), and counted apart so the caller can say «too big», not «odd filter».
+      if (inflado.motivo === MOTIVOS_DE_INFLADO.EXCEDE_TOPE) excedenTope++; else noInflables++;
+      continue;
+    }
+    const dec = inflado.datos;
     const r = anularTrazos(dec);
     conTrazo += r.conTrazo;
     if (r.anulados === 0) continue; // nada que reescribir: este stream no dibujaba rayas
@@ -198,5 +205,5 @@ export function quitarTrazos(pdf) {
     throw err("sin-trazos-sin-streams",
       "las páginas declaran contenido pero ninguno de sus streams se pudo localizar");
   }
-  return { pdf: out, paginas: contenidos.size, parchados, saltados, anulados, conTrazo, noInflables };
+  return { pdf: out, paginas: contenidos.size, parchados, saltados, anulados, conTrazo, noInflables, excedenTope };
 }
