@@ -138,12 +138,15 @@ test("bring your data and the new version are finco-ventana: links and the versi
   assert.deepEqual(juzgarPagina(html), []);
 });
 
-test("an empty home opens with «Trae tus datos» and its empty ledger still draws the board", async () => {
+// FINC-62: with nothing done the guided start heads the board and «Trae tus datos» is its secondary link, so
+// «Por decidir» does not draw a card that competes with the first step.
+test("an empty home opens with the guided start, «Trae tus datos» as its link and no «Por decidir» card", async () => {
   await conHogar(({ app }) => {
     const r = app()("GET", RUTAS.tablero);
     assert.equal(r.codigo, 200, r.cuerpo.slice(0, 300));
-    assert.equal(titulo(tarjetas(r.cuerpo)[0]), "Trae tus datos");
-    assert.match(r.cuerpo, /href="finco-ventana:importar"/);
+    assert.match(r.cuerpo, /Tu tablero se arma con tres cosas/);
+    assert.deepEqual(tarjetas(r.cuerpo), []);
+    assert.match(r.cuerpo, /href="finco-ventana:importar">Trae tus datos</);
   }, { variante: "vacio" });
 });
 

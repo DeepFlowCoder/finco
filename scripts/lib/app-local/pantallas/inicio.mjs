@@ -9,7 +9,7 @@
 import { esc } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";
 
-export const TOTAL_DE_PASOS = 3;
+const TOTAL_DE_PASOS = 3;
 
 /** The three steps, in the order they are done. `hecho` is read from the facts by `estadoDelInicio`. */
 const PASOS = Object.freeze([
@@ -26,7 +26,7 @@ const PASOS = Object.freeze([
  * is done; its content still declares its own gaps as today. «Hoy» waits for the accounts because its next payments
  * and alerts come from them; «Nivel de ajuste» for the income that the plan splits.
  */
-export const BLOQUES_DEL_TABLERO = Object.freeze([
+const BLOQUES_DEL_TABLERO = Object.freeze([
   { id: "hoy", nombre: "Hoy", que: "lo libre del día y los próximos pagos", paso: 2 },
   { id: "nivel", nombre: "Nivel de ajuste", que: "cuánto ajustar para pagar deudas", paso: 1 },
   { id: "mes", nombre: "Este mes", que: "ingreso contra gasto y presupuesto por categoría", paso: 3 },
