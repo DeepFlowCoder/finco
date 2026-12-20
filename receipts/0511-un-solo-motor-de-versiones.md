@@ -1,28 +1,32 @@
 ---
 receipt: 0511
 clauses: [SPEC-app-local§registro]
-code_sha: f46962a
+code_sha: 5530189
 verifier: code
-novedad: One update engine is left: the package engine that installs and goes back from the app. The folder-of-use tools (ops/version.sh, carpeta-de-uso, a-la-app and the icon installer) are gone, and a copy run from source changes version by hand with git.
+novedad: Finco keeps one update engine, the package engine that installs and goes back from the app. A copy run from source now changes version by hand with git, and the phone accepts it only after an explicit recorded act.
 ---
 
 # 0511 — one update engine: the package engine
 
 ## red
 
-Two update engines ran side by side: the folder-of-use engine (`ops/version.sh`, `ops/carpeta-de-uso.sh`, the icon installer and its window commands) and the package engine. Their promises could drift apart, and the folder engine's tests reached into the git checkout. The shared core (version record, household copy primitives) lived in the folder engine's files.
+Two update engines ran side by side: the folder-of-use engine (install and go-back by git checkout, its icon installer and its window commands) and the package engine that installs `finco.app`. Their promises could drift apart, and the folder engine's tests reached into the git checkout. The shared core (the installed-version record and its reader) lived in the folder engine's files.
 
 ## green
 
-- Sabotage of the package engine's promises, one at a time, each run restored from git afterwards. Each one fails exactly its matching test and no other, in `scripts/lib/actualizar-paquete.test.mjs` (17 tests before the sabotage, all passing without it):
-  - lock: `tomarCandados([], …)` in `actualizar-paquete.mjs` → the write-lock test fails (16 pass, 1 fail).
-  - interrupted install: the guard that declares `version-recuperacion-pendiente` removed → only the interrupted-install test fails.
-  - retention: `p.id !== id && p.id !== protegido` cut to `p.id !== id` in `restauracion-disco.mjs` → only the retention test fails.
-  - inverse steps: `if (p.movido)` replaced by `if (false && p.movido)` in `version-restaurar.mjs` → only the inverse-steps test fails.
-- Fast gate (`node --test` over the `rapidas` tanda) at `687a360` (the code at `f46962a` plus this receipt): 3914 tests, 3914 pass, 0 fail, exit 0.
-- Slow tanda (`lentas`) at `687a360`: 1570 tests, 1568 pass, 0 fail, 2 skipped, exit 0.
-- The retired test files that old receipts cite in a `green` (`carpeta-a-la-app`, `instalar-version`, `version-ofertas`) are listed in `scripts/lib/pruebas-retiradas.mjs`, so the daily canary does not raise on them.
+- Each guard of the package engine was broken once in a scratch copy of the tree, and the test named for it failed, the worktree untouched. `node --test scripts/lib/actualizar-paquete.test.mjs => fails with the guard removed, passes with it`.
+  - lock: `tomarCandados([], …)` → the write-lock test fails.
+  - interrupted install: the refusal of `version-recuperacion-pendiente` removed → the interrupted-install test fails.
+  - cut after the journal: the copy kept beside the app always taken from `anterior` → the cut-after-journal and cut-during-restore tests fail.
+  - retention: the protection of the point the record names removed → the retention test fails.
+  - inverse steps: the undo of a moved file removed → the inverse-steps test fails.
+  - Phone and app routes: a change route accepted by the local app or skipped by the phone gate → the two route tests fail (`node --test scripts/lib/version-rutas.test.mjs => both route tests fail`).
+  - Icon: the retired icon command put back in the Aparatos message → the Aparatos test fails.
+- The recorded tag act refuses a lightweight tag, a tree with changes and a HEAD outside the tag, and writes nothing then (`node --test scripts/lib/version-registrar-tag.test.mjs => 4 pass`).
+- Fast gate (`node --test` over the `rapidas` tanda) at the code commit: 3919 tests, 3919 pass, 0 fail, exit 0.
+- Slow gate (`lentas`) at the code commit: 1574 tests, 1572 pass, 0 fail, 2 skipped, exit 0.
+- The retired test files that old receipts cite in a `green` are listed in `scripts/lib/pruebas-retiradas.mjs`, so the daily canary does not raise on them.
 
 ## note
 
-The package engine's promises are unchanged. Its tests now pin the lock, interrupted-install, retention and inverse-step promises that the folder engine's tests used to carry. From source, a version changes by hand with git (`git fetch origin --tags && git checkout --detach vX.Y`); old code still cannot write a newer ledger (`scripts/lib/guardia-esquema.mjs`). A live install on a Mac is not proven here; it needs the captain's Mac.
+The package engine's promises are unchanged. Its tests now pin the lock, cut-state, interrupted-install, retention and inverse-step promises that the folder engine's tests used to carry. A copy run from source changes version by hand with git, closes the app, keeps a backup of the household data, and records the verified tag with `scripts/version-registrar.mjs`; old code still cannot write a newer ledger (`scripts/lib/guardia-esquema.mjs`). The Swift window changes are not compiled here (no Swift compiler on this machine); a live install and go-back on a Mac are not proven by this receipt.
