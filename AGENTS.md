@@ -106,7 +106,7 @@ Apple silicon only. A tag already on the notes commit does not block a repeat (t
 El plist trackeado no carga en launchd por existir: `sh ops/canary.sh instalar` es acción del
 capitán. **El guard contra el silencio vive en `self-audit`** (`canary cargado en launchd`;
 `lib/canary-cargado.mjs`); el wrapper vivo es `scripts/self-audit-cron.sh` (lo invoca el plist). →
-`ops/canary.sh`, `ops/README.md`. **`self-audit --no-reexec` es la puerta de la CI**: el `green` cita `comando => resultado` DENTRO de un mismo par de backticks («`cmd` => …» sale INVALID);
+`ops/canary.sh`, `ops/README.md`. **`self-audit --no-reexec` is the CI gate**: the `green` cites `command => result` INSIDE one pair of backticks («`cmd` => …» sale INVALID);
 los viejos en prosa o con la flecha fuera viven en las listas CERRADAS de `recibos-heredados.mjs`, que sólo se achican (0386, 0482).
 ## The public copy's daily canary runs on GitHub Actions
 `.github/workflows/canary.yml` runs `node scripts/self-audit.mjs` (full, with re-execution) on `main` once a day

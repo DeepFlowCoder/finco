@@ -13,7 +13,7 @@ import { leerEstadoVersion } from "./version-registro.mjs";
 
 const RAIZ_DEL_REPO = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
-// `exigirAppCerrada` pregunta por el puerto de la app con `lsof`: aquí nada escucha.
+// `exigirAppCerrada` asks `lsof` about the app's port: nothing listens here.
 const BIN_FALSO = mkdtempSync(join(tmpdir(), "registrar-bin-"));
 writeFileSync(join(BIN_FALSO, "lsof"), "#!/bin/sh\nexit 1\n");
 chmodSync(join(BIN_FALSO, "lsof"), 0o755);
@@ -42,7 +42,7 @@ function repo(t) {
 }
 const sinJuez = () => {};
 
-test("registra la etiqueta anotada en HEAD con el árbol limpio, y el juez ve el registro escrito", (t) => {
+test("records the annotated tag at HEAD on a clean tree, and the judge reads the written record", (t) => {
   const raiz = repo(t);
   let visto = null;
   const r = registrarVersionDeCodigo({ raiz, version: "v1.4", juzgar: (datos) => { visto = leerEstadoVersion(datos); } });
@@ -52,7 +52,7 @@ test("registra la etiqueta anotada en HEAD con el árbol limpio, y el juez ve el
   assert.equal(visto.actual.commit, r.actual.commit);
 });
 
-test("niega una etiqueta ligera, un árbol con cambios y un HEAD fuera de la etiqueta, sin escribir registro", (t) => {
+test("refuses a lightweight tag, a dirty tree and a HEAD off the tag, writing no record", (t) => {
   const raiz = repo(t);
   git(raiz, "tag", "v1.5");
   git(raiz, "checkout", "-q", "--detach", "v1.5");
