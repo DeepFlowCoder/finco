@@ -113,8 +113,9 @@ Installs never touch `data/`, and nothing is checked or installed on merge or on
 ## Running from source
 
 A copy run from source does not update itself. To change its version by hand, follow «Versions and updates» in the
-root `README.md`: back up the household, keep a copy of `scripts` outside the folder, check out the approved tag with
-git, then record it with the copy: `node <that copy>/scripts/version-registrar.mjs vX.Y`. That act never installs code.
+root `README.md`: back up the household, keep a copy of the act (taken from a revision that carries it) outside the
+folder, check out the approved tag with git, then record it with the copy: `node <that copy>/scripts/version-registrar.mjs vX.Y`.
+That act never installs code.
 
 ## The canary stays in the development folder
 
