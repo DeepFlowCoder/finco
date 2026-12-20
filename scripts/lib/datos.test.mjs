@@ -449,9 +449,9 @@ test("the zip itself: stored and deflated entries read back, and a damaged byte 
 
 const estadoVacio = (datos) => ({ fichas: { prestamo: [], tarjeta: [], cuenta: [] }, retiradas: { tarjeta: [], prestamo: [] }, ...(datos ? { datos } : {}) });
 
-test("Tu registro offers Exportar, Importar and, when empty, «Ya tengo datos de finco»; a phone gets none of it", () => {
+test("Tu registro offers Exportar, Importar and, when empty, «Trae tus datos»; a phone gets none of it", () => {
   const mac = paginaRegistro(estadoVacio({ importacion: null }));
-  for (const t of ['href="finco-ventana:exportar">Exportar mis datos<', 'href="finco-ventana:importar">Importar una carpeta o un .zip<', 'href="finco-ventana:importar">Ya tengo datos de finco<']) assert.ok(mac.includes(t), t);
+  for (const t of ['href="finco-ventana:exportar">Exportar mis datos<', 'href="finco-ventana:importar">Importar una carpeta o un .zip<', 'href="finco-ventana:importar">Trae tus datos<']) assert.ok(mac.includes(t), t);
   const telefono = paginaRegistro(estadoVacio(null));
   assert.ok(!telefono.includes("finco-ventana:"), "the links belong to the Mac window only");
   assert.deepEqual(juzgarPagina(mac), []);
