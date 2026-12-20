@@ -24,6 +24,7 @@ import { tomarCandados, liberarAlSalir } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
 import { falloVersion, restaurarParaVersion } from "./version-restaurar.mjs";
 import { cambiosDesde, exigirAppCerrada, guardarEstado, historial, leerEstadoVersion, marcaHistorial, migraciones } from "./version-registro.mjs";
+import { conciliarRegistro, leerPaquete } from "./version-paquete-estado.mjs";
 import { guardarOferta } from "./version-ofertas.mjs";
 
 export const REPOSITORIO = "DeepFlowCoder/finco";
@@ -44,40 +45,7 @@ export function fuenteDeVersiones(env = process.env) {
   return { api: `https://api.github.com/repos/${REPOSITORIO}`, descargas: `https://github.com/${REPOSITORIO}/releases/download` };
 }
 
-/** Qué versión es este finco.app: lo que `empaquetar.sh` dejó en `Resources/version` y `Resources/commit`. */
-export function leerPaquete(paquete) {
-  const res = join(paquete, "Contents/Resources");
-  let version, commit;
-  try {
-    version = readFileSync(join(res, "version"), "utf8").trim();
-    commit = readFileSync(join(res, "commit"), "utf8").trim();
-  } catch { throw falloVersion("version-paquete-invalido"); }
-  const m = /^(v\d+\.\d+(?:\.\d+)?)-[0-9a-f]{7,40}$/.exec(version);
-  if (!m || !RE_SHA.test(commit)) throw falloVersion("version-paquete-invalido");
-  return { version: m[1], commit };
-}
-
 const chipDelPaquete = () => (process.arch === "arm64" ? "arm64" : "x86_64");
-const registroNuevo = (p, ahora) => ({ formato: 1, fase: "instalada", actual: { version: p.version, commit: p.commit }, anterior: null, servicios: [], instalada_en: ahora.toISOString() });
-
-/**
- * El registro dice SIEMPRE lo que corre. Sin registro, o con uno de otro finco.app (la persona arrastró una app
- * nueva a Aplicaciones), se escribe el de este paquete y la versión anterior guardada se suelta. Un registro a
- * medias no se toca: es de quien lo terminó o lo deshace.
- */
-export function conciliarRegistro({ raiz, paquete, ahora = new Date() }) {
-  const datos = join(raiz, "data");
-  const p = leerPaquete(paquete);
-  let e;
-  try { e = leerEstadoVersion(datos); } catch { return { estado: "ilegible" }; }
-  if (e && (e.fase !== "instalada" || e.actual.commit === p.commit)) return { estado: "listo", registro: e };
-  mkdirSync(datos, { recursive: true });
-  const nuevo = registroNuevo(p, ahora);
-  guardarEstado(datos, nuevo);
-  rmSync(join(raiz, CARPETA, "anterior"), { recursive: true, force: true });
-  return { estado: "listo", registro: nuevo };
-}
-
 async function leerJson(fetchFn, url) {
   let r;
   try { r = await fetchFn(url, { headers: { accept: "application/vnd.github+json", "user-agent": "finco" }, signal: AbortSignal.timeout(30000) }); }
@@ -119,8 +87,8 @@ function ofertable(r, chip, fuente) {
  */
 export async function consultarOferta({ registro, chip = chipDelPaquete(), fetchFn = fetch, fuente = fuenteDeVersiones(), ahora = new Date() }) {
   const actual = { version: registro.actual.version, commit: registro.actual.commit };
-  const base = { formato: 1, leida_en: ahora.toISOString(), actual, estado: "al-dia", omitidas: [], puede_volver: registro.fase === "instalada" && registro.anterior !== null, modo: "paquete" };
-  if (registro.fase !== "instalada") return { ...base, estado: "a-medias", puede_volver: false };
+  const base = { formato: 1, leida_en: ahora.toISOString(), actual, estado: "al-dia", omitidas: [], puede_volver: registro.anterior !== null, modo: "paquete" };
+  if (registro.fase !== "instalada") return { ...base, estado: "a-medias" };
   let publicadas;
   try { publicadas = await leerJson(fetchFn, `${fuente.api}/releases?per_page=30`); } catch { return { ...base, estado: "no-leida" }; }
   if (!Array.isArray(publicadas)) return { ...base, estado: "no-leida" };
@@ -142,7 +110,7 @@ export async function consultarOferta({ registro, chip = chipDelPaquete(), fetch
 export function ofertaSinRed({ registro, guardada, ahora = new Date() }) {
   if (guardada) return guardada;
   return { formato: 1, leida_en: ahora.toISOString(), actual: { version: registro.actual.version, commit: registro.actual.commit }, estado: registro.fase === "instalada" ? "sin-consultar" : "a-medias",
-    omitidas: [], puede_volver: registro.fase === "instalada" && registro.anterior !== null, modo: "paquete" };
+    omitidas: [], puede_volver: registro.anterior !== null, modo: "paquete" };
 }
 
 export const resumenDeOferta = (o) => ({ estado: o.estado, version: o.version ?? null, actual: o.actual?.version ?? null, puede_volver: o.puede_volver, modo: "paquete" });
@@ -234,15 +202,18 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
     if (volver) {
       objetivo = original.anterior;
       if (!objetivo) throw falloVersion("version-sin-anterior");
-      nuevoApp = join(carpeta, "anterior", "finco.app");
-      const guardada = leerPaquete(nuevoApp);
+      // Una instalación cortada guarda la copia a la que se vuelve en `anterior-nuevo`; `anterior` sigue siendo la de la
+      // instalación previa. Una vuelta (instalada o volviendo) tiene la anterior en `anterior`, con el mismo commit que el registro.
+      const copia = original.fase !== "instalada" && original.actual.commit !== objetivo.commit ? "anterior-nuevo" : "anterior";
+      const guardadaApp = join(carpeta, copia, "finco.app");
+      const guardada = leerPaquete(guardadaApp);
       if (guardada.commit !== objetivo.commit || guardada.version !== objetivo.version) throw falloVersion("version-paquete-invalido");
       verificarPunto({ raizDatos: datos, id: objetivo.punto });
       const antes = migraciones(join(local, "restauracion", objetivo.punto, "contenido", LIBRO));
       // Un corte durante el reemplazo puede dejar momentáneamente sin libro: el diario obliga a restaurar.
       const ahora = original.fase !== "instalada" && original.restaurar === true ? [] : migraciones(join(datos, LIBRO));
       restaurar = original.restaurar === true || JSON.stringify(antes) !== JSON.stringify(ahora);
-      const conocidas = new Set(readdirSync(join(nuevoApp, "Contents/Resources/codigo/db/migrations")));
+      const conocidas = new Set(readdirSync(join(guardadaApp, "Contents/Resources/codigo/db/migrations")));
       if ((restaurar ? antes : ahora).some((n) => !conocidas.has(n))) throw falloVersion("version-punto-incompatible");
       decir(restaurar ? `${cambiosDesde(local, objetivo.historial)}\nVolver restaura los datos anteriores; se pierden los cambios posteriores del libro, JSON y modelo. Comentarios, historial y sesiones de acceso se conservan.`
         : "Volver cambia el código y conserva los datos actuales: no hubo migraciones.");
@@ -250,7 +221,7 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
       if (restaurar && !await confirmar("Segundo sí: ¿restaurar los datos anteriores? Escribe sí:")) throw falloVersion("version-cancelada");
       nuevoApp = join(dirname(paquete), `.finco-nuevo-${process.pid}`);
       limpiezas.push(() => rmSync(nuevoApp, { recursive: true, force: true }));
-      sistema.copiar(join(carpeta, "anterior", "finco.app"), nuevoApp);
+      sistema.copiar(guardadaApp, nuevoApp);
     } else {
       if (!RE_VERSION.test(version ?? "")) throw falloVersion("version-tag-invalido");
       if (version === yo.version || compararVersiones(version, yo.version) < 0) throw falloVersion("version-ya-instalada");
@@ -312,7 +283,10 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
     if (!volver) {
       rmSync(join(carpeta, "anterior"), { recursive: true, force: true });
       renameSync(join(carpeta, "anterior-nuevo"), join(carpeta, "anterior"));
-    } else rmSync(join(carpeta, "anterior"), { recursive: true, force: true });
+    } else {
+      rmSync(join(carpeta, "anterior"), { recursive: true, force: true });
+      rmSync(join(carpeta, "anterior-nuevo"), { recursive: true, force: true });
+    }
     guardarEstado(local, { ...pendiente, fase: "instalada", anterior: volver ? null : anterior, restaurar: false });
     rmSync(viejo, { recursive: true, force: true });
     decir(volver ? "Versión anterior recuperada y verificada." : "Versión instalada y verificada.");
@@ -361,6 +335,6 @@ function leerGuardada(raiz, registro) {
   try {
     const t = JSON.parse(readFileSync(join(raiz, "data", "version-oferta.json"), "utf8"));
     if (t?.actual?.commit !== registro.actual.commit || t?.modo !== "paquete") return null;
-    return { ...t, puede_volver: registro.fase === "instalada" && registro.anterior !== null, guardadaYa: true };
+    return { ...t, puede_volver: registro.anterior !== null, guardadaYa: true };
   } catch { return null; }
 }

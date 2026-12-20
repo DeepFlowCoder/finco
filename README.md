@@ -85,10 +85,18 @@ press it; installing and going back to the previous version ask for one confirma
 touch `data/`. How a release is made: `releases/README.md`.
 
 There is one update engine: the package engine that installs `finco.app` and goes back from the app. A copy you run
-from source (the clone in `~/finco-source`) does not update itself: to change its version, fetch the tags and check out
-the approved one by hand with git, `git fetch origin --tags && git checkout --detach vX.Y`. Old code still cannot write
-a ledger that a newer version has migrated: the code refuses to open it (`scripts/lib/guardia-esquema.mjs`), so going back
-to an older version never corrupts newer data.
+from source (the clone in `~/finco-source`) does not update itself. To change its version by hand:
+
+1. Close the app and any other program that writes to the household data.
+2. Keep a backup of `data/` before you change anything.
+3. Fetch the tags and check out the approved one: `git fetch origin --tags && git checkout --detach vX.Y`.
+4. If the phone should open this copy, record the verified tag: `node scripts/version-registrar.mjs vX.Y`. It refuses
+   when the tag is not annotated, HEAD is not that tag, or the tree is not clean, and it never installs code.
+
+Old code still cannot write a ledger that a newer version has migrated: the code refuses to open it
+(`scripts/lib/guardia-esquema.mjs`). That guard denies writes only; it does not stop an older version from reading
+data. Do not open a household with a version that does not know its folder layout, such as the `hogar-actual` marker of
+a single-unit household: an older version may not read it, so keep the backup from step 2 until the new version opens the data.
 
 ## License
 

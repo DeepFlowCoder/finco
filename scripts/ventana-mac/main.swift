@@ -10,16 +10,13 @@ let app = NSApplication.shared
 // FC_VENTANA_OCULTA lo pone la prueba que abre el bundle de verdad (falsar-ventana-mac): la ventana queda casi
 // transparente, sin foco, y la app no entra al Dock. Sin esa variable, la app se ve como siempre.
 let oculta = ProcessInfo.processInfo.environment["FC_VENTANA_OCULTA"] != nil
-// Los programas que la ventana lanza están junto al ejecutable (finco.app built by ops/dev/empaquetar.sh) o, en el
-// instalador, en Resources/programas: un paquete firmado sólo admite programas de Mach-O dentro de MacOS.
+// Los programas que la ventana lanza están en Resources/programas del paquete (los pone ops/dev/empaquetar.sh).
 func programa(_ nombre: String) -> URL {
-    let junto = aqui.appendingPathComponent(nombre)
-    if FileManager.default.fileExists(atPath: junto.path) { return junto }
-    return aqui.deletingLastPathComponent().appendingPathComponent("Resources/programas/\(nombre)")
+    aqui.deletingLastPathComponent().appendingPathComponent("Resources/programas/\(nombre)")
 }
 let ventana = Ventana(servidor: programa("servidor"), apagar: programa("apagar"),
                       ofertas: programa("ofertas"), cambiar: programa("cambiar"),
-                      reinstalar: programa("reinstalar"), datos: programa("datos"), ejecutable: yo, trasCambio: trasCambio,
+                      datos: programa("datos"), ejecutable: yo, trasCambio: trasCambio,
                       mostrar: !oculta)
 app.delegate = ventana
 app.setActivationPolicy(oculta ? .accessory : .regular)

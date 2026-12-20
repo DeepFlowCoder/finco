@@ -31,7 +31,7 @@ function queCorre(i) {
   }
   if (i?.estado === "sin-comparar") return `⊘ No se pudo comparar el código que corre con ${nombre}, el que dice el registro: no se sabe si corre esa versión.`;
   if (i?.estado === "instalada") return "Corre un código anterior a las versiones con nombre.";
-  if (i?.estado === "a-medias") return "⊘ Una instalación quedó a medias: el capitán la termina o vuelve desde la Mac.";
+  if (i?.estado === "a-medias") return "⊘ Una instalación quedó a medias: vuelve a la versión anterior desde «Versión nueva».";
   if (i?.estado === "ilegible") return "⊘ El registro de la versión instalada no se pudo leer.";
   return "⊘ Esta copia no se instaló con la herramienta de versiones: no se sabe qué versión corre.";
 }
@@ -74,8 +74,7 @@ function ofertaDeVersion(o, instalada) {
   } else if (o.estado === "no-leida") {
     cuerpo = `<p>No pude leer la fuente de versiones. No se cambió nada.</p>`;
   } else if (o.estado === "a-medias") {
-    cuerpo = `<p>Una instalación quedó a medias y finco no puede seguir sola.</p>`
-      + EnLaMac("Para terminar esa instalación o volver a la versión anterior");
+    cuerpo = `<p>Una instalación quedó a medias y finco no puede terminarla sola. «Volver a la versión anterior» la deshace y te deja en la versión que tenías.</p>`;
   } else {
     cuerpo = `<p>Esta copia no se instaló con la herramienta de versiones: no sé cuál es la siguiente.</p>`;
   }

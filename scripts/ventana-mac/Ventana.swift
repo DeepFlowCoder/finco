@@ -8,8 +8,8 @@
 // Instalar una versión aprobada y volver a la anterior se piden desde «Novedades» con enlaces `finco-ventana:`
 // que sólo esta ventana atiende: pregunta, apaga el servidor y corre `cambiar` (el programa `cambiar` de la
 // terminal, con sus mismas confirmaciones como diálogos). Ninguna ruta del servidor instala ni vuelve.
-// Si el cambio salió bien, `reinstalar` rehace finco.app con la versión que quedó instalada y la ventana se
-// relanza desde él; si no se pudo rehacer, sigue esta ventana y lo dice.
+// Si el cambio salió bien, el paquete ya quedó entero (la ventana, los programas y el código van juntos): la ventana
+// se relanza desde él.
 import AppKit
 import Network
 import WebKit
@@ -52,9 +52,8 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     /// las demás pruebas) la ventana no ofrece nada.
     let ofertas: URL?
     let cambiar: URL?
-    /// `reinstalar` rehace el paquete tras un cambio que salió bien; `ejecutable` es el programa que se relanza
-    /// desde el paquete rehecho. Sin ellos (el arnés de las demás pruebas) la ventana sigue tras el cambio.
-    let reinstalar: URL?
+    /// `ejecutable` es el programa que se relanza desde el paquete ya cambiado. Sin él (el arnés de las demás
+    /// pruebas) la ventana sigue tras el cambio.
     /// `datos` is `scripts/datos.mjs`: «Exportar mis datos» and «Importar» of «Tu registro». Without it the window does not offer them.
     let datos: URL?
     let ejecutable: URL?
@@ -126,13 +125,12 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
 
     // `plazoEntrada`: `app.sh` espera la entrada 10 s y, si no aparece, no la imprime después; esperar
     // más sólo deja una ventana en blanco antes del aviso. Los 2 s de más cubren el arranque del shell.
-    init(servidor: URL, apagar: URL, ofertas: URL? = nil, cambiar: URL? = nil, reinstalar: URL? = nil, datos: URL? = nil, ejecutable: URL? = nil,
+    init(servidor: URL, apagar: URL, ofertas: URL? = nil, cambiar: URL? = nil, datos: URL? = nil, ejecutable: URL? = nil,
          trasCambio: String? = nil, plazoEntrada: TimeInterval = 12, nombreMarco: String = "finco", mostrar: Bool = true) {
         self.servidor = servidor
         self.apagar = apagar
         self.ofertas = ofertas
         self.cambiar = cambiar
-        self.reinstalar = reinstalar
         self.datos = datos
         self.ejecutable = ejecutable
         self.trasCambio = trasCambio
@@ -577,19 +575,12 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
             }
             let (salio, codigo) = s.correrCambio(cambiar, args)
             let texto = Versiones.desenlace(volver: volver, version: version, actual: antes, salio: salio, codigo: codigo)
-            guard salio == 0, let reinstalar = s.reinstalar else {
+            guard salio == 0 else {
                 DispatchQueue.main.async { s.terminarCambio(texto, destino) }
                 return
             }
-            // finco sigue apagado y ⌘Q esperando (`cambiandoVersion`) mientras se rehace el paquete.
-            DispatchQueue.main.async {
-                s.web.loadHTMLString(Versiones.paginaOcupada(titulo: "Poniendo al día la ventana de finco…",
-                                                             detalle: texto + " finco se vuelve a abrir solo cuando termine; no lo cierres."), baseURL: nil)
-            }
-            let (rehecho, detalle) = Ventana.correr(reinstalar)
-            if rehecho == 0 { DispatchQueue.main.async { s.relanzar(texto) }; return }
-            let dicho = Versiones.sinRehacer(texto, detalle: detalle)
-            DispatchQueue.main.async { s.terminarCambio(dicho, destino) }
+            // finco sigue apagado y ⌘Q esperando (`cambiandoVersion`) hasta que el paquete nuevo se relanza.
+            DispatchQueue.main.async { s.relanzar(texto) }
         }
     }
 

@@ -30,7 +30,7 @@ let entorno = ProcessInfo.processInfo.environment
 let deVersiones = ["versiones", "rehacer-real", "datos"].contains(escenario)
 func ruta(_ clave: String) -> URL? { deVersiones ? entorno[clave].map { URL(fileURLWithPath: $0) } : nil }
 let v = Ventana(servidor: URL(fileURLWithPath: args[2]), apagar: URL(fileURLWithPath: args[3]),
-                ofertas: ruta("FC_OFERTAS"), cambiar: ruta("FC_CAMBIAR"), reinstalar: ruta("FC_REINSTALAR"), datos: ruta("FC_DATOS"),
+                ofertas: ruta("FC_OFERTAS"), cambiar: ruta("FC_CAMBIAR"), datos: ruta("FC_DATOS"),
                 ejecutable: ruta("FC_EJECUTABLE"), trasCambio: escenario == "tras-cambio" ? entorno["FC_TRAS_CAMBIO"] : nil,
                 plazoEntrada: 25, nombreMarco: nombreMarco, mostrar: false)
 /// Las respuestas que la persona daría a los diálogos de versión, en orden; cada pregunta se anota.
@@ -463,8 +463,8 @@ Task { @MainActor in
         registro["enNovedades"] = await enRuta("/novedades", 30)
         imprimirYSalir()
     case "rehacer-real":
-        // La cadena con el finco.app instalado: un sí, apagar, `cambiar` (hace de motor sobre la copia de uso), el
-        // `reinstalar` del paquete (el instalador y swiftc de verdad) y el relanzo real al salir este proceso.
+        // La cadena con el finco.app instalado: un sí, apagar, `cambiar` (el motor del paquete, sobre una copia de uso) y
+        // el relanzo real desde el paquete ya cambiado, al salir este proceso.
         registro["cargo"] = await cargada("Inicio")
         _ = await esperar(20) { v.oferta?.lista == true }
         _ = await ir("Novedades", "/novedades")

@@ -90,11 +90,9 @@ enum Versiones {
         case "version-auditoria-roja": return "La auditoría de esa versión falló."
         case "version-esquema-incompatible": return "Tus datos son más nuevos que esa versión."
         case "version-punto-incompatible": return "El punto de restauración no encaja con la versión anterior."
-        case "version-arbol-sucio": return "La carpeta de finco tiene cambios sin guardar."
-        case "version-checkout-difiere": return "La carpeta de finco no está en la versión que dice el registro."
         case "version-ya-instalada": return "Esa versión ya está instalada."
         case "version-sin-anterior": return "No hay una versión anterior guardada."
-        case "version-tag-no-anotado", "version-tag-invalido", "version-tag-movido": return "La etiqueta de esa versión no es válida."
+        case "version-tag-invalido": return "La etiqueta de esa versión no es válida."
         case "version-cierra-app-local": return "finco seguía abierto."
         case "version-sin-conexion": return "No pude hablar con GitHub. Revisa tu conexión."
         case "version-sin-paquete": return "Esa versión no trae el instalador de tu Mac."
@@ -114,13 +112,6 @@ enum Versiones {
         let queda = codigo == "version-recuperacion-pendiente" ? "" : actual.map { " Sigues en \($0)." } ?? " Sigues en la versión que tenías."
         if codigo == "version-cancelada" { return frase(codigo) }
         return (volver ? "No se volvió a la versión anterior. " : "No se instaló \(version ?? "la versión nueva"). ") + frase(codigo) + queda
-    }
-
-    /// Un cambio que salió bien pero cuyo paquete no se rehízo: se queda la ventana de antes. `salida` es lo que dijo
-    /// `reinstalar` (dónde quedó el detalle); sólo su última línea.
-    static func sinRehacer(_ texto: String, detalle salida: String) -> String {
-        let donde = salida.split(separator: "\n").last.map { " " + $0.trimmingCharacters(in: .whitespaces) } ?? ""
-        return texto + " La ventana de finco sigue siendo la de antes: no pude ponerla al día." + donde
     }
 
     /// La página que la ventana pone mientras finco está apagado cambiando de versión.

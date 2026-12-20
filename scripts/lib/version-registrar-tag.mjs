@@ -1,0 +1,52 @@
+// The explicit act that tells the phone gate which approved version a source checkout runs. A checkout has
+// no package and no install: someone moves it to an approved tag by hand with git. This act only checks that
+// move the way the gate judges it (annotated tag, HEAD on it, clean tree) and writes the record the gate reads.
+// It never installs code and never relaxes the gate: `exigirVersionHogar` runs again on the written record, and
+// a refusal puts the previous record back.
+import { execFileSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { exigirAppCerrada, guardarEstado, leerEstadoVersion } from "./version-registro.mjs";
+import { falloVersion } from "./version-restaurar.mjs";
+import { tomarCandados, liberarAlSalir } from "./candado-escritura.mjs";
+import { autorDeEscritura } from "./escritura-real.mjs";
+
+const ESTADO = "version-instalada.json";
+
+function gitDe(raiz, args) {
+  return execFileSync("git", args, { cwd: raiz, encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "pipe"] }).trim();
+}
+
+/** Registra `version` como la que corre esta copia del código. `juzgar(datos)` es el juez del teléfono; debe lanzar si niega. */
+export function registrarVersionDeCodigo({ raiz, version, juzgar, ahora = new Date() }) {
+  if (!/^v\d+\.\d+(?:\.\d+)?$/.test(version ?? "")) throw falloVersion("version-tag-invalido");
+  exigirAppCerrada(raiz);
+  const datos = join(raiz, "data");
+  let tipo, head, etiquetado, sucio;
+  try {
+    tipo = gitDe(raiz, ["cat-file", "-t", `refs/tags/${version}`]);
+    head = gitDe(raiz, ["rev-parse", "HEAD"]);
+    etiquetado = gitDe(raiz, ["rev-parse", `refs/tags/${version}^{commit}`]);
+    sucio = gitDe(raiz, ["status", "--porcelain", "--untracked-files=all"]);
+  } catch { throw falloVersion("version-checkout-difiere"); }
+  if (tipo !== "tag") throw falloVersion("version-tag-no-anotado");
+  if (head !== etiquetado) throw falloVersion("version-checkout-difiere");
+  if (sucio) throw falloVersion("version-arbol-sucio");
+
+  mkdirSync(datos, { recursive: true });
+  const candado = tomarCandados([join(datos, ESTADO)], autorDeEscritura({ acto: "version.registrar" }));
+  const desarmar = liberarAlSalir(candado);
+  try {
+    const previo = leerEstadoVersion(datos);
+    // Un registro a medias o de un paquete instalado es de quien lo terminó o lo deshace: no se pisa desde aquí.
+    if (previo && (previo.fase !== "instalada" || previo.anterior !== null)) throw falloVersion("version-recuperacion-pendiente");
+    const nuevo = { formato: 1, fase: "instalada", actual: { version, commit: head }, anterior: null, servicios: [], instalada_en: ahora.toISOString() };
+    guardarEstado(datos, nuevo);
+    try { juzgar(datos); }
+    catch (e) { guardarEstado(datos, previo); throw e; }
+    return nuevo;
+  } finally {
+    desarmar();
+    candado.liberar();
+  }
+}

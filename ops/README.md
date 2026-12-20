@@ -4,11 +4,6 @@
 (recibo 0321): `sondeo.sh`, `sondeo-transferencias.sh`, `senalar-ocr.sh`, `oraculo.sh` y `corregir.sh`. Se corren igual,
 desde la raíz del repo (`sh ops/dev/corregir.sh …`); sus secciones siguen abajo con la ruta nueva.
 
-> **Si ya mudaste a la carpeta de uso** (`releases/README.md`, «Carpeta de uso»): toda receta de este
-> archivo que dice `cd ~/Projects/finanzas-control` se corre en cambio desde `~/Projects/finco`. La
-> carpeta vieja queda de respaldo, sin escribirle: un estado cargado ahí entra en un libro que la
-> app ya no lee.
-
 > **Single-unit household.** After `sh ops/hogar-unidad.sh migrar`, `data/`, `config/` and `output/` live under `hogares/<id>/`
 > and the shortcuts below find them there; a path written as `data/…` in this file means the same file in its new place
 > (`sh ops/hogar-unidad.sh ruta data/…` prints it). An interrupted migration is finished with `sh ops/hogar-unidad.sh recuperar`,
@@ -983,7 +978,7 @@ sh ops/canary.sh instalar
 (un job cargado que falla a las 09:00 es el mismo silencio, con plist puesto).
 
 `instalar` hornea en el plist la ruta del wrapper de la carpeta desde la que corre (el plist trackeado
-sólo fija una de partida) y recarga un job ya cargado: reinstalarlo desde la carpeta de uso lo
+sólo fija una de partida) y recarga un job ya cargado: reinstalarlo desde otra carpeta lo
 mueve a ella. Se prueba con launchd de descarte en `scripts/lib/traslado-agentes.test.mjs`.
 
 ## Ver / correr / desinstalar
@@ -1129,7 +1124,7 @@ gastado contra tu referencia por categoría, con los mismos jueces que tu plan.
 
 ## Installing and going back
 
-The package engine is the only update path: install and go-back run from the app («Novedades»), and a copy run from source changes version by hand with git (see the README). There is no `ops/version.sh` or `ops/carpeta-de-uso.sh` (retired in FIC-80).
+The package engine is the only update path: install and go-back run from the app («Novedades»), and a copy run from source changes version by hand with git (see the README).
 
 ## `ops/candados.sh` — revisar y limpiar candados de escritura huérfanos
 

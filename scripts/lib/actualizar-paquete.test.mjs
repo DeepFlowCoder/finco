@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // This file has its own lock root, so the real one stays untouched.
@@ -25,9 +25,10 @@ import { crearPunto, verificarPunto } from "./restauracion-disco.mjs";
 import { tomarCandados } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
 import { restaurarParaVersion } from "./version-restaurar.mjs";
-import { leerEstadoVersion, migraciones } from "./version-registro.mjs";
+import { historial, leerEstadoVersion, marcaHistorial, migraciones } from "./version-registro.mjs";
 import { leerOferta } from "./version-ofertas.mjs";
-import { cambiarPaquete, conciliarRegistro, consultarOferta, fuenteDeVersiones, leerHuella, leerPaquete, ofertas } from "./actualizar-paquete.mjs";
+import { cambiarPaquete, consultarOferta, fuenteDeVersiones, leerHuella, ofertas } from "./actualizar-paquete.mjs";
+import { conciliarRegistro, leerPaquete } from "./version-paquete-estado.mjs";
 
 const RAIZ = fileURLToPath(new URL("../../", import.meta.url));
 const FUENTE = fuenteDeVersiones({});
@@ -293,16 +294,69 @@ test("a write lock held by someone else refuses install and go-back, and changes
   assert.deepEqual(leerEstadoVersion(join(h.raiz, "data")), registro);
 });
 
-test("an interrupted install is declared: install refuses, and go-back resumes it to the previous version", async (t) => {
+// The states below are the files `cambiarPaquete` leaves when the process stops at each step (not a phase
+// set by hand after a success): the journal is written before the swap, the ledger is restored before it,
+// and the swap is two renames. Each starts from a finished v1.3 -> v1.4 install, so `anterior` holds v1.3.
+async function instalacionCortada(t) {
   const h = hogar(t);
   const { sistema: s } = sistema();
   await cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: s });
-  const estado = leerEstadoVersion(join(h.raiz, "data"));
-  writeFileSync(join(h.raiz, "data/version-instalada.json"), JSON.stringify({ ...estado, fase: "instalando" }));
-  await assert.rejects(cambiarPaquete({ ...opciones(h), version: "v1.5", sistema: s }), { codigo: "version-recuperacion-pendiente" });
-  await cambiarPaquete({ ...opciones(h), volver: true, sistema: s, confirmar: async () => true });
-  assert.equal(leerPaquete(h.paquete).version, "v1.3");
-  assert.equal(leerEstadoVersion(join(h.raiz, "data")).fase, "instalada");
+  const datos = join(h.raiz, "data"), carpeta = join(h.raiz, ".versiones");
+  const punto = await crearPunto({ raizDatos: datos, motivo: "instalar" });
+  const estado = leerEstadoVersion(datos);
+  // v1.4 is the app that runs; a v1.5 install was about to replace it.
+  rmSync(join(carpeta, "anterior-nuevo"), { recursive: true, force: true });
+  mkdirSync(join(carpeta, "anterior-nuevo"), { recursive: true });
+  cpSync(h.paquete, join(carpeta, "anterior-nuevo", "finco.app"), { recursive: true });
+  const pendiente = { ...estado, fase: "instalando", actual: { version: "v1.5", commit: commitDe("v1.5") },
+    anterior: { version: "v1.4", commit: commitDe("v1.4"), punto: punto.id, historial: marcaHistorial(historial(datos)) }, restaurar: false };
+  writeFileSync(join(datos, "version-instalada.json"), JSON.stringify(pendiente));
+  return { h, s, datos, carpeta, pendiente };
+}
+
+test("a cut after the journal and before the swap: install refuses, and go-back returns the copy kept beside the app", async (t) => {
+  const c = await instalacionCortada(t);
+  await assert.rejects(cambiarPaquete({ ...opciones(c.h), version: "v1.5", sistema: c.s }), { codigo: "version-recuperacion-pendiente" });
+  const o = await ofertas({ raiz: c.h.raiz, paquete: c.h.paquete, fuente: FUENTE, chip: "arm64" });
+  assert.equal(o.estado, "a-medias");
+  assert.equal(o.puede_volver, true);
+  await cambiarPaquete({ ...opciones(c.h), volver: true, sistema: c.s, confirmar: async () => true });
+  assert.equal(leerPaquete(c.h.paquete).version, "v1.4");
+  const r = leerEstadoVersion(c.datos);
+  assert.equal(r.fase, "instalada");
+  assert.equal(r.actual.version, "v1.4");
+  assert.equal(r.anterior, null);
+  assert.equal(existsSync(join(c.carpeta, "anterior")), false);
+  assert.equal(existsSync(join(c.carpeta, "anterior-nuevo")), false);
+});
+
+test("a cut while the ledger is being restored, with the ledger missing: go-back restores it from the restore point", async (t) => {
+  const c = await instalacionCortada(t);
+  writeFileSync(join(c.datos, "version-instalada.json"), JSON.stringify({ ...c.pendiente, restaurar: true }));
+  rmSync(join(c.datos, "base_datos/ledger.sqlite"), { force: true });
+  const preguntas = [];
+  await cambiarPaquete({ ...opciones(c.h), volver: true, sistema: c.s, confirmar: async (p) => { preguntas.push(p); return true; } });
+  assert.equal(preguntas.length, 2);
+  assert.equal(existsSync(join(c.datos, "base_datos/ledger.sqlite")), true);
+  assert.equal(leerPaquete(c.h.paquete).version, "v1.4");
+  assert.equal(leerEstadoVersion(c.datos).fase, "instalada");
+});
+
+test("a cut between the two renames of the swap: no finco.app is left, go-back refuses and deletes neither copy", async (t) => {
+  const c = await instalacionCortada(t);
+  const viejo = join(dirname(c.h.paquete), ".finco-viejo-fixture");
+  renameSync(c.h.paquete, viejo);
+  const antes = readFileSync(join(c.datos, "version-instalada.json"), "utf8");
+  await assert.rejects(cambiarPaquete({ ...opciones(c.h), volver: true, sistema: c.s, confirmar: async () => true }), { codigo: "version-paquete-invalido" });
+  assert.equal(existsSync(c.h.paquete), false);
+  assert.equal(existsSync(join(viejo, "Contents/Resources/version")), true);
+  assert.equal(readFileSync(join(c.datos, "version-instalada.json"), "utf8"), antes);
+});
+
+test("an interrupted install refuses to install again", async (t) => {
+  const c = await instalacionCortada(t);
+  await assert.rejects(cambiarPaquete({ ...opciones(c.h), version: "v1.5", sistema: c.s }), { codigo: "version-recuperacion-pendiente" });
+  assert.equal(leerEstadoVersion(c.datos).fase, "instalando");
 });
 
 test("retention keeps the restore point the record names, even after newer restore points", async (t) => {

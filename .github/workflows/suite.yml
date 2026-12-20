@@ -57,10 +57,10 @@ jobs:
       - name: cobertura de notas de versión
         run: node scripts/version.mjs auditar
 
-      # La misma auditoría que exige el instalador, sobre un
+      # La misma auditoría que corre el canario diario, sobre un
       # clon sin datos. En el runner no hay launchd ni libro: esas secciones salen «omitido»
       # (omitido ≠ verde); lo que sí se juzga es del árbol: canarios, imports, registro y versiones.
-      - name: self-audit sin re-ejecución (la puerta del instalador)
+      - name: self-audit sin re-ejecución (la puerta de la CI)
         env:
           NODE_NO_WARNINGS: '1'
         run: node scripts/self-audit.mjs --no-reexec --quiet

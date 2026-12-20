@@ -84,7 +84,7 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/acciones/vivienda.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["TOLERANCIAS_DE_SENSIBILIDAD","declaracionDeEntrada"] },
   { archivo: "scripts/lib/actualizar-paquete.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["ofertaSinRed","resumenDeOferta"] },
   { archivo: "scripts/lib/actualizar-paquete.mjs", motivo: MOTIVOS.REGISTRO, nombres: ["SISTEMA"] },
-  { archivo: "scripts/lib/actualizar-paquete.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["REPOSITORIO","leerPaquete","conciliarRegistro","fuenteDeVersiones","consultarOferta","leerHuella"] },
+  { archivo: "scripts/lib/actualizar-paquete.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["REPOSITORIO","fuenteDeVersiones","consultarOferta","leerHuella"] },
   { archivo: "scripts/lib/acuse-ingesta.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["VERIFICACIONES_DE_INGESTA"] },
   { archivo: "scripts/lib/agentes-plist.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["parsePlist"] },
   { archivo: "scripts/lib/ambiguedad-categoria.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["REGLAS_AMBIGUAS","motivoDeAmbiguedad","reglaAmbigua","reglasQueCorroboran"] },
