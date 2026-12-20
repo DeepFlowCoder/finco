@@ -1,9 +1,8 @@
-// V2: leer un libro del futuro está permitido; escribirlo con código viejo, no.
-// La comparación es por NOMBRE completo, no por máximo: una migración ajena puede
-// tener un número menor. Ningún nombre procedente del libro sale en el error.
+// Readers may inspect a newer ledger; writers must recognize every full migration name,
+// since an unknown migration can have a lower number. Never include a ledger name in the error.
 import { DatabaseSync } from "node:sqlite";
 import { readdirSync, existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { exigirLibroDelArbol } from "./confinamiento.mjs";
 
 export const MIGRACIONES_DEL_CODIGO = fileURLToPath(new URL("../../db/migrations/", import.meta.url));
@@ -20,11 +19,24 @@ export function exigirEsquemaCompatible(db, migrationsDir = MIGRACIONES_DEL_CODI
   }
 }
 
-/** Sólo lectura, incluso antes de la sonda de volumen y de escribir un JSON. */
+const SQLITE_READONLY_ROLLBACK = 776;
+
+function checkAndClose(db) {
+  try { exigirEsquemaCompatible(db); } finally { db.close(); }
+}
+
+/** A writer needs the committed schema, not partially flushed pages from a crashed transaction. */
 export function exigirEsquemaDeRuta(ruta) {
   if (!ruta || ruta === ":memory:") return;
   exigirLibroDelArbol(ruta, "guardia-esquema");
-  if (!existsSync(ruta)) return; // un libro nuevo no tiene migraciones ajenas
-  const db = new DatabaseSync(ruta, { readOnly: true });
-  try { exigirEsquemaCompatible(db); } finally { db.close(); }
+  if (!existsSync(ruta)) return;
+  try {
+    checkAndClose(new DatabaseSync(ruta, { readOnly: true }));
+  } catch (error) {
+    if (error.errcode !== SQLITE_READONLY_ROLLBACK) throw error;
+    // SQLite rolls back on the first read. mode=rw must not create a replacement if the volume disappeared.
+    const existing = pathToFileURL(exigirLibroDelArbol(ruta, "guardia-esquema").resuelta);
+    existing.searchParams.set("mode", "rw");
+    checkAndClose(new DatabaseSync(existing.href));
+  }
 }
