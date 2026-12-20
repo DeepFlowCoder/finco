@@ -1,7 +1,7 @@
 ---
 receipt: 0511
 clauses: [SPEC-app-local§registro]
-code_sha: 5376789
+code_sha: fab98ec
 verifier: code
 novedad: Finco keeps one update engine, the package engine that installs and goes back from the app. A copy run from source now changes version by hand with git, and the phone accepts it only after an explicit recorded act.
 novedad_es: finco conserva un solo motor de versiones, el del paquete que instala y vuelve desde la app. Una copia corrida desde el código cambia de versión a mano con git, y el teléfono la acepta sólo después de un acto explícito que la registra.
@@ -22,8 +22,9 @@ Two update engines ran side by side: the folder-of-use engine (install and go-ba
   - Offers and routes: the Volver flag not tied to the record (`oferta-volver-registro`) → 1 fail; the offer of the retired engine shown (`oferta-modo-paquete`) → 1 fail; a pending install reads the saved offer (`oferta-pendiente-decide-registro`) → 2 fail; an «a medias» offer kept after a finished install (`oferta-a-medias-tras-fin`) → 1 fail; a change route accepted by the local app (`rutas-local`) → 1 fail; a change route accepted by the phone gate (`rutas-telefono`) → 1 fail.
   - Screens and contracts: a menu destination changed (`contrato-destinos`) → 1 fail; the retired icon command put back in the Aparatos message (`aparatos-icono`) → 1 fail; the search control drawn in a copy run from source (`cabecera-copia-sin-buscar`) → 1 fail.
 - Recorded act tests: `node --test scripts/lib/version-registrar-tag.test.mjs => 11 pass` was run on the code at `1f8b3d6`; see the gate lines below for the final commit.
-- End-to-end phone path (`node --test scripts/lib/version-recorrido-telefono.test.mjs => 1 pass`): built from tracked code only, with a destination tag without the act, the act run from a copy kept outside the checkout, and the phone's own configuration path.
-- Fast and slow gates, final commit: pending (the counts are written here after the run).
+- End-to-end phone path (`node --test scripts/lib/version-recorrido-telefono.test.mjs => 1 pass`; ten runs in a row passed): built from tracked code only, with a destination tag without the act, the act run from a copy kept outside the checkout, and the phone's own configuration path.
+- Fast gate (`node --test` over the `rapidas` tanda) at `fab98ec`: 3989 tests, 3989 pass, 0 fail, exit 0.
+- Slow gate (`lentas`) at `fab98ec`: 1610 tests, 1608 pass, 0 fail, 2 skipped, exit 0. The page test that failed on the old base is fixed on main (FINC-115, 7dbc8b4), which this branch now carries.
 
 ## note
 
