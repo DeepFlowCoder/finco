@@ -2,7 +2,8 @@
 //
 // The key is a CryptoKit P-256 key made inside the chip. Only its wrapped blob (`dataRepresentation`) leaves it, and
 // the blob is useless without this chip. No keychain item and no provisioning profile are involved, so an ad hoc signed
-// build is enough (measured on macOS 15.8.4). The blob is not bound to the build that made it: a rebuilt helper opens it.
+// build should be enough. Neither claim is proven until `ops/dev/volumen-aceptacion.mjs llave` runs on an unlocked Mac:
+// that run makes a blob with one build and opens it with another.
 //
 //   llave-chip crear <blob> [--uso acuerdo|firma] [--politica biometria|presencia]
 //   llave-chip envolver <blob> <envuelto> --contexto <texto>      secret on stdin; needs no touch
@@ -166,7 +167,9 @@ func envolver(_ args: [String]) {
 func desenvolver(_ args: [String]) {
   guard let info = opcion("--contexto", args) else { fallar(["error": "falta-contexto"], 2) }
   // The secret never goes to a terminal: a person's screen, scrollback and recording would keep it.
-  guard isatty(FileHandle.standardOutput.fileDescriptor) == 0 else { fallar(["error": "salida-es-terminal"], 2) }
+  // Only a pipe: a regular file or a socket would keep the secret where nobody wipes it.
+  var estado = stat()
+  guard fstat(FileHandle.standardOutput.fileDescriptor, &estado) == 0, (estado.st_mode & S_IFMT) == S_IFIFO else { fallar(["error": "salida-no-es-tuberia"], 2) }
   let ctx = contexto(razon: opcion("--razon", args) ?? "abrir tu hogar de finco", sinInteraccion: args.contains("--sin-interaccion"))
   let d = leer(args[3])
   guard d.count > 66, d[d.startIndex] == VERSION_ENVUELTO else { fallar(["paso": "desenvolver", "error": "envuelto-ajeno"], 9) }

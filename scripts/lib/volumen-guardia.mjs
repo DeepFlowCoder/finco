@@ -21,7 +21,8 @@ export function motivoDeCierre({ ahora, ultimoUso, ultimaVuelta, inactividadMs =
   return null;
 }
 
-const ultimoUsoDe = (raiz, ahora) => { try { return statSync(rutasDelVolumen(raiz).uso).mtimeMs; } catch { return ahora; } };
+// A marker that cannot be read counts as «not used since forever»: the volume closes instead of staying open unwatched.
+const ultimoUsoDe = (raiz) => { try { return statSync(rutasDelVolumen(raiz).uso).mtimeMs; } catch { return 0; } };
 
 const vivo = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
 
@@ -34,10 +35,12 @@ function guardiaVivo(raiz) {
 }
 
 /** Starts the guardian if none runs. Detached: it outlives the window and ends by itself once the volume is closed. */
-export function iniciarGuardia(raiz, { lanzar = (cmd, args, opciones) => spawn(cmd, args, opciones).unref() } = {}) {
-  if (guardiaVivo(raiz)) return false;
-  lanzar(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "..", "volumen.mjs"), "guardia"], { cwd: raiz, detached: true, stdio: "ignore" });
-  return true;
+export function iniciarGuardia(raiz, { lanzar = (cmd, args, opciones) => spawn(cmd, args, opciones).unref(), esperar = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms), vivaAhora = guardiaVivo } = {}) {
+  if (vivaAhora(raiz)) return { iniciada: false, vivo: true };
+  lanzar(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "..", "volumen.mjs"), "guardia"], { cwd: raiz, detached: true, stdio: "ignore", env: { ...process.env, FC_HOGAR_RAIZ: raiz } });
+  // It writes its pid on its first line: until that file names a live guardian, it did not start.
+  for (let t = 0; t < 3000; t += 100) { esperar(100); if (vivaAhora(raiz)) return { iniciada: true, vivo: true }; }
+  return { iniciada: true, vivo: false };
 }
 
 /**
@@ -47,14 +50,17 @@ export function iniciarGuardia(raiz, { lanzar = (cmd, args, opciones) => spawn(c
 export async function vigilarVolumen({ raiz, ahora = Date.now, montado = estaMontado, cerrar = () => cerrarVolumen({ raiz }), esperar = (ms) => new Promise((r) => setTimeout(r, ms)), vueltaMs = VUELTA_MS, inactividadMs = INACTIVIDAD_MS, log = console.log }) {
   writeFileSync(rutasDelVolumen(raiz).guardia, `${process.pid}\n`, { mode: 0o600 });
   let ultimaVuelta = null;
+  let pendiente = null;
   try {
     for (;;) {
       if (!montado(raiz)) return "cerrado";
       const t = ahora();
-      const motivo = motivoDeCierre({ ahora: t, ultimoUso: ultimoUsoDe(raiz, t), ultimaVuelta, inactividadMs, vueltaMs });
+      // A close that was refused stays owed: the next tick tries it again whatever the clock says, because a Mac that
+      // slept and woke has a fresh tick and a recent marker, and the volume would otherwise stay open for 15 minutes more.
+      const motivo = pendiente ?? motivoDeCierre({ ahora: t, ultimoUso: ultimoUsoDe(raiz), ultimaVuelta, inactividadMs, vueltaMs });
       ultimaVuelta = t;
       if (motivo) {
-        try { cerrar(); log(`volumen: cerrado por ${motivo}`); } catch (e) { log(`volumen: no pude cerrar por ${motivo} [${e.codigo ?? "fallo"}]; lo intento de nuevo`); }
+        try { cerrar(); log(`volumen: cerrado por ${motivo}`); pendiente = null; } catch (e) { pendiente = motivo; log(`volumen: no pude cerrar por ${motivo} [${e.codigo ?? "fallo"}]; el hogar sigue abierto y lo intento de nuevo`); }
       }
       await esperar(vueltaMs);
     }

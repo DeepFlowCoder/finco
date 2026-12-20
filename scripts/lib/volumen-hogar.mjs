@@ -8,12 +8,12 @@
 //
 // Closing stops finco's own processes first (they hold the ledger), then ejects, and never forces: a program that is
 // not finco's and holds the volume keeps it open, and the person is told which one.
-import { chmodSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync, lstatSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync, lstatSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { basename, join } from "node:path";
 import { codigoNuevo, codigoParaMostrar, normalizarCodigo } from "./volumen-codigo.mjs";
 import { crearLlave, desenvolverSecreto, envolverSecreto, falloVolumen } from "./volumen-llave.mjs";
-import { estaMontado, leerEstadoVolumen, rutasDelVolumen } from "./volumen-estado.mjs";
+import { conCerrojo, estaMontado, leerEstadoVolumen, rutasDelVolumen } from "./volumen-estado.mjs";
 
 export { falloVolumen };
 
@@ -49,10 +49,37 @@ export function exigirPuntoVacio(punto) {
   throw falloVolumen("volumen-punto-ocupado", `El punto de montaje no está vacío: tiene ${nombres.length} ${nombres.length === 1 ? "entrada" : "entradas"} (${vistos}${nombres.length > 5 ? `, y ${nombres.length - 5} más` : ""}). No monto encima para no esconderlas.`);
 }
 
-function adjuntar(raiz, passphrase, ejecutar, punto, montado) {
+const real = (ruta) => { try { return realpathSync(ruta); } catch { return ruta; } };
+
+/**
+ * Whose disk is mounted at `punto`: «propia» (this installation's image), «ajena» (any other filesystem there) or
+ * «ninguna». A different device number only proves there IS a disk; this says which. `hdiutil info` is read-only (the
+ * deprecated tool is never asked to create or attach); where it cannot answer, only a disk image counts as ours.
+ */
+export function imagenEnPunto(raiz, punto, ejecutar = ejecutarProceso) {
+  if (!estaMontado(raiz, punto)) return "ninguna";
+  const info = ejecutar("hdiutil", ["info", "-plist"]);
+  const json = info.estado === 0 ? ejecutar("plutil", ["-convert", "json", "-o", "-", "-"], { entrada: info.salida }) : null;
+  if (json?.estado === 0) {
+    let imagenes = [];
+    try { imagenes = JSON.parse(json.salida).images ?? []; } catch { imagenes = []; }
+    const nuestra = real(rutasDelVolumen(raiz).imagen), aqui = real(punto);
+    const propia = imagenes.some((i) => real(i["image-path"] ?? "") === nuestra && (i["system-entities"] ?? []).some((e) => e["mount-point"] && real(e["mount-point"]) === aqui));
+    return propia ? "propia" : "ajena";
+  }
+  const d = ejecutar("diskutil", ["info", "-plist", punto]);
+  const tipo = d.estado === 0 ? ejecutar("plutil", ["-convert", "json", "-o", "-", "-"], { entrada: d.salida }) : null;
+  try { return JSON.parse(tipo?.salida ?? "{}").BusProtocol === "Disk Image" ? "propia" : "ajena"; } catch { return "ajena"; }
+}
+
+function exigirPropia(identidad, raiz, punto) {
+  if (identidad(raiz, punto) !== "propia") throw falloVolumen("volumen-punto-ajeno", "En el punto de montaje hay otro disco, no el hogar de finco: no lo toco.");
+}
+
+function adjuntar(raiz, passphrase, ejecutar, punto, montado, identidad) {
   const { imagen } = rutasDelVolumen(raiz);
   const r = ejecutar("diskutil", ["image", "--plist", "--stdinpassphrase", "attach", "--nobrowse", "--mountPoint", punto, imagen], { entrada: passphrase });
-  if (montado(raiz, punto)) return;
+  if (montado(raiz, punto)) { exigirPropia(identidad, raiz, punto); return; }
   const texto = `${r.errores}\n${r.salida}`;
   if (/incorrect passphrase/i.test(texto)) throw falloVolumen("volumen-codigo-incorrecto", "El código no abre el volumen.");
   throw falloVolumen("volumen-no-monto", `El volumen no se montó: ${unaLinea(r.errores || r.salida) || "sin detalle"}.`);
@@ -108,15 +135,21 @@ export function activarVolumen(raiz) {
  * Opens the volume with a touch. `sinInteraccion` is what a scheduled job uses: it fails at once, with no prompt, and
  * mounts nothing. Returns `{yaAbierto}`; the passphrase lives in memory for the length of one `diskutil` call.
  */
-export function abrirVolumen({ raiz, sinInteraccion = false, razon, punto, ejecutar = ejecutarProceso, montado = estaMontado, opcionesLlave = {} }) {
+export function abrirVolumen({ raiz, sinInteraccion = false, razon, punto, ejecutar = ejecutarProceso, montado = estaMontado, identidad = (r, p) => imagenEnPunto(r, p, ejecutar), opcionesLlave = {} }) {
   const r = rutasDelVolumen(raiz);
   punto ??= r.punto;
   if (leerEstadoVolumen(raiz) === null) throw falloVolumen("volumen-no-configurado", "Esta instalación no tiene un volumen cifrado.");
-  if (montado(raiz, punto)) return { yaAbierto: true };
-  exigirPuntoVacio(punto);
-  const secreto = desenvolverSecreto(r.blob, r.envuelto, { sinInteraccion, razon, raiz, ...opcionesLlave });
-  try { adjuntar(raiz, secreto, ejecutar, punto, montado); } finally { secreto.fill(0); }
-  return { yaAbierto: false };
+  return conCerrojo(raiz, "operacion", () => {
+    if (montado(raiz, punto)) { exigirPropia(identidad, raiz, punto); return { yaAbierto: true }; }
+    exigirPuntoVacio(punto);
+    const secreto = desenvolverSecreto(r.blob, r.envuelto, { sinInteraccion, razon, raiz, ...opcionesLlave });
+    try {
+      // The touch can take as long as the person likes: what was in the folder before it is not what is there now.
+      exigirPuntoVacio(punto);
+      adjuntar(raiz, secreto, ejecutar, punto, montado, identidad);
+    } finally { secreto.fill(0); }
+    return { yaAbierto: false };
+  });
 }
 
 /**
@@ -124,26 +157,28 @@ export function abrirVolumen({ raiz, sinInteraccion = false, razon, punto, ejecu
  * the code opens the volume and a NEW chip key wraps it. The old pair is replaced only after the new one is whole, and
  * a crash between the two renames leaves a pair that does not match, which the code repairs by running this again.
  */
-export function recuperarVolumen({ raiz, pedirCodigo, punto, ejecutar = ejecutarProceso, montado = estaMontado, opcionesLlave = {} }) {
+export function recuperarVolumen({ raiz, pedirCodigo, punto, ejecutar = ejecutarProceso, montado = estaMontado, identidad = (r, p) => imagenEnPunto(r, p, ejecutar), opcionesLlave = {} }) {
   const r = rutasDelVolumen(raiz);
   punto ??= r.punto;
   if (leerEstadoVolumen(raiz) === null) throw falloVolumen("volumen-no-configurado", "Esta instalación no tiene un volumen cifrado.");
-  if (montado(raiz, punto)) throw falloVolumen("volumen-abierto", "El volumen está abierto: ciérralo antes de recuperarlo con el código.");
-  const canonico = normalizarCodigo(pedirCodigo());
-  if (canonico === null) throw falloVolumen("volumen-codigo-invalido", "El código no tiene el formato de 32 caracteres: revísalo y repite.");
-  exigirPuntoVacio(punto);
-  const secreto = Buffer.from(canonico);
-  const nuevoBlob = `${r.blob}.nuevo`, nuevoEnvuelto = `${r.envuelto}.nuevo`;
-  try {
-    adjuntar(raiz, secreto, ejecutar, punto, montado);
-    rmSync(nuevoBlob, { force: true });
-    rmSync(nuevoEnvuelto, { force: true });
-    crearLlave(nuevoBlob, { raiz, ...opcionesLlave });
-    envolverSecreto(nuevoBlob, nuevoEnvuelto, secreto, { raiz, ...opcionesLlave });
-    renameSync(nuevoBlob, r.blob);
-    renameSync(nuevoEnvuelto, r.envuelto);
-  } finally { secreto.fill(0); }
-  return { recuperado: true };
+  return conCerrojo(raiz, "operacion", () => {
+    if (montado(raiz, punto)) throw falloVolumen("volumen-abierto", "El volumen está abierto: ciérralo antes de recuperarlo con el código.");
+    const canonico = normalizarCodigo(pedirCodigo());
+    if (canonico === null) throw falloVolumen("volumen-codigo-invalido", "El código no tiene el formato de 32 caracteres: revísalo y repite.");
+    exigirPuntoVacio(punto);
+    const secreto = Buffer.from(canonico);
+    const nuevoBlob = `${r.blob}.nuevo`, nuevoEnvuelto = `${r.envuelto}.nuevo`;
+    try {
+      adjuntar(raiz, secreto, ejecutar, punto, montado, identidad);
+      rmSync(nuevoBlob, { force: true });
+      rmSync(nuevoEnvuelto, { force: true });
+      crearLlave(nuevoBlob, { raiz, ...opcionesLlave });
+      envolverSecreto(nuevoBlob, nuevoEnvuelto, secreto, { raiz, ...opcionesLlave });
+      renameSync(nuevoBlob, r.blob);
+      renameSync(nuevoEnvuelto, r.envuelto);
+    } finally { secreto.fill(0); }
+    return { recuperado: true };
+  });
 }
 
 // ---- close -------------------------------------------------------------------------------------------------------
@@ -167,8 +202,12 @@ function leerProcesoPorDefecto(pid) {
 }
 
 export function esProcesoDeFinco({ comando, cwd }, raiz) {
-  if (!/(^|\/)node /.test(comando)) return false;
-  return comando.includes(join(raiz, "scripts") + "/") || (cwd === raiz && /(^| )(\.\/)?scripts\/[\w-]+\.mjs( |$)/.test(comando));
+  // The program is node itself and the script is the one node runs: a path of this installation that appears later in
+  // another program's arguments (an editor, a `grep`) is not finco. Anything that does not parse is someone else's.
+  const m = /^\S*\/node(?: -\S+)* (.+)$/.exec(comando);
+  if (!m) return false;
+  const guion = m[1];
+  return guion.startsWith(join(raiz, "scripts") + "/") || (cwd === raiz && /^(\.\/)?scripts\/[\w-]+\.mjs( |$)/.test(guion));
 }
 
 const esperarPor = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -178,9 +217,14 @@ const esperarPor = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4))
  * what they are writing); anything else that holds it stops the close, and is named. Nothing is ever forced: forcing
  * the detach under an open ledger damages what its holder sees.
  */
-export function cerrarVolumen({ raiz, ejecutar = ejecutarProceso, montado = estaMontado, tenedores = tenedoresPorDefecto, leerProceso = leerProcesoPorDefecto, terminar = (pid) => process.kill(pid, "SIGTERM"), esperar = esperarPor, esperaMs = 10000 }) {
+export function cerrarVolumen({ raiz, ejecutar = ejecutarProceso, montado = estaMontado, identidad = (r, p) => imagenEnPunto(r, p, ejecutar), tenedores = tenedoresPorDefecto, leerProceso = leerProcesoPorDefecto, terminar = (pid) => process.kill(pid, "SIGTERM"), esperar = esperarPor, esperaMs = 10000 }) {
   const r = rutasDelVolumen(raiz);
+  return conCerrojo(raiz, "operacion", () => cerrarSinCerrojo({ raiz, r, ejecutar, montado, identidad, tenedores, leerProceso, terminar, esperar, esperaMs }));
+}
+
+function cerrarSinCerrojo({ raiz, r, ejecutar, montado, identidad, tenedores, leerProceso, terminar, esperar, esperaMs }) {
   if (!montado(raiz, r.punto)) return { yaCerrado: true };
+  exigirPropia(identidad, raiz, r.punto);
   const ajenos = () => {
     const propios = [], otros = [];
     for (const t of tenedores(r.punto)) (esProcesoDeFinco(leerProceso(t.pid), raiz) ? propios : otros).push(t);

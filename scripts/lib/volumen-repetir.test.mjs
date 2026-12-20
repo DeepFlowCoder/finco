@@ -8,7 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ARCHIVO_PUNTERO, DIR_GENERACIONES } from "./hogar-unidad.mjs";
 import { pendientesDe, salirSiCerrado } from "./hogar-cerrado.mjs";
-import { repetirPendientes } from "./volumen-repetir.mjs";
+import { diasDelAviso, repetirPendientes } from "./volumen-repetir.mjs";
+import { conCerrojo } from "./volumen-estado.mjs";
 
 const ID = "11111111-2222-4333-8444-555555555555";
 let base;
@@ -62,4 +63,32 @@ test("the markers hold only a job name and a due date", () => {
   const raiz = cerrado();
   const crudo = JSON.parse(readFileSync(join(raiz, "data", "trabajos-pendientes.json"), "utf8"));
   assert.ok(crudo.every((m) => Object.keys(m).sort().join() === "debido,trabajo"));
+});
+
+test("a job that finds the household closed again did nothing, so its markers stay", () => {
+  // Intent: FINC-123 «repeticion-una-vez»: a child that exits 0 without working must not retire what it did not do.
+  const raiz = cerrado();
+  abrir(raiz);
+  let cerro = false;
+  const r = repetirPendientes({ raiz, correr: () => { cerro = true; return 0; }, cerrado: () => cerro, log: () => {} });
+  assert.equal(r.corridos[0].hecho, false);
+  assert.equal(pendientesDe(raiz).length, 4);
+});
+
+test("a second replay while one runs ends without running anything", () => {
+  // Intent: FINC-123 «repeticion-una-vez»: two replays must not run the same job together.
+  const raiz = cerrado();
+  abrir(raiz);
+  const corridos = [];
+  const r = conCerrojo(raiz, "repetir", () => repetirPendientes({ raiz, correr: (_, t) => { corridos.push(t); return 0; }, log: () => {} }));
+  assert.equal(r.omitido, "ya-corre");
+  assert.deepEqual(corridos, []);
+});
+
+test("the notice replay keeps the days its agent was installed with", () => {
+  // Intent: FINC-123 «avisos-configurados»: the days come from the installed plist, not a default.
+  const carpeta = mkdtempSync(join(base, "agentes-"));
+  assert.equal(diasDelAviso({ FC_LAUNCHAGENTS: carpeta }), null, "no plist: the script's own default");
+  writeFileSync(join(carpeta, "com.finanzas-control.avisos.plist"), `<?xml version="1.0"?><plist version="1.0"><dict><key>ProgramArguments</key><array><string>/x/node</string><string>/x/scripts/avisos.mjs</string><string>--dias</string><string>7</string><string>--notificar</string></array></dict></plist>`);
+  assert.equal(diasDelAviso({ FC_LAUNCHAGENTS: carpeta }), 7);
 });

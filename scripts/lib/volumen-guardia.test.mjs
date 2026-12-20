@@ -84,13 +84,42 @@ test("a second guardian is not started while one runs, and a stale pid file does
   const raiz = instalacion();
   const lanzados = [];
   const lanzar = (cmd, args, opciones) => lanzados.push({ cmd, args, opciones });
-  assert.equal(iniciarGuardia(raiz, { lanzar }), true);
+  let viva = false;
+  const sin = { lanzar, esperar: () => { viva = true; }, vivaAhora: () => viva };
+  assert.deepEqual(iniciarGuardia(raiz, sin), { iniciada: true, vivo: true });
   assert.match(lanzados[0].args[0], /scripts\/volumen\.mjs$/);
   assert.equal(lanzados[0].args[1], "guardia");
   assert.equal(lanzados[0].opciones.detached, true);
-  writeFileSync(rutasDelVolumen(raiz).guardia, "999999\n"); // no such process
-  assert.equal(iniciarGuardia(raiz, { lanzar }), true);
-  writeFileSync(rutasDelVolumen(raiz).guardia, `${process.pid}\n`); // alive, but this is not a guardian
-  assert.equal(iniciarGuardia(raiz, { lanzar }), true);
-  assert.equal(lanzados.length, 3);
+  assert.deepEqual(iniciarGuardia(raiz, { ...sin, vivaAhora: () => true }), { iniciada: false, vivo: true });
+  assert.equal(lanzados.length, 1);
+});
+
+test("a guardian that never writes its pid is reported as not running, so the caller can say the volume will not close by itself", () => {
+  // Intent: FINC-123 «guardia-fallo-silencioso»: starting is confirmed, never assumed.
+  const raiz = instalacion();
+  assert.deepEqual(iniciarGuardia(raiz, { lanzar: () => {}, esperar: () => {}, vivaAhora: () => false }), { iniciada: true, vivo: false });
+});
+
+test("a close refused around a sleep stays owed on the next tick, even though the marker is recent by then", async () => {
+  // Intent: FINC-123 «guardia-fallo-silencioso»: the sleep reason must not be lost when the first close is refused.
+  const raiz = instalacion(), r = reloj(4_000_000_000);
+  const uso = writeUso(raiz);
+  let abierto = true, tick = 0, intentos = 0;
+  const fin = await vigilarVolumen({
+    raiz, ahora: r.ahora, montado: () => abierto, log: () => {},
+    esperar: async (ms) => { tick++; r.saltar(tick === 2 ? 6 * MIN : ms); utimesSync(uso, r.ahora() / 1000, r.ahora() / 1000); },
+    cerrar: () => { intentos++; if (intentos === 1) throw Object.assign(new Error("ocupado"), { codigo: "volumen-ocupado" }); abierto = false; },
+  });
+  assert.equal(fin, "cerrado");
+  assert.equal(intentos, 2);
+  assert.ok(r.ahora() - 4_000_000_000 < 8 * MIN, "retried at the next tick, not after 15 more minutes");
+});
+
+test("a missing use marker closes the volume at the first tick instead of keeping it open unwatched", async () => {
+  // Intent: FINC-123 «guardia-fallo-silencioso»: no marker is «never used», not «used now».
+  const raiz = instalacion(), r = reloj(5_000_000_000);
+  let abierto = true;
+  const fin = await vigilarVolumen({ raiz, ahora: r.ahora, esperar: r.esperar, montado: () => abierto, log: () => {}, cerrar: () => { abierto = false; } });
+  assert.equal(fin, "cerrado");
+  assert.ok(r.ahora() - 5_000_000_000 <= VUELTA_MS, "closed at the first tick");
 });

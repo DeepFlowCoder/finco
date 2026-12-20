@@ -49,7 +49,7 @@ function diskutilFalso() {
     if (args[0] === "eject") { montados.delete(args[1]); return { estado: 0, salida: "", errores: "" }; }
     return { estado: 1, salida: "", errores: "orden desconocida" };
   };
-  return { llamadas, montados, ejecutar, montado: (raiz, punto) => montados.has(punto) };
+  return { llamadas, montados, ejecutar, montado: (raiz, punto) => montados.has(punto), identidad: (raiz, punto) => (montados.has(punto) ? "propia" : "ninguna") };
 }
 
 const instalacion = () => mkdtempSync(join(base, "inst-"));
@@ -134,18 +134,18 @@ function conVolumen() {
 
 test("opening unwraps with a touch and attaches the image with the passphrase on stdin, not browsable, at the mount point", () => {
   const { raiz, chip, disco } = conVolumen();
-  const r = abrirVolumen({ raiz, ejecutar: disco.ejecutar, montado: disco.montado, ...chip });
+  const r = abrirVolumen({ raiz, ejecutar: disco.ejecutar, montado: disco.montado, identidad: disco.identidad, ...chip });
   assert.deepEqual(r, { yaAbierto: false });
   const attach = disco.llamadas[0];
   assert.deepEqual(attach.args, ["image", "--plist", "--stdinpassphrase", "attach", "--nobrowse", "--mountPoint", rutasDelVolumen(raiz).punto, rutasDelVolumen(raiz).imagen]);
   assert.equal(attach.entrada, CODIGO);
   assert.ok(!chip.llamadas[0].args.includes("--sin-interaccion"));
-  assert.equal(abrirVolumen({ raiz, ejecutar: disco.ejecutar, montado: disco.montado, ...chip }).yaAbierto, true);
+  assert.equal(abrirVolumen({ raiz, ejecutar: disco.ejecutar, montado: disco.montado, identidad: disco.identidad, ...chip }).yaAbierto, true);
 });
 
 test("a non-interactive open is refused at once, asks for no touch and mounts nothing", () => {
   const { raiz, chip, disco } = conVolumen();
-  assert.throws(() => abrirVolumen({ raiz, sinInteraccion: true, ejecutar: disco.ejecutar, montado: disco.montado, ...chip }), { codigo: "llave-sin-interaccion" });
+  assert.throws(() => abrirVolumen({ raiz, sinInteraccion: true, ejecutar: disco.ejecutar, montado: disco.montado, identidad: disco.identidad, ...chip }), { codigo: "llave-sin-interaccion" });
   assert.ok(chip.llamadas[0].args.includes("--sin-interaccion"));
   assert.deepEqual(disco.llamadas, []);
 });
@@ -155,7 +155,7 @@ test("a mount point with something in it is refused before any touch and the fil
   const punto = rutasDelVolumen(raiz).punto;
   mkdirSync(punto);
   writeFileSync(join(punto, "ledger.sqlite"), "en claro");
-  assert.throws(() => abrirVolumen({ raiz, ejecutar: disco.ejecutar, montado: disco.montado, ...chip }), (e) => e.codigo === "volumen-punto-ocupado" && e.message.includes("ledger.sqlite"));
+  assert.throws(() => abrirVolumen({ raiz, ejecutar: disco.ejecutar, montado: disco.montado, identidad: disco.identidad, ...chip }), (e) => e.codigo === "volumen-punto-ocupado" && e.message.includes("ledger.sqlite"));
   assert.deepEqual(chip.llamadas, []);
   assert.deepEqual(disco.llamadas, []);
   assert.equal(readFileSync(join(punto, "ledger.sqlite"), "utf8"), "en claro");
@@ -165,8 +165,8 @@ test("a chip key that no longer opens (a fingerprint changed) says to use the co
   const { raiz, chip, disco } = conVolumen();
   const r = rutasDelVolumen(raiz);
   writeFileSync(r.blob, "INVALIDA");
-  assert.throws(() => abrirVolumen({ raiz, ejecutar: disco.ejecutar, montado: disco.montado, ...chip }), (e) => e.codigo === "llave-invalida" && /código de recuperación/.test(e.message));
-  recuperarVolumen({ raiz, pedirCodigo: () => codigoParaMostrar(CODIGO), ejecutar: disco.ejecutar, montado: disco.montado, ...chip });
+  assert.throws(() => abrirVolumen({ raiz, ejecutar: disco.ejecutar, montado: disco.montado, identidad: disco.identidad, ...chip }), (e) => e.codigo === "llave-invalida" && /código de recuperación/.test(e.message));
+  recuperarVolumen({ raiz, pedirCodigo: () => codigoParaMostrar(CODIGO), ejecutar: disco.ejecutar, montado: disco.montado, identidad: disco.identidad, ...chip });
   assert.equal(readFileSync(r.blob, "utf8"), "BLOB");
   assert.equal(disco.montados.has(r.punto), true);
   assert.deepEqual(readdirSync(r.dir).sort(), ["codigo.envuelto", "estado.json", "hogar.sparsebundle", "llave.blob"]);
@@ -177,8 +177,8 @@ test("recovery with a wrong code, or one of the wrong shape, changes neither key
   const r = rutasDelVolumen(raiz);
   writeFileSync(r.blob, "INVALIDA");
   const mala = codigoNuevo(() => Buffer.from("jihgfedcba9876543210"));
-  assert.throws(() => recuperarVolumen({ raiz, pedirCodigo: () => mala, ejecutar: disco.ejecutar, montado: disco.montado, ...chip }), { codigo: "volumen-codigo-incorrecto" });
-  assert.throws(() => recuperarVolumen({ raiz, pedirCodigo: () => "1234", ejecutar: disco.ejecutar, montado: disco.montado, ...chip }), { codigo: "volumen-codigo-invalido" });
+  assert.throws(() => recuperarVolumen({ raiz, pedirCodigo: () => mala, ejecutar: disco.ejecutar, montado: disco.montado, identidad: disco.identidad, ...chip }), { codigo: "volumen-codigo-incorrecto" });
+  assert.throws(() => recuperarVolumen({ raiz, pedirCodigo: () => "1234", ejecutar: disco.ejecutar, montado: disco.montado, identidad: disco.identidad, ...chip }), { codigo: "volumen-codigo-invalido" });
   assert.equal(readFileSync(r.blob, "utf8"), "INVALIDA");
   assert.deepEqual(chip.llamadas, []);
 });
@@ -202,7 +202,7 @@ test("closing stops finco's own processes, waits for them, then ejects; it never
   let vivos = [{ pid: 4001, comando: "node" }, { pid: 4002, comando: "node" }];
   const terminados = [];
   const r = cerrarVolumen({
-    raiz, ejecutar: disco.ejecutar, montado: disco.montado, esperar: () => {},
+    raiz, ejecutar: disco.ejecutar, montado: disco.montado, identidad: disco.identidad, esperar: () => {},
     tenedores: () => vivos, leerProceso: () => FINCO(raiz),
     terminar: (pid) => { terminados.push(pid); vivos = vivos.filter((t) => t.pid !== pid); },
   });
@@ -216,7 +216,7 @@ test("a program that is not finco's and holds the volume stops the close, is nam
   const { raiz, disco } = conVolumen();
   disco.montados.add(rutasDelVolumen(raiz).punto);
   assert.throws(() => cerrarVolumen({
-    raiz, ejecutar: disco.ejecutar, montado: disco.montado, esperar: () => {},
+    raiz, ejecutar: disco.ejecutar, montado: disco.montado, identidad: disco.identidad, esperar: () => {},
     tenedores: () => [{ pid: 4100, comando: "Preview" }], leerProceso: () => ({ comando: "/Applications/Preview.app/Contents/MacOS/Preview", cwd: "/" }), terminar: () => assert.fail("a foreign program is never signalled"),
   }), (e) => e.codigo === "volumen-ocupado" && /Preview/.test(e.message) && /No fuerzo/.test(e.message));
   assert.deepEqual(disco.llamadas, []);
@@ -226,7 +226,7 @@ test("a finco process that does not end within the wait keeps the volume open", 
   const { raiz, disco } = conVolumen();
   disco.montados.add(rutasDelVolumen(raiz).punto);
   assert.throws(() => cerrarVolumen({
-    raiz, ejecutar: disco.ejecutar, montado: disco.montado, esperar: () => {}, esperaMs: 1000,
+    raiz, ejecutar: disco.ejecutar, montado: disco.montado, identidad: disco.identidad, esperar: () => {}, esperaMs: 1000,
     tenedores: () => [{ pid: 4200, comando: "node" }], leerProceso: () => FINCO(raiz), terminar: () => {},
   }), { codigo: "volumen-ocupado" });
   assert.deepEqual(disco.llamadas, []);
@@ -237,10 +237,10 @@ test("an eject that diskutil refuses is retried, then reported with who refused;
   const punto = rutasDelVolumen(raiz).punto;
   const llamadas = [];
   const ejecutar = (p, args) => { llamadas.push(args); return { estado: 1, salida: "", errores: "Unmount was dissented by PID 77 (/bin/zsh)" }; };
-  assert.throws(() => cerrarVolumen({ raiz, ejecutar, montado: () => true, esperar: () => {}, tenedores: () => [], leerProceso: FINCO }), (e) => e.codigo === "volumen-ocupado" && /zsh/.test(e.message));
+  assert.throws(() => cerrarVolumen({ raiz, ejecutar, montado: () => true, identidad: () => "propia", esperar: () => {}, tenedores: () => [], leerProceso: FINCO }), (e) => e.codigo === "volumen-ocupado" && /zsh/.test(e.message));
   assert.equal(llamadas.length, 3);
   assert.ok(llamadas.every((a) => a.join(" ") === `eject ${punto}`), "never `force`");
-  assert.deepEqual(cerrarVolumen({ raiz, ejecutar, montado: () => false }), { yaCerrado: true });
+  assert.deepEqual(cerrarVolumen({ raiz, ejecutar, montado: () => false, identidad: () => "ninguna" }), { yaCerrado: true });
 });
 
 test("a process is finco's when node runs one of this installation's scripts, by absolute path or from its folder", () => {
@@ -249,4 +249,26 @@ test("a process is finco's when node runs one of this installation's scripts, by
   assert.equal(esProcesoDeFinco({ comando: "/x/node scripts/onboarding-formulario.mjs --app", cwd: raiz }, raiz), true);
   assert.equal(esProcesoDeFinco({ comando: "/x/node scripts/onboarding-formulario.mjs --app", cwd: "/srv/otro" }, raiz), false);
   assert.equal(esProcesoDeFinco({ comando: "/usr/bin/python3 server.py", cwd: raiz }, raiz), false);
+  // Intent: FINC-123 «titular-del-proceso»: the installation's path inside another program's arguments is not finco.
+  assert.equal(esProcesoDeFinco({ comando: `/usr/bin/vim ${raiz}/scripts/cfo.mjs`, cwd: "/" }, raiz), false);
+  assert.equal(esProcesoDeFinco({ comando: `/usr/bin/grep node ${raiz}/scripts/cfo.mjs`, cwd: "/" }, raiz), false);
+  assert.equal(esProcesoDeFinco({ comando: `/x/node --no-warnings ${raiz}/scripts/cfo.mjs correr`, cwd: "/" }, raiz), true);
+});
+
+test("another disk at the mount point is never opened, recovered into or ejected as the household's", () => {
+  // Intent: FINC-123 «identidad-de-imagen»: a different device number proves a disk, not which disk.
+  const { raiz, disco, chip } = conVolumen();
+  disco.montados.add(rutasDelVolumen(raiz).punto);
+  const ajena = () => "ajena";
+  assert.throws(() => abrirVolumen({ raiz, ejecutar: disco.ejecutar, montado: disco.montado, identidad: ajena, ...chip }), { codigo: "volumen-punto-ajeno" });
+  assert.throws(() => cerrarVolumen({ raiz, ejecutar: disco.ejecutar, montado: disco.montado, identidad: ajena, esperar: () => {} }), { codigo: "volumen-punto-ajeno" });
+  assert.equal(disco.llamadas.some((a) => a[0] === "eject"), false, "a foreign disk is never ejected");
+});
+
+test("a file that lands in the mount point while the touch is pending stops the mount", () => {
+  // Intent: FINC-123 «punto-despues-del-toque»: the folder is checked again when the volume is about to mount.
+  const { raiz, disco, chip } = conVolumen();
+  const llave = { ...chip, opcionesLlave: { ...chip.opcionesLlave, ejecutar: (bin, args, o) => { writeFileSync(join(rutasDelVolumen(raiz).punto, "llegó-durante-el-toque"), "x"); return chip.opcionesLlave.ejecutar(bin, args, o); } } };
+  assert.throws(() => abrirVolumen({ raiz, ejecutar: disco.ejecutar, montado: disco.montado, identidad: disco.identidad, ...llave }), (e) => e.codigo === "volumen-punto-ocupado" && e.message.includes("llegó-durante-el-toque"));
+  assert.equal(disco.montados.size, 0);
 });

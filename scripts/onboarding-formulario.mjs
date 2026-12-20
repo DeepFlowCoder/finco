@@ -177,6 +177,7 @@ import { RUTA_APLICADO } from "./lib/categorizacion-aplicado.mjs";
 import { RUTA_SESION } from "./lib/grupos-residuo.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { rutaHogar, servirSiCerrado, responderSiCerrado } from "./lib/hogar-cerrado.mjs";
+import { marcarUso } from "./lib/volumen-estado.mjs";
 import { escribirBorrador } from "./lib/borrador-disco.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -795,6 +796,7 @@ function proximoApagado() {
  * receptor — sólo deja de castigar a quien está escribiendo.
  */
 function reiniciarReloj() {
+  marcarUso(RAIZ_COBERTURA_APP); // every caller is a request its door accepted: that is what keeps the volume open
   // LA PUERTA PERMANENTE NO TIENE RELOJ (§14-J-2 guard 7): lo que caduca es la SESIÓN, no el proceso.
   if (MODO_TABLERO) return null;
   if (reloj) clearTimeout(reloj);
@@ -894,6 +896,8 @@ function ejecutar(plan) {
  * y la cuenta de la tailnet es del capitán), jamás el cuerpo, y de una ficha sólo que fue una ficha.
  */
 function despacharPagos(req, res, ruta) {
+  // The volume may close after this door started open: ask again on every request, before the model is read.
+  if (responderSiCerrado(RAIZ_COBERTURA_APP, res, ruta, { "x-content-type-options": "nosniff" })) { req.resume(); return; }
   const trozos = [];
   let bytes = 0;
   req.on("data", (t) => {

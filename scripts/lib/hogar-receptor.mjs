@@ -22,6 +22,7 @@ import { paginaEntradaHogar, caraDelHogar } from "./hogar-pantalla.mjs";
 import { rutaHogar } from "./hogar-unidad.mjs";
 import { hardenServer, FRAME_HEADERS } from "./server-hardening.mjs";
 import { marcarUso } from "./volumen-estado.mjs";
+import { responderSiCerrado } from "./hogar-cerrado.mjs";
 
 const RAIZ_CODIGO = fileURLToPath(new URL("../../", import.meta.url));
 const fallo = (motivo) => Object.assign(new Error(motivo), { motivo });
@@ -211,11 +212,13 @@ export async function iniciarHogar({ args, crearServidor }) {
   const apagar = () => { cancelarEjecuciones(); servidor.close(() => cerrar(0)); servidor.closeAllConnections(); };
   const manejarHogar = crearManejadorHogar({ config, apagar });
   const servidor = crearServidor((req, res) => {
-    marcarUso(config.raiz);
     const ruta = (req.url ?? "/").split("?")[0];
+    // The volume may close after this door started open: every request asks again, before it reads or writes anything.
+    if (responderSiCerrado(config.raiz, res, "hogar", { "x-content-type-options": "nosniff" }, () => console.log("hogar: 503 [cerrado]"))) { req.resume(); return; }
     const responder = (r) => {
       // Nunca se refleja una ruta/cabecera/cuerpo del solicitante en el registro.
       console.log(`hogar: ${r.codigo} [${r.motivo ?? "respuesta"}]`);
+      if (r.codigo < 400) marcarUso(config.raiz); // only a request its door accepted counts as use
       res.writeHead(r.codigo, { "content-type": r.tipo ?? "text/html; charset=utf-8", "cache-control": "no-store",
         "referrer-policy": "same-origin", "x-content-type-options": "nosniff", "content-security-policy": CSP_APP_LOCAL, ...r.cabeceras, ...FRAME_HEADERS });
       res.end(r.cuerpo);

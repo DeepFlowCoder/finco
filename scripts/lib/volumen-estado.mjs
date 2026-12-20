@@ -9,7 +9,7 @@
 //   <raiz>/volumen/uso               its mtime is the last time something used the household
 // The volume mounts at `<raiz>/hogares`, so `hogares/<id>/…` is where the household already is, and what stays with the
 // installation but holds household data (restore points, the advisor's log) sits beside the generations, in `_retenido/`.
-import { closeSync, lstatSync, openSync, readFileSync, utimesSync } from "node:fs";
+import { closeSync, lstatSync, mkdirSync, openSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 export const DIR_VOLUMEN = "volumen";
@@ -79,4 +79,31 @@ export function marcarUso(raiz, { ahora = Date.now(), cadaMs = 10000 } = {}) {
     if (ahora - t.mtimeMs < cadaMs) return;
     utimesSync(uso, new Date(ahora), new Date(ahora));
   } catch { /* with no volume there is no marker to keep */ }
+}
+
+const vivo = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
+const dormir = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/**
+ * Runs `fn` while holding the installation's lock `nombre`: open, recover and close never overlap, and two replays of the
+ * pending jobs never consume the same markers. The lock is a folder (`mkdir` is atomic) with its owner's pid inside; a
+ * lock whose owner is gone is taken over. Waits up to `esperaMs`, then refuses rather than run unlocked.
+ */
+export function conCerrojo(raiz, nombre, fn, { esperaMs = 60000 } = {}) {
+  const dir = join(rutasDelVolumen(raiz).dir, `${nombre}.lock`);
+  mkdirSync(rutasDelVolumen(raiz).dir, { recursive: true, mode: 0o700 });
+  for (let t = 0; ; t += 100) {
+    try { mkdirSync(dir, { mode: 0o700 }); break; } catch (e) {
+      if (e.code !== "EEXIST") throw e;
+      let dueno = NaN;
+      try { dueno = Number(readFileSync(join(dir, "pid"), "utf8")); } catch { /* the owner is still writing its pid */ }
+      if (Number.isInteger(dueno) && dueno > 0 && !vivo(dueno)) { rmSync(dir, { recursive: true, force: true }); continue; }
+      if (t >= esperaMs) throw falloEstado("volumen-ocupado-por-otro-acto", "Otro acto de finco está abriendo, cerrando o repitiendo trabajos sobre el hogar: espera a que termine y repite.");
+      dormir(100);
+    }
+  }
+  try {
+    writeFileSync(join(dir, "pid"), `${process.pid}\n`, { mode: 0o600 });
+    return fn();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 }
