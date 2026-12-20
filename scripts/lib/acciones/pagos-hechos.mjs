@@ -27,7 +27,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { abrirLedgerDeLectura, insumosDePagos } from "../pagos-disco.mjs";
 import { tablaExiste } from "../ledger.mjs";
-import { construirModeloPagos } from "../pagos-modelo.mjs";
+import { construirModeloPagos, glosaDeMotivo } from "../pagos-modelo.mjs";
 import { validarModeloPagos } from "../pagos-contrato.mjs";
 import { porPagarDelModelo, montoDelModelo, montoDeLaCelda, celdaDelModelo, erroresDePagoHecho, MOTIVOS_DE_RETIRO, TIPOS_POR_ENTIDAD } from "../pago-hecho.mjs";
 import { normalizarEtiqueta } from "../identidad-entidad.mjs";
@@ -137,7 +137,7 @@ export function simular(est, pedido = {}) {
     centavos = parseAmountToCentavos(String(pedido.monto ?? "").trim().replace(/^\$/, "").replace(/\s+/g, ""));
   } else {
     const r = montoDelModelo(est.modelo, { entidad: item.entidad, etiqueta: item.etiqueta, tipo: pedido.tipo });
-    if (!r.ok) return negativa("monto-sin-dato", { detalle: r.motivo });
+    if (!r.ok) return negativa("monto-sin-dato", { detalle: r.motivo, palabras: glosaDeMotivo(r.motivo) });
     centavos = r.centavos;
   }
   const marca = { entidad: item.entidad, etiqueta: item.etiqueta, fecha: pedido.fecha || est.hoy, centavos: centavos ?? NaN, tipo: pedido.tipo };
