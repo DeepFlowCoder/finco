@@ -11,7 +11,6 @@ import { oculto, categoria, fecha, anclaDePago } from "./marco.mjs";
 
 const campos = (o) => Object.entries(o).map(([k, v]) => oculto(k, v)).join("");
 
-// Only the first row's first control is filled: the block asks for one act, not three.
 const relleno = (llena) => (llena ? " is-filled" : "");
 
 const accion = (a, tarjeta, llena) => {
@@ -60,14 +59,14 @@ const fila = (t, simulacion, llena) => {
 };
 
 /** The block, or nothing: with no cards not even an empty title is drawn. */
-export function bloqueDeDecidir(tarjetas, { simulacion = null } = {}) {
+export function bloqueDeDecidir(tarjetas, { simulacion = null, primary = true } = {}) {
   // A half-answered simulation is not lost because its card fell out of the first ones: it is drawn on its own.
   if (simulacion && !tarjetas?.some((t) => t.id === simulacion.id)) {
     tarjetas = [{ id: simulacion.id, fuente: simulacion.tipoDeActo, etiqueta: "Decide tú", titulo: simulacion.frase, detalle: "Tu respuesta espera tu confirmación.", acciones: [] }, ...(tarjetas ?? [])];
   }
   if (!tarjetas?.length) return "";
   return `<section class="caja pd-bloque" data-por-decidir aria-labelledby="pd-t"><div class="pd-cab"><h2 id="pd-t">Por decidir</h2>`
-    + `<a class="k-action" href="${RUTAS.semana}">Ver todo</a></div><div class="pd-filas">${tarjetas.map((t, i) => fila(t, simulacion, i === 0)).join("")}</div></section>`;
+    + `<a class="k-action" href="${RUTAS.semana}">Ver todo</a></div><div class="pd-filas">${tarjetas.map((t, i) => fila(t, simulacion, primary && i === 0)).join("")}</div></section>`;
 }
 
 // A browser without the Mac window would show dead `finco-ventana:` links: window-only cards (and a block left with only them) stay hidden until the window marks the page with `data-ventana`, as the header does.
