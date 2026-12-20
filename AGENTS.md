@@ -131,7 +131,8 @@ Under `node --test` (`NODE_TEST_CONTEXT`) the tree is NOT a root, only the syste
 ## Todo camino de LECTURA del ledger abre con `abrirLedgerLectura`, JAMÁS `openLedger`
 Lectura: `abrirLedgerLectura` (readOnly, no crea ni migra; ausente ⇒ `ledger-ausente`). → recibo 0259 (archivo privado).
 Escritura: `openLedger` + `exigirEscrituraSegura` + `migrate`; `guardia-esquema.mjs` niega el libro del futuro.
-Volver de código no baja el esquema: volver a una versión anterior sólo por acto del capitán (la app, motor del paquete); catálogo en `restauracion-disco.mjs` (sin sesiones de acceso/historial), diario y recuperación en `releases/README.md`. Conservar puntos y candados para recuperar código y esquema juntos. → recibos 0376 y 0380.
+Volver de código no baja el esquema: volver a una versión anterior sólo por acto del capitán (la app, motor del paquete).
+Catálogo en `restauracion-disco.mjs` (sin sesiones de acceso/historial), diario y recuperación en `releases/README.md`. Conservar puntos y candados para recuperar código y esquema juntos. → recibos 0376 y 0380.
 ## The advisor's boundary is already DECIDED: aggregates cross (§frontera, §horizontes)
 `§frontera-R0` is PERMANENT («watches privacy and security»); what was NARROWED was not lifted
 (`§frontera-R6`). The only exit of the ledger toward a model is the ENVELOPE (plus the text the person
