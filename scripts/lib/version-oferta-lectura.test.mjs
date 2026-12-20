@@ -1,6 +1,4 @@
-// Intent: "Novedades offers Volver whenever the installed version can go back, including after an install was
-// cut (FINC-80 review)." Synthetic household in a temp folder; the record and the offer are written with the
-// same helpers the app uses.
+// Novedades must use the package's recorded recovery state, not the last release check.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -70,7 +68,21 @@ test("a pending install shows «a medias» even when the saved offer reads a ver
   assert.equal(leerOferta(raiz).estado, "a-medias");
 });
 
-// The window capability: a copy run from source has no window, so no finco-ventana link may be drawn in Novelties.
+test("a pending change without a window does not direct the reader to a missing recovery action", (t) => {
+  const raiz = hogar(t, cortada);
+  guardarOferta(raiz, oferta({}));
+  const html = paginaNovedades({ novedades: { versiones: [], instalada: { estado: "a-medias" }, oferta: leerOferta(raiz), ventana: false } });
+  assert.match(html, /La vuelta no está disponible en esta vista/);
+  assert.doesNotMatch(html, /vuelve a la versión anterior desde|finco-ventana:volver/i);
+});
+
+test("Novelties explains a skipped release using the package reader's reason", (t) => {
+  const raiz = hogar(t, instalada);
+  guardarOferta(raiz, oferta({ estado: "al-dia", actual: instalada.actual, omitidas: [{ version: "v1.5", motivo: "sin-paquete" }] }));
+  const html = paginaNovedades({ novedades: { versiones: [], instalada, oferta: leerOferta(raiz) } });
+  assert.match(html, /v1\.5 no se ofrece: falta el instalador para esta Mac o el archivo que permite comprobarlo/);
+});
+
 test("a copy run from source draws no window link in Novelties, even for a stored offer with a previous version", (t) => {
   const raiz = hogar(t, instalada);
   guardarOferta(raiz, oferta({ estado: "lista", puede_volver: true, actual: { version: "v1.4", commit: SHA_ACTUAL } }));

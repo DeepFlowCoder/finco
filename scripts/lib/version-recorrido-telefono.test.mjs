@@ -1,8 +1,5 @@
-// Intent: "Probar el recorrido completo con cada cambio" (FINC-80, phone access after a manual version change).
-// A migrated household keeps the record the git-era installer left. The operator checks out a destination tag
-// that does not carry the recording act, the phone gate refuses, then the act runs from a copy kept outside the
-// checkout and records the tag where the phone reads it; the phone's own configuration and judge then accept.
-// Runs on a temporary repository built only from tracked code and an invented household.
+// An older tag has no registrar of its own. The phone must judge the tag using its own code,
+// including where that code looks for the version record after a household migration.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";

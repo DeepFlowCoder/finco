@@ -174,8 +174,7 @@ function intercambiar(paquete, nuevo) {
   return viejo;
 }
 
-/** Instalar `version` (descarga, comprueba y cambia el paquete) o `volver` a la guardada. */
-/** The saved app whose version and commit match `objetivo`: `anterior-nuevo` or `anterior`, or a refusal. */
+// A cut can leave the matching copy under either name. Its contents, not its name, identify it.
 function copiaGuardada(carpeta, objetivo) {
   for (const nombre of ["anterior-nuevo", "anterior"]) {
     const app = join(carpeta, nombre, "finco.app");

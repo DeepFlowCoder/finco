@@ -25,7 +25,7 @@ const ENTORNO = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOS
   GIT_AUTHOR_NAME: "fixture", GIT_AUTHOR_EMAIL: "fixture@example.invalid", GIT_COMMITTER_NAME: "fixture", GIT_COMMITTER_EMAIL: "fixture@example.invalid" };
 const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", env: ENTORNO, stdio: ["ignore", "pipe", "pipe"] }).trim();
 
-/** Un repositorio con dos confirmaciones y la etiqueta anotada v1.4 en la primera. */
+// The tag points to the first commit so a checkout of the second can be distinguished from it.
 function repo(t) {
   const raiz = realpathSync(mkdtempSync(join(tmpdir(), "registrar-repo-")));
   t.after(() => rmSync(raiz, { recursive: true, force: true }));

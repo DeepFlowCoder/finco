@@ -93,7 +93,7 @@ stays at the top: every installed finco reads the version there and skips a vers
 
 The app installs an approved version and goes back to the previous one from its window (Novedades). Both use one
 engine: `scripts/lib/actualizar-paquete.mjs`, called by the package's `instalador/ofertas.sh` and `instalador/cambiar.sh`.
-Installs never touch `data/`, and nothing is checked or installed on merge or on tag push.
+An install does not replace the household data. Publishing a release does not install it on anyone's Mac.
 
 - **Install.** Download the `.dmg` of the tag, check it against its published SHA256, mount it, check version, commit,
   signature and chip; copy the running `finco.app` to `.versiones/anterior-nuevo` and take a restore point of the
@@ -102,9 +102,10 @@ Installs never touch `data/`, and nothing is checked or installed on merge or on
   to `.versiones/anterior` after the swap. The record is written where a cut would matter: before the swap, before the
   ledger is restored, and at the end.
 - **Go back.** Go-back uses the copy whose version and commit the record names (`anterior-nuevo` or `anterior`); it
-  refuses with `version-paquete-invalido` when neither matches. The ledger is restored only when its migrations differ
-  from the restore point's, and then the window asks twice; it refuses with `version-punto-incompatible` when the restore
-  point holds a migration this code does not know. Copies are removed only after the final record.
+  refuses with `version-paquete-invalido` when neither matches. If the recorded migrations differ from the restore
+  point's, or the journal requires an interrupted restore to finish, the window asks twice before restoring the saved
+  data. It refuses with `version-punto-incompatible` if the earlier code cannot read the resulting migrations.
+  Go-back removes the saved copies only after the final record.
   The window starts go-back only when `finco.app` is in place.
 - **Interrupted install or go-back.** The record stays pending (`instalando`, `volviendo` or
   `recuperacion-pendiente`). A new install is refused while a record is pending. When the package is in place, go-back

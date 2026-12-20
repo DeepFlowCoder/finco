@@ -31,7 +31,7 @@ function queCorre(i) {
   }
   if (i?.estado === "sin-comparar") return `⊘ No se pudo comparar el código que corre con ${nombre}, el que dice el registro: no se sabe si corre esa versión.`;
   if (i?.estado === "instalada") return "Corre un código anterior a las versiones con nombre.";
-  if (i?.estado === "a-medias") return "⊘ Una instalación quedó a medias: vuelve a la versión anterior desde «Versión nueva».";
+  if (i?.estado === "a-medias") return "⊘ El cambio de versión quedó a medias.";
   if (i?.estado === "ilegible") return "⊘ El registro de la versión instalada no se pudo leer.";
   return "⊘ Esta copia no es la app instalada: no se sabe qué versión corre.";
 }
@@ -43,14 +43,18 @@ function bloque(v) {
     + `${!v.nuevos.length && !v.arreglos.length ? `<p class="nov-nota">Sin cambios visibles declarados.</p>` : ""}<p class="nov-nota">${esc(dentro)}</p>`;
 }
 
-// Los enlaces `finco-ventana:` no son rutas de esta app: sólo la ventana de finco los atiende (pide su
-// confirmación y corre el programa `cambiar`). Un navegador no sabe abrirlos (Safari y Firefox muestran un error), y esta página nunca instala.
+// Only the Mac window handles this scheme and asks for confirmation. A browser cannot run those actions.
 const ENLACE = (accion) => `finco-ventana:${accion}`;
 
 // Lo que la ventana no puede hacer sola se dice en palabras y manda al bloque plegado de «Tu registro», donde viven los comandos.
 const EnLaMac = (paso) => `<p class="nov-nota">${paso}, el paso se hace en la Mac y está al final de <a href="${RUTAS.registro}#mantenimiento">Tu registro</a>, en «Para quien mantiene la app».</p>`;
 
-/** «Versión nueva»: lo que la ventana leyó de la fuente local de versiones. Sólo se dibuja si hay oferta. */
+const MOTIVOS = new Map([
+  ["sin-paquete", "falta el instalador para esta Mac o el archivo que permite comprobarlo"],
+  ["sin-notas", "no se pudieron verificar las notas de esa versión"],
+  ["sin-commit", "no se pudo identificar la revisión del código"],
+]);
+
 function ofertaDeVersion(o, instalada, ventana = true) {
   if (!o) return "";
   const acciones = [];
@@ -74,11 +78,14 @@ function ofertaDeVersion(o, instalada, ventana = true) {
   } else if (o.estado === "no-leida") {
     cuerpo = `<p>No pude leer la fuente de versiones. No se cambió nada.</p>`;
   } else if (o.estado === "a-medias") {
-    cuerpo = `<p>Una instalación quedó a medias y finco no puede terminarla sola. «Volver a la versión anterior» la deshace si la app instalada está en su sitio. Si una interrupción dejó un candado, la vuelta espera a que lo limpies con la confirmación que describe ops/README.md.</p>`;
+    titulo = "Cambio de versión pendiente";
+    cuerpo = ventana && o.puede_volver
+      ? "<p>Puedes volver a la versión anterior con la copia guardada. Si quedó un candado, primero confirma su limpieza como indica la guía de mantenimiento.</p>"
+      : "<p>finco no puede terminar el cambio por su cuenta. La vuelta no está disponible en esta vista.</p>";
   } else {
     cuerpo = `<p>Esta copia no es la app instalada: no sé cuál es la siguiente versión.</p>`;
   }
-  const omitidas = o.omitidas.length ? `<p class="nov-nota">${o.omitidas.length === 1 ? `${esc(o.omitidas[0].version)} no se ofrece` : `${o.omitidas.map((x) => esc(x.version)).join(", ")} no se ofrecen`}: ${o.omitidas.length === 1 ? "no cumple" : "no cumplen"} lo que se exige a una versión aprobada (etiqueta anotada en la rama principal y notas que pasan la auditoría).</p>` : "";
+  const omitidas = o.omitidas.map(({ version, motivo }) => `<p class="nov-nota">${esc(version)} no se ofrece: ${MOTIVOS.get(motivo) ?? "no se pudo verificar esa versión"}.</p>`).join("");
   if (ventana) acciones.push(`<a href="${ENLACE("buscar")}">Buscar versión nueva</a>`);
   if (ventana && o.puede_volver) acciones.push(`<a href="${ENLACE("volver")}">Volver a la versión anterior</a>`);
   return franja("nov-version-nueva", "Versión nueva", o.estado === "lista" ? o.version : "", panel(titulo, detalle, `${cuerpo}${omitidas}<p class="nov-acciones">${acciones.join("")}</p>`));

@@ -27,7 +27,7 @@ import { tomarCandados } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
 import { restaurarParaVersion } from "./version-restaurar.mjs";
 import { historial, leerEstadoVersion, marcaHistorial, migraciones } from "./version-registro.mjs";
-import { leerOferta } from "./version-ofertas.mjs";
+import { guardarOferta, leerOferta } from "./version-ofertas.mjs";
 import { cambiarPaquete, consultarOferta, fuenteDeVersiones, leerHuella, ofertas } from "./actualizar-paquete.mjs";
 import { conciliarRegistro, leerPaquete } from "./version-paquete-estado.mjs";
 
@@ -337,7 +337,12 @@ async function instalacionCortada(t) {
 test("a cut after the journal and before the swap: install refuses, and go-back returns the copy kept beside the app", async (t) => {
   const c = await instalacionCortada(t);
   await assert.rejects(cambiarPaquete({ ...opciones(c.h), version: "v1.5", sistema: c.s }), { codigo: "version-recuperacion-pendiente" });
-  const o = await ofertas({ raiz: c.h.raiz, paquete: c.h.paquete, fuente: FUENTE, chip: "arm64" });
+  // A prior check on the same release can leave a valid cached offer even though the next change was interrupted.
+  const { sistema: offline, llamadas } = sistema();
+  guardarOferta(c.h.raiz, { formato: 1, modo: "paquete", estado: "al-dia", leida_en: c.pendiente.instalada_en,
+    actual: c.pendiente.actual, puede_volver: false, omitidas: [] });
+  const o = await ofertas({ ...opciones(c.h), sistema: offline });
+  assert.deepEqual(llamadas, []);
   assert.equal(o.estado, "a-medias");
   assert.equal(o.puede_volver, true);
   await cambiarPaquete({ ...opciones(c.h), volver: true, sistema: c.s, confirmar: async () => true });
@@ -423,6 +428,7 @@ test("a cut between the two renames of the swap: no finco.app is left, go-back r
   assert.equal(existsSync(c.h.paquete), false);
   assert.equal(leerPaquete(viejo).version, "v1.4");
   assert.equal(leerPaquete(nuevo).version, "v1.5");
+  assert.equal(leerPaquete(join(c.carpeta, "anterior", "finco.app")).version, "v1.3");
   assert.equal(leerPaquete(join(c.carpeta, "anterior-nuevo", "finco.app")).version, "v1.4");
   assert.equal(readFileSync(join(c.datos, "version-instalada.json"), "utf8"), antes);
 });

@@ -1,7 +1,6 @@
 // ventana-mac-contratos.test — contracts of the package that the Mac window reads as text. What the window draws on
 // screen is measured by the window's harness (`tests/herramientas/ventana-mac`) on a Mac; here we only check that the
 // window's Go menu and the app's top bar point to the SAME destinations.
-// Moved here from `ventana-mac.test.mjs` when the git engine was retired; same intent.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
