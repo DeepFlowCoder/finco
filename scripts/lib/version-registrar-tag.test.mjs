@@ -1,7 +1,6 @@
-// Intención: «El acceso del teléfono acepta una copia del código que corre una versión aprobada por etiqueta:
-// el acto explícito registra SÓLO una etiqueta anotada en HEAD con el árbol limpio, sin instalar código ni
-// tocar el juez» (decisión de FINC-80: conservar el teléfono con un acto que registre la etiqueta verificada).
-// Corre contra repositorios git temporales, con datos inventados; el juez real sólo corre en la copia del código.
+// Intent: the phone accepts a copy of the code that runs an approved tag. The explicit act records ONLY an
+// annotated tag at HEAD with a clean tree, installs no code and leaves the judge untouched.
+// Runs against temporary git repositories with invented data; the real judge runs only in the checkout's copy.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -21,7 +20,9 @@ chmodSync(join(BIN_FALSO, "lsof"), 0o755);
 process.env.PATH = `${BIN_FALSO}:${process.env.PATH}`;
 after(() => rmSync(BIN_FALSO, { recursive: true, force: true }));
 
-const ENTORNO = { ...process.env, GIT_AUTHOR_NAME: "fixture", GIT_AUTHOR_EMAIL: "fixture@example.invalid", GIT_COMMITTER_NAME: "fixture", GIT_COMMITTER_EMAIL: "fixture@example.invalid" };
+// Git reads no personal configuration here: no global identity, no signing, no system config.
+const ENTORNO = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
+  GIT_AUTHOR_NAME: "fixture", GIT_AUTHOR_EMAIL: "fixture@example.invalid", GIT_COMMITTER_NAME: "fixture", GIT_COMMITTER_EMAIL: "fixture@example.invalid" };
 const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", env: ENTORNO, stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 /** Un repositorio con dos confirmaciones y la etiqueta anotada v1.4 en la primera. */
@@ -101,7 +102,7 @@ test("the data folder it creates is private (0700)", (t) => {
   assert.equal(statSync(join(raiz, "data")).mode & 0o777, 0o700);
 });
 
-test("si el juez niega el registro escrito, y no había ninguno antes, no queda registro", (t) => {
+test("a judge refusal with no earlier record leaves no record behind", (t) => {
   const raiz = repo(t);
   assert.throws(() => registrarVersionDeCodigo({ raiz, version: "v1.4", juzgar: () => { throw Object.assign(new Error("x"), { motivo: "hogar-version-difiere" }); } }), { motivo: "hogar-version-difiere" });
   assert.equal(existsSync(join(raiz, "data", "version-instalada.json")), false);
