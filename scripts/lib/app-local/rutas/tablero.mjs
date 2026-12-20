@@ -1,5 +1,5 @@
 import { RUTAS, LISTA_DE_LA_BANDEJA } from "../contrato.mjs";
-import { leerTablero } from "../insumos.mjs";
+import { leerTablero, leerInicio } from "../insumos.mjs";
 import { propuestas } from "../../acciones/propuestas.mjs";
 import { tableroCompleto, cabezaDelTablero } from "../../tablero-hogar-pantalla.mjs";
 import { registro } from "../../acciones/registro.mjs";
@@ -9,6 +9,7 @@ import { base, codigoDe, dibujar, glosa, hueco, rechazo } from "./comun.mjs";
 import { rutasDePagos } from "./pagos.mjs";
 import { reunirTarjetas, pedidoDeTarjeta, simulacionDeTarjeta, LECTURA_PARA_TARJETAS } from "./por-decidir.mjs";
 import { bloqueDeDecidir } from "../pantallas/por-decidir.mjs";
+import { estadoDelInicio, huecosDelTablero, panelDeInicio } from "../pantallas/inicio.mjs";
 import { PARA_QUE_SURTA } from "./compartido.mjs";
 
 /** El enlace de un nivel del selector: un FILTRO en la URL (no escribe la declaración). */
@@ -32,7 +33,12 @@ function dibujarTablero(ctx, hoy, { mira = null, simulacion = null, acuse = null
   };
   const camposEn = pendienteEn((p) => p.clase === "dato" && ["dato-por-confirmar", "diferencia-de-fuentes"].includes(p.causa));
   const estadosEn = r.estado_por_bajar ? { ruta: RUTAS.registro, pendiente: r.estado_por_bajar.clave } : RUTAS.registro;
+  // The guided start: while a step of the three is missing, one panel and a dashed line per section that waits for
+  // it replace those sections; with all three done the board is drawn whole, as always.
+  const inicio = estadoDelInicio(leerInicio(ctx.rutas.db));
+  const guiado = !inicio.completo;
   const cuerpo = tableroCompleto(t, {
+    ...(guiado ? { antes: panelDeInicio(inicio, { donde: "tablero", ventana: ctx.via !== "hogar" }), reemplazos: huecosDelTablero(inicio) } : {}),
     hrefNivel, fijarEn: RUTAS.nivelSimular, montos: true, fichaEn: RUTAS.registro, registroEn: RUTAS.registro,
     enlaces: { pendientes: pendienteEn(() => true), campos: camposEn, propuestas: RUTAS.asesorPropuestas, diferido: `${RUTAS.registro}#pap-diferido`, estados: estadosEn },
     // «La cuenta, paso a paso» (recibo 0390): a dónde lleva cada operando de un plegable.
@@ -41,7 +47,9 @@ function dibujarTablero(ctx, hoy, { mira = null, simulacion = null, acuse = null
   // La cabeza del diseño (recibo 0357): ceja y título; el selector de nivel va en el cuerpo, bajo «Hoy».
   const { ceja } = cabezaDelTablero(t);
   // «Por decidir» comes from the usual judges and is read on every render: without insumos (a board that does not bring them) it is not drawn.
-  const decidir = insumos ? bloqueDeDecidir(reunirTarjetas(ctx, insumos, hoy, r), { simulacion: decidida }) : "";
+  // With the guided start up, «Trae tus datos» is its secondary link, and while nothing is done «Por decidir» would only compete with the first step.
+  const tarjetas = insumos ? reunirTarjetas(ctx, insumos, hoy, r).filter((x) => !(guiado && x.id === "importar|trae")) : [];
+  const decidir = insumos && !(guiado && inicio.hechos === 0) ? bloqueDeDecidir(tarjetas, { simulacion: decidida }) : "";
   return dibujar(base("tablero", { cuerpo, ceja, acuse, huecos, nivel: simulacion, nivelMirado: t.nivel.elegido, remoto: ctx.via === "hogar", decidir }), codigo);
 }
 

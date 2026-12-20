@@ -931,17 +931,21 @@ export { seccionEspera };
  * lleva cada «Completar», `registroEn` la de «Tu registro» (a donde lleva el renglón de los pagos
  * sin fecha) y `enlaces` las rutas de los chips de alertas (la vista no sabe de rutas).
  */
-export function seccionesDelTablero(t, { hrefNivel, montos = true, fichaEn = null, registroEn = null, enlaces = {}, vinculos = null, fijarEn = null } = {}) {
+export function seccionesDelTablero(t, { hrefNivel, montos = true, fichaEn = null, registroEn = null, enlaces = {}, vinculos = null, fijarEn = null, reemplazos = {}, antes = "" } = {}) {
   const m = montos ? t : proyectarSinMontos(t);
-  return [
-    bloque("hoy", "Hoy", "disponible, próximos pagos y alertas",
+  // `reemplazos`: a section whose data has not arrived is replaced by the line that says what it waits for (the guided
+  // start). It is a thunk table so a replaced section is never composed; `antes` is the panel drawn above them.
+  const bloques = {
+    hoy: () => bloque("hoy", "Hoy", "disponible, próximos pagos y alertas",
       par(seccionHoy(m, notasDelTablero(), { vinculos, overview: true }), seccionProximos(m, notasDelTablero(), { fichaEn, registroEn, vinculos })) + seccionEspera(m, { enlaces })),
-    bloqueNivel(m, hrefNivel, fijarEn),
-    bloquePlegable("mes", "Este mes", "ingresos y gastos, presupuesto por categoría y ritmo de gasto",
+    nivel: () => bloqueNivel(m, hrefNivel, fijarEn),
+    mes: () => bloquePlegable("mes", "Este mes", "ingresos y gastos, presupuesto por categoría y ritmo de gasto",
       par(seccionIngresoGasto(m, { montos, vinculos }), seccionPresupuesto(m, { montos, vinculos })) + seccionMes(m, { montos, ancho: 960, alto: 220 })),
-    bloquePlegable("futuro", "A futuro", "deudas, estrategia y proyección de liquidación",
+    futuro: () => bloquePlegable("futuro", "A futuro", "deudas, estrategia y proyección de liquidación",
       par(seccionDeuda(m, { montos, vinculos }), seccionCamino(m, hrefNivel, { montos, vinculos })) + seccionMetas(m, { montos, fichaEn, vinculos })),
-  ];
+  };
+  const lista = Object.entries(bloques).map(([id, componer]) => reemplazos[id] ?? componer());
+  return antes ? [antes, ...lista] : lista;
 }
 
 /**

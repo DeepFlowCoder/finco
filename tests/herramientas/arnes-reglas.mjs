@@ -27,7 +27,7 @@ export function countH1(html) {
 
 /** How many filled (solid accent) buttons a page has: one main action. */
 export function countFilledButtons(html) {
-  return (html.match(/<button\b[^>]*\bis-filled\b/g) ?? []).length;
+  return (html.match(/<(?:button|a)\b[^>]*\bk-boton\b[^>]*\bis-filled\b/g) ?? []).length;
 }
 
 /**
@@ -197,7 +197,6 @@ export const CLOSED_LIST_PAGES = Object.freeze({
   "app-sin-ingreso.html": ["fecha-cruda"],
   "app-sin-minimo.html": ["fecha-cruda"],
   "app-sin-snapshots.html": ["fecha-cruda"],
-  "app-vacio.html": ["fecha-cruda"],
   "tablero-nivel-conservador.html": ["fecha-cruda"],
 });
 

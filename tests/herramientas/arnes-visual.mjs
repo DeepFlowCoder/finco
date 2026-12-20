@@ -150,7 +150,7 @@ const MEDIR_JS = `(() => {
   const fuera = (e) => !e.closest('nav, .cabeza, .tabbar');
   const q = (s) => [...document.querySelectorAll(s)].filter(visible);
   const h1 = q('h1');
-  const llenos = q('button.is-filled');
+  const llenos = q('button.is-filled, a.k-boton.is-filled');
   const marcado = document.querySelector('nav a[aria-current="page"]');
   const svgs = [];
   for (const t of q('svg text')) {

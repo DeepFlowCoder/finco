@@ -137,14 +137,14 @@ const real = fs.renameSync; fs.renameSync = (de, a) => { if (String(a).endsWith(
 
 const estadoVacio = () => ({ fichas: { prestamo: [], tarjeta: [], cuenta: [] }, retiradas: { tarjeta: [], prestamo: [] } });
 
-test("Tu registro: sin ninguna cosa da la bienvenida con las tres altas; con una, se va", () => {
+test("Tu registro: sin ninguna cosa abre con el inicio guiado y las tres altas; con una, el inicio se va", () => {
   const vacio = paginaRegistro(estadoVacio());
-  assert.match(vacio, /Bienvenido a finco/);
+  assert.match(vacio, /Tu tablero se arma con tres cosas/);
   for (const alta of ["+ Agregar cuenta", "+ Agregar tarjeta", "+ Agregar préstamo"]) assert.ok(vacio.includes(alta), alta);
   const con = estadoVacio();
   con.fichas.cuenta.push({ etiqueta: "cuenta-sintetica", campos: [], conteo: { total: 0 } });
   assert.equal(sinNingunaCosa(con), false);
-  assert.ok(!paginaRegistro(con).includes("Bienvenido a finco"));
+  assert.ok(!paginaRegistro(con).includes("Tu tablero se arma con tres cosas"));
   const retirada = estadoVacio();
   retirada.retiradas.tarjeta.push("tarjeta-sintetica");
   assert.equal(sinNingunaCosa(retirada), false);
@@ -217,12 +217,12 @@ async function abrirYEntrar(sembrar, { libroEnLaRaiz = false } = {}) {
   }
 }
 
-test("ops/app.sh abrir sin libro: lo crea vacío y entra por «Tu registro» con la bienvenida", async () => {
+test("ops/app.sh abrir sin libro: lo crea vacío y entra por «Tu registro» con el inicio guiado", async () => {
   const r = await abrirYEntrar(null);
   assert.equal(r.codigo, 303);
   assert.equal(r.destino, "/registro");
   assert.equal(r.registro.codigo, 200);
-  assert.match(r.registro.cuerpo, /Bienvenido a finco/);
+  assert.match(r.registro.cuerpo, /Tu tablero se arma con tres cosas/);
 });
 
 test("ops/app.sh abrir sobre un libro con movimientos: no lo toca y /entrar sigue llevando al tablero", async () => {

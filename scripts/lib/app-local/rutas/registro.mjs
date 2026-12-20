@@ -1,6 +1,7 @@
 import { RUTAS, RESPUESTAS_DE_CONFIRMACION } from "../contrato.mjs";
 import { leerDisco } from "../../acciones/disco.mjs";
 import { leerImportacion, hogarConDatos } from "../../acciones/datos.mjs";
+import { leerInicio } from "../insumos.mjs";
 import { registro, glosaDeRegistro, PAPELES_CON_FECHA, puestaDeRegistro, esClaveDePendiente, puertaDePersona } from "../../acciones/registro.mjs";
 import { sinNingunaCosa } from "../pantallas/registro.mjs";
 import { textoDeAcuse, textoDeAcuseDeDato } from "../pantallas/ficha.mjs";
@@ -130,7 +131,7 @@ function verRegistro(_ins, { metodo, consulta, cuerpo, ctx, hoy }) {
     // Whether the Mac encrypts its disk: read only when the window gave the dependency (`ctx.disco`), like launchd above.
     if (ctx.via !== "hogar" && ctx.disco) estado.disco = leerDisco(ctx.disco);
     // Without accounts, cards or loans the welcome says «empty» only when the household really is.
-    if (sinNingunaCosa(estado)) estado.enUso = hogarConDatos(ctx.raiz);
+    if (sinNingunaCosa(estado)) { estado.enUso = hogarConDatos(ctx.raiz); estado.inicio = leerInicio(ctx.rutas.db); }
     return estado;
   });
 }
