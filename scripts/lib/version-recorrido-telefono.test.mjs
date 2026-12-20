@@ -5,7 +5,7 @@
 // Runs on a temporary repository built only from tracked code and an invented household.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -29,7 +29,7 @@ const ENTORNO_ACTO = { ...ENTORNO, PATH: `${BIN_FALSO}:${process.env.PATH}` };
 function copiaDelActo(t) {
   const fuera = realpathSync(mkdtempSync(join(tmpdir(), "recorrido-acto-")));
   t.after(() => rmSync(fuera, { recursive: true, force: true }));
-  cpSync(join(RAIZ, "scripts"), join(fuera, "scripts"), { recursive: true });
+  execFileSync("tar", ["-x", "-C", fuera], { input: execFileSync("git", ["-C", RAIZ, "archive", "HEAD", "scripts"], { maxBuffer: 1 << 28 }) });
   return join(fuera, "scripts/version-registrar.mjs");
 }
 
@@ -37,11 +37,11 @@ function copiaDelActo(t) {
 function checkout(t) {
   const raiz = realpathSync(mkdtempSync(join(tmpdir(), "recorrido-")));
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
-  const archivos = git(RAIZ, "ls-files", "-z").split("\0").filter(Boolean);
-  for (const rel of archivos) {
-    mkdirSync(dirname(join(raiz, rel)), { recursive: true });
-    cpSync(join(RAIZ, rel), join(raiz, rel));
-  }
+  // The code comes from the committed objects of HEAD, never from the working tree, so no local file (a backup,
+  // a customized profile, a household folder) can reach the temporary repository.
+  const tracked = git(RAIZ, "ls-tree", "-r", "--name-only", "HEAD").split("\n");
+  for (const prefijo of ["data/", "config/", "output/", "hogares/"]) assert.equal(tracked.some((r) => r.startsWith(prefijo)), false, prefijo);
+  execFileSync("tar", ["-x", "-C", raiz], { input: execFileSync("git", ["-C", RAIZ, "archive", "HEAD"], { maxBuffer: 1 << 28 }) });
   git(raiz, "init", "-q");
   // The household and its markers are excluded from the checkout, as a real checkout keeps them.
   writeFileSync(join(raiz, ".git/info/exclude"), "data/\nconfig/\noutput/\nhogares/\nhogar-actual\n");

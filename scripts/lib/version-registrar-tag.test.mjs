@@ -121,10 +121,8 @@ test("the act run from a copy outside the checkout records that checkout, with t
   git(raiz, "tag", "-a", "v1.4", "-m", "versión sintética");
   const copia = realpathSync(mkdtempSync(join(tmpdir(), "registrar-copia-")));
   t.after(() => rmSync(copia, { recursive: true, force: true }));
-  mkdirSync(join(copia, "scripts"));
-  const scripts = join(RAIZ_DEL_REPO, "scripts");
-  cpSync(join(scripts, "lib"), join(copia, "scripts/lib"), { recursive: true });
-  cpSync(join(scripts, "version-registrar.mjs"), join(copia, "scripts/version-registrar.mjs"));
+  // The copy of the act comes from the committed scripts of HEAD, never from the working tree.
+  execFileSync("tar", ["-x", "-C", copia], { input: execFileSync("git", ["-C", RAIZ_DEL_REPO, "archive", "HEAD", "scripts"], { maxBuffer: 1 << 28 }) });
   const r = spawnSync(process.execPath, [join(copia, "scripts/version-registrar.mjs"), "v1.4"], { cwd: raiz, encoding: "utf8", env: { ...process.env, PATH: `${BIN_FALSO}:${process.env.PATH}` } });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^Registrada v1\.4 en [0-9a-f]{7}\.$/m);
