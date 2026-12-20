@@ -90,8 +90,9 @@ mould in the page's first comment when you add one, and let the rules in the nex
   first screen holds the first rows and the filter that changes them. Existing: the account and card
   list in «Tu registro», the history.
 - **Guided step.** One task split into numbered steps, one step on screen at a time. Its first screen
-  names the step, says what it needs, and offers the one action that moves on. Existing: the welcome on
-  «Tu registro» with an empty ledger (`primer-uso-registro.html`), the confirmation of a figure.
+  names the step, says what it needs, and offers the one action that moves on. Existing: the guided start
+  («Tu tablero se arma con tres cosas», `scripts/lib/app-local/pantallas/inicio.mjs`) on the board and on «Tu registro»
+  with an empty ledger (`app-vacio.html`, `primer-uso-registro.html`), the confirmation of a figure.
 
 Every mould shares the top bar with its section marked (see the page rules), the title as the only
 `h1`, and one filled button.
