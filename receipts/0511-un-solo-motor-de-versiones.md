@@ -1,7 +1,7 @@
 ---
 receipt: 0511
 clauses: [SPEC-app-local§registro]
-code_sha: 01ab344
+code_sha: 5376789
 verifier: code
 novedad: Finco keeps one update engine, the package engine that installs and goes back from the app. A copy run from source now changes version by hand with git, and the phone accepts it only after an explicit recorded act.
 novedad_es: finco conserva un solo motor de versiones, el del paquete que instala y vuelve desde la app. Una copia corrida desde el código cambia de versión a mano con git, y el teléfono la acepta sólo después de un acto explícito que la registra.
@@ -33,9 +33,10 @@ Two update engines ran side by side: the folder-of-use engine (install and go-ba
   - Superseded: the earlier offer-reader break (`oferta-volver-fase`) no longer matches any line and is not counted; its guard is covered by `oferta-volver-registro`.
   - Phone and app routes: a change route accepted by the local app or skipped by the phone gate → the two route tests fail (`node --test scripts/lib/version-rutas.test.mjs => both route tests fail`).
   - Icon: the retired icon command put back in the Aparatos message → the Aparatos test fails.
+- The end-to-end path of a manual change, in a migrated household: the phone gate refuses the new tag until the act records it where the gate reads it, then the real gate accepts (`node --test scripts/lib/version-recorrido-telefono.test.mjs => 1 pass`; ten runs in a row passed). Sabotage: the act writing the record under `hogares/<id>/data` fails it (`version-recorrido-telefono` run on that copy: 1 fail).
 - The recorded tag act refuses a lightweight tag, a tree with changes and a HEAD outside the tag, and writes nothing then (`node --test scripts/lib/version-registrar-tag.test.mjs => 10 pass`).
-- Fast gate (`node --test` over the `rapidas` tanda) at the code commit: 3977 tests, 3977 pass, 0 fail, exit 0.
-- Slow gate (`lentas`) at the code commit: 1607 tests, 1604 pass, 1 fail, 2 skipped, exit 1. The one failure is the page test in `scripts/lib/lenguaje-claro.test.mjs` (`tablero-nivel-simulado.html` has two filled buttons); it fails the same way on untouched main, so it is not part of this change.
+- Fast gate (`node --test` over the `rapidas` tanda) at the code commit: 3979 tests, 3979 pass, 0 fail, exit 0.
+- Slow gate (`lentas`) at the code commit: 1609 tests, 1606 pass, 1 fail, 2 skipped, exit 1. The one failure is the page test in `scripts/lib/lenguaje-claro.test.mjs` (`tablero-nivel-simulado.html` has two filled buttons); it fails the same way on untouched main, so it is not part of this change.
 - The retired test files that old receipts cite in a `green` are listed in `scripts/lib/pruebas-retiradas.mjs`, so the daily canary does not raise on them.
 
 ## note
