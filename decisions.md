@@ -173,3 +173,13 @@ a name, a merchant or a date typed by the person leaves as written, and the scre
 ledger totals is unchanged and still carries invented labels; the exception covers only the text the person types and
 widens nothing the ledger sends. The refusal names a possible sensitive item with non-exhaustive examples and never
 repeats the value. The option of also refusing amounts was offered and not chosen.
+
+## FC-Entry 098 — «Por decidir» draws each matter as one compact row with its amount
+
+**Amends:** FC-Entry 096, only the shape of its cards. The block keeps its place above the household board, its cap of 3
+matters, «Ver todo», no count and no script. Each matter is now one row: date, title in plain words, one line of context, the
+amount and its control. A payment matter shows the amount that avoids interest first and the minimum second and smaller, both
+read from the same events of the payments judge that «Próximos 7 días» uses and never computed by the row; a matter with no
+known amount draws the gap («—»), never a zero. The row's «Ya lo pagué» is a link that opens that page at that payment: the
+board gains no write route and no form for it, and a role that cannot use the payment act does not get the row (`data-guarda`).
+At most one filled button shows in the block, on the first row.

@@ -16,6 +16,7 @@ import { sembrarHogar, HOY } from "../../tests/fixtures/tablero-hogar/sembrar.mj
 import { NOMBRE_SINT, CUENTA_SINT } from "../../tests/herramientas/stubs-tablero.mjs";
 import { manejar } from "./app-local/app.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
+import { pesos } from "./pesos.mjs";
 import { componerTarjetas, TOPE_DE_TARJETAS, DIAS_DE_LO_QUE_FALTA } from "./app-local/por-decidir.mjs";
 import { bloqueDeDecidir } from "./app-local/pantallas/por-decidir.mjs";
 import { semana } from "./acciones/semana.mjs";
@@ -72,7 +73,7 @@ test("the board brings up to 3 cards: the first open ones of componerAsuntos, in
     assert.ok(abiertas.length > TOPE_DE_TARJETAS, "the sample home has more matters than the cap");
     const r = app()("GET", RUTAS.tablero);
     assert.equal(r.codigo, 200);
-    assert.deepEqual(tarjetas(r.cuerpo).map(titulo), abiertas.slice(0, TOPE_DE_TARJETAS).map((a) => a.titulo));
+    assert.deepEqual(tarjetas(r.cuerpo).map((t) => desescapar(/data-tarjeta="([^"]*)"/.exec(t)[1])), abiertas.slice(0, TOPE_DE_TARJETAS).map((a) => a.id));
     assert.match(r.cuerpo, new RegExp(`<a class="k-action" href="${RUTAS.semana}">Ver todo</a>`));
     assert.doesNotMatch(r.cuerpo.slice(r.cuerpo.indexOf("data-por-decidir "), r.cuerpo.indexOf("</section>", r.cuerpo.indexOf("data-por-decidir "))), /\b\d+\s+(?:asuntos|pendientes|por decidir)/i);
     assert.doesNotMatch(r.cuerpo, /<script/);
@@ -97,7 +98,7 @@ test("a matter whose answer does not fit in buttons leads to its usual door, wit
   await conHogar(({ app }) => {
     const r = app()("GET", RUTAS.tablero);
     const primera = tarjetas(r.cuerpo)[0];
-    assert.match(primera, /<a class="k-action" href="\/[^"]+/);
+    assert.match(primera, /<a class="k-boton[^"]*" href="\/[^"]+/);
     assert.doesNotMatch(primera, /<form/);
   });
 });
@@ -352,4 +353,60 @@ test("an agenda card keeps the date the source list shows", () => {
   const html = bloqueDeDecidir(componerTarjetas({ hoy: HOY, asuntos: [asuntoDe({ juez: "agenda", titulo: "Vence tu tarjeta", fecha: "2026-10-12" })] }));
   assert.match(titulo(tarjetas(html)[0]), /^Vence tu tarjeta$/);
   assert.match(html, /<span title="2026-10-12">12 oct<\/span>/);
+});
+
+// ── Part «tablero-arriba» (FC-Entry 097): each matter is one compact row with its amount ──────────────
+
+const pagoDe = (extra = {}) => asuntoDe({ juez: "agenda", id: "agenda|tarjeta|limite|Alfa sint|2026-10-09", fecha: "2026-10-09", titulo: "x", ref: { entidad: "tarjeta", clase: "limite", etiqueta: "Alfa sint" }, ...extra });
+const cifraPago = (centavos) => pesos(centavos, { formato: "pago" });
+
+test("a payment row shows the amount to avoid interest first and the minimum second, as «Próximos 7 días» reads them", async () => {
+  await conHogar(({ rutas, app }) => {
+    const lectura = leerTablero(rutas, { hoy: HOY, raiz: rutas.raiz, bitacora: join(rutas.raiz, "asesor") });
+    const alfa = lectura.tablero.proximos.eventos.find((e) => e.clase === "limite" && e.etiqueta === "Alfa sint");
+    assert.ok(Number.isInteger(alfa.pngi.centavos) && Number.isInteger(alfa.minimo.centavos), "the synthetic home knows both figures");
+    const fila = tarjetas(app()("GET", RUTAS.tablero).cuerpo)[0];
+    const monto = /<span class="pd-monto">([\s\S]*?)<\/span>/.exec(fila)[1];
+    assert.equal(monto.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), `${cifraPago(alfa.pngi.centavos)} mín. ${cifraPago(alfa.minimo.centavos)}`);
+    assert.ok(monto.indexOf(cifraPago(alfa.pngi.centavos)) < monto.indexOf("<small>"), "the minimum comes second and smaller");
+  });
+});
+
+test("a matter without a known amount shows the gap, never a zero", () => {
+  const sinEvento = bloqueDeDecidir(componerTarjetas({ hoy: HOY, asuntos: [pagoDe()], proximos: { eventos: [] } }));
+  assert.match(sinEvento, /<span class="pd-monto"><span class="nd">—<\/span><small>mín\. <span class="nd">—<\/span><\/small><\/span>/);
+  const sinDato = { estado: "sin-dato", motivo: "compuerta-cerrada" };
+  const cerrada = bloqueDeDecidir(componerTarjetas({ hoy: HOY, asuntos: [pagoDe()], proximos: { eventos: [{ clase: "limite", etiqueta: "Alfa sint", fecha: "2026-10-09", pngi: sinDato, monto: null, minimo: sinDato }] } }));
+  assert.match(cerrada, /<span class="nd">—<\/span><small>mín\. <span class="nd">—<\/span>/);
+  const corte = bloqueDeDecidir(componerTarjetas({ hoy: HOY, asuntos: [pagoDe({ ref: { entidad: "tarjeta", clase: "corte", etiqueta: "Alfa sint" } })], proximos: { eventos: [] } }));
+  assert.match(corte, /<span class="nd">—<\/span><small>sin monto<\/small>/);
+  for (const html of [sinEvento, cerrada, corte]) assert.doesNotMatch(textoVisible(html), /\$0\b/);
+});
+
+test("«Ya lo pagué» on the row is a link to that payment on its page; the board gains no form for it", async () => {
+  await conHogar(({ app }) => {
+    const p = app();
+    const fila = tarjetas(p("GET", RUTAS.tablero).cuerpo)[0];
+    const enlace = /<a class="k-boton[^"]*" href="([^"]+)" data-guarda="([^"]+)">Ya lo pagué<\/a>/.exec(fila);
+    assert.ok(enlace, "the first synthetic matter is a due card");
+    assert.doesNotMatch(fila, /<form/);
+    const [ruta, ancla] = desescapar(enlace[1]).split("#");
+    assert.equal(ruta, RUTAS.pagos);
+    assert.equal(enlace[2], RUTAS.pagosSimular);
+    const pagina = p("GET", RUTAS.pagos).cuerpo;
+    assert.match(pagina, new RegExp(`<section class="caja" id="${ancla}"><h2>tarjeta · Alfa sint</h2>`), "the page has a section for that very debt");
+  });
+});
+
+test("at most one filled button in the block, and it is on the first row", () => {
+  const html = bloqueDeDecidir(componerTarjetas({ hoy: HOY, asuntos: [pagoDe(), pagoDe({ id: "b", ref: { entidad: "tarjeta", clase: "limite", etiqueta: "Beta sint" } }), asuntoDe({ id: "c" })], categoria: categoriaDeEjemplo }));
+  const filas = tarjetas(html);
+  assert.equal(filas.length, TOPE_DE_TARJETAS);
+  assert.deepEqual(filas.map((f) => (f.match(/is-filled/g) ?? []).length), [1, 0, 0]);
+});
+
+test("a payment row is delivered only to a role that can use the payment act", () => {
+  const html = paginaCon(componerTarjetas({ hoy: HOY, asuntos: [pagoDe()], proximos: { eventos: [] } }));
+  assert.match(caraDe("escritura", html), /Ya lo pagué/);
+  assert.doesNotMatch(caraDe("lectura", html), /data-por-decidir|Ya lo pagué/, "a read-only role gets neither the row nor the block");
 });

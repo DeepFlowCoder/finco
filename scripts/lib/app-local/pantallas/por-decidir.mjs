@@ -6,16 +6,35 @@
 // `finco-ventana:` links (the Mac window serves them, never a route of this app).
 import { esc } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";
-import { oculto, categoria, fecha } from "./marco.mjs";
+import { pesos } from "../../pesos.mjs";
+import { oculto, categoria, fecha, anclaDePago } from "./marco.mjs";
 
 const campos = (o) => Object.entries(o).map(([k, v]) => oculto(k, v)).join("");
 
-const accion = (a, tarjeta) => {
-  if (a.tipo === "ir") return `<a class="k-action" href="${esc(a.href)}"${a.guarda ? ` data-guarda="${esc(a.guarda)}"` : ""}>${esc(a.texto)}</a>`;
-  if (a.tipo === "ventana") return `<a class="k-action" href="${esc(a.href)}">${esc(a.texto)}</a>`;
+// Only the first row's first control is filled: the block asks for one act, not three.
+const relleno = (llena) => (llena ? " is-filled" : "");
+
+const accion = (a, tarjeta, llena) => {
+  const principal = tarjeta.acciones[0] === a;
+  const clase = principal ? `k-boton${relleno(llena)}` : "k-action";
+  if (a.tipo === "pago") {
+    // A link, not a form: «Ya lo pagué» is its own page, which simulates and asks before it writes. `data-guarda` lets the household face drop it for a role that cannot save there.
+    return `<a class="${clase}" href="${RUTAS.pagos}#${anclaDePago(a.entidad, a.etiqueta)}" data-guarda="${esc(RUTAS.pagosSimular)}">${esc(a.texto)}</a>`;
+  }
+  if (a.tipo === "ir") return `<a class="${clase}" href="${esc(a.href)}"${a.guarda ? ` data-guarda="${esc(a.guarda)}"` : ""}>${esc(a.texto)}</a>`;
+  if (a.tipo === "ventana") return `<a class="${clase}" href="${esc(a.href)}">${esc(a.texto)}</a>`;
   return `<form class="pd-acto" method="post" action="${RUTAS.decidirSimular}">${oculto("tipo", a.tipoDeActo)}${campos(a.campos)}`
-    + `<button class="k-boton${tarjeta.acciones[0] === a ? " is-filled" : ""}" type="submit">${esc(a.texto)}</button></form>`;
+    + `<button class="k-boton${relleno(llena && principal)}" type="submit">${esc(a.texto)}</button></form>`;
 };
+
+/** An amount cell from the payments judge: a known figure, or the gap (never a zero); a masked figure keeps its dots. */
+const cifraDeMonto = (c) => {
+  if (Number.isInteger(c?.centavos)) return esc(pesos(c.centavos, { formato: "pago" }));
+  return c && c.estado !== "sin-dato" && !("centavos" in c) ? `<span class="apagado" title="monto oculto">·····</span>` : `<span class="nd">—</span>`;
+};
+
+/** The amount column: what avoids interest first, the minimum second and smaller; a matter with no amount draws the gap. */
+const monto = (m) => `<span class="pd-monto">${cifraDeMonto(m?.principal)}${m ? `<small>mín. ${cifraDeMonto(m.minimo)}</small>` : `<small>sin monto</small>`}</span>`;
 
 /** «Antes de guardar»: what the simulation says would change, with its button tied to the token. */
 function simulada(s) {
@@ -30,12 +49,14 @@ function simulada(s) {
     + `<p class="meta"><a class="k-action" href="${RUTAS.tablero}">No guardar</a> · el botón está atado a lo que ves: si tu libro cambia antes de que lo toques, no guarda nada y te lo dice.</p></div>`;
 }
 
-const tarjeta = (t, simulacion) => {
+const fila = (t, simulacion, llena) => {
   const aMedias = simulacion && simulacion.id === t.id;
-  return `<article class="pd-tarjeta" data-por-decidir-tarjeta${t.soloVentana ? " data-solo-ventana" : ""} data-fuente="${esc(t.fuente)}" data-tarjeta="${esc(t.id)}">`
-    + `<p class="pd-etiqueta">${esc(t.etiqueta)}</p><h3>${esc(t.titulo)}${t.fecha ? ` · ${fecha(t.fecha)}` : ""}</h3><p class="meta">${esc(t.detalle)}</p>`
-    + `${t.lista ? `<ul class="pd-lista">${t.lista.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}`
-    + `${aMedias ? simulada(simulacion) : `<div class="botones">${t.acciones.map((a) => accion(a, t)).join("")}</div>`}</article>`;
+  const marca = `<article class="pd-tarjeta${aMedias ? " pd-a-medias" : ""}" data-por-decidir-tarjeta${t.soloVentana ? " data-solo-ventana" : ""} data-fuente="${esc(t.fuente)}" data-tarjeta="${esc(t.id)}">`;
+  if (aMedias) return `${marca}<h3>${esc(t.titulo)}</h3>${simulada(simulacion)}</article>`;
+  const contexto = [t.detalle, t.lista?.join(" · ")].filter(Boolean).join(" · ");
+  return `${marca}<span class="pd-cuando">${t.fecha ? fecha(t.fecha) : ""}</span>`
+    + `<div class="pd-que"><h3>${esc(t.titulo)}</h3><small>${esc(contexto)}</small></div>${monto(t.monto)}`
+    + `<div class="botones">${t.acciones.map((a) => accion(a, t, llena)).join("")}</div></article>`;
 };
 
 /** The block, or nothing: with no cards not even an empty title is drawn. */
@@ -46,14 +67,21 @@ export function bloqueDeDecidir(tarjetas, { simulacion = null } = {}) {
   }
   if (!tarjetas?.length) return "";
   return `<section class="caja pd-bloque" data-por-decidir aria-labelledby="pd-t"><div class="pd-cab"><h2 id="pd-t">Por decidir</h2>`
-    + `<a class="k-action" href="${RUTAS.semana}">Ver todo</a></div>${tarjetas.map((t) => tarjeta(t, simulacion)).join("")}</section>`;
+    + `<a class="k-action" href="${RUTAS.semana}">Ver todo</a></div><div class="pd-filas">${tarjetas.map((t, i) => fila(t, simulacion, i === 0)).join("")}</div></section>`;
 }
 
 // A browser without the Mac window would show dead `finco-ventana:` links: window-only cards (and a block left with only them) stay hidden until the window marks the page with `data-ventana`, as the header does.
 export const CSS_POR_DECIDIR = `.pd-tarjeta[data-solo-ventana]{display:none}html[data-ventana] .pd-tarjeta[data-solo-ventana]{display:grid}
 html:not([data-ventana]) .pd-bloque:not(:has(.pd-tarjeta:not([data-solo-ventana]))){display:none}
 .pd-bloque{display:grid;gap:var(--sp-3)}.pd-cab{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--sp-2)}
-.pd-tarjeta{display:grid;gap:var(--sp-2);padding:var(--sp-3) var(--sp-4);border:1px solid var(--t-linea);border-radius:var(--r-3);background:var(--t-sup)}
-.pd-tarjeta h3{margin:0;font-size:var(--t-lg);line-height:1.25}.pd-tarjeta .meta{margin:0}.pd-etiqueta{margin:0;color:var(--t-suave);font-size:var(--t-xs)}
-.pd-tarjeta .botones{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-3)}.pd-tarjeta form{margin:0}
+.pd-filas{display:grid}
+.pd-tarjeta{display:grid;grid-template-columns:4.5rem minmax(0,1fr) auto auto;align-items:center;gap:var(--sp-1) var(--sp-4);padding:var(--sp-2) 0;border-top:1px solid var(--t-linea)}
+.pd-tarjeta:first-child{border-top:0}.pd-tarjeta.pd-a-medias{display:block}
+.pd-cuando{font-weight:600;font-variant-numeric:tabular-nums;color:var(--t-suave);font-size:var(--t-sm)}
+.pd-que h3{margin:0;font-size:var(--t-md);line-height:1.25}.pd-que small{color:var(--t-suave);font-size:var(--t-xs)}
+.pd-monto{font-weight:600;font-variant-numeric:tabular-nums;font-size:var(--t-lg);text-align:right;min-width:6rem}
+.pd-monto small{display:block;font-size:var(--t-xs);font-weight:400;color:var(--t-suave)}
+.pd-tarjeta .botones{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--sp-3)}.pd-tarjeta form{margin:0}
+@media (max-width:640px){.pd-tarjeta{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"que monto" "cuando botones";padding:var(--sp-3) 0}
+.pd-tarjeta .botones{max-width:9rem}.pd-tarjeta .botones>*{white-space:normal;text-align:center}.pd-cuando{grid-area:cuando}.pd-que{grid-area:que}.pd-monto{grid-area:monto}.pd-tarjeta .botones{grid-area:botones}.pd-cuando:empty{display:none}}
 .pd-lista,.pd-efecto{margin:0;padding-left:var(--sp-4)}.pd-segundo{display:flex;gap:var(--sp-2);align-items:flex-start;margin-block:var(--sp-2)}`;

@@ -16,7 +16,7 @@
 
 import { esc } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";
-import { pagina, bloqueHueco, oculto, pesos } from "./marco.mjs";
+import { pagina, bloqueHueco, oculto, pesos, anclaDePago } from "./marco.mjs";
 import { nombreDeCifra } from "../../nombres-del-hogar.mjs";
 
 /** Glifo y palabra de cada estado de una marca (el vocabulario cerrado del contrato). */
@@ -103,7 +103,7 @@ export function paginaPagos(e) {
   const alertas = e.marcas.filter((x) => ["monto-distinto", "no-encontrado", "ambiguo"].includes(x.estado));
   const aviso = alertas.length
     ? `<div class="marca-hueco"><span class="clase">⚠ ${alertas.length} marca(s) no casan con el documento</span> — retíralas y vuelve a marcar el monto real, o revisa la fecha.</div>` : "";
-  const deudas = e.por_pagar.map((x) => `<section class="caja"><h2>${esc(x.entidad)} · ${esc(x.etiqueta)}</h2>
+  const deudas = e.por_pagar.map((x) => `<section class="caja" id="${anclaDePago(x.entidad, x.etiqueta)}"><h2>${esc(x.entidad)} · ${esc(x.etiqueta)}</h2>
 <p class="meta">${x.entidad === "tarjeta" ? `próximo pago ${esc(x.cuando ?? "sin día de pago")}` : `mes ${esc(x.cuando ?? "")}`}</p>
 ${formularioDeMarca(x, e.hoy)}</section>`).join("\n");
   const cuerpo = `${resumen}${aviso}
