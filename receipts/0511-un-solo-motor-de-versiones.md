@@ -21,7 +21,7 @@ Each fault below was introduced separately in a disposable copy. The unmodified 
 
 | Introduced fault | Observation that failed |
 | --- | --- |
-| Acquire no household write locks | Install or go-back succeeded while another writer held the lock. |
+| Acquire no household write locks | Install reached the package lookup and reported `version-sin-paquete` instead of refusing the existing writer with `escritura-en-curso`. |
 | Ignore a pending install | The engine did not refuse the new install with `version-recuperacion-pendiente`. |
 | Prune the restore point named by the version record | The protected point no longer verified after a newer backup. |
 | Skip an inverse rename after a failed restore | The live household no longer matched its state before the attempt. |
