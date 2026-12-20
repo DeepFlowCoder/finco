@@ -145,7 +145,7 @@ test("FINC-61 · each button carries the model’s payment through to saving: to
       const monto = "\\$" + (centavos / 100).toLocaleString("en-US", { minimumFractionDigits: 2 });
       const clase = { pngi: "el total, para no generar intereses", minimo: "el mínimo", previsto: "lo previsto" }[tipo];
       assert.match(visto, new RegExp(`Pagado el\\s+${fechaConAnio(HOY)}\\s+·\\s+${monto}\\s+·\\s+${clase}`), "before confirming, the person sees the amount and kind of this button");
-      assert.match(visto, new RegExp(`Antes\\s+Después[\\s\\S]*?Por pagar de esta deuda\\s+${porPagar}`), "the Antes and Después columns hold this payment's own figures");
+      assert.match(visto, new RegExp(`Antes\\s+Después[\\s\\S]*?Por pagar de esta deuda\\s+${porPagar}(?=\\s*\\n)`), "the Antes and Después columns hold this payment's own figures");
       assert.equal(g.codigo, 200, sinMarcado(g.cuerpo));
       const [f] = filas(a.ruta);
       assert.deepEqual([f.etiqueta, f.tipo, f.centavos, f.fecha], [etiqueta, tipo, centavos, HOY]);
@@ -160,7 +160,7 @@ test("FINC-61 · «Otro monto»: the typed amount wins, by the button and by Ent
     const a = app();
     try {
       const { pedido, sim, antes, g } = await marcarComoPersona(a, "Azul", { forma: 1, boton, escribe: { monto: "1234.50", fecha: AYER } });
-      assert.match(sinMarcado(sim.cuerpo), new RegExp(`Pagado el\\s+${fechaConAnio(AYER)}\\s+·\\s+\\$1,234.50[\\s\\S]*?Por pagar de esta deuda\\s+\\$10,000\\s+\\$8,765.50`), "the typed day and amount reach the preview");
+      assert.match(sinMarcado(sim.cuerpo), new RegExp(`Pagado el\\s+${fechaConAnio(AYER)}\\s+·\\s+\\$1,234.50[\\s\\S]*?Por pagar de esta deuda\\s+\\$10,000\\s+\\$8,765.50(?=\\s*\\n)`), "the typed day and amount reach the preview");
       assert.deepEqual([pedido.tipo, pedido.monto], ["otro", "1234.50"]);
       assert.equal(antes, 0);
       assert.equal(g.codigo, 200, sinMarcado(g.cuerpo));
@@ -353,22 +353,22 @@ test("P6 · el contrato de la página es FAIL-CLOSED: un estado sin glosa o con 
   assert.deepEqual(argumentosDelHijo({ accion: "marcar", rutas: { db: "x" }, marca: { entidad: "tarjeta", etiqueta: "A", fecha: "2026-10-01", tipo: "otro", centavos: 5 } }).filter((x) => /^\d+(\.\d+)?$/.test(x)), [], "ningún número en el argv del hijo");
 });
 
-test("FINC-61 · the summary counts a loan payment whole or only what passes the monthly payment, and each reading is on the page", () => {
-  const resumen = (sql, opts) => {
-    const a = app(opts);
+test("FINC-61 · the summary counts a loan payment in the month its due day pays, and says so in «Ya pagaste» and «Te queda para pagar»", () => {
+  const resumen = (sql) => {
+    const a = app();
     try {
       const db = openLedger(a.ruta);
       if (sql) db.exec(sql);
-      marcarDirecto(db, { entidad: "prestamo", etiqueta: "Auto", fecha: AYER, centavos: 300000, tipo: "previsto", declarado_en: HOY });
+      marcarDirecto(db, { entidad: "prestamo", etiqueta: "Auto", fecha: "2026-10-18", centavos: 300000, tipo: "previsto", declarado_en: HOY_SINT });
       db.close();
-      const t = sinMarcado(a.pedir("GET", RUTAS.pagos).cuerpo);
+      const t = sinMarcado(a.pedir("GET", RUTAS.pagos, {}, { hoy: HOY_SINT }).cuerpo);
       return { pagaste: t.match(/Ya pagaste\s+(\S+)/)?.[1], queda: t.match(/Te queda para pagar\s+(\S+)/)?.[1] };
     } finally { a.limpiar(); }
   };
   const base = "UPDATE prestamo SET pago_mensual_centavos = 235367, dia_pago = ";
-  assert.deepEqual(resumen("", {}), { pagaste: "$3,000", queda: "$27,000" }, "with the month's money declared, the whole payment is out of what you had");
-  assert.deepEqual(resumen(base + "25", { disponible: null }), { pagaste: "$3,000", queda: "—" }, "a due day still ahead counts the whole payment; without declared money there is no remainder to state");
-  assert.deepEqual(resumen(base + "5", { disponible: null }), { pagaste: "$0", queda: "—" }, "a due day already passed means the monthly payment was discounted already: it is not subtracted twice");
+  assert.deepEqual(resumen(""), { pagaste: "$3,000", queda: "$27,000" }, "no due day: the whole payment is out of the $30,000 declared for October");
+  assert.deepEqual(resumen(base + "25"), { pagaste: "$3,000", queda: "$27,000" }, "paid on the 18th for the due day of the 25th: October");
+  assert.deepEqual(resumen(base + "5"), { pagaste: "$0", queda: "$30,000" }, "paid on the 18th after the due day of the 5th: it pays November, so October keeps its money");
 });
 
 test("FINC-61 · a loan and a fixed cost show the due day the model knows, and the month only when it knows none", () => {
@@ -397,4 +397,19 @@ test("FINC-61 · a zero amount shows its figure and why nothing can be marked, a
   }));
   assert.match(html, /Cero[\s\S]*?\$0[\s\S]*?no hay un pago que marcar con este monto/);
   assert.match(html, /Ausente[\s\S]*?— sin dato[\s\S]*?falta el estado de cuenta/);
+});
+
+test("FINC-61 · when the writer finds the duplicate at saving, the page keeps the cause and the mark's number in payment words", async () => {
+  const a = app();
+  try {
+    const pedido = { entidad: "tarjeta", etiqueta: "Azul", tipo: "otro", fecha: AYER, monto: "100" };
+    const s = a.pedir("POST", RUTAS.pagosSimular, pedido);
+    const acuse = { version: 1, ok: false, accion: "marcar-pago", motivo: "marca-duplicada", errores: ["marca-duplicada"], id: 7 };
+    const g = await a.pedir("POST", RUTAS.pagosGuardar, { ...pedido, token: token(s.cuerpo) }, { ejecutar: async () => ({ stdout: JSON.stringify(acuse) }) });
+    assert.equal(g.codigo, 409);
+    assert.match(sinMarcado(g.cuerpo), /Ese mismo pago ya está marcado[^.]*\.[\s\S]*es el pago #7/);
+    assert.doesNotMatch(sinMarcado(g.cuerpo), /marca-duplicada|pago-rechazado/);
+    const sinLibro = await a.pedir("POST", RUTAS.pagosGuardar, { ...pedido, token: token(s.cuerpo) }, { ejecutar: async () => ({ stdout: JSON.stringify({ version: 1, ok: false, motivo: "sin-ledger", errores: ["sin-ledger"] }) }) });
+    assert.match(sinMarcado(sinLibro.cuerpo), /no se encuentra tu libro/);
+  } finally { a.limpiar(); }
 });

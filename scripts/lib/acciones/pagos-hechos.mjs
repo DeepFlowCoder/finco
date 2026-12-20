@@ -183,6 +183,7 @@ export function acuseDelHijo(r) {
   let acuse;
   try { acuse = JSON.parse(String(r?.stdout ?? "").trim().split("\n").at(-1)); } catch { return negativa("acuse-ilegible", { codigo: r?.codigo ?? null }); }
   if (!acuse || typeof acuse !== "object" || acuse.version !== 1) return negativa("acuse-ilegible", { codigo: r?.codigo ?? null });
+  if (acuse.ok !== true && acuse.motivo === "marca-duplicada" && Number.isSafeInteger(acuse.id) && acuse.id > 0) return negativa("marca-duplicada", { detalle: `#${acuse.id}` });
   if (acuse.ok !== true) return negativa("pago-rechazado", { errores: acuse.errores ?? [acuse.motivo] });
   return { ok: true, acuse };
 }

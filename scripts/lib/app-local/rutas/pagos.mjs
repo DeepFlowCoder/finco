@@ -24,6 +24,7 @@ const DETALLE_DE_PAGOS = Object.freeze({
   "fecha-invalida": "el día no es válido", "fecha-requerida": "falta el día", "traspaso-no-aplica": "un traspaso no se marca aquí",
   "motivo-invalido": "el motivo del retiro no es uno de la lista",
   "libro-ausente": "no se encuentra tu libro", "sin-modelo-del-hogar": "finco no pudo leer tus deudas y gastos para armar el modelo", "modelo-invalido": "el modelo de pagos no pasó su revisión",
+  "sin-ledger": "no se encuentra tu libro", "entidad-desconocida": "esa deuda ya no está en tu registro",
   "marca-inexistente": "no hay un pago marcado con ese número", "ya-retirada": "ese pago ya está retirado", "id-invalido": "falta el número del pago marcado",
   "entidad-invalida": "ese tipo de deuda no se marca aquí", "etiqueta-requerida": "falta el nombre de la deuda", "tipo-invalido": "ese tipo de pago no existe",
 });
