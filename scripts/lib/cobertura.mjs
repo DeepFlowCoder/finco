@@ -15,9 +15,6 @@
 
 import { proximoDiaDelMes, diasEntre } from "./tarjetas.mjs";
 
-/** Estados posibles de un (cuenta, periodo). El orden es el de gravedad. */
-export const ESTADOS = ["cargado", "en-disco", "falta"];
-
 const MESES_ES = {
   enero: "01", febrero: "02", marzo: "03", abril: "04", mayo: "05", junio: "06",
   julio: "07", agosto: "08", septiembre: "09", setiembre: "09", octubre: "10",

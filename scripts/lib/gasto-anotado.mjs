@@ -5,7 +5,7 @@ import { normalizarEtiqueta } from './identidad-entidad.mjs';
 import { cubiertaPorCorte, ventanaProvisional } from './actividad-provisional.mjs';
 import { importeDeSaldo, fechaDeSaldoValida } from './saldo-hoy.mjs';
 
-export const MEDIOS_DE_GASTO = Object.freeze(['tarjeta', 'cuenta', 'efectivo']);
+const MEDIOS_DE_GASTO = Object.freeze(['tarjeta', 'cuenta', 'efectivo']);
 /** Moneda del libro: otra moneda se conserva y se dice, jamás se convierte ni se suma. */
 export const MONEDA_DEL_SEGUIMIENTO = 'MXN';
 export const LARGO_CONCEPTO = 80;

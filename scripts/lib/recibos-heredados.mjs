@@ -17,8 +17,6 @@
 // A new receipt cites a parseable `command => result` INSIDE one pair of backticks, or it comes out
 // INVALID.
 
-export const ULTIMO_HEREDADO = "0370";
-
 export const RECIBOS_HEREDADOS = Object.freeze([
   "0076", "0079", "0082", "0084", "0085", "0095", "0096", "0097", "0098", "0099",
   "0101", "0102", "0125", "0130", "0137", "0142", "0146", "0149", "0152", "0205",
@@ -30,11 +28,11 @@ export const RECIBOS_HEREDADOS = Object.freeze([
   "0354", "0357", "0358", "0359", "0360", "0361", "0362", "0363", "0369", "0370",
 ]);
 
-// La SEGUNDA lista cerrada (recibo 0482): recibos que citan «`comando` => resultado», con la flecha
-// FUERA de los backticks. Hasta el 0481 el parser casaba el tramo entre dos spans y los contaba
-// válidos con un comando basura que no re-ejecutaba nada; con la flecha dentro del span salen
-// `green-no-parseable`. No se reescriben: tocarlos los metería en las notas de la próxima versión
-// como si fueran nuevos. Mismas reglas que la primera lista, con su propio tope.
+// The SECOND closed list (receipt 0482): receipts that cite «`command` => result», with the arrow
+// OUTSIDE the backticks. Up to 0481 the parser matched the stretch between two spans and counted
+// them valid with a junk command that re-ran nothing; with the arrow inside the span they come out
+// `green-no-parseable`. They are not rewritten: touching them would put them in the next version's
+// notes as if they were new. Same rules as the first list.
 export const RECIBOS_FLECHA_FUERA = Object.freeze([
   "0086", "0087", "0088", "0089", "0090", "0091", "0092", "0113", "0116", "0117",
   "0119", "0120", "0121", "0122", "0123", "0129", "0131", "0132", "0133", "0166",

@@ -70,7 +70,7 @@ export const NOMBRE_COLUMNA_IMPORTE = /\bimporte\b/;
 export const MIN_RENGLONES_DE_COLUMNA = 3;
 
 /** Holgura del borde derecho de un importe contra el eje de su columna (pt). No es una posición. */
-export const HOLGURA_DE_EJE = HOLGURA_DE_COLUMNA;
+const HOLGURA_DE_EJE = HOLGURA_DE_COLUMNA;
 
 /**
  * Cuántos renglones SIN importe tolera una banda sin partirse. CONTEO: una tabla seccionada
@@ -78,13 +78,13 @@ export const HOLGURA_DE_EJE = HOLGURA_DE_COLUMNA;
  * 0 la tabla se parte en cada sección; con un número grande dos tablas distintas se funden y el
  * pie de la primera deja de cerrar nada.
  */
-export const MAX_HUECO_DE_BANDA = 3;
+const MAX_HUECO_DE_BANDA = 3;
 
 /**
  * Cuántas columnas tiene que explicar un encabezado para aceptarse como el de esta tabla. DOS:
  * la de importes no cuenta sola — cualquier renglón de arriba la «explica» por estar arriba.
  */
-export const MIN_COLUMNAS_CORROBORADAS = 2;
+const MIN_COLUMNAS_CORROBORADAS = 2;
 
 /** Por qué una página no entregó estructura. CIEGO NUNCA se devuelve como un cero. */
 export const SIN_ESTRUCTURA = Object.freeze({
@@ -252,7 +252,7 @@ export function pieCierraLaTabla(tabla) {
  * Ése es el paso que convierte «el renglón de arriba» en una ESTIMACIÓN COMPROBADA: la forma no
  * se impone, se propone y se verifica contra lo que la página tiene.
  */
-export function encabezadoDeLaBanda(filas, tabla, opts = {}) {
+function encabezadoDeLaBanda(filas, tabla, opts = {}) {
   const minRen = opts.minRenglones ?? MIN_RENGLONES_DE_COLUMNA;
   const minCols = opts.minColumnas ?? MIN_COLUMNAS_CORROBORADAS;
   const datos = tabla.datos || [];
