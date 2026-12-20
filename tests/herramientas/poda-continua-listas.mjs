@@ -242,7 +242,6 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/gasto-telefono.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["VERSION_GASTO_TELEFONO"] },
   { archivo: "scripts/lib/glifo-de-signo.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["LLENO_DE_TRAZO","GROSOR_MAXIMO_DE_TRAZO","RAZON_MAXIMA_DE_BARRA","RAZON_MAXIMA_DE_CRUZ"] },
   { archivo: "scripts/lib/glifo-de-signo.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["FORMAS_DE_SIGNO"] },
-  { archivo: "scripts/lib/graficas.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["ANCHO_ANGOSTO"] },
   { archivo: "scripts/lib/grupos-residuo.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["VERSION_SESION","NOTA_DE_REGLA"] },
   { archivo: "scripts/lib/grupos-residuo.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["regionDeClave","MIN_CABEZA","frecuenciaDeCategorias","categoriaDeMedicion"] },
   { archivo: "scripts/lib/historial-cambios.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["REGISTROS_POR_PAGINA","ACCIONES_DE_HISTORIAL","ENTIDADES_DE_HISTORIAL","PERSONAS_DE_HISTORIAL","DISPOSITIVOS_DE_HISTORIAL","VIAS_DE_HISTORIAL","RESULTADOS_DE_HISTORIAL"] },

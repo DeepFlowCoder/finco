@@ -13,7 +13,7 @@ import {
   svgBarrasApiladas, svgLineas, svgBarrasHorizontales, svgPresupuestoDiario, figuraVacia,
   pesosCortos,
 } from "./graficas.mjs";
-import { CSS_GRAFICAS } from "./pagina-local.mjs";
+import { CSS_GRAFICAS, ANCHOS_DE_GRAFICA } from "./pagina-local.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -80,20 +80,35 @@ test("(4b) un dato ausente en una línea QUIEBRA la línea: no hay puente entre 
   const fig = svgLineas({ meses: ["m1", "m2", "m3", "m4"], lineas: [{ nombre: "deuda", color: "var(--tinta)", datos: [100, null, 80, 60] }], titulo: "l", montos: true });
   // Dos segmentos (m1 solo; m3–m4), cada uno su `<polyline>`: no se unen m1 con m3.
   const polys = fig.match(/<polyline[^>]*points="([^"]*)"/g) ?? [];
-  // La figura se dibuja ancha y angosta (el CSS elige una a ≤ 760 px): 2 segmentos × 2 dibujos.
-  assert.equal(polys.length, 2 * 2, `esperaba 2 segmentos por dibujo (el null quiebra la línea), hay ${polys.length}`);
+  // La figura se dibuja una vez por ancho (el CSS elige una): 2 segmentos × un dibujo por ancho.
+  assert.equal(polys.length, 2 * ANCHOS_DE_GRAFICA.length, `esperaba 2 segmentos por dibujo (el null quiebra la línea), hay ${polys.length}`);
   for (const p of polys) {
     const pts = p.match(/points="([^"]*)"/)[1].trim();
     assert.equal(pts.includes("NaN"), false, "el hueco produjo un punto NaN");
   }
 });
 
-test("(4c) un mes entero incompleto se marca con una caja punteada (hueco), no se pinta liso", () => {
+test("(4c) un mes sin estado es un tramo corto punteado rotulado «sin estado», jamás una barra llena ni un cero", () => {
+  const fig = svgBarrasApiladas({
+    meses: ["2026-04", "2026-05", "2026-06"], series: [{ nombre: "a", color: "var(--acento)", datos: [null, 100, 200] }],
+    titulo: "b", montos: true, huecos: [{ indice: 0, motivo: "sin movimientos cargados" }],
+  });
+  assert.ok(fig.includes("sin movimientos cargados"), "el motivo del hueco no viajó al `<title>`");
+  assert.ok(fig.includes(">sin estado<"), "el hueco no se dice con palabras");
+  const dibujo = /<svg [^>]*data-ancho="623"[\s\S]*?<\/svg>/.exec(fig)[0];
+  const tramo = /<rect [^>]*height="16"[^>]*stroke-dasharray/.exec(dibujo);
+  assert.ok(tramo, "el mes sin estado no es un tramo punteado de 16 unidades");
+  assert.equal((dibujo.match(/<rect[^>]*fill="var\(--acento\)"/g) ?? []).length, 2, "el mes sin estado pintó una barra");
+});
+
+test("(4c2) un mes a medio ingerir conserva sus barras y lleva un contorno punteado, sin la palabra «sin estado»", () => {
   const fig = svgBarrasApiladas({
     meses: ["2026-04", "2026-05"], series: [{ nombre: "a", color: "var(--acento)", datos: [100, 200] }],
-    titulo: "b", montos: true, huecos: [{ indice: 1, motivo: "mes a medio ingerir" }],
+    titulo: "b", montos: true, huecos: [{ indice: 1, motivo: "a medio ingerir" }],
   });
-  assert.ok(fig.includes("mes a medio ingerir"), "el motivo del hueco no viajó al `<title>`");
+  assert.ok(fig.includes("a medio ingerir"));
+  assert.equal(fig.includes(">sin estado<"), false);
+  assert.equal(/<svg [^>]*data-ancho="623"[\s\S]*?<\/svg>/.exec(fig)[0].match(/<rect[^>]*fill="var\(--acento\)"/g).length, 2);
 });
 
 test("(4d) un tope ausente NO inventa la banda ±15%: se declara «tope sin declarar»", () => {
@@ -166,4 +181,74 @@ test("pesosCortos writes a short axis label from whole centavos", () => {
   assert.equal(pesosCortos(1200000), "$12k");
   assert.equal(pesosCortos(250000), "$2.5k");
   assert.equal(pesosCortos(9800), "$98");
+});
+
+// ── (6) EL TEXTO A LA ESCALA: un dibujo por ancho, rótulos con cifra de un juez ─────────────────
+
+const MESES = ["2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10"];
+const DATOS = (v) => MESES.map((_, i) => (i < 2 ? null : i === 5 ? 200_000 : v));
+const base = () => ({
+  meses: MESES, etiquetas: ["may", "jun", "jul", "ago", "sep", "oct"], actuales: [5], montos: true, titulo: "Ingreso contra gasto",
+  series: [{ nombre: "Necesario", color: "var(--t-nec)", datos: DATOS(1_750_000) }],
+  linea: { nombre: "Ingreso", color: "var(--tinta)", datos: MESES.map(() => 6_000_000), etiqueta: "Ingreso $60,000" },
+  huecos: [{ indice: 0, motivo: "sin movimientos cargados" }, { indice: 1, motivo: "sin movimientos cargados" }],
+});
+
+test("(6a) cada gráfica se dibuja una vez por ancho, con viewBox = ancho (escala 1: el texto no se agranda ni se encoge)", () => {
+  for (const fig of [svgBarrasApiladas(base()), svgLineas({ meses: MESES, lineas: [{ nombre: "d", color: "var(--tinta)", datos: [5, 4, 3, 2, 1, 0] }], titulo: "l", montos: true })]) {
+    const dibujos = [...fig.matchAll(/<svg class="gv" data-ancho="(\d+)" viewBox="0 0 (\d+) /g)];
+    assert.deepEqual(dibujos.map((d) => Number(d[1])), [...ANCHOS_DE_GRAFICA]);
+    for (const d of dibujos) assert.equal(d[1], d[2], "el viewBox no mide su ancho");
+  }
+  // Cada paso agranda como mucho 11 %: 14 px de texto fuerte quedan ≤ 15.6 px dentro del contenedor.
+  ANCHOS_DE_GRAFICA.slice(1).forEach((w, i) => assert.ok(w / ANCHOS_DE_GRAFICA[i] <= 1.11 + 1e-9, `${ANCHOS_DE_GRAFICA[i]}→${w} agranda más de 11 %`));
+});
+
+test("(6b) la hoja muestra exactamente un dibujo por ancho de contenedor", () => {
+  for (const w of ANCHOS_DE_GRAFICA) assert.ok(CSS_GRAFICAS.includes(`svg.gv[data-ancho="${w}"]{display:block`), `falta la regla del ancho ${w}`);
+  assert.equal((CSS_GRAFICAS.match(/@container/g) ?? []).length, ANCHOS_DE_GRAFICA.length);
+});
+
+test("(6c) el rótulo del ingreso y el del gasto dicen su cifra; la anotación usa la cifra que le llegó, sin calcularla", () => {
+  const fig = svgBarrasApiladas({ ...base(), rotuloGasto: true, anotacion: { cifra: "≈ $42,500", texto: "para pagar deudas este mes" } });
+  const dibujo = /<svg [^>]*data-ancho="623"[\s\S]*?<\/svg>/.exec(fig)[0];
+  assert.ok(dibujo.includes(">Ingreso $60,000<"));
+  assert.ok(dibujo.includes(">$17,500 al mes<"), "el gasto mensual no se rotula sobre su barra");
+  assert.ok(dibujo.includes(">≈ $42,500<"), "la anotación no lleva la cifra del juez");
+  assert.equal([...dibujo.matchAll(/≈|\$4\d,\d{3}/g)].length, 4, "la cifra de la brecha sólo aparece donde la puso quien llama (texto y título)");
+});
+
+test("(6d) sin cifra de juez no hay anotación; sin montos no sale ninguna cifra", () => {
+  const sin = svgBarrasApiladas({ ...base(), rotuloGasto: true });
+  assert.equal(sin.includes("≈"), false);
+  assert.equal(/stroke="var\(--acento\)" stroke-width="1.5"/.test(sin), false, "se dibujó el corchete sin cifra");
+  const mudo = svgBarrasApiladas({ ...base(), montos: false, rotuloGasto: true, anotacion: { cifra: "≈ $42,500", texto: "x" } });
+  assert.equal(/\$\d/.test(mudo), false, "el modo sin montos dejó pasar una cifra");
+});
+
+test("(6e) un mes en curso conserva su marca (55 %, «*») y dice su monto", () => {
+  const dibujo = /<svg [^>]*data-ancho="623"[\s\S]*?<\/svg>/.exec(svgBarrasApiladas(base()))[0];
+  assert.ok(dibujo.includes('opacity="0.55"'));
+  assert.ok(dibujo.includes(">oct*<"));
+  assert.ok(dibujo.includes(">$2,000<"));
+});
+
+test("(6f) como mucho cuatro marcas de eje, con una escala redonda", () => {
+  const dibujo = /<svg [^>]*data-ancho="623"[\s\S]*?<\/svg>/.exec(svgBarrasApiladas(base()))[0];
+  const marcas = [...dibujo.matchAll(/text-anchor="end" fill="var\(--suave\)">([^<]+)</g)].map((m) => m[1]);
+  assert.deepEqual(marcas, ["$0", "$20k", "$40k", "$60k"]);
+});
+
+test("(6g) el monto de un mes en curso que llega a la línea no se imprime sobre el rótulo de la línea", () => {
+  // «Tu gasto», 1100 px: el mes provisional de julio llega a «tu media» y su monto caía sobre el rótulo.
+  const fig = svgBarrasApiladas({
+    meses: ["2026-07", "2026-08"], etiquetas: ["jul", "ago"], actuales: [0], montos: true, titulo: "Tu gasto",
+    series: [{ nombre: "Necesario", color: "var(--t-nec)", datos: [2_188_900, 2_188_900] }],
+    linea: { nombre: "tu media", color: "var(--tinta)", datos: [2_188_900, 2_188_900], etiqueta: "tu media $21,889" },
+  });
+  const dibujo = /<svg [\s\S]*?<\/svg>/.exec(fig)[0];
+  const yDe = (re) => Number(re.exec(dibujo)[1]);
+  const yRotulo = yDe(/<text class="g-r" x="[\d.]+" y="([\d.]+)"[^>]*>tu media/);
+  const yMonto = yDe(/<text x="[\d.]+" y="([\d.]+)" text-anchor="middle" fill="var\(--suave\)">\$21,889</);
+  assert.ok(Math.abs(yRotulo - yMonto) >= 16, `el rótulo (${yRotulo}) y el monto (${yMonto}) se pisan`);
 });

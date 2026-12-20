@@ -167,8 +167,10 @@ test("fila 9b: un subperiodo sin observación es hueco en la tendencia, el parci
     const tendencia = { unidad: "mes", puntos: [{ id: "2026-08", parcial: false }, { id: "2026-09", parcial: true }, { id: "2026-10", parcial: true }], series: [{ categoria: "gasto.compras", cubeta: "discrecional", datos: [10000, null, 30000] }] };
     const h = paginaGasto({ ...est, gasto: { ...est.gasto, explorar: { ...x, tendencia, media_mensual_centavos: 20000 } } });
     const panel = h.match(/id="gas-tendencia"[^>]*>([\s\S]*?)<\/section>/)?.[1] ?? "";
-    assert.equal((panel.match(/data-serie-tendencia="gasto\.compras"/g) ?? []).length, 2 * 2, "dos barras por dibujo (ancho y angosto): el null no se dibuja como barra baja");
-    assert.match(panel, /stroke-dasharray="4 3"><title>2026-09: sin observación/, "el mes sin observación es la caja punteada");
+    const dibujos = (panel.match(/<svg class="gv"/g) ?? []).length;
+    assert.ok(dibujos >= 2, "la figura se dibuja una vez por ancho");
+    assert.equal((panel.match(/data-serie-tendencia="gasto\.compras"/g) ?? []).length, 2 * dibujos, "dos barras por dibujo: el null no se dibuja como barra baja");
+    assert.match(panel, /stroke-dasharray="3 3"><title>2026-09: sin observación/, "el mes sin observación es el tramo punteado");
     assert.match(panel, />oct\*<\/text>/, "el parcial con dato lleva «*»");
     assert.match(panel, /tu media \$200</, "la media lleva su rótulo directo");
     assert.match(texto(panel), /sep no tiene observación: se dibuja hueco/);

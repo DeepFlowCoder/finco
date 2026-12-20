@@ -74,7 +74,7 @@ test("FC-086: the compact trend keeps the last date inside the axis and separate
   const dates = ["abr 2026", "may 2026", "jun 2026", "jul 2026", "ago 2026", "sep 2026", "oct 2026", "nov 2026", "dic 2026", "ene 2027", "feb 2027", "mar 2027"];
   const html = svgLineas({ meses: dates, etiquetas: dates, titulo: "Movimientos por mes",
     lineas: [{ nombre: "Movimientos", color: "var(--tinta)", datos: [11, 15, 8, 16, 17, 22, 16, 18, 13, 12, 9, 14] }] });
-  const svg = html.match(/<svg class="g-angosto"[^>]*>(.*?)<\/svg>/s)[1];
+  const svg = html.match(/<svg class="gv" data-ancho="280"[^>]*>(.*?)<\/svg>/s)[1];
   const labels = [...svg.matchAll(/<text x="([\d.]+)"[^>]*text-anchor="(\w+)"[^>]*>([^<]+)<\/text>/g)].filter((m) => dates.includes(m[3]));
   assert.ok(labels.length >= 2);
   assert.equal(labels.at(-1)[3], dates.at(-1));
