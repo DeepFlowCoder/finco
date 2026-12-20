@@ -15,30 +15,18 @@ Two update engines ran side by side: the folder-of-use engine (install and go-ba
 
 ## green
 
-- Each guard of the package engine was broken once in a scratch copy of the tree, and the test named for it failed, the worktree untouched. `node --test scripts/lib/actualizar-paquete.test.mjs => fails with the guard removed, passes with it`.
-  - lock: `tomarCandados([], …)` → the write-lock test fails.
-  - interrupted install: the refusal of `version-recuperacion-pendiente` removed → the interrupted-install test fails.
-  - cut after the journal: the copy kept beside the app always taken from `anterior` → the cut-after-journal and cut-during-restore tests fail.
-  - retention: the protection of the point the record names removed → the retention test fails.
-  - inverse steps: the undo of a moved file removed → the inverse-steps test fails.
-  - copy lookup: the copy kept beside the app read by phase, not by its recorded version → the promoted-copy and cut-after-journal tests fail.
-  - git-era record: the finished record from the git installer refused → the git-era test fails.
-  - judge refusal: the previous record not put back → the judge-refusal test fails.
-  - offer reader: the install-phase condition put back on Volver → the cut-install offer test fails.
-  - destinations: a menu destination changed → the window contract test fails.
-  - Recorded act: the record written under the household unit's folder → the migrated-household test fails; the judge's refusal ignored → the judge-refusal test fails; the checkout root taken from the script's own folder → the copy test fails; the judge's refusal not restored → the judge-refusal test fails.
-  - Reconciliation: a data folder created without the private helper → the private-folder test fails.
-  - Offer reader: an offer of the retired engine shown → its test fails; a pending install reading the saved offer → its test fails; an «a medias» offer kept after a finished install → its test fails.
-  - Cleanup after the final record: the cleanup error sent to the undo → the cleanup test fails.
-  - Superseded: the earlier offer-reader break (`oferta-volver-fase`) no longer matches any line and is not counted; its guard is covered by `oferta-volver-registro`.
-  - Phone and app routes: a change route accepted by the local app or skipped by the phone gate → the two route tests fail (`node --test scripts/lib/version-rutas.test.mjs => both route tests fail`).
-  - Icon: the retired icon command put back in the Aparatos message → the Aparatos test fails.
-- The end-to-end path of a manual change, in a migrated household: the phone gate refuses the new tag until the act records it where the gate reads it, then the real gate accepts (`node --test scripts/lib/version-recorrido-telefono.test.mjs => 1 pass`; ten runs in a row passed). Sabotage: the act writing the record under `hogares/<id>/data` fails it (`version-recorrido-telefono` run on that copy: 1 fail).
-- The recorded tag act refuses a lightweight tag, a tree with changes and a HEAD outside the tag, and writes nothing then (`node --test scripts/lib/version-registrar-tag.test.mjs => 10 pass`).
-- Fast gate (`node --test` over the `rapidas` tanda) at the code commit: 3979 tests, 3979 pass, 0 fail, exit 0.
-- Slow gate (`lentas`) at the code commit: 1609 tests, 1606 pass, 1 fail, 2 skipped, exit 1. The one failure is the page test in `scripts/lib/lenguaje-claro.test.mjs` (`tablero-nivel-simulado.html` has two filled buttons); it fails the same way on untouched main, so it is not part of this change.
-- The retired test files that old receipts cite in a `green` are listed in `scripts/lib/pruebas-retiradas.mjs`, so the daily canary does not raise on them.
+- The breaks below were each made once in a scratch copy of the tree (the worktree untouched), and the named test file was run there; each log is in the task's evidence folder (`sabotage-finc80-<id>.log`) with the summary `sabotage-finc80-resumen.txt`. A break counts as caught when its test file fails.
+  - Recorded act: the judge's refusal ignored (`juez-del-acto`) → registrar test, 1 fail; the record written under the household unit's folder (`registro-hogar-carpeta`) → registrar test, 5 fail; the record written under the household folder in the phone path (`recorrido-registro-en-hogar`) → phone test, 1 fail; the tag not annotated (`registro-tag-anotado`) and HEAD off the tag (`registro-head`) → 1 fail each; the previous record not put back after a refusal (`registro-reversion`) → 3 fail; a git-era record refused (`registro-git-heredado`) → 2 fail; the data folder created without the private helper (`registro-privado`) → 1 fail; the checkout root read from the script's folder (`registro-cli-raiz`) → 2 fail.
+  - Phone path: the judge bypassed in the act (`recorrido-juez-acepta-sin-acto`) → the phone test alone still passes (0 fail); the bypass is caught by the registrar test (`juez-del-acto`, 1 fail). The phone test checks the real path, not the act's refusal.
+  - Package engine: the cut after the journal taking the copy from `anterior` only (`corte-tras-diario`) → 3 fail; the copy lookup by phase instead of record (`copia-promovida`) → 2 fail; the lock not taken (`candado`) → 1 fail; the retention protection removed (`retencion`) → 1 fail; the inverse steps (`inversa`) → 1 fail; the recovery refusal removed (`recuperacion`) → 2 fail; the cleanup error sent to the undo (`limpieza-tras-confirmar`) → 1 fail; the copy beside the app not on the private folder (`registro-carpeta-publica`) → 1 fail.
+  - Offers and routes: the Volver flag not tied to the record (`oferta-volver-registro`) → 1 fail; the offer of the retired engine shown (`oferta-modo-paquete`) → 1 fail; a pending install reads the saved offer (`oferta-pendiente-decide-registro`) → 2 fail; an «a medias» offer kept after a finished install (`oferta-a-medias-tras-fin`) → 1 fail; a change route accepted by the local app (`rutas-local`) → 1 fail; a change route accepted by the phone gate (`rutas-telefono`) → 1 fail.
+  - Screens and contracts: a menu destination changed (`contrato-destinos`) → 1 fail; the retired icon command put back in the Aparatos message (`aparatos-icono`) → 1 fail; the search control drawn in a copy run from source (`cabecera-copia-sin-buscar`) → 1 fail.
+- Recorded act tests: `node --test scripts/lib/version-registrar-tag.test.mjs => 11 pass` was run on the code at `1f8b3d6`; see the gate lines below for the final commit.
+- End-to-end phone path (`node --test scripts/lib/version-recorrido-telefono.test.mjs => 1 pass`): built from tracked code only, with a destination tag without the act, the act run from a copy kept outside the checkout, and the phone's own configuration path.
+- Fast and slow gates, final commit: pending (the counts are written here after the run).
 
 ## note
 
-The package engine's promises are unchanged. Its tests now pin the lock, cut-state, interrupted-install, retention and inverse-step promises that the folder engine's tests used to carry. A copy run from source changes version by hand with git, closes the app, keeps a backup of the household data, and records the verified tag with `scripts/version-registrar.mjs`; old code still cannot write a newer ledger (`scripts/lib/guardia-esquema.mjs`). The Swift window changes are not compiled here (no Swift compiler on this machine); a live install and go-back on a Mac are not proven by this receipt.
+The package engine's promises are unchanged. Its tests pin the lock, the cut states it leaves at each step, the interrupted install, the retention and the inverse steps. A copy run from source changes version by hand with git: it closes the app, backs up the whole household, keeps a copy of `scripts/` outside the checkout, checks out the approved tag, and records it with that copy's `version-registrar.mjs`. Old code still cannot write a newer ledger (`scripts/lib/guardia-esquema.mjs`).
+
+Not proven by this receipt: the Swift window changes (no Swift compiler on this machine); a live install and go-back on a Mac, which needs its own run and the captain's permission, not yet requested; the scenario registry of the live validation, which sits in the task record and not in this repository; and the rebase onto the current `main`, still to do.
