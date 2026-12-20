@@ -367,6 +367,9 @@ test("a cut after the copy is promoted to `anterior` and before the final record
 
 test("a cut after the go-back swap and before the final record: a second go-back still finds its copy", async (t) => {
   const c = await instalacionCortada(t);
+  // After the go-back copied v1.4 into place the package is v1.4, and `anterior` still holds that copy.
+  rmSync(c.h.paquete, { recursive: true, force: true });
+  app(c.h.paquete, "v1.4", migracionesReales);
   writeFileSync(join(c.datos, "version-instalada.json"), JSON.stringify({ ...c.pendiente, fase: "volviendo",
     actual: { version: "v1.4", commit: commitDe("v1.4") }, anterior: c.pendiente.anterior }));
   await cambiarPaquete({ ...opciones(c.h), volver: true, sistema: c.s, confirmar: async () => true });

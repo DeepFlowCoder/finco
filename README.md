@@ -94,8 +94,9 @@ from source (the clone in `~/finco-source`) does not update itself. To change it
 3. Fetch the tags and check out the approved one: `git fetch origin --tags && git checkout --detach vX.Y`.
 4. For the phone to open this copy, record the verified tag from the checkout folder: `node scripts/version-registrar.mjs vX.Y`.
    It refuses when the tag is not annotated, HEAD is not that tag, or the tree is not clean, and it never installs code.
-   A tag that predates this script does not have it: keep a copy of the `scripts` folder outside the checkout before step 3,
-   then run `node <that copy>/scripts/version-registrar.mjs vX.Y` from the checkout folder. It reads the checkout's own phone gate.
+   The phone gate it runs is the checkout's own (`scripts/lib/hogar-receptor.mjs`). A checkout can drop this script (an
+   older tag does not have it): keep a copy of `scripts/version-registrar.mjs` and `scripts/lib` outside the checkout
+   before step 3, then run `node <that copy>/scripts/version-registrar.mjs vX.Y` from the checkout folder.
 
 Old code still cannot write a ledger that a newer version has migrated: the code refuses to open it
 (`scripts/lib/guardia-esquema.mjs`). That guard denies writes only; it does not stop an older version from reading

@@ -46,7 +46,11 @@ export function leerOferta(datos) {
     || o.actual?.commit !== registro.actual.commit || o.actual?.version !== registro.actual.version) return null;
   const omitidas = o.omitidas.filter((x) => RE_VERSION.test(x?.version) && typeof x.motivo === "string").map((x) => ({ version: x.version, motivo: x.motivo }));
   const salida = { estado: o.estado, leida_en: o.leida_en, puede_volver: registro.anterior !== null, omitidas };
-  if (o.estado === "a-medias" && registro.fase === "instalada") return null;
+  // An offer of the retired git engine (no `modo: "paquete"`) is never shown: the page would draw actions no engine runs.
+  if (o.modo !== "paquete") return null;
+  // While an install or go-back is pending, the record decides: the offer reads «a medias», whatever it saved.
+  if (registro.fase !== "instalada") return { ...salida, estado: "a-medias", omitidas: [] };
+  if (o.estado === "a-medias") return null;
   if (o.estado !== "lista") return salida;
   try {
     if (!RE_VERSION.test(o.version) || !RE_SHA.test(o.commit)) return null;

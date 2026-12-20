@@ -114,8 +114,7 @@ test("the act run from a copy outside the checkout records that checkout, with t
   mkdirSync(join(raiz, "scripts/lib"), { recursive: true });
   writeFileSync(join(raiz, "scripts/lib/hogar-receptor.mjs"), 'import { readFileSync } from "node:fs";\n'
     + 'export function exigirVersionHogar(datos) { const e = JSON.parse(readFileSync(datos + "/version-instalada.json", "utf8")); if (e.actual.version !== "v1.4") throw new Error("juez"); }\n');
-  cpSync(join(RAIZ_DEL_REPO, "scripts/juez-registro.mjs"), join(raiz, "scripts/juez-registro.mjs"));
-  git(raiz, "add", "scripts/lib/hogar-receptor.mjs", "scripts/juez-registro.mjs");
+  git(raiz, "add", "scripts/lib/hogar-receptor.mjs");
   git(raiz, "commit", "-q", "-m", "gate");
   git(raiz, "tag", "-d", "v1.4");
   git(raiz, "tag", "-a", "v1.4", "-m", "versión sintética");
@@ -133,9 +132,9 @@ test("the act run from a copy outside the checkout records that checkout, with t
 
 const ID = "0befabb7-1111-4222-8333-444455556666";
 
-test("the act records the household's data folder when the code folder names a single household", (t) => {
+test("in a migrated household the record goes where the phone gate reads it: the installation's data folder", (t) => {
   const raiz = repo(t);
-  // The household marker and its folder are git-ignored, so the tag stays on a clean tree.
+  // The household unit's folders and its marker are git-ignored, so the tag stays on a clean tree.
   writeFileSync(join(raiz, ".gitignore"), "data/\nhogares/\nhogar-actual\n");
   for (const carpeta of ["data", "config", "output"]) mkdirSync(join(raiz, `hogares/${ID}`, carpeta), { recursive: true });
   writeFileSync(join(raiz, "hogar-actual"), `${ID}\n`);
@@ -144,6 +143,20 @@ test("the act records the household's data folder when the code folder names a s
   git(raiz, "tag", "-d", "v1.4");
   git(raiz, "tag", "-a", "v1.4", "-m", "versión sintética");
   registrarVersionDeCodigo({ raiz, version: "v1.4", juzgar: sinJuez });
-  assert.equal(leerEstadoVersion(join(raiz, `hogares/${ID}/data`)).actual.version, "v1.4");
-  assert.equal(existsSync(join(raiz, "data")), false);
+  assert.equal(leerEstadoVersion(join(raiz, "data")).actual.version, "v1.4");
+  assert.equal(existsSync(join(raiz, `hogares/${ID}/data/version-instalada.json`)), false);
+});
+
+test("the act refuses when the checkout's own gate refuses, and leaves no record", (t) => {
+  const raiz = repo(t);
+  mkdirSync(join(raiz, "scripts/lib"), { recursive: true });
+  writeFileSync(join(raiz, "scripts/lib/hogar-receptor.mjs"), 'export function exigirVersionHogar() { throw new Error("niega"); }\n');
+  git(raiz, "add", "scripts/lib/hogar-receptor.mjs");
+  git(raiz, "commit", "-q", "-m", "gate that refuses");
+  git(raiz, "tag", "-d", "v1.4");
+  git(raiz, "tag", "-a", "v1.4", "-m", "versión sintética");
+  const r = spawnSync(process.execPath, [join(RAIZ_DEL_REPO, "scripts/version-registrar.mjs"), "v1.4"], { cwd: raiz, encoding: "utf8", env: { ...process.env, PATH: `${BIN_FALSO}:${process.env.PATH}` } });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /version-juez-rechaza/);
+  assert.equal(existsSync(join(raiz, "data/version-instalada.json")), false);
 });

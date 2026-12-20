@@ -23,7 +23,7 @@ const instalada = { formato: 1, fase: "instalada", actual: { version: "v1.4", co
 const cortada = { formato: 1, fase: "instalando", actual: { version: "v1.5", commit: "c".repeat(40) },
   anterior: { version: "v1.4", commit: SHA_ACTUAL, punto: "20261201-000000" }, servicios: [], restaurar: false, instalada_en: "2026-12-01T00:00:00.000Z" };
 const oferta = (extra) => ({ formato: 1, estado: "a-medias", leida_en: "2026-12-02T00:00:00.000Z", actual: { version: "v1.5", commit: "c".repeat(40) },
-  puede_volver: true, omitidas: [], ...extra });
+  puede_volver: true, omitidas: [], modo: "paquete", ...extra });
 
 test("a cut install still offers Volver: the offer reader keeps puede_volver when a previous version is saved", (t) => {
   const raiz = hogar(t, cortada);
@@ -55,3 +55,17 @@ test("an «a medias» offer does not survive a finished install", (t) => {
 function instalada0conAnterior() {
   return { ...instalada, anterior: { version: "v1.3", commit: SHA_ANTERIOR, punto: "20261130-000000", historial: null } };
 }
+
+test("an offer the retired git engine wrote, with the same version and commit, is not shown", (t) => {
+  const raiz = hogar(t, instalada);
+  const { modo: _sinModo, ...sinModo } = oferta({ estado: "al-dia", puede_volver: false, actual: { version: "v1.4", commit: SHA_ACTUAL } });
+  guardarOferta(raiz, sinModo);
+  assert.equal(leerOferta(raiz), null);
+});
+
+test("a pending install shows «a medias» even when the saved offer reads a version", (t) => {
+  const raiz = hogar(t, cortada);
+  guardarOferta(raiz, { formato: 1, estado: "lista", leida_en: "2026-12-02T00:00:00.000Z", actual: { version: "v1.5", commit: "c".repeat(40) },
+    puede_volver: true, omitidas: [], modo: "paquete", version: "v1.6", commit: "d".repeat(40), notas: "x" });
+  assert.equal(leerOferta(raiz).estado, "a-medias");
+});

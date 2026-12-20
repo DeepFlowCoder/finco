@@ -352,6 +352,8 @@ function leerGuardada(raiz, registro) {
     if (t?.actual?.commit !== registro.actual.commit || t?.modo !== "paquete") return null;
     // «a medias» describes an install or a go-back in progress; once the record is final it no longer applies.
     if (t.estado === "a-medias" && registro.fase === "instalada") return null;
+    // While an install or go-back is pending the record decides, whatever the saved offer says.
+    if (registro.fase !== "instalada") return { ...t, estado: "a-medias", puede_volver: registro.anterior !== null, guardadaYa: true };
     return { ...t, puede_volver: registro.anterior !== null, guardadaYa: true };
   } catch { return null; }
 }
