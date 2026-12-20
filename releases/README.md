@@ -79,9 +79,9 @@ history, or a note the copy wrote later citing a commit outside its history is s
 inherited note is the floor: `siguiente` gives the version after it (if the last is v1.4, v1.5) and
 its notes cover the copy's receipts from `INICIO`.
 
-El capitán revisa las notas en inglés antes de autorizar el corte. Sólo entonces se
-creará el tag anotado y el release de GitHub. `push: tags: ['v*']` dispara ambas tandas
-con historia completa. `scripts/version.mjs` no etiqueta, publica, instala ni reinicia.
+The captain reviews the notes in English before authorizing the cut. Only then is the
+notes pull request merged, and that merge is what publishes (section «Publishing a version»):
+nobody creates or pushes a tag by hand. `scripts/version.mjs` does not tag, publish, install or restart.
 
 **The release page.** `node scripts/version.mjs page vX.Y` prints the notes as the GitHub release shows them,
 and `release.yml` publishes exactly that, followed by the install steps and the checksums: without the technical
@@ -321,39 +321,65 @@ ahí) y **mira sólo el código**: sus chequeos de saldos, cajón, pagos y docum
 `data/base_datos/ledger.sqlite` de esa carpeta, que no tiene libro, y dicen «omitido (sin ledger en ruta
 default; omitido ≠ verde)». Ningún agente vigila los datos de `~/finco`.
 
-## Primer corte después de fusionar V3
+## Publishing a version
 
-Este repositorio fusiona con squash: ni el tag ni las notas finales se cortan sobre
-la cabeza del PR. El SHA `hasta` de las notas debe quedar en la historia de `main`;
-un SHA de la rama desaparece de esa historia al hacer squash, aunque el código sea
-idéntico. Por instrucción de firstmate, el corte inicial queda para después de la
-fusión de V3, a cargo de firstmate o del capitán. Este PR no deja un tag remoto.
-
-En un checkout de desarrollo con `main` actualizado, árbol limpio y CI verde,
-prepara las notas con la herramienta (no requieren otro recibo de empaque):
+Publishing means merging the pull request that adds `releases/vX.Y.md`: `.github/workflows/release.yml` starts when
+the `suite` of that commit on `main` finishes, and its run ends green only if the version is published and verified.
+Nobody pushes a tag: the workflow creates it, annotated, right before publishing.
 
 ```sh
-node scripts/version.mjs notas v1.0 --escribir
-node scripts/version.mjs auditar v1.0
+node scripts/version.mjs proponer     # the number and the complete notes, for the version card
+node scripts/version.mjs notas vX.Y --escribir
+node scripts/version.mjs auditar vX.Y
 ```
 
-Revisa las notas e incorpóralas a `main` por el flujo habitual. Ese cambio lleva sólo
-las notas: así su `hasta` sigue siendo un antecesor de `main` tras el squash. Si se
-fusionaron otros recibos entretanto, regenera desde el nuevo `main`, como exige el
-auditor. Después, con esas notas en `main`, CI verde y el corte aprobado:
+**The number rule** (versions after v1.8; earlier ones keep their rule): a `feat` in the range raises the minor, only
+`fix` raises the patch, and a range with no `feat` or `fix` has no version (`sin-feat-ni-fix`). The jump comes from the
+commit subject (`type(scope): …`); a `!` does not raise the major. **2.0 is reserved**: `MAYORES_APROBADAS`
+(`scripts/lib/version.mjs`) is empty and a major is red (`version-mayor-reservada`) until the maintainer approves it there.
 
-```sh
-node scripts/version.mjs auditar v1.0
-node scripts/etiquetar.mjs crear v1.0
-git push origin refs/tags/v1.0
-```
+**The notes account for every feat and fix.** One is covered by (a) a receipt of the range whose `code_sha` is that
+commit, (b) a receipt the commit itself adds, or (c) a declared line `releases/lineas/<sha12>.md` with `commit:`,
+`novedad:` and `novedad_es:` (the `arreglo:` class must match in both). If one is missing the audit is red with
+`feat-o-fix-sin-nota:<sha7,…>`. These lines, like receipts, must be on `main` before the notes pull request (they are
+read at `hasta`). The Spanish comes from `novedad_es:` and is written into the notes under `## Notas en español`; it is
+no longer typed apart (`NOTAS_ES` does not grow). The release page carries the English notes; the app shows the Spanish.
 
-`etiquetar.mjs crear` se niega si la corrida de `suite` del push a `main` de ese commit no terminó
-verde (la del PR no cuenta: la tanda lenta sólo corre en `main`), y si no, audita las notas y crea
-el tag anotado sin empujarlo. Si alguien empuja un tag a mano, el job `verde-de-main` del CI deja
-rojo el check de ese tag cuando el commit no tiene su suite de main verde.
+**The chain of `release.yml`**, each step behind the previous one:
 
-Comprueba también las dos tandas del CI disparado por el tag. No lo muevas ni
-sobrescribas. La publicación no instala nada en la Mac: después del corte aprobado,
-el capitán invoca `sh ops/version.sh instalar v1.0` en su checkout de uso.
-La indicación de versión en la app y Novedades siguen siendo V4.
+1. `decidir` refuses if the commit is not on `main`, its `suite` run on `main` did not finish green, the tag exists on
+   another commit, or the notes fail `auditar`. The audit runs in a checkout of the notes commit, so later merges do not
+   turn a repeat red. A push to `main` with no new notes ends green and builds nothing.
+2. `armar` builds the Apple silicon dmg on a `macos-` runner, with a build provenance attestation
+   (`gh attestation verify`).
+3. `borrador` creates the release **as a draft** with the dmg, its `.sha256` and the notes page.
+4. `ensayo` installs the previously published dmg on an invented household, offers it the new one from a local
+   server (`FC_VERSIONES_FUENTE`), installs it, opens the household, migrates its ledger and goes back to the previous
+   one; it opens the household with all three.
+5. `publicar` compares the draft's bytes with what was rehearsed, creates and pushes the annotated tag and publishes.
+6. `verificar` reads the public API with the previous version's reader (it must be offered the new one), builds the
+   download page and checks the hash and the attestation.
+
+What is rehearsed is the dmg that gets published, not a similar one. A version that fails the rehearsal stays a draft and
+nobody receives it. If `verificar` fails, the version is already public (published tags and versions are not rewritten):
+fix it with a patch.
+
+**Repeating or resuming.** The `suite` of a push to `main` is never cancelled by a later merge, so each notes commit gets
+its run. To repeat a publication by hand, run `workflow_dispatch` from `main` with `version=vX.Y`: it replaces an orphan
+draft and starts again. A tag already on the notes commit (a run that failed between pushing it and publishing, which the
+tag ruleset does not let anyone delete) does not stop it: `publicar` sees the tag is there and only publishes the draft.
+A tag on any other commit refuses.
+
+**Apple silicon only.** There is no dmg for Intel and the download page says so. The window and the installer do not change.
+
+**Pinned Node.** The Node the package carries comes from `ops/dev/node-fijado.json` (version and hash per chip), not
+from whatever nodejs.org publishes that day. To raise it, `node ops/dev/descargar-node.mjs --proponer 26.x.y` prints the
+JSON to review against the signed `SHASUMS256.txt`, and the file is edited in a pull request.
+
+**Pinned actions.** Every `uses:` in `.github/workflows/` goes by full commit SHA with its version in a comment;
+`scripts/lib/pinned-actions.test.mjs` requires it. The repository settings (`v*` tag rules, immutable releases,
+requiring pinned actions) do not live in this file.
+
+`etiquetar.mjs` no longer creates tags (only `verificar`); the `verde-de-main` job of the `suite` still leaves red a tag
+pushed by hand on a commit without a green `suite` on `main`. Publishing installs nothing on any Mac: installing is
+finco's window (V3) or `sh ops/version.sh instalar vX.Y`.

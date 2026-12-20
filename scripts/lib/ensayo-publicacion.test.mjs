@@ -1,0 +1,77 @@
+// tanda: lenta
+// Intent: FINC-49: «before publishing, install the previous dmg on an invented household, offer it the new one from a
+// local server, install it, open the household and go back; publish only if it passes». It runs the REAL rehearsal
+// (`ensayar.mjs`) on fake packages built from this repository's code and stand-in Mac programs
+// (tests/herramientas/ensayo-falso.mjs); what it does not prove, the real signed dmg, that tool states.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync, readdirSync, rmSync, unlinkSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ensayar } from "../../ops/dev/publicacion/ensayar.mjs";
+import { paqueteFalso, sustitutosDeMac } from "../../tests/herramientas/ensayo-falso.mjs";
+
+// The notes page the offer requires (`notasParaPersonas`): without it the version is skipped as «sin-notas».
+const NOTAS = `---
+version: v1.8
+desde: v1.7
+hasta: ${"a".repeat(40)}
+fecha: 2026-12-17
+---
+
+# v1.8 — 17 Dec 2026
+
+## What's new
+
+- Open matters appear as «Por decidir» cards above the household board.
+
+## Fixes
+
+- Importing a backup into a fresh install asks for one «sí».
+
+Under the hood: 0 changes you don't see.
+`;
+
+const puertoLibre = () => new Promise((ok) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)); }); });
+
+async function ensayo({ ajustarNuevo }) {
+  const t = mkdtempSync(join(tmpdir(), "ensayo-pub-"));
+  // `node --test` marks its children; without removing it the package's programs speak the test protocol.
+  delete process.env.NODE_TEST_CONTEXT;
+  const antes = process.env.PATH, puerto = process.env.PUERTO_APP;
+  try {
+    const sust = sustitutosDeMac(join(t, "sust"));
+    const previo = join(t, "previo"), nuevo = join(t, "nuevo");
+    // The previous version does not know the last migration: the switch must migrate the household and going back must restore it.
+    paqueteFalso({ version: "v1.7", destino: previo, sustitutos: sust, ajustar: (c) => { const m = join(c, "db/migrations"); unlinkSync(join(m, readdirSync(m).sort().at(-1))); } });
+    const { sha } = paqueteFalso({ version: "v1.8", destino: nuevo, sustitutos: sust, ajustar: ajustarNuevo });
+    const notas = join(t, "notas.md");
+    writeFileSync(notas, NOTAS);
+    process.env.PATH = `${sust}:${antes}`;
+    process.env.PUERTO_APP = String(await puertoLibre());
+    return await ensayar({ version: "v1.8", sha, nuevo, previo, previa: "v1.7", notas, chip: "x86_64", decir: () => {} });
+  } finally {
+    process.env.PATH = antes;
+    if (puerto === undefined) delete process.env.PUERTO_APP; else process.env.PUERTO_APP = puerto;
+    rmSync(t, { recursive: true, force: true });
+  }
+}
+
+test("a healthy pair of versions passes: installs, opens the household with the new one and goes back", { timeout: 240_000 }, async () => {
+  await ensayo({ ajustarNuevo: () => {} });
+});
+
+test("a new version whose migration fails is not published", { timeout: 240_000 }, async () => {
+  await assert.rejects(
+    ensayo({ ajustarNuevo: (c) => writeFileSync(join(c, "db/migrations/9999_rota.sql"), "ESTO NO ES SQL;\n") }),
+    (e) => e.paso === "migracion-falla",
+  );
+});
+
+test("a new version that does not start is not published", { timeout: 240_000 }, async () => {
+  await assert.rejects(
+    ensayo({ ajustarNuevo: (c) => unlinkSync(join(c, "scripts/onboarding-formulario.mjs")) }),
+    (e) => e.paso === "hogar-no-abre",
+  );
+});

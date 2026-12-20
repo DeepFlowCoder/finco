@@ -73,6 +73,7 @@ The app runs on the administrator's computer and can be reached only inside the 
 No outside service stores or processes the ledger or the documents: there is no cloud, public link or public API, and a PDF travels only inside the private network. The only exception is the optional advisor, which sends the question and the totals it consults, as described above.
 A second always-on device in the household may serve the same approved version with a copy of the ledger; only the administrator's computer writes.
 The household's devices run only named versions whose notes were approved, installed and rolled back with a restore point.
+A version is offered to devices only after the previous published version installed it and went back, on an invented household.
 Old code does not write over a newer ledger, and the shape of the ledger is not silently moved back to an earlier one.
 
 ### The vision, the pull request and the receipt are the contract

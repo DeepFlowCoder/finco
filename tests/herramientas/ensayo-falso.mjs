@@ -1,0 +1,69 @@
+// Stand-ins to rehearse the publication on Linux: a fake `finco.app` built from the repository tree (the same code that
+// goes into the real package, `instalador-lista.mjs`) inside a «dmg» that is a tar, and the macOS programs the
+// rehearsal calls (`hdiutil`, `ditto`, `codesign`, `lipo`) reduced to what that rehearsal asks of them.
+// What it does NOT prove: the real signed dmg, Gatekeeper, or anything that only happens on a Mac.
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { buildManifest } from "../../scripts/lib/app-code-manifest.mjs";
+
+const RAIZ = fileURLToPath(new URL("../..", import.meta.url));
+
+const SUSTITUTOS = {
+  codesign: "#!/bin/sh\nexit 0\n",
+  ditto: '#!/bin/sh\ncp -R "$1" "$2"\n',
+  lipo: "#!/bin/sh\necho x86_64\n",
+  hdiutil: `#!/bin/sh
+case "$1" in
+  attach) dmg="$2"; while [ $# -gt 0 ]; do [ "$1" = -mountpoint ] && mp="$2"; shift; done; tar -xf "$dmg" -C "$mp" ;;
+  detach) : ;;
+esac
+`,
+};
+
+/** Folder with the stand-in Mac programs, ready to put at the front of PATH. */
+export function sustitutosDeMac(dir) {
+  mkdirSync(dir, { recursive: true });
+  for (const [n, t] of Object.entries(SUSTITUTOS)) { writeFileSync(join(dir, n), t); chmodSync(join(dir, n), 0o755); }
+  return dir;
+}
+
+/**
+ * Builds `finco-<v>-<chip>.dmg` (+ `.sha256`) in `destino`. `ajustar(codigo)` lets a test touch the copied code
+ * (drop a migration, add a broken one) to fabricate a version that does not start.
+ * @returns {{sha:string}} the invented commit its manifest declares
+ */
+export function paqueteFalso({ version, destino, chip = "x86_64", sustitutos, ajustar = () => {} }) {
+  const t = mkdtempSync(join(tmpdir(), "paquete-falso-"));
+  try {
+    const res = join(t, "finco.app/Contents/Resources");
+    for (const d of ["bin", "codigo", "programas", "tessdata"]) mkdirSync(join(res, d), { recursive: true });
+    const lista = execFileSync(process.execPath, [join(RAIZ, "scripts/lib/instalador-lista.mjs")], { cwd: RAIZ, encoding: "utf8" }).split("\n").filter(Boolean);
+    writeFileSync(join(t, "lista"), `${lista.join("\n")}\n`);
+    execFileSync("sh", ["-c", `tar -cf - -T "${join(t, "lista")}" | tar -xf - -C "${join(res, "codigo")}"`], { cwd: RAIZ });
+    ajustar(join(res, "codigo"));
+    symlinkSync(process.execPath, join(res, "bin/node"));
+    for (const f of readdirSync(sustitutos)) copyFileSync(join(sustitutos, f), join(res, "bin", f));
+    // The package's `git` does not exist on the household's Mac: it exits 128 as outside a repository.
+    writeFileSync(join(res, "bin/git"), "#!/bin/sh\nexit 128\n"); chmodSync(join(res, "bin/git"), 0o755);
+    const sha = createHash("sha1").update(version).digest("hex");
+    writeFileSync(join(res, "version"), `${version}-${sha.slice(0, 7)}\n`);
+    writeFileSync(join(res, "commit"), `${sha}\n`);
+    const manifiesto = buildManifest({ codeDir: join(res, "codigo"), commit: sha, tag: version });
+    writeFileSync(join(res, "code-manifest.json"), `${JSON.stringify(manifiesto, null, 1)}\n`);
+    copyFileSync(join(RAIZ, "instalador/preparar.sh"), join(res, "preparar.sh"));
+    copyFileSync(join(RAIZ, "instalador/fonts.conf"), join(res, "fonts.conf"));
+    for (const p of ["servidor", "apagar", "ofertas", "cambiar", "reinstalar", "datos"]) {
+      copyFileSync(join(RAIZ, `instalador/${p}.sh`), join(res, "programas", p)); chmodSync(join(res, "programas", p), 0o755);
+    }
+    mkdirSync(destino, { recursive: true });
+    const nombre = `finco-${version.slice(1)}-${chip}.dmg`;
+    execFileSync("tar", ["-cf", join(destino, nombre), "-C", t, "finco.app"]);
+    const huella = createHash("sha256").update(readFileSync(join(destino, nombre))).digest("hex");
+    writeFileSync(join(destino, `${nombre}.sha256`), `${huella}  ${nombre}\n`);
+    return { sha };
+  } finally { rmSync(t, { recursive: true, force: true }); }
+}

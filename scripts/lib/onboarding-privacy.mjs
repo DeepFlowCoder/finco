@@ -164,10 +164,8 @@ export const ARNES_EXENTO = ["scripts/lib/onboarding-privacy.mjs"];
  * 127.0.0.1 para recibir el envío del teléfono. Meterlos en la misma lista diría que exime a
  * "los que tocan la red", que es una exención que ya no significa nada.
  *
- * El nombre del archivo empieza con `onboarding-` a propósito: entra en el glob auditado en vez
- * de esconderse de él. Y la exención NO queda sola: `formulario-nomina.test.mjs` afirma que
- * EXACTAMENTE UN archivo del repo importa `node:http`, y que es éste — copiarlo, renombrarlo o
- * abrir un segundo listener pone ese test en rojo aunque la exención siga acá.
+ * The onboarding prefix keeps this receiver in the audit. The network-surface test checks the
+ * app listener separately from the release rehearsal, which is not an app exemption.
  *
  * Lo que este receptor NO hace: transmitir. Recibe en loopback y escribe on-device.
  */

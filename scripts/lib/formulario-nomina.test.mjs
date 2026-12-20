@@ -713,13 +713,9 @@ test("docs/form-nomina.md es el generado vigente (archivo generado: se regenera,
 
 // --- La superficie de red del repo, acotada por test ---------------------------
 
-test("EXACTAMENTE UN archivo del repo toca un módulo de red, y es el receptor exento", () => {
-  // Se usa el detector AUTORITATIVO del repo (`auditarImports`, SPEC-privacy-onboarding§1b), no
-  // una segunda regex propia: dos jueces del mismo hecho terminan discrepando. El arnés queda
-  // fuera porque LLEVA los patrones como dato (los usa para envenenar), no como import.
-  // RECORRE LOS SUBDIRECTORIOS: desde `lib/acciones/` (PR 1) y `lib/app-local/` (PR 2) hay módulos
-  // un nivel más abajo, y un barrido de un solo nivel no los vería — justo ahí vive el despacho de
-  // una app que escucha.
+test("only the exempt receiver (app) and the rehearsal server (dev, named apart) touch a network module", () => {
+  // The fake versions API belongs to release tooling, never to the app receiver’s exemptions.
+  const rehearsalListeners = ["ops/dev/publicacion/servidor-versiones.mjs"];
   const conRed = [];
   const recorrer = (sub) => {
     for (const e of readdirSync(join(RAIZ, sub), { withFileTypes: true })) {
@@ -731,8 +727,8 @@ test("EXACTAMENTE UN archivo del repo toca un módulo de red, y es el receptor e
     }
   };
   for (const sub of ["scripts", "ops"]) recorrer(sub);
-  assert.deepEqual(conRed, RECEPTOR_EXENTO,
-    "abrir un segundo listener (o renombrar éste) tiene que doler: la superficie de red es UNA y está nombrada");
+  assert.deepEqual([...conRed].sort(), [...RECEPTOR_EXENTO, ...rehearsalListeners].sort(),
+    "opening one more listener (or renaming one) must hurt: the network surface is named, the app's is ONE");
 });
 
 test("el receptor escucha en 127.0.0.1 y NUNCA en 0.0.0.0 (servir sin interfaz ya publicó .git una vez)", () => {

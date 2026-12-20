@@ -82,8 +82,8 @@ EXPLÍCITA de `node scripts/tandas.mjs rapidas|lentas` — la partición vive UN
 propio en el workflow. **Una marca `// tanda: rapida` (primeras 30 líneas) gana sobre la
 expresión**: sólo con una medida por archivo < 1 s en Linux (recibo 0464); ahí vive
 `tope-lineas.test.mjs`, para que el PR atrape lo que antes sólo atrapaba main. **Un tag `v*` sólo sale
-de un commit con la `suite` de main verde**: `node scripts/etiquetar.mjs crear vX.Y` lo comprueba y
-el job `verde-de-main` lo repite sobre el tag. SIN filtro de `paths:` (un check filtrado no corre y se lee como verde). Node
+de un commit con la `suite` de main verde**: `release.yml` checks it (`etiquetar.mjs verificar`) and
+the `verde-de-main` job repeats it on the tag; nobody creates or pushes a tag by hand. SIN filtro de `paths:` (un check filtrado no corre y se lee como verde). Node
 major FIJO (`26`, jamás `latest`). NO hay `package.json` en la raíz (cero dependencias npm al correr). The ONLY exception is
 `.github/tipos/` (FIC-173): `typescript` and `@types/node` pinned with integrity hashes, used only by the "tipos (tsc,
 sólo CI)" step of `rapidas`; it is not installed on the Mac and does not enter `finco.dmg`. tsc only judges files that open with
@@ -93,6 +93,15 @@ datos reales (data/ gitignored, fixtures sintéticas). El gate corre en el PR; f
 `account`, el gate lo bloquea). **Una migración nueva se numera con
 `node scripts/migracion.mjs siguiente`** (`migraciones.test.mjs` niega dos con el mismo `NNNN`). →
 recibo 0124 (archivo privado), recibo 0273 (archivo privado). Notas generadas: `releases/README.md` (0373).
+## A release publishes itself from the merge of its notes, and nobody pushes a tag
+`release.yml` starts after the `suite` of a `main` commit that adds a version's notes file under `releases/` and ends green only when the version is
+published and verified (gate, draft, rehearsal on an invented household, publish, live check): see `releases/README.md` «Publishing a
+version». Why: a hand-pushed tag skipped every check. Four rules ride with it: every `uses:` is pinned by full commit SHA (a tag
+can move; `pinned-actions.test.mjs` judges all workflows); the bundled Node is pinned by version and hash in
+`ops/dev/node-fijado.json` (change it only with `descargar-node.mjs --proponer`); the number is derived (`feat` → minor, only `fix`
+→ patch, 2.0 reserved in `MAYORES_APROBADAS`); every `feat`/`fix` in a range is covered by a receipt or a `releases/lineas/<sha12>.md`
+line, each with its `novedad_es`, or the audit is red. `node scripts/version.mjs proponer` prints the number and notes. Releases are
+Apple silicon only. A tag already on the notes commit does not block a repeat (the ruleset forbids deleting it: `publicar` resumes). Repository settings (tag rules, immutable releases) are not in this repo's files.
 ## El canary diario: se INSTALA, no se instala solo
 El plist trackeado no carga en launchd por existir: `sh ops/canary.sh instalar` es acción del
 capitán. **El guard contra el silencio vive en `self-audit`** (`canary cargado en launchd`;

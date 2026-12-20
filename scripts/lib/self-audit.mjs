@@ -15,7 +15,7 @@
 
 import { scanLine } from "./finance-recognizers.mjs";
 import { conRedEnvenenada } from "./onboarding-privacy.mjs";
-import { validarNovedad } from "./novedad-recibo.mjs";
+import { validarNovedad, validarNovedadEs } from "./novedad-recibo.mjs";
 
 // --- (b) Validador de recibos: parsing puro -----------------------------------
 
@@ -151,7 +151,10 @@ export function classifyReceipt(parsed) {
   for (const k of ["receipt", "clauses", "code_sha", "verifier"]) {
     if (!fm[k]) motivos.push(`frontmatter-falta-${k}`);
   }
-  motivos.push(...validarNovedad(fm.novedad).motivos);
+  const novedad = validarNovedad(fm.novedad);
+  motivos.push(...novedad.motivos);
+  // The Spanish line is optional on a receipt (the notes ask for it); when there, it is judged like the English.
+  if (fm.novedad_es !== undefined) motivos.push(...validarNovedadEs(fm.novedad_es, novedad.clase).motivos);
   const comandos = extractGreenCommands((parsed.secciones || {}).green);
   if (comandos.length === 0) motivos.push("green-no-parseable");
   return { valido: motivos.length === 0, motivos, comandos };

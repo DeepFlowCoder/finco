@@ -19,14 +19,15 @@ function installers(release) {
       asset.browser_download_url === url + suffix && asset.state === "uploaded");
     return uploaded("") && uploaded(".sha256") ? url : null;
   }
+  // finco ships for Apple silicon only: Homebrew builds no Intel bottles, so an Intel installer is neither built nor
+  // offered, and the page says so instead of leaving an Intel Mac to find out after downloading.
   const apple = packageFor("arm64");
-  const intel = packageFor("x86_64");
   if (!apple) throw new Error("Missing Apple silicon installer or checksum");
   const html = `<h2>Latest release · ${version}</h2>
       <a class="button" href="${apple}">Download for Apple silicon</a>
-      ${intel ? `<a class="button secondary" href="${intel}">Download for Intel</a>` : "<p>This release is for Apple silicon (M1 or later) only.</p>"}
-      <p class="note">SHA-256 checksums: <a href="${apple}.sha256">Apple silicon</a>${intel ? ` · <a href="${intel}.sha256">Intel</a>` : ""} · <a href="${releases}/tag/${tag}">Release notes</a></p>`;
-  return { html, files: [apple, intel].filter(Boolean).flatMap(url => [url, `${url}.sha256`]) };
+      <p>finco is for Macs with Apple silicon (M1 or later) only. There is no installer for Intel Macs.</p>
+      <p class="note">SHA-256 checksum: <a href="${apple}.sha256">Apple silicon</a> · <a href="${releases}/tag/${tag}">Release notes</a></p>`;
+  return { html, files: [apple, `${apple}.sha256`] };
 }
 
 function writeSite(destination, links) {
