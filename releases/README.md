@@ -102,8 +102,9 @@ Installs never touch `data/`, and nothing is checked or installed on merge or on
   to `.versiones/anterior` after the swap. The record is written where a cut would matter: before the swap, before the
   ledger is restored, and at the end.
 - **Go back.** Go-back uses the copy whose version and commit the record names (`anterior-nuevo` or `anterior`); it
-  refuses with `version-paquete-invalido` when neither matches. The ledger is restored only when the previous version
-  does not know the migrations applied since, and then it asks twice. Copies are removed only after the final record.
+  refuses with `version-paquete-invalido` when neither matches. The ledger is restored only when its migrations differ
+  from the restore point's, and then the window asks twice; it refuses with `version-punto-incompatible` when the restore
+  point holds a migration this code does not know. Copies are removed only after the final record.
   The window starts go-back only when `finco.app` is in place.
 - **Interrupted install or go-back.** The record stays pending (`instalando`, `volviendo` or
   `recuperacion-pendiente`). A new install is refused while a record is pending. When the package is in place, go-back
