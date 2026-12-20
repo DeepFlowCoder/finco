@@ -4,12 +4,15 @@
 // Corre contra repositorios git temporales, con datos inventados; el juez real sólo corre en la copia del código.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { registrarVersionDeCodigo } from "./version-registrar-tag.mjs";
 import { leerEstadoVersion } from "./version-registro.mjs";
+
+const RAIZ_DEL_REPO = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
 // `exigirAppCerrada` pregunta por el puerto de la app con `lsof`: aquí nada escucha.
 const BIN_FALSO = mkdtempSync(join(tmpdir(), "registrar-bin-"));
@@ -102,4 +105,44 @@ test("si el juez niega el registro escrito, y no había ninguno antes, no queda 
   const raiz = repo(t);
   assert.throws(() => registrarVersionDeCodigo({ raiz, version: "v1.4", juzgar: () => { throw Object.assign(new Error("x"), { motivo: "hogar-version-difiere" }); } }), { motivo: "hogar-version-difiere" });
   assert.equal(existsSync(join(raiz, "data", "version-instalada.json")), false);
+});
+
+test("the act run from a copy outside the checkout records that checkout, with the checkout's own phone gate", (t) => {
+  const raiz = repo(t);
+  mkdirSync(join(raiz, "scripts/lib"), { recursive: true });
+  // The checkout's own gate, committed with the tag so the tree stays clean. It accepts only a record that names v1.4.
+  mkdirSync(join(raiz, "scripts/lib"), { recursive: true });
+  writeFileSync(join(raiz, "scripts/lib/hogar-receptor.mjs"), 'import { readFileSync } from "node:fs";\n'
+    + 'export function exigirVersionHogar(datos) { const e = JSON.parse(readFileSync(datos + "/version-instalada.json", "utf8")); if (e.actual.version !== "v1.4") throw new Error("juez"); }\n');
+  git(raiz, "add", "scripts/lib/hogar-receptor.mjs");
+  git(raiz, "commit", "-q", "-m", "gate");
+  git(raiz, "tag", "-d", "v1.4");
+  git(raiz, "tag", "-a", "v1.4", "-m", "versión sintética");
+  const copia = realpathSync(mkdtempSync(join(tmpdir(), "registrar-copia-")));
+  t.after(() => rmSync(copia, { recursive: true, force: true }));
+  mkdirSync(join(copia, "scripts"));
+  const scripts = join(RAIZ_DEL_REPO, "scripts");
+  cpSync(join(scripts, "lib"), join(copia, "scripts/lib"), { recursive: true });
+  cpSync(join(scripts, "version-registrar.mjs"), join(copia, "scripts/version-registrar.mjs"));
+  const r = spawnSync(process.execPath, [join(copia, "scripts/version-registrar.mjs"), "v1.4"], { cwd: raiz, encoding: "utf8", env: { ...process.env, PATH: `${BIN_FALSO}:${process.env.PATH}` } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^Registrada v1\.4 en [0-9a-f]{7}\.$/m);
+  assert.equal(leerEstadoVersion(join(raiz, "data")).actual.version, "v1.4");
+});
+
+const ID = "0befabb7-1111-4222-8333-444455556666";
+
+test("the act records the household's data folder when the code folder names a single household", (t) => {
+  const raiz = repo(t);
+  // The household marker and its folder are git-ignored, so the tag stays on a clean tree.
+  writeFileSync(join(raiz, ".gitignore"), "data/\nhogares/\nhogar-actual\n");
+  for (const carpeta of ["data", "config", "output"]) mkdirSync(join(raiz, `hogares/${ID}`, carpeta), { recursive: true });
+  writeFileSync(join(raiz, "hogar-actual"), `${ID}\n`);
+  git(raiz, "add", ".gitignore");
+  git(raiz, "commit", "-q", "-m", "ignore household");
+  git(raiz, "tag", "-d", "v1.4");
+  git(raiz, "tag", "-a", "v1.4", "-m", "versión sintética");
+  registrarVersionDeCodigo({ raiz, version: "v1.4", juzgar: sinJuez });
+  assert.equal(leerEstadoVersion(join(raiz, `hogares/${ID}/data`)).actual.version, "v1.4");
+  assert.equal(existsSync(join(raiz, "data")), false);
 });

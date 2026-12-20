@@ -45,7 +45,8 @@ export function leerOferta(datos) {
     || !Number.isFinite(Date.parse(o.leida_en)) || !Array.isArray(o.omitidas)
     || o.actual?.commit !== registro.actual.commit || o.actual?.version !== registro.actual.version) return null;
   const omitidas = o.omitidas.filter((x) => RE_VERSION.test(x?.version) && typeof x.motivo === "string").map((x) => ({ version: x.version, motivo: x.motivo }));
-  const salida = { estado: o.estado, leida_en: o.leida_en, puede_volver: o.puede_volver && registro.anterior !== null, omitidas };
+  const salida = { estado: o.estado, leida_en: o.leida_en, puede_volver: registro.anterior !== null, omitidas };
+  if (o.estado === "a-medias" && registro.fase === "instalada") return null;
   if (o.estado !== "lista") return salida;
   try {
     if (!RE_VERSION.test(o.version) || !RE_SHA.test(o.commit)) return null;

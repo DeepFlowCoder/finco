@@ -34,8 +34,24 @@ test("a cut install still offers Volver: the offer reader keeps puede_volver whe
   assert.match(html, /href="finco-ventana:volver"/);
 });
 
-test("without a saved previous version the offer does not offer Volver", (t) => {
+test("without a saved previous version the offer does not offer Volver, whatever the stored flag says", (t) => {
   const raiz = hogar(t, instalada);
-  guardarOferta(raiz, oferta({ estado: "al-dia", puede_volver: false, actual: { version: "v1.4", commit: SHA_ACTUAL } }));
+  guardarOferta(raiz, oferta({ estado: "al-dia", puede_volver: true, actual: { version: "v1.4", commit: SHA_ACTUAL } }));
   assert.equal(leerOferta(raiz).puede_volver, false);
 });
+
+test("a stored flag that says no does not hide Volver when the record keeps a previous version", (t) => {
+  const raiz = hogar(t, instalada0conAnterior());
+  guardarOferta(raiz, oferta({ estado: "al-dia", puede_volver: false, actual: { version: "v1.4", commit: SHA_ACTUAL } }));
+  assert.equal(leerOferta(raiz).puede_volver, true);
+});
+
+test("an «a medias» offer does not survive a finished install", (t) => {
+  const raiz = hogar(t, instalada0conAnterior());
+  guardarOferta(raiz, oferta({ estado: "a-medias", actual: { version: "v1.4", commit: SHA_ACTUAL } }));
+  assert.equal(leerOferta(raiz), null);
+});
+
+function instalada0conAnterior() {
+  return { ...instalada, anterior: { version: "v1.3", commit: SHA_ANTERIOR, punto: "20261130-000000", historial: null } };
+}

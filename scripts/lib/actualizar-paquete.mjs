@@ -166,7 +166,7 @@ function exigirEscribible(paquete) {
   if (!existsSync(join(paquete, "Contents/Resources/version"))) throw falloVersion("version-paquete-invalido");
 }
 
-/** Cambia el finco.app de `paquete` por `nuevo` (en la misma carpeta, así que un rename atómico) y devuelve dónde quedó el viejo. */
+/** Cambia el finco.app de `paquete` por `nuevo` en dos renombres de la misma carpeta; devuelve dónde quedó el viejo. Cada renombre es atómico; el par no lo es, por eso un corte entre ambos lo deja en `.finco-viejo-*` (ver los casos de corte en el test). */
 function intercambiar(paquete, nuevo) {
   const viejo = join(dirname(paquete), `.finco-viejo-${process.pid}-${randomUUID().slice(0, 8)}`);
   renameSync(paquete, viejo);
@@ -294,13 +294,17 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
       renameSync(join(carpeta, "anterior-nuevo"), join(carpeta, "anterior"));
     }
     guardarEstado(local, { ...pendiente, fase: "instalada", anterior: volver ? null : anterior, restaurar: false });
-    // The copies go only after the final record is written: a cut before that keeps a copy the record can still return to.
-    if (volver) {
-      rmSync(join(carpeta, "anterior"), { recursive: true, force: true });
-      rmSync(join(carpeta, "anterior-nuevo"), { recursive: true, force: true });
-    }
-    rmSync(viejo, { recursive: true, force: true });
+    // Past the final record nothing is undone: a leftover copy is residue, never a failed install.
+    tocado = false;
     decir(volver ? "Versión anterior recuperada y verificada." : "Versión instalada y verificada.");
+    try {
+      // The copies go only after the final record is written: a cut before that keeps a copy the record can still return to.
+      if (volver) {
+        rmSync(join(carpeta, "anterior"), { recursive: true, force: true });
+        rmSync(join(carpeta, "anterior-nuevo"), { recursive: true, force: true });
+      }
+      rmSync(viejo, { recursive: true, force: true });
+    } catch { /* residuo: el registro final ya dice qué corre */ }
   } catch (e) {
     if (tocado) await deshacer();
     throw e;
@@ -346,6 +350,8 @@ function leerGuardada(raiz, registro) {
   try {
     const t = JSON.parse(readFileSync(join(raiz, "data", "version-oferta.json"), "utf8"));
     if (t?.actual?.commit !== registro.actual.commit || t?.modo !== "paquete") return null;
+    // «a medias» describes an install or a go-back in progress; once the record is final it no longer applies.
+    if (t.estado === "a-medias" && registro.fase === "instalada") return null;
     return { ...t, puede_volver: registro.anterior !== null, guardadaYa: true };
   } catch { return null; }
 }

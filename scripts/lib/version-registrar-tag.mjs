@@ -10,6 +10,7 @@ import { exigirAppCerrada, guardarEstado, leerEstadoVersion } from "./version-re
 import { falloVersion } from "./version-restaurar.mjs";
 import { tomarCandados, liberarAlSalir } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
+import { rutaHogar } from "./hogar-unidad.mjs";
 
 const ESTADO = "version-instalada.json";
 
@@ -21,7 +22,8 @@ function gitDe(raiz, args) {
 export function registrarVersionDeCodigo({ raiz, version, juzgar, ahora = new Date() }) {
   if (!/^v\d+\.\d+(?:\.\d+)?$/.test(version ?? "")) throw falloVersion("version-tag-invalido");
   exigirAppCerrada(raiz);
-  const datos = join(raiz, "data");
+  // The household data lives in `hogares/<id>/data` when the code folder names a single unit (hogar-actual).
+  const datos = rutaHogar("data", raiz);
   let tipo, head, etiquetado, sucio;
   try {
     tipo = gitDe(raiz, ["cat-file", "-t", `refs/tags/${version}`]);

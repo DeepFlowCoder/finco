@@ -183,3 +183,20 @@ read from the same events of the payments judge that «Próximos 7 días» uses 
 known amount draws the gap («—»), never a zero. The row's «Ya lo pagué» is a link that opens that page at that payment: the
 board gains no write route and no form for it, and a role that cannot use the payment act does not get the row (`data-guarda`).
 At most one filled button shows in the block, on the first row.
+
+## FC-Entry 099 — one update engine: the folder-of-use engine that moved finco by git checkout is retired
+
+**GO:** the captain chose to retire it and keep only the package engine (`scripts/lib/actualizar-paquete.mjs`). Install and
+go-back from the app are unchanged; the package engine is the only update path.
+
+The retired pieces are the `cambiarVersion` engine, its installer and command-line entries, the folder-of-use icon
+installer and its window branch, and the local-source branch of the offer reader. The installed-version record
+(`data/version-instalada.json`) and its reader now live in `scripts/lib/version-registro.mjs`, shared by the package engine
+and the phone gate. A copy run from source changes version by hand with git and then records the verified tag with
+`scripts/version-registrar.mjs vX.Y`; that act checks the annotated tag, HEAD and a clean tree, and never installs code.
+The phone gate (`exigirVersionHogar`) is not relaxed.
+
+Costs: a copy run from source loses the one-command update; it is now a manual, documented step. Nothing a household
+stores changes shape. Settled tests that pinned the retired engine now pin the package engine (lock, interrupted install,
+retention, inverse steps), and the window's contracts (the four menu destinations and the Novedades route) keep their
+intent in `scripts/lib/ventana-mac-contratos.test.mjs`.

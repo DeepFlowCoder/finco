@@ -1,10 +1,11 @@
 // The package's own identity and the reconciliation of the version record with it: what version the installed
 // finco.app is (`Resources/version` and `Resources/commit`), and the record that says what runs. The package engine
 // consumes both; the record itself is read and written by version-registro.mjs.
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { leerEstadoVersion, guardarEstado } from "./version-registro.mjs";
 import { falloVersion } from "./version-restaurar.mjs";
+import { crearCarpetaPrivada } from "./permisos-hogar.mjs";
 
 const RE_SHA = /^[a-f0-9]{40}$/;
 const CARPETA = ".versiones";
@@ -35,7 +36,7 @@ export function conciliarRegistro({ raiz, paquete, ahora = new Date() }) {
   let e;
   try { e = leerEstadoVersion(datos); } catch { return { estado: "ilegible" }; }
   if (e && (e.fase !== "instalada" || e.actual.commit === p.commit)) return { estado: "listo", registro: e };
-  mkdirSync(datos, { recursive: true });
+  crearCarpetaPrivada(datos);
   const nuevo = registroNuevo(p, ahora);
   guardarEstado(datos, nuevo);
   rmSync(join(raiz, CARPETA, "anterior"), { recursive: true, force: true });

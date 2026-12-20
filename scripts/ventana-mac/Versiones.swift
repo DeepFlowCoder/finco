@@ -79,11 +79,6 @@ enum Versiones {
     static func frase(_ codigo: String?) -> String {
         switch codigo {
         case "version-cancelada": return "Cancelaste, no se cambió nada."
-        case "version-notas-rojas": return "Las notas de esa versión no pasaron la comprobación."
-        case "version-pruebas-rojas": return "Las pruebas de esa versión fallaron."
-        case "version-lectores-rojos": return "La lectura de estados de cuenta de esa versión dio otros resultados."
-        case "version-auditoria-roja": return "La auditoría de esa versión falló."
-        case "version-esquema-incompatible": return "Tus datos son más nuevos que esa versión."
         case "version-punto-incompatible": return "El punto de restauración no encaja con la versión anterior."
         case "version-ya-instalada": return "Esa versión ya está instalada."
         case "version-sin-anterior": return "No hay una versión anterior guardada."

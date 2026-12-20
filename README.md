@@ -90,11 +90,12 @@ from source (the clone in `~/finco-source`) does not update itself. To change it
 1. Close the app and any other program that writes to the household data.
 2. Back up the household before you change anything. If the file `hogar-actual` exists in the code folder, the
    household is in `hogares/<id>/`, where `<id>` is the name in that file: back up that folder (`data`, `config` and
-   `output`). Otherwise back up `data/`. The ledger is inside the household's `data` folder in both cases.
+   `output`). Otherwise back up `data`, `config` and `output` in the code folder. The ledger is inside the household's `data` folder in both cases.
 3. Fetch the tags and check out the approved one: `git fetch origin --tags && git checkout --detach vX.Y`.
-4. For the phone to open this copy, record the verified tag: `node scripts/version-registrar.mjs vX.Y`. It refuses
-   when the tag is not annotated, HEAD is not that tag, or the tree is not clean, and it never installs code. Only tags
-   that include this script have it; for an older tag the phone stays closed for that copy.
+4. For the phone to open this copy, record the verified tag from the checkout folder: `node scripts/version-registrar.mjs vX.Y`.
+   It refuses when the tag is not annotated, HEAD is not that tag, or the tree is not clean, and it never installs code.
+   A tag that predates this script does not have it: keep a copy of the `scripts` folder outside the checkout before step 3,
+   then run `node <that copy>/scripts/version-registrar.mjs vX.Y` from the checkout folder. It reads the checkout's own phone gate.
 
 Old code still cannot write a ledger that a newer version has migrated: the code refuses to open it
 (`scripts/lib/guardia-esquema.mjs`). That guard denies writes only; it does not stop an older version from reading
