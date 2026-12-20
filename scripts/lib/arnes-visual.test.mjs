@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { sembrarHogar, HOY } from "../../tests/fixtures/tablero-hogar/sembrar.mjs";
 import { manejar } from "./app-local/app.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
+import { caraEnLaMac } from "./app-local/pantallas/quien.mjs";
 import { checkPage, compareWithClosedList, CLOSED_LIST_PAGES, countH1, countFilledButtons, barWithoutDestination, sizesOffScale, colorFaults, countLiteralColors, CLOSED_LIST_COLORS } from "../../tests/herramientas/arnes-reglas.mjs";
 import { juzgarPagina } from "./lenguaje-claro.mjs";
 
@@ -75,6 +76,15 @@ test("a top bar with no marked destination breaks the orientation rule; with one
   assert.equal(barWithoutDestination(sinMarca), true);
   assert.equal(barWithoutDestination(conMarca), false);
   assert.ok(checkPage(sinMarca).some((h) => h.rule === "destino-marcado"));
+});
+
+test("a refused history request keeps the household identity without selecting a destination", () => {
+  const refusal = manejar({ metodo: "GET", ruta: RUTAS.historial, consulta: { pagina: "0" }, ctx: {} });
+  assert.equal(refusal.codigo, 400);
+  const html = caraEnLaMac(refusal.cuerpo, { nombre: "Alma", rol: "capitan" });
+  assert.ok(html.includes("Estás como: <b>Alma</b>"), "the shared header must still show who is using the app");
+  assert.equal((html.match(/<a\b[^>]*\saria-current="page"/g) ?? []).length, 0);
+  assert.equal(barWithoutDestination(html), false, "a refusal belongs to none of the four destinations");
 });
 
 test("a raw date in visible text breaks the rule; a file name that carries one does not", () => {
