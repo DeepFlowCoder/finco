@@ -423,7 +423,7 @@ test("«Ya lo pagué» on the row is a link to that payment on its page; the boa
     assert.equal(ruta, RUTAS.pagos);
     assert.equal(enlace[2], RUTAS.pagosSimular);
     const pagina = p("GET", RUTAS.pagos).cuerpo;
-    assert.match(pagina, new RegExp(`<section class="caja" id="${ancla}"><h2>tarjeta · Alfa sint</h2>`), "the page has a section for that very debt");
+    assert.match(pagina, new RegExp(`id="${ancla}"><div><b>Alfa sint</b><small>Tarjeta ·`), "the link lands on that card's payment row");
   });
 });
 

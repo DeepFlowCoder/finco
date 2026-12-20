@@ -89,8 +89,7 @@ function envio(form, { boton = null, escribe = {} } = {}) {
   if (pulsado.nombre) cuerpo[pulsado.nombre] = pulsado.valor;
   return cuerpo;
 }
-/** The forms of one debt's row. */
-const renglon = (html, etiqueta) => formularios(html.split('<div class="mq-pago">').find((t) => t.startsWith(`<div><b>${etiqueta}</b>`)) ?? "");
+const renglon = (html, etiqueta) => formularios(html.split(/<div class="mq-pago"[^>]*>/).find((t) => t.startsWith(`<div><b>${etiqueta}</b>`)) ?? "");
 const formDe = (html, accion) => formularios(html).find((f) => f.accion === accion);
 /** simulate → save with what the page itself offers, as a person would do. */
 async function marcarComoPersona(a, etiqueta, { boton, forma = 0, escribe = {}, ejecutar } = {}) {
