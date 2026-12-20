@@ -10,7 +10,6 @@ let app = NSApplication.shared
 // FC_VENTANA_OCULTA lo pone la prueba que abre el bundle de verdad (falsar-ventana-mac): la ventana queda casi
 // transparente, sin foco, y la app no entra al Dock. Sin esa variable, la app se ve como siempre.
 let oculta = ProcessInfo.processInfo.environment["FC_VENTANA_OCULTA"] != nil
-// Los programas que la ventana lanza están en Resources/programas del paquete (los pone ops/dev/empaquetar.sh).
 func programa(_ nombre: String) -> URL {
     aqui.deletingLastPathComponent().appendingPathComponent("Resources/programas/\(nombre)")
 }

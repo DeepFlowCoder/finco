@@ -288,7 +288,7 @@ Task { @MainActor in
         respuestas = [true, false]; await clic("volv")
         registro["cancelo"] = await listo()
         registro["avisoCancelo"] = avisos().last ?? ""
-        // ⌘Q mientras `cambiar` trabaja no corta la instalación a la mitad.
+        // Quitting during a swap must not interrupt the installer.
         try? FileManager.default.removeItem(at: estado.appendingPathComponent("esquema"))
         FileManager.default.createFile(atPath: estado.appendingPathComponent("lento").path, contents: Data())
         oferta(#"{"estado":"lista","version":"v1.2","actual":"v1.1","puede_volver":true}"#)
@@ -454,8 +454,7 @@ Task { @MainActor in
         registro["enNovedades"] = await enRuta("/novedades", 30)
         imprimirYSalir()
     case "rehacer-real":
-        // La cadena con el finco.app instalado: un sí, apagar, `cambiar` (el motor del paquete, sobre una copia de uso) y
-        // el relanzo real desde el paquete ya cambiado, al salir este proceso.
+        // Relaunch the changed bundle only after the previous window has released the server.
         registro["cargo"] = await cargada("Inicio")
         _ = await esperar(20) { v.oferta?.lista == true }
         _ = await ir("Novedades", "/novedades")

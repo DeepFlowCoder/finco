@@ -15,7 +15,7 @@ const ESTADO = "version-instalada.json";
 const SERVICIOS = Object.freeze(["tablero", "avisos", "hogar"]);
 const RE_SHA = /^[a-f0-9]{40}$/;
 
-/** Lee el registro; `null` si no hay. Un registro que no cumple la forma es `version-estado-invalido`. */
+/** Only a missing record means no version. A malformed record is an error. */
 export function leerEstadoVersion(raizDatos) {
   const s = archivoSeguro(raizDatos, ESTADO);
   if (!s) return null;
@@ -31,7 +31,7 @@ export function leerEstadoVersion(raizDatos) {
   return e;
 }
 
-/** Escribe el registro de forma atómica y lo relee; `null` lo borra. */
+/** A null record removes a rolled-back first install; every other record must survive readback. */
 export function guardarEstado(raizDatos, estado) {
   archivoSeguro(raizDatos, ESTADO);
   if (estado === null) {
@@ -47,14 +47,12 @@ export function guardarEstado(raizDatos, estado) {
   leerEstadoVersion(raizDatos);
 }
 
-/** Las migraciones que un libro dice haber aplicado, en orden. Sólo lee. */
 export function migraciones(ruta) {
   const db = abrirLedgerLectura(ruta);
   try { return db.prepare("SELECT nombre FROM _migraciones ORDER BY nombre").all().map((r) => r.nombre); }
   finally { db.close(); }
 }
 
-/** El historial de cambios del libro (`invocaciones-escritura.log`); vacío si no existe. */
 export function historial(raizDatos) {
   const r = "invocaciones-escritura.log";
   if (!archivoSeguro(raizDatos, r)) return Buffer.alloc(0);
@@ -63,7 +61,7 @@ export function historial(raizDatos) {
 
 export const marcaHistorial = (bytes) => ({ bytes: bytes.length, sha256: shaDeTexto(bytes) });
 
-/** Cuenta, en español, los cambios registrados desde una marca; dice cuando no puede contarlos. */
+/** A history that lost its marked prefix cannot tell the user how many changes would be lost. */
 export function cambiosDesde(raizDatos, marca) {
   let bytes;
   try { bytes = historial(raizDatos); }

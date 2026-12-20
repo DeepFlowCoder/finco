@@ -17,7 +17,7 @@ function gitDe(raiz, args) {
   return execFileSync("git", args, { cwd: raiz, encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
 
-/** Registra `version` como la que corre esta copia del código. `juzgar(datos)` es el juez del teléfono; debe lanzar si niega. */
+/** The destination phone gate must throw on refusal so the previous record can be restored. */
 export function registrarVersionDeCodigo({ raiz, version, juzgar, ahora = new Date() }) {
   if (!/^v\d+\.\d+(?:\.\d+)?$/.test(version ?? "")) throw falloVersion("version-tag-invalido");
   exigirAppCerrada(raiz);

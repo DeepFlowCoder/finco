@@ -5,11 +5,8 @@
 // nadie la miraba, la ventana la enciende cuando la persona vuelve (al activar finco, ⌘R, ⌘1 a ⌘4 o un
 // clic que falla) y regresa a la página donde estaba o a la que pidió: sin sondeo, los relojes de la
 // app conservan su sentido.
-// Instalar una versión aprobada y volver a la anterior se piden desde «Novedades» con enlaces `finco-ventana:`
-// que sólo esta ventana atiende: pregunta, apaga el servidor y corre `cambiar` (el programa `cambiar` de la
-// terminal, con sus mismas confirmaciones como diálogos). Ninguna ruta del servidor instala ni vuelve.
-// Si el cambio salió bien, el paquete ya quedó entero (la ventana, los programas y el código van juntos): la ventana
-// se relanza desde él.
+// Version changes are not HTTP routes. Only the window handles the links, stops the server and relays
+// the package command’s confirmations. The window relaunches from the replaced bundle.
 import AppKit
 import Network
 import WebKit
@@ -48,14 +45,12 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     /// El botón «apagar la app» de la página pidió apagar: entre la respuesta y la salida, volver a
     /// finco o un clic que falla no deben encender el servidor otra vez.
     var apagadoAPropósito = false
-    /// `ofertas` lee la fuente local de versiones; `cambiar` es el programa de versiones del paquete. Sin ellos (el arnés de
-    /// las demás pruebas) la ventana no ofrece nada.
+    /// Without the package helpers, the window cannot offer a version change.
     let ofertas: URL?
     let cambiar: URL?
-    /// `ejecutable` es el programa que se relanza desde el paquete ya cambiado. Sin él (el arnés de las demás
-    /// pruebas) la ventana sigue tras el cambio.
     /// `datos` is `scripts/datos.mjs`: «Exportar mis datos» and «Importar» of «Tu registro». Without it the window does not offer them.
     let datos: URL?
+    /// A window without a relaunch target stays open after a package change.
     let ejecutable: URL?
     /// An export or the reading of a source is under way: another is not started on top of it.
     var trabajandoDatos = false
@@ -67,8 +62,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     /// de la página no elige la versión.
     var oferta: Versiones.Oferta?
     var buscando = false
-    /// Mientras `cambiar` trabaja finco está apagado a propósito: ni volver a la ventana, ni un clic,
-    /// ni ⌘R lo encienden, y ⌘Q espera.
+    /// While a package swap is in progress, neither reopening nor refreshing may start the server; quitting must wait.
     var cambiandoVersion = false
     /// La salida de la app; se cambia en las pruebas para no cerrar el arnés.
     var terminar: () -> Void = { NSApp.terminate(nil) }
@@ -436,7 +430,6 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     }
 
     func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
-        // Cortar `cambiar` a la mitad es lo único que la herramienta no puede deshacer sola.
         if cambiandoVersion {
             avisar("finco está cambiando de versión. Espera a que termine: cerrarlo ahora podría dejarlo a medias.")
             return .terminateCancel
@@ -554,7 +547,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         guard !cambiandoVersion else { return }
         if buscando { avisar("Estoy leyendo la fuente de versiones. Inténtalo en un momento."); return }
         guard oferta?.puedeVolver == true else { avisar("No hay una versión anterior guardada."); return }
-        // Las confirmaciones las hace `cambiar`, las mismas de la terminal: llegan como diálogos.
+        // The package command owns both confirmations; the window must not prompt in advance.
         cambiarVersion(["volver"], version: nil, volver: true)
     }
 
@@ -568,7 +561,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
                                                    detalle: "finco está apagado mientras tanto. Puede tardar unos minutos; no lo cierres."), baseURL: nil)
         DispatchQueue.global().async { [weak self] in
             guard let s = self else { return }
-            // `cambiar` se niega si la app local sigue abierta: se apaga con el mismo `cerrar` de ⌘Q.
+            // The updater refuses a live server; use the same shutdown path as quitting the app.
             guard s.apagarServidor() else {
                 DispatchQueue.main.async { s.terminarCambio("No pude apagar finco, así que no cambié nada.", destino) }
                 return
@@ -579,7 +572,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
                 DispatchQueue.main.async { s.terminarCambio(texto, destino) }
                 return
             }
-            // finco sigue apagado y ⌘Q esperando (`cambiandoVersion`) hasta que el paquete nuevo se relanza.
+            // Keep the server stopped until the replacement bundle takes over.
             DispatchQueue.main.async { s.relanzar(texto) }
         }
     }

@@ -1,7 +1,5 @@
-// P3 · «Novedades»: el acto de sólo lectura (`ver`), el armado impuro UNA vez. Lee sólo el registro de V3 (`data/version-instalada.json`,
-// el mismo validador de `version-registro.mjs`) y las notas trackeadas de `releases/` de ESTE código. Sin
-// git, sin libro, sin red. Componer lo hace `novedades.mjs` (PURO).
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+// Novedades reads the local version record and release notes; opening the page never checks for releases online.
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { leerEstadoVersion } from "../version-registro.mjs";
@@ -35,7 +33,7 @@ function ver({ raiz = RAIZ_CODIGO, codigo = RAIZ_CODIGO, adelanto = null, conOfe
   // Sólo una versión instalada y completa acota la lista; a medias o sin registro se dice y se muestra todo.
   // Con código adelantado la lista acaba en la versión registrada: lo de después no tiene notas.
   const n = componerNovedades({ instalada: ["instalada", "adelantada", "sin-comparar"].includes(i.estado) && i.version ? i : { ...i, version: null }, notas });
-  return { ...(conOferta ? { ...n, oferta: leerOferta(raiz) } : n), ventana: buscable({ codigo }) };
+  return conOferta ? { ...n, oferta: leerOferta(raiz) } : n;
 }
 
 /** V4 · lo que la cabeza de `--app` dice: SÓLO el registro de V3, sin leer notas (corre en cada página). */
@@ -48,9 +46,4 @@ function oferta({ raiz = RAIZ_CODIGO } = {}) {
   return leerOferta(raiz);
 }
 
-/** Whether the running code folder is the installed app, the only one whose window answers finco-ventana links (search, install, go back). A copy with a .git folder is run from source and has no window. */
-function buscable({ codigo = RAIZ_CODIGO } = {}) {
-  return !existsSync(join(codigo, ".git"));
-}
-
-export const novedades = Object.freeze({ ver, instalada, oferta, buscable });
+export const novedades = Object.freeze({ ver, instalada, oferta });

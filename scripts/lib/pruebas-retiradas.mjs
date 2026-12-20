@@ -27,7 +27,7 @@ export const PRUEBAS_RETIRADAS = Object.freeze([
   "scripts/lib/verificar-pantalla.test.mjs",
   // Recibo 0487: la regla «ningún banco importa a otro» pasó a fronteras.test.mjs (R7); el recibo 0486 la cita.
   "scripts/lib/pdf-estado-fronteras.test.mjs",
-  // Recibos 0496 y 0502: el motor de carpeta de uso se retiró (FIC-80); sus pruebas salieron con él.
+  // Historical receipts 0496 and 0502 refer to these retired git-installer tests.
   "scripts/lib/carpeta-a-la-app.test.mjs",
   "scripts/lib/instalar-version.test.mjs",
   "scripts/lib/version-ofertas.test.mjs",

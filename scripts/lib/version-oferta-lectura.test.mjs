@@ -68,25 +68,9 @@ test("a pending install shows «a medias» even when the saved offer reads a ver
   assert.equal(leerOferta(raiz).estado, "a-medias");
 });
 
-test("a pending change without a window does not direct the reader to a missing recovery action", (t) => {
-  const raiz = hogar(t, cortada);
-  guardarOferta(raiz, oferta({}));
-  const html = paginaNovedades({ novedades: { versiones: [], instalada: { estado: "a-medias" }, oferta: leerOferta(raiz), ventana: false } });
-  assert.match(html, /La vuelta no está disponible en esta vista/);
-  assert.doesNotMatch(html, /vuelve a la versión anterior desde|finco-ventana:volver/i);
-});
-
 test("Novelties explains a skipped release using the package reader's reason", (t) => {
   const raiz = hogar(t, instalada);
   guardarOferta(raiz, oferta({ estado: "al-dia", actual: instalada.actual, omitidas: [{ version: "v1.5", motivo: "sin-paquete" }] }));
   const html = paginaNovedades({ novedades: { versiones: [], instalada, oferta: leerOferta(raiz) } });
   assert.match(html, /v1\.5 no se ofrece: falta el instalador para esta Mac o el archivo que permite comprobarlo/);
-});
-
-test("a copy run from source draws no window link in Novelties, even for a stored offer with a previous version", (t) => {
-  const raiz = hogar(t, instalada);
-  guardarOferta(raiz, oferta({ estado: "lista", puede_volver: true, actual: { version: "v1.4", commit: SHA_ACTUAL } }));
-  const leida = leerOferta(raiz);
-  const html = paginaNovedades({ novedades: { versiones: [], instalada: { estado: "instalada", version: "v1.4", desde: "2026-12-01" }, oferta: leida, ventana: false } });
-  assert.doesNotMatch(html, /finco-ventana:/);
 });

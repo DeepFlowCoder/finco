@@ -1,6 +1,4 @@
-// Intención: «ninguna ruta HTTP instala ni vuelve a una versión: sólo el programa `cambiar` de la ventana de
-// finco, tras una confirmación» (FIC-149, pieza versiones). Sin fuente de versiones ni git: cada prueba
-// arma sólo el registro y mide que la petición no lo cambie.
+// Only a confirmed native-window action changes versions; an authenticated HTTP request cannot do so.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -24,23 +22,23 @@ function raizConRegistro(t) {
   return raiz;
 }
 
-test("la app local niega con 404 o 405 cualquier ruta de instalar o volver, con cualquier método, y no cambia el registro", async (t) => {
+test("the local app rejects install and go-back requests without changing the version record", async (t) => {
   const raiz = raizConRegistro(t);
   const registro = readFileSync(join(raiz, "data/version-instalada.json"), "utf8");
   const ctx = { raiz, rutas: {}, via: "app-local", apagar() {} };
   for (const ruta of RUTAS_DE_CAMBIO) {
-    assert.equal(RUTAS_CONOCIDAS.includes(ruta), false, `${ruta} no es una ruta de la app`);
+    assert.equal(RUTAS_CONOCIDAS.includes(ruta), false, `${ruta} is not an app route`);
     for (const metodo of ["GET", "POST", "PUT", "DELETE"]) {
       const r = await manejar({ metodo, ruta, cuerpo: { version: "v1.1", confirmar: "sí" }, consulta: { version: "v1.1" }, ctx });
       assert.equal(r.codigo, 404, `${metodo} ${ruta}`);
     }
   }
-  // La propia página de Novedades acepta sólo GET: un POST a ella no instala.
+  // Novedades is a real route, but it does not accept a version-changing method.
   for (const metodo of ["POST", "PUT", "DELETE"]) assert.equal((await manejar({ metodo, ruta: "/novedades", cuerpo: { version: "v1.1" }, ctx })).codigo, 405);
   assert.equal(readFileSync(join(raiz, "data/version-instalada.json"), "utf8"), registro);
 });
 
-test("la puerta del hogar niega esas rutas al capitán mismo, antes de despachar", async (t) => {
+test("the household door rejects version changes before dispatch even for the household owner", async (t) => {
   const raiz = mkdtempSync(join(tmpdir(), "fc-rutas-hogar-"));
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   const config = configuracionHogar({ hogar: true, raiz, "tailnet-host": NOMBRE_SINT });
@@ -55,7 +53,7 @@ test("la puerta del hogar niega esas rutas al capitán mismo, antes de despachar
   const entrada = await manejador({ metodo: "POST", ruta: "/entrar", remoto: "127.0.0.1", cabeceras, cuerpo: { codigo: "CODIGO-SINTETICO" } });
   assert.equal(entrada.codigo, 303);
   cabeceras.cookie = entrada.cabeceras["set-cookie"].split(";")[0];
-  // Control positivo: con la misma sesión, una ruta del catálogo sí llega al despachador.
+  // The allowed read distinguishes a route refusal from an invalid session.
   assert.equal((await manejador({ metodo: "GET", ruta: "/novedades", remoto: "127.0.0.1", cabeceras })).codigo, 200);
   assert.equal(despachos, 1);
   for (const ruta of RUTAS_DE_CAMBIO) {
@@ -65,5 +63,5 @@ test("la puerta del hogar niega esas rutas al capitán mismo, antes de despachar
       assert.equal(r.motivo, "ruta-sin-clase");
     }
   }
-  assert.equal(despachos, 1, "ninguna llegó a la app");
+  assert.equal(despachos, 1, "no rejected request reached the app");
 });

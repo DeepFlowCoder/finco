@@ -453,8 +453,7 @@ export function versionOfrecida(instalada, oferta) {
  * manual. Nunca dice «al día» ni ofrece sobre una versión sin verificar. Son enlaces `finco-ventana:`: sólo la
  * ventana de la Mac los atiende, y el destino viaja en el enlace para que la ventana rechace una oferta que cambió.
  */
-export function controlDeActualizar(instalada, oferta, { buscar = true } = {}) {
-  if (!buscar) return "";
+export function controlDeActualizar(instalada, oferta) {
   const nueva = versionOfrecida(instalada, oferta);
   if (nueva) {
     const v = esc(nueva);
@@ -464,9 +463,9 @@ export function controlDeActualizar(instalada, oferta, { buscar = true } = {}) {
 }
 
 /** Compone la página ya dibujada: la marca de la barra se vuelve el chip y el control, o se quita con `instalada` nula. */
-export function conVersionEnCabeza(html, instalada, oferta = null, opciones = {}) {
+export function conVersionEnCabeza(html, instalada, oferta = null) {
   if (typeof html !== "string" || !html.includes(MARCA_DE_VERSION)) return html;
-  return html.replace(`${MARCA_DE_VERSION}\n`, instalada ? `${versionDeCabeza(instalada)}\n${controlDeActualizar(instalada, oferta, opciones)}\n` : "");
+  return html.replace(`${MARCA_DE_VERSION}\n`, instalada ? `${versionDeCabeza(instalada)}\n${controlDeActualizar(instalada, oferta)}\n` : "");
 }
 
 /** La cara en la Mac (recibo 0396): sin salir ni novedades; «Cambiar» vuelve a «¿Quién eres?». */

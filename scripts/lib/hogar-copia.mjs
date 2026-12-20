@@ -14,8 +14,8 @@ import { ARCHIVO_PUNTERO, dirDeGeneracion, leerPuntero, raizHogar } from "./hoga
 const falloCarpeta = (codigo, texto) => Object.assign(new Error(texto), { codigo });
 
 /**
- * Cantidad y tamaño por archivo (o lo que mida `medir` sobre su `lstat`), sin abrir el contenido. Un enlace
- * o un archivo que no es regular se rechaza sin nombrarlo: el nombre de un archivo del hogar es privado.
+ * Measure metadata without opening the contents. A refusal must not name a link or special file:
+ * household filenames are private.
  */
 export function inventario(base, medir = (st) => st.size, excluir = () => false) {
   const mapa = new Map();
@@ -60,7 +60,7 @@ export function exigirAppCerrada(raiz) {
   }
 }
 
-/** Los candados de escritura del hogar de cada carpeta dada, sin espera: o los toma todos o se niega. */
+/** Acquire the household locks together or refuse without waiting. */
 export function tomarHogar(raices, acto, { restauracion = true } = {}) {
   // The household's files are locked where they live now (its generation, for a unit install); what stays with the
   // installation, in `<raiz>/data`.
@@ -76,8 +76,7 @@ export function tomarHogar(raices, acto, { restauracion = true } = {}) {
 }
 
 /**
- * Copia cada carpeta de `nombres` a `prep` y la coteja con el origen sin abrir su contenido: mismos archivos,
- * sizes, permissions and dates. Returns how many files and bytes match. `excluir(ruta)` receives the path relative to
+ * The comparison uses file names, sizes, permissions and dates, not file contents. `excluir(ruta)` receives the path relative to
  * `raiz` (`data/…`) and leaves out of the copy and of the comparison whatever it says yes to.
  */
 export function copiarYCotejar(raiz, prep, nombres, excluir = () => false) {
@@ -89,7 +88,7 @@ export function copiarYCotejar(raiz, prep, nombres, excluir = () => false) {
     inventario(join(raiz, n), undefined, fuera);
     cpSync(join(raiz, n), join(prep, n), { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true,
       filter: (src) => !excluir(relative(raiz, src)) });
-    // Los datos del hogar son privados: la carpeta copiada conserva el permiso de la original.
+    // A copy must not broaden access to household data.
     chmodSync(join(prep, n), lstatSync(join(raiz, n)).mode & 0o777);
     const a = inventario(join(raiz, n), undefined, fuera);
     const dif = compararInventarios(a, inventario(join(prep, n), undefined, fuera));

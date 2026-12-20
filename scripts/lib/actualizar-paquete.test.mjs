@@ -6,7 +6,6 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,7 +20,8 @@ chmodSync(join(BIN_FALSO, "lsof"), 0o755);
 process.env.PATH = `${BIN_FALSO}:${process.env.PATH}`;
 after(() => rmSync(BIN_FALSO, { recursive: true, force: true }));
 
-import { openLedger, migrate } from "./ledger.mjs";
+import { abrirLedgerLectura, exigirEscrituraSegura, openLedger, migrate } from "./ledger.mjs";
+import { huellaDelLibro } from "./datos-hogar.mjs";
 import { crearPunto, verificarPunto } from "./restauracion-disco.mjs";
 import { tomarCandados } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
@@ -303,16 +303,9 @@ test("a write lock held by someone else refuses install and go-back, and changes
   assert.deepEqual(leerEstadoVersion(join(h.raiz, "data")), registro);
 });
 
-// The states below are the files `cambiarPaquete` leaves when the process stops at each step (not a phase
-// set by hand after a success): the journal is written before the swap, the ledger is restored before it,
-// and the swap is two renames. Each starts from a finished v1.3 -> v1.4 install with the v1.4 app running.
-/** Every row of every table, in order: the ledger's content, not its bytes (opening it can rewrite the file header). */
-function filasDelLibro(ruta) {
-  const db = new DatabaseSync(ruta, { readOnly: true });
-  try {
-    const tablas = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all();
-    return Object.fromEntries(tablas.map(({ name }) => [name, db.prepare(`SELECT * FROM "${name}" ORDER BY rowid`).all()]));
-  } finally { db.close(); }
+function ledgerDigest(path) {
+  const db = abrirLedgerLectura(path);
+  try { return huellaDelLibro(db); } finally { db.close(); }
 }
 
 async function instalacionCortada(t) {
@@ -320,6 +313,12 @@ async function instalacionCortada(t) {
   const { sistema: s } = sistema();
   await cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: s });
   const datos = join(h.raiz, "data"), carpeta = join(h.raiz, ".versiones");
+  const db = openLedger(join(datos, "base_datos/ledger.sqlite"));
+  try {
+    exigirEscrituraSegura(db);
+    // A household row distinguishes restoration from fresh migrations of the same schema.
+    db.prepare("INSERT INTO participante (nombre, sesion_id) VALUES (?, ?)").run("Persona de prueba", "restoration-fixture");
+  } finally { db.close(); }
   const punto = await crearPunto({ raizDatos: datos, motivo: "instalar" });
   // The first install left its v1.3 copy in `anterior`; the engine drops it only when the v1.5 install swaps in,
   // so the cut state keeps it, as the engine really leaves it.
@@ -360,8 +359,7 @@ test("a cut while the ledger is being restored, with the ledger missing: go-back
   // A real go-back state: the v1.5 app is running (the install finished its swap), and the record says `volviendo`
   // toward v1.4 with the restore flag set.
   const ledger = join(c.datos, "base_datos/ledger.sqlite");
-  // The restore point was taken in instalacionCortada, before any change here: its ledger is these bytes.
-  const contenidoDelPunto = filasDelLibro(ledger);
+  const saved = ledgerDigest(ledger);
   rmSync(c.h.paquete, { recursive: true, force: true });
   app(c.h.paquete, "v1.5", migracionesReales);
   writeFileSync(join(c.datos, "version-instalada.json"), JSON.stringify({ ...c.pendiente, fase: "volviendo", restaurar: true,
@@ -371,7 +369,7 @@ test("a cut while the ledger is being restored, with the ledger missing: go-back
   const preguntas = [];
   await cambiarPaquete({ ...opciones(c.h), volver: true, sistema: c.s, confirmar: async (p) => { preguntas.push(p); return true; } });
   assert.equal(preguntas.length, 2);
-  assert.deepEqual(filasDelLibro(ledger), contenidoDelPunto, "the restored ledger holds the restore point's rows");
+  assert.equal(ledgerDigest(ledger), saved, "go-back preserves every table’s saved rows");
   assert.equal(leerPaquete(c.h.paquete).version, "v1.4");
   assert.equal(leerEstadoVersion(c.datos).fase, "instalada");
 });

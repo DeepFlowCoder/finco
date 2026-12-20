@@ -42,7 +42,7 @@ const SIN_QR = Object.freeze({
 });
 const ESTADOS = Object.freeze({ viva: ["Activo", "ap-vivo"], caducada: ["Vencido", "ap-fuera"], revocada: ["Revocado", "ap-fuera"] });
 
-// Un comando sólo se nombra plegado y marcado (lenguaje-claro.mjs): los pasos de mantenimiento que la pantalla no hace por la persona (agregar personas) y el comando a mano para encender la puerta.
+// Keep manual maintenance commands in the folded section, not in the primary setup instructions.
 const plegado = (paso, comando) => `<details class="ap-nota" ${MARCA_MANTENIMIENTO}><summary>Para quien mantiene la app</summary><p>${paso}: <code>${esc(comando)}</code></p></details>`;
 
 // Se enciende desde esta pantalla, tras una confirmación: es lo mismo que `sh ops/hogar.sh instalar`, con sus guardias.

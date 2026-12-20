@@ -10,7 +10,6 @@ import { crearCarpetaPrivada } from "./permisos-hogar.mjs";
 const RE_SHA = /^[a-f0-9]{40}$/;
 const CARPETA = ".versiones";
 
-/** Qué versión es este finco.app: lo que `empaquetar.sh` dejó en `Resources/version` y `Resources/commit`. */
 export function leerPaquete(paquete) {
   const res = join(paquete, "Contents/Resources");
   let version, commit;
@@ -26,9 +25,8 @@ export function leerPaquete(paquete) {
 const registroNuevo = (p, ahora) => ({ formato: 1, fase: "instalada", actual: { version: p.version, commit: p.commit }, anterior: null, servicios: [], instalada_en: ahora.toISOString() });
 
 /**
- * El registro dice SIEMPRE lo que corre. Sin registro, o con uno de otro finco.app (la persona arrastró una app
- * nueva a Aplicaciones), se escribe el de este paquete y la versión anterior guardada se suelta. Un registro a
- * medias no se toca: es de quien lo terminó o lo deshace.
+ * A manually replaced bundle invalidates the saved previous version. Never reconcile a pending journal:
+ * the interrupted operation still needs it to finish or roll back.
  */
 export function conciliarRegistro({ raiz, paquete, ahora = new Date() }) {
   const datos = join(raiz, "data");

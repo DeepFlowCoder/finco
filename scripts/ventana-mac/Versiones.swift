@@ -1,8 +1,6 @@
 import Foundation
 
-/// Lo puro de instalar y volver de versión desde la ventana. El arnés lo compila solo, sin ventana.
-/// La ventana nunca decide qué es una versión instalable: lo dice `actualizar-paquete.mjs ofertas`
-/// y lo hace el programa `cambiar`; aquí sólo se leen sus respuestas y se dicen en palabras.
+/// The package engine decides which versions can be installed; the window only interprets its replies.
 enum Versiones {
     /// Las acciones que una página de finco puede pedirle a la ventana con un enlace `finco-ventana:`.
     enum Accion: String { case instalar, buscar, volver, exportar, importar }
@@ -63,14 +61,14 @@ enum Versiones {
 
     static func esVersion(_ s: String) -> Bool { s.range(of: #"^v\d+\.\d+(\.\d+)?$"#, options: .regularExpression) != nil }
 
-    /// ¿Esta línea de `cambiar` es una de sus confirmaciones? Las dos terminan igual.
+    /// Both prompts from the package command end with the same confirmation suffix.
     static func esPregunta(_ linea: String) -> Bool { linea.hasSuffix("Escribe sí:") }
 
     static func textoDePregunta(_ linea: String) -> String {
         String(linea.dropLast("Escribe sí:".count)).trimmingCharacters(in: .whitespaces)
     }
 
-    /// El código de categoría que `cambiar` imprime al fallar (`version: [codigo] …`). Nunca su salida cruda.
+    /// Show a failure category, never raw command output: it may contain household paths.
     static func codigoDeFallo(_ linea: String) -> String? {
         guard let r = linea.range(of: #"^version: \[([a-z-]+)\]"#, options: .regularExpression) else { return nil }
         return String(linea[r]).replacingOccurrences(of: "version: [", with: "").replacingOccurrences(of: "]", with: "")

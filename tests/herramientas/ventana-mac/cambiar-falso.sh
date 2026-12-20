@@ -1,5 +1,5 @@
 #!/bin/sh
-# `cambiar` del arnés: hace de `instalador/cambiar.sh` del paquete con sus mismas frases y confirmaciones, sin tocar nada.
+# Use the package command's prompt protocol without replacing an app.
 # Apunta en $FC_ESTADO_VERSION/cambiar.log con qué argumentos corrió y si el servidor ya estaba apagado.
 E="${FC_ESTADO_VERSION:?}"
 vivo=1; lsof -nP -tiTCP:"${PUERTO_FALSO:?}" -sTCP:LISTEN >/dev/null 2>&1 && vivo=0
