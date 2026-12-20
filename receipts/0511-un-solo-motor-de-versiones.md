@@ -1,7 +1,7 @@
 ---
 receipt: 0511
 clauses: [SPEC-app-local§registro]
-code_sha: 5530189
+code_sha: b9185cd
 verifier: code
 novedad: Finco keeps one update engine, the package engine that installs and goes back from the app. A copy run from source now changes version by hand with git, and the phone accepts it only after an explicit recorded act.
 ---
@@ -20,11 +20,16 @@ Two update engines ran side by side: the folder-of-use engine (install and go-ba
   - cut after the journal: the copy kept beside the app always taken from `anterior` → the cut-after-journal and cut-during-restore tests fail.
   - retention: the protection of the point the record names removed → the retention test fails.
   - inverse steps: the undo of a moved file removed → the inverse-steps test fails.
+  - copy lookup: the copy kept beside the app read by phase, not by its recorded version → the promoted-copy and cut-after-journal tests fail.
+  - git-era record: the finished record from the git installer refused → the git-era test fails.
+  - judge refusal: the previous record not put back → the judge-refusal test fails.
+  - offer reader: the install-phase condition put back on Volver → the cut-install offer test fails.
+  - destinations: a menu destination changed → the window contract test fails.
   - Phone and app routes: a change route accepted by the local app or skipped by the phone gate → the two route tests fail (`node --test scripts/lib/version-rutas.test.mjs => both route tests fail`).
   - Icon: the retired icon command put back in the Aparatos message → the Aparatos test fails.
 - The recorded tag act refuses a lightweight tag, a tree with changes and a HEAD outside the tag, and writes nothing then (`node --test scripts/lib/version-registrar-tag.test.mjs => 4 pass`).
-- Fast gate (`node --test` over the `rapidas` tanda) at the code commit: 3919 tests, 3919 pass, 0 fail, exit 0.
-- Slow gate (`lentas`) at the code commit: 1574 tests, 1572 pass, 0 fail, 2 skipped, exit 0.
+- Fast gate (`node --test` over the `rapidas` tanda) at the code commit: 3923 tests, 3923 pass, 0 fail, exit 0.
+- Slow gate (`lentas`) at the code commit: 1577 tests, 1575 pass, 0 fail, 2 skipped, exit 0.
 - The retired test files that old receipts cite in a `green` are listed in `scripts/lib/pruebas-retiradas.mjs`, so the daily canary does not raise on them.
 
 ## note
