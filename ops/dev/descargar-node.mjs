@@ -11,7 +11,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { comprobarTarball, leerFijacion, proponerFijacion } from "../../scripts/lib/node-fijado.mjs";
+import { comprobarTarball, leerFijacion, proponerFijacion } from "./node-fijado.mjs";
 
 const { values: o } = parseArgs({ options: { chip: { type: "string" }, destino: { type: "string" }, version: { type: "string" }, proponer: { type: "string" } }, strict: true });
 const texto = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r; };

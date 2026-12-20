@@ -7,7 +7,7 @@ import { validarNovedad, validarNovedadEs } from "./novedad-recibo.mjs";
  * Notes of a higher version must account for each `feat`/`fix` of their range and carry their Spanish; the older
  * ones keep their typed Spanish (`notas-es.mjs`) and are never judged by these rules.
  */
-export const ULTIMA_VERSION_ANTERIOR_A_LA_CUENTA = "v1.8";
+const ULTIMA_VERSION_ANTERIOR_A_LA_CUENTA = "v1.8";
 export const conCuenta = (version) => compararVersiones(version, ULTIMA_VERSION_ANTERIOR_A_LA_CUENTA) > 0;
 
 /**

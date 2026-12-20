@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { comprobarTarball, leerFijacion, proponerFijacion } from "./node-fijado.mjs";
+import { comprobarTarball, leerFijacion, proponerFijacion } from "../../ops/dev/node-fijado.mjs";
 
 const PIN = new URL("../../ops/dev/node-fijado.json", import.meta.url);
 const suma = (b) => createHash("sha256").update(b).digest("hex");

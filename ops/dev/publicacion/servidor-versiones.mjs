@@ -10,9 +10,7 @@
 import { createServer } from "node:http";
 import { createReadStream } from "node:fs";
 
-// A plain Node listener on 127.0.0.1, named as the rehearsal's own exemption (`ENSAYO_EXENTO` in
-// scripts/lib/onboarding-privacy.mjs): the network-surface test asserts that list apart from the form receiver's, so
-// no listener hides from it.
+// The network-surface test names this loopback listener separately from the receiver that ships in the app.
 
 /**
  * @param {{ version:string, sha:string, notas:string, archivos:Record<string,string> }} v  `archivos`: name → path on disk.

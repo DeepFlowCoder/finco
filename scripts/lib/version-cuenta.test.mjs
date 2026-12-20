@@ -7,8 +7,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { auditarVersiones, prepararNotas, proponerVersion, versionPropuesta } from "./version-disco.mjs";
-import { notasEnEspanol, componerNovedades } from "./novedades.mjs";
+import { auditarVersiones, prepararNotas, proponerVersion, proximaVersion } from "./version-disco.mjs";
+import { componerNovedades } from "./novedades.mjs";
 import { saltoDeCambios, tipoDeAsunto, conCuenta, renderNotas, MAYORES_APROBADAS } from "./version.mjs";
 import { NOTAS_ES } from "./notas-es.mjs";
 
@@ -48,11 +48,11 @@ test("the jump: something new raises the second number, only fixes the third, an
 
 test("the proposal comes from the commits: feat ⇒ v1.9, only fix ⇒ v1.8.1, neither ⇒ nothing to publish", (t) => {
   const con = repo(t, ["fix(a): uno (#1)", "feat(b): dos (#2)"]);
-  assert.equal(versionPropuesta(con.dir).version, "v1.9");
+  assert.equal(proximaVersion(con.dir), "v1.9");
   const solo = repo(t, ["fix(a): uno (#1)", "docs: tres"]);
-  assert.equal(versionPropuesta(solo.dir).version, "v1.8.1");
+  assert.equal(proximaVersion(solo.dir), "v1.8.1");
   const nada = repo(t, ["docs: tres", "chore: cuatro"]);
-  assert.throws(() => versionPropuesta(nada.dir), /sin-feat-ni-fix/);
+  assert.throws(() => proximaVersion(nada.dir), /sin-feat-ni-fix/);
 });
 
 test("a feat with no receipt or declared line blocks the notes and the audit, and the declared line covers it in English and Spanish", (t) => {
@@ -68,11 +68,10 @@ test("a feat with no receipt or declared line blocks the notes and the audit, an
   const notas = prepararNotas(r.dir, { version: "v1.9", fecha: FECHA });
   assert.match(notas, /## Fixes\n\n- Cards no longer jump when the board reloads\. \(\[[0-9a-f]{7}\]\(\.\.\/releases\/lineas\/[0-9a-f]{12}\.md\)\)\n/);
   assert.match(notas, /## Notas en español\n\n### Lo nuevo\n\n- Ahora puedes fijar una tarjeta arriba del tablero\.\n\n### Arreglos\n\n- Las tarjetas ya no saltan al recargar el tablero\.\n/);
-  const es = notasEnEspanol(notas);
-  assert.deepEqual(es, { nuevos: ["Ahora puedes fijar una tarjeta arriba del tablero."], arreglos: ["Las tarjetas ya no saltan al recargar el tablero."] });
   // The app shows that Spanish, not one typed apart.
   const [v] = componerNovedades({ instalada: { version: null }, notas: [notas] }).versiones;
-  assert.deepEqual([v.nuevos, v.arreglos], [es.nuevos, es.arreglos]);
+  assert.deepEqual(v.nuevos, ["Ahora puedes fijar una tarjeta arriba del tablero."]);
+  assert.deepEqual(v.arreglos, ["Las tarjetas ya no saltan al recargar el tablero."]);
   // With the notes in the tree, the audit accepts them.
   r.confirmar("docs(releases): v1.9", { "releases/v1.9.md": notas });
   const a = auditarVersiones(r.dir, "v1.9");

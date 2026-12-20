@@ -102,7 +102,7 @@ function commitsDelTramo(raiz, baseCommit, hasta) {
  * The version the commits since the last one ask for (FINC-49): a `feat` raises the minor, only `fix`es raise the
  * patch, and a range with neither has nothing to publish. The major is never proposed.
  */
-export function versionPropuesta(raiz) {
+function versionPropuesta(raiz) {
   const head = cabezaDeVersion(raiz);
   const tags = tagsAlcanzables(raiz, head);
   const heredadas = versionesHeredadas(raiz, head);

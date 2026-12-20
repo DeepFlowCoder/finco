@@ -28,7 +28,7 @@ function vinetas(texto, titulos) {
  * The Spanish bullets the notes carry themselves (`## Notas en español`, written beside the English by the same
  * receipt or declared line), or null when the notes are older than that and the typed `notas-es.mjs` applies.
  */
-export function notasEnEspanol(texto) {
+function notasEnEspanol(texto) {
   const i = texto.indexOf("\n## Notas en español\n");
   if (i < 0) return null;
   const bloque = texto.slice(i + 1);

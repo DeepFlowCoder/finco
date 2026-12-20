@@ -22,7 +22,7 @@ import {
 import { CAMPOS_INGRESO, CAMPOS_PRESTACION, RE_DISPONE_EN } from "./perfil-laboral.mjs";
 import { CAMPOS_GASTO_FIJO } from "./gasto-fijo.mjs";
 import { FUENTES_QUE_VERIFICAN } from "./verificacion.mjs";
-import { RECEPTOR_EXENTO, ENSAYO_EXENTO, ARNES_EXENTO, auditarImports } from "./onboarding-privacy.mjs";
+import { RECEPTOR_EXENTO, ARNES_EXENTO, auditarImports } from "./onboarding-privacy.mjs";
 import { recordatorioDeGastos } from "./recordatorio-gastos.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -714,12 +714,8 @@ test("docs/form-nomina.md es el generado vigente (archivo generado: se regenera,
 // --- La superficie de red del repo, acotada por test ---------------------------
 
 test("only the exempt receiver (app) and the rehearsal server (dev, named apart) touch a network module", () => {
-  // Se usa el detector AUTORITATIVO del repo (`auditarImports`, SPEC-privacy-onboarding§1b), no
-  // una segunda regex propia: dos jueces del mismo hecho terminan discrepando. El arnés queda
-  // fuera porque LLEVA los patrones como dato (los usa para envenenar), no como import.
-  // RECORRE LOS SUBDIRECTORIOS: desde `lib/acciones/` (PR 1) y `lib/app-local/` (PR 2) hay módulos
-  // un nivel más abajo, y un barrido de un solo nivel no los vería — justo ahí vive el despacho de
-  // una app que escucha.
+  // The fake versions API belongs to release tooling, never to the app receiver’s exemptions.
+  const rehearsalListeners = ["ops/dev/publicacion/servidor-versiones.mjs"];
   const conRed = [];
   const recorrer = (sub) => {
     for (const e of readdirSync(join(RAIZ, sub), { withFileTypes: true })) {
@@ -731,7 +727,7 @@ test("only the exempt receiver (app) and the rehearsal server (dev, named apart)
     }
   };
   for (const sub of ["scripts", "ops"]) recorrer(sub);
-  assert.deepEqual([...conRed].sort(), [...RECEPTOR_EXENTO, ...ENSAYO_EXENTO].sort(),
+  assert.deepEqual([...conRed].sort(), [...RECEPTOR_EXENTO, ...rehearsalListeners].sort(),
     "opening one more listener (or renaming one) must hurt: the network surface is named, the app's is ONE");
 });
 
