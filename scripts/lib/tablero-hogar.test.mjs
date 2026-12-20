@@ -363,7 +363,8 @@ test("5 · DEUDA POR CUENTA en el orden recomendado (el préstamo marcado primer
   } finally { h.fin(); }
   const v = await hogar("vacio");
   try {
-    const html = v.pedir().cuerpo;
+    // The route draws the guided start for an empty home (FINC-62); the sections' own gap wording is judged on the model itself.
+    const html = tableroCompleto(v.leer().tablero, { hrefNivel });
     assert.match(texto(seccion(html, "t-deuda")), /sin datos ?La deuda por cuenta/);
     // Con la compuerta de la agenda cerrada no se dice «nada con fecha» (se leería «no hay que pagar»),
     // y sin un solo campo de deuda no se rinde «0 de 0» como si fuera un cero medido.
@@ -694,7 +695,7 @@ test("6b · el mes comparado se rotula: sin actividad del mes es el último cerr
   try {
     const t = v.leer().tablero;
     assert.ok(MOTIVOS_DE_CATEGORIAS.includes(t.categorias.motivo));
-    const s = seccion(v.pedir().cuerpo, "t-presupuesto");
+    const s = seccion(tableroCompleto(v.leer().tablero, { hrefNivel }), "t-presupuesto");
     assert.match(s, /class="hueco-g">⊘ /);
     assert.doesNotMatch(s, /vacio-e|Configura límites/, "sin límites propios no hay nada que configurar: la propuesta es de finco");
   } finally { v.fin(); }

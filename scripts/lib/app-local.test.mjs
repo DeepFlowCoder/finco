@@ -357,7 +357,7 @@ const MODULOS = [
   "pantallas/etiquetas.mjs",
   "pantallas/salud-bloques.mjs",
   "pantallas/historial.mjs",
-  "pantallas/novedades.mjs", "pantallas/aparatos.mjs", "pantallas/agentes.mjs", "pantallas/por-decidir.mjs", "por-decidir.mjs",
+  "pantallas/novedades.mjs", "pantallas/aparatos.mjs", "pantallas/agentes.mjs", "pantallas/por-decidir.mjs", "pantallas/inicio.mjs", "por-decidir.mjs",
   ...readdirSync(join(LIB, "rutas")).filter((f) => f.endsWith(".mjs")).map((f) => `rutas/${f}`), // el despacho, partido por pantalla
 ];
 // EL CÓDIGO SIN LA PROSA: las cabeceras NOMBRAN lo prohibido para explicar por qué no está (el

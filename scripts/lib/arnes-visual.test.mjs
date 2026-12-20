@@ -54,7 +54,7 @@ test("every first-run and full-household page meets the rules, except what its c
 test("«Tu registro» with an empty ledger shows its welcome and one title", async () => {
   const html = (await syntheticPages()).get("primer-uso-registro.html");
   assert.equal(countH1(html), 1);
-  assert.match(html, /id="bienvenida"/);
+  assert.match(html, /data-inicio="registro"/);
 });
 
 test("a page with two h1 titles breaks the title rule", () => {
@@ -121,4 +121,13 @@ test("the colour list only shrinks: a file that dropped must lower its entry, an
   assert.deepEqual(colorFaults([{ path: "scripts/lib/x.mjs", text: "" }], { "scripts/lib/x.mjs": 2 }), ["scripts/lib/x.mjs dropped to 0 literal colours (ceiling 2): lower its entry in CLOSED_LIST_COLORS"]);
   assert.deepEqual(colorFaults([], { "scripts/lib/gone.mjs": 1 }), ["scripts/lib/gone.mjs is in CLOSED_LIST_COLORS but no longer exists: remove it"]);
   assert.equal(CLOSED_LIST_COLORS["scripts/lib/pagina-local.mjs"], undefined, "the shared base is not listed: it is the source");
+});
+
+test("the empty-ledger board is one guided start: the panel, a dashed line per section, one filled button, no $0 and no chart", async () => {
+  const html = (await syntheticPages()).get("app-vacio.html");
+  assert.match(html, /Tu tablero se arma con tres cosas/);
+  assert.equal(countFilledButtons(html), 1);
+  assert.equal((html.match(/data-bloque-pendiente=/g) ?? []).length, 4);
+  assert.doesNotMatch(html, /\$\s?0(?![\d,.])/);
+  assert.doesNotMatch(html, /<svg(?![^>]*aria-hidden="true")/, "only the decorative icons of the bars are drawn, no chart");
 });

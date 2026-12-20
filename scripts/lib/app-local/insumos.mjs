@@ -15,7 +15,7 @@
 // entre peticiones. Nada de acá imprime.
 
 import { readFileSync, existsSync } from "node:fs";
-import { abrirLedgerLectura, tablaExiste } from "../ledger.mjs";
+import { abrirLedgerLectura, tablaExiste, leerIngresos, leerTarjetas, leerPrestamos, leerCuentas } from "../ledger.mjs";
 import { RUTAS, RUTAS_DE_ENTRADA, RUTA_DE_ENTRADA } from "./contrato.mjs";
 import { validarTaxonomia } from "../categorizar.mjs";
 import { localVacio, validarLocal } from "../categorizacion-local.mjs";
@@ -64,6 +64,30 @@ export function libroSinMovimientos(rutaDb) {
     return tablaExiste(db, "transaccion") && db.prepare("SELECT COUNT(*) AS n FROM transaccion").get().n === 0;
   } catch {
     return false;
+  } finally {
+    db?.close();
+  }
+}
+
+/**
+ * The three facts the guided start is made of, as counts: income rows, accounts + cards + loans (the retired
+ * ones do not count), and movements (a statement that was read leaves them). A read that fails is «none of
+ * the three» only for that fact: the guided start then asks for it again, which costs a click and never shows
+ * a figure that is not there.
+ */
+export function leerInicio(rutaDb) {
+  const cero = { ingresos: 0, cosas: 0, movimientos: 0 };
+  if (!existsSync(rutaDb)) return cero;
+  let db;
+  try {
+    db = abrirLedgerLectura(rutaDb);
+    return {
+      ingresos: leerIngresos(db).length,
+      cosas: leerTarjetas(db).length + leerPrestamos(db).length + leerCuentas(db).length,
+      movimientos: tablaExiste(db, "transaccion") ? db.prepare("SELECT COUNT(*) AS n FROM transaccion").get().n : 0,
+    };
+  } catch {
+    return cero;
   } finally {
     db?.close();
   }
