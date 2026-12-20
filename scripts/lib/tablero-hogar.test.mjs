@@ -238,7 +238,7 @@ test("3a · INGRESO CONTRA GASTO: seis meses de barras con la línea de ingreso;
     assert.match(s, />sep</);
     assert.match(s, />oct\*</, "el mes en curso lleva «*»");
     assert.doesNotMatch(s, />2[0-9]-\d{2}\*?</, "los meses ya no van «26-05» en el eje");
-    assert.match(s, />ingreso \$60,000</, "el rótulo directo de la línea de ingreso");
+    assert.match(s, />Ingreso \$60,000</, "el rótulo directo de la línea de ingreso");
     assert.doesNotMatch(s, /<figcaption>/, "sin título repetido dentro de la gráfica");
     assert.match(texto(s), /Sin movimientos cargados: may 2026, jun 2026 \(sin dato, no es cero\)/);
     // El costo de deuda no desaparece en silencio: se DICE, en el plegable.
@@ -250,7 +250,7 @@ test("3a · INGRESO CONTRA GASTO: seis meses de barras con la línea de ingreso;
   } finally { g.fin(); }
 });
 
-test("3a-diseño · el mes EN CURSO se dibuja al 55 % con «*» y SIN caja punteada; la caja es de los huecos (sin datos, a medio ingerir)", async () => {
+test("3a-diseño · el mes EN CURSO se dibuja al 55 % con «*» y SIN caja punteada; el tramo punteado es de los huecos (sin datos, a medio ingerir)", async () => {
   const h = await hogar();
   try {
     const s = seccion(h.pedir().cuerpo, "t-gasto");
@@ -259,8 +259,10 @@ test("3a-diseño · el mes EN CURSO se dibuja al 55 % con «*» y SIN caja punte
     assert.ok(oct >= 0);
     assert.match(s.slice(0, oct), /opacity="0\.55"/, "las barras del mes en curso van al 55 %");
     // Las cajas punteadas quedan para los meses sin movimientos (may, jun) — el hueco se dibuja hueco.
-    const cajas = s.match(/stroke-dasharray="4 3"/g) ?? [];
-    assert.equal(cajas.length, 2 * 2, "sólo los dos meses sin datos llevan la caja punteada (la gráfica va en dos tamaños)");
+    const tramos = s.match(/stroke-dasharray="3 3"/g) ?? [];
+    const dibujos = (s.match(/<svg class="gv"/g) ?? []).length;
+    assert.ok(dibujos >= 2);
+    assert.equal(tramos.length, 2 * dibujos, "sólo los dos meses sin datos llevan el tramo punteado, una vez por dibujo");
     assert.doesNotMatch(s, /en curso( · PROVISIONAL)?<\/title>/, "«en curso» ya no es una caja punteada");
   } finally { h.fin(); }
 });

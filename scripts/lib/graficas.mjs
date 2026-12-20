@@ -16,7 +16,7 @@
 // eje y los `<title>` salen `·····`, jamás un peso. La superficie decide si los permite (la app del
 // capitán por su cookie; la puerta del teléfono por `--montos`). Acá el permiso viaja explícito.
 
-import { esc } from "./pagina-local.mjs";
+import { esc, ANCHOS_DE_GRAFICA, pesosRedondos } from "./pagina-local.mjs";
 import { pesos } from "./pesos.mjs";
 
 const MASCARA = "·····";
@@ -59,19 +59,29 @@ function segmentos(datos) {
   return segs;
 }
 
-// SVG scales its labels with the drawing. Keep a second viewBox for narrow containers so
-// CSS_GRAFICAS can show the compact chart instead of shrinking its text below the type floor.
-export const ANCHO_ANGOSTO = 250;
-function conVersionAngosta(dibujar) {
-  return (opciones) => {
-    const ancha = dibujar(opciones);
-    const hay = /<svg [\s\S]*<\/svg>/.exec(ancha);
-    if (!hay) return ancha;
-    const { alto, ...resto } = opciones;
-    const angosta = /<svg [\s\S]*<\/svg>/.exec(dibujar({ ...resto, ...(alto ? { alto: Math.round(alto * 0.9) } : {}), ancho: ANCHO_ANGOSTO }))[0];
+// An SVG scales its text with its box, so one viewBox shown at two container widths draws the same
+// label at 13 and at 18 px. The chart is drawn once per width in ANCHOS_DE_GRAFICA, each at scale 1, and
+// CSS_GRAFICAS shows the widest drawing that fits its container.
+function porAncho(dibujar) {
+  return ({ ancho: _, ...opciones }) => {
+    const hechas = ANCHOS_DE_GRAFICA.map((ancho) => dibujar({ ...opciones, ancho, alto: opciones.alto ? Math.round(opciones.alto * (ancho < 400 ? 0.9 : 1)) : undefined }));
+    const svgs = hechas.map((h) => /<svg [\s\S]*<\/svg>/.exec(h));
+    if (!svgs.at(-1)) return hechas.at(-1);
+    const juntos = svgs.map((m, i) => m[0].replace("<svg ", `<svg class="gv" data-ancho="${ANCHOS_DE_GRAFICA[i]}" `)).join("");
     // Con función: un «$1,000» del SVG no es un patrón de reemplazo.
-    return ancha.replace(hay[0], () => `${hay[0].replace("<svg ", `<svg class="g-ancho" `)}${angosta.replace("<svg ", `<svg class="g-angosto" `)}`);
+    return hechas.at(-1).replace(svgs.at(-1)[0], () => juntos);
   };
+}
+
+/** Four ticks at most: 0 and three steps of 1, 2, 2.5 or 5 times a power of ten (in pesos) that cover `max`. */
+function escalaDe(max) {
+  const pesosMax = Math.max(1, max / 100);
+  for (let e = 0; ; e++) {
+    for (const m of [1, 2, 2.5, 5]) {
+      const paso = m * 10 ** e;
+      if (paso * 3 >= pesosMax) return { paso: paso * 100, tope: paso * 300 };
+    }
+  }
 }
 
 function figura({ titulo, svg, leyenda = "", nota = null, sinTitulo = false }) {
@@ -111,39 +121,46 @@ function periodLabels(labels, x, y, width) {
 
 /**
  * Barras apiladas por mes, con una línea opcional (el ingreso recurrente). Cada serie es una
- * cubeta; `datos[i] === null` deja ese mes sin esa cubeta (un hueco), no un cero. `huecos` marca
- * meses enteros incompletos con una caja punteada. `linea` dibuja su línea SÓLO sobre los puntos
- * con dato; si TODOS son `null` no hay línea.
+ * cubeta; `datos[i] === null` deja ese mes sin esa cubeta (un hueco), no un cero.
  *
- * LA FORMA DEL DISEÑO (PR 4 del plan de la comparación, GO 2026-11-18): `etiquetas` reemplaza las
- * marcas del eje (el tablero pasa «may»…«oct», como el diseño; por defecto el id recortado);
- * `actuales` son los índices de los meses EN CURSO, dibujados al 55 % y con `*` en la marca, sin
- * caja punteada (con datos sí hay barra: lo que falta es que el mes termine); `linea.etiqueta`
- * ROTULA la línea en el SVG («ingreso $10,000») y la saca de la leyenda — el rótulo directo ES su
- * nombre. El rótulo lleva una cifra: sólo se dibuja con `montos`.
+ * LOS HUECOS: un mes de `huecos` SIN barras (no hay estado) se dibuja como un tramo corto punteado al
+ * pie con la palabra «sin estado» — un hueco dibujado que no es un cero ni una barra llena. Uno CON
+ * barras («a medio ingerir») conserva sus barras y lleva un contorno punteado alrededor de ellas.
+ * `actuales` son los índices de los meses EN CURSO o PROVISIONALES: barras al 55 %, `*` en la marca y su
+ * monto encima (la marca se queda y el monto se dice). `linea` dibuja su línea SÓLO sobre los puntos
+ * con dato; `linea.etiqueta` la rotula arriba a la izquierda y la saca de la leyenda.
+ *
+ * LOS RÓTULOS CON CIFRA (sólo con `montos`): `rotuloGasto` pone «$X al mes» sobre la barra de un mes
+ * COMPLETO cuyo total es la mediana de los completos — una barra ya dibujada, ninguna cifra nueva.
+ * `anotacion` ({ cifra, texto }) dice el punto de la gráfica con una cifra QUE UN JUEZ YA DICE y que
+ * llega ya formateada: la gráfica nunca la calcula. Sin `linea`, sin rótulo de gasto o sin
+ * `anotacion`, no hay anotación.
  * `series[].atributo` (opcional) se inserta literal en cada `<rect>` de la serie y `sinLeyenda` calla
- * la leyenda: «Tu gasto» apila una serie por categoría y la nombra con sus chips «Ver sólo:» (el JS
- * ACOTADO de `/gasto`, D-GASTO 2026-11-11), igual que `svgLineas`.
+ * la leyenda: «Tu gasto» apila una serie por categoría y la nombra con sus chips «Ver sólo:».
  */
-function dibujarBarrasApiladas({ meses, series, linea = null, titulo, montos = false, huecos = [], etiquetas = null, actuales = [], sinTitulo = false, sinLeyenda = false, ancho = 640, alto = 220 }) {
+function dibujarBarrasApiladas({ meses, series, linea = null, titulo, montos = false, huecos = [], etiquetas = null, actuales = [], sinTitulo = false, sinLeyenda = false, rotuloGasto = false, anotacion = null, ancho = 640, alto = 220 }) {
   if (!meses.length) return figuraVacia({ titulo, motivo: "no hay meses con datos en la ventana.", sinTitulo });
-  const padL = 56, padR = 12, padT = 24, padB = 34;
-  const w = ancho - padL - padR, h = alto - padT - padB;
   const valor = (s, i) => (Number.isFinite(s.datos[i]) ? s.datos[i] : 0);
   const totales = meses.map((_, i) => series.reduce((a, s) => a + valor(s, i), 0));
   const lineaVals = linea ? linea.datos.filter(Number.isFinite) : [];
-  const max = Math.max(1, ...totales, ...lineaVals);
-  const y = (v) => padT + h - (v / max) * h;
-  const bw = Math.max(6, (w / meses.length) * 0.62);
-  const x = (i) => padL + (i + 0.5) * (w / meses.length) - bw / 2;
+  const { paso, tope } = escalaDe(Math.max(1, ...totales, ...lineaVals));
+  const marcas = [0, 1, 2, 3].map((k) => k * paso);
+  const padL = 12 + 7.5 * Math.max(...marcas.map((c) => rotuloDe(montos, c).length)), padR = 8, padT = 30, padB = 28;
+  const w = ancho - padL - padR, h = alto - padT - padB;
+  const y = (v) => padT + h - (v / tope) * h;
+  const ranura = w / meses.length;
+  const bw = Math.max(6, ranura * 0.68);
+  const x = (i) => padL + (i + 0.5) * ranura - bw / 2;
   const cx = (i) => x(i) + bw / 2;
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) =>
-    `<line x1="${padL}" x2="${ancho - padR}" y1="${y(max * f).toFixed(1)}" y2="${y(max * f).toFixed(1)}" stroke="var(--linea)" stroke-width="1"/>`
-    + `<text x="${padL - 6}" y="${(y(max * f) + 4).toFixed(1)}" text-anchor="end" fill="var(--suave)">${esc(rotuloDe(montos, max * f))}</text>`).join("");
+  const ticks = marcas.map((c) =>
+    `<line x1="${padL}" x2="${ancho - padR}" y1="${y(c).toFixed(1)}" y2="${y(c).toFixed(1)}" stroke="${c === 0 ? "var(--suave)" : "var(--linea)"}" stroke-width="1"/>`
+    + `<text x="${padL - 6}" y="${(y(c) + 4).toFixed(1)}" text-anchor="end" fill="var(--suave)">${esc(rotuloDe(montos, c))}</text>`).join("");
+  const sinBarras = (i) => totales[i] <= 0;
+  const esHueco = (i) => huecos.some((hc) => hc.indice === i);
   let barras = "";
   meses.forEach((m, i) => {
     let acum = 0;
-    const actual = actuales.includes(i); // el mes en curso: 55 % y «*», nunca la caja punteada
+    const actual = actuales.includes(i);
     for (const s of series) {
       const v = valor(s, i);
       if (v <= 0) continue;
@@ -151,25 +168,79 @@ function dibujarBarrasApiladas({ meses, series, linea = null, titulo, montos = f
       barras += `<rect x="${x(i).toFixed(1)}" y="${y(acum + v).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y(acum) - y(acum + v)).toFixed(1)}" fill="${esc(s.color)}"${op === 1 ? "" : ` opacity="${op}"`}${s.atributo ? ` ${s.atributo}` : ""}><title>${esc(`${m} · ${s.nombre}: ${tituloDe(montos, v)}`)}</title></rect>`;
       acum += v;
     }
-    const hc = huecos.find((x) => x.indice === i);
-    if (hc) barras += `<rect x="${x(i).toFixed(1)}" y="${padT}" width="${bw.toFixed(1)}" height="${h}" fill="none" stroke="var(--suave)" stroke-dasharray="4 3"><title>${esc(`${m}: ${hc.motivo}`)}</title></rect>`;
+    const hc = huecos.find((k) => k.indice === i);
+    if (hc && sinBarras(i)) {
+      barras += `<rect x="${x(i).toFixed(1)}" y="${(y(0) - 16).toFixed(1)}" width="${bw.toFixed(1)}" height="16" fill="none" stroke="var(--suave)" stroke-dasharray="3 3"><title>${esc(`${m}: ${hc.motivo}`)}</title></rect>`;
+    } else if (hc) {
+      barras += `<rect x="${(x(i) - 1).toFixed(1)}" y="${(y(acum) - 1).toFixed(1)}" width="${(bw + 2).toFixed(1)}" height="${(y(0) - y(acum) + 1).toFixed(1)}" fill="none" stroke="var(--suave)" stroke-dasharray="3 3"><title>${esc(`${m}: ${hc.motivo}`)}</title></rect>`;
+    }
+    // Un mes provisional conserva su marca (55 % y «*») y DICE su monto.
+    if (actual && montos && acum > 0) barras += `<text x="${cx(i).toFixed(1)}" y="${(y(acum) - 6).toFixed(1)}" text-anchor="middle" fill="var(--suave)">${esc(pesosRedondos(acum))}</text>`;
   });
-  const dates = meses.map((m, i) => `${etiquetas?.[i] ?? m.slice(2)}${actuales.includes(i) ? "*" : ""}`);
-  barras += periodLabels(dates, cx, alto - 14, ancho);
+  // «sin estado» una vez por tramo de meses vacíos seguidos.
+  const vacios = meses.map((_, i) => i).filter((i) => esHueco(i) && sinBarras(i));
+  for (let k = 0; k < vacios.length;) {
+    let f = k;
+    while (f + 1 < vacios.length && vacios[f + 1] === vacios[f] + 1) f++;
+    const centro = (cx(vacios[k]) + cx(vacios[f])) / 2;
+    const ancla = centro - 32 < padL ? "start" : centro + 32 > ancho - padR ? "end" : "middle";
+    barras += `<text class="g-r" x="${(ancla === "start" ? padL : ancla === "end" ? ancho - padR : centro).toFixed(1)}" y="${(y(0) - 22).toFixed(1)}" text-anchor="${ancla}" fill="var(--suave)">sin estado</text>`;
+    k = f + 1;
+  }
+  const fechas = meses.map((m, i) => `${etiquetas?.[i] ?? m.slice(2)}${actuales.includes(i) ? "*" : ""}`);
+  barras += periodLabels(fechas, cx, alto - 8, ancho);
   // Un `<polyline>` POR segmento: donde hay un `null` la línea SE QUIEBRA — jamás un puente entre
   // los vecinos (rellenar el hueco es el defecto que esta lib existe para impedir).
   const lin = linea && linea.datos.some(Number.isFinite)
-    ? segmentos(linea.datos).map((s) => `<polyline fill="none" stroke="${esc(linea.color)}" stroke-width="2.5" stroke-dasharray="${linea.punteada ? "6 4" : "0"}" points="${s.map((p) => `${cx(p.i).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ")}"><title>${esc(linea.nombre)}</title></polyline>`).join("")
+    ? segmentos(linea.datos).map((sg) => `<polyline fill="none" stroke="${esc(linea.color)}" stroke-width="2" stroke-dasharray="${linea.punteada ? "6 4" : "0"}" points="${sg.map((p) => `${cx(p.i).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ")}"><title>${esc(linea.nombre)}</title></polyline>`).join("")
     : "";
-  // El RÓTULO DIRECTO de la línea («ingreso $10,000», el diseño): al final de la línea, dentro del
-  // marco. Lleva una cifra ⇒ sólo con `montos`; con rótulo la línea SALE de la leyenda.
-  const ultimoDeLinea = linea ? linea.datos.findLastIndex(Number.isFinite) : -1;
-  const rotuloLinea = linea?.etiqueta && montos && ultimoDeLinea >= 0
-    ? `<text x="${ancho - padR}" y="${(Math.max(padT + 10, y(linea.datos[ultimoDeLinea]) - 6)).toFixed(1)}" text-anchor="end" fill="var(--tinta)">${esc(linea.etiqueta)}</text>`
+  const primeroDeLinea = linea ? linea.datos.findIndex(Number.isFinite) : -1;
+  // A provisional month's amount sits just over its bar; when it lands on the line's label (the bar
+  // reaches the line), the label rises one text line instead of printing over the amount.
+  let yRotulo = primeroDeLinea >= 0 ? y(linea.datos[primeroDeLinea]) - 7 : 0;
+  if (linea?.etiqueta && primeroDeLinea >= 0) {
+    const finLinea = padL + linea.etiqueta.length * 7.8;
+    const choca = actuales.some((i) => totales[i] > 0 && cx(i) - 27 < finLinea && Math.abs(y(totales[i]) - 6 - yRotulo) < 16);
+    if (choca) yRotulo = Math.max(14, yRotulo - 18);
+  }
+  const rotuloLinea = linea?.etiqueta && montos && primeroDeLinea >= 0
+    ? `<text class="g-r" x="${padL}" y="${yRotulo.toFixed(1)}" fill="var(--tinta)">${esc(linea.etiqueta)}</text>`
     : "";
-  const ley = [...series, ...(linea && !linea.etiqueta ? [linea] : [])]
+  // La barra que carga el rótulo del gasto: el mes completo de total mediano.
+  const completos = meses.map((_, i) => i).filter((i) => !sinBarras(i) && !actuales.includes(i) && !esHueco(i));
+  const tipico = [...completos].sort((a, b) => totales[a] - totales[b])[Math.floor((completos.length - 1) / 2)];
+  let rotuloMes = "", anota = "";
+  if (rotuloGasto && montos && tipico !== undefined) {
+    const px = cx(tipico), ancla = px - 52 < padL ? "start" : px + 52 > ancho - padR ? "end" : "middle";
+    rotuloMes = `<text class="g-fuerte" x="${(ancla === "start" ? padL : ancla === "end" ? ancho - padR : px).toFixed(1)}" y="${(y(totales[tipico]) - 6).toFixed(1)}" text-anchor="${ancla}" fill="var(--tinta)">${esc(`${pesosRedondos(totales[tipico])} al mes`)}</text>`;
+  }
+  const yLinea = linea && primeroDeLinea >= 0 ? y(linea.datos[primeroDeLinea]) : null;
+  if (anotacion && montos && yLinea !== null && tipico !== undefined) {
+    const px = cx(tipico), yAbajo = y(totales[tipico]) - 26, largo = yAbajo - yLinea - 4;
+    const derecha = ancho - padR - px - 10, izquierda = px - 10 - padL;
+    const alDerecho = derecha >= izquierda, libre = Math.max(derecha, izquierda);
+    // The label degrades by space: figure and text wrapped, figure alone, or the bracket alone.
+    const porLinea = Math.max(1, Math.floor(libre / 6.8));
+    const partes = String(anotacion.texto ?? "").split(" ").reduce((acc, pal) => {
+      const ult = acc.at(-1);
+      if (ult !== undefined && (ult + " " + pal).length <= porLinea) acc[acc.length - 1] = `${ult} ${pal}`; else acc.push(pal);
+      return acc;
+    }, []);
+    const lineas = [{ t: anotacion.cifra, f: true }, ...partes.map((t) => ({ t, f: false }))];
+    const cabe = (n) => n * 17 <= largo;
+    let usadas = lineas;
+    while (usadas.length > 1 && (!cabe(usadas.length) || usadas.some((l) => l.t.length * 7 > libre))) usadas = usadas.slice(0, -1);
+    const pone = cabe(usadas.length) && usadas.every((l) => l.t.length * (l.f ? 7.8 : 6.8) <= libre);
+    anota = `<line x1="${px.toFixed(1)}" x2="${px.toFixed(1)}" y1="${(yLinea + 3).toFixed(1)}" y2="${yAbajo.toFixed(1)}" stroke="var(--acento)" stroke-width="1.5"><title>${esc(`${anotacion.cifra} ${anotacion.texto ?? ""}`.trim())}</title></line>`;
+    if (pone) {
+      const y0 = yLinea + 3 + (largo - usadas.length * 17) / 2 + 13;
+      anota += usadas.map((l, k) => `<text class="${l.f ? "g-fuerte" : "g-r"}" x="${(alDerecho ? px + 8 : px - 8).toFixed(1)}" y="${(y0 + k * 17).toFixed(1)}" text-anchor="${alDerecho ? "start" : "end"}" fill="var(--acento)">${esc(l.t)}</text>`).join("");
+    }
+  }
+  // La línea sin rótulo (sin `montos` o sin `etiqueta`) vuelve a la leyenda: su nombre debe estar a la vista.
+  const ley = [...series, ...(linea && !(linea.etiqueta && montos) ? [linea] : [])]
     .map((s) => `<span class="ley"><i style="background:${esc(s.color)}"></i>${esc(s.nombre)}</span>`).join("");
-  return figura({ titulo, svg: `<svg viewBox="0 0 ${ancho} ${alto}" width="100%" role="img" aria-label="${esc(titulo)}">${ticks}${barras}${lin}${rotuloLinea}</svg>`, leyenda: sinLeyenda ? "" : `<div class="leyenda">${ley}</div>`, sinTitulo });
+  return figura({ titulo, svg: `<svg viewBox="0 0 ${ancho} ${alto}" width="100%" role="img" aria-label="${esc(titulo)}">${ticks}${barras}${lin}${rotuloLinea}${anota}${rotuloMes}</svg>`, leyenda: sinLeyenda ? "" : `<div class="leyenda">${ley}</div>`, sinTitulo });
 }
 
 // ── 2 · líneas (deuda por mes + la proyección de cada nivel) ────────────────────────────────
@@ -204,7 +275,7 @@ function dibujarLineas({ meses, etiquetas = null, lineas, titulo, montos = false
     const hitos = (l.hitos ?? []).filter((h) => Number.isFinite(l.datos[h.indice])).map((h) =>
       `<circle cx="${x(h.indice).toFixed(1)}" cy="${y(l.datos[h.indice]).toFixed(1)}" r="4" fill="var(--acento)"><title>${esc(`${meses[h.indice]}: ${h.texto}`)}</title></circle>`).join("");
     const ultimo = l.datos.findLastIndex(Number.isFinite);
-    const etiqueta = l.etiqueta && ultimo >= 0 ? `<text${atributo} x="${x(ultimo).toFixed(1)}" y="${Math.max(padT + 10, y(l.datos[ultimo]) - 5).toFixed(1)}" text-anchor="end" fill="var(--tinta)">${esc(l.etiqueta)}</text>` : "";
+    const etiqueta = l.etiqueta && ultimo >= 0 ? `<text class="g-r"${atributo} x="${x(ultimo).toFixed(1)}" y="${Math.max(padT + 10, y(l.datos[ultimo]) - 5).toFixed(1)}" text-anchor="end" fill="var(--tinta)">${esc(l.etiqueta)}</text>` : "";
     return `${polis}${huecos}${hitos}${etiqueta}`;
   }).join("");
   // Los subperiodos PARCIALES (sin observación completa) llevan una guía vertical punteada: el
@@ -287,10 +358,10 @@ function dibujarPresupuestoDiario({ porDia, dias, hastaDia = dias, tope, titulo,
   const hoyALaIzquierda = cxHoy > ancho - padR - 96;
   const rotHoy = rotuloHoy && montos
     ? `<circle cx="${cxHoy.toFixed(1)}" cy="${cyHoy.toFixed(1)}" r="4" fill="${COLOR_DE_CUBETA.recortable}"/>`
-      + `<text x="${(hoyALaIzquierda ? cxHoy - 8 : cxHoy + 8).toFixed(1)}" y="${(cyHoy - 8 >= padT + 10 ? cyHoy - 8 : cyHoy + 14).toFixed(1)}" text-anchor="${hoyALaIzquierda ? "end" : "start"}" fill="var(--tinta)">${esc(rotuloHoy)}</text>`
+      + `<text class="g-r" x="${(hoyALaIzquierda ? cxHoy - 8 : cxHoy + 8).toFixed(1)}" y="${(cyHoy - 8 >= padT + 10 ? cyHoy - 8 : cyHoy + 14).toFixed(1)}" text-anchor="${hoyALaIzquierda ? "end" : "start"}" fill="var(--tinta)">${esc(rotuloHoy)}</text>`
     : "";
   const rotTope = rotuloTope && montos && tope != null
-    ? `<text x="${ancho - padR}" y="${(y(tope) - 6).toFixed(1)}" text-anchor="end" fill="var(--acento)">${esc(rotuloTope)}</text>`
+    ? `<text class="g-r" x="${ancho - padR}" y="${(y(tope) - 6).toFixed(1)}" text-anchor="end" fill="var(--acento)">${esc(rotuloTope)}</text>`
     : "";
   const ejes = [1, 8, 15, 22, dias].filter((d, i, a) => a.indexOf(d) === i).map((d) =>
     `<text x="${x(d).toFixed(1)}" y="${alto - 14}" text-anchor="middle" fill="var(--suave)">${d}</text>`).join("");
@@ -300,7 +371,7 @@ function dibujarPresupuestoDiario({ porDia, dias, hastaDia = dias, tope, titulo,
   return figura({ titulo, svg: `<svg viewBox="0 0 ${ancho} ${alto}" width="100%" role="img" aria-label="${esc(titulo)}">${ticks}${banda}${lineaTope}${real}${rotHoy}${rotTope}${ejes}</svg>`, nota, sinTitulo });
 }
 
-export const svgBarrasApiladas = conVersionAngosta(dibujarBarrasApiladas);
-export const svgLineas = conVersionAngosta(dibujarLineas);
-export const svgBarrasHorizontales = conVersionAngosta(dibujarBarrasHorizontales);
-export const svgPresupuestoDiario = conVersionAngosta(dibujarPresupuestoDiario);
+export const svgBarrasApiladas = porAncho(dibujarBarrasApiladas);
+export const svgLineas = porAncho(dibujarLineas);
+export const svgBarrasHorizontales = porAncho(dibujarBarrasHorizontales);
+export const svgPresupuestoDiario = porAncho(dibujarPresupuestoDiario);

@@ -426,15 +426,20 @@ export function seccionIngresoGasto(t, { montos = true, vinculos = null } = {}) 
     : m.a_medio_ingerir ? [{ indice: i, motivo: "a medio ingerir" }] : []));
   const actuales = g.meses.flatMap((m, i) => (m.en_curso && m.con_datos ? [i] : []));
   const linea = Number.isInteger(g.ingreso.centavos)
-    ? { nombre: "Ingreso (registro de hoy)", color: "var(--tinta)", datos: meses.map(() => g.ingreso.centavos), etiqueta: `ingreso ${pesosRedondos(g.ingreso.centavos)}` }
+    ? { nombre: "Ingreso (registro de hoy)", color: "var(--tinta)", datos: meses.map(() => g.ingreso.centavos), etiqueta: `Ingreso ${pesosRedondos(g.ingreso.centavos)}` }
     : null;
+  // The point of the chart is a figure the payments judge already says (the “pagos-mes” figure, the
+  // same cell «ya lo pagué» uses); with no such figure the chart carries no annotation.
+  const pagos = t.hoy_?.a_deuda?.pagos_mes;
+  const anotacion = Number.isInteger(pagos?.centavos) && pagos.centavos > 0
+    ? { cifra: `${pagos.estado === "derivado" ? "≈ " : ""}${pesosRedondos(pagos.centavos)}`, texto: nombreDeCifra("pagos-mes") } : null;
   const notaIngreso = linea ? "" : `<p class="hueco-g">⊘ La línea de INGRESO no se dibuja: ${esc(g.ingreso.glosa)}.</p>`;
   const vacios = g.meses.filter((m) => !m.con_datos).map((m) => mesCorto(m.mes));
   const notaVacios = vacios.length ? `<p class="apunte">Sin movimientos cargados: ${esc(vacios.join(", "))} (sin dato, no es cero).</p>` : "";
   const prov = g.meses.filter((m) => m.provisional).map((m) => mesCorto(m.mes));
   const notaProv = prov.length ? `<p class="apunte"><span class="etq prov">PROVISIONAL</span> ${esc(prov.join(", "))} lleva filas provisionales (export de actividad o gasto anotado), a la espera del estado.</p>` : "";
   return panel("t-gasto", "Ingreso contra gasto", sub,
-    svgBarrasApiladas({ meses, etiquetas: meses.map((m) => MESES_CORTOS[Number(m.slice(5, 7)) - 1]), actuales, series, linea, huecos, titulo: "Ingreso contra gasto por mes", montos: true, sinTitulo: true })
+    svgBarrasApiladas({ meses, etiquetas: meses.map((m) => MESES_CORTOS[Number(m.slice(5, 7)) - 1]), actuales, series, linea, huecos, rotuloGasto: true, anotacion, titulo: "Ingreso contra gasto por mes", montos: true, sinTitulo: true })
     + notaIngreso + notaVacios + notaProv
     + deDonde(notasDelTablero(), `<p class="apunte">El costo de deuda (comisiones e intereses) no entra a esta gráfica: se mide aparte, en «Tu gasto».</p>`, cuentaDeCifra("ingreso-mes", g.ingreso, vinculos)));
 }

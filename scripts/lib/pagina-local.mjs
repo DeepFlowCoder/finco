@@ -30,9 +30,9 @@ export const TOKENS_DE_COLOR = Object.freeze({
   "t-linea": ["#dde3e0", "#2a3531"],
   "t-acento": ["#0f7a5c", "#3fc59a"],
   "t-acento-suave": ["#d6ede5", "#1d3a31"],
-  "t-nec": ["#3a5a8c", "#7fa3dc"], // necesario
-  "t-cut": ["#d08a1e", "#e7a845"], // recortable
-  "t-mix": ["#8a6fb0", "#b59ad8"], // mixto
+  "t-nec": ["#2a5fc0", "#3f72d0"], // necesario
+  "t-cut": ["#b86a00", "#c8841c"], // recortable
+  "t-mix": ["#b066e0", "#b383e8"], // mixto
   "t-unk": ["#9aa6a1", "#6d7a75"], // sin categoría
   "t-deu": ["#b23b3b", "#e46a6a"], // deuda revolvente
   "t-bien": ["#1f8a4c", "#4cc47f"],
@@ -105,22 +105,35 @@ export function pesosRedondos(centavos) {
 // que se separa. Sigue sin `url(`, sin `://`. Los colores de CATEGORÍA se declaran en `:root`: una
 // gráfica se dibuja también fuera del tablero (la puerta del teléfono) y pinta
 // cada categoría con el MISMO color que él (`COLOR_DE_CUBETA`, `graficas.mjs`).
+/** The widths a chart is drawn at. Each step is at most 11 % wider than the one before, so a variant never magnifies 14 px text past 15.6 px. */
+export const ANCHOS_DE_GRAFICA = Object.freeze([280, 309, 342, 378, 418, 462, 510, 564, 623, 688, 762, 845, 937, 1038]);
+
+function reglasDeAncho() {
+  const a = ANCHOS_DE_GRAFICA;
+  return a.map((w, i) => {
+    const cond = i === 0 ? `(max-width:${a[1] - 0.01}px)` : i === a.length - 1 ? `(min-width:${w}px)` : `(min-width:${w}px) and (max-width:${a[i + 1] - 0.01}px)`;
+    return `@container ${cond}{.grafica svg.gv[data-ancho="${w}"]{display:block;max-width:${i === a.length - 1 ? `${w}px;margin-inline:auto` : "100%"}}}`;
+  }).join("\n");
+}
+
 export const CSS_GRAFICAS = `
 ${declararTokens(":root", { nombres: TOKENS_DE_CATEGORIA })}
 .grafica{container-type:inline-size;margin:0 0 var(--sp-5);border:1px solid var(--linea);border-radius:var(--r-2);background:var(--caja);padding:var(--sp-3);min-width:0;overflow-wrap:anywhere}
 .grafica figcaption{font-weight:600;margin:0 0 var(--sp-2);font-size:var(--t-md)}
 .grafica svg{display:block;max-width:100%;height:auto}
-.grafica svg text{font-size:var(--t-xs);font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums}
+.grafica svg text{font-size:var(--t-xs);font-family:var(--t-cifra);font-weight:400;font-variant-numeric:tabular-nums}
+.grafica svg text.g-r{font-weight:600}
+.grafica svg text.g-fuerte{font-size:var(--t-sm);font-weight:600}
+.grafica svg text.g-r,.grafica svg text.g-fuerte{paint-order:stroke;stroke:var(--caja);stroke-width:3px;stroke-linejoin:round}
 .leyenda{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);font-size:var(--t-sm);color:var(--suave);margin:var(--sp-2) 0 0}
 .leyenda i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:var(--sp-1);vertical-align:-1px;flex:none}
 .hueco-g,.nota-g{border:1px dashed var(--t-ojo);border-radius:var(--r-2);padding:var(--sp-2) var(--sp-3);color:var(--suave);font-size:var(--t-sm);margin:0 0 var(--sp-1)}
 .nota-g{border-color:var(--t-linea)}
 .grafica .nota{color:var(--suave);font-size:var(--t-sm);margin:var(--sp-2) 0 0}
-.grafica svg.g-angosto{display:none}
-/* A chart in a desktop column can be narrower than a phone. Choose the compact drawing
-   by available space, not by screen width, so scaling never halves the axis labels. */
-@container (width < 640px){.grafica svg.g-ancho{display:none}.grafica svg.g-angosto{display:block;max-width:min(100%,360px);margin-inline:auto}}
-@container (640px <= width < 960px){.grafica svg.g-ancho[viewBox^="0 0 960 "]{display:none}.grafica svg.g-ancho[viewBox^="0 0 960 "]+svg.g-angosto{display:block;max-width:360px;margin-inline:auto}}
+/* One drawing per width: the SVG scales its text with its box, so the server draws the chart at each
+   width in ANCHOS_DE_GRAFICA and the container shows the widest one that fits (scale 1 to 1.11, text 13 to 15 px). */
+.grafica svg.gv{display:none}
+${reglasDeAncho()}
 `.trim();
 
 // The sheet of the «Tablero del hogar» (`tablero-hogar-pantalla.mjs`). It lives HERE for the same
