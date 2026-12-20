@@ -11,6 +11,7 @@ import { semana } from './lib/acciones/semana.mjs';
 import { abiertos } from './lib/asuntos-cfo.mjs';
 import { RUTA_LOCAL } from './lib/categorizacion-local.mjs';
 import { RUTA_ETIQUETAS, RUTA_RECURRENTES } from './lib/recurrentes-disco.mjs';
+import { salirSiCerrado } from './lib/hogar-cerrado.mjs';
 import { rutaHogar } from "./lib/hogar-unidad.mjs";
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BANDERAS = new Set(['db', 'dias', 'hoy', 'notificar']);
@@ -20,6 +21,8 @@ if (a._.length || !Number.isInteger(dias) || dias < 1 || dias > 14 || (a.hoy && 
   console.error('avisos: uso: [--dias 1..14] [--db ruta] [--hoy AAAA-MM-DD] [--notificar]');
   process.exit(2);
 }
+// Closed household: say so, leave the marker and end; the catch below must not turn it into «0 avisos».
+if (a.db == null) salirSiCerrado('avisos', { raiz: RAIZ, hoy: a.hoy });
 let modelo = null;
 try {
   const r = leerModeloPagos({ dbPath: a.db ?? rutaHogar('data/base_datos/ledger.sqlite'), hoy: a.hoy ?? hoyLocal(), ventanaDias: 14, quien: 'avisos' });

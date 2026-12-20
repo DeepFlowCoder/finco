@@ -76,6 +76,42 @@ export function leerPuntero(raiz) {
 
 export const dirDeGeneracion = (raiz, id) => join(raiz, DIR_GENERACIONES, id);
 
+const MENSAJE_CERRADO = "El hogar está cerrado: no escribo nada hasta que se abra.";
+
+/**
+ * True when the pointer names a household whose folder is missing or is an empty mount point: the volume that holds
+ * it is not mounted. Never throws and never creates anything, so a job can ask before it touches a path. An
+ * unreadable or odd layout is not "closed" (it stays the refusal `raizHogar` gives): only the one state that a
+ * mount point left empty produces is named. An empty mount point is the ONLY empty household folder that counts:
+ * a write there lands in clear and is later hidden under the mounted volume.
+ */
+export function hogarCerrado(raiz = process.cwd()) {
+  raiz = resolve(raiz);
+  try {
+    if (tipo(join(raiz, DIARIO_DE_MIGRACION))) return false;
+    const id = leerPuntero(raiz);
+    if (id === null) return false;
+    const t = tipo(dirDeGeneracion(raiz, id));
+    if (!t) return true;
+    return t.isDirectory() && !t.isSymbolicLink() && readdirSync(dirDeGeneracion(raiz, id)).length === 0;
+  } catch { return false; }
+}
+
+/**
+ * Refuses, creating nothing, a path inside the generation a closed household's pointer names. Called by the helpers
+ * that create household folders and files (`permisos-hogar.mjs`), so even a caller that skipped `raizHogar` cannot
+ * leave a clear-text copy under the mount point. A generation the pointer does not name (one being built) passes.
+ */
+export function exigirFueraDeHogarCerrado(ruta) {
+  const partes = resolve(ruta).split(sep);
+  const i = partes.findIndex((p, k) => p === DIR_GENERACIONES && ID.test(partes[k + 1] ?? ""));
+  if (i < 0) return;
+  const raiz = partes.slice(0, i).join(sep) || sep;
+  let id = null;
+  try { id = leerPuntero(raiz); } catch { return; }
+  if (id === partes[i + 1] && hogarCerrado(raiz)) throw falloHogar("hogar-cerrado", MENSAJE_CERRADO);
+}
+
 /**
  * An install outside the tree that runs this code (or the system temp) is never moved, whatever folder or variable named it.
  * Only the acts that move or retire things ask; reading a household elsewhere (the copy tools do) is not an act on it.
@@ -110,6 +146,7 @@ export function raizHogar(raiz = process.cwd()) {
   const dir = dirDeGeneracion(raiz, id);
   exigirCarpetaReal(join(raiz, DIR_GENERACIONES), raiz);
   if (!exigirCarpetaReal(dir, raiz)) throw falloHogar("hogar-incompleto", "El hogar actual no está completo: no abro otro en su lugar.");
+  if (readdirSync(dir).length === 0) throw falloHogar("hogar-cerrado", MENSAJE_CERRADO);
   for (const c of CARPETAS_DEL_HOGAR) {
     const t = tipo(join(dir, c));
     if (!t || !t.isDirectory() || t.isSymbolicLink()) throw falloHogar("hogar-incompleto", "El hogar actual no está completo: no abro otro en su lugar.");

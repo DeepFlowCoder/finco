@@ -176,7 +176,7 @@ import { RUTA_LOCAL } from "./lib/categorizacion-local.mjs";
 import { RUTA_APLICADO } from "./lib/categorizacion-aplicado.mjs";
 import { RUTA_SESION } from "./lib/grupos-residuo.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
-import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { rutaHogar, servirSiCerrado, responderSiCerrado } from "./lib/hogar-cerrado.mjs";
 import { escribirBorrador } from "./lib/borrador-disco.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -255,6 +255,7 @@ const args = parseArgs(process.argv.slice(2));
 
 // P2: otro portero, mismo receptor y despacho. Salir aquí impide ejecutar
 // prelecturas, borradores o relojes de las demás superficies.
+await servirSiCerrado(args, { crearServidor: createServer, raizPorDefecto: join(HERE, ".."), puertoTablero: PUERTO_TABLERO, puertoApp: PUERTO_APP }); // closed household: answers only «cerrado» and exits
 if (args.hogar === true) {
   try {
     const { iniciarHogar } = await import("./lib/hogar-receptor.mjs");
@@ -1118,8 +1119,7 @@ const servidor = createServer((req, res) => {
     if (!visitada) { visitada = true; console.log(`  ◇ la app se ABRIÓ · el reloj corre hasta las ${horaDeReloj(cuando)}`); }
     if (veredicto.accion === "entrar") return entrarAppLocal(res, consulta.ruta);
     if (req.method === "GET" && ruta === "/favicon.ico") { res.writeHead(204, CABECERAS_APP_LOCAL); return res.end(); }
-    despacharAppLocal(req, res, ruta, consulta, veredicto.sesion);
-    return undefined;
+    return responderSiCerrado(RAIZ_COBERTURA_APP, res, ruta, CABECERAS_APP_LOCAL) ? undefined : despacharAppLocal(req, res, ruta, consulta, veredicto.sesion);
   }
 
   // The standalone form, like the app's porter, judges Host and Origin before the clock restarts: a request that is not the person's is no sign of life.

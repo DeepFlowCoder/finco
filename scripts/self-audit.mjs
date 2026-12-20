@@ -38,7 +38,7 @@ import { CADUCA_DIAS_PROPUESTA } from "./lib/asesor/propuestas.mjs";
 import { leerDocumentosDeDisco } from "./lib/documentos-disco.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { auditarVersiones } from "./lib/version-disco.mjs";
-import { rutaHogar } from "./lib/hogar-unidad.mjs";
+import { hogarCerrado, rutaHogar } from "./lib/hogar-unidad.mjs";
 import { modosMasAnchos } from "./lib/permisos-hogar.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -234,9 +234,13 @@ catch { versiones = { ok: false, total: 0, motivos: ["versiones-no-consultables"
 // Si existe el ledger en su ruta default, corre `verificar.mjs saldos` (solo lectura) y
 // traduce su exit: 4 ⇒ ALARMA aserciones-rotas; 0 ⇒ pass; 3 ⇒ aviso sin-aserciones (no
 // rompe: un repo recién clonado no está en rojo perpetuo). Sin ledger ⇒ omitido explícito.
-const ledgerPath = rutaHogar(join("data", "base_datos", "ledger.sqlite"), ROOT);
+// Closed household (its volume is not mounted): every check that reads or purges household data is skipped and says
+// so. `rutaHogar` would throw there, and a throw is not a finding; nothing is created under the mount point.
+const cerrado = hogarCerrado(ROOT);
+const OMITIDO_CERRADO = "omitido: hogar cerrado";
+const ledgerPath = cerrado ? null : rutaHogar(join("data", "base_datos", "ledger.sqlite"), ROOT);
 let saldosExit;
-const ledgerExiste = existsSync(ledgerPath);
+const ledgerExiste = !cerrado && existsSync(ledgerPath);
 if (ledgerExiste) {
   try {
     execFileSync("node", ["scripts/verificar.mjs", "saldos", "--db", ledgerPath], { cwd: ROOT, stdio: "ignore", env: { ...process.env, NODE_NO_WARNINGS: "1" } });
@@ -332,9 +336,9 @@ if (hayRecibos) {
 // el único mecanismo del repo que corre sin el capitán, así que el borrado vive acá.
 // El veredicto es PURO (`borradoresCaducados`); acá sólo se ejecuta y se reporta.
 // LEAK-SAFE: conteos. Ni un nombre de archivo (son nombres de persona), ni un valor.
-const dirBorradores = rutaHogar(DIR_BORRADORES, ROOT);
+const dirBorradores = cerrado ? null : rutaHogar(DIR_BORRADORES, ROOT);
 const borradores = { vivos: 0, purgados: 0, fallidos: 0 };
-if (existsSync(dirBorradores)) {
+if (!cerrado && existsSync(dirBorradores)) {
   const entradas = [];
   for (const f of readdirSync(dirBorradores)) {
     if (!f.endsWith(".json")) continue;
@@ -352,14 +356,15 @@ if (existsSync(dirBorradores)) {
 // las CADUCADAS (una pendiente que espera su extensión no caduca; una aplicada o descartada se
 // queda). Una que no se pudo borrar rompe, igual que un borrador. LEAK-SAFE: conteos.
 let propuestasAsesor;
-try { propuestasAsesor = purgarCaducadas({ ahora: new Date() }); }
+if (cerrado) propuestasAsesor = { vivas: 0, purgadas: 0, fallidas: 0, ilegibles: 0 };
+else try { propuestasAsesor = purgarCaducadas({ ahora: new Date() }); }
 catch { propuestasAsesor = { vivas: 0, purgadas: 0, fallidas: 1, ilegibles: 0 }; }
 
 // Un caducado que NO se pudo borrar rompe: la regla de caducidad es lo único que impide que el
 // sueldo de alguien se quede en claro para siempre, y una regla que falla en silencio no es regla.
 // Guarda del marco de coordenadas: sólo metadatos (`pdfinfo -box`) y conteos. No entra al lector.
-const dirEstados = rutaHogar(join("data", "estados_cuenta"), ROOT);
-const cajasPdf = existsSync(dirEstados) ? auditarCajas(pdfsBajo(dirEstados)) : null;
+const dirEstados = cerrado ? null : rutaHogar(join("data", "estados_cuenta"), ROOT);
+const cajasPdf = !cerrado && existsSync(dirEstados) ? auditarCajas(pdfsBajo(dirEstados)) : null;
 
 // --- FINC-50: the household's folders are 0700 and its files 0600. LEAK-SAFE: counts per top folder, never a file name. ---
 let permisos;
@@ -420,11 +425,13 @@ console.log(
 console.log(`self-audit: permisos del hogar → ${permisos.ok ? "OK" : "ALARMA"} (${permisos.ilegible ? "no se pudo leer" : `${permisos.anchos} entradas más abiertas que 0700/0600${permisos.anchos ? `: ${Object.entries(permisos.porCarpeta).map(([c, n]) => `${c} ${n}`).join(", ")}; la app las cierra al arrancar` : ""}`})`);
 console.log(!hayRegistro ? `self-audit: versiones → omitido (sin receipts/; omitido ≠ verde)` : `self-audit: versiones → ${versiones.ok ? "OK" : "ALARMA"} (${versiones.total} notas${versiones.motivos.length ? `; ${versiones.motivos.join(", ")}` : ""}${versiones.avisos.length ? `; aviso: ${versiones.avisos.join(", ")}` : ""})`);
 console.log(
+  cerrado ? `self-audit: borradores de formulario (§N1) → ${OMITIDO_CERRADO}` :
   `self-audit: borradores de formulario (§N1) → ${borradores.fallidos ? "ALARMA" : "OK"} ` +
     `(${borradores.vivos} vivos, ${borradores.purgados} purgados por caducidad >${BORRADOR_CADUCA_DIAS}d` +
     `${borradores.fallidos ? `, ${borradores.fallidos} NO se pudieron borrar` : ""})`,
 );
 console.log(
+  cerrado ? `self-audit: propuestas del asesor (§asesor-A8.5) → ${OMITIDO_CERRADO}` :
   `self-audit: propuestas del asesor (§asesor-A8.5) → ${propuestasAsesor.fallidas ? "ALARMA" : "OK"} ` +
     `(${propuestasAsesor.vivas} vivas, ${propuestasAsesor.purgadas} purgadas por caducidad >${CADUCA_DIAS_PROPUESTA}d` +
     `${propuestasAsesor.ilegibles ? `, ${propuestasAsesor.ilegibles} ilegibles (no se borran)` : ""}` +
@@ -432,7 +439,8 @@ console.log(
 );
 console.log(
   `self-audit: aserciones de saldo (§F1) → ${
-    saldos.estado === "pass" ? "OK"
+    cerrado ? OMITIDO_CERRADO
+    : saldos.estado === "pass" ? "OK"
     : saldos.estado === "rotas" ? "ALARMA [aserciones-rotas]"
     : saldos.estado === "aviso" ? "aviso: sin-aserciones (el pasado no está vigilado aún)"
     : saldos.estado === "error" ? `ALARMA [error exit=${saldosExit}]`
@@ -442,14 +450,14 @@ console.log(
 console.log(
   `self-audit: renglones fuera del detalle, sin clasificar (§D1) → ${
     cajonSinClasificar == null
-      ? "omitido (sin ledger en ruta default; omitido ≠ verde)"
+      ? (cerrado ? OMITIDO_CERRADO : "omitido (sin ledger en ruta default; omitido ≠ verde)")
       : `${cajonSinClasificar} en el cajón (no es una alarma: están conservados; lo pendiente es saber qué son)`
   }`,
 );
 console.log(
   `self-audit: pagos marcados que no casan con el documento (§pago-hecho) → ${
     alertasDePago == null
-      ? "omitido (sin ledger en ruta default; omitido ≠ verde)"
+      ? (cerrado ? OMITIDO_CERRADO : "omitido (sin ledger en ruta default; omitido ≠ verde)")
       : `${alertasDePago.alertas.length} de ${alertasDePago.vivas} marca(s) viva(s)` +
         ` (monto distinto ${alertasDePago.por_estado["monto-distinto"]} · no encontrado ${alertasDePago.por_estado["no-encontrado"]}` +
         ` · ambiguo ${alertasDePago.por_estado.ambiguo}) — no es una alarma: es una pregunta; míralas con sh ops/pagos.sh pagos`
@@ -458,7 +466,7 @@ console.log(
 console.log(
   `self-audit: documentos sin leer y pólizas vencidas (§documentos) → ${
     documentosRegistro == null
-      ? "omitido (sin ledger en ruta default; omitido ≠ verde)"
+      ? (cerrado ? OMITIDO_CERRADO : "omitido (sin ledger en ruta default; omitido ≠ verde)")
       : `${documentosRegistro.sinLeer} sin leer de ${documentosRegistro.registrados} registrado(s)` +
         ` · pólizas vencidas ${documentosRegistro.polizasVencidas} · por vencer ${documentosRegistro.polizasPorVencer}` +
         ` · sin vigencia leída ${documentosRegistro.polizasSinVigencia} · en la bandeja ${documentosRegistro.bandeja}` +
@@ -478,7 +486,7 @@ console.log(
     }`,
 );
 console.log(
-  `self-audit: cajas PDF → ${cajasPdf == null ? "omitido (sin directorio de estados; omitido ≠ verde)" :
+  `self-audit: cajas PDF → ${cajasPdf == null ? (cerrado ? OMITIDO_CERRADO : "omitido (sin directorio de estados; omitido ≠ verde)") :
     `${cajasPdf.ok ? "OK" : "ALARMA [cropbox-distinta]"} (${cajasPdf.total} PDF; ${cajasPdf.iguales} iguales, ` +
     `${cajasPdf.distintas} distintas, ${cajasPdf.sinCaja} sin caja, ${cajasPdf.ilegibles} ilegibles)`}`,
 );

@@ -6,7 +6,7 @@
 // mode is not enough: this module also chmods what it created and tightens what an older version created wider.
 import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { CARPETAS_DEL_HOGAR, ARCHIVO_PUNTERO, DIR_GENERACIONES } from "./hogar-unidad.mjs";
+import { CARPETAS_DEL_HOGAR, ARCHIVO_PUNTERO, DIR_GENERACIONES, exigirFueraDeHogarCerrado } from "./hogar-unidad.mjs";
 
 export const MODO_CARPETA = 0o700;
 export const MODO_ARCHIVO = 0o600;
@@ -21,6 +21,7 @@ const BITS_DE_OTROS = 0o077;
  */
 export function crearCarpetaPrivada(ruta) {
   const destino = resolve(ruta);
+  exigirFueraDeHogarCerrado(destino);
   const faltan = [];
   for (let d = destino; !existsSync(d); d = dirname(d)) faltan.push(d);
   if (!faltan.length) return;
@@ -34,6 +35,7 @@ export function crearCarpetaPrivada(ruta) {
  * @param {string} ruta
  */
 export function reservarArchivoPrivado(ruta) {
+  exigirFueraDeHogarCerrado(ruta);
   if (!existsSync(ruta)) closeSync(openSync(ruta, "a", MODO_ARCHIVO));
   apretarArchivo(ruta);
 }
@@ -44,6 +46,7 @@ export function reservarArchivoPrivado(ruta) {
  * @param {string | Uint8Array} datos
  */
 export function escribirArchivoPrivado(ruta, datos) {
+  exigirFueraDeHogarCerrado(ruta);
   crearCarpetaPrivada(dirname(ruta));
   writeFileSync(ruta, datos, { mode: MODO_ARCHIVO });
   chmodSync(ruta, MODO_ARCHIVO);

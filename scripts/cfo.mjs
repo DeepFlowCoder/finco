@@ -7,6 +7,8 @@
 import { execFileSync } from 'node:child_process';
 import { parseArgsCLI } from './lib/cli-args.mjs';
 import { AVISO_CFO_ACTUO, textoDeAvisoSeguro } from './lib/avisos.mjs';
+import { salirSiCerrado } from './lib/hogar-cerrado.mjs';
+import { RAIZ_DEL_ARBOL } from './lib/confinamiento.mjs';
 import { correrCfo, deshacerCfo, leerCfoParaTablero } from './lib/cfo-disco.mjs';
 
 const BANDERAS = new Set(['db', 'raiz', 'local', 'store', 'sesion', 'etiquetas', 'taxonomia', 'historial', 'hoy', 'notificar']);
@@ -19,6 +21,8 @@ const lista = (m) => Object.entries(m).map(([k, n]) => `${k}=${n}`).join(' ') ||
 
 if (notificar && sub !== 'correr') uso();
 if (sub === 'correr' && numero === undefined) {
+  // With an explicit --db the caller named its own ledger: the household is not in play.
+  if (rutas.db == null) salirSiCerrado('cfo', { raiz: rutas.raiz ?? RAIZ_DEL_ARBOL, hoy });
   const r = correrCfo({ ...rutas, hoy });
   if (!r.ok) { console.error(`cfo: RECHAZADO — [${r.motivo}] no hice nada.`); process.exit(1); }
   console.log(`cfo: cargué ${r.cargas.hechas} estado(s); esperan al capitán: ${lista(r.cargas.esperan)}${r.cargas.error ? ` [${r.cargas.error}]` : ''}`);
