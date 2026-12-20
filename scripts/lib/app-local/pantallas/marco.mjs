@@ -287,10 +287,9 @@ const letraDeAncla = (c) => (/^[a-z0-9]$/.test(c) ? c : c === " " ? "-" : `_${c.
  */
 export const anclaDePago = (entidad, etiqueta) => `pago-${entidad}-${[...normalizarEtiqueta(etiqueta)].map(letraDeAncla).join("")}`;
 
-/** La fecha corta («14 may»), con la fecha entera en palabras en `title=` («14 de mayo de 2026»). */
+/** The short date («14 may»), with the full date in words in `title=` («14 de mayo de 2026»). */
 export function fecha(f) {
-  const entera = String(f ?? "").slice(0, 10);
-  return `<span title="${esc(fechaLarga(entera))}">${esc(fechaCorta(entera))}</span>`;
+  return `<span title="${esc(fechaLarga(f))}">${esc(fechaCorta(f))}</span>`;
 }
 
 /** La hora, o «sin hora» (dicho, nunca un blanco). */

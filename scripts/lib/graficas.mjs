@@ -18,6 +18,7 @@
 
 import { esc, ANCHOS_DE_GRAFICA, pesosRedondos } from "./pagina-local.mjs";
 import { pesos } from "./pesos.mjs";
+import { mesLargo } from "./fecha-palabras.mjs";
 
 const MASCARA = "·····";
 
@@ -165,14 +166,14 @@ function dibujarBarrasApiladas({ meses, series, linea = null, titulo, montos = f
       const v = valor(s, i);
       if (v <= 0) continue;
       const op = (s.opacidad ?? 1) * (actual ? 0.55 : 1);
-      barras += `<rect x="${x(i).toFixed(1)}" y="${y(acum + v).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y(acum) - y(acum + v)).toFixed(1)}" fill="${esc(s.color)}"${op === 1 ? "" : ` opacity="${op}"`}${s.atributo ? ` ${s.atributo}` : ""}><title>${esc(`${m} · ${s.nombre}: ${tituloDe(montos, v)}`)}</title></rect>`;
+      barras += `<rect x="${x(i).toFixed(1)}" y="${y(acum + v).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y(acum) - y(acum + v)).toFixed(1)}" fill="${esc(s.color)}"${op === 1 ? "" : ` opacity="${op}"`}${s.atributo ? ` ${s.atributo}` : ""}><title>${esc(`${mesLargo(m)} · ${s.nombre}: ${tituloDe(montos, v)}`)}</title></rect>`;
       acum += v;
     }
     const hc = huecos.find((k) => k.indice === i);
     if (hc && sinBarras(i)) {
-      barras += `<rect x="${x(i).toFixed(1)}" y="${(y(0) - 16).toFixed(1)}" width="${bw.toFixed(1)}" height="16" fill="none" stroke="var(--suave)" stroke-dasharray="3 3"><title>${esc(`${m}: ${hc.motivo}`)}</title></rect>`;
+      barras += `<rect x="${x(i).toFixed(1)}" y="${(y(0) - 16).toFixed(1)}" width="${bw.toFixed(1)}" height="16" fill="none" stroke="var(--suave)" stroke-dasharray="3 3"><title>${esc(`${mesLargo(m)}: ${hc.motivo}`)}</title></rect>`;
     } else if (hc) {
-      barras += `<rect x="${(x(i) - 1).toFixed(1)}" y="${(y(acum) - 1).toFixed(1)}" width="${(bw + 2).toFixed(1)}" height="${(y(0) - y(acum) + 1).toFixed(1)}" fill="none" stroke="var(--suave)" stroke-dasharray="3 3"><title>${esc(`${m}: ${hc.motivo}`)}</title></rect>`;
+      barras += `<rect x="${(x(i) - 1).toFixed(1)}" y="${(y(acum) - 1).toFixed(1)}" width="${(bw + 2).toFixed(1)}" height="${(y(0) - y(acum) + 1).toFixed(1)}" fill="none" stroke="var(--suave)" stroke-dasharray="3 3"><title>${esc(`${mesLargo(m)}: ${hc.motivo}`)}</title></rect>`;
     }
     // Un mes provisional conserva su marca (55 % y «*») y DICE su monto.
     if (actual && montos && acum > 0) barras += `<text x="${cx(i).toFixed(1)}" y="${(y(acum) - 6).toFixed(1)}" text-anchor="middle" fill="var(--suave)">${esc(pesosRedondos(acum))}</text>`;
@@ -271,16 +272,16 @@ function dibujarLineas({ meses, etiquetas = null, lineas, titulo, montos = false
     const atributo = l.atributo ? ` ${l.atributo}` : "";
     const polis = segmentos(l.datos).map((s) => `<polyline fill="none" stroke="${esc(l.color)}" stroke-width="${l.grueso ?? 2}" stroke-dasharray="${esc(l.trazo ?? (l.punteada ? "6 4" : "0"))}"${atributo} points="${s.map((p) => `${x(p.i).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ")}"><title>${esc(l.nombre)}</title></polyline>`).join("");
     const huecos = (l.ciegos ?? []).map((i) =>
-      `<circle cx="${x(i).toFixed(1)}" cy="${y(l.datos[i] ?? 0).toFixed(1)}" r="4" fill="none" stroke="${esc(l.color)}" stroke-dasharray="2 2"><title>${esc(`${meses[i]}: incompleto`)}</title></circle>`).join("");
+      `<circle cx="${x(i).toFixed(1)}" cy="${y(l.datos[i] ?? 0).toFixed(1)}" r="4" fill="none" stroke="${esc(l.color)}" stroke-dasharray="2 2"><title>${esc(`${mesLargo(meses[i])}: incompleto`)}</title></circle>`).join("");
     const hitos = (l.hitos ?? []).filter((h) => Number.isFinite(l.datos[h.indice])).map((h) =>
-      `<circle cx="${x(h.indice).toFixed(1)}" cy="${y(l.datos[h.indice]).toFixed(1)}" r="4" fill="var(--acento)"><title>${esc(`${meses[h.indice]}: ${h.texto}`)}</title></circle>`).join("");
+      `<circle cx="${x(h.indice).toFixed(1)}" cy="${y(l.datos[h.indice]).toFixed(1)}" r="4" fill="var(--acento)"><title>${esc(`${mesLargo(meses[h.indice])}: ${h.texto}`)}</title></circle>`).join("");
     const ultimo = l.datos.findLastIndex(Number.isFinite);
     const etiqueta = l.etiqueta && ultimo >= 0 ? `<text class="g-r"${atributo} x="${x(ultimo).toFixed(1)}" y="${Math.max(padT + 10, y(l.datos[ultimo]) - 5).toFixed(1)}" text-anchor="end" fill="var(--tinta)">${esc(l.etiqueta)}</text>` : "";
     return `${polis}${huecos}${hitos}${etiqueta}`;
   }).join("");
   // Los subperiodos PARCIALES (sin observación completa) llevan una guía vertical punteada: el
   // equivalente, en una gráfica de líneas, del «aro» que no promete un dato completo (0349→v3).
-  const guias = parciales.map((i) => `<line x1="${x(i).toFixed(1)}" x2="${x(i).toFixed(1)}" y1="${padT}" y2="${padT + h}" stroke="var(--linea)" stroke-dasharray="3 4"><title>${esc(`${meses[i]}: sin observación completa`)}</title></line>`).join("");
+  const guias = parciales.map((i) => `<line x1="${x(i).toFixed(1)}" x2="${x(i).toFixed(1)}" y1="${padT}" y2="${padT + h}" stroke="var(--linea)" stroke-dasharray="3 4"><title>${esc(`${mesLargo(meses[i])}: sin observación completa`)}</title></line>`).join("");
   const ley = lineas.map((l) => `<span class="ley"><i style="background:${esc(l.color)}"></i>${esc(l.nombre)}</span>`).join("");
   return figura({ titulo, svg: `<svg viewBox="0 0 ${ancho} ${alto}" width="100%" role="img" aria-label="${esc(titulo)}">${ticks}${guias}${cuerpo}${ejes}</svg>`, leyenda: sinLeyenda ? "" : `<div class="leyenda">${ley}</div>`, sinTitulo });
 }

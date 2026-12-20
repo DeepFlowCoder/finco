@@ -2,6 +2,7 @@
 import { esc, panel } from "../../pagina-local.mjs";
 import { fechaCorta, mesCorto, nombreDeCategoria } from "../../nombres-del-hogar.mjs";
 import { horaLocal } from "../../fecha-local.mjs";
+import { fechaYHora } from "../../fecha-palabras.mjs";
 import { aniosDeCuenta } from "../../cobertura-pagina.mjs";
 import { SIMBOLO_ESTADO, GLOSA_ESTADO, pctTexto } from "../../cobertura-declarada.mjs";
 
@@ -106,14 +107,14 @@ export function bloqueSinCategoria(s) {
 /** «Actividad provisional»: la frescura de la última foto, en Anota un gasto (vía CSV), donde se carga. */
 export function bloqueActividad(s) {
   const act = s.actividad === null ? falta("No se pudo leer la actividad provisional.") : !s.actividad.length ? falta("Sin actividad provisional guardada. Eso no significa que no hayas gastado.")
-    : `<ul class="sal-cuentas">${s.actividad.map((a) => `<li><b>${esc(a.cuenta)}</b><p>${a.movimientos} movimientos · última fecha observada: ${esc(fechaCorta(a.hasta))}.</p><p class="sal-nota">Cargada el ${esc(horaLocal(a.cargada_en))}. No confirma actividad posterior.</p></li>`).join("")}</ul>`;
+    : `<ul class="sal-cuentas">${s.actividad.map((a) => `<li><b>${esc(a.cuenta)}</b><p>${a.movimientos} movimientos · última fecha observada: ${esc(fechaCorta(a.hasta))}.</p><p class="sal-nota">Cargada el ${esc(fechaYHora(horaLocal(a.cargada_en)))}. No confirma actividad posterior.</p></li>`).join("")}</ul>`;
   return panel("Actividad provisional", "Frescura de la última foto disponible", act);
 }
 
 /** «Tu instalación»: versión, auditoría diaria y respaldo, en Novedades. */
 export function bloqueInstalacion(s) {
   const version = s.version ? `${s.version.etiqueta ?? "Sin versión etiquetada"} · revisión ${s.version.revision}` : "⊘ Sin información de versión";
-  const canary = s.canary ? `${s.canary.estado === "ok" ? "✓ Completada" : "⚠ Alarma"} · ${horaLocal(s.canary.fecha)}` : "⊘ Sin registro de una auditoría completada";
+  const canary = s.canary ? `${s.canary.estado === "ok" ? "✓ Completada" : "⚠ Alarma"} · ${fechaYHora(horaLocal(s.canary.fecha))}` : "⊘ Sin registro de una auditoría completada";
   return panel("Tu instalación", "Última evidencia disponible", `<dl class="sal-sistema"><dt>Código en uso</dt><dd>${esc(version)}</dd><dt>Última auditoría diaria</dt><dd>${esc(canary)}</dd><dt>Último respaldo</dt><dd>⊘ Sin registro local comprobable. El respaldo de tu Mac es de su propia herramienta; esta pantalla no lo consulta.</dd></dl>`);
 }
 

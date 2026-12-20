@@ -6,7 +6,7 @@ import { diasEntre } from './tarjetas.mjs';
 import { celda } from './pagos-contrato.mjs';
 export const CATALOGO_SEMANAL = Object.freeze([
   Object.freeze({ id: 'pagar-sin-intereses', texto: 'Paga el monto para no generar intereses antes de la fecha límite.', porque: 'Primero se atiende una tarjeta con vencimiento en los próximos catorce días y un monto conocido del modelo.', destino: '/pagos' }),
-  Object.freeze({ id: 'tope-quincena', texto: 'Vas arriba del tope de la quincena: revisa tu gasto libre.', porque: 'El juez de la quincena del tablero ya dijo «pasado»; esta revisión conserva su veredicto.', destino: '/tablero' }),
+  Object.freeze({ id: 'tope-quincena', texto: 'Vas arriba del tope de la quincena: revisa tu gasto libre.', porque: 'La revisión de la quincena del tablero ya dijo «pasado»; esta revisión conserva su veredicto.', destino: '/tablero' }),
   Object.freeze({ id: 'suscripcion-sigue-cobrando', texto: 'Revisa la suscripción que cancelaste: volvió a cobrar.', porque: 'Pasado el ciclo de gracia de tu decisión, los cobros continuaron; en Suscripciones ves cuál es y qué hacer.', destino: '/suscripciones' }),
   Object.freeze({ id: 'cargar-export', texto: 'Carga el export de actividad para revisar el gasto de hoy.', porque: 'El export actualiza sólo lo provisional; sin él no se afirma que el gasto de hoy esté completo.', destino: '/anotar?via=csv' }),
   Object.freeze({ id: 'suscripcion-subio', texto: 'Revisa la suscripción que conservas: subió de precio.', porque: 'Desde que la conservaste, un cobro se alejó del precio de tu decisión más de lo acotado; en Suscripciones ves cuál es y cuánto.', destino: '/suscripciones' }),

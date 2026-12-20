@@ -36,7 +36,8 @@ const SIN_REGLA = REGLAS_SEMANALES.length;
 const DIAS_DE_HECHO = 30;
 const MAX_HECHOS = 5;
 
-const asunto = (a) => Object.freeze({ nota: null, fecha: null, revision: null, ref: null, ...a });
+/** The button names where the matter leads (`botonA(destino)`), unless the matter brings its own. */
+const asunto = (a) => Object.freeze({ nota: null, fecha: null, revision: null, ref: null, boton: botonA(a.destino), ...a });
 
 function deAgenda(agenda) {
   if (!agenda?.eventos) return [];
@@ -46,7 +47,7 @@ function deAgenda(agenda) {
       id: `agenda|${x.entidad}|${x.clase}|${x.etiqueta}|${x.fecha}`, juez: 'agenda', estado: 'te-espera', regla: 0, fecha: x.fecha,
       ref: Object.freeze({ entidad: x.entidad, clase: x.clase, etiqueta: x.etiqueta }),
       titulo: `${x.clase === 'corte' ? 'Corta' : 'Vence'} ${nombreDeEntidad(x.entidad)} · ${x.etiqueta}`,
-      destino: x.entidad === 'tarjeta' || x.entidad === 'prestamo' ? RUTAS.pagos : RUTAS.tablero, boton: botonA(x.entidad === 'tarjeta' || x.entidad === 'prestamo' ? RUTAS.pagos : RUTAS.tablero),
+      destino: x.entidad === 'tarjeta' || x.entidad === 'prestamo' ? RUTAS.pagos : RUTAS.tablero,
     }));
 }
 
@@ -55,7 +56,7 @@ function deSemanal(recomendacion, historia, hoy) {
   const previa = (historia?.revisiones ?? []).find((r) => r.recomendacion.id === recomendacion.id && r.respuesta);
   const ultima = (historia?.revisiones ?? []).find((r) => r.recomendacion.id === recomendacion.id);
   const abierto = asunto({
-    id: `semanal|${recomendacion.id}`, juez: 'semanal', regla, destino: recomendacion.destino, boton: botonA(recomendacion.destino),
+    id: `semanal|${recomendacion.id}`, juez: 'semanal', regla, destino: recomendacion.destino,
     estado: previa?.respuesta === 'despues' ? 'despues' : recomendacion.id.startsWith('suscripcion-') ? 'decide-tu' : 'te-espera',
     titulo: recomendacion.texto, revision: ultima?.id ?? null,
     nota: previa ? { hecho: 'Dijiste «hecho»; sigue abierto hasta que deje de aparecer en tu revisión', despues: 'Lo dejaste para después', no: 'Dijiste «no»; sigue abierto hasta que deje de aparecer en tu revisión' }[previa.respuesta] : null,
@@ -67,7 +68,7 @@ function deSemanal(recomendacion, historia, hoy) {
     if (vistos.has(r.recomendacion.id) || diasEntre(r.fecha, hoy) > DIAS_DE_HECHO) continue;
     vistos.add(r.recomendacion.id);
     const texto = CATALOGO_SEMANAL.find((c) => c.id === r.recomendacion.id)?.texto ?? r.recomendacion.texto;
-    hechos.push(asunto({ id: `semanal|${r.recomendacion.id}`, juez: 'semanal', estado: 'hecho', regla, fecha: r.fecha, titulo: texto, destino: r.recomendacion.destino ?? RUTAS.semana, boton: botonA(r.recomendacion.destino ?? RUTAS.semana), nota: 'Ya no aparece en tu revisión' }));
+    hechos.push(asunto({ id: `semanal|${r.recomendacion.id}`, juez: 'semanal', estado: 'hecho', regla, fecha: r.fecha, titulo: texto, destino: r.recomendacion.destino ?? RUTAS.semana, nota: 'Ya no aparece en tu revisión' }));
   }
   return [abierto, ...hechos.slice(0, MAX_HECHOS)];
 }
@@ -80,7 +81,7 @@ function dePuesta(tareas) {
       id: `${estados ? 'cobertura' : 'puesta'}|${g.tarea}`, juez: estados ? 'cobertura' : 'puesta', regla: SIN_REGLA,
       estado: g.tarea.startsWith('diferencia|') ? 'decide-tu' : 'te-espera', bloquean: g.bloquean,
       titulo: `${g.tarea.startsWith('diferencia|') ? 'Diferencia entre tu respuesta y un documento' : NOMBRES_DE_PENDIENTE[g.clase]} · ${g.n}`,
-      destino: PUERTA_DE_VIA[g.via] ?? RUTAS.registro, boton: botonA(PUERTA_DE_VIA[g.via] ?? RUTAS.registro),
+      destino: PUERTA_DE_VIA[g.via] ?? RUTAS.registro,
     });
   });
 }

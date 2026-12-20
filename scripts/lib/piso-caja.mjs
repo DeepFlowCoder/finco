@@ -25,7 +25,7 @@ export function pisoDeCaja({ cuentas = [], verificaciones = [], metas = [], hoy 
     : !elegidas.length ? "cuentas-reservadas-para-metas" : estado !== "confiable" ? "saldo-de-gasto-no-vigente" : null;
   const saldo = motivo ? celda({ estado: "sin-dato", centavos: null, motivo, glosa: MOTIVOS_DE_CAJA[motivo] })
     : celda({ estado: "derivado", fuente: "modelo", centavos: elegidas.reduce((s, c) => s + c.saldo_centavos, 0),
-      supuesto: "Suma de saldos con verificación vigente de las cuentas declaradas de gasto, excluyendo toda cuenta de una meta; caducidad del juez de verificación." });
+      supuesto: "Suma de saldos con verificación vigente de las cuentas declaradas de gasto, excluyendo toda cuenta de una meta; caducidad de la verificación." });
   const compuerta = { ...conf, clave: "presupuesto:piso-caja", estado, desglose: rastroDeFaltantes(conf),
     precondicion: estado === "no-confiable" ? { tipo: "comando", texto: "node scripts/verificar.mjs listar --plan" } : { tipo: "ninguna", texto: null } };
   return { compuerta, saldo, motivo, n_excluidas_meta: declaradas.length - elegidas.length };

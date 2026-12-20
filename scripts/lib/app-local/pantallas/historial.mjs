@@ -1,6 +1,7 @@
 // A2: vista pura, con el kit común y sin campos libres del registro de escrituras.
 import { esc, franja, panel } from "../../pagina-local.mjs";
 import { horaLocal } from "../../fecha-local.mjs";
+import { fechaYHora } from "../../fecha-palabras.mjs";
 import { nombreDeHistorial } from "../../nombres-del-hogar.mjs";
 import { nombreRegistrado } from "../../nombre-de-persona.mjs";
 import { RUTAS } from "../contrato.mjs";
@@ -25,7 +26,7 @@ const nombre = (campo, r, personas) => esc((campo === "quien" ? nombreRegistrado
 export function paginaHistorial(e, personas = []) {
   const h = e.historial;
   const lista = h.registros.length ? `<ol class="his-lista">${h.registros.map((r) => `<li>
-<time class="his-cuando" datetime="${esc(r.inicio)}">${esc(horaLocal(r.inicio))}</time>
+<time class="his-cuando" datetime="${esc(r.inicio)}">${esc(fechaYHora(horaLocal(r.inicio)))}</time>
 <div class="his-dato"><strong>${nombre("accion", r)} · ${nombre("entidad", r)}</strong>
 <span class="his-meta">${nombre("quien", r, personas)} · ${nombre("dispositivo", r)} · ${nombre("via", r)}</span>
 <span class="his-resultado">${nombre("resultado", r)}</span></div></li>`).join("\n")}</ol>`

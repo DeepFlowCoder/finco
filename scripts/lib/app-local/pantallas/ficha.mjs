@@ -15,6 +15,7 @@ import { esc } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";
 import { pagina, oculto, bloqueHueco } from "./marco.mjs";
 import { CSS_REGISTRO, cabeceraDeRegistro, monto, deQuien, botonDeFicha, ocultosDeVuelta, hrefDePuesta } from "./registro.mjs";
+import { fechaLarga } from "../../fecha-palabras.mjs";
 import { nombreDeEntidad, nombreDeCampo, nombreDeFuente, nombreDeCruce, fechaCorta, mesCorto, porQueSePide } from "../../nombres-del-hogar.mjs";
 
 import { convertirCampo } from "../../onboarding-proyeccion.mjs";
@@ -176,7 +177,7 @@ function valorDicho(entidad, bandera, v) {
 /** De quién es una observación, en palabras: «contrato, 3 nov» · «tu respuesta, 19 nov» · «origen no documentado». */
 function quienDijo(o) {
   if (!o) return "";
-  const cuando = o.fecha ? `, <span title="${esc(o.fecha)}">${esc(fechaCorta(o.fecha))}</span>` : "";
+  const cuando = o.fecha ? `, <span title="${esc(fechaLarga(o.fecha))}">${esc(fechaCorta(o.fecha))}</span>` : "";
   if (o.canal === "documento") return `${esc(nombreDeFuente(o.fuente, { minuscula: true }))}${cuando}`;
   if (o.canal === "no-documentado") return "origen no documentado";
   return `respuesta${o.fuente === "declarado" ? " de memoria" : ""}${cuando}`;
@@ -210,7 +211,7 @@ function origenDe(c) {
   if (c.valor == null || String(c.valor).trim() === "") return "";
   if (!c.verificable) return `<span class="reg-origen">tu palabra · no lleva papel</span>`;
   const o = c.origen;
-  const cuando = o?.fecha ? `, <span title="${esc(o.fecha)}">${esc(fechaCorta(o.fecha))}</span>` : "";
+  const cuando = o?.fecha ? `, <span title="${esc(fechaLarga(o.fecha))}">${esc(fechaCorta(o.fecha))}</span>` : "";
   if (o?.estado === "verificado") return `<span class="reg-origen"><span class="reg-ok">✓</span> ${esc(nombreDeFuente(o.fuente, { minuscula: true }))}${cuando}</span>`;
   if (o?.estado === "solo-declarado") return `<span class="reg-origen"><span class="reg-tag decl">declarado</span> de memoria${cuando}</span>`;
   if (o?.estado === "vencido") return `<span class="reg-origen">⏰ ${esc(nombreDeFuente(o.fuente, { minuscula: true }))}${cuando} · ya venció: confírmalo con uno nuevo</span>`;

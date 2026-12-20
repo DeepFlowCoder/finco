@@ -18,6 +18,7 @@
 import { esc, plural } from "../../pagina-local.mjs";
 import { RUTAS, PASO_CONFIRMAR_UN_DATO } from "../contrato.mjs";
 import { pagina, bloqueHueco, oculto } from "./marco.mjs";
+import { fechaOMes } from "../../fecha-palabras.mjs";
 import {
   nombreDeEntidad, nombreDeCampo, nombreDeFuente, nombreDeTablero, fechaCorta, POR_QUE_SE_PIDE, BOTON_COMPLETAR,
 } from "../../nombres-del-hogar.mjs";
@@ -164,7 +165,7 @@ function accionDeDato(h, tablero, { tecleado, retry = false } = {}) {
   }
   if (h.via === "atestiguar") {
     if (h.valor == null) return `<p class="marca-hueco">⊘ No hay un valor que puedas ver: no se confirma a ciegas.</p>`;
-    return `<p class="hx-valor">${esc(h.valor)}</p>
+    return `<p class="hx-valor">${esc(fechaOMes(h.valor))}</p>
 <form method="post" action="${RUTAS.huecosSimular}"><div class="hx-form">${identidad(h, tablero)}
 ${selectorDePapel(h, t.fuente)}
 <div class="botones"><button${primary} type="submit">Simular: confirmo este dato tal como está</button></div></div></form>

@@ -176,7 +176,7 @@ test("§REG-3 · la ficha: cada dato con su ORIGEN, «de dónde» sólo con sus 
   await conHogar(1, async (dir) => {
     const r = app(dir)("POST", RUTAS.registroFicha, { entidad: "tarjeta", modo: "editar", etiqueta: "Alfa sint" });
     assert.equal(r.codigo, 200, r.cuerpo);
-    assert.match(r.cuerpo, /data-campo="limite">[\s\S]*?<span class="reg-ok">✓<\/span> estado de cuenta, <span title="2026-10-01">1 oct<\/span>/);
+    assert.match(r.cuerpo, /data-campo="limite">[\s\S]*?<span class="reg-ok">✓<\/span> estado de cuenta, <span title="1 de octubre de 2026">1 oct<\/span>/);
     assert.match(r.cuerpo, /data-campo="saldo">[\s\S]*?sin papel todavía/);
     assert.match(r.cuerpo, /data-campo="titular">[\s\S]*?tu palabra · no lleva papel/);
     assert.doesNotMatch(r.cuerpo, /name="f\./, "PP8: fuentes sólo después de cambiar");

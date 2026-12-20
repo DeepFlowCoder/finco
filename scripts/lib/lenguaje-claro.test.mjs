@@ -48,11 +48,11 @@ const ASI_HABLABA = {
   // Visual harness (FINC-48 part 1): the app shows «Cargada el 2026-04-16» and «gasto_fijo» on the payment page.
   "fecha-cruda": "Cargada el 2026-04-16 01:30. No confirma actividad posterior.",
   "clave-snake": "Clase de gasto: gasto_fijo",
-  "jerga-de-juez": "Lo dice el juez de la quincena.",
+  "jerga-de-juez": "Lo dicen los jueces del plan.",
   "jerga-de-cifra": "Cada cifra trae su denominador y su estado derivado.",
   "abrir-la-puerta": "<a href=\"/registro\">Abrir la puerta</a> o Abrir la vista",
   "del-modelo": "<option>el mínimo (del modelo)</option>",
-  "simular-en-pagos": "<button>simular el retiro</button>",
+  "simular-en-pagos": "<button>Simular</button>",
   "elegir-referencia": "<button>elegir p2:2</button>",
   // The shape the rule catches; the app does not say it today (the export does not carry it).
   "referencia-interna": "Lo que falta: FIC-48, en el plan.",
@@ -61,8 +61,16 @@ const ASI_HABLABA = {
 test("la lista cerrada atrapa cada frase que la app decía antes, y sólo una por palabra", () => {
   assert.deepEqual(Object.keys(ASI_HABLABA).sort(), PALABRAS_QUE_NO_LLEGAN.map((p) => p.id).sort());
   for (const [id, frase] of Object.entries(ASI_HABLABA)) {
-    assert.deepEqual(ids(`<main><p>${frase}</p></main>`), [id], id);
+    assert.deepEqual(ids(`<title>finco · pagos hechos</title><main><p>${frase}</p></main>`), [id], id);
   }
+});
+
+test("FINC-61 · «ya lo pagué» no dice ninguna forma de «simular», y las otras pantallas la conservan", () => {
+  for (const frase of ["Simular", "simular el retiro", "Algo cambió: vuelve a simular", "Simulación · Auto", "ya simulado", "el juez de la quincena", "los jueces del plan"]) {
+    const pagos = `<title>finco · pagos hechos</title><main><p>${frase}</p></main>`;
+    assert.ok(ids(pagos).length > 0, `no atrapa «${frase}»`);
+  }
+  assert.deepEqual(ids("<title>finco · tu registro</title><main><p>Simular el retiro · Simulación · vuelve a simular</p></main>"), []);
 });
 
 test("las palabras de la lista no atrapan lo que sí se le dice a una persona", () => {

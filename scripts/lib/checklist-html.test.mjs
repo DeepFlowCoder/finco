@@ -154,7 +154,7 @@ test("un mes sin documento se ve DISTINTO de uno cargado, y la leyenda dice que 
   assert.match(html, /class="cob-mes e-cargado"/);
   assert.match(html, /class="cob-mes e-falta"/);
   assert.match(html, /falta el dato, no es un cero/);
-  assert.match(html, /title="2025-12 · no hay documento/, "el mes intercalado sin archivo es un hueco nombrado");
+  assert.match(html, /title="diciembre 2025 · no hay documento/, "el mes intercalado sin archivo es un hueco nombrado");
 });
 
 test("TELÉFONO: la página declara viewport — sin eso Safari maqueta a 980px y la encoge", () => {

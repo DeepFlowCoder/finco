@@ -40,7 +40,7 @@ function tablero(asuntos) {
   const fila = (a) => `<li data-asunto="${esc(a.id)}" data-estado="${a.estado}"><span class="asu-estado asu-${a.estado}">${esc(NOMBRES_DE_ESTADO[a.estado])}</span> <b>${esc(a.titulo)}</b>${a.fecha ? ` · ${fecha(a.fecha)}` : ''}
 <p class="meta">Viene de: ${esc(JUECES[a.juez])}${a.nota ? ` · ${esc(a.nota)}` : ''}</p><p><a class="sem-ir" href="${esc(a.destino)}"${a.destino === RUTAS.estados ? GUARDA_RECIBIR : ""}>${esc(a.boton)} →</a></p></li>`;
   const grupos = ESTADOS_DE_ASUNTO.map((est) => ({ est, lista: asuntos.filter((a) => a.estado === est) })).filter((g) => g.lista.length);
-  return `<section class="caja" data-tablero-cfo><h2>Tus asuntos abiertos</h2>${abierto ? `<p>${abierto === 1 ? 'Hay un asunto abierto' : `Hay ${abierto} asuntos abiertos`}. Cada uno sigue abierto hasta que su sección lo dé por resuelto.</p>` : '<p>Ningún juez tiene asuntos abiertos hoy.</p>'}
+  return `<section class="caja" data-tablero-cfo><h2>Tus asuntos abiertos</h2>${abierto ? `<p>${abierto === 1 ? 'Hay un asunto abierto' : `Hay ${abierto} asuntos abiertos`}. Cada uno sigue abierto hasta que su sección lo dé por resuelto.</p>` : '<p>No hay asuntos abiertos hoy.</p>'}
 ${grupos.map((g) => `<h3>${esc(NOMBRES_DE_ESTADO[g.est])}</h3><ul class="sem-lista">${g.lista.map(fila).join('')}</ul>`).join('')}</section>`;
 }
 const ACTOS_DEL_CFO_EN_PALABRAS = Object.freeze({

@@ -54,16 +54,17 @@ const sinCss = (html) => html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/
 
 // ── (1) SINTAXIS: la vista no importa ninguna librería de dominio ──────────────────────────
 
-test("(1) the view imports only page code, the contract, the charts and two wording leaves: no domain, no `node:*`", () => {
+test("(1) the view imports only page code, the contract, the charts and three wording leaves: no domain, no `node:*`", () => {
   const src = readFileSync(join(HERE, "pagos-pantalla.mjs"), "utf8")
     .split("\n").filter((l) => !/^\s*(\/\/|\*)/.test(l)).join("\n");
   const imports = [...src.matchAll(/^\s*(?:import|export)\s[^;]*?from\s+["']([^"']+)["']/gms)].map((x) => x[1]);
   assert.ok(imports.length >= 2, "no se leyó ni una importación: el test sería vacuo");
-  assert.deepEqual([...new Set(imports)].sort(), ["./graficas.mjs", "./nombres-del-hogar.mjs", "./pagina-local.mjs", "./pagos-contrato.mjs", "./pesos.mjs"]);
+  assert.deepEqual([...new Set(imports)].sort(), ["./fecha-palabras.mjs", "./graficas.mjs", "./nombres-del-hogar.mjs", "./pagina-local.mjs", "./pagos-contrato.mjs", "./pesos.mjs"]);
   // `nombres-del-hogar` (receipts 0306 and 0308) and `pesos` are wording, not domain: the view may
   // import them only while each stays a leaf with no imports.
   assert.doesNotMatch(readFileSync(join(HERE, "nombres-del-hogar.mjs"), "utf8"), /^\s*import\s/m, "nombres-del-hogar dejó de ser hoja");
   assert.doesNotMatch(readFileSync(join(HERE, "pesos.mjs"), "utf8"), /^\s*import\s/m, "pesos.mjs stopped being a leaf");
+  assert.doesNotMatch(readFileSync(join(HERE, "fecha-palabras.mjs"), "utf8"), /^\s*(?:import|export\s[^;]*\sfrom)\s/m, "fecha-palabras.mjs stopped being a leaf");
   // Tampoco por la puerta de atrás: ni un `import(` dinámico ni un `require(`.
   assert.equal(/\bimport\s*\(|\brequire\s*\(/.test(src), false, "la vista carga módulos dinámicamente");
   for (const prohibido of ["verificacion", "tarjetas", "cortes-de-pago", "abono-deuda", "ledger", "pagos-modelo", "node:"]) {
@@ -365,10 +366,9 @@ test("(11) Planear dice en palabras por qué no hay orden o línea de tiempo; la
   assert.ok(linea.includes('data-motivo="no-se-salda-en-el-horizonte"'));
   assert.ok(sinCss(orden).includes("⚠ Más de una deuda marcada como prioritaria: no se elige un orden."));
   assert.ok(orden.includes('data-motivo="excepcion-ambigua"'));
-  // The closed list of today's breaks: the «al revés» disclosure prints the month as 2027-10 (a raw date).
-  // Only shrinks: once that text says the month in words, this entry is stale and the test is red.
+  // The closed list is empty: the «al revés» disclosure says the month in words, so no rule breaks.
   const hallazgos = [...juzgarPagina(linea), ...juzgarPagina(orden)].map((h) => ({ rule: h.id }));
-  assert.deepEqual(compareWithClosedList("planear", hallazgos, { planear: ["fecha-cruda"] }), { uncovered: [], stale: [] });
+  assert.deepEqual(compareWithClosedList("planear", hallazgos, { planear: [] }), { uncovered: [], stale: [] });
 });
 
 test("un motivo del plan sin glosa se rechaza nombrado: no llega mudo, ni como clave, a la página", () => {

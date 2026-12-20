@@ -219,9 +219,10 @@ const GLOSA_SIN = {
  * Un renglón por mes, para TU terminal y para cualquier otra: estados, conteos y la cercanía en
  * cubetas. Recibe los meses YA sin ids (`mesPublico`, o `categorizarLedger(...).vivienda.meses`).
  */
-export function lineasDeMeses(meses) {
+/** `nombreDelMes` lets a screen say the month in words; the terminal keeps `YYYY-MM`. */
+export function lineasDeMeses(meses, nombreDelMes = (mes) => mes) {
   return meses.map((m) => {
-    const cab = `${m.mes}  ${GLIFO[m.estado] ?? "·"} ${ROTULO[m.estado] ?? m.estado}`;
+    const cab = `${nombreDelMes(m.mes)}  ${GLIFO[m.estado] ?? "·"} ${ROTULO[m.estado] ?? m.estado}`;
     const fij = m.n_fijadas ? ` · ${m.n_fijadas} marcada(s) a mano` : "";
     if (m.estado === "resuelto") {
       const resto = m.retiros_resto ? ` · ${m.retiros_resto} retiro(s) siguen efectivo` : "";

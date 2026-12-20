@@ -1608,9 +1608,8 @@ export function validarEstado(estado) {
   if (estado.pagina === "asesor-propuestas") e.push(...erroresDePropuestasAsesor(estado));
   if (estado.pagina === "pagos") {
     if (!Array.isArray(estado.por_pagar)) e.push("pagos:por-pagar-no-lista");
-    else estado.por_pagar.forEach((x, i) => {
-      if (!ENTIDADES_DE_MARCA.includes(x?.entidad) || typeof x?.etiqueta !== "string" || !Array.isArray(x?.tipos) || !x.tipos.length) e.push(`pagos:por-pagar#${i}:forma`);
-    });
+    else estado.por_pagar.forEach((x, i) => { if (!ENTIDADES_DE_MARCA.includes(x?.entidad) || typeof x?.etiqueta !== "string" || !Array.isArray(x?.tipos) || !x.tipos.length) e.push(`pagos:por-pagar#${i}:forma`); });
+    if (estado.cobertura != null && (!["ciego", "vacia", "parcial", "completa"].includes(estado.cobertura.nivel) || typeof estado.cobertura.frase !== "string")) e.push("pagos:cobertura-sin-forma");
     if (!Array.isArray(estado.marcas)) e.push("pagos:marcas-no-lista");
     else estado.marcas.forEach((x, i) => {
       if (!Number.isInteger(x?.id) || !ENTIDADES_DE_MARCA.includes(x?.entidad)) e.push(`pagos:marca#${i}:forma`);

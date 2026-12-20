@@ -309,7 +309,7 @@ test("§AP-6 · «Planear» dibuja HOY rotulado PROVISIONAL; sin montos, el acum
   const con = renderPagos(m, { montos: true });
   assert.match(con, /HOY · quincena 1/);
   assert.match(con, /<strong>PROVISIONAL<\/strong> \(3 filas del export/);
-  assert.match(con, /Gasto libre acumulado de 2026-10 · PROVISIONAL/, "la gráfica del mes se rotula provisional");
+  assert.match(con, /Gasto libre acumulado de octubre 2026 · PROVISIONAL/, "la gráfica del mes se rotula provisional");
   assert.ok(con.includes(pesos(13_579)), "con montos el acumulado se ve");
 
   const sin = renderPagos(m, { montos: false });

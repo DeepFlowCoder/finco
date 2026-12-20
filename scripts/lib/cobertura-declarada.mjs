@@ -25,6 +25,7 @@
 // `cobertura.mjs` — (cuenta, periodo, semáforo): carpeta, mes y estado. Nada más.
 
 import { pctCobertura } from "./cobertura.mjs";
+import { mesLargo } from "./fecha-palabras.mjs";
 
 /** Niveles, del peor al mejor. `ciego` y `vacia` NO son lo mismo: uno es no haber podido
  *  mirar, el otro es haber mirado y no encontrar nada. Confundirlos es el error de siempre. */
@@ -171,7 +172,7 @@ export function fraseDeCobertura(decl) {
     return "Cero estados de cuenta cargados: todo lo que sigue sale de lo que tecleaste, no de tus documentos.";
   }
   const cuentas = `${decl.nCuentas} cuenta${decl.nCuentas === 1 ? "" : "s"}`;
-  const rango = decl.meses ? `, ${decl.meses.desde} a ${decl.meses.hasta}` : "";
+  const rango = decl.meses ? `, ${mesLargo(decl.meses.desde)} a ${mesLargo(decl.meses.hasta)}` : "";
   if (decl.nivel === "completa") {
     return `Esta página habla de los ${decl.exigibles} estados exigibles, todos cargados — ${cuentas}${rango}.`;
   }
@@ -208,7 +209,7 @@ export const CSS_COBERTURA = `
 
 function celdaMes(f) {
   const estado = SIMBOLO_ESTADO[f.estado] ? f.estado : "falta";
-  const rotulo = `${f.periodo} · ${GLOSA_ESTADO[estado]}`;
+  const rotulo = `${mesLargo(f.periodo)} · ${GLOSA_ESTADO[estado]}`;
   return `<span class="cob-mes e-${esc(estado)}" title="${esc(rotulo)}" aria-label="${esc(rotulo)}">${SIMBOLO_ESTADO[estado]}</span>`;
 }
 

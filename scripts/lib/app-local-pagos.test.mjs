@@ -20,6 +20,7 @@ import { ledgerDePagosEnDisco, marcarDirecto } from "./pago-hecho-sintetico.mjs"
 import { argumentosDelHijo } from "./acciones/pagos-hechos.mjs";
 import { correr } from "./verificar-receptor.mjs";
 import { hoyLocal } from "./fecha-local.mjs";
+import { caraDelHogar } from "./hogar-pantalla.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CLI = join(ROOT, "scripts", "onboarding-mantenimiento.mjs");
@@ -48,26 +49,159 @@ test("P6 · ver: la lista de lo por pagar (la MISMA de la terminal), cero JavaSc
     const r = a.pedir("GET", RUTAS.pagos);
     assert.equal(r.codigo, 200, r.cuerpo);
     assert.doesNotMatch(r.cuerpo, /<script|\bon[a-z]+=|:\/\//i);
-    assert.equal((r.cuerpo.match(new RegExp(`action="${RUTAS.pagosSimular}"`, "g")) ?? []).length, 3, "tarjeta · préstamo · gasto fijo");
+    assert.equal((r.cuerpo.match(new RegExp(`action="${RUTAS.pagosSimular}"`, "g")) ?? []).length, 6, "tarjeta · préstamo · gasto fijo, cada uno con su formulario de botones y el de «Otro monto»");
     assert.doesNotMatch(r.cuerpo, new RegExp(`action="${RUTAS.pagosGuardar}"`), "un botón de guardar sin simulación no existe");
   } finally { a.limpiar(); }
 });
 
-test("FINC-61 · «Ya lo pagué»: una fila por pago con su fecha en palabras, sus botones y NADA elegido de antemano", () => {
+const sinMarcado = (html) => html.replace(/<style>[\s\S]*?<\/style>/g, " ").replace(/<[^>]+>/g, " ");
+const decodificar = (t) => t.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+/** The forms of one page with their controls, as a browser would read them. */
+function formularios(html) {
+  return [...html.matchAll(/<form method="post" action="([^"]+)">([\s\S]*?)<\/form>/g)].map(([, accion, dentro]) => ({
+    accion, dentro,
+    controles: [...dentro.matchAll(/<input\b([^>]*)>|<button\b([^>]*)>([^<]*)<\/button>/g)].map(([, i, b, texto]) => {
+      const attrs = i ?? b;
+      return {
+        boton: b != null, texto: texto ?? "", tipo: /\btype="([^"]+)"/.exec(attrs)?.[1] ?? (b != null ? "submit" : "text"),
+        nombre: /\bname="([^"]*)"/.exec(attrs)?.[1] ?? null, valor: decodificar(/\bvalue="([^"]*)"/.exec(attrs)?.[1] ?? ""), apagado: /\bdisabled\b/.test(attrs),
+      };
+    }),
+  }));
+}
+/** What a browser sends: every named, enabled field and the pressed button; Enter in a field presses the form's first button. */
+function envio(form, { boton = null, escribe = {} } = {}) {
+  const botones = form.controles.filter((c) => c.boton && c.tipo === "submit" && !c.apagado);
+  const pulsado = boton == null ? botones[0] : botones.find((c) => c.texto === boton);
+  assert.ok(pulsado, `no hay botón «${boton ?? "(el primero)"}» activo en el formulario`);
+  const cuerpo = {};
+  for (const c of form.controles) if (!c.boton && c.nombre && !c.apagado) cuerpo[c.nombre] = c.nombre in escribe ? escribe[c.nombre] : c.valor;
+  for (const [, nombre, primera] of form.dentro.matchAll(/<select name="([^"]+)"><option value="([^"]*)"/g)) cuerpo[nombre] = nombre in escribe ? escribe[nombre] : primera;
+  if (pulsado.nombre) cuerpo[pulsado.nombre] = pulsado.valor;
+  return cuerpo;
+}
+/** The forms of one debt's row. */
+const renglon = (html, etiqueta) => formularios(html.split('<div class="mq-pago">').find((t) => t.startsWith(`<div><b>${etiqueta}</b>`)) ?? "");
+const formDe = (html, accion) => formularios(html).find((f) => f.accion === accion);
+/** simulate → save with what the page itself offers, as a person would do. */
+async function marcarComoPersona(a, etiqueta, { boton, forma = 0, escribe = {}, ejecutar } = {}) {
+  const inicio = a.pedir("GET", RUTAS.pagos);
+  const pedido = envio(renglon(inicio.cuerpo, etiqueta)[forma], { boton, escribe });
+  const sim = a.pedir("POST", RUTAS.pagosSimular, pedido);
+  assert.equal(sim.codigo, 200, sinMarcado(sim.cuerpo));
+  const antes = filas(a.ruta).length;
+  const guardar = formDe(sim.cuerpo, RUTAS.pagosGuardar);
+  assert.ok(guardar, "tras ver qué cambiaría hay un botón de guardar");
+  const g = await a.pedir("POST", RUTAS.pagosGuardar, envio(guardar), ejecutar ? { ejecutar } : {});
+  return { pedido, sim, antes, g };
+}
+
+test("FINC-61 · «Ya lo pagué» shows one row per payment with its date in words, its buttons and nothing chosen beforehand", () => {
   const a = app();
   try {
     const r = a.pedir("GET", RUTAS.pagos);
     assert.equal(r.codigo, 200, r.cuerpo);
-    const botones = (etiqueta) => [...r.cuerpo.matchAll(new RegExp(`<form method="post" action="${RUTAS.pagosSimular}">(?:(?!</form>)[\\s\\S])*?<b>${etiqueta}</b>([\\s\\S]*?)</form>`, "g"))]
-      .flatMap((m) => [...m[1].matchAll(/<(?:button|summary)[^>]*>([^<]*)</g)].map((b) => b[1]));
-    assert.deepEqual(botones("Azul"), ["Pagué el total", "El mínimo", "Otro monto", "Ver qué cambiaría"]);
-    assert.deepEqual(botones("Auto"), ["Pagué lo previsto", "Otro monto", "Ver qué cambiaría"]);
-    assert.deepEqual(botones("Renta"), ["Pagué lo previsto", "Otro monto", "Ver qué cambiaría"]);
+    const botones = (etiqueta) => renglon(r.cuerpo, etiqueta).flatMap((f) => [...f.dentro.matchAll(/<(?:button|summary)[^>]*>([^<]*)</g)].map((b) => b[1]));
+    assert.deepEqual(botones("Azul"), ["Pagué el total", "El mínimo", "Cambiar el día", "Otro monto", "Ver qué cambiaría"]);
+    assert.deepEqual(botones("Auto"), ["Pagué lo previsto", "Cambiar el día", "Otro monto", "Ver qué cambiaría"]);
+    assert.deepEqual(botones("Renta"), ["Pagué lo previsto", "Cambiar el día", "Otro monto", "Ver qué cambiaría"]);
     assert.match(r.cuerpo, /<small>Tarjeta · vence el \d{1,2} (?:ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)<\/small>/);
-    assert.match(r.cuerpo, /para no generar intereses · mínimo \$500/);
-    assert.doesNotMatch(r.cuerpo, /<select name="tipo"|<option|selected/, "ningún tipo llega elegido");
-    const texto = r.cuerpo.replace(/<style>[\s\S]*?<\/style>/g, " ").replace(/<[^>]+>/g, " ");
-    assert.doesNotMatch(texto, /gasto_fijo|\(del modelo\)|simular|2026-1\d-\d\d/);
+    assert.match(r.cuerpo, /\$10,000<\/span><small>no vigente<\/small>[\s\S]*?para no generar intereses · el mínimo \$500/, "el total, antes que el mínimo, y su vigencia dicha");
+    assert.doesNotMatch(r.cuerpo, /<select name="tipo"|selected|checked/, "ningún tipo llega elegido");
+    assert.doesNotMatch(r.cuerpo.replace(/<select name="motivo">[\s\S]*?<\/select>/g, ""), /<option/, "sin marcas no hay otra lista que elegir");
+    assert.doesNotMatch(sinMarcado(r.cuerpo), /gasto_fijo|\(del modelo\)|simular|2026-1\d-\d\d/);
+    assert.match(sinMarcado(r.cuerpo), /Te queda para pagar/);
+  } finally { a.limpiar(); }
+});
+
+test("FINC-61 · the read-only role sees every payment’s name, kind, day and amount, and no form", () => {
+  const a = app();
+  try {
+    const html = a.pedir("GET", RUTAS.pagos).cuerpo;
+    const lectura = caraDelHogar(html, { persona: { nombre: "Ana", rol: "lectura" }, clase: () => ({ ok: false, clase: "solo-capitan" }) });
+    assert.doesNotMatch(lectura, /<form\b[^>]*action="\/pagos\//);
+    const t = sinMarcado(lectura);
+    for (const x of ["Azul", "Tarjeta · vence el", "$10,000", "Auto", "Préstamo", "$2,353.67", "Renta", "Gasto fijo", "$12,000"]) assert.ok(t.includes(x), `quien sólo lee no ve «${x}»`);
+  } finally { a.limpiar(); }
+});
+
+test("FINC-61 · each button carries the model’s payment through to saving: total, minimum, a loan’s and a fixed cost’s planned amount", async () => {
+  const esperado = [["Azul", "Pagué el total", "pngi", 1000000], ["Azul", "El mínimo", "minimo", 50000], ["Auto", "Pagué lo previsto", "previsto", 235367], ["Renta", "Pagué lo previsto", "previsto", 1200000]];
+  for (const [etiqueta, boton, tipo, centavos] of esperado) {
+    const a = app();
+    try {
+      const { pedido, sim, antes, g } = await marcarComoPersona(a, etiqueta, { boton });
+      assert.equal(pedido.tipo, tipo);
+      assert.equal(antes, 0, "ver qué cambiaría no escribe");
+      assert.match(sinMarcado(sim.cuerpo), /Qué cambiaría/);
+      assert.equal(g.codigo, 200, sinMarcado(g.cuerpo));
+      const [f] = filas(a.ruta);
+      assert.deepEqual([f.etiqueta, f.tipo, f.centavos, f.fecha], [etiqueta, tipo, centavos, HOY]);
+      assert.match(sinMarcado(g.cuerpo), new RegExp(`✓ Marcado: pago #1 · (?:Tarjeta|Préstamo|Gasto fijo) ${etiqueta} · el \\d{1,2} \\w{3} \\d{4}`));
+      assert.doesNotMatch(sinMarcado(g.cuerpo), /gasto_fijo|2026-\d\d-\d\d/, "el acuse habla en palabras");
+    } finally { a.limpiar(); }
+  }
+});
+
+test("FINC-61 · «Otro monto»: the typed amount wins, by the button and by Enter in the field", async () => {
+  for (const boton of ["Ver qué cambiaría", null]) {
+    const a = app();
+    try {
+      const { pedido, antes, g } = await marcarComoPersona(a, "Azul", { forma: 1, boton, escribe: { monto: "1234.50", fecha: AYER } });
+      assert.deepEqual([pedido.tipo, pedido.monto], ["otro", "1234.50"]);
+      assert.equal(antes, 0);
+      assert.equal(g.codigo, 200, sinMarcado(g.cuerpo));
+      const [f] = filas(a.ruta);
+      assert.deepEqual([f.tipo, f.centavos, f.fecha], ["otro", 123450, AYER]);
+    } finally { a.limpiar(); }
+  }
+});
+
+test("FINC-61 · «Cambiar el día» travels with the planned-amount button: the mark lands on that day", async () => {
+  const a = app();
+  try {
+    const { g } = await marcarComoPersona(a, "Renta", { boton: "Pagué lo previsto", escribe: { fecha: AYER } });
+    assert.equal(g.codigo, 200, sinMarcado(g.cuerpo));
+    assert.deepEqual([filas(a.ruta)[0].tipo, filas(a.ruta)[0].fecha], ["previsto", AYER]);
+  } finally { a.limpiar(); }
+});
+
+test("FINC-61 · saving without the token of what was seen writes nothing and does not say «simular»", async () => {
+  const a = app();
+  try {
+    const sim = a.pedir("POST", RUTAS.pagosSimular, envio(renglon(a.pedir("GET", RUTAS.pagos).cuerpo, "Renta")[0], { boton: "Pagué lo previsto" }));
+    const g = await a.pedir("POST", RUTAS.pagosGuardar, { ...envio(formDe(sim.cuerpo, RUTAS.pagosGuardar)), token: "0".repeat(64) });
+    assert.equal(g.codigo, 409);
+    assert.equal(filas(a.ruta).length, 0);
+    assert.match(sinMarcado(g.cuerpo), /Algo cambió desde que viste este pago/);
+    assert.doesNotMatch(sinMarcado(g.cuerpo), /simul|simulacion-caducada/i);
+  } finally { a.limpiar(); }
+});
+
+test("FINC-61 · an existing mark shows its year, its retirement speaks in words and the reason is the only list", async () => {
+  const a = app();
+  try {
+    const { g } = await marcarComoPersona(a, "Renta", { boton: "Pagué lo previsto" });
+    assert.equal(g.codigo, 200);
+    const r = a.pedir("GET", RUTAS.pagos);
+    assert.match(sinMarcado(r.cuerpo), /Gasto fijo Renta\s+· pagado el \d{1,2} \w{3} \d{4}/);
+    assert.match(r.cuerpo, /<select name="motivo"><option value="error-de-captura">error de captura/);
+    const retiro = formDe(r.cuerpo, RUTAS.pagosRetirarSimular);
+    const sim = a.pedir("POST", RUTAS.pagosRetirarSimular, envio(retiro));
+    const ret = await a.pedir("POST", RUTAS.pagosRetirarGuardar, envio(formDe(sim.cuerpo, RUTAS.pagosRetirarGuardar)));
+    assert.equal(ret.codigo, 200, sinMarcado(ret.cuerpo));
+    assert.match(sinMarcado(ret.cuerpo), /✓ Pago #1 retirado \(error de captura\): queda en tu historia/);
+    assert.doesNotMatch(sinMarcado(ret.cuerpo), /error-de-captura/);
+  } finally { a.limpiar(); }
+});
+
+test("FINC-61 · the summary says what «Ya pagaste» counts and the model’s coverage", () => {
+  const a = app();
+  try {
+    const t = sinMarcado(a.pedir("GET", RUTAS.pagos).cuerpo);
+    assert.match(t, /Ya pagaste[\s\S]*?sin gastos fijos ni traspasos/);
+    assert.match(t, /Te queda para pagar/);
+    assert.match(t, /No puedo decir sobre cuántos documentos hablo/, "la cobertura del modelo se declara, también ciega");
   } finally { a.limpiar(); }
 });
 
@@ -91,7 +225,7 @@ test("P6 · guardar escribe por el HIJO con el monto por STDIN: el argv del hijo
     const ejecutar = (args, opts) => { llamadas.push({ args, entrada: opts.entrada }); return correr(args, opts); };
     const g = await a.pedir("POST", RUTAS.pagosGuardar, { entidad: "tarjeta", etiqueta: "Azul", tipo: "otro", fecha: AYER, monto: "4332.17", token: token(s.cuerpo) }, { ejecutar });
     assert.equal(g.codigo, 200, g.cuerpo);
-    assert.match(g.cuerpo, /✓ marcado: pago #1 · tarjeta Azul/);
+    assert.match(sinMarcado(g.cuerpo), /✓ Marcado: pago #1 · Tarjeta Azul · el \d{1,2} \w{3} \d{4}/);
     assert.equal(llamadas.length, 1);
     assert.ok(!llamadas[0].args.join(" ").includes("4332"), "el monto viajó en el argv del hijo");
     assert.equal(llamadas[0].entrada, "4332.17\n");
@@ -149,7 +283,7 @@ test("P6 · negativas NOMBRADAS: deuda que ya no está (409), tipo que no admite
     assert.equal(r1.codigo, 409);
     assert.match(r1.cuerpo, /deuda-cambio/);
     assert.match(n({ entidad: "prestamo", etiqueta: "Auto", tipo: "pngi", fecha: AYER }).cuerpo, /pago-rechazado/);
-    assert.match(n({ entidad: "tarjeta", etiqueta: "Azul", tipo: "otro", fecha: AYER, monto: "" }).cuerpo, /monto-invalido/);
+    assert.match(sinMarcado(n({ entidad: "tarjeta", etiqueta: "Azul", tipo: "otro", fecha: AYER, monto: "" }).cuerpo), /el monto debe ser mayor que cero/);
     const db = openLedger(a.ruta);
     marcarDirecto(db, { fecha: AYER, centavos: 10000, declarado_en: HOY });
     db.close();

@@ -1,69 +1,77 @@
-// app-local/pantallas/pagos — P6 «Pagos hechos» (SPEC-finanzas§pago-hecho-4). Vista PURA.
+// app-local/pantallas/pagos — «Ya lo pagué» (SPEC-finanzas§pago-hecho-4). A PURE view.
 //
-// Es `sh ops/pagos.sh pague | pagos | desmarcar` dibujado: la MISMA lista de lo por pagar, el MISMO
-// acto, la MISMA puerta de escritura (el CLI hijo). La vista no juzga nada:
+// It is `sh ops/pagos.sh pague | pagos | desmarcar` drawn: the same list of what is due, the same act, the
+// same write door (the child CLI). The view judges nothing:
 //
-//   · MARCAR ES UN FORMULARIO por deuda, con un botón por cada tipo que esa deuda admite («Pagué el
-//     total», «El mínimo», «Pagué lo previsto») y «Otro monto», que abre el monto y el día. NINGÚN tipo
-//     llega elegido: cada botón es la elección. Tocar uno NO escribe: dibuja el antes/después (lo por
-//     pagar de esa deuda, su deuda tras pagos, lo que queda del mes y el veredicto) y el estado que la
-//     marca tendría, con su botón de guardar y su TOKEN. Un botón de guardar sin simulación no existe.
-//   · LOS MONTOS DE CADA BOTÓN SE VEN ANTES: son los que el modelo ya tiene (`montoDelModelo`), puestos
-//     en la fila por la ruta; la vista no calcula ninguno.
-//   · EL MONTO DEL MODELO SE VE, NO SE TECLEA: con «minimo», «pngi» o «previsto» la simulación
-//     enseña el número que el modelo ya tiene; con «otro» se teclea.
-//   · CADA MARCA SE DIBUJA CON SU ESTADO en glifo y PALABRA (el color solo no sobrevive al sol), su
-//     glosa, y su formulario de retiro (con motivo, también simulado antes de guardar).
+//   · Each debt is a row whose data (name, kind, due date, amounts) sits OUTSIDE every form, so the
+//     read-only face (`caraDelHogar` drops forms) still shows it. Controls are two forms: one with a
+//     button per kind the debt admits, one for «Otro monto». They are separate so Enter in «Monto» can
+//     only submit «otro». No kind arrives chosen: each button is the choice.
+//   · A button does NOT write: it draws the before/after and the state the mark would have, with its
+//     save button and TOKEN. A save button without a preview does not exist.
+//   · The amounts come from the model cell (`celdaDelModelo`), with its state, validity and gloss; the
+//     view calculates none.
+//   · Each mark shows its state in glyph AND word, its gloss and a retire form (simulated first).
 //
-// Los MONTOS se dibujan (D2): es la pantalla del capitán. Cero JavaScript.
+// Amounts are drawn (D2): it is the captain's screen. Zero JavaScript.
 
 import { esc } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";
 import { pagina, bloqueHueco, oculto, pesos, anclaDePago } from "./marco.mjs";
-import { nombreDeCifra } from "../../nombres-del-hogar.mjs";
-import { fechaCorta, mesLargo, nombreDelMes } from "../../fecha-palabras.mjs";
+import { nombreDeCifra, nombreDeEntidad } from "../../nombres-del-hogar.mjs";
+import { fechaCorta, fechaConAnio, mesLargo, nombreDelMes } from "../../fecha-palabras.mjs";
+import { CARA_DE_MARCA, TIPO_DE_PAGO, BOTON_DE_PAGO, MOTIVO_DE_RETIRO, POR_DE_MARCA, veredictoEnPalabras } from "../../pagos-palabras.mjs";
+import { tiraDeCobertura } from "../../pagos-pantalla.mjs";
 
-/** Glifo y palabra de cada estado de una marca (el vocabulario cerrado del contrato). */
-const CARA = {
-  declarado: "~ declarado",
-  confirmado: "✓ confirmado",
-  "monto-distinto": "⚠ monto distinto",
-  "no-encontrado": "⚠ no encontrado",
-  ambiguo: "⚠ ambiguo",
-  "sin-carril": "· sin documento que lo vea",
-  retirado: "✗ retirado",
-};
-/** Lo que dice cada tipo de marca; el mismo texto en la simulación y en la lista de lo marcado. */
-const TIPO = { minimo: "el mínimo", pngi: "el total, para no generar intereses", previsto: "lo previsto", otro: "otro monto" };
-const MOTIVO = { "error-de-captura": "error de captura", duplicado: "duplicado", "no-se-hizo": "no se hizo" };
-const CLASE = { tarjeta: "Tarjeta", prestamo: "Préstamo", gasto_fijo: "Gasto fijo" };
-const POR = { "estado-de-cuenta": "por tu estado de cuenta", "actividad-provisional": "por tu actividad reciente" };
 const cifra = (c) => (Number.isInteger(c) ? pesos(c, { formato: "pago" }) : "— sin dato");
-const veredicto = (v) => (v.cabe === true ? "✓ Sí cabe" : v.cabe === false ? "⚠ No cabe" : "· Sin veredicto");
-const deQue = (x) => `${CLASE[x.entidad] ?? x.entidad} ${x.etiqueta}`;
+const deQue = (x) => `${nombreDeEntidad(x.entidad)} ${x.etiqueta}`;
 
-/** Cuándo se paga: una tarjeta, su día de pago; un préstamo o un gasto fijo, el mes. */
+/** When it is paid: a card, its due day; a loan or a fixed cost, the month. */
 function cuando(x) {
   if (x.entidad === "tarjeta") return x.cuando ? `vence el ${fechaCorta(x.cuando)}` : "sin día de pago";
   return x.cuando ? nombreDelMes(x.cuando) : "este mes";
 }
 
+/** One amount the model already has, with its state, its validity and the gloss of why it is missing. */
+function montoDelRenglon(c) {
+  if (!c || !Number.isInteger(c.centavos)) return `<span class="cifra">— sin dato</span><small>${esc(c?.glosa ?? c?.motivo ?? "el modelo no tiene este monto")}</small>`;
+  const notas = [c.estado === "declarado" ? "~ declarado" : "", c.vigente === false ? "no vigente" : "", c.registrable ? "" : "no hay un pago que marcar con este monto"].filter(Boolean);
+  return `<span class="cifra">${esc(cifra(c.centavos))}</span>${notas.length ? `<small>${esc(notas.join(" · "))}</small>` : ""}`;
+}
+
+/** The kinds a debt admits, the amount that avoids interest or the planned one first. */
+const tiposEnOrden = (x) => ["pngi", "previsto", "minimo"].filter((t) => x.tipos.includes(t));
+
+/** What each row shows, outside every form (the read-only face drops forms, never these words). */
+function datosDelRenglon(x) {
+  const m = x.montos ?? {};
+  const [principal, ...resto] = tiposEnOrden(x);
+  const nota = principal === "pngi" ? "para no generar intereses" : x.entidad === "prestamo" ? "lo previsto en tu plan" : "lo previsto en tu registro";
+  const otros = resto.map((t) => `${TIPO_DE_PAGO[t]} ${cifra(m[t]?.centavos)}${m[t]?.vigente === false ? " (no vigente)" : ""}`).join(" · ");
+  return `<div><b>${esc(x.etiqueta)}</b><small>${esc(nombreDeEntidad(x.entidad))} · ${esc(cuando(x))}</small></div>
+<div>${montoDelRenglon(m[principal])}<small>${esc(nota)}${otros ? ` · ${esc(otros)}` : ""}</small></div>`;
+}
+
 function formularioDeMarca(x, hoy) {
   const m = x.montos ?? {};
-  const tarjeta = x.entidad === "tarjeta";
-  const info = tarjeta
-    ? `<span class="cifra">${esc(cifra(m.pngi))}</span><small>para no generar intereses · mínimo ${esc(cifra(m.minimo))}</small>`
-    : `<span class="cifra">${esc(cifra(m.previsto))}</span><small>${x.entidad === "prestamo" ? "lo previsto en tu plan" : "lo previsto en tu registro"}</small>`;
-  const boton = (tipo, texto) => `<button class="k-boton" type="submit" name="tipo" value="${tipo}">${texto}</button>`;
-  const botones = tarjeta ? `${boton("pngi", "Pagué el total")}${boton("minimo", "El mínimo")}` : boton("previsto", "Pagué lo previsto");
-  return `<form method="post" action="${RUTAS.pagosSimular}">${oculto("entidad", x.entidad)}${oculto("etiqueta", x.etiqueta)}
-<div class="mq-pago" id="${anclaDePago(x.entidad, x.etiqueta)}"><div><b>${esc(x.etiqueta)}</b><small>${esc(CLASE[x.entidad] ?? x.entidad)} · ${esc(cuando(x))}</small></div>
-<div>${info}</div>
-<div class="acc">${botones}<details class="mq-otro"><summary class="k-boton is-quiet">Otro monto</summary>
+  const dia = `<label>Día del pago <input name="fecha" type="date" value="${esc(hoy)}" max="${esc(hoy)}"></label>`;
+  const botones = tiposEnOrden(x)
+    .map((t) => `<button class="k-boton" type="submit" name="tipo" value="${esc(t)}"${m[t]?.registrable ? "" : " disabled"}>${esc(BOTON_DE_PAGO[t])}</button>`).join("");
+  const comunes = `${oculto("entidad", x.entidad)}${oculto("etiqueta", x.etiqueta)}`;
+  return `<div class="mq-pago" id="${anclaDePago(x.entidad, x.etiqueta)}">${datosDelRenglon(x)}
+<div class="acc"><form method="post" action="${RUTAS.pagosSimular}">${comunes}${botones}
+<details class="mq-otro"><summary class="k-boton is-quiet">Cambiar el día</summary><div class="mq-otro-campos">${dia}</div></details></form>
+<form method="post" action="${RUTAS.pagosSimular}">${comunes}${oculto("tipo", "otro")}
+<details class="mq-otro"><summary class="k-boton is-quiet">Otro monto</summary>
 <div class="mq-otro-campos"><label>Monto <input name="monto" inputmode="decimal" autocomplete="off"></label>
 <label>Día del pago <input name="fecha" type="date" value="${esc(hoy)}" max="${esc(hoy)}"></label>
-<button class="k-boton" type="submit" name="tipo" value="otro">Ver qué cambiaría</button></div></details></div></div>
-</form>`;
+<button class="k-boton" type="submit">Ver qué cambiaría</button></div></details></form></div></div>`;
+}
+
+/** The verdict as the preview table words it; an unknown one says why. */
+function textoDeVeredicto(v) {
+  const { valor, base } = veredictoEnPalabras(v);
+  return v.cabe == null ? `${valor} (${base})` : valor;
 }
 
 function filaAntesDespues(nombre, a, d) {
@@ -82,19 +90,19 @@ ${filaAntesDespues("Por pagar de esta deuda", a.por_pagar, d.por_pagar)}
 ${m.entidad === "gasto_fijo" ? "" : filaAntesDespues("Lo que se debe, tras tus pagos", a.deuda, d.deuda)}
 ${filaAntesDespues("Ya pagado este mes", a.pagado_mes, d.pagado_mes)}
 ${filaAntesDespues("Lo que queda del mes", a.queda_mes, d.queda_mes)}
-<tr><td>¿Cabe en tu mes?</td><td>${esc(veredicto(a))}</td><td>${esc(veredicto(d))}</td></tr>
+<tr><td>¿Cabe en tu mes?</td><td>${esc(textoDeVeredicto(a))}</td><td>${esc(textoDeVeredicto(d))}</td></tr>
 </tbody></table></div>`;
   if (s.accion === "retirar") {
     return `<section class="caja"><h2>Retirar el pago #${s.id} · ${esc(deQue(m))}</h2>
-<p class="meta">Pagado el ${esc(fechaCorta(m.fecha))} · ${esc(pesos(m.centavos))} · motivo: ${esc(MOTIVO[s.motivo] ?? s.motivo)} · no se borra: queda en tu historia</p>
+<p class="meta">Pagado el ${esc(fechaConAnio(m.fecha))} · ${esc(pesos(m.centavos))} · motivo: ${esc(MOTIVO_DE_RETIRO[s.motivo] ?? s.motivo)} · no se borra: queda en tu historia</p>
 ${tabla}
 <form method="post" action="${RUTAS.pagosRetirarGuardar}">${oculto("id", s.id)}${oculto("motivo", s.motivo)}${oculto("token", s.token)}
 <div class="botones"><button class="k-boton is-filled" type="submit">✓ Retirar el pago</button></div></form></section>`;
   }
   const e = s.estado;
   return `<section class="caja"><h2>Qué cambiaría · ${esc(deQue(m))}</h2>
-<div class="sim">Pagado el <b>${esc(fechaCorta(m.fecha))}</b> · <b>${esc(pesos(m.centavos))}</b> · ${esc(TIPO[m.tipo] ?? m.tipo)}<br>
-Quedaría <b>${esc(CARA[e?.estado] ?? e?.estado ?? "?")}</b>${e?.por ? ` (${esc(POR[e.por] ?? e.por)})` : ""} — ${esc(e?.glosa ?? "")}${e?.efecto_glosa ? `<br>${esc(e.efecto_glosa)}` : ""}</div>
+<div class="sim">Pagado el <b>${esc(fechaConAnio(m.fecha))}</b> · <b>${esc(pesos(m.centavos))}</b> · ${esc(TIPO_DE_PAGO[m.tipo] ?? m.tipo)}<br>
+Quedaría <b>${esc(CARA_DE_MARCA[e?.estado] ?? e?.estado ?? "?")}</b>${e?.por ? ` (${esc(POR_DE_MARCA[e.por] ?? e.por)})` : ""} — ${esc(e?.glosa ?? "")}${e?.efecto_glosa ? `<br>${esc(e.efecto_glosa)}` : ""}</div>
 ${tabla}
 <form method="post" action="${RUTAS.pagosGuardar}">${oculto("entidad", m.entidad)}${oculto("etiqueta", m.etiqueta)}${oculto("tipo", m.tipo)}${oculto("fecha", m.fecha)}${m.tipo === "otro" ? oculto("monto", (m.centavos / 100).toFixed(2)) : ""}${oculto("token", s.token)}
 <div class="botones"><button class="k-boton is-filled" type="submit">✓ Sí, marcar como pagado</button></div></form></section>`;
@@ -105,11 +113,11 @@ function listaDeMarcas(marcas) {
   return marcas.map((x) => {
     const retiro = x.estado === "retirado" ? ""
       : `<form method="post" action="${RUTAS.pagosRetirarSimular}">${oculto("id", x.id)}
-<div class="botones"><label>Retirar porque <select name="motivo">${Object.entries(MOTIVO).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("")}</select></label>
+<div class="botones"><label>Retirar porque <select name="motivo">${Object.entries(MOTIVO_DE_RETIRO).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("")}</select></label>
 <button class="otra" type="submit">Ver qué cambiaría al retirarlo</button></div></form>`;
     return `<div class="caja" data-marca="${esc(x.id)}" data-estado="${esc(x.estado)}">
-<p><b>#${esc(x.id)} ${esc(deQue(x))}</b> · pagado el ${esc(fechaCorta(x.fecha))} · ${esc(pesos(x.monto_centavos))} · ${esc(TIPO[x.tipo] ?? x.tipo)}</p>
-<p class="meta"><b>${esc(CARA[x.estado])}</b>${x.por ? ` (${esc(POR[x.por] ?? x.por)})` : ""} — ${esc(x.glosa)}${x.efecto_glosa ? `<br>${esc(x.efecto_glosa)}` : ""}</p>
+<p><b>#${esc(x.id)} ${esc(deQue(x))}</b> · pagado el ${esc(fechaConAnio(x.fecha))} · ${esc(pesos(x.monto_centavos))} · ${esc(TIPO_DE_PAGO[x.tipo] ?? x.tipo)}</p>
+<p class="meta"><b>${esc(CARA_DE_MARCA[x.estado] ?? x.estado)}</b>${x.por ? ` (${esc(POR_DE_MARCA[x.por] ?? x.por)})` : ""} — ${esc(x.glosa)}${x.efecto_glosa ? `<br>${esc(x.efecto_glosa)}` : ""}</p>
 ${retiro}</div>`;
   }).join("\n");
 }
@@ -136,17 +144,18 @@ export function paginaPagos(e) {
   const v = e.veredicto;
   const origen = v.disponible_origen === "declarado" || v.disponible_origen === "calculado" ? v.disponible_origen : "";
   const cifraResumen = (nombre, valor, base) => `<div><span>${esc(nombre)}</span><b>${esc(valor)}</b><small>${base ? esc(base) : "&nbsp;"}</small></div>`;
-  const cabe = v.cabe === true ? "✓ Sí cabe" : v.cabe === false ? "⚠ No cabe" : "· Sin veredicto";
-  const resumen = `<div class="mq-resumen">${cifraResumen(nombreDeCifra("pagos-mes", { mayuscula: true }), cifra(v.disponible_centavos), origen)}${cifraResumen("Ya pagaste", cifra(v.pagado_centavos), "lo que has marcado")}${cifraResumen("Te queda por pagar", cifra(v.queda_centavos), "")}${cifraResumen("¿Cabe en tu mes?", cabe, v.cabe == null ? "no hay con qué juzgarlo" : "con lo que tienes registrado")}</div>`;
+  const juicio = veredictoEnPalabras(v);
+  const resumen = `<div class="mq-resumen">${cifraResumen(nombreDeCifra("pagos-mes", { mayuscula: true }), cifra(v.disponible_centavos), origen || (Number.isInteger(v.disponible_centavos) ? "" : "nadie lo ha declarado"))}${cifraResumen("Ya pagaste", cifra(v.pagado_centavos), "tarjetas y préstamos que marcaste; sin gastos fijos ni traspasos")}${cifraResumen("Te queda para pagar", cifra(v.queda_centavos), "lo que tienes para pagar deudas, menos lo que ya pagaste")}${cifraResumen("¿Cabe en tu mes?", juicio.valor, juicio.base)}</div>`;
   const alertas = e.marcas.filter((x) => ["monto-distinto", "no-encontrado", "ambiguo"].includes(x.estado));
   const aviso = alertas.length
     ? `<div class="marca-hueco"><span class="clase">⚠ ${alertas.length === 1 ? "Un pago marcado no casa" : `${alertas.length} pagos marcados no casan`} con el documento</span> — retíralos y vuelve a marcar el monto real, o revisa la fecha.</div>` : "";
   const filas = e.por_pagar.map((x) => formularioDeMarca(x, e.hoy)).join("\n");
-  const cuerpo = `${resumen}${aviso}
+  const cobertura = e.cobertura ? tiraDeCobertura(e.cobertura) : "";
+  const cuerpo = `${resumen}${cobertura}${aviso}
 ${bloqueSimulacion(e.simulacion)}
 <section class="mq-lista"><h2>¿Qué pagaste?</h2>
 ${filas || `<p class="vacio">No hay deudas en tu registro.</p>`}</section>
-<p class="mq-nota">Cada botón te muestra primero qué cambiaría; nada se guarda hasta que confirmas. El día del pago es hoy, ${esc(fechaCorta(e.hoy))}; lo puedes cambiar en «Otro monto».</p>
+<p class="mq-nota">Cada botón te muestra primero qué cambiaría; nada se guarda hasta que confirmas. El día del pago es hoy, ${esc(fechaConAnio(e.hoy))}; lo puedes cambiar con «Cambiar el día» o en «Otro monto».</p>
 <section class="mq-lista"><h2>Los pagos que marcaste</h2>
 ${listaDeMarcas(e.marcas)}</section>`;
   return pagina({

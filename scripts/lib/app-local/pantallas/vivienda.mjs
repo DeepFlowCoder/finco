@@ -19,6 +19,7 @@
 import { esc, panel } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";
 import { nombreDeOrigen } from "../../nombres-del-hogar.mjs";
+import { fechaConAnio, mesLargo } from "../../fecha-palabras.mjs";
 import { pagina, listaDeFilas, bloqueHueco, oculto, categoria, pesos, carpeta, selectorDeCarpetas, carpetasOcultas, erroresDelJuez, CSS_CATEGORIZAR } from "./marco.mjs";
 
 /** La regla en una línea: el total, la tolerancia, los retiros y las carpetas. */
@@ -44,7 +45,7 @@ function cajaDeLaRegla(e) {
 </form>`;
   }
   return panel("La regla del total mensual", "la que hay", `<p>${lineaDeRegla(r)}</p>
-<p class="cat-nota">Retiro: «${esc(r.texto_retiro)}» · transferencia: «${esc(r.texto_transferencia)}»${r.nota ? ` · nota: ${esc(r.nota)}` : ""}${r.declarada_en ? ` · declarada ${esc(r.declarada_en)}` : ""}</p>
+<p class="cat-nota">Retiro: «${esc(r.texto_retiro)}» · transferencia: «${esc(r.texto_transferencia)}»${r.nota ? ` · nota: ${esc(r.nota)}` : ""}${r.declarada_en ? ` · declarada el ${esc(fechaConAnio(r.declarada_en))}` : ""}</p>
 ${quitar}`);
 }
 
@@ -127,7 +128,7 @@ ${listaDeFilas(e.candidatas, { extra: (f) => `<label class="marcar"><input type=
 <div class="botones"><button class="k-boton is-filled" type="submit">Guardar: ésta es la de vivienda</button></div>
 </form>`;
   }
-  return mesa(panel("Transferencias candidatas", `${e.mes} · las que forman una combinación válida`, candidatas), panel("Antes de guardar", s?.ok ? "simulado" : "", efecto), " fija");
+  return mesa(panel("Transferencias candidatas", `${mesLargo(e.mes)} · las que forman una combinación válida`, candidatas), panel("Antes de guardar", s?.ok ? "simulado" : "", efecto), " fija");
 }
 
 /** LA MESA: la pregunta a la izquierda y «Antes de guardar» a la derecha (primero por debajo de 900 px). */
@@ -142,7 +143,7 @@ ${formularioDeDeclarar(e)}`, panelDeDeclarar(e))}
     : paginaDelMes(e);
   return pagina({
     titulo: "finco · vivienda",
-    encabezado: e.mes ? `Resolver tu vivienda de ${e.mes}` : "Lo que pagas de vivienda",
+    encabezado: e.mes ? `Resolver tu vivienda de ${mesLargo(e.mes)}` : "Lo que pagas de vivienda",
     ceja: "Categorizar · por total mensual",
     actual: "categorizar",
     volver: e.mes ? { href: RUTAS.vivienda, texto: "Volver a Lo que pagas de vivienda" } : { href: RUTAS.gasto, texto: "Volver a Tu gasto" },

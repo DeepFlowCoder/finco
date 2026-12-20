@@ -19,12 +19,12 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 
 // ── (1) SINTAXIS: la lib no importa dominio ni `node:fs` ────────────────────────────────────
 
-test("(1) the lib imports only `pagina-local.mjs` and the money formatter: no domain, no `node:*`", () => {
+test("(1) the lib imports only `pagina-local.mjs`, the money formatter and the date wording leaf: no domain, no `node:*`", () => {
   const src = readFileSync(join(HERE, "graficas.mjs"), "utf8")
     .split("\n").filter((l) => !/^\s*(\/\/|\*)/.test(l)).join("\n");
   const imports = [...src.matchAll(/^\s*(?:import|export)\s[^;]*?from\s+["']([^"']+)["']/gms)].map((x) => x[1]);
   assert.ok(imports.length >= 1, "no se leyó ni una importación: el test sería vacuo");
-  assert.deepEqual([...new Set(imports)].sort(), ["./pagina-local.mjs", "./pesos.mjs"]);
+  assert.deepEqual([...new Set(imports)].sort(), ["./fecha-palabras.mjs", "./pagina-local.mjs", "./pesos.mjs"]);
   assert.equal(/\bimport\s*\(|\brequire\s*\(/.test(src), false, "la lib carga módulos dinámicamente");
 });
 

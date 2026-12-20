@@ -5,6 +5,7 @@
 import { esc, panel, franja } from '../../pagina-local.mjs';
 import { RUTAS } from '../contrato.mjs';
 import { pagina, oculto, pesos, fecha } from './marco.mjs';
+import { mesLargo } from '../../fecha-palabras.mjs';
 
 const CSS = `
 .sh-hoja{display:grid;gap:20px}.sh-hoja p{margin:0}.sh-hoja form{margin:0;display:grid;gap:16px}
@@ -65,7 +66,7 @@ function comparacion(s) {
   const { observacion: o, puente: p, glosa, componentes } = s;
   const base = o.base;
   const filas = [fila('Saldo copiado del portal', dinero(o.centavos, o.moneda))];
-  if (base) filas.unshift(fila(`Saldo del estado · ${base.periodo}`, dinero(base.centavos, o.moneda_corte ?? 'moneda por confirmar')));
+  if (base) filas.unshift(fila(`Saldo del estado · ${mesLargo(base.periodo)}`, dinero(base.centavos, o.moneda_corte ?? 'moneda por confirmar')));
   if (p.neto_centavos !== null) filas.push(fila('Cambio neto · hoy menos corte', dinero(p.neto_centavos, o.moneda)));
   if (p.consumo_centavos !== null) {
     for (const c of componentes) filas.push(fila(c.nombre, dinero(o.componentes[c.campo], o.moneda)));
@@ -85,7 +86,7 @@ export function paginaSaldoHoy(e) {
   let form = '';
   if (elegida) {
     const base = elegida.base;
-    const resumen = base ? `<dl>${fila(`Estado de ${base.periodo}`, pesos(base.centavos))}</dl><p class="sh-glosa">${esc(s.nombreBase)} · moneda y fecha del corte por confirmar abajo. El saldo del corte se conserva.</p>` : '<p class="sh-espera">⊘ Falta un saldo de corte utilizable. Puedes guardar la observación en espera.</p>';
+    const resumen = base ? `<dl>${fila(`Estado de ${mesLargo(base.periodo)}`, pesos(base.centavos))}</dl><p class="sh-glosa">${esc(s.nombreBase)} · moneda y fecha del corte por confirmar abajo. El saldo del corte se conserva.</p>` : '<p class="sh-espera">⊘ Falta un saldo de corte utilizable. Puedes guardar la observación en espera.</p>';
     const campos = `<div class="sh-campos">${input('saldo', 'Saldo del portal (admite saldo a favor)', p, 'inputmode="decimal" required')}${input('fecha', 'Fecha de la observación', p, `type="date" required max="${esc(e.hoy)}"`)}${input('moneda', 'Moneda del portal (código de tres letras)', p, 'pattern="[A-Z]{3}" maxlength="3" required')}${elegir('pendientes', 'Operaciones pendientes', [['desconocidos', 'No sé si están incluidas'], ['excluidos', 'No están incluidas en este saldo'], ['incluidos', 'Este saldo incluye pendientes']], p.pendientes)}</div>`;
     const alcance = `<div class="sh-campos">${input('fecha_corte', 'Fecha de corte que dice ese estado', p, 'type="date"')}${input('moneda_corte', 'Moneda que dice ese estado', p, 'pattern="[A-Z]{3}" maxlength="3"')}${elegir('alcance', '¿Es el mismo tipo de saldo en ambas fechas?', [['desconocido', 'Todavía no lo sé'], ['equivalente', s.confirmacionAlcance]], p.alcance)}${elegida.entidad === 'tarjeta' ? elegir('tratamiento', 'MSI, disposiciones y diferimientos del periodo', [['desconocido', 'No conozco todos sus efectos'], ['conocido', 'Conozco sus efectos; están en los ajustes']], p.tratamiento) : oculto('tratamiento', 'desconocido')}</div>`;
     const componentes = `<details><summary>Pagos y ajustes para estimar consumo (opcional)</summary><div class="sh-dentro"><p class="sh-glosa">Sólo entre el corte y la observación, en la misma moneda. Vacío significa desconocido; escribe cero sólo si sabes que no hubo. Incluye cada efecto una sola vez.</p><div class="sh-campos">${s.componentes.map((c) => input(`c.${c.campo}`, c.nombre, p, 'inputmode="decimal"')).join('')}</div></div></details>`;
