@@ -116,6 +116,7 @@ ${listaDeMarcas(e.marcas)}`;
     titulo: "finco · pagos hechos",
     encabezado: "Ya lo pagué",
     ceja: "Pagos y deuda",
+    actual: "tablero", volver: { href: RUTAS.tablero, texto: "Volver al tablero" },
     cuerpo, acuse: e.acuse ?? null, huecos: e.huecos ?? [],
   });
 }

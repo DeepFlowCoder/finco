@@ -408,6 +408,7 @@ ${cuandoTermines(e)}
     titulo: "finco · categorizar",
     encabezado: "Categorizar por grupos",
     ceja: "Categorizar",
+    actual: "categorizar", volver: { href: RUTAS.gasto, texto: "Volver a Tu gasto" },
     css: CSS_GRUPOS,
     cuerpo, acuse: e.acuse ?? null, huecos: e.huecos ?? [],
   });

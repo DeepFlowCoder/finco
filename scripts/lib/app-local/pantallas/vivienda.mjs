@@ -144,7 +144,8 @@ ${formularioDeDeclarar(e)}`, panelDeDeclarar(e))}
     titulo: "finco · vivienda",
     encabezado: e.mes ? `Resolver tu vivienda de ${e.mes}` : "Lo que pagas de vivienda",
     ceja: "Categorizar · por total mensual",
-    volver: e.mes ? { href: RUTAS.vivienda, texto: "← Lo que pagas de vivienda" } : null,
+    actual: "categorizar",
+    volver: e.mes ? { href: RUTAS.vivienda, texto: "Volver a Lo que pagas de vivienda" } : { href: RUTAS.gasto, texto: "Volver a Tu gasto" },
     css: CSS_CATEGORIZAR,
     cuerpo: `<div class="cat-hoja">\n${cuerpo}\n</div>`, acuse: e.acuse ?? null, huecos: e.huecos ?? [],
   });

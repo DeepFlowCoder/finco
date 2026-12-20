@@ -57,7 +57,7 @@ ${franja("por-estados", "Ponerte al día", "lo que llega del banco y lo que falt
     titulo: "finco · app local",
     encabezado: "Tus tareas",
     ceja: "Finanzas del hogar",
-    css: CSS_PORTADA,
+    css: CSS_PORTADA, actual: "tablero",
     cuerpo, acuse: e.acuse ?? null, huecos: e.huecos ?? [],
   });
 }
@@ -77,6 +77,6 @@ export function paginaRechazo(e) {
     titulo: "finco · no se pudo",
     encabezado: e.titulo ?? "No se pudo",
     cuerpo: `<p class="meta">Nada se escribió.</p><p><a href="${RUTAS.portada}">volver a la portada</a></p>`,
-    huecos: e.huecos ?? [],
+    huecos: e.huecos ?? [], sinDestino: true,
   });
 }

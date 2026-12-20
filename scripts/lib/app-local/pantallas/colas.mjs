@@ -113,7 +113,8 @@ ${marcar ? ventanaDeBoda(e) : ""}
     titulo: `finco · ${e.cola}`,
     encabezado: TITULOS[e.cola] ?? e.cola,
     ceja: "Categorizar · de a una",
-    volver: e.cola === "pendientes" ? null : { href: RUTAS.grupos, texto: "← Categorizar por grupos" },
+    actual: "categorizar",
+    volver: e.cola === "pendientes" ? { href: RUTAS.gasto, texto: "Volver a Tu gasto" } : { href: RUTAS.grupos, texto: "Volver a Categorizar por grupos" },
     css: CSS_CATEGORIZAR,
     cuerpo, acuse: e.acuse ?? null, huecos: e.huecos ?? [],
   });

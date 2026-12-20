@@ -38,7 +38,7 @@ ${h.pagina < h.paginas ? `<a href="${RUTAS.historial}?pagina=${h.pagina + 1}">M�
   const alcance = `<p class="his-nota">Aquí ves los actos registrados, del más reciente al más antiguo, con la hora de la Mac. También se indican los intentos que terminaron sin cambios o con un error.</p>
 <p class="his-nota">Sólo se muestra el tipo de dato: sin montos, nombres de cuentas ni descripciones de movimientos. Los registros anteriores pueden no tener autor ni detalle del resultado. Un guardado puede dejar más de un registro.</p>`;
   return pagina({ titulo: "finco · historial", encabezado: "Historial de cambios", ceja: "Finanzas del hogar", lado: `<span class="his-nota">Solo lectura</span>`,
-    volver: { href: RUTAS.portada, texto: "Tus tareas" }, css: CSS_HISTORIAL,
+    actual: "registro", volver: { href: RUTAS.registro, texto: "Volver a Tu registro" }, css: CSS_HISTORIAL,
     cuerpo: franja("his-registro", "Lo que se guardó", "y los intentos de guardado", panel("Actos registrados", "del más reciente al más antiguo", `${incompleto}${lista}${navegacion}`))
       + franja("his-alcance", "Qué incluye", "el alcance del registro", panel("Cómo leer este historial", "", alcance)),
     huecos: e.huecos ?? [], acuse: e.acuse ?? null });
