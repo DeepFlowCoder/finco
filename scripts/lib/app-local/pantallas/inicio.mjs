@@ -2,7 +2,7 @@
 // that has not brought in its first data. PURE view, no JavaScript, nothing is calculated here.
 //
 // It states the three things the board is built from (income · accounts, cards and loans · the first statement),
-// how many are done, and offers exactly one filled button, on the first step still missing. The sections of the
+// how many are done, and which missing step comes next. The sections of the
 // board that need a missing step are not drawn empty: each is ONE short dashed line that says which step makes it
 // appear. That line is the declared gap (AGENTS.md, coverage rule): the page draws no figure, so it never draws a
 // $0, an empty chart axis or a progress bar that is not a count of finished steps.
@@ -63,10 +63,10 @@ const boton = (p, lleno) => (p.alta
   : `<a class="k-boton${lleno ? " is-filled" : ""}" href="${esc(p.href)}"${p.guarda ? ` data-guarda="${esc(p.guarda)}"` : ""}>${esc(p.boton)}</a>`);
 const otras = (p) => (p.otras ? `<div class="ini-otras">o agrega ${p.otras.map(([e, t]) => alta(e, t, "ini-enlace")).join(" o ")}</div>` : "");
 
-function paso(p, estado) {
+function paso(p, estado, primary) {
   const hecho = estado.pasos[p.n - 1].hecho;
   const siguiente = estado.siguiente === p.n;
-  const pie = hecho ? `<p class="ini-listo">✓ Listo</p>` : `<div>${boton(p, siguiente)}</div>${otras(p)}`;
+  const pie = hecho ? `<p class="ini-listo">✓ Listo</p>` : `<div>${boton(p, siguiente && primary)}</div>${otras(p)}`;
   return `<li class="ini-paso" data-paso="${p.n}" data-estado="${hecho ? "hecho" : siguiente ? "siguiente" : "luego"}"><span class="ini-n">Paso ${p.n} de ${TOTAL_DE_PASOS}</span><h3>${esc(p.titulo)}</h3><p>${esc(p.porque)}</p>${pie}</li>`;
 }
 
@@ -74,14 +74,14 @@ function paso(p, estado) {
  * The panel. `donde` is «tablero» or «registro»; `ventana` is true on the Mac window, the only place that serves
  * `finco-ventana:` links; `enUso` is true when the ledger already has rows but no account, card or loan.
  */
-export function panelDeInicio(estado, { donde, ventana = false, enUso = false } = {}) {
+export function panelDeInicio(estado, { donde, ventana = false, enUso = false, primary = true } = {}) {
   const lede = donde === "registro"
     ? `${enUso ? "Aún no tienes cuentas, tarjetas ni préstamos" : "Tu registro está vacío"}: aquí empieza todo. Sin dato no es cero: cada parte del tablero aparece cuando llega lo que necesita.`
     : "Todavía no hay cifras que mostrar. Sin dato no es cero: cada parte aparece cuando llega lo que necesita.";
   const barra = `<div class="ini-fila"><span class="ini-prog">${estado.hechos} de ${TOTAL_DE_PASOS}</span><div class="ini-barra" role="img" aria-label="${estado.hechos} de ${TOTAL_DE_PASOS} pasos">${estado.pasos.map((p) => `<i${p.hecho ? ' class="hecho"' : ""}></i>`).join("")}</div><span class="ini-mac">Lo que escribas se guarda sólo en esta Mac</span></div>`;
   const trae = ventana ? `<p class="ini-trae">¿Ya usabas finco en otra carpeta o en otra Mac? <a class="k-action" href="finco-ventana:importar">Trae tus datos</a></p>` : "";
   return `<section class="ini" id="inicio" data-inicio="${esc(donde)}" aria-labelledby="ini-t"><h2 id="ini-t">Tu tablero se arma con tres cosas</h2><p class="ini-lede">${esc(lede)}</p>${barra}`
-    + `<ol class="ini-pasos">${PASOS.map((p) => paso(p, estado)).join("")}</ol>${trae}</section>`;
+    + `<ol class="ini-pasos">${PASOS.map((p) => paso(p, estado, primary)).join("")}</ol>${trae}</section>`;
 }
 
 export const CSS_INICIO = `.ini{background:var(--t-sup);border:1px solid var(--t-linea);border-radius:var(--r-3);padding:var(--sp-4) var(--sp-5);margin:0 0 var(--sp-5);display:grid;gap:var(--sp-2)}

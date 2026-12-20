@@ -25,7 +25,8 @@ import { leerInsumos, leerTablero } from "./app-local/insumos.mjs";
 import { LECTURA_PARA_TARJETAS } from "./app-local/rutas/por-decidir.mjs";
 import { componerSobreLectura } from "./acciones/semana.mjs";
 import { reclasificar, filtrosDeCola } from "./acciones/reclasificar.mjs";
-import { compareWithClosedList, CLOSED_LIST_PAGES, checkPage } from "../../tests/herramientas/arnes-reglas.mjs";
+import { openLedger } from "./ledger.mjs";
+import { compareWithClosedList, CLOSED_LIST_PAGES, checkPage, countFilledButtons } from "../../tests/herramientas/arnes-reglas.mjs";
 import { juzgarPagina, textoVisible } from "./lenguaje-claro.mjs";
 import { configuracionHogar, crearManejadorHogar } from "./hogar-receptor.mjs";
 import { guardarPersonas, abrirEnrolamiento } from "./hogar-disco.mjs";
@@ -404,6 +405,31 @@ test("at most one filled button in the block, and it is on the first row", () =>
   assert.equal(filas.length, TOPE_DE_TARJETAS);
   assert.deepEqual(filas.map((f) => (f.match(/is-filled/g) ?? []).length), [1, 0, 0]);
 });
+
+for (const variant of ["completo", "vacio"]) {
+  test(`only Save is emphasized during level confirmation (${variant} fixture)`, async () => {
+    await conHogar(({ rutas, app }) => {
+      if (variant === "vacio") {
+        // Income unlocks the level selector before the household has finished the guided start.
+        const db = openLedger(rutas.db);
+        try { db.prepare("INSERT INTO ingreso (etiqueta) VALUES (?)").run("Ingreso sintético"); }
+        finally { db.close(); }
+      }
+      const p = app();
+      const board = p("GET", RUTAS.tablero, {}, { nivel: "agresivo" }).cuerpo;
+      const form = board.match(new RegExp(`<form method="post" action="${RUTAS.nivelSimular}">(.*?)</form>`, "s"));
+      assert.ok(form, "the board offers the level change");
+      const { codigo, cuerpo } = p("POST", RUTAS.nivelSimular, ocultos(form[1]));
+      assert.equal(codigo, 200);
+      assert.equal(countFilledButtons(cuerpo), 1);
+      const save = cuerpo.match(new RegExp(`<form method="post" action="${RUTAS.nivelGuardar}">(.*?)</form>`, "s"));
+      assert.ok(save && countFilledButtons(save[1]) === 1, "the level confirmation owns the main action");
+      assert.ok(tarjetas(board).length > 0);
+      assert.deepEqual(tarjetas(cuerpo).map(titulo), tarjetas(board).map(titulo));
+      if (variant === "vacio") assert.match(cuerpo, /Agregar una cuenta<\/button>/);
+    }, { variante: variant });
+  });
+}
 
 test("a payment row is delivered only to a role that can use the payment act", () => {
   const html = paginaCon(componerTarjetas({ hoy: HOY, asuntos: [pagoDe()], proximos: { eventos: [] } }));
