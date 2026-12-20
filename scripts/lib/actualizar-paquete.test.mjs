@@ -6,6 +6,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -305,14 +306,23 @@ test("a write lock held by someone else refuses install and go-back, and changes
 // The states below are the files `cambiarPaquete` leaves when the process stops at each step (not a phase
 // set by hand after a success): the journal is written before the swap, the ledger is restored before it,
 // and the swap is two renames. Each starts from a finished v1.3 -> v1.4 install with the v1.4 app running.
+/** Every row of every table, in order: the ledger's content, not its bytes (opening it can rewrite the file header). */
+function filasDelLibro(ruta) {
+  const db = new DatabaseSync(ruta, { readOnly: true });
+  try {
+    const tablas = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all();
+    return Object.fromEntries(tablas.map(({ name }) => [name, db.prepare(`SELECT * FROM "${name}" ORDER BY rowid`).all()]));
+  } finally { db.close(); }
+}
+
 async function instalacionCortada(t) {
   const h = hogar(t);
   const { sistema: s } = sistema();
   await cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: s });
   const datos = join(h.raiz, "data"), carpeta = join(h.raiz, ".versiones");
   const punto = await crearPunto({ raizDatos: datos, motivo: "instalar" });
-  // The first install left its own v1.3 copy in `anterior`; the pending v1.5 install names none of it, so it goes.
-  rmSync(join(carpeta, "anterior"), { recursive: true, force: true });
+  // The first install left its v1.3 copy in `anterior`; the engine drops it only when the v1.5 install swaps in,
+  // so the cut state keeps it, as the engine really leaves it.
   const estado = leerEstadoVersion(datos);
   // v1.4 is the app that runs; a v1.5 install was about to replace it.
   rmSync(join(carpeta, "anterior-nuevo"), { recursive: true, force: true });
@@ -344,16 +354,19 @@ test("a cut while the ledger is being restored, with the ledger missing: go-back
   const c = await instalacionCortada(t);
   // A real go-back state: the v1.5 app is running (the install finished its swap), and the record says `volviendo`
   // toward v1.4 with the restore flag set.
+  const ledger = join(c.datos, "base_datos/ledger.sqlite");
+  // The restore point was taken in instalacionCortada, before any change here: its ledger is these bytes.
+  const contenidoDelPunto = filasDelLibro(ledger);
   rmSync(c.h.paquete, { recursive: true, force: true });
   app(c.h.paquete, "v1.5", migracionesReales);
   writeFileSync(join(c.datos, "version-instalada.json"), JSON.stringify({ ...c.pendiente, fase: "volviendo", restaurar: true,
     actual: { version: "v1.4", commit: commitDe("v1.4") } }));
-  rmSync(join(c.datos, "base_datos/ledger.sqlite"), { force: true });
+  rmSync(ledger, { force: true });
   assert.equal(leerPaquete(c.h.paquete).version, "v1.5");
   const preguntas = [];
   await cambiarPaquete({ ...opciones(c.h), volver: true, sistema: c.s, confirmar: async (p) => { preguntas.push(p); return true; } });
   assert.equal(preguntas.length, 2);
-  assert.equal(existsSync(join(c.datos, "base_datos/ledger.sqlite")), true);
+  assert.deepEqual(filasDelLibro(ledger), contenidoDelPunto, "the restored ledger holds the restore point's rows");
   assert.equal(leerPaquete(c.h.paquete).version, "v1.4");
   assert.equal(leerEstadoVersion(c.datos).fase, "instalada");
 });
