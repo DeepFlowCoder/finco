@@ -81,7 +81,7 @@ import { fechaCorta as fechaDePalabras, mesCorto as mesDePalabras, nombreDelMes,
 import { avisosDelComparado, avisosDelTablero, lineaDeAviso, palabraDeLimite, todosDentro, PALABRAS_DE_LIMITE } from "./avisos-de-limite.mjs";
 
 
-/** `2026-10-22` → `22 oct`, escapado para HTML. El formato es el de `fecha-palabras.mjs`. */
+/** `2026-10-22` → `22 oct`, HTML-escaped. */
 export const fechaCorta = (f) => esc(fechaDePalabras(f));
 /** `2027-03` → `mar 2027`, escapado para HTML. */
 export const mesCorto = (m) => esc(mesDePalabras(m));

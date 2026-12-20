@@ -231,6 +231,11 @@ test("§P2-5 · la ref se TOCA y la causa es un BOTÓN; el conjunto simula antes
     assert.equal(r.codigo, 200);
     html = r.cuerpo;
     assert.match(html, /cor-fila cor-elegida" id="fila-p2:4"/);
+    // The chosen row reads in words everywhere a person sees it: the list, the footer, the alt text; the raw reference only travels in attributes.
+    const visible = html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<(?!img\b)[^>]*>/g, " ").replace(/<img[^>]*alt="([^"]*)"[^>]*>/g, " $1 ");
+    assert.match(visible, /Fila elegida:\s+línea 4 de la página 2/);
+    assert.doesNotMatch(visible, /\bp2:\d\b/);
+    assert.match(html, /<span class="cor-fecha">\d{1,2} \w{3} \d{4}<\/span>/, "a statement date keeps the year it was read with");
     // 2 · las cinco causas son botones, y ninguna se teclea.
     const causas = formDe(html, RUTAS.corregirCausa);
     assert.deepEqual(causas.botones.map((b) => b.value).sort(), [...MODOS_DE_FALLO].sort());

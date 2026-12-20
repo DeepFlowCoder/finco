@@ -8,7 +8,7 @@
 // se escribe en el repositorio. La prueba corre `juzgarPagina` sobre cada estado sintético
 // (`tests/herramientas/app-local-sintetica.mjs`).
 
-/** Cada entrada: qué patrón no puede llegar a una persona y qué decir en su lugar; con `enPagina`, sólo se juzga la página cuyo HTML lo cumple. */
+/** Each entry: a pattern that must not reach a person and what to say instead; with `enPagina`, only a page whose HTML matches it is judged. */
 export const PALABRAS_QUE_NO_LLEGAN = Object.freeze([
   { id: "comando", patron: /\bsh\s+ops\/|\bnode\s+scripts\//i, decir: "el paso en palabras («abre la app», «pídelo en la Mac»)" },
   { id: "terminal", patron: /\b(?:en|a|desde)\s+la\s+terminal\b|\bterminal\s+de\s+la\s+Mac\b/i, decir: "la acción de la app; el comando va en el bloque de mantenimiento" },
@@ -28,12 +28,11 @@ export const PALABRAS_QUE_NO_LLEGAN = Object.freeze([
   // Una tabla del libro se llama con la palabra sin tilde; escrita con tilde, «transacción» sí es de la persona.
   { id: "tabla-del-libro", patron: /(?<![\p{L}\d])(?:transaccion|asercion|verificacion|declaracion|categorizacion)(?![\p{L}\d])/u, decir: "«un estado de cuenta» o «tus movimientos»" },
   { id: "motivo-entre-corchetes", patron: /\[[a-z\d]+(?:-[a-z\d]+)+\]/u, decir: "la glosa del motivo en palabras; la clave queda en un atributo `data-`" },
-  // FINC-61: palabras de adentro de finco que «Ya lo pagué», «Tu semana» y las páginas de corrección dejaron de decir.
   { id: "jerga-de-juez", patron: /(?<![\p{L}\d])jue(?:z|ces)(?![\p{L}\d])/iu, decir: "la sección que lo dice («tu agenda de pagos», «tu revisión semanal»)" },
   { id: "jerga-de-cifra", patron: /(?<![\p{L}\d])(?:denominador|derivad[oa]s?)(?![\p{L}\d])/iu, decir: "«calculado» o la base de la cifra en palabras" },
   { id: "abrir-la-puerta", patron: /(?<![\p{L}\d])Abrir la (?:puerta|vista)(?![\p{L}\d])/u, decir: "un botón que nombra el lugar al que lleva («Abrir el tablero»)" },
   { id: "del-modelo", patron: /\(del modelo\)/i, decir: "nada: el origen de la cifra se dice en palabras («para no generar intereses»)" },
-  // Page-scoped (`enPagina`): the other screens keep «simular» until their own change.
+  // Scoped to «Ya lo pagué»: the other screens still say «simular».
   { id: "simular-en-pagos", patron: /(?<![\p{L}\d])simul\p{L}*/iu, enPagina: /<title>finco · pagos hechos<\/title>/, decir: "«ver qué cambiaría»; las demás pantallas conservan «simular» hasta su propio cambio" },
   { id: "elegir-referencia", patron: /(?<![\p{L}\d])elegir p\d+:\d+/iu, decir: "«Corregir línea 2 de la página 2»" },
 ]);

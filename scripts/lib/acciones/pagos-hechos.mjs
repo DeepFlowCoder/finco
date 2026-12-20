@@ -29,7 +29,7 @@ import { abrirLedgerDeLectura, insumosDePagos } from "../pagos-disco.mjs";
 import { tablaExiste } from "../ledger.mjs";
 import { construirModeloPagos } from "../pagos-modelo.mjs";
 import { validarModeloPagos } from "../pagos-contrato.mjs";
-import { porPagarDelModelo, montoDelModelo, erroresDePagoHecho, MOTIVOS_DE_RETIRO, TIPOS_POR_ENTIDAD } from "../pago-hecho.mjs";
+import { porPagarDelModelo, montoDelModelo, montoDeLaCelda, celdaDelModelo, erroresDePagoHecho, MOTIVOS_DE_RETIRO, TIPOS_POR_ENTIDAD } from "../pago-hecho.mjs";
 import { normalizarEtiqueta } from "../identidad-entidad.mjs";
 import { parseAmountToCentavos } from "../ingesta.mjs";
 import { correr } from "../verificar-receptor.mjs";
@@ -58,11 +58,35 @@ function leer(rutas, hoy) {
   } finally { db.close(); }
 }
 
+/**
+ * What the model already holds for each payment type of a debt (`celdaDelModelo`, never recalculated):
+ * the cell with its state, validity and gloss, plus whether it can be marked at all (`registrable`: a
+ * positive whole amount, the same test `simular` applies). A zero or a credit is shown as what it is.
+ */
+function montosDe(modelo, x) {
+  return Object.fromEntries(x.tipos.filter((t) => t !== "otro").map((t) => {
+    const r = celdaDelModelo(modelo, { entidad: x.entidad, etiqueta: x.etiqueta, tipo: t });
+    const c = r.ok ? r.celda : null;
+    return [t, {
+      estado: c?.estado ?? "sin-dato", centavos: Number.isInteger(c?.centavos) ? c.centavos : null,
+      vigente: c?.vigente !== false, glosa: c?.glosa ?? null, motivo: c?.motivo ?? r.motivo ?? null,
+      registrable: montoDeLaCelda(r).ok,
+    }];
+  }));
+}
+
+/** Whether the card's sheet gate is open: closed, its amounts are the model's but not yet checked against the statement. */
+function fichaAbierta(modelo, x) {
+  if (x.entidad !== "tarjeta") return null;
+  const f = modelo.fichas.find((y) => normalizarEtiqueta(y.etiqueta) === normalizarEtiqueta(x.etiqueta));
+  return f ? f.compuerta?.estado === "confiable" : null;
+}
+
 /** VER: lo por pagar y las marcas, con su estado. */
 export function ver(rutas, { hoy } = {}) {
   const l = leer(rutas, hoy);
   if (!l.ok) return l;
-  return { ok: true, hoy, rutas, insumos: l.insumos, modelo: l.modelo, porPagar: porPagarDelModelo(l.modelo), marcas: l.modelo.pagos_hechos };
+  return { ok: true, hoy, rutas, insumos: l.insumos, modelo: l.modelo, porPagar: porPagarDelModelo(l.modelo).map((x) => ({ ...x, montos: montosDe(l.modelo, x), ficha_abierta: fichaAbierta(l.modelo, x) })), marcas: l.modelo.pagos_hechos };
 }
 
 const mismo = (a, b) => normalizarEtiqueta(a) === normalizarEtiqueta(b);

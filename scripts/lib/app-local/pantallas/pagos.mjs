@@ -39,6 +39,13 @@ function montoDelRenglon(c) {
   return `<span class="cifra">${esc(cifra(c.centavos))}</span>${notas.length ? `<small>${esc(notas.join(" · "))}</small>` : ""}`;
 }
 
+/** Where a secondary amount comes from, so a declared minimum never reads as a documented one. */
+function procedencia(c) {
+  if (!c) return "";
+  const partes = [c.estado === "declarado" ? "~ declarado" : "", c.vigente === false ? "no vigente" : "", Number.isInteger(c.centavos) ? "" : (c.glosa ?? c.motivo ?? "")].filter(Boolean);
+  return partes.length ? ` (${partes.join(", ")})` : "";
+}
+
 /** The kinds a debt admits, the amount that avoids interest or the planned one first. */
 const tiposEnOrden = (x) => ["pngi", "previsto", "minimo"].filter((t) => x.tipos.includes(t));
 
@@ -47,9 +54,9 @@ function datosDelRenglon(x) {
   const m = x.montos ?? {};
   const [principal, ...resto] = tiposEnOrden(x);
   const nota = principal === "pngi" ? "para no generar intereses" : x.entidad === "prestamo" ? "lo previsto en tu plan" : "lo previsto en tu registro";
-  const otros = resto.map((t) => `${TIPO_DE_PAGO[t]} ${cifra(m[t]?.centavos)}${m[t]?.vigente === false ? " (no vigente)" : ""}`).join(" · ");
+  const otros = resto.map((t) => `${TIPO_DE_PAGO[t]} ${cifra(m[t]?.centavos)}${procedencia(m[t])}`).join(" · ");
   return `<div><b>${esc(x.etiqueta)}</b><small>${esc(nombreDeEntidad(x.entidad))} · ${esc(cuando(x))}</small></div>
-<div>${montoDelRenglon(m[principal])}<small>${esc(nota)}${otros ? ` · ${esc(otros)}` : ""}</small></div>`;
+<div>${montoDelRenglon(m[principal])}<small>${esc(nota)}${otros ? ` · ${esc(otros)}` : ""}</small>${x.ficha_abierta === false ? `<small>los datos de esta tarjeta aún no están verificados con su estado de cuenta</small>` : ""}</div>`;
 }
 
 function formularioDeMarca(x, hoy) {
@@ -145,7 +152,7 @@ export function paginaPagos(e) {
   const origen = v.disponible_origen === "declarado" || v.disponible_origen === "calculado" ? v.disponible_origen : "";
   const cifraResumen = (nombre, valor, base) => `<div><span>${esc(nombre)}</span><b>${esc(valor)}</b><small>${base ? esc(base) : "&nbsp;"}</small></div>`;
   const juicio = veredictoEnPalabras(v);
-  const resumen = `<div class="mq-resumen">${cifraResumen(nombreDeCifra("pagos-mes", { mayuscula: true }), cifra(v.disponible_centavos), origen || (Number.isInteger(v.disponible_centavos) ? "" : "nadie lo ha declarado"))}${cifraResumen("Ya pagaste", cifra(v.pagado_centavos), "tarjetas y préstamos que marcaste; sin gastos fijos ni traspasos")}${cifraResumen("Te queda para pagar", cifra(v.queda_centavos), "lo que tienes para pagar deudas, menos lo que ya pagaste")}${cifraResumen("¿Cabe en tu mes?", juicio.valor, juicio.base)}</div>`;
+  const resumen = `<div class="mq-resumen">${cifraResumen(nombreDeCifra("pagos-mes", { mayuscula: true }), cifra(v.disponible_centavos), origen || (Number.isInteger(v.disponible_centavos) ? "" : "nadie lo ha declarado"))}${cifraResumen("Ya pagaste", cifra(v.pagado_centavos), "lo que marcaste y sí descontó de lo que tenías (de un préstamo, sólo lo que pasa de su mensualidad); sin gastos fijos ni traspasos")}${cifraResumen("Te queda para pagar", cifra(v.queda_centavos), "lo que tienes para pagar deudas, menos lo que ya pagaste")}${cifraResumen("¿Cabe en tu mes?", juicio.valor, juicio.base)}</div>`;
   const alertas = e.marcas.filter((x) => ["monto-distinto", "no-encontrado", "ambiguo"].includes(x.estado));
   const aviso = alertas.length
     ? `<div class="marca-hueco"><span class="clase">⚠ ${alertas.length === 1 ? "Un pago marcado no casa" : `${alertas.length} pagos marcados no casan`} con el documento</span> — retíralos y vuelve a marcar el monto real, o revisa la fecha.</div>` : "";

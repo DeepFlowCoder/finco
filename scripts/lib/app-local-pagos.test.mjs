@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { manejar } from "./app-local/app.mjs";
 import { RUTAS, validarEstado } from "./app-local/contrato.mjs";
 import { openLedger, leerPagosHechos } from "./ledger.mjs";
-import { ledgerDePagosEnDisco, marcarDirecto } from "./pago-hecho-sintetico.mjs";
+import { ledgerDePagosEnDisco, marcarDirecto, HOY_SINT } from "./pago-hecho-sintetico.mjs";
 import { argumentosDelHijo } from "./acciones/pagos-hechos.mjs";
 import { correr } from "./verificar-receptor.mjs";
 import { hoyLocal } from "./fecha-local.mjs";
@@ -99,7 +99,7 @@ async function marcarComoPersona(a, etiqueta, { boton, forma = 0, escribe = {}, 
 test("FINC-61 · «Ya lo pagué» shows one row per payment with its date in words, its buttons and nothing chosen beforehand", () => {
   const a = app();
   try {
-    const r = a.pedir("GET", RUTAS.pagos);
+    const r = a.pedir("GET", RUTAS.pagos, {}, { hoy: HOY_SINT });
     assert.equal(r.codigo, 200, r.cuerpo);
     const botones = (etiqueta) => renglon(r.cuerpo, etiqueta).flatMap((f) => [...f.dentro.matchAll(/<(?:button|summary)[^>]*>([^<]*)</g)].map((b) => b[1]));
     assert.deepEqual(botones("Azul"), ["Pagué el total", "El mínimo", "Cambiar el día", "Otro monto", "Ver qué cambiaría"]);
@@ -111,6 +111,9 @@ test("FINC-61 · «Ya lo pagué» shows one row per payment with its date in wor
     assert.doesNotMatch(r.cuerpo.replace(/<select name="motivo">[\s\S]*?<\/select>/g, ""), /<option/, "sin marcas no hay otra lista que elegir");
     assert.doesNotMatch(sinMarcado(r.cuerpo), /gasto_fijo|\(del modelo\)|simular|2026-1\d-\d\d/);
     assert.match(sinMarcado(r.cuerpo), /Te queda para pagar/);
+    assert.match(sinMarcado(r.cuerpo), /Ya pagaste[\s\S]*sí descontó de lo que tenías \(de un préstamo, sólo lo que pasa de su mensualidad\); sin gastos fijos ni traspasos/, "the base says what was left out of the figure");
+    assert.match(sinMarcado(r.cuerpo), /el mínimo \$500 \(~ declarado\)/, "a declared minimum never reads as a documented one");
+    assert.match(sinMarcado(r.cuerpo), /los datos de esta tarjeta aún no están verificados con su estado de cuenta/, "the card's closed gate is said beside its amounts");
   } finally { a.limpiar(); }
 });
 
@@ -290,8 +293,44 @@ test("P6 · negativas NOMBRADAS: deuda que ya no está (409), tipo que no admite
     const dup = n({ entidad: "tarjeta", etiqueta: "Azul", tipo: "otro", fecha: AYER, monto: "100" });
     assert.equal(dup.codigo, 409);
     assert.match(dup.cuerpo, /marca-duplicada/);
+    assert.match(sinMarcado(dup.cuerpo), /Ese mismo pago ya está marcado[^.]*\.[\s\S]*es el pago #1/, "the refusal names the mark it repeats, in the payment's words");
+    assert.doesNotMatch(sinMarcado(dup.cuerpo), /marca viva/);
     assert.equal(filas(a.ruta).length, 1);
   } finally { a.limpiar(); }
+});
+
+test("FINC-61 · a refused payment speaks in payment words: no model, a busy lock, an invalid retire reason", async () => {
+  const a = app();
+  try {
+    const roto = openLedger(a.ruta);
+    roto.exec("DROP TABLE tarjeta");
+    roto.close();
+    const sinModelo = a.pedir("POST", RUTAS.pagosSimular, { entidad: "tarjeta", etiqueta: "Azul", tipo: "pngi" });
+    assert.match(sinMarcado(sinModelo.cuerpo), /no se puede marcar ni retirar nada/);
+    assert.doesNotMatch(sinMarcado(sinModelo.cuerpo), /simular/i);
+  } finally { a.limpiar(); }
+  const b = app();
+  try {
+    const pedido = { entidad: "tarjeta", etiqueta: "Azul", tipo: "otro", fecha: AYER, monto: "100" };
+    const s = b.pedir("POST", RUTAS.pagosSimular, pedido);
+    let soltar;
+    const espera = new Promise((ok) => { soltar = ok; });
+    const primero = b.pedir("POST", RUTAS.pagosGuardar, { ...pedido, token: token(s.cuerpo) }, { ejecutar: async () => { await espera; return { stdout: "" }; } });
+    const segundo = await b.pedir("POST", RUTAS.pagosGuardar, { ...pedido, token: token(s.cuerpo) }, { ejecutar: async () => ({ stdout: "" }) });
+    soltar();
+    await primero;
+    assert.equal(segundo.codigo, 409);
+    assert.match(sinMarcado(segundo.cuerpo), /Espera a que termine y vuelve a intentarlo/);
+    assert.doesNotMatch(sinMarcado(segundo.cuerpo), /simular/i);
+  } finally { b.limpiar(); }
+  const c = app();
+  try {
+    const db = openLedger(c.ruta);
+    marcarDirecto(db, { fecha: AYER, centavos: 10000, declarado_en: HOY });
+    db.close();
+    const r = c.pedir("POST", RUTAS.pagosRetirarSimular, { id: String(filas(c.ruta)[0].id), motivo: "inventado" });
+    assert.match(sinMarcado(r.cuerpo), /el motivo del retiro no es uno de la lista/);
+  } finally { c.limpiar(); }
 });
 
 test("P6 · el contrato de la página es FAIL-CLOSED: un estado sin glosa o con un estado de marca desconocido no se dibuja", () => {

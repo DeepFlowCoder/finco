@@ -1,5 +1,4 @@
 import { RUTAS } from "../contrato.mjs";
-import { montoDelModelo, celdaDelModelo } from "../../pago-hecho.mjs";
 import { nombreDeEntidad } from "../../nombres-del-hogar.mjs";
 import { fechaConAnio } from "../../fecha-palabras.mjs";
 import { CARA_DE_MARCA, MOTIVO_DE_RETIRO, POR_DE_MARCA } from "../../pagos-palabras.mjs";
@@ -10,23 +9,6 @@ import { base, codigoDe, dibujar as dibujarComun, glosa, hueco, rechazo } from "
 /** Las rutas del acto: las de la app más la RAÍZ de la cobertura y del presupuesto (la de `ctx`, como `/tablero`). */
 export const rutasDePagos = (ctx) => ({ ...ctx.rutas, raiz: ctx.raiz ?? null });
 
-/**
- * What the model already holds for each payment type of a debt (`celdaDelModelo`, never recalculated):
- * the cell with its state, validity and gloss, plus whether it can be marked at all (`registrable`: a
- * positive whole amount, the same test `simular` applies). A zero or a credit is shown as what it is.
- */
-function montosDe(modelo, x) {
-  return Object.fromEntries(x.tipos.filter((t) => t !== "otro").map((t) => {
-    const r = celdaDelModelo(modelo, { entidad: x.entidad, etiqueta: x.etiqueta, tipo: t });
-    const c = r.ok ? r.celda : null;
-    return [t, {
-      estado: c?.estado ?? "sin-dato", centavos: Number.isInteger(c?.centavos) ? c.centavos : null,
-      vigente: c?.vigente !== false, glosa: c?.glosa ?? null, motivo: c?.motivo ?? r.motivo ?? null,
-      registrable: montoDelModelo(modelo, { entidad: x.entidad, etiqueta: x.etiqueta, tipo: t }).ok,
-    }];
-  }));
-}
-
 /** The glosas this screen says in its own words; the shared ones speak to the terminal («vuelve a simular»). */
 const GLOSAS_DE_PAGOS = Object.freeze({
   "simulacion-caducada": "Algo cambió desde que viste este pago (tus pagos o tus cuentas), así que no se guardó nada. Pulsa otra vez el botón del pago para ver qué cambiaría ahora.",
@@ -34,18 +16,24 @@ const GLOSAS_DE_PAGOS = Object.freeze({
   "monto-sin-dato": "El modelo no tiene ese monto: usa «Otro monto» y escríbelo.",
   "tiempo-agotado": "El guardado tardó demasiado y no sabemos si terminó: abre la lista y revisa antes de volver a marcar.",
   "escritura-en-curso": "Ya se está guardando otro cambio. Espera a que termine y vuelve a intentarlo.",
+  "modelo-ilegible": "No se pudo armar el modelo de pagos desde tus movimientos, así que no se puede marcar ni retirar nada.",
+  "marca-duplicada": "Ese mismo pago ya está marcado (misma deuda, día y monto): no se cuenta dos veces.",
 });
 const DETALLE_DE_PAGOS = Object.freeze({
   "tipo-no-aplica": "ese tipo de pago no es de esta deuda", "monto-invalido": "el monto debe ser mayor que cero", "fecha-futura": "el día no puede ser después de hoy",
   "fecha-invalida": "el día no es válido", "fecha-requerida": "falta el día", "traspaso-no-aplica": "un traspaso no se marca aquí",
+  "motivo-invalido": "el motivo del retiro no es uno de la lista",
 });
 /** A 409 here names its author in the screen's words, never «vuelve a simular». */
 const dibujar = (estado, codigo = 200) => dibujarComun(estado, codigo, [], codigo === 409 ? atribucionDelConflicto({ enPalabras: true }) : null);
 const huecoDePago = (motivo, detalle = null) => {
-  const h = hueco(motivo, detalle && DETALLE_DE_PAGOS[detalle] ? DETALLE_DE_PAGOS[detalle] : null);
+  const dicho = detalle && DETALLE_DE_PAGOS[detalle] ? DETALLE_DE_PAGOS[detalle]
+    : motivo === "marca-duplicada" && /^#\d+$/.test(detalle ?? "") ? `es el pago ${detalle}` : null;
+  const h = hueco(motivo, dicho);
   return GLOSAS_DE_PAGOS[motivo] ? { ...h, glosa: GLOSAS_DE_PAGOS[motivo] } : h;
 };
-const detalleDe = (r) => (r.errores ?? []).find((c) => DETALLE_DE_PAGOS[c]) ?? null;
+/** The reason a refusal names beyond its code: an emitted error code, or the number of the duplicate mark. */
+const detalleDe = (r) => (r.errores ?? []).find((c) => DETALLE_DE_PAGOS[c]) ?? (typeof r.detalle === "string" ? r.detalle : null);
 
 function estadoDePagos(est, { simulacion = null, acuse = null, huecos = [] } = {}) {
   const v = est.modelo.veredicto;
@@ -56,7 +44,7 @@ function estadoDePagos(est, { simulacion = null, acuse = null, huecos = [] } = {
       disponible_centavos: v.disponible.centavos ?? null, disponible_origen: v.disponible_origen ?? null, pagado_centavos: v.pagado.centavos ?? null, queda_centavos: v.queda.centavos ?? null,
     },
     cobertura: est.modelo.cobertura ? { nivel: est.modelo.cobertura.nivel, frase: est.modelo.cobertura.frase } : null,
-    por_pagar: est.porPagar.map((x) => ({ ...x, montos: montosDe(est.modelo, x) })),
+    por_pagar: est.porPagar,
     marcas: est.marcas.map((x) => ({
       id: x.id, entidad: x.entidad, etiqueta: x.etiqueta, fecha: x.fecha, tipo: x.tipo, estado: x.estado, por: x.por,
       glosa: x.glosa, efecto_glosa: x.efecto_glosa ?? null, monto_centavos: x.monto.centavos,
@@ -72,7 +60,7 @@ function simulacionDePago(plan) {
 
 function verPagosHechos(_ins, { ctx, hoy, acuse = null, huecos = [], codigo = 200 }) {
   const est = pagosHechos.ver(rutasDePagos(ctx), { hoy });
-  if (!est.ok) return rechazo("No se pudo leer el modelo de pagos", [hueco(est.motivo, est.detalle ?? null)], 500);
+  if (!est.ok) return rechazo("No se pudo leer el modelo de pagos", [huecoDePago(est.motivo, est.detalle ?? null)], 500);
   return dibujar(estadoDePagos(est, { acuse, huecos }), codigo);
 }
 
@@ -81,7 +69,7 @@ const pedidoDe = (c) => ({ entidad: c.entidad, etiqueta: c.etiqueta, tipo: c.tip
 function simularPagoHecho(_ins, { cuerpo, ctx, hoy }) {
   if (!cuerpo.entidad || !cuerpo.etiqueta || !cuerpo.tipo) return rechazo("Faltan datos", [hueco("peticion-incompleta")], 400);
   const est = pagosHechos.ver(rutasDePagos(ctx), { hoy });
-  if (!est.ok) return rechazo("No se pudo leer el modelo de pagos", [hueco(est.motivo, est.detalle ?? null)], 500);
+  if (!est.ok) return rechazo("No se pudo leer el modelo de pagos", [huecoDePago(est.motivo, est.detalle ?? null)], 500);
   const plan = pagosHechos.simular(est, pedidoDe(cuerpo));
   return dibujar(estadoDePagos(est, { simulacion: simulacionDePago(plan) }), plan.ok ? 200 : codigoDe(plan.motivo));
 }
@@ -89,7 +77,7 @@ function simularPagoHecho(_ins, { cuerpo, ctx, hoy }) {
 function simularRetiroPago(_ins, { cuerpo, ctx, hoy }) {
   if (!cuerpo.id || !cuerpo.motivo) return rechazo("Faltan datos", [hueco("peticion-incompleta")], 400);
   const est = pagosHechos.ver(rutasDePagos(ctx), { hoy });
-  if (!est.ok) return rechazo("No se pudo leer el modelo de pagos", [hueco(est.motivo, est.detalle ?? null)], 500);
+  if (!est.ok) return rechazo("No se pudo leer el modelo de pagos", [huecoDePago(est.motivo, est.detalle ?? null)], 500);
   const plan = pagosHechos.simularRetiro(est, { id: cuerpo.id, motivo: cuerpo.motivo });
   return dibujar(estadoDePagos(est, { simulacion: simulacionDePago(plan) }), plan.ok ? 200 : codigoDe(plan.motivo));
 }
@@ -100,7 +88,7 @@ async function guardarPago(cuerpo, { ctx, hoy, ejecutar }, retirar) {
     return rechazo("Faltan datos", [hueco("peticion-incompleta")], 400);
   }
   const est = pagosHechos.ver(rutasDePagos(ctx), { hoy });
-  if (!est.ok) return rechazo("No se pudo leer el modelo de pagos", [hueco(est.motivo, est.detalle ?? null)], 500);
+  if (!est.ok) return rechazo("No se pudo leer el modelo de pagos", [huecoDePago(est.motivo, est.detalle ?? null)], 500);
   const negar = (motivo, detalle = null) => dibujar(estadoDePagos(est, { huecos: [huecoDePago(motivo, detalle)] }), codigoDe(motivo) === 200 ? 409 : codigoDe(motivo));
   const plan = retirar ? pagosHechos.simularRetiro(est, { id: cuerpo.id, motivo: cuerpo.motivo }) : pagosHechos.simular(est, pedidoDe(cuerpo));
   if (!plan.ok) return negar(plan.motivo, detalleDe(plan));

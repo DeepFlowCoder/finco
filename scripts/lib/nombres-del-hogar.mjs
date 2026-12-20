@@ -115,7 +115,7 @@ export function idDeOrigen({ origen = null, regla = null } = {}) {
   return origen === "local" && regla ? regla : origen;
 }
 
-// La fecha en palabras vive en `fecha-palabras.mjs`; se re-exporta porque estas dos ya se pedían de aquí.
+// Re-exported: callers still import these two from here.
 export { fechaCorta, mesCorto } from "./fecha-palabras.mjs";
 
 // ── el NOMBRE de cada cifra ─────────────────────────────────────────────────────────────────

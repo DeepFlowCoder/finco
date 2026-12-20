@@ -35,7 +35,7 @@ import { esc, envolver, REFERENTE_DE_PORTERO, CSS_GRAFICAS, CSS_TABLERO, CSS_PUE
 import { validarModeloPagos, proyectarSinMontos } from "./pagos-contrato.mjs";
 import { svgBarrasHorizontales, svgLineas, svgPresupuestoDiario, figuraVacia, COLOR_DE_CUBETA } from "./graficas.mjs";
 import { nombreDeCifra, nombreDeEntidad, COMPLETALO, COMPLETALO_EN_LA_MAC } from "./nombres-del-hogar.mjs";
-import { fechaConAnio, mesLargo } from "./fecha-palabras.mjs";
+import { fechaConAnio, fechaOMes, mesLargo } from "./fecha-palabras.mjs";
 import { FORMATOS_DE_PESOS, pesos } from "./pesos.mjs";
 
 /** Dónde se declara lo disponible y el abono: aún sin pantalla propia, así que se manda al bloque de mantenimiento de «Tu registro» (§14-NO). La página jamás nombra un comando. */
@@ -365,7 +365,7 @@ export function capaAgenda(m) {
         + `${e.persona ? `<p class="quien">${esc(e.persona)}</p>` : ""}${monto}${pago}</div>`;
     }).join("");
     return `<div class="dia"><div class="fecha"><span class="f">${esc(fechaConAnio(d.fecha))}</span><span class="w">${d.dias === 0 ? "hoy" : `en ${d.dias} ${plural(d.dias, "día", "días")}`}</span></div><div>${evs}</div></div>`;
-  }).join("") : `<p class="vacio">Nada vence en los próximos ${a.ventana_dias} días.${a.proximo ? ` Lo siguiente: ${esc(a.proximo)}.` : ""}</p>`;
+  }).join("") : `<p class="vacio">Nada vence en los próximos ${a.ventana_dias} días.${a.proximo ? ` Lo siguiente: ${esc(fechaOMes(a.proximo))}.` : ""}</p>`;
   const sinf = a.sin_fecha.length
     ? `<details class="plegado"><summary>Sin fecha en el modelo (${a.sin_fecha.length})</summary><div class="cuerpo"><ul>${
       a.sin_fecha.map((s) => `<li>${esc(s.etiqueta)} <span class="tag">${esc(nombreDeEntidad(s.entidad))}</span> — ${esc(s.glosa ?? s.motivo)}</li>`).join("")}</ul></div></details>` : "";
@@ -556,7 +556,7 @@ const prosa = (xs) => enProsa(xs.map((x) => esc(x)));
 function bloquePresupuesto(p, n) {
   if (!p) return "";
   const par = p.parametros;
-  const fuente = (x) => (x.fuente === "declarado" ? `declarado${x.desde ? ` desde ${esc(fechaConAnio(x.desde))}` : ""}` : "por defecto");
+  const fuente = (x) => (x.fuente === "declarado" ? `declarado${x.desde ? ` desde ${esc(fechaOMes(x.desde))}` : ""}` : "por defecto");
   const cab = `<h3>Tu presupuesto</h3><p class="apunte">Nivel de ajuste: <b>${esc(par.nivel.nombre)}</b> (conservar ${esc(par.nivel.pct)} % del gasto libre) — ${fuente(par.nivel)}.`
     + ` Lo mixto cuenta ${esc(par.pct_mixto_necesario.pct)} % necesario (${fuente(par.pct_mixto_necesario)}) y lo sin categoría ${esc(par.pct_sincat_necesario.pct)} % (${fuente(par.pct_sincat_necesario)}).</p>`;
   if (p.motivo) return `${cab}<div class="cuenta">${renglon("Gasto libre", "", celda(p.gasto_libre, n))}</div>`;

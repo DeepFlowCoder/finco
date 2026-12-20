@@ -23,7 +23,7 @@ const PUERTA_DE_VIA = Object.freeze({
   ficha: RUTAS.registro, alta: RUTAS.registro, perfil: RUTAS.registro, documentos: RUTAS.registro,
   bandeja: LISTA_DE_LA_BANDEJA, portal: RUTAS.estados, huecos: PASO_CONFIRMAR_UN_DATO, saldo: RUTAS.saldoHoy, anotar: RUTAS.anotar,
 });
-/** El botón de un asunto nombra el lugar al que lleva; un destino sin nombre cae en «Abrir» a secas. */
+/** A matter's button names where it leads; a destination without a name falls back to a bare «Abrir». */
 const NOMBRE_DE_DESTINO = Object.freeze({
   [RUTAS.pagos]: 'Abrir «Ya lo pagué»', [RUTAS.tablero]: 'Abrir el tablero', [RUTAS.suscripciones]: 'Abrir tus suscripciones',
   [RUTAS.registro]: 'Abrir Tu registro', [RUTAS.estados]: 'Abrir tus estados de cuenta', [LISTA_DE_LA_BANDEJA]: 'Abrir tus estados por cargar',

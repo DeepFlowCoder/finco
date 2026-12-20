@@ -377,7 +377,7 @@ test("§VISTA-3 · el despacho y sus rutas no definen jueces: deciden por las ac
     // Un módulo de rutas/ vive un nivel más abajo: `../X` es app-local, `../../X` es lib/ y `./X` es su hermano.
     const aLaRaizDeApp = (de) => (rel.startsWith("rutas/") ? (de.startsWith("./") ? `./rutas/${de.slice(2)}` : de.startsWith("../../") ? de.slice(3) : de.startsWith("../") ? `./${de.slice(3)}` : de) : de);
     for (const de of importsDe(rel)) {
-      assert.ok(/^\.\/(contrato|contrato-linea|insumos|gasto-cliente|por-decidir|pantallas\/[a-z-]+|rutas\/[a-z-]+)\.mjs$|^node:url$|^\.\.\/acciones\/[a-z-]+\.mjs$|^\.\.\/vivienda-mensual\.mjs$|^\.\.\/tablero-hogar-pantalla\.mjs$|^\.\.\/(pagina-local|fecha-local|fecha-palabras|pago-hecho|nombres-del-hogar|pagos-palabras|etiquetas|escritura-real|paso-confirmar|identidad-entidad|identidad-instalable|agentes-glosas|agentes-texto)\.mjs$/.test(aLaRaizDeApp(de)), `${rel} importa ${de}`);
+      assert.ok(/^\.\/(contrato|contrato-linea|insumos|gasto-cliente|por-decidir|pantallas\/[a-z-]+|rutas\/[a-z-]+)\.mjs$|^node:url$|^\.\.\/acciones\/[a-z-]+\.mjs$|^\.\.\/vivienda-mensual\.mjs$|^\.\.\/tablero-hogar-pantalla\.mjs$|^\.\.\/(pagina-local|fecha-local|fecha-palabras|nombres-del-hogar|pagos-palabras|etiquetas|escritura-real|paso-confirmar|identidad-entidad|identidad-instalable|agentes-glosas|agentes-texto)\.mjs$/.test(aLaRaizDeApp(de)), `${rel} importa ${de}`);
     }
     assert.doesNotMatch(codigoDe(join(LIB, rel)), /DatabaseSync|openLedger|writeFileSync|escribirJsonPrivado|reglaCasa|validarOverride|efectoDeRegla|categorizarLedger/, `${rel}: el despacho no escribe ni juzga: llama a \`aplicar\``);
   }
@@ -749,10 +749,10 @@ test("§ID-3 · la cola de SUELTAS: las mismas respuestas por la pantalla dejan 
     const pagina = pedir(app, "GET", "/cola", { consulta: { c: "sueltas" } });
     const f = formDe(pagina.cuerpo, RUTAS.colaSimular);
     const filas = [...f.dentro.matchAll(/name="(r\.[0-9a-f]+)"/g)].map((m) => m[1]);
+    const antes = huellaDelArbol(app.dir);
     const sim = enviar(app, f, { extra: { [filas[0]]: "gasto.compras", [filas[3]]: "gasto.salud" } });
     assert.equal(sim.codigo, 200);
-    const antes = huellaDelArbol(app.dir);
-    assert.equal(antes, huellaDelArbol(app.dir));
+    assert.equal(huellaDelArbol(app.dir), antes, "simular no escribe nada");
     const r = enviar(app, formDe(sim.cuerpo, RUTAS.colaGuardar));
     assert.equal(r.codigo, 200);
     assert.match(r.cuerpo, /✓ 2 corrección\(es\) guardada\(s\)/);

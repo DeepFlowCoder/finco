@@ -18,7 +18,7 @@
 
 import { esc, ANCHOS_DE_GRAFICA, pesosRedondos } from "./pagina-local.mjs";
 import { pesos } from "./pesos.mjs";
-import { mesLargo } from "./fecha-palabras.mjs";
+import { mesLargo, mesCorto } from "./fecha-palabras.mjs";
 
 const MASCARA = "·····";
 
@@ -188,7 +188,7 @@ function dibujarBarrasApiladas({ meses, series, linea = null, titulo, montos = f
     barras += `<text class="g-r" x="${(ancla === "start" ? padL : ancla === "end" ? ancho - padR : centro).toFixed(1)}" y="${(y(0) - 22).toFixed(1)}" text-anchor="${ancla}" fill="var(--suave)">sin estado</text>`;
     k = f + 1;
   }
-  const fechas = meses.map((m, i) => `${etiquetas?.[i] ?? m.slice(2)}${actuales.includes(i) ? "*" : ""}`);
+  const fechas = meses.map((m, i) => `${etiquetas?.[i] ?? mesCorto(m)}${actuales.includes(i) ? "*" : ""}`);
   barras += periodLabels(fechas, cx, alto - 8, ancho);
   // Un `<polyline>` POR segmento: donde hay un `null` la línea SE QUIEBRA — jamás un puente entre
   // los vecinos (rellenar el hueco es el defecto que esta lib existe para impedir).
@@ -250,7 +250,7 @@ function dibujarBarrasApiladas({ meses, series, linea = null, titulo, montos = f
  * Una o varias líneas por mes. Cada `lineas[i].datos[j] === null` quiebra la línea en ese punto
  * (un hueco, no un puente entre vecinos); `ciegos` son los índices donde el mes es INCOMPLETO y se
  * dibujan con un marcador hueco. Sin un solo punto con dato, no hay línea.
- * `etiquetas` (opcional) reemplaza las marcas del eje (por defecto el id recortado, `m.slice(2)`);
+ * `etiquetas` (opcional) reemplaza las marcas del eje (por defecto el mes en palabras, `mesCorto`);
  * `lineas[].atributo` (opcional) se inserta literal en cada `<polyline>` de la serie (un
  * `data-*` para que la página la identifique — el JS ACOTADO de `/gasto`, D-GASTO 2026-11-11).
  */
@@ -266,7 +266,7 @@ function dibujarLineas({ meses, etiquetas = null, lineas, titulo, montos = false
   const ticks = [0, 0.5, 1].map((f) =>
     `<line x1="${padL}" x2="${ancho - padR}" y1="${y(max * f).toFixed(1)}" y2="${y(max * f).toFixed(1)}" stroke="var(--linea)"/>`
     + `<text x="${padL - 6}" y="${(y(max * f) + 4).toFixed(1)}" text-anchor="end" fill="var(--suave)">${esc(rotuloDe(montos, max * f))}</text>`).join("");
-  const ejes = periodLabels(meses.map((m, i) => etiquetas?.[i] ?? m.slice(2)), x, alto - 14, ancho);
+  const ejes = periodLabels(meses.map((m, i) => etiquetas?.[i] ?? mesCorto(m)), x, alto - 14, ancho);
   const cuerpo = lineas.map((l) => {
     // Un `<polyline>` POR segmento: el `null` QUIEBRA la línea, no se une con el vecino.
     const atributo = l.atributo ? ` ${l.atributo}` : "";

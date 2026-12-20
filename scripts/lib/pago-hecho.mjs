@@ -500,7 +500,7 @@ export function saldoDePrestamoTrasPagos(saldo, tasa, pagos = []) {
   return { centavos: Math.max(0, s), motivo: "pago-a-capital", capital_centavos: capital, interes_centavos: interes };
 }
 
-/** La celda del modelo (con su estado, vigencia y glosa) de donde sale el monto de un tipo de pago; `ok:false` si la deuda o el tipo no existen. */
+/** The model cell (with its state, validity and gloss) an amount of a payment type comes from; `ok:false` when the debt or the type does not exist. */
 export function celdaDelModelo(modelo, { entidad, etiqueta, tipo }) {
   const k = normalizarEtiqueta(etiqueta);
   const donde = (lista) => (lista ?? []).find((x) => normalizarEtiqueta(x.etiqueta) === k);
@@ -529,7 +529,11 @@ export function celdaDelModelo(modelo, { entidad, etiqueta, tipo }) {
  * Sin número en la celda, se NIEGA con el motivo de la celda: «no hay número» no es «cero».
  */
 export function montoDelModelo(modelo, quien) {
-  const r = celdaDelModelo(modelo, quien);
+  return montoDeLaCelda(celdaDelModelo(modelo, quien));
+}
+
+/** The admissibility test of `montoDelModelo` on a cell already read, so a screen need not look it up twice. */
+export function montoDeLaCelda(r) {
   if (!r.ok) return r;
   const c = r.celda;
   if (!Number.isInteger(c?.centavos)) return { ok: false, motivo: c?.motivo ?? "saldo-sin-numero-en-el-modelo" };

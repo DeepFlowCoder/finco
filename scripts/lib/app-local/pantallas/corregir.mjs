@@ -10,7 +10,7 @@
 
 import { esc, franja, panel } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";
-import { fechaCorta, mesLargo } from "../../fecha-palabras.mjs";
+import { fechaConAnio, mesLargo } from "../../fecha-palabras.mjs";
 import { pagina, oculto, pesos, bloqueHueco, carpeta } from "./marco.mjs";
 
 const NOMBRES_DE_CAUSA = Object.freeze({
@@ -52,7 +52,7 @@ function srcDeRecorte(d, ref, { pagina: entera = false } = {}) {
 }
 
 const imagen = (d, ref, opciones = {}) =>
-  `<img src="${esc(srcDeRecorte(d, ref, opciones))}" loading="lazy" alt="${opciones.pagina ? "Página" : "Renglón"} de ${esc(ref)} en el PDF">`;
+  `<img src="${esc(srcDeRecorte(d, ref, opciones))}" loading="lazy" alt="${opciones.pagina ? "Página" : "Renglón"}: ${esc(etiquetaDeRef(ref))}, en el PDF">`;
 
 /**
  * El papel al lado de la fila (§8). En capa de texto el recorte sale junto a la fila; en un
@@ -115,7 +115,7 @@ function estadoDelMes(d) {
 
 function fila(d, f, correcciones, seleccionada) {
   const importe = Number.isInteger(f.monto_centavos) ? pesos(f.monto_centavos) : `<span class="cor-falta">⚠ importe no legible</span>`;
-  const fecha = f.fecha ? esc(fechaCorta(f.fecha)) : `<span class="cor-falta">⚠ fecha no legible</span>`;
+  const fecha = f.fecha ? esc(fechaConAnio(f.fecha)) : `<span class="cor-falta">⚠ fecha no legible</span>`;
   const clase = seleccionada === f.ref ? " cor-elegida" : "";
   const perdida = f.perdida ? ` <span class="clase">⚠ perdida</span>` : "";
   return `<li class="cor-fila${clase}" id="fila-${esc(f.ref)}">
@@ -164,9 +164,9 @@ function camposDeCausa(d, correcciones, ref, modo) {
   else if (modo === "fecha-mal-leida") campos = `<label>fecha impresa <input name="fecha" placeholder="AAAA-MM-DD" required autofocus></label>`;
   else if (modo === "sin-asercion") campos = `<label>componente <select name="campo">${d.componentes.map((c) => `<option value="${esc(c)}">${esc(NOMBRES_DE_COMPONENTE[c] ?? c)}</option>`).join("")}</select></label>
 <label>valor impreso, sin signo <input name="valor" inputmode="decimal" required autofocus></label>`;
-  else campos = `<p class="sim">Se invertirá la dirección de <b>${esc(ref)}</b> (cargo ↔ abono). No hay cifra ni fecha que teclear.</p>`;
+  else campos = `<p class="sim">Se invertirá la dirección de <b>${esc(etiquetaDeRef(ref))}</b> (cargo ↔ abono). No hay cifra ni fecha que teclear.</p>`;
   const conRef = modo !== "fila-ausente" && modo !== "sin-asercion";
-  return `<section class="caja"><h2>${esc(NOMBRES_DE_CAUSA[modo] ?? modo)}${conRef ? ` · ${esc(ref)}` : ""}</h2>
+  return `<section class="caja"><h2>${esc(NOMBRES_DE_CAUSA[modo] ?? modo)}${conRef ? ` · ${esc(etiquetaDeRef(ref))}` : ""}</h2>
 <form method="post" action="${RUTAS.corregirSimular}">${identidad(d)}${conRef ? oculto("ref", ref) : ""}${oculto("modo", modo)}
 <div class="campos">${campos}</div>
 <div class="botones"><button class="k-boton is-preview" type="submit">+ agregar y simular el conjunto</button></div>
@@ -175,7 +175,7 @@ function camposDeCausa(d, correcciones, ref, modo) {
 
 function listaDeCorrecciones(d, correcciones) {
   if (!correcciones.length) return `<div class="vacio">Todavía no agregaste correcciones. El conjunto entero se juzga todo o nada.</div>`;
-  return `<ol>${correcciones.map((c) => `<li><b>${esc(NOMBRES_DE_CAUSA[c.modo] ?? c.modo)}</b>${c.ref ? ` · ${esc(c.ref)}` : ""}</li>`).join("")}</ol>
+  return `<ol>${correcciones.map((c) => `<li><b>${esc(NOMBRES_DE_CAUSA[c.modo] ?? c.modo)}</b>${c.ref ? ` · ${esc(etiquetaDeRef(c.ref))}` : ""}</li>`).join("")}</ol>
 ${d.rev ? formDescartar({ sha: d.sha, rev: d.rev }, { filtros: d, texto: "descartar la revisión y empezar de nuevo" }) : ""}`;
 }
 
@@ -204,7 +204,7 @@ function automatico(d, auto) {
 <form method="post" action="${RUTAS.corregirAutoGuardar}">${identidad(d)}${oculto("token", auto.token)}<div class="botones"><button class="k-boton is-filled" type="submit">intentar e ingresar si cierra exacto</button></div></form></section>`;
 }
 
-/** `p2:3` → «línea 3 de la página 2»; una referencia con otra forma sale tal cual (nunca un blanco). */
+/** `p2:3` → «línea 3 de la página 2»; any other shape comes back as is (never blank). */
 function etiquetaDeRef(ref) {
   const m = /^p(\d+):(\d+)$/.exec(String(ref ?? ""));
   return m ? `línea ${m[2]} de la página ${m[1]}` : String(ref ?? "");

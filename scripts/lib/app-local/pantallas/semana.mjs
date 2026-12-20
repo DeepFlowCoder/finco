@@ -34,7 +34,6 @@ function identidadHueco(clave) {
   const [entidad, etiqueta, campo] = clave.split('|');
   return `<li title="${esc(clave)}">${esc(nombreDeEntidad(entidad))} · ${esc(etiqueta)} · ${esc(nombreDeCampo(entidad, campo.replaceAll('_', '-')))}</li>`;
 }
-// El tablero del CFO: cada asunto dice de qué sección viene y su botón nombra el lugar al que lleva.
 function tablero(asuntos) {
   const abierto = abiertos(asuntos).length;
   const fila = (a) => `<li data-asunto="${esc(a.id)}" data-estado="${a.estado}"><span class="asu-estado asu-${a.estado}">${esc(NOMBRES_DE_ESTADO[a.estado])}</span> <b>${esc(a.titulo)}</b>${a.fecha ? ` · ${fecha(a.fecha)}` : ''}

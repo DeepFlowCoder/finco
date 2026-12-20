@@ -153,6 +153,15 @@ test("(5b) el mes en curso va al 55 % con «*» y sin caja punteada; las etiquet
   assert.equal(/stroke-dasharray="4 3"/.test(fig), false, "el mes en curso llevó caja punteada");
 });
 
+test("FINC-61 · without its own labels the month axis says the month in words, never a trimmed «26-10»", () => {
+  const fig = svgBarrasApiladas({
+    meses: ["2026-09", "2026-10"], series: [{ nombre: "a", color: "var(--tinta)", datos: [100, 200] }],
+    titulo: "t", montos: true,
+  });
+  assert.ok(fig.includes(">sep 2026<") && fig.includes(">oct 2026<"), "the axis marks are not months in words");
+  assert.doesNotMatch(fig, />26-\d\d</);
+});
+
 test("(5c) la línea con etiqueta se ROTULA en el SVG y sale de la leyenda; el rótulo se enmascara con montos=false", () => {
   const base = { meses: ["2026-09", "2026-10"], series: [{ nombre: "a", color: "var(--tinta)", datos: [100, 200] }], titulo: "t" };
   const con = svgBarrasApiladas({ ...base, montos: true, linea: { nombre: "Ingreso (registro de hoy)", color: "var(--tinta)", datos: [300, 300], etiqueta: "ingreso $3" } });
