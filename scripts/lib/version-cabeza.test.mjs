@@ -287,7 +287,7 @@ test("controlDeActualizar: sin oferta apta se ofrece la búsqueda, nunca «al d�
 test("manejar: la oferta guardada se lee SIN red y sólo si corresponde al registro; la puerta del hogar no lleva control", async (t) => {
   const { ctx, registro, raiz } = await hogar(t);
   registro(REGISTRO());
-  const oferta = (extra = {}) => writeFileSync(join(raiz, "data/version-oferta.json"), JSON.stringify({ formato: 1, leida_en: "2026-12-01T10:00:00Z",
+  const oferta = (extra = {}) => writeFileSync(join(raiz, "data/version-oferta.json"), JSON.stringify({ formato: 1, modo: "paquete", leida_en: "2026-12-01T10:00:00Z",
     actual: { version: "v1.0.2", commit: "a".repeat(40) }, estado: "lista", version: "v1.1", commit: "b".repeat(40), puede_volver: false, omitidas: [],
     notas: "---\nversion: v1.1\ndesde: v1.0.2\nhasta: " + "b".repeat(40) + "\nfecha: 2026-12-01\n---\n\n# v1.1 — 1 Dec 2026\n\n## What's new\n\n- Something new.\n\n## Fixes\n\n- One fix.\n\nUnder the hood: 1 change you don't see.\n", ...extra }), { mode: 0o600 });
   const pedir = (c) => manejar({ metodo: "GET", ruta: RUTAS.tablero, consulta: {}, cuerpo: {}, ctx: c });
