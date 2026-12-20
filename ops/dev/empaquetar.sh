@@ -81,6 +81,8 @@ for p in poppler/pdftotext poppler/pdftohtml poppler/pdftoppm poppler/pdfinfo te
 done
 # El lector de Vision, compilado desde el MISMO fuente que usa el código (scripts/lib/vision-ocr.swift).
 swiftc -O -target "$CHIP-apple-macos12.0" scripts/lib/vision-ocr.swift -o "$RES/bin/vision-ocr"
+# El ayudante de la llave del chip (Secure Enclave) que abre el volumen del hogar; mismo fuente que usa el código.
+swiftc -O -swift-version 5 -target "$CHIP-apple-macos12.0" scripts/lib/llave-chip.swift -o "$RES/bin/llave-chip"
 cp instalador/git.sh "$RES/bin/git"
 cp instalador/tailscale.sh "$RES/bin/tailscale"
 chmod 755 "$RES"/bin/*

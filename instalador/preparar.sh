@@ -16,6 +16,7 @@ MARCA="$USO/.finco-instalado"
 export PATH="$RES/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export TESSDATA_PREFIX="$RES/tessdata"
 export FC_VISION_BIN="$RES/bin/vision-ocr"
+export FC_LLAVE_BIN="$RES/bin/llave-chip"
 export FONTCONFIG_FILE="$USO/.finco-fuentes/fonts.conf"
 
 # Devuelve 0 con la carpeta de uso lista; si no, dice por qué en la salida de error.
