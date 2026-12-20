@@ -6,10 +6,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, readdirSync, rmSync, unlinkSync } from "node:fs";
+import { once } from "node:events";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ensayar } from "../../ops/dev/publicacion/ensayar.mjs";
+import { exigirAppCerrada } from "./instalar-version.mjs";
 import { paqueteFalso, sustitutosDeMac } from "../../tests/herramientas/ensayo-falso.mjs";
 
 // The notes page the offer requires (`notasParaPersonas`): without it the version is skipped as «sin-notas».
@@ -57,6 +59,21 @@ async function ensayo({ ajustarNuevo }) {
     rmSync(t, { recursive: true, force: true });
   }
 }
+
+test("the rehearsal version guard refuses its own open port and allows a switch once it closes", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "rehearsal-guard-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  {
+    await using listener = createServer();
+    listener.listen(0, "127.0.0.1");
+    await once(listener, "listening");
+    t.mock.property(process, "env", { ...process.env,
+      PATH: `${sustitutosDeMac(dir)}:${process.env.PATH}`, PUERTO_APP: String(listener.address().port),
+    });
+    assert.throws(() => exigirAppCerrada(dir), { codigo: "version-cierra-app-local" });
+  }
+  exigirAppCerrada(dir);
+});
 
 test("a healthy pair of versions passes: installs, opens the household with the new one and goes back", { timeout: 240_000 }, async () => {
   await ensayo({ ajustarNuevo: () => {} });

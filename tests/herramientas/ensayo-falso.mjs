@@ -16,6 +16,14 @@ const SUSTITUTOS = {
   codesign: "#!/bin/sh\nexit 0\n",
   ditto: '#!/bin/sh\ncp -R "$1" "$2"\n',
   lipo: "#!/bin/sh\necho x86_64\n",
+  // The fake app lives on PUERTO_APP. Its updater asks about the installed app's fixed port;
+  // probe the rehearsal listener instead. The launcher already asks lsof about the correct port.
+  lsof: `#!/bin/sh
+if [ "$*" = '-nP -iTCP:8096 -sTCP:LISTEN -t' ]; then
+  set -- -nP "-iTCP:\${PUERTO_APP:?}" -sTCP:LISTEN -t
+fi
+PATH=/usr/bin:/bin:/usr/sbin:/sbin exec lsof "$@"
+`,
   hdiutil: `#!/bin/sh
 case "$1" in
   attach) dmg="$2"; while [ $# -gt 0 ]; do [ "$1" = -mountpoint ] && mp="$2"; shift; done; tar -xf "$dmg" -C "$mp" ;;
