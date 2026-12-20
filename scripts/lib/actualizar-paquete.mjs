@@ -166,7 +166,7 @@ function exigirEscribible(paquete) {
   if (!existsSync(join(paquete, "Contents/Resources/version"))) throw falloVersion("version-paquete-invalido");
 }
 
-/** Cambia el finco.app de `paquete` por `nuevo` en dos renombres de la misma carpeta; devuelve dónde quedó el viejo. Cada renombre es atómico; el par no lo es, por eso un corte entre ambos lo deja en `.finco-viejo-*` (ver los casos de corte en el test). */
+/** Swaps the finco.app at `paquete` for `nuevo` in two renames in the same folder; returns where the old app went. Each rename is atomic, the pair is not: a cut between them leaves the old app at `.finco-viejo-*` (see the cut cases in the test). */
 function intercambiar(paquete, nuevo) {
   const viejo = join(dirname(paquete), `.finco-viejo-${process.pid}-${randomUUID().slice(0, 8)}`);
   renameSync(paquete, viejo);

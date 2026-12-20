@@ -304,13 +304,15 @@ test("a write lock held by someone else refuses install and go-back, and changes
 
 // The states below are the files `cambiarPaquete` leaves when the process stops at each step (not a phase
 // set by hand after a success): the journal is written before the swap, the ledger is restored before it,
-// and the swap is two renames. Each starts from a finished v1.3 -> v1.4 install, so `anterior` holds v1.3.
+// and the swap is two renames. Each starts from a finished v1.3 -> v1.4 install with the v1.4 app running.
 async function instalacionCortada(t) {
   const h = hogar(t);
   const { sistema: s } = sistema();
   await cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: s });
   const datos = join(h.raiz, "data"), carpeta = join(h.raiz, ".versiones");
   const punto = await crearPunto({ raizDatos: datos, motivo: "instalar" });
+  // The first install left its own v1.3 copy in `anterior`; the pending v1.5 install names none of it, so it goes.
+  rmSync(join(carpeta, "anterior"), { recursive: true, force: true });
   const estado = leerEstadoVersion(datos);
   // v1.4 is the app that runs; a v1.5 install was about to replace it.
   rmSync(join(carpeta, "anterior-nuevo"), { recursive: true, force: true });
@@ -340,10 +342,14 @@ test("a cut after the journal and before the swap: install refuses, and go-back 
 
 test("a cut while the ledger is being restored, with the ledger missing: go-back restores it from the restore point", async (t) => {
   const c = await instalacionCortada(t);
-  // A real go-back state: the record says `volviendo` toward v1.4 with the restore flag set, the package is still v1.5.
+  // A real go-back state: the v1.5 app is running (the install finished its swap), and the record says `volviendo`
+  // toward v1.4 with the restore flag set.
+  rmSync(c.h.paquete, { recursive: true, force: true });
+  app(c.h.paquete, "v1.5", migracionesReales);
   writeFileSync(join(c.datos, "version-instalada.json"), JSON.stringify({ ...c.pendiente, fase: "volviendo", restaurar: true,
     actual: { version: "v1.4", commit: commitDe("v1.4") } }));
   rmSync(join(c.datos, "base_datos/ledger.sqlite"), { force: true });
+  assert.equal(leerPaquete(c.h.paquete).version, "v1.5");
   const preguntas = [];
   await cambiarPaquete({ ...opciones(c.h), volver: true, sistema: c.s, confirmar: async (p) => { preguntas.push(p); return true; } });
   assert.equal(preguntas.length, 2);
@@ -369,6 +375,9 @@ test("a cut after the go-back swap and before the final record: a second go-back
   const c = await instalacionCortada(t);
   // After the go-back copied v1.4 into place the package is v1.4, and `anterior` still holds that copy.
   rmSync(c.h.paquete, { recursive: true, force: true });
+  rmSync(join(c.carpeta, "anterior-nuevo"), { recursive: true, force: true });
+  mkdirSync(join(c.carpeta, "anterior"), { recursive: true });
+  app(join(c.carpeta, "anterior", "finco.app"), "v1.4", migracionesReales);
   app(c.h.paquete, "v1.4", migracionesReales);
   writeFileSync(join(c.datos, "version-instalada.json"), JSON.stringify({ ...c.pendiente, fase: "volviendo",
     actual: { version: "v1.4", commit: commitDe("v1.4") }, anterior: c.pendiente.anterior }));
@@ -391,14 +400,17 @@ test("a cleanup that fails after the final record does not undo the go-back: the
 
 test("a cut between the two renames of the swap: no finco.app is left, go-back refuses and deletes neither copy", async (t) => {
   const c = await instalacionCortada(t);
-  // The first rename of the swap happened: the package is at its temporary name and the new app is not in place yet.
+  // The first rename happened: the running v1.4 app moved aside, and the new v1.5 app waits under its temporary name.
   const viejo = join(dirname(c.h.paquete), ".finco-viejo-fixture");
+  const nuevo = join(dirname(c.h.paquete), ".finco-nuevo-fixture");
   renameSync(c.h.paquete, viejo);
+  app(nuevo, "v1.5", migracionesReales);
   const antes = readFileSync(join(c.datos, "version-instalada.json"), "utf8");
   await assert.rejects(cambiarPaquete({ ...opciones(c.h), volver: true, sistema: c.s, confirmar: async () => true }), { codigo: "version-paquete-invalido" });
   assert.equal(existsSync(c.h.paquete), false);
-  assert.equal(existsSync(join(viejo, "Contents/Resources/version")), true);
-  assert.equal(existsSync(join(c.carpeta, "anterior-nuevo", "finco.app", "Contents/Resources/version")), true);
+  assert.equal(leerPaquete(viejo).version, "v1.4");
+  assert.equal(leerPaquete(nuevo).version, "v1.5");
+  assert.equal(leerPaquete(join(c.carpeta, "anterior-nuevo", "finco.app")).version, "v1.4");
   assert.equal(readFileSync(join(c.datos, "version-instalada.json"), "utf8"), antes);
 });
 
