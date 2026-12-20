@@ -303,7 +303,7 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
         rmSync(join(carpeta, "anterior-nuevo"), { recursive: true, force: true });
       }
       rmSync(viejo, { recursive: true, force: true });
-    } catch { /* residuo: el registro final ya dice qué corre */ }
+    } catch {}
   } catch (e) {
     if (tocado) await deshacer();
     throw e;
