@@ -114,8 +114,8 @@ test("the act run from a copy outside the checkout records that checkout, with t
   mkdirSync(join(raiz, "scripts/lib"), { recursive: true });
   writeFileSync(join(raiz, "scripts/lib/hogar-receptor.mjs"), 'import { readFileSync } from "node:fs";\n'
     + 'export function exigirVersionHogar(datos) { const e = JSON.parse(readFileSync(datos + "/version-instalada.json", "utf8")); if (e.actual.version !== "v1.4") throw new Error("juez"); }\n');
-  cpSync(join(RAIZ_DEL_REPO, "scripts/lib/juez-registro.mjs"), join(raiz, "scripts/lib/juez-registro.mjs"));
-  git(raiz, "add", "scripts/lib/hogar-receptor.mjs", "scripts/lib/juez-registro.mjs");
+  cpSync(join(RAIZ_DEL_REPO, "scripts/juez-registro.mjs"), join(raiz, "scripts/juez-registro.mjs"));
+  git(raiz, "add", "scripts/lib/hogar-receptor.mjs", "scripts/juez-registro.mjs");
   git(raiz, "commit", "-q", "-m", "gate");
   git(raiz, "tag", "-d", "v1.4");
   git(raiz, "tag", "-a", "v1.4", "-m", "versión sintética");

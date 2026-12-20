@@ -31,11 +31,11 @@ try {
   console.error("version-registrar: RECHAZADO [version-checkout-difiere]; ejecútalo desde la carpeta del código (un checkout de git)");
   process.exit(1);
 }
-// The judge is the checkout's own phone gate, run as its own process (scripts/lib/juez-registro.mjs), so the checkout
+// The judge is the checkout's own phone gate, run as its own process (scripts/juez-registro.mjs), so the checkout
 // decides what it accepts and this copy never imports it.
 const juzgar = (datos) => {
-  if (!existsSync(join(raiz, "scripts/lib/juez-registro.mjs"))) throw Object.assign(new Error("sin juez"), { codigo: "version-sin-juez" });
-  try { execFileSync(process.execPath, [join(raiz, "scripts/lib/juez-registro.mjs"), datos], { stdio: "ignore" }); }
+  if (!existsSync(join(raiz, "scripts/juez-registro.mjs"))) throw Object.assign(new Error("sin juez"), { codigo: "version-sin-juez" });
+  try { execFileSync(process.execPath, [join(raiz, "scripts/juez-registro.mjs"), datos], { stdio: "ignore" }); }
   catch { throw Object.assign(new Error("juez"), { codigo: "version-juez-rechaza" }); }
 };
 
