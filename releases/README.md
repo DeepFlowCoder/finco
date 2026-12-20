@@ -96,21 +96,25 @@ engine: `scripts/lib/actualizar-paquete.mjs`, called by the package's `instalado
 Installs never touch `data/`, and nothing is checked or installed on merge or on tag push.
 
 - **Install.** Download the `.dmg` of the tag, check it against its published SHA256, mount it, check version, commit,
-  signature and chip, then copy the running `finco.app` to `.versiones/anterior-nuevo` and take a restore point of the
-  ledger. The record is written before each step. The swap is two renames (package to `.finco-viejo-*`, new app into
-  its place); the copy is promoted to `.versiones/anterior` only after the swap.
+  signature and chip; copy the running `finco.app` to `.versiones/anterior-nuevo` and take a restore point of the
+  ledger. The swap is two renames (the package moves to `.finco-viejo-*`, the new app takes its place). Each rename is
+  atomic; the pair is not, so a cut between them leaves the package at its `.finco-viejo-*` name. The copy is promoted
+  to `.versiones/anterior` after the swap. The record is written where a cut would matter: before the swap, before the
+  ledger is restored, and at the end.
 - **Go back.** Go-back uses the copy whose version and commit the record names (`anterior-nuevo` or `anterior`); it
   refuses with `version-paquete-invalido` when neither matches. The ledger is restored only when the previous version
   does not know the migrations applied since, and then it asks twice. Copies are removed only after the final record.
+  The window starts go-back only when `finco.app` is in place.
 - **Interrupted install or go-back.** The record stays pending (`instalando`, `volviendo` or
-  `recuperacion-pendiente`). A new install is refused while a record is pending. Go-back still finds its copy under
-  either name. There is no automatic recovery: a restore that failed midway is repeated by hand from the app.
+  `recuperacion-pendiente`). A new install is refused while a record is pending. When the package is in place, go-back
+  still finds its copy under either name. A lock left by an interruption blocks go-back until you confirm its cleanup
+  (see `ops/README.md`). There is no automatic recovery.
 
 ## Running from source
 
 A copy run from source does not update itself. To change its version by hand, follow «Versions and updates» in the
-root `README.md`: back up the household, check out the approved tag with git, then record it with
-`node scripts/version-registrar.mjs vX.Y`. That act never installs code.
+root `README.md`: back up the household, keep a copy of `scripts` outside the folder, check out the approved tag with
+git, then record it with the copy: `node <that copy>/scripts/version-registrar.mjs vX.Y`. That act never installs code.
 
 ## The canary stays in the development folder
 

@@ -91,12 +91,13 @@ from source (the clone in `~/finco-source`) does not update itself. To change it
 2. Back up the household before you change anything. If the file `hogar-actual` exists in the code folder, the
    household is in `hogares/<id>/`, where `<id>` is the name in that file: back up that folder (`data`, `config` and
    `output`). Otherwise back up `data`, `config` and `output` in the code folder. The ledger is inside the household's `data` folder in both cases.
-3. Fetch the tags and check out the approved one: `git fetch origin --tags && git checkout --detach vX.Y`.
-4. For the phone to open this copy, record the verified tag from the checkout folder: `node scripts/version-registrar.mjs vX.Y`.
-   It refuses when the tag is not annotated, HEAD is not that tag, or the tree is not clean, and it never installs code.
-   The phone gate it runs is the checkout's own (`scripts/lib/hogar-receptor.mjs`). A checkout can drop this script (an
-   older tag does not have it): keep a copy of `scripts/version-registrar.mjs` and `scripts/lib` outside the checkout
-   before step 3, then run `node <that copy>/scripts/version-registrar.mjs vX.Y` from the checkout folder.
+3. Keep a copy of the `scripts` folder outside the code folder, for example in a folder of your own. The approved tag
+   may not carry the recording act (`scripts/version-registrar.mjs`), and the checkout removes it.
+4. Fetch the tags and check out the approved one: `git fetch origin --tags && git checkout --detach vX.Y`.
+5. For the phone to open this copy, record the verified tag from the checkout folder, running the act from that copy:
+   `node <that copy>/scripts/version-registrar.mjs vX.Y`. It refuses when the tag is not annotated, HEAD is not that
+   tag, or the tree is not clean, and it never installs code. The phone gate it runs is the checkout's own
+   (`scripts/lib/hogar-receptor.mjs`).
 
 Old code still cannot write a ledger that a newer version has migrated: the code refuses to open it
 (`scripts/lib/guardia-esquema.mjs`). That guard denies writes only; it does not stop an older version from reading

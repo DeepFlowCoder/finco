@@ -601,7 +601,7 @@ export const PARA_QUIEN_MANTIENE = [
   ["Declarar lo que tienes disponible y el abono extra a tus deudas", "sh ops/pagos.sh declarar"],
   ["Registrar un seguro (vida, gastos médicos mayores) o su deducible", "sh ops/seguro.sh alta"],
   ["Crear o cerrar una meta de ahorro", "sh ops/metas.sh nueva"],
-  ["Cambiar de versión una copia de finco que corres desde el código (no la app instalada): cierra la app, respalda el hogar completo (data, config y output; en hogares/<id> si existe hogar-actual), trae la etiqueta aprobada y regístrala con el acto del teléfono", "git fetch origin --tags && git checkout --detach vX.Y && node scripts/version-registrar.mjs vX.Y"],
+  ["Cambiar de versión una copia de finco que corres desde el código (no la app instalada): sigue los pasos 1 a 5 de «Versiones y actualizaciones» en README.md; el acto del teléfono se corre desde una copia de la carpeta scripts guardada fuera del código", "README.md, «Versiones y actualizaciones»"],
 ];
 const mantenimiento = () => `<details class="reg-mantenimiento" id="mantenimiento" data-mantenimiento><summary>Para quien mantiene la app</summary>
 <p class="meta">Estos pasos todavía no tienen pantalla. Se hacen en la terminal de la Mac.</p>
