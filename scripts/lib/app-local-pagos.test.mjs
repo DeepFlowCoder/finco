@@ -57,6 +57,11 @@ test("P6 · ver: la lista de lo por pagar (la MISMA de la terminal), cero JavaSc
 });
 
 const sinMarcado = (html) => html.replace(/<style>[\s\S]*?<\/style>/g, " ").replace(/<[^>]+>/g, " ");
+/** The Antes and Después cells of one row of the preview table, as the person reads them. */
+const celdasDe = (html, rotulo) => {
+  const fila = html.match(new RegExp(`<tr><td>${rotulo}</td><td[^>]*>([^<]*)</td><td[^>]*>([^<]*)</td></tr>`));
+  return fila ? [fila[1], fila[2]] : null;
+};
 const decodificar = (t) => t.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 /** The forms of one page with their controls, as a browser would read them. */
 function formularios(html) {
@@ -132,7 +137,7 @@ test("FINC-61 · the read-only role sees every payment’s name, kind, day and a
 });
 
 test("FINC-61 · each button carries the model’s payment through to saving: total, minimum, a loan’s and a fixed cost’s planned amount", async () => {
-  const esperado = [["Azul", "Pagué el total", "pngi", 1000000, "\\$10,000\\s+\\$0"], ["Azul", "El mínimo", "minimo", 50000, "\\$10,000\\s+\\$9,500"], ["Auto", "Pagué lo previsto", "previsto", 235367, "\\$2,353.67\\s+\\$0"], ["Renta", "Pagué lo previsto", "previsto", 1200000, "\\$12,000\\s+\\$0"]];
+  const esperado = [["Azul", "Pagué el total", "pngi", 1000000, ["$10,000", "$0"]], ["Azul", "El mínimo", "minimo", 50000, ["$10,000", "$9,500"]], ["Auto", "Pagué lo previsto", "previsto", 235367, ["$2,353.67", "$0"]], ["Renta", "Pagué lo previsto", "previsto", 1200000, ["$12,000", "$0"]]];
   for (const [etiqueta, boton, tipo, centavos, porPagar] of esperado) {
     const a = app();
     try {
@@ -145,7 +150,7 @@ test("FINC-61 · each button carries the model’s payment through to saving: to
       const monto = "\\$" + (centavos / 100).toLocaleString("en-US", { minimumFractionDigits: 2 });
       const clase = { pngi: "el total, para no generar intereses", minimo: "el mínimo", previsto: "lo previsto" }[tipo];
       assert.match(visto, new RegExp(`Pagado el\\s+${fechaConAnio(HOY)}\\s+·\\s+${monto}\\s+·\\s+${clase}`), "before confirming, the person sees the amount and kind of this button");
-      assert.match(visto, new RegExp(`Antes\\s+Después[\\s\\S]*?Por pagar de esta deuda\\s+${porPagar}(?=\\s*\\n)`), "the Antes and Después columns hold this payment's own figures");
+      assert.deepEqual(celdasDe(sim.cuerpo, "Por pagar de esta deuda"), porPagar, "the Antes and Después cells of this payment, whole");
       assert.equal(g.codigo, 200, sinMarcado(g.cuerpo));
       const [f] = filas(a.ruta);
       assert.deepEqual([f.etiqueta, f.tipo, f.centavos, f.fecha], [etiqueta, tipo, centavos, HOY]);
@@ -160,7 +165,8 @@ test("FINC-61 · «Otro monto»: the typed amount wins, by the button and by Ent
     const a = app();
     try {
       const { pedido, sim, antes, g } = await marcarComoPersona(a, "Azul", { forma: 1, boton, escribe: { monto: "1234.50", fecha: AYER } });
-      assert.match(sinMarcado(sim.cuerpo), new RegExp(`Pagado el\\s+${fechaConAnio(AYER)}\\s+·\\s+\\$1,234.50[\\s\\S]*?Por pagar de esta deuda\\s+\\$10,000\\s+\\$8,765.50(?=\\s*\\n)`), "the typed day and amount reach the preview");
+      assert.match(sinMarcado(sim.cuerpo), new RegExp(`Pagado el\\s+${fechaConAnio(AYER)}\\s+·\\s+\\$1,234\\.50`), "the typed day and amount reach the preview");
+      assert.deepEqual(celdasDe(sim.cuerpo, "Por pagar de esta deuda"), ["$10,000", "$8,765.50"]);
       assert.deepEqual([pedido.tipo, pedido.monto], ["otro", "1234.50"]);
       assert.equal(antes, 0);
       assert.equal(g.codigo, 200, sinMarcado(g.cuerpo));
