@@ -21,6 +21,7 @@ import { argumentosDelHijo } from "./acciones/pagos-hechos.mjs";
 import { correr } from "./verificar-receptor.mjs";
 import { hoyLocal } from "./fecha-local.mjs";
 import { fechaConAnio } from "./fecha-palabras.mjs";
+import { sembrarHogar, HOY as HOY_HOGAR } from "../../tests/fixtures/tablero-hogar/sembrar.mjs";
 import { caraDelHogar } from "./hogar-pantalla.mjs";
 import { efectosDePagos } from "./pago-hecho.mjs";
 
@@ -59,6 +60,7 @@ test("P6 · ver: la lista de lo por pagar (la MISMA de la terminal), cero JavaSc
 const sinMarcado = (html) => html.replace(/<style>[\s\S]*?<\/style>/g, " ").replace(/<[^>]+>/g, " ");
 /** The Antes and Después cells of one row of the preview table, as the person reads them. */
 const celdasDe = (html, rotulo) => {
+  assert.match(html, /<thead><tr><th><\/th><th[^>]*>Antes<\/th><th[^>]*>Después<\/th><\/tr><\/thead>/, "the columns read Antes then Después");
   const fila = html.match(new RegExp(`<tr><td>${rotulo}</td><td[^>]*>([^<]*)</td><td[^>]*>([^<]*)</td></tr>`));
   return fila ? [fila[1], fila[2]] : null;
 };
@@ -418,4 +420,25 @@ test("FINC-61 · when the writer finds the duplicate at saving, the page keeps t
     const sinLibro = await a.pedir("POST", RUTAS.pagosGuardar, { ...pedido, token: token(s.cuerpo) }, { ejecutar: async () => ({ stdout: JSON.stringify({ version: 1, ok: false, motivo: "sin-ledger", errores: ["sin-ledger"] }) }) });
     assert.match(sinMarcado(sinLibro.cuerpo), /no se encuentra tu libro/);
   } finally { a.limpiar(); }
+});
+
+test("FINC-61 · a loan payment above its monthly payment: «Ya pagaste» counts only the excess against calculated money, the whole payment once its due day is still ahead, and «Te queda para pagar» follows", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "app-pagos-hogar-"));
+  try {
+    const db = join(dir, "l.sqlite");
+    await sembrarHogar(db, { raiz: ROOT, variante: "completo" });
+    const ctx = { rutas: { db, local: join(dir, "l.json"), store: join(dir, "s.json"), sesion: join(dir, "se.json"), taxonomia: join(ROOT, "taxonomy.json") }, raiz: dir, hoy: HOY_HOGAR, apagar: () => {} };
+    const leer = () => {
+      const t = sinMarcado(manejar({ metodo: "GET", ruta: RUTAS.pagos, cuerpo: {}, ctx }).cuerpo);
+      return { disponible: t.match(/Para pagar deudas este mes\s+(\S+)\s+(\S+)/)?.slice(1), pagaste: t.match(/Ya pagaste\s+(\S+)/)?.[1], queda: t.match(/Te queda para pagar\s+(\S+)/)?.[1] };
+    };
+    assert.deepEqual(leer(), { disponible: ["$42,237.24", "calculado"], pagaste: "$0", queda: "$42,237.24" }, "before any mark");
+    const e = openLedger(db);
+    try {
+      marcarDirecto(e, { entidad: "prestamo", etiqueta: "Nomina sint", fecha: "2026-10-05", centavos: 300000, tipo: "otro", declarado_en: HOY_HOGAR });
+      assert.deepEqual(leer(), { disponible: ["$42,237.24", "calculado"], pagaste: "$2,047.24", queda: "$40,190" }, "$3,000 paid on a monthly payment of $952.76 already discounted: only the $2,047.24 excess counts");
+      e.exec("UPDATE prestamo SET dia_pago = 25 WHERE etiqueta = 'Nomina sint'");
+      assert.deepEqual(leer(), { disponible: ["$43,190", "calculado"], pagaste: "$3,000", queda: "$40,190" }, "with the due day of the 25th still ahead the plan lists the $952.76 and gives it back to the calculated money ($43,190): the whole $3,000 counts, and the remainder is the same $40,190");
+    } finally { e.close(); }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
