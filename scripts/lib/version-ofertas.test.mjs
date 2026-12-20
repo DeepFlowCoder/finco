@@ -1,0 +1,41 @@
+// Intent: "Novedades offers Volver whenever the installed version can go back, including after an install was
+// cut (FINC-80 review)." Synthetic household in a temp folder; the record and the offer are written with the
+// same helpers the app uses.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { guardarOferta, leerOferta } from "./version-ofertas.mjs";
+import { paginaNovedades } from "./app-local/pantallas/novedades.mjs";
+
+const SHA_ACTUAL = "a".repeat(40);
+const SHA_ANTERIOR = "b".repeat(40);
+
+function hogar(t, registro) {
+  const raiz = mkdtempSync(join(tmpdir(), "fc-ofertas-"));
+  t.after(() => rmSync(raiz, { recursive: true, force: true }));
+  mkdirSync(join(raiz, "data"), { recursive: true });
+  writeFileSync(join(raiz, "data", "version-instalada.json"), JSON.stringify(registro));
+  return raiz;
+}
+const instalada = { formato: 1, fase: "instalada", actual: { version: "v1.4", commit: SHA_ACTUAL }, anterior: null, servicios: [], instalada_en: "2026-12-01T00:00:00.000Z" };
+const cortada = { formato: 1, fase: "instalando", actual: { version: "v1.5", commit: "c".repeat(40) },
+  anterior: { version: "v1.4", commit: SHA_ACTUAL, punto: "20261201-000000" }, servicios: [], restaurar: false, instalada_en: "2026-12-01T00:00:00.000Z" };
+const oferta = (extra) => ({ formato: 1, estado: "a-medias", leida_en: "2026-12-02T00:00:00.000Z", actual: { version: "v1.5", commit: "c".repeat(40) },
+  puede_volver: true, omitidas: [], ...extra });
+
+test("a cut install still offers Volver: the offer reader keeps puede_volver when a previous version is saved", (t) => {
+  const raiz = hogar(t, cortada);
+  guardarOferta(raiz, oferta({}));
+  const leida = leerOferta(raiz);
+  assert.equal(leida.puede_volver, true);
+  const html = paginaNovedades({ novedades: { versiones: [], instalada: { estado: "a-medias", version: "v1.5", desde: "2026-12-01" }, oferta: leida } });
+  assert.match(html, /href="finco-ventana:volver"/);
+});
+
+test("without a saved previous version the offer does not offer Volver", (t) => {
+  const raiz = hogar(t, instalada);
+  guardarOferta(raiz, oferta({ estado: "al-dia", puede_volver: false, actual: { version: "v1.4", commit: SHA_ACTUAL } }));
+  assert.equal(leerOferta(raiz).puede_volver, false);
+});

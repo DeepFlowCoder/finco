@@ -1,8 +1,7 @@
 // ventana-mac-contratos.test — contratos del paquete que la ventana de Mac lee como texto. Lo que la
-// ventana hace en pantalla lo mide `tests/herramientas/falsar-ventana-mac.sh` en una Mac; acá sólo
+// ventana hace en pantalla lo mide el arnés de la ventana (`tests/herramientas/ventana-mac`) en una Mac; acá sólo
 // se fija que el menú «Ir» de la ventana y la barra de la app apuntan a los MISMOS destinos.
-// Origen: los dos tests que vivían en `ventana-mac.test.mjs` antes de FINC-80 (retiro del motor
-// de la carpeta con git), con la misma intención.
+// Origin: the two tests that lived in `ventana-mac.test.mjs` before FINC-80 retired the git engine, with the same intent.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

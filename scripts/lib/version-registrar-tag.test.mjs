@@ -4,7 +4,7 @@
 // Corre contra repositorios git temporales, con datos inventados; el juez real sólo corre en la copia del código.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -63,13 +63,39 @@ test("niega una etiqueta ligera, un árbol con cambios y un HEAD fuera de la eti
   assert.equal(existsSync(join(raiz, "data", "version-instalada.json")), false);
 });
 
-test("un registro de un paquete instalado o a medias no se pisa desde aquí", (t) => {
+test("a pending install or go-back record is never overwritten from here", (t) => {
+  const raiz = repo(t);
+  mkdirSync(join(raiz, "data"), { recursive: true });
+  const previo = { formato: 1, fase: "instalando", actual: { version: "v1.3", commit: "a".repeat(40) }, anterior: { version: "v1.2", commit: "b".repeat(40), punto: "p" }, servicios: [], instalada_en: "2026-12-01T00:00:00.000Z" };
+  writeFileSync(join(raiz, "data", "version-instalada.json"), JSON.stringify(previo));
+  assert.throws(() => registrarVersionDeCodigo({ raiz, version: "v1.4", juzgar: sinJuez }), { codigo: "version-recuperacion-pendiente" });
+  assert.deepEqual(JSON.parse(readFileSync(join(raiz, "data", "version-instalada.json"), "utf8")), previo);
+});
+
+test("a finished record from the git-era installer is accepted, and its restore point is kept", (t) => {
   const raiz = repo(t);
   mkdirSync(join(raiz, "data"), { recursive: true });
   const previo = { formato: 1, fase: "instalada", actual: { version: "v1.3", commit: "a".repeat(40) }, anterior: { version: "v1.2", commit: "b".repeat(40), punto: "p" }, servicios: [], instalada_en: "2026-12-01T00:00:00.000Z" };
   writeFileSync(join(raiz, "data", "version-instalada.json"), JSON.stringify(previo));
-  assert.throws(() => registrarVersionDeCodigo({ raiz, version: "v1.4", juzgar: sinJuez }), { codigo: "version-recuperacion-pendiente" });
+  const r = registrarVersionDeCodigo({ raiz, version: "v1.4", juzgar: sinJuez });
+  assert.equal(r.actual.version, "v1.4");
+  assert.deepEqual(r.anterior, previo.anterior);
+  assert.deepEqual(leerEstadoVersion(join(raiz, "data")).anterior, previo.anterior);
+});
+
+test("if the judge refuses a written record, the previous finished record comes back unchanged", (t) => {
+  const raiz = repo(t);
+  mkdirSync(join(raiz, "data"), { recursive: true });
+  const previo = { formato: 1, fase: "instalada", actual: { version: "v1.3", commit: "a".repeat(40) }, anterior: null, servicios: [], instalada_en: "2026-12-01T00:00:00.000Z" };
+  writeFileSync(join(raiz, "data", "version-instalada.json"), JSON.stringify(previo));
+  assert.throws(() => registrarVersionDeCodigo({ raiz, version: "v1.4", juzgar: () => { throw Object.assign(new Error("x"), { motivo: "hogar-version-difiere" }); } }), { motivo: "hogar-version-difiere" });
   assert.deepEqual(JSON.parse(readFileSync(join(raiz, "data", "version-instalada.json"), "utf8")), previo);
+});
+
+test("the data folder it creates is private (0700)", (t) => {
+  const raiz = repo(t);
+  registrarVersionDeCodigo({ raiz, version: "v1.4", juzgar: sinJuez });
+  assert.equal(statSync(join(raiz, "data")).mode & 0o777, 0o700);
 });
 
 test("si el juez niega el registro escrito, y no había ninguno antes, no queda registro", (t) => {

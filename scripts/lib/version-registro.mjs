@@ -1,8 +1,7 @@
 // The installed-version record and what travels with it: `data/version-instalada.json`, its
 // restore-point references, the history marker it is compared against, the schema check against
-// the ledger, and the app-closed guard. Every reader of the record (the package engine, Novedades,
-// the offer reader, the schema guard callers and the household copy) imports it from here, so no
-// reader depends on the retired git engine.
+// the ledger, and the app-closed guard. The readers of the record (the package engine, the offer
+// reader and the household copy) import it from here.
 import { readFileSync, renameSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";

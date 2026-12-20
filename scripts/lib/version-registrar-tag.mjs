@@ -4,8 +4,8 @@
 // It never installs code and never relaxes the gate: `exigirVersionHogar` runs again on the written record, and
 // a refusal puts the previous record back.
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { crearCarpetaPrivada } from "./permisos-hogar.mjs";
 import { exigirAppCerrada, guardarEstado, leerEstadoVersion } from "./version-registro.mjs";
 import { falloVersion } from "./version-restaurar.mjs";
 import { tomarCandados, liberarAlSalir } from "./candado-escritura.mjs";
@@ -33,14 +33,16 @@ export function registrarVersionDeCodigo({ raiz, version, juzgar, ahora = new Da
   if (head !== etiquetado) throw falloVersion("version-checkout-difiere");
   if (sucio) throw falloVersion("version-arbol-sucio");
 
-  mkdirSync(datos, { recursive: true });
+  crearCarpetaPrivada(datos);
   const candado = tomarCandados([join(datos, ESTADO)], autorDeEscritura({ acto: "version.registrar" }));
   const desarmar = liberarAlSalir(candado);
   try {
     const previo = leerEstadoVersion(datos);
-    // Un registro a medias o de un paquete instalado es de quien lo terminó o lo deshace: no se pisa desde aquí.
-    if (previo && (previo.fase !== "instalada" || previo.anterior !== null)) throw falloVersion("version-recuperacion-pendiente");
-    const nuevo = { formato: 1, fase: "instalada", actual: { version, commit: head }, anterior: null, servicios: [], instalada_en: ahora.toISOString() };
+    // A pending install or go-back belongs to the engine that will finish or undo it: never overwritten here.
+    if (previo && previo.fase !== "instalada") throw falloVersion("version-recuperacion-pendiente");
+    // A finished record (the git-era installer left one with `anterior` set) keeps its restore point and services.
+    const nuevo = { formato: 1, fase: "instalada", actual: { version, commit: head }, anterior: previo?.anterior ?? null,
+      servicios: previo?.servicios ?? [], instalada_en: ahora.toISOString() };
     guardarEstado(datos, nuevo);
     try { juzgar(datos); }
     catch (e) { guardarEstado(datos, previo); throw e; }

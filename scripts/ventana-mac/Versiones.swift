@@ -42,8 +42,6 @@ enum Versiones {
         let version: String?
         let actual: String?
         let puedeVolver: Bool
-        /// `true` cuando finco.app se instaló con el dmg: instalar descarga y cambia el paquete, no hace un checkout.
-        let paquete: Bool
         var lista: Bool { estado == "lista" && version != nil }
     }
 
@@ -53,17 +51,14 @@ enum Versiones {
                   let estado = j["estado"] as? String else { continue }
             let version = (j["version"] as? String).flatMap { esVersion($0) ? $0 : nil }
             return Oferta(estado: estado, version: version, actual: (j["actual"] as? String).flatMap { esVersion($0) ? $0 : nil },
-                          puedeVolver: j["puede_volver"] as? Bool ?? false, paquete: j["modo"] as? String == "paquete")
+                          puedeVolver: j["puede_volver"] as? Bool ?? false)
         }
         return nil
     }
 
-    /// Lo que se le dice a la persona antes de instalar: lo que de verdad pasará según cómo se instaló finco.
-    static func textoDeInstalar(paquete: Bool) -> String {
-        if paquete {
-            return "finco se apaga unos minutos. Descarga la versión nueva de GitHub, comprueba su huella SHA256, guarda la versión que tienes y un punto de restauración de tus datos, y se vuelve a abrir. Tus datos no se tocan. Si algo falla, te quedas con la versión que tienes."
-        }
-        return "finco se apaga unos minutos. Se guarda un punto de restauración y se comprueban las notas, las pruebas y los lectores de estados de cuenta con la versión nueva; después finco se vuelve a abrir. Si algo falla, te quedas con la versión que tienes."
+    /// What the person is told before an install: the package engine downloads, checks and swaps the app.
+    static func textoDeInstalar() -> String {
+        return "finco se apaga unos minutos. Descarga la versión nueva de GitHub, comprueba su huella SHA256, guarda la versión que tienes y un punto de restauración de tus datos, y se vuelve a abrir. Tus datos no se tocan. Si algo falla, te quedas con la versión que tienes."
     }
 
     static func esVersion(_ s: String) -> Bool { s.range(of: #"^v\d+\.\d+(\.\d+)?$"#, options: .regularExpression) != nil }

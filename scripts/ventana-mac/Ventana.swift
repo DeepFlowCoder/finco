@@ -105,7 +105,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         a.beginSheetModal(for: self.window, completionHandler: nil)
     }
 
-    /// Tras rehacer el paquete: deja lanzado el finco rehecho para cuando ésta salga, y sale. Si no pudo
+    /// After the package change: leaves the changed finco launched for when this one quits, and quits. If it could not
     /// dejarlo lanzado, sigue esta ventana. El arnés lo reemplaza para observarlo sin salir.
     lazy var relanzar: (String) -> Void = { [unowned self] texto in
         guard let e = self.ejecutable, Ventana.lanzarAlSalir(e, pid: getpid(), texto) else {
@@ -545,7 +545,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
             avisar("La oferta cambió: ya no es \(objetivo). Se actualiza la pantalla; no se instaló nada.")
             buscarVersion { [weak self] in self?.web.reload() }; return
         }
-        preguntar("¿Instalar \(version)?", Versiones.textoDeInstalar(paquete: o.paquete), "Instalar") { [weak self] si in
+        preguntar("¿Instalar \(version)?", Versiones.textoDeInstalar(), "Instalar") { [weak self] si in
             if si { self?.cambiarVersion(["instalar", version], version: version, volver: false) }
         }
     }

@@ -273,15 +273,6 @@ Task { @MainActor in
         respuestas = [true]; await clic("inst")
         registro["fallo"] = await listo()
         registro["avisoFallo"] = avisos().last ?? ""
-        // El cambio sale bien pero el paquete no se rehace: sigue esta ventana, en «Novedades», y lo dice.
-        try? FileManager.default.removeItem(at: estado.appendingPathComponent("fallo"))
-        FileManager.default.createFile(atPath: estado.appendingPathComponent("rehacer-falla").path, contents: Data())
-        oferta(#"{"estado":"lista","version":"v1.2","actual":"v1.1","puede_volver":true}"#)
-        v.buscarVersion(); _ = await esperar(20) { v.oferta?.version == "v1.2" && !v.buscando }
-        respuestas = [true]; await clic("inst")
-        registro["sinRehacer"] = await listo()
-        registro["avisoSinRehacer"] = avisos().last ?? ""
-        try? FileManager.default.removeItem(at: estado.appendingPathComponent("rehacer-falla"))
         // Volver con el esquema distinto: las DOS confirmaciones de la terminal llegan como diálogos.
         FileManager.default.createFile(atPath: estado.appendingPathComponent("esquema").path, contents: Data())
         oferta(#"{"estado":"al-dia","version":null,"actual":"v1.1","puede_volver":true}"#)

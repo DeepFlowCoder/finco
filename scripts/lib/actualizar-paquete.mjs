@@ -3,7 +3,7 @@
 // changes is the whole finco.app.
 //
 // What it shares with the household: the record `data/version-instalada.json`, the restore point of the ledger and
-// the write locks. Novedades, the offer reader and the schema guard read the same record.
+// the write locks. The offer reader, which Novedades shows, reads the same record.
 //
 // RED: sólo `consultarOferta` y `instalarPaquete` la abren, y sólo cuando la persona presiona «Buscar
 // versión nueva» o «Instalar». La fuente es el repo público fijo; no hay bandera ni archivo que la mueva.
@@ -175,6 +175,18 @@ function intercambiar(paquete, nuevo) {
 }
 
 /** Instalar `version` (descarga, comprueba y cambia el paquete) o `volver` a la guardada. */
+/** The saved app whose version and commit match `objetivo`: `anterior-nuevo` or `anterior`, or a refusal. */
+function copiaGuardada(carpeta, objetivo) {
+  for (const nombre of ["anterior-nuevo", "anterior"]) {
+    const app = join(carpeta, nombre, "finco.app");
+    try {
+      const p = leerPaquete(app);
+      if (p.commit === objetivo.commit && p.version === objetivo.version) return app;
+    } catch { /* this copy is absent or unreadable: the other one may still match */ }
+  }
+  throw falloVersion("version-paquete-invalido");
+}
+
 export async function cambiarPaquete({ raiz, paquete, version, volver = false, confirmar = async () => false, decir = () => {}, sistema = SISTEMA, fuente = fuenteDeVersiones(), chip = chipDelPaquete() }) {
   exigirAppCerrada(raiz);
   exigirEscribible(paquete);
@@ -202,12 +214,9 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
     if (volver) {
       objetivo = original.anterior;
       if (!objetivo) throw falloVersion("version-sin-anterior");
-      // Una instalación cortada guarda la copia a la que se vuelve en `anterior-nuevo`; `anterior` sigue siendo la de la
-      // instalación previa. Una vuelta (instalada o volviendo) tiene la anterior en `anterior`, con el mismo commit que el registro.
-      const copia = original.fase !== "instalada" && original.actual.commit !== objetivo.commit ? "anterior-nuevo" : "anterior";
-      const guardadaApp = join(carpeta, copia, "finco.app");
-      const guardada = leerPaquete(guardadaApp);
-      if (guardada.commit !== objetivo.commit || guardada.version !== objetivo.version) throw falloVersion("version-paquete-invalido");
+      // The copy to return to is the one whose version and commit the record names: `anterior-nuevo` while an
+      // install is cut before its swap, `anterior` after it. Whichever step the cut reached, one of them matches.
+      const guardadaApp = copiaGuardada(carpeta, objetivo);
       verificarPunto({ raizDatos: datos, id: objetivo.punto });
       const antes = migraciones(join(local, "restauracion", objetivo.punto, "contenido", LIBRO));
       // Un corte durante el reemplazo puede dejar momentáneamente sin libro: el diario obliga a restaurar.
@@ -283,11 +292,13 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
     if (!volver) {
       rmSync(join(carpeta, "anterior"), { recursive: true, force: true });
       renameSync(join(carpeta, "anterior-nuevo"), join(carpeta, "anterior"));
-    } else {
+    }
+    guardarEstado(local, { ...pendiente, fase: "instalada", anterior: volver ? null : anterior, restaurar: false });
+    // The copies go only after the final record is written: a cut before that keeps a copy the record can still return to.
+    if (volver) {
       rmSync(join(carpeta, "anterior"), { recursive: true, force: true });
       rmSync(join(carpeta, "anterior-nuevo"), { recursive: true, force: true });
     }
-    guardarEstado(local, { ...pendiente, fase: "instalada", anterior: volver ? null : anterior, restaurar: false });
     rmSync(viejo, { recursive: true, force: true });
     decir(volver ? "Versión anterior recuperada y verificada." : "Versión instalada y verificada.");
   } catch (e) {

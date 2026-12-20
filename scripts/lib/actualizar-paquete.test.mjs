@@ -342,6 +342,24 @@ test("a cut while the ledger is being restored, with the ledger missing: go-back
   assert.equal(leerEstadoVersion(c.datos).fase, "instalada");
 });
 
+test("a cut after the copy is promoted to `anterior` and before the final record: go-back finds it under that name", async (t) => {
+  const c = await instalacionCortada(t);
+  rmSync(join(c.carpeta, "anterior"), { recursive: true, force: true });
+  renameSync(join(c.carpeta, "anterior-nuevo"), join(c.carpeta, "anterior"));
+  await cambiarPaquete({ ...opciones(c.h), volver: true, sistema: c.s, confirmar: async () => true });
+  assert.equal(leerPaquete(c.h.paquete).version, "v1.4");
+  assert.equal(leerEstadoVersion(c.datos).fase, "instalada");
+});
+
+test("a cut after the go-back swap and before the final record: a second go-back still finds its copy", async (t) => {
+  const c = await instalacionCortada(t);
+  writeFileSync(join(c.datos, "version-instalada.json"), JSON.stringify({ ...c.pendiente, fase: "volviendo",
+    actual: { version: "v1.4", commit: commitDe("v1.4") }, anterior: c.pendiente.anterior }));
+  await cambiarPaquete({ ...opciones(c.h), volver: true, sistema: c.s, confirmar: async () => true });
+  assert.equal(leerPaquete(c.h.paquete).version, "v1.4");
+  assert.equal(leerEstadoVersion(c.datos).fase, "instalada");
+});
+
 test("a cut between the two renames of the swap: no finco.app is left, go-back refuses and deletes neither copy", async (t) => {
   const c = await instalacionCortada(t);
   const viejo = join(dirname(c.h.paquete), ".finco-viejo-fixture");

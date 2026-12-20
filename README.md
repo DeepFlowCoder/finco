@@ -88,15 +88,18 @@ There is one update engine: the package engine that installs `finco.app` and goe
 from source (the clone in `~/finco-source`) does not update itself. To change its version by hand:
 
 1. Close the app and any other program that writes to the household data.
-2. Keep a backup of `data/` before you change anything.
+2. Back up the household before you change anything. If the file `hogar-actual` exists in the code folder, the
+   household is in `hogares/<id>/`, where `<id>` is the name in that file: back up that folder (`data`, `config` and
+   `output`). Otherwise back up `data/`. The ledger is inside the household's `data` folder in both cases.
 3. Fetch the tags and check out the approved one: `git fetch origin --tags && git checkout --detach vX.Y`.
-4. If the phone should open this copy, record the verified tag: `node scripts/version-registrar.mjs vX.Y`. It refuses
-   when the tag is not annotated, HEAD is not that tag, or the tree is not clean, and it never installs code.
+4. For the phone to open this copy, record the verified tag: `node scripts/version-registrar.mjs vX.Y`. It refuses
+   when the tag is not annotated, HEAD is not that tag, or the tree is not clean, and it never installs code. Only tags
+   that include this script have it; for an older tag the phone stays closed for that copy.
 
 Old code still cannot write a ledger that a newer version has migrated: the code refuses to open it
 (`scripts/lib/guardia-esquema.mjs`). That guard denies writes only; it does not stop an older version from reading
-data. Do not open a household with a version that does not know its folder layout, such as the `hogar-actual` marker of
-a single-unit household: an older version may not read it, so keep the backup from step 2 until the new version opens the data.
+data. Do not open a household with a version that does not know its folder layout (the `hogar-actual` marker above):
+keep the backup from step 2 until the new version opens the data.
 
 ## License
 
