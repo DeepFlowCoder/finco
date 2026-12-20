@@ -17,6 +17,8 @@ No commit, receipt, spec, pull request, prompt or agent message carries an accou
 The automatic privacy filter is the minimum; what it cannot detect remains a human judgment.
 These lines are fixed. For a case they do not name, the test is reasonable privacy for a household: protect what identifies people or exposes their transactions, and do not give up something useful over a risk that does not apply.
 Toward an outside model there is exactly one exit: the advisor's envelope, with exact totals under invented labels, linked to the account that sends them, and the minimum needed to answer.
+A question the person types leaves as written, including any name, merchant or amount in it; finco stops only the identifiers it recognizes, such as account and card numbers.
+This exception covers only the text the person types and widens nothing the ledger sends.
 Enlarging that envelope requires showing that the extra aggregate is needed for the answer.
 When a model running on the household's own computer answers as well, measured on an invented household, the advisor stops sending outside what that model can handle.
 Notifications from the system carry no figures, merchants or dates, and their content is read only inside the household's private network.
@@ -95,7 +97,7 @@ A change aligns when it fits this vision or a recorded decision and keeps data i
 A change must be resisted when it:
 
 - takes an account number, tax ID, address or personal data out of the household;
-- sends outside the advisor's envelope a figure, a merchant or a date;
+- sends outside the advisor's envelope a figure, a merchant or a date from the ledger (what the person types in a question is the stated exception);
 - loosens a judge without saying so;
 - presents a model's query as a verdict;
 - performs an act that moves money or cannot be undone;

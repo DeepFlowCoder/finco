@@ -164,3 +164,12 @@ count of what is pending is drawn. No script and no model. Window actions are `f
 window. Roles: a card is delivered only if the role can use its act (`caraDelHogar` drops the card, and the block when it
 empties), so the phone shows its own cards on the same board. The only act with buttons today is the category one
 (`cotidiana`, the class of the queue it reuses); a source with another class needs its own route pair.
+
+## FC-Entry 097 — a question typed to the CFO leaves as written, and finco stops only the identifiers it recognizes
+
+**Amends:** the notice of «Pregúntale a tu CFO», which asked to write «sin nombres ni cifras» while the judge refused only
+an empty or too long question or one with an identifier `hasSensitive` recognizes. The filter is kept as it is: an amount,
+a name, a merchant or a date typed by the person leaves as written, and the screen and the Vision say so. The envelope of
+ledger totals is unchanged and still carries invented labels; the exception covers only the text the person types and
+widens nothing the ledger sends. The refusal names a possible sensitive item with non-exhaustive examples and never
+repeats the value. The option of also refusing amounts was offered and not chosen.

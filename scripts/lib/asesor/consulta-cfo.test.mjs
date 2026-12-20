@@ -149,11 +149,11 @@ test("el tope de 60 sobres: con 60 ya gastados no se lanza claude; con 59 la lla
   } finally { f.limpiar(); }
 });
 
-test("una pregunta vacía, larga o con cifras o cuentas se niega sin lanzar claude", async () => {
+test("an empty, too long or recognized-identifier question is refused without launching claude", async () => {
   const e = entorno();
   try {
     const { preguntar } = await app(e, { llamadas: ["deuda-total"] });
-    for (const [pregunta, glosa] of [["   ", /Escribe una pregunta/], ["a".repeat(401), /pasa de 400 caracteres/], [`¿Puedo pagar con la tarjeta ${["4111", "1111", "1111", "1111"].join(" ")}?`, /una cifra, un número de cuenta, un correo, una ruta de tu carpeta o un nombre de tu red/]]) {
+    for (const [pregunta, glosa] of [["   ", /Escribe una pregunta/], ["a".repeat(401), /pasa de 400 caracteres/], [`¿Puedo pagar con la tarjeta ${["4111", "1111", "1111", "1111"].join(" ")}?`, /dato sensible que finco reconoce \(por ejemplo, un número de cuenta o de tarjeta, un correo o una ruta de tu carpeta\)/]]) {
       const r = await preguntar(pregunta);
       assert.match(r.cuerpo, glosa);
       assert.equal(existsSync(e.log), false);
@@ -185,6 +185,38 @@ test("«Tu semana» ofrece el formulario y avisa que lo que se pregunta sale a A
     // Intent (FINC-50, cfo-condiciones): the page says the conditions the constant owns, not its own words.
     for (const l of lineasDeCondiciones()) assert.ok(v.cuerpo.includes(esc(l)), l);
     assert.doesNotMatch(v.cuerpo, /data-consulta-cfo-respuesta/);
+  } finally { e.limpiar(); }
+});
+
+// A typed question leaves as written: only recognized identifiers are stopped, and the screen says so
+// without contradicting the envelope's pseudonyms, which apply to the ledger totals only.
+test("the judge stops only recognized identifiers and the screen says what leaves", async () => {
+  const leaves = (t) => assert.equal(juzgarPregunta(t).ok, true, t);
+  leaves("¿Puedo pagar $4,500 en Liverpool el 15 de enero con mi sueldo?");
+  leaves("Mi nombre es Carla Rivas y gano 38000 al mes, ¿qué deuda pago primero?");
+  const stops = (t) => assert.deepEqual(juzgarPregunta(t), { ok: false, motivo: "pregunta-con-datos" }, t);
+  stops(`Mi cuenta es ${["01234", "56789"].join("")}, ¿cuánto debo?`);
+  stops(`Paga con la tarjeta ${["4111", "1111", "1111", "1111"].join(" ")}, ¿cuánto queda?`);
+  const allowed = "Mi nombre es Carla Rivas y pagué $4,500 en Liverpool el 15 de enero, ¿qué deuda pago primero?";
+  const notice = /Lo que tú escribes sale tal como lo escribes, con los nombres, montos y fechas que lleve\. Antes de salir, finco frena la pregunta si reconoce un posible dato sensible, por ejemplo un número de cuenta o de tarjeta, un correo o una ruta de tu carpeta\./;
+  const e = entorno();
+  try {
+    const a = await app(e);
+    const v = await a.ver();
+    assert.doesNotMatch(v.cuerpo, /Escribe sin nombres ni cifras/);
+    assert.match(v.cuerpo, notice);
+    assert.match(v.cuerpo, /Los totales del libro salen en el sobre del asesor, bajo nombres inventados; de las condiciones de abajo, sólo la promesa de nombres inventados se refiere al libro\./);
+    const n = await a.preguntar(`Mi cuenta es ${["01234", "56789"].join("")}`);
+    assert.match(n.cuerpo, /data-consulta-cfo-negada/);
+    assert.doesNotMatch(n.cuerpo, /trae una cifra/);
+    assert.equal(existsSync(e.log), false, "a refused question launches nothing");
+    const r = await a.preguntar(allowed);
+    assert.match(r.cuerpo, /data-consulta-cfo-respuesta/);
+    const answered = r.cuerpo.slice(r.cuerpo.indexOf("data-consulta-cfo-respuesta"), r.cuerpo.indexOf("</article>", r.cuerpo.indexOf("data-consulta-cfo-respuesta")));
+    assert.equal(stdinVisto(e).pregunta, allowed, "the client receives the typed text unchanged");
+    assert.match(r.cuerpo, notice);
+    assert.doesNotMatch(answered, /El modelo sólo vio seudónimos|Lo que tú escribiste le llegó/);
+    assert.match(answered, /En los totales del libro/);
   } finally { e.limpiar(); }
 });
 
@@ -281,7 +313,7 @@ test("los nombres reales sólo en pantalla: el modelo ve «tarjeta A» y la pág
     const r = await preguntar(PREGUNTA);
     assert.match(r.cuerpo, /Paga primero la tarjeta Alfa sint, luego Tarjeta Beta sint y el préstamo /);
     assert.match(r.cuerpo, /La tarjeta Z y la tarjeta a tiempo no existen/);
-    assert.match(r.cuerpo, /El modelo sólo vio seudónimos/);
+    assert.match(r.cuerpo, /En los totales del libro el modelo sólo vio seudónimos/);
     assert.equal(readFileSync(e.log, "utf8").includes("Alfa sint"), false, "el modelo no recibe nombres");
     assert.equal(JSON.stringify(lineasDe(e.bitacora)).includes("Alfa"), false, "la bitácora no los lleva");
   } finally { e.limpiar(); }
@@ -463,10 +495,11 @@ test("una vuelta que falla no se guarda y el hilo sigue en la página; la pregun
     assert.equal(hiloDe(f), id, "el formulario conserva el hilo");
     assert.equal(hilos.leer(id).length, 1);
     const cifra = await bueno.preguntar(`Mi tarjeta ${["4111", "1111", "1111", "1111"].join(" ")}`, { hilo: id });
-    assert.match(cifra.cuerpo, /una cifra, un número de cuenta, un correo, una ruta de tu carpeta o un nombre de tu red/);
-    // FINC-50 detector-identidad: an e-mail is refused by the same gate, with the same words.
+    assert.match(cifra.cuerpo, /dato sensible que finco reconoce \(por ejemplo, un número de cuenta o de tarjeta, un correo o una ruta de tu carpeta\)/);
+    // An e-mail is refused by the same gate, with the same words.
     const correo = await bueno.preguntar(`Escríbele a ${["alguien", "@", "gmail", ".com"].join("")}`, { hilo: id });
-    assert.match(correo.cuerpo, /un correo/);
+    const refused = correo.cuerpo.slice(correo.cuerpo.indexOf("data-consulta-cfo-negada"));
+    assert.match(refused.slice(0, refused.indexOf("</p>")), /un correo/);
     assert.equal(hilos.leer(id).length, 1);
     const sinHilo = almacenConReloj().hilos;
     await (await app(e, { hilos: sinHilo, modo: "falla" })).preguntar("Primera que falla");
