@@ -376,6 +376,28 @@ Task { @MainActor in
         // An export that fails says it with the program's own sentence.
         bandera("falla", true); await clic("exp"); _ = await sinTrabajo(); bandera("falla", false)
         registro["avisoFallaExport"] = avisos().last ?? ""
+        // «Paquete para tu contador»: the link names the year and the person; the window offers finco-contador-AAAA.zip in
+        // the same save panel, asks the same question about a syncing folder, and hands the approved service, the year and
+        // the person to the real `datos contador`. A link whose year it cannot read asks for nothing.
+        bandera("contador", true)
+        func pedidosDeGuardar() -> [String] { (registro["pidioGuardar"] as? [String]) ?? [] }
+        let antesK = corridas().count, avisosK = avisos().count, guardarK = pedidosDeGuardar().count
+        await clic("cont-malo")
+        _ = await sinTrabajo()
+        registro["contadorMaloNoPide"] = corridas().count == antesK && avisos().count == avisosK && pedidosDeGuardar().count == guardarK
+        await clic("cont")
+        _ = await sinTrabajo()
+        registro["contadorGuardo"] = pedidosDeGuardar().last == "finco-contador-2025.zip" && Array(corridas().dropFirst(antesK)) == ["sub=aviso-destino servidor-escuchando=si", "sub=contador servidor-escuchando=si"] && avisos().count == avisosK + 1 && (avisos().last ?? "").hasPrefix("Guardé el paquete de 2025 para Ana")
+        registro["avisoContador"] = avisos().last ?? ""
+        registro["argumentosContador"] = argumentos().last ?? ""
+        registro["contadorEnSalida"] = FileManager.default.fileExists(atPath: estado.appendingPathComponent("salida/finco-contador-2025.zip").path)
+        // A syncing folder answered «no»: only the check ran, and nothing is in the cloud folder.
+        bandera("nube", true)
+        let antesKN = corridas().count, preguntasKN = preguntas().count
+        respuestas = [false]; await clic("cont")
+        _ = await sinTrabajo()
+        registro["contadorNubeNo"] = Array(corridas().dropFirst(antesKN)) == ["sub=aviso-destino servidor-escuchando=si"] && preguntas().count == preguntasKN + 1 && preguntas().last?.contains("iCloud Drive") == true && !FileManager.default.fileExists(atPath: nube.appendingPathComponent("finco-contador-2025.zip").path)
+        bandera("nube", false); bandera("contador", false)
         // Importing with no previous data: one «sí»; finco shuts down BEFORE importing and returns to «Tu registro».
         bandera("en-uso", false)
         let antesI = corridas().count, antesP = preguntas().count, antesAI = avisos().count

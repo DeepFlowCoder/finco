@@ -168,7 +168,7 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/cli-args.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["parseArgs","BanderaDesconocida"] },
   { archivo: "scripts/lib/cobertura-declarada.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["NIVELES","fraseDeCobertura","rejillaDeMeses"] },
   { archivo: "scripts/lib/cobertura-pagina.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["COMANDO_ORDENAR","TRABAJOS","CSS_PAGINA"] },
-  { archivo: "scripts/lib/cobertura-pagina.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["MESES","accionesPorCuenta"] },
+  { archivo: "scripts/lib/cobertura-pagina.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["accionesPorCuenta"] },
   { archivo: "scripts/lib/cobertura.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["DESFASES"] },
   { archivo: "scripts/lib/cobertura.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["ultimoMesCerrado","MIN_ESTADOS_DESFASE","exigibleDesde","desfaseDeEtiqueta"] },
   { archivo: "scripts/lib/comisiones-modelo.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["CATEGORIA_COMISIONES","DICHO_INTERESES"] },

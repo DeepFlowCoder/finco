@@ -84,6 +84,7 @@ export const CLASES_POR_RUTA = Object.freeze({
   [`GET ${RUTAS.registroIngreso}`]: "solo-mac",
   [`POST ${RUTAS.registroIngresoSimular}`]: "solo-mac",
   [`POST ${RUTAS.registroIngresoGuardar}`]: "solo-mac",
+  [`GET ${RUTAS.registroContador}`]: "solo-mac", // a whole year of one person, saved only from the finco window
   [`POST ${RUTAS.registroFicha}`]: "lectura", // abrir ficha no guarda
   [`POST ${RUTAS.registroSimular}`]: "cotidiana",
   [`POST ${RUTAS.registroGuardar}`]: "cotidiana",

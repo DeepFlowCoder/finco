@@ -22,8 +22,8 @@ export const nombreDelZip = (hoy) => `finco-datos-${hoy}.zip`;
 const MENSAJE_GRANDE = "Tus datos son demasiado grandes para exportarlos con seguridad en un .zip.";
 const MENSAJE_ESCRITURA = "Otro proceso está escribiendo tus datos: espera a que termine y repite.";
 
-/** The .zip cannot land inside what is exported: it would read itself. */
-function exigirDestinoFuera(raiz, destino) {
+/** The .zip cannot land inside what is exported: it would read itself. The accountant's package (`paquete-contador-disco.mjs`) keeps the same rule. */
+export function exigirDestinoFuera(raiz, destino) {
   let carpeta;
   try { carpeta = realpathSync(dirname(destino)); } catch { throw falloDatos("datos-destino-invalido", "La carpeta donde guardar el .zip no existe."); }
   const real = join(carpeta, resolve(destino).slice(dirname(resolve(destino)).length + 1));
@@ -170,9 +170,10 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
  * and once the .zip is published, the folder must still be at the place it had, be the same folder (`id`) and classify
  * as approved (`sincronizada`); otherwise the .zip is taken away and nothing is left there. It never awaits, so no other
  * code of this process runs with the moved working directory, and it puts the previous one back before returning.
- * `alPaso(paso)` exists for tests: `antes`, `colocado`, `publicado`, each just before its check.
+ * `alPaso(paso)` exists for tests: `antes`, `colocado`, `publicado`, each just before its check. The accountant's package
+ * publishes through it too.
  */
-function publicarEnCarpeta({ zip, carpeta, id, nombre, sincroniza, sincronizada, sinReemplazar, alPaso = () => {} }) {
+export function publicarEnCarpeta({ zip, carpeta, id, nombre, sincroniza, sincronizada, sinReemplazar, alPaso = () => {} }) {
   let previa = null;
   try { previa = process.cwd(); } catch { /* a working directory that no longer exists is not put back */ }
   const temporal = `.${nombre}.finco-${process.pid}-${randomUUID().slice(0, 8)}`;

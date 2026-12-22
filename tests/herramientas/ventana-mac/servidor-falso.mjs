@@ -31,10 +31,13 @@ const APARATOS = pagina("Aparatos", `
   <a id="esquema" href="finco-ventana:copiar?u=${encodeURIComponent("javascript:alert(1)")}">esquema</a>
   <iframe id="marco" src="/marco-copiar"></iframe>`);
 
-// «Tu registro» with the «Tus datos» links; the frame tries the same request without being the main page.
+// «Tu registro» with the «Tus datos» links, the accountant's package (and one link the window must not read); the frame
+// tries the same request without being the main page.
 const REGISTRO = pagina("Registro", `
   <a id="exp" href="finco-ventana:exportar">exportar</a>
   <a id="imp" href="finco-ventana:importar">importar</a>
+  <a id="cont" href="finco-ventana:contador?a=2025&amp;p=Ana">paquete para tu contador</a>
+  <a id="cont-malo" href="finco-ventana:contador?a=20x5&amp;p=Ana">paquete con un año mal escrito</a>
   <iframe id="marco" srcdoc="&lt;a id=&quot;dentro&quot; href=&quot;finco-ventana:exportar&quot;&gt;x&lt;/a&gt;"></iframe>`);
 
 http.createServer((req, res) => {
