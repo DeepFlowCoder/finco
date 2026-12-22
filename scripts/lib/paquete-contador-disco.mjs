@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { tomarHogar } from "./carpeta-de-uso.mjs";
+import { tomarHogar } from "./hogar-copia.mjs";
 import { mapaDesdeDisco } from "./cobertura-disco.mjs";
 import { LIBRO, abrirCopiaDeLibro, carpetaSincronizada, copiarLibroFijo, falloDatos, huellaDelLibro, libroSano } from "./datos-hogar.mjs";
 import { exigirDestinoFuera, publicarEnCarpeta } from "./datos-exportar.mjs";
