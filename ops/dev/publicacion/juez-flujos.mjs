@@ -87,6 +87,43 @@ export function juzgarPublicacion(texto) {
   if (!bloque("ensayo").includes("ops/dev/publicacion/ensayar.mjs")) f.push("el-ensayo-no-corre-ensayar");
   if (!bloque("verificar").includes("ops/dev/publicacion/comprobar-publicada.mjs")) f.push("verificar-no-comprueba-en-vivo");
   if (!bloque("verificar").includes("gh attestation verify")) f.push("verificar-no-comprueba-la-procedencia");
+
+  // The household journey on the installed dmg (FINC-132): a version that requires it is published only if it was green.
+  if (!js.recorrido) f.push("falta-el-trabajo-recorrido");
+  else {
+    if (!/uses:\s*\.\/\.github\/workflows\/recorrido-mac\.yml\s*$/m.test(bloque("recorrido"))) f.push("recorrido-no-llama-al-flujo");
+    if (!js.publicar.needs.includes("recorrido")) f.push("publicar-no-necesita-el-recorrido");
+    if (!bloque("decidir").includes("ops/dev/publicacion/puerta-recorrido.mjs")) f.push("la-puerta-no-decide-el-recorrido");
+    // A skipped need skips its dependants unless `if` says otherwise; a red one must still stop the publication.
+    const si = /^    if:\s*(.+)$/m.exec(bloque("publicar"))?.[1] ?? "";
+    if (!si.includes("needs.recorrido.result == 'success'") || !si.includes("needs.decidir.outputs.exige != 'true'")) f.push("publicar-no-exige-el-recorrido-verde");
+    const siVerificar = /^    if:\s*(.+)$/m.exec(bloque("verificar"))?.[1] ?? "";
+    if (!siVerificar.includes("needs.publicar.result == 'success'")) f.push("verificar-no-sale-con-el-recorrido-saltado");
+    if (!bloque("decidir").includes("case \"$exige\" in true|false)")) f.push("la-puerta-del-recorrido-falla-abierta");
+    if (!si.includes("needs.ensayo.result == 'success'")) f.push("publicar-no-exige-el-ensayo-verde");
+  }
+  return [...new Set(f)];
+}
+
+/**
+ * @returns {string[]} the rules of `recorrido-mac.yml`: it runs on a Mac, daily and by hand, keeps the screenshots even when
+ * red, takes no secret and has no `paths:` filter (a filtered check does not run and reads as green).
+ */
+export function juzgarRecorrido(texto) {
+  const f = [];
+  if (texto.search(/^jobs:\s*$/m) < 0) return ["flujo-sin-jobs"];
+  const en = texto.slice(0, texto.search(/^jobs:\s*$/m));
+  for (const disparo of ["workflow_call", "schedule", "workflow_dispatch"]) if (!new RegExp(`^  ${disparo}:`, "m").test(en)) f.push(`sin-disparo-${disparo}`);
+  if (/^\s*paths(-ignore)?:/m.test(texto)) f.push("filtra-por-paths");
+  if (/secrets\./.test(texto) || /^\s*secrets:/m.test(texto)) f.push("usa-secretos");
+  if (!/^permissions:\s*\{\}\s*$/m.test(en)) f.push("permisos-de-arriba-no-vacios");
+  const js = trabajos(texto);
+  if (!js.recorrer) return [...f, "falta-el-trabajo-recorrer"];
+  if (!/^macos-\d+$/.test(js.recorrer.runsOn ?? "")) f.push("el-recorrido-no-corre-en-macos");
+  if (!js.recorrer.texto.includes("ops/dev/publicacion/recorrido-mac.mjs")) f.push("no-corre-recorrido-mac");
+  if (!/upload-artifact@[^\n]*\n\s+if:\s*(\$\{\{\s*)?always\(\)/.test(js.recorrer.texto)) f.push("las-capturas-no-se-suben-siempre");
+  if (!/node-version:\s*["']?26["']?\s*$/m.test(texto)) f.push("node-no-es-26");
+  for (const [n, j] of Object.entries(js)) if (!j.permisos) f.push(`${n}-sin-permisos-propios`);
   return [...new Set(f)];
 }
 

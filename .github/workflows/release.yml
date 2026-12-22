@@ -10,7 +10,9 @@
 #   borrador  creates the release as a DRAFT, with the dmg, its hash and the notes. A draft offers nothing to anyone.
 #   ensayo    on a Mac, on an invented household: the previously published dmg installs, is offered the new one from a
 #             local server (FC_VERSIONES_FUENTE), installs it, opens the household with it and goes back to the old one.
-#   publicar  only if the rehearsal passed: checks that the draft holds the rehearsed bytes, creates the annotated tag
+#   recorrido from the first version after v1.9 (puerta-recorrido.mjs): the household journey on the installed dmg
+#             (recorrido-mac.yml). Older versions skip it; a red one stops the publication.
+#   publicar  only if the rehearsal (and, when required, the journey) passed: checks that the draft holds the rehearsed bytes, creates the annotated tag
 #             and publishes the draft.
 #   verificar after publishing: the previous version's own reader reads the LIVE API and must be offered the new
 #             version, the download page is built from it and the public dmg has the rehearsed hash.
@@ -69,6 +71,7 @@ jobs:
       version: ${{ steps.decidir.outputs.version }}
       sha: ${{ steps.decidir.outputs.sha }}
       previa: ${{ steps.previa.outputs.previa }}
+      exige: ${{ steps.puerta.outputs.exige }}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -89,6 +92,15 @@ jobs:
         run: |
           git fetch --quiet origin main --tags
           node ops/dev/publicacion/decidir.mjs --sha "${SHA:-$(git rev-parse origin/main)}" ${VERSION:+--version "$VERSION"}
+      - name: Whether the household journey on the installed dmg must be green to publish this version
+        id: puerta
+        if: ${{ steps.decidir.outputs.publicar == 'true' }}
+        env:
+          VERSION: ${{ steps.decidir.outputs.version }}
+        run: |
+          exige="$(node ops/dev/publicacion/puerta-recorrido.mjs "$VERSION")"
+          case "$exige" in true|false) ;; *) echo "the journey gate answered '$exige'" >&2; exit 1 ;; esac
+          echo "exige=$exige" >> "$GITHUB_OUTPUT"
       - name: The previously published version, which the rehearsal starts from
         id: previa
         if: ${{ steps.decidir.outputs.publicar == 'true' }}
@@ -260,9 +272,23 @@ jobs:
         run: |
           node ops/dev/publicacion/ensayar.mjs --version "$VERSION" --sha "$SHA" --nuevo nuevo --previo previo --previa "$PREVIA" --notas notas/notas.md
 
+  recorrido:
+    name: household journey on the installed dmg
+    # From the first version after v1.9 (ops/dev/publicacion/puerta-recorrido.mjs): a red journey stops the publication.
+    needs: [decidir, armar, borrador]
+    if: ${{ needs.decidir.outputs.exige == 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/recorrido-mac.yml
+    with:
+      version: ${{ needs.decidir.outputs.version }}
+      sha: ${{ needs.decidir.outputs.sha }}
+
   publicar:
     name: publish the version
-    needs: [decidir, armar, borrador, ensayo]
+    needs: [decidir, armar, borrador, ensayo, recorrido]
+    # The journey is skipped for the versions that do not require it: a skipped need must not skip the publication, a red one must.
+    if: ${{ !cancelled() && needs.armar.result == 'success' && needs.borrador.result == 'success' && needs.ensayo.result == 'success' && (needs.recorrido.result == 'success' || needs.decidir.outputs.exige != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -312,6 +338,9 @@ jobs:
   verificar:
     name: check the published version
     needs: [decidir, armar, publicar]
+    # `recorrido` is skipped for old versions, and a skipped ancestor makes the implicit success() skip this job too, which
+    # would end the run green with no live check (actions/runner#491).
+    if: ${{ !cancelled() && needs.publicar.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

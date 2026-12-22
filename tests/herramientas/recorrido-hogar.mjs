@@ -197,3 +197,21 @@ export async function incorporarEstado(web, { nombre, bytes, consulta = "" }) {
   const inicio = texto.indexOf("Cómo le fue a cada uno");
   return { incorporado: true, codigo: hecho.codigo, resultado: inicio < 0 ? texto : texto.slice(inicio), enlaces: [...hecho.cuerpo.matchAll(/href="([^"]+)"/g)].map((m) => desescapar(m[1])) };
 }
+
+/**
+ * Sends an image-only PDF through «Revisa antes de incorporar» and then through the OCR lane it offers: «Leer con OCR» (review)
+ * and its save button, as a person does. Returns the text of each stage so a failure says where the lane stopped.
+ */
+export async function incorporarEstadoOcr(web, { nombre, bytes }) {
+  const revision = await web.subir("/estados/recibir", [{ nombre, bytes }]);
+  const guardar = formDe(revision.cuerpo, "/estados/guardar");
+  if (!guardar) return { etapa: "revision", texto: textoVisible(revision.cuerpo) };
+  const hecho = await web.enviar(guardar);
+  const pedir = formDe(hecho.cuerpo, "/estados/ocr/simular");
+  if (!pedir) return { etapa: "sin-boton-de-ocr", texto: textoVisible(hecho.cuerpo) };
+  const simulado = await web.enviar(pedir);
+  const escribir = formDe(simulado.cuerpo, "/estados/ocr/guardar");
+  if (!escribir) return { etapa: "ocr-simulado", codigo: simulado.codigo, texto: textoVisible(simulado.cuerpo) };
+  const final = await web.enviar(escribir);
+  return { etapa: "listo", codigo: final.codigo, texto: textoVisible(final.cuerpo), cuerpo: final.cuerpo };
+}
