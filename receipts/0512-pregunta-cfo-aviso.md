@@ -4,6 +4,7 @@ clauses: [STRATEGY§vision]
 code_sha: b42030e
 verifier: code
 novedad: The «Pregúntale a tu CFO» notice now says that what you type leaves as written and that finco only stops the identifiers it recognizes, such as account and card numbers, e-mails, home-folder paths and private-network names.
+novedad_es: El aviso de «Pregúntale a tu CFO» dice que lo que escribes sale tal cual y que finco sólo detiene los identificadores que reconoce: cuentas, tarjetas, correos, rutas personales y equipos en redes privadas.
 ---
 
 # 0512 — The CFO question notice says what leaves

@@ -3,7 +3,8 @@ receipt: 0510
 clauses: [SPEC-finanzas§self-audit]
 code_sha: 459231f
 verifier: code
-novedad: arreglo: four guards now refuse when something fails instead of letting the work through: a frozen-month read, the test runner's roots, the standalone form server and PDF inflate.
+novedad: arreglo: Four guards now refuse when something fails instead of letting the work through: a frozen-month read, the test runner's roots, the standalone form server and PDF inflate.
+novedad_es: arreglo: Cuatro guardas ahora se niegan cuando algo falla, en vez de dejar pasar el trabajo: la lectura de un mes congelado, las raíces del ejecutor de pruebas, el servidor del formulario suelto y la descompresión de PDF.
 ---
 
 # 0510 — four guards that refuse on failure
