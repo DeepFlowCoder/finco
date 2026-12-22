@@ -256,7 +256,4 @@ export function constanciasQuePedir({ entran, persona, seguros = [], prestamos =
   ];
 }
 
-/** Every text the package carries, checked: the CSV and the sheet, line by line. */
-export const textoDelPaquete = ({ csv, leeme }) => `${csv}\n${leeme}`;
-
 export const etiquetaDeFila = (f) => etiquetaDeCuenta(f.institucion, f.terminacion);

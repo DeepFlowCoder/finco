@@ -116,9 +116,11 @@ export function vistaPreviaDelPaquete({ db: dbVivo, raiz, hoy, anio = null, pers
     const personaElegida = persona == null
       ? personaDeclarada(lectura.personas, porDefecto) ?? lectura.personas[0] ?? null
       : personaDeclarada(lectura.personas, persona);
-    const resumen = anioElegido && personaElegida
-      ? (({ entran, fuera, cuentas, totales }) => ({ movimientos: entran.length, fuera, cuentas: cuentas.length, totales: totales.map(({ seccion, n }) => ({ seccion, n })) }))(paqueteDe(lectura, { anio: anioElegido, persona: personaElegida, cobertura: null }))
-      : null;
+    let resumen = null;
+    if (anioElegido && personaElegida) {
+      const p = paqueteDe(lectura, { anio: anioElegido, persona: personaElegida, cobertura: null });
+      resumen = { movimientos: p.entran.length, fuera: p.fuera, cuentas: p.cuentas.length, totales: p.totales.map(({ seccion, n }) => ({ seccion, n })) };
+    }
     return { ok: true, personas: lectura.personas, anios, anio: anioElegido, persona: personaElegida, anioPedido: anio, personaPedida: persona, resumen };
   } finally { db.close(); }
 }

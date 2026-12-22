@@ -60,7 +60,7 @@ test("what stayed out is counted on the sheet: cash, uncategorized, the joint ac
   const csv = archivos["movimientos.csv"], hoja = archivos["LEEME.html"];
   assert.doesNotMatch(csv, /RETIRO|TIENDA|HOSPITAL/);
   // Beto's uncategorized purchase is his: Ana's sheet counts only her own one.
-  assert.match(hoja, /1 movimiento sin categoría · 1 en efectivo\./);
+  assert.match(hoja, /1 movimiento sin categoría · 1 retiro de efectivo\./);
   assert.match(hoja, /1 cuenta sin titular declarado, con 1 movimiento de estas secciones\./);
   assert.match(hoja, /1 cuenta de los dos, con 1 movimiento de estas secciones\./);
 });

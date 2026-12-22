@@ -78,7 +78,7 @@ ${constancias.map((c) => `<li>${esc(c)}</li>`).join("\n")}
 
 function seccionDeFuera(fuera) {
   const lineas = [
-    `${plural(fuera.sinCategoria, "movimiento sin categoría", "movimientos sin categoría")} · ${plural(fuera.efectivo, "en efectivo", "en efectivo")}. Están en tus cuentas, pero finco no sabe a qué sección van, o fueron retiros de efectivo: un gasto pagado en efectivo no es deducible.`,
+    `${plural(fuera.sinCategoria, "movimiento sin categoría", "movimientos sin categoría")} · ${plural(fuera.efectivo, "retiro de efectivo", "retiros de efectivo")}. Están en tus cuentas, pero finco no sabe a qué sección van, o fueron retiros de efectivo: un gasto pagado en efectivo no es deducible.`,
     `${plural(fuera.sinTitular.cuentas, "cuenta sin titular declarado", "cuentas sin titular declarado")}${fuera.sinTitular.movimientos ? `, con ${plural(fuera.sinTitular.movimientos, "movimiento", "movimientos")} de estas secciones` : ""}. finco no adivina de quién es una cuenta: declara su titular en «Tu registro» y vuelve a armar el paquete.`,
     `${plural(fuera.deLosDos.cuentas, "cuenta de los dos", "cuentas de los dos")}${fuera.deLosDos.movimientos ? `, con ${plural(fuera.deLosDos.movimientos, "movimiento", "movimientos")} de estas secciones` : ""}. Una cuenta compartida no entra en el paquete de una sola persona: si alguno de sus movimientos es tuyo, díselo a tu contador.`,
     "Los gastos que anotaste a mano y los movimientos que todavía no llegan en un estado de cuenta tampoco entran: el paquete sólo lleva lo que imprimió el banco.",
