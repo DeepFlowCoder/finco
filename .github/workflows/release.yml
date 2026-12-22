@@ -34,6 +34,10 @@
 # (tj-actions/changed-files, CVE-2025-30066). `pinned-actions.test.mjs` refuses an action that is not.
 
 name: release
+# The title names what the run publishes: the commit whose suite finished, or the version on a manual repeat. A run
+# started by `workflow_run` is filed under main's tip when the suite finished, a later commit when something merged
+# meanwhile, so the signing script (`ops/dev/firma/firmar-version.mjs`) finds the run to resume by this title.
+run-name: release ${{ github.event.workflow_run.head_sha || github.event.inputs.version }}
 
 on:
   # The suite of main finished: this is how «its main suite run is green» is a trigger and not a hope.

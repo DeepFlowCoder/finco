@@ -4,8 +4,9 @@
 //
 // It downloads the draft's dmg, checks it is the one the workflow built (hash file and build attestation), asks the Secure
 // Enclave key for a signature (Touch ID), checks that signature with the same code the installed app runs, and attaches
-// `finco-<X.Y>-arm64.dmg.sig` to the draft. Then it asks the release workflow to carry on. With `--recuperacion` the
-// recovery key signs instead: its PEM is read from the standard input (pipe it from the password manager), never from a file.
+// `finco-<X.Y>-arm64.dmg.sig` to the draft. Then it re-runs the failed jobs of the release run that made the draft, and exits 1
+// when it re-runs nothing. With `--recuperacion` the recovery key signs instead: its PEM is read from the standard input
+// (pipe it from the password manager), never from a file.
 // The private key is never printed, written or sent anywhere: this script only ever sees a signature.
 import { spawnSync, execFileSync } from "node:child_process";
 import { createHash, createPrivateKey, createPublicKey, sign } from "node:crypto";
@@ -44,6 +45,30 @@ export function armarFirma({ version, nombre, sha256, firmador, idLlave, llaves 
   const texto = textoDeFirma(idLlave, firmador(mensajeFirmado({ version, nombre, sha256 })));
   verificarFirma({ textoFirma: texto, version, nombre, sha256, llaves });
   return texto;
+}
+
+/**
+ * The release run that made the draft of `version` at `sha`, found by its title (`run-name` in release.yml): `release <sha>`
+ * for the run the commit's suite started, `release vX.Y` for a manual repeat. Its head_sha cannot find it: such a run is filed
+ * under main's tip when the suite finished, a later commit when something merged meanwhile (v1.9). Each run replaces the older
+ * draft of its version, so the newest run with either title made the draft.
+ */
+export function corridaDelBorrador(corridas, { sha, version }) {
+  const titulos = new Set([`release ${sha}`, `release ${version}`]);
+  return corridas.filter((c) => titulos.has(c.displayTitle)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null;
+}
+
+/** Re-runs the failed jobs of the draft's release run and returns that run; throws, having re-run nothing, when it cannot. */
+export function reanudarFlujo({ repo, sha, version, gh }) {
+  const ultimas = 100;
+  const corridas = JSON.parse(gh("run", "list", "--repo", repo, "--workflow", "release.yml", "--branch", "main", "--limit", String(ultimas), "--json", "databaseId,displayTitle,status,conclusion,createdAt,url"));
+  const c = corridaDelBorrador(corridas, { sha, version });
+  if (!c) throw new Error(`none of the last ${ultimas} release runs on main is titled «release ${sha}» or «release ${version}»: re-run the failed jobs of the run that created the draft`);
+  const aMano = `gh run rerun ${c.databaseId} --failed --repo ${repo}`;
+  if (c.status !== "completed") throw new Error(`release run ${c.databaseId} is still ${c.status}: if it ends red, run ${aMano}`);
+  if (c.conclusion !== "failure") throw new Error(`release run ${c.databaseId} ended «${c.conclusion}», which this script does not resume: ${c.url}`);
+  try { gh("run", "rerun", String(c.databaseId), "--failed", "--repo", repo); } catch (e) { throw new Error(`gh could not re-run release run ${c.databaseId} (${String(e.message).split("\n")[0]}): run ${aMano}`); }
+  return c;
 }
 
 async function principal() {
@@ -86,10 +111,9 @@ async function principal() {
     for (const a of borrador.assets.filter((x) => x.name === `${nombre}.sig`)) gh("api", "-X", "DELETE", `repos/${o.repo}/releases/assets/${a.id}`);
     gh("api", "-X", "POST", "-H", "Content-Type: application/json", `https://uploads.github.com/repos/${o.repo}/releases/${borrador.id}/assets?name=${nombre}.sig`, "--input", archivo);
     console.log("Firma verificada con las llaves de la app y adjunta al borrador.");
-    const corridas = JSON.parse(gh("run", "list", "--repo", o.repo, "--workflow", "release.yml", "--commit", head, "--limit", "5", "--json", "databaseId,conclusion,status"));
-    const fallida = corridas.find((c) => c.status === "completed" && c.conclusion === "failure");
-    if (fallida) { gh("run", "rerun", String(fallida.databaseId), "--failed", "--repo", o.repo); console.log("Pedí al flujo de publicación que continúe."); }
-    else console.log("No hay una corrida fallida de este commit: si el flujo sigue esperando, vuelve a correr sus trabajos fallidos.");
   } finally { rmSync(tmp, { recursive: true, force: true }); }
+  let corrida;
+  try { corrida = reanudarFlujo({ repo: o.repo, sha: head, version, gh }); } catch (e) { falla(`the signature is on the draft, but nothing was re-run: ${e.message}`); }
+  console.log(`Re-running the failed jobs of release run ${corrida.databaseId}: ${corrida.url}`);
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) principal();

@@ -198,8 +198,11 @@ A tag on any other commit refuses.
 **Signing a version.** Each release is signed on the maintainer's own Mac, never by GitHub: the key lives in the Secure Enclave and
 signs with Touch ID. After `borrador`, the `firma` job fails and says so; the maintainer, in a checkout of the release commit, runs
 `node ops/dev/firma/firmar-version.mjs vX.Y`. It downloads the draft's dmg, checks its hash and build attestation, signs, checks the
-signature with the same code the app runs, attaches it to the draft and asks the workflow to re-run its failed jobs (the same
-bytes carry on: rehearsal, publication, public check). `--recuperacion` signs with the recovery key read from standard input.
+signature with the same code the app runs, attaches it to the draft and re-runs the failed jobs of the release run that made the
+draft (the same bytes carry on: rehearsal, publication, public check). It finds that run by its title, `release <notes commit>`
+(`release vX.Y` on a manual repeat), because a run the suite starts is filed under main's tip when the suite finished, a later
+commit when something merged meanwhile. When it re-runs nothing (no such run, the run still going or not failed) it exits 1 and
+says why, with the signature already on the draft. `--recuperacion` signs with the recovery key read from standard input.
 The app trusts only the public keys in `scripts/lib/llaves-firma.json`; the release flow refuses a commit that does not carry both.
 **Key ceremony (once, the maintainer's):** `node ops/dev/firma/ceremonia.mjs enclave`, then `recuperacion` (its private half
 appears only on the terminal: copy it to the password manager), then `comprobar`; commit the changed key file in a pull request.
