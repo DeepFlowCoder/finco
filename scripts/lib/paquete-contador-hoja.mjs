@@ -13,7 +13,7 @@ const INICIALES = ["E", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
 const NOMBRES_DE_MES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
 /** «marzo», «marzo y abril», «marzo, abril y mayo». */
-export function listaDeMeses(celdas) {
+function listaDeMeses(celdas) {
   const n = celdas.map((c) => NOMBRES_DE_MES[Number(c.mes) - 1]);
   return n.length <= 1 ? (n[0] ?? "") : `${n.slice(0, -1).join(", ")} y ${n[n.length - 1]}`;
 }

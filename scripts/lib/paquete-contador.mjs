@@ -17,7 +17,7 @@ import { aniosDeCuenta, MESES } from "./cobertura-pagina.mjs";
 import { scanLine } from "./finance-recognizers.mjs";
 
 /** The six sections, in the order the sheet lists them. `lado` says whether the section adds what was paid or received. */
-export const SECCIONES = Object.freeze([
+const SECCIONES = Object.freeze([
   Object.freeze({ categoria: "gasto.salud", seccion: "Salud", lado: "pagado" }),
   Object.freeze({ categoria: "gasto.educacion", seccion: "Educación", lado: "pagado" }),
   Object.freeze({ categoria: "gasto.seguros", seccion: "Seguros", lado: "pagado" }),
@@ -25,12 +25,9 @@ export const SECCIONES = Object.freeze([
   Object.freeze({ categoria: "ingreso.nomina", seccion: "Nómina neta depositada", lado: "recibido" }),
   Object.freeze({ categoria: "gasto.impuestos", seccion: "Impuestos pagados", lado: "pagado" }),
 ]);
-export const CATEGORIA_EFECTIVO = "gasto.efectivo";
+const CATEGORIA_EFECTIVO = "gasto.efectivo";
 export const ARCHIVO_LEEME = "LEEME.html";
 export const ARCHIVO_CSV = "movimientos.csv";
-
-/** The name the save panel proposes (FINC-107): `finco-contador-AAAA.zip`. */
-export const nombreDelPaquete = (anio) => `finco-contador-${anio}.zip`;
 
 /** A calendar year as the package takes it: four digits, as text. */
 export const esAnio = (x) => typeof x === "string" && /^(19|20)\d\d$/.test(x);
@@ -46,7 +43,7 @@ export const ultimoAnioCerrado = (hoy) => String(Number(String(hoy).slice(0, 4))
  * left undeclared or two different holders on one folder → `sin-titular` (the package does not guess whose it is).
  * @param {Array<{titular:string|null}>} entidades
  */
-export function titularDeCarpeta(entidades = []) {
+function titularDeCarpeta(entidades = []) {
   const titulares = new Set(entidades.map((e) => (e.titular == null || String(e.titular).trim() === "" ? null : normalizarEtiqueta(e.titular))));
   if (titulares.size !== 1) return { tipo: "sin-titular" };
   const [t] = titulares;
@@ -138,7 +135,7 @@ const NUMERO_LARGO = /\d(?:[ .\p{Pd}]{0,3}\d){5,}/gu;
  * long number «••» plus its last four digits. Short numbers (an amount, a day, a branch) stay as printed. Spaces are
  * collapsed FIRST: a number printed with wide gaps is then one long number, not short pieces that each stay whole.
  */
-export function limpiarTexto(texto) {
+function limpiarTexto(texto) {
   return String(texto ?? "").normalize("NFC")
     .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ")
     .replace(/\s+/g, " ").trim()
@@ -166,10 +163,10 @@ export function etiquetaDeCuenta(carpeta, terminacion = null) {
 
 // ── movimientos.csv ─────────────────────────────────────────────────────────────────────────────
 
-export const COLUMNAS_CSV = Object.freeze(["fecha", "descripción", "monto", "cuenta", "sección", "categoría", "¿factura?"]);
+const COLUMNAS_CSV = Object.freeze(["fecha", "descripción", "monto", "cuenta", "sección", "categoría", "¿factura?"]);
 
 /** Centavos → `-1234.56`: a dot for decimals and no thousands separator, so a spreadsheet reads it as a number. */
-export const montoCsv = (c) => `${c < 0 ? "-" : ""}${Math.trunc(Math.abs(c) / 100)}.${String(Math.abs(c) % 100).padStart(2, "0")}`;
+const montoCsv = (c) => `${c < 0 ? "-" : ""}${Math.trunc(Math.abs(c) / 100)}.${String(Math.abs(c) % 100).padStart(2, "0")}`;
 
 // A text cell that starts like a formula would run as one in a spreadsheet: it is quoted and led by an apostrophe.
 const celdaDeTexto = (s) => `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;

@@ -5,7 +5,7 @@
 export const RUTAS_CONTADOR = Object.freeze({ registroContador: "/registro/contador" });
 
 /** Why the page offers nothing to save, when it does not. */
-export const MOTIVOS_CONTADOR = Object.freeze(["sin-libro", "sin-categorias", "sin-personas", "sin-movimientos", "anio-desconocido", "persona-desconocida", "sin-cuentas"]);
+const MOTIVOS_CONTADOR = Object.freeze(["sin-libro", "sin-categorias", "sin-personas", "sin-movimientos", "anio-desconocido", "persona-desconocida", "sin-cuentas"]);
 
 const conteo = (x) => Number.isSafeInteger(x) && x >= 0;
 const texto = (x) => typeof x === "string" && x.length > 0;

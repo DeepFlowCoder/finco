@@ -19,7 +19,7 @@ after(() => rmSync(process.env.FC_CANDADOS_RAIZ, { recursive: true, force: true 
 import { abrirZip } from "./datos-zip.mjs";
 import { scanLine } from "./finance-recognizers.mjs";
 import { armarPaqueteContador } from "./paquete-contador-disco.mjs";
-import { limpiarTexto, seleccionar } from "./paquete-contador.mjs";
+import { csvDelPaquete, seleccionar } from "./paquete-contador.mjs";
 import { CLABE_INVENTADA, CURP_INVENTADA, RFC_INVENTADO, copiaDeHogar, hogarContador } from "../../tests/herramientas/hogar-contador.mjs";
 
 const base = mkdtempSync(join(tmpdir(), "contador-"));
@@ -157,6 +157,12 @@ test("a description the cleaning cannot make safe stops the package before anyth
 });
 
 test("a description is cleaned as printed: identity numbers named, an e-mail named, a long number cut to its last four", () => {
+  // Read where the text leaves: the description cell of a one-row movimientos.csv, unquoted.
+  const limpiarTexto = (descripcion) => {
+    const fila = { fecha: "2025-03-04", descripcion, monto_centavos: -100, seccion: "Salud", categoria: "gasto.salud" };
+    const linea = csvDelPaquete([fila], () => "Banco azul", () => "Salud").split("\r\n")[1];
+    return /^2025-03-04,"((?:[^"]|"")*)",-1\.00,/.exec(linea)[1].replace(/""/g, '"');
+  };
   assert.equal(limpiarTexto(`SPEI ${CLABE_INVENTADA} RFC ${RFC_INVENTADO}`), "SPEI ••3456 RFC [RFC]");
   assert.equal(limpiarTexto(`PAGO${CURP_INVENTADA}X`), "PAGO[CURP]X", "glued to the next word, as banks print it");
   assert.equal(limpiarTexto("PAGO TARJETA 4539 1488 0346 4671"), "PAGO TARJETA ••4671");
