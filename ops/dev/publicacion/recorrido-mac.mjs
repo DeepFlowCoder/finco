@@ -9,7 +9,8 @@
 //      connection refused and written down;
 //   2. with `--con-ensayo` (the daily and the manual runs; a release already runs the `ensayo` job): the publication
 //      rehearsal of `ensayar.mjs` — the previous version is offered the candidate, updates to it with seeded rows and goes
-//      back, the rows checked on each side.
+//      back, the rows checked on each side; then the candidate is installed again, its server is broken so that it does not
+//      open, and going back works with it down («volver aunque la nueva no abra», FINC-132).
 // Exit 0 only if every step passes. It never opens real data: every folder is new and temporary.
 //
 // With `--app <finco.app>` the candidate is already installed (a local build, or the stand-in of the tests): only step 1
@@ -203,7 +204,7 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
       for (const i of abiertas.splice(0)) await i.cerrarApp();
       // The previous version updates to the candidate and goes back with rows seeded in its own schema: one copy of that
       // rehearsal, the one the publication runs.
-      await etapa(`2 · ${previa} se actualiza a ${version} y vuelve, con filas sembradas`, () => ensayar({ version, sha, nuevo, previo, previa, notas, chip, decir }));
+      await etapa(`2 · ${previa} se actualiza a ${version}, vuelve, y vuelve aunque ${version} no abra`, () => ensayar({ version, sha, nuevo, previo, previa, notas, chip, volverSinArranque: true, decir }));
     }
   } finally {
     for (const i of abiertas) { try { await i.cerrarApp(); } catch { /* already down */ } }

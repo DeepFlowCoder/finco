@@ -1,7 +1,7 @@
 # recorrido-mac: the household journey (tests/herramientas/recorrido-pasos.mjs) run against the INSTALLED finco.app of a
 # candidate dmg installed into an empty usage folder, on the Mac GitHub lends (macos-15, Apple silicon, the one release.yml
 # builds and rehearses on). The daily and manual runs then repeat the update and go-back rehearsal (ensayar.mjs), which a
-# release already runs in its `ensayo` job. FINC-132, part recorrido-mac.
+# release already runs in its `ensayo` job, and then go back with the new version not opening. FINC-132, part recorrido-mac.
 #
 # THREE WAYS IT STARTS, ONE JOURNEY:
 #   workflow_call      from release.yml, with the dmg that release built: a version after v1.9

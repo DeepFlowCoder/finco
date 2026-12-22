@@ -174,7 +174,8 @@ no longer typed apart (`NOTAS_ES` does not grow). The release page carries the E
    and `tesseract`, with one image-only statement through OCR. A red journey stops the publication; its screenshots and
    pages are the `recorrido-capturas` artifact. The same workflow runs once a day on `main` (it opens or comments on the
    `recorrido-alarma` issue through `recorrido-alarma.yml` when red) and by `workflow_dispatch` on a branch whose file is
-   on `main`; those runs also repeat the update and go-back rehearsal (`ensayar.mjs`) that a release runs in `ensayo`.
+   on `main`; those runs also repeat the update and go-back rehearsal (`ensayar.mjs`) that a release runs in `ensayo`, plus one step
+   it does not: the candidate is installed again, its server is broken so it does not open, and going back works with it down.
    Outside a release the dmg is built with `empaquetar.sh`, labelled as the next version, and offered over the latest
    published one.
 6. `publicar` compares the draft's bytes with what was rehearsed, creates and pushes the annotated tag and publishes.
