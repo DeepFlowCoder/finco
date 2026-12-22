@@ -1,7 +1,7 @@
 ---
 receipt: 0531
 clauses: [SPEC-app-local§versiones]
-code_sha: ab9206d
+code_sha: 3511ebf
 verifier: code
 novedad: finco now installs an update only if it carries the author's signature, a key kept on the author's Mac and not on the site where versions are published.
 novedad_es: finco ahora instala una actualización sólo si trae la firma de su autor, una llave que está en su Mac y no en el sitio donde se publican las versiones.
@@ -20,7 +20,7 @@ whoever could publish a release delivered both.
 - The release rehearsal signs the new version and refuses one unsigned or signed by a key the previous version does not trust; it also installs the first keyed version over a copy whose engine predates signatures.
 - The keys file holds the Secure Enclave and recovery public keys of the ceremony, and the release gate accepts it.
 - `ops/dev/firma/prueba-enclave.sh` ran on an Apple silicon Mac with Touch ID: `RESULT sin-huella: ok` and `RESULT con-huella: ok`, helper ad hoc signed.
-- Fast batch (`node --test $(node scripts/tandas.mjs rapidas)` => 4086 pass, 0 fail) and slow batch (`node --test $(node scripts/tandas.mjs lentas)` => 1680 pass, 0 fail) @ ab9206d, after rebasing onto the household journey of main. The daily journey now checks that the previous version refuses its unsigned candidate and skips the update rehearsal (seen failing with that skip removed: `sin-oferta`).
+- Fast batch (`node --test $(node scripts/tandas.mjs rapidas)` => 4086 pass, 0 fail) and slow batch (`node --test $(node scripts/tandas.mjs lentas)` => 1683 pass, 0 fail, 2 skipped) @ 3511ebf, after rebasing onto the household journey of main. The daily journey decides from the previous package's keys file: with keys it checks that the unsigned candidate is neither offered nor installed and skips the update rehearsal saying so; without keys it runs the whole rehearsal. Seen failing with the decision disabled (two of the three new `ensayo-publicacion` tests).
 - Not proved here: the real GitHub release flow (the `firma` job) and the Swift screen text, neither of which runs on this Linux host.
 
 ## note
