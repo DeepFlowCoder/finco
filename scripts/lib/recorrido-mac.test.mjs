@@ -76,5 +76,5 @@ test("a candidate whose first start fails turns the journey red at that step and
   assert.notEqual(r.estado, 0);
   assert.match(r.salida, /hogar-no-abre/);
   assert.match(r.salida, /✔ 0 · el dmg de v1\.8 se instala/);
-  assert.doesNotMatch(r.salida, /✔ 2 · v1\.7 se actualiza/, "the rehearsal must not run after a red journey");
+  assert.doesNotMatch(r.salida, /2 · v1\.7 se actualiza/, "the rehearsal must not run after a red journey");
 });
