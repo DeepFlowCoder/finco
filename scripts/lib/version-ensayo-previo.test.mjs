@@ -68,7 +68,7 @@ test("a healthy new version migrates the copy, starts on it and leaves the live 
   const { app, sust } = paquete(t, h.base, "v1.8");
   await entorno(t, sust);
   const antes = sha(h.libro), carpetas = rehearsalFolders().length;
-  await ensayarVersionNueva({ app, libro: h.libro, fetchFn: fetch });
+  await ensayarVersionNueva({ app, libro: h.libro, fetchFn: fetch, puerto: Number(process.env.PUERTO_APP) });
   assert.equal(sha(h.libro), antes, "the rehearsal wrote to the live ledger");
   assert.equal(rehearsalFolders().length, carpetas, "the rehearsal left its copy behind");
   assert.equal(await escucha(process.env.PUERTO_APP), false);
@@ -84,7 +84,7 @@ test("a new version whose migration fails is refused with its own code and the l
   assert.equal(rehearsalFolders().length, carpetas);
 });
 
-test("a new version whose server does not start is refused with its own code and nothing is left listening", { timeout: 240_000 }, async (t) => {
+test("a new version whose server does not start is refused with its own code and leaves the live ledger and no folder behind", { timeout: 240_000 }, async (t) => {
   const h = hogar(t);
   const { app, sust } = paquete(t, h.base, "v1.8", (c) => unlinkSync(join(c, "scripts/onboarding-formulario.mjs")));
   await entorno(t, sust);
@@ -92,7 +92,6 @@ test("a new version whose server does not start is refused with its own code and
   await assert.rejects(ensayarVersionNueva({ app, libro: h.libro, fetchFn: fetch }), { codigo: "version-ensayo-arranque" });
   assert.equal(sha(h.libro), antes);
   assert.equal(rehearsalFolders().length, carpetas);
-  assert.equal(await escucha(process.env.PUERTO_APP), false);
 });
 
 test("opening the real household: a version that opens it passes and one that does not is refused", { timeout: 240_000 }, async (t) => {
@@ -119,5 +118,7 @@ test("a new version whose server starts but cannot show «Tu registro» is refus
     writeFileSync(ruta, readFileSync(ruta, "utf8").replace("paginaRegistro(estado)", "paginaRegistroRota(estado)"));
   });
   await entorno(t, sust);
-  await assert.rejects(ensayarVersionNueva({ app, libro: h.libro, fetchFn: fetch }), { codigo: "version-ensayo-arranque" });
+  await assert.rejects(ensayarVersionNueva({ app, libro: h.libro, fetchFn: fetch, puerto: Number(process.env.PUERTO_APP) }), { codigo: "version-ensayo-arranque" });
+  // Here the server did listen: it must be gone once the refusal is raised.
+  assert.equal(await escucha(process.env.PUERTO_APP), false);
 });

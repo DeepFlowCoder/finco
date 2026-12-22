@@ -59,8 +59,11 @@ enum Versiones {
         return "finco se apaga unos minutos. Descarga la versión nueva de GitHub, comprueba su huella SHA256, guarda la versión que tienes y un punto de restauración de tus datos, y se vuelve a abrir. Tus datos no se tocan. Si algo falla, te quedas con la versión que tienes."
     }
 
-    /// Lo que se dice cuando no hay a dónde volver, con su razón.
+    /// What is said when there is nothing to go back to, with the reason.
     static let sinAnterior = "No hay una versión anterior guardada. finco la guarda cuando instalas una versión nueva desde aquí, y se usa al volver."
+
+    /// What is said when the saved versions could not be read: it must not claim that none is saved.
+    static let sinLectura = "No pude leer las versiones guardadas, así que no sé si hay una anterior. Inténtalo en un momento."
 
     static func esVersion(_ s: String) -> Bool { s.range(of: #"^v\d+\.\d+(\.\d+)?$"#, options: .regularExpression) != nil }
 

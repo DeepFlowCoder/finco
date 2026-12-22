@@ -91,6 +91,12 @@ function motorSinEnsayoPrevio(c) {
   writeFileSync(f, t);
 }
 const rota = (c) => writeFileSync(join(c, "db/migrations/9999_rota.sql"), "ESTO NO ES SQL;\n");
+// Starts only in the rehearsal's private household: the real open after the swap is the one that fails.
+const noAbreElHogarReal = (c) => {
+  const f = join(c, "scripts/onboarding-formulario.mjs");
+  const [shebang, ...resto] = readFileSync(f, "utf8").split("\n");
+  writeFileSync(f, [shebang, 'if (!/finco-ensayo-previo-/.test(process.argv.join(" "))) process.exit(1);', ...resto].join("\n"));
+};
 const sinArranque = (c) => unlinkSync(join(c, "scripts/onboarding-formulario.mjs"));
 
 // Intent: FINC-49, extend the release rehearsal with two sabotaged cases (a version that does not start, a migration
@@ -101,6 +107,10 @@ test("a new version whose migration fails is not published: the installing engin
 
 test("a new version that does not start is not published: the installing engine refuses it before the swap", { timeout: 240_000 }, async () => {
   await assert.rejects(ensayo({ ajustarNuevo: sinArranque }), (e) => e.paso === "cambiar-fallo" && /version-ensayo-arranque/.test(e.message));
+});
+
+test("a new version that passes the rehearsal but does not open the real household is not installed", { timeout: 240_000 }, async () => {
+  await assert.rejects(ensayo({ ajustarNuevo: noAbreElHogarReal }), (e) => e.paso === "cambiar-fallo" && /version-no-abrio-hogar/.test(e.message));
 });
 
 test("a new version whose migration fails is not published: caught by the rehearsal when the installing engine does not rehearse", { timeout: 240_000 }, async () => {

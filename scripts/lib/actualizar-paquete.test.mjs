@@ -267,8 +267,11 @@ test("instalar: si la versión nueva no abre el hogar, vuelve la anterior y el r
   const original = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
   const libro = join(h.raiz, "data/base_datos/ledger.sqlite");
   const antesLibro = sha(readFileSync(libro));
-  const abrir = async () => { throw Object.assign(new Error("x"), { codigo: "version-no-abrio-hogar" }); };
+  const llamadas = [];
+  const abrir = async (o) => { llamadas.push(leerPaquete(o.app).version); if (llamadas.length === 1) throw Object.assign(new Error("x"), { codigo: "version-no-abrio-hogar" }); };
   await assert.rejects(cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: sistema({ abrir }).sistema }), { codigo: "version-no-abrio-hogar" });
+  // The failed open left the new code in the folder of use: the restored package copies its own back.
+  assert.deepEqual(llamadas, ["v1.4", "v1.3"]);
   assert.equal(leerPaquete(h.paquete).version, "v1.3");
   assert.deepEqual(leerEstadoVersion(join(h.raiz, "data")), original);
   assert.equal(sha(readFileSync(libro)), antesLibro);

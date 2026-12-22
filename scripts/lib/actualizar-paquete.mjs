@@ -7,8 +7,8 @@
 //
 // RED: sólo `consultarOferta` y `instalarPaquete` la abren, y sólo cuando la persona presiona «Buscar
 // versión nueva» o «Instalar». La fuente es el repo público fijo; no hay bandera ni archivo que la mueva.
-// Lo único más que se alcanza es 127.0.0.1: la versión nueva se ensaya sobre una copia del libro y, ya
-// cambiado el paquete, abre el hogar de verdad (`version-ensayo-previo.mjs`) ANTES de que cuente como instalada.
+// The only other thing reached is 127.0.0.1: the new version is rehearsed on a copy of the ledger and, once the package
+// is swapped, opens the real household (`version-ensayo-previo.mjs`) BEFORE it counts as installed.
 //
 // DATOS: este módulo no escribe en `data/` más que el registro de versión y el punto de restauración
 // (`crearPunto`), y sólo restaura el libro al VOLVER cuando la versión anterior no conoce sus migraciones.
@@ -329,11 +329,16 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
 
   async function deshacer() {
     try {
+      const habiaIntercambio = viejo !== null;
       if (viejo) { rmSync(paquete, { recursive: true, force: true }); renameSync(viejo, paquete); viejo = null; }
       if (!volver) {
-        // El código nuevo no llegó a abrir el libro (la app está cerrada), pero un punto no cuesta nada.
+        // After the swap the new code may have read the ledger while trying to open the household, but it never migrated it
+        // (the rehearsal did that on a copy): restoring the point is a cheap safeguard, not a repair.
         if (datosTocados) restaurarParaVersion(datos, pendiente.anterior.punto);
         guardarEstado(local, original);
+        // The failed open already copied the new code into the folder of use and marked it: the restored package copies its own
+        // back, otherwise its `ofertas` waits for a marker it never sees. Best effort: the record is already the previous one.
+        if (habiaIntercambio) { try { await sistema.abrir({ app: paquete, carpeta: raiz, fetchFn: sistema.fetchFn }); } catch { /* the window's next start copies it */ } }
         return;
       }
       if (datosTocados) throw new Error("datos-restaurados");

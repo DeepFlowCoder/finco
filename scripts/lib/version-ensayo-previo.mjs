@@ -5,7 +5,7 @@
 //   - `abrirHogarConPaquete`: after the swap, the new version starts on the REAL household and shows «Tu registro»;
 //     only then does the engine write the installed record.
 // Both run the package's own programs (`servidor`, `apagar`), the way the window launches them. Only 127.0.0.1 is
-// touched, and the HTTP client comes from the caller so the network surface stays in the engine's file.
+// touched, and the HTTP client comes from the caller so this file carries no network code.
 import { execFile, spawn } from "node:child_process";
 import { chmodSync, closeSync, copyFileSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,12 +20,11 @@ const ESPERA_ENLACE_MS = 120_000;
 const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 // Applies the new package's own migrations with the new package's own `migrate`, as its first write would.
-const GUION_MIGRAR = `const [codigo, libro] = process.argv.slice(1);
-const { pathToFileURL } = await import("node:url");
-const { join } = await import("node:path");
-const { openLedger, migrate } = await import(pathToFileURL(join(codigo, "scripts/lib/ledger.mjs")).href);
+// It runs with the package's code folder as its working directory, so the import stays a literal path.
+const GUION_MIGRAR = `const libro = process.argv[1];
+const { openLedger, migrate } = await import("./scripts/lib/ledger.mjs");
 const db = openLedger(libro);
-try { migrate(db, join(codigo, "db/migrations")); } finally { db.close(); }`;
+try { migrate(db, "./db/migrations"); } finally { db.close(); }`;
 
 const correr = (bin, args, opciones) => new Promise((ok, no) => {
   execFile(bin, args, { ...opciones, timeout: 5 * 60 * 1000, maxBuffer: 1024 * 1024 }, (e) => (e ? no(e) : ok()));
@@ -93,9 +92,10 @@ async function encenderYMirar({ app, carpeta, puerto, fetchFn, codigoDeFallo, tm
 /**
  * Rehearses the new `app` on a private copy of the ledger at `libro`: migrate it with the new code, start the new
  * server on it and open «Tu registro». The copy never leaves a private temporary folder and is always removed.
+ * `puerto` fixes the port the rehearsal server listens on (a free random one by default).
  * @throws falloVersion("version-ensayo-migracion") when the migration fails, `version-ensayo-arranque` when it does not start.
  */
-export async function ensayarVersionNueva({ app, libro, fetchFn }) {
+export async function ensayarVersionNueva({ app, libro, fetchFn, puerto = null }) {
   const tmp = mkdtempSync(join(tmpdir(), "finco-ensayo-previo-"));
   chmodSync(tmp, 0o700);
   try {
@@ -107,9 +107,9 @@ export async function ensayarVersionNueva({ app, libro, fetchFn }) {
       if (existsSync(libro + sufijo)) { copyFileSync(libro + sufijo, copia + sufijo); chmodSync(copia + sufijo, 0o600); }
     }
     const nodo = join(app, "Contents/Resources/bin/node");
-    try { await correr(nodo, ["--input-type=module", "-e", GUION_MIGRAR, join(app, "Contents/Resources/codigo"), copia], { env: entornoDe({}) }); }
+    try { await correr(nodo, ["--input-type=module", "-e", GUION_MIGRAR, copia], { env: entornoDe({}), cwd: join(app, "Contents/Resources/codigo") }); }
     catch { throw falloVersion("version-ensayo-migracion"); }
-    await encenderYMirar({ app, carpeta, puerto: await puertoLibre(), fetchFn, codigoDeFallo: "version-ensayo-arranque", tmp });
+    await encenderYMirar({ app, carpeta, puerto: puerto ?? await puertoLibre(), fetchFn, codigoDeFallo: "version-ensayo-arranque", tmp });
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 

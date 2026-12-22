@@ -8,7 +8,8 @@ oferta() { echo "{\"estado\":\"$1\",\"version\":$2,\"actual\":\"$3\",\"puede_vol
 [ -f "$E/lento" ] && sleep 4
 case "$1" in
   instalar)
-    if [ -f "$E/fallo" ]; then echo "version: [version-sin-conexion] operación no completada."; exit 1; fi
+    # A scenario may leave the refusal code in the `fallo` file; empty means no connection.
+    if [ -f "$E/fallo" ]; then c=$(cat "$E/fallo"); echo "version: [${c:-version-sin-conexion}] operación no completada."; exit 1; fi
     oferta al-dia null "$2" true; exit 0 ;;
   volver)
     echo "¿Volver a la versión anterior? Escribe sí:"; read r

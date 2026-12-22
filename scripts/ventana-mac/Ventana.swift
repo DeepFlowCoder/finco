@@ -357,6 +357,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     func fallo(_ texto: String) {
         guard !fallado else { return }
         fallado = true
+        textoDeFallo = texto
         // Going back matters exactly when the server did not come up, so what is saved is read from disk (`ofertas` without
         // `--consultar` opens no network and needs no server) before the sheet says what it offers. `ofertas` waits for the
         // code folder of this package; when even that copy failed, the sheet comes after a few seconds without an offer.
@@ -366,17 +367,19 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         leerVersionesAlDia(presentar)
     }
 
-    /// Lee el registro de versiones del disco DESPUÉS de cualquier lectura en curso (la del arranque puede no haber terminado
-    /// cuando un servidor que muere al instante pide la hoja de fallo).
+    /// Reads the version record from disk AFTER any read in progress (the startup read may not have finished when a server
+    /// that dies at once asks for the failure sheet).
     func leerVersionesAlDia(_ siguiente: @escaping () -> Void) {
         guard buscando else { buscarVersion(alTerminar: siguiente); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.leerVersionesAlDia(siguiente) }
     }
 
-    /// Un fallo de arranque ofrece volver sólo si hay una versión anterior guardada y el programa que la restaura.
+    /// A startup failure offers going back only when a previous version is saved and the program that restores it exists.
     var ofreceVolverEnFallo: Bool { oferta?.puedeVolver == true && cambiar != nil && !cambiandoVersion }
 
     func presentarFallo(_ texto: String) {
+        // The menu's go-back already took over while the record was being read: its own sheets must not queue behind this one.
+        if menuTomoElRelevo { return }
         let ofrece = ofreceVolverEnFallo
         let cuerpo = ofrece ? texto + "\n\nPuedes volver a la versión anterior. Antes de cambiar algo te pregunto." : texto
         if let mostrar = mostrarFallo { mostrar(cuerpo); return }
@@ -388,14 +391,16 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         if ofrece { a.addButton(withTitle: "Volver a la versión anterior…") }
         // Una hoja y no runModal: un bucle modal deja sin atender la cola principal y SIGTERM no podría salir.
         a.beginSheetModal(for: window) { [weak self] r in
+            if self?.hojaDeFalloSoltada == true { self?.hojaDeFalloSoltada = false; return }
             if ofrece, r == .alertSecondButtonReturn { self?.volverDesdeFallo() } else { NSApp.terminate(nil) }
         }
     }
 
-    /// El segundo botón de la hoja de fallo: la misma vuelta que el menú. La ventana sigue abierta mientras corre, y si
-    /// la vuelta falla, el siguiente arranque fallido vuelve a poder decirlo.
+    /// Second button of the failure sheet: the same go-back as the menu. The window stays open while it runs, and if it
+    /// fails the next failed start can say so again.
     func volverDesdeFallo() {
         fallado = false
+        menuTomoElRelevo = true
         leerVersionesAlDia { [weak self] in self?.volverDeVersion() }
     }
 
@@ -578,17 +583,40 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         }
     }
 
-    /// «Volver a la versión anterior…» del menú de finco. Funciona con el servidor caído: lee el registro de versiones del
-    /// disco con `ofertas` (sin red) y deja que `cambiar` haga las confirmaciones.
+    /// «Volver a la versión anterior…» in finco's menu. It works with the server down: it reads the version record from disk
+    /// with `ofertas` (no network) and lets `cambiar` ask the confirmations.
     @objc func volverDesdeMenu() {
         guard ofertas != nil, cambiar != nil, !cambiandoVersion else { return }
+        menuTomoElRelevo = fallado
+        soltarHojaDeFallo()
         leerVersionesAlDia { [weak self] in self?.volverDeVersion() }
+    }
+
+    /// Sheets queue behind one already attached, and its «Cerrar» quits finco: a failure sheet is ended without quitting
+    /// before the go-back asks anything, so its confirmations and its reasons are not lost behind it.
+    var hojaDeFalloSoltada = false
+    /// The text of the failure being handled and whether the go-back has taken it over: when the go-back stops at a message
+    /// the failure sheet comes back, so the person keeps the reason and a way to close.
+    var textoDeFallo: String?
+    var menuTomoElRelevo = false
+    func reponerFallo() {
+        guard let texto = textoDeFallo else { return }
+        menuTomoElRelevo = false
+        fallado = false
+        fallo(texto)
+    }
+    func soltarHojaDeFallo() {
+        guard fallado, let hoja = window.attachedSheet else { return }
+        hojaDeFalloSoltada = true
+        fallado = false
+        window.endSheet(hoja)
     }
 
     func volverDeVersion() {
         guard !cambiandoVersion else { return }
-        if buscando { avisar("Estoy leyendo la fuente de versiones. Inténtalo en un momento."); return }
-        guard oferta?.puedeVolver == true else { avisar(Versiones.sinAnterior); return }
+        if buscando { avisar("Estoy leyendo la fuente de versiones. Inténtalo en un momento."); reponerFallo(); return }
+        guard let oferta else { avisar(Versiones.sinLectura); reponerFallo(); return }
+        guard oferta.puedeVolver else { avisar(Versiones.sinAnterior); reponerFallo(); return }
         // The package command owns both confirmations; the window must not prompt in advance.
         cambiarVersion(["volver"], version: nil, volver: true)
     }
@@ -675,6 +703,8 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     }
 
     func terminarCambio(_ texto: String, _ destino: URL?) {
+        textoDeFallo = nil
+        menuTomoElRelevo = false
         oferta = nil
         cambiandoVersion = false
         // Se relee la fuente antes de reabrir: la página debe nacer ya con lo que quedó instalado.

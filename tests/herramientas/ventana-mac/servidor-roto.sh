@@ -1,4 +1,4 @@
 #!/bin/sh
-# `servidor` del arnés que nunca enciende: sale sin dar un enlace de entrada.
+# Harness `servidor` that never comes up: it exits without printing an entry link.
 echo "el servidor sintético no arranca"
 exit 1
