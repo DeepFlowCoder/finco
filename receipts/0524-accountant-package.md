@@ -1,7 +1,7 @@
 ---
 receipt: 0524
 clauses: [SPEC-app-local§tus-datos, SPEC-finanzas§frontera]
-code_sha: cea1e57
+code_sha: 537033f
 verifier: code
 novedad: From Tu registro, in the finco window, you can save a year's package for your accountant with one person's health, school, insurance, tax, payroll and interest movements and a printable LEEME; finco never sends it.
 novedad_es: Desde Tu registro, en la ventana de finco, puedes guardar el paquete del año para tu contador con los movimientos de salud, escuela, seguros, impuestos, nómina y rendimientos de una persona y un LEEME para imprimir; finco no lo envía.
@@ -17,7 +17,7 @@ year, nothing said which months had no statement, and nothing listed the certifi
 
 ## green
 
-- `node --test scripts/lib/paquete-contador.test.mjs => 13 passed, none failed @ cea1e57`. On the invented household of
+- `node --test scripts/lib/paquete-contador.test.mjs => 13 passed, none failed @ 537033f`. On the invented household of
   `tests/herramientas/hogar-contador.mjs` (Ana, Beto, a joint account and one without a declared holder):
   - Ana's package holds exactly her statement movements of the year in the six sections and nothing of Beto, the joint
     or the holderless account; a cash withdrawal never enters, and an uncategorized one is counted, not shipped.
@@ -31,11 +31,11 @@ year, nothing said which months had no statement, and nothing listed the certifi
     stops the package before anything is written.
   - The .zip is reread before it is published: a changed .zip or a ledger written meanwhile leaves nothing in the folder.
     An unknown person or year writes nothing.
-- `node --test scripts/lib/paquete-contador-cli.test.mjs => 2 passed, none failed @ cea1e57`. The real `datos contador`
+- `node --test scripts/lib/paquete-contador-cli.test.mjs => 2 passed, none failed @ 537033f`. The real `datos contador`
   saves Ana's package under Node's permission model with no network and no child processes; the privacy gate finds 0 hits
   in both files it holds; a malformed request and a destination inside finco's folders are refused before anything is
   written.
-- `node --test scripts/lib/app-local-contador.test.mjs scripts/lib/personas-hogar.test.mjs => 19 passed, none failed @ cea1e57`.
+- `node --test scripts/lib/app-local-contador.test.mjs scripts/lib/personas-hogar.test.mjs => 19 passed, none failed @ 537033f`.
   The link sits after «Exportar mis datos». The page offers the last closed year and the session's person (the first one
   without a session), keeps a chosen year and person, reads by GET and posts nothing. An unknown year or person, a person
   who holds no account, a household with no declared people and a household without a ledger offer no save link and say
