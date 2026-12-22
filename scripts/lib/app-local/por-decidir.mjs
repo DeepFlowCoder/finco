@@ -12,6 +12,7 @@
 //   · everything else ⇒ `ir`: it leads to its usual door and the door confirms.
 import { RUTAS } from './contrato.mjs';
 import { JUECES, NOMBRES_DE_ESTADO, abiertos } from '../asuntos-cfo.mjs';
+import { origenDeCifra } from '../nombres-del-hogar.mjs';
 
 export const TOPE_DE_TARJETAS = 3;
 /** How long an import's «Lo que falta» keeps asking for attention; after that only «Tus datos» says it. */
@@ -32,17 +33,31 @@ const montoDeAgenda = (ref, fecha, eventos) => {
   return { principal: e ? (e.pngi ?? e.monto ?? null) : null, minimo: e?.minimo ?? null };
 };
 
-/** An agenda matter in plain words, with its amount; a due card or loan opens «Ya lo pagué» at that payment. */
+/**
+ * The row's one line of context: what the amount is, why it is missing when the judge could not give it (its own gloss,
+ * the words «Próximos 7 días» shows), and who says it. A figure names its origin in the board's words (`origenDeCifra`:
+ * the statement and its month, «lo dijiste tú», «calculado»); without a figure, the judge that raised the matter is
+ * named, as «Tu semana» names it.
+ */
+const contextoDeAgenda = ({ que, principal = null, juez }) => {
+  const sinCifra = !principal || principal.estado === 'sin-dato';
+  const porQue = principal?.estado === 'sin-dato' && principal.glosa ? `: ${principal.glosa}` : '';
+  return `${que}${porQue} · ${sinCifra ? `Lo dice: ${JUECES[juez]}` : origenDeCifra(principal)}`;
+};
+
+/** An agenda matter in plain words, with its amount and who says it; a due card or loan opens «Ya lo pagué» at that payment. */
 const deAgendaSencillo = (a, eventos) => {
   const { ref } = a;
   const limite = ref.clase === 'limite';
   const pagable = limite && PAGABLES.has(ref.entidad);
   const card = ref.entidad === 'tarjeta';
+  const monto = limite ? montoDeAgenda(ref, a.fecha, eventos) : null;
+  const que = !limite ? 'lo que compres después entra al siguiente estado'
+    : card ? 'fecha límite · para no pagar intereses' : 'fecha límite · tu mensualidad';
   return {
     titulo: limite ? `Paga ${ref.etiqueta}` : `Corta ${ref.etiqueta}`,
-    detalle: !limite ? 'lo que compres después entra al siguiente estado'
-      : card ? 'fecha límite · para no pagar intereses' : 'fecha límite · tu mensualidad',
-    ...(limite ? { monto: montoDeAgenda(ref, a.fecha, eventos) } : {}),
+    detalle: contextoDeAgenda({ que, principal: monto?.principal, juez: a.juez }),
+    ...(monto ? { monto } : {}),
     ...(pagable ? { acciones: [{ tipo: 'pago', texto: 'Ya lo pagué', entidad: ref.entidad, etiqueta: ref.etiqueta }] } : {}),
   };
 };
