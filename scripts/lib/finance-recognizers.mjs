@@ -20,7 +20,8 @@
 // exempts a run of six or more equal characters or the markers EXAMPLE / REDACTED / SYNTHETIC /
 // PLACEHOLDER. A CLABE or account number is all digits, and a real one can hold six equal digits
 // (zero padding), so it is exempt only when one digit fills it except for at most two places, the
-// form that examples in specs and fixtures use (`000…0`, `000…01`).
+// form that examples in specs and fixtures use (`000…0`, `000…01`). An RFC or CURP holds a date, and
+// the run exempts it only when that date has an impossible month.
 
 // --- Exención NARROW (acotada al token) --------------------------------------
 const PLACEHOLDER_RE = /(.)\1{5,}|EXAMPLE|REDACTED|SYNTHETIC|PLACEHOLDER/i;
@@ -50,9 +51,6 @@ function luhnValid(digits) {
 // y permite construir tokens en tests por concatenación sin que el literal del
 // archivo auto-dispare (un prefijo pelado sin cuerpo no matchea).
 const REGEX_RECOGNIZERS = [
-  // MX financiero (nuevo)
-  ["rfc", /\b[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}\b/gi],
-  ["curp", /\b[A-Z][AEIOUX][A-Z]{2}\d{6}[HM][A-Z]{5}[A-Z0-9]\d\b/g],
   // Credenciales (portadas verbatim de privacy-recognizers.mjs @ 9f49a01)
   ["anthropic-key", /\bsk-ant-[A-Za-z0-9]{2,}-[A-Za-z0-9_-]{80,}/g],
   ["openai-key", /\bsk-(?!ant-)(?:proj-)?[A-Za-z0-9_]{40,}/g],
@@ -66,6 +64,32 @@ const REGEX_RECOGNIZERS = [
   ["db-url-inline-credential", /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp):\/\/[^:@/\s]+:[^@/\s]+@/gi],
   ["private-key-block", /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/g],
 ];
+
+// RFC and CURP: both carry a birth or founding date as YYMMDD right after their leading letters, so a
+// real one always holds a month from 01 to 12. Six equal characters exempt one only when that month is
+// impossible, as in the fixtures' `XAXX000000XXX`: 111111 (11 November 1911 or 2011) is a real date,
+// and a run can also cross from a real date into the RFC homoclave.
+const DATED_ID_RECOGNIZERS = [
+  ["rfc", /\b[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}\b/gi],
+  ["curp", /\b[A-Z][AEIOUX][A-Z]{2}\d{6}[HM][A-Z]{5}[A-Z0-9]\d\b/g],
+];
+
+function hasPossibleMonth(token) {
+  const month = Number(token.match(/\d{6}/)[0].slice(2, 4));
+  return month >= 1 && month <= 12;
+}
+
+function datedIdCategoriesInLine(line) {
+  const cats = [];
+  for (const [name, re] of DATED_ID_RECOGNIZERS) {
+    re.lastIndex = 0;
+    for (const m of line.matchAll(re)) {
+      if (isPlaceholder(m[0]) && !hasPossibleMonth(m[0])) continue;
+      cats.push(name);
+    }
+  }
+  return cats;
+}
 
 // CLABE/cuenta: la frontera es numérica, no hexadecimal. Eximir toda adyacencia
 // a-f permite envolver el número y evadir el gate. La excepción de FP queda
@@ -195,7 +219,7 @@ function identityInLine(line) {
  * @returns {string[]}
  */
 export function scanLine(line) {
-  const cats = [];
+  const cats = datedIdCategoriesInLine(line);
   for (const [name, re] of REGEX_RECOGNIZERS) {
     re.lastIndex = 0;
     for (const m of line.matchAll(re)) {
