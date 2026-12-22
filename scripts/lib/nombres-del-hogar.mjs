@@ -1,4 +1,5 @@
-// nombres-del-hogar — CÓMO SE DICE en pantalla lo que el código guarda con un id. PURO, sin imports.
+// nombres-del-hogar — how a screen SAYS what the code keeps under an id. Pure: its only import is the pure date
+// formatter (`fecha-palabras.mjs`), so a date reads the same on every screen.
 //
 // Una pantalla del capitán no muestra `gasto.cuidado-personal`, `mecanica.pago-deuda`, `local:3`
 // ni `2026-05-14`: muestra «Cuidado personal», «Pago de tarjeta o préstamo», «tu regla #3» y
@@ -10,6 +11,8 @@
 // forma (`gasto.algo-nuevo` → «Algo nuevo»), jamás se calla ni se muestra crudo.
 //
 // También vive aquí el NOMBRE de cada CIFRA (`NOMBRES_DE_CIFRA`, recibo 0308): una cifra, un nombre.
+
+import { fechaCorta, mesCorto } from "./fecha-palabras.mjs";
 
 // El historial sólo nombra vocabularios cerrados: nunca humaniza texto libre de un log.
 export const NOMBRES_DEL_HISTORIAL = Object.freeze({
@@ -116,7 +119,7 @@ export function idDeOrigen({ origen = null, regla = null } = {}) {
 }
 
 // Re-exported: callers still import these two from here.
-export { fechaCorta, mesCorto } from "./fecha-palabras.mjs";
+export { fechaCorta, mesCorto };
 
 // ── el NOMBRE de cada cifra ─────────────────────────────────────────────────────────────────
 //

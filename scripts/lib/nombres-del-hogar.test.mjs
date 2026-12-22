@@ -78,8 +78,11 @@ test("§NOM-5 · fechas cortas: «14 may»; lo que no es fecha vuelve tal cual",
   assert.equal(fechaCorta("ayer"), "ayer");
 });
 
-test("§NOM-6 · el módulo es PURO (sin imports) y los nombres NO se escriben a mano en ninguna pantalla", () => {
-  assert.doesNotMatch(readFileSync(join(LIB, "nombres-del-hogar.mjs"), "utf8"), /^import /m);
+test("§NOM-6 · the module is pure (its only import is the pure date formatter) and no screen writes the names by hand", () => {
+  const desde = (archivo) => [...readFileSync(join(LIB, archivo), "utf8").matchAll(/^(?:import|export)\b(?:[^;]*?\bfrom)?\s+"([^"]+)"/gm)]
+    .map((m) => m[1]);
+  assert.deepEqual(desde("nombres-del-hogar.mjs"), ["./fecha-palabras.mjs"]);
+  assert.deepEqual(desde("fecha-palabras.mjs"), []);
   const pantallas = [
     "tablero-hogar-pantalla.mjs",
     ...readdirSync(join(LIB, "app-local", "pantallas")).filter((f) => f.endsWith(".mjs")).map((f) => join("app-local", "pantallas", f)),
