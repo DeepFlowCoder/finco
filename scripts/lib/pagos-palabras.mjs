@@ -1,7 +1,8 @@
 // The words «Ya lo pagué» uses for a payment mark, its state, its kind and the month's verdict. One
 // table, read by the screen (`app-local/pantallas/pagos.mjs`) and by the route that words its receipts
 // (`app-local/rutas/pagos.mjs`), so a state never has two names. The phone's list of marks
-// (`pagos-pantalla.mjs`) reads `efectoQueAgrega`, so a mark's sentence is said once on every screen.
+// (`pagos-pantalla.mjs`) and the terminal's (`scripts/pagos.mjs --pagos-hechos`) read `efectoQueAgrega`, so a mark's
+// sentence is said once on every screen.
 import { nombreDeCifra } from "./nombres-del-hogar.mjs";
 
 /** Glyph and word of each mark state (the closed vocabulary of the contract). */
