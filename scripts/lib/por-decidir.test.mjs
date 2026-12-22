@@ -399,6 +399,44 @@ test("«Ya lo pagué» on the row is a link to that payment on its page; the boa
   });
 });
 
+/** The words of the payment row a browser scrolls to: the FIRST element with that id, up to the next payment row. */
+function filaDelAncla(pagina, ancla) {
+  const desde = pagina.indexOf(` id="${ancla}"`);
+  if (desde < 0) return null;
+  const siguiente = pagina.indexOf(' id="pago-', desde + 1);
+  const hasta = siguiente < 0 ? undefined : pagina.lastIndexOf("<", siguiente);
+  return desescapar(pagina.slice(pagina.indexOf(">", desde) + 1, hasta).replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+}
+
+// Two cards whose labels differ only by an accent or a sign are two debts (`normalizarEtiqueta` keeps both); a fragment
+// that folds accents or signs sends both links to the first card's row.
+for (const [una, otra] of [["Río sint", "Rio sint"], ["Oro+ sint", "Oro sint"]]) {
+  test(`«Ya lo pagué» on «${una}» and on «${otra}» each lands on its own debt's payment row`, async () => {
+    await conHogar(({ rutas, app }) => {
+      const db = openLedger(rutas.db);
+      try {
+        for (const [de, a] of [["Alfa sint", una], ["Beta sint", otra]]) {
+          db.prepare("UPDATE tarjeta SET etiqueta = ? WHERE etiqueta = ?").run(a, de);
+          db.prepare("UPDATE verificacion SET etiqueta = ? WHERE entidad = 'tarjeta' AND etiqueta = ?").run(a, de);
+        }
+      } finally { db.close(); }
+      const p = app();
+      const enlaces = tarjetas(p("GET", RUTAS.tablero).cuerpo).flatMap((fila) => {
+        const e = /href="([^"]+)" data-guarda="[^"]+">Ya lo pagué<\/a>/.exec(fila);
+        return e ? [{ titulo: titulo(fila), href: desescapar(e[1]) }] : [];
+      });
+      assert.deepEqual(enlaces.map((e) => e.titulo), [`Paga ${una}`, `Paga ${otra}`], "both cards are due and each row carries the link");
+      const pagina = p("GET", RUTAS.pagos).cuerpo;
+      for (const [{ href }, propia, ajena] of [[enlaces[0], una, otra], [enlaces[1], otra, una]]) {
+        const [ruta, ancla] = href.split("#");
+        assert.equal(ruta, RUTAS.pagos);
+        const fila = filaDelAncla(pagina, ancla);
+        assert.ok(fila?.includes(propia) && !fila.includes(ajena), `the link of «${propia}» lands on «${fila}»`);
+      }
+    });
+  });
+}
+
 test("at most one filled button in the block, and it is on the first row", () => {
   const html = bloqueDeDecidir(componerTarjetas({ hoy: HOY, asuntos: [pagoDe(), pagoDe({ id: "b", ref: { entidad: "tarjeta", clase: "limite", etiqueta: "Beta sint" } }), asuntoDe({ id: "c" })], categoria: categoriaDeEjemplo }));
   const filas = tarjetas(html);
