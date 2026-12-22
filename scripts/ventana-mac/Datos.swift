@@ -1,6 +1,7 @@
 import Foundation
 
-/// The pure part of «Exportar mis datos» and «Importar». The test harness compiles it on its own, without a window.
+/// The pure part of «Exportar mis datos», «Importar» and «Paquete para tu contador». The test harness compiles it on its
+/// own, without a window.
 /// The window never judges the data: `scripts/datos.mjs` (the `datos` program) does, printing ONE JSON line per
 /// subcommand. Here that line is only read and put in words; no text names a file of the data.
 enum Datos {
@@ -141,7 +142,7 @@ enum Datos {
     }
 }
 
-// MARK: the two acts of the window (only it asks for them: there is no HTTP route)
+// MARK: what only the window does with the data: no HTTP route saves or imports (the package page only shows counts)
 
 extension Ventana {
     /// «Exportar mis datos»: save panel, a warning if the folder syncs, then `datos exportar`.
