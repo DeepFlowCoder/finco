@@ -137,6 +137,8 @@ ${retiro}</div>`;
 // whole width. The buttons still submit with their own form.
 // «Cambiar el día» and «Otro monto» are `<summary class="k-boton">`: `.mq-otro` takes off the box every `<details>` gets
 // by default, so they look like the row's other buttons.
+// «Ya lo pagué» on the board opens /pagos#<row>, and the browser scrolls that row to the window's top edge, under the
+// sticky bar. `scroll-margin-top` stops it below the bar (`--alto-cabeza`, marco.mjs) so the debt's name stays readable.
 const CSS_PAGOS = `
 .mq-resumen{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-5);margin:0 0 var(--sp-4);padding:var(--sp-4) var(--sp-5);background:var(--t-sup);border:1px solid var(--t-linea);border-radius:var(--r-3)}
 .mq-resumen div span{display:block;color:var(--t-suave);font-size:var(--t-sm)}
@@ -144,7 +146,7 @@ const CSS_PAGOS = `
 .mq-resumen div small{color:var(--t-suave);font-size:var(--t-xs)}
 .mq-lista{background:var(--t-sup);border:1px solid var(--t-linea);border-radius:var(--r-3);padding:var(--sp-2) var(--sp-5);margin:0 0 var(--sp-5)}
 .mq-lista h2{font-size:var(--t-lg);margin:var(--sp-3) 0 var(--sp-1)}
-.mq-pago{display:grid;grid-template-columns:24% minmax(0,1fr) 48%;gap:var(--sp-4);align-items:center;padding:var(--sp-3) 0;border-top:1px solid var(--t-linea)}
+.mq-pago{display:grid;grid-template-columns:24% minmax(0,1fr) 48%;gap:var(--sp-4);align-items:center;padding:var(--sp-3) 0;border-top:1px solid var(--t-linea);scroll-margin-top:calc(var(--alto-cabeza) + var(--sp-1))}
 .mq-pago b{font-size:var(--t-md)}.mq-pago small{display:block;color:var(--t-suave);font-size:var(--t-xs)}
 .mq-pago .cifra{font-weight:600;font-variant-numeric:tabular-nums;font-size:var(--t-lg)}
 .mq-pago .acc{display:flex;gap:var(--sp-2);flex-wrap:wrap;justify-content:flex-end;align-items:flex-start}

@@ -76,6 +76,14 @@ button.otra{background:var(--caja);color:var(--tinta);border:1px solid var(--t-l
    segura env() vale 0 y todo mide lo de siempre. */
 body{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
 .cabeza{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:var(--sp-1);min-height:calc(56px + env(safe-area-inset-top));margin:-16px calc(-1*max(16px,env(safe-area-inset-right))) 16px calc(-1*max(16px,env(safe-area-inset-left)));padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left));background:var(--caja);border-bottom:1px solid var(--linea)}
+/* How tall the sticky bar stands, for whatever must stop below it (the row a link opens, such as /pagos#…). CSS cannot
+   read an element's height, so this adds up the bar's own sizes: one row is its 56 px minimum; with the identity row
+   (.cara) the bar wraps into the first row (--ctl), its gap (--sp-1), the identity row (--ctl) and two 1 px borders.
+   Up to 760 px the identity row can take a second line (at 390 px, with «Pareja sintética», «Salir» already drops to
+   it), so a narrow window counts that line too. */
+:root{--alto-cabeza:calc(56px + env(safe-area-inset-top))}
+:root:has(.cabeza .cara){--alto-cabeza:calc(2*var(--ctl) + var(--sp-1) + 2px + env(safe-area-inset-top))}
+@media (max-width:760px){:root:has(.cabeza .cara){--alto-cabeza:calc(3*var(--ctl) + var(--sp-1) + 2px + env(safe-area-inset-top))}}
 .cabeza .marca{min-width:var(--ctl);font-family:var(--t-display);font-weight:700;font-size:var(--t-md);margin-right:var(--sp-4);color:var(--tinta);text-decoration:none;display:inline-flex;align-items:center;min-height:var(--ctl);white-space:nowrap}
 .cabeza nav{display:flex;gap:var(--sp-1);flex:1;min-width:0}
 .cabeza a.destino{display:inline-flex;align-items:center;gap:var(--sp-2);min-height:var(--ctl);padding:0 var(--sp-3);border-radius:var(--r-2);text-decoration:none;color:var(--suave);font-weight:600;font-size:var(--t-sm);white-space:nowrap}
