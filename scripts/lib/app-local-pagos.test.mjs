@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { manejar } from "./app-local/app.mjs";
 import { RUTAS, validarEstado } from "./app-local/contrato.mjs";
 import { openLedger, leerPagosHechos } from "./ledger.mjs";
-import { ledgerDePagosEnDisco, marcarDirecto, HOY_SINT } from "./pago-hecho-sintetico.mjs";
+import { ledgerDePagosEnDisco, marcarDirecto, estadoConMovimientos, HOY_SINT } from "./pago-hecho-sintetico.mjs";
 import { argumentosDelHijo } from "./acciones/pagos-hechos.mjs";
 import { correr } from "./verificar-receptor.mjs";
 import { hoyLocal } from "./fecha-local.mjs";
@@ -248,6 +248,30 @@ test("receipt 0532 · in «Los pagos que marcaste» a retired payment says its s
     assert.match(caja("3"), /#3 Préstamo Nomina sint/);
     assert.match(caja("3"), /esta cifra es posterior al pago: ya lo trae, y restarlo otra vez sería contarlo dos veces/, "the effect line still shows when it says something the state does not");
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("receipt 0533 · the preview's «Quedaría» line says once the sentence of a payment its statement contradicts, and keeps the line its effect adds", () => {
+  const a = app();
+  try {
+    const db = openLedger(a.ruta);
+    estadoConMovimientos(db, { institucion: "bbva", periodo: "2026-10", cierre: 650000, movimientos: [{ fecha: "2026-10-09", monto: 350000 }, { fecha: "2026-10-19", monto: -5000 }] });
+    db.close();
+    const inicio = a.pedir("GET", RUTAS.pagos, {}, { hoy: HOY_SINT }).cuerpo;
+    /** «Otro monto» filled in and «Ver qué cambiaría» pressed; the preview's line as the person reads it. */
+    const quedaria = (etiqueta, escribe) => {
+      const sim = a.pedir("POST", RUTAS.pagosSimular, envio(renglon(inicio, etiqueta)[1], { boton: "Ver qué cambiaría", escribe }), { hoy: HOY_SINT });
+      assert.equal(sim.codigo, 200, sinMarcado(sim.cuerpo));
+      return sinMarcado(sim.cuerpo.match(/<div class="sim">([\s\S]*?)<\/div>/)?.[1] ?? "");
+    };
+    const distinto = quedaria("Azul", { monto: "4000", fecha: "2026-10-08" });
+    assert.match(distinto, /Quedaría\s+⚠ monto distinto/);
+    assert.equal(distinto.match(/el estado de cuenta cubre esa fecha y trae un pago en la ventana, pero de OTRO monto/g)?.length, 1, distinto);
+    const ninguno = quedaria("Azul", { monto: "1200", fecha: "2026-10-01" });
+    assert.match(ninguno, /Quedaría\s+⚠ no encontrado/);
+    assert.equal(ninguno.match(/el estado de cuenta cubre esa fecha y no trae ningún pago en la ventana/g)?.length, 1, ninguno);
+    assert.match(quedaria("Auto", { monto: "2500", fecha: "2026-09-10" }), /esta cifra es posterior al pago: ya lo trae, y restarlo otra vez sería contarlo dos veces/,
+      "a loan payment older than the loan's checked balance keeps the line its effect adds");
+  } finally { a.limpiar(); }
 });
 
 test("FINC-61 · the summary says what «Ya pagaste» counts and the model’s coverage", () => {

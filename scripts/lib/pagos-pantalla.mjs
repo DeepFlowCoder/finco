@@ -37,6 +37,7 @@ import { svgBarrasHorizontales, svgLineas, svgPresupuestoDiario, figuraVacia, CO
 import { nombreDeCifra, nombreDeEntidad, COMPLETALO, COMPLETALO_EN_LA_MAC } from "./nombres-del-hogar.mjs";
 import { fechaConAnio, fechaOMes, mesLargo } from "./fecha-palabras.mjs";
 import { FORMATOS_DE_PESOS, pesos } from "./pesos.mjs";
+import { efectoQueAgrega } from "./pagos-palabras.mjs";
 
 /** Dónde se declara lo disponible y el abono: aún sin pantalla propia, así que se manda al bloque de mantenimiento de «Tu registro» (§14-NO). La página jamás nombra un comando. */
 const DONDE_SE_DECLARA = "en la Mac, al final de «Tu registro», en «Para quien mantiene la app»";
@@ -479,11 +480,12 @@ function capaPagosHechos(m) {
   const filas = lista.map((x) => {
     const c = CARAS_DE_PAGO_HECHO[x.estado];
     const por = x.por ? ` ${POR[x.por]}` : "";
+    const efecto = efectoQueAgrega(x);
     return `<div class="it" data-pago-hecho data-estado="${esc(x.estado)}"><p class="top"><b>${esc(x.etiqueta)}</b>`
       + `<span class="tag">${esc(nombreDeEntidad(x.entidad))} · pagado el ${esc(fechaConAnio(x.fecha))}</span></p>`
       + `<p class="cara">${c.glifo} ${esc(c.palabra)}${esc(por)} — ${esc(x.glosa)}</p>`
       + `<div class="cuenta">${renglon("Monto", "lo que marcaste", celda(x.monto, n))}</div>`
-      + `${x.efecto_glosa ? `<p class="apunte">${esc(x.efecto_glosa)}</p>` : ""}</div>`;
+      + `${efecto ? `<p class="apunte">${esc(efecto)}</p>` : ""}</div>`;
   }).join("");
   return `<section class="capa" id="pagos-hechos" data-capa="pagos-hechos"><h2>Pagos que marcaste</h2>`
     + `${filas || `<p class="vacio">No hay pagos marcados. Se marcan ${DONDE_SE_MARCA}.</p>`}`
