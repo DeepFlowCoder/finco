@@ -81,8 +81,31 @@ trae su historia ni sus recibos (`receipts/` parte del número donde se quedó e
 A version is published when its notes merge: the release rehearses the previous published version installing it and going
 back on an invented household, and only then publishes `finco-X.Y-arm64.dmg` (Apple Silicon only, no Intel Mac installer),
 its SHA256 hash and the notes (in English on the release page; the app shows them in Spanish). In the app, «Novedades» › «Buscar versión nueva» checks GitHub only when you
-press it; installing and going back to the previous version ask for one confirmation, keep the previous version and never
-touch `data/`. How a release is made: `releases/README.md`.
+press it. Installing saves the previous app and a restore point without replacing the household's data. Going back
+keeps the current data when the ledger's migrations match the saved point. If they differ, or an interrupted restore
+must finish, finco asks a second time before restoring earlier data. See `releases/README.md` for the release process.
+
+There is one update engine: the package engine that installs `finco.app` and goes back from the app. A copy you run
+from source (the clone in `~/finco-source`) does not update itself. To change its version by hand:
+
+1. Close the app and any other program that writes to the household data.
+2. Back up the household before you change anything. If the file `hogar-actual` exists in the code folder, the
+   household is in `hogares/<id>/`, where `<id>` is the name in that file: back up that folder (`data`, `config` and
+   `output`). Otherwise back up `data`, `config` and `output` in the code folder. The ledger is inside the household's `data` folder in both cases.
+3. Keep a copy of the recording act outside the code folder. Old tags do not carry it (it is not in any tag before
+   this change), so take it from a revision that does, such as `origin/main` once this change is merged, in a folder of
+   your own: `git fetch origin --tags && git archive origin/main scripts | tar -x -C <that folder>`. The act runs with the
+   checkout's own phone gate, so the copy's version does not matter.
+4. Check out the approved tag: `git checkout --detach vX.Y`.
+5. For the phone to open this copy, record the verified tag from the checkout folder, running the act from that copy:
+   `node <that copy>/scripts/version-registrar.mjs vX.Y`. It refuses when the tag is not annotated, HEAD is not that
+   tag, or the tree is not clean, and it never installs code. The phone gate it runs is the checkout's own
+   (`scripts/lib/hogar-receptor.mjs`).
+
+Old code still cannot write a ledger that a newer version has migrated: the code refuses to open it
+(`scripts/lib/guardia-esquema.mjs`). That guard denies writes only; it does not stop an older version from reading
+data. Do not open a household with a version that does not know its folder layout (the `hogar-actual` marker above):
+keep the backup from step 2 until the new version opens the data.
 
 ## License
 

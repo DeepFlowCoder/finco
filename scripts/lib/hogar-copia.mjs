@@ -1,0 +1,109 @@
+// Household copies: the primitives that move a household's folders without losing a byte.
+// `inventario` lists sizes and modes without reading content, `tomarHogar` takes the write locks of every
+// household file it will read, and `copiarYCotejar` copies the folders and compares the copy against the source.
+// Used by the export and import of "Your registry" (datos-exportar, datos-importar) and by the unit-household
+// migration (scripts/hogar-unidad.mjs, which needs the app-closed guard). Nothing here chooses a destination.
+import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { join, relative } from "node:path";
+import { tomarCandados, liberarAlSalir } from "./candado-escritura.mjs";
+import { autorDeEscritura } from "./escritura-real.mjs";
+import { ARCHIVOS_RESTAURABLES } from "./restauracion-disco.mjs";
+import { ARCHIVO_PUNTERO, dirDeGeneracion, leerPuntero, raizHogar } from "./hogar-unidad.mjs";
+
+const falloCarpeta = (codigo, texto) => Object.assign(new Error(texto), { codigo });
+
+/**
+ * Measure metadata without opening the contents. A refusal must not name a link or special file:
+ * household filenames are private.
+ */
+export function inventario(base, medir = (st) => st.size, excluir = () => false) {
+  const mapa = new Map();
+  const andar = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const ruta = join(dir, e.name);
+      // What is excluded is neither measured nor judged: a link inside a folder that does not travel is no obstacle.
+      if (excluir(relative(base, ruta))) continue;
+      const st = lstatSync(ruta);
+      if (st.isSymbolicLink()) throw falloCarpeta("carpeta-enlace", "Hay un enlace simbólico dentro del hogar: no se muda lo que puede apuntar fuera de la carpeta.");
+      if (st.isDirectory()) andar(ruta);
+      else if (st.isFile()) mapa.set(relative(base, ruta), medir(st));
+      else throw falloCarpeta("carpeta-archivo-especial", "Hay un archivo que no es regular (socket, tubería o dispositivo) dentro del hogar: no se muda.");
+    }
+  };
+  andar(base);
+  return mapa;
+}
+
+/**
+ * Size, permissions and date to the second: what `cpSync` with `preserveTimestamps` must leave unchanged. The date is
+ * read at the millisecond the copy gets: with a `filter`, cpSync copies in JavaScript and dates the copy from
+ * `Stats.mtime`, a Date rounded to the millisecond, so a file written in a second's last half millisecond is copied
+ * into the next second.
+ */
+const medirMetadatos = (st) => `${st.size}:${st.mode & 0o7777}:${Math.floor(Math.round(st.mtimeMs) / 1000)}`;
+
+function compararInventarios(a, b) {
+  const dif = [];
+  for (const [k, v] of a) if (!b.has(k)) dif.push(`falta ${k}`); else if (b.get(k) !== v) dif.push(`tamaño distinto ${k}`);
+  for (const k of b.keys()) if (!a.has(k)) dif.push(`sobra ${k}`);
+  return dif;
+}
+
+export function exigirAppCerrada(raiz) {
+  try {
+    const pids = execFileSync("lsof", ["-nP", "-iTCP:8096", "-sTCP:LISTEN", "-t"], { cwd: raiz, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000 });
+    if (pids.trim()) throw falloCarpeta("carpeta-app-abierta", "Cierra la app local antes de mudar los datos: sh ops/app.sh cerrar.");
+  } catch (e) {
+    if (e.codigo) throw e;
+    if (e.status !== 1) throw falloCarpeta("carpeta-app-no-verificable", "No se pudo comprobar si la app local está cerrada.");
+  }
+}
+
+/** Acquire the household locks together or refuse without waiting. */
+export function tomarHogar(raices, acto, { restauracion = true } = {}) {
+  // The household's files are locked where they live now (its generation, for a unit install); what stays with the
+  // installation, in `<raiz>/data`.
+  const rutas = raices.flatMap((r) => [
+    ...[...ARCHIVOS_RESTAURABLES, "estados_cuenta"].map((f) => join(raizHogar(r), "data", f)),
+    // An import into a unit household copies no restore point and makes its own (which takes this lock itself).
+    ...[...(restauracion ? ["restauracion"] : []), "version-instalada.json"].map((f) => join(r, "data", f)),
+  ]);
+  let candado;
+  try { candado = tomarCandados(rutas, autorDeEscritura({ acto })); }
+  catch (e) { throw e.codigo === "escritura-en-curso" ? falloCarpeta("carpeta-escritura-en-curso", "Otro proceso está escribiendo en el hogar: espera a que termine y repite.") : e; }
+  return { candado, desarmar: liberarAlSalir(candado) };
+}
+
+/**
+ * The comparison uses file names, sizes, permissions and dates, not file contents. `excluir(ruta)` receives the path relative to
+ * `raiz` (`data/…`) and leaves out of the copy and of the comparison whatever it says yes to.
+ */
+export function copiarYCotejar(raiz, prep, nombres, excluir = () => false) {
+  const total = { archivos: 0, bytes: 0 };
+  for (const n of nombres) {
+    const fuera = (r) => excluir(`${n}/${r}`.replace(/\/+$/, ""));
+    // With `filter`, cpSync copies in JS and refuses a special file with its own message, which may name it:
+    // the source inventory goes FIRST so that refusal is the usual one, without a name.
+    inventario(join(raiz, n), undefined, fuera);
+    cpSync(join(raiz, n), join(prep, n), { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true,
+      filter: (src) => !excluir(relative(raiz, src)) });
+    // A copy must not broaden access to household data.
+    chmodSync(join(prep, n), lstatSync(join(raiz, n)).mode & 0o777);
+    const a = inventario(join(raiz, n), undefined, fuera);
+    const dif = compararInventarios(a, inventario(join(prep, n), undefined, fuera));
+    const difMeta = compararInventarios(inventario(join(raiz, n), medirMetadatos, fuera), inventario(join(prep, n), medirMetadatos, fuera));
+    if (dif.length || difMeta.length) throw falloCarpeta("carpeta-no-coincide", `${n} no coincide con su origen (${Math.max(dif.length, difMeta.length)} diferencias): no la uses.`);
+    total.archivos += a.size;
+    for (const v of a.values()) total.bytes += v;
+  }
+  if (existsSync(join(raiz, ARCHIVO_PUNTERO))) {
+    // The pointer travels with the generations it names, and only if the copy holds that generation complete.
+    copyFileSync(join(raiz, ARCHIVO_PUNTERO), join(prep, ARCHIVO_PUNTERO));
+    const id = leerPuntero(prep);
+    if (id !== leerPuntero(raiz) || !existsSync(dirDeGeneracion(prep, id)) || readFileSync(join(prep, ARCHIVO_PUNTERO), "utf8") !== readFileSync(join(raiz, ARCHIVO_PUNTERO), "utf8")) {
+      throw falloCarpeta("carpeta-no-coincide", "El puntero del hogar no coincide con su origen: no la uses.");
+    }
+  }
+  return total;
+}

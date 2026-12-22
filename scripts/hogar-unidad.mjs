@@ -10,7 +10,7 @@
 //   node scripts/hogar-unidad.mjs recuperar                            finishes an interrupted move, and does nothing otherwise
 import { parseArgsCLI } from "./lib/cli-args.mjs";
 import { ARCHIVO_PUNTERO, DIARIO_DE_MIGRACION, leerPuntero, migrarHogar, raizHogar, recuperarHogar, rutaHogar } from "./lib/hogar-unidad.mjs";
-import { exigirAppCerrada } from "./lib/carpeta-de-uso.mjs";
+import { exigirAppCerrada } from "./lib/hogar-copia.mjs";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 

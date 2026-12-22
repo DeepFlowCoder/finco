@@ -45,7 +45,7 @@ export const DIAS_DE_AVISO = Object.freeze({ min: 1, max: 14, porOmision: 3 });
 
 const SYSTEM_DIRS = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"];
 const LAUNCHCTL_TIMEOUT_MS = 3000;
-// `launchctl print` of a service launchd does not know (the same code `instalar-version.mjs` reads).
+// `launchctl print` of a service launchd does not know (the same code the retired git engine read).
 const SERVICE_NOT_FOUND = 113;
 // The installed app bundle: `finco.app/Contents/Resources/bin`. A folder that merely ends like it is not the package.
 const PACKAGE_BIN = /\.app\/Contents\/Resources\/bin$/;

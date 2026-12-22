@@ -106,8 +106,7 @@ Apple silicon only. A tag already on the notes commit does not block a repeat (t
 El plist trackeado no carga en launchd por existir: `sh ops/canary.sh instalar` es acción del
 capitán. **El guard contra el silencio vive en `self-audit`** (`canary cargado en launchd`;
 `lib/canary-cargado.mjs`); el wrapper vivo es `scripts/self-audit-cron.sh` (lo invoca el plist). →
-`ops/canary.sh`, `ops/README.md`. **`self-audit --no-reexec` es la puerta del instalador y corre en el
-CI**: el `green` cita `comando => resultado` DENTRO de un mismo par de backticks («`cmd` => …» sale INVALID);
+`ops/canary.sh`, `ops/README.md`. **`self-audit --no-reexec` is the CI gate**: the `green` cites `command => result` INSIDE one pair of backticks («`cmd` => …» sale INVALID);
 los viejos en prosa o con la flecha fuera viven en las listas CERRADAS de `recibos-heredados.mjs`, que sólo se achican (0386, 0482).
 ## The public copy's daily canary runs on GitHub Actions
 `.github/workflows/canary.yml` runs `node scripts/self-audit.mjs` (full, with re-execution) on `main` once a day
@@ -133,7 +132,8 @@ Under `node --test` (`NODE_TEST_CONTEXT`) the tree is NOT a root, only the syste
 ## Todo camino de LECTURA del ledger abre con `abrirLedgerLectura`, JAMÁS `openLedger`
 Lectura: `abrirLedgerLectura` (readOnly, no crea ni migra; ausente ⇒ `ledger-ausente`). → recibo 0259 (archivo privado).
 Escritura: `openLedger` + `exigirEscrituraSegura` + `migrate`; `guardia-esquema.mjs` niega el libro del futuro.
-Volver de código no baja el esquema: `sh ops/version.sh` sólo por acto del capitán; catálogo en `restauracion-disco.mjs` (sin sesiones de acceso/historial), diario y recuperación en `releases/README.md`. Conservar puntos y candados para recuperar código y esquema juntos. → recibos 0376 y 0380.
+Going back a code version does not lower the schema: going back to an earlier version is only the captain's act, in the app (the package engine).
+Catalog in `restauracion-disco.mjs` (no access sessions or history); journal and recovery in `releases/README.md`. Keep restore points and locks so code and schema recover together. → recibos 0376 y 0380.
 ## The advisor's boundary is already DECIDED: aggregates cross (§frontera, §horizontes)
 `§frontera-R0` is PERMANENT («watches privacy and security»); what was NARROWED was not lifted
 (`§frontera-R6`). The only exit of the ledger toward a model is the ENVELOPE (plus the text the person

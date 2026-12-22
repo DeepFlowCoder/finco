@@ -11,7 +11,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ensayar } from "../../ops/dev/publicacion/ensayar.mjs";
-import { exigirAppCerrada } from "./instalar-version.mjs";
+import { exigirAppCerrada } from "./version-registro.mjs";
 import { paqueteFalso, sustitutosDeMac } from "../../tests/herramientas/ensayo-falso.mjs";
 
 // The notes page the offer requires (`notasParaPersonas`): without it the version is skipped as «sin-notas».

@@ -1,7 +1,7 @@
 // What «Tus datos» moves: the household's data/, config/ and output/, minus what belongs to ONE machine
 // or ONE moment. Shared by the export (datos-exportar.mjs) and the importer (datos-importar.mjs) so that
 // both sides agree on what travels. This lib never prints a file name or a value: the names in a
-// household are private (carpeta-de-uso.mjs `inventario`).
+// household are private (hogar-copia.mjs `inventario`).
 import { esRetenido } from "./hogar-retenido.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -12,7 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 import { exigirLibroDelArbol } from "./confinamiento.mjs";
 import { MIGRACIONES_DEL_CODIGO } from "./guardia-esquema.mjs";
 import { MAXIMO_ARCHIVO, MAXIMO_TOTAL } from "./datos-zip.mjs";
-import { leerEstadoVersion } from "./instalar-version.mjs";
+import { leerEstadoVersion } from "./version-registro.mjs";
 
 export const CARPETAS_DEL_HOGAR = Object.freeze(["data", "config", "output"]);
 export const LIBRO = "data/base_datos/ledger.sqlite";
@@ -30,7 +30,7 @@ export const archivosIguales = (n, aQue) => (n === 1 ? `1 archivo, igual ${aQue}
 // be a credential copied, and what is signed with the local key is of no use elsewhere. Lock files, other logs and
 // temporaries are noise, and the ledger's sidecars would contradict the ledger copy that travels
 // (the export folds the copied log into the ledger copy, journal mode DELETE).
-// `.version-<uuid>` and `.oferta-<uuid>` are what instalar-version.mjs and version-ofertas.mjs leave next to the data they write.
+// `.version-<uuid>` and `.oferta-<uuid>` are what version-registro.mjs and version-ofertas.mjs leave next to the data they write.
 const SEGMENTO_TEMPORAL = /^\.(finco-|parcial-|sqlite-escritura-probe|version-|oferta-)/;
 // `.tmp-<pid>` is what the private-file writer leaves (acciones/json-privado.mjs); `.tmp` alone is older writers.
 const ARCHIVO_DE_RUIDO = /(\.(lock|candado|log|tmp)|\.tmp-\d+|\.sqlite-(journal|wal|shm))$|^\.ds_store$/;

@@ -30,7 +30,7 @@ let entorno = ProcessInfo.processInfo.environment
 let deVersiones = ["versiones", "rehacer-real", "datos"].contains(escenario)
 func ruta(_ clave: String) -> URL? { deVersiones ? entorno[clave].map { URL(fileURLWithPath: $0) } : nil }
 let v = Ventana(servidor: URL(fileURLWithPath: args[2]), apagar: URL(fileURLWithPath: args[3]),
-                ofertas: ruta("FC_OFERTAS"), cambiar: ruta("FC_CAMBIAR"), reinstalar: ruta("FC_REINSTALAR"), datos: ruta("FC_DATOS"),
+                ofertas: ruta("FC_OFERTAS"), cambiar: ruta("FC_CAMBIAR"), datos: ruta("FC_DATOS"),
                 ejecutable: ruta("FC_EJECUTABLE"), trasCambio: escenario == "tras-cambio" ? entorno["FC_TRAS_CAMBIO"] : nil,
                 plazoEntrada: 25, nombreMarco: nombreMarco, mostrar: false)
 /// Las respuestas que la persona daría a los diálogos de versión, en orden; cada pregunta se anota.
@@ -273,15 +273,6 @@ Task { @MainActor in
         respuestas = [true]; await clic("inst")
         registro["fallo"] = await listo()
         registro["avisoFallo"] = avisos().last ?? ""
-        // El cambio sale bien pero el paquete no se rehace: sigue esta ventana, en «Novedades», y lo dice.
-        try? FileManager.default.removeItem(at: estado.appendingPathComponent("fallo"))
-        FileManager.default.createFile(atPath: estado.appendingPathComponent("rehacer-falla").path, contents: Data())
-        oferta(#"{"estado":"lista","version":"v1.2","actual":"v1.1","puede_volver":true}"#)
-        v.buscarVersion(); _ = await esperar(20) { v.oferta?.version == "v1.2" && !v.buscando }
-        respuestas = [true]; await clic("inst")
-        registro["sinRehacer"] = await listo()
-        registro["avisoSinRehacer"] = avisos().last ?? ""
-        try? FileManager.default.removeItem(at: estado.appendingPathComponent("rehacer-falla"))
         // Volver con el esquema distinto: las DOS confirmaciones de la terminal llegan como diálogos.
         FileManager.default.createFile(atPath: estado.appendingPathComponent("esquema").path, contents: Data())
         oferta(#"{"estado":"al-dia","version":null,"actual":"v1.1","puede_volver":true}"#)
@@ -297,7 +288,7 @@ Task { @MainActor in
         respuestas = [true, false]; await clic("volv")
         registro["cancelo"] = await listo()
         registro["avisoCancelo"] = avisos().last ?? ""
-        // ⌘Q mientras `cambiar` trabaja no corta `ops/version.sh` a la mitad.
+        // Quitting during a swap must not interrupt the installer.
         try? FileManager.default.removeItem(at: estado.appendingPathComponent("esquema"))
         FileManager.default.createFile(atPath: estado.appendingPathComponent("lento").path, contents: Data())
         oferta(#"{"estado":"lista","version":"v1.2","actual":"v1.1","puede_volver":true}"#)
@@ -463,8 +454,7 @@ Task { @MainActor in
         registro["enNovedades"] = await enRuta("/novedades", 30)
         imprimirYSalir()
     case "rehacer-real":
-        // La cadena con el finco.app instalado: un sí, apagar, `cambiar` (hace de motor sobre la copia de uso), el
-        // `reinstalar` del paquete (el instalador y swiftc de verdad) y el relanzo real al salir este proceso.
+        // Relaunch the changed bundle only after the previous window has released the server.
         registro["cargo"] = await cargada("Inicio")
         _ = await esperar(20) { v.oferta?.lista == true }
         _ = await ir("Novedades", "/novedades")

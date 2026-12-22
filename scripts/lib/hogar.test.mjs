@@ -25,7 +25,7 @@ import { crearStubs, perilla, NOMBRE_SINT, CUENTA_SINT } from "../../tests/herra
 import { sembrarHogar } from "../../tests/fixtures/tablero-hogar/sembrar.mjs";
 import { listaDelPaquete } from "./instalador-lista.mjs";
 import { buildManifest, MANIFEST_IN_FOLDER, MANIFEST_IN_PACKAGE } from "./app-code-manifest.mjs";
-import { conciliarRegistro } from "./actualizar-paquete.mjs";
+import { conciliarRegistro } from "./version-paquete-estado.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const RAIZ = fileURLToPath(new URL("../../", import.meta.url)).replace(/\/$/, "");

@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkCode, MANIFEST_IN_FOLDER, parseManifest } from "./app-code-manifest.mjs";
-import { leerEstadoVersion } from "./instalar-version.mjs";
+import { leerEstadoVersion } from "./version-registro.mjs";
 
 const RE_SHA = /^[a-f0-9]{40}$/;
 

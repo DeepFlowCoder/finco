@@ -5,11 +5,8 @@
 // nadie la miraba, la ventana la enciende cuando la persona vuelve (al activar finco, ⌘R, ⌘1 a ⌘4 o un
 // clic que falla) y regresa a la página donde estaba o a la que pidió: sin sondeo, los relojes de la
 // app conservan su sentido.
-// Instalar una versión aprobada y volver a la anterior se piden desde «Novedades» con enlaces `finco-ventana:`
-// que sólo esta ventana atiende: pregunta, apaga el servidor y corre `cambiar` (el `ops/version.sh` de la
-// terminal, con sus mismas confirmaciones como diálogos). Ninguna ruta del servidor instala ni vuelve.
-// Si el cambio salió bien, `reinstalar` rehace finco.app con la versión que quedó instalada y la ventana se
-// relanza desde él; si no se pudo rehacer, sigue esta ventana y lo dice.
+// Version changes are not HTTP routes. Only the window handles the links, stops the server and relays
+// the package command’s confirmations. The window relaunches from the replaced bundle.
 import AppKit
 import Network
 import WebKit
@@ -48,15 +45,12 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     /// El botón «apagar la app» de la página pidió apagar: entre la respuesta y la salida, volver a
     /// finco o un clic que falla no deben encender el servidor otra vez.
     var apagadoAPropósito = false
-    /// `ofertas` lee la fuente local de versiones; `cambiar` es `ops/version.sh`. Sin ellos (el arnés de
-    /// las demás pruebas) la ventana no ofrece nada.
+    /// Without the package helpers, the window cannot offer a version change.
     let ofertas: URL?
     let cambiar: URL?
-    /// `reinstalar` rehace el paquete tras un cambio que salió bien; `ejecutable` es el programa que se relanza
-    /// desde el paquete rehecho. Sin ellos (el arnés de las demás pruebas) la ventana sigue tras el cambio.
-    let reinstalar: URL?
     /// `datos` is `scripts/datos.mjs`: «Exportar mis datos» and «Importar» of «Tu registro». Without it the window does not offer them.
     let datos: URL?
+    /// A window without a relaunch target stays open after a package change.
     let ejecutable: URL?
     /// An export or the reading of a source is under way: another is not started on top of it.
     var trabajandoDatos = false
@@ -68,8 +62,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     /// de la página no elige la versión.
     var oferta: Versiones.Oferta?
     var buscando = false
-    /// Mientras `ops/version.sh` trabaja finco está apagado a propósito: ni volver a la ventana, ni un clic,
-    /// ni ⌘R lo encienden, y ⌘Q espera.
+    /// While a package swap is in progress, neither reopening nor refreshing may start the server; quitting must wait.
     var cambiandoVersion = false
     /// La salida de la app; se cambia en las pruebas para no cerrar el arnés.
     var terminar: () -> Void = { NSApp.terminate(nil) }
@@ -106,7 +99,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         a.beginSheetModal(for: self.window, completionHandler: nil)
     }
 
-    /// Tras rehacer el paquete: deja lanzado el finco rehecho para cuando ésta salga, y sale. Si no pudo
+    /// After the package change: leaves the changed finco launched for when this one quits, and quits. If it could not
     /// dejarlo lanzado, sigue esta ventana. El arnés lo reemplaza para observarlo sin salir.
     lazy var relanzar: (String) -> Void = { [unowned self] texto in
         guard let e = self.ejecutable, Ventana.lanzarAlSalir(e, pid: getpid(), texto) else {
@@ -126,13 +119,12 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
 
     // `plazoEntrada`: `app.sh` espera la entrada 10 s y, si no aparece, no la imprime después; esperar
     // más sólo deja una ventana en blanco antes del aviso. Los 2 s de más cubren el arranque del shell.
-    init(servidor: URL, apagar: URL, ofertas: URL? = nil, cambiar: URL? = nil, reinstalar: URL? = nil, datos: URL? = nil, ejecutable: URL? = nil,
+    init(servidor: URL, apagar: URL, ofertas: URL? = nil, cambiar: URL? = nil, datos: URL? = nil, ejecutable: URL? = nil,
          trasCambio: String? = nil, plazoEntrada: TimeInterval = 12, nombreMarco: String = "finco", mostrar: Bool = true) {
         self.servidor = servidor
         self.apagar = apagar
         self.ofertas = ofertas
         self.cambiar = cambiar
-        self.reinstalar = reinstalar
         self.datos = datos
         self.ejecutable = ejecutable
         self.trasCambio = trasCambio
@@ -438,7 +430,6 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     }
 
     func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
-        // Cortar `ops/version.sh` a la mitad es lo único que la herramienta no puede deshacer sola.
         if cambiandoVersion {
             avisar("finco está cambiando de versión. Espera a que termine: cerrarlo ahora podría dejarlo a medias.")
             return .terminateCancel
@@ -547,7 +538,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
             avisar("La oferta cambió: ya no es \(objetivo). Se actualiza la pantalla; no se instaló nada.")
             buscarVersion { [weak self] in self?.web.reload() }; return
         }
-        preguntar("¿Instalar \(version)?", Versiones.textoDeInstalar(paquete: o.paquete), "Instalar") { [weak self] si in
+        preguntar("¿Instalar \(version)?", Versiones.textoDeInstalar(), "Instalar") { [weak self] si in
             if si { self?.cambiarVersion(["instalar", version], version: version, volver: false) }
         }
     }
@@ -556,7 +547,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         guard !cambiandoVersion else { return }
         if buscando { avisar("Estoy leyendo la fuente de versiones. Inténtalo en un momento."); return }
         guard oferta?.puedeVolver == true else { avisar("No hay una versión anterior guardada."); return }
-        // Las confirmaciones las hace `ops/version.sh`, las mismas de la terminal: llegan como diálogos.
+        // The package command owns both confirmations; the window must not prompt in advance.
         cambiarVersion(["volver"], version: nil, volver: true)
     }
 
@@ -570,26 +561,19 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
                                                    detalle: "finco está apagado mientras tanto. Puede tardar unos minutos; no lo cierres."), baseURL: nil)
         DispatchQueue.global().async { [weak self] in
             guard let s = self else { return }
-            // `ops/version.sh` se niega si la app local sigue abierta: se apaga con el mismo `cerrar` de ⌘Q.
+            // The updater refuses a live server; use the same shutdown path as quitting the app.
             guard s.apagarServidor() else {
                 DispatchQueue.main.async { s.terminarCambio("No pude apagar finco, así que no cambié nada.", destino) }
                 return
             }
             let (salio, codigo) = s.correrCambio(cambiar, args)
             let texto = Versiones.desenlace(volver: volver, version: version, actual: antes, salio: salio, codigo: codigo)
-            guard salio == 0, let reinstalar = s.reinstalar else {
+            guard salio == 0 else {
                 DispatchQueue.main.async { s.terminarCambio(texto, destino) }
                 return
             }
-            // finco sigue apagado y ⌘Q esperando (`cambiandoVersion`) mientras se rehace el paquete.
-            DispatchQueue.main.async {
-                s.web.loadHTMLString(Versiones.paginaOcupada(titulo: "Poniendo al día la ventana de finco…",
-                                                             detalle: texto + " finco se vuelve a abrir solo cuando termine; no lo cierres."), baseURL: nil)
-            }
-            let (rehecho, detalle) = Ventana.correr(reinstalar)
-            if rehecho == 0 { DispatchQueue.main.async { s.relanzar(texto) }; return }
-            let dicho = Versiones.sinRehacer(texto, detalle: detalle)
-            DispatchQueue.main.async { s.terminarCambio(dicho, destino) }
+            // Keep the server stopped until the replacement bundle takes over.
+            DispatchQueue.main.async { s.relanzar(texto) }
         }
     }
 

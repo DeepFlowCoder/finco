@@ -71,7 +71,7 @@ export const GLOSAS_DEL_DESPACHO = Object.freeze({
   "aparatos-tailscale-caido": "Tailscale no está conectado en esta Mac: ábrelo y conéctalo",
   "aparatos-tailscale-sin-programa": "finco no encuentra el programa de Tailscale en esta Mac: instálalo desde tailscale.com, ábrelo y conéctalo",
   "aparatos-puerto-ocupado": "otro programa ocupa el puerto de la puerta; finco no lo cierra por ti, así que la puerta no se encendió",
-  "aparatos-version-no-aprobada": "esta carpeta no es una versión aprobada de finco (o cambió desde que se instaló): vuelve a instalar la versión desde «Novedades»",
+  "aparatos-version-no-aprobada": "esta carpeta no es una versión aprobada de finco (o cambió desde que se instaló): si corre desde el código, registra la etiqueta aprobada como dice el README; si es la app instalada, vuelve a instalarla desde «Novedades»",
   "aparatos-serve-ajeno": "Tailscale ya publica otra cosa en ese puerto (o con Funnel): finco no la pisa, así que la puerta no se encendió",
   "aparatos-serve-ilegible": "no pude leer las reglas de Serve de Tailscale, así que la puerta no se encendió",
   "aparatos-puerta-desconocida": "no pude mirar quién escucha en el puerto de la puerta, así que no la enciendo",

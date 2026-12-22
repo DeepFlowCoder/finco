@@ -11,6 +11,7 @@ const CSS_NOVEDADES = `
 .nov-lista li{padding:4px 0}
 .nov-nota{font-size:13px;color:var(--t-suave);margin:0}
 .nov-version h4{font-size:14px;margin:12px 0 4px}
+html:not([data-ventana]) .nov-mac,html[data-ventana] .nov-web{display:none}
 .nov-acciones{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
 .nov-acciones a{min-height:44px;display:inline-flex;align-items:center;padding:0 16px;border:1px solid var(--t-acento);border-radius:8px;font-weight:600;color:var(--t-acento);text-decoration:none}
 .nov-acciones a.nov-principal{background:var(--t-acento);color:var(--t-sobre-acento)}
@@ -31,9 +32,9 @@ function queCorre(i) {
   }
   if (i?.estado === "sin-comparar") return `⊘ No se pudo comparar el código que corre con ${nombre}, el que dice el registro: no se sabe si corre esa versión.`;
   if (i?.estado === "instalada") return "Corre un código anterior a las versiones con nombre.";
-  if (i?.estado === "a-medias") return "⊘ Una instalación quedó a medias: el capitán la termina o vuelve desde la Mac.";
+  if (i?.estado === "a-medias") return "⊘ El cambio de versión quedó a medias.";
   if (i?.estado === "ilegible") return "⊘ El registro de la versión instalada no se pudo leer.";
-  return "⊘ Esta copia no se instaló con la herramienta de versiones: no se sabe qué versión corre.";
+  return "⊘ Esta copia no es la app instalada: no se sabe qué versión corre.";
 }
 
 function bloque(v) {
@@ -43,23 +44,27 @@ function bloque(v) {
     + `${!v.nuevos.length && !v.arreglos.length ? `<p class="nov-nota">Sin cambios visibles declarados.</p>` : ""}<p class="nov-nota">${esc(dentro)}</p>`;
 }
 
-// Los enlaces `finco-ventana:` no son rutas de esta app: sólo la ventana de finco los atiende (pide su
-// confirmación y corre `ops/version.sh`). Un navegador no sabe abrirlos (Safari y Firefox muestran un error), y esta página nunca instala.
+// Only the Mac window handles this scheme and asks for confirmation. A browser cannot run those actions.
 const ENLACE = (accion) => `finco-ventana:${accion}`;
 
 // Lo que la ventana no puede hacer sola se dice en palabras y manda al bloque plegado de «Tu registro», donde viven los comandos.
 const EnLaMac = (paso) => `<p class="nov-nota">${paso}, el paso se hace en la Mac y está al final de <a href="${RUTAS.registro}#mantenimiento">Tu registro</a>, en «Para quien mantiene la app».</p>`;
 
-/** «Versión nueva»: lo que la ventana leyó de la fuente local de versiones. Sólo se dibuja si hay oferta. */
+const MOTIVOS = new Map([
+  ["sin-paquete", "falta el instalador para esta Mac o el archivo que permite comprobarlo"],
+  ["sin-notas", "no se pudieron verificar las notas de esa versión"],
+  ["sin-commit", "no se pudo identificar la revisión del código"],
+]);
+
 function ofertaDeVersion(o, instalada) {
   if (!o) return "";
   const acciones = [];
-  let titulo = "Buscar versión nueva", detalle = "", cuerpo = "";
+  let titulo = "Consulta de versiones", detalle = "", cuerpo = "";
   if (o.estado === "lista") {
     titulo = `${o.version} está lista`;
     detalle = "aprobada y con notas";
     cuerpo = `<p><b>${esc(o.version)} está lista.</b> Estas son sus notas.</p><div class="nov-version">${bloque(o.notas)}</div>`
-      + `<p class="nov-nota">Al instalar, finco se apaga unos minutos: guarda un punto de restauración y la versión que tienes, instala la nueva y se vuelve a abrir. Si algo falla, te quedas con la que tienes. Tus datos no se tocan.</p>`;
+      + `<p class="nov-nota nov-mac">Al instalar, finco se apaga unos minutos: guarda un punto de restauración y la versión que tienes, instala la nueva y se vuelve a abrir. Si algo falla, te quedas con la que tienes. Tus datos no se tocan.</p>`;
     acciones.push(`<a class="nov-principal" href="${ENLACE("instalar")}?v=${esc(o.version)}">Instalar ${esc(o.version)}</a>`);
   } else if (o.estado === "al-dia") {
     cuerpo = instalada?.estado === "instalada" && instalada.version ? `<p>Ya tienes <b>${esc(instalada.version)}</b>. No hay una versión más nueva lista.</p>` : "<p>No hay una versión más nueva lista.</p>";
@@ -70,19 +75,22 @@ function ofertaDeVersion(o, instalada) {
     cuerpo = `<p>Esta carpeta no tiene una fuente de versiones configurada.</p>`
       + EnLaMac("Para instalar una versión aprobada");
   } else if (o.estado === "sin-consultar") {
-    cuerpo = `<p>finco no busca versiones por su cuenta: consulta GitHub solo cuando presionas «Buscar versión nueva».</p>`;
+    cuerpo = `<p>finco no busca versiones por su cuenta.<span class="nov-mac"> Consulta GitHub solo cuando presionas «Buscar versión nueva».</span></p>`;
   } else if (o.estado === "no-leida") {
     cuerpo = `<p>No pude leer la fuente de versiones. No se cambió nada.</p>`;
   } else if (o.estado === "a-medias") {
-    cuerpo = `<p>Una instalación quedó a medias y finco no puede seguir sola.</p>`
-      + EnLaMac("Para terminar esa instalación o volver a la versión anterior");
+    titulo = "Cambio de versión pendiente";
+    const noDisponible = "finco no puede terminar el cambio por su cuenta. La vuelta no está disponible en esta vista.";
+    cuerpo = o.puede_volver
+      ? `<p class="nov-mac">Puedes volver a la versión anterior con la copia guardada. Si quedó un candado, primero confirma su limpieza como indica la guía de mantenimiento.</p><p class="nov-web">${noDisponible}</p>`
+      : `<p>${noDisponible}</p>`;
   } else {
-    cuerpo = `<p>Esta copia no se instaló con la herramienta de versiones: no sé cuál es la siguiente.</p>`;
+    cuerpo = `<p>Esta copia no es la app instalada: no sé cuál es la siguiente versión.</p>`;
   }
-  const omitidas = o.omitidas.length ? `<p class="nov-nota">${o.omitidas.length === 1 ? `${esc(o.omitidas[0].version)} no se ofrece` : `${o.omitidas.map((x) => esc(x.version)).join(", ")} no se ofrecen`}: ${o.omitidas.length === 1 ? "no cumple" : "no cumplen"} lo que se exige a una versión aprobada (etiqueta anotada en la rama principal y notas que pasan la auditoría).</p>` : "";
+  const omitidas = o.omitidas.map(({ version, motivo }) => `<p class="nov-nota">${esc(version)} no se ofrece: ${MOTIVOS.get(motivo) ?? "no se pudo verificar esa versión"}.</p>`).join("");
   acciones.push(`<a href="${ENLACE("buscar")}">Buscar versión nueva</a>`);
   if (o.puede_volver) acciones.push(`<a href="${ENLACE("volver")}">Volver a la versión anterior</a>`);
-  return franja("nov-version-nueva", "Versión nueva", o.estado === "lista" ? o.version : "", panel(titulo, detalle, `${cuerpo}${omitidas}<p class="nov-acciones">${acciones.join("")}</p>`));
+  return franja("nov-version-nueva", "Versión nueva", o.estado === "lista" ? o.version : "", panel(titulo, detalle, `${cuerpo}${omitidas}<p class="nov-acciones nov-mac">${acciones.join("")}</p>`));
 }
 
 export function paginaNovedades(e) {

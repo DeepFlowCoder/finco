@@ -1,10 +1,8 @@
-// P3 · «Novedades»: el acto de sólo lectura (`ver`), el armado impuro UNA vez. Lee sólo el registro de V3 (`data/version-instalada.json`,
-// el mismo validador de `ops/version.sh`) y las notas trackeadas de `releases/` de ESTE código. Sin
-// git, sin libro, sin red. Componer lo hace `novedades.mjs` (PURO).
+// Novedades reads the local version record and release notes; opening the page never checks for releases online.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { leerEstadoVersion } from "../instalar-version.mjs";
+import { leerEstadoVersion } from "../version-registro.mjs";
 import { hoyLocal } from "../fecha-local.mjs";
 import { componerNovedades } from "../novedades.mjs";
 import { leerOferta } from "../version-ofertas.mjs";

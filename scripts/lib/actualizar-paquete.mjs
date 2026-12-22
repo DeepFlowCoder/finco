@@ -1,10 +1,9 @@
-// Versiones descargables (FIC-149, pieza versiones): instalar la versión siguiente de finco.app, o volver
-// a la anterior, DESDE la app instalada con el dmg. El motor de git (`instalar-version.mjs`) cambia de
-// código con un checkout; el paquete no tiene git, así que aquí lo que cambia es el finco.app entero.
+// The package engine: installs the next finco.app, or goes back to the saved one, FROM the installed app
+// with the .dmg (FIC-149, versions piece). It is the only version engine: the package has no git, so what
+// changes is the whole finco.app.
 //
-// LO QUE SE COMPARTE con el motor de git: el registro `data/version-instalada.json`, el punto de
-// restauración del libro y los candados. Así «Novedades», `leerOferta` y la guardia de esquema leen lo
-// mismo en los dos mundos.
+// What it shares with the household: the record `data/version-instalada.json`, the restore point of the ledger and
+// the write locks. The offer reader, which Novedades shows, reads the same record.
 //
 // RED: sólo `consultarOferta` y `instalarPaquete` la abren, y sólo cuando la persona presiona «Buscar
 // versión nueva» o «Instalar». La fuente es el repo público fijo; no hay bandera ni archivo que la mueva.
@@ -24,7 +23,8 @@ import { crearPunto, verificarPunto, ARCHIVOS_RESTAURABLES } from "./restauracio
 import { tomarCandados, liberarAlSalir } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
 import { falloVersion, restaurarParaVersion } from "./version-restaurar.mjs";
-import { cambiosDesde, exigirAppCerrada, guardarEstado, historial, leerEstadoVersion, marcaHistorial, migraciones } from "./instalar-version.mjs";
+import { cambiosDesde, exigirAppCerrada, guardarEstado, historial, leerEstadoVersion, marcaHistorial, migraciones } from "./version-registro.mjs";
+import { conciliarRegistro, leerPaquete } from "./version-paquete-estado.mjs";
 import { guardarOferta } from "./version-ofertas.mjs";
 
 export const REPOSITORIO = "DeepFlowCoder/finco";
@@ -45,40 +45,7 @@ export function fuenteDeVersiones(env = process.env) {
   return { api: `https://api.github.com/repos/${REPOSITORIO}`, descargas: `https://github.com/${REPOSITORIO}/releases/download` };
 }
 
-/** Qué versión es este finco.app: lo que `empaquetar.sh` dejó en `Resources/version` y `Resources/commit`. */
-export function leerPaquete(paquete) {
-  const res = join(paquete, "Contents/Resources");
-  let version, commit;
-  try {
-    version = readFileSync(join(res, "version"), "utf8").trim();
-    commit = readFileSync(join(res, "commit"), "utf8").trim();
-  } catch { throw falloVersion("version-paquete-invalido"); }
-  const m = /^(v\d+\.\d+(?:\.\d+)?)-[0-9a-f]{7,40}$/.exec(version);
-  if (!m || !RE_SHA.test(commit)) throw falloVersion("version-paquete-invalido");
-  return { version: m[1], commit };
-}
-
 const chipDelPaquete = () => (process.arch === "arm64" ? "arm64" : "x86_64");
-const registroNuevo = (p, ahora) => ({ formato: 1, fase: "instalada", actual: { version: p.version, commit: p.commit }, anterior: null, servicios: [], instalada_en: ahora.toISOString() });
-
-/**
- * El registro dice SIEMPRE lo que corre. Sin registro, o con uno de otro finco.app (la persona arrastró una app
- * nueva a Aplicaciones), se escribe el de este paquete y la versión anterior guardada se suelta. Un registro a
- * medias no se toca: es de quien lo terminó o lo deshace.
- */
-export function conciliarRegistro({ raiz, paquete, ahora = new Date() }) {
-  const datos = join(raiz, "data");
-  const p = leerPaquete(paquete);
-  let e;
-  try { e = leerEstadoVersion(datos); } catch { return { estado: "ilegible" }; }
-  if (e && (e.fase !== "instalada" || e.actual.commit === p.commit)) return { estado: "listo", registro: e };
-  mkdirSync(datos, { recursive: true });
-  const nuevo = registroNuevo(p, ahora);
-  guardarEstado(datos, nuevo);
-  rmSync(join(raiz, CARPETA, "anterior"), { recursive: true, force: true });
-  return { estado: "listo", registro: nuevo };
-}
-
 async function leerJson(fetchFn, url) {
   let r;
   try { r = await fetchFn(url, { headers: { accept: "application/vnd.github+json", "user-agent": "finco" }, signal: AbortSignal.timeout(30000) }); }
@@ -120,8 +87,8 @@ function ofertable(r, chip, fuente) {
  */
 export async function consultarOferta({ registro, chip = chipDelPaquete(), fetchFn = fetch, fuente = fuenteDeVersiones(), ahora = new Date() }) {
   const actual = { version: registro.actual.version, commit: registro.actual.commit };
-  const base = { formato: 1, leida_en: ahora.toISOString(), actual, estado: "al-dia", omitidas: [], puede_volver: registro.fase === "instalada" && registro.anterior !== null, modo: "paquete" };
-  if (registro.fase !== "instalada") return { ...base, estado: "a-medias", puede_volver: false };
+  const base = { formato: 1, leida_en: ahora.toISOString(), actual, estado: "al-dia", omitidas: [], puede_volver: registro.anterior !== null, modo: "paquete" };
+  if (registro.fase !== "instalada") return { ...base, estado: "a-medias" };
   let publicadas;
   try { publicadas = await leerJson(fetchFn, `${fuente.api}/releases?per_page=30`); } catch { return { ...base, estado: "no-leida" }; }
   if (!Array.isArray(publicadas)) return { ...base, estado: "no-leida" };
@@ -143,7 +110,7 @@ export async function consultarOferta({ registro, chip = chipDelPaquete(), fetch
 export function ofertaSinRed({ registro, guardada, ahora = new Date() }) {
   if (guardada) return guardada;
   return { formato: 1, leida_en: ahora.toISOString(), actual: { version: registro.actual.version, commit: registro.actual.commit }, estado: registro.fase === "instalada" ? "sin-consultar" : "a-medias",
-    omitidas: [], puede_volver: registro.fase === "instalada" && registro.anterior !== null, modo: "paquete" };
+    omitidas: [], puede_volver: registro.anterior !== null, modo: "paquete" };
 }
 
 export const resumenDeOferta = (o) => ({ estado: o.estado, version: o.version ?? null, actual: o.actual?.version ?? null, puede_volver: o.puede_volver, modo: "paquete" });
@@ -199,7 +166,7 @@ function exigirEscribible(paquete) {
   if (!existsSync(join(paquete, "Contents/Resources/version"))) throw falloVersion("version-paquete-invalido");
 }
 
-/** Cambia el finco.app de `paquete` por `nuevo` (en la misma carpeta, así que un rename atómico) y devuelve dónde quedó el viejo. */
+/** Swaps the finco.app at `paquete` for `nuevo` in two renames in the same folder; returns where the old app went. Each rename is atomic, the pair is not: a cut between them leaves the old app at `.finco-viejo-*` (see the cut cases in the test). */
 function intercambiar(paquete, nuevo) {
   const viejo = join(dirname(paquete), `.finco-viejo-${process.pid}-${randomUUID().slice(0, 8)}`);
   renameSync(paquete, viejo);
@@ -207,7 +174,18 @@ function intercambiar(paquete, nuevo) {
   return viejo;
 }
 
-/** Instalar `version` (descarga, comprueba y cambia el paquete) o `volver` a la guardada. */
+// A cut can leave the matching copy under either name. Its contents, not its name, identify it.
+function copiaGuardada(carpeta, objetivo) {
+  for (const nombre of ["anterior-nuevo", "anterior"]) {
+    const app = join(carpeta, nombre, "finco.app");
+    try {
+      const p = leerPaquete(app);
+      if (p.commit === objetivo.commit && p.version === objetivo.version) return app;
+    } catch { /* this copy is absent or unreadable: the other one may still match */ }
+  }
+  throw falloVersion("version-paquete-invalido");
+}
+
 export async function cambiarPaquete({ raiz, paquete, version, volver = false, confirmar = async () => false, decir = () => {}, sistema = SISTEMA, fuente = fuenteDeVersiones(), chip = chipDelPaquete() }) {
   exigirAppCerrada(raiz);
   exigirEscribible(paquete);
@@ -235,15 +213,15 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
     if (volver) {
       objetivo = original.anterior;
       if (!objetivo) throw falloVersion("version-sin-anterior");
-      nuevoApp = join(carpeta, "anterior", "finco.app");
-      const guardada = leerPaquete(nuevoApp);
-      if (guardada.commit !== objetivo.commit || guardada.version !== objetivo.version) throw falloVersion("version-paquete-invalido");
+      // The copy to return to is the one whose version and commit the record names: `anterior-nuevo` while an
+      // install is cut before its swap, `anterior` after it. Whichever step the cut reached, one of them matches.
+      const guardadaApp = copiaGuardada(carpeta, objetivo);
       verificarPunto({ raizDatos: datos, id: objetivo.punto });
       const antes = migraciones(join(local, "restauracion", objetivo.punto, "contenido", LIBRO));
       // Un corte durante el reemplazo puede dejar momentáneamente sin libro: el diario obliga a restaurar.
       const ahora = original.fase !== "instalada" && original.restaurar === true ? [] : migraciones(join(datos, LIBRO));
       restaurar = original.restaurar === true || JSON.stringify(antes) !== JSON.stringify(ahora);
-      const conocidas = new Set(readdirSync(join(nuevoApp, "Contents/Resources/codigo/db/migrations")));
+      const conocidas = new Set(readdirSync(join(guardadaApp, "Contents/Resources/codigo/db/migrations")));
       if ((restaurar ? antes : ahora).some((n) => !conocidas.has(n))) throw falloVersion("version-punto-incompatible");
       decir(restaurar ? `${cambiosDesde(local, objetivo.historial)}\nVolver restaura los datos anteriores; se pierden los cambios posteriores del libro, JSON y modelo. Comentarios, historial y sesiones de acceso se conservan.`
         : "Volver cambia el código y conserva los datos actuales: no hubo migraciones.");
@@ -251,7 +229,7 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
       if (restaurar && !await confirmar("Segundo sí: ¿restaurar los datos anteriores? Escribe sí:")) throw falloVersion("version-cancelada");
       nuevoApp = join(dirname(paquete), `.finco-nuevo-${process.pid}`);
       limpiezas.push(() => rmSync(nuevoApp, { recursive: true, force: true }));
-      sistema.copiar(join(carpeta, "anterior", "finco.app"), nuevoApp);
+      sistema.copiar(guardadaApp, nuevoApp);
     } else {
       if (!RE_VERSION.test(version ?? "")) throw falloVersion("version-tag-invalido");
       if (version === yo.version || compararVersiones(version, yo.version) < 0) throw falloVersion("version-ya-instalada");
@@ -313,10 +291,19 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
     if (!volver) {
       rmSync(join(carpeta, "anterior"), { recursive: true, force: true });
       renameSync(join(carpeta, "anterior-nuevo"), join(carpeta, "anterior"));
-    } else rmSync(join(carpeta, "anterior"), { recursive: true, force: true });
+    }
     guardarEstado(local, { ...pendiente, fase: "instalada", anterior: volver ? null : anterior, restaurar: false });
-    rmSync(viejo, { recursive: true, force: true });
+    // Past the final record nothing is undone: a leftover copy is residue, never a failed install.
+    tocado = false;
     decir(volver ? "Versión anterior recuperada y verificada." : "Versión instalada y verificada.");
+    try {
+      // The copies go only after the final record is written: a cut before that keeps a copy the record can still return to.
+      if (volver) {
+        rmSync(join(carpeta, "anterior"), { recursive: true, force: true });
+        rmSync(join(carpeta, "anterior-nuevo"), { recursive: true, force: true });
+      }
+      rmSync(viejo, { recursive: true, force: true });
+    } catch {}
   } catch (e) {
     if (tocado) await deshacer();
     throw e;
@@ -362,6 +349,10 @@ function leerGuardada(raiz, registro) {
   try {
     const t = JSON.parse(readFileSync(join(raiz, "data", "version-oferta.json"), "utf8"));
     if (t?.actual?.commit !== registro.actual.commit || t?.modo !== "paquete") return null;
-    return { ...t, puede_volver: registro.fase === "instalada" && registro.anterior !== null, guardadaYa: true };
+    // «a medias» describes an install or a go-back in progress; once the record is final it no longer applies.
+    if (t.estado === "a-medias" && registro.fase === "instalada") return null;
+    // While an install or go-back is pending the record decides, whatever the saved offer says.
+    if (registro.fase !== "instalada") return { ...t, estado: "a-medias", puede_volver: registro.anterior !== null, guardadaYa: true };
+    return { ...t, puede_volver: registro.anterior !== null, guardadaYa: true };
   } catch { return null; }
 }

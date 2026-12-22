@@ -29,9 +29,7 @@ cron_de_plist() {
   sed -n 's|.*<string>\(.*self-audit-cron\.sh\)</string>.*|\1|p' "${1:-$PLIST_SRC}"
 }
 
-# La plantilla trae @@RAIZ@@ en lugar de una carpeta; `instalar` pone la del wrapper de
-# la carpeta desde la que corre (la de uso, tras `ops/carpeta-de-uso.sh`), así el canary vigila la
-# que se usa y no la copia que la dejó atrás.
+# Resolve @@RAIZ@@ at install time so the canary follows the active copy, not a previous one.
 CRON_AQUI="$(cd "$HERE/.." && pwd -P)/scripts/self-audit-cron.sh"
 
 # El wrapper hace `cd "$(dirname "$0")/.."`, así que loguea en el checkout AL QUE APUNTA EL
