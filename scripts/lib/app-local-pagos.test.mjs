@@ -64,6 +64,9 @@ const celdasDe = (html, rotulo) => {
   const fila = html.match(new RegExp(`<tr><td>${rotulo}</td><td[^>]*>([^<]*)</td><td[^>]*>([^<]*)</td></tr>`));
   return fila ? [fila[1], fila[2]] : null;
 };
+/** The receipt of the last act and one refusal notice, as the person reads them. */
+const acuseDe = (html) => decodificar(html.match(/<div class="acuse">([^<]*)<\/div>/)?.[1] ?? "");
+const avisoDe = (html, clase) => decodificar((html.match(new RegExp(`<div class="marca-hueco" data-hueco="${clase}">([\\s\\S]*?)</div>`))?.[1] ?? "").replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
 const decodificar = (t) => t.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 /** The forms of one page with their controls, as a browser would read them. */
 function formularios(html) {
@@ -138,8 +141,9 @@ test("FINC-61 · the read-only role sees every payment’s name, kind, day and a
 });
 
 test("FINC-61 · each button carries the model’s payment through to saving: total, minimum, a loan’s and a fixed cost’s planned amount", async () => {
-  const esperado = [["Azul", "Pagué el total", "pngi", 1000000, ["$10,000", "$0"]], ["Azul", "El mínimo", "minimo", 50000, ["$10,000", "$9,500"]], ["Auto", "Pagué lo previsto", "previsto", 235367, ["$2,353.67", "$0"]], ["Renta", "Pagué lo previsto", "previsto", 1200000, ["$12,000", "$0"]]];
-  for (const [etiqueta, boton, tipo, centavos, porPagar] of esperado) {
+  // The last field is the receipt after «· el <day>»: the card has a document that can see it, the loan and the fixed cost do not.
+  const esperado = [["Azul", "Pagué el total", "pngi", 1000000, ["$10,000", "$0"], "· ~ declarado"], ["Azul", "El mínimo", "minimo", 50000, ["$10,000", "$9,500"], "· ~ declarado"], ["Auto", "Pagué lo previsto", "previsto", 235367, ["$2,353.67", "$0"], "· sin documento que lo vea"], ["Renta", "Pagué lo previsto", "previsto", 1200000, ["$12,000", "$0"], "· sin documento que lo vea"]];
+  for (const [etiqueta, boton, tipo, centavos, porPagar, estado] of esperado) {
     const a = app();
     try {
       const { pedido, sim, antes, g } = await marcarComoPersona(a, etiqueta, { boton });
@@ -155,7 +159,7 @@ test("FINC-61 · each button carries the model’s payment through to saving: to
       assert.equal(g.codigo, 200, sinMarcado(g.cuerpo));
       const [f] = filas(a.ruta);
       assert.deepEqual([f.etiqueta, f.tipo, f.centavos, f.fecha], [etiqueta, tipo, centavos, HOY]);
-      assert.match(sinMarcado(g.cuerpo), new RegExp(`✓ Marcado: pago #1 · (?:Tarjeta|Préstamo|Gasto fijo) ${etiqueta} · el \\d{1,2} \\w{3} \\d{4}`));
+      assert.equal(acuseDe(g.cuerpo), `✓ Marcado: pago #1 · ${cara} ${etiqueta} · el ${fechaConAnio(HOY)} ${estado}`, "the receipt says the mark's state once, never «· ·»");
       assert.doesNotMatch(sinMarcado(g.cuerpo), /gasto_fijo|2026-\d\d-\d\d/, "el acuse habla en palabras");
     } finally { a.limpiar(); }
   }
@@ -193,7 +197,10 @@ test("FINC-61 · saving without the token of what was seen writes nothing and do
     const g = await a.pedir("POST", RUTAS.pagosGuardar, { ...envio(formDe(sim.cuerpo, RUTAS.pagosGuardar)), token: "0".repeat(64) });
     assert.equal(g.codigo, 409);
     assert.equal(filas(a.ruta).length, 0);
-    assert.match(sinMarcado(g.cuerpo), /Algo cambió desde que viste este pago/);
+    const aviso = avisoDe(g.cuerpo, "simulacion-caducada");
+    assert.match(aviso, /^↻ Cambió mientras mirabas: Algo cambió desde que viste este pago \(tus pagos o tus cuentas\), así que no se guardó nada\. \S/);
+    assert.doesNotMatch(aviso, /\.\./, "each sentence of the notice ends once");
+    assert.equal(aviso.match(/pulsa otra vez el botón/gi)?.length, 1, `the notice says once which button to press: ${aviso}`);
     assert.doesNotMatch(sinMarcado(g.cuerpo), /simul|simulacion-caducada/i);
   } finally { a.limpiar(); }
 });

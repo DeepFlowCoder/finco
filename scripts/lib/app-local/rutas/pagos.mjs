@@ -9,9 +9,12 @@ import { base, codigoDe, dibujar as dibujarComun, glosa, hueco, rechazo } from "
 /** Las rutas del acto: las de la app más la RAÍZ de la cobertura y del presupuesto (la de `ctx`, como `/tablero`). */
 export const rutasDePagos = (ctx) => ({ ...ctx.rutas, raiz: ctx.raiz ?? null });
 
-/** The glosas this screen says in its own words; the shared ones speak to the terminal («vuelve a simular»). */
+/**
+ * The glosas this screen says in its own words; the shared ones speak to the terminal («vuelve a simular»).
+ * A stale preview's glosa says only what happened: its 409 always carries the author line, which says which button to press.
+ */
 const GLOSAS_DE_PAGOS = Object.freeze({
-  "simulacion-caducada": "Algo cambió desde que viste este pago (tus pagos o tus cuentas), así que no se guardó nada. Pulsa otra vez el botón del pago para ver qué cambiaría ahora.",
+  "simulacion-caducada": "Algo cambió desde que viste este pago (tus pagos o tus cuentas), así que no se guardó nada.",
   "pago-rechazado": "Este pago no entra, y no se guardó nada.",
   "monto-sin-dato": "El modelo no tiene ese monto: usa «Otro monto» y escríbelo.",
   "tiempo-agotado": "El guardado tardó demasiado y no sabemos si terminó: abre la lista y revisa antes de volver a marcar.",
@@ -105,9 +108,12 @@ async function guardarPago(cuerpo, { ctx, hoy, ejecutar }, retirar) {
   const acuse = await pagosHechos.aplicar(plan, { token: cuerpo.token }, ejecutar);
   if (!acuse.ok) return negar(acuse.motivo, detalleDe(acuse));
   const a = acuse.acuse;
+  const cara = CARA_DE_MARCA[a.estado] ?? a.estado;
+  // The neutral state's glyph is itself a «·»: a separator before it would print «· ·».
+  const separador = cara.startsWith("· ") ? " " : " · ";
   const texto = retirar
     ? `✓ Pago #${a.id} retirado (${MOTIVO_DE_RETIRO[a.motivo] ?? a.motivo}): queda en tu historia y no mueve ninguna cifra`
-    : `✓ Marcado: pago #${a.id} · ${nombreDeEntidad(a.entidad)} ${a.etiqueta} · el ${fechaConAnio(a.fecha)} · ${CARA_DE_MARCA[a.estado] ?? a.estado}${a.por ? ` (${POR_DE_MARCA[a.por] ?? a.por})` : ""}${a.aplica ? "" : " — no resta nada: el documento ya decide esa cifra"}`;
+    : `✓ Marcado: pago #${a.id} · ${nombreDeEntidad(a.entidad)} ${a.etiqueta} · el ${fechaConAnio(a.fecha)}${separador}${cara}${a.por ? ` (${POR_DE_MARCA[a.por] ?? a.por})` : ""}${a.aplica ? "" : " — no resta nada: el documento ya decide esa cifra"}`;
   return verPagosHechos(null, { ctx, hoy, acuse: texto });
 }
 
