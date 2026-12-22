@@ -54,7 +54,7 @@ const sinCss = (html) => html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/
 
 // ── (1) SINTAXIS: la vista no importa ninguna librería de dominio ──────────────────────────
 
-test("(1) the view imports only page code, the contract, the charts and three wording modules: no domain, no `node:*`", () => {
+test("(1) the view imports only page code, the contract, the charts and four wording modules: no domain, no `node:*`", () => {
   const importsDe = (archivo) => [...readFileSync(join(HERE, archivo), "utf8")
     .split("\n").filter((l) => !/^\s*(\/\/|\*)/.test(l)).join("\n")
     .matchAll(/^\s*(?:import|export)\s(?:[^;]*?from\s+)?["']([^"']+)["']/gms)].map((x) => x[1]);
@@ -62,11 +62,13 @@ test("(1) the view imports only page code, the contract, the charts and three wo
     .split("\n").filter((l) => !/^\s*(\/\/|\*)/.test(l)).join("\n");
   const imports = importsDe("pagos-pantalla.mjs");
   assert.ok(imports.length >= 2, "no se leyó ni una importación: el test sería vacuo");
-  assert.deepEqual([...new Set(imports)].sort(), ["./fecha-palabras.mjs", "./graficas.mjs", "./nombres-del-hogar.mjs", "./pagina-local.mjs", "./pagos-contrato.mjs", "./pesos.mjs"]);
-  // `nombres-del-hogar` (receipts 0306 and 0308), `pesos` and `fecha-palabras` are wording, not domain: the
-  // view may import them only while no domain module reaches it through them. `pesos` and `fecha-palabras`
-  // import nothing; `nombres-del-hogar` imports only `fecha-palabras`, so its dates read like the view's.
+  assert.deepEqual([...new Set(imports)].sort(), ["./fecha-palabras.mjs", "./graficas.mjs", "./nombres-del-hogar.mjs", "./pagina-local.mjs", "./pagos-contrato.mjs", "./pagos-palabras.mjs", "./pesos.mjs"]);
+  // `nombres-del-hogar` (receipts 0306 and 0308), `pesos`, `fecha-palabras` and `pagos-palabras` (receipt 0533) are
+  // wording, not domain: the view may import them only while no domain module reaches it through them. `pesos` and
+  // `fecha-palabras` import nothing; `nombres-del-hogar` imports only `fecha-palabras`, so its dates read like the
+  // view's; `pagos-palabras` imports only `nombres-del-hogar`.
   assert.deepEqual(importsDe("nombres-del-hogar.mjs"), ["./fecha-palabras.mjs"], "nombres-del-hogar imports more than the date wording");
+  assert.deepEqual(importsDe("pagos-palabras.mjs"), ["./nombres-del-hogar.mjs"], "pagos-palabras imports more than the household names");
   assert.doesNotMatch(readFileSync(join(HERE, "pesos.mjs"), "utf8"), /^\s*import\s/m, "pesos.mjs stopped being a leaf");
   assert.doesNotMatch(readFileSync(join(HERE, "fecha-palabras.mjs"), "utf8"), /^\s*(?:import|export\s[^;]*\sfrom)\s/m, "fecha-palabras.mjs stopped being a leaf");
   // Tampoco por la puerta de atrás: ni un `import(` dinámico ni un `require(`.

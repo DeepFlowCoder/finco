@@ -440,3 +440,20 @@ test("EL TELÉFONO SÓLO MUESTRA (§pago-hecho-4, D-P4): cada marca con su estad
   assert.doesNotMatch(html, /4,332\.17|1,200\.00/, "sin montos, la página no lleva el monto de ninguna marca");
   assert.match(renderPagos(m, { montos: true }), /\$4,332\.17/);
 });
+
+test("receipt 0533 · the phone's «Pagos que marcaste» says once the sentence of a payment its statement contradicts, and keeps the line its effect adds", () => {
+  const db = nuevo();
+  marcarDirecto(db, { fecha: "2026-10-08", centavos: 400000 });
+  marcarDirecto(db, { fecha: "2026-10-01", centavos: 120000 });
+  marcarDirecto(db, { entidad: "prestamo", etiqueta: "Auto", fecha: "2026-09-10", centavos: 250000 });
+  estadoConMovimientos(db, { institucion: "bbva", periodo: "2026-10", cierre: 650000, movimientos: [{ fecha: "2026-10-09", monto: 350000 }, { fecha: "2026-10-19", monto: -5000 }] });
+  const html = renderPagos(modeloDe(db), { montos: true });
+  const seccion = html.slice(html.indexOf('id="pagos-hechos"'), html.indexOf("</section>", html.indexOf('id="pagos-hechos"')));
+  const items = Object.fromEntries(seccion.split('<div class="it" data-pago-hecho').slice(1)
+    .map((t) => [t.match(/data-estado="([^"]+)"/)[1], t.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")]));
+  assert.deepEqual(Object.keys(items).sort(), ["monto-distinto", "no-encontrado", "sin-carril"]);
+  assert.equal(items["monto-distinto"].match(/el estado de cuenta cubre esa fecha y trae un pago en la ventana, pero de OTRO monto/g)?.length, 1, items["monto-distinto"]);
+  assert.equal(items["no-encontrado"].match(/el estado de cuenta cubre esa fecha y no trae ningún pago en la ventana/g)?.length, 1, items["no-encontrado"]);
+  assert.match(items["sin-carril"], /esta cifra es posterior al pago: ya lo trae, y restarlo otra vez sería contarlo dos veces/,
+    "a loan payment older than the loan's checked balance keeps the line its effect adds");
+});
