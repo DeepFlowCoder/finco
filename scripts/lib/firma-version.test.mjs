@@ -6,7 +6,8 @@ import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { idDeLlave, leerLlaves, mensajeFirmado, verificarFirma } from "./firma-version.mjs";
+import { leerLlaves, verificarFirma } from "./firma-version.mjs";
+import { idDeLlave, mensajeFirmado } from "./firma-formato.mjs";
 
 const carpeta = mkdtempSync(join(tmpdir(), "firma-version-"));
 after(() => rmSync(carpeta, { recursive: true, force: true }));

@@ -30,7 +30,8 @@ import { historial, leerEstadoVersion, marcaHistorial, migraciones } from "./ver
 import { guardarOferta, leerOferta } from "./version-ofertas.mjs";
 import { cambiarPaquete, consultarOferta, fuenteDeVersiones, leerHuella, ofertas } from "./actualizar-paquete.mjs";
 import { conciliarRegistro, leerPaquete } from "./version-paquete-estado.mjs";
-import { idDeLlave, leerLlaves, mensajeFirmado, verificarFirma } from "./firma-version.mjs";
+import { leerLlaves, verificarFirma } from "./firma-version.mjs";
+import { idDeLlave, mensajeFirmado } from "./firma-formato.mjs";
 
 const RAIZ = fileURLToPath(new URL("../../", import.meta.url));
 const FUENTE = fuenteDeVersiones({});

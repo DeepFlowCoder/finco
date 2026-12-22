@@ -13,7 +13,9 @@ import { generateKeyPairSync, verify } from "node:crypto";
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ARCHIVO_LLAVES, idDeLlave, leerLlaves, mensajeFirmado } from "../../../scripts/lib/firma-version.mjs";
+import { leerLlaves } from "../../../scripts/lib/firma-version.mjs";
+import { idDeLlave, mensajeFirmado } from "../../../scripts/lib/firma-formato.mjs";
+import { ARCHIVO_LLAVES } from "./formato-dev.mjs";
 import { CARPETA_FIRMA, firmarConEnclave } from "./firmar-version.mjs";
 
 const RAIZ = fileURLToPath(new URL("../../../", import.meta.url));

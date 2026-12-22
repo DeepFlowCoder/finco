@@ -9,7 +9,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
-import { exigirLlavesDeLanzamiento, verificarFirma } from "../../../scripts/lib/firma-version.mjs";
+import { verificarFirma } from "../../../scripts/lib/firma-version.mjs";
+import { exigirLlavesDeLanzamiento } from "./formato-dev.mjs";
 
 export function verificarBorrador({ version, dmg, textoFirma, llaves }) {
   exigirLlavesDeLanzamiento(llaves);

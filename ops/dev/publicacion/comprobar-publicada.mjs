@@ -18,12 +18,12 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { buildSite } from "../../../.github/pages/build.mjs";
-import { verificarFirma } from "../../../scripts/lib/firma-version.mjs";
+import { leerLlaves, verificarFirma } from "../../../scripts/lib/firma-version.mjs";
 
 const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const falla = (paso, detalle = "") => { const e = new Error(`${paso}${detalle ? `: ${detalle}` : ""}`); e.paso = paso; throw e; };
 
-export async function comprobarPublicada({ version, previa, repo, raizPrevia, huella, token, fetchFn = fetch, reintentos = 6, espera = 10000, decir = console.log }) {
+export async function comprobarPublicada({ version, previa, repo, raizPrevia, huella, token, fetchFn = fetch, reintentos = 6, espera = 10000, decir = console.log, llaves = leerLlaves() }) {
   const api = `https://api.github.com/repos/${repo}`;
   // The token travels only to GitHub's API; public downloads are requested without it.
   const pedir = (url, o = {}) => fetchFn(url, token && url.startsWith("https://api.github.com/")
@@ -63,7 +63,7 @@ export async function comprobarPublicada({ version, previa, repo, raizPrevia, hu
     if (real !== huella || real !== publicada) falla("huella-distinta", "el dmg que baja la gente no es el que se ensayó");
     decir("4/5 el dmg público tiene la huella que se ensayó y la que se publicó");
     // What people download is judged the way an installed copy judges it: with the keys of THIS version's code.
-    try { verificarFirma({ textoFirma: await (await pedir(`${dmg}.sig`)).text(), version, nombre: `finco-${version.slice(1)}-arm64.dmg`, sha256: real }); }
+    try { verificarFirma({ textoFirma: await (await pedir(`${dmg}.sig`)).text(), version, nombre: `finco-${version.slice(1)}-arm64.dmg`, sha256: real, llaves }); }
     catch (e) { falla("firma-publica", e.codigo ?? e.message); }
     decir("5/5 la firma pública del dmg la hizo una llave que la app trae");
   } finally { rmSync(temp, { recursive: true, force: true }); }

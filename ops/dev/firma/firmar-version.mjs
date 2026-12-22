@@ -14,7 +14,9 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
-import { exigirLlavesDeLanzamiento, idDeLlave, leerLlaves, mensajeFirmado, textoDeFirma, verificarFirma } from "../../../scripts/lib/firma-version.mjs";
+import { leerLlaves, verificarFirma } from "../../../scripts/lib/firma-version.mjs";
+import { idDeLlave, mensajeFirmado } from "../../../scripts/lib/firma-formato.mjs";
+import { exigirLlavesDeLanzamiento, textoDeFirma } from "./formato-dev.mjs";
 
 const RAIZ = fileURLToPath(new URL("../../../", import.meta.url));
 export const CARPETA_FIRMA = join(homedir(), "Library/Application Support/finco-firma");

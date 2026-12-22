@@ -29,7 +29,7 @@ import { cambiosDesde, exigirAppCerrada, guardarEstado, historial, leerEstadoVer
 import { conciliarRegistro, leerPaquete } from "./version-paquete-estado.mjs";
 import { guardarOferta } from "./version-ofertas.mjs";
 import { abrirHogarConPaquete, ensayarVersionNueva } from "./version-ensayo-previo.mjs";
-import { verificarFirma } from "./firma-version.mjs";
+import { leerLlaves, verificarFirma } from "./firma-version.mjs";
 
 export const REPOSITORIO = "DeepFlowCoder/finco";
 const RE_SHA = /^[a-f0-9]{40}$/;
@@ -162,7 +162,7 @@ export const SISTEMA = Object.freeze({
     return () => { try { execFileSync("hdiutil", ["detach", punto, "-force"], { stdio: "ignore", timeout: 60000 }); } catch { /* ya estaba desmontado */ } };
   },
   copiar: (de, a) => correr("ditto", [de, a], "version-copia-fallo"),
-  verificarFirma: (datos) => verificarFirma(datos),
+  verificarFirma: (datos) => verificarFirma({ ...datos, llaves: leerLlaves() }),
   firma: (app) => correr("codesign", ["--verify", "--strict", app], "version-paquete-invalido"),
   chips: (app) => correr("lipo", ["-archs", join(app, "Contents/MacOS/finco")], "version-paquete-invalido").split(/\s+/),
   // El Node que trae la app tiene que arrancar: una app que no abre ni su propio Node no se instala.
