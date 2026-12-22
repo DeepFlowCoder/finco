@@ -1,3 +1,5 @@
+// tanda: lenta
+// It opens Chrome through tests/herramientas/stop-below-the-bar.mjs, which scripts/lib/tandas.mjs cannot see in this text.
 // «Por decidir»: cards above the household board (the captain's ask, RS6 changed). All synthetic: the
 // `tests/fixtures/tablero-hogar` home in a temp dir, invented people and a fake whois.
 //   · the matters are those of `componerAsuntos` (no new judge or list): up to 3, in order, with «Ver todo»;
@@ -8,13 +10,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import "../../tests/herramientas/hogar-de-prueba.mjs";
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, readFileSync, copyFileSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { sembrarHogar, HOY } from "../../tests/fixtures/tablero-hogar/sembrar.mjs";
 import { NOMBRE_SINT, CUENTA_SINT } from "../../tests/herramientas/stubs-tablero.mjs";
+import { arrivals, assertStopsBelowTheBar } from "../../tests/herramientas/stop-below-the-bar.mjs";
 import { manejar } from "./app-local/app.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
 import { pesos } from "./pesos.mjs";
@@ -34,7 +36,6 @@ import { juzgarPagina, textoVisible } from "./lenguaje-claro.mjs";
 import { configuracionHogar, crearManejadorHogar } from "./hogar-receptor.mjs";
 import { guardarPersonas, abrirEnrolamiento } from "./hogar-disco.mjs";
 import { caraDelHogar } from "./hogar-pantalla.mjs";
-import { caraEnLaMac } from "./app-local/pantallas/quien.mjs";
 import { juzgarPermisoHogar } from "./personas-hogar.mjs";
 import { claseDeRuta } from "./rutas-hogar.mjs";
 import { armarPlan, aplicarPlan } from "./acciones/comun.mjs";
@@ -468,51 +469,6 @@ for (const [una, otra] of [["Río sint", "Rio sint"], ["Oro+ sint", "Oro sint"]]
 }
 
 // The ask: «Ya lo pagué» opens /pagos with the debt's name visible below the fixed top bar, on the Mac and on the phone.
-// Only a renderer sees it: the bar is sticky and the browser scrolls the linked row to the window's top edge. Each view
-// is a frame of its own size in one headless Chrome, because headless Chrome makes no window narrower than 500 px; a
-// frame opened at a fragment scrolls to it as a tab does.
-const MEDIR_LLEGADA = `<script>addEventListener("load", () => {
-  const caja = (e) => e.getBoundingClientRect();
-  const fila = document.getElementById(decodeURIComponent(location.hash.slice(1)));
-  const nombre = fila && fila.querySelector("b");
-  const n = nombre && caja(nombre);
-  const visto = n && document.elementFromPoint(n.left + n.width / 2, n.top + n.height / 2);
-  const identidad = [...document.querySelectorAll(".cabeza .cara > *")].filter((e) => e.getClientRects().length);
-  const quien = document.querySelector(".cabeza .cara b");
-  parent.postMessage({ vista: name, nombre: nombre ? nombre.textContent : null, barra: caja(document.querySelector(".cabeza")).bottom,
-    identidad: identidad.map((e) => ({ texto: e.textContent, centro: caja(e).top + caja(e).height / 2 })),
-    lineasDelNombre: quien ? quien.getClientRects().length : null,
-    fila: fila ? caja(fila).top : null, filaEnLaPagina: fila ? caja(fila).top + scrollY : null,
-    recorrido: document.documentElement.scrollHeight - innerHeight,
-    tapa: !visto ? "nothing: the name is off screen" : nombre.contains(visto) ? null : visto.closest(".cabeza") ? "the fixed bar" : visto.tagName }, "*");
-});</script>`;
-
-/** Opens each page in a Chrome frame of its own size at `ancla`, as the link does, and reads where each one stopped. */
-function llegadas(t, dir, ancla, vistas) {
-  const marcos = vistas.map(({ vista, html, ancho, alto }, i) => {
-    const archivo = join(dir, `llegada-${i}.html`);
-    writeFileSync(archivo, html.replace("</body>", `${MEDIR_LLEGADA}</body>`));
-    return `<iframe name="${vista}" width="${ancho}" height="${alto}" style="display:block;border:0" src="${pathToFileURL(archivo).href}#${ancla}"></iframe>`;
-  });
-  const marco = join(dir, "llegadas.html");
-  writeFileSync(marco, `<!doctype html><meta charset="utf-8"><body style="margin:0">${marcos.join("")}<output></output><script>const vistas = {};
-addEventListener("message", (e) => { vistas[e.data.vista] = e.data; document.querySelector("output").textContent = JSON.stringify(vistas); });</script></body>`);
-  const chrome = process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "google-chrome";
-  // The window holds every frame, so none is an off-screen frame Chrome may throttle. The virtual-time budget lets the
-  // frames' messages arrive before Chrome dumps the DOM; the time bound only turns a hung Chrome into a named failure.
-  const alto = vistas.reduce((suma, v) => suma + v.alto, 0) + 200;
-  const run = spawnSync(chrome, ["--headless", "--disable-gpu", "--hide-scrollbars", "--disable-background-networking", "--disable-extensions",
-    "--use-mock-keychain", "--password-store=basic", `--user-data-dir=${join(dir, "perfil")}`, `--window-size=1000,${alto}`,
-    "--virtual-time-budget=10000", "--dump-dom", pathToFileURL(marco).href],
-  { encoding: "utf8", timeout: 120000, env: { ...process.env, HOME: dir } });
-  if (run.error?.code === "ENOENT" && !process.env.CI) { t.skip("Chrome is not installed"); return null; }
-  assert.ifError(run.error);
-  assert.equal(run.status, 0, "Chrome must render the pages");
-  const salida = /<output>(.*?)<\/output>/s.exec(run.stdout);
-  assert.ok(salida, "the frames reported where they stopped");
-  return JSON.parse(desescapar(salida[1]));
-}
-
 const enlaceYaLoPague = (tablero) => desescapar(tarjetas(tablero).map((f) => /href="([^"]+)" data-guarda="[^"]+">Ya lo pagué<\/a>/.exec(f)?.[1]).find(Boolean) ?? "");
 
 test("«Ya lo pagué» stops /pagos with the debt's name visible below the fixed bar, in the Mac window and on the phone", async (t) => {
@@ -528,52 +484,32 @@ test("«Ya lo pagué» stops /pagos with the debt's name visible below the fixed
     const p = app();
     const [ruta, ancla] = enlaceYaLoPague(p("GET", RUTAS.tablero).cuerpo).split("#");
     assert.equal(ruta, RUTAS.pagos);
-    const pagina = p("GET", RUTAS.pagos).cuerpo;
-    // The Mac window at the size it opens with (scripts/ventana-mac/Ventana.swift), alone and with the identity row
-    // «¿Quién eres?» adds; the phone of tests/herramientas/arnes-visual.mjs, with the identity row the household door
-    // composes.
-    const vistas = [
-      { vista: "Mac window", html: pagina, ancho: 1280, alto: 820 },
-      { vista: "Mac window after «¿Quién eres?»", html: caraEnLaMac(pagina, personas("escritura")[0]), ancho: 1280, alto: 820 },
-      { vista: "phone", html: caraDe("escritura", pagina), ancho: 390, alto: 844 },
-    ];
-    const llegaron = llegadas(t, dir, ancla, vistas);
-    if (!llegaron) return;
-    for (const { vista } of vistas) {
-      const m = llegaron[vista];
-      assert.ok(m?.nombre, `${vista}: the page has the row the link names`);
-      assert.ok(m.recorrido >= m.filaEnLaPagina, `${vista}: the page is long enough for the browser to bring «${m.nombre}» to the window's top edge`);
-      assert.ok(m.fila >= m.barra, `${vista}: the row of «${m.nombre}» starts at ${m.fila} px, inside the bar that ends at ${m.barra} px`);
-      // Just below: the row's 4 px margin (--sp-1) and under 1 px of rounding. More means --alto-cabeza counts bar that
-      // is not there, and the row stops with a gap above it.
-      assert.ok(m.fila - m.barra <= 5, `${vista}: the row of «${m.nombre}» stops ${m.fila - m.barra} px below the bar that ends at ${m.barra} px`);
-      assert.equal(m.tapa, null, `${vista}: «${m.nombre}» is covered by ${m.tapa}`);
-    }
+    assertStopsBelowTheBar(t, { dir, page: p("GET", RUTAS.pagos).cuerpo, fragment: ancla, nameSelector: "b" });
   });
 });
 
 // The ask: on a 390 px phone «Estás como: Pareja sintética · Novedades · Salir» fits one line of the top bar, as
 // marco.mjs promises. On the narrowest phone (320 px) «Salir» stays beside «Novedades» too, and the name takes a
-// second line inside the row instead. It renders through the frames helper above: only a renderer sees where a line
-// wraps.
+// second line inside the row instead. It renders through tests/herramientas/stop-below-the-bar.mjs: only a renderer
+// sees where a line wraps.
 const DOS_RENGLONES = 94; // px: the brand row and the identity row (44 px each), the 4 px gap and two 1 px borders.
 test("on the phone «Estás como: Pareja sintética · Novedades · Salir» keeps one line, so the top bar keeps two rows", async (t) => {
   await conHogar(({ dir, app }) => {
     const p = app();
     const [, ancla] = enlaceYaLoPague(p("GET", RUTAS.tablero).cuerpo).split("#");
     const telefono = caraDe("escritura", p("GET", RUTAS.pagos).cuerpo);
-    const vistas = [{ vista: "phone 390", html: telefono, ancho: 390, alto: 844 }, { vista: "phone 320", html: telefono, ancho: 320, alto: 568 }];
-    const llegaron = llegadas(t, dir, ancla, vistas);
+    const vistas = [{ view: "phone 390", html: telefono, width: 390, height: 844 }, { view: "phone 320", html: telefono, width: 320, height: 568 }];
+    const llegaron = arrivals(t, dir, ancla, vistas, "b");
     if (!llegaron) return;
-    for (const { vista } of vistas) {
+    for (const { view: vista } of vistas) {
       const m = llegaron[vista];
-      assert.deepEqual(m.identidad.map((x) => x.texto), ["Estás como: Pareja sintética", "Novedades", "Salir"], `${vista}: the identity line`);
-      const [nombre, novedades, salir] = m.identidad;
-      assert.ok(Math.abs(salir.centro - novedades.centro) < 1, `${vista}: «Salir» sits at ${salir.centro} px and «Novedades» at ${novedades.centro} px`);
-      assert.ok(Math.abs(nombre.centro - novedades.centro) < 1, `${vista}: the name sits at ${nombre.centro} px and «Novedades» at ${novedades.centro} px`);
-      assert.equal(m.barra, DOS_RENGLONES, `${vista}: the top bar ends at ${m.barra} px`);
+      assert.deepEqual(m.identity.map((x) => x.text), ["Estás como: Pareja sintética", "Novedades", "Salir"], `${vista}: the identity line`);
+      const [nombre, novedades, salir] = m.identity;
+      assert.ok(Math.abs(salir.center - novedades.center) < 1, `${vista}: «Salir» sits at ${salir.center} px and «Novedades» at ${novedades.center} px`);
+      assert.ok(Math.abs(nombre.center - novedades.center) < 1, `${vista}: the name sits at ${nombre.center} px and «Novedades» at ${novedades.center} px`);
+      assert.equal(m.bar, DOS_RENGLONES, `${vista}: the top bar ends at ${m.bar} px`);
     }
-    assert.equal(llegaron["phone 390"].lineasDelNombre, 1, "at 390 px «Pareja sintética» takes one line");
+    assert.equal(llegaron["phone 390"].whoLines, 1, "at 390 px «Pareja sintética» takes one line");
   });
 });
 
