@@ -83,7 +83,7 @@ function scanStaged() {
     // Diff añadido, sin contexto; -U0 → solo las líneas nuevas.
     let diff;
     try {
-      diff = git(["--literal-pathspecs", "diff", "--cached", "-U0", "--", file]);
+      diff = git(["--literal-pathspecs", "diff", "--cached", "-U0", "--no-ext-diff", "--no-textconv", "--no-color", "--", file]);
     } catch {
       fallos.push(file);
       continue;

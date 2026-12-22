@@ -111,3 +111,29 @@ test("an added line that starts with two plus signs is content, not a header", (
     assert.match(r.stderr, /notes\.txt:1 \[/);
   } finally { t.quitar(); }
 });
+
+test("an external diff tool or color setting does not change what the gate reads", () => {
+  const t = arbol();
+  const dir = mkdtempSync(join(tmpdir(), "diff-externo-"));
+  try {
+    writeFileSync(join(dir, "mudo.sh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    t.poner("notes.txt", `account ${CLABE}\n`);
+    const r = t.correr({ GIT_EXTERNAL_DIFF: join(dir, "mudo.sh"), GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "color.ui", GIT_CONFIG_VALUE_0: "always" });
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /notes\.txt:1 \[/);
+  } finally { t.quitar(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a staged patch that adds up to fewer lines than git counts refuses and names the file", () => {
+  const t = arbol();
+  const shim = mkdtempSync(join(tmpdir(), "git-vacio-"));
+  try {
+    t.poner("notes.txt", `account ${CLABE}\n`);
+    const real = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+    writeFileSync(join(shim, "git"), `#!/bin/sh\ncase "$*" in *"-U0"*) exit 0;; esac\nexec "${real}" "$@"\n`);
+    chmodSync(join(shim, "git"), 0o755);
+    const r = t.correr({ PATH: `${shim}:${process.env.PATH}` });
+    assert.equal(r.status, 1, "unread is not clean");
+    assert.match(r.stderr, /notes\.txt/);
+  } finally { t.quitar(); rmSync(shim, { recursive: true, force: true }); }
+});
