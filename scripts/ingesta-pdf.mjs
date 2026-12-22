@@ -1499,7 +1499,7 @@ function reportarComposicion() {
     else console.log(`    ✓ sin crédito con importe no capturado (los marcadores CR son huérfanos/en-movimiento, no un crédito perdido).`);
   }
 }
-// El veredicto REAL de verificarContraTotales, al lado del conteo de fontanería.
+// The typed §B10 verdict decides this line, not `tolerancia_centavos`, as on the real ingest's: the CFO loads unasked only what it calls CUADRA.
 function reportarVeredicto() {
   console.log(`  conteo_consistente=${r.meta.conteo_consistente ? "sí" : "NO"} (incluidas+excluidas+omitidas === candidatas=${r.meta.candidatas}) — fontanería, NO semántica`);
 // §DL-R — el invariante de arriba describe LA EXTRACCIÓN, y una fila reinstalada entra
@@ -1509,7 +1509,7 @@ if (reconstruidas.length) console.log(`  …y ${reconstruidas.length} de las omi
 // SPEC-F2§H1 (C3) — y lo mismo con las filas ADOPTADAS de la tabla A: entran después de la cuenta.
 if (adoptadas.length) console.log(`  …y ${adoptadas.length} renglón(es) de la TABLA A entraron ADOPTADO(S) después de esa cuenta [${adoptadas.join(", ")}]: el total de movimientos es ${r.filas.length}`);
   if (!ver.verificable) { console.log(`  verificarContraTotales: NO-VERIFICABLE [${ver.motivo}]`); return; }
-  if (ver.ok) { console.log(`  verificarContraTotales: OK — CUADRA (${ver.n} movimientos)`); return; }
+  if (ver.ok && veredicto.veredicto !== "descuadre-explicable") { console.log(`  verificarContraTotales: OK — CUADRA (${ver.n} movimientos)`); return; }
   console.log(`  verificarContraTotales: DESCUADRE (dirección=${ver.direccion})${args.montos ? ` delta=${pesos(ver.delta_centavos)}` : ""} — se reporta EXPLICABLE, no se fuerza:`);
   console.log(`    Σcargos-detalle=${sub.cargosDetalle_vs_nuevosCargos} vs nuevos_cargos · Σpagos-detalle=${sub.pagosDetalle_vs_pagosResumen} vs pagos-resumen`);
   if (sub.cargosDetalle_vs_nuevosCargos === "sobra") console.log("    (Σcargos SOBRA = compras MSI diferidas en el detalle, sin ancla, fuera de nuevos_cargos — hueco conocido §B3b)");
