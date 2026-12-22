@@ -16,7 +16,8 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { parseArgsCLI } from "./lib/cli-args.mjs";
-import { destinoDelEmpuje, juzgarSalida, lineasAnadidas } from "./lib/pre-push.mjs";
+import { destinoDelEmpuje, juzgarSalida } from "./lib/pre-push.mjs";
+import { leerCommit } from "./lib/leer-commits.mjs";
 import { leerMarcadores, rutaListaPorOmision } from "./lib/marcadores.mjs";
 
 // No flags: git passes exactly two arguments (remote and URL) and anything else is rejected.
@@ -97,20 +98,12 @@ if (fuera.length) {
   ]);
 }
 
-const commits = [...shas].map((sha) => {
-  const [anombre, acorreo, cnombre, ccorreo] = git(["show", "-s", "--format=%an%n%ae%n%cn%n%ce", sha]).split("\n");
-  const parche = lineasAnadidas(git(["diff-tree", "-m", "--first-parent", "-p", "-U0", "-r", "--root", "--no-commit-id", "--no-ext-diff", "--no-renames", sha]));
-  const porRuta = new Map(parche.map((a) => [a.ruta, a.lineas]));
-  // Names come from `--name-only`, not from the patch: a binary file has no `+++` header.
-  const nombres = git(["diff-tree", "-m", "--first-parent", "-r", "-z", "--name-only", "--diff-filter=ACMRT", "--root", "--no-commit-id", "--no-renames", sha]).split("\0").filter(Boolean);
-  return {
-    sha,
-    mensaje: git(["show", "-s", "--format=%B", sha]),
-    autor: { nombre: anombre, correo: acorreo },
-    committer: { nombre: cnombre, correo: ccorreo },
-    archivos: nombres.map((ruta) => ({ ruta, lineas: porRuta.get(ruta) ?? [] })),
-  };
-});
+let commits;
+try {
+  commits = [...shas].map((sha) => leerCommit(git, sha));
+} catch (e) {
+  negar([String(e?.message ?? e).split("\n")[0]]);
+}
 
 // An annotated tag publishes an object of its own: its tagger and message are judged like a commit's.
 for (const sha of etiquetas) {

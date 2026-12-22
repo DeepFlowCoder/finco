@@ -88,8 +88,7 @@ major FIJO (`26`, jamás `latest`). NO hay `package.json` en la raíz (cero depe
 `.github/tipos/` (FIC-173): `typescript` and `@types/node` pinned with integrity hashes, used only by the "tipos (tsc,
 sólo CI)" step of `rapidas`; it is not installed on the Mac and does not enter `finco.dmg`. tsc only judges files that open with
 `// @ts-check`: the list is `VERIFICADOS` in `tipos-verificados.test.mjs`, with no directive that turns it off. El runner NUNCA ve
-datos reales (data/ gitignored, fixtures sintéticas). El gate corre en el PR; forward-only vía
-`git reset --soft`. **Un recibo cita la corrida por COMMIT, jamás por su ID** (11 dígitos = forma de
+datos reales (data/ gitignored, fixtures sintéticas). The privacy gate runs on the PR and on every push to `main`, commit by commit. **Un recibo cita la corrida por COMMIT, jamás por su ID** (11 dígitos = forma de
 `account`, el gate lo bloquea). **Una migración nueva se numera con
 `node scripts/migracion.mjs siguiente`** (`migraciones.test.mjs` niega dos con el mismo `NNNN`). →
 recibo 0124 (archivo privado), recibo 0273 (archivo privado). Notas generadas: `releases/README.md` (0373).
@@ -182,6 +181,15 @@ home-folder paths, `*.ts.net` names), each judged against a CLOSED list of inven
 hosts; the only exemptions by pattern are the reserved TLDs, the `@2x.png` image suffix and every account
 under `users.noreply.github.com`, and a new legitimate string joins a list on purpose. Fixtures use only
 invented data.
+**The server judges too, so nothing depends on a hook**: the `privacidad` job runs `scripts/juzgar-commits.mjs` over
+every commit a pull request or a push to `main` adds, one by one (a value added and later removed stays in public
+history), with the pre-push's own reading (`scripts/lib/leer-commits.mjs`) and no marker list. A binary file outside the closed
+list in `scripts/lib/binarios-permitidos.mjs` is refused unread, a git failure refuses naming the commit, and `self-audit`
+flags a clone whose `core.hooksPath` is unset, relative or holds no pre-push hook.
+Who signed is judged there too, for the account that publishes: author and committer on a pull request from this repository,
+the committer alone on `main` (GitHub's own committer is accepted), never on a fork; the private marker list stays local.
+The rule on `main` requires the check named `gate de privacidad (forward-only)`
+(the `name:` of the `privacidad` job): renaming the job changes the rule.
 Fixing a commit that already left does not remove it from public
 history: that is why the pre-push comes first. See `SECURITY.md` and `CONTRIBUTING.md`.
 ## Actions are pinned by commit SHA, with the version in a comment

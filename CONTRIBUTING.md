@@ -53,11 +53,12 @@ or from copies already made.
   issue or the description. Their replies say so at the top. They ask for changes or recommend accepting.
 - A pull request from an account that has not contributed before waits for the maintainer to **approve the
   CI run**; nothing runs until then. You do not need to ask.
-- CI runs on GitHub's machines, never on the maintainer's: the fast suite, the privacy detector on the lines the
-  pull request adds and on its title and body, and the no-mistakes check. The slow suite runs when the change
-  is merged into `main`. If the detector flags something, the check stays red and you fix it in the same
-  pull request; if it flags something you already pushed, say so through the private channel in
-  `SECURITY.md` before going on.
+- CI runs on GitHub's machines, never on the maintainer's: the fast suite, the privacy detector on every commit the
+  pull request adds (its lines, its message and any binary file outside a short closed list) and on the pull request's
+  title and body, and the no-mistakes check. The slow suite runs when the change is merged into `main`. The detector
+  judges each commit on its own, so a later commit that removes the value does not clear the check: rewrite the commit
+  that added it. If it flags something you already pushed, say so through the private channel in `SECURITY.md`
+  before going on.
 - **Only the maintainer merges**, with a squash. What does not fit is closed with the reason.
 - A new rule or a change in behavior comes with the test that would fail without it.
 

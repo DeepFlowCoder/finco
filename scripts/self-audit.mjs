@@ -30,6 +30,7 @@ import { evaluacionesDelLedger } from "./lib/pago-hecho-disco.mjs";
 import { resumenDeMarcas } from "./lib/pago-hecho.mjs";
 import { veredictoCanaryCargado, LABEL_CANARY, RUTA_FLUJO_CANARY, RUTA_FLUJO_SUITE, hechosDelFlujoCanary, veredictoFlujoCanary } from "./lib/canary-cargado.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
+import { veredictoHooksPath } from "./lib/hooks-ruta.mjs";
 import { auditarRegistro, motivosDeAlarma, NOMBRE_INICIO } from "./lib/registro-recibos.mjs";
 import { insumosDeAuditoria } from "./lib/registro-disco.mjs";
 import { borradoresCaducados, DIR_BORRADORES, BORRADOR_CADUCA_DIAS } from "./lib/formulario-nomina.mjs";
@@ -337,6 +338,20 @@ if (hayRecibos) {
   canaryCargado = veredictoFlujoCanary(hechosFlujo);
 }
 
+// --- Does this clone run the repository's git hooks? (`core.hooksPath` absolute: AGENTS.md, «This is the public home») ---
+// Read with git itself so every config layer counts; a folder that is not a clone (an installed copy) is skipped.
+const hayGit = existsSync(join(ROOT, ".git"));
+let hooksPath = null;
+if (hayGit) {
+  try {
+    hooksPath = execFileSync("git", ["-C", ROOT, "config", "--type=path", "--get", "core.hooksPath"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    hooksPath = null; // exit 1 = unset
+  }
+}
+const hayGancho = !!hooksPath && existsSync(join(hooksPath, "pre-push"));
+const hooks = veredictoHooksPath({ hooksPath, enCI: process.env.GITHUB_ACTIONS === "true" || process.env.CI === "true", hayGit, hayGancho });
+
 // --- SPEC-PL§N1: los borradores del formulario CADUCAN, y ésta es la mano que corre sola ---
 // El formulario de nómina guarda lo tecleado on-device para que una interrupción no cueste el
 // formulario entero, y ese archivo lleva el sueldo de una persona en claro. "Se borra la
@@ -384,7 +399,7 @@ try {
   permisos = { ok: anchos.length === 0, anchos: anchos.length, porCarpeta };
 } catch { permisos = { ok: false, anchos: 0, porCarpeta: {}, ilegible: true }; }
 
-const ok = permisos.ok && versiones.ok && herencia.ok && resumen.invalidos === 0 && resumen.reejec_fail === 0 && canary.pass && noRed.pass && audit.ok && registroRecibos.ok && !saldos.rompe && !canaryCargado.rompe && borradores.fallidos === 0 && propuestasAsesor.fallidas === 0 && (cajasPdf == null || cajasPdf.ok);
+const ok = permisos.ok && versiones.ok && herencia.ok && resumen.invalidos === 0 && resumen.reejec_fail === 0 && canary.pass && noRed.pass && audit.ok && registroRecibos.ok && !saldos.rompe && !canaryCargado.rompe && !hooks.rompe && borradores.fallidos === 0 && propuestasAsesor.fallidas === 0 && (cajasPdf == null || cajasPdf.ok);
 
 // --- Reporte leak-safe. En --quiet: en éxito solo el resumen; en fallo, detalles.
 const quiet = !!args.quiet;
@@ -496,6 +511,9 @@ console.log(
       : `ALARMA [incomplete canary flow: missing ${canaryCargado.faltan.join(", ")}${
         hechosFlujo.paquetesQueFaltan.length ? `; ${RUTA_FLUJO_SUITE} installs ${hechosFlujo.paquetesQueFaltan.join(" ")} and the canary does not` : ""}]`
     }`,
+);
+console.log(
+  `self-audit: git hooks (core.hooksPath absolute, with a pre-push hook) → ${hooks.estado === "ok" ? "OK" : hooks.estado === "alarma" ? `ALARMA [hooks-path: ${hooks.motivo}; run git config core.hooksPath "$(git rev-parse --show-toplevel)/.githooks" from the main checkout]` : `omitido (${hooks.motivo}; omitido ≠ verde)`}`,
 );
 console.log(
   `self-audit: cajas PDF → ${cajasPdf == null ? (cerrado ? OMITIDO_CERRADO : "omitido (sin directorio de estados; omitido ≠ verde)") :

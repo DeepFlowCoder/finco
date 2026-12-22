@@ -24,7 +24,7 @@ calendario de pagos, el plan para salir de deudas y los avisos.
   (`tests/fixtures/`).
 - La app escucha sólo en `127.0.0.1`. El teléfono, los atajos del iPhone y el asesor de Claude Desktop
   vienen apagados hasta que tú los enciendas.
-- A privacy detector (`scripts/privacy-gate.mjs`) runs in CI and, once you turn on the hooks from your main
+- A privacy detector (`scripts/juzgar-commits.mjs`, built on the same recognizer as `scripts/privacy-gate.mjs`) judges every commit in CI and, once you turn on the hooks from your main
   checkout with `git config core.hooksPath "$(git rev-parse --show-toplevel)/.githooks"`, on every commit and push.
 
 ## What you need to run from source
