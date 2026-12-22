@@ -1020,6 +1020,9 @@ la ausencia del periódico no es verde.
 - **A `node --test` with `--test-concurrency=<n>` re-runs with that flag**; any other flag leaves the command
   shape-only ("omitido"), `--test-name-pattern` included: a pattern that matches no test still exits 0, so the
   re-run could not tell a renamed test from a passing one. The list is `BANDERAS_DE_TEST` in `scripts/lib/self-audit.mjs`.
+- **A red command is named under its receipt's line**, as the receipt cites it, with why it is red: the exit code,
+  the test path that matches no file, or the privacy gate's exit beside the one the receipt expects. `--quiet` prints
+  it too, so the log and the canary issue say what to run again. The command's own output never reaches the report.
 - **The job runs as `ProcessType` Standard, not Background** (receipt 0489): Background yields the
   CPU to everything else and, on a busy Mac, the run took almost 4 h; the tests' clock limits
   expired and receipts came out red every day without a broken test. A plist installed earlier

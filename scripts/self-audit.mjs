@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-// self-audit — CLI del harness de auto-auditoría (SPEC-finanzas§self-audit).
+// self-audit — CLI of the self-audit harness (SPEC-finanzas§self-audit).
 //
-// Valida los recibos de `receipts/` y corre el canary del gate. Re-ejecuta SOLO los
-// comandos `green` deterministas (test suites + gate sobre archivos trackeados), cada
-// comando idéntico una sola vez por corrida aunque lo citen varios recibos; los
-// demos con $vars/mktemp/SCRATCH/placeholders se validan por forma (omitido, no pass
-// falso). Un comando que cita una prueba borrada a propósito sale «retirada», ni verde
-// ni rojo (`lib/pruebas-retiradas.mjs`). Reporte LEAK-SAFE. Exit 0 = todo verde;
-// 1 = recibo INVALID / green rojo / canary roto; 2 = uso.
+// Validates the receipts in `receipts/` and runs the gate's canary. Re-runs ONLY the
+// deterministic `green` commands (test suites + the gate on tracked files), each identical
+// command once per run even when several receipts cite it; demos with
+// $vars/mktemp/SCRATCH/placeholders are judged by shape (skipped, never a false pass). A
+// command citing a test deleted on purpose comes out «retirada», neither green nor red
+// (`lib/pruebas-retiradas.mjs`). LEAK-SAFE report: categories and counts, plus each red
+// command as its tracked receipt cites it, never a command's output. Exit 0 = all green;
+// 1 = INVALID receipt / a red green command / broken canary; 2 = usage.
 //
 // Uso:
 //   node scripts/self-audit.mjs [--no-reexec] [--receipt <archivo>]
@@ -100,7 +101,11 @@ function exitDe(args, env) {
   return exitPorComando.get(llave);
 }
 
-// Re-ejecuta un comando determinista. Devuelve 'pass' | 'fail' | 'retirada' | 'omitido'.
+const motivoDeExit = (status) => (status === null ? "no exit code: a signal stopped it or it did not start" : `exit ${status}`);
+
+// Re-runs a deterministic command. Returns { resultado: 'pass' | 'fail' | 'retirada' | 'omitido', motivo }.
+// A 'fail' carries `motivo`, built only from the exit code or the receipt's own paths: the command's
+// output stays out of the report, because a test can print anything.
 function reejecutar(comando, esperado) {
   const clase = classifyCommand(comando);
   if (clase === "reejecutable-test") {
@@ -111,19 +116,21 @@ function reejecutar(comando, esperado) {
     // prueba retirada era parte de lo que el recibo afirmó.
     const { banderas, rutas } = argumentosDeTest(comando);
     const reparto = repartirPruebas(rutas.map((ruta) => [ruta, globSync(ruta, { cwd: ROOT })]), PRUEBAS_RETIRADAS);
-    if (reparto.faltan.length > 0) return "fail";
-    if (reparto.correr.length === 0) return "retirada";
-    if (exitDe(["--test", ...banderas, ...reparto.correr], ENTORNO_DE_PRUEBAS) !== 0) return "fail";
-    return reparto.retiradas.length > 0 ? "retirada" : "pass";
+    if (reparto.faltan.length > 0) return { resultado: "fail", motivo: `no test file matches ${reparto.faltan.join(" ")}` };
+    if (reparto.correr.length === 0) return { resultado: "retirada" };
+    const status = exitDe(["--test", ...banderas, ...reparto.correr], ENTORNO_DE_PRUEBAS);
+    if (status !== 0) return { resultado: "fail", motivo: motivoDeExit(status) };
+    return { resultado: reparto.retiradas.length > 0 ? "retirada" : "pass" };
   }
   if (clase === "reejecutable-gate-file") {
     const m = /privacy-gate\.mjs\s+(\S+)/.exec(comando);
-    if (!m || !existsSync(join(ROOT, m[1]))) return "omitido";
+    if (!m || !existsSync(join(ROOT, m[1]))) return { resultado: "omitido" };
     const expExit = /exit\s+(\d+)/.exec(esperado);
     const want = expExit ? Number(expExit[1]) : 0;
-    return exitDe(["scripts/privacy-gate.mjs", m[1]], process.env) === want ? "pass" : "fail";
+    const status = exitDe(["scripts/privacy-gate.mjs", m[1]], process.env);
+    return status === want ? { resultado: "pass" } : { resultado: "fail", motivo: `${motivoDeExit(status)}, the receipt expects exit ${want}` };
   }
-  return "omitido"; // forma-solo
+  return { resultado: "omitido" }; // forma-solo
 }
 
 const args = parseArgs(process.argv.slice(2));
@@ -138,8 +145,7 @@ for (const path of archivos) {
     for (const raw of cls.comandos) {
       const { comando, esperado } = splitCmd(raw);
       const clase = classifyCommand(comando);
-      const resultado = clase === "forma-solo" ? "omitido" : reejecutar(comando, esperado);
-      comandos.push({ clase, resultado });
+      comandos.push({ clase, comando, ...(clase === "forma-solo" ? { resultado: "omitido" } : reejecutar(comando, esperado)) });
     }
   } else if (cls.valido) {
     for (const raw of cls.comandos) comandos.push({ clase: classifyCommand(splitCmd(raw).comando), resultado: "omitido" });
@@ -395,6 +401,8 @@ for (const r of resultados) {
     ? `verde=${rc.pass || 0} omitido=${rc.omitido || 0}${rc.retirada ? ` retirada=${rc.retirada}` : ""}${rc.fail ? ` FALLA=${rc.fail}` : ""}`
     : `INVALID [${r.motivos.join(",")}]`;
   console.log(`  ${r.recibo}: ${r.valido ? "válido" : "INVALID"} — ${det}`);
+  // The canary issue carries this log's tail, so it names what to run again without reproducing the whole audit.
+  for (const c of r.comandos) if (c.resultado === "fail") console.log(`    red: ${c.comando.replace(/\s+/g, " ")} (${c.motivo})`);
 }
 console.log(
   `self-audit: recibos heredados (recibos 0386 y 0482) → ${!hayRecibos ? OMITIDO : herencia.ok ? "OK" : "ALARMA"} ` +
@@ -494,6 +502,6 @@ console.log(
     `${cajasPdf.ok ? "OK" : "ALARMA [cropbox-distinta]"} (${cajasPdf.total} PDF; ${cajasPdf.iguales} iguales, ` +
     `${cajasPdf.distintas} distintas, ${cajasPdf.sinCaja} sin caja, ${cajasPdf.ilegibles} ilegibles)`}`,
 );
-console.log("  (leak-safe: categorías + conteos, nunca el valor)");
+console.log("  (leak-safe: categories, counts and each red command as its tracked receipt cites it; never a value or a command's output)");
 
 process.exit(ok ? 0 : 1);

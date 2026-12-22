@@ -28,7 +28,7 @@ function recibo(numero, comando) {
 }
 
 /** Corre el CLI con re-ejecución sobre una copia de `scripts/` con estos archivos agregados. */
-function selfAuditSobre(t, archivos) {
+function selfAuditSobre(t, archivos, banderas = []) {
   const dir = mkdtempSync(join(tmpdir(), "fc-self-audit-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   for (const sub of ["scripts", "onboarding"]) cpSync(join(ROOT, sub), join(dir, sub), { recursive: true });
@@ -36,7 +36,7 @@ function selfAuditSobre(t, archivos) {
   // launchctl de mentira: el veredicto del canary cargado no depende de la Mac que corre la prueba.
   escribir(dir, "stub/launchctl", "#!/bin/sh\nexit 1\n");
   chmodSync(join(dir, "stub/launchctl"), 0o755);
-  const r = spawnSync(process.execPath, [join(dir, "scripts/self-audit.mjs")], {
+  const r = spawnSync(process.execPath, [join(dir, "scripts/self-audit.mjs"), ...banderas], {
     encoding: "utf8",
     env: { ...process.env, PATH: `${join(dir, "stub")}:${process.env.PATH}` },
   });
@@ -79,6 +79,10 @@ test("una prueba retirada a propósito no pone rojo; una existente que falla, o 
   assert.match(r.stdout, /^ {2}9005: válido — verde=0 omitido=0 FALLA=1$/m, r.stdout);
   assert.match(r.stdout, /^ {2}9006: válido — verde=0 omitido=0 FALLA=1$/m, r.stdout);
   assert.match(r.stdout, /^self-audit: re-ejecución green → 0 verde, 2 rojo, 0 omitido \(forma-solo\), 2 con una prueba retirada /m, r.stdout);
+  assert.deepEqual(bajoElRecibo(r.stdout, "9003"), []);
+  assert.deepEqual(bajoElRecibo(r.stdout, "9004"), []);
+  assert.deepEqual(bajoElRecibo(r.stdout, "9005"),
+    ["    red: node --test scripts/lib/huecos-app.test.mjs scripts/lib/recibo-falla.test.mjs (exit 1)"]);
 });
 
 // Recibo 0485: un comando idéntico que citan varios recibos se corre una sola vez y su exit vale
@@ -152,8 +156,51 @@ test("a `node --test` with --test-concurrency re-runs with the flag; any other f
   assert.match(r.stdout, /^ {2}9015: válido — verde=1 omitido=0$/m, r.stdout);
   // Red only if the second file ran too.
   assert.match(r.stdout, /^ {2}9016: válido — verde=0 omitido=0 FALLA=1$/m, r.stdout);
+  assert.deepEqual(bajoElRecibo(r.stdout, "9016"),
+    ["    red: node --test --test-concurrency=1 scripts/lib/recibo-de-a-uno.test.mjs scripts/lib/recibo-falla.test.mjs (exit 1)"]);
   assert.match(r.stdout, /^ {2}9017: válido — verde=0 omitido=1$/m, r.stdout);
   assert.match(r.stdout, /^ {2}9018: válido — verde=0 omitido=1$/m, r.stdout);
   assert.match(r.stdout, /^ {2}9019: válido — verde=0 omitido=1$/m, r.stdout);
   assert.equal(existsSync(join(r.dir, "scripts/lib/recibo-no-corre.corridas")), false, r.stdout);
 });
+
+function bajoElRecibo(stdout, recibo) {
+  const lineas = stdout.split("\n");
+  const desde = lineas.findIndex((l) => l.startsWith(`  ${recibo}: `));
+  assert.notEqual(desde, -1, stdout);
+  const bajo = [];
+  for (let i = desde + 1; lineas[i].startsWith("    "); i++) bajo.push(lineas[i]);
+  return bajo;
+}
+
+const FALLA_CON_SALIDA = 'import { test } from "node:test";\nimport assert from "node:assert/strict";\ntest("falla", () => assert.equal("output-that-stays-out", "x"));\n';
+
+// A red command is named under its receipt, so the canary issue says what to run again. The launchd
+// job runs with --quiet, which lists only the receipts in trouble, so the name must show there too.
+// The failing test's assertion message is what its output would carry: it never reaches the report.
+for (const banderas of [[], ["--quiet"]]) {
+  test(`each red command is named under its receipt as the receipt cites it, with why it is red (${banderas.join(" ") || "full report"})`, (t) => {
+    const r = selfAuditSobre(t, {
+      "scripts/lib/recibo-pasa.test.mjs": PASA,
+      "scripts/lib/recibo-falla.test.mjs": FALLA_CON_SALIDA,
+      "receipts/9020-una-falla.md": recibo("9020", "node --test scripts/lib/recibo-falla.test.mjs"),
+      "receipts/9021-dos-una-falla.md": recibo("9021", "node --test scripts/lib/recibo-pasa.test.mjs  scripts/lib/recibo-falla.test.mjs"),
+      "receipts/9022-falta.md": recibo("9022", "node --test scripts/lib/recibo-borrada.test.mjs"),
+      "receipts/9023-gate-espera-1.md":
+        recibo("9023", "node scripts/privacy-gate.mjs scripts/lib/recibo-pasa.test.mjs").replace("exit 0", "exit 1"),
+      "receipts/9024-pasa.md": recibo("9024", "node --test scripts/lib/recibo-pasa.test.mjs"),
+    }, banderas);
+
+    assert.deepEqual(bajoElRecibo(r.stdout, "9020"), ["    red: node --test scripts/lib/recibo-falla.test.mjs (exit 1)"]);
+    assert.deepEqual(bajoElRecibo(r.stdout, "9021"),
+      ["    red: node --test scripts/lib/recibo-pasa.test.mjs scripts/lib/recibo-falla.test.mjs (exit 1)"]);
+    assert.deepEqual(bajoElRecibo(r.stdout, "9022"),
+      ["    red: node --test scripts/lib/recibo-borrada.test.mjs (no test file matches scripts/lib/recibo-borrada.test.mjs)"]);
+    assert.deepEqual(bajoElRecibo(r.stdout, "9023"),
+      ["    red: node scripts/privacy-gate.mjs scripts/lib/recibo-pasa.test.mjs (exit 0, the receipt expects exit 1)"]);
+    if (banderas.length === 0) assert.deepEqual(bajoElRecibo(r.stdout, "9024"), []);
+    else assert.doesNotMatch(r.stdout, /^ {2}9024: /m);
+    assert.doesNotMatch(r.stdout + r.stderr, /output-that-stays-out/);
+    assert.equal(r.status, 1, r.stdout);
+  });
+}
