@@ -1,7 +1,7 @@
 ---
 receipt: 0515
 clauses: [SPEC-privacy-finanzas§1]
-code_sha: 5e3eb62
+code_sha: d643ddb
 verifier: code
 ---
 
@@ -16,11 +16,11 @@ clone has no `core.hooksPath`, so `.githooks/pre-push` did not run there. All re
 
 ## green
 
-- `node --test scripts/lib/juzgar-commits.test.mjs scripts/lib/privacy-gate.test.mjs scripts/lib/hooks-ruta.test.mjs => 13 pass, 0 fail` @ 5e3eb62.
+- `node --test scripts/lib/juzgar-commits.test.mjs scripts/lib/privacy-gate.test.mjs scripts/lib/hooks-ruta.test.mjs scripts/lib/self-audit-hooks.test.mjs => 19 pass, 0 fail` @ d643ddb.
   The per-commit judge refuses an invented 18-digit run added in a middle commit and removed in the last, while the net diff
   of the range no longer holds the file; a binary carrying one is refused outside the closed list (`site/media/*.png|mp4`,
   `site/fonts/*.woff2`) and passes inside it; text that replaces a binary file is read whole; a git failure refuses naming the
-  commit or the file; an unset or relative `core.hooksPath` is an alarm in `self-audit`, skipped on the server.
+  commit or the file; an unset, relative or hook-less `core.hooksPath` is an alarm in `self-audit` that fails the audit, skipped on the server; names with a space or a non-ASCII character are read, and a patch that adds fewer lines than git counts refuses.
 - Mutants (each applied to the code, seen failing, then reverted; their output was kept outside the repository): reading only the tip commit, dropping the binary refusal,
   swallowing a git failure in the judge and in the gate, letting a binary pass the gate, reading a relative or unset path as ok,
   and treating every changed binary as unreadable each fail the test that owns the fact.
