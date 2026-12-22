@@ -222,6 +222,34 @@ test("FINC-61 · an existing mark shows its year, its retirement speaks in words
   } finally { a.limpiar(); }
 });
 
+test("receipt 0532 · in «Los pagos que marcaste» a retired payment says its sentence once, and a live mark keeps the line its effect adds", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "app-pagos-hogar-"));
+  try {
+    const db = join(dir, "l.sqlite");
+    await sembrarHogar(db, { raiz: ROOT, variante: "completo" });
+    const ctx = { rutas: { db, local: join(dir, "l.json"), store: join(dir, "s.json"), sesion: join(dir, "se.json"), taxonomia: join(ROOT, "taxonomy.json") }, raiz: dir, hoy: HOY_HOGAR, apagar: () => {} };
+    const a = { ruta: db, pedir: (metodo, ruta, cuerpo = {}, extra = {}) => manejar({ metodo, ruta, cuerpo, ctx: { ...ctx, ...extra } }) };
+    for (const etiqueta of ["Alfa sint", "Renta sint"]) {
+      const { g } = await marcarComoPersona(a, etiqueta, { boton: "Ver qué cambiaría", forma: 1, escribe: { monto: "1234.50" } });
+      assert.equal(g.codigo, 200, sinMarcado(g.cuerpo));
+    }
+    assert.equal((await marcarComoPersona(a, "Nomina sint", { boton: "Pagué lo previsto" })).g.codigo, 200);
+    const lista = a.pedir("GET", RUTAS.pagos).cuerpo;
+    for (const id of ["1", "2"]) {
+      const sim = a.pedir("POST", RUTAS.pagosRetirarSimular, envio(formularios(lista).find((f) => f.accion === RUTAS.pagosRetirarSimular && f.dentro.includes(`name="id" value="${id}"`))));
+      assert.equal((await a.pedir("POST", RUTAS.pagosRetirarGuardar, envio(formDe(sim.cuerpo, RUTAS.pagosRetirarGuardar)))).codigo, 200);
+    }
+    const r = a.pedir("GET", RUTAS.pagos).cuerpo;
+    const caja = (id) => sinMarcado(r.match(new RegExp(`<div class="caja" data-marca="${id}"[^>]*>([\\s\\S]*?)</div>`))?.[1] ?? "");
+    for (const [id, deuda] of [["1", "Tarjeta Alfa sint"], ["2", "Gasto fijo Renta sint"]]) {
+      assert.match(caja(id), new RegExp(`#${id} ${deuda}`));
+      assert.equal(caja(id).match(/la retiraste: se conserva como historia y no mueve ninguna cifra/g)?.length, 1, caja(id));
+    }
+    assert.match(caja("3"), /#3 Préstamo Nomina sint/);
+    assert.match(caja("3"), /esta cifra es posterior al pago: ya lo trae, y restarlo otra vez sería contarlo dos veces/, "the effect line still shows when it says something the state does not");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("FINC-61 · the summary says what «Ya pagaste» counts and the model’s coverage", () => {
   const a = app();
   try {
