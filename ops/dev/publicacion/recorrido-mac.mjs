@@ -22,16 +22,16 @@
 //        [--con-ensayo --sha <commit> --previo <folder with the previous dmg> --previa vA.B --notas <file>]
 //        | --app <finco.app> --capturas <folder>
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { parseArgs } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { abrirHogar, enlaceDe } from "./abrir-hogar.mjs";
+import { enlaceDe } from "./abrir-hogar.mjs";
 import { dmgComprobado, dormir, ejecutar, ensayar, falla, sinEnlaces } from "./ensayar.mjs";
 import { cliente } from "../../../tests/herramientas/recorrido-hogar.mjs";
+import { puertoDeDescarte } from "../../../tests/herramientas/puerto-de-descarte.mjs";
 import { HOY, recorrerHogarNuevo } from "../../../tests/herramientas/recorrido-pasos.mjs";
 
 const HERRAMIENTAS = fileURLToPath(new URL("../../../tests/herramientas/", import.meta.url));
@@ -39,11 +39,6 @@ const GUARDIA_DE_RED = join(HERRAMIENTAS, "sin-red.mjs");
 const RELOJ_FIJO = join(HERRAMIENTAS, "reloj-fijo.mjs");
 const CHROME = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"];
 const MAXIMO_DE_CAPTURAS = 60;
-
-const puertoLibre = () => new Promise((ok, no) => {
-  const s = createServer(); s.unref(); s.on("error", no);
-  s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)); });
-});
 
 const eslug = (t) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
 
@@ -76,155 +71,146 @@ async function fotografiar(carpeta, decir) {
  * @param {string} o.capturas    folder for the screenshots
  */
 export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, previo, previa, notas, conEnsayo = false, capturas, chip = "arm64", decir = console.log }) {
-  {
-    const raizTmp = mkdtempSync(join(tmpdir(), "finco-recorrido-"));
-    const apps = join(raizTmp, "Aplicaciones");
-    mkdirSync(apps); mkdirSync(capturas, { recursive: true });
-    const app = appDada ? resolve(appDada) : join(apps, "finco.app");
-    const res = join(app, "Contents/Resources");
-    const prog = (n) => join(res, "programas", n);
-    const nodoDelPaquete = join(res, "bin/node");
-    const hijos = new Set();
-    let paso = "inicio", ordenCaptura = 0;
+  const raizTmp = mkdtempSync(join(tmpdir(), "finco-recorrido-"));
+  const apps = join(raizTmp, "Aplicaciones");
+  mkdirSync(apps); mkdirSync(capturas, { recursive: true });
+  const app = appDada ? resolve(appDada) : join(apps, "finco.app");
+  const res = join(app, "Contents/Resources");
+  const prog = (n) => join(res, "programas", n);
+  const nodoDelPaquete = join(res, "bin/node");
+  const hijos = new Set();
+  let paso = "inicio", ordenCaptura = 0;
 
-    // One install = one usage folder with its own port, its own network log and its own entry folder.
-    async function instalacion(nombre, { conGuardia }) {
-      const uso = join(raizTmp, `uso-${nombre}`);
-      const puerto = await puertoLibre();
-      const registroRed = join(raizTmp, `red-${nombre}.log`);
-      const env = {
-        ...process.env, FINCO_CARPETA: uso, FC_LOG: join(raizTmp, `finco-${nombre}.log`), TMPDIR: raizTmp, PUERTO_APP: String(puerto),
-        FC_CANDADOS_RAIZ: join(raizTmp, `candados-${nombre}`), FC_REGISTRO_ESCRITURA: join(raizTmp, `escritura-${nombre}.log`), TZ: "America/Mexico_City",
-      };
-      if (conGuardia) {
-        env.FC_RELOJ_FIJO = HOY;
-        env.FC_SIN_RED_REGISTRO = registroRed;
-        env.NODE_OPTIONS = [process.env.NODE_OPTIONS ?? "", `--import ${pathToFileURL(RELOJ_FIJO).href}`, `--import ${pathToFileURL(GUARDIA_DE_RED).href}`].join(" ").trim();
-      }
-      return { nombre, uso, puerto, env, registroRed, hijo: null };
-    }
-
-    /**
-     * Starts the household the way the window does; the server stays up until `apagar`. The entry link it leaves in
-     * `inst.enlace` is single use: whoever enters with it spends it. `programas` is the folder of the package to start
-     * (the one the journey uses unless a stage tries another copy).
-     */
-    async function encender(inst, { version: esperada = null, programas = prog("") } = {}) {
-      const salida = join(raizTmp, `servidor-${inst.nombre}-${Date.now()}.out`);
-      const fd = openSync(salida, "w");
-      const hijo = spawn(join(programas, "servidor"), [], { env: inst.env, stdio: ["ignore", fd, fd] });
-      closeSync(fd);
-      hijos.add(hijo);
-      let salio = null;
-      hijo.on("exit", (c) => { salio = c; });
-      let enlace = null;
-      for (let i = 0; i < 180 && !enlace && salio === null; i++) { await dormir(500); enlace = enlaceDe(readFileSync(salida, "utf8")); }
-      if (!enlace) falla("hogar-no-abre", `${inst.nombre}: the server gave no link (${salio === null ? "no answer" : `exited ${salio}`}) ${sinEnlaces(readFileSync(salida, "utf8")).split("\n").slice(-3).join(" | ")}`);
-      // The window runs `ofertas` on opening: it writes the version record the header reads.
-      await ejecutar(join(programas, "ofertas"), [], { env: envReal(inst) });
-      inst.hijo = hijo;
-      inst.enlace = enlace;
-      // The header says «sin comparar» until the household has data, so the version that served is read from the mark
-      // `preparar.sh` leaves in the usage folder when it copies a package's code there.
-      if (esperada !== null) {
-        const sirvio = readFileSync(join(inst.uso, ".finco-instalado"), "utf8").split("\n")[0].split("-")[0];
-        if (sirvio !== esperada) falla("version-equivocada", `sirve ${sirvio}, debía servir ${esperada}`);
-      }
-    }
-    async function apagar(inst, programas = prog("")) {
-      await ejecutar(join(programas, "apagar"), [], { env: inst.env });
-      for (let i = 0; i < 60 && inst.hijo && inst.hijo.exitCode === null && inst.hijo.signalCode === null; i++) await dormir(500);
-      inst.hijo = null;
-    }
-    // The update and the go-back run on the real clock: the fixed one of the journey would make the offer's notes «from the future».
-    const envReal = (inst, extra = {}) => { const { FC_RELOJ_FIJO, NODE_OPTIONS, ...resto } = inst.env; return { ...resto, ...extra }; };
-    const versionDelPaquete = () => readFileSync(join(res, "version"), "utf8").trim().split("-")[0];
-    const instalarDmg = async (dmg, destino, montaje) => {
-      mkdirSync(montaje, { recursive: true });
-      await ejecutar("hdiutil", ["attach", dmg, "-readonly", "-nobrowse", "-noverify", "-mountpoint", montaje]);
-      try { await ejecutar("ditto", [join(montaje, "finco.app"), destino]); } finally { spawnSync("hdiutil", ["detach", montaje, "-force"], { stdio: "ignore" }); }
+  // One install = one usage folder with its own port, its own network log and its own entry folder.
+  async function instalacion(nombre, { conGuardia }) {
+    const uso = join(raizTmp, `uso-${nombre}`);
+    const puerto = await puertoDeDescarte();
+    const registroRed = join(raizTmp, `red-${nombre}.log`);
+    const env = {
+      ...process.env, FINCO_CARPETA: uso, FC_LOG: join(raizTmp, `finco-${nombre}.log`), TMPDIR: raizTmp, PUERTO_APP: String(puerto),
+      FC_CANDADOS_RAIZ: join(raizTmp, `candados-${nombre}`), FC_REGISTRO_ESCRITURA: join(raizTmp, `escritura-${nombre}.log`), TZ: "America/Mexico_City",
     };
-    const etapa = async (nombre, fn) => {
-      let ok = false;
-      await t.test(nombre, async () => { paso = nombre; decir(nombre); await fn(); ok = true; });
-      if (!ok) throw new Error(`la etapa «${nombre}» falló`);
-    };
-
-    // The journey's client keeps every page it reads, named by the step that read it.
-    const guardarPagina = (ruta, cuerpo) => {
-      if (ordenCaptura >= MAXIMO_DE_CAPTURAS) return;
-      const dir = join(capturas, "html");
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, `${String(++ordenCaptura).padStart(2, "0")}-${eslug(paso)}-${eslug(ruta) || "inicio"}.html`), cuerpo);
-    };
-    async function abrirParaElRecorrido(inst, { entrar }) {
-      await encender(inst);
-      const nodoHogar = (script, ...args) => {
-        // «Tus datos» runs through the package's own `datos` program, as the window launches it.
-        if (script === "scripts/datos.mjs") return spawnSync(prog("datos"), args, { cwd: inst.uso, env: inst.env, encoding: "utf8" });
-        return spawnSync(nodoDelPaquete, [script, ...args], { cwd: inst.uso, env: inst.env, encoding: "utf8" });
-      };
-      const ruta = spawnSync(nodoDelPaquete, ["scripts/hogar-unidad.mjs", "ruta", "data/base_datos/ledger.sqlite"], { cwd: inst.uso, env: inst.env, encoding: "utf8" });
-      if (ruta.status !== 0) falla("hogar-sin-libro", sinEnlaces(ruta.stderr));
-      const libro = ruta.stdout.trim().startsWith("/") ? ruta.stdout.trim() : join(inst.uso, ruta.stdout.trim());
-      let web = null;
-      if (entrar) {
-        web = cliente(inst.puerto);
-        const get = web.get;
-        // Every page a person would see, whichever way it was asked for: a read, a form sent or a statement uploaded.
-        for (const verbo of ["get", "post", "subir"]) {
-          const original = web[verbo];
-          web[verbo] = async (r, ...resto) => { const x = await original(r, ...resto); if (x.codigo === 200 && /text\/html/.test(x.cabeceras["content-type"] ?? "")) guardarPagina(r, x.cuerpo); return x; };
-        }
-        const url = new URL(inst.enlace);
-        const entrada = await get(`${url.pathname}${url.search}`);
-        if (entrada.codigo !== 303) falla("entrada-negada", `/entrar contestó ${entrada.codigo}`);
-      } else await apagar(inst);
-      return {
-        dir: raizTmp, arbol: inst.uso, datos: join(inst.uso, "data"), libro, puerto: inst.puerto, web, nodo: nodoHogar,
-        intentosDeRed: () => (existsSync(inst.registroRed) ? readFileSync(inst.registroRed, "utf8").trim().split("\n").filter(Boolean) : []),
-        // The package runs with the PATH its `preparar.sh` sets (itself and the system only): the advisor's program is not reachable from it.
-        llamadasAlAsesor: () => {
-          const r = spawnSync("sh", ["-c", `PAQUETE="${app}"; . "$PAQUETE/Contents/Resources/preparar.sh"; command -v claude || true`], { env: { ...inst.env, FINCO_CARPETA: join(raizTmp, "sin-hogar") }, encoding: "utf8" });
-          return r.stdout.trim() ? [r.stdout.trim()] : [];
-        },
-        cerrarApp: () => apagar(inst),
-      };
+    if (conGuardia) {
+      env.FC_RELOJ_FIJO = HOY;
+      env.FC_SIN_RED_REGISTRO = registroRed;
+      env.NODE_OPTIONS = [process.env.NODE_OPTIONS ?? "", `--import ${pathToFileURL(RELOJ_FIJO).href}`, `--import ${pathToFileURL(GUARDIA_DE_RED).href}`].join(" ").trim();
     }
+    return { nombre, uso, puerto, env, registroRed, hijo: null };
+  }
 
-    const abiertas = [];
-    let A = null;
-    try {
-      if (!appDada) {
-        await etapa(`0 · el dmg de ${version} se instala en una carpeta vacía`, async () => {
-          await instalarDmg(dmgComprobado(nuevo, version, chip).dmg, app, join(raizTmp, "montaje-0"));
-          if (versionDelPaquete() !== version) falla("version-equivocada", `el dmg de ${version} trae ${versionDelPaquete()}`);
-        });
+  /**
+   * Starts the household the way the window does; the server stays up until `apagar`. The entry link it leaves in
+   * `inst.enlace` is single use: whoever enters with it spends it.
+   */
+  async function encender(inst) {
+    const salida = join(raizTmp, `servidor-${inst.nombre}-${Date.now()}.out`);
+    const fd = openSync(salida, "w");
+    const hijo = spawn(prog("servidor"), [], { env: inst.env, stdio: ["ignore", fd, fd] });
+    closeSync(fd);
+    hijos.add(hijo);
+    let salio = null;
+    hijo.on("exit", (c) => { salio = c; });
+    let enlace = null;
+    for (let i = 0; i < 180 && !enlace && salio === null; i++) { await dormir(500); enlace = enlaceDe(readFileSync(salida, "utf8")); }
+    if (!enlace) falla("hogar-no-abre", `${inst.nombre}: the server gave no link (${salio === null ? "no answer" : `exited ${salio}`}) ${sinEnlaces(readFileSync(salida, "utf8")).split("\n").slice(-3).join(" | ")}`);
+    // The window runs `ofertas` on opening: it writes the version record the header reads.
+    await ejecutar(prog("ofertas"), [], { env: envReal(inst) });
+    inst.hijo = hijo;
+    inst.enlace = enlace;
+  }
+  async function apagar(inst) {
+    await ejecutar(prog("apagar"), [], { env: inst.env });
+    for (let i = 0; i < 60 && inst.hijo && inst.hijo.exitCode === null && inst.hijo.signalCode === null; i++) await dormir(500);
+    inst.hijo = null;
+  }
+  // `ofertas` runs as the window runs it, without the journey's fixed clock and network guard.
+  const envReal = (inst) => { const { FC_RELOJ_FIJO, NODE_OPTIONS, ...resto } = inst.env; return resto; };
+  const versionDelPaquete = () => readFileSync(join(res, "version"), "utf8").trim().split("-")[0];
+  const instalarDmg = async (dmg, destino, montaje) => {
+    mkdirSync(montaje, { recursive: true });
+    await ejecutar("hdiutil", ["attach", dmg, "-readonly", "-nobrowse", "-noverify", "-mountpoint", montaje]);
+    try { await ejecutar("ditto", [join(montaje, "finco.app"), destino]); } finally { spawnSync("hdiutil", ["detach", montaje, "-force"], { stdio: "ignore" }); }
+  };
+  const etapa = async (nombre, fn) => {
+    let ok = false;
+    await t.test(nombre, async () => { paso = nombre; decir(nombre); await fn(); ok = true; });
+    if (!ok) throw new Error(`la etapa «${nombre}» falló`);
+  };
+
+  // The journey's client keeps every page it reads, named by the step that read it.
+  const guardarPagina = (ruta, cuerpo) => {
+    if (ordenCaptura >= MAXIMO_DE_CAPTURAS) return;
+    const dir = join(capturas, "html");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, `${String(++ordenCaptura).padStart(2, "0")}-${eslug(paso)}-${eslug(ruta) || "inicio"}.html`), cuerpo);
+  };
+  async function abrirParaElRecorrido(inst, { entrar }) {
+    await encender(inst);
+    const nodoHogar = (script, ...args) => {
+      // «Tus datos» runs through the package's own `datos` program, as the window launches it.
+      if (script === "scripts/datos.mjs") return spawnSync(prog("datos"), args, { cwd: inst.uso, env: inst.env, encoding: "utf8" });
+      return spawnSync(nodoDelPaquete, [script, ...args], { cwd: inst.uso, env: inst.env, encoding: "utf8" });
+    };
+    const ruta = spawnSync(nodoDelPaquete, ["scripts/hogar-unidad.mjs", "ruta", "data/base_datos/ledger.sqlite"], { cwd: inst.uso, env: inst.env, encoding: "utf8" });
+    if (ruta.status !== 0) falla("hogar-sin-libro", sinEnlaces(ruta.stderr));
+    const libro = ruta.stdout.trim().startsWith("/") ? ruta.stdout.trim() : join(inst.uso, ruta.stdout.trim());
+    let web = null;
+    if (entrar) {
+      web = cliente(inst.puerto);
+      const get = web.get;
+      // Every page a person would see, whichever way it was asked for: a read, a form sent or a statement uploaded.
+      for (const verbo of ["get", "post", "subir"]) {
+        const original = web[verbo];
+        web[verbo] = async (r, ...resto) => { const x = await original(r, ...resto); if (x.codigo === 200 && /text\/html/.test(x.cabeceras["content-type"] ?? "")) guardarPagina(r, x.cuerpo); return x; };
       }
-      A = await instalacion("hogar", { conGuardia: true });
+      const url = new URL(inst.enlace);
+      const entrada = await get(`${url.pathname}${url.search}`);
+      if (entrada.codigo !== 303) falla("entrada-negada", `/entrar contestó ${entrada.codigo}`);
+    } else await apagar(inst);
+    return {
+      dir: raizTmp, arbol: inst.uso, datos: join(inst.uso, "data"), libro, puerto: inst.puerto, web, nodo: nodoHogar,
+      intentosDeRed: () => (existsSync(inst.registroRed) ? readFileSync(inst.registroRed, "utf8").trim().split("\n").filter(Boolean) : []),
+      // The package runs with the PATH its `preparar.sh` sets (itself and the system only): the advisor's program is not reachable from it.
+      llamadasAlAsesor: () => {
+        const r = spawnSync("sh", ["-c", `PAQUETE="${app}"; . "$PAQUETE/Contents/Resources/preparar.sh"; command -v claude || true`], { env: { ...inst.env, FINCO_CARPETA: join(raizTmp, "sin-hogar") }, encoding: "utf8" });
+        return r.stdout.trim() ? [r.stdout.trim()] : [];
+      },
+      cerrarApp: () => apagar(inst),
+    };
+  }
 
-      const abrir = async () => {
-        const esLaPrimera = abiertas.length === 0;
-        const inst = esLaPrimera ? A : await instalacion(`otra-${abiertas.length}`, { conGuardia: true });
-        const hecha = await abrirParaElRecorrido(inst, { entrar: esLaPrimera });
-        abiertas.push(hecha);
-        return hecha;
-      };
-      await recorrerHogarNuevo(t, { abrir, conOcr: true, alPaso: (nombre) => { paso = nombre; decir(nombre); } });
-
-      if (!appDada && conEnsayo) {
-        for (const i of abiertas.splice(0)) await i.cerrarApp();
-        // The previous version updates to the candidate and goes back with rows seeded in its own schema: one copy of that
-        // rehearsal, the one the publication runs.
-        await etapa(`2 · ${previa} se actualiza a ${version} y vuelve, con filas sembradas`, () => ensayar({ version, sha, nuevo, previo, previa, notas, chip, decir }));
-      }
-    } finally {
-      for (const i of abiertas) { try { await i.cerrarApp(); } catch { /* already down */ } }
-      for (const h of hijos) { try { h.kill("SIGTERM"); } catch { /* already exited */ } }
-      for (const n of ["hogar", "vacia"]) spawnSync(prog("apagar"), [], { env: { ...process.env, FINCO_CARPETA: join(raizTmp, `uso-${n}`) }, stdio: "ignore" });
-      await fotografiar(capturas, decir);
-      rmSync(raizTmp, { recursive: true, force: true });
+  const abiertas = [];
+  let A = null;
+  try {
+    if (!appDada) {
+      await etapa(`0 · el dmg de ${version} se instala en una carpeta vacía`, async () => {
+        await instalarDmg(dmgComprobado(nuevo, version, chip).dmg, app, join(raizTmp, "montaje-0"));
+        if (versionDelPaquete() !== version) falla("version-equivocada", `el dmg de ${version} trae ${versionDelPaquete()}`);
+      });
     }
+    A = await instalacion("hogar", { conGuardia: true });
+
+    const abrir = async () => {
+      const esLaPrimera = abiertas.length === 0;
+      const inst = esLaPrimera ? A : await instalacion(`otra-${abiertas.length}`, { conGuardia: true });
+      const hecha = await abrirParaElRecorrido(inst, { entrar: esLaPrimera });
+      abiertas.push(hecha);
+      return hecha;
+    };
+    await recorrerHogarNuevo(t, { abrir, conOcr: true, alPaso: (nombre) => { paso = nombre; decir(nombre); } });
+
+    if (!appDada && conEnsayo) {
+      for (const i of abiertas.splice(0)) await i.cerrarApp();
+      // The previous version updates to the candidate and goes back with rows seeded in its own schema: one copy of that
+      // rehearsal, the one the publication runs.
+      await etapa(`2 · ${previa} se actualiza a ${version} y vuelve, con filas sembradas`, () => ensayar({ version, sha, nuevo, previo, previa, notas, chip, decir }));
+    }
+  } finally {
+    for (const i of abiertas) { try { await i.cerrarApp(); } catch { /* already down */ } }
+    for (const h of hijos) { try { h.kill("SIGTERM"); } catch { /* already exited */ } }
+    spawnSync(prog("apagar"), [], { env: { ...process.env, FINCO_CARPETA: join(raizTmp, "uso-hogar") }, stdio: "ignore" });
+    await fotografiar(capturas, decir);
+    rmSync(raizTmp, { recursive: true, force: true });
   }
 }
 

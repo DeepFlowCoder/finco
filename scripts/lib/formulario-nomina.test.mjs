@@ -715,8 +715,7 @@ test("docs/form-nomina.md es el generado vigente (archivo generado: se regenera,
 
 test("only the exempt receiver (app) and the rehearsal server (dev, named apart) touch a network module", () => {
   // The fake versions API belongs to release tooling, never to the app receiver’s exemptions.
-  // The journey runner binds a loopback port only to learn a free one for each installed app, then closes it.
-  const rehearsalListeners = ["ops/dev/publicacion/recorrido-mac.mjs", "ops/dev/publicacion/servidor-versiones.mjs"];
+  const rehearsalListeners = ["ops/dev/publicacion/servidor-versiones.mjs"];
   const conRed = [];
   const recorrer = (sub) => {
     for (const e of readdirSync(join(RAIZ, sub), { withFileTypes: true })) {

@@ -283,7 +283,6 @@ jobs:
     with:
       version: ${{ needs.decidir.outputs.version }}
       sha: ${{ needs.decidir.outputs.sha }}
-      previa: ${{ needs.decidir.outputs.previa }}
 
   publicar:
     name: publish the version

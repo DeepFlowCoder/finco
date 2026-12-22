@@ -7,11 +7,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { createServer } from "node:net";
 import { existsSync, mkdtempSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { puertoDeDescarte } from "../../tests/herramientas/puerto-de-descarte.mjs";
 import { paqueteFalso, sustitutosDeMac } from "../../tests/herramientas/ensayo-falso.mjs";
 
 const NOTAS = `---
@@ -36,9 +36,6 @@ Under the hood: 0 changes you don't see.
 /** The folder tesseract reads its languages from on this machine: the package of the real Mac carries its own copy. */
 const tessdataDelSistema = () => /"([^"]+)"/.exec(execFileSync("tesseract", ["--list-langs"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).split("\n")[0])[1];
 
-// The rehearsal's guard looks at the app port (8096 by default) with `lsof`: give it a free one instead of the machine's.
-const puertoLibre = () => new Promise((ok) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)); }); });
-
 const RUNNER = fileURLToPath(new URL("../../ops/dev/publicacion/recorrido-mac.mjs", import.meta.url));
 
 /**
@@ -57,7 +54,7 @@ async function recorrido({ ajustarNuevo }) {
     writeFileSync(notas, NOTAS);
     // `node --test` marks its children; without removing it the runner's own test run would speak the parent's protocol.
     const { NODE_TEST_CONTEXT, ...entorno } = process.env;
-    const puerto = await puertoLibre();
+    const puerto = await puertoDeDescarte();
     const r = spawnSync(process.execPath, [RUNNER, "--version", "v1.8", "--con-ensayo", "--sha", sha, "--nuevo", nuevo, "--previo", previo, "--previa", "v1.7", "--notas", notas, "--capturas", capturas, "--chip", "x86_64"], {
       encoding: "utf8", timeout: 540_000, env: { ...entorno, PUERTO_APP: String(puerto), PATH: `${sust}:${process.env.PATH}` },
     });

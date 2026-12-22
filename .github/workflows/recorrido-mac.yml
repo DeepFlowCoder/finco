@@ -37,10 +37,6 @@ on:
         description: 'Commit the dmg was built from'
         required: true
         type: string
-      previa:
-        description: 'The previously published version the update starts from'
-        required: true
-        type: string
   schedule:
     # Cron runs in UTC, an hour after the self-audit canary.
     - cron: '0 16 * * *'
@@ -75,10 +71,10 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           SHA: ${{ inputs.sha }}
-          PREVIA: ${{ inputs.previa }}
         run: |
+          PREVIA=""
           if [ -n "$VERSION" ]; then
-            # Called by release.yml: that run built this dmg and rehearsed its notes.
+            # Called by release.yml: that run built this dmg, and its `ensayo` job rehearses the update.
             echo "deunrelease=true" >> "$GITHUB_OUTPUT"
           else
             PREVIA="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"

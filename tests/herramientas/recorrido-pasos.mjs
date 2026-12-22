@@ -53,8 +53,7 @@ const huella = (libro) => ({
 export const HOY = "2026-02-03T18:00:00Z";
 
 /**
- * Carries one invented household through the journey. Leaves every install it opened OPEN and returns them: the caller
- * closes them, and the Mac run goes on from the same household with the update and the go-back.
+ * Carries one invented household through the journey. Leaves every install it opened OPEN: the caller closes them.
  * @param {import("node:test").TestContext} t
  * @param {{ abrir: (opciones: { hoy: string }) => Promise<any>, conOcr?: boolean, alPaso?: (nombre: string) => void }} contexto  `alPaso` hears the name of each step as it starts (the Mac run names its screenshots with it).
  */
@@ -256,5 +255,4 @@ export async function recorrerHogarNuevo(t, { abrir, conOcr = false, alPaso = ()
       assert.deepEqual(i.llamadasAlAsesor(), [], "el asesor estaba apagado y alguien lo llamó");
     }
   });
-  return { A, B, m };
 }
