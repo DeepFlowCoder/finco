@@ -48,7 +48,7 @@ const llaveDePrueba = () => {
   return { privateKey, spki, id: idDeLlave(spki) };
 };
 
-async function ensayo({ ajustarNuevo, ajustarPrevio = () => {}, firma = "buena" }) {
+async function ensayo({ ajustarNuevo, ajustarPrevio = () => {}, firma = "buena", sinFirmaAdmitida = false, previoSinLlaves = false }) {
   const confiada = llaveDePrueba(), ajena = llaveDePrueba();
   const t = mkdtempSync(join(tmpdir(), "ensayo-pub-"));
   // `node --test` marks its children; without removing it the package's programs speak the test protocol.
@@ -59,7 +59,8 @@ async function ensayo({ ajustarNuevo, ajustarPrevio = () => {}, firma = "buena" 
     const previo = join(t, "previo"), nuevo = join(t, "nuevo");
     // The previous version does not know the last migration: the switch must migrate the household and going back must restore it.
     paqueteFalso({ version: "v1.7", destino: previo, sustitutos: sust, ajustar: (c) => { const m = join(c, "db/migrations"); unlinkSync(join(m, readdirSync(m).sort().at(-1))); ajustarPrevio(c);
-      writeFileSync(join(c, "scripts/lib/llaves-firma.json"), JSON.stringify({ formato: 1, llaves: [{ id: confiada.id, papel: "enclave", spki: confiada.spki }] })); } });
+      if (previoSinLlaves) unlinkSync(join(c, "scripts/lib/llaves-firma.json"));
+      else writeFileSync(join(c, "scripts/lib/llaves-firma.json"), JSON.stringify({ formato: 1, llaves: [{ id: confiada.id, papel: "enclave", spki: confiada.spki }] })); } });
     const { sha } = paqueteFalso({ version: "v1.8", destino: nuevo, sustitutos: sust, ajustar: ajustarNuevo });
     const dmg = readdirSync(nuevo).find((f) => f.endsWith(".dmg"));
     if (firma !== "ausente") {
@@ -71,7 +72,7 @@ async function ensayo({ ajustarNuevo, ajustarPrevio = () => {}, firma = "buena" 
     writeFileSync(notas, NOTAS);
     process.env.PATH = `${sust}:${antes}`;
     process.env.PUERTO_APP = String(await puertoLibre());
-    return await ensayar({ version: "v1.8", sha, nuevo, previo, previa: "v1.7", notas, chip: "x86_64", decir: () => {} });
+    return await ensayar({ version: "v1.8", sha, nuevo, previo, previa: "v1.7", notas, chip: "x86_64", sinFirmaAdmitida, decir: () => {} });
   } finally {
     process.env.PATH = antes;
     if (puerto === undefined) delete process.env.PUERTO_APP; else process.env.PUERTO_APP = puerto;
@@ -160,4 +161,21 @@ const motorAnteriorALasFirmas = (c) => writeFileSync(join(c, "scripts/lib/actual
 
 test("an engine from before signatures (e7f050b) installs the first keyed version by its hash alone", { timeout: 240_000 }, async () => {
   await ensayo({ ajustarNuevo: () => {}, ajustarPrevio: motorAnteriorALasFirmas, firma: "ausente" });
+});
+
+// Intent: FINC-70, the daily journey («comprobar que rechaza la versión sin firma y saltar ese ensayo»): with `sinFirmaAdmitida` and
+// an unsigned candidate, a previous package that carries keys must refuse it, and the verdict comes from its keys file, not from
+// what it happens to do.
+test("an unsigned candidate with the option set: a keyed previous version refuses it and the update rehearsal is skipped", { timeout: 240_000 }, async () => {
+  const r = await ensayo({ ajustarNuevo: () => {}, firma: "ausente", sinFirmaAdmitida: true });
+  assert.equal(r.modo, "rechazo-sin-firma");
+});
+
+test("an unsigned candidate with the option set: a keyed previous version that would install it turns the step red", { timeout: 240_000 }, async () => {
+  await assert.rejects(ensayo({ ajustarNuevo: () => {}, ajustarPrevio: motorAnteriorALasFirmas, firma: "ausente", sinFirmaAdmitida: true }), (e) => e.paso === "sin-firma-ofrecida");
+});
+
+test("an unsigned candidate with the option set: a previous version without keys runs the whole update and go-back rehearsal", { timeout: 240_000 }, async () => {
+  const r = await ensayo({ ajustarNuevo: () => {}, ajustarPrevio: motorAnteriorALasFirmas, previoSinLlaves: true, firma: "ausente", sinFirmaAdmitida: true });
+  assert.equal(r.modo, "completo");
 });

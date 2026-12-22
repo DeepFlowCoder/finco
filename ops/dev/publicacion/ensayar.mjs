@@ -11,8 +11,10 @@
 //      and that the rows are still there;
 //   6. only with `volverSinArranque`: installs the new one again, breaks its server so that it does not open, checks that
 //      it does not, goes back with the server down and opens the household with the previous one with its rows.
+//   with `sinFirmaAdmitida` and a new version without its `.sig`: if the previous package carries signing keys, steps 3-6 are
+//      replaced by a check that it neither offers nor installs the unsigned version; without keys, steps 1-6 run as above.
 // Each step uses the finco.app programs (servidor, ofertas, cambiar, apagar) as the window launches them. Exits 0
-// only if all five pass. It never opens real data: the usage folder is a new temporary folder.
+// only if all the steps that apply pass. It never opens real data: the usage folder is a new temporary folder.
 //
 // Usage: node ops/dev/publicacion/ensayar.mjs --version vX.Y --sha <commit> --nuevo <folder with the dmg and its .sha256>
 //        --previo <folder with the previous dmg and its .sha256> --previa vA.B --notas <file with the page notes>
@@ -128,18 +130,7 @@ export async function ensayar({ version, sha, nuevo, previo, previa, notas, chip
       });
       try { return await fn({ ...env, FC_VERSIONES_FUENTE: servidorVersiones.fuente }); } finally { await servidorVersiones.cerrar(); }
     };
-    let rechazoSinFirma = false;
-    await conOferta(async (envOferta) => {
-      if (sinFirmaAdmitida && !dNuevo.firma) {
-        const sola = JSON.parse((await ejecutar(prog("ofertas"), ["--consultar"], { env: envOferta })).split("\n").at(-1));
-        if (sola.estado !== "lista") {
-          try { await ejecutar(prog("cambiar"), ["instalar", version], { env: envOferta }); falla("sin-firma-instalada", `${previa} instaló ${version} sin firma`); }
-          catch (e) { if (e.paso === "sin-firma-instalada" || !/version-sin-firma/.test(e.message)) throw e; }
-          if (versionDelPaquete() !== previa) falla("version-equivocada", "al rechazar la versión sin firma el paquete cambió");
-          rechazoSinFirma = true;
-          return;
-        }
-      }
+    const ofrecerEInstalar = async (envOferta) => {
       const oferta = JSON.parse((await ejecutar(prog("ofertas"), ["--consultar"], { env: envOferta })).split("\n").at(-1));
       if (oferta.estado !== "lista" || oferta.version !== version) falla("sin-oferta", `estado ${oferta.estado}, versión ${oferta.version ?? "ninguna"}`);
 
@@ -151,11 +142,24 @@ export async function ensayar({ version, sha, nuevo, previo, previa, notas, chip
       try { await ejecutar(join(res, "bin/node"), [join(AQUI, "ensayo-hogar.mjs"), "--migrar"], { cwd: hogar, env: { ...env, PATH: `${join(res, "bin")}:${process.env.PATH}` } }); }
       catch (e) { falla("migracion-falla", sinEnlaces(e.message)); }
       await apagar();
+    };
+    // Decided from the previous package's own keys file, never from how it behaves: a keyed version that stopped refusing
+    // unsigned packages must turn this red, and a version from before signatures has no file and runs the whole rehearsal.
+    const archivoLlaves = join(res, "codigo/scripts/lib/llaves-firma.json");
+    const previaConLlaves = existsSync(archivoLlaves) && (JSON.parse(readFileSync(archivoLlaves, "utf8")).llaves ?? []).length > 0;
+    const soloRechazo = sinFirmaAdmitida && !dNuevo.firma && previaConLlaves;
+    await conOferta(async (envOferta) => {
+      if (!soloRechazo) return await ofrecerEInstalar(envOferta);
+      const sola = JSON.parse((await ejecutar(prog("ofertas"), ["--consultar"], { env: envOferta })).split("\n").at(-1));
+      if (sola.estado === "lista") falla("sin-firma-ofrecida", `${previa} ofrece ${version} sin firma`);
+      let instalo = true;
+      try { await ejecutar(prog("cambiar"), ["instalar", version], { env: envOferta }); } catch (e) { instalo = false; if (!/version-sin-firma/.test(e.message)) throw e; }
+      if (instalo) falla("sin-firma-ofrecida", `${previa} instaló ${version} sin firma`);
+      if (versionDelPaquete() !== previa) falla("version-equivocada", "al rechazar la versión sin firma el paquete cambió");
     });
-
-    if (rechazoSinFirma) {
-      decir(`ensayo: ${previa} rechazó ${version} por no traer firma; el ensayo de actualizar y volver se salta, el de la publicación lo corre sobre el borrador firmado`);
-      return;
+    if (soloRechazo) {
+      decir(`ensayo: ${previa} rechazó ${version} por no traer firma; el ensayo de actualizar y volver NO corrió (el de la publicación lo corre sobre el borrador firmado)`);
+      return { modo: "rechazo-sin-firma" };
     }
     decir(`5/5 vuelvo a ${previa}; abro el hogar con ella`);
     // Two «sí»: the second is read only if going back restores data (each question takes one line).
@@ -187,6 +191,7 @@ export async function ensayar({ version, sha, nuevo, previo, previa, notas, chip
       await apagar();
     }
     decir(`ensayo: ${previa} → ${version} → ${previa} sobre un hogar inventado, y el hogar abrió con las tres`);
+    return { modo: "completo" };
   } finally {
     for (const h of hijos) { try { h.kill("SIGTERM"); } catch { /* already exited */ } }
     spawnSync(prog("apagar"), [], { env, stdio: "ignore" });
