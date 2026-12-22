@@ -28,13 +28,13 @@
          (`CONCLUIDA,` / `IMPROCEDENTE`). La segunda linea NO es un movimiento —sin fecha y sin
          importe— asi que la seccion aporta UN solo renglon al cajon, no dos.
 
-     LOS DIGITOS DEL FOLIO SON UN DIGITO REPETIDO (`1111111111` / `2222222222`), Y ES A PROPOSITO.
-     Diez digitos seguidos son EXACTAMENTE la forma que `privacy-gate` reconoce como `account`, y
-     el gate tiene razon: no puede saber que estos son de mentira. La unica exencion que existe
-     mira el TOKEN (`isPlaceholder`: un caracter repetido 6+ veces), asi que un folio obviamente
-     falso pasa y el recognizer NO se afloja — es la misma leccion que los ids de corrida de
-     Actions en el recibo 0124. La GEOMETRIA, que es lo que este fixture fija, queda intacta: diez
-     digitos ocupan lo mismo sean cuales sean.
+     THE FOLIO DIGITS ARE ONE REPEATED DIGIT (`1111111111` / `2222222222`), ON PURPOSE.
+     Ten digits in a row are EXACTLY the form `privacy-gate` reports as `account`, and the gate is
+     right: it cannot know these are invented. Its only exemption looks at the TOKEN (a number that
+     one digit fills except for at most two places), so an obviously fake folio passes and the
+     recognizer is NOT loosened, the same lesson as the Actions run ids in receipt 0124. The
+     GEOMETRY, which is what this fixture pins, is intact: ten digits take the same room whatever
+     they are.
 
      El resto del estado es el fixture sano: `TOTAL CARGOS` / `TOTAL ABONOS` valen 150 / 50, asi
      que el mes CUADRA exacto si y solo si el renglon de aclaraciones NO entra al detalle. -->
