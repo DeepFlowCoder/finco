@@ -1,7 +1,7 @@
 ---
 receipt: 0531
 clauses: [SPEC-app-local§versiones]
-code_sha: 541936e
+code_sha: ab9206d
 verifier: code
 novedad: finco now installs an update only if it carries the author's signature, a key kept on the author's Mac and not on the site where versions are published.
 novedad_es: finco ahora instala una actualización sólo si trae la firma de su autor, una llave que está en su Mac y no en el sitio donde se publican las versiones.
@@ -16,11 +16,11 @@ whoever could publish a release delivered both.
 
 ## green
 
-- `node --test scripts/lib/firma-version.test.mjs scripts/lib/firma-lanzamiento.test.mjs scripts/lib/actualizar-paquete.test.mjs scripts/lib/comprobar-publicada.test.mjs scripts/lib/ensayo-publicacion.test.mjs scripts/decisiones-anexo.test.mjs => 73 pass, 0 fail` @ 541936e. Seen failing with the verifier always accepting, with the updater not calling it, with the signed message without the version, and with the offer not asking for the `.sig`, with the key-id filter and the malformed-file check of the key reader removed, with the ceremony allowing a second key of one role, and with the signer not checking its own file against the app's keys (each new test seen failing).
+- `node --test scripts/lib/firma-version.test.mjs scripts/lib/firma-lanzamiento.test.mjs scripts/lib/actualizar-paquete.test.mjs scripts/lib/comprobar-publicada.test.mjs scripts/lib/ensayo-publicacion.test.mjs scripts/decisiones-anexo.test.mjs => 73 pass, 0 fail` @ 541936e (kept at that head; the whole batches below ran at ab9206d). Seen failing with the verifier always accepting, with the updater not calling it, with the signed message without the version, and with the offer not asking for the `.sig`, with the key-id filter and the malformed-file check of the key reader removed, with the ceremony allowing a second key of one role, and with the signer not checking its own file against the app's keys (each new test seen failing).
 - The release rehearsal signs the new version and refuses one unsigned or signed by a key the previous version does not trust; it also installs the first keyed version over a copy whose engine predates signatures.
 - The keys file holds the Secure Enclave and recovery public keys of the ceremony, and the release gate accepts it.
 - `ops/dev/firma/prueba-enclave.sh` ran on an Apple silicon Mac with Touch ID: `RESULT sin-huella: ok` and `RESULT con-huella: ok`, helper ad hoc signed.
-- Fast and slow batches and `self-audit --no-reexec`: see the run at the final head.
+- Fast batch (`node --test $(node scripts/tandas.mjs rapidas)` => 4086 pass, 0 fail) and slow batch (`node --test $(node scripts/tandas.mjs lentas)` => 1680 pass, 0 fail) @ ab9206d, after rebasing onto the household journey of main. The daily journey now checks that the previous version refuses its unsigned candidate and skips the update rehearsal (seen failing with that skip removed: `sin-oferta`).
 - Not proved here: the real GitHub release flow (the `firma` job) and the Swift screen text, neither of which runs on this Linux host.
 
 ## note
