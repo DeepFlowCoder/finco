@@ -3,8 +3,8 @@ receipt: 0525
 clauses: [SPEC-app-local§por-decidir]
 code_sha: 9150879
 verifier: code
-novedad: arreglo: each payment in the board's «Por decidir» says who gives its amount, the statement and its month, or why the amount is missing and that the payment agenda says so.
-novedad_es: arreglo: cada pago de «Por decidir» en el tablero dice de dónde sale su monto, el estado de cuenta y su mes, o por qué falta y que lo dice la agenda de pagos.
+novedad: arreglo: Each payment in the board's «Por decidir» says who gives its amount, the statement and its month, or why the amount is missing and that the payment agenda says so.
+novedad_es: arreglo: Cada pago de «Por decidir» en el tablero dice de dónde sale su monto, el estado de cuenta y su mes, o por qué falta y que lo dice la agenda de pagos.
 ---
 
 # 0525 — Each «Por decidir» payment row names who says its amount

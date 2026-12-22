@@ -3,7 +3,8 @@ receipt: 0508
 clauses: [SPEC-finanzas§asesor, SPEC-app-local§registro]
 code_sha: 38aecbb
 verifier: code
-novedad: nuevo: turning on the junta says under what conditions totals leave, asks once that «Ayudar a mejorar Claude» is off and shows the date.
+novedad: Turning on the junta says under what conditions totals leave, asks once that «Ayudar a mejorar Claude» is off and shows the date.
+novedad_es: Al activar la junta, finco dice bajo qué condiciones salen los totales, pide una vez que «Ayudar a mejorar Claude» esté apagado y muestra la fecha.
 ---
 
 # 0508 — The conditions under which totals leave, said where the junta is turned on

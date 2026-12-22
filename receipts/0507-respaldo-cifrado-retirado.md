@@ -4,6 +4,7 @@ clauses: [SPEC-app-local§registro]
 code_sha: 89cc864
 verifier: code
 novedad: The encrypted backup script no longer ships, and Tus datos now says what protects a copy: the plain export you guard and your own backup tool.
+novedad_es: El guion de respaldo cifrado ya no viene en el paquete, y «Tus datos» dice qué protege una copia: la exportación sin cifrar que tú guardas y tu propia herramienta de respaldo.
 ---
 
 # 0507 — the encrypted backup script leaves the package
