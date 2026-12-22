@@ -8,10 +8,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import "../../tests/herramientas/hogar-de-prueba.mjs";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, readFileSync, copyFileSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { sembrarHogar, HOY } from "../../tests/fixtures/tablero-hogar/sembrar.mjs";
 import { NOMBRE_SINT, CUENTA_SINT } from "../../tests/herramientas/stubs-tablero.mjs";
 import { manejar } from "./app-local/app.mjs";
@@ -33,6 +34,7 @@ import { juzgarPagina, textoVisible } from "./lenguaje-claro.mjs";
 import { configuracionHogar, crearManejadorHogar } from "./hogar-receptor.mjs";
 import { guardarPersonas, abrirEnrolamiento } from "./hogar-disco.mjs";
 import { caraDelHogar } from "./hogar-pantalla.mjs";
+import { caraEnLaMac } from "./app-local/pantallas/quien.mjs";
 import { juzgarPermisoHogar } from "./personas-hogar.mjs";
 import { claseDeRuta } from "./rutas-hogar.mjs";
 import { armarPlan, aplicarPlan } from "./acciones/comun.mjs";
@@ -464,6 +466,84 @@ for (const [una, otra] of [["Río sint", "Rio sint"], ["Oro+ sint", "Oro sint"]]
     });
   });
 }
+
+// The ask: «Ya lo pagué» opens /pagos with the debt's name visible below the fixed top bar, on the Mac and on the phone.
+// Only a renderer sees it: the bar is sticky and the browser scrolls the linked row to the window's top edge. Each view
+// is a frame of its own size in one headless Chrome, because headless Chrome makes no window narrower than 500 px; a
+// frame opened at a fragment scrolls to it as a tab does.
+const MEDIR_LLEGADA = `<script>addEventListener("load", () => {
+  const caja = (e) => e.getBoundingClientRect();
+  const fila = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  const nombre = fila && fila.querySelector("b");
+  const n = nombre && caja(nombre);
+  const visto = n && document.elementFromPoint(n.left + n.width / 2, n.top + n.height / 2);
+  parent.postMessage({ vista: name, nombre: nombre ? nombre.textContent : null, barra: caja(document.querySelector(".cabeza")).bottom,
+    fila: fila ? caja(fila).top : null, filaEnLaPagina: fila ? caja(fila).top + scrollY : null,
+    recorrido: document.documentElement.scrollHeight - innerHeight,
+    tapa: !visto ? "nothing: the name is off screen" : nombre.contains(visto) ? null : visto.closest(".cabeza") ? "the fixed bar" : visto.tagName }, "*");
+});</script>`;
+
+/** Opens each page in a Chrome frame of its own size at `ancla`, as the link does, and reads where each one stopped. */
+function llegadas(t, dir, ancla, vistas) {
+  const marcos = vistas.map(({ vista, html, ancho, alto }, i) => {
+    const archivo = join(dir, `llegada-${i}.html`);
+    writeFileSync(archivo, html.replace("</body>", `${MEDIR_LLEGADA}</body>`));
+    return `<iframe name="${vista}" width="${ancho}" height="${alto}" style="display:block;border:0" src="${pathToFileURL(archivo).href}#${ancla}"></iframe>`;
+  });
+  const marco = join(dir, "llegadas.html");
+  writeFileSync(marco, `<!doctype html><meta charset="utf-8"><body style="margin:0">${marcos.join("")}<output></output><script>const vistas = {};
+addEventListener("message", (e) => { vistas[e.data.vista] = e.data; document.querySelector("output").textContent = JSON.stringify(vistas); });</script></body>`);
+  const chrome = process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "google-chrome";
+  // The window holds every frame, so none is an off-screen frame Chrome may throttle. The virtual-time budget lets the
+  // frames' messages arrive before Chrome dumps the DOM; the time bound only turns a hung Chrome into a named failure.
+  const alto = vistas.reduce((suma, v) => suma + v.alto, 0) + 200;
+  const run = spawnSync(chrome, ["--headless", "--disable-gpu", "--hide-scrollbars", "--disable-background-networking", "--disable-extensions",
+    "--use-mock-keychain", "--password-store=basic", `--user-data-dir=${join(dir, "perfil")}`, `--window-size=1000,${alto}`,
+    "--virtual-time-budget=10000", "--dump-dom", pathToFileURL(marco).href],
+  { encoding: "utf8", timeout: 120000, env: { ...process.env, HOME: dir } });
+  if (run.error?.code === "ENOENT" && !process.env.CI) { t.skip("Chrome is not installed"); return null; }
+  assert.ifError(run.error);
+  assert.equal(run.status, 0, "Chrome must render the pages");
+  const salida = /<output>(.*?)<\/output>/s.exec(run.stdout);
+  assert.ok(salida, "the frames reported where they stopped");
+  return JSON.parse(desescapar(salida[1]));
+}
+
+const enlaceYaLoPague = (tablero) => desescapar(tarjetas(tablero).map((f) => /href="([^"]+)" data-guarda="[^"]+">Ya lo pagué<\/a>/.exec(f)?.[1]).find(Boolean) ?? "");
+
+test("«Ya lo pagué» stops /pagos with the debt's name visible below the fixed bar, in the Mac window and on the phone", async (t) => {
+  await conHogar(({ dir, rutas, app }) => {
+    // Both loans already marked as paid this month: «Los pagos que marcaste» then makes the page long enough for the
+    // browser to bring the first row to the top edge of the Mac window.
+    const db = openLedger(rutas.db);
+    try {
+      for (const [etiqueta, centavos] of [["Familiar sint", 50000], ["Nomina sint", 95276]]) {
+        db.prepare("INSERT INTO pago_hecho (entidad, etiqueta, fecha, centavos, tipo, declarado_en) VALUES (?,?,?,?,?,?)").run("prestamo", etiqueta, HOY, centavos, "previsto", HOY);
+      }
+    } finally { db.close(); }
+    const p = app();
+    const [ruta, ancla] = enlaceYaLoPague(p("GET", RUTAS.tablero).cuerpo).split("#");
+    assert.equal(ruta, RUTAS.pagos);
+    const pagina = p("GET", RUTAS.pagos).cuerpo;
+    // The Mac window at the size it opens with (scripts/ventana-mac/Ventana.swift), alone and with the identity row
+    // «¿Quién eres?» adds; the phone of tests/herramientas/arnes-visual.mjs, with the identity row the household door
+    // composes, which «Pareja sintética» wraps to two lines.
+    const vistas = [
+      { vista: "Mac window", html: pagina, ancho: 1280, alto: 820 },
+      { vista: "Mac window after «¿Quién eres?»", html: caraEnLaMac(pagina, personas("escritura")[0]), ancho: 1280, alto: 820 },
+      { vista: "phone", html: caraDe("escritura", pagina), ancho: 390, alto: 844 },
+    ];
+    const llegaron = llegadas(t, dir, ancla, vistas);
+    if (!llegaron) return;
+    for (const { vista } of vistas) {
+      const m = llegaron[vista];
+      assert.ok(m?.nombre, `${vista}: the page has the row the link names`);
+      assert.ok(m.recorrido >= m.filaEnLaPagina, `${vista}: the page is long enough for the browser to bring «${m.nombre}» to the window's top edge`);
+      assert.ok(m.fila >= m.barra, `${vista}: the row of «${m.nombre}» starts at ${m.fila} px, inside the bar that ends at ${m.barra} px`);
+      assert.equal(m.tapa, null, `${vista}: «${m.nombre}» is covered by ${m.tapa}`);
+    }
+  });
+});
 
 test("at most one filled button in the block, and it is on the first row", () => {
   const html = bloqueDeDecidir(componerTarjetas({ hoy: HOY, asuntos: [pagoDe(), pagoDe({ id: "b", ref: { entidad: "tarjeta", clase: "limite", etiqueta: "Beta sint" } }), asuntoDe({ id: "c" })], categoria: categoriaDeEjemplo }));
