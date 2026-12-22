@@ -4,6 +4,7 @@
 // (`bannerCobertura`), and its month grid uses the same glyphs and words: a month without a statement is a gap,
 // drawn as one and spelled out, never a zero.
 import { bannerCobertura, CSS_COBERTURA, GLOSA_ESTADO, SIMBOLO_ESTADO } from "./cobertura-declarada.mjs";
+import { TOKENS_DE_COLOR } from "./pagina-local.mjs";
 import { pesos } from "./pesos.mjs";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -93,29 +94,32 @@ ${lineas.map((l) => `<li>${esc(l)}</li>`).join("\n")}
 </section>`;
 }
 
+// The sheet is printed and read as paper, so it declares only the light half of each shared token pair.
+const TINTAS_DE_LA_HOJA = ["t-sup", "t-tinta", "t-suave", "t-linea", "t-linea-fuerte"];
+
 const CSS_HOJA = `
-:root{color-scheme:light}
+:root{color-scheme:light;${TINTAS_DE_LA_HOJA.map((n) => `--${n}:${TOKENS_DE_COLOR[n][0]}`).join(";")}}
 *{box-sizing:border-box}
-body{margin:0 auto;max-width:46rem;padding:1.6rem 1.2rem 2.4rem;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Helvetica,Arial,sans-serif;color:#1d1d1f;background:#fff}
+body{margin:0 auto;max-width:46rem;padding:1.6rem 1.2rem 2.4rem;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--t-tinta);background:var(--t-sup)}
 h1{font-size:1.5rem;line-height:1.25;margin:0 0 .25rem}
-.sub{margin:0 0 1rem;color:#555}
-h2{font-size:.78rem;letter-spacing:.07em;text-transform:uppercase;margin:1.6rem 0 .5rem;color:#333}
+.sub{margin:0 0 1rem;color:var(--t-suave)}
+h2{font-size:.78rem;letter-spacing:.07em;text-transform:uppercase;margin:1.6rem 0 .5rem;color:var(--t-tinta)}
 p,li{max-width:42rem}
 ul{padding-left:1.2rem;margin:.3rem 0}
 li{margin:.25rem 0}
-.nota{font-size:.85rem;color:#555;margin:.35rem 0}
+.nota{font-size:.85rem;color:var(--t-suave);margin:.35rem 0}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
-th,td{text-align:left;padding:.3rem .4rem;border-bottom:1px solid #ddd}
-th{font-size:.8rem;color:#555;font-weight:600}
+th,td{text-align:left;padding:.3rem .4rem;border-bottom:1px solid var(--t-linea)}
+th{font-size:.8rem;color:var(--t-suave);font-weight:600}
 .n{text-align:right;white-space:nowrap}
 .rejilla{border:0;background:transparent;padding:0;margin:.4rem 0 0}
 .rejilla .fila{margin:.7rem 0;break-inside:avoid}
 .rejilla .cuenta{font-weight:600;font-size:.9rem;word-break:break-word}
-.rejilla .conteo{font-weight:400;font-size:.8rem;color:#555}
+.rejilla .conteo{font-weight:400;font-size:.8rem;color:var(--t-suave)}
 .rejilla .meses{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
 .rejilla .mes{display:inline-flex;flex-direction:column;align-items:center;gap:1px}
-.rejilla .ini{font:600 10px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:#555}
-.cob .cob-mes.e-nada{border:1px dotted #bbb;background:transparent}
+.rejilla .ini{font:600 10px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--t-suave)}
+.cob .cob-mes.e-nada{border:1px dotted var(--t-linea-fuerte);background:transparent}
 section{break-inside:auto}
 h2{break-after:avoid}
 @media print{body{max-width:none;padding:0;font-size:11pt}.cob,.cob-mes{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
