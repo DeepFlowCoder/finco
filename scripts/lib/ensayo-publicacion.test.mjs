@@ -5,6 +5,7 @@
 // (tests/herramientas/ensayo-falso.mjs); what it does not prove, the real signed dmg, that tool states.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, readdirSync, readFileSync, rmSync, unlinkSync } from "node:fs";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { once } from "node:events";
@@ -147,4 +148,15 @@ test("a new version without the maintainer's signature is not offered by the pre
 
 test("a new version signed by a key the previous version does not trust is refused by its engine", { timeout: 240_000 }, async () => {
   await assert.rejects(ensayo({ ajustarNuevo: () => {}, firma: "de-otra-llave" }), (e) => e.paso === "cambiar-fallo" && /version-firma-desconocida/.test(e.message));
+});
+
+// Intent: FINC-70, «a transition version, installed the old way, teaches installed copies the keys»: a copy whose engine is the
+// one published before signatures (the last commit without them) knows no keys and asks for no `.sig`, so it installs the new,
+// unsigned version by its hash alone. That is how the first keyed version reaches the copies already out there.
+const SIN_FIRMAS = "e7f050bb6c56f0ede68520aa29c6fa727e7c176d";
+const motorAnteriorALasFirmas = (c) => writeFileSync(join(c, "scripts/lib/actualizar-paquete.mjs"),
+  execFileSync("git", ["show", `${SIN_FIRMAS}:scripts/lib/actualizar-paquete.mjs`], { encoding: "utf8", maxBuffer: 1 << 24 }));
+
+test("a copy published before signatures installs the first keyed version by its hash alone", { timeout: 240_000 }, async () => {
+  await ensayo({ ajustarNuevo: () => {}, ajustarPrevio: motorAnteriorALasFirmas, firma: "ausente" });
 });

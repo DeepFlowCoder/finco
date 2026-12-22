@@ -13,6 +13,7 @@ import { idDeLlave } from "./firma-formato.mjs";
 import { armarFirma, firmarConPem } from "../../ops/dev/firma/firmar-version.mjs";
 import { exigirSinLlave, registrarLlave } from "../../ops/dev/firma/ceremonia.mjs";
 import { verificarBorrador } from "../../ops/dev/firma/verificar-borrador.mjs";
+import { exigirLlavesDeLanzamiento } from "../../ops/dev/firma/formato-dev.mjs";
 
 const carpeta = mkdtempSync(join(tmpdir(), "firma-lanzamiento-"));
 after(() => rmSync(carpeta, { recursive: true, force: true }));
@@ -59,4 +60,15 @@ test("signing refuses to produce a file the app would reject: a key the app does
 test("exigirSinLlave refuses a role already in the keys file and accepts a missing file", () => {
   assert.throws(() => exigirSinLlave("recuperacion", archivo), /ya hay una llave de recuperacion/);
   assert.doesNotThrow(() => exigirSinLlave("enclave", join(carpeta, "vacio-no-existe.json")));
+});
+
+// Intent: FINC-70, «both public keys ship inside the app»: the keys the maintainer's ceremony produced (ids as printed by the
+// ceremony) are the ones the shipped file holds, each id is the digest of its own key, and the release gate accepts the file.
+test("the shipped keys file holds the maintainer's Secure Enclave and recovery public keys and satisfies the release gate", () => {
+  const embebidas = leerLlaves();
+  assert.deepEqual(embebidas.map((l) => [l.papel, l.id]), [
+    ["enclave", "bf17e06edea3a94a83245f1e26589205502863c0004be079a1376a6385082e14"],
+    ["recuperacion", "be2dbae1a255efb7657c50812343f8c9e3fcbee884be1fec13e4e364c293198d"],
+  ]);
+  assert.doesNotThrow(() => exigirLlavesDeLanzamiento());
 });
