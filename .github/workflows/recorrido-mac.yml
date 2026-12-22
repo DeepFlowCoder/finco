@@ -17,8 +17,8 @@
 # data (every folder is new and temporary), or reach outside the machine from the app under test (the journey refuses and
 # records every outbound connection, `tests/herramientas/sin-red.mjs`). The steps' screenshots are uploaded as an artifact.
 #
-# NOT CHANGED HERE: the update engine (FINC-80 owns it). FINC-57 («go back even if the new version does not open») and FINC-70
-# (the signature check) add their steps to `ops/dev/publicacion/recorrido-mac.mjs` when they land.
+# NOT CHANGED HERE: the update engine. FINC-70 (the signature check) adds its step to
+# `ops/dev/publicacion/recorrido-mac.mjs` when it lands.
 #
 # Every action is pinned by its full commit SHA (pinned-actions.test.mjs); Node is major 26, never `latest`. There is no
 # `paths:` filter: a filtered check does not run and reads as green. GitHub disables scheduled workflows of a public
