@@ -13,7 +13,7 @@
 // perfil). Nada de esto se calcula acá: lo deciden `ordenar-estados`, el plan y `ingesta-pdf`.
 
 import { esc, panel } from "../../pagina-local.mjs";
-import { mesCorto, fechaCorta, porQueNoSePudo } from "../../nombres-del-hogar.mjs";
+import { mesCorto, fechaCorta, porQueNoSePudo, DIFERENCIA_EXPLICADA } from "../../nombres-del-hogar.mjs";
 import { RUTAS } from "../contrato.mjs";
 import { pagina, oculto } from "./marco.mjs";
 import { corteSinLeerDicho, salidaDelCorte, salidasDelCorte } from "./registro.mjs";
@@ -165,7 +165,7 @@ function panelResultados(rs, cuenta) {
   if (!rs) return "";
   const fila = (r) => {
     const que = `<span class="es-que"><b>${esc(r.archivo)}</b><span class="es-sub">${esc(r.destino ?? "")}${r.periodo ? ` · ${esc(mes(r.periodo))}` : ""}</span>`;
-    if (r.estado === "entro") return `<li data-resultado="entro">${que}<span class="es-sub">✓ Entró al libro (${r.filas_nuevas ?? "?"} movimientos nuevos).</span></span>${tag("Incorporado", "ok")}</li>`;
+    if (r.estado === "entro") return `<li data-resultado="entro">${que}<span class="es-sub">✓ Entró al libro (${r.filas_nuevas ?? "?"} movimientos nuevos).${r.verificacion === "explicable" ? ` ${esc(DIFERENCIA_EXPLICADA)}` : ""}</span></span>${tag("Incorporado", "ok")}</li>`;
     if (r.estado === "requiere-ocr") return `<li data-resultado="requiere-ocr">${que}<span class="es-sub">Está en su carpeta. Es de imagen: léelo por OCR cuando quieras.</span></span>${botonOcr(r, cuenta)}</li>`;
     if (r.estado === "no-entro") return `<li data-resultado="${esc(r.motivo)}">${que}<span class="es-sub">✗ No entró. ${esc(porQueNoSePudo(r.motivo).porque)} Queda en su carpeta, en espera.</span></span>`
       + `<a class="es-enlace" href="${RUTAS.corregir}?institucion=${esc(encodeURIComponent(r.alias))}&amp;periodo=${esc(r.periodo)}">Ayudar a revisar la lectura →</a></li>`;

@@ -502,6 +502,9 @@ export function porQueNoSePudo(motivo) {
 
 const movimientos = (n) => `${n} movimiento${n === 1 ? "" : "s"}`;
 
+/** A load that entered typed (`verificacion: "explicable"`) is told in these same words by the load list and by the Estados result. */
+export const DIFERENCIA_EXPLICADA = "No cuadran exacto con el total del estado, pero la diferencia es de un tipo conocido (como compras a meses) y queda marcada para revisarla.";
+
 /**
  * Lo que salió de una carga que entró, en una frase: cuántos movimientos y si cuadran con el total del
  * propio estado (`verificacion` del acuse). Lo leído de una IMAGEN que cuadra confirma lo que lee igual
@@ -512,7 +515,7 @@ export function fraseDeResultado({ filas_nuevas: n = null, verificacion = null, 
   const cierre = n == null || n === 0 ? "" : ".";
   const comparacion = {
     cuadra: n ? `Leímos ${movimientos(n)} y ${n === 1 ? "cuadra" : "cuadran"} con el total del estado.` : `${leimos} Cuadra con el total del estado.`,
-    explicable: `${leimos}${cierre} No cuadran exacto con el total del estado, pero la diferencia es de un tipo conocido (como compras a meses) y queda marcada para revisarla.`,
+    explicable: `${leimos}${cierre} ${DIFERENCIA_EXPLICADA}`,
     "sin-verificar": `${leimos}${cierre} Todavía no podemos compararlos con el total de este estado: revísalos.`,
   }[verificacion] ?? `${leimos}${cierre}`;
   return via === "ocr" && verificacion !== "cuadra" ? `${comparacion} Lo leímos de una imagen: confirma el saldo con tu estado.` : comparacion;

@@ -308,6 +308,9 @@ test("§I4-6 · el contrato es fail-closed: un resultado sin motivo o un lote si
     const base = { version: 1, pagina: "estados", puerta: "mac", huecos: [], acuse: null, limites: { archivos: 1, mb_por_archivo: 1, mb_lote: 1 } };
     assert.deepEqual(validarEstado(base), []);
     assert.ok(validarEstado({ ...base, resultados: [{ estado: "no-entro", archivo: "a.pdf", alias: "bbva", periodo: "2026-01" }] }).some((e) => e.includes("sin-motivo")));
+    const entro = { estado: "entro", archivo: "a.pdf", alias: "amex", periodo: "2026-02", filas_nuevas: 3 };
+    assert.deepEqual(validarEstado({ ...base, resultados: [{ ...entro, verificacion: "explicable" }] }), []);
+    assert.ok(validarEstado({ ...base, resultados: [{ ...entro, verificacion: "casi" }] }).includes("estados.resultado#0:resultado"));
     assert.ok(validarEstado({ ...base, lote: { lote: "../x", token: null, docs: [{ estado: "sin-mes" }] } }).includes("estados.lote:sin-lote"));
     assert.ok(validarEstado({ ...base, recepcion: [{ nombre: "a.pdf", ok: false, motivo: "inventado", glosa: "una glosa larga" }] }).some((e) => e.includes("motivo")));
     const sinPedido = await m.pedir("POST", RUTAS.estadosGuardar, { cuerpo: { lote: "x", token: "y" } });

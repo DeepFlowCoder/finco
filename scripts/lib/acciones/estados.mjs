@@ -199,7 +199,7 @@ export async function aplicar(plan, { token } = {}, ejecutar = correr) {
     const a = c.ok ? await cargar.aplicar(c, { token: c.token }, ejecutar) : c;
     const r = a.ok ? a.resultados[0] : null;
     resultados.push(resultado(d, r?.ok
-      ? { estado: "entro", alias: texto.alias, periodo: texto.periodo, filas_nuevas: r.filas_nuevas }
+      ? { estado: "entro", alias: texto.alias, periodo: texto.periodo, filas_nuevas: r.filas_nuevas, verificacion: r.verificacion ?? null }
       : { estado: "no-entro", alias: texto.alias, periodo: texto.periodo, motivo: r?.motivo ?? a.motivo ?? "rechazado" }));
   }
   return { ok: true, resultados, movidos: movido.acuse.movidos };

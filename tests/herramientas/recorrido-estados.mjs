@@ -29,29 +29,34 @@ const fila = (y, partes) => partes.map(([x, t]) => palabra(x, y, t)).join("\n   
 
 /**
  * An American Express statement in the shape its reader documents (`scripts/lib/pdf-estado/amex.mjs`): the brand and the
- * printed card number on page one; a HORIZONTAL summary table (a header row and a row of five amounts: previous balance,
- * credits, new charges, payment to avoid interest, minimum payment); then dated rows of `day · description · amount`,
- * a payment marked «PAGO RECIBIDO GRACIAS». Figures are invented and close the identity
+ * printed card number on page one; a HORIZONTAL summary table (a header of two rows and a row of five amounts: previous
+ * balance, credits, new charges, payment to avoid interest, minimum payment); then dated rows of
+ * `day · description · amount`, a payment marked «PAGO RECIBIDO GRACIAS». Figures are invented and close the identity
  * previous − credits + charges = payment to avoid interest. `centavosDeMas` makes the printed charges total differ from
- * the rows by that many cents, which is how a statement «casi cuadra».
+ * the rows by that many cents, which is how a statement «casi cuadra»; `anterior` lets a later month open on the
+ * balance an earlier one closed.
  */
-export function estadoAmex({ dia = "16", tarjeta = "3711-111111-11111", centavosDeMas = 0 } = {}) {
+export function estadoAmex({ dia = "16", tarjeta = "3711-111111-11111", centavosDeMas = 0, anterior = 500000 } = {}) {
   const importe = (c) => (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2 });
   const compras = [["UNO", 80000], ["DOS", 45050]];
   const cargosImpresos = compras.reduce((a, [, c]) => a + c, 0) + centavosDeMas;
-  const anterior = 500000, pagos = 200000;
+  const pagos = 200000;
   const cierre = anterior - pagos + cargosImpresos;
   const detalle = [
     ...compras.map(([n, c], i) => [dia.padStart(2, "0"), ["TIENDA", "SINTETICA", n], importe(c), 200 + i * 14]),
     ["09", ["PAGO", "RECIBIDO", "GRACIAS"], importe(pagos), 200 + compras.length * 14],
   ];
-  // The header row that matches `/saldo anterior creditos cargos/` puts its labels within 40 points of their amounts; the long label starts left of its column so «generar» lands over it.
+  // The reader joins the header row that matches `/saldo anterior creditos cargos/` with the ONE row above it, and labels
+  // each amount with the header words within 40 points of it. So the row above carries only the first half of the two
+  // long labels, and the section title sits two rows up: directly above, it would join «saldo anterior» and lose the
+  // previous balance, and without it the explainable verdict cannot type a difference.
   const cuerpo = [
     // One token each: the classifier reads these lines as plain text, and `pdftotext` would split a drawn run into blocks.
     palabra(40, 40, "American Express Company Mexico"),
     palabra(40, 60, `Numero de Tarjeta: ${tarjeta}`),
-    corrida(40, 95, ["Resumen", "del", "periodo"]),
-    [corrida(40, 110, ["Saldo", "anterior"]), corrida(160, 110, ["Creditos"]), corrida(280, 110, ["Cargos"]), corrida(340, 110, ["Pago", "para", "no", "generar", "intereses"]), corrida(580, 110, ["Pago", "minimo"])].join("\n    "),
+    corrida(40, 80, ["Resumen", "del", "periodo"]),
+    [corrida(370, 100, ["Pago", "para", "no"]), corrida(580, 100, ["Pago"])].join("\n    "),
+    [corrida(40, 110, ["Saldo", "anterior"]), corrida(160, 110, ["Creditos"]), corrida(280, 110, ["Cargos"]), corrida(380, 110, ["generar", "intereses"]), corrida(580, 110, ["minimo"])].join("\n    "),
     fila(125, [[40, importe(anterior)], [160, importe(pagos)], [280, importe(cargosImpresos)], [400, importe(cierre)], [580, importe(40000)]]),
     ...detalle.map(([d, desc, imp, y]) => corrida(40, y, [d, ...desc, imp])),
   ].join("\n    ");

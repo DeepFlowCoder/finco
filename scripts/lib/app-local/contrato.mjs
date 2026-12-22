@@ -1271,7 +1271,7 @@ function erroresDeEstados(estado) {
     if (!Array.isArray(rs)) e.push("estados.resultados:no-lista");
     else rs.forEach((x, i) => {
       if (!RESULTADOS_DE_ESTADOS.includes(x?.estado) || !esTexto(x.archivo)) e.push(`estados.resultado#${i}:forma`);
-      else if (x.estado === "entro" && x.filas_nuevas != null && !esConteo(x.filas_nuevas)) e.push(`estados.resultado#${i}:filas`);
+      else if (x.estado === "entro" && ((x.filas_nuevas != null && !esConteo(x.filas_nuevas)) || (x.verificacion != null && !VERIFICACIONES_APP.includes(x.verificacion)))) e.push(`estados.resultado#${i}:resultado`);
       else if (["no-entro", "detenido"].includes(x.estado) && !RE_KEBAB.test(x.motivo ?? "")) e.push(`estados.resultado#${i}:sin-motivo`);
       else if (["entro", "no-entro", "requiere-ocr"].includes(x.estado) && (!esTexto(x.alias) || !RE_MES.test(x.periodo ?? ""))) e.push(`estados.resultado#${i}:sin-alias`);
     });
