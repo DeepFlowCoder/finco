@@ -206,3 +206,30 @@ test('P4: «Tu estado de nov ya está. Falta el pago mínimo: su lector todavía
   assert.match(es, /name="campo" value="pago_minimo"><button class="reg-sec reg-chico" type="submit">Lo veo en la app de mi banco<\/button>/);
   assert.doesNotMatch(es, /Si falta un dato del corte, trae su estado de cuenta/);
 });
+
+// A card whose minimum payment is already known (typed from the bank's portal) is left missing only the
+// balance at the cut-off, which is not looked up in the statement. Estados builds that button from its
+// account, which carries no step name, so the case is checked on both screens.
+test('P4: Estados of a card missing only the balance at the cut-off offers to note it from the bank app, as Poner al día does', () => {
+  const participantes = [{ id: 1, nombre: 'Persona alfa' }];
+  const porEntidad = { tarjeta: [{ etiqueta: 'Amex sintética', institucion: 'amex-sint', participante_id: 1, limite_centavos: 900, tasa: '40', corte: 12, pago: 2, pago_minimo_centavos: 40000 }] };
+  const marcas = [...['limite', 'tasa', 'corte', 'pago', 'cat'].map((campo) => ({ entidad: 'tarjeta', etiqueta: 'Amex sintética', campo, fuente: 'estado-de-cuenta', verificado_en: '2026-11-12' })),
+    { entidad: 'tarjeta', etiqueta: 'Amex sintética', campo: 'pago_minimo', fuente: 'portal', verificado_en: '2026-11-20' }];
+  const pendientes = componerPendientesDatos({ hoy, participantes, porEntidad, documentos: [], verificaciones: marcas,
+    cobertura: { cuentas: [{ cuenta: 'amex-sint', filas: [{ periodo: '2026-10', estado: 'cargado' }, { periodo: '2026-11', estado: 'cargado' }] }] } });
+  const v = { pendientes, participantes: ['Persona alfa'], plantillas: {}, pide: { pide: [] },
+    fichas: { tarjeta: [{ etiqueta: 'Amex sintética', ultimo_estado: '2026-11', campos: [{ bandera: 'institucion', valor: 'amex-sint' }, { bandera: 'titular', valor: 'Persona alfa' }], conteo: {} }], prestamo: [], cuenta: [] } };
+  const p = puestaDeRegistro(v);
+  const s = p.pasos.cuentas[0].pasos.find((x) => x.paso === 'estados');
+  assert.deepEqual([s.corte_sin_leer, s.ultimo], [['saldo'], '2026-11']);
+  const anotar = /action="\/registro\/ficha"><input type="hidden" name="entidad" value="tarjeta"><input type="hidden" name="modo" value="editar"><input type="hidden" name="etiqueta" value="Amex sintética"><input type="hidden" name="campo" value="saldo">[\s\S]*?<button class="pap-primero" type="submit">Anotar el saldo al corte desde la app<\/button>/;
+  assert.match(render(v, p).match(/aria-labelledby="pap-paso-t"[\s\S]*?<\/section>/)?.[0] ?? '', anotar);
+  // The Estados account is built from that step the way its route builds it (`contextoEstados`).
+  const cuenta = { clave: 'a'.repeat(64), etiqueta: 'Amex sintética', de: 'todo', entidad: 'tarjeta', meses: s.meses, sin_mes: s.sin_mes, primero: null, corte_sin_leer: s.corte_sin_leer, ultimo: s.ultimo };
+  const estado = { pagina: 'estados', puerta: 'mac', cuenta, limites: { archivos: 1, mb_por_archivo: 1, mb_lote: 1 } };
+  assert.deepEqual(validarEstado(estado).filter((x) => x.startsWith('estados')), []);
+  const es = paginaEstados(estado);
+  assert.match(es, /Tu estado de nov 2026 ya está\. Falta el saldo al corte: la lectura de tu estado no lo pudo confirmar\./);
+  assert.match(es, anotar);
+  assert.doesNotMatch(es, /action="\/registro\/buscar"/, 'the balance is not looked up in the statement');
+});
