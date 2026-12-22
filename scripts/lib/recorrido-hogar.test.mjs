@@ -8,11 +8,12 @@
 // salta: se deja fuera y queda en su propio arreglo; la lista de abajo dice cuáles entran y cuáles no.
 //
 //   In:  1 guided start · 2 one statement per issuer `perfiles.json` announces (amex, santander crédito, bbva and hsbc
-//        reconcile; one does not and stays out) · 3 the board's first action names the debt, the amount to pay and who
-//        says it · 4 a row fixed in «Corregir» is judged again by the reconciliation · 5 export from «Tus datos» ·
-//        6 import into another install and cancel over a household with data · 7 the second person, through
-//        «¿Quién eres?» and through the phone door · 8 no network and no advisor.
-//   Out: the «casi cuadra» statement off by cents (no invented statement enters marked that way by the app).
+//        reconcile; one does not and stays out; an Amex statement off by two cents enters marked as an explained
+//        difference) · 3 the board's first action names the debt, the amount to pay and who says it · 4 a row fixed in
+//        «Corregir» is judged again by the reconciliation · 5 export from «Tus datos» · 6 import into another install
+//        and cancel over a household with data · 7 the second person, through «¿Quién eres?» and through the phone door
+//        · 8 no network and no advisor.
+//   Out: none.
 //
 // Material SINTÉTICO bajo el temporal del sistema (`recorrido-hogar.mjs`); ningún test lee `data/`.
 // Correr: node --test scripts/lib/recorrido-hogar.test.mjs
@@ -30,6 +31,7 @@ import { configuracionHogar, crearManejadorHogar } from "./hogar-receptor.mjs";
 import { rutaHogar } from "./hogar-unidad.mjs";
 import { abrirInstalacion, altaDeFicha, altaDeIngreso, formularios, incorporarEstado, textoVisible } from "../../tests/herramientas/recorrido-hogar.mjs";
 import { MARCAS, estadoAmex, estadoDeFixture } from "../../tests/herramientas/recorrido-estados.mjs";
+import { DIFERENCIA_EXPLICADA } from "./nombres-del-hogar.mjs";
 
 // Un reloj fijo: el registro de un dato de portal lleva la fecha de HOY, y «hoy» no puede moverse entre corridas.
 const HOY = "2026-02-03T18:00:00Z";
@@ -78,6 +80,7 @@ test("recorrido · un hogar nuevo, de punta a punta, sin red y sin asesor", { ti
     });
 
     const entra = (r, n) => assert.match(r.resultado, new RegExp(`✓ Entró al libro \\(${n} movimientos nuevos\\)`), r.resultado.slice(0, 400));
+    let traerAmex = null;
 
     await t.test("2 · un estado por cada emisor entra por las rutas de la app y cuadra", async () => {
       const bbva = await incorporarEstado(A.web, { nombre: "bbva-2026-01.pdf", bytes: estadoDeFixture("estado-bbva-sintetico.xhtml", MARCAS.bbva) });
@@ -91,8 +94,10 @@ test("recorrido · un hogar nuevo, de punta a punta, sin red y sin asesor", { ti
       const registro = await A.web.get("/registro?de=todo");
       const traer = registro.cuerpo.match(/href="(\/estados\?cuenta=[^"]+)"/)?.[1].replace(/&amp;/g, "&");
       assert.ok(traer, "«Traer el estado» no llevó a la cuenta");
-      const amex = await incorporarEstado(A.web, { nombre: "amex-2026-01.pdf", bytes: estadoAmex(), consulta: traer.slice(traer.indexOf("?")) });
+      traerAmex = traer.slice(traer.indexOf("?"));
+      const amex = await incorporarEstado(A.web, { nombre: "amex-2026-01.pdf", bytes: estadoAmex(), consulta: traerAmex });
       entra(amex, 3);
+      assert.ok(!amex.resultado.includes(DIFERENCIA_EXPLICADA), "an exact statement is not told as a difference");
 
       assert.deepEqual(leer(A.libro, "SELECT institucion, periodo FROM estado_cuenta ORDER BY institucion").map((x) => `${x.institucion}:${x.periodo}`),
         ["amex:2026-01", "bbva:2026-01", "hsbc:2026-01", "santander/likeu:2026-01"]);
@@ -100,12 +105,27 @@ test("recorrido · un hogar nuevo, de punta a punta, sin red y sin asesor", { ti
         ["amex:2026-01", "bbva:2026-01", "hsbc:2026-01", "santander/likeu:2026-01"], "cada estado que entró dejó su aserción de saldo");
     });
 
+    await t.test("2 · an Amex statement off by two cents enters typed as an explained difference, and the app says so", async () => {
+      // Two cents fit inside Amex's rounding tolerance: the statement enters, and never as a plain match.
+      const [enero] = leer(A.libro, "SELECT saldo_cierre_centavos AS cierre FROM asercion_saldo WHERE institucion = 'amex' AND periodo = '2026-01'");
+      const amex = await incorporarEstado(A.web, { nombre: "amex-2026-02.pdf", bytes: estadoAmex({ centavosDeMas: 2, anterior: enero.cierre }), consulta: traerAmex });
+      entra(amex, 3);
+      assert.ok(amex.resultado.includes(DIFERENCIA_EXPLICADA), amex.resultado.slice(0, 400));
+      assert.deepEqual(leer(A.libro, "SELECT periodo, veredicto_tipo, residual_centavos FROM asercion_saldo WHERE institucion = 'amex' ORDER BY periodo"), [
+        { periodo: "2026-01", veredicto_tipo: null, residual_centavos: null },
+        { periodo: "2026-02", veredicto_tipo: "descuadre-explicable", residual_centavos: 2 },
+      ]);
+      const estados = textoVisible((await A.web.get("/estados")).cuerpo);
+      assert.match(estados, /amex · feb 2026 ◌ Diferencia explicada ◌ Diferencia explicada ✓ Cuadra/, "«Cuadre y continuidad» marks the month and chains it to January");
+      assert.match(estados, /amex · ene 2026 ✓ Cuadra/);
+    });
+
     await t.test("2 · un estado cuyo pie y resumen no concuerdan no entra al libro", async () => {
       const antes = leer(A.libro, "SELECT COUNT(*) AS n FROM transaccion")[0].n;
       const r = await incorporarEstado(A.web, { nombre: "bbva-2026-02.pdf", bytes: estadoDeFixture("estado-bbva-pie-y-resumen-no-concuerdan.xhtml", MARCAS.bbva) });
       assert.match(r.resultado, /✗ No entró\. Los movimientos que leímos no suman el total que dice el estado/, r.resultado.slice(0, 400));
       assert.equal(leer(A.libro, "SELECT COUNT(*) AS n FROM transaccion")[0].n, antes, "el rechazado no dejó movimientos");
-      assert.equal(leer(A.libro, "SELECT COUNT(*) AS n FROM estado_cuenta WHERE periodo = '2026-02'")[0].n, 0);
+      assert.equal(leer(A.libro, "SELECT COUNT(*) AS n FROM estado_cuenta WHERE institucion = 'bbva' AND periodo = '2026-02'")[0].n, 0);
     });
 
     await t.test("3 · the board's first action names the debt, the amount to pay and who says it", async () => {
