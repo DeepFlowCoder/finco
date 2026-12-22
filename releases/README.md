@@ -95,7 +95,7 @@ The app installs an approved version and goes back to the previous one from its 
 engine: `scripts/lib/actualizar-paquete.mjs`, called by the package's `instalador/ofertas.sh` and `instalador/cambiar.sh`.
 An install does not replace the household data. Publishing a release does not install it on anyone's Mac.
 
-- **Install.** Download the `.dmg` of the tag, check it against its published SHA256, mount it, check version, commit,
+- **Install.** Download the `.dmg` of the tag, check it against its published SHA256 and its `.sig` (a signature from a key in `scripts/lib/llaves-firma.json`) before mounting anything, mount it, check version, commit,
   signature and chip; rehearse the new version on a private copy of the ledger (migrations, then its server and «Tu
   registro»), refusing with nothing changed when that fails; copy the running `finco.app` to `.versiones/anterior-nuevo` and take a restore point of the
   ledger. The swap is two renames (the package moves to `.finco-viejo-*`, the new app takes its place). Each rename is

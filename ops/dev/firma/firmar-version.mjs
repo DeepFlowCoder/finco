@@ -64,7 +64,7 @@ async function principal() {
     const dmg = bajar(nombre), huellaArchivo = bajar(`${nombre}.sha256`);
     const sha256 = createHash("sha256").update(readFileSync(dmg)).digest("hex");
     if (!readFileSync(huellaArchivo, "utf8").startsWith(sha256)) falla("el dmg del borrador no coincide con su .sha256");
-    const att = spawnSync("gh", ["attestation", "verify", dmg, "--repo", o.repo, "--signer-workflow", `${o.repo}/.github/workflows/release.yml`], { stdio: "inherit" });
+    const att = spawnSync("gh", ["attestation", "verify", dmg, "--repo", o.repo, "--signer-workflow", `${o.repo}/.github/workflows/release.yml`, "--source-ref", "refs/heads/main", "--deny-self-hosted-runners"], { stdio: "inherit" });
     if (att.status !== 0) falla("el dmg no trae la atestación de construcción del flujo de publicación: no se firma");
     console.log(`Firmando ${nombre} (${sha256.slice(0, 12)}…) como ${version}`);
     let firmador, idLlave;

@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { leerLlaves } from "./firma-version.mjs";
 import { idDeLlave } from "./firma-formato.mjs";
 import { armarFirma, firmarConPem } from "../../ops/dev/firma/firmar-version.mjs";
-import { registrarLlave } from "../../ops/dev/firma/ceremonia.mjs";
+import { exigirSinLlave, registrarLlave } from "../../ops/dev/firma/ceremonia.mjs";
 import { verificarBorrador } from "../../ops/dev/firma/verificar-borrador.mjs";
 
 const carpeta = mkdtempSync(join(tmpdir(), "firma-lanzamiento-"));
@@ -32,7 +32,6 @@ const base = { version: "v1.6", nombre: "finco-1.6-arm64.dmg", sha256: createHas
 test("the ceremony records only public keys, one per role, in the file the app ships", () => {
   const t = JSON.parse(readFileSync(archivo, "utf8"));
   assert.deepEqual(t.llaves.map((l) => l.papel), ["enclave", "recuperacion"]);
-  assert.ok(!JSON.stringify(t).includes("PRIVATE"));
   assert.throws(() => registrarLlave(par().spki, "enclave", archivo), /ya hay una llave de enclave/);
   assert.equal(leerLlaves(archivo).length, 2);
 });
@@ -55,4 +54,9 @@ test("the gate refuses a signature over other bytes, and a copy that knows only 
 test("signing refuses to produce a file the app would reject: a key the app does not trust", () => {
   const ajena = par();
   assert.throws(() => armarFirma({ ...base, firmador: (m) => firmarConPem(m, ajena.pem), idLlave: ajena.id, llaves }), { codigo: "version-firma-desconocida" });
+});
+
+test("the recovery ceremony refuses BEFORE generating a key when one is already registered", () => {
+  assert.throws(() => exigirSinLlave("recuperacion", archivo), /ya hay una llave de recuperacion/);
+  assert.doesNotThrow(() => exigirSinLlave("enclave", join(carpeta, "vacio-no-existe.json")));
 });

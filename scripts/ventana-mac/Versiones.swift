@@ -56,7 +56,7 @@ enum Versiones {
 
     /// What the person is told before an install: the package engine downloads, checks and swaps the app.
     static func textoDeInstalar() -> String {
-        return "finco se apaga unos minutos. Descarga la versión nueva de GitHub, comprueba su huella SHA256, guarda la versión que tienes y un punto de restauración de tus datos, y se vuelve a abrir. Tus datos no se tocan. Si algo falla, te quedas con la versión que tienes."
+        return "finco se apaga unos minutos. Descarga la versión nueva de GitHub, comprueba la firma del autor y su huella SHA256, guarda la versión que tienes y un punto de restauración de tus datos, y se vuelve a abrir. Tus datos no se tocan. Si algo falla, te quedas con la versión que tienes."
     }
 
     /// What is said when there is nothing to go back to, with the reason.

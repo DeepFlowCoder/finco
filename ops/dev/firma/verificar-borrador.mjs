@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
-import { verificarFirma } from "../../../scripts/lib/firma-version.mjs";
+import { leerLlaves, verificarFirma } from "../../../scripts/lib/firma-version.mjs";
 import { exigirLlavesDeLanzamiento } from "./formato-dev.mjs";
 
 export function verificarBorrador({ version, dmg, textoFirma, llaves }) {
@@ -21,13 +21,17 @@ export function verificarBorrador({ version, dmg, textoFirma, llaves }) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { values: o } = parseArgs({ options: { version: { type: "string" }, dmg: { type: "string" }, sig: { type: "string" } }, strict: true });
   if (!/^v\d+\.\d+(?:\.\d+)?$/.test(o.version ?? "") || !o.dmg || !o.sig) { console.error("uso: verificar-borrador --version vX.Y --dmg <archivo> --sig <archivo>"); process.exit(2); }
-  const { leerLlaves } = await import("../../../scripts/lib/firma-version.mjs");
+  const llaves = leerLlaves();
+  try { exigirLlavesDeLanzamiento(llaves); } catch {
+    console.error(`${o.version} no puede firmarse todavía: este commit no trae las dos llaves (Secure Enclave y recuperación) en scripts/lib/llaves-firma.json.\nHaz la ceremonia de llaves (node ops/dev/firma/ceremonia.mjs) y mezcla el archivo de llaves antes de publicar.`);
+    process.exit(1);
+  }
   let sig;
   try { sig = readFileSync(o.sig, "utf8"); } catch { sig = null; }
   if (sig === null) {
     console.error(`${o.version} no tiene firma. Firma el borrador en tu Mac con:\n  node ops/dev/firma/firmar-version.mjs ${o.version}\nEso adjunta la firma y reanuda este flujo.`);
     process.exit(1);
   }
-  try { const k = verificarBorrador({ version: o.version, dmg: readFileSync(o.dmg), textoFirma: sig, llaves: leerLlaves() }); console.log(`firma válida de la llave ${k.papel} (${k.id.slice(0, 16)}…)`); }
+  try { const k = verificarBorrador({ version: o.version, dmg: readFileSync(o.dmg), textoFirma: sig, llaves }); console.log(`firma válida de la llave ${k.papel} (${k.id.slice(0, 16)}…)`); }
   catch (e) { console.error(`la firma de ${o.version} no sirve: ${e.codigo ?? e.message}`); process.exit(1); }
 }

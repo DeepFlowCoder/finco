@@ -201,6 +201,19 @@ test("consultarOferta: una versión sin su firma no se ofrece y se dice por qué
   assert.deepEqual(o.omitidas, [{ version: "v1.5", motivo: "sin-paquete" }, { version: "v1.4", motivo: "sin-firma" }]);
 });
 
+test("consultarOferta: a newest release without its .sig does not hide an older signed one that is still newer than the installed", async (t) => {
+  const h = hogar(t);
+  const { sistema: s } = sistema();
+  const sinFirma = (v) => ({ tag_name: v, draft: false, prerelease: false, body: NOTAS(v), assets: ["", ".sha256"].map((x) => ({ name: `finco-${v.slice(1)}-arm64.dmg${x}`, browser_download_url: `${FUENTE.descargas}/${v}/finco-${v.slice(1)}-arm64.dmg${x}` })) });
+  const conFirma = (v) => ({ ...sinFirma(v), assets: ["", ".sha256", ".sig"].map((x) => ({ name: `finco-${v.slice(1)}-arm64.dmg${x}`, browser_download_url: `${FUENTE.descargas}/${v}/finco-${v.slice(1)}-arm64.dmg${x}` })) });
+  const fetchFn = async (url, ...r) => (url === `${FUENTE.api}/releases?per_page=30` ? new Response(JSON.stringify([sinFirma("v1.6"), conFirma("v1.5"), conFirma("v1.4")])) : s.fetchFn(url, ...r));
+  const registro = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
+  const o = await consultarOferta({ registro, chip: "arm64", fetchFn, fuente: FUENTE });
+  assert.equal(o.estado, "lista");
+  assert.equal(o.version, "v1.5");
+  assert.deepEqual(o.omitidas, [{ version: "v1.6", motivo: "sin-firma" }]);
+});
+
 for (const [firma, codigo] of [["ausente", "version-sin-firma"], ["de-otra-llave", "version-firma-desconocida"], ["de-otro-paquete", "version-firma-no-coincide"]]) {
   test(`instalar con la firma «${firma}»: se niega con ${codigo}, antes de montar nada y sin tocar NADA`, async (t) => {
     const h = hogar(t);

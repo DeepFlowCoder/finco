@@ -10,12 +10,13 @@
 // manager and nowhere else: this script never writes it to a file or to the standard output.
 import { execFileSync, spawnSync } from "node:child_process";
 import { generateKeyPairSync, verify } from "node:crypto";
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { leerLlaves } from "../../../scripts/lib/firma-version.mjs";
 import { idDeLlave, mensajeFirmado } from "../../../scripts/lib/firma-formato.mjs";
 import { ARCHIVO_LLAVES } from "./formato-dev.mjs";
+import { escribirEnPantalla } from "../../../scripts/lib/pantalla.mjs";
 import { CARPETA_FIRMA, firmarConEnclave } from "./firmar-version.mjs";
 
 const RAIZ = fileURLToPath(new URL("../../../", import.meta.url));
@@ -24,14 +25,21 @@ const HANDLE = join(CARPETA_FIRMA, "llave-enclave.handle");
 const FIRMANTE = join(CARPETA_FIRMA, "firmante");
 
 /** Adds one public key to the file; refuses a second key of the same role (a replacement is a deliberate, reviewed edit). */
-export function registrarLlave(spki, papel, ruta = ARCHIVO_LLAVES) {
+export function exigirSinLlave(papel, ruta = ARCHIVO_LLAVES) {
   const t = existsSync(ruta) ? JSON.parse(readFileSync(ruta, "utf8")) : { formato: 1, llaves: [] };
   if (t.llaves.some((l) => l.papel === papel)) throw new Error(`ya hay una llave de ${papel} en ${ruta}`);
+  return t;
+}
+
+export function registrarLlave(spki, papel, ruta = ARCHIVO_LLAVES) {
+  const t = exigirSinLlave(papel, ruta);
   t.llaves.push({ id: idDeLlave(spki), papel, spki });
   writeFileSync(ruta, `${JSON.stringify(t, null, 2)}\n`);
 }
 
 function enclave() {
+  try { exigirSinLlave("enclave"); } catch (e) { falla(e.message); }
+  if (existsSync(HANDLE)) falla(`ya existe ${HANDLE}: no se sobrescribe una llave`);
   if (spawnSync("uname", ["-s"], { encoding: "utf8" }).stdout.trim() !== "Darwin") falla("esto sólo corre en un Mac");
   mkdirSync(CARPETA_FIRMA, { recursive: true, mode: 0o700 });
   chmodSync(CARPETA_FIRMA, 0o700);
@@ -43,13 +51,13 @@ function enclave() {
 }
 
 function recuperacion() {
+  // Before a key exists: a second run must refuse without showing a private key no app would trust.
+  try { exigirSinLlave("recuperacion"); } catch (e) { falla(e.message); }
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
   const pem = privateKey.export({ type: "pkcs8", format: "pem" });
   // The terminal itself, never stdout: a pipe, a log or an agent's capture cannot hold it.
-  let tty;
-  try { tty = openSync("/dev/tty", "w"); } catch { falla("no hay terminal: la llave de recuperación sólo se muestra en una terminal"); }
-  writeSync(tty, `\nLLAVE PRIVADA DE RECUPERACIÓN. Cópiala AHORA a tu gestor de contraseñas; no se guarda en ningún otro lado.\n\n${pem}\n`);
-  closeSync(tty);
+  const r = escribirEnPantalla(`\nLLAVE PRIVADA DE RECUPERACIÓN. Cópiala AHORA a tu gestor de contraseñas; no se guarda en ningún otro lado.\n\n${pem}`);
+  if (!r.ok) falla("no hay terminal: la llave de recuperación sólo se muestra en una terminal");
   registrarLlave(publicKey.export({ type: "spki", format: "der" }).toString("base64"), "recuperacion");
   console.log("Clave pública de recuperación registrada. Confirma en tu gestor que la llave quedó guardada antes de cerrar esta terminal.");
 }

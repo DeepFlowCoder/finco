@@ -3,7 +3,7 @@ receipt: 0531
 clauses: [SPEC-app-local§versiones]
 code_sha: 589bffd
 verifier: code
-novedad: finco now installs an update only if it carries the author's signature, a key kept on his Mac and not on the site where versions are published.
+novedad: finco now installs an update only if it carries the author's signature, a key kept on the author's Mac and not on the site where versions are published.
 novedad_es: finco ahora instala una actualización sólo si trae la firma de su autor, una llave que está en su Mac y no en el sitio donde se publican las versiones.
 ---
 

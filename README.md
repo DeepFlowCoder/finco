@@ -80,7 +80,7 @@ trae su historia ni sus recibos (`receipts/` parte del número donde se quedó e
 
 A version is published when its notes merge: the release rehearses the previous published version installing it and going
 back on an invented household, and only then publishes `finco-X.Y-arm64.dmg` (Apple Silicon only, no Intel Mac installer),
-its SHA256 hash and the notes (in English on the release page; the app shows them in Spanish). In the app, «Novedades» › «Buscar versión nueva» checks GitHub only when you
+its SHA256 hash, its signature (a `.sig` from the author's key, which the app checks before installing) and the notes (in English on the release page; the app shows them in Spanish). In the app, «Novedades» › «Buscar versión nueva» checks GitHub only when you
 press it. Installing saves the previous app and a restore point without replacing the household's data. Going back
 keeps the current data when the ledger's migrations match the saved point. If they differ, or an interrupted restore
 must finish, finco asks a second time before restoring earlier data. See `releases/README.md` for the release process.

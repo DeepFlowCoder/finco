@@ -420,6 +420,6 @@ jobs:
       - name: The provenance attestation of the public dmg
         run: |
           curl -fsSL -o "$RUNNER_TEMP/finco.dmg" "https://github.com/$GH_REPO/releases/download/$VERSION/finco-${VERSION#v}-arm64.dmg"
-          gh attestation verify "$RUNNER_TEMP/finco.dmg" --repo "$GH_REPO" --signer-workflow "$GH_REPO/.github/workflows/release.yml"
+          gh attestation verify "$RUNNER_TEMP/finco.dmg" --repo "$GH_REPO" --signer-workflow "$GH_REPO/.github/workflows/release.yml" --source-ref refs/heads/main --deny-self-hosted-runners
       - name: Live (the previous reader, the download page and the hash)
         run: node ops/dev/publicacion/comprobar-publicada.mjs --version "$VERSION" --previa "$PREVIA" --repo "$GH_REPO" --raiz-previa "$RUNNER_TEMP/previa" --huella "$HUELLA"
