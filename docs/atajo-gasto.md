@@ -61,6 +61,15 @@ Abre sólo `POST /anotar/linea`, en JSON. Cualquier otra ruta o página con la l
 La puerta exige `Origin` de la propia puerta a todo POST; esa excepción (sin `Origin`) existe sólo para dos rutas,
 en JSON: `POST /anotar/linea` con llave y `POST /atajo/emparejar` con código (`EXCEPCIONES_DE_ORIGEN` en `rutas-hogar.mjs`).
 
+## Compartir: «Mandar a finco»
+
+Un tercer atajo, «Mandar a finco», sale en la hoja Compartir del iPhone (`ActionExtension`, entrada de texto): desde
+cualquier app, Compartir → «Mandar a finco» manda el texto compartido a finco como un gasto, igual que «Gasto» manda lo
+que se dicta, y por el mismo camino: la misma llave de «Gasto emparejar», la misma cola `gasto-pendiente.json` y la misma
+ruta `POST /anotar/linea`. No abre nada nuevo en la puerta. Cada renglón compartido es un gasto; si no se comparte texto
+sólo manda lo pendiente. Un PDF de estado de cuenta NO viaja por aquí: esa llave abre una sola ruta de JSON, y mandar
+un PDF con llave sería otra ruta y otro permiso, que el capitán decide aparte.
+
 ## HTTP dentro de la tailnet
 
 El atajo usa `http://` dentro de Tailscale (puerta 8094; no se toca). Si Atajos no lo acepta, NO se pasa a
@@ -68,23 +77,23 @@ https por cuenta propia: se pregunta al capitán.
 
 ## Instalar con AirDrop
 
-Los dos atajos salen del repo como archivos: `scripts/lib/atajo-gasto-archivo.mjs` arma cada uno con las acciones de la
+Los tres atajos salen del repo como archivos: `scripts/lib/atajo-gasto-archivo.mjs` arma cada uno con las acciones de la
 receta de abajo, en el mismo orden (`atajo-gasto-archivo.test.mjs` fija el conteo, los archivos, las peticiones y qué
 sale de la cola). Atajos sólo importa un archivo FIRMADO, y lo firma `shortcuts sign` de macOS con la cuenta de iCloud
 de la Mac, en modo «cualquiera» (`--mode anyone`): Apple valida una copia de las acciones en iCloud y devuelve el
 archivo firmado. La copia no lleva la llave ni la dirección de la puerta (las pone el emparejamiento en el iPhone). El
 modo «personas que me conocen» no sirve en macOS 15.7: dice que firmó y no deja archivo.
 
-1. En la Mac con sesión de iCloud: `node scripts/atajo-gasto-archivo.mjs <carpeta> --firmar` deja `Gasto emparejar.shortcut`
-   y `Gasto.shortcut` en `<carpeta>`. El archivo firmado lleva la identidad de quien lo firmó: `*.shortcut` está en
+1. En la Mac con sesión de iCloud: `node scripts/atajo-gasto-archivo.mjs <carpeta> --firmar` deja `Gasto emparejar.shortcut`,
+   `Gasto.shortcut` y `Mandar a finco.shortcut` en `<carpeta>`. El archivo firmado lleva la identidad de quien lo firmó: `*.shortcut` está en
    `.gitignore` y no se sube. Sin `--firmar` deja el plist sin firmar (`.plist`), que sólo sirve para revisarlo.
 2. Mandar cada archivo por AirDrop al iPhone y tocar «Añadir atajo».
-3. En Atajos, abrir los dos y mirar que cada «Obtener archivo» y «Guardar archivo» diga «En mi iPhone»; si dice otra
+3. En Atajos, abrir los tres y mirar que cada «Obtener archivo» y «Guardar archivo» diga «En mi iPhone»; si dice otra
    carpeta, elegir ahí «En mi iPhone».
 
 ## Receta de acciones en Atajos
 
-Es lo que llevan los archivos, y el camino para armarlos a mano si AirDrop no sirve: DOS atajos con las acciones de
+Es lo que llevan los archivos, y el camino para armarlos a mano si AirDrop no sirve: TRES atajos con las acciones de
 abajo, en orden (nombres de la app en español; un nombre puede variar un poco). Cada acción cita la salida de otra
 por su nombre (variable mágica) o por una variable con el nombre que se indica.
 
@@ -169,6 +178,13 @@ la trata como varios elementos). Si el archivo no existe, la cola es vacía. Las
 Una respuesta que no es `200` (sin red, `409`, `403`) no trae `id` y la línea queda en `Quedan`; sólo se quita la
 línea cuyo `id` vuelve en `resultados` con un `estado` distinto de `pendiente`.
 
+### Atajo «Mandar a finco» (86 acciones)
+
+Es «Gasto» con una diferencia: no hay «Pedir entrada» (la acción 15 de «Gasto»). «Dividir texto» parte directamente la
+`Entrada del atajo` (`Shortcut Input`, texto que entrega Compartir) por «Nuevas líneas» → `Renglones`. Las demás
+acciones, en el mismo orden, con «Mandar a finco» donde «Gasto» dice su propio nombre en un aviso («Abre «Mandar a finco»
+otra vez…»). Se declara para la hoja Compartir (`WFWorkflowTypes` = `ActionExtension`) con entrada de texto.
+
 ## Sin comprobar en el iPhone
 
 Lo que sólo se ve en el iPhone y se prueba con el capitán al reinstalar los dos atajos. Ya comprobado en el iPhone
@@ -183,6 +199,8 @@ de las acciones. De los atajos que guían:
   error de conexión.
 - El menú «¿Cómo das el código?» y escribir el código (la puerta conocida sale de `gasto-llave.json`).
 - Que «Gasto emparejar» reciba el enlace como entrada desde otro atajo y no aparezca en Compartir.
+- Que «Mandar a finco» aparezca en la hoja Compartir de Safari y de Notas con un texto seleccionado, y que «Compartir» con una
+  imagen o un PDF no lo ofrezca (sólo acepta texto).
 - Que «Ejecutar» el enlace `shortcuts://run-shortcut?...&input=text&text=` entregue ese texto como entrada de «Gasto emparejar»
   desde Safari o desde la app instalada de finco (con el capitán). Si no la entrega, «Gasto emparejar» cae al portapapeles o
   al QR, y los caminos de la Mac siguen.
@@ -199,6 +217,6 @@ iPhone.
 
 ## Paso del capitán
 
-Instalar los dos atajos con AirDrop (arriba) o, si no se puede, armarlos a mano una vez con la receta (158 acciones
+Instalar los tres atajos con AirDrop (arriba) o, si no se puede, armarlos a mano una vez con la receta (244 acciones
 en total), y emparejar escaneando el QR (con FIC-52 hecho, que deja la puerta del hogar encendida). Quien ya los tiene
-debe reinstalar los DOS: «Gasto» llama a «Gasto emparejar» por su nombre y la versión anterior no sabe guiar.
+debe reinstalar los TRES: «Gasto» llama a «Gasto emparejar» por su nombre y la versión anterior no sabe guiar.

@@ -308,6 +308,23 @@ test("«Gasto emparejar» acepta un texto de entrada y no aparece en Compartir",
   assert.deepEqual(gasto.WFWorkflowTypes, []);
 });
 
+test("«Mandar a finco» sale en Compartir con texto, no pregunta el gasto y manda por la misma ruta y la misma llave que «Gasto»", () => {
+  const todos = Object.fromEntries(atajosGasto().map((x) => [x.nombre, x.atajo]));
+  const compartir = todos["Mandar a finco"];
+  assert.deepEqual(compartir.WFWorkflowTypes, ["ActionExtension"]);
+  assert.deepEqual(compartir.WFWorkflowInputContentItemClasses, ["WFStringContentItem"]);
+  for (const otro of ["Gasto", "Gasto emparejar"]) assert.ok(!todos[otro].WFWorkflowTypes.includes("ActionExtension"), `«${otro}» no va en Compartir`);
+  const acciones = compartir.WFWorkflowActions;
+  assert.ok(!acciones.some((a) => id(a) === "ask"), "el gasto llega de Compartir: no se pregunta");
+  const partir = acciones.find((a) => id(a) === "text.split");
+  assert.deepEqual(p(partir).text.Value, { Type: "ExtensionInput" });
+  assert.equal(acciones.length, accionesGasto().length - 1);
+  const rutasPedidas = (as) => as.filter((a) => id(a) === "downloadurl").map((a) => JSON.stringify([p(a).WFURL, p(a).WFHTTPMethod, p(a).WFHTTPHeaders]).replace(/[0-9A-F]{8}-[0-9A-F-]{27}/g, "uuid"));
+  assert.deepEqual(rutasPedidas(acciones), rutasPedidas(accionesGasto()));
+  assert.equal(rutasPedidas(acciones).length, 1);
+  assert.match(rutasPedidas(acciones)[0], /\/anotar\/linea/);
+});
+
 test("cada negativa del canje se dice con su causa y su paso, y una sin motivo dice qué revisar", () => {
   const acciones = accionesEmparejar();
   const dentro = bloques(acciones);

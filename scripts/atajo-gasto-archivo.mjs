@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Escribe los dos atajos «Gasto» (`docs/atajo-gasto.md`) en <carpeta>. Sin `--firmar` deja el
+// Escribe los tres atajos «Gasto» (`docs/atajo-gasto.md`) en <carpeta>. Sin `--firmar` deja el
 // plist SIN firmar como `<Nombre>.plist`, que sólo sirve para revisarlo: el iPhone no lo importa.
 // Con `--firmar` lo firma `shortcuts sign` de macOS con la identidad de iCloud de esta Mac y deja
 // `<Nombre>.shortcut`, el que se manda por AirDrop. El archivo firmado lleva la identidad del

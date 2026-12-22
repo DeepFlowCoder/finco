@@ -1,5 +1,5 @@
-// atajo-gasto-archivo — los dos atajos del iPhone de `docs/atajo-gasto.md` («Gasto emparejar» y
-// «Gasto») como archivos de Atajos, para instalarlos con AirDrop y un toque en vez de añadir las
+// atajo-gasto-archivo — los atajos del iPhone de `docs/atajo-gasto.md` («Gasto emparejar»,
+// «Gasto» y «Mandar a finco») como archivos de Atajos, para instalarlos con AirDrop y un toque en vez de añadir las
 // acciones a mano. Puro: devuelve el plist SIN firmar; el iPhone sólo importa archivos firmados,
 // y firmar es de `shortcuts sign` en la Mac (`scripts/atajo-gasto-archivo.mjs --firmar`).
 //
@@ -13,6 +13,8 @@ import { createHash } from "node:crypto";
 export const OBJETO = "\uFFFC";
 export const ARCHIVO_LLAVE = "gasto-llave.json";
 export const ARCHIVO_PENDIENTE = "gasto-pendiente.json";
+/** El nombre con que Atajos instala el que aparece en Compartir. */
+const NOMBRE_COMPARTIR = "Mandar a finco";
 
 // La versión de Atajos de macOS 15.7 (`WorkflowKit.framework/Resources/version.plist`), la de la
 // Mac donde se generaron por primera vez. Lo que impide abrir el archivo en un iPhone viejo es la
@@ -358,21 +360,25 @@ export function accionesEmparejar() {
 /**
  * «Gasto»: sin llave avisa y corre «Gasto emparejar»; pide el gasto, lo encola en el iPhone ANTES de enviar y
  * avisa que ya quedó guardado; quita sólo lo contestado, y si la puerta negó la llave dice cuántos esperan.
+ *
+ * `compartido` es «Mandar a finco»: lo mismo, pero el gasto no se pregunta, llega como el texto que la hoja Compartir
+ * le pasa (`Shortcut Input`). Comparte la llave, la cola y la ruta con «Gasto»: no abre nada nuevo en la puerta.
  */
-export function accionesGasto() {
-  const a = constructor("Gasto");
+export function accionesGasto({ compartido = false } = {}) {
+  const nombre = compartido ? NOMBRE_COMPARTIR : "Gasto";
+  const a = constructor(nombre);
   const sinLlave = obtenerArchivo(a, ARCHIVO_LLAVE, false);
   a.si(sinLlave, 101);
   avisar(
     a,
     "Falta emparejar",
-    "Este iPhone aún no está emparejado con finco. Se abre «Gasto emparejar» y, al terminar, sigue tu gasto.",
+    `Este iPhone aún no está emparejado con finco. Se abre «Gasto emparejar» y, al terminar, sigue ${compartido ? "lo que compartiste" : "tu gasto"}.`,
     true,
   );
   ejecutar(a, "Gasto emparejar");
   const tras = obtenerArchivo(a, ARCHIVO_LLAVE, false);
   a.si(tras, 101);
-  avisar(a, "Sin emparejar", "El emparejamiento no terminó. Abre «Gasto» otra vez cuando quieras.");
+  avisar(a, "Sin emparejar", `El emparejamiento no terminó. Abre «${nombre}» otra vez cuando quieras.`);
   a.accion("exit");
   a.fin();
   a.fin();
@@ -380,7 +386,7 @@ export function accionesGasto() {
   const llaves = a.accion("detect.dictionary", { WFInput: adjunto(archivoLlave) }, { nombre: "Diccionario" });
   const puerta = obtenerValor(a, llaves, "puerta", "Puerta");
   const llave = obtenerValor(a, llaves, "llave", "Llave");
-  const entrada = a.accion(
+  const entrada = compartido ? ENTRADA : a.accion(
     "ask",
     { WFAskActionPrompt: "¿Qué gasto?", WFInputType: "Text", WFAllowsMultilineText: true },
     { nombre: "Entrada proporcionada" },
@@ -421,7 +427,7 @@ export function accionesGasto() {
   // que lo dictado ya está a salvo, para que ese error no parezca un gasto perdido.
   a.accion("notification", {
     WFNotificationActionTitle: "Gasto guardado en este iPhone",
-    WFNotificationActionBody: "Si falla la conexión no se pierde: se vuelve a enviar la próxima vez que abras «Gasto».",
+    WFNotificationActionBody: `Si falla la conexión no se pierde: se vuelve a enviar la próxima vez que abras «${nombre}».`,
     WFNotificationActionSound: false,
   });
 
@@ -477,7 +483,7 @@ export function accionesGasto() {
     texto(
       "finco ya no reconoce la llave de este iPhone. Gastos que esperan, guardados aquí y sin perder ninguno: ",
       cuantas,
-      ". ¿Emparejar otra vez? Al terminar, abre «Gasto» para enviarlos.",
+      `. ¿Emparejar otra vez? Al terminar, abre «${nombre}» para enviarlos.`,
     ),
     true,
   );
@@ -485,39 +491,40 @@ export function accionesGasto() {
   a.siNo();
   a.accion("showresult", { Text: texto("Quedan sin enviar: ", cuantas) });
   a.fin();
-  if (a.abiertos()) throw new Error("atajo-gasto-archivo: un bloque de «Gasto» quedó abierto");
+  if (a.abiertos()) throw new Error(`atajo-gasto-archivo: un bloque de «${nombre}» quedó abierto`);
   return a.acciones;
 }
 
 /**
  * El atajo completo, listo para serializar. `icono` es {glifo, color} de Atajos; `aceptaTexto` lo deja recibir un
- * texto de entrada (de «Ejecutar atajo» o a mano) sin añadirlo a Compartir: `WFWorkflowTypes` queda vacío.
+ * texto de entrada (de «Ejecutar atajo» o a mano) sin añadirlo a Compartir: `WFWorkflowTypes` queda vacío; `enCompartir` sí lo añade (`ActionExtension`).
  */
-export function atajo(acciones, icono, { aceptaTexto = false } = {}) {
+export function atajo(acciones, icono, { aceptaTexto = false, enCompartir = false } = {}) {
   return {
     WFQuickActionSurfaces: [],
     WFWorkflowActions: acciones,
     WFWorkflowClientVersion: VERSION_CLIENTE,
     WFWorkflowHasOutputFallback: false,
-    WFWorkflowHasShortcutInputVariables: aceptaTexto,
+    WFWorkflowHasShortcutInputVariables: aceptaTexto || enCompartir,
     WFWorkflowIcon: { WFWorkflowIconGlyphNumber: icono.glifo, WFWorkflowIconStartColor: icono.color },
     WFWorkflowImportQuestions: [],
-    WFWorkflowInputContentItemClasses: aceptaTexto ? ["WFStringContentItem"] : [],
+    WFWorkflowInputContentItemClasses: aceptaTexto || enCompartir ? ["WFStringContentItem"] : [],
     WFWorkflowMinimumClientVersion: VERSION_MINIMA,
     WFWorkflowMinimumClientVersionString: String(VERSION_MINIMA),
     WFWorkflowOutputContentItemClasses: [],
-    WFWorkflowTypes: [],
+    WFWorkflowTypes: enCompartir ? ["ActionExtension"] : [],
   };
 }
 
 /**
- * Los dos archivos: el nombre (sin `.shortcut`) es el nombre con que Atajos los instala. El color
+ * Los tres archivos: el nombre (sin `.shortcut`) es el nombre con que Atajos los instala. El color
  * es RGBA de la paleta de Atajos (azul y amarillo); el glifo, un código QR y un signo de pesos.
  */
 export function atajosGasto() {
   return [
     { nombre: "Gasto emparejar", atajo: atajo(accionesEmparejar(), { glifo: 59819, color: 0x1b9af7ff }, { aceptaTexto: true }) },
     { nombre: "Gasto", atajo: atajo(accionesGasto(), { glifo: 59395, color: 0xffd426ff }) },
+    { nombre: NOMBRE_COMPARTIR, atajo: atajo(accionesGasto({ compartido: true }), { glifo: 59395, color: 0xffd426ff }, { enCompartir: true }) },
   ];
 }
 
