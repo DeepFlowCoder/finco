@@ -265,11 +265,14 @@ test("a Luhn-valid card holding six equal digits is reported as [card], with or 
   }
 });
 
-test("a Luhn-valid card that one digit fills except for at most two places stays a placeholder", () => {
+test("a Luhn-valid card that one digit fills except for at most two places stays a placeholder only when written without separators", () => {
   const zeros = withLuhn("0".repeat(15));
   const ones = withLuhn("4" + "1".repeat(14));
-  for (const card of [zeros, ones, zeros.match(/.{4}/g).join(" "), ones.match(/.{4}/g).join("-")]) {
-    assert.deepEqual(scanLine(`tarjeta ${card}`), [], card);
+  for (const line of [`tarjeta ${zeros}`, `tarjeta ${ones}`, `pagué con la ${ones}.`]) {
+    assert.deepEqual(scanLine(line), [], line);
+  }
+  for (const card of [zeros.match(/.{4}/g).join(" "), ones.match(/.{4}/g).join(" "), ones.match(/.{4}/g).join("-")]) {
+    assert.deepEqual(scanLine(`tarjeta ${card}`), ["card"], card);
   }
 });
 

@@ -21,7 +21,8 @@
 // PLACEHOLDER. A CLABE, account or card number is made of digits, and a real one can hold six equal
 // digits (zero padding), so it is exempt only when one digit fills it except for at most two places,
 // the form that examples in specs and fixtures use (`000…0`, `000…01`, the test card `4111…1`). A
-// card is judged on its digits, whatever separates them. An RFC or CURP holds a date, and the run
+// card number qualifies only when written without separators: one typed in groups, such as the
+// spaced test card in a question to the CFO, stays reported. An RFC or CURP holds a date, and the run
 // exempts it only when that date has an impossible month.
 
 // --- Exención NARROW (acotada al token) --------------------------------------
@@ -138,9 +139,10 @@ const CARD_RE = /(?<![\d-])(?:\d[ .-]?){15,16}(?![\d-])/g;
 function cardCategoriesInLine(line) {
   const cats = [];
   for (const m of line.matchAll(CARD_RE)) {
-    const digits = m[0].replace(/[ .-]/g, "");
+    const written = m[0].replace(/[ .-]$/, "");
+    const digits = written.replace(/[ .-]/g, "");
     if (digits.length < 15 || digits.length > 16) continue;
-    if (isNumberPlaceholder(digits)) continue;
+    if (written === digits && isNumberPlaceholder(digits)) continue;
     if (luhnValid(digits)) cats.push("card");
   }
   return cats;
