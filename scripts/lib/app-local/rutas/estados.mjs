@@ -125,7 +125,7 @@ async function guardarOcrEstados(_ins, { cuerpo, ctx, ejecutar, cuentaEstados, c
     const c = codigoDe(acuse.motivo);
     return dibujar(await estado({ huecos: [hueco(acuse.motivo, acuse.detalle ?? null)] }), c === 200 ? 409 : c);
   }
-  const resultados = acuse.resultados.map((x) => ({ estado: x.ok ? "entro" : "no-entro", archivo: x.archivo, destino: x.institucion, periodo: x.periodo, alias: x.alias, filas_nuevas: x.filas_nuevas, motivo: x.ok ? null : x.motivo }));
+  const resultados = acuse.resultados.map((x) => ({ estado: x.ok ? "entro" : "no-entro", archivo: x.archivo, destino: x.institucion, periodo: x.periodo, alias: x.alias, filas_nuevas: x.filas_nuevas, verificacion: x.ok ? x.verificacion ?? null : null, motivo: x.ok ? null : x.motivo }));
   const actualizado = contextoEstados(ctx, hoy, consulta);
   if (actualizado.negativa) return actualizado.negativa;
   return dibujar(await pantalla(ctx, ejecutar, { cuenta: actualizado.cuenta, resultados, acuse: textoDeCarga(acuse) }));

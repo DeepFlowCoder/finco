@@ -1745,11 +1745,11 @@ if (reconstruidas.length) console.log(`  …y ${reconstruidas.length} de las omi
 if (adoptadas.length) console.log(`  …y ${adoptadas.length} renglón(es) de la TABLA A entraron ADOPTADO(S) después de esa cuenta [${adoptadas.join(", ")}], marcados adoptada_de=tabla-a-meses: el total de movimientos es ${r.filas.length}`);
 reportarCajon(cajon);
 reportarComposicion();
-if (ver.verificable && ver.ok) {
-  console.log(`  verificación contra totales declarados: CUADRA (${ver.n} movimientos)`);
-} else if (ver.verificable && !ver.ok) {
-  // SPEC-F2§B10 — llegó acá porque el descuadre es EXPLICABLE (tipificable). Se ingiere visible.
+if (ver.verificable && veredicto.veredicto === "descuadre-explicable") {
+  // SPEC-F2§B10 — the typed verdict decides this line, not the tolerance: a difference inside `tolerancia_centavos` is persisted typed below too, and `acuseDeIngesta` reads this line to tell the app.
   console.log(`  verificación contra totales: DESCUADRE-EXPLICABLE §B10 (dirección=${ver.direccion}, clase=${veredicto.clase}) — se ingiere TIPIFICADO, jamás verde liso.`);
+} else if (ver.verificable) {
+  console.log(`  verificación contra totales declarados: CUADRA (${ver.n} movimientos)`);
 } else {
   console.log(`  verificación contra totales declarados: NO-VERIFICABLE [${ver.motivo}]`);
   console.log(`  ⚠ el perfil '${perfilId}' no declara las etiquetas del bloque de totales, así que NO se`);
