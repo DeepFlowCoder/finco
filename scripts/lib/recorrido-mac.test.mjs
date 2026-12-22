@@ -1,5 +1,5 @@
 // tanda: lenta
-// Intent: FINC-132, part «recorrido-mac»: the household journey runs against an INSTALLED finco.app (its own servidor, datos
+// Intent: FINC-132 (the plan step «volver aunque la nueva no abra» included), part «recorrido-mac»: the household journey runs against an INSTALLED finco.app (its own servidor, datos
 // and apagar programs, its own code folder), after the previous version has updated to the candidate, and the go-back
 // follows on that household. It runs the REAL runner (`ops/dev/publicacion/recorrido-mac.mjs`) on fake packages built from
 // this repository's code and stand-in Mac programs (tests/herramientas/ensayo-falso.mjs). What it does not prove, the real
@@ -65,7 +65,7 @@ async function recorrido({ ajustarNuevo }) {
 test("the journey runs on the candidate installed fresh from its dmg, then the rehearsal updates and goes back", { timeout: 600_000 }, async () => {
   const r = await recorrido({ ajustarNuevo: () => {} });
   assert.equal(r.estado, 0, r.salida.slice(-3000));
-  for (const paso of ["0 · el dmg de v1.8", "2 · un estado que es sólo imagen entra por el OCR", "7 · la segunda persona", "8 · todo el recorrido corrió sin red", "2 · v1.7 se actualiza a v1.8 y vuelve"]) {
+  for (const paso of ["0 · el dmg de v1.8", "2 · un estado que es sólo imagen entra por el OCR", "7 · la segunda persona", "8 · todo el recorrido corrió sin red", "2 · v1.7 se actualiza a v1.8, vuelve, y vuelve aunque v1.8 no abra"]) {
     assert.match(r.salida, new RegExp(`✔ ${paso.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`), `el paso «${paso}» no pasó`);
   }
   assert.ok(r.paginas.some((f) => /ocr/.test(f)), `no page of the OCR step was kept: ${r.paginas.join()}`);

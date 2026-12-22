@@ -8,7 +8,9 @@
 //   4. installs the new one with the previous one's `cambiar`, opens the household with the new one and checks that it
 //      runs and that the rows are still there;
 //   5. goes back with the new one's `cambiar volver`, opens the household with the previous one and checks that it runs
-//      and that the rows are still there.
+//      and that the rows are still there;
+//   6. only with `volverSinArranque`: installs the new one again, breaks its server so that it does not open, checks that
+//      it does not, goes back with the server down and opens the household with the previous one with its rows.
 // Each step uses the finco.app programs (servidor, ofertas, cambiar, apagar) as the window launches them. Exits 0
 // only if all five pass. It never opens real data: the usage folder is a new temporary folder.
 //
@@ -16,7 +18,7 @@
 //        --previo <folder with the previous dmg and its .sha256> --previa vA.B --notas <file with the page notes>
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -58,7 +60,7 @@ export function ejecutar(bin, args, { input, ...opciones } = {}) {
 }
 
 // `chip` is that of the rehearsing Mac: the previous version's reader asks for the package of ITS chip.
-export async function ensayar({ version, sha, nuevo, previo, previa, notas, chip = "arm64", decir = console.log }) {
+export async function ensayar({ version, sha, nuevo, previo, previa, notas, chip = "arm64", volverSinArranque = false, decir = console.log }) {
   const raizTmp = mkdtempSync(join(tmpdir(), "finco-ensayo-"));
   const apps = join(raizTmp, "Aplicaciones"), hogar = join(raizTmp, "hogar");
   mkdirSync(apps); mkdirSync(hogar);
@@ -113,12 +115,15 @@ export async function ensayar({ version, sha, nuevo, previo, previa, notas, chip
     await apagar();
 
     decir(`3/5 ofrezco ${version} desde un servidor local y miro si ${previa} la ofrece`);
-    const servidorVersiones = await servirVersiones({
-      version, sha, notas: readFileSync(notas, "utf8"),
-      archivos: { [dNuevo.nombre]: dNuevo.dmg, [`${dNuevo.nombre}.sha256`]: dNuevo.huella },
-    });
-    try {
-      const envOferta = { ...env, FC_VERSIONES_FUENTE: servidorVersiones.fuente };
+    // The versions server runs only while the previous version asks it for the offer and the package.
+    const conOferta = async (fn) => {
+      const servidorVersiones = await servirVersiones({
+        version, sha, notas: readFileSync(notas, "utf8"),
+        archivos: { [dNuevo.nombre]: dNuevo.dmg, [`${dNuevo.nombre}.sha256`]: dNuevo.huella },
+      });
+      try { return await fn({ ...env, FC_VERSIONES_FUENTE: servidorVersiones.fuente }); } finally { await servidorVersiones.cerrar(); }
+    };
+    await conOferta(async (envOferta) => {
       const oferta = JSON.parse((await ejecutar(prog("ofertas"), ["--consultar"], { env: envOferta })).split("\n").at(-1));
       if (oferta.estado !== "lista" || oferta.version !== version) falla("sin-oferta", `estado ${oferta.estado}, versión ${oferta.version ?? "ninguna"}`);
 
@@ -130,7 +135,7 @@ export async function ensayar({ version, sha, nuevo, previo, previa, notas, chip
       try { await ejecutar(join(res, "bin/node"), [join(AQUI, "ensayo-hogar.mjs"), "--migrar"], { cwd: hogar, env: { ...env, PATH: `${join(res, "bin")}:${process.env.PATH}` } }); }
       catch (e) { falla("migracion-falla", sinEnlaces(e.message)); }
       await apagar();
-    } finally { await servidorVersiones.cerrar(); }
+    });
 
     decir(`5/5 vuelvo a ${previa}; abro el hogar con ella`);
     // Two «sí»: the second is read only if going back restores data (each question takes one line).
@@ -138,6 +143,29 @@ export async function ensayar({ version, sha, nuevo, previo, previa, notas, chip
     if (versionDelPaquete() !== previa) falla("version-equivocada", "después de volver el paquete no es el anterior");
     await encender(previa, true);
     await apagar();
+
+    if (volverSinArranque) {
+      decir(`6/6 ${previa} instala ${version} otra vez, ${version} ya no abre, y vuelvo a ${previa} con el servidor caído`);
+      await conOferta(async (envOferta) => {
+        await ejecutar(prog("ofertas"), ["--consultar"], { env: envOferta });
+        await ejecutar(prog("cambiar"), ["instalar", version], { env: envOferta });
+      });
+      if (versionDelPaquete() !== version) falla("version-equivocada", "la segunda instalación no dejó la nueva");
+      // Installed and then not opening: the version rehearsed on a copy before the swap cannot be this case, so the
+      // installed package's own server is replaced by one that exits.
+      const servidorReal = prog("servidor");
+      writeFileSync(servidorReal, "#!/bin/sh\necho \"el servidor de la versión nueva no arranca\"\nexit 1\n");
+      chmodSync(servidorReal, 0o755);
+      const salida = join(raizTmp, "servidor-roto.out");
+      const fd = openSync(salida, "w");
+      const roto = spawnSync(servidorReal, [], { env, stdio: ["ignore", fd, fd], timeout: 60000 });
+      closeSync(fd);
+      if (roto.status === 0 || enlaceDe(readFileSync(salida, "utf8"))) falla("nueva-abre-aun-rota", `${version}: el servidor roto dio enlace`);
+      await ejecutar(prog("cambiar"), ["volver"], { env, input: "sí\nsí\n" });
+      if (versionDelPaquete() !== previa) falla("version-equivocada", "con la nueva sin abrir, volver no dejó el paquete anterior");
+      await encender(previa, true);
+      await apagar();
+    }
     decir(`ensayo: ${previa} → ${version} → ${previa} sobre un hogar inventado, y el hogar abrió con las tres`);
   } finally {
     for (const h of hijos) { try { h.kill("SIGTERM"); } catch { /* already exited */ } }
