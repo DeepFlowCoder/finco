@@ -174,6 +174,53 @@ test("an RFC beside a UUID or after part of one is still reported as [rfc]", () 
   assert.deepEqual(scanLine(`ref ${uuidHead}${synthRfc.toLowerCase()}`), ["rfc"]);
 });
 
+// --- A UUID is not an account or a card number ---------------------------------------------------
+// Intent: about one random UUID in 80 holds ten or eleven digits in a row in its last group, and
+// about one in 2400 a run of digits across its groups that passes Luhn; an attachment address like
+// that in a pull request body turned the text check red. The UUID values are invented.
+const accountShapedTail = "a" + synthAccount + "f";
+const accountUuid = uuidHead + accountShapedTail;
+const cardShapedDigits = withLuhn("45391488" + "0346" + "467");
+const cardShapedGroups = `${cardShapedDigits.slice(0, 8)}-${cardShapedDigits.slice(8, 12)}-${cardShapedDigits.slice(12)}`;
+const cardUuid = `${cardShapedGroups}-a1b2-` + "c3d4" + "e5f6" + "a7b8";
+
+test("the digits of a whole UUID are not reported as [account] or [card], in an attachment address or bare", () => {
+  assert.deepEqual(scanLine(`cuenta ${accountShapedTail}`), ["account"], "the invented last group must read as an account alone");
+  assert.deepEqual(scanLine(`tarjeta ${cardShapedGroups}`), ["card"], "the invented groups must read as a card alone");
+  for (const uuid of [accountUuid, accountUuid.toUpperCase(), cardUuid, cardUuid.toUpperCase()]) {
+    const url = attachment(uuid);
+    assert.deepEqual(scanLine(`<a href="${url}"><img src="${url}" alt="Antes" width="320"></a>`), [], uuid);
+    assert.deepEqual(scanLine(`![captura](${url})`), [], uuid);
+    assert.deepEqual(scanLine(`id ${uuid}, done`), [], uuid);
+  }
+  const lastGroupsCard = withLuhn("605" + "17890" + "245391");
+  const cardAtEndUuid = "4b7e2c9a" + "-" + "d13f" + "-" + "4a6e" + "-a" + lastGroupsCard.slice(0, 3) + "-" + lastGroupsCard.slice(3);
+  assert.deepEqual(scanLine(`tarjeta ${lastGroupsCard.slice(0, 3)}-${lastGroupsCard.slice(3)}`), ["card"]);
+  assert.deepEqual(scanLine(`see ${cardAtEndUuid} for the log`), [], "a card that ends where the UUID ends, before a space");
+});
+
+test("an account or a card beside a UUID, after part of one or glued to one is still reported", () => {
+  assert.deepEqual(scanLine(`${attachment(accountUuid)} cuenta ${synthAccount}`), ["account"]);
+  assert.deepEqual(scanLine(`${attachment(cardUuid)} tarjeta ${synthCard}`), ["card"]);
+  assert.deepEqual(scanLine(`ref ${uuidHead.slice(9)}${accountShapedTail}`), ["account"]);
+  assert.deepEqual(scanLine(`ref ${accountUuid}0`), ["account"], "a last group of 13 characters is not a UUID");
+  assert.deepEqual(scanLine(`ref x${accountUuid}`), ["account"]);
+  assert.deepEqual(scanLine(`ref x${cardUuid}`), ["card"]);
+  assert.deepEqual(scanLine(`ref ${cardUuid.replace("a1b2", "g1b2")}`), ["card"], "g is not a hex digit");
+  assert.deepEqual(
+    scanLine(`ref ${uuidHead}c3de${cardShapedDigits.slice(0, 8)} ${cardShapedDigits.slice(8)}`),
+    ["card"],
+    "a card that starts inside a UUID and runs past its end",
+  );
+});
+
+test("a line holding thousands of numbers is scanned in linear time", () => {
+  const line = Array.from({ length: 5000 }, (_, i) => String(10 ** 9 + 2468013 + i * 7919)).join(" ");
+  const t0 = process.hrtime.bigint();
+  assert.equal(scanLine(line).length, 5000);
+  assert.ok(Number(process.hrtime.bigint() - t0) / 1e6 < 500);
+});
+
 // --- Identity: e-mail, home folder and private-network host --------------------
 // Intent: the detector reports what identifies a person or a machine (FINC-50, part
 // detector-identidad). Every "real" value is built at run time with `join`, so the file's own
