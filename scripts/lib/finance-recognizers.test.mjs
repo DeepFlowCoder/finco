@@ -247,3 +247,29 @@ test("a Luhn-valid card separated by dots is reported as [card], at the end of a
   assert.deepEqual(scanLine(`tarjeta ${dotted}`), ["card"]);
   assert.deepEqual(scanLine(`pagué con la ${dotted}.`), ["card"]);
 });
+
+// Intent: an RFC or a CURP dated 11/11/11, the one date made of six equal digits, went unreported
+// because the run-of-six placeholder exemption covered it; people born on 11 November 2011 hold one.
+
+test("an RFC or a CURP dated 11/11/11 is reported", () => {
+  const person = join("GARC", "11", "1111", "HK9");
+  const company = join("ABC", "11", "1111", "K9A");
+  const curp = join("GARC", "11", "1111", "H", "DFRMN", "0", "4");
+  assert.deepEqual(scanLine(`rfc ${person}`), ["rfc"]);
+  assert.deepEqual(scanLine(`rfc ${company.toLowerCase()}`), ["rfc"]);
+  assert.deepEqual(scanLine(`curp ${curp}`), ["curp"]);
+});
+
+test("a run of six equal characters around a real date does not exempt an RFC or a CURP", () => {
+  const rfcIntoHomoclave = join("GARC", "99", "1111", "11", "A");
+  const curpLetters = join("GARC", "050312", "H", "CCCCC", "C", "4");
+  assert.deepEqual(scanLine(`rfc ${rfcIntoHomoclave}`), ["rfc"]);
+  assert.deepEqual(scanLine(`curp ${curpLetters}`), ["curp"]);
+});
+
+test("an RFC or a CURP whose six equal date digits hold no month stays a placeholder", () => {
+  // The documents fixtures' RFC marker, with six zeros.
+  for (const ok of [join("XAXX", "000", "000", "XXX"), join("XAXX", "999", "999", "XXX"), join("GARC", "000", "000", "H", "DFRMN", "0", "4")]) {
+    assert.deepEqual(scanLine(`id ${ok}`), [], ok);
+  }
+});
