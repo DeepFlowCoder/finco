@@ -67,6 +67,20 @@ const REGEX_RECOGNIZERS = [
   ["private-key-block", /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/g],
 ];
 
+// A UUID is not an RFC. GitHub names each attachment of a pull request or an issue with a random
+// UUID, and about one in 320 has a last group of three letters a-f, six digits and three more
+// characters: the shape of an RFC. The exemption needs the whole UUID, `8-4-4-4-12` hex digits not
+// glued to another letter or digit, so an RFC typed after a hyphen or after part of a UUID is
+// still reported.
+const UUID_RE = /(?<![0-9A-Za-z])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9A-Za-z])/gi;
+
+function isInsideUuid(line, start, end) {
+  for (const m of line.matchAll(UUID_RE)) {
+    if (m.index <= start && end <= m.index + m[0].length) return true;
+  }
+  return false;
+}
+
 // RFC and CURP: both carry a birth or founding date as YYMMDD right after their leading letters, so a
 // real one always holds a month from 01 to 12. Six equal characters exempt one only when that month is
 // impossible, as in the fixtures' `XAXX000000XXX`: 111111 (11 November 1911 or 2011) is a real date,
@@ -87,6 +101,7 @@ function datedIdCategoriesInLine(line) {
     re.lastIndex = 0;
     for (const m of line.matchAll(re)) {
       if (isPlaceholder(m[0]) && !hasPossibleMonth(m[0])) continue;
+      if (name === "rfc" && isInsideUuid(line, m.index, m.index + m[0].length)) continue;
       cats.push(name);
     }
   }
