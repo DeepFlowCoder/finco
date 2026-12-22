@@ -88,23 +88,39 @@ export function splitCmd(cmd) {
 // (medido en los recibos 0483 y 0485); esos green siguen forma-solo.
 const RUTA_DE_PRUEBA = /^scripts(?:\/[\w-][\w.-]*)*\/[\w*-][\w.*-]*\.test\.mjs$/;
 
+// The `node --test` flags a re-run repeats, each with the shape its value must have. A closed list: any
+// other flag leaves the command shape-only, since one can change what the run proves or never end
+// (`--watch`). `--test-name-pattern` stays out: a pattern that matches no test still exits 0, so a
+// renamed test would re-run green having run nothing.
+const BANDERAS_DE_TEST = new Map([["--test-concurrency", /^\d+$/]]);
+
 /**
- * Las rutas que corre un `node --test <ruta>…`: todas las que siguen a `--test`, hasta la primera
- * palabra que no empieza con `scripts/`. Si alguna de ellas no es una prueba aceptable devuelve
- * `[]`: se re-ejecuta el comando entero o nada, nunca una parte presentada como el todo.
- * Un comodín se devuelve tal cual; expandirlo es del CLI, que conoce el árbol.
- * @returns {string[]}
+ * What a `node --test [flag…] <path>…` re-runs: the flags that follow `--test`, each written
+ * `--name=value`, then every path up to the first word that does not start with `scripts/`. Returns
+ * null when a flag is not in `BANDERAS_DE_TEST`, no path follows, or one path is not an accepted
+ * test: the whole command is re-run or nothing, never a part presented as the whole.
+ * A wildcard is returned as written; expanding it is the CLI's job, since it knows the tree.
+ * @returns {{banderas: string[], rutas: string[]} | null}
  */
-export function archivosDeTest(comando) {
+export function argumentosDeTest(comando) {
   const m = /\bnode --test\s+(.+)$/s.exec(comando);
-  if (!m) return [];
-  const rutas = [];
-  for (const palabra of m[1].split(/\s+/)) {
-    if (!palabra.startsWith("scripts/")) break;
-    if (!RUTA_DE_PRUEBA.test(palabra)) return [];
-    rutas.push(palabra);
+  if (!m) return null;
+  const palabras = m[1].split(/\s+/);
+  let i = 0;
+  const banderas = [];
+  for (; palabras[i]?.startsWith("-"); i++) {
+    const [nombre, ...resto] = palabras[i].split("=");
+    const valor = resto.length > 0 ? resto.join("=") : palabras[++i];
+    const forma = BANDERAS_DE_TEST.get(nombre);
+    if (!forma || valor === undefined || !forma.test(valor)) return null;
+    banderas.push(`${nombre}=${valor}`);
   }
-  return rutas;
+  const rutas = [];
+  for (; i < palabras.length && palabras[i].startsWith("scripts/"); i++) {
+    if (!RUTA_DE_PRUEBA.test(palabras[i])) return null;
+    rutas.push(palabras[i]);
+  }
+  return rutas.length > 0 ? { banderas, rutas } : null;
 }
 
 /**
@@ -125,17 +141,17 @@ export function repartirPruebas(encontradas, retiradas) {
 }
 
 /**
- * Clasifica el COMANDO (parte izquierda de `=>`) por re-ejecutabilidad:
- *  - 'reejecutable-test'      → `node --test scripts/…test.mjs …` (ver `archivosDeTest`)
- *  - 'reejecutable-gate-file' → `node scripts/privacy-gate.mjs <archivo trackeado>`
- *  - 'forma-solo'             → demos con $vars/mktemp/SCRATCH/--staged/<placeholder>/pipes/git
- * Conservador: ante duda, 'forma-solo' (no se ejecuta nada dudoso).
+ * Classifies the COMMAND (left of `=>`) by whether it can be re-run:
+ *  - 'reejecutable-test'      → `node --test [flag…] scripts/…test.mjs …` (see `argumentosDeTest`)
+ *  - 'reejecutable-gate-file' → `node scripts/privacy-gate.mjs <tracked file>`
+ *  - 'forma-solo'             → demos with $vars/mktemp/SCRATCH/--staged/<placeholder>/pipes/git
+ * Conservative: when in doubt, 'forma-solo' (nothing doubtful runs).
  */
 export function classifyCommand(comando) {
   if (/\$\w|\$\{|mktemp|SCRATCH|--staged|<[^>]*>|\|\s|(?:^|\s)(?:printf|echo|git)\s/.test(comando)) {
     return "forma-solo";
   }
-  if (archivosDeTest(comando).length > 0) return "reejecutable-test";
+  if (argumentosDeTest(comando)) return "reejecutable-test";
   if (/\bnode\s+scripts\/privacy-gate\.mjs\s+[\w./-]+/.test(comando)) return "reejecutable-gate-file";
   return "forma-solo";
 }
