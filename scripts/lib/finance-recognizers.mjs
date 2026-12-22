@@ -18,10 +18,11 @@
 // PLACEHOLDER EXEMPTION, bounded to the matched token. It prevents accidents and is no defense against
 // evasion (the origin's threat model: a deliberate leaker has simpler channels). `isPlaceholder`
 // exempts a run of six or more equal characters or the markers EXAMPLE / REDACTED / SYNTHETIC /
-// PLACEHOLDER. A CLABE or account number is all digits, and a real one can hold six equal digits
-// (zero padding), so it is exempt only when one digit fills it except for at most two places, the
-// form that examples in specs and fixtures use (`000…0`, `000…01`). An RFC or CURP holds a date, and
-// the run exempts it only when that date has an impossible month.
+// PLACEHOLDER. A CLABE, account or card number is made of digits, and a real one can hold six equal
+// digits (zero padding), so it is exempt only when one digit fills it except for at most two places,
+// the form that examples in specs and fixtures use (`000…0`, `000…01`, the test card `4111…1`). A
+// card is judged on its digits, whatever separates them. An RFC or CURP holds a date, and the run
+// exempts it only when that date has an impossible month.
 
 // --- Exención NARROW (acotada al token) --------------------------------------
 const PLACEHOLDER_RE = /(.)\1{5,}|EXAMPLE|REDACTED|SYNTHETIC|PLACEHOLDER/i;
@@ -71,7 +72,7 @@ const REGEX_RECOGNIZERS = [
 // and a run can also cross from a real date into the RFC homoclave.
 const DATED_ID_RECOGNIZERS = [
   ["rfc", /\b[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}\b/gi],
-  ["curp", /\b[A-Z][AEIOUX][A-Z]{2}\d{6}[HM][A-Z]{5}[A-Z0-9]\d\b/g],
+  ["curp", /\b[A-Z][AEIOUX][A-Z]{2}\d{6}[HM][A-Z]{5}[A-Z0-9]\d\b/gi],
 ];
 
 function hasPossibleMonth(token) {
@@ -137,10 +138,9 @@ const CARD_RE = /(?<![\d-])(?:\d[ .-]?){15,16}(?![\d-])/g;
 function cardCategoriesInLine(line) {
   const cats = [];
   for (const m of line.matchAll(CARD_RE)) {
-    const token = m[0];
-    if (isPlaceholder(token)) continue;
-    const digits = token.replace(/[ .-]/g, "");
+    const digits = m[0].replace(/[ .-]/g, "");
     if (digits.length < 15 || digits.length > 16) continue;
+    if (isNumberPlaceholder(digits)) continue;
     if (luhnValid(digits)) cats.push("card");
   }
   return cats;

@@ -214,9 +214,9 @@ test("identity output carries only the category, never the value", () => {
 });
 
 // --- Forms the detector missed ----------------------------------------------------------------
-// Intent: a CLABE or account number holding a run of six equal digits, an RFC typed in lowercase
-// and a card number separated by dots went unreported, though each is the same identifier as the
-// form the detector reports.
+// Intent: a CLABE, account or Luhn-valid card number holding a run of six equal digits, an RFC or a
+// CURP typed in lowercase and a card number separated by dots went unreported, though each is the
+// same identifier as the form the detector reports.
 
 test("a CLABE or an account holding a run of six equal digits is still reported", () => {
   const clabe = join("146", "180", "000000", "12345", "7");
@@ -246,6 +246,31 @@ test("a Luhn-valid card separated by dots is reported as [card], at the end of a
   const dotted = synthCard.match(/.{4}/g).join(".");
   assert.deepEqual(scanLine(`tarjeta ${dotted}`), ["card"]);
   assert.deepEqual(scanLine(`pagué con la ${dotted}.`), ["card"]);
+});
+
+test("a CURP typed in lowercase or mixed case is reported as [curp], and only as [curp]", () => {
+  const mixed = synthCurp.slice(0, 4) + synthCurp.slice(4).toLowerCase();
+  for (const curp of [synthCurp.toLowerCase(), mixed]) {
+    assert.deepEqual(scanLine(`curp ${curp}`), ["curp"], curp);
+  }
+});
+
+test("a Luhn-valid card holding six equal digits is reported as [card], with or without separators", () => {
+  const card16 = withLuhn("453914" + "000000" + "123");
+  const card15 = withLuhn("37" + "8282" + "999999" + "12");
+  assert.deepEqual([card16.length, card15.length], [16, 15]);
+  const separated = [card16.slice(0, 6), card16.slice(6, 12), card16.slice(12)].join(" ");
+  for (const card of [card16, card15, separated]) {
+    assert.deepEqual(scanLine(`tarjeta ${card}`), ["card"], card);
+  }
+});
+
+test("a Luhn-valid card that one digit fills except for at most two places stays a placeholder", () => {
+  const zeros = withLuhn("0".repeat(15));
+  const ones = withLuhn("4" + "1".repeat(14));
+  for (const card of [zeros, ones, zeros.match(/.{4}/g).join(" "), ones.match(/.{4}/g).join("-")]) {
+    assert.deepEqual(scanLine(`tarjeta ${card}`), [], card);
+  }
 });
 
 // Intent: an RFC or a CURP dated 11/11/11, the one date made of six equal digits, went unreported
