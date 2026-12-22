@@ -23,7 +23,7 @@ const PEOPLE = [
 const partnerJudge = (m, r, c) => ({ ok: juzgarPermisoHogar({ login: PARTNER, metodo: m, ruta: r, cuerpo: c }, PEOPLE).ok, clase: claseDeRuta(m, r, c) });
 
 /** The page as the household door serves it to the partner's phone, with its identity row «Estás como: Pareja sintética». */
-const onThePartnersPhone = (page) => caraDelHogar(page, { persona: { nombre: PEOPLE[1].nombre, rol: PEOPLE[1].rol }, clase: partnerJudge });
+export const onThePartnersPhone = (page) => caraDelHogar(page, { persona: { nombre: PEOPLE[1].nombre, rol: PEOPLE[1].rol }, clase: partnerJudge });
 
 /**
  * The page as the Mac window shows it: the window marks its pages before they load (scripts/ventana-mac/Ventana.swift,
