@@ -147,6 +147,33 @@ test("CLABE de 18 díg en prosa SIGUE disparando [clabe] (NO se debilitó)", () 
   assert.ok(scanLine(synthClabe).includes("clabe")); // sola en la línea (bordes)
 });
 
+// --- A UUID is not an RFC ----------------------------------------------------------------------
+// Intent: GitHub names each attachment with a random UUID, and about one in 320 ends in a group
+// shaped like an RFC; an address like that in a pull request body turned the text check red. The
+// UUID values are invented.
+const uuidHead = "4b7e2c9a" + "-" + "d13f" + "-" + "4a6e" + "-" + "9c05" + "-";
+const rfcShapedTail = "fac" + "310529" + "e07";
+const attachment = (uuid) => `https://github.com/user-attachments/assets/${uuid}`;
+
+test("an RFC-shaped last group of a UUID is not reported, in an attachment address or bare", () => {
+  assert.deepEqual(scanLine(`rfc ${rfcShapedTail}`), ["rfc"], "the invented tail must read as an RFC alone");
+  for (const uuid of [uuidHead + rfcShapedTail, (uuidHead + rfcShapedTail).toUpperCase()]) {
+    const url = attachment(uuid);
+    assert.deepEqual(scanLine(`<a href="${url}"><img src="${url}" alt="Antes" width="320"></a>`), [], uuid);
+    assert.deepEqual(scanLine(`![captura](${url})`), [], uuid);
+    assert.deepEqual(scanLine(`id ${uuid}, done`), [], uuid);
+  }
+});
+
+test("an RFC beside a UUID or after part of one is still reported as [rfc]", () => {
+  const uuid = uuidHead + rfcShapedTail;
+  assert.deepEqual(scanLine(`${attachment(uuid)} rfc ${rfcShapedTail}`), ["rfc"]);
+  assert.deepEqual(scanLine(`ref ${uuidHead.slice(9)}${rfcShapedTail}`), ["rfc"]);
+  assert.deepEqual(scanLine(`ref ${uuidHead.replace("d13f", "d13g")}${rfcShapedTail}`), ["rfc"]);
+  assert.deepEqual(scanLine(`ref x${uuid}`), ["rfc"]);
+  assert.deepEqual(scanLine(`ref ${uuidHead}${synthRfc.toLowerCase()}`), ["rfc"]);
+});
+
 // --- Identity: e-mail, home folder and private-network host --------------------
 // Intent: the detector reports what identifies a person or a machine (FINC-50, part
 // detector-identidad). Every "real" value is built at run time with `join`, so the file's own
