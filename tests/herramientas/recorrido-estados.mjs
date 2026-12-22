@@ -1,12 +1,15 @@
 // recorrido-estados — the invented PDF statements of the household journey, one per profile `perfiles.json`
 // announces. Each is a synthetic fixture of `tests/fixtures/pdf-estado/` turned into a real PDF by `fixture-a-pdf.mjs`,
 // with the bank's name written at the top so the app recognises it by content, as it does a real statement.
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseFixture, pdfDeTexto } from "./fixture-a-pdf.mjs";
 
 const FIX = join(dirname(fileURLToPath(import.meta.url)), "..", "fixtures", "pdf-estado");
+const FIXTURE_A_PDF = join(dirname(fileURLToPath(import.meta.url)), "fixture-a-pdf.mjs");
 const PAGINA = /<page width="612.000000" height="792.000000">/;
 
 /** The words a bank prints at the top of its statement; the classifier reads them, never the file name. */
@@ -66,4 +69,18 @@ export function estadoAmex({ dia = "16", tarjeta = "3711-111111-11111", centavos
     ${cuerpo}
   </page>
 </body></html>`);
+}
+
+/**
+ * A synthetic fixture as an IMAGE-ONLY PDF (no text layer), made by `fixture-a-pdf.mjs --imagen`: `pdftotext` reads nothing
+ * from it, so the only way into the ledger is the OCR lane. Needs `pdftoppm` (poppler) on the PATH of the caller.
+ */
+export function estadoDeImagen(fixture) {
+  const dir = mkdtempSync(join(tmpdir(), "recorrido-imagen-"));
+  try {
+    const salida = join(dir, "imagen.pdf");
+    const r = spawnSync(process.execPath, [FIXTURE_A_PDF, join(FIX, fixture), salida, "--imagen"], { encoding: "utf8" });
+    if (r.status !== 0) throw new Error(`fixture-a-pdf --imagen salió con ${r.status}: ${r.stderr}`);
+    return readFileSync(salida);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 }

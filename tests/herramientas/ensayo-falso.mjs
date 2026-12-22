@@ -42,9 +42,10 @@ export function sustitutosDeMac(dir) {
 /**
  * Builds `finco-<v>-<chip>.dmg` (+ `.sha256`) in `destino`. `ajustar(codigo)` lets a test touch the copied code
  * (drop a migration, add a broken one) to fabricate a version that does not start.
+ * `tessdata`: a folder of tesseract language data to link into the package, for a journey that reads an image-only statement.
  * @returns {{sha:string}} the invented commit its manifest declares
  */
-export function paqueteFalso({ version, destino, chip = "x86_64", sustitutos, ajustar = () => {} }) {
+export function paqueteFalso({ version, destino, chip = "x86_64", sustitutos, ajustar = () => {}, tessdata = null }) {
   const t = mkdtempSync(join(tmpdir(), "paquete-falso-"));
   try {
     const res = join(t, "finco.app/Contents/Resources");
@@ -54,6 +55,7 @@ export function paqueteFalso({ version, destino, chip = "x86_64", sustitutos, aj
     execFileSync("sh", ["-c", `tar -cf - -T "${join(t, "lista")}" | tar -xf - -C "${join(res, "codigo")}"`], { cwd: RAIZ });
     ajustar(join(res, "codigo"));
     symlinkSync(process.execPath, join(res, "bin/node"));
+    if (tessdata) for (const f of readdirSync(tessdata)) symlinkSync(join(tessdata, f), join(res, "tessdata", f));
     for (const f of readdirSync(sustitutos)) copyFileSync(join(sustitutos, f), join(res, "bin", f));
     // The package's `git` does not exist on the household's Mac: it exits 128 as outside a repository.
     writeFileSync(join(res, "bin/git"), "#!/bin/sh\nexit 128\n"); chmodSync(join(res, "bin/git"), 0o755);

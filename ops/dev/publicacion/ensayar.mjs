@@ -26,12 +26,12 @@ import { abrirHogar, enlaceDe } from "./abrir-hogar.mjs";
 import { ETIQUETAS } from "./ensayo-hogar.mjs";
 
 const AQUI = fileURLToPath(new URL(".", import.meta.url));
-const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
-const falla = (paso, detalle = "") => { const e = new Error(`${paso}${detalle ? `: ${detalle}` : ""}`); e.paso = paso; throw e; };
-const sinEnlaces = (t) => String(t).replace(/([?&]t=)[A-Za-z0-9_-]+/g, "$1…");
+export const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
+export const falla = (paso, detalle = "") => { const e = new Error(`${paso}${detalle ? `: ${detalle}` : ""}`); e.paso = paso; throw e; };
+export const sinEnlaces = (t) => String(t).replace(/([?&]t=)[A-Za-z0-9_-]+/g, "$1…");
 
 /** Reads a dmg and its `.sha256` and checks they match: what is rehearsed are the bytes that get published. */
-function dmgComprobado(carpeta, version, chip) {
+export function dmgComprobado(carpeta, version, chip) {
   const dmg = readdirSync(carpeta).find((f) => f === `finco-${version.slice(1)}-${chip}.dmg`);
   if (!dmg) falla("dmg-ausente", `${version} en la carpeta`);
   const suma = /^([0-9a-f]{64})\s+\*?(\S+)\s*$/.exec(readFileSync(join(carpeta, `${dmg}.sha256`), "utf8").trim());
@@ -42,7 +42,7 @@ function dmgComprobado(carpeta, version, chip) {
 
 // Asynchronous on purpose: the versions server runs in THIS process and must keep answering while the finco.app
 // program asks it for the offer or the package; a spawnSync would freeze it.
-function ejecutar(bin, args, { input, ...opciones } = {}) {
+export function ejecutar(bin, args, { input, ...opciones } = {}) {
   return new Promise((ok, no) => {
     const hijo = spawn(bin, args, { ...opciones, stdio: ["pipe", "pipe", "pipe"], timeout: 10 * 60 * 1000 });
     let salida = "", error = "";

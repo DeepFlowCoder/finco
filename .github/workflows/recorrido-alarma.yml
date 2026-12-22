@@ -1,0 +1,50 @@
+# recorrido-alarma: when the DAILY run of recorrido-mac ends red, open the `recorrido-alarma` issue or comment on the open
+# one, as canary.yml does for the self-audit. A manual run is read by whoever started it and a release run stops the
+# publication, so neither raises it. FINC-132, part recorrido-mac.
+#
+# It is its own workflow because the journey's workflow is also called by release.yml, and a called workflow may not ask for
+# more permission than its caller gives: the publication must not carry `issues: write`.
+# No secret: the only token is the run's GITHUB_TOKEN. Silence is not green: if the daily run never starts, nothing opens
+# the issue, so look at the run history of recorrido-mac now and then.
+
+name: recorrido-alarma
+
+on:
+  workflow_run:
+    workflows: [recorrido-mac]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  alarma:
+    name: open or update the alarm issue
+    if: ${{ github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.event == 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Open the recorrido-alarma issue, or comment on the open one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          gh label create recorrido-alarma --color B60205 --description "The daily household journey on the installed dmg failed" --force
+          cuerpo="$RUNNER_TEMP/alarma.md"
+          {
+            echo "The daily household journey on the installed dmg failed on main at commit $SHA."
+            echo
+            echo "Run, with the screenshots of each step as an artifact: $RUN_URL"
+          } > "$cuerpo"
+          numero="$(gh issue list --label recorrido-alarma --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$numero" ]; then
+            gh issue comment "$numero" --body-file "$cuerpo"
+          else
+            gh issue create --title "Journey: the household journey on the installed dmg failed on main" --label recorrido-alarma --body-file "$cuerpo"
+          fi

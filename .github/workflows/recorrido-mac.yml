@@ -1,0 +1,195 @@
+# recorrido-mac: the household journey (tests/herramientas/recorrido-pasos.mjs) run against the INSTALLED finco.app of a
+# candidate dmg, on the Mac GitHub lends (macos-15, Apple silicon, the one release.yml builds and rehearses on), followed by
+# the update and the go-back of the publication rehearsal on that same household. FINC-132, part recorrido-mac.
+#
+# THREE WAYS IT STARTS, ONE JOURNEY:
+#   workflow_call      from release.yml, with the dmg that release built and the notes it drafted: a version after v1.9
+#                      is published only if this is green (release.yml, `publicar`; the rule is ops/dev/publicacion/puerta-recorrido.mjs).
+#   schedule           once a day on main: builds the dmg the same way (ops/dev/empaquetar.sh) and labels it with the next
+#                      version after the latest published one. When it ends red, recorrido-alarma.yml opens or comments on
+#                      the `recorrido-alarma` issue (a job here could not do it: a workflow release.yml calls may not ask for
+#                      `issues: write`, and the publication must not carry that permission).
+#   workflow_dispatch  a builder runs it on a branch from the Actions tab (it builds that branch's dmg like the daily run).
+#                      GitHub only offers the button once this file is on the default branch.
+#
+# What it never does: use a secret (the only token is the run's GITHUB_TOKEN, read-only), open real
+# data (every folder is new and temporary), or reach outside the machine from the app under test (the journey refuses and
+# records every outbound connection, `tests/herramientas/sin-red.mjs`). The steps' screenshots are uploaded as an artifact.
+#
+# NOT CHANGED HERE: the update engine (FINC-80 owns it). FINC-57 («go back even if the new version does not open») and FINC-70
+# (the signature check) add their steps to `ops/dev/publicacion/recorrido-mac.mjs` when they land.
+#
+# Every action is pinned by its full commit SHA (pinned-actions.test.mjs); Node is major 26, never `latest`. There is no
+# `paths:` filter: a filtered check does not run and reads as green. GitHub disables scheduled workflows of a public
+# repository after 60 days without activity: re-enable it from the Actions tab and dispatch a run. Silence is not green.
+
+name: recorrido-mac
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'Version the candidate dmg carries (vX.Y)'
+        required: true
+        type: string
+      sha:
+        description: 'Commit the dmg was built from'
+        required: true
+        type: string
+      previa:
+        description: 'The previously published version the update starts from'
+        required: true
+        type: string
+  schedule:
+    # Cron runs in UTC, an hour after the self-audit canary.
+    - cron: '0 16 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  preparar:
+    name: which candidate and which previous version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.quien.outputs.version }}
+      sha: ${{ steps.quien.outputs.sha }}
+      previa: ${{ steps.quien.outputs.previa }}
+      deunrelease: ${{ steps.quien.outputs.deunrelease }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+      - name: The candidate and the version it updates from
+        id: quien
+        env:
+          VERSION: ${{ inputs.version }}
+          SHA: ${{ inputs.sha }}
+          PREVIA: ${{ inputs.previa }}
+        run: |
+          if [ -n "$VERSION" ]; then
+            # Called by release.yml: that run built this dmg and rehearsed its notes.
+            echo "deunrelease=true" >> "$GITHUB_OUTPUT"
+          else
+            PREVIA="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"
+            case "$PREVIA" in v[0-9]*.[0-9]*) ;; *) echo "there is no previously published version to update from: $PREVIA"; exit 1 ;; esac
+            VERSION="$(node ops/dev/publicacion/candidato-recorrido.mjs version "$PREVIA")"
+            SHA="$(git rev-parse HEAD)"
+            echo "deunrelease=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "previa=$PREVIA" >> "$GITHUB_OUTPUT"
+
+  armar:
+    name: finco-arm64.dmg of this commit
+    needs: preparar
+    if: ${{ needs.preparar.outputs.deunrelease != 'true' }}
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.preparar.outputs.version }}
+      SHA: ${{ needs.preparar.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+      - name: A local tag for the build (not pushed)
+        # Same as release.yml: the package's code manifest names the version only on an annotated tag at HEAD.
+        run: git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com tag -a -f "$VERSION" "$SHA" -m "$VERSION"
+      - name: Programs for this chip (poppler, tesseract, Spanish data)
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: |
+          brew install poppler tesseract tesseract-lang
+          [ "$(uname -m)" = arm64 ] || { echo "the runner is not arm64"; exit 1; }
+      - name: Build the dmg
+        run: |
+          mkdir -p "$RUNNER_TEMP/salida"
+          bash ops/dev/empaquetar.sh --chip arm64 --origen "$(brew --prefix)" --salida "$RUNNER_TEMP/salida" --version "$VERSION"
+          cd "$RUNNER_TEMP/salida"
+          shasum -a 256 "finco-${VERSION#v}-arm64.dmg" > "finco-${VERSION#v}-arm64.dmg.sha256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recorrido-dmg
+          path: |
+            ${{ runner.temp }}/salida/finco-*.dmg
+            ${{ runner.temp }}/salida/finco-*.dmg.sha256
+          if-no-files-found: error
+          retention-days: 3
+
+  recorrer:
+    name: journey on the installed dmg
+    needs: [preparar, armar]
+    # `armar` is skipped when release.yml brings its own dmg: a skipped need must not skip the journey.
+    if: ${{ !cancelled() && needs.preparar.result == 'success' && (needs.armar.result == 'success' || needs.armar.result == 'skipped') }}
+    runs-on: macos-15
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.preparar.outputs.version }}
+      SHA: ${{ needs.preparar.outputs.sha }}
+      PREVIA: ${{ needs.preparar.outputs.previa }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preparar.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.preparar.outputs.deunrelease == 'true' && 'finco-arm64' || 'recorrido-dmg' }}
+          path: nuevo
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ needs.preparar.outputs.deunrelease == 'true' }}
+        with:
+          name: notas-de-la-version
+          path: notas
+      - name: The notes the previous version's reader will accept
+        if: ${{ needs.preparar.outputs.deunrelease != 'true' }}
+        run: |
+          mkdir -p notas
+          node ops/dev/publicacion/candidato-recorrido.mjs notas --version "$VERSION" --desde "$PREVIA" --sha "$SHA" --fecha "$(date -u +%Y-%m-%d)" > notas/notas.md
+      - name: The published dmg of the previous version
+        run: gh release download "$PREVIA" --pattern "finco-${PREVIA#v}-arm64.dmg" --pattern "finco-${PREVIA#v}-arm64.dmg.sha256" --dir previo
+      - name: Poppler, to make the image-only statement of the journey
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: brew install poppler
+      - name: The journey
+        run: |
+          set -o pipefail
+          mkdir -p capturas
+          node ops/dev/publicacion/recorrido-mac.mjs --version "$VERSION" --sha "$SHA" --nuevo nuevo --previo previo --previa "$PREVIA" --notas notas/notas.md --capturas capturas 2>&1 | tee recorrido.log
+      - name: Screenshots and log of each step
+        if: ${{ always() }}
+        run: mv recorrido.log capturas/ 2>/dev/null || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: recorrido-capturas
+          path: capturas
+          if-no-files-found: warn
+          retention-days: 14
