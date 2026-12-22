@@ -38,6 +38,7 @@ import { guardarPersonas, abrirEnrolamiento } from "./hogar-disco.mjs";
 import { NOMBRE_SINT, CUENTA_SINT } from "../../tests/herramientas/stubs-tablero.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const MANT = join(RAIZ, "scripts", "onboarding-mantenimiento.mjs");
 const MES = HOY.slice(0, 7);
 
 const conHogar = async (n, fn) => {
@@ -64,7 +65,7 @@ const declaraciones = (dir) => {
   try { return db.prepare("SELECT clase, sujeto, mes, centavos, declarado_en FROM declaracion WHERE clase = 'limite-categoria' ORDER BY id").all().map((x) => ({ ...x })); } finally { db.close(); }
 };
 /** La terminal: la MISMA orden que el acto, el monto por STDIN. */
-const enLaTerminal = (dir, sujeto, monto) => spawnSync(process.execPath, [join(RAIZ, "scripts", "onboarding-mantenimiento.mjs"), "set-declaracion", "--clase", "limite-categoria", "--sujeto", sujeto, "--mes", MES, "--fecha", HOY, ...(monto == null ? ["--retirar"] : []), "--db", join(dir, "l.sqlite")], { input: monto == null ? "" : `${monto}\n`, encoding: "utf8", env: { ...process.env, NODE_NO_WARNINGS: "1" } });
+const enLaTerminal = (dir, sujeto, monto) => spawnSync(process.execPath, [MANT, "set-declaracion", "--clase", "limite-categoria", "--sujeto", sujeto, "--mes", MES, "--fecha", HOY, ...(monto == null ? ["--retirar"] : []), "--db", join(dir, "l.sqlite")], { input: monto == null ? "" : `${monto}\n`, encoding: "utf8", env: { ...process.env, NODE_NO_WARNINGS: "1" } });
 const lecturaDe = (dir) => actoPresupuesto.ver(actoPresupuesto.leer({ ...rutasDe(dir), raiz: dir }, { hoy: HOY })).presupuesto;
 
 const DESESC = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'" };
@@ -110,7 +111,10 @@ test("poner un límite desde la app deja la MISMA fila que la terminal, y el mon
     assert.equal(sha(dir), sha(terminal), "y el mismo libro, byte a byte");
     assert.equal(vistos.length, 1);
     assert.equal(vistos[0].entrada, "1000.50\n", "el monto va por STDIN");
-    assert.ok(!vistos[0].args.some((a) => /1000|100050/.test(a)), "el monto no viaja en los argumentos del hijo");
+    // The script path and the ledger sit under the checkout and temp folders, whose names can hold 1000
+    // (a folder named after a task code); only the other arguments can carry the amount.
+    const ownPaths = [MANT, join(dir, "l.sqlite")];
+    assert.ok(!vistos[0].args.filter((a) => !ownPaths.includes(a)).some((a) => /1000|100050/.test(a)), "the amount does not travel in the child's arguments");
 
     // La fila ya dice «tu límite», con su palabra y su raya en el límite.
     const fila = filaDe(r.cuerpo, "gasto.restaurantes");
