@@ -114,7 +114,8 @@ los viejos en prosa o con la flecha fuera viven en las listas CERRADAS de `recib
 (cron in the file) and on `workflow_dispatch`, with Node pinned to 26 and no secrets (only the run's `GITHUB_TOKEN`,
 with `issues: write`). A failed audit fails the run and opens or comments on the `canary-alarma` issue. Without a
 development folder (no `receipts/` history) `self-audit` no longer asks for a launchd job: it requires this flow
-(`veredictoFlujoCanary` in `scripts/lib/canary-cargado.mjs`). `ops/canary.sh` is unchanged and still serves the
+(`veredictoFlujoCanary` in `scripts/lib/canary-cargado.mjs`), including every system package `suite.yml` installs:
+the `green` commands it re-runs are suite tests, and the runner image has no poppler. `ops/canary.sh` is unchanged and still serves the
 development folder. GitHub disables scheduled workflows in a public repository after 60 days without activity:
 re-enable them from the Actions tab, then dispatch a run to confirm.
 
