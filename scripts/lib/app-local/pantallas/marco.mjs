@@ -79,11 +79,9 @@ body{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
 /* How tall the sticky bar stands, for whatever must stop below it (the row a link opens, such as /pagos#…). CSS cannot
    read an element's height, so this adds up the bar's own sizes: one row is its 56 px minimum; with the identity row
    (.cara) the bar wraps into the first row (--ctl), its gap (--sp-1), the identity row (--ctl) and two 1 px borders.
-   Up to 760 px the identity row can take a second line (at 390 px, with «Pareja sintética», «Salir» already drops to
-   it), so a narrow window counts that line too. */
+   The sum holds at every width because the identity row never wraps (see .cara below). */
 :root{--alto-cabeza:calc(56px + env(safe-area-inset-top))}
 :root:has(.cabeza .cara){--alto-cabeza:calc(2*var(--ctl) + var(--sp-1) + 2px + env(safe-area-inset-top))}
-@media (max-width:760px){:root:has(.cabeza .cara){--alto-cabeza:calc(3*var(--ctl) + var(--sp-1) + 2px + env(safe-area-inset-top))}}
 .cabeza .marca{min-width:var(--ctl);font-family:var(--t-display);font-weight:700;font-size:var(--t-md);margin-right:var(--sp-4);color:var(--tinta);text-decoration:none;display:inline-flex;align-items:center;min-height:var(--ctl);white-space:nowrap}
 .cabeza nav{display:flex;gap:var(--sp-1);flex:1;min-width:0}
 .cabeza a.destino{display:inline-flex;align-items:center;gap:var(--sp-2);min-height:var(--ctl);padding:0 var(--sp-3);border-radius:var(--r-2);text-decoration:none;color:var(--suave);font-weight:600;font-size:var(--t-sm);white-space:nowrap}
@@ -127,20 +125,25 @@ html[data-ventana] .cabeza a.actualizar{display:inline-flex}
 /* Con el control, la fila de cuatro destinos ya no cabe de 761 a 1000 px: se quitan sus iconos (el nombre queda) antes que ocultar la acción o encimar la navegación. De 480 px para abajo la fila baja a dos renglones. */
 @media (min-width:761px) and (max-width:1000px){html[data-ventana] .cabeza a.destino svg{display:none}}
 @media (max-width:480px){html[data-ventana] .cabeza{flex-wrap:wrap;row-gap:0;padding-bottom:var(--sp-1)}}
-/* LA CARA DEL HOGAR (P3, SPEC-app-local§hogar H13): «Estás como: <nombre> · Novedades · Salir». Sólo la
-   pone el modo --hogar (hogar-pantalla.mjs), y --app con «¿Quién eres?» («· Cambiar», recibo 0396). Va en su PROPIO renglón de la barra,
-   alineada a la derecha: junto a los cinco destinos no cabe a 1100 px sin encimarse (medido con cinco, antes de FIC-48). En el
-   teléfono suelta los puntos para que «Salir» no quede solo en otro renglón. */
+/* THE HOUSEHOLD'S FACE (P3, SPEC-app-local§hogar H13): «Estás como: <nombre> · Novedades · Salir». Only the --hogar
+   mode puts it in (hogar-pantalla.mjs), and --app after «¿Quién eres?» («· Cambiar», receipt 0396). It takes its OWN
+   row of the bar, right-aligned: beside the five destinations it did not fit at 1100 px without overlapping (measured
+   with five, before FIC-48). The row never wraps, so «Salir» never drops alone to another line and the bar keeps the height --alto-cabeza adds up:
+   when the room runs out the name gives way, first to a second line inside the 44 px row (two lines of 13 px text
+   stand 39 px), then to «…». On the phone the dots go and the gaps narrow, so «Estás como: Pareja sintética ·
+   Novedades · Salir» fits one line at 390 px even in the wide fallback font (DejaVu Sans) a system without Helvetica
+   Neue draws. */
 .cabeza:has(.cara){flex-wrap:wrap}
-.cabeza .cara{order:5;flex-basis:100%;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:0 var(--sp-2);min-width:0;font-size:var(--t-xs);color:var(--suave);border-top:1px solid var(--linea)}
+.cabeza .cara{order:5;flex-basis:100%;display:flex;align-items:center;justify-content:flex-end;gap:0 var(--sp-2);min-width:0;font-size:var(--t-xs);color:var(--suave);border-top:1px solid var(--linea)}
+.cabeza .cara>span:first-child{min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .cabeza .cara b{color:var(--tinta);font-weight:600;overflow-wrap:anywhere}
-.cabeza .cara a{display:inline-flex;align-items:center;min-height:var(--ctl);padding:0 var(--sp-1);font-weight:600}
-.cabeza .cara form{margin:0}
+.cabeza .cara a{flex:none;display:inline-flex;align-items:center;min-height:var(--ctl);padding:0 var(--sp-1);font-weight:600}
+.cabeza .cara form{flex:none;margin:0}
 .cara-aviso{border-left:3px solid var(--acento);padding:var(--sp-2) var(--sp-4);background:var(--caja);border-radius:0 var(--r-2) var(--r-2) 0;font-size:var(--t-sm);margin:0 0 var(--sp-4)}
 @media (max-width:760px){
 .cabeza a.destino{display:none}
-.cabeza .cara{gap:0 var(--sp-3)}
 .cabeza .cara>span[aria-hidden]{display:none}
+.cabeza .cara button{padding:0 var(--sp-2)}
 main{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;background:var(--caja);border-top:1px solid var(--linea);padding:var(--sp-1) max(4px,env(safe-area-inset-right)) calc(var(--sp-1) + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left))}
 .tabbar a{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-1);padding:var(--sp-2) 0 var(--sp-1);text-decoration:none;color:var(--suave);font-size:var(--t-xs);font-weight:600;border-radius:var(--r-2);min-height:var(--ctl)}
