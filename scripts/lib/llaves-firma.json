@@ -1,1 +1,15 @@
-{ "formato": 1, "llaves": [] }
+{
+  "formato": 1,
+  "llaves": [
+    {
+      "id": "bf17e06edea3a94a83245f1e26589205502863c0004be079a1376a6385082e14",
+      "papel": "enclave",
+      "spki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAExv+yqBoV9p0ON3Q6mn8ZvmVQACdqujY+s9WqusAN0YUVnuhDD37vV4FsozqTJR3sKuPn64f4eBh4YJOv2CdCPg=="
+    },
+    {
+      "id": "be2dbae1a255efb7657c50812343f8c9e3fcbee884be1fec13e4e364c293198d",
+      "papel": "recuperacion",
+      "spki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEqqEYq93vyZeJSQOmr7dLDDlXdZFknXs1yIDsGKo8e7niCczH3/DpkH/IN0kV4xfHFM15jI1MtfnRAJEVS4LUCw=="
+    }
+  ]
+}
