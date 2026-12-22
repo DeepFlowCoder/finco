@@ -192,4 +192,9 @@ jobs:
       - name: per-commit privacy gate
         env:
           DESDE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: node scripts/juzgar-commits.mjs --desde "$DESDE" --hasta HEAD
+          # Who signed is judged only in the publishing account's own repository (the account named in
+          # `IDENTIDAD_PUBLICA`, scripts/lib/pre-push.mjs): author and committer on a pull request from this same
+          # repository, the committer alone on `main` (a squashed outside contribution keeps its author). GitHub's
+          # own committer (squash, «Update branch») is accepted. A fork's pull request is judged for content only.
+          IDENTIDAD: ${{ github.repository_owner == 'DeepFlowCoder' && (github.event_name == 'push' && 'committer' || github.event.pull_request.head.repo.full_name == github.repository && 'completa') || '' }}
+        run: node scripts/juzgar-commits.mjs --desde "$DESDE" --hasta HEAD ${IDENTIDAD:+--identidad "$IDENTIDAD"}

@@ -157,3 +157,59 @@ test("a patch that adds up to fewer lines than git counts refuses: unread is not
     assert.ok(v.stderr.includes(`git failed reading a.txt of ${medio.slice(0, 7)}`), v.stderr);
   } finally { r.quitar(); rmSync(shim, { recursive: true, force: true }); }
 });
+
+// The identity rule on the server (the maintainer's choice: judged on this repository's pull requests and on main).
+const PUBLICA = { n: "DeepFlowCoder", c: "199417395+DeepFlowCoder@users.noreply.github.com" };
+const firmado = (r, autor, committer, mensaje, archivo) => {
+  writeFileSync(join(r.dir, archivo), `${mensaje}\n`);
+  r.git("add", "-A");
+  execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "commit", "-q", "-m", mensaje], {
+    cwd: r.dir, encoding: "utf8",
+    env: AMBIENTE({ GIT_AUTHOR_NAME: autor.n, GIT_AUTHOR_EMAIL: autor.c, GIT_COMMITTER_NAME: committer.n, GIT_COMMITTER_EMAIL: committer.c }),
+  });
+  return r.git("rev-parse", "HEAD");
+};
+const GITHUB = { n: "GitHub", c: "noreply@github.com" };
+const PERSONAL = { n: "Otra Persona", c: "persona@example.invalid" };
+
+test("--identidad completa refuses another author or committer, names the commit and accepts GitHub's committer", () => {
+  const r = repo();
+  try {
+    const base = r.poner("README", "finco\n", "chore: base");
+    firmado(r, PUBLICA, PUBLICA, "feat: own", "a.txt");
+    firmado(r, PUBLICA, GITHUB, "chore: update branch", "b.txt");
+    const limpio = juzgar(r, ["--desde", base, "--identidad", "completa"]);
+    assert.equal(limpio.status, 0, limpio.stderr);
+    const ajeno = firmado(r, PERSONAL, PUBLICA, "feat: other author", "c.txt");
+    const v = juzgar(r, ["--desde", base, "--identidad", "completa"]);
+    assert.equal(v.status, 1);
+    assert.ok(v.stderr.includes(`${ajeno.slice(0, 7)} autor: `), v.stderr);
+    assert.ok(!v.stderr.includes(PERSONAL.c), "the output never writes the address");
+    assert.equal(juzgar(r, ["--desde", base]).status, 0, "without the flag the rule does not run (a fork's pull request)");
+  } finally { r.quitar(); }
+});
+
+test("a GitHub author is refused, and --identidad committer judges only the committer", () => {
+  const r = repo();
+  try {
+    const base = r.poner("README", "finco\n", "chore: base");
+    firmado(r, PERSONAL, GITHUB, "feat: squash of an outside contribution", "a.txt");
+    assert.equal(juzgar(r, ["--desde", base, "--identidad", "committer"]).status, 0);
+    assert.equal(juzgar(r, ["--desde", base, "--identidad", "completa"]).status, 1);
+    const propio = firmado(r, PUBLICA, PERSONAL, "feat: pushed by another committer", "b.txt");
+    const v = juzgar(r, ["--desde", base, "--identidad", "committer"]);
+    assert.equal(v.status, 1);
+    assert.ok(v.stderr.includes(`${propio.slice(0, 7)} committer: `), v.stderr);
+    firmado(r, GITHUB, GITHUB, "feat: github as author", "c.txt");
+    assert.equal(juzgar(r, ["--desde", base, "--identidad", "completa"]).status, 1);
+  } finally { r.quitar(); }
+});
+
+test("an unknown or missing --identidad value is a usage error, never a skipped rule", () => {
+  const r = repo();
+  try {
+    const base = r.poner("README", "finco\n", "chore: base");
+    assert.equal(juzgar(r, ["--desde", base, "--identidad", "nadie"]).status, 2);
+    assert.equal(juzgar(r, ["--desde", base, "--identidad"]).status, 2);
+  } finally { r.quitar(); }
+});

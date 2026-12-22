@@ -185,7 +185,11 @@ invented data.
 every commit a pull request or a push to `main` adds, one by one (a value added and later removed stays in public
 history), with the pre-push's own reading (`scripts/lib/leer-commits.mjs`) and no marker list. A binary file outside the closed
 list in `scripts/lib/binarios-permitidos.mjs` is refused unread, a git failure refuses naming the commit, and `self-audit`
-flags a clone whose `core.hooksPath` is unset, relative or holds no pre-push hook. The rule on `main` requires the check named `gate de privacidad (forward-only)` (the `name:` of the `privacidad` job): renaming the job changes the rule.
+flags a clone whose `core.hooksPath` is unset, relative or holds no pre-push hook.
+Who signed is judged there too, for the account that publishes: author and committer on a pull request from this repository,
+the committer alone on `main` (GitHub's own committer is accepted), never on a fork; the private marker list stays local.
+The rule on `main` requires the check named `gate de privacidad (forward-only)`
+(the `name:` of the `privacidad` job): renaming the job changes the rule.
 Fixing a commit that already left does not remove it from public
 history: that is why the pre-push comes first. See `SECURITY.md` and `CONTRIBUTING.md`.
 ## Actions are pinned by commit SHA, with the version in a comment

@@ -71,6 +71,9 @@ test("juzgarSalida: al repo propio, un autor o committer distinto se niega; en u
   const d = commit({ committer: { nombre: PUBLICA.nombre, correo: "otro@ejemplo.org" } });
   assert.match(juzgarSalida({ commits: [d], marcadores: marcas, propio: true }).acusaciones[0], /committer/);
   assert.deepEqual(juzgarSalida({ commits: [c], marcadores: marcas, propio: false }).acusaciones, []);
+  // GitHub's own committer is accepted only where the server asks for it, never by the local guard.
+  const web = commit({ committer: { nombre: "GitHub", correo: "noreply@github.com" } });
+  assert.match(juzgarSalida({ commits: [web], marcadores: marcas, propio: true }).acusaciones[0], /committer/);
 });
 
 test("juzgarSalida: sin lista de marcadores el repo propio se niega y un fork sólo avisa", () => {

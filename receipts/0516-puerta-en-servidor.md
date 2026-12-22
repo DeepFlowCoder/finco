@@ -24,6 +24,7 @@ clone has no `core.hooksPath`, so `.githooks/pre-push` did not run there. All re
 - Mutants (each applied to the code, seen failing, then reverted; their output was kept outside the repository): reading only the tip commit, dropping the binary refusal,
   swallowing a git failure in the judge and in the gate, letting a binary pass the gate, reading a relative or unset path as ok,
   and treating every changed binary as unreadable each fail the test that owns the fact.
+- Who signed is judged on the server too (the maintainer's choice): `--identidad completa` for pull requests from this repository (author and committer must be the publishing account, GitHub's own committer is accepted), `--identidad committer` for pushes to `main`, nothing for a fork; findings name the commit and the role, never the address. Only the private marker list stays local.
 - The job runs `node scripts/juzgar-commits.mjs --desde <base> --hasta HEAD` on `pull_request` and on each push to `main`; the
   recognizer's identifier classes are unchanged, and the private marker list stays off the runner.
 

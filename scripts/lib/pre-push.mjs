@@ -21,6 +21,12 @@ export const IDENTIDAD_PUBLICA = {
   correo: "199417395+DeepFlowCoder@users.noreply.github.com",
 };
 
+/**
+ * GitHub signs as committer the squash and merge commits it makes and the «Update branch» button
+ * (`web-flow`); the server accepts it, the local pre-push does not (no push of yours carries it).
+ */
+const COMMITTER_DE_GITHUB = { nombre: "GitHub", correo: "noreply@github.com" };
+
 const RE_REPO_FINCO = /[:/]([^/:]+)\/finco(?:\.git)?\/?$/;
 
 /**
@@ -99,10 +105,13 @@ export function lineasAnadidas(parche) {
  *             committer: {nombre: string, correo: string}, archivos: {ruta: string, binario?: boolean, lineas: {n: number, texto: string}[]}[]}[],
  *   marcadores: {regex: RegExp}[]|null,   `null` = no hay lista: se dice, no se calla.
  *   propio: boolean,
+ *   identidad?: "completa"|"committer"|null,  who must be the publishing account: `propio` pushes judge both
+ *     locally; the server asks for it explicitly (`completa`: author and committer; `committer`: only the
+ *     committer, for `main`, where a squashed outside contribution keeps its author) and also accepts GitHub's committer.
  * }} entrada
  * @returns {{acusaciones: string[], avisos: string[]}}  vacío de acusaciones ⇒ puede salir.
  */
-export function juzgarSalida({ commits, marcadores, propio }) {
+export function juzgarSalida({ commits, marcadores, propio, identidad = propio ? "completa" : null }) {
   const acusaciones = [];
   const avisos = [];
   if (!marcadores) {
@@ -111,9 +120,11 @@ export function juzgarSalida({ commits, marcadores, propio }) {
   }
   for (const c of commits) {
     const corto = c.sha.slice(0, 7);
-    if (propio) {
-      for (const [rol, p] of [["autor", c.autor], ["committer", c.committer]]) {
-        if (p.nombre !== IDENTIDAD_PUBLICA.nombre || p.correo !== IDENTIDAD_PUBLICA.correo) {
+    if (identidad) {
+      const roles = identidad === "committer" ? [["committer", c.committer]] : [["autor", c.autor], ["committer", c.committer]];
+      for (const [rol, p] of roles) {
+        const deGitHub = !propio && rol === "committer" && p.nombre === COMMITTER_DE_GITHUB.nombre && p.correo === COMMITTER_DE_GITHUB.correo;
+        if (!deGitHub && (p.nombre !== IDENTIDAD_PUBLICA.nombre || p.correo !== IDENTIDAD_PUBLICA.correo)) {
           acusaciones.push(`${corto} ${rol}: la identidad no es la de la cuenta que publica con su correo noreply`);
         }
       }

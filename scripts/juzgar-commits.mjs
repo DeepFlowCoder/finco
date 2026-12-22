@@ -7,10 +7,11 @@
 // does not depend on a local hook: a fresh clone has no `core.hooksPath`.
 //
 // The private marker list stays off the runner, so only the recognizer, the message and the closed
-// binary list run here (`marcadores: null`, `propio: false`). The identity rule belongs to the
-// publishing account's pushes, not to the pull requests of other people.
+// binary list run here (`marcadores: null`, `propio: false`). The identity rule (who signed) runs only
+// when `--identidad` asks for it: the workflow does so for the pull requests of this same repository and
+// for pushes to `main`, never for forks, whose authors sign as they choose.
 //
-// Usage: juzgar-commits.mjs --desde <rev> [--hasta <rev>]   judges the commits of `hasta` (default
+// Usage: juzgar-commits.mjs --desde <rev> [--hasta <rev>] [--identidad completa|committer]   judges the commits of `hasta` (default
 // HEAD) that `desde` does not have. Fail-closed: a git failure, an unreadable commit or a missing
 // base refuses, naming the commit. Leak-safe output: short commit, path, line and category.
 // Exit: 0 clean · 1 refused · 2 usage.
@@ -20,12 +21,19 @@ import { parseArgsCLI } from "./lib/cli-args.mjs";
 import { juzgarSalida } from "./lib/pre-push.mjs";
 import { leerCommit } from "./lib/leer-commits.mjs";
 
-const args = parseArgsCLI("juzgar-commits", process.argv.slice(2), new Set(), new Set(["desde", "hasta"]));
+const args = parseArgsCLI("juzgar-commits", process.argv.slice(2), new Set(), new Set(["desde", "hasta", "identidad"]));
 if (!args.desde || args._.length) {
   console.error("juzgar-commits: usage: juzgar-commits.mjs --desde <rev> [--hasta <rev>]");
   process.exit(2);
 }
 const hasta = args.hasta ?? "HEAD";
+// Only the publishing account's own repository asks who signed: `completa` for the pull requests of that
+// repository, `committer` for `main`. Anything else is a usage error, never a silently skipped rule.
+const identidad = args.identidad ?? null;
+if (process.argv.includes("--identidad") && !["completa", "committer"].includes(identidad)) {
+  console.error("juzgar-commits: --identidad is completa or committer");
+  process.exit(2);
+}
 
 const git = (a) => execFileSync("git", a, { encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "pipe"] });
 const refusar = (msg) => {
@@ -45,7 +53,7 @@ try {
   refusar(String(e?.message ?? e).split("\n")[0]);
 }
 
-const { acusaciones } = juzgarSalida({ commits, marcadores: null, propio: false });
+const { acusaciones } = juzgarSalida({ commits, marcadores: null, propio: false, identidad });
 if (acusaciones.length) {
   console.error(`juzgar-commits: ${acusaciones.length} findings in ${commits.length} commits:`);
   for (const a of acusaciones) console.error(`  ${a}`);
