@@ -61,6 +61,13 @@ async function conHogar(fn, { variante = "completo" } = {}) {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
+/** No fixture variant has income alone: this adds the guided start's first step to the empty one. */
+function registrarIngreso(rutas) {
+  const db = openLedger(rutas.db);
+  try { db.prepare("INSERT INTO ingreso (etiqueta) VALUES (?)").run("Ingreso sintético"); }
+  finally { db.close(); }
+}
+
 /** The memory of what was confirmed, seeded through the queue's own act (not by hand): two confirmed rows name the third. */
 function confirmarDosPendientes(rutas) {
   const est = reclasificar.ver(leerInsumos(rutas, { hoy: HOY }).insumos, filtrosDeCola("pendientes"));
@@ -447,12 +454,8 @@ test("at most one filled button in the block, and it is on the first row", () =>
 for (const variant of ["completo", "vacio"]) {
   test(`only Save is emphasized during level confirmation (${variant} fixture)`, async () => {
     await conHogar(({ rutas, app }) => {
-      if (variant === "vacio") {
-        // Income unlocks the level selector before the household has finished the guided start.
-        const db = openLedger(rutas.db);
-        try { db.prepare("INSERT INTO ingreso (etiqueta) VALUES (?)").run("Ingreso sintético"); }
-        finally { db.close(); }
-      }
+      // Income unlocks the level selector before the household has finished the guided start.
+      if (variant === "vacio") registrarIngreso(rutas);
       const p = app();
       const board = p("GET", RUTAS.tablero, {}, { nivel: "agresivo" }).cuerpo;
       const form = board.match(new RegExp(`<form method="post" action="${RUTAS.nivelSimular}">(.*?)</form>`, "s"));
@@ -468,6 +471,45 @@ for (const variant of ["completo", "vacio"]) {
     }, { variante: variant });
   });
 }
+
+// A partly set-up household: the guided start's next step is the board's one main action, and every matter keeps its
+// row and its control. Both households are invented: income alone, and accounts with statements but no income yet.
+const seccionDeInicio = (html) => {
+  const desde = html.indexOf('<section class="ini"');
+  return desde < 0 ? "" : html.slice(desde, html.indexOf("</section>", desde));
+};
+for (const [nombre, variante, siguiente] of [["income only", "vacio", "Agregar una cuenta"], ["no income yet", "sin-ingreso", "Agregar ingreso"]]) {
+  test(`only the next guided step is emphasized on a partly set-up board (${nombre})`, async () => {
+    await conHogar(({ rutas, app }) => {
+      if (variante === "vacio") registrarIngreso(rutas);
+      const p = app();
+      for (const consulta of [{}, { nivel: "agresivo" }]) {
+        const { codigo, cuerpo } = p("GET", RUTAS.tablero, {}, consulta);
+        assert.equal(codigo, 200);
+        assert.equal(countFilledButtons(cuerpo), 1);
+        assert.match(seccionDeInicio(cuerpo), new RegExp(`class="k-boton is-filled"[^>]*>${siguiente}<`), "the guided start owns the main action");
+        const filas = tarjetas(cuerpo);
+        assert.ok(filas.length > 0, "the matters are still drawn");
+        for (const f of filas) assert.match(f, /class="k-boton"/, "each matter keeps its own control");
+      }
+    }, { variante });
+  });
+}
+
+test("a decision preview on a partly set-up board leaves Save as the only emphasized button", async () => {
+  await conHogar(({ rutas, app }) => {
+    confirmarDosPendientes(rutas);
+    const p = app();
+    const [forma] = formas(p("GET", RUTAS.tablero).cuerpo);
+    assert.ok(forma, "a matter on the board answers with a form");
+    const { codigo, cuerpo } = p("POST", forma.accion, forma.campos);
+    assert.equal(codigo, 200);
+    assert.match(cuerpo, /data-por-decidir-simulada/);
+    assert.equal(countFilledButtons(cuerpo), 1);
+    assert.match(cuerpo, /<button class="k-boton is-filled" type="submit">Guardar<\/button>/);
+    assert.match(seccionDeInicio(cuerpo), /class="k-boton"[^>]*>Agregar ingreso</, "the guided step stays available");
+  }, { variante: "sin-ingreso" });
+});
 
 test("a payment row is delivered only to a role that can use the payment act", () => {
   const html = paginaCon(componerTarjetas({ hoy: HOY, asuntos: [pagoDe()], proximos: { eventos: [] } }));

@@ -82,7 +82,8 @@ mould in the page's first comment when you add one, and let the rules in the nex
 - **Board.** A dashboard of several small answers. Its first screen holds the one headline and its
   main figure, then at most three cards of what needs a decision, each with one action, then the
   overview figures. Existing: the household board (`/tablero`), with «Tu semana» as its detail. When a level
-  preview awaits confirmation, only its save button is filled; the matters and guided steps remain available.
+  or a matter's preview awaits confirmation, only its save button is filled. Otherwise, while the guided start is
+  unfinished, its next step holds the filled button. The matters and guided steps remain available.
 - **Act form.** One action the person takes now, such as recording a payment or a purchase. Its first
   screen holds the form's fields and the one filled button that does the act. The choice of the
   amount, the date and the account comes before any explanation. Existing: «Ya lo pagué», «Anotar un
