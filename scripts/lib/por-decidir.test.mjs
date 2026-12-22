@@ -477,7 +477,11 @@ const MEDIR_LLEGADA = `<script>addEventListener("load", () => {
   const nombre = fila && fila.querySelector("b");
   const n = nombre && caja(nombre);
   const visto = n && document.elementFromPoint(n.left + n.width / 2, n.top + n.height / 2);
+  const identidad = [...document.querySelectorAll(".cabeza .cara > *")].filter((e) => e.getClientRects().length);
+  const quien = document.querySelector(".cabeza .cara b");
   parent.postMessage({ vista: name, nombre: nombre ? nombre.textContent : null, barra: caja(document.querySelector(".cabeza")).bottom,
+    identidad: identidad.map((e) => ({ texto: e.textContent, centro: caja(e).top + caja(e).height / 2 })),
+    lineasDelNombre: quien ? quien.getClientRects().length : null,
     fila: fila ? caja(fila).top : null, filaEnLaPagina: fila ? caja(fila).top + scrollY : null,
     recorrido: document.documentElement.scrollHeight - innerHeight,
     tapa: !visto ? "nothing: the name is off screen" : nombre.contains(visto) ? null : visto.closest(".cabeza") ? "the fixed bar" : visto.tagName }, "*");
@@ -527,7 +531,7 @@ test("«Ya lo pagué» stops /pagos with the debt's name visible below the fixed
     const pagina = p("GET", RUTAS.pagos).cuerpo;
     // The Mac window at the size it opens with (scripts/ventana-mac/Ventana.swift), alone and with the identity row
     // «¿Quién eres?» adds; the phone of tests/herramientas/arnes-visual.mjs, with the identity row the household door
-    // composes, which «Pareja sintética» wraps to two lines.
+    // composes.
     const vistas = [
       { vista: "Mac window", html: pagina, ancho: 1280, alto: 820 },
       { vista: "Mac window after «¿Quién eres?»", html: caraEnLaMac(pagina, personas("escritura")[0]), ancho: 1280, alto: 820 },
@@ -540,8 +544,36 @@ test("«Ya lo pagué» stops /pagos with the debt's name visible below the fixed
       assert.ok(m?.nombre, `${vista}: the page has the row the link names`);
       assert.ok(m.recorrido >= m.filaEnLaPagina, `${vista}: the page is long enough for the browser to bring «${m.nombre}» to the window's top edge`);
       assert.ok(m.fila >= m.barra, `${vista}: the row of «${m.nombre}» starts at ${m.fila} px, inside the bar that ends at ${m.barra} px`);
+      // Just below: the row's 4 px margin (--sp-1) and under 1 px of rounding. More means --alto-cabeza counts bar that
+      // is not there, and the row stops with a gap above it.
+      assert.ok(m.fila - m.barra <= 5, `${vista}: the row of «${m.nombre}» stops ${m.fila - m.barra} px below the bar that ends at ${m.barra} px`);
       assert.equal(m.tapa, null, `${vista}: «${m.nombre}» is covered by ${m.tapa}`);
     }
+  });
+});
+
+// The ask: on a 390 px phone «Estás como: Pareja sintética · Novedades · Salir» fits one line of the top bar, as
+// marco.mjs promises. On the narrowest phone (320 px) «Salir» stays beside «Novedades» too, and the name takes a
+// second line inside the row instead. It renders through the frames helper above: only a renderer sees where a line
+// wraps.
+const DOS_RENGLONES = 94; // px: the brand row and the identity row (44 px each), the 4 px gap and two 1 px borders.
+test("on the phone «Estás como: Pareja sintética · Novedades · Salir» keeps one line, so the top bar keeps two rows", async (t) => {
+  await conHogar(({ dir, app }) => {
+    const p = app();
+    const [, ancla] = enlaceYaLoPague(p("GET", RUTAS.tablero).cuerpo).split("#");
+    const telefono = caraDe("escritura", p("GET", RUTAS.pagos).cuerpo);
+    const vistas = [{ vista: "phone 390", html: telefono, ancho: 390, alto: 844 }, { vista: "phone 320", html: telefono, ancho: 320, alto: 568 }];
+    const llegaron = llegadas(t, dir, ancla, vistas);
+    if (!llegaron) return;
+    for (const { vista } of vistas) {
+      const m = llegaron[vista];
+      assert.deepEqual(m.identidad.map((x) => x.texto), ["Estás como: Pareja sintética", "Novedades", "Salir"], `${vista}: the identity line`);
+      const [nombre, novedades, salir] = m.identidad;
+      assert.ok(Math.abs(salir.centro - novedades.centro) < 1, `${vista}: «Salir» sits at ${salir.centro} px and «Novedades» at ${novedades.centro} px`);
+      assert.ok(Math.abs(nombre.centro - novedades.centro) < 1, `${vista}: the name sits at ${nombre.centro} px and «Novedades» at ${novedades.centro} px`);
+      assert.equal(m.barra, DOS_RENGLONES, `${vista}: the top bar ends at ${m.barra} px`);
+    }
+    assert.equal(llegaron["phone 390"].lineasDelNombre, 1, "at 390 px «Pareja sintética» takes one line");
   });
 });
 
