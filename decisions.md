@@ -200,3 +200,23 @@ Costs: a copy run from source loses the one-command update; it is now a manual, 
 stores changes shape. Settled tests that pinned the retired engine now pin the package engine (lock, interrupted install,
 retention, inverse steps), and the window's contracts (the four menu destinations and the Novedades route) keep their
 intent in `scripts/lib/ventana-mac-contratos.test.mjs`.
+
+## FC-Entry 100 — the year-end package for the accountant is a data exit of one person's year, saved only from the Mac window
+
+**Adds:** a new data exit, approved by the captain before code with three choices: six categories, one package per person,
+and no statement PDFs. «Paquete para tu contador», a link beside «Exportar mis datos» in «Tu registro», leads to a page where
+the person picks a calendar year (the last closed one by default) and a person; the page shows only counts. Only the finco
+window on the Mac saves it, through `finco-ventana:contador` and `datos contador`: the same save panel, synced-folder question,
+approved-service check and write-then-reread path as the export (FC-Entry 095). The route is `solo-mac`; there is no send or
+share control and the program opens no connection. The .zip is plain (no password) and holds two files only. `LEEME.html`
+(no script, no outside reference, printable): per-account monthly coverage from the declared coverage strip, a missing month
+drawn as a gap and never as a zero, totals per section, the certificates to ask each bank, insurer and mortgage lender for, and
+the counts of what stayed out. `movimientos.csv` (UTF-8 with BOM): date, description as printed, amount, bank plus the last 4
+digits, section, category and an empty «¿factura?» column. A movement goes in only when it comes from a loaded statement of
+that year, of an account or card whose declared holder is that person, and the existing categorization puts it in
+gasto.salud, gasto.educacion, gasto.seguros, gasto.impuestos, ingreso.nomina or ingreso.rendimientos; no rule is added.
+Cash (gasto.efectivo), uncategorized movements, accounts without a declared holder and joint accounts stay out and are
+counted. Joint accounts are left out because a deposit there may be the other person's, and the captain chose that what is
+not the person's does not leave. Hand-noted and provisional movements never go in. Descriptions lose anything the privacy
+detector recognizes (RFC, CURP, e-mail, long numbers down to their last 4 digits) and the program refuses to save when either
+file still holds one. Never inside: RFC, CURP, full account, card or CLABE numbers, addresses, policy numbers, statement PDFs.
