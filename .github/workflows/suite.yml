@@ -177,9 +177,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # Se saca la punta del PR, NO el commit de fusión: el árbol de la fusión trae también los commits
-      # del lado de `main`. `pull_request` (jamás `pull_request_target`) + `contents: read`: acá corre el
-      # código del PR, así que no se le da ni un permiso de escritura ni acceso a secretos.
+      # Check out the tip of the PR, NOT the merge commit: its tree also carries the commits on the side of
+      # `main`. `pull_request` (never `pull_request_target`) + `contents: read`: the PR's own code runs
+      # here, so it gets no write permission and no secrets.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -187,9 +187,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
-      # Salida leak-safe por construcción: commit corto + archivo + línea, nunca el valor. A git failure
+      # Leak-safe output by construction: short commit, file and line, never the value. A git failure
       # or an unreadable commit fails the step; it never counts as clean.
-      - name: gate de privacidad por commit
+      - name: per-commit privacy gate
         env:
           DESDE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: node scripts/juzgar-commits.mjs --desde "$DESDE" --hasta HEAD

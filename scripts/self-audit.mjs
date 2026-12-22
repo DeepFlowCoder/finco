@@ -337,12 +337,13 @@ const hayGit = existsSync(join(ROOT, ".git"));
 let hooksPath = null;
 if (hayGit) {
   try {
-    hooksPath = execFileSync("git", ["-C", ROOT, "config", "--get", "core.hooksPath"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    hooksPath = execFileSync("git", ["-C", ROOT, "config", "--type=path", "--get", "core.hooksPath"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch {
     hooksPath = null; // exit 1 = unset
   }
 }
-const hooks = veredictoHooksPath({ hooksPath, enCI: process.env.GITHUB_ACTIONS === "true" || process.env.CI === "true", hayGit });
+const hayGancho = !!hooksPath && existsSync(join(hooksPath, "pre-push"));
+const hooks = veredictoHooksPath({ hooksPath, enCI: process.env.GITHUB_ACTIONS === "true" || process.env.CI === "true", hayGit, hayGancho });
 
 // --- SPEC-PL§N1: los borradores del formulario CADUCAN, y ésta es la mano que corre sola ---
 // El formulario de nómina guarda lo tecleado on-device para que una interrupción no cueste el
@@ -503,7 +504,7 @@ console.log(
     }`,
 );
 console.log(
-  `self-audit: ganchos de git (core.hooksPath absoluto) → ${hooks.estado === "ok" ? "OK" : hooks.estado === "alarma" ? `ALARMA [hooks-path: ${hooks.motivo}; corre git config core.hooksPath "$(git rev-parse --show-toplevel)/.githooks" desde el clon principal]` : `omitido (${hooks.motivo}; omitido ≠ verde)`}`,
+  `self-audit: git hooks (core.hooksPath absolute, with a pre-push hook) → ${hooks.estado === "ok" ? "OK" : hooks.estado === "alarma" ? `ALARMA [hooks-path: ${hooks.motivo}; run git config core.hooksPath "$(git rev-parse --show-toplevel)/.githooks" from the main checkout]` : `omitido (${hooks.motivo}; omitido ≠ verde)`}`,
 );
 console.log(
   `self-audit: cajas PDF → ${cajasPdf == null ? (cerrado ? OMITIDO_CERRADO : "omitido (sin directorio de estados; omitido ≠ verde)") :

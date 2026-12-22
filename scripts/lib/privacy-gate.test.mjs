@@ -87,3 +87,27 @@ test("staged text that replaces a tracked binary file is read, not called unread
     assert.match(r.stderr, /data\/statement\.bin:2 \[/);
   } finally { t.quitar(); }
 });
+
+test("staged names with a space or a non-ASCII character are read, and a binary under one is refused", () => {
+  const t = arbol();
+  try {
+    t.poner("monthly notes.txt", `account ${CLABE}\n`);
+    t.poner("año.txt", `account ${CLABE}\n`);
+    t.poner("datos/año.bin", BINARIO);
+    const r = t.correr();
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /monthly notes\.txt:1 \[/);
+    assert.match(r.stderr, /año\.txt:1 \[/);
+    assert.match(r.stderr, /datos\/año\.bin:0 \[binary-unread\]/);
+  } finally { t.quitar(); }
+});
+
+test("an added line that starts with two plus signs is content, not a header", () => {
+  const t = arbol();
+  try {
+    t.poner("notes.txt", `++ account ${CLABE}\n`);
+    const r = t.correr();
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /notes\.txt:1 \[/);
+  } finally { t.quitar(); }
+});

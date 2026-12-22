@@ -20,17 +20,25 @@ export function leerCommit(git, sha) {
   const porRuta = new Map(parche.map((a) => [a.ruta, a.lineas]));
   // Names come from `--name-only`, not from the patch: a binary file has no `+++` header.
   const nombres = paso("the file names", ["diff-tree", "-m", "--first-parent", "-r", "-z", "--name-only", "--diff-filter=ACMRT", "--root", "--no-commit-id", "--no-renames", sha]).split("\0").filter(Boolean);
-  // `--numstat` prints `-\t-` for a file git treats as binary (a NUL byte, or a `-diff` attribute).
-  const binarios = new Set(
-    paso("the file kinds", ["diff-tree", "-m", "--first-parent", "-r", "-z", "--numstat", "--diff-filter=ACMRT", "--root", "--no-commit-id", "--no-renames", sha])
-      .split("\0").filter((r) => r.startsWith("-\t-\t")).map((r) => r.slice(4)),
-  );
+  // `--numstat` prints `-\t-` for a file git treats as binary (a NUL byte, or a `-diff` attribute), and the
+  // number of added lines of any other: the lines read from the patch must add up to it, or the file was not read.
+  const binarios = new Set();
+  const anadidas = new Map();
+  for (const r of paso("the file kinds", ["diff-tree", "-m", "--first-parent", "-r", "-z", "--numstat", "--diff-filter=ACMRT", "--root", "--no-commit-id", "--no-renames", sha]).split("\0").filter(Boolean)) {
+    const [mas, , ...resto] = r.split("\t");
+    const ruta = resto.join("\t");
+    if (mas === "-") binarios.add(ruta); else anadidas.set(ruta, Number(mas));
+  }
   return {
     sha,
     mensaje: paso("the message", ["show", "-s", "--format=%B", sha]),
     autor: { nombre: anombre, correo: acorreo },
     committer: { nombre: cnombre, correo: ccorreo },
     archivos: nombres.map((ruta) => {
+      const leidas = porRuta.get(ruta)?.length ?? 0;
+      if (anadidas.has(ruta) && anadidas.get(ruta) !== leidas) {
+        throw new Error(`git failed reading ${ruta} of ${corto}: ${leidas} added lines read of ${anadidas.get(ruta)}`);
+      }
       if (!binarios.has(ruta) || binarioPermitido(ruta)) return { ruta, lineas: porRuta.get(ruta) ?? [], binario: binarios.has(ruta) };
       // `numstat` calls a file binary when EITHER side is: a text file that replaces a binary one has
       // no lines in the patch, so its new content is read whole and every line counts as added.

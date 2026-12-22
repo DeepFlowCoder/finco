@@ -9,16 +9,18 @@
 // PURE: it judges the facts the caller observes; the `git config` read lives in `self-audit.mjs`.
 
 /**
- * @param {{hooksPath: string|null, enCI: boolean, hayGit: boolean}} hechos
- *   `hooksPath` is the value of `core.hooksPath` as git reports it (`null` when unset); `hayGit` is
- *   whether the folder is a git clone at all (an installed copy of the app is not).
+ * @param {{hooksPath: string|null, enCI: boolean, hayGit: boolean, hayGancho: boolean}} hechos
+ *   `hooksPath` is `core.hooksPath` as `git config --type=path` reports it (`~` expanded; `null` when
+ *   unset); `hayGit` is whether the folder is a git clone at all (an installed copy of the app is not);
+ *   `hayGancho` is whether `<hooksPath>/pre-push` exists, because a path that holds no hook guards nothing.
  * @returns {{estado: "ok"|"alarma"|"omitido", rompe: boolean, motivo: string}}
  */
-export function veredictoHooksPath({ hooksPath, enCI, hayGit }) {
-  if (!hayGit) return { estado: "omitido", rompe: false, motivo: "no es un clon de git" };
-  if (enCI) return { estado: "omitido", rompe: false, motivo: "en el servidor; el trabajo privacidad juzga cada commit" };
+export function veredictoHooksPath({ hooksPath, enCI, hayGit, hayGancho }) {
+  if (!hayGit) return { estado: "omitido", rompe: false, motivo: "not a git clone" };
+  if (enCI) return { estado: "omitido", rompe: false, motivo: "on the server, where the privacidad job judges each commit" };
   const valor = (hooksPath ?? "").trim();
-  if (!valor) return { estado: "alarma", rompe: true, motivo: "core.hooksPath no está definido" };
-  if (!valor.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(valor)) return { estado: "alarma", rompe: true, motivo: "core.hooksPath es relativo" };
-  return { estado: "ok", rompe: false, motivo: "ruta absoluta" };
+  if (!valor) return { estado: "alarma", rompe: true, motivo: "core.hooksPath is not set" };
+  if (!valor.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(valor)) return { estado: "alarma", rompe: true, motivo: "core.hooksPath is relative" };
+  if (!hayGancho) return { estado: "alarma", rompe: true, motivo: "core.hooksPath holds no pre-push hook" };
+  return { estado: "ok", rompe: false, motivo: "absolute path with a pre-push hook" };
 }

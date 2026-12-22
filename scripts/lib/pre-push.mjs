@@ -79,7 +79,8 @@ export function lineasAnadidas(parche) {
     if (l.startsWith("diff --git ")) { actual = null; enCabecera = true; continue; }
     if (enCabecera) {
       if (l.startsWith("+++ ")) {
-        const ruta = l.slice(4);
+        // Git ends the header with a TAB when the path holds a space, so the name stays unambiguous.
+        const ruta = l.slice(4).replace(/\t$/, "");
         actual = ruta === "/dev/null" ? null : { ruta: sinEntrecomillar(ruta).replace(/^b\//, ""), lineas: [] };
         if (actual) archivos.push(actual);
       } else if (l.startsWith("@@")) enCabecera = false;

@@ -128,3 +128,32 @@ test("text that replaces a binary file is read whole, because the patch shows it
     assert.ok(v.stderr.includes(`${medio.slice(0, 7)} data/statement.bin:2 [`), v.stderr);
   } finally { r.quitar(); }
 });
+
+test("a value in a file whose name holds a space or a non-ASCII character is read and named", () => {
+  const r = repo();
+  try {
+    const base = r.poner("README", "finco\n", "chore: base");
+    const a = r.poner("monthly notes.txt", `account ${CLABE}\n`, "feat: space");
+    const b = r.poner("año.txt", `account ${CLABE}\n`, "feat: enye");
+    const v = juzgar(r, ["--desde", base]);
+    assert.equal(v.status, 1);
+    assert.ok(v.stderr.includes(`${a.slice(0, 7)} monthly notes.txt:1 [`), v.stderr);
+    assert.ok(v.stderr.includes(`${b.slice(0, 7)} año.txt:1 [`), v.stderr);
+    assert.ok(!v.stderr.includes(CLABE));
+  } finally { r.quitar(); }
+});
+
+test("a patch that adds up to fewer lines than git counts refuses: unread is not clean", () => {
+  const r = repo();
+  const shim = mkdtempSync(join(tmpdir(), "git-vacio-"));
+  try {
+    const base = r.poner("README", "finco\n", "chore: base");
+    const medio = r.poner("a.txt", `account ${CLABE}\n`, "feat: a");
+    const real = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+    writeFileSync(join(shim, "git"), `#!/bin/sh\ncase "$*" in *"diff-tree -m --first-parent -p"*) exit 0;; esac\nexec "${real}" "$@"\n`);
+    chmodSync(join(shim, "git"), 0o755);
+    const v = juzgar(r, ["--desde", base], { PATH: `${shim}:${process.env.PATH}` });
+    assert.equal(v.status, 1);
+    assert.ok(v.stderr.includes(`git failed reading a.txt of ${medio.slice(0, 7)}`), v.stderr);
+  } finally { r.quitar(); rmSync(shim, { recursive: true, force: true }); }
+});
