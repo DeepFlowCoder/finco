@@ -37,10 +37,11 @@ function dibujarTablero(ctx, hoy, { mira = null, simulacion = null, acuse = null
   // it replace those sections; with all three done the board is drawn whole, as always.
   const inicio = estadoDelInicio(leerInicio(ctx.rutas.db));
   const guiado = !inicio.completo;
-  // A successful level preview already has a primary action: confirming the level.
-  const primary = !simulacion?.ok;
+  // One filled button per board. A pending confirmation (a level or a «Por decidir» preview) owns it; otherwise the
+  // guided start's next step does while it is up, and the «Por decidir» rows stay available as secondary controls.
+  const confirmando = Boolean(simulacion?.ok || decidida);
   const cuerpo = tableroCompleto(t, {
-    ...(guiado ? { antes: panelDeInicio(inicio, { donde: "tablero", ventana: ctx.via !== "hogar", primary }), reemplazos: huecosDelTablero(inicio) } : {}),
+    ...(guiado ? { antes: panelDeInicio(inicio, { donde: "tablero", ventana: ctx.via !== "hogar", primary: !confirmando }), reemplazos: huecosDelTablero(inicio) } : {}),
     hrefNivel, fijarEn: RUTAS.nivelSimular, montos: true, fichaEn: RUTAS.registro, registroEn: RUTAS.registro,
     enlaces: { pendientes: pendienteEn(() => true), campos: camposEn, propuestas: RUTAS.asesorPropuestas, diferido: `${RUTAS.registro}#pap-diferido`, estados: estadosEn },
     // «La cuenta, paso a paso» (recibo 0390): a dónde lleva cada operando de un plegable.
@@ -51,7 +52,7 @@ function dibujarTablero(ctx, hoy, { mira = null, simulacion = null, acuse = null
   // «Por decidir» comes from the usual judges and is read on every render: without insumos (a board that does not bring them) it is not drawn.
   // With the guided start up, «Trae tus datos» is its secondary link, and while nothing is done «Por decidir» would only compete with the first step.
   const tarjetas = insumos ? reunirTarjetas(ctx, insumos, hoy, r).filter((x) => !(guiado && x.id === "importar|trae")) : [];
-  const decidir = insumos && !(guiado && inicio.hechos === 0) ? bloqueDeDecidir(tarjetas, { simulacion: decidida, primary }) : "";
+  const decidir = insumos && !(guiado && inicio.hechos === 0) ? bloqueDeDecidir(tarjetas, { simulacion: decidida, primary: !confirmando && !guiado }) : "";
   return dibujar(base("tablero", { cuerpo, ceja, acuse, huecos, nivel: simulacion, nivelMirado: t.nivel.elegido, remoto: ctx.via === "hogar", decidir }), codigo);
 }
 
