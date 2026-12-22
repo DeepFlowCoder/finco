@@ -1,8 +1,9 @@
 // Intent: the year-end accountant's package (FC-Entry 099; the captain's answers on its plan: six categories, one
 // package per person, no statement PDFs). Each package holds only the year's statement movements of the accounts and
 // cards whose declared holder is that person, in the six sections; cash, uncategorized movements and accounts without
-// a declared holder stay out and are counted; a month without a statement is a gap, never a zero; nothing the privacy
-// detector recognizes leaves; the .zip is reread before it is published. Invented household only
+// a declared holder stay out and are counted; a month without a statement is a gap, never a zero; the sheet totals each
+// section and names the certificates to ask for; nothing the privacy detector recognizes leaves; the .zip is reread
+// before it is published. Invented household only
 // (`tests/herramientas/hogar-contador.mjs`).
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -102,6 +103,34 @@ test("when finco cannot read which statements exist, the sheet still lists the p
   const nota = "finco no pudo leer qué estados de cuenta hay de esta cuenta: no se puede decir qué meses tiene. No es un cero.";
   assert.deepEqual(cuentas, [["Banco azul ··1234", nota], ["Banco azul · ORO ··4321", nota]]);
   assert.doesNotMatch(hoja, /No hay cuentas de esta persona con titular declarado/);
+});
+
+test("the sheet totals each section as movimientos.csv adds it up, and names the certificates to ask for: Ana's, never Beto's", () => {
+  const ana = armar("Ana").archivos["LEEME.html"];
+  const seccion = (hoja, titulo) => hoja.slice(hoja.indexOf(`<h2>${titulo}</h2>`), hoja.indexOf("</section>", hoja.indexOf(`<h2>${titulo}</h2>`)));
+  const totales = (hoja) => [...seccion(hoja, "Totales por sección").matchAll(/<tr><td>([^<]*)<\/td><td class="n">(\d+)<\/td><td class="n">([^<]*)<\/td><\/tr>/g)].map((m) => m.slice(1));
+  const constancias = (hoja) => [...seccion(hoja, "Constancias que pedir").matchAll(/<li>([^<]*)<\/li>/g)].map((m) => m[1]);
+  // From the fixture: Salud is February's 1,500.00, September's 456.00 and October's 700.00; each other section holds one
+  // movement. Ana's interest was paid into her debit account; her own medical policy is with «Aseguradora Inventada»
+  // and her mortgage with «banco-hipotecario»; Beto's policy is with «Otra Aseguradora».
+  assert.deepEqual(totales(ana), [
+    ["Salud", "3", "−$2,656.00"], ["Educación", "1", "−$3,500.00"], ["Seguros", "1", "−$12,000.00"],
+    ["Intereses recibidos", "1", "$12.34"], ["Nómina neta depositada", "1", "$25,000.00"], ["Impuestos pagados", "1", "−$4,800.00"],
+  ]);
+  assert.deepEqual(constancias(ana).slice(0, 3), [
+    "La constancia anual de intereses de Banco azul ··1234.",
+    "La factura de la prima de tu seguro de gastos médicos con Aseguradora Inventada.",
+    "La constancia de intereses reales de tu crédito hipotecario con Banco hipotecario.",
+  ]);
+  assert.equal(constancias(ana).length, 5, "plus the line for what finco does not know and the employer line");
+  assert.doesNotMatch(ana, /Otra Aseguradora/);
+  const beto = armar("Beto").archivos["LEEME.html"];
+  assert.deepEqual(totales(beto), [
+    ["Salud", "1", "−$500.00"], ["Educación", "0", "—"], ["Seguros", "0", "—"],
+    ["Intereses recibidos", "0", "—"], ["Nómina neta depositada", "0", "—"], ["Impuestos pagados", "0", "—"],
+  ]);
+  assert.equal(constancias(beto)[0], "La factura de la prima de tu seguro de gastos médicos con Otra Aseguradora.");
+  assert.doesNotMatch(beto, /Aseguradora Inventada|intereses reales|Banco azul/);
 });
 
 test("nothing the privacy detector recognizes is in either file; a long number keeps its last four digits", () => {
