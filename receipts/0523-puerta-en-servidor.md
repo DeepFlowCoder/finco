@@ -1,7 +1,7 @@
 ---
 receipt: 0523
 clauses: [SPEC-privacy-finanzas§1]
-code_sha: e36077c
+code_sha: 7f5d8da
 verifier: code
 ---
 
@@ -16,7 +16,7 @@ clone has no `core.hooksPath`, so `.githooks/pre-push` did not run there. All re
 
 ## green
 
-- `node --test scripts/lib/juzgar-commits.test.mjs scripts/lib/privacy-gate.test.mjs scripts/lib/hooks-ruta.test.mjs scripts/lib/self-audit-hooks.test.mjs => 24 pass, 0 fail` @ e36077c.
+- `node --test scripts/lib/juzgar-commits.test.mjs scripts/lib/privacy-gate.test.mjs scripts/lib/hooks-ruta.test.mjs scripts/lib/self-audit-hooks.test.mjs => 24 pass, 0 fail` @ 7f5d8da.
   The per-commit judge refuses an invented 18-digit run added in a middle commit and removed in the last, while the net diff
   of the range no longer holds the file; a binary carrying one is refused outside the closed list (`site/media/*.png|mp4`,
   `site/fonts/*.woff2`) and passes inside it; text that replaces a binary file is read whole; a git failure refuses naming the
