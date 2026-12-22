@@ -13,6 +13,7 @@
 
 import { scanLine } from "./finance-recognizers.mjs";
 import { lineasConMarcador, rutaConMarcador } from "./marcadores.mjs";
+import { binarioPermitido } from "./binarios-permitidos.mjs";
 
 /** La cuenta que publica y el correo noreply de GitHub con que firma: el único autor permitido. */
 export const IDENTIDAD_PUBLICA = {
@@ -94,7 +95,7 @@ export function lineasAnadidas(parche) {
 /**
  * @param {{
  *   commits: {sha: string, mensaje: string, autor: {nombre: string, correo: string},
- *             committer: {nombre: string, correo: string}, archivos: {ruta: string, lineas: {n: number, texto: string}[]}[]}[],
+ *             committer: {nombre: string, correo: string}, archivos: {ruta: string, binario?: boolean, lineas: {n: number, texto: string}[]}[]}[],
  *   marcadores: {regex: RegExp}[]|null,   `null` = no hay lista: se dice, no se calla.
  *   propio: boolean,
  * }} entrada
@@ -130,6 +131,8 @@ export function juzgarSalida({ commits, marcadores, propio }) {
     }
     for (const a of c.archivos) {
       if (marcadores && rutaConMarcador(a.ruta, marcadores)) acusaciones.push(`${corto} ${a.ruta} (el nombre, lista privada)`);
+      // A binary file has no added lines, so the recognizer cannot read it: unread is not clean.
+      if (a.binario && !binarioPermitido(a.ruta)) acusaciones.push(`${corto} ${a.ruta} (binary file outside the closed list, unread)`);
       for (const { n, texto } of a.lineas) {
         const cats = scanLine(texto);
         if (cats.length) acusaciones.push(`${corto} ${a.ruta}:${n} [${[...new Set(cats)].join(",")}]`);

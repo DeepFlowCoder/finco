@@ -168,35 +168,28 @@ jobs:
 
   privacidad:
     name: gate de privacidad (forward-only)
-    # Sólo en PR: ahí el «hacia adelante» tiene un origen definido (el punto de bifurcación). En un push
-    # a `main` el contenido ya pasó por este mismo gate en su PR.
-    if: github.event_name == 'pull_request'
+    # Judges EVERY commit the change adds, not its net diff: a value added in one commit and removed in a
+    # later one is gone from the final tree yet stays in public history. It runs on a pull request and on
+    # each push to `main` (the commits that push adds), so nothing depends on a local hook: a fresh clone
+    # has no `core.hooksPath`. The private marker list is not on the runner; only the recognizer, the
+    # commit messages and the closed list of binary files are judged here (`scripts/juzgar-commits.mjs`).
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       # Se saca la punta del PR, NO el commit de fusión: el árbol de la fusión trae también los commits
-      # del lado de `main`, y compararse contra ellos acusaría de PII a contenido ajeno. `pull_request`
-      # (jamás `pull_request_target`) + `contents: read`: acá corre el código del PR, así que no se le da
-      # ni un permiso de escritura ni acceso a secretos.
+      # del lado de `main`. `pull_request` (jamás `pull_request_target`) + `contents: read`: acá corre el
+      # código del PR, así que no se le da ni un permiso de escritura ni acceso a secretos.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
-      # UNA sola definición de «forward-only», la del gate: `reset --soft` deja el árbol y el índice
-      # intactos y mueve HEAD al punto de bifurcación, así que `git diff --cached` == el diff del PR y
-      # `--staged` significa «las líneas AÑADIDAS por este PR», el mismo camino que `.githooks/pre-commit`.
-      - name: líneas añadidas por el PR
+      # Salida leak-safe por construcción: commit corto + archivo + línea, nunca el valor. A git failure
+      # or an unreadable commit fails the step; it never counts as clean.
+      - name: gate de privacidad por commit
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -euo pipefail
-          bifurcacion="$(git merge-base "$BASE_SHA" HEAD)"
-          echo "bifurcación: $bifurcacion"
-          git reset --soft "$bifurcacion"
-          git diff --cached --name-only --diff-filter=ACM
-      # Salida leak-safe por construcción: categoría + archivo + línea, nunca el valor.
-      - name: gate de privacidad
-        run: node scripts/privacy-gate.mjs --staged
+          DESDE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node scripts/juzgar-commits.mjs --desde "$DESDE" --hasta HEAD

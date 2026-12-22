@@ -1,0 +1,130 @@
+// Intent (server-side privacy gate, requested by the maintainer): the server judges every commit a pull
+// request or a push to main adds, not only the net diff; a binary outside the closed list is refused;
+// a git failure refuses and names the commit. Every value is invented and assembled at run time: the
+// commit hook's recognizer judges this file too.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const JUEZ = join(RAIZ, "scripts", "juzgar-commits.mjs");
+const CLABE = ["0123", "4567", "8901", "2345", "67"].join("");
+const AMBIENTE = (extra = {}) => ({
+  PATH: process.env.PATH, HOME: tmpdir(), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null",
+  GIT_AUTHOR_NAME: "Prueba", GIT_AUTHOR_EMAIL: "prueba@example.invalid", GIT_COMMITTER_NAME: "Prueba", GIT_COMMITTER_EMAIL: "prueba@example.invalid", ...extra,
+});
+
+function repo() {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "juzgar-commits-")));
+  const git = (...a) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", ...a], { cwd: dir, env: AMBIENTE(), encoding: "utf8" }).trim();
+  git("init", "-q", "-b", "main");
+  const poner = (ruta, contenido, mensaje) => {
+    mkdirSync(dirname(join(dir, ruta)), { recursive: true });
+    writeFileSync(join(dir, ruta), contenido);
+    git("add", "-A");
+    git("commit", "-q", "-m", mensaje);
+    return git("rev-parse", "HEAD");
+  };
+  return { dir, git, poner, quitar: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+const juzgar = (r, args, env = {}) => spawnSync(process.execPath, [JUEZ, ...args], { cwd: r.dir, env: AMBIENTE(env), encoding: "utf8" });
+
+test("a value added in a middle commit and removed later is refused, while the net diff cannot see it", () => {
+  const r = repo();
+  try {
+    const base = r.poner("README", "finco\n", "chore: base");
+    const medio = r.poner("notes.txt", `account ${CLABE}\n`, "feat: note");
+    const fin = r.poner("README", "finco\nanother line\n", "chore: more");
+    r.git("rm", "-q", "notes.txt");
+    r.git("commit", "-q", "-m", "fix: drop the note");
+    assert.equal(r.git("diff", "--name-only", base, "HEAD").includes("notes.txt"), false, "the net diff no longer carries the file");
+    const v = juzgar(r, ["--desde", base]);
+    assert.equal(v.status, 1);
+    assert.ok(v.stderr.includes(`${medio.slice(0, 7)} notes.txt:1 [`), v.stderr);
+    assert.ok(!v.stderr.includes(fin.slice(0, 7)), "it blames only the commit that added it");
+    assert.ok(!v.stderr.includes(CLABE), "the output never writes the value");
+  } finally { r.quitar(); }
+});
+
+test("a clean range passes and counts its commits; a value in a commit message is refused", () => {
+  const r = repo();
+  try {
+    const base = r.poner("README", "finco\n", "chore: base");
+    r.poner("a.txt", "one\n", "feat: a");
+    r.poner("b.txt", "two\n", "feat: b");
+    const limpio = juzgar(r, ["--desde", base]);
+    assert.equal(limpio.status, 0, limpio.stderr);
+    assert.match(limpio.stdout, /2 commits checked, 0 findings/);
+    const sucio = r.poner("c.txt", "three\n", `feat: c ${CLABE}`);
+    const v = juzgar(r, ["--desde", base]);
+    assert.equal(v.status, 1);
+    assert.ok(v.stderr.includes(`${sucio.slice(0, 7)} mensaje:1 [`), v.stderr);
+  } finally { r.quitar(); }
+});
+
+test("a binary carrying a value is refused outside the closed list and passes on a path of it", () => {
+  const r = repo();
+  try {
+    const base = r.poner("README", "finco\n", "chore: base");
+    const binario = Buffer.concat([Buffer.from([0, 1, 2, 0]), Buffer.from(CLABE), Buffer.from([0, 255])]);
+    r.poner("data/statement.bin", binario, "feat: binario");
+    const v = juzgar(r, ["--desde", base]);
+    assert.equal(v.status, 1);
+    assert.match(v.stderr, /data\/statement\.bin \(binary file outside the closed list, unread\)/);
+    assert.ok(!v.stderr.includes(CLABE));
+    // The same bytes under another extension of the same folder are not on the list either.
+    const r2 = repo();
+    try {
+      const b2 = r2.poner("README", "finco\n", "chore: base");
+      r2.poner("site/media/image.gif", binario, "feat: gif");
+      assert.equal(juzgar(r2, ["--desde", b2]).status, 1);
+      const b3 = r2.git("rev-parse", "HEAD");
+      r2.poner("site/media/image.png", binario, "feat: png");
+      const ok = juzgar(r2, ["--desde", b3]);
+      assert.equal(ok.status, 0, ok.stderr);
+    } finally { r2.quitar(); }
+  } finally { r.quitar(); }
+});
+
+test("a git failure refuses and names the commit; so does a missing or empty base", () => {
+  const r = repo();
+  const shim = mkdtempSync(join(tmpdir(), "git-falla-"));
+  try {
+    const base = r.poner("README", "finco\n", "chore: base");
+    const medio = r.poner("a.txt", "one\n", "feat: a");
+    const real = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+    writeFileSync(join(shim, "git"), `#!/bin/sh\ncase "$*" in *"diff-tree -m --first-parent -p"*) echo "fatal: simulated failure" >&2; exit 128;; esac\nexec "${real}" "$@"\n`);
+    chmodSync(join(shim, "git"), 0o755);
+    const v = juzgar(r, ["--desde", base], { PATH: `${shim}:${process.env.PATH}` });
+    assert.equal(v.status, 1, "a broken git must not read as clean");
+    assert.ok(v.stderr.includes(`git failed reading the patch of ${medio.slice(0, 7)}`), v.stderr);
+    assert.equal(juzgar(r, ["--desde", "no-existe"]).status, 1);
+    assert.equal(juzgar(r, ["--desde", "0".repeat(40)]).status, 1);
+  } finally { r.quitar(); rmSync(shim, { recursive: true, force: true }); }
+});
+
+test("misuse exits 2: no --desde, or an unknown flag", () => {
+  const r = repo();
+  try {
+    r.poner("README", "finco\n", "chore: base");
+    assert.equal(juzgar(r, []).status, 2);
+    assert.equal(juzgar(r, ["--desde", "HEAD", "--hasta-ahora", "x"]).status, 2);
+  } finally { r.quitar(); }
+});
+
+test("text that replaces a binary file is read whole, because the patch shows it no lines", () => {
+  const r = repo();
+  try {
+    r.poner("data/statement.bin", Buffer.from([0, 1, 2, 0]), "chore: binary");
+    const base = r.poner("README", "finco\n", "chore: base");
+    const medio = r.poner("data/statement.bin", `line\naccount ${CLABE}\n`, "feat: text now");
+    const v = juzgar(r, ["--desde", base]);
+    assert.equal(v.status, 1);
+    assert.ok(v.stderr.includes(`${medio.slice(0, 7)} data/statement.bin:2 [`), v.stderr);
+  } finally { r.quitar(); }
+});
