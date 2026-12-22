@@ -1,5 +1,3 @@
-// tanda: lenta
-// It opens Chrome through tests/herramientas/stop-below-the-bar.mjs, which scripts/lib/tandas.mjs cannot see in this text.
 // «Por decidir»: cards above the household board (the captain's ask, RS6 changed). All synthetic: the
 // `tests/fixtures/tablero-hogar` home in a temp dir, invented people and a fake whois.
 //   · the matters are those of `componerAsuntos` (no new judge or list): up to 3, in order, with «Ver todo»;
@@ -7,6 +5,8 @@
 //   · a stale token writes nothing and the card is shown again; the plan asks for the second «sí»;
 //   · window actions are `finco-ventana:` links, absent for a phone and hidden outside the window;
 //   · a role without permission gets no act card; without matters the block is not drawn.
+// The tests that open Chrome live in por-decidir-chrome.test.mjs: this file starts no process, so the fast batch that
+// runs on every pull request keeps it (scripts/lib/tandas.mjs).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import "../../tests/herramientas/hogar-de-prueba.mjs";
@@ -16,8 +16,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sembrarHogar, HOY } from "../../tests/fixtures/tablero-hogar/sembrar.mjs";
 import { NOMBRE_SINT, CUENTA_SINT } from "../../tests/herramientas/stubs-tablero.mjs";
-import { arrivals, assertStopsBelowTheBar } from "../../tests/herramientas/stop-below-the-bar.mjs";
-import { manejar } from "./app-local/app.mjs";
+import { conHogar, desescapar, tarjetas } from "../../tests/herramientas/board-household.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
 import { pesos } from "./pesos.mjs";
 import { origenDeCifra } from "./nombres-del-hogar.mjs";
@@ -43,28 +42,12 @@ import { escribirJsonPrivado, shaDeArchivo } from "./acciones/json-privado.mjs";
 import { ponerOverride, storeVacio } from "./reclasificacion.mjs";
 
 const RAIZ = fileURLToPath(new URL("../../", import.meta.url)).replace(/\/$/, "");
-const DESESC = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'" };
-const desescapar = (s) => s.replace(/&(amp|lt|gt|quot|#39);/g, (m) => DESESC[m]);
 const ocultos = (f) => Object.fromEntries([...f.matchAll(/<input type="hidden" name="([^"]*)" value="([^"]*)">/g)].map((m) => [desescapar(m[1]), desescapar(m[2])]));
 const formas = (html) => [...html.matchAll(/<form class="pd-acto" method="post" action="([^"]+)">([\s\S]*?)<\/form>/g)].map((m) => ({ accion: m[1], campos: ocultos(m[2]), html: m[2] }));
-const tarjetas = (html) => [...html.matchAll(/<article class="pd-tarjeta" data-por-decidir-tarjeta[\s\S]*?<\/article>/g)].map((m) => m[0]);
 const titulo = (t) => desescapar(/<h3>([\s\S]*?)<\/h3>/.exec(t)[1].replace(/ · <span title="\d{1,2} de [a-záéíóú]+ de \d{4}">[^<]*<\/span>$/, "").replace(/<[^>]+>/g, ""));
 // The words a person reads: the block without its `title=` tooltips, which keep the id and the full date by design.
 const bloque = (html) => html.slice(html.indexOf("data-por-decidir "), html.indexOf("</section>", html.indexOf("data-por-decidir "))).replace(/ title="[^"]*"/g, "");
 const bytes = (ruta) => readFileSync(ruta);
-
-async function conHogar(fn, { variante = "completo" } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "fc-decidir-"));
-  const rutas = { db: join(dir, "l.sqlite"), local: join(dir, "local.json"), store: join(dir, "recl.json"), sesion: join(dir, "ses.json"), taxonomia: join(RAIZ, "taxonomy.json"), raiz: dir };
-  try {
-    await sembrarHogar(rutas.db, { raiz: RAIZ, variante });
-    const app = (extra = {}) => {
-      const ctx = { rutas, raiz: dir, bitacora: join(dir, "asesor"), hoy: HOY, apagar() {}, ...extra };
-      return (metodo, ruta, cuerpo = {}, consulta = {}) => manejar({ metodo, ruta, cuerpo, consulta, ctx });
-    };
-    await fn({ dir, rutas, app });
-  } finally { rmSync(dir, { recursive: true, force: true }); }
-}
 
 /** No fixture variant has income alone: this adds the guided start's first step to the empty one. */
 function registrarIngreso(rutas) {
@@ -467,52 +450,6 @@ for (const [una, otra] of [["Río sint", "Rio sint"], ["Oro+ sint", "Oro sint"]]
     });
   });
 }
-
-// The ask: «Ya lo pagué» opens /pagos with the debt's name visible below the fixed top bar, on the Mac and on the phone,
-// and in a Mac window narrowed to about 320 px, where the bar's first row takes two lines.
-const enlaceYaLoPague = (tablero) => desescapar(tarjetas(tablero).map((f) => /href="([^"]+)" data-guarda="[^"]+">Ya lo pagué<\/a>/.exec(f)?.[1]).find(Boolean) ?? "");
-
-test("«Ya lo pagué» stops /pagos with the debt's name visible below the fixed bar, in the Mac window and on the phone", async (t) => {
-  await conHogar(({ dir, rutas, app }) => {
-    // Both loans already marked as paid this month: «Los pagos que marcaste» then makes the page long enough for the
-    // browser to bring the first row to the top edge of the Mac window.
-    const db = openLedger(rutas.db);
-    try {
-      for (const [etiqueta, centavos] of [["Familiar sint", 50000], ["Nomina sint", 95276]]) {
-        db.prepare("INSERT INTO pago_hecho (entidad, etiqueta, fecha, centavos, tipo, declarado_en) VALUES (?,?,?,?,?,?)").run("prestamo", etiqueta, HOY, centavos, "previsto", HOY);
-      }
-    } finally { db.close(); }
-    const p = app();
-    const [ruta, ancla] = enlaceYaLoPague(p("GET", RUTAS.tablero).cuerpo).split("#");
-    assert.equal(ruta, RUTAS.pagos);
-    assertStopsBelowTheBar(t, { dir, page: p("GET", RUTAS.pagos).cuerpo, fragment: ancla, nameSelector: "b" });
-  });
-});
-
-// The ask: on a 390 px phone «Estás como: Pareja sintética · Novedades · Salir» fits one line of the top bar, as
-// marco.mjs promises. On the narrowest phone (320 px) «Salir» stays beside «Novedades» too, and the name takes a
-// second line inside the row instead. It renders through tests/herramientas/stop-below-the-bar.mjs: only a renderer
-// sees where a line wraps.
-const DOS_RENGLONES = 94; // px: the brand row and the identity row (44 px each), the 4 px gap and two 1 px borders.
-test("on the phone «Estás como: Pareja sintética · Novedades · Salir» keeps one line, so the top bar keeps two rows", async (t) => {
-  await conHogar(({ dir, app }) => {
-    const p = app();
-    const [, ancla] = enlaceYaLoPague(p("GET", RUTAS.tablero).cuerpo).split("#");
-    const telefono = caraDe("escritura", p("GET", RUTAS.pagos).cuerpo);
-    const vistas = [{ view: "phone 390", html: telefono, width: 390, height: 844 }, { view: "phone 320", html: telefono, width: 320, height: 568 }];
-    const llegaron = arrivals(t, dir, ancla, vistas, "b");
-    if (!llegaron) return;
-    for (const { view: vista } of vistas) {
-      const m = llegaron[vista];
-      assert.deepEqual(m.identity.map((x) => x.text), ["Estás como: Pareja sintética", "Novedades", "Salir"], `${vista}: the identity line`);
-      const [nombre, novedades, salir] = m.identity;
-      assert.ok(Math.abs(salir.center - novedades.center) < 1, `${vista}: «Salir» sits at ${salir.center} px and «Novedades» at ${novedades.center} px`);
-      assert.ok(Math.abs(nombre.center - novedades.center) < 1, `${vista}: the name sits at ${nombre.center} px and «Novedades» at ${novedades.center} px`);
-      assert.equal(m.bar, DOS_RENGLONES, `${vista}: the top bar ends at ${m.bar} px`);
-    }
-    assert.equal(llegaron["phone 390"].whoLines, 1, "at 390 px «Pareja sintética» takes one line");
-  });
-});
 
 test("at most one filled button in the block, and it is on the first row", () => {
   const html = bloqueDeDecidir(componerTarjetas({ hoy: HOY, asuntos: [pagoDe(), pagoDe({ id: "b", ref: { entidad: "tarjeta", clase: "limite", etiqueta: "Beta sint" } }), asuntoDe({ id: "c" })], categoria: categoriaDeEjemplo }));

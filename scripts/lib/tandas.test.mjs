@@ -120,6 +120,20 @@ test("CRUCE CLI: las listas que el workflow imprime (`tandas.mjs rapidas` y `len
   assert.equal(aud.ok, true, JSON.stringify(aud));
 });
 
+test("CRUCE REAL: a test file that opens Chrome runs in the slow batch, and «Por decidir»'s other tests in the fast one", () => {
+  // Chrome starts inside tests/herramientas/stop-below-the-bar.mjs, which the expression cannot see from the test's own
+  // text: a file that imports it needs its `// tanda: lenta` line. «Por decidir»'s Chrome tests live in
+  // por-decidir-chrome.test.mjs so that a pull request, which skips the slow batch, still runs the rest of them.
+  const { viaGlob, particion } = leerTodas();
+  const abrenChrome = viaGlob.filter((ruta) => /from "[^"]*\/stop-below-the-bar\.mjs"/.test(readFileSync(ruta, "utf8")));
+  assert.ok(abrenChrome.includes("scripts/lib/por-decidir-chrome.test.mjs"), `the files that open Chrome: ${abrenChrome.join(", ")}`);
+  for (const ruta of abrenChrome) {
+    assert.ok(particion.lentas.includes(ruta), `${ruta} opens Chrome and runs in the fast batch: its head needs «// tanda: lenta»`);
+  }
+  assert.ok(particion.rapidas.includes("scripts/lib/por-decidir.test.mjs"),
+    "por-decidir.test.mjs left the fast batch: a test of it that starts a process belongs in por-decidir-chrome.test.mjs");
+});
+
 test("CRUCE REAL: no está verde por vacuidad — inyectar un archivo lento cae a la tanda lenta", () => {
   // Falsador de la clasificación: si `esLenta` dejara de mirar algo, este test seguiría verde y
   // el de la unión también. Acá se demuestra que un texto que lanza un proceso se va a `lentas`.
