@@ -403,6 +403,11 @@ async function agregarImporte(m, html, importe = "2300.00") {
   return enviar(m, formDe(r.cuerpo, RUTAS.corregirSimular), { extra: { importe } });
 }
 
+// A sha256 digest (the save `token`, the document's `sha`) is 64 hex digits. The token signs the
+// world's temp folder and seeded ledger, so it changes every run and holds "2300" in about one run
+// in 1,075. A digest carries no typed text, so the search for the typed amount skips it.
+const esDigesto = (v) => /^[0-9a-f]{64}$/.test(v);
+
 test("§I3-1 · REINICIAR Y RETOMAR: lo tecleado se guarda una vez (0600, jamás oculto en un form) y al volver se re-prueba y se guarda", async () => {
   const m = await mundo();
   try {
@@ -412,7 +417,7 @@ test("§I3-1 · REINICIAR Y RETOMAR: lo tecleado se guarda una vez (0600, jamás
     // Ningún formulario vuelve a llevar el conjunto; el importe tecleado no está en ningún oculto.
     for (const f of formularios(r.cuerpo)) {
       assert.equal("correcciones" in f.ocultos, false, `${f.action} lleva el conjunto oculto`);
-      assert.equal(Object.values(f.ocultos).some((v) => v.includes("2300")), false, `${f.action} lleva el importe tecleado`);
+      assert.equal(Object.values(f.ocultos).some((v) => !esDigesto(v) && v.includes("2300")), false, `${f.action} carries the typed amount`);
     }
     assert.equal(statSync(m.ctx.rutas.revisiones).mode & 0o777, 0o600);
     const [rev] = revisionesDe(m);
