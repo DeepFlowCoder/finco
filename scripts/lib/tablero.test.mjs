@@ -600,7 +600,7 @@ test("§cobertura: el hueco de un mes se ve DISTINTO de un mes cargado, y se dic
   assert.match(html, /class="cob-mes e-falta"/);
   assert.match(html, /falta el dato, no es un cero/);
   // 2026-02 se omitió del fixture a propósito: es el hueco intercalado.
-  assert.match(html, /title="2026-02 · no hay documento/);
+  assert.match(html, /title="febrero 2026 · no hay documento/);
 });
 
 test("§cobertura: la línea de documentos del marcador sale de la MISMA declaración", () => {

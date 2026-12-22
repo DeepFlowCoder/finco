@@ -152,7 +152,7 @@ export async function recorrerHogarNuevo(t, { abrir, conOcr = false, alPaso = ()
     const enlace = r.enlaces.find((h) => h.startsWith("/corregir?"));
     assert.ok(enlace, "el resultado no ofrece «Ayudar a revisar la lectura»");
     const mes = await A.web.get(enlace);
-    const elegir = formularios(mes.cuerpo).find((f) => f.action === "/corregir/elegir" && f.botones.includes("elegir p2:4"));
+    const elegir = formularios(mes.cuerpo).find((f) => f.action === "/corregir/elegir" && f.botones.includes("Corregir línea 4 de la página 2"));
     assert.ok(elegir, "el renglón del traspaso no se ofrece");
     let p = await A.web.enviar(elegir, { ref: "p2:4" });
     p = await A.web.enviar(formularios(p.cuerpo).find((f) => f.action === "/corregir/causa"), { modo: "importe-mal-leido" });

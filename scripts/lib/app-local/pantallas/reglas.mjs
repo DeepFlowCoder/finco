@@ -20,6 +20,7 @@
 import { esc, panel } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";
 import { nombreDeOrigen } from "../../nombres-del-hogar.mjs";
+import { fechaConAnio, mesLargo } from "../../fecha-palabras.mjs";
 import { pagina, bloqueHueco, oculto, categoria, carpeta, nombreDeCategoria, selectorDeCarpetas, carpetasOcultas, erroresDelJuez, CSS_CATEGORIZAR } from "./marco.mjs";
 
 const LADOS = [["cargo", "cargos (lo que sale)"], ["abono", "abonos (lo que entra)"], ["ambos", "los dos"]];
@@ -47,7 +48,7 @@ function listaDeReglas(e) {
   }
   const items = e.reglas.map((r) => `<li>
 <div><b>#${r.n}</b> → ${categoria(r.categoria)} · ${esc(nombreDeLado(r.lado))} · ${carpetasDe(r.instituciones)}${r.importes ? ` · ${r.importes} importe(s)` : ""} · captura hoy <b>${r.capturas == null ? "—" : r.capturas}</b>${r.capturas === 0 ? " ⚠ no captura nada" : ""}
-<br><span class="cat-nota">texto: «${esc(r.texto)}»${r.nota ? ` · nota: ${esc(r.nota)}` : ""}${r.declarada_en ? ` · declarada ${esc(r.declarada_en)}` : ""}</span></div>
+<br><span class="cat-nota">texto: «${esc(r.texto)}»${r.nota ? ` · nota: ${esc(r.nota)}` : ""}${r.declarada_en ? ` · declarada el ${esc(fechaConAnio(r.declarada_en))}` : ""}</span></div>
 ${botonQuitar(e, r)}
 </li>`).join("\n");
   return panel("Tus reglas", "el orden decide: gana la de número más bajo", `${negado}
@@ -100,7 +101,7 @@ function panelDeRegla(e) {
   const medida = m
     ? `${m.sin_movimiento.length ? `<div class="marca-hueco"><span class="clase">⚠ sin movimientos</span> — estas carpetas no tienen un solo movimiento en tu libro: ${carpetasDe(m.sin_movimiento)}. ¿Están bien elegidas?</div>` : ""}
 <div class="sim">capturaría <b>${m.capturadas}</b> movimiento(s)${m.roba.length ? `; hoy están en: ${m.roba.map((x) => `${categoria(x.categoria)} (${x.n})`).join(" · ")}` : ""}</div>
-${m.por_mes.length ? `<p class="cat-nota">Por mes: ${m.por_mes.map((x) => `${esc(x.mes)}: <b>${x.n}</b>`).join(" · ")}</p>` : ""}
+${m.por_mes.length ? `<p class="cat-nota">Por mes: ${m.por_mes.map((x) => `${esc(mesLargo(x.mes))}: <b>${x.n}</b>`).join(" · ")}</p>` : ""}
 ${m.capturadas === 0 ? `<div class="marca-hueco"><span class="clase">⚠ no captura nada</span> — revisa el texto (tal como lo imprime el banco), el lado, las carpetas o los importes.</div>` : ""}`
     : `<p class="cat-nota">Sin libro no se pudo simular.</p>`;
   return panel("Antes de guardar", "simulado", `<p>Regla <b>#${s.numero}</b> → ${categoria(s.entrada.categoria)} · ${esc(nombreDeLado(s.entrada.lado))}</p>

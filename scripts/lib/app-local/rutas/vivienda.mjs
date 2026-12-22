@@ -1,6 +1,7 @@
 import { RUTAS } from "../contrato.mjs";
 import { marcarMes, declarar as declararVivienda, quitar as quitarVivienda, montosDeTexto, ver as verVivienda, GLOSAS_DE_VIVIENDA } from "../../acciones/vivienda.mjs";
 import { lineasDeMeses } from "../../vivienda-mensual.mjs";
+import { mesLargo } from "../../fecha-palabras.mjs";
 import { base, codigoDe, dibujar, filaVista, hueco, rechazo } from "./comun.mjs";
 import { PARA_QUE_SURTA, carpetasDeEntrada, carpetasDelLibro, carpetasTecleadas, enteroODefault, negadaConErrores, negativaDeDespacho, textoODefault } from "./compartido.mjs";
 
@@ -49,7 +50,7 @@ function simulacionDeDeclarar(plan, tecleado) {
   return {
     ok: true, token: plan.token, entrada: tecleado, reemplaza: plan.reemplaza, declaracion: reglaDeViviendaVista(plan.declaracion),
     medida: sim ? {
-      lineas: lineasDeMeses(r.meses), meses: r.meses.map((m) => ({ mes: m.mes, estado: m.estado })),
+      lineas: lineasDeMeses(r.meses, mesLargo), meses: r.meses.map((m) => ({ mes: m.mes, estado: m.estado })),
       resueltos: r.resueltos, ambiguos: r.ambiguos, sinCombinacion: r.sinCombinacion, aVivienda: r.aVivienda, aEfectivo: r.aEfectivo,
       cambios: cambiosVista(sim.cambios), sensibilidad: sim.sensibilidad, sin_movimiento: sim.sinMovimiento,
     } : null,
@@ -60,7 +61,7 @@ function estadoDeVivienda(insumos, mes, { simulacion = null, declarar = null, qu
   if (!mes) {
     const declarada = insumos.viviendaMensual;
     const meses = declarada ? (verVivienda(insumos).meses ?? []).filter((m) => m.estado === "ambiguo")
-      .map((m) => ({ mes: m.mes, linea: lineasDeMeses([m])[0] })) : [];
+      .map((m) => ({ mes: m.mes, linea: lineasDeMeses([m], mesLargo)[0] })) : [];
     return {
       estado: base("vivienda", {
         mes: null, meses, regla: reglaDeViviendaVista(declarada), carpetas: carpetasDelLibro(insumos),
@@ -91,7 +92,7 @@ function simularVivienda(insumos, { cuerpo }) {
   if (!cuerpo.linea_hash) return dibujar({ ...r.estado, huecos: [hueco("sin-respuestas")] });
   const plan = marcarMes.simular(r.est, { linea_hash: cuerpo.linea_hash });
   r.estado.simulacion = plan.ok
-    ? { ok: true, token: plan.token, linea_hash: cuerpo.linea_hash, linea: lineasDeMeses([plan.mes])[0] }
+    ? { ok: true, token: plan.token, linea_hash: cuerpo.linea_hash, linea: lineasDeMeses([plan.mes], mesLargo)[0] }
     : { ok: false, linea_hash: cuerpo.linea_hash, huecos: [hueco(plan.motivo)] };
   return dibujar(r.estado, plan.ok ? 200 : codigoDe(plan.motivo));
 }

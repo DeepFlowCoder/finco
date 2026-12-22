@@ -1,4 +1,5 @@
-// nombres-del-hogar — CÓMO SE DICE en pantalla lo que el código guarda con un id. PURO, sin imports.
+// nombres-del-hogar — how a screen SAYS what the code keeps under an id. Pure: its only import is the pure date
+// formatter (`fecha-palabras.mjs`), so a date reads the same on every screen.
 //
 // Una pantalla del capitán no muestra `gasto.cuidado-personal`, `mecanica.pago-deuda`, `local:3`
 // ni `2026-05-14`: muestra «Cuidado personal», «Pago de tarjeta o préstamo», «tu regla #3» y
@@ -10,6 +11,8 @@
 // forma (`gasto.algo-nuevo` → «Algo nuevo»), jamás se calla ni se muestra crudo.
 //
 // También vive aquí el NOMBRE de cada CIFRA (`NOMBRES_DE_CIFRA`, recibo 0308): una cifra, un nombre.
+
+import { fechaCorta, mesCorto } from "./fecha-palabras.mjs";
 
 // El historial sólo nombra vocabularios cerrados: nunca humaniza texto libre de un log.
 export const NOMBRES_DEL_HISTORIAL = Object.freeze({
@@ -115,14 +118,8 @@ export function idDeOrigen({ origen = null, regla = null } = {}) {
   return origen === "local" && regla ? regla : origen;
 }
 
-const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-
-/** `2026-05-14` → «14 may». Lo que no tiene forma de fecha vuelve tal cual (nunca un blanco inventado). */
-export function fechaCorta(fecha) {
-  const m = String(fecha ?? "").match(/^\d{4}-(\d{2})-(\d{2})/);
-  if (!m || Number(m[1]) < 1 || Number(m[1]) > 12) return String(fecha ?? "");
-  return `${Number(m[2])} ${MESES_CORTOS[Number(m[1]) - 1]}`;
-}
+// Re-exported: callers still import these two from here.
+export { fechaCorta, mesCorto };
 
 // ── el NOMBRE de cada cifra ─────────────────────────────────────────────────────────────────
 //
@@ -220,13 +217,6 @@ export function nombreDeCifra(clave, { mayuscula = false } = {}) {
   const n = NOMBRES_DE_CIFRA[clave];
   if (!n) throw new Error(`nombres-del-hogar: [cifra-desconocida] ${clave}`);
   return mayuscula ? n[0].toUpperCase() + n.slice(1) : n;
-}
-
-/** `2027-03` → «mar 2027». Lo que no tiene forma de mes vuelve tal cual. */
-export function mesCorto(mes) {
-  const m = String(mes ?? "").match(/^(\d{4})-(\d{2})$/);
-  if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return String(mes ?? "");
-  return `${MESES_CORTOS[Number(m[2]) - 1]} ${m[1]}`;
 }
 
 /** Las palabras de una carpeta de estados: banco y producto; una terminación, RFC o cuenta no sale. */

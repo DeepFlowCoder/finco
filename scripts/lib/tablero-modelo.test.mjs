@@ -207,7 +207,7 @@ test("el CLI --db declara la cobertura leída del árbol, con hueco distinguible
     assert.match(html, /0 de 3 estados de cuenta/, "denominador ausente: la afirmación queda incompleta");
     assert.match(html, /class="cob-mes e-falta"/);
     assert.match(html, /class="cob-mes e-en-disco"/);
-    assert.match(html, /title="2026-06 · no hay documento/, "el mes intercalado no se dibujó como hueco");
+    assert.match(html, /title="junio 2026 · no hay documento/, "el mes intercalado no se dibujó como hueco");
     assert.ok(html.includes("sh ops/cargar.sh"), "la ruta para cargar no viajó a la página");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

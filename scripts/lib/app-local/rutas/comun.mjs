@@ -43,7 +43,7 @@ import { paginaAparatos } from "../pantallas/aparatos.mjs";
 /** Las negativas que nacen ACÁ (transporte y forma de la petición), con su glosa. */
 export const GLOSAS_DEL_DESPACHO = Object.freeze({
   "historial-ilegible": "⊘ El registro de cambios no se pudo leer. Nada se escribió.",
-  "respuesta-rechazada": "el juez de las correcciones rechazó esta respuesta; las demás siguen",
+  "respuesta-rechazada": "esta respuesta no pasó la revisión de las correcciones; las demás siguen",
   "sin-respuestas": "no contestaste ninguna fila: no hay nada que simular ni que guardar",
   "categoria-fuera-del-menu": "esa categoría no está en el menú de este grupo (sólo las que admiten su lado)",
   "cola-desconocida": "esa cola no existe (pendientes · sueltas · liquidacion · finiquito · boda)",
@@ -102,7 +102,7 @@ export const HTML = "text/html; charset=utf-8";
 /** Dibuja un estado. Uno que no cumple el contrato NO se dibuja: 500 nombrado, sin datos. `personas` son los nombres que la frontera leyó del libro de la página (el Historial los usa). */
 export function dibujar(estado, codigo = 200, personas = [], attribution = codigo === 409 ? atribucionDelConflicto() : null) {
   if (codigo === 409) {
-    if (attribution) estado = { ...estado, huecos: estado.huecos.map((h, i) => i === 0 ? { ...h, glosa: `${h.glosa}. ${attribution}` } : h) };
+    if (attribution) estado = { ...estado, huecos: estado.huecos.map((h, i) => i === 0 ? { ...h, glosa: `${h.glosa.replace(/\.$/, "")}. ${attribution}` } : h) };
   }
   const errores = validarEstado(estado);
   if (errores.length) {

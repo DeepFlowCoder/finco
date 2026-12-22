@@ -14,13 +14,14 @@ import { esc } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";
 import { pagina, oculto, pct, bloqueHueco } from "./marco.mjs";
 import { nombreDeOrigen } from "../../nombres-del-hogar.mjs";
+import { fechaYHora } from "../../fecha-palabras.mjs";
 
 /** Cómo se dice cada archivo cuya huella se registra. */
 const NOMBRE_DE_ARCHIVO = { local: "tus reglas", store: "tus correcciones", taxonomia: `la ${nombreDeOrigen({ origen: "taxonomia" })}` };
 
 /** Lo pendiente, en una frase. */
 function lineaDePendiente(a) {
-  const cuando = a.aplicado_el ? ` (la última vez: ${esc(a.aplicado_el)})` : "";
+  const cuando = a.aplicado_el ? ` (la última vez: ${esc(fechaYHora(a.aplicado_el))})` : "";
   if (a.estado === "al-dia") return `<div class="acuse">Al día: tu libro ya usa tus reglas y tus correcciones de ahora${cuando}.</div>`;
   if (a.estado === "pendiente") {
     return `<div class="marca-hueco" data-pendiente="pendiente"><span class="clase">⚠ pendiente de aplicar</span> — cambiaron desde la última vez${cuando}: ${a.cambiaron.map((k) => esc(NOMBRE_DE_ARCHIVO[k] ?? k)).join(" · ")}. El tablero todavía no lo ve.</div>`;

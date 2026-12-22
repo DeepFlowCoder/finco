@@ -77,21 +77,14 @@ import { esLibreDeDeudas } from "./meta.mjs";
 import { MOTIVOS_DE_VENTANA } from "./ventana-de-pagos.mjs";
 import { NIVELES_DE_AJUSTE } from "./presupuesto-modelo.mjs";
 import { svgBarrasApiladas, svgLineas, svgPresupuestoDiario, figuraVacia, COLOR_DE_CUBETA } from "./graficas.mjs";
+import { fechaCorta as fechaDePalabras, mesCorto as mesDePalabras, nombreDelMes, nombreCortoDelMes } from "./fecha-palabras.mjs";
 import { avisosDelComparado, avisosDelTablero, lineaDeAviso, palabraDeLimite, todosDentro, PALABRAS_DE_LIMITE } from "./avisos-de-limite.mjs";
 
-const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-const NOMBRE_MES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
-/** `2026-10-22` → `22 oct`. Formato, no juicio. */
-export function fechaCorta(f) {
-  const s = String(f ?? "");
-  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? `${Number(s.slice(8, 10))} ${MESES_CORTOS[Number(s.slice(5, 7)) - 1]}` : esc(s);
-}
-/** `2027-03` → `mar 2027`. */
-export function mesCorto(m) {
-  const s = String(m ?? "");
-  return /^\d{4}-\d{2}$/.test(s) ? `${MESES_CORTOS[Number(s.slice(5, 7)) - 1]} ${s.slice(0, 4)}` : esc(s);
-}
+/** `2026-10-22` → `22 oct`, HTML-escaped. */
+export const fechaCorta = (f) => esc(fechaDePalabras(f));
+/** `2027-03` → `mar 2027`, escapado para HTML. */
+export const mesCorto = (m) => esc(mesDePalabras(m));
 const capital = (x) => String(x ?? "").replace(/^./, (c) => c.toUpperCase());
 
 /**
@@ -108,7 +101,7 @@ export const CARAS_DE_LO_LIBRE = Object.freeze({
 
 /** Las ventanas de lo libre: la quincena del seguimiento o un mes NOMBRADO (`2026-10` → «en octubre»). */
 export const ventanaDeQuincena = () => "esta quincena";
-export const ventanaDeMes = (mes) => `en ${NOMBRE_MES[Number(String(mes).slice(5, 7)) - 1]}`;
+export const ventanaDeMes = (mes) => `en ${nombreDelMes(String(mes))}`;
 
 /** «Esta quincena te pasaste del tope»: la ventana SIEMPRE delante de la palabra. Null sin estado. */
 export function veredictoDeLoLibre(estado, ventana) {
@@ -198,7 +191,7 @@ export function selectorDeNivel(t, hrefNivel, { fijarEn = null } = {}) {
 export function cejaDelTablero(t) {
   const s = t.hoy_.seguimiento;
   const mes = s?.mes ?? t.hoy.slice(0, 7);
-  const nombre = `${NOMBRE_MES[Number(mes.slice(5, 7)) - 1]} ${mes.slice(0, 4)}`;
+  const nombre = `${nombreDelMes(mes)} ${mes.slice(0, 4)}`;
   const q = s?.ventana?.origen === "pagos" ? ` · entre pagos del ${fechaCorta(s.desde)} al ${fechaCorta(s.hasta)}`
     : s ? ` · ${s.quincena === 1 ? "primera" : "segunda"} quincena` : "";
   return `Hogar · ${nombre}${q}`;
@@ -408,7 +401,7 @@ function derivacionDeApartados(h, n) {
 export function seccionIngresoGasto(t, { montos = true, vinculos = null } = {}) {
   const g = t.gasto;
   const enCurso = g.motivo ? null : (g.meses.find((m) => m.en_curso) ?? null);
-  const sub = `últimos 6 meses${enCurso ? ` · ${NOMBRE_MES[Number(enCurso.mes.slice(5, 7)) - 1]} en curso` : ""}`;
+  const sub = `últimos 6 meses${enCurso ? ` · ${nombreDelMes(enCurso.mes)} en curso` : ""}`;
   if (g.motivo) return panel("t-gasto", "Ingreso contra gasto", sub, figuraVacia({ titulo: "Ingreso contra gasto", motivo: g.glosa, sinTitulo: true }));
   if (!montos) return panel("t-gasto", "Ingreso contra gasto", sub, sinGraficas);
   const meses = g.meses.map((m) => m.mes);
@@ -439,7 +432,7 @@ export function seccionIngresoGasto(t, { montos = true, vinculos = null } = {}) 
   const prov = g.meses.filter((m) => m.provisional).map((m) => mesCorto(m.mes));
   const notaProv = prov.length ? `<p class="apunte"><span class="etq prov">PROVISIONAL</span> ${esc(prov.join(", "))} lleva filas provisionales (export de actividad o gasto anotado), a la espera del estado.</p>` : "";
   return panel("t-gasto", "Ingreso contra gasto", sub,
-    svgBarrasApiladas({ meses, etiquetas: meses.map((m) => MESES_CORTOS[Number(m.slice(5, 7)) - 1]), actuales, series, linea, huecos, rotuloGasto: true, anotacion, titulo: "Ingreso contra gasto por mes", montos: true, sinTitulo: true })
+    svgBarrasApiladas({ meses, etiquetas: meses.map((m) => nombreCortoDelMes(m)), actuales, series, linea, huecos, rotuloGasto: true, anotacion, titulo: "Ingreso contra gasto por mes", montos: true, sinTitulo: true })
     + notaIngreso + notaVacios + notaProv
     + deDonde(notasDelTablero(), `<p class="apunte">El costo de deuda (comisiones e intereses) no entra a esta gráfica: se mide aparte, en «Tu gasto».</p>`, cuentaDeCifra("ingreso-mes", g.ingreso, vinculos)));
 }
@@ -481,7 +474,7 @@ export function seccionCamino(t, hrefNivel, { montos = true, vinculos = null } =
     }
     // Los meses «may» y sin título repetido dentro (el territorio de esta gráfica que el 0360
     // dejó a esta fila); el `aria-label` la sigue nombrando.
-    figura = svgLineas({ meses, etiquetas: meses.map((m) => MESES_CORTOS[Number(m.slice(5, 7)) - 1]), lineas, titulo: "Deuda por mes: lo medido y la proyección de cada nivel", montos: true, sinTitulo: true });
+    figura = svgLineas({ meses, etiquetas: meses.map((m) => nombreCortoDelMes(m)), lineas, titulo: "Deuda por mes: lo medido y la proyección de cada nivel", montos: true, sinTitulo: true });
   }
   const notaMedido = c.medido.length ? "" : `<p class="hueco-g">⊘ La serie MEDIDA no se dibuja: todavía no hay fotos guardadas de la deuda.</p>`;
   const aDeuda = `<p class="apunte">${esc(nombreDeCifra("a-deudas-plan", { mayuscula: true }))} por nivel: ${c.niveles.map((x) => `${esc(x.nombre)} ${celda(x.a_deuda, n)}`).join(" · ")}.</p>`;
@@ -622,7 +615,7 @@ export function seccionDeuda(t, { montos = true, vinculos = null } = {}) {
 export function seccionMes(t, { montos = true, h = 3, ancho = 640, alto = 220 } = {}) {
   const m = t.mes;
   const s = m.seguimiento;
-  const titulo = s ? `Gasto libre de ${NOMBRE_MES[Number(s.mes.slice(5, 7)) - 1]}` : "Gasto libre del mes";
+  const titulo = s ? `Gasto libre de ${nombreDelMes(s.mes)}` : "Gasto libre del mes";
   const sub = `acumulado contra el tope del nivel ${esc(t.nivel.elegido)}, banda ±${esc(m.margen_pct)} %`;
   if (!s) return panel("t-mes", titulo, sub, figuraVacia({ titulo, motivo: m.glosa, sinTitulo: true }), { h });
   if (!montos) return panel("t-mes", titulo, sub, sinGraficas, { h });

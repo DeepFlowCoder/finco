@@ -45,7 +45,7 @@ const desescapar = (s) => s.replace(/&(amp|lt|gt|quot|#39);/g, (m) => DESESC[m])
 const ocultos = (f) => Object.fromEntries([...f.matchAll(/<input type="hidden" name="([^"]*)" value="([^"]*)">/g)].map((m) => [desescapar(m[1]), desescapar(m[2])]));
 const formas = (html) => [...html.matchAll(/<form class="pd-acto" method="post" action="([^"]+)">([\s\S]*?)<\/form>/g)].map((m) => ({ accion: m[1], campos: ocultos(m[2]), html: m[2] }));
 const tarjetas = (html) => [...html.matchAll(/<article class="pd-tarjeta" data-por-decidir-tarjeta[\s\S]*?<\/article>/g)].map((m) => m[0]);
-const titulo = (t) => desescapar(/<h3>([\s\S]*?)<\/h3>/.exec(t)[1].replace(/ · <span title="\d{4}-\d{2}-\d{2}">[^<]*<\/span>$/, "").replace(/<[^>]+>/g, ""));
+const titulo = (t) => desescapar(/<h3>([\s\S]*?)<\/h3>/.exec(t)[1].replace(/ · <span title="\d{1,2} de [a-záéíóú]+ de \d{4}">[^<]*<\/span>$/, "").replace(/<[^>]+>/g, ""));
 // The words a person reads: the block without its `title=` tooltips, which keep the id and the full date by design.
 const bloque = (html) => html.slice(html.indexOf("data-por-decidir "), html.indexOf("</section>", html.indexOf("data-por-decidir "))).replace(/ title="[^"]*"/g, "");
 const bytes = (ruta) => readFileSync(ruta);
@@ -306,7 +306,7 @@ const categoriaDeEjemplo = { linea_hash: "a".repeat(64), descripcion: "TIENDA", 
 const paginaCon = (tarjetasDelBloque) => `<div class="cabeza">\n</div>\n<main>\n${bloqueDeDecidir(tarjetasDelBloque)}</main>`;
 const juezDe = (rol) => { const lista = personas(rol); return (m, r, c) => ({ ok: juzgarPermisoHogar({ login: PAREJA, metodo: m, ruta: r, cuerpo: c }, lista).ok, clase: claseDeRuta(m, r, c) }); };
 const caraDe = (rol, html) => caraDelHogar(html, { persona: { nombre: "Pareja sintética", rol }, clase: juezDe(rol) });
-const asuntoDe = (extra) => ({ id: "x1", juez: "semanal", estado: "te-espera", titulo: "Revisa tu semana", destino: "/semana", boton: "Abrir la vista", nota: null, ...extra });
+const asuntoDe = (extra) => ({ id: "x1", juez: "semanal", estado: "te-espera", titulo: "Revisa tu semana", destino: "/semana", boton: "Abrir el tablero", nota: null, ...extra });
 
 test("a phone never gets the window cards, even on an empty register that asks for «Trae tus datos»", async (t) => {
   const r = await (await hogarRemoto(t, "escritura", "vacio"))("GET", RUTAS.tablero);
@@ -362,7 +362,7 @@ test("the simulated and the refused card speak in words: category names and date
 test("an agenda card keeps the date the source list shows", () => {
   const html = bloqueDeDecidir(componerTarjetas({ hoy: HOY, asuntos: [asuntoDe({ juez: "agenda", titulo: "Vence tu tarjeta", fecha: "2026-10-12" })] }));
   assert.match(titulo(tarjetas(html)[0]), /^Vence tu tarjeta$/);
-  assert.match(html, /<span title="2026-10-12">12 oct<\/span>/);
+  assert.match(html, /<span title="12 de octubre de 2026">12 oct<\/span>/);
 });
 
 // ── Part «tablero-arriba» (FC-Entry 097): each matter is one compact row with its amount ──────────────
@@ -423,7 +423,7 @@ test("«Ya lo pagué» on the row is a link to that payment on its page; the boa
     assert.equal(ruta, RUTAS.pagos);
     assert.equal(enlace[2], RUTAS.pagosSimular);
     const pagina = p("GET", RUTAS.pagos).cuerpo;
-    assert.match(pagina, new RegExp(`<section class="caja" id="${ancla}"><h2>tarjeta · Alfa sint</h2>`), "the page has a section for that very debt");
+    assert.match(pagina, new RegExp(`id="${ancla}"><div><b>Alfa sint</b><small>Tarjeta ·`), "the link lands on that card's payment row");
   });
 });
 

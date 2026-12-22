@@ -155,7 +155,7 @@ export function renderPaginaDescargas(vista, { hasta = null, ledgerLeido = true,
 
   if (sinMapa) {
     bandas.push(`<div class="banda alarma"><b>No pude leer el mapa de cobertura.</b> Sin él no sé qué meses faltan, ` +
-      `así que esta página no dibuja ninguna cuenta. Nada de lo que sigue tiene denominador.</div>`);
+      `así que esta página no dibuja ninguna cuenta. Nada de lo que sigue dice cuántos documentos faltan.</div>`);
   } else if (!ledgerLeido) {
     bandas.push(`<div class="banda alarma"><b>No pude leer el ledger.</b> Sin él no hay ningún día de corte que leer ` +
       `del modelo, así que TODA cuenta aparece "sin corte" y nada se puede marcar vencido — eso NO significa que ` +

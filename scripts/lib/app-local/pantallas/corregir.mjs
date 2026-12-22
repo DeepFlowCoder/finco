@@ -10,6 +10,7 @@
 
 import { esc, franja, panel } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";
+import { fechaConAnio, mesLargo } from "../../fecha-palabras.mjs";
 import { pagina, oculto, pesos, bloqueHueco, carpeta } from "./marco.mjs";
 
 const NOMBRES_DE_CAUSA = Object.freeze({
@@ -51,7 +52,7 @@ function srcDeRecorte(d, ref, { pagina: entera = false } = {}) {
 }
 
 const imagen = (d, ref, opciones = {}) =>
-  `<img src="${esc(srcDeRecorte(d, ref, opciones))}" loading="lazy" alt="${opciones.pagina ? "Página" : "Renglón"} de ${esc(ref)} en el PDF">`;
+  `<img src="${esc(srcDeRecorte(d, ref, opciones))}" loading="lazy" alt="${opciones.pagina ? "Página" : "Renglón"}: ${esc(etiquetaDeRef(ref))}, en el PDF">`;
 
 /**
  * El papel al lado de la fila (§8). En capa de texto el recorte sale junto a la fila; en un
@@ -83,7 +84,7 @@ function formDescartar(x, { filtros = null, texto = "descartar la revisión" } =
 function listaDeEsperas(esperas) {
   if (esperas == null) return "";
   if (!esperas.length) return franja("cor-esperas", "En espera", "nada pendiente de retomar", `<div class="vacio">No dejaste ninguna lectura a medias. Cuando un mes no cuadre, lo que corrijas queda aquí aunque cierres la app.</div>`);
-  const fila = (x) => `<li class="cor-espera"><div><b>${esc(carpeta(x.carpeta))} · ${esc(x.periodo)}</b>
+  const fila = (x) => `<li class="cor-espera"><div><b>${esc(carpeta(x.carpeta))} · ${esc(mesLargo(x.periodo))}</b>
 <p class="meta">${esc(NOMBRES_DE_ESTADO[x.estado])} · ${x.n_correcciones} corrección(es) guardada(s) · ${esc(NOMBRES_DE_INTENTO[x.intento])} · base ${esc(nombreDeBase(x.base))}</p></div>
 <div class="cor-espera-acciones"><a class="k-volver" href="${esc(hrefDeRetomar(x))}">Retomar lectura</a>${formDescartar(x)}</div></li>`;
   return franja("cor-esperas", "En espera", "lo que dejaste a medias, por documento", panel("", "", `<ul class="cor-esperas">${esperas.map(fila).join("\n")}</ul>
@@ -114,12 +115,12 @@ function estadoDelMes(d) {
 
 function fila(d, f, correcciones, seleccionada) {
   const importe = Number.isInteger(f.monto_centavos) ? pesos(f.monto_centavos) : `<span class="cor-falta">⚠ importe no legible</span>`;
-  const fecha = f.fecha ? esc(f.fecha) : `<span class="cor-falta">⚠ fecha no legible</span>`;
+  const fecha = f.fecha ? esc(fechaConAnio(f.fecha)) : `<span class="cor-falta">⚠ fecha no legible</span>`;
   const clase = seleccionada === f.ref ? " cor-elegida" : "";
   const perdida = f.perdida ? ` <span class="clase">⚠ perdida</span>` : "";
   return `<li class="cor-fila${clase}" id="fila-${esc(f.ref)}">
 <div class="cor-dato">
-<form method="post" action="${RUTAS.corregirElegir}">${identidad(d)}<button class="otra cor-ref" type="submit" name="ref" value="${esc(f.ref)}">elegir ${esc(f.ref)}</button></form>
+<form method="post" action="${RUTAS.corregirElegir}">${identidad(d)}<button class="otra cor-ref" type="submit" name="ref" value="${esc(f.ref)}">${esc(etiquetaDeFila(f.ref))}</button></form>
 <span class="cor-fecha">${fecha}</span><span class="cor-desc">${esc(f.descripcion || "sin descripción leída")}${perdida}</span><span class="cor-monto">${importe}</span>
 </div>
 <div>${papel(d, f.ref)}</div>
@@ -145,7 +146,7 @@ function botonesDeCausa(d, correcciones, ref) {
   const conRef = ref
     ? d.causas.filter((c) => c !== "fila-ausente").map((c) => `<button type="submit" name="modo" value="${esc(c)}">${esc(NOMBRES_DE_CAUSA[c] ?? c)}</button>`).join("")
     : "";
-  const pie = ref ? `<p>Fila elegida: <b>${esc(ref)}</b>. ¿Qué leyó mal?</p>` : `<p class="meta">Toca «elegir pN:M» en un renglón para corregirlo (la referencia nunca se teclea). Si falta un renglón entero, «fila ausente».</p>`;
+  const pie = ref ? `<p>Fila elegida: <b>${esc(etiquetaDeRef(ref))}</b>. ¿Qué leyó mal?</p>` : `<p class="meta">Toca «Corregir línea…» en un renglón para corregirlo (la referencia nunca se teclea). Si falta un renglón entero, «fila ausente».</p>`;
   return `<section class="caja"><h2>Corregir contra el papel</h2>${pie}
 <form method="post" action="${RUTAS.corregirCausa}">${identidad(d)}${ref ? oculto("ref", ref) : ""}
 <div class="menu cor-causas">${ausente}${conRef}</div>
@@ -163,9 +164,9 @@ function camposDeCausa(d, correcciones, ref, modo) {
   else if (modo === "fecha-mal-leida") campos = `<label>fecha impresa <input name="fecha" placeholder="AAAA-MM-DD" required autofocus></label>`;
   else if (modo === "sin-asercion") campos = `<label>componente <select name="campo">${d.componentes.map((c) => `<option value="${esc(c)}">${esc(NOMBRES_DE_COMPONENTE[c] ?? c)}</option>`).join("")}</select></label>
 <label>valor impreso, sin signo <input name="valor" inputmode="decimal" required autofocus></label>`;
-  else campos = `<p class="sim">Se invertirá la dirección de <b>${esc(ref)}</b> (cargo ↔ abono). No hay cifra ni fecha que teclear.</p>`;
+  else campos = `<p class="sim">Se invertirá la dirección de <b>${esc(etiquetaDeRef(ref))}</b> (cargo ↔ abono). No hay cifra ni fecha que teclear.</p>`;
   const conRef = modo !== "fila-ausente" && modo !== "sin-asercion";
-  return `<section class="caja"><h2>${esc(NOMBRES_DE_CAUSA[modo] ?? modo)}${conRef ? ` · ${esc(ref)}` : ""}</h2>
+  return `<section class="caja"><h2>${esc(NOMBRES_DE_CAUSA[modo] ?? modo)}${conRef ? ` · ${esc(etiquetaDeRef(ref))}` : ""}</h2>
 <form method="post" action="${RUTAS.corregirSimular}">${identidad(d)}${conRef ? oculto("ref", ref) : ""}${oculto("modo", modo)}
 <div class="campos">${campos}</div>
 <div class="botones"><button class="k-boton is-preview" type="submit">+ agregar y simular el conjunto</button></div>
@@ -174,7 +175,7 @@ function camposDeCausa(d, correcciones, ref, modo) {
 
 function listaDeCorrecciones(d, correcciones) {
   if (!correcciones.length) return `<div class="vacio">Todavía no agregaste correcciones. El conjunto entero se juzga todo o nada.</div>`;
-  return `<ol>${correcciones.map((c) => `<li><b>${esc(NOMBRES_DE_CAUSA[c.modo] ?? c.modo)}</b>${c.ref ? ` · ${esc(c.ref)}` : ""}</li>`).join("")}</ol>
+  return `<ol>${correcciones.map((c) => `<li><b>${esc(NOMBRES_DE_CAUSA[c.modo] ?? c.modo)}</b>${c.ref ? ` · ${esc(etiquetaDeRef(c.ref))}` : ""}</li>`).join("")}</ol>
 ${d.rev ? formDescartar({ sha: d.sha, rev: d.rev }, { filtros: d, texto: "descartar la revisión y empezar de nuevo" }) : ""}`;
 }
 
@@ -203,8 +204,18 @@ function automatico(d, auto) {
 <form method="post" action="${RUTAS.corregirAutoGuardar}">${identidad(d)}${oculto("token", auto.token)}<div class="botones"><button class="k-boton is-filled" type="submit">intentar e ingresar si cierra exacto</button></div></form></section>`;
 }
 
+/** `p2:3` → «línea 3 de la página 2»; any other shape comes back as is (never blank). */
+function etiquetaDeRef(ref) {
+  const m = /^p(\d+):(\d+)$/.exec(String(ref ?? ""));
+  return m ? `línea ${m[2]} de la página ${m[1]}` : String(ref ?? "");
+}
+const etiquetaDeFila = (ref) => `Corregir ${etiquetaDeRef(ref)}`;
+
+// From 900 px the crop takes most of each row, so the line's button (its label names line and page) gets the whole
+// data column, with the amount, the date and the description under it; beside the amount it wrapped to four lines,
+// and a date beside the amount ran into its minus sign.
 const CSS_CORREGIR = `
-.cor-filas{list-style:none;margin:0;padding:0}.cor-fila{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:14px 0;border-top:1px solid var(--linea)}.cor-fila:first-child{border-top:0}.cor-fila>*{min-width:0}.cor-fila.cor-elegida{outline:2px solid var(--acento);outline-offset:4px;border-radius:8px}.cor-dato{display:grid;grid-template-columns:auto 7.5em minmax(12em,1fr) auto;gap:8px;align-items:center;min-width:0}.cor-dato form{margin:0}.cor-ref{min-height:44px;margin:0;width:auto;padding:8px 10px}.cor-fecha,.cor-monto{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}.cor-desc{overflow-wrap:anywhere}.cor-falta{color:var(--t-ojo-texto);font-weight:700}.cor-papel{overflow-x:auto;border:1px solid var(--linea);border-radius:8px;background:#fff}.cor-papel img{display:block;max-width:none;min-width:100%;height:auto}.cor-entera summary,.cor-ver summary{min-height:44px;display:flex;align-items:center;cursor:pointer}.cor-causas{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.cor-esperas{list-style:none;margin:0;padding:0}.cor-espera{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--linea)}.cor-espera:first-child{border-top:0}.cor-espera>*{min-width:0}.cor-espera p{margin:2px 0 0}.cor-espera-acciones{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.cor-espera-acciones form{margin:0}@media (max-width:620px){.cor-espera{grid-template-columns:minmax(0,1fr)}}@media (min-width:900px){.cor-fila{grid-template-columns:minmax(0,1fr) minmax(360px,1fr)}}@media (max-width:620px){.cor-dato{grid-template-columns:1fr auto;grid-template-areas:"ref monto" "fecha fecha" "desc desc"}.cor-dato form{grid-area:ref}.cor-monto{grid-area:monto}.cor-fecha{grid-area:fecha}.cor-desc{grid-area:desc}}
+.cor-filas{list-style:none;margin:0;padding:0}.cor-fila{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:14px 0;border-top:1px solid var(--linea)}.cor-fila:first-child{border-top:0}.cor-fila>*{min-width:0}.cor-fila.cor-elegida{outline:2px solid var(--acento);outline-offset:4px;border-radius:8px}.cor-dato{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"ref monto" "fecha fecha" "desc desc";gap:8px;align-items:center;min-width:0}.cor-dato form{grid-area:ref}.cor-monto{grid-area:monto}.cor-fecha{grid-area:fecha}.cor-desc{grid-area:desc}.cor-dato form{margin:0}.cor-ref{min-height:44px;margin:0;width:auto;padding:8px 10px}.cor-fecha,.cor-monto{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}.cor-desc{overflow-wrap:anywhere}.cor-falta{color:var(--t-ojo-texto);font-weight:700}.cor-papel{overflow-x:auto;border:1px solid var(--linea);border-radius:8px;background:#fff}.cor-papel img{display:block;max-width:none;min-width:100%;height:auto}.cor-entera summary,.cor-ver summary{min-height:44px;display:flex;align-items:center;cursor:pointer}.cor-causas{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.cor-esperas{list-style:none;margin:0;padding:0}.cor-espera{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--linea)}.cor-espera:first-child{border-top:0}.cor-espera>*{min-width:0}.cor-espera p{margin:2px 0 0}.cor-espera-acciones{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.cor-espera-acciones form{margin:0}@media (max-width:620px){.cor-espera{grid-template-columns:minmax(0,1fr)}}@media (min-width:900px){.cor-fila{grid-template-columns:minmax(0,1fr) minmax(360px,1fr)}.cor-dato{grid-template-columns:minmax(0,1fr);grid-template-areas:"ref" "monto" "fecha" "desc"}}
 `.trim();
 
 /**
@@ -236,7 +247,7 @@ export function paginaCorregir(e) {
     cuerpo: selectorDeDocumento(e), acuse: e.acuse ?? null, huecos: e.huecos ?? [], css: CSS_CORREGIR,
   });
   const d = { ...e.documento, causas: e.causas, componentes: e.componentes, rev: e.revision?.rev ?? 0 };
-  const cuerpo = `<section class="caja"><h2>${esc(carpeta(d.carpeta))} · ${esc(d.periodo)}</h2>${estadoDelMes(d)}${avisoDeRevision(d, e.revision, e.otras)}<p class="meta">sha atado al plan · ${d.ocr ? "documento de imagen" : "capa de texto"} · el PNG no se guarda · lo que corrijas queda guardado aunque cierres la app</p>${e.revision && !e.revision.vigente ? "" : dejarEnEspera(d)}</section>
+  const cuerpo = `<section class="caja"><h2>${esc(carpeta(d.carpeta))} · ${esc(mesLargo(d.periodo))}</h2>${estadoDelMes(d)}${avisoDeRevision(d, e.revision, e.otras)}<p class="meta">sha atado al plan · ${d.ocr ? "documento de imagen" : "capa de texto"} · el PNG no se guarda · lo que corrijas queda guardado aunque cierres la app</p>${e.revision && !e.revision.vigente ? "" : dejarEnEspera(d)}</section>
 ${automatico(d, e.auto)}
 <div class="grid"><div>${detalle(d, e.correcciones, e.ref)}</div><div>${botonesDeCausa(d, e.correcciones, e.ref)}${camposDeCausa(d, e.correcciones, e.ref, e.modo)}${simulacionManual(d, e.correcciones, e.simulacion)}</div></div>`;
   return pagina({

@@ -19,12 +19,12 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 
 // ── (1) SINTAXIS: la lib no importa dominio ni `node:fs` ────────────────────────────────────
 
-test("(1) the lib imports only `pagina-local.mjs` and the money formatter: no domain, no `node:*`", () => {
+test("(1) the lib imports only `pagina-local.mjs`, the money formatter and the date wording leaf: no domain, no `node:*`", () => {
   const src = readFileSync(join(HERE, "graficas.mjs"), "utf8")
     .split("\n").filter((l) => !/^\s*(\/\/|\*)/.test(l)).join("\n");
   const imports = [...src.matchAll(/^\s*(?:import|export)\s[^;]*?from\s+["']([^"']+)["']/gms)].map((x) => x[1]);
   assert.ok(imports.length >= 1, "no se leyó ni una importación: el test sería vacuo");
-  assert.deepEqual([...new Set(imports)].sort(), ["./pagina-local.mjs", "./pesos.mjs"]);
+  assert.deepEqual([...new Set(imports)].sort(), ["./fecha-palabras.mjs", "./pagina-local.mjs", "./pesos.mjs"]);
   assert.equal(/\bimport\s*\(|\brequire\s*\(/.test(src), false, "la lib carga módulos dinámicamente");
 });
 
@@ -151,6 +151,15 @@ test("(5b) el mes en curso va al 55 % con «*» y sin caja punteada; las etiquet
   assert.ok(fig.includes(">sep<") && fig.includes(">oct*<"), "las marcas del eje no son las del diseño");
   assert.ok(fig.includes('opacity="0.55"'), "el mes en curso no va al 55 %");
   assert.equal(/stroke-dasharray="4 3"/.test(fig), false, "el mes en curso llevó caja punteada");
+});
+
+test("FINC-61 · without its own labels the month axis says the month in words, never a trimmed «26-10»", () => {
+  const fig = svgBarrasApiladas({
+    meses: ["2026-09", "2026-10"], series: [{ nombre: "a", color: "var(--tinta)", datos: [100, 200] }],
+    titulo: "t", montos: true,
+  });
+  assert.ok(fig.includes(">sep 2026<") && fig.includes(">oct 2026<"), "the axis marks are not months in words");
+  assert.doesNotMatch(fig, />26-\d\d</);
 });
 
 test("(5c) la línea con etiqueta se ROTULA en el SVG y sale de la leyenda; el rótulo se enmascara con montos=false", () => {

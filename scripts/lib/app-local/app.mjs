@@ -151,7 +151,9 @@ function manejarConCandado(peticion) {
   const guarda = metodo === "POST" && Object.entries(RUTAS).some(([k, v]) => /Guardar$|Aplicar$/.test(k) && v === ruta);
   if (!guarda) return manejarSinCandado(peticion);
   const rutas = recursosDeApp(ctx, { documentos: [RUTAS.bandejaOrdenarGuardar, RUTAS.estadosRecibirGuardar, RUTAS.estadosGuardar].includes(ruta) });
-  const conflicto = (autor, opciones) => rechazo("Vuelve a simular", [{ clase: opciones?.enCurso ? "escritura-en-curso" : "simulacion-caducada", glosa: textoDeConflicto(autor, opciones) }], 409);
+  // «Ya lo pagué» has no «simular» button: its refusals say which button to press again.
+  const enPalabras = ruta === RUTAS.pagosGuardar || ruta === RUTAS.pagosRetirarGuardar;
+  const conflicto = (autor, opciones) => rechazo(enPalabras ? "No se guardó nada" : "Vuelve a simular", [{ clase: opciones?.enCurso ? "escritura-en-curso" : "simulacion-caducada", glosa: textoDeConflicto(autor, { ...opciones, enPalabras }) }], 409);
   const datos = { db: ctx.rutas.db, quien: ctx.quien ?? "titular:mac", via: ctx.via ?? "app-local", acto: ruta.slice(1).replaceAll("/", ".") };
   try {
     if (ruta === RUTAS.bandejaCargarGuardar) return conCandadoHastaElFin(rutas, datos, () => manejarSinCandado(peticion));

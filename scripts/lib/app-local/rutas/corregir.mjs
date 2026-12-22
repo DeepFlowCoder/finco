@@ -1,3 +1,4 @@
+import { mesLargo } from "../../fecha-palabras.mjs";
 import { RUTAS } from "../contrato.mjs";
 import { GLOSAS_DE_ACCION } from "../../acciones/comun.mjs";
 import { corregir as actoCorregir, CAUSAS_DE_CORRECCION, COMPONENTES_DE_ASERCION, correccionDeFormulario } from "../../acciones/corregir.mjs";
@@ -192,7 +193,7 @@ async function pausarCorreccion(_ins, { cuerpo, ctx, ejecutar }) {
   if (!w.ok) return revisionNegada(r, w.motivo, ctx);
   return dibujar(estadoCorregir({
     filtros: {}, esperas: esperasDe(ctx),
-    acuse: `Quedó en espera: ${r.documento.periodo} con ${r.correcciones.length} corrección(es). No se incorporó nada y el mes sigue contando como faltante.`,
+    acuse: `Quedó en espera: ${mesLargo(r.documento.periodo)} con ${r.correcciones.length} corrección(es). No se incorporó nada y el mes sigue contando como faltante.`,
   }));
 }
 

@@ -64,7 +64,7 @@ const deAgendaSencillo = (a, eventos) => {
 
 const deAsunto = (eventos) => (a) => ({
   id: a.id, fuente: 'asunto', etiqueta: NOMBRES_DE_ESTADO[a.estado], titulo: a.titulo, fecha: a.fecha,
-  detalle: `Lo dice: ${JUECES[a.juez]}${a.nota ? ` · ${a.nota}` : ''}`,
+  detalle: `Viene de: ${JUECES[a.juez]}${a.nota ? ` · ${a.nota}` : ''}`,
   acciones: [{ tipo: 'ir', texto: a.boton, href: a.destino, ...(a.destino === RUTAS.estados ? { guarda: RUTAS.estadosRecibirGuardar } : {}) }],
   ...(a.ref ? deAgendaSencillo(a, eventos) : {}),
 });

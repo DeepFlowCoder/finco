@@ -61,7 +61,7 @@ test("A2 GET compone el kit, hora local, identidad y resultado sin cambiar el li
   assert.match(r.cuerpo, /Historial de cambios/);
   assert.match(r.cuerpo, /k-cabeza|k-head/);
   assert.match(r.cuerpo, /k-panel/);
-  assert.match(r.cuerpo, /2026-10-06 19:34/);
+  assert.match(r.cuerpo, /6 oct 2026, 19:34/);
   assert.match(r.cuerpo, /Titular · Mac · Terminal/);
   assert.match(r.cuerpo, /Tu pareja · Teléfono · App del hogar/);
   assert.match(r.cuerpo, /Hubo cambios y un error/);

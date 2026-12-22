@@ -42,7 +42,7 @@ export const GLOSA_FILL =
   "fill por lado = qué parte del total que el estado DECLARA explica lo que se leyó de su detalle. " +
   "Es una MEDICIÓN de la lectura, no una verificación: un 100% puede esconder filas mal leídas que " +
   "se compensan (un abono leído como cargo deja los dos lados cerca) y más de 100% es un importe " +
-  "inflado, no «de más». Nada de esto carga un mes ni cambia un veredicto: el juez sigue siendo el " +
+  "inflado, no «de más». Nada de esto carga un mes ni cambia un veredicto: quien decide sigue siendo el " +
   "cuadre exacto de la ingesta.";
 
 /** La línea que mide los pendientes (19 col). La única puerta que escribe el caché. */

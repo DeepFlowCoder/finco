@@ -104,7 +104,7 @@ test("la frase trae numerador, denominador, cuentas y rango de meses — los cua
   const f = d.frase;
   assert.match(f, /4 de 7 estados de cuenta/, "el numerador SIN su denominador es media afirmación");
   assert.match(f, /2 cuentas/);
-  assert.match(f, /2025-08 a 2025-12/);
+  assert.match(f, /agosto 2025 a diciembre 2025/);
   assert.match(f, /Los otros 3 meses NO están adentro/, "hay que nombrar lo que queda AFUERA");
 });
 
@@ -152,9 +152,9 @@ test("un mes sin documento se dibuja DISTINTO de uno cargado: clase, glifo y ró
   assert.equal(new Set(Object.values(SIMBOLO_ESTADO)).size, 3, "dos estados con el mismo glifo son un estado");
 
   // 2025-10 no tiene archivo en banco-uno: tiene que salir NOMBRADO como hueco.
-  assert.match(rej, /title="2025-10 · no hay documento: falta el dato, no es un cero"/);
+  assert.match(rej, /title="octubre 2025 · no hay documento: falta el dato, no es un cero"/);
   // Y el mes cargado, nombrado como cargado.
-  assert.match(rej, /title="2025-08 · cargado a tus movimientos"/);
+  assert.match(rej, /title="agosto 2025 · cargado a tus movimientos"/);
 });
 
 test("la leyenda dice, con esas palabras, que un mes sin documento no es un cero", () => {

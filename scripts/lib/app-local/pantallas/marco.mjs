@@ -22,6 +22,7 @@ import { RUTAS, glifoDeHueco } from "../contrato.mjs";
 import { compararVersiones } from "../../version.mjs";
 import { ETIQUETAS_DE_APP } from "../../identidad-instalable.mjs";
 import { nombreDeCategoria, nombreDeFiltro, nombreDeOrigen, idDeOrigen, fechaCorta } from "../../nombres-del-hogar.mjs";
+import { fechaLarga } from "../../fecha-palabras.mjs";
 import { pesos } from "../../pesos.mjs";
 import { normalizarEtiqueta } from "../../identidad-entidad.mjs";
 
@@ -286,10 +287,9 @@ const letraDeAncla = (c) => (/^[a-z0-9]$/.test(c) ? c : c === " " ? "-" : `_${c.
  */
 export const anclaDePago = (entidad, etiqueta) => `pago-${entidad}-${[...normalizarEtiqueta(etiqueta)].map(letraDeAncla).join("")}`;
 
-/** La fecha corta («14 may»), con la fecha entera en `title=`. */
+/** The short date («14 may»), with the full date in words in `title=` («14 de mayo de 2026»). */
 export function fecha(f) {
-  const entera = String(f ?? "").slice(0, 10);
-  return `<span title="${esc(entera)}">${esc(fechaCorta(entera))}</span>`;
+  return `<span title="${esc(fechaLarga(f))}">${esc(fechaCorta(f))}</span>`;
 }
 
 /** La hora, o «sin hora» (dicho, nunca un blanco). */

@@ -377,7 +377,7 @@ test("§VISTA-3 · el despacho y sus rutas no definen jueces: deciden por las ac
     // Un módulo de rutas/ vive un nivel más abajo: `../X` es app-local, `../../X` es lib/ y `./X` es su hermano.
     const aLaRaizDeApp = (de) => (rel.startsWith("rutas/") ? (de.startsWith("./") ? `./rutas/${de.slice(2)}` : de.startsWith("../../") ? de.slice(3) : de.startsWith("../") ? `./${de.slice(3)}` : de) : de);
     for (const de of importsDe(rel)) {
-      assert.ok(/^\.\/(contrato|contrato-linea|insumos|gasto-cliente|por-decidir|pantallas\/[a-z-]+|rutas\/[a-z-]+)\.mjs$|^node:url$|^\.\.\/acciones\/[a-z-]+\.mjs$|^\.\.\/vivienda-mensual\.mjs$|^\.\.\/tablero-hogar-pantalla\.mjs$|^\.\.\/(pagina-local|fecha-local|etiquetas|escritura-real|paso-confirmar|identidad-entidad|identidad-instalable|agentes-glosas|agentes-texto)\.mjs$/.test(aLaRaizDeApp(de)), `${rel} importa ${de}`);
+      assert.ok(/^\.\/(contrato|contrato-linea|insumos|gasto-cliente|por-decidir|pantallas\/[a-z-]+|rutas\/[a-z-]+)\.mjs$|^node:url$|^\.\.\/acciones\/[a-z-]+\.mjs$|^\.\.\/vivienda-mensual\.mjs$|^\.\.\/tablero-hogar-pantalla\.mjs$|^\.\.\/(pagina-local|fecha-local|fecha-palabras|nombres-del-hogar|pagos-palabras|etiquetas|escritura-real|paso-confirmar|identidad-entidad|identidad-instalable|agentes-glosas|agentes-texto)\.mjs$/.test(aLaRaizDeApp(de)), `${rel} importa ${de}`);
     }
     assert.doesNotMatch(codigoDe(join(LIB, rel)), /DatabaseSync|openLedger|writeFileSync|escribirJsonPrivado|reglaCasa|validarOverride|efectoDeRegla|categorizarLedger/, `${rel}: el despacho no escribe ni juzga: llama a \`aplicar\``);
   }
@@ -749,10 +749,10 @@ test("§ID-3 · la cola de SUELTAS: las mismas respuestas por la pantalla dejan 
     const pagina = pedir(app, "GET", "/cola", { consulta: { c: "sueltas" } });
     const f = formDe(pagina.cuerpo, RUTAS.colaSimular);
     const filas = [...f.dentro.matchAll(/name="(r\.[0-9a-f]+)"/g)].map((m) => m[1]);
+    const antes = huellaDelArbol(app.dir);
     const sim = enviar(app, f, { extra: { [filas[0]]: "gasto.compras", [filas[3]]: "gasto.salud" } });
     assert.equal(sim.codigo, 200);
-    const antes = huellaDelArbol(app.dir);
-    assert.equal(antes, huellaDelArbol(app.dir));
+    assert.equal(huellaDelArbol(app.dir), antes, "simular no escribe nada");
     const r = enviar(app, formDe(sim.cuerpo, RUTAS.colaGuardar));
     assert.equal(r.codigo, 200);
     assert.match(r.cuerpo, /✓ 2 corrección\(es\) guardada\(s\)/);
@@ -991,7 +991,7 @@ test("§VISTA-NOMBRES · ninguna pantalla del hogar sintético muestra un id de 
     assert.match(leidas["grupos.html"], /<span class="origen">sin regla<\/span>/);
     assert.match(leidas["cola-sueltas.html"], /<option value="mecanica\.pago-deuda" title="mecanica\.pago-deuda">Pago de tarjeta o préstamo<\/option>/);
     assert.match(leidas["cola-boda.html"], /<span title="sin-categoria,gasto\.\*,mecanica\.traspaso-propio">Sin categoría · todos los gastos · Traspaso entre tus cuentas<\/span>/);
-    assert.match(leidas["grupos.html"], /<span class="m-fecha"><span title="2026-03-\d\d">\d{1,2} mar<\/span><\/span>/, "la fecha corta, con la entera en title=");
+    assert.match(leidas["grupos.html"], /<span class="m-fecha"><span title="\d{1,2} de marzo de 2026">\d{1,2} mar<\/span><\/span>/, "la fecha corta, con día, mes y año en palabras en title=");
     // El tablero, en «Presupuesto por categoría», con los MISMOS nombres.
     const presupuesto = leidas["tablero.html"].match(/<li data-categoria="gasto\.comisiones"[\s\S]*?<\/li>/);
     assert.ok(presupuesto, "el tablero sintético trae la categoría de comisiones");

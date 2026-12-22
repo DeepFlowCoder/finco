@@ -1243,8 +1243,8 @@ test("A6 · una cifra, un nombre: «para pagar deudas este mes» es la MISMA cif
     const nombre = nombreDeCifra("pagos-mes");
     // La primera cifra que sigue al nombre (el teléfono pone el rótulo de origen en medio).
     const cifraTras = (txt, n) => txt.match(new RegExp(`${n}[^$]{0,200}?(−?\\$[\\d,.]+)`, "i"))?.[1] ?? null;
-    // El tablero escribe lo que se paga sin «.00» (D1 = a) y «ya lo pagué» siempre con centavos: se
-    // compara la CIFRA, no su escritura.
+    // The board and «Ya lo pagué» spell a whole-peso amount without «.00»; the phone page keeps it:
+    // compare the figure, not its spelling.
     const aCentavos = (x) => (x === null ? null : Math.round(Number(x.replace(/[$,]/g, "").replace("−", "-")) * 100));
     const enTablero = cifraTras(texto(seccion(h.pedir().cuerpo, "hoy")), nombre);
     const enPagos = cifraTras(texto(manejar({ metodo: "GET", ruta: RUTAS.pagos, consulta: {}, ctx: h.ctx }).cuerpo), nombre);

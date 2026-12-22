@@ -170,7 +170,7 @@ test("fila 9b: un subperiodo sin observación es hueco en la tendencia, el parci
     const dibujos = (panel.match(/<svg class="gv"/g) ?? []).length;
     assert.ok(dibujos >= 2, "la figura se dibuja una vez por ancho");
     assert.equal((panel.match(/data-serie-tendencia="gasto\.compras"/g) ?? []).length, 2 * dibujos, "dos barras por dibujo: el null no se dibuja como barra baja");
-    assert.match(panel, /stroke-dasharray="3 3"><title>2026-09: sin observación/, "el mes sin observación es el tramo punteado");
+    assert.match(panel, /stroke-dasharray="3 3"><title>septiembre 2026: sin observación/, "el mes sin observación es el tramo punteado");
     assert.match(panel, />oct\*<\/text>/, "el parcial con dato lleva «*»");
     assert.match(panel, /tu media \$200</, "la media lleva su rótulo directo");
     assert.match(texto(panel), /sep no tiene observación: se dibuja hueco/);

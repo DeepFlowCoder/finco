@@ -27,9 +27,9 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { abrirLedgerDeLectura, insumosDePagos } from "../pagos-disco.mjs";
 import { tablaExiste } from "../ledger.mjs";
-import { construirModeloPagos } from "../pagos-modelo.mjs";
+import { construirModeloPagos, glosaDeMotivo } from "../pagos-modelo.mjs";
 import { validarModeloPagos } from "../pagos-contrato.mjs";
-import { porPagarDelModelo, montoDelModelo, erroresDePagoHecho, MOTIVOS_DE_RETIRO, TIPOS_POR_ENTIDAD } from "../pago-hecho.mjs";
+import { porPagarDelModelo, montoDelModelo, montoDeLaCelda, celdaDelModelo, erroresDePagoHecho, MOTIVOS_DE_RETIRO, TIPOS_POR_ENTIDAD } from "../pago-hecho.mjs";
 import { normalizarEtiqueta } from "../identidad-entidad.mjs";
 import { parseAmountToCentavos } from "../ingesta.mjs";
 import { correr } from "../verificar-receptor.mjs";
@@ -58,11 +58,44 @@ function leer(rutas, hoy) {
   } finally { db.close(); }
 }
 
+/**
+ * What the model already holds for each payment type of a debt (`celdaDelModelo`, never recalculated):
+ * the cell with its state, validity and gloss, plus whether it can be marked at all (`registrable`: a
+ * positive whole amount, the same test `simular` applies). A zero or a credit is shown as what it is.
+ */
+function montosDe(modelo, x) {
+  return Object.fromEntries(x.tipos.filter((t) => t !== "otro").map((t) => {
+    const r = celdaDelModelo(modelo, { entidad: x.entidad, etiqueta: x.etiqueta, tipo: t });
+    const c = r.ok ? r.celda : null;
+    return [t, {
+      estado: c?.estado ?? "sin-dato", centavos: Number.isInteger(c?.centavos) ? c.centavos : null,
+      vigente: c?.vigente !== false, glosa: c?.glosa ?? null, motivo: c?.motivo ?? r.motivo ?? null,
+      registrable: montoDeLaCelda(r).ok,
+    }];
+  }));
+}
+
+/** Whether the card's sheet gate is open: closed, its amounts are the model's but not yet checked against the statement. */
+function fichaAbierta(modelo, x) {
+  if (x.entidad !== "tarjeta") return null;
+  const f = modelo.fichas.find((y) => normalizarEtiqueta(y.etiqueta) === normalizarEtiqueta(x.etiqueta));
+  return f ? f.compuerta?.estado === "confiable" : null;
+}
+
+/** The day a loan or a fixed cost falls due when the model knows it (the earliest valid cut of the loan, or the cost's own day); null keeps the month. */
+function vencimientoDe(modelo, x) {
+  if (x.entidad === "gasto_fijo") return modelo.necesarios.find((y) => normalizarEtiqueta(y.etiqueta) === normalizarEtiqueta(x.etiqueta))?.fecha ?? null;
+  if (x.entidad !== "prestamo") return null;
+  const dias = modelo.veredicto.meses.flatMap((m) => m.cortes)
+    .filter((c) => c.entidad === "prestamo" && c.vigente && normalizarEtiqueta(c.etiqueta) === normalizarEtiqueta(x.etiqueta)).map((c) => c.fecha).sort();
+  return dias[0] ?? null;
+}
+
 /** VER: lo por pagar y las marcas, con su estado. */
 export function ver(rutas, { hoy } = {}) {
   const l = leer(rutas, hoy);
   if (!l.ok) return l;
-  return { ok: true, hoy, rutas, insumos: l.insumos, modelo: l.modelo, porPagar: porPagarDelModelo(l.modelo), marcas: l.modelo.pagos_hechos };
+  return { ok: true, hoy, rutas, insumos: l.insumos, modelo: l.modelo, porPagar: porPagarDelModelo(l.modelo).map((x) => ({ ...x, montos: montosDe(l.modelo, x), ficha_abierta: fichaAbierta(l.modelo, x), vence: vencimientoDe(l.modelo, x) })), marcas: l.modelo.pagos_hechos };
 }
 
 const mismo = (a, b) => normalizarEtiqueta(a) === normalizarEtiqueta(b);
@@ -104,7 +137,7 @@ export function simular(est, pedido = {}) {
     centavos = parseAmountToCentavos(String(pedido.monto ?? "").trim().replace(/^\$/, "").replace(/\s+/g, ""));
   } else {
     const r = montoDelModelo(est.modelo, { entidad: item.entidad, etiqueta: item.etiqueta, tipo: pedido.tipo });
-    if (!r.ok) return negativa("monto-sin-dato", { detalle: r.motivo });
+    if (!r.ok) return negativa("monto-sin-dato", { detalle: r.motivo, palabras: glosaDeMotivo(r.motivo) });
     centavos = r.centavos;
   }
   const marca = { entidad: item.entidad, etiqueta: item.etiqueta, fecha: pedido.fecha || est.hoy, centavos: centavos ?? NaN, tipo: pedido.tipo };
@@ -150,6 +183,7 @@ export function acuseDelHijo(r) {
   let acuse;
   try { acuse = JSON.parse(String(r?.stdout ?? "").trim().split("\n").at(-1)); } catch { return negativa("acuse-ilegible", { codigo: r?.codigo ?? null }); }
   if (!acuse || typeof acuse !== "object" || acuse.version !== 1) return negativa("acuse-ilegible", { codigo: r?.codigo ?? null });
+  if (acuse.ok !== true && acuse.motivo === "marca-duplicada" && Number.isSafeInteger(acuse.id) && acuse.id > 0) return negativa("marca-duplicada", { detalle: `#${acuse.id}` });
   if (acuse.ok !== true) return negativa("pago-rechazado", { errores: acuse.errores ?? [acuse.motivo] });
   return { ok: true, acuse };
 }

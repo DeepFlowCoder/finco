@@ -490,7 +490,7 @@ test("§VISTA-P3 · las tres pantallas: sin script ni nada de afuera; la regla n
   assert.match(reglas, /⚠ no captura nada/);
   assert.match(reglas, /texto: «PAGO PERSONA CENTINELA QZX»/, "el texto de la regla es de la pantalla del capitán");
   const aplicar = paginaAplicar(APLICAR());
-  assert.match(aplicar, /⚠ pendiente de aplicar<\/span> — cambiaron desde la última vez \(la última vez: 2026-10-06 12:00\): tus correcciones\./);
+  assert.match(aplicar, /⚠ pendiente de aplicar<\/span> — cambiaron desde la última vez \(la última vez: 6 oct 2026, 12:00\): tus correcciones\./);
   assert.doesNotMatch(aplicar, /18:00/, "la hora que se le muestra es la LOCAL");
   assert.deepEqual(formularios(aplicar).map((f) => f.action), [RUTAS.apagar, RUTAS.aplicarSimular], "sin prueba, sólo probar (y apagar)");
 });

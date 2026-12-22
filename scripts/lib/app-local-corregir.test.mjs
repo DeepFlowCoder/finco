@@ -102,12 +102,14 @@ async function verMes(m) {
   return r.cuerpo;
 }
 
-test("§P2-1 · el mes se ve por el plan: cada renglón con su botón «elegir pN:M» y su <img src=\"/recorte?…\">, sin nada de afuera", async () => {
+test("§P2-1 · the month is read through the plan: each row has its «Corregir línea M de la página N» button and its <img src=\"/recorte?…\">, nothing from outside", async () => {
   const m = await mundo();
   try {
     const html = await verMes(m);
     const refs = formularios(html).filter((f) => f.action === RUTAS.corregirElegir).flatMap((f) => f.botones.map((b) => b.value));
     assert.deepEqual(refs, ["p2:2", "p2:3", "p2:4", "p2:5"]);
+    const rotulos = [...html.matchAll(/name="ref" value="p2:\d">([^<]*)</g)].map((m) => m[1]);
+    assert.deepEqual(rotulos, ["Corregir línea 2 de la página 2", "Corregir línea 3 de la página 2", "Corregir línea 4 de la página 2", "Corregir línea 5 de la página 2"]);
     // Control positivo: la pantalla del capitán SÍ trae lo que el estado imprime (D2).
     assert.ok(html.includes("TRASPASO"), "la descripción del renglón no se dibujó");
     // La ÚNICA carga de recurso es el recorte, del MISMO origen, y una por renglón (y su página entera).
@@ -229,6 +231,11 @@ test("§P2-5 · la ref se TOCA y la causa es un BOTÓN; el conjunto simula antes
     assert.equal(r.codigo, 200);
     html = r.cuerpo;
     assert.match(html, /cor-fila cor-elegida" id="fila-p2:4"/);
+    // The chosen row reads in words everywhere a person sees it: the list, the footer, the alt text; the raw reference only travels in attributes.
+    const visible = html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<(?!img\b)[^>]*>/g, " ").replace(/<img[^>]*alt="([^"]*)"[^>]*>/g, " $1 ");
+    assert.match(visible, /Fila elegida:\s+línea 4 de la página 2/);
+    assert.doesNotMatch(visible, /\bp2:\d\b/);
+    assert.match(html, /<span class="cor-fecha">\d{1,2} \w{3} \d{4}<\/span>/, "a statement date keeps the year it was read with");
     // 2 · las cinco causas son botones, y ninguna se teclea.
     const causas = formDe(html, RUTAS.corregirCausa);
     assert.deepEqual(causas.botones.map((b) => b.value).sort(), [...MODOS_DE_FALLO].sort());

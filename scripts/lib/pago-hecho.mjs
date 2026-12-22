@@ -500,6 +500,27 @@ export function saldoDePrestamoTrasPagos(saldo, tasa, pagos = []) {
   return { centavos: Math.max(0, s), motivo: "pago-a-capital", capital_centavos: capital, interes_centavos: interes };
 }
 
+/** The model cell (with its state, validity and gloss) an amount of a payment type comes from; `ok:false` when the debt or the type does not exist. */
+export function celdaDelModelo(modelo, { entidad, etiqueta, tipo }) {
+  const k = normalizarEtiqueta(etiqueta);
+  const donde = (lista) => (lista ?? []).find((x) => normalizarEtiqueta(x.etiqueta) === k);
+  let c = null;
+  if (entidad === "tarjeta" && (tipo === "minimo" || tipo === "pngi")) {
+    const f = donde(modelo?.fichas);
+    if (!f) return { ok: false, motivo: "entidad-desconocida" };
+    c = f.tres_numeros?.[tipo];
+  } else if (entidad === "prestamo" && tipo === "previsto") {
+    const p = donde(modelo?.prestamos);
+    if (!p) return { ok: false, motivo: "entidad-desconocida" };
+    c = p.mensualidad;
+  } else if (entidad === "gasto_fijo" && tipo === "previsto") {
+    const g = donde(modelo?.necesarios);
+    if (!g) return { ok: false, motivo: "entidad-desconocida" };
+    c = g.monto;
+  } else return { ok: false, motivo: "tipo-sin-monto-del-modelo" };
+  return { ok: true, celda: c ?? null };
+}
+
 /**
  * EL MONTO QUE EL MODELO YA PREVÉ para un tipo de pago, leído del `ModeloPagos` (jamás recalculado):
  *   · tarjeta  · `minimo` → la celda del mínimo de su ficha · `pngi` → «para no generar intereses»;
@@ -507,22 +528,14 @@ export function saldoDePrestamoTrasPagos(saldo, tasa, pagos = []) {
  *   · gasto_fijo · `previsto` → su monto.
  * Sin número en la celda, se NIEGA con el motivo de la celda: «no hay número» no es «cero».
  */
-export function montoDelModelo(modelo, { entidad, etiqueta, tipo }) {
-  const k = normalizarEtiqueta(etiqueta);
-  let c = null;
-  if (entidad === "tarjeta" && (tipo === "minimo" || tipo === "pngi")) {
-    const f = (modelo?.fichas ?? []).find((x) => normalizarEtiqueta(x.etiqueta) === k);
-    if (!f) return { ok: false, motivo: "entidad-desconocida" };
-    c = f.tres_numeros?.[tipo];
-  } else if (entidad === "prestamo" && tipo === "previsto") {
-    const p = (modelo?.prestamos ?? []).find((x) => normalizarEtiqueta(x.etiqueta) === k);
-    if (!p) return { ok: false, motivo: "entidad-desconocida" };
-    c = p.mensualidad;
-  } else if (entidad === "gasto_fijo" && tipo === "previsto") {
-    const g = (modelo?.necesarios ?? []).find((x) => normalizarEtiqueta(x.etiqueta) === k);
-    if (!g) return { ok: false, motivo: "entidad-desconocida" };
-    c = g.monto;
-  } else return { ok: false, motivo: "tipo-sin-monto-del-modelo" };
+export function montoDelModelo(modelo, quien) {
+  return montoDeLaCelda(celdaDelModelo(modelo, quien));
+}
+
+/** The admissibility test of `montoDelModelo` on a cell already read, so a screen need not look it up twice. */
+export function montoDeLaCelda(r) {
+  if (!r.ok) return r;
+  const c = r.celda;
   if (!Number.isInteger(c?.centavos)) return { ok: false, motivo: c?.motivo ?? "saldo-sin-numero-en-el-modelo" };
   if (c.centavos <= 0) return { ok: false, motivo: "monto-invalido" };
   return { ok: true, centavos: c.centavos, estado: c.estado };

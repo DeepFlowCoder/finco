@@ -106,9 +106,18 @@ export function ultimoAutor(rutas) {
   return null;
 }
 
-export function textoDeConflicto(autor, { enCurso = false, huerfano = false } = {}) {
+/**
+ * `enPalabras` is for a screen whose person never «simula»: it names the button to press again instead.
+ * The default keeps the terminal's and the older screens' words.
+ */
+export function textoDeConflicto(autor, { enCurso = false, huerfano = false, enPalabras = false } = {}) {
   const nombre = nombreDePersonaEnDisco(autor?.quien) ?? autor?.quien ?? "otra sesión";
   if (huerfano) return `Quedó un candado de ${nombre} sin un proceso verificable. Revisa el proceso en la Mac antes de retirar el candado; no se guardó nada.`;
+  if (enPalabras) {
+    return enCurso ? `${nombre} está guardando un cambio. Espera a que termine y vuelve a intentarlo.`
+      : autor ? `${nombre} guardó un cambio desde ${autor.dispositivo}: pulsa otra vez el botón para ver qué cambiaría antes de guardar.`
+        : "No hay autor registrado para el cambio que invalidó lo que viste. Pulsa otra vez el botón.";
+  }
   return enCurso
     ? `${nombre} está guardando un cambio. Espera a que termine y vuelve a simular.`
     : autor ? `${nombre} guardó un cambio desde ${autor.dispositivo}: vuelve a simular antes de guardar.`
@@ -122,9 +131,9 @@ export function entornoDeEscritura() {
 }
 
 /** Sólo mientras se guarda: la vista conserva el motivo original y añade esta atribución. */
-export function atribucionDelConflicto() {
+export function atribucionDelConflicto(opciones = {}) {
   const c = contexto.getStore();
-  return c ? textoDeConflicto(ultimoAutor(c.rutas)) : null;
+  return c ? textoDeConflicto(ultimoAutor(c.rutas), opciones) : null;
 }
 
 /** Recursos mutables del receptor; el catálogo de taxonomía sólo se lee. */

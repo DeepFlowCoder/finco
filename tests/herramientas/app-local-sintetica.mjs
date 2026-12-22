@@ -332,7 +332,7 @@ escribir("hogar-rechazo", { codigo: 403, cuerpo: paginaEntradaHogar("sin-sesion"
   escribir("semana", pedir(ctx, "GET", RUTAS.semana));
   const p = escribir("pagos", pedir(ctx, "GET", RUTAS.pagos));
   const fp = formDe(p.cuerpo, RUTAS.pagosSimular);
-  const tipo = fp.dentro.match(/<option value="([^"]+)"/)[1];
+  const tipo = fp.dentro.match(/<button[^>]* name="tipo" value="([^"]+)"/)[1];
   escribir("pagos-simulado", enviar(ctx, fp, { extra: { tipo, fecha: HOY } }));
   // La puerta del TELÉFONO sobre el MISMO hogar (con y sin permiso de montos): su medida a 360 px es
   // la del teléfono (D-6, recibo 0317), no la de la Mac. TAL CUAL la sirve la puerta (PR 6, D2,

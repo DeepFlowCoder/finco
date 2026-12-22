@@ -34,7 +34,8 @@
 import { esc, envolver, REFERENTE_DE_PORTERO, CSS_GRAFICAS, CSS_TABLERO, CSS_PUERTA_DISENO, pesosRedondos, plural } from "./pagina-local.mjs";
 import { validarModeloPagos, proyectarSinMontos } from "./pagos-contrato.mjs";
 import { svgBarrasHorizontales, svgLineas, svgPresupuestoDiario, figuraVacia, COLOR_DE_CUBETA } from "./graficas.mjs";
-import { nombreDeCifra, COMPLETALO, COMPLETALO_EN_LA_MAC } from "./nombres-del-hogar.mjs";
+import { nombreDeCifra, nombreDeEntidad, COMPLETALO, COMPLETALO_EN_LA_MAC } from "./nombres-del-hogar.mjs";
+import { fechaConAnio, fechaOMes, mesLargo } from "./fecha-palabras.mjs";
 import { FORMATOS_DE_PESOS, pesos } from "./pesos.mjs";
 
 /** Dónde se declara lo disponible y el abono: aún sin pantalla propia, así que se manda al bloque de mantenimiento de «Tu registro» (§14-NO). La página jamás nombra un comando. */
@@ -261,7 +262,7 @@ function bloqueAlertas(alertas = []) {
   return `<div class="sinf" data-alertas-pago><p><b>⚠ ${alertas.length} pago(s) marcado(s) no casan con el documento:</b></p><ul>${
     alertas.map((a) => {
       const c = CARAS_DE_PAGO_HECHO[a.estado];
-      return `<li>${esc(a.etiqueta)} <span class="tag">${esc(a.entidad)} · ${esc(a.fecha)}</span> — <span class="cara">${c.glifo} ${esc(c.palabra)}</span>: ${esc(a.glosa)}</li>`;
+      return `<li>${esc(a.etiqueta)} <span class="tag">${esc(nombreDeEntidad(a.entidad))} · ${esc(fechaConAnio(a.fecha))}</span> — <span class="cara">${c.glifo} ${esc(c.palabra)}</span>: ${esc(a.glosa)}</li>`;
     }).join("")}</ul></div>`;
 }
 
@@ -269,13 +270,13 @@ function bloqueAlertas(alertas = []) {
 function bloqueSinFecha(sinFecha) {
   if (!sinFecha.length) return "";
   return `<div class="sinf" data-sin-fecha><p><b>Fuera de esta cuenta:</b> ${sinFecha.length} deuda(s) sin fecha de pago en el modelo. El veredicto de abajo NO las incluye.</p><ul>${
-    sinFecha.map((s) => `<li>${esc(s.etiqueta)} <span class="tag">${esc(s.entidad)}</span> — ${esc(s.glosa ?? s.motivo)}</li>`).join("")}</ul></div>`;
+    sinFecha.map((s) => `<li>${esc(s.etiqueta)} <span class="tag">${esc(nombreDeEntidad(s.entidad))}</span> — ${esc(s.glosa ?? s.motivo)}</li>`).join("")}</ul></div>`;
 }
 
 function itemDeCascada(it, n, anclas) {
   const ancla = anclas.get(`${it.entidad}|${it.etiqueta}`);
   const nombre = ancla ? `<a class="ir" href="#${ancla}">${esc(it.etiqueta)}</a>` : `<b>${esc(it.etiqueta)}</b>`;
-  return `<div class="it"><div class="top">${nombre}<span class="tag">${esc(it.entidad)}${it.fecha ? ` · ${esc(it.fecha)}` : ""}</span></div>`
+  return `<div class="it"><div class="top">${nombre}<span class="tag">${esc(nombreDeEntidad(it.entidad))}${it.fecha ? ` · ${esc(fechaConAnio(it.fecha))}` : ""}</span></div>`
     + `<div class="cuenta">${renglon("Pagar", "", celda(it.monto, n))}${renglon("Queda", "", celda(it.queda, n), "queda")}</div></div>`;
 }
 
@@ -284,8 +285,8 @@ function mesesSiguientes(v, n) {
   if (!resto.length) return "";
   const filas = resto.map((x) => {
     const c = CARAS_DE_VEREDICTO[x.motivo];
-    const cortes = x.cortes.map((k) => `<li>${esc(k.fecha)} · ${esc(k.etiqueta)} — ${celda(k.monto, n)}</li>`).join("");
-    return `<div class="mesv"><p><b>${esc(x.mes)}</b> <span class="cara">${c.glifo} ${esc(c.palabra)}${esc(ORIGEN[x.disponible_origen]?.sufijo ?? "")}</span></p><ul>${cortes}</ul></div>`;
+    const cortes = x.cortes.map((k) => `<li>${esc(fechaConAnio(k.fecha))} · ${esc(k.etiqueta)} — ${celda(k.monto, n)}</li>`).join("");
+    return `<div class="mesv"><p><b>${esc(mesLargo(x.mes))}</b> <span class="cara">${c.glifo} ${esc(c.palabra)}${esc(ORIGEN[x.disponible_origen]?.sufijo ?? "")}</span></p><ul>${cortes}</ul></div>`;
   }).join("");
   return `<details class="plegado"><summary>Los meses siguientes</summary><div class="cuerpo">${filas}</div></details>`;
 }
@@ -294,7 +295,7 @@ export function capaVeredicto(m) {
   const v = m.veredicto;
   const n = notas();
   const anclas = anclasDeFichas(m);
-  const cab = `<h2>¿Me alcanza? <span class="mesh">${esc(v.mes)}</span></h2>`;
+  const cab = `<h2>¿Me alcanza? <span class="mesh">${esc(mesLargo(v.mes))}</span></h2>`;
   const sinFecha = bloqueSinFecha(v.sin_fecha);
   if (v.compuerta.estado !== "confiable") {
     // Las alertas de «ya lo pagué» no son cifras: salen aunque la compuerta calle el veredicto.
@@ -341,7 +342,7 @@ export function capaAgenda(m) {
     return `<section class="capa" id="agenda" data-capa="agenda">${cab}${hueco(a.compuerta, "La agenda")}</section>`;
   }
   const enc = a.encimados.length
-    ? `<p class="enc">⚠ Límites encimados: ${a.encimados.map((e) => `${esc(e.fecha)} (${e.n})`).join(" · ")}</p>` : "";
+    ? `<p class="enc">⚠ Límites encimados: ${a.encimados.map((e) => `${esc(fechaConAnio(e.fecha))} (${e.n})`).join(" · ")}</p>` : "";
   // Agrupar por fecha CONSERVA el orden del dato: la agenda ordena por fecha en el constructor.
   const dias = [];
   for (const e of a.eventos) {
@@ -363,11 +364,11 @@ export function capaAgenda(m) {
       return `<div class="ev ev-${esc(e.clase)}"><div class="top">${nombre}<span class="tipo">${c.glifo} ${esc(c.palabra)}</span></div>`
         + `${e.persona ? `<p class="quien">${esc(e.persona)}</p>` : ""}${monto}${pago}</div>`;
     }).join("");
-    return `<div class="dia"><div class="fecha"><span class="f">${esc(d.fecha)}</span><span class="w">${d.dias === 0 ? "hoy" : `en ${d.dias} ${plural(d.dias, "día", "días")}`}</span></div><div>${evs}</div></div>`;
-  }).join("") : `<p class="vacio">Nada vence en los próximos ${a.ventana_dias} días.${a.proximo ? ` Lo siguiente: ${esc(a.proximo)}.` : ""}</p>`;
+    return `<div class="dia"><div class="fecha"><span class="f">${esc(fechaConAnio(d.fecha))}</span><span class="w">${d.dias === 0 ? "hoy" : `en ${d.dias} ${plural(d.dias, "día", "días")}`}</span></div><div>${evs}</div></div>`;
+  }).join("") : `<p class="vacio">Nada vence en los próximos ${a.ventana_dias} días.${a.proximo ? ` Lo siguiente: ${esc(fechaOMes(a.proximo))}.` : ""}</p>`;
   const sinf = a.sin_fecha.length
     ? `<details class="plegado"><summary>Sin fecha en el modelo (${a.sin_fecha.length})</summary><div class="cuerpo"><ul>${
-      a.sin_fecha.map((s) => `<li>${esc(s.etiqueta)} <span class="tag">${esc(s.entidad)}</span> — ${esc(s.glosa ?? s.motivo)}</li>`).join("")}</ul></div></details>` : "";
+      a.sin_fecha.map((s) => `<li>${esc(s.etiqueta)} <span class="tag">${esc(nombreDeEntidad(s.entidad))}</span> — ${esc(s.glosa ?? s.motivo)}</li>`).join("")}</ul></div></details>` : "";
   return `<section class="capa" id="agenda" data-capa="agenda">${cab}${enc}${cuerpo}${sinf}${n.html()}</section>`;
 }
 
@@ -394,8 +395,8 @@ export function fichaTarjeta(f, i, { enlace = null } = {}) {
   }
   const c = f.ciclo;
   const ciclo = `<p class="ciclo">Corta el día ${esc(c.corte)} · se paga el día ${esc(c.pago)}`
-    + `${c.proximoPago ? ` · próximo pago <b>${esc(c.proximoPago)}</b>${Number.isInteger(c.diasAPago) ? ` (en ${c.diasAPago} ${plural(c.diasAPago, "día", "días")})` : ""}` : ""}`
-    + `${c.corteQuePaga ? ` — paga el corte del ${esc(c.corteQuePaga)}` : ""}</p>`;
+    + `${c.proximoPago ? ` · próximo pago <b>${esc(fechaConAnio(c.proximoPago))}</b>${Number.isInteger(c.diasAPago) ? ` (en ${c.diasAPago} ${plural(c.diasAPago, "día", "días")})` : ""}` : ""}`
+    + `${c.corteQuePaga ? ` — paga el corte del ${esc(fechaConAnio(c.corteQuePaga))}` : ""}</p>`;
   const t = f.tres_numeros;
   const tres = `<div class="tres">${renglon("Pago mínimo", "evita el recargo; no los intereses", celda(t.minimo, n), "min")}`
     + `${renglon("Para no generar intereses", "lo que vence en este corte", celda(t.pngi, n), "pngi")}`
@@ -409,11 +410,11 @@ export function fichaTarjeta(f, i, { enlace = null } = {}) {
   const concuerda = f.concuerda === false
     ? `<p class="apunte aviso">⚠ El modelo dice ${celda(f.deuda_modelo, n)} y el estado de cuenta otra cosa: manda el estado.</p>` : "";
   const msi = f.msi.estado === "medido"
-    ? `<ul class="lista">${f.msi.promos.map((p) => `<li>${esc(p.restantes)} de ${esc(p.plazo)} · ${celda(p.mensual, n)} al mes · se libera ${esc(p.libera_en)}</li>`).join("")}</ul>`
+    ? `<ul class="lista">${f.msi.promos.map((p) => `<li>${esc(p.restantes)} de ${esc(p.plazo)} · ${celda(p.mensual, n)} al mes · se libera ${esc(mesLargo(p.libera_en))}</li>`).join("")}</ul>`
     : `<p class="apunte">${esc(ESTADO_MSI[f.msi.estado])}</p>`;
-  const tend = `<ul class="lista">${f.tendencia.periodos.map((p, j) => `<li>${esc(p)} — ${celda(f.tendencia.cierres[j], n)}</li>`).join("")}</ul>`
+  const tend = `<ul class="lista">${f.tendencia.periodos.map((p, j) => `<li>${esc(mesLargo(p))} — ${celda(f.tendencia.cierres[j], n)}</li>`).join("")}</ul>`
     + `<p class="apunte">Cambio contra el periodo anterior: ${celda(f.tendencia.delta, n)}</p>`;
-  const costo = `<div class="cuenta">${renglon("Interés del periodo", f.costo.periodo ?? "", celda(f.costo.interes, n))}`
+  const costo = `<div class="cuenta">${renglon("Interés del periodo", mesLargo(f.costo.periodo ?? ""), celda(f.costo.interes, n))}`
     + `${renglon("IVA del interés", "", celda(f.costo.iva, n))}`
     + `${renglon("Quedarse en el mínimo", "estimación de UN mes", celda(f.costo.quedarse_en_minimo, n))}</div>`;
   const sec = (titulo, cuerpo) => `<details class="plegado"><summary>${titulo}</summary><div class="cuerpo">${cuerpo}</div></details>`;
@@ -464,7 +465,7 @@ function marcasDeVencimiento(m, e, n) {
   if (!ms.length) return `<p class="apunte pago">¿Ya lo pagaste? Márcalo ${DONDE_SE_MARCA}.</p>`;
   return ms.map((x) => {
     const c = CARAS_DE_PAGO_HECHO[x.estado];
-    return `<p class="apunte pago" data-marca><span class="cara">${c.glifo} ${esc(c.palabra)}</span> pagado el ${esc(x.fecha)}: ${celda(x.monto, n)}</p>`;
+    return `<p class="apunte pago" data-marca><span class="cara">${c.glifo} ${esc(c.palabra)}</span> pagado el ${esc(fechaConAnio(x.fecha))}: ${celda(x.monto, n)}</p>`;
   }).join("");
 }
 
@@ -479,7 +480,7 @@ function capaPagosHechos(m) {
     const c = CARAS_DE_PAGO_HECHO[x.estado];
     const por = x.por ? ` ${POR[x.por]}` : "";
     return `<div class="it" data-pago-hecho data-estado="${esc(x.estado)}"><p class="top"><b>${esc(x.etiqueta)}</b>`
-      + `<span class="tag">${esc(x.entidad)} · pagado el ${esc(x.fecha)}</span></p>`
+      + `<span class="tag">${esc(nombreDeEntidad(x.entidad))} · pagado el ${esc(fechaConAnio(x.fecha))}</span></p>`
       + `<p class="cara">${c.glifo} ${esc(c.palabra)}${esc(por)} — ${esc(x.glosa)}</p>`
       + `<div class="cuenta">${renglon("Monto", "lo que marcaste", celda(x.monto, n))}</div>`
       + `${x.efecto_glosa ? `<p class="apunte">${esc(x.efecto_glosa)}</p>` : ""}</div>`;
@@ -517,11 +518,11 @@ export function pestanaPlanear(m, { montos = false } = {}) {
     const supu = `<div class="supu"><p><b>Supuestos</b>:</p><ul>${
       h.supuestos.map((s) => `<li>${esc(nombreDeCifra(s.clave, { mayuscula: true }))}: ${celda(s.valor, n)} <span class="tag">${esc(rotuloDeOrigen(s.origen, nivel))}</span></li>`).join("")}</ul></div>`;
     const meta = h.libre_en
-      ? `<p class="meta-libre">Libre de deuda en <b>${esc(h.libre_en)}</b>${h.por_lo_que_se_sabe ? " — por lo que se sabe" : ""}${esc(ORIGEN[h.supuestos[0]?.origen]?.sufijo ?? "")}</p>`
+      ? `<p class="meta-libre">Libre de deuda en <b>${esc(mesLargo(h.libre_en))}</b>${h.por_lo_que_se_sabe ? " — por lo que se sabe" : ""}${esc(ORIGEN[h.supuestos[0]?.origen]?.sufijo ?? "")}</p>`
       : `<p class="meta-libre" data-motivo="${esc(h.motivo)}">Todavía no se puede decir cuándo. ${esc(comoFrase(h.glosa))}</p>`;
     const tl = h.calendario.length
       ? `<details class="plegado"><summary>Mes por mes (${h.calendario.length})</summary><div class="cuerpo"><ol class="tl">${h.calendario.map((c) =>
-        `<li class="mes-tl${c.hitos.length ? " hito" : ""}"><span class="m">${esc(c.mes)}</span><span class="v">${celda(c.saldo_total, n)}</span>${
+        `<li class="mes-tl${c.hitos.length ? " hito" : ""}"><span class="m">${esc(mesLargo(c.mes))}</span><span class="v">${celda(c.saldo_total, n)}</span>${
           c.hitos.length ? `<span class="hito-txt">✓ ${esc(enProsa(c.hitos))}</span>` : ""}</li>`).join("")}</ol></div></details>` : "";
     linea = `${meta}${supu}${tl}`;
   }
@@ -542,8 +543,8 @@ export function pestanaPlanear(m, { montos = false } = {}) {
 const NOMBRE_DE_ORDEN = { recomendado: "el recomendado", "prioritario-primero": "el declarado (el marcado primero)" };
 const PALABRA_DE_DIRECCION = { mas: "más", menos: "menos" };
 const FRASE_DE_PROPUESTA = {
-  propuesto: (p) => `Tu primer mes con este nivel (${esc(p.primer_mes)}) cerró dentro del tope: el plan PROPONE pasar a <b>${esc(p.nivel)}</b>. Se cambia ${DONDE_SE_FIJA_NIVEL}.`,
-  "no-propuesto": (p) => `Tu primer mes con este nivel (${esc(p.primer_mes)}) no cerró dentro del tope: el plan no propone subir el ajuste todavía.`,
+  propuesto: (p) => `Tu primer mes con este nivel (${esc(mesLargo(p.primer_mes))}) cerró dentro del tope: el plan PROPONE pasar a <b>${esc(p.nivel)}</b>. Se cambia ${DONDE_SE_FIJA_NIVEL}.`,
+  "no-propuesto": (p) => `Tu primer mes con este nivel (${esc(mesLargo(p.primer_mes))}) no cerró dentro del tope: el plan no propone subir el ajuste todavía.`,
   pendiente: (p) => `El nivel <b>${esc(p.nivel)}</b> se propone desde el segundo mes, si el primero cierra dentro del tope.`,
   "no-aplica": () => "",
 };
@@ -555,18 +556,18 @@ const prosa = (xs) => enProsa(xs.map((x) => esc(x)));
 function bloquePresupuesto(p, n) {
   if (!p) return "";
   const par = p.parametros;
-  const fuente = (x) => (x.fuente === "declarado" ? `declarado${x.desde ? ` desde ${esc(x.desde)}` : ""}` : "por defecto");
+  const fuente = (x) => (x.fuente === "declarado" ? `declarado${x.desde ? ` desde ${esc(fechaOMes(x.desde))}` : ""}` : "por defecto");
   const cab = `<h3>Tu presupuesto</h3><p class="apunte">Nivel de ajuste: <b>${esc(par.nivel.nombre)}</b> (conservar ${esc(par.nivel.pct)} % del gasto libre) — ${fuente(par.nivel)}.`
     + ` Lo mixto cuenta ${esc(par.pct_mixto_necesario.pct)} % necesario (${fuente(par.pct_mixto_necesario)}) y lo sin categoría ${esc(par.pct_sincat_necesario.pct)} % (${fuente(par.pct_sincat_necesario)}).</p>`;
   if (p.motivo) return `${cab}<div class="cuenta">${renglon("Gasto libre", "", celda(p.gasto_libre, n))}</div>`;
-  const vent = p.ventana ? `<p class="sub">Medido sobre ${esc(p.ventana.n)} mes(es) completos (${esc(p.ventana.desde)} a ${esc(p.ventana.hasta)})${p.ventana.a_medio_ingerir.length ? ` · a medio ingerir: ${esc(p.ventana.a_medio_ingerir.join(", "))}` : ""}.</p>` : "";
+  const vent = p.ventana ? `<p class="sub">Medido sobre ${esc(p.ventana.n)} mes(es) completos (${esc(mesLargo(p.ventana.desde))} a ${esc(mesLargo(p.ventana.hasta))})${p.ventana.a_medio_ingerir.length ? ` · a medio ingerir: ${esc(p.ventana.a_medio_ingerir.map(mesLargo).join(", "))}` : ""}.</p>` : "";
   const tabla = tablaDeNiveles(["Nivel", "Tope/mes", "Por quincena", `Diario (rango ±${p.margen_pct} %)`], p.niveles.map((x) => ({
     elegido: x.elegido,
     celdas: [`${x.elegido ? "★ " : ""}${esc(x.nombre)} <span class="tag">${esc(x.pct)} %</span>`,
       celda(x.tope, n), celda(x.tope_quincena, n), `${celda(x.diario.minimo, n)} – ${celda(x.diario.maximo, n)}`],
   })), [1, 2, 3]);
   const u = p.ultimo_mes;
-  const ultimo = u ? `<p class="apunte">En ${esc(u.mes)} (el último mes completo) el gasto libre fue ${celda(u.libre, n)}: ${u.dentro_del_tope ? "✓ DENTRO del tope de tu nivel" : "✕ FUERA del tope de tu nivel"}.</p>` : "";
+  const ultimo = u ? `<p class="apunte">En ${esc(mesLargo(u.mes))} (el último mes completo) el gasto libre fue ${celda(u.libre, n)}: ${u.dentro_del_tope ? "✓ DENTRO del tope de tu nivel" : "✕ FUERA del tope de tu nivel"}.</p>` : "";
   const prop = p.propuesta ? (FRASE_DE_PROPUESTA[p.propuesta.estado]?.(p.propuesta) ?? "") : "";
   const propuesta = prop ? `<p class="apunte">${prop}</p>` : "";
   // D6: quién manda en el objetivo se DICE — la meta por su nombre, o la regla con su porqué.
@@ -587,7 +588,7 @@ function bloquePresupuesto(p, n) {
   const seguimiento = s
     ? `<div class="cuenta seguimiento"><p><b>HOY · quincena ${esc(s.quincena)}</b> · ${esc(s.dias_restantes)} ${plural(s.dias_restantes, "día restante", "días restantes")} · ${s.provisional ? `<strong>PROVISIONAL</strong> (${esc(s.n_provisional)} ${plural(s.n_provisional, "fila", "filas")} del export; fuera de tus movimientos contables y del cuadre)` : "medido en tus movimientos"}</p>`
       + `${renglon("Gastado en la quincena", "gasto libre categorizado", celda(s.gastado_quincena, n))}`
-      + `${renglon("Acumulado del mes", s.mes, celda(s.gastado_mes, n))}`
+      + `${renglon("Acumulado del mes", mesLargo(s.mes), celda(s.gastado_mes, n))}`
       + (elegido ? renglon("Rango de hoy", `${elegido.nombre} · ±${p.margen_pct} %`, `${celda(elegido.minimo, n)} – ${celda(elegido.maximo, n)}`) : "")
       + `</div>`
     : `<p class="apunte">⊘ Sin actividad del mes en curso: súbela en la Mac, en «Actualizar hoy».</p>`;
@@ -638,7 +639,7 @@ function bloqueRecomendacion(pl, n) {
   const r = pl.recomendacion;
   const dial = r.dial.length
     ? `<details class="plegado"><summary>El dial: cuánto del abono va a ★ ${esc(r.marcada)} (${r.dial.length} puntos)</summary><div class="cuerpo"><ol class="dial">${r.dial.map((d) =>
-      `<li><span class="m">${esc(d.pct)} %</span> salda ★ en ${esc(d.saldado_marcada ?? "—")} · todo en ${esc(d.libre_en ?? "—")} · interés ${celda(d.interes, n)}${d.pct === 100 ? " ← el declarado" : ""}</li>`).join("")}</ol></div></details>`
+      `<li><span class="m">${esc(d.pct)} %</span> salda ★ en ${esc(mesLargo(d.saldado_marcada ?? "—"))} · todo en ${esc(mesLargo(d.libre_en ?? "—"))} · interés ${celda(d.interes, n)}${d.pct === 100 ? " ← el declarado" : ""}</li>`).join("")}</ol></div></details>`
     : "";
   return `${fraseDeRecomendacion(r, n)}${dial}`;
 }
@@ -650,7 +651,7 @@ function bloqueEscenarios(pl, n) {
     const ord = (clave) => {
       const o = e.ordenes.find((x) => x.clave === clave);
       if (!o || o.motivo) return `— ${esc(o?.interes?.glosa ?? o?.motivo ?? "sin dato")}`;
-      return `libre en <b>${esc(o.libre_en)}</b> (${esc(o.meses)} meses) · interés ${celda(o.interes, n)}`;
+      return `libre en <b>${esc(mesLargo(o.libre_en))}</b> (${esc(o.meses)} meses) · interés ${celda(o.interes, n)}`;
     };
     return { elegido: e.elegido, celdas: [...cab, ord("recomendado"), ord("prioritario-primero")] };
   });
@@ -658,7 +659,7 @@ function bloqueEscenarios(pl, n) {
     ? `<p class="apunte">⚠ Por lo que se sabe: alguna tarjeta no tiene su diferido a meses medido, así que su saldo entero se simula como revolvente.</p>` : "";
   const saldar = pl.saldar_en.length
     ? `<details class="plegado"><summary>Al revés: cuánto abonar para quedar libre en una fecha</summary><div class="cuerpo"><ul>${pl.saldar_en.map((x) =>
-      `<li>${esc(x.mes)} (${esc(x.meses)} meses): ${x.motivo ? `— ${esc(x.abono.glosa ?? x.motivo)}` : x.ya_cubierto ? "los pagos programados ya lo saldan" : `${celda(x.abono, n)} al mes · interés ${celda(x.interes, n)}`}</li>`).join("")}</ul></div></details>`
+      `<li>${esc(mesLargo(x.mes))} (${esc(x.meses)} meses): ${x.motivo ? `— ${esc(x.abono.glosa ?? x.motivo)}` : x.ya_cubierto ? "los pagos programados ya lo saldan" : `${celda(x.abono, n)} al mes · interés ${celda(x.interes, n)}`}</li>`).join("")}</ul></div></details>`
     : "";
   return `${tablaDeNiveles(["Nivel", "A deuda/mes", "Recomendado", "Declarado (marcado primero)"], filas, [1])}${sabe}${saldar}`;
 }
@@ -735,7 +736,7 @@ function graficaPresupuestoActual(m) {
     // Los rótulos directos del diseño (PR 4): nombran las líneas sin leyenda.
     rotuloHoy: Number.isInteger(s.gastado_mes?.centavos) ? `hoy · ${pesosRedondos(s.gastado_mes.centavos)}` : null,
     rotuloTope: Number.isInteger(elegido?.tope?.centavos) ? `tope ${elegido.nombre} ${pesosRedondos(elegido.tope.centavos)}` : null,
-    titulo: `Gasto libre acumulado de ${s.mes}${s.provisional ? " · PROVISIONAL" : ""}`,
+    titulo: `Gasto libre acumulado de ${mesLargo(s.mes)}${s.provisional ? " · PROVISIONAL" : ""}`,
     montos: true,
   }) + notaProvisional(s);
 }
@@ -813,7 +814,7 @@ export function renderPagos(modelo, { montos = false, rutas = null, arriba = "",
   return envolverEnLaMac({ referente: REFERENTE_DE_PORTERO,
     titulo: "Pagos y deuda",
     encabezado: "Pagos y deuda",
-    subtitulo: `Hoy ${m.hoy}`,
+    subtitulo: `Hoy ${fechaConAnio(m.hoy)}`,
     cuerpo,
     css: CSS_PAGOS,
   });
@@ -839,7 +840,7 @@ export function paginaFicha(modelo, indice, { montos = false, rutas = null } = {
   if (!f) throw new Error(`pagos-pantalla: [ficha-fuera-de-rango] ${indice}`);
   const tira = montos ? "" : `<p class="tira">Montos OCULTOS (·····): esta copia no lleva cifras.</p>`;
   return envolverEnLaMac({ referente: REFERENTE_DE_PORTERO,
-    titulo: "Pagos y deuda", encabezado: "Pagos y deuda", subtitulo: `Hoy ${m.hoy}`,
+    titulo: "Pagos y deuda", encabezado: "Pagos y deuda", subtitulo: `Hoy ${fechaConAnio(m.hoy)}`,
     cuerpo: `${navDeVuelta(rutas, "ficha")}${tira}<section class="capa" id="fichas" data-capa="fichas">${fichaTarjeta(f, indice)}</section>`
       + pie(m),
     css: CSS_PAGOS,
@@ -851,7 +852,7 @@ export function paginaPlanear(modelo, { montos = false, rutas = null } = {}) {
   const m = preparar(modelo, montos);
   const tira = montos ? "" : `<p class="tira">Montos OCULTOS (·····): esta copia no lleva cifras.</p>`;
   return envolverEnLaMac({ referente: REFERENTE_DE_PORTERO,
-    titulo: "Pagos y deuda", encabezado: "Pagos y deuda", subtitulo: `Hoy ${m.hoy}`,
+    titulo: "Pagos y deuda", encabezado: "Pagos y deuda", subtitulo: `Hoy ${fechaConAnio(m.hoy)}`,
     cuerpo: `${navDeVuelta(rutas, "planear")}${tira}${pestanaPlanear(m, { montos })}`
       + pie(m),
     css: CSS_PAGOS,
