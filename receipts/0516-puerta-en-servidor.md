@@ -1,0 +1,37 @@
+---
+receipt: 0515
+clauses: [SPEC-privacy-finanzas§1]
+code_sha: 5e3eb62
+verifier: code
+---
+
+# 0515 — The server judges each commit
+
+## red
+
+The `privacidad` job squashed a pull request to its net diff (`git reset --soft`, then `privacy-gate.mjs --staged`), so a value
+added in one commit and removed in a later one passed and stayed in public history; a push to `main` was not judged at all.
+`privacy-gate.mjs` read only added text lines, so a binary passed unread, and its `catch` skipped a file when git failed. A fresh
+clone has no `core.hooksPath`, so `.githooks/pre-push` did not run there. All reproductions used invented values.
+
+## green
+
+- `node --test scripts/lib/juzgar-commits.test.mjs scripts/lib/privacy-gate.test.mjs scripts/lib/hooks-ruta.test.mjs => 13 pass, 0 fail` @ 5e3eb62.
+  The per-commit judge refuses an invented 18-digit run added in a middle commit and removed in the last, while the net diff
+  of the range no longer holds the file; a binary carrying one is refused outside the closed list (`site/media/*.png|mp4`,
+  `site/fonts/*.woff2`) and passes inside it; text that replaces a binary file is read whole; a git failure refuses naming the
+  commit or the file; an unset or relative `core.hooksPath` is an alarm in `self-audit`, skipped on the server.
+- Mutants (each reverted, in `evidence/sabotage.txt` of the task): reading only the tip commit, dropping the binary refusal,
+  swallowing a git failure in the judge and in the gate, letting a binary pass the gate, reading a relative or unset path as ok,
+  and treating every changed binary as unreadable each fail the test that owns the fact.
+- The job runs `node scripts/juzgar-commits.mjs --desde <base> --hasta HEAD` on `pull_request` and on each push to `main`; the
+  recognizer's identifier classes are unchanged, and the private marker list stays off the runner.
+
+## note
+
+- `scripts/lib/frescura-html.mjs` held a literal NUL byte, so git called the file binary and no gate ever read it; the NUL is now the
+  `\0` escape, with the same value.
+- Residual: the job runs the pull request's own copy of the judge, so a pull request that weakens it is judged by the weakened copy;
+  review and a required `privacidad` check (repository settings, owned by FINC-67) are what cover that.
+- An allowlisted binary is not read: its path is the whole control.
+- No real household data was opened.

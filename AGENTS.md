@@ -184,8 +184,8 @@ under `users.noreply.github.com`, and a new legitimate string joins a list on pu
 invented data.
 **The server judges too, so nothing depends on a hook**: the `privacidad` job runs `scripts/juzgar-commits.mjs` over
 every commit a pull request or a push to `main` adds, one by one (a value added and later removed stays in public
-history), with the pre-push's own reading (`lib/leer-commits.mjs`) and no marker list. A binary file outside the closed
-list in `lib/binarios-permitidos.mjs` is refused unread, a git failure refuses naming the commit, and `self-audit`
+history), with the pre-push's own reading (`scripts/lib/leer-commits.mjs`) and no marker list. A binary file outside the closed
+list in `scripts/lib/binarios-permitidos.mjs` is refused unread, a git failure refuses naming the commit, and `self-audit`
 flags a clone whose `core.hooksPath` is unset or relative. The repository must list `privacidad` as a required check.
 Fixing a commit that already left does not remove it from public
 history: that is why the pre-push comes first. See `SECURITY.md` and `CONTRIBUTING.md`.
