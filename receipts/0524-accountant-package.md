@@ -1,5 +1,5 @@
 ---
-receipt: 0520
+receipt: 0524
 clauses: [SPEC-app-local§tus-datos, SPEC-finanzas§frontera]
 code_sha: cea1e57
 verifier: code
@@ -7,7 +7,7 @@ novedad: From Tu registro, in the finco window, you can save a year's package fo
 novedad_es: Desde Tu registro, en la ventana de finco, puedes guardar el paquete del año para tu contador con los movimientos de salud, escuela, seguros, impuestos, nómina y rendimientos de una persona y un LEEME para imprimir; finco no lo envía.
 ---
 
-# 0520 — The year-end package for the accountant
+# 0524 — The year-end package for the accountant
 
 ## red
 
