@@ -468,7 +468,8 @@ for (const [una, otra] of [["Río sint", "Rio sint"], ["Oro+ sint", "Oro sint"]]
   });
 }
 
-// The ask: «Ya lo pagué» opens /pagos with the debt's name visible below the fixed top bar, on the Mac and on the phone.
+// The ask: «Ya lo pagué» opens /pagos with the debt's name visible below the fixed top bar, on the Mac and on the phone,
+// and in a Mac window narrowed to about 320 px, where the bar's first row takes two lines.
 const enlaceYaLoPague = (tablero) => desescapar(tarjetas(tablero).map((f) => /href="([^"]+)" data-guarda="[^"]+">Ya lo pagué<\/a>/.exec(f)?.[1]).find(Boolean) ?? "");
 
 test("«Ya lo pagué» stops /pagos with the debt's name visible below the fixed bar, in the Mac window and on the phone", async (t) => {
