@@ -151,12 +151,13 @@ test("a new version signed by a key the previous version does not trust is refus
 });
 
 // Intent: FINC-70, «a transition version, installed the old way, teaches installed copies the keys»: a copy whose engine is the
-// one published before signatures (the last commit without them) knows no keys and asks for no `.sig`, so it installs the new,
-// unsigned version by its hash alone. That is how the first keyed version reaches the copies already out there.
+// one from before signatures (the last commit without them, never itself released) knows no keys and asks for no `.sig`, so it
+// installs the new, unsigned version by its hash alone. The engine actually published is judged by the release's own `ensayo`
+// job against the real previous dmg; this test covers only the old way of installing.
 const SIN_FIRMAS = "e7f050bb6c56f0ede68520aa29c6fa727e7c176d";
 const motorAnteriorALasFirmas = (c) => writeFileSync(join(c, "scripts/lib/actualizar-paquete.mjs"),
   execFileSync("git", ["show", `${SIN_FIRMAS}:scripts/lib/actualizar-paquete.mjs`], { encoding: "utf8", maxBuffer: 1 << 24 }));
 
-test("a copy published before signatures installs the first keyed version by its hash alone", { timeout: 240_000 }, async () => {
+test("an engine from before signatures (e7f050b) installs the first keyed version by its hash alone", { timeout: 240_000 }, async () => {
   await ensayo({ ajustarNuevo: () => {}, ajustarPrevio: motorAnteriorALasFirmas, firma: "ausente" });
 });

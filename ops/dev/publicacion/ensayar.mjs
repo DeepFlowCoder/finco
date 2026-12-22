@@ -61,8 +61,11 @@ export function ejecutar(bin, args, { input, ...opciones } = {}) {
   });
 }
 
+// `sinFirmaAdmitida` is only for the daily journey, whose candidate is built from main and cannot be signed (the key is not kept where
+// the workflow runs): a previous version that demands signatures must then REFUSE it, and the update rehearsal is skipped. The release
+// never sets it: a draft that reaches the rehearsal without its signature is a red `firma` job first.
 // `chip` is that of the rehearsing Mac: the previous version's reader asks for the package of ITS chip.
-export async function ensayar({ version, sha, nuevo, previo, previa, notas, chip = "arm64", volverSinArranque = false, decir = console.log }) {
+export async function ensayar({ version, sha, nuevo, previo, previa, notas, chip = "arm64", volverSinArranque = false, sinFirmaAdmitida = false, decir = console.log }) {
   const raizTmp = mkdtempSync(join(tmpdir(), "finco-ensayo-"));
   const apps = join(raizTmp, "Aplicaciones"), hogar = join(raizTmp, "hogar");
   mkdirSync(apps); mkdirSync(hogar);
@@ -125,7 +128,18 @@ export async function ensayar({ version, sha, nuevo, previo, previa, notas, chip
       });
       try { return await fn({ ...env, FC_VERSIONES_FUENTE: servidorVersiones.fuente }); } finally { await servidorVersiones.cerrar(); }
     };
+    let rechazoSinFirma = false;
     await conOferta(async (envOferta) => {
+      if (sinFirmaAdmitida && !dNuevo.firma) {
+        const sola = JSON.parse((await ejecutar(prog("ofertas"), ["--consultar"], { env: envOferta })).split("\n").at(-1));
+        if (sola.estado !== "lista") {
+          try { await ejecutar(prog("cambiar"), ["instalar", version], { env: envOferta }); falla("sin-firma-instalada", `${previa} instaló ${version} sin firma`); }
+          catch (e) { if (e.paso === "sin-firma-instalada" || !/version-sin-firma/.test(e.message)) throw e; }
+          if (versionDelPaquete() !== previa) falla("version-equivocada", "al rechazar la versión sin firma el paquete cambió");
+          rechazoSinFirma = true;
+          return;
+        }
+      }
       const oferta = JSON.parse((await ejecutar(prog("ofertas"), ["--consultar"], { env: envOferta })).split("\n").at(-1));
       if (oferta.estado !== "lista" || oferta.version !== version) falla("sin-oferta", `estado ${oferta.estado}, versión ${oferta.version ?? "ninguna"}`);
 
@@ -139,6 +153,10 @@ export async function ensayar({ version, sha, nuevo, previo, previa, notas, chip
       await apagar();
     });
 
+    if (rechazoSinFirma) {
+      decir(`ensayo: ${previa} rechazó ${version} por no traer firma; el ensayo de actualizar y volver se salta, el de la publicación lo corre sobre el borrador firmado`);
+      return;
+    }
     decir(`5/5 vuelvo a ${previa}; abro el hogar con ella`);
     // Two «sí»: the second is read only if going back restores data (each question takes one line).
     await ejecutar(prog("cambiar"), ["volver"], { env, input: "sí\nsí\n" });

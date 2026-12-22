@@ -68,6 +68,10 @@ test("the journey runs on the candidate installed fresh from its dmg, then the r
   for (const paso of ["0 · el dmg de v1.8", "2 · un estado que es sólo imagen entra por el OCR", "7 · la segunda persona", "8 · todo el recorrido corrió sin red", "2 · v1.7 se actualiza a v1.8, vuelve, y vuelve aunque v1.8 no abra"]) {
     assert.match(r.salida, new RegExp(`✔ ${paso.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`), `el paso «${paso}» no pasó`);
   }
+  // Intent: FINC-70 (the captain chose «comprobar que rechaza la versión sin firma y saltar ese ensayo»): the candidate built from main
+  // carries no signature, so the previous version that demands one must refuse it, and the update rehearsal is skipped with a say-so.
+  assert.match(r.salida, /v1\.7 rechazó v1\.8 por no traer firma/);
+  assert.doesNotMatch(r.salida, /4\/5 v1\.7 instala v1\.8/);
   assert.ok(r.paginas.some((f) => /ocr/.test(f)), `no page of the OCR step was kept: ${r.paginas.join()}`);
 });
 

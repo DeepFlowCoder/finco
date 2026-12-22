@@ -204,7 +204,7 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
       for (const i of abiertas.splice(0)) await i.cerrarApp();
       // The previous version updates to the candidate and goes back with rows seeded in its own schema: one copy of that
       // rehearsal, the one the publication runs.
-      await etapa(`2 · ${previa} se actualiza a ${version}, vuelve, y vuelve aunque ${version} no abra`, () => ensayar({ version, sha, nuevo, previo, previa, notas, chip, volverSinArranque: true, decir }));
+      await etapa(`2 · ${previa} se actualiza a ${version}, vuelve, y vuelve aunque ${version} no abra`, () => ensayar({ version, sha, nuevo, previo, previa, notas, chip, volverSinArranque: true, sinFirmaAdmitida: true, decir }));
     }
   } finally {
     for (const i of abiertas) { try { await i.cerrarApp(); } catch { /* already down */ } }
