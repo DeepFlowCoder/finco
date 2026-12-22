@@ -27,7 +27,7 @@ import { abrirLedgerLectura, movimientosFueraDeDetalle } from "./lib/ledger.mjs"
 import { CLASIFICACION_NO_ESTABLECIDA } from "./lib/fuera-del-detalle.mjs";
 import { evaluacionesDelLedger } from "./lib/pago-hecho-disco.mjs";
 import { resumenDeMarcas } from "./lib/pago-hecho.mjs";
-import { veredictoCanaryCargado, LABEL_CANARY, RUTA_FLUJO_CANARY, hechosDelFlujoCanary, veredictoFlujoCanary } from "./lib/canary-cargado.mjs";
+import { veredictoCanaryCargado, LABEL_CANARY, RUTA_FLUJO_CANARY, RUTA_FLUJO_SUITE, hechosDelFlujoCanary, veredictoFlujoCanary } from "./lib/canary-cargado.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { auditarRegistro, motivosDeAlarma, NOMBRE_INICIO } from "./lib/registro-recibos.mjs";
 import { insumosDeAuditoria } from "./lib/registro-disco.mjs";
@@ -305,6 +305,7 @@ if (ledgerExiste) {
 // GitHub Actions flow (`.github/workflows/canary.yml`), and that is what is required (`veredictoFlujoCanary`).
 // A launchd job loaded from ANOTHER checkout proves nothing about this copy, so it does not count here.
 let canaryCargado;
+let hechosFlujo = null;
 if (hayRecibos) {
   let launchctlDisponible = false;
   let cargado = false;
@@ -324,8 +325,9 @@ if (hayRecibos) {
   }
   canaryCargado = veredictoCanaryCargado({ launchctlDisponible, cargado });
 } else {
-  const rutaFlujo = join(ROOT, RUTA_FLUJO_CANARY);
-  canaryCargado = veredictoFlujoCanary(hechosDelFlujoCanary(existsSync(rutaFlujo) ? readFileSync(rutaFlujo, "utf8") : null));
+  const leerFlujo = (ruta) => (existsSync(join(ROOT, ruta)) ? readFileSync(join(ROOT, ruta), "utf8") : null);
+  hechosFlujo = hechosDelFlujoCanary(leerFlujo(RUTA_FLUJO_CANARY), leerFlujo(RUTA_FLUJO_SUITE));
+  canaryCargado = veredictoFlujoCanary(hechosFlujo);
 }
 
 // --- SPEC-PL§N1: los borradores del formulario CADUCAN, y ésta es la mano que corre sola ---
@@ -480,9 +482,10 @@ console.log(
       : canaryCargado.estado === "alarma" ? "ALARMA [canary-no-cargado]"
       : "omitido (sin launchd; omitido ≠ verde)"
     }`
-    : `self-audit: canary en GitHub Actions (${RUTA_FLUJO_CANARY}) → ${
-      canaryCargado.estado === "ok" ? "OK (horario, disparo manual, Node 26, sin secretos)"
-      : `ALARMA [flujo-canary-incompleto: faltan ${canaryCargado.faltan.join(", ")}]`
+    : `self-audit: canary on GitHub Actions (${RUTA_FLUJO_CANARY}) → ${
+      canaryCargado.estado === "ok" ? "OK (schedule, manual dispatch, Node 26, no secrets, the suite's system packages)"
+      : `ALARMA [incomplete canary flow: missing ${canaryCargado.faltan.join(", ")}${
+        hechosFlujo.paquetesQueFaltan.length ? `; ${RUTA_FLUJO_SUITE} installs ${hechosFlujo.paquetesQueFaltan.join(" ")} and the canary does not` : ""}]`
     }`,
 );
 console.log(

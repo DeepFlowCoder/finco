@@ -4,6 +4,8 @@
 # The runner never sees real data: data/, config/ and output/ are not in the repository, only fixtures.
 # No secrets: the only token is the run's GITHUB_TOKEN, with `issues: write` to open the alarm issue.
 # `self-audit` runs without `--no-reexec`, so it re-executes the `green` commands the copy carries.
+# Those commands are suite tests, so the runner needs the system packages suite.yml installs: the
+# runner image has neither poppler nor tesseract. `self-audit` refuses a canary that installs fewer.
 #
 # Node is pinned to major 26, never `latest` (see suite.yml). A failed audit fails the run and opens or
 # comments on the `canary-alarma` issue. GitHub disables scheduled workflows in a public repository after
@@ -41,6 +43,11 @@ jobs:
         with:
           node-version: '26'
       - run: node --version
+      - name: poppler and tesseract (the suite's system packages)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq poppler-utils tesseract-ocr tesseract-ocr-spa
       - name: Run the full self-audit
         env:
           NODE_NO_WARNINGS: '1'
