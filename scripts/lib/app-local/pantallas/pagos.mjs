@@ -68,9 +68,9 @@ function formularioDeMarca(x, hoy) {
   const comunes = `${oculto("entidad", x.entidad)}${oculto("etiqueta", x.etiqueta)}`;
   return `<div class="mq-pago" id="${anclaDePago(x.entidad, x.etiqueta)}">${datosDelRenglon(x)}
 <div class="acc"><form method="post" action="${RUTAS.pagosSimular}">${comunes}${botones}
-<details class="mq-otro"><summary class="k-boton is-quiet">Cambiar el día</summary><div class="mq-otro-campos">${dia}</div></details></form>
+<details class="mq-otro"><summary class="k-boton">Cambiar el día</summary><div class="mq-otro-campos">${dia}</div></details></form>
 <form method="post" action="${RUTAS.pagosSimular}">${comunes}${oculto("tipo", "otro")}
-<details class="mq-otro"><summary class="k-boton is-quiet">Otro monto</summary>
+<details class="mq-otro"><summary class="k-boton">Otro monto</summary>
 <div class="mq-otro-campos"><label>Monto <input name="monto" inputmode="decimal" autocomplete="off"></label>
 <label>Día del pago <input name="fecha" type="date" value="${esc(hoy)}" max="${esc(hoy)}"></label>
 <button class="k-boton" type="submit">Ver qué cambiaría</button></div></details></form></div></div>`;
@@ -130,6 +130,11 @@ ${retiro}</div>`;
   }).join("\n");
 }
 
+// A row's buttons sit in two forms (the kinds and «Otro monto»). `display:contents` drops both boxes from the layout, so
+// every button is an item of `.acc`'s flex row with the same gap, and an open «Cambiar el día» or «Otro monto» takes the
+// whole width. The buttons still submit with their own form.
+// «Cambiar el día» and «Otro monto» are `<summary class="k-boton">`: `.mq-otro` takes off the box every `<details>` gets
+// by default, so they look like the row's other buttons.
 const CSS_PAGOS = `
 .mq-resumen{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-5);margin:0 0 var(--sp-4);padding:var(--sp-4) var(--sp-5);background:var(--t-sup);border:1px solid var(--t-linea);border-radius:var(--r-3)}
 .mq-resumen div span{display:block;color:var(--t-suave);font-size:var(--t-sm)}
@@ -141,7 +146,9 @@ const CSS_PAGOS = `
 .mq-pago b{font-size:var(--t-md)}.mq-pago small{display:block;color:var(--t-suave);font-size:var(--t-xs)}
 .mq-pago .cifra{font-weight:600;font-variant-numeric:tabular-nums;font-size:var(--t-lg)}
 .mq-pago .acc{display:flex;gap:var(--sp-2);flex-wrap:wrap;justify-content:flex-end;align-items:flex-start}
-.mq-otro summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}.mq-otro summary::-webkit-details-marker{display:none}.mq-otro summary::after{content:none}
+.mq-pago .acc form{display:contents}
+.mq-otro,.mq-otro[open]{border:0;border-radius:0;background:transparent;margin:0;padding:0;overflow:visible}
+.mq-otro summary{list-style:none;white-space:nowrap}.mq-otro summary::-webkit-details-marker{display:none}.mq-otro summary::after{content:none}
 .mq-otro[open]{flex-basis:100%}
 .mq-otro-campos{display:grid;gap:var(--sp-2);margin-top:var(--sp-2)}
 .mq-nota{margin:var(--sp-2) 0 var(--sp-4);color:var(--t-suave);font-size:var(--t-xs)}
