@@ -127,23 +127,25 @@ const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
 // The detector's RFC and CURP shapes, without its word boundaries and in either case: a bank glues them to the next word.
 const CURP = /[A-Z][AEIOUX][A-Z]{2}\d{6}[HM][A-Z]{5}[A-Z0-9]\d/gi;
 const RFC = /[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}/gi;
-// Six digits or more, with the spaces, dots or dashes a card or a CLABE is printed with: what can be an account, card, CLABE,
-// policy or reference number keeps only its last four, the same four the account column shows.
-const NUMERO_LARGO = /\d(?:[ .-]?\d){5,}/g;
+// Six digits or more, with the spaces, dots or dashes a card or a CLABE is printed with (a run of up to three, as in
+// «0123 - 4567», once spaces are collapsed): what can be an account, card, CLABE, policy or reference number keeps only
+// its last four, the same four the account column shows.
+const NUMERO_LARGO = /\d(?:[ .\p{Pd}]{0,3}\d){5,}/gu;
 
 /**
  * A description as printed, cleaned to leave: control characters and runs of spaces become one space, an e-mail
  * address becomes «[correo]», an RFC «[RFC]» and a CURP «[CURP]» (CURP first: an RFC's shape is a CURP's start), and a
- * long number «••» plus its last four digits. Short numbers (an amount, a day, a branch) stay as printed.
+ * long number «••» plus its last four digits. Short numbers (an amount, a day, a branch) stay as printed. Spaces are
+ * collapsed FIRST: a number printed with wide gaps is then one long number, not short pieces that each stay whole.
  */
 export function limpiarTexto(texto) {
   return String(texto ?? "").normalize("NFC")
     .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ")
+    .replace(/\s+/g, " ").trim()
     .replace(EMAIL, "[correo]")
     .replace(CURP, "[CURP]")
     .replace(RFC, "[RFC]")
-    .replace(NUMERO_LARGO, (m) => `••${m.replace(/\D/g, "").slice(-4)}`)
-    .replace(/\s+/g, " ").trim();
+    .replace(NUMERO_LARGO, (m) => `••${m.replace(/\D/g, "").slice(-4)}`);
 }
 
 /**

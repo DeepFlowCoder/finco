@@ -119,6 +119,9 @@ test("a description is cleaned as printed: identity numbers named, an e-mail nam
   assert.equal(limpiarTexto("AVISO ana.prueba@ejemplo.invalid"), "AVISO [correo]");
   assert.equal(limpiarTexto("FARMACIA SUC 123 $1,234.56"), "FARMACIA SUC 123 $1,234.56", "a branch and an amount stay");
   assert.equal(limpiarTexto("REF\t2025\n0315 ok"), "REF ••0315 ok");
+  // A statement may print a number's groups with wide gaps or a spaced dash: it still leaves only as its last four.
+  const grupos = ["0123", "4567", "89"];
+  for (const separador of ["  ", "    ", "\u00a0\u00a0", " - ", " . ", " – ", "\t\t"]) assert.equal(limpiarTexto(`SPEI ${grupos.join(separador)} OK`), "SPEI ••6789 OK", JSON.stringify(separador));
 });
 
 test("the .zip is reread before it is published: a changed .zip or a ledger written meanwhile leaves nothing in the folder", () => {
