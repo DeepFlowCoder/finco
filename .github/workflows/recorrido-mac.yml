@@ -176,7 +176,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p capturas
-          # A release already rehearses the update and the go-back in its `ensayo` job: here only the daily and manual runs do.
+          # A release already rehearses the update and the go-back in its `ensayo` job: here the daily and manual runs repeat it only while the published version has no signing keys; from then on they check that it refuses the unsigned candidate and skip it.
           if [ "${{ needs.preparar.outputs.deunrelease }}" = "true" ]; then
             node ops/dev/publicacion/recorrido-mac.mjs --version "$VERSION" --nuevo nuevo --capturas capturas 2>&1 | tee recorrido.log
           else
