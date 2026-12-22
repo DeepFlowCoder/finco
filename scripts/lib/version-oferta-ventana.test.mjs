@@ -40,9 +40,12 @@ function observeBothViews(t, root) {
   const filename = join(root, "view.html");
   writeFileSync(filename, page.replace("</body>", `${observe}</body>`));
   const chrome = process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "google-chrome";
+  // The bound only turns a hung Chrome into a named failure; it is not a speed check. In the slow job the
+  // first Chrome start on a fresh GitHub runner took 1 to 12 s, once over 30 s, and later starts about 1 s.
+  // Two hung launches at this bound still end inside the slow job's 15-minute limit.
   const run = spawnSync(chrome, ["--headless", "--disable-gpu", "--disable-background-networking", "--disable-extensions",
     "--use-mock-keychain", "--password-store=basic", `--user-data-dir=${join(root, "profile")}`, "--dump-dom", pathToFileURL(filename).href],
-  { encoding: "utf8", timeout: 30000, env: { ...process.env, HOME: root } });
+  { encoding: "utf8", timeout: 120000, env: { ...process.env, HOME: root } });
   if (run.error?.code === "ENOENT" && !process.env.CI) { t.skip("Chrome is not installed"); return null; }
   assert.ifError(run.error);
   assert.equal(run.status, 0, "Chrome must render the local fixture");
