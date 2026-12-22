@@ -1,29 +1,25 @@
 #!/usr/bin/env node
 // recorrido-mac — the household journey (`tests/herramientas/recorrido-pasos.mjs`, the same steps the slow batch runs on
-// Linux) run against the INSTALLED finco.app of a candidate version, on a Mac, on an invented household, and followed by the
-// update and the go-back of the publication rehearsal (`ensayar.mjs`) on that same household. Each step uses the programs
-// of finco.app as the window launches them (servidor, ofertas, cambiar, datos, apagar), so the server, the bundled Node,
-// pdftotext and tesseract that answer are the package's own.
+// Linux) run against the finco.app a person gets from the candidate's dmg, on a Mac, on an invented household. Each step
+// uses the programs of finco.app as the window launches them (servidor, ofertas, datos, apagar), so the server, the bundled
+// Node, pdftotext and tesseract that answer are the package's own.
 //
-//   0. the candidate's dmg is installed into an EMPTY usage folder and opens a household (the first start of a new person);
-//   1. the previously published dmg is installed into another empty usage folder and opens (the first start of a person
-//      who already has finco);
-//   2. that previous version is offered the candidate from a local server and installs it (the update every installed
-//      finco takes; the engine refuses to reinstall the SAME version, so the candidate can only arrive over an older one);
-//   3. the journey: from that household, with the candidate's server, the steps of part 1 plus one image-only statement
-//      that only OCR can read, with every outbound connection refused and written down;
-//   4. the candidate goes back to the previous version and the household opens with it. Going back restores the data the household had when the update began, so what the
-//      journey wrote after the update is not expected back: the step proves that the previous version opens the household.
+//   0. the candidate's dmg is installed into an EMPTY usage folder (the first start of a new person);
+//   1. the journey: the steps of part 1 plus one image-only statement that only OCR can read, with every outbound
+//      connection refused and written down;
+//   2. with `--con-ensayo` (the daily and the manual runs; a release already runs the `ensayo` job): the publication
+//      rehearsal of `ensayar.mjs` — the previous version is offered the candidate, updates to it with seeded rows and goes
+//      back, the rows checked on each side.
 // Exit 0 only if every step passes. It never opens real data: every folder is new and temporary.
 //
-// With `--app <finco.app>` the candidate is already installed (a local build, or the stand-in of the tests): only steps 3
-// and its network check run, because there is no previous version to update from.
+// With `--app <finco.app>` the candidate is already installed (a local build, or the stand-in of the tests): only step 1
+// and its network check run.
 //
 // Screenshots: each page the journey reads is kept as HTML and photographed in Chrome, named by the step that read it, in
 // `--capturas`. A missing Chrome costs the pictures, never the verdict.
 //
-// Usage: node ops/dev/publicacion/recorrido-mac.mjs --version vX.Y --sha <commit> --nuevo <folder with the dmg and its .sha256>
-//        --previo <folder with the previous dmg> --previa vA.B --notas <file> --capturas <folder>
+// Usage: node ops/dev/publicacion/recorrido-mac.mjs --version vX.Y --nuevo <folder with the dmg and its .sha256> --capturas <folder>
+//        [--con-ensayo --sha <commit> --previo <folder with the previous dmg> --previa vA.B --notas <file>]
 //        | --app <finco.app> --capturas <folder>
 import { spawn, spawnSync } from "node:child_process";
 import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -33,9 +29,8 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { parseArgs } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { servirVersiones } from "./servidor-versiones.mjs";
 import { abrirHogar, enlaceDe } from "./abrir-hogar.mjs";
-import { dmgComprobado, dormir, ejecutar, falla, sinEnlaces } from "./ensayar.mjs";
+import { dmgComprobado, dormir, ejecutar, ensayar, falla, sinEnlaces } from "./ensayar.mjs";
 import { cliente } from "../../../tests/herramientas/recorrido-hogar.mjs";
 import { HOY, recorrerHogarNuevo } from "../../../tests/herramientas/recorrido-pasos.mjs";
 
@@ -75,11 +70,12 @@ async function fotografiar(carpeta, decir) {
 /**
  * @param {import("node:test").TestContext} t
  * @param {object} o
- * @param {string} [o.app]       a finco.app already installed (skips the dmgs and the update)
- * @param {string} [o.version] [o.sha] [o.nuevo] [o.previo] [o.previa] [o.notas]  the candidate and the previous version, as in `ensayar`
+ * @param {string} [o.app]       a finco.app already installed (skips the dmg and the rehearsal)
+ * @param {string} [o.version] [o.nuevo]  the candidate and the folder of its dmg
+ * @param {boolean} [o.conEnsayo]  also run the update and go-back rehearsal; then [o.sha] [o.previo] [o.previa] [o.notas] are `ensayar`'s
  * @param {string} o.capturas    folder for the screenshots
  */
-export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, previo, previa, notas, capturas, chip = "arm64", decir = console.log }) {
+export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, previo, previa, notas, conEnsayo = false, capturas, chip = "arm64", decir = console.log }) {
   {
     const raizTmp = mkdtempSync(join(tmpdir(), "finco-recorrido-"));
     const apps = join(raizTmp, "Aplicaciones");
@@ -87,18 +83,8 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
     const app = appDada ? resolve(appDada) : join(apps, "finco.app");
     const res = join(app, "Contents/Resources");
     const prog = (n) => join(res, "programas", n);
-    // The entry link of a started household lets a person in; «Tu registro» is the first screen they meet.
-    async function entrarYVerElRegistro(inst, quien) {
-      const web = cliente(inst.puerto);
-      const url = new URL(inst.enlace);
-      if ((await web.get(`${url.pathname}${url.search}`)).codigo !== 303) falla("hogar-no-abre", `${quien} no dejó entrar al hogar`);
-      let pantalla = await web.get("/registro");
-      if (pantalla.codigo === 303 && /^\/quien/.test(pantalla.cabeceras.location ?? "")) pantalla = await web.get(pantalla.cabeceras.location);
-      if (pantalla.codigo !== 200) falla("hogar-no-abre", `${quien} contestó ${pantalla.codigo} al abrir el hogar`);
-    }
     const nodoDelPaquete = join(res, "bin/node");
     const hijos = new Set();
-    let servidorVersiones = null;
     let paso = "inicio", ordenCaptura = 0;
 
     // One install = one usage folder with its own port, its own network log and its own entry folder.
@@ -210,43 +196,12 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
     let A = null;
     try {
       if (!appDada) {
-        const dNuevo = dmgComprobado(nuevo, version, chip), dPrevio = dmgComprobado(previo, previa, chip);
-        await etapa(`0 · el dmg de ${version} se instala en una carpeta vacía y abre un hogar`, async () => {
-          const aparte = join(raizTmp, "Aplicaciones-vacia");
-          mkdirSync(aparte);
-          const copia = join(aparte, "finco.app");
-          await instalarDmg(dNuevo.dmg, copia, join(raizTmp, "montaje-0"));
-          const programas = join(copia, "Contents/Resources/programas");
-          const vacia = await instalacion("vacia", { conGuardia: false });
-          await encender(vacia, { programas });
-          await abrirHogar({ enlace: vacia.enlace }).catch((e) => falla("hogar-no-abre", e.message));
-          // A first start has no version record to compare yet (the header says «sin comparar»): the package says which version it is.
-          const delPaquete = readFileSync(join(copia, "Contents/Resources/version"), "utf8").trim().split("-")[0];
-          if (delPaquete !== version) falla("version-equivocada", `el dmg de ${version} trae ${delPaquete}`);
-          await apagar(vacia, programas);
-          rmSync(copia, { recursive: true, force: true });
+        await etapa(`0 · el dmg de ${version} se instala en una carpeta vacía`, async () => {
+          await instalarDmg(dmgComprobado(nuevo, version, chip).dmg, app, join(raizTmp, "montaje-0"));
+          if (versionDelPaquete() !== version) falla("version-equivocada", `el dmg de ${version} trae ${versionDelPaquete()}`);
         });
-        await etapa(`1 · ${previa} se instala y abre su hogar vacío`, async () => {
-          await instalarDmg(dPrevio.dmg, app, join(raizTmp, "montaje-1"));
-          if (versionDelPaquete() !== previa) falla("version-equivocada", "el dmg anterior no es de la versión anterior");
-          A = await instalacion("hogar", { conGuardia: true });
-          await encender(A, { version: previa });
-          await entrarYVerElRegistro(A, previa);
-          await apagar(A);
-        });
-        await etapa(`2 · ${previa} instala ${version} desde un servidor local`, async () => {
-          servidorVersiones = await servirVersiones({
-            version, sha, notas: readFileSync(notas, "utf8"),
-            archivos: { [dNuevo.nombre]: dNuevo.dmg, [`${dNuevo.nombre}.sha256`]: dNuevo.huella },
-          });
-          const envOferta = envReal(A, { FC_VERSIONES_FUENTE: servidorVersiones.fuente });
-          const oferta = JSON.parse((await ejecutar(prog("ofertas"), ["--consultar"], { env: envOferta })).split("\n").at(-1));
-          if (oferta.estado !== "lista" || oferta.version !== version) falla("sin-oferta", `estado ${oferta.estado}, versión ${oferta.version ?? "ninguna"}, omitidas ${JSON.stringify(oferta.omitidas)}`);
-          await ejecutar(prog("cambiar"), ["instalar", version], { env: envOferta });
-          if (versionDelPaquete() !== version) falla("version-equivocada", "después de instalar el paquete no es el nuevo");
-          await servidorVersiones.cerrar(); servidorVersiones = null;
-        });
-      } else A = await instalacion("hogar", { conGuardia: true });
+      }
+      A = await instalacion("hogar", { conGuardia: true });
 
       const abrir = async () => {
         const esLaPrimera = abiertas.length === 0;
@@ -257,21 +212,14 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
       };
       await recorrerHogarNuevo(t, { abrir, conOcr: true, alPaso: (nombre) => { paso = nombre; decir(nombre); } });
 
-      if (!appDada) {
-        await etapa(`9 · vuelvo a ${previa} y el hogar del recorrido abre con ella`, async () => {
-          await apagar(A);
-          // Two «sí»: the second is read only if going back restores data (each question takes one line).
-          await ejecutar(prog("cambiar"), ["volver"], { env: envReal(A), input: "sí\nsí\n" });
-          if (versionDelPaquete() !== previa) falla("version-equivocada", "después de volver el paquete no es el anterior");
-          await encender(A, { version: previa });
-          // The second person the journey enrolled is still on the household: the door then asks «¿Quién eres?» before «Tu registro».
-          await entrarYVerElRegistro(A, previa);
-          await apagar(A);
-        });
+      if (!appDada && conEnsayo) {
+        for (const i of abiertas.splice(0)) await i.cerrarApp();
+        // The previous version updates to the candidate and goes back with rows seeded in its own schema: one copy of that
+        // rehearsal, the one the publication runs.
+        await etapa(`2 · ${previa} se actualiza a ${version} y vuelve, con filas sembradas`, () => ensayar({ version, sha, nuevo, previo, previa, notas, chip, decir }));
       }
     } finally {
       for (const i of abiertas) { try { await i.cerrarApp(); } catch { /* already down */ } }
-      if (servidorVersiones) await servidorVersiones.cerrar();
       for (const h of hijos) { try { h.kill("SIGTERM"); } catch { /* already exited */ } }
       for (const n of ["hogar", "vacia"]) spawnSync(prog("apagar"), [], { env: { ...process.env, FINCO_CARPETA: join(raizTmp, `uso-${n}`) }, stdio: "ignore" });
       await fotografiar(capturas, decir);
@@ -281,13 +229,14 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
 }
 
 if (import.meta.main) {
-  const { values: o } = parseArgs({ options: { app: { type: "string" }, version: { type: "string" }, sha: { type: "string" }, nuevo: { type: "string" }, previo: { type: "string" }, previa: { type: "string" }, notas: { type: "string" }, capturas: { type: "string" }, chip: { type: "string" } }, strict: true });
+  const { values: o } = parseArgs({ options: { app: { type: "string" }, version: { type: "string" }, sha: { type: "string" }, nuevo: { type: "string" }, previo: { type: "string" }, previa: { type: "string" }, notas: { type: "string" }, "con-ensayo": { type: "boolean" }, capturas: { type: "string" }, chip: { type: "string" } }, strict: true });
   const RE_V = /^v\d+\.\d+(?:\.\d+)?$/;
-  const completo = o.app || (RE_V.test(o.version ?? "") && RE_V.test(o.previa ?? "") && /^[0-9a-f]{40}$/.test(o.sha ?? "") && o.nuevo && o.previo && o.notas);
+  const ensayo = o["con-ensayo"] ? RE_V.test(o.previa ?? "") && /^[0-9a-f]{40}$/.test(o.sha ?? "") && o.previo && o.notas : true;
+  const completo = o.app || (RE_V.test(o.version ?? "") && o.nuevo && ensayo);
   if (!completo || !o.capturas) {
-    console.error("uso: recorrido-mac --capturas <carpeta> (--app <finco.app> | --version vX.Y --sha <commit> --nuevo <carpeta> --previo <carpeta> --previa vA.B --notas <archivo>)");
+    console.error("uso: recorrido-mac --capturas <carpeta> (--app <finco.app> | --version vX.Y --nuevo <carpeta> [--con-ensayo --sha <commit> --previo <carpeta> --previa vA.B --notas <archivo>])");
     process.exit(2);
   }
-  test("recorrido en una Mac: el finco.app instalado lleva un hogar nuevo de punta a punta, y la actualización y la vuelta lo respetan", { timeout: 40 * 60 * 1000 },
-    (t) => recorrerEnMac(t, { ...o, capturas: resolve(o.capturas), chip: o.chip ?? "arm64" }));
+  test("recorrido en una Mac: el finco.app del dmg lleva un hogar nuevo de punta a punta", { timeout: 40 * 60 * 1000 },
+    (t) => recorrerEnMac(t, { ...o, conEnsayo: o["con-ensayo"] ?? false, capturas: resolve(o.capturas), chip: o.chip ?? "arm64" }));
 }

@@ -1,9 +1,10 @@
 # recorrido-mac: the household journey (tests/herramientas/recorrido-pasos.mjs) run against the INSTALLED finco.app of a
-# candidate dmg, on the Mac GitHub lends (macos-15, Apple silicon, the one release.yml builds and rehearses on), followed by
-# the update and the go-back of the publication rehearsal on that same household. FINC-132, part recorrido-mac.
+# candidate dmg installed into an empty usage folder, on the Mac GitHub lends (macos-15, Apple silicon, the one release.yml
+# builds and rehearses on). The daily and manual runs then repeat the update and go-back rehearsal (ensayar.mjs), which a
+# release already runs in its `ensayo` job. FINC-132, part recorrido-mac.
 #
 # THREE WAYS IT STARTS, ONE JOURNEY:
-#   workflow_call      from release.yml, with the dmg that release built and the notes it drafted: a version after v1.9
+#   workflow_call      from release.yml, with the dmg that release built: a version after v1.9
 #                      is published only if this is green (release.yml, `publicar`; the rule is ops/dev/publicacion/puerta-recorrido.mjs).
 #   schedule           once a day on main: builds the dmg the same way (ops/dev/empaquetar.sh) and labels it with the next
 #                      version after the latest published one. When it ends red, recorrido-alarma.yml opens or comments on
@@ -161,17 +162,13 @@ jobs:
         with:
           name: ${{ needs.preparar.outputs.deunrelease == 'true' && 'finco-arm64' || 'recorrido-dmg' }}
           path: nuevo
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: ${{ needs.preparar.outputs.deunrelease == 'true' }}
-        with:
-          name: notas-de-la-version
-          path: notas
       - name: The notes the previous version's reader will accept
         if: ${{ needs.preparar.outputs.deunrelease != 'true' }}
         run: |
           mkdir -p notas
           node ops/dev/publicacion/candidato-recorrido.mjs notas --version "$VERSION" --desde "$PREVIA" --sha "$SHA" --fecha "$(date -u +%Y-%m-%d)" > notas/notas.md
       - name: The published dmg of the previous version
+        if: ${{ needs.preparar.outputs.deunrelease != 'true' }}
         run: gh release download "$PREVIA" --pattern "finco-${PREVIA#v}-arm64.dmg" --pattern "finco-${PREVIA#v}-arm64.dmg.sha256" --dir previo
       - name: Poppler, to make the image-only statement of the journey
         env:
@@ -182,7 +179,12 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p capturas
-          node ops/dev/publicacion/recorrido-mac.mjs --version "$VERSION" --sha "$SHA" --nuevo nuevo --previo previo --previa "$PREVIA" --notas notas/notas.md --capturas capturas 2>&1 | tee recorrido.log
+          # A release already rehearses the update and the go-back in its `ensayo` job: here only the daily and manual runs do.
+          if [ "${{ needs.preparar.outputs.deunrelease }}" = "true" ]; then
+            node ops/dev/publicacion/recorrido-mac.mjs --version "$VERSION" --nuevo nuevo --capturas capturas 2>&1 | tee recorrido.log
+          else
+            node ops/dev/publicacion/recorrido-mac.mjs --version "$VERSION" --nuevo nuevo --con-ensayo --sha "$SHA" --previo previo --previa "$PREVIA" --notas notas/notas.md --capturas capturas 2>&1 | tee recorrido.log
+          fi
       - name: Screenshots and log of each step
         if: ${{ always() }}
         run: mv recorrido.log capturas/ 2>/dev/null || true

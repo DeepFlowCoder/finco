@@ -169,13 +169,14 @@ no longer typed apart (`NOTAS_ES` does not grow). The release page carries the E
    server (`FC_VERSIONES_FUENTE`), installs it, opens the household, migrates its ledger and goes back to the previous
    one; it opens the household with all three.
 5. `recorrido` (from the first version after v1.9, decided by `ops/dev/publicacion/puerta-recorrido.mjs`; earlier
-   versions skip it) runs `recorrido-mac.yml`: the household journey of `recorrido-hogar.test.mjs` against the installed
-   dmg's own server, bundled node, `pdftotext` and `tesseract`, with one image-only statement through OCR; then the
-   update to the candidate and the go-back on that same household. A red journey stops the publication; its screenshots
-   are the `recorrido-capturas` artifact. The same workflow runs once a day on `main` (it opens or comments on the
+   versions skip it) runs `recorrido-mac.yml`: the candidate's dmg is installed into an empty usage folder and the
+   household journey of `recorrido-hogar.test.mjs` runs against that installed app's own server, bundled node, `pdftotext`
+   and `tesseract`, with one image-only statement through OCR. A red journey stops the publication; its screenshots and
+   pages are the `recorrido-capturas` artifact. The same workflow runs once a day on `main` (it opens or comments on the
    `recorrido-alarma` issue through `recorrido-alarma.yml` when red) and by `workflow_dispatch` on a branch whose file is
-   on `main`. Outside a release it builds the dmg with `empaquetar.sh`, labelled as the next version, and the update engine
-   offers it over the latest published one.
+   on `main`; those runs also repeat the update and go-back rehearsal (`ensayar.mjs`) that a release runs in `ensayo`.
+   Outside a release the dmg is built with `empaquetar.sh`, labelled as the next version, and offered over the latest
+   published one.
 6. `publicar` compares the draft's bytes with what was rehearsed, creates and pushes the annotated tag and publishes.
 7. `verificar` reads the public API with the previous version's reader (it must be offered the new one), builds the
    download page and checks the hash and the attestation.
