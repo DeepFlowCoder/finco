@@ -209,8 +209,10 @@ export const SONDA_EXENTA = ["scripts/self-audit.mjs"];
  * descargas del repo público de finco, y SÓLO cuando la persona presiona «Buscar versión nueva» o «Instalar».
  * No manda nada de la casa: sin cuerpo, sin libro, sin cabeceras propias más que el agente. La fuente es
  * fija; el entorno sólo la mueve a 127.0.0.1. No es el transmisor ni entra a `EXENTOS`.
+ * `version-ensayo-previo.mjs` (la prueba previa de la versión nueva) sólo le pide a su propio servidor, en 127.0.0.1,
+ * la página «Tu registro» con un enlace de entrada que el servidor imprimió; no sale de la Mac.
  */
-export const ACTUALIZADOR_EXENTO = ["scripts/lib/actualizar-paquete.mjs"];
+export const ACTUALIZADOR_EXENTO = ["scripts/lib/actualizar-paquete.mjs", "scripts/lib/version-ensayo-previo.mjs"];
 
 /**
  * Audita una lista de `{archivo, codigo}` aplicando la allowlist del arnés. PURA (el I/O de

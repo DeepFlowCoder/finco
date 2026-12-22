@@ -148,6 +148,15 @@ test("«Novedades» dice cada estado de la oferta de versión en palabras, sin c
   }
 });
 
+// Going back is offered only with a saved previous version: without one the page says so and why.
+test("«Novedades» dice que no hay versión anterior guardada cuando no hay a dónde volver, y se calla cuando la hay", () => {
+  const novedades = (puede_volver) => ({ versiones: [], ilegibles: 0, instalada: { estado: "instalada", version: "v1.0" }, oferta: { estado: "al-dia", omitidas: [], puede_volver } });
+  const sin = paginaNovedades({ novedades: novedades(false) });
+  assert.deepEqual(juzgarPagina(sin), []);
+  assert.ok(textoVisible(sin).includes("No hay una versión anterior guardada. finco la guarda cuando instalas una versión nueva desde aquí"));
+  assert.ok(!textoVisible(paginaNovedades({ novedades: novedades(true) })).includes("No hay una versión anterior guardada"));
+});
+
 // Una instalación nueva no tiene personas: el volcado sintético no dibuja ese estado y la pantalla lo dice con su propio texto.
 test("«Aparatos» sin personas en la lista dice el paso y su comando sólo plegado", () => {
   const html = paginaAparatos({ aparatos: { puerta: { estado: "apagada" }, comando: COMANDO_DE_LA_PUERTA, personas: [], lista: "ok", dispositivos: [], emparejamiento: null } });

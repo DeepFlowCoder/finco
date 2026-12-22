@@ -38,8 +38,8 @@ test("TRANSMISOR_EXENTO nombra UN archivo, NO está en EXENTOS y no se solapa co
   }
   assert.deepEqual(SONDA_EXENTA, ["scripts/self-audit.mjs"]);
   assert.equal(EXENTOS.includes(SONDA_EXENTA[0]), false, "la sonda tampoco entra al barrido de onboarding-*");
-  assert.deepEqual(ACTUALIZADOR_EXENTO, ["scripts/lib/actualizar-paquete.mjs"]);
-  assert.equal(EXENTOS.includes(ACTUALIZADOR_EXENTO[0]), false, "el actualizador tampoco entra al barrido de onboarding-*");
+  assert.deepEqual(ACTUALIZADOR_EXENTO, ["scripts/lib/actualizar-paquete.mjs", "scripts/lib/version-ensayo-previo.mjs"]);
+  for (const a of ACTUALIZADOR_EXENTO) assert.equal(EXENTOS.includes(a), false, "el actualizador tampoco entra al barrido de onboarding-*");
 });
 
 test("FUERA de lib/asesor, sólo el transmisor produce sobres (corre las herramientas o la compuerta)", () => {

@@ -96,11 +96,13 @@ engine: `scripts/lib/actualizar-paquete.mjs`, called by the package's `instalado
 An install does not replace the household data. Publishing a release does not install it on anyone's Mac.
 
 - **Install.** Download the `.dmg` of the tag, check it against its published SHA256, mount it, check version, commit,
-  signature and chip; copy the running `finco.app` to `.versiones/anterior-nuevo` and take a restore point of the
+  signature and chip; rehearse the new version on a private copy of the ledger (migrations, then its server and «Tu
+  registro»), refusing with nothing changed when that fails; copy the running `finco.app` to `.versiones/anterior-nuevo` and take a restore point of the
   ledger. The swap is two renames (the package moves to `.finco-viejo-*`, the new app takes its place). Each rename is
   atomic; the pair is not, so a cut between them leaves the package at its `.finco-viejo-*` name. The copy is promoted
   to `.versiones/anterior` after the swap. The record is written where a cut would matter: before the swap, before the
-  ledger is restored, and at the end.
+  ledger is restored, and at the end. The version counts as installed only after the new package opens the household; otherwise the old
+  app is put back.
 - **Go back.** Go-back uses the copy whose version and commit the record names (`anterior-nuevo` or `anterior`); it
   refuses with `version-paquete-invalido` when neither matches. If the recorded migrations differ from the restore
   point's, or the journal requires an interrupted restore to finish, the window asks twice before restoring the saved

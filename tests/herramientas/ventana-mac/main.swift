@@ -27,7 +27,7 @@ let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 // Oculta siempre: el arnés ordena la ventana casi transparente y sin foco (ni la ve la persona).
 let entorno = ProcessInfo.processInfo.environment
-let deVersiones = ["versiones", "rehacer-real", "datos"].contains(escenario)
+let deVersiones = ["versiones", "rehacer-real", "datos", "volver-sin-servidor"].contains(escenario)
 func ruta(_ clave: String) -> URL? { deVersiones ? entorno[clave].map { URL(fileURLWithPath: $0) } : nil }
 let v = Ventana(servidor: URL(fileURLWithPath: args[2]), apagar: URL(fileURLWithPath: args[3]),
                 ofertas: ruta("FC_OFERTAS"), cambiar: ruta("FC_CAMBIAR"), datos: ruta("FC_DATOS"),
@@ -549,6 +549,40 @@ Task { @MainActor in
         v.window.setFrame(NSRect(x: 140, y: 160, width: 910, height: 640), display: true)
         try? await Task.sleep(nanoseconds: 500_000_000)
         registro["guardado"] = UserDefaults.standard.string(forKey: "NSWindow Frame \(nombreMarco)") ?? ""
+        imprimirYSalir()
+    case "volver-sin-servidor":
+        // The server never comes up (`servidor-roto.sh` exits without a link) while a previous version is saved: the
+        // failure sheet offers going back, and so does the finco menu, with no server and no network at any point.
+        let estado = URL(fileURLWithPath: entorno["FC_ESTADO_VERSION"]!)
+        func oferta(_ json: String) { try! json.write(to: estado.appendingPathComponent("oferta.json"), atomically: true, encoding: .utf8) }
+        func registroCambios() -> [String] { ((try? String(contentsOf: estado.appendingPathComponent("cambiar.log"), encoding: .utf8)) ?? "").split(separator: "\n").map(String.init) }
+        func lista(_ clave: String) -> [String] { (registro[clave] as? [String]) ?? [] }
+        func relanzado(_ n: Int) async -> Bool { await esperar(40) { lista("relanzos").count == n && !v.cambiandoVersion } }
+        _ = await esperar(40) { !lista("fallos").isEmpty }
+        registro["ofreceVolverAlFallar"] = v.ofreceVolverEnFallo
+        registro["textoFallo"] = lista("fallos").first ?? ""
+        registro["menuTieneVolver"] = items().contains { $0.title == "Volver a la versión anterior…" }
+        registro["servidorNuncaVivo"] = v.inicio == nil
+        // Nothing saved: the menu item only says why, and nothing runs.
+        oferta(#"{"estado":"al-dia","version":null,"actual":"v1.1","puede_volver":false}"#)
+        registro["pulsoSinAnterior"] = pulsar("Volver a la versión anterior…")
+        _ = await esperar(20) { lista("avisos").last == Versiones.sinAnterior }
+        registro["avisoSinAnterior"] = lista("avisos").last ?? ""
+        registro["cambiosSinAnterior"] = registroCambios()
+        // A saved version whose data must be restored: the menu runs the go-back with BOTH confirmations.
+        oferta(#"{"estado":"al-dia","version":null,"actual":"v1.1","puede_volver":true}"#)
+        FileManager.default.createFile(atPath: estado.appendingPathComponent("esquema").path, contents: Data())
+        respuestas = [true, true]
+        registro["pulsoConAnterior"] = pulsar("Volver a la versión anterior…")
+        registro["volvioDesdeMenu"] = await relanzado(1)
+        registro["preguntasMenu"] = lista("preguntas")
+        registro["cambiosMenu"] = registroCambios()
+        // The same go-back from the failure sheet's second button.
+        oferta(#"{"estado":"al-dia","version":null,"actual":"v1.1","puede_volver":true}"#)
+        respuestas = [true, true]
+        v.volverDesdeFallo()
+        registro["volvioDesdeFallo"] = await relanzado(2)
+        registro["cambiosTotales"] = registroCambios()
         imprimirYSalir()
     case "marco-leer":
         registro["cargo"] = await cargada("Inicio")

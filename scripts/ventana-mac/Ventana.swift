@@ -207,6 +207,8 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
             item("Acerca de finco", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), "", target: NSApp),
             // Sin atajo aquí: ⇧⌘U vive en «Ir», y dos elementos con la misma tecla se pelearían.
             item("Buscar versión nueva…", #selector(buscarDesdeMenu), "", target: self),
+            // The way out when a new version does not open: it reads the version record from disk and never needs the server.
+            item("Volver a la versión anterior…", #selector(volverDesdeMenu), "", target: self),
             .separator(),
             item("Ocultar finco", #selector(NSApplication.hide(_:)), "h"),
             item("Apagar finco", #selector(NSApplication.terminate(_:)), "q"),
@@ -355,14 +357,46 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     func fallo(_ texto: String) {
         guard !fallado else { return }
         fallado = true
-        if let mostrar = mostrarFallo { mostrar(texto); return }
+        // Going back matters exactly when the server did not come up, so what is saved is read from disk (`ofertas` without
+        // `--consultar` opens no network and needs no server) before the sheet says what it offers. `ofertas` waits for the
+        // code folder of this package; when even that copy failed, the sheet comes after a few seconds without an offer.
+        var presentado = false
+        let presentar = { [weak self] in if !presentado { presentado = true; self?.presentarFallo(texto) } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { presentar() }
+        leerVersionesAlDia(presentar)
+    }
+
+    /// Lee el registro de versiones del disco DESPUÉS de cualquier lectura en curso (la del arranque puede no haber terminado
+    /// cuando un servidor que muere al instante pide la hoja de fallo).
+    func leerVersionesAlDia(_ siguiente: @escaping () -> Void) {
+        guard buscando else { buscarVersion(alTerminar: siguiente); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.leerVersionesAlDia(siguiente) }
+    }
+
+    /// Un fallo de arranque ofrece volver sólo si hay una versión anterior guardada y el programa que la restaura.
+    var ofreceVolverEnFallo: Bool { oferta?.puedeVolver == true && cambiar != nil && !cambiandoVersion }
+
+    func presentarFallo(_ texto: String) {
+        let ofrece = ofreceVolverEnFallo
+        let cuerpo = ofrece ? texto + "\n\nPuedes volver a la versión anterior. Antes de cambiar algo te pregunto." : texto
+        if let mostrar = mostrarFallo { mostrar(cuerpo); return }
         let a = NSAlert()
         a.messageText = "finco"
-        a.informativeText = texto
+        a.informativeText = cuerpo
         a.alertStyle = .warning
         a.addButton(withTitle: "Cerrar")
+        if ofrece { a.addButton(withTitle: "Volver a la versión anterior…") }
         // Una hoja y no runModal: un bucle modal deja sin atender la cola principal y SIGTERM no podría salir.
-        a.beginSheetModal(for: window) { _ in NSApp.terminate(nil) }
+        a.beginSheetModal(for: window) { [weak self] r in
+            if ofrece, r == .alertSecondButtonReturn { self?.volverDesdeFallo() } else { NSApp.terminate(nil) }
+        }
+    }
+
+    /// El segundo botón de la hoja de fallo: la misma vuelta que el menú. La ventana sigue abierta mientras corre, y si
+    /// la vuelta falla, el siguiente arranque fallido vuelve a poder decirlo.
+    func volverDesdeFallo() {
+        fallado = false
+        leerVersionesAlDia { [weak self] in self?.volverDeVersion() }
     }
 
     /// ¿Sigue el servidor? Una conexión TCP: acepta o no. Una petición HTTP sin cookie sería un 403
@@ -544,10 +578,17 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         }
     }
 
+    /// «Volver a la versión anterior…» del menú de finco. Funciona con el servidor caído: lee el registro de versiones del
+    /// disco con `ofertas` (sin red) y deja que `cambiar` haga las confirmaciones.
+    @objc func volverDesdeMenu() {
+        guard ofertas != nil, cambiar != nil, !cambiandoVersion else { return }
+        leerVersionesAlDia { [weak self] in self?.volverDeVersion() }
+    }
+
     func volverDeVersion() {
         guard !cambiandoVersion else { return }
         if buscando { avisar("Estoy leyendo la fuente de versiones. Inténtalo en un momento."); return }
-        guard oferta?.puedeVolver == true else { avisar("No hay una versión anterior guardada."); return }
+        guard oferta?.puedeVolver == true else { avisar(Versiones.sinAnterior); return }
         // The package command owns both confirmations; the window must not prompt in advance.
         cambiarVersion(["volver"], version: nil, volver: true)
     }

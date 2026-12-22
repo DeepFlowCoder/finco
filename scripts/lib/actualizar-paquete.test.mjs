@@ -68,7 +68,7 @@ function hogar(t, version = "v1.3") {
 const huellaDeDatos = (raiz) => sha(readFileSync(join(raiz, "data/estados_cuenta/cuenta-prueba/estado.txt")));
 
 /** La red y el sistema falsos: dos versiones publicadas, v1.4 con los dos dmg y v1.5 sin el de este chip. */
-function sistema({ huellaMala = false, copiarFalla = false, publicadas } = {}) {
+function sistema({ huellaMala = false, copiarFalla = false, publicadas, ensayar = async () => {}, abrir = async () => {} } = {}) {
   const llamadas = [];
   const dmg = (v, chip = "arm64") => `finco-${v.slice(1)}-${chip}.dmg`;
   const archivo = (v, chip = "arm64") => ({ name: dmg(v, chip), browser_download_url: `${FUENTE.descargas}/${v}/${dmg(v, chip)}` });
@@ -106,6 +106,8 @@ function sistema({ huellaMala = false, copiarFalla = false, publicadas } = {}) {
       firma() {},
       chips: () => ["arm64"],
       probar() {},
+      ensayar,
+      abrir,
     },
   };
 }
@@ -225,6 +227,63 @@ test("instalar con una huella que no coincide: no cambia NADA y no deja restos",
   assert.deepEqual(quedaronRestos(h), []);
   assert.equal(existsSync(join(h.raiz, ".versiones/anterior")), false);
   assert.equal(existsSync(join(h.raiz, "data/restauracion")), false);
+});
+
+// Intent: «before swapping the package, the new version rehearses its migrations on a copy of the ledger and starts its
+// server against that rehearsal; when that fails nothing changed» and «a version counts as installed only after it
+// opened the household» (FINC-49, part volver-siempre).
+test("instalar: la prueba previa corre ANTES de tocar nada y, si falla, no cambia NADA", async (t) => {
+  const h = hogar(t);
+  const original = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
+  const libro = join(h.raiz, "data/base_datos/ledger.sqlite");
+  const antesLibro = sha(readFileSync(libro));
+  const vistas = [];
+  const ensayar = async (o) => {
+    vistas.push({ version: leerPaquete(o.app).version, libro: o.libro, instalada: leerPaquete(h.paquete).version, puntos: existsSync(join(h.raiz, "data/restauracion")) });
+    throw Object.assign(new Error("x"), { codigo: "version-ensayo-migracion" });
+  };
+  await assert.rejects(cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: sistema({ ensayar }).sistema }), { codigo: "version-ensayo-migracion" });
+  assert.deepEqual(vistas, [{ version: "v1.4", libro, instalada: "v1.3", puntos: false }]);
+  assert.equal(leerPaquete(h.paquete).version, "v1.3");
+  assert.deepEqual(leerEstadoVersion(join(h.raiz, "data")), original);
+  assert.equal(sha(readFileSync(libro)), antesLibro);
+  assert.deepEqual(quedaronRestos(h), []);
+  assert.equal(existsSync(join(h.raiz, ".versiones/anterior")), false);
+  assert.equal(existsSync(join(h.raiz, ".versiones/anterior-nuevo")), false);
+  assert.equal(existsSync(join(h.raiz, "data/restauracion")), false);
+});
+
+test("instalar: cuenta como instalada sólo después de que la versión nueva abrió el hogar", async (t) => {
+  const h = hogar(t);
+  const registros = [];
+  const abrir = async (o) => { registros.push({ app: leerPaquete(o.app).version, carpeta: o.carpeta, fase: leerEstadoVersion(join(h.raiz, "data")).fase }); };
+  await cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: sistema({ abrir }).sistema });
+  assert.deepEqual(registros, [{ app: "v1.4", carpeta: h.raiz, fase: "instalando" }]);
+  assert.equal(leerEstadoVersion(join(h.raiz, "data")).fase, "instalada");
+});
+
+test("instalar: si la versión nueva no abre el hogar, vuelve la anterior y el registro nunca dice que la nueva quedó instalada", async (t) => {
+  const h = hogar(t);
+  const original = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
+  const libro = join(h.raiz, "data/base_datos/ledger.sqlite");
+  const antesLibro = sha(readFileSync(libro));
+  const abrir = async () => { throw Object.assign(new Error("x"), { codigo: "version-no-abrio-hogar" }); };
+  await assert.rejects(cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: sistema({ abrir }).sistema }), { codigo: "version-no-abrio-hogar" });
+  assert.equal(leerPaquete(h.paquete).version, "v1.3");
+  assert.deepEqual(leerEstadoVersion(join(h.raiz, "data")), original);
+  assert.equal(sha(readFileSync(libro)), antesLibro);
+  assert.deepEqual(quedaronRestos(h), []);
+  assert.equal(existsSync(join(h.raiz, ".versiones/anterior-nuevo")), false);
+});
+
+test("volver no depende de que la versión nueva abra: no pide la comprobación de apertura", async (t) => {
+  const h = hogar(t);
+  await cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: sistema().sistema });
+  let abierto = 0;
+  const abrir = async () => { abierto++; throw Object.assign(new Error("x"), { codigo: "version-no-abrio-hogar" }); };
+  await cambiarPaquete({ ...opciones(h), volver: true, confirmar: async () => true, sistema: sistema({ abrir }).sistema });
+  assert.equal(abierto, 0);
+  assert.equal(leerPaquete(h.paquete).version, "v1.3");
 });
 
 test("instalar una versión que no trae el dmg de este chip se niega; un paquete que no copia deja todo como estaba", async (t) => {

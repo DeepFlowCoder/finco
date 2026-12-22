@@ -116,6 +116,7 @@ const LIB_SIN_SONDA = new Map([
   ["datos-importar.mjs", "migrates a temporary COPY of the imported ledger, never the live one"],
   ["pago-hecho-sintetico.mjs", "seeds a `db` the test passes in (synthetic, in memory or in a temp folder)"],
   ["asesor/ledger-sintetico.mjs", "creates the advisor's synthetic ledger at the throwaway path it is given"],
+  ["version-ensayo-previo.mjs", "migrates a private temporary COPY of the ledger to rehearse the new version, never the live one"],
 ]);
 
 test("FIX 3 — in every CLI and lib/ module that migrates, exigirEscrituraSegura() precedes migrate() (probe before writing)", () => {

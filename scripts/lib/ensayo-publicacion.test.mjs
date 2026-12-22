@@ -5,7 +5,7 @@
 // (tests/herramientas/ensayo-falso.mjs); what it does not prove, the real signed dmg, that tool states.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, readdirSync, rmSync, unlinkSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readdirSync, readFileSync, rmSync, unlinkSync } from "node:fs";
 import { once } from "node:events";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -37,7 +37,7 @@ Under the hood: 0 changes you don't see.
 
 const puertoLibre = () => new Promise((ok) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 
-async function ensayo({ ajustarNuevo }) {
+async function ensayo({ ajustarNuevo, ajustarPrevio = () => {} }) {
   const t = mkdtempSync(join(tmpdir(), "ensayo-pub-"));
   // `node --test` marks its children; without removing it the package's programs speak the test protocol.
   delete process.env.NODE_TEST_CONTEXT;
@@ -46,7 +46,7 @@ async function ensayo({ ajustarNuevo }) {
     const sust = sustitutosDeMac(join(t, "sust"));
     const previo = join(t, "previo"), nuevo = join(t, "nuevo");
     // The previous version does not know the last migration: the switch must migrate the household and going back must restore it.
-    paqueteFalso({ version: "v1.7", destino: previo, sustitutos: sust, ajustar: (c) => { const m = join(c, "db/migrations"); unlinkSync(join(m, readdirSync(m).sort().at(-1))); } });
+    paqueteFalso({ version: "v1.7", destino: previo, sustitutos: sust, ajustar: (c) => { const m = join(c, "db/migrations"); unlinkSync(join(m, readdirSync(m).sort().at(-1))); ajustarPrevio(c); } });
     const { sha } = paqueteFalso({ version: "v1.8", destino: nuevo, sustitutos: sust, ajustar: ajustarNuevo });
     const notas = join(t, "notas.md");
     writeFileSync(notas, NOTAS);
@@ -79,16 +79,34 @@ test("a healthy pair of versions passes: installs, opens the household with the 
   await ensayo({ ajustarNuevo: () => {} });
 });
 
-test("a new version whose migration fails is not published", { timeout: 240_000 }, async () => {
-  await assert.rejects(
-    ensayo({ ajustarNuevo: (c) => writeFileSync(join(c, "db/migrations/9999_rota.sql"), "ESTO NO ES SQL;\n") }),
-    (e) => e.paso === "migracion-falla",
-  );
+// What the engines of the versions published BEFORE the rehearsal-on-a-copy shipped do: they swap the package and leave the
+// migration and the start to the next opening. The rehearsal's own checks still stand for them.
+function motorSinEnsayoPrevio(c) {
+  const f = join(c, "scripts/lib/actualizar-paquete.mjs");
+  let t = readFileSync(f, "utf8");
+  for (const hook of ["ensayar: (opciones) => ensayarVersionNueva(opciones),", "abrir: (opciones) => abrirHogarConPaquete(opciones),"]) {
+    if (!t.includes(hook)) throw new Error(`the engine no longer has ${hook}: update this stand-in`);
+    t = t.replace(hook, hook.split(":")[0] + ": async () => {},");
+  }
+  writeFileSync(f, t);
+}
+const rota = (c) => writeFileSync(join(c, "db/migrations/9999_rota.sql"), "ESTO NO ES SQL;\n");
+const sinArranque = (c) => unlinkSync(join(c, "scripts/onboarding-formulario.mjs"));
+
+// Intent: FINC-49, extend the release rehearsal with two sabotaged cases (a version that does not start, a migration
+// that fails). The previous version's engine is the one installing, so each case runs with the new engine and with the old one.
+test("a new version whose migration fails is not published: the installing engine refuses it before the swap", { timeout: 240_000 }, async () => {
+  await assert.rejects(ensayo({ ajustarNuevo: rota }), (e) => e.paso === "cambiar-fallo" && /version-ensayo-migracion/.test(e.message));
 });
 
-test("a new version that does not start is not published", { timeout: 240_000 }, async () => {
-  await assert.rejects(
-    ensayo({ ajustarNuevo: (c) => unlinkSync(join(c, "scripts/onboarding-formulario.mjs")) }),
-    (e) => e.paso === "hogar-no-abre",
-  );
+test("a new version that does not start is not published: the installing engine refuses it before the swap", { timeout: 240_000 }, async () => {
+  await assert.rejects(ensayo({ ajustarNuevo: sinArranque }), (e) => e.paso === "cambiar-fallo" && /version-ensayo-arranque/.test(e.message));
+});
+
+test("a new version whose migration fails is not published: caught by the rehearsal when the installing engine does not rehearse", { timeout: 240_000 }, async () => {
+  await assert.rejects(ensayo({ ajustarNuevo: rota, ajustarPrevio: motorSinEnsayoPrevio }), (e) => e.paso === "migracion-falla");
+});
+
+test("a new version that does not start is not published: caught by the rehearsal when the installing engine does not rehearse", { timeout: 240_000 }, async () => {
+  await assert.rejects(ensayo({ ajustarNuevo: sinArranque, ajustarPrevio: motorSinEnsayoPrevio }), (e) => e.paso === "hogar-no-abre");
 });
