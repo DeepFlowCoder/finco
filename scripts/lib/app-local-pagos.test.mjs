@@ -75,7 +75,10 @@ test("P6 · guardar escribe por el HIJO con el monto por STDIN: el argv del hijo
     assert.equal(g.codigo, 200, g.cuerpo);
     assert.match(g.cuerpo, /✓ marcado: pago #1 · tarjeta Azul/);
     assert.equal(llamadas.length, 1);
-    assert.ok(!llamadas[0].args.join(" ").includes("4332"), "el monto viajó en el argv del hijo");
+    // The script path and the ledger sit under the checkout and temp folders, whose names can hold 4332
+    // (a folder named after a task code); only the other arguments can carry the amount.
+    const ownPaths = [CLI, a.ruta];
+    assert.ok(!llamadas[0].args.filter((x) => !ownPaths.includes(x)).join(" ").includes("4332"), "the amount travelled in the child's argv");
     assert.equal(llamadas[0].entrada, "4332.17\n");
     assert.equal(filas(a.ruta)[0].centavos, 433217);
   } finally { a.limpiar(); }
