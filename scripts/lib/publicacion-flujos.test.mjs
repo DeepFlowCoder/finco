@@ -69,7 +69,7 @@ for (const [nombre, rompe, motivo] of [
   ["uses a secret", (t) => t.replace("GH_TOKEN: ${{ github.token }}", "GH_TOKEN: ${{ secrets.TOKEN }}"), "usa-secretos"],
   ["runs on Linux", (t) => t.replace(/^(  recorrer:\n[\s\S]*?runs-on: )macos-15/m, "$1ubuntu-latest"), "el-recorrido-no-corre-en-macos"],
   ["drops the screenshots when red", (t) => t.replace(/(upload-artifact@[^\n]*\n\s+)if: \$\{\{ always\(\) \}\}/, "$1if: ${{ success() }}"), "las-capturas-no-se-suben-siempre"],
-  ["does not run the runner", (t) => t.replace(/recorrido-mac\.mjs --version/, "otra.mjs --version"), "no-corre-recorrido-mac"],
+  ["does not run the runner", (t) => t.replaceAll("ops/dev/publicacion/recorrido-mac.mjs", "ops/dev/publicacion/otra.mjs"), "no-corre-recorrido-mac"],
 ]) {
   test(`the judge rejects a recorrido-mac.yml that ${nombre}`, () => {
     const roto = rompe(RECORRIDO);
