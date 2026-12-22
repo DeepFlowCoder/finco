@@ -45,6 +45,7 @@ import { RUTEO_TABLERO } from "./rutas/tablero.mjs";
 import { RUTEO_PAGOS } from "./rutas/pagos.mjs";
 import { RUTEO_REGISTRO } from "./rutas/registro.mjs";
 import { RUTEO_INGRESO } from "./rutas/ingreso.mjs";
+import { RUTEO_CONTADOR } from "./rutas/contador.mjs";
 import { RUTEO_REFINANCIAR } from "./rutas/refinanciar.mjs";
 import { RUTEO_BAJA } from "./rutas/baja.mjs";
 import { RUTEO_HUECOS } from "./rutas/huecos.mjs";
@@ -86,6 +87,7 @@ const RUTEO = Object.freeze({
   ...RUTEO_PAGOS,
   ...RUTEO_REGISTRO,
   ...RUTEO_INGRESO,
+  ...RUTEO_CONTADOR,
   ...RUTEO_REFINANCIAR,
   ...RUTEO_BAJA,
   ...RUTEO_HUECOS,
@@ -204,8 +206,9 @@ function manejarSinCandado({ metodo, ruta, consulta = {}, cuerpo = {}, archivos 
   // usaba el de UTC y «ya lo pagué» el local, y de noche no coincidían.
   const hoy = ctx.hoy ?? hoyLocal();
   // PP1: la lectura del registro/ficha compone sus propios insumos; las categorías
-  // ilegibles no pueden impedir consultar los datos ni su puesta a punto.
-  if ([RUTAS.registro, RUTAS.registroFicha, RUTAS.agentesEncender, RUTAS.agentesApagar].includes(ruta)) return f(null, { metodo, ruta, consulta, cuerpo, ctx, hoy });
+  // ilegibles no pueden impedir consultar los datos ni su puesta a punto. The accountant's package reads its own
+  // year read-only and says so itself when the ledger or the categories are missing.
+  if ([RUTAS.registro, RUTAS.registroFicha, RUTAS.registroContador, RUTAS.agentesEncender, RUTAS.agentesApagar].includes(ruta)) return f(null, { metodo, ruta, consulta, cuerpo, ctx, hoy });
   // El historial sólo necesita su log: sigue disponible aunque el libro no se pueda abrir.
   if (ruta === RUTAS.historial) return f(null, { ctx, consulta: consulta ?? {} });
   // Novedades lee el registro de la versión, las notas trackeadas, el git de la raíz y el log de self-audit (su «Tu instalación»): no abre el libro.

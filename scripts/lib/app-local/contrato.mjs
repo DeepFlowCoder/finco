@@ -22,6 +22,7 @@ import { erroresDeLimites } from "./contrato-limites.mjs";
 import { RUTAS_DE_LINEA, erroresDeLinea } from "./contrato-linea.mjs";
 import { RUTAS_APARATOS, HUECOS_APARATOS, erroresDeAparatos } from "./contrato-aparatos.mjs";
 import { RUTAS_AGENTES, HUECOS_AGENTES, erroresDeAgentes } from "./contrato-agentes.mjs";
+import { RUTAS_CONTADOR, erroresDeContador } from "./contrato-contador.mjs";
 
 export const VERSION_APP = 1;
 
@@ -220,8 +221,7 @@ export const RUTAS = Object.freeze({
   // P3 · «Novedades» (SPEC-app-local§hogar H13): qué versión corre y qué trajo, de las notas trackeadas
   // en `releases/`. SÓLO LECTURA, sin cifras (las notas pasan el gate de privacidad al cortarse).
   novedades: "/novedades",
-  apagar: "/apagar",
-  ...RUTAS_APARATOS, ...RUTAS_AGENTES,
+  apagar: "/apagar", ...RUTAS_APARATOS, ...RUTAS_AGENTES, ...RUTAS_CONTADOR,
 });
 
 /**
@@ -249,7 +249,7 @@ export const RUTAS_CSV_ACTIVIDAD = Object.freeze([RUTAS.actividadSimular, RUTAS.
   RUTAS.actividadCsvSimular, RUTAS.actividadCsvGuardar]);
 
 /** Las páginas que existen. Una página nueva entra acá y en `validarEstado`, o no se dibuja. */
-export const PAGINAS = Object.freeze(["ingreso", "ordenarCompras", "portada", "historial", "grupos", "cola", "etiquetas", "propuestas", "asesor-propuestas", "vivienda", "reglas", "aplicar", "corregir", "estados", "tablero", "pagos", "registro", "ficha", "baja", "refinanciar", "huecos", "escenario", "gasto", "suscripciones", "presupuesto", "novedades", "aparatos", "semana", "actividad", "saldoHoy", "anotar", "confirmar", "buscar", "rechazo", "apagada"]);
+export const PAGINAS = Object.freeze(["ingreso", "contador", "ordenarCompras", "portada", "historial", "grupos", "cola", "etiquetas", "propuestas", "asesor-propuestas", "vivienda", "reglas", "aplicar", "corregir", "estados", "tablero", "pagos", "registro", "ficha", "baja", "refinanciar", "huecos", "escenario", "gasto", "suscripciones", "presupuesto", "novedades", "aparatos", "semana", "actividad", "saldoHoy", "anotar", "confirmar", "buscar", "rechazo", "apagada"]);
 
 // A2: vocabularios de la proyección pura; una prueba exige identidad con historial-cambios.
 export const CAMPOS_DE_HISTORIAL = Object.freeze({
@@ -1780,7 +1780,7 @@ export function validarEstado(estado) {
   if (estado.pagina === "gasto") e.push(...erroresDeGasto(estado));
   if (estado.pagina === "suscripciones") e.push(...erroresDeRecurrentes(estado));
   if (estado.pagina === "presupuesto") e.push(...erroresDePresupuesto(estado));
-  e.push(...erroresDeLimites(estado), ...erroresDeAparatos(estado), ...erroresDeAgentes(estado), ...erroresDeLinea(estado));
+  e.push(...erroresDeLimites(estado), ...erroresDeAparatos(estado), ...erroresDeAgentes(estado), ...erroresDeLinea(estado), ...erroresDeContador(estado));
   if (estado.salud !== undefined) e.push(...erroresDeSalud(estado.salud));
   if (estado.pagina === "novedades") e.push(...erroresDeNovedades(estado.novedades));
   if (estado.pagina === "actividad") {
