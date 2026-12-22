@@ -8,11 +8,14 @@
 #             A push to main that adds no notes ends here, green, with nothing built.
 #   armar     builds the Apple Silicon dmg, checks it and attests its build provenance (`gh attestation verify`).
 #   borrador  creates the release as a DRAFT, with the dmg, its hash and the notes. A draft offers nothing to anyone.
+#   firma     the maintainer signs the draft ON THEIR OWN MAC (Secure Enclave, Touch ID; `ops/dev/firma/firmar-version.mjs`). This
+#             job checks the signature exactly as an installed app does and stops red, saying what to run, until it is there:
+#             the key is not kept where the release is published, so nothing in this workflow can make the signature.
 #   ensayo    on a Mac, on an invented household: the previously published dmg installs, is offered the new one from a
 #             local server (FC_VERSIONES_FUENTE), installs it, opens the household with it and goes back to the old one.
 #   recorrido from the first version after v1.9 (puerta-recorrido.mjs): the household journey on the installed dmg
 #             (recorrido-mac.yml). Older versions skip it; a red one stops the publication.
-#   publicar  only if the rehearsal (and, when required, the journey) passed: checks that the draft holds the rehearsed bytes, creates the annotated tag
+#   publicar  only if the signature held, the rehearsal (and, when required, the journey) passed: checks that the draft holds the rehearsed bytes, creates the annotated tag
 #             and publishes the draft.
 #   verificar after publishing: the previous version's own reader reads the LIVE API and must be offered the new
 #             version, the download page is built from it and the public dmg has the rehearsed hash.
@@ -21,7 +24,8 @@
 # (Tier 3), so the Intel dmg failed in three of three releases after 95 to 146 minutes. The download page says so.
 #
 # THE APP UPDATES FROM HERE: «Buscar versión nueva» (scripts/lib/actualizar-paquete.mjs) reads this repo's list of
-# versions, downloads `finco-<version>-arm64.dmg` and checks it against `finco-<version>-arm64.dmg.sha256`. So the names
+# versions, downloads `finco-<version>-arm64.dmg` and checks it against `finco-<version>-arm64.dmg.sha256` AND against
+# `finco-<version>-arm64.dmg.sig`, a signature by a key embedded in the app (scripts/lib/firma-version.mjs). So the names
 # below are a contract: do not change them without changing the reader. The release body is one too: the reader takes
 # the version from the front matter at its top and skips a version without it (`sin-notas`), and every finco already
 # installed keeps that reader.
@@ -237,9 +241,48 @@ jobs:
           path: notas.md
           if-no-files-found: error
 
+  firma:
+    name: the draft carries the maintainer's signature
+    needs: [decidir, armar, borrador]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.decidir.outputs.version }}
+      SHA: ${{ needs.decidir.outputs.sha }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.decidir.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: finco-arm64
+          path: paquetes
+      - name: The signature on the draft is valid for the bytes that were built
+        run: |
+          id="$(gh api "repos/$GH_REPO/releases" --paginate --jq ".[] | select(.draft and .tag_name == \"$VERSION\") | .id")"
+          [ -n "$id" ] && [ "$(printf '%s\n' "$id" | wc -l)" = 1 ] || { echo "there must be exactly one draft of $VERSION"; exit 1; }
+          nombre="finco-${VERSION#v}-arm64.dmg"
+          asset="$(gh api "repos/$GH_REPO/releases/$id" --jq ".assets[] | select(.name == \"$nombre.sig\") | .id")"
+          mkdir -p firma
+          if [ -n "$asset" ]; then gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$asset" > "firma/$nombre.sig"; fi
+          node ops/dev/firma/verificar-borrador.mjs --version "$VERSION" --dmg "paquetes/$nombre" --sig "firma/$nombre.sig"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: firma-de-la-version
+          path: firma/*.sig
+          if-no-files-found: error
+
   ensayo:
     name: rehearse on an invented household
-    needs: [decidir, armar, borrador]
+    needs: [decidir, armar, borrador, firma]
     runs-on: macos-15
     timeout-minutes: 30
     permissions:
@@ -261,6 +304,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: finco-arm64
+          path: nuevo
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: firma-de-la-version
           path: nuevo
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -286,9 +333,9 @@ jobs:
 
   publicar:
     name: publish the version
-    needs: [decidir, armar, borrador, ensayo, recorrido]
+    needs: [decidir, armar, borrador, firma, ensayo, recorrido]
     # The journey is skipped for the versions that do not require it: a skipped need must not skip the publication, a red one must.
-    if: ${{ !cancelled() && needs.armar.result == 'success' && needs.borrador.result == 'success' && needs.ensayo.result == 'success' && (needs.recorrido.result == 'success' || needs.decidir.outputs.exige != 'true') }}
+    if: ${{ !cancelled() && needs.armar.result == 'success' && needs.borrador.result == 'success' && needs.firma.result == 'success' && needs.ensayo.result == 'success' && (needs.recorrido.result == 'success' || needs.decidir.outputs.exige != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -307,12 +354,16 @@ jobs:
         with:
           name: finco-arm64
           path: paquetes
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: firma-de-la-version
+          path: paquetes
       - name: The draft holds the bytes that were rehearsed
         run: |
           id="$(gh api "repos/$GH_REPO/releases" --paginate --jq ".[] | select(.draft and .tag_name == \"$VERSION\") | .id")"
           [ -n "$id" ] && [ "$(printf '%s\n' "$id" | wc -l)" = 1 ] || { echo "there must be exactly one draft of $VERSION"; exit 1; }
           echo "RELEASE_ID=$id" >> "$GITHUB_ENV"
-          for nombre in "finco-${VERSION#v}-arm64.dmg" "finco-${VERSION#v}-arm64.dmg.sha256"; do
+          for nombre in "finco-${VERSION#v}-arm64.dmg" "finco-${VERSION#v}-arm64.dmg.sha256" "finco-${VERSION#v}-arm64.dmg.sig"; do
             asset="$(gh api "repos/$GH_REPO/releases/$id" --jq ".assets[] | select(.name == \"$nombre\") | .id")"
             [ -n "$asset" ] || { echo "the draft has no $nombre"; exit 1; }
             gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$asset" > "borrador-$nombre"

@@ -1,0 +1,57 @@
+// Intención: «the signing key is created in the Secure Enclave ... signs once per release, from the release flow; a recovery key is
+// created the same day» and «the key ceremony is the maintainer's: it never sees a private key» (FINC-70). The Secure Enclave
+// itself cannot run here: these tests use real P-256 keys in its place and the real verifier the app ships; the enclave is
+// proved by `ops/dev/firma/prueba-enclave.sh` on a Mac.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { createHash, generateKeyPairSync } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { idDeLlave, leerLlaves } from "./firma-version.mjs";
+import { armarFirma, firmarConPem } from "../../ops/dev/firma/firmar-version.mjs";
+import { registrarLlave } from "../../ops/dev/firma/ceremonia.mjs";
+import { verificarBorrador } from "../../ops/dev/firma/verificar-borrador.mjs";
+
+const carpeta = mkdtempSync(join(tmpdir(), "firma-lanzamiento-"));
+after(() => rmSync(carpeta, { recursive: true, force: true }));
+const par = () => {
+  const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const spki = publicKey.export({ type: "spki", format: "der" }).toString("base64");
+  return { pem: privateKey.export({ type: "pkcs8", format: "pem" }), spki, id: idDeLlave(spki) };
+};
+const archivo = join(carpeta, "llaves.json");
+const enclave = par(), recuperacion = par();
+registrarLlave(enclave.spki, "enclave", archivo);
+registrarLlave(recuperacion.spki, "recuperacion", archivo);
+const llaves = leerLlaves(archivo);
+const dmg = Buffer.from("los bytes del dmg que armó el flujo");
+const base = { version: "v1.6", nombre: "finco-1.6-arm64.dmg", sha256: createHash("sha256").update(dmg).digest("hex") };
+
+test("the ceremony records only public keys, one per role, in the file the app ships", () => {
+  const t = JSON.parse(readFileSync(archivo, "utf8"));
+  assert.deepEqual(t.llaves.map((l) => l.papel), ["enclave", "recuperacion"]);
+  assert.ok(!JSON.stringify(t).includes("PRIVATE"));
+  assert.throws(() => registrarLlave(par().spki, "enclave", archivo), /ya hay una llave de enclave/);
+  assert.equal(leerLlaves(archivo).length, 2);
+});
+
+test("a release signed by either key passes the workflow gate with the bytes that were built", () => {
+  for (const k of [enclave, recuperacion]) {
+    const texto = armarFirma({ ...base, firmador: (m) => firmarConPem(m, k.pem), idLlave: k.id, llaves });
+    assert.equal(verificarBorrador({ version: "v1.6", dmg, textoFirma: texto, llaves }).id, k.id);
+  }
+});
+
+test("the gate refuses a signature over other bytes, and a copy that knows only one of the two keys", () => {
+  const texto = armarFirma({ ...base, firmador: (m) => firmarConPem(m, enclave.pem), idLlave: enclave.id, llaves });
+  assert.throws(() => verificarBorrador({ version: "v1.6", dmg: Buffer.from("otros bytes"), textoFirma: texto, llaves }), { codigo: "version-firma-no-coincide" });
+  const solo = join(carpeta, "solo.json");
+  registrarLlave(enclave.spki, "enclave", solo);
+  assert.throws(() => verificarBorrador({ version: "v1.6", dmg, textoFirma: texto, llaves: leerLlaves(solo) }), { codigo: "version-sin-llaves" });
+});
+
+test("signing refuses to produce a file the app would reject: a key the app does not trust", () => {
+  const ajena = par();
+  assert.throws(() => armarFirma({ ...base, firmador: (m) => firmarConPem(m, ajena.pem), idLlave: ajena.id, llaves }), { codigo: "version-firma-desconocida" });
+});

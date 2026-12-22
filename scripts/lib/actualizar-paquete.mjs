@@ -29,6 +29,7 @@ import { cambiosDesde, exigirAppCerrada, guardarEstado, historial, leerEstadoVer
 import { conciliarRegistro, leerPaquete } from "./version-paquete-estado.mjs";
 import { guardarOferta } from "./version-ofertas.mjs";
 import { abrirHogarConPaquete, ensayarVersionNueva } from "./version-ensayo-previo.mjs";
+import { verificarFirma } from "./firma-version.mjs";
 
 export const REPOSITORIO = "DeepFlowCoder/finco";
 const RE_SHA = /^[a-f0-9]{40}$/;
@@ -79,9 +80,12 @@ function ofertable(r, chip, fuente) {
   };
   const url = baja(dmg), urlHuella = baja(`${dmg}.sha256`);
   if (!url || !urlHuella) return { version, motivo: "sin-paquete" };
+  // A version without its signature is never offered: the signature, not the release page, is what makes it ours.
+  const urlFirma = baja(`${dmg}.sig`);
+  if (!urlFirma) return { version, motivo: "sin-firma" };
   let notas;
   try { if (notasParaPersonas(r.body ?? "").version !== version) throw new Error("otra-version"); notas = r.body; } catch { return { version, motivo: "sin-notas" }; }
-  return { version, url, urlHuella, nombre: dmg, notas };
+  return { version, url, urlHuella, urlFirma, nombre: dmg, notas };
 }
 
 /**
@@ -158,6 +162,7 @@ export const SISTEMA = Object.freeze({
     return () => { try { execFileSync("hdiutil", ["detach", punto, "-force"], { stdio: "ignore", timeout: 60000 }); } catch { /* ya estaba desmontado */ } };
   },
   copiar: (de, a) => correr("ditto", [de, a], "version-copia-fallo"),
+  verificarFirma: (datos) => verificarFirma(datos),
   firma: (app) => correr("codesign", ["--verify", "--strict", app], "version-paquete-invalido"),
   chips: (app) => correr("lipo", ["-archs", join(app, "Contents/MacOS/finco")], "version-paquete-invalido").split(/\s+/),
   // El Node que trae la app tiene que arrancar: una app que no abre ni su propio Node no se instala.
@@ -242,14 +247,19 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
       if (version === yo.version || compararVersiones(version, yo.version) < 0) throw falloVersion("version-ya-instalada");
       const r = await leerJson(sistema.fetchFn, `${fuente.api}/releases/tags/${version}`);
       const o = ofertable(r, chip, fuente);
-      if (!o.url) throw falloVersion("version-sin-paquete");
+      if (!o.url) throw falloVersion(o.motivo === "sin-firma" ? "version-sin-firma" : "version-sin-paquete");
       const commit = (await leerJson(sistema.fetchFn, `${fuente.api}/commits/${version}`)).sha;
       if (!RE_SHA.test(commit ?? "")) throw falloVersion("version-sin-paquete");
       const huella = leerHuella(await leerTexto(sistema.fetchFn, o.urlHuella), o.nombre);
-      decir(`Se descarga ${o.nombre} del repositorio público de finco y se comprueba su huella SHA256 (${huella.slice(0, 12)}…) antes de instalarla.`);
+      // The signature file is read before the package is downloaded: a release without a signature costs no download.
+      const textoFirma = await leerTexto(sistema.fetchFn, o.urlFirma);
+      decir(`Se descarga ${o.nombre} del repositorio público de finco y se comprueba su firma y su huella SHA256 (${huella.slice(0, 12)}…) antes de instalarla.`);
       const dmg = join(trabajo, o.nombre);
       const bajado = await sistema.descargar(sistema.fetchFn, o.url, dmg);
       if (bajado.sha256 !== huella) throw falloVersion("version-huella-no-coincide");
+      // The hash above only says the download is the file the release names; the signature says the maintainer's key approved
+      // exactly this file as exactly this version. Nothing is mounted or opened before it holds.
+      sistema.verificarFirma({ textoFirma, version, nombre: o.nombre, sha256: bajado.sha256 });
       const punto = join(trabajo, "montaje");
       mkdirSync(punto);
       limpiezas.push(sistema.montar(dmg, punto));

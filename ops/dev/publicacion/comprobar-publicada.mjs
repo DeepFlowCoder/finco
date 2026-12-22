@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { buildSite } from "../../../.github/pages/build.mjs";
+import { verificarFirma } from "../../../scripts/lib/firma-version.mjs";
 
 const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const falla = (paso, detalle = "") => { const e = new Error(`${paso}${detalle ? `: ${detalle}` : ""}`); e.paso = paso; throw e; };
@@ -31,7 +32,7 @@ export async function comprobarPublicada({ version, previa, repo, raizPrevia, hu
   const lee = async (ruta) => { const r = await pedir(`${api}/${ruta}`, { headers: { accept: "application/vnd.github+json", "user-agent": "finco-publicacion" } }); if (!r.ok) falla("api-no-responde", `${ruta} ${r.status}`); return r.json(); };
   const release = await lee(`releases/tags/${version}`);
   if (release.tag_name !== version || release.draft || release.prerelease) falla("version-no-publicada", version);
-  decir(`1/4 la API lista ${version} como publicada`);
+  decir(`1/5 la API lista ${version} como publicada`);
 
   const { consultarOferta } = await import(pathToFileURL(join(raizPrevia, "scripts/lib/actualizar-paquete.mjs")).href);
   const commitPrevia = (await lee(`commits/${previa}`)).sha;
@@ -44,7 +45,7 @@ export async function comprobarPublicada({ version, previa, repo, raizPrevia, hu
     if (i < reintentos - 1) await dormir(espera);
   }
   if (oferta.estado !== "lista" || oferta.version !== version) falla("la-anterior-no-la-ofrece", `${previa} lee estado ${oferta.estado}, versión ${oferta.version ?? "ninguna"}`);
-  decir(`2/4 el lector de ${previa} recibe la oferta de ${version}`);
+  decir(`2/5 el lector de ${previa} recibe la oferta de ${version}`);
 
   const temp = mkdtempSync(join(tmpdir(), "finco-publicada-"));
   try {
@@ -54,13 +55,17 @@ export async function comprobarPublicada({ version, previa, repo, raizPrevia, hu
     const dmg = `https://github.com/${repo}/releases/download/${version}/finco-${version.slice(1)}-arm64.dmg`;
     if (!pagina.includes(`href="${dmg}"`)) falla("pagina-de-descargas", "no ofrece el dmg de esta versión");
     if (!pagina.includes("only. There is no installer for Intel Macs.")) falla("pagina-de-descargas", "no dice que es sólo para Apple silicon");
-    decir("3/4 la página de descargas ofrece el dmg y dice que es sólo para Apple silicon");
+    decir("3/5 la página de descargas ofrece el dmg y dice que es sólo para Apple silicon");
 
     const bytes = Buffer.from(await (await pedir(dmg)).arrayBuffer());
     const publicada = /^([0-9a-f]{64})\s/.exec(await (await pedir(`${dmg}.sha256`)).text())?.[1];
     const real = createHash("sha256").update(bytes).digest("hex");
     if (real !== huella || real !== publicada) falla("huella-distinta", "el dmg que baja la gente no es el que se ensayó");
-    decir("4/4 el dmg público tiene la huella que se ensayó y la que se publicó");
+    decir("4/5 el dmg público tiene la huella que se ensayó y la que se publicó");
+    // What people download is judged the way an installed copy judges it: with the keys of THIS version's code.
+    try { verificarFirma({ textoFirma: await (await pedir(`${dmg}.sig`)).text(), version, nombre: `finco-${version.slice(1)}-arm64.dmg`, sha256: real }); }
+    catch (e) { falla("firma-publica", e.codigo ?? e.message); }
+    decir("5/5 la firma pública del dmg la hizo una llave que la app trae");
   } finally { rmSync(temp, { recursive: true, force: true }); }
 }
 

@@ -18,7 +18,7 @@
 //        --previo <folder with the previous dmg and its .sha256> --previa vA.B --notas <file with the page notes>
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -39,7 +39,9 @@ export function dmgComprobado(carpeta, version, chip) {
   const suma = /^([0-9a-f]{64})\s+\*?(\S+)\s*$/.exec(readFileSync(join(carpeta, `${dmg}.sha256`), "utf8").trim());
   if (!suma || suma[2] !== dmg) falla("huella-invalida", dmg);
   if (createHash("sha256").update(readFileSync(join(carpeta, dmg))).digest("hex") !== suma[1]) falla("huella-no-coincide", dmg);
-  return { dmg: join(carpeta, dmg), huella: join(carpeta, `${dmg}.sha256`), nombre: dmg };
+  // The signature (`firma` job) travels with the rehearsed package: a previous version that demands one is offered the real file.
+  const firma = existsSync(join(carpeta, `${dmg}.sig`)) ? join(carpeta, `${dmg}.sig`) : null;
+  return { dmg: join(carpeta, dmg), huella: join(carpeta, `${dmg}.sha256`), firma, nombre: dmg };
 }
 
 // Asynchronous on purpose: the versions server runs in THIS process and must keep answering while the finco.app
@@ -119,7 +121,7 @@ export async function ensayar({ version, sha, nuevo, previo, previa, notas, chip
     const conOferta = async (fn) => {
       const servidorVersiones = await servirVersiones({
         version, sha, notas: readFileSync(notas, "utf8"),
-        archivos: { [dNuevo.nombre]: dNuevo.dmg, [`${dNuevo.nombre}.sha256`]: dNuevo.huella },
+        archivos: { [dNuevo.nombre]: dNuevo.dmg, [`${dNuevo.nombre}.sha256`]: dNuevo.huella, ...(dNuevo.firma ? { [`${dNuevo.nombre}.sig`]: dNuevo.firma } : {}) },
       });
       try { return await fn({ ...env, FC_VERSIONES_FUENTE: servidorVersiones.fuente }); } finally { await servidorVersiones.cerrar(); }
     };
