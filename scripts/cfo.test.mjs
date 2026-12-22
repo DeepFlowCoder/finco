@@ -17,6 +17,8 @@ import { lineaHashDe } from "../tests/fixtures/categorizacion/ledgers-sinteticos
 import { verificarCadena } from "./lib/cfo-actos.mjs";
 import { manejar } from "./lib/app-local/app.mjs";
 import { RUTAS } from "./lib/app-local/contrato.mjs";
+import { PERFILES } from "./lib/pdf-estado.mjs";
+import { estadoAmex } from "../tests/herramientas/recorrido-estados.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..");
 const BASE = mkdtempSync(join(tmpdir(), "cfo-test-"));
@@ -94,6 +96,23 @@ test("carga: el estado que cuadra exacto entra solo y el que casi cuadra espera;
   assert.match(otra.stdout, /cargué 0 estado\(s\)/);
   assert.deepEqual(filasDelLibro(rutas.db), libro);
   assert.equal(entradas(rutas.historial).length, 1);
+});
+
+test("carga: an Amex statement off by cents inside its rounding tolerance waits as casi cuadra; the exact one enters", () => {
+  const { rutas, cfo } = hogar();
+  // 2 cents sit inside the tolerance, where the ingest types the difference instead of rejecting it.
+  assert.ok(PERFILES.amex.tolerancia_centavos >= 2, `tolerancia_centavos = ${PERFILES.amex.tolerancia_centavos}`);
+  const bandeja = join(rutas.raiz, "data", "estados_cuenta", "amex");
+  mkdirSync(bandeja, { recursive: true });
+  writeFileSync(join(bandeja, "2026-01.pdf"), estadoAmex());
+  writeFileSync(join(bandeja, "2026-02.pdf"), estadoAmex({ centavosDeMas: 2 }));
+  const r = cfo("correr");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /cargué 1 estado\(s\); esperan al capitán: casi-cuadra=1/);
+  const l = openLedger(rutas.db);
+  assert.deepEqual(l.prepare("SELECT institucion, periodo FROM estado_cuenta").all().map((x) => ({ ...x })), [{ institucion: "amex", periodo: "2026-01" }]);
+  l.close();
+  assert.deepEqual(entradas(rutas.historial).map((e) => [e.acto, e.ref.institucion, e.ref.periodo]), [["cargar", "amex", "2026-01"]]);
 });
 
 test("carga: «Deshacer» retira el estado, el PDF se queda y el CFO no lo vuelve a cargar", () => {
