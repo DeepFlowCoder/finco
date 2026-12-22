@@ -7,7 +7,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -122,4 +122,38 @@ test("el gate sobre un mismo archivo corre una vez, y cada recibo lo juzga contr
   assert.equal(corridas(r, "scripts/privacy-gate.corridas"), 1, r.stdout);
   assert.match(r.stdout, /^ {2}9012: válido — verde=1 omitido=0$/m, r.stdout);
   assert.match(r.stdout, /^ {2}9013: válido — verde=0 omitido=0 FALLA=1$/m, r.stdout);
+});
+
+// Node 26 hands the parent's `--test-concurrency` to each test file's process in its `execArgv`, so this
+// test passes only when the re-run carried the flag.
+const PASA_DE_A_UNO =
+  'import { test } from "node:test";\nimport assert from "node:assert/strict";\n' +
+  'test("de a uno", () => assert.ok(process.execArgv.includes("--test-concurrency=1"), process.execArgv.join(" ")));\n';
+
+test("a `node --test` with --test-concurrency re-runs with the flag; any other flag leaves it shape-only", (t) => {
+  const r = selfAuditSobre(t, {
+    "scripts/lib/recibo-de-a-uno.test.mjs": PASA_DE_A_UNO,
+    "scripts/lib/recibo-falla.test.mjs": FALLA,
+    "scripts/lib/recibo-no-corre.test.mjs": anotaYSale("recibo-no-corre", 0),
+    "receipts/9014-concurrencia-con-igual.md":
+      recibo("9014", "node --test --test-concurrency=1 scripts/lib/recibo-de-a-uno.test.mjs"),
+    "receipts/9015-concurrencia-con-espacio.md":
+      recibo("9015", "node --test --test-concurrency 1 scripts/lib/recibo-de-a-uno.test.mjs"),
+    "receipts/9016-concurrencia-y-una-que-falla.md":
+      recibo("9016", "node --test --test-concurrency=1 scripts/lib/recibo-de-a-uno.test.mjs scripts/lib/recibo-falla.test.mjs"),
+    "receipts/9017-patron-de-nombre.md":
+      recibo("9017", "node --test --test-name-pattern pasa scripts/lib/recibo-no-corre.test.mjs"),
+    "receipts/9018-bandera-fuera-de-la-lista.md": recibo("9018", "node --test --watch scripts/lib/recibo-no-corre.test.mjs"),
+    "receipts/9019-concurrencia-sin-numero.md":
+      recibo("9019", "node --test --test-concurrency=uno scripts/lib/recibo-no-corre.test.mjs"),
+  });
+
+  assert.match(r.stdout, /^ {2}9014: válido — verde=1 omitido=0$/m, r.stdout);
+  assert.match(r.stdout, /^ {2}9015: válido — verde=1 omitido=0$/m, r.stdout);
+  // Red only if the second file ran too.
+  assert.match(r.stdout, /^ {2}9016: válido — verde=0 omitido=0 FALLA=1$/m, r.stdout);
+  assert.match(r.stdout, /^ {2}9017: válido — verde=0 omitido=1$/m, r.stdout);
+  assert.match(r.stdout, /^ {2}9018: válido — verde=0 omitido=1$/m, r.stdout);
+  assert.match(r.stdout, /^ {2}9019: válido — verde=0 omitido=1$/m, r.stdout);
+  assert.equal(existsSync(join(r.dir, "scripts/lib/recibo-no-corre.corridas")), false, r.stdout);
 });

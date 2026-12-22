@@ -17,7 +17,7 @@ import { execFileSync } from "node:child_process";
 import { dirname, join, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { parseReceipt, classifyReceipt, aplicarHerencia, splitCmd, classifyCommand, archivosDeTest, repartirPruebas, summarize, runCanary, runCanaryNoRed } from "./lib/self-audit.mjs";
+import { parseReceipt, classifyReceipt, aplicarHerencia, splitCmd, classifyCommand, argumentosDeTest, repartirPruebas, summarize, runCanary, runCanaryNoRed } from "./lib/self-audit.mjs";
 import { TODOS_LOS_HEREDADOS } from "./lib/recibos-heredados.mjs";
 import { PRUEBAS_RETIRADAS } from "./lib/pruebas-retiradas.mjs";
 import { intake } from "./lib/onboarding-intake.mjs";
@@ -109,10 +109,11 @@ function reejecutar(comando, esperado) {
     // veredicto que da `node --test` a un archivo que no encuentra, salvo que se haya retirado a
     // propósito: entonces se corren las demás y el comando no puede salir verde, porque la
     // prueba retirada era parte de lo que el recibo afirmó.
-    const reparto = repartirPruebas(archivosDeTest(comando).map((ruta) => [ruta, globSync(ruta, { cwd: ROOT })]), PRUEBAS_RETIRADAS);
+    const { banderas, rutas } = argumentosDeTest(comando);
+    const reparto = repartirPruebas(rutas.map((ruta) => [ruta, globSync(ruta, { cwd: ROOT })]), PRUEBAS_RETIRADAS);
     if (reparto.faltan.length > 0) return "fail";
     if (reparto.correr.length === 0) return "retirada";
-    if (exitDe(["--test", ...reparto.correr], ENTORNO_DE_PRUEBAS) !== 0) return "fail";
+    if (exitDe(["--test", ...banderas, ...reparto.correr], ENTORNO_DE_PRUEBAS) !== 0) return "fail";
     return reparto.retiradas.length > 0 ? "retirada" : "pass";
   }
   if (clase === "reejecutable-gate-file") {
