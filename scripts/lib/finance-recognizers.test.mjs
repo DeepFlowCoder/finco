@@ -212,3 +212,38 @@ test("identity output carries only the category, never the value", () => {
   assert.deepEqual(r.categories.sort(), ["email", "home-path", "private-host"]);
   assert.ok(!JSON.stringify(r).includes("juana"));
 });
+
+// --- Forms the detector missed ----------------------------------------------------------------
+// Intent: a CLABE or account number holding a run of six equal digits, an RFC typed in lowercase
+// and a card number separated by dots went unreported, though each is the same identifier as the
+// form the detector reports.
+
+test("a CLABE or an account holding a run of six equal digits is still reported", () => {
+  const clabe = join("146", "180", "000000", "12345", "7");
+  const account10 = join("30", "555555", "12");
+  const account11 = join("3", "777777", "1234");
+  assert.deepEqual([clabe.length, account10.length, account11.length], [18, 10, 11]);
+  assert.deepEqual(scanLine(`clabe ${clabe}`), ["clabe"]);
+  assert.deepEqual(scanLine(`cuenta ${account10}`), ["account"]);
+  assert.deepEqual(scanLine(`cuenta ${account11}`), ["account"]);
+});
+
+test("a number that one digit fills except for at most two places stays a placeholder", () => {
+  // The padded references of the card-activity fixture and the repeated-digit folios of the PDF fixtures.
+  for (const ok of ["0".repeat(17) + "1", "0".repeat(16) + "42", "7".repeat(10), "0".repeat(8) + "42"]) {
+    assert.deepEqual(scanLine(`ref ${ok}`), [], ok);
+  }
+});
+
+test("an RFC typed in lowercase or mixed case is reported as [rfc]", () => {
+  const legalEntity = join("ABC", "850312", "K9A");
+  for (const rfc of [synthRfc.toLowerCase(), legalEntity.toLowerCase(), join("Garc", "850312", "Hk9")]) {
+    assert.deepEqual(scanLine(`rfc ${rfc}`), ["rfc"], rfc);
+  }
+});
+
+test("a Luhn-valid card separated by dots is reported as [card], at the end of a sentence too", () => {
+  const dotted = synthCard.match(/.{4}/g).join(".");
+  assert.deepEqual(scanLine(`tarjeta ${dotted}`), ["card"]);
+  assert.deepEqual(scanLine(`pagué con la ${dotted}.`), ["card"]);
+});

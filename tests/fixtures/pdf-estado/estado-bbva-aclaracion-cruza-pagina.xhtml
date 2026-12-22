@@ -45,13 +45,12 @@
      Es decir: las x de esta fixture son las que hacen que el arreglo contaminado produzca
      EXACTAMENTE los dos mapas rotos que se midieron en el documento del capitan.
 
-     LOS DIGITOS DE DIEZ CIFRAS SON UN DIGITO REPETIDO (`1111111111`, `2222222222`, `4444444444`),
-     Y ES A PROPOSITO — la misma razon que el fixture hermano documenta. Diez digitos seguidos son
-     EXACTAMENTE la forma que `privacy-gate` reconoce como `account`, y el gate tiene razon: no
-     puede saber que estos son de mentira. La unica exencion que existe mira el TOKEN
-     (`isPlaceholder`: un caracter repetido 6+ veces), asi que un folio obviamente falso pasa y el
-     recognizer NO se afloja (recibo 0124). La GEOMETRIA, que es lo que esta fixture fija, queda
-     intacta: diez digitos ocupan lo mismo sean cuales sean.
+     THE TEN-DIGIT NUMBERS ARE ONE REPEATED DIGIT (`1111111111`, `2222222222`, `4444444444`), ON PURPOSE,
+     for the reason the sibling fixture gives. Ten digits in a row are EXACTLY the form `privacy-gate`
+     reports as `account`, and the gate is right: it cannot know these are invented. Its only
+     exemption looks at the TOKEN (a number that one digit fills except for at most two places), so
+     an obviously fake folio passes and the recognizer is NOT loosened (receipt 0124). The GEOMETRY,
+     which is what this fixture pins, is intact: ten digits take the same room whatever they are.
 
      El resto del estado es el fixture sano: `TOTAL CARGOS` / `TOTAL ABONOS` valen 150 / 50, asi
      que el mes CUADRA exacto si y solo si el renglon de aclaraciones NO entra al detalle. -->

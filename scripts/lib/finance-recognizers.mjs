@@ -15,12 +15,12 @@
 // are a hard block, without waiting for a legal opinion. El costo de un falso positivo es
 // fricción local; el de una fuga, alto. Funciones puras → node-testables.
 //
-// EXENCIÓN (`isPlaceholder`) — accident-prevention, acotada al TOKEN matcheado:
-// un run de ≥6 chars idénticos (`000000…`), o los marcadores
-// EXAMPLE / REDACTED / SYNTHETIC / PLACEHOLDER. Los ejemplos en specs usan forma
-// placeholder (p.ej. una CLABE de 18 ceros) para no disparar. NO es garantía
-// anti-evasión (mismo threat-model que el origen: previene el accidente, no al
-// leaker deliberado, que tiene canales más simples).
+// PLACEHOLDER EXEMPTION, bounded to the matched token. It prevents accidents and is no defense against
+// evasion (the origin's threat model: a deliberate leaker has simpler channels). `isPlaceholder`
+// exempts a run of six or more equal characters or the markers EXAMPLE / REDACTED / SYNTHETIC /
+// PLACEHOLDER. A CLABE or account number is all digits, and a real one can hold six equal digits
+// (zero padding), so it is exempt only when one digit fills it except for at most two places, the
+// form that examples in specs and fixtures use (`000…0`, `000…01`).
 
 // --- Exención NARROW (acotada al token) --------------------------------------
 const PLACEHOLDER_RE = /(.)\1{5,}|EXAMPLE|REDACTED|SYNTHETIC|PLACEHOLDER/i;
@@ -51,7 +51,7 @@ function luhnValid(digits) {
 // archivo auto-dispare (un prefijo pelado sin cuerpo no matchea).
 const REGEX_RECOGNIZERS = [
   // MX financiero (nuevo)
-  ["rfc", /\b[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}\b/g],
+  ["rfc", /\b[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}\b/gi],
   ["curp", /\b[A-Z][AEIOUX][A-Z]{2}\d{6}[HM][A-Z]{5}[A-Z0-9]\d\b/g],
   // Credenciales (portadas verbatim de privacy-recognizers.mjs @ 9f49a01)
   ["anthropic-key", /\bsk-ant-[A-Za-z0-9]{2,}-[A-Za-z0-9_-]{80,}/g],
@@ -86,12 +86,19 @@ function isFullHexDigest(line, start, end) {
   return HEX_DIGEST_LENGTHS.has(right - left);
 }
 
+const NUMBER_PLACEHOLDER_SLACK = 2;
+
+function isNumberPlaceholder(digits) {
+  const longestRun = Math.max(...digits.match(/(\d)\1*/g).map((run) => run.length));
+  return longestRun >= digits.length - NUMBER_PLACEHOLDER_SLACK;
+}
+
 function financialNumberCategoriesInLine(line) {
   const cats = [];
   for (const [name, re] of FINANCIAL_NUMBER_RECOGNIZERS) {
     re.lastIndex = 0;
     for (const m of line.matchAll(re)) {
-      if (isPlaceholder(m[0])) continue;
+      if (isNumberPlaceholder(m[0])) continue;
       if (isFullHexDigest(line, m.index, m.index + m[0].length)) continue;
       cats.push(name);
     }
@@ -99,16 +106,16 @@ function financialNumberCategoriesInLine(line) {
   return cats;
 }
 
-// Tarjeta: 15-16 dígitos con separadores opcionales, validada por Luhn (el Luhn
-// descarta la mayoría de los runs numéricos que no son tarjetas → FP bajo).
-const CARD_RE = /(?<![\d-])(?:\d[ -]?){15,16}(?![\d-])/g;
+// Card: 15-16 digits, optionally separated by spaces, hyphens or dots, checked with Luhn, which
+// discards most digit runs that are not cards and keeps false positives low.
+const CARD_RE = /(?<![\d-])(?:\d[ .-]?){15,16}(?![\d-])/g;
 
 function cardCategoriesInLine(line) {
   const cats = [];
   for (const m of line.matchAll(CARD_RE)) {
     const token = m[0];
     if (isPlaceholder(token)) continue;
-    const digits = token.replace(/[ -]/g, "");
+    const digits = token.replace(/[ .-]/g, "");
     if (digits.length < 15 || digits.length > 16) continue;
     if (luhnValid(digits)) cats.push("card");
   }
