@@ -21,8 +21,9 @@ const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
 function filaDeCobertura(c) {
   if (c.sinMapa) {
+    const porque = c.ciega ? "finco no pudo leer qué estados de cuenta hay de esta cuenta" : "finco no tiene estados de cuenta de esta cuenta en su carpeta";
     return `<div class="fila"><div class="cuenta">${esc(c.etiqueta)}</div>
-  <p class="nota">finco no tiene estados de cuenta de esta cuenta en su carpeta: no se puede decir qué meses tiene. No es un cero.</p></div>`;
+  <p class="nota">${porque}: no se puede decir qué meses tiene. No es un cero.</p></div>`;
   }
   const celdas = c.celdas.map((m, i) => {
     const titulo = m.estado ? `${NOMBRES_DE_MES[i]} · ${GLOSA_ESTADO[m.estado]}` : `${NOMBRES_DE_MES[i]} · antes o después de los estados de esta cuenta`;

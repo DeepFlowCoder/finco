@@ -88,6 +88,22 @@ test("a month without a statement is drawn as a gap and spelled out, and a month
   assert.match(hoja, /Sólo suman los meses cargados:<\/b> un mes que falta no es un mes en cero\./);
 });
 
+test("when finco cannot read which statements exist, the sheet still lists the person's accounts and says it cannot tell their months", () => {
+  // Without its statements folder the coverage map cannot be read (blind), while the ledger still holds the movements.
+  const propio = copiaDeHogar(hogar, { base });
+  rmSync(join(propio.raiz, "data", "estados_cuenta"), { recursive: true });
+  const carpeta = carpetaNueva();
+  const r = armarPaqueteContador({ raiz: propio.raiz, destino: join(carpeta, "finco-contador-2025.zip"), anio: "2025", persona: "Ana", autorizada: null, ahora: AHORA, sincroniza: () => null });
+  assert.equal(r.movimientos, 8);
+  const z = abrirZip(r.destino);
+  let hoja;
+  try { hoja = z.leer(z.entradas.find((e) => e.nombre === "LEEME.html")).toString("utf8"); } finally { z.cerrar(); }
+  const cuentas = [...hoja.matchAll(/<div class="fila"><div class="cuenta">([^<]*)<\/div>\s*<p class="nota">([^<]*)<\/p>/g)].map((m) => [m[1], m[2]]);
+  const nota = "finco no pudo leer qué estados de cuenta hay de esta cuenta: no se puede decir qué meses tiene. No es un cero.";
+  assert.deepEqual(cuentas, [["Banco azul ··1234", nota], ["Banco azul · ORO ··4321", nota]]);
+  assert.doesNotMatch(hoja, /No hay cuentas de esta persona con titular declarado/);
+});
+
 test("nothing the privacy detector recognizes is in either file; a long number keeps its last four digits", () => {
   const { archivos } = armar("Ana");
   for (const [nombre, texto] of Object.entries(archivos)) {

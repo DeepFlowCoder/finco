@@ -197,12 +197,15 @@ export function csvDelPaquete(entran, etiquetaDe, nombreDeCategoria) {
  * folder the map does not know (no statement file on disk) comes back `sinMapa`. Its declaration is `declararCobertura`
  * over those months, so the sheet says the same sentence, levels and «100 % only when every month is loaded» as every
  * other view.
- * @param {object|null} cobertura  `mapaDeCobertura`'s map, or null when it could not be read (the declaration is then blind)
+ * @param {object|null} cobertura  `mapaDeCobertura`'s map, or null when it could not be read: the declaration is then
+ *   blind and every folder still comes back, `sinMapa` and `ciega`, since the CSV carries their movements all the same
  * @param {Array<{etiqueta:string, claves:Array<string>}>} cuentas  each folder's sheet label and its coverage accounts:
  *   the folder itself and what `resolverCuenta` names for each of its statements (a debit folder may hold two)
  */
 export function coberturaDelAnio({ cobertura, cuentas, anio }) {
-  if (!cobertura) return { decl: declararCobertura({ cobertura: null }), cuentas: [] };
+  if (!cobertura) {
+    return { decl: declararCobertura({ cobertura: null }), cuentas: cuentas.map(({ etiqueta }) => ({ etiqueta, sinMapa: true, ciega: true, celdas: [], cargados: 0, enDisco: 0, faltan: 0 })) };
+  }
   // Two coverage accounts in one folder share one row: a month is only as loaded as the worse of the two.
   const PEOR = { falta: 3, "en-disco": 2, cargado: 1 };
   const filas = cuentas.map(({ etiqueta, claves }) => {
