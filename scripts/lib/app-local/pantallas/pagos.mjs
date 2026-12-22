@@ -119,13 +119,16 @@ ${tabla}
 function listaDeMarcas(marcas) {
   if (!marcas.length) return `<p class="vacio">Todavía no marcas ningún pago.</p>`;
   return marcas.map((x) => {
+    // A mark that moves no figure (retired, or contradicted by its statement) has the state's own sentence as its
+    // effect's gloss (`MOTIVOS_DE_PAGO_HECHO` reuses `GLOSA_DE_ESTADO`), so the effect line is drawn only when it adds one.
+    const efecto = x.efecto_glosa && x.efecto_glosa !== x.glosa ? `<br>${esc(x.efecto_glosa)}` : "";
     const retiro = x.estado === "retirado" ? ""
       : `<form method="post" action="${RUTAS.pagosRetirarSimular}">${oculto("id", x.id)}
 <div class="botones"><label>Retirar porque <select name="motivo">${Object.entries(MOTIVO_DE_RETIRO).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("")}</select></label>
 <button class="otra" type="submit">Ver qué cambiaría al retirarlo</button></div></form>`;
     return `<div class="caja" data-marca="${esc(x.id)}" data-estado="${esc(x.estado)}">
 <p><b>#${esc(x.id)} ${esc(deQue(x))}</b> · pagado el ${esc(fechaConAnio(x.fecha))} · ${esc(pesos(x.monto_centavos))} · ${esc(TIPO_DE_PAGO[x.tipo] ?? x.tipo)}</p>
-<p class="meta"><b>${esc(CARA_DE_MARCA[x.estado] ?? x.estado)}</b>${x.por ? ` (${esc(POR_DE_MARCA[x.por] ?? x.por)})` : ""} — ${esc(x.glosa)}${x.efecto_glosa ? `<br>${esc(x.efecto_glosa)}` : ""}</p>
+<p class="meta"><b>${esc(CARA_DE_MARCA[x.estado] ?? x.estado)}</b>${x.por ? ` (${esc(POR_DE_MARCA[x.por] ?? x.por)})` : ""} — ${esc(x.glosa)}${efecto}</p>
 ${retiro}</div>`;
   }).join("\n");
 }
