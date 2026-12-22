@@ -56,7 +56,7 @@ test("signing refuses to produce a file the app would reject: a key the app does
   assert.throws(() => armarFirma({ ...base, firmador: (m) => firmarConPem(m, ajena.pem), idLlave: ajena.id, llaves }), { codigo: "version-firma-desconocida" });
 });
 
-test("the recovery ceremony refuses BEFORE generating a key when one is already registered", () => {
+test("exigirSinLlave refuses a role already in the keys file and accepts a missing file", () => {
   assert.throws(() => exigirSinLlave("recuperacion", archivo), /ya hay una llave de recuperacion/);
   assert.doesNotThrow(() => exigirSinLlave("enclave", join(carpeta, "vacio-no-existe.json")));
 });

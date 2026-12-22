@@ -24,13 +24,14 @@ const falla = (m) => { console.error(`ceremonia: ${m}`); process.exit(1); };
 const HANDLE = join(CARPETA_FIRMA, "llave-enclave.handle");
 const FIRMANTE = join(CARPETA_FIRMA, "firmante");
 
-/** Adds one public key to the file; refuses a second key of the same role (a replacement is a deliberate, reviewed edit). */
+/** The keys file as it stands, or a refusal when it already holds a key of this role (a replacement is a deliberate, reviewed edit). Runs before any key is made. */
 export function exigirSinLlave(papel, ruta = ARCHIVO_LLAVES) {
   const t = existsSync(ruta) ? JSON.parse(readFileSync(ruta, "utf8")) : { formato: 1, llaves: [] };
   if (t.llaves.some((l) => l.papel === papel)) throw new Error(`ya hay una llave de ${papel} en ${ruta}`);
   return t;
 }
 
+/** Adds one public key to the file, once per role. */
 export function registrarLlave(spki, papel, ruta = ARCHIVO_LLAVES) {
   const t = exigirSinLlave(papel, ruta);
   t.llaves.push({ id: idDeLlave(spki), papel, spki });

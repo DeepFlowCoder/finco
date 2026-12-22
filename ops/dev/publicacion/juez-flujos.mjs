@@ -57,7 +57,7 @@ export function juzgarPublicacion(texto) {
   if (!puerta.includes("ops/dev/publicacion/decidir.mjs")) f.push("la-puerta-no-corre-decidir");
   if (js.decidir.needs.length) f.push("decidir-no-es-el-primero");
 
-  // The chain: armar → borrador → ensayo → publicar → verificar, all behind the gate.
+  // The chain: armar → borrador → firma → ensayo → publicar → verificar, all behind the gate.
   for (const [antes, despues] of [["decidir", "armar"], ["armar", "borrador"], ["borrador", "firma"], ["firma", "ensayo"], ["ensayo", "publicar"], ["publicar", "verificar"]]) {
     if (!precede(js, antes, despues)) f.push(`${despues}-no-espera-a-${antes}`);
   }
