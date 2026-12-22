@@ -1,4 +1,5 @@
 // What only the maintainer's tools need: the text of a `.sig` file and the rule that a release needs both keys.
+import { fileURLToPath } from "node:url";
 import { falloVersion } from "../../../scripts/lib/version-restaurar.mjs";
 import { leerLlaves } from "../../../scripts/lib/firma-version.mjs";
 
@@ -11,4 +12,4 @@ export function exigirLlavesDeLanzamiento(llaves = leerLlaves()) {
 }
 
 /** The keys file the ceremony edits. */
-export const ARCHIVO_LLAVES = new URL("../../../scripts/lib/llaves-firma.json", import.meta.url).pathname;
+export const ARCHIVO_LLAVES = fileURLToPath(new URL("../../../scripts/lib/llaves-firma.json", import.meta.url));
