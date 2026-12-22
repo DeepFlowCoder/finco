@@ -26,6 +26,8 @@ import { ESTADOS_DE_CONFIANZA } from "./verificacion.mjs";
 import { huellaDeArchivo } from "./verificar-receptor.mjs";
 import { nombreDeCampo } from "./nombres-del-hogar.mjs";
 import { nodeOptionsConRelojFijo } from "../../tests/herramientas/reloj-fijo-opciones.mjs";
+import { sembrarHogar, HOY as HOY_TABLERO } from "../../tests/fixtures/tablero-hogar/sembrar.mjs";
+import { assertStopsBelowTheBar } from "../../tests/herramientas/stop-below-the-bar.mjs";
 import { ETIQUETAS_DE_APP } from "./identidad-instalable.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -639,5 +641,22 @@ test("§H-41 · si es la ÚNICA cosa por confirmar, llega abierta", async () => 
     assert.equal(r.codigo, 200);
     const g = [...r.cuerpo.matchAll(/<details class="caja hx-grupo"( open)?><summary><h3>([^<]*)/g)].map((m) => ({ abierto: Boolean(m[1]), nombre: m[2].trim() }));
     assert.deepEqual(g, [{ abierto: true, nombre: "Unica cosa" }]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// The ask: opening /registro#confirmar-un-dato stops with the heading «Confirmar un dato» visible below the fixed top bar,
+// on the Mac and on the phone. The invented household of tests/fixtures/tablero-hogar makes the page long enough for the
+// browser to bring the step to the window's top edge.
+test("§H-42 · /registro#confirmar-un-dato stops with the heading «Confirmar un dato» below the fixed bar, in the Mac window and on the phone", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "huecos-barra-"));
+  try {
+    const db = join(dir, "l.sqlite");
+    await sembrarHogar(db, { raiz: RAIZ, variante: "completo" });
+    const rutas = { db, local: join(dir, "local.json"), store: join(dir, "recl.json"), sesion: join(dir, "ses.json"), taxonomia: join(RAIZ, "taxonomy.json") };
+    const r = await manejar({ metodo: "GET", ruta: RUTAS.registro, consulta: {}, cuerpo: {}, ctx: { rutas, raiz: dir, bitacora: join(dir, "asesor"), hoy: HOY_TABLERO, apagar() {} } });
+    assert.equal(r.codigo, 200);
+    const [ruta, ancla] = PASO_CONFIRMAR_UN_DATO.split("#");
+    assert.equal(ruta, RUTAS.registro);
+    assertStopsBelowTheBar(t, { dir, page: r.cuerpo, fragment: ancla, nameSelector: "h2" });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

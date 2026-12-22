@@ -30,6 +30,9 @@ import { archivosIguales } from "../../datos-hogar.mjs";
 import { estadoDelInicio, panelDeInicio, CSS_INICIO } from "./inicio.mjs";
 
 
+// Links to «Confirmar un dato» open /registro#confirmar-un-dato, and the browser scrolls that step to the window's top
+// edge, under the sticky bar. `scroll-margin-top` stops it below the bar (`--alto-cabeza`, marco.mjs) so its heading
+// stays readable.
 export const CSS_REGISTRO = `
 .reg-ceja{font-size:var(--t-xs);letter-spacing:.08em;text-transform:uppercase;font-weight:600;color:var(--suave);line-height:1.3;margin:0 0 4px}
 .reg-volver{display:inline-flex;align-items:center;min-height:44px;font-size:14px;font-weight:600;text-decoration:none}
@@ -62,6 +65,7 @@ export const CSS_REGISTRO = `
 .reg-nota{font-size:14px;color:var(--suave)}
 .reg-hoja{gap:28px}
 .reg-hoja .k-franja{margin:0}
+#confirmar-un-dato{scroll-margin-top:calc(var(--alto-cabeza) + var(--sp-1))}
 .reg-pedidos{border-top:1px solid var(--linea)}
 .reg-pedidos .reg-fila:first-child{border-top:0}
 .reg-cosas .reg-fila{align-items:start}
