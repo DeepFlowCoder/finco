@@ -26,13 +26,28 @@ const partnerJudge = (m, r, c) => ({ ok: juzgarPermisoHogar({ login: PARTNER, me
 const onThePartnersPhone = (page) => caraDelHogar(page, { persona: { nombre: PEOPLE[1].nombre, rol: PEOPLE[1].rol }, clase: partnerJudge });
 
 /**
+ * The page as the Mac window shows it: the window marks its pages before they load (scripts/ventana-mac/Ventana.swift,
+ * a script at document start), and the mark shows the update control beside the version.
+ */
+const inTheWindow = (page) => {
+  const marked = page.replace(/<html\b/, '<html data-ventana="1"');
+  assert.notEqual(marked, page, "the page has a root element for the window to mark");
+  return marked;
+};
+
+/**
  * The bar's heights: the Mac window at the size it opens with (scripts/ventana-mac/Ventana.swift), alone and with the
- * identity row «¿Quién eres?» adds; the phone of tests/herramientas/arnes-visual.mjs, with the identity row the
+ * identity row «¿Quién eres?» adds; the same window narrowed to about 320 px, where the bar's first row (finco, the
+ * version, its update control and «apagar la app») takes two lines, alone, for the captain, who keeps «apagar la app»,
+ * and for the partner, who does not; the phone of tests/herramientas/arnes-visual.mjs, with the identity row the
  * household door composes.
  */
 const viewsOf = (page) => [
-  { view: "Mac window", html: page, width: 1280, height: 820 },
-  { view: "Mac window after «¿Quién eres?»", html: caraEnLaMac(page, PEOPLE[0]), width: 1280, height: 820 },
+  { view: "Mac window", html: inTheWindow(page), width: 1280, height: 820 },
+  { view: "Mac window after «¿Quién eres?»", html: inTheWindow(caraEnLaMac(page, PEOPLE[0])), width: 1280, height: 820 },
+  { view: "Mac window at 320 px", html: inTheWindow(page), width: 320, height: 820 },
+  { view: "Mac window at 320 px, the captain after «¿Quién eres?»", html: inTheWindow(caraEnLaMac(page, PEOPLE[0])), width: 320, height: 820 },
+  { view: "Mac window at 320 px, the partner after «¿Quién eres?»", html: inTheWindow(caraEnLaMac(page, PEOPLE[1])), width: 320, height: 820 },
   { view: "phone", html: onThePartnersPhone(page), width: 390, height: 844 },
 ];
 
@@ -85,9 +100,9 @@ addEventListener("message", (e) => { views[e.data.view] = e.data; document.query
 }
 
 /**
- * Asserts that `page` opened at `#fragment` stops the element with that id just below the top bar, in the Mac window,
- * the Mac window with its identity row and the phone, and that the point at the centre of its `nameSelector` belongs
- * to it. Its `scroll-margin-top` is the bar's height plus --sp-1 (4 px).
+ * Asserts that `page` opened at `#fragment` stops the element with that id just below the top bar, in each view of
+ * `viewsOf` (the Mac window wide and narrow, with and without its identity row, and the phone), and that the point at
+ * the centre of its `nameSelector` belongs to it. Its `scroll-margin-top` is the bar's height plus --sp-1 (4 px).
  */
 export function assertStopsBelowTheBar(t, { dir, page, fragment, nameSelector }) {
   const views = viewsOf(page);
