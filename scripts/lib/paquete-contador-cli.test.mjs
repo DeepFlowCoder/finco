@@ -1,4 +1,4 @@
-// Intent: the window saves the accountant's package by running `node scripts/datos.mjs contador` (FC-Entry 099). The
+// Intent: the window saves the accountant's package by running `node scripts/datos.mjs contador` (FC-Entry 100). The
 // program builds and saves it with the network denied (finco never sends it), the privacy gate finds nothing in the
 // two files it holds, and a request it cannot honour is refused before anything is written. Invented household only
 // (`tests/herramientas/hogar-contador.mjs`), in a copy of finco's tree.

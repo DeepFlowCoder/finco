@@ -70,7 +70,7 @@ year, nothing said which months had no statement, and nothing listed the certifi
 ## note
 
 Invented data only; no real household was read. Joint accounts stay out of a person's package and are counted on their own
-line: a deposit into one may be the other person's (FC-Entry 099). The window's side (`Datos.swift`, `Versiones.swift` and
+line: a deposit into one may be the other person's (FC-Entry 100). The window's side (`Datos.swift`, `Versiones.swift` and
 the `datos` scenario of `tests/herramientas/ventana-mac/main.swift`) was written on a Linux computer. Its Foundation-only
 files were type-checked with the swift.org Linux toolchain (Swift 6.1.2, `-swift-version 5`) against a stand-in for the
 AppKit window. The link parser was run on the page's links, and so was the rule that stops instead of replacing an existing

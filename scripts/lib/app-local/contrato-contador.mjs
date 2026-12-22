@@ -1,4 +1,4 @@
-// «Paquete para tu contador» (FC-Entry 099): the route and the validator of its page. It lives apart because
+// «Paquete para tu contador» (FC-Entry 100): the route and the validator of its page. It lives apart because
 // `contrato.mjs` cannot grow; like the other parts of the contract, it imports nothing.
 
 /** Only the Mac: the page reads the whole year of one person, and its save link works only in the finco window. */

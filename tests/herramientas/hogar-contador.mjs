@@ -1,4 +1,4 @@
-// hogar-contador — an invented household for the accountant's package (FC-Entry 099): two people, Ana and Beto, and
+// hogar-contador — an invented household for the accountant's package (FC-Entry 100): two people, Ana and Beto, and
 // accounts of each kind the package tells apart. Ana's debit account (holder Ana, statements every month of 2025 but
 // March, plus one in December 2024 and one in January 2026), Ana's card (from June 2025), Beto's account, a joint
 // account and one whose holder was never declared. The descriptions are worded like a bank prints them, so the live

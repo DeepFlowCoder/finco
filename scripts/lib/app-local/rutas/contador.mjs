@@ -1,4 +1,4 @@
-// «Paquete para tu contador» (FC-Entry 099): the page where the person picks a year and a person and sees what the
+// «Paquete para tu contador» (FC-Entry 100): the page where the person picks a year and a person and sees what the
 // package would carry, in counts. Saving is the window's: its link runs `node scripts/datos.mjs contador`.
 import { RUTAS } from "../contrato.mjs";
 import { vistaPreviaDelPaquete } from "../../paquete-contador-disco.mjs";

@@ -1,4 +1,4 @@
-// app-local/pantallas/contador — «Paquete para tu contador» (FC-Entry 099). A PURE view: it shows the year and the person
+// app-local/pantallas/contador — «Paquete para tu contador» (FC-Entry 100). A PURE view: it shows the year and the person
 // chosen and, in counts, what the package would carry and what would stay out. Saving happens only in the finco window
 // on the Mac: its `finco-ventana:contador` link opens the save panel; a browser shows a sentence instead. There is no
 // send or share control: the person hands the file over.

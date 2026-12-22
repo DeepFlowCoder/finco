@@ -1,4 +1,4 @@
-// paquete-contador-disco — builds and saves the accountant's package (FC-Entry 099), and reads what the page offers.
+// paquete-contador-disco — builds and saves the accountant's package (FC-Entry 100), and reads what the page offers.
 // The build follows «Exportar mis datos» (`datos-exportar.mjs`) step by step: the destination outside finco's folders and
 // classified as the person approved, the household's locks, the ledger copied through descriptors and checked, the .zip
 // written and READ BACK in a private temporary folder of this process, and only then published into the approved folder

@@ -1,4 +1,4 @@
-// Intent: the year-end accountant's package (FC-Entry 099; the captain's answers on its plan: six categories, one
+// Intent: the year-end accountant's package (FC-Entry 100; the captain's answers on its plan: six categories, one
 // package per person, no statement PDFs). Each package holds only the year's statement movements of the accounts and
 // cards whose declared holder is that person, in the six sections; cash, uncategorized movements and accounts without
 // a declared holder stay out and are counted; a month without a statement is a gap, never a zero; the sheet totals each

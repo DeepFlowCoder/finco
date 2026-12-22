@@ -1,4 +1,4 @@
-// paquete-contador-hoja — LEEME.html of the accountant's package (FC-Entry 099). PURE: it draws what
+// paquete-contador-hoja — LEEME.html of the accountant's package (FC-Entry 100). PURE: it draws what
 // `paquete-contador.mjs` selected and counted. One self-contained page: no script, no link, no font or picture from
 // anywhere, so it opens the same on any computer and prints whole. Its coverage strip is the household's shared one
 // (`bannerCobertura`), and its month grid uses the same glyphs and words: a month without a statement is a gap,

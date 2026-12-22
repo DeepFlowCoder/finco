@@ -1,4 +1,4 @@
-// Intent: «Paquete para tu contador» (FC-Entry 099). A link beside «Exportar mis datos» in «Tu registro» opens a page
+// Intent: «Paquete para tu contador» (FC-Entry 100). A link beside «Exportar mis datos» in «Tu registro» opens a page
 // where the person chooses a calendar year and a person; the package is saved only from the finco window on the Mac,
 // through its `finco-ventana:contador` link, and nothing on the page sends it anywhere. Invented household only
 // (`tests/herramientas/hogar-contador.mjs`).

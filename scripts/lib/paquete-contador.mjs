@@ -1,4 +1,4 @@
-// paquete-contador — the year-end package for the accountant (FC-Entry 099): which movements enter, what stays out
+// paquete-contador — the year-end package for the accountant (FC-Entry 100): which movements enter, what stays out
 // (counted, never listed) and the CSV it carries. PURE: rows, entities and the coverage map come in already read
 // (`paquete-contador-disco.mjs`); nothing here touches the disk or the clock. The sheet is `paquete-contador-hoja.mjs`.
 //

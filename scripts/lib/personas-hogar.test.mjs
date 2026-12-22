@@ -158,7 +158,7 @@ test("H8: todas las rutas reservadas conservan su clase, incluidos simulación y
     "POST /estados/simular", "POST /estados/guardar", "POST /estados/ocr/simular", "POST /estados/ocr/guardar",
     // FIC-17 pieza 2: agregar un ingreso desde la app es de la Mac, como la ficha.
     "GET /registro/ingreso", "POST /registro/ingreso/simular", "POST /registro/ingreso/guardar",
-    // The accountant's package reads a whole year of one person and is saved only from the finco window (FC-Entry 099).
+    // The accountant's package reads a whole year of one person and is saved only from the finco window (FC-Entry 100).
     "GET /registro/contador",
     // FIC-38: «Aparatos» (emparejar con QR, revocar) es de la Mac y del capitán.
     "GET /aparatos", "POST /aparatos/emparejar", "POST /aparatos/emparejar-atajo", "POST /aparatos/revocar",
