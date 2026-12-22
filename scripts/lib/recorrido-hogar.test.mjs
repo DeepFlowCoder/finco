@@ -73,8 +73,8 @@ test("recorrido · un hogar nuevo, de punta a punta, sin red y sin asesor", { ti
     await t.test("el ingreso y la tarjeta Amex se dan de alta por sus formularios", async () => {
       const ingreso = await altaDeIngreso(A.web, { etiqueta: "Ingreso inventado", modalidad: "observado", neto: "30000", "periodicidad-pago": "mensual", "dia-pago": "15", fuente: "declarado" });
       assert.ok(ingreso.ok, ingreso.paso);
-      // Sin pago mínimo de portal: con él, la página de Estados de esa tarjeta responde 500 tras cargar un estado de Amex.
-      const amex = await altaDeFicha(A.web, { entidad: "tarjeta", modo: "alta", etiqueta: "Tarjeta Amex", interes: "cobra", "v.institucion": "amex", "v.limite": "50000", "f.limite": "portal", "v.corte": "16", "f.corte": "portal", "v.pago": "8", "f.pago": "portal", "v.tasa": "40", "f.tasa": "portal", "fecha.portal": HOY_DIA });
+      // The minimum comes from the portal, so after its statement the card lacks only the balance at the cut-off (step 2 opens that page).
+      const amex = await altaDeFicha(A.web, { entidad: "tarjeta", modo: "alta", etiqueta: "Tarjeta Amex", interes: "cobra", "v.institucion": "amex", "v.limite": "50000", "f.limite": "portal", "v.corte": "16", "f.corte": "portal", "v.pago": "8", "f.pago": "portal", "v.tasa": "40", "f.tasa": "portal", "v.pago-minimo": "400", "f.pago-minimo": "portal", "fecha.portal": HOY_DIA });
       assert.ok(amex.ok, amex.paso);
       assert.deepEqual(leer(A.libro, "SELECT etiqueta, institucion FROM tarjeta"), [{ etiqueta: "Tarjeta Amex", institucion: "amex" }]);
     });
@@ -98,6 +98,9 @@ test("recorrido · un hogar nuevo, de punta a punta, sin red y sin asesor", { ti
       const amex = await incorporarEstado(A.web, { nombre: "amex-2026-01.pdf", bytes: estadoAmex(), consulta: traerAmex });
       entra(amex, 3);
       assert.ok(!amex.resultado.includes(DIFERENCIA_EXPLICADA), "an exact statement is not told as a difference");
+      const pagina = await A.web.get(traer);
+      assert.equal(pagina.codigo, 200, "the card's Estados page opens after its statement");
+      assert.match(textoVisible(pagina.cuerpo), /Tu estado de ene 2026 ya está\. Falta el saldo al corte: la lectura de tu estado no lo pudo confirmar\. .* Anotar el saldo al corte desde la app/);
 
       assert.deepEqual(leer(A.libro, "SELECT institucion, periodo FROM estado_cuenta ORDER BY institucion").map((x) => `${x.institucion}:${x.periodo}`),
         ["amex:2026-01", "bbva:2026-01", "hsbc:2026-01", "santander/likeu:2026-01"]);
