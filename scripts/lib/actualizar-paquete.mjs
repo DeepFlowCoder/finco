@@ -7,6 +7,8 @@
 //
 // RED: sólo `consultarOferta` y `instalarPaquete` la abren, y sólo cuando la persona presiona «Buscar
 // versión nueva» o «Instalar». La fuente es el repo público fijo; no hay bandera ni archivo que la mueva.
+// The only other thing reached is 127.0.0.1: the new version is rehearsed on a copy of the ledger and, once the package
+// is swapped, opens the real household (`version-ensayo-previo.mjs`) BEFORE it counts as installed.
 //
 // DATOS: este módulo no escribe en `data/` más que el registro de versión y el punto de restauración
 // (`crearPunto`), y sólo restaura el libro al VOLVER cuando la versión anterior no conoce sus migraciones.
@@ -26,6 +28,7 @@ import { falloVersion, restaurarParaVersion } from "./version-restaurar.mjs";
 import { cambiosDesde, exigirAppCerrada, guardarEstado, historial, leerEstadoVersion, marcaHistorial, migraciones } from "./version-registro.mjs";
 import { conciliarRegistro, leerPaquete } from "./version-paquete-estado.mjs";
 import { guardarOferta } from "./version-ofertas.mjs";
+import { abrirHogarConPaquete, ensayarVersionNueva } from "./version-ensayo-previo.mjs";
 
 export const REPOSITORIO = "DeepFlowCoder/finco";
 const RE_SHA = /^[a-f0-9]{40}$/;
@@ -159,6 +162,10 @@ export const SISTEMA = Object.freeze({
   chips: (app) => correr("lipo", ["-archs", join(app, "Contents/MacOS/finco")], "version-paquete-invalido").split(/\s+/),
   // El Node que trae la app tiene que arrancar: una app que no abre ni su propio Node no se instala.
   probar: (app) => correr(join(app, "Contents/Resources/bin/node"), ["--version"], "version-paquete-invalido"),
+  // The new version migrates a copy of the ledger and starts on it before the package is touched; after the swap it
+  // must open the real household before the record says it is installed.
+  ensayar: (opciones) => ensayarVersionNueva(opciones),
+  abrir: (opciones) => abrirHogarConPaquete(opciones),
 });
 
 function exigirEscribible(paquete) {
@@ -255,6 +262,8 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
       limpiezas.push(() => rmSync(nuevoApp, { recursive: true, force: true }));
       sistema.copiar(app, nuevoApp);
       sistema.probar(nuevoApp);
+      // Nothing of the household or the installed app has been touched yet: a failure here changes nothing.
+      await sistema.ensayar({ app: nuevoApp, libro: join(datos, LIBRO), fetchFn: sistema.fetchFn });
       objetivo = { version, commit };
     }
 
@@ -288,6 +297,9 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
     viejo = intercambiar(paquete, nuevoApp);
     const quedo = leerPaquete(paquete);
     if (quedo.commit !== objetivo.commit) throw falloVersion("version-paquete-invalido");
+    // A version counts as installed only after it opened the household; until then the previous one stays. Going back
+    // skips this: it is the way out when a version does not open, so it cannot depend on one.
+    if (!volver) await sistema.abrir({ app: paquete, carpeta: raiz, fetchFn: sistema.fetchFn });
     if (!volver) {
       rmSync(join(carpeta, "anterior"), { recursive: true, force: true });
       renameSync(join(carpeta, "anterior-nuevo"), join(carpeta, "anterior"));
@@ -317,11 +329,16 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
 
   async function deshacer() {
     try {
+      const habiaIntercambio = viejo !== null;
       if (viejo) { rmSync(paquete, { recursive: true, force: true }); renameSync(viejo, paquete); viejo = null; }
       if (!volver) {
-        // El código nuevo no llegó a abrir el libro (la app está cerrada), pero un punto no cuesta nada.
+        // After the swap the new code may have read the ledger while trying to open the household, but it never migrated it
+        // (the rehearsal did that on a copy): restoring the point is a cheap safeguard, not a repair.
         if (datosTocados) restaurarParaVersion(datos, pendiente.anterior.punto);
         guardarEstado(local, original);
+        // The failed open already copied the new code into the folder of use and marked it: the restored package copies its own
+        // back, otherwise its `ofertas` waits for a marker it never sees. Best effort: the record is already the previous one.
+        if (habiaIntercambio) { try { await sistema.abrir({ app: paquete, carpeta: raiz, fetchFn: sistema.fetchFn }); } catch { /* the window's next start copies it */ } }
         return;
       }
       if (datosTocados) throw new Error("datos-restaurados");

@@ -1,0 +1,124 @@
+// tanda: lenta
+// Intent: FINC-49, part volver-siempre: «before swapping the package, the new version rehearses its migrations on a
+// copy of the ledger and starts its server against that rehearsal; when that fails nothing changed», and a version
+// counts as installed only after it opened the household. It runs the REAL module on fake packages built from this
+// repository's code (tests/herramientas/ensayo-falso.mjs) over an invented ledger; only the Mac programs are stand-ins.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { openLedger, migrate } from "./ledger.mjs";
+import { abrirHogarConPaquete, ensayarVersionNueva } from "./version-ensayo-previo.mjs";
+import { paqueteFalso, sustitutosDeMac } from "../../tests/herramientas/ensayo-falso.mjs";
+
+const RAIZ = fileURLToPath(new URL("../../", import.meta.url));
+const LIBRO = "data/base_datos/ledger.sqlite";
+const sha = (ruta) => createHash("sha256").update(readFileSync(ruta)).digest("hex");
+const rehearsalFolders = () => readdirSync(tmpdir()).filter((n) => n.startsWith("finco-ensayo-previo-") || n.startsWith("finco-abrir-"));
+
+/** An installed household: its ledger has every migration but the newest, as if the previous version wrote it. */
+function hogar(t) {
+  const base = mkdtempSync(join(tmpdir(), "ensayo-previo-"));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const migraciones = join(base, "migraciones");
+  mkdirSync(migraciones);
+  const todas = readdirSync(join(RAIZ, "db/migrations")).filter((f) => f.endsWith(".sql")).sort();
+  for (const f of todas.slice(0, -1)) cpSync(join(RAIZ, "db/migrations", f), join(migraciones, f));
+  const carpeta = join(base, "finco");
+  mkdirSync(join(carpeta, "data/base_datos"), { recursive: true });
+  const db = openLedger(join(carpeta, LIBRO));
+  migrate(db, migraciones);
+  db.close();
+  return { base, carpeta, libro: join(carpeta, LIBRO) };
+}
+
+/** A fake finco.app of `version`; `ajustar` breaks its code. Returns the app folder. */
+function paquete(t, base, version, ajustar = () => {}) {
+  const sust = sustitutosDeMac(join(base, `sust-${version}`));
+  const destino = join(base, `dmg-${version}`);
+  paqueteFalso({ version, destino, sustitutos: sust, ajustar });
+  const montaje = join(base, `app-${version}-${Math.random().toString(36).slice(2)}`);
+  mkdirSync(montaje);
+  execFileSync("tar", ["-xf", join(destino, readdirSync(destino).find((f) => f.endsWith(".dmg"))), "-C", montaje]);
+  return { app: join(montaje, "finco.app"), sust };
+}
+
+const puertoLibre = () => new Promise((ok) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)); }); });
+
+async function entorno(t, sust) {
+  const antes = { PATH: process.env.PATH, PUERTO_APP: process.env.PUERTO_APP, FC_CANDADOS_RAIZ: process.env.FC_CANDADOS_RAIZ };
+  process.env.PATH = `${sust}:${antes.PATH}`;
+  process.env.PUERTO_APP = String(await puertoLibre());
+  process.env.FC_CANDADOS_RAIZ = mkdtempSync(join(tmpdir(), "ensayo-previo-candados-"));
+  t.after(() => {
+    rmSync(process.env.FC_CANDADOS_RAIZ, { recursive: true, force: true });
+    for (const [k, v] of Object.entries(antes)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  });
+}
+
+const escucha = (puerto) => fetch(`http://127.0.0.1:${puerto}/`, { signal: AbortSignal.timeout(2000) }).then(() => true, () => false);
+
+test("a healthy new version migrates the copy, starts on it and leaves the live ledger and no folder behind", { timeout: 240_000 }, async (t) => {
+  const h = hogar(t);
+  const { app, sust } = paquete(t, h.base, "v1.8");
+  await entorno(t, sust);
+  const antes = sha(h.libro), carpetas = rehearsalFolders().length;
+  await ensayarVersionNueva({ app, libro: h.libro, fetchFn: fetch, puerto: Number(process.env.PUERTO_APP) });
+  assert.equal(sha(h.libro), antes, "the rehearsal wrote to the live ledger");
+  assert.equal(rehearsalFolders().length, carpetas, "the rehearsal left its copy behind");
+  assert.equal(await escucha(process.env.PUERTO_APP), false);
+});
+
+test("a new version whose migration fails is refused with its own code and the live ledger is untouched", { timeout: 240_000 }, async (t) => {
+  const h = hogar(t);
+  const { app, sust } = paquete(t, h.base, "v1.8", (c) => writeFileSync(join(c, "db/migrations/9999_rota.sql"), "ESTO NO ES SQL;\n"));
+  await entorno(t, sust);
+  const antes = sha(h.libro), carpetas = rehearsalFolders().length;
+  await assert.rejects(ensayarVersionNueva({ app, libro: h.libro, fetchFn: fetch }), { codigo: "version-ensayo-migracion" });
+  assert.equal(sha(h.libro), antes);
+  assert.equal(rehearsalFolders().length, carpetas);
+});
+
+test("a new version whose server does not start is refused with its own code and leaves the live ledger and no folder behind", { timeout: 240_000 }, async (t) => {
+  const h = hogar(t);
+  const { app, sust } = paquete(t, h.base, "v1.8", (c) => unlinkSync(join(c, "scripts/onboarding-formulario.mjs")));
+  await entorno(t, sust);
+  const antes = sha(h.libro), carpetas = rehearsalFolders().length;
+  await assert.rejects(ensayarVersionNueva({ app, libro: h.libro, fetchFn: fetch }), { codigo: "version-ensayo-arranque" });
+  assert.equal(sha(h.libro), antes);
+  assert.equal(rehearsalFolders().length, carpetas);
+});
+
+test("opening the real household: a version that opens it passes and one that does not is refused", { timeout: 240_000 }, async (t) => {
+  const h = hogar(t);
+  const sano = paquete(t, h.base, "v1.8");
+  await entorno(t, sano.sust);
+  await abrirHogarConPaquete({ app: sano.app, carpeta: h.carpeta, fetchFn: fetch });
+  assert.equal(await escucha(process.env.PUERTO_APP), false, "the server stayed up after the check");
+  const roto = paquete(t, h.base, "v1.9", (c) => unlinkSync(join(c, "scripts/onboarding-formulario.mjs")));
+  await assert.rejects(abrirHogarConPaquete({ app: roto.app, carpeta: h.carpeta, fetchFn: fetch }), { codigo: "version-no-abrio-hogar" });
+});
+
+test("a version whose own go-back program does not run counts as not opened: the window could not offer the way back", { timeout: 240_000 }, async (t) => {
+  const h = hogar(t);
+  const { app, sust } = paquete(t, h.base, "v1.8", (c) => writeFileSync(join(c, "scripts/actualizar-paquete.mjs"), "process.exit(1);\n"));
+  await entorno(t, sust);
+  await assert.rejects(abrirHogarConPaquete({ app, carpeta: h.carpeta, fetchFn: fetch }), { codigo: "version-no-abrio-hogar" });
+});
+
+test("a new version whose server starts but cannot show «Tu registro» is refused", { timeout: 240_000 }, async (t) => {
+  const h = hogar(t);
+  const { app, sust } = paquete(t, h.base, "v1.8", (c) => {
+    const ruta = join(c, "scripts/lib/app-local/rutas/comun.mjs");
+    writeFileSync(ruta, readFileSync(ruta, "utf8").replace("paginaRegistro(estado)", "paginaRegistroRota(estado)"));
+  });
+  await entorno(t, sust);
+  await assert.rejects(ensayarVersionNueva({ app, libro: h.libro, fetchFn: fetch, puerto: Number(process.env.PUERTO_APP) }), { codigo: "version-ensayo-arranque" });
+  // Here the server did listen: it must be gone once the refusal is raised.
+  assert.equal(await escucha(process.env.PUERTO_APP), false);
+});

@@ -87,10 +87,12 @@ function ofertaDeVersion(o, instalada) {
   } else {
     cuerpo = `<p>Esta copia no es la app instalada: no sé cuál es la siguiente versión.</p>`;
   }
+  const sinAnterior = !o.puede_volver && ["lista", "al-dia", "sin-consultar", "no-leida"].includes(o.estado)
+    ? `<p class="nov-nota nov-mac">No hay una versión anterior guardada. finco la guarda cuando instalas una versión nueva desde aquí, y se usa al volver.</p>` : "";
   const omitidas = o.omitidas.map(({ version, motivo }) => `<p class="nov-nota">${esc(version)} no se ofrece: ${MOTIVOS.get(motivo) ?? "no se pudo verificar esa versión"}.</p>`).join("");
   acciones.push(`<a href="${ENLACE("buscar")}">Buscar versión nueva</a>`);
   if (o.puede_volver) acciones.push(`<a href="${ENLACE("volver")}">Volver a la versión anterior</a>`);
-  return franja("nov-version-nueva", "Versión nueva", o.estado === "lista" ? o.version : "", panel(titulo, detalle, `${cuerpo}${omitidas}<p class="nov-acciones nov-mac">${acciones.join("")}</p>`));
+  return franja("nov-version-nueva", "Versión nueva", o.estado === "lista" ? o.version : "", panel(titulo, detalle, `${cuerpo}${sinAnterior}${omitidas}<p class="nov-acciones nov-mac">${acciones.join("")}</p>`));
 }
 
 export function paginaNovedades(e) {

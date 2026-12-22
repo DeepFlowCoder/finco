@@ -220,3 +220,15 @@ counted. Joint accounts are left out because a deposit there may be the other pe
 not the person's does not leave. Hand-noted and provisional movements never go in. Descriptions lose anything the privacy
 detector recognizes (RFC, CURP, e-mail, long numbers down to their last 4 digits) and the program refuses to save when either
 file still holds one. Never inside: RFC, CURP, full account, card or CLABE numbers, addresses, policy numbers, statement PDFs.
+
+## FC-Entry 101 — going back does not depend on the new version, and a version counts as installed only after it opened the household
+
+**GO:** the captain approved the two vision lines and the resist line in STRATEGY.md (section «Local, and only approved versions»
+and «A change must be resisted when it»).
+
+The package engine now rehearses the new version before it swaps anything (its migrations on a private copy of the ledger, then
+its server on that copy) and counts it as installed only after it opened the real household; the Mac window offers going back
+from its menu and from the failure alert, with the server down. The signature and key lines of the same plan belong to a later piece.
+
+Costs: an install takes longer by one rehearsal; a version whose server cannot start is refused instead of installed. If even the
+copy of the code to the folder of use fails, the window cannot read what is saved: its alert offers nothing and the menu item says the saved versions could not be read.

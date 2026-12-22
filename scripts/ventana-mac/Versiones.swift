@@ -59,6 +59,12 @@ enum Versiones {
         return "finco se apaga unos minutos. Descarga la versión nueva de GitHub, comprueba su huella SHA256, guarda la versión que tienes y un punto de restauración de tus datos, y se vuelve a abrir. Tus datos no se tocan. Si algo falla, te quedas con la versión que tienes."
     }
 
+    /// What is said when there is nothing to go back to, with the reason.
+    static let sinAnterior = "No hay una versión anterior guardada. finco la guarda cuando instalas una versión nueva desde aquí, y se usa al volver."
+
+    /// What is said when the saved versions could not be read: it must not claim that none is saved.
+    static let sinLectura = "No pude leer las versiones guardadas, así que no sé si hay una anterior. Inténtalo en un momento."
+
     static func esVersion(_ s: String) -> Bool { s.range(of: #"^v\d+\.\d+(\.\d+)?$"#, options: .regularExpression) != nil }
 
     /// Both prompts from the package command end with the same confirmation suffix.
@@ -89,6 +95,9 @@ enum Versiones {
         case "version-sin-permiso": return "finco no puede reemplazarse donde está. Arrastra finco a Aplicaciones y ábrelo desde ahí."
         case "version-copia-fallo": return "No pude copiar el paquete (¿falta espacio en el disco?)."
         case "escritura-en-curso": return "Algo estaba escribiendo tus datos."
+        case "version-ensayo-migracion": return "La versión nueva no pudo actualizar una copia de tus datos en la prueba previa."
+        case "version-ensayo-arranque": return "La versión nueva no arrancó en la prueba previa con una copia de tus datos."
+        case "version-no-abrio-hogar": return "La versión nueva no abrió tu registro después de instalarse, así que quedó la anterior."
         case "version-recuperacion-pendiente": return "Quedó a medias. Usa «Volver» para terminar la vuelta a la versión anterior."
         default: return "Falló una comprobación."
         }

@@ -27,8 +27,12 @@ let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 // Oculta siempre: el arnés ordena la ventana casi transparente y sin foco (ni la ve la persona).
 let entorno = ProcessInfo.processInfo.environment
-let deVersiones = ["versiones", "rehacer-real", "datos"].contains(escenario)
+let deVersiones = ["versiones", "rehacer-real", "datos", "volver-sin-servidor"].contains(escenario)
 func ruta(_ clave: String) -> URL? { deVersiones ? entorno[clave].map { URL(fileURLWithPath: $0) } : nil }
+// A previous version is saved from the start: the failure sheet reads it from disk before it says what it offers.
+if escenario == "volver-sin-servidor", let e = entorno["FC_ESTADO_VERSION"] {
+    try! #"{"estado":"al-dia","version":null,"actual":"v1.1","puede_volver":true}"#.write(toFile: e + "/oferta.json", atomically: true, encoding: .utf8)
+}
 let v = Ventana(servidor: URL(fileURLWithPath: args[2]), apagar: URL(fileURLWithPath: args[3]),
                 ofertas: ruta("FC_OFERTAS"), cambiar: ruta("FC_CAMBIAR"), datos: ruta("FC_DATOS"),
                 ejecutable: ruta("FC_EJECUTABLE"), trasCambio: escenario == "tras-cambio" ? entorno["FC_TRAS_CAMBIO"] : nil,
@@ -549,6 +553,100 @@ Task { @MainActor in
         v.window.setFrame(NSRect(x: 140, y: 160, width: 910, height: 640), display: true)
         try? await Task.sleep(nanoseconds: 500_000_000)
         registro["guardado"] = UserDefaults.standard.string(forKey: "NSWindow Frame \(nombreMarco)") ?? ""
+        imprimirYSalir()
+    case "volver-sin-servidor":
+        // The server never comes up (`servidor-roto.sh` exits without a link) while a previous version is saved: the
+        // failure sheet offers going back, and so does the finco menu, with no server and no network at any point.
+        let estado = URL(fileURLWithPath: entorno["FC_ESTADO_VERSION"]!)
+        func oferta(_ json: String) { try! json.write(to: estado.appendingPathComponent("oferta.json"), atomically: true, encoding: .utf8) }
+        func registroCambios() -> [String] { ((try? String(contentsOf: estado.appendingPathComponent("cambiar.log"), encoding: .utf8)) ?? "").split(separator: "\n").map(String.init) }
+        func lista(_ clave: String) -> [String] { (registro[clave] as? [String]) ?? [] }
+        func relanzado(_ n: Int) async -> Bool { await esperar(40) { lista("relanzos").count == n && !v.cambiandoVersion } }
+        // Every relaunch starts the broken server stand-in again, which presents its own failure a moment later: wait until
+        // none arrives for two seconds, so the next step reads only the failure it caused.
+        func calmar() async {
+            var antes = -1
+            while antes != lista("fallos").count { antes = lista("fallos").count; try? await Task.sleep(nanoseconds: 2_000_000_000) }
+        }
+        // With real sheets: wait for the relaunch's own failure sheet and end it without quitting, so exactly one is up later.
+        func despejarHoja() async {
+            if await esperar(15, { v.window.attachedSheet != nil }), let hoja = v.window.attachedSheet { v.hojaDeFalloSoltada = true; v.window.endSheet(hoja) }
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+        }
+        _ = await esperar(40) { !lista("fallos").isEmpty }
+        registro["ofreceVolverAlFallar"] = v.ofreceVolverEnFallo
+        registro["textoFallo"] = lista("fallos").first ?? ""
+        registro["menuTieneVolver"] = items().contains { $0.title == "Volver a la versión anterior…" }
+        registro["servidorNuncaVivo"] = v.inicio == nil
+        // Nothing saved: the menu item only says why, and nothing runs.
+        oferta(#"{"estado":"al-dia","version":null,"actual":"v1.1","puede_volver":false}"#)
+        registro["pulsoSinAnterior"] = pulsar("Volver a la versión anterior…")
+        _ = await esperar(20) { lista("avisos").last == Versiones.sinAnterior }
+        registro["avisoSinAnterior"] = lista("avisos").last ?? ""
+        registro["cambiosSinAnterior"] = registroCambios()
+        // A saved version whose data must be restored: the menu runs the go-back with BOTH confirmations.
+        oferta(#"{"estado":"al-dia","version":null,"actual":"v1.1","puede_volver":true}"#)
+        FileManager.default.createFile(atPath: estado.appendingPathComponent("esquema").path, contents: Data())
+        respuestas = [true, true]
+        registro["pulsoConAnterior"] = pulsar("Volver a la versión anterior…")
+        registro["volvioDesdeMenu"] = await relanzado(1)
+        registro["preguntasMenu"] = lista("preguntas")
+        registro["cambiosMenu"] = registroCambios()
+        // The same go-back from the failure sheet's second button.
+        oferta(#"{"estado":"al-dia","version":null,"actual":"v1.1","puede_volver":true}"#)
+        respuestas = [true, true]
+        v.volverDesdeFallo()
+        registro["volvioDesdeFallo"] = await relanzado(2)
+        registro["cambiosTotales"] = registroCambios()
+        await calmar()
+        // A failure with no saved version offers nothing to go back to: the body carries no go-back sentence.
+        oferta(#"{"estado":"al-dia","version":null,"actual":"v1.1","puede_volver":false}"#)
+        v.fallado = false
+        v.buscarVersion(); _ = await esperar(20) { !v.buscando && v.oferta?.puedeVolver == false }
+        let antesFallos = lista("fallos").count
+        v.fallo("finco no volvió a encender.")
+        _ = await esperar(40) { lista("fallos").count > antesFallos }
+        registro["ofreceVolverSinAnterior"] = v.ofreceVolverEnFallo
+        registro["textoFalloSinAnterior"] = lista("fallos").last ?? ""
+        // The harness normally replaces the failure sheet. Here the real one attaches, and the menu's go-back must end it
+        // without quitting finco, ask its confirmations, and bring the sheet back when it stops at a message.
+        await calmar()
+        v.mostrarFallo = nil
+        oferta(#"{"estado":"al-dia","version":null,"actual":"v1.1","puede_volver":true}"#)
+        v.buscarVersion(); _ = await esperar(20) { !v.buscando && v.oferta?.puedeVolver == true }
+        v.fallado = false
+        v.fallo("finco no volvió a encender.")
+        _ = await esperar(40) { v.window.attachedSheet != nil }
+        registro["hojaReal"] = v.window.attachedSheet != nil
+        respuestas = [true, true]
+        registro["pulsoConHoja"] = pulsar("Volver a la versión anterior…")
+        // Read right after the press, before the relaunch's own failure can attach another sheet.
+        registro["hojaSoltada"] = v.window.attachedSheet == nil
+        registro["volvioConHoja"] = await relanzado(3)
+        await despejarHoja()
+        oferta(#"{"estado":"al-dia","version":null,"actual":"v1.1","puede_volver":false}"#)
+        v.buscarVersion(); _ = await esperar(20) { !v.buscando && v.oferta?.puedeVolver == false }
+        v.fallado = false
+        v.fallo("finco no volvió a encender.")
+        _ = await esperar(40) { v.window.attachedSheet != nil }
+        _ = pulsar("Volver a la versión anterior…")
+        _ = await esperar(40) { lista("avisos").last == Versiones.sinAnterior }
+        registro["avisoConHoja"] = lista("avisos").last ?? ""
+        // The failure sheet is back after the message, so the reason and «Cerrar» are not lost.
+        registro["hojaVuelve"] = await esperar(40) { v.window.attachedSheet != nil }
+        if let hoja = v.window.attachedSheet { v.hojaDeFalloSoltada = true; v.window.endSheet(hoja) }
+        v.mostrarFallo = { anotar("fallos", $0) }
+        // The window says why a refused version was refused, one sentence per refusal code of the new checks.
+        oferta(#"{"estado":"lista","version":"v1.2","actual":"v1.1","puede_volver":true}"#)
+        v.buscarVersion(); _ = await esperar(20) { !v.buscando && v.oferta?.version == "v1.2" }
+        for codigo in ["version-ensayo-migracion", "version-ensayo-arranque", "version-no-abrio-hogar"] {
+            try! codigo.write(to: estado.appendingPathComponent("fallo"), atomically: true, encoding: .utf8)
+            let antes = lista("avisos").count
+            respuestas = [true]
+            v.cambiarVersion(["instalar", "v1.2"], version: "v1.2", volver: false)
+            _ = await esperar(40) { lista("avisos").count > antes && !v.cambiandoVersion }
+            anotar("avisosRechazo", lista("avisos").last ?? "")
+        }
         imprimirYSalir()
     case "marco-leer":
         registro["cargo"] = await cargada("Inicio")
