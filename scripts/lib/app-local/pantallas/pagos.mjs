@@ -145,6 +145,7 @@ const CSS_PAGOS = `
 .mq-otro[open]{flex-basis:100%}
 .mq-otro-campos{display:grid;gap:var(--sp-2);margin-top:var(--sp-2)}
 .mq-nota{margin:var(--sp-2) 0 var(--sp-4);color:var(--t-suave);font-size:var(--t-xs)}
+.mq-lista:not(:has(form))+.mq-nota{display:none}
 @media (max-width:640px){.mq-resumen{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4)}.mq-lista{padding-inline:var(--sp-4)}.mq-pago{grid-template-columns:minmax(0,1fr);gap:var(--sp-2)}.mq-pago .acc{justify-content:flex-start}}
 `.trim();
 
@@ -159,6 +160,8 @@ export function paginaPagos(e) {
     ? `<div class="marca-hueco"><span class="clase">⚠ ${alertas.length === 1 ? "Un pago marcado no casa" : `${alertas.length} pagos marcados no casan`} con el documento</span> — retíralos y vuelve a marcar el monto real, o revisa la fecha.</div>` : "";
   const filas = e.por_pagar.map((x) => formularioDeMarca(x, e.hoy)).join("\n");
   const cobertura = e.cobertura ? tiraDeCobertura(e.cobertura) : "";
+  // The note explains the row buttons. The household door removes every form a read-only role cannot use, after this
+  // page is drawn, so the stylesheet hides the note when the list above it has none (and when there are no debts).
   const cuerpo = `${resumen}${cobertura}${aviso}
 ${bloqueSimulacion(e.simulacion)}
 <section class="mq-lista"><h2>¿Qué pagaste?</h2>
