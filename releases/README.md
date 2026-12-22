@@ -95,7 +95,7 @@ The app installs an approved version and goes back to the previous one from its 
 engine: `scripts/lib/actualizar-paquete.mjs`, called by the package's `instalador/ofertas.sh` and `instalador/cambiar.sh`.
 An install does not replace the household data. Publishing a release does not install it on anyone's Mac.
 
-- **Install.** Download the `.dmg` of the tag, check it against its published SHA256, mount it, check version, commit,
+- **Install.** Download the `.dmg` of the tag, check it against its published SHA256 and its `.sig` (a signature from a key in `scripts/lib/llaves-firma.json`) before mounting anything, mount it, check version, commit,
   signature and chip; rehearse the new version on a private copy of the ledger (migrations, then its server and «Tu
   registro»), refusing with nothing changed when that fails; copy the running `finco.app` to `.versiones/anterior-nuevo` and take a restore point of the
   ledger. The swap is two renames (the package moves to `.finco-viejo-*`, the new app takes its place). Each rename is
@@ -165,6 +165,7 @@ no longer typed apart (`NOTAS_ES` does not grow). The release page carries the E
 2. `armar` builds the Apple silicon dmg on a `macos-` runner, with a build provenance attestation
    (`gh attestation verify`).
 3. `borrador` creates the release **as a draft** with the dmg, its `.sha256` and the notes page.
+   `firma` then stops the run, red, until the draft carries `finco-X.Y-arm64.dmg.sig`: see «Signing a version».
 4. `ensayo` installs the previously published dmg on an invented household, offers it the new one from a local
    server (`FC_VERSIONES_FUENTE`), installs it, opens the household, migrates its ledger and goes back to the previous
    one; it opens the household with all three.
@@ -174,8 +175,10 @@ no longer typed apart (`NOTAS_ES` does not grow). The release page carries the E
    and `tesseract`, with one image-only statement through OCR. A red journey stops the publication; its screenshots and
    pages are the `recorrido-capturas` artifact. The same workflow runs once a day on `main` (it opens or comments on the
    `recorrido-alarma` issue through `recorrido-alarma.yml` when red) and by `workflow_dispatch` on a branch whose file is
-   on `main`; those runs also repeat the update and go-back rehearsal (`ensayar.mjs`) that a release runs in `ensayo`, plus one step
-   it does not: the candidate is installed again, its server is broken so it does not open, and going back works with it down.
+   on `main`; those runs also repeat the update and go-back rehearsal (`ensayar.mjs`) that a release runs in `ensayo`, but only while the
+   published version carries no signing keys: from then on the candidate (unsigned, built from `main`) must be refused by it and the
+   update and go-back are skipped, saying so. The rehearsal adds one step
+   a release does not: the candidate is installed again, its server is broken so it does not open, and going back works with it down.
    Outside a release the dmg is built with `empaquetar.sh`, labelled as the next version, and offered over the latest
    published one.
 6. `publicar` compares the draft's bytes with what was rehearsed, creates and pushes the annotated tag and publishes.
@@ -191,6 +194,18 @@ its run. To repeat a publication by hand, run `workflow_dispatch` from `main` wi
 draft and starts again. A tag already on the notes commit (a run that failed between pushing it and publishing, which the
 tag ruleset does not let anyone delete) does not stop it: `publicar` sees the tag is there and only publishes the draft.
 A tag on any other commit refuses.
+
+**Signing a version.** Each release is signed on the maintainer's own Mac, never by GitHub: the key lives in the Secure Enclave and
+signs with Touch ID. After `borrador`, the `firma` job fails and says so; the maintainer, in a checkout of the release commit, runs
+`node ops/dev/firma/firmar-version.mjs vX.Y`. It downloads the draft's dmg, checks its hash and build attestation, signs, checks the
+signature with the same code the app runs, attaches it to the draft and asks the workflow to re-run its failed jobs (the same
+bytes carry on: rehearsal, publication, public check). `--recuperacion` signs with the recovery key read from standard input.
+The app trusts only the public keys in `scripts/lib/llaves-firma.json`; the release flow refuses a commit that does not carry both.
+**Key ceremony (once, the maintainer's):** `node ops/dev/firma/ceremonia.mjs enclave`, then `recuperacion` (its private half
+appears only on the terminal: copy it to the password manager), then `comprobar`; commit the changed key file in a pull request.
+`ops/dev/firma/prueba-enclave.sh` proves on a Mac that an ad hoc signed helper can use a Secure Enclave key. **Transition:** the
+first version that carries the keys is installed by older copies the old way (hash only); every later one needs the signature.
+To repeat a publication with `workflow_dispatch` replaces the draft, and with it the signature: sign again.
 
 **Apple silicon only.** There is no dmg for Intel and the download page says so. The window and the installer do not change.
 

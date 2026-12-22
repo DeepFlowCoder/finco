@@ -5,13 +5,17 @@
 // (tests/herramientas/ensayo-falso.mjs); what it does not prove, the real signed dmg, that tool states.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, readdirSync, readFileSync, rmSync, unlinkSync } from "node:fs";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ensayar } from "../../ops/dev/publicacion/ensayar.mjs";
 import { exigirAppCerrada } from "./version-registro.mjs";
+import { idDeLlave, mensajeFirmado } from "./firma-formato.mjs";
+import { textoDeFirma } from "../../ops/dev/firma/formato-dev.mjs";
 import { paqueteFalso, sustitutosDeMac } from "../../tests/herramientas/ensayo-falso.mjs";
 
 // The notes page the offer requires (`notasParaPersonas`): without it the version is skipped as «sin-notas».
@@ -37,7 +41,15 @@ Under the hood: 0 changes you don't see.
 
 const puertoLibre = () => new Promise((ok) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 
-async function ensayo({ ajustarNuevo, ajustarPrevio = () => {} }) {
+// Real P-256 keys: the previous version trusts `confiada`; `firma` picks who signs the new dmg (or nobody).
+const llaveDePrueba = () => {
+  const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const spki = publicKey.export({ type: "spki", format: "der" }).toString("base64");
+  return { privateKey, spki, id: idDeLlave(spki) };
+};
+
+async function ensayo({ ajustarNuevo, ajustarPrevio = () => {}, firma = "buena", sinFirmaAdmitida = false, previoSinLlaves = false }) {
+  const confiada = llaveDePrueba(), ajena = llaveDePrueba();
   const t = mkdtempSync(join(tmpdir(), "ensayo-pub-"));
   // `node --test` marks its children; without removing it the package's programs speak the test protocol.
   delete process.env.NODE_TEST_CONTEXT;
@@ -46,13 +58,21 @@ async function ensayo({ ajustarNuevo, ajustarPrevio = () => {} }) {
     const sust = sustitutosDeMac(join(t, "sust"));
     const previo = join(t, "previo"), nuevo = join(t, "nuevo");
     // The previous version does not know the last migration: the switch must migrate the household and going back must restore it.
-    paqueteFalso({ version: "v1.7", destino: previo, sustitutos: sust, ajustar: (c) => { const m = join(c, "db/migrations"); unlinkSync(join(m, readdirSync(m).sort().at(-1))); ajustarPrevio(c); } });
+    paqueteFalso({ version: "v1.7", destino: previo, sustitutos: sust, ajustar: (c) => { const m = join(c, "db/migrations"); unlinkSync(join(m, readdirSync(m).sort().at(-1))); ajustarPrevio(c);
+      if (previoSinLlaves) unlinkSync(join(c, "scripts/lib/llaves-firma.json"));
+      else writeFileSync(join(c, "scripts/lib/llaves-firma.json"), JSON.stringify({ formato: 1, llaves: [{ id: confiada.id, papel: "enclave", spki: confiada.spki }] })); } });
     const { sha } = paqueteFalso({ version: "v1.8", destino: nuevo, sustitutos: sust, ajustar: ajustarNuevo });
+    const dmg = readdirSync(nuevo).find((f) => f.endsWith(".dmg"));
+    if (firma !== "ausente") {
+      const k = firma === "de-otra-llave" ? ajena : confiada;
+      const sha256 = createHash("sha256").update(readFileSync(join(nuevo, dmg))).digest("hex");
+      writeFileSync(join(nuevo, `${dmg}.sig`), textoDeFirma(k.id, sign("sha256", mensajeFirmado({ version: "v1.8", nombre: dmg, sha256 }), { key: k.privateKey, dsaEncoding: "der" })));
+    }
     const notas = join(t, "notas.md");
     writeFileSync(notas, NOTAS);
     process.env.PATH = `${sust}:${antes}`;
     process.env.PUERTO_APP = String(await puertoLibre());
-    return await ensayar({ version: "v1.8", sha, nuevo, previo, previa: "v1.7", notas, chip: "x86_64", decir: () => {} });
+    return await ensayar({ version: "v1.8", sha, nuevo, previo, previa: "v1.7", notas, chip: "x86_64", sinFirmaAdmitida, decir: () => {} });
   } finally {
     process.env.PATH = antes;
     if (puerto === undefined) delete process.env.PUERTO_APP; else process.env.PUERTO_APP = puerto;
@@ -119,4 +139,43 @@ test("a new version whose migration fails is not published: caught by the rehear
 
 test("a new version that does not start is not published: caught by the rehearsal when the installing engine does not rehearse", { timeout: 240_000 }, async () => {
   await assert.rejects(ensayo({ ajustarNuevo: sinArranque, ajustarPrevio: motorSinEnsayoPrevio }), (e) => e.paso === "hogar-no-abre");
+});
+
+// Intent: FINC-70, «the updater refuses a package without a valid signature from an embedded key»: the rehearsal runs the
+// previous version's own engine, so a new version nobody signed, or a stranger signed, is never offered and never published.
+test("a new version without the maintainer's signature is not offered by the previous version, so it is not published", { timeout: 240_000 }, async () => {
+  await assert.rejects(ensayo({ ajustarNuevo: () => {}, firma: "ausente" }), (e) => e.paso === "sin-oferta");
+});
+
+test("a new version signed by a key the previous version does not trust is refused by its engine", { timeout: 240_000 }, async () => {
+  await assert.rejects(ensayo({ ajustarNuevo: () => {}, firma: "de-otra-llave" }), (e) => e.paso === "cambiar-fallo" && /version-firma-desconocida/.test(e.message));
+});
+
+// Intent: FINC-70, «a transition version, installed the old way, teaches installed copies the keys»: a copy whose engine is the
+// one from before signatures (the last commit without them, never itself released) knows no keys and asks for no `.sig`, so it
+// installs the new, unsigned version by its hash alone. The engine actually published is judged by the release's own `ensayo`
+// job against the real previous dmg; this test covers only the old way of installing.
+const SIN_FIRMAS = "e7f050bb6c56f0ede68520aa29c6fa727e7c176d";
+const motorAnteriorALasFirmas = (c) => writeFileSync(join(c, "scripts/lib/actualizar-paquete.mjs"),
+  execFileSync("git", ["show", `${SIN_FIRMAS}:scripts/lib/actualizar-paquete.mjs`], { encoding: "utf8", maxBuffer: 1 << 24 }));
+
+test("an engine from before signatures (e7f050b) installs the first keyed version by its hash alone", { timeout: 240_000 }, async () => {
+  await ensayo({ ajustarNuevo: () => {}, ajustarPrevio: motorAnteriorALasFirmas, firma: "ausente" });
+});
+
+// Intent: FINC-70, the daily journey («comprobar que rechaza la versión sin firma y saltar ese ensayo»): with `sinFirmaAdmitida` and
+// an unsigned candidate, a previous package that carries keys must refuse it, and the verdict comes from its keys file, not from
+// what it happens to do.
+test("an unsigned candidate with the option set: a keyed previous version refuses it and the update rehearsal is skipped", { timeout: 240_000 }, async () => {
+  const r = await ensayo({ ajustarNuevo: () => {}, firma: "ausente", sinFirmaAdmitida: true });
+  assert.equal(r.modo, "rechazo-sin-firma");
+});
+
+test("an unsigned candidate with the option set: a keyed previous version that would install it turns the step red", { timeout: 240_000 }, async () => {
+  await assert.rejects(ensayo({ ajustarNuevo: () => {}, ajustarPrevio: motorAnteriorALasFirmas, firma: "ausente", sinFirmaAdmitida: true }), (e) => e.paso === "sin-firma-ofrecida");
+});
+
+test("an unsigned candidate with the option set: a previous version without keys runs the whole update and go-back rehearsal", { timeout: 240_000 }, async () => {
+  const r = await ensayo({ ajustarNuevo: () => {}, ajustarPrevio: motorAnteriorALasFirmas, previoSinLlaves: true, firma: "ausente", sinFirmaAdmitida: true });
+  assert.equal(r.modo, "completo");
 });

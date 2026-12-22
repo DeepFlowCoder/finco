@@ -5,7 +5,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,12 +30,27 @@ import { historial, leerEstadoVersion, marcaHistorial, migraciones } from "./ver
 import { guardarOferta, leerOferta } from "./version-ofertas.mjs";
 import { cambiarPaquete, consultarOferta, fuenteDeVersiones, leerHuella, ofertas } from "./actualizar-paquete.mjs";
 import { conciliarRegistro, leerPaquete } from "./version-paquete-estado.mjs";
+import { leerLlaves, verificarFirma } from "./firma-version.mjs";
+import { idDeLlave, mensajeFirmado } from "./firma-formato.mjs";
 
 const RAIZ = fileURLToPath(new URL("../../", import.meta.url));
 const FUENTE = fuenteDeVersiones({});
 const sha = (t) => createHash("sha256").update(t).digest("hex");
 const commitDe = (v) => sha(`commit-${v}`).slice(0, 40);
 const NOTAS = (v) => readFileSync(join(RAIZ, "releases/v1.3.md"), "utf8").replace(/v1\.3/g, v);
+
+// Real P-256 keys, as the Secure Enclave and the recovery key produce: `maestra` is trusted by the app, `ajena` is not.
+const nuevaLlave = () => {
+  const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const spki = publicKey.export({ type: "spki", format: "der" }).toString("base64");
+  return { privateKey, spki, id: idDeLlave(spki) };
+};
+const maestra = nuevaLlave(), ajena = nuevaLlave();
+const archivoLlaves = join(mkdtempSync(join(tmpdir(), "paquete-llaves-")), "llaves-firma.json");
+writeFileSync(archivoLlaves, JSON.stringify({ formato: 1, llaves: [{ id: maestra.id, papel: "enclave", spki: maestra.spki }] }));
+after(() => rmSync(dirname(archivoLlaves), { recursive: true, force: true }));
+const firmaDe = (llave, v, contenidoFirmado) => JSON.stringify({ formato: 1, llave: llave.id,
+  firma: sign("sha256", mensajeFirmado({ version: v, nombre: `finco-${v.slice(1)}-arm64.dmg`, sha256: sha(contenidoFirmado) }), { key: llave.privateKey, dsaEncoding: "der" }).toString("base64") });
 
 /** Un finco.app con la forma del que arma `empaquetar.sh`: lo que lee el motor y el código que trae. */
 function app(dir, version, migraciones) {
@@ -68,12 +83,13 @@ function hogar(t, version = "v1.3") {
 const huellaDeDatos = (raiz) => sha(readFileSync(join(raiz, "data/estados_cuenta/cuenta-prueba/estado.txt")));
 
 /** La red y el sistema falsos: dos versiones publicadas, v1.4 con los dos dmg y v1.5 sin el de este chip. */
-function sistema({ huellaMala = false, copiarFalla = false, publicadas, ensayar = async () => {}, abrir = async () => {} } = {}) {
+function sistema({ firma = "buena", huellaMala = false, copiarFalla = false, publicadas, ensayar = async () => {}, abrir = async () => {} } = {}) {
   const llamadas = [];
   const dmg = (v, chip = "arm64") => `finco-${v.slice(1)}-${chip}.dmg`;
   const archivo = (v, chip = "arm64") => ({ name: dmg(v, chip), browser_download_url: `${FUENTE.descargas}/${v}/${dmg(v, chip)}` });
+  const asset = (v, c, sufijo) => ({ name: `${dmg(v, c)}${sufijo}`, browser_download_url: `${FUENTE.descargas}/${v}/${dmg(v, c)}${sufijo}` });
   const release = (v, chips) => ({ tag_name: v, draft: false, prerelease: false, body: NOTAS(v),
-    assets: chips.flatMap((c) => [archivo(v, c), { name: `${dmg(v, c)}.sha256`, browser_download_url: `${FUENTE.descargas}/${v}/${dmg(v, c)}.sha256` }]) });
+    assets: chips.flatMap((c) => [archivo(v, c), asset(v, c, ".sha256"), ...(firma === "ausente" ? [] : [asset(v, c, ".sig")])]) });
   const lista = publicadas ?? [release("v1.5", ["x86_64"]), release("v1.4", ["arm64", "x86_64"]), release("v1.3", ["arm64"])];
   const contenido = (v) => `contenido-del-dmg-${v}`;
   const fetchFn = async (url) => {
@@ -86,6 +102,9 @@ function sistema({ huellaMala = false, copiarFalla = false, publicadas, ensayar 
     if (m) return json({ sha: commitDe(m[1]) });
     m = /\/(v[\d.]+)\/(finco-[\d.]+-arm64\.dmg)\.sha256$/.exec(url);
     if (m) return new Response(`${huellaMala ? sha("otra cosa") : sha(contenido(m[1]))}  ${m[2]}\n`);
+    m = /\/(v[\d.]+)\/finco-[\d.]+-arm64\.dmg\.sig$/.exec(url);
+    if (m) return new Response(firma === "de-otra-llave" ? firmaDe(ajena, m[1], contenido(m[1]))
+      : firma === "de-otro-paquete" ? firmaDe(maestra, m[1], "otro contenido") : firmaDe(maestra, m[1], contenido(m[1])));
     return new Response("", { status: 404 });
   };
   return {
@@ -103,6 +122,7 @@ function sistema({ huellaMala = false, copiarFalla = false, publicadas, ensayar 
         return () => rmSync(join(punto, "finco.app"), { recursive: true, force: true });
       },
       copiar(de, a) { if (copiarFalla) throw Object.assign(new Error("x"), { codigo: "version-copia-fallo" }); cpSync(de, a, { recursive: true }); },
+      verificarFirma: (datos) => verificarFirma({ ...datos, llaves: leerLlaves(archivoLlaves) }),
       firma() {},
       chips: () => ["arm64"],
       probar() {},
@@ -168,6 +188,63 @@ test("consultarOferta: ofrece la más nueva que trae el dmg de este chip, con su
   assert.equal(o.commit, commitDe("v1.4"));
   assert.deepEqual(o.omitidas, [{ version: "v1.5", motivo: "sin-paquete" }]);
   assert.equal(o.modo, "paquete");
+});
+
+// Intent: «an installed finco accepts an update only when it carries a signature made with a key that is not kept where the
+// release is published» and «it keeps offering only later versions» (FINC-70, part actualizaciones-firmadas).
+test("consultarOferta: una versión sin su firma no se ofrece y se dice por qué", async (t) => {
+  const h = hogar(t);
+  const { sistema: s } = sistema({ firma: "ausente" });
+  const registro = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
+  const o = await consultarOferta({ registro, chip: "arm64", fetchFn: s.fetchFn, fuente: FUENTE });
+  assert.equal(o.estado, "al-dia");
+  assert.deepEqual(o.omitidas, [{ version: "v1.5", motivo: "sin-paquete" }, { version: "v1.4", motivo: "sin-firma" }]);
+});
+
+test("consultarOferta: a newest release without its .sig does not hide an older signed one that is still newer than the installed", async (t) => {
+  const h = hogar(t);
+  const { sistema: s } = sistema();
+  const sinFirma = (v) => ({ tag_name: v, draft: false, prerelease: false, body: NOTAS(v), assets: ["", ".sha256"].map((x) => ({ name: `finco-${v.slice(1)}-arm64.dmg${x}`, browser_download_url: `${FUENTE.descargas}/${v}/finco-${v.slice(1)}-arm64.dmg${x}` })) });
+  const conFirma = (v) => ({ ...sinFirma(v), assets: ["", ".sha256", ".sig"].map((x) => ({ name: `finco-${v.slice(1)}-arm64.dmg${x}`, browser_download_url: `${FUENTE.descargas}/${v}/finco-${v.slice(1)}-arm64.dmg${x}` })) });
+  const fetchFn = async (url, ...r) => (url === `${FUENTE.api}/releases?per_page=30` ? new Response(JSON.stringify([sinFirma("v1.6"), conFirma("v1.5"), conFirma("v1.4")])) : s.fetchFn(url, ...r));
+  const registro = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
+  const o = await consultarOferta({ registro, chip: "arm64", fetchFn, fuente: FUENTE });
+  assert.equal(o.estado, "lista");
+  assert.equal(o.version, "v1.5");
+  assert.deepEqual(o.omitidas, [{ version: "v1.6", motivo: "sin-firma" }]);
+});
+
+for (const [firma, codigo] of [["ausente", "version-sin-firma"], ["de-otra-llave", "version-firma-desconocida"], ["de-otro-paquete", "version-firma-no-coincide"]]) {
+  test(`instalar con la firma «${firma}»: se niega con ${codigo}, antes de montar nada y sin tocar NADA`, async (t) => {
+    const h = hogar(t);
+    const { sistema: s, llamadas } = sistema({ firma });
+    let montado = false;
+    const original = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
+    await assert.rejects(cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: { ...s, montar: (...a) => { montado = true; return s.montar(...a); } } }), { codigo });
+    assert.equal(montado, false, "nothing is mounted before the signature holds");
+    assert.equal(leerPaquete(h.paquete).version, "v1.3");
+    assert.deepEqual(leerEstadoVersion(join(h.raiz, "data")), original);
+    assert.deepEqual(quedaronRestos(h), []);
+    assert.equal(existsSync(join(h.raiz, "data/restauracion")), false);
+    assert.ok(llamadas.length > 0);
+  });
+}
+
+test("a copy that trusts no key installs nothing, with the reason said", async (t) => {
+  const h = hogar(t);
+  const { sistema: s } = sistema();
+  const vacio = join(dirname(archivoLlaves), "vacio.json");
+  writeFileSync(vacio, JSON.stringify({ formato: 1, llaves: [] }));
+  await assert.rejects(cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: { ...s, verificarFirma: (d) => verificarFirma({ ...d, llaves: leerLlaves(vacio) }) } }), { codigo: "version-sin-llaves" });
+  assert.equal(leerPaquete(h.paquete).version, "v1.3");
+});
+
+test("the signature of an older release does not pass as a newer version", async (t) => {
+  const h = hogar(t);
+  const { sistema: s } = sistema();
+  const vieja = firmaDe(maestra, "v1.3", "contenido-del-dmg-v1.4");
+  const fetchFn = async (url, ...r) => (/\.dmg\.sig$/.test(url) ? new Response(vieja) : s.fetchFn(url, ...r));
+  await assert.rejects(cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: { ...s, fetchFn } }), { codigo: "version-firma-no-coincide" });
 });
 
 test("consultarOferta: sin versión más nueva está al día; sin conexión no inventa nada", async (t) => {

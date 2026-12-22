@@ -202,9 +202,16 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
 
     if (!appDada && conEnsayo) {
       for (const i of abiertas.splice(0)) await i.cerrarApp();
-      // The previous version updates to the candidate and goes back with rows seeded in its own schema: one copy of that
-      // rehearsal, the one the publication runs.
-      await etapa(`2 · ${previa} se actualiza a ${version}, vuelve, y vuelve aunque ${version} no abra`, () => ensayar({ version, sha, nuevo, previo, previa, notas, chip, volverSinArranque: true, decir }));
+      // The previous version meets the candidate. This candidate is built from main and cannot be signed: a previous version
+      // that carries keys must refuse it and the update rehearsal is skipped; one from before signatures updates, goes back, and
+      // goes back even if the candidate does not open (the one copy of that rehearsal, the one the publication runs).
+      let modo;
+      await etapa(`2 · ${previa} recibe ${version}: se actualiza y vuelve, o lo rechaza si la previa exige firma`, async () => {
+        ({ modo } = await ensayar({ version, sha, nuevo, previo, previa, notas, chip, volverSinArranque: true, sinFirmaAdmitida: true, decir }));
+      });
+      decir(modo === "rechazo-sin-firma"
+        ? `2 · ${previa} rechazó ${version} sin firma; NO se probó actualizar ni volver (lo prueba el ensayo de la publicación)`
+        : `2 · ${previa} se actualizó a ${version}, volvió, y volvió aunque ${version} no abrió`);
     }
   } finally {
     for (const i of abiertas) { try { await i.cerrarApp(); } catch { /* already down */ } }

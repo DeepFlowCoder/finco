@@ -25,12 +25,16 @@ const sabotajes = {
   "has no provenance attestation": [(t) => t.replace(/actions\/attest-build-provenance@/g, "actions/otra@"), "sin-constancia-de-procedencia"],
   "no longer checks live after publishing": [(t) => t.replace("comprobar-publicada.mjs", "nada.mjs"), "verificar-no-comprueba-en-vivo"],
   "pushes the tag even if it is already on the remote, so a re-run cannot finish": [(t) => t.replace(/ls-remote/g, "ls-nada"), "publicar-no-reanuda"],
-  "publishes without waiting for the household journey": [(t) => t.replace("needs: [decidir, armar, borrador, ensayo, recorrido]", "needs: [decidir, armar, borrador, ensayo]"), "publicar-no-necesita-el-recorrido"],
+  "publishes without waiting for the household journey": [(t) => t.replace("needs: [decidir, armar, borrador, firma, ensayo, recorrido]", "needs: [decidir, armar, borrador, firma, ensayo]"), "publicar-no-necesita-el-recorrido"],
   "lets a red household journey through": [(t) => t.replace("(needs.recorrido.result == 'success' || ", "(needs.recorrido.result != 'x' || "), "publicar-no-exige-el-recorrido-verde"],
   "does not ask the gate whether the journey is required": [(t) => t.replaceAll("puerta-recorrido.mjs", "nada.mjs"), "la-puerta-no-decide-el-recorrido"],
   "lets a red rehearsal through": [(t) => t.replace("needs.ensayo.result == 'success' && ", ""), "publicar-no-exige-el-ensayo-verde"],
   "skips the live check when the journey is skipped": [(t) => t.replace("if: ${{ !cancelled() && needs.publicar.result == 'success' }}", "# no if"), "verificar-no-sale-con-el-recorrido-saltado"],
   "hides a crash of the journey gate": [(t) => t.replace(/case "\$exige" in true\|false\)/, "case x in true|false)"), "la-puerta-del-recorrido-falla-abierta"],
+  "does not gate the rehearsal on the signature": [(t) => t.replace(/(^  ensayo:\n[\s\S]*?needs:\s*)\[[^\]]*\]/m, "$1[decidir, armar, borrador]"), "el-ensayo-no-necesita-la-firma"],
+  "publishes without the signature": [(t) => t.replace(/(^  publicar:\n[\s\S]*?needs:\s*)\[[^\]]*\]/m, "$1[decidir, armar, borrador, ensayo, recorrido]"), "publicar-no-necesita-la-firma"],
+  "has a signature job that no longer checks the signature": [(t) => t.replace("verificar-borrador.mjs", "nada.mjs"), "la-firma-no-corre-verificar-borrador"],
+  "publishes without comparing the signature it rehearsed": [(t) => t.replace('"finco-${VERSION#v}-arm64.dmg.sha256" "finco-${VERSION#v}-arm64.dmg.sig"; do', '"finco-${VERSION#v}-arm64.dmg.sha256"; do'), "publicar-no-compara-la-firma"],
   "leaves the top-level permissions open": [(t) => t.replace(/^permissions:\s*\{\}/m, "permissions:\n  contents: write"), "permisos-de-arriba-no-vacios"],
 };
 for (const [nombre, [rompe, motivo]] of Object.entries(sabotajes)) {

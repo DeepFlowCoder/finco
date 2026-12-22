@@ -11,14 +11,16 @@
 //      and that the rows are still there;
 //   6. only with `volverSinArranque`: installs the new one again, breaks its server so that it does not open, checks that
 //      it does not, goes back with the server down and opens the household with the previous one with its rows.
+//   with `sinFirmaAdmitida` and a new version without its `.sig`: if the previous package carries signing keys, steps 3-6 are
+//      replaced by a check that it neither offers nor installs the unsigned version; without keys, steps 1-6 run as above.
 // Each step uses the finco.app programs (servidor, ofertas, cambiar, apagar) as the window launches them. Exits 0
-// only if all five pass. It never opens real data: the usage folder is a new temporary folder.
+// only if all the steps that apply pass. It never opens real data: the usage folder is a new temporary folder.
 //
 // Usage: node ops/dev/publicacion/ensayar.mjs --version vX.Y --sha <commit> --nuevo <folder with the dmg and its .sha256>
 //        --previo <folder with the previous dmg and its .sha256> --previa vA.B --notas <file with the page notes>
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -39,7 +41,9 @@ export function dmgComprobado(carpeta, version, chip) {
   const suma = /^([0-9a-f]{64})\s+\*?(\S+)\s*$/.exec(readFileSync(join(carpeta, `${dmg}.sha256`), "utf8").trim());
   if (!suma || suma[2] !== dmg) falla("huella-invalida", dmg);
   if (createHash("sha256").update(readFileSync(join(carpeta, dmg))).digest("hex") !== suma[1]) falla("huella-no-coincide", dmg);
-  return { dmg: join(carpeta, dmg), huella: join(carpeta, `${dmg}.sha256`), nombre: dmg };
+  // The signature (`firma` job) travels with the rehearsed package: a previous version that demands one is offered the real file.
+  const firma = existsSync(join(carpeta, `${dmg}.sig`)) ? join(carpeta, `${dmg}.sig`) : null;
+  return { dmg: join(carpeta, dmg), huella: join(carpeta, `${dmg}.sha256`), firma, nombre: dmg };
 }
 
 // Asynchronous on purpose: the versions server runs in THIS process and must keep answering while the finco.app
@@ -59,8 +63,11 @@ export function ejecutar(bin, args, { input, ...opciones } = {}) {
   });
 }
 
+// `sinFirmaAdmitida` is only for the daily journey, whose candidate is built from main and cannot be signed (the key is not kept where
+// the workflow runs): a previous version that demands signatures must then REFUSE it, and the update rehearsal is skipped. The release
+// never sets it: a draft that reaches the rehearsal without its signature is a red `firma` job first.
 // `chip` is that of the rehearsing Mac: the previous version's reader asks for the package of ITS chip.
-export async function ensayar({ version, sha, nuevo, previo, previa, notas, chip = "arm64", volverSinArranque = false, decir = console.log }) {
+export async function ensayar({ version, sha, nuevo, previo, previa, notas, chip = "arm64", volverSinArranque = false, sinFirmaAdmitida = false, decir = console.log }) {
   const raizTmp = mkdtempSync(join(tmpdir(), "finco-ensayo-"));
   const apps = join(raizTmp, "Aplicaciones"), hogar = join(raizTmp, "hogar");
   mkdirSync(apps); mkdirSync(hogar);
@@ -119,11 +126,11 @@ export async function ensayar({ version, sha, nuevo, previo, previa, notas, chip
     const conOferta = async (fn) => {
       const servidorVersiones = await servirVersiones({
         version, sha, notas: readFileSync(notas, "utf8"),
-        archivos: { [dNuevo.nombre]: dNuevo.dmg, [`${dNuevo.nombre}.sha256`]: dNuevo.huella },
+        archivos: { [dNuevo.nombre]: dNuevo.dmg, [`${dNuevo.nombre}.sha256`]: dNuevo.huella, ...(dNuevo.firma ? { [`${dNuevo.nombre}.sig`]: dNuevo.firma } : {}) },
       });
       try { return await fn({ ...env, FC_VERSIONES_FUENTE: servidorVersiones.fuente }); } finally { await servidorVersiones.cerrar(); }
     };
-    await conOferta(async (envOferta) => {
+    const ofrecerEInstalar = async (envOferta) => {
       const oferta = JSON.parse((await ejecutar(prog("ofertas"), ["--consultar"], { env: envOferta })).split("\n").at(-1));
       if (oferta.estado !== "lista" || oferta.version !== version) falla("sin-oferta", `estado ${oferta.estado}, versión ${oferta.version ?? "ninguna"}`);
 
@@ -135,8 +142,25 @@ export async function ensayar({ version, sha, nuevo, previo, previa, notas, chip
       try { await ejecutar(join(res, "bin/node"), [join(AQUI, "ensayo-hogar.mjs"), "--migrar"], { cwd: hogar, env: { ...env, PATH: `${join(res, "bin")}:${process.env.PATH}` } }); }
       catch (e) { falla("migracion-falla", sinEnlaces(e.message)); }
       await apagar();
+    };
+    // Decided from the previous package's own keys file, never from how it behaves: a keyed version that stopped refusing
+    // unsigned packages must turn this red, and a version from before signatures has no file and runs the whole rehearsal.
+    const archivoLlaves = join(res, "codigo/scripts/lib/llaves-firma.json");
+    const previaConLlaves = existsSync(archivoLlaves) && (JSON.parse(readFileSync(archivoLlaves, "utf8")).llaves ?? []).length > 0;
+    const soloRechazo = sinFirmaAdmitida && !dNuevo.firma && previaConLlaves;
+    await conOferta(async (envOferta) => {
+      if (!soloRechazo) return await ofrecerEInstalar(envOferta);
+      const sola = JSON.parse((await ejecutar(prog("ofertas"), ["--consultar"], { env: envOferta })).split("\n").at(-1));
+      if (sola.estado === "lista") falla("sin-firma-ofrecida", `${previa} ofrece ${version} sin firma`);
+      let instalo = true;
+      try { await ejecutar(prog("cambiar"), ["instalar", version], { env: envOferta }); } catch (e) { instalo = false; if (!/version-sin-firma/.test(e.message)) throw e; }
+      if (instalo) falla("sin-firma-ofrecida", `${previa} instaló ${version} sin firma`);
+      if (versionDelPaquete() !== previa) falla("version-equivocada", "al rechazar la versión sin firma el paquete cambió");
     });
-
+    if (soloRechazo) {
+      decir(`ensayo: ${previa} rechazó ${version} por no traer firma; el ensayo de actualizar y volver NO corrió (el de la publicación lo corre sobre el borrador firmado)`);
+      return { modo: "rechazo-sin-firma" };
+    }
     decir(`5/5 vuelvo a ${previa}; abro el hogar con ella`);
     // Two «sí»: the second is read only if going back restores data (each question takes one line).
     await ejecutar(prog("cambiar"), ["volver"], { env, input: "sí\nsí\n" });
@@ -167,6 +191,7 @@ export async function ensayar({ version, sha, nuevo, previo, previa, notas, chip
       await apagar();
     }
     decir(`ensayo: ${previa} → ${version} → ${previa} sobre un hogar inventado, y el hogar abrió con las tres`);
+    return { modo: "completo" };
   } finally {
     for (const h of hijos) { try { h.kill("SIGTERM"); } catch { /* already exited */ } }
     spawnSync(prog("apagar"), [], { env, stdio: "ignore" });

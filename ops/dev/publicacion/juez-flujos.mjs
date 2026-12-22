@@ -39,7 +39,7 @@ export function juzgarPublicacion(texto) {
   const f = [];
   const js = trabajos(texto);
   const bloque = (n) => js[n]?.texto ?? "";
-  for (const n of ["decidir", "armar", "borrador", "ensayo", "publicar", "verificar"]) if (!js[n]) f.push(`falta-el-trabajo-${n}`);
+  for (const n of ["decidir", "armar", "borrador", "firma", "ensayo", "publicar", "verificar"]) if (!js[n]) f.push(`falta-el-trabajo-${n}`);
   if (f.length) return f;
 
   const en = texto.slice(0, texto.search(/^jobs:\s*$/m));
@@ -57,11 +57,16 @@ export function juzgarPublicacion(texto) {
   if (!puerta.includes("ops/dev/publicacion/decidir.mjs")) f.push("la-puerta-no-corre-decidir");
   if (js.decidir.needs.length) f.push("decidir-no-es-el-primero");
 
-  // The chain: armar → borrador → ensayo → publicar → verificar, all behind the gate.
-  for (const [antes, despues] of [["decidir", "armar"], ["armar", "borrador"], ["borrador", "ensayo"], ["ensayo", "publicar"], ["publicar", "verificar"]]) {
+  // The chain: armar → borrador → firma → ensayo → publicar → verificar, all behind the gate.
+  for (const [antes, despues] of [["decidir", "armar"], ["armar", "borrador"], ["borrador", "firma"], ["firma", "ensayo"], ["ensayo", "publicar"], ["publicar", "verificar"]]) {
     if (!precede(js, antes, despues)) f.push(`${despues}-no-espera-a-${antes}`);
   }
   if (!js.publicar.needs.includes("ensayo")) f.push("publicar-no-necesita-el-ensayo");
+  // The maintainer's signature gates both the rehearsal and the publication, and publication compares the .sig it published.
+  if (!js.ensayo.needs.includes("firma")) f.push("el-ensayo-no-necesita-la-firma");
+  if (!js.publicar.needs.includes("firma")) f.push("publicar-no-necesita-la-firma");
+  if (!bloque("firma").includes("ops/dev/firma/verificar-borrador.mjs")) f.push("la-firma-no-corre-verificar-borrador");
+  if (!bloque("publicar").includes(".dmg.sig")) f.push("publicar-no-compara-la-firma");
   if (!bloque("armar").includes("needs.decidir.outputs.publicar == 'true'")) f.push("armar-no-pregunta-a-la-puerta");
 
   // Draft first; only `publicar` publishes it and only `publicar` pushes the tag.

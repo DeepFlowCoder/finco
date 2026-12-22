@@ -74,6 +74,7 @@ No outside service stores or processes the ledger or the documents: there is no 
 A second always-on device in the household may serve the same approved version with a copy of the ledger; only the administrator's computer writes.
 The household's devices run only named versions whose notes were approved, installed and rolled back with a restore point.
 A version is offered to devices only after the previous published version installed it and went back, on an invented household.
+A device installs a version only when it carries a signature made with a key that is not kept where the version is published.
 A version counts as installed only after it opened the household's ledger; until then the device keeps the previous one. Going back to the previous version does not depend on the new version working: it is reachable from the app's own window when the new version does not start.
 Old code does not write over a newer ledger, and the shape of the ledger is not silently moved back to an earlier one.
 

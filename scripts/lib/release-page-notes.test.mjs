@@ -45,7 +45,7 @@ test("installed finco offers a version whose release body is the page, with the 
   // What `release.yml` appends after the page: install steps and the checksums.
   const body = `${releasePageNotes(notes)}\n## Install\n\nOpen the .dmg and drag finco to Applications.\n\n## SHA256 checksums\n\n\`\`\`\n${"0".repeat(64)}  ${dmg}\n\`\`\`\n`;
   const release = { tag_name: "v1.6", draft: false, prerelease: false, body,
-    assets: [dmg, `${dmg}.sha256`].map((name) => ({ name, browser_download_url: `${fuente.descargas}/v1.6/${name}` })) };
+    assets: [dmg, `${dmg}.sha256`, `${dmg}.sig`].map((name) => ({ name, browser_download_url: `${fuente.descargas}/v1.6/${name}` })) };
   const commit = "c".repeat(40);
   const fetchFn = async (url) => {
     if (url === `${fuente.api}/releases?per_page=30`) return new Response(JSON.stringify([release]));

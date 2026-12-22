@@ -62,12 +62,17 @@ async function recorrido({ ajustarNuevo }) {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-test("the journey runs on the candidate installed fresh from its dmg, then the rehearsal updates and goes back", { timeout: 600_000 }, async () => {
+test("the journey runs on the candidate installed fresh from its dmg, then a keyed previous version refuses the unsigned candidate", { timeout: 600_000 }, async () => {
   const r = await recorrido({ ajustarNuevo: () => {} });
   assert.equal(r.estado, 0, r.salida.slice(-3000));
-  for (const paso of ["0 · el dmg de v1.8", "2 · un estado que es sólo imagen entra por el OCR", "7 · la segunda persona", "8 · todo el recorrido corrió sin red", "2 · v1.7 se actualiza a v1.8, vuelve, y vuelve aunque v1.8 no abra"]) {
+  for (const paso of ["0 · el dmg de v1.8", "2 · un estado que es sólo imagen entra por el OCR", "7 · la segunda persona", "8 · todo el recorrido corrió sin red", "2 · v1.7 recibe v1.8: se actualiza y vuelve, o lo rechaza si la previa exige firma"]) {
     assert.match(r.salida, new RegExp(`✔ ${paso.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`), `el paso «${paso}» no pasó`);
   }
+  // Intent: FINC-70 (the captain chose «comprobar que rechaza la versión sin firma y saltar ese ensayo»): the candidate built from main
+  // carries no signature, so the previous version that demands one must refuse it, and the update rehearsal is skipped with a say-so.
+  assert.match(r.salida, /2 · v1\.7 rechazó v1\.8 sin firma; NO se probó actualizar ni volver/);
+  assert.doesNotMatch(r.salida, /v1\.7 se actualizó a v1\.8/);
+  assert.doesNotMatch(r.salida, /4\/5 v1\.7 instala v1\.8/);
   assert.ok(r.paginas.some((f) => /ocr/.test(f)), `no page of the OCR step was kept: ${r.paginas.join()}`);
 });
 
@@ -76,5 +81,5 @@ test("a candidate whose first start fails turns the journey red at that step and
   assert.notEqual(r.estado, 0);
   assert.match(r.salida, /hogar-no-abre/);
   assert.match(r.salida, /✔ 0 · el dmg de v1\.8 se instala/);
-  assert.doesNotMatch(r.salida, /2 · v1\.7 se actualiza/, "the rehearsal must not run after a red journey");
+  assert.doesNotMatch(r.salida, /2 · v1\.7 recibe/, "the rehearsal must not run after a red journey");
 });

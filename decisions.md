@@ -232,3 +232,29 @@ from its menu and from the failure alert, with the server down. The signature an
 
 Costs: an install takes longer by one rehearsal; a version whose server cannot start is refused instead of installed. If even the
 copy of the code to the folder of use fails, the window cannot read what is saved: its alert offers nothing and the menu item says the saved versions could not be read.
+
+## FC-Entry 102 — an installed finco accepts a version only with a signature from a key that is not kept where the release is published
+
+**GO:** the captain chose «own signature: a key in your Mac's chip, Touch ID per version» (plan of FINC-50, part actualizaciones-firmadas)
+and approved the vision line in STRATEGY.md («Local, and only approved versions»).
+
+Until now the updater compared the package with a `.sha256` published in the same release and checked an ad hoc code signature, so
+whoever could publish a release delivered both. Now each release also carries `finco-<X.Y>-arm64.dmg.sig`: an ECDSA P-256 signature
+over `finco-release-v1`, the version, the file name and the SHA-256 of the dmg (so a genuine older package cannot be replayed as a
+newer version). The app trusts only the public keys in `scripts/lib/llaves-firma.json`, shipped inside it, and verifies with
+`node:crypto` (`scripts/lib/firma-version.mjs`): no dependency. A release without a signature is not offered; a signature that
+does not match refuses the install before anything is mounted or touched, in plain words. Going back to the saved previous
+version needs no signature: it is a copy this machine already installed. Two keys: one made inside the Secure Enclave of the
+maintainer's Mac (Touch ID per signature, `ops/dev/firma/firmante.swift`), and a recovery key whose private half is kept in the maintainer's password manager,
+never where releases are published. The key ceremony (`ops/dev/firma/ceremonia.mjs`) is the maintainer's: no agent sees a
+private key. In `release.yml` the new job `firma` stops the run, red and saying what to run, until the maintainer's own Mac has
+attached a signature the app would accept; rehearsal, publication and the public check then use that same file.
+
+**Transition.** A copy installed before this version has no keys: it installs the transition version the old way (hash only),
+which brings the keys. From then on it asks for the signature. A copy built without keys installs nothing (`version-sin-llaves`),
+and the release flow refuses a build that does not carry both keys.
+
+Costs: each release waits for one Touch ID signature on the maintainer's Mac; if the Secure Enclave key is lost and the recovery
+key is not at hand, no new version can be signed. If the Secure Enclave key is stolen it cannot be used without the fingerprint;
+a version signed by the recovery key replaces the key file for every copy that installs it.
+

@@ -56,7 +56,7 @@ enum Versiones {
 
     /// What the person is told before an install: the package engine downloads, checks and swaps the app.
     static func textoDeInstalar() -> String {
-        return "finco se apaga unos minutos. Descarga la versión nueva de GitHub, comprueba su huella SHA256, guarda la versión que tienes y un punto de restauración de tus datos, y se vuelve a abrir. Tus datos no se tocan. Si algo falla, te quedas con la versión que tienes."
+        return "finco se apaga unos minutos. Descarga la versión nueva de GitHub, comprueba la firma del autor y su huella SHA256, guarda la versión que tienes y un punto de restauración de tus datos, y se vuelve a abrir. Tus datos no se tocan. Si algo falla, te quedas con la versión que tienes."
     }
 
     /// What is said when there is nothing to go back to, with the reason.
@@ -91,6 +91,9 @@ enum Versiones {
         case "version-sin-conexion": return "No pude hablar con GitHub. Revisa tu conexión."
         case "version-sin-paquete": return "Esa versión no trae el instalador de tu Mac."
         case "version-huella-no-coincide", "version-huella-invalida": return "Lo descargado no coincide con su huella SHA256."
+        case "version-sin-firma": return "Esa versión no trae la firma del autor de finco, así que no se instala."
+        case "version-firma-invalida", "version-firma-desconocida", "version-firma-no-coincide": return "La firma de esa versión no es del autor de finco o no corresponde a lo descargado, así que no se instaló."
+        case "version-sin-llaves": return "Esta copia de finco aún no conoce las llaves del autor y no puede comprobar firmas. Instala la versión de transición descargándola desde la página de finco."
         case "version-paquete-invalido": return "El paquete de esa versión no pasó la comprobación."
         case "version-sin-permiso": return "finco no puede reemplazarse donde está. Arrastra finco a Aplicaciones y ábrelo desde ahí."
         case "version-copia-fallo": return "No pude copiar el paquete (¿falta espacio en el disco?)."
