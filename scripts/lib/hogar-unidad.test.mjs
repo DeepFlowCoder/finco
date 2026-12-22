@@ -17,6 +17,7 @@ import { MIGRACIONES_DEL_CODIGO } from "./guardia-esquema.mjs";
 import { inventarioDeCandados, raizDeCandados, retirarCandadoHuerfano, rutaDelCandado, tomarCandados } from "./candado-escritura.mjs";
 import { crearPunto, listarPuntos, ARCHIVOS_RESTAURABLES } from "./restauracion-disco.mjs";
 import { ARCHIVO_PUNTERO, DIARIO_DE_MIGRACION, DIR_GENERACIONES, dirDeGeneracion, dirRetenida, esRetenido, leerPuntero, migrarHogar, raizHogar, recuperarHogar, rutaAnterior, rutaHogar } from "./hogar-unidad.mjs";
+import { puertoDeDescarte } from "../../tests/herramientas/puerto-de-descarte.mjs";
 
 const CLI = fileURLToPath(new URL("../hogar-unidad.mjs", import.meta.url));
 const AUTOR = { quien: "titular", dispositivo: "mac", via: "terminal", acto: "prueba", entidad: "modelo" };
@@ -368,7 +369,7 @@ test("a migrator killed by SIGKILL is recovered by the packaged installer's own 
 test("after a killed migration the packaged launcher (servidor.sh, then app.sh) opens the SAME synthetic SQLite ledger", async () => {
   const tmp = mkdtempSync(join(tmpdir(), "hogar-paquete-"));
   const candados = join(tmp, "candados");
-  const puerto = String(20000 + Math.floor(Math.random() * 20000));
+  const puerto = String(await puertoDeDescarte());
   const { app, uso, entorno, reabrir } = paqueteSintetico(tmp, candados);
   let lanzador;
   const cerrar = () => spawnSync("bash", [join(uso, "ops", "app.sh"), "cerrar"], { cwd: uso, env: { ...entorno, PUERTO_APP: puerto }, encoding: "utf8" });

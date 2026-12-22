@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { spawn, spawnSync } from "node:child_process";
 import { motivoDePar, MOTIVO_DB_SIN_STORE, MOTIVO_STORE_SIN_DB } from "./escritura-real.mjs";
 import { parseFixture, pdfDeTexto } from "../../tests/herramientas/fixture-a-pdf.mjs";
+import { puertoDeDescarte } from "../../tests/herramientas/puerto-de-descarte.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const MANTENIMIENTO = join(RAIZ, "scripts", "onboarding-mantenimiento.mjs");
@@ -205,7 +206,7 @@ test("D3-c · marcar-pago y retirar-pago también dejan su renglón", () => {
 test("D3-a · el formulario SIN banderas le pasa el par completo a sus hijos `set-*`", async () => {
   const dir = mkdtempSync(join(tmpdir(), "escritura-real-"));
   const reg = join(dir, "reg.log");
-  const puerto = 20000 + Math.floor(Math.random() * 20000);
+  const puerto = await puertoDeDescarte();
   const hijo = spawn(process.execPath, [join(RAIZ, "scripts", "onboarding-formulario.mjs"), "--etiqueta", "sint", "--puerto", String(puerto)], {
     cwd: dir, env: { ...process.env, NODE_NO_WARNINGS: "1", FC_REGISTRO_ESCRITURA: reg }, stdio: ["ignore", "pipe", "pipe"],
   });
