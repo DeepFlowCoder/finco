@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // arnes-visual — the visual harness. It exports the synthetic pages (the app and the dashboard, both on
-// synthetic households), photographs each one in a real Chrome at 1100 and 390 px in light and dark (the whole
+// synthetic households), photographs each one in a real Chrome at 1100, 430, 390 and 320 px in light and dark (the whole
 // page and the first screen), measures them, judges the HTML rules over the whole export, and writes contact
 // sheets. A development tool: it is NOT in the CI gate (the picture step), and it adds no npm dependency:
 // Node's built-in WebSocket speaks the Chrome DevTools Protocol to a locally installed Chrome.
@@ -15,7 +15,7 @@
 // Writes, under the output folder:
 //   exported/app/*.html, exported/tablero/*.html     the synthetic pages, as the exporters write them
 //   captures/<ancho>-<tema>/<page>.png               the whole page (up to 12000 px tall)
-//   captures/<ancho>-<tema>/<page>.primera.png       the first screen: 800 px at 1100, 844 px at 390
+//   captures/<ancho>-<tema>/<page>.primera.png       the first screen: 800 px at 1100, 932 at 430, 844 at 390, 568 at 320
 //   sheets/<ancho>-<tema>-<n>.png                       contact sheets of the first screens
 //   measures.json                                        per page and combination: height, overflow, h1, filled buttons, the
 //                                                       first screen's figure and act, chart text sizes, small targets
@@ -30,7 +30,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { checkPage, compareWithClosedList, CLOSED_LIST_PAGES, SCALE_PX, colorFaults } from "./arnes-reglas.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const ANCHOS = { 1100: { alto: 800 }, 390: { alto: 844 } };
+// The three iPhone widths that bracket the range: the SE (320), the common 390 and the Max (430), beside the Mac window.
+const ANCHOS = { 1100: { alto: 800 }, 430: { alto: 932 }, 390: { alto: 844 }, 320: { alto: 568 } };
 const TEMAS = ["claro", "oscuro"];
 const ALTO_MAXIMO = 12000;
 const EXPORTADORES = {
@@ -158,7 +159,11 @@ const MEDIR_JS = `(() => {
     const escala = vb && vb.width ? svg.getBoundingClientRect().width / vb.width : 1;
     svgs.push(Math.round(parseFloat(getComputedStyle(t).fontSize) * escala * 10) / 10);
   }
-  const objetivos = q('a, button, input:not([type=hidden]), select, summary').filter(fuera).filter((e) => e.getBoundingClientRect().height < 44).length;
+  // A tap lands on a checkbox's or radio's label, so the label is the target; a link inside a sentence is not
+  // a separate target (WCAG 2.5.8 exempts inline links), so only a link that owns its line counts.
+  const alto = (e) => ((e.matches('input[type=checkbox], input[type=radio]') && e.closest('label')) || e).getBoundingClientRect().height;
+  const enFrase = (e) => e.tagName === 'A' && getComputedStyle(e).display === 'inline' && e.parentElement.innerText.trim() !== e.innerText.trim();
+  const objetivos = q('a, button, input:not([type=hidden]), select, summary').filter(fuera).filter((e) => !enFrase(e) && alto(e) < 44).length;
   // Figure: the first drawing or large figure outside the top bar. Act: the filled button, or the first button if there is none.
   const figura = q('figure, .grande, .kpi, svg').filter(fuera)[0];
   const botones = q('button, a.k-boton').filter(fuera);

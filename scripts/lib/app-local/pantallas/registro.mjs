@@ -52,6 +52,8 @@ export const CSS_REGISTRO = `
 .reg-tag.decl{color:var(--t-nec);background:color-mix(in srgb,var(--t-nec) 12%,var(--t-sup))}
 .reg-tag.ojo{font-size:var(--t-xs);color:var(--t-ojo-texto);background:var(--t-ojo-suave)}
 .reg-tag.neutro{color:var(--suave);background:var(--papel);border:1px solid var(--linea);padding:0 6px;font-weight:500}
+/* A tag that says something long ("Saldo hoy: el documento dice otra cosa") is wider than a 320 px phone: let it wrap instead of being cut by the card. */
+@media (max-width:480px){.reg-tag{white-space:normal;max-width:100%}}
 .reg-ok{color:var(--acento);font-weight:700}
 .reg-estrella{color:var(--acento)}
 .reg-resp{padding:22px}
