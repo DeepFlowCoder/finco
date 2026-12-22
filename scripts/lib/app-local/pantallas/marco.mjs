@@ -23,6 +23,7 @@ import { compararVersiones } from "../../version.mjs";
 import { ETIQUETAS_DE_APP } from "../../identidad-instalable.mjs";
 import { nombreDeCategoria, nombreDeFiltro, nombreDeOrigen, idDeOrigen, fechaCorta } from "../../nombres-del-hogar.mjs";
 import { pesos } from "../../pesos.mjs";
+import { normalizarEtiqueta } from "../../identidad-entidad.mjs";
 
 /** La palabra que acompaña a cada glifo: el nombre de la clase es de la máquina y no llega a la pantalla. */
 const ROTULO_DE_GLIFO = Object.freeze({ "⚠": "Falta tu sí", "✗": "No se pudo", "↻": "Cambió mientras mirabas", "·": "No hace falta nada" });
@@ -275,8 +276,15 @@ export function procedencia(f) {
   return `${categoria(f.categoria)} <span class="origen"${id ? ` title="${esc(id)}"` : ""}>${esc(nombreDeOrigen(f))}</span>`;
 }
 
-/** The page fragment of a debt on «Ya lo pagué»: the board's row links to it, so both sides build it here. */
-export const anclaDePago = (entidad, etiqueta) => `pago-${`${entidad}-${etiqueta}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`;
+const letraDeAncla = (c) => (/^[a-z0-9]$/.test(c) ? c : c === " " ? "-" : `_${c.codePointAt(0).toString(16)}_`);
+
+/**
+ * The page fragment of a debt on «Ya lo pagué»: the board's row links to it, so both sides build it here.
+ * It spells the debt's identity (`normalizarEtiqueta`), so «Río» and «Rio», or «Oro+» and «Oro», get two fragments
+ * while «Alfa» and «ALFA» share one. Letters a–z and digits stay, a space becomes «-» and any other character its
+ * code point in hex between «_»: plain ASCII, one-to-one with the identity. No entity name holds a «-».
+ */
+export const anclaDePago = (entidad, etiqueta) => `pago-${entidad}-${[...normalizarEtiqueta(etiqueta)].map(letraDeAncla).join("")}`;
 
 /** La fecha corta («14 may»), con la fecha entera en `title=`. */
 export function fecha(f) {
