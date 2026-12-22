@@ -13,6 +13,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -153,13 +154,22 @@ const tiene = (cmd) => spawnSync("sh", ["-c", `command -v ${cmd}`]).status === 0
 const listeners = (p) => spawnSync("sh", ["-c", `lsof -nP -tiTCP:${p} -sTCP:LISTEN 2>/dev/null || true`], { encoding: "utf8" }).stdout.trim();
 const direcciones = (p) => spawnSync("sh", ["-c", `lsof -nP -iTCP:${p} -sTCP:LISTEN 2>/dev/null || true`], { encoding: "utf8" }).stdout;
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
-function puertoLibre() {
+// Below 32768, where Linux's ephemeral ports start (macOS's start at 49152). A port in that range can be held by
+// any outgoing connection, even one closed up to a minute earlier and left in TIME_WAIT; lsof's LISTEN filter does
+// not show it, the receptor's listen fails with EADDRINUSE, and `instalar` reports NO ARRANCÓ after its whole wait.
+// Both checks stay: lsof is what the wrapper asks, and the listen is what the receptor does.
+async function puertoLibre() {
   for (let i = 0; i < 50; i++) {
-    const p = 20000 + Math.floor(Math.random() * 30000);
-    if (listeners(p) === "") return p;
+    const p = 20000 + Math.floor(Math.random() * (32768 - 20000));
+    if (listeners(p) === "" && (await sePuedeEscuchar(p))) return p;
   }
-  throw new Error("no hay un puerto libre de descarte");
+  throw new Error("no free throwaway port below the ephemeral range");
 }
+const sePuedeEscuchar = (p) => new Promise((ok) => {
+  const s = createServer();
+  s.once("error", () => ok(false));
+  s.listen(p, "127.0.0.1", () => s.close(() => ok(true)));
+});
 /** `curl -i`: el código HTTP y el texto entero (cabeceras + cuerpo) por la MISMA salida (ver ops-pagos.test.mjs). */
 function curl(url, args = []) {
   const r = spawnSync("curl", ["-s", "-i", "-w", "\n%{http_code}", ...args, url], { encoding: "utf8" });
@@ -173,7 +183,7 @@ async function arnes() {
   const stubs = crearStubs(dir);
   for (const d of ["raiz", "home", "agentes"]) mkdirSync(join(dir, d));
   await sembrarLedger(join(dir, "ledger.sqlite"));
-  const puerto = puertoLibre();
+  const puerto = await puertoLibre();
   const env = {
     ...process.env, PATH: `${stubs.bin}:${process.env.PATH}`, HOME: join(dir, "home"),
     FC_DB: join(dir, "ledger.sqlite"), FC_RAIZ: join(dir, "raiz"), FC_HOGAR_RAIZ: join(dir, "raiz"), FC_TABLERO_DIR: join(dir, "tablero"),
@@ -220,7 +230,7 @@ test("EN VIVO: /gasto?p=semana&banco=… llega al lector: el periodo y el banco 
   let ventana = null;
   try {
     const i = a.sh("instalar");
-    assert.equal(i.status, 0, i.stdout + i.stderr);
+    assert.equal(i.status, 0, i.stdout + i.stderr + a.registro());
     ventana = await abrirVentana(a);
     assert.ok(ventana.codigo, ventana.salida());
     const entra = curl(`${a.base}/codigo`, [...TN(a), ...DESDE("100.64.0.2"), ...ORIGEN(a), "--data", `codigo=${ventana.codigo}`]);
@@ -242,7 +252,7 @@ test("EN VIVO: un whois lento pero válido enrola y reconfirma el nodo, no es no
   const whois = () => a.ts().split("\n").filter((l) => l.startsWith("whois ")).length;
   try {
     const i = a.sh("instalar");
-    assert.equal(i.status, 0, i.stdout + i.stderr);
+    assert.equal(i.status, 0, i.stdout + i.stderr + a.registro());
     ventana = await abrirVentana(a);
     assert.ok(ventana.codigo, ventana.salida());
     perilla(a.stubs, "whois-lento");
@@ -311,7 +321,7 @@ test("EN VIVO: instalar → la puerta permanente guard por guard → apagar COMP
     // ── instalar: el plist en el directorio de descarte, cargado por el launchctl de descarte
     const i = a.sh("instalar");
     terminal.push(i.stdout, i.stderr);
-    assert.equal(i.status, 0, i.stdout + i.stderr);
+    assert.equal(i.status, 0, i.stdout + i.stderr + a.registro());
     assert.match(i.stdout, new RegExp(`http://${NOMBRE_SINT.replace(/\./g, "\\.")}:${a.puerto}/`));
     const plist = readFileSync(join(a.env.FC_LAUNCHAGENTS, "com.finanzas-control.tablero.plist"), "utf8");
     assert.match(plist, /<key>KeepAlive<\/key>\s*<true\/>/);
@@ -494,7 +504,8 @@ test("EN VIVO: desinstalar apaga, quita el plist y revoca TODO (las sesiones no 
   const a = await arnes();
   let v;
   try {
-    assert.equal(a.sh("instalar").status, 0);
+    const i = a.sh("instalar");
+    assert.equal(i.status, 0, i.stdout + i.stderr + a.registro());
     v = await abrirVentana(a);
     const entra = curl(`${a.base}/codigo`, [...TN(a), ...DESDE("100.64.0.2"), ...ORIGEN(a), "--data", `codigo=${v.codigo}`]);
     assert.equal(entra.codigo, 303);
