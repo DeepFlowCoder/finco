@@ -16,7 +16,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openLedger, leerPagosHechos } from "./ledger.mjs";
 import { MOTIVOS_DE_CUPO } from "./cortes-de-pago.mjs";
-import { ledgerDePagosEnDisco, marcarDirecto, HOY_SINT } from "./pago-hecho-sintetico.mjs";
+import { ledgerDePagosEnDisco, marcarDirecto, estadoConMovimientos, HOY_SINT } from "./pago-hecho-sintetico.mjs";
 import { hoyLocal } from "./fecha-local.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -188,6 +188,31 @@ test("`pagos --pagos-hechos` lista estado y fecha SIN montos (sin terminal no lo
     const resumen = pagos([]);
     assert.match(resumen.stdout, /pagos marcados: 1 viva\(s\) · declarados 1/);
     sinCentinela(resumen);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("receipt 0536 · `pagos --pagos-hechos` says once the sentence of a payment its statement contradicts, and keeps a retired payment's sentence and the line an effect adds", () => {
+  const { dir, ruta } = ledgerDePagosEnDisco();
+  try {
+    const db = openLedger(ruta);
+    marcarDirecto(db, { fecha: "2026-10-08", centavos: 400000 });
+    marcarDirecto(db, { fecha: "2026-10-01", centavos: 120000 });
+    marcarDirecto(db, { entidad: "prestamo", etiqueta: "Auto", fecha: "2026-09-10", centavos: 250000 });
+    marcarDirecto(db, { fecha: "2026-09-12", centavos: 20000, retirado_en: "2026-10-02", retiro_motivo: "duplicado" });
+    estadoConMovimientos(db, { institucion: "bbva", periodo: "2026-10", cierre: 650000, movimientos: [{ fecha: "2026-10-09", monto: 350000 }, { fecha: "2026-10-19", monto: -5000 }] });
+    db.close();
+    const l = correr([join(RAIZ, "scripts", "pagos.mjs"), "--db", ruta, "--hoy", HOY_SINT, "--pagos-hechos"]);
+    assert.equal(l.status, 0, l.stderr);
+    const marca = Object.fromEntries(l.stdout.split(/^ {3}#/m).slice(1).map((t) => [t.match(/^\d+/)[0], t]));
+    const veces = (id, frase) => marca[id]?.match(frase)?.length ?? 0;
+    assert.match(marca["1"], /· monto-distinto/);
+    assert.equal(veces("1", /el estado de cuenta cubre esa fecha y trae un pago en la ventana, pero de OTRO monto/g), 1, marca["1"]);
+    assert.match(marca["2"], /· no-encontrado/);
+    assert.equal(veces("2", /el estado de cuenta cubre esa fecha y no trae ningún pago en la ventana/g), 1, marca["2"]);
+    assert.match(marca["4"], /· retirado/);
+    assert.equal(veces("4", /la retiraste: se conserva como historia y no mueve ninguna cifra/g), 1, "a retired payment keeps its only sentence");
+    assert.match(marca["3"], /esta cifra es posterior al pago: ya lo trae, y restarlo otra vez sería contarlo dos veces/,
+      "a loan payment older than the loan's checked balance keeps the line its effect adds");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

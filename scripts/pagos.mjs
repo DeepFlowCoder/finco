@@ -50,6 +50,7 @@ import { renderPagos } from "./lib/pagos-pantalla.mjs";
 import { juzgarSalida, escribirSalidaSegura } from "./lib/salida-segura.mjs";
 import { escribirEnPantalla } from "./lib/pantalla.mjs";
 import { resumenDeMarcas, montoDelModelo, porPagarDelModelo } from "./lib/pago-hecho.mjs";
+import { efectoQueAgrega } from "./lib/pagos-palabras.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
@@ -267,8 +268,11 @@ function listarPagosHechos(m) {
   for (const x of ph) {
     console.log(`   #${x.id} ${x.entidad} ${x.etiqueta}`);
     console.log(`      pagado el ${x.fecha} · ${x.tipo} · ${x.estado}${x.por ? ` (${x.por})` : ""}`);
-    if (x.alerta || x.estado === "sin-carril") console.log(`      ${x.glosa}`);
-    if (x.efecto_glosa) console.log(`      ${x.efecto_glosa}`);
+    // A retired mark's state sentence is not printed here, so its effect line is its only sentence.
+    const conGlosa = x.alerta || x.estado === "sin-carril";
+    if (conGlosa) console.log(`      ${x.glosa}`);
+    const efecto = conGlosa ? efectoQueAgrega(x) : x.efecto_glosa;
+    if (efecto) console.log(`      ${efecto}`);
   }
   const r = escribirEnPantalla(ph.map((x) => `   #${x.id} ${x.etiqueta}: ${pesosMx(x.monto.centavos)}`).join("\n"));
   console.log(r.ok ? "   (los montos salen sólo en tu pantalla)" : "   (sin terminal: los montos no se muestran)");
