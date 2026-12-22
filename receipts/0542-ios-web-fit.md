@@ -1,10 +1,10 @@
 ---
 receipt: 0542
 clauses: [SPEC-app-local§registro]
-code_sha: 40e38fd
+code_sha: 38d8846
 verifier: code
-novedad: improvement: the phone pages fit 320–430 px wide, and a «Mandar a finco» Shortcut sends shared text as a gasto.
-novedad_es: mejora: las páginas del teléfono caben en 320–430 px de ancho, y el atajo «Mandar a finco» manda como gasto un texto compartido.
+novedad: improvement: the phone pages fit the width of every iPhone, and a «Mandar a finco» Shortcut sends shared text as a gasto.
+novedad_es: mejora: las páginas del teléfono caben en el ancho de cualquier iPhone, y el atajo «Mandar a finco» manda como gasto un texto compartido.
 ---
 
 # 0542 — finco pages on an iPhone
@@ -19,10 +19,10 @@ dice otra cosa» of «Ver todos los datos» was cut by its card (nowrap). With t
 
 ## green
 
-- `node tests/herramientas/arnes-visual.mjs => 246 pages × 320/390/430/1100 × light/dark, no horizontal overflow at any iPhone width, 0 small targets, rules within the closed list @ 40e38fd`.
-- `node --test scripts/lib/atajo-gasto-archivo.test.mjs => 20 passed @ 40e38fd`; the new «Mandar a finco» test fails when the
+- `node tests/herramientas/arnes-visual.mjs => 246 pages × 320/390/430/1100 × light/dark, no horizontal overflow at any iPhone width, 0 small targets, rules within the closed list @ 38d8846`.
+- `node --test scripts/lib/atajo-gasto-archivo.test.mjs => 20 passed @ 38d8846`; the new «Mandar a finco» test fails when the
   shortcut is not declared for the share sheet (`WFWorkflowTypes` empty).
-- `node --test $(node scripts/tandas.mjs lentas) => 1741 tests, none failed @ 40e38fd`; the fast batch ran 4062 tests with one failure, the receipt marker without its file (this file).
+- `node --test $(node scripts/tandas.mjs lentas) => 1741 tests, none failed @ 38d8846`; the fast batch ran 4062 tests with one failure, the receipt marker without its file (this file).
 
 ## note
 
