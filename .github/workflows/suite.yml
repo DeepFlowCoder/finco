@@ -171,8 +171,10 @@ jobs:
     # Judges EVERY commit the change adds, not its net diff: a value added in one commit and removed in a
     # later one is gone from the final tree yet stays in public history. It runs on a pull request and on
     # each push to `main` (the commits that push adds), so nothing depends on a local hook: a fresh clone
-    # has no `core.hooksPath`. The private marker list is not on the runner; only the recognizer, the
-    # commit messages and the closed list of binary files are judged here (`scripts/juzgar-commits.mjs`).
+    # has no `core.hooksPath`. The private marker list is not on the runner; the recognizer, the commit
+    # messages, the closed list of binary files and, in the publishing account's repository, who signed are
+    # judged here (`scripts/juzgar-commits.mjs`): author and committer on a pull request from this repository,
+    # the committer alone on `main`, nothing on a fork.
     if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -23,7 +23,7 @@ import { leerCommit } from "./lib/leer-commits.mjs";
 
 const args = parseArgsCLI("juzgar-commits", process.argv.slice(2), new Set(), new Set(["desde", "hasta", "identidad"]));
 if (!args.desde || args._.length) {
-  console.error("juzgar-commits: usage: juzgar-commits.mjs --desde <rev> [--hasta <rev>]");
+  console.error("juzgar-commits: usage: juzgar-commits.mjs --desde <rev> [--hasta <rev>] [--identidad completa|committer]");
   process.exit(2);
 }
 const hasta = args.hasta ?? "HEAD";
