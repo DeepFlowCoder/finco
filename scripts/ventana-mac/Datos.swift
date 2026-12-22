@@ -88,8 +88,17 @@ enum Datos {
     /// `finco-contador-AAAA.zip`: the calendar year of the package, never the day it was made.
     static func nombreDeContador(_ anio: String) -> String { "finco-contador-\(anio).zip" }
 
-    /// `datos contador` only writes a path that ends in `.zip`; a name the person typed without it gets it.
-    static func conZip(_ destino: URL) -> URL { destino.pathExtension.lowercased() == "zip" ? destino : destino.appendingPathExtension("zip") }
+    /// `datos contador` only writes a path that ends in `.zip`, and replaces a file of that name: a name the person typed
+    /// without it gets it, unless that file already exists (nil). The save panel asked about replacing only the name typed.
+    static func destinoDeContador(_ elegido: URL, existe: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> URL? {
+        if elegido.pathExtension.lowercased() == "zip" { return elegido }
+        let conZip = elegido.appendingPathExtension("zip")
+        return existe(conZip.path) ? nil : conZip
+    }
+
+    static func textoDeZipQueYaExiste(_ elegido: URL) -> String {
+        "Ya hay un archivo «\(elegido.lastPathComponent).zip» en esa carpeta y no lo reemplacé. Vuelve a guardar con otro nombre."
+    }
 
     static func textoDeContador(_ r: [String: Any]?) -> String { r?["texto"] as? String ?? "Guardé el paquete para tu contador." }
 
@@ -178,7 +187,7 @@ extension Ventana {
     func paqueteParaContador(_ pedido: Datos.PedidoDeContador) {
         guard let datos = datos, !cambiandoVersion, !trabajandoDatos else { return }
         guard let elegido = elegirDestino(Datos.nombreDeContador(pedido.anio)) else { return }
-        let destino = Datos.conZip(elegido)
+        guard let destino = Datos.destinoDeContador(elegido) else { avisar(Datos.textoDeZipQueYaExiste(elegido)); return }
         trabajandoDatos = true
         DispatchQueue.global().async { [weak self] in
             let (_, salida) = Ventana.correr(datos, ["aviso-destino", destino.path])
