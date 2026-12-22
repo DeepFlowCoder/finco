@@ -508,7 +508,7 @@ export function corteSinLeerDicho(s) {
 /** La salida que ya existe: anotarlo desde la app del banco en la ficha (el editor avanzado, fuente portal). */
 export const SALIDA_DEL_CORTE = "Si lo ves en la app de tu banco, anótalo en «Ver todos los datos»";
 export const botonDelCorte = (s, cuenta, de, { primero = false, texto = null } = {}) => botonDeFicha({ entidad: cuenta.objeto?.entidad ?? cuenta.entidad, modo: "editar",
-  etiqueta: cuenta.etiqueta, campo: s.corte_sin_leer[0], texto: texto ?? (primero ? verboDePaso(s) : "Anotarlo desde la app"), clase: primero ? "pap-primero" : "reg-sec reg-chico",
+  etiqueta: cuenta.etiqueta, campo: s.corte_sin_leer[0], texto: texto ?? (primero ? verboDelCorte(s) : "Anotarlo desde la app"), clase: primero ? "pap-primero" : "reg-sec reg-chico",
   vuelta: { de: de === "todo" ? null : de, pendiente: null } });
 /** D4: lo que se busca en tu estado. Cerrada como `CAMPOS_BUSCABLES` del acto (un test las cruza). */
 export const CAMPOS_BUSCABLES_EN_ESTADO = Object.freeze(["pago_minimo"]);
@@ -524,6 +524,8 @@ const cutActions = (s, cuenta, de, opts) => buscable(s)
   ? [botonDeBuscar(s, cuenta, de, opts), botonDelCorte(s, cuenta, de, { texto: "Lo veo en la app de mi banco" })]
   : [botonDelCorte(s, cuenta, de, opts)];
 export const salidasDelCorte = (s, cuenta, de, opts = {}) => cutActions(s, cuenta, de, opts).join("");
+// Reads only the missing datum, never `s.paso`: Estados passes its account, which is not a step.
+const verboDelCorte = (s) => (buscable(s) ? textoDeBuscar(s) : `Anotar ${DATO_DEL_CORTE[s.corte_sin_leer[0]]?.[0] ?? "el dato"} desde la app`);
 
 /** EL VERBO del botón de un paso (D2 = b): lo que vas a hacer, no «Sigue». */
 export function verboDePaso(s) {
@@ -532,7 +534,7 @@ export function verboDePaso(s) {
     const bajar = s.meses.filter((m) => !m.en_disco), enMac = s.meses.filter((m) => m.en_disco);
     if (bajar.length) return bajar.length === 1 ? `Traer el estado de ${bajar[0].nombre}` : `Traer ${bajar.length} estados`;
     if (enMac.length) return enMac.length === 1 ? `Cargar el estado de ${enMac[0].nombre}` : `Cargar ${enMac.length} estados`;
-    if (s.corte_sin_leer?.length) return buscable(s) ? textoDeBuscar(s) : `Anotar ${(DATO_DEL_CORTE[s.corte_sin_leer[0]]?.[0] ?? "el dato")} desde la app`;
+    if (s.corte_sin_leer?.length) return verboDelCorte(s);
     return "Ver qué falta del corte";
   }
   if (s.paso === "saldo-hoy") return "Retomar tu saldo de hoy";
