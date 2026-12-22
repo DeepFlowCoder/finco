@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { versionDeCabeza } from "../../scripts/lib/app-local/pantallas/marco.mjs";
 import { caraEnLaMac } from "../../scripts/lib/app-local/pantallas/quien.mjs";
 import { caraDelHogar } from "../../scripts/lib/hogar-pantalla.mjs";
 import { juzgarPermisoHogar } from "../../scripts/lib/personas-hogar.mjs";
@@ -36,11 +37,23 @@ const inTheWindow = (page) => {
 };
 
 /**
+ * The page as the window shows it on code edited after its last version: the served page has no version record, so
+ * its chip is swapped for the longest one the bar draws up to 760 px, «⊘ editado sin versión».
+ */
+const onEditedCode = (page) => {
+  const chip = /<a class="version"[^>]*>[\s\S]*?<\/a>/;
+  assert.match(page, chip, "the page has the version chip");
+  return page.replace(chip, versionDeCabeza({ estado: "adelantada", version: "v1.9", cambios: 0, sucio: true }));
+};
+
+/**
  * The bar's heights: the Mac window at the size it opens with (scripts/ventana-mac/Ventana.swift), alone and with the
  * identity row «¿Quién eres?» adds; the same window narrowed to about 320 px, where the bar's first row (finco, the
  * version, its update control and «apagar la app») takes two lines, alone, for the captain, who keeps «apagar la app»,
- * and for the partner, who does not; the phone of tests/herramientas/arnes-visual.mjs, with the identity row the
- * household door composes.
+ * and for the partner, who does not; the same window at 500 px on code edited without a version, where the long chip
+ * beside the control and «apagar la app» could break the first row (from 481 to about 575 px), for the captain and the
+ * partner after «¿Quién eres?»; the phone of tests/herramientas/arnes-visual.mjs, with the identity row the household
+ * door composes.
  */
 const viewsOf = (page) => [
   { view: "Mac window", html: inTheWindow(page), width: 1280, height: 820 },
@@ -48,6 +61,8 @@ const viewsOf = (page) => [
   { view: "Mac window at 320 px", html: inTheWindow(page), width: 320, height: 820 },
   { view: "Mac window at 320 px, the captain after «¿Quién eres?»", html: inTheWindow(caraEnLaMac(page, PEOPLE[0])), width: 320, height: 820 },
   { view: "Mac window at 320 px, the partner after «¿Quién eres?»", html: inTheWindow(caraEnLaMac(page, PEOPLE[1])), width: 320, height: 820 },
+  { view: "Mac window at 500 px on edited code, the captain after «¿Quién eres?»", html: inTheWindow(caraEnLaMac(onEditedCode(page), PEOPLE[0])), width: 500, height: 820 },
+  { view: "Mac window at 500 px on edited code, the partner after «¿Quién eres?»", html: inTheWindow(caraEnLaMac(onEditedCode(page), PEOPLE[1])), width: 500, height: 820 },
   { view: "phone", html: onThePartnersPhone(page), width: 390, height: 844 },
 ];
 

@@ -79,8 +79,9 @@ body{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
 /* How tall the sticky bar stands, for whatever must stop below it (the row a link opens, such as /pagos#…). CSS cannot
    read an element's height, so this adds up the bar's own sizes: one row is its 56 px minimum; with the identity row
    (.cara) the bar wraps into the first row (--ctl), its gap (--sp-1), the identity row (--ctl) and two 1 px borders.
-   The sum holds at every width because the identity row never wraps (see .cara below). The Mac window at 480 px and
-   below adds a line for its update control and sums again in that media query, further down. */
+   The sum holds because the identity row never wraps (see .cara below) and, in the Mac window up to 760 px, a grid keeps
+   the first row from wrapping too. The Mac window at 480 px and below adds a line for its update control and sums again
+   in that media query, further down. */
 :root{--alto-cabeza:calc(56px + env(safe-area-inset-top))}
 :root:has(.cabeza .cara){--alto-cabeza:calc(2*var(--ctl) + var(--sp-1) + 2px + env(safe-area-inset-top))}
 .cabeza .marca{min-width:var(--ctl);font-family:var(--t-display);font-weight:700;font-size:var(--t-md);margin-right:var(--sp-4);color:var(--tinta);text-decoration:none;display:inline-flex;align-items:center;min-height:var(--ctl);white-space:nowrap}
@@ -137,6 +138,14 @@ html[data-ventana] .cabeza>a.actualizar{grid-row:2;grid-column:1/-1;justify-self
 html[data-ventana] .cabeza .cara{grid-column:1/-1}
 :root[data-ventana]:has(.cabeza>a.actualizar){--alto-cabeza:calc(2*var(--ctl) + var(--sp-1) + 1px + env(safe-area-inset-top))}
 :root[data-ventana]:has(.cabeza>a.actualizar):has(.cabeza .cara){--alto-cabeza:calc(3*var(--ctl) + var(--sp-1) + 2px + env(safe-area-inset-top))}
+}
+/* From 481 to 760 px the identity row makes the bar a wrapping row, where a long version such as «⊘ editado sin versión»
+   beside the control and «apagar la app» would break the first row onto a line --alto-cabeza does not count (up to about
+   520 px in Helvetica's widths, 575 px in the wide fallback font). A grid keeps the first row on one line: the version
+   and the control give way («…»), neither below a control's 44 px. Above 760 px the row fits (measured to 1300 px). */
+@media (min-width:481px) and (max-width:760px){
+html[data-ventana] .cabeza:has(>a.actualizar):has(.cara){display:grid;grid-template-columns:auto repeat(2,minmax(var(--ctl),max-content)) minmax(0,1fr) auto;grid-auto-rows:minmax(var(--ctl),auto)}
+html[data-ventana] .cabeza .cara{grid-column:1/-1}
 }
 /* THE HOUSEHOLD'S FACE (P3, SPEC-app-local§hogar H13): «Estás como: <nombre> · Novedades · Salir». Only the --hogar
    mode puts it in (hogar-pantalla.mjs), and --app after «¿Quién eres?» («· Cambiar», receipt 0396). It takes its OWN
