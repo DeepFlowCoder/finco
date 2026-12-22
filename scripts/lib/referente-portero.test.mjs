@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { request } from "node:http";
 import { entornoConLaunchctlDeUtileria } from "../../tests/herramientas/launchctl-de-utileria.mjs";
+import { puertoDeDescarte } from "../../tests/herramientas/puerto-de-descarte.mjs";
 
 import { REFERENTE_DE_PORTERO, envolver } from "./pagina-local.mjs";
 import { paginaCodigo, paginaNegada, paginaApagada as apagadaPagos } from "./pagos-app.mjs";
@@ -99,25 +100,21 @@ function pedir(puerto, { metodo = "GET", ruta = "/", cabeceras = {}, cuerpo = nu
   });
 }
 
-const libre = () => 30000 + Math.floor(Math.random() * 20000);
-
 async function encender(args, listo, env = {}) {
-  for (let intento = 0; intento < 5; intento++) {
-    const puerto = libre();
-    const hijo = spawn(process.execPath, [RECEPTOR, ...args, "--puerto", String(puerto)], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...env } });
-    let salida = "";
-    hijo.stdout.on("data", (t) => { salida += t; });
-    hijo.stderr.on("data", (t) => { salida += t; });
-    const arrancó = await new Promise((ok) => {
-      const fin = setTimeout(() => ok(false), 15000);
-      const mirar = () => { if (listo.test(salida)) { clearTimeout(fin); ok(true); } };
-      hijo.stdout.on("data", mirar);
-      hijo.on("exit", () => { clearTimeout(fin); ok(false); });
-    });
-    if (arrancó) return { hijo, puerto, salida: () => salida };
-    hijo.kill("SIGKILL");
-  }
-  throw new Error("el receptor no encendió");
+  const puerto = await puertoDeDescarte();
+  const hijo = spawn(process.execPath, [RECEPTOR, ...args, "--puerto", String(puerto)], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...env } });
+  let salida = "";
+  hijo.stdout.on("data", (t) => { salida += t; });
+  hijo.stderr.on("data", (t) => { salida += t; });
+  const arrancó = await new Promise((ok) => {
+    const fin = setTimeout(() => ok(false), 15000);
+    const mirar = () => { if (listo.test(salida)) { clearTimeout(fin); ok(true); } };
+    hijo.stdout.on("data", mirar);
+    hijo.on("exit", () => { clearTimeout(fin); ok(false); });
+  });
+  if (arrancó) return { hijo, puerto, salida: () => salida };
+  hijo.kill("SIGKILL");
+  throw new Error(`el receptor no encendió en el puerto ${puerto}: ${salida}`);
 }
 
 test("§REF-6 · EN VIVO el paso «Confirmar un dato» de Tu registro (recibos 0319 y FIC-100): cabecera y `<meta>` `same-origin`; `POST /huecos/simular` con `Origin: null` sigue en 403 y con el suyo pasa el portero", async () => {

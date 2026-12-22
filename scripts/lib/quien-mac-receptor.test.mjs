@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import { request } from "node:http";
 import { guardarPersonas } from "./hogar-disco.mjs";
 import { entornoConLaunchctlDeUtileria } from "../../tests/herramientas/launchctl-de-utileria.mjs";
+import { puertoDeDescarte } from "../../tests/herramientas/puerto-de-descarte.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -35,21 +36,19 @@ function pedir(puerto, { metodo = "GET", ruta = "/", cabeceras = {}, cuerpo = nu
 }
 
 async function encender(args, env) {
-  for (let intento = 0; intento < 5; intento++) {
-    const puerto = 30000 + Math.floor(Math.random() * 20000);
-    const hijo = spawn(process.execPath, [RECEPTOR, ...args, "--puerto", String(puerto)], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...env } });
-    let salida = "";
-    hijo.stdout.on("data", (t) => { salida += t; });
-    hijo.stderr.on("data", (t) => { salida += t; });
-    const arranco = await new Promise((ok) => {
-      const fin = setTimeout(() => ok(false), 15000);
-      hijo.stdout.on("data", () => { if (/ENCENDIDO/.test(salida)) { clearTimeout(fin); ok(true); } });
-      hijo.on("exit", () => { clearTimeout(fin); ok(false); });
-    });
-    if (arranco) return { hijo, puerto, salida: () => salida };
-    hijo.kill("SIGKILL");
-  }
-  throw new Error("el receptor no encendió");
+  const puerto = await puertoDeDescarte();
+  const hijo = spawn(process.execPath, [RECEPTOR, ...args, "--puerto", String(puerto)], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...env } });
+  let salida = "";
+  hijo.stdout.on("data", (t) => { salida += t; });
+  hijo.stderr.on("data", (t) => { salida += t; });
+  const arranco = await new Promise((ok) => {
+    const fin = setTimeout(() => ok(false), 15000);
+    hijo.stdout.on("data", () => { if (/ENCENDIDO/.test(salida)) { clearTimeout(fin); ok(true); } });
+    hijo.on("exit", () => { clearTimeout(fin); ok(false); });
+  });
+  if (arranco) return { hijo, puerto, salida: () => salida };
+  hijo.kill("SIGKILL");
+  throw new Error(`el receptor no encendió en el puerto ${puerto}: ${salida}`);
 }
 
 const desesc = (s) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");

@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { request } from "node:http";
+import { puertoDeDescarte } from "../../tests/herramientas/puerto-de-descarte.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const RECEPTOR = join(RAIZ, "scripts", "onboarding-formulario.mjs");
@@ -28,22 +29,20 @@ function pedir(puerto, { metodo = "GET", ruta = "/", cabeceras = {}, cuerpo = nu
 }
 
 async function encender(tmp, extra = []) {
-  for (let intento = 0; intento < 5; intento++) {
-    const puerto = 30000 + Math.floor(Math.random() * 20000);
-    const hijo = spawn(process.execPath, [RECEPTOR, "--etiqueta", "Uno", "--puerto", String(puerto), "--db", join(tmp, "l.sqlite"),
-      "--store", join(tmp, "s.jsonl"), "--borrador", join(tmp, "b.json"), ...extra], { stdio: ["ignore", "pipe", "pipe"] });
-    let salida = "";
-    hijo.stdout.on("data", (t) => { salida += t; });
-    hijo.stderr.on("data", (t) => { salida += t; });
-    const arrancó = await new Promise((ok) => {
-      const fin = setTimeout(() => ok(false), 15000);
-      hijo.stdout.on("data", () => { if (/ENCENDIDO/.test(salida)) { clearTimeout(fin); ok(true); } });
-      hijo.on("exit", () => { clearTimeout(fin); ok(false); });
-    });
-    if (arrancó) return { hijo, puerto };
-    hijo.kill("SIGKILL");
-  }
-  throw new Error("the receiver did not start");
+  const puerto = await puertoDeDescarte();
+  const hijo = spawn(process.execPath, [RECEPTOR, "--etiqueta", "Uno", "--puerto", String(puerto), "--db", join(tmp, "l.sqlite"),
+    "--store", join(tmp, "s.jsonl"), "--borrador", join(tmp, "b.json"), ...extra], { stdio: ["ignore", "pipe", "pipe"] });
+  let salida = "";
+  hijo.stdout.on("data", (t) => { salida += t; });
+  hijo.stderr.on("data", (t) => { salida += t; });
+  const arrancó = await new Promise((ok) => {
+    const fin = setTimeout(() => ok(false), 15000);
+    hijo.stdout.on("data", () => { if (/ENCENDIDO/.test(salida)) { clearTimeout(fin); ok(true); } });
+    hijo.on("exit", () => { clearTimeout(fin); ok(false); });
+  });
+  if (arrancó) return { hijo, puerto };
+  hijo.kill("SIGKILL");
+  throw new Error(`the receiver did not start on port ${puerto}: ${salida}`);
 }
 
 test("the standalone form refuses a foreign Host and a foreign or null Origin, and lets its own through", async () => {
