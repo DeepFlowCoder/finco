@@ -68,7 +68,10 @@ test("§ID-ASESOR · ver, simular y aplicar releen la propuesta; la cifra va por
     assert.equal(conCifra.ok, true);
     assert.ok(conCifra.argv.includes("--json"));
     assert.equal(conCifra.argv[conCifra.argv.indexOf("--monto") + 1], "-");
-    assert.doesNotMatch(conCifra.argv.join(" "), /777/);
+    // The script path and the household files sit under the checkout and temp folders, whose names
+    // can hold 777 (a folder named after a task code); only the other arguments can carry the amount.
+    const ownPaths = [MANT, m.db, m.sesiones];
+    assert.doesNotMatch(conCifra.argv.filter((a) => !ownPaths.includes(a)).join(" "), /777/);
     assert.equal(conCifra.stdin, "777.00\n");
 
     const plan = propuestasAsesor.simular({ ...base, id: plazo.id });
