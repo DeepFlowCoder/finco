@@ -3,7 +3,7 @@ import Foundation
 /// The package engine decides which versions can be installed; the window only interprets its replies.
 enum Versiones {
     /// Las acciones que una página de finco puede pedirle a la ventana con un enlace `finco-ventana:`.
-    enum Accion: String { case instalar, buscar, volver, exportar, importar }
+    enum Accion: String { case instalar, buscar, volver, exportar, importar, contador }
 
     static let esquema = "finco-ventana"
 

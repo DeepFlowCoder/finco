@@ -6,6 +6,7 @@
 #   primera-vez the tree holds only the empty ledger a fresh install's first open makes; it is made before the look
 #               (`inspeccionar`) and the import finds it as the look left it
 #   aviso-falla `aviso-destino` fails (the one stand-in: the real program has no cheap way to fail there)
+#   contador    the tree holds the invented household of the accountant's package (two people, a year of statements)
 # Two stand-ins, both only about the surroundings: HOME is the synthetic one (so a folder under it can «sync»), and
 # `lsof` answers «nobody listens on 8096» (the harness's fake server listens elsewhere; a real finco on this Mac must
 # not make the harness refuse to import).
@@ -13,10 +14,12 @@ E="${FC_ESTADO_VERSION:?}"
 A="$E/arbol"
 vivo=1; lsof -nP -tiTCP:"${PUERTO_FALSO:?}" -sTCP:LISTEN >/dev/null 2>&1 && vivo=0
 [ "$1" = exportar ] && echo "exportar ${3:-?}" >>"$E/argumentos.log"
+[ "$1" = contador ] && echo "contador ${3:-?} ${4:-?} ${5:-?}" >>"$E/argumentos.log"
 echo "sub=$1 servidor-escuchando=$([ $vivo = 0 ] && echo si || echo no)" >>"$E/datos.log"
 if [ "$1" = aviso-destino ] && [ -f "$E/aviso-falla" ]; then echo '{"ok":false,"codigo":"datos-fallo","texto":"No se pudo completar."}'; exit 1; fi
 if [ "$1" != aviso-destino ]; then
-  if [ -f "$E/en-uso" ]; then node "$E/preparar-datos.mjs" poblar "$A" >/dev/null
+  if [ -f "$E/contador" ]; then node "$E/preparar-datos.mjs" contador "$A" >/dev/null
+  elif [ -f "$E/en-uso" ]; then node "$E/preparar-datos.mjs" poblar "$A" >/dev/null
   elif [ -f "$E/primera-vez" ]; then [ "$1" = inspeccionar ] && node "$E/preparar-datos.mjs" primera-vez "$A" >/dev/null
   else node "$E/preparar-datos.mjs" vaciar "$A" >/dev/null; fi
 fi

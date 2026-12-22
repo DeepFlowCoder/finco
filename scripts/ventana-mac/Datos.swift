@@ -72,6 +72,27 @@ enum Datos {
         return "Exporté tus datos: \(t)."
     }
 
+    /// What a `finco-ventana:contador?a=AAAA&p=<persona>` link asks for: the calendar year and the person that the page
+    /// «Paquete para tu contador» showed. Anything else is nil and the window does nothing; `datos contador` checks the
+    /// person against the household again. A name starting with «-» would reach the program as an option.
+    struct PedidoDeContador: Equatable { let anio: String; let persona: String }
+
+    static func pedidoDeContador(_ url: URL) -> PedidoDeContador? {
+        guard url.scheme?.lowercased() == Versiones.esquema, let c = URLComponents(url: url, resolvingAgainstBaseURL: false), c.path == "contador",
+              let anio = c.queryItems?.first(where: { $0.name == "a" })?.value, anio.count == 4, anio.allSatisfy({ ("0"..."9").contains($0) }),
+              let persona = c.queryItems?.first(where: { $0.name == "p" })?.value, (1...80).contains(persona.count), !persona.hasPrefix("-"),
+              !persona.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { return nil }
+        return PedidoDeContador(anio: anio, persona: persona)
+    }
+
+    /// `finco-contador-AAAA.zip`: the calendar year of the package, never the day it was made.
+    static func nombreDeContador(_ anio: String) -> String { "finco-contador-\(anio).zip" }
+
+    /// `datos contador` only writes a path that ends in `.zip`; a name the person typed without it gets it.
+    static func conZip(_ destino: URL) -> URL { destino.pathExtension.lowercased() == "zip" ? destino : destino.appendingPathExtension("zip") }
+
+    static func textoDeContador(_ r: [String: Any]?) -> String { r?["texto"] as? String ?? "Guardé el paquete para tu contador." }
+
     /// What the person sees before importing: file count, size, version and the ledger's day. Never a file name or a value.
     static func textoDeResumen(_ r: [String: Any]?) -> String? {
         guard ok(r), let s = r?["resumen"] as? [String: Any], let n = s["archivos"] as? Int else { return nil }
@@ -146,6 +167,45 @@ extension Ventana {
                 s.preguntar("¿Guardar el .zip en \(servicio)?", Datos.textoDeSincronizada(servicio), "Guardar ahí") { si in
                     if si { seguir() } else { s.trabajandoDatos = false }
                 }
+                }
+            }
+        }
+    }
+
+    /// «Paquete para tu contador»: the same save panel, synced-folder question and checks as «Exportar mis datos», then
+    /// `datos contador`, which builds the package, rereads it and only then leaves it in the chosen folder. finco sends
+    /// it nowhere: the person hands it over.
+    func paqueteParaContador(_ pedido: Datos.PedidoDeContador) {
+        guard let datos = datos, !cambiandoVersion, !trabajandoDatos else { return }
+        guard let elegido = elegirDestino(Datos.nombreDeContador(pedido.anio)) else { return }
+        let destino = Datos.conZip(elegido)
+        trabajandoDatos = true
+        DispatchQueue.global().async { [weak self] in
+            let (_, salida) = Ventana.correr(datos, ["aviso-destino", destino.path])
+            let destinoDicho = Datos.destino(Datos.leerRespuesta(salida))
+            DispatchQueue.main.async {
+                guard let s = self else { return }
+                var autorizada = "-"
+                if case .sincronizado(let servicio) = destinoDicho { autorizada = servicio }
+                let seguir = {
+                    DispatchQueue.global().async {
+                        let (_, fin) = Ventana.correr(datos, ["contador", destino.path, autorizada, pedido.anio, pedido.persona])
+                        let r = Datos.leerRespuesta(fin)
+                        DispatchQueue.main.async {
+                            s.trabajandoDatos = false
+                            s.avisar(Datos.ok(r) ? Datos.textoDeContador(r) : "No guardé el paquete. " + Datos.fallo(r, haciendo: "armar el paquete"))
+                        }
+                    }
+                }
+                switch destinoDicho {
+                case .libre: seguir()
+                case .desconocido:
+                    s.trabajandoDatos = false
+                    s.avisar(Datos.textoDeDestinoDesconocido)
+                case .sincronizado(let servicio):
+                    s.preguntar("¿Guardar el .zip en \(servicio)?", Datos.textoDeSincronizada(servicio), "Guardar ahí") { si in
+                        if si { seguir() } else { s.trabajandoDatos = false }
+                    }
                 }
             }
         }

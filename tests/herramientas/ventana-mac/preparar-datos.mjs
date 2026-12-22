@@ -5,6 +5,7 @@
 //   node preparar-datos.mjs poblar <arbol>              made-up household data in the tree (a finco «in use»)
 //   node preparar-datos.mjs vaciar <arbol>              the tree without data
 //   node preparar-datos.mjs primera-vez <arbol>         the tree as a fresh install leaves it: only the empty ledger of its first open
+//   node preparar-datos.mjs contador <arbol>            the invented household of the accountant's package (hogar-contador.mjs)
 // Everything it writes is invented; nothing of the person's is read.
 import { basename } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -59,7 +60,15 @@ function primeraVez(arbol) {
   execFileSync(process.execPath, [join(arbol, "scripts/crear-libro.mjs")], { cwd: arbol, stdio: "ignore", env: { ...process.env, FC_REGISTRO_ESCRITURA: join(arbol, "data/invocaciones-escritura.log") } });
 }
 
+/** Two people with their accounts and a year of statements, built by the tree's copy of the tests' own household. */
+async function contador(arbol) {
+  vaciar(arbol);
+  const { hogarContador } = await import(pathToFileURL(join(arbol, "tests/herramientas/hogar-contador.mjs")).href);
+  hogarContador({ en: arbol });
+}
+
 if (orden === "poblar") await poblar(exigirPropio(destino));
+else if (orden === "contador") await contador(exigirPropio(destino));
 else if (orden === "vaciar") vaciar(exigirPropio(destino));
 else if (orden === "primera-vez") primeraVez(exigirPropio(destino));
 else if (orden === "arbol") {
@@ -69,6 +78,10 @@ else if (orden === "arbol") {
   mkdirSync(arbol, { recursive: true });
   cpSync(join(RAIZ, "scripts"), join(arbol, "scripts"), { recursive: true });
   cpSync(join(RAIZ, "db"), join(arbol, "db"), { recursive: true });
+  // The accountant's package sorts movements with the categories, and its household is the tests' own.
+  cpSync(join(RAIZ, "taxonomy.json"), join(arbol, "taxonomy.json"));
+  mkdirSync(join(arbol, "tests/herramientas"), { recursive: true });
+  cpSync(join(RAIZ, "tests/herramientas/hogar-contador.mjs"), join(arbol, "tests/herramientas/hogar-contador.mjs"));
   // The origin: a household exported by the real exporter (in the temp folder, where a ledger may be opened).
   const origen = mkdtempSync(join(tmpdir(), "finco-arnes-"));
   mkdirSync(join(origen, "config"), { recursive: true });
@@ -97,4 +110,4 @@ else if (orden === "arbol") {
   mkdirSync(join(estado, "casa/Library/Mobile Documents/com~apple~CloudDocs"), { recursive: true });
   cpSync(fileURLToPath(import.meta.url), join(estado, "preparar-datos.mjs"));
   console.log(estado);
-} else { console.error("uso: preparar-datos.mjs arbol | poblar <arbol> | vaciar <arbol> | primera-vez <arbol>"); process.exit(2); }
+} else { console.error("uso: preparar-datos.mjs arbol | poblar <arbol> | vaciar <arbol> | primera-vez <arbol> | contador <arbol>"); process.exit(2); }

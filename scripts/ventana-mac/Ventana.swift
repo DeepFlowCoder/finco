@@ -468,13 +468,14 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         }
     }
 
-    func accionDeVentana(_ a: Versiones.Accion, objetivo: String? = nil) {
+    func accionDeVentana(_ a: Versiones.Accion, objetivo: String? = nil, enlace: URL? = nil) {
         switch a {
         case .buscar: buscarDesdeMenu()
         case .instalar: instalarOferta(objetivo: objetivo)
         case .volver: volverDeVersion()
         case .exportar: exportarDatos()
         case .importar: importarDatos()
+        case .contador: if let p = enlace.flatMap(Datos.pedidoDeContador) { paqueteParaContador(p) }
         }
     }
 
@@ -651,7 +652,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
             decisionHandler(.cancel)
             if a.navigationType == .linkActivated, a.sourceFrame.isMainFrame,
                let origen = a.sourceFrame.request.url, let base = inicio, origen.host == base.host, origen.port == base.port {
-                if let accion = Versiones.accion(u) { accionDeVentana(accion, objetivo: Versiones.objetivo(u)) }
+                if let accion = Versiones.accion(u) { accionDeVentana(accion, objetivo: Versiones.objetivo(u), enlace: u) }
                 else if let enlace = Versiones.enlaceACopiar(u) { enlaceCopiado(enlace) }
             }
             return

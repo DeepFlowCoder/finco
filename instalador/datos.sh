@@ -1,6 +1,7 @@
 #!/bin/sh
-# «datos» of finco.app: «Exportar mis datos» and «Importar» of «Tu registro». The window launches it with the subcommand
-# (`aviso-destino`, `exportar`, `inspeccionar`, `importar`) and reads one JSON line from it. Like `cambiar`, it runs on
+# «datos» of finco.app: «Exportar mis datos», «Importar» and «Paquete para tu contador» of «Tu registro». The window
+# launches it with the subcommand (`aviso-destino`, `exportar`, `contador`, `inspeccionar`, `importar`) and reads one JSON
+# line from it. Like `cambiar`, it runs on
 # this package's folder of use; the window shuts the server down before `importar`.
 PAQUETE="$(cd "$(dirname "$0")/../../.." && pwd -P)"
 . "$PAQUETE/Contents/Resources/preparar.sh"
