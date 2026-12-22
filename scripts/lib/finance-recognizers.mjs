@@ -67,18 +67,23 @@ const REGEX_RECOGNIZERS = [
   ["private-key-block", /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/g],
 ];
 
-// A UUID is not an RFC. GitHub names each attachment of a pull request or an issue with a random
-// UUID, and about one in 320 has a last group of three letters a-f, six digits and three more
-// characters: the shape of an RFC. The exemption needs the whole UUID, `8-4-4-4-12` hex digits not
-// glued to another letter or digit, so an RFC typed after a hyphen or after part of a UUID is
-// still reported.
+// A UUID is not an RFC, an account or a card number. GitHub names each attachment of a pull request
+// or an issue with a random UUID. About one in 320 has a last group of three letters a-f, six digits
+// and three more characters (the shape of an RFC), one in 80 holds ten or eleven digits in a row in
+// its last group (an account), and one in 2400 holds a run of digits across its groups that passes
+// Luhn (a card). The exemption needs the whole match inside a whole UUID, `8-4-4-4-12` hex digits not
+// glued to another letter or digit, so a value typed beside a UUID or after part of one, or one
+// running past its end, is still reported.
 const UUID_RE = /(?<![0-9A-Za-z])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9A-Za-z])/gi;
 
-function isInsideUuid(line, start, end) {
-  for (const m of line.matchAll(UUID_RE)) {
-    if (m.index <= start && end <= m.index + m[0].length) return true;
-  }
-  return false;
+// `scanLine` finds a line's UUIDs once and hands their spans down, so a line holding thousands of
+// numbers is searched for UUIDs once, not once per number.
+function uuidSpansInLine(line) {
+  return Array.from(line.matchAll(UUID_RE), (m) => [m.index, m.index + m[0].length]);
+}
+
+function isInsideUuid(uuidSpans, start, end) {
+  return uuidSpans.some(([from, to]) => from <= start && end <= to);
 }
 
 // RFC and CURP: both carry a birth or founding date as YYMMDD right after their leading letters, so a
@@ -95,23 +100,23 @@ function hasPossibleMonth(token) {
   return month >= 1 && month <= 12;
 }
 
-function datedIdCategoriesInLine(line) {
+function datedIdCategoriesInLine(line, uuidSpans) {
   const cats = [];
   for (const [name, re] of DATED_ID_RECOGNIZERS) {
     re.lastIndex = 0;
     for (const m of line.matchAll(re)) {
       if (isPlaceholder(m[0]) && !hasPossibleMonth(m[0])) continue;
-      if (name === "rfc" && isInsideUuid(line, m.index, m.index + m[0].length)) continue;
+      if (name === "rfc" && isInsideUuid(uuidSpans, m.index, m.index + m[0].length)) continue;
       cats.push(name);
     }
   }
   return cats;
 }
 
-// CLABE/cuenta: la frontera es numérica, no hexadecimal. Eximir toda adyacencia
-// a-f permite envolver el número y evadir el gate. La excepción de FP queda
-// acotada a la forma completa de digests hex comunes; no exime tokens hex
-// arbitrarios. Sigue siendo accident-prevention, no defensa ante un evasor.
+// CLABE and account: the boundary is numeric, not hexadecimal. Exempting every a-f neighbor would let
+// anyone wrap a number in letters and slip past the gate. The false-positive exemptions cover only the
+// whole form of a common hex digest and a whole UUID, never an arbitrary hex token. They prevent
+// accidents and are no defense against evasion.
 const FINANCIAL_NUMBER_RECOGNIZERS = [
   ["clabe", /(?<!\d)\d{18}(?!\d)/g],
   ["account", /(?<!\d)\d{10,11}(?!\d)/g],
@@ -134,13 +139,14 @@ function isNumberPlaceholder(digits) {
   return longestRun >= digits.length - NUMBER_PLACEHOLDER_SLACK;
 }
 
-function financialNumberCategoriesInLine(line) {
+function financialNumberCategoriesInLine(line, uuidSpans) {
   const cats = [];
   for (const [name, re] of FINANCIAL_NUMBER_RECOGNIZERS) {
     re.lastIndex = 0;
     for (const m of line.matchAll(re)) {
       if (isNumberPlaceholder(m[0])) continue;
       if (isFullHexDigest(line, m.index, m.index + m[0].length)) continue;
+      if (isInsideUuid(uuidSpans, m.index, m.index + m[0].length)) continue;
       cats.push(name);
     }
   }
@@ -151,13 +157,14 @@ function financialNumberCategoriesInLine(line) {
 // discards most digit runs that are not cards and keeps false positives low.
 const CARD_RE = /(?<![\d-])(?:\d[ .-]?){15,16}(?![\d-])/g;
 
-function cardCategoriesInLine(line) {
+function cardCategoriesInLine(line, uuidSpans) {
   const cats = [];
   for (const m of line.matchAll(CARD_RE)) {
     const written = m[0].replace(/[ .-]$/, "");
     const digits = written.replace(/[ .-]/g, "");
     if (digits.length < 15 || digits.length > 16) continue;
     if (written === digits && isNumberPlaceholder(digits)) continue;
+    if (isInsideUuid(uuidSpans, m.index, m.index + written.length)) continue;
     if (luhnValid(digits)) cats.push("card");
   }
   return cats;
@@ -236,15 +243,16 @@ function identityInLine(line) {
  * @returns {string[]}
  */
 export function scanLine(line) {
-  const cats = datedIdCategoriesInLine(line);
+  const uuidSpans = uuidSpansInLine(line);
+  const cats = datedIdCategoriesInLine(line, uuidSpans);
   for (const [name, re] of REGEX_RECOGNIZERS) {
     re.lastIndex = 0;
     for (const m of line.matchAll(re)) {
       if (!isPlaceholder(m[0])) cats.push(name);
     }
   }
-  cats.push(...financialNumberCategoriesInLine(line));
-  cats.push(...cardCategoriesInLine(line));
+  cats.push(...financialNumberCategoriesInLine(line, uuidSpans));
+  cats.push(...cardCategoriesInLine(line, uuidSpans));
   cats.push(...identityInLine(line));
   return cats;
 }
