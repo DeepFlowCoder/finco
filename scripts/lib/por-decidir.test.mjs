@@ -17,6 +17,8 @@ import { NOMBRE_SINT, CUENTA_SINT } from "../../tests/herramientas/stubs-tablero
 import { manejar } from "./app-local/app.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
 import { pesos } from "./pesos.mjs";
+import { origenDeCifra } from "./nombres-del-hogar.mjs";
+import { glosaDeMotivo } from "./pagos-modelo.mjs";
 import { componerTarjetas, TOPE_DE_TARJETAS, DIAS_DE_LO_QUE_FALTA } from "./app-local/por-decidir.mjs";
 import { bloqueDeDecidir } from "./app-local/pantallas/por-decidir.mjs";
 import { semana } from "./acciones/semana.mjs";
@@ -367,6 +369,8 @@ test("an agenda card keeps the date the source list shows", () => {
 
 const pagoDe = (extra = {}) => asuntoDe({ juez: "agenda", id: "agenda|tarjeta|limite|Alfa sint|2026-10-09", fecha: "2026-10-09", titulo: "x", ref: { entidad: "tarjeta", clase: "limite", etiqueta: "Alfa sint" }, ...extra });
 const cifraPago = (centavos) => pesos(centavos, { formato: "pago" });
+/** The row's one line of context, as a person reads it. */
+const contexto = (fila) => desescapar(/<div class="pd-que"><h3>[\s\S]*?<\/h3><small>([\s\S]*?)<\/small>/.exec(fila)[1]);
 
 test("a payment row shows the amount to avoid interest first and the minimum second, as «Próximos 7 días» reads them", async () => {
   await conHogar(({ rutas, app }) => {
@@ -377,7 +381,24 @@ test("a payment row shows the amount to avoid interest first and the minimum sec
     const monto = /<span class="pd-monto">([\s\S]*?)<\/span>/.exec(fila)[1];
     assert.equal(monto.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), `${cifraPago(alfa.pngi.centavos)} mín. ${cifraPago(alfa.minimo.centavos)}`);
     assert.ok(monto.indexOf(cifraPago(alfa.pngi.centavos)) < monto.indexOf("<small>"), "the minimum comes second and smaller");
+    assert.equal(contexto(fila), `fecha límite · para no pagar intereses · ${origenDeCifra(alfa.pngi)}`, "the row names who says its amount");
   });
+});
+
+test("a payment row says who says its amount: the statement and its month, or why it is missing and the judge", () => {
+  const minimo = { estado: "declarado", fuente: "modelo", centavos: 30000 };
+  const conPngi = (pngi) => tarjetas(bloqueDeDecidir(componerTarjetas({ hoy: HOY, asuntos: [pagoDe()], proximos: { eventos: [{ clase: "limite", etiqueta: "Alfa sint", fecha: "2026-10-09", pngi, monto: null, minimo }] } })))[0];
+  const delEstado = conPngi({ estado: "medido", fuente: "estado-de-cuenta", periodo: "2026-09", centavos: 110000 });
+  assert.equal(contexto(delEstado), "fecha límite · para no pagar intereses · del estado de cuenta de sep 2026");
+  assert.match(delEstado, new RegExp(`<span class="pd-monto">${cifraPago(110000).replace(/[$.]/g, "\\$&")}<small>mín\\. ${cifraPago(30000).replace(/[$.]/g, "\\$&")}</small>`));
+  const glosa = glosaDeMotivo("diferido-no-medido");
+  const sinCifra = conPngi({ estado: "sin-dato", centavos: null, motivo: "diferido-no-medido", glosa, periodo: "2026-09" });
+  assert.equal(contexto(sinCifra), `fecha límite · para no pagar intereses: ${glosa} · Lo dice: Agenda de pagos`);
+  assert.match(sinCifra, /<span class="pd-monto"><span class="nd">—<\/span><small>mín\. /, "the unknown amount stays a gap, never a zero");
+  assert.equal(contexto(tarjetas(bloqueDeDecidir(componerTarjetas({ hoy: HOY, asuntos: [pagoDe()], proximos: { eventos: [] } })))[0]),
+    "fecha límite · para no pagar intereses · Lo dice: Agenda de pagos", "a date «Próximos 7 días» does not reach names the judge");
+  const corte = tarjetas(bloqueDeDecidir(componerTarjetas({ hoy: HOY, asuntos: [pagoDe({ ref: { entidad: "tarjeta", clase: "corte", etiqueta: "Alfa sint" } })] })))[0];
+  assert.equal(contexto(corte), "lo que compres después entra al siguiente estado · Lo dice: Agenda de pagos");
 });
 
 test("a matter without a known amount shows the gap, never a zero", () => {

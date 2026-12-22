@@ -36,7 +36,7 @@ export const CIERRES = ["pngi", "total"];
 export const MOTIVOS_TRES_NUMEROS = {
   "perfil-sin-cierre-declarado": "el perfil no declara qué significa su cierre (deuda total o lo revolvente): no se adivina",
   "sin-saldo-cierre": "la aserción no trae un saldo de cierre numérico",
-  "diferido-no-medido": "no se midió el saldo diferido a meses: sin él este número no existe (un NULL no es cero)",
+  "diferido-no-medido": "no se midió cuánto del saldo está diferido a meses",
   "diferido-invalido": "el saldo a meses no es un número de centavos válido",
   "diferido-excede-saldo": "el diferido es mayor que la deuda total: la aserción se contradice",
   "minimo-no-declarado": `el modelo no tiene el pago mínimo de esta tarjeta (lo imprime su estado de cuenta): ${COMPLETALO}`,

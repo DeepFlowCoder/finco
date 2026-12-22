@@ -7,12 +7,12 @@
 // pedidos por el capitán como un solo recorrido en la tanda lenta. Un paso que hoy falla en `main` NO se debilita ni se
 // salta: se deja fuera y queda en su propio arreglo; la lista de abajo dice cuáles entran y cuáles no.
 //
-//   Entran: 1 arranque guiado · 2 un estado por cada emisor que `perfiles.json` anuncia (cuadran amex, santander crédito,
-//           bbva y hsbc; uno no cuadra y no entra) · 4 una fila corregida en «Corregir» se vuelve a juzgar por el cuadre ·
-//           5 exportar de «Tus datos» · 6 importar en otra instalación y cancelar sobre un hogar con datos ·
-//           7 la segunda persona, por «¿Quién eres?» y por la puerta del teléfono · 8 sin red y sin asesor.
-//   Fuera:  3 la primera acción del tablero con deuda, monto y fuente (la tarjeta no dice el monto ni quién lo dice) y el
-//           estado «casi cuadra» por centavos (ningún estado inventado entra marcado así por la app).
+//   In:  1 guided start · 2 one statement per issuer `perfiles.json` announces (amex, santander crédito, bbva and hsbc
+//        reconcile; one does not and stays out) · 3 the board's first action names the debt, the amount to pay and who
+//        says it · 4 a row fixed in «Corregir» is judged again by the reconciliation · 5 export from «Tus datos» ·
+//        6 import into another install and cancel over a household with data · 7 the second person, through
+//        «¿Quién eres?» and through the phone door · 8 no network and no advisor.
+//   Out: the «casi cuadra» statement off by cents (no invented statement enters marked that way by the app).
 //
 // Material SINTÉTICO bajo el temporal del sistema (`recorrido-hogar.mjs`); ningún test lee `data/`.
 // Correr: node --test scripts/lib/recorrido-hogar.test.mjs
@@ -106,6 +106,20 @@ test("recorrido · un hogar nuevo, de punta a punta, sin red y sin asesor", { ti
       assert.match(r.resultado, /✗ No entró\. Los movimientos que leímos no suman el total que dice el estado/, r.resultado.slice(0, 400));
       assert.equal(leer(A.libro, "SELECT COUNT(*) AS n FROM transaccion")[0].n, antes, "el rechazado no dejó movimientos");
       assert.equal(leer(A.libro, "SELECT COUNT(*) AS n FROM estado_cuenta WHERE periodo = '2026-02'")[0].n, 0);
+    });
+
+    await t.test("3 · the board's first action names the debt, the amount to pay and who says it", async () => {
+      // The Santander credit statement that entered in step 2 closes on the total debt and prints its deferred balance
+      // (12,000.00 and 2,500.00), so the amount to avoid interest exists: 9,500. The card declares its balance from the
+      // portal because it is created after that statement, which therefore observed no balance for it.
+      const santander = await altaDeFicha(A.web, { entidad: "tarjeta", modo: "alta", etiqueta: "Tarjeta Santander", interes: "cobra", "v.institucion": "santander/likeu", "v.saldo": "12000", "f.saldo": "portal", "v.limite": "40000", "f.limite": "portal", "v.corte": "16", "f.corte": "portal", "v.pago": "5", "f.pago": "portal", "v.tasa": "45", "f.tasa": "portal", "v.pago-minimo": "620", "f.pago-minimo": "portal", "fecha.portal": HOY_DIA });
+      assert.ok(santander.ok, santander.paso);
+      const tablero = await A.web.get("/tablero");
+      assert.equal(tablero.codigo, 200);
+      const primera = tablero.cuerpo.match(/<article class="pd-tarjeta"[^>]*>[\s\S]*?<\/article>/)?.[0];
+      assert.ok(primera, "the board brings no «Por decidir» row");
+      assert.equal(textoVisible(primera), "5 feb Paga Tarjeta Santander fecha límite · para no pagar intereses · del estado de cuenta de ene 2026 $9,500 mín. $620 Ya lo pagué");
+      assert.match(primera, /href="\/pagos#pago-tarjeta-tarjeta-santander"/, "«Ya lo pagué» leads to that debt");
     });
 
     await t.test("4 · una fila corregida desde «Corregir» se vuelve a juzgar por el cuadre", async () => {
