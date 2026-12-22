@@ -85,6 +85,16 @@ test("a person who holds no account gets no save link, and a name is sent to the
   assert.deepEqual(enlacesDeVentana(await pagina({ persona: "José Ñ" }, { h: propio })), ["finco-ventana:contador?a=2025&p=Jos%C3%A9%20%C3%91"]);
 });
 
+test("a household with no declared people says so and offers nothing to save", async () => {
+  const propio = copiaDeHogar(hogar, { base });
+  const db = new DatabaseSync(propio.libro);
+  db.exec("UPDATE seguro SET participante_id = NULL; DELETE FROM participante");
+  db.close();
+  const html = await pagina({}, { h: propio });
+  assert.ok(html.includes("Tu hogar todavía no tiene personas declaradas. Declara quién es titular de cada cuenta y tarjeta en «Tu registro»."));
+  assert.deepEqual(enlacesDeVentana(html), []);
+});
+
 test("without a ledger the page says so and offers nothing to save", async () => {
   const vacio = { raiz: mkdtempSync(join(base, "vacio-")), libro: null };
   vacio.libro = join(vacio.raiz, "data", "finance.sqlite");
