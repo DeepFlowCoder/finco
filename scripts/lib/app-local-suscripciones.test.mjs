@@ -252,3 +252,24 @@ test("la pantalla recién abierta: sin store no se crea nada y nada está decidi
     assert.match(r.cuerpo, /Todavía no decides ningún cargo\./);
   }, { decisiones: false });
 });
+
+// FINC-101 (v1.9, gap «Suscripciones»): the list was open-ended; each section shows the first six charges and folds the rest.
+test("acotada: de seis cargos por sección se ven, el resto va plegado dentro del MISMO formulario", async () => {
+  const { paginaSuscripciones } = await import("./app-local/pantallas/suscripciones.mjs");
+  await conHogar(async ({ ctx }) => {
+    const est = estadoDe(ctx);
+    const base = est.suscripciones.items.find((it) => seccionDeRecurrente(it) === "por-decidir");
+    assert.ok(base, "el hogar sintético trae una suscripción por decidir");
+    const total = 9;
+    const clones = Array.from({ length: total }, (_, i) => ({ ...base, ancla: String(i).padStart(2, "0").repeat(16) }));
+    const otros = est.suscripciones.items.filter((it) => seccionDeRecurrente(it) !== "por-decidir");
+    const html = paginaSuscripciones({ ...est, suscripciones: { ...est.suscripciones, items: [...clones, ...otros] } });
+    const franja = html.match(/<section class="k-franja" aria-labelledby="sus-decidir">([\s\S]*?)<\/section>/)[1];
+    const [visibles, plegado] = franja.split('<details class="sus-pliego sus-resto">');
+    assert.equal(visibles.match(/<article class="sus-rec/g).length, 6);
+    assert.match(plegado, /Ver los otros 3 cargos/);
+    assert.equal(plegado.match(/<article class="sus-rec/g).length, 3);
+    // Los plegados siguen siendo campos del formulario que se simula: decidir no pierde ninguno.
+    assert.ok(html.indexOf('action="' + RUTAS.suscripcionesSimular) < html.indexOf("sus-resto"));
+  });
+});

@@ -302,13 +302,23 @@ export function textoDeDecisiones(n) {
   return `✓ Guardaste ${n} ${n === 1 ? "decisión" : "decisiones"}. Decidir no cancela nada: cuando cargues tus próximos estados, aquí se confirma qué dejó de cobrar.`;
 }
 
+/** Cuántos cargos se ven de entrada por sección; el resto sigue en el formulario, plegado, y se decide igual. */
+const TOPE_DE_CARGOS_VISIBLES = 6;
+
+/** La lista sin tope crecía con cada cargo detectado: se ven los de más peso (ya vienen ordenados) y el resto queda a un toque. */
+function listaAcotada(tarjetas) {
+  const resto = tarjetas.slice(TOPE_DE_CARGOS_VISIBLES);
+  return `<div class="sus-lista">${tarjetas.slice(0, TOPE_DE_CARGOS_VISIBLES).join("")}</div>`
+    + (resto.length ? `<details class="sus-pliego sus-resto"><summary>Ver ${resto.length === 1 ? "el otro cargo" : `los otros ${resto.length} cargos`}</summary><div class="sus-lista">${resto.join("")}</div></details>` : "");
+}
+
 export function paginaSuscripciones(e) {
   const s = e.suscripciones;
   const por = (sec) => s.items.filter((it) => seccionDeRecurrente(it) === sec);
   const atencion = por("atencion");
   const sus = por("por-decidir");
   const com = por("comisiones");
-  const lista = (xs, opciones) => `<div class="sus-lista">${xs.map((it) => tarjeta(it, e.glosas, opciones)).join("")}</div>`;
+  const lista = (xs, opciones) => listaAcotada(xs.map((it) => tarjeta(it, e.glosas, opciones)));
   const yaNo = por("ya-no-cobran");
   const izquierda = `<form method="post" action="${RUTAS.suscripcionesSimular}"><div class="sus-hoja">`
     + (atencion.length ? franja("sus-atencion", "Atención", cuantos(atencion.length, "cargo", "cargos"), lista(atencion, { alerta: true })) : "")
