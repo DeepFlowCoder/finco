@@ -151,8 +151,11 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     func applicationDidFinishLaunching(_ n: Notification) {
         NSApp.mainMenu = menu()
         let configuracion = WKWebViewConfiguration()
-        // Las páginas de finco sólo muestran el control de actualizar donde alguien atiende `finco-ventana:`: esta ventana.
-        configuracion.userContentController.addUserScript(WKUserScript(source: "document.documentElement.setAttribute('data-ventana','1')",
+        // finco's pages show the update control only where someone answers `finco-ventana:`: this window.
+        // WebKit keeps a `Cache-Control: no-store` page in its back-forward cache unless it came over https
+        // (BackForwardCache::canCacheFrame), and this window loads http://127.0.0.1: Back would show a page drawn
+        // before «Ocultar montos» changed. A page restored from that cache asks finco again.
+        configuracion.userContentController.addUserScript(WKUserScript(source: "document.documentElement.setAttribute('data-ventana','1');addEventListener('pageshow',function(e){if(e.persisted)location.reload()})",
                                                                        injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web = WKWebView(frame: .zero, configuration: configuracion)
         web.navigationDelegate = self

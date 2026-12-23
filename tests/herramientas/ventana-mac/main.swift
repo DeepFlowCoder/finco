@@ -648,6 +648,20 @@ Task { @MainActor in
             anotar("avisosRechazo", lista("avisos").last ?? "")
         }
         imprimirYSalir()
+    case "atras":
+        // Back and Forward to pages drawn before «Ocultar montos» changed: each page counts its visits, and both buttons
+        // must ask the server again (visit 2) instead of showing the copy WebKit kept in its back-forward cache (still 1).
+        let visita = "document.getElementById('visitas')?.textContent ?? ''"
+        registro["cargo"] = await cargada("Inicio")
+        _ = await js("document.getElementById('interno').click()")
+        registro["segunda"] = await cargada("Segunda")
+        registro["atras"] = pulsar("Atrás")
+        registro["volvio"] = await esperar { let titulo = await js("document.title"); let n = await js(visita); return titulo == "Inicio" && n == "2" }
+        registro["visitasInicio"] = await js(visita)
+        registro["adelante"] = pulsar("Adelante")
+        registro["avanzo"] = await esperar { let titulo = await js("document.title"); let n = await js(visita); return titulo == "Segunda" && n == "2" }
+        registro["visitasSegunda"] = await js(visita)
+        imprimirYSalir()
     case "marco-leer":
         registro["cargo"] = await cargada("Inicio")
         registro["tamano"] = "\(Int(v.window.frame.width))x\(Int(v.window.frame.height))"

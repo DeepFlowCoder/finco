@@ -5,7 +5,12 @@ import http from "node:http";
 
 const puerto = Number(process.argv[2]);
 const pagina = (titulo, cuerpo) => `<!doctype html><meta charset="utf-8"><title>${titulo}</title><body>${cuerpo}</body>`;
-const INICIO = pagina("Inicio", `
+// `/` and `/segunda` say how many times each was served, so the «atras» scenario can tell a page asked for again from
+// the copy WebKit kept for Back and Forward.
+const visitas = new Map();
+const visita = (ruta) => { visitas.set(ruta, (visitas.get(ruta) ?? 0) + 1); return `<p id="visitas">${visitas.get(ruta)}</p>`; };
+const inicio = () => pagina("Inicio", `
+  ${visita("/")}
   <a id="ext" href="https://example.com/fuera">fuera</a>
   <a id="mail" href="mailto:alguien@example.com">correo</a>
   <a id="script" href="javascript:alert(1)">script</a>
@@ -42,15 +47,16 @@ const REGISTRO = pagina("Registro", `
 
 http.createServer((req, res) => {
   const ruta = new URL(req.url, "http://x").pathname;
-  const html = (c) => { res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); res.end(c); };
+  // `no-store` as finco's own pages send it (CABECERAS_APP_LOCAL): over http WebKit still keeps such a page for Back.
+  const html = (c) => { res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); res.end(c); };
   if (ruta === "/entrar") { res.writeHead(303, { location: "/", "set-cookie": "s=1; Path=/" }); return res.end(); }
-  if (ruta === "/") return html(INICIO);
+  if (ruta === "/") return html(inicio());
   if (ruta === "/novedades") return html(NOVEDADES);
   if (ruta === "/aparatos") return html(APARATOS);
   if (ruta === "/registro") return html(REGISTRO);
   // Un marco del MISMO origen: el origen no lo frena, sólo el que el clic sea de la página principal.
   if (ruta === "/marco-copiar") return html(pagina("Marco", `<a id="dentro" href="finco-ventana:copiar?u=${encodeURIComponent("http://maquina-sint.tail0000.ts.net:8094/atajo/emparejar?codigo=zzzzzzzz")}">x</a>`));
-  if (ruta === "/segunda") return html(pagina("Segunda", "<p>dos</p>"));
+  if (ruta === "/segunda") return html(pagina("Segunda", `${visita(ruta)}<p>dos</p>`));
   if (ruta === "/descarga.pdf") {
     res.writeHead(200, { "content-type": "application/pdf", "content-disposition": 'attachment; filename="estado.pdf"' });
     return res.end("%PDF-1.4 sintetico");
