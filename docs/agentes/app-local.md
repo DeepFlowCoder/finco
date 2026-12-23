@@ -49,7 +49,7 @@ huecos` y los modos `--verificar`/`--huecos-app` se retiraron. Falsador: `sh tes
 
 ## The desktop icon comes from the package (FIC-80)
 The icon, the window and its launcher ship inside `finco.app`, built by `ops/dev/empaquetar.sh`. The folder-of-use icon installer and its window commands (`ofertas`, `cambiar`, `reinstalar`) were retired with the folder-of-use engine: one update engine remains, the package engine (`scripts/lib/actualizar-paquete.mjs`). The visible product is «finco»; `finanzas-control` (repo, paths, data, identifiers) does not change.
-The window's Swift sources are `scripts/ventana-mac/*.swift`, compiled by the package build and, on macOS, the `arnes-ventana` job of `suite.yml` compiles them with the harness (`tests/herramientas/ventana-mac/main.swift`); the icon installer test was retired with the installer.
+The window's Swift sources, `scripts/ventana-mac/*.swift`, are compiled by the package build and by `arnes-ventana`; the icon installer test was retired.
 `ops/README.md`; recibo 0298 (archivo privado).
 
 ## Formulario de ingreso: la superficie de ENTRADA de §N1
