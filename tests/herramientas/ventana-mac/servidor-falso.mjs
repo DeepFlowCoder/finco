@@ -5,12 +5,15 @@ import http from "node:http";
 
 const puerto = Number(process.argv[2]);
 const pagina = (titulo, cuerpo) => `<!doctype html><meta charset="utf-8"><title>${titulo}</title><body>${cuerpo}</body>`;
-// `/` and `/segunda` say how many times each was served, so the «atras» scenario can tell a page asked for again from
-// the copy WebKit kept for Back and Forward.
+// `/` and `/segunda` say how many times each was served, so the «atras» scenarios can tell a page asked for again from
+// the copy WebKit kept for Back and Forward; `envios` counts the POSTs to `/mandar`, so they can tell a form sent again.
 const visitas = new Map();
 const visita = (ruta) => { visitas.set(ruta, (visitas.get(ruta) ?? 0) + 1); return `<p id="visitas">${visitas.get(ruta)}</p>`; };
+let envios = 0;
 const inicio = () => pagina("Inicio", `
   ${visita("/")}
+  <p id="envios">${envios}</p>
+  <form id="formulario" method="post" action="/mandar"><input type="hidden" name="dato" value="1"><button>mandar</button></form>
   <a id="ext" href="https://example.com/fuera">fuera</a>
   <a id="mail" href="mailto:alguien@example.com">correo</a>
   <a id="script" href="javascript:alert(1)">script</a>
@@ -57,6 +60,10 @@ http.createServer((req, res) => {
   // Un marco del MISMO origen: el origen no lo frena, sólo el que el clic sea de la página principal.
   if (ruta === "/marco-copiar") return html(pagina("Marco", `<a id="dentro" href="finco-ventana:copiar?u=${encodeURIComponent("http://maquina-sint.tail0000.ts.net:8094/atajo/emparejar?codigo=zzzzzzzz")}">x</a>`));
   if (ruta === "/segunda") return html(pagina("Segunda", `${visita(ruta)}<p>dos</p>`));
+  if (ruta === "/mandar" && req.method === "POST") {
+    req.resume();
+    return req.on("end", () => html(pagina("Resultado", `<p id="envios">${++envios}</p><a id="interno" href="/segunda">segunda</a>`)));
+  }
   if (ruta === "/descarga.pdf") {
     res.writeHead(200, { "content-type": "application/pdf", "content-disposition": 'attachment; filename="estado.pdf"' });
     return res.end("%PDF-1.4 sintetico");

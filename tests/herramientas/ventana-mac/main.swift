@@ -64,6 +64,12 @@ app.delegate = v
     return false
 }
 @MainActor func cargada(_ titulo: String) async -> Bool { await esperar { await js("document.title") == titulo } }
+/// The text of the page element with that id, or "" while it is not there.
+@MainActor func textoDe(_ id: String) async -> String { await js("document.getElementById('\(id)')?.textContent ?? ''") }
+/// Waits for the page with that title whose element `id` reads `valor`.
+@MainActor func paginaCon(_ titulo: String, _ id: String, _ valor: String) async -> Bool {
+    await esperar { let t = await js("document.title"); let v = await textoDe(id); return t == titulo && v == valor }
+}
 @MainActor func enRuta(_ ruta: String, _ segundos: Double = 15) async -> Bool { await esperar(segundos) { v.web.url?.path == ruta && !v.web.isLoading } }
 /// ¿Contesta el servidor? Cualquier respuesta HTTP cuenta (sin cookie contesta 403).
 func vivo(_ base: URL) async -> Bool {
@@ -651,16 +657,32 @@ Task { @MainActor in
     case "atras":
         // Back and Forward to pages drawn before «Ocultar montos» changed: each page counts its visits, and both buttons
         // must ask the server again (visit 2) instead of showing the copy WebKit kept in its back-forward cache (still 1).
-        let visita = "document.getElementById('visitas')?.textContent ?? ''"
         registro["cargo"] = await cargada("Inicio")
         _ = await js("document.getElementById('interno').click()")
         registro["segunda"] = await cargada("Segunda")
         registro["atras"] = pulsar("Atrás")
-        registro["volvio"] = await esperar { let titulo = await js("document.title"); let n = await js(visita); return titulo == "Inicio" && n == "2" }
-        registro["visitasInicio"] = await js(visita)
+        registro["volvio"] = await paginaCon("Inicio", "visitas", "2")
+        registro["visitasInicio"] = await textoDe("visitas")
         registro["adelante"] = pulsar("Adelante")
-        registro["avanzo"] = await esperar { let titulo = await js("document.title"); let n = await js(visita); return titulo == "Segunda" && n == "2" }
-        registro["visitasSegunda"] = await js(visita)
+        registro["avanzo"] = await paginaCon("Segunda", "visitas", "2")
+        registro["visitasSegunda"] = await textoDe("visitas")
+        imprimirYSalir()
+    case "atras-formulario":
+        // Back to a form's result brings its section's page (Inicio, visit 2) and never sends the form again (still 1
+        // POST); Recargar on a result opens that page too (visit 3) instead of sending the form a third time.
+        registro["cargo"] = await cargada("Inicio")
+        _ = await js("document.querySelector('#formulario button').click()")
+        registro["resultado"] = await paginaCon("Resultado", "envios", "1")
+        _ = await js("document.getElementById('interno').click()")
+        registro["segunda"] = await cargada("Segunda")
+        registro["atras"] = pulsar("Atrás")
+        registro["volvio"] = await paginaCon("Inicio", "visitas", "2")
+        registro["enviosTrasAtras"] = await textoDe("envios")
+        _ = await js("document.querySelector('#formulario button').click()")
+        registro["resultado2"] = await paginaCon("Resultado", "envios", "2")
+        registro["recargar"] = pulsar("Recargar")
+        registro["recargo"] = await paginaCon("Inicio", "visitas", "3")
+        registro["enviosTrasRecargar"] = await textoDe("envios")
         imprimirYSalir()
     case "marco-leer":
         registro["cargo"] = await cargada("Inicio")
