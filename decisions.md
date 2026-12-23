@@ -271,3 +271,25 @@ token, because a card written without spaces is itself a 16-digit one. The exemp
 against evasion.
 The option of exempting only the declared line's name was offered and not chosen: it kept the card case, which would still
 have failed the release-notes test now and then. Receipt 0545.
+## FC-Entry 105 — «Ocultar montos» shows only the board without amounts, and «Lo que sale de esta Mac» reads one registry of exits
+
+**GO:** the captain approved both in the design plan for visible privacy and, before tests, chose the small step: the
+board without amounts and the panel, with every other page a notice.
+
+«Ocultar montos» is an eye button in the top bar of the Mac window; the bar has no room for its words, which stay its
+accessible name and tooltip. While it is on, the board is the phones' projection without amounts (`tableroCompacto` with
+`montos:false`), and every other route of the app's table answers «Los montos están ocultos» with «Mostrar montos» and «Ir
+al tablero»: a page with 200, a form with 409, running nothing and writing nothing. No page has a second drawing, and
+nothing searches the finished HTML for figures. The mode is the presence file `data/ocultar-montos` (0600 in a 0700
+folder), changed only by `POST /montos` (`solo-mac`), read once per request and never carried in an address; it holds until
+it is turned off. It stays with the installation (`hogar-retenido.mjs`), so export and import never carry it, and a marker
+that cannot be read counts as hidden. Phones are outside the mode: their pages do not change and they cannot change it.
+
+«Lo que sale de esta Mac», after «Lo que corre solo» in «Tu registro», draws one row per entry of `REGISTRO_DE_SALIDAS`
+(`app-local/salidas-de-la-mac.mjs`): the advisor's envelope, the search for a new version, «Exportar mis datos», «Paquete para
+tu contador» and the two private doors toward phones. It adds no exit, no switch and no permission. An open door reads as open,
+never as something that leaves by itself; a date appears only where finco keeps one; while a source cannot be read the panel
+never says that nothing leaves. A change that adds or widens a data exit rewrites its row in the same change.
+
+Costs: while the amounts are hidden nothing can be paid, corrected or searched; hiding in the middle of a form loses what was
+typed and not sent, and an open simulation closes and is repeated after showing the amounts.
