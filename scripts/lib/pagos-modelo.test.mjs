@@ -448,7 +448,9 @@ test("interest of a typed amount: the same account over what is left after the p
 
 test("interest per button: a credit balance never turns into interest (a payment below zero pays nothing)", () => {
   const pngi = { centavos: 1542300, estado: "medido", fuente: "estado-de-cuenta", periodo: "2026-09", motivo: null };
-  const credito = { centavos: -50000, estado: "medido", fuente: "estado-de-cuenta", periodo: "2026-09", motivo: null };
-  assert.equal(interesPlano({ pngi, tasa: 45.5, pago: -50000 }).centavos, interesPlano({ pngi, tasa: 45.5, pago: 0 }).centavos, "a negative payment equals paying nothing");
-  assert.equal(interesPlano({ pngi: credito, tasa: 45.5, pago: credito }).centavos, 0, "a credit leaves nothing to pay, so no interest");
+  // 1,542,300 × 45.5 % ÷ 12 = 58,478.875 → 58,479, × 1.16 = 67,836: the same as paying nothing.
+  assert.equal(interesPlano({ pngi, tasa: 45.5, pago: -50000 }).centavos, 67836);
+  // The model hands over what is left to pay floored at 0 and the card's negative amount as the payment.
+  const nada = { centavos: 0, estado: "derivado", fuente: "modelo", periodo: "2026-09", motivo: null };
+  assert.equal(interesPlano({ pngi: nada, tasa: 45.5, pago: -50000 }).centavos, 0);
 });

@@ -176,7 +176,7 @@ export function simular(est, pedido = {}) {
   const nueva = despues.pagos_hechos.find((x) => x.id === 0);
   const firma = { accion: "pagos-hechos.marcar", marca, base: huellaDelModelo(est.modelo) };
   return {
-    ok: true, accion: "marcar", marca, rutas: est.rutas, interes: interesDelPago(est.modelo, item, centavos),
+    ok: true, accion: "marcar", marca, rutas: est.rutas, interes: (pedido.tipo === "otro" ? interesDelPago(est.modelo, item, centavos) : interesDelBoton(est.modelo, item, pedido.tipo)),
     antes: foto(est.modelo, marca.entidad, marca.etiqueta), despues: foto(despues, marca.entidad, marca.etiqueta),
     estado: nueva ? { estado: nueva.estado, por: nueva.por, aplica: nueva.aplica, glosa: nueva.glosa, efecto: nueva.efecto, efecto_glosa: nueva.efecto_glosa } : null,
     token: sha(estable(firma)),
