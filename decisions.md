@@ -308,3 +308,17 @@ Back or Forward could show a page drawn before the mode changed, amounts include
 
 Costs: the partner can show the amounts the captain hid; text typed and not sent is lost on Back or Forward; the window
 harness's `atras` scenario proves the reload only on a Mac, by hand, while CI only compiles it.
+
+## FC-Entry 107 — the Mac window never sends a form again; a form's result comes back as its section's page
+
+**GO:** the captain chose it on the independent review of FC-Entry 106's change, before it was published.
+
+WebKit reloads a form's result, and goes Back to one it did not keep, by sending its POST again: with FC-Entry 106's reload,
+Back to an advisor's answer would ask the advisor again. Only the person's own press sends a form. When a form's result
+loads, its history entry becomes its section's page, the last page the window asked for with GET, and replaceState drops
+the entry's form data; Back or Forward to it asks finco for that page. A navigation WebKit marks as a form resubmission,
+such as Recargar on a result, is refused and opens the section's page instead. Pages that did not come from a form still
+reload as FC-Entry 106 says.
+
+Costs: Back to a form's result lands on its section's page, not on the result as it was drawn; the window harness's
+`atras-formulario` scenario proves it only on a Mac, by hand.

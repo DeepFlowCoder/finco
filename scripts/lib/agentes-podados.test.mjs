@@ -52,7 +52,7 @@ test("cada detalle de docs/agentes/ tiene su renglón índice en AGENTS.md, y ca
 // Sólo se achica: crecer un área exige podarla o partirla antes, y un archivo nuevo sin tope es rojo.
 // Al achicar un área, se baja su tope en el mismo cambio.
 const TOPES_AREAS = Object.freeze({
-  "app-local.md": 63863,
+  "app-local.md": 63862,
   "categorizacion.md": 6540,
   "ingesta-y-estados.md": 9416,
   "lectores-pdf.md": 20094,

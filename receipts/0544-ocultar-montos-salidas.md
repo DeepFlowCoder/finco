@@ -1,7 +1,7 @@
 ---
 receipt: 0544
 clauses: [SPEC-app-local§registro, STRATEGY§vision]
-code_sha: 51c7e0d
+code_sha: c1acad9
 verifier: code
 novedad: The Mac window's top bar has «Ocultar montos», which draws the board without amounts until you turn it off, and «Tu registro» lists every way data can leave this Mac and whether each one is on.
 novedad_es: la barra de la ventana de la Mac trae «Ocultar montos», que dibuja el tablero sin montos hasta que lo apagues, y «Tu registro» dice cada camino por el que un dato puede salir de esta Mac y si está encendido.
@@ -41,6 +41,7 @@ measured apart in headless Chrome, from 320 to 1300 px, with and without the ide
 widths) and DejaVu Sans: against main, no new overlap, overflow or height change.
 
 After the independent review the captain chose two changes (FC-Entry 106): anyone at the Mac may hide or show the amounts,
-while phones stay refused, and the window's start-up script reloads a page WebKit restores for Back or Forward. The window
-harness's `atras` scenario (`tests/herramientas/ventana-mac/main.swift`, its fake server sending `no-store` and counting
-visits) checks that reload; CI only compiles it, and it runs by hand on a Mac.
+while phones stay refused, and the window's start-up script reloads a page WebKit restores for Back or Forward. A later
+review choice (FC-Entry 107) keeps that reload from sending a form again: a form's result comes back as its section's page.
+The window harness's `atras` and `atras-formulario` scenarios (`tests/herramientas/ventana-mac/main.swift`, its fake server
+sending `no-store` and counting visits and form sends) check both; CI only compiles them, and they run by hand on a Mac.
