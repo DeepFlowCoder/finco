@@ -1,7 +1,7 @@
 import { RUTAS, LISTA_DE_LA_BANDEJA } from "../contrato.mjs";
 import { leerTablero, leerInicio } from "../insumos.mjs";
 import { propuestas } from "../../acciones/propuestas.mjs";
-import { tableroCompleto, cabezaDelTablero } from "../../tablero-hogar-pantalla.mjs";
+import { tableroCompleto, tableroCompacto, cabezaDelTablero } from "../../tablero-hogar-pantalla.mjs";
 import { registro } from "../../acciones/registro.mjs";
 import { nivel as actoNivel } from "../../acciones/nivel.mjs";
 import { textoDeNivel } from "../pantallas/tablero.mjs";
@@ -18,13 +18,16 @@ export const hrefNivel = (nombre) => `${RUTAS.tablero}?nivel=${encodeURIComponen
 /**
  * El tablero dibujado al nivel que se MIRA, con lo que traiga de fijar el nivel (su simulación, su
  * acuse o sus huecos). Lo lee su armado único (sólo lectura), entero y con sus montos (la cookie de
- * esta app es el permiso, D2).
+ * esta app es el permiso, D2), salvo con «Ocultar montos» en la Mac: entonces es el tablero de los teléfonos sin montos.
  */
 function dibujarTablero(ctx, hoy, { mira = null, simulacion = null, acuse = null, huecos = [], insumos = null, decidida = null } = {}, codigo = 200) {
   // The «Por decidir» matters are composed over THIS reading (the weekly view's 14-day window comes from the same photo of the ledger), not over a second read.
   const r = leerTablero(ctx.rutas, { hoy, nivel: mira, raiz: ctx.raiz ?? null, bitacora: ctx.bitacora, ...(insumos ? LECTURA_PARA_TARJETAS(hoy) : {}) });
   if (!r.ok) return rechazo("No se pudo dibujar el tablero", [hueco("tablero-ilegible", r.motivo)], 500);
   const t = r.tablero;
+  // `tableroCompacto` without amounts never receives a figure (`proyectarSinMontos`) and draws no chart. The level
+  // selector, «Por decidir» and the guided start stay out: they print amounts or lead to forms that do not run while hidden.
+  if (ctx.ocultarMontos) return dibujar(base("tablero", { cuerpo: tableroCompacto(t, { montos: false }), ceja: cabezaDelTablero(t).ceja, remoto: false }));
   // I10: la clave viaja por POST, desde la MISMA foto de I1 que dio el conteo.
   // Sin un pendiente conocido se abre la lista, nunca se inventa un expediente.
   const pendienteEn = (predicado) => {

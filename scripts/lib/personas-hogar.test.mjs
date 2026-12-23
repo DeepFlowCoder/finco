@@ -166,6 +166,8 @@ test("H8: todas las rutas reservadas conservan su clase, incluidos simulación y
     "POST /aparatos/encender",
     // «Lo que corre solo»: turning avisos, CFO and junta on or off changes this Mac, so it belongs to the Mac and its captain.
     "POST /registro/agentes/encender", "POST /registro/agentes/apagar",
+    // «Ocultar montos» is a setting of the Mac window, not of a phone.
+    "POST /montos",
     // §asesor-A9: preguntarle al CFO lanza `claude` y manda totales a Anthropic: sólo desde la Mac.
     "POST /semana/preguntar"];
   const capitan = ["POST /asesor/propuestas/simular", "POST /asesor/propuestas/aplicar", "POST /registro/baja/simular", "POST /registro/baja/guardar", "POST /apagar",

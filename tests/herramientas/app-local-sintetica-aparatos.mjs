@@ -1,9 +1,11 @@
-// Los estados sintéticos de «Aparatos» (FIC-38), aparte de app-local-sintetica.mjs para no pasar del tope de líneas.
+// Los estados sintéticos de «Aparatos» (FIC-38) y, sobre el mismo hogar, los de «Lo que sale de esta Mac» y «Ocultar montos»,
+// aparte de app-local-sintetica.mjs para no pasar del tope de líneas.
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { RUTAS } from "../../scripts/lib/app-local/contrato.mjs";
 import { guardarPersonas, rutasDePersona } from "../../scripts/lib/hogar-disco.mjs";
 import { escribirSesiones } from "../../scripts/lib/sesiones-disco.mjs";
+import { escribirPrivacidad } from "./app-local-sintetica-privacidad.mjs";
 
 export async function escribirAparatos({ escribir, pedir, ctx, personas, salida }) {
   // «Aparatos» (FIC-38): la puerta del hogar encendida con un emparejamiento abierto y un aparato, y la puerta
@@ -30,4 +32,5 @@ export async function escribirAparatos({ escribir, pedir, ctx, personas, salida 
       creada: "2026-10-05T12:00:00.000Z", ultima_vez: "2026-10-06T17:00:00.000Z", vence: "2027-01-03T12:00:00.000Z", whois_en: "2026-10-06T17:00:00.000Z", revocada_en: null, revocada_motivo: null, revisar_en: null }]);
     escribir("aparatos-con-aparato", await pedir(ctxAp("encendida"), "GET", RUTAS.aparatos));
   }
+  await escribirPrivacidad({ escribir, pedir, ctx });
 }

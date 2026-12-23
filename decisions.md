@@ -271,3 +271,54 @@ token, because a card written without spaces is itself a 16-digit one. The exemp
 against evasion.
 The option of exempting only the declared line's name was offered and not chosen: it kept the card case, which would still
 have failed the release-notes test now and then. Receipt 0545.
+## FC-Entry 105 — «Ocultar montos» shows only the board without amounts, and «Lo que sale de esta Mac» reads one registry of exits
+
+**GO:** the captain approved both in the design plan for visible privacy and, before tests, chose the small step: the
+board without amounts and the panel, with every other page a notice.
+
+«Ocultar montos» is an eye button in the top bar of the Mac window; the bar has no room for its words, which stay its
+accessible name and tooltip. While it is on, the board is the phones' projection without amounts (`tableroCompacto` with
+`montos:false`), and every other route of the app's table answers «Los montos están ocultos» with «Mostrar montos» and «Ir
+al tablero»: a page with 200, a form with 409, running nothing and writing nothing. No page has a second drawing, and
+nothing searches the finished HTML for figures. The mode is the presence file `data/ocultar-montos` (0600 in a 0700
+folder), changed only by `POST /montos` (`solo-mac`), read once per request and never carried in an address; it holds until
+it is turned off. It stays with the installation (`hogar-retenido.mjs`), so export and import never carry it, and a marker
+that cannot be read counts as hidden. Phones are outside the mode: their pages do not change and they cannot change it.
+
+«Lo que sale de esta Mac», after «Lo que corre solo» in «Tu registro», draws one row per entry of `REGISTRO_DE_SALIDAS`
+(`app-local/salidas-de-la-mac.mjs`): the advisor's envelope, the search for a new version, «Exportar mis datos», «Paquete para
+tu contador» and the two private doors toward phones. It adds no exit, no switch and no permission. An open door reads as open,
+never as something that leaves by itself; a date appears only where finco keeps one; while a source cannot be read the panel
+never says that nothing leaves. A change that adds or widens a data exit rewrites its row in the same change.
+
+Costs: while the amounts are hidden nothing can be paid, corrected or searched; hiding in the middle of a form loses what was
+typed and not sent, and an open simulation closes and is repeated after showing the amounts.
+
+## FC-Entry 106 — anyone at the Mac may hide or show the amounts, and Back and Forward in the window ask finco again
+
+**GO:** the captain chose both on the independent review of FC-Entry 105's change, before it was published.
+
+«Ocultar montos» is how the shared Mac window looks, not a permission. Whoever sits at the Mac, the captain or the partner in
+either role, may hide or show the amounts (`permisoEnLaMac`). `POST /montos` keeps its `solo-mac` class, so the household door
+still refuses it to every phone. For this route, `solo-mac` in FC-Entry 105 no longer means the captain alone.
+
+The window's start-up script reloads any page WebKit restores from its back-forward cache (`pageshow` with `persisted`). WebKit
+keeps a `Cache-Control: no-store` page there unless it came over https, and the window loads finco over http://127.0.0.1, so
+Back or Forward could show a page drawn before the mode changed, amounts included.
+
+Costs: the partner can show the amounts the captain hid; text typed and not sent is lost on Back or Forward; the window
+harness's `atras` scenario proves the reload only on a Mac, by hand, while CI only compiles it.
+
+## FC-Entry 107 — the Mac window never sends a form again; a form's result comes back as its section's page
+
+**GO:** the captain chose it on the independent review of FC-Entry 106's change, before it was published.
+
+WebKit reloads a form's result, and goes Back to one it did not keep, by sending its POST again: with FC-Entry 106's reload,
+Back to an advisor's answer would ask the advisor again. Only the person's own press sends a form. When a form's result
+loads, its history entry becomes its section's page, the last page the window asked for with GET, and replaceState drops
+the entry's form data; Back or Forward to it asks finco for that page. A navigation WebKit marks as a form resubmission,
+such as Recargar on a result, is refused and opens the section's page instead. Pages that did not come from a form still
+reload as FC-Entry 106 says.
+
+Costs: Back to a form's result lands on its section's page, not on the result as it was drawn; the window harness's
+`atras-formulario` scenario proves it only on a Mac, by hand.

@@ -727,7 +727,7 @@ const RUTAS_APP_LOCAL = MODO_APP_LOCAL ? {
   geometria: rutaHogar(join("data", "cache", "geometria-filas"), RAIZ_COBERTURA_APP),
   // I3 (recibo 0389): las revisiones en espera de «Corregir un mes» (lo tecleado contra el papel, 0600),
   // bajo la misma raíz: con `--raiz` de descarte, nada cae en el `data/` real.
-  revisiones: rutaHogar(join("data", "revisiones-documento.json"), RAIZ_COBERTURA_APP), actividadAllowlist: rutaHogar("config/oraculo-cuentas.json", RAIZ_COBERTURA_APP),
+  revisiones: rutaHogar(join("data", "revisiones-documento.json"), RAIZ_COBERTURA_APP), actividadAllowlist: rutaHogar("config/oraculo-cuentas.json", RAIZ_COBERTURA_APP), ocultarMontos: rutaHogar(join("data", "ocultar-montos"), RAIZ_COBERTURA_APP),
 } : null;
 const ARCHIVO_ENTRADA = MODO_APP_LOCAL ? args.entrada : null;
 if (MODO_APP_LOCAL) {

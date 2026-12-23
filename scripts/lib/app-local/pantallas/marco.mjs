@@ -20,6 +20,7 @@
 import { esc, envolver, REFERENTE_DE_PORTERO, CSS_GRAFICAS, CSS_TABLERO, CSS_KIT, cabezaDePagina, tabs, declararTokens, pesosRedondos } from "../../pagina-local.mjs";
 import { RUTAS, glifoDeHueco } from "../contrato.mjs";
 import { compararVersiones } from "../../version.mjs";
+import { MARCA_DE_MONTOS } from "../montos-ocultos.mjs";
 import { ETIQUETAS_DE_APP } from "../../identidad-instalable.mjs";
 import { nombreDeCategoria, nombreDeFiltro, nombreDeOrigen, idDeOrigen, fechaCorta } from "../../nombres-del-hogar.mjs";
 import { fechaLarga } from "../../fecha-palabras.mjs";
@@ -94,6 +95,25 @@ body{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
 .cabeza form{margin:0 0 0 auto}
 .cabeza button{width:auto;min-height:var(--ctl);padding:0 var(--sp-3);margin:0;font-size:var(--t-xs);font-weight:600;border:0;border-radius:var(--r-2);background:none;color:var(--suave);white-space:nowrap}
 .cabeza button:hover{background:var(--papel);color:var(--tinta)}
+/* «Ocultar montos» and «apagar la app» share one box, so the bar keeps the four items its grids below count. Without the
+   control (a phone, a window with no place to keep the mode) the box draws nothing and «apagar la app» stands as before.
+   The box never narrows below its two buttons: a flex row or a grid column that squeezes it draws «apagar la app» over
+   what stands to its left. */
+.cabeza .cabeza-fin{display:contents}
+.cabeza .cabeza-fin:has(>form.montos){display:flex;flex-shrink:0;align-items:center;margin-left:auto}
+.cabeza .cabeza-fin:has(>form.montos) form{margin:0}
+/* The window's bar has room for the eye and not for its words: beside four destinations, the version and «Buscar versión
+   nueva» it keeps 58 px at 761 px in Helvetica's widths, and the words take about 110 more (measured from 320 to 1300 px).
+   The words stay the button's name for a screen reader, and its tooltip says what pressing it does. */
+.cabeza form.montos button{display:inline-flex;align-items:center;justify-content:center;min-width:var(--ctl);padding:0 var(--sp-2)}
+.cabeza form.montos svg{width:17px;height:17px;flex:none}
+.cabeza form.montos button>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.cabeza form.montos button[data-oculto]{color:var(--t-acento-texto);background:var(--t-acento-suave)}
+/* Where the row still runs short (the wide fallback font of a system without Helvetica Neue), the version and «Buscar
+   versión nueva» give way («…»), never below a control's 44 px, and the destinations keep their width: a navigation that
+   shrinks to nothing draws its destinations over the control. */
+.cabeza:has(form.montos) nav{flex:none}
+.cabeza:has(form.montos)>a.version,.cabeza:has(form.montos)>a.actualizar{flex:1 1 0;max-width:max-content;min-width:var(--ctl)}
 @media (max-width:1000px){.cabeza a.destino{padding:0 var(--sp-2);font-size:var(--t-xs)}.cabeza .marca{margin-right:var(--sp-2)}}
 @media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}.cabeza a.destino,.cabeza button,.tabbar a{transition:background .18s ease,color .18s ease}}
 .colas a,.caja>h2>a:only-child,main>p>a:only-child,a.k-action{display:inline-flex;align-items:center;min-height:var(--ctl)}
@@ -396,7 +416,8 @@ export function erroresDelJuez(errores) {
  * 0307): su hoja va DESPUÉS de la de la app, nunca en su lugar. `actual` es el id de la página en
  * curso (`estado.pagina`): marca su destino con `aria-current`, servido, sin JavaScript. `volver`
  * (`{href, texto}`) es la pantalla MADRE que la barra no tiene (una cola vuelve a sus grupos): va
- * arriba de la ceja, en acento. `sinDestino` es SÓLO de la página de rechazo, que no pertenece a ningún destino.
+ * arriba de la ceja, en acento. `sinDestino` es de las páginas que no pertenecen a ningún destino: la de rechazo y
+ * el aviso de «Los montos están ocultos».
  */
 export function pagina({ titulo, encabezado, cuerpo, acuse = null, huecos = [], sinCabeza = false, aPortada = "a la portada", cabecera = null, css = "", actual = null, ceja = "Finanzas del hogar", lado = "", debajo = "", volver = null, refrescar = null, sinDestino = false }) {
   // «Tu registro» (recibo 0312) está a un enlace desde toda pantalla: es donde se completa lo que el
@@ -423,7 +444,7 @@ ${MARCA_DE_VERSION}
 <nav aria-label="Secciones"${sinDestino ? " data-sin-destino" : ""}>
 ${nav}
 </nav>
-${botonApagar()}
+<div class="cabeza-fin">${MARCA_DE_MONTOS}${botonApagar()}</div>
 </div>`;
   const avisos = [
     acuse ? `<div class="acuse">${esc(acuse)}</div>` : "",

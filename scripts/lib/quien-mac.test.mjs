@@ -68,12 +68,17 @@ test("Q6 · la pareja con escritura: lectura y lo cotidiano sí; lo irreversible
   assert.deepEqual(como("pareja", { metodo: "POST", ruta: RUTAS.registroBajaGuardar, cuerpo: {} }), { accion: "negar", codigo: 403, motivo: "ruta-sin-clase" });
 });
 
-test("Q7 · en la Mac lo `solo-mac` sigue siendo del capitán (H8): la pareja ⇒ 403; el capitán conserva TODO", () => {
-  const soloMac = Object.entries(CLASES_POR_RUTA).filter(([, c]) => c === "solo-mac").map(([k]) => k.split(" "));
+test("Q7 · on the Mac `solo-mac` stays the captain's (H8) but for «Ocultar montos»: the partner ⇒ 403 elsewhere; the captain keeps EVERYTHING", () => {
+  const soloMac = Object.entries(CLASES_POR_RUTA).filter(([, c]) => c === "solo-mac").map(([k]) => k.split(" "))
+    .filter(([metodo, ruta]) => !(metodo === "POST" && ruta === RUTAS.montos));
   assert.ok(soloMac.length > 0);
   for (const [metodo, ruta] of soloMac) {
     assert.equal(como("pareja", { metodo, ruta }).accion, "negar", `${metodo} ${ruta}`);
     assert.equal(como("titular", { metodo, ruta }).accion, "despachar", `${metodo} ${ruta}`);
+  }
+  // FC-Entry 106: anyone at the Mac may hide or show the amounts, in either role.
+  for (const rol of ["escritura", "lectura"]) {
+    for (const ocultar of ["1", "0"]) assert.equal(como("pareja", { metodo: "POST", ruta: RUTAS.montos, cuerpo: { ocultar } }, rol).accion, "despachar", `${rol} ${ocultar}`);
   }
   assert.equal(como("titular", { metodo: "POST", ruta: RUTAS.registroBajaGuardar, cuerpo: { accion: "quitar" } }).accion, "despachar");
   assert.equal(como("titular", { metodo: "POST", ruta: RUTAS.apagar }).accion, "despachar");

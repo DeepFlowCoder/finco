@@ -111,6 +111,7 @@ function zipDe(destino, archivos, { manifiesto = {}, extras = [] } = {}) {
 
 test("export then import into an empty home gives the same files, and both ends say «iguales»", async () => {
   const h = hogar({ nombre: "origen" });
+  poner(join(h.raiz, 'data/ocultar-montos'), 'montos ocultos\n');
   const zip = join(carpeta("salida"), nombreDelZip("2026-12-14"));
   const e = await exportarDatos({ raiz: h.raiz, destino: zip, ahora: AHORA });
   cerrar(h);
@@ -124,7 +125,7 @@ test("export then import into an empty home gives the same files, and both ends 
   z.cerrar();
   assert.equal(manifiesto.formato, 1);
   assert.deepEqual(manifiesto.archivos.map((a) => Object.keys(a)), manifiesto.archivos.map(() => ["ruta", "bytes", "sha256"]));
-  for (const fuera of ["data/tablero/sesiones.json", "data/hogar/personas.json", "data/hogar/titular/sesiones.json", "data/asesor/clave", "data/asesor/bitacora.jsonl", "data/version-instalada.json", "data/invocaciones-escritura.log"]) assert.ok(!nombres.includes(fuera), fuera);
+  for (const fuera of ["data/ocultar-montos", "data/tablero/sesiones.json", "data/hogar/personas.json", "data/hogar/titular/sesiones.json", "data/asesor/clave", "data/asesor/bitacora.jsonl", "data/version-instalada.json", "data/invocaciones-escritura.log"]) assert.ok(!nombres.includes(fuera), fuera);
   for (const dentro of [LIBRO, "data/presupuesto.json", "config/preferencias.json", "output/reporte.txt", "data/estados_cuenta/banco-inventado/2026-01.pdf"]) assert.ok(nombres.includes(dentro), dentro);
 
   const destino = carpeta("destino");
@@ -138,6 +139,7 @@ test("export then import into an empty home gives the same files, and both ends 
   assert.ok(librosIguales(join(h.raiz, LIBRO), rutaHogar(LIBRO, destino)));
   assert.ok(!existsSync(rutaHogar("data/tablero", destino)), "sessions never travel");
   assert.ok(existsSync(rutaHogar("data/ultima-importacion.json", destino)));
+  assert.equal(existsSync(join(destino, 'data/ocultar-montos')), false, 'a hidden source never hides a visible installation');
   sinTemporales(destino);
 });
 
@@ -290,6 +292,7 @@ test("importing over a home in use saves a zip first, keeps this installation's 
   const v = hogar({ nombre: "vivo", filas: 1 });
   poner(rutaHogar("data/solo-en-el-viejo.txt", v.raiz), "viejo");
   cerrar(v);
+  poner(join(v.raiz, 'data/ocultar-montos'), 'montos ocultos\n');
   const viejo = foto(v.raiz);
   const r = await importa({ origen: zip, raiz: v.raiz });
   assert.ok(r.antes && r.antes.startsWith(join(realpathSync(v.raiz), "antes-de-importar")));
@@ -297,6 +300,7 @@ test("importing over a home in use saves a zip first, keeps this installation's 
   assert.equal(readFileSync(rutaHogar("data/tablero/sesiones.json", v.raiz), "utf8"), "sesion-de-este-aparato");
   assert.equal(JSON.parse(readFileSync(rutaHogar("data/version-instalada.json", v.raiz), "utf8")).actual.version, "v1.5");
   assert.ok(librosIguales(join(o.raiz, LIBRO), rutaHogar(LIBRO, v.raiz)));
+  assert.equal(readFileSync(join(v.raiz, 'data/ocultar-montos'), 'utf8'), 'montos ocultos\n', 'a visible source never reveals a hidden installation');
   // The saved zip brings the old household back: import it elsewhere and compare.
   const vuelta = carpeta("vuelta");
   await importa({ origen: r.antes, raiz: vuelta });

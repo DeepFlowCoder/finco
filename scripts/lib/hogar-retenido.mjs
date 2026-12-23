@@ -3,7 +3,7 @@
 //
 // Matching is by lowercase name: the Mac's default volume ignores case, so `Hogar` is the same entry as `hogar`.
 // The temporaries of the version and offer writers (`.version-…`, `.oferta-…`) sit beside the files they replace.
-const RETENIDOS = new Set(["hogar", "tablero", "asesor", "restauracion", "version-instalada.json", "version-oferta.json", "trabajos-pendientes.json"]);
+const RETENIDOS = new Set(["hogar", "tablero", "asesor", "restauracion", "version-instalada.json", "version-oferta.json", "trabajos-pendientes.json", "ocultar-montos"]);
 const HISTORIA = /^invocaciones-escritura[^/]*\.log$/;
 const TEMPORAL = /^\.(version|oferta)-/;
 

@@ -1,0 +1,32 @@
+// Stand-ins for the three programs the «Lo que sale de esta Mac» panel asks (`lsof`, `ps`, `tailscale serve status --json`), so a test follows the
+// readers to every row on synthetic answers and this Mac's processes and network are never asked. Used through `ctx.aparatos.correr`.
+const fallo = (code) => Object.assign(new Error(`utilería: salida ${code}`), { code, stdout: "" });
+
+/**
+ * `escuchaTablero`: `nadie` (lsof exits 1), `receptor` (our `--tablero` receiver), `otro` (another program) or `error` (lsof fails).
+ * `serve`: the text `tailscale serve status --json` prints, `""` for no rules, or `null` when the program fails.
+ */
+export function redDeUtileria({ escuchaHogar = "nadie", escuchaTablero = "nadie", serve = "" } = {}) {
+  const listeners = [["8094", "4241", escuchaHogar, "--hogar"], ["8095", "4242", escuchaTablero, "--tablero"]];
+  return async (program, args) => {
+    const command = [program, ...args].join(" ");
+    for (const [port, pid, listener, mode] of listeners) {
+      if (command === `lsof -nP -t -iTCP:${port} -sTCP:LISTEN`) {
+        if (listener === "nadie") throw fallo(1);
+        if (listener === "error") throw fallo(2);
+        return { stdout: `${pid}\n` };
+      }
+      if (command === `ps -o command= -p ${pid}`) return { stdout: listener === "receptor" ? `node scripts/onboarding-formulario.mjs ${mode} --puerto ${port}\n` : `python3 -m http.server ${port}\n` };
+    }
+    if (command === "tailscale serve status --json" && serve !== null) return { stdout: serve };
+    throw fallo(2);
+  };
+}
+
+/** What Serve prints for the published doors; `destino*` is where each forwards and `funnel` marks an entry that allows Funnel. */
+export function serveDeUtileria({ tablero = false, hogar = false, destinoTablero = "127.0.0.1:8095", destinoHogar = "127.0.0.1:8094", funnel = false } = {}) {
+  const TCP = {};
+  if (tablero) TCP["8095"] = { TCPForward: destinoTablero };
+  if (hogar) TCP["8094"] = { TCPForward: destinoHogar };
+  return JSON.stringify({ TCP, ...(funnel ? { AllowFunnel: { "mac-sint.ejemplo.invalid:443": true } } : {}) });
+}

@@ -6,6 +6,8 @@ export const RUTAS_AGENTES = Object.freeze({
   agentesApagar: "/registro/agentes/apagar",
 });
 
+/** The states a row of «Lo que sale de esta Mac» can be in: one list for the registry that makes the rows and the validator that judges the page. `a-peticion` = nothing runs by itself, it leaves only when the person asks; `disponible` = a door is open and a phone can ask, but nothing is sent until it does. */
+export const ESTADOS_DE_SALIDA = Object.freeze(["encendida", "disponible", "apagada", "a-peticion", "desconocida"]);
 export const AGENTES_DEL_HOGAR = Object.freeze(["avisos", "cfo", "junta"]);
 
 export const HUECOS_AGENTES = Object.freeze(["agentes-no-disponible", "agentes-agente-desconocido", "agentes-launchd-no-responde", "agentes-dias-invalidos",
@@ -27,5 +29,8 @@ export function erroresDeAgentes(estado) {
   const c = a.confirmar;
   if (c !== null && (!c || !AGENTES_DEL_HOGAR.includes(c.id) || !["encender", "apagar", "cambiar"].includes(c.accion)
     || (c.dias != null && !Number.isInteger(c.dias)) || typeof c.visto !== "string" || !c.info || typeof c.info !== "object")) e.push("agentes:confirmar-sin-forma");
+  const sal = a.salidas;
+  if (sal !== undefined && (!Array.isArray(sal) || sal.some((x) => typeof x?.id !== "string" || !ESTADOS_DE_SALIDA.includes(x.estado)
+    || typeof x.nombre !== "string" || typeof x.lleva !== "string" || typeof x.cambio?.ruta !== "string" || typeof x.ultima?.legible !== "boolean"))) e.push("agentes:salidas-sin-forma");
   return e;
 }

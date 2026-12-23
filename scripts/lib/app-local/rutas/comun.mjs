@@ -49,6 +49,8 @@ export const GLOSAS_DEL_DESPACHO = Object.freeze({
   "cola-desconocida": "esa cola no existe (pendientes · sueltas · liquidacion · finiquito · boda)",
   "insumos-invalidos": "no se pudieron leer tus archivos o tus movimientos",
   "mes-sin-nada-que-cargar": "ese mes ya no tiene nada por cargar (ya entró al libro o no hay documento): Corregir sólo trabaja meses pendientes; revísalo en Tus estados de cuenta",
+  "montos-sin-lugar": "esta ventana no tiene dónde guardar si los montos van ocultos; ábrela desde el icono de finco",
+  "montos-no-guardado": "no se pudo guardar el cambio en esta Mac; los montos siguen como estaban",
   "ruta-inexistente": "no hay nada en esa dirección",
   "metodo-no-admitido": "esa dirección no se pide así",
   "tablero-ilegible": "el tablero no se pudo armar desde tus movimientos (sólo lectura; nada se escribió)",

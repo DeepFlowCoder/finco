@@ -63,6 +63,10 @@ import { RUTEO_ANOTAR_LINEA } from "./rutas/anotar-linea.mjs";
 import { RUTEO_SEMANA } from "./rutas/semana.mjs";
 import { RUTEO_APARATOS } from "./rutas/aparatos.mjs";
 import { RUTEO_AGENTES } from "./rutas/agentes.mjs";
+import { RUTEO_MONTOS } from "./rutas/montos.mjs";
+import { montosOcultos } from "../acciones/montos.mjs";
+import { conControlDeMontos, controlDeMontos } from "./montos-ocultos.mjs";
+import { paginaDeMontosOcultos } from "./pantallas/montos-ocultos.mjs";
 
 // Lo que otros módulos y pruebas importan de acá vive en su pantalla.
 export { GLOSAS_DEL_DESPACHO, filaVista } from "./rutas/comun.mjs";
@@ -106,7 +110,15 @@ const RUTEO = Object.freeze({
   ...RUTEO_SEMANA,
   ...RUTEO_APARATOS,
   ...RUTEO_AGENTES,
+  ...RUTEO_MONTOS,
 });
+
+// «Ocultar montos»: with the Mac window's amounts hidden only these routes of the table answer as usual. The board draws
+// the phones' projection without amounts; the switch and the app's icons carry no figure. Every other page and form of
+// the table answers the notice instead and runs nothing, so no page has a second drawing to keep. What the table does not
+// hold (shutting the app down, a retired address that only redirects, 404 and 405) carries no figure either.
+const CON_MONTOS_OCULTOS = new Set([`GET ${RUTAS.tablero}`, `POST ${RUTAS.montos}`,
+  ...[RUTAS.manifiesto, RUTAS.icono32, RUTAS.icono180, RUTAS.icono192, RUTAS.icono512].map((r) => `GET ${r}`)]);
 
 /** Las rutas que existen, con cualquier método (para distinguir 404 de 405); las retiradas también. */
 export const RUTAS_CONOCIDAS = Object.freeze([...new Set([...Object.keys(RUTEO).map((k) => k.split(" ")[1]), RUTAS.apagar, ...Object.keys(RUTAS_RETIRADAS)])]);
@@ -125,12 +137,39 @@ export const RUTAS_HTTP_APP = Object.freeze([
  * CLI y con el que el escritor fecha una marca de «ya lo pagué»). `ejecutar` (sólo para las
  * pruebas) sustituye al hijo. Las rutas de GUARDAR de P6, de la ficha y del nivel devuelven una PROMESA.
  */
-export function manejar(peticion) {
-  const r = manejarConCandado(peticion);
+export function manejar(entrante) {
+  // «Ocultar montos» is read ONCE per request, so the page and the bar's control agree.
+  const ctx = { ...entrante.ctx, ocultarMontos: montosOcultos(entrante.ctx) };
+  const peticion = { ...entrante, ctx };
+  const r = ctx.ocultarMontos ? manejarConMontosOcultos(peticion) : manejarConCandado(peticion);
+  const final = (y) => conMontos(conVersion(y, ctx), peticion);
   // A page that needs launchd answers `{deferred}` from inside the write lock; it is awaited here, once the lock is released.
-  const withVersion = (x) => (typeof x?.deferred === "function" ? x.deferred() : Promise.resolve(x)).then((y) => conVersion(y, peticion.ctx));
+  const withVersion = (x) => (typeof x?.deferred === "function" ? x.deferred() : Promise.resolve(x)).then(final);
   if (typeof r?.then === "function" || typeof r?.deferred === "function") return typeof r.then === "function" ? r.then(withVersion) : withVersion(r);
-  return conVersion(r, peticion.ctx);
+  return final(r);
+}
+
+/** The address of a page as the person asked for it, query included, so «Mostrar montos» opens it again with its filter. */
+function direccionDe(ruta, consulta) {
+  const q = new URLSearchParams(consulta ?? {}).toString();
+  return q ? `${ruta}?${q}` : ruta;
+}
+
+/** Hidden amounts: the routes of `CON_MONTOS_OCULTOS`, and those the table does not hold (404, 405, retired), answer as usual; the rest answer the notice. */
+function manejarConMontosOcultos(peticion) {
+  const { metodo, ruta, consulta } = peticion;
+  const clave = `${metodo} ${ruta}`;
+  if (CON_MONTOS_OCULTOS.has(clave) || !RUTEO[clave]) return manejarConCandado(peticion);
+  if (metodo === "GET") return { codigo: 200, tipo: HTML, cuerpo: paginaDeMontosOcultos({ volver: direccionDe(ruta, consulta) }) };
+  return { codigo: 409, tipo: HTML, cuerpo: paginaDeMontosOcultos({ volver: RUTAS.tablero, noHecho: true }) };
+}
+
+/** The bar's control goes where `pagina()` left its placeholder: never on a phone, never where the Mac has no place to keep the mode. */
+function conMontos(r, { metodo, ruta, consulta, ctx }) {
+  if (typeof r?.cuerpo !== "string") return r;
+  const tieneLugar = ctx.via !== "hogar" && typeof ctx.rutas?.ocultarMontos === "string";
+  const volver = metodo === "GET" && RUTEO[`GET ${ruta}`] ? direccionDe(ruta, consulta) : RUTAS.tablero;
+  return { ...r, cuerpo: conControlDeMontos(r.cuerpo, tieneLugar ? controlDeMontos({ oculto: ctx.ocultarMontos, volver, enBarra: true }) : null) };
 }
 
 /**
@@ -199,6 +238,7 @@ function manejarSinCandado({ metodo, ruta, consulta = {}, cuerpo = {}, archivos 
     return { ...dibujar(base("apagada")), despues: () => ctx.apagar("botón de la pantalla") };
   }
   const f = RUTEO[`${metodo} ${ruta}`];
+  if (f && ruta === RUTAS.montos) return f(null, { cuerpo: cuerpo ?? {}, ctx, conocidas: RUTAS_CONOCIDAS });
   if (!f) {
     return RUTAS_CONOCIDAS.includes(ruta)
       ? rechazo("No se pide así", [hueco("metodo-no-admitido")], 405)

@@ -22,6 +22,7 @@ import { CSS_HUECOS, pasoConfirmarUnDato, resumenDeConfianza } from "./huecos.mj
 import { COMANDO_ENROLAR } from "../../pagos-app.mjs";
 import { CSS_SALUD, bloqueCampos, enHoja } from "./salud-bloques.mjs";
 import { CSS_AGENTES, bloqueDeAgentesPantalla } from "./agentes.mjs";
+import { CSS_SALIDAS, bloqueDeSalidasPantalla } from "./salidas.mjs";
 import { pagina, pesos, pesosRedondos, oculto, GUARDA_RECIBIR } from "./marco.mjs";
 import { nombreDeEntidad, nombreDeCampo, nombreDeFuente, porQueSePide, mesCorto, fechaCorta, nombreDeCuentaDeCobertura } from "../../nombres-del-hogar.mjs";
 import { NOMBRES_DE_PENDIENTE } from "../../pendientes-datos.mjs";
@@ -622,7 +623,7 @@ export function panelDeDatos(e) {
   if (!e.datos) return "";
   const i = e.datos.importacion;
   const ultima = i ? `<p class="reg-glosa" data-importacion>Última importación: ${archivosIguales(i.archivos, i.origen === "zip" ? "al .zip" : "a la carpeta")} (${esc(bytesLegibles(i.bytes))}).${i.migrado ? ` Tu libro pasó de la versión ${esc(i.migrado.de)} a la ${esc(i.migrado.a)}; quedó un punto de restauración.` : ""}${i.guardado ? " Lo que tenías se guardó antes en un .zip." : ""}</p>${i.falta.length ? `<div data-lo-que-falta><b>Lo que falta</b><ul>${i.falta.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>` : ""}` : "";
-  return `<section class="reg-panel" id="tus-datos" aria-labelledby="reg-datos-t"><div class="reg-cab"><h3 id="reg-datos-t">Tus datos</h3><span class="reg-glosa">salen y entran sin salir de tu Mac</span></div>
+  return `<section class="reg-panel" id="tus-datos" aria-labelledby="reg-datos-t"><div class="reg-cab"><h3 id="reg-datos-t">Tus datos</h3><span class="reg-glosa">la copia sale a la carpeta que eliges; finco no la cifra</span></div>
 <p>Exporta todo a un .zip que se abre con cualquier programa, o importa una carpeta o un .zip de finco. El .zip va en claro, sin contraseña: guárdalo donde sólo tú lo veas. Una copia de tus datos se protege con ese .zip, que resguardas tú, y con la herramienta de respaldo de tu propia Mac; finco no cifra copias por su cuenta.</p>
 <div class="reg-agregar reg-enlaces"><a class="reg-volver" href="finco-ventana:exportar">Exportar mis datos</a><a class="reg-volver" href="${RUTAS.registroContador}">Paquete para tu contador</a><a class="reg-volver" href="finco-ventana:importar">Importar una carpeta o un .zip</a></div>${ultima}</section>`;
 }
@@ -662,13 +663,14 @@ ${franja("reg-debes-t", "Lo que debes", "préstamos y tarjetas", par(panelDeCosa
 ${franja("reg-tienes-t", "Lo que tienes", "cuentas y lo que ya no cuenta", par(panelDeCosas(e, "cuenta"), panelDeRetiradas(e)))}
 </details>
 ${bloqueDeAgentesPantalla(e)}
+${bloqueDeSalidasPantalla(e.agentes?.salidas)}
 ${lineaDeDisco(e)}
 ${panelDeDatos(e)}
 ${mantenimiento()}
 </div>`;
   return pagina({
     actual: "registro",
-    titulo: "finco · tu registro", encabezado: "Tu registro", ceja: "Lo que el tablero usa para calcular", css: `${CSS_REGISTRO}\n${CSS_INICIO}\n${CSS_HUECOS}\n${CSS_SALUD}\n${CSS_AGENTES}`,
+    titulo: "finco · tu registro", encabezado: "Tu registro", ceja: "Lo que el tablero usa para calcular", css: `${CSS_REGISTRO}\n${CSS_INICIO}\n${CSS_HUECOS}\n${CSS_SALUD}\n${CSS_AGENTES}\n${CSS_SALIDAS}`,
     cuerpo, acuse: e.acuse ?? null, huecos: e.huecos ?? [],
   });
 }
