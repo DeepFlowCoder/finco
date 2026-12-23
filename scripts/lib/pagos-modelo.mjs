@@ -21,6 +21,7 @@
 // PRIVACIDAD: el modelo CONTIENE montos reales (en `centavos` de cada Celda). Vive en memoria; lo
 // que sale a la terminal pasa por `proyectarSinMontos` salvo `--montos`.
 
+import { interesDeUnMes, interesPorPago } from "./pagos-interes.mjs";
 import { cicloDeTarjeta, ordenPayoff, compararOrdenes, tasaNumerica, diasEntre, proximoDiaDelMes } from "./tarjetas.mjs";
 import {
   planDeCortes, horizonteDeCortes, unionTarjetasAserciones, diferidoPorEtiquetaDesdeUnion, deudasSinFecha,
@@ -114,7 +115,6 @@ const SUPUESTO_CUPO = "lo exigido del mes contra lo disponible del mes (el decla
 const SUPUESTO_QUEDA = "lo disponible del mes (el declarado; sin declaración, el calculado por el plan) menos lo que la cascada pagó arriba";
 const SUPUESTO_AVALANCHA = "lo que queda, aplicado en el orden de la avalancha hasta cubrir «para no generar intereses» menos el mínimo";
 const SUPUESTO_MINIMO = "interés simple de UN mes sobre (para no generar intereses − mínimo) a la tasa anual ÷ 12; sin IVA ni comisiones";
-const SUPUESTO_INTERES_DE_UN_PAGO = "piso de UN mes: interés simple sobre lo que queda de «para no generar intereses» tras el pago, a la tasa anual ÷ 12, más 16 % de IVA; el banco cobra sobre el saldo diario promedio y las compras nuevas lo suben";
 const SUPUESTO_MENSUALIDAD = "cuota fija (sistema francés) sobre el saldo, la tasa y el plazo restante — la misma de los compromisos";
 const SUPUESTO_LINEA = "el abono extra (el declarado; sin declaración, el calculado por el plan), cada mes, en el orden de la avalancha, sobre los saldos y tasas del modelo";
 /**
@@ -615,26 +615,6 @@ export function construirModeloPagos(insumos = {}, { hoy, ventanaDias = 7 } = {}
   };
 }
 
-/** El interés simple de UN mes sobre `base` centavos a la tasa anual `tasa` (en %), al centavo; la base nunca baja de 0. */
-const interesDeUnMes = (base, tasa) => Math.round(Math.max(0, base) * (tasa / 100 / 12));
-
-/**
- * Lo que cuesta de interés, UN mes, pagar `pago` de lo que evita intereses (SPEC-finanzas, FINC-106 idea 1):
- * la fórmula de `quedarse_en_minimo` sobre lo que queda tras el pago, más 16 % de IVA. Es un PISO (el banco cobra
- * sobre el saldo diario promedio y las compras nuevas lo suben) y sin dato no es cero: dice el motivo. Pagar todo lo
- * que evita intereses SÍ cuesta 0 y no necesita tasa. `pngi` es la celda de lo que queda por pagar; `pago`, la celda
- * del pago o su monto en centavos.
- */
-export function interesDeUnPago({ pngi, tasa, pago }) {
-  const centavosPago = Number.isInteger(pago) ? pago : pago?.centavos;
-  if (!Number.isInteger(pngi?.centavos)) return sinDato(pngi?.motivo ?? "saldo-sin-numero-en-el-modelo", { periodo: pngi?.periodo ?? null });
-  if (!Number.isInteger(centavosPago)) return sinDato(pago?.motivo ?? "saldo-sin-numero-en-el-modelo", { periodo: pngi.periodo ?? null });
-  const resta = Math.max(0, pngi.centavos - centavosPago);
-  if (resta > 0 && tasa == null) return sinDato("sin-tasa", { periodo: pngi.periodo ?? null });
-  const interes = resta === 0 ? 0 : interesDeUnMes(resta, tasa);
-  return derivado(Math.round(interes * 116 / 100), SUPUESTO_INTERES_DE_UN_PAGO, { periodo: pngi.periodo ?? null });
-}
-
 /** El mínimo que QUEDA de pagar tras lo marcado (piso 0). Sin número, la celda de siempre. */
 function minimoPendiente(minimo, pagado) {
   if (!Number.isInteger(minimo?.centavos) || !(pagado > 0)) return minimo;
@@ -739,15 +719,6 @@ function fichaDeTarjeta(t, { hoy, union: u, estados, campoDe, posAv, costos, msi
   const tras = (c, { piso }) => (c.centavos == null ? c : pagado.centavos == null ? sinDato(pagado.motivo, { periodo: c.periodo })
     : derivado(piso ? Math.max(0, c.centavos - pagado.centavos) : c.centavos - pagado.centavos, SUPUESTO_TRAS_PAGOS, { periodo: c.periodo, vigente: c.vigente, motivo: c.motivo }));
   const tras_pagos = { minimo: tras(tres.minimo, { piso: true }), pngi: tras(tres.pngi, { piso: true }), total: tras(tres.total, { piso: false }) };
-  // El interés BAJO cada botón de «Ya lo pagué»: sobre lo que queda tras los pagos ya marcados. Sin marcas, el del mínimo es
-  // `quedarse_en_minimo` con su IVA. `base` viaja para que «Otro monto» use la MISMA cuenta con el monto que se teclee.
-  const tasaPct = tasaNumerica(t.tasa);
-  costo.por_pago = {
-    base: { pngi: tras_pagos.pngi, tasa_pct: tasaPct },
-    minimo: interesDeUnPago({ pngi: tras_pagos.pngi, tasa: tasaPct, pago: tres.minimo }),
-    pngi: interesDeUnPago({ pngi: tras_pagos.pngi, tasa: tasaPct, pago: tres.pngi }),
-  };
-
   return {
     entidad: "tarjeta",
     etiqueta: t.etiqueta,
@@ -770,7 +741,7 @@ function fichaDeTarjeta(t, { hoy, union: u, estados, campoDe, posAv, costos, msi
     concuerda: Number.isInteger(deudaModelo.centavos) && Number.isInteger(tres.total.centavos) ? deudaModelo.centavos === tres.total.centavos : null,
     msi,
     tendencia,
-    costo,
+    costo: { ...costo, por_pago: interesPorPago({ pngi: tras_pagos.pngi, tasa: tasaNumerica(t.tasa), minimo: tres.minimo, total: tres.pngi }, { sinDato, derivado }) },
   };
 }
 

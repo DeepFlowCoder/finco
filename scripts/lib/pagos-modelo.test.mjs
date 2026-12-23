@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { construirModeloPagos, cascadaDeSacrificio, glosaDeMotivo, interesDeUnPago, MOTIVOS_DE_PAGOS } from "./pagos-modelo.mjs";
+import { construirModeloPagos, cascadaDeSacrificio, glosaDeMotivo, MOTIVOS_DE_PAGOS } from "./pagos-modelo.mjs";
+import { interesPlano } from "./pagos-interes.mjs";
 import { validarModeloPagos, celda } from "./pagos-contrato.mjs";
 import { planDeCortes, horizonteDeCortes } from "./cortes-de-pago.mjs";
 import { compararOrdenes } from "./tarjetas.mjs";
@@ -437,10 +438,10 @@ test("interés por botón: sin tasa, sin mínimo o sin «para no generar interes
 test("interés de un monto tecleado: la misma cuenta sobre lo que queda tras el pago, con IVA, y un hueco si falta algo", () => {
   const pngi = { centavos: 1542300, estado: "medido", fuente: "estado-de-cuenta", periodo: "2026-09", motivo: null };
   // (1,542,300 − 100,000) × 45.5 % ÷ 12 = 54,687 → × 1.16 = 63,437.
-  assert.equal(interesDeUnPago({ pngi, tasa: 45.5, pago: 100000 }).centavos, 63437);
-  assert.equal(interesDeUnPago({ pngi, tasa: 45.5, pago: 5000000 }).centavos, 0, "pagar de más no da un interés negativo");
-  const sinTasa = interesDeUnPago({ pngi, tasa: null, pago: 100000 });
+  assert.equal(interesPlano({ pngi, tasa: 45.5, pago: 100000 }).centavos, 63437);
+  assert.equal(interesPlano({ pngi, tasa: 45.5, pago: 5000000 }).centavos, 0, "pagar de más no da un interés negativo");
+  const sinTasa = interesPlano({ pngi, tasa: null, pago: 100000 });
   assert.deepEqual([sinTasa.centavos, sinTasa.motivo], [null, "sin-tasa"]);
-  const ciego = interesDeUnPago({ pngi: { centavos: null, estado: "sin-dato", motivo: "diferido-no-medido" }, tasa: 45.5, pago: 100000 });
+  const ciego = interesPlano({ pngi: { centavos: null, estado: "sin-dato", motivo: "diferido-no-medido" }, tasa: 45.5, pago: 100000 });
   assert.deepEqual([ciego.centavos, ciego.motivo], [null, "diferido-no-medido"]);
 });

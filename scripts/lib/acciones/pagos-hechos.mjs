@@ -27,7 +27,8 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { abrirLedgerDeLectura, insumosDePagos } from "../pagos-disco.mjs";
 import { tablaExiste } from "../ledger.mjs";
-import { construirModeloPagos, glosaDeMotivo, interesDeUnPago } from "../pagos-modelo.mjs";
+import { construirModeloPagos, glosaDeMotivo } from "../pagos-modelo.mjs";
+import { interesPlano } from "../pagos-interes.mjs";
 import { validarModeloPagos } from "../pagos-contrato.mjs";
 import { porPagarDelModelo, montoDelModelo, montoDeLaCelda, celdaDelModelo, erroresDePagoHecho, MOTIVOS_DE_RETIRO, TIPOS_POR_ENTIDAD } from "../pago-hecho.mjs";
 import { normalizarEtiqueta } from "../identidad-entidad.mjs";
@@ -60,16 +61,16 @@ function leer(rutas, hoy) {
 
 /**
  * The interest this payment costs for ONE month (a floor, IVA included), from the card's own cells: the model's
- * `interesDeUnPago` over what is left to pay after the marks already made. Only a card has one; a loan or a fixed
+ * `interesPlano` over what is left to pay after the marks already made. Only a card has one; a loan or a fixed
  * cost returns null and the screen says nothing. A cell with no number keeps its reason: it is never a zero.
  */
-export function interesDelPago(modelo, { entidad, etiqueta }, pago) {
+function interesDelPago(modelo, { entidad, etiqueta }, pago) {
   if (entidad !== "tarjeta") return null;
   const f = modelo.fichas.find((y) => normalizarEtiqueta(y.etiqueta) === normalizarEtiqueta(etiqueta));
   const base = f?.costo?.por_pago?.base;
   if (!base) return null;
-  const c = interesDeUnPago({ pngi: base.pngi, tasa: base.tasa_pct, pago });
-  return { estado: c.estado, centavos: Number.isInteger(c.centavos) ? c.centavos : null, motivo: c.motivo ?? null, glosa: c.glosa ?? null };
+  const c = interesPlano({ pngi: base.pngi, tasa: base.tasa_pct, pago });
+  return { estado: c.centavos == null ? "sin-dato" : "derivado", centavos: c.centavos, motivo: c.motivo, glosa: glosaDeMotivo(c.motivo) };
 }
 
 /**
