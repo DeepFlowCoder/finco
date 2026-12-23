@@ -346,7 +346,7 @@ const MODULOS = [
   "pantallas/vivienda.mjs", "pantallas/reglas.mjs", "pantallas/aplicar.mjs", "pantallas/corregir.mjs", "pantallas/bandeja.mjs", "pantallas/estados.mjs",
   "pantallas/tablero.mjs",
   "pantallas/pagos.mjs",
-  "pantallas/registro.mjs", "pantallas/ficha.mjs", "pantallas/baja.mjs", "pantallas/refinanciar.mjs", "pantallas/contador.mjs",
+  "pantallas/registro.mjs", "pantallas/ficha.mjs", "pantallas/baja.mjs", "pantallas/refinanciar.mjs", "pantallas/contador.mjs", "pantallas/salidas.mjs", "salidas-de-la-mac.mjs",
   "pantallas/huecos.mjs",
   "pantallas/escenario.mjs",
   "pantallas/gasto.mjs", "pantallas/suscripciones.mjs", "pantallas/presupuesto.mjs", "pantallas/semana.mjs", "pantallas/actividad.mjs",
@@ -377,7 +377,7 @@ test("§VISTA-3 · el despacho y sus rutas no definen jueces: deciden por las ac
     // Un módulo de rutas/ vive un nivel más abajo: `../X` es app-local, `../../X` es lib/ y `./X` es su hermano.
     const aLaRaizDeApp = (de) => (rel.startsWith("rutas/") ? (de.startsWith("./") ? `./rutas/${de.slice(2)}` : de.startsWith("../../") ? de.slice(3) : de.startsWith("../") ? `./${de.slice(3)}` : de) : de);
     for (const de of importsDe(rel)) {
-      assert.ok(/^\.\/(contrato|contrato-linea|insumos|gasto-cliente|por-decidir|pantallas\/[a-z-]+|rutas\/[a-z-]+)\.mjs$|^node:url$|^\.\.\/acciones\/[a-z-]+\.mjs$|^\.\.\/vivienda-mensual\.mjs$|^\.\.\/tablero-hogar-pantalla\.mjs$|^\.\.\/(pagina-local|fecha-local|fecha-palabras|nombres-del-hogar|pagos-palabras|etiquetas|escritura-real|paso-confirmar|identidad-entidad|identidad-instalable|agentes-glosas|agentes-texto)\.mjs$/.test(aLaRaizDeApp(de)), `${rel} importa ${de}`);
+      assert.ok(/^\.\/(contrato|contrato-linea|insumos|gasto-cliente|por-decidir|salidas-de-la-mac|pantallas\/[a-z-]+|rutas\/[a-z-]+)\.mjs$|^node:url$|^\.\.\/acciones\/[a-z-]+\.mjs$|^\.\.\/vivienda-mensual\.mjs$|^\.\.\/tablero-hogar-pantalla\.mjs$|^\.\.\/(pagina-local|fecha-local|fecha-palabras|nombres-del-hogar|pagos-palabras|etiquetas|escritura-real|paso-confirmar|identidad-entidad|identidad-instalable|agentes-glosas|agentes-texto)\.mjs$/.test(aLaRaizDeApp(de)), `${rel} importa ${de}`);
     }
     assert.doesNotMatch(codigoDe(join(LIB, rel)), /DatabaseSync|openLedger|writeFileSync|escribirJsonPrivado|reglaCasa|validarOverride|efectoDeRegla|categorizarLedger/, `${rel}: el despacho no escribe ni juzga: llama a \`aplicar\``);
   }

@@ -26,6 +26,7 @@ import { claveDeRecurso, retirarCandadoHuerfano, rutaDelCandado, tomarCandados }
 import { RUTA_REGISTRO, autorDeEscritura, conEscritura, recursosDeApp } from "./escritura-real.mjs";
 import { permiteClase } from "./personas-hogar.mjs";
 import { nodeOptionsConRelojFijo } from "../../tests/herramientas/reloj-fijo-opciones.mjs";
+import { redDeUtileria } from "../../tests/herramientas/red-de-utileria.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 after(removePrivateLog);
@@ -96,7 +97,8 @@ async function withApp(options, fn) {
   try {
     const ctx = {
       rutas: { db: join(dir, "l.sqlite"), sesiones: join(dir, "s.jsonl"), local: join(dir, "local.json"), store: join(dir, "recl.json"), sesion: join(dir, "ses.json"), taxonomia: join(ROOT, "taxonomy.json") },
-      raiz: dir, hoy: TODAY, apagar() {}, agentes: e.deps(),
+      raiz: dir, bitacora: join(dir, "asesor"), hoy: TODAY, apagar() {}, agentes: e.deps(),
+      aparatos: { puerta: async () => ({ estado: "apagada", programa: null }), correr: redDeUtileria() },
     };
     const request = (method, route, body = {}, overrides = {}) => manejar({ metodo: method, ruta: route, cuerpo: body, consulta: {}, ctx: { ...ctx, ...overrides } });
     await fn({ e, request, ctx });

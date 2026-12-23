@@ -40,10 +40,10 @@ const NOMBRE_DE_LA_TAILNET = /\s--tailnet-host\s+([A-Za-z0-9][A-Za-z0-9.-]*[A-Za
  * Encendida trae también `host`: el nombre de la Mac en la tailnet con que se arrancó el receptor (su
  * `--tailnet-host`), la fuente del QR que no depende de que Tailscale conteste ahora.
  */
-export async function puertaDelHogar() {
+export async function puertaDelHogar(run = correr) {
   let pids;
   try {
-    const { stdout } = await correr("lsof", ["-nP", "-t", `-iTCP:${PUERTO_HOGAR}`, "-sTCP:LISTEN"], { timeout: 3000 });
+    const { stdout } = await run("lsof", ["-nP", "-t", `-iTCP:${PUERTO_HOGAR}`, "-sTCP:LISTEN"], { timeout: 3000 });
     pids = stdout.split("\n").filter((x) => /^\d+$/.test(x));
   } catch (e) {
     // lsof sale con 1 cuando nadie escucha; cualquier otra falla es «no sé».
@@ -51,7 +51,7 @@ export async function puertaDelHogar() {
   }
   if (!pids.length) return { estado: "apagada", programa: null };
   try {
-    const comandos = await Promise.all(pids.map(async (p) => (await correr("ps", ["-o", "command=", "-p", p], { timeout: 3000 })).stdout.trim()));
+    const comandos = await Promise.all(pids.map(async (p) => (await run("ps", ["-o", "command=", "-p", p], { timeout: 3000 })).stdout.trim()));
     const receptor = comandos.find((c) => MARCA_DEL_RECEPTOR.test(c));
     if (receptor) return { estado: "encendida", programa: null, host: NOMBRE_DE_LA_TAILNET.exec(receptor)?.[1] ?? null };
     const nombre = comandos[0].split(/\s+/)[0].split("/").pop();
@@ -81,7 +81,7 @@ const POR_OMISION = { puerta: puertaDelHogar, nombreTailnet: nombreDeLaTailnet, 
 /** Lo que la pantalla dibuja, sin un emparejamiento abierto. */
 export async function ver({ dir, deps = {} }) {
   const d = { ...POR_OMISION, ...deps };
-  const puerta = await d.puerta();
+  const puerta = await d.puerta(d.correr);
   let personas = [], dispositivos = [], lista = "ok";
   try {
     personas = leerPersonas(dir).map(({ persona, nombre, rol }) => ({ persona, nombre, rol }));

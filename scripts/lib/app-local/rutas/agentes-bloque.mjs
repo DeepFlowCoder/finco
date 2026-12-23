@@ -1,4 +1,6 @@
 import { agentes, condiciones } from "../../acciones/agentes.mjs";
+import { filasDeSalidas, REGISTRO_DE_SALIDAS } from "../salidas-de-la-mac.mjs";
+import { leerFuentesDeSalidas } from "../../acciones/salidas.mjs";
 
 /**
  * The «Lo que corre solo» block of the registro state, without a confirmation (the route adds it). `ctx.agentes`
@@ -11,5 +13,7 @@ export async function bloqueDeAgentes(ctx) {
   if (ctx.persona && ctx.persona.rol !== "capitan") return undefined;
   const { agentes: lista, carpeta } = await agentes.leer(ctx.agentes);
   // What the person confirmed about the account setting, read here so the screen only draws it (`ctx.agentes.dirAsesor` is a test seam).
-  return { lista, carpeta, confirmar: null, condiciones: condiciones.leer(ctx.agentes.dirAsesor) };
+  // «Lo que sale de esta Mac» rides with this block: same window, same captain, and the asesor row needs the junta's state read just above.
+  const salidas = filasDeSalidas(await leerFuentesDeSalidas(ctx, lista), REGISTRO_DE_SALIDAS);
+  return { lista, carpeta, confirmar: null, condiciones: condiciones.leer(ctx.agentes.dirAsesor), salidas };
 }

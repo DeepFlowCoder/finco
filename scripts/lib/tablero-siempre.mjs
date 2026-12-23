@@ -62,16 +62,27 @@ export function datosDeTailnet(texto) {
 
 // ── `tailscale serve status --json` ──────────────────────────────────────────────────────
 
-/** Todos los objetos de configuración de serve: el de arriba y los `Foreground` anidados (recibo 0255). */
-function configuraciones(raiz) {
-  const out = [];
-  const visitar = (c) => {
-    if (c == null || typeof c !== "object") return;
-    out.push(c);
-    if (c.Foreground && typeof c.Foreground === "object") for (const v of Object.values(c.Foreground)) visitar(v);
-  };
-  visitar(raiz);
-  return out;
+const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+
+// A missing table is empty, but a table of the wrong shape is not evidence that a door is off.
+function configuraciones(root) {
+  const tables = new Set(["Foreground", "TCP", "Web", "AllowFunnel"]);
+  const pending = [root], configs = [];
+  while (pending.length) {
+    const c = pending.pop();
+    if (!record(c) || Object.entries(c).some(([k, v]) => !tables.has(k) || !record(v))) return null;
+    if (Object.values(c.AllowFunnel ?? {}).some(v => typeof v !== "boolean")) return null;
+    for (const [port, route] of Object.entries(c.TCP ?? {})) {
+      if (!/^\d+$/.test(port) || !record(route) || "TCPForward" in route && typeof route.TCPForward !== "string") return null;
+      if (["HTTP", "HTTPS"].some(k => k in route && typeof route[k] !== "boolean")) return null;
+    }
+    for (const [host, site] of Object.entries(c.Web ?? {})) {
+      if (!/:\d+$/.test(host) || !record(site) || !record(site.Handlers) || !Object.values(site.Handlers).every(record)) return null;
+    }
+    configs.push(c);
+    for (const child of Object.values(c.Foreground ?? {})) pending.push(child);
+  }
+  return configs;
 }
 
 const DESTINOS_LOCALES = (p) => new Set([`http://127.0.0.1:${p}`, `http://127.0.0.1:${p}/`, `127.0.0.1:${p}`]);
@@ -88,31 +99,34 @@ export function estadoDeServe(texto, puerto) {
   const p = String(puerto);
   if (typeof texto === "string" && texto.trim() === "") return { publicado: "no", local: null, funnel: "no" };
   const r = parsear(texto);
-  if (!r.ok || r.valor == null || typeof r.valor !== "object") return { publicado: "?", local: null, funnel: "?" };
+  const configs = r.ok && configuraciones(r.valor);
+  if (!configs) return { publicado: "?", local: null, funnel: "?" };
   let publicado = false;
   let funnel = false;
   const destinos = [];
-  for (const c of configuraciones(r.valor)) {
-    const tcp = c.TCP && typeof c.TCP === "object" ? c.TCP : {};
+  for (const c of configs) {
+    const tcp = c.TCP ?? {};
     if (Object.hasOwn(tcp, p)) {
       publicado = true;
-      if (presente(tcp[p]?.TCPForward)) destinos.push(String(tcp[p].TCPForward));
+      if (presente(tcp[p].TCPForward)) destinos.push(tcp[p].TCPForward);
+      else if (!tcp[p].HTTP && !tcp[p].HTTPS) destinos.push("desconocido");
     }
-    const web = c.Web && typeof c.Web === "object" ? c.Web : {};
+    const web = c.Web ?? {};
     for (const [clave, sitio] of Object.entries(web)) {
       if (!clave.endsWith(`:${p}`)) continue;
       publicado = true;
-      for (const h of Object.values(sitio?.Handlers ?? {})) {
+      if (!Object.keys(sitio.Handlers).length) destinos.push("desconocido");
+      for (const h of Object.values(sitio.Handlers)) {
         destinos.push(presente(h?.Proxy) ? String(h.Proxy) : presente(h?.Path) ? `archivo:${h.Path}` : presente(h?.Text) ? "texto" : "desconocido");
       }
     }
-    const af = c.AllowFunnel && typeof c.AllowFunnel === "object" ? c.AllowFunnel : {};
+    const af = c.AllowFunnel ?? {};
     if (Object.values(af).some((v) => v === true)) funnel = true;
   }
   const locales = DESTINOS_LOCALES(p);
   return {
     publicado: publicado ? "si" : "no",
-    local: publicado ? destinos.every((d) => locales.has(d)) : null,
+    local: publicado ? destinos.length > 0 && destinos.every((d) => locales.has(d)) : null,
     funnel: funnel ? "si" : "no",
   };
 }
@@ -232,3 +246,20 @@ export function fallosEnRegistro(texto) {
   }
   return out;
 }
+
+// `ops/tablero.sh` recognises its own receiver by `--tablero` in the command line (`scripts/tablero-siempre.sh` starts `onboarding-formulario.mjs --tablero`).
+export const esReceptorDelTablero = (comando) => /(?:^|\s)--tablero(?:\s|$)/.test(comando);
+
+/**
+ * The state of one of the two private doors, composed as `ops/tablero.sh` and `ops/hogar.sh` read it: who listens on the port
+ * (`escucha`: `si` = our receiver, `no` = nobody, `otro` = another program, `?` = could not ask) and what `estadoDeServe` says of it.
+ * `encendida` only when our receiver listens AND the port is published ONLY toward it (`local`) AND no entry allows Funnel; a listener
+ * nobody publishes is local and `apagada`; a foreign program, a foreign or unreadable rule, Funnel or a rule with nobody behind it
+ * is `desconocida`, because the panel never asserts a private network it cannot see.
+ */
+export const estadoDeUnaPuerta = (escucha, serve) => {
+  if (escucha === "no" && serve.publicado === "no") return "apagada";
+  if (escucha === "si" && serve.publicado === "no" && serve.funnel !== "?") return serve.funnel === "si" ? "desconocida" : "apagada";
+  if (escucha === "si" && serve.publicado === "si" && serve.local === true && serve.funnel === "no") return "encendida";
+  return "desconocida";
+};

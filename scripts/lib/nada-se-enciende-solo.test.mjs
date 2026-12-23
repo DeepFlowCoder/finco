@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { manejar } from "./app-local/app.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
 import { agentesEncendidos, launchctlQueRegistra, plistReaderStandIn } from "../../tests/herramientas/launchctl-de-utileria.mjs";
+import { redDeUtileria } from "../../tests/herramientas/red-de-utileria.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const PREPARAR = join(ROOT, "instalador", "preparar.sh");
@@ -69,7 +70,7 @@ test("installing finco, then updating it, then opening Tu registro leaves avisos
 
     const dir = household(t);
     const ctx = { rutas: { db: join(dir, "l.sqlite"), sesiones: join(dir, "s.jsonl"), local: join(dir, "local.json"), store: join(dir, "recl.json"), sesion: join(dir, "ses.json"), taxonomia: join(ROOT, "taxonomy.json") },
-      raiz: dir, hoy: "2026-10-08", apagar() {}, agentes: { home, carpeta: uso, env: { PATH: `${stand.bin}:/usr/bin:/bin` }, uid: 501, node: process.execPath, sitiosDeClaude: [] } };
+      raiz: dir, bitacora: join(dir, "asesor"), aparatos: { puerta: async () => ({ estado: "apagada", programa: null }), correr: redDeUtileria() }, hoy: "2026-10-08", apagar() {}, agentes: { home, carpeta: uso, env: { PATH: `${stand.bin}:/usr/bin:/bin` }, uid: 501, node: process.execPath, sitiosDeClaude: [] } };
     const page = await manejar({ metodo: "GET", ruta: RUTAS.registro, cuerpo: {}, consulta: {}, ctx });
     assert.equal(page.codigo, 200);
     assert.equal((page.cuerpo.match(/Apagado/g) ?? []).length, 3, "the three agents read as off");
