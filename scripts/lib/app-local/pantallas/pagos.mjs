@@ -4,8 +4,9 @@
 // same write door (the child CLI). The view judges nothing:
 //
 //   · Each debt is a row whose data (name, kind, due date, amounts) sits OUTSIDE every form, so the
-//     read-only face (`caraDelHogar` drops forms) still shows it. Controls are two forms: one with a
-//     button per kind the debt admits, one for «Otro monto». They are separate so Enter in «Monto» can
+//     read-only face (`caraDelHogar` drops forms) still shows it. The one exception is a card button's interest line:
+//     it sits inside the button's form and goes with the button, since the read-only face has no payment to price.
+//     Controls are two forms: one with a button per kind the debt admits, one for «Otro monto». They are separate so Enter in «Monto» can
 //     only submit «otro». No kind arrives chosen: each button is the choice.
 //   · A button does NOT write: it draws the before/after and the state the mark would have, with its
 //     save button and TOKEN. A save button without a preview does not exist.
@@ -61,13 +62,13 @@ function datosDelRenglon(x) {
 }
 
 /**
- * What a payment costs in interest for one month, in words. It is a floor with IVA, never a zero for a missing number:
+ * What a payment costs in interest for one month, in words, in round pesos (only what is paid keeps its cents). It is a floor with IVA, never a zero for a missing number:
  * a cell without one says why. Paying all of «para no generar intereses» truly costs nothing and says so.
  */
 function interesEnPalabras(i) {
   if (!i) return "";
   if (!Number.isInteger(i.centavos)) return `Interés este mes: sin dato (${i.glosa ?? i.motivo ?? "el modelo no tiene el número"})`;
-  return i.centavos === 0 ? "Sin interés este mes" : `Interés este mes: al menos ${cifra(i.centavos)} con IVA`;
+  return i.centavos === 0 ? "Sin interés este mes" : `≈ ${pesos(i.centavos, { formato: "redondo" })} de interés este mes, con IVA`;
 }
 
 function formularioDeMarca(x, hoy) {

@@ -59,10 +59,13 @@ function leer(rutas, hoy) {
   } finally { db.close(); }
 }
 
+/** The interest cell as the screen reads it: the number or, without one, the reason; a gap is never a zero. */
+const interesDeCelda = (c) => ({ estado: c.centavos == null ? "sin-dato" : "derivado", centavos: Number.isInteger(c.centavos) ? c.centavos : null, motivo: c.motivo ?? null, glosa: c.glosa ?? glosaDeMotivo(c.motivo ?? null) });
+
 /**
- * The interest this payment costs for ONE month (a floor, IVA included), from the card's own cells: the model's
- * `interesPlano` over what is left to pay after the marks already made. Only a card has one; a loan or a fixed
- * cost returns null and the screen says nothing. A cell with no number keeps its reason: it is never a zero.
+ * The interest a TYPED amount costs for ONE month (a floor, IVA included): `interesPlano` over what is left to pay
+ * after the marks already made, the same account as the model's `costo.por_pago` cells that the buttons read. Only a
+ * card has one; a loan or a fixed cost returns null and the screen says nothing.
  */
 function interesDelPago(modelo, { entidad, etiqueta }, pago) {
   if (entidad !== "tarjeta") return null;
@@ -70,7 +73,14 @@ function interesDelPago(modelo, { entidad, etiqueta }, pago) {
   const base = f?.costo?.por_pago?.base;
   if (!base) return null;
   const c = interesPlano({ pngi: base.pngi, tasa: base.tasa_pct, pago });
-  return { estado: c.centavos == null ? "sin-dato" : "derivado", centavos: c.centavos, motivo: c.motivo, glosa: glosaDeMotivo(c.motivo) };
+  return interesDeCelda({ centavos: c.centavos, motivo: c.motivo });
+}
+
+/** The model's own interest cell of a card's button (`costo.por_pago`), never recalculated here. */
+function interesDelBoton(modelo, { entidad, etiqueta }, tipo) {
+  if (entidad !== "tarjeta") return null;
+  const c = modelo.fichas.find((y) => normalizarEtiqueta(y.etiqueta) === normalizarEtiqueta(etiqueta))?.costo?.por_pago?.[tipo];
+  return c ? interesDeCelda(c) : null;
 }
 
 /**
@@ -86,7 +96,7 @@ function montosDe(modelo, x) {
       estado: c?.estado ?? "sin-dato", centavos: Number.isInteger(c?.centavos) ? c.centavos : null,
       vigente: c?.vigente !== false, glosa: c?.glosa ?? null, motivo: c?.motivo ?? r.motivo ?? null,
       registrable: montoDeLaCelda(r).ok,
-      interes: interesDelPago(modelo, x, c),
+      interes: interesDelBoton(modelo, x, t),
     }];
   }));
 }

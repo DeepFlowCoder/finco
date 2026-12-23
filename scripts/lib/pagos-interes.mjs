@@ -16,7 +16,9 @@ export const interesDeUnMes = (base, tasa) => Math.round(Math.max(0, base) * (ta
  */
 export function interesPlano({ pngi, tasa, pago }) {
   const periodo = pngi?.periodo ?? null;
-  const pagado = Number.isInteger(pago) ? pago : pago?.centavos;
+  const dado = Number.isInteger(pago) ? pago : pago?.centavos;
+  // A payment below zero (a credit balance's «total») pays nothing: it never raises what is left to pay.
+  const pagado = Number.isInteger(dado) ? Math.max(0, dado) : dado;
   if (!Number.isInteger(pngi?.centavos)) return { centavos: null, motivo: pngi?.motivo ?? "saldo-sin-numero-en-el-modelo", periodo };
   if (!Number.isInteger(pagado)) return { centavos: null, motivo: pago?.motivo ?? "saldo-sin-numero-en-el-modelo", periodo };
   const resta = Math.max(0, pngi.centavos - pagado);
