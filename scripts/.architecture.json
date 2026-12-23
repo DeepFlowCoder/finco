@@ -32,6 +32,11 @@
     },
     {
       "from": "Mac window",
+      "to": "Finance core",
+      "why": "runs the datos program to export, package and import the household's data"
+    },
+    {
+      "from": "Mac window",
       "to": "GitHub releases",
       "why": "checks available versions when requested"
     },

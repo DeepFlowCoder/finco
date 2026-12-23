@@ -120,7 +120,6 @@ export const CSS_REGISTRO = `
 .reg-mantenimiento code{font-size:13px;color:var(--t-tinta)}
 .reg-fila>.pap-ancho{grid-column:1/-1}
 .pap-foco{border:1px solid var(--t-acento);border-radius:10px;padding:12px 16px;background:var(--t-sup)}
-.pap-aviso{padding:12px 16px;border:1px solid var(--t-ojo);border-radius:10px;background:var(--t-bg)}
 .reg-progress{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-6);align-items:center}
 .reg-progress>.reg-panel{padding:0 0 0 var(--sp-5);border:0;border-left:3px solid var(--t-acento);border-radius:0;gap:var(--sp-2)}
 .reg-progress>.reg-panel:only-child{grid-column:1/-1}
