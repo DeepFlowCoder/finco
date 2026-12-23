@@ -293,3 +293,18 @@ never says that nothing leaves. A change that adds or widens a data exit rewrite
 
 Costs: while the amounts are hidden nothing can be paid, corrected or searched; hiding in the middle of a form loses what was
 typed and not sent, and an open simulation closes and is repeated after showing the amounts.
+
+## FC-Entry 106 — anyone at the Mac may hide or show the amounts, and Back and Forward in the window ask finco again
+
+**GO:** the captain chose both on the independent review of FC-Entry 105's change, before it was published.
+
+«Ocultar montos» is how the shared Mac window looks, not a permission. Whoever sits at the Mac, the captain or the partner in
+either role, may hide or show the amounts (`permisoEnLaMac`). `POST /montos` keeps its `solo-mac` class, so the household door
+still refuses it to every phone. For this route, `solo-mac` in FC-Entry 105 no longer means the captain alone.
+
+The window's start-up script reloads any page WebKit restores from its back-forward cache (`pageshow` with `persisted`). WebKit
+keeps a `Cache-Control: no-store` page there unless it came over https, and the window loads finco over http://127.0.0.1, so
+Back or Forward could show a page drawn before the mode changed, amounts included.
+
+Costs: the partner can show the amounts the captain hid; text typed and not sent is lost on Back or Forward; the window
+harness's `atras` scenario proves the reload only on a Mac, by hand, while CI only compiles it.

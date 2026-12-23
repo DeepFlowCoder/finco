@@ -1,7 +1,7 @@
 ---
 receipt: 0544
 clauses: [SPEC-app-local§registro, STRATEGY§vision]
-code_sha: 800ba7c
+code_sha: 51c7e0d
 verifier: code
 novedad: The Mac window's top bar has «Ocultar montos», which draws the board without amounts until you turn it off, and «Tu registro» lists every way data can leave this Mac and whether each one is on.
 novedad_es: la barra de la ventana de la Mac trae «Ocultar montos», que dibuja el tablero sin montos hasta que lo apagues, y «Tu registro» dice cada camino por el que un dato puede salir de esta Mac y si está encendido.
@@ -17,7 +17,8 @@ the hidden board drawn with amounts, every page or every form running while hidd
 replaces, a route outside the app's table refused while hidden, an unreadable marker read as «shown», a phone reading or
 changing the Mac's mode, the control drawn on a phone, «Mostrar montos» returning to another site, the mode written without
 its private file, the mode travelling with an export, the accountant's row missing from the registry, a door's row reading
-«(Tailscale)..», the panel missing from or breaking «Tu registro», and a new view module importing the network.
+«(Tailscale)..», the panel missing from or breaking «Tu registro», a new view module importing the network, and the partner
+at the Mac refused the eye or «Mostrar montos» (FC-Entry 106).
 
 ## green
 
@@ -26,6 +27,7 @@ its private file, the mode travelling with an export, the accountant's row missi
 - `node --test scripts/lib/ocultar-montos.test.mjs scripts/lib/salidas-de-la-mac.test.mjs scripts/lib/app-local.test.mjs scripts/lib/datos.test.mjs scripts/lib/hogar-unidad.test.mjs scripts/lib/personas-hogar.test.mjs scripts/lib/agentes-app.test.mjs scripts/lib/nada-se-enciende-solo.test.mjs => 10 consecutive runs of 219 tests, none failed @ 800ba7c`.
 - `node tests/herramientas/arnes-visual.mjs --only montos => 11 pages, 88 measurements, rules within the closed list @ 800ba7c`.
 - `node tests/herramientas/arnes-visual.mjs --only salidas => 2 pages, 16 measurements, rules within the closed list @ 800ba7c`.
+- `node --test scripts/lib/quien-mac.test.mjs scripts/lib/quien-mac-receptor.test.mjs => 10 consecutive runs of 13 tests, none failed @ 51c7e0d`.
 
 ## note
 
@@ -37,3 +39,8 @@ as its accessible name and tooltip; where the bar runs short the version and «B
 the destinations overlapping it. The visual harness sets no `data-ventana` and measures no overlap, so the window's bar was
 measured apart in headless Chrome, from 320 to 1300 px, with and without the identity row, in Liberation Sans (Helvetica's
 widths) and DejaVu Sans: against main, no new overlap, overflow or height change.
+
+After the independent review the captain chose two changes (FC-Entry 106): anyone at the Mac may hide or show the amounts,
+while phones stay refused, and the window's start-up script reloads a page WebKit restores for Back or Forward. The window
+harness's `atras` scenario (`tests/herramientas/ventana-mac/main.swift`, its fake server sending `no-store` and counting
+visits) checks that reload; CI only compiles it, and it runs by hand on a Mac.
