@@ -214,6 +214,51 @@ test("an account or a card beside a UUID, after part of one or glued to one is s
   );
 });
 
+// --- A commit ID is not an RFC, an account or a card number ---------------------------------------
+// Intent: release notes cite each commit whole and by its declared line's name,
+// `releases/lineas/<first 12 hex digits>.md`. About one random name in 65 read as an account or an
+// RFC and about one whole ID in 1600 as a card, which refused the notes; the maintainer approved
+// exempting these two forms and nothing near them. The commit IDs are invented.
+const accountShapedName = "a" + synthAccount + "f";
+const rfcShapedName = rfcShapedTail;
+const cardShapedId = "cafeba" + cardShapedDigits + "bedeadbeefcafebabe";
+const declaredLineLink = (name) => `(../releases/lineas/${name}.md)`;
+
+test("a declared line's name and a whole commit ID are not reported as [rfc], [account] or [card]", () => {
+  assert.deepEqual(scanLine(`cuenta ${accountShapedName}`), ["account"], "the invented name must read as an account alone");
+  assert.deepEqual(scanLine(`rfc ${rfcShapedName}`), ["rfc"], "the invented name must read as an RFC alone");
+  assert.deepEqual(scanLine(`tarjeta ${cardShapedDigits}`), ["card"], "the invented digits must read as a card alone");
+  assert.equal(cardShapedId.length, 40);
+  for (const name of [accountShapedName, rfcShapedName]) {
+    assert.equal(name.length, 12);
+    assert.deepEqual(scanLine(`- Cards no longer jump. ([${name.slice(0, 7)}]${declaredLineLink(name)})`), [], name);
+    assert.deepEqual(scanLine(`a declared line \`releases/lineas/${name}.md\` with \`commit:\``), [], name);
+  }
+  for (const line of [`hasta: ${cardShapedId}`, `Range: v1.8 → ${cardShapedId}.`, `commit: ${cardShapedId}`]) {
+    assert.deepEqual(scanLine(line), [], line);
+  }
+});
+
+test("an RFC, an account or a card beside a commit ID, glued to one or in a near form is still reported", () => {
+  assert.deepEqual(scanLine(`${declaredLineLink(accountShapedName)} cuenta ${synthAccount}`), ["account"]);
+  assert.deepEqual(scanLine(`${declaredLineLink(rfcShapedName)} rfc ${synthRfc}`), ["rfc"]);
+  assert.deepEqual(scanLine(`ref ${accountShapedName}`), ["account"], "twelve hex digits outside a declared line's path");
+  assert.deepEqual(scanLine(`(../releases/otras/${accountShapedName}.md)`), ["account"]);
+  assert.deepEqual(scanLine(`(../xreleases/lineas/${accountShapedName}.md)`), ["account"]);
+  assert.deepEqual(scanLine(declaredLineLink(`${accountShapedName}0`)), ["account"], "a name of 13 hex digits");
+  assert.deepEqual(scanLine(declaredLineLink(rfcShapedName.toUpperCase())), ["rfc"], "git writes a name in lowercase");
+  assert.deepEqual(scanLine(`(../releases/lineas/${accountShapedName}.mdx)`), ["account"]);
+  assert.deepEqual(scanLine(`commit: ${cardShapedId} tarjeta ${synthCard}`), ["card"]);
+  assert.deepEqual(scanLine(`commit: ${cardShapedId}a`), ["card"], "41 hex digits");
+  assert.deepEqual(scanLine(`commit: ${cardShapedId.slice(1)}`), ["card"], "39 hex digits");
+  assert.deepEqual(scanLine(`commit: ${cardShapedId.toUpperCase()}`), ["card"], "git writes a commit ID in lowercase");
+  assert.deepEqual(scanLine(`commit: g${cardShapedId}`), ["card"]);
+  const endsInCard = "cafebabedeadbeefcafebabedead" + cardShapedDigits.slice(0, 12);
+  assert.equal(endsInCard.length, 40);
+  assert.deepEqual(scanLine(`commit: ${endsInCard} ${cardShapedDigits.slice(12)}`), ["card"], "a card that starts inside a commit ID and runs past its end");
+  assert.deepEqual(scanLine(`id a${withLuhn("4539" + "1488" + "0346" + "46")}`), ["card"], "a card in a 16-digit hex token");
+});
+
 test("a line holding thousands of numbers is scanned in linear time", () => {
   const line = Array.from({ length: 5000 }, (_, i) => String(10 ** 9 + 2468013 + i * 7919)).join(" ");
   const t0 = process.hrtime.bigint();

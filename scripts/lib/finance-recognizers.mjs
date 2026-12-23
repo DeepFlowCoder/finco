@@ -76,14 +76,32 @@ const REGEX_RECOGNIZERS = [
 // running past its end, is still reported.
 const UUID_RE = /(?<![0-9A-Za-z])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9A-Za-z])/gi;
 
-// `scanLine` finds a line's UUIDs once and hands their spans down, so a line holding thousands of
-// numbers is searched for UUIDs once, not once per number.
-function uuidSpansInLine(line) {
-  return Array.from(line.matchAll(UUID_RE), (m) => [m.index, m.index + m[0].length]);
+// A commit ID is not an RFC, an account or a card number either. Release notes cite a commit whole
+// (40 lowercase hex digits, in their header and in each declared line) and by its declared line's
+// name, `releases/lineas/<first 12 hex digits>.md`. Over 200000 random commit IDs, about one name in
+// 65 held ten or eleven digits in a row (an account) or the shape of an RFC, and about one whole ID
+// in 1600 held a run of digits that passes Luhn (a card); either one refused the notes. The card rule
+// skips only the whole 40-digit form, not every digest length `isFullHexDigest` allows: a card written
+// without spaces is itself a 16-digit hex token. Twelve hex digits outside a declared line's path are
+// still judged.
+const COMMIT_ID_RE = /(?<![0-9A-Za-z])[0-9a-f]{40}(?![0-9A-Za-z])/g;
+const DECLARED_LINE_PREFIX = "releases/lineas/";
+const DECLARED_LINE_RE = /(?<![0-9A-Za-z_.-])releases\/lineas\/[0-9a-f]{12}\.md(?![0-9A-Za-z])/g;
+
+// `scanLine` finds a line's identifiers once and hands their spans down, so a line holding thousands
+// of numbers is searched for identifiers once, not once per number.
+function identifierSpansInLine(line) {
+  const spans = Array.from(line.matchAll(UUID_RE), (m) => [m.index, m.index + m[0].length]);
+  for (const m of line.matchAll(COMMIT_ID_RE)) spans.push([m.index, m.index + m[0].length]);
+  for (const m of line.matchAll(DECLARED_LINE_RE)) {
+    const start = m.index + DECLARED_LINE_PREFIX.length;
+    spans.push([start, start + 12]);
+  }
+  return spans;
 }
 
-function isInsideUuid(uuidSpans, start, end) {
-  return uuidSpans.some(([from, to]) => from <= start && end <= to);
+function isInsideIdentifier(identifierSpans, start, end) {
+  return identifierSpans.some(([from, to]) => from <= start && end <= to);
 }
 
 // RFC and CURP: both carry a birth or founding date as YYMMDD right after their leading letters, so a
@@ -100,13 +118,13 @@ function hasPossibleMonth(token) {
   return month >= 1 && month <= 12;
 }
 
-function datedIdCategoriesInLine(line, uuidSpans) {
+function datedIdCategoriesInLine(line, identifierSpans) {
   const cats = [];
   for (const [name, re] of DATED_ID_RECOGNIZERS) {
     re.lastIndex = 0;
     for (const m of line.matchAll(re)) {
       if (isPlaceholder(m[0]) && !hasPossibleMonth(m[0])) continue;
-      if (name === "rfc" && isInsideUuid(uuidSpans, m.index, m.index + m[0].length)) continue;
+      if (name === "rfc" && isInsideIdentifier(identifierSpans, m.index, m.index + m[0].length)) continue;
       cats.push(name);
     }
   }
@@ -115,8 +133,8 @@ function datedIdCategoriesInLine(line, uuidSpans) {
 
 // CLABE and account: the boundary is numeric, not hexadecimal. Exempting every a-f neighbor would let
 // anyone wrap a number in letters and slip past the gate. The false-positive exemptions cover only the
-// whole form of a common hex digest and a whole UUID, never an arbitrary hex token. They prevent
-// accidents and are no defense against evasion.
+// whole form of a common hex digest, a whole UUID and a declared line's name, never an arbitrary hex
+// token. They prevent accidents and are no defense against evasion.
 const FINANCIAL_NUMBER_RECOGNIZERS = [
   ["clabe", /(?<!\d)\d{18}(?!\d)/g],
   ["account", /(?<!\d)\d{10,11}(?!\d)/g],
@@ -139,14 +157,14 @@ function isNumberPlaceholder(digits) {
   return longestRun >= digits.length - NUMBER_PLACEHOLDER_SLACK;
 }
 
-function financialNumberCategoriesInLine(line, uuidSpans) {
+function financialNumberCategoriesInLine(line, identifierSpans) {
   const cats = [];
   for (const [name, re] of FINANCIAL_NUMBER_RECOGNIZERS) {
     re.lastIndex = 0;
     for (const m of line.matchAll(re)) {
       if (isNumberPlaceholder(m[0])) continue;
       if (isFullHexDigest(line, m.index, m.index + m[0].length)) continue;
-      if (isInsideUuid(uuidSpans, m.index, m.index + m[0].length)) continue;
+      if (isInsideIdentifier(identifierSpans, m.index, m.index + m[0].length)) continue;
       cats.push(name);
     }
   }
@@ -157,14 +175,14 @@ function financialNumberCategoriesInLine(line, uuidSpans) {
 // discards most digit runs that are not cards and keeps false positives low.
 const CARD_RE = /(?<![\d-])(?:\d[ .-]?){15,16}(?![\d-])/g;
 
-function cardCategoriesInLine(line, uuidSpans) {
+function cardCategoriesInLine(line, identifierSpans) {
   const cats = [];
   for (const m of line.matchAll(CARD_RE)) {
     const written = m[0].replace(/[ .-]$/, "");
     const digits = written.replace(/[ .-]/g, "");
     if (digits.length < 15 || digits.length > 16) continue;
     if (written === digits && isNumberPlaceholder(digits)) continue;
-    if (isInsideUuid(uuidSpans, m.index, m.index + written.length)) continue;
+    if (isInsideIdentifier(identifierSpans, m.index, m.index + written.length)) continue;
     if (luhnValid(digits)) cats.push("card");
   }
   return cats;
@@ -243,16 +261,16 @@ function identityInLine(line) {
  * @returns {string[]}
  */
 export function scanLine(line) {
-  const uuidSpans = uuidSpansInLine(line);
-  const cats = datedIdCategoriesInLine(line, uuidSpans);
+  const identifierSpans = identifierSpansInLine(line);
+  const cats = datedIdCategoriesInLine(line, identifierSpans);
   for (const [name, re] of REGEX_RECOGNIZERS) {
     re.lastIndex = 0;
     for (const m of line.matchAll(re)) {
       if (!isPlaceholder(m[0])) cats.push(name);
     }
   }
-  cats.push(...financialNumberCategoriesInLine(line, uuidSpans));
-  cats.push(...cardCategoriesInLine(line, uuidSpans));
+  cats.push(...financialNumberCategoriesInLine(line, identifierSpans));
+  cats.push(...cardCategoriesInLine(line, identifierSpans));
   cats.push(...identityInLine(line));
   return cats;
 }

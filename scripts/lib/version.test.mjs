@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { siguienteVersion, compararVersiones, partesDeVersion, renderNotas, leerCabeceraDeVersion } from "./version.mjs";
 import { parseReceipt, classifyReceipt } from "./self-audit.mjs";
+import { countHits } from "./finance-recognizers.mjs";
 
 const recibo = (novedad) => `---\nreceipt: 0001\nclauses: [SPEC-app-local§versiones]\ncode_sha: abcdefa\nverifier: code\n${novedad === undefined ? "" : `novedad: ${novedad}\n`}---\n## green\n\`test => PASS\`\n## note\nCanon: FC-Entry 046.\n`;
 
@@ -58,4 +59,25 @@ test("self-audit juzga el español opcional de una novedad como el inglés, y su
   for (const [es, motivo] of [["arreglo: Otra frase.", "novedad-es-clase-distinta"], ["Tienes 42 pendientes", "novedad-es-con-cifras"], ["", "novedad-es-forma"]]) {
     assert.ok(classifyReceipt(parseReceipt(con(es))).motivos.includes(motivo), es);
   }
+});
+
+// Intent: the audit and the privacy gate refuse notes that hold an RFC, an account or a card, and
+// about one random commit ID in 65 made the notes that cite it read as one. Invented commit IDs.
+test("notes that cite commits whose IDs read as an RFC, an account or a card pass the privacy check the audit runs on them", () => {
+  const completar = (inicio) => inicio + "cafebabedeadbeef".repeat(3).slice(0, 40 - inicio.length);
+  const cuenta = completar("a" + "30" + "5178" + "9024" + "f");
+  const rfc = completar("fac" + "310529" + "e07");
+  const digitosDeTarjeta = "3168299" + "20473262";
+  const tarjeta = completar("cafeba" + digitosDeTarjeta);
+  assert.deepEqual(countHits(`cuenta ${cuenta.slice(0, 12)}`).categories, ["account"]);
+  assert.deepEqual(countHits(`rfc ${rfc.slice(0, 12)}`).categories, ["rfc"]);
+  assert.deepEqual(countHits(`tarjeta ${digitosDeTarjeta}`).categories, ["card"]);
+  const declaradas = [
+    { commit: cuenta, novedad: "arreglo: Cards no longer jump when the board reloads.", novedad_es: "arreglo: Las tarjetas ya no saltan al recargar el tablero." },
+    { commit: rfc, novedad: "You can now pin a card to the top of the board.", novedad_es: "Ahora puedes fijar una tarjeta arriba del tablero." },
+  ];
+  const texto = renderNotas({ version: "v1.9", desde: "v1.8", hasta: tarjeta, fecha: "2026-12-20", recibos: [], declaradas });
+  for (const id of [cuenta, rfc]) assert.ok(texto.includes(`/lineas/${id.slice(0, 12)}.md)`), id);
+  assert.ok(texto.includes(`hasta: ${tarjeta}\n`));
+  assert.deepEqual(countHits(texto), { total: 0, categories: [] });
 });
