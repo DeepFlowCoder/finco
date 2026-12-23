@@ -5,7 +5,7 @@
 // balance and new purchases raise it. Paying all of it truly costs 0 and needs no rate; a missing number is a gap with
 // its reason, never a zero.
 
-export const SUPUESTO_INTERES_DE_UN_PAGO = "piso de UN mes: interés simple sobre lo que queda de «para no generar intereses» tras el pago, a la tasa anual ÷ 12, más 16 % de IVA; el banco cobra sobre el saldo diario promedio y las compras nuevas lo suben";
+const SUPUESTO_INTERES_DE_UN_PAGO = "piso de UN mes: interés simple sobre lo que queda de «para no generar intereses» tras el pago, a la tasa anual ÷ 12, más 16 % de IVA; el banco cobra sobre el saldo diario promedio y las compras nuevas lo suben";
 
 /** One month of simple interest on `base` centavos at the annual rate `tasa` (in %), to the centavo; a base below 0 counts as 0. */
 export const interesDeUnMes = (base, tasa) => Math.round(Math.max(0, base) * (tasa / 100 / 12));
