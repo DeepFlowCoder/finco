@@ -68,7 +68,7 @@ test("Q6 · la pareja con escritura: lectura y lo cotidiano sí; lo irreversible
   assert.deepEqual(como("pareja", { metodo: "POST", ruta: RUTAS.registroBajaGuardar, cuerpo: {} }), { accion: "negar", codigo: 403, motivo: "ruta-sin-clase" });
 });
 
-test("Q7 · en la Mac lo `solo-mac` sigue siendo del capitán (H8): la pareja ⇒ 403; el capitán conserva TODO", () => {
+test("Q7 · on the Mac `solo-mac` stays the captain's (H8) but for «Ocultar montos»: the partner ⇒ 403 elsewhere; the captain keeps EVERYTHING", () => {
   const soloMac = Object.entries(CLASES_POR_RUTA).filter(([, c]) => c === "solo-mac").map(([k]) => k.split(" "))
     .filter(([metodo, ruta]) => !(metodo === "POST" && ruta === RUTAS.montos));
   assert.ok(soloMac.length > 0);
