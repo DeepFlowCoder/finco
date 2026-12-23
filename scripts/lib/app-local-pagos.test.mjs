@@ -503,3 +503,76 @@ test("FINC-61 · a loan payment above its monthly payment: «Ya pagaste» counts
     } finally { e.close(); }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+// ── FINC-106 idea 1 · the interest each payment costs this month, beside its button and in the «Otro monto» preview ──
+// Invented card «Azul»: balance $10,000, declared minimum $500, rate 45.5 %. By hand, one month: ($10,000 − $500) × 45.5 % ÷ 12 = $360.21,
+// with 16 % IVA $417.84, drawn as «≈ $418»; after a typed $2,000, ($10,000 − $2,000) × 45.5 % ÷ 12 = $303.33, with IVA $351.86 («≈ $352»).
+
+const interesBajo = (html, tipo) => html.match(new RegExp(`data-interes="${tipo}">([^<]*)<`))?.[1] ?? null;
+
+test("FINC-106 · each card button carries what it costs in interest this month; a loan and a fixed cost carry none", () => {
+  const a = app();
+  try {
+    const r = a.pedir("GET", RUTAS.pagos, {}, { hoy: HOY_SINT });
+    assert.equal(r.codigo, 200, r.cuerpo);
+    const azul = renglon(r.cuerpo, "Azul").map((f) => f.dentro).join("");
+    assert.equal(interesBajo(azul, "minimo"), "≈ $418 de interés este mes, con IVA");
+    assert.equal(interesBajo(azul, "pngi"), "Sin interés este mes", "paying all of «para no generar intereses» truly costs nothing");
+    for (const etiqueta of ["Auto", "Renta"]) assert.doesNotMatch(renglon(r.cuerpo, etiqueta).map((f) => f.dentro).join(""), /data-interes/, `${etiqueta} has no interest to show`);
+    assert.match(sinMarcado(r.cuerpo), /es un piso: el banco cobra sobre el saldo diario promedio/);
+  } finally { a.limpiar(); }
+});
+
+test("FINC-106 · the interest never draws a zero for a missing number: it says what is missing", () => {
+  const a = app({ minimo: null });
+  try {
+    const r = a.pedir("GET", RUTAS.pagos, {}, { hoy: HOY_SINT });
+    const minimo = interesBajo(r.cuerpo, "minimo");
+    assert.match(minimo, /^Interés este mes: sin dato \(.+\)$/);
+    assert.doesNotMatch(minimo, /\$/, "no amount, not even $0");
+    assert.equal(interesBajo(r.cuerpo, "pngi"), "Sin interés este mes", "the other button still has its own, true figure");
+  } finally { a.limpiar(); }
+});
+
+test("FINC-106 · «Otro monto» previews the interest of the typed amount, and a button's preview its own", () => {
+  const a = app();
+  try {
+    const dosMil = a.pedir("POST", RUTAS.pagosSimular, { entidad: "tarjeta", etiqueta: "Azul", tipo: "otro", monto: "2000", fecha: HOY });
+    assert.equal(dosMil.codigo, 200, sinMarcado(dosMil.cuerpo));
+    assert.equal(interesBajo(dosMil.cuerpo, "preview"), "≈ $352 de interés este mes, con IVA");
+    const todo = a.pedir("POST", RUTAS.pagosSimular, { entidad: "tarjeta", etiqueta: "Azul", tipo: "otro", monto: "10000", fecha: HOY });
+    assert.equal(interesBajo(todo.cuerpo, "preview"), "Sin interés este mes");
+    const minimo = a.pedir("POST", RUTAS.pagosSimular, { entidad: "tarjeta", etiqueta: "Azul", tipo: "minimo", fecha: HOY });
+    assert.equal(interesBajo(minimo.cuerpo, "preview"), "≈ $418 de interés este mes, con IVA", "the same figure as beside the button");
+    const prestamo = a.pedir("POST", RUTAS.pagosSimular, { entidad: "prestamo", etiqueta: "Auto", tipo: "previsto", fecha: HOY });
+    assert.equal(interesBajo(prestamo.cuerpo, "preview"), null, "a loan's preview has no interest line");
+  } finally { a.limpiar(); }
+});
+
+test("FINC-106 · the interest counts only what is still unpaid after the payments already marked", async () => {
+  const a = app();
+  try {
+    await marcarComoPersona(a, "Azul", { forma: 1, escribe: { monto: "2000", fecha: AYER } });
+    const r = a.pedir("GET", RUTAS.pagos, {}, {});
+    // ($10,000 − $2,000 − $500) × 45.5 % ÷ 12 = $284.38, with IVA $329.88.
+    assert.equal(interesBajo(r.cuerpo, "minimo"), "≈ $330 de interés este mes, con IVA");
+  } finally { a.limpiar(); }
+});
+
+test("FINC-106 · the interest changes nothing a button sends or records: same fields, same mark in the ledger", async () => {
+  const a = app();
+  try {
+    const r = a.pedir("GET", RUTAS.pagos, {}, {});
+    const [botones, otro] = renglon(r.cuerpo, "Azul");
+    assert.deepEqual(botones.controles.map((c) => [c.nombre, c.valor, c.boton]), [
+      ["entidad", "tarjeta", false], ["etiqueta", "Azul", false],
+      ["tipo", "pngi", true], ["tipo", "minimo", true], ["fecha", HOY, false],
+    ]);
+    assert.deepEqual(otro.controles.map((c) => [c.nombre, c.valor]).filter(([n]) => n !== "fecha"), [["entidad", "tarjeta"], ["etiqueta", "Azul"], ["tipo", "otro"], ["monto", ""], [null, ""]]);
+    const { sim } = await marcarComoPersona(a, "Azul", { boton: "El mínimo" });
+    const guardar = formDe(sim.cuerpo, RUTAS.pagosGuardar);
+    assert.deepEqual(guardar.controles.filter((c) => !c.boton).map((c) => [c.nombre, c.valor]).filter(([n]) => n !== "token"), [["entidad", "tarjeta"], ["etiqueta", "Azul"], ["tipo", "minimo"], ["fecha", HOY]]);
+    const [f] = filas(a.ruta);
+    assert.deepEqual([f.entidad, f.etiqueta, f.tipo, f.centavos, f.fecha], ["tarjeta", "Azul", "minimo", 50000, HOY]);
+  } finally { a.limpiar(); }
+});

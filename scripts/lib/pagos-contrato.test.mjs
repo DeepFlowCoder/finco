@@ -188,3 +188,25 @@ test("censoDeCeldas cuenta con dato, sin dato y por motivo", () => {
   assert.ok(c.por_motivo["diferido-no-medido"] > 0);
   assert.equal(Object.values(c.por_motivo).reduce((a, n) => a + n, 0), c.sin_dato);
 });
+
+// ── Interest per button (FINC-106 idea 1): the interest is one more Cell, so the masked face omits it ──
+
+test("interest per button: the projection without amounts keeps no centavo of the interest, and the validator requires its shape", () => {
+  const m = modelo("denso");
+  const f = m.fichas[0];
+  assert.equal(Number.isInteger(f.costo.por_pago.minimo.centavos), true, "the original DOES carry the amount: the test is not vacuous");
+  const p = proyectarSinMontos(m).fichas[0].costo.por_pago;
+  for (const c of [p.minimo, p.pngi, p.base.pngi]) {
+    assert.equal("centavos" in c, false);
+    assert.equal(c.valor_visible, false);
+  }
+  assert.equal(p.minimo.estado, "derivado", "the state and the assumption survive: they say whether to believe the number");
+  assert.equal(p.base.tasa_pct, f.costo.por_pago.base.tasa_pct);
+
+  const sin = structuredClone(m);
+  delete sin.fichas[0].costo.por_pago;
+  assert.equal(tiene(rechazos(sin), "fichas[0].costo.por_pago", "bloque-ausente"), true);
+  const mala = structuredClone(m);
+  mala.fichas[0].costo.por_pago.minimo.centavos = 1.5;
+  assert.equal(tiene(rechazos(mala), "fichas[0].costo.por_pago.minimo", "celda-centavos-invalido"), true);
+});

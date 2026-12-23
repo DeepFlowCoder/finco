@@ -21,6 +21,7 @@
 // PRIVACIDAD: el modelo CONTIENE montos reales (en `centavos` de cada Celda). Vive en memoria; lo
 // que sale a la terminal pasa por `proyectarSinMontos` salvo `--montos`.
 
+import { interesDeUnMes, interesPorPago } from "./pagos-interes.mjs";
 import { cicloDeTarjeta, ordenPayoff, compararOrdenes, tasaNumerica, diasEntre, proximoDiaDelMes } from "./tarjetas.mjs";
 import {
   planDeCortes, horizonteDeCortes, unionTarjetasAserciones, diferidoPorEtiquetaDesdeUnion, deudasSinFecha,
@@ -683,7 +684,7 @@ function fichaDeTarjeta(t, { hoy, union: u, estados, campoDe, posAv, costos, msi
     const quedarse = tres.minimo.centavos == null ? sinDato(tres.minimo.motivo)
       : tres.pngi.centavos == null ? sinDato(tres.pngi.motivo)
         : tasa == null ? sinDato("sin-tasa")
-          : derivado(Math.round(Math.max(0, tres.pngi.centavos - tres.minimo.centavos) * (tasa / 100 / 12)), SUPUESTO_MINIMO, { periodo });
+          : derivado(interesDeUnMes(tres.pngi.centavos - tres.minimo.centavos, tasa), SUPUESTO_MINIMO, { periodo });
     costo = {
       periodo,
       interes: fila ? medido(fila.intereses_centavos, { periodo, motivo: mixto }) : sinDato("sin-movimientos-del-periodo", { periodo }),
@@ -718,7 +719,6 @@ function fichaDeTarjeta(t, { hoy, union: u, estados, campoDe, posAv, costos, msi
   const tras = (c, { piso }) => (c.centavos == null ? c : pagado.centavos == null ? sinDato(pagado.motivo, { periodo: c.periodo })
     : derivado(piso ? Math.max(0, c.centavos - pagado.centavos) : c.centavos - pagado.centavos, SUPUESTO_TRAS_PAGOS, { periodo: c.periodo, vigente: c.vigente, motivo: c.motivo }));
   const tras_pagos = { minimo: tras(tres.minimo, { piso: true }), pngi: tras(tres.pngi, { piso: true }), total: tras(tres.total, { piso: false }) };
-
   return {
     entidad: "tarjeta",
     etiqueta: t.etiqueta,
@@ -741,7 +741,7 @@ function fichaDeTarjeta(t, { hoy, union: u, estados, campoDe, posAv, costos, msi
     concuerda: Number.isInteger(deudaModelo.centavos) && Number.isInteger(tres.total.centavos) ? deudaModelo.centavos === tres.total.centavos : null,
     msi,
     tendencia,
-    costo,
+    costo: { ...costo, por_pago: interesPorPago({ pngi: tras_pagos.pngi, tasa: tasaNumerica(t.tasa), minimo: tres.minimo, total: tres.pngi }, { sinDato, derivado }) },
   };
 }
 

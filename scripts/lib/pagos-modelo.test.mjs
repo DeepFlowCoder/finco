@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { construirModeloPagos, cascadaDeSacrificio, glosaDeMotivo, MOTIVOS_DE_PAGOS } from "./pagos-modelo.mjs";
+import { interesPlano } from "./pagos-interes.mjs";
 import { validarModeloPagos, celda } from "./pagos-contrato.mjs";
 import { planDeCortes, horizonteDeCortes } from "./cortes-de-pago.mjs";
 import { compararOrdenes } from "./tarjetas.mjs";
@@ -398,4 +399,58 @@ test("reembolsos: sin la entidad de §reembolsos el modelo dice `sin-entidad` y 
   assert.equal(m.reembolsos.n, null);
   const reclamar = m.veredicto.cascada.find((p) => p.paso === "reclamar");
   assert.deepEqual(reclamar.items, [], "«reclamar» no nombra un agregado que mide otra cosa");
+});
+
+// ── Interest per «Ya lo pagué» button (FINC-106 idea 1): ONE month, 16 % IVA, a floor ─────
+
+test("interest per button: the minimum's is `quedarse_en_minimo` plus 16 % IVA, and paying all that avoids interest costs 0", () => {
+  const m = valido(modelo(insumos("denso")));
+  // By hand: (amount to avoid interest − minimum) × rate ÷ 12, to the centavo, then × 1.16.
+  // Azul: (1,542,300 − 46,100) × 45.5 % ÷ 12 = 56,731 → 65,808 · Roja: 16,670 → 19,337 · Gris: 7,185 → 8,335.
+  for (const [etq, sinIva, conIva] of [["Tarjeta Azul", 56731, 65808], ["Tarjeta Roja", 16670, 19337], ["Tarjeta Gris", 7185, 8335]]) {
+    const f = ficha(m, etq);
+    assert.equal(f.costo.quedarse_en_minimo.centavos, sinIva, `${etq}: the figure that already existed does not change`);
+    assert.equal(f.costo.por_pago.minimo.centavos, conIva, etq);
+    assert.equal(f.costo.por_pago.minimo.estado, "derivado");
+    assert.match(f.costo.por_pago.minimo.supuesto, /piso/);
+    assert.match(f.costo.por_pago.minimo.supuesto, /16 % de IVA/);
+    assert.equal(f.costo.por_pago.pngi.centavos, 0, `${etq}: paying all that avoids interest generates none`);
+  }
+});
+
+test("interest per button: a missing rate, minimum or amount to avoid interest is a gap with its reason, never a zero", () => {
+  const sinTasa = insumos("denso");
+  sinTasa.tarjetas[0].tasa = null;
+  const a = ficha(valido(modelo(sinTasa)), "Tarjeta Azul");
+  assert.deepEqual([a.costo.por_pago.minimo.centavos, a.costo.por_pago.minimo.estado, a.costo.por_pago.minimo.motivo], [null, "sin-dato", "sin-tasa"]);
+  assert.equal(a.costo.por_pago.pngi.centavos, 0, "paying all that avoids interest costs 0 even without a rate");
+
+  const m = valido(modelo(insumos("diferido-ciego")));
+  const azul = ficha(m, "Tarjeta Azul"); // bbva without the deferred line: no amount to avoid interest
+  for (const tipo of ["minimo", "pngi"]) {
+    assert.deepEqual([azul.costo.por_pago[tipo].centavos, azul.costo.por_pago[tipo].motivo], [null, "diferido-no-medido"], tipo);
+  }
+  const verde = ficha(m, "Tarjeta Verde"); // amex: no declared minimum
+  assert.deepEqual([verde.costo.por_pago.minimo.centavos, verde.costo.por_pago.minimo.motivo], [null, "minimo-no-declarado"]);
+  assert.equal(verde.costo.por_pago.pngi.centavos, 0);
+});
+
+test("interest of a typed amount: the same account over what is left after the payment, with IVA, and a gap when something is missing", () => {
+  const pngi = { centavos: 1542300, estado: "medido", fuente: "estado-de-cuenta", periodo: "2026-09", motivo: null };
+  // (1,542,300 − 100,000) × 45.5 % ÷ 12 = 54,687 → × 1.16 = 63,437.
+  assert.equal(interesPlano({ pngi, tasa: 45.5, pago: 100000 }).centavos, 63437);
+  assert.equal(interesPlano({ pngi, tasa: 45.5, pago: 5000000 }).centavos, 0, "overpaying gives no negative interest");
+  const sinTasa = interesPlano({ pngi, tasa: null, pago: 100000 });
+  assert.deepEqual([sinTasa.centavos, sinTasa.motivo], [null, "sin-tasa"]);
+  const ciego = interesPlano({ pngi: { centavos: null, estado: "sin-dato", motivo: "diferido-no-medido" }, tasa: 45.5, pago: 100000 });
+  assert.deepEqual([ciego.centavos, ciego.motivo], [null, "diferido-no-medido"]);
+});
+
+test("interest per button: a credit balance never turns into interest (a payment below zero pays nothing)", () => {
+  const pngi = { centavos: 1542300, estado: "medido", fuente: "estado-de-cuenta", periodo: "2026-09", motivo: null };
+  // 1,542,300 × 45.5 % ÷ 12 = 58,478.875 → 58,479, × 1.16 = 67,836: the same as paying nothing.
+  assert.equal(interesPlano({ pngi, tasa: 45.5, pago: -50000 }).centavos, 67836);
+  // The model hands over what is left to pay floored at 0 and the card's negative amount as the payment.
+  const nada = { centavos: 0, estado: "derivado", fuente: "modelo", periodo: "2026-09", motivo: null };
+  assert.equal(interesPlano({ pngi: nada, tasa: 45.5, pago: -50000 }).centavos, 0);
 });

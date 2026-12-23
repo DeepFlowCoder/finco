@@ -28,6 +28,7 @@ import { fileURLToPath } from "node:url";
 import { abrirLedgerDeLectura, insumosDePagos } from "../pagos-disco.mjs";
 import { tablaExiste } from "../ledger.mjs";
 import { construirModeloPagos, glosaDeMotivo } from "../pagos-modelo.mjs";
+import { interesPlano } from "../pagos-interes.mjs";
 import { validarModeloPagos } from "../pagos-contrato.mjs";
 import { porPagarDelModelo, montoDelModelo, montoDeLaCelda, celdaDelModelo, erroresDePagoHecho, MOTIVOS_DE_RETIRO, TIPOS_POR_ENTIDAD } from "../pago-hecho.mjs";
 import { normalizarEtiqueta } from "../identidad-entidad.mjs";
@@ -58,6 +59,30 @@ function leer(rutas, hoy) {
   } finally { db.close(); }
 }
 
+/** The interest cell as the screen reads it: the number or, without one, the reason; a gap is never a zero. */
+const interesDeCelda = (c) => ({ estado: c.centavos == null ? "sin-dato" : "derivado", centavos: Number.isInteger(c.centavos) ? c.centavos : null, motivo: c.motivo ?? null, glosa: c.glosa ?? glosaDeMotivo(c.motivo ?? null) });
+
+/**
+ * The interest a TYPED amount costs for ONE month (a floor, IVA included): `interesPlano` over what is left to pay
+ * after the marks already made, the same account as the model's `costo.por_pago` cells that the buttons read. Only a
+ * card has one; a loan or a fixed cost returns null and the screen says nothing.
+ */
+function interesDelPago(modelo, { entidad, etiqueta }, pago) {
+  if (entidad !== "tarjeta") return null;
+  const f = modelo.fichas.find((y) => normalizarEtiqueta(y.etiqueta) === normalizarEtiqueta(etiqueta));
+  const base = f?.costo?.por_pago?.base;
+  if (!base) return null;
+  const c = interesPlano({ pngi: base.pngi, tasa: base.tasa_pct, pago });
+  return interesDeCelda({ centavos: c.centavos, motivo: c.motivo });
+}
+
+/** The model's own interest cell of a card's button (`costo.por_pago`), never recalculated here. */
+function interesDelBoton(modelo, { entidad, etiqueta }, tipo) {
+  if (entidad !== "tarjeta") return null;
+  const c = modelo.fichas.find((y) => normalizarEtiqueta(y.etiqueta) === normalizarEtiqueta(etiqueta))?.costo?.por_pago?.[tipo];
+  return c ? interesDeCelda(c) : null;
+}
+
 /**
  * What the model already holds for each payment type of a debt (`celdaDelModelo`, never recalculated):
  * the cell with its state, validity and gloss, plus whether it can be marked at all (`registrable`: a
@@ -71,6 +96,7 @@ function montosDe(modelo, x) {
       estado: c?.estado ?? "sin-dato", centavos: Number.isInteger(c?.centavos) ? c.centavos : null,
       vigente: c?.vigente !== false, glosa: c?.glosa ?? null, motivo: c?.motivo ?? r.motivo ?? null,
       registrable: montoDeLaCelda(r).ok,
+      interes: interesDelBoton(modelo, x, t),
     }];
   }));
 }
@@ -150,7 +176,7 @@ export function simular(est, pedido = {}) {
   const nueva = despues.pagos_hechos.find((x) => x.id === 0);
   const firma = { accion: "pagos-hechos.marcar", marca, base: huellaDelModelo(est.modelo) };
   return {
-    ok: true, accion: "marcar", marca, rutas: est.rutas,
+    ok: true, accion: "marcar", marca, rutas: est.rutas, interes: (pedido.tipo === "otro" ? interesDelPago(est.modelo, item, centavos) : interesDelBoton(est.modelo, item, pedido.tipo)),
     antes: foto(est.modelo, marca.entidad, marca.etiqueta), despues: foto(despues, marca.entidad, marca.etiqueta),
     estado: nueva ? { estado: nueva.estado, por: nueva.por, aplica: nueva.aplica, glosa: nueva.glosa, efecto: nueva.efecto, efecto_glosa: nueva.efecto_glosa } : null,
     token: sha(estable(firma)),
