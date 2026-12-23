@@ -141,6 +141,23 @@ jobs:
           test -n "$lista"
           node --test scripts/lib/rutas-con-espacio.test.mjs $lista
 
+  # The Mac window's harness imports AppKit and WebKit, so only a Mac compiles it. Its window sources are the ones the
+  # package build compiles (ops/dev/empaquetar.sh), minus the window's own main.swift: the harness brings its own.
+  arnes-ventana:
+    name: el arnés de la ventana compila (macOS)
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: compilar el arnés con las fuentes de la ventana
+        run: |
+          set -euo pipefail
+          fuentes="$(ls scripts/ventana-mac/*.swift | grep -v '/main\.swift$')"
+          test -n "$fuentes"
+          swiftc -O -swift-version 5 -target arm64-apple-macos12.0 $fuentes tests/herramientas/ventana-mac/main.swift -o "$RUNNER_TEMP/arnes"
+
   # A VERSION'S GATE: a `v*` tag counts only if the main suite run of THAT commit finished green.
   # `release.yml` creates the tag only after that check; this job covers a tag pushed by hand: if the
   # commit has no green push run on main, the tag's check stays red and nobody can read that version as good.
