@@ -76,7 +76,7 @@ test("Q7 · on the Mac `solo-mac` stays the captain's (H8) but for «Ocultar mon
     assert.equal(como("pareja", { metodo, ruta }).accion, "negar", `${metodo} ${ruta}`);
     assert.equal(como("titular", { metodo, ruta }).accion, "despachar", `${metodo} ${ruta}`);
   }
-  // The captain's choice on the review of «Ocultar montos»: anyone at the Mac may hide or show the amounts, in either role.
+  // FC-Entry 106: anyone at the Mac may hide or show the amounts, in either role.
   for (const rol of ["escritura", "lectura"]) {
     for (const ocultar of ["1", "0"]) assert.equal(como("pareja", { metodo: "POST", ruta: RUTAS.montos, cuerpo: { ocultar } }, rol).accion, "despachar", `${rol} ${ocultar}`);
   }

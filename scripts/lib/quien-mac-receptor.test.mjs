@@ -102,8 +102,8 @@ test("QV · LIVE: the Mac asks who you are; the chosen partner signs `pareja:mac
   assert.match(portada.texto, /href="\/quien">Cambiar/);
   assert.doesNotMatch(portada.texto, new RegExp(`action="${RUTAS.apagar}"`));
 
-  // The captain's choice on the review of «Ocultar montos»: the partner at the Mac gets the eye, hides the amounts, reads the
-  // notice with its way back, and shows them again.
+  // FC-Entry 106: the partner at the Mac gets the eye, hides the amounts, reads the notice with its way back, and shows them
+  // again.
   const tablero = await pedir(h.puerto, { ruta: RUTAS.tablero, cabeceras: { cookie } });
   assert.match(tablero.texto, new RegExp(`<form class="montos" method="post" action="${RUTAS.montos}"><input type="hidden" name="ocultar" value="1">`), "the partner's bar offers the eye");
   const ocultar = await post(RUTAS.montos, { ocultar: "1", volver: RUTAS.registro });
