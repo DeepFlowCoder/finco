@@ -54,6 +54,7 @@ export { pesos };
 export const CSS_APP_LOCAL = `
 ${declararTokens(":root", { familias: true, extra: "--papel:var(--t-bg);--caja:var(--t-sup);--tinta:var(--t-tinta);--suave:var(--t-suave);--linea:var(--t-linea);--acento:var(--t-acento);--alarma:var(--t-mal)" })}
 body{font-family:var(--t-cuerpo);font-size:var(--t-md);font-variant-numeric:tabular-nums;line-height:1.5}
+.pap-aviso{padding:12px 16px;border:1px solid var(--t-ojo);border-radius:10px;background:var(--t-bg)}
 small,.ob,.bloque h3,.pie{font-size:var(--t-xs)}
 .intro,.ayuda,.recuerdo ul,.rtit{font-size:var(--t-sm)}
 .nota,.preg{font-size:var(--t-md)}
