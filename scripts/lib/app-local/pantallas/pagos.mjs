@@ -174,7 +174,7 @@ const CSS_PAGOS = `
 .mq-otro-campos{display:grid;gap:var(--sp-2);margin-top:var(--sp-2)}
 .mq-nota{margin:var(--sp-2) 0 var(--sp-4);color:var(--t-suave);font-size:var(--t-xs)}
 .mq-lista:not(:has(form))+.mq-nota{display:none}
-@media (max-width:640px){.mq-resumen{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4)}.mq-lista{padding-inline:var(--sp-4)}.mq-pago{grid-template-columns:minmax(0,1fr);gap:var(--sp-2)}.mq-pago .acc{justify-content:flex-start}}
+@media (max-width:640px){.mq-resumen{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4)}.mq-lista{padding-inline:var(--sp-4)}.mq-pago{grid-template-columns:minmax(0,1fr);gap:var(--sp-2)}.mq-pago .acc{justify-content:flex-start}.mq-boton{align-items:flex-start}.mq-boton .mq-interes{text-align:left}}
 `.trim();
 
 export function paginaPagos(e) {
