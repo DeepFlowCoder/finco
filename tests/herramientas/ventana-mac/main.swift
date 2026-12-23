@@ -669,19 +669,29 @@ Task { @MainActor in
         imprimirYSalir()
     case "atras-formulario":
         // Back to a form's result brings its section's page (Inicio, visit 2) and never sends the form again (still 1
-        // POST); Recargar on a result opens that page too (visit 3) instead of sending the form a third time.
+        // POST), even from the entry that an in-page link on the result added. Recargar on a result opens that page too
+        // (visit 4) instead of sending the form again, even when Inicio was last opened at an address with a fragment,
+        // as Back or a reload can leave it.
+        let marcada = "String(!!(history.state && history.state.fincoFormulario))"
         registro["cargo"] = await cargada("Inicio")
         _ = await js("document.querySelector('#formulario button').click()")
         registro["resultado"] = await paginaCon("Resultado", "envios", "1")
+        registro["marcado"] = await esperar(5) { await js(marcada) == "true" }
+        _ = await js("document.getElementById('ancla').click()")
+        registro["anclaMarcada"] = await esperar(5) { let h = await js("location.hash"); let m = await js(marcada); return h == "#abajo" && m == "true" }
         _ = await js("document.getElementById('interno').click()")
         registro["segunda"] = await cargada("Segunda")
         registro["atras"] = pulsar("Atrás")
         registro["volvio"] = await paginaCon("Inicio", "visitas", "2")
         registro["enviosTrasAtras"] = await textoDe("envios")
+        _ = await js("location.assign('/segunda')")
+        _ = await cargada("Segunda")
+        _ = await js("location.assign('/#abajo')")
+        registro["conAncla"] = await esperar { let t = await js("document.title"); let h = await js("location.hash"); return t == "Inicio" && h == "#abajo" }
         _ = await js("document.querySelector('#formulario button').click()")
         registro["resultado2"] = await paginaCon("Resultado", "envios", "2")
         registro["recargar"] = pulsar("Recargar")
-        registro["recargo"] = await paginaCon("Inicio", "visitas", "3")
+        registro["recargo"] = await paginaCon("Inicio", "visitas", "4")
         registro["enviosTrasRecargar"] = await textoDe("envios")
         imprimirYSalir()
     case "marco-leer":

@@ -156,8 +156,9 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         // WebKit keeps a `Cache-Control: no-store` page in its back-forward cache unless it came over https
         // (BackForwardCache::canCacheFrame), and this window loads http://127.0.0.1: Back would show a page drawn
         // before «Ocultar montos» changed. A page restored from that cache asks finco again. A form's result
-        // (`resultadoDeFormulario`) asks for its section's page instead, since reloading it would send the form again.
-        configuracion.userContentController.addUserScript(WKUserScript(source: "document.documentElement.setAttribute('data-ventana','1');addEventListener('pageshow',function(e){if(e.persisted){if(history.state&&history.state.fincoFormulario)location.replace(location.href);else location.reload()}})",
+        // (`resultadoDeFormulario`) asks for its section's page instead, without its fragment: reloading the result
+        // would send the form again, and replacing a page with its own address plus a fragment only scrolls it.
+        configuracion.userContentController.addUserScript(WKUserScript(source: "document.documentElement.setAttribute('data-ventana','1');addEventListener('pageshow',function(e){if(e.persisted){if(history.state&&history.state.fincoFormulario)location.replace(location.href.split('#')[0]);else location.reload()}})",
                                                                        injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web = WKWebView(frame: .zero, configuration: configuracion)
         web.navigationDelegate = self
@@ -737,11 +738,12 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         switch Destino.para(u, inicio: base) {
         case .dentro:
             if a.targetFrame == nil { w.load(a.request); decisionHandler(.cancel); return }
-            // Only the person's own press sends a form. Reloading a form's result, or Back to one WebKit did not keep,
-            // would send it again (FrameLoader marks those `.formResubmitted`): its section's page opens instead.
+            // Only the person's own press sends a form. The mark (`resultadoDeFormulario`) already turns Back to a form's
+            // result into a GET of its section; reloading a result, or Back to an entry the mark missed, would send the
+            // form again (FrameLoader marks those `.formResubmitted`): its section's page opens instead.
             if a.navigationType == .formResubmitted, a.targetFrame?.isMainFrame == true {
                 decisionHandler(.cancel)
-                if let seccion = ultima ?? urlDe("/") { w.load(URLRequest(url: seccion)) }
+                if let seccion = seccionDelResultado() { w.load(URLRequest(url: seccion)) }
                 return
             }
             if a.targetFrame?.isMainFrame == true { metodoDePagina = a.request.httpMethod ?? "GET" }
@@ -780,14 +782,21 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     /// A form's result stays on screen, but its history entry becomes its section's page (`ultima`). replaceState drops
     /// the entry's form data (HistoryController::updateBackForwardListForReplaceState), so Back to it, kept by WebKit or
     /// not, asks for that page with GET; the start-up script reads `fincoFormulario` because the page itself still holds
-    /// the POST that a reload would send. finco's forms and links name absolute paths, so the new address moves none.
+    /// the POST that a reload would send. An in-page link, such as Estados' `#bandeja`, adds an entry that WebKit also
+    /// fills from that POST (HistoryController::initializeItem), so each `hashchange` marks its new entry the same way.
+    /// finco's forms and other links name absolute paths, so the new address moves none of them.
     func resultadoDeFormulario(_ w: WKWebView) {
-        // Without its fragment: replacing a page with its own address plus a fragment only scrolls it.
-        guard let pagina = ultima ?? urlDe("/"), var c = URLComponents(url: pagina, resolvingAgainstBaseURL: false) else { return }
+        guard let seccion = seccionDelResultado() else { return }
+        let marca = "history.replaceState({fincoFormulario: true}, '', seccion);"
+            + "addEventListener('hashchange', function () { history.replaceState({fincoFormulario: true}, '', location.href) })"
+        w.callAsyncJavaScript(marca, arguments: ["seccion": seccion.absoluteString], in: nil, in: .page)
+    }
+    /// Without its fragment: once replaceState gives a result its section's address, loading that address plus a fragment
+    /// only scrolls the result (FrameLoader::shouldPerformFragmentNavigation).
+    func seccionDelResultado() -> URL? {
+        guard let pagina = ultima ?? urlDe("/"), var c = URLComponents(url: pagina, resolvingAgainstBaseURL: false) else { return nil }
         c.fragment = nil
-        guard let seccion = c.url else { return }
-        w.callAsyncJavaScript("history.replaceState({fincoFormulario: true}, '', seccion)", arguments: ["seccion": seccion.absoluteString],
-                              in: nil, in: .page)
+        return c.url
     }
     func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) {
         let ns = e as NSError

@@ -7,6 +7,7 @@ const puerto = Number(process.argv[2]);
 const pagina = (titulo, cuerpo) => `<!doctype html><meta charset="utf-8"><title>${titulo}</title><body>${cuerpo}</body>`;
 // `/` and `/segunda` say how many times each was served, so the «atras» scenarios can tell a page asked for again from
 // the copy WebKit kept for Back and Forward; `envios` counts the POSTs to `/mandar`, so they can tell a form sent again.
+// The result of `/mandar` carries an in-page link, like Estados' «ver la lista de la bandeja», that adds a history entry.
 const visitas = new Map();
 const visita = (ruta) => { visitas.set(ruta, (visitas.get(ruta) ?? 0) + 1); return `<p id="visitas">${visitas.get(ruta)}</p>`; };
 let envios = 0;
@@ -62,7 +63,8 @@ http.createServer((req, res) => {
   if (ruta === "/segunda") return html(pagina("Segunda", `${visita(ruta)}<p>dos</p>`));
   if (ruta === "/mandar" && req.method === "POST") {
     req.resume();
-    return req.on("end", () => html(pagina("Resultado", `<p id="envios">${++envios}</p><a id="interno" href="/segunda">segunda</a>`)));
+    return req.on("end", () => html(pagina("Resultado", `<p id="envios">${++envios}</p><a id="ancla" href="#abajo">abajo</a>
+      <a id="interno" href="/segunda">segunda</a><p id="abajo">abajo</p>`)));
   }
   if (ruta === "/descarga.pdf") {
     res.writeHead(200, { "content-type": "application/pdf", "content-disposition": 'attachment; filename="estado.pdf"' });
