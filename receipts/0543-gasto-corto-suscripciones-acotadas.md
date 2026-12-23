@@ -20,6 +20,7 @@ with its «por decidir» band at 2061 px and growing with every detected charge.
 - `node tests/herramientas/arnes-visual.mjs --only gasto => «Tu gasto» 3109 px at 1100 (5115 before), 4860 at 430 (9091 before), rules within the closed list @ 4fb1adb`.
 - `node --test scripts/lib/app-local-gasto.test.mjs scripts/lib/app-local-suscripciones.test.mjs => 10 consecutive runs, none failed @ 4fb1adb`.
 - `node --test $(node scripts/tandas.mjs rapidas) => 4102 tests, none failed @ 4fb1adb`.
+- `node --test $(node scripts/tandas.mjs lentas) => 1708 tests, 1706 passed, 2 skipped, none failed @ 4fb1adb`.
 
 ## note
 
