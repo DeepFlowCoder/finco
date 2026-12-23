@@ -58,7 +58,7 @@ const ocultos = (html, action) => {
   return Object.fromEntries([...m[2].matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map(([, k, v]) => [k, desesc(v)]));
 };
 
-test("QV · EN VIVO: la Mac pregunta quién eres; la pareja elegida firma `pareja:mac`, no puede lo irreversible (403) y la cara la nombra", async (t) => {
+test("QV · LIVE: the Mac asks who you are; the chosen partner signs `pareja:mac`, gets 403 on the irreversible, is named on screen, and hides and shows the amounts", async (t) => {
   const tmp = mkdtempSync(join(tmpdir(), "quien-mac-"));
   t.after(() => rmSync(tmp, { recursive: true, force: true }));
   const db = join(tmp, "data", "ledger.sqlite"), store = join(tmp, "data", "sesiones.jsonl"), entrada = join(tmp, "e", "entrada");
@@ -101,6 +101,19 @@ test("QV · EN VIVO: la Mac pregunta quién eres; la pareja elegida firma `parej
   assert.match(portada.texto, /Estás como: <b>Pareja Sintética<\/b>/);
   assert.match(portada.texto, /href="\/quien">Cambiar/);
   assert.doesNotMatch(portada.texto, new RegExp(`action="${RUTAS.apagar}"`));
+
+  // The captain's choice on the review of «Ocultar montos»: the partner at the Mac gets the eye, hides the amounts, reads the
+  // notice with its way back, and shows them again.
+  const tablero = await pedir(h.puerto, { ruta: RUTAS.tablero, cabeceras: { cookie } });
+  assert.match(tablero.texto, new RegExp(`<form class="montos" method="post" action="${RUTAS.montos}"><input type="hidden" name="ocultar" value="1">`), "the partner's bar offers the eye");
+  const ocultar = await post(RUTAS.montos, { ocultar: "1", volver: RUTAS.registro });
+  assert.equal(ocultar.codigo, 303, ocultar.texto.slice(0, 400));
+  assert.equal(ocultar.cabeceras.location, RUTAS.registro);
+  const aviso = await pedir(h.puerto, { ruta: RUTAS.registro, cabeceras: { cookie } });
+  assert.match(aviso.texto, /<h1>Los montos están ocultos<\/h1>/);
+  assert.match(aviso.texto, /<section[^>]*data-montos-ocultos>[^]*?<input type="hidden" name="ocultar" value="0">[^]*?>Mostrar montos<\/button>/, "the notice keeps «Mostrar montos» for the partner");
+  assert.equal((await post(RUTAS.montos, { ocultar: "0", volver: RUTAS.registro })).codigo, 303);
+  assert.doesNotMatch((await pedir(h.puerto, { ruta: RUTAS.registro, cabeceras: { cookie } })).texto, /data-montos-ocultos/, "shown again");
 
   // PP5: el paso Estados queda como aviso; forjar cualquiera de sus POST sigue dando 403.
   const puesta = await pedir(h.puerto, { ruta: RUTAS.registro, cabeceras: { cookie } });

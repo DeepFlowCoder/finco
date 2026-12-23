@@ -64,6 +64,9 @@ export const destinoTrasElegir = (ruta) => (ruta === RUTAS.registro ? PASO_CONFI
 export function permisoEnLaMac(persona, metodo, ruta, cuerpo) {
   if (persona.rol === "capitan") return { ok: true, clase: claseDeRuta(metodo, ruta, cuerpo) };
   const clase = claseDeRuta(metodo, ruta, cuerpo);
+  // «Ocultar montos» is how the shared window looks, not a permission: whoever sits at the Mac hides or shows the amounts
+  // (FC-Entry 105). Its class stays `solo-mac`, so the household door still refuses it to every phone.
+  if (metodo === "POST" && ruta === RUTAS.montos) return { ok: true, clase };
   return { ok: clase !== null && permiteClase(persona.rol, clase), clase };
 }
 
