@@ -258,3 +258,16 @@ Costs: each release waits for one Touch ID signature on the maintainer's Mac; if
 key is not at hand, no new version can be signed. If the Secure Enclave key is stolen it cannot be used without the fingerprint;
 a version signed by the recovery key replaces the key file for every copy that installs it.
 
+
+## FC-Entry 104 — the privacy detector does not read a commit ID that release notes cite as an account, an RFC or a card
+
+**Approves:** a change to a privacy rule, which the Vision has the maintainer approve before code. Release notes cite each
+commit whole and by its declared line's name, `releases/lineas/<first 12 hex digits>.md`. Over 200000 random commit IDs, about
+one name in 65 read as an account or an RFC and about one whole ID in 1600 as a card, which refused the notes in the audit, the
+commit hooks and the server's privacy job. The detector (`finance-recognizers.mjs`) now skips an RFC, account or card match
+only when it lies wholly inside a whole 40-digit lowercase commit ID or inside the 12 hex digits of a declared line's path.
+A value beside either form, glued to one or in a near form is still reported, and the card rule still judges every other hex
+token, because a card written without spaces is itself a 16-digit one. The exemption prevents accidents and is no defense
+against evasion.
+The option of exempting only the declared line's name was offered and not chosen: it kept the card case, which would still
+have failed the release-notes test now and then. Receipt 0545.
