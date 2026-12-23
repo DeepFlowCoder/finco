@@ -49,6 +49,12 @@ const CSS = `
 // El kit compone la cabeza, las franjas y los paneles; los prefijos `gas-` y los contenedores
 // `.gas-arriba` / `.gas-abajo` acotan filtros, respuesta, listas y matrices para que no cambien la barra.
 const CSS_ARRIBA = `
+details.gas-plegable{margin:0 0 var(--sp-4);border-top:1px solid var(--t-linea)}
+.gas-plegable>summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-1) var(--sp-3);min-height:44px;padding:var(--sp-2) var(--sp-4);cursor:pointer}
+.gas-plegable>summary h2{margin:0;font-size:var(--t-lg);line-height:1.3}
+.gas-plegable>summary::after{content:"+";margin-left:auto;font-size:var(--t-md);color:var(--t-suave)}
+.gas-plegable[open]>summary::after{content:"−"}
+.gas-plegable>:not(summary){margin-top:var(--sp-2)}
 .gas-arriba{min-width:0}
 :is(.gas-arriba,.gas-abajo) p{margin:0}
 .gas-arriba .gas-ctl{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;background:var(--t-sup);padding:12px 16px;margin:0 0 20px}
@@ -567,6 +573,13 @@ function bloqueCiegos(g) {
   return `<div class="gas-grupo" id="gas-ciegos" data-bloque="ciegos"><div class="k-par"><div class="gas-columna">${sinCat}${efectivo}</div>${hasta}</div></div>`;
 }
 
+/**
+ * Una franja PLEGADA: lo que no responde «¿en qué se fue mi dinero?» queda a un toque, no a cuatro pantallas de
+ * desplazamiento (FINC-101: la pantalla medía ~5 000 px). El contenido sigue en el HTML; sólo nace cerrado.
+ */
+const franjaPlegada = (id, titulo, glosa, cuerpo) => `<details class="k-franja gas-plegable" data-franja="${esc(id)}">`
+  + `<summary><h2 id="${esc(id)}">${esc(titulo)}</h2><span class="k-glosa">${esc(glosa)}</span></summary>${cuerpo}</details>`;
+
 // ── La página ─────────────────────────────────────────────────────────────────────────────────
 
 export function paginaGasto(e) {
@@ -577,7 +590,7 @@ export function paginaGasto(e) {
     ? `<div class="gas-arriba"><div class="gas-toolbar">${ctl.selector}${ctl.filtros}</div>${bandaConfianza(x)}${bloqueResumen(x, g.banco)}`
       + `${bloqueCategorias(x)}<div class="k-par">${bloqueMatriz(x)}${bloqueDetalle(x)}</div></div>`
       + `<div class="gas-abajo">${franja("gas-como", "Cómo vas", "mes a mes, por día y por banco", `<div class="k-par"><div class="gas-columna">${bloqueTendencia(x)}${bloqueAlertas(x)}</div><div class="gas-columna">${bloqueCalor(x)}${bloqueBancos(x)}</div></div>`)}`
-      + `${franja("gas-dicen", "Lo que tus datos dicen", "hábitos, con su evidencia", bloqueHabitos(x))}</div>`
+      + `${franjaPlegada("gas-dicen", "Lo que tus datos dicen", "hábitos, con su evidencia", bloqueHabitos(x))}</div>`
     : `<p class="marca-hueco" data-bloque="explorar"><b class="clase">⊘ Todavía no.</b> ${esc(e.glosas[x?.motivo] ?? x?.motivo ?? "")}</p>`;
   return pagina({
     actual: "gasto",
@@ -586,9 +599,9 @@ export function paginaGasto(e) {
     ceja: `${x?.ok ? `${textoDePeriodo(x)} · ` : ""}sólo lectura`,
     lado: `<a class="k-volver" href="${RUTAS.ordenarCompras}">Ordenar compras →</a>`,
     cuerpo: explorar
-      + `<div class="gas-abajo">${franja("gas-mover", "Lo que puedes mover", "recortes y lo que le pagas al banco", `<div class="k-par">${bloqueRecortable(g, e.glosas)}${bloqueBanco(g, e.glosas)}</div>`)}`
-      + franja("gas-fuga", "Fugas", "lo que se cobra solo y lo que no reconoces", bloqueFugas(g, e.glosas))
-      + franja("gas-nove", "Lo que esta pantalla no ve", "sin categoría, efectivo y hasta dónde llega cada carpeta", bloqueCiegos(g)) + `</div>`
+      + `<div class="gas-abajo">${franjaPlegada("gas-mover", "Lo que puedes mover", "recortes y lo que le pagas al banco", `<div class="k-par">${bloqueRecortable(g, e.glosas)}${bloqueBanco(g, e.glosas)}</div>`)}`
+      + franjaPlegada("gas-fuga", "Fugas", "lo que se cobra solo y lo que no reconoces", bloqueFugas(g, e.glosas))
+      + franjaPlegada("gas-nove", "Lo que esta pantalla no ve", "sin categoría, efectivo y hasta dónde llega cada carpeta", bloqueCiegos(g)) + `</div>`
       + `<script src="${RUTAS.gastoJs}" defer></script>`,
     acuse: e.acuse ?? null,
     huecos: e.huecos ?? [],

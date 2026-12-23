@@ -492,3 +492,18 @@ test('PP2: Ordenar compras tiene destino propio, cobertura de PP1 y no escribe',
     assert.doesNotMatch(ilegible.cuerpo, /100 %|0 por ordenar/);
   });
 });
+
+// FINC-101 (v1.9, gap «Tu gasto»): the page ran ~5 000 px; the four lower bands are born folded, content intact.
+test("tu gasto: lo que no responde «en qué se fue» nace plegado, con todos sus bloques en la página", async () => {
+  await conHogar("categorias", async (dir) => {
+    const h = app(dir)("GET", RUTAS.gasto).cuerpo;
+    const plegadas = [...h.matchAll(/<details class="k-franja gas-plegable" data-franja="([a-z-]+)">([\s\S]*?)<\/details>\s*(?=<details class="k-franja|<script|<\/main|<\/div>)/g)].map((m) => m[1]);
+    assert.deepEqual(plegadas, ["gas-dicen", "gas-mover", "gas-fuga", "gas-nove"]);
+    for (const b of ["habitos", "recortable", "banco", "fugas", "ciegos"]) assert.match(h, new RegExp(`data-bloque="${b}"`));
+    const abiertas = [...h.matchAll(/<details class="k-franja gas-plegable"[^>]*\bopen\b/g)];
+    assert.equal(abiertas.length, 0);
+    for (const arriba of ["resumen", "categorias", "tendencia"]) {
+      assert.ok(h.indexOf(`data-bloque="${arriba}"`) < h.indexOf('class="k-franja gas-plegable"'), `${arriba} queda a la vista, antes de lo plegado`);
+    }
+  });
+});
