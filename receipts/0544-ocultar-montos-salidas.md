@@ -1,7 +1,7 @@
 ---
 receipt: 0544
 clauses: [SPEC-app-local§registro, STRATEGY§vision]
-code_sha: 3b4e0ba
+code_sha: 8139aad
 verifier: code
 novedad: The Mac window's top bar has «Ocultar montos», which draws the board without amounts until you turn it off, and «Tu registro» lists every way data can leave this Mac and whether each one is on.
 novedad_es: la barra de la ventana de la Mac trae «Ocultar montos», que dibuja el tablero sin montos hasta que lo apagues, y «Tu registro» dice cada camino por el que un dato puede salir de esta Mac y si está encendido.
@@ -22,12 +22,12 @@ at the Mac refused the eye or «Mostrar montos» (FC-Entry 106).
 
 ## green
 
-- `node --test $(node scripts/tandas.mjs rapidas) => 4108 tests, none failed @ 800ba7c`.
-- `node --test $(node scripts/tandas.mjs lentas) => 1737 tests, 1735 passed, 2 skipped, none failed @ 800ba7c`.
-- `node --test scripts/lib/ocultar-montos.test.mjs scripts/lib/salidas-de-la-mac.test.mjs scripts/lib/app-local.test.mjs scripts/lib/datos.test.mjs scripts/lib/hogar-unidad.test.mjs scripts/lib/personas-hogar.test.mjs scripts/lib/agentes-app.test.mjs scripts/lib/nada-se-enciende-solo.test.mjs => 10 consecutive runs of 219 tests, none failed @ 800ba7c`.
-- `node tests/herramientas/arnes-visual.mjs --only montos => 11 pages, 88 measurements, rules within the closed list @ 800ba7c`.
-- `node tests/herramientas/arnes-visual.mjs --only salidas => 2 pages, 16 measurements, rules within the closed list @ 800ba7c`.
-- `node --test scripts/lib/quien-mac.test.mjs scripts/lib/quien-mac-receptor.test.mjs => 10 consecutive runs of 13 tests, none failed @ 51c7e0d`.
+- `node --test $(node scripts/tandas.mjs rapidas) => 4111 tests, none failed @ 8139aad`.
+- `node --test $(node scripts/tandas.mjs lentas) => 1737 tests, 1735 passed, 2 skipped, none failed @ 8139aad`.
+- `node --test scripts/lib/ocultar-montos.test.mjs scripts/lib/salidas-de-la-mac.test.mjs scripts/lib/app-local.test.mjs scripts/lib/datos.test.mjs scripts/lib/hogar-unidad.test.mjs scripts/lib/personas-hogar.test.mjs scripts/lib/agentes-app.test.mjs scripts/lib/nada-se-enciende-solo.test.mjs => 10 consecutive runs of 219 tests, none failed @ 8139aad`.
+- `node tests/herramientas/arnes-visual.mjs --only montos => 11 pages, 88 measurements, rules within the closed list @ 8139aad`.
+- `node tests/herramientas/arnes-visual.mjs --only salidas => 2 pages, 16 measurements, rules within the closed list @ 8139aad`.
+- `node --test scripts/lib/quien-mac.test.mjs scripts/lib/quien-mac-receptor.test.mjs => 10 consecutive runs of 13 tests, none failed @ 8139aad`.
 
 ## note
 
