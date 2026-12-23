@@ -221,7 +221,7 @@ export const RUTAS = Object.freeze({
   // P3 · «Novedades» (SPEC-app-local§hogar H13): qué versión corre y qué trajo, de las notas trackeadas
   // en `releases/`. SÓLO LECTURA, sin cifras (las notas pasan el gate de privacidad al cortarse).
   novedades: "/novedades",
-  apagar: "/apagar", ...RUTAS_APARATOS, ...RUTAS_AGENTES, ...RUTAS_CONTADOR,
+  apagar: "/apagar", montos: "/montos", ...RUTAS_APARATOS, ...RUTAS_AGENTES, ...RUTAS_CONTADOR,
 });
 
 /**
@@ -386,7 +386,7 @@ export const CLASES_DE_HUECO = Object.freeze([
   "robo",
   // del despacho (glosas en `GLOSAS_DEL_DESPACHO`, app.mjs)
   "respuesta-rechazada", "sin-respuestas", "categoria-fuera-del-menu", "cola-desconocida",
-  "peticion-incompleta", "insumos-invalidos", "ruta-inexistente", "metodo-no-admitido",
+  "peticion-incompleta", "montos-sin-lugar", "montos-no-guardado", "insumos-invalidos", "ruta-inexistente", "metodo-no-admitido",
   "tablero-ilegible", "registro-ilegible", "escenario-ilegible", "gasto-ilegible",
 ]);
 

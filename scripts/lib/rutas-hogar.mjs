@@ -161,6 +161,8 @@ export const CLASES_POR_RUTA = Object.freeze({
   ["GET /comentarios/simular"]: "lectura",
   ["GET /comentarios/guardar"]: "lectura",
   [`POST ${RUTAS.apagar}`]: "solo-capitan",
+  // «Ocultar montos» is a setting of the Mac window; the phones decide their amounts by the permission of each person.
+  [`POST ${RUTAS.montos}`]: "solo-mac",
   // «Aparatos» (FIC-38): emparejar y revocar aparatos se hace en la Mac y sólo el capitán la usa;
   // ningún rol del hogar los alcanza desde un teléfono.
   [`GET ${RUTAS.aparatos}`]: "solo-mac",

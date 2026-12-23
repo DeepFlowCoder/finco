@@ -38,6 +38,7 @@ const DE_LA_INSTALACION = {
   "data/asesor/bitacora.jsonl": '{"pregunta":1}\n',
   "data/restauracion/2026-01-01-manual-x/manifiesto.json": "{}",
   "data/version-instalada.json": '{"formato":1}',
+  "data/ocultar-montos": "montos ocultos\n",
   "data/invocaciones-escritura.log": '{"comando":"x"}\n',
 };
 
