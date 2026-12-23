@@ -19,6 +19,12 @@ changing the Mac's mode, the control drawn on a phone, «Mostrar montos» return
 its private file, the mode travelling with an export, the accountant's row missing from the registry, a door's row reading
 «(Tailscale)..», the panel missing from or breaking «Tu registro», a new view module importing the network, and the partner
 at the Mac refused the eye or «Mostrar montos» (FC-Entry 106).
+On a Mac, the window harness fails against each earlier window script (one run and three more each): without the
+reload, `atras` shows the restored pages unasked (`volvio` false, one visit each); with the reload and no mark,
+`atras-formulario` stays blank on the in-page link's entry after Back (`volvio` false, `enviosTrasAtras` empty) and
+Recargar sends the form again (`enviosTrasRecargar` 3); with the mark and no in-page fix, the refusal still brings Back
+to the section (`volvio` true) but the in-page link's entry and a section opened with a fragment are missed
+(`anclaMarcada` and `recargo` false).
 
 ## green
 
@@ -28,6 +34,8 @@ at the Mac refused the eye or «Mostrar montos» (FC-Entry 106).
 - `node tests/herramientas/arnes-visual.mjs --only montos => 11 pages, 88 measurements, rules within the closed list @ 8139aad`.
 - `node tests/herramientas/arnes-visual.mjs --only salidas => 2 pages, 16 measurements, rules within the closed list @ 8139aad`.
 - `node --test scripts/lib/quien-mac.test.mjs scripts/lib/quien-mac-receptor.test.mjs => 10 consecutive runs of 13 tests, none failed @ 8139aad`.
+- `arnes atras servidor-falso.sh apagar-falso.sh <carpeta> => 10 rounds on macOS 15 (WebKit 20621), each back and forward asking for the page again @ 8139aad`.
+- `arnes atras-formulario servidor-falso.sh apagar-falso.sh <carpeta> => 10 rounds on macOS 15, the form sent once through Back, the in-page link and Recargar @ 8139aad`.
 
 ## note
 
@@ -45,4 +53,5 @@ while phones stay refused, and the window's start-up script reloads a page WebKi
 review choice (FC-Entry 107) keeps that reload from sending a form again: a form's result comes back as its section's page,
 also from the entry an in-page link on the result adds. The window harness's `atras` and `atras-formulario` scenarios
 (`tests/herramientas/ventana-mac/main.swift`, its fake server sending `no-store` and counting visits and form sends) check
-both; CI only compiles them, and they run by hand on a Mac.
+both; CI only compiles them, and they run by hand on a Mac. The harness exits with its fake server still listening, so
+a loop of rounds runs `apagar-falso.sh` after each one; without it, every round after the first fails on a busy port.
