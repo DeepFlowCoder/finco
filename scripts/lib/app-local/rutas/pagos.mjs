@@ -68,7 +68,7 @@ function estadoDePagos(est, { simulacion = null, acuse = null, huecos = [] } = {
 /** La simulación como la dibuja la página (o sus huecos, si se negó). */
 function simulacionDePago(plan) {
   if (!plan.ok) return { ok: false, huecos: [huecoDePago(plan.motivo, detalleDe(plan))] };
-  return { ok: true, accion: plan.accion, id: plan.id ?? null, motivo: plan.motivo ?? null, token: plan.token, marca: plan.marca, antes: plan.antes, despues: plan.despues, estado: plan.estado ?? null };
+  return { ok: true, accion: plan.accion, id: plan.id ?? null, motivo: plan.motivo ?? null, token: plan.token, marca: plan.marca, interes: plan.interes ?? null, antes: plan.antes, despues: plan.despues, estado: plan.estado ?? null };
 }
 
 function verPagosHechos(_ins, { ctx, hoy, acuse = null, huecos = [], codigo = 200 }) {

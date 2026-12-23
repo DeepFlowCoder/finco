@@ -188,3 +188,25 @@ test("censoDeCeldas cuenta con dato, sin dato y por motivo", () => {
   assert.ok(c.por_motivo["diferido-no-medido"] > 0);
   assert.equal(Object.values(c.por_motivo).reduce((a, n) => a + n, 0), c.sin_dato);
 });
+
+// ── Interés por botón (FINC-106 idea 1): el interés es una Celda más, así que se omite con los montos ──
+
+test("interés por botón: la proyección sin montos no deja un solo centavo del interés, y el validador exige la forma", () => {
+  const m = modelo("denso");
+  const f = m.fichas[0];
+  assert.equal(Number.isInteger(f.costo.por_pago.minimo.centavos), true, "el original SÍ trae el monto: la prueba no sería vacua");
+  const p = proyectarSinMontos(m).fichas[0].costo.por_pago;
+  for (const c of [p.minimo, p.pngi, p.base.pngi]) {
+    assert.equal("centavos" in c, false);
+    assert.equal(c.valor_visible, false);
+  }
+  assert.equal(p.minimo.estado, "derivado", "el estado y el supuesto sobreviven: dicen si creerle al número");
+  assert.equal(p.base.tasa_pct, f.costo.por_pago.base.tasa_pct);
+
+  const sin = structuredClone(m);
+  delete sin.fichas[0].costo.por_pago;
+  assert.equal(tiene(rechazos(sin), "fichas[0].costo.por_pago", "bloque-ausente"), true);
+  const mala = structuredClone(m);
+  mala.fichas[0].costo.por_pago.minimo.centavos = 1.5;
+  assert.equal(tiene(rechazos(mala), "fichas[0].costo.por_pago.minimo", "celda-centavos-invalido"), true);
+});

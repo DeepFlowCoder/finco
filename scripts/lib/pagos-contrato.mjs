@@ -403,6 +403,15 @@ export function validarModeloPagos(m) {
       }
       if (v.bloque(f.costo, `${r}.costo`)) {
         for (const k of ["interes", "iva", "quedarse_en_minimo"]) v.celdaV(f.costo[k], `${r}.costo.${k}`);
+        const pp = f.costo.por_pago;
+        if (v.bloque(pp, `${r}.costo.por_pago`)) {
+          v.celdaV(pp.minimo, `${r}.costo.por_pago.minimo`);
+          v.celdaV(pp.pngi, `${r}.costo.por_pago.pngi`);
+          if (v.bloque(pp.base, `${r}.costo.por_pago.base`)) {
+            v.celdaV(pp.base.pngi, `${r}.costo.por_pago.base.pngi`);
+            if (!(pp.base.tasa_pct === null || (typeof pp.base.tasa_pct === "number" && pp.base.tasa_pct >= 0))) v.mal(`${r}.costo.por_pago.base.tasa_pct`, "valor-fuera-de-vocabulario");
+          }
+        }
       }
       if (v.bloque(f.ciclo, `${r}.ciclo`)) {
         for (const k of ["proximoCorte", "proximoPago", "corteQuePaga"]) v.fechaONull(f.ciclo[k], `${r}.ciclo.${k}`);

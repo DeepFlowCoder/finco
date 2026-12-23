@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { construirModeloPagos, cascadaDeSacrificio, glosaDeMotivo, MOTIVOS_DE_PAGOS } from "./pagos-modelo.mjs";
+import { construirModeloPagos, cascadaDeSacrificio, glosaDeMotivo, interesDeUnPago, MOTIVOS_DE_PAGOS } from "./pagos-modelo.mjs";
 import { validarModeloPagos, celda } from "./pagos-contrato.mjs";
 import { planDeCortes, horizonteDeCortes } from "./cortes-de-pago.mjs";
 import { compararOrdenes } from "./tarjetas.mjs";
@@ -398,4 +398,49 @@ test("reembolsos: sin la entidad de §reembolsos el modelo dice `sin-entidad` y 
   assert.equal(m.reembolsos.n, null);
   const reclamar = m.veredicto.cascada.find((p) => p.paso === "reclamar");
   assert.deepEqual(reclamar.items, [], "«reclamar» no nombra un agregado que mide otra cosa");
+});
+
+// ── Interés por botón de «Ya lo pagué» (FINC-106 idea 1): UN mes, con IVA 16 %, un piso ─────
+
+test("interés por botón: el del mínimo es `quedarse_en_minimo` más 16 % de IVA, y pagar todo lo que evita intereses cuesta 0", () => {
+  const m = valido(modelo(insumos("denso")));
+  // Cuentas a mano: (para no generar intereses − mínimo) × tasa ÷ 12, al centavo, y ese interés × 1.16.
+  // Azul: (1,542,300 − 46,100) × 45.5 % ÷ 12 = 56,731 → 65,808 · Roja: 16,670 → 19,337 · Gris: 7,185 → 8,335.
+  for (const [etq, sinIva, conIva] of [["Tarjeta Azul", 56731, 65808], ["Tarjeta Roja", 16670, 19337], ["Tarjeta Gris", 7185, 8335]]) {
+    const f = ficha(m, etq);
+    assert.equal(f.costo.quedarse_en_minimo.centavos, sinIva, `${etq}: la cifra que ya existía no cambia`);
+    assert.equal(f.costo.por_pago.minimo.centavos, conIva, etq);
+    assert.equal(f.costo.por_pago.minimo.estado, "derivado");
+    assert.match(f.costo.por_pago.minimo.supuesto, /piso/);
+    assert.match(f.costo.por_pago.minimo.supuesto, /16 % de IVA/);
+    assert.equal(f.costo.por_pago.pngi.centavos, 0, `${etq}: pagar todo lo que evita intereses no genera interés`);
+  }
+});
+
+test("interés por botón: sin tasa, sin mínimo o sin «para no generar intereses» sale un hueco con su motivo, jamás un cero", () => {
+  const sinTasa = insumos("denso");
+  sinTasa.tarjetas[0].tasa = null;
+  const a = ficha(valido(modelo(sinTasa)), "Tarjeta Azul");
+  assert.deepEqual([a.costo.por_pago.minimo.centavos, a.costo.por_pago.minimo.estado, a.costo.por_pago.minimo.motivo], [null, "sin-dato", "sin-tasa"]);
+  assert.equal(a.costo.por_pago.pngi.centavos, 0, "pagar todo lo que evita intereses cuesta 0 aunque no haya tasa");
+
+  const m = valido(modelo(insumos("diferido-ciego")));
+  const azul = ficha(m, "Tarjeta Azul"); // bbva sin la línea del a meses: no hay «para no generar intereses»
+  for (const tipo of ["minimo", "pngi"]) {
+    assert.deepEqual([azul.costo.por_pago[tipo].centavos, azul.costo.por_pago[tipo].motivo], [null, "diferido-no-medido"], tipo);
+  }
+  const verde = ficha(m, "Tarjeta Verde"); // amex: sin mínimo declarado
+  assert.deepEqual([verde.costo.por_pago.minimo.centavos, verde.costo.por_pago.minimo.motivo], [null, "minimo-no-declarado"]);
+  assert.equal(verde.costo.por_pago.pngi.centavos, 0);
+});
+
+test("interés de un monto tecleado: la misma cuenta sobre lo que queda tras el pago, con IVA, y un hueco si falta algo", () => {
+  const pngi = { centavos: 1542300, estado: "medido", fuente: "estado-de-cuenta", periodo: "2026-09", motivo: null };
+  // (1,542,300 − 100,000) × 45.5 % ÷ 12 = 54,687 → × 1.16 = 63,437.
+  assert.equal(interesDeUnPago({ pngi, tasa: 45.5, pago: 100000 }).centavos, 63437);
+  assert.equal(interesDeUnPago({ pngi, tasa: 45.5, pago: 5000000 }).centavos, 0, "pagar de más no da un interés negativo");
+  const sinTasa = interesDeUnPago({ pngi, tasa: null, pago: 100000 });
+  assert.deepEqual([sinTasa.centavos, sinTasa.motivo], [null, "sin-tasa"]);
+  const ciego = interesDeUnPago({ pngi: { centavos: null, estado: "sin-dato", motivo: "diferido-no-medido" }, tasa: 45.5, pago: 100000 });
+  assert.deepEqual([ciego.centavos, ciego.motivo], [null, "diferido-no-medido"]);
 });

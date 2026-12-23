@@ -140,6 +140,8 @@ El tablero del hogar dice su deuda (total, por cuenta) TRAS pagos ELIGIENDO las 
 (`deudaPorCuentaTrasPagos`), nunca restando. Falsador:
 `sh tests/herramientas/falsar-pago-hecho.sh`. → `SPEC-finanzas§pago-hecho`. **El refinanciamiento (0402)**: `marcar-pago --traspaso-de <préstamo>` (0051) resta como cualquier marca pero NO sale de lo disponible, y sin su préstamo vivo no baja nada (`efectoSobreCifra`); el alta del préstamo es `registro.simular` (acto `acciones/refinanciar.mjs`, `/registro/refinanciar`, `cotidiana`). → `SPEC-onboarding§refinanciamiento`, `§pago-hecho-6`.
 
+**El interés bajo cada botón (FINC-106, idea 1)**: «Ya lo pagué» dice, bajo cada botón de una tarjeta y en la vista previa de «Otro monto», lo que ese pago cuesta de interés en UN mes. Se calcula en el modelo (`interesDeUnPago`, `costo.por_pago`), nunca en la vista: la fórmula de `quedarse_en_minimo` sobre lo que queda de «para no generar intereses» tras los pagos ya marcados, más 16 % de IVA, dicho como PISO (el banco cobra sobre el saldo diario promedio). Sin tasa, mínimo o «para no generar intereses» es un hueco con su motivo, jamás un cero; pagar todo lo que evita intereses sí es 0. Es una Celda: `proyectarSinMontos` la omite. Ningún botón cambia lo que envía ni lo que registra.
+
 ## Lo que vence en CADA corte: `calendario-pagos --cortes`
 `pago del corte = saldo − diferido a meses`; **`tarjeta.msi` NO es el juez de nada** (texto libre):
 sin MEDICIÓN del diferido, `pagoDelCorte` NIEGA (`diferido-no-medido`). El diferido lleva FUENTE

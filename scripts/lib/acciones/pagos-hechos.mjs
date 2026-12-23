@@ -27,7 +27,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { abrirLedgerDeLectura, insumosDePagos } from "../pagos-disco.mjs";
 import { tablaExiste } from "../ledger.mjs";
-import { construirModeloPagos, glosaDeMotivo } from "../pagos-modelo.mjs";
+import { construirModeloPagos, glosaDeMotivo, interesDeUnPago } from "../pagos-modelo.mjs";
 import { validarModeloPagos } from "../pagos-contrato.mjs";
 import { porPagarDelModelo, montoDelModelo, montoDeLaCelda, celdaDelModelo, erroresDePagoHecho, MOTIVOS_DE_RETIRO, TIPOS_POR_ENTIDAD } from "../pago-hecho.mjs";
 import { normalizarEtiqueta } from "../identidad-entidad.mjs";
@@ -59,6 +59,20 @@ function leer(rutas, hoy) {
 }
 
 /**
+ * The interest this payment costs for ONE month (a floor, IVA included), from the card's own cells: the model's
+ * `interesDeUnPago` over what is left to pay after the marks already made. Only a card has one; a loan or a fixed
+ * cost returns null and the screen says nothing. A cell with no number keeps its reason: it is never a zero.
+ */
+export function interesDelPago(modelo, { entidad, etiqueta }, pago) {
+  if (entidad !== "tarjeta") return null;
+  const f = modelo.fichas.find((y) => normalizarEtiqueta(y.etiqueta) === normalizarEtiqueta(etiqueta));
+  const base = f?.costo?.por_pago?.base;
+  if (!base) return null;
+  const c = interesDeUnPago({ pngi: base.pngi, tasa: base.tasa_pct, pago });
+  return { estado: c.estado, centavos: Number.isInteger(c.centavos) ? c.centavos : null, motivo: c.motivo ?? null, glosa: c.glosa ?? null };
+}
+
+/**
  * What the model already holds for each payment type of a debt (`celdaDelModelo`, never recalculated):
  * the cell with its state, validity and gloss, plus whether it can be marked at all (`registrable`: a
  * positive whole amount, the same test `simular` applies). A zero or a credit is shown as what it is.
@@ -71,6 +85,7 @@ function montosDe(modelo, x) {
       estado: c?.estado ?? "sin-dato", centavos: Number.isInteger(c?.centavos) ? c.centavos : null,
       vigente: c?.vigente !== false, glosa: c?.glosa ?? null, motivo: c?.motivo ?? r.motivo ?? null,
       registrable: montoDeLaCelda(r).ok,
+      interes: interesDelPago(modelo, x, c),
     }];
   }));
 }
@@ -150,7 +165,7 @@ export function simular(est, pedido = {}) {
   const nueva = despues.pagos_hechos.find((x) => x.id === 0);
   const firma = { accion: "pagos-hechos.marcar", marca, base: huellaDelModelo(est.modelo) };
   return {
-    ok: true, accion: "marcar", marca, rutas: est.rutas,
+    ok: true, accion: "marcar", marca, rutas: est.rutas, interes: interesDelPago(est.modelo, item, centavos),
     antes: foto(est.modelo, marca.entidad, marca.etiqueta), despues: foto(despues, marca.entidad, marca.etiqueta),
     estado: nueva ? { estado: nueva.estado, por: nueva.por, aplica: nueva.aplica, glosa: nueva.glosa, efecto: nueva.efecto, efecto_glosa: nueva.efecto_glosa } : null,
     token: sha(estable(firma)),

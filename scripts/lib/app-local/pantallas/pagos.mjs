@@ -60,11 +60,25 @@ function datosDelRenglon(x) {
 <div>${montoDelRenglon(m[principal])}<small>${esc(nota)}${otros ? ` · ${esc(otros)}` : ""}</small>${x.ficha_abierta === false ? `<small>los datos de esta tarjeta aún no están verificados con su estado de cuenta</small>` : ""}</div>`;
 }
 
+/**
+ * What a payment costs in interest for one month, in words. It is a floor with IVA, never a zero for a missing number:
+ * a cell without one says why. Paying all of «para no generar intereses» truly costs nothing and says so.
+ */
+function interesEnPalabras(i) {
+  if (!i) return "";
+  if (!Number.isInteger(i.centavos)) return `Interés este mes: sin dato (${i.glosa ?? i.motivo ?? "el modelo no tiene el número"})`;
+  return i.centavos === 0 ? "Sin interés este mes" : `Interés este mes: al menos ${cifra(i.centavos)} con IVA`;
+}
+
 function formularioDeMarca(x, hoy) {
   const m = x.montos ?? {};
   const dia = `<label>Día del pago <input name="fecha" type="date" value="${esc(hoy)}" max="${esc(hoy)}"></label>`;
   const botones = tiposEnOrden(x)
-    .map((t) => `<button class="k-boton" type="submit" name="tipo" value="${esc(t)}"${m[t]?.registrable ? "" : " disabled"}>${esc(BOTON_DE_PAGO[t])}</button>`).join("");
+    .map((t) => {
+      const boton = `<button class="k-boton" type="submit" name="tipo" value="${esc(t)}"${m[t]?.registrable ? "" : " disabled"}>${esc(BOTON_DE_PAGO[t])}</button>`;
+      const interes = interesEnPalabras(m[t]?.interes);
+      return interes ? `<span class="mq-boton">${boton}<small class="mq-interes" data-interes="${esc(t)}">${esc(interes)}</small></span>` : boton;
+    }).join("");
   const comunes = `${oculto("entidad", x.entidad)}${oculto("etiqueta", x.etiqueta)}`;
   return `<div class="mq-pago" id="${anclaDePago(x.entidad, x.etiqueta)}">${datosDelRenglon(x)}
 <div class="acc"><form method="post" action="${RUTAS.pagosSimular}">${comunes}${botones}
@@ -111,6 +125,7 @@ ${tabla}
   const efecto = e ? efectoQueAgrega(e) : null;
   return `<section class="caja"><h2>Qué cambiaría · ${esc(deQue(m))}</h2>
 <div class="sim">Pagado el <b>${esc(fechaConAnio(m.fecha))}</b> · <b>${esc(pesos(m.centavos))}</b> · ${esc(TIPO_DE_PAGO[m.tipo] ?? m.tipo)}<br>
+${s.interes ? `<span data-interes="preview">${esc(interesEnPalabras(s.interes))}</span><br>` : ""}
 Quedaría <b>${esc(CARA_DE_MARCA[e?.estado] ?? e?.estado ?? "?")}</b>${e?.por ? ` (${esc(POR_DE_MARCA[e.por] ?? e.por)})` : ""} — ${esc(e?.glosa ?? "")}${efecto ? `<br>${esc(efecto)}` : ""}</div>
 ${tabla}
 <form method="post" action="${RUTAS.pagosGuardar}">${oculto("entidad", m.entidad)}${oculto("etiqueta", m.etiqueta)}${oculto("tipo", m.tipo)}${oculto("fecha", m.fecha)}${m.tipo === "otro" ? oculto("monto", (m.centavos / 100).toFixed(2)) : ""}${oculto("token", s.token)}
@@ -154,6 +169,7 @@ const CSS_PAGOS = `
 .mq-otro,.mq-otro[open]{border:0;border-radius:0;background:transparent;margin:0;padding:0;overflow:visible}
 .mq-otro summary{list-style:none;white-space:nowrap}.mq-otro summary::-webkit-details-marker{display:none}.mq-otro summary::after{content:none}
 .mq-otro[open]{flex-basis:100%}
+.mq-boton{display:flex;flex-direction:column;align-items:flex-end;gap:2px;max-width:16em}.mq-boton .mq-interes{text-align:right}
 .mq-otro-campos{display:grid;gap:var(--sp-2);margin-top:var(--sp-2)}
 .mq-nota{margin:var(--sp-2) 0 var(--sp-4);color:var(--t-suave);font-size:var(--t-xs)}
 .mq-lista:not(:has(form))+.mq-nota{display:none}
@@ -177,7 +193,7 @@ export function paginaPagos(e) {
 ${bloqueSimulacion(e.simulacion)}
 <section class="mq-lista"><h2>¿Qué pagaste?</h2>
 ${filas || `<p class="vacio">No hay deudas en tu registro.</p>`}</section>
-<p class="mq-nota">Cada botón te muestra primero qué cambiaría; nada se guarda hasta que confirmas. El día del pago es hoy, ${esc(fechaConAnio(e.hoy))}; lo puedes cambiar con «Cambiar el día» o en «Otro monto».</p>
+<p class="mq-nota">Cada botón te muestra primero qué cambiaría; nada se guarda hasta que confirmas. El día del pago es hoy, ${esc(fechaConAnio(e.hoy))}; lo puedes cambiar con «Cambiar el día» o en «Otro monto». El interés de un botón es el de un solo mes, con IVA, y es un piso: el banco cobra sobre el saldo diario promedio y las compras nuevas lo suben.</p>
 <section class="mq-lista"><h2>Los pagos que marcaste</h2>
 ${listaDeMarcas(e.marcas)}</section>`;
   return pagina({
