@@ -1,3 +1,4 @@
+// @ts-check
 // sesiones-disco — el DISCO del juez de sesión (SPEC-tablero§14-J-3) y su armado ÚNICO. IMPURO.
 //
 // Dos archivos, los dos 0600 dentro de un directorio 0700, en `data/tablero/` (gitignored):
@@ -90,14 +91,15 @@ export function leerSesiones(ruta) {
   let valor;
   try { valor = JSON.parse(bytes.toString("utf8")); } catch { throw new ErrorDeSesiones("json-ilegible"); }
   const v = validarArchivoSesiones(valor);
-  if (!v.ok) throw new ErrorDeSesiones(v.motivo);
+  // tsc runs without strictNullChecks, so it does not narrow the union by `ok`.
+  if (!v.ok) throw new ErrorDeSesiones(/** @type {{ ok: false, motivo: string }} */ (v).motivo);
   return { sesiones: v.sesiones, sha: sha(bytes) };
 }
 
 /** Escribe la lista entera (sin comprobar huella: para eso, `actualizarSesiones`). */
 export function escribirSesiones(ruta, sesiones) {
   const v = validarArchivoSesiones(archivoDeSesiones(sesiones));
-  if (!v.ok) throw new ErrorDeSesiones(`se-negó-a-escribir: ${v.motivo}`);
+  if (!v.ok) throw new ErrorDeSesiones(`se-negó-a-escribir: ${/** @type {{ ok: false, motivo: string }} */ (v).motivo}`);
   escribirPrivado(ruta, textoDe(archivoDeSesiones(sesiones)));
 }
 
@@ -160,10 +162,10 @@ const ipDe = (cabeceras) => cabeceras?.["x-forwarded-for"] ?? null;
  * EL JUEZ DE LA PUERTA PERMANENTE. Implementa la MISMA interfaz que el de la puerta por minutos
  * (`juezDePuerta`, `pagos-app.mjs`): `sesion` · `teclear` · `salir` · `hayVentana`.
  *
- * @param {object} p
- * @param {string} p.rutaSesiones   `data/tablero/sesiones.json` en el receptor
- * @param {string} p.rutaVentana    `data/tablero/enrolar` en el receptor
- * @param {(ip:string) => ({id:string, nombre?:string}|null)} p.quienEs  `tailscale whois --json` (PR 2), inyectable
+ * @param {object} [p]
+ * @param {string} [p.rutaSesiones]   `data/tablero/sesiones.json` en el receptor
+ * @param {string} [p.rutaVentana]    `data/tablero/enrolar` en el receptor
+ * @param {(ip:string) => ({id:string, nombre?:string}|null)} [p.quienEs]  `tailscale whois --json` (PR 2), inyectable
  * @param {() => Date} [p.reloj]
  */
 export function crearJuezPermanente({ rutaSesiones, rutaVentana, quienEs, reloj = () => new Date() } = {}) {
@@ -172,6 +174,7 @@ export function crearJuezPermanente({ rutaSesiones, rutaVentana, quienEs, reloj 
     tipo: "permanente",
     apagable: false,   // `/apagar` se retira en la puerta permanente (§14-J-2 guard 5)
 
+    /** @param {{ cabeceras?: Record<string, any> }} [peticion] */
     sesion({ cabeceras = {} } = {}) {
       const token = leerCookie(cabeceras.cookie, COOKIE_TELEFONO);
       // Sin cookie no hay nada que juzgar ni que escribir (y ni se lee el archivo).
@@ -186,6 +189,7 @@ export function crearJuezPermanente({ rutaSesiones, rutaVentana, quienEs, reloj 
       return ventanaVigente(leerVentana(rutaVentana), reloj());
     },
 
+    /** @param {{ cabeceras?: Record<string, any>, cuerpo?: { codigo?: string } | null, esquema?: string }} [peticion] */
     teclear({ cabeceras = {}, cuerpo = null, esquema = "http" } = {}) {
       const ahora = reloj();
       const ventana = leerVentana(rutaVentana);
@@ -200,14 +204,16 @@ export function crearJuezPermanente({ rutaSesiones, rutaVentana, quienEs, reloj 
         // un enrolamiento perdido (se re-enrola), jamás un código que siga abriendo.
         borrarVentana(rutaVentana);
         actualizarSesiones(rutaSesiones, (actuales) => ({ sesiones: [...reemplazarPorToken({ sesiones: actuales,
-          token: traia, nodo_id: r.sesion.nodo_id, ahora }).sesiones, r.sesion], cambio: true }));
+          token: traia, nodo_id: /** @type {{ nodo_id: string }} */ (r.sesion).nodo_id, ahora }).sesiones, r.sesion], cambio: true }));
         return { ok: true, cookie: cookieDeTelefono(r.token, esquema) };
       }
       if (r.ventana === null) borrarVentana(rutaVentana);
       else if (r.ventana !== ventana) escribirVentana(rutaVentana, r.ventana);
-      return { ok: false, motivo: r.motivo, ...(Number.isInteger(r.quedan) ? { quedan: r.quedan } : {}) };
+      const rechazo = /** @type {{ motivo: string, quedan?: number }} */ (r);
+      return { ok: false, motivo: rechazo.motivo, ...(Number.isInteger(rechazo.quedan) ? { quedan: rechazo.quedan } : {}) };
     },
 
+    /** @param {{ cabeceras?: Record<string, any> }} [peticion] */
     salir({ cabeceras = {} } = {}) {
       const token = leerCookie(cabeceras.cookie, COOKIE_TELEFONO);
       if (token) {

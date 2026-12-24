@@ -1,3 +1,4 @@
+// @ts-check
 // pagos-modelo — el CONSTRUCTOR PURO de la vista «Pagos y deuda» (SPEC-tablero§14-B).
 //
 // QUÉ HACE. Recibe los INSUMOS que la cáscara leyó (`pagos-disco.mjs`: filas del ledger,
@@ -134,6 +135,7 @@ const SUPUESTO_REINTEGRO = "; más las mensualidades de los préstamos con día 
  * lo exigido de su ventana, y sin reintegrarla a lo disponible se contaría dos veces. Lo DECLARADO
  * no se toca: es lo disponible para deuda, préstamos incluidos. Los MISMOS vencimientos que
  * `planDeCortes` (`cortesDePrestamo`), con su monto BRUTO (antes de lo ya pagado).
+ * @param {{ prestamos?: any[], hoy?: string, hasta?: string, mensualidadPorPrestamo?: Record<string, any> }} [p]
  */
 export function reintegroDeMensualidades({ prestamos = [], hoy, hasta, mensualidadPorPrestamo = {} } = {}) {
   const out = {};
@@ -216,12 +218,10 @@ function compuerta(clave, estados, opts = {}) {
  * sale `sin-dato` (`cascada-con-hueco-arriba`). Un reparto que sigue sumando sobre un hueco es una
  * cifra inventada con cara de cálculo.
  *
- * @param {object} p
- * @param {object} p.disponible  Celda (declarada) de lo disponible del mes
- * @param {Array} p.reclamar     [{entidad, etiqueta, monto: Celda, fecha}]
- * @param {Array} p.necesarios   [{entidad, etiqueta, monto: Celda, fecha}]
- * @param {Array} p.mensualidades [{entidad:"prestamo", etiqueta, monto: Celda, fecha}] — los vencimientos del mes (D4)
- * @param {Array} p.tarjetas     [{etiqueta, fecha, minimo: Celda, objetivo: Celda}] YA en el orden de la avalancha
+ * @param {{ disponible?: { centavos?: number | null, motivo?: string }, pagados?: Array, reclamar?: Array, necesarios?: Array, mensualidades?: Array, tarjetas?: Array }} [p]
+ *   `disponible` is the declared Celda of the month's available amount. Rows of `pagados`, `reclamar`, `necesarios`
+ *   and `mensualidades` (loan due dates of the month, D4): `{entidad, etiqueta, monto: Celda, fecha}`; `pagados` is
+ *   what was marked paid that left `disponible`. `tarjetas` rows, already in avalanche order: `{etiqueta, fecha, minimo: Celda, objetivo: Celda}`.
  */
 export function cascadaDeSacrificio({ disponible, pagados = [], reclamar = [], necesarios = [], mensualidades = [], tarjetas = [] } = {}) {
   let queda = Number.isInteger(disponible?.centavos) ? disponible.centavos : null;
@@ -282,8 +282,8 @@ const RE_FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const claveFila = (tipo, etiqueta) => `${tipo}|${etiqueta}`;
 
 /**
- * @param {object} insumos  lo que armó `insumosDePagos` (o un fixture sintético con la misma forma)
- * @param {{hoy:string, ventanaDias?:number}} opts
+ * @param {any} [insumos]  lo que armó `insumosDePagos` (o un fixture sintético con la misma forma)
+ * @param {{hoy?:string, ventanaDias?:number}} [opts]
  * @returns el `ModeloPagos` (sin validar: el llamador corre `validarModeloPagos`)
  */
 export function construirModeloPagos(insumos = {}, { hoy, ventanaDias = 7 } = {}) {
@@ -915,7 +915,7 @@ function planDe({ hoy, tarjetas, prestamos, estados, decl, rComp, fichas, ordenA
       };
     });
     const sim = simularPlanDeuda({ deudas, abonoMensualCentavos: supuestoAbono.centavos, inicioMes: sumarMeses(hoy.slice(0, 7), 1) });
-    if (!sim.ok) horizonte.motivo = sim.motivo;
+    if (!sim.ok) horizonte.motivo = /** @type {{ ok: false, motivo: string }} */ (sim).motivo;
     else {
       const saldadas = new Map();
       for (const d of sim.porDeuda) if (d.saldadoMes) (saldadas.get(d.saldadoMes) ?? saldadas.set(d.saldadoMes, []).get(d.saldadoMes)).push(d.etiqueta);
@@ -931,7 +931,7 @@ function planDe({ hoy, tarjetas, prestamos, estados, decl, rComp, fichas, ordenA
 
 /** La cobertura declarada (cobertura-declarada.mjs), compacta y sin una cifra de dinero. */
 function coberturaDe(ins) {
-  const d = declararCobertura({ cobertura: ins?.cobertura ?? null, hasta: ins?.hasta ?? null, legibilidadMedida: ins?.legibilidadMedida ?? false });
+  const d = /** @type {any} */ (declararCobertura({ cobertura: ins?.cobertura ?? null, hasta: ins?.hasta ?? null, legibilidadMedida: ins?.legibilidadMedida ?? false }));
   return {
     nivel: d.nivel, motivo: d.motivo, frase: d.frase,
     cargados: d.cargados, en_disco: d.enDisco, faltan: d.faltan, exigibles: d.exigibles,
@@ -1000,7 +1000,7 @@ function modoAhorroDe({ hoy, insumos, tarjetas, prestamos, decl, fichaPor, orden
       paso("menos", "apartados", { celda: p.apartados.total, a: destino("presupuesto") }),
     ],
   });
-  const presupuesto = {
+  const presupuesto = /** @type {Record<string, any>} */ ({
     motivo: p.motivo,
     ventana: p.ventana, ...(Object.keys(decl.limite_por_categoria ?? {}).length ? { limites: decl.limite_por_categoria } : {}),
     parametros: a.parametros,
@@ -1094,7 +1094,7 @@ function modoAhorroDe({ hoy, insumos, tarjetas, prestamos, decl, fichaPor, orden
         }),
       }
       : null,
-  };
+  });
 
   const escenarios = a.escenarios.map((e) => [e, p.niveles.find((x) => x.nombre === e.nombre)]).map(([e, n]) => ({
     nombre: e.nombre, pct: e.pct, elegido: e.elegido, motivo: e.motivo, por_lo_que_se_sabe: e.por_lo_que_se_sabe,

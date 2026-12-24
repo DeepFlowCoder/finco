@@ -1,3 +1,4 @@
+// @ts-check
 // reconciliar — snapshot + variance + reconciliación estado↔ledger (SPEC-finanzas§reconciliación).
 //
 // SCOPE de esta fase (construible sobre sintético; el resto necesita datos reales/onboarding):
@@ -26,10 +27,10 @@ export function snapshotDeDeuda(tarjetas = [], prestamos = [], opts = {}) {
   const hitos = hitosDeDeuda(tarjetas, prestamos, { metodo: opts.metodo || "avalancha" });
   if (!hitos.ok) return hitos;
   const total = totalDeuda(tarjetas, prestamos);
-  const saldoPorClave = new Map([
+  const saldoPorClave = new Map(/** @type {[string, number][]} */ ([
     ...tarjetas.map((t) => [`tarjeta|${t.etiqueta}`, t.saldo_centavos]),
     ...prestamos.map((p) => [`prestamo|${p.etiqueta}`, p.monto_centavos]),
-  ]);
+  ]));
   const conSaldo = (x, estado, extra = {}) => ({
     etiqueta: x.etiqueta,
     tipo: x.tipo,
@@ -209,8 +210,9 @@ export function tipoDeCategoria(categoria) {
  * Snapshot derivado de las filas categorizadas del ledger.
  * @param {Array<{categoria,meta,monto_centavos}>} filas
  * @param {Object<string,number>} presupuesto  categoria → target_centavos (gasto)
- * @returns {{neto_centavos,ingreso_centavos,gasto_centavos,recuperable_centavos,
- *            n_transacciones, porCategoria: Object}}
+ * @param {{ ventana?: any }} [opts]
+ * @returns {{neto_centavos,ingreso_centavos,gasto_centavos,recuperable_centavos,mecanica_centavos,n_mecanica,
+ *            n_transacciones, ventana, meses_de_ventana, presupuesto_aplicable, porCategoria: Object}}
  */
 export function snapshotDesdeLedger(filas, presupuesto = {}, opts = {}) {
   // Gate A6: sin ventana de UN mes, el presupuesto mensual NO aplica y no se finge que sí.

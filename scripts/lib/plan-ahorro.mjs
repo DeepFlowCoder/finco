@@ -386,14 +386,24 @@ export function colchonDelPlan({
  * declaraciones) y lo que la cáscara leyó para el presupuesto (`gastoPorMes`, ingresos,
  * prestaciones, participantes), y devuelve números crudos. Cada ausencia sale NOMBRADA.
  *
- * @param {object} p
- * @param {object} p.ordenAv        `ordenPayoff(tarjetas, prestamos, "avalancha")`
- * @param {Map}    p.tramosPor      etiqueta de tarjeta → `tramosDeTarjeta(...)`
- * @param {Array}  p.prestamos      filas de `prestamo` (etiqueta, monto_centavos, plazo, tasa, prioritaria)
- * @param {object|null} p.gastoPorMes  `composicionPorMes(...).porMes`, o null si no se pudo componer
- * @param {string|null} p.motivoGasto  por qué `gastoPorMes` es null
- * @param {object|null} p.horizonte    D6: `{metas, cuentas, verificaciones, filas}` para `colchonDelPlan`
- * @param {Array}  p.seguros        D-G: filas de `seguro`; el deducible del GMM es piso del colchón
+ * @param {object} [p]
+ * @param {string} [p.hoy]          ISO `YYYY-MM-DD`
+ * @param {Map} [p.verificadoEn]    `prestamo|<etiqueta>|plazo` → fecha ISO de verificación
+ * @param {any} [p.decl]            las declaraciones del hogar
+ * @param {object} [p.ordenAv]      `ordenPayoff(tarjetas, prestamos, "avalancha")`
+ * @param {Map}    [p.tramosPor]      etiqueta de tarjeta → `tramosDeTarjeta(...)`
+ * @param {Array}  [p.prestamos]      filas de `prestamo` (etiqueta, monto_centavos, plazo, tasa, prioritaria)
+ * @param {object|null} [p.gastoPorMes]  `composicionPorMes(...).porMes`, o null si no se pudo componer
+ * @param {string|null} [p.motivoGasto]  por qué `gastoPorMes` es null
+ * @param {object|null} [p.horizonte]    D6: `{metas, cuentas, verificaciones, filas}` para `colchonDelPlan`
+ * @param {Array} [p.ingresos]
+ * @param {Array} [p.prestaciones]
+ * @param {Array} [p.participantes]
+ * @param {Array} [p.gastosFijos]
+ * @param {Array} [p.cuentas]
+ * @param {Array} [p.verificaciones]
+ * @param {any} [p.tax]
+ * @param {Array}  [p.seguros]        D-G: filas de `seguro`; el deducible del GMM es piso del colchón
  *        (`filas: null` = el ledger categorizado no se pudo leer). Ausente = sin metas: la regla.
  */
 export function construirModoAhorro({

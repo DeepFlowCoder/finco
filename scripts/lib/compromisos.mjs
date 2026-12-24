@@ -98,21 +98,22 @@ export function cruceConContrato(derivadaCentavos, contratoCentavos) {
   return { estado: Math.abs(d) <= TOLERANCIA_CRUCE_CONTRATO_CENTAVOS ? "coincide" : "distinta", diferencia_centavos: d };
 }
 
+export const DEADLINE_INDEFINIDO = "indefinido";
+
 /**
  * Las tres fuentes → una lista de compromisos comparables.
  *
- * @param {object} p
- * @param {Array} p.msi        promociones ya leídas (`lib/msi.leerPromos`)
- * @param {Array} p.prestamos  filas de `prestamo` (etiqueta, monto_centavos, plazo, tasa)
- * @param {Array} p.gastosFijos filas de `gasto_fijo` (etiqueta, monto_centavos)
- * @param {Array} p.seguros     filas de `seguro` (prima por ocurrencia + periodicidad + vigencia)
- * @param {Array} p.eventos    filas de `evento` (etiqueta, deadline) — el horizonte del gasto fijo
- * @param {Map}   p.verificadoEn  `prestamo|<etiqueta>|plazo` → fecha ISO de verificación
- * @param {string} p.periodo   `YYYY-MM` del que se parte (el corte del último estado)
- * @param {string} p.hoy       ISO `YYYY-MM-DD`
+ * @param {object} [p]
+ * @param {Array} [p.msi]        promociones ya leídas (`lib/msi.leerPromos`)
+ * @param {Array} [p.prestamos]  filas de `prestamo` (etiqueta, monto_centavos, plazo, tasa)
+ * @param {Array} [p.gastosFijos] filas de `gasto_fijo` (etiqueta, monto_centavos)
+ * @param {Array} [p.seguros]     filas de `seguro` (prima por ocurrencia + periodicidad + vigencia)
+ * @param {Array} [p.eventos]    filas de `evento` (etiqueta, deadline) — el horizonte del gasto fijo
+ * @param {Map}   [p.verificadoEn]  `prestamo|<etiqueta>|plazo` → fecha ISO de verificación
+ * @param {string} [p.periodo]   `YYYY-MM` del que se parte (el corte del último estado)
+ * @param {string} [p.hoy]       ISO `YYYY-MM-DD`
+ * @param {Array} [p.bodaPagos]  wedding payments
  */
-export const DEADLINE_INDEFINIDO = "indefinido";
-
 export function normalizarCompromisos({
   msi = [], prestamos = [], gastosFijos = [], eventos = [], seguros = [], bodaPagos = [], verificadoEn = new Map(), periodo, hoy,
 } = {}) {

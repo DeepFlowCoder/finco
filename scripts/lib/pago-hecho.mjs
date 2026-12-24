@@ -208,12 +208,13 @@ function cerrar(ev, estado, { por = null, motivo = null, cubierta = null, carril
  * Un estado CUBRE la ventana cuando su corte —el último movimiento que el libro conoce de él, la
  * derivación de `ultimasFechasDeEstados`— es ≥ fecha + ventana: ahí, haya casado o no, manda él.
  *
- * @param {object} p
- * @param {Array} p.marcas      filas de `pago_hecho`
- * @param {Array} p.tarjetas    las VIVAS del modelo ({etiqueta, institucion, pago})
- * @param {object} p.evidencia  {estados:[{sha, institucion, periodo, corte, movimientos:[{id, fecha, monto_centavos}]}],
+ * @param {object} [p]
+ * @param {Array} [p.marcas]      filas de `pago_hecho`
+ * @param {Array} [p.tarjetas]    las VIVAS del modelo ({etiqueta, institucion, pago})
+ * @param {object} [p.evidencia]  {estados:[{sha, institucion, periodo, corte, movimientos:[{id, fecha, monto_centavos}]}],
  *                              actividad:[{id, institucion, fecha, monto_centavos}]} — sólo estados VIGENTES
- * @param {{prestamos?:Array, gastosFijos?:Array}} [p.otras] para nombrar una marca huérfana
+ * @param {Array|null} [p.prestamos]    para nombrar una marca huérfana
+ * @param {Array|null} [p.gastosFijos]  para nombrar una marca huérfana
  * @returns {Array} una evaluación por marca, en el orden de entrada
  */
 export function evaluarPagosHechos({ marcas = [], tarjetas = [], evidencia = {}, prestamos = null, gastosFijos = null } = {}) {
