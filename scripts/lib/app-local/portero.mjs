@@ -1,3 +1,4 @@
+// @ts-check
 // app-local/portero — ¿PUEDE ESTA PETICIÓN TOCAR LA APP? (SPEC-app-local§6, guards 2 y 3). PURO.
 //
 // La app ESCRIBE el ledger del capitán (aunque sea local), así que hereda los dos guards medidos
@@ -81,6 +82,9 @@ export function cabeceraDeSesion(valor) {
  *   · `{ok:true, accion:"entrar"}` — la entrada vale: el receptor la consume, acuña la sesión y
  *     redirige;
  *   · `{ok:true, accion:"despachar", sesion}` — sesión viva: la petición pasa al despacho.
+ *
+ * @param {{ metodo?: string, ruta?: string, consulta?: Record<string, unknown>, host?: string | null, origin?: string | null, cookie?: string | null }} [peticion]
+ * @param {{ puerto?: number, entrada?: { vence: number, token: string } | null, sesiones?: Iterable<string>, ahora?: number }} [receptor]
  */
 export function juzgar({ metodo, ruta, consulta = {}, host, origin, cookie } = {}, { puerto, entrada = null, sesiones = new Set(), ahora } = {}) {
   const origen = peticionEsLocal({ host, origin }, { puerto });

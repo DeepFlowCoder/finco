@@ -1,3 +1,4 @@
+// @ts-check
 // P1 · SPEC-app-local§hogar H3/H6/H7: jueces PUROS, sin estado ni efectos.
 // La lista la administra el capitán por CLI en la Mac (armado operativo de P2).
 // Nunca se deriva un rol de la sesión, formulario, query, entorno o paso del tiempo.
@@ -49,6 +50,8 @@ export function permiteClase(rol, clase) {
  * P2 debe además comprobar Host/Origin y sesión por nodo. `ok` sólo autoriza el rol;
  * `sesion` nombra la comprobación que falta, incluidas las excepciones acotadas.
  * Cada llamada recibe la lista VIGENTE: degradar/retirar invalida incluso una cookie viva.
+ *
+ * @param {{ login?: string, metodo?: string, ruta?: string, cuerpo?: unknown }} peticion
  */
 export function juzgarPermisoHogar({ login, metodo, ruta, cuerpo } = {}, personas) {
   const identidad = personaDeLogin(login, personas);

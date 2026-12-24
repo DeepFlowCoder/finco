@@ -1,3 +1,4 @@
+// @ts-check
 // confinamiento — el LIBRO se abre dentro del árbol que corre el código, o no se abre.
 //
 // POR QUÉ EXISTE (hallazgo 2 de la auditoría de privacidad, 2026-09-19, ALTO/MEDIDO).
@@ -193,7 +194,7 @@ export function permisoDeLibro(ruta, opts = {}) {
 export function exigirLibroDelArbol(ruta, quien = "este comando") {
   const permiso = permisoDeLibro(ruta);
   if (permiso.ok) return permiso;
-  const e = new Error(mensajeDeRechazo(ruta, permiso, quien));
+  const e = /** @type {Error & { code?: string | null }} */ (new Error(mensajeDeRechazo(ruta, permiso, quien)));
   e.code = permiso.motivo;
   throw e;
 }

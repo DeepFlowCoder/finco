@@ -1,3 +1,4 @@
+// @ts-check
 // verificacion — procedencia por campo del modelo del hogar.
 //
 // Un dato POBLADO no es un dato REAL. Este módulo es la diferencia entre las dos cosas.
@@ -466,7 +467,7 @@ export const SIMBOLO_DE_ESTADO = {
 };
 
 function diasEntreISO(a, b) {
-  const p = (s) => Date.UTC(...String(s).split("-").map((x, i) => (i === 1 ? Number(x) - 1 : Number(x))));
+  const p = (s) => Date.UTC(.../** @type {[number, number, number]} */ (String(s).split("-").map((x, i) => (i === 1 ? Number(x) - 1 : Number(x)))));
   return Math.round((p(b) - p(a)) / 86400000);
 }
 
@@ -766,10 +767,11 @@ export function fechaDeEstado(periodo) {
  * LEAK-SAFE: el valor viaja DENTRO de la observación hacia el libro; el CLI imprime sólo la
  * etiqueta, el motivo y el estado resuelto.
  *
- * @param cuadre  la salida de `verificarContraTotales` — se RECIBE, no se recalcula.
- * @param lectura "texto" | "ocr" — por dónde entró el documento.
- * @param hoy     ISO `YYYY-MM-DD`; la función es pura, el reloj lo pone el llamador.
- * @param cierreEs "pngi" | "total" — lo que el PERFIL declara que es su cierre. Sin default.
+ * `cuadre`  la salida de `verificarContraTotales` — se RECIBE, no se recalcula.
+ * `lectura` "texto" | "ocr" — por dónde entró el documento.
+ * `hoy`     ISO `YYYY-MM-DD`; la función es pura, el reloj lo pone el llamador.
+ * `cierreEs` "pngi" | "total" — lo que el PERFIL declara que es su cierre. Sin default.
+ * @param {{ tarjetas?: any[], institucion?: string, periodo?: any, totales?: any, cuadre?: any, lectura?: string, hoy?: string, cierreEs?: "pngi" | "total" }} [entrada]
  */
 export function observacionDeSaldoDesdeEstado({
   tarjetas = [], institucion, periodo, totales, cuadre, lectura, hoy, cierreEs,

@@ -1,3 +1,4 @@
+// @ts-check
 // P1 · SPEC-app-local§hogar H6/H8. Catálogo PURO y CERRADO por método + ruta.
 // Sin inferir por sufijo, por GET/POST ni por la clase de una ruta parecida.
 import { RUTAS } from "./app-local/contrato.mjs";
@@ -222,13 +223,15 @@ export function escribePorLaPuerta(metodo, ruta, clase) {
   return metodo === "POST" && clase !== "lectura" && !ruta.endsWith("/simular") && !NO_ESCRIBEN.includes(`${metodo} ${ruta}`);
 }
 
+/** @param {unknown} [cuerpo] */
 export function claseDeRuta(metodo, ruta, cuerpo) {
   if (typeof metodo !== "string" || typeof ruta !== "string") return null;
   const clave = `${metodo} ${ruta}`;
   if (!Object.hasOwn(CLASES_POR_RUTA, clave)) return null;
-  if (metodo === "POST" && [RUTAS.registroBajaSimular, RUTAS.registroBajaGuardar].includes(ruta)) {
-    if (["retirar", "reactivar"].includes(cuerpo?.accion)) return "cotidiana";
-    if (cuerpo?.accion !== "quitar") return null;
+  if (metodo === "POST" && /** @type {string[]} */ ([RUTAS.registroBajaSimular, RUTAS.registroBajaGuardar]).includes(ruta)) {
+    const accion = /** @type {{ accion?: unknown } | null | undefined} */ (cuerpo)?.accion;
+    if (["retirar", "reactivar"].includes(/** @type {string} */ (accion))) return "cotidiana";
+    if (accion !== "quitar") return null;
   }
   return CLASES_POR_RUTA[clave];
 }

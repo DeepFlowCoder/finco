@@ -48,10 +48,10 @@ const con = (centavos) => ({ centavos, motivo: null });
 /**
  * Los tres números (y el diferido) a partir de lo que el estado declaró.
  *
- * @param {object} p
- * @param {number|null} p.saldo_cierre   el cierre que el perfil lee (centavos)
- * @param {number|null} p.saldo_a_meses  el diferido a meses medido, o NULL
- * @param {"pngi"|"total"|null} p.cierreEs  lo que el perfil declara que es su cierre
+ * @param {object} [p]
+ * @param {number|null} [p.saldo_cierre]   el cierre que el perfil lee (centavos)
+ * @param {number|null} [p.saldo_a_meses]  el diferido a meses medido, o NULL
+ * @param {"pngi"|"total"|null} [p.cierreEs]  lo que el perfil declara que es su cierre
  * @param {number|null} [p.minimo_centavos]  el pago mínimo, cuando el modelo lo tenga (D3)
  * @returns {{total, pngi, diferido, minimo}} cada uno `{centavos:number|null, motivo:string|null}`
  */

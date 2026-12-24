@@ -1,3 +1,4 @@
+// @ts-check
 // permisos-hogar — the ONE rule for the modes of everything that holds household data (FINC-50, permisos-y-disco).
 //
 // Every folder under the household root is 0700 and every file 0600: the household's money must not be readable by

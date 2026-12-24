@@ -377,7 +377,7 @@ export function cortesDeTarjeta(t, { hoy, hasta, diferido = null, parcialidad = 
  * pago se atribuyó, con piso 0. Lo arma `efectosDePagos`; acá sólo se resta.
  *
  * @param {{etiqueta:string, dia_pago?:number|null}} p
- * @param {{centavos:number|null, restantes:number|null}|null} mensualidad
+ * @param {{hoy?:string, hasta?:string, mensualidad?:{centavos:number|null, restantes:number|null}|null, pagadoPorFecha?:Record<string,number>}} [opts]
  */
 export function cortesDePrestamo(p, { hoy, hasta, mensualidad = null, pagadoPorFecha = {} } = {}) {
   const dia = diaDePago(p?.dia_pago);
@@ -462,8 +462,11 @@ export function deudasSinFecha({ tarjetas = [], prestamos = [] } = {}) {
  * póliza: sin compuerta confiable el renglón existe con su fecha y su monto se calla
  * (`prima-sin-verificar`). Lo que no se puede fechar sale NOMBRADO en `sin_fecha` (`seguro-*`).
  *
- * @param {Array} seguros  filas de `seguro` (leerSeguros)
- * @param {Array} estados  `estadoDeEntidad("seguro", seguros, idx, hoy)`
+ * @param {object} [p]
+ * @param {Array} [p.seguros]  filas de `seguro` (leerSeguros)
+ * @param {string} [p.hoy]
+ * @param {string} [p.hasta]
+ * @param {Array} [p.estados]  `estadoDeEntidad("seguro", seguros, idx, hoy)`
  */
 export function primasDeSeguros({ seguros = [], hoy, hasta, estados = [] } = {}) {
   const primas = [];
@@ -570,6 +573,11 @@ export function ventanasDeCortes(cortes, { desde, hasta, disponiblePorMes = {}, 
  *                          `dia_pago` (D4). Sin entrada, sus vencimientos salen sin monto.
  * `pagadoVencimientoPorPrestamo`: `{ etiqueta: { "AAAA-MM-DD": centavos } }` — lo marcado de un
  *                          préstamo con día, por el vencimiento al que se atribuyó (`efectosDePagos`).
+ *
+ * @param {{ tarjetas?: any[], prestamos?: any[], hoy?: string, hasta?: string, diferidoPorEtiqueta?: Record<string, any>,
+ *   parcialidadPorEtiqueta?: Record<string, any>, disponiblePorMes?: Record<string, any>, pagadoCortePorEtiqueta?: Record<string, number>,
+ *   pagadoPorMes?: Record<string, number>, mensualidadPorPrestamo?: Record<string, any>,
+ *   pagadoVencimientoPorPrestamo?: Record<string, Record<string, number>> }} [p]
  */
 export function planDeCortes({
   tarjetas = [], prestamos = [], hoy, hasta,

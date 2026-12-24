@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * scripts/lib/origen-local.mjs — ¿ESTA PETICIÓN VINO DE LA PANTALLA DEL CAPITÁN?
  *
@@ -147,6 +148,9 @@ function origenEsNuestro(origin, puerto, nombresPermitidos = []) {
  * (`Host`), después DESDE DÓNDE (`Origin`). Un `Host` forjado ya descalifica la petición entera,
  * y decirle «tu Origin es foráneo» a quien encima le habla a otro nombre manda a mirar lo
  * secundario.
+ *
+ * @param {{ host?: string | null, origin?: string | null }} [peticion]
+ * @param {{ puerto?: number, nombresPermitidos?: any[] }} [receptor]
  */
 export function peticionEsLocal({ host, origin } = {}, { puerto, nombresPermitidos = [] } = {}) {
   if (host === undefined || host === null || String(host).trim() === "") {

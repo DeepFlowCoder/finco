@@ -13,7 +13,22 @@ import { fileURLToPath } from "node:url";
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** Los archivos que tsc verifica. Crece con el GO de cada archivo nuevo. */
-const VERIFICADOS = ["scripts/lib/ledger.mjs"];
+const VERIFICADOS = [
+  "scripts/lib/ledger.mjs",
+  // The judges the Vision names: reconciliation, provenance and trust, the payment planner, the closed list of acts.
+  "scripts/lib/reconciliar.mjs",
+  "scripts/lib/verificacion.mjs",
+  "scripts/lib/pagos-modelo.mjs",
+  "scripts/lib/cfo-actos.mjs",
+  // The security chokepoints.
+  "scripts/lib/app-local/portero.mjs",
+  "scripts/lib/origen-local.mjs",
+  "scripts/lib/confinamiento.mjs",
+  "scripts/lib/permisos-hogar.mjs",
+  "scripts/lib/rutas-hogar.mjs",
+  "scripts/lib/personas-hogar.mjs",
+  "scripts/lib/sesiones-disco.mjs",
+];
 
 // tsc sólo respeta la marca entre los comentarios iniciales del archivo (shebang aparte).
 const RE_TS_CHECK = /^(?:#![^\n]*\n)?(?:[ \t]*(?:\/\/[^\n]*)?\n)*[ \t]*\/\/[ \t]*@ts-check\b/;

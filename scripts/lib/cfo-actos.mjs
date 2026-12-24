@@ -1,3 +1,4 @@
+// @ts-check
 // cfo-actos — lo que el CFO de finco puede hacer SIN el clic del capitán, y nada más.
 // PURO: no abre disco, ni ledger, ni procesos. SPEC-finanzas§1-D2 (enmienda FIC-91, FC-Entry 064):
 // la delegación cero de §1-D2 se abre SÓLO para estos dos actos, ambos reversibles y anotados.
