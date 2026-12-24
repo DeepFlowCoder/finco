@@ -18,6 +18,7 @@ import {
 } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
+import { retainedPath } from "../volumen-estado.mjs";
 import { permisoDeLibro } from "../confinamiento.mjs";
 import { DIR_BITACORA_DEFAULT } from "./bitacora-disco.mjs";
 import { estadoEfectivo, RE_PROPUESTA, validarPropuesta } from "./propuestas.mjs";
@@ -27,7 +28,7 @@ const { O_WRONLY, O_RDONLY, O_CREAT, O_EXCL, O_NOFOLLOW } = constants;
 const RE_ARCHIVO = /^(p-\d{4}-\d{2}-\d{2}-\d{4})\.json$/;
 
 function exigirDir(dirBitacora) {
-  const p = permisoDeLibro(dirBitacora);
+  const p = permisoDeLibro(retainedPath(dirBitacora));
   if (!p.ok) {
     const e = new Error(`propuestas-fuera-del-arbol (${p.motivo})`);
     e.code = "propuestas-fuera-del-arbol";
@@ -53,16 +54,16 @@ const serializar = (p) => `${JSON.stringify(p, null, 2)}\n`;
  * @param {{dir?:string}} o  el directorio de la BITÁCORA (las propuestas viven en su subdirectorio)
  */
 export function abrirPropuestas({ dir = DIR_BITACORA_DEFAULT } = {}) {
-  const real = exigirDir(dir);
+  const directory = () => exigirDir(dir);
   const ruta = (id) => {
     if (!RE_PROPUESTA.test(String(id))) throw new Error("id-de-propuesta-invalido");
-    return join(real, `${id}.json`);
+    return join(directory(), `${id}.json`);
   };
 
   /** Todas, leídas sin crear nada. Cada una `{id, propuesta}` o `{id, error}` (nunca su contenido). */
   function listar() {
     let nombres;
-    try { nombres = readdirSync(real); } catch (e) { if (e.code === "ENOENT") return []; throw e; }
+    try { nombres = readdirSync(directory()); } catch (e) { if (e.code === "ENOENT") return []; throw e; }
     const out = [];
     for (const n of nombres.sort()) {
       const m = RE_ARCHIVO.exec(n);
@@ -88,7 +89,7 @@ export function abrirPropuestas({ dir = DIR_BITACORA_DEFAULT } = {}) {
   function escribirNueva(p) {
     const e = validarPropuesta(p);
     if (e) throw new Error(`propuesta-invalida:${e}`);
-    mkdirSync(real, { recursive: true, mode: 0o700 });
+    mkdirSync(directory(), { recursive: true, mode: 0o700 });
     escribirExclusivo(ruta(p.id), serializar(p));
   }
 
@@ -98,7 +99,7 @@ export function abrirPropuestas({ dir = DIR_BITACORA_DEFAULT } = {}) {
     if (e) throw new Error(`propuesta-invalida:${e}`);
     const destino = ruta(p.id);
     if (!lstatSync(destino).isFile()) throw new Error("propuesta-no-es-archivo");
-    const tmp = join(real, `.${p.id}.${randomBytes(6).toString("hex")}.tmp`);
+    const tmp = join(directory(), `.${p.id}.${randomBytes(6).toString("hex")}.tmp`);
     escribirExclusivo(tmp, serializar(p));
     try { renameSync(tmp, destino); } catch (err) { rmSync(tmp, { force: true }); throw err; }
   }
@@ -110,7 +111,7 @@ export function abrirPropuestas({ dir = DIR_BITACORA_DEFAULT } = {}) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(fecha))) throw new Error("fecha-invalida");
     let n = 0;
     let nombres = [];
-    try { nombres = readdirSync(real); } catch (e) { if (e.code !== "ENOENT") throw e; }
+    try { nombres = readdirSync(directory()); } catch (e) { if (e.code !== "ENOENT") throw e; }
     for (const x of nombres) {
       const m = RE_ARCHIVO.exec(x);
       if (m && m[1].startsWith(`p-${fecha}-`)) n = Math.max(n, Number(m[1].slice(-4)));
@@ -122,7 +123,7 @@ export function abrirPropuestas({ dir = DIR_BITACORA_DEFAULT } = {}) {
     };
   }
 
-  return { dir: real, listar, leer, escribirNueva, reescribir, borrar, secuencia };
+  return { dir: directory(), listar, leer, escribirNueva, reescribir, borrar, secuencia };
 }
 
 /**

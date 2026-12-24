@@ -172,6 +172,7 @@ export function crearManejadorHogar({ config, apagar, despachar = manejar, quien
     try { s = juez({ persona: permiso.persona, cabeceras, codigo: cuerpo.codigo, entrar: permiso.sesion === "enrolar", salir: permiso.sesion === "salir" }); }
     catch { return negar("sesiones-no-disponibles"); }
     if (!s.ok) return negar(s.motivo);
+    marcarUso(config.raiz);
     if (s.cookie) return { codigo: 303, cuerpo: "", cabeceras: { "set-cookie": s.cookie, location: permiso.sesion === "salir" ? "/entrar" : "/tablero" } };
     // `soloJuicio`: el servidor pide la identidad ANTES de leer un cuerpo grande; null = puede subir.
     if (soloJuicio) return null;
@@ -218,7 +219,6 @@ export async function iniciarHogar({ args, crearServidor }) {
     const responder = (r) => {
       // Nunca se refleja una ruta/cabecera/cuerpo del solicitante en el registro.
       console.log(`hogar: ${r.codigo} [${r.motivo ?? "respuesta"}]`);
-      if (r.codigo < 400) marcarUso(config.raiz); // only a request its door accepted counts as use
       res.writeHead(r.codigo, { "content-type": r.tipo ?? "text/html; charset=utf-8", "cache-control": "no-store",
         "referrer-policy": "same-origin", "x-content-type-options": "nosniff", "content-security-policy": CSP_APP_LOCAL, ...r.cabeceras, ...FRAME_HEADERS });
       res.end(r.cuerpo);

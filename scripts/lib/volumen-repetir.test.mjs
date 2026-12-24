@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ARCHIVO_PUNTERO, DIR_GENERACIONES } from "./hogar-unidad.mjs";
-import { pendientesDe, salirSiCerrado } from "./hogar-cerrado.mjs";
+import { REPLAY_DEFERRED, pendientesDe, salirSiCerrado } from "./hogar-cerrado.mjs";
 import { diasDelAviso, repetirPendientes } from "./volumen-repetir.mjs";
 import { conCerrojo } from "./volumen-estado.mjs";
 
@@ -66,11 +66,10 @@ test("the markers hold only a job name and a due date", () => {
 });
 
 test("a job that finds the household closed again did nothing, so its markers stay", () => {
-  // Intent: FINC-123 «repeticion-una-vez»: a child that exits 0 without working must not retire what it did not do.
+  // Intent: FINC-123 «repeticion-una-vez»: a child that explicitly defers must not retire what it did not do.
   const raiz = cerrado();
   abrir(raiz);
-  let cerro = false;
-  const r = repetirPendientes({ raiz, correr: () => { cerro = true; return 0; }, cerrado: () => cerro, log: () => {} });
+  const r = repetirPendientes({ raiz, correr: () => REPLAY_DEFERRED, log: () => {} });
   assert.equal(r.corridos[0].hecho, false);
   assert.equal(pendientesDe(raiz).length, 4);
 });

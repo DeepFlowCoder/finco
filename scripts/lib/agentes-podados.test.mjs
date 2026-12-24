@@ -57,6 +57,7 @@ const TOPES_AREAS = Object.freeze({
   "ingesta-y-estados.md": 9416,
   "lectores-pdf.md": 20037,
   "tablero-y-pagos.md": 22871,
+  "volumen-cifrado.md": 1951,
 });
 
 test("cada área de docs/agentes/ tiene tope en bytes y no lo pasa", () => {

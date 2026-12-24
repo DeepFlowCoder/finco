@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
 import { rutaHogar } from "./hogar-unidad.mjs";
-import { dirRetenidaDeInstalacion } from "./volumen-estado.mjs";
+import { dirRetenidaDeInstalacion, volumenActivo } from "./volumen-estado.mjs";
 import { compararVersiones } from "./version.mjs";
 import { notasParaPersonas } from "./novedades.mjs";
 import { crearPunto, verificarPunto, ARCHIVOS_RESTAURABLES } from "./restauracion-disco.mjs";
@@ -338,6 +338,7 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
       objetivo = { version, commit };
     }
 
+    if (volumenActivo(raiz) && !existsSync(join(nuevoApp, "Contents/Resources/codigo/scripts/volumen.mjs"))) throw falloVersion("version-sin-formato-hogar");
     // Code that predates the single-unit household would look for the ledger where it no longer is and start an empty one.
     if (existsSync(join(raiz, "hogar-actual")) && !existsSync(join(nuevoApp, "Contents/Resources/codigo/scripts/lib/hogar-unidad.mjs"))) throw falloVersion("version-sin-formato-hogar");
 

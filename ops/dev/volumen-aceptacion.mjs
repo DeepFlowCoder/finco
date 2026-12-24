@@ -2,19 +2,20 @@
 // Acceptance of the encrypted household volume on a real Mac, with an INVENTED household in a temporary folder.
 //   node ops/dev/volumen-aceptacion.mjs llave     the wrapped blob still opens after the helper is rebuilt (1 touch)
 //   node ops/dev/volumen-aceptacion.mjs ciclo     create, open, close, non-interactive refusal, non-empty mount point (2 touches)
-//   node ops/dev/volumen-aceptacion.mjs cuelgue   12 abrupt detaches (force eject mid-write) on fresh volumes: acknowledged rows kept (no touch: the passphrase is the code)
+//   node ops/dev/volumen-aceptacion.mjs cuelgue   12 image-process interruptions on fresh volumes: acknowledged rows kept (no touch: the passphrase is the code)
 // Each prints one line per fact as `ok|FALLA <hecho>` and exits 1 on any FALLA. It needs a person at an unlocked Mac for
 // the touches; it never reads the real ledger or data (the household root is a new folder under the system temp).
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync, readFileSync, copyFileSync, existsSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync, readFileSync, realpathSync, writeSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { codigoNuevo } from "../../scripts/lib/volumen-codigo.mjs";
-import { abrirVolumen, cerrarVolumen, crearVolumen, exigirPuntoVacio } from "../../scripts/lib/volumen-hogar.mjs";
+import { abrirVolumen, cerrarVolumen, crearVolumen } from "../../scripts/lib/volumen-hogar.mjs";
 import { estaMontado, rutasDelVolumen } from "../../scripts/lib/volumen-estado.mjs";
 import { binarioLlave, crearLlave, desenvolverSecreto, envolverSecreto } from "../../scripts/lib/volumen-llave.mjs";
-import { DatabaseSync } from "node:sqlite";
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
 import { openLedger } from "../../scripts/lib/ledger.mjs";
 
 const AQUI = fileURLToPath(import.meta.url);
@@ -50,13 +51,15 @@ function ciclo() {
   let mostrado = "";
   try {
     crearVolumen({ raiz, tamano: "64m", mostrarCodigo: (t) => { mostrado = t; }, pedirCodigo: () => mostrado });
-  } catch (e) { dice(false, `crear: ${e.codigo ?? e.message}`); return; }
+  } catch (e) { dice(false, `crear: ${e.codigo ?? e.message}`); clean(raiz); return; }
   try {
     dice(existsSync(r.blob) && existsSync(r.envuelto), "el blob y el código envuelto existen fuera del volumen");
     const t0 = Date.now();
     abrirVolumen({ raiz, razon: "aceptación: abrir el hogar inventado" });
     dice(estaMontado(raiz), `abre con un toque (${Date.now() - t0} ms)`);
-    dice(/nobrowse/.test(montaje), "montado sin poder explorarse (nobrowse)");
+    const montaje = spawnSync("/sbin/mount", { encoding: "utf8" }).stdout.split("\n").find(line => line.includes(` on ${realpathSync(r.punto)} (`));
+    dice(/\(apfs[,)]/.test(montaje ?? ""), "el sistema de archivos montado es APFS");
+    dice(/nobrowse/.test(montaje ?? ""), "montado sin poder explorarse (nobrowse)");
     mkdirSync(join(r.punto, "hogar-inventado", "data"), { recursive: true });
     const db = openLedger(join(r.punto, "hogar-inventado", "data", "ledger.sqlite"));
     db.exec("CREATE TABLE IF NOT EXISTS t (n INTEGER PRIMARY KEY)"); db.prepare("INSERT INTO t VALUES (1)").run(); db.close();
@@ -65,10 +68,10 @@ function ciclo() {
     const t1 = Date.now();
     let codigoError = null;
     try { abrirVolumen({ raiz, sinInteraccion: true }); } catch (e) { codigoError = e.codigo; }
-    dice(codigoError === "llave-sin-interaccion" && !estaMontado(raiz), `abrir sin interacción se niega al instante (${Date.now() - t1} ms, ${codigoError})`);
+    dice(codigoError === "llave-sin-interaccion" && Date.now() - t1 < 1000 && !estaMontado(raiz), `abrir sin interacción se niega al instante (${Date.now() - t1} ms, ${codigoError})`);
     writeFileSync(join(r.punto, "ajeno.txt"), "x");
     codigoError = null; let texto = "";
-    try { exigirPuntoVacio(r.punto); } catch (e) { codigoError = e.codigo; texto = e.message; }
+    try { abrirVolumen({ raiz, sinInteraccion: true }); } catch (e) { codigoError = e.codigo; texto = e.message; }
     dice(codigoError === "volumen-punto-ocupado" && texto.includes("ajeno.txt"), `un punto con algo se niega y dice qué hay (${codigoError})`);
     rmSync(join(r.punto, "ajeno.txt"));
     abrirVolumen({ raiz, razon: "aceptación: reabrir" });
@@ -77,8 +80,7 @@ function ciclo() {
     db2.close();
     cerrarVolumen({ raiz });
   } finally {
-    if (estaMontado(raiz)) spawnSync("diskutil", ["eject", r.punto]);
-    rmSync(raiz, { recursive: true, force: true });
+    clean(raiz);
   }
 }
 
@@ -86,49 +88,72 @@ function ciclo() {
 function escritor(ruta) {
   const db = openLedger(ruta);
   db.exec("CREATE TABLE IF NOT EXISTS t (n INTEGER PRIMARY KEY)");
-  for (let n = 1; ; n++) { db.prepare("INSERT INTO t VALUES (?)").run(n); process.stdout.write(`${n}\n`); }
+  for (let n = 1; ; n++) { db.prepare("INSERT INTO t VALUES (?)").run(n); writeSync(1, `${n}\n`); }
 }
 
-const esperarMs = (ms) => spawnSync("sleep", [String(ms / 1000)]);
+function clean(root) {
+  if (estaMontado(root)) cerrarVolumen({ raiz: root });
+  if (estaMontado(root)) throw new Error("El volumen de prueba sigue montado. Conservo el temporal.");
+  rmSync(root, { recursive: true, force: true });
+}
+
+// Only the unique disk-image service for this freshly created image, owned by this user, is a crash target.
+// A shared or inaccessible system service is a missing observation, never a reason to force-eject a filesystem.
+function imageProcess(image) {
+  const list = spawnSync("/usr/bin/hdiutil", ["info", "-plist"]);
+  if (list.status !== 0) return null;
+  const json = spawnSync("/usr/bin/plutil", ["-convert", "json", "-o", "-", "-"], { input: list.stdout });
+  if (json.status !== 0) return null;
+  const images = JSON.parse(json.stdout).images;
+  const match = images.filter(i => i["image-path"] === realpathSync(image));
+  if (match.length !== 1) return null;
+  const pid = Number(match[0]["process-id"]);
+  if (!Number.isSafeInteger(pid) || pid < 2 || images.filter(i => Number(i["process-id"]) === pid).length !== 1) return null;
+  const proc = spawnSync("/bin/ps", ["-p", String(pid), "-o", "uid=,comm="], { encoding: "utf8" });
+  const reading = /^\s*(\d+)\s+(.+?)\s*$/.exec(proc.stdout ?? "");
+  if (!reading || Number(reading[1]) !== process.getuid() || !/(^|\/)(diskimages-helper|diskimagesiod|DiskImageMounter)$/i.test(reading[2])) return null;
+  return pid;
+}
 
 async function unCuelgue(i) {
-  const raiz = nuevaRaiz();
-  const r = rutasDelVolumen(raiz);
-  const clave = codigoNuevo();
-  let hijo = null;
-  const adjuntar = () => spawnSync("diskutil", ["image", "--stdinpassphrase", "attach", "--nobrowse", "--mountPoint", r.punto, r.imagen], { input: clave, encoding: "utf8" });
+  const raiz = nuevaRaiz(), r = rutasDelVolumen(raiz), clave = codigoNuevo();
+  let child, closed;
+  const attach = () => spawnSync("hdiutil", ["attach", "-stdinpass", "-noautoopen", "-nobrowse", "-mountpoint", r.punto, r.imagen], { input: clave });
   try {
-    mkdirSync(r.dir, { recursive: true }); mkdirSync(r.punto, { recursive: true });
-    spawnSync("diskutil", ["image", "--stdinpassphrase", "create", "blank", "--encrypt", "--format", "UDSB", "--size", "64m", "--volumeName", "finco", r.imagen], { input: clave });
-    if (adjuntar().status !== 0) return { i, estado: "no-monta" };
+    mkdirSync(r.dir); mkdirSync(r.punto);
+    const made = spawnSync("diskutil", ["image", "--stdinpassphrase", "create", "blank", "--encrypt", "--format", "UDSB", "--size", "64m", r.imagen], { input: clave });
+    if (made.status !== 0 || attach().status !== 0 || !estaMontado(raiz)) return { i, estado: "no-monta" };
+    const pid = imageProcess(r.imagen);
+    if (!pid) return { i, estado: "sin-proceso-de-imagen-propio" };
     const ruta = join(r.punto, "ledger.sqlite");
-    hijo = spawn(process.execPath, [AQUI, "__escritor", ruta], { stdio: ["ignore", "pipe", "inherit"] });
-    let ultimo = 0;
-    hijo.stdout.on("data", (d) => { for (const l of String(d).split("\n")) if (l) ultimo = Math.max(ultimo, Number(l)); });
-    await new Promise((res) => setTimeout(res, 1500));
-    // The image process belongs to a system user and cannot be killed without root, so the crash is the abrupt detach
-    // `eject force` while the writer is mid-write: the volume vanishes under it and whatever it had not flushed is gone.
-    spawnSync("diskutil", ["eject", "force", r.punto]);
-    const reconocidas = ultimo;
-    await new Promise((res) => setTimeout(res, 500));
-    hijo.kill("SIGKILL");
-    const otra = adjuntar();
-    if (otra.status !== 0) return { i, estado: "no-reabre", reconocidas };
-    // An abrupt detach leaves a hot journal. `openLedger` reads the schema through a read-only connection first, which
-    // cannot roll a journal back and refuses ("readonly database") until something opens the file for writing; the
-    // plain open below is that something. The refusal is counted so the report can say how often it happened.
-    let rechazadaAlAbrir = false;
-    try { openLedger(ruta).close(); } catch { rechazadaAlAbrir = true; }
-    const db = new DatabaseSync(ruta);
-    const integra = db.prepare("PRAGMA integrity_check").get().integrity_check === "ok";
-    const filas = db.prepare("SELECT COUNT(*) c FROM t").get().c;
-    db.close();
-    return { i, estado: !integra ? "dañado" : filas < reconocidas ? "perdió" : "intacto", reconocidas, filas, rechazadaAlAbrir };
-  } finally {
-    hijo?.kill("SIGKILL");
-    for (let k = 0; k < 5 && estaMontado(raiz); k++) { spawnSync("diskutil", ["eject", r.punto]); esperarMs(500); }
-    if (estaMontado(raiz)) console.error(`sin desmontar: ${r.punto}`); else rmSync(raiz, { recursive: true, force: true });
-  }
+    child = spawn(process.execPath, [AQUI, "__escritor", ruta], { stdio: ["ignore", "pipe", "ignore"] });
+    closed = once(child, "close");
+    const acknowledged = new Set();
+    let tail = "", malformed = false;
+    child.stdout.setEncoding("utf8").on("data", text => {
+      const lines = (tail + text).split("\n"); tail = lines.pop();
+      for (const line of lines) {
+        if (!/^[1-9]\d*$/.test(line)) malformed = true;
+        else acknowledged.add(Number(line));
+      }
+    });
+    for (let n = 0; !acknowledged.size && n < 200; n++) await delay(25);
+    if (!acknowledged.size || imageProcess(r.imagen) !== pid) return { i, estado: "cuelgue-no-observado" };
+    process.kill(pid, "SIGKILL");
+    for (let n = 0; estaMontado(raiz) && n < 200; n++) await delay(25);
+    if (estaMontado(raiz)) return { i, estado: "no-desmonto" };
+    child.kill("SIGKILL"); await closed;
+    if (malformed || tail || !acknowledged.size) return { i, estado: "acuse-incompleto" };
+    if (attach().status !== 0 || !estaMontado(raiz)) return { i, estado: "no-reabre" };
+    let db;
+    try { db = openLedger(ruta); } catch { return { i, estado: "libro-no-reabre" }; }
+    try {
+      const intact = db.prepare("PRAGMA integrity_check").get().integrity_check === "ok";
+      const stored = new Set(db.prepare("SELECT n FROM t").all().map(row => row.n));
+      const lost = [...acknowledged].filter(id => !stored.has(id)).length;
+      return { i, estado: !intact ? "dañado" : lost ? "perdió" : "intacto", reconocidas: acknowledged.size, perdidas: lost };
+    } finally { db.close(); }
+  } finally { if (child) { child.kill("SIGKILL"); await closed; } clean(raiz); }
 }
 
 async function cuelgue() {
@@ -137,6 +162,7 @@ async function cuelgue() {
     const r = await unCuelgue(i);
     console.log(JSON.stringify(r));
     cuentas[r.estado in cuentas ? r.estado : "otro"]++;
+    if (r.estado === "sin-proceso-de-imagen-propio") break;
   }
   console.log(JSON.stringify(cuentas));
   dice(cuentas.intacto === 12, `12 de 12 cuelgues conservan lo reconocido (intactos ${cuentas.intacto}, perdió ${cuentas.perdió}, dañado ${cuentas.dañado}, otro ${cuentas.otro})`);

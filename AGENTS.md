@@ -29,6 +29,7 @@ Each area keeps its rules and their reasons in its file. Open the file before yo
 
 - [`docs/agentes/tablero-y-pagos.md`](docs/agentes/tablero-y-pagos.md): open it for the board, payments and debt order, budget, goals and the cut-off calendar.
 - [`docs/agentes/app-local.md`](docs/agentes/app-local.md): open it for the local app and its screens, the household registry, the installer, versions and what the CFO may do.
+- [`docs/agentes/volumen-cifrado.md`](docs/agentes/volumen-cifrado.md): open it for the encrypted household volume, its chip key and recovery code, opening and closing, and the closed-household replay.
 - [`docs/agentes/categorizacion.md`](docs/agentes/categorizacion.md): open it for categories, category rules, groups, labels and the beancount export.
 - [`docs/agentes/ingesta-y-estados.md`](docs/agentes/ingesta-y-estados.md): open it for loading statements and documents, account coverage and the advisor's envelope.
 - [`docs/agentes/lectores-pdf.md`](docs/agentes/lectores-pdf.md): open it for a bank statement reader, OCR, table detection and the manual correction lane.

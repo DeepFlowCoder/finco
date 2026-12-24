@@ -84,29 +84,32 @@ POLL_PID=""
 # jamás se debe matar como efecto colateral de apagar la app.
 quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
 
-# ¿El que tiene el puerto es ESTA app? Se le pregunta al PROCESO por su línea de comando, no a
-# la red. La marca es `--app` como palabra entera: `--huecos-app` es otra app.
+# A port is not ownership. Check the same listener's interpreter, script, mode and installation before every signal.
 esNuestro() {
-  local pid
-  for pid in $(quien); do
-    ps -o command= -p "$pid" 2>/dev/null | grep -Eq -- '(^| )--app( |$)' && return 0
-  done
+  local pid="$1" cwd exe cmd
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] && [ "$pid" = "$(quien)" ] || return 1
+  cwd="$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')" || return 1
+  [ "$cwd" = "$(pwd -P)" ] || return 1
+  exe="$(ps -o comm= -p "$pid")" || return 1
+  [ "${exe##*/}" = node ] || return 1
+  cmd="$(ps -ww -o command= -p "$pid")" || return 1
+  case "$cmd" in
+    "node $CLI --app "*|"$exe $CLI --app "*) return 0 ;;
+  esac
   return 1
 }
 
-# Matar por PID DEL LISTENER, con TERM antes que KILL, y COMPROBAR. Idempotente.
 cerrar() {
-  local pids; pids="$(quien)"
-  if [ -n "$pids" ]; then
-    kill $pids 2>/dev/null || true
-    local intentos=0 vivos="$pids" pid
-    while [ -n "$vivos" ] && [ "$intentos" -lt 20 ]; do
+  local pid intentos=0
+  pid="$(quien)"
+  if [ -n "$pid" ]; then
+    esNuestro "$pid" || { echo "No apago el proceso de otra aplicación." >&2; return 1; }
+    kill "$pid" 2>/dev/null || true
+    while [ "$(quien)" = "$pid" ] && [ "$intentos" -lt 20 ]; do
       sleep 0.1
-      vivos=""
-      for pid in $pids; do kill -0 "$pid" 2>/dev/null && vivos="$vivos $pid"; done
       intentos=$((intentos + 1))
     done
-    [ -z "$vivos" ] || kill -KILL $vivos 2>/dev/null || true
+    if esNuestro "$pid"; then kill -KILL "$pid" 2>/dev/null || true; fi
   fi
   rm -f "$ENTRADA"
   if [ -n "$(quien)" ]; then
@@ -117,7 +120,7 @@ cerrar() {
 }
 
 limpiar() {
-  if [ -n "$POLL_PID" ]; then kill "$POLL_PID" 2>/dev/null || true; fi
+  if [ -n "$POLL_PID" ] && jobs -pr | grep -Fxq "$POLL_PID"; then kill "$POLL_PID" 2>/dev/null || true; fi
   cerrar || true
 }
 
@@ -187,13 +190,14 @@ case "${1:-}" in
     mkdir -p "$DIR_ENTRADA"
     chmod 700 "$DIR_ENTRADA"
 
-    if [ -n "$(quien)" ]; then
-      if esNuestro; then
+    pid="$(quien)"
+    if [ -n "$pid" ]; then
+      if esNuestro "$pid"; then
         # YA ESTÁ ENCENDIDA: se le pide una entrada nueva y se abre el navegador con ella.
         # Arrancar una segunda sería un EADDRINUSE en el mejor caso y dos procesos sobre el mismo
         # ledger en el peor.
         rm -f "$ENTRADA"
-        kill -USR2 "$(quien)"
+        kill -USR2 "$pid"
         echo "ya estaba encendida (PID $(quien)). Entro de nuevo."
         esperarYEntrar
         echo "para apagarla: sh ops/app.sh cerrar"
@@ -231,7 +235,7 @@ case "${1:-}" in
     P="$(quien)"
     if [ -z "$P" ]; then
       echo "apagada: nadie escucha en el puerto $PUERTO"
-    elif esNuestro; then
+    elif esNuestro "$P"; then
       echo "ENCENDIDA: puerto $PUERTO, PID $P"
       echo "  para entrar: sh ops/app.sh abrir"
     else

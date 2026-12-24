@@ -66,7 +66,7 @@ test("§APP-SH-3 · `quien` mira SÓLO el listener; `cerrar` va TERM → KILL �
   assert.match(quien[0], /-sTCP:LISTEN/);
   assert.doesNotMatch(CODIGO, /lsof\s+-ti\s+tcp:/i);
   const cerrar = bloque("cerrar() {", "limpiar() {");
-  const term = cerrar.indexOf("kill $pids");
+  const term = cerrar.indexOf('kill "$pid"');
   const forzado = cerrar.indexOf("kill -KILL");
   assert.ok(term > 0 && forzado > term, "TERM primero (el receptor cancela sus hijos), KILL último recurso");
   const chequeo = cerrar.lastIndexOf('if [ -n "$(quien)" ]');
@@ -74,15 +74,15 @@ test("§APP-SH-3 · `quien` mira SÓLO el listener; `cerrar` va TERM → KILL �
   assert.match(cerrar.slice(chequeo), /NO SE APAGÓ[\s\S]*return 1/);
 });
 
-test("§APP-SH-4 · `esNuestro` le pregunta al PROCESO por `--app` como palabra entera (`--huecos-app` es otra app)", () => {
-  const cuerpo = bloque("esNuestro() {", "cerrar() {");
-  assert.match(cuerpo, /ps -o command=/);
-  const patron = cuerpo.match(/grep -Eq -- '([^']+)'/)?.[1];
-  assert.ok(patron, "la marca tiene que ser un patrón");
-  const casa = (linea) => spawnSync("grep", ["-Eq", "--", patron], { input: linea }).status === 0;
-  assert.equal(casa("node scripts/onboarding-formulario.mjs --app --puerto 8096"), true);
-  assert.equal(casa("node scripts/onboarding-formulario.mjs --huecos-app --puerto 8098"), false, "confundiría «Los Huecos» con la app");
-  assert.equal(casa("node x --app"), true);
+test("a listener owned by another app is reported as such and survives a close request", async () => {
+  const server = createServer();
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const run = action => spawnSync("bash", [RUTA, action], { encoding: "utf8", env: { ...process.env, PUERTO_APP: String(server.address().port) } });
+    assert.match(run("estado").stdout, /OCUPADO POR OTRO/);
+    assert.equal(run("cerrar").status, 1);
+    assert.match(run("estado").stdout, /OCUPADO POR OTRO/);
+  } finally { await new Promise(resolve => server.close(resolve)); }
 });
 
 test("§APP-SH-5 · dos `abrir` no levantan dos servidores: la app viva recibe SIGUSR2 (entrada nueva) y nada más", () => {
@@ -93,7 +93,7 @@ test("§APP-SH-5 · dos `abrir` no levantan dos servidores: la app viva recibe S
   assert.doesNotMatch(abrir.slice(abrir.indexOf("if esNuestro"), salida), /node\s+"\$CLI"/, "eso sería el segundo servidor");
   assert.match(abrir.slice(abrir.indexOf("if esNuestro"), salida), /kill -USR2 /);
   // El único `kill` de `abrir` es la señal que pide una entrada: no mata a nadie.
-  assert.deepEqual(abrir.match(/kill[^\n]*/g), ['kill -USR2 "$(quien)"']);
+  assert.deepEqual(abrir.match(/kill[^\n]*/g), ['kill -USR2 "$pid"']);
   assert.match(abrir, /lo tiene OTRO proceso[\s\S]*exit 1/, "el puerto de un tercero se niega, no se mata");
 });
 

@@ -2,12 +2,12 @@
 // run, one after the other, and each marker is retired only when its job ended well, so a job that failed is still
 // pending for the next opening. Each job runs ONCE however many days it was due: a notice or a meeting repeated per
 // missed day would only repeat the same news.
-import { readFileSync } from "node:fs";
+import { realpathSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { TRABAJOS, pendientesDe, retirarPendientes } from "./hogar-cerrado.mjs";
+import { REPLAY_DEFERRED, TRABAJOS, pendientesDe, retirarPendientes } from "./hogar-cerrado.mjs";
 import { hogarCerrado } from "./hogar-unidad.mjs";
 import { daysOfPlist } from "./agentes-plist.mjs";
 import { conCerrojo } from "./volumen-estado.mjs";
@@ -29,9 +29,11 @@ const COMANDOS = Object.freeze({
 });
 
 function correrPorDefecto(raiz, trabajo) {
+  // A scheduled job owns this installation's ledger, advisor and notification settings. A foreign root cannot replay it.
+  if (realpathSync(raiz) !== realpathSync(CODIGO)) return REPLAY_DEFERRED;
   const [script, ...args] = COMANDOS[trabajo];
   const dias = trabajo === "avisos" ? diasDelAviso() : null;
-  return spawnSync(process.execPath, [join(CODIGO, script), ...(dias ? ["--dias", String(dias)] : []), ...args], { cwd: raiz, stdio: "ignore", timeout: 30 * 60 * 1000, env: { ...process.env, FC_HOGAR_RAIZ: raiz } }).status ?? 1;
+  return spawnSync(process.execPath, [join(CODIGO, script), ...(dias ? ["--dias", String(dias)] : []), ...args], { cwd: raiz, stdio: "ignore", timeout: 30 * 60 * 1000, env: { ...process.env, FC_REPLAY: "1" } }).status ?? 1;
 }
 
 /**
@@ -48,10 +50,10 @@ export function repetirPendientes({ raiz, correr = correrPorDefecto, log = conso
       for (const trabajo of TRABAJOS.filter((t) => marcas.some((m) => m.trabajo === t))) {
         const estado = correr(raiz, trabajo);
         const propias = marcas.filter((m) => m.trabajo === trabajo);
-        const hecho = estado === 0 && !cerrado(raiz);
+        const hecho = estado === 0;
         if (hecho) retirarPendientes(raiz, propias);
         corridos.push({ trabajo, estado, marcas: propias.length, hecho });
-        log(`${trabajo}: ${hecho ? "repetido" : estado === 0 ? "pospuesto: el hogar se cerró; queda pendiente" : `no terminó bien (${estado}); queda pendiente`}`);
+        log(`${trabajo}: ${hecho ? "repetido" : estado === REPLAY_DEFERRED ? "pospuesto; queda pendiente" : `no terminó bien (${estado}); queda pendiente`}`);
       }
       return { omitido: null, corridos };
     }, { esperaMs: 0 });

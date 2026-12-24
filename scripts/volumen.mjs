@@ -12,7 +12,8 @@
 //   node scripts/volumen.mjs repetir                     runs the jobs that came due while the household was closed
 //
 // The household of another installation (tests) is named by `FC_HOGAR_RAIZ`, as in `hogar-unidad.mjs`.
-import { closeSync, existsSync, openSync, readSync, writeSync } from "node:fs";
+import { closeSync, openSync, writeFileSync, rmSync, writeSync, lstatSync } from "node:fs";
+import { createInterface } from "node:readline";
 import { spawn, spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,14 +22,14 @@ import { exigirLibroDelArbol } from "./lib/confinamiento.mjs";
 import { escribirEnPantalla } from "./lib/pantalla.mjs";
 import { pendientesDe } from "./lib/hogar-cerrado.mjs";
 import { abrirVolumen, cerrarVolumen, crearVolumen, estadoDelVolumen, falloVolumen, recuperarVolumen } from "./lib/volumen-hogar.mjs";
-import { INACTIVIDAD_MS, iniciarGuardia, vigilarVolumen } from "./lib/volumen-guardia.mjs";
+import { iniciarGuardia, vigilarVolumen } from "./lib/volumen-guardia.mjs";
 import { binarioLlave } from "./lib/volumen-llave.mjs";
 import { marcarUso, rutasDelVolumen } from "./lib/volumen-estado.mjs";
 import { repetirPendientes } from "./lib/volumen-repetir.mjs";
 
 const AQUI = fileURLToPath(import.meta.url);
-const BANDERAS = new Set(["tamano", "si-hace-falta", "sin-interaccion"]);
-const args = parseArgsCLI("volumen", process.argv.slice(2), new Set(["si-hace-falta", "sin-interaccion"]), BANDERAS);
+const BANDERAS = new Set(["tamano", "si-hace-falta", "sin-interaccion", "al-dormir"]);
+const args = parseArgsCLI("volumen", process.argv.slice(2), new Set(["si-hace-falta", "sin-interaccion", "al-dormir"]), BANDERAS);
 const raiz = process.env.FC_HOGAR_RAIZ ? resolve(process.env.FC_HOGAR_RAIZ) : join(dirname(AQUI), "..");
 const [sub, ...resto] = args._;
 // Create, recover and eject act on whatever root they are given: it must be this code's tree or a temporary folder, the
@@ -38,20 +39,18 @@ const [sub, ...resto] = args._;
 function leerDeLaTerminal(pregunta) {
   let fd;
   try { fd = openSync("/dev/tty", "r+"); } catch { throw falloVolumen("volumen-sin-terminal", "Esto se hace desde tu terminal: el código sólo se muestra y se teclea ahí."); }
-  // Echo off while the code is typed, and back as it was whatever happens: the screen and its scrollback never get it again.
-  const antes = spawnSync("stty", ["-f", "/dev/tty", "-g"], { encoding: "utf8" }).stdout?.trim();
-  spawnSync("stty", ["-f", "/dev/tty", "-echo"]);
   try {
     writeSync(fd, pregunta);
-    const uno = Buffer.alloc(1);
-    let linea = "";
-    while (readSync(fd, uno, 0, 1, null) === 1 && uno[0] !== 10) linea += String.fromCharCode(uno[0]);
-    return linea;
-  } finally {
-    if (antes) spawnSync("stty", ["-f", "/dev/tty", antes]);
-    writeSync(fd, "\n");
-    closeSync(fd);
-  }
+    // The child owns echo restoration, including signals received while Node waits synchronously for the line.
+    const script = `saved=$(/bin/stty -g) && [ -n "$saved" ] || exit 1
+trap '/bin/stty "$saved" || exit 1' EXIT
+trap 'exit 1' HUP INT TERM
+/bin/stty -echo && IFS= read -r code || exit 1
+printf '%s' "$code"`;
+    const r = spawnSync("/bin/bash", ["-c", script], { stdio: [fd, "pipe", fd], maxBuffer: 4096 });
+    if (r.status !== 0) throw falloVolumen("volumen-sin-terminal", "No pude leer el código sin mostrarlo en tu terminal.");
+    try { return r.stdout.toString(); } finally { r.stdout.fill(0); }
+  } finally { writeSync(fd, "\n"); closeSync(fd); }
 }
 
 function mostrarCodigo(texto) {
@@ -61,12 +60,15 @@ function mostrarCodigo(texto) {
 
 /** After an opening: the guardian that closes it, the «in use» marker, and the jobs that came due while it was closed. */
 function vigilar() {
-  marcarUso(raiz);
   const g = iniciarGuardia(raiz);
-  if (!g.vivo) console.error("volumen: la guardia no arrancó; el hogar no se cerrará solo. Ciérralo con `node scripts/volumen.mjs cerrar`.");
+  if (!g.vivo) {
+    cerrarVolumen({ raiz });
+    throw falloVolumen("volumen-sin-guardia", "No pude confirmar la vigilancia del sueño. Cerré el hogar.");
+  }
 }
 
 function alAbrir() {
+  marcarUso(raiz);
   vigilar();
   if (!pendientesDe(raiz).length) return;
   const log = openSync(join(rutasDelVolumen(raiz).dir, "repetir.log"), "a", 0o600);
@@ -75,16 +77,29 @@ function alAbrir() {
 }
 
 async function guardia() {
-  let sueno = null;
+  const paths = rutasDelVolumen(raiz);
+  const child = spawn(binarioLlave({ raiz }), ["vigilar-sueno", "--", process.execPath, AQUI, "cerrar", "--al-dormir"], { stdio: ["ignore", "ignore", "pipe"], env: { ...process.env, FC_HOGAR_RAIZ: raiz } });
+  let failed = false;
+  const ready = await new Promise(resolve => {
+    const timer = setTimeout(() => { child.kill(); fail(); }, 2500);
+    const fail = () => { clearTimeout(timer); failed = true; resolve(false); };
+    child.once("error", fail);
+    child.once("exit", fail);
+    const lines = createInterface({ input: child.stderr });
+    lines.on("line", line => {
+      try { const d = JSON.parse(line); if (d.ok && d.paso === "vigilar-sueno") { clearTimeout(timer); resolve(true); } else if (d.error) fail(); } catch { /* not the acknowledgement */ }
+    });
+  });
   try {
-    sueno = spawn(binarioLlave({ raiz }), ["vigilar-sueno", "--", process.execPath, AQUI, "cerrar"], { stdio: "ignore", env: { ...process.env, FC_HOGAR_RAIZ: raiz } });
-    sueno.on("exit", (c) => console.log(`volumen: el aviso de sueño del chip terminó (${c}); el cierre al dormir queda por el salto del reloj`));
-  } catch (e) { console.log(`volumen: sin aviso de sueño del chip [${e.codigo ?? "fallo"}]; el cierre al dormir queda por el salto del reloj`); }
-  try { console.log(`volumen: guardia termina: ${await vigilarVolumen({ raiz, inactividadMs: INACTIVIDAD_MS })}`); } finally { sueno?.kill(); }
+    await vigilarVolumen({ raiz, ready, closePending: () => failed || lstatSync(paths.sleepPending, { throwIfNoEntry: false }) != null });
+  } finally { child.kill(); }
 }
 
 try {
-  if (process.env.FC_HOGAR_RAIZ) exigirLibroDelArbol(join(raiz, "volumen"), "volumen");
+  for (const destino of Object.values(rutasDelVolumen(raiz))) {
+    exigirLibroDelArbol(destino, "volumen");
+    if (lstatSync(destino, { throwIfNoEntry: false })?.isSymbolicLink()) throw falloVolumen("volumen-enlace", "Una ruta del volumen es un enlace. No la uso.");
+  }
   if (sub === "estado" && !resto.length) {
     const e = estadoDelVolumen(raiz);
     console.log(!e.configurado ? "volumen: no hay uno en esta instalación" : e.abierto ? "volumen: abierto" : "volumen: cerrado");
@@ -101,17 +116,17 @@ try {
     alAbrir();
     console.log(r.yaAbierto ? "volumen: ya estaba abierto" : "volumen: abierto");
   } else if (sub === "cerrar" && !resto.length) {
-    // The app's receiver can keep listening with no file open on the volume: it ends first, so the window finds it gone
-    // and opens the household again (fingerprint) instead of showing a closed page with no way in.
-    const lanzador = join(raiz, "ops", "app.sh");
-    if (existsSync(lanzador)) spawnSync("bash", [lanzador, "cerrar"], { cwd: raiz, stdio: "ignore", timeout: 30000 });
-    console.log(cerrarVolumen({ raiz }).yaCerrado ? "volumen: ya estaba cerrado" : "volumen: cerrado");
+    const paths = rutasDelVolumen(raiz);
+    if (args["al-dormir"] && estadoDelVolumen(raiz).abierto) writeFileSync(paths.sleepPending, "", { mode: 0o600 });
+    const result = cerrarVolumen({ raiz });
+    rmSync(paths.sleepPending, { force: true });
+    console.log(result.yaCerrado ? "volumen: ya estaba cerrado" : "volumen: cerrado");
   } else if (sub === "recuperar" && !resto.length) {
     try {
       recuperarVolumen({ raiz, pedirCodigo: () => leerDeLaTerminal("Teclea tu código de recuperación: ") });
     } catch (e) {
       // It mounts before the new key is made: a failure in between must not leave an open volume with no guardian.
-      if (estadoDelVolumen(raiz).abierto) { try { cerrarVolumen({ raiz }); } catch { vigilar(); } }
+      if (e.codigo === "volumen-recuperacion-abierta") vigilar();
       throw e;
     }
     alAbrir();

@@ -166,13 +166,16 @@ func envolver(_ args: [String]) {
 
 func desenvolver(_ args: [String]) {
   guard let info = opcion("--contexto", args) else { fallar(["error": "falta-contexto"], 2) }
-  // The secret never goes to a terminal: a person's screen, scrollback and recording would keep it.
-  // Only a pipe: a regular file or a socket would keep the secret where nobody wipes it.
-  var estado = stat()
-  guard fstat(FileHandle.standardOutput.fileDescriptor, &estado) == 0, (estado.st_mode & S_IFMT) == S_IFIFO else { fallar(["error": "salida-no-es-tuberia"], 2) }
-  let ctx = contexto(razon: opcion("--razon", args) ?? "abrir tu hogar de finco", sinInteraccion: args.contains("--sin-interaccion"))
+  // Node's pipe on Darwin is a connected Unix socket pair. Never emit the code to a terminal, file or network socket.
+  let fd = FileHandle.standardOutput.fileDescriptor
+  var state = stat(), peer = sockaddr()
+  var length = socklen_t(MemoryLayout<sockaddr>.size)
+  guard fstat(fd, &state) == 0,
+        (state.st_mode & S_IFMT) == S_IFIFO || (getpeername(fd, &peer, &length) == 0 && Int32(peer.sa_family) == AF_UNIX)
+    else { fallar(["error": "salida-no-es-tuberia"], 2) }
   let d = leer(args[3])
   guard d.count > 66, d[d.startIndex] == VERSION_ENVUELTO else { fallar(["paso": "desenvolver", "error": "envuelto-ajeno"], 9) }
+  let ctx = contexto(razon: opcion("--razon", args) ?? "abrir tu hogar de finco", sinInteraccion: args.contains("--sin-interaccion"))
   let llave = llaveDeAcuerdo(args[2], ctx)
   do {
     let efimera = try P256.KeyAgreement.PublicKey(x963Representation: d.dropFirst(1).prefix(65))
@@ -212,8 +215,11 @@ func alDormir(_ refcon: UnsafeMutableRawPointer?, _ servicio: io_service_t, _ me
     let p = Process()
     p.executableURL = URL(fileURLWithPath: vigilante.comando[0])
     p.arguments = Array(vigilante.comando.dropFirst())
-    try? p.run()
-    p.waitUntilExit()
+    do {
+      try p.run(); p.waitUntilExit()
+      if p.terminationStatus != 0 { emitir(["error": "sin-cierre-al-dormir"]) }
+    }
+    catch { emitir(["error": "sin-cierre-al-dormir"]) }
     IOAllowPowerChange(vigilante.puerto, Int(bitPattern: argumento))
   default: break
   }

@@ -169,9 +169,10 @@ export async function crearPunto({ raizDatos, motivo = "manual", ahora = new Dat
     // V3: el punto de «volver» no caduca mientras esa versión esté instalada.
     // Una bitácora ilegible no autoriza a podar a ciegas.
     let protegido = null;
-    if (estadoSeguro(local, "version-instalada.json")) {
+    const versionDir = dirRetenida(raiz, "version-instalada.json");
+    if (estadoSeguro(versionDir, "version-instalada.json")) {
       try {
-        const e = JSON.parse(readFileSync(join(local, "version-instalada.json"), "utf8"));
+        const e = JSON.parse(readFileSync(join(versionDir, "version-instalada.json"), "utf8"));
         protegido = e.anterior?.punto ?? null;
         if (protegido !== null && !RE_ID.test(protegido)) throw error("restauracion-version-invalida");
       } catch { throw error("restauracion-version-invalida"); }

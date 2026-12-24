@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Administración local de P2; ninguna ruta del receptor `--hogar` administra personas o sesiones (sólo la app de la Mac, `/aparatos`, abre una ventana de enrolamiento y revoca).
+import { retainedPath } from "./lib/volumen-estado.mjs";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgsCLI } from "./lib/cli-args.mjs";
@@ -23,7 +24,7 @@ try {
     if (valor || !["titular", "pareja"].includes(persona)) fail();
     const p = JSON.parse(readFileSync(0, "utf8"));
     if (Object.keys(p).sort().join(",") !== "login,nombre") fail();
-    const c = tomarCandados([join(dir, "personas.json")], { quien: "titular", dispositivo: "mac" });
+    const c = tomarCandados([retainedPath(join(dir, "personas.json"))], { quien: "titular", dispositivo: "mac" });
     try {
       const lista = leerPersonas(dir), previa = lista.find((x) => x.persona === persona);
       if (previa && previa.login !== p.login) revocarTodoHogar(dir, persona);
@@ -33,7 +34,7 @@ try {
     console.log("Persona guardada; la pareja empieza en lectura.");
   } else if (sub === "rol" || sub === "retirar-persona") {
     if (!["titular", "pareja"].includes(persona) || (sub === "rol" ? persona !== "pareja" || !["lectura", "escritura"].includes(valor) : !!valor)) fail();
-    const c = tomarCandados([join(dir, "personas.json")], { quien: "titular", dispositivo: "mac" });
+    const c = tomarCandados([retainedPath(join(dir, "personas.json"))], { quien: "titular", dispositivo: "mac" });
     try {
       const lista = leerPersonas(dir);
       if (!lista.some((p) => p.persona === persona)) fail();

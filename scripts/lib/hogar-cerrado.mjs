@@ -17,6 +17,7 @@ import { PUERTO_HOGAR } from "./hogar-disco.mjs";
 import { hardenServer, NO_FRAMING_DIRECTIVE } from "./server-hardening.mjs";
 
 /** The jobs that run without the captain and may be due while the household is closed. */
+export const REPLAY_DEFERRED = 75;
 export const TRABAJOS = Object.freeze(["avisos", "cfo", "cfo-junta"]);
 const ARCHIVO_PENDIENTES = "trabajos-pendientes.json";
 
@@ -72,7 +73,7 @@ export function salirSiCerrado(trabajo, { raiz, hoy = hoyLocal(), salir = (c) =>
   let marca = "con marca para la próxima apertura";
   try { anotarPendiente(raiz, trabajo, hoy); } catch { marca = "sin poder dejar la marca"; }
   log(`${trabajo}: cerrado — el hogar está cerrado; no hice nada, ${marca}.`);
-  salir(0);
+  salir(process.env.FC_REPLAY === "1" ? REPLAY_DEFERRED : 0);
   return true;
 }
 
@@ -135,7 +136,7 @@ export async function servirSiCerrado(args, { crearServidor, raizPorDefecto, pue
  */
 export function responderSiCerrado(raiz, res, ruta, cabeceras, log = console.log) {
   if (!hogarCerrado(raiz)) return false;
-  log(`  · ${ruta} → 503 (cerrado)`);
+  log("hogar: 503 [cerrado]");
   res.writeHead(503, { ...cabeceras, ...CABECERAS_CERRADO });
   res.end(paginaCerrado(ruta === "/registro" ? "Tu registro" : "finco"));
   return true;

@@ -20,16 +20,16 @@ after(() => rmSync(base, { recursive: true, force: true }));
 
 /** The chip, as far as these tests need it: it keeps a secret behind a blob file, and refuses the way the real helper names its refusals. */
 function chipFalso() {
-  const llamadas = [];
+  const llamadas = [], wrapped = new Map();
   const ejecutar = (bin, args, { entrada }) => {
     llamadas.push({ args, entrada: entrada?.toString() });
     const [orden, blob, envuelto] = args;
     if (orden === "crear") { writeFileSync(blob, "BLOB", { mode: 0o600 }); return { estado: 0, salida: Buffer.alloc(0), errores: "" }; }
-    if (orden === "envolver") { writeFileSync(envuelto, entrada, { mode: 0o600 }); return { estado: 0, salida: Buffer.alloc(0), errores: "" }; }
+    if (orden === "envolver") { const handle = `wrapped-${wrapped.size}`; wrapped.set(handle, Buffer.from(entrada)); writeFileSync(envuelto, handle, { mode: 0o600 }); return { estado: 0, salida: Buffer.alloc(0), errores: "" }; }
     const falla = (error) => ({ estado: 10, salida: Buffer.alloc(0), errores: JSON.stringify({ ok: false, error }) + "\n" });
     if (args.includes("--sin-interaccion")) return falla("interaccion-no-permitida");
     if (readFileSync(blob, "utf8") === "INVALIDA") return falla("llave-no-abre");
-    return { estado: 0, salida: readFileSync(envuelto), errores: "" };
+    return { estado: 0, salida: Buffer.from(wrapped.get(readFileSync(envuelto, "utf8"))), errores: "" };
   };
   return { llamadas, opcionesLlave: { bin: "llave-falsa", ejecutar } };
 }
@@ -43,7 +43,7 @@ function diskutilFalso() {
     if (args.includes("create")) { clave = entrada.toString(); mkdirSync(args.at(-1)); return { estado: 0, salida: "", errores: "" }; }
     if (args.includes("attach")) {
       if (entrada.toString() !== clave) return { estado: 0, salida: "", errores: "Error: Incorrect passphrase" };
-      montados.add(args[args.indexOf("--mountPoint") + 1]);
+      montados.add(args[args.indexOf("-mountpoint") + 1]);
       return { estado: 0, salida: "<plist/>", errores: "" };
     }
     if (args[0] === "eject") { montados.delete(args[1]); return { estado: 0, salida: "", errores: "" }; }
@@ -71,7 +71,10 @@ test("the code is never written to the installation in clear, and the key files 
   const raiz = instalacion(), chip = chipFalso(), disco = diskutilFalso();
   crearVolumen({ raiz, mostrarCodigo: () => {}, pedirCodigo: tecleando(CODIGO), ejecutar: disco.ejecutar, azar: AZAR, ...chip });
   const r = rutasDelVolumen(raiz);
-  // the chip stand-in stores what the real one would encrypt, so only the files that must be private are checked for mode
+  for (const file of readdirSync(r.dir, { recursive: true })) {
+    const path = join(r.dir, file);
+    if (statSync(path).isFile()) assert.equal(readFileSync(path).includes(CODIGO), false, "the installation never persists a clear passphrase");
+  }
   for (const f of [r.blob, r.envuelto, r.estado]) assert.equal(statSync(f).mode & 0o777, 0o600, f);
   assert.equal(statSync(r.dir).mode & 0o777, 0o700);
   assert.deepEqual(chip.llamadas.map((l) => l.args[0]), ["crear", "envolver"]);
@@ -137,7 +140,7 @@ test("opening unwraps with a touch and attaches the image with the passphrase on
   const r = abrirVolumen({ raiz, ejecutar: disco.ejecutar, montado: disco.montado, identidad: disco.identidad, ...chip });
   assert.deepEqual(r, { yaAbierto: false });
   const attach = disco.llamadas[0];
-  assert.deepEqual(attach.args, ["image", "--plist", "--stdinpassphrase", "attach", "--nobrowse", "--mountPoint", rutasDelVolumen(raiz).punto, rutasDelVolumen(raiz).imagen]);
+  assert.deepEqual(attach.args, ["attach", "-plist", "-stdinpass", "-noautoopen", "-nobrowse", "-mountpoint", rutasDelVolumen(raiz).punto, rutasDelVolumen(raiz).imagen]);
   assert.equal(attach.entrada, CODIGO);
   assert.ok(!chip.llamadas[0].args.includes("--sin-interaccion"));
   assert.equal(abrirVolumen({ raiz, ejecutar: disco.ejecutar, montado: disco.montado, identidad: disco.identidad, ...chip }).yaAbierto, true);
@@ -169,6 +172,8 @@ test("a chip key that no longer opens (a fingerprint changed) says to use the co
   recuperarVolumen({ raiz, pedirCodigo: () => codigoParaMostrar(CODIGO), ejecutar: disco.ejecutar, montado: disco.montado, identidad: disco.identidad, ...chip });
   assert.equal(readFileSync(r.blob, "utf8"), "BLOB");
   assert.equal(disco.montados.has(r.punto), true);
+  cerrarVolumen({ raiz, ...disco, tenedores: () => [] });
+  assert.deepEqual(abrirVolumen({ raiz, ...disco, ...chip }), { yaAbierto: false });
   assert.deepEqual(readdirSync(r.dir).sort(), ["codigo.envuelto", "estado.json", "hogar.sparsebundle", "llave.blob"]);
 });
 
@@ -193,7 +198,7 @@ test("activating the volume flips the switch that routes the household into it",
 
 // ---- close -------------------------------------------------------------------------------------------------------
 
-const FINCO = (raiz) => ({ comando: `/opt/node/bin/node ${raiz}/scripts/onboarding-formulario.mjs --app`, cwd: raiz });
+const FINCO = (raiz) => ({ executable: "/opt/node/bin/node", comando: `/opt/node/bin/node ${raiz}/scripts/onboarding-formulario.mjs --app`, cwd: raiz });
 
 test("closing stops finco's own processes, waits for them, then ejects; it never forces", () => {
   const { raiz, disco } = conVolumen();
@@ -245,14 +250,14 @@ test("an eject that diskutil refuses is retried, then reported with who refused;
 
 test("a process is finco's when node runs one of this installation's scripts, by absolute path or from its folder", () => {
   const raiz = "/srv/finco";
-  assert.equal(esProcesoDeFinco({ comando: `/x/node ${raiz}/scripts/cfo.mjs correr`, cwd: "/" }, raiz), true);
-  assert.equal(esProcesoDeFinco({ comando: "/x/node scripts/onboarding-formulario.mjs --app", cwd: raiz }, raiz), true);
-  assert.equal(esProcesoDeFinco({ comando: "/x/node scripts/onboarding-formulario.mjs --app", cwd: "/srv/otro" }, raiz), false);
-  assert.equal(esProcesoDeFinco({ comando: "/usr/bin/python3 server.py", cwd: raiz }, raiz), false);
+  assert.equal(esProcesoDeFinco({ executable: "/x/node", comando: `/x/node ${raiz}/scripts/cfo.mjs correr`, cwd: "/" }, raiz), true);
+  assert.equal(esProcesoDeFinco({ executable: "/x/node", comando: "/x/node scripts/onboarding-formulario.mjs --app", cwd: raiz }, raiz), true);
+  assert.equal(esProcesoDeFinco({ executable: "/x/node", comando: "/x/node scripts/onboarding-formulario.mjs --app", cwd: "/srv/otro" }, raiz), false);
+  assert.equal(esProcesoDeFinco({ executable: "/x/node", comando: "/usr/bin/python3 server.py", cwd: raiz }, raiz), false);
   // Intent: FINC-123 «titular-del-proceso»: the installation's path inside another program's arguments is not finco.
-  assert.equal(esProcesoDeFinco({ comando: `/usr/bin/vim ${raiz}/scripts/cfo.mjs`, cwd: "/" }, raiz), false);
-  assert.equal(esProcesoDeFinco({ comando: `/usr/bin/grep node ${raiz}/scripts/cfo.mjs`, cwd: "/" }, raiz), false);
-  assert.equal(esProcesoDeFinco({ comando: `/x/node --no-warnings ${raiz}/scripts/cfo.mjs correr`, cwd: "/" }, raiz), true);
+  assert.equal(esProcesoDeFinco({ executable: "/x/node", comando: `/usr/bin/vim ${raiz}/scripts/cfo.mjs`, cwd: "/" }, raiz), false);
+  assert.equal(esProcesoDeFinco({ executable: "/x/node", comando: `/usr/bin/grep node ${raiz}/scripts/cfo.mjs`, cwd: "/" }, raiz), false);
+  assert.equal(esProcesoDeFinco({ executable: "/x/node", comando: `/x/node --no-warnings ${raiz}/scripts/cfo.mjs correr`, cwd: "/" }, raiz), true);
 });
 
 test("another disk at the mount point is never opened, recovered into or ejected as the household's", () => {
@@ -262,7 +267,8 @@ test("another disk at the mount point is never opened, recovered into or ejected
   const ajena = () => "ajena";
   assert.throws(() => abrirVolumen({ raiz, ejecutar: disco.ejecutar, montado: disco.montado, identidad: ajena, ...chip }), { codigo: "volumen-punto-ajeno" });
   assert.throws(() => cerrarVolumen({ raiz, ejecutar: disco.ejecutar, montado: disco.montado, identidad: ajena, esperar: () => {} }), { codigo: "volumen-punto-ajeno" });
-  assert.equal(disco.llamadas.some((a) => a[0] === "eject"), false, "a foreign disk is never ejected");
+  assert.throws(() => recuperarVolumen({ raiz, ...disco, ...chip, identidad: ajena, pedirCodigo: () => assert.fail("no recovery prompt") }), { codigo: "volumen-punto-ajeno" });
+  assert.equal(disco.llamadas.some(({ args }) => args[0] === "eject"), false, "a foreign disk is never ejected");
 });
 
 test("a file that lands in the mount point while the touch is pending stops the mount", () => {

@@ -9,6 +9,7 @@ import { closeSync, constants, fstatSync, fsyncSync, ftruncateSync, linkSync, ls
 import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { inventario, tomarHogar } from "./hogar-copia.mjs";
+import { volumeWorkRoot } from "./volumen-estado.mjs";
 import { raizHogar } from "./hogar-unidad.mjs";
 import { MAXIMO_ARCHIVO, abrirZip, escribirZip } from "./datos-zip.mjs";
 import {
@@ -97,7 +98,7 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
   if (carpetaAprobada && (carpetaAprobada.dev !== idDestino.dev || carpetaAprobada.ino !== idDestino.ino)) throw DESTINO_CAMBIO();
   let candado = null, desarmar = () => {};
   // finco's own temporary folder (private to this user, 0700): the ledger copies and the clear .zip live only here until published.
-  const descarte = mkdtempSync(join(tmpdir(), "finco-exportar-"));
+  const descarte = mkdtempSync(join(volumeWorkRoot(instalacion, tmpdir()), "finco-exportar-"));
   try {
     if (!yaBloqueado) {
       try { ({ candado, desarmar } = tomarHogar([instalacion], "datos.exportar")); }

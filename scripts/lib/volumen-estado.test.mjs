@@ -85,3 +85,11 @@ test("the «in use» marker is made once, then refreshed at most every ten secon
   marcarUso(sinVolumen);
   assert.equal(existsSync(rutasDelVolumen(sinVolumen).dir), false);
 });
+
+test("with the volume active and unmounted nothing may be created under the mount point, whatever its name", () => {
+  // Intent: FINC-123 «estado-cerrado»: a new generation or a journal recovery would land in clear under the mount point.
+  const raiz = instalacion(true);
+  assert.throws(() => exigirFueraDeHogarCerrado(join(raiz, "hogares", "22222222-3333-4444-8555-666666666666", "data")), { codigo: "hogar-cerrado" });
+  assert.throws(() => exigirFueraDeHogarCerrado(join(raiz, "hogares", "cualquier-cosa")), { codigo: "hogar-cerrado" });
+  assert.doesNotThrow(() => exigirFueraDeHogarCerrado(join(instalacion(false), "hogares", "22222222-3333-4444-8555-666666666666", "data")), "an inactive volume leaves the installation as it was");
+});

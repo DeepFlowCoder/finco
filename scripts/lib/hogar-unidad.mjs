@@ -6,9 +6,8 @@
 // The pointer is replaced with ONE rename, so a later import can swap the whole household by writing a new
 // generation next to the old one and flipping the pointer, instead of renaming three folders one after another.
 //
-// What belongs to THIS installation, not to the household, never moves: phone access, the advisor key and log,
-// restore points, the installed-version record and the write-invocation log (`esRetenido`). They stay in
-// `<raiz>/data/…`, so a revoked phone stays revoked whatever household is current and no copy of them can go stale.
+// Retained records survive a generation change. With an active volume, private retained records live beside the
+// generations inside the image; version records and session fingerprints remain with the installation.
 //
 // Migrating a legacy install is journaled and resumable: `hogar-migracion.json` lists every entry to move and exists
 // from before the first move until after the pointer is written. Every move is a rename of one entry, so the install
@@ -21,8 +20,8 @@ import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { claveDeRecurso, inventarioDeCandados, liberarAlSalir, recursoDelHogar, retirarCandadoHuerfano, tomarCandados } from "./candado-escritura.mjs";
 import { exigirLibroDelArbol } from "./confinamiento.mjs";
 import { ARCHIVOS_RESTAURABLES } from "./archivos-restaurables.mjs";
-import { esRetenido } from "./hogar-retenido.mjs";
-import { CARPETA_RETENIDA, RETENIDOS_EN_EL_VOLUMEN, dirRetenidaDeInstalacion, estaMontado, volumenActivo } from "./volumen-estado.mjs";
+import { esRetenido, encryptedEntry } from "./hogar-retenido.mjs";
+import { CARPETA_RETENIDA, dirRetenidaDeInstalacion, imagenEnPunto, volumenActivo } from "./volumen-estado.mjs";
 
 export { esRetenido };
 export const CARPETAS_DEL_HOGAR = Object.freeze(["data", "config", "output"]);
@@ -91,7 +90,7 @@ export function hogarCerrado(raiz = process.cwd()) {
   try {
     if (tipo(join(raiz, DIARIO_DE_MIGRACION))) return false;
     // With the encrypted volume active, an unmounted mount point IS the closed household, whatever the pointer says.
-    if (volumenActivo(raiz) && !estaMontado(raiz)) return true;
+    if (volumenActivo(raiz) && imagenEnPunto(raiz) !== "propia") return true;
     const id = leerPuntero(raiz);
     if (id === null) return false;
     const t = tipo(dirDeGeneracion(raiz, id));
@@ -107,16 +106,16 @@ export function hogarCerrado(raiz = process.cwd()) {
  */
 export function exigirFueraDeHogarCerrado(ruta) {
   const partes = resolve(ruta).split(sep);
-  // Anything under the mount point of an active but unmounted volume would land in clear and be hidden by the mount.
-  const m = partes.findIndex((p, k) => p === DIR_GENERACIONES && (ID.test(partes[k + 1] ?? "") || partes[k + 1] === CARPETA_RETENIDA));
-  if (m >= 0 && partes[m + 1] === CARPETA_RETENIDA) {
-    const raizVolumen = partes.slice(0, m).join(sep) || sep;
+  // Anything under the mount point of an active but unmounted volume would land in clear and be hidden by the mount:
+  // a new generation, a journal recovery and the retained folder alike, not only the household the pointer names.
+  for (let k = 0; k < partes.length; k++) {
+    if (partes[k] !== DIR_GENERACIONES) continue;
+    const raizVolumen = partes.slice(0, k).join(sep) || sep;
     let cerrado = false;
-    try { cerrado = volumenActivo(raizVolumen) && !estaMontado(raizVolumen); } catch { cerrado = true; }
+    try { cerrado = volumenActivo(raizVolumen) && imagenEnPunto(raizVolumen) !== "propia"; } catch { cerrado = true; }
     if (cerrado) throw falloHogar("hogar-cerrado", MENSAJE_CERRADO);
-    return;
   }
-  const i = m;
+  const i = partes.findIndex((p, k) => p === DIR_GENERACIONES && ID.test(partes[k + 1] ?? ""));
   if (i < 0) return;
   const raiz = partes.slice(0, i).join(sep) || sep;
   let id = null;
@@ -153,10 +152,13 @@ function exigirCarpetaReal(dir, raiz) {
 export function raizHogar(raiz = process.cwd()) {
   raiz = resolve(raiz);
   if (tipo(join(raiz, DIARIO_DE_MIGRACION))) throw falloHogar("hogar-migracion-pendiente", "Una migración del hogar quedó a medias: ábrela con sh ops/hogar-unidad.sh recuperar.");
+  const activo = volumenActivo(raiz);
+  if (activo && imagenEnPunto(raiz) !== "propia") throw falloHogar("hogar-cerrado", MENSAJE_CERRADO);
   const id = leerPuntero(raiz);
+  // With the volume active the household is in it: no pointer is a missing household, not the clear folders next to the volume.
+  if (id === null && activo) throw falloHogar("hogar-incompleto", "El hogar cifrado está abierto pero no dice dónde está el hogar: no abro otro en su lugar.");
   if (id === null) return raiz;
   const dir = dirDeGeneracion(raiz, id);
-  if (volumenActivo(raiz) && !estaMontado(raiz)) throw falloHogar("hogar-cerrado", MENSAJE_CERRADO);
   exigirCarpetaReal(join(raiz, DIR_GENERACIONES), raiz);
   if (!exigirCarpetaReal(dir, raiz)) throw falloHogar("hogar-incompleto", "El hogar actual no está completo: no abro otro en su lugar.");
   if (readdirSync(dir).length === 0) throw falloHogar("hogar-cerrado", MENSAJE_CERRADO);
@@ -178,8 +180,8 @@ export function rutaHogar(rel, raiz) {
   const base = raizHogar(raiz ?? process.cwd());
   const actual = resolve(raiz ?? process.cwd());
   // The entries of `data/` that hold household data live in the encrypted volume once it is active.
-  const [, nombre, ...resto] = rel.split("/");
-  if (nombre && RETENIDOS_EN_EL_VOLUMEN.includes(nombre.toLowerCase()) && volumenActivo(actual)) return join(actual, DIR_GENERACIONES, CARPETA_RETENIDA, nombre.toLowerCase(), ...resto);
+  const entry = encryptedEntry(rel);
+  if (entry && volumenActivo(actual)) return join(actual, DIR_GENERACIONES, CARPETA_RETENIDA, entry);
   if (esRetenido(rel) || base === actual) return raiz === undefined ? rel : join(raiz, rel);
   return join(base, rel);
 }
@@ -317,6 +319,7 @@ function juzgarInventario(raiz, unidad, entradas) {
 export function migrarHogar(raiz, { alMover, antesDeCandados } = {}) {
   raiz = resolve(raiz);
   exigirRaizPermitida(raiz);
+  if (volumenActivo(raiz)) { raizHogar(raiz); return false; }
   const rutaDiario = join(raiz, DIARIO_DE_MIGRACION);
   if (leerPuntero(raiz) !== null && !tipo(rutaDiario)) return false;
   if (!tipo(rutaDiario) && !CARPETAS_DEL_HOGAR.some((c) => tipo(join(raiz, c)))) return false;

@@ -177,7 +177,7 @@ import { RUTA_APLICADO } from "./lib/categorizacion-aplicado.mjs";
 import { RUTA_SESION } from "./lib/grupos-residuo.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { rutaHogar, servirSiCerrado, responderSiCerrado } from "./lib/hogar-cerrado.mjs";
-import { marcarUso } from "./lib/volumen-estado.mjs";
+import { marcarUso, holdForWindow } from "./lib/volumen-estado.mjs";
 import { escribirBorrador } from "./lib/borrador-disco.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -789,14 +789,9 @@ function proximoApagado() {
   return Math.min(Date.now() + espera * 1000, TECHO);
 }
 
-/**
- * Reinicia la cuenta de inactividad. Se llama cuando hay SEÑAL DE VIDA (la página se cargó, o
- * llegó un envío que los guards rechazaron y ella va a corregir): si hay alguien del otro lado,
- * apagarse es tirar su trabajo. El techo sigue mandando, así que esto no vuelve inmortal al
- * receptor — sólo deja de castigar a quien está escribiendo.
- */
-function reiniciarReloj() {
-  marcarUso(RAIZ_COBERTURA_APP); // every caller is a request its door accepted: that is what keeps the volume open
+/** Restart the receiver timer on launch, but renew the volume lease only on an accepted request. */
+function reiniciarReloj(actividad = true) {
+  if (actividad) marcarUso(RAIZ_COBERTURA_APP);
   // LA PUERTA PERMANENTE NO TIENE RELOJ (§14-J-2 guard 7): lo que caduca es la SESIÓN, no el proceso.
   if (MODO_TABLERO) return null;
   if (reloj) clearTimeout(reloj);
@@ -1242,8 +1237,9 @@ function falloDelReceptor(res, e) {
 // `config/` y `.git` en la red privada del capitán una vez. Lo que sale a la tailnet lo decide
 // `tailscale serve`, que es reversible y se ve en `tailscale serve status`.
 apretarAlArrancar(RAIZ_COBERTURA_APP); // before the first request: modes wider than 0700/0600 are closed (FINC-50)
+if (MODO_APP_LOCAL) holdForWindow(RAIZ_COBERTURA_APP, servidor);
 servidor.listen(puerto, "127.0.0.1", () => {
-  const cuando = reiniciarReloj();
+  const cuando = reiniciarReloj(false);
   console.log("");
   console.log("  ███ ENCENDIDO — el receptor está escuchando");
   const quien = MODO_TABLERO ? "el TABLERO del teléfono (puerta permanente)" : MODO_PAGOS ? "«Pagos y deuda» (pantalla de sesión)" : MODO_APP_LOCAL ? "la APP LOCAL" : `ingreso '${etiqueta}'`;

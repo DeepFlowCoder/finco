@@ -22,18 +22,17 @@ import { join } from "node:path";
 import { permisoDeLibro, RAIZ_DEL_ARBOL } from "../confinamiento.mjs";
 import { NOMBRES_DE_HERRAMIENTA } from "./herramientas.mjs";
 import { parsearBitacora, RESULTADOS, validarLinea } from "./bitacora.mjs";
-import { dirRetenidaDeInstalacion } from "../volumen-estado.mjs";
+import { retainedPath } from "../volumen-estado.mjs";
 
-// Fixed when the process starts: with the encrypted volume active the log lives in the volume. A process that began before
-// the household moved there keeps the old folder until it is restarted, which the move's own step does.
-export const DIR_BITACORA_DEFAULT = join(dirRetenidaDeInstalacion(RAIZ_DEL_ARBOL, "asesor"), "asesor");
+// This is the logical name. Resolve it at each operation, including writes by an already-open transmitter.
+export const DIR_BITACORA_DEFAULT = join(RAIZ_DEL_ARBOL, "data", "asesor");
 const ARCHIVO = "bitacora.jsonl";
 const CLAVE = "clave";
 
 const { O_WRONLY, O_RDONLY, O_APPEND, O_CREAT, O_EXCL, O_NOFOLLOW } = constants;
 
 function exigirDirDelArbol(dir) {
-  const p = permisoDeLibro(dir);
+  const p = permisoDeLibro(retainedPath(dir));
   if (!p.ok) {
     const e = new Error(`bitacora-fuera-del-arbol (${p.motivo})`);
     e.code = "bitacora-fuera-del-arbol";
@@ -83,11 +82,11 @@ export function abrirBitacora({ dir = DIR_BITACORA_DEFAULT } = {}) {
     dir: real,
     ruta,
     clave: clave(real),
-    leer: () => parsearBitacora(leerSinSeguirEnlace(ruta) ?? ""),
+    leer: () => parsearBitacora(leerSinSeguirEnlace(retainedPath(ruta)) ?? ""),
     anotar(linea) {
       const e = validarLinea(linea);
       if (e) throw new Error(`linea-de-bitacora-invalida:${e}`);
-      const fd = openSync(ruta, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW, 0o600);
+      const fd = openSync(retainedPath(ruta), O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW, 0o600);
       try { writeSync(fd, `${JSON.stringify(linea)}\n`); fsyncSync(fd); } finally { closeSync(fd); }
     },
   };

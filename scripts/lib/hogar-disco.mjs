@@ -1,6 +1,7 @@
 // P2: personas y sesiones de acceso; jamás abre el libro. El juez del teléfono
 // conserva los plazos, fallos, revocación y comparación de hashes.
-import { join } from "node:path";
+import { retainedPath } from "./volumen-estado.mjs";
+import { dirname, join } from "node:path";
 import { mkdirSync } from "node:fs";
 import { archivoSeguro } from "./version-restaurar.mjs";
 import { validarPersonas, PERSONAS_HOGAR } from "./personas-hogar.mjs";
@@ -22,8 +23,9 @@ export function preparar(dir) {
   if (!s) mkdirSync(dir, { recursive: true, mode: 0o700 });
 }
 export function leerPersonas(dir) {
-  archivoSeguro(dir, "personas.json");
-  const b = leerBytesPrivados(join(dir, "personas.json"));
+  const archivo = retainedPath(join(dir, "personas.json"));
+  archivoSeguro(dirname(archivo), "personas.json");
+  const b = leerBytesPrivados(archivo);
   let personas;
   try { personas = b === null ? [] : JSON.parse(b); } catch { throw error("lista-personas-invalida"); }
   if (validarPersonas(personas).length) throw error("lista-personas-invalida");
@@ -31,9 +33,10 @@ export function leerPersonas(dir) {
 }
 export function guardarPersonas(dir, personas) {
   if (validarPersonas(personas).length) throw error("lista-personas-invalida");
-  preparar(dir);
-  archivoSeguro(dir, "personas.json");
-  escribirPrivado(join(dir, "personas.json"), JSON.stringify(personas) + "\n");
+  const archivo = retainedPath(join(dir, "personas.json"));
+  archivoSeguro(dirname(archivo), "personas.json");
+  preparar(dirname(archivo));
+  escribirPrivado(archivo, JSON.stringify(personas) + "\n");
   if (JSON.stringify(leerPersonas(dir)) !== JSON.stringify(personas)) throw error("personas-no-verificadas");
 }
 

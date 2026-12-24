@@ -8,7 +8,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ARCHIVO_PUNTERO, DIR_GENERACIONES, dirRetenida, hogarCerrado, raizHogar } from "./hogar-unidad.mjs";
+import { ARCHIVO_PUNTERO, DIR_GENERACIONES, dirRetenida, hogarCerrado, raizHogar, rutaHogar } from "./hogar-unidad.mjs";
 import { abrirVolumen, activarVolumen, cerrarVolumen, crearVolumen, exigirPuntoVacio } from "./volumen-hogar.mjs";
 import { estaMontado, rutasDelVolumen } from "./volumen-estado.mjs";
 import { codigoNuevo, codigoParaMostrar } from "./volumen-codigo.mjs";
@@ -18,15 +18,16 @@ const ID = "11111111-2222-4333-8444-555555555555";
 const CODIGO = codigoNuevo(() => Buffer.alloc(20, 0x5a));
 
 /** The chip stand-in: keeps the secret in the wrapped file, refuses a non-interactive call like the real helper does. */
+const secrets = new Map();
 const chip = {
   bin: "llave-falsa",
   ejecutar: (bin, args, { entrada }) => {
     const [orden, blob, envuelto] = args;
     const ok = (salida = "") => ({ estado: 0, salida: Buffer.from(salida), errores: "" });
     if (orden === "crear") { writeFileSync(blob, "BLOB", { mode: 0o600 }); return ok(); }
-    if (orden === "envolver") { writeFileSync(envuelto, entrada, { mode: 0o600 }); return ok(); }
+    if (orden === "envolver") { secrets.set(blob, Buffer.from(entrada)); writeFileSync(envuelto, "opaque", { mode: 0o600 }); return ok(); }
     if (args.includes("--sin-interaccion")) return { estado: 10, salida: Buffer.alloc(0), errores: '{"error":"interaccion-no-permitida"}' };
-    return ok(readFileSync(envuelto, "utf8"));
+    return ok(secrets.get(blob));
   },
 };
 
@@ -34,7 +35,8 @@ let raiz;
 before(() => { if (enMac) raiz = mkdtempSync(join(tmpdir(), "volumen-mac-")); });
 after(() => {
   if (!raiz) return;
-  if (estaMontado(raiz)) spawnSync("diskutil", ["eject", rutasDelVolumen(raiz).punto]);
+  if (estaMontado(raiz)) cerrarVolumen({ raiz });
+  assert.equal(estaMontado(raiz), false, "never remove a mounted tree");
   rmSync(raiz, { recursive: true, force: true });
 });
 
@@ -59,6 +61,15 @@ test("a real encrypted volume opens at an empty mount point, holds the household
   assert.equal(raizHogar(raiz), join(r.punto, ID));
   assert.equal(dirRetenida(join(r.punto, ID, "data"), "restauracion"), join(r.punto, "_retenido"));
   writeFileSync(join(r.punto, ID, "data", "nota.txt"), "hogar inventado");
+  // Only retained household data is installation-wide; losing the pointer must not select an unencrypted household.
+  const dentro = join(r.punto, "_retenido");
+  assert.equal(rutaHogar("data/./asesor/bitacora.jsonl", raiz), join(dentro, "asesor", "bitacora.jsonl"));
+  assert.equal(rutaHogar("data/Restauracion/p1", raiz), join(dentro, "restauracion", "p1"));
+  assert.equal(rutaHogar("data/invocaciones-escritura.log", raiz), join(dentro, "invocaciones-escritura.log"));
+  assert.equal(rutaHogar("config/asesor/clave", raiz), join(r.punto, ID, "config", "asesor", "clave"), "config/asesor is the household's, not the retained asesor");
+  rmSync(join(raiz, ARCHIVO_PUNTERO));
+  assert.throws(() => raizHogar(raiz), { codigo: "hogar-incompleto" });
+  writeFileSync(join(raiz, ARCHIVO_PUNTERO), ID + "\n");
   assert.equal(abrirVolumen({ raiz, opcionesLlave: chip }).yaAbierto, true);
 
   const sosten = spawn("sleep", ["30"], { cwd: join(r.punto, ID, "data"), stdio: "ignore" });

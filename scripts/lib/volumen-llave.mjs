@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const CONTEXTO_DEL_HOGAR = "finco-hogar-v1";
+const CONTEXTO_DEL_HOGAR = "finco-hogar-v1";
 const FUENTE = join(dirname(fileURLToPath(import.meta.url)), "llave-chip.swift");
 
 export const falloVolumen = (codigo, texto) => Object.assign(new Error(texto), { codigo });
