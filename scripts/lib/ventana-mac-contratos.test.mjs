@@ -1,6 +1,6 @@
 // ventana-mac-contratos.test — contracts of the package that the Mac window reads as text. What the window draws on
 // screen is measured by the window's harness (`tests/herramientas/ventana-mac`) on a Mac; here we only check that the
-// window's Go menu and the app's top bar point to the SAME destinations.
+// window's Go menu keeps the four destinations every household role sees in the app's top bar; the owner-only CFO is not in it.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -13,7 +13,7 @@ import { pagina } from "./app-local/pantallas/marco.mjs";
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SWIFT = join(RAIZ, "scripts", "ventana-mac");
 
-test("⌘1 to ⌘4 lead to the SAME four destinations, in the same order, as the app's top bar", () => {
+test("The native menu uses the four shared navigation shortcuts, never the owner-only CFO", () => {
   const html = pagina({ titulo: "t", encabezado: "e", cuerpo: "c" });
   const barra = [...html.matchAll(/<a [^>]*href="(\/[a-z]+)"[^>]*>\s*(?:<svg[\s\S]*?<\/svg>)?\s*<span[^>]*>([^<]+)</g)]
     .slice(0, 4).map((m) => [m[2], m[1]]);

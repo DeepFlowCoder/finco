@@ -15,7 +15,7 @@ recibo 0265 (archivo privado), `0268`, `0271`, `0272`, `0299`.
 uses the same seven steps as the project instructions; other tools are available only on request. Both the full-meeting
 button and the scheduler use `pedidoDeJunta` so the transmitter enforces the advertised ceiling even if a step repeats.
 New tools must list their keys and receive separate approval (§frontera-R0). → receipt 0455 (private archive).
-**«Tu CFO» launches the existing client** (FC-Entries 078, 088). `asesor/consulta-cfo.mjs` runs the person's
+**«Tu CFO» launches the existing client** (FC-Entries 078, 108). `asesor/consulta-cfo.mjs` runs the person's
 unmodified `claude -p` with a single MCP transmitter, no built-in tools and no session persistence. Both chat
 and weekly meeting read the same local model preference. An unset preference adds no model flag. The shared audit counts all monthly envelopes. The temporary receipt (FC-Entry 089) contains only this run’s audited tool names and outcomes. Only a completed receipt certifies the count. Losing it or failing to remove its directory never cancels delivery. See `asesor/consulta-cfo.test.mjs`.
 

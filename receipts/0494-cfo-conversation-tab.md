@@ -21,5 +21,5 @@ or proposal link in the chat.
 
 ## note
 
-FC-Entry 088 moves the existing CFO rather than adding a second agent. The monthly cap, tool set and
+FC-Entry 108 moves the existing CFO rather than adding a second agent. The monthly cap, tool set and
 proposal review remain unchanged. These checks did not use a real subscription or a physical phone.

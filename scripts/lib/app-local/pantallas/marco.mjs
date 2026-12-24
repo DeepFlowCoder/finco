@@ -416,7 +416,7 @@ export function erroresDelJuez(errores) {
  * arriba de la ceja, en acento. `sinDestino` es de las páginas que no pertenecen a ningún destino: la de rechazo y
  * el aviso de «Los montos están ocultos».
  */
-export function pagina({ titulo, encabezado, cuerpo, acuse = null, huecos = [], sinCabeza = false, aPortada = "a la portada", cabecera = null, css = "", actual = null, ceja = "Finanzas del hogar", lado = "", debajo = "", volver = null, refrescar = null }) {
+export function pagina({ titulo, encabezado, cuerpo, acuse = null, huecos = [], sinCabeza = false, aPortada = "a la portada", cabecera = null, css = "", actual = null, ceja = "Finanzas del hogar", lado = "", debajo = "", volver = null, refrescar = null, sinDestino = false }) {
   const aqui = actual ? RUTA_DE_PAGINA[actual] : null;
   const destinos = DESTINOS_DE_NAV;
   const nav = destinos

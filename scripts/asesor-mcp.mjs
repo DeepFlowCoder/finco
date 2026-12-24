@@ -4,7 +4,7 @@
 // stdout lo lee Claude Desktop y lo manda a Anthropic.
 //
 // Two durable writes: the monthly audit and proposals awaiting local review. The ledger stays read-only.
-// Local launches may also write a private temporary receipt of tool names and outcomes (FC-Entry 089).
+// Local launches may also write a private temporary receipt of tool names and outcomes (FC-Entry 109).
 // The audit must succeed before delivery; failed audit writes roll back staged proposals. Losing the
 // optional progress receipt must not roll them back or deny a delivery already counted in the audit.
 

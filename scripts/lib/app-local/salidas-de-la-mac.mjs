@@ -43,9 +43,9 @@ export const REGISTRO_DE_SALIDAS = Object.freeze([
     id: "asesor",
     nombre: "El sobre del asesor",
     hacia: "Claude (Anthropic)",
-    // The conditions are ONE text (`asesor/condiciones.mjs`): the junta's confirmation, «Tu semana» and this panel say the same words.
-    lleva: `${[0, 1, 4].map((k) => lineasDeCondiciones()[k]).join(" ")} Una consulta tuya en Tu semana manda además lo que escribes y las vueltas anteriores, tal como las escribiste y aunque no se emita ningún sobre: la garantía de nombres es del sobre y de los datos del libro, no de ese texto, así que escribe sin nombres ni cifras.`,
-    cambio: Object.freeze({ ruta: `${RUTAS.registro}#lo-que-corre-solo`, texto: "Se enciende o se apaga en «Lo que corre solo» (la junta del CFO); una consulta tuya en Tu semana también lo manda." }),
+    // The conditions are ONE text (`asesor/condiciones.mjs`): the junta's confirmation, «Tu semana», «Tu CFO» and this panel say the same words.
+    lleva: `${[0, 1, 4].map((k) => lineasDeCondiciones()[k]).join(" ")} Una consulta tuya en Tu CFO manda además lo que escribes y las vueltas anteriores, tal como las escribiste y aunque no se emita ningún sobre: la garantía de nombres es del sobre y de los datos del libro, no de ese texto, así que escribe sin nombres ni cifras.`,
+    cambio: Object.freeze({ ruta: `${RUTAS.registro}#lo-que-corre-solo`, texto: "Se enciende o se apaga en «Lo que corre solo» (la junta del CFO); una consulta tuya en Tu CFO también lo manda." }),
     estadoDe: (f) => {
       const junta = f.agentes?.find((x) => x.id === "junta");
       if (!junta || junta.estado === "desconocido") return "desconocida";

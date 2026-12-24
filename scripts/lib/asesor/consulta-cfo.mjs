@@ -1,4 +1,4 @@
-// Chat and weekly meetings use the same Claude Code launcher and sole advisor transmitter (FC-Entries 078, 088).
+// Chat and weekly meetings use the same Claude Code launcher and sole advisor transmitter (FC-Entries 078, 108).
 // The launcher reads only audited lookup metadata. Desktop uses the same monthly budget but its
 // tool calls do not belong in this invocation's receipt.
 
@@ -12,7 +12,7 @@ import { hasSensitive } from "../finance-recognizers.mjs";
 import { hoyLocal } from "../fecha-local.mjs";
 import { decidirSalida } from "./bitacora.mjs";
 import { instruccionesDelCFO, META_SOBRES_DE_LA_JUNTA, PASOS_DE_LA_JUNTA } from "./junta.mjs";
-import { DIR_BITACORA_DEFAULT, leerBitacora } from "./bitacora-disco.mjs";
+import { DIR_BITACORA_DEFAULT, leerBitacora, runLog } from "./bitacora-disco.mjs";
 import { tomarCandado } from "./candado-consulta.mjs";
 
 const SERVIDOR = fileURLToPath(new URL("../../asesor-mcp.mjs", import.meta.url));
@@ -171,10 +171,10 @@ function correr(claude, args, { entrada, cwd, env, tiempoMs }) {
 
 /**
  * `historial` son las vueltas anteriores del hilo (§asesor-A9), con las respuestas tal como las dio el modelo.
- * @param {{pregunta:string, junta?:string|null, historial?:{pregunta:string,respuesta:string}[], db:string, bitacora?:string, hoy?:string, claude?:string, env?:object, ahora?:Date, tiempoMs?:number, topeCorrida?:number|null, onLookups?:Function|null, bind?:(()=>string|null)|null}} o
+ * @param {{pregunta:string, junta?:string|null, historial?:{pregunta:string,respuesta:string}[], db:string, bitacora?:string, hoy?:string, claude?:string, env?:object, ahora?:Date, tiempoMs?:number, onLookups?:Function|null, bind?:(()=>string|null)|null}} o
  * @returns {Promise<{ok:true, pregunta:string, respuesta:string, mapa:string|null, cleanupFailed?:boolean, sobres:number|null, herramientas:string[]|null, tope:boolean|null, limitReason?:string}|{ok:false, motivo:string, cleanupFailed?:boolean, sobres?:number|null, herramientas?:string[]|null}>}
  */
-export async function consultarAlCFO({ pregunta, junta = null, historial = [], db, bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal(), claude = "claude", env = process.env, ahora = new Date(), tiempoMs = TIEMPO_MAX_MS, topeCorrida = null, onLookups = null, bind = null }) {
+export async function consultarAlCFO({ pregunta, junta = null, historial = [], db, bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal(), claude = "claude", env = process.env, ahora = new Date(), tiempoMs = TIEMPO_MAX_MS, onLookups = null, bind = null }) {
   const pedido = junta ? pedidoDeJunta(junta) : null;
   const p = pedido ? { ok: true, pregunta: pedido.pregunta } : juzgarPregunta(pregunta);
   if (!p.ok) return p;
@@ -184,12 +184,12 @@ export async function consultarAlCFO({ pregunta, junta = null, historial = [], d
   // El candado de archivo cubre lo que `enCurso` no: la junta de los lunes corre en otro proceso (FC-Entry 080).
   const candado = tomarCandado(bitacora, { vidaMaxMs: tiempoMs + 60_000 });
   if (!candado.ok) { enCurso = false; return { ok: false, motivo: candado.motivo }; }
-  try { return await lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env: entornoDeClaude(env), ahora, tiempoMs, topeCorrida, onLookups, bind }); } finally { candado.soltar(); enCurso = false; }
+  try { return await lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env: entornoDeClaude(env), ahora, tiempoMs, onLookups, bind }); } finally { candado.soltar(); enCurso = false; }
 }
 
 let enCurso = false;
 
-async function lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env, ahora, tiempoMs, topeCorrida, onLookups, bind }) {
+async function lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env, ahora, tiempoMs, onLookups, bind }) {
   const antes = leerBitacora({ dir: bitacora });
   if (antes.existe && !antes.ok) return { ok: false, motivo: "bitacora-ilegible" };
   const model = readCfoModel(bitacora);
@@ -205,8 +205,10 @@ async function lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env, ah
     const run = basename(cwd);
     const receipt = runLog(run, true);
     onLookups?.(receipt?.read ?? (() => null));
-    const r = await correr(claude, argumentosDeClaude({ db, bitacora, hoy, sistema: pedido?.sistema, topeCorrida: topeCorrida ?? pedido?.topeCorrida, origen: pedido?.origen, herramientas: pedido?.herramientas, model, aliasMap: aliasMap ?? "unavailable", run: receipt ? run : null }), { entrada: entradaDeLaConsulta(historial, p.pregunta), cwd, env, tiempoMs });
+    const r = await correr(claude, argumentosDeClaude({ db, bitacora, hoy, sistema: pedido?.sistema, topeCorrida: pedido?.topeCorrida, origen: pedido?.origen, herramientas: pedido?.herramientas, model, aliasMap: aliasMap ?? "unavailable", run: receipt ? run : null }), { entrada: entradaDeLaConsulta(historial, p.pregunta), cwd, env, tiempoMs });
     const gasto = gastoDeLasLineas(receipt?.read(true) ?? null);
+    // The temporary receipt keeps only tool names and outcomes, so the cap that stopped a meeting is told apart by the run's own count.
+    if (gasto.tope && !gasto.limitReason) gasto.limitReason = pedido?.topeCorrida && gasto.sobres >= pedido.topeCorrida ? "tope-de-la-corrida" : "tope-del-mes";
     const respuesta = r.error ? null : respuestaDeLaSalida(r.salida);
     result = respuesta ? { ok: true, pregunta: p.pregunta, respuesta, mapa: aliasMap ?? null, ...gasto }
       : { ok: false, motivo: r.error ?? "sin-respuesta", sobres: gasto.sobres, herramientas: gasto.herramientas };

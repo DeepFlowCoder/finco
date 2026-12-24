@@ -1,5 +1,5 @@
 // The bounded thread is private to the process. Model history and the display frozen for each turn
-// are separate: local debt names must never go back to Claude (FC-Entries 079 and 088).
+// are separate: local debt names must never go back to Claude (FC-Entries 079 and 108).
 
 import { randomBytes } from "node:crypto";
 

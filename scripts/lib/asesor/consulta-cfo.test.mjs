@@ -1,4 +1,4 @@
-// FC-Entries 078–081 and 088: the synthetic household uses a stand-in Claude client but the real
+// FC-Entries 078–081 and 108: the synthetic household uses a stand-in Claude client but the real
 // MCP transmitter, so the envelope, audit trail and usage limit are exercised across the process boundary.
 
 import test from "node:test";
@@ -244,7 +244,7 @@ test("the judge stops only recognized identifiers and the screen says what leave
   const e = entorno();
   try {
     const a = await app(e);
-    const v = await a.ver();
+    const v = await a.get('/cfo');
     assert.doesNotMatch(v.cuerpo, /Escribe sin nombres ni cifras/);
     assert.match(v.cuerpo, notice);
     assert.match(v.cuerpo, /Los totales del libro salen en el sobre del asesor, bajo nombres inventados; de las condiciones de abajo, sólo la promesa de nombres inventados se refiere al libro\./);
@@ -306,8 +306,8 @@ test("the manual full meeting delivers only the envelopes advertised on its butt
     const { get, submit } = await app(e, { llamadas: calls });
     const forms = [...(await get("/cfo")).cuerpo.matchAll(/<form method="post" action="([^"]+)"[^>]*>([\s\S]*?)<\/form>/g)];
     const form = forms.find(([, , body]) => body.includes(">Junta completa ("));
-    assert.ok(form, "the week page offers a full meeting");
-    const button = /<button [^>]*name="([^"]+)" value="([^"]+)"[^>]*>Junta completa \([^<]*hasta (\d+)\)<\/button>/.exec(form[2]);
+    assert.ok(form, "the chat page offers a full meeting");
+    const button = /<button [^>]*name="([^"]+)" value="([^"]+)"[^>]*>Junta completa \([^<]*hasta (\d+)[^<]*\)<\/button>/.exec(form[2]);
     assert.ok(button, "the button names its maximum");
     const [, name, value, advertised] = button;
     const limit = Number(advertised);
@@ -324,8 +324,8 @@ test("the manual full meeting delivers only the envelopes advertised on its butt
   } finally { e.limpiar(); }
 });
 
-test("la página ofrece los botones de la junta sin JavaScript y dice que recargar vuelve a preguntar", async () => {
-test("The chat retains the meeting buttons and refreshing the result spends no envelopes", async () => {  const e = entorno();
+test("The chat retains the meeting buttons and refreshing the result spends no envelopes", async () => {
+  const e = entorno();
   try {
     const { preguntar, get } = await app(e, { llamadas: ["deuda-total"] });
     const v = await get('/cfo');
@@ -560,7 +560,7 @@ test("una vuelta que falla no se guarda y el hilo sigue en la página; la pregun
     assert.match(cifra.cuerpo, /dato sensible que finco reconoce \(por ejemplo, un número de cuenta o de tarjeta, un correo o una ruta de tu carpeta\)/);
     // An e-mail is refused by the same gate, with the same words.
     const correo = await bueno.preguntar(`Escríbele a ${["alguien", "@", "gmail", ".com"].join("")}`, { hilo: id });
-    const refused = correo.cuerpo.slice(correo.cuerpo.indexOf("data-consulta-cfo-negada"));
+    const refused = correo.cuerpo.slice(correo.cuerpo.indexOf('role="alert"'));
     assert.match(refused.slice(0, refused.indexOf("</p>")), /un correo/);
     assert.equal(hilos.leer(id).length, 1);
     const sinHilo = almacenConReloj().hilos;
@@ -793,7 +793,7 @@ test("el claude lanzado recibe el entorno armado: sin secretos del padre y con e
   }
 });
 
-// FC-Entry 088: select the model once for both launches, without changing Claude Code's sign-in.
+// FC-Entry 108: select the model once for both launches, without changing Claude Code's sign-in.
 test('Model choice persists across visits and both the chat and weekly meeting use it', async () => {
   const e = entorno();
   try {
@@ -877,7 +877,7 @@ test('A proposed change links to its existing review and does not offer to apply
   } finally { e.limpiar(); }
 });
 
-// FC-Entry 088: implicit submit sends what was typed; stale tabs cannot send or clear newer history.
+// FC-Entry 108: implicit submit sends what was typed; stale tabs cannot send or clear newer history.
 test('Enter submits the typed question and an older tab cannot send or clear unseen turns', async () => {
   const e = entorno();
   try {
@@ -957,7 +957,7 @@ async function whilePaused(e, run, inspect) {
   return completion;
 }
 
-// FC-Entry 089: losing the optional progress receipt must never cancel an audited delivery.
+// FC-Entry 109: losing the optional progress receipt must never cancel an audited delivery.
 for (const fault of ['removed', 'read-only', 'restored']) test(`Loss of progress preserves delivery, the monthly audit, and proposal review: ${fault}`, async () => {
   const e = entorno();
   let directory;
