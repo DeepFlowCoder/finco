@@ -9,13 +9,13 @@ import { fileURLToPath } from "node:url";
 import { conCerrojo, estaMontado, rutasDelVolumen } from "./volumen-estado.mjs";
 import { cerrarVolumen } from "./volumen-hogar.mjs";
 
-export const INACTIVIDAD_MS = 15 * 60 * 1000;
-export const VUELTA_MS = 15 * 1000;
+const INACTIVIDAD_MS = 15 * 60 * 1000;
+const VUELTA_MS = 15 * 1000;
 /** A tick this much later than planned means the process was not running: the Mac slept. */
 const SALTO_DE_SUENO_MS = 30 * 1000;
 
 /** Why the volume should close now, or null. Pure. `ultimaVuelta` is null on the first tick. */
-export function motivoDeCierre({ ahora, ultimoUso, ultimaVuelta, inactividadMs = INACTIVIDAD_MS, vueltaMs = VUELTA_MS }) {
+function motivoDeCierre({ ahora, ultimoUso, ultimaVuelta, inactividadMs = INACTIVIDAD_MS, vueltaMs = VUELTA_MS }) {
   if (ultimaVuelta !== null && ahora - ultimaVuelta > vueltaMs + SALTO_DE_SUENO_MS) return "sueno";
   if (ahora - ultimoUso >= inactividadMs) return "inactividad";
   return null;

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { binarioLlave, desenvolverSecreto, llamarLlave } from "./volumen-llave.mjs";
+import { binarioLlave, crearLlave, desenvolverSecreto } from "./volumen-llave.mjs";
 
 let base;
 before(() => { base = mkdtempSync(join(tmpdir(), "volumen-llave-")); });
@@ -23,9 +23,9 @@ test("each helper refusal reaches the caller under the name and words finco spea
     "secure-enclave-no-disponible": ["llave-sin-chip", /Secure Enclave/],
   };
   for (const [error, [codigo, texto]] of Object.entries(casos)) {
-    assert.throws(() => llamarLlave(["desenvolver"], { bin: "x", ejecutar: falla(error) }), (e) => e.codigo === codigo && texto.test(e.message), error);
+    assert.throws(() => desenvolverSecreto("b", "w", { bin: "x", ejecutar: falla(error) }), (e) => e.codigo === codigo && texto.test(e.message), error);
   }
-  assert.throws(() => llamarLlave(["x"], { bin: "x", ejecutar: () => ({ estado: 1, salida: Buffer.alloc(0), errores: "no es json" }) }), { codigo: "llave-fallo" });
+  assert.throws(() => crearLlave("b", { bin: "x", ejecutar: () => ({ estado: 1, salida: Buffer.alloc(0), errores: "no es json" }) }), { codigo: "llave-fallo" });
 });
 
 test("a non-interactive unwrap passes --sin-interaccion, and the secret comes back only as the helper's stdout", () => {

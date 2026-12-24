@@ -1,6 +1,7 @@
 // The encrypted household volume: create it, open it with a fingerprint, close it, recover it with the code.
 //
-// An AES-256 APFS sparse bundle made and attached with `diskutil image` (`hdiutil` is deprecated in macOS 27). Its
+// An AES-256 APFS sparse bundle made with `diskutil image` (`hdiutil` is deprecated in macOS 27) and attached with
+// `hdiutil attach`, the only attach that can refuse auto-open. Its
 // passphrase IS the recovery code (`volumen-codigo.mjs`); the Secure Enclave key wraps that passphrase, so a
 // fingerprint opens the volume in about a second and the code alone opens it on any other Mac. It mounts at
 // `<raiz>/hogares` and only there, only when that folder is empty: a file written under a mount point while the volume
@@ -67,7 +68,7 @@ function adjuntar(raiz, passphrase, ejecutar, punto, montado, identidad) {
 export function estadoDelVolumen(raiz) {
   const e = leerEstadoVolumen(raiz);
   if (e === null) return { configurado: false, activo: false, abierto: false };
-  return { configurado: true, activo: e.activo, abierto: imagenEnPunto(raiz) === "propia" };
+  return { configurado: true, activo: e.activo, abierto: identidadFresca(raiz) === "propia" };
 }
 
 /**
@@ -115,9 +116,12 @@ export function activarVolumen(raiz) {
 
 /**
  * Opens the volume with a touch. `sinInteraccion` is what a scheduled job uses: it fails at once, with no prompt, and
- * mounts nothing. Returns `{yaAbierto}`; the passphrase lives in memory for the length of one `diskutil` call.
+ * mounts nothing. Returns `{yaAbierto}`; the passphrase lives in memory for the length of one `hdiutil` or `diskutil` call.
  */
-export function abrirVolumen({ raiz, sinInteraccion = false, razon, punto, ejecutar = ejecutarProceso, montado = estaMontado, identidad = imagenEnPunto, opcionesLlave = {} }) {
+// Opening, closing and the status line ask the system again; the resolvers on every request use the remembered attach.
+const identidadFresca = (raiz, punto) => imagenEnPunto(raiz, punto, { reverificar: true });
+
+export function abrirVolumen({ raiz, sinInteraccion = false, razon, punto, ejecutar = ejecutarProceso, montado = estaMontado, identidad = identidadFresca, opcionesLlave = {} }) {
   const r = rutasDelVolumen(raiz);
   punto ??= r.punto;
   if (leerEstadoVolumen(raiz) === null) throw falloVolumen("volumen-no-configurado", "Esta instalación no tiene un volumen cifrado.");
@@ -140,7 +144,7 @@ export function abrirVolumen({ raiz, sinInteraccion = false, razon, punto, ejecu
  * the code opens the volume and a NEW chip key wraps it. The old pair is replaced only after the new one is whole, and
  * a crash between the two renames leaves a pair that does not match, which the code repairs by running this again.
  */
-export function recuperarVolumen({ raiz, pedirCodigo, punto, ejecutar = ejecutarProceso, montado = estaMontado, identidad = imagenEnPunto, opcionesLlave = {} }) {
+export function recuperarVolumen({ raiz, pedirCodigo, punto, ejecutar = ejecutarProceso, montado = estaMontado, identidad = identidadFresca, opcionesLlave = {} }) {
   const r = rutasDelVolumen(raiz);
   punto ??= r.punto;
   if (leerEstadoVolumen(raiz) === null) throw falloVolumen("volumen-no-configurado", "Esta instalación no tiene un volumen cifrado.");
@@ -210,7 +214,7 @@ const esperarPor = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4))
  * what they are writing); anything else that holds it stops the close, and is named. Nothing is ever forced: forcing
  * the detach under an open ledger damages what its holder sees.
  */
-export function cerrarVolumen({ raiz, ejecutar = ejecutarProceso, montado = estaMontado, identidad = imagenEnPunto, tenedores = tenedoresPorDefecto, leerProceso = leerProcesoPorDefecto, terminar = (pid) => process.kill(pid, "SIGTERM"), esperar = esperarPor, esperaMs = 10000 }) {
+export function cerrarVolumen({ raiz, ejecutar = ejecutarProceso, montado = estaMontado, identidad = identidadFresca, tenedores = tenedoresPorDefecto, leerProceso = leerProcesoPorDefecto, terminar = (pid) => process.kill(pid, "SIGTERM"), esperar = esperarPor, esperaMs = 10000 }) {
   const r = rutasDelVolumen(raiz);
   return conCerrojo(raiz, "operacion", () => cerrarSinCerrojo({ raiz, r, ejecutar, montado, identidad, tenedores, leerProceso, terminar, esperar, esperaMs }));
 }

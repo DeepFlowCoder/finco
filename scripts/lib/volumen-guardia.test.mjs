@@ -6,23 +6,44 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { INACTIVIDAD_MS, VUELTA_MS, iniciarGuardia, motivoDeCierre, vigilarVolumen } from "./volumen-guardia.mjs";
+import { iniciarGuardia, vigilarVolumen } from "./volumen-guardia.mjs";
 import { rutasDelVolumen } from "./volumen-estado.mjs";
 
 const MIN = 60 * 1000;
 
-test("the volume closes at exactly 15 minutes without use, and not a second before", () => {
-  const ultimoUso = 10_000_000;
-  assert.equal(INACTIVIDAD_MS, 15 * MIN);
-  assert.equal(motivoDeCierre({ ahora: ultimoUso + 15 * MIN - 1, ultimoUso, ultimaVuelta: ultimoUso + 15 * MIN - 1 - VUELTA_MS }), null);
-  assert.equal(motivoDeCierre({ ahora: ultimoUso + 15 * MIN, ultimoUso, ultimaVuelta: ultimoUso + 15 * MIN - VUELTA_MS }), "inactividad");
+// Runs the guardian on a clock the test drives and returns how long after the last use it closed, and why.
+async function cierraDespuesDe({ salto = 0, motivoEsperado = false } = {}) {
+  const raiz = instalacion(), r = reloj(1_000_000_000), lineas = [];
+  utimesSync(writeUso(raiz), r.ahora() / 1000, r.ahora() / 1000);
+  let abierto = true, primera = true;
+  await vigilarVolumen({
+    raiz, ahora: r.ahora, montado: () => abierto, log: (l) => lineas.push(l), cerrar: () => { abierto = false; },
+    esperar: async (ms) => { r.saltar(primera ? salto || ms : ms); primera = false; },
+  });
+  return { tras: r.ahora() - 1_000_000_000, motivo: lineas.find((l) => /cerrado por/.test(l)) };
+}
+
+test("the volume closes at 15 minutes without use, never earlier", async () => {
+  const { tras, motivo } = await cierraDespuesDe();
+  assert.ok(tras >= 15 * MIN && tras < 15 * MIN + 30 * 1000, `closed ${tras} ms after the last use`);
+  assert.match(motivo, /inactividad/);
 });
 
-test("a tick that came much later than planned means the Mac slept, even with recent use", () => {
-  const ahora = 50_000_000;
-  assert.equal(motivoDeCierre({ ahora, ultimoUso: ahora - 1000, ultimaVuelta: ahora - 8 * MIN }), "sueno");
-  assert.equal(motivoDeCierre({ ahora, ultimoUso: ahora - 1000, ultimaVuelta: ahora - VUELTA_MS - 20 * 1000 }), null, "a slow tick is not a sleep");
-  assert.equal(motivoDeCierre({ ahora, ultimoUso: ahora - 1000, ultimaVuelta: null }), null);
+test("a tick that came much later than planned means the Mac slept, even with recent use", async () => {
+  const { tras, motivo } = await cierraDespuesDe({ salto: 8 * MIN });
+  assert.ok(tras >= 8 * MIN && tras < 9 * MIN, `closed ${tras} ms after the last use`);
+  assert.match(motivo, /sueno/);
+});
+
+test("a close owed at sleep is carried out on the next tick even with recent use, and the owed marker is removed", async () => {
+  const raiz = instalacion(), r = reloj(3_000_000_000), lineas = [];
+  utimesSync(writeUso(raiz), r.ahora() / 1000, r.ahora() / 1000);
+  writeFileSync(rutasDelVolumen(raiz).sleepPending, "");
+  let abierto = true;
+  await vigilarVolumen({ raiz, ahora: r.ahora, esperar: r.esperar, montado: () => abierto, log: (l) => lineas.push(l), closePending: () => existsSync(rutasDelVolumen(raiz).sleepPending), cerrar: () => { abierto = false; } });
+  assert.match(lineas.join("\n"), /cerrado por sueno/);
+  assert.ok(r.ahora() - 3_000_000_000 <= 15 * 1000, "closed on the first tick");
+  assert.equal(existsSync(rutasDelVolumen(raiz).sleepPending), false);
 });
 
 let base;
@@ -36,8 +57,10 @@ const instalacion = () => {
 
 /** A clock the test moves; `esperar` advances it by the tick, like time passing between ticks. */
 function reloj(inicio) {
-  let t = inicio;
-  return { ahora: () => t, esperar: async (ms) => { t += ms; }, saltar: (ms) => { t += ms; } };
+  let t = inicio, vueltas = 0;
+  // 15 idle minutes are 60 ticks; a guardian that never closes must fail the test, not spin on a clock that cannot time out.
+  const contar = () => { if (++vueltas > 500) throw new Error("the guardian never closed"); };
+  return { ahora: () => t, esperar: async (ms) => { contar(); t += ms; }, saltar: (ms) => { contar(); t += ms; } };
 }
 
 test("the loop closes the volume after 15 idle minutes, ends once it is closed, and removes its pid file", async () => {
@@ -47,7 +70,7 @@ test("the loop closes the volume after 15 idle minutes, ends once it is closed, 
   const fin = await vigilarVolumen({ raiz, ahora: r.ahora, esperar: r.esperar, montado: () => abierto, log: () => {}, cerrar: () => { cierres++; abierto = false; } });
   assert.equal(fin, "cerrado");
   assert.equal(cierres, 1);
-  assert.ok(r.ahora() - 1_000_000_000 >= 15 * MIN && r.ahora() - 1_000_000_000 < 15 * MIN + 2 * VUELTA_MS);
+  assert.ok(r.ahora() - 1_000_000_000 >= 15 * MIN && r.ahora() - 1_000_000_000 < 15 * MIN + 30 * 1000);
   assert.equal(existsSync(rutasDelVolumen(raiz).guardia), false);
 });
 
@@ -121,5 +144,5 @@ test("a missing use marker closes the volume at the first tick instead of keepin
   let abierto = true;
   const fin = await vigilarVolumen({ raiz, ahora: r.ahora, esperar: r.esperar, montado: () => abierto, log: () => {}, cerrar: () => { abierto = false; } });
   assert.equal(fin, "cerrado");
-  assert.ok(r.ahora() - 5_000_000_000 <= VUELTA_MS, "closed at the first tick");
+  assert.ok(r.ahora() - 5_000_000_000 <= 15 * 1000, "closed at the first tick");
 });

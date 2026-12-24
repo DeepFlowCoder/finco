@@ -58,9 +58,17 @@ export function estaMontado(raiz, punto = rutasDelVolumen(raiz).punto) {
   return a !== null && b !== null && a.isDirectory() && a.dev !== b.dev;
 }
 
+const propiaVista = new Map();
+
 /** Device numbers tell us whether a mount exists. Only the system's image inventory identifies its backing file. */
-export function imagenEnPunto(raiz, punto = rutasDelVolumen(raiz).punto) {
+export function imagenEnPunto(raiz, punto = rutasDelVolumen(raiz).punto, { reverificar = false } = {}) {
   if (!estaMontado(raiz, punto)) return "ninguna";
+  // The inventory costs two synchronous processes and every resolver asks. A mount's device, inode and birth time
+  // name one attach: a different disk or a remount changes them, so only "propia" is remembered, per attach.
+  const t = tipo(punto);
+  const clave = `${punto}\0${t.dev}:${t.ino}:${t.birthtimeMs}`;
+  if (!reverificar && propiaVista.get(punto) === clave) return "propia";
+  propiaVista.delete(punto);
   try {
     const opts = { timeout: 5000, maxBuffer: 4 << 20 };
     const plist = spawnSync("/usr/bin/hdiutil", ["info", "-plist"], opts);
@@ -72,7 +80,7 @@ export function imagenEnPunto(raiz, punto = rutasDelVolumen(raiz).punto) {
       if (!i["image-path"]) continue;
       let respaldo;
       try { respaldo = realpathSync(i["image-path"]); } catch { continue; }
-      if (respaldo === imagen && i["system-entities"]?.some(e => e["mount-point"] && realpathSync(e["mount-point"]) === aqui)) return "propia";
+      if (respaldo === imagen && i["system-entities"]?.some(e => e["mount-point"] && realpathSync(e["mount-point"]) === aqui)) { propiaVista.set(punto, clave); return "propia"; }
     }
   } catch { /* An unreadable inventory grants no authority over any device. */ }
   return "ajena";

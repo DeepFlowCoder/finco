@@ -32,8 +32,6 @@ const BANDERAS = new Set(["tamano", "si-hace-falta", "sin-interaccion", "al-dorm
 const args = parseArgsCLI("volumen", process.argv.slice(2), new Set(["si-hace-falta", "sin-interaccion", "al-dormir"]), BANDERAS);
 const raiz = process.env.FC_HOGAR_RAIZ ? resolve(process.env.FC_HOGAR_RAIZ) : join(dirname(AQUI), "..");
 const [sub, ...resto] = args._;
-// Create, recover and eject act on whatever root they are given: it must be this code's tree or a temporary folder, the
-// same boundary the ledger keeps, so a variable cannot point them at somebody else's folder.
 
 /** One line typed on the controlling terminal. The code is typed there and nowhere else: no pipe, no argument, no variable. */
 function leerDeLaTerminal(pregunta) {
@@ -67,7 +65,10 @@ function vigilar() {
   }
 }
 
-function alAbrir() {
+// A close-at-sleep marker that outlived its guardian (the Mac shut down before the retry) must not close the session
+// this mount starts: the guardian reads it on its first turn, right after the touch.
+function alAbrir({ recienMontado }) {
+  if (recienMontado) rmSync(rutasDelVolumen(raiz).sleepPending, { force: true });
   marcarUso(raiz);
   vigilar();
   if (!pendientesDe(raiz).length) return;
@@ -95,6 +96,8 @@ async function guardia() {
   } finally { child.kill(); }
 }
 
+// Every path the subcommands touch must sit in this code's tree or a temporary folder, the ledger's own boundary, so
+// FC_HOGAR_RAIZ cannot point create, recover or eject at somebody else's folder.
 try {
   for (const destino of Object.values(rutasDelVolumen(raiz))) {
     exigirLibroDelArbol(destino, "volumen");
@@ -113,7 +116,7 @@ try {
     if (args["si-hace-falta"] === true && (!e.configurado || !e.activo)) process.exit(0);
     if (args["si-hace-falta"] === true && e.abierto) { vigilar(); process.exit(0); }
     const r = abrirVolumen({ raiz, sinInteraccion: args["sin-interaccion"] === true });
-    alAbrir();
+    alAbrir({ recienMontado: !r.yaAbierto });
     console.log(r.yaAbierto ? "volumen: ya estaba abierto" : "volumen: abierto");
   } else if (sub === "cerrar" && !resto.length) {
     const paths = rutasDelVolumen(raiz);
@@ -129,7 +132,7 @@ try {
       if (e.codigo === "volumen-recuperacion-abierta") vigilar();
       throw e;
     }
-    alAbrir();
+    alAbrir({ recienMontado: true });
     console.log("volumen: abierto con el código; una llave nueva del chip lo abrirá con tu huella la próxima vez.");
   } else if (sub === "guardia" && !resto.length) {
     await guardia();

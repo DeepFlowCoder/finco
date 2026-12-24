@@ -1,7 +1,7 @@
 // The encrypted household volume. Intent: FINC-71 part volumen-cifrado: (2) the recovery code is the passphrase, shown once
 // and typed back before anything is made, never stored in clear; (3) open with a touch, refuse a mount point that is not an
 // empty folder and say what is there, close by stopping finco's own processes and then detaching, never forcing; (6) the
-// volume is made and attached with `diskutil image`. The chip and `diskutil` are stand-ins that record their calls; the real
+// volume is made with `diskutil image` and attached with `hdiutil attach` (no auto-open). The chip and `diskutil` are stand-ins that record their calls; the real
 // ones are measured on the Mac (ops/dev/volumen-aceptacion.mjs, volumen-mac.test.mjs). Every household here is invented.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";

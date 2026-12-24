@@ -1,4 +1,4 @@
-// The volume on a real Mac: a real encrypted sparse bundle made, attached and ejected with `diskutil image`, the chip
+// The volume on a real Mac: a real encrypted sparse bundle made with `diskutil image`, attached with `hdiutil attach` and ejected, the chip
 // replaced by a stand-in that keeps the passphrase behind a file (no touch is asked here; the chip is measured by hand in
 // ops/dev/volumen-aceptacion.mjs). Intent: FINC-71 part volumen-cifrado, (3), (4) and (6). Skipped off macOS. The household
 // is invented and lives in a temporary folder.
@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ARCHIVO_PUNTERO, DIR_GENERACIONES, dirRetenida, hogarCerrado, raizHogar, rutaHogar } from "./hogar-unidad.mjs";
 import { abrirVolumen, activarVolumen, cerrarVolumen, crearVolumen, exigirPuntoVacio } from "./volumen-hogar.mjs";
-import { estaMontado, rutasDelVolumen } from "./volumen-estado.mjs";
+import { estaMontado, imagenEnPunto, rutasDelVolumen } from "./volumen-estado.mjs";
 import { codigoNuevo, codigoParaMostrar } from "./volumen-codigo.mjs";
 
 const enMac = process.platform === "darwin" && spawnSync("diskutil", ["image"], { encoding: "utf8" }).stderr !== undefined && !spawnSync("diskutil", ["image"]).error;
@@ -94,4 +94,19 @@ test("a mount point with a file in it is refused on the real filesystem and the 
   writeFileSync(join(punto, "en-claro.txt"), "x");
   assert.throws(() => exigirPuntoVacio(punto), (e) => e.codigo === "volumen-punto-ocupado" && e.message.includes("en-claro.txt"));
   assert.equal(existsSync(join(punto, "en-claro.txt")), true);
+});
+
+test("a disk that is not this installation's image at the mount point is foreign: neither used nor ejected", { skip: !enMac, timeout: 120000 }, () => {
+  // Intent: FINC-123 «identidad-de-imagen»: a different st_dev proves a disk is mounted, not whose it is.
+  const r = rutasDelVolumen(raiz);
+  const ajeno = join(raiz, "ajeno.dmg");
+  assert.equal(spawnSync("hdiutil", ["create", "-size", "8m", "-fs", "APFS", "-volname", "AJENO", ajeno], { encoding: "utf8" }).status, 0);
+  assert.equal(spawnSync("hdiutil", ["attach", "-nobrowse", "-mountpoint", r.punto, ajeno], { encoding: "utf8" }).status, 0);
+  try {
+    assert.equal(estaMontado(raiz), true);
+    assert.equal(imagenEnPunto(raiz), "ajena");
+    assert.throws(() => cerrarVolumen({ raiz }), (e) => /volumen/.test(e.codigo ?? ""));
+    assert.equal(estaMontado(raiz), true, "a foreign disk is left mounted");
+  } finally { spawnSync("hdiutil", ["detach", r.punto, "-force"]); }
+  assert.equal(estaMontado(raiz), false);
 });

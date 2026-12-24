@@ -28,7 +28,7 @@ function instalacion(activo) {
   return raiz;
 }
 
-test("restore points and the advisor's log resolve into the volume once it is active, and every other retained entry stays in data/", () => {
+test("the retained household entries (restore points, advisor log, personas.json, write logs) resolve into the volume once it is active, and every other retained entry stays in data/", () => {
   const raiz = instalacion(true);
   const dentro = join(raiz, "hogares", "_retenido");
   assert.equal(dirRetenidaDeInstalacion(raiz, "restauracion"), dentro);

@@ -74,7 +74,7 @@ function compilarFuente(fuente, destino) {
 }
 
 /** One call of the helper; throws the refusal its diagnosis names. Returns what it wrote to stdout. */
-export function llamarLlave(args, { raiz, bin = binarioLlave({ raiz }), entrada, plazoMs = 120000, ejecutar = ejecutarPorDefecto } = {}) {
+function llamarLlave(args, { raiz, bin = binarioLlave({ raiz }), entrada, plazoMs = 120000, ejecutar = ejecutarPorDefecto } = {}) {
   const r = ejecutar(bin, args, { entrada, plazoMs });
   if (r.estado === 0) return r.salida;
   const d = diagnostico(r.errores);
