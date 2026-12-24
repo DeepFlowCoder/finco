@@ -12,7 +12,7 @@ export const VIDA_SIN_USO_MS = 3_600_000;
 export const MAX_HILOS = 20;
 
 const ID = /^[0-9a-f]{32}$/;
-export const esIdDeHilo = (x) => typeof x === "string" && ID.test(x);
+const esIdDeHilo = (x) => typeof x === "string" && ID.test(x);
 
 /** PURA: los caracteres que pesa un hilo (lo que volvería a salir por stdin). */
 export const pesoDelHilo = (vueltas) => vueltas.reduce((n, v) => n + v.pregunta.length + v.respuesta.length, 0);

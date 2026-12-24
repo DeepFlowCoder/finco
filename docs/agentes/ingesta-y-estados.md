@@ -17,12 +17,12 @@ button and the scheduler use `pedidoDeJunta` so the transmitter enforces the adv
 New tools must list their keys and receive separate approval (§frontera-R0). → receipt 0455 (private archive).
 **«Tu CFO» launches the existing client** (FC-Entries 078, 108). `asesor/consulta-cfo.mjs` runs the person's
 unmodified `claude -p` with a single MCP transmitter, no built-in tools and no session persistence. Both chat
-and weekly meeting read the same local model preference. An unset preference adds no model flag. The shared audit counts all monthly envelopes. The temporary receipt (FC-Entry 109) contains only this run’s audited tool names and outcomes. Only a completed receipt certifies the count. Losing it or failing to remove its directory never cancels delivery. See `asesor/consulta-cfo.test.mjs`.
+and weekly meeting read the same local model preference. An unset preference adds no model flag. The shared audit counts all monthly envelopes. The temporary receipt (FC-Entry 109) contains only this run’s audited tool names and outcomes. Only a completed receipt certifies the count. Losing it or failing to remove its directory never cancels delivery. See `scripts/lib/asesor/consulta-cfo.test.mjs`.
 
 **The thread belongs to the visit** (FC-Entry 079). `asesor/hilo-cfo.mjs` keeps at most six turns in memory;
 real debt names replace pseudonyms only on screen, never in the next turn's input. «Tu semana» links to a
 preview of the saved meeting (FC-Entry 081); the first follow-up seeds the thread from the verified meeting
-on disk only if it still matches the preview. Local display names remain as received. If their mapping changes, keep the thread and decline the follow-up. Each tool checks its own input against the same signed mapping used for display and the saved meeting. Neither the link nor refreshing the preview starts Claude. See `acciones/cfo.mjs`.
+on disk only if it still matches the preview. Local display names remain as received. If their mapping changes, keep the thread and decline the follow-up. Each tool checks its own input against the same signed mapping used for display and the saved meeting. Neither the link nor refreshing the preview starts Claude. See `scripts/lib/acciones/cfo.mjs`.
 
 ## La ingesta de DOCUMENTOS (`SPEC-finanzas§documentos`)
 Pólizas y contratos entran por un CARRIL que REUSA el motor (bandeja + huella, `extraerPaginas`, anclas,
