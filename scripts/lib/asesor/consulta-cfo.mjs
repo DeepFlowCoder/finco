@@ -126,16 +126,19 @@ export function respuestaDeLaSalida(texto) {
   return typeof r?.respuesta === "string" && r.respuesta.trim() ? r.respuesta.trim().slice(0, 2000) : null;
 }
 
-/** PURA: lo que gastó la consulta, de las líneas de bitácora que aparecieron durante ella. */
-export function gastoDeLasLineas(nuevas) {
+/**
+ * PURA: lo que gastó la consulta, de las líneas de bitácora que aparecieron durante ella. Esas líneas no dicen qué tope paró
+ * la corrida, así que `topeCorrida` (el de la junta, si lo hay) decide entre el de la corrida y el del mes.
+ */
+export function gastoDeLasLineas(nuevas, topeCorrida = null) {
   if (nuevas === null) return { sobres: null, herramientas: null, tope: null };
   const emitidas = nuevas.filter((l) => l.resultado === "emitido");
-  const limit = nuevas.findLast((entry) => entry.resultado === "tope");
+  const tope = nuevas.some((l) => l.resultado === "tope");
   return {
     sobres: emitidas.length,
     herramientas: [...new Set(emitidas.map((l) => l.herramienta))],
-    tope: Boolean(limit),
-    ...(limit?.motivo && { limitReason: limit.motivo }),
+    tope,
+    ...(tope && { limitReason: topeCorrida && emitidas.length >= topeCorrida ? "tope-de-la-corrida" : "tope-del-mes" }),
   };
 }
 
@@ -206,9 +209,7 @@ async function lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env, ah
     const receipt = runLog(run, true);
     onLookups?.(receipt?.read ?? (() => null));
     const r = await correr(claude, argumentosDeClaude({ db, bitacora, hoy, sistema: pedido?.sistema, topeCorrida: pedido?.topeCorrida, origen: pedido?.origen, herramientas: pedido?.herramientas, model, aliasMap: aliasMap ?? "unavailable", run: receipt ? run : null }), { entrada: entradaDeLaConsulta(historial, p.pregunta), cwd, env, tiempoMs });
-    const gasto = gastoDeLasLineas(receipt?.read(true) ?? null);
-    // The temporary receipt keeps only tool names and outcomes, so the cap that stopped a meeting is told apart by the run's own count.
-    if (gasto.tope && !gasto.limitReason) gasto.limitReason = pedido?.topeCorrida && gasto.sobres >= pedido.topeCorrida ? "tope-de-la-corrida" : "tope-del-mes";
+    const gasto = gastoDeLasLineas(receipt?.read(true) ?? null, pedido?.topeCorrida);
     const respuesta = r.error ? null : respuestaDeLaSalida(r.salida);
     result = respuesta ? { ok: true, pregunta: p.pregunta, respuesta, mapa: aliasMap ?? null, ...gasto }
       : { ok: false, motivo: r.error ?? "sin-respuesta", sobres: gasto.sobres, herramientas: gasto.herramientas };

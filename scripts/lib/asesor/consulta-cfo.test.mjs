@@ -269,7 +269,8 @@ test("puras: la pregunta se normaliza, la respuesta sale de structured_output o 
   assert.equal(respuestaDeLaSalida(JSON.stringify({ is_error: true, structured_output: { respuesta: "x" } })), null);
   assert.equal(respuestaDeLaSalida(JSON.stringify({ structured_output: { otra: "x" } })), null);
   const l = (herramienta, resultado) => ({ herramienta, resultado });
-  assert.deepEqual(gastoDeLasLineas([l("deuda-total", "emitido"), l("deuda-total", "emitido"), l("escenario-de-recorte", "tope")]), { sobres: 2, herramientas: ["deuda-total"], tope: true });
+  assert.deepEqual(gastoDeLasLineas([l("deuda-total", "emitido"), l("deuda-total", "emitido"), l("escenario-de-recorte", "tope")]), { sobres: 2, herramientas: ["deuda-total"], tope: true, limitReason: "tope-del-mes" });
+  assert.equal(gastoDeLasLineas([l("deuda-total", "emitido"), l("deuda-total", "emitido"), l("escenario-de-recorte", "tope")], 2).limitReason, "tope-de-la-corrida");
   const a = argumentosDeClaude({ db: "/x/l.sqlite", bitacora: "/x/b" });
   assert.equal(a[a.indexOf("--tools") + 1], "");
 });
