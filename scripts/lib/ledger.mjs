@@ -9,9 +9,10 @@
 // raw-data): contiene descripciones y montos → NUNCA se trackea. El DDL y las
 // migraciones sí (schema no sensible). Ver db/migrations/0001_ledger_init.sql.
 //
-// This file keeps the doors to the ledger (openLedger, abrirLedgerLectura), the write check and
-// migrate. Every other function lives in ledger/ by topic and is re-exported here by name, so callers
-// keep importing from this file and the confinement test keeps one place to read the doors from.
+// This file keeps the doors to the ledger (openLedger, abrirLedgerLectura), the write check, migrate
+// and desfaseDelModelo, which opens an in-memory ledger through openLedger and migrates it. Every other
+// function lives in ledger/ by topic and is re-exported here by name, so callers keep importing from
+// this file and the confinement test keeps one place to read the doors from.
 
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync, existsSync, rmSync } from "node:fs";

@@ -15,7 +15,7 @@ const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** Los archivos que tsc verifica. Crece con el GO de cada archivo nuevo. */
 const VERIFICADOS = [
   "scripts/lib/ledger.mjs",
-  // The topic modules split out of ledger.mjs, listed so the code tsc checked there stays checked.
+  // The ledger's topic modules: the ledger's code is checked by tsc wherever it lives.
   "scripts/lib/ledger/aprendizaje.mjs",
   "scripts/lib/ledger/aserciones-de-saldo.mjs",
   "scripts/lib/ledger/categorizacion.mjs",
