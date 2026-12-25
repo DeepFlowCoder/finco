@@ -2,7 +2,7 @@
 // Acceptance of the encrypted household volume on a real Mac, with an INVENTED household in a temporary folder.
 //   node ops/dev/volumen-aceptacion.mjs llave     the wrapped blob still opens after the helper is rebuilt (1 touch)
 //   node ops/dev/volumen-aceptacion.mjs ciclo     create, open, close, non-interactive refusal, non-empty mount point (2 touches)
-//   node ops/dev/volumen-aceptacion.mjs cuelgue   12 image-process interruptions on fresh volumes: acknowledged rows kept (no touch: the passphrase is the code)
+//   node ops/dev/volumen-aceptacion.mjs cuelgue   12 image-process interruptions on fresh volumes: rows acknowledged before the interruption kept (no touch: the passphrase is the code)
 // Each prints one line per fact as `ok|FALLA <hecho>` and exits 1 on any FALLA. It needs a person at an unlocked Mac for
 // the touches; it never reads the real ledger or data (the household root is a new folder under the system temp).
 import { spawn, spawnSync } from "node:child_process";
@@ -99,7 +99,7 @@ function clean(root) {
 
 // Only the disk-image service that holds this freshly created image open, owned by this user, is a crash target.
 // `hdiutil info` no longer reports the service's process id (macOS 15), so the holder is read from the image's open files.
-// A shared or unreadable holder is a missing observation, never a reason to force-eject a filesystem.
+// A holder shared with another image, or unreadable, is a missing observation, never a reason to force-eject a filesystem.
 function imageProcess(image) {
   const out = spawnSync("/usr/sbin/lsof", ["-F", "pc", "+D", realpathSync(image)], { encoding: "utf8" }).stdout ?? "";
   const pids = new Set(), names = new Set();
@@ -110,6 +110,9 @@ function imageProcess(image) {
   if (pids.size !== 1 || [...names].some(n => n !== "diskimages-helper")) return null;
   const pid = [...pids][0];
   if (!Number.isSafeInteger(pid) || pid < 2) return null;
+  const aqui = realpathSync(image);
+  const abiertos = spawnSync("/usr/sbin/lsof", ["-F", "n", "-p", String(pid)], { encoding: "utf8" }).stdout ?? "";
+  if (!abiertos || abiertos.split("\n").some(l => l[0] === "n" && l.includes(".sparsebundle") && !l.startsWith(`n${aqui}/`) && l !== `n${aqui}`)) return null;
   const owner = spawnSync("/bin/ps", ["-p", String(pid), "-o", "uid="], { encoding: "utf8" }).stdout.trim();
   return Number(owner) === process.getuid() ? pid : null;
 }
@@ -152,7 +155,9 @@ async function unCuelgue(i) {
       const intact = db.prepare("PRAGMA integrity_check").get().integrity_check === "ok";
       const stored = new Set(db.prepare("SELECT n FROM t").all().map(row => row.n));
       const lost = [...beforeKill].filter(id => !stored.has(id)).length;
-      return { i, estado: !intact ? "dañado" : lost ? "perdió" : "intacto", reconocidas: beforeKill.size, perdidas: lost };
+      const after = [...acknowledged].filter(id => !beforeKill.has(id));
+      const lostAfter = after.filter(id => !stored.has(id)).length;
+      return { i, estado: !intact ? "dañado" : lost ? "perdió" : "intacto", reconocidasAntes: beforeKill.size, perdidasAntes: lost, reconocidasDespues: after.length, perdidasDespues: lostAfter };
     } finally { db.close(); }
   } finally { if (child) { child.kill("SIGKILL"); await closed; } clean(raiz); }
 }
@@ -166,7 +171,7 @@ async function cuelgue() {
     if (r.estado === "sin-proceso-de-imagen-propio") break;
   }
   console.log(JSON.stringify(cuentas));
-  dice(cuentas.intacto === 12, `12 de 12 cuelgues conservan lo reconocido (intactos ${cuentas.intacto}, perdió ${cuentas.perdió}, dañado ${cuentas.dañado}, otro ${cuentas.otro})`);
+  dice(cuentas.intacto === 12, `12 de 12 cuelgues conservan lo reconocido antes del cuelgue (intactos ${cuentas.intacto}, perdió ${cuentas.perdió}, dañado ${cuentas.dañado}, otro ${cuentas.otro})`);
 }
 
 const [modo, ...resto] = process.argv.slice(2);
