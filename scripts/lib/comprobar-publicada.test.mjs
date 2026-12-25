@@ -85,3 +85,10 @@ for (const [nombre, [mundoRoto, paso]] of Object.entries(rotas)) {
 test("a publication whose published hash is not the rehearsed one is rejected", async () => {
   await assert.rejects(comprobar(mundo(), "0".repeat(64)), (e) => e.paso === "huella-distinta");
 });
+
+// A previous version released before the offer checked signatures accepts any .sig; the public signature is then judged only here.
+test("a publication whose signature covers other bytes is rejected at the public signature step when the previous reader accepts every signature", async () => {
+  const aceptaTodo = () => ({});
+  await assert.rejects(comprobarPublicada({ version: "v1.9", previa: "v1.8", repo: REPOSITORIO, raizPrevia: RAIZ, huella: HUELLA, fetchFn: mundo({ firma: firmaDe("1".repeat(64)) }),
+    llaves: LLAVES, verificarPrevia: aceptaTodo, reintentos: 1, espera: 0, decir: () => {} }), (e) => e.paso === "firma-publica");
+});
