@@ -43,6 +43,15 @@ test("--inspeccionar prints the page table and row shapes and none of the statem
   assert.deepEqual(palabras.filter((t) => r.stdout.includes(t)), [], "no word of the statement reaches stdout");
 });
 
+test("--cadena on a statement whose running balance holds names no broken transition", () => {
+  const r = inspeccionar("estado-santander-debito-sintetico.xhtml", ["--cadena"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.conLibro, false);
+  assert.equal(r.stdout.match(/^ {4}filas 4 · transiciones 3 {3}H_A 3\/3 {3}H_B 0\/3 {3}veredicto saldo-segundo-importe$/gm)?.length, 3, r.stdout);
+  assert.equal(r.stdout.match(/^ {4}H_A falla en: —$/gm)?.length, 3, "every transition holds on all three selectors");
+  assert.doesNotMatch(r.stdout, /\d\.\d{2}/, "no amount reaches stdout");
+});
+
 test("--cadena names a broken running balance by transition and page, and --leer-corte answers in bits", () => {
   const r = inspeccionar("estado-santander-debito-mal-leido.xhtml", ["--cadena", "--leer-corte", "--declarado", "15"]);
   assert.equal(r.status, 0, r.stderr);
