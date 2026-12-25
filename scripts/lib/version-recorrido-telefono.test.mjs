@@ -69,16 +69,18 @@ function hogarMigrado(raiz, commit) {
 }
 
 /** The phone's real path: the checkout's own configuration decides the folder, then its own judge runs. */
-function juezDelTelefono(raiz) {
+function juezDelTelefono(raiz, imprimir = false) {
   const script = [
     `import { configuracionHogar, exigirVersionHogar } from ${JSON.stringify(pathToFileURL(join(raiz, "scripts/lib/hogar-receptor.mjs")).href)};`,
 
-    `exigirVersionHogar(configuracionHogar({ "tailnet-host": "finco-sintetico.example.invalid" }).local);`,
+    `const dicho = exigirVersionHogar(configuracionHogar({ "tailnet-host": "finco-sintetico.example.invalid" }).local);`,
+    ...(imprimir ? ["console.log(JSON.stringify(dicho));"] : []),
   ].join("\n");
   const dir = mkdtempSync(join(tmpdir(), "recorrido-juez-"));
   try {
     writeFileSync(join(dir, "juez.mjs"), script);
-    return spawnSync(process.execPath, [join(dir, "juez.mjs")], { encoding: "utf8", cwd: raiz }).status;
+    const r = spawnSync(process.execPath, [join(dir, "juez.mjs")], { encoding: "utf8", cwd: raiz });
+    return imprimir ? { status: r.status, dicho: r.stdout.trim() } : r.status;
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -95,4 +97,14 @@ test("a manual change to a tag without the act is refused by the phone, and the 
   assert.deepEqual({ version: registro.actual.version, commit: registro.actual.commit }, { version: "v1.4", commit: c2 });
   assert.equal(readFileSync(join(raiz, "hogares", ID, "data", "libro-sintetico.txt"), "utf8"), "dato inventado\n");
   assert.equal(juezDelTelefono(raiz), 0, "the phone accepts after the act");
+});
+
+// Intent: «have … the phone door's version gate flag a version that did not come through the engine» (FINC-212, ofertas-firmadas, N5).
+test("the phone's version gate reports a record that adopted an unsigned package, and keeps the door starting", (t) => {
+  const { raiz, c1 } = checkout(t);
+  hogarMigrado(raiz, c1);
+  assert.deepEqual(juezDelTelefono(raiz, true), { status: 0, dicho: '{"fuera_del_motor":false}' });
+  const ruta = join(raiz, "data", "version-instalada.json");
+  writeFileSync(ruta, JSON.stringify({ ...JSON.parse(readFileSync(ruta, "utf8")), fuera_del_motor: true }), { mode: 0o600 });
+  assert.deepEqual(juezDelTelefono(raiz, true), { status: 0, dicho: '{"fuera_del_motor":true}' });
 });

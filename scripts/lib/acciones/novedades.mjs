@@ -14,7 +14,7 @@ function instaladaDe(raizDatos, adelanto = null) {
   let e;
   try { e = leerEstadoVersion(raizDatos); } catch { return { estado: "ilegible" }; }
   if (!e) return { estado: "sin-registro" };
-  const i = { estado: e.fase === "instalada" ? "instalada" : "a-medias", version: e.actual.version, desde: hoyLocal(new Date(e.instalada_en)) };
+  const i = { estado: e.fase === "instalada" ? "instalada" : "a-medias", version: e.actual.version, desde: hoyLocal(new Date(e.instalada_en)), ...(e.fuera_del_motor === true ? { fuera_del_motor: true } : {}) };
   // La medición es de ARRANQUE (`medirAdelanto`). Un registro que cambió o apareció después no se
   // comparó con el código que sigue corriendo: se dice «sin comparar», jamás «instalada». Sin medición
   // (pruebas, otros transportes) se dice lo de siempre.

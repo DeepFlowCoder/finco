@@ -189,7 +189,7 @@ test("consultarOferta: ofrece la más nueva que trae el dmg de este chip, con su
   const h = hogar(t);
   const { sistema: s } = sistema();
   const registro = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
-  const o = await consultarOferta({ registro, chip: "arm64", fetchFn: s.fetchFn, fuente: FUENTE });
+  const o = await consultarOferta({ registro, chip: "arm64", fetchFn: s.fetchFn, fuente: FUENTE, verificar: s.verificarFirma });
   assert.equal(o.estado, "lista");
   assert.equal(o.version, "v1.4");
   assert.equal(o.commit, commitDe("v1.4"));
@@ -203,7 +203,7 @@ test("consultarOferta: una versión sin su firma no se ofrece y se dice por qué
   const h = hogar(t);
   const { sistema: s } = sistema({ firma: "ausente" });
   const registro = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
-  const o = await consultarOferta({ registro, chip: "arm64", fetchFn: s.fetchFn, fuente: FUENTE });
+  const o = await consultarOferta({ registro, chip: "arm64", fetchFn: s.fetchFn, fuente: FUENTE, verificar: s.verificarFirma });
   assert.equal(o.estado, "al-dia");
   assert.deepEqual(o.omitidas, [{ version: "v1.5", motivo: "sin-paquete" }, { version: "v1.4", motivo: "sin-firma" }]);
 });
@@ -215,10 +215,175 @@ test("consultarOferta: a newest release without its .sig does not hide an older 
   const conFirma = (v) => ({ ...sinFirma(v), assets: ["", ".sha256", ".sig"].map((x) => ({ name: `finco-${v.slice(1)}-arm64.dmg${x}`, browser_download_url: `${FUENTE.descargas}/${v}/finco-${v.slice(1)}-arm64.dmg${x}` })) });
   const fetchFn = async (url, ...r) => (url === `${FUENTE.api}/releases?per_page=30` ? new Response(JSON.stringify([sinFirma("v1.6"), conFirma("v1.5"), conFirma("v1.4")])) : s.fetchFn(url, ...r));
   const registro = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
-  const o = await consultarOferta({ registro, chip: "arm64", fetchFn, fuente: FUENTE });
+  const o = await consultarOferta({ registro, chip: "arm64", fetchFn, fuente: FUENTE, verificar: s.verificarFirma });
   assert.equal(o.estado, "lista");
   assert.equal(o.version, "v1.5");
   assert.deepEqual(o.omitidas, [{ version: "v1.6", motivo: "sin-firma" }]);
+});
+
+// Intent: an offer is made only for a release whose signature the trusted keys accept over its published hash, and a release
+// that fails is skipped without hiding a genuine lower one (FINC-212, part ofertas-firmadas).
+const lanzamiento = (v) => ({ tag_name: v, draft: false, prerelease: false, body: NOTAS(v),
+  assets: ["", ".sha256", ".sig"].map((x) => ({ name: `finco-${v.slice(1)}-arm64.dmg${x}`, browser_download_url: `${FUENTE.descargas}/${v}/finco-${v.slice(1)}-arm64.dmg${x}` })) });
+/** The fake network of `sistema()` with the `.sig` (or any URL) of chosen versions replaced. */
+const conRespuestas = (s, listas, cambios) => async (url, ...r) => {
+  if (url === `${FUENTE.api}/releases?per_page=30`) return new Response(JSON.stringify(listas));
+  const m = /\/(v[\d.]+)\/finco-[\d.]+-arm64\.dmg(\.sig|\.sha256)$/.exec(url);
+  const cambio = m && cambios[`${m[1]}${m[2]}`];
+  return cambio ? cambio() : s.fetchFn(url, ...r);
+};
+const flujoSinFin = (veces) => () => new Response(new ReadableStream({
+  pull(c) { veces.n++; c.enqueue(new Uint8Array(16 * 1024).fill(97)); },
+}));
+
+test("consultarOferta: a release with a bad signature is refused at offer time with its own motivo, and the genuine lower one is offered", async (t) => {
+  const h = hogar(t);
+  const { sistema: s } = sistema();
+  const contenido = (v) => `contenido-del-dmg-${v}`;
+  const fetchFn = conRespuestas(s, [lanzamiento("v1.7"), lanzamiento("v1.6"), lanzamiento("v1.5"), lanzamiento("v1.4")], {
+    "v1.7.sig": () => new Response("esto no es una firma"),
+    "v1.6.sig": () => new Response(firmaDe(ajena, "v1.6", contenido("v1.6"))),
+    "v1.5.sig": () => new Response(firmaDe(maestra, "v1.5", "otro contenido")),
+  });
+  const registro = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
+  const o = await consultarOferta({ registro, chip: "arm64", fetchFn, fuente: FUENTE, verificar: s.verificarFirma });
+  assert.equal(o.estado, "lista");
+  assert.equal(o.version, "v1.4");
+  assert.deepEqual(o.omitidas, ["v1.7", "v1.6", "v1.5"].map((version) => ({ version, motivo: "firma-invalida" })));
+});
+
+test("consultarOferta: a copy with no trusted key offers nothing and says why, instead of offering what it cannot judge", async (t) => {
+  const h = hogar(t);
+  const { sistema: s } = sistema();
+  const registro = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
+  const sinLlaves = (datos) => verificarFirma({ ...datos, llaves: [] });
+  const o = await consultarOferta({ registro, chip: "arm64", fetchFn: conRespuestas(s, [lanzamiento("v1.4")], {}), fuente: FUENTE, verificar: sinLlaves });
+  assert.equal(o.estado, "al-dia");
+  assert.deepEqual(o.omitidas, [{ version: "v1.4", motivo: "sin-llaves" }]);
+});
+
+test("consultarOferta: a .sha256 that names another file rules the release out; a dropped connection reading it is not a verdict", async (t) => {
+  const h = hogar(t);
+  const { sistema: s } = sistema();
+  const registro = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
+  const ajeno = await consultarOferta({ registro, chip: "arm64", fuente: FUENTE, verificar: s.verificarFirma,
+    fetchFn: conRespuestas(s, [lanzamiento("v1.4")], { "v1.4.sha256": () => new Response(`${"a".repeat(64)}  otro.dmg\n`) }) });
+  assert.deepEqual(ajeno.omitidas, [{ version: "v1.4", motivo: "firma-invalida" }]);
+  const caido = await consultarOferta({ registro, chip: "arm64", fuente: FUENTE, verificar: s.verificarFirma,
+    fetchFn: conRespuestas(s, [lanzamiento("v1.4")], { "v1.4.sha256": () => new Response("", { status: 503 }) }) });
+  assert.equal(caido.estado, "no-leida");
+});
+
+// Intent: «cap every body leerTexto and leerJson read» — 64 KiB for the .sha256 and .sig (FINC-212, ofertas-firmadas).
+test("an endless .sig or .sha256 is cut at 64 KiB while it streams: that release is skipped and nothing is read whole", async (t) => {
+  const h = hogar(t);
+  const { sistema: s } = sistema();
+  const registro = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
+  for (const sufijo of [".sig", ".sha256"]) {
+    const jalado = { n: 0 };
+    const o = await consultarOferta({ registro, chip: "arm64", fuente: FUENTE, verificar: s.verificarFirma,
+      fetchFn: conRespuestas(s, [lanzamiento("v1.4")], { [`v1.4${sufijo}`]: flujoSinFin(jalado) }) });
+    assert.deepEqual(o.omitidas, [{ version: "v1.4", motivo: "firma-invalida" }], sufijo);
+    assert.ok(jalado.n * 16 * 1024 <= 64 * 1024 + 4 * 16 * 1024, `${sufijo}: pulled ${jalado.n} chunks of 16 KiB`);
+  }
+});
+
+test("a body that declares more than its cap is refused before it is read, even when what it carries is a valid signature", async (t) => {
+  const h = hogar(t);
+  const { sistema: s } = sistema();
+  const registro = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
+  const firmaBuena = firmaDe(maestra, "v1.4", "contenido-del-dmg-v1.4");
+  const declara = () => new Response(firmaBuena, { headers: { "content-length": String(64 * 1024 + 1) } });
+  const o = await consultarOferta({ registro, chip: "arm64", fuente: FUENTE, verificar: s.verificarFirma,
+    fetchFn: conRespuestas(s, [lanzamiento("v1.4")], { "v1.4.sig": declara }) });
+  assert.deepEqual(o.omitidas, [{ version: "v1.4", motivo: "firma-invalida" }]);
+});
+
+test("a list of releases past 4 MiB reads as «no-leida» and an install refuses an oversize .sha256 with its own code", async (t) => {
+  const h = hogar(t);
+  const { sistema: s } = sistema();
+  const registro = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
+  const jalado = { n: 0 };
+  const lista = await consultarOferta({ registro, chip: "arm64", fuente: FUENTE, verificar: s.verificarFirma,
+    fetchFn: async (url) => (url === `${FUENTE.api}/releases?per_page=30` ? flujoSinFin(jalado)() : s.fetchFn(url)) });
+  assert.equal(lista.estado, "no-leida");
+  assert.ok(jalado.n * 16 * 1024 <= 4 * 1024 * 1024 + 4 * 16 * 1024);
+  const original = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
+  await assert.rejects(cambiarPaquete({ ...opciones(h), version: "v1.4",
+    sistema: { ...s, fetchFn: conRespuestas(s, [lanzamiento("v1.4")], { "v1.4.sha256": flujoSinFin({ n: 0 }) }) } }), { codigo: "version-respuesta-excede-tope" });
+  assert.deepEqual(leerEstadoVersion(join(h.raiz, "data")), original);
+  assert.deepEqual(quedaronRestos(h), []);
+});
+
+// Intent: a package that replaces the installed one without the engine is recorded as such, and the mark survives going back (FINC-212, part ofertas-firmadas).
+test("conciliarRegistro: a package dragged over an installed one is recorded as outside the engine; the first record and an engine install are not", async (t) => {
+  const h = hogar(t);
+  const primero = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
+  assert.equal(Object.hasOwn(primero, "fuera_del_motor"), false, "nothing signed came before the first record");
+  rmSync(h.paquete, { recursive: true });
+  app(h.paquete, "v7.0", migracionesReales);
+  const arrastrado = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
+  assert.equal(arrastrado.actual.version, "v7.0");
+  assert.equal(arrastrado.fuera_del_motor, true);
+  assert.equal(leerEstadoVersion(join(h.raiz, "data")).fuera_del_motor, true, "the flag survives a reread");
+  assert.equal(conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro.fuera_del_motor, true, "and a second reconcile of the same package");
+  const { sistema: s } = sistema({ publicadas: [lanzamiento("v7.1")] });
+  await cambiarPaquete({ ...opciones(h), version: "v7.1", sistema: { ...s, fetchFn: conRespuestas(s, [lanzamiento("v7.1")], {}) } });
+  const tras = leerEstadoVersion(join(h.raiz, "data"));
+  assert.equal(Object.hasOwn(tras, "fuera_del_motor"), false, "an engine install writes an unflagged record");
+  assert.equal(tras.anterior.fuera_del_motor, true, "the saved copy keeps the mark of the package it was");
+  await cambiarPaquete({ ...opciones(h), volver: true, confirmar: async () => true, sistema: s });
+  const vuelto = leerEstadoVersion(join(h.raiz, "data"));
+  assert.equal(vuelto.actual.version, "v7.0");
+  assert.equal(vuelto.fuera_del_motor, true, "going back to a package nobody checked does not read as a clean install");
+});
+
+test("a record whose fuera_del_motor is anything but true is unreadable", (t) => {
+  const h = hogar(t);
+  conciliarRegistro({ raiz: h.raiz, paquete: h.paquete });
+  const ruta = join(h.raiz, "data/version-instalada.json");
+  const r = JSON.parse(readFileSync(ruta, "utf8"));
+  writeFileSync(ruta, JSON.stringify({ ...r, fuera_del_motor: false }));
+  assert.throws(() => leerEstadoVersion(join(h.raiz, "data")), { codigo: "version-estado-invalido" });
+});
+
+// Intent: the folder the new app is copied into is emptied first, and the install refuses if it cannot be (FINC-212, part ofertas-firmadas).
+/** A copy that keeps what the target folder already holds, as the system copy does. */
+const copiarComoDitto = (de, a) => cpSync(de, a, { recursive: true });
+test("a leftover .finco-nuevo-<pid> with a stale file never reaches the installed app, on install and on go-back", async (t) => {
+  const h = hogar(t);
+  const { sistema: s } = sistema();
+  const sobrante = join(h.base, "Aplicaciones", `.finco-nuevo-${process.pid}`);
+  const sembrar = () => { mkdirSync(join(sobrante, "Contents/Resources/codigo/scripts"), { recursive: true }); writeFileSync(join(sobrante, "Contents/Resources/codigo/scripts/viejo.mjs"), "stale\n"); };
+  const confirmar = async () => true;
+  sembrar();
+  await cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: { ...s, copiar: copiarComoDitto } });
+  assert.equal(leerPaquete(h.paquete).version, "v1.4");
+  assert.equal(existsSync(join(h.paquete, "Contents/Resources/codigo/scripts/viejo.mjs")), false, "install");
+  sembrar();
+  await cambiarPaquete({ ...opciones(h), volver: true, confirmar, sistema: { ...s, copiar: copiarComoDitto } });
+  assert.equal(leerPaquete(h.paquete).version, "v1.3");
+  assert.equal(existsSync(join(h.paquete, "Contents/Resources/codigo/scripts/viejo.mjs")), false, "go-back");
+});
+
+test("a leftover that cannot be removed refuses the install before the copy and changes nothing", async (t) => {
+  const h = hogar(t);
+  const { sistema: s } = sistema();
+  const sobrante = join(h.base, "Aplicaciones", `.finco-nuevo-${process.pid}`);
+  const dentro = join(sobrante, "dentro");
+  mkdirSync(dentro, { recursive: true });
+  writeFileSync(join(dentro, "viejo"), "stale\n");
+  chmodSync(dentro, 0o555);
+  const original = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
+  let copio = false;
+  try {
+    const intento = cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: { ...s, copiar: (...a) => { copio = true; return copiarComoDitto(...a); } } });
+    if (process.getuid?.() === 0) { await intento.catch(() => {}); t.skip("root ignores folder modes"); return; }
+    await assert.rejects(intento, { codigo: "version-copia-fallo" });
+  } finally { chmodSync(dentro, 0o755); }
+  assert.equal(copio, false);
+  assert.equal(leerPaquete(h.paquete).version, "v1.3");
+  assert.deepEqual(leerEstadoVersion(join(h.raiz, "data")), original);
 });
 
 for (const [firma, codigo] of [["ausente", "version-sin-firma"], ["de-otra-llave", "version-firma-desconocida"], ["de-otro-paquete", "version-firma-no-coincide"]]) {

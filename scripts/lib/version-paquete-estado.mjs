@@ -22,7 +22,11 @@ export function leerPaquete(paquete) {
   return { version: m[1], commit };
 }
 
-const registroNuevo = (p, ahora) => ({ formato: 1, fase: "instalada", actual: { version: p.version, commit: p.commit }, anterior: null, servicios: [], instalada_en: ahora.toISOString() });
+// `fuera_del_motor` marks a record made here for a package that replaced an installed one without the engine: nobody
+// checked its signature. The first record of an installation, the engine's records and the phone's recording act carry no
+// mark; going back keeps the mark of the copy it returns to (it travels on `anterior`). Novedades and the phone door read it.
+const registroNuevo = (p, ahora, fueraDelMotor) => ({ formato: 1, fase: "instalada", actual: { version: p.version, commit: p.commit }, anterior: null, servicios: [], instalada_en: ahora.toISOString(),
+  ...(fueraDelMotor ? { fuera_del_motor: true } : {}) });
 
 /**
  * A manually replaced bundle invalidates the saved previous version. Never reconcile a pending journal:
@@ -35,7 +39,7 @@ export function conciliarRegistro({ raiz, paquete, ahora = new Date() }) {
   try { e = leerEstadoVersion(datos); } catch { return { estado: "ilegible" }; }
   if (e && (e.fase !== "instalada" || e.actual.commit === p.commit)) return { estado: "listo", registro: e };
   crearCarpetaPrivada(datos);
-  const nuevo = registroNuevo(p, ahora);
+  const nuevo = registroNuevo(p, ahora, e !== null);
   guardarEstado(datos, nuevo);
   rmSync(join(raiz, CARPETA, "anterior"), { recursive: true, force: true });
   return { estado: "listo", registro: nuevo };

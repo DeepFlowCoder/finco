@@ -23,7 +23,7 @@ import { leerLlaves, verificarFirma } from "../../../scripts/lib/firma-version.m
 const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const falla = (paso, detalle = "") => { const e = new Error(`${paso}${detalle ? `: ${detalle}` : ""}`); e.paso = paso; throw e; };
 
-export async function comprobarPublicada({ version, previa, repo, raizPrevia, huella, token, fetchFn = fetch, reintentos = 6, espera = 10000, decir = console.log, llaves = leerLlaves() }) {
+export async function comprobarPublicada({ version, previa, repo, raizPrevia, huella, token, fetchFn = fetch, reintentos = 6, espera = 10000, decir = console.log, llaves = leerLlaves(), verificarPrevia }) {
   const api = `https://api.github.com/repos/${repo}`;
   // The token travels only to GitHub's API; public downloads are requested without it.
   const pedir = (url, o = {}) => fetchFn(url, token && url.startsWith("https://api.github.com/")
@@ -40,7 +40,8 @@ export async function comprobarPublicada({ version, previa, repo, raizPrevia, hu
   let oferta;
   // The API can take a few seconds to list a version that was just published.
   for (let i = 0; i < reintentos; i++) {
-    oferta = await consultarOferta({ registro, chip: "arm64", fetchFn: pedir });
+    // Left unset, the previous reader judges signatures with its own shipped keys, as an installed copy does.
+    oferta = await consultarOferta({ registro, chip: "arm64", fetchFn: pedir, ...(verificarPrevia ? { verificar: verificarPrevia } : {}) });
     if (oferta.estado === "lista" && oferta.version === version) break;
     if (i < reintentos - 1) await dormir(espera);
   }

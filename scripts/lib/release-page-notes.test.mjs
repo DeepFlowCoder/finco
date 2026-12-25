@@ -50,10 +50,12 @@ test("installed finco offers a version whose release body is the page, with the 
   const fetchFn = async (url) => {
     if (url === `${fuente.api}/releases?per_page=30`) return new Response(JSON.stringify([release]));
     if (url === `${fuente.api}/commits/v1.6`) return new Response(JSON.stringify({ sha: commit }));
+    if (url.endsWith(".sha256")) return new Response(`${"0".repeat(64)}  ${dmg}\n`);
+    if (url.endsWith(".sig")) return new Response("{}");
     return new Response("", { status: 404 });
   };
   const registro = { fase: "instalada", actual: { version: "v1.5", commit: "a".repeat(40) }, anterior: null };
-  const offer = await consultarOferta({ registro, chip: "arm64", fetchFn, fuente });
+  const offer = await consultarOferta({ registro, chip: "arm64", fetchFn, fuente, verificar: () => ({}) });
   assert.equal(offer.estado, "lista");
   assert.equal(offer.version, "v1.6");
   assert.equal(offer.commit, commit);

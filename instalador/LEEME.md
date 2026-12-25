@@ -28,8 +28,7 @@ Desde entonces se abre con doble clic.
 - **La primera vez** copia su código a la carpeta `finco` de tu carpeta personal (`~/finco`), crea
   ahí un libro vacío y abre en **Tu registro**. La app que está en Aplicaciones nunca se modifica.
 - **Tus datos viven en `~/finco`** (`data/`, `config/`, `output/`). Para actualizar, abre **Novedades** y elige **Buscar versión nueva**: finco consulta GitHub sólo cuando lo presionas,
-  instala la versión con una confirmación, guarda la anterior (puedes **volver**) y no toca tus datos. También
-  puedes arrastrar la app nueva a Aplicaciones.
+  instala la versión con una confirmación, guarda la anterior (puedes **volver**) y no toca tus datos. Sólo ese camino comprueba la firma de la versión nueva.
 - The phone, the iPhone shortcuts, the notices, the CFO, the CFO's weekly meeting and the Claude Desktop advisor
   come included and **off** (**apagados**). The phone is turned on from **Aparatos**; the notices, the CFO and the CFO's weekly meeting from
   **Tu registro › Lo que corre solo**, each after a confirmation that says what it does and how often. The

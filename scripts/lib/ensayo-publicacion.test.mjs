@@ -150,8 +150,8 @@ test("a new version without the maintainer's signature is not offered by the pre
   await assert.rejects(ensayo({ ajustarNuevo: () => {}, firma: "ausente" }), (e) => e.paso === "sin-oferta");
 });
 
-test("a new version signed by a key the previous version does not trust is refused by its engine", { timeout: 240_000 }, async () => {
-  await assert.rejects(ensayo({ ajustarNuevo: () => {}, firma: "de-otra-llave" }), (e) => e.paso === "cambiar-fallo" && /version-firma-desconocida/.test(e.message));
+test("a new version signed by a key the previous version does not trust is not offered by it, so it is not published", { timeout: 240_000 }, async () => {
+  await assert.rejects(ensayo({ ajustarNuevo: () => {}, firma: "de-otra-llave" }), (e) => e.paso === "sin-oferta");
 });
 
 // Intent: FINC-70, «a transition version, installed the old way, teaches installed copies the keys»: a copy whose engine is the

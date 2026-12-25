@@ -20,6 +20,9 @@ html:not([data-ventana]) .nov-mac,html[data-ventana] .nov-web{display:none}
 
 const ANIO = (f) => String(f).slice(0, 4);
 
+// A package copied over the installed one never went through «Buscar versión nueva», the only place its signature is checked.
+const FUERA_DEL_MOTOR = " ⊘ Esta versión no llegó por «Buscar versión nueva»: se copió a mano sobre la app y finco no comprobó su firma.";
+
 /** Lo que dice la versión instalada: el número y desde cuándo, o por qué no se sabe. */
 function queCorre(i) {
   if (i?.estado === "instalada" && i.version) return `Tienes <b>${esc(i.version)}</b>, instalada el ${esc(fechaCorta(i.desde))} de ${esc(ANIO(i.desde))}.`;
@@ -52,6 +55,9 @@ const EnLaMac = (paso) => `<p class="nov-nota">${paso}, el paso se hace en la Ma
 
 const MOTIVOS = new Map([
   ["sin-paquete", "falta el instalador para esta Mac o el archivo que permite comprobarlo"],
+  ["sin-firma", "no trae la firma del autor de finco"],
+  ["firma-invalida", "su firma no es la del autor de finco o no corresponde al paquete publicado"],
+  ["sin-llaves", "esta copia no conoce las llaves del autor y no puede comprobar firmas"],
   ["sin-notas", "no se pudieron verificar las notas de esa versión"],
   ["sin-commit", "no se pudo identificar la revisión del código"],
 ]);
@@ -62,18 +68,19 @@ function ofertaDeVersion(o, instalada) {
   let titulo = "Consulta de versiones", detalle = "", cuerpo = "";
   if (o.estado === "lista") {
     titulo = `${o.version} está lista`;
-    detalle = "aprobada y con notas";
-    cuerpo = `<p><b>${esc(o.version)} está lista.</b> Estas son sus notas.</p><div class="nov-version">${bloque(o.notas)}</div>`
+    detalle = "paquete firmado";
+    cuerpo = `<p><b>${esc(o.version)} está lista.</b> Su paquete está firmado por el autor de finco y se vuelve a comprobar al instalar. La firma cubre el paquete, no las notas: éstas vienen de la página de la versión.</p>`
+      + `<p>Estas son sus notas.</p><div class="nov-version">${bloque(o.notas)}</div>`
       + `<p class="nov-nota nov-mac">Al instalar, finco se apaga unos minutos: guarda un punto de restauración y la versión que tienes, instala la nueva y se vuelve a abrir. Si algo falla, te quedas con la que tienes. Tus datos no se tocan.</p>`;
     acciones.push(`<a class="nov-principal" href="${ENLACE("instalar")}?v=${esc(o.version)}">Instalar ${esc(o.version)}</a>`);
   } else if (o.estado === "al-dia") {
     cuerpo = instalada?.estado === "instalada" && instalada.version ? `<p>Ya tienes <b>${esc(instalada.version)}</b>. No hay una versión más nueva lista.</p>` : "<p>No hay una versión más nueva lista.</p>";
   } else if (o.estado === "fuente-no-local") {
     cuerpo = `<p>La fuente de versiones no es una carpeta de esta Mac, así que finco no la lee desde aquí.</p>`
-      + EnLaMac("Para instalar una versión aprobada");
+      + EnLaMac("Para instalar una versión firmada");
   } else if (o.estado === "sin-fuente") {
     cuerpo = `<p>Esta carpeta no tiene una fuente de versiones configurada.</p>`
-      + EnLaMac("Para instalar una versión aprobada");
+      + EnLaMac("Para instalar una versión firmada");
   } else if (o.estado === "sin-consultar") {
     cuerpo = `<p>finco no busca versiones por su cuenta.<span class="nov-mac"> Consulta GitHub solo cuando presionas «Buscar versión nueva».</span></p>`;
   } else if (o.estado === "no-leida") {
@@ -105,7 +112,7 @@ export function paginaNovedades(e) {
   const ilegibles = n.ilegibles ? `<p class="nov-nota">⊘ ${n.ilegibles === 1 ? "Una nota de versión no se pudo leer" : `${n.ilegibles} notas de versión no se pudieron leer`} y no se muestra.</p>` : "";
   return pagina({ titulo: "finco · novedades", encabezado: "Novedades", ceja: "Finanzas del hogar",
     actual: "registro", volver: { href: RUTAS.registro, texto: "Volver a Tu registro" }, css: `${CSS_NOVEDADES}\n${CSS_SALUD}`,
-    debajo: `<p class="nov-nota">${queCorre(n.instalada)}</p>`,
+    debajo: `<p class="nov-nota">${queCorre(n.instalada)}${n.instalada?.fuera_del_motor ? FUERA_DEL_MOTOR : ""}</p>`,
     cuerpo: ofertaDeVersion(n.oferta, n.instalada) + (e.salud ? enHoja(bloqueInstalacion(e.salud)) : "") + franja("nov-lo-nuevo", "Lo que trajo", "de la más nueva a la más vieja", `${reciente}${antes}${ilegibles}`),
     huecos: e.huecos ?? [], acuse: e.acuse ?? null });
 }
