@@ -5,7 +5,7 @@
 //   node scripts/volumen.mjs crear [--tamano 64g]        shows the recovery code ONCE (on your terminal), asks you to type it back, creates the volume
 //   node scripts/volumen.mjs abrir [--si-hace-falta] [--sin-interaccion]
 //                                                        asks for your fingerprint and mounts the volume; `--si-hace-falta` does nothing
-//                                                        (and succeeds) when there is no active volume; one already open is only kept watched
+//                                                        (and succeeds) when there is no active volume; one already open is marked in use, kept watched and its pending jobs replayed
 //   node scripts/volumen.mjs cerrar                      stops finco's own processes and ejects the volume; never forces
 //   node scripts/volumen.mjs recuperar                   opens the volume with the recovery code and wraps a new chip key
 //   node scripts/volumen.mjs guardia                     the process that closes the volume after 15 minutes of no use and at sleep
