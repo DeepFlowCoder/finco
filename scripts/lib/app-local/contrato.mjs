@@ -36,7 +36,7 @@ export const VERSION_APP = 1;
 export const PUERTO_APP = 8096;
 
 /** D4: sólo esta superficie admite la imagen same-origin de `/recorte`; D-GASTO (2026-11-11): y el script same-origin de `/gasto.js`. Las demás conservan cero `src=` y cero script. */
-export const CSP_APP_LOCAL = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'";
+export const CSP_APP_LOCAL = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /**
  * LAS RUTAS, todas. Una ruta que no está acá no existe (404). Los GET sólo llevan FILTROS (la cola,

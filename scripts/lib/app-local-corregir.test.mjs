@@ -215,7 +215,7 @@ test("§P2-4 · sin la cookie de sesión, /recorte es 403 `sin-sesion` como toda
   assert.match(CSP_APP_LOCAL, /(^|; )img-src 'self'(;|$)/);
   // La CSP de las DEMÁS superficies sigue sin `img-src` (la excepción es sólo de `--app`).
   const receptor = readFileSync(join(ROOT, "scripts", "onboarding-formulario.mjs"), "utf8");
-  assert.match(receptor, /"content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'"/);
+  assert.match(receptor, /"content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"/);
   assert.match(receptor, /const CABECERAS_APP_LOCAL = Object\.freeze\(\{[^}]*"content-security-policy": CSP_APP_LOCAL/);
 });
 
