@@ -93,6 +93,8 @@ enum Versiones {
         case "version-huella-no-coincide", "version-huella-invalida": return "Lo descargado no coincide con su huella SHA256."
         case "version-sin-firma": return "Esa versión no trae la firma del autor de finco, así que no se instala."
         case "version-firma-invalida", "version-firma-desconocida", "version-firma-no-coincide": return "La firma de esa versión no es del autor de finco o no corresponde a lo descargado, así que no se instaló."
+        case "version-firma-revocada": return "Esa versión está firmada con una llave que el autor de finco retiró, así que no se instala."
+        case "version-recuperacion-sin-rotacion": return "Esa versión está firmada con la llave de recuperación sin cambiar las llaves de finco, así que no se instala."
         case "version-sin-llaves": return "Esta copia de finco aún no conoce las llaves del autor y no puede comprobar firmas. Instala la versión de transición descargándola desde la página de finco."
         case "version-paquete-invalido": return "El paquete de esa versión no pasó la comprobación."
         case "version-sin-permiso": return "finco no puede reemplazarse donde está. Arrastra finco a Aplicaciones y ábrelo desde ahí."
