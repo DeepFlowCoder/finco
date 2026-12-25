@@ -193,10 +193,11 @@ fix it with a patch.
 its run. To repeat a publication by hand, run `workflow_dispatch` from `main` with `version=vX.Y`: it replaces an orphan
 draft and starts again. A tag already on the notes commit (a run that failed between pushing it and publishing, which the
 tag ruleset does not let anyone delete) does not stop it: `publicar` sees the tag is there and only publishes the draft.
-A tag on any other commit refuses. When `armar` stops because a pinned reader bottle can no longer be fetched
-(`bottle-unreachable`, naming the formula and version), repeating does not help: the way out is a pull request that
-moves `ops/dev/lectores-fijados.json` to bottles Homebrew still serves (**Pinned PDF readers** below), then a new notes
-commit on `main`.
+A tag on any other commit refuses. When `armar` stops because the registry no longer has a pinned reader bottle
+(`bottle-gone`, naming the formula and version), repeating does not help: the way out is a pull request that moves
+`ops/dev/lectores-fijados.json` to bottles Homebrew still serves (**Pinned PDF readers** below), then a new notes commit
+on `main`. When it stops with `bottle-unreachable`, the registry did not serve the bottle in three attempts some seconds
+apart: repeat the run.
 
 **Signing a version.** Each release is signed on the maintainer's own Mac, never by GitHub: the key lives in the Secure Enclave and
 signs with Touch ID. After `borrador`, the `firma` job fails and says so; the maintainer, in a checkout of the release commit, runs

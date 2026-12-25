@@ -17,6 +17,7 @@ import { createWriteStream, mkdirSync, mkdtempSync, readdirSync, renameSync, rmS
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { setTimeout as delay } from "node:timers/promises";
 
 /** The formulas whose programs or data the package copies; every library they load comes from their dependencies. */
 const READER_FORMULAS = Object.freeze(["poppler", "tesseract", "tesseract-lang"]);
@@ -33,7 +34,9 @@ const api = () => (underTest() && process.env.FC_BREW_API) || "https://formulae.
 
 const DOWNLOAD_MS = 10 * 60_000;
 // Homebrew's own downloads retry too: one dropped connection among some sixty bottles should not fail a release.
+// The attempts are seconds apart, so a short registry outage is waited out instead of met three times in a row.
 const ATTEMPTS = 3;
+const PAUSE_MS = 3_000;
 const RE_BOTTLE_URL = /^https:\/\/ghcr\.io\/v2\/homebrew\/core\/([a-z0-9][a-z0-9._/-]*)\/blobs\/sha256:([0-9a-f]{64})$/;
 
 const sri = (hex) => `sha256-${Buffer.from(hex, "hex").toString("base64")}`;
@@ -42,6 +45,7 @@ const hexOf = (sriHash) => Buffer.from(sriHash.slice("sha256-".length), "base64"
 async function getJson(url, what) {
   let last = "";
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+    if (attempt > 1) await delay(PAUSE_MS);
     let res;
     try { res = await fetch(url, { signal: AbortSignal.timeout(60_000) }); } catch (e) { last = e.cause?.code ?? e.name; continue; }
     if (res.ok) return res.json();
@@ -78,13 +82,20 @@ async function currentBottles(chip) {
 async function fetchBottle(name, bottle, dest) {
   const url = `${registry()}/${bottle.image}/blobs/sha256:${hexOf(bottle.sha256)}`;
   let last = "";
+  let attempts = 0;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+    if (attempt > 1) await delay(PAUSE_MS);
+    attempts = attempt;
     let res;
     // The registry serves Homebrew's public bottles to an anonymous token, the one Homebrew itself sends.
     try { res = await fetch(url, { headers: { Authorization: "Bearer QQ==" }, signal: AbortSignal.timeout(DOWNLOAD_MS) }); } catch (e) { last = e.cause?.code ?? e.name; continue; }
     if (!res.ok) {
       await res.body?.cancel();
       last = `HTTP ${res.status}`;
+      // The registry addresses a blob by its digest: not found means Homebrew no longer serves this bottle at all.
+      if (res.status === 404 || res.status === 410) {
+        throw new Error(`bottle-gone: ${name} ${bottle.version} (${last}); a pin pull request names a bottle Homebrew still serves`);
+      }
       if (res.status < 500 && res.status !== 429) break;
       continue;
     }
@@ -101,7 +112,7 @@ async function fetchBottle(name, bottle, dest) {
     }
     return;
   }
-  throw new Error(`bottle-unreachable: ${name} ${bottle.version} (${last}); a pin pull request names a bottle Homebrew still serves`);
+  throw new Error(`bottle-unreachable: ${name} ${bottle.version} (${last}, ${attempts} ${attempts === 1 ? "attempt" : "attempts"}); the registry did not serve it now: repeat the run`);
 }
 
 /** Unpacks a bottle into `<prefix>/Cellar/<name>/<version>` and links `<prefix>/opt/<name>` to it. */

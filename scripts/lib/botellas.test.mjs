@@ -2,7 +2,8 @@
 // refuses one whose bytes differ or that can no longer be fetched, and pours it where packaging copies the readers from.
 // Intent: the maintainer chose that builds install exactly the pinned readers (each formula's bottle, checked against
 // the pin and poured), that a pinned bottle that can no longer be fetched stops packaging naming it, and that the
-// proposing command takes what Homebrew offers that day.
+// proposing command takes what Homebrew offers that day. The review then asked that a registry that only fails for a
+// while be named as a run to repeat, not as a bottle gone, after attempts some seconds apart.
 // SYNTHETIC: invented bottles laid out the way Homebrew packs them (`<formula>/<version>/…`, gzipped tar), served by a
 // local stand-in for Homebrew's package registry and its formula API in the shape the real ones answer. The command is
 // the one empaquetar.sh runs.
@@ -28,8 +29,9 @@ let seen;
 before(async () => {
   work = mkdtempSync(join(tmpdir(), "fc-botellas-"));
   server = createServer((req, res) => {
-    seen.push({ url: req.url, authorization: req.headers.authorization });
+    seen.push({ url: req.url, authorization: req.headers.authorization, at: Date.now() });
     const body = routes.get(req.url);
+    if (body?.status) { res.writeHead(body.status); res.end(); return; }
     res.writeHead(body ? 200 : 404);
     res.end(body);
   });
@@ -131,7 +133,18 @@ test("a pinned bottle the registry no longer serves stops packaging naming its f
   const bytes = bottle("poppler", "26.12.0", { "bin/pdftotext": "invented pdftotext\n" });
   const r = await pour(pinOf({ poppler: { image: "poppler", version: "26.12.0", bytes } }));
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /bottle-unreachable: poppler 26\.12\.0 \(HTTP 404\); a pin pull request names a bottle Homebrew still serves/);
+  assert.match(r.stderr, /bottle-gone: poppler 26\.12\.0 \(HTTP 404\); a pin pull request names a bottle Homebrew still serves/);
+});
+
+test("a registry that keeps failing for now is named as a run to repeat, after three attempts some seconds apart", async () => {
+  const bytes = bottle("poppler", "26.12.0", { "bin/pdftotext": "invented pdftotext\n" });
+  routes.set(blob("poppler", bytes), { status: 503 });
+  const r = await pour(pinOf({ poppler: { image: "poppler", version: "26.12.0", bytes } }));
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /bottle-unreachable: poppler 26\.12\.0 \(HTTP 503, 3 attempts\); the registry did not serve it now: repeat the run/);
+  assert.ok(!r.stderr.includes("pin pull request"), "a passing outage was sent to a pin pull request");
+  assert.equal(seen.length, 3);
+  for (let i = 1; i < seen.length; i++) assert.ok(seen[i].at - seen[i - 1].at >= 1000, "the attempts were sent back to back");
 });
 
 test("a bottle that holds another version than the pinned one is refused", async () => {
@@ -143,13 +156,18 @@ test("a bottle that holds another version than the pinned one is refused", async
   assert.equal(existsSync(join(r.into, "opt", "poppler")), false);
 });
 
-/** Today's formulas: the three readers, a dependency of each, one only on another system, and one only in a variation. */
+/**
+ * Today's formulas: the three readers and leptonica, which tesseract depends on. Poppler also names zlib, which macOS
+ * provides; tesseract's Linux variation adds glibc; and leptonica needs libpng only in this Mac's own variation, the
+ * way Homebrew's API lists a dependency macOS 15 needs and a newer macOS provides.
+ */
 function homebrewToday() {
   const b = {
     poppler: bottle("poppler", "26.12.0", { "bin/pdftotext": "today's pdftotext\n" }),
     tesseract: bottle("tesseract", "5.5.6", { "bin/tesseract": "today's tesseract\n" }),
     "tesseract-lang": bottle("tesseract-lang", "4.1.0", { "share/tessdata/spa.traineddata": "today's spa\n" }),
     leptonica: bottle("leptonica", "1.87.0", { "lib/libleptonica.6.dylib": "today's leptonica\n" }),
+    libpng: bottle("libpng", "1.6.53", { "lib/libpng16.16.dylib": "today's libpng\n" }),
   };
   for (const [name, bytes] of Object.entries(b)) routes.set(blob(name, bytes), bytes);
   const at = (name, ...tags) => Object.fromEntries(tags.map((t) => [t, { image: name, bytes: b[name] }]));
@@ -158,7 +176,10 @@ function homebrewToday() {
     dependencies: ["leptonica"], variations: { x86_64_linux: { dependencies: ["leptonica", "glibc"] } },
   }));
   routes.set("/api/formula/tesseract-lang.json", formula("tesseract-lang", "4.1.0", at("tesseract-lang", "all"), { dependencies: ["tesseract"] }));
-  routes.set("/api/formula/leptonica.json", formula("leptonica", "1.87.0", at("leptonica", TAG)));
+  routes.set("/api/formula/leptonica.json", formula("leptonica", "1.87.0", at("leptonica", TAG), {
+    variations: { [TAG]: { dependencies: ["libpng"] } },
+  }));
+  routes.set("/api/formula/libpng.json", formula("libpng", "1.6.53", at("libpng", TAG)));
   return b;
 }
 
@@ -169,12 +190,13 @@ test("with nothing pinned, or with --current, it pours the bottles Homebrew offe
   for (const [pin, args] of [[empty, []], [pinned, ["--current"]]]) {
     const r = await pour(pin, ...args);
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /poured the 4 bottles Homebrew offers today for arm64 .*, not pinned ones/);
+    assert.match(r.stdout, /poured the 5 bottles Homebrew offers today for arm64 .*, not pinned ones/);
     assert.deepEqual(JSON.parse(readFileSync(join(r.into, "bottles.json"), "utf8")), {
       poppler: { image: "poppler", sha256: sri(b.poppler), tag: TAG, version: "26.12.0" },
       tesseract: { image: "tesseract", sha256: sri(b.tesseract), tag: TAG, version: "5.5.6" },
       "tesseract-lang": { image: "tesseract-lang", sha256: sri(b["tesseract-lang"]), tag: "all", version: "4.1.0" },
       leptonica: { image: "leptonica", sha256: sri(b.leptonica), tag: TAG, version: "1.87.0" },
+      libpng: { image: "libpng", sha256: sri(b.libpng), tag: TAG, version: "1.6.53" },
     });
     assert.equal(readFileSync(join(r.into, "opt", "tesseract-lang", "share", "tessdata", "spa.traineddata"), "utf8"), "today's spa\n");
   }

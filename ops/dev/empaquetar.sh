@@ -93,7 +93,7 @@ for t in tesseract-lang/spa tesseract/eng tesseract/osd; do
   printf 'tessdata/%s\t%s\n' "${t#*/}.traineddata" "$real" >> "$COPIES"
 done
 TESS="$ORIGEN/opt/tesseract/share/tessdata"
-# configs/ and tessconfigs/ are folders of links, one per file: each file is recorded with its keg.
+# configs/ and tessconfigs/: each file is recorded with its keg.
 cp -RL "$TESS/configs" "$TESS/tessconfigs" "$RES/tessdata/"
 (cd "$TESS" && find -L configs tessconfigs -type f) | while read -r f; do
   printf 'tessdata/%s\t%s\n' "$f" "$(readlink -f "$TESS/$f")" >> "$COPIES"
