@@ -35,6 +35,9 @@ enum Destino {
         return u
     }
 
+    /// Does this line of `ops/app.sh abrir` say finco was already running? Then that run only asked it for a new entry.
+    static func yaEncendida(_ linea: String) -> Bool { linea.hasPrefix("ya estaba encendida") }
+
     private static func defecto(_ url: URL) -> Int { url.scheme?.lowercased() == "https" ? 443 : 80 }
 
     /// Una respuesta con `Content-Disposition: attachment` se guarda; WebKit mostraría un PDF en la

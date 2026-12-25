@@ -43,6 +43,12 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     var intento = 0
     /// Hay un arranque en curso (sin enlace de entrada todavía): no se empieza otro encima.
     var iniciando = false
+    /// `ops/app.sh abrir` found finco already running: this start did not launch the server, so the end of its output
+    /// says nothing about when that server stops.
+    var reusado = false
+    /// The server this start launched has stopped (its output ended): its address is no longer finco's, so finco starts
+    /// again before anything loads from it.
+    var terminado = false
     /// El botón «apagar la app» de la página pidió apagar: entre la respuesta y la salida, volver a
     /// finco o un clic que falla no deben encender el servidor otra vez.
     var apagadoAPropósito = false
@@ -302,6 +308,8 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         intento += 1
         let id = intento
         iniciando = true
+        reusado = false
+        terminado = false
         pendiente = ""
         let p = Process()
         p.executableURL = servidor
@@ -347,6 +355,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
             web.load(URLRequest(url: u))
             return
         }
+        if Destino.yaEncendida(l) { reusado = true }
         cola.append(Destino.sinEnlaceDeEntrada(l))
         if cola.count > 8 { cola.removeFirst() }
     }
@@ -357,6 +366,8 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         if inicio == nil {
             iniciando = false
             fallo("No se pudo abrir finco.\n\n" + cola.joined(separator: "\n"))
+        } else if !reusado {
+            terminado = true
         }
     }
 
@@ -437,10 +448,12 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         DispatchQueue.global().asyncAfter(deadline: .now() + 2) { resolver(false) }
     }
 
-    /// La persona volvió a finco: se mira si el servidor sigue ahí. Si el reloj de la app lo apagó, se
-    /// enciende ahora y se regresa a `destino` (o a la página donde se estaba); si sigue, `siVive`.
+    /// The person came back to finco. If the server is gone (the app's clock stopped it), finco starts now and returns to
+    /// `destino` (or to the page the person was on); if it is still there, `siVive`. Once the server this window launched
+    /// has stopped, finco starts again without looking at its port.
     func alVolver(a destino: URL? = nil, siVive: @escaping () -> Void = {}) {
         guard inicio != nil, !iniciando, !apagadoAPropósito, !cambiandoVersion, !fallado else { return }
+        if terminado { reabrir(volverA: destino); return }
         comprobar { [weak self] vivo in
             if vivo { siVive() } else { self?.servidorCaido(volverA: destino) }
         }
@@ -734,10 +747,19 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
             }
             return
         }
-        guard let u = a.request.url, let base = inicio else { decisionHandler(.allow); return }
+        guard let u = a.request.url else { decisionHandler(.allow); return }
+        // Without an entry in force (finco is starting, or did not start) no address is finco's: only the window's own
+        // busy page loads.
+        guard let base = inicio else { decisionHandler(u.scheme == "about" ? .allow : .cancel); return }
         switch Destino.para(u, inicio: base) {
         case .dentro:
             if a.targetFrame == nil { w.load(a.request); decisionHandler(.cancel); return }
+            // about: and blob: pages are the window's own, not the server's: they still load.
+            if terminado, u.scheme == base.scheme {
+                decisionHandler(.cancel)
+                if a.targetFrame?.isMainFrame == true { servidorCaido(volverA: a.request.httpMethod == "GET" ? u : nil) }
+                return
+            }
             // Only the person's own press sends a form. The mark (`resultadoDeFormulario`) already turns Back to a form's
             // result into a GET of its section; reloading a result, or Back to an entry the mark missed, would send the
             // form again (FrameLoader marks those `.formResubmitted`): its section's page opens instead.
