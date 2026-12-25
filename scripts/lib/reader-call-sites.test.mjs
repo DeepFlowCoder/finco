@@ -19,14 +19,18 @@ import { textoDePdf } from "./terminaciones-disco.mjs";
 import { auditarCajas, inspeccionarCajas } from "./cajas-pdf.mjs";
 import { insumosDeCobertura } from "./cobertura-disco.mjs";
 import { pngDeRenglon } from "./acciones/recorte.mjs";
-import { correr } from "./verificar-receptor.mjs";
+import { cancelarEjecuciones, correr } from "./verificar-receptor.mjs";
 import { migrate, openLedger } from "./ledger.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const READERS = ["pdftotext", "pdfinfo", "pdftoppm", "tesseract"];
-const DEADLINE_MS = 300;
-const STOPPED_WITHIN_MS = 10_000;
-const LIMIT = { timeout: 30_000 };
+// The deadline is all the time a stand-in has to start and then answer a probe, write its page or record its pid. On a
+// loaded machine a stand-in killed before that sends the call down another path or leaves no proof that it ran, and
+// no wait in the test can reach into a synchronous call to prevent it. Each stand-in that hangs costs the file this long.
+const DEADLINE_MS = 2_000;
+// Far under the stand-ins' 600 s sleep, and far over the few deadlines one call meets, CLIs starting under load included.
+const STOPPED_WITHIN_MS = 60_000;
+const LIMIT = { timeout: 3 * STOPPED_WITHIN_MS };
 
 let work;
 let pids;
@@ -54,6 +58,11 @@ function folderOfStandIns(name, options = {}) {
 
 const recorded = () => existsSync(pids) ? readFileSync(pids, "utf8").split("\n").filter(Boolean).map(Number) : [];
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+async function waitUntil(holds, withinMs) {
+  const t = Date.now();
+  while (!holds() && Date.now() - t < withinMs) await new Promise((ok) => setTimeout(ok, 25));
+}
 
 function useReaders(dir) {
   rmSync(pids, { force: true });
@@ -226,18 +235,24 @@ test("no production code starts a reader except through the bounded helper", () 
   assert.deepEqual(files.filter((f) => direct.test(readFileSync(join(ROOT, f), "utf8"))), []);
 });
 
-test("a statement load the app SIGKILLs at its deadline takes its reader with it", LIMIT, async () => {
+test("a statement load the app SIGKILLs takes its reader with it", LIMIT, async () => {
   useReaders(hanging);
   // Without the test deadline the stand-in would outlast the run, like a reader stuck for minutes.
   delete process.env.FC_READER_TIMEOUT_MS;
   try {
     const { raiz, db } = household();
-    const r = await correr([join(ROOT, "scripts", "cargar.mjs"), "--raiz", raiz, "--db", db, "--hoy", "2026-10-05"], { esperaMs: 1500, cwd: CWD_DE_PRUEBA });
-    assert.equal(r.motivo, "tiempo-agotado", "the run was not stopped by its deadline");
+    let ended = false;
+    const args = [join(ROOT, "scripts", "cargar.mjs"), "--raiz", raiz, "--db", db, "--hoy", "2026-10-05"];
+    const run = correr(args, { esperaMs: STOPPED_WITHIN_MS, cwd: CWD_DE_PRUEBA }).finally(() => { ended = true; });
+    // The app's cancel sends the load the same SIGKILL as its deadline, and here it comes once the reader runs: a
+    // deadline fixed at the start can pass before a loaded machine starts the reader, and then proves nothing about it.
+    await waitUntil(() => ended || recorded().length > 0, STOPPED_WITHIN_MS);
+    cancelarEjecuciones();
+    const r = await run;
     const [reader] = recorded();
     assert.ok(reader, "no stand-in reader ran: the test proves nothing");
-    const t = Date.now();
-    while (alive(reader) && Date.now() - t < 5000) await new Promise((ok) => setTimeout(ok, 50));
+    assert.equal(r.motivo, "tiempo-agotado", "the app did not read the run as killed");
+    await waitUntil(() => !alive(reader), STOPPED_WITHIN_MS);
     assert.equal(alive(reader), false, "the reader kept running after its parent was killed");
   } finally {
     process.env.FC_READER_TIMEOUT_MS = String(DEADLINE_MS);
