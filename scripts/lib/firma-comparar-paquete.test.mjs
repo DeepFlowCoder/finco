@@ -126,5 +126,5 @@ test("signing with the recovery key needs the keys file to differ from the previ
   const fake = (nuevo) => (...a) => a[0] === "tag" ? "v1.8\nv1.9\n" : a[0] === "show" ? (a[1].startsWith("v1.9:") ? archivos["v1.9"] : nuevo) : "";
   assert.throws(() => exigirRotacionDeLlaves({ repo: "x", head: "HEAD", version: "v1.10", git: fake(archivos.HEAD) }), { codigo: "version-recuperacion-sin-rotacion" });
   assert.doesNotThrow(() => exigirRotacionDeLlaves({ repo: "x", head: "HEAD", version: "v1.10", git: fake('{"formato":1,"llaves":[],"revocadas":["' + "a".repeat(64) + '"]}') }));
-  assert.throws(() => exigirRotacionDeLlaves({ repo: "x", head: "HEAD", version: "v1.0", git: () => "" }), { codigo: "version-recuperacion-sin-rotacion" });
+  assert.throws(() => exigirRotacionDeLlaves({ repo: "x", head: "HEAD", version: "v1.0", git: (...a) => { if (a[0] === "tag") return ""; throw new Error("no such tag"); } }), { codigo: "version-recuperacion-sin-rotacion" });
 });
