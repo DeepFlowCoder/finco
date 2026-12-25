@@ -155,6 +155,10 @@ anexan debajo (`decisiones-anexo.test.mjs` niega editar o borrar una). → recib
 nuevo o que crece sobre 1000 líneas es rojo; una excepción que baja de 1000 sale de la lista. Partí, no agregues
 entradas. El despacho de la app local se parte por pantalla: `app-local/app.mjs` enruta y cada `rutas/X.mjs`
 exporta su `RUTEO_X`; una pantalla nueva es una tabla nueva en su archivo. → recibo 0435 (archivo privado).
+`scripts/lib/ledger.mjs` keeps the ledger's doors and re-exports the topic modules of `scripts/lib/ledger/`: callers
+import from `ledger.mjs`, and a new routine goes into its topic module and that re-export. `scripts/ingesta-pdf.mjs`
+runs its steps from `scripts/lib/ingesta-pdf/`; a source-text test reads a step through
+`tests/herramientas/fuente-ingesta-pdf.mjs`, and one that says something happens once or never reads the whole family.
 ## Las FRONTERAS entre capas viven en `scripts/lib/fronteras.mjs`, y la lista de lo que sube sólo se achica
 Entrada → pantalla → acciones → dominio (SPEC-app-local§2): un import sólo baja; sin ciclos, sin paquetes npm,
 producción no importa pruebas y una carpeta nueva bajo `scripts/lib` entra al mapa (R1–R7). `fronteras.test.mjs` lo
