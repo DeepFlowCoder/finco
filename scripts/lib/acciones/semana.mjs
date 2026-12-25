@@ -18,10 +18,7 @@ import { conteosDePropuestas } from '../asesor/propuestas.mjs';
 import { DIR_BITACORA_DEFAULT } from '../asesor/bitacora-disco.mjs';
 import { consultarAlCFO, juzgarPregunta, pedidoDeJunta, JUNTA_COMPLETA } from '../asesor/consulta-cfo.mjs';
 import { HILOS, cabeOtraVuelta } from '../asesor/hilo-cfo.mjs';
-<<<<<<< HEAD
-=======
 import { huellaDeSobre } from '../asesor/bitacora.mjs';
->>>>>>> 768809a (fix(cfo): bind questions and receipts to the conversation shown)
 import { leerJunta } from '../asesor/junta-guardada.mjs';
 import { bindAliases, conNombresReales, huellaDelMapa, mapaDelLibro } from '../asesor/nombres-en-pantalla.mjs';
 import { leerClave } from '../asesor/bitacora-disco.mjs';
