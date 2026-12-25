@@ -9,12 +9,13 @@ import { fileURLToPath } from "node:url";
 const SERVIDOR = fileURLToPath(new URL("../../asesor-mcp.mjs", import.meta.url));
 
 /**
- * @param {{dbPath:string, bitacora:string, hoy?:string, llamadas:Array<[string, object]>}} o
+ * @param {{dbPath:string, bitacora:string, hoy?:string, origen?:string, llamadas:Array<[string, object]>}} o
  * @returns {Promise<{codigo:number, respuestas:object[]}>}
  */
-export async function hablarConServidor({ dbPath, bitacora, hoy, llamadas }) {
+export async function hablarConServidor({ dbPath, bitacora, hoy, origen, llamadas }) {
   const args = [SERVIDOR, "--db", dbPath, "--bitacora", bitacora];
   if (hoy) args.push("--hoy", hoy);
+  if (origen) args.push("--origen", origen);
   const hijo = spawn(process.execPath, args, { stdio: ["pipe", "pipe", "pipe"] });
   const lineas = createInterface({ input: hijo.stdout, crlfDelay: Infinity });
   const respuestas = [];

@@ -19,7 +19,7 @@ import { decidirSalida, huellaDeSobre, lineaDeBitacora, marcaDeTiempo, TOPE_MAX_
 import { abrirBitacora, DIR_BITACORA_DEFAULT } from "./lib/asesor/bitacora-disco.mjs";
 import { BLOQUES, CATALOGO_TEXTOS, MAX_POR_BLOQUE, PREGUNTAS_DEL_CATALOGO } from "./lib/asesor/cuestionario.mjs";
 import { abrirPropuestas } from "./lib/asesor/propuestas-disco.mjs";
-import { MAX_RESPUESTAS_POR_LOTE, propuestaIntacta } from "./lib/asesor/propuestas.mjs";
+import { MAX_RESPUESTAS_POR_LOTE, ORIGENES_DE_PROPUESTA, ORIGEN_POR_OMISION, propuestaIntacta } from "./lib/asesor/propuestas.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 
 const ESQUEMAS = Object.freeze({
@@ -67,13 +67,14 @@ const DESCRIPCIONES = Object.freeze({
 });
 
 function argumentos(argv) {
-  const out = { dbPath: null, hoy: hoyLocal(), bitacora: DIR_BITACORA_DEFAULT, topeCorrida: null };
+  const out = { dbPath: null, hoy: hoyLocal(), bitacora: DIR_BITACORA_DEFAULT, topeCorrida: null, origen: ORIGEN_POR_OMISION };
   for (let i = 0; i < argv.length; i += 2) {
     const k = argv[i], v = argv[i + 1];
     if (k === "--db" && v) out.dbPath = v;
     else if (k === "--hoy" && /^\d{4}-\d{2}-\d{2}$/.test(v ?? "")) out.hoy = v;
     else if (k === "--bitacora" && v) out.bitacora = v;
     else if (k === "--tope-corrida" && /^[1-9]$/.test(v ?? "") && Number(v) <= TOPE_MAX_POR_CORRIDA) out.topeCorrida = Number(v);
+    else if (k === "--origen" && ORIGENES_DE_PROPUESTA.includes(v)) out.origen = v;
     else throw new Error("argumentos-invalidos");
   }
   if (!out.dbPath) throw new Error("falta-db");
@@ -81,7 +82,10 @@ function argumentos(argv) {
 }
 
 const config = argumentos(process.argv.slice(2));
-const herramientas = Object.keys(ESQUEMAS).map((name) => ({ name, description: DESCRIPCIONES[name], inputSchema: ESQUEMAS[name] }));
+// Una corrida sin pregunta tecleada (`--origen junta`) no puede dejar una propuesta: nadie contestó nada. Se quita de la
+// lista y se niega aunque el modelo la nombre; la lista de `--allowedTools` de claude no basta, porque es del que llama.
+const SIN_PROPONER = config.origen === "junta";
+const herramientas = Object.keys(ESQUEMAS).filter((name) => !(SIN_PROPONER && name === "proponer-cambio")).map((name) => ({ name, description: DESCRIPCIONES[name], inputSchema: ESQUEMAS[name] }));
 const enviar = (valor) => process.stdout.write(`${JSON.stringify(valor)}\n`);
 
 function exito(id, result) { enviar({ jsonrpc: "2.0", id, result }); }
@@ -121,6 +125,10 @@ function llamar(name, args) {
   try { leida = bitacora.leer(); } catch { leida = { ok: false }; }
   if (!leida.ok) return negativa("bitacora-ilegible");
   const cuenta = decidirSalida(leida.lineas, new Date());
+  if (SIN_PROPONER && name === "proponer-cambio") {
+    anotar({ herramienta: name, resultado: "rechazado", motivo: "herramienta-rechazada", n_mes: cuenta.n_mes });
+    return negativa("propuesta-no-permitida");
+  }
   const fn = Object.hasOwn(HERRAMIENTAS, name) ? HERRAMIENTAS[name] : null;
   if (!fn) {
     anotar({ herramienta: null, resultado: "rechazado", motivo: "herramienta-desconocida", n_mes: cuenta.n_mes });
@@ -150,7 +158,7 @@ function llamar(name, args) {
       clave: bitacora.clave, ahora, creado_en, hoy: config.hoy,
       propuestas: propuestasVigentes(),
       nuevoId: propuestas.secuencia(creado_en.slice(0, 10)),
-      borradores,
+      borradores, origen: config.origen,
     });
     const categorias = modelo.tax.categorias.map((x) => x.id);
     filtrada = filtrarSalida(name, salida, { categoriasPermitidas: categorias, textosPermitidos: CATALOGO_TEXTOS });

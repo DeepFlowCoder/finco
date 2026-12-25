@@ -1,6 +1,6 @@
 # Seguridad
 
-finco runs on your Mac, keeps everything in a local file and sends no data to any finco server. Toward Anthropic, only the advisor's envelope leaves, when the optional advisor runs (the scheduled meeting included, with no typed question), plus what you type when you ask the CFO; a follow-up question resends the earlier turns of its thread. Even so,
+finco runs on your Mac, keeps everything in a local file and sends no data to any finco server. Toward Anthropic, only the advisor's envelope leaves, when the optional advisor runs (the scheduled meeting included, with no typed question), plus what you type when you ask the CFO; a follow-up question resends the earlier turns of its thread. The `claude` program the advisor runs through also adds its own request metadata (the working-folder path, the operating system version, the date and a device id); finco starts it with an explicit environment and asks it to skip its non-essential traffic, but it is Anthropic's program, not finco, that sends that metadata. Even so,
 a defect can expose financial data: a route of the local app that answers whoever it should not, a file with real data that reaches this public repository, an installer dependency.
 
 ## Cómo reportar una vulnerabilidad

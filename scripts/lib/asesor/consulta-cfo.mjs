@@ -23,6 +23,25 @@ export const MAX_PREGUNTA = 400;
 export const TIEMPO_MAX_MS = 180_000;
 const MAX_SALIDA = 1 << 20;
 
+// Lo único del entorno de la finca que `claude` necesita: encontrarse a sí mismo y a sus credenciales, y salir por el proxy
+// y las autoridades de certificados de la persona. Lo demás (llaves de otros servicios, variables de la sesión) no sale del proceso.
+const ENTORNO_QUE_PASA = Object.freeze([
+  "PATH", "HOME", "TMPDIR", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE",
+  "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR",
+  "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE",
+]);
+
+/**
+ * PURA: el entorno con que se lanza `claude`, armado nombre por nombre. `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`
+ * va al final y no se puede pisar: sin él el programa abre conexiones propias a api.anthropic.com (banderas, arranque,
+ * registro de eventos) aunque ANTHROPIC_BASE_URL apunte a otro lado. El prefijo FINCO_PRUEBA_ es el canal de los `claude` falsos de las pruebas.
+ */
+export function entornoDeClaude(base = process.env) {
+  const env = {};
+  for (const [k, v] of Object.entries(base)) if (typeof v === "string" && (ENTORNO_QUE_PASA.includes(k) || k.startsWith("FINCO_PRUEBA_"))) env[k] = v;
+  return { ...env, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" };
+}
+
 /** Lo que el modelo contesta: una sola cadena, de modo que no haya otra clave por la que cuele algo. */
 export const ESQUEMA_DE_RESPUESTA = Object.freeze({
   type: "object", required: ["respuesta"], additionalProperties: false,
@@ -42,15 +61,16 @@ const INSTRUCCIONES = [
  * PURA: los argumentos de `claude`. Cada bandera de aislamiento la cuida `consulta-cfo.test.mjs`.
  * `--system-prompt` reemplaza el de claude, que es el que sabe la fecha: el mes en curso se escribe aquí, para toda consulta.
  */
-export function argumentosDeClaude({ node = process.execPath, db, bitacora, hoy, sistema = INSTRUCCIONES, topeCorrida = null }) {
-  const servidor = ["--db", db, "--bitacora", bitacora, ...(hoy ? ["--hoy", hoy] : []), ...(topeCorrida ? ["--tope-corrida", String(topeCorrida)] : [])];
+export function argumentosDeClaude({ node = process.execPath, db, bitacora, hoy, sistema = INSTRUCCIONES, topeCorrida = null, origen = "semana", herramientas = null }) {
+  const servidor = ["--db", db, "--bitacora", bitacora, "--origen", origen, ...(hoy ? ["--hoy", hoy] : []), ...(topeCorrida ? ["--tope-corrida", String(topeCorrida)] : [])];
   const mcp = { mcpServers: { [NOMBRE_DEL_SERVIDOR_CFO]: { command: node, args: [SERVIDOR, ...servidor] } } };
   const prompt = hoy ? `${sistema}\nEl mes en curso es ${hoy.slice(0, 7)} (AAAA-MM).` : sistema;
   return [
     "-p", "--output-format", "json",
     "--tools", "",
     "--strict-mcp-config", "--mcp-config", JSON.stringify(mcp),
-    "--allowedTools", `mcp__${NOMBRE_DEL_SERVIDOR_CFO}`,
+    // Todo el servidor, salvo en un botón de paso: ahí sólo las herramientas del paso.
+    "--allowedTools", ...(herramientas ?? [""]).map((h) => `mcp__${NOMBRE_DEL_SERVIDOR_CFO}${h && `__${h}`}`),
     "--setting-sources", "",
     "--no-session-persistence",
     "--disable-slash-commands",
@@ -70,14 +90,15 @@ export const sobresDelPaso = (id) => 1 + (HERRAMIENTAS_PREVIAS[id]?.length ?? 0)
 
 /** PURA: lo que pide un botón de la junta (texto fijo, sin nada tecleado) o `null` si el id no es de la junta. */
 export function pedidoDeJunta(id) {
-  if (id === JUNTA_COMPLETA) return { pregunta: "Haz la junta semanal.", sistema: instruccionesDelCFO(), topeCorrida: META_SOBRES_DE_LA_JUNTA };
+  // Sin pregunta tecleada nadie contesta nada: ninguna de estas corridas puede dejar una propuesta (`origen: "junta"`).
+  if (id === JUNTA_COMPLETA) return { pregunta: "Haz la junta semanal.", sistema: instruccionesDelCFO(), topeCorrida: META_SOBRES_DE_LA_JUNTA, origen: "junta" };
   const paso = PASOS_DE_LA_JUNTA.find((p) => p.herramienta === id);
   if (!paso) return null;
   const previas = HERRAMIENTAS_PREVIAS[id] ?? [];
   const uso = previas.length
     ? `Usa sólo las herramientas ${[...previas, paso.herramienta].join(" y después ")}, con lo que dé la primera, y dime ${paso.para}.`
     : `Usa sólo la herramienta ${paso.herramienta} y dime ${paso.para}.`;
-  return { pregunta: uso, sistema: INSTRUCCIONES };
+  return { pregunta: uso, sistema: INSTRUCCIONES, origen: "junta", herramientas: [...previas, paso.herramienta] };
 }
 
 /** PURA: la pregunta que sale, o el motivo por el que no sale. */
@@ -151,7 +172,7 @@ export async function consultarAlCFO({ pregunta, junta = null, historial = [], d
   // El candado de archivo cubre lo que `enCurso` no: la junta de los lunes corre en otro proceso (FC-Entry 080).
   const candado = tomarCandado(bitacora, { vidaMaxMs: tiempoMs + 60_000 });
   if (!candado.ok) { enCurso = false; return { ok: false, motivo: candado.motivo }; }
-  try { return await lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env, ahora, tiempoMs }); } finally { candado.soltar(); enCurso = false; }
+  try { return await lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env: entornoDeClaude(env), ahora, tiempoMs }); } finally { candado.soltar(); enCurso = false; }
 }
 
 let enCurso = false;
@@ -164,7 +185,7 @@ async function lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env, ah
   // Una carpeta vacía y nueva: el programa no hereda ningún CLAUDE.md ni archivo del hogar.
   const cwd = await mkdtemp(join(tmpdir(), "finco-cfo-"));
   try {
-    const r = await correr(claude, argumentosDeClaude({ db, bitacora, hoy, sistema: pedido?.sistema, topeCorrida: pedido?.topeCorrida }), { entrada: entradaDeLaConsulta(historial, p.pregunta), cwd, env, tiempoMs });
+    const r = await correr(claude, argumentosDeClaude({ db, bitacora, hoy, sistema: pedido?.sistema, topeCorrida: pedido?.topeCorrida, origen: pedido?.origen, herramientas: pedido?.herramientas }), { entrada: entradaDeLaConsulta(historial, p.pregunta), cwd, env, tiempoMs });
     // Lo gastado se lee de la bitácora aun si el programa falló: un sobre que salió ya salió.
     const despues = leerBitacora({ dir: bitacora });
     const nuevas = despues.existe && despues.ok ? despues.lineas.slice(previas.length) : [];
