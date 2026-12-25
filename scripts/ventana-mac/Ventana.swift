@@ -369,10 +369,10 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     }
 
     /// Watches the process of the finco this start reused: once it ends, whatever listens on its port next is not finco
-    /// (`terminado`). Without a single process to watch, the window cannot vouch for that server and counts it as stopped:
-    /// the next return starts finco again, and `ops/app.sh abrir` tells finco apart from another program by its process.
+    /// (`terminado`). Without a single process to watch, the window keeps checking the port as before: counting the server
+    /// as stopped here, before the entry has loaded, would cancel that entry and start finco again in a loop.
     func vigilar(_ pid: pid_t?) {
-        guard let pid else { terminado = true; return }
+        guard let pid else { return }
         let id = intento
         let s = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
         s.setEventHandler { [weak self] in
