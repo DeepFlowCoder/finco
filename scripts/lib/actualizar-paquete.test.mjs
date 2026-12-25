@@ -221,8 +221,8 @@ test("consultarOferta: a newest release without its .sig does not hide an older 
   assert.deepEqual(o.omitidas, [{ version: "v1.6", motivo: "sin-firma" }]);
 });
 
-// Intent: «consultarOferta only checks that a .sig asset exists, so a published release with a garbage signature is offered
-// … and a genuine newer version is never offered while it stays» (FINC-212, part ofertas-firmadas, N2/D5-02).
+// Intent: an offer is made only for a release whose signature the trusted keys accept over its published hash, and a release
+// that fails is skipped without hiding a genuine lower one (FINC-212, part ofertas-firmadas).
 const lanzamiento = (v) => ({ tag_name: v, draft: false, prerelease: false, body: NOTAS(v),
   assets: ["", ".sha256", ".sig"].map((x) => ({ name: `finco-${v.slice(1)}-arm64.dmg${x}`, browser_download_url: `${FUENTE.descargas}/${v}/finco-${v.slice(1)}-arm64.dmg${x}` })) });
 /** The fake network of `sistema()` with the `.sig` (or any URL) of chosen versions replaced. */
@@ -288,16 +288,15 @@ test("an endless .sig or .sha256 is cut at 64 KiB while it streams: that release
   }
 });
 
-test("a body that declares more than its cap is refused before it is read", async (t) => {
+test("a body that declares more than its cap is refused before it is read, even when what it carries is a valid signature", async (t) => {
   const h = hogar(t);
   const { sistema: s } = sistema();
   const registro = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
-  const jalado = { n: 0 };
-  const grande = () => new Response(new ReadableStream({ pull(c) { jalado.n++; c.enqueue(new Uint8Array(8)); c.close(); } }), { headers: { "content-length": String(64 * 1024 + 1) } });
+  const firmaBuena = firmaDe(maestra, "v1.4", "contenido-del-dmg-v1.4");
+  const declara = () => new Response(firmaBuena, { headers: { "content-length": String(64 * 1024 + 1) } });
   const o = await consultarOferta({ registro, chip: "arm64", fuente: FUENTE, verificar: s.verificarFirma,
-    fetchFn: conRespuestas(s, [lanzamiento("v1.4")], { "v1.4.sig": grande }) });
+    fetchFn: conRespuestas(s, [lanzamiento("v1.4")], { "v1.4.sig": declara }) });
   assert.deepEqual(o.omitidas, [{ version: "v1.4", motivo: "firma-invalida" }]);
-  assert.ok(jalado.n <= 1, "the stream's own read-ahead is the most it pulled");
 });
 
 test("a list of releases past 4 MiB reads as «no-leida» and an install refuses an oversize .sha256 with its own code", async (t) => {
@@ -316,7 +315,7 @@ test("a list of releases past 4 MiB reads as «no-leida» and an install refuses
   assert.deepEqual(quedaronRestos(h), []);
 });
 
-// Intent: «a finco.app dragged over the installed one is adopted as «instalada» with no signature» (N5/D5-06).
+// Intent: a package that replaces the installed one without the engine is recorded as such, and the mark survives going back (FINC-212, part ofertas-firmadas).
 test("conciliarRegistro: a package dragged over an installed one is recorded as outside the engine; the first record and an engine install are not", async (t) => {
   const h = hogar(t);
   const primero = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;
@@ -330,7 +329,13 @@ test("conciliarRegistro: a package dragged over an installed one is recorded as 
   assert.equal(conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro.fuera_del_motor, true, "and a second reconcile of the same package");
   const { sistema: s } = sistema({ publicadas: [lanzamiento("v7.1")] });
   await cambiarPaquete({ ...opciones(h), version: "v7.1", sistema: { ...s, fetchFn: conRespuestas(s, [lanzamiento("v7.1")], {}) } });
-  assert.equal(Object.hasOwn(leerEstadoVersion(join(h.raiz, "data")), "fuera_del_motor"), false, "an engine install writes an unflagged record");
+  const tras = leerEstadoVersion(join(h.raiz, "data"));
+  assert.equal(Object.hasOwn(tras, "fuera_del_motor"), false, "an engine install writes an unflagged record");
+  assert.equal(tras.anterior.fuera_del_motor, true, "the saved copy keeps the mark of the package it was");
+  await cambiarPaquete({ ...opciones(h), volver: true, confirmar: async () => true, sistema: s });
+  const vuelto = leerEstadoVersion(join(h.raiz, "data"));
+  assert.equal(vuelto.actual.version, "v7.0");
+  assert.equal(vuelto.fuera_del_motor, true, "going back to a package nobody checked does not read as a clean install");
 });
 
 test("a record whose fuera_del_motor is anything but true is unreadable", (t) => {
@@ -342,8 +347,8 @@ test("a record whose fuera_del_motor is anything but true is unreadable", (t) =>
   assert.throws(() => leerEstadoVersion(join(h.raiz, "data")), { codigo: "version-estado-invalido" });
 });
 
-// Intent: «remove .finco-nuevo-<pid> before each sistema.copiar into it and refuse if it remains, because ditto merges into a leftover folder» (N7/D5-08).
-/** `ditto` semantics: copying onto a folder that exists merges into it. */
+// Intent: the folder the new app is copied into is emptied first, and the install refuses if it cannot be (FINC-212, part ofertas-firmadas).
+/** A copy that keeps what the target folder already holds, as the system copy does. */
 const copiarComoDitto = (de, a) => cpSync(de, a, { recursive: true });
 test("a leftover .finco-nuevo-<pid> with a stale file never reaches the installed app, on install and on go-back", async (t) => {
   const h = hogar(t);

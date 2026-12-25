@@ -53,8 +53,8 @@ const chipDelPaquete = () => (process.arch === "arm64" ? "arm64" : "x86_64");
 
 // The release source is public, so whoever can publish a release chooses the size of every body this module reads. The
 // .sha256 and .sig files are a line and a small JSON; the list of releases carries the notes of 30 of them.
-export const MAX_TEXTO = 64 * 1024;
-export const MAX_JSON = 4 * 1024 * 1024;
+const MAX_TEXTO = 64 * 1024;
+const MAX_JSON = 4 * 1024 * 1024;
 
 /** Reads a body up to `tope` bytes and stops pulling from the stream the moment it passes: a length header is not trusted. */
 async function leerCuerpo(r, tope) {
@@ -224,7 +224,7 @@ export const SISTEMA = Object.freeze({
   abrir: (opciones) => abrirHogarConPaquete(opciones),
 });
 
-/** `ditto` merges into a folder that already exists, so a leftover `.finco-nuevo-<pid>` (a cut run, a reused pid) would carry its stale files into the installed app. */
+/** The copy target must start empty: whatever an earlier cut run left in `.finco-nuevo-<pid>` must not end up in the installed app. */
 function vaciarDestino(ruta) {
   try { rmSync(ruta, { recursive: true, force: true }); } catch { /* the check below is the verdict */ }
   if (existsSync(ruta)) throw falloVersion("version-copia-fallo");
@@ -348,10 +348,12 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
       mkdirSync(copia, { recursive: true, mode: 0o700 });
       sistema.copiar(paquete, join(copia, "finco.app"));
       limpiezas.push(() => rmSync(copia, { recursive: true, force: true }));
-      anterior = { version: yo.version, commit: yo.commit, punto: puntoRestauracion.id, historial: marcaHistorial(historial(local)) };
+      // The mark travels with the saved copy: going back to a package nobody signature-checked must not read as a clean install.
+      anterior = { version: yo.version, commit: yo.commit, punto: puntoRestauracion.id, historial: marcaHistorial(historial(local)), ...(original.fuera_del_motor === true ? { fuera_del_motor: true } : {}) };
     }
     pendiente = { formato: 1, fase: volver ? "volviendo" : "instalando", actual: { version: objetivo.version, commit: objetivo.commit },
-      anterior: volver ? objetivo : anterior, servicios: [], restaurar, instalada_en: new Date().toISOString() };
+      anterior: volver ? objetivo : anterior, servicios: [], restaurar, instalada_en: new Date().toISOString(),
+      ...(volver && objetivo.fuera_del_motor === true ? { fuera_del_motor: true } : {}) };
     guardarEstado(local, pendiente);
     tocado = true;
     if (restaurar) {

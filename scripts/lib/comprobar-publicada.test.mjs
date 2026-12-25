@@ -7,7 +7,7 @@ import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { comprobarPublicada } from "../../ops/dev/publicacion/comprobar-publicada.mjs";
 import { REPOSITORIO } from "./actualizar-paquete.mjs";
-import { leerLlaves } from "./firma-version.mjs";
+import { leerLlaves, verificarFirma } from "./firma-version.mjs";
 import { idDeLlave, mensajeFirmado } from "./firma-formato.mjs";
 import { textoDeFirma } from "../../ops/dev/firma/formato-dev.mjs";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -62,7 +62,7 @@ function mundo({ borrador = false, assets = ["finco-1.9-arm64.dmg", "finco-1.9-a
     return r("", 404);
   };
 }
-const comprobar = (fetchFn, huella = HUELLA) => comprobarPublicada({ version: "v1.9", previa: "v1.8", repo: REPOSITORIO, raizPrevia: RAIZ, huella, fetchFn, llaves: LLAVES, reintentos: 1, espera: 0, decir: () => {} });
+const comprobar = (fetchFn, huella = HUELLA) => comprobarPublicada({ version: "v1.9", previa: "v1.8", repo: REPOSITORIO, raizPrevia: RAIZ, huella, fetchFn, llaves: LLAVES, verificarPrevia: (d) => verificarFirma({ ...d, llaves: LLAVES }), reintentos: 1, espera: 0, decir: () => {} });
 
 test("a published version, offered to its previous reader, with a correct page and hash, passes", async () => {
   await comprobar(mundo());
@@ -73,7 +73,7 @@ const rotas = {
   "has no dmg for the previous reader": [mundo({ assets: ["finco-1.9-arm64.dmg.sha256"] }), "la-anterior-no-la-ofrece"],
   "carries notes that are not of that version": [mundo({ notas: NOTAS.replace("version: v1.9", "version: v1.7") }), "la-anterior-no-la-ofrece"],
   "lacks the file the page offers": [mundo({ pagina200: false }), "pagina-de-descargas"],
-  "carries a signature over other bytes": [mundo({ firma: firmaDe("1".repeat(64)) }), "firma-publica"],
+  "carries a signature over other bytes": [mundo({ firma: firmaDe("1".repeat(64)) }), "la-anterior-no-la-ofrece"],
   "has other bytes than the rehearsed ones": [mundo({ bytes: Buffer.from("otro dmg") }), "huella-distinta"],
 };
 for (const [nombre, [mundoRoto, paso]] of Object.entries(rotas)) {

@@ -22,9 +22,9 @@ export function leerPaquete(paquete) {
   return { version: m[1], commit };
 }
 
-// `fuera_del_motor` marks a package that replaced an installed one without the engine: its signature was never checked.
-// Only the engine's own records (installed after a verified signature) lack it, so it is what Novedades and the phone
-// door read to say so. The first record of an installation is not flagged: nothing signed came before it.
+// `fuera_del_motor` marks a record made here for a package that replaced an installed one without the engine: nobody
+// checked its signature. The first record of an installation, the engine's records and the phone's recording act carry no
+// mark; going back keeps the mark of the copy it returns to (it travels on `anterior`). Novedades and the phone door read it.
 const registroNuevo = (p, ahora, fueraDelMotor) => ({ formato: 1, fase: "instalada", actual: { version: p.version, commit: p.commit }, anterior: null, servicios: [], instalada_en: ahora.toISOString(),
   ...(fueraDelMotor ? { fuera_del_motor: true } : {}) });
 
