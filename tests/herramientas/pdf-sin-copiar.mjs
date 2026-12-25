@@ -1,5 +1,5 @@
 // An invented one-page PDF with 40-bit RC4 encryption (empty user password) whose permissions forbid copying
-// text: poppler's readers refuse it unless told to ignore the document's DRM flags.
+// text: pdftohtml refuses it unless told `-nodrm`; pdftotext, pdftoppm and pdfinfo read it as they are.
 import { createHash } from "node:crypto";
 
 const RELLENO = Buffer.from("28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A", "hex");

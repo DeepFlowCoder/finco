@@ -32,6 +32,8 @@ import {
 } from "./ledger.mjs";
 import { pdfDeTexto } from "../../tests/herramientas/fixture-a-pdf.mjs";
 import { fuenteDeLaParte, fuenteDeLaFamilia } from "../../tests/herramientas/fuente-ingesta-pdf.mjs";
+import { pdfSinPermisoDeCopiar } from "../../tests/herramientas/pdf-sin-copiar.mjs";
+import { terminacionesDelPdf } from "./terminaciones-disco.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const MIGRATIONS = join(ROOT, "db", "migrations");
@@ -299,6 +301,23 @@ test("§TER-6 · el relleno relee los PDF en sólo lectura: dry-run no escribe, 
     borrarEstado(lb, ea);
     assert.equal(lb.prepare("SELECT COUNT(*) c FROM terminacion_de_estado WHERE estado_id = ?").get(ea).c, 0);
     lb.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Intent: a statement read by OCR after the text-versus-page check stopped it must not tie a card to a folder
+// from its unchecked text layer; ingest and the refill both call this one function.
+test("§TER-8 · las terminaciones de un PDF cuyo texto la página no dibuja no se leen", () => {
+  const dir = mkdtempSync(join(tmpdir(), "terminaciones-"));
+  try {
+    const linea = `Numero de Cuenta: ${numero("01111")}`;
+    const visible = join(dir, "visible.pdf");
+    const oculto = join(dir, "oculto.pdf");
+    writeFileSync(visible, pdfSinPermisoDeCopiar(linea));
+    writeFileSync(oculto, pdfSinPermisoDeCopiar(linea, { invisible: true }));
+    assert.deepEqual(terminacionesDelPdf(visible), [{ terminacion: "01111", rol: "titular" }]);
+    assert.deepEqual(terminacionesDelPdf(oculto), []);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
