@@ -2,7 +2,7 @@ import { esc } from '../../pagina-local.mjs';
 import { RUTAS } from '../contrato.mjs';
 import { pagina, oculto, fecha } from './marco.mjs';
 import { REFUSALS, envelopesUsed, UNKNOWN_USAGE } from './cfo-words.mjs';
-import { ripples, RIPPLE_CSS } from './cfo-ripples.mjs';
+import { mark, MARK_CSS } from './cfo-mark.mjs';
 import { CFO_MODELS } from '../../asesor/cfo-model.mjs';
 import { MAX_PREGUNTA, JUNTA_COMPLETA, sobresDelPaso } from '../../asesor/consulta-cfo.mjs';
 import { TOPE_SOBRES_POR_MES } from '../../asesor/bitacora.mjs';
@@ -19,7 +19,7 @@ const LOOKUPS = {
   'proponer-cambio': 'una propuesta para revisar', 'propuestas-pendientes': 'tus propuestas pendientes',
 };
 const refusal = key => esc(REFUSALS[key] ?? REFUSALS['sin-respuesta']);
-const css = `${RIPPLE_CSS}
+const css = `${MARK_CSS}
 .cf-chat{max-width:760px;margin:0 auto}.cf-stage{text-align:center;display:grid;justify-items:center;margin:0 auto var(--sp-4)}.cf-stage h1{margin:0}.cf-stage p{margin:.2rem 0;color:var(--t-suave)}
 .cf-tools{display:flex;gap:var(--sp-2);align-items:center;justify-content:space-between;flex-wrap:wrap}.cf-tools form,.cf-tools details{margin:0}.cf-tools summary{min-height:44px;cursor:pointer;align-content:center;gap:var(--sp-3)}.cf-tools select{max-width:100%}
 .cf-turns{list-style:none;padding:0}.cf-turns>li{margin:var(--sp-4) 0}.cf-question{background:var(--t-acento-suave);border-radius:var(--r-2);margin:0 0 var(--sp-2) auto;padding:var(--sp-2) var(--sp-3);max-width:80%;width:fit-content}.cf-answer{white-space:pre-wrap;overflow-wrap:anywhere;max-width:66ch;margin:0;line-height:1.55}.cf-question,.cf-card{overflow-wrap:anywhere}
@@ -104,7 +104,7 @@ export function cfoPage({ conversation: c, proposals, busy, pendingQuestion, pro
   const current = busy ? working : c?.ok ? 'Listo' : 'En reposo';
   const monthly = count === null ? 'No se pudo leer el conteo de sobres.' : `Este mes: <b>${count} de ${TOPE_SOBRES_POR_MES}</b> sobres.`;
   const content = `<section class="cf-chat ${busy ? 'cf-busy' : !c?.vueltas?.length ? 'cf-empty' : ''}">
-    ${busy ? '' : controls(model, c, binding)}<header class="cf-stage">${ripples()}<h1>Tu CFO</h1>
+    ${busy ? '' : controls(model, c, binding)}<header class="cf-stage">${mark()}<h1>Tu CFO</h1>
     <p role="status"><span class="cf-default">${esc(current)}</span><span class="cf-listening">Te escucha</span></p></header>
     ${notice ? `<p role="status">${esc(notice)}</p>` : ''}${warning ? `<p role="alert">${refusal(warning)}</p>` : ''}${thread(c)}
     ${busy ? waiting(pendingQuestion, progress) : proposalCards(proposals) + composer(c, reference, binding)}
