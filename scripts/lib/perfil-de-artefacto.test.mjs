@@ -507,7 +507,7 @@ test("SPEC-F2§B11-refuerzo — el CLI consulta el refuerzo al perfil, y NO lo c
     "el disparo consulta el desenlace de la PRIMERA lectura");
   const comando = fuenteDelComando();
   const iRefuerzos = comando.indexOf("extraerConRefuerzos(");
-  assert.ok(CLI.includes("if (refuerzoDelPerfil && disparoRefuerzo)") && iRefuerzos > 0 && iRefuerzos < comando.indexOf("if (!r.ok)"),
+  assert.ok(CLI.includes("if (refuerzoDelPerfil && disparoRefuerzo &&") && iRefuerzos > 0 && iRefuerzos < comando.indexOf("if (!r.ok)"),
     "sin-movimientos alcanza el refuerzo ANTES del rechazo del extractor");
   assert.match(CLI, /refuerzo del detalle: motor \$\{refuerzoDelPerfil\.motor\} · dpi \$\{refuerzoDelPerfil\.dpi \?\? "default"\} · aplicado/,
     "motor, dpi y aplicado sí/no se anuncian siempre que corre — y un dpi ausente se dice `default`");
