@@ -71,6 +71,8 @@ export function juzgarPublicacion(texto) {
 
   // Draft first; only `publicar` publishes it and only `publicar` pushes the tag.
   if (!/gh release create\b[^\n]*\\?\n?[^\n]*--draft/.test(bloque("borrador"))) f.push("el-borrador-no-es-borrador");
+  // The notes name the PDF readers the dmg carries, from the pin that armar's packaging held them to.
+  if (!/^\s+node ops\/dev\/pin-readers\.mjs notes\s*$/m.test(bloque("borrador"))) f.push("notes-do-not-name-the-readers");
   for (const [n, j] of Object.entries(js)) {
     if (n !== "publicar" && /draft=false/.test(j.texto)) f.push(`${n}-publica`);
     if (n !== "publicar" && /git push\b/.test(j.texto)) f.push(`${n}-empuja`);

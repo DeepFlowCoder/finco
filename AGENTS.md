@@ -64,6 +64,12 @@ un parser que se traga `--bd` cae al default y sale exit 0 mintiendo. **No conf�
 `scripts/lib/pantalla.mjs` (`escribirEnPantalla`) es la ÚNICA salida legal de un valor del modelo
 (abre `/dev/tty` DIRECTO); `textoDeValor` la única que lo convierte en texto. Sin terminal se NIEGA
 (exit 3, cero bytes). → recibo 0108 (archivo privado) §3.
+## A PDF reader starts through `runReader` and nothing else
+`scripts/lib/bounded-reader.mjs` starts every `pdftotext`, `pdfinfo`, `pdftoppm`, `tesseract` and Vision call, with
+a `READER_LIMITS` kind: a deadline that ends in SIGKILL, an output cap a caller can only lower, and a watcher that
+kills the reader once its Node is gone. Why: one PDF that never finishes held a load, the coverage map or the
+self-audit forever, and the app's deadline killed only Node. `reader-call-sites.test.mjs` stops each call site and
+rejects a direct start. → receipt 0546.
 ## Administrar curas de parser y falsar el leak-safe
 Toda cura de parser/aserción se ADMINISTRA (retiro + re-ingesta medida) en el MISMO recibo; la medida sobre estados reales se anota sólo en la Mac de quien la hace (regla de arriba) y el recibo cita la fixture sintética. **Antes
 de un sabotaje en disco, `git add` los archivos nuevos Y modificados** (el ritual `git checkout --`
@@ -95,9 +101,11 @@ recibo 0124 (archivo privado), recibo 0273 (archivo privado). Notas generadas: `
 ## A release publishes itself from the merge of its notes, and nobody pushes a tag
 `release.yml` starts after the `suite` of a `main` commit that adds a version's notes file under `releases/` and ends green only when the version is
 published and verified (gate, draft, rehearsal on an invented household, from the version after v1.9 the household journey on the installed dmg, publish, live check): see `releases/README.md` «Publishing a
-version». Why: a hand-pushed tag skipped every check. Four rules ride with it: every `uses:` is pinned by full commit SHA (a tag
+version». Why: a hand-pushed tag skipped every check. Five rules ride with it: every `uses:` is pinned by full commit SHA (a tag
 can move; `pinned-actions.test.mjs` judges all workflows); the bundled Node is pinned by version and hash in
-`ops/dev/node-fijado.json` (change it only with `descargar-node.mjs --proponer`); the number is derived (`feat` → minor, only `fix`
+`ops/dev/node-fijado.json` (change it only with `descargar-node.mjs --proponer`); the PDF readers by formula version, Homebrew
+bottle and file hash in `ops/dev/lectores-fijados.json`, and packaging pours exactly those bottles, fetched by digest
+(change it only with `empaquetar.sh --proponer-lectores` or a failed build's proposal); the number is derived (`feat` → minor, only `fix`
 → patch, 2.0 reserved in `MAYORES_APROBADAS`); every `feat`/`fix` in a range is covered by a receipt or a `releases/lineas/<sha12>.md`
 line, each with its `novedad_es`, or the audit is red. `node scripts/version.mjs proponer` prints the number and notes. Releases are
 Apple silicon only. A tag already on the notes commit does not block a repeat (the ruleset forbids deleting it: `publicar` resumes). Repository settings (tag rules, immutable releases) are not in this repo's files.

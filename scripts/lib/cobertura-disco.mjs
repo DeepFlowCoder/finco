@@ -17,13 +17,13 @@
 
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join, relative, dirname, basename } from "node:path";
-import { execFileSync } from "node:child_process";
 import { sha256 } from "./custodia.mjs";
 import { periodoDesdeNombre, mapaDeCobertura, ultimoMesExigible } from "./cobertura.mjs";
 import { resolverCuenta } from "./resolver-cuenta.mjs";
 import { abrirLedgerLectura, tablaExiste, leerTarjetas, ultimasFechasDeEstados } from "./ledger.mjs";
 import { cortesPorInstitucion } from "./descargas.mjs";
 import { rutaHogar } from "./hogar-unidad.mjs";
+import { READER_LIMITS, readerPresent, runReader } from "./bounded-reader.mjs";
 
 /**
  * LA REGLA de legibilidad de un PDF, sobre el texto que `pdftotext` sacó: más de 200 caracteres
@@ -72,14 +72,11 @@ export function insumosDeCobertura({ raiz, dbPath = null, medirLegibilidad = tru
 
   // Forma, no contenido: cuántos caracteres tiene la capa de texto. Cero = imagen, y un PDF de
   // imagen es un faltante disfrazado — está en disco y no se puede leer. Idéntico a `cargar.mjs`.
-  let hayPdftotext = medirLegibilidad;
-  if (medirLegibilidad) {
-    try { execFileSync("pdftotext", ["-v"], { stdio: "ignore" }); } catch { hayPdftotext = false; }
-  }
+  const hayPdftotext = medirLegibilidad && readerPresent("pdftotext");
   const legibilidad = (ruta) => {
     if (!hayPdftotext) return "?";
     try {
-      return legibilidadDeTexto(execFileSync("pdftotext", [ruta, "-"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }));
+      return legibilidadDeTexto(runReader("pdftotext", [ruta, "-"], { limit: READER_LIMITS.text, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }));
     } catch { return "?"; }
   };
 

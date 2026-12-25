@@ -3,8 +3,10 @@
 // poppler, tesseract and their libraries) and writes licenses/NOTICES.txt with each one's version, license
 // and source code address. Which text goes with which component is decided by scripts/lib/package-licenses.mjs.
 //
-// Usage: node ops/dev/collect-licenses.mjs --prefix <Homebrew prefix> --copies <file> --node <folder>
-//          --version vX.Y --chip arm64|x86_64 --out <folder>
+// Usage: node ops/dev/collect-licenses.mjs --prefix <Homebrew prefix> --brew <brew program> --copies <file>
+//          --node <folder> --version vX.Y --chip arm64|x86_64 --out <folder>
+// --prefix is where the copies come from: the pinned bottles' scratch prefix, or an --origen Homebrew prefix. --brew
+// is the Homebrew that answers `brew info` about their formulas, which need not be installed in that prefix.
 // --copies holds one line "<path in Resources>\t<real path>" per thing the package copied from Homebrew;
 // --node is the unpacked official Node folder (it carries LICENSE). Exits 1 naming what is missing if a
 // component has no license text or no source address: the dmg is not built without them.
@@ -17,10 +19,10 @@ import { buildComponents, kegOf, noticesText } from "../../scripts/lib/package-l
 import { REPOSITORIO } from "../../scripts/lib/actualizar-paquete.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const FLAGS = new Set(["prefix", "copies", "node", "version", "chip", "out"]);
+const FLAGS = new Set(["prefix", "brew", "copies", "node", "version", "chip", "out"]);
 const o = parseArgsCLI("collect-licenses", process.argv.slice(2), new Set(), FLAGS);
 if (o._.length || [...FLAGS].some((k) => typeof o[k] !== "string" || !o[k])) {
-  console.error("usage: collect-licenses --prefix <prefix> --copies <file> --node <folder> --version vX.Y --chip <chip> --out <folder>");
+  console.error("usage: collect-licenses --prefix <prefix> --brew <program> --copies <file> --node <folder> --version vX.Y --chip <chip> --out <folder>");
   process.exit(2);
 }
 
@@ -35,7 +37,7 @@ const copiedKegs = [...new Set(copies.map(({ real }) => kegOf(real, prefix)).fil
 
 const names = [...new Set(copiedKegs.map((k) => k.split("/")[0]))];
 if (!names.length) fail([`no copy in ${o.copies} comes from the Cellar of ${prefix}`]);
-const brew = JSON.parse(execFileSync(join(prefix, "bin", "brew"), ["info", "--json=v2", ...names], {
+const brew = JSON.parse(execFileSync(o.brew, ["info", "--json=v2", ...names], {
   encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 64 * 1024 * 1024,
 }));
 const formulas = new Map(brew.formulae.map((f) => [f.name, f]));

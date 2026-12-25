@@ -7,16 +7,16 @@
 // una terminación mal leída ata una cuenta a la carpeta equivocada con cara de dato. Ahí no se
 // declara ninguna tarjeta y la cuenta se ata por historial (o no se ata).
 
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { terminacionesDeTexto } from "./terminaciones.mjs";
+import { READER_LIMITS, runReader } from "./bounded-reader.mjs";
 
 /** La capa de texto entera del PDF (`pdftotext`, que sólo lee). "" si no hay o no se pudo. */
 export function textoDePdf(ruta) {
   try {
-    return execFileSync("pdftotext", ["-q", ruta, "-"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+    return runReader("pdftotext", ["-q", ruta, "-"], { limit: READER_LIMITS.text, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
   } catch {
     return "";
   }

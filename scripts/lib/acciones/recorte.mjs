@@ -11,7 +11,6 @@
 // la `ref` que el juez del CLI recibe, y la que el recorte rasteriza.
 
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, isAbsolute } from "node:path";
@@ -22,6 +21,7 @@ import { ver as verCorreccion } from "./corregir.mjs";
 import { escribirJsonPrivado, shaDeArchivo } from "./json-privado.mjs";
 import { negativa } from "./comun.mjs";
 import { rutaHogar } from "../hogar-unidad.mjs";
+import { READER_LIMITS, runReader } from "../bounded-reader.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 export const CLI_CARGAR = join(RAIZ, "scripts", "cargar.mjs");
@@ -213,11 +213,13 @@ export function argumentosDePdftoppm(archivo, prefijo, geometria) {
   return [...base, "-png", "-singlefile", archivo, prefijo];
 }
 
+const rasterizarConLimite = (bin, args, opciones) => runReader(bin, args, { limit: READER_LIMITS.raster, ...opciones });
+
 /**
  * El PNG sólo existe dentro del temporal y vuelve como Buffer. El prefijo es SIEMPRE una ruta del
  * temporal (§10: `-` no es «stdout» para `pdftoppm`, es un archivo `-.png` en el `cwd`).
  */
-export function pngDeRenglon(archivo, geometria, ejecutar = execFileSync) {
+export function pngDeRenglon(archivo, geometria, ejecutar = rasterizarConLimite) {
   const dir = mkdtempSync(join(tmpdir(), PREFIJO_TEMPORAL));
   try {
     chmodSync(dir, 0o700);

@@ -1,0 +1,245 @@
+// Every place finco starts a PDF reader stops on a statement the reader never finishes, and a statement load the
+// app kills takes its reader with it.
+// Intent: the maintainer's approved plan for the PDF readers asks that every reader call go through one helper with a
+// deadline, SIGKILL and an output cap, that a reader not outlive its parent, and that a test show each call
+// stopping on a PDF that never finishes, failing once the bound is removed.
+// SYNTHETIC: the household is a temporary folder of invented files, and the readers are stand-ins on PATH that
+// answer their version probe and then never finish, the way a reader stuck on a damaged statement behaves.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { CWD_DE_PRUEBA } from "../../tests/herramientas/hogar-de-prueba.mjs";
+import { binarioPresente, extraerPaginas, idiomasTesseract, leerRecortes } from "./extraer-paginas.mjs";
+import { medirPdf } from "./documentos-disco.mjs";
+import { textoDePdf } from "./terminaciones-disco.mjs";
+import { auditarCajas, inspeccionarCajas } from "./cajas-pdf.mjs";
+import { insumosDeCobertura } from "./cobertura-disco.mjs";
+import { pngDeRenglon } from "./acciones/recorte.mjs";
+import { correr } from "./verificar-receptor.mjs";
+import { migrate, openLedger } from "./ledger.mjs";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const READERS = ["pdftotext", "pdfinfo", "pdftoppm", "tesseract"];
+const DEADLINE_MS = 300;
+const STOPPED_WITHIN_MS = 10_000;
+const LIMIT = { timeout: 30_000 };
+
+let work;
+let pids;
+const saved = {};
+
+/** A stand-in reader: answers the probes finco sends, records its pid, then never finishes. */
+function standIn(dir, name, { probes = true, page = false } = {}) {
+  const lines = ["#!/bin/sh"];
+  if (probes) lines.push('case "$1" in -v|--version) echo "stand-in" >&2; exit 0 ;; --list-langs) printf \'List of available languages (1):\\nspa\\n\'; exit 0 ;; esac');
+  // pdftoppm's last argument is the prefix of the pages it writes: `<prefix>-1.png` for one page.
+  if (page) lines.push('for last; do :; done', ': > "$last-1.png"', "exit 0");
+  lines.push('echo $$ >> "$FC_STANDIN_PIDS"', "exec /bin/sleep 600");
+  const path = join(dir, name);
+  writeFileSync(path, `${lines.join("\n")}\n`);
+  chmodSync(path, 0o755);
+  return path;
+}
+
+function folderOfStandIns(name, options = {}) {
+  const dir = join(work, name);
+  mkdirSync(dir);
+  for (const r of READERS) standIn(dir, r, options[r] ?? options.all ?? {});
+  return dir;
+}
+
+const recorded = () => existsSync(pids) ? readFileSync(pids, "utf8").split("\n").filter(Boolean).map(Number) : [];
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+function useReaders(dir) {
+  rmSync(pids, { force: true });
+  process.env.PATH = `${dir}${delimiter}${saved.PATH}`;
+}
+
+/** Runs `call`, and checks it returned in time, that a stand-in really ran, and that none is left running. */
+function stopsInTime(call) {
+  const t = Date.now();
+  const out = call();
+  const ms = Date.now() - t;
+  assert.ok(ms < STOPPED_WITHIN_MS, `the call took ${ms} ms`);
+  assert.ok(recorded().length > 0, "no stand-in reader ran: the test proves nothing");
+  assert.deepEqual(recorded().filter(alive), [], "a reader is still running");
+  return out;
+}
+
+function invented(dir, name = "estado-inventado.pdf") {
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, name);
+  writeFileSync(path, "%PDF-1.4\n% invented statement for a reader that never finishes\n");
+  return path;
+}
+
+let hanging;
+let rasterThenHang;
+let mute;
+let visionBin;
+let statement;
+
+before(() => {
+  work = mkdtempSync(join(tmpdir(), "fc-reader-call-sites-"));
+  pids = join(work, "pids");
+  for (const k of ["PATH", "FC_READER_TIMEOUT_MS", "FC_STANDIN_PIDS", "FC_VISION_BIN"]) saved[k] = process.env[k];
+  process.env.FC_READER_TIMEOUT_MS = String(DEADLINE_MS);
+  process.env.FC_STANDIN_PIDS = pids;
+  hanging = folderOfStandIns("hanging");
+  rasterThenHang = folderOfStandIns("raster-then-hang", { pdftoppm: { page: true } });
+  mute = folderOfStandIns("mute", { all: { probes: false } });
+  visionBin = standIn(work, "vision-ocr");
+  statement = invented(join(work, "documentos"));
+});
+
+after(() => {
+  for (const pid of recorded().filter(alive)) process.kill(pid, "SIGKILL");
+  for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  rmSync(work, { recursive: true, force: true });
+});
+
+test("the text layer of a statement (pdftotext -bbox-layout) stops with its own reason", LIMIT, () => {
+  useReaders(hanging);
+  const e = stopsInTime(() => { try { extraerPaginas(statement); } catch (err) { return err; } });
+  assert.equal(e?.codigo, "pdftotext-tiempo-agotado");
+  assert.ok(!e.message.includes(statement), "the message names the statement's path");
+});
+
+test("the OCR raster (pdftoppm) of a whole statement stops", LIMIT, () => {
+  useReaders(hanging);
+  const e = stopsInTime(() => { try { extraerPaginas(statement, { ocr: true }); } catch (err) { return err; } });
+  assert.equal(e?.codigo, "ocr-tiempo-agotado");
+});
+
+test("the OCR of a page (tesseract) stops", LIMIT, () => {
+  useReaders(rasterThenHang);
+  const e = stopsInTime(() => { try { extraerPaginas(statement, { ocr: true }); } catch (err) { return err; } });
+  assert.equal(e?.codigo, "ocr-tiempo-agotado");
+});
+
+test("the identification OCR of a statement's first page stops", LIMIT, () => {
+  useReaders(rasterThenHang);
+  const e = stopsInTime(() => { try { extraerPaginas(statement, { ocr: true, identificacion: true }); } catch (err) { return err; } });
+  assert.equal(e?.codigo, "ocr-tiempo-agotado");
+});
+
+test("the Vision reader of a statement's pages stops", LIMIT, () => {
+  useReaders(rasterThenHang);
+  process.env.FC_VISION_BIN = visionBin;
+  try {
+    const e = stopsInTime(() => { try { extraerPaginas(statement, { ocr: true, motor: "vision" }); } catch (err) { return err; } });
+    assert.equal(e?.codigo, "ocr-tiempo-agotado");
+  } finally {
+    if (saved.FC_VISION_BIN === undefined) delete process.env.FC_VISION_BIN; else process.env.FC_VISION_BIN = saved.FC_VISION_BIN;
+  }
+});
+
+test("the raster of a crop to reread stops", LIMIT, () => {
+  useReaders(hanging);
+  const e = stopsInTime(() => {
+    try { leerRecortes(statement, { recortes: [{ numero: 1, x0: 10, y0: 10, x1: 100, y1: 40 }] }); } catch (err) { return err; }
+  });
+  assert.equal(e?.codigo, "ocr-tiempo-agotado");
+});
+
+test("the raster of one row for «Corregir» stops", LIMIT, () => {
+  useReaders(hanging);
+  const e = stopsInTime(() => { try { pngDeRenglon(statement, { pagina: 1 }); } catch (err) { return err; } });
+  assert.equal(e?.code, "ETIMEDOUT");
+});
+
+test("a reader that does not even answer its version probe reads as absent", LIMIT, () => {
+  useReaders(mute);
+  assert.equal(stopsInTime(() => binarioPresente("pdftotext")), false);
+  rmSync(pids, { force: true });
+  assert.deepEqual(stopsInTime(() => idiomasTesseract()), []);
+});
+
+test("a document's legibility and page count (pdftotext, pdfinfo) come back unknown", LIMIT, () => {
+  useReaders(hanging);
+  const m = stopsInTime(() => medirPdf(statement));
+  assert.equal(m.legible, "?");
+  assert.equal(m.paginas, null);
+});
+
+test("the card endings a statement prints (pdftotext -q) come back empty", LIMIT, () => {
+  useReaders(hanging);
+  assert.equal(stopsInTime(() => textoDePdf(statement)), "");
+});
+
+test("the page boxes of the self-audit (pdfinfo -box) count the statement as unreadable", LIMIT, () => {
+  useReaders(hanging);
+  assert.throws(() => inspeccionarCajas(statement), { code: "ETIMEDOUT" });
+  rmSync(pids, { force: true });
+  assert.equal(stopsInTime(() => auditarCajas([statement])).ilegibles, 1);
+});
+
+/** An invented household with one statement on disk and an empty ledger. */
+function household() {
+  const raiz = mkdtempSync(join(work, "hogar-"));
+  invented(join(raiz, "data", "estados_cuenta", "banco-inventado"), "2026-08.pdf");
+  const db = join(raiz, "base.sqlite");
+  const h = openLedger(db);
+  migrate(h, join(ROOT, "db", "migrations"));
+  h.close();
+  return { raiz, db };
+}
+
+test("the coverage map's legibility of each statement comes back unknown", LIMIT, () => {
+  useReaders(hanging);
+  const { raiz } = household();
+  const r = stopsInTime(() => insumosDeCobertura({ raiz }));
+  assert.deepEqual(r.archivos.map((a) => a.legible), ["?"]);
+});
+
+test("`cargar.mjs` finishes its coverage report", LIMIT, () => {
+  useReaders(hanging);
+  const { raiz, db } = household();
+  const r = stopsInTime(() => spawnSync(process.execPath, [join(ROOT, "scripts", "cargar.mjs"), "--raiz", raiz, "--db", db, "--hoy", "2026-10-05"],
+    { cwd: CWD_DE_PRUEBA, encoding: "utf8", timeout: STOPPED_WITHIN_MS }));
+  assert.equal(r.signal, null, "the CLI was stopped from outside");
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test("`ordenar-estados.mjs` leaves the statement it could not read in the tray", LIMIT, () => {
+  useReaders(rasterThenHang);
+  const estados = join(work, "ordenar", "estados_cuenta");
+  invented(join(estados, "_bandeja"), "sin-nombre.pdf");
+  const r = stopsInTime(() => spawnSync(process.execPath, [join(ROOT, "scripts", "ordenar-estados.mjs"), "--json", "--dry-run", "--raiz", estados],
+    { cwd: CWD_DE_PRUEBA, encoding: "utf8", timeout: STOPPED_WITHIN_MS }));
+  assert.equal(r.signal, null, "the CLI was stopped from outside");
+  assert.deepEqual(JSON.parse(r.stdout).pendientes.map((p) => p.archivo), ["sin-nombre.pdf"]);
+});
+
+// A chokepoint stops being one as soon as one call goes around it (AGENTS.md, the ledger's own rule): a new reader
+// call outside the helper would have no deadline and no parent guard, and no test above would know it exists.
+test("no production code starts a reader except through the bounded helper", () => {
+  const files = spawnSync("git", ["ls-files", "-z", "scripts/*.mjs", "ops/*.mjs"], { cwd: ROOT, encoding: "utf8" })
+    .stdout.split("\0").filter((f) => f && !f.endsWith(".test.mjs"));
+  assert.ok(files.includes("scripts/lib/extraer-paginas.mjs"), "git ls-files did not list the code");
+  const direct = /\b(?:execFileSync|execFile|spawnSync|spawn|execSync|exec)\(\s*["'`](?:[^"'`]*\/)?(?:pdftotext|pdfinfo|pdftoppm|tesseract|vision-ocr)["'`]/;
+  assert.deepEqual(files.filter((f) => direct.test(readFileSync(join(ROOT, f), "utf8"))), []);
+});
+
+test("a statement load the app SIGKILLs at its deadline takes its reader with it", LIMIT, async () => {
+  useReaders(hanging);
+  // Without the test deadline the stand-in would outlast the run, like a reader stuck for minutes.
+  delete process.env.FC_READER_TIMEOUT_MS;
+  try {
+    const { raiz, db } = household();
+    const r = await correr([join(ROOT, "scripts", "cargar.mjs"), "--raiz", raiz, "--db", db, "--hoy", "2026-10-05"], { esperaMs: 1500, cwd: CWD_DE_PRUEBA });
+    assert.equal(r.motivo, "tiempo-agotado", "the run was not stopped by its deadline");
+    const [reader] = recorded();
+    assert.ok(reader, "no stand-in reader ran: the test proves nothing");
+    const t = Date.now();
+    while (alive(reader) && Date.now() - t < 5000) await new Promise((ok) => setTimeout(ok, 50));
+    assert.equal(alive(reader), false, "the reader kept running after its parent was killed");
+  } finally {
+    process.env.FC_READER_TIMEOUT_MS = String(DEADLINE_MS);
+  }
+});

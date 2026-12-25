@@ -72,6 +72,7 @@ import { renderPaginaCobertura } from "./lib/cobertura-pagina.mjs";
 import { GLOSA_FILL, COMANDO_MEDIR, claveDeMes, lineasDeMedicion } from "./lib/fill-rate.mjs";
 import { firmaDeLectura, leerMedicion, escribirMedicion, medirDocumento } from "./lib/fill-rate-disco.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
+import { READER_LIMITS, readerPresent, runReader } from "./lib/bounded-reader.mjs";
 import { acuseDeIngesta } from "./lib/acuse-ingesta.mjs";
 import { rutaHogar, tomarHogarParaEscribir } from "./lib/hogar-unidad.mjs";
 
@@ -125,12 +126,11 @@ function caminar(dir, acc = []) {
 
 // Forma, no contenido: cuántos caracteres tiene la capa de texto. Cero = imagen, y un
 // PDF de imagen es un faltante disfrazado — está en disco y no se puede leer.
-let hayPdftotext = true;
-try { execFileSync("pdftotext", ["-v"], { stdio: "ignore" }); } catch { hayPdftotext = false; }
+const hayPdftotext = readerPresent("pdftotext");
 function legibilidad(ruta) {
   if (!hayPdftotext) return "?";
   try {
-    const t = execFileSync("pdftotext", [ruta, "-"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+    const t = runReader("pdftotext", [ruta, "-"], { limit: READER_LIMITS.text, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
     return t.replace(/\s+/g, "").length > 200 ? "texto" : "imagen";
   } catch { return "?"; }
 }

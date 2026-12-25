@@ -21,6 +21,7 @@ const sabotajes = {
   "accepts a red suite": [(t) => t.replaceAll("conclusion == 'success'", "conclusion != ''"), "la-puerta-no-exige-conclusion"],
   "publishes without the rehearsal": [(t) => t.replace(/(^  publicar:\n[\s\S]*?needs:\s*)\[[^\]]*\]/m, "$1[borrador]"), "publicar-no-necesita-el-ensayo"],
   "creates the version already published": [(t) => t.replace("--draft", ""), "el-borrador-no-es-borrador"],
+  "writes notes that do not name the PDF readers": [(t) => t.replace(/^\s+node ops\/dev\/pin-readers\.mjs notes\n/m, "\n"), "notes-do-not-name-the-readers"],
   "builds Intel again": [(t) => t.replace("runs-on: macos-15\n", "runs-on: macos-15\n    strategy:\n      matrix:\n        chip: [arm64, x86_64]\n"), "sigue-armando-intel"],
   "has no provenance attestation": [(t) => t.replace(/actions\/attest-build-provenance@/g, "actions/otra@"), "sin-constancia-de-procedencia"],
   "no longer checks live after publishing": [(t) => t.replace("comprobar-publicada.mjs", "nada.mjs"), "verificar-no-comprueba-en-vivo"],

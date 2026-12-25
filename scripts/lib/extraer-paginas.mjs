@@ -42,6 +42,9 @@ import { combinarPorRegion } from "./ocr-regiones.mjs";
 import { parseVision, idiomaVision, MIN_ALTO_VISION } from "./ocr-vision.mjs";
 import { quitarTrazos } from "./pdf-trazos.mjs";
 import { rayasDelPdf } from "./pdf-rayas.mjs";
+import { READER_LIMITS, readerPresent, runReader } from "./bounded-reader.mjs";
+
+const TIEMPO_AGOTADO_OCR = "la lectura OCR no terminó a tiempo y se detuvo";
 
 function err(codigo, mensaje) {
   const e = new Error(mensaje);
@@ -62,8 +65,7 @@ export function ordenNatural(a, b) {
 }
 
 export function binarioPresente(bin, flag = "-v") {
-  try { execFileSync(bin, [flag], { timeout: 5000, killSignal: "SIGKILL", stdio: ["ignore", "ignore", "ignore"] }); return true; }
-  catch { return false; }
+  return readerPresent(bin, flag);
 }
 
 /**
@@ -80,7 +82,7 @@ export const LANG_OCR = "spa";
 /** Idiomas que tesseract tiene instalados. [] si no se pueden listar. */
 export function idiomasTesseract() {
   try {
-    const out = execFileSync("tesseract", ["--list-langs"], { timeout: 5000, killSignal: "SIGKILL", encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const out = runReader("tesseract", ["--list-langs"], { limit: READER_LIMITS.probe, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     return out.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.includes(" "));
   } catch { return []; }
 }
@@ -185,9 +187,10 @@ function leerConVision(pngs, { lang, dpi, nivel }) {
   const bin = binarioVision();
   let salida;
   try {
-    salida = execFileSync(bin, ["--nivel", nivel, "--lang", bcp47, "--min-alto", String(MIN_ALTO_VISION), ...pngs],
-      { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
-  } catch {
+    salida = runReader(bin, ["--nivel", nivel, "--lang", bcp47, "--min-alto", String(MIN_ALTO_VISION), ...pngs],
+      { limit: READER_LIMITS.vision, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  } catch (e) {
+    if (e.code === "ETIMEDOUT") throw err("ocr-tiempo-agotado", TIEMPO_AGOTADO_OCR);
     throw err("vision-fallo", "Vision no pudo leer las páginas rasterizadas");
   }
   return parseVision(salida, { dpi });
@@ -260,8 +263,8 @@ export const LIMITES_IDENTIFICACION = Object.freeze({ lado: 1800, esperaMs: 2000
 function leerPaginas(file, { ocr = false, dpi = 300, lang = LANG_OCR, lectura = LECTURA_DEFAULT, regiones = [], motor = MOTOR_DEFAULT, nivel = NIVEL_VISION_DEFAULT, sinTrazos = false, informarTrazos = null, identificacion = false } = {}) {
   if (identificacion && (!ocr || motor !== MOTOR_DEFAULT || regiones.length || sinTrazos)) throw err("identificacion-invalida", "la identificación usa una página y una lectura de tesseract");
   const fin = Date.now() + LIMITES_IDENTIFICACION.esperaMs;
-  const acotado = () => identificacion ? { timeout: Math.max(1, fin - Date.now()), killSignal: "SIGKILL", maxBuffer: LIMITES_IDENTIFICACION.bytesSalida } : {};
-  const falloOcr = (e, mensaje) => err(identificacion && e?.code === "ETIMEDOUT" ? "ocr-tiempo-agotado" : "ocr-fallo", mensaje);
+  const acotado = () => identificacion ? { timeout: Math.max(1, fin - Date.now()), maxBuffer: LIMITES_IDENTIFICACION.bytesSalida } : {};
+  const falloOcr = (e, mensaje) => e?.code === "ETIMEDOUT" ? err("ocr-tiempo-agotado", TIEMPO_AGOTADO_OCR) : err("ocr-fallo", mensaje);
   if (!MOTORES.has(motor)) {
     throw err("motor-desconocido", `motor '${motor}' desconocido (${[...MOTORES].join(" | ")})`);
   }
@@ -284,8 +287,9 @@ function leerPaginas(file, { ocr = false, dpi = 300, lang = LANG_OCR, lectura = 
     }
     let xhtml;
     try {
-      xhtml = execFileSync("pdftotext", ["-bbox-layout", file, "-"], { encoding: "utf8", maxBuffer: 128 * 1024 * 1024 });
-    } catch {
+      xhtml = runReader("pdftotext", ["-bbox-layout", file, "-"], { limit: READER_LIMITS.text, encoding: "utf8", maxBuffer: 128 * 1024 * 1024 });
+    } catch (e) {
+      if (e.code === "ETIMEDOUT") throw err("pdftotext-tiempo-agotado", "pdftotext no terminó de leer el archivo a tiempo");
       throw err("pdftotext-fallo", "pdftotext no pudo leer el archivo (¿PDF cifrado o con contraseña?)");
     }
     const paginas = parsePaginas(xhtml);
@@ -350,7 +354,7 @@ function leerPaginas(file, { ocr = false, dpi = 300, lang = LANG_OCR, lectura = 
       }
     }
     try {
-      execFileSync("pdftoppm", ["-r", String(dpi), ...(identificacion ? ["-f", "1", "-l", "1", "-scale-to", String(LIMITES_IDENTIFICACION.lado)] : []), "-png", entrada, join(dir, "p")], { ...acotado(), stdio: ["ignore", "ignore", "ignore"] });
+      runReader("pdftoppm", ["-r", String(dpi), ...(identificacion ? ["-f", "1", "-l", "1", "-scale-to", String(LIMITES_IDENTIFICACION.lado)] : []), "-png", entrada, join(dir, "p")], { limit: READER_LIMITS.raster, ...acotado(), stdio: ["ignore", "ignore", "ignore"] });
     } catch (e) {
       throw falloOcr(e, "pdftoppm no pudo rasterizar el PDF");
     }
@@ -375,8 +379,8 @@ function leerPaginas(file, { ocr = false, dpi = 300, lang = LANG_OCR, lectura = 
       for (const [i, png] of pngs.entries()) {
         const base = join(dir, `pag${i + 1}-${etiqueta}`);
         try {
-          execFileSync("tesseract", argsTesseract(join(dir, png), base, lang, cfgLectura),
-            { ...acotado(), env: identificacion ? { ...process.env, OMP_THREAD_LIMIT: "1" } : process.env, stdio: ["ignore", "ignore", "ignore"] });
+          runReader("tesseract", argsTesseract(join(dir, png), base, lang, cfgLectura),
+            { limit: READER_LIMITS.ocr, ...acotado(), env: identificacion ? { ...process.env, OMP_THREAD_LIMIT: "1" } : process.env, stdio: ["ignore", "ignore", "ignore"] });
         } catch (e) {
           throw falloOcr(e, `tesseract falló en la página ${i + 1} (¿falta el idioma '${lang}'?)`);
         }
@@ -485,10 +489,11 @@ export function leerRecortes(file, { recortes, motor = "vision", dpi = 300, lang
       const v = ventanas[i];
       const base = join(dir, `r${i + 1}`);
       try {
-        execFileSync("pdftoppm", ["-r", String(dpi), "-f", String(r.numero), "-l", String(r.numero),
+        runReader("pdftoppm", ["-r", String(dpi), "-f", String(r.numero), "-l", String(r.numero),
           "-x", String(v.X), "-y", String(v.Y), "-W", String(v.W), "-H", String(v.H),
-          "-singlefile", "-png", file, base], { stdio: ["ignore", "ignore", "ignore"] });
-      } catch {
+          "-singlefile", "-png", file, base], { limit: READER_LIMITS.raster, stdio: ["ignore", "ignore", "ignore"] });
+      } catch (e) {
+        if (e.code === "ETIMEDOUT") throw err("ocr-tiempo-agotado", TIEMPO_AGOTADO_OCR);
         throw err("ocr-fallo", `pdftoppm no pudo rasterizar el recorte ${i + 1}`);
       }
       if (!existsSync(`${base}.png`)) throw err("ocr-fallo", `pdftoppm no produjo el recorte ${i + 1}`);

@@ -42,7 +42,7 @@ test("installed finco offers a version whose release body is the page, with the 
   const fuente = fuenteDeVersiones({});
   const notes = notesOf("v1.6");
   const dmg = "finco-1.6-arm64.dmg";
-  // What `release.yml` appends after the page: install steps and the checksums.
+  // Part of what `release.yml` appends after the page: the install steps and the checksums.
   const body = `${releasePageNotes(notes)}\n## Install\n\nOpen the .dmg and drag finco to Applications.\n\n## SHA256 checksums\n\n\`\`\`\n${"0".repeat(64)}  ${dmg}\n\`\`\`\n`;
   const release = { tag_name: "v1.6", draft: false, prerelease: false, body,
     assets: [dmg, `${dmg}.sha256`, `${dmg}.sig`].map((name) => ({ name, browser_download_url: `${fuente.descargas}/v1.6/${name}` })) };
