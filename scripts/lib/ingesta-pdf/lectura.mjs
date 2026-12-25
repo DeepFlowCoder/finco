@@ -101,7 +101,7 @@ export function leerPaginas(args) {
     const salida = ["pdftotext-ausente", "ocr-ausente", "ocr-idioma-ausente", "motor-desconocido",
       "motor-sin-ocr", "vision-ausente", "vision-sin-fuente", "vision-compilacion-fallo",
       "vision-idioma-desconocido", "sin-trazos-sin-ocr", "sin-trazos-sin-contenido",
-      "sin-trazos-sin-streams", "sin-trazos-fallo"].includes(e.codigo) ? 3 : 1;
+      "sin-trazos-sin-streams", "sin-trazos-fallo", "lector-de-pdf-ausente"].includes(e.codigo) ? 3 : 1;
     console.error(`ingesta-pdf: ${salida === 3 ? "ABORTA" : "RECHAZADO"} — [${e.codigo || "extraccion"}] ${e.message}`);
     if (e.codigo === "pdftotext-ausente") console.error("  brew install poppler   (binario local; sin red en runtime)");
     if (e.codigo === "ocr-ausente") console.error("  brew install tesseract poppler");
