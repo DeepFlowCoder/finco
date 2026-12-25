@@ -33,6 +33,21 @@ func ruta(_ clave: String) -> URL? { deVersiones ? entorno[clave].map { URL(file
 if escenario == "volver-sin-servidor", let e = entorno["FC_ESTADO_VERSION"] {
     try! #"{"estado":"al-dia","version":null,"actual":"v1.1","puede_volver":true}"#.write(toFile: e + "/oferta.json", atomically: true, encoding: .utf8)
 }
+// «ya-encendida»: finco is already running when the window opens, as after a window that did not quit cleanly. The pipe is
+// kept open for the whole run: a server whose output is closed would die at its next line.
+var yaEncendida: (Process, Pipe)?
+if escenario == "ya-encendida" {
+    let p = Process(); p.executableURL = URL(fileURLWithPath: args[2])
+    let tubo = Pipe(); p.standardOutput = tubo; p.standardError = FileHandle.nullDevice
+    try! p.run()
+    yaEncendida = (p, tubo)
+    var salida = ""
+    while !salida.contains("/entrar?t=") {
+        let d = tubo.fileHandleForReading.availableData
+        if d.isEmpty { break }
+        salida += String(decoding: d, as: UTF8.self)
+    }
+}
 let v = Ventana(servidor: URL(fileURLWithPath: args[2]), apagar: URL(fileURLWithPath: args[3]),
                 ofertas: ruta("FC_OFERTAS"), cambiar: ruta("FC_CAMBIAR"), datos: ruta("FC_DATOS"),
                 ejecutable: ruta("FC_EJECUTABLE"), trasCambio: escenario == "tras-cambio" ? entorno["FC_TRAS_CAMBIO"] : nil,
@@ -112,6 +127,54 @@ func vivo(_ base: URL) async -> Bool {
 @MainActor func volver() { v.applicationDidBecomeActive(Notification(name: NSApplication.didBecomeActiveNotification)) }
 
 @MainActor func ir(_ titulo: String, _ ruta: String) async -> Bool { pulsar(titulo) ? await enRuta(ruta) : false }
+/// A page of the real app loaded: with an empty household `/entrar` opens «Tu registro», with movements the board.
+@MainActor func paginaDeFinco() async -> Bool {
+    await esperar(30) { guard let u = v.web.url, u.path != "/entrar", !v.web.isLoading else { return false }; return await js("document.title").hasPrefix("finco") }
+}
+
+/// Runs a program to its end off the main thread, so the window keeps reading its server's output meanwhile.
+func correr(_ programa: URL) async {
+    await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+        DispatchQueue.global().async {
+            let p = Process(); p.executableURL = programa
+            p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
+            try? p.run(); p.waitUntilExit(); c.resume()
+        }
+    }
+}
+
+/// A program that is not finco, listening on finco's port: `otro-programa.mjs` (its path in `FC_OTRO_PROGRAMA`), run with
+/// node. Its output says when it listens and how many requests it got.
+final class OtroPrograma {
+    let proceso = Process()
+    var escucha = false
+    var pedidos = 0
+    private var resto = ""
+    init(_ programa: String, _ puerto: Int) throws {
+        proceso.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        proceso.arguments = ["node", programa, String(puerto)]
+        let tubo = Pipe()
+        proceso.standardOutput = tubo; proceso.standardError = FileHandle.nullDevice
+        tubo.fileHandleForReading.readabilityHandler = { h in
+            let d = h.availableData
+            if d.isEmpty { h.readabilityHandler = nil; return }
+            DispatchQueue.main.async { self.leer(String(decoding: d, as: UTF8.self)) }
+        }
+        try proceso.run()
+    }
+    /// A line can arrive in two reads: only whole lines count.
+    private func leer(_ texto: String) {
+        resto += texto
+        while let fin = resto.firstIndex(of: "\n") {
+            switch resto[..<fin] {
+            case "listening": escucha = true
+            case "request": pedidos += 1
+            default: break
+            }
+            resto.removeSubrange(...fin)
+        }
+    }
+}
 
 Task { @MainActor in
     // Casi transparente (ver `mostrar: false`): un alfa de 0 no se dibuja y las páginas nunca cargarían.
@@ -227,6 +290,45 @@ Task { @MainActor in
         registro["urlFinal"] = v.web.url?.path ?? ""
         _ = v.applicationShouldTerminate(NSApp)
         imprimirYSalir()
+    case "otro-en-el-puerto-volver", "otro-en-el-puerto-ir", "otro-en-el-puerto-recargar", "otro-en-el-puerto-clic":
+        // The real app's server, which the window started, stops (`apagar`: `ops/app.sh cerrar`, or a program that waits
+        // for the idle clock), and then another program listens on its port. Returning to finco, ⌘1, ⌘R and a click on
+        // the page still shown start finco again, which refuses the taken port, and the window asks nothing of that program.
+        // Exits 1 when a check fails.
+        registro["cargo"] = await paginaDeFinco()
+        guard let puerto = v.inicio?.port, let programa = entorno["FC_OTRO_PROGRAMA"] else { imprimirYSalir(1) }
+        await correr(URL(fileURLWithPath: args[3]))
+        // app.sh says APAGADO as it exits, after its server: only then is the port free for good.
+        registro["seApago"] = await esperar(90) { v.cola.contains { $0.hasPrefix("APAGADO") } }
+        let otro = try! OtroPrograma(programa, puerto)
+        registro["otroEscucha"] = await esperar(10) { otro.escucha }
+        switch escenario {
+        case "otro-en-el-puerto-volver": volver()
+        case "otro-en-el-puerto-ir": _ = pulsar(Destino.destinos[0].nombre)
+        case "otro-en-el-puerto-recargar": _ = pulsar("Recargar")
+        default: _ = await js("document.querySelector('a[href=\"\(Destino.destinos[1].ruta)\"]').click()")
+        }
+        func fallos() -> [String] { (registro["fallos"] as? [String]) ?? [] }
+        _ = await esperar(20) { !fallos().isEmpty || otro.pedidos > 0 }
+        // A request could still follow the failure, so the requests are counted after a further two seconds.
+        _ = await esperar(2) { otro.pedidos > 0 }
+        registro["reabrioYFallo"] = fallos().last?.hasPrefix("No se pudo abrir finco.") == true
+        registro["pedidosAlOtro"] = otro.pedidos
+        otro.proceso.terminate(); otro.proceso.waitUntilExit()
+        let bien = ["cargo", "seApago", "otroEscucha", "reabrioYFallo"].allSatisfy { registro[$0] as? Bool == true } && otro.pedidos == 0
+        imprimirYSalir(bien ? 0 : 1)
+    case "ya-encendida":
+        // The window's `servidor` only reused the running finco and ended at once: that end says nothing about the server,
+        // so returning to finco does not start it again. Exits 1 when a check fails.
+        registro["cargo"] = await paginaDeFinco()
+        registro["reusado"] = v.cola.contains { $0.hasPrefix("ya estaba encendida") }
+        volver()
+        var reabrio = false
+        for _ in 0..<30 { if v.iniciando { reabrio = true }; try? await Task.sleep(nanoseconds: 100_000_000) }
+        registro["noReabrio"] = !reabrio
+        _ = v.applicationShouldTerminate(NSApp)
+        let bien = ["cargo", "reusado", "noReabrio"].allSatisfy { registro[$0] as? Bool == true }
+        imprimirYSalir(bien ? 0 : 1)
     case "versiones":
         // Instalar y volver desde «Novedades»: los enlaces `finco-ventana:` los atiende la ventana y nadie más.
         let estado = URL(fileURLWithPath: entorno["FC_ESTADO_VERSION"]!)
