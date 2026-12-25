@@ -16,6 +16,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fuenteDeLaParte, fuenteDeLaFamilia } from "../../tests/herramientas/fuente-ingesta-pdf.mjs";
 
 const RUTA_CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "ingesta-pdf.mjs");
 
@@ -33,7 +34,7 @@ test("3a — el predicado de aserción NO está inline en ingesta-pdf.mjs: se im
   assert.match(src, /\basercionSeriaPosible\s*\(/, "el gate debe LLAMAR a asercionSeriaPosible, no reimplementar el predicado");
   // El tell del inline: saldo_cierre es la clave portante del predicado y NO aparece en el CLI
   // (0 ocurrencias medidas). Si reaparece, alguien pegó los early-returns a mano ⇒ segunda copia.
-  assert.ok(!/saldo_cierre/.test(src),
+  assert.ok(!/saldo_cierre/.test(stripComentarios(fuenteDeLaFamilia())),
     "el predicado quedó INLINE en el CLI (apareció 'saldo_cierre'): usá asercionSeriaPosible de lib/aserciones.mjs, no una segunda copia (§B5)");
 });
 
@@ -89,7 +90,7 @@ test("auto-verificación — `lectura` sale de --ocr, no de una constante (si no
 
 test("auto-verificación — la observación entra TAL CUAL y por la puerta del resolvedor (I6): sin sello suelto ni re-fecha", () => {
   const src = stripComentarios(readFileSync(RUTA_CLI, "utf8"));
-  assert.ok(!/\bmarcarVerificacion\s*\(/.test(src), "la ingesta vuelve a escribir un sello suelto: el ✓ sale de la resolución (`aplicarObservaciones`)");
+  assert.ok(!/\bmarcarVerificacion\s*\(/.test(stripComentarios(fuenteDeLaFamilia())), "la ingesta vuelve a escribir un sello suelto: el ✓ sale de la resolución (`aplicarObservaciones`)");
   const i = src.indexOf("aplicarObservaciones(db, [{ ...autoVer.observacion");
   assert.ok(i > 0, "no se encontró la observación automática entrando por `aplicarObservaciones`");
   const linea = src.slice(i, src.indexOf("\n", i));
@@ -107,12 +108,13 @@ test("auto-verificación — la observación entra TAL CUAL y por la puerta del 
 
 test("manual — completa el insumo y vuelve a pasar por el predicado compartido, sin consultar --sin-asercion", () => {
   const src = stripComentarios(readFileSync(RUTA_CLI, "utf8"));
-  assert.match(src, /import\s*\{[^}]*\bsimularConjuntoManual\b[^}]*\}\s*from\s*["']\.\/lib\/correccion-manual\.mjs["']/,
+  const carril = stripComentarios(fuenteDeLaParte("carril-manual"));
+  assert.match(carril, /import\s*\{[^}]*\bsimularConjuntoManual\b[^}]*\}\s*from\s*["']\.\.\/correccion-manual\.mjs["']/,
     "el carril manual debe importar simularConjuntoManual, que re-pasa el predicado compartido asercionSeriaPosible");
   const iManual = src.indexOf("if (args.manual)");
   assert.ok(iManual > 0, "no se ubicó el bloque --manual");
   const iFin = src.indexOf("if (!r.ok)", iManual);
-  const bloque = src.slice(iManual, iFin > iManual ? iFin : undefined);
+  const bloque = src.slice(iManual, iFin > iManual ? iFin : undefined) + carril;
   assert.ok(!/--sin-asercion/.test(bloque),
     "el carril manual menciona --sin-asercion: el modo sin-asercion NO es la bandera histórica, no debe nombrarla");
   assert.ok(!/args\["sin-asercion"\]/.test(bloque),

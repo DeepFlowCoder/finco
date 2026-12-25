@@ -29,6 +29,7 @@ import { prepararActividadProvisional, combinarLedgerConActividad, ventanaProvis
 import { composicionPorMes, seguimientoDelMes } from "./presupuesto-modelo.mjs";
 import { svgPresupuestoDiario } from "./graficas.mjs";
 import { leerCasado, actividadDelCasado } from './casado-gastos-disco.mjs';
+import { archivosDeLaFamilia } from "../../tests/herramientas/fuente-ingesta-pdf.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const MIGRATIONS = join(ROOT, "db", "migrations");
@@ -117,8 +118,9 @@ test("§AP-2 · una fila provisional JAMÁS llega a `transaccion` ni a la lectur
 test("§AP-2b · el carril del CUADRE no conoce la fuente provisional (por sintaxis)", () => {
   const prohibidos = ["actividad-provisional", "leerActividadProvisional", "actividad_provisional"];
   const familia = ["scripts/lib/pdf-estado.mjs", ...readdirSync(join(ROOT, "scripts/lib/pdf-estado")).map((f) => `scripts/lib/pdf-estado/${f}`)];
-  for (const ruta of ["scripts/ingesta-pdf.mjs", ...familia, "scripts/lib/aserciones.mjs", "scripts/lib/doble-lectura.mjs", "scripts/exportar-beancount.mjs"]) {
-    const src = readFileSync(join(ROOT, ruta), "utf8");
+  const fuentes = [...archivosDeLaFamilia(), ...[...familia, "scripts/lib/aserciones.mjs", "scripts/lib/doble-lectura.mjs", "scripts/exportar-beancount.mjs"]
+    .map((ruta) => [ruta, readFileSync(join(ROOT, ruta), "utf8")])];
+  for (const [ruta, src] of fuentes) {
     for (const p of prohibidos) assert.ok(!src.includes(p), `${ruta} no debe mencionar ${p}`);
   }
   const lib = readFileSync(join(ROOT, "scripts/lib/actividad-provisional.mjs"), "utf8");

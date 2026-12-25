@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { vaciamientosDelModelo, nombreDeVaciamiento, MOTIVO_VACIAMIENTO, LISTA_DE_TABLA } from "./vaciamiento-modelo.mjs";
-import { openLedger, migrate, persistirModelo, leerModeloMaterializado, materializarConGuarda } from "./ledger.mjs";
+import { openLedger, migrate, persistirModelo, leerModeloMaterializado, materializarConGuarda, TABLAS_MODELO } from "./ledger.mjs";
 import { proyectarEntidades, SLOTS_DEPRECADOS } from "./onboarding-proyeccion.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -84,10 +84,8 @@ test("§VAC-3 persistirModelo LANZA antes de tocar un byte; `aceptarVaciado` es 
 });
 
 test("§VAC-4 la guarda cubre TODAS las tablas que `persistirModelo` reconstruye", () => {
-  const fuente = readFileSync(join(ROOT, "scripts", "lib", "ledger.mjs"), "utf8");
-  const tablas = JSON.parse(fuente.match(/const TABLAS_MODELO = (\[[^\]]*\])/)[1]);
-  for (const t of tablas) if (t !== "perfil") assert.ok(LISTA_DE_TABLA[t], `tabla ${t} sin lista de proyección en vaciamiento-modelo`);
-  assert.equal(Object.keys(LISTA_DE_TABLA).length + 1, tablas.length, "ni de más ni de menos");
+  for (const t of TABLAS_MODELO) if (t !== "perfil") assert.ok(LISTA_DE_TABLA[t], `tabla ${t} sin lista de proyección en vaciamiento-modelo`);
+  assert.equal(Object.keys(LISTA_DE_TABLA).length + 1, TABLAS_MODELO.length, "ni de más ni de menos");
 });
 
 // ── ★ el INCIDENTE, por el CLI real ─────────────────────────────────────────────────────

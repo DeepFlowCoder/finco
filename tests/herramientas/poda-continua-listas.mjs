@@ -265,7 +265,7 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/instalador-lista.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["RAICES","ARCHIVOS_RAIZ"] },
   { archivo: "scripts/lib/instalador-lista.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["entraAlPaquete","importsRotos","listaDelPaquete"] },
   { archivo: "scripts/lib/juzgar-set.mjs", motivo: MOTIVOS.REGISTRO, nombres: ["CATEGORIA_EXPLICABLE"] },
-  { archivo: "scripts/lib/ledger.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["escrituraSegura","leerEstadosRetirados","insertSnapshot","insertSnapshotLineas","TABLAS_MODELO","totalEntidadesDB","insertTarjeta","updateMetaTarget","leerTarjetasSaldos","leerObservacionesDato","leerResolucionesDato","insertAprendizajeIngesta"] },
+  { archivo: "scripts/lib/ledger.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["escrituraSegura"] },
   { archivo: "scripts/lib/lenguaje-claro.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["FRASES_MAXIMAS","glifosSinPalabras"] },
   { archivo: "scripts/lib/lenguaje-claro.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["PALABRAS_QUE_NO_LLEGAN","textoVisible","frasesDe","juzgarPagina"] },
   { archivo: "scripts/lib/linea-de-gasto.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["LARGO_MAXIMO_DE_LINEA"] },

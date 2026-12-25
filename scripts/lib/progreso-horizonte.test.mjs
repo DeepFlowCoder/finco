@@ -70,7 +70,7 @@ test("§HZ-0 PURO: ni `node:fs` ni `ledger.mjs` entran, ni directo ni transitiva
   const c = clausura(join(HERE, "progreso-horizonte.mjs"));
   assert.ok(c.archivos.length > 3, "la clausura no se recorrió: el test sería vacuo");
   assert.equal(c.nodo.includes("node:fs"), false);
-  assert.equal(c.archivos.includes("ledger.mjs"), false);
+  assert.equal(c.archivos.some((a) => a === "ledger.mjs" || a.startsWith("ledger/")), false);
   const src = readFileSync(join(HERE, "progreso-horizonte.mjs"), "utf8").split("\n").filter((l) => !/^\s*(\*|\/\/)/.test(l)).join("\n");
   assert.equal(/new Date\(\s*\)|Date\.now\(/.test(src), false);
   assert.throws(() => progresoDeHorizonte({ metas: [] }), /hoy debe ser/);

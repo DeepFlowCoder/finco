@@ -75,14 +75,14 @@ test("la página no trae nada externo, no lleva script y declara su viewport", (
 
 test("el render es PURO: no abre disco ni base", () => {
   const fuente = readFileSync(join(HERE, "descargas-pagina.mjs"), "utf8");
-  for (const prohibido of ["node:fs", "node:child_process", "./ledger.mjs", "openLedger", "readFileSync", "writeFileSync"]) {
+  for (const prohibido of ["node:fs", "node:child_process", "./ledger.mjs", "./ledger/", "openLedger", "readFileSync", "writeFileSync"]) {
     assert.ok(!fuente.includes(prohibido), `el render dejó de ser puro: usa ${prohibido}`);
   }
 });
 
 test("la lib de la vista es PURA: el join no abre disco ni base", () => {
   const fuente = readFileSync(join(HERE, "descargas.mjs"), "utf8");
-  for (const prohibido of ["node:fs", "node:child_process", "node:sqlite", "./ledger.mjs", "openLedger", "readFileSync"]) {
+  for (const prohibido of ["node:fs", "node:child_process", "node:sqlite", "./ledger.mjs", "./ledger/", "openLedger", "readFileSync"]) {
     assert.ok(!fuente.includes(prohibido), `el join dejó de ser puro: usa ${prohibido}`);
   }
 });

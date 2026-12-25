@@ -15,6 +15,18 @@ const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** Los archivos que tsc verifica. Crece con el GO de cada archivo nuevo. */
 const VERIFICADOS = [
   "scripts/lib/ledger.mjs",
+  // The ledger's topic modules: the ledger's code is checked by tsc wherever it lives.
+  "scripts/lib/ledger/aprendizaje.mjs",
+  "scripts/lib/ledger/aserciones-de-saldo.mjs",
+  "scripts/lib/ledger/categorizacion.mjs",
+  "scripts/lib/ledger/comun.mjs",
+  "scripts/lib/ledger/declaraciones-del-capitan.mjs",
+  "scripts/lib/ledger/entidades.mjs",
+  "scripts/lib/ledger/estados.mjs",
+  "scripts/lib/ledger/modelo.mjs",
+  "scripts/lib/ledger/provisional.mjs",
+  "scripts/lib/ledger/reconciliacion.mjs",
+  "scripts/lib/ledger/registro-de-documentos.mjs",
   // The judges the Vision names: reconciliation, provenance and trust, the payment planner, the closed list of acts.
   "scripts/lib/reconciliar.mjs",
   "scripts/lib/verificacion.mjs",

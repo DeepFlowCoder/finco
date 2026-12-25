@@ -10,6 +10,7 @@ import {
 import { acusarPorCadena } from "./filas-sospechosas.mjs";
 import { clasificar } from "./movimientos-composicion.mjs";
 import { leer, debito } from "../../tests/herramientas/pdf-estado-ayudas.mjs";
+import { fuenteDelComando, fuenteDeLaParte } from "../../tests/herramientas/fuente-ingesta-pdf.mjs";
 
 // ─── SPEC-F1§A2 — FILAS DE ALTO NO UNIFORME: el renglón impreso no es la banda (recibo 0214) ──
 // Fixture `estado-santander-debito-alto-variable.xhtml`: cifras INVENTADAS, estructura la que el
@@ -278,13 +279,13 @@ test("§ALTO-7 — SINTAXIS: la reparación no afloja ningún juez, y el CLI DIC
   // vive en UNA función y se llama en los DOS caminos — el de éxito y el de RECHAZO, donde más
   // falta hace (un `sin-movimientos-reconocidos` con renglones vetados no dice cuál fue la causa).
   // Se cuentan los llamadores: con uno solo, el camino que queda calla, y el silencio ERA el defecto.
-  const cli = readFileSync(new URL("../ingesta-pdf.mjs", import.meta.url), "utf8");
+  const cli = fuenteDeLaParte("anuncios");
   assert.match(cli, /function anunciarFilasReunidas\(meta\)/, "el anuncio tiene UNA definición");
   assert.match(cli, /meta\.filas_reunidas/, "…que dice cuántos renglones se reunieron");
   assert.match(cli, /meta\.filas_partidas_sin_reunir/, "…y cuántos abren un movimiento y no entraron");
   assert.match(cli, /motivos_de_fila_partida/, "…con su motivo, no sólo el conteo");
   assert.match(cli, /meta\.reunidas_hacia/, "…y en qué DIRECCIÓN estaba la pieza que faltaba");
-  assert.equal((cli.match(/anunciarFilasReunidas\(r\.meta\)/g) || []).length, 2,
+  assert.equal((fuenteDelComando().match(/anunciarFilasReunidas\(r\.meta\)/g) || []).length, 2,
     "se llama en los DOS caminos: el de éxito y el de rechazo");
   // ⚠ LA COMPUERTA DEL ANUNCIO DISTINGUE CERO DE AUSENTE (recibo 0214 §red-2). Con
   // `if (meta?.filas_reunidas)` —falsy para 0 Y para undefined— «no corrió» y «corrió y vio 0»
@@ -300,7 +301,7 @@ test("§ALTO-7 — SINTAXIS: la reparación no afloja ningún juez, y el CLI DIC
     "el conteo distinto de cero se imprime, y lo guarda el conteo");
   // Y el filtro de `--inspeccionar` sigue siendo "filas que contienen un importe": es la razón por
   // la que una banda de `fecha + folio` no aparece en su histograma, y el porqué de §ALTO-1b.
-  assert.match(cli, /FIRMAS de fila que contienen un importe/,
+  assert.match(fuenteDeLaParte("inspeccion"), /FIRMAS de fila que contienen un importe/,
     "el histograma declara su propio alcance: sólo filas con importe");
 });
 

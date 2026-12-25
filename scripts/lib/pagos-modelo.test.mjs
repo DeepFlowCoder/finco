@@ -45,7 +45,7 @@ test("§14-B el constructor NO importa `node:fs` ni `ledger.mjs` — ni directo 
   const c = clausura(join(HERE, "pagos-modelo.mjs"));
   assert.ok(c.archivos.length > 5, "la clausura no se recorrió: el test sería vacuo");
   assert.equal(c.nodo.includes("node:fs"), false, `node:fs entra por la clausura de pagos-modelo`);
-  assert.equal(c.archivos.includes("ledger.mjs"), false, "ledger.mjs entra por la clausura de pagos-modelo");
+  assert.equal(c.archivos.some((a) => a === "ledger.mjs" || a.startsWith("ledger/")), false, "ledger.mjs entra por la clausura de pagos-modelo");
   assert.equal(c.archivos.includes("pagos-disco.mjs"), false, "el constructor no puede depender de su cáscara");
   for (const n of c.nodo) assert.ok(["node:zlib"].includes(n), `módulo de nodo inesperado en el constructor: ${n}`);
 });

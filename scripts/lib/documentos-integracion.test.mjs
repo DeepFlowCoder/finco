@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   openLedger, migrate, insertDocumento, retirarDocumento, leerDocumentos, leerDocumentosRetirados,
-  marcarVerificacion, leerVerificaciones,
+  marcarVerificacion, leerVerificaciones, fijarVigenciaDeDocumento,
 } from "./ledger.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -46,6 +46,24 @@ test("0041: el CHECK cierra el tipo y el sujeto; la huella es UNIQUE", () => {
     assert.equal(leerDocumentos(db).length, 1);
     assert.equal(leerDocumentos(db)[0].vigencia_hasta, null, "la vigencia la escribe la LECTURA, no el registro");
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// documentos-2: the reading fills the validity, writing only the dates it brings, by id.
+test("fijarVigenciaDeDocumento writes only the dates it receives and counts 0 for a document that is gone", () => {
+  const db = openLedger(":memory:");
+  try {
+    migrate(db, MIGRATIONS);
+    const id = insertDocumento(db, fila(SHA("a")));
+    const otro = insertDocumento(db, fila(SHA("b"), { sujeto_etiqueta: "vida-titular", tipo: "poliza-vida" }));
+    const vigencia = (n) => { const d = leerDocumentos(db).find((x) => x.id === n); return [d.vigencia_desde, d.vigencia_hasta]; };
+    assert.equal(fijarVigenciaDeDocumento(db, { id, vigencia_desde: "2026-01-01" }), 1);
+    assert.deepEqual(vigencia(id), ["2026-01-01", null]);
+    assert.equal(fijarVigenciaDeDocumento(db, { id, vigencia_hasta: "2026-12-31" }), 1);
+    assert.deepEqual(vigencia(id), ["2026-01-01", "2026-12-31"], "an absent date keeps the one already written");
+    assert.deepEqual(vigencia(otro), [null, null], "only the document named by id changes");
+    assert.equal(fijarVigenciaDeDocumento(db, { id }), 0, "nothing to write is no write");
+    assert.equal(fijarVigenciaDeDocumento(db, { id: 99, vigencia_hasta: "2027-01-01" }), 0);
+  } finally { db.close(); }
 });
 
 test("retirarDocumento: huella append-only, borra SÓLO las marcas que lo citan, en UNA transacción", () => {

@@ -34,6 +34,7 @@ import {
 } from "./relectura-franja.mjs";
 import { relecturaFranjaDeArtefacto, refuerzoDetalleOcrDeArtefacto } from "./perfil-de-artefacto.mjs";
 import { parseFixture, pdfDeTexto } from "../../tests/herramientas/fixture-a-pdf.mjs";
+import { fuenteDelComando, fuenteDeLaParte, fuenteDeLaFamilia } from "../../tests/herramientas/fuente-ingesta-pdf.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIX = join(HERE, "..", "..", "tests", "fixtures", "pdf-estado");
@@ -430,27 +431,29 @@ test("PERFIL · la relectura de la franja la declara SÓLO santander-crédito, c
 // ─── EL CLI: cuarto intento tras la columna, y la base del carril manual (por sintaxis) ────────
 
 test("SINTAXIS · el CLI la corre DESPUÉS de la columna, sólo si no se adoptó, sobre el REFUERZO y con la compuerta del refuerzo", () => {
-  const CLI = readFileSync(new URL("../ingesta-pdf.mjs", import.meta.url), "utf8");
+  const CLI = fuenteDeLaParte("refuerzos");
+  const comando = fuenteDelComando();
   const iCol = CLI.indexOf("relecturaColumnaDeArtefacto({ institucion: args.institucion, override: args.perfil })");
   const iFr = CLI.indexOf("? relecturaFranjaDeArtefacto({ institucion: args.institucion, override: args.perfil })");
-  const iManual = CLI.indexOf("// ─── EL CARRIL MANUAL (§manual)");
-  const iRechazo = CLI.indexOf("if (!r.ok) {");
-  assert.ok(iCol > 0 && iFr > iCol && iFr < iManual && iManual < iRechazo, "después de la columna y ANTES del rechazo del extractor");
+  const iRefuerzos = comando.indexOf("extraerConRefuerzos(");
+  const iManual = comando.indexOf("// ─── EL CARRIL MANUAL (§manual)");
+  const iRechazo = comando.indexOf("if (!r.ok) {");
+  assert.ok(iCol > 0 && iFr > iCol && iRefuerzos > 0 && iRefuerzos < iManual && iManual < iRechazo, "después de la columna y ANTES del rechazo del extractor");
   assert.match(CLI, /refuerzoDelPerfil && disparoRefuerzo && !baseRefuerzo && refuerzoMotivo !== "aplicado" && !columnaAdoptada\s*\?\s*relecturaFranjaDeArtefacto/,
     "sólo con disparo, sin --base-refuerzo, si el refuerzo NO se adoptó y la columna TAMPOCO");
   assert.match(CLI.slice(CLI.indexOf("const columnaDelPerfil"), iFr), /columnaAdoptada = true;/, "la columna lo marca cuando se adopta");
-  const bloque = CLI.slice(iFr, iManual);
+  const bloque = CLI.slice(iFr);
   assert.match(bloque, /extenderConFranja\(refuerzoLeido\.paginas,/, "la base es la lectura del REFUERZO");
   assert.match(bloque, /reforzarLecturaPorCuadre\(\{\s*paginas, refuerzo: ext\.paginas, perfil, periodo: args\.periodo, opcionesMovimiento,\s*\}\)/,
     "la MISMA compuerta, contra la PRIMERA lectura");
   assert.match(bloque, /relectura de la franja de fechas y descripción: motor/, "se anuncia");
   assert.match(CLI, /const leerFranja = \(cfg\) => \(tramos\) => leerRecortes\(args\.file, \{\s*recortes: tramos, motor: cfg\.motor, lang: args\.lang \|\| LANG_OCR, dpi: cfg\.dpi \?\? undefined,/,
     "con el motor y el dpi del refuerzo; un dpi ausente llega como undefined, nunca null");
-  assert.equal(/BANDERAS = new Set\(\[[^\]]*"franja/.test(CLI), false, "NO es una bandera de CLI: la declara el perfil");
+  assert.equal(/BANDERAS = new Set\(\[[^\]]*"franja/.test(fuenteDeLaFamilia()), false, "NO es una bandera de CLI: la declara el perfil");
 });
 
 test("SINTAXIS · con --base-refuerzo la base del carril manual es la extendida, SIN compuerta y SIN la columna", () => {
-  const CLI = readFileSync(new URL("../ingesta-pdf.mjs", import.meta.url), "utf8");
+  const CLI = fuenteDeLaParte("refuerzos");
   const i0 = CLI.indexOf("if (refuerzoDelPerfil && disparoRefuerzo && baseRefuerzo) {");
   const i1 = CLI.indexOf("if (refuerzoDelPerfil && disparoRefuerzo && !baseRefuerzo) {");
   assert.ok(i0 > 0 && i1 > i0);

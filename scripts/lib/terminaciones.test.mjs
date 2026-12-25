@@ -31,6 +31,7 @@ import {
   openLedger, migrate, insertEstado, insertTransacciones, insertTerminaciones, leerTerminaciones, borrarEstado,
 } from "./ledger.mjs";
 import { pdfDeTexto } from "../../tests/herramientas/fixture-a-pdf.mjs";
+import { fuenteDeLaParte, fuenteDeLaFamilia } from "../../tests/herramientas/fuente-ingesta-pdf.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const MIGRATIONS = join(ROOT, "db", "migrations");
@@ -311,9 +312,9 @@ test("§TER-6b · ops/actividad.sh rellenar pasa por el CLI y sin `ya` no escrib
 });
 
 test("§TER-7 · la ingesta guarda las terminaciones en sus DOS caminos, con la misma lectura que el relleno", () => {
-  const src = readFileSync(join(ROOT, "scripts/ingesta-pdf.mjs"), "utf8");
+  const src = fuenteDeLaFamilia();
   assert.equal((src.match(/anunciarTerminaciones\(insertarTerminacionesDelEstado\(db, /g) ?? []).length, 2, "camino normal y camino manual");
-  assert.match(src, /import \{ terminacionesDelPdf \} from "\.\/lib\/terminaciones-disco\.mjs"/);
+  assert.match(fuenteDeLaParte("terminaciones-y-pagos"), /import \{ terminacionesDelPdf \} from "\.\.\/terminaciones-disco\.mjs"/);
   const relleno = readFileSync(join(ROOT, "scripts/terminaciones-estados.mjs"), "utf8");
   assert.match(relleno, /terminacionesDelPdf\(ruta\)/);
   // ninguna superficie imprime una terminación: sólo conteos

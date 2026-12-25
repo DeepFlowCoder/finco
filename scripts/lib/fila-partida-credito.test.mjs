@@ -31,6 +31,7 @@ import {
 import { rayasDelPdf } from "./pdf-rayas.mjs";
 import { estadoDeLectura } from "./reforzar-lectura.mjs";
 import { sondearEstado } from "./sondeo-credito.mjs";
+import { fuenteDeLaParte } from "../../tests/herramientas/fuente-ingesta-pdf.mjs";
 import { parseFixture, pdfDeTexto } from "../../tests/herramientas/fixture-a-pdf.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -308,7 +309,7 @@ test("SINTAXIS · el CLI tiene una glosa para CADA motivo que la regla puede emi
   for (const m of ["sin-rejilla", "fuera-de-la-rejilla", "sin-celda", "a-mas-de-media-celda", "columna-compartida", "no-se-completo", "pieza-disputada"]) {
     assert.ok(motivos.has(m), `la regla emite ${m}`);
   }
-  const cli = readFileSync(new URL("../ingesta-pdf.mjs", import.meta.url), "utf8");
+  const cli = fuenteDeLaParte("anuncios");
   const tabla = cli.slice(cli.indexOf("const GLOSAS_DE_FILA_PARTIDA"), cli.indexOf("};", cli.indexOf("const GLOSAS_DE_FILA_PARTIDA")));
   for (const m of motivos) assert.ok(tabla.includes(`"${m}"`), `glosa para ${m}: un kebab sin glosa enseña a ignorar la línea`);
 });

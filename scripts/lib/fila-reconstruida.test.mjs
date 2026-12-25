@@ -22,6 +22,7 @@ import {
   IMPORTE_POR, RESTO_POR, PROPONENTE,
 } from "./fila-reconstruida.mjs";
 import { propuestasDeLaCadena } from "./tercer-lector.mjs";
+import { fuenteDelComando, fuenteDeLaParte } from "../../tests/herramientas/fuente-ingesta-pdf.mjs";
 import { arbitrarPorElCuadre } from "./doble-lectura.mjs";
 import { subChequeoComposicion, ladosDelSubChequeo } from "./movimientos-composicion.mjs";
 import { parsePaginas, extraerMovimientos, extraerTotales, verificarContraTotales, PERFILES } from "./pdf-estado.mjs";
@@ -415,8 +416,8 @@ test("§DLR-24 — SINTAXIS: este carril NO lee ni escribe la tolerancia del cua
 });
 
 test("§DLR-25 — SINTAXIS: el CLI pasa las perdidas a la cadena y el motivo de la huella sale del MAPA", () => {
-  const cli = readFileSync(join(AQUI, "..", "ingesta-pdf.mjs"), "utf8");
-  assert.match(cli, /perdidas:\s*r\.perdidas/, "la cadena recibe las perdidas del extractor");
-  assert.match(cli, /motivo:\s*motivoDeHuella\(RECONSTRUCTOR\)/, "el motivo NO se escribe a mano en el CLI");
-  assert.match(cli, /huecos:\s*refsPerdidas/, "el permiso del árbitro sale de lo que el EXTRACTOR reportó");
+  const dl = fuenteDeLaParte("carril-dl");
+  assert.match(dl, /perdidas:\s*r\.perdidas/, "la cadena recibe las perdidas del extractor");
+  assert.match(fuenteDelComando(), /motivo:\s*motivoDeHuella\(RECONSTRUCTOR\)/, "el motivo NO se escribe a mano en el CLI");
+  assert.match(dl, /huecos:\s*refsPerdidas/, "el permiso del árbitro sale de lo que el EXTRACTOR reportó");
 });
