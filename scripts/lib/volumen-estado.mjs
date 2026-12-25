@@ -7,7 +7,7 @@
 //   <raiz>/volumen/codigo.envuelto   the recovery code wrapped by that key, 0600
 //   <raiz>/volumen/uso               its mtime is the last time something used the household
 // The volume mounts at `<raiz>/hogares`, so `hogares/<id>/…` is where the household already is, and what stays with the
-// installation but holds household data (restore points, the advisor's log) sits beside the generations, in `_retenido/`.
+// installation but holds household data (restore points, the advisor's log, personas.json, the write-act logs) sits beside the generations, in `_retenido/`.
 import { closeSync, lstatSync, openSync, readFileSync, utimesSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tomarCandados, liberarAlSalir } from "./candado-escritura.mjs";
@@ -63,8 +63,9 @@ const propiaVista = new Map();
 /** Device numbers tell us whether a mount exists. Only the system's image inventory identifies its backing file. */
 export function imagenEnPunto(raiz, punto = rutasDelVolumen(raiz).punto, { reverificar = false } = {}) {
   if (!estaMontado(raiz, punto)) return "ninguna";
-  // The inventory costs two synchronous processes and every resolver asks. A mount's device, inode and birth time
-  // name one attach: a different disk or a remount changes them, so only "propia" is remembered, per attach.
+  // The inventory costs two synchronous processes and every resolver asks. Only "propia" is remembered, under the mount's
+  // device, inode and birth time: another disk changes the device, and a remount of the same image may reuse the key,
+  // which is harmless because it is still this installation's image. Open, close and status ask again.
   const t = tipo(punto);
   const clave = `${punto}\0${t.dev}:${t.ino}:${t.birthtimeMs}`;
   if (!reverificar && propiaVista.get(punto) === clave) return "propia";

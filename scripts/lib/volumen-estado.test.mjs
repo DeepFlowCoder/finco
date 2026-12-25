@@ -1,6 +1,6 @@
 // Where the household and what stays with the installation resolve once the encrypted volume exists. Intent: FINC-71 part
 // volumen-cifrado, (4): inside the volume go hogares/, the 30 restore points and the retained data/ entries that hold
-// household data (restauracion and asesor); and (3): an unmounted mount point is the closed household, so nothing is written
+// household data (restauracion, asesor, personas.json and the write-act logs); and (3): an unmounted mount point is the closed household, so nothing is written
 // there. Every installation is invented, under a temporary root; the mounted case is measured in volumen-mac.test.mjs.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";

@@ -114,13 +114,13 @@ export function activarVolumen(raiz) {
   renameSync(tmp, r.estado);
 }
 
+// Opening, closing and the status line ask the system again; the resolvers on every request use the remembered attach.
+const identidadFresca = (raiz, punto) => imagenEnPunto(raiz, punto, { reverificar: true });
+
 /**
  * Opens the volume with a touch. `sinInteraccion` is what a scheduled job uses: it fails at once, with no prompt, and
  * mounts nothing. Returns `{yaAbierto}`; the passphrase lives in memory for the length of one `hdiutil` or `diskutil` call.
  */
-// Opening, closing and the status line ask the system again; the resolvers on every request use the remembered attach.
-const identidadFresca = (raiz, punto) => imagenEnPunto(raiz, punto, { reverificar: true });
-
 export function abrirVolumen({ raiz, sinInteraccion = false, razon, punto, ejecutar = ejecutarProceso, montado = estaMontado, identidad = identidadFresca, opcionesLlave = {} }) {
   const r = rutasDelVolumen(raiz);
   punto ??= r.punto;
