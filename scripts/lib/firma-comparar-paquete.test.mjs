@@ -125,6 +125,7 @@ function copiasDeEmpaquetar(texto) {
     if (m) for (const g of m[1].trim().split(" ")) salida.push([g, `Contents/Resources/${m[2]}${m[2] === "" || m[2].endsWith("/") ? g.split("/").pop() : ""}`]);
     m = /for p in ([a-z ]+); do cp "instalador\/\$p\.sh" "\$RES\/programas\/\$p"/.exec(l);
     if (m) for (const p of m[1].trim().split(" ")) salida.push([`instalador/${p}.sh`, `Contents/Resources/programas/${p}`]);
+    if (!m && /instalador\//.test(l) && !/^\s*#/.test(l) && !l.includes("LEEME.md") && !salida.some(([g]) => l.includes(g))) throw new Error(`a line that names instalador/ in a form this reader does not know: ${l.trim()}`);
   }
   return salida;
 }
@@ -134,6 +135,7 @@ test("COPIAS_FUERA_DEL_CODIGO lists exactly the files empaquetar.sh copies from 
   assert.deepEqual(pares(COPIAS_FUERA_DEL_CODIGO), pares(copiasDeEmpaquetar(texto)));
   const nueva = `${texto}\ncp instalador/nuevo.sh "$RES/bin/nuevo"\n`;
   assert.notDeepEqual(pares(COPIAS_FUERA_DEL_CODIGO), pares(copiasDeEmpaquetar(nueva)), "a copy the list lacks is seen");
+  assert.throws(() => copiasDeEmpaquetar(`${texto}\ncp -p instalador/otro.sh "$CONT/Resources/otro"\n`), /does not know/);
 });
 
 test("etiquetaAnterior picks the newest release tag below the version, numerically", () => {
