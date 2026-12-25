@@ -18,7 +18,8 @@
 #   publicar  only if the signature held, the rehearsal (and, when required, the journey) passed: checks that the draft holds the rehearsed bytes, creates the annotated tag
 #             and publishes the draft.
 #   verificar after publishing: the previous version's own reader reads the LIVE API and must be offered the new
-#             version, the download page is built from it and the public dmg has the rehearsed hash.
+#             version, the download page is built from it and the public dmg has the rehearsed hash. Its provenance
+#             names this run's commit, which must be the release commit or descend from it.
 #
 # WHY ONE CHIP: finco ships for Apple Silicon only. Homebrew builds no macOS Intel bottles since September 2026
 # (Tier 3), so the Intel dmg failed in three of three releases after 95 to 146 minutes. The download page says so.
@@ -184,6 +185,8 @@ jobs:
           cat "$dmg.sha256"
           echo "huella=$(cut -d' ' -f1 "$dmg.sha256")" >> "$GITHUB_OUTPUT"
       - name: Build provenance attestation of the dmg
+        # It names GITHUB_SHA, the commit this run is filed under, not the release commit it checked out: GitHub's signed
+        # token carries that commit, and `verificar` pins it (releases/README.md, «Which commit the build provenance names»).
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/salida/finco-*.dmg
@@ -409,6 +412,7 @@ jobs:
       attestations: read
     env:
       VERSION: ${{ needs.decidir.outputs.version }}
+      SHA: ${{ needs.decidir.outputs.sha }}
       PREVIA: ${{ needs.decidir.outputs.previa }}
       HUELLA: ${{ needs.armar.outputs.huella }}
       GH_TOKEN: ${{ github.token }}
@@ -427,9 +431,13 @@ jobs:
         run: git fetch --quiet origin --tags && node scripts/version.mjs auditar "$VERSION"
       - name: The previous version's code, which is its reader
         run: git worktree add "$RUNNER_TEMP/previa" "$PREVIA"
-      - name: The provenance attestation of the public dmg
+      - name: The provenance attestation of the public dmg, and the commit it names
+        # The attestation names GITHUB_SHA: main's tip when the suite finished (a manual repeat: when it started), a later
+        # commit than SHA when something merged meanwhile. A re-run keeps it. The checkout fetched all of main, so it has both.
         run: |
           curl -fsSL -o "$RUNNER_TEMP/finco.dmg" "https://github.com/$GH_REPO/releases/download/$VERSION/finco-${VERSION#v}-arm64.dmg"
-          gh attestation verify "$RUNNER_TEMP/finco.dmg" --repo "$GH_REPO" --signer-workflow "$GH_REPO/.github/workflows/release.yml" --source-ref refs/heads/main --deny-self-hosted-runners
+          gh attestation verify "$RUNNER_TEMP/finco.dmg" --repo "$GH_REPO" --signer-workflow "$GH_REPO/.github/workflows/release.yml" --source-ref refs/heads/main --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+          git merge-base --is-ancestor "$SHA" "$GITHUB_SHA" || { echo "the provenance names $GITHUB_SHA, and the release commit $SHA is neither it nor one of its ancestors"; exit 1; }
+          echo "the provenance names $GITHUB_SHA; the dmg was built from the release commit $SHA, which is it or one of its ancestors"
       - name: Live (the previous reader, the download page and the hash)
         run: node ops/dev/publicacion/comprobar-publicada.mjs --version "$VERSION" --previa "$PREVIA" --repo "$GH_REPO" --raiz-previa "$RUNNER_TEMP/previa" --huella "$HUELLA"

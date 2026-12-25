@@ -163,7 +163,7 @@ no longer typed apart (`NOTAS_ES` does not grow). The release page carries the E
    another commit, or the notes fail `auditar`. The audit runs in a checkout of the notes commit, so later merges do not
    turn a repeat red. A push to `main` with no new notes ends green and builds nothing.
 2. `armar` builds the Apple silicon dmg on a `macos-` runner, with a build provenance attestation
-   (`gh attestation verify`).
+   (`gh attestation verify`) that names the run's commit (see «Which commit the build provenance names» below).
 3. `borrador` creates the release **as a draft** with the dmg, its `.sha256` and the notes page.
    `firma` then stops the run, red, until the draft carries `finco-X.Y-arm64.dmg.sig`: see «Signing a version».
 4. `ensayo` installs the previously published dmg on an invented household, offers it the new one from a local
@@ -183,11 +183,37 @@ no longer typed apart (`NOTAS_ES` does not grow). The release page carries the E
    published one.
 6. `publicar` compares the draft's bytes with what was rehearsed, creates and pushes the annotated tag and publishes.
 7. `verificar` reads the public API with the previous version's reader (it must be offered the new one), builds the
-   download page and checks the hash and the attestation.
+   download page and checks the hash and the attestation, pinned to the commit it names.
 
 What is rehearsed is the dmg that gets published, not a similar one. A version that fails the rehearsal stays a draft and
 nobody receives it. If `verificar` fails, the version is already public (published tags and versions are not rewritten):
 fix it with a patch.
+
+**Which commit the build provenance names.** The attestation `armar` makes names the commit the release run is filed under
+(`GITHUB_SHA`), not the release commit the run checks out and builds. GitHub's signed token carries that commit into the
+certificate (`SourceRepositoryDigest`) and the provenance (`resolvedDependencies`), so no step of the workflow can make it
+name another. A run the suite starts is filed under main's tip when the suite finished, a later commit than the release
+commit when something merged during the suite: v1.9 names `6c65621` for `24ba6f2` and v1.11 names `10025c1` for `1bc0e41`,
+while v1.10 names its own. A manual repeat is filed under main's tip when it started. Only a run filed under the release
+commit could make the two equal, and the release starts from the green end of the suite on purpose (`juez-flujos.mjs`
+refuses a push trigger). The bytes still come from the release commit: `armar` refuses a dmg whose
+`finco.app/Contents/Resources/commit` is not the commit it checked out. `verificar` checks the public dmg's attestation with
+`--source-digest "$GITHUB_SHA"` and is red unless the release commit is that commit or one of its ancestors
+(`scripts/lib/release-provenance.test.mjs` runs that step). Versions before v1.9 have no build provenance in this repository.
+
+**Checking a download against its tag.** With `gh` signed in, in a clone of finco with `main` and the tags fetched:
+
+1. `gh attestation verify finco-X.Y-arm64.dmg --repo DeepFlowCoder/finco --signer-workflow DeepFlowCoder/finco/.github/workflows/release.yml --source-ref refs/heads/main --deny-self-hosted-runners --format json --jq '.[].verificationResult.signature.certificate.sourceRepositoryDigest'`
+   proves the file was built by `release.yml` on `main` on a GitHub-hosted runner, and prints the commit its provenance
+   names (`D` below). Without a sign-in, save the bundles from
+   `https://api.github.com/repos/DeepFlowCoder/finco/attestations/sha256:<the dmg's SHA-256>` one per line
+   (`jq -c '.attestations[].bundle'`) and add `--bundle <that file>`.
+2. `git merge-base --is-ancestor vX.Y D && echo ok` prints `ok` when the tag's commit is `D` or one of its ancestors.
+3. The dmg names the commit it was built from in `finco.app/Contents/Resources/commit`, and the attestation covers those
+   bytes. On a Mac, `hdiutil attach -readonly -nobrowse -mountpoint /tmp/finco-dmg finco-X.Y-arm64.dmg`, then
+   `cat /tmp/finco-dmg/finco.app/Contents/Resources/commit` must print what `git rev-parse 'vX.Y^{commit}'` prints, and
+   `hdiutil detach /tmp/finco-dmg` after. Elsewhere 7-Zip reads it:
+   `7zz e -so finco-X.Y-arm64.dmg finco.app/Contents/Resources/commit`.
 
 **Repeating or resuming.** The `suite` of a push to `main` is never cancelled by a later merge, so each notes commit gets
 its run. To repeat a publication by hand, run `workflow_dispatch` from `main` with `version=vX.Y`: it replaces an orphan
