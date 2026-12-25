@@ -21,6 +21,7 @@ This file is the project's committed home for project-intrinsic agent knowledge:
 - **Vision limit, data:** "Tests and CI run on invented households; an agent never opens the ledger, the data folder or a real statement on its own." ([STRATEGY.md](STRATEGY.md#vision))
 - **Vision limit, approval:** "Before code, the maintainer approves separately only what is costly to get wrong: a new or changed judge, a data exit or a privacy rule, a change to the shape of the ledger, or anything that cannot be undone." ([STRATEGY.md](STRATEGY.md#vision))
 - **Test batches:** the fast batch is `node --test $(node scripts/tandas.mjs rapidas)` and the slow one is `node --test $(node scripts/tandas.mjs lentas)`; the CI section below says what each gates.
+- **Shrink-only lists** (`poda-continua-listas.mjs`, `SUBEN`, `EXCEPCIONES`): after adding a production export, or before pushing a change to one, rebase onto origin/main and run its test; main's concurrent edits turn it red.
 
 ## Areas: rules by topic (detail in docs/agentes/)
 
@@ -98,34 +99,9 @@ datos reales (data/ gitignored, fixtures sintéticas). The privacy gate runs on 
 `account`, el gate lo bloquea). **Una migración nueva se numera con
 `node scripts/migracion.mjs siguiente`** (`migraciones.test.mjs` niega dos con el mismo `NNNN`). →
 recibo 0124 (archivo privado), recibo 0273 (archivo privado). Notas generadas: `releases/README.md` (0373).
-## A release publishes itself from the merge of its notes, and nobody pushes a tag
-`release.yml` starts after the `suite` of a `main` commit that adds a version's notes file under `releases/` and ends green only when the version is
-published and verified (gate, draft, rehearsal on an invented household, from the version after v1.9 the household journey on the installed dmg, publish, live check): see `releases/README.md` «Publishing a
-version». Why: a hand-pushed tag skipped every check. Five rules ride with it: every `uses:` is pinned by full commit SHA (a tag
-can move; `pinned-actions.test.mjs` judges all workflows); the bundled Node is pinned by version and hash in
-`ops/dev/node-fijado.json` (change it only with `descargar-node.mjs --proponer`); the PDF readers by formula version, Homebrew
-bottle and file hash in `ops/dev/lectores-fijados.json`, and packaging pours exactly those bottles, fetched by digest
-(change it only with `empaquetar.sh --proponer-lectores` or a failed build's proposal); the number is derived (`feat` → minor, only `fix`
-→ patch, 2.0 reserved in `MAYORES_APROBADAS`); every `feat`/`fix` in a range is covered by a receipt or a `releases/lineas/<sha12>.md`
-line, each with its `novedad_es`, or the audit is red. `node scripts/version.mjs proponer` prints the number and notes. Releases are
-Apple silicon only. A tag already on the notes commit does not block a repeat (the ruleset forbids deleting it: `publicar` resumes). Repository settings (tag rules, immutable releases) are not in this repo's files.
-## El canary diario: se INSTALA, no se instala solo
-El plist trackeado no carga en launchd por existir: `sh ops/canary.sh instalar` es acción del
-capitán. **El guard contra el silencio vive en `self-audit`** (`canary cargado en launchd`;
-`lib/canary-cargado.mjs`); el wrapper vivo es `scripts/self-audit-cron.sh` (lo invoca el plist). →
-`ops/canary.sh`, `ops/README.md`. **`self-audit --no-reexec` is the CI gate**: the `green` cites `command => result` INSIDE one pair of backticks («`cmd` => …» sale INVALID);
-los viejos en prosa o con la flecha fuera viven en las listas CERRADAS de `recibos-heredados.mjs`, que sólo se achican (0386, 0482).
-## The public copy's daily canary runs on GitHub Actions
-`.github/workflows/canary.yml` runs `node scripts/self-audit.mjs` (full, with re-execution) on `main` once a day
-(cron in the file) and on `workflow_dispatch`, with Node pinned to 26 and no secrets (only the run's `GITHUB_TOKEN`,
-with `issues: write`). A failed audit fails the run and opens or comments on the `canary-alarma` issue. Without a
-development folder (no `receipts/` history) `self-audit` no longer asks for a launchd job: it requires this flow
-(`veredictoFlujoCanary` in `scripts/lib/canary-cargado.mjs`), including every system package `suite.yml` installs:
-the `green` commands it re-runs are suite tests, and the runner image has no poppler. `ops/canary.sh` is unchanged and still serves the
-development folder. GitHub disables scheduled workflows in a public repository after 60 days without activity:
-re-enable them from the Actions tab, then dispatch a run to confirm.
-
-**Deleting a test that a `green` cites** requires listing it in `lib/pruebas-retiradas.mjs` in the same PR (recibo 0484 (archivo privado)): without the entry, the daily canary run raises ALARMA, and no PR check catches it.
+Release, pinned Node/readers and `uses:` pins: skill `release-and-workflows`.
+## The daily canary is INSTALLED; it does not install itself
+Skill `canary`; also before writing a receipt's `green` or deleting a test one cites.
 ## Inverting a control is falsified in the same commit
 
 Every inversion of a control gets its falsifier in the same commit. → recibo 0122 (archivo privado).
@@ -184,32 +160,9 @@ repository is not that account with its GitHub noreply email; without the list i
 tracking ref only excuses commits when it descends from the public root. **Turn it on from the main checkout with an
 ABSOLUTE path**, `git config core.hooksPath "$(git rev-parse --show-toplevel)/.githooks"`: every worktree shares
 that setting and a relative `.githooks` resolves in each worktree's own tree, so a branch without the hook runs no
-guard at all. A destination that is not a `finco` repository passes untouched, except in a clone whose `origin` is
-one (a local gate with an opaque path is judged by the origin); an annotated tag is judged like a commit, and in
-someone else's fork the identity rule and the mandatory list do not apply. The **`pr-texto`** check reads each PR's
-title and body as DATA (`scripts/texto-pr.mjs`, with `pull_request` and no secrets): it only runs the detector,
-because the private list is not on the runner. The recognizer also flags what identifies a person or a machine (`finance-recognizers.mjs`: e-mail addresses,
-home-folder paths, `*.ts.net` names), each judged against a CLOSED list of invented values and the noreply
-hosts; the only exemptions by pattern are the reserved TLDs, the `@2x.png` image suffix and every account
-under `users.noreply.github.com`, and a new legitimate string joins a list on purpose. Fixtures use only
-invented data.
-**The server judges too, so nothing depends on a hook**: the `privacidad` job runs `scripts/juzgar-commits.mjs` over
-every commit a pull request or a push to `main` adds, one by one (a value added and later removed stays in public
-history), with the pre-push's own reading (`scripts/lib/leer-commits.mjs`) and no marker list. A binary file outside the closed
-list in `scripts/lib/binarios-permitidos.mjs` is refused unread, a git failure refuses naming the commit, and `self-audit`
-flags a clone whose `core.hooksPath` is unset, relative or holds no pre-push hook.
-Who signed is judged there too, for the account that publishes: author and committer on a pull request from this repository,
-the committer alone on `main` (GitHub's own committer is accepted), never on a fork; the private marker list stays local.
-The rule on `main` requires the check named `gate de privacidad (forward-only)`
-(the `name:` of the `privacidad` job): renaming the job changes the rule.
+guard at all. Gate internals (pr-texto, server-side `privacidad` job, recognizer lists): skill `privacy-gate`.
 Fixing a commit that already left does not remove it from public
 history: that is why the pre-push comes first. See `SECURITY.md` and `CONTRIBUTING.md`.
-## Actions are pinned by commit SHA, with the version in a comment
-Every `uses:` in `.github/workflows` reads `owner/repo@<full SHA> # vX.Y.Z`: a tag can be moved to other code
-after review, a SHA cannot. `scripts/lib/pinned-actions.test.mjs` denies any other form, and the repository's
-SHA-pinning setting makes GitHub refuse it too. To update a pin, take the SHA of the new release tag and change
-the comment with it. Tags `v*` and the default branch are guarded by rulesets (no update, no deletion, no force
-push): see the repository's settings, not this file, for their current state.
 ## Household modes: folders 0700, files 0600, from `permisos-hogar.mjs`
 Anything that creates household data (`data/`, `config/`, `output/`, `hogares/<id>/`) goes through
 `scripts/lib/permisos-hogar.mjs`, never a bare `mkdirSync`/`writeFileSync`: the umask only removes bits and an

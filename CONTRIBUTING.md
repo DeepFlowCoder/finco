@@ -24,8 +24,8 @@ or from copies already made.
 ## Preparing the change
 
 1. Fork the repository and create a branch with a short name (`fix-payment-rounding`).
-2. Read `AGENTS.md` and the `docs/agentes/` file for the area you touch: they are the project's rules and
-   their reasons.
+2. Read `AGENTS.md`, the `docs/agentes/` file for the area you touch and any skill under `.agents/skills/`
+   that `AGENTS.md` points to for it: they are the project's rules and their reasons.
 3. Run the tests, which need neither real data nor a network:
 
    ```sh

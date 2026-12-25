@@ -1,7 +1,7 @@
 // Falsador P2. HTTP/procesos se ejercitan sólo con servicios y personas falsos.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, chmodSync, rmSync, existsSync, symlinkSync, copyFileSync, renameSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, chmodSync, rmSync, existsSync, symlinkSync, copyFileSync, renameSync, lstatSync, readlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, basename, dirname } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -53,6 +53,11 @@ function arbolConPuerto(puerto) {
     if (!ruta || !existsSync(join(RAIZ, ruta))) continue;
     const destino = join(copia, ruta);
     mkdirSync(dirname(destino), { recursive: true });
+    // git tracks a link as the link (`.claude/skills`); copyFileSync would follow it and fail on the folder.
+    if (lstatSync(join(RAIZ, ruta)).isSymbolicLink()) {
+      symlinkSync(readlinkSync(join(RAIZ, ruta)), destino);
+      continue;
+    }
     copyFileSync(join(RAIZ, ruta), destino);
     if (!/\.(mjs|sh)$/.test(ruta)) continue;
     const texto = readFileSync(destino, "utf8");

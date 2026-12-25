@@ -1,9 +1,8 @@
 // tanda: rapida
-// Intención: pedido del capitán en FINC-79 (parte mapa-agentes de FINC-47): AGENTS.md y docs/agentes/
-// son el mapa de las reglas, y un mapa que cita un archivo que no existe miente. Cada ruta o script
-// que citan entre comillas invertidas existe en git; lo que hoy no existe está en una lista cerrada que
-// sólo se achica. Los dos límites de la visión que AGENTS.md cita deben seguir siendo las palabras
-// exactas de STRATEGY.md.
+// Intent: the captain's ask in FINC-79 (the agents-map part of FINC-47): AGENTS.md, docs/agentes/ and the
+// skills in .agents/skills/ are the map of the rules, and a map that cites a file that does not exist lies.
+// Every path or script they cite between backticks exists in git; what does not exist today is on a closed
+// list that only shrinks. The two vision limits AGENTS.md cites must stay the exact words of STRATEGY.md.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -19,6 +18,9 @@ const DOCUMENTOS = [
   ...readdirSync(join(RAIZ, "docs", "agentes"))
     .filter((n) => n.endsWith(".md"))
     .map((n) => `docs/agentes/${n}`),
+  ...readdirSync(join(RAIZ, ".agents", "skills"))
+    .sort()
+    .map((n) => `.agents/skills/${n}/SKILL.md`),
 ];
 
 const archivosEnGit = execFileSync("git", ["ls-files"], {
