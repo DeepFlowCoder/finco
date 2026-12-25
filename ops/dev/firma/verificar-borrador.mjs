@@ -9,13 +9,13 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
-import { leerLlaves, verificarFirma } from "../../../scripts/lib/firma-version.mjs";
+import { leerLlaves, leerRevocadas, verificarFirma } from "../../../scripts/lib/firma-version.mjs";
 import { exigirLlavesDeLanzamiento } from "./formato-dev.mjs";
 
-export function verificarBorrador({ version, dmg, textoFirma, llaves }) {
+export function verificarBorrador({ version, dmg, textoFirma, llaves, revocadas = leerRevocadas() }) {
   exigirLlavesDeLanzamiento(llaves);
   const sha256 = createHash("sha256").update(dmg).digest("hex");
-  return verificarFirma({ textoFirma, version, nombre: `finco-${version.slice(1)}-arm64.dmg`, sha256, llaves });
+  return verificarFirma({ textoFirma, version, nombre: `finco-${version.slice(1)}-arm64.dmg`, sha256, llaves, revocadas });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
