@@ -150,17 +150,19 @@ test("the rehearsal's copy of the ledger and the server's temporary folder live 
   const trabajo = mkdtempSync(join(tmpdir(), "trabajo-ensayo-"));
   t.after(() => rmSync(trabajo, { recursive: true, force: true }));
   const vistas = [];
-  const fetchFn = (...a) => { vistas.push({ dentro: readdirSync(trabajo), fuera: rehearsalFolders().length }); return fetch(...a); };
-  const carpetas = rehearsalFolders().length;
-  await ensayarVersionNueva({ app, libro: h.libro, fetchFn, puerto: Number(process.env.PUERTO_APP), trabajo });
-  assert.ok(vistas.length > 0);
-  for (const v of vistas) { assert.equal(v.dentro.length, 1); assert.match(v.dentro[0], /^finco-ensayo-previo-/); assert.equal(v.fuera, carpetas); }
-  assert.deepEqual(readdirSync(trabajo), [], "nothing left behind");
-  vistas.length = 0;
-  await abrirHogarConPaquete({ app, carpeta: h.carpeta, fetchFn, trabajo });
-  assert.ok(vistas.length > 0);
-  for (const v of vistas) { assert.equal(v.dentro.length, 1); assert.match(v.dentro[0], /^finco-abrir-/); assert.equal(v.fuera, carpetas); }
-  assert.deepEqual(readdirSync(trabajo), []);
+  const fetchFn = (...a) => { vistas.push(readdirSync(trabajo)); return fetch(...a); };
+  const enElSistema = await leftoversOf(t, async () => {
+    await ensayarVersionNueva({ app, libro: h.libro, fetchFn, puerto: Number(process.env.PUERTO_APP), trabajo });
+    assert.ok(vistas.length > 0);
+    for (const dentro of vistas) { assert.equal(dentro.length, 1); assert.match(dentro[0], /^finco-ensayo-previo-/); }
+    assert.deepEqual(readdirSync(trabajo), [], "nothing left behind");
+    vistas.length = 0;
+    await abrirHogarConPaquete({ app, carpeta: h.carpeta, fetchFn, trabajo });
+    assert.ok(vistas.length > 0);
+    for (const dentro of vistas) { assert.equal(dentro.length, 1); assert.match(dentro[0], /^finco-abrir-/); }
+    assert.deepEqual(readdirSync(trabajo), []);
+  });
+  assert.deepEqual(enElSistema, [], "the system's temporary folder was used");
 });
 
 test("the migration of the rehearsal opens a copy that lives outside the system's temporary folder", { timeout: 240_000 }, async (t) => {
