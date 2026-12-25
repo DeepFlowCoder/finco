@@ -46,6 +46,17 @@ test("a close owed at sleep is carried out on the next tick even with recent use
   assert.equal(existsSync(rutasDelVolumen(raiz).sleepPending), false);
 });
 
+test("a pid on file that is dead, or alive but not this installation's guardian, does not count as a guardian", () => {
+  // Intent: FINC-123 «guardia-fallo-silencioso»: a reused pid must not keep the volume unwatched.
+  for (const pid of [4_000_000, process.pid]) {
+    const raiz = instalacion();
+    writeFileSync(rutasDelVolumen(raiz).guardia, `${pid}\n`);
+    let lanzados = 0;
+    iniciarGuardia(raiz, { lanzar: () => { lanzados++; }, esperar: () => {} });
+    assert.equal(lanzados, 1, `pid ${pid} was taken for the guardian`);
+  }
+});
+
 let base;
 before(() => { base = mkdtempSync(join(tmpdir(), "volumen-guardia-")); });
 after(() => rmSync(base, { recursive: true, force: true }));
