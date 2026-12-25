@@ -16,14 +16,20 @@
 # Homebrew x86_64 (una Mac Intel o /usr/local bajo Rosetta con los programas compilados). Sin él, se
 # niega: nunca empaqueta binarios de otro chip.
 #
+# THE READERS ARE PINNED: what this copies from Homebrew must be what ops/dev/lectores-fijados.json records (formula
+# versions and the SHA-256 of every file), or it stops naming each difference and leaves the matching pin in
+# <salida>/lectores-fijados.json for a reviewed commit. --proponer-lectores rewrites the tracked pin from this Mac's
+# Homebrew instead and builds nothing (ops/dev/lectores-fijados.mjs).
+#
 # Uso:
 #   bash ops/dev/empaquetar.sh --salida <carpeta> [--chip arm64|x86_64] [--version vX.Y] [--origen <prefijo>]
+#   bash ops/dev/empaquetar.sh --proponer-lectores [--chip arm64|x86_64] [--origen <prefijo>]
 set -euo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 cd "$RAIZ"
 
-SALIDA="" CHIP="$(uname -m)" VERSION="" ORIGEN="" NODE_VERSION=""
+SALIDA="" CHIP="$(uname -m)" VERSION="" ORIGEN="" NODE_VERSION="" PROPONER=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --salida) SALIDA="${2:?}"; shift 2 ;;
@@ -31,10 +37,11 @@ while [ $# -gt 0 ]; do
     --version) VERSION="${2:?}"; shift 2 ;;
     --origen) ORIGEN="${2:?}"; shift 2 ;;
     --node) NODE_VERSION="${2:?}"; shift 2 ;;
-    *) echo "argumento no reconocido: $1" >&2; echo "uso: bash ops/dev/empaquetar.sh --salida <carpeta> [--chip arm64|x86_64] [--version vX.Y] [--origen <prefijo>] [--node 26.x.y]" >&2; exit 2 ;;
+    --proponer-lectores) PROPONER=1; shift ;;
+    *) echo "argumento no reconocido: $1" >&2; echo "uso: bash ops/dev/empaquetar.sh --salida <carpeta> [--chip arm64|x86_64] [--version vX.Y] [--origen <prefijo>] [--node 26.x.y] | --proponer-lectores [--chip arm64|x86_64] [--origen <prefijo>]" >&2; exit 2 ;;
   esac
 done
-[ -n "$SALIDA" ] || { echo "falta --salida <carpeta>" >&2; exit 2; }
+[ -n "$SALIDA" ] || [ -n "$PROPONER" ] || { echo "falta --salida <carpeta>" >&2; exit 2; }
 case "$CHIP" in arm64) NODE_CHIP=arm64 ;; x86_64) NODE_CHIP=x64 ;; *) echo "chip no reconocido: $CHIP (arm64 o x86_64)" >&2; exit 2 ;; esac
 if [ -z "$ORIGEN" ]; then
   if [ "$CHIP" = arm64 ]; then ORIGEN="/opt/homebrew"; else ORIGEN="/usr/local"; fi
@@ -81,6 +88,11 @@ cp -RL "$TESS/configs" "$TESS/tessconfigs" "$RES/tessdata/"
 (cd "$TESS" && find -L configs tessconfigs -type f) | while read -r f; do
   printf 'tessdata/%s\t%s\n' "$f" "$(readlink -f "$TESS/$f")" >> "$COPIES"
 done
+if [ -n "$PROPONER" ]; then
+  node ops/dev/pin-readers.mjs propose --copies "$COPIES" --prefix "$ORIGEN" --chip "$CHIP"
+  exit 0
+fi
+node ops/dev/pin-readers.mjs check --copies "$COPIES" --prefix "$ORIGEN" --chip "$CHIP" --proposal "$SALIDA/lectores-fijados.json"
 node ops/dev/collect-licenses.mjs --prefix "$ORIGEN" --copies "$COPIES" --node "$(dirname "$(dirname "$NODE_BIN")")" \
   --version "$VERSION" --chip "$CHIP" --out "$RES/licenses"
 

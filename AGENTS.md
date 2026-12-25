@@ -101,9 +101,11 @@ recibo 0124 (archivo privado), recibo 0273 (archivo privado). Notas generadas: `
 ## A release publishes itself from the merge of its notes, and nobody pushes a tag
 `release.yml` starts after the `suite` of a `main` commit that adds a version's notes file under `releases/` and ends green only when the version is
 published and verified (gate, draft, rehearsal on an invented household, from the version after v1.9 the household journey on the installed dmg, publish, live check): see `releases/README.md` «Publishing a
-version». Why: a hand-pushed tag skipped every check. Four rules ride with it: every `uses:` is pinned by full commit SHA (a tag
+version». Why: a hand-pushed tag skipped every check. Five rules ride with it: every `uses:` is pinned by full commit SHA (a tag
 can move; `pinned-actions.test.mjs` judges all workflows); the bundled Node is pinned by version and hash in
-`ops/dev/node-fijado.json` (change it only with `descargar-node.mjs --proponer`); the number is derived (`feat` → minor, only `fix`
+`ops/dev/node-fijado.json` (change it only with `descargar-node.mjs --proponer`); the PDF readers by formula version and file
+hash in `ops/dev/lectores-fijados.json` (change it only with `empaquetar.sh --proponer-lectores` or a failed build's
+proposal); the number is derived (`feat` → minor, only `fix`
 → patch, 2.0 reserved in `MAYORES_APROBADAS`); every `feat`/`fix` in a range is covered by a receipt or a `releases/lineas/<sha12>.md`
 line, each with its `novedad_es`, or the audit is red. `node scripts/version.mjs proponer` prints the number and notes. Releases are
 Apple silicon only. A tag already on the notes commit does not block a repeat (the ruleset forbids deleting it: `publicar` resumes). Repository settings (tag rules, immutable releases) are not in this repo's files.

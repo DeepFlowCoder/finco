@@ -216,6 +216,15 @@ To repeat a publication with `workflow_dispatch` replaces the draft, and with it
 from whatever nodejs.org publishes that day. To raise it, `node ops/dev/descargar-node.mjs --proponer 26.x.y` prints the
 JSON to review against the signed `SHASUMS256.txt`, and the file is edited in a pull request.
 
+**Pinned PDF readers.** The readers the package carries (poppler's `pdftotext`, `pdfinfo` and `pdftoppm`, `tesseract`
+with its language data, and every Homebrew library they load) are pinned in `ops/dev/lectores-fijados.json`: per chip,
+each formula's version and the SHA-256 of each file `empaquetar.sh` copies, hashed as Homebrew delivered it. Packaging
+compares what it copied with that file and stops, naming each difference, so `armar` builds no dmg from a reader nobody
+reviewed. A failed build leaves the pin that would match as the `lectores-fijados-propuesta` artifact, and on a Mac
+`bash ops/dev/empaquetar.sh --proponer-lectores` rewrites the file in place: either way the new readers enter in a pull
+request. The draft's notes name the pinned reader versions (`node ops/dev/pin-readers.mjs notes`), and
+`juez-flujos.mjs` keeps that line in `release.yml`.
+
 **Pinned actions.** Every `uses:` in `.github/workflows/` goes by full commit SHA with its version in a comment;
 `scripts/lib/pinned-actions.test.mjs` requires it. The repository settings (`v*` tag rules, immutable releases,
 requiring pinned actions) do not live in this file.

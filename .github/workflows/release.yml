@@ -157,6 +157,14 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/salida"
           bash ops/dev/empaquetar.sh --chip arm64 --origen "$(brew --prefix)" --salida "$RUNNER_TEMP/salida" --version "$VERSION"
+      - name: The reader pin a reviewed commit would need, when the readers differ from it
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lectores-fijados-propuesta
+          path: ${{ runner.temp }}/salida/lectores-fijados.json
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Check the package and compute its hash
         id: huella
         run: |
@@ -227,7 +235,9 @@ jobs:
             printf '\n## Install\n\n'
             printf 'Open the .dmg and drag finco to Applications. finco is for Macs with Apple silicon (M1 and later) only: there is no .dmg for Intel Macs.\n'
             printf 'If you already have finco, open «Novedades» and choose «Buscar versión nueva».\n\n'
-            printf '## SHA256 checksums\n\n```\n'
+            # The reader versions the dmg carries: armar built it only because its copies matched this pin.
+            node ops/dev/pin-readers.mjs notes
+            printf '\n## SHA256 checksums\n\n```\n'
             cat "$dmg.sha256"
             printf '```\n'
           } >> notas.md
