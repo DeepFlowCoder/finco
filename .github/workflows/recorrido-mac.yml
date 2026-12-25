@@ -121,6 +121,9 @@ jobs:
       - name: Every reader call stops at its deadline and dies with its parent, on this Mac
         # The guard is the system's /bin/sh and /bin/ps (scripts/lib/bounded-reader.mjs); the suite runs these on Linux only.
         run: node --test scripts/lib/bounded-reader.test.mjs scripts/lib/reader-call-sites.test.mjs
+      - name: The text of a statement is checked against its page with this Mac's poppler
+        # pdftoppm writes a page to stdout only in newer poppler; the check falls back to a file in a private folder otherwise.
+        run: node --test scripts/lib/texto-que-no-se-ve.test.mjs
       - name: Build the dmg
         run: |
           mkdir -p "$RUNNER_TEMP/salida"

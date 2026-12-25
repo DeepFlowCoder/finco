@@ -20,6 +20,8 @@ import { porQueNoSePudo } from "./nombres-del-hogar.mjs";
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const FIXTURES = join(RAIZ, "tests", "fixtures", "pdf-estado");
 
+const SIN_TESSERACT = spawnSync("tesseract", ["--version"]).error ? "tesseract is not installed" : false;
+
 let work;
 const pdfs = {};
 before(() => {
@@ -110,13 +112,13 @@ test("«Leer por OCR» is offered for this motive and Corregir is not", () => {
 });
 
 // The OCR read must render the CropBox: a viewer shows the CropBox, and a row that lies outside it is not what the person sees.
-test("the OCR read of a statement renders the CropBox, so a row outside it is not read", { skip: spawnSync("tesseract", ["--version"]).error ? "tesseract is not installed" : false }, () => {
+test("the OCR read of a statement renders the CropBox, so a row outside it is not read", { skip: SIN_TESSERACT }, () => {
   const palabras = extraerPaginas(pdfs["B-fuera-del-recorte"], { ocr: true, dpi: 300 }).flatMap((p) => p.palabras.map((w) => w.texto));
   assert.ok(palabras.length > 20, "the OCR read returned almost nothing: the test proves nothing");
   assert.ok(!palabras.some((t) => /OCULTO/i.test(t)), "the OCR read the row outside the CropBox");
 });
 
-test("the OCR read passes -cropbox to pdftoppm", () => {
+test("the OCR read passes -cropbox to pdftoppm", { skip: SIN_TESSERACT }, () => {
   const dir = join(work, "pdftoppm-espia");
   mkdirSync(dir);
   const registro = join(dir, "args.txt");
