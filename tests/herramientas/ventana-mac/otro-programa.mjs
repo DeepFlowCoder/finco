@@ -1,5 +1,6 @@
-// A program that is not finco, for the window harness's «otro-en-el-puerto» scenarios: it listens on 127.0.0.1 at the
-// port it is given, answers every request with its own page and prints `listening` once and `request` for each request.
+// A program that is not finco, for the window harness's «otro-en-el-puerto» and «ya-encendida-otro» scenarios: it
+// listens on 127.0.0.1 at the port it is given, answers every request with its own page and prints `listening` once and
+// `request` for each request.
 import http from "node:http";
 
 const server = http.createServer((request, response) => {

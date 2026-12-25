@@ -49,9 +49,11 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     /// `ops/app.sh abrir` found finco already running: this start did not launch the server, so the end of its output
     /// says nothing about when that server stops; the window watches that server's process instead (`vigilar`).
     var reusado = false
-    /// The server in force has stopped: the one this start launched (its output ended) or the one it reused (its process
-    /// ended). Its address is no longer finco's, so finco starts again before anything loads from it.
+    /// The server in force has stopped: the one this start launched (its output ended) or the one it reused (its
+    /// process ended). Its address is no longer finco's, so finco starts again before anything loads from it.
     var terminado = false
+    /// The watch on the reused server's process (`vigilar`), held here: a dispatch source that is released stops
+    /// watching.
     var vigilancia: DispatchSourceProcess?
     /// El botón «apagar la app» de la página pidió apagar: entre la respuesta y la salida, volver a
     /// finco o un clic que falla no deben encender el servidor otra vez.
