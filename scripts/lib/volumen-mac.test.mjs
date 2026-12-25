@@ -12,6 +12,11 @@ import { ARCHIVO_PUNTERO, DIR_GENERACIONES, dirRetenida, hogarCerrado, raizHogar
 import { abrirVolumen, activarVolumen, cerrarVolumen, crearVolumen } from "./volumen-hogar.mjs";
 import { estaMontado, imagenEnPunto, rutasDelVolumen } from "./volumen-estado.mjs";
 import { codigoNuevo, codigoParaMostrar } from "./volumen-codigo.mjs";
+import { openLedger, migrate } from "./ledger.mjs";
+import { MIGRACIONES_DEL_CODIGO } from "./guardia-esquema.mjs";
+import { LIBRO } from "./datos-hogar.mjs";
+import { exportarDatos } from "./datos-exportar.mjs";
+import { importarDatos, inspeccionarOrigen } from "./datos-importar.mjs";
 
 const enMac = process.platform === "darwin" && spawnSync("diskutil", ["image"], { encoding: "utf8" }).stderr !== undefined && !spawnSync("diskutil", ["image"]).error;
 const ID = "11111111-2222-4333-8444-555555555555";
@@ -109,4 +114,43 @@ test("a disk that is not this installation's image at the mount point is foreign
     assert.equal(estaMontado(raiz), true, "a foreign disk is left mounted");
   } finally { spawnSync("hdiutil", ["detach", r.punto, "-force"]); }
   assert.equal(estaMontado(raiz), false);
+});
+
+test("an import over a household in use saves the .zip of what it replaces inside the volume, never next to the installation", { skip: !enMac, timeout: 180000 }, async () => {
+  // Intent: FINC-212 threat model: `antes-de-importar/` held a full household .zip outside the encrypted volume.
+  const candados = mkdtempSync(join(tmpdir(), "volumen-candados-"));
+  process.env.FC_CANDADOS_RAIZ = candados;
+  // The import asks for 64 MiB of room on the disk it writes to, so this volume is larger than the shared one.
+  const raiz = mkdtempSync(join(tmpdir(), "volumen-importar-"));
+  const r = rutasDelVolumen(raiz);
+  const ledger = (casa) => { mkdirSync(join(casa, "data"), { recursive: true }); const db = openLedger(join(casa, LIBRO)); migrate(db, MIGRACIONES_DEL_CODIGO); db.close(); };
+  try {
+    const origen = mkdtempSync(join(tmpdir(), "volumen-origen-"));
+    ledger(origen);
+    writeFileSync(join(origen, "data", "presupuesto.json"), '{"de":"origen"}');
+    const zip = join(origen, "origen.zip");
+    await exportarDatos({ raiz: origen, destino: zip, ahora: new Date("2026-12-15T18:00:00Z") });
+
+    crearVolumen({ raiz, tamano: "256m", mostrarCodigo: () => {}, pedirCodigo: () => codigoParaMostrar(CODIGO), azar: () => Buffer.alloc(20, 0x5a), opcionesLlave: chip });
+    activarVolumen(raiz);
+    writeFileSync(join(raiz, ARCHIVO_PUNTERO), ID + "\n");
+    abrirVolumen({ raiz, opcionesLlave: chip });
+    for (const c of ["data", "config", "output"]) mkdirSync(join(r.punto, ID, c), { recursive: true });
+    const casa = raizHogar(raiz);
+    ledger(casa);
+    writeFileSync(join(casa, "data", "presupuesto.json"), '{"de":"vivo"}');
+    await importarDatos({ origen: zip, raiz, ahora: new Date("2026-12-15T18:00:00Z"), comprobarApp: () => {}, sello: inspeccionarOrigen({ origen: zip, raiz }).sello });
+
+    assert.equal(existsSync(join(raiz, "antes-de-importar")), false, "nothing is saved in the clear next to the installation");
+    assert.deepEqual(readdirSync(raiz).filter((f) => f.startsWith(".finco-")), [], "no scratch folder outside the volume");
+    assert.equal(readdirSync(join(r.punto, "antes-de-importar")).filter((f) => f.endsWith(".zip")).length, 1, "the saved .zip is inside the volume");
+    assert.equal(readFileSync(join(raizHogar(raiz), "data", "presupuesto.json"), "utf8"), '{"de":"origen"}');
+    rmSync(origen, { recursive: true, force: true });
+  } finally {
+    delete process.env.FC_CANDADOS_RAIZ;
+    rmSync(candados, { recursive: true, force: true });
+    if (estaMontado(raiz)) cerrarVolumen({ raiz });
+    assert.equal(estaMontado(raiz), false, "never remove a mounted tree");
+    rmSync(raiz, { recursive: true, force: true });
+  }
 });
