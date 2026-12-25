@@ -183,7 +183,6 @@ One operation serves the app and the terminal: `ops/avisos.sh`, `ops/cfo.sh` and
 - **Defaults are resolved per operation**: the `RUTA_*` constants are logical names (`data/…`); an operation resolves one with `rutaHogar` when it starts (explicit absolute paths never touch the disk), so importing a module reads nothing and one installation's defaults never mix with another's.
 → `scripts/lib/hogar-unidad.test.mjs`, receipt 0498.
 
-
 ## «Tus datos»: export and import live in the WINDOW, never in an HTTP route (SCR-849, receipt 0501)
 `Tu registro › Tus datos` links `finco-ventana:exportar` and `finco-ventana:importar`; only the Mac window answers them (same rule as `instalar`: a click from the main frame of finco's own origin), and the window runs the `datos` program (`scripts/datos.mjs`, package copy `instalador/datos.sh`). The phone door has no route for either, and the screen is not drawn for a phone (`ctx.via === "hogar"`). Rules:
 - **What travels** is `data/`, `config/`, `output/` minus `excluida()` in `datos-hogar.mjs` (all that `esRetenido` keeps, the import record, locks, `.tmp-<pid>` temporaries); the destination keeps its own phone access and its local history logs (`invocaciones-escritura.log`, the advisor log). Names are judged on a volume-canonical form (case and NFC), so `Data/Tablero` is the same folder; one list serves both sides. A learned `perfiles.json` travels only when it differs from the app's.
