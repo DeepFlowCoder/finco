@@ -3,8 +3,8 @@ receipt: 0549
 clauses: [SPEC-finanzas§asesor]
 code_sha: 3e2b925
 verifier: code
-novedad: change: the CFO may send up to 150 envelopes per month instead of 60; the per-run ceiling stays at 8 and an envelope holds the same kind of data.
-novedad_es: cambio: el CFO puede enviar hasta 150 sobres al mes en vez de 60; el tope por corrida sigue en 8 y un sobre lleva el mismo tipo de dato.
+novedad: change: the CFO may send more envelopes per month than before; the per-run ceiling and the kind of data in an envelope do not change.
+novedad_es: cambio: el CFO puede enviar más sobres al mes que antes; el tope por corrida y el tipo de dato de un sobre no cambian.
 ---
 
 # 0549 — the monthly envelope cap is 150
@@ -15,10 +15,10 @@ On main (3e2b925), `TOPE_SOBRES_POR_MES` is 60. With the constant put back to 60
 
 ## green
 
-- `node --test $(node scripts/tandas.mjs rapidas)`: 4179 pass, 0 fail on the change.
-- `node --test $(node scripts/tandas.mjs lentas)`: 1869 tests, 1866 pass, 0 fail (the rest skipped by their own conditions). A first run failed `junta-sola.test.mjs` («con 53 sobres gastados…»): it typed 53, 52 and 59, which came from 60; they are now 143, 142 and 149, derived from the same cap and the 8-envelope run goal.
-- Every text that states the cap reads the constant: the counters of «Tu CFO» and «Tu semana», the denial at the cap, the junta prompt, the terminal acknowledgement of `ops/cfo-junta.sh` and the sentence of the proposals screen (which had a typed 60).
-- `TOPE_MAX_POR_CORRIDA` stays 8. FC-Entry 110 in `decisions.md` records the widening.
+- `node --test scripts/lib/asesor/bitacora.test.mjs scripts/lib/asesor/consulta-cfo-pestana.test.mjs scripts/lib/asesor/consulta-cfo.test.mjs scripts/lib/asesor/bitacora-e2e.test.mjs scripts/lib/asesor/junta-sola.test.mjs scripts/lib/asesor/ops-asesor.test.mjs scripts/lib/app-local-asesor.test.mjs => 90 pass, 0 fail @ 3e2b925`. The cap's own test, the denial at the last call, the counters of both tabs and the junta guard pass with the cap at 150.
+- The fast batch of `scripts/tandas.mjs` passes whole (4179 tests) and the slow one passes whole (1869 tests, 3 skipped by their own conditions). A first slow run failed `junta-sola.test.mjs` because it typed numbers that came from the old cap; they are now derived from the new one.
+- Every text that states the cap reads the constant: the counters of «Tu CFO» and «Tu semana», the denial at the cap, the junta prompt, the terminal acknowledgement of `ops/cfo-junta.sh` and the sentence of the proposals screen, which had a typed number.
+- The per-run ceiling is untouched. FC-Entry 110 in `decisions.md` records the widening.
 
 ## note
 
