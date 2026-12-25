@@ -15,7 +15,7 @@
 // PURO salvo `aplicarPlan` (escribe por el io que recibe).
 
 import {
-  storeVacio, normalizarStore, indexar, validarOperacion, ponerMarca, quitarMarca,
+  storeVacio, normalizarStore, validarOperacion, ponerMarca, quitarMarca,
   unirEtiquetas, conEtiqueta, BENEFICIARIOS, ATRIBUCIONES,
 } from "../etiquetas.mjs";
 import { componer, armarPlan, negativa, aplicarPlan } from "./comun.mjs";

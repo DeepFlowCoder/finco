@@ -17,7 +17,7 @@ import { abrirPropuestas } from '../asesor/propuestas-disco.mjs';
 import { conteosDePropuestas } from '../asesor/propuestas.mjs';
 import { DIR_BITACORA_DEFAULT } from '../asesor/bitacora-disco.mjs';
 import { consultarAlCFO, juzgarPregunta, pedidoDeJunta, JUNTA_COMPLETA } from '../asesor/consulta-cfo.mjs';
-import { HILOS, cabeOtraVuelta, esIdDeHilo } from '../asesor/hilo-cfo.mjs';
+import { HILOS, cabeOtraVuelta } from '../asesor/hilo-cfo.mjs';
 import { leerJunta } from '../asesor/junta-guardada.mjs';
 import { conNombresReales, huellaDelMapa, mapaDelLibro } from '../asesor/nombres-en-pantalla.mjs';
 import { leerClave } from '../asesor/bitacora-disco.mjs';
