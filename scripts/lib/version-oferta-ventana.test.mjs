@@ -43,12 +43,15 @@ function observeBothViews(t, root) {
   // The bound only turns a hung Chrome into a named failure; it is not a speed check. In the slow job the
   // first Chrome start on a fresh GitHub runner took 1 to 12 s, once over 30 s, and later starts about 1 s.
   // Two hung launches at this bound still end inside the slow job's 15-minute limit.
-  const run = spawnSync(chrome, ["--headless", "--disable-gpu", "--disable-background-networking", "--disable-extensions",
+  // --test-type: Chrome on macOS ends a shutdown that takes over 10 s with exit code 2 («Teardown watchdog expired»,
+  // chrome/browser/shutdown_watchdog_mac.cc in Chrome 159), after it has already dumped the DOM, and a loaded Mac takes
+  // that long. The watchdog stands down for a test harness, which this is.
+  const run = spawnSync(chrome, ["--headless", "--test-type", "--disable-gpu", "--disable-background-networking", "--disable-extensions",
     "--use-mock-keychain", "--password-store=basic", `--user-data-dir=${join(root, "profile")}`, "--dump-dom", pathToFileURL(filename).href],
   { encoding: "utf8", timeout: 120000, env: { ...process.env, HOME: root } });
   if (run.error?.code === "ENOENT" && !process.env.CI) { t.skip("Chrome is not installed"); return null; }
   assert.ifError(run.error);
-  assert.equal(run.status, 0, "Chrome must render the local fixture");
+  assert.equal(run.status, 0, `Chrome must render the local fixture. The last lines it wrote:\n${run.stderr.trim().split("\n").slice(-5).join("\n")}`);
   const rendered = run.stdout.match(/<output>(.*?)<\/output>/s);
   assert.ok(rendered, "both document states were observed");
   return JSON.parse(rendered[1]);
