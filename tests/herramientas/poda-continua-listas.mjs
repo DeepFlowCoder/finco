@@ -286,7 +286,7 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/memoria-categoria.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["BANDAS_DE_SIMILITUD","palabrasDeTexto","ngramasDePalabra"] },
   { archivo: "scripts/lib/migraciones.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["RE_MIGRACION","pad"] },
   { archivo: "scripts/lib/minimo-del-estado.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["reglaDelMinimo","observacionDeMinimoDesdeEstado","EXPLICA_MINIMO"] },
-  { archivo: "scripts/lib/movimientos-composicion.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["clasificar","CLASE_POR_SIGNO","SIGNO_CONTRADICE_ANCLA","canarioCR"] },
+  { archivo: "scripts/lib/movimientos-composicion.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["clasificar","CLASE_POR_SIGNO","SIGNO_CONTRADICE_ANCLA"] },
   { archivo: "scripts/lib/msi.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["filasCandidatas","verificarEncabezado","leerFila","coherenciaDeFila","claveDePromo","distanciaEnMeses"] },
   { archivo: "scripts/lib/neto.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["isrMensual","subsidioAplicado","imssObreroMensual"] },
   { archivo: "scripts/lib/nombre-de-persona.mjs", motivo: MOTIVOS.REGISTRO, nombres: ["NEUTRO_DE_PERSONA"] },

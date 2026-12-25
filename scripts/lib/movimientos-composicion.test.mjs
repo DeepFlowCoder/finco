@@ -8,7 +8,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clasificar, componer, subChequeoComposicion, canarioCR, canarioMarcadoresCR } from "./movimientos-composicion.mjs";
+import { clasificar, componer, subChequeoComposicion, canarioMarcadoresCR } from "./movimientos-composicion.mjs";
 import { extraerMovimientos, verificarContraTotales, contarMarcadoresCR, clasificarMarcadoresCR, esCreditoSinDia, PERFILES } from "./pdf-estado.mjs";
 
 // paginas sintéticas: cada fila = [texto,...] en una banda-y; x creciente. Día en el token 0.
@@ -131,13 +131,9 @@ test("§B3d.1 — fila 'a diferir' ⇒ clase crédito ⇒ cuadra; con el ancla v
   assert.equal(verificarContraTotales(rs.filas, totales).ok, false);
 });
 
-test("§B3d.2 — canario CR: token CR + cero filas credito-diferimiento ⇒ DIVERGENCIA (no silencio)", () => {
-  // contarMarcadoresCR cuenta 'CR' salvo la leyenda
+test("§B3d.2 — contarMarcadoresCR counts every CR marker except the legend row", () => {
   assert.equal(contarMarcadoresCR(paginas([["05", "COMPRA", "100.00", "CR"]])), 1);
-  assert.equal(contarMarcadoresCR(paginas([["CR", "CREDITO"]])), 0); // fila de leyenda: no cuenta
-  // canario: hay marcador CR pero cero créditos clasificados ⇒ divergencia (advertencia)
-  assert.equal(canarioCR(1, 0).divergencia, true);
-  assert.equal(canarioCR(2, 2).divergencia, false);
+  assert.equal(contarMarcadoresCR(paginas([["CR", "CREDITO"]])), 0);
 });
 
 // ─── SPEC-F2§B5 — el canario CR refinado: huérfano vs crédito NO capturado ───
@@ -185,7 +181,6 @@ test("§B5 — contraste con el viejo nCR≠nCred: marcadores huérfanos NO debe
   const m = clasificarMarcadoresCR(paginas([["05", "GRACIAS", "POR", "SU", "PAGO", "50.00"], ["CR"], ["CR"]]), esMov);
   assert.equal(m.huerfano, 2);
   assert.equal(m.credito_no_capturado, 0);
-  assert.equal(canarioCR(2, 1).divergencia, true, "el viejo grita divergencia por los huérfanos (nCR≠nCred)");
   assert.equal(canarioMarcadoresCR(m, 1).alarma, false, "el nuevo NO alarma: son marcadores huérfanos, no un crédito perdido");
 });
 

@@ -157,17 +157,6 @@ export function ladosDelSubChequeo(sub) {
 }
 
 /**
- * SPEC-F2§B3d — canario CR: el documento marca sus créditos con "CR". Si hay marcadores CR pero
- * MENOS filas clasificadas como crédito (pago/crédito + credito-diferimiento), un ancla dejó de
- * matchear — se avisa en el dry-run en vez de morir en silencio. `divergencia` = los conteos no
- * coinciden. LEAK-SAFE: dos conteos.
- * @param nCR marcadores "CR" del documento (sin la leyenda) · nCreditos filas clasificadas crédito
- */
-export function canarioCR(nCR, nCreditos) {
-  return { nCR, nCreditos, divergencia: nCR !== nCreditos };
-}
-
-/**
  * Implements: SPEC-F2§B5 — el canario CR REFINADO. Recibe los marcadores YA clasificados por
  * `clasificarMarcadoresCR` (pdf-estado) y decide la ALARMA con precisión: sólo un
  * `credito_no_capturado` (fila CR con importe que esMovimiento rechazó) es ⚠. Los `huerfano`
