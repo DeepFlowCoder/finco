@@ -71,7 +71,10 @@ test("the read stops at the page that passes the byte budget: pdftoppm is not ru
   const bin = join(base, "bin");
   const registro = join(base, "paginas.log");
   mkdirSync(bin);
-  writeFileSync(join(bin, "pdftoppm"), `#!/bin/sh\ncase "$*" in *-singlefile*) echo "$*" >> '${registro}';; esac\nexec /usr/bin/pdftoppm "$@"\n`, { mode: 0o755 });
+  // Homebrew and distro packages put pdftoppm in different folders, so the wrapper execs the one PATH finds.
+  const real = spawnSync("sh", ["-c", "command -v pdftoppm"], { encoding: "utf8" }).stdout.trim();
+  assert.ok(real, "pdftoppm is on PATH");
+  writeFileSync(join(bin, "pdftoppm"), `#!/bin/sh\ncase "$*" in *-singlefile*) echo "$*" >> '${registro}';; esac\nexec '${real}' "$@"\n`, { mode: 0o755 });
   const path = process.env.PATH;
   process.env.PATH = `${bin}:${path}`;
   let e;
