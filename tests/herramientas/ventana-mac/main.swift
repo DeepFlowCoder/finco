@@ -40,10 +40,10 @@ func ruta(_ clave: String) -> URL? { deVersiones ? entorno[clave].map { URL(file
 if escenario == "volver-sin-servidor", let e = entorno["FC_ESTADO_VERSION"] {
     try! #"{"estado":"al-dia","version":null,"actual":"v1.1","puede_volver":true}"#.write(toFile: e + "/oferta.json", atomically: true, encoding: .utf8)
 }
-// «ya-encendida»: finco is already running when the window opens, as after a window that did not quit cleanly. The pipe is
-// kept open for the whole run: a server whose output is closed would die at its next line.
+// «ya-encendida» and «ya-encendida-otro-*»: finco is already running when the window opens, as after a window that did not
+// quit cleanly. The pipe is kept open for the whole run: a server whose output is closed would die at its next line.
 var yaEncendida: (Process, Pipe)?
-if escenario == "ya-encendida" {
+if escenario.hasPrefix("ya-encendida") {
     let p = Process(); p.executableURL = URL(fileURLWithPath: args[2])
     let tubo = Pipe(); p.standardOutput = tubo; p.standardError = FileHandle.nullDevice
     try! p.run()
@@ -297,22 +297,33 @@ Task { @MainActor in
         registro["urlFinal"] = v.web.url?.path ?? ""
         _ = v.applicationShouldTerminate(NSApp)
         imprimirYSalir()
-    case "otro-en-el-puerto-volver", "otro-en-el-puerto-ir", "otro-en-el-puerto-recargar", "otro-en-el-puerto-clic":
-        // The real app's server, which the window started, stops (`apagar`: `ops/app.sh cerrar`, or a program that waits
-        // for the idle clock), and then another program listens on its port. Returning to finco, ⌘1, ⌘R and a click on
-        // the page still shown start finco again, which refuses the taken port, and the window asks nothing of that program.
-        // Exits 1 when a check fails.
+    case "otro-en-el-puerto-volver", "otro-en-el-puerto-ir", "otro-en-el-puerto-recargar", "otro-en-el-puerto-clic",
+         "ya-encendida-otro-volver", "ya-encendida-otro-ir", "ya-encendida-otro-recargar", "ya-encendida-otro-clic":
+        // The real app's server stops (`apagar`: `ops/app.sh cerrar`, or a program that waits for the idle clock), and then
+        // another program listens on its port. In «otro-en-el-puerto» the window started that server; in «ya-encendida-otro»
+        // it only reused the finco already running. Returning to finco, ⌘1, ⌘R and a click on the page still shown start
+        // finco again, which refuses the taken port, and the window asks nothing of that program. Exits 1 when a check fails.
         registro["cargo"] = await paginaDeFinco()
         guard let puerto = v.inicio?.port, let programa = entorno["FC_OTRO_PROGRAMA"] else { imprimirYSalir(1) }
+        var exigidos = ["cargo", "seApago", "otroEscucha", "reabrioYFallo"]
+        if yaEncendida != nil {
+            registro["reusado"] = v.cola.contains { $0.hasPrefix("ya estaba encendida") }
+            exigidos.append("reusado")
+        }
         await correr(URL(fileURLWithPath: args[3]))
-        // app.sh says APAGADO as it exits, after its server: only then is the port free for good.
-        registro["seApago"] = await esperar(90) { v.cola.contains { $0.hasPrefix("APAGADO") } }
+        if let servidor = yaEncendida?.0 {
+            // The running finco says APAGADO on the output the harness holds: its app.sh ends after its server.
+            registro["seApago"] = await esperar(90) { !servidor.isRunning }
+        } else {
+            // app.sh says APAGADO as it exits, after its server: only then is the port free for good.
+            registro["seApago"] = await esperar(90) { v.cola.contains { $0.hasPrefix("APAGADO") } }
+        }
         let otro = try! OtroPrograma(programa, puerto)
         registro["otroEscucha"] = await esperar(10) { otro.escucha }
-        switch escenario {
-        case "otro-en-el-puerto-volver": volver()
-        case "otro-en-el-puerto-ir": _ = pulsar(Destino.destinos[0].nombre)
-        case "otro-en-el-puerto-recargar": _ = pulsar("Recargar")
+        switch escenario.components(separatedBy: "-").last! {
+        case "volver": volver()
+        case "ir": _ = pulsar(Destino.destinos[0].nombre)
+        case "recargar": _ = pulsar("Recargar")
         default: _ = await js("document.querySelector('a[href=\"\(Destino.destinos[1].ruta)\"]').click()")
         }
         func fallos() -> [String] { (registro["fallos"] as? [String]) ?? [] }
@@ -322,7 +333,7 @@ Task { @MainActor in
         registro["reabrioYFallo"] = fallos().last?.hasPrefix("No se pudo abrir finco.") == true
         registro["pedidosAlOtro"] = otro.pedidos
         otro.proceso.terminate(); otro.proceso.waitUntilExit()
-        let bien = ["cargo", "seApago", "otroEscucha", "reabrioYFallo"].allSatisfy { registro[$0] as? Bool == true } && otro.pedidos == 0
+        let bien = exigidos.allSatisfy { registro[$0] as? Bool == true } && otro.pedidos == 0
         imprimirYSalir(bien ? 0 : 1)
     case "ya-encendida":
         // The window's `servidor` only reused the running finco and ended at once: that end says nothing about the server,

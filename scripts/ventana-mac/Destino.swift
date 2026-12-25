@@ -38,6 +38,15 @@ enum Destino {
     /// Does this line of `ops/app.sh abrir` say finco was already running? Then that run only asked it for a new entry.
     static func yaEncendida(_ linea: String) -> Bool { linea.hasPrefix("ya estaba encendida") }
 
+    /// The process that line names as the finco already running: `ops/app.sh` writes the one listening on its port, chosen
+    /// by its command line, as «(PID n)». `nil` when the line names no single process: zero or a negative number would
+    /// make `kill` reach a whole process group.
+    static func procesoReusado(_ linea: String) -> pid_t? {
+        guard let a = linea.range(of: "(PID "), let b = linea[a.upperBound...].firstIndex(of: ")"),
+              let pid = pid_t(linea[a.upperBound..<b]), pid > 0 else { return nil }
+        return pid
+    }
+
     private static func defecto(_ url: URL) -> Int { url.scheme?.lowercased() == "https" ? 443 : 80 }
 
     /// Una respuesta con `Content-Disposition: attachment` se guarda; WebKit mostraría un PDF en la
