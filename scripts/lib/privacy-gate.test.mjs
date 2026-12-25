@@ -4,10 +4,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gitShim } from "../../tests/herramientas/git-shim.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CLABE = ["0123", "4567", "8901", "2345", "67"].join("");
@@ -61,16 +62,13 @@ test("a staged binary is refused outside the closed list and passes on a path of
 
 test("a git failure while reading a staged file refuses and names the file", () => {
   const t = arbol();
-  const shim = mkdtempSync(join(tmpdir(), "git-falla-"));
+  const shim = gitShim("-U0", "exit 128");
   try {
     t.poner("notes.txt", "harmless\n");
-    const real = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
-    writeFileSync(join(shim, "git"), `#!/bin/sh\ncase "$*" in *"-U0"*) exit 128;; esac\nexec "${real}" "$@"\n`);
-    chmodSync(join(shim, "git"), 0o755);
-    const r = t.correr({ PATH: `${shim}:${process.env.PATH}` });
+    const r = t.correr({ PATH: shim.PATH });
     assert.equal(r.status, 1, "an unreadable file must not read as clean");
     assert.match(r.stderr, /notes\.txt/);
-  } finally { t.quitar(); rmSync(shim, { recursive: true, force: true }); }
+  } finally { t.quitar(); shim.remove(); }
 });
 
 test("staged text that replaces a tracked binary file is read, not called unread", () => {
@@ -126,14 +124,11 @@ test("an external diff tool or color setting does not change what the gate reads
 
 test("a staged patch that adds up to fewer lines than git counts refuses and names the file", () => {
   const t = arbol();
-  const shim = mkdtempSync(join(tmpdir(), "git-vacio-"));
+  const shim = gitShim("-U0", "exit 0");
   try {
     t.poner("notes.txt", `account ${CLABE}\n`);
-    const real = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
-    writeFileSync(join(shim, "git"), `#!/bin/sh\ncase "$*" in *"-U0"*) exit 0;; esac\nexec "${real}" "$@"\n`);
-    chmodSync(join(shim, "git"), 0o755);
-    const r = t.correr({ PATH: `${shim}:${process.env.PATH}` });
+    const r = t.correr({ PATH: shim.PATH });
     assert.equal(r.status, 1, "unread is not clean");
     assert.match(r.stderr, /notes\.txt/);
-  } finally { t.quitar(); rmSync(shim, { recursive: true, force: true }); }
+  } finally { t.quitar(); shim.remove(); }
 });

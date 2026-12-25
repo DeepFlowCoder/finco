@@ -5,7 +5,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +13,9 @@ import { abrirZip } from "./datos-zip.mjs";
 import { hogarContador } from "../../tests/herramientas/hogar-contador.mjs";
 
 const AQUI = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const base = mkdtempSync(join(tmpdir(), "contador-cli-"));
+// By its real path: Node's permission model grants the folder by the path it is given, and starting the program
+// resolves its path, which reads each symlink above the folder, outside the grant (on a Mac, `/var` above the temp folder).
+const base = realpathSync(mkdtempSync(join(tmpdir(), "contador-cli-")));
 after(() => rmSync(base, { recursive: true, force: true }));
 const arbol = join(base, "arbol");
 for (const p of ["scripts", "db", "taxonomy.json"]) cpSync(join(AQUI, p), join(arbol, p), { recursive: true });
