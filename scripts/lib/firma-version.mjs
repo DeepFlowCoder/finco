@@ -27,15 +27,45 @@ function llavePublica(spki) {
   try { return createPublicKey({ key: der, format: "der", type: "spki" }); } catch { return null; }
 }
 
-/** The keys this copy trusts. Each must be a P-256 public key whose `id` is its own digest; anything else is dropped. */
+const leerArchivo = (ruta) => { try { return JSON.parse(readFileSync(ruta, "utf8")); } catch { return null; } };
+
+const idsRevocados = (t) => (Array.isArray(t?.revocadas) ? t.revocadas.filter((id) => typeof id === "string" && RE_HUELLA.test(id)) : []);
+
+/**
+ * The keys this copy trusts. Each must be a P-256 public key whose `id` is its own digest, and the file must not revoke it;
+ * anything else is dropped, so a release gate or a check that reads the keys never counts a revoked one.
+ */
 export function leerLlaves(ruta = ARCHIVO_LLAVES) {
-  let t;
-  try { t = JSON.parse(readFileSync(ruta, "utf8")); } catch { return []; }
+  const t = leerArchivo(ruta);
   if (t?.formato !== 1 || !Array.isArray(t.llaves)) return [];
+  const revocadas = idsRevocados(t);
   return t.llaves.flatMap((l) => {
     const llave = llavePublica(l?.spki);
-    return llave && l.id === idDeLlave(l.spki) && (l.papel === "enclave" || l.papel === "recuperacion") ? [{ id: l.id, papel: l.papel, llave }] : [];
+    return llave && !revocadas.includes(l.id) && l.id === idDeLlave(l.spki) && (l.papel === "enclave" || l.papel === "recuperacion") ? [{ id: l.id, papel: l.papel, llave }] : [];
   });
+}
+
+/**
+ * The key ids the file withdraws, in its optional `revocadas` list. A copy that predates the list ignores the field and parses the
+ * rest of the file as before, so adding it never invalidates an installed version.
+ */
+export function leerRevocadas(ruta = ARCHIVO_LLAVES) {
+  const t = leerArchivo(ruta);
+  return t?.formato === 1 ? [...new Set(idsRevocados(t))].sort() : [];
+}
+
+/**
+ * Does the keys file at `rutaPaquete` change what `rutaInstalada` trusts: another set of keys or another list of revoked ids?
+ * Only these two facts count, so reformatting the file is not a rotation.
+ */
+export function rotaLlaves(rutaInstalada, rutaPaquete) {
+  const resumen = (r) => JSON.stringify([leerLlaves(r).map((k) => `${k.papel}:${k.id}`).sort(), leerRevocadas(r)]);
+  return resumen(rutaInstalada) !== resumen(rutaPaquete);
+}
+
+/** The recovery key is the way out when the Secure Enclave key is lost: it may sign only a release that rotates the keys file. */
+export function exigirRotacionParaRecuperacion({ papel, rota }) {
+  if (papel === "recuperacion" && !rota) throw falloVersion("version-recuperacion-sin-rotacion");
 }
 
 /** Parses the `.sig` file: `{ formato: 1, llave: <id>, firma: <base64 DER ECDSA> }`. */
@@ -49,13 +79,15 @@ function leerFirma(texto) {
 
 /**
  * Throws `version-sin-llaves` when this copy knows no key (it cannot judge, so it installs nothing),
- * `version-firma-invalida` when the file is not a signature, `version-firma-desconocida` when it names a key this copy
+ * `version-firma-invalida` when the file is not a signature, `version-firma-revocada` when it names a key the keys file
+ * withdrew (`revocadas`), `version-firma-desconocida` when it names a key this copy
  * does not trust and `version-firma-no-coincide` when the key is known but the signature does not match this package.
  * @returns {{ id:string, papel:string }} the key that signed
  */
-export function verificarFirma({ textoFirma, version, nombre, sha256, llaves }) {
+export function verificarFirma({ textoFirma, version, nombre, sha256, llaves, revocadas = [] }) {
   if (llaves.length === 0) throw falloVersion("version-sin-llaves");
   const f = leerFirma(textoFirma);
+  if (revocadas.includes(f.llave)) throw falloVersion("version-firma-revocada");
   const mensaje = mensajeFirmado({ version, nombre, sha256 });
   const k = llaves.find((x) => x.id === f.llave);
   if (!k) throw falloVersion("version-firma-desconocida");

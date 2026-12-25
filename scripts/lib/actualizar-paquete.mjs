@@ -29,7 +29,7 @@ import { cambiosDesde, exigirAppCerrada, guardarEstado, historial, leerEstadoVer
 import { conciliarRegistro, leerPaquete } from "./version-paquete-estado.mjs";
 import { guardarOferta } from "./version-ofertas.mjs";
 import { abrirHogarConPaquete, ensayarVersionNueva } from "./version-ensayo-previo.mjs";
-import { leerLlaves, verificarFirma } from "./firma-version.mjs";
+import { exigirRotacionParaRecuperacion, leerLlaves, leerRevocadas, rotaLlaves, verificarFirma } from "./firma-version.mjs";
 
 export const REPOSITORIO = "DeepFlowCoder/finco";
 const RE_SHA = /^[a-f0-9]{40}$/;
@@ -162,7 +162,9 @@ export const SISTEMA = Object.freeze({
     return () => { try { execFileSync("hdiutil", ["detach", punto, "-force"], { stdio: "ignore", timeout: 60000 }); } catch { /* ya estaba desmontado */ } };
   },
   copiar: (de, a) => correr("ditto", [de, a], "version-copia-fallo"),
-  verificarFirma: (datos) => verificarFirma({ ...datos, llaves: leerLlaves() }),
+  verificarFirma: (datos) => verificarFirma({ ...datos, llaves: leerLlaves(), revocadas: leerRevocadas() }),
+  // Does the package's own keys file change what this copy trusts? The recovery key may sign only a release that does.
+  rotaLlaves: (app) => rotaLlaves(undefined, join(app, "Contents/Resources/codigo/scripts/lib/llaves-firma.json")),
   firma: (app) => correr("codesign", ["--verify", "--strict", app], "version-paquete-invalido"),
   chips: (app) => correr("lipo", ["-archs", join(app, "Contents/MacOS/finco")], "version-paquete-invalido").split(/\s+/),
   // El Node que trae la app tiene que arrancar: una app que no abre ni su propio Node no se instala.
@@ -259,13 +261,14 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
       if (bajado.sha256 !== huella) throw falloVersion("version-huella-no-coincide");
       // The hash above only says the download is the file the release names; the signature says the maintainer's key approved
       // exactly this file as exactly this version. Nothing is mounted or opened before it holds.
-      sistema.verificarFirma({ textoFirma, version, nombre: o.nombre, sha256: bajado.sha256 });
+      const firmante = sistema.verificarFirma({ textoFirma, version, nombre: o.nombre, sha256: bajado.sha256 });
       const punto = join(trabajo, "montaje");
       mkdirSync(punto);
       limpiezas.push(sistema.montar(dmg, punto));
       const app = join(punto, "finco.app");
       const trae = leerPaquete(app);
       if (trae.version !== version || trae.commit !== commit) throw falloVersion("version-paquete-invalido");
+      exigirRotacionParaRecuperacion({ papel: firmante.papel, rota: firmante.papel !== "recuperacion" || sistema.rotaLlaves(app) });
       sistema.firma(app);
       if (!sistema.chips(app).includes(chip)) throw falloVersion("version-paquete-invalido");
       nuevoApp = join(dirname(paquete), `.finco-nuevo-${process.pid}`);

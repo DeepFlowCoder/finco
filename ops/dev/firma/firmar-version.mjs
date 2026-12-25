@@ -2,22 +2,25 @@
 //
 //   node ops/dev/firma/firmar-version.mjs vX.Y [--recuperacion]
 //
-// It downloads the draft's dmg, checks it is the one the workflow built (hash file and build attestation), asks the Secure
-// Enclave key for a signature (Touch ID), checks that signature with the same code the installed app runs, and attaches
+// It downloads the draft's dmg, checks it is the one the workflow built (hash file and build attestation), mounts it read-only
+// and requires its code to be this checkout's (comparar-paquete.mjs), asks the Secure Enclave key for a signature (Touch ID), checks that signature with the same code the installed app runs, and attaches
 // `finco-<X.Y>-arm64.dmg.sig` to the draft. Then it re-runs the failed jobs of the release run that made the draft, and exits 1
-// when it re-runs nothing. With `--recuperacion` the recovery key signs instead: its PEM is read from the standard input
-// (pipe it from the password manager), never from a file.
+// when it re-runs nothing. With `--recuperacion` the recovery key signs instead, and only for a release whose keys file
+// differs from the previous release's: its PEM is read from the standard input (pipe it from the password manager), never from a file.
 // The private key is never printed, written or sent anywhere: this script only ever sees a signature.
 import { spawnSync, execFileSync } from "node:child_process";
 import { createHash, createPrivateKey, createPublicKey, sign } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
-import { leerLlaves, verificarFirma } from "../../../scripts/lib/firma-version.mjs";
+import { exigirRotacionParaRecuperacion, leerLlaves, leerRevocadas, rotaLlaves, verificarFirma } from "../../../scripts/lib/firma-version.mjs";
+import { compararVersiones } from "../../../scripts/lib/version.mjs";
+import { compararPaquete, extraerDeGit } from "./comparar-paquete.mjs";
 import { idDeLlave, mensajeFirmado } from "../../../scripts/lib/firma-formato.mjs";
 import { exigirLlavesDeLanzamiento, textoDeFirma } from "./formato-dev.mjs";
+import { falloVersion } from "../../../scripts/lib/version-restaurar.mjs";
 
 const RAIZ = fileURLToPath(new URL("../../../", import.meta.url));
 export const CARPETA_FIRMA = join(homedir(), "Library/Application Support/finco-firma");
@@ -41,10 +44,37 @@ export function firmarConPem(mensaje, pem) {
 }
 
 /** The file to attach: signs with the given signer, then proves it with the keys the app ships before returning it. */
-export function armarFirma({ version, nombre, sha256, firmador, idLlave, llaves = leerLlaves() }) {
+export function armarFirma({ version, nombre, sha256, firmador, idLlave, llaves = leerLlaves(), revocadas = leerRevocadas() }) {
   const texto = textoDeFirma(idLlave, firmador(mensajeFirmado({ version, nombre, sha256 })));
-  verificarFirma({ textoFirma: texto, version, nombre, sha256, llaves });
+  verificarFirma({ textoFirma: texto, version, nombre, sha256, llaves, revocadas });
   return texto;
+}
+
+/** The newest release tag older than `version`: the release whose keys file the installed copies were built with. */
+export function etiquetaAnterior(etiquetas, version) {
+  return etiquetas.filter((t) => /^v\d+\.\d+(?:\.\d+)?$/.test(t) && compararVersiones(t, version) < 0).sort(compararVersiones).at(-1) ?? null;
+}
+
+/**
+ * Does the keys file at `head` differ from the one at the previous release tag? Throws when it does not and the recovery key
+ * was asked for, before its private half is read.
+ */
+export function exigirRotacionDeLlaves({ repo, head, version, git = (...a) => execFileSync("git", ["-C", repo, ...a], { encoding: "utf8" }) }) {
+  const anterior = etiquetaAnterior(git("tag", "--list", "v*").split("\n").filter(Boolean), version);
+  if (!anterior) throw falloVersion("version-recuperacion-sin-rotacion");
+  const tmp = mkdtempSync(join(tmpdir(), "firma-llaves-"));
+  try {
+    const ruta = "scripts/lib/llaves-firma.json";
+    writeFileSync(join(tmp, "anterior.json"), git("show", `${anterior}:${ruta}`));
+    writeFileSync(join(tmp, "nueva.json"), git("show", `${head}:${ruta}`));
+    exigirRotacionParaRecuperacion({ papel: "recuperacion", rota: rotaLlaves(join(tmp, "anterior.json"), join(tmp, "nueva.json")) });
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
+
+/** Mounts the dmg read-only on `punto` and returns what detaches it. */
+export function montarSoloLectura(dmg, punto) {
+  execFileSync("hdiutil", ["attach", dmg, "-readonly", "-nobrowse", "-noverify", "-mountpoint", punto], { stdio: "ignore" });
+  return () => { try { execFileSync("hdiutil", ["detach", punto, "-force"], { stdio: "ignore", timeout: 60000 }); } catch { /* already detached */ } };
 }
 
 /**
@@ -82,6 +112,10 @@ async function principal() {
   const [borrador] = borradores;
   const head = execFileSync("git", ["-C", RAIZ, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   if (borrador.target_commitish !== head) falla(`el borrador sale de ${borrador.target_commitish.slice(0, 7)} y este checkout está en ${head.slice(0, 7)}: firma desde el commit de la versión`);
+  if (o.recuperacion) {
+    try { exigirRotacionDeLlaves({ repo: RAIZ, head, version }); }
+    catch (e) { falla(`la llave de recuperación sólo firma una versión que rota scripts/lib/llaves-firma.json respecto de la versión anterior [${e.codigo ?? e.message}]`); }
+  }
   const nombre = `finco-${version.slice(1)}-arm64.dmg`;
   const tmp = mkdtempSync(join(tmpdir(), "firma-version-"));
   try {
@@ -91,6 +125,16 @@ async function principal() {
     if (!readFileSync(huellaArchivo, "utf8").startsWith(sha256)) falla("el dmg del borrador no coincide con su .sha256");
     const att = spawnSync("gh", ["attestation", "verify", dmg, "--repo", o.repo, "--signer-workflow", `${o.repo}/.github/workflows/release.yml`, "--source-ref", "refs/heads/main", "--deny-self-hosted-runners"], { stdio: "inherit" });
     if (att.status !== 0) falla("el dmg no trae la atestación de construcción del flujo de publicación: no se firma");
+    const git = extraerDeGit(RAIZ, head);
+    const punto = join(tmp, "montaje");
+    mkdirSync(punto);
+    let desmontar, motivo = null;
+    try {
+      desmontar = montarSoloLectura(dmg, punto);
+      compararPaquete({ app: join(punto, "finco.app"), head, version, git });
+    } catch (e) { motivo = e.message; }
+    finally { desmontar?.(); git.limpiar(); }
+    if (motivo) falla(`el paquete del borrador no es el de este commit, no se firma [${motivo}]`);
     console.log(`Firmando ${nombre} (${sha256.slice(0, 12)}…) como ${version}`);
     let firmador, idLlave;
     if (o.recuperacion) {

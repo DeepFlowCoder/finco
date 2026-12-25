@@ -28,9 +28,9 @@ import { autorDeEscritura } from "./escritura-real.mjs";
 import { restaurarParaVersion } from "./version-restaurar.mjs";
 import { historial, leerEstadoVersion, marcaHistorial, migraciones } from "./version-registro.mjs";
 import { guardarOferta, leerOferta } from "./version-ofertas.mjs";
-import { cambiarPaquete, consultarOferta, fuenteDeVersiones, leerHuella, ofertas } from "./actualizar-paquete.mjs";
+import { cambiarPaquete, consultarOferta, fuenteDeVersiones, leerHuella, ofertas, SISTEMA } from "./actualizar-paquete.mjs";
 import { conciliarRegistro, leerPaquete } from "./version-paquete-estado.mjs";
-import { leerLlaves, verificarFirma } from "./firma-version.mjs";
+import { leerLlaves, leerRevocadas, rotaLlaves, verificarFirma } from "./firma-version.mjs";
 import { idDeLlave, mensajeFirmado } from "./firma-formato.mjs";
 
 const RAIZ = fileURLToPath(new URL("../../", import.meta.url));
@@ -45,9 +45,10 @@ const nuevaLlave = () => {
   const spki = publicKey.export({ type: "spki", format: "der" }).toString("base64");
   return { privateKey, spki, id: idDeLlave(spki) };
 };
-const maestra = nuevaLlave(), ajena = nuevaLlave();
+const maestra = nuevaLlave(), recup = nuevaLlave(), ajena = nuevaLlave();
 const archivoLlaves = join(mkdtempSync(join(tmpdir(), "paquete-llaves-")), "llaves-firma.json");
-writeFileSync(archivoLlaves, JSON.stringify({ formato: 1, llaves: [{ id: maestra.id, papel: "enclave", spki: maestra.spki }] }));
+const llavesInstaladas = { formato: 1, llaves: [{ id: maestra.id, papel: "enclave", spki: maestra.spki }, { id: recup.id, papel: "recuperacion", spki: recup.spki }] };
+writeFileSync(archivoLlaves, JSON.stringify(llavesInstaladas));
 after(() => rmSync(dirname(archivoLlaves), { recursive: true, force: true }));
 const firmaDe = (llave, v, contenidoFirmado) => JSON.stringify({ formato: 1, llave: llave.id,
   firma: sign("sha256", mensajeFirmado({ version: v, nombre: `finco-${v.slice(1)}-arm64.dmg`, sha256: sha(contenidoFirmado) }), { key: llave.privateKey, dsaEncoding: "der" }).toString("base64") });
@@ -83,7 +84,7 @@ function hogar(t, version = "v1.3") {
 const huellaDeDatos = (raiz) => sha(readFileSync(join(raiz, "data/estados_cuenta/cuenta-prueba/estado.txt")));
 
 /** La red y el sistema falsos: dos versiones publicadas, v1.4 con los dos dmg y v1.5 sin el de este chip. */
-function sistema({ firma = "buena", huellaMala = false, copiarFalla = false, publicadas, ensayar = async () => {}, abrir = async () => {} } = {}) {
+function sistema({ firma = "buena", llavesDelPaquete = "iguales", huellaMala = false, copiarFalla = false, publicadas, ensayar = async () => {}, abrir = async () => {} } = {}) {
   const llamadas = [];
   const dmg = (v, chip = "arm64") => `finco-${v.slice(1)}-${chip}.dmg`;
   const archivo = (v, chip = "arm64") => ({ name: dmg(v, chip), browser_download_url: `${FUENTE.descargas}/${v}/${dmg(v, chip)}` });
@@ -104,7 +105,8 @@ function sistema({ firma = "buena", huellaMala = false, copiarFalla = false, pub
     if (m) return new Response(`${huellaMala ? sha("otra cosa") : sha(contenido(m[1]))}  ${m[2]}\n`);
     m = /\/(v[\d.]+)\/finco-[\d.]+-arm64\.dmg\.sig$/.exec(url);
     if (m) return new Response(firma === "de-otra-llave" ? firmaDe(ajena, m[1], contenido(m[1]))
-      : firma === "de-otro-paquete" ? firmaDe(maestra, m[1], "otro contenido") : firmaDe(maestra, m[1], contenido(m[1])));
+      : firma === "de-otro-paquete" ? firmaDe(maestra, m[1], "otro contenido")
+      : firma === "de-recuperacion" ? firmaDe(recup, m[1], contenido(m[1])) : firmaDe(maestra, m[1], contenido(m[1])));
     return new Response("", { status: 404 });
   };
   return {
@@ -119,10 +121,15 @@ function sistema({ firma = "buena", huellaMala = false, copiarFalla = false, pub
       montar(dmg, punto) {
         const v = /contenido-del-dmg-(v[\d.]+)/.exec(readFileSync(dmg, "utf8"))[1];
         app(join(punto, "finco.app"), v, [...migracionesReales]);
+        // The package's own keys file: the installed copy's, or another set with one more key.
+        const otra = llavesDelPaquete === "iguales" ? llavesInstaladas : { ...llavesInstaladas, llaves: [...llavesInstaladas.llaves, { id: ajena.id, papel: "enclave", spki: ajena.spki }] };
+        mkdirSync(join(punto, "finco.app/Contents/Resources/codigo/scripts/lib"), { recursive: true });
+        writeFileSync(join(punto, "finco.app/Contents/Resources/codigo/scripts/lib/llaves-firma.json"), JSON.stringify(otra));
         return () => rmSync(join(punto, "finco.app"), { recursive: true, force: true });
       },
       copiar(de, a) { if (copiarFalla) throw Object.assign(new Error("x"), { codigo: "version-copia-fallo" }); cpSync(de, a, { recursive: true }); },
-      verificarFirma: (datos) => verificarFirma({ ...datos, llaves: leerLlaves(archivoLlaves) }),
+      verificarFirma: (datos) => verificarFirma({ ...datos, llaves: leerLlaves(archivoLlaves), revocadas: leerRevocadas(archivoLlaves) }),
+      rotaLlaves: (app) => rotaLlaves(archivoLlaves, join(app, "Contents/Resources/codigo/scripts/lib/llaves-firma.json")),
       firma() {},
       chips: () => ["arm64"],
       probar() {},
@@ -229,6 +236,36 @@ for (const [firma, codigo] of [["ausente", "version-sin-firma"], ["de-otra-llave
     assert.ok(llamadas.length > 0);
   });
 }
+
+// Intent: the recovery key may sign only a release that rotates scripts/lib/llaves-firma.json (FINC-212, part firma-mas-estricta).
+test("a package signed by the recovery key with the same keys file is refused before anything is installed", async (t) => {
+  const h = hogar(t);
+  const { sistema: s } = sistema({ firma: "de-recuperacion", llavesDelPaquete: "iguales" });
+  await assert.rejects(cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: s }), { codigo: "version-recuperacion-sin-rotacion" });
+  assert.equal(leerPaquete(h.paquete).version, "v1.3");
+  assert.deepEqual(quedaronRestos(h), []);
+});
+
+test("a package signed by the recovery key installs when its keys file rotates, and the Secure Enclave key needs no rotation", async (t) => {
+  for (const [firma, llavesDelPaquete] of [["de-recuperacion", "rotadas"], ["buena", "iguales"]]) {
+    const h = hogar(t);
+    const { sistema: s } = sistema({ firma, llavesDelPaquete });
+    await cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: s });
+    assert.equal(leerPaquete(h.paquete).version, "v1.4", `${firma} / ${llavesDelPaquete}`);
+  }
+});
+
+test("the shipped updater compares the package's keys file with this copy's own", () => {
+  const app = mkdtempSync(join(tmpdir(), "paquete-llaves-app-"));
+  const ruta = join(app, "Contents/Resources/codigo/scripts/lib");
+  mkdirSync(ruta, { recursive: true });
+  const propio = readFileSync(join(RAIZ, "scripts/lib/llaves-firma.json"), "utf8");
+  writeFileSync(join(ruta, "llaves-firma.json"), propio);
+  assert.equal(SISTEMA.rotaLlaves(app), false);
+  writeFileSync(join(ruta, "llaves-firma.json"), JSON.stringify({ formato: 1, llaves: [] }));
+  assert.equal(SISTEMA.rotaLlaves(app), true);
+  rmSync(app, { recursive: true, force: true });
+});
 
 test("a copy that trusts no key installs nothing, with the reason said", async (t) => {
   const h = hogar(t);
