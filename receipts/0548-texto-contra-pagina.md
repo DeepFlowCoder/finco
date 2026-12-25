@@ -1,5 +1,5 @@
 ---
-receipt: 0547
+receipt: 0548
 clauses: [SPEC-finanzas§ingesta]
 code_sha: e61ce18
 verifier: code
@@ -7,7 +7,7 @@ novedad: arreglo: the reading of a statement PDF checks its text against its pag
 novedad_es: arreglo: la lectura de un estado de cuenta en PDF revisa su texto contra su página antes de que lo lea cualquier parser de banco, y la lectura por OCR dibuja lo que muestra un visor.
 ---
 
-# 0547 — The text of a statement is checked against its page
+# 0548 — The text of a statement is checked against its page
 
 ## red
 
