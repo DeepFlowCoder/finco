@@ -149,9 +149,9 @@ test("the rehearsal's copy of the ledger and the server's temporary folder live 
   await entorno(t, sust);
   const trabajo = mkdtempSync(join(tmpdir(), "trabajo-ensayo-"));
   t.after(() => rmSync(trabajo, { recursive: true, force: true }));
-  const vistas = [];
-  const fetchFn = (...a) => { vistas.push(readdirSync(trabajo)); return fetch(...a); };
-  const enElSistema = await leftoversOf(t, async () => {
+  const vistas = [], enElSistemaMientrasSirve = [];
+  const enElSistema = await leftoversOf(t, async (own) => {
+    const fetchFn = (...a) => { vistas.push(readdirSync(trabajo)); enElSistemaMientrasSirve.push(...readdirSync(own)); return fetch(...a); };
     await ensayarVersionNueva({ app, libro: h.libro, fetchFn, puerto: Number(process.env.PUERTO_APP), trabajo });
     assert.ok(vistas.length > 0);
     for (const dentro of vistas) { assert.equal(dentro.length, 1); assert.match(dentro[0], /^finco-ensayo-previo-/); }
@@ -162,6 +162,7 @@ test("the rehearsal's copy of the ledger and the server's temporary folder live 
     for (const dentro of vistas) { assert.equal(dentro.length, 1); assert.match(dentro[0], /^finco-abrir-/); }
     assert.deepEqual(readdirSync(trabajo), []);
   });
+  assert.deepEqual(enElSistemaMientrasSirve, [], "the system's temporary folder held something while the rehearsal served");
   assert.deepEqual(enElSistema, [], "the system's temporary folder was used");
 });
 
