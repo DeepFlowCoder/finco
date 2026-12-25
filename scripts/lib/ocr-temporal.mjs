@@ -25,14 +25,15 @@ function err(codigo, mensaje) {
 export const raizTemporalOcr = (base = tmpdir()) => join(base, `fc-ocr-${process.getuid()}`);
 
 /**
- * Creates the parent when missing and refuses it when it is not ours alone. A real directory owned by this
+ * Creates the parent when missing and refuses it when it is not ours alone (`lstat` reports a symlink as not a
+ * directory, so a link is refused by the directory check). A real directory owned by this
  * user with wider modes is tightened (a former run or a umask left it open); anything else is refused.
  */
 function asegurarRaiz(base) {
   const raiz = raizTemporalOcr(base);
   mkdirSync(raiz, { mode: 0o700, recursive: true });
   const st = lstatSync(raiz);
-  if (!st.isDirectory() || st.isSymbolicLink() || st.uid !== process.getuid()) {
+  if (!st.isDirectory() || st.uid !== process.getuid()) {
     throw err("ocr-temporal-ajeno", "la carpeta temporal de lectura no es solo tuya: no se leyó nada");
   }
   if (st.mode & 0o077) chmodSync(raiz, 0o700);
@@ -64,7 +65,7 @@ export function barrerTemporalesOcr({ base = tmpdir(), ahora = Date.now() } = {}
   try {
     const raiz = raizTemporalOcr(base);
     const st = lstatSync(raiz);
-    if (!st.isDirectory() || st.isSymbolicLink() || st.uid !== process.getuid()) return 0;
+    if (!st.isDirectory() || st.uid !== process.getuid()) return 0;
     for (const nombre of readdirSync(raiz)) {
       const ruta = join(raiz, nombre);
       try {

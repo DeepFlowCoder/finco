@@ -55,7 +55,7 @@ test("one page far above the pixel cap is refused, in whichever page it sits", (
 });
 
 test("a dpi above the cap, a fractional dpi and a zero dpi are refused before the page is looked at", () => {
-  for (const dpi of [TOPES_OCR.dpiMax + 1, 72.5, 0, NaN]) {
+  for (const dpi of [601, 72.5, 0, NaN]) {
     assert.equal(juzgarLecturaOcr({ paginas: 1, tamanos: [LETTER], dpi }).codigo, "ocr-dpi-excesivo", String(dpi));
   }
 });
@@ -63,4 +63,13 @@ test("a dpi above the cap, a fractional dpi and a zero dpi are refused before th
 test("a PDF whose pages were not all measured is refused, not rendered", () => {
   assert.equal(juzgarLecturaOcr({ paginas: 2, tamanos: [LETTER], dpi: 300 }).codigo, "ocr-sin-medidas");
   assert.equal(juzgarLecturaOcr({ paginas: null, tamanos: [], dpi: 300 }).codigo, "ocr-sin-medidas");
+});
+
+test("the caps keep margin over the largest fixture and stay finite", () => {
+  // Largest fixture: 3 Letter pages, read at up to 600 dpi (the reinforcement's). Each cap must hold that with room
+  // and be small enough to be a cap: a page count in the hundreds or a bitmap over 100 Mpx is not.
+  assert.ok(TOPES_OCR.paginas >= 3 * 10 && TOPES_OCR.paginas <= 100);
+  assert.ok(TOPES_OCR.pixelesPorPagina >= pixelesDePagina(612, 792, 600) && TOPES_OCR.pixelesPorPagina <= 100_000_000);
+  assert.ok(TOPES_OCR.dpiMax >= 600 && TOPES_OCR.dpiMax <= 1200);
+  assert.ok(TOPES_OCR.bytesEscritos <= 1024 * 1024 * 1024);
 });
