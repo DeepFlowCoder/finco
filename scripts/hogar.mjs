@@ -61,9 +61,10 @@ try {
     if (persona || !a.datos) fail();
     // Loaded here, not at the top: that module reads the household on import, and revoking access (above) must work
     // from this installation's own state alone, even while a household migration is pending.
-    (await import("./lib/hogar-receptor.mjs")).exigirVersionHogar(resolve(a.datos));
+    const fuera = (await import("./lib/hogar-receptor.mjs")).exigirVersionHogar(resolve(a.datos))?.fuera_del_motor;
     if (!leerPersonas(dir).some((p) => p.persona === "titular")) fail();
     console.log("Versión aprobada y personas válidas.");
+    if (fuera) console.log("⊘ Esta versión se copió sobre la app sin pasar por «Buscar versión nueva»: su firma no se comprobó.");
   } else if (sub === "plist") {
     if (persona || !a.raiz || !a.path || !a.registro || !a.datos) fail();
     const raiz = resolve(a.raiz), datos = resolve(a.datos);

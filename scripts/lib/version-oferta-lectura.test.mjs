@@ -74,3 +74,32 @@ test("Novelties explains a skipped release using the package reader's reason", (
   const html = paginaNovedades({ novedades: { versiones: [], instalada, oferta: leerOferta(raiz) } });
   assert.match(html, /v1\.5 no se ofrece: falta el instalador para esta Mac o el archivo que permite comprobarlo/);
 });
+
+// Intent: «Novedades stops calling notes «aprobadas» and says the package is signed» and «flag a version that did not come
+// through the engine» (FINC-212, part ofertas-firmadas, N2 and N5).
+const notasOfrecidas = { version: "v1.5", nuevos: ["Algo nuevo"], arreglos: [], por_dentro: 1 };
+const sinMarcas = (html) => html.replace(/<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+test("an offered version says its package is signed and that the notes are not, and never calls them approved", () => {
+  const html = paginaNovedades({ novedades: { versiones: [], ilegibles: 0, instalada: { estado: "instalada", version: "v1.4", desde: "2026-12-01" },
+    oferta: { estado: "lista", version: "v1.5", notas: notasOfrecidas, omitidas: [], puede_volver: false } } });
+  const texto = sinMarcas(html);
+  assert.match(texto, /paquete firmado/);
+  assert.match(texto, /La firma cubre el paquete, no las notas/);
+  assert.doesNotMatch(texto, /aprobad/i);
+});
+
+test("a release ruled out by its signature says so in words", () => {
+  const html = paginaNovedades({ novedades: { versiones: [], ilegibles: 0, instalada: { estado: "instalada", version: "v1.4", desde: "2026-12-01" },
+    oferta: { estado: "al-dia", omitidas: [{ version: "v1.6", motivo: "firma-invalida" }], puede_volver: false } } });
+  assert.match(sinMarcas(html), /v1\.6 no se ofrece: su firma no es la del autor de finco o no corresponde al paquete publicado/);
+});
+
+test("Novedades flags an installed version that was copied over the app, and says nothing for one the engine installed", async (t) => {
+  const { novedades } = await import("./acciones/novedades.mjs");
+  const marcada = hogar(t, { ...instalada, fuera_del_motor: true });
+  const limpia = hogar(t, instalada);
+  const dicha = (raiz) => sinMarcas(paginaNovedades({ novedades: novedades.ver({ raiz, codigo: raiz }) }));
+  assert.match(dicha(marcada), /no llegó por «Buscar versión nueva»: se copió a mano sobre la app y finco no comprobó su firma/);
+  assert.doesNotMatch(dicha(limpia), /no llegó por «Buscar versión nueva»/);
+});

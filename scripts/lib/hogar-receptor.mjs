@@ -30,6 +30,9 @@ const git = (args) => execFileSync("git", args, { cwd: RAIZ_CODIGO, encoding: "u
 // git proves it (annotated tag, HEAD and a clean tree); in the folder finco.app copies its code to, which
 // has no git, the package's code manifest proves the same three facts. No flag or variable of the
 // receiver skips either check.
+// Returns `{ fuera_del_motor }`: true when the record adopted a package that replaced the installed one without the
+// engine, whose signature nobody checked. The manifest proves the code matches that package, not that it is the
+// maintainer's, so the gate says so and still lets the door start (refusing would lock out whoever followed an old README).
 export function exigirVersionHogar(raizDatos) {
   archivoSeguro(raizDatos, "version-instalada.json");
   let e;
@@ -39,12 +42,13 @@ export function exigirVersionHogar(raizDatos) {
   if (e?.formato !== 1 || e.fase !== "instalada" || !/^v\d+\.\d+(?:\.\d+)?$/.test(v ?? "")
     || !/^[a-f0-9]{40}$/.test(e.actual.commit)) throw fallo("hogar-sin-version-aprobada");
   // A checkout is judged by git even if a manifest shows up in it.
+  const fuera = { fuera_del_motor: e.fuera_del_motor === true };
   const manifestPath = join(RAIZ_CODIGO, MANIFEST_IN_FOLDER);
   if (!existsSync(join(RAIZ_CODIGO, ".git")) && existsSync(manifestPath)) {
     let manifestText;
     try { archivoSeguro(RAIZ_CODIGO, MANIFEST_IN_FOLDER); manifestText = readFileSync(manifestPath, "utf8"); } catch { throw fallo("hogar-version-difiere"); }
     if (!checkCode({ codeRoot: RAIZ_CODIGO, manifestText, version: v, commit: e.actual.commit }).ok) throw fallo("hogar-version-difiere");
-    return;
+    return fuera;
   }
   try {
     if (git(["cat-file", "-t", `refs/tags/${v}`]) !== "tag"
@@ -52,6 +56,7 @@ export function exigirVersionHogar(raizDatos) {
       || git(["rev-parse", `refs/tags/${v}^{commit}`]) !== e.actual.commit
       || git(["status", "--porcelain", "--untracked-files=all"])) throw fallo("hogar-version-difiere");
   } catch { throw fallo("hogar-version-difiere"); }
+  return fuera;
 }
 
 // El hogar repite whois en cada petición con sesión: un tope corto negaba con `nodo-desconocido` el
@@ -198,7 +203,7 @@ export async function iniciarHogar({ args, crearServidor }) {
   const config = configuracionHogar(args);
   // Arranca sólo sobre una versión instalada por el capitán. Las pruebas ponen
   // git falso primero en PATH, nunca crean tags en el clon compartido.
-  exigirVersionHogar(config.local);
+  if (exigirVersionHogar(config.local)?.fuera_del_motor) console.log("hogar: version-fuera-del-motor (su firma no se comprobó)");
   if (!leerPersonas(config.dir).length) throw fallo("hogar-sin-personas");
   let cerrar;
   const terminado = new Promise((r) => { cerrar = r; });

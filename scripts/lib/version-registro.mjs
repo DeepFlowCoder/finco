@@ -27,6 +27,7 @@ export function leerEstadoVersion(raizDatos) {
   if (e.formato !== 1 || !["instalada", "instalando", "volviendo", "recuperacion-pendiente"].includes(e.fase)
     || !valida(e.actual) || (e.anterior !== null && (!valida(e.anterior) || typeof e.anterior.punto !== "string"))
     || !Array.isArray(e.servicios) || e.servicios.some((s) => !SERVICIOS.includes(s))
+    || (e.fuera_del_motor !== undefined && e.fuera_del_motor !== true)
     || !Number.isFinite(Date.parse(e.instalada_en))) throw falloVersion("version-estado-invalido");
   return e;
 }

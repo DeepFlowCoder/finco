@@ -50,20 +50,46 @@ export function fuenteDeVersiones(env = process.env) {
 }
 
 const chipDelPaquete = () => (process.arch === "arm64" ? "arm64" : "x86_64");
+
+// The release source is public, so whoever can publish a release chooses the size of every body this module reads. The
+// .sha256 and .sig files are a line and a small JSON; the list of releases carries the notes of 30 of them.
+export const MAX_TEXTO = 64 * 1024;
+export const MAX_JSON = 4 * 1024 * 1024;
+
+/** Reads a body up to `tope` bytes and stops pulling from the stream the moment it passes: a length header is not trusted. */
+async function leerCuerpo(r, tope) {
+  const largo = Number(r.headers?.get?.("content-length"));
+  if (Number.isFinite(largo) && largo > tope) { try { await r.body?.cancel(); } catch { /* the refusal is what counts */ } throw falloVersion("version-respuesta-excede-tope"); }
+  if (!r.body) return "";
+  const trozos = [];
+  let bytes = 0;
+  const lector = r.body.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await lector.read();
+      if (done) break;
+      bytes += value.length;
+      if (bytes > tope) throw falloVersion("version-respuesta-excede-tope");
+      trozos.push(value);
+    }
+  } finally { try { await lector.cancel(); } catch { /* already closed */ } }
+  return new TextDecoder("utf-8").decode(Buffer.concat(trozos));
+}
+
 async function leerJson(fetchFn, url) {
   let r;
   try { r = await fetchFn(url, { headers: { accept: "application/vnd.github+json", "user-agent": "finco" }, signal: AbortSignal.timeout(30000) }); }
   catch { throw falloVersion("version-sin-conexion"); }
   if (!r.ok) throw falloVersion("version-sin-conexion");
-  try { return await r.json(); } catch { throw falloVersion("version-sin-conexion"); }
+  try { return JSON.parse(await leerCuerpo(r, MAX_JSON)); } catch (e) { throw e.codigo ? e : falloVersion("version-sin-conexion"); }
 }
 
 async function leerTexto(fetchFn, url) {
   try {
     const r = await fetchFn(url, { headers: { "user-agent": "finco" }, redirect: "follow", signal: AbortSignal.timeout(30000) });
     if (!r.ok) throw new Error("http");
-    return await r.text();
-  } catch { throw falloVersion("version-sin-conexion"); }
+    return await leerCuerpo(r, MAX_TEXTO);
+  } catch (e) { throw e.codigo ? e : falloVersion("version-sin-conexion"); }
 }
 
 const nombreDmg = (version, chip) => `finco-${version.slice(1)}-${chip}.dmg`;
@@ -89,10 +115,30 @@ function ofertable(r, chip, fuente) {
 }
 
 /**
+ * What the offer promises: that THIS package, with the hash its release publishes, carries a signature the keys this copy
+ * trusts accept for this version and file name. It reads only the two small files; the dmg is not downloaded, and at install
+ * the downloaded bytes must still equal the signed hash. A connection failure is not a verdict on the release, so it
+ * propagates; every other failure is that release's own motivo and the search goes on to the lower ones.
+ * @returns {Promise<null | string>} the motivo that rules the release out, or null when it holds
+ */
+async function motivoDeFirma(o, { fetchFn, verificar }) {
+  try {
+    const huella = leerHuella(await leerTexto(fetchFn, o.urlHuella), o.nombre);
+    const textoFirma = await leerTexto(fetchFn, o.urlFirma);
+    verificar({ textoFirma, version: o.version, nombre: o.nombre, sha256: huella });
+    return null;
+  } catch (e) {
+    if (e.codigo === "version-sin-conexion") throw e;
+    if (e.codigo === "version-sin-llaves") return "sin-llaves";
+    return "firma-invalida";
+  }
+}
+
+/**
  * Consulta GitHub (sólo se llama al presionar «Buscar versión nueva») y arma la oferta con la forma de
  * `version-ofertas.mjs`, más `modo: "paquete"` para que la ventana diga lo que de verdad pasará.
  */
-export async function consultarOferta({ registro, chip = chipDelPaquete(), fetchFn = fetch, fuente = fuenteDeVersiones(), ahora = new Date() }) {
+export async function consultarOferta({ registro, chip = chipDelPaquete(), fetchFn = fetch, fuente = fuenteDeVersiones(), ahora = new Date(), verificar = SISTEMA.verificarFirma }) {
   const actual = { version: registro.actual.version, commit: registro.actual.commit };
   const base = { formato: 1, leida_en: ahora.toISOString(), actual, estado: "al-dia", omitidas: [], puede_volver: registro.anterior !== null, modo: "paquete" };
   if (registro.fase !== "instalada") return { ...base, estado: "a-medias" };
@@ -105,6 +151,9 @@ export async function consultarOferta({ registro, chip = chipDelPaquete(), fetch
     if (compararVersiones(r.tag_name, actual.version) <= 0) break;
     const o = ofertable(r, chip, fuente);
     if (!o.url) { if (o.version) omitidas.push({ version: o.version, motivo: o.motivo }); continue; }
+    let motivo;
+    try { motivo = await motivoDeFirma(o, { fetchFn, verificar }); } catch { return { ...base, estado: "no-leida", omitidas }; }
+    if (motivo) { omitidas.push({ version: o.version, motivo }); continue; }
     let commit;
     try { commit = (await leerJson(fetchFn, `${fuente.api}/commits/${o.version}`)).sha; } catch { return { ...base, estado: "no-leida", omitidas }; }
     if (!RE_SHA.test(commit ?? "")) { omitidas.push({ version: o.version, motivo: "sin-commit" }); continue; }
@@ -175,6 +224,12 @@ export const SISTEMA = Object.freeze({
   abrir: (opciones) => abrirHogarConPaquete(opciones),
 });
 
+/** `ditto` merges into a folder that already exists, so a leftover `.finco-nuevo-<pid>` (a cut run, a reused pid) would carry its stale files into the installed app. */
+function vaciarDestino(ruta) {
+  try { rmSync(ruta, { recursive: true, force: true }); } catch { /* the check below is the verdict */ }
+  if (existsSync(ruta)) throw falloVersion("version-copia-fallo");
+}
+
 function exigirEscribible(paquete) {
   try { accessSync(dirname(paquete), constants.W_OK); } catch { throw falloVersion("version-sin-permiso"); }
   if (!existsSync(join(paquete, "Contents/Resources/version"))) throw falloVersion("version-paquete-invalido");
@@ -243,6 +298,7 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
       if (restaurar && !await confirmar("Segundo sí: ¿restaurar los datos anteriores? Escribe sí:")) throw falloVersion("version-cancelada");
       nuevoApp = join(dirname(paquete), `.finco-nuevo-${process.pid}`);
       limpiezas.push(() => rmSync(nuevoApp, { recursive: true, force: true }));
+      vaciarDestino(nuevoApp);
       sistema.copiar(guardadaApp, nuevoApp);
     } else {
       if (!RE_VERSION.test(version ?? "")) throw falloVersion("version-tag-invalido");
@@ -273,6 +329,7 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
       if (!sistema.chips(app).includes(chip)) throw falloVersion("version-paquete-invalido");
       nuevoApp = join(dirname(paquete), `.finco-nuevo-${process.pid}`);
       limpiezas.push(() => rmSync(nuevoApp, { recursive: true, force: true }));
+      vaciarDestino(nuevoApp);
       sistema.copiar(app, nuevoApp);
       sistema.probar(nuevoApp);
       // Nothing of the household or the installed app has been touched yet: a failure here changes nothing.
@@ -369,7 +426,7 @@ export async function ofertas({ raiz, paquete, consultar = false, sistema = SIST
   const c = conciliarRegistro({ raiz, paquete, ahora });
   if (c.estado !== "listo") return { estado: "sin-registro", version: null, actual: null, puede_volver: false, modo: "paquete" };
   let oferta;
-  if (consultar) oferta = await consultarOferta({ registro: c.registro, chip, fetchFn: sistema.fetchFn, fuente, ahora });
+  if (consultar) oferta = await consultarOferta({ registro: c.registro, chip, fetchFn: sistema.fetchFn, fuente, ahora, verificar: sistema.verificarFirma });
   else oferta = ofertaSinRed({ registro: c.registro, guardada: leerGuardada(raiz, c.registro), ahora });
   if (consultar || !oferta.guardadaYa) guardarOferta(raiz, oferta);
   return resumenDeOferta(oferta);
