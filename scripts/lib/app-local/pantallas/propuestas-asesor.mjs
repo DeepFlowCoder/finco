@@ -1,4 +1,4 @@
-// Vista PURA de las propuestas nacidas en el chat del CFO (Claude Desktop o «Tu semana»). No valida ni ejecuta: dibuja el estado.
+// Both Claude Desktop and «Tu CFO» send proposals here for review, never for immediate application.
 
 import { esc } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";
@@ -39,6 +39,7 @@ function bloqueJunta(j) {
 export function paginaPropuestasAsesor(e) {
   const lista = e.propuestas.length
     ? e.propuestas.map((p) => tarjeta(p, e.simulacion)).join("\n")
+    : e.huecos?.some(h => h.clase === "propuesta-inexistente") ? `<p><a href="${RUTAS.asesorPropuestas}">Ver todas las propuestas</a></p>`
     : `<section class="caja"><p class="vacio">no hay propuestas del asesor por ahora.</p></section>`;
   const cuerpo = `${bloqueJunta(e.junta)}\n${lista}`;
   return pagina({

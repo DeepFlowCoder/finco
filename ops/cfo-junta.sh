@@ -1,6 +1,6 @@
 #!/bin/sh
 # The weekly CFO meeting runs on its own while this launchd agent runs: Mondays at 8:00, after the 7:30 pass of the rules CFO
-# (`ops/cfo.sh`). It runs `scripts/cfo-junta.mjs`, which launches `claude` the same way «Tu semana» does and leaves the last
+# (`ops/cfo.sh`). It runs `scripts/cfo-junta.mjs`, which launches `claude` the same way «Tu CFO» does and leaves the last
 # meeting in data/asesor/ (SPEC-finanzas§asesor-A9, FC-Entry 080). Only the captain installs and removes it. There is no «run»
 # command and no effect on install: the first meeting is at the set time and it spends from the 60 envelopes a month (at most
 # 8 per meeting). `plist` prints what would be installed, without asking launchd and without needing `claude`.

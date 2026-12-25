@@ -1,5 +1,4 @@
-// app-local/contrato — EL CONTRATO de la app local del capitán (SPEC-app-local§5). PURO, sin
-// imports.
+// Local app state is validated without opening the ledger.
 //
 // TRES CAPAS, la forma de `SPEC-tablero§14-B`: las ACCIONES (`lib/acciones/`) deciden, este
 // CONTRATO dice qué forma tiene lo decidido, y la VISTA (`pantallas/*.mjs`) lo dibuja sin juzgar
@@ -16,7 +15,7 @@
 // contesta 500 nombrado). Una vista que dibuja lo que le llegue termina mostrando un blanco donde
 // faltaba un dato, y un blanco al lado de celdas que hablan se lee como un cálculo que no se hizo.
 
-/** Sube cuando una pantalla que hoy funciona dejaría de funcionar. Viaja en todo estado. */
+import { validChat } from "./contrato-cfo.mjs";
 import { erroresDePuesta, erroresDeIngreso } from "./contrato-puesta.mjs";
 import { erroresDeLimites } from "./contrato-limites.mjs";
 import { RUTAS_DE_LINEA, erroresDeLinea } from "./contrato-linea.mjs";
@@ -24,8 +23,8 @@ import { RUTAS_APARATOS, HUECOS_APARATOS, erroresDeAparatos } from "./contrato-a
 import { RUTAS_AGENTES, HUECOS_AGENTES, erroresDeAgentes } from "./contrato-agentes.mjs";
 import { RUTAS_CONTADOR, erroresDeContador } from "./contrato-contador.mjs";
 
+/** Bump when a previously supported screen becomes incompatible. */
 export const VERSION_APP = 1;
-
 /**
  * El puerto propio (§6.1): 8098 es de «Los Huecos» y 8099 del formulario. La letra decía 8097, pero
  * ése lo tomó la puerta por minutos de «Pagos y deuda» (recibo 0255), que `ops/pagos.sh` publicaba
@@ -134,6 +133,7 @@ export const RUTAS = Object.freeze({
   semana: "/semana",
   semanaSimular: "/semana/simular",
   semanaGuardar: "/semana/guardar", semanaDeshacerGuardar: "/semana/deshacer", semanaPreguntar: "/semana/preguntar",
+  cfo: "/cfo", cfoModel: "/cfo/model",
   // P6 «Pagos hechos» (SPEC-finanzas§pago-hecho-4): marcar y retirar, cada uno SIMULA antes de guardar.
   pagos: "/pagos",
   pagosSimular: "/pagos/simular",
@@ -249,7 +249,7 @@ export const RUTAS_CSV_ACTIVIDAD = Object.freeze([RUTAS.actividadSimular, RUTAS.
   RUTAS.actividadCsvSimular, RUTAS.actividadCsvGuardar]);
 
 /** Las páginas que existen. Una página nueva entra acá y en `validarEstado`, o no se dibuja. */
-export const PAGINAS = Object.freeze(["ingreso", "contador", "ordenarCompras", "portada", "historial", "grupos", "cola", "etiquetas", "propuestas", "asesor-propuestas", "vivienda", "reglas", "aplicar", "corregir", "estados", "tablero", "pagos", "registro", "ficha", "baja", "refinanciar", "huecos", "escenario", "gasto", "suscripciones", "presupuesto", "novedades", "aparatos", "semana", "actividad", "saldoHoy", "anotar", "confirmar", "buscar", "rechazo", "apagada"]);
+export const PAGINAS = Object.freeze(["ingreso", "contador", "ordenarCompras", "portada", "historial", "grupos", "cola", "etiquetas", "propuestas", "asesor-propuestas", "vivienda", "reglas", "aplicar", "corregir", "estados", "tablero", "pagos", "registro", "ficha", "baja", "refinanciar", "huecos", "escenario", "gasto", "suscripciones", "presupuesto", "novedades", "aparatos", "semana", "cfo", "actividad", "saldoHoy", "anotar", "confirmar", "buscar", "rechazo", "apagada"]);
 
 // A2: vocabularios de la proyección pura; una prueba exige identidad con historial-cambios.
 export const CAMPOS_DE_HISTORIAL = Object.freeze({
@@ -1511,6 +1511,7 @@ export function validarEstado(estado) {
   if (estado.version !== VERSION_APP) e.push("version-desconocida");
   if (!PAGINAS.includes(estado.pagina)) return [...e, `pagina-desconocida:${estado.pagina}`];
   e.push(...erroresDeHuecos(estado.huecos ?? [], "pagina"));
+  if (estado.pagina === "cfo" && !validChat(estado.chat)) e.push("cfo:invalid-chat");
   if (estado.pagina === "historial") {
     const h = estado.historial;
     if (!h || h.ok !== true || !["ausente", "disponible"].includes(h.estado)

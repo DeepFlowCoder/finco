@@ -15,17 +15,14 @@ recibo 0265 (archivo privado), `0268`, `0271`, `0272`, `0299`.
 uses the same seven steps as the project instructions; other tools are available only on request. Both the full-meeting
 button and the scheduler use `pedidoDeJunta` so the transmitter enforces the advertised ceiling even if a step repeats.
 New tools must list their keys and receive separate approval (§frontera-R0). → receipt 0455 (private archive).
-**«Tu semana» también lanza al cliente** (`§asesor-A9`, FC-Entry 078): `asesor/consulta-cfo.mjs` corre
-`claude -p` con `--tools ""`, un solo `--mcp-config` (asesor-mcp.mjs), `--strict-mcp-config`,
-`--setting-sources ""` y `--no-session-persistence`; NO produce sobres ni escribe la bitácora, sólo la lee
-(tope previo y gasto = líneas nuevas). Quitar una bandera pone `consulta-cfo.test.mjs` en rojo. Codex y un
-modelo local siguen fuera (cada uno, su sí). Los nombres reales de las deudas se ponen sólo en la pantalla
-(`asesor/nombres-en-pantalla.mjs`), después de la consulta. → recibo 0476 (archivo privado).
-**El hilo de «Tu semana»** (FC-Entry 079): hasta 6 vueltas y un tope de caracteres, en un `Map` del proceso (`asesor/hilo-cfo.mjs`,
-id de 128 bits en un campo oculto, 60 minutos sin uso, «Empezar de nuevo»); nunca en disco. Se guarda la respuesta COMO la dio el modelo
-(seudónimos) y los nombres reales se ponen al dibujar: no vuelven a stdin. → recibo 0477 (archivo privado).
-«Preguntar sobre esta junta» (FC-Entry 081) abre el hilo con la junta guardada como vuelta 1, sin lanzar `claude`, y sólo si la huella
-del mapa coincide; el servidor lee `junta.json` y el formulario sólo lleva `junta_guardada` y el hilo. → recibo 0479 (archivo privado).
+**«Tu CFO» launches the existing client** (FC-Entries 078, 108). `asesor/consulta-cfo.mjs` runs the person's
+unmodified `claude -p` with a single MCP transmitter, no built-in tools and no session persistence. Both chat
+and weekly meeting read the same local model preference. An unset preference adds no model flag. The shared audit counts all monthly envelopes. The temporary receipt (FC-Entry 109) contains only this run’s audited tool names and outcomes. Only a completed receipt certifies the count. Losing it or failing to remove its directory never cancels delivery. See `scripts/lib/asesor/consulta-cfo.test.mjs`.
+
+**The thread belongs to the visit** (FC-Entry 079). `asesor/hilo-cfo.mjs` keeps at most six turns in memory;
+real debt names replace pseudonyms only on screen, never in the next turn's input. «Tu semana» links to a
+preview of the saved meeting (FC-Entry 081); the first follow-up seeds the thread from the verified meeting
+on disk only if it still matches the preview. Local display names remain as received. If their mapping changes, keep the thread and decline the follow-up. Each tool checks its own input against the same signed mapping used for display and the saved meeting. Neither the link nor refreshing the preview starts Claude. See `scripts/lib/acciones/cfo.mjs`.
 
 ## La ingesta de DOCUMENTOS (`SPEC-finanzas§documentos`)
 Pólizas y contratos entran por un CARRIL que REUSA el motor (bandeja + huella, `extraerPaginas`, anclas,
@@ -105,4 +102,4 @@ El CAT NO es la tasa (compuesto, publicado por el emisor, no se recalcula). SON 
 (`ACOMPANANTE_DE_CAMPO`). El LECTOR sigue abierto (falta `columna-bajo-encabezado`). →
 recibo 0143 (archivo privado), `0178`; `SPEC-finanzas§CAT`.
 
-**La junta sola de los lunes (FC-Entry 080):** un tercer lanzador de `claude` sobre la misma bitácora, `scripts/cfo-junta.mjs` (agente `sh ops/cfo-junta.sh`). Su corrida lleva `--tope-corrida 8` al servidor del asesor (sólo achica; la novena llamada se niega con `tope-de-la-corrida`), toma `consulta.lock` junto a la bitácora (compartido con «Tu semana») y guarda sólo la última junta en `data/asesor/junta.json`, en seudónimos. La bitácora no la lleva.
+**Monday meeting (FC-Entry 080):** `scripts/cfo-junta.mjs` shares the launcher and `consulta.lock` with «Tu CFO». The advisor server enforces `--tope-corrida 8` and rejects the ninth call with `tope-de-la-corrida`. Only the last meeting survives in `data/asesor/junta.json`, with pseudonyms; the audit never stores the meeting text.

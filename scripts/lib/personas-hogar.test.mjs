@@ -169,7 +169,7 @@ test("H8: todas las rutas reservadas conservan su clase, incluidos simulación y
     // «Ocultar montos» is a setting of the Mac window, not of a phone.
     "POST /montos",
     // §asesor-A9: preguntarle al CFO lanza `claude` y manda totales a Anthropic: sólo desde la Mac.
-    "POST /semana/preguntar"];
+    "POST /semana/preguntar", "GET /cfo", "POST /cfo/model", "POST /asesor/propuestas"];
   const capitan = ["POST /asesor/propuestas/simular", "POST /asesor/propuestas/aplicar", "POST /registro/baja/simular", "POST /registro/baja/guardar", "POST /apagar",
     // «Suscripciones y comisiones» (PR 6, recibo 0397): decidir no está en la lista cotidiana de D2.
     "POST /suscripciones/simular", "POST /suscripciones/guardar",

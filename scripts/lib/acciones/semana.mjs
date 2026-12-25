@@ -18,8 +18,9 @@ import { conteosDePropuestas } from '../asesor/propuestas.mjs';
 import { DIR_BITACORA_DEFAULT } from '../asesor/bitacora-disco.mjs';
 import { consultarAlCFO, juzgarPregunta, pedidoDeJunta, JUNTA_COMPLETA } from '../asesor/consulta-cfo.mjs';
 import { HILOS, cabeOtraVuelta } from '../asesor/hilo-cfo.mjs';
+import { huellaDeSobre } from '../asesor/bitacora.mjs';
 import { leerJunta } from '../asesor/junta-guardada.mjs';
-import { conNombresReales, huellaDelMapa, mapaDelLibro } from '../asesor/nombres-en-pantalla.mjs';
+import { bindAliases, conNombresReales, huellaDelMapa, mapaDelLibro } from '../asesor/nombres-en-pantalla.mjs';
 import { leerClave } from '../asesor/bitacora-disco.mjs';
 import { componerAsuntos } from '../asuntos-cfo.mjs';
 import { leerCfoParaTablero, rutasDelCfoDeApp, deshacerCfo } from '../cfo-disco.mjs';
@@ -145,74 +146,54 @@ export function deshacer(rutas, { n, quien, hoy = hoyLocal() } = {}) {
   return deshacerCfo(n, { ...rutasDelCfoDeApp(rutas), hoy, quien });
 }
 
-/**
- * La consulta al CFO (§asesor-A9): lanza `claude` y devuelve la respuesta; no escribe el libro ni el disco.
- * El hilo de la visita vive en `hilos` (memoria del proceso): una pregunta sale con las vueltas anteriores, y un botón
- * de la junta abre un hilo nuevo. El almacén se toca SÓLO cuando la vuelta salió bien: una negativa o un fallo dejan
- * el hilo como estaba. Devuelve `hilo` (id o null) y `vueltas` ya con los nombres reales, sólo para dibujar.
- */
-export async function preguntar(rutas, { pregunta, junta = null, hilo = null, hilos = HILOS, bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal(), ...opciones } = {}) {
-  const previas = hilos.leer(hilo);
-  const juicio = junta ? null : juzgarPregunta(pregunta);
-  // Un hilo lleno no se niega: la vuelta siguiente abre otro hilo, sin historial. Un botón de la junta siempre abre uno nuevo.
-  const lleno = Boolean(previas && juicio?.ok && !cabeOtraVuelta(previas, juicio.pregunta));
-  const sigue = Boolean(previas && !junta && !lleno);
-  const mapa = mapaDelLibro({ db: rutas.db, hoy });
-  const dibujar = (vueltas) => dibujarVueltas(vueltas, mapa);
-  const r = await consultarAlCFO({ pregunta, junta, historial: sigue ? previas : [], db: rutas.db, bitacora, hoy, ...opciones });
-  if (!r.ok) return { ...r, hilo: previas ? hilo : null, vueltas: dibujar(previas ?? []) };
-  // Se guarda lo que dijo el modelo (seudónimos); los nombres reales se ponen DESPUÉS y sólo para la pantalla.
-  const vuelta = { pregunta: r.pregunta, respuesta: r.respuesta };
+// A meeting becomes part of the thread only after Claude answers. Until then the displayed
+// thread remains intact, including when the meeting changed, the budget is exhausted or Claude fails.
+export async function preguntar(rutas, { pregunta, junta = null, meeting = null, hilo = null, hilos = HILOS, bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal(), ...options } = {}) {
+  const previous = hilos.leer(hilo);
+  const request = junta ? pedidoDeJunta(junta) : juzgarPregunta(pregunta);
+  const unchanged = result => ({ ...result, hilo: previous ? hilo : null, vueltas: hilos.leer(hilo, { display: true }) ?? [] });
+  if (!request?.pregunta) return unchanged({ ok: false, motivo: request?.motivo ?? 'pregunta-vacia' });
+  const names = mapaDelLibro({ db: rutas.db, hoy });
+  const saved = meeting ? verifiedMeeting(bitacora, names) : null;
+  if (meeting && (!saved?.reference || saved.reference !== meeting)) return unchanged({ ok: false, motivo: 'junta-no-se-abre' });
+  const seed = saved ? { pregunta: pedidoDeJunta(JUNTA_COMPLETA).pregunta, respuesta: saved.junta.respuesta, junta: saved.junta.fecha } : null;
+  const full = Boolean(previous && !junta && !seed && !cabeOtraVuelta(previous, request.pregunta));
+  const continues = Boolean(previous && !junta && !seed && !full);
+  if (continues && !hilos.matchesAliases(hilo, names)) return unchanged({ ok: false, motivo: 'thread-debts-changed' });
+  const result = await consultarAlCFO({ pregunta, junta, bind: bindAliases(names, bitacora), historial: seed ? [seed] : continues ? previous : [], db: rutas.db, bitacora, hoy, ...options });
+  if (!result.ok) return unchanged(result);
+  const screen = answer => names ? conNombresReales(answer, names) : answer;
+  const append = (id, turn) => hilos.agregar(id, turn, screen(turn.respuesta));
+  const turn = { pregunta: result.pregunta, respuesta: result.respuesta };
   let id = hilo;
-  // Si el hilo se borró mientras claude contestaba, la respuesta que ya gastó sobres abre un hilo nuevo.
-  if (!(sigue && hilos.agregar(hilo, vuelta))) {
-    if (previas) hilos.borrar(hilo);
-    id = hilos.abrir();
-    hilos.agregar(id, vuelta);
+  if (!(continues && append(id, turn))) {
+    if (previous) hilos.borrar(hilo);
+    id = hilos.abrir(names);
+    if (seed) append(id, seed);
+    append(id, turn);
   }
-  const vueltas = dibujar(hilos.leer(id));
-  return { ...r, hilo: id, hiloNuevoPorTope: lleno, respuesta: vueltas.at(-1).respuesta, vueltas, nombresReales: Boolean(mapa) };
+  const turns = hilos.leer(id, { display: true });
+  return { ...result, hilo: id, hiloNuevoPorTope: full, respuesta: turns.at(-1).respuesta, vueltas: turns, nombresReales: Boolean(names),
+    ...(turns[0]?.junta ? { sobreLaJunta: turns[0].junta } : {}) };
 }
 
-/** «Empezar de nuevo»: el hilo se borra de la memoria. */
 export function olvidarHilo({ hilo, hilos = HILOS } = {}) { return hilos.borrar(hilo); }
 
-// Las vueltas para la pantalla: los nombres reales se ponen aquí y nunca vuelven al almacén.
-function dibujarVueltas(vueltas, mapa) {
-  return vueltas.map((v) => ({ pregunta: v.pregunta, respuesta: mapa ? conNombresReales(v.respuesta, mapa) : v.respuesta, ...(v.junta ? { junta: v.junta } : {}) }));
+export const readChatTurns = ({ hilo, hilos = HILOS }) => hilos.leer(hilo, { display: true });
+
+function verifiedMeeting(bitacora, names, saved = leerJunta(bitacora)) {
+  if (!saved.junta?.ok || !names) return saved;
+  let key;
+  try { key = leerClave({ dir: bitacora }); } catch { return saved; }
+  if (!key || saved.junta.mapa !== huellaDelMapa(names, key)) return { ...saved, deudasCambiaron: true };
+  return { ...saved, reference: huellaDeSobre(estable(saved.junta), key) };
 }
 
-// Los seudónimos de la junta van por posición: sólo valen hoy si el mapa es el del día de la junta (FC-Entry 080).
-function mismasDeudas(junta, mapa, bitacora) {
-  if (!mapa) return false;
-  let clave = null;
-  try { clave = leerClave({ dir: bitacora }); } catch { /* sin clave no hay con qué cotejar */ }
-  return Boolean(clave) && junta.mapa === huellaDelMapa(mapa, clave);
-}
-
-/** La última junta que el CFO hizo solo (§asesor-A9, FC-Entry 080), con los nombres reales sólo para la pantalla. */
 export function juntaGuardada(rutas, { bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal() } = {}) {
-  const j = leerJunta(bitacora);
-  if (!j.existe || !j.ok || !j.junta.ok) return j;
-  const mapa = mapaDelLibro({ db: rutas.db, hoy });
-  if (!mapa) return j;
-  if (mismasDeudas(j.junta, mapa, bitacora)) return { ...j, junta: { ...j.junta, respuesta: conNombresReales(j.junta.respuesta, mapa) }, nombresReales: true };
-  return { ...j, deudasCambiaron: true };
+  const saved = leerJunta(bitacora);
+  if (!saved.junta?.ok) return saved;
+  const names = mapaDelLibro({ db: rutas.db, hoy });
+  const checked = verifiedMeeting(bitacora, names, saved);
+  return checked.reference ? { ...checked, nombresReales: true, junta: { ...saved.junta, respuesta: conNombresReales(saved.junta.respuesta, names) } } : checked;
 }
-
-/**
- * «Preguntar sobre esta junta» (§asesor-A9, FC-Entry 081): un hilo nuevo con la junta guardada como primera vuelta, en seudónimos y
- * con la pregunta fija con que salió. No lanza `claude` ni gasta sobres. La junta se lee de `junta.json`, nunca del formulario; si no
- * hay una lista o sus seudónimos ya no son los de hoy, se niega y el hilo vivo queda como estaba.
- */
-export function preguntarSobreLaJunta(rutas, { hilo = null, hilos = HILOS, bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal() } = {}) {
-  const previas = hilos.leer(hilo);
-  const j = leerJunta(bitacora);
-  const mapa = mapaDelLibro({ db: rutas.db, hoy });
-  if (!j.ok || !j.junta.ok || !mismasDeudas(j.junta, mapa, bitacora)) return { ok: false, motivo: 'junta-no-se-abre', hilo: previas ? hilo : null, vueltas: dibujarVueltas(previas ?? [], mapa) };
-  if (previas) hilos.borrar(hilo);
-  const id = hilos.abrir();
-  hilos.agregar(id, { pregunta: pedidoDeJunta(JUNTA_COMPLETA).pregunta, respuesta: j.junta.respuesta, junta: j.junta.fecha });
-  return { ok: true, sobreLaJunta: j.junta.fecha, hilo: id, vueltas: dibujarVueltas(hilos.leer(id), mapa), nombresReales: true };
-}
-export const semana = Object.freeze({ ver, simular, aplicar, deshacer, preguntar, olvidarHilo, juntaGuardada, preguntarSobreLaJunta });
+export const semana = Object.freeze({ ver, simular, aplicar, deshacer, preguntar, olvidarHilo, juntaGuardada });

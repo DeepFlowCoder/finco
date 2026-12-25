@@ -56,7 +56,7 @@ enum Destino {
         return c.hasPrefix("attachment")
     }
 
-    /// Las rutas del menú «Ir»: los cuatro destinos de la barra de la app (⌘1 a ⌘4) y «Novedades».
+    /// The native menu has no household identity; keep its shortcuts to the shared destinations (⌘1 to ⌘4) and «Novedades».
     static let destinos: [(nombre: String, ruta: String)] = [
         ("Tablero del hogar", "/tablero"), ("Tu gasto", "/gasto"), ("Plan", "/presupuesto"), ("Tu registro", "/registro"),
     ]

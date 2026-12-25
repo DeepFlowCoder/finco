@@ -118,10 +118,7 @@ body{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
 @media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}.cabeza a.destino,.cabeza button,.tabbar a{transition:background .18s ease,color .18s ease}}
 .colas a,.caja>h2>a:only-child,main>p>a:only-child,a.k-action{display:inline-flex;align-items:center;min-height:var(--ctl)}
 a.k-action{max-width:100%}
-/* LA TAB BAR del patrón de teléfono (mock aprobado 2026-11-15): a lo ancho la navegación de cuatro
-   destinos baja de la cabecera a una barra fija abajo (icono + etiqueta corta, tocable ≥ 44 px).
-   CSS puro: la misma marca aria-current servida señala el destino en curso, y el main gana aire
-   abajo para que la barra jamás tape el contenido. */
+/* Narrow layouts reserve space below the content for the fixed navigation. */
 .tabbar{display:none}
 /* V4: la versión instalada, en la cabeza, en tinta suave (como los destinos que no están en curso).
    La fecha sólo cabe junto a los cinco destinos (medido con cinco, antes de FIC-48; sin volver a medir con cuatro) desde 1150 px (medido: debajo se encima con «Tu registro»);
@@ -408,7 +405,7 @@ export function erroresDelJuez(errores) {
 
 /**
  * La página entera: la barra de navegación (la marca «finco», que es el enlace a la portada · los
- * cuatro destinos persistentes como píldoras con icono, con la sección en curso marcada · apagar), el
+ * destinos persistentes como píldoras con icono, con la sección en curso marcada · apagar), el
  * acuse del último acto, los huecos de la página y el cuerpo. El botón de apagar es un `<form>`
  * POST, como todo lo que cambia algo. `aPortada` es lo que el enlace de la marca DICE de a dónde va
  * (va en su `title`): el tablero, que es donde la app abre, lo dice en palabras de persona (recibo
@@ -420,21 +417,10 @@ export function erroresDelJuez(errores) {
  * el aviso de «Los montos están ocultos».
  */
 export function pagina({ titulo, encabezado, cuerpo, acuse = null, huecos = [], sinCabeza = false, aPortada = "a la portada", cabecera = null, css = "", actual = null, ceja = "Finanzas del hogar", lado = "", debajo = "", volver = null, refrescar = null, sinDestino = false }) {
-  // «Tu registro» (recibo 0312) está a un enlace desde toda pantalla: es donde se completa lo que el
-  // tablero pide y se da de alta lo que falta. LOS DESTINOS PERSISTENTES (mock aprobado por el
-  // capitán 2026-11-15; cuatro desde FIC-48); la sección en curso se marca con `aria-current`. «Tu semana» y
-  // «Cargar actividad» dejaron la barra: viven en la portada, a un enlace.
   const aqui = actual ? RUTA_DE_PAGINA[actual] : null;
-  // Los cuatro destinos permanecen también en «Tu registro»: se marca, nunca se quita (0363).
   const destinos = DESTINOS_DE_NAV;
-  // Cada destino de la barra de arriba es una PÍLDORA con su icono (el MISMO de la tab bar), como el
-  // mock aprobado: icono de 17 px delante del nombre.
   const nav = destinos
     .map(([ruta, texto]) => `<a class="destino" href="${ruta}"${ruta === aqui ? ` aria-current="page"` : ""}>${ICONOS_DE_DESTINO[ruta]}<span>${esc(texto)}</span></a>`).join("\n");
-  // LA TAB BAR (patrón de teléfono del mock aprobado 2026-11-15): a lo ancho (≤760 px) los cuatro
-  // destinos bajan a una barra fija abajo, con icono y etiqueta corta; CSS puro (D6: sin JavaScript).
-  // La sección en curso se marca servida, igual que arriba; el `main` gana aire abajo para que la
-  // barra fija jamás tape el contenido.
   const tabbar = sinCabeza ? "" : `<nav class="tabbar" aria-label="Secciones">${destinos
     .map(([ruta, , corto]) => `<a href="${ruta}"${ruta === aqui ? ` aria-current="page"` : ""}>${ICONOS_DE_DESTINO[ruta]}<span>${esc(corto)}</span></a>`).join("")}</nav>`;
   // Household identity is composed into the shared wrapper. The no-destination marker belongs to its navigation.
@@ -542,16 +528,13 @@ export function botonApagar(texto = "apagar la app") {
   return `<form method="post" action="${RUTAS.apagar}"><button class="otra" type="submit">${esc(texto)}</button></form>`;
 }
 
-// LOS DESTINOS PERSISTENTES DE LA BARRA: cuatro (mock del 2026-11-15 con cinco; FIC-48 pregunta 4 =
-// juntar los junta). La sección en curso se marca con `aria-current` (servida; sin JavaScript).
-// «Plan» abre en Presupuesto y su selector (`selectorDePlan`) cambia a «Armar escenario». «Tu semana» y «Cargar actividad» viven en la portada. El tercer elemento
-// es la etiqueta CORTA del patrón de teléfono (la tab bar de abajo a ≤760 px, mock 2026-11-15): a
-// 360 px «Tablero del hogar» no cabe cuatro veces; el nombre largo sigue en la barra de arriba.
+// The server's role filter removes Mac-only destinations from both navigation bars.
 const DESTINOS_DE_NAV = Object.freeze([
   [RUTAS.tablero, "Tablero del hogar", "Tablero"],
   [RUTAS.gasto, "Tu gasto", "Tu gasto"],
   [RUTAS.presupuesto, "Plan", "Plan"],
   [RUTAS.registro, "Tu registro", "Registro"],
+  [RUTAS.cfo, "Tu CFO", "Tu CFO"],
 ]);
 
 // LOS ICONOS DE LA TAB BAR (mock aprobado 2026-11-15): SVG INLINE con `stroke="currentColor"` — nada
@@ -561,6 +544,7 @@ const ICONOS_DE_DESTINO = Object.freeze({
   [RUTAS.tablero]: `<svg ${TRAZO}><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>`,
   [RUTAS.gasto]: `<svg ${TRAZO}><path d="M3 17l5.5-5.5 4 4L21 7"/><path d="M15 7h6v6"/></svg>`,
   [RUTAS.presupuesto]: `<svg ${TRAZO}><path d="M9 11l3 3 8.5-8.5"/><circle cx="12" cy="12" r="9"/></svg>`,
+  [RUTAS.cfo]: `<svg ${TRAZO}><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>`,
   [RUTAS.registro]: `<svg ${TRAZO}><path d="M6 3.5h9l3 3V20.5H6z"/><path d="M9 11h6M9 15h6"/></svg>`,
 });
 
@@ -568,9 +552,10 @@ const ICONOS_DE_DESTINO = Object.freeze({
 // suscripciones dentro de «Tu gasto»; una página
 // que no está acá (las colas, los grupos…) muestra la barra sin marca.
 const RUTA_DE_PAGINA = Object.freeze({
+  cfo: RUTAS.cfo,
   tablero: RUTAS.tablero,
   gasto: RUTAS.gasto,
-  // «Suscripciones y comisiones» vive dentro de «Tu gasto» (D1 = a): la barra sigue con cuatro destinos.
+  // «Suscripciones y comisiones» vive dentro de «Tu gasto» (D1 = a): no necesita otro destino.
   suscripciones: RUTAS.gasto,
   presupuesto: RUTAS.presupuesto,
   // «Plan» (FIC-48 pregunta 4 = juntar, recibo 0348 precisado): Presupuesto y Armar escenario son dos

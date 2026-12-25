@@ -28,7 +28,8 @@ and pairing codes can use `--t-mono`. All three stacks are local system fonts.
 Use surface and line, not a shadow, to separate a panel. Give the primary action the only solid
 accent fill (`k-boton is-filled`); other actions have a border, a tint or text alone. In a two-step
 form `k-boton is-preview` takes that fill only until there is a commit action. A view selector is not the main
-navigation. The four destinations stay in the top bar, or in the bottom bar on a narrow screen.
+navigation. The destinations stay in the top bar, or in the bottom bar on a narrow screen. The local owner
+gets a fifth destination, **Tu CFO**. The household entrance does not show it.
 
 ## Shared parts
 
@@ -150,3 +151,10 @@ longest tab group, keyboard focus, missing data and long values. Wide tables may
 their wrapper, never the page. Open disclosures and check each independent target, not a page
 average: the clickable height must be at least 44 px. Count an associated label for a checkbox or
 radio. Check the actual field borders in both themes, not just the palette entries. Do not use a personal ledger or a real statement for screenshots.
+
+## CFO conversation
+
+The dot and four rings use the theme accent, not a second brand. They turn inward as a person
+writes and outward while the CFO works. The status names lookups recorded in the advisor log.
+When the complete answer arrives, the rings resume their idle motion. With reduced motion they
+stay still; the same status appears in words. Refreshing the page never submits a question.

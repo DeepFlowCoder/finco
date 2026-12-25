@@ -2,12 +2,9 @@
 // disco, no conoce el ledger ni MCP. El I/O vive en `propuestas-disco.mjs`; la terminal del
 // capitán, en `scripts/asesor.mjs`.
 //
-// QUÉ ES UNA PROPUESTA. La respuesta que el capitán dio en el chat del CFO (Claude Desktop o «Tu semana»; §asesor-A9), YA JUZGADA por el
-// validador de la puerta que la escribiría (`validarSlotFill`, `erroresDeDeclaracion`,
-// `validarGastoFijo`), redactada SIN UNA CIFRA y guardada para que él la aplique, una por una, en
-// su terminal. El servidor la escribe UNA vez y no la vuelve a tocar; el estado lo cambia sólo
-// `ops/asesor.sh`. Acá no se decide nada nuevo: se traduce una respuesta de forma CERRADA a la
-// invocación que el capitán habría tecleado a mano.
+// Claude Desktop and «Tu CFO» stage the person's answer for local review. The server writes it
+// once, after the existing input validator approves it and financial values have been removed.
+// Reviewing a staged answer is not applying it: changes still use the existing local command.
 //
 // CERO CIFRAS (§asesor-A8.4, D2). Un monto no viaja por el chat ni vive en el archivo: la
 // propuesta lo guarda como `por-stdin` y el número se teclea al aplicar. `validarPropuesta` niega
@@ -38,7 +35,7 @@ import { NIVELES_DE_AJUSTE } from "../presupuesto-modelo.mjs";
 
 export const VERSION_PROPUESTA = 1;
 /**
- * De dónde salió una propuesta: `semana` es una pregunta tecleada en «Tu semana», `escritorio` el servidor usado desde
+ * De dónde salió una propuesta: `semana` es una pregunta tecleada en la app local («Tu CFO»), `escritorio` el servidor usado desde
  * Claude Desktop, `junta` una corrida sin pregunta (que no puede proponer: queda aquí para que un archivo con ese
  * origen se lea como lo que es). `claude-desktop` es el valor que escribían las versiones anteriores.
  */
@@ -530,7 +527,7 @@ export function lineasDePropuesta(p, { hoy, db, store, cli = "node scripts/onboa
     ? `${inv.stdin ? `printf '%s\\n' ${comillas(inv.stdin.trim())} | ` : ""}${cli} ${inv.argv.map(comillas).join(" ")}`
     : `ninguno todavía: espera la extensión ${inv.espera} (su puerta no existe)`;
   return [
-    `PROPUESTA ${p.id} — nacida en el chat del CFO (Claude Desktop o «Tu semana») el ${String(p.creado_en).slice(0, 10)}: si no lo dijiste, descarta`,
+    `PROPUESTA ${p.id} — nacida en el chat del CFO (Claude Desktop o «Tu CFO») el ${String(p.creado_en).slice(0, 10)}: si no lo dijiste, descarta`,
     `pregunta: ${pregunta?.texto ?? p.pregunta_id}`,
     `respuesta: ${p.respuesta}`,
     `sobre: ${p.entidad ?? "el hogar"}${p.etiqueta ? ` «${p.etiqueta}»` : ""}${p.seudonimo ? ` (${p.seudonimo} en el chat)` : ""}`,

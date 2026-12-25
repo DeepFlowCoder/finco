@@ -1,13 +1,6 @@
-// El candado de archivo de las consultas al CFO (`SPEC-finanzas§asesor-A4`, FC-Entry 080): la junta de los
-// lunes y una consulta de «Tu semana» pueden salir de procesos distintos, y dos servidores del asesor sobre la
-// misma bitácora podrían pasarse del tope por uno. `enCurso` de `consulta-cfo.mjs` sólo cubre UN proceso.
-//
-// Un archivo `consulta.lock` junto a la bitácora, creado con O_EXCL, que dice el pid y la hora. Lo de un
-// proceso muerto o pasado de SU vencimiento no bloquea: el candado lleva el vencimiento de quien lo tomó, porque
-// la junta vive más que una consulta de «Tu semana» y quien llega no puede juzgarlo con su propia vida. HUECOS DECLARADOS: dos procesos que recojan
-// a la vez el mismo candado huérfano pueden pasar los dos, y Claude Desktop está fuera del candado; con dos
-// servidores vivos sobre la bitácora el mes puede pasarse por uno (§asesor-A4). El tope de corrida sólo acota
-// lo que gasta UNA junta; no cubre esa carrera.
+// The chat and the scheduled meeting run in different processes. The lock holder sets its own expiry
+// because the meeting's time allowance is longer (FC-Entry 080). The in-process guard is not enough.
+// Two simultaneous stale-lock recoveries may race, and Claude Desktop does not use this lock.
 
 import { closeSync, constants, mkdirSync, openSync, readFileSync, unlinkSync, writeSync } from "node:fs";
 import { join } from "node:path";

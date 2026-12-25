@@ -1,9 +1,6 @@
-// Frontera IMPURA de la bitácora del asesor. Es la ÚNICA escritura del servidor y escribe sólo
-// líneas que `bitacora.mjs` ya redactó y validó (lista cerrada de claves, cero cifras).
-//
-// Vive en `data/asesor/` (gitignored), append-only, 0600 en un directorio 0700. La clave del HMAC
-// vive al lado, se acuña una vez y NUNCA se imprime: sin ella la huella no se puede invertir
-// enumerando montos (ver la cabecera de `bitacora.mjs`).
+// Private disk boundary for the monthly audit and the optional per-run progress receipt.
+// The monthly audit lives in `data/asesor/` (ignored, append-only, 0600 in a 0700 directory). The HMAC key
+// stays alongside it and is never printed: otherwise amounts could be enumerated against their hashes.
 //
 // El directorio pasa por la MISMA guarda que el libro (`permisoDeLibro`): bajo el árbol que corre
 // este código o bajo el temporal del sistema. Una bandera `--bitacora` no puede mandar la bitácora
@@ -17,12 +14,14 @@
 // estructura, y se dice.
 
 import {
-  closeSync, constants, fsyncSync, mkdirSync, openSync, readFileSync, writeSync,
+  accessSync, closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync,
 } from "node:fs";
 import { randomBytes } from "node:crypto";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { permisoDeLibro, RAIZ_DEL_ARBOL } from "../confinamiento.mjs";
-import { parsearBitacora, validarLinea } from "./bitacora.mjs";
+import { NOMBRES_DE_HERRAMIENTA } from "./herramientas.mjs";
+import { parsearBitacora, RESULTADOS, validarLinea } from "./bitacora.mjs";
 
 export const DIR_BITACORA_DEFAULT = join(RAIZ_DEL_ARBOL, "data", "asesor");
 const ARCHIVO = "bitacora.jsonl";
@@ -64,6 +63,10 @@ function clave(dir) {
   try { writeSync(fd, `${nueva}\n`); fsyncSync(fd); } finally { closeSync(fd); }
   return nueva;
 }
+
+// The consultation lock already created this private directory. The first launch and the
+// transmitter must use the same local HMAC key without passing that key through Claude.
+export function consultationKey(dir) { return clave(exigirDirDelArbol(dir)); }
 
 /**
  * Abre (y si hace falta, acuña) la bitácora para ESCRIBIR. Lo usa sólo el transmisor.
@@ -109,4 +112,39 @@ export function leerBitacora({ dir = DIR_BITACORA_DEFAULT } = {}) {
   const texto = leerSinSeguirEnlace(join(real, ARCHIVO));
   if (texto === null) return { existe: false };
   return { existe: true, ...parsearBitacora(texto) };
+}
+
+// The shared audit decides the monthly cap. Only this private, short-lived receipt identifies
+// which of those calls belong to one Claude Code invocation rather than a concurrent desktop client.
+export function runLog(run, create = false) {
+  if (!/^finco-cfo-[a-zA-Z0-9]{6}$/.test(run)) throw new Error("invalid-run-directory");
+  const directory = join(tmpdir(), run);
+  const file = join(directory, "lookups");
+  try {
+    if (!lstatSync(directory).isDirectory()) return null;
+    if (create) closeSync(openSync(file, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600));
+  } catch { return null; }
+  let intact = true;
+  function append(text) {
+    if (!intact) return;
+    try {
+      const fd = openSync(file, O_WRONLY | O_APPEND | O_NOFOLLOW);
+      try { writeFileSync(fd, text); } finally { closeSync(fd); }
+    } catch { intact = false; }
+  }
+  return {
+    read(final = false) {
+      try {
+        accessSync(file, constants.W_OK);
+        const text = leerSinSeguirEnlace(file);
+        if (text === null || (final && !(text === "\n" || text.endsWith("\n\n")))) return null;
+        const rows = text.trimEnd().split("\n").filter(Boolean).map(line => JSON.parse(line));
+        return rows.every(row => row && Object.keys(row).length === 2 && RESULTADOS.includes(row.resultado) &&
+          (NOMBRES_DE_HERRAMIENTA.includes(row.herramienta) || (row.herramienta === null && row.resultado === "rechazado"))) ? rows : null;
+      } catch { return null; }
+    },
+    append({ herramienta, resultado }) { append(`${JSON.stringify({ herramienta, resultado })}\n`); },
+    // An empty last line acknowledges completeness, not another tool call. A failed writer cannot seal an old prefix.
+    finish() { append("\n"); },
+  };
 }

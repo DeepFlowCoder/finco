@@ -252,29 +252,27 @@ test("FC-086: the partial-month notice offers the inbox as a standalone action",
   });
 });
 
-test("el patrón de teléfono: la tab bar de cuatro destinos (FIC-48 pregunta 4 = juntar) con icono y su marca servida", async () => {
+test("The narrow local navigation has five labelled destinations and marks the current page", async () => {
   await conHogar("categorias", async (dir) => {
     const h = app(dir)("GET", RUTAS.gasto).cuerpo;
     const barra = h.match(/<nav class="tabbar"[\s\S]*?<\/nav>/)?.[0] ?? "";
     assert.ok(barra, "la tab bar existe");
-    assert.equal((barra.match(/<a href="/g) ?? []).length, 4, "cuatro destinos");
-    assert.equal((barra.match(/<svg /g) ?? []).length, 4, "un icono por destino");
-    for (const [ruta, , corto] of [["/tablero", "", "Tablero"], ["/gasto", "", "Tu gasto"], ["/presupuesto", "", "Plan"], ["/registro", "", "Registro"]]) {
+    assert.equal((barra.match(/<a href="/g) ?? []).length, 5, "five destinations");
+    assert.equal((barra.match(/<svg /g) ?? []).length, 5, "one icon per destination");
+    for (const [ruta, , corto] of [["/tablero", "", "Tablero"], ["/gasto", "", "Tu gasto"], ["/presupuesto", "", "Plan"], ["/registro", "", "Registro"], ["/cfo", "", "Tu CFO"]]) {
       assert.ok(barra.includes(`<a href="${ruta}"`), ruta);
       assert.ok(barra.includes(`<span>${corto}</span>`), corto);
     }
     assert.match(barra, /<a href="\/gasto" aria-current="page">/, "la sección en curso se marca servida");
     assert.doesNotMatch(barra, /\son[a-z]+=/i, "sin manejadores inline (D6)");
-    // «Tu registro» conserva los cuatro destinos y marca el suyo también abajo (0363).
     const reg = app(dir)("GET", RUTAS.registro).cuerpo.match(/<nav class="tabbar"[\s\S]*?<\/nav>/)?.[0] ?? "";
-    assert.equal((reg.match(/<a href="/g) ?? []).length, 4, "cuatro destinos también en Tu registro");
+    assert.equal((reg.match(/<a href="/g) ?? []).length, 5, "five destinations in the register");
     assert.match(reg, /href="\/registro" aria-current="page"/);
-    // Arriba los cuatro enlaces siguen, ahora con su clase (se esconden a lo ancho por CSS, no aquí).
     assert.match(h, /<a class="destino" href="\/tablero"><svg[\s\S]*?<\/svg><span>Tablero del hogar<\/span><\/a>/);
   });
 });
 
-test("la BARRA DE ARRIBA viste el mock (2026-11-15): marca «finco», cuatro píldoras con icono y la activa marcada", async () => {
+test("The top navigation includes the fifth owner destination and marks the current page", async () => {
   await conHogar("categorias", async (dir) => {
     const h = app(dir)("GET", RUTAS.gasto).cuerpo;
     const cabeza = h.match(/<div class="cabeza">[\s\S]*?<\/div>/)?.[0] ?? "";
@@ -284,9 +282,9 @@ test("la BARRA DE ARRIBA viste el mock (2026-11-15): marca «finco», cuatro pí
     assert.match(cabeza, /<a class="marca" href="\/" title="a la portada">finco<\/a>/);
     const nav = cabeza.match(/<nav aria-label="Secciones">[\s\S]*?<\/nav>/)?.[0] ?? "";
     assert.ok(nav, "los destinos van en su propio nav");
-    assert.equal((nav.match(/<a class="destino" href="/g) ?? []).length, 4, "cuatro destinos");
-    assert.equal((nav.match(/<svg /g) ?? []).length, 4, "un icono por destino (el MISMO de la tab bar)");
-    for (const [ruta, nombre] of [["/tablero", "Tablero del hogar"], ["/gasto", "Tu gasto"], ["/presupuesto", "Plan"], ["/registro", "Tu registro"]]) {
+    assert.equal((nav.match(/<a class="destino" href="/g) ?? []).length, 5, "five destinations");
+    assert.equal((nav.match(/<svg /g) ?? []).length, 5, "one icon per destination");
+    for (const [ruta, nombre] of [["/tablero", "Tablero del hogar"], ["/gasto", "Tu gasto"], ["/presupuesto", "Plan"], ["/registro", "Tu registro"], ["/cfo", "Tu CFO"]]) {
       assert.match(nav, new RegExp(`<a class="destino" href="${ruta}"( aria-current="page")?><svg[\\s\\S]*?</svg><span>${nombre}</span></a>`), nombre);
     }
     assert.match(nav, /<a class="destino" href="\/gasto" aria-current="page">/, "la sección en curso se marca servida");

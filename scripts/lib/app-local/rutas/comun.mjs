@@ -35,6 +35,7 @@ import { salud as actoSalud, modeloCiego } from "../../acciones/salud.mjs";
 import { paginaActividad } from "../pantallas/actividad.mjs";
 import { paginaSaldoHoy } from "../pantallas/saldo-hoy.mjs";
 import { paginaAnotar } from "../pantallas/anotar.mjs";
+import { cfoPage } from "../pantallas/cfo.mjs";
 import { paginaSemana } from "../pantallas/semana.mjs";
 import { paginaHistorial } from "../pantallas/historial.mjs";
 import { paginaNovedades } from "../pantallas/novedades.mjs";
@@ -143,6 +144,7 @@ export function dibujar(estado, codigo = 200, personas = [], attribution = codig
               : estado.pagina === "anotar" ? paginaAnotar(estado)
               : estado.pagina === "confirmar" ? paginaConfirmar(estado)
               : estado.pagina === "buscar" ? paginaBuscar(estado)
+              : estado.pagina === "cfo" ? cfoPage(estado.chat)
               : estado.pagina === "semana" ? paginaSemana(estado)
               : estado.pagina === "ordenarCompras" ? paginaOrdenarCompras(estado)
               : estado.pagina === "gasto" ? paginaGasto(estado)

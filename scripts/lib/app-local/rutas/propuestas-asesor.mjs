@@ -8,10 +8,12 @@ const entradaAsesor = (ctx, hoy, cuerpo) => ({
   bitacora: ctx.bitacora ?? BITACORA_PROPUESTAS_DEFAULT, rutas: ctx.rutas, hoy, ahora: ctx.ahora ?? new Date(),
   id: cuerpo.propuesta, cifras: cifrasDePropuesta(cuerpo),
 });
-function estadoDePropuestasAsesor(ctx, { simulacion = null, acuse = null, huecos = [] } = {}) {
+function estadoDePropuestasAsesor(ctx, { selected = null, simulacion = null, acuse = null, huecos = [] } = {}) {
   const v = propuestasAsesor.ver({ bitacora: ctx.bitacora ?? BITACORA_PROPUESTAS_DEFAULT, ahora: ctx.ahora ?? new Date() });
-  const propuestas = v.propuestas.map((p) => (p.ok ? p : { ...p, glosa: glosa(p.motivo) === p.motivo ? glosa("propuesta-ilegible") : glosa(p.motivo) }));
-  return base("asesor-propuestas", { propuestas, junta: v.junta, simulacion, acuse, huecos });
+  const rows = selected === null ? v.propuestas : v.propuestas.filter(p => p.id === selected);
+  if (selected !== null && !rows.length) huecos = [hueco("propuesta-inexistente")];
+  const propuestas = rows.map((p) => (p.ok ? p : { ...p, glosa: glosa(p.motivo) === p.motivo ? glosa("propuesta-ilegible") : glosa(p.motivo) }));
+  return base("asesor-propuestas", { propuestas, junta: selected === null ? v.junta : null, simulacion, acuse, huecos });
 }
 function verPropuestasAsesor(_ins, { ctx }) { return dibujar(estadoDePropuestasAsesor(ctx)); }
 function simularPropuestaAsesor(_ins, { cuerpo, ctx, hoy }) {
@@ -40,6 +42,7 @@ async function aplicarPropuestaAsesor(_ins, { cuerpo, ctx, hoy, ejecutar }) {
 /** El ruteo de esta pantalla: «método ruta» → quien la atiende. */
 export const RUTEO_PROPUESTAS_ASESOR = Object.freeze({
   [`GET ${RUTAS.asesorPropuestas}`]: verPropuestasAsesor,
+  [`POST ${RUTAS.asesorPropuestas}`]: (_inputs, { cuerpo, ctx }) => dibujar(estadoDePropuestasAsesor(ctx, { selected: cuerpo.propuesta ?? "" })),
   [`POST ${RUTAS.asesorPropuestasSimular}`]: simularPropuestaAsesor,
   [`POST ${RUTAS.asesorPropuestasAplicar}`]: aplicarPropuestaAsesor,
 });

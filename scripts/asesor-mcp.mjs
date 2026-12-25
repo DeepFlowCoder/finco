@@ -3,20 +3,18 @@
 // (`SPEC-finanzas§asesor`, `TRANSMISOR_EXENTO` en `onboarding-privacy.mjs`): lo que escribe en
 // stdout lo lee Claude Desktop y lo manda a Anthropic.
 //
-// Escribe a disco DOS cosas y ninguna lleva cifras (`SPEC-finanzas§asesor-A8.5`): la bitácora de
-// `§frontera-R5` y las PROPUESTAS de la entrevista (`<bitácora>/propuestas/`, sólo
-// `proponer-cambio`). El ledger NO lo escribe nunca: lo abre en sólo lectura. El orden es la
-// regla: las propuestas se escriben sólo si el sobre pasó la compuerta, se ANOTA y DESPUÉS sale.
-// Si la línea no se pudo escribir, el sobre no sale (y las propuestas de esa llamada se borran).
-// Si el mes ya llegó al tope (`TOPE_SOBRES_POR_MES`), la herramienta ni corre: sale una negativa
-// nombrada, sin datos.
+// Two durable writes: the monthly audit and proposals awaiting local review. The ledger stays read-only.
+// Local launches may also write a private temporary receipt of tool names and outcomes (FC-Entry 109).
+// The audit must succeed before delivery; failed audit writes roll back staged proposals. Losing the
+// optional progress receipt must not roll them back or deny a delivery already counted in the audit.
 
 import { createInterface } from "node:readline";
 import { HERRAMIENTAS } from "./lib/asesor/herramientas.mjs";
+import { huellaDelMapa, mapaDeNombres } from "./lib/asesor/nombres-en-pantalla.mjs";
 import { filtrarSalida } from "./lib/asesor/compuerta.mjs";
 import { leerModeloAsesor } from "./lib/asesor/disco.mjs";
 import { decidirSalida, huellaDeSobre, lineaDeBitacora, marcaDeTiempo, TOPE_MAX_POR_CORRIDA } from "./lib/asesor/bitacora.mjs";
-import { abrirBitacora, DIR_BITACORA_DEFAULT } from "./lib/asesor/bitacora-disco.mjs";
+import { abrirBitacora, DIR_BITACORA_DEFAULT, runLog } from "./lib/asesor/bitacora-disco.mjs";
 import { BLOQUES, CATALOGO_TEXTOS, MAX_POR_BLOQUE, PREGUNTAS_DEL_CATALOGO } from "./lib/asesor/cuestionario.mjs";
 import { abrirPropuestas } from "./lib/asesor/propuestas-disco.mjs";
 import { MAX_RESPUESTAS_POR_LOTE, ORIGENES_DE_PROPUESTA, ORIGEN_POR_OMISION, propuestaIntacta } from "./lib/asesor/propuestas.mjs";
@@ -72,6 +70,8 @@ function argumentos(argv) {
     const k = argv[i], v = argv[i + 1];
     if (k === "--db" && v) out.dbPath = v;
     else if (k === "--hoy" && /^\d{4}-\d{2}-\d{2}$/.test(v ?? "")) out.hoy = v;
+    else if (k === "--alias-map" && (v === "unavailable" || /^hmac-sha256:[0-9a-f]{64}$/.test(v ?? ""))) out.aliasMap = v;
+    else if (k === "--run" && /^finco-cfo-[a-zA-Z0-9]{6}$/.test(v ?? "")) out.run = v;
     else if (k === "--bitacora" && v) out.bitacora = v;
     else if (k === "--tope-corrida" && /^[1-9]$/.test(v ?? "") && Number(v) <= TOPE_MAX_POR_CORRIDA) out.topeCorrida = Number(v);
     else if (k === "--origen" && ORIGENES_DE_PROPUESTA.includes(v)) out.origen = v;
@@ -82,6 +82,7 @@ function argumentos(argv) {
 }
 
 const config = argumentos(process.argv.slice(2));
+const receipt = config.run ? runLog(config.run) : null;
 // Una corrida sin pregunta tecleada (`--origen junta`) no puede dejar una propuesta: nadie contestó nada. Se quita de la
 // lista y se niega aunque el modelo la nombre; la lista de `--allowedTools` de claude no basta, porque es del que llama.
 const SIN_PROPONER = config.origen === "junta";
@@ -110,12 +111,15 @@ let emitidosEnLaCorrida = 0;
 
 /** Anota y devuelve si quedó escrita. Una línea que no se escribe no deja salir el sobre. */
 function anotar(campos) {
+  let line;
   try {
-    bitacora.anotar(lineaDeBitacora({ ahora: new Date(), ...campos }));
-    return true;
+    line = lineaDeBitacora({ ahora: new Date(), ...campos });
+    bitacora.anotar(line);
   } catch {
     return false;
   }
+  receipt?.append(line);
+  return true;
 }
 
 function llamar(name, args) {
@@ -151,6 +155,11 @@ function llamar(name, args) {
   const borradores = [];
   try {
     const modelo = leerModeloAsesor(config);
+    // Verify the exact model object the tool will read, not a separate snapshot of the ledger.
+    if (config.aliasMap && huellaDelMapa(mapaDeNombres(modelo), bitacora.clave) !== config.aliasMap) {
+      anotar({ herramienta: name, resultado: "rechazado", motivo: "herramienta-rechazada", n_mes: cuenta.n_mes });
+      return negativa("thread-debts-changed");
+    }
     const ahora = new Date();
     const creado_en = marcaDeTiempo(ahora);
     // La clave de la bitácora firma también la identidad de cada pregunta y cada propuesta (§asesor-A8.5).
@@ -216,3 +225,5 @@ rl.on("line", (linea) => {
   try { manejar(JSON.parse(linea)); }
   catch { fallo(null, -32700, "Parse error"); }
 });
+
+rl.once("close", () => receipt?.finish());

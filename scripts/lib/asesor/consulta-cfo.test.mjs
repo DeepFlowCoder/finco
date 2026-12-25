@@ -1,14 +1,13 @@
-// La consulta al CFO desde «Tu semana» (SPEC-finanzas§asesor-A9, FC-Entry 078). Intención: el capitán
-// pregunta en la página, finco lanza `claude` con el aislamiento aprobado y el ÚNICO transmisor
-// (asesor-mcp.mjs, real) pone el sobre, la bitácora y el tope. El `claude` de estas pruebas es un guion
-// falso en el PATH que habla con el servidor MCP real; el libro es el hogar sintético del repo.
+// tanda: lenta
+// FC-Entries 078–081 and 108: the synthetic household uses a stand-in Claude client but the real
+// MCP transmitter, so the envelope, audit trail and usage limit are exercised across the process boundary.
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmdirSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { sembrarHogar, HOY } from "../../../tests/fixtures/tablero-hogar/sembrar.mjs";
 import { manejar } from "../app-local/app.mjs";
 import { huellaDeSobre, lineaDeBitacora, TOPE_SOBRES_POR_MES } from "./bitacora.mjs";
@@ -21,63 +20,7 @@ import { lineasDeCondiciones } from "./condiciones.mjs";
 import { esc } from "../pagina-local.mjs";
 import { correrJuntaSola } from "./junta-sola.mjs";
 
-const RAIZ = resolve(import.meta.dirname, "../../..");
-
-// El `claude` falso: vuelca su argv, su cwd y la pregunta (por stdin) en FINCO_PRUEBA_LOG, levanta el servidor
-// que le nombra --mcp-config y llama las herramientas de FINCO_PRUEBA_LLAMADAS, como lo haría el modelo.
-const CLAUDE_FALSO = `#!/usr/bin/env node
-import { appendFileSync, writeFileSync } from "node:fs";
-import { spawn } from "node:child_process";
-import { createInterface } from "node:readline";
-const argv = process.argv.slice(2);
-let pregunta = "";
-for await (const d of process.stdin) pregunta += d;
-const salir = (o) => { process.stdout.write(JSON.stringify(o)); };
-writeFileSync(process.env.FINCO_PRUEBA_LOG, JSON.stringify({ argv, cwd: process.cwd(), pregunta, env: process.env }));
-if (process.env.FINCO_PRUEBA_MODO === "falla") process.exit(1);
-if (process.env.FINCO_PRUEBA_MODO === "basura") { process.stdout.write("no es json"); process.exit(0); }
-const cfg = JSON.parse(argv[argv.indexOf("--mcp-config") + 1]);
-const [nombre, srv] = Object.entries(cfg.mcpServers)[0];
-const hijo = spawn(srv.command, srv.args, { stdio: ["pipe", "pipe", "inherit"] });
-const lineas = createInterface({ input: hijo.stdout })[Symbol.asyncIterator]();
-const rpc = async (id, method, params) => { hijo.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\\n"); return JSON.parse((await lineas.next()).value); };
-await rpc(1, "initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "falso", version: "1" } });
-const respuestas = [];
-let id = 2;
-for (const name of JSON.parse(process.env.FINCO_PRUEBA_LLAMADAS ?? "[]")) respuestas.push((await rpc(id++, "tools/call", { name, arguments: {} })).result);
-hijo.stdin.end();
-const negadas = respuestas.filter((r) => r.isError).length;
-salir({ type: "result", is_error: false, structured_output: { respuesta: "Respuesta de prueba: " + respuestas.length + " llamadas, " + negadas + " negadas." + (process.env.FINCO_PRUEBA_EXTRA ?? "") } });
-`;
-
-function entorno() {
-  const dir = mkdtempSync(join(tmpdir(), "fc-cfo-"));
-  const bin = join(dir, "bin");
-  const hogar = join(dir, "hogar");
-  const log = join(dir, "log");
-  for (const d of [bin, hogar, log]) mkdirSync(d);
-  writeFileSync(join(bin, "claude"), CLAUDE_FALSO);
-  chmodSync(join(bin, "claude"), 0o755);
-  const bitacora = join(dir, "bitacora");
-  const env = (extra = {}) => ({ ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, FINCO_PRUEBA_LOG: join(log, "claude.json"), ...extra });
-  return { dir, hogar, bitacora, log: join(log, "claude.json"), env, limpiar: () => rmSync(dir, { recursive: true, force: true }) };
-}
-
-async function app(e, { llamadas = [], modo, extra = {}, hilos } = {}) {
-  const rutas = { db: join(e.hogar, "s.sqlite"), local: join(e.hogar, "local.json"), store: join(e.hogar, "store.json"), sesion: join(e.hogar, "sesion.json"), taxonomia: join(RAIZ, "taxonomy.json"), raiz: e.hogar, etiquetas: join(e.hogar, "etiquetas.json"), recurrentes: join(e.hogar, "recurrentes.json") };
-  if (!existsSync(rutas.db)) await sembrarHogar(rutas.db, { raiz: RAIZ });
-  const ctx = { rutas, hoy: HOY, bitacora: e.bitacora, apagar() {}, ...(hilos ? { hilos } : {}), consultaCFO: { env: e.env({ FINCO_PRUEBA_LLAMADAS: JSON.stringify(llamadas), ...(modo ? { FINCO_PRUEBA_MODO: modo } : {}) }), ...extra } };
-  const post = (ruta, cuerpo) => manejar({ metodo: "POST", ruta, cuerpo, ctx });
-  return { rutas, post, preguntar: (pregunta, extra = {}) => post("/semana/preguntar", { pregunta, ...extra }), ver: () => manejar({ metodo: "GET", ruta: "/semana", cuerpo: {}, ctx }) };
-}
-
-/** Siembra `n` sobres «emitido» de este mes, con la clave real de la bitácora. */
-function sembrarSobres(dir, n) {
-  const b = abrirBitacora({ dir });
-  for (let i = 0; i < n; i++) b.anotar(lineaDeBitacora({ ahora: new Date(), herramienta: "deuda-total", resultado: "emitido", huella: huellaDeSobre(`s${i}`, b.clave), n_mes: i + 1 }));
-}
-const lineasDe = (dir) => leerBitacora({ dir }).lineas;
-const PREGUNTA = "¿Cómo voy con las deudas este mes?";
+import { RAIZ, entorno, servedForm, app, sembrarSobres, lineasDe, PREGUNTA, hiloDe, stdinVisto, changeDebtOrder, almacenConReloj, juntaSola, meetingLink } from "../../../tests/herramientas/arnes-consulta-cfo.mjs";
 
 test("la pregunta sale por claude con el aislamiento aprobado y la respuesta vuelve marcada como consulta", async () => {
   const e = entorno();
@@ -169,21 +112,26 @@ test("sin claude, con un error del programa o con una salida ilegible la página
     assert.match(sinClaude.cuerpo, /No encuentro el programa claude/);
     const falla = await (await app(e, { modo: "falla" })).preguntar(PREGUNTA);
     assert.match(falla.cuerpo, /terminó con un error/);
+    const signedOut = await (await app(e, { modo: "signed-out" })).preguntar(PREGUNTA);
+    assert.match(signedOut.cuerpo, /Inicia sesión en Claude Code/);
     const basura = await (await app(e, { modo: "basura" })).preguntar(PREGUNTA);
     assert.match(basura.cuerpo, /no dio una respuesta que se pueda mostrar/);
-    for (const r of [sinClaude, falla, basura]) assert.doesNotMatch(r.cuerpo, /data-consulta-cfo-respuesta/);
+    for (const r of [sinClaude, falla, signedOut, basura]) assert.doesNotMatch(r.cuerpo, /data-consulta-cfo-respuesta/);
   } finally { e.limpiar(); }
 });
 
-test("«Tu semana» ofrece el formulario y avisa que lo que se pregunta sale a Anthropic", async () => {
+test("The weekly review links to the chat; the chat explains the outgoing question before submission", async () => {
   const e = entorno();
   try {
     const { rutas } = await app(e);
     const v = await manejar({ metodo: "GET", ruta: "/semana", cuerpo: {}, ctx: { rutas, hoy: HOY, bitacora: e.bitacora, apagar() {} } });
-    assert.match(v.cuerpo, /<form method="post" action="\/semana\/preguntar">/);
-    assert.match(v.cuerpo, /salen a Anthropic/);
-    // Intent (FINC-50, cfo-condiciones): the page says the conditions the constant owns, not its own words.
-    for (const l of lineasDeCondiciones()) assert.ok(v.cuerpo.includes(esc(l)), l);
+    assert.match(v.cuerpo, /data-consulta-cfo href="\/cfo"/);
+    assert.doesNotMatch(v.cuerpo, /action="\/semana\/preguntar"/);
+    const chat = await (await app(e)).get('/cfo');
+    assert.match(chat.cuerpo, /<form method="post" action="\/semana\/preguntar">/);
+    assert.match(chat.cuerpo, /salen a Anthropic/);
+    // Intent (FINC-50, cfo-condiciones): the chat says the conditions the constant owns, not its own words.
+    for (const l of lineasDeCondiciones()) assert.ok(chat.cuerpo.includes(esc(l)), l);
     assert.doesNotMatch(v.cuerpo, /data-consulta-cfo-respuesta/);
   } finally { e.limpiar(); }
 });
@@ -202,7 +150,7 @@ test("the judge stops only recognized identifiers and the screen says what leave
   const e = entorno();
   try {
     const a = await app(e);
-    const v = await a.ver();
+    const v = await a.get('/cfo');
     assert.doesNotMatch(v.cuerpo, /Escribe sin nombres ni cifras/);
     assert.match(v.cuerpo, notice);
     assert.match(v.cuerpo, /Los totales del libro salen en el sobre del asesor, bajo nombres inventados; de las condiciones de abajo, sólo la promesa de nombres inventados se refiere al libro\./);
@@ -227,7 +175,8 @@ test("puras: la pregunta se normaliza, la respuesta sale de structured_output o 
   assert.equal(respuestaDeLaSalida(JSON.stringify({ is_error: true, structured_output: { respuesta: "x" } })), null);
   assert.equal(respuestaDeLaSalida(JSON.stringify({ structured_output: { otra: "x" } })), null);
   const l = (herramienta, resultado) => ({ herramienta, resultado });
-  assert.deepEqual(gastoDeLasLineas([l("deuda-total", "emitido"), l("deuda-total", "emitido"), l("escenario-de-recorte", "tope")]), { sobres: 2, herramientas: ["deuda-total"], tope: true });
+  assert.deepEqual(gastoDeLasLineas([l("deuda-total", "emitido"), l("deuda-total", "emitido"), l("escenario-de-recorte", "tope")]), { sobres: 2, herramientas: ["deuda-total"], tope: true, limitReason: "tope-del-mes" });
+  assert.equal(gastoDeLasLineas([l("deuda-total", "emitido"), l("deuda-total", "emitido"), l("escenario-de-recorte", "tope")], 2).limitReason, "tope-de-la-corrida");
   const a = argumentosDeClaude({ db: "/x/l.sqlite", bitacora: "/x/b" });
   assert.equal(a[a.indexOf("--tools") + 1], "");
 });
@@ -261,15 +210,18 @@ test("the manual full meeting delivers only the envelopes advertised on its butt
   const e = entorno();
   try {
     const calls = Array(META_SOBRES_DE_LA_JUNTA + 1).fill("deuda-total");
-    const { ver, post } = await app(e, { llamadas: calls });
-    const forms = [...(await ver()).cuerpo.matchAll(/<form method="post" action="([^"]+)"[^>]*>([\s\S]*?)<\/form>/g)];
+    const { get, submit } = await app(e, { llamadas: calls });
+    const forms = [...(await get("/cfo")).cuerpo.matchAll(/<form method="post" action="([^"]+)"[^>]*>([\s\S]*?)<\/form>/g)];
     const form = forms.find(([, , body]) => body.includes(">Junta completa ("));
-    assert.ok(form, "the week page offers a full meeting");
-    const button = /<button [^>]*name="([^"]+)" value="([^"]+)"[^>]*>Junta completa \([^<]*hasta (\d+)\)<\/button>/.exec(form[2]);
+    assert.ok(form, "the chat page offers a full meeting");
+    const button = /<button [^>]*name="([^"]+)" value="([^"]+)"[^>]*>Junta completa \([^<]*hasta (\d+)[^<]*\)<\/button>/.exec(form[2]);
     assert.ok(button, "the button names its maximum");
     const [, name, value, advertised] = button;
     const limit = Number(advertised);
-    const response = await post(form[1], { [name]: value });
+    const posted = await submit(form[1], { [name]: value });
+    assert.equal(posted.codigo, 303);
+    await posted.fin;
+    const response = await get(posted.cabeceras.location);
     const entries = lineasDe(e.bitacora);
     assert.equal(entries.filter((entry) => entry.resultado === "emitido").length, limit);
     assert.deepEqual(entries.slice(limit).map(({ resultado, motivo, n_mes }) => [resultado, motivo, n_mes]), [["tope", "tope-de-la-corrida", limit]]);
@@ -279,18 +231,19 @@ test("the manual full meeting delivers only the envelopes advertised on its butt
   } finally { e.limpiar(); }
 });
 
-test("la página ofrece los botones de la junta sin JavaScript y dice que recargar vuelve a preguntar", async () => {
+test("The chat retains the meeting buttons and refreshing the result spends no envelopes", async () => {
   const e = entorno();
   try {
-    const { preguntar, rutas } = await app(e, { llamadas: ["deuda-total"] });
-    const v = await manejar({ metodo: "GET", ruta: "/semana", cuerpo: {}, ctx: { rutas, hoy: HOY, bitacora: e.bitacora, apagar() {} } });
+    const { preguntar, get } = await app(e, { llamadas: ["deuda-total"] });
+    const v = await get('/cfo');
     assert.equal((v.cuerpo.match(/name="junta" value="/g) ?? []).length, 1 + PASOS_DE_LA_JUNTA.length);
     assert.match(v.cuerpo, /name="junta" value="completa" formnovalidate/);
     assert.match(v.cuerpo, /value="cuando-libre-de-deudas" formnovalidate>[^<]*\(2 sobres\)/);
     assert.match(v.cuerpo, /value="proximos-cortes" formnovalidate>[^<]*\(1 sobre\)/);
     const r = await preguntar(PREGUNTA);
-    assert.match(r.cuerpo, /Recargar vuelve a preguntar y gasta sobres/);
-    assert.doesNotMatch(r.cuerpo, /al recargar desaparece/);
+    const reloaded = await get('/cfo');
+    assert.equal(lineasDe(e.bitacora).length, 1);
+    assert.equal(reloaded.cuerpo, r.cuerpo);
   } finally { e.limpiar(); }
 });
 
@@ -326,14 +279,6 @@ test("puras: el mapa por posición cambia cada seudónimo conocido y respeta may
 });
 
 // ── El HILO (SPEC-finanzas§asesor-A9, FC-Entry 079): hasta 6 vueltas, sólo en la memoria del proceso ──────────
-
-const hiloDe = (r) => r.cuerpo.match(/name="hilo" value="([0-9a-f]{32})"/)?.[1] ?? null;
-const stdinVisto = (e) => JSON.parse(readFileSync(e.log, "utf8"));
-/** Un almacén con reloj a mano, para no esperar 60 minutos. */
-function almacenConReloj() {
-  const reloj = { t: 1_000_000 };
-  return { reloj, hilos: crearAlmacenDeHilos({ ahora: () => reloj.t }) };
-}
 
 test("la segunda pregunta lleva la primera, con su respuesta, por stdin y nunca por argv; la página dibuja las dos vueltas", async () => {
   const e = entorno();
@@ -408,14 +353,16 @@ test("un hilo caduca a los 60 minutos sin uso, «Empezar de nuevo» lo borra y u
     assert.notEqual(hiloDe(r), id);
 
     const vivo = hiloDe(r);
-    const borrar = await manejar({ metodo: "POST", ruta: "/semana/preguntar", cuerpo: { hilo: vivo, nuevo: "1" }, ctx: { rutas: (await app(e, { hilos })).rutas, hoy: HOY, bitacora: e.bitacora, apagar() {}, hilos } });
+    const borrar = await preguntar('', { hilo: vivo, nuevo: '1' });
     assert.match(borrar.cuerpo, /Conversación borrada de la memoria/);
     assert.equal(hilos.leer(vivo), null);
-    await preguntar("Pregunta 5", { hilo: vivo });
+    await preguntar("Pregunta 5");
     assert.equal(stdinVisto(e).pregunta, "Pregunta 5");
-    for (const falso of ["0".repeat(32), "../../etc/passwd", ["a"], "A".repeat(32)]) {
-      await preguntar("Pregunta 6", { hilo: falso });
-      assert.equal(stdinVisto(e).pregunta, "Pregunta 6");
+    rmSync(e.log);
+    for (const foreign of [vivo, "0".repeat(32), "not-a-thread"]) {
+      const stale = await preguntar("Otra pregunta", { hilo: foreign });
+      assert.match(stale.cuerpo, /conversación cambió en otra página/);
+      assert.equal(existsSync(e.log), false, 'a stale page cannot submit another thread');
     }
   } finally { e.limpiar(); }
 });
@@ -426,7 +373,9 @@ test("reiniciar la app borra el hilo: un almacén nuevo no conoce el id del ante
     const antes = await app(e, { hilos: crearAlmacenDeHilos() });
     const id = hiloDe(await antes.preguntar("Pregunta 1"));
     const despues = await app(e, { hilos: crearAlmacenDeHilos() });
-    await despues.preguntar("Pregunta 2", { hilo: id });
+    const page = await despues.preguntar("Pregunta 2", { hilo: id });
+    assert.match(page.cuerpo, /conversación cambió/);
+    await despues.preguntar("Pregunta 2");
     assert.equal(stdinVisto(e).pregunta, "Pregunta 2");
   } finally { e.limpiar(); }
 });
@@ -454,7 +403,7 @@ test("los nombres reales no llegan a stdin ni a argv en la vuelta siguiente: la 
   const e = entorno();
   try {
     const { hilos } = almacenConReloj();
-    const { preguntar } = await app(e, { hilos, extra: { env: e.env({ FINCO_PRUEBA_LLAMADAS: "[]", FINCO_PRUEBA_EXTRA: " Paga primero la tarjeta A y luego el préstamo 1." }) } });
+    const { preguntar, rutas, get } = await app(e, { hilos, extra: { env: e.env({ FINCO_PRUEBA_LLAMADAS: "[]", FINCO_PRUEBA_EXTRA: " Paga primero la tarjeta A y luego el préstamo 1." }) } });
     const uno = await preguntar("¿Qué pago primero?");
     assert.match(uno.cuerpo, /Paga primero la tarjeta Alfa sint/);
     const dos = await preguntar("¿Y después?", { hilo: hiloDe(uno) });
@@ -462,6 +411,14 @@ test("los nombres reales no llegan a stdin ni a argv en la vuelta siguiente: la 
     assert.match(visto.pregunta, /Paga primero la tarjeta A y luego el préstamo 1\./, "el modelo recibe lo que él mismo dijo");
     assert.equal(JSON.stringify(visto).includes("Alfa"), false, "ni stdin ni argv llevan la etiqueta real");
     assert.equal((dos.cuerpo.match(/tarjeta Alfa sint/g) ?? []).length, 2, "las dos vueltas se dibujan con nombres reales");
+    changeDebtOrder(rutas.db);
+    assert.equal(((await get('/cfo')).cuerpo.match(/tarjeta Alfa sint/g) ?? []).length, 2, 'reload cannot rename either past answer');
+    rmSync(e.log);
+    const follow = await preguntar('¿Sigue siendo la tarjeta A?', { hilo: hiloDe(dos) });
+    assert.match(follow.cuerpo, /Conservé la conversación sin enviar tu pregunta/);
+    assert.equal(hiloDe(follow), hiloDe(dos));
+    assert.equal(hilos.leer(hiloDe(dos)).length, 2);
+    assert.equal(existsSync(e.log), false);
   } finally { e.limpiar(); }
 });
 
@@ -498,7 +455,7 @@ test("una vuelta que falla no se guarda y el hilo sigue en la página; la pregun
     assert.match(cifra.cuerpo, /dato sensible que finco reconoce \(por ejemplo, un número de cuenta o de tarjeta, un correo o una ruta de tu carpeta\)/);
     // An e-mail is refused by the same gate, with the same words.
     const correo = await bueno.preguntar(`Escríbele a ${["alguien", "@", "gmail", ".com"].join("")}`, { hilo: id });
-    const refused = correo.cuerpo.slice(correo.cuerpo.indexOf("data-consulta-cfo-negada"));
+    const refused = correo.cuerpo.slice(correo.cuerpo.indexOf('role="alert"'));
     assert.match(refused.slice(0, refused.indexOf("</p>")), /un correo/);
     assert.equal(hilos.leer(id).length, 1);
     const sinHilo = almacenConReloj().hilos;
@@ -530,8 +487,12 @@ test("si el hilo se borra mientras claude contesta, la respuesta abre un hilo nu
   try {
     const { hilos } = almacenConReloj();
     const id = hiloDe(await (await app(e, { hilos })).preguntar("Pregunta 1"));
-    const borraAlLeer = { ...hilos, leer(c) { const v = hilos.leer(c); if (v) hilos.borrar(c); return v; } };
-    const r = await (await app(e, { hilos: borraAlLeer })).preguntar("Pregunta 2", { hilo: id });
+    const chat = await app(e, { hilos });
+    const form = servedForm(await chat.get('/cfo'), 'name="pregunta"');
+    const pending = await chat.submit(form.route, { ...form.fields, pregunta: 'Pregunta 2' });
+    assert.ok(hilos.borrar(id), 'remove only the in-flight thread, not its replacement');
+    await pending.fin;
+    const r = await chat.get(pending.cabeceras.location);
     assert.equal(r.codigo, 200);
     assert.match(r.cuerpo, /Vuelta 1 de 6/);
     assert.notEqual(hiloDe(r), id);
@@ -558,56 +519,53 @@ test("puras: el stdin sin vueltas es la pregunta sola y el tope junta vueltas y 
   assert.equal(cabeOtraVuelta([v(MAX_CARACTERES_DEL_HILO - 1)], "q"), false);
 });
 
-// ── «Preguntar sobre esta junta» (SPEC-finanzas§asesor-A9, FC-Entry 081): el plan aprobado de FIC-162 pide que, si existe la
-// junta guardada de los lunes, un botón abra el hilo con ella como primera vuelta. La junta sale por el camino real
-// (`correrJuntaSola`) con el claude falso en el PATH del proceso mientras corre.
-
-async function juntaSola(e, extra = {}) {
-  const antes = { ...process.env };
-  Object.assign(process.env, e.env({ FINCO_PRUEBA_LLAMADAS: JSON.stringify(["deuda-total"]), FINCO_PRUEBA_EXTRA: " Paga primero la tarjeta A.", ...extra }));
-  try { return await correrJuntaSola({ db: join(e.hogar, "s.sqlite"), bitacora: e.bitacora, hoy: HOY }); }
-  finally {
-    for (const k of Object.keys(process.env)) if (!(k in antes)) delete process.env[k];
-    Object.assign(process.env, antes);
-  }
-}
-const formDeLaJunta = (html) => html.match(/<form [^>]*data-junta-cfo-preguntar>([\s\S]*?)<\/form>/)?.[1] ?? null;
-
 test("«Preguntar sobre esta junta» abre un hilo con la junta guardada como primera vuelta, sin lanzar claude ni gastar sobres, y la pregunta siguiente la lleva por stdin", async () => {
   const e = entorno();
   try {
     const { hilos } = almacenConReloj();
-    const { preguntar, ver } = await app(e, { hilos });
+    const { preguntar, ver, get, submit, rutas } = await app(e, { hilos });
     assert.equal((await juntaSola(e)).ok, true);
     const preguntaDeLaJunta = stdinVisto(e).pregunta;
     const guardada = JSON.parse(readFileSync(join(e.bitacora, "junta.json"), "utf8"));
 
-    const form = formDeLaJunta((await ver()).cuerpo);
-    assert.ok(form?.includes("Preguntar sobre esta junta"), "la caja de la junta trae el botón");
-    assert.deepEqual([...form.matchAll(/name="([^"]+)"/g)].map((m) => m[1]), ["junta_guardada"], "el formulario no lleva el texto de la junta");
-
     const vivo = hiloDe(await preguntar("Pregunta 1"));
     rmSync(e.log);
-    const sobres = lineasDe(e.bitacora).length;
-    const abierta = await preguntar("Texto que el formulario no puede meter", { junta_guardada: "1", hilo: vivo });
-    assert.equal(existsSync(e.log), false, "no se lanzó claude");
-    assert.equal(lineasDe(e.bitacora).length, sobres, "no se gastó ningún sobre");
-    const id = hiloDe(abierta);
-    assert.notEqual(id, vivo);
-    assert.equal(hilos.leer(vivo), null, "el hilo anterior se borró, como con un botón de la junta");
-    assert.deepEqual(hilos.leer(id), [{ pregunta: preguntaDeLaJunta, respuesta: guardada.respuesta, junta: HOY }], "la vuelta 1 es la junta de junta.json, en seudónimos");
-    assert.match(abierta.cuerpo, /Conversación sobre la junta del/);
-    assert.match(abierta.cuerpo, /Vuelta 1 de 6/);
-    assert.match(abierta.cuerpo, /data-vuelta-junta[\s\S]*Paga primero la tarjeta Alfa sint\./, "la junta del hilo, con nombres reales sólo en pantalla");
-    assert.match(abierta.cuerpo, /name="pregunta"[^>]*autofocus/);
-
-    const dos = await preguntar("¿Y por qué esa primero?", { hilo: id });
-    const visto = stdinVisto(e);
-    assert.equal(visto.pregunta, `Conversación hasta ahora (las respuestas son tuyas, con los seudónimos que diste):\nPregunta 1: ${preguntaDeLaJunta}\nRespuesta 1: ${guardada.respuesta}\n\nPregunta nueva: ¿Y por qué esa primero?`);
-    assert.equal(JSON.stringify(visto).includes("Alfa"), false, "ni stdin ni argv llevan la etiqueta real");
-    assert.equal(hiloDe(dos), id);
-    assert.match(dos.cuerpo, /Vuelta 2 de 6/);
-    assert.equal((dos.cuerpo.match(/data-vuelta="/g) ?? []).length, 2);
+    const link = meetingLink((await ver()).cuerpo);
+    assert.equal(link, '/cfo?junta=1');
+    const url = new URL(link, 'http://localhost');
+    const preview = await get(url.pathname, Object.fromEntries(url.searchParams));
+    const form = servedForm(preview, 'name="pregunta"');
+    assert.ok(form.fields.followMeeting);
+    assert.equal(form.fields.hilo, vivo);
+    assert.equal(hilos.tamano, 1);
+    assert.equal(existsSync(e.log), false, 'reading the saved meeting never launches Claude');
+    const denied = await submit(form.route, { ...form.fields, pregunta: '' });
+    await denied.fin;
+    assert.equal(hiloDe(await get('/cfo')), vivo, 'a refused question preserves the active thread');
+    const callsBefore = statSync(e.log + ".starts").size;
+    const typed = '¿Y por qué esa primero?';
+    const posted = await submit(form.route, { ...form.fields, pregunta: typed });
+    await posted.fin;
+    const result = await get(posted.cabeceras.location);
+    assert.deepEqual(hilos.leer(hiloDe(result))[0], { pregunta: preguntaDeLaJunta, respuesta: guardada.respuesta, junta: HOY });
+    assert.equal(hilos.leer(vivo), null);
+    assert.match(result.cuerpo, /data-vuelta-junta[\s\S]*Paga primero la tarjeta Alfa sint\./);
+    assert.equal(statSync(e.log + ".starts").size, callsBefore + 1);
+    const seen = stdinVisto(e);
+    assert.deepEqual(seen.pregunta.split('\n').slice(1), [
+      `Pregunta 1: ${preguntaDeLaJunta}`, `Respuesta 1: ${guardada.respuesta}`, '', `Pregunta nueva: ${typed}`,
+    ]);
+    assert.equal(JSON.stringify(seen).includes('Alfa'), false);
+    assert.match(result.cuerpo, /Vuelta 2 de 6/);
+    assert.match(result.cuerpo, /name="pregunta"[^>]*autofocus/);
+    changeDebtOrder(rutas.db);
+    const next = servedForm(result, 'name="pregunta"');
+    const stale = await submit(next.route, { ...next.fields, pregunta: '¿Sigue siendo esa deuda?' });
+    await stale.fin;
+    const held = await get('/cfo');
+    assert.equal(hiloDe(held), hiloDe(result));
+    assert.match(held.cuerpo, /Conservé la conversación sin enviar tu pregunta/);
+    assert.equal(statSync(e.log + '.starts').size, callsBefore + 1);
   } finally { e.limpiar(); }
 });
 
@@ -615,22 +573,20 @@ test("si las deudas cambiaron desde la junta no hay botón, y un envío forzado 
   const e = entorno();
   try {
     const { hilos } = almacenConReloj();
-    const { preguntar, ver, rutas } = await app(e, { hilos });
+    const { preguntar, ver, rutas, get } = await app(e, { hilos });
     await juntaSola(e);
     const uno = await preguntar("Pregunta 1");
     const id = hiloDe(uno);
-    assert.ok(formDeLaJunta(uno.cuerpo)?.includes(`name="hilo" value="${id}"`), "con las mismas deudas el botón lleva el hilo vivo para borrarlo");
+    assert.equal(meetingLink((await ver()).cuerpo), '/cfo?junta=1');
     const antes = hilos.leer(id);
+    const preview = servedForm(await get("/cfo", { junta: "1" }), 'name="pregunta"');
 
-    // «Alfa sint» pasa a llamarse «Zeta sint»: los seudónimos de la junta ya no son los de hoy.
-    const db = new DatabaseSync(rutas.db);
-    db.exec("PRAGMA foreign_keys = OFF; UPDATE tarjeta SET etiqueta = 'Zeta sint' WHERE etiqueta = 'Alfa sint'");
-    db.close();
+    changeDebtOrder(rutas.db);
     const pagina = (await ver()).cuerpo;
-    assert.equal(formDeLaJunta(pagina), null);
+    assert.equal(meetingLink(pagina), null);
     assert.match(pagina, /Por eso tampoco se puede preguntar sobre ella/);
 
-    const forzado = await preguntar("", { junta_guardada: "1", hilo: id });
+    const forzado = await preguntar("¿Qué deuda sigue?", preview.fields);
     assert.match(forzado.cuerpo, /Esta junta ya no se puede seguir en una conversación/);
     assert.equal(hiloDe(forzado), id, "la página conserva el hilo vivo");
     assert.deepEqual(hilos.leer(id), antes);
@@ -643,14 +599,14 @@ test("sin junta guardada, o con una junta que falló, no hay botón y un envío 
   try {
     const { hilos } = almacenConReloj();
     const { preguntar, ver } = await app(e, { hilos });
-    assert.equal(formDeLaJunta((await ver()).cuerpo), null);
-    assert.match((await preguntar("", { junta_guardada: "1" })).cuerpo, /Esta junta ya no se puede seguir en una conversación/);
+    assert.equal(meetingLink((await ver()).cuerpo), null);
+    assert.match((await preguntar("¿Qué deuda sigue?", { followMeeting: "expired-preview" })).cuerpo, /Esta junta ya no se puede seguir en una conversación/);
 
     assert.equal((await juntaSola(e, { FINCO_PRUEBA_MODO: "falla" })).ok, false);
     const pagina = (await ver()).cuerpo;
     assert.match(pagina, /data-junta-cfo-negada/);
-    assert.equal(formDeLaJunta(pagina), null);
-    assert.match((await preguntar("", { junta_guardada: "1" })).cuerpo, /Esta junta ya no se puede seguir en una conversación/);
+    assert.equal(meetingLink(pagina), null);
+    assert.match((await preguntar("¿Qué deuda sigue?", { followMeeting: "expired-preview" })).cuerpo, /Esta junta ya no se puede seguir en una conversación/);
     assert.equal(hilos.tamano, 0);
   } finally { e.limpiar(); }
 });

@@ -27,7 +27,7 @@ const RAIZ = resolve(import.meta.dirname, "../../..");
 const CLI = join(RAIZ, "scripts/cfo-junta.mjs");
 const MCP = join(RAIZ, "scripts/asesor-mcp.mjs");
 
-// Como el de consulta-cfo.test.mjs, pero cada llamada trae sus argumentos y FINCO_PRUEBA_DEMORA_MS lo deja vivo un rato.
+// Como el de tests/herramientas/arnes-consulta-cfo.mjs, pero cada llamada trae sus argumentos y FINCO_PRUEBA_DEMORA_MS lo deja vivo un rato.
 const CLAUDE_FALSO = `#!/usr/bin/env node
 import { writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
@@ -83,7 +83,7 @@ const paginaSemana = (e) => manejar({
   ctx: { rutas: { db: e.db, local: join(e.hogar, "local.json"), store: join(e.hogar, "store.json"), sesion: join(e.hogar, "sesion.json"), taxonomia: join(RAIZ, "taxonomy.json"), raiz: e.hogar, etiquetas: join(e.hogar, "etiquetas.json"), recurrentes: join(e.hogar, "recurrentes.json") }, hoy: HOY, bitacora: e.bitacora, apagar() {} },
 });
 
-test("la junta sale sola: se guarda en seudónimos con 0600, «Tu semana» la dibuja arriba del formulario con nombres reales y el aviso no lleva cifras", async () => {
+test("la junta sale sola: se guarda en seudónimos con 0600, «Tu semana» la dibuja arriba del enlace al chat con nombres reales y el aviso no lleva cifras", async () => {
   const e = entorno();
   try {
     await sembrado(e);
@@ -105,7 +105,7 @@ test("la junta sale sola: se guarda en seudónimos con 0600, «Tu semana» la di
     const v = await paginaSemana(e);
     assert.equal(v.codigo, 200);
     const j = v.cuerpo.indexOf("data-junta-cfo");
-    assert.ok(j > 0 && j < v.cuerpo.indexOf('action="/semana/preguntar"'), "la junta va arriba del formulario");
+    assert.ok(j > 0 && j < v.cuerpo.indexOf('data-consulta-cfo href="/cfo"'), "the saved meeting precedes the conversation link");
     assert.match(v.cuerpo, /Consulta del CFO, no veredicto/);
     assert.match(v.cuerpo, /Paga primero la tarjeta Alfa sint\./, "los nombres reales sólo en pantalla");
     assert.match(v.cuerpo, /Gastó 7 sobres de 60 al mes/);

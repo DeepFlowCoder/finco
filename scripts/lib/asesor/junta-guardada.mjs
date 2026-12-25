@@ -24,9 +24,10 @@ export function validarJunta(j) {
   for (const k of Object.keys(j)) if (!CLAVES.includes(k)) return "clave-no-autorizada";
   for (const k of CLAVES) if (!(k in j)) return "clave-ausente";
   if (!RE_FECHA.test(j.fecha)) return "fecha-invalida";
-  if (typeof j.ok !== "boolean" || typeof j.tope !== "boolean") return "bandera-invalida";
-  if (!Number.isInteger(j.sobres) || j.sobres < 0) return "sobres-invalidos";
-  if (!Array.isArray(j.herramientas) || j.herramientas.some((h) => !NOMBRES_DE_HERRAMIENTA.includes(h))) return "herramientas-invalidas";
+  const unknown = j.sobres === null && j.herramientas === null && j.tope === null;
+  if (typeof j.ok !== "boolean" || (!unknown && typeof j.tope !== "boolean")) return "bandera-invalida";
+  if (!unknown && (!Number.isInteger(j.sobres) || j.sobres < 0)) return "sobres-invalidos";
+  if (!unknown && (!Array.isArray(j.herramientas) || j.herramientas.some((h) => !NOMBRES_DE_HERRAMIENTA.includes(h)))) return "herramientas-invalidas";
   if (j.mapa !== null && !RE_HUELLA.test(j.mapa)) return "mapa-invalido";
   if (j.ok) {
     if (j.motivo !== null) return "motivo-con-respuesta";
@@ -41,11 +42,12 @@ export function validarJunta(j) {
 
 /** PURA: el registro desde el resultado de `consultarAlCFO` (o del motivo por el que no se lanzó). */
 export function registroDeJunta({ fecha, resultado, mapa = null }) {
+  const { sobres = 0, herramientas = [], tope = false } = resultado;
   const r = resultado;
   return {
     fecha, ok: r.ok === true, motivo: r.ok ? null : r.motivo,
     respuesta: r.ok ? r.respuesta : null,
-    sobres: r.sobres ?? 0, herramientas: r.herramientas ?? [], tope: r.ok ? r.tope === true : false,
+    sobres, herramientas, tope: sobres === null ? null : r.ok && tope === true,
     mapa: r.ok ? mapa : null,
   };
 }

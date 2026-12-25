@@ -97,8 +97,7 @@ test("ANTES de transmitir se anota: en el servidor, la línea `emitido` precede 
   assert.equal((s.match(/filtrada\.texto/g) ?? []).length, 2, "el texto del sobre se usa sólo para la huella y para salir");
 });
 
-// §asesor-A8.5 (PR 2): el transmisor pasa de UNA escritura a DOS —la bitácora y las propuestas—, y
-// ninguna es el ledger. El ledger lo escriben SÓLO las puertas de siempre, desde la terminal.
+// Neither durable audit/proposal writes nor the optional temporary receipt may write the ledger.
 test("ningún archivo de lib/asesor importa una escritura del ledger (openLedger, DatabaseSync, persistirModelo, guardarDeclaracion)", () => {
   // `ledger-sintetico.mjs` es el arnés que FABRICA el ledger sintético de las pruebas (en un
   // temporal); no está en la clausura del transmisor, y eso se afirma abajo.
@@ -109,10 +108,7 @@ test("ningún archivo de lib/asesor importa una escritura del ledger (openLedger
   assert.ok(prohibido.test(leer(ARNES)), "control: el detector ve el arnés que sí abre el ledger");
 });
 
-test("el transmisor dice sus DOS escrituras, y las propuestas están en su clausura (no el arnés sintético)", () => {
-  const s = leer("scripts/asesor-mcp.mjs");
-  assert.match(s, /Escribe a disco DOS cosas y ninguna lleva cifras/);
-  assert.match(s, /El ledger NO lo escribe nunca/);
+test("The transmitter reaches proposal storage but never the synthetic ledger writer", () => {
   const vistos = new Set();
   const pendientes = [...TRANSMISOR_EXENTO];
   while (pendientes.length) {
@@ -134,7 +130,7 @@ test("LANZADOR_DE_CLAUDE nombra UN archivo, sin acceso a sobres, compuerta, mode
   const codigo = sinComentarios(leer(LANZADOR_DE_CLAUDE[0]));
   const imports = [...codigo.matchAll(/\bfrom\s+["']([^"']+)["']/g)].map((m) => m[1]);
   assert.deepEqual(imports.filter((x) => x.startsWith(".")).sort(), [
-    "../fecha-local.mjs", "../finance-recognizers.mjs", "./bitacora-disco.mjs", "./bitacora.mjs", "./candado-consulta.mjs", "./junta.mjs",
+    "../fecha-local.mjs", "../finance-recognizers.mjs", "./bitacora-disco.mjs", "./bitacora.mjs", "./candado-consulta.mjs", "./cfo-model.mjs", "./junta.mjs",
   ], "un import nuevo del lanzador es una puerta nueva hacia el sobre o el libro");
   assert.doesNotMatch(codigo, /\b(?:filtrarSalida|HERRAMIENTAS|openLedger|abrirLedgerLectura|DatabaseSync|leerModeloAsesor)\b/);
   // «Lo que corre solo» only looks the program up on the PATH before it turns the weekly meeting on (as `ops/cfo-junta.sh`

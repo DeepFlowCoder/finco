@@ -273,9 +273,9 @@ test("§CONTRATO-2 · las clases de hueco son las negativas de las acciones + la
 
 test("§CONTRATO-3 · el contrato no importa nada, y las páginas que existen son las que el despacho dibuja", () => {
   const fuente = readFileSync(join(LIB, "contrato.mjs"), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
-  assert.deepEqual([...fuente.matchAll(/^import .*from "([^"]+)"/gm)].map((m) => m[1]), ["./contrato-puesta.mjs", "./contrato-limites.mjs", "./contrato-linea.mjs", "./contrato-aparatos.mjs", "./contrato-agentes.mjs", "./contrato-contador.mjs"]);
-  for (const parte of ["contrato-puesta.mjs", "contrato-limites.mjs", "contrato-linea.mjs", "contrato-aparatos.mjs", "contrato-agentes.mjs", "contrato-contador.mjs"]) assert.doesNotMatch(readFileSync(join(LIB, parte), "utf8").replace(/^\s*(\/\/|\*|\/\*).*$/gm, ""), /\bimport\b/, parte);
-  assert.deepEqual([...PAGINAS].sort(), ["actividad", "anotar", "apagada", "aparatos", "aplicar", "asesor-propuestas", "baja", "buscar", "cola", "confirmar", "contador", "corregir", "escenario", "estados", "etiquetas", "ficha", "gasto", "grupos", "historial", "huecos", "ingreso", "novedades", "ordenarCompras", "pagos", "portada", "presupuesto", "propuestas", "rechazo", "refinanciar", "registro", "reglas", "saldoHoy", "semana", "suscripciones", "tablero", "vivienda"]);
+  assert.deepEqual([...fuente.matchAll(/^import .*from "([^"]+)"/gm)].map((m) => m[1]), ["./contrato-cfo.mjs", "./contrato-puesta.mjs", "./contrato-limites.mjs", "./contrato-linea.mjs", "./contrato-aparatos.mjs", "./contrato-agentes.mjs", "./contrato-contador.mjs"]);
+  for (const parte of ["contrato-cfo.mjs", "contrato-puesta.mjs", "contrato-limites.mjs", "contrato-linea.mjs", "contrato-aparatos.mjs", "contrato-agentes.mjs", "contrato-contador.mjs"]) assert.doesNotMatch(readFileSync(join(LIB, parte), "utf8").replace(/^\s*(\/\/|\*|\/\*).*$/gm, ""), /\bimport\b/, parte);
+  assert.deepEqual([...PAGINAS].sort(), ["actividad", "anotar", "apagada", "aparatos", "aplicar", "asesor-propuestas", "baja", "buscar", "cfo", "cola", "confirmar", "contador", "corregir", "escenario", "estados", "etiquetas", "ficha", "gasto", "grupos", "historial", "huecos", "ingreso", "novedades", "ordenarCompras", "pagos", "portada", "presupuesto", "propuestas", "rechazo", "refinanciar", "registro", "reglas", "saldoHoy", "semana", "suscripciones", "tablero", "vivienda"]);
   // La política del referente ya no vive en el contrato: es UNA para las tres superficies con portero.
   assert.equal(REFERENTE_DE_PORTERO, "same-origin");
 });
@@ -337,7 +337,7 @@ test("§CONTRATO-SUG · la sugerencia de la tarjeta se valida FAIL-CLOSED: su ca
 // ─────────────────────────────────────────────────────────────────────────────────────────
 
 const MODULOS = [
-  "contrato.mjs", "contrato-puesta.mjs", "contrato-limites.mjs", "contrato-linea.mjs", "contrato-aparatos.mjs", "contrato-agentes.mjs", "contrato-contador.mjs", "pantallas/ingreso.mjs", "portero.mjs", "insumos.mjs", "app.mjs",
+  "contrato.mjs", "contrato-cfo.mjs", "contrato-puesta.mjs", "contrato-limites.mjs", "contrato-linea.mjs", "contrato-aparatos.mjs", "contrato-agentes.mjs", "contrato-contador.mjs", "pantallas/ingreso.mjs", "portero.mjs", "insumos.mjs", "app.mjs",
   // «¿Quién eres?» en la Mac (recibo 0396): el juez PURO y su pantalla.
   "quien-mac.mjs", "pantallas/quien.mjs",
   // D-GASTO 2026-11-11: el JS ACOTADO de «Tu gasto», exportado como TEXTO (la única excepción de D6).
@@ -349,7 +349,7 @@ const MODULOS = [
   "pantallas/registro.mjs", "pantallas/ficha.mjs", "pantallas/baja.mjs", "pantallas/refinanciar.mjs", "pantallas/contador.mjs", "pantallas/salidas.mjs", "salidas-de-la-mac.mjs",
   "pantallas/huecos.mjs",
   "pantallas/escenario.mjs",
-  "pantallas/gasto.mjs", "pantallas/suscripciones.mjs", "pantallas/presupuesto.mjs", "pantallas/semana.mjs", "pantallas/actividad.mjs",
+  "pantallas/gasto.mjs", "pantallas/suscripciones.mjs", "pantallas/presupuesto.mjs", "pantallas/semana.mjs", "pantallas/cfo.mjs", "pantallas/cfo-words.mjs", "pantallas/cfo-ripples.mjs", "pantallas/actividad.mjs",
   "pantallas/saldo-hoy.mjs",
   "pantallas/anotar.mjs",
   "pantallas/confirmar.mjs",
@@ -953,7 +953,6 @@ test("§VISTA-NOMBRES · ninguna pantalla del hogar sintético muestra un id de 
     const leidas = Object.fromEntries(paginas.map((f) => [f, readFileSync(join(dir, f), "utf8")]));
     for (const [f, html] of Object.entries(leidas)) {
       assert.deepEqual([...new Set(loQueSeLee(html).match(ID_INTERNO) ?? [])], [], `${f} muestra ids internos`); assert.doesNotMatch(html, /(?:href|action)="\/bandeja/, `${f} apunta a /bandeja (ya no es pantalla, FIC-99)`); for (const [a] of html.matchAll(/<a\b[^>]*href="\/estados(?!#)[^>]*>/g)) assert.match(a, /data-guarda=/, `${f}: un enlace a elegir PDF sin guarda deja a la pareja en un callejón`);
-      // La misma cabeza y los CUATRO destinos, también al simular, guardar o rechazar (0363).
       // La puerta del teléfono tiene su propia navegación; el volcado la incluye por separado.
       if (/^hogar-(entrada|rechazo)\.html$/.test(f)) {
         assert.ok(html.includes('action="/entrar"'), `${f}: sólo enrolamiento antes de la sesión`);
@@ -969,9 +968,10 @@ test("§VISTA-NOMBRES · ninguna pantalla del hogar sintético muestra un id de 
         const cabeza = html.match(/<div class="cabeza">([\s\S]*?)<\/nav>/)[1];
         const tabbar = html.match(/<nav class="tabbar" aria-label="Secciones">([\s\S]*?)<\/nav>/)[1];
         const destinos = [RUTAS.tablero, RUTAS.gasto, RUTAS.presupuesto, RUTAS.registro];
+        if (!/^(hogar-|mac-tablero-pareja)/.test(f)) destinos.push(RUTAS.cfo);
         for (const nav of [cabeza, tabbar]) {
           const enlaces = [...nav.matchAll(/<a (?:class="destino" )?href="([^"]+)"/g)].map((m) => m[1]);
-          assert.deepEqual(enlaces.filter((r) => r !== RUTAS.portada), destinos, `${f}: cuatro destinos en orden (FIC-48 pregunta 4 = juntar, recibo 0348 precisado)`);
+          assert.deepEqual(enlaces.filter((r) => r !== RUTAS.portada), destinos, `${f}: authorized destinations in order`);
         }
         assert.doesNotMatch(html, /<p class="sub">|← [Tt]ablero del hogar|App local ·/, `${f}: sin subtítulo de sistema ni vuelta redundante`);
         if (/^(registro|ficha|baja)/.test(f)) {

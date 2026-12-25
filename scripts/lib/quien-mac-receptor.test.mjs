@@ -72,7 +72,7 @@ test("QV · LIVE: the Mac asks who you are; the chosen partner signs `pareja:mac
   assert.equal(tarjeta.status, 0, tarjeta.stderr);
   guardarPersonas(join(tmp, "data", "hogar"), PERSONAS);
   mkdirSync(dirname(entrada), { mode: 0o700 });
-  const h = await encender(["--app", "--entrada", entrada, "--db", db, "--store", store, "--raiz", tmp, "--local", join(tmp, "local.json"),
+  const h = await encender(["--app", "--entrada", entrada, "--bitacora", join(tmp, "advisor"), "--db", db, "--store", store, "--raiz", tmp, "--local", join(tmp, "local.json"),
     "--reclasificaciones", join(tmp, "recl.json"), "--sesion", join(tmp, "ses.json"), "--estados", join(tmp, "estados")], env);
   t.after(() => h.hijo.kill("SIGKILL"));
   for (let i = 0; i < 50 && !existsSync(entrada); i++) await new Promise((ok) => setTimeout(ok, 100));
@@ -114,6 +114,9 @@ test("QV · LIVE: the Mac asks who you are; the chosen partner signs `pareja:mac
   assert.match(aviso.texto, /<section[^>]*data-montos-ocultos>[^]*?<input type="hidden" name="ocultar" value="0">[^]*?>Mostrar montos<\/button>/, "the notice keeps «Mostrar montos» for the partner");
   assert.equal((await post(RUTAS.montos, { ocultar: "0", volver: RUTAS.registro })).codigo, 303);
   assert.doesNotMatch((await pedir(h.puerto, { ruta: RUTAS.registro, cabeceras: { cookie } })).texto, /data-montos-ocultos/, "shown again");
+  assert.doesNotMatch(portada.texto, /href="\/cfo"/);
+  assert.equal((await pedir(h.puerto, { ruta: RUTAS.cfo, cabeceras: { cookie } })).codigo, 403);
+  assert.equal((await post(RUTAS.cfoModel, { model: 'sonnet' })).codigo, 403);
 
   // PP5: el paso Estados queda como aviso; forjar cualquiera de sus POST sigue dando 403.
   const puesta = await pedir(h.puerto, { ruta: RUTAS.registro, cabeceras: { cookie } });

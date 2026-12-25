@@ -1,5 +1,5 @@
 // The conditions under which the household's totals leave toward Claude: ONE constant owns the text, and the screens
-// («Lo que corre solo», «Tu semana») and the terminal (`scripts/asesor.mjs`) say it from here. PURE: no disk, no clock.
+// («Lo que corre solo», «Tu semana», «Tu CFO») and the terminal (`scripts/asesor.mjs`) say it from here. PURE: no disk, no clock.
 //
 // Sources, read on FECHA_DE_CONSULTA (re-read them before changing a sentence; a line whose source moved is stale):
 //  - consumer retention and training: the provider's privacy-center articles listed in `FUENTES`;
