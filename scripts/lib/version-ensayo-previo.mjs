@@ -92,7 +92,7 @@ async function encenderYMirar({ app, carpeta, puerto, fetchFn, codigoDeFallo, tm
 /**
  * Rehearses the new `app` on a private copy of the ledger at `libro`: migrate it with the new code, start the new
  * server on it and open «Tu registro». The copy never leaves a private temporary folder and is always removed.
- * `trabajo` is the folder the copy of the ledger and the server's TMPDIR live in: the volume when it is active, never the clear system folder.
+ * `trabajo` is the folder the copy of the ledger and the server's TMPDIR live in: the volume when it is active, the system's temporary folder otherwise.
  * `puerto` fixes the port the rehearsal server listens on (a free random one by default).
  * @throws falloVersion("version-ensayo-migracion") when the migration fails, `version-ensayo-arranque` when it does not start.
  */
@@ -107,8 +107,9 @@ export async function ensayarVersionNueva({ app, libro, fetchFn, puerto = null, 
     for (const sufijo of ["", "-wal", "-shm"]) {
       if (existsSync(libro + sufijo)) { copyFileSync(libro + sufijo, copia + sufijo); chmodSync(copia + sufijo, 0o600); }
     }
+    // The package's ledger confinement admits its own tree and TMPDIR: the copy lives in `trabajo`, so the migration needs it as TMPDIR, like the server.
     const nodo = join(app, "Contents/Resources/bin/node");
-    try { await correr(nodo, ["--input-type=module", "-e", GUION_MIGRAR, copia], { env: entornoDe({}), cwd: join(app, "Contents/Resources/codigo") }); }
+    try { await correr(nodo, ["--input-type=module", "-e", GUION_MIGRAR, copia], { env: entornoDe({ TMPDIR: tmp }), cwd: join(app, "Contents/Resources/codigo") }); }
     catch { throw falloVersion("version-ensayo-migracion"); }
     await encenderYMirar({ app, carpeta, puerto: puerto ?? await puertoLibre(), fetchFn, codigoDeFallo: "version-ensayo-arranque", tmp });
   } finally { rmSync(tmp, { recursive: true, force: true }); }

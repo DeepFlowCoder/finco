@@ -162,3 +162,18 @@ test("the rehearsal's copy of the ledger and the server's temporary folder live 
   for (const v of vistas) { assert.equal(v.dentro.length, 1); assert.match(v.dentro[0], /^finco-abrir-/); assert.equal(v.fuera, carpetas); }
   assert.deepEqual(readdirSync(trabajo), []);
 });
+
+test("the migration of the rehearsal opens a copy that lives outside the system's temporary folder", { timeout: 240_000 }, async (t) => {
+  // Intent: FINC-71 part volumen-cifrado, (4), review FINC-210: the package's confinement admits only its tree and its TMPDIR, and the volume is neither.
+  const h = hogar(t);
+  const { app, sust } = paquete(t, h.base, "v1.8");
+  await entorno(t, sust);
+  const trabajo = mkdtempSync(join(tmpdir(), "trabajo-ensayo-"));
+  const otroTmp = mkdtempSync(join(tmpdir(), "otro-tmp-"));
+  t.after(() => rmSync(trabajo, { recursive: true, force: true }));
+  t.after(() => rmSync(otroTmp, { recursive: true, force: true }));
+  const antes = process.env.TMPDIR;
+  process.env.TMPDIR = otroTmp;
+  t.after(() => { if (antes === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = antes; });
+  await ensayarVersionNueva({ app, libro: h.libro, fetchFn: fetch, puerto: Number(process.env.PUERTO_APP), trabajo });
+});
