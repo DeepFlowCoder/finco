@@ -28,6 +28,7 @@ import { exigirAppCerrada } from "./version-registro.mjs";
 import { migrate } from "./ledger.mjs";
 import { MIGRACIONES_DEL_CODIGO } from "./guardia-esquema.mjs";
 import { crearPunto, verificarPunto } from "./restauracion-disco.mjs";
+import { podarAntesDeImportar } from "./copias-que-caducan.mjs";
 import { hoyLocal, horaLocal } from "./fecha-local.mjs";
 
 /** The most a source may expand to; a declared size is a claim, so the real reads are bounded again entry by entry. */
@@ -459,6 +460,8 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
       if (dueno.isSymbolicLink() || !dueno.isDirectory()) throw falloDatos("datos-enlace", "La carpeta de respaldos es un enlace: no guardo ahí. No se cambió nada.");
       chmodSync(carpeta, 0o700);
       antes = (await exportarDatos({ raiz, destino: join(carpeta, nombreDeRespaldo(carpeta, ahora)), ahora, yaBloqueado: true, sinReemplazar: true, sincroniza: sinNube, permitirSinDatos: true, carpetaAprobada: dueno, ganchos: ganchos.respaldo })).destino;
+      // Pruning is housekeeping: a failure to remove an old copy must not undo an import that is safe to run.
+      try { podarAntesDeImportar({ carpeta, conservar: antes }); } catch { /* the copies stay until the next import */ }
     }
     prep = mkdtempSync(join(raiz, ".finco-importar-"));
     chmodSync(prep, 0o700);

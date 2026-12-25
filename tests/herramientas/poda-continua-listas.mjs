@@ -365,7 +365,6 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/rellenar-alcance.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["PERFILES_CON_BLOQUE_DE_RESUMEN","VEREDICTOS_POSITIVOS"] },
   { archivo: "scripts/lib/renglon-ausente.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["UMBRAL_RENGLON_VACIO","MIN_PASOS_TIPICOS","EVIDENCIAS","CEGUERAS","caeEnColumnaDeDinero","GLOSAS_DE_GEOMETRIA"] },
   { archivo: "scripts/lib/resolver-cuenta.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["SIN_CARPETA","discriminadoresDeCuenta"] },
-  { archivo: "scripts/lib/restauracion-disco.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["RETENCION_RESTAURACION"] },
   { archivo: "scripts/lib/revision-documento.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["VERSION_REVISIONES","TOPE_CORRECCIONES","erroresDeRevision"] },
   { archivo: "scripts/lib/revision-documento.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["ESTADOS_DE_REVISION","INTENTOS_DE_REVISION","CAMBIOS_DE_LECTURA","BASES_DE_REVISION"] },
   { archivo: "scripts/lib/revision-semanal-disco.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["RESPUESTAS_SEMANALES"] },
