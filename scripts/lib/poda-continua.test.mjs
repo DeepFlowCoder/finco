@@ -36,10 +36,45 @@ test("un importador de prueba no cuenta como uso de producción", () => {
   const archivos = [
     { ruta: "scripts/lib/a.mjs", texto: "export const usada = 1;\nexport const solaPrueba = 2;\n" },
     { ruta: "scripts/lib/b.mjs", texto: 'import { usada } from "./a.mjs";\nconsole.log(usada);\n' },
-    { ruta: "scripts/lib/a.test.mjs", texto: 'import { solaPrueba } from "./a.mjs";\n' },
+    { ruta: "scripts/lib/a.test.mjs", texto: 'import { solaPrueba } from "./a.mjs";\nassert.equal(solaPrueba, 2);\n' },
   ];
   const hallazgos = exportacionesSinImportador(archivos, resolver);
   assert.deepEqual(hallazgos, [{ archivo: "scripts/lib/a.mjs", nombre: "solaPrueba", uso: "solo-pruebas" }]);
+});
+
+test("an imported name the importer's code never reads is not a use", () => {
+  const archivos = [
+    { ruta: "scripts/lib/a.mjs", texto: [
+      "export const llamada = 1;", "export const muerta = 2;", "export const conAlias = 3;", "export const aliasMuerto = 4;",
+      "export const enComentario = 5;", "export const comoPropiedad = 6;", "export const esparcida = [];",
+    ].join("\n") },
+    { ruta: "scripts/lib/b.mjs", texto: [
+      'import { llamada, muerta, conAlias as c, aliasMuerto as m, enComentario, comoPropiedad, esparcida } from "./a.mjs";',
+      "// enComentario is named only here, in a comment",
+      'const s = "enComentario";',
+      "const o = { x: 1 }; console.log(o.comoPropiedad, o?.comoPropiedad);",
+      "console.log(llamada, c, [...esparcida]);",
+    ].join("\n") },
+    { ruta: "scripts/lib/a.test.mjs", texto: 'import { muerta } from "./a.mjs";\nassert.equal(muerta, 2);\n' },
+  ];
+  assert.deepEqual(exportacionesSinImportador(archivos, resolver), [
+    { archivo: "scripts/lib/a.mjs", nombre: "muerta", uso: "solo-pruebas" },
+    { archivo: "scripts/lib/a.mjs", nombre: "aliasMuerto", uso: "ninguno" },
+    { archivo: "scripts/lib/a.mjs", nombre: "enComentario", uso: "ninguno" },
+    { archivo: "scripts/lib/a.mjs", nombre: "comoPropiedad", uso: "ninguno" },
+  ]);
+});
+
+test("a namespace named only in a comment or as a property is not used whole", () => {
+  const archivos = [
+    { ruta: "scripts/lib/a.mjs", texto: "export const leida = 1;\nexport const muerta = 2;\n" },
+    { ruta: "scripts/b.mjs", texto: [
+      '// the acts live in lib/a/: a is the namespace below',
+      'import * as a from "./lib/a.mjs";',
+      "const otra = {}; console.log(otra.a, a.leida);",
+    ].join("\n") },
+  ];
+  assert.deepEqual(exportacionesSinImportador(archivos, resolver).map((h) => h.nombre), ["muerta"]);
 });
 
 test("un espacio de nombres cuenta sólo los miembros que el módulo lee", () => {
@@ -84,9 +119,9 @@ test("a re-export is not a use: a name only tests import through a facade is rep
     { ruta: "scripts/lib/ledger.mjs", texto: 'export {\n  leerMetas, insertSnapshot,\n} from "./ledger/reconciliacion.mjs";\n' },
     { ruta: "scripts/lib/huecos-lista.mjs", texto: "export function peticionDeFormulario() {}\nexport const VIAS = [];\n" },
     { ruta: "scripts/lib/acciones/huecos.mjs", texto: 'export { peticionDeFormulario as pedidoDeFormulario, VIAS as VIAS_DE_HUECO } from "../huecos-lista.mjs";\n' },
-    { ruta: "scripts/lib/tablero.mjs", texto: 'import { leerMetas } from "./ledger.mjs";\nimport { pedidoDeFormulario } from "./acciones/huecos.mjs";\n' },
-    { ruta: "scripts/lib/ledger.test.mjs", texto: 'import { insertSnapshot } from "./ledger.mjs";\n' },
-    { ruta: "scripts/lib/acciones/huecos.test.mjs", texto: 'import { VIAS_DE_HUECO } from "./huecos.mjs";\n' },
+    { ruta: "scripts/lib/tablero.mjs", texto: 'import { leerMetas } from "./ledger.mjs";\nimport { pedidoDeFormulario } from "./acciones/huecos.mjs";\nleerMetas(db); pedidoDeFormulario();\n' },
+    { ruta: "scripts/lib/ledger.test.mjs", texto: 'import { insertSnapshot } from "./ledger.mjs";\ninsertSnapshot(db, {});\n' },
+    { ruta: "scripts/lib/acciones/huecos.test.mjs", texto: 'import { VIAS_DE_HUECO } from "./huecos.mjs";\nassert.ok(VIAS_DE_HUECO);\n' },
   ];
   assert.deepEqual(exportacionesSinImportador(archivos, resolver), [
     { archivo: "scripts/lib/ledger/reconciliacion.mjs", nombre: "insertSnapshot", uso: "solo-pruebas" },
@@ -98,8 +133,8 @@ test("export * passes on what the facade does not define itself, and only the na
   const archivos = [
     { ruta: "scripts/lib/pdf-estado/hsbc.mjs", texto: "export function esMovimientoHSBC() {}\nexport function extraerTotalesHSBC() {}\nexport const PERFILES = {};\n" },
     { ruta: "scripts/lib/pdf-estado.mjs", texto: 'export * from "./pdf-estado/hsbc.mjs";\nexport const PERFILES = {};\n' },
-    { ruta: "scripts/ingesta-pdf.mjs", texto: 'import { extraerTotalesHSBC, PERFILES } from "./lib/pdf-estado.mjs";\n' },
-    { ruta: "scripts/lib/pdf-estado.test.mjs", texto: 'import { esMovimientoHSBC } from "./pdf-estado.mjs";\n' },
+    { ruta: "scripts/ingesta-pdf.mjs", texto: 'import { extraerTotalesHSBC, PERFILES } from "./lib/pdf-estado.mjs";\nextraerTotalesHSBC(PERFILES);\n' },
+    { ruta: "scripts/lib/pdf-estado.test.mjs", texto: 'import { esMovimientoHSBC } from "./pdf-estado.mjs";\nesMovimientoHSBC();\n' },
   ];
   assert.deepEqual(exportacionesSinImportador(archivos, resolver), [
     { archivo: "scripts/lib/pdf-estado/hsbc.mjs", nombre: "esMovimientoHSBC", uso: "solo-pruebas" },

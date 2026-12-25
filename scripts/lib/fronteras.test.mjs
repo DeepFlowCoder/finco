@@ -43,6 +43,30 @@ test("el extractor ve los imports reales y no los de comentarios, cadenas ni tex
   assert.equal(importsDe('x\ny\nimport { a } from "./uno.mjs";')[0].linea, 3);
 });
 
+test("a static import reads only the names its module's code uses, never a comment, string, property or JSDoc type", () => {
+  const texto = [
+    'import def, { a, b as bb, c, d, e, "f-g" as fg } from "./uno.mjs";',
+    'import * as ns from "./dos.mjs";',
+    'import * as entero from "./tres.mjs";',
+    'import * as soloComentario from "./cuatro.mjs";',
+    'import "./efecto.mjs";',
+    'export { h } from "./cinco.mjs";',
+    '// c is named in this comment; soloComentario too',
+    '/** @param {typeof d} x */',
+    'const s = "e";',
+    'const o = { y: 1 }; o.c; o?.d;',
+    'console.log(def(a, ...bb), `${fg}`, ns.uno, ns?.dos, entero, ns.uno.tres);',
+  ].join("\n");
+  assert.deepEqual(importsDe(texto).map((i) => [i.especificador, i.leidos]), [
+    ["./uno.mjs", ["default", "a", "b", "f-g"]],
+    ["./dos.mjs", ["uno", "dos"]],
+    ["./tres.mjs", ["*"]],
+    ["./cuatro.mjs", []],
+    ["./efecto.mjs", []],
+    ["./cinco.mjs", undefined],
+  ]);
+});
+
 test("el mapa de capas pone cada módulo donde SPEC-app-local§2 lo dice", () => {
   const caso = {
     "scripts/ledger-cli.mjs": "entrada",
