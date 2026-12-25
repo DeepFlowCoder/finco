@@ -340,3 +340,18 @@ In addition to the shared monthly audit and reviewable proposals, the transmitte
 and outcome to a private file for one local run. Never copy questions, account names, amounts or envelopes
 into it. The launcher removes its temporary directory when it finishes; an abrupt exit can leave it behind.
 The receipt describes delivery; only the shared audit decides whether an envelope can leave.
+
+## FC-Entry 110 — raise the monthly envelope cap from 60 to 150
+
+**Ratifies:** that the CFO may send up to 150 envelopes per calendar month to Claude, up from the 60 of
+`§frontera-D5`. This widens how much leaves the Mac, so it is its own decision (`§frontera-R0`).
+
+`TOPE_SOBRES_POR_MES` is 150. The per-run ceiling `TOPE_MAX_POR_CORRIDA` stays at 8, and what an envelope may
+hold does not change: totals and pseudonyms, the same eleven tools, the same transmitter and audit. Every text that
+states the cap reads it from the constant, including the counter on «Tu CFO».
+
+**GO:** the captain chose 150 on the plan for the «Tu CFO» tab (question `tope_finco`), as about 55 questions a month
+beside the weekly meetings; with 60 the tab left room for about 10.
+
+Costs: up to 2.5 times as many envelopes may leave the Mac in a month. The cap is a ceiling, not a rate: a month that
+asks little sends little.

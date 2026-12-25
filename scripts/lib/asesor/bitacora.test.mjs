@@ -18,8 +18,8 @@ const emitida = (fecha, n) => lineaDeBitacora({
   huella: huellaDeSobre(`sobre-${n}`, CLAVE), n_mes: n,
 });
 
-test("§D5 · el tope es 60 por mes y se declara UNA sola vez", () => {
-  assert.equal(TOPE_SOBRES_POR_MES, 60);
+test("§D5 · el tope es 150 por mes y se declara UNA sola vez", () => {
+  assert.equal(TOPE_SOBRES_POR_MES, 150);
   // Ni el servidor ni otro módulo del asesor lo escriben como literal: lo importan.
   const dir = join(RAIZ, "scripts/lib/asesor");
   const fuentes = [join(RAIZ, "scripts/asesor-mcp.mjs"), join(RAIZ, "scripts/asesor.mjs"),
@@ -101,11 +101,11 @@ test("el contador cuenta SÓLO lo emitido del mes; las negativas y otros meses n
   assert.equal(contarDelMes(lineas, "2031-03"), 5);
 });
 
-test("§D5 · la 60 sale; la 61 se niega", () => {
-  const cincuentaYNueve = Array.from({ length: 59 }, (_, i) => emitida(AHORA, i + 1));
-  assert.deepEqual(decidirSalida(cincuentaYNueve, AHORA), { mes: "2031-04", n_mes: 59, permitido: true, tope: 60 });
-  const sesenta = [...cincuentaYNueve, emitida(AHORA, 60)];
-  assert.deepEqual(decidirSalida(sesenta, AHORA), { mes: "2031-04", n_mes: 60, permitido: false, tope: 60 });
+test("§D5 · la 150 sale; la 151 se niega", () => {
+  const ciento49 = Array.from({ length: 149 }, (_, i) => emitida(AHORA, i + 1));
+  assert.deepEqual(decidirSalida(ciento49, AHORA), { mes: "2031-04", n_mes: 149, permitido: true, tope: 150 });
+  const ciento50 = [...ciento49, emitida(AHORA, 150)];
+  assert.deepEqual(decidirSalida(ciento50, AHORA), { mes: "2031-04", n_mes: 150, permitido: false, tope: 150 });
   // El mes siguiente vuelve a empezar.
-  assert.equal(decidirSalida(sesenta, new Date(2031, 4, 1, 0, 0, 1)).permitido, true);
+  assert.equal(decidirSalida(ciento50, new Date(2031, 4, 1, 0, 0, 1)).permitido, true);
 });

@@ -108,7 +108,7 @@ test("la junta sale sola: se guarda en seudónimos con 0600, «Tu semana» la di
     assert.ok(j > 0 && j < v.cuerpo.indexOf('data-consulta-cfo href="/cfo"'), "the saved meeting precedes the conversation link");
     assert.match(v.cuerpo, /Consulta del CFO, no veredicto/);
     assert.match(v.cuerpo, /Paga primero la tarjeta Alfa sint\./, "los nombres reales sólo en pantalla");
-    assert.match(v.cuerpo, /Gastó 7 sobres de 60 al mes/);
+    assert.match(v.cuerpo, /Gastó 7 sobres de 150 al mes/);
 
     const aviso = readFileSync(e.osascript, "utf8");
     assert.ok(aviso.includes("Tu CFO dejó la junta de la semana: ábrela en Tu semana"));
@@ -183,7 +183,7 @@ test("la siguiente junta REEMPLAZA a la anterior: sólo hay una guardada, sin re
   } finally { e.limpiar(); }
 });
 
-test("con 53 sobres gastados no se lanza claude y se guarda el motivo; con 52 sí sale", async () => {
+test("con 143 sobres gastados no se lanza claude y se guarda el motivo; con 142 sí sale", async () => {
   const e = entorno();
   try {
     await sembrado(e);
@@ -193,7 +193,7 @@ test("con 53 sobres gastados no se lanza claude y se guarda el motivo; con 52 s�
     assert.match(r.stdout, /no salió \[sin-sobres-libres\]/);
     assert.equal(existsSync(e.log), false, "no se lanzó claude");
     assert.equal(existsSync(e.osascript), false, "sin junta no hay aviso de junta lista");
-    assert.equal(lineasDe(e.bitacora).length, 53);
+    assert.equal(lineasDe(e.bitacora).length, 143);
     const g = leerJunta(e.bitacora).junta;
     assert.deepEqual([g.ok, g.motivo, g.respuesta], [false, "sin-sobres-libres", null]);
     const v = await paginaSemana(e);
@@ -205,7 +205,7 @@ test("con 53 sobres gastados no se lanza claude y se guarda el motivo; con 52 s�
     sembrarSobres(f.bitacora, TOPE_SOBRES_POR_MES - META_SOBRES_DE_LA_JUNTA);
     assert.equal(f.correr().status, 0);
     assert.equal(existsSync(f.log), true);
-    assert.equal(lineasDe(f.bitacora).filter((l) => l.resultado === "emitido").length, 59, "52 + 7");
+    assert.equal(lineasDe(f.bitacora).filter((l) => l.resultado === "emitido").length, 149, "142 + 7");
   } finally { f.limpiar(); }
 });
 

@@ -2,7 +2,7 @@
 # The weekly CFO meeting runs on its own while this launchd agent runs: Mondays at 8:00, after the 7:30 pass of the rules CFO
 # (`ops/cfo.sh`). It runs `scripts/cfo-junta.mjs`, which launches `claude` the same way «Tu CFO» does and leaves the last
 # meeting in data/asesor/ (SPEC-finanzas§asesor-A9, FC-Entry 080). Only the captain installs and removes it. There is no «run»
-# command and no effect on install: the first meeting is at the set time and it spends from the 60 envelopes a month (at most
+# command and no effect on install: the first meeting is at the set time and it spends from the 150 envelopes a month (at most
 # 8 per meeting). `plist` prints what would be installed, without asking launchd and without needing `claude`.
 # Does the SAME as «Lo que corre solo» in Tu registro: both run lib/agentes-disco.mjs, the app directly and this wrapper through
 # `scripts/agentes.mjs` (see ops/agentes-comun.sh), with the same guards, write lock and recovery.

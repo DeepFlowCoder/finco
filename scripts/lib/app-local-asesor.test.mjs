@@ -96,6 +96,6 @@ test("la pantalla del asesor trae las instrucciones de la junta del CFO, sin com
   assert.deepEqual(validarEstado({ ...estado, junta: { nombre: 1 } }), ["asesor-propuestas.junta:forma"]);
   const html = paginaPropuestasAsesor(estado);
   assert.ok(html.includes(instrucciones.split("\n")[0]));
-  assert.match(html, new RegExp(`${PASOS_DE_LA_JUNTA.length} sobres de los 60`));
+  assert.match(html, new RegExp(`${PASOS_DE_LA_JUNTA.length} sobres de los 150`));
   assert.deepEqual(juzgarPagina(html), []);
 });

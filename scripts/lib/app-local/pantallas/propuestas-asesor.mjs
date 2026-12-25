@@ -2,6 +2,7 @@
 
 import { esc } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";
+import { TOPE_SOBRES_POR_MES } from "../../asesor/bitacora.mjs";
 import { pagina, bloqueHueco, oculto } from "./marco.mjs";
 
 const lista = (o) => Object.entries(o ?? {}).map(([k, v]) => `<li><code>${esc(k)}</code>: ${esc(v)}</li>`).join("");
@@ -32,7 +33,7 @@ ${simulacion}</section>`;
 function bloqueJunta(j) {
   if (!j) return "";
   return `<section class="caja"><h2>Junta semanal de «${esc(j.nombre)}»</h2>
-<p>Crea en Claude Desktop un proyecto con ese nombre y pega estas instrucciones. Una junta completa usa ${esc(j.sobres)} sobres de los 60 del mes; abre un chat sin historial para cada una.</p>
+<p>Crea en Claude Desktop un proyecto con ese nombre y pega estas instrucciones. Una junta completa usa ${esc(j.sobres)} sobres de los ${TOPE_SOBRES_POR_MES} del mes; abre un chat sin historial para cada una.</p>
 <details><summary>Ver las instrucciones</summary><textarea readonly rows="22" style="width:100%" aria-label="Instrucciones del proyecto ${esc(j.nombre)}">${esc(j.instrucciones)}</textarea></details></section>`;
 }
 

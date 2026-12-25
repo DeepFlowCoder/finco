@@ -18,10 +18,10 @@ import { NOMBRES_DE_HERRAMIENTA, NIVEL_DE_HERRAMIENTA } from "./herramientas.mjs
 
 /**
  * EL TOPE, declarado UNA vez. Decisión del capitán 2026-10-07 (`§frontera-D5` para el dominio
- * asesor): **60 sobres por mes calendario**. Toda respuesta de herramienta que sale con datos
+ * asesor), ensanchada de 60 a 150 por FC-Entry 110: **150 sobres por mes calendario**. Toda respuesta de herramienta que sale con datos
  * cuenta, sea nivel B+C o C puro. Subirlo es ensanchar (`§frontera-R0`): su propio GO.
  */
-export const TOPE_SOBRES_POR_MES = 60;
+export const TOPE_SOBRES_POR_MES = 150;
 
 /**
  * Full meetings use this ceiling whether started by the button or the scheduler (§asesor-A9).
