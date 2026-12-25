@@ -19,6 +19,7 @@ const VERSION = "v7.1";
 const ARCHIVOS = {
   "scripts/lib/uno.mjs": "export const uno = 1;\n",
   "scripts/lib/dos.mjs": "export const dos = 2;\n",
+  "scripts/se\u00f1alar.mjs": "export const senal = 1;\n",
   "scripts/lib/dos.test.mjs": "// test: never in the package\n",
   "db/migrations/0001.sql": "-- invented\n",
   "ops/dev/solo-desarrollo.mjs": "// never in the package\n",
@@ -63,7 +64,7 @@ test("a package built from HEAD passes whatever length its abbreviated commit ha
   writeFileSync(join(e.res, "version"), `${VERSION}-${e.head.slice(0, 9)}\n`);
   assert.doesNotThrow(() => comparar(e));
   const g = extraerDeGit(e.repo, e.head);
-  assert.deepEqual(g.rutas, ["db/migrations/0001.sql", "scripts/lib/dos.mjs", "scripts/lib/uno.mjs", "taxonomy.json"]);
+  assert.deepEqual(g.rutas, ["db/migrations/0001.sql", "scripts/lib/dos.mjs", "scripts/lib/uno.mjs", "scripts/se\u00f1alar.mjs", "taxonomy.json"]);
   g.limpiar();
 });
 
@@ -129,6 +130,20 @@ function copiasDeEmpaquetar(texto) {
   }
   return salida;
 }
+
+// Intent: a real macOS run of the comparison refused a good package because git names scripts/señalar.mjs composed and the package's manifest named it decomposed.
+test("a path spelled decomposed in the package and composed in git is the same path, and an edit under it is still found", () => {
+  const e = escenario("nfd");
+  const compuesto = join(e.codigo, "scripts/se\u00f1alar.mjs"), descompuesto = join(e.codigo, "scripts/sen\u0303alar.mjs");
+  cpSync(compuesto, descompuesto);
+  rmSync(compuesto);
+  e.escribirManifiesto();
+  assert.ok(Object.keys(JSON.parse(readFileSync(join(e.res, MANIFEST_IN_PACKAGE), "utf8")).files).includes("scripts/sen\u0303alar.mjs"), "the fixture's manifest holds the decomposed name");
+  assert.doesNotThrow(() => comparar(e));
+  writeFileSync(descompuesto, "export const senal = 2;\n");
+  e.escribirManifiesto();
+  rechaza(e, "contenido-distinto", "scripts/se\u00f1alar.mjs");
+});
 
 test("COPIAS_FUERA_DEL_CODIGO lists exactly the files empaquetar.sh copies from instalador/ into the app", () => {
   const texto = readFileSync(new URL("../../ops/dev/empaquetar.sh", import.meta.url), "utf8");

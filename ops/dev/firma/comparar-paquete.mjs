@@ -60,11 +60,13 @@ export function compararPaquete({ app, head, version, git }) {
   const r = checkCode({ codeRoot: join(res, "codigo"), manifestText: texto, version, commit: head });
   if (!r.ok) throw rechazo(`manifiesto-no-sostiene-${r.reason}`);
   const manifiesto = parseManifest(texto);
-  const esperadas = new Set(git.rutas), traidas = new Set(Object.keys(manifiesto.files));
-  for (const ruta of [...new Set([...esperadas, ...traidas])].sort()) {
+  // A Mac's volume may hand back a name with its accents decomposed where git stores them composed: the same path, two spellings.
+  const nfc = (r) => r.normalize("NFC");
+  const esperadas = new Map(git.rutas.map((r) => [nfc(r), r])), traidas = new Map(Object.keys(manifiesto.files).map((r) => [nfc(r), r]));
+  for (const ruta of [...new Set([...esperadas.keys(), ...traidas.keys()])].sort()) {
     if (!traidas.has(ruta)) throw rechazo("falta-en-el-paquete", ruta);
     if (!esperadas.has(ruta)) throw rechazo("sobra-en-el-paquete", ruta);
-    if (sha256(readFileSync(join(git.dir, ruta))) !== manifiesto.files[ruta]) throw rechazo("contenido-distinto", ruta);
+    if (sha256(readFileSync(join(git.dir, esperadas.get(ruta)))) !== manifiesto.files[traidas.get(ruta)]) throw rechazo("contenido-distinto", ruta);
   }
   for (const [deGit, enApp] of COPIAS_FUERA_DEL_CODIGO) {
     let traido;
