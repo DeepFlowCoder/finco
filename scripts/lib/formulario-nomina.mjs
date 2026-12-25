@@ -33,7 +33,7 @@ import { CAMPOS } from "./verificacion.mjs";
 // El CSS y el escape viven en `pagina-local.mjs`, no acá: el repo sirve DOS superficies web y
 // la promesa "la página no trae nada de afuera" no se sostiene con dos hojas de estilo. La que
 // se queda atrás es la que un día estrena un `url(...)` que nadie miró.
-import { esc, CSS, envolver, REFERENTE_DE_PORTERO } from "./pagina-local.mjs";
+import { esc, envolver, REFERENTE_DE_PORTERO } from "./pagina-local.mjs";
 
 /** Campos de `tarjeta` que el formulario ofrece. Los cinco verificables de `CAMPOS.tarjeta`
  *  más los tres descriptivos que el CLI acepta y ningún documento respalda. */
