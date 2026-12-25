@@ -43,7 +43,7 @@ if (command === "pour") {
   const n = Object.keys(poured.bottles).length;
   console.log(poured.from === "pin"
     ? `pin-readers: poured the ${n} bottles the pin holds for ${chip} into ${o.into}.`
-    : `pin-readers: poured the ${n} bottles Homebrew offers today for ${chip} into ${o.into}, not pinned ones: packaging will stop and propose the pin.`);
+    : `pin-readers: poured the ${n} bottles Homebrew offers today for ${chip} into ${o.into}, not pinned ones.`);
   process.exit(0);
 }
 if (!o.copies || !o.prefix) fail(USAGE);
