@@ -245,3 +245,14 @@ file: its profile goes in its file and `perfiles.mjs` registers it. **The tests 
 split**: `scripts/lib/pdf-estado-<bank>.test.mjs` (plus `-comun` and `-santander-debito-alto`), with
 the shared helpers in `tests/herramientas/pdf-estado-ayudas.mjs`; they live in `scripts/lib/`, next to
 the other tests, not inside `pdf-estado/` (production code). → recibo 0486 (archivo privado), recibo 0488 (archivo privado).
+
+## The text of a statement is checked against its page before any bank parser reads it
+`extraer-paginas.mjs` runs `texto-que-no-se-ve.mjs` right after `pdftotext -bbox-layout` on the text lane. Three poppler
+probes, each a count: `pdftohtml -hidden` reads more words than without it; a word's box on a 100 dpi gray render
+(`pdftoppm`, read from stdout) holds under 8 of 255 contrast, or the word is under 2 pt tall; a word's centre lies
+outside its page's CropBox (`pdfinfo -box`). A hit throws the closed motive `texto-que-no-se-ve` carrying only the
+count; `ingesta-pdf` exits 1, and `POR_QUE_NO_SE_PUDO` offers «Leer por OCR» (`ocr: true`), never Corregir, which would
+judge against the totals of the unseen text. The OCR read renders with `pdftoppm -cropbox`, so it reads what a viewer
+shows; an OCR read that does not balance goes to Corregir as any OCR read. Why these thresholds: no invented fixture
+statement showed less than 92 contrast or a word under 2.96 pt. The reader missing is `lector-de-pdf-ausente` (exit 3), never a pass.
+The invented variants live in `tests/herramientas/pdf-texto-oculto.mjs`. → receipt 0547.

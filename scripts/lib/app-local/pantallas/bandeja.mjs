@@ -109,6 +109,9 @@ function opcionesDe(f, { sinCarga }) {
 <form method="post" action="${RUTAS.bandejaCargarSimular}#bandeja">${pedidoDe(f)}<div class="botones"><button class="otra" type="submit">Cargar sólo este</button></div></form>
 </details>`;
   }
+  if (f.estado === "no-se-pudo" && f.origen === "carga" && porQueNoSePudo(f.motivo).ocr) {
+    return `<form method="post" action="${RUTAS.bandejaCargarSimular}#bandeja">${oculto("alias", f.alias)}${oculto("periodo", f.periodo)}${oculto("via", "ocr")}<div class="botones"><button class="otra" type="submit">Leer por OCR</button></div></form>`;
+  }
   if (f.estado === "no-se-pudo" && f.origen === "carga") {
     return `<details class="bj-mas"><summary>Intentarlo otra vez</summary>
 <form method="post" action="${RUTAS.bandejaCargarSimular}#bandeja">${pedidoDe(f)}

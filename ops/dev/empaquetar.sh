@@ -3,7 +3,7 @@
 #
 # One dmg PER CHIP (arm64 and x86_64) with finco.app inside and a shortcut to Applications to drag it onto.
 # The app carries EVERYTHING the person would otherwise install with Homebrew: the prebuilt Swift window,
-# official Node, pdftotext/pdftoppm/pdfinfo, tesseract with Spanish and the prebuilt Vision reader, plus
+# official Node, pdftotext/pdftohtml/pdftoppm/pdfinfo, tesseract with Spanish and the prebuilt Vision reader, plus
 # finco's code (only what scripts/lib/instalador-lista.mjs lists: no tests, receipts, specs or developer
 # tools). Ad hoc signed and not notarized, so the first launch asks for "Open Anyway" (instalador/LEEME.md).
 # Resources/licenses carries the license text of each third-party component and NOTICES.txt with the
@@ -76,7 +76,7 @@ if ! lipo -archs "$(readlink -f "$ORIGEN/opt/poppler/bin/pdftotext")" | grep -qw
 fi
 # copies.txt records which real Homebrew file each copy comes from: its licenses follow from that.
 COPIES="$TMP/copies.txt"
-for p in poppler/pdftotext poppler/pdftoppm poppler/pdfinfo tesseract/tesseract; do
+for p in poppler/pdftotext poppler/pdftohtml poppler/pdftoppm poppler/pdfinfo tesseract/tesseract; do
   real="$(readlink -f "$ORIGEN/opt/${p%/*}/bin/${p#*/}")"; cp "$real" "$RES/bin/${p#*/}"; printf 'bin/%s\t%s\n' "${p#*/}" "$real" >> "$COPIES"
 done
 # El lector de Vision, compilado desde el MISMO fuente que usa el código (scripts/lib/vision-ocr.swift).

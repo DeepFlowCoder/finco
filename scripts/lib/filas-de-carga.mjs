@@ -77,7 +77,8 @@ export function filasDeCarga(plan, corrida = null) {
       filas.push({ ...base, estado: "cargado", via: it.via, resultado: { filas_nuevas: it.filas_nuevas ?? null, verificacion: it.verificacion ?? null } });
     } else if (listo) {
       // Se intentó en la última carga y la ingesta lo negó: sigue en el plan, pero NO se dice «listo».
-      const fallo = it && it.fase === "hecho" && it.ok === false && it.via === listo.via;
+      // Un documento de texto leído por OCR porque su texto no se veía sigue siendo `pegar` en el plan.
+      const fallo = it && it.fase === "hecho" && it.ok === false && (it.via === listo.via || it.via === "ocr");
       filas.push(fallo
         ? { ...base, ...conListo, estado: "no-se-pudo", origen: "carga", motivo: it.motivo ?? "rechazado", otro_cargado: g.cargado }
         : { ...base, ...conListo, estado: "listo", otro_cargado: g.cargado });

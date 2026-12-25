@@ -22,6 +22,7 @@ const CLI = join(ROOT, "ops", "dev", "pin-readers.mjs");
 // What empaquetar.sh copies, as `<file in Resources>`, `<formula>/<version>` and the path inside the keg.
 const COPIED = [
   ["bin/pdftotext", "poppler/26.12.0", "bin/pdftotext"],
+  ["bin/pdftohtml", "poppler/26.12.0", "bin/pdftohtml"],
   ["bin/pdftoppm", "poppler/26.12.0", "bin/pdftoppm"],
   ["bin/pdfinfo", "poppler/26.12.0", "bin/pdfinfo"],
   ["bin/tesseract", "tesseract/5.5.5", "bin/tesseract"],
@@ -85,7 +86,7 @@ test("packaging goes on when every copied reader file matches the pin", () => {
   const b = build("matches");
   const r = check(b, writePin(b.dir, expectedPin()));
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /the 10 reader files copied from 5 formulas match the pin for arm64/);
+  assert.match(r.stdout, new RegExp(`the ${COPIED.length} reader files copied from 5 formulas match the pin for arm64`));
 });
 
 test("packaging stops naming each way the copied readers differ from the pin, and leaves the pin that would match", () => {

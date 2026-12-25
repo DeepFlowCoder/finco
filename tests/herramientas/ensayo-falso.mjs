@@ -43,7 +43,7 @@ export function sustitutosDeMac(dir) {
 }
 
 /** The statement readers the real package copies from Homebrew into its own `bin` (`ops/dev/empaquetar.sh`). */
-const LECTORES = ["pdftotext", "pdftoppm", "pdfinfo", "tesseract"];
+const LECTORES = ["pdftotext", "pdftohtml", "pdftoppm", "pdfinfo", "tesseract"];
 
 const ejecutable = (f) => { try { accessSync(f, constants.X_OK); return true; } catch { return false; } };
 const enElPath = (programa) => (process.env.PATH ?? "").split(delimiter).filter(Boolean).map((d) => join(d, programa)).find(ejecutable) ?? null;

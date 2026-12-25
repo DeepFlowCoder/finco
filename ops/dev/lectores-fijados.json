@@ -157,6 +157,10 @@
         "formula": "poppler",
         "sha256": "sha256-yxlZx8XqAVnCQmXE/3vxGavyq9U15rWVYDonuaf8N3k="
       },
+      "bin/pdftohtml": {
+        "formula": "poppler",
+        "sha256": "sha256-dJQSMfQUcsu5LxN3WHYBD0TJva9oJMiFSzTZo6IljSI="
+      },
       "bin/pdftoppm": {
         "formula": "poppler",
         "sha256": "sha256-q1eTVaEXx1isPCOOD+xAxAuIw9pdydOPrh5PFuDXV8w="

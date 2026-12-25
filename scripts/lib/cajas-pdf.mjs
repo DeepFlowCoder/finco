@@ -16,6 +16,16 @@ export function cajasDePdfinfo(texto) {
   return cajas;
 }
 
+/** Las cajas de CADA página que imprime `pdfinfo -box -f 1 -l N`: `[ {media:[x0,y0,x1,y1], crop:[…]}, … ]`. */
+export function cajasPorPagina(texto) {
+  const paginas = [];
+  for (const m of String(texto).matchAll(/^Page\s+(\d+)\s+(MediaBox|CropBox):\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)/gm)) {
+    const pg = (paginas[Number(m[1]) - 1] ??= { media: null, crop: null });
+    pg[m[2] === "MediaBox" ? "media" : "crop"] = m.slice(3, 7).map(Number);
+  }
+  return paginas;
+}
+
 export function pdfsBajo(dir, acc = []) {
   if (!existsSync(dir)) return acc;
   for (const e of readdirSync(dir, { withFileTypes: true })) {

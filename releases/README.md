@@ -252,7 +252,7 @@ To repeat a publication with `workflow_dispatch` replaces the draft, and with it
 from whatever nodejs.org publishes that day. To raise it, `node ops/dev/descargar-node.mjs --proponer 26.x.y` prints the
 JSON to review against the signed `SHASUMS256.txt`, and the file is edited in a pull request.
 
-**Pinned PDF readers.** The readers the package carries (poppler's `pdftotext`, `pdfinfo` and `pdftoppm`, `tesseract`
+**Pinned PDF readers.** The readers the package carries (poppler's `pdftotext`, `pdftohtml`, `pdfinfo` and `pdftoppm`, `tesseract`
 with its language data, and every Homebrew library they load) are pinned in `ops/dev/lectores-fijados.json`: per chip,
 each formula's version, its Homebrew bottle (image, tag and SHA-256) and the SHA-256 of each file `empaquetar.sh` copies,
 hashed as the bottle holds it. `armar` installs nothing with `brew install`: packaging fetches exactly those bottles from
