@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { openLedger, migrate, upsertAsercion, leerAserciones, tablaExiste, insertEstado, insertTransacciones, borrarEstado, movimientosPorEstado } from "./ledger.mjs";
+import { openLedger, migrate, upsertAsercion, leerAserciones, actualizarVeredictoAsercion, tablaExiste, insertEstado, insertTransacciones, borrarEstado, movimientosPorEstado } from "./ledger.mjs";
 import { extraerTotales } from "./pdf-estado.mjs";
 import {
   persistirAsercionDeIngesta, asercionSeriaPosible, evaluarAserciones, resumirSaldos, lineasSaldos,
@@ -398,6 +398,25 @@ test("§B10 cableado — persiste el veredicto; residual ESTABLE ⇒ E1 `tipific
   const lineas = lineasSaldos(filas, res).join("\n");
   assert.ok(/E1: tipificado \[descuadre-explicable: falta\]/.test(lineas), "el tipo y la dirección se VEN");
   assert.ok(!/\d+\.\d{2}/.test(lineas), "leak-safe: sin montos por default");
+});
+
+// SPEC-F2§B10: re-veredicto relabels an existing assertion and never touches its balances or creates one.
+test("§B10 re-veredicto — actualizarVeredictoAsercion rewrites only the verdict columns of an existing assertion", () => {
+  const db = dbMigrada();
+  upsertAsercion(db, A());
+  upsertAsercion(db, A({ periodo: "2026-02" }));
+  const columnas = (periodo) => {
+    const a = leerAserciones(db).find((x) => x.periodo === periodo);
+    return [a.veredicto_tipo, a.veredicto_direccion, a.residual_centavos, a.saldo_anterior_centavos, a.saldo_cierre_centavos];
+  };
+  const tipo = { institucion: "banco-sintetico", periodo: "2026-01", veredicto_tipo: "descuadre-explicable", veredicto_direccion: "falta", residual_centavos: -30 };
+  assert.equal(actualizarVeredictoAsercion(db, tipo), 1);
+  assert.deepEqual(columnas("2026-01"), ["descuadre-explicable", "falta", -30, 100000, 123456]);
+  assert.deepEqual(columnas("2026-02"), [null, null, null, 100000, 123456], "another month keeps its verdict");
+  assert.equal(actualizarVeredictoAsercion(db, { institucion: "banco-sintetico", periodo: "2026-01" }), 1);
+  assert.deepEqual(columnas("2026-01"), [null, null, null, 100000, 123456], "an ok verdict clears the three columns");
+  assert.equal(actualizarVeredictoAsercion(db, { ...tipo, periodo: "2026-03" }), 0, "no assertion, nothing created");
+  assert.equal(leerAserciones(db).length, 2);
 });
 
 test("§B10 cableado — E2 ENCADENADA también acepta el tipo estable (salida real 9ª sesión: E2 no re-alarma)", () => {
