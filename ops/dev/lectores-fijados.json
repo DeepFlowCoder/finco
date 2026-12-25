@@ -1,7 +1,498 @@
 {
   "arm64": {
-    "bottles": {},
-    "files": {},
-    "formulas": {}
+    "bottles": {
+      "brotli": {
+        "image": "brotli",
+        "sha256": "sha256-e5Lzl4BW5ErD9LtvX8HsMSeKa1lycGI26JiOfCVcs9Q=",
+        "tag": "arm64_sequoia"
+      },
+      "fontconfig": {
+        "image": "fontconfig",
+        "sha256": "sha256-zsMtnr9X0nocfnswbW+j/buuzP7sBtFKtabUZmKxggs=",
+        "tag": "arm64_sequoia"
+      },
+      "freetype": {
+        "image": "freetype",
+        "sha256": "sha256-dO41d/9HXwGeN5Bw+J3KIF6dkHQv4YYjci6kVUgqTQU=",
+        "tag": "arm64_sequoia"
+      },
+      "gettext": {
+        "image": "gettext",
+        "sha256": "sha256-mKEW01eSzNcwNg/8jA2PxXmbIoK5a7dpYZLFc/BkozE=",
+        "tag": "arm64_sequoia"
+      },
+      "giflib": {
+        "image": "giflib",
+        "sha256": "sha256-z9DOcbAh8QxX/gEnC3dwOoLFYDKv0HikjXrUjGA64N4=",
+        "tag": "arm64_sequoia"
+      },
+      "glib": {
+        "image": "glib",
+        "sha256": "sha256-UB8J1ex6QjiKWt2ONG2NlO4WCmvNjMHcGM/aexRB2ek=",
+        "tag": "arm64_sequoia"
+      },
+      "gpgme": {
+        "image": "gpgme",
+        "sha256": "sha256-oWrRP4ZpVxiJdvH60Tq1RPf38nEY9EUJlhAoQOPi0N4=",
+        "tag": "arm64_sequoia"
+      },
+      "gpgmepp": {
+        "image": "gpgmepp",
+        "sha256": "sha256-vBrSpk5nKGP+ZQGkh36fL118q91BEc9Ak7rfoeaSjjo=",
+        "tag": "arm64_sequoia"
+      },
+      "graphite2": {
+        "image": "graphite2",
+        "sha256": "sha256-vL+CgqzFnG7WoMmnzwdpNXNcId4UlbtOIsPWvzLzHuA=",
+        "tag": "arm64_sequoia"
+      },
+      "harfbuzz": {
+        "image": "harfbuzz",
+        "sha256": "sha256-L/BQJFbE90vtE8ukIPE+JeTd9RH5ElmVju2pQN9IR14=",
+        "tag": "arm64_sequoia"
+      },
+      "jpeg-turbo": {
+        "image": "jpeg-turbo",
+        "sha256": "sha256-VHx+LzFN6vQYicjzMXcNyKmIoOAvANb4iE+s6WbQwcM=",
+        "tag": "arm64_sequoia"
+      },
+      "leptonica": {
+        "image": "leptonica",
+        "sha256": "sha256-MFo1ghuw1hjmFMeR5/zZ5Y6SsI1XY7S04dvc9pYZ0DQ=",
+        "tag": "arm64_sequoia"
+      },
+      "libarchive": {
+        "image": "libarchive",
+        "sha256": "sha256-Wd1cbzsqDbJcFmFQBG1Rexxk6ox9RseSmi8bBn6m/rs=",
+        "tag": "arm64_sequoia"
+      },
+      "libassuan": {
+        "image": "libassuan",
+        "sha256": "sha256-FDBhH+nzN9anVooSMh8SXFZ8qNTSvc1/8HF73NgqMtw=",
+        "tag": "arm64_sequoia"
+      },
+      "libb2": {
+        "image": "libb2",
+        "sha256": "sha256-zEMEt2ByISi5FJRPhXiHlfHwLeMHLR/Y6SG4NrUId28=",
+        "tag": "arm64_sequoia"
+      },
+      "libgpg-error": {
+        "image": "libgpg-error",
+        "sha256": "sha256-3Iiq002shza6MKCyI/MxsvTkqzYqL6zpej5ry8SPkxI=",
+        "tag": "arm64_sequoia"
+      },
+      "libpng": {
+        "image": "libpng",
+        "sha256": "sha256-ZGHE3eamk7VZxTE1ezISa9ZJq2f1PbWltwwlpcEt5PE=",
+        "tag": "arm64_sequoia"
+      },
+      "libtiff": {
+        "image": "libtiff",
+        "sha256": "sha256-6XGtwVzjOHqcaKEP8c9DF1X68OhrnTptr2aO/C9vMdg=",
+        "tag": "arm64_sequoia"
+      },
+      "little-cms2": {
+        "image": "little-cms2",
+        "sha256": "sha256-4E6/L8Q8jqOWgKIlXai2pwYO445eHxWcgYLGNE3Uxnk=",
+        "tag": "arm64_sequoia"
+      },
+      "lz4": {
+        "image": "lz4",
+        "sha256": "sha256-acDDjmYPgbNrvRZad9dhnSuLaxdb9nCkhAqqrd2GpSA=",
+        "tag": "arm64_sequoia"
+      },
+      "nspr": {
+        "image": "nspr",
+        "sha256": "sha256-JiPhJy6jsuz5bxz2eP7d48XZHLRqelHFRN6jx9tYGlc=",
+        "tag": "arm64_sequoia"
+      },
+      "nss": {
+        "image": "nss",
+        "sha256": "sha256-tqtyqCZF9e/OPb3aGuTIEZleOM45zKqpJRfQhEcVJMU=",
+        "tag": "arm64_sequoia"
+      },
+      "openjpeg": {
+        "image": "openjpeg",
+        "sha256": "sha256-XywXwb5JXdwD0AxyG3FE9j6fUJjL7jFHy2dhDzh1pRY=",
+        "tag": "arm64_sequoia"
+      },
+      "pcre2": {
+        "image": "pcre2",
+        "sha256": "sha256-Wzr7PXHZZWhVmdQtvr2Z/e+I3L0hoBZYm72xu/7J5tA=",
+        "tag": "arm64_sequoia"
+      },
+      "poppler": {
+        "image": "poppler",
+        "sha256": "sha256-It6s0UaB86Mj+GtT8gqOCcFQMnYQFW6YK3t7RszDEbs=",
+        "tag": "arm64_sequoia"
+      },
+      "tesseract": {
+        "image": "tesseract",
+        "sha256": "sha256-OBxgXruV3O672vdeiJtx2W9HnFzze/WcqeamI5I528k=",
+        "tag": "arm64_sequoia"
+      },
+      "tesseract-lang": {
+        "image": "tesseract-lang",
+        "sha256": "sha256-/22mXFE37f7HLngmdo0djz+zEcReuMC6Ic//GRp+1Ww=",
+        "tag": "all"
+      },
+      "webp": {
+        "image": "webp",
+        "sha256": "sha256-P1wczFkjErIXC8HqZz+QKqZfxHmqmkwwj/CxsaNTFf4=",
+        "tag": "arm64_sequoia"
+      },
+      "xz": {
+        "image": "xz",
+        "sha256": "sha256-sFGaY+JIlmiITM9yYKNag1f2XHK0RlnvmT9CS83UKL0=",
+        "tag": "arm64_sequoia"
+      },
+      "zstd": {
+        "image": "zstd",
+        "sha256": "sha256-fEkZTeVGQYlcXJZURkclUtRhnjAXDrj9nRDu8iORlzA=",
+        "tag": "arm64_sequoia"
+      }
+    },
+    "files": {
+      "bin/pdfinfo": {
+        "formula": "poppler",
+        "sha256": "sha256-yxlZx8XqAVnCQmXE/3vxGavyq9U15rWVYDonuaf8N3k="
+      },
+      "bin/pdftoppm": {
+        "formula": "poppler",
+        "sha256": "sha256-q1eTVaEXx1isPCOOD+xAxAuIw9pdydOPrh5PFuDXV8w="
+      },
+      "bin/pdftotext": {
+        "formula": "poppler",
+        "sha256": "sha256-XtB93IoikGbJFGBiyjIXffFEIGuwt6tomFe9qtu8NM4="
+      },
+      "bin/tesseract": {
+        "formula": "tesseract",
+        "sha256": "sha256-jpZnw6R5lfUviVMK/y6SNf8BrgfESYrm9QdZdNLTlv0="
+      },
+      "lib/libarchive.13.dylib": {
+        "formula": "libarchive",
+        "sha256": "sha256-1o12vc02ZQg6srdPg/llBhOsUmVGE1HosDeihildoxY="
+      },
+      "lib/libassuan.9.dylib": {
+        "formula": "libassuan",
+        "sha256": "sha256-QxuntqUUgithVGHq7PM6R6cK1A+XluuY6gJ83EMfjTo="
+      },
+      "lib/libb2.1.dylib": {
+        "formula": "libb2",
+        "sha256": "sha256-1/32MzUHOITMidCzq8aExJP+B+u5SF5a+Ryz2L7kuzs="
+      },
+      "lib/libbrotlicommon.1.2.1.dylib": {
+        "formula": "brotli",
+        "sha256": "sha256-85Ra0b31EnD7nIJGkXLoNP4H90GKh4JmsNOfPvw6dVA="
+      },
+      "lib/libbrotlidec.1.2.1.dylib": {
+        "formula": "brotli",
+        "sha256": "sha256-1fOnNXDgX+XsDXZoMZqETHtCMW1OfM1UkbcXuIlUG8Y="
+      },
+      "lib/libfontconfig.1.dylib": {
+        "formula": "fontconfig",
+        "sha256": "sha256-+HCvnP0QOwSldhm8dcpGHbm7rQW/vXOYwYFmMYbj3N4="
+      },
+      "lib/libfreetype.6.dylib": {
+        "formula": "freetype",
+        "sha256": "sha256-wmQM+zMuJTyraIOVk4Rgv2/jzkvXCQo5jo9QITdzPrQ="
+      },
+      "lib/libgif.7.2.0.dylib": {
+        "formula": "giflib",
+        "sha256": "sha256-SeFO6vlmEAxd6t5Q89GeJ0nqoaMnXEJ1rb0azj2j+LA="
+      },
+      "lib/libglib-2.0.0.dylib": {
+        "formula": "glib",
+        "sha256": "sha256-Ox4ROyLx7MHBowZu/jID5JqPVELWwHcIYE+9pdvhlRo="
+      },
+      "lib/libgpg-error.0.dylib": {
+        "formula": "libgpg-error",
+        "sha256": "sha256-fqidWopq63+Kc4PfolzWmqp6otc/oZgpLFAbDvL5Hx4="
+      },
+      "lib/libgpgme.45.dylib": {
+        "formula": "gpgme",
+        "sha256": "sha256-2wn2AopqXc9iQkzo1OYCfLCKm5hdg9+5/t1BI2/A0Ck="
+      },
+      "lib/libgpgmepp.7.2.0.dylib": {
+        "formula": "gpgmepp",
+        "sha256": "sha256-wn8NMH8TxsvbZTyfgVnGZjjtG5qt+8FW2/AggtB7NiI="
+      },
+      "lib/libgraphite2.3.3.1.dylib": {
+        "formula": "graphite2",
+        "sha256": "sha256-zzEUMdLRAY3T1LExCtj8lGUgeSrIVrG/dRuJdw3fzWQ="
+      },
+      "lib/libharfbuzz-subset.0.dylib": {
+        "formula": "harfbuzz",
+        "sha256": "sha256-5wxu7HYpdnG2MtQDG+SHdgI0ZPraUo/ZOxNkjV/apSo="
+      },
+      "lib/libharfbuzz.0.dylib": {
+        "formula": "harfbuzz",
+        "sha256": "sha256-lyNptgt3r6i83ldYR+qUgd09DMp12glYvWIQv4MjDb8="
+      },
+      "lib/libintl.8.dylib": {
+        "formula": "gettext",
+        "sha256": "sha256-a36w27NOye4BtULx93cEaXkdeStseyosqRsLw56gB+w="
+      },
+      "lib/libjpeg.8.3.2.dylib": {
+        "formula": "jpeg-turbo",
+        "sha256": "sha256-Da8AFOLFXOcCovgF6p0zF9dQHieVCZL80489I2ZFW4o="
+      },
+      "lib/liblcms2.2.dylib": {
+        "formula": "little-cms2",
+        "sha256": "sha256-6C5WmxwkHu39PAiHpupiv/qb1PSC2UY65t8O3YTQ72g="
+      },
+      "lib/libleptonica.6.dylib": {
+        "formula": "leptonica",
+        "sha256": "sha256-DoO9mHhkZjiZZZVCD852yCoW8GmLPBTk3udAbA5QTio="
+      },
+      "lib/liblz4.1.11.1.dylib": {
+        "formula": "lz4",
+        "sha256": "sha256-4NJ5W5cmrxbcOC/l5QYMQ1a0tsbkLtfAoT9IiSWlg2Q="
+      },
+      "lib/liblzma.5.dylib": {
+        "formula": "xz",
+        "sha256": "sha256-p9SJUwAnT14XWLK9dUuD7wA/N+92cyAHKG6739eJRoY="
+      },
+      "lib/libnspr4.dylib": {
+        "formula": "nspr",
+        "sha256": "sha256-CySj7WTgGc+Wu7OaZG2Yu8KutiyDsxFHPdGCa0m8Ig8="
+      },
+      "lib/libnss3.dylib": {
+        "formula": "nss",
+        "sha256": "sha256-gLpyNkoSWfvh6gfn5szQBOP98MffvHdfRzU6genKX+8="
+      },
+      "lib/libnssutil3.dylib": {
+        "formula": "nss",
+        "sha256": "sha256-FwEDKHOmgR8pXfsjAvU9lOru2ntkDcIaBG/aOqMjK1E="
+      },
+      "lib/libopenjp2.2.5.4.dylib": {
+        "formula": "openjpeg",
+        "sha256": "sha256-kFlVCwunOp2sZ14w7+W/BelT8SHJtZuANQkPseRIiqU="
+      },
+      "lib/libpcre2-8.0.dylib": {
+        "formula": "pcre2",
+        "sha256": "sha256-G0MPDF2p8joZRdcWi/JhNDrtAFLMaQgkLvKc1JDdShw="
+      },
+      "lib/libplc4.dylib": {
+        "formula": "nspr",
+        "sha256": "sha256-Z5HbEeM8p5wOIFwbSQGJQuTG6fRvbGb2qvbveuQGfrk="
+      },
+      "lib/libplds4.dylib": {
+        "formula": "nspr",
+        "sha256": "sha256-qf3BJZ4WnAVxNrdfKKvQ/mBYck0HpgBFJMJv9DkEIs4="
+      },
+      "lib/libpng16.16.dylib": {
+        "formula": "libpng",
+        "sha256": "sha256-5L1YqRQy1eybQh3EAYyktTsKBYnYw+8A8Xt9xFl3Yb0="
+      },
+      "lib/libpoppler.167.0.0.dylib": {
+        "formula": "poppler",
+        "sha256": "sha256-rVSmZAzTe3SeVYN6hma9pv2BjUfKnL6uhvx/GydfSvU="
+      },
+      "lib/libsharpyuv.0.1.2.dylib": {
+        "formula": "webp",
+        "sha256": "sha256-TdHI5AifcVzGhLinct3/gIGueBsBi3j5jfIuLHAVxdk="
+      },
+      "lib/libsmime3.dylib": {
+        "formula": "nss",
+        "sha256": "sha256-K/8xxRY7dn08awtnrPmuLxOVEZph5Y/Oj1GnfAM9S0I="
+      },
+      "lib/libssl3.dylib": {
+        "formula": "nss",
+        "sha256": "sha256-5Mqo8iSJiUOQ5uwCSk0yjNOgcDqXyn8pDCgaFSSl9YA="
+      },
+      "lib/libtesseract.5.dylib": {
+        "formula": "tesseract",
+        "sha256": "sha256-mNDfLwEC3BRQU1VHBSN82vUvRh1Skcio8iqSjHSn7Qw="
+      },
+      "lib/libtiff.6.dylib": {
+        "formula": "libtiff",
+        "sha256": "sha256-iUjcCPAE9T7EbB2iUumWVUlfexolo4s/B6EC6yy4UY8="
+      },
+      "lib/libwebp.7.2.0.dylib": {
+        "formula": "webp",
+        "sha256": "sha256-n9pPp41Lbf/u9hgFxrfnO1w1LUnh0lRdCaG2RsCb2T0="
+      },
+      "lib/libwebpmux.3.1.2.dylib": {
+        "formula": "webp",
+        "sha256": "sha256-ubb/W7FckfmviTqBJzg3uIbASHMD9QhJhsP3ym2gF3s="
+      },
+      "lib/libzstd.1.6.0.dylib": {
+        "formula": "zstd",
+        "sha256": "sha256-dQmwKOMeJxyQc1RhXK3CWlhWp7nYShYfnMiNuQ8eq/w="
+      },
+      "tessdata/configs/alto": {
+        "formula": "tesseract",
+        "sha256": "sha256-I6A4/ykMdHGhqKpLXSPjELC/SfcYSA2ta2GafQbsozA="
+      },
+      "tessdata/configs/ambigs.train": {
+        "formula": "tesseract",
+        "sha256": "sha256-cX5TT9QzDtP5vbAG8EZaomM8yoZnhqj41Gnb1LAcEMI="
+      },
+      "tessdata/configs/api_config": {
+        "formula": "tesseract",
+        "sha256": "sha256-KSm8Dx0rp38oz8Iw97g1srVAOMD50ujkxa2kOAPJmf0="
+      },
+      "tessdata/configs/bigram": {
+        "formula": "tesseract",
+        "sha256": "sha256-ZeZYOrxhejTUCRKFGB8kk9MSwpaoVimsPAktO5O25VQ="
+      },
+      "tessdata/configs/box.train": {
+        "formula": "tesseract",
+        "sha256": "sha256-pCE1XjSIvz/fwUob3MoIxvZBTsksU/DuoiMXyGjBpiM="
+      },
+      "tessdata/configs/box.train.stderr": {
+        "formula": "tesseract",
+        "sha256": "sha256-PmLNN9I4Or8Mbfpbo5/RGH/P9oVsT08n6hVUy0wYdNI="
+      },
+      "tessdata/configs/digits": {
+        "formula": "tesseract",
+        "sha256": "sha256-51fZW7HlFESGDqENfyyLuKDJxMzFig6MZ+jcKTOlbi4="
+      },
+      "tessdata/configs/get.images": {
+        "formula": "tesseract",
+        "sha256": "sha256-KMd0wVei9I2DWh1Y9aNd1wEGwTbhdlcu5Du/RvPWXJI="
+      },
+      "tessdata/configs/hocr": {
+        "formula": "tesseract",
+        "sha256": "sha256-1qfsfFFDMXpZ/OI5MFT2t6gmGCS5NOdCb90k/rySmtY="
+      },
+      "tessdata/configs/inter": {
+        "formula": "tesseract",
+        "sha256": "sha256-RjA7+DZo5Eb0lm0ev3QYrZ8MXgiDa8WdmMrju/w67p0="
+      },
+      "tessdata/configs/kannada": {
+        "formula": "tesseract",
+        "sha256": "sha256-fTT+yZKDFCo6ItFX3FzIgkuT7pI+V25r/RsCYDnC6PA="
+      },
+      "tessdata/configs/linebox": {
+        "formula": "tesseract",
+        "sha256": "sha256-6wJ5UnsAmlNDKp4d3oW/QoFJATk1Rrw2W7YYN/gzVck="
+      },
+      "tessdata/configs/logfile": {
+        "formula": "tesseract",
+        "sha256": "sha256-Xu1eQeX7vwhig2wOTNp4IfjghEFkWFjsaCGrQdkm4ZU="
+      },
+      "tessdata/configs/lstm.train": {
+        "formula": "tesseract",
+        "sha256": "sha256-PR+OWrTkFGf92TjcTSZu6ggbR3+NdKtrGY3R2FS1MBw="
+      },
+      "tessdata/configs/lstmbox": {
+        "formula": "tesseract",
+        "sha256": "sha256-YSVdG3yd92tnP/Q9LZHNp/TDwufX8GQ6cbISc5gzAX4="
+      },
+      "tessdata/configs/lstmdebug": {
+        "formula": "tesseract",
+        "sha256": "sha256-YtQNen2AMV4QzcolYdLd8pgfU9/b1WdROwTTbzrdf04="
+      },
+      "tessdata/configs/makebox": {
+        "formula": "tesseract",
+        "sha256": "sha256-qP4goryf8eno7QbVaEUzbJeGJ7jpZWAKvWPx9BLBj/4="
+      },
+      "tessdata/configs/page": {
+        "formula": "tesseract",
+        "sha256": "sha256-bktD8np3Ek5myH/OjeUY/4HpGNPMNv5xo9ARecGFagc="
+      },
+      "tessdata/configs/pdf": {
+        "formula": "tesseract",
+        "sha256": "sha256-VNVugd/v4omw0uTHvJu+ZicR9bglXBKLc7zWbvtruho="
+      },
+      "tessdata/configs/quiet": {
+        "formula": "tesseract",
+        "sha256": "sha256-ipP62CUfYbXxe4YoIDoOBoxx4JB81jASqyKvt7Vg/OM="
+      },
+      "tessdata/configs/rebox": {
+        "formula": "tesseract",
+        "sha256": "sha256-c8o119cQhPuI4uuaXFOtkWgnVLOuy5GN7OdZHsIqCyY="
+      },
+      "tessdata/configs/strokewidth": {
+        "formula": "tesseract",
+        "sha256": "sha256-/7FAqt0+JtDZs7NV1ZK1DP+LLDzgOUtKbeT6vBwJQsk="
+      },
+      "tessdata/configs/tsv": {
+        "formula": "tesseract",
+        "sha256": "sha256-WdB5u3XYs9fIOaNWRYDLVZ42LJOp1w8jTkIcDD52fgQ="
+      },
+      "tessdata/configs/txt": {
+        "formula": "tesseract",
+        "sha256": "sha256-m8vb4oX9OgJL5WPLI3dRzrNDXYZhDiMfCIlAIzIa9dc="
+      },
+      "tessdata/configs/unlv": {
+        "formula": "tesseract",
+        "sha256": "sha256-GwLngB3nHwdXomum10npGCoNmXGSmWa+u2f5nbhzP0A="
+      },
+      "tessdata/configs/wordstrbox": {
+        "formula": "tesseract",
+        "sha256": "sha256-nReHzc4IWtNtyda6aycCrCYr6vBqC7SguENV9kWCYeU="
+      },
+      "tessdata/eng.traineddata": {
+        "formula": "tesseract",
+        "sha256": "sha256-fUMivSp3SXJIeWg/w5EstULxmQbIO8waUhMlVkJxcLI="
+      },
+      "tessdata/osd.traineddata": {
+        "formula": "tesseract",
+        "sha256": "sha256-nPXVdvzEdWTxEmWEHlyoOQAefm84/396rPRtFalrAP8="
+      },
+      "tessdata/spa.traineddata": {
+        "formula": "tesseract-lang",
+        "sha256": "sha256-by4E0Cd0oY8BvtRLERHyzX87p6ydxDc80/iYpA6mtGQ="
+      },
+      "tessdata/tessconfigs/batch": {
+        "formula": "tesseract",
+        "sha256": "sha256-2REHw6jBwxGwDGSu5Wy85NSIlMbldiFl8ex4cce3v04="
+      },
+      "tessdata/tessconfigs/batch.nochop": {
+        "formula": "tesseract",
+        "sha256": "sha256-Wsq7U0z9T9j+ERyFSVXh/6k5BhnvQ3dbGl+69Sg/aLs="
+      },
+      "tessdata/tessconfigs/matdemo": {
+        "formula": "tesseract",
+        "sha256": "sha256-0JjN9v/mkczJ36RJBgP2rjPN0xMBDO36UAB+vePd0tA="
+      },
+      "tessdata/tessconfigs/msdemo": {
+        "formula": "tesseract",
+        "sha256": "sha256-DtdToF6mB2b0Jp2BhztjkOk36i3xdY3pHFfbfpJClVU="
+      },
+      "tessdata/tessconfigs/nobatch": {
+        "formula": "tesseract",
+        "sha256": "sha256-AbpHGcgLb+kRsJGnwFEktk7uzpZOCcBY74+YBdrKVGs="
+      },
+      "tessdata/tessconfigs/segdemo": {
+        "formula": "tesseract",
+        "sha256": "sha256-fsGfd/jHa037M+yLE+EddoWuXJz27KTnMzzOBRPdrFY="
+      }
+    },
+    "formulas": {
+      "brotli": "1.2.1",
+      "fontconfig": "2.18.4",
+      "freetype": "2.15.0",
+      "gettext": "1.0",
+      "giflib": "6.1.3",
+      "glib": "2.90.3",
+      "gpgme": "2.3.1",
+      "gpgmepp": "2.2.0",
+      "graphite2": "1.3.15",
+      "harfbuzz": "15.2.0",
+      "jpeg-turbo": "3.2.2",
+      "leptonica": "1.87.0",
+      "libarchive": "3.8.12",
+      "libassuan": "3.0.2",
+      "libb2": "0.98.1",
+      "libgpg-error": "1.62",
+      "libpng": "1.6.59",
+      "libtiff": "4.7.2",
+      "little-cms2": "2.20",
+      "lz4": "1.11.1",
+      "nspr": "4.41",
+      "nss": "3.135",
+      "openjpeg": "2.5.4_1",
+      "pcre2": "10.50",
+      "poppler": "26.12.0",
+      "tesseract": "5.5.6",
+      "tesseract-lang": "4.1.0",
+      "webp": "1.6.0",
+      "xz": "5.8.5",
+      "zstd": "1.6.0"
+    }
   }
 }
