@@ -5,7 +5,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { buildManifest, MANIFEST_IN_PACKAGE } from "./app-code-manifest.mjs";
@@ -156,6 +156,9 @@ test("two paths that share a composed spelling on either side refuse", () => {
   } finally { g.limpiar(); }
   const compuesto = join(e.codigo, "scripts/se\u00f1alar.mjs");
   writeFileSync(join(e.codigo, "scripts/sen\u0303alar.mjs"), readFileSync(compuesto));
+  // A normalization-insensitive volume (a Mac's APFS) keeps one file for both spellings; only the git half above proves the refusal there.
+  const quedan = readdirSync(join(e.codigo, "scripts")).filter((n) => n.normalize("NFC") === "se\u00f1alar.mjs").length;
+  if (quedan !== 2) return;
   e.escribirManifiesto();
   rechaza(e, "nombres-repetidos", "scripts/se\u00f1alar.mjs");
 });
