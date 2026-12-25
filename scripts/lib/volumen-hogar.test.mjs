@@ -8,7 +8,9 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { abrirVolumen, activarVolumen, cerrarVolumen, crearVolumen, recuperarVolumen } from "./volumen-hogar.mjs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { abrirSiHaceFalta, abrirVolumen, activarVolumen, cerrarVolumen, crearVolumen, recuperarVolumen } from "./volumen-hogar.mjs";
 import { leerEstadoVolumen, rutasDelVolumen } from "./volumen-estado.mjs";
 import { codigoNuevo, codigoParaMostrar } from "./volumen-codigo.mjs";
 
@@ -306,4 +308,41 @@ test("a file that lands in the mount point while the touch is pending stops the 
   const llave = { ...chip, opcionesLlave: { ...chip.opcionesLlave, ejecutar: (bin, args, o) => { writeFileSync(join(rutasDelVolumen(raiz).punto, "llegó-durante-el-toque"), "x"); return chip.opcionesLlave.ejecutar(bin, args, o); } } };
   assert.throws(() => abrirVolumen({ raiz, ejecutar: disco.ejecutar, montado: disco.montado, identidad: disco.identidad, ...llave }), (e) => e.codigo === "volumen-punto-ocupado" && e.message.includes("llegó-durante-el-toque"));
   assert.equal(disco.montados.size, 0);
+});
+
+test("a window opened while a close holds the lock waits for the eject and then asks for the touch, instead of trusting the mount that is going", async () => {
+  const { raiz, chip, disco } = conVolumen();
+  activarVolumen(raiz);
+  const marca = join(raiz, "montado");
+  writeFileSync(marca, "");
+  // Under `node --test` each process gets its own lock folder; the closer is another process and must share this one.
+  const raizAntes = process.env.FC_CANDADOS_RAIZ;
+  process.env.FC_CANDADOS_RAIZ = mkdtempSync(join(base, "candados-"));
+  const montado = (_r, punto) => existsSync(marca) || disco.montados.has(punto);
+  const identidad = (r, punto) => (montado(r, punto) ? "propia" : "ninguna");
+  // The closer: takes the same lock, "ejects" (removes the mark) after a pause, releases.
+  const cierre = spawn(process.execPath, ["--input-type=module", "-e", `
+    import { conCerrojo } from ${JSON.stringify(new URL("./volumen-estado.mjs", import.meta.url).href)};
+    import { rmSync } from "node:fs";
+    conCerrojo(${JSON.stringify(raiz)}, "operacion", () => {
+      console.log("held");
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 600);
+      rmSync(${JSON.stringify(marca)});
+    });`], { stdio: ["ignore", "pipe", "inherit"] });
+  const [linea] = await once(cierre.stdout, "data");
+  assert.equal(String(linea).trim(), "held");
+  let r;
+  try { r = abrirSiHaceFalta({ raiz, ejecutar: disco.ejecutar, montado, identidad, ...chip }); }
+  finally { if (raizAntes === undefined) delete process.env.FC_CANDADOS_RAIZ; else process.env.FC_CANDADOS_RAIZ = raizAntes; }
+  assert.deepEqual(r, { yaAbierto: false });
+  assert.deepEqual(chip.llamadas.map((l) => l.args[0]), ["desenvolver"], "the touch was asked for");
+  assert.equal(disco.montados.has(rutasDelVolumen(raiz).punto), true);
+  await once(cierre, "exit");
+});
+
+test("the launcher's open does nothing when the volume does not own the household yet, and does not touch the chip", () => {
+  const { raiz, chip, disco } = conVolumen();
+  assert.deepEqual(abrirSiHaceFalta({ raiz, ejecutar: disco.ejecutar, montado: disco.montado, identidad: disco.identidad, ...chip }), { sinVolumen: true });
+  assert.deepEqual(chip.llamadas, []);
+  assert.deepEqual(abrirSiHaceFalta({ raiz: instalacion(), ...chip }), { sinVolumen: true });
 });

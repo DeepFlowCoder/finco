@@ -5,7 +5,7 @@
 //   node scripts/volumen.mjs crear [--tamano 64g]        shows the recovery code ONCE (on your terminal), asks you to type it back, creates the volume
 //   node scripts/volumen.mjs abrir [--si-hace-falta] [--sin-interaccion]
 //                                                        asks for your fingerprint and mounts the volume; `--si-hace-falta` does nothing
-//                                                        (and succeeds) when there is no volume or it is already open
+//                                                        (and succeeds) when there is no active volume; one already open is only kept watched
 //   node scripts/volumen.mjs cerrar                      stops finco's own processes and ejects the volume; never forces
 //   node scripts/volumen.mjs recuperar                   opens the volume with the recovery code and wraps a new chip key
 //   node scripts/volumen.mjs guardia                     the process that closes the volume after 15 minutes of no use and at sleep
@@ -21,7 +21,7 @@ import { parseArgsCLI } from "./lib/cli-args.mjs";
 import { exigirLibroDelArbol } from "./lib/confinamiento.mjs";
 import { escribirEnPantalla } from "./lib/pantalla.mjs";
 import { pendientesDe } from "./lib/hogar-cerrado.mjs";
-import { abrirVolumen, cerrarVolumen, crearVolumen, estadoDelVolumen, falloVolumen, recuperarVolumen } from "./lib/volumen-hogar.mjs";
+import { abrirSiHaceFalta, abrirVolumen, cerrarVolumen, crearVolumen, estadoDelVolumen, falloVolumen, recuperarVolumen } from "./lib/volumen-hogar.mjs";
 import { iniciarGuardia, vigilarVolumen } from "./lib/volumen-guardia.mjs";
 import { binarioLlave } from "./lib/volumen-llave.mjs";
 import { marcarUso, rutasDelVolumen } from "./lib/volumen-estado.mjs";
@@ -110,12 +110,13 @@ try {
     crearVolumen({ raiz, tamano: args.tamano, mostrarCodigo, pedirCodigo: () => leerDeLaTerminal("Teclea el código para confirmar que lo guardaste: ") });
     console.log("volumen: creado. Aún no guarda tu hogar: mover tus datos adentro es un paso aparte.");
   } else if (sub === "abrir" && !resto.length) {
-    const e = estadoDelVolumen(raiz);
     // A volume that was created but not made active (nothing moved into it yet) does not own the household: the launch
     // goes on as before, and opening it would only fail on a mount point that still holds the household's folders.
-    if (args["si-hace-falta"] === true && (!e.configurado || !e.activo)) process.exit(0);
-    if (args["si-hace-falta"] === true && e.abierto) { vigilar(); process.exit(0); }
-    const r = abrirVolumen({ raiz, sinInteraccion: args["sin-interaccion"] === true });
+    // Whether it is already open is decided under the lock a close holds, never here.
+    const r = args["si-hace-falta"] === true
+      ? abrirSiHaceFalta({ raiz, sinInteraccion: args["sin-interaccion"] === true })
+      : abrirVolumen({ raiz, sinInteraccion: args["sin-interaccion"] === true });
+    if (r.sinVolumen) process.exit(0);
     alAbrir({ recienMontado: !r.yaAbierto });
     console.log(r.yaAbierto ? "volumen: ya estaba abierto" : "volumen: abierto");
   } else if (sub === "cerrar" && !resto.length) {

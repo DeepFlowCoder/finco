@@ -118,6 +118,17 @@ export function activarVolumen(raiz) {
 const identidadFresca = (raiz, punto) => imagenEnPunto(raiz, punto, { reverificar: true });
 
 /**
+ * What the window's launcher runs: nothing when the volume does not own the household yet, otherwise the same locked
+ * open as every other caller. Whether it is mounted is read only under the lock a close holds, so a window opened
+ * during a close waits for the eject and then asks for the touch instead of trusting a mount that is about to go.
+ */
+export function abrirSiHaceFalta(options) {
+  const e = leerEstadoVolumen(options.raiz);
+  if (e === null || !e.activo) return { sinVolumen: true };
+  return abrirVolumen(options);
+}
+
+/**
  * Opens the volume with a touch. `sinInteraccion` is what a scheduled job uses: it fails at once, with no prompt, and
  * mounts nothing. Returns `{yaAbierto}`; the passphrase lives in memory for the length of one `hdiutil` or `diskutil` call.
  */
