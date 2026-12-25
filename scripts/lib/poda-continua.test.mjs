@@ -76,6 +76,48 @@ test("el alias de un export cuenta por su nombre público", () => {
   assert.deepEqual(exportacionesSinImportador(archivos, resolver), []);
 });
 
+// FINC-227: a facade such as ledger.mjs or pdf-estado.mjs re-exports names it does not use, so the judge
+// follows each re-export to the modules that import the name through the facade.
+test("a re-export is not a use: a name only tests import through a facade is reported where it is defined", () => {
+  const archivos = [
+    { ruta: "scripts/lib/ledger/reconciliacion.mjs", texto: "export function leerMetas(db) {}\nexport function insertSnapshot(db, snap) {}\n" },
+    { ruta: "scripts/lib/ledger.mjs", texto: 'export {\n  leerMetas, insertSnapshot,\n} from "./ledger/reconciliacion.mjs";\n' },
+    { ruta: "scripts/lib/huecos-lista.mjs", texto: "export function peticionDeFormulario() {}\nexport const VIAS = [];\n" },
+    { ruta: "scripts/lib/acciones/huecos.mjs", texto: 'export { peticionDeFormulario as pedidoDeFormulario, VIAS as VIAS_DE_HUECO } from "../huecos-lista.mjs";\n' },
+    { ruta: "scripts/lib/tablero.mjs", texto: 'import { leerMetas } from "./ledger.mjs";\nimport { pedidoDeFormulario } from "./acciones/huecos.mjs";\n' },
+    { ruta: "scripts/lib/ledger.test.mjs", texto: 'import { insertSnapshot } from "./ledger.mjs";\n' },
+    { ruta: "scripts/lib/acciones/huecos.test.mjs", texto: 'import { VIAS_DE_HUECO } from "./huecos.mjs";\n' },
+  ];
+  assert.deepEqual(exportacionesSinImportador(archivos, resolver), [
+    { archivo: "scripts/lib/ledger/reconciliacion.mjs", nombre: "insertSnapshot", uso: "solo-pruebas" },
+    { archivo: "scripts/lib/huecos-lista.mjs", nombre: "VIAS", uso: "solo-pruebas" },
+  ]);
+});
+
+test("export * passes on what the facade does not define itself, and only the names imported through it count", () => {
+  const archivos = [
+    { ruta: "scripts/lib/pdf-estado/hsbc.mjs", texto: "export function esMovimientoHSBC() {}\nexport function extraerTotalesHSBC() {}\nexport const PERFILES = {};\n" },
+    { ruta: "scripts/lib/pdf-estado.mjs", texto: 'export * from "./pdf-estado/hsbc.mjs";\nexport const PERFILES = {};\n' },
+    { ruta: "scripts/ingesta-pdf.mjs", texto: 'import { extraerTotalesHSBC, PERFILES } from "./lib/pdf-estado.mjs";\n' },
+    { ruta: "scripts/lib/pdf-estado.test.mjs", texto: 'import { esMovimientoHSBC } from "./pdf-estado.mjs";\n' },
+  ];
+  assert.deepEqual(exportacionesSinImportador(archivos, resolver), [
+    { archivo: "scripts/lib/pdf-estado/hsbc.mjs", nombre: "esMovimientoHSBC", uso: "solo-pruebas" },
+    { archivo: "scripts/lib/pdf-estado/hsbc.mjs", nombre: "PERFILES", uso: "ninguno" },
+  ]);
+});
+
+test("a facade loaded whole, as a namespace passed on or by a dynamic import, uses every name it re-exports", () => {
+  const archivos = [
+    { ruta: "scripts/lib/ledger/modelo.mjs", texto: "export function leerObservacionesDato(db) {}\n" },
+    { ruta: "scripts/lib/ledger.mjs", texto: 'export { leerObservacionesDato } from "./ledger/modelo.mjs";\n' },
+    { ruta: "scripts/lib/pdf-estado/bbva.mjs", texto: "export function leerResumenBBVA(paginas) {}\n" },
+    { ruta: "scripts/lib/pdf-estado.mjs", texto: 'export * from "./pdf-estado/bbva.mjs";\n' },
+    { ruta: "scripts/self-audit.mjs", texto: 'import * as pdf from "./lib/pdf-estado.mjs";\nconst ledger = await import("./lib/ledger.mjs");\nrevisar(pdf, ledger);\n' },
+  ];
+  assert.deepEqual(exportacionesSinImportador(archivos, resolver), []);
+});
+
 test("una definición local nueva de pesos es rojo; un parámetro llamado pesos no cuenta", () => {
   const archivos = [
     { ruta: "scripts/nuevo.mjs", texto: "const pesos = (c) => c;\n" },
