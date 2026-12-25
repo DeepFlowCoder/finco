@@ -1,3 +1,4 @@
+// tanda: lenta
 // FC-Entries 078–081 and 108: the synthetic household uses a stand-in Claude client but the real
 // MCP transmitter, so the envelope, audit trail and usage limit are exercised across the process boundary.
 

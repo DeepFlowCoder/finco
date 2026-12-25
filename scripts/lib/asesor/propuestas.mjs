@@ -35,7 +35,7 @@ import { NIVELES_DE_AJUSTE } from "../presupuesto-modelo.mjs";
 
 export const VERSION_PROPUESTA = 1;
 /**
- * De dónde salió una propuesta: `semana` es una pregunta tecleada en «Tu semana», `escritorio` el servidor usado desde
+ * De dónde salió una propuesta: `semana` es una pregunta tecleada en la app local («Tu CFO»), `escritorio` el servidor usado desde
  * Claude Desktop, `junta` una corrida sin pregunta (que no puede proponer: queda aquí para que un archivo con ese
  * origen se lea como lo que es). `claude-desktop` es el valor que escribían las versiones anteriores.
  */

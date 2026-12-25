@@ -1,3 +1,4 @@
+// tanda: lenta
 // FC-Entry 108: the conversation tab's own paths (model choice, progress page, receipts, stale tabs) on the same synthetic
 // household and stand-in client as consulta-cfo.test.mjs.
 

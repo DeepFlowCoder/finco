@@ -27,7 +27,7 @@ const RAIZ = resolve(import.meta.dirname, "../../..");
 const CLI = join(RAIZ, "scripts/cfo-junta.mjs");
 const MCP = join(RAIZ, "scripts/asesor-mcp.mjs");
 
-// Como el de consulta-cfo.test.mjs, pero cada llamada trae sus argumentos y FINCO_PRUEBA_DEMORA_MS lo deja vivo un rato.
+// Como el de tests/herramientas/arnes-consulta-cfo.mjs, pero cada llamada trae sus argumentos y FINCO_PRUEBA_DEMORA_MS lo deja vivo un rato.
 const CLAUDE_FALSO = `#!/usr/bin/env node
 import { writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
