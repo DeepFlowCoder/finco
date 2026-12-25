@@ -9,8 +9,8 @@ import { RUTEO_BANDEJA, bandejaNegada, entradaBandeja, estadoDeBandeja, leerBand
 import { estadoEstados, puertaDe } from "./estados-base.mjs";
 
 /** La pantalla única (FIC-99): lo de elegir y revisar más la lista de la bandeja, leída DESPUÉS del acto. */
-async function pantalla(ctx, ejecutar, extra = {}, { refrescar = false } = {}) {
-  return estadoEstados(ctx, { ...extra, bandeja: estadoDeBandeja(await leerBandeja(ctx, ejecutar)), refrescar });
+async function pantalla(ctx, ejecutar, extra = {}, { refrescar = false, compartida = false } = {}) {
+  return estadoEstados(ctx, { ...extra, bandeja: estadoDeBandeja(await leerBandeja(ctx, ejecutar, { compartida })), refrescar });
 }
 
 const esRemoto = (ctx) => ctx?.via === "hogar";
@@ -52,7 +52,7 @@ export function contextoEstados(ctx, hoy, consulta) {
 
 // Mientras una carga corre, la página se vuelve a pedir sola: sólo el GET, que se puede pedir otra vez.
 async function verEstados(_ins, { ctx, ejecutar, cuentaEstados }) {
-  return dibujar(await pantalla(ctx, ejecutar, { cuenta: cuentaEstados }, { refrescar: true }));
+  return dibujar(await pantalla(ctx, ejecutar, { cuenta: cuentaEstados }, { refrescar: true, compartida: true }));
 }
 
 /** RECIBIR: el formulario multipart, juzgado y copiado; después, el lote ya revisado con su token. */

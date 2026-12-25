@@ -67,6 +67,7 @@ import { RUTEO_MONTOS } from "./rutas/montos.mjs";
 import { montosOcultos } from "../acciones/montos.mjs";
 import { conControlDeMontos, controlDeMontos } from "./montos-ocultos.mjs";
 import { paginaDeMontosOcultos } from "./pantallas/montos-ocultos.mjs";
+import { invalidarLecturasDeBandeja } from "./rutas/bandeja.mjs";
 
 // Lo que otros módulos y pruebas importan de acá vive en su pantalla.
 export { GLOSAS_DEL_DESPACHO, filaVista } from "./rutas/comun.mjs";
@@ -138,6 +139,16 @@ export const RUTAS_HTTP_APP = Object.freeze([
  * pruebas) sustituye al hijo. Las rutas de GUARDAR de P6, de la ficha y del nivel devuelven una PROMESA.
  */
 export function manejar(entrante) {
+  // An act (anything but a GET) closes the shared reads of the statements page at its start and at its end.
+  if (entrante.metodo === "GET") return atender(entrante);
+  invalidarLecturasDeBandeja(entrante.ctx);
+  const r = atender(entrante);
+  if (typeof r?.then === "function") return r.finally(() => invalidarLecturasDeBandeja(entrante.ctx));
+  invalidarLecturasDeBandeja(entrante.ctx);
+  return r;
+}
+
+function atender(entrante) {
   // «Ocultar montos» is read ONCE per request, so the page and the bar's control agree.
   const ctx = { ...entrante.ctx, ocultarMontos: montosOcultos(entrante.ctx) };
   const peticion = { ...entrante, ctx };

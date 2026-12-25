@@ -196,6 +196,8 @@ test("0428: timeout real del render mata el hijo, libera el turno y deja el PDF 
     assert.ok(Date.now() - inicio < 30000, "el hijo respetó el techo");
     assert.equal(sha(readFileSync(file)), sha(bytes));
     assert.equal(existsSync(join(m.dir, "fc-identificacion-ocr.lock")), false);
-    assert.deepEqual(readdirSync(m.dir).filter((f) => f.startsWith("fc-ocr-")), [], "el render temporal se limpió");
+    // The render folders live inside the private fc-ocr-<uid> parent, which stays; what it held is gone.
+    const quedan = readdirSync(m.dir).filter((f) => f.startsWith("fc-ocr-")).flatMap((f) => readdirSync(join(m.dir, f)));
+    assert.deepEqual(quedan, [], "el render temporal se limpió");
   } finally { m.cerrar(); }
 });

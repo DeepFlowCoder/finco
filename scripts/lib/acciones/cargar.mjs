@@ -36,6 +36,7 @@ import { correr } from "../verificar-receptor.mjs";
 import { shaDeArchivo } from "./json-privado.mjs";
 import { armarPlan, negativa } from "./comun.mjs";
 import { acuseDeIngesta } from "../acuse-ingesta.mjs";
+import { barrerTemporalesOcr } from "../ocr-temporal.mjs";
 import { CLI_INGESTA, ESPERA_INGESTA_MS, ESPERA_VISION_MS } from "./corregir.mjs";
 import { filasDeCarga } from "../filas-de-carga.mjs";
 import { rutaHogar } from "../hogar-unidad.mjs";
@@ -233,6 +234,8 @@ async function cargarUno(i, db, ejecutar) {
   const r = await ejecutar(argumentosDeIngesta({ ...i, ruta: i.archivo }, { db }), {
     esperaMs: i.via === "ocr" ? ESPERA_VISION_MS : ESPERA_INGESTA_MS, entrada: "",
   });
+  // A child that the deadline ended with SIGKILL ran no `finally`: its page images are removed from here.
+  if (i.via === "ocr") barrerTemporalesOcr();
   const a = r?.motivo === "tiempo-agotado"
     ? { ok: false, filas_nuevas: null, motivo: "tiempo-agotado", verificacion: null }
     : acuseDeIngesta(r?.salida ?? `${r?.stdout ?? ""}${r?.stderr ?? ""}`, r?.codigo ?? null);
