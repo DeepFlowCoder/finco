@@ -541,6 +541,16 @@ test("instalar: cuenta como instalada sólo después de que la versión nueva ab
   assert.equal(leerEstadoVersion(join(h.raiz, "data")).fase, "instalada");
 });
 
+test("instalar: el ensayo previo y la apertura reciben la carpeta de trabajo del hogar, la del sistema cuando no hay volumen", async (t) => {
+  // Intent: FINC-71 part volumen-cifrado, (4): with an active volume `trabajo` is the volume (volumeWorkRoot, measured in volumen-mac.test.mjs).
+  const h = hogar(t);
+  const trabajos = [];
+  const ensayar = async (o) => { trabajos.push(["ensayar", o.trabajo]); };
+  const abrir = async (o) => { trabajos.push(["abrir", o.trabajo]); };
+  await cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: sistema({ ensayar, abrir }).sistema });
+  assert.deepEqual(trabajos, [["ensayar", tmpdir()], ["abrir", tmpdir()]]);
+});
+
 test("instalar: si la versión nueva no abre el hogar, vuelve la anterior y el registro nunca dice que la nueva quedó instalada", async (t) => {
   const h = hogar(t);
   const original = conciliarRegistro({ raiz: h.raiz, paquete: h.paquete }).registro;

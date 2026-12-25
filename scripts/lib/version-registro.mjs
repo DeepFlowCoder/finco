@@ -3,13 +3,14 @@
 // the ledger, and the app-closed guard. The readers of the record (the package engine, the offer
 // reader and the household copy) import it from here.
 import { readFileSync, renameSync, unlinkSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { abrirLedgerLectura } from "./ledger.mjs";
 import { archivoSeguro, escribirVerificado, falloVersion } from "./version-restaurar.mjs";
 import { horaLocal } from "./fecha-local.mjs";
 import { shaDeTexto } from "./acciones/json-privado.mjs";
+import { dirRetenidaDeInstalacion } from "./volumen-estado.mjs";
 
 const ESTADO = "version-instalada.json";
 const SERVICIOS = Object.freeze(["tablero", "avisos", "hogar"]);
@@ -56,8 +57,10 @@ export function migraciones(ruta) {
 
 export function historial(raizDatos) {
   const r = "invocaciones-escritura.log";
-  if (!archivoSeguro(raizDatos, r)) return Buffer.alloc(0);
-  return readFileSync(join(raizDatos, r));
+  // The installation's own `data/` keeps its log in the encrypted volume once that is active.
+  const carpeta = basename(raizDatos) === "data" ? dirRetenidaDeInstalacion(dirname(raizDatos), r) : raizDatos;
+  if (!archivoSeguro(carpeta, r)) return Buffer.alloc(0);
+  return readFileSync(join(carpeta, r));
 }
 
 export const marcaHistorial = (bytes) => ({ bytes: bytes.length, sha256: shaDeTexto(bytes) });

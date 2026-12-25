@@ -92,11 +92,12 @@ async function encenderYMirar({ app, carpeta, puerto, fetchFn, codigoDeFallo, tm
 /**
  * Rehearses the new `app` on a private copy of the ledger at `libro`: migrate it with the new code, start the new
  * server on it and open «Tu registro». The copy never leaves a private temporary folder and is always removed.
+ * `trabajo` is the folder the copy of the ledger and the server's TMPDIR live in: the volume when it is active, never the clear system folder.
  * `puerto` fixes the port the rehearsal server listens on (a free random one by default).
  * @throws falloVersion("version-ensayo-migracion") when the migration fails, `version-ensayo-arranque` when it does not start.
  */
-export async function ensayarVersionNueva({ app, libro, fetchFn, puerto = null }) {
-  const tmp = mkdtempSync(join(tmpdir(), "finco-ensayo-previo-"));
+export async function ensayarVersionNueva({ app, libro, fetchFn, puerto = null, trabajo = tmpdir() }) {
+  const tmp = mkdtempSync(join(trabajo, "finco-ensayo-previo-"));
   chmodSync(tmp, 0o700);
   try {
     const carpeta = join(tmp, "hogar");
@@ -117,8 +118,8 @@ export async function ensayarVersionNueva({ app, libro, fetchFn, puerto = null }
  * Starts the new `app` on the real household `carpeta` and opens «Tu registro»: the proof that it opened the ledger.
  * @throws falloVersion("version-no-abrio-hogar")
  */
-export async function abrirHogarConPaquete({ app, carpeta, fetchFn }) {
-  const tmp = mkdtempSync(join(tmpdir(), "finco-abrir-"));
+export async function abrirHogarConPaquete({ app, carpeta, fetchFn, trabajo = tmpdir() }) {
+  const tmp = mkdtempSync(join(trabajo, "finco-abrir-"));
   chmodSync(tmp, 0o700);
   try { await encenderYMirar({ app, carpeta, puerto: null, fetchFn, codigoDeFallo: "version-no-abrio-hogar", tmp }); }
   finally { rmSync(tmp, { recursive: true, force: true }); }

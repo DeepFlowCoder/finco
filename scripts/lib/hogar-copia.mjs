@@ -9,6 +9,7 @@ import { join, relative } from "node:path";
 import { tomarCandados, liberarAlSalir } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
 import { ARCHIVOS_RESTAURABLES } from "./restauracion-disco.mjs";
+import { dirRetenidaDeInstalacion } from "./volumen-estado.mjs";
 import { ARCHIVO_PUNTERO, dirDeGeneracion, leerPuntero, raizHogar } from "./hogar-unidad.mjs";
 
 const falloCarpeta = (codigo, texto) => Object.assign(new Error(texto), { codigo });
@@ -67,7 +68,8 @@ export function tomarHogar(raices, acto, { restauracion = true } = {}) {
   const rutas = raices.flatMap((r) => [
     ...[...ARCHIVOS_RESTAURABLES, "estados_cuenta"].map((f) => join(raizHogar(r), "data", f)),
     // An import into a unit household copies no restore point and makes its own (which takes this lock itself).
-    ...[...(restauracion ? ["restauracion"] : []), "version-instalada.json"].map((f) => join(r, "data", f)),
+    ...(restauracion ? [join(dirRetenidaDeInstalacion(r, "restauracion"), "restauracion")] : []),
+    join(r, "data", "version-instalada.json"),
   ]);
   let candado;
   try { candado = tomarCandados(rutas, autorDeEscritura({ acto })); }

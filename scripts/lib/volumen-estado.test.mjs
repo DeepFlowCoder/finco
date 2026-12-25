@@ -4,8 +4,9 @@
 // there. Every installation is invented, under a temporary root; the mounted case is measured in volumen-mac.test.mjs.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { cambiosDesde, historial, marcaHistorial } from "./version-registro.mjs";
 import { join } from "node:path";
 import { ARCHIVO_PUNTERO, DIR_GENERACIONES, dirRetenida, exigirFueraDeHogarCerrado, hogarCerrado, raizHogar, rutaHogar } from "./hogar-unidad.mjs";
 import { dirRetenidaDeInstalacion, estaMontado, leerEstadoVolumen, marcarUso, rutasDelVolumen, volumenActivo } from "./volumen-estado.mjs";
@@ -92,4 +93,21 @@ test("with the volume active and unmounted nothing may be created under the moun
   assert.throws(() => exigirFueraDeHogarCerrado(join(raiz, "hogares", "22222222-3333-4444-8555-666666666666", "data")), { codigo: "hogar-cerrado" });
   assert.throws(() => exigirFueraDeHogarCerrado(join(raiz, "hogares", "cualquier-cosa")), { codigo: "hogar-cerrado" });
   assert.doesNotThrow(() => exigirFueraDeHogarCerrado(join(instalacion(false), "hogares", "22222222-3333-4444-8555-666666666666", "data")), "an inactive volume leaves the installation as it was");
+});
+
+test("the write-act history that «Volver» counts is read from the volume once it is active, and from data/ otherwise", () => {
+  // Intent: FINC-71 part volumen-cifrado, (4): the write-act logs are retained household data (review FINC-210, rebase onto main).
+  const linea = (quien) => JSON.stringify({ escrito: true, quien }) + "\n";
+  for (const [activo, carpeta] of [[true, ["hogares", "_retenido"]], [false, ["data"]]]) {
+    const raiz = instalacion(activo);
+    const aqui = join(raiz, ...carpeta), otra = join(raiz, activo ? "data" : "hogares", activo ? "" : "_retenido");
+    mkdirSync(aqui, { recursive: true });
+    mkdirSync(otra, { recursive: true });
+    writeFileSync(join(aqui, "invocaciones-escritura.log"), linea("titular"));
+    writeFileSync(join(otra, "invocaciones-escritura.log"), linea("titular") + linea("titular") + linea("titular"));
+    assert.equal(historial(join(raiz, "data")).toString(), linea("titular"), `the log of ${activo ? "the volume" : "data/"} is the one read`);
+    const marca = marcaHistorial(Buffer.from(linea("titular")));
+    appendFileSync(join(aqui, "invocaciones-escritura.log"), linea("otra"));
+    assert.equal(cambiosDesde(join(raiz, "data"), marca), "Desde la instalación hubo 1 cambios registrados: 0 tuyos, 1 de otra persona y 0 sin autor.");
+  }
 });

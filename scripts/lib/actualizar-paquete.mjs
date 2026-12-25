@@ -15,11 +15,12 @@
 import { accessSync, constants, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
 import { rutaHogar } from "./hogar-unidad.mjs";
-import { dirRetenidaDeInstalacion, volumenActivo } from "./volumen-estado.mjs";
+import { dirRetenidaDeInstalacion, volumeWorkRoot, volumenActivo } from "./volumen-estado.mjs";
 import { compararVersiones } from "./version.mjs";
 import { notasParaPersonas } from "./novedades.mjs";
 import { crearPunto, verificarPunto, ARCHIVOS_RESTAURABLES } from "./restauracion-disco.mjs";
@@ -334,7 +335,7 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
       sistema.copiar(app, nuevoApp);
       sistema.probar(nuevoApp);
       // Nothing of the household or the installed app has been touched yet: a failure here changes nothing.
-      await sistema.ensayar({ app: nuevoApp, libro: join(datos, LIBRO), fetchFn: sistema.fetchFn });
+      await sistema.ensayar({ app: nuevoApp, libro: join(datos, LIBRO), fetchFn: sistema.fetchFn, trabajo: volumeWorkRoot(raiz, tmpdir()) });
       objetivo = { version, commit };
     }
 
@@ -373,7 +374,7 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
     if (quedo.commit !== objetivo.commit) throw falloVersion("version-paquete-invalido");
     // A version counts as installed only after it opened the household; until then the previous one stays. Going back
     // skips this: it is the way out when a version does not open, so it cannot depend on one.
-    if (!volver) await sistema.abrir({ app: paquete, carpeta: raiz, fetchFn: sistema.fetchFn });
+    if (!volver) await sistema.abrir({ app: paquete, carpeta: raiz, fetchFn: sistema.fetchFn, trabajo: volumeWorkRoot(raiz, tmpdir()) });
     if (!volver) {
       rmSync(join(carpeta, "anterior"), { recursive: true, force: true });
       renameSync(join(carpeta, "anterior-nuevo"), join(carpeta, "anterior"));
@@ -412,7 +413,7 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
         guardarEstado(local, original);
         // The failed open already copied the new code into the folder of use and marked it: the restored package copies its own
         // back, otherwise its `ofertas` waits for a marker it never sees. Best effort: the record is already the previous one.
-        if (habiaIntercambio) { try { await sistema.abrir({ app: paquete, carpeta: raiz, fetchFn: sistema.fetchFn }); } catch { /* the window's next start copies it */ } }
+        if (habiaIntercambio) { try { await sistema.abrir({ app: paquete, carpeta: raiz, fetchFn: sistema.fetchFn, trabajo: volumeWorkRoot(raiz, tmpdir()) }); } catch { /* the window's next start copies it */ } }
         return;
       }
       if (datosTocados) throw new Error("datos-restaurados");

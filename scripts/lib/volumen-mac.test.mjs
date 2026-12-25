@@ -5,7 +5,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ARCHIVO_PUNTERO, DIR_GENERACIONES, dirRetenida, hogarCerrado, raizHogar, rutaHogar } from "./hogar-unidad.mjs";
@@ -15,6 +15,9 @@ import { codigoNuevo, codigoParaMostrar } from "./volumen-codigo.mjs";
 import { openLedger, migrate } from "./ledger.mjs";
 import { MIGRACIONES_DEL_CODIGO } from "./guardia-esquema.mjs";
 import { LIBRO } from "./datos-hogar.mjs";
+import { hogarContador } from "../../tests/herramientas/hogar-contador.mjs";
+import { tomarHogar } from "./hogar-copia.mjs";
+import { tomarCandados } from "./candado-escritura.mjs";
 import { exportarDatos } from "./datos-exportar.mjs";
 import { importarDatos, inspeccionarOrigen } from "./datos-importar.mjs";
 
@@ -152,5 +155,51 @@ test("an import over a household in use saves the .zip of what it replaces insid
     if (estaMontado(raiz)) cerrarVolumen({ raiz });
     assert.equal(estaMontado(raiz), false, "never remove a mounted tree");
     rmSync(raiz, { recursive: true, force: true });
+  }
+});
+
+test("the household lock covers the restore points where they live once the volume is active: inside the volume", { skip: !enMac, timeout: 120000 }, () => {
+  // Intent: FINC-71 part volumen-cifrado, (4): dirRetenidaDeInstalacion is the one place that says where a retained entry is.
+  const candados = mkdtempSync(join(tmpdir(), "volumen-candados-"));
+  process.env.FC_CANDADOS_RAIZ = candados;
+  const r = rutasDelVolumen(raiz);
+  try {
+    abrirVolumen({ raiz, opcionesLlave: chip });
+    const { candado, desarmar } = tomarHogar([raiz], "prueba.volumen");
+    try {
+      const otro = (ruta) => tomarCandados([ruta], { acto: "otro" }, [], { sinVerificarHogar: true });
+      assert.throws(() => otro(join(r.punto, "_retenido", "restauracion")), { codigo: "escritura-en-curso" }, "the restore points in the volume are locked");
+      const libre = otro(join(raiz, "data", "restauracion"));
+      libre.liberar?.();
+    } finally { desarmar(); candado.liberar?.(); }
+  } finally {
+    delete process.env.FC_CANDADOS_RAIZ;
+    rmSync(candados, { recursive: true, force: true });
+    if (estaMontado(raiz)) cerrarVolumen({ raiz });
+  }
+});
+
+test("the accountant's package builds its working copy of the ledger inside the volume, not in the system's temporary folder", { skip: !enMac, timeout: 120000 }, () => {
+  // Intent: FINC-71 part volumen-cifrado, (4): no copy of the ledger in clear while the household lives in the volume (review FINC-210).
+  const candados = mkdtempSync(join(tmpdir(), "volumen-candados-"));
+  const destino = mkdtempSync(join(tmpdir(), "volumen-contador-"));
+  process.env.FC_CANDADOS_RAIZ = candados;
+  const r = rutasDelVolumen(raiz);
+  try {
+    abrirVolumen({ raiz, opcionesLlave: chip });
+    hogarContador({ en: raizHogar(raiz) });
+    // A child process, as the window runs it: a finished process holds nothing open in the volume.
+    const guion = `import { armarPaqueteContador } from ${JSON.stringify(new URL("./paquete-contador-disco.mjs", import.meta.url).href)};
+      armarPaqueteContador({ raiz: process.argv[1], destino: process.argv[2], anio: "2025", persona: "Ana", autorizada: null, sincroniza: () => null, antesDeRelear: (zip) => console.log(zip) });`;
+    const hijo = spawnSync(process.execPath, ["--input-type=module", "-e", guion, raiz, join(destino, "finco-contador-2025.zip")], { encoding: "utf8", env: process.env });
+    assert.equal(hijo.status, 0, hijo.stderr);
+    const trabajo = hijo.stdout.trim();
+    assert.ok(trabajo?.startsWith(realpathSync(r.punto) + "/finco-contador-"), `the working folder is in the volume, was ${trabajo}`);
+    assert.deepEqual(readdirSync(r.punto).filter((f) => f.startsWith("finco-contador-")), [], "and it is gone afterwards");
+  } finally {
+    delete process.env.FC_CANDADOS_RAIZ;
+    rmSync(candados, { recursive: true, force: true });
+    rmSync(destino, { recursive: true, force: true });
+    if (estaMontado(raiz)) cerrarVolumen({ raiz });
   }
 });
