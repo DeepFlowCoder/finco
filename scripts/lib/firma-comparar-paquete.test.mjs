@@ -116,6 +116,26 @@ test("a launcher or program copied from git outside the code folder is compared 
   rechaza(e, "falta-en-el-paquete", "Contents/Resources/bin/tailscale");
 });
 
+// Intent: review FINC-244: a launcher empaquetar.sh starts copying from instalador/ must not go uncompared. The pairs are read from the script.
+const pares = (lista) => lista.map(([g, a]) => `${g} -> ${a}`).sort();
+function copiasDeEmpaquetar(texto) {
+  const salida = [];
+  for (const l of texto.split("\n")) {
+    let m = /^\s*cp ((?:instalador\/\S+ )+)"\$RES\/(\S*)"/.exec(l);
+    if (m) for (const g of m[1].trim().split(" ")) salida.push([g, `Contents/Resources/${m[2]}${m[2] === "" || m[2].endsWith("/") ? g.split("/").pop() : ""}`]);
+    m = /for p in ([a-z ]+); do cp "instalador\/\$p\.sh" "\$RES\/programas\/\$p"/.exec(l);
+    if (m) for (const p of m[1].trim().split(" ")) salida.push([`instalador/${p}.sh`, `Contents/Resources/programas/${p}`]);
+  }
+  return salida;
+}
+
+test("COPIAS_FUERA_DEL_CODIGO lists exactly the files empaquetar.sh copies from instalador/ into the app", () => {
+  const texto = readFileSync(new URL("../../ops/dev/empaquetar.sh", import.meta.url), "utf8");
+  assert.deepEqual(pares(COPIAS_FUERA_DEL_CODIGO), pares(copiasDeEmpaquetar(texto)));
+  const nueva = `${texto}\ncp instalador/nuevo.sh "$RES/bin/nuevo"\n`;
+  assert.notDeepEqual(pares(COPIAS_FUERA_DEL_CODIGO), pares(copiasDeEmpaquetar(nueva)), "a copy the list lacks is seen");
+});
+
 test("etiquetaAnterior picks the newest release tag below the version, numerically", () => {
   assert.equal(etiquetaAnterior(["v1.9", "v1.10", "v1.8", "v1.11", "nota", "v2"], "v1.11"), "v1.10");
   assert.equal(etiquetaAnterior(["v1.9"], "v1.9"), null);

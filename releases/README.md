@@ -202,7 +202,7 @@ apart: repeat the run.
 **Signing a version.** Each release is signed on the maintainer's own Mac, never by GitHub: the key lives in the Secure Enclave and
 signs with Touch ID. After `borrador`, the `firma` job fails and says so; the maintainer, in a checkout of the release commit, runs
 `node ops/dev/firma/firmar-version.mjs vX.Y`. It downloads the draft's dmg, checks its hash and build attestation, mounts it read-only
-and requires its code to be the checkout's (`Resources/commit` is HEAD, `Resources/version` is `vX.Y-<short HEAD>`, the code manifest holds, and
+and requires its code to be the checkout's (`Resources/commit` is HEAD, `Resources/version` names `vX.Y`, the code manifest holds, and
 every manifest file equals the same path in `git archive HEAD` over the files `instalador-lista.mjs` lists, and so do the launchers and programs copied from `instalador/` outside the code folder; the first differing path refuses. The compiled Swift window and `vision-ocr`, Node and the Homebrew tools stay uncompared: the build attestation stands for them),
 signs, checks the
 signature with the same code the app runs, attaches it to the draft and re-runs the failed jobs of the release run that made the
@@ -213,7 +213,7 @@ says why, with the signature already on the draft. `--recuperacion` signs with t
 a release whose `scripts/lib/llaves-firma.json` differs from the previous release tag's (the app applies the same rule to the package it
 installs, comparing with its own copy: `version-recuperacion-sin-rotacion`). The app trusts only the public keys in that file, minus
 the ids in its optional `revocadas` list (`ceremonia.mjs revocar <id>`; a signature by one refuses with `version-firma-revocada`; copies
-that predate the list ignore the field). The release flow refuses a commit that does not carry both unrevoked keys. **Replacing a revoked key:** `ceremonia.mjs revocar <id>`, move the old Secure Enclave handle out of `finco-firma` if it was that key, run `ceremonia.mjs enclave` or `recuperacion` for the new one, and merge the file; a recovery-key release is the one that may ship it.
+that predate the list ignore the field). The release flow refuses a commit that does not carry both unrevoked keys. **Replacing a revoked key:** `ceremonia.mjs revocar <id>`, move the old Secure Enclave handle out of `finco-firma` if it was that key, run `ceremonia.mjs enclave` or `recuperacion` for the new one, and merge the file; the release that ships the replacement of the recovery key is signed by the Secure Enclave key (the signer refuses a revoked key), and the one that ships the replacement of the Secure Enclave key is signed by the recovery key.
 **Key ceremony (once, the maintainer's):** `node ops/dev/firma/ceremonia.mjs enclave`, then `recuperacion` (its private half
 appears only on the terminal's alternate screen: copy it to the password manager and press Enter, which erases it from the screen and the scrollback), then `comprobar`; commit the changed key file in a pull request.
 `ops/dev/firma/prueba-enclave.sh` proves on a Mac that an ad hoc signed helper can use a Secure Enclave key. **Transition:** the
