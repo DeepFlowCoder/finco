@@ -18,8 +18,8 @@
 #
 # THE READERS ARE PINNED: what this copies from Homebrew must be what ops/dev/lectores-fijados.json records (formula
 # versions and the SHA-256 of every file), or it stops naming each difference and leaves the matching pin in
-# <salida>/lectores-fijados.json for a reviewed commit. --proponer-lectores rewrites the tracked pin from this Mac's
-# Homebrew instead and builds nothing (ops/dev/lectores-fijados.mjs).
+# <salida>/lectores-fijados.json for a reviewed commit. --proponer-lectores makes the same copies (Node's download
+# included), then rewrites the tracked pin from this Mac's Homebrew and writes no dmg (ops/dev/lectores-fijados.mjs).
 #
 # Uso:
 #   bash ops/dev/empaquetar.sh --salida <carpeta> [--chip arm64|x86_64] [--version vX.Y] [--origen <prefijo>]

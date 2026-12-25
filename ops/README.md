@@ -1151,8 +1151,8 @@ Homebrew programs (`--origen`): without them it refuses. It also refuses when th
 `ops/dev/lectores-fijados.json` (it names each difference and writes the pin that would match to
 `<folder>/lectores-fijados.json`), and if a third-party component lacks its license text or the address of its source
 code (they go in `finco.app/Contents/Resources/licenses`). `bash ops/dev/empaquetar.sh --proponer-lectores [--chip
-arm64|x86_64] [--origen <Homebrew prefix>]` rewrites that pin from this Mac's readers and builds nothing; commit the
-difference in a pull request. It writes
+arm64|x86_64] [--origen <Homebrew prefix>]` makes the same copies, Node's download included, then rewrites that pin
+from this Mac's readers and writes no dmg; commit the difference in a pull request. It writes
 `Resources/code-manifest.json`, which lets the phone door start from the app's folder: it names the version only when
 the build is that annotated tag on a clean tree, so a dmg built from anything else never turns the door on. How it works
 and why: `docs/agentes/app-local.md`, «El INSTALADOR».
