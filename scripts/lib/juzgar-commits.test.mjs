@@ -5,10 +5,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gitShim } from "../../tests/herramientas/git-shim.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const JUEZ = join(RAIZ, "scripts", "juzgar-commits.mjs");
@@ -93,19 +94,16 @@ test("a binary carrying a value is refused outside the closed list and passes on
 
 test("a git failure refuses and names the commit; so does a missing or empty base", () => {
   const r = repo();
-  const shim = mkdtempSync(join(tmpdir(), "git-falla-"));
+  const shim = gitShim("diff-tree -m --first-parent -p", 'echo "fatal: simulated failure" >&2; exit 128');
   try {
     const base = r.poner("README", "finco\n", "chore: base");
     const medio = r.poner("a.txt", "one\n", "feat: a");
-    const real = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
-    writeFileSync(join(shim, "git"), `#!/bin/sh\ncase "$*" in *"diff-tree -m --first-parent -p"*) echo "fatal: simulated failure" >&2; exit 128;; esac\nexec "${real}" "$@"\n`);
-    chmodSync(join(shim, "git"), 0o755);
-    const v = juzgar(r, ["--desde", base], { PATH: `${shim}:${process.env.PATH}` });
+    const v = juzgar(r, ["--desde", base], { PATH: shim.PATH });
     assert.equal(v.status, 1, "a broken git must not read as clean");
     assert.ok(v.stderr.includes(`git failed reading the patch of ${medio.slice(0, 7)}`), v.stderr);
     assert.equal(juzgar(r, ["--desde", "no-existe"]).status, 1);
     assert.equal(juzgar(r, ["--desde", "0".repeat(40)]).status, 1);
-  } finally { r.quitar(); rmSync(shim, { recursive: true, force: true }); }
+  } finally { r.quitar(); shim.remove(); }
 });
 
 test("misuse exits 2: no --desde, or an unknown flag", () => {
@@ -145,17 +143,14 @@ test("a value in a file whose name holds a space or a non-ASCII character is rea
 
 test("a patch that adds up to fewer lines than git counts refuses: unread is not clean", () => {
   const r = repo();
-  const shim = mkdtempSync(join(tmpdir(), "git-vacio-"));
+  const shim = gitShim("diff-tree -m --first-parent -p", "exit 0");
   try {
     const base = r.poner("README", "finco\n", "chore: base");
     const medio = r.poner("a.txt", `account ${CLABE}\n`, "feat: a");
-    const real = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
-    writeFileSync(join(shim, "git"), `#!/bin/sh\ncase "$*" in *"diff-tree -m --first-parent -p"*) exit 0;; esac\nexec "${real}" "$@"\n`);
-    chmodSync(join(shim, "git"), 0o755);
-    const v = juzgar(r, ["--desde", base], { PATH: `${shim}:${process.env.PATH}` });
+    const v = juzgar(r, ["--desde", base], { PATH: shim.PATH });
     assert.equal(v.status, 1);
     assert.ok(v.stderr.includes(`git failed reading a.txt of ${medio.slice(0, 7)}`), v.stderr);
-  } finally { r.quitar(); rmSync(shim, { recursive: true, force: true }); }
+  } finally { r.quitar(); shim.remove(); }
 });
 
 // The identity rule on the server (the maintainer's choice: judged on this repository's pull requests and on main).
