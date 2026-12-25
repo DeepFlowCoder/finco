@@ -61,8 +61,17 @@ export function compararPaquete({ app, head, version, git }) {
   if (!r.ok) throw rechazo(`manifiesto-no-sostiene-${r.reason}`);
   const manifiesto = parseManifest(texto);
   // A Mac's volume may hand back a name with its accents decomposed where git stores them composed: the same path, two spellings.
+  // Two names with one composed spelling cannot be told apart once matched, so either side holding both refuses.
   const nfc = (r) => r.normalize("NFC");
-  const esperadas = new Map(git.rutas.map((r) => [nfc(r), r])), traidas = new Map(Object.keys(manifiesto.files).map((r) => [nfc(r), r]));
+  const porNombre = (rutas) => {
+    const m = new Map();
+    for (const r of rutas) {
+      if (m.has(nfc(r))) throw rechazo("nombres-repetidos", nfc(r));
+      m.set(nfc(r), r);
+    }
+    return m;
+  };
+  const esperadas = porNombre(git.rutas), traidas = porNombre(Object.keys(manifiesto.files));
   for (const ruta of [...new Set([...esperadas.keys(), ...traidas.keys()])].sort()) {
     if (!traidas.has(ruta)) throw rechazo("falta-en-el-paquete", ruta);
     if (!esperadas.has(ruta)) throw rechazo("sobra-en-el-paquete", ruta);

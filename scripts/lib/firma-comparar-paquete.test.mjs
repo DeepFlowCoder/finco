@@ -135,14 +135,29 @@ function copiasDeEmpaquetar(texto) {
 test("a path spelled decomposed in the package and composed in git is the same path, and an edit under it is still found", () => {
   const e = escenario("nfd");
   const compuesto = join(e.codigo, "scripts/se\u00f1alar.mjs"), descompuesto = join(e.codigo, "scripts/sen\u0303alar.mjs");
-  cpSync(compuesto, descompuesto);
+  const bytes = readFileSync(compuesto);
   rmSync(compuesto);
+  writeFileSync(descompuesto, bytes);
   e.escribirManifiesto();
   assert.ok(Object.keys(JSON.parse(readFileSync(join(e.res, MANIFEST_IN_PACKAGE), "utf8")).files).includes("scripts/sen\u0303alar.mjs"), "the fixture's manifest holds the decomposed name");
   assert.doesNotThrow(() => comparar(e));
   writeFileSync(descompuesto, "export const senal = 2;\n");
   e.escribirManifiesto();
   rechaza(e, "contenido-distinto", "scripts/se\u00f1alar.mjs");
+});
+
+// Intent: matching by composed spelling must not let two names that share one spelling hide each other (review of 3493e1d).
+test("two paths that share a composed spelling on either side refuse", () => {
+  const e = escenario("repetidos");
+  const g = extraerDeGit(e.repo, e.head);
+  try {
+    const a = { app: e.app, head: e.head, version: VERSION };
+    assert.throws(() => compararPaquete({ ...a, git: { ...g, rutas: [...g.rutas, "scripts/sen\u0303alar.mjs"] } }), (x) => x.motivo === "nombres-repetidos" && x.ruta === "scripts/se\u00f1alar.mjs");
+  } finally { g.limpiar(); }
+  const compuesto = join(e.codigo, "scripts/se\u00f1alar.mjs");
+  writeFileSync(join(e.codigo, "scripts/sen\u0303alar.mjs"), readFileSync(compuesto));
+  e.escribirManifiesto();
+  rechaza(e, "nombres-repetidos", "scripts/se\u00f1alar.mjs");
 });
 
 test("COPIAS_FUERA_DEL_CODIGO lists exactly the files empaquetar.sh copies from instalador/ into the app", () => {
