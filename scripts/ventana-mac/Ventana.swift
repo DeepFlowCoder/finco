@@ -47,11 +47,12 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     /// Hay un arranque en curso (sin enlace de entrada todavía): no se empieza otro encima.
     var iniciando = false
     /// `ops/app.sh abrir` found finco already running: this start did not launch the server, so the end of its output
-    /// says nothing about when that server stops.
+    /// says nothing about when that server stops; the window watches that server's process instead (`vigilar`).
     var reusado = false
-    /// The server this start launched has stopped (its output ended): its address is no longer finco's, so finco starts
-    /// again before anything loads from it.
+    /// The server in force has stopped: the one this start launched (its output ended) or the one it reused (its process
+    /// ended). Its address is no longer finco's, so finco starts again before anything loads from it.
     var terminado = false
+    var vigilancia: DispatchSourceProcess?
     /// El botón «apagar la app» de la página pidió apagar: entre la respuesta y la salida, volver a
     /// finco o un clic que falla no deben encender el servidor otra vez.
     var apagadoAPropósito = false
@@ -315,6 +316,8 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         iniciando = true
         reusado = false
         terminado = false
+        vigilancia?.cancel()
+        vigilancia = nil
         pendiente = ""
         let p = Process()
         p.executableURL = servidor
@@ -360,9 +363,26 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
             web.load(URLRequest(url: u))
             return
         }
-        if Destino.yaEncendida(l) { reusado = true }
+        if Destino.yaEncendida(l) { reusado = true; vigilar(Destino.procesoReusado(l)) }
         cola.append(Destino.sinEnlaceDeEntrada(l))
         if cola.count > 8 { cola.removeFirst() }
+    }
+
+    /// Watches the process of the finco this start reused: once it ends, whatever listens on its port next is not finco
+    /// (`terminado`). Without a single process to watch, the window cannot vouch for that server and counts it as stopped:
+    /// the next return starts finco again, and `ops/app.sh abrir` tells finco apart from another program by its process.
+    func vigilar(_ pid: pid_t?) {
+        guard let pid else { terminado = true; return }
+        let id = intento
+        let s = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
+        s.setEventHandler { [weak self] in
+            guard let self, self.intento == id else { return }
+            self.terminado = true
+        }
+        s.resume()
+        vigilancia = s
+        // A process that ended before the watch began may send no event.
+        if kill(pid, 0) != 0, errno == ESRCH { terminado = true }
     }
 
     func finDeSalida(_ id: Int) {
@@ -454,8 +474,8 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     }
 
     /// The person came back to finco. If the server is gone (the app's clock stopped it), finco starts now and returns to
-    /// `destino` (or to the page the person was on); if it is still there, `siVive`. Once the server this window launched
-    /// has stopped, finco starts again without looking at its port.
+    /// `destino` (or to the page the person was on); if it is still there, `siVive`. Once the server in force has stopped
+    /// (`terminado`), finco starts again without looking at its port.
     func alVolver(a destino: URL? = nil, siVive: @escaping () -> Void = {}) {
         guard inicio != nil, !iniciando, !apagadoAPropósito, !cambiandoVersion, !fallado else { return }
         if terminado { reabrir(volverA: destino); return }
