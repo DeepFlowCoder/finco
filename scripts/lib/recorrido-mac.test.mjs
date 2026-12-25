@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { puertoDeDescarte } from "../../tests/herramientas/puerto-de-descarte.mjs";
-import { paqueteFalso, sustitutosDeMac } from "../../tests/herramientas/ensayo-falso.mjs";
+import { CHIP_DE_ESTA_MAQUINA, paqueteFalso, sustitutosDeMac } from "../../tests/herramientas/ensayo-falso.mjs";
 
 const NOTAS = `---
 version: v1.8
@@ -55,7 +55,7 @@ async function recorrido({ ajustarNuevo }) {
     // `node --test` marks its children; without removing it the runner's own test run would speak the parent's protocol.
     const { NODE_TEST_CONTEXT, ...entorno } = process.env;
     const puerto = await puertoDeDescarte();
-    const r = spawnSync(process.execPath, [RUNNER, "--version", "v1.8", "--con-ensayo", "--sha", sha, "--nuevo", nuevo, "--previo", previo, "--previa", "v1.7", "--notas", notas, "--capturas", capturas, "--chip", "x86_64"], {
+    const r = spawnSync(process.execPath, [RUNNER, "--version", "v1.8", "--con-ensayo", "--sha", sha, "--nuevo", nuevo, "--previo", previo, "--previa", "v1.7", "--notas", notas, "--capturas", capturas, "--chip", CHIP_DE_ESTA_MAQUINA], {
       encoding: "utf8", timeout: 540_000, env: { ...entorno, PUERTO_APP: String(puerto), PATH: `${sust}:${process.env.PATH}` },
     });
     return { estado: r.status, salida: `${r.stdout}${r.stderr}`, paginas: existsSync(join(capturas, "html")) ? readdirSync(join(capturas, "html")).filter((f) => f.endsWith(".html")) : [] };

@@ -16,7 +16,7 @@ import { ensayar } from "../../ops/dev/publicacion/ensayar.mjs";
 import { exigirAppCerrada } from "./version-registro.mjs";
 import { idDeLlave, mensajeFirmado } from "./firma-formato.mjs";
 import { textoDeFirma } from "../../ops/dev/firma/formato-dev.mjs";
-import { paqueteFalso, sustitutosDeMac } from "../../tests/herramientas/ensayo-falso.mjs";
+import { CHIP_DE_ESTA_MAQUINA, paqueteFalso, sustitutosDeMac } from "../../tests/herramientas/ensayo-falso.mjs";
 
 // The notes page the offer requires (`notasParaPersonas`): without it the version is skipped as «sin-notas».
 const NOTAS = `---
@@ -72,7 +72,7 @@ async function ensayo({ ajustarNuevo, ajustarPrevio = () => {}, firma = "buena",
     writeFileSync(notas, NOTAS);
     process.env.PATH = `${sust}:${antes}`;
     process.env.PUERTO_APP = String(await puertoLibre());
-    return await ensayar({ version: "v1.8", sha, nuevo, previo, previa: "v1.7", notas, chip: "x86_64", sinFirmaAdmitida, decir: () => {} });
+    return await ensayar({ version: "v1.8", sha, nuevo, previo, previa: "v1.7", notas, chip: CHIP_DE_ESTA_MAQUINA, sinFirmaAdmitida, decir: () => {} });
   } finally {
     process.env.PATH = antes;
     if (puerto === undefined) delete process.env.PUERTO_APP; else process.env.PUERTO_APP = puerto;
@@ -87,9 +87,12 @@ test("the rehearsal version guard refuses its own open port and allows a switch 
     await using listener = createServer();
     listener.listen(0, "127.0.0.1");
     await once(listener, "listening");
-    t.mock.property(process, "env", { ...process.env,
-      PATH: `${sustitutosDeMac(dir)}:${process.env.PATH}`, PUERTO_APP: String(listener.address().port),
-    });
+    // On macOS the child's program is looked up in the real environment, not in a replaced `process.env`: the stand-in `lsof`
+    // (which redirects the check from the installed app's port to this one) is only found if PATH really changes.
+    const { PATH, PUERTO_APP } = process.env;
+    t.after(() => { process.env.PATH = PATH; if (PUERTO_APP === undefined) delete process.env.PUERTO_APP; else process.env.PUERTO_APP = PUERTO_APP; });
+    process.env.PATH = `${sustitutosDeMac(dir)}:${PATH}`;
+    process.env.PUERTO_APP = String(listener.address().port);
     assert.throws(() => exigirAppCerrada(dir), { codigo: "version-cierra-app-local" });
   }
   exigirAppCerrada(dir);

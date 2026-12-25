@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
@@ -72,21 +72,13 @@ test("emitido exige huella; una negativa no puede llevar huella", () => {
   assert.deepEqual(RESULTADOS, ["emitido", "tope", "bloqueado", "rechazado"]);
 });
 
-test("LA HUELLA ES UN HMAC: un sha256 pelado de un sobre se invierte enumerando montos", () => {
-  // Un sobre de baja entropía: la forma es fija y varía un número.
-  const sobre = (c) => JSON.stringify({ herramienta: "deuda-total", deuda_centavos: c });
-  const secreto = 4321_00;
-  const huella = huellaDeSobre(sobre(secreto), CLAVE);
-  const sha = (t) => `hmac-sha256:${createHash("sha256").update(t).digest("hex")}`;
-  // Con sha256 pelado la enumeración encuentra el monto; con el HMAC, no.
-  const invertir = (h) => {
-    for (let c = 4300_00; c <= 4350_00; c++) if (sha(sobre(c)) === h) return c;
-    return null;
-  };
-  assert.equal(invertir(sha(sobre(secreto))), secreto, "control: la enumeración sí invierte un sha256 pelado");
-  assert.equal(invertir(huella), null, "la huella se invirtió enumerando: no es un HMAC con clave");
-  assert.equal(huellaDeSobre(sobre(secreto), CLAVE), huella, "determinista con la misma clave");
-  assert.notEqual(huellaDeSobre(sobre(secreto), "d".repeat(64)), huella, "depende de la clave");
+test("LA HUELLA ES UN HMAC: es createHmac sobre el sobre con la clave, no un sha256 a secas", () => {
+  const sobre = JSON.stringify({ herramienta: "deuda-total", deuda_centavos: 432100 });
+  const huella = huellaDeSobre(sobre, CLAVE);
+  assert.equal(huella, `hmac-sha256:${createHmac("sha256", CLAVE).update(sobre, "utf8").digest("hex")}`);
+  assert.notEqual(huella, `hmac-sha256:${createHash("sha256").update(sobre, "utf8").digest("hex")}`, "es un sha256 a secas: se invierte enumerando montos");
+  assert.notEqual(huellaDeSobre(sobre, "d".repeat(64)), huella, "depende de la clave");
+  assert.equal(huellaDeSobre(sobre, CLAVE), huella, "determinista con la misma clave");
   assert.throws(() => huellaDeSobre("x", "corta"), /clave-de-bitacora-invalida/);
 });
 
