@@ -66,7 +66,7 @@ un parser que se traga `--bd` cae al default y sale exit 0 mintiendo. **No conf�
 (abre `/dev/tty` DIRECTO); `textoDeValor` la única que lo convierte en texto. Sin terminal se NIEGA
 (exit 3, cero bytes). → recibo 0108 (archivo privado) §3.
 ## A PDF reader starts through `runReader` and nothing else
-`scripts/lib/bounded-reader.mjs` starts every `pdftotext`, `pdfinfo`, `pdftoppm`, `tesseract` and Vision call, with
+`scripts/lib/bounded-reader.mjs` starts every `pdftotext`, `pdftohtml`, `pdfinfo`, `pdftoppm`, `tesseract` and Vision call, with
 a `READER_LIMITS` kind: a deadline that ends in SIGKILL, an output cap a caller can only lower, and a watcher that
 kills the reader once its Node is gone. Why: one PDF that never finishes held a load, the coverage map or the
 self-audit forever, and the app's deadline killed only Node. `reader-call-sites.test.mjs` stops each call site and

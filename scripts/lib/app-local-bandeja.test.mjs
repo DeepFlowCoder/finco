@@ -37,6 +37,7 @@ import { VERIFICACIONES_DE_INGESTA } from "./acuse-ingesta.mjs";
 import { ESTADOS_DE_FILA_APP, VERIFICACIONES_APP } from "./app-local/contrato.mjs";
 import { glosaDePendiente } from "./clasificar-estado.mjs";
 import { parseFixture, pdfDeTexto } from "../../tests/herramientas/fixture-a-pdf.mjs";
+import { pdfConTextoOculto } from "../../tests/herramientas/pdf-texto-oculto.mjs";
 import { ETIQUETAS_DE_APP } from "./identidad-instalable.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -552,6 +553,57 @@ test("§P4-11 · «Cargar todo»: 303 a la página, que dice «Cargando…» y s
     assert.deepEqual(otraVez.botones, ["Intentarlo otra vez"]);
     assert.match(otraVez.dentro, /name="corte"/);
     assert.deepEqual(enLedger(m.db).estados, ["bbva 2025-11", "bbva 2025-12"], "lo que no cuadra entró");
+  } finally { m.cerrar(); }
+});
+
+// Intent: the plan "avisar cuando un PDF dice algo que no se ve" (option 2). A statement whose text holds words the page
+// does not draw is rejected by the real ingest with `texto-que-no-se-ve`; the list then offers «Leer por OCR» (not Corregir,
+// which would judge against the hidden totals), and only for that statement. An OCR read that does not balance goes to Corregir.
+test("§P4-13 · un texto que la página no dibuja no entra: la lista ofrece «Leer por OCR» sólo para ése, y si el OCR no cuadra, Corregir", async () => {
+  const m = mundo({ carga: true });
+  try {
+    writeFileSync(join(m.estados, "bbva", "2025-11.pdf"), pdfConTextoOculto(BBVA.replace(/ENE-2026/g, "NOV-2025"), "3Tr"));
+    const entrada = { raiz: m.raiz, db: m.db };
+    const ocr = conOcrFingido(m, { ok: false });
+    const pegar = (alias, periodo) => cargar.simular(entrada, { alias, periodo, via: "pegar" }, m.ctx.ejecutar);
+    // Antes de que la ingesta lo rechace, nada ofrece el OCR de un documento de texto.
+    assert.equal((await cargar.simular(entrada, { alias: "bbva", periodo: "2025-11", via: "ocr" }, m.ctx.ejecutar)).motivo, "cargar-no-esta");
+
+    const plan = await pegar("bbva", "2025-11");
+    const l = cargar.lanzar(plan, { token: plan.token }, m.ctx.ejecutar);
+    await l.fin;
+    const html = (await m.pedir("GET", RUTAS.estados)).cuerpo;
+    const no = renglones(html).find((x) => x.motivo === "texto-que-no-se-ve");
+    assert.ok(no, "la lista no dice por qué no entró");
+    assert.match(no.texto, /BBVA · nov 2025 No se pudo/);
+    assert.match(no.texto, /trae palabras que la página no muestra, así que no guardamos nada/);
+    assert.doesNotMatch(no.dentro, /\/corregir\?/, "Corregir juzgaría contra los totales del texto oculto");
+    assert.deepEqual(enLedger(m.db).estados, [], "lo que la página no muestra entró");
+    const botones = formularios(no.dentro).filter((f) => f.action === RUTAS.bandejaCargarSimular);
+    assert.deepEqual(botones.map((f) => f.botones), [["Leer por OCR"]]);
+    assert.deepEqual(botones[0].ocultos, { alias: "bbva", periodo: "2025-11", via: "ocr" });
+
+    // Otro estado de texto, que nadie rechazó por esto, sigue sin ofrecerse por OCR.
+    assert.equal((await cargar.simular(entrada, { alias: "bbva", periodo: "2025-12", via: "ocr" }, m.ctx.ejecutar)).motivo, "cargar-no-esta");
+    // Lo mismo si el archivo cambió después: la oferta es de esos bytes.
+    const original = readFileSync(join(m.estados, "bbva", "2025-11.pdf"));
+    writeFileSync(join(m.estados, "bbva", "2025-11.pdf"), bbva("NOV-2025"));
+    assert.equal((await cargar.simular(entrada, { alias: "bbva", periodo: "2025-11", via: "ocr" }, m.ctx.ejecutar)).motivo, "cargar-no-esta");
+    writeFileSync(join(m.estados, "bbva", "2025-11.pdf"), original);
+
+    // El botón: el OCR del mismo documento, por su vía de imagen. Si lo leído no cuadra, el renglón manda a Corregir.
+    const pedido = await enviar(m, botones[0]);
+    assert.equal(pedido.codigo, 200, pedido.cuerpo.slice(0, 600));
+    const confirmar = formDe(pedido.cuerpo, RUTAS.bandejaCargarGuardar);
+    assert.ok(confirmar, "el botón no llevó a confirmar la lectura por OCR");
+    const r = await enviar(m, confirmar);
+    assert.equal(r.codigo, 303, r.cuerpo?.slice(0, 600));
+    while (cargar.corridaActual()?.estado === "en-curso") await new Promise((x) => setTimeout(x, 50));
+    assert.ok(ocr.ingestas.some((a) => a.includes("--ocr") && a.includes("2025-11")), "la ingesta por OCR no corrió");
+    const despues = renglones((await m.pedir("GET", RUTAS.estados)).cuerpo).find((x) => /nov 2025/.test(x.texto));
+    assert.equal(despues.estado, "no-se-pudo");
+    assert.equal(despues.motivo, "descuadre-contra-totales");
+    assert.match(despues.dentro, /href="\/corregir\?institucion=bbva&amp;periodo=2025-11"/);
   } finally { m.cerrar(); }
 });
 

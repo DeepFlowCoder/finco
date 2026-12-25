@@ -55,7 +55,7 @@ const TOPES_AREAS = Object.freeze({
   "app-local.md": 63862,
   "categorizacion.md": 6540,
   "ingesta-y-estados.md": 9416,
-  "lectores-pdf.md": 20094,
+  "lectores-pdf.md": 20037,
   "tablero-y-pagos.md": 22871,
 });
 

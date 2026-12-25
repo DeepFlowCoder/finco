@@ -12,6 +12,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { terminacionesDeTexto } from "./terminaciones.mjs";
 import { READER_LIMITS, runReader } from "./bounded-reader.mjs";
+import { textoQueNoSeVe } from "./texto-que-no-se-ve.mjs";
 
 /** La capa de texto entera del PDF (`pdftotext`, que sólo lee). "" si no hay o no se pudo. */
 export function textoDePdf(ruta) {
@@ -22,8 +23,18 @@ export function textoDePdf(ruta) {
   }
 }
 
-/** Las tarjetas que el PDF imprime (terminación + rol). [] si no tiene capa de texto. */
+/**
+ * Las tarjetas que el PDF imprime (terminación + rol). [] si no tiene capa de texto, o si esa capa trae
+ * palabras que la página no dibuja o no se pudo revisar: una terminación leída de ahí ataría una cuenta a
+ * la carpeta equivocada con cara de dato. Cubre a la ingesta y al relleno por igual.
+ */
 export function terminacionesDelPdf(ruta) {
+  try {
+    const xhtml = runReader("pdftotext", ["-bbox-layout", ruta, "-"], { limit: READER_LIMITS.text, encoding: "utf8", maxBuffer: 128 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+    if (textoQueNoSeVe(ruta, xhtml).palabras > 0) return [];
+  } catch {
+    return [];
+  }
   return terminacionesDeTexto(textoDePdf(ruta));
 }
 

@@ -43,7 +43,7 @@ export function sustitutosDeMac(dir) {
 }
 
 /** The statement readers the real package copies from Homebrew into its own `bin` (`ops/dev/empaquetar.sh`). */
-const LECTORES = ["pdftotext", "pdftoppm", "pdfinfo", "tesseract"];
+const LECTORES = ["pdftotext", "pdftohtml", "pdftoppm", "pdfinfo", "tesseract"];
 
 const ejecutable = (f) => { try { accessSync(f, constants.X_OK); return true; } catch { return false; } };
 const enElPath = (programa) => (process.env.PATH ?? "").split(delimiter).filter(Boolean).map((d) => join(d, programa)).find(ejecutable) ?? null;
@@ -78,7 +78,9 @@ export function paqueteFalso({ version, destino, chip = CHIP_DE_ESTA_MAQUINA, su
     const manifiesto = buildManifest({ codeDir: join(res, "codigo"), commit: sha, tag: version });
     writeFileSync(join(res, "code-manifest.json"), `${JSON.stringify(manifiesto, null, 1)}\n`);
     copyFileSync(join(RAIZ, "instalador/preparar.sh"), join(res, "preparar.sh"));
-    copyFileSync(join(RAIZ, "instalador/fonts.conf"), join(res, "fonts.conf"));
+    // The package's fontconfig lists a Mac's font folders. Where those do not exist, pdftoppm draws a statement's text
+    // as blank and the text-versus-page check would read every word as unseen; this machine's font folder stands in.
+    writeFileSync(join(res, "fonts.conf"), readFileSync(join(RAIZ, "instalador/fonts.conf"), "utf8").replace("<dir>/Library/Fonts</dir>", "<dir>/Library/Fonts</dir>\n  <dir>/usr/share/fonts</dir>"));
     for (const p of ["servidor", "apagar", "ofertas", "cambiar", "reinstalar", "datos"]) {
       copyFileSync(join(RAIZ, `instalador/${p}.sh`), join(res, "programas", p)); chmodSync(join(res, "programas", p), 0o755);
     }

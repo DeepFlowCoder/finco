@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseFixture, pdfDeTexto } from "../../tests/herramientas/fixture-a-pdf.mjs";
 import {
-  argumentosDePdftoppm, CLI_CARGAR, escribirGeometria, geometriaDeDetalle, leerGeometria,
+  argumentosDePdftoppm, CLI_CARGAR, detalleDelPlan, escribirGeometria, geometriaDeDetalle, leerGeometria,
   peticionDeRecorte, pngDeRenglon, recortar, rutaDeGeometria,
 } from "./acciones/recorte.mjs";
 
@@ -94,6 +94,56 @@ test("§10 · pdftoppm recibe prefijo explícito, el temporal es 0700 y desapare
   const args = argumentosDePdftoppm(archivo, join(d, "salida"), { pagina: 1, y0: 20, paso: 12 });
   for (const bandera of ["-r", "-x", "-y", "-W", "-H", "-singlefile"]) assert.ok(args.includes(bandera), bandera);
   assert.notEqual(args.at(-1), "-");
+}));
+
+test("Corregir abre por OCR un estado de texto que la página no dibuja, y el recorte usa el mismo marco (-cropbox)", () => temporalAsync(async (d) => {
+  mkdirSync(join(d, "data", "estados_cuenta", "bbva"), { recursive: true });
+  const pdf = join(d, "data", "estados_cuenta", "bbva", "estado.pdf");
+  writeFileSync(pdf, "bytes PDF sintéticos");
+  const lecturas = [];
+  const ejecutar = async (args) => {
+    if (args[0] === CLI_CARGAR) return { codigo: 0, stdout: `${pdf}\tbbva\tbbva\n`, stderr: "" };
+    lecturas.push(args.includes("--ocr"));
+    if (!args.includes("--ocr")) {
+      return { codigo: 1, stdout: "", stderr: "ingesta-pdf: RECHAZADO — [texto-que-no-se-ve] el texto del PDF trae al menos 3 palabra(s) que la página no dibuja\n" };
+    }
+    return { codigo: 0, stdout: `${JSON.stringify({
+      version: 1, ok: true, base: "produccion",
+      filas: [{ ref: "p1:1", pagina: 1, y0: 100, y1: 100.2, fecha: "2026-01-01", descripcion: "X", monto_centavos: -100, perdida: false }],
+      perdidas: [], omitidas: [], totales: null, cuadre: null, lados: null, acusadas: [], implicaciones: [], refuerzo: null,
+    })}\n`, stderr: "" };
+  };
+  const cache = join(d, "cache");
+  const detalle = await detalleDelPlan({ institucion: "bbva", periodo: "2026-01", raiz: d }, { ejecutar, cacheDir: cache });
+  assert.equal(detalle.ok, true, JSON.stringify(detalle));
+  assert.equal(detalle.documento.ocr, true);
+  assert.deepEqual(lecturas, [false, true]);
+
+  const pedido = { institucion: "bbva", periodo: "2026-01", sha: sha(pdf), ref: "p1:1", base: "produccion" };
+  let marco = null;
+  const r = await recortar(pedido, { ejecutar, cacheDir: cache, raiz: d, rasterizar: (_a, _g, _e, o) => { marco = o; return Buffer.alloc(1); } });
+  assert.equal(r.ok, true);
+  assert.deepEqual(marco, { ocr: true });
+  assert.deepEqual(lecturas, [false, true], "el recorte releyó un documento cuya geometría ya estaba en caché");
+
+  const g = { pagina: 1, y0: 20, paso: 12 };
+  assert.equal(argumentosDePdftoppm(pdf, join(d, "s"), g, { ocr: true })[0], "-cropbox");
+  assert.equal(argumentosDePdftoppm(pdf, join(d, "s"), g).includes("-cropbox"), false);
+}));
+
+test("Corregir no relee por OCR un estado que se rechazó por otro motivo", () => temporalAsync(async (d) => {
+  mkdirSync(join(d, "data", "estados_cuenta", "bbva"), { recursive: true });
+  const pdf = join(d, "data", "estados_cuenta", "bbva", "estado.pdf");
+  writeFileSync(pdf, "bytes PDF sintéticos");
+  const lecturas = [];
+  const ejecutar = async (args) => {
+    if (args[0] === CLI_CARGAR) return { codigo: 0, stdout: `${pdf}\tbbva\tbbva\n`, stderr: "" };
+    lecturas.push(args.includes("--ocr"));
+    return { codigo: 1, stdout: "", stderr: "ingesta-pdf: RECHAZADO — [pdftotext-fallo] no se pudo leer\n" };
+  };
+  const r = await detalleDelPlan({ institucion: "bbva", periodo: "2026-01", raiz: d }, { ejecutar, cacheDir: join(d, "cache") });
+  assert.equal(r.motivo, "documento-sin-lectura");
+  assert.deepEqual(lecturas, [false]);
 }));
 
 test("§8-2 · plan → sha → ref: sha ajeno se niega antes de leer detalle y la segunda visita usa caché", () => temporalAsync(async (d) => {

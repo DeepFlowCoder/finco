@@ -1,4 +1,4 @@
-// bounded-reader — the one way finco starts a PDF reader: pdftotext, pdfinfo, pdftoppm, tesseract and the
+// bounded-reader — the one way finco starts a PDF reader: pdftotext, pdftohtml, pdfinfo, pdftoppm, tesseract and the
 // Vision shim. Every call has a deadline, is SIGKILLed when the deadline passes or when it prints more than
 // its cap, and does not outlive the process that started it.
 //
@@ -30,6 +30,10 @@ export const READER_LIMITS = Object.freeze({
   probe: Object.freeze({ timeoutMs: 5_000, maxBuffer: 1 * MIB }),
   /** pdftotext, plain or `-bbox-layout`, over a whole statement. */
   text: Object.freeze({ timeoutMs: 120_000, maxBuffer: 128 * MIB }),
+  /** pdftohtml -xml over a whole statement, to its stdout. */
+  html: Object.freeze({ timeoutMs: 120_000, maxBuffer: 128 * MIB }),
+  /** pdftoppm of ONE page to its stdout, as a PGM; a page taller than a poster would not fit. */
+  render: Object.freeze({ timeoutMs: 60_000, maxBuffer: 64 * MIB }),
   /** pdfinfo. */
   info: Object.freeze({ timeoutMs: 30_000, maxBuffer: 1 * MIB }),
   /** pdftoppm, one call per page in the OCR lane (a caller lowers it to 60 s) and one for a crop; it writes files, not output. */

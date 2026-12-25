@@ -12,7 +12,7 @@ programs from other projects:
 
 - Node.js, the official build from nodejs.org, under the MIT license; the same license file carries the
   licenses of what Node bundles (V8, OpenSSL, ICU, libuv and others).
-- poppler (pdftotext, pdftoppm, pdfinfo and the libpoppler library), under the GNU General Public
+- poppler (pdftotext, pdftohtml, pdftoppm, pdfinfo and the libpoppler library), under the GNU General Public
   License version 2 or version 3 (GPL-2.0-only OR GPL-3.0-only).
 - tesseract, under the Apache License 2.0, with the spa, eng and osd recognition data from the
   tesseract-ocr project, also Apache 2.0.

@@ -2,7 +2,7 @@
 // posicionadas", con dos caminos detrás y, dentro del de OCR, dos MOTORES:
 //
 //   texto  → pdftotext -bbox-layout        (Amex y cualquier PDF que traiga capa de texto)
-//   ocr    → pdftoppm + tesseract --tsv    (Santander, que manda PDFs de IMAGEN)
+//   ocr    → pdftoppm -cropbox + tesseract --tsv (Santander, que manda PDFs de IMAGEN; -cropbox: lo que muestra un visor)
 //          → pdftoppm + Vision (macOS)     (`motor:"vision"`, ver MOTORES más abajo)
 //
 // UNA PÁGINA, VARIAS LECTURAS (SPEC-F2§H1, recibo 0119). El camino de OCR sabe leer el MISMO
@@ -45,6 +45,7 @@ import { rayasDelPdf } from "./pdf-rayas.mjs";
 import { READER_LIMITS, readerPresent, runReader } from "./bounded-reader.mjs";
 import { TOPES_OCR, juzgarLecturaOcr, paginasDeInfo, tamanosDeInfo } from "./tope-ocr.mjs";
 import { barrerTemporalesOcr, conArchivosPrivados, crearTemporalOcr } from "./ocr-temporal.mjs";
+import { textoQueNoSeVe } from "./texto-que-no-se-ve.mjs";
 
 const TIEMPO_AGOTADO_OCR = "la lectura OCR no terminó a tiempo y se detuvo";
 
@@ -324,6 +325,12 @@ function leerPaginas(file, { ocr = false, dpi = 300, lang = LANG_OCR, lectura = 
     if (capaDeTextoVacia(paginas)) {
       throw err("sin-capa-de-texto", "el PDF no trae capa de texto: es una IMAGEN. Necesita OCR (--ocr).");
     }
+    // Antes de que cualquier parser de banco lea una palabra: un texto que la página no dibuja no se carga solo.
+    // Sólo cuenta; ni una palabra ni una ruta sale de aquí.
+    const noSeVe = textoQueNoSeVe(file, xhtml);
+    if (noSeVe.palabras > 0) {
+      throw err("texto-que-no-se-ve", `el texto del PDF trae al menos ${noSeVe.palabras} palabra(s) que la página no dibuja; léelo por OCR (--ocr)`);
+    }
     return paginas;
   }
 
@@ -388,7 +395,7 @@ function leerPaginas(file, { ocr = false, dpi = 300, lang = LANG_OCR, lectura = 
     let pngs;
     if (identificacion) {
       try {
-        conArchivosPrivados(() => runReader("pdftoppm", ["-r", String(dpi), "-f", "1", "-l", "1", "-scale-to", String(LIMITES_IDENTIFICACION.lado), "-png", entrada, join(dir, "p")], { limit: READER_LIMITS.raster, ...acotado(), stdio: ["ignore", "ignore", "ignore"] }));
+        conArchivosPrivados(() => runReader("pdftoppm", ["-cropbox", "-r", String(dpi), "-f", "1", "-l", "1", "-scale-to", String(LIMITES_IDENTIFICACION.lado), "-png", entrada, join(dir, "p")], { limit: READER_LIMITS.raster, ...acotado(), stdio: ["ignore", "ignore", "ignore"] }));
       } catch (e) {
         throw falloOcr(e, "pdftoppm no pudo rasterizar el PDF");
       }
@@ -399,7 +406,7 @@ function leerPaginas(file, { ocr = false, dpi = 300, lang = LANG_OCR, lectura = 
       const tope = Math.min(TOPES_OCR.bytesEscritos, bytesMax);
       for (let n = 1; n <= medidas.paginas; n++) {
         try {
-          conArchivosPrivados(() => runReader("pdftoppm", ["-r", String(dpi), "-f", String(n), "-l", String(n), "-singlefile", "-png", entrada, join(dir, `p-${n}`)], { limit: READER_LIMITS.raster, timeout: TOPES_OCR.esperaPorPaginaMs, stdio: ["ignore", "ignore", "ignore"] }));
+          conArchivosPrivados(() => runReader("pdftoppm", ["-cropbox", "-r", String(dpi), "-f", String(n), "-l", String(n), "-singlefile", "-png", entrada, join(dir, `p-${n}`)], { limit: READER_LIMITS.raster, timeout: TOPES_OCR.esperaPorPaginaMs, stdio: ["ignore", "ignore", "ignore"] }));
         } catch (e) {
           throw falloOcr(e, "pdftoppm no pudo rasterizar el PDF");
         }
@@ -541,7 +548,7 @@ export function leerRecortes(file, { recortes, motor = "vision", dpi = 300, lang
       const v = ventanas[i];
       const base = join(dir, `r${i + 1}`);
       try {
-        conArchivosPrivados(() => runReader("pdftoppm", ["-r", String(dpi), "-f", String(r.numero), "-l", String(r.numero),
+        conArchivosPrivados(() => runReader("pdftoppm", ["-cropbox", "-r", String(dpi), "-f", String(r.numero), "-l", String(r.numero),
           "-x", String(v.X), "-y", String(v.Y), "-W", String(v.W), "-H", String(v.H),
           "-singlefile", "-png", file, base], { limit: READER_LIMITS.raster, timeout: TOPES_OCR.esperaPorPaginaMs, stdio: ["ignore", "ignore", "ignore"] }));
       } catch (e) {

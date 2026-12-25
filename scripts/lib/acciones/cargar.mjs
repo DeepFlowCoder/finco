@@ -166,6 +166,12 @@ export function pedidoDeCarga(x = {}) {
 
 const claveDePedido = (i) => `${i.alias}|${i.periodo}|${i.via}`;
 
+// Los estados (alias, mes y huella de sus bytes) cuya última lectura de texto dijo `texto-que-no-se-ve`. Sólo
+// de ésos se ofrece leer por OCR un documento que el plan lista por texto: lo decide este proceso, jamás la
+// petición. Vive en RAM, como la corrida: un reinicio vuelve a intentar por texto y lo vuelve a decir.
+const conTextoQueNoSeVe = new Set();
+const claveDeOcrOfrecido = (i) => `${i.alias}|${i.periodo}|${i.sha}`;
+
 /**
  * Los documentos de un pedido, resueltos por el plan (jamás por una ruta de la petición). «Todo» deja
  * fuera lo que la última carga de este árbol YA intentó: lo que no entró volvería a fallar igual, y
@@ -180,8 +186,13 @@ function documentosDe(pedido, listos, intentados = new Set()) {
     return { ok: true, items };
   }
   // Lo que no está en ESA vía no se carga: ya se cargó, cambió debajo, o es de la otra.
-  const i = listos.find((x) => x.alias === pedido.alias && x.periodo === pedido.periodo && x.via === pedido.via);
+  const i = listos.find((x) => x.alias === pedido.alias && x.periodo === pedido.periodo && x.via === pedido.via)
+    ?? (pedido.via === "ocr" ? listos.find((x) => x.alias === pedido.alias && x.periodo === pedido.periodo && x.via === "pegar") : null);
   if (!i) return negativa("cargar-no-esta");
+  if (i.via !== pedido.via) {
+    // Un documento de texto que sólo se lee por OCR porque su texto trae lo que la página no muestra.
+    return { ok: true, items: [{ ...i, via: "ocr", textoQueNoSeVe: true, ...(pedido.corte != null ? { corte: pedido.corte } : {}), ...(pedido.dpi != null ? { dpi: pedido.dpi } : {}) }] };
+  }
   return { ok: true, items: [{ ...i, ...(pedido.corte != null ? { corte: pedido.corte } : {}), ...(pedido.dpi != null ? { dpi: pedido.dpi } : {}) }] };
 }
 
@@ -194,6 +205,7 @@ function simularDesde(entrada, pedido, listos) {
     const archivo = archivoDelPlan(entrada, i.ruta);
     const sha = archivo ? shaDeArchivo(archivo) : null;
     if (!archivo || !sha) return negativa("archivo-fuera-de-la-carpeta");
+    if (i.textoQueNoSeVe && !conTextoQueNoSeVe.has(claveDeOcrOfrecido({ ...i, sha }))) return negativa("cargar-no-esta");
     items.push({ ...i, archivo, sha });
   }
   const ledger = entrada.db ? shaDeArchivo(entrada.db) : null;
@@ -239,6 +251,8 @@ async function cargarUno(i, db, ejecutar) {
   const a = r?.motivo === "tiempo-agotado"
     ? { ok: false, filas_nuevas: null, motivo: "tiempo-agotado", verificacion: null }
     : acuseDeIngesta(r?.salida ?? `${r?.stdout ?? ""}${r?.stderr ?? ""}`, r?.codigo ?? null);
+  // La clave es la del documento por TEXTO que se rechazó; lo que ya va por OCR no se anota.
+  if (!a.ok && a.motivo === "texto-que-no-se-ve") conTextoQueNoSeVe.add(claveDeOcrOfrecido(i));
   return { ...publico(i), ok: a.ok, filas_nuevas: a.filas_nuevas, verificacion: a.ok ? a.verificacion : null, motivo: a.ok ? null : (a.motivo ?? "rechazado") };
 }
 

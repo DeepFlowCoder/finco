@@ -23,6 +23,8 @@ import { negativa } from "./comun.mjs";
 import { rutaHogar } from "../hogar-unidad.mjs";
 import { READER_LIMITS, runReader } from "../bounded-reader.mjs";
 
+const MOTIVO_TEXTO_OCULTO = "texto-que-no-se-ve";
+
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 export const CLI_CARGAR = join(RAIZ, "scripts", "cargar.mjs");
 export const DIR_GEOMETRIA_DEFAULT = "data/cache/geometria-filas";
@@ -194,16 +196,24 @@ export async function detalleDelPlan(entrada = {}, { ejecutar = correr, cacheDir
   const doc = await documentoDelPlan(entrada, ejecutar);
   if (!doc.ok) return doc;
   if (entrada.sha && entrada.sha !== doc.sha) return negativa("documento-cambio");
-  const r = await verCorreccion(entradaDeLectura(doc, { base, db: entrada.db ?? null }), ejecutar);
+  let leido = doc;
+  let r = await verCorreccion(entradaDeLectura(leido, { base, db: entrada.db ?? null }), ejecutar);
+  // Un estado de texto que la página no dibuja no se lee como texto: Corregir lo abre por OCR, la lectura
+  // que la persona ya pidió desde la bandeja.
+  if (!r.ok && r.rechazo === MOTIVO_TEXTO_OCULTO && !doc.ocr) {
+    leido = { ...doc, ocr: true };
+    r = await verCorreccion(entradaDeLectura(leido, { base, db: entrada.db ?? null }), ejecutar);
+  }
   if (!r.ok) return negativa("documento-sin-lectura", { detalle: r.motivo });
   const geometria = geometriaDeDetalle(r.dato);
-  escribirGeometria(cacheDir, doc.sha, firmaDeGeometria({ institucion: doc.institucion, ocr: doc.ocr, base }), geometria);
-  return { ok: true, documento: doc, base, detalle: r.dato, geometria };
+  escribirGeometria(cacheDir, leido.sha, firmaDeGeometria({ institucion: leido.institucion, ocr: leido.ocr, base }), geometria);
+  return { ok: true, documento: leido, base, detalle: r.dato, geometria };
 }
 
 /** Argumentos medidos: 144 dpi, banda por paso + margen; sin paso, la página entera. */
-export function argumentosDePdftoppm(archivo, prefijo, geometria) {
-  const base = ["-r", String(DPI_RECORTE), "-f", String(geometria.pagina), "-l", String(geometria.pagina)];
+export function argumentosDePdftoppm(archivo, prefijo, geometria, { ocr = false } = {}) {
+  // El OCR lee la página con `-cropbox`: el recorte se mide en el mismo marco que sus palabras.
+  const base = [...(ocr ? ["-cropbox"] : []), "-r", String(DPI_RECORTE), "-f", String(geometria.pagina), "-l", String(geometria.pagina)];
   if (Number.isFinite(geometria.paso)) {
     const escala = DPI_RECORTE / 72;
     const y = Math.max(0, Math.floor((geometria.y0 - MARGEN_PT) * escala));
@@ -219,12 +229,12 @@ const rasterizarConLimite = (bin, args, opciones) => runReader(bin, args, { limi
  * El PNG sólo existe dentro del temporal y vuelve como Buffer. El prefijo es SIEMPRE una ruta del
  * temporal (§10: `-` no es «stdout» para `pdftoppm`, es un archivo `-.png` en el `cwd`).
  */
-export function pngDeRenglon(archivo, geometria, ejecutar = rasterizarConLimite) {
+export function pngDeRenglon(archivo, geometria, ejecutar = rasterizarConLimite, { ocr = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), PREFIJO_TEMPORAL));
   try {
     chmodSync(dir, 0o700);
     const prefijo = join(dir, "renglon");
-    ejecutar("pdftoppm", argumentosDePdftoppm(archivo, prefijo, geometria), {
+    ejecutar("pdftoppm", argumentosDePdftoppm(archivo, prefijo, geometria, { ocr }), {
       cwd: dir, stdio: "ignore", timeout: 30000,
     });
     return readFileSync(`${prefijo}.png`);
@@ -245,12 +255,17 @@ export async function recortar(consulta = {}, { ejecutar = correr, cacheDir = ru
   const doc = await documentoDelPlan({ institucion, periodo, raiz, db }, ejecutar);
   if (!doc.ok) return doc;
   if (doc.sha !== sha) return negativa("documento-cambio");
-  const firma = firmaDeGeometria({ institucion: doc.institucion, ocr: doc.ocr, base });
-  let geometria = leerGeometria(cacheDir, sha, firma);
+  let ocr = doc.ocr;
+  let geometria = leerGeometria(cacheDir, sha, firmaDeGeometria({ institucion: doc.institucion, ocr, base }));
+  if (!geometria && !ocr) {
+    geometria = leerGeometria(cacheDir, sha, firmaDeGeometria({ institucion: doc.institucion, ocr: true, base }));
+    if (geometria) ocr = true;
+  }
   if (!geometria) {
     const d = await detalleDelPlan({ institucion, periodo, raiz, db, base, sha }, { ejecutar, cacheDir });
     if (!d.ok) return d;
     geometria = d.geometria;
+    ocr = d.documento.ocr;
   }
   const fila = geometria.find((f) => f.ref === ref);
   if (!fila) return negativa("fila-no-esta");
@@ -258,7 +273,7 @@ export async function recortar(consulta = {}, { ejecutar = correr, cacheDir = ru
   if (shaDeArchivo(doc.archivo) !== sha) return negativa("documento-cambio");
   const banda_ = banda === "pagina" ? { ...fila, paso: null } : fila;
   try {
-    return { ok: true, png: rasterizar(doc.archivo, banda_), geometria: fila, banda: fila.paso == null ? "pagina" : banda };
+    return { ok: true, png: rasterizar(doc.archivo, banda_, undefined, { ocr }), geometria: fila, banda: fila.paso == null ? "pagina" : banda };
   } catch {
     return negativa("recorte-fallido");
   }

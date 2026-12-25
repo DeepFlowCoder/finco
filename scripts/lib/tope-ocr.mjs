@@ -48,8 +48,9 @@ export function paginasDeInfo(texto) {
  * Reads every `Page N MediaBox: x0 y0 x1 y1` line of `pdfinfo -box -f 1 -l N`. Returns the pages in order, or
  * null when a page is missing or has no usable box: a page whose size is unknown is not rendered.
  *
- * It is the MEDIA box and not the `Page N size` line: that line follows the crop box, while `pdftoppm` (run without
- * `-cropbox`) renders the media box, so a small crop box over a huge media box would pass a judge of the size line.
+ * It is the MEDIA box and not the `Page N size` line: that line follows the crop box, while poppler clips the crop
+ * box to the media box, so the media box bounds what `pdftoppm` draws even with `-cropbox`: a small crop box
+ * over a huge media box would pass a judge of the size line.
  * @param {string} texto
  * @param {number} paginas
  */

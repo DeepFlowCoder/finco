@@ -167,8 +167,14 @@ function panelResultados(rs, cuenta) {
     const que = `<span class="es-que"><b>${esc(r.archivo)}</b><span class="es-sub">${esc(r.destino ?? "")}${r.periodo ? ` · ${esc(mes(r.periodo))}` : ""}</span>`;
     if (r.estado === "entro") return `<li data-resultado="entro">${que}<span class="es-sub">✓ Entró al libro (${r.filas_nuevas ?? "?"} movimientos nuevos).${r.verificacion === "explicable" ? ` ${esc(DIFERENCIA_EXPLICADA)}` : ""}</span></span>${tag("Incorporado", "ok")}</li>`;
     if (r.estado === "requiere-ocr") return `<li data-resultado="requiere-ocr">${que}<span class="es-sub">Está en su carpeta. Es de imagen: léelo por OCR cuando quieras.</span></span>${botonOcr(r, cuenta)}</li>`;
-    if (r.estado === "no-entro") return `<li data-resultado="${esc(r.motivo)}">${que}<span class="es-sub">✗ No entró. ${esc(porQueNoSePudo(r.motivo).porque)} Queda en su carpeta, en espera.</span></span>`
-      + `<a class="es-enlace" href="${RUTAS.corregir}?institucion=${esc(encodeURIComponent(r.alias))}&amp;periodo=${esc(r.periodo)}">Ayudar a revisar la lectura →</a></li>`;
+    if (r.estado === "no-entro") {
+      const p = porQueNoSePudo(r.motivo);
+      const salida = p.ocr
+        // Corregir juzgaría contra los totales del texto oculto: primero se lee lo que se ve.
+        ? (r.alias && r.periodo ? botonOcr(r, cuenta) : "")
+        : `<a class="es-enlace" href="${RUTAS.corregir}?institucion=${esc(encodeURIComponent(r.alias))}&amp;periodo=${esc(r.periodo)}">Ayudar a revisar la lectura →</a>`;
+      return `<li data-resultado="${esc(r.motivo)}">${que}<span class="es-sub">✗ No entró. ${esc(p.porque)} Queda en su carpeta, en espera.</span></span>${salida}</li>`;
+    }
     return `<li data-resultado="${esc(r.motivo)}">${que}<span class="es-sub">Está en su carpeta, pero el plan no lo ofrece para cargar.</span></span><a class="es-enlace" href="#bandeja">Ver el plan completo →</a></li>`;
   };
   return panel("Cómo le fue a cada uno", "", `<ul class="es-lista">${rs.map(fila).join("")}</ul>

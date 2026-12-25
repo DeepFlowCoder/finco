@@ -1,6 +1,7 @@
 // cajas-pdf — guarda barata del único caso donde CropBox y MediaBox rompen la geometría.
 // Sólo abre metadatos con `pdfinfo -box`; la salida pública son conteos y veredicto, nunca rutas
-// ni contenido. No participa en la lectura de estados ni cambia coordenadas.
+// ni contenido. No cambia coordenadas; `texto-que-no-se-ve.mjs` usa `cajasPorPagina` para saber qué palabras
+// quedan fuera de la caja que un visor muestra.
 
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -14,6 +15,16 @@ export function cajasDePdfinfo(texto) {
     cajas[m[1] === "MediaBox" ? "media" : "crop"] = m[2].trim();
   }
   return cajas;
+}
+
+/** Las cajas de CADA página que imprime `pdfinfo -box -f 1 -l N`: `[ {media:[x0,y0,x1,y1], crop:[…]}, … ]`. */
+export function cajasPorPagina(texto) {
+  const paginas = [];
+  for (const m of String(texto).matchAll(/^Page\s+(\d+)\s+(MediaBox|CropBox):\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)/gm)) {
+    const pg = (paginas[Number(m[1]) - 1] ??= { media: null, crop: null });
+    pg[m[2] === "MediaBox" ? "media" : "crop"] = m.slice(3, 7).map(Number);
+  }
+  return paginas;
 }
 
 export function pdfsBajo(dir, acc = []) {

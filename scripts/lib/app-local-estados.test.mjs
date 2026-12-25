@@ -30,6 +30,7 @@ import { openLedger, migrate } from "./ledger.mjs";
 import { estados as actoEstados } from "./acciones/estados.mjs";
 import { LIMITES_DE_RECEPCION } from "./recepcion-pdf.mjs";
 import { parseFixture, pdfDeTexto } from "../../tests/herramientas/fixture-a-pdf.mjs";
+import { pdfConTextoOculto } from "../../tests/herramientas/pdf-texto-oculto.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const FIX = join(ROOT, "tests", "fixtures", "pdf-estado");
@@ -400,6 +401,27 @@ test("0421 · P3 · el mismo PDF otra vez: no se copia, se revisa con su botón 
     assert.match(g.cuerpo, /data-resultado="entro"/);
     assert.deepEqual(enLedger(m.db), ["bbva 2026-01"]);
     assert.equal(existsSync(join(m.estados, "_bandeja", "bbva-2026-01.pdf")), false, "salió de la bandeja a su carpeta");
+  } finally { m.cerrar(); }
+});
+
+// A statement whose text holds words the page does not draw is stopped by the ingest; the result says why in words and
+// offers «Leer por OCR» in place of the Corregir link, which would judge against the hidden text's totals.
+test("el resultado de un PDF con texto que la página no dibuja ofrece «Leer por OCR», no Corregir", async () => {
+  const m = mundo();
+  try {
+    const pdf = Buffer.from(pdfConTextoOculto(conRazonSocial(BBVA), "3Tr"));
+    const recibido = await m.pedir("POST", RUTAS.estadosRecibirGuardar, { archivos: multipart([{ nombre: "bbva-2026-01.pdf", bytes: pdf }]) });
+    const f = formDe(recibido.cuerpo, RUTAS.estadosGuardar);
+    const hecho = await m.pedir("POST", RUTAS.estadosGuardar, { cuerpo: f.ocultos });
+    assert.equal(hecho.codigo, 200, hecho.cuerpo.slice(0, 600));
+    const fila = hecho.cuerpo.match(/<li data-resultado="texto-que-no-se-ve">[\s\S]*?<\/li>/)?.[0];
+    assert.ok(fila, "el resultado no nombra el motivo");
+    assert.match(fila, /trae palabras que la página no muestra, así que no guardamos nada/);
+    assert.doesNotMatch(fila, /\/corregir\?/);
+    const ocr = formularios(fila).find((x) => x.action.startsWith(RUTAS.estadosOcrSimular));
+    assert.ok(ocr, "falta el botón «Leer por OCR»");
+    assert.deepEqual(ocr.ocultos, { alias: "bbva", periodo: "2026-01" });
+    assert.deepEqual(enLedger(m.db), []);
   } finally { m.cerrar(); }
 });
 

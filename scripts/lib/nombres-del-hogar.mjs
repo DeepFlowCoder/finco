@@ -485,6 +485,8 @@ export const POR_QUE_NO_SE_PUDO = Object.freeze({
   "ocr-dpi-excesivo": { porque: "La resolución pedida para leer la imagen es mayor de la que finco admite.", haz: "Inténtalo con una resolución menor." },
   "ocr-demasiado-disco": { porque: "Leer este PDF de imagen ocupaba demasiado espacio en el disco, así que se detuvo.", haz: "Revisa que sea el archivo correcto; si lo es, avísale a quien mantiene finco." },
   "ocr-sin-medidas": { porque: "No pudimos medir el tamaño de este PDF de imagen, así que no lo leímos.", haz: "Revisa que el archivo abra bien y vuelve a intentarlo." },
+  // El texto del PDF trae palabras que la página no dibuja: no se carga solo. `ocr: true` = la pantalla ofrece «Leer por OCR».
+  "texto-que-no-se-ve": { porque: "El texto de este PDF trae palabras que la página no muestra, así que no guardamos nada.", haz: "Léelo por OCR: lee lo que se ve en la página y el cuadre decide.", ocr: true },
   "tiempo-agotado": { porque: "Tardó demasiado y se detuvo; no guardamos nada.", haz: "Inténtalo otra vez con «Cargar sólo este»." },
   "carga-interrumpida": { porque: "La carga se interrumpió antes de terminar (¿se apagó finco?); no guardamos nada.", haz: "Inténtalo otra vez." },
 });

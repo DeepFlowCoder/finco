@@ -5,8 +5,8 @@
 // stopping on a PDF that never finishes, failing once the bound is removed.
 // SYNTHETIC: the household is a temporary folder of invented files, and the readers are stand-ins on PATH that
 // answer their version probe and then never finish, the way a reader stuck on a damaged statement behaves. A call
-// that only starts once an earlier reader has answered gets that earlier reader as a stand-in that answers the way
-// the real one does for a one-page statement, and its test names the reader that must be the one stopped.
+// that only starts once an earlier reader has answered gets that earlier reader as a stand-in that answers with what
+// the call needs to go on (a one-page statement's page count and boxes, its page image, or nothing at all), and its test names the reader that must be the one stopped.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -17,15 +17,16 @@ import { fileURLToPath } from "node:url";
 import { CWD_DE_PRUEBA } from "../../tests/herramientas/hogar-de-prueba.mjs";
 import { binarioPresente, extraerPaginas, idiomasTesseract, leerRecortes } from "./extraer-paginas.mjs";
 import { medirPdf } from "./documentos-disco.mjs";
-import { textoDePdf } from "./terminaciones-disco.mjs";
+import { terminacionesDelPdf, textoDePdf } from "./terminaciones-disco.mjs";
 import { auditarCajas, inspeccionarCajas } from "./cajas-pdf.mjs";
+import { textoQueNoSeVe } from "./texto-que-no-se-ve.mjs";
 import { insumosDeCobertura } from "./cobertura-disco.mjs";
 import { pngDeRenglon } from "./acciones/recorte.mjs";
 import { cancelarEjecuciones, correr } from "./verificar-receptor.mjs";
 import { migrate, openLedger } from "./ledger.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const READERS = ["pdftotext", "pdfinfo", "pdftoppm", "tesseract"];
+const READERS = ["pdftotext", "pdftohtml", "pdfinfo", "pdftoppm", "tesseract"];
 // The deadline is all the time a stand-in has to start and then answer a probe, write its page or record its pid. On a
 // loaded machine a stand-in killed before that sends the call down another path or leaves no proof that it ran, and
 // no wait in the test can reach into a synchronous call to prevent it. Each stand-in that hangs costs the file this long.
@@ -38,8 +39,10 @@ let work;
 let pids;
 const saved = {};
 
-/** What a stand-in that answers prints or writes, the way the real reader does for a one-page Letter statement. */
+/** What a stand-in that answers prints or writes: a one-page Letter statement's measures and page image, or nothing. */
 const ANSWERS = {
+  // Prints nothing and succeeds: the check of a statement's text counts no words or boxes and goes on to its next reader.
+  quiet: [],
   // `pdfinfo <file>` prints the page count and `pdfinfo -box -f 1 -l N <file>` each page's boxes; the OCR lane measures
   // with both before it renders a page.
   measures: [
@@ -185,6 +188,20 @@ test("the Vision reader of a statement's pages stops", LIMIT, () => {
   }
 });
 
+// The three probes of the check of a statement's text against its page, each reached by letting the readers before it
+// answer at once, and the test names the reader that must be the one stopped.
+const PAGE_WITH_A_WORD = '<page width="612" height="792"><word xMin="10" yMin="10" xMax="60" yMax="22">x</word></page>';
+const OTHERS_ANSWER = (hang) => Object.fromEntries(["pdftohtml", "pdfinfo", "pdftoppm"].filter((r) => r !== hang).map((r) => [r, { answer: "quiet" }]));
+
+for (const reader of ["pdftohtml", "pdfinfo", "pdftoppm"]) {
+  test(`the ${reader} call that checks a statement's text against its page stops`, LIMIT, () => {
+    useReaders(folderOfStandIns(`texto-que-no-se-ve-${reader}`, OTHERS_ANSWER(reader)));
+    const e = stopsInTime(() => { try { textoQueNoSeVe(statement, PAGE_WITH_A_WORD); } catch (err) { return err; } }, reader);
+    assert.equal(e?.codigo, "texto-oculto-tiempo-agotado");
+    assert.ok(!e.message.includes(statement), "the message names the statement's path");
+  });
+}
+
 test("the raster of a crop to reread stops", LIMIT, () => {
   useReaders(hanging);
   const e = stopsInTime(() => {
@@ -216,6 +233,13 @@ test("a document's legibility and page count (pdftotext, pdfinfo) come back unkn
 test("the card endings a statement prints (pdftotext -q) come back empty", LIMIT, () => {
   useReaders(hanging);
   assert.equal(stopsInTime(() => textoDePdf(statement)), "");
+});
+
+test("the card endings of a statement (pdftotext -bbox-layout, then the text-versus-page check) come back empty", LIMIT, () => {
+  useReaders(hanging);
+  assert.deepEqual(stopsInTime(() => terminacionesDelPdf(statement), "pdftotext"), []);
+  useReaders(folderOfStandIns("endings-check-hangs", { pdftotext: { answer: "quiet" } }));
+  assert.deepEqual(stopsInTime(() => terminacionesDelPdf(statement), "pdftohtml"), []);
 });
 
 test("the page boxes of the self-audit (pdfinfo -box) count the statement as unreadable", LIMIT, () => {
@@ -268,7 +292,7 @@ test("no production code starts a reader except through the bounded helper", () 
   const files = spawnSync("git", ["ls-files", "-z", "scripts/*.mjs", "ops/*.mjs"], { cwd: ROOT, encoding: "utf8" })
     .stdout.split("\0").filter((f) => f && !f.endsWith(".test.mjs"));
   assert.ok(files.includes("scripts/lib/extraer-paginas.mjs"), "git ls-files did not list the code");
-  const direct = /\b(?:execFileSync|execFile|spawnSync|spawn|execSync|exec)\(\s*["'`](?:[^"'`]*\/)?(?:pdftotext|pdfinfo|pdftoppm|tesseract|vision-ocr)["'`]/;
+  const direct = /\b(?:execFileSync|execFile|spawnSync|spawn|execSync|exec)\(\s*["'`](?:[^"'`]*\/)?(?:pdftotext|pdftohtml|pdfinfo|pdftoppm|tesseract|vision-ocr)["'`]/;
   assert.deepEqual(files.filter((f) => direct.test(readFileSync(join(ROOT, f), "utf8"))), []);
 });
 
