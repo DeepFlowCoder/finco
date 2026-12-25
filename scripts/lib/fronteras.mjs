@@ -166,15 +166,46 @@ function escanear(texto, desde, linea, stopEnLlave) {
 }
 
 /**
- * Los imports de un módulo: `import … from "x"`, `import "x"`, `export … from "x"` e el import dinámico.
- * Un import dinámico cuyo argumento no es una sola cadena literal sale con `especificador: null`.
+ * What an import clause binds (the tokens between `import` and `from`): each name the target exports,
+ * with the local name it takes here. A namespace (`* as ns`) binds `"*"`; a default import, `"default"`.
+ */
+function ligadurasDe(clausula) {
+  const es = (n, t, v) => clausula[n] && clausula[n].t === t && (v === undefined || clausula[n].v === v);
+  const ligaduras = [];
+  for (let n = 0; n < clausula.length; n++) {
+    if (es(n, "p", "*") && es(n + 1, "w", "as") && es(n + 2, "w")) {
+      ligaduras.push({ importado: "*", local: clausula[n + 2].v });
+      n += 2;
+    } else if (es(n, "p", "{")) {
+      for (n++; n < clausula.length && !es(n, "p", "}"); n++) {
+        if (!es(n, "w") && !es(n, "s")) continue;
+        const alias = es(n + 1, "w", "as") && es(n + 2, "w") ? clausula[n + 2].v : null;
+        ligaduras.push({ importado: clausula[n].v, local: alias ?? clausula[n].v });
+        if (alias) n += 2;
+      }
+    } else if (es(n, "w")) {
+      ligaduras.push({ importado: "default", local: clausula[n].v });
+    }
+  }
+  return ligaduras;
+}
+
+/**
+ * A module's imports: `import … from "x"`, `import "x"`, `export … from "x"` and the dynamic import.
+ * A dynamic import whose argument is not a single string literal comes out with `especificador: null`.
+ * A static `import` also carries `leidos`: the names of the target this module's code reads through it.
+ * A binding counts only where its local name appears as code outside the import statements, and not
+ * as a property (`x.nombre`); a namespace reads the members its code names (`ns.a`), or `"*"` when it
+ * is used whole. A name only a comment, a string or a JSDoc type mentions is not read.
  * @param {string} texto
- * @returns {{especificador: string|null, dinamico: boolean, linea: number}[]}
+ * @returns {{especificador: string|null, dinamico: boolean, linea: number, leidos?: string[]}[]}
  */
 export function importsDe(texto) {
   const f = escanear(texto.startsWith("#!") ? "//" + texto : texto, 0, 1, false).fichas;
   const es = (k, t, v) => f[k] && f[k].t === t && (v === undefined || f[k].v === v);
   const salida = [];
+  const estaticos = [];
+  const declaracion = new Set();
   for (let k = 0; k < f.length; k++) {
     if (f[k].t !== "w" || (k > 0 && es(k - 1, "p", "."))) continue;
     if (f[k].v === "import") {
@@ -182,19 +213,56 @@ export function importsDe(texto) {
         const literal = es(k + 2, "s") && (es(k + 3, "p", ")") || es(k + 3, "p", ","));
         salida.push({ especificador: literal ? f[k + 2].v : null, dinamico: true, linea: f[k].l });
       } else if (es(k + 1, "s")) {
-        salida.push({ especificador: f[k + 1].v, dinamico: false, linea: f[k].l });
+        salida.push({ especificador: f[k + 1].v, dinamico: false, linea: f[k].l, leidos: [] });
       } else if (es(k + 1, "p", "{") || es(k + 1, "p", "*") || es(k + 1, "w")) {
         for (let j = k + 1; j < f.length && !es(j, "p", ";"); j++) {
-          if (es(j, "s") && es(j - 1, "w", "from")) { salida.push({ especificador: f[j].v, dinamico: false, linea: f[k].l }); break; }
+          if (es(j, "s") && es(j - 1, "w", "from")) {
+            const entrada = { especificador: f[j].v, dinamico: false, linea: f[k].l, leidos: [] };
+            salida.push(entrada);
+            estaticos.push({ entrada, ligaduras: ligadurasDe(f.slice(k + 1, j - 1)) });
+            for (let n = k; n <= j; n++) declaracion.add(n);
+            break;
+          }
         }
       }
     } else if (f[k].v === "export" && (es(k + 1, "p", "*") || es(k + 1, "p", "{"))) {
       let j = k + 1;
       if (es(j, "p", "{")) while (j < f.length && !es(j, "p", "}")) j++;
       for (; j < f.length && !es(j, "p", ";") && !(f[j].t === "w" && ["export", "import", "const", "let", "function"].includes(f[j].v)); j++) {
-        if (es(j, "s") && es(j - 1, "w", "from")) { salida.push({ especificador: f[j].v, dinamico: false, linea: f[k].l }); break; }
+        if (es(j, "s") && es(j - 1, "w", "from")) {
+          salida.push({ especificador: f[j].v, dinamico: false, linea: f[k].l });
+          for (let n = k; n <= j; n++) declaracion.add(n);
+          break;
+        }
       }
     }
+  }
+  if (estaticos.length === 0) return salida;
+  // `...x` spreads the binding x, while `a.x` and `a?.x` name a property that only shares its name.
+  const esPropiedad = (k) => es(k - 1, "p", ".") && !(es(k - 2, "p", ".") && es(k - 3, "p", "."));
+  const enteros = new Set();
+  const miembros = new Map();
+  for (let k = 0; k < f.length; k++) {
+    if (f[k].t !== "w" || declaracion.has(k) || esPropiedad(k)) continue;
+    const punto = es(k + 1, "p", ".") ? k + 1 : es(k + 1, "p", "?") && es(k + 2, "p", ".") ? k + 2 : -1;
+    if (punto > 0 && !es(punto + 1, "p", ".") && es(punto + 1, "w")) {
+      if (!miembros.has(f[k].v)) miembros.set(f[k].v, new Set());
+      miembros.get(f[k].v).add(f[punto + 1].v);
+    } else {
+      enteros.add(f[k].v);
+    }
+  }
+  for (const { entrada, ligaduras } of estaticos) {
+    const leidos = new Set();
+    for (const { importado, local } of ligaduras) {
+      if (importado !== "*") {
+        if (enteros.has(local) || miembros.has(local)) leidos.add(importado);
+        continue;
+      }
+      if (enteros.has(local)) leidos.add("*");
+      for (const m of miembros.get(local) ?? []) leidos.add(m);
+    }
+    entrada.leidos = [...leidos];
   }
   return salida;
 }

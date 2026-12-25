@@ -11,7 +11,6 @@ function esProduccion(ruta) {
 }
 
 const RE_ID = /[A-Za-z_$][\w$]*/;
-const escaparRe = (s) => s.replace(/[.*+?^${}()|[\]\\$]/g, "\\$&");
 
 /** Los nombres que un módulo exporta por nombre (`export const x`, `export { a as b }`). */
 function exportacionesDe(texto) {
@@ -31,9 +30,10 @@ function exportacionesDe(texto) {
  * import with a literal path, or a namespace passed whole): there the judge cannot see what is used, so
  * it counts every export of the target as used (the safe side: it never suggests deleting something
  * that may be used). A re-export is not consumption: `reexportacionesDe` reads it.
- * Dynamic imports come from the token scanner in fronteras.mjs, not from a regex over the raw text:
- * an `import("./x.mjs")` in a JSDoc type, another comment, a string or a template's text is not code,
- * and counting it would hide every unused export of that module.
+ * Static and dynamic imports come from the token scanner in fronteras.mjs, not from a regex over the
+ * raw text: an import in a JSDoc type, another comment, a string or a template's text is not code, and
+ * counting it would hide every unused export of that module. A static import counts only the names the
+ * importer's code reads (`leidos`): an import nobody calls would hide a name only tests use.
  */
 function consumosDe(texto, rutaOrigen, resolver) {
   const consumos = [];
@@ -41,22 +41,11 @@ function consumosDe(texto, rutaOrigen, resolver) {
     const destino = resolver(rutaOrigen, especificador);
     if (destino) consumos.push({ destino, nombres });
   };
-  for (const m of texto.matchAll(/\bimport\s+([^'"`;]*?)\s+from\s+["']([^"']+)["']/g)) {
-    const clausula = m[1].trim();
-    const nombres = new Set();
-    const ns = /\*\s+as\s+([A-Za-z_$][\w$]*)/.exec(clausula);
-    const llaves = /\{([^}]*)\}/.exec(clausula);
-    const defecto = clausula.replace(/\{[^}]*\}/, "").replace(/\*\s+as\s+[\w$]+/, "").replace(/,/g, "").trim();
-    if (defecto) nombres.add("default");
-    if (llaves) for (const p of llaves[1].split(",")) { const n = p.trim().split(/\s+as\s+/)[0]; if (n) nombres.add(n); }
-    if (ns) {
-      const sinMiembro = new RegExp(`\\b${escaparRe(ns[1])}\\b(?!\\s*\\.)`).test(texto.replace(m[0], ""));
-      if (sinMiembro) nombres.add("*");
-      for (const q of texto.matchAll(new RegExp(`\\b${escaparRe(ns[1])}\\.([A-Za-z_$][\\w$]*)`, "g"))) nombres.add(q[1]);
-    }
-    agregar(m[2], nombres);
+  for (const i of importsDe(texto)) {
+    if (!i.especificador) continue;
+    if (i.dinamico) agregar(i.especificador, new Set(["*"]));
+    else if (i.leidos) agregar(i.especificador, new Set(i.leidos));
   }
-  for (const i of importsDe(texto)) if (i.dinamico && i.especificador) agregar(i.especificador, new Set(["*"]));
   return consumos;
 }
 

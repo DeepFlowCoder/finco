@@ -109,7 +109,7 @@ import { observacionDeCampoDesdeEstado, reglaDelCampo, explicaDelCampo, CAMPOS_D
 import { emisorSugerido } from "./lib/verificar-receptor.mjs";
 import { NOMBRES_DE_ESTADO } from "./lib/dato-resolucion.mjs";
 import { evaluarDedupDifuso, reporteRechazoDedup, UMBRAL_DUP, TOLERANCIA_DIAS_DUP } from "./lib/dedup-estados.mjs";
-import { ladosDelSubChequeo, canarioCR, canarioMarcadoresCR } from "./lib/movimientos-composicion.mjs";
+import { ladosDelSubChequeo, canarioMarcadoresCR } from "./lib/movimientos-composicion.mjs";
 import { diagnosticoDelReporte, veredictoIngesta, lineasDeRechazoPorDescuadre, glosaDeMotivo } from "./lib/veredicto-explicable.mjs";
 import { acusarPorCadena } from "./lib/filas-sospechosas.mjs";
 import { geometriaDelDetalle } from "./lib/renglon-ausente.mjs";
