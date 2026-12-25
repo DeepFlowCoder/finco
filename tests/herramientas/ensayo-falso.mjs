@@ -4,9 +4,9 @@
 // What it does NOT prove: the real signed dmg, Gatekeeper, or anything that only happens on a Mac.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, readdirSync } from "node:fs";
+import { accessSync, chmodSync, constants, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildManifest } from "../../scripts/lib/app-code-manifest.mjs";
 
@@ -42,6 +42,12 @@ export function sustitutosDeMac(dir) {
   return dir;
 }
 
+/** The statement readers the real package copies from Homebrew into its own `bin` (`ops/dev/empaquetar.sh`). */
+const LECTORES = ["pdftotext", "pdftoppm", "pdfinfo", "tesseract"];
+
+const ejecutable = (f) => { try { accessSync(f, constants.X_OK); return true; } catch { return false; } };
+const enElPath = (programa) => (process.env.PATH ?? "").split(delimiter).filter(Boolean).map((d) => join(d, programa)).find(ejecutable) ?? null;
+
 /**
  * Builds `finco-<v>-<chip>.dmg` (+ `.sha256`) in `destino`. `ajustar(codigo)` lets a test touch the copied code
  * (drop a migration, add a broken one) to fabricate a version that does not start.
@@ -58,6 +64,10 @@ export function paqueteFalso({ version, destino, chip = CHIP_DE_ESTA_MAQUINA, su
     execFileSync("sh", ["-c", `tar -cf - -T "${join(t, "lista")}" | tar -xf - -C "${join(res, "codigo")}"`], { cwd: RAIZ });
     ajustar(join(res, "codigo"));
     symlinkSync(process.execPath, join(res, "bin/node"));
+    // The package's PATH is its own `bin` and the system's folders (instalador/preparar.sh): Linux keeps these readers in
+    // /usr/bin, a Mac keeps them in Homebrew, so without these links the package reads no statement on a Mac. A machine
+    // without one builds a package without it: only the household journey reads statements.
+    for (const p of LECTORES) { const f = enElPath(p); if (f) symlinkSync(f, join(res, "bin", p)); }
     if (tessdata) for (const f of readdirSync(tessdata)) symlinkSync(join(tessdata, f), join(res, "tessdata", f));
     for (const f of readdirSync(sustitutos)) copyFileSync(join(sustitutos, f), join(res, "bin", f));
     // The package's `git` does not exist on the household's Mac: it exits 128 as outside a repository.
