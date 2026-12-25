@@ -99,7 +99,7 @@ function clean(root) {
 
 // Only the disk-image service that holds this freshly created image open, owned by this user, is a crash target.
 // `hdiutil info` no longer reports the service's process id (macOS 15), so the holder is read from the image's open files.
-// A holder shared with another image, or unreadable, is a missing observation, never a reason to force-eject a filesystem.
+// A holder that also has any other attached image open (any format `hdiutil info` lists), or an unreadable listing, is a missing observation, never a reason to force-eject a filesystem.
 function imageProcess(image) {
   const out = spawnSync("/usr/sbin/lsof", ["-F", "pc", "+D", realpathSync(image)], { encoding: "utf8" }).stdout ?? "";
   const pids = new Set(), names = new Set();
@@ -111,8 +111,12 @@ function imageProcess(image) {
   const pid = [...pids][0];
   if (!Number.isSafeInteger(pid) || pid < 2) return null;
   const aqui = realpathSync(image);
+  const listado = spawnSync("/usr/bin/hdiutil", ["info", "-plist"], { timeout: 5000, maxBuffer: 4 << 20 });
+  const json = listado.status === 0 ? spawnSync("/usr/bin/plutil", ["-convert", "json", "-o", "-", "-"], { input: listado.stdout, encoding: "utf8" }) : null;
+  if (!json || json.status !== 0) return null;
+  const otras = JSON.parse(json.stdout).images.map(i => i["image-path"]).filter(Boolean).map(r => existsSync(r) ? realpathSync(r) : r).filter(r => r !== aqui);
   const abiertos = spawnSync("/usr/sbin/lsof", ["-F", "n", "-p", String(pid)], { encoding: "utf8" }).stdout ?? "";
-  if (!abiertos || abiertos.split("\n").some(l => l[0] === "n" && l.includes(".sparsebundle") && !l.startsWith(`n${aqui}/`) && l !== `n${aqui}`)) return null;
+  if (!abiertos || abiertos.split("\n").some(l => l[0] === "n" && otras.some(o => l === `n${o}` || l.startsWith(`n${o}/`)))) return null;
   const owner = spawnSync("/bin/ps", ["-p", String(pid), "-o", "uid="], { encoding: "utf8" }).stdout.trim();
   return Number(owner) === process.getuid() ? pid : null;
 }
