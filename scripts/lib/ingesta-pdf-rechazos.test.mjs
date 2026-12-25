@@ -34,7 +34,7 @@ const CASOS = [
   ["--detalle-json with --manual", ["--file", TEXTO, "--dry-run", "--detalle-json", "--manual"], 2, /\[contratos-json-mezclados\].*NADA se escribió/],
   ["--plan-json without --manual", ["--file", TEXTO, "--dry-run", "--plan-json"], 2, /\[plan-json-sin-manual\].*NADA se escribió/],
   ["--manual-modo with --plan-json", ["--file", TEXTO, "--manual", "--plan-json", "--manual-modo", "falta"], 2, /\[manual-modo-con-plan-json\].*NADA se escribió/],
-  ["--escribir in the manual lane without --plan-json", ["--file", TEXTO, "--manual", "--escribir"], 2, /NADA se escribió/],
+  ["--escribir in the manual lane without --plan-json", ["--file", TEXTO, "--manual", "--escribir"], 2, /\[escribir-sin-plan-json\].*NADA se escribió/],
   ["an OCR engine it does not know", ["--file", TEXTO, "--dry-run", "--motor", "bogus"], 3, /\[motor-desconocido\] motor 'bogus'/],
   ["a second reading with an engine that has no second configuration", ["--file", TEXTO, "--dry-run", "--motor", "vision", "--doble-lectura"], 3, /\[doble-lectura-sin-traduccion\]/],
   ["a picture PDF without --ocr", ["--file", IMAGEN, "--dry-run", "--institucion", "santander-debito", "--periodo", "2026-01"], 1, /\[sin-capa-de-texto\][^\n]*\n.*Vuelve a correr con --ocr\./],

@@ -74,13 +74,14 @@ export function leerArgumentos(argv) {
     process.exit(3);
   }
 
-  // --rellenar-alcance (migración 0030) — LISTA BLANCA PROPIA, y antes de leer un byte: el relleno
-  // relee con la lectura de PRODUCCIÓN para comprobar que el documento se reproduce, así que todo lo
-  // que cambie las filas (los carriles §DL y manual) o el destino de la escritura (dry-run, sin
-  // aserción, descongelar) lo volvería otra cosa. Se rechaza NOMBRANDO la bandera, antes de pagar
-  // un OCR. `--escribir` fuera de este modo no significa nada y tampoco se acepta.
+  // --rellenar-alcance (migration 0030) has its OWN allowlist, checked before a byte is read: the fill
+  // rereads with the PRODUCTION reading to prove the document reproduces, so anything that changes the
+  // rows (the §DL and manual lanes) or where the write goes (dry-run, no assertion, unfreeze) would make
+  // it something else. It is refused NAMING the flag, before paying for an OCR. `--escribir` means
+  // something only in this mode and in the manual lane; the manual lane's own refusal below
+  // ([escribir-sin-plan-json]) names what that lane is missing, so this one leaves the lane to it.
   const BANDERAS_DEL_RELLENO = new Set(["file", "institucion", "periodo", "db", "ocr", "dpi", "lang", "motor", "perfil", "corte", "mes-inicio", "rellenar-alcance", "escribir"]);
-  if (args.escribir && !args["rellenar-alcance"] && !(args.manual && args["plan-json"])) {
+  if (args.escribir && !args["rellenar-alcance"] && !args.manual) {
     console.error("ingesta-pdf: uso — [escribir-sin-rellenar-alcance] --escribir sólo existe con --rellenar-alcance (la ingesta de siempre escribe sin pedirlo). NADA se escribió.");
     process.exit(2);
   }
