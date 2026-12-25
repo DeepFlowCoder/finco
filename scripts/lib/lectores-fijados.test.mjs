@@ -36,7 +36,7 @@ let work;
 before(() => { work = mkdtempSync(join(tmpdir(), "fc-lectores-fijados-")); });
 after(() => rmSync(work, { recursive: true, force: true }));
 
-const sha = (text) => createHash("sha256").update(text).digest("hex");
+const sha = (text) => `sha256-${createHash("sha256").update(text).digest("base64")}`;
 
 /** A Homebrew prefix holding `rows`, and the copies.txt for it. Each file's bytes name it. */
 function build(name, rows = COPIED) {
@@ -87,9 +87,9 @@ test("packaging stops naming each way the copied readers differ from the pin, an
   const r = check(b, writePin(b.dir, expectedPin()), "--proposal", proposal);
   assert.equal(r.status, 1);
   assert.deepEqual(differences(r), [
-    `bin/pdftotext: sha256 ${sha("a pdftotext nobody reviewed\n").slice(0, 12)}… where the pin holds ${sha("invented poppler/26.12.0 bin/pdftotext\n").slice(0, 12)}…`,
+    `bin/pdftotext: ${sha("a pdftotext nobody reviewed\n").slice(0, 19)}… where the pin holds ${sha("invented poppler/26.12.0 bin/pdftotext\n").slice(0, 19)}…`,
     `lib/libarchive.13.dylib: copied from libarchive but not pinned`,
-    `lib/libopenjp2.7.dylib: sha256 ${sha("invented openjpeg/2.5.4_2 lib/libopenjp2.7.dylib\n").slice(0, 12)}… where the pin holds ${sha("invented openjpeg/2.5.4_1 lib/libopenjp2.7.dylib\n").slice(0, 12)}…`,
+    `lib/libopenjp2.7.dylib: ${sha("invented openjpeg/2.5.4_2 lib/libopenjp2.7.dylib\n").slice(0, 19)}… where the pin holds ${sha("invented openjpeg/2.5.4_1 lib/libopenjp2.7.dylib\n").slice(0, 19)}…`,
     "libarchive 3.8.11: copied but not pinned",
     "openjpeg: 2.5.4_2 copied, 2.5.4_1 pinned",
     "tessdata/configs/tsv: pinned but not copied",
@@ -141,11 +141,15 @@ test("the release notes name each reader formula with its pinned version", () =>
 
 test("a malformed pin is refused instead of read as no difference", () => {
   const b = build("malformed");
-  const bad = expectedPin();
-  bad.arm64.files["bin/pdftotext"].sha256 = "not-a-hash";
-  const r = check(b, writePin(b.dir, bad));
-  assert.equal(r.status, 1);
-  assert.match(r.stderr, /lectores-fijados-invalido: arm64: bin\/pdftotext/);
+  // A hex digest is refused too: the pin keeps base64 so that no hash reads as a card number to the privacy gate.
+  const hex = createHash("sha256").update("invented poppler/26.12.0 bin/pdftotext\n").digest("hex");
+  for (const value of ["not-a-hash", hex]) {
+    const bad = expectedPin();
+    bad.arm64.files["bin/pdftotext"].sha256 = value;
+    const r = check(b, writePin(b.dir, bad));
+    assert.equal(r.status, 1, value);
+    assert.match(r.stderr, /lectores-fijados-invalido: arm64: bin\/pdftotext/, value);
+  }
 });
 
 test("the tracked pin is well formed", () => {

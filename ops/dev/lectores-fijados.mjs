@@ -9,6 +9,9 @@
 // The hash is of the Homebrew original (the real path `copies.txt` records), not of the copy in the bundle:
 // `empaquetar-dylibs.mjs` rewrites every copy's load paths and the bundle is re-signed, so a copy's bytes depend on
 // this repository's own steps, while the original is exactly what Homebrew delivered.
+//
+// The hash is written in base64 as `sha256-…` (the Subresource Integrity form), never in hex: about one hex digest
+// in a thousand holds a run of digits the privacy detector reads as a card number, which would stop the pin's commit.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { kegOf } from "../../scripts/lib/package-licenses.mjs";
@@ -17,7 +20,7 @@ export const CHIPS = Object.freeze(["arm64", "x86_64"]);
 const RE_FILE = /^(?:bin|lib|tessdata)(?:\/[\w+@-][\w.+@-]*)+$/;
 const RE_FORMULA = /^[a-z0-9][\w.+@-]*$/;
 const RE_VERSION = /^[0-9][\w.+-]*$/;
-const RE_SHA = /^[0-9a-f]{64}$/;
+const RE_SHA = /^sha256-[A-Za-z0-9+/]{43}=$/;
 
 function invalid(why) {
   return new Error(`lectores-fijados-invalido: ${why}`);
@@ -66,7 +69,7 @@ export function parseCopies(text) {
   return copies;
 }
 
-const sha256Of = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
+const sha256Of = (path) => `sha256-${createHash("sha256").update(readFileSync(path)).digest("base64")}`;
 
 /**
  * What a build copied, in the pin's shape, plus the copies that come from no keg under the prefix.
@@ -107,7 +110,7 @@ export function compare(pin, chip, observed) {
     const want = pinned.files[file];
     if (!want) out.push(`${file}: copied from ${f.formula} but not pinned`);
     else if (want.formula !== f.formula) out.push(`${file}: comes from ${f.formula} where the pin says ${want.formula}`);
-    else if (want.sha256 !== f.sha256) out.push(`${file}: sha256 ${f.sha256.slice(0, 12)}… where the pin holds ${want.sha256.slice(0, 12)}…`);
+    else if (want.sha256 !== f.sha256) out.push(`${file}: ${f.sha256.slice(0, 19)}… where the pin holds ${want.sha256.slice(0, 19)}…`);
   }
   for (const file of Object.keys(pinned.files)) {
     if (!Object.hasOwn(files, file)) out.push(`${file}: pinned but not copied`);
