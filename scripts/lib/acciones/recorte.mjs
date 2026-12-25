@@ -213,12 +213,12 @@ export function argumentosDePdftoppm(archivo, prefijo, geometria) {
   return [...base, "-png", "-singlefile", archivo, prefijo];
 }
 
+const rasterizarConLimite = (bin, args, opciones) => runReader(bin, args, { limit: READER_LIMITS.raster, ...opciones });
+
 /**
  * El PNG sólo existe dentro del temporal y vuelve como Buffer. El prefijo es SIEMPRE una ruta del
  * temporal (§10: `-` no es «stdout» para `pdftoppm`, es un archivo `-.png` en el `cwd`).
  */
-const rasterizarConLimite = (bin, args, opciones) => runReader(bin, args, { limit: READER_LIMITS.raster, ...opciones });
-
 export function pngDeRenglon(archivo, geometria, ejecutar = rasterizarConLimite) {
   const dir = mkdtempSync(join(tmpdir(), PREFIJO_TEMPORAL));
   try {
