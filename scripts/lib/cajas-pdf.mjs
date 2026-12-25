@@ -1,6 +1,7 @@
 // cajas-pdf — guarda barata del único caso donde CropBox y MediaBox rompen la geometría.
 // Sólo abre metadatos con `pdfinfo -box`; la salida pública son conteos y veredicto, nunca rutas
-// ni contenido. No participa en la lectura de estados ni cambia coordenadas.
+// ni contenido. No cambia coordenadas; `texto-que-no-se-ve.mjs` usa `cajasPorPagina` para saber qué palabras
+// quedan fuera de la caja que un visor muestra.
 
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";

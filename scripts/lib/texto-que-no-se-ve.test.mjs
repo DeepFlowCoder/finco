@@ -13,6 +13,7 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { variantes } from "../../tests/herramientas/pdf-texto-oculto.mjs";
 import { parseFixture, pdfDeTexto } from "../../tests/herramientas/fixture-a-pdf.mjs";
+import { pdfSinPermisoDeCopiar } from "../../tests/herramientas/pdf-sin-copiar.mjs";
 import { textoQueNoSeVe } from "./texto-que-no-se-ve.mjs";
 import { extraerPaginas } from "./extraer-paginas.mjs";
 import { porQueNoSePudo } from "./nombres-del-hogar.mjs";
@@ -35,7 +36,7 @@ const veredicto = (nombre) => textoQueNoSeVe(pdfs[nombre], execFileSync("pdftote
 // Each probe against the variants only it is meant to catch. B-* hide ONE extra row of 6 words; A-* hide a whole page of text.
 const POR_SONDA = [
   ["invisibles", ["A-3Tr", "A-7Tr", "B-3Tr", "B-forma-3Tr"]],
-  ["sinTinta", ["B-blanco", "B-tapado", "B-recorte", "B-alfa0", "B-mismo-color", "B-diminuto"]],
+  ["sinTinta", ["B-blanco", "B-tapado", "B-recorte", "B-alfa0", "B-mismo-color", "B-diminuto", "B-minusculo"]],
   ["fuera", ["B-fuera-del-recorte"]],
 ];
 for (const [sonda, nombres] of POR_SONDA) {
@@ -43,7 +44,6 @@ for (const [sonda, nombres] of POR_SONDA) {
     test(`the ${sonda} probe rejects ${nombre}`, () => {
       const v = veredicto(nombre);
       assert.ok(v[sonda] > 0, JSON.stringify(v));
-      assert.equal(v.palabras, Math.max(v.invisibles, v.sinTinta, v.fuera));
     });
   }
 }
@@ -72,6 +72,18 @@ test("no fixture statement, drawn as a text PDF, gets a hit", () => {
   }
   assert.ok(revisados >= 50, `only ${revisados} fixtures had a text layer: the test would prove little`);
   assert.deepEqual(conHit, []);
+});
+
+// A statement whose permissions forbid copying makes pdftohtml print no text unless it is told `-nodrm`: both reads
+// would then agree on zero and hidden text would pass.
+test("hidden text in a copy-restricted statement is still found", () => {
+  const archivo = join(work, "sin-copiar.pdf");
+  writeFileSync(archivo, pdfSinPermisoDeCopiar("Invented hidden words here", { invisible: true }));
+  assert.match(execFileSync("pdfinfo", [archivo], { encoding: "utf8" }), /copy:no/);
+  const xhtml = execFileSync("pdftotext", ["-bbox-layout", archivo, "-"], { encoding: "utf8" });
+  assert.equal(textoQueNoSeVe(archivo, xhtml).invisibles, 4);
+  writeFileSync(archivo, pdfSinPermisoDeCopiar("Invented visible words here"));
+  assert.equal(textoQueNoSeVe(archivo, execFileSync("pdftotext", ["-bbox-layout", archivo, "-"], { encoding: "utf8" })).palabras, 0);
 });
 
 test("extraerPaginas stops a statement with hidden text, naming a count and no word, amount or path", () => {

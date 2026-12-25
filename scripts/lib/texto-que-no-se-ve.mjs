@@ -15,9 +15,7 @@
 //
 // LEAK-SAFE: the verdict is a count. No word, amount or path leaves this module.
 
-import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { READER_LIMITS, readerPresent, runReader } from "./bounded-reader.mjs";
 import { cajasPorPagina } from "./cajas-pdf.mjs";
 
@@ -55,9 +53,12 @@ function palabrasDeXml(xml) {
   return n;
 }
 
-/** Probe 1: how many more words `pdftohtml` reads when told to keep hidden text. */
+/**
+ * Probe 1: how many more words `pdftohtml` reads when told to keep hidden text. `-nodrm`: without it a statement
+ * whose permissions forbid copying prints no text at all, and both reads would agree on zero.
+ */
 export function palabrasInvisibles(archivo) {
-  const leer = (extra) => runReader("pdftohtml", ["-xml", "-i", "-stdout", "-q", "-zoom", "1", ...extra, archivo],
+  const leer = (extra) => runReader("pdftohtml", ["-xml", "-i", "-stdout", "-q", "-zoom", "1", "-nodrm", ...extra, archivo],
     { limit: READER_LIMITS.html, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   return Math.max(0, palabrasDeXml(leer(["-hidden"])) - palabrasDeXml(leer([])));
 }
@@ -99,25 +100,15 @@ export function leerPgm(buf) {
   return { w, h, datos: buf.subarray(i + 1, i + 1 + w * h) };
 }
 
-/**
- * ONE page rendered to gray at 100 dpi, from pdftoppm's stdout. A pdftoppm that does not write to stdout
- * (the `-` root is a newer feature) leaves `-.pgm` in its working folder instead: that folder is a fresh 0700
- * temporary one, removed here whatever happens.
- */
+/** ONE page rendered to gray at 100 dpi: with no output root, pdftoppm writes the image to stdout, which `runReader` caps. */
 function renderizarPagina(archivo, numero) {
-  const dir = mkdtempSync(join(tmpdir(), "fc-tinta-"));
   try {
-    const salida = runReader("pdftoppm", ["-gray", "-r", String(DPI_DE_TINTA), "-f", String(numero), "-l", String(numero), "-singlefile", resolve(archivo), "-"],
-      { limit: READER_LIMITS.render, cwd: dir, stdio: ["ignore", "pipe", "ignore"] });
-    if (salida.length) return leerPgm(salida);
-    const enDisco = join(dir, "-.pgm");
-    if (existsSync(enDisco)) return leerPgm(readFileSync(enDisco));
-    throw fallo("pdftoppm-fallo", "pdftoppm no devolvió la página");
+    const salida = runReader("pdftoppm", ["-gray", "-r", String(DPI_DE_TINTA), "-f", String(numero), "-l", String(numero), "-singlefile", resolve(archivo)],
+      { limit: READER_LIMITS.render, stdio: ["ignore", "pipe", "ignore"] });
+    return leerPgm(salida);
   } catch (e) {
     if (e.codigo === "pdftoppm-fallo") throw e;
     throw fallo(e.code === "ETIMEDOUT" ? "texto-oculto-tiempo-agotado" : "pdftoppm-fallo", "pdftoppm no pudo dibujar una página para revisar su texto");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
 }
 

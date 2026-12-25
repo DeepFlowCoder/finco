@@ -329,7 +329,7 @@ function leerPaginas(file, { ocr = false, dpi = 300, lang = LANG_OCR, lectura = 
     // Sólo cuenta; ni una palabra ni una ruta sale de aquí.
     const noSeVe = textoQueNoSeVe(file, xhtml);
     if (noSeVe.palabras > 0) {
-      throw err("texto-que-no-se-ve", `el texto del PDF trae al menos ${noSeVe.palabras} palabra(s) que la página no dibuja`);
+      throw err("texto-que-no-se-ve", `el texto del PDF trae al menos ${noSeVe.palabras} palabra(s) que la página no dibuja; léelo por OCR (--ocr)`);
     }
     return paginas;
   }

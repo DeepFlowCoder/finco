@@ -72,7 +72,11 @@ export function correccionDeFormulario(cuerpo = {}) {
 function jsonDeSalida(r) {
   if (r?.motivo === "tiempo-agotado") return negativa("tiempo-agotado");
   const lineas = String(r?.stdout ?? "").trim().split("\n").filter(Boolean);
-  if (lineas.length !== 1) return negativa("acuse-ilegible", { codigo: r?.codigo ?? null });
+  if (lineas.length !== 1) {
+    // Sin JSON, el CLI dijo por qué rechazó en stderr (`RECHAZADO — [motivo]`): sólo el motivo cerrado viaja.
+    const rechazo = /(?:RECHAZADO|ABORTA) — \[([a-z0-9-]+)\]/.exec(String(r?.stderr ?? ""))?.[1] ?? null;
+    return negativa("acuse-ilegible", { codigo: r?.codigo ?? null, ...(rechazo ? { rechazo } : {}) });
+  }
   let dato;
   try { dato = JSON.parse(lineas[0]); } catch { return negativa("acuse-ilegible", { codigo: r?.codigo ?? null }); }
   if (!dato || typeof dato !== "object" || dato.version !== 1 || typeof dato.ok !== "boolean") {

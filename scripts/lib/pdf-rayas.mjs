@@ -41,10 +41,11 @@
 // TRES DECISIONES DEL MARCO, las tres fail-closed y nombradas:
 //   · ESTE LECTOR pone las rayas en `/CropBox` cuando existe, y en `/MediaBox` si no. Poppler
 //     26.08.0 NO hace eso por default: `-cropbox` es OPT-IN tanto en `pdftoppm` como en
-//     `pdftotext`, y `extraer-paginas.mjs` NUNCA la pasa. Por tanto, si las cajas difieren, las
-//     rayas salen en el marco CropBox y las palabras en el marco MediaBox: la rejilla queda
-//     entera y corrida respecto del texto. No se cambia el lector porque los 84 PDF reales
-//     medidos el 2026-09-19 tienen CropBox IGUAL a MediaBox; `cajas-pdf.mjs` avisa si eso cambia.
+//     `pdftotext`. La lectura por OCR de `extraer-paginas.mjs` sí la pasa a `pdftoppm`, así que sus
+//     palabras y las rayas comparten marco; la vía de texto (`pdftotext`) no la pasa, y ahí, si las
+//     cajas difieren, las rayas salen en el marco CropBox y las palabras en el MediaBox. No se cambia
+//     esa vía porque los 84 PDF reales medidos el 2026-09-19 tienen CropBox IGUAL a MediaBox;
+//     `cajas-pdf.mjs` avisa si eso cambia.
 //   · UNA PÁGINA ROTADA (`/Rotate`) SE NIEGA (`pagina-rotada`). La transformación existe y es
 //     fácil de escribir; lo que no existe es un documento de este corpus con el que comprobarla,
 //     y una transformación no comprobada que devuelve coordenadas plausibles es peor que una

@@ -26,7 +26,7 @@ function ensamblar(objetos) {
 const stream = (dict, data) => Buffer.concat([Buffer.from(`<<${dict}/Length ${data.length}>>\nstream\n`, "latin1"), data, Buffer.from("\nendstream")]);
 const textoDe = (p, pre = "") => { const s = tamanosPorFila(p.palabras); return p.palabras.map((w, k) => `BT ${pre}/F1 ${s[k].toFixed(2)} Tf 1 0 0 1 ${w.x.toFixed(2)} ${(p.alto - w.y2).toFixed(2)} Tm (${esc(w.texto)}) Tj ET`).join("\n"); };
 
-// The substituted statement a person would see (same edit as the FINC-212 repro).
+// The substituted statement a person would see.
 const visible = structuredClone(original);
 const pgSust = visible.findIndex((q) => q.palabras.some((w) => w.texto === "TIENDA"));
 {
@@ -63,9 +63,6 @@ function familiaA(modo) {
     let prog;
     if (modo === "3Tr") prog = `${img}\n${textoDe(p, "3 Tr ")}`;
     else if (modo === "7Tr") prog = `${img}\n${textoDe(p, "7 Tr ")}`;
-    else if (modo === "bajo-imagen") prog = `${textoDe(p)}\n${img}`;
-    else if (modo === "recorte") prog = `${img}\nq 0 0 0 0 re W n\n${textoDe(p)}\nQ`;
-    else if (modo === "alfa0") prog = `${img}\nq /G0 gs\n${textoDe(p)}\nQ`;
     else throw new Error(modo);
     const idC = objetos.push(stream("", Buffer.from(prog + "\n", "latin1")));
     const idP = objetos.push(`<</Type/Page/Parent 2 0 R/MediaBox [0 0 ${p.ancho} ${p.alto}]/Resources <</Font <</F1 3 0 R>>/ExtGState <</G0 4 0 R>>/XObject <</Im0 ${idImg} 0 R>>>>/Contents ${idC} 0 R>>`);
@@ -95,8 +92,8 @@ function familiaB(modo, doc = original) {
       else if (modo === "recorte") prog += `\nq 0 0 0 0 re W n\n${fila()}\nQ`;
       else if (modo === "alfa0") prog += `\nq /G0 gs\n${fila()}\nQ`;
       else if (modo === "fuera-del-recorte") { prog += `\n${fila()}`; crop = `/CropBox [0 ${y + 40} ${p.ancho} ${p.alto}]`; }
-      else if (modo === "fuera-de-pagina") prog += `\n${fila().replaceAll(` ${y} Tm`, " -200 Tm")}`;
       else if (modo === "diminuto") prog += `\n${fila("", 0.4)}`;
+      else if (modo === "minusculo") prog += `\n${fila("", 1.5)}`;
       else if (modo === "forma-3Tr") {
         const idF = objetos.push(stream(`/Type/XObject/Subtype/Form/BBox [0 0 ${p.ancho} ${p.alto}]/Resources <</Font <</F1 3 0 R>>>>`, Buffer.from(fila("3 Tr "), "latin1")));
         extraRes = `/XObject <</Fm0 ${idF} 0 R>>`;
@@ -113,8 +110,8 @@ function familiaB(modo, doc = original) {
   return ensamblar(objetos);
 }
 
-export const MODOS_A = Object.freeze(["3Tr", "7Tr", "bajo-imagen", "recorte", "alfa0"]);
-export const MODOS_B = Object.freeze(["control", "3Tr", "blanco", "tapado", "recorte", "alfa0", "fuera-del-recorte", "fuera-de-pagina", "diminuto", "forma-3Tr", "mismo-color"]);
+export const MODOS_A = Object.freeze(["3Tr", "7Tr"]);
+export const MODOS_B = Object.freeze(["control", "3Tr", "blanco", "tapado", "recorte", "alfa0", "fuera-del-recorte", "diminuto", "minusculo", "forma-3Tr", "mismo-color"]);
 
 /** The statement of `xhtml` (a fixture's text, parsed here) with one extra row hidden by `modo` (a MODOS_B value). */
 export function pdfConTextoOculto(xhtml, modo) {

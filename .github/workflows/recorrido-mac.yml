@@ -122,7 +122,7 @@ jobs:
         # The guard is the system's /bin/sh and /bin/ps (scripts/lib/bounded-reader.mjs); the suite runs these on Linux only.
         run: node --test scripts/lib/bounded-reader.test.mjs scripts/lib/reader-call-sites.test.mjs
       - name: The text of a statement is checked against its page with this Mac's poppler
-        # pdftoppm writes a page to stdout only in newer poppler; the check falls back to a file in a private folder otherwise.
+        # Its probes read poppler's output (pdftohtml, pdfinfo, pdftoppm to stdout), which differs between versions.
         run: node --test scripts/lib/texto-que-no-se-ve.test.mjs
       - name: Build the dmg
         run: |
