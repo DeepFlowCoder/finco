@@ -19,7 +19,21 @@ import { paqueteFalso, sustitutosDeMac } from "../../tests/herramientas/ensayo-f
 const RAIZ = fileURLToPath(new URL("../../", import.meta.url));
 const LIBRO = "data/base_datos/ledger.sqlite";
 const sha = (ruta) => createHash("sha256").update(readFileSync(ruta)).digest("hex");
-const rehearsalFolders = () => readdirSync(tmpdir()).filter((n) => n.startsWith("finco-ensayo-previo-") || n.startsWith("finco-abrir-"));
+
+/**
+ * Runs `rehearse(own)` with the system temp folder pointed at `own`, a new empty folder of this test's own, and returns
+ * what it left there. The shared temp folder cannot judge that: other rehearsals (files of the same batch run side by
+ * side, other checkouts on the computer) make and remove folders with the same prefixes while this one runs. The module
+ * reads `tmpdir()` on each call, and `tmpdir()` reads TMPDIR.
+ */
+async function leftoversOf(t, rehearse) {
+  const own = mkdtempSync(join(tmpdir(), "ensayo-previo-tmp-"));
+  t.after(() => rmSync(own, { recursive: true, force: true }));
+  const shared = process.env.TMPDIR;
+  process.env.TMPDIR = own;
+  try { await rehearse(own); } finally { if (shared === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = shared; }
+  return readdirSync(own);
+}
 
 /** An installed household: its ledger has every migration but the newest, as if the previous version wrote it. */
 function hogar(t) {
@@ -67,10 +81,15 @@ test("a healthy new version migrates the copy, starts on it and leaves the live 
   const h = hogar(t);
   const { app, sust } = paquete(t, h.base, "v1.8");
   await entorno(t, sust);
-  const antes = sha(h.libro), carpetas = rehearsalFolders().length;
-  await ensayarVersionNueva({ app, libro: h.libro, fetchFn: fetch, puerto: Number(process.env.PUERTO_APP) });
-  assert.equal(sha(h.libro), antes, "the rehearsal wrote to the live ledger");
-  assert.equal(rehearsalFolders().length, carpetas, "the rehearsal left its copy behind");
+  const ledgerBefore = sha(h.libro);
+  let whileServing = [];
+  const left = await leftoversOf(t, (own) => ensayarVersionNueva({
+    app, libro: h.libro, puerto: Number(process.env.PUERTO_APP),
+    fetchFn: (url, init) => { whileServing = readdirSync(own); return fetch(url, init); },
+  }));
+  assert.equal(sha(h.libro), ledgerBefore, "the rehearsal wrote to the live ledger");
+  assert.notDeepEqual(whileServing, [], "the rehearsal kept its copy outside the system temp folder, where this test cannot see it");
+  assert.deepEqual(left, [], "the rehearsal left its copy behind");
   assert.equal(await escucha(process.env.PUERTO_APP), false);
 });
 
@@ -78,20 +97,20 @@ test("a new version whose migration fails is refused with its own code and the l
   const h = hogar(t);
   const { app, sust } = paquete(t, h.base, "v1.8", (c) => writeFileSync(join(c, "db/migrations/9999_rota.sql"), "ESTO NO ES SQL;\n"));
   await entorno(t, sust);
-  const antes = sha(h.libro), carpetas = rehearsalFolders().length;
-  await assert.rejects(ensayarVersionNueva({ app, libro: h.libro, fetchFn: fetch }), { codigo: "version-ensayo-migracion" });
-  assert.equal(sha(h.libro), antes);
-  assert.equal(rehearsalFolders().length, carpetas);
+  const ledgerBefore = sha(h.libro);
+  const left = await leftoversOf(t, () => assert.rejects(ensayarVersionNueva({ app, libro: h.libro, fetchFn: fetch }), { codigo: "version-ensayo-migracion" }));
+  assert.equal(sha(h.libro), ledgerBefore);
+  assert.deepEqual(left, []);
 });
 
 test("a new version whose server does not start is refused with its own code and leaves the live ledger and no folder behind", { timeout: 240_000 }, async (t) => {
   const h = hogar(t);
   const { app, sust } = paquete(t, h.base, "v1.8", (c) => unlinkSync(join(c, "scripts/onboarding-formulario.mjs")));
   await entorno(t, sust);
-  const antes = sha(h.libro), carpetas = rehearsalFolders().length;
-  await assert.rejects(ensayarVersionNueva({ app, libro: h.libro, fetchFn: fetch }), { codigo: "version-ensayo-arranque" });
-  assert.equal(sha(h.libro), antes);
-  assert.equal(rehearsalFolders().length, carpetas);
+  const ledgerBefore = sha(h.libro);
+  const left = await leftoversOf(t, () => assert.rejects(ensayarVersionNueva({ app, libro: h.libro, fetchFn: fetch }), { codigo: "version-ensayo-arranque" }));
+  assert.equal(sha(h.libro), ledgerBefore);
+  assert.deepEqual(left, []);
 });
 
 test("opening the real household: a version that opens it passes and one that does not is refused", { timeout: 240_000 }, async (t) => {
