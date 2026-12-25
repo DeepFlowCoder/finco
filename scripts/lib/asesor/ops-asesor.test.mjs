@@ -57,7 +57,7 @@ test("estado sin bitácora dice 0 de 60 y no crea nada", () => {
     const bit = join(dir, "bitacora");
     const r = correr(["estado"], { FC_BITACORA: bit });
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /0 de 60 sobres/);
+    assert.match(r.stdout, /0 de 150 sobres/);
     assert.equal(existsSync(bit), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });

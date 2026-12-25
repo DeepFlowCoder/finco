@@ -31,7 +31,7 @@ test("la pregunta sale por claude con el aislamiento aprobado y la respuesta vue
     assert.match(r.cuerpo, /Consulta, no veredicto/);
     assert.match(r.cuerpo, /Respuesta de prueba: 2 llamadas, 0 negadas/);
     assert.match(r.cuerpo, /<code>deuda-total<\/code>, <code>proximos-cortes<\/code>/);
-    assert.match(r.cuerpo, /Gastó 2 sobres de 60 al mes/);
+    assert.match(r.cuerpo, /Gastó 2 sobres de 150 al mes/);
     assert.deepEqual(lineasDe(e.bitacora).map((l) => [l.herramienta, l.resultado]), [["deuda-total", "emitido"], ["proximos-cortes", "emitido"]]);
 
     const visto = JSON.parse(readFileSync(e.log, "utf8"));
@@ -70,24 +70,24 @@ test("el chat no se guarda: ni la pregunta ni la respuesta quedan en el disco de
   } finally { e.limpiar(); }
 });
 
-test("el tope de 60 sobres: con 60 ya gastados no se lanza claude; con 59 la llamada 61 la niega el servidor", async () => {
+test("el tope de 150 sobres: con 150 ya gastados no se lanza claude; con 149 la llamada 151 la niega el servidor", async () => {
   const e = entorno();
   try {
     sembrarSobres(e.bitacora, TOPE_SOBRES_POR_MES);
     const lleno = await (await app(e, { llamadas: ["deuda-total"] })).preguntar(PREGUNTA);
-    assert.match(lleno.cuerpo, /Ya se gastaron los 60 sobres de este mes/);
+    assert.match(lleno.cuerpo, /Ya se gastaron los 150 sobres de este mes/);
     assert.equal(existsSync(e.log), false, "con el tope lleno no se lanza claude");
-    assert.equal(lineasDe(e.bitacora).length, 60);
+    assert.equal(lineasDe(e.bitacora).length, 150);
   } finally { e.limpiar(); }
   const f = entorno();
   try {
     sembrarSobres(f.bitacora, TOPE_SOBRES_POR_MES - 1);
     const r = await (await app(f, { llamadas: ["deuda-total", "proximos-cortes"] })).preguntar(PREGUNTA);
     assert.match(r.cuerpo, /Respuesta de prueba: 2 llamadas, 1 negadas/);
-    assert.match(r.cuerpo, /Gastó 1 sobre de 60 al mes/);
+    assert.match(r.cuerpo, /Gastó 1 sobre de 150 al mes/);
     assert.match(r.cuerpo, /Se alcanzó el tope del mes/);
     const l = lineasDe(f.bitacora);
-    assert.equal(l.filter((x) => x.resultado === "emitido").length, 60, "el sobre 60 salió");
+    assert.equal(l.filter((x) => x.resultado === "emitido").length, 150, "el sobre 150 salió");
     assert.deepEqual(l.at(-1), { ...l.at(-1), herramienta: "proximos-cortes", resultado: "tope", motivo: "tope-de-sobres-del-mes", huella: null });
   } finally { f.limpiar(); }
 });
@@ -188,7 +188,7 @@ test("los botones de la junta: sin teclear nada, la junta completa lleva las ins
     const { preguntar } = await app(e, { llamadas: [paso.herramienta] });
     const r = await preguntar("", { junta: paso.herramienta });
     assert.match(r.cuerpo, /Respuesta de prueba: 1 llamadas, 0 negadas/);
-    assert.match(r.cuerpo, /Gastó 1 sobre de 60 al mes/);
+    assert.match(r.cuerpo, /Gastó 1 sobre de 150 al mes/);
     let visto = JSON.parse(readFileSync(e.log, "utf8"));
     assert.ok(visto.pregunta.includes(paso.herramienta), "el paso nombra su herramienta");
     assert.ok(visto.argv[visto.argv.indexOf("--system-prompt") + 1].includes(`El mes en curso es ${HOY.slice(0, 7)}`), "el modelo recibe el mes");
@@ -199,7 +199,7 @@ test("los botones de la junta: sin teclear nada, la junta completa lleva las ins
     // El `claude` falso llama sin argumentos: gasto-por-categoria pide el mes y cuando-libre-de-deudas un abono, y el servidor las niega.
     const todas = PASOS_DE_LA_JUNTA.map((p) => p.herramienta).filter((h) => !["gasto-por-categoria", "cuando-libre-de-deudas"].includes(h));
     const completa = await (await app(e, { llamadas: todas })).preguntar("", { junta: "completa" });
-    assert.match(completa.cuerpo, /Gastó 5 sobres de 60 al mes/);
+    assert.match(completa.cuerpo, /Gastó 5 sobres de 150 al mes/);
     visto = JSON.parse(readFileSync(e.log, "utf8"));
     assert.equal(visto.argv[visto.argv.indexOf("--system-prompt") + 1], `${instruccionesDelCFO()}\nEl mes en curso es ${HOY.slice(0, 7)} (AAAA-MM).`, "las instrucciones salen del mismo guion que Claude Desktop, más el mes");
     assert.equal(pedidoDeJunta("herramienta-inventada"), null);

@@ -10,6 +10,7 @@ import { readSync } from "node:fs";
 import { parseArgsCLI } from "./lib/cli-args.mjs";
 import { GLOSAS_DE_AGENTES } from "./lib/agentes-glosas.mjs";
 import { NAMES, WITH_ARTICLE, WHAT_IT_DOES, savedScheduleSentence, unloadedOnlySentence, removedUnprovenSentence, when } from "./lib/agentes-texto.mjs";
+import { TOPE_MAX_POR_CORRIDA, TOPE_SOBRES_POR_MES } from "./lib/asesor/bitacora.mjs";
 import { DIAS_DE_AVISO, IDS_DE_AGENTES, apagar, encender, leer, mostrar, preguntar } from "./lib/agentes-disco.mjs";
 
 const BANDERAS = new Set([]);
@@ -38,7 +39,7 @@ const deps = { carpeta, via: "terminal", sitiosDeClaude: [] };
 const DONE = Object.freeze({
   avisos: { instalar: "Avisos instalados. Permite notificaciones a osascript en macOS.", quitar: "Avisos retirados" },
   cfo: { instalar: "CFO instalado. Cada acto suyo se deshace desde Tu semana.", quitar: "CFO retirado" },
-  junta: { instalar: "Junta del CFO instalada. Gasta hasta 8 de tus 60 sobres al mes por junta.", quitar: "Junta del CFO retirada" },
+  junta: { instalar: `Junta del CFO instalada. Gasta hasta ${TOPE_MAX_POR_CORRIDA} de tus ${TOPE_SOBRES_POR_MES} sobres al mes por junta.`, quitar: "Junta del CFO retirada" },
 });
 
 // Without a terminal `instalar` and `quitar` keep their old behaviour (they go on); a switch never does: it needs a typed yes.

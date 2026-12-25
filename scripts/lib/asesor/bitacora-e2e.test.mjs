@@ -74,7 +74,7 @@ test("cada sobre que sale deja ANTES su línea: herramienta, nivel, HMAC y conta
   });
 }));
 
-test("§D5 · con 59 sobres del mes, la 60 sale y la 61 se niega SIN datos, y la negativa se anota", conTemporal(async (dir, db) => {
+test("§D5 · con 149 sobres del mes, la 150 sale y la 151 se niega SIN datos, y la negativa se anota", conTemporal(async (dir, db) => {
   const bit = join(dir, "bitacora");
   mkdirSync(bit, { recursive: true, mode: 0o700 });
   const clave = "e".repeat(64);
@@ -92,16 +92,16 @@ test("§D5 · con 59 sobres del mes, la 60 sale y la 61 se niega SIN datos, y la
     dbPath: db, bitacora: bit, hoy: HOY_SINTETICO,
     llamadas: [["deuda-total", { metodo: "avalancha" }], ["deuda-total", { metodo: "avalancha" }], ["que-falta-verificar", {}]],
   });
-  const [sesenta, sesentaYUno, sesentaYDos] = llamadas(respuestas);
-  assert.equal(sesenta.isError, undefined, "la llamada 60 del mes tenía que salir");
-  assert.equal(JSON.parse(sesenta.content[0].text).deuda_centavos, 200000);
-  for (const negada of [sesentaYUno, sesentaYDos]) {
-    assert.equal(negada.isError, true, "la llamada 61 del mes salió");
-    assert.deepEqual(JSON.parse(negada.content[0].text), { error: "tope-de-sobres-del-mes", tope: 60 });
+  const [ultima, siguiente, otra] = llamadas(respuestas);
+  assert.equal(ultima.isError, undefined, "la llamada 150 del mes tenía que salir");
+  assert.equal(JSON.parse(ultima.content[0].text).deuda_centavos, 200000);
+  for (const negada of [siguiente, otra]) {
+    assert.equal(negada.isError, true, "la llamada 151 del mes salió");
+    assert.deepEqual(JSON.parse(negada.content[0].text), { error: "tope-de-sobres-del-mes", tope: 150 });
   }
   const lineas = leerLineas(bit).slice(sembradas.length);
   assert.deepEqual(lineas.map((l) => [l.resultado, l.n_mes, l.huella === null]), [
-    ["emitido", 60, false], ["tope", 60, true], ["tope", 60, true],
+    ["emitido", 150, false], ["tope", 150, true], ["tope", 150, true],
   ]);
   assert.equal(lineas[2].nivel, "C", "la negativa anota el nivel declarado sin correr la herramienta");
 }));

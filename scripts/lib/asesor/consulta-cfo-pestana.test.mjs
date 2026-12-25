@@ -164,8 +164,8 @@ test('Concurrent desktop usage counts for the month, not for this question', asy
     assert.doesNotMatch(waiting.cuerpo, /Consultas registradas: tus deudas/);
     await posted.fin;
     const page = await chat.get('/cfo');
-    assert.match(page.cuerpo, /Gastó 1 sobre de 60 al mes/);
-    assert.match(page.cuerpo, /Este mes: <b>2 de 60/);
+    assert.match(page.cuerpo, /Gastó 1 sobre de 150 al mes/);
+    assert.match(page.cuerpo, /Este mes: <b>2 de 150/);
     assert.match(page.cuerpo, /Herramientas: <code>proximos-cortes<\/code>\./);
     assert.equal(existsSync(stdinVisto(e).cwd), false, 'the per-run receipt expires with the temporary directory');
   } finally { e.limpiar(); }
@@ -198,7 +198,7 @@ for (const fault of ['removed', 'read-only', 'restored']) test(`Loss of progress
     assert.match(reply.cuerpo, /Respuesta de prueba: 2 llamadas, 0 negadas/);
     assert.match(reply.cuerpo, /El detalle de las consultas y los sobres de esta respuesta no está disponible/);
     assert.doesNotMatch(reply.cuerpo, /Gastó [01] sobres?|http-equiv="refresh"/);
-    assert.match(reply.cuerpo, /Este mes: <b>2 de 60/);
+    assert.match(reply.cuerpo, /Este mes: <b>2 de 150/);
     const review = servedForm(reply, 'Revisar la propuesta');
     assert.ok((await chat.submit(review.route, review.fields)).cuerpo.includes(`name="propuesta" value="${review.fields.propuesta}"`));
     if (fault === 'read-only') {
