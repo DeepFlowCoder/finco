@@ -161,6 +161,13 @@ test("the OCR of a page (tesseract) stops", LIMIT, () => {
   assert.equal(e?.codigo, "ocr-tiempo-agotado");
 });
 
+test("the identification raster (pdftoppm) of a statement's first page stops", LIMIT, () => {
+  // Identification renders without measuring the PDF with pdfinfo first, so stand-ins that all hang reach its pdftoppm.
+  useReaders(hanging);
+  const e = stopsInTime(() => { try { extraerPaginas(statement, { ocr: true, identificacion: true }); } catch (err) { return err; } }, "pdftoppm");
+  assert.equal(e?.codigo, "ocr-tiempo-agotado");
+});
+
 test("the identification OCR of a statement's first page stops", LIMIT, () => {
   useReaders(rasterThenHang);
   const e = stopsInTime(() => { try { extraerPaginas(statement, { ocr: true, identificacion: true }); } catch (err) { return err; } });
