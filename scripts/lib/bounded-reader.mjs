@@ -72,7 +72,7 @@ function executable(path) {
 }
 
 /** The reader's path the way a spawn would find it: as given when it holds a `/`, else on PATH. */
-export function resolveReader(bin, env = process.env) {
+function resolveReader(bin, env = process.env) {
   if (bin.includes("/")) return executable(bin) ? bin : null;
   for (const dir of String(env.PATH ?? "/usr/bin:/bin").split(delimiter)) {
     if (dir && executable(join(dir, bin))) return join(dir, bin);
