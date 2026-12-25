@@ -4,7 +4,9 @@
 // deadline, SIGKILL and an output cap, that a reader not outlive its parent, and that a test show each call
 // stopping on a PDF that never finishes, failing once the bound is removed.
 // SYNTHETIC: the household is a temporary folder of invented files, and the readers are stand-ins on PATH that
-// answer their version probe and then never finish, the way a reader stuck on a damaged statement behaves.
+// answer their version probe and then never finish, the way a reader stuck on a damaged statement behaves. A call
+// that only starts once an earlier reader has answered gets that earlier reader as a stand-in that answers the way
+// the real one does for a one-page statement, and its test names the reader that must be the one stopped.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -36,13 +38,33 @@ let work;
 let pids;
 const saved = {};
 
-/** A stand-in reader: answers the probes finco sends, records its pid, then never finishes. */
-function standIn(dir, name, { probes = true, page = false } = {}) {
+/** What a stand-in that answers prints or writes, the way the real reader does for a one-page Letter statement. */
+const ANSWERS = {
+  // `pdfinfo <file>` prints the page count and `pdfinfo -box -f 1 -l N <file>` each page's boxes; the OCR lane measures
+  // with both before it renders a page.
+  measures: [
+    'case "$1" in',
+    '  -box) echo "Page    1 MediaBox:     0.00     0.00   612.00   792.00" ;;',
+    '  *) echo "Pages:          1" ;;',
+    "esac",
+  ],
+  // pdftoppm's last argument is the prefix of the pages it writes: `<prefix>.png` with `-singlefile`, the way the OCR
+  // lane renders one page per call, and `<prefix>-1.png` for page 1 without it, the way identification renders.
+  page: [
+    "for last; do :; done",
+    'case " $* " in *" -singlefile "*) : > "$last.png" ;; *) : > "$last-1.png" ;; esac',
+  ],
+};
+
+/**
+ * A stand-in reader: answers the probes finco sends, then answers the call when told to, or else records its pid and
+ * name and never finishes.
+ */
+function standIn(dir, name, { probes = true, answer = null } = {}) {
   const lines = ["#!/bin/sh"];
   if (probes) lines.push('case "$1" in -v|--version) echo "stand-in" >&2; exit 0 ;; --list-langs) printf \'List of available languages (1):\\nspa\\n\'; exit 0 ;; esac');
-  // pdftoppm's last argument is the prefix of the pages it writes: `<prefix>-1.png` for one page.
-  if (page) lines.push('for last; do :; done', ': > "$last-1.png"', "exit 0");
-  lines.push('echo $$ >> "$FC_STANDIN_PIDS"', "exec /bin/sleep 600");
+  if (answer) lines.push(...ANSWERS[answer], "exit 0");
+  lines.push(`echo "$$ ${name}" >> "$FC_STANDIN_PIDS"`, "exec /bin/sleep 600");
   const path = join(dir, name);
   writeFileSync(path, `${lines.join("\n")}\n`);
   chmodSync(path, 0o755);
@@ -56,7 +78,8 @@ function folderOfStandIns(name, options = {}) {
   return dir;
 }
 
-const recorded = () => existsSync(pids) ? readFileSync(pids, "utf8").split("\n").filter(Boolean).map(Number) : [];
+const standInsThatHung = () => existsSync(pids) ? readFileSync(pids, "utf8").split("\n").filter(Boolean).map((l) => l.split(" ")) : [];
+const recorded = () => standInsThatHung().map(([pid]) => Number(pid));
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 async function waitUntil(holds, withinMs) {
@@ -69,13 +92,18 @@ function useReaders(dir) {
   process.env.PATH = `${dir}${delimiter}${saved.PATH}`;
 }
 
-/** Runs `call`, and checks it returned in time, that a stand-in really ran, and that none is left running. */
-function stopsInTime(call) {
+/**
+ * Runs `call`, and checks it returned in time, that a stand-in really ran, and that none is left running. With
+ * `reader`, the stand-in that was stopped must be that one alone: a call that stopped at an earlier reader never
+ * reached the one the test is about, and would stay green with that reader's bound removed.
+ */
+function stopsInTime(call, reader) {
   const t = Date.now();
   const out = call();
   const ms = Date.now() - t;
   assert.ok(ms < STOPPED_WITHIN_MS, `the call took ${ms} ms`);
   assert.ok(recorded().length > 0, "no stand-in reader ran: the test proves nothing");
+  if (reader) assert.deepEqual(standInsThatHung().map(([, name]) => name), [reader], `the call did not stop at ${reader}`);
   assert.deepEqual(recorded().filter(alive), [], "a reader is still running");
   return out;
 }
@@ -88,6 +116,7 @@ function invented(dir, name = "estado-inventado.pdf") {
 }
 
 let hanging;
+let rasterHangs;
 let rasterThenHang;
 let mute;
 let visionBin;
@@ -100,7 +129,8 @@ before(() => {
   process.env.FC_READER_TIMEOUT_MS = String(DEADLINE_MS);
   process.env.FC_STANDIN_PIDS = pids;
   hanging = folderOfStandIns("hanging");
-  rasterThenHang = folderOfStandIns("raster-then-hang", { pdftoppm: { page: true } });
+  rasterHangs = folderOfStandIns("raster-hangs", { pdfinfo: { answer: "measures" } });
+  rasterThenHang = folderOfStandIns("raster-then-hang", { pdfinfo: { answer: "measures" }, pdftoppm: { answer: "page" } });
   mute = folderOfStandIns("mute", { all: { probes: false } });
   visionBin = standIn(work, "vision-ocr");
   statement = invented(join(work, "documentos"));
@@ -120,14 +150,14 @@ test("the text layer of a statement (pdftotext -bbox-layout) stops with its own 
 });
 
 test("the OCR raster (pdftoppm) of a whole statement stops", LIMIT, () => {
-  useReaders(hanging);
-  const e = stopsInTime(() => { try { extraerPaginas(statement, { ocr: true }); } catch (err) { return err; } });
+  useReaders(rasterHangs);
+  const e = stopsInTime(() => { try { extraerPaginas(statement, { ocr: true }); } catch (err) { return err; } }, "pdftoppm");
   assert.equal(e?.codigo, "ocr-tiempo-agotado");
 });
 
 test("the OCR of a page (tesseract) stops", LIMIT, () => {
   useReaders(rasterThenHang);
-  const e = stopsInTime(() => { try { extraerPaginas(statement, { ocr: true }); } catch (err) { return err; } });
+  const e = stopsInTime(() => { try { extraerPaginas(statement, { ocr: true }); } catch (err) { return err; } }, "tesseract");
   assert.equal(e?.codigo, "ocr-tiempo-agotado");
 });
 
@@ -141,7 +171,7 @@ test("the Vision reader of a statement's pages stops", LIMIT, () => {
   useReaders(rasterThenHang);
   process.env.FC_VISION_BIN = visionBin;
   try {
-    const e = stopsInTime(() => { try { extraerPaginas(statement, { ocr: true, motor: "vision" }); } catch (err) { return err; } });
+    const e = stopsInTime(() => { try { extraerPaginas(statement, { ocr: true, motor: "vision" }); } catch (err) { return err; } }, "vision-ocr");
     assert.equal(e?.codigo, "ocr-tiempo-agotado");
   } finally {
     if (saved.FC_VISION_BIN === undefined) delete process.env.FC_VISION_BIN; else process.env.FC_VISION_BIN = saved.FC_VISION_BIN;
