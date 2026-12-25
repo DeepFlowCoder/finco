@@ -230,7 +230,7 @@ test("la página declara su viewport: sin eso Safari maqueta a 980 px y la encog
 
 test("el render es PURO: la lib no abre disco ni la base", () => {
   const fuente = readFileSync(join(HERE, "cobertura-pagina.mjs"), "utf8");
-  for (const prohibido of ["node:fs", "node:child_process", "./ledger.mjs", "openLedger", "readFileSync"]) {
+  for (const prohibido of ["node:fs", "node:child_process", "./ledger.mjs", "./ledger/", "openLedger", "readFileSync"]) {
     assert.ok(!fuente.includes(prohibido), `el render dejó de ser puro: usa ${prohibido}`);
   }
 });

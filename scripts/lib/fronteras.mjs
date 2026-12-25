@@ -5,7 +5,7 @@
 //   entrada  (scripts/*.mjs)                                   los comandos
 //   pantalla (lib/app-local/**, hogar-receptor, hogar-pantalla, rutas-hogar)   la app y --hogar
 //   acciones (lib/acciones/**)                                  {ver, simular, aplicar}
-//   dominio  (lib/*.mjs, lib/asesor/**, lib/pdf-estado/**, acciones/json-privado)  jueces puros y su disco
+//   dominio  (lib/*.mjs, lib/asesor/**, lib/ledger/**, lib/pdf-estado/**, acciones/json-privado)  jueces puros y su disco
 // `acciones/json-privado.mjs` es dominio: es «la ÚNICA escritura de los archivos del capitán» y
 // lo usan módulos de dominio; los tres módulos de --hogar son pantalla porque sirven la app al
 // teléfono e importan su despacho por diseño.
@@ -31,6 +31,7 @@ export const CARPETAS = {
   "scripts/lib/app-local/": "pantalla",
   "scripts/lib/acciones/": "acciones",
   "scripts/lib/asesor/": "dominio",
+  "scripts/lib/ledger/": "dominio",
   "scripts/lib/pdf-estado/": "dominio",
 };
 /** La carpeta de bancos (R7): cada banco es un archivo `<banco>.mjs` o `<banco>-*.mjs`. */

@@ -47,7 +47,7 @@ test("la clausura del servidor no trae red, escritura del libro ni apertura muta
   const bitacora = readFileSync(join(RAIZ, "scripts/lib/asesor/bitacora-disco.mjs"), "utf8");
   const fuente = `${servidor}\n${disco}`;
   assert.doesNotMatch(fuente, /node:(?:http|https|net|tls)|\bfetch\s*\(|writeFile|appendFile|writeSync|openSync|DatabaseSync/);
-  assert.doesNotMatch(bitacora, /node:(?:http|https|net|tls)|\bfetch\s*\(|DatabaseSync|ledger\.mjs/);
+  assert.doesNotMatch(bitacora, /node:(?:http|https|net|tls)|\bfetch\s*\(|DatabaseSync|ledger(?:\.mjs|\/)/);
   assert.doesNotMatch(fuente, /\bopenLedger\b|\bmigrate\b/);
   assert.match(disco, /abrirLedgerLectura\(dbPath\)/);
   assert.match(disco, /finally\s*\{[\s\S]*db\.close\(\)/);

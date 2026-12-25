@@ -34,7 +34,7 @@ const niega = (j, errores, forma = "simple") => {
 
 test("el módulo es PURO: no importa fs, ledger, ni proceso", () => {
   const src = readFileSync(new URL("./juzgar-set.mjs", import.meta.url), "utf8");
-  for (const prohibido of [/from\s+["']node:/, /ledger\.mjs/, /-disco\.mjs/, /process\./]) {
+  for (const prohibido of [/from\s+["']node:/, /ledger(?:\.mjs|\/)/, /-disco\.mjs/, /process\./]) {
     assert.equal(prohibido.test(src), false, `juzgar-set.mjs no debe tener ${prohibido}`);
   }
 });
