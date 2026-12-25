@@ -23,13 +23,9 @@ export const TOPES_OCR = Object.freeze({
   esperaPorPaginaMs: 60_000,
 });
 
-/** Closed vocabulary of refusals: the code goes in the CLI line, the inbox words come from `nombres-del-hogar`. */
-export const CODIGOS_DE_TOPE_OCR = Object.freeze([
-  "ocr-demasiadas-paginas", "ocr-pagina-demasiado-grande", "ocr-dpi-excesivo", "ocr-demasiado-disco", "ocr-sin-medidas",
-]);
 
 /** Pixels `pdftoppm` allocates for a page of `ancho` x `alto` points at `dpi`. */
-export function pixelesDePagina(ancho, alto, dpi) {
+function pixelesDePagina(ancho, alto, dpi) {
   // Multiply before dividing: 612 * (300 / 72) is 2550.0000000000005 and would round up a pixel.
   return Math.ceil((ancho * dpi) / 72) * Math.ceil((alto * dpi) / 72);
 }
@@ -58,10 +54,11 @@ export function tamanosDeInfo(texto, paginas) {
   return out.every((t) => t && t.ancho > 0 && t.alto > 0 && Number.isFinite(t.ancho * t.alto)) ? out : null;
 }
 
-/** The dpi check alone, for callers that have no PDF yet (the request that asks for a dpi). */
-export const dpiPermitido = (dpi) => Number.isInteger(dpi) && dpi >= 1 && dpi <= TOPES_OCR.dpiMax;
+const dpiPermitido = (dpi) => Number.isInteger(dpi) && dpi >= 1 && dpi <= TOPES_OCR.dpiMax;
 
 /**
+ * The refusal codes (`ocr-demasiadas-paginas`, `ocr-pagina-demasiado-grande`, `ocr-dpi-excesivo`, `ocr-sin-medidas`)
+ * go in the CLI line; the inbox words for them, and for `ocr-demasiado-disco`, come from `nombres-del-hogar`.
  * @param {{paginas: number, tamanos: Array<{ancho:number, alto:number}>, dpi: number}} x
  * @returns {{ok:true} | {ok:false, codigo:string, detalle:string}}
  */

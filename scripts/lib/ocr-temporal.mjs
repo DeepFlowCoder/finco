@@ -22,7 +22,7 @@ function err(codigo, mensaje) {
 }
 
 /** Parent of every OCR folder of this user. `base` is only for tests. */
-export const raizTemporalOcr = (base = tmpdir()) => join(base, `fc-ocr-${process.getuid()}`);
+const raizTemporalOcr = (base = tmpdir()) => join(base, `fc-ocr-${process.getuid()}`);
 
 /**
  * Creates the parent when missing and refuses it when it is not ours alone (`lstat` reports a symlink as not a

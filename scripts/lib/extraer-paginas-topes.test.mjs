@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { extraerPaginas } from "./extraer-paginas.mjs";
 import { binarioPresente } from "./extraer-paginas.mjs";
-import { raizTemporalOcr } from "./ocr-temporal.mjs";
+import { raizOcrDePrueba } from "../../tests/herramientas/ocr-temporal-ayuda.mjs";
 import { TOPES_OCR } from "./tope-ocr.mjs";
 import { pdfDeForma } from "../../tests/herramientas/pdf-de-forma.mjs";
 
@@ -30,7 +30,7 @@ function conTmp(fn) {
     rmSync(base, { recursive: true, force: true });
   }
 }
-const quedan = (base) => (existsSync(raizTemporalOcr(base)) ? readdirSync(raizTemporalOcr(base)) : []);
+const quedan = (base) => (existsSync(raizOcrDePrueba(base)) ? readdirSync(raizOcrDePrueba(base)) : []);
 const refusa = (fn) => { try { fn(); } catch (e) { return e; } assert.fail("it should have refused"); };
 
 test("a PDF of more pages than the cap is refused by name and nothing is written", opciones, () => conTmp((base) => {

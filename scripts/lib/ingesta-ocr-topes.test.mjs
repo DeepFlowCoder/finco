@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { acuseDeIngesta } from "./acuse-ingesta.mjs";
 import { porQueNoSePudo } from "./nombres-del-hogar.mjs";
-import { CODIGOS_DE_TOPE_OCR, TOPES_OCR } from "./tope-ocr.mjs";
+import { TOPES_OCR } from "./tope-ocr.mjs";
 import { binarioPresente } from "./extraer-paginas.mjs";
 import { pdfDeForma } from "../../tests/herramientas/pdf-de-forma.mjs";
 
@@ -48,5 +48,5 @@ for (const [motivo, pdf, extra] of casos) {
 
 test("every refusal the caps can name has words in the inbox", () => {
   const generico = porQueNoSePudo("motivo-que-la-tabla-no-conoce");
-  for (const codigo of CODIGOS_DE_TOPE_OCR) assert.notDeepEqual(porQueNoSePudo(codigo), generico, codigo);
+  for (const codigo of ["ocr-demasiadas-paginas", "ocr-pagina-demasiado-grande", "ocr-dpi-excesivo", "ocr-demasiado-disco", "ocr-sin-medidas"]) assert.notDeepEqual(porQueNoSePudo(codigo), generico, codigo);
 });

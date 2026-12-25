@@ -76,7 +76,7 @@ export function binarioPresente(bin, flag = "-v") {
  * listing them all, then the boxes of the pages that will be rendered. A PDF that `pdfinfo` cannot
  * measure is refused too (`ocr-sin-medidas`): an unmeasured page is not rendered.
  */
-export function medirParaOcr(file, dpi) {
+function medirParaOcr(file, dpi) {
   const info = (args) => {
     try { return runReader("pdfinfo", [...args, file], { limit: READER_LIMITS.info, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); }
     catch (e) {

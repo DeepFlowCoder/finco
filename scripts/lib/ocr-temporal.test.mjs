@@ -6,9 +6,10 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { barrerTemporalesOcr, crearTemporalOcr, raizTemporalOcr } from "./ocr-temporal.mjs";
+import { barrerTemporalesOcr, crearTemporalOcr } from "./ocr-temporal.mjs";
+import { raizOcrDePrueba as raizTemporalOcr } from "../../tests/herramientas/ocr-temporal-ayuda.mjs";
 import { binarioPresente } from "./extraer-paginas.mjs";
 import { pdfDeForma } from "../../tests/herramientas/pdf-de-forma.mjs";
 
@@ -26,6 +27,7 @@ test("the folder lives inside a parent that is 0700 and the user's, even if a lo
     assert.equal(modo(raizTemporalOcr(b)), 0o700);
     assert.equal(modo(dir), 0o700);
     assert.match(dir, new RegExp(`/leer-${process.pid}-`));
+    assert.equal(dirname(dir), raizTemporalOcr(b), "the module makes its folders where the tests look");
   } finally { quitar(b); }
 });
 

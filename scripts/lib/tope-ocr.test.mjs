@@ -5,7 +5,7 @@
 // tanda: rapida
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TOPES_OCR, juzgarLecturaOcr, paginasDeInfo, pixelesDePagina, tamanosDeInfo } from "./tope-ocr.mjs";
+import { TOPES_OCR, juzgarLecturaOcr, paginasDeInfo, tamanosDeInfo } from "./tope-ocr.mjs";
 
 const LETTER = { ancho: 612, alto: 792 };
 const INFO_REAL = `Producer:        invented
@@ -27,8 +27,11 @@ test("text that does not say the count or a page's box measures nothing", () => 
   assert.equal(tamanosDeInfo(INFO_REAL, 3), null, "page 3 has no size: unmeasured is not rendered");
 });
 
-test("Letter pixels at 300 dpi are 2550 x 3300", () => {
-  assert.equal(pixelesDePagina(612, 792, 300), 2550 * 3300);
+test("a Letter page is judged by its 2550 x 3300 pixels at 300 dpi: a cap one pixel under it refuses, at it passes", () => {
+  // pixelesPorPagina is not a parameter; this proves the count through the judge with a box scaled to the cap.
+  const justo = Math.floor(Math.sqrt(TOPES_OCR.pixelesPorPagina) * 72 / 300);
+  assert.deepEqual(juzgarLecturaOcr({ paginas: 1, tamanos: [{ ancho: justo, alto: justo }], dpi: 300 }), { ok: true });
+  assert.equal(juzgarLecturaOcr({ paginas: 1, tamanos: [{ ancho: justo + 2, alto: justo + 2 }], dpi: 300 }).codigo, "ocr-pagina-demasiado-grande");
 });
 
 test("the largest fixture statement passes at the dpi the lane reads at, 300 and the 600 of the reinforcement", () => {
@@ -69,7 +72,7 @@ test("the caps keep margin over the largest fixture and stay finite", () => {
   // Largest fixture: 3 Letter pages, read at up to 600 dpi (the reinforcement's). Each cap must hold that with room
   // and be small enough to be a cap: a page count in the hundreds or a bitmap over 100 Mpx is not.
   assert.ok(TOPES_OCR.paginas >= 3 * 10 && TOPES_OCR.paginas <= 100);
-  assert.ok(TOPES_OCR.pixelesPorPagina >= pixelesDePagina(612, 792, 600) && TOPES_OCR.pixelesPorPagina <= 100_000_000);
+  assert.ok(TOPES_OCR.pixelesPorPagina >= 5100 * 6600 && TOPES_OCR.pixelesPorPagina <= 100_000_000);
   assert.ok(TOPES_OCR.dpiMax >= 600 && TOPES_OCR.dpiMax <= 1200);
   assert.ok(TOPES_OCR.bytesEscritos <= 1024 * 1024 * 1024);
 });
