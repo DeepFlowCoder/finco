@@ -21,7 +21,7 @@ after(() => rmSync(process.env.FC_CANDADOS_RAIZ, { recursive: true, force: true 
 
 import { openLedger, migrate } from "./ledger.mjs";
 import { MIGRACIONES_DEL_CODIGO } from "./guardia-esquema.mjs";
-import { listarPuntos, verificarPunto } from "./restauracion-disco.mjs";
+import { RETENCION_RESTAURACION, listarPuntos, verificarPunto } from "./restauracion-disco.mjs";
 import { escribirZip, abrirZip, S_IFLNK } from "./datos-zip.mjs";
 import { exigirTamanos, leerRegular } from "./datos-hogar.mjs";
 import { MAXIMO_ARCHIVO, MAXIMO_TOTAL } from "./datos-zip.mjs";
@@ -306,6 +306,25 @@ test("importing over a home in use saves a zip first, keeps this installation's 
   await importa({ origen: r.antes, raiz: vuelta });
   assert.equal(readFileSync(rutaHogar("data/solo-en-el-viejo.txt", vuelta), "utf8"), "viejo");
   assert.ok(viejo.has("/data/solo-en-el-viejo.txt"));
+  sinTemporales(v.raiz);
+});
+
+test("an import prunes antes-de-importar/ to the restore points' retention, oldest first, and keeps the copy it just made", async () => {
+  const o = hogar({ nombre: "origen", filas: 2 });
+  const zip = join(carpeta("salida"), "x.zip");
+  await exportarDatos({ raiz: o.raiz, destino: zip, ahora: AHORA }); cerrar(o);
+  const v = hogar({ nombre: "vivo", filas: 1 }); cerrar(v);
+  const dir = join(v.raiz, "antes-de-importar");
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  for (let i = 0; i < RETENCION_RESTAURACION + 4; i++) {
+    const p = join(dir, `finco-antes-2020-01-01-${String(1000 + i)}.zip`);
+    writeFileSync(p, "viejo"); utimesSync(p, new Date(2020, 0, 1, 0, i), new Date(2020, 0, 1, 0, i));
+  }
+  const r = await importa({ origen: zip, raiz: v.raiz });
+  const quedan = readdirSync(dir).sort();
+  assert.equal(quedan.length, RETENCION_RESTAURACION); assert.ok(existsSync(r.antes), "the copy this import made stays");
+  for (let i = 0; i < 5; i++) assert.ok(!quedan.includes(`finco-antes-2020-01-01-${1000 + i}.zip`), `oldest ${i} pruned`);
+  assert.ok(quedan.includes(`finco-antes-2020-01-01-${1000 + 5}.zip`));
   sinTemporales(v.raiz);
 });
 

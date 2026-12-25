@@ -20,6 +20,7 @@ import { RUTAS } from "../contrato.mjs";
 import { pagina, oculto, bloqueHueco } from "./marco.mjs";
 import { CSS_REGISTRO, cabeceraDeRegistro, deQuien, botonDeFicha, resumenDe } from "./registro.mjs";
 import { CSS_FICHA, seccionDeBaja, renglon, deuda, libre, lugar } from "./ficha.mjs";
+import { avisoDeCopias } from "../../copias-que-caducan.mjs";
 import { nombreDeEntidad, nombreDeCampo } from "../../nombres-del-hogar.mjs";
 
 /** Lo que dice cada baja: el título simulado, el botón de guardar y el de no guardar. */
@@ -45,7 +46,7 @@ function loQueBorra(e, s) {
   ].filter(Boolean).join("");
   const g = s.huecos.find((h) => h.clase === "quitar-borra")?.glosa ?? "";
   const glosa = g ? `${g[0].toUpperCase()}${g.slice(1)}.` : "";
-  return `<div class="reg-pierde" role="note" data-hueco="quitar-borra"><p class="reg-pierde-t">⚠ Esto borra filas</p><p>${esc(glosa)}</p><ul>${filas}</ul></div>`;
+  return `<div class="reg-pierde" role="note" data-hueco="quitar-borra"><p class="reg-pierde-t">⚠ Esto borra filas</p><p>${esc(glosa)}</p><ul>${filas}</ul><p data-copias>${esc(avisoDeCopias())}</p></div>`;
 }
 
 function enTuTablero(e, s) {
