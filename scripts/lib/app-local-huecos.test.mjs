@@ -657,6 +657,6 @@ test("§H-42 · /registro#confirmar-un-dato stops with the heading «Confirmar u
     assert.equal(r.codigo, 200);
     const [ruta, ancla] = PASO_CONFIRMAR_UN_DATO.split("#");
     assert.equal(ruta, RUTAS.registro);
-    assertStopsBelowTheBar(t, { dir, page: r.cuerpo, fragment: ancla, nameSelector: "h2" });
+    await assertStopsBelowTheBar(t, { dir, page: r.cuerpo, fragment: ancla, nameSelector: "h2" });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
