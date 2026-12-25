@@ -131,7 +131,7 @@ async function principal() {
     let desmontar, motivo = null;
     try {
       desmontar = montarSoloLectura(dmg, punto);
-      compararPaquete({ app: join(punto, "finco.app"), head, corto: execFileSync("git", ["-C", RAIZ, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim(), version, git });
+      compararPaquete({ app: join(punto, "finco.app"), head, version, git });
     } catch (e) { motivo = e.message; }
     finally { desmontar?.(); git.limpiar(); }
     if (motivo) falla(`el paquete del borrador no es el de este commit, no se firma [${motivo}]`);

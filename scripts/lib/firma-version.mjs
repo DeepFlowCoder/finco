@@ -29,13 +29,19 @@ function llavePublica(spki) {
 
 const leerArchivo = (ruta) => { try { return JSON.parse(readFileSync(ruta, "utf8")); } catch { return null; } };
 
-/** The keys this copy trusts. Each must be a P-256 public key whose `id` is its own digest; anything else is dropped. */
+const idsRevocados = (t) => (Array.isArray(t?.revocadas) ? t.revocadas.filter((id) => typeof id === "string" && RE_HUELLA.test(id)) : []);
+
+/**
+ * The keys this copy trusts. Each must be a P-256 public key whose `id` is its own digest, and the file must not revoke it;
+ * anything else is dropped, so a release gate or a check that reads the keys never counts a revoked one.
+ */
 export function leerLlaves(ruta = ARCHIVO_LLAVES) {
   const t = leerArchivo(ruta);
   if (t?.formato !== 1 || !Array.isArray(t.llaves)) return [];
+  const revocadas = idsRevocados(t);
   return t.llaves.flatMap((l) => {
     const llave = llavePublica(l?.spki);
-    return llave && l.id === idDeLlave(l.spki) && (l.papel === "enclave" || l.papel === "recuperacion") ? [{ id: l.id, papel: l.papel, llave }] : [];
+    return llave && !revocadas.includes(l.id) && l.id === idDeLlave(l.spki) && (l.papel === "enclave" || l.papel === "recuperacion") ? [{ id: l.id, papel: l.papel, llave }] : [];
   });
 }
 
@@ -45,8 +51,7 @@ export function leerLlaves(ruta = ARCHIVO_LLAVES) {
  */
 export function leerRevocadas(ruta = ARCHIVO_LLAVES) {
   const t = leerArchivo(ruta);
-  if (t?.formato !== 1 || !Array.isArray(t.revocadas)) return [];
-  return [...new Set(t.revocadas.filter((id) => typeof id === "string" && RE_HUELLA.test(id)))].sort();
+  return t?.formato === 1 ? [...new Set(idsRevocados(t))].sort() : [];
 }
 
 /**

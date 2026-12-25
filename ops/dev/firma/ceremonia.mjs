@@ -29,7 +29,7 @@ const FIRMANTE = join(CARPETA_FIRMA, "firmante");
 /** The keys file as it stands, or a refusal when it already holds a key of this role (a replacement is a deliberate, reviewed edit). Runs before any key is made. */
 export function exigirSinLlave(papel, ruta = ARCHIVO_LLAVES) {
   const t = existsSync(ruta) ? JSON.parse(readFileSync(ruta, "utf8")) : { formato: 1, llaves: [] };
-  if (t.llaves.some((l) => l.papel === papel)) throw new Error(`ya hay una llave de ${papel} en ${ruta}`);
+  if (t.llaves.some((l) => l.papel === papel && !(t.revocadas ?? []).includes(l.id))) throw new Error(`ya hay una llave de ${papel} en ${ruta}`);
   return t;
 }
 
@@ -44,9 +44,12 @@ export function registrarLlave(spki, papel, ruta = ARCHIVO_LLAVES) {
 export function registrarRevocacion(id, ruta = ARCHIVO_LLAVES) {
   if (!/^[a-f0-9]{64}$/.test(id ?? "")) throw new Error("el id de una llave son 64 caracteres hexadecimales");
   const t = JSON.parse(readFileSync(ruta, "utf8"));
+  const llave = t.llaves.find((l) => l.id === id);
+  if (!llave) throw new Error(`el archivo de llaves no tiene ninguna llave con el id ${id.slice(0, 16)}…`);
   if ((t.revocadas ?? []).includes(id)) throw new Error(`la llave ${id.slice(0, 16)}… ya está revocada`);
   t.revocadas = [...(t.revocadas ?? []), id].sort();
   writeFileSync(ruta, `${JSON.stringify(t, null, 2)}\n`);
+  return llave.papel;
 }
 
 function enclave() {
@@ -89,7 +92,10 @@ const comando = process.argv[2];
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (comando === "enclave") enclave();
   else if (comando === "recuperacion") recuperacion();
-  else if (comando === "revocar") { try { registrarRevocacion(process.argv[3]); console.log("Llave revocada en el archivo de llaves: haz el PR."); } catch (e) { falla(e.message); } }
+  else if (comando === "revocar") {
+    if (process.argv.length !== 4) { console.error("uso: node ops/dev/firma/ceremonia.mjs revocar <id> (un solo id)"); process.exit(2); }
+    try { console.log(`Llave de ${registrarRevocacion(process.argv[3])} revocada en el archivo de llaves. Crea la nueva con «enclave» o «recuperacion», según su papel, y haz el PR.`); } catch (e) { falla(e.message); }
+  }
   else if (comando === "comprobar") comprobar();
   else { console.error("uso: node ops/dev/firma/ceremonia.mjs enclave | recuperacion | revocar <id> | comprobar"); process.exit(2); }
 }

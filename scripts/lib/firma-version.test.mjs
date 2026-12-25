@@ -86,8 +86,9 @@ test("the revoked list keeps only well-formed ids, and a file without it revokes
   assert.deepEqual(leerRevocadas(join(carpeta, "no-existe.json")), []);
 });
 
-test("a file with a revoked list still gives an older reader both keys: the list is a new field, not a new format", () => {
-  assert.deepEqual(leerLlaves(conRevocadas([A.id])).map((k) => k.id), [A.id, B.id]);
+test("leerLlaves drops the keys its own file revokes, so nothing that reads the trusted keys counts one", () => {
+  assert.deepEqual(leerLlaves(conRevocadas([A.id])).map((k) => k.id), [B.id]);
+  assert.deepEqual(leerLlaves(conRevocadas([])).map((k) => k.id), [A.id, B.id]);
 });
 
 test("rotaLlaves sees another key set or another revoked list, and ignores formatting", () => {

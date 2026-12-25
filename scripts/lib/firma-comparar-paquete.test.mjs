@@ -9,7 +9,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } f
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { buildManifest, MANIFEST_IN_PACKAGE } from "./app-code-manifest.mjs";
-import { compararPaquete, extraerDeGit } from "../../ops/dev/firma/comparar-paquete.mjs";
+import { COPIAS_FUERA_DEL_CODIGO, compararPaquete, extraerDeGit } from "../../ops/dev/firma/comparar-paquete.mjs";
 import { etiquetaAnterior, exigirRotacionDeLlaves } from "../../ops/dev/firma/firmar-version.mjs";
 
 const base = mkdtempSync(join(tmpdir(), "firma-comparar-"));
@@ -24,6 +24,7 @@ const ARCHIVOS = {
   "ops/dev/solo-desarrollo.mjs": "// never in the package\n",
   "receipts/0001-a.md": "# receipt\n",
   "perfiles.json": "{}\n",
+  ...Object.fromEntries(COPIAS_FUERA_DEL_CODIGO.map(([g]) => [g, `#!/bin/sh\n# invented ${g}\n`])),
   "taxonomy.json": "{}\n",
 };
 const git = (repo, ...a) => execFileSync("git", ["-C", repo, ...a], { encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" } }).trim();
@@ -36,27 +37,30 @@ function escenario(nombre) {
   for (const [ruta, texto] of Object.entries(ARCHIVOS)) { mkdirSync(dirname(join(repo, ruta)), { recursive: true }); writeFileSync(join(repo, ruta), texto); }
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "invented");
-  const head = git(repo, "rev-parse", "HEAD"), corto = git(repo, "rev-parse", "--short", "HEAD");
+  const head = git(repo, "rev-parse", "HEAD"), corto = git(repo, "rev-parse", "--short=12", "HEAD");
   const app = join(base, nombre, "finco.app"), res = join(app, "Contents/Resources"), codigo = join(res, "codigo");
   const fuente = extraerDeGit(repo, head);
   mkdirSync(codigo, { recursive: true });
   for (const r of fuente.rutas) { mkdirSync(dirname(join(codigo, r)), { recursive: true }); cpSync(join(fuente.dir, r), join(codigo, r)); }
   writeFileSync(join(codigo, "perfiles.json"), "{}\n");
+  for (const [g, enApp] of COPIAS_FUERA_DEL_CODIGO) { mkdirSync(dirname(join(app, enApp)), { recursive: true }); writeFileSync(join(app, enApp), ARCHIVOS[g]); }
   fuente.limpiar();
   const escribirManifiesto = (tag = VERSION) => writeFileSync(join(res, MANIFEST_IN_PACKAGE), JSON.stringify(buildManifest({ codeDir: codigo, commit: head, tag })));
   writeFileSync(join(res, "commit"), `${head}\n`);
   writeFileSync(join(res, "version"), `${VERSION}-${corto}\n`);
   escribirManifiesto();
-  return { repo, head, corto, app, res, codigo, escribirManifiesto };
+  return { repo, head, app, res, codigo, escribirManifiesto };
 }
 function comparar(e, extra = {}) {
   const g = extraerDeGit(e.repo, e.head);
-  try { return compararPaquete({ app: e.app, head: e.head, corto: e.corto, version: VERSION, git: g, ...extra }); } finally { g.limpiar(); }
+  try { return compararPaquete({ app: e.app, head: e.head, version: VERSION, git: g, ...extra }); } finally { g.limpiar(); }
 }
 const rechaza = (e, motivo, ruta) => assert.throws(() => comparar(e), (x) => x.motivo === motivo && x.ruta === (ruta ?? null), `${motivo} ${ruta ?? ""}`);
 
-test("a package built from HEAD passes, and the git side lists only what the installer lists", () => {
+test("a package built from HEAD passes whatever length its abbreviated commit has, and the git side lists only what the installer lists", () => {
   const e = escenario("ok");
+  assert.doesNotThrow(() => comparar(e));
+  writeFileSync(join(e.res, "version"), `${VERSION}-${e.head.slice(0, 9)}\n`);
   assert.doesNotThrow(() => comparar(e));
   const g = extraerDeGit(e.repo, e.head);
   assert.deepEqual(g.rutas, ["db/migrations/0001.sql", "scripts/lib/dos.mjs", "scripts/lib/uno.mjs", "taxonomy.json"]);
@@ -68,8 +72,10 @@ test("a package that names another commit or another version refuses", () => {
   writeFileSync(join(e.res, "commit"), `${"0".repeat(40)}\n`);
   rechaza(e, "commit-distinto");
   writeFileSync(join(e.res, "commit"), `${e.head}\n`);
-  writeFileSync(join(e.res, "version"), `${VERSION}-${"0".repeat(7)}\n`);
+  writeFileSync(join(e.res, "version"), `v7.2-${e.head.slice(0, 7)}\n`);
   rechaza(e, "version-distinta");
+  writeFileSync(join(e.res, "version"), "no es una versión\n");
+  rechaza(e, "identidad-ilegible");
 });
 
 test("a package whose code does not match its own manifest refuses with the manifest's reason", () => {
@@ -99,6 +105,15 @@ test("a file the package adds, or one it drops, refuses by path even when the ma
   rmSync(join(e.codigo, "scripts/lib/dos.mjs"));
   e.escribirManifiesto();
   rechaza(e, "falta-en-el-paquete", "scripts/lib/dos.mjs");
+});
+
+test("a launcher or program copied from git outside the code folder is compared too, by its path in the package", () => {
+  const e = escenario("copias");
+  writeFileSync(join(e.app, "Contents/Resources/programas/servidor"), "#!/bin/sh\n# edited\n");
+  rechaza(e, "contenido-distinto", "Contents/Resources/programas/servidor");
+  writeFileSync(join(e.app, "Contents/Resources/programas/servidor"), ARCHIVOS["instalador/servidor.sh"]);
+  rmSync(join(e.app, "Contents/Resources/bin/tailscale"));
+  rechaza(e, "falta-en-el-paquete", "Contents/Resources/bin/tailscale");
 });
 
 test("etiquetaAnterior picks the newest release tag below the version, numerically", () => {
