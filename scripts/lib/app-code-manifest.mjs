@@ -15,7 +15,7 @@ export const MANIFEST_IN_FOLDER = ".finco-code-manifest.json";
 
 // The person's learned reader rules: instalador/preparar.sh keeps their copy over the package's on every
 // update, so the package does not vouch for it.
-export const PERSON_OWNED = new Set(["perfiles.json"]);
+const PERSON_OWNED = new Set(["perfiles.json"]);
 // Finder writes one into every folder a person opens in it; the repository ignores it too (.gitignore).
 const FINDER_METADATA = ".DS_Store";
 

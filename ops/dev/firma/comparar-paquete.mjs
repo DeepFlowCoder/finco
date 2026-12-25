@@ -12,9 +12,13 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkCode, MANIFEST_IN_PACKAGE, parseManifest, PERSON_OWNED } from "../../../scripts/lib/app-code-manifest.mjs";
+import { checkCode, MANIFEST_IN_PACKAGE, parseManifest } from "../../../scripts/lib/app-code-manifest.mjs";
 import { listaDelPaquete } from "../../../scripts/lib/instalador-lista.mjs";
 import { leerPaquete } from "../../../scripts/lib/version-paquete-estado.mjs";
+
+// The manifest never vouches for this file (the person's learned reader rules: PERSON_OWNED in app-code-manifest.mjs);
+// the package still carries it and the git side leaves it out.
+const FUERA_DEL_MANIFIESTO = new Set(["perfiles.json"]);
 
 // What empaquetar.sh copies verbatim from git outside the code folder: [path in git, path in finco.app].
 export const COPIAS_FUERA_DEL_CODIGO = [
@@ -32,7 +36,7 @@ const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 export function extraerDeGit(repo, head) {
   const git = (...a) => execFileSync("git", ["-C", repo, "--literal-pathspecs", ...a], { maxBuffer: 1024 ** 3 });
   const rutas = listaDelPaquete(git("ls-tree", "-r", "-z", "--name-only", head).toString("utf8").split("\0").filter(Boolean))
-    .filter((r) => !PERSON_OWNED.has(r));
+    .filter((r) => !FUERA_DEL_MANIFIESTO.has(r));
   const dir = mkdtempSync(join(tmpdir(), "firma-git-"));
   const tar = spawnSync("tar", ["-x", "-C", dir], { input: git("archive", "--format=tar", head, "--", ...rutas, ...COPIAS_FUERA_DEL_CODIGO.map(([g]) => g)), stdio: ["pipe", "ignore", "pipe"] });
   if (tar.status !== 0) { rmSync(dir, { recursive: true, force: true }); throw new Error("tar could not unpack git archive"); }
