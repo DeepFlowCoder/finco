@@ -21,6 +21,16 @@
       "name": "Advisor",
       "path": "scripts/lib/asesor",
       "about": "Checks outgoing envelopes and stages interview proposals for local confirmation."
+    },
+    {
+      "name": "Ledger",
+      "path": "scripts/lib/ledger",
+      "about": "Reads and writes the ledger by topic; ledger.mjs keeps the doors that open and migrate it and re-exports these modules."
+    },
+    {
+      "name": "Ingest steps",
+      "path": "scripts/lib/ingesta-pdf",
+      "about": "The statement ingest command split into steps: arguments, reading, reinforcements, the manual and DL lanes, profiling and announcements."
     }
   ],
   "outside": [
@@ -69,6 +79,46 @@
       "from": "Actions",
       "to": "Advisor",
       "why": "reads interview proposals and weekly consultations"
+    },
+    {
+      "from": "Node commands",
+      "to": "Ingest steps",
+      "why": "runs the statement ingest command step by step"
+    },
+    {
+      "from": "Ingest steps",
+      "to": "Bank readers",
+      "why": "reads rows, omissions and totals by bank profile"
+    },
+    {
+      "from": "Ingest steps",
+      "to": "Ledger",
+      "why": "checks earlier statements and records the ingest"
+    },
+    {
+      "from": "Node commands",
+      "to": "Ledger",
+      "why": "reads and records ledger data through ledger.mjs"
+    },
+    {
+      "from": "Actions",
+      "to": "Ledger",
+      "why": "reads records and projections through ledger.mjs"
+    },
+    {
+      "from": "Local app",
+      "to": "Ledger",
+      "why": "reads the household's entities for its screens"
+    },
+    {
+      "from": "Advisor",
+      "to": "Ledger",
+      "why": "reads the household's records for the advisor"
+    },
+    {
+      "from": "Ledger",
+      "to": "SQLite ledger",
+      "why": "runs each topic's queries on the ledger the doors opened"
     }
   ],
   "machines": [
