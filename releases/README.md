@@ -193,7 +193,10 @@ fix it with a patch.
 its run. To repeat a publication by hand, run `workflow_dispatch` from `main` with `version=vX.Y`: it replaces an orphan
 draft and starts again. A tag already on the notes commit (a run that failed between pushing it and publishing, which the
 tag ruleset does not let anyone delete) does not stop it: `publicar` sees the tag is there and only publishes the draft.
-A tag on any other commit refuses.
+A tag on any other commit refuses. When `armar` stops because a pinned reader bottle can no longer be fetched
+(`bottle-unreachable`, naming the formula and version), repeating does not help: the way out is a pull request that
+moves `ops/dev/lectores-fijados.json` to bottles Homebrew still serves (**Pinned PDF readers** below), then a new notes
+commit on `main`.
 
 **Signing a version.** Each release is signed on the maintainer's own Mac, never by GitHub: the key lives in the Secure Enclave and
 signs with Touch ID. After `borrador`, the `firma` job fails and says so; the maintainer, in a checkout of the release commit, runs
@@ -218,11 +221,14 @@ JSON to review against the signed `SHASUMS256.txt`, and the file is edited in a 
 
 **Pinned PDF readers.** The readers the package carries (poppler's `pdftotext`, `pdfinfo` and `pdftoppm`, `tesseract`
 with its language data, and every Homebrew library they load) are pinned in `ops/dev/lectores-fijados.json`: per chip,
-each formula's version and the SHA-256 of each file `empaquetar.sh` copies, hashed as Homebrew delivered it. Packaging
-compares what it copied with that file and stops, naming each difference, so `armar` builds no dmg from a reader nobody
-reviewed. A failed build leaves the pin that would match as the `lectores-fijados-propuesta` artifact, and on a Mac
-`bash ops/dev/empaquetar.sh --proponer-lectores` rewrites the file in place: either way the new readers enter in a pull
-request. The draft's notes name the pinned reader versions (`node ops/dev/pin-readers.mjs notes`), and
+each formula's version, its Homebrew bottle (image, tag and SHA-256) and the SHA-256 of each file `empaquetar.sh` copies,
+hashed as the bottle holds it. `armar` installs nothing with `brew install`: packaging fetches exactly those bottles from
+Homebrew's package registry by their digest, refuses one whose bytes differ, unpacks them into a scratch prefix and copies
+the readers from there (`ops/dev/botellas.mjs`). It then compares what it copied with the pin and stops, naming each
+difference, so `armar` builds no dmg from a reader nobody reviewed. While the pin is empty, or with
+`--proponer-lectores`, it pours the bottles Homebrew offers that day instead: the build then fails and leaves the pin that
+would match as the `lectores-fijados-propuesta` artifact, and on a Mac `bash ops/dev/empaquetar.sh --proponer-lectores`
+rewrites the file in place. Either way the new readers enter in a pull request. The draft's notes name the pinned reader versions (`node ops/dev/pin-readers.mjs notes`), and
 `juez-flujos.mjs` keeps that line in `release.yml`.
 
 **Pinned actions.** Every `uses:` in `.github/workflows/` goes by full commit SHA with its version in a comment;

@@ -110,12 +110,13 @@ jobs:
       - name: A local tag for the build (not pushed)
         # Same as release.yml: the package's code manifest names the version only on an annotated tag at HEAD.
         run: git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com tag -a -f "$VERSION" "$SHA" -m "$VERSION"
-      - name: Programs for this chip (poppler, tesseract, Spanish data)
+      - name: Poppler for the reader test below, and the runner is Apple silicon
+        # Only the test uses this pdftotext: the dmg carries the pinned bottles the build pours (ops/dev/botellas.mjs).
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
           HOMEBREW_NO_INSTALL_CLEANUP: '1'
         run: |
-          brew install poppler tesseract tesseract-lang
+          brew install poppler
           [ "$(uname -m)" = arm64 ] || { echo "the runner is not arm64"; exit 1; }
       - name: Every reader call stops at its deadline and dies with its parent, on this Mac
         # The guard is the system's /bin/sh and /bin/ps (scripts/lib/bounded-reader.mjs); the suite runs these on Linux only.
@@ -123,7 +124,7 @@ jobs:
       - name: Build the dmg
         run: |
           mkdir -p "$RUNNER_TEMP/salida"
-          bash ops/dev/empaquetar.sh --chip arm64 --origen "$(brew --prefix)" --salida "$RUNNER_TEMP/salida" --version "$VERSION"
+          bash ops/dev/empaquetar.sh --chip arm64 --salida "$RUNNER_TEMP/salida" --version "$VERSION"
           cd "$RUNNER_TEMP/salida"
           shasum -a 256 "finco-${VERSION#v}-arm64.dmg" > "finco-${VERSION#v}-arm64.dmg.sha256"
       - name: The reader pin a reviewed commit would need, when the readers differ from it

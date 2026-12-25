@@ -1146,13 +1146,16 @@ sin dueño legible jamás se toca.
 
 `bash ops/dev/empaquetar.sh --salida <folder> [--chip arm64|x86_64] [--version vX.Y] [--origen <Homebrew prefix>]`
 writes `finco-<version>-<chip>.dmg` with finco.app inside and a shortcut to Applications. It only reads files git
-tracks: it never opens `data/`. It downloads Node from nodejs.org and checks its SHA256. Each chip needs its own
-Homebrew programs (`--origen`): without them it refuses. It also refuses when the PDF readers it copies differ from
-`ops/dev/lectores-fijados.json` (it names each difference and writes the pin that would match to
-`<folder>/lectores-fijados.json`), and if a third-party component lacks its license text or the address of its source
-code (they go in `finco.app/Contents/Resources/licenses`). `bash ops/dev/empaquetar.sh --proponer-lectores [--chip
-arm64|x86_64] [--origen <Homebrew prefix>]` makes the same copies, Node's download included, then rewrites that pin
-from this Mac's readers and writes no dmg; commit the difference in a pull request. It writes
+tracks: it never opens `data/`. It downloads Node from nodejs.org and checks its SHA256. The PDF readers are installed
+from the pin: it fetches the Homebrew bottles `ops/dev/lectores-fijados.json` names by their digest, refuses one whose
+bytes differ or that can no longer be fetched (naming the formula), and copies the readers from them, never from this
+Mac's Homebrew (`ops/dev/botellas.mjs`); only the licenses ask the `brew` on PATH (`brew info`). Homebrew has no Intel
+bottles, so an x86_64 dmg copies from an x86_64 Homebrew prefix named with `--origen`, and without it refuses. It also
+refuses when the PDF readers it copies differ from the pin (it names each difference and writes the pin that would
+match to `<folder>/lectores-fijados.json`), and if a third-party component lacks its license text or the address of its
+source code (they go in `finco.app/Contents/Resources/licenses`). `bash ops/dev/empaquetar.sh --proponer-lectores
+[--chip arm64|x86_64] [--origen <Homebrew prefix>]` pours the bottles Homebrew offers today instead and makes the same
+copies, Node's download included, then rewrites that pin and writes no dmg; commit the difference in a pull request. It writes
 `Resources/code-manifest.json`, which lets the phone door start from the app's folder: it names the version only when
 the build is that annotated tag on a clean tree, so a dmg built from anything else never turns the door on. How it works
 and why: `docs/agentes/app-local.md`, «El INSTALADOR».

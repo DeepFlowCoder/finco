@@ -1,12 +1,13 @@
 // The PDF readers finco.app carries are pinned in the repository (`ops/dev/lectores-fijados.json`): for each chip,
-// the version of each Homebrew formula they come from and the SHA-256 of every file `empaquetar.sh` copies from
-// Homebrew (the four programs, every library they load and tesseract's language data). Homebrew installs whatever
-// its formulas hold on the day of the build, so without the pin a release could carry a reader nobody reviewed.
-// Packaging compares what it copied with the pin and stops, naming each difference; moving to another reader is a
-// pull request that edits the pin, which `bash ops/dev/empaquetar.sh --proponer-lectores` writes and a failed build
-// leaves as a proposal beside its output.
+// the version of each Homebrew formula they come from, the bottle packaging pours it from (its registry image, tag
+// and digest, see botellas.mjs) and the SHA-256 of every file `empaquetar.sh` copies (the four programs, every
+// library they load and tesseract's language data). Homebrew installs whatever its formulas hold on the day of the
+// build, so without the pin a release could carry a reader nobody reviewed. Packaging pours the pinned bottles,
+// compares what it copied with the pin and stops, naming each difference; moving to another reader is a pull request
+// that edits the pin, which `bash ops/dev/empaquetar.sh --proponer-lectores` writes and a failed build leaves as a
+// proposal beside its output.
 //
-// The hash is of the Homebrew original (the real path `copies.txt` records), not of the copy in the bundle:
+// The hash is of the file as the bottle holds it (the real path `copies.txt` records), not of the copy in the bundle:
 // `empaquetar-dylibs.mjs` rewrites every copy's load paths and the bundle is re-signed, so a copy's bytes depend on
 // this repository's own steps, while the original is exactly what Homebrew delivered.
 //
@@ -21,6 +22,8 @@ const RE_FILE = /^(?:bin|lib|tessdata)(?:\/[\w+@-][\w.+@-]*)+$/;
 const RE_FORMULA = /^[a-z0-9][\w.+@-]*$/;
 const RE_VERSION = /^[0-9][\w.+-]*$/;
 const RE_SHA = /^sha256-[A-Za-z0-9+/]{43}=$/;
+const RE_IMAGE = /^[a-z0-9][a-z0-9._-]*(?:\/[a-z0-9._-]+)*$/;
+const RE_TAG = /^[a-z0-9_]+$/;
 
 function invalid(why) {
   return new Error(`lectores-fijados-invalido: ${why}`);
@@ -31,19 +34,28 @@ function sorted(o) {
   return Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
 }
 
-/** @returns {{[chip: string]: {formulas: {[formula: string]: string}, files: {[file: string]: {formula: string, sha256: string}}}}} */
+/** @returns {{[chip: string]: {formulas: {[formula: string]: string}, bottles: {[formula: string]: {image: string, sha256: string, tag: string}}, files: {[file: string]: {formula: string, sha256: string}}}}} */
 export function readPin(text) {
   let pin;
   try { pin = JSON.parse(text); } catch { throw new Error("lectores-fijados-ilegible"); }
   if (!pin || typeof pin !== "object" || Array.isArray(pin)) throw invalid("not an object");
   for (const [chip, entry] of Object.entries(pin)) {
     if (!CHIPS.includes(chip)) throw invalid(`unknown chip ${chip}`);
-    const { formulas, files, ...rest } = entry ?? {};
+    const { formulas, bottles, files, ...rest } = entry ?? {};
     if (Object.keys(rest).length) throw invalid(`${chip}: unknown key ${Object.keys(rest)[0]}`);
-    if (!formulas || typeof formulas !== "object" || !files || typeof files !== "object") throw invalid(`${chip}: formulas and files are required`);
+    if ([formulas, bottles, files].some((o) => !o || typeof o !== "object")) throw invalid(`${chip}: formulas, bottles and files are required`);
     for (const [formula, version] of Object.entries(formulas)) {
       if (!RE_FORMULA.test(formula) || !RE_VERSION.test(String(version))) throw invalid(`${chip}: formula ${formula}`);
     }
+    // No bottles at all is a pin copied from a Homebrew prefix the builder named (empaquetar.sh --origen).
+    for (const formula of Object.keys(bottles).length ? Object.keys(formulas) : []) {
+      const b = bottles[formula];
+      if (!b || !RE_IMAGE.test(b.image ?? "") || !RE_SHA.test(b.sha256 ?? "") || !RE_TAG.test(b.tag ?? "") || Object.keys(b).length !== 3) {
+        throw invalid(`${chip}: bottle of ${formula}`);
+      }
+    }
+    const stray = Object.keys(bottles).find((formula) => !Object.hasOwn(formulas, formula));
+    if (stray) throw invalid(`${chip}: bottle of ${stray}, which is not pinned`);
     const used = new Set();
     for (const [file, f] of Object.entries(files)) {
       if (!RE_FILE.test(file)) throw invalid(`${chip}: file ${file}`);
@@ -72,10 +84,12 @@ export function parseCopies(text) {
 const sha256Of = (path) => `sha256-${createHash("sha256").update(readFileSync(path)).digest("base64")}`;
 
 /**
- * What a build copied, in the pin's shape, plus the copies that come from no keg under the prefix.
+ * What a build copied, in the pin's shape, plus the copies that come from no keg under the prefix. `poured` is the
+ * `bottles.json` botellas.mjs wrote; a build from a Homebrew prefix has none, and its entry pins no bottle.
  * @param {Map<string, string>} copies
+ * @param {{[formula: string]: {image: string, sha256: string, tag: string, version: string}}} [poured]
  */
-export function observe(copies, prefix, hash = sha256Of) {
+export function observe(copies, prefix, poured = {}, hash = sha256Of) {
   const formulas = {};
   const files = {};
   const differences = [];
@@ -89,19 +103,31 @@ export function observe(copies, prefix, hash = sha256Of) {
     formulas[keg.formula] = keg.version;
     files[file] = { formula: keg.formula, sha256: hash(real) };
   }
-  return { entry: { formulas: sorted(formulas), files: sorted(files) }, differences };
+  const bottles = {};
+  for (const formula of Object.keys(formulas)) {
+    const b = poured[formula];
+    if (b) bottles[formula] = { image: b.image, sha256: b.sha256, tag: b.tag };
+    else if (Object.keys(poured).length) differences.push(`${formula}: copied from a keg no bottle was poured into`);
+  }
+  return { entry: { bottles: sorted(bottles), files: sorted(files), formulas: sorted(formulas) }, differences };
 }
+
+const bottleText = (b) => b ? `${b.image} ${b.tag} ${b.sha256.slice(0, 19)}…` : "none";
+const sameBottle = (a, b) => (!a && !b) || (a && b && a.image === b.image && a.tag === b.tag && a.sha256 === b.sha256);
 
 /** Each way the copied readers differ from the pin of `chip`, one sentence each; [] when they match. */
 export function compare(pin, chip, observed) {
   const out = [...observed.differences];
-  const pinned = pin[chip] ?? { formulas: {}, files: {} };
+  const pinned = pin[chip] ?? { formulas: {}, bottles: {}, files: {} };
   if (!pin[chip]) out.push(`the pin has no entry for ${chip}`);
   const { formulas, files } = observed.entry;
   for (const [formula, version] of Object.entries(formulas)) {
     const want = pinned.formulas[formula];
     if (want === undefined) out.push(`${formula} ${version}: copied but not pinned`);
     else if (want !== version) out.push(`${formula}: ${version} copied, ${want} pinned`);
+    else if (!sameBottle(observed.entry.bottles[formula], pinned.bottles[formula])) {
+      out.push(`${formula}: bottle ${bottleText(observed.entry.bottles[formula])} poured, ${bottleText(pinned.bottles[formula])} pinned`);
+    }
   }
   for (const [formula, version] of Object.entries(pinned.formulas)) {
     if (!Object.hasOwn(formulas, formula)) out.push(`${formula} ${version}: pinned but nothing copied comes from it`);
