@@ -12,6 +12,9 @@ import { buildManifest } from "../../scripts/lib/app-code-manifest.mjs";
 
 const RAIZ = fileURLToPath(new URL("../..", import.meta.url));
 
+// The previous version's reader asks for the package of the chip it runs on (`process.arch`), so a fake package named for another chip is never offered.
+export const CHIP_DE_ESTA_MAQUINA = process.arch === "arm64" ? "arm64" : "x86_64";
+
 const SUSTITUTOS = {
   codesign: "#!/bin/sh\nexit 0\n",
   ditto: '#!/bin/sh\ncp -R "$1" "$2"\n',
@@ -45,7 +48,7 @@ export function sustitutosDeMac(dir) {
  * `tessdata`: a folder of tesseract language data to link into the package, for a journey that reads an image-only statement.
  * @returns {{sha:string}} the invented commit its manifest declares
  */
-export function paqueteFalso({ version, destino, chip = "x86_64", sustitutos, ajustar = () => {}, tessdata = null }) {
+export function paqueteFalso({ version, destino, chip = CHIP_DE_ESTA_MAQUINA, sustitutos, ajustar = () => {}, tessdata = null }) {
   const t = mkdtempSync(join(tmpdir(), "paquete-falso-"));
   try {
     const res = join(t, "finco.app/Contents/Resources");
