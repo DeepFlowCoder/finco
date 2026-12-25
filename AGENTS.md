@@ -64,6 +64,12 @@ un parser que se traga `--bd` cae al default y sale exit 0 mintiendo. **No conf�
 `scripts/lib/pantalla.mjs` (`escribirEnPantalla`) es la ÚNICA salida legal de un valor del modelo
 (abre `/dev/tty` DIRECTO); `textoDeValor` la única que lo convierte en texto. Sin terminal se NIEGA
 (exit 3, cero bytes). → recibo 0108 (archivo privado) §3.
+## A PDF reader starts through `runReader` and nothing else
+`scripts/lib/bounded-reader.mjs` starts every `pdftotext`, `pdfinfo`, `pdftoppm`, `tesseract` and Vision call, with
+a `READER_LIMITS` kind: a deadline that ends in SIGKILL, an output cap a caller can only lower, and a watcher that
+kills the reader once its Node is gone. Why: one PDF that never finishes held a load, the coverage map or the
+self-audit forever, and the app's deadline killed only Node. `reader-call-sites.test.mjs` stops each call site and
+rejects a direct start. → receipt 0546.
 ## Administrar curas de parser y falsar el leak-safe
 Toda cura de parser/aserción se ADMINISTRA (retiro + re-ingesta medida) en el MISMO recibo; la medida sobre estados reales se anota sólo en la Mac de quien la hace (regla de arriba) y el recibo cita la fixture sintética. **Antes
 de un sabotaje en disco, `git add` los archivos nuevos Y modificados** (el ritual `git checkout --`

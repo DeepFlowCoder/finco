@@ -3,8 +3,8 @@
 // ni contenido. No participa en la lectura de estados ni cambia coordenadas.
 
 import { existsSync, readdirSync } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { join } from "node:path";
+import { READER_LIMITS, runReader } from "./bounded-reader.mjs";
 
 export function cajasDePdfinfo(texto) {
   const cajas = { media: null, crop: null };
@@ -27,8 +27,8 @@ export function pdfsBajo(dir, acc = []) {
 }
 
 export function inspeccionarCajas(ruta) {
-  return cajasDePdfinfo(execFileSync("pdfinfo", ["-box", ruta], {
-    encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1024 * 1024,
+  return cajasDePdfinfo(runReader("pdfinfo", ["-box", ruta], {
+    limit: READER_LIMITS.info, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1024 * 1024,
   }));
 }
 

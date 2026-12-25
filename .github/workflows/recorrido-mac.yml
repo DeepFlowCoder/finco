@@ -117,6 +117,9 @@ jobs:
         run: |
           brew install poppler tesseract tesseract-lang
           [ "$(uname -m)" = arm64 ] || { echo "the runner is not arm64"; exit 1; }
+      - name: Every reader call stops at its deadline and dies with its parent, on this Mac
+        # The guard is the system's /bin/sh and /bin/ps (scripts/lib/bounded-reader.mjs); the suite runs these on Linux only.
+        run: node --test scripts/lib/bounded-reader.test.mjs scripts/lib/reader-call-sites.test.mjs
       - name: Build the dmg
         run: |
           mkdir -p "$RUNNER_TEMP/salida"

@@ -39,7 +39,6 @@
 // Exit: 0 todo clasificado · 1 quedaron pendientes · 2 uso/rutas · 3 pdftotext ausente
 
 import { readdirSync, renameSync, mkdirSync, existsSync, readFileSync, statSync } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { join, dirname, relative, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -51,6 +50,7 @@ import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { registrarInvocacionEscritura } from "./lib/escritura-real.mjs";
 import { identificarEstado, cuentaDeContexto } from "./lib/identificar-estado.mjs";
 import { identificarPorOcr } from "./lib/identificar-estado-disco.mjs";
+import { READER_LIMITS, readerPresent, runReader } from "./lib/bounded-reader.mjs";
 import { detectarPorNombre } from "./lib/clasificar-estado.mjs";
 import { rutaHogar } from "./lib/hogar-unidad.mjs";
 
@@ -169,9 +169,7 @@ if (archivos.length === 0) {
   process.exit(0);
 }
 
-let hayPdftotext = true;
-try { execFileSync("pdftotext", ["-v"], { stdio: ["ignore", "ignore", "ignore"] }); }
-catch { hayPdftotext = false; }
+const hayPdftotext = readerPresent("pdftotext");
 
 /**
  * Texto del PDF para clasificar. Con pdftotext es confiable; sin él se cae a un escaneo
@@ -181,7 +179,7 @@ catch { hayPdftotext = false; }
  */
 function textoDe(ruta) {
   if (hayPdftotext) {
-    try { return execFileSync("pdftotext", ["-f", "1", "-l", "2", ruta, "-"], { timeout: 10000, killSignal: "SIGKILL", encoding: "utf8", maxBuffer: 2 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] }); }
+    try { return runReader("pdftotext", ["-f", "1", "-l", "2", ruta, "-"], { limit: READER_LIMITS.text, timeout: 10000, encoding: "utf8", maxBuffer: 2 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] }); }
     catch { return ""; }
   }
   try { return readFileSync(ruta, "latin1"); } catch { return ""; }

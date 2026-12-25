@@ -14,9 +14,9 @@
 
 import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
 import { join, relative, dirname, basename, sep } from "node:path";
-import { execFileSync } from "node:child_process";
 import { sha256 } from "./custodia.mjs";
 import { legibilidadDeTexto } from "./cobertura-disco.mjs";
+import { READER_LIMITS, readerPresent, runReader } from "./bounded-reader.mjs";
 import {
   abrirLedgerLectura, leerSeguros, leerPrestamos, leerGastosFijos, leerTarjetas, leerIngresos,
   leerVerificaciones, leerDocumentos, leerDocumentosRetirados,
@@ -35,10 +35,6 @@ export function pdfsBajo(dir, acc = []) {
   return acc;
 }
 
-function hayBinario(bin, arg) {
-  try { execFileSync(bin, [arg], { stdio: "ignore" }); return true; } catch { return false; }
-}
-
 /**
  * Lo que un PDF dice de sí mismo, sin que su texto salga de acá: huella, legibilidad, páginas y el
  * tipo que propone su vocabulario. Sin `pdftotext` la legibilidad es `?` y la propuesta
@@ -50,14 +46,14 @@ export function medirPdf(ruta, { pdftotext = true, pdfinfo = true } = {}) {
   let legible = "?";
   if (pdftotext) {
     try {
-      texto = execFileSync("pdftotext", [ruta, "-"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+      texto = runReader("pdftotext", [ruta, "-"], { limit: READER_LIMITS.text, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
       legible = legibilidadDeTexto(texto);
     } catch { legible = "?"; }
   }
   let paginas = null;
   if (pdfinfo) {
     try {
-      const info = execFileSync("pdfinfo", [ruta], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+      const info = runReader("pdfinfo", [ruta], { limit: READER_LIMITS.info, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
       const m = /^Pages:\s+(\d+)/m.exec(info);
       paginas = m ? Number(m[1]) : null;
     } catch { paginas = null; }
@@ -68,7 +64,7 @@ export function medirPdf(ruta, { pdftotext = true, pdfinfo = true } = {}) {
 
 /** Los PDF del árbol, medidos. `dir` relativo a la raíz de documentos, con `/`. */
 export function archivosDeDocumentos(raiz) {
-  const herramientas = { pdftotext: hayBinario("pdftotext", "-v"), pdfinfo: hayBinario("pdfinfo", "-v") };
+  const herramientas = { pdftotext: readerPresent("pdftotext"), pdfinfo: readerPresent("pdfinfo") };
   return pdfsBajo(raiz).map((ruta) => ({
     ruta,
     archivo: basename(ruta),
