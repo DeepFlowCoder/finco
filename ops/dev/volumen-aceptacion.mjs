@@ -97,22 +97,21 @@ function clean(root) {
   rmSync(root, { recursive: true, force: true });
 }
 
-// Only the unique disk-image service for this freshly created image, owned by this user, is a crash target.
-// A shared or inaccessible system service is a missing observation, never a reason to force-eject a filesystem.
+// Only the disk-image service that holds this freshly created image open, owned by this user, is a crash target.
+// `hdiutil info` no longer reports the service's process id (macOS 15), so the holder is read from the image's open files.
+// A shared or unreadable holder is a missing observation, never a reason to force-eject a filesystem.
 function imageProcess(image) {
-  const list = spawnSync("/usr/bin/hdiutil", ["info", "-plist"]);
-  if (list.status !== 0) return null;
-  const json = spawnSync("/usr/bin/plutil", ["-convert", "json", "-o", "-", "-"], { input: list.stdout });
-  if (json.status !== 0) return null;
-  const images = JSON.parse(json.stdout).images;
-  const match = images.filter(i => i["image-path"] === realpathSync(image));
-  if (match.length !== 1) return null;
-  const pid = Number(match[0]["process-id"]);
-  if (!Number.isSafeInteger(pid) || pid < 2 || images.filter(i => Number(i["process-id"]) === pid).length !== 1) return null;
-  const proc = spawnSync("/bin/ps", ["-p", String(pid), "-o", "uid=,comm="], { encoding: "utf8" });
-  const reading = /^\s*(\d+)\s+(.+?)\s*$/.exec(proc.stdout ?? "");
-  if (!reading || Number(reading[1]) !== process.getuid() || !/(^|\/)(diskimages-helper|diskimagesiod|DiskImageMounter)$/i.test(reading[2])) return null;
-  return pid;
+  const out = spawnSync("/usr/sbin/lsof", ["-F", "pc", "+D", realpathSync(image)], { encoding: "utf8" }).stdout ?? "";
+  const pids = new Set(), names = new Set();
+  for (const line of out.split("\n")) {
+    if (line[0] === "p") pids.add(Number(line.slice(1)));
+    if (line[0] === "c") names.add(line.slice(1));
+  }
+  if (pids.size !== 1 || [...names].some(n => n !== "diskimages-helper")) return null;
+  const pid = [...pids][0];
+  if (!Number.isSafeInteger(pid) || pid < 2) return null;
+  const owner = spawnSync("/bin/ps", ["-p", String(pid), "-o", "uid="], { encoding: "utf8" }).stdout.trim();
+  return Number(owner) === process.getuid() ? pid : null;
 }
 
 async function unCuelgue(i) {
@@ -139,6 +138,8 @@ async function unCuelgue(i) {
     });
     for (let n = 0; !acknowledged.size && n < 200; n++) await delay(25);
     if (!acknowledged.size || imageProcess(r.imagen) !== pid) return { i, estado: "cuelgue-no-observado" };
+    // Only rows acknowledged before the service died count: the writer keeps getting answers from the dead mount until it is stopped.
+    const beforeKill = new Set(acknowledged);
     process.kill(pid, "SIGKILL");
     for (let n = 0; estaMontado(raiz) && n < 200; n++) await delay(25);
     if (estaMontado(raiz)) return { i, estado: "no-desmonto" };
@@ -150,8 +151,8 @@ async function unCuelgue(i) {
     try {
       const intact = db.prepare("PRAGMA integrity_check").get().integrity_check === "ok";
       const stored = new Set(db.prepare("SELECT n FROM t").all().map(row => row.n));
-      const lost = [...acknowledged].filter(id => !stored.has(id)).length;
-      return { i, estado: !intact ? "dañado" : lost ? "perdió" : "intacto", reconocidas: acknowledged.size, perdidas: lost };
+      const lost = [...beforeKill].filter(id => !stored.has(id)).length;
+      return { i, estado: !intact ? "dañado" : lost ? "perdió" : "intacto", reconocidas: beforeKill.size, perdidas: lost };
     } finally { db.close(); }
   } finally { if (child) { child.kill("SIGKILL"); await closed; } clean(raiz); }
 }
