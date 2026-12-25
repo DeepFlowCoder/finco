@@ -88,7 +88,7 @@ function medirParaOcr(file, dpi) {
   const antes = juzgarLecturaOcr({ paginas, tamanos: [], dpi });
   if (!antes.ok && antes.codigo !== "ocr-sin-medidas") throw err(antes.codigo, antes.detalle);
   if (paginas == null) throw err("ocr-sin-medidas", "el PDF no dice cuántas páginas tiene");
-  const tamanos = tamanosDeInfo(info(["-f", "1", "-l", String(paginas)]), paginas);
+  const tamanos = tamanosDeInfo(info(["-box", "-f", "1", "-l", String(paginas)]), paginas);
   const v = juzgarLecturaOcr({ paginas, tamanos: tamanos ?? [], dpi });
   if (!v.ok) throw err(v.codigo, v.detalle);
   return { paginas, tamanos };

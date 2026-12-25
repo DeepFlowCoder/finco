@@ -18,15 +18,26 @@ function progresoDe(c) {
 // and each of them reads every statement, so a burst of GETs (a refreshing tab, a member's request loop
 // over the phone door) started two children per request. Concurrent GETs of one household now share one.
 const LECTURAS_EN_VUELO = new Map();
+// How many acts a household has made: part of the key of a shared read, so a read that started before an act
+// (and may not show what it did) is never joined by a request that came after it.
+const ACTOS = new Map();
+const claveDe = (ctx) => JSON.stringify([ctx.raiz ?? null, ctx.rutas.db]);
+
+/** Called by the dispatcher when an act (any request that is not a GET) starts and again when it ends. */
+export function invalidarLecturasDeBandeja(ctx) {
+  if (!ctx?.rutas?.db) return;
+  ACTOS.set(claveDe(ctx), (ACTOS.get(claveDe(ctx)) ?? 0) + 1);
+}
 
 /**
  * Lo que la página muestra de la bandeja y de los estados; lo que no se pudo leer va como hueco.
- * `compartida` is for the page's own GET only: a read that follows an act must see what the act did, so it
- * never joins a read that started before it.
+ * `compartida` is for the page's own GET only. A shared read is joined only by requests made after the same
+ * number of acts (`invalidarLecturasDeBandeja`), so a read that follows an act never joins one that started
+ * before it, and a read that is not `compartida` never joins any.
  */
 export function leerBandeja(ctx, ejecutar, { ordenar = null, compartida = false } = {}) {
   if (!compartida || ordenar) return leerBandejaAhora(ctx, ejecutar, { ordenar });
-  const clave = JSON.stringify([ctx.raiz ?? null, ctx.rutas.db]);
+  const clave = `${claveDe(ctx)}|${ACTOS.get(claveDe(ctx)) ?? 0}`;
   let lectura = LECTURAS_EN_VUELO.get(clave);
   if (!lectura) {
     lectura = leerBandejaAhora(ctx, ejecutar, { ordenar }).finally(() => LECTURAS_EN_VUELO.delete(clave));

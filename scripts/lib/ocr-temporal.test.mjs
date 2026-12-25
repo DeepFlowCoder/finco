@@ -74,9 +74,9 @@ test("a parent that is not ours is not swept", () => {
   const b = base();
   try {
     symlinkSync(b, raizTemporalOcr(b));
-    mkdirSync(join(b, "leer-1-zzzzzz"));
+    mkdirSync(join(b, `leer-${MUERTO}-zzzzzz`));
     assert.equal(barrerTemporalesOcr({ base: b }), 0);
-    assert.ok(existsSync(join(b, "leer-1-zzzzzz")));
+    assert.ok(existsSync(join(b, `leer-${MUERTO}-zzzzzz`)), "a dead process's folder behind a link is not removed: the sweep does not follow it");
   } finally { quitar(b); }
 });
 

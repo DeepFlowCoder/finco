@@ -32,7 +32,7 @@ export const READER_LIMITS = Object.freeze({
   text: Object.freeze({ timeoutMs: 120_000, maxBuffer: 128 * MIB }),
   /** pdfinfo. */
   info: Object.freeze({ timeoutMs: 30_000, maxBuffer: 1 * MIB }),
-  /** pdftoppm, one call for every page of a statement; it writes files, not output. */
+  /** pdftoppm, one call per page in the OCR lane (a caller lowers it to 60 s) and one for a crop; it writes files, not output. */
   raster: Object.freeze({ timeoutMs: 600_000, maxBuffer: 1 * MIB }),
   /** tesseract, one call per page; it writes its TSV to a file. */
   ocr: Object.freeze({ timeoutMs: 300_000, maxBuffer: 1 * MIB }),

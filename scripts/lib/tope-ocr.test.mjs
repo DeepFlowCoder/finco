@@ -13,13 +13,22 @@ Pages:           2
 Encrypted:       no
 Page    1 size:  612 x 792 pts (letter)
 Page    1 rot:   0
+Page    1 MediaBox:      0.00     0.00   612.00   792.00
+Page    1 CropBox:       0.00     0.00   612.00   792.00
 Page    2 size:  595.276 x 841.89 pts (A4)
 Page    2 rot:   0
+Page    2 MediaBox:      0.00     0.00   595.28   841.89
+Page    2 CropBox:       0.00     0.00   595.28   841.89
 `;
 
 test("pdfinfo's own text gives the page count and every page box", () => {
   assert.equal(paginasDeInfo(INFO_REAL), 2);
-  assert.deepEqual(tamanosDeInfo(INFO_REAL, 2), [LETTER, { ancho: 595.276, alto: 841.89 }]);
+  assert.deepEqual(tamanosDeInfo(INFO_REAL, 2), [LETTER, { ancho: 595.28, alto: 841.89 }]);
+});
+
+test("the size line is not what is judged: a small crop box over a huge media box reads as the media box", () => {
+  const texto = "Page    1 size:  612 x 792 pts (letter)\nPage    1 MediaBox:      0.00     0.00  5000.00  5000.00\nPage    1 CropBox:       0.00     0.00   612.00   792.00\n";
+  assert.deepEqual(tamanosDeInfo(texto, 1), [{ ancho: 5000, alto: 5000 }]);
 });
 
 test("text that does not say the count or a page's box measures nothing", () => {
@@ -27,8 +36,8 @@ test("text that does not say the count or a page's box measures nothing", () => 
   assert.equal(tamanosDeInfo(INFO_REAL, 3), null, "page 3 has no size: unmeasured is not rendered");
 });
 
-test("a Letter page is judged by its 2550 x 3300 pixels at 300 dpi: a cap one pixel under it refuses, at it passes", () => {
-  // pixelesPorPagina is not a parameter; this proves the count through the judge with a box scaled to the cap.
+test("a box at the pixel cap passes and one just over it is refused", () => {
+  // pixelesPorPagina is not a parameter: a square box is scaled to the cap and then pushed 2 pt over it.
   const justo = Math.floor(Math.sqrt(TOPES_OCR.pixelesPorPagina) * 72 / 300);
   assert.deepEqual(juzgarLecturaOcr({ paginas: 1, tamanos: [{ ancho: justo, alto: justo }], dpi: 300 }), { ok: true });
   assert.equal(juzgarLecturaOcr({ paginas: 1, tamanos: [{ ancho: justo + 2, alto: justo + 2 }], dpi: 300 }).codigo, "ocr-pagina-demasiado-grande");
@@ -74,5 +83,6 @@ test("the caps keep margin over the largest fixture and stay finite", () => {
   assert.ok(TOPES_OCR.paginas >= 3 * 10 && TOPES_OCR.paginas <= 100);
   assert.ok(TOPES_OCR.pixelesPorPagina >= 5100 * 6600 && TOPES_OCR.pixelesPorPagina <= 100_000_000);
   assert.ok(TOPES_OCR.dpiMax >= 600 && TOPES_OCR.dpiMax <= 1200);
-  assert.ok(TOPES_OCR.bytesEscritos <= 1024 * 1024 * 1024);
+  // Ten worst-case (noise) Letter pages at 600 dpi are 50.5 MB each, measured with pdftoppm: the budget must hold them.
+  assert.ok(TOPES_OCR.bytesEscritos >= 10 * 50_541_994 && TOPES_OCR.bytesEscritos <= 1024 * 1024 * 1024);
 });

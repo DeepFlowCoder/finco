@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { mkdtempSync, rmSync, writeFileSync, existsSync, readdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { extraerPaginas } from "./extraer-paginas.mjs";
@@ -51,17 +51,34 @@ test("a tiny PDF whose one page box is far above the pixel cap is refused before
   assert.deepEqual(quedan(base), []);
 }));
 
+test("a Letter crop box over a 5000 x 5000 pt media box is refused: pdftoppm renders the media box", opciones, () => conTmp((base) => {
+  const pdf = join(base, "caja.pdf");
+  writeFileSync(pdf, pdfDeForma({ ancho: 5000, alto: 5000, cajaRecortada: { ancho: 612, alto: 792 } }));
+  assert.equal(refusa(() => extraerPaginas(pdf, { ocr: true, dpi: 300 })).codigo, "ocr-pagina-demasiado-grande");
+  assert.deepEqual(quedan(base), []);
+}));
+
 test("a dpi above the cap is refused by name on a legitimate page", opciones, () => conTmp((base) => {
   const pdf = join(base, "carta.pdf");
   writeFileSync(pdf, pdfDeForma({}));
   assert.equal(refusa(() => extraerPaginas(pdf, { ocr: true, dpi: TOPES_OCR.dpiMax + 1 })).codigo, "ocr-dpi-excesivo");
 }));
 
-test("the read stops at the page that passes the byte budget and leaves no folder", opciones, () => conTmp((base) => {
+test("the read stops at the page that passes the byte budget: pdftoppm is not run for the pages after it", opciones, () => conTmp((base) => {
   const pdf = join(base, "pesado.pdf");
   writeFileSync(pdf, pdfDeForma({ paginas: 6, imagen: { w: 600, h: 800 } }));
-  const e = refusa(() => extraerPaginas(pdf, { ocr: true, dpi: 150, bytesMax: 200_000 }));
+  // A pdftoppm in front of the real one on PATH that logs each page it is asked to render.
+  const bin = join(base, "bin");
+  const registro = join(base, "paginas.log");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "pdftoppm"), `#!/bin/sh\ncase "$*" in *-singlefile*) echo "$*" >> '${registro}';; esac\nexec /usr/bin/pdftoppm "$@"\n`, { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}:${path}`;
+  let e;
+  try { e = refusa(() => extraerPaginas(pdf, { ocr: true, dpi: 150, bytesMax: 200_000 })); } finally { process.env.PATH = path; }
   assert.equal(e.codigo, "ocr-demasiado-disco");
+  const renders = readFileSync(registro, "utf8").trim().split("\n").length;
+  assert.ok(renders >= 1 && renders <= 2, `pdftoppm ran for ${renders} of 6 pages: it stopped at the page that passed the budget`);
   assert.deepEqual(quedan(base), []);
 }));
 

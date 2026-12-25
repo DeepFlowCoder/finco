@@ -12,6 +12,8 @@ import { CWD_DE_PRUEBA } from "../../tests/herramientas/hogar-de-prueba.mjs";
 import { parseFixture, pdfDeTexto } from "../../tests/herramientas/fixture-a-pdf.mjs";
 import { correr } from "./verificar-receptor.mjs";
 import { leerBandeja } from "./app-local/rutas/bandeja.mjs";
+import { manejar } from "./app-local/app.mjs";
+import { RUTAS } from "./app-local/contrato.mjs";
 import { openLedger, migrate } from "./ledger.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -34,7 +36,8 @@ function hogar() {
     hijos++;
     return correr(args, args[0]?.endsWith("ordenar-estados.mjs") ? { ...opciones, cwd: CWD_DE_PRUEBA } : opciones);
   };
-  return { ctx: { raiz, rutas: { db }, via: "hogar" }, ejecutar, hijos: () => hijos, cerrar: () => rmSync(dir, { recursive: true, force: true }) };
+  const ctx = { raiz, rutas: { db, local: join(dir, "local.json"), store: join(dir, "recl.json"), sesion: join(dir, "ses.json"), taxonomia: join(ROOT, "taxonomy.json") }, hoy: "2026-10-27", apagar: () => {}, ejecutar, via: "hogar" };
+  return { ctx, ejecutar, hijos: () => hijos, cerrar: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
 test("one read of the page starts two children; four concurrent GETs share them and all four get the same answer", async () => {
@@ -68,4 +71,17 @@ test("once a shared read ends the next one reads again, and another household ne
     await Promise.all([leerBandeja(a.ctx, a.ejecutar, { compartida: true }), leerBandeja(b.ctx, b.ejecutar, { compartida: true })]);
     assert.equal(b.hijos(), 2, "the other household got its own read");
   } finally { a.cerrar(); b.cerrar(); }
+});
+
+test("a GET after an act never joins a shared read that started before the act", async () => {
+  const h = hogar();
+  try {
+    const enVuelo = leerBandeja(h.ctx, h.ejecutar, { compartida: true });
+    // An act: a POST of the statements page, refused for lack of its simulation, which is enough to be an act.
+    const acto = await manejar({ metodo: "POST", ruta: RUTAS.bandejaCargarGuardar, consulta: {}, cuerpo: {}, ctx: h.ctx });
+    assert.equal(acto.codigo, 400);
+    const despues = leerBandeja(h.ctx, h.ejecutar, { compartida: true });
+    await Promise.all([enVuelo, despues]);
+    assert.equal(h.hijos(), 4, "the read after the act started its own children");
+  } finally { h.cerrar(); }
 });

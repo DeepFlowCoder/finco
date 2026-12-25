@@ -17,7 +17,12 @@ export const TOPES_OCR = Object.freeze({
   pixelesPorPagina: 48_000_000,
   /** Highest dpi a read may ask for (the reinforcement reads at 600). */
   dpiMax: 600,
-  /** Bytes of page images one read may leave in its folder. A 300 dpi Letter page of noise is ~25 MB. */
+  /**
+   * Bytes of page images one read may leave in its folder. Measured with pdftoppm on a Letter page: a fixture
+   * statement page is 0.11 MB at 300 dpi and 0.30 MB at 600; a page of incompressible noise, the worst case, is
+   * 18 MB at 300 dpi and 50.5 MB at 600. So the budget holds about 28 worst-case pages at 300 dpi and 10 at 600,
+   * and every page of a real statement many times over.
+   */
   bytesEscritos: 512 * MIB,
   /** One page's render: far above the seconds a Letter page takes, far below the lane's own deadline. */
   esperaPorPaginaMs: 60_000,
@@ -40,16 +45,20 @@ export function paginasDeInfo(texto) {
 }
 
 /**
- * Reads every `Page N size: W x H pts` line of `pdfinfo -f 1 -l N`. Returns the pages in order, or null
- * when a page is missing or has no usable size: a page whose size is unknown is not rendered.
+ * Reads every `Page N MediaBox: x0 y0 x1 y1` line of `pdfinfo -box -f 1 -l N`. Returns the pages in order, or
+ * null when a page is missing or has no usable box: a page whose size is unknown is not rendered.
+ *
+ * It is the MEDIA box and not the `Page N size` line: that line follows the crop box, while `pdftoppm` (run without
+ * `-cropbox`) renders the media box, so a small crop box over a huge media box would pass a judge of the size line.
  * @param {string} texto
  * @param {number} paginas
  */
 export function tamanosDeInfo(texto, paginas) {
   const out = new Array(paginas).fill(null);
-  for (const m of String(texto ?? "").matchAll(/^Page\s+(\d+)\s+size:\s+([\d.]+)\s+x\s+([\d.]+)\s+pts/gm)) {
+  const n4 = "\\s+(-?[\\d.]+)".repeat(4);
+  for (const m of String(texto ?? "").matchAll(new RegExp(`^Page\\s+(\\d+)\\s+MediaBox:${n4}`, "gm"))) {
     const n = Number(m[1]);
-    if (n >= 1 && n <= paginas) out[n - 1] = { ancho: Number(m[2]), alto: Number(m[3]) };
+    if (n >= 1 && n <= paginas) out[n - 1] = { ancho: Math.abs(Number(m[4]) - Number(m[2])), alto: Math.abs(Number(m[5]) - Number(m[3])) };
   }
   return out.every((t) => t && t.ancho > 0 && t.alto > 0 && Number.isFinite(t.ancho * t.alto)) ? out : null;
 }

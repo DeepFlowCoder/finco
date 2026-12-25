@@ -8,10 +8,11 @@ import { deflateSync } from "node:zlib";
 /**
  * @param {{paginas?: number, ancho?: number, alto?: number, imagen?: {w:number, h:number}|null}} [x]
  *   `imagen`: one gray image of w x h noise shared by every page (incompressible, so the render is heavy);
- *   null draws nothing.
+ *   null draws nothing. `cajaRecortada`: `{ancho, alto}` of a /CropBox smaller than the /MediaBox, which `pdfinfo`'s
+ *   `size` line follows and `pdftoppm` does not.
  * @returns {Buffer}
  */
-export function pdfDeForma({ paginas = 1, ancho = 612, alto = 792, imagen = null } = {}) {
+export function pdfDeForma({ paginas = 1, ancho = 612, alto = 792, imagen = null, cajaRecortada = null } = {}) {
   const contenido = Buffer.from(imagen ? `q ${ancho} 0 0 ${alto} 0 0 cm /Im0 Do Q\n` : "\n");
   const img = imagen ? deflateSync(randomBytes(imagen.w * imagen.h), { level: 1 }) : null;
   const objs = [
@@ -25,7 +26,7 @@ export function pdfDeForma({ paginas = 1, ancho = 612, alto = 792, imagen = null
   ];
   const hijos = [];
   for (let i = 0; i < paginas; i++) {
-    hijos.push(`${objs.push(`<</Type/Page/Parent 2 0 R/MediaBox [0 0 ${ancho} ${alto}]/Resources 5 0 R/Contents 4 0 R>>`)} 0 R`);
+    hijos.push(`${objs.push(`<</Type/Page/Parent 2 0 R/MediaBox [0 0 ${ancho} ${alto}]${cajaRecortada ? `/CropBox [0 0 ${cajaRecortada.ancho} ${cajaRecortada.alto}]` : ""}/Resources 5 0 R/Contents 4 0 R>>`)} 0 R`);
   }
   objs[1] = `<</Type/Pages/Kids [${hijos.join(" ")}]/Count ${paginas}>>`;
   const partes = [Buffer.from("%PDF-1.4\n")];
