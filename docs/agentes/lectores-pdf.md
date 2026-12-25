@@ -98,14 +98,13 @@ no trae importe. La ECUACIÓN EXACTA del bloque sigue siendo el guard. → recib
 
 ## Las TRES palancas de OCR local: MEDIDAS. Ninguna abre, y una ya estaba hecha
 `pdfimages -list` explica la escalera plana (el ráster embebido es 300 ppi; rasterizar a 450/600
-INTERPOLA). Sauvola está muerta (el gris es antialiasing). Eliminar líneas YA estaba hecho, por un
+INTERPOLA). Eliminar líneas YA estaba hecho, por un
 camino MEJOR (`pdf-trazos.mjs` en el origen). → recibo 0151 (archivo privado). El re-OCR dirigido
-de cajas dudosas sigue PROPUESTA, no fallback (sin A/B): `firstmate/data/finanzas-reocr-dirigido-dudosas/report.md`.
+de cajas dudosas sigue PROPUESTA, no fallback (sin A/B).
 
 ## HSBC: qué falta exactamente (enmendado por 0142)
-El juez del cuadre es el PIE DEL DESGLOSE, no el bloque CONDUSEF; el rótulo va SIN `de`. El desbloqueante era una
-CAPA de más y una regla espejada (0142), no otro motor. No aflojes `RE_IMPORTE` para recuperar `[$…` (decide qué es un
-movimiento en TODOS los perfiles). → recibo 0129 (archivo privado), `0132`, `0142`, `0151`.
+El juez del cuadre es el PIE DEL DESGLOSE, no el bloque CONDUSEF; el rótulo va SIN `de`. No aflojes `RE_IMPORTE` para recuperar `[$…` (decide qué es un
+movimiento en TODOS los perfiles). → recibo 0129 (archivo privado), `0132`, `0142`.
 
 ## Subir el DPI puede EMPEORAR: `_cuentas/santander` a 450
 Formar el bloque NO es leer el mes: a 450 forma en 14/14 pero cuadran 4 (vs 5 a 300). **`santander-débito` NO declara `dpiOcr`, y ésa es la decisión.** → recibo 0129 (archivo privado) §5.
@@ -216,7 +215,7 @@ encabezado se lee en la página del dato). → recibo 0134 (archivo privado), `0
 nombra el candidato por ANCLA: `perfiles --anclas --campo <c> --file <a.pdf>` + `perfiles --aprender
 --emisor <id> --campo <c> --ancla "<texto>"`. Un ancla es publicable y un valor no (`anclaEsSegura`
 + `normalizarAncla` borra dígitos). `⊘ SIN ANCLA` es el quinto estado (no es `sin-regla` ni `n/a`),
-se MIDE y no cuenta como calibrado. Un año ES fecha (`anioDeFecha`; umbral 4). **«Búscalo en tu estado» (D4, recibo 0427)**: el paso P4 señala el mínimo en el estado CARGADO (por huella) vía `acciones/buscar-en-estado.mjs` y la ingesta lo lee con la regla (`minimo-del-estado.mjs`), y desde la pieza 3 de FIC-17 también tasa, corte y pago (`SPEC-onboarding§estado-llena-datos`, recibo 0438; el CAT y el límite no llegan solos); un dato `delCorte` señalado se fecha con su estado (`fechaDelMinimo`), jamás hoy (si no, C09 lo deja como historia). →
+se MIDE y no cuenta como calibrado. **«Búscalo en tu estado» (D4, recibo 0427)**: el paso P4 señala el mínimo en el estado CARGADO (por huella) vía `acciones/buscar-en-estado.mjs` y la ingesta lo lee con la regla (`minimo-del-estado.mjs`), y desde la pieza 3 de FIC-17 también tasa, corte y pago (recibo 0438; el CAT y el límite no llegan solos); un dato `delCorte` señalado se fecha con su estado (`fechaDelMinimo`), jamás hoy (si no, C09 lo deja como historia). →
 recibo 0143 (archivo privado), recibo 0145 (archivo privado).
 
 ## El refuerzo Vision 600 del DETALLE: segunda lectura sólo bajo rechazo y con dos jueces
@@ -245,3 +244,7 @@ file: its profile goes in its file and `perfiles.mjs` registers it. **The tests 
 split**: `scripts/lib/pdf-estado-<bank>.test.mjs` (plus `-comun` and `-santander-debito-alto`), with
 the shared helpers in `tests/herramientas/pdf-estado-ayudas.mjs`; they live in `scripts/lib/`, next to
 the other tests, not inside `pdf-estado/` (production code). → recibo 0486 (archivo privado), recibo 0488 (archivo privado).
+
+## Text against page
+`extraer-paginas.mjs` runs `textoQueNoSeVe` on the text lane; its no-ink probe renders with `pdftoppm`, so the package's
+`fonts.conf` decides it: no fonts, every word reads as unseen. → receipt 0547.

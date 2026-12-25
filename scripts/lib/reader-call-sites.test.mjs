@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { CWD_DE_PRUEBA } from "../../tests/herramientas/hogar-de-prueba.mjs";
 import { binarioPresente, extraerPaginas, idiomasTesseract, leerRecortes } from "./extraer-paginas.mjs";
 import { medirPdf } from "./documentos-disco.mjs";
-import { textoDePdf } from "./terminaciones-disco.mjs";
+import { terminacionesDelPdf, textoDePdf } from "./terminaciones-disco.mjs";
 import { auditarCajas, inspeccionarCajas } from "./cajas-pdf.mjs";
 import { insumosDeCobertura } from "./cobertura-disco.mjs";
 import { pngDeRenglon } from "./acciones/recorte.mjs";
@@ -216,6 +216,13 @@ test("a document's legibility and page count (pdftotext, pdfinfo) come back unkn
 test("the card endings a statement prints (pdftotext -q) come back empty", LIMIT, () => {
   useReaders(hanging);
   assert.equal(stopsInTime(() => textoDePdf(statement)), "");
+});
+
+test("the card endings of a statement (pdftotext -bbox-layout, then the text-versus-page check) come back empty", LIMIT, () => {
+  useReaders(hanging);
+  assert.deepEqual(stopsInTime(() => terminacionesDelPdf(statement)), []);
+  useReaders(folderOfStandIns("endings-check-hangs", { pdftotext: { quiet: true } }));
+  assert.deepEqual(stopsInTime(() => terminacionesDelPdf(statement)), []);
 });
 
 test("the page boxes of the self-audit (pdfinfo -box) count the statement as unreadable", LIMIT, () => {

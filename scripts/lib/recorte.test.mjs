@@ -131,6 +131,21 @@ test("Corregir abre por OCR un estado de texto que la página no dibuja, y el re
   assert.equal(argumentosDePdftoppm(pdf, join(d, "s"), g).includes("-cropbox"), false);
 }));
 
+test("Corregir no relee por OCR un estado que se rechazó por otro motivo", () => temporalAsync(async (d) => {
+  mkdirSync(join(d, "data", "estados_cuenta", "bbva"), { recursive: true });
+  const pdf = join(d, "data", "estados_cuenta", "bbva", "estado.pdf");
+  writeFileSync(pdf, "bytes PDF sintéticos");
+  const lecturas = [];
+  const ejecutar = async (args) => {
+    if (args[0] === CLI_CARGAR) return { codigo: 0, stdout: `${pdf}\tbbva\tbbva\n`, stderr: "" };
+    lecturas.push(args.includes("--ocr"));
+    return { codigo: 1, stdout: "", stderr: "ingesta-pdf: RECHAZADO — [pdftotext-fallo] no se pudo leer\n" };
+  };
+  const r = await detalleDelPlan({ institucion: "bbva", periodo: "2026-01", raiz: d }, { ejecutar, cacheDir: join(d, "cache") });
+  assert.equal(r.motivo, "documento-sin-lectura");
+  assert.deepEqual(lecturas, [false]);
+}));
+
 test("§8-2 · plan → sha → ref: sha ajeno se niega antes de leer detalle y la segunda visita usa caché", () => temporalAsync(async (d) => {
   mkdirSync(join(d, "data", "estados_cuenta", "bbva"), { recursive: true });
   const pdf = join(d, "data", "estados_cuenta", "bbva", "estado.pdf");
