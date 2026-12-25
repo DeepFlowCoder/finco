@@ -247,4 +247,4 @@ the other tests, not inside `pdf-estado/` (production code). → recibo 0486 (ar
 
 ## Text against page
 `extraer-paginas.mjs` runs `textoQueNoSeVe` on the text lane; its no-ink probe renders with `pdftoppm`, so the package's
-`fonts.conf` decides it: no fonts, every word reads as unseen. → receipt 0547.
+`fonts.conf` decides it: no fonts, every word reads as unseen. → receipt 0548.
