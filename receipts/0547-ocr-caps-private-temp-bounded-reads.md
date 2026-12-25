@@ -15,7 +15,7 @@ Before this change the OCR lane called one `pdftoppm` over every page at the req
 
 ## green
 
-- `node --test scripts/lib/tope-ocr.test.mjs => 11 pass, 0 fail @ d1a7c8b`. The judge refuses by name a PDF over the page cap, a page over the pixel cap in whichever position it sits, a dpi above the cap, a fractional or zero dpi, and a PDF whose pages were not all measured; the largest fixture statement passes at 300, 450 and 600 dpi.
+- `node --test scripts/lib/tope-ocr.test.mjs => 10 pass, 0 fail @ d1a7c8b`. The judge refuses by name a PDF over the page cap, a page over the pixel cap in whichever position it sits, a dpi above the cap, a fractional or zero dpi, and a PDF whose pages were not all measured; the largest fixture statement passes at 300, 450 and 600 dpi.
 - `node --test scripts/lib/extraer-paginas-topes.test.mjs => 5 pass, 0 fail @ d1a7c8b`. With the real `pdfinfo`, `pdftoppm` and `tesseract`, invented PDFs over the caps are refused before any folder exists, a read stops at the page that passes a lowered byte budget and leaves no folder, and a 3-page fixture statement image is still read page by page, in order.
 - `node --test scripts/lib/ocr-temporal.test.mjs => 6 pass, 0 fail @ d1a7c8b`. A child that is rendering is killed with SIGKILL: its folder is 0700 inside a 0700 parent, its images are 0600, and the next sweep removes it; a live process's folder and an unknown recent one are kept, a link as the parent is refused.
 - `node --test scripts/lib/ingesta-ocr-topes.test.mjs => 4 pass, 0 fail @ d1a7c8b`. `ingesta-pdf --ocr` over each refused PDF ends with its own named reason, and the inbox has words for each.
