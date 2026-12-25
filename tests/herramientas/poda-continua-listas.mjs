@@ -436,7 +436,7 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/version-disco.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["cabezaDeVersion"] },
   { archivo: "scripts/lib/version-ofertas.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["ARCHIVO_OFERTA","ESTADOS_OFERTA"] },
   { archivo: "scripts/lib/version.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["validarFechaDeVersion"] },
-  { archivo: "scripts/lib/volumen-hogar.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["exigirPuntoVacio","activarVolumen","esProcesoDeFinco"] },
+  { archivo: "scripts/lib/volumen-hogar.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["activarVolumen"] },
   { archivo: "scripts/lib/volumen-repetir.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["diasDelAviso"] },
   { archivo: "scripts/lib/vivienda-mensual.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["MIN_RETIROS_DEFAULT","MAX_RETIROS_DEFAULT","TOPE_RETIROS","TEXTO_RETIRO_DEFAULT","TEXTO_TRANSFERENCIA_DEFAULT","ESTADOS_DE_MES","formaDeCandidata","cubetaDeCercania","resolverMes"] },
 ]);

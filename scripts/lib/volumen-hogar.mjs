@@ -39,7 +39,7 @@ function escribirPrivado(ruta, bytes) {
  * Refuses unless `punto` is an empty folder (it is created, private, when it does not exist) and says what is there:
  * mounting over files would hide them and a later write under it would land in clear.
  */
-export function exigirPuntoVacio(punto) {
+function exigirPuntoVacio(punto) {
   let t = null;
   try { t = lstatSync(punto); } catch (e) { if (e.code !== "ENOENT") throw e; }
   if (t === null) { mkdirSync(punto, { recursive: true, mode: 0o700 }); return; }
@@ -197,7 +197,7 @@ function leerProcesoPorDefecto(pid) {
   return { executable: ps("comm"), comando: ps("command"), cwd };
 }
 
-export function esProcesoDeFinco({ executable, comando, cwd }, raiz) {
+function esProcesoDeFinco({ executable, comando, cwd }, raiz) {
   if (!executable || basename(executable) !== "node") return false;
   const argv0 = [executable, "node"].find(n => comando.startsWith(n + " "));
   if (!argv0) return false;

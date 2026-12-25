@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ARCHIVO_PUNTERO, DIR_GENERACIONES, dirRetenida, hogarCerrado, raizHogar, rutaHogar } from "./hogar-unidad.mjs";
-import { abrirVolumen, activarVolumen, cerrarVolumen, crearVolumen, exigirPuntoVacio } from "./volumen-hogar.mjs";
+import { abrirVolumen, activarVolumen, cerrarVolumen, crearVolumen } from "./volumen-hogar.mjs";
 import { estaMontado, imagenEnPunto, rutasDelVolumen } from "./volumen-estado.mjs";
 import { codigoNuevo, codigoParaMostrar } from "./volumen-codigo.mjs";
 
@@ -92,7 +92,7 @@ test("a mount point with a file in it is refused on the real filesystem and the 
   const punto = join(raiz, "otro-punto");
   mkdirSync(punto);
   writeFileSync(join(punto, "en-claro.txt"), "x");
-  assert.throws(() => exigirPuntoVacio(punto), (e) => e.codigo === "volumen-punto-ocupado" && e.message.includes("en-claro.txt"));
+  assert.throws(() => abrirVolumen({ raiz, punto, opcionesLlave: chip }), (e) => e.codigo === "volumen-punto-ocupado" && e.message.includes("en-claro.txt"));
   assert.equal(existsSync(join(punto, "en-claro.txt")), true);
 });
 

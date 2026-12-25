@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { abrirVolumen, activarVolumen, cerrarVolumen, crearVolumen, esProcesoDeFinco, exigirPuntoVacio, recuperarVolumen } from "./volumen-hogar.mjs";
+import { abrirVolumen, activarVolumen, cerrarVolumen, crearVolumen, recuperarVolumen } from "./volumen-hogar.mjs";
 import { leerEstadoVolumen, rutasDelVolumen } from "./volumen-estado.mjs";
 import { codigoNuevo, codigoParaMostrar } from "./volumen-codigo.mjs";
 
@@ -103,27 +103,42 @@ test("a volume is not created over another", () => {
   assert.throws(() => crearVolumen({ raiz, mostrarCodigo: () => {}, pedirCodigo: tecleando(CODIGO), ejecutar: disco.ejecutar, azar: AZAR, ...chip }), { codigo: "volumen-ya-existe" });
 });
 
-test("the mount point must be an empty folder: a file, a link and a folder with entries are refused and named; an empty or missing one passes", () => {
-  const raiz = instalacion();
-  const punto = join(raiz, "hogares");
-  exigirPuntoVacio(punto); // missing: created
+/** Opens the volume at `punto`; the stand-in disk records whether anything was attached there. */
+function abrirEn(punto) {
+  const { raiz, chip, disco } = conVolumen();
+  const abrir = () => abrirVolumen({ raiz, punto, ejecutar: disco.ejecutar, montado: disco.montado, identidad: disco.identidad, ...chip });
+  return { abrir, disco, chip };
+}
+
+test("the mount point must be an empty folder: a file, a link and a folder with entries are refused and named; an empty or missing one mounts", () => {
+  const dir = instalacion();
+  const punto = join(dir, "hogares");
+  const faltante = abrirEn(punto);
+  faltante.abrir(); // missing: created, then mounted
   assert.equal(statSync(punto).mode & 0o777, 0o700);
-  exigirPuntoVacio(punto); // empty: passes
+  assert.equal(faltante.disco.montados.has(punto), true);
+  const vacio = abrirEn(join(dir, "vacio"));
+  mkdirSync(join(dir, "vacio"));
+  vacio.abrir();
+  assert.equal(vacio.disco.montados.has(join(dir, "vacio")), true);
   writeFileSync(join(punto, "ledger.sqlite"), "x");
   mkdirSync(join(punto, "11111111-2222-4333-8444-555555555555"));
-  assert.throws(() => exigirPuntoVacio(punto), (e) => e.codigo === "volumen-punto-ocupado" && /2 entradas/.test(e.message) && e.message.includes("ledger.sqlite"));
-  const archivo = join(raiz, "archivo"), enlace = join(raiz, "enlace");
+  const ocupado = abrirEn(punto);
+  assert.throws(() => ocupado.abrir(), (e) => e.codigo === "volumen-punto-ocupado" && /2 entradas/.test(e.message) && e.message.includes("ledger.sqlite"));
+  assert.deepEqual(ocupado.chip.llamadas, [], "refused before the touch");
+  assert.equal(ocupado.disco.montados.size, 0);
+  const archivo = join(dir, "archivo"), enlace = join(dir, "enlace");
   writeFileSync(archivo, "x");
   symlinkSync(punto, enlace);
-  assert.throws(() => exigirPuntoVacio(archivo), { codigo: "volumen-punto-ocupado" });
-  assert.throws(() => exigirPuntoVacio(enlace), { codigo: "volumen-punto-ocupado" });
+  assert.throws(() => abrirEn(archivo).abrir(), { codigo: "volumen-punto-ocupado" });
+  assert.throws(() => abrirEn(enlace).abrir(), { codigo: "volumen-punto-ocupado" });
 });
 
 test("a long list of entries names the first five and counts the rest", () => {
   const punto = join(instalacion(), "hogares");
   mkdirSync(punto);
   for (let i = 0; i < 8; i++) writeFileSync(join(punto, `f${i}`), "x");
-  assert.throws(() => exigirPuntoVacio(punto), (e) => /8 entradas/.test(e.message) && /3 más/.test(e.message));
+  assert.throws(() => abrirEn(punto).abrir(), (e) => /8 entradas/.test(e.message) && /3 más/.test(e.message));
 });
 
 /** An installation with a created volume and a fake disk, ready to open. */
@@ -248,16 +263,30 @@ test("an eject that diskutil refuses is retried, then reported with who refused;
   assert.deepEqual(cerrarVolumen({ raiz, ejecutar, montado: () => false, identidad: () => "ninguna" }), { yaCerrado: true });
 });
 
-test("a process is finco's when node runs one of this installation's scripts, by absolute path or from its folder", () => {
-  const raiz = "/srv/finco";
-  assert.equal(esProcesoDeFinco({ executable: "/x/node", comando: `/x/node ${raiz}/scripts/cfo.mjs correr`, cwd: "/" }, raiz), true);
-  assert.equal(esProcesoDeFinco({ executable: "/x/node", comando: "/x/node scripts/onboarding-formulario.mjs --app", cwd: raiz }, raiz), true);
-  assert.equal(esProcesoDeFinco({ executable: "/x/node", comando: "/x/node scripts/onboarding-formulario.mjs --app", cwd: "/srv/otro" }, raiz), false);
-  assert.equal(esProcesoDeFinco({ executable: "/x/node", comando: "/usr/bin/python3 server.py", cwd: raiz }, raiz), false);
+/** Closes a volume held by one process and says whether close stopped it: stopping means finco judged it its own. */
+function cierreDetiene({ comando, cwd }) {
+  const { raiz, disco } = conVolumen();
+  disco.montados.add(rutasDelVolumen(raiz).punto);
+  let vivos = [{ pid: 4300, comando: "node" }], detenido = false;
+  try {
+    cerrarVolumen({
+      raiz, ejecutar: disco.ejecutar, montado: disco.montado, identidad: disco.identidad, esperar: () => {}, esperaMs: 0,
+      tenedores: () => vivos, leerProceso: () => ({ executable: "/x/node", comando: comando.replaceAll("RAIZ", raiz), cwd: cwd.replaceAll("RAIZ", raiz) }),
+      terminar: () => { detenido = true; vivos = []; },
+    });
+  } catch (e) { assert.equal(e.codigo, "volumen-ocupado"); }
+  return detenido;
+}
+
+test("close stops a process when node runs one of this installation's scripts, by absolute path or from its folder, and no other", () => {
+  assert.equal(cierreDetiene({ comando: "/x/node RAIZ/scripts/cfo.mjs correr", cwd: "/" }), true);
+  assert.equal(cierreDetiene({ comando: "/x/node scripts/onboarding-formulario.mjs --app", cwd: "RAIZ" }), true);
+  assert.equal(cierreDetiene({ comando: "/x/node scripts/onboarding-formulario.mjs --app", cwd: "/srv/otro" }), false);
+  assert.equal(cierreDetiene({ comando: "/usr/bin/python3 server.py", cwd: "RAIZ" }), false);
   // Intent: FINC-123 «titular-del-proceso»: the installation's path inside another program's arguments is not finco.
-  assert.equal(esProcesoDeFinco({ executable: "/x/node", comando: `/usr/bin/vim ${raiz}/scripts/cfo.mjs`, cwd: "/" }, raiz), false);
-  assert.equal(esProcesoDeFinco({ executable: "/x/node", comando: `/usr/bin/grep node ${raiz}/scripts/cfo.mjs`, cwd: "/" }, raiz), false);
-  assert.equal(esProcesoDeFinco({ executable: "/x/node", comando: `/x/node --no-warnings ${raiz}/scripts/cfo.mjs correr`, cwd: "/" }, raiz), true);
+  assert.equal(cierreDetiene({ comando: "/usr/bin/vim RAIZ/scripts/cfo.mjs", cwd: "/" }), false);
+  assert.equal(cierreDetiene({ comando: "/usr/bin/grep node RAIZ/scripts/cfo.mjs", cwd: "/" }), false);
+  assert.equal(cierreDetiene({ comando: "/x/node --no-warnings RAIZ/scripts/cfo.mjs correr", cwd: "/" }), true);
 });
 
 test("another disk at the mount point is never opened, recovered into or ejected as the household's", () => {
