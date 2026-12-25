@@ -118,7 +118,7 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/asesor/censo.mjs", motivo: MOTIVOS.REGISTRO, nombres: ["DONDE_SE_MIRA"] },
   { archivo: "scripts/lib/asesor/consulta-cfo.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["NOMBRE_DEL_SERVIDOR_CFO"] },
   { archivo: "scripts/lib/asesor/consulta-cfo.mjs", motivo: MOTIVOS.REGISTRO, nombres: ["ESQUEMA_DE_RESPUESTA","HERRAMIENTAS_PREVIAS"] },
-  { archivo: "scripts/lib/asesor/consulta-cfo.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["argumentosDeClaude","entradaDeLaConsulta","respuestaDeLaSalida","gastoDeLasLineas"] },
+  { archivo: "scripts/lib/asesor/consulta-cfo.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["argumentosDeClaude","entradaDeLaConsulta","respuestaDeLaSalida","gastoDeLasLineas","entornoDeClaude"] },
   { archivo: "scripts/lib/asesor/cuestionario.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["TIPOS_DE_DECISION","TIPOS_DE_RESPUESTA","EXTENSIONES"] },
   { archivo: "scripts/lib/asesor/entrevista.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["bloquesPendientes"] },
   { archivo: "scripts/lib/asesor/herramientas.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["proximosCortes","alcanzaEsteMes","deudaTotal","gastoPorCategoria","porQueSubioLaDeuda","cuandoLibreDeDeudas","escenarioDeRecorte","queFaltaVerificar","siguientePregunta","proponerCambio","propuestasPendientes"] },
