@@ -19,20 +19,20 @@ import { resolve } from "node:path";
 import { READER_LIMITS, readerPresent, runReader } from "./bounded-reader.mjs";
 import { cajasPorPagina } from "./cajas-pdf.mjs";
 
-export const CONTRASTE_MINIMO = 8;
-export const ALTO_MINIMO_PT = 2;
-export const DPI_DE_TINTA = 100;
+const CONTRASTE_MINIMO = 8;
+const ALTO_MINIMO_PT = 2;
+const DPI_DE_TINTA = 100;
 const ESCALA = DPI_DE_TINTA / 72;
 
 /** The readers this check needs besides pdftotext. */
-export const LECTORES_DEL_TEXTO_OCULTO = Object.freeze(["pdftohtml", "pdftoppm", "pdfinfo"]);
+const LECTORES_DEL_TEXTO_OCULTO = Object.freeze(["pdftohtml", "pdftoppm", "pdfinfo"]);
 
 function fallo(codigo, mensaje) {
   return Object.assign(new Error(mensaje), { codigo });
 }
 
 /** Words of `pdftotext -bbox-layout`, per page, in points from the MediaBox's top-left corner. */
-export function palabrasPorPagina(xhtml) {
+function palabrasPorPagina(xhtml) {
   const paginas = [];
   for (const p of String(xhtml).matchAll(/<page width="([\d.]+)" height="([\d.]+)">([\s\S]*?)<\/page>/g)) {
     const palabras = [];
@@ -57,14 +57,14 @@ function palabrasDeXml(xml) {
  * Probe 1: how many more words `pdftohtml` reads when told to keep hidden text. `-nodrm`: without it a statement
  * whose permissions forbid copying prints no text at all, and both reads would agree on zero.
  */
-export function palabrasInvisibles(archivo) {
+function palabrasInvisibles(archivo) {
   const leer = (extra) => runReader("pdftohtml", ["-xml", "-i", "-stdout", "-q", "-zoom", "1", "-nodrm", ...extra, archivo],
     { limit: READER_LIMITS.html, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   return Math.max(0, palabrasDeXml(leer(["-hidden"])) - palabrasDeXml(leer([])));
 }
 
 /** Probe 3: words whose centre is outside the CropBox of their page. */
-export function palabrasFueraDelRecorte(archivo, paginas) {
+function palabrasFueraDelRecorte(archivo, paginas) {
   if (!paginas.length) return 0;
   const info = runReader("pdfinfo", ["-box", "-f", "1", "-l", String(paginas.length), archivo],
     { limit: READER_LIMITS.info, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
@@ -85,7 +85,7 @@ export function palabrasFueraDelRecorte(archivo, paginas) {
 }
 
 /** A PGM (P5) read from the start of `buf`: its width, height and the pixels. */
-export function leerPgm(buf) {
+function leerPgm(buf) {
   if (buf.length < 11 || buf[0] !== 0x50 || buf[1] !== 0x35) throw fallo("pdftoppm-fallo", "pdftoppm no devolvió una imagen en escala de grises");
   const campos = [];
   let i = 2;
@@ -113,7 +113,7 @@ function renderizarPagina(archivo, numero) {
 }
 
 /** Probe 2: words whose box shows no ink on the rendered page, or is too small to read. */
-export function palabrasSinTinta(archivo, paginas) {
+function palabrasSinTinta(archivo, paginas) {
   let sin = 0;
   paginas.forEach((pg, i) => {
     if (!pg.palabras.length) return;
