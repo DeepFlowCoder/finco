@@ -18,7 +18,7 @@ export const CHIP_DE_ESTA_MAQUINA = process.arch === "arm64" ? "arm64" : "x86_64
 const SUSTITUTOS = {
   codesign: "#!/bin/sh\nexit 0\n",
   ditto: '#!/bin/sh\ncp -R "$1" "$2"\n',
-  lipo: "#!/bin/sh\necho x86_64\n",
+  lipo: `#!/bin/sh\necho ${CHIP_DE_ESTA_MAQUINA}\n`,
   // The fake app lives on PUERTO_APP. Its updater asks about the installed app's fixed port;
   // probe the rehearsal listener instead. The launcher already asks lsof about the correct port.
   lsof: `#!/bin/sh
