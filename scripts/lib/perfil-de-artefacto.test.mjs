@@ -9,7 +9,6 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import {
   resolverPerfil, institucionRaiz, claveDePerfil, perfilEsAsertivo,
@@ -19,6 +18,7 @@ import {
 } from "./perfil-de-artefacto.mjs";
 import { PERFILES } from "./pdf-estado.mjs";
 import { armarChecklist } from "./checklist.mjs";
+import { fuenteDelComando, fuenteDeLaParte, fuenteDeLaFamilia } from "../../tests/herramientas/fuente-ingesta-pdf.mjs";
 
 // ─── P1 — resolución POR ARTEFACTO ──────────────────────────────────────────────────────────
 
@@ -316,7 +316,7 @@ test("SPEC-F2§B11 — el CLI le pasa a extraerPaginas el dpi del perfil, no una
   // Guard por SINTAXIS (mismo recurso que el del `/dev/tty` de 0108): si alguien vuelve a
   // escribir el dpi a mano en el CLI, el default con procedencia se queda sin efecto y nadie
   // se entera — la lectura vuelve a 300 y el estado entra con 1 de cada 5 filas.
-  const CLI = readFileSync(new URL("../ingesta-pdf.mjs", import.meta.url), "utf8");
+  const CLI = fuenteDeLaParte("lectura");
   assert.match(CLI, /dpiOcrDeArtefacto\(\{ institucion: args\.institucion, override: args\.perfil \}\)/);
   assert.match(CLI, /dpi: dpiEfectivo/);
   assert.match(CLI, /Number\(args\.dpi\) \|\| dpiDelPerfil \|\| undefined/, "--dpi explícito tiene que seguir ganando");
@@ -331,7 +331,7 @@ test("pie OCR — el refuerzo 600/Vision está cerrado al crédito y el CLI lo a
     assert.equal(refuerzoPieOcrDeArtefacto({ institucion: inst }), null, inst);
   }
 
-  const CLI = readFileSync(new URL("../ingesta-pdf.mjs", import.meta.url), "utf8");
+  const CLI = fuenteDeLaParte("lectura");
   assert.match(CLI, /extraerTotales\(paginas, perfilParaPie\)\?\.motivo === "importe-del-pie-ilegible"/,
     "la segunda lectura no es un fallback general: la pide el motivo exacto");
   assert.match(CLI, /refuerzo del pie:/, "un cambio de motor/resolución nunca ocurre en silencio");
@@ -359,13 +359,13 @@ test("SPEC-F2§H1 — el CLI consulta el des-lineado al perfil, y NO lo activa s
   // que se consulte por la ÚNICA resolución de perfil (y no una tabla propia del CLI), y que
   // vaya condicionado a `--ocr` — el des-lineado actúa sobre el RÁSTER, y por el camino de la
   // capa de texto anunciarlo sería anunciar una lectura que no ocurrió.
-  const CLI = readFileSync(new URL("../ingesta-pdf.mjs", import.meta.url), "utf8");
+  const CLI = fuenteDeLaParte("lectura");
   assert.match(CLI, /!!args\.ocr && sinTrazosDeArtefacto\(\{ institucion: args\.institucion, override: args\.perfil \}\)/);
   assert.match(CLI, /sinTrazos,/, "y se le pasa a extraerPaginas");
   // Y NO hay bandera: una que sólo puede coincidir con el perfil es un segundo nombre del mismo
   // hecho, y una que pueda discrepar es la puerta a des-linear emisores donde está medido que
   // no sirve. La lista blanca de banderas es la que lo fija.
-  assert.equal(/BANDERAS = new Set\(\[[^\]]*"sin-trazos"/.test(CLI), false,
+  assert.equal(/BANDERAS = new Set\(\[[^\]]*"sin-trazos"/.test(fuenteDeLaFamilia()), false,
     "el des-lineado NO es una bandera de CLI: lo declara el perfil");
 });
 
@@ -400,11 +400,12 @@ test("SPEC-F2§B11-GEO — el CLI consulta las rayas al perfil, y NO las cuelga 
   // RÁSTER y sin rasterizador no querría decir nada; las rayas se leen del ARCHIVO y valen igual
   // por el camino de la capa de texto. Colgarlas de `--ocr` las esconderría justo donde no hay
   // OCR al que culpar.
-  const CLI = readFileSync(new URL("../ingesta-pdf.mjs", import.meta.url), "utf8");
+  const CLI = fuenteDeLaParte("lectura");
+  const familia = fuenteDeLaFamilia();
   assert.match(CLI, /const conRayas = rayasDeArtefacto\(\{ institucion: args\.institucion, override: args\.perfil \}\)/);
   assert.match(CLI, /rayas: conRayas/, "y se le pasa a extraerPaginas");
-  assert.equal(/!!args\.ocr && rayasDeArtefacto/.test(CLI), false, "NO cuelga de --ocr");
-  assert.equal(/BANDERAS = new Set\(\[[^\]]*"rayas"/.test(CLI), false,
+  assert.equal(/!!args\.ocr && rayasDeArtefacto/.test(familia), false, "NO cuelga de --ocr");
+  assert.equal(/BANDERAS = new Set\(\[[^\]]*"rayas"/.test(familia), false,
     "leer la capa vectorial NO es una bandera de CLI: lo declara el perfil");
 });
 
@@ -441,10 +442,10 @@ test("SPEC-F2§B11 — el CLI le pasa a extraerPaginas el psm del producto, no u
   // default, el estado sale `sin-movimientos-reconocidos` y nadie sabe por qué. Y que NO sea una
   // bandera de CLI — una que sólo puede coincidir con el perfil es un segundo nombre del mismo
   // hecho, y una que pueda discrepar lee un producto con la segmentación de otro.
-  const CLI = readFileSync(new URL("../ingesta-pdf.mjs", import.meta.url), "utf8");
+  const CLI = fuenteDeLaParte("lectura");
   assert.match(CLI, /psmOcrDeArtefacto\(\{ institucion: args\.institucion, override: args\.perfil \}\)/);
   assert.match(CLI, /lectura: \{ psm: psmDelProducto \}/, "y se le pasa a extraerPaginas");
-  assert.equal(/BANDERAS = new Set\(\[[^\]]*"psm"/.test(CLI), false,
+  assert.equal(/BANDERAS = new Set\(\[[^\]]*"psm"/.test(fuenteDeLaFamilia()), false,
     "la segmentación declarada NO es una bandera de CLI: la declara el perfil");
 });
 
@@ -489,26 +490,30 @@ test("SPEC-F2§B11-refuerzo — el CLI consulta el refuerzo al perfil, y NO lo c
   // lectura OCR), y que NO sea una bandera — una que sólo puede coincidir con el perfil es un
   // segundo nombre del mismo hecho, y una que pueda discrepar corre Vision sobre un emisor donde
   // está medido que no sirve.
-  const CLI = readFileSync(new URL("../ingesta-pdf.mjs", import.meta.url), "utf8");
-  assert.match(CLI, /refuerzoDetalleOcrDeArtefacto\(\{ institucion: args\.institucion, override: args\.perfil \}\)/);
-  assert.match(CLI, /args\.ocr \? refuerzoDetalleOcrDeArtefacto/, "el refuerzo cuelga de --ocr");
+  const lectura = fuenteDeLaParte("lectura");
+  const CLI = fuenteDeLaParte("refuerzos");
+  const familia = fuenteDeLaFamilia();
+  assert.match(lectura, /refuerzoDetalleOcrDeArtefacto\(\{ institucion: args\.institucion, override: args\.perfil \}\)/);
+  assert.match(lectura, /args\.ocr \? refuerzoDetalleOcrDeArtefacto/, "el refuerzo cuelga de --ocr");
   // ⚠ `?? undefined` y NO `dpi` a secas: un refuerzo sin dpi declarado significa "el default del
   // rasterizador", y `dpi: null` hace ABORTAR a pdftoppm (`ocr-fallo`) — medido sobre el documento
   // real antes de cablear esto. Nunca se vio porque el único miembro declaraba 600.
   assert.match(CLI, /dpi: refuerzoDelPerfil\.dpi \?\? undefined, motor: refuerzoDelPerfil\.motor/,
     "motor y dpi salen del perfil, y un dpi ausente llega como undefined (nunca null)");
-  assert.ok(!/dpi \$\{refuerzoDelPerfil\.dpi\}/.test(CLI), "el anuncio no puede decir 'dpi null'");
+  assert.ok(!/dpi \$\{refuerzoDelPerfil\.dpi\}/.test(familia), "el anuncio no puede decir 'dpi null'");
   assert.match(CLI, /reforzarLecturaPorCuadre\(\{\s*paginas, refuerzo: paginasRefuerzo, perfil, periodo: args\.periodo, opcionesMovimiento,\s*\}\)/,
     "la compuerta es la del selector PURO y recibe las mismas opciones de fecha");
   assert.match(CLI, /disparoDeRefuerzoDetalle\(\{ extraccion: r, verificacion: ver \}\)/,
     "el disparo consulta el desenlace de la PRIMERA lectura");
-  assert.ok(CLI.indexOf("if (refuerzoDelPerfil && disparoRefuerzo)") < CLI.indexOf("if (!r.ok)"),
+  const comando = fuenteDelComando();
+  const iRefuerzos = comando.indexOf("extraerConRefuerzos(");
+  assert.ok(CLI.includes("if (refuerzoDelPerfil && disparoRefuerzo)") && iRefuerzos > 0 && iRefuerzos < comando.indexOf("if (!r.ok)"),
     "sin-movimientos alcanza el refuerzo ANTES del rechazo del extractor");
   assert.match(CLI, /refuerzo del detalle: motor \$\{refuerzoDelPerfil\.motor\} · dpi \$\{refuerzoDelPerfil\.dpi \?\? "default"\} · aplicado/,
     "motor, dpi y aplicado sí/no se anuncian siempre que corre — y un dpi ausente se dice `default`");
   assert.match(CLI, /filas primera=\$\{refuerzoConteos\.primera\} · refuerzo=/,
     "el anuncio sólo agrega conteos leak-safe");
-  assert.equal(/BANDERAS = new Set\(\[[^\]]*"refuerzo"/.test(CLI), false,
+  assert.equal(/BANDERAS = new Set\(\[[^\]]*"refuerzo"/.test(familia), false,
     "el refuerzo NO es una bandera de CLI: lo declara el perfil");
 });
 

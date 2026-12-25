@@ -157,7 +157,7 @@ test("P1 — ningún .mjs decide un perfil comparando contra \"amex\" (la única
   const fuentes = [
     ...readdirSync(scriptsDir).filter((f) => f.endsWith(".mjs") && !f.endsWith(".test.mjs")).map((f) => [`scripts/${f}`, join(scriptsDir, f)]),
     ...readdirSync(libDir).filter((f) => f.endsWith(".mjs") && !f.endsWith(".test.mjs") && f !== "perfil-de-artefacto.mjs").map((f) => [`scripts/lib/${f}`, join(libDir, f)]),
-    ...["pdf-estado", "ledger"].flatMap((d) => readdirSync(join(libDir, d)).map((f) => [`scripts/lib/${d}/${f}`, join(libDir, d, f)])),
+    ...["pdf-estado", "ledger", "ingesta-pdf"].flatMap((d) => readdirSync(join(libDir, d)).map((f) => [`scripts/lib/${d}/${f}`, join(libDir, d, f)])),
   ];
   // comparación (==, ===, !=, !==) contra el literal "amex"/'amex', en cualquier orden. Case-insensitive
   // en el literal por si una copia usa "Amex"; el operador es lo que la delata como decisión de perfil.

@@ -19,6 +19,7 @@ import {
 import { subChequeoComposicion, ladosDelSubChequeo } from "./movimientos-composicion.mjs";
 import { segundoLectorDe, segundaLecturaDeSospechosas } from "./segunda-lectura.mjs";
 import { acusarPorCadena } from "./filas-sospechosas.mjs";
+import { fuenteDeLaParte, fuenteDeLaFamilia } from "../../tests/herramientas/fuente-ingesta-pdf.mjs";
 import { parsePaginas, extraerMovimientos, extraerTotales, verificarContraTotales, PERFILES } from "./pdf-estado.mjs";
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
@@ -324,13 +325,14 @@ test("§DL-33 — SINTAXIS: el CLI NUNCA le inyecta el lector a `segundaLecturaD
   // para el test. Si un día el CLI le pasara uno, el segundo lector dejaría de ser el que el
   // perfil declara y nadie se enteraría. Se fija por sintaxis porque no hay forma de medirlo
   // desde afuera.
-  const CLI = readFileSync(join(AQUI, "..", "ingesta-pdf.mjs"), "utf8");
+  const CLI = fuenteDeLaParte("carril-dl");
+  const familia = fuenteDeLaFamilia();
   const m = CLI.match(/segundaLecturaDeSospechosas\(([\s\S]*?)\n\s*\}\);/);
   assert.ok(m, "el CLI tiene que llamarla");
   assert.ok(!/^\s*\}\s*,/m.test(m[1].split("\n").slice(-1)[0]), "sin tercer argumento");
-  assert.equal(CLI.match(/segundaLecturaDeSospechosas\(/g).length, 1, "una sola llamada");
+  assert.equal(familia.match(/segundaLecturaDeSospechosas\(/g).length, 1, "una sola llamada");
   // Y no existe ninguna bandera que pueda sustituirlo.
-  assert.ok(!/--lector2|"lector2"|segundo-lector"/.test(CLI));
+  assert.ok(!/--lector2|"lector2"|segundo-lector"/.test(familia));
 });
 
 test("§DL-34 — los DOS lectores leen el MISMO ráster: el segundo hereda las CAPAS del perfil", () => {
@@ -387,12 +389,12 @@ test("§DL-41 — `sin-filas-que-releer` SALTEA la etapa; los demás motivos rec
 });
 
 test("§DL-42 — SINTAXIS: el CLI saltea SIN `process.exit` y la reconstrucción queda alcanzable", () => {
-  const CLI = readFileSync(join(AQUI, "..", "ingesta-pdf.mjs"), "utf8");
+  const CLI = fuenteDeLaParte("carril-dl");
   const codigo = CLI.replace(/\/\*[\s\S]*?\*\//g, "").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
   // La decisión vive UNA vez, en la lib: un segundo predicado del mismo hecho se separa.
   assert.match(codigo,
-    /import\s*\{[^}]*\bdobleLecturaSalteable\b[^}]*\}\s*from\s*["']\.\/lib\/doble-lectura\.mjs["']/,
-    "dobleLecturaSalteable debe importarse de ./lib/doble-lectura.mjs (no inline)");
+    /import\s*\{[^}]*\bdobleLecturaSalteable\b[^}]*\}\s*from\s*["']\.\.\/doble-lectura\.mjs["']/,
+    "dobleLecturaSalteable debe importarse de ../doble-lectura.mjs (no inline)");
   const iDoble = codigo.indexOf("if (!sl.ok)");
   const iSalteable = codigo.indexOf("dobleLecturaSalteable(sl)", iDoble);
   const iExit = codigo.indexOf("process.exit(1)", iDoble);

@@ -165,7 +165,7 @@ function fuentesDelSistema() {
   return [
     ...readdirSync(scriptsDir).filter(esFuente).map((f) => [`scripts/${f}`, join(scriptsDir, f)]),
     ...readdirSync(libDir).filter(esFuente).map((f) => [`scripts/lib/${f}`, join(libDir, f)]),
-    ...["pdf-estado", "ledger"].flatMap((d) => readdirSync(join(libDir, d)).filter(esFuente).map((f) => [`scripts/lib/${d}/${f}`, join(libDir, d, f)])),
+    ...["pdf-estado", "ledger", "ingesta-pdf"].flatMap((d) => readdirSync(join(libDir, d)).filter(esFuente).map((f) => [`scripts/lib/${d}/${f}`, join(libDir, d, f)])),
   ];
 }
 

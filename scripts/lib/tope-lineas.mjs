@@ -12,7 +12,6 @@ export const TOPE_LINEAS = 1000;
 /** ruta (desde la raíz del repo) → techo de líneas. Congelada: sólo se borran entradas. */
 export const EXCEPCIONES = Object.freeze({
   "scripts/lib/huecos-estado.test.mjs": 2197,
-  "scripts/ingesta-pdf.mjs": 1975,
   "scripts/lib/app-local/contrato.mjs": 1880,
   "scripts/onboarding-formulario.mjs": 1314,
   "scripts/lib/tablero-hogar.test.mjs": 1275,

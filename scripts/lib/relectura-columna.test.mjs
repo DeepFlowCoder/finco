@@ -31,6 +31,7 @@ import {
 } from "./relectura-columna.mjs";
 import { relecturaColumnaDeArtefacto, refuerzoDetalleOcrDeArtefacto } from "./perfil-de-artefacto.mjs";
 import { parseFixture, pdfDeTexto } from "../../tests/herramientas/fixture-a-pdf.mjs";
+import { fuenteDelComando, fuenteDeLaParte, fuenteDeLaFamilia } from "../../tests/herramientas/fuente-ingesta-pdf.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIX = join(HERE, "..", "..", "tests", "fixtures", "pdf-estado");
@@ -323,18 +324,19 @@ test("PERFIL · la relectura la declara SÓLO santander-crédito, con el motor y
 // ─── EL CLI: tercer intento, sólo tras el refuerzo, con la MISMA compuerta (por sintaxis) ──────
 
 test("SINTAXIS · el CLI la corre DESPUÉS del refuerzo, sólo si no se adoptó, y con la compuerta del refuerzo", () => {
-  const CLI = readFileSync(new URL("../ingesta-pdf.mjs", import.meta.url), "utf8");
+  const CLI = fuenteDeLaParte("refuerzos");
+  const comando = fuenteDelComando();
   const iRef = CLI.indexOf("refuerzo del detalle: motor");
   const iCol = CLI.indexOf("relecturaColumnaDeArtefacto({ institucion: args.institucion, override: args.perfil })");
-  const iRechazo = CLI.indexOf("if (!r.ok) {");
-  assert.ok(iRef > 0 && iCol > iRef && iCol < iRechazo, "después del refuerzo y ANTES del rechazo del extractor");
+  const iRefuerzos = comando.indexOf("extraerConRefuerzos(");
+  assert.ok(iRef > 0 && iCol > iRef && iRefuerzos > 0 && iRefuerzos < comando.indexOf("if (!r.ok) {"), "después del refuerzo y ANTES del rechazo del extractor");
   assert.match(CLI, /refuerzoDelPerfil && disparoRefuerzo && !baseRefuerzo && refuerzoMotivo !== "aplicado"\s*\?\s*relecturaColumnaDeArtefacto/,
     "sólo con disparo, sin --base-refuerzo, y si el refuerzo NO se adoptó");
-  const bloque = CLI.slice(iCol, iRechazo);
+  const bloque = CLI.slice(iCol);
   assert.match(bloque, /reforzarLecturaPorCuadre\(\{\s*paginas, refuerzo: paginasColumna, perfil, periodo: args\.periodo, opcionesMovimiento,\s*\}\)/,
     "la MISMA compuerta, contra la PRIMERA lectura");
   assert.match(bloque, /dpi: columnaDelPerfil\.dpi \?\? undefined/, "un dpi ausente llega como undefined, nunca null");
   assert.match(bloque, /releerColumna\(refuerzoLeido\.paginas, col, lecturas\)/, "la base es la lectura del REFUERZO");
   assert.match(bloque, /relectura de la columna de importes: motor/, "se anuncia");
-  assert.equal(/BANDERAS = new Set\(\[[^\]]*"columna/.test(CLI), false, "NO es una bandera de CLI: la declara el perfil");
+  assert.equal(/BANDERAS = new Set\(\[[^\]]*"columna/.test(fuenteDeLaFamilia()), false, "NO es una bandera de CLI: la declara el perfil");
 });

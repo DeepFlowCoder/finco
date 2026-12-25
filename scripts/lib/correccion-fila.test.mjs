@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fuenteDelComando, fuenteDeLaFamilia } from "../../tests/herramientas/fuente-ingesta-pdf.mjs";
 import {
   parseCorreccion, planDeCorreccion, entradaDeCorreccion, motivoDeHuella, MOTIVO_DE_HUELLA, glosaDeCorreccion,
   FUENTES_DE_CORRECCION, FUENTES_RECHAZADAS,
@@ -151,8 +152,7 @@ test("§DL-51 — cada proponente firma la huella con SU evidencia, jamás con l
 test("§DL-52 — SINTAXIS: el CLI toma el motivo de la huella del MAPA, no de un literal", () => {
   // Un literal en el CLI es la copia que se queda atrás: el día que entra un cuarto proponente,
   // firma con la evidencia del segundo lector y la huella miente sin que nadie lo note.
-  const CLI = readFileSync(join(AQUI, "..", "ingesta-pdf.mjs"), "utf8")
-    .replace(/\/\*[\s\S]*?\*\//g, "").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
-  assert.match(CLI, /motivo: s\.por === "capitan" \? args\.motivo : motivoDeHuella\(s\.por\)/);
-  assert.ok(!/discrepancia entre dos lectores/.test(CLI), "el texto vive UNA vez, en el mapa");
+  const codigo = (src) => src.replace(/\/\*[\s\S]*?\*\//g, "").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
+  assert.match(codigo(fuenteDelComando()), /motivo: s\.por === "capitan" \? args\.motivo : motivoDeHuella\(s\.por\)/);
+  assert.ok(!/discrepancia entre dos lectores/.test(codigo(fuenteDeLaFamilia())), "el texto vive UNA vez, en el mapa");
 });
