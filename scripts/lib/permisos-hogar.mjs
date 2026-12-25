@@ -8,6 +8,7 @@
 import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { CARPETAS_DEL_HOGAR, ARCHIVO_PUNTERO, DIR_GENERACIONES, exigirFueraDeHogarCerrado } from "./hogar-unidad.mjs";
+import { barrerTemporalesOcr } from "./ocr-temporal.mjs";
 
 export const MODO_CARPETA = 0o700;
 export const MODO_ARCHIVO = 0o600;
@@ -123,12 +124,15 @@ function apretarHogar(raiz) {
 }
 
 /**
- * The start-up pass of the app: tightens the household and says how many entries changed, never which ones. A household
+ * The start-up pass of the app: tightens the household and says how many entries changed, never which ones. It also
+ * sweeps the OCR page images that a read ended by SIGKILL left behind. A household
  * that cannot be read is reported and does not stop the app (the audit raises it).
  * @param {string} raiz
  * @param {{log?: (t: string) => void, error?: (t: string) => void}} [salida]
  */
 export function apretarAlArrancar(raiz, { log = console.log, error = console.error } = {}) {
+  // Page images that a read killed with SIGKILL left in its private temp folder (see ocr-temporal.mjs).
+  barrerTemporalesOcr();
   try {
     const n = apretarHogar(raiz);
     if (n) log(`  · permisos del hogar: ${n} entradas más abiertas que 0700/0600 se cerraron`);

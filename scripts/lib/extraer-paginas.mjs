@@ -31,7 +31,7 @@
 // exit, en vez de que esta librería imprima por ellos.
 
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, readdirSync, readFileSync, writeFileSync, existsSync, statSync } from "node:fs";
+import { rmSync, readdirSync, readFileSync, writeFileSync, existsSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -43,6 +43,8 @@ import { parseVision, idiomaVision, MIN_ALTO_VISION } from "./ocr-vision.mjs";
 import { quitarTrazos } from "./pdf-trazos.mjs";
 import { rayasDelPdf } from "./pdf-rayas.mjs";
 import { READER_LIMITS, readerPresent, runReader } from "./bounded-reader.mjs";
+import { TOPES_OCR, juzgarLecturaOcr, paginasDeInfo, tamanosDeInfo } from "./tope-ocr.mjs";
+import { barrerTemporalesOcr, conArchivosPrivados, crearTemporalOcr } from "./ocr-temporal.mjs";
 
 const TIEMPO_AGOTADO_OCR = "la lectura OCR no terminó a tiempo y se detuvo";
 
@@ -66,6 +68,30 @@ export function ordenNatural(a, b) {
 
 export function binarioPresente(bin, flag = "-v") {
   return readerPresent(bin, flag);
+}
+
+/**
+ * Reads the page count and the page boxes with `pdfinfo` and judges them against `TOPES_OCR` BEFORE any
+ * page is rendered. Two calls: the count first, so a PDF with thousands of pages is refused without
+ * listing them all, then the boxes of the pages that will be rendered. A PDF that `pdfinfo` cannot
+ * measure is refused too (`ocr-sin-medidas`): an unmeasured page is not rendered.
+ */
+export function medirParaOcr(file, dpi) {
+  const info = (args) => {
+    try { return runReader("pdfinfo", [...args, file], { limit: READER_LIMITS.info, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); }
+    catch (e) {
+      if (e.code === "ETIMEDOUT") throw err("ocr-tiempo-agotado", TIEMPO_AGOTADO_OCR);
+      throw err("ocr-sin-medidas", "pdfinfo no pudo medir el PDF: no se leyó");
+    }
+  };
+  const paginas = paginasDeInfo(info([]));
+  const antes = juzgarLecturaOcr({ paginas, tamanos: [], dpi });
+  if (!antes.ok && antes.codigo !== "ocr-sin-medidas") throw err(antes.codigo, antes.detalle);
+  if (paginas == null) throw err("ocr-sin-medidas", "el PDF no dice cuántas páginas tiene");
+  const tamanos = tamanosDeInfo(info(["-f", "1", "-l", String(paginas)]), paginas);
+  const v = juzgarLecturaOcr({ paginas, tamanos: tamanos ?? [], dpi });
+  if (!v.ok) throw err(v.codigo, v.detalle);
+  return { paginas, tamanos };
 }
 
 /**
@@ -210,6 +236,7 @@ function leerConVision(pngs, { lang, dpi, nivel }) {
  *        por `lecturaOcrDeArtefacto`. Sin regiones, esto hace UNA lectura, la de siempre.
  * @param {string} [opts.motor="tesseract"]  qué motor lee el ráster (ver MOTORES)
  * @param {string} [opts.nivel]  sólo `motor:"vision"`: `accurate` (default) | `fast`
+ * @param {number} [opts.bytesMax]  only a test passes it: lowers `TOPES_OCR.bytesEscritos`, never raises it
  * @param {boolean} [opts.sinTrazos=false]  rasterizar el documento SIN su capa de trazos
  *        vectoriales (SPEC-F2§H1, ver `pdf-trazos.mjs`). Quién lo declara: el perfil
  *        (`sinTrazosOcr`), leído por `sinTrazosDeArtefacto`. **Nunca se activa solo.**
@@ -260,7 +287,7 @@ function adjuntarRayas(file, paginas, informar) {
 
 export const LIMITES_IDENTIFICACION = Object.freeze({ lado: 1800, esperaMs: 20000, bytesSalida: 2 * 1024 * 1024 });
 
-function leerPaginas(file, { ocr = false, dpi = 300, lang = LANG_OCR, lectura = LECTURA_DEFAULT, regiones = [], motor = MOTOR_DEFAULT, nivel = NIVEL_VISION_DEFAULT, sinTrazos = false, informarTrazos = null, identificacion = false } = {}) {
+function leerPaginas(file, { ocr = false, dpi = 300, lang = LANG_OCR, lectura = LECTURA_DEFAULT, regiones = [], motor = MOTOR_DEFAULT, nivel = NIVEL_VISION_DEFAULT, sinTrazos = false, informarTrazos = null, identificacion = false, bytesMax = Infinity } = {}) {
   if (identificacion && (!ocr || motor !== MOTOR_DEFAULT || regiones.length || sinTrazos)) throw err("identificacion-invalida", "la identificación usa una página y una lectura de tesseract");
   const fin = Date.now() + LIMITES_IDENTIFICACION.esperaMs;
   const acotado = () => identificacion ? { timeout: Math.max(1, fin - Date.now()), maxBuffer: LIMITES_IDENTIFICACION.bytesSalida } : {};
@@ -315,7 +342,7 @@ function leerPaginas(file, { ocr = false, dpi = 300, lang = LANG_OCR, lectura = 
   if (motor === "vision" && regiones.length) {
     throw err("vision-sin-regiones", "el motor 'vision' hace UNA lectura: la partición por regiones es de tesseract");
   }
-  for (const bin of ["pdftoppm", ...(motor === MOTOR_DEFAULT ? ["tesseract"] : [])]) {
+  for (const bin of ["pdftoppm", ...(identificacion ? [] : ["pdfinfo"]), ...(motor === MOTOR_DEFAULT ? ["tesseract"] : [])]) {
     if (!binarioPresente(bin)) throw err("ocr-ausente", `falta el binario \`${bin}\``);
   }
   // El idioma se comprueba ANTES de rasterizar nada. Sin esto, un idioma no instalado
@@ -330,7 +357,10 @@ function leerPaginas(file, { ocr = false, dpi = 300, lang = LANG_OCR, lectura = 
     throw err("vision-idioma-desconocido", `Vision no tiene traducción para el idioma '${lang}'`);
   }
 
-  const dir = mkdtempSync(join(tmpdir(), "fc-ocr-"));
+  // The caps come before the folder exists: a refused PDF leaves nothing on disk.
+  const medidas = identificacion ? null : medirParaOcr(file, dpi);
+  barrerTemporalesOcr();
+  const dir = crearTemporalOcr("leer");
   try {
     // EL INSUMO DEL RÁSTER. Por default es el archivo tal cual. Con `sinTrazos` es una COPIA
     // sin su capa de trazos, escrita 0600 dentro del mismo temporal que el `finally` borra
@@ -353,12 +383,33 @@ function leerPaginas(file, { ocr = false, dpi = 300, lang = LANG_OCR, lectura = 
         informarTrazos(conteos);
       }
     }
-    try {
-      runReader("pdftoppm", ["-r", String(dpi), ...(identificacion ? ["-f", "1", "-l", "1", "-scale-to", String(LIMITES_IDENTIFICACION.lado)] : []), "-png", entrada, join(dir, "p")], { limit: READER_LIMITS.raster, ...acotado(), stdio: ["ignore", "ignore", "ignore"] });
-    } catch (e) {
-      throw falloOcr(e, "pdftoppm no pudo rasterizar el PDF");
+    // One page per call: each has its own deadline and the bytes written are counted after each page, so a
+    // read stops at the page that passes the budget instead of at the end of the whole document.
+    let pngs;
+    if (identificacion) {
+      try {
+        conArchivosPrivados(() => runReader("pdftoppm", ["-r", String(dpi), "-f", "1", "-l", "1", "-scale-to", String(LIMITES_IDENTIFICACION.lado), "-png", entrada, join(dir, "p")], { limit: READER_LIMITS.raster, ...acotado(), stdio: ["ignore", "ignore", "ignore"] }));
+      } catch (e) {
+        throw falloOcr(e, "pdftoppm no pudo rasterizar el PDF");
+      }
+      pngs = readdirSync(dir).filter((f) => f.endsWith(".png")).sort(ordenNatural);
+    } else {
+      pngs = [];
+      let bytes = 0;
+      const tope = Math.min(TOPES_OCR.bytesEscritos, bytesMax);
+      for (let n = 1; n <= medidas.paginas; n++) {
+        try {
+          conArchivosPrivados(() => runReader("pdftoppm", ["-r", String(dpi), "-f", String(n), "-l", String(n), "-singlefile", "-png", entrada, join(dir, `p-${n}`)], { limit: READER_LIMITS.raster, timeout: TOPES_OCR.esperaPorPaginaMs, stdio: ["ignore", "ignore", "ignore"] }));
+        } catch (e) {
+          throw falloOcr(e, "pdftoppm no pudo rasterizar el PDF");
+        }
+        const png = `p-${n}.png`;
+        if (!existsSync(join(dir, png))) throw err("ocr-fallo", "pdftoppm no produjo una página");
+        bytes += statSync(join(dir, png)).size;
+        if (bytes > tope) throw err("ocr-demasiado-disco", `las páginas leídas pasan de ${Math.round(tope / 1048576)} MB`);
+        pngs.push(png);
+      }
     }
-    const pngs = readdirSync(dir).filter((f) => f.endsWith(".png")).sort(ordenNatural);
     if (!pngs.length) throw err("ocr-fallo", "pdftoppm no produjo ninguna página");
 
     // El motor alterno lee el MISMO ráster —mismo pdftoppm, mismo dpi—, que es lo que hace
@@ -379,8 +430,8 @@ function leerPaginas(file, { ocr = false, dpi = 300, lang = LANG_OCR, lectura = 
       for (const [i, png] of pngs.entries()) {
         const base = join(dir, `pag${i + 1}-${etiqueta}`);
         try {
-          runReader("tesseract", argsTesseract(join(dir, png), base, lang, cfgLectura),
-            { limit: READER_LIMITS.ocr, ...acotado(), env: identificacion ? { ...process.env, OMP_THREAD_LIMIT: "1" } : process.env, stdio: ["ignore", "ignore", "ignore"] });
+          conArchivosPrivados(() => runReader("tesseract", argsTesseract(join(dir, png), base, lang, cfgLectura),
+            { limit: READER_LIMITS.ocr, ...acotado(), env: identificacion ? { ...process.env, OMP_THREAD_LIMIT: "1" } : process.env, stdio: ["ignore", "ignore", "ignore"] }));
         } catch (e) {
           throw falloOcr(e, `tesseract falló en la página ${i + 1} (¿falta el idioma '${lang}'?)`);
         }
@@ -481,7 +532,8 @@ export function leerRecortes(file, { recortes, motor = "vision", dpi = 300, lang
   }
   if (!binarioPresente("pdftoppm")) throw err("ocr-ausente", "falta el binario `pdftoppm`");
   const leer = typeof leerPngs === "function" ? leerPngs : leerConVision;
-  const dir = mkdtempSync(join(tmpdir(), "fc-recorte-"));
+  barrerTemporalesOcr();
+  const dir = crearTemporalOcr("recorte");
   try {
     const ventanas = recortes.map((r) => ventanaDeRecorte(r, dpi));
     const pngs = [];
@@ -489,9 +541,9 @@ export function leerRecortes(file, { recortes, motor = "vision", dpi = 300, lang
       const v = ventanas[i];
       const base = join(dir, `r${i + 1}`);
       try {
-        runReader("pdftoppm", ["-r", String(dpi), "-f", String(r.numero), "-l", String(r.numero),
+        conArchivosPrivados(() => runReader("pdftoppm", ["-r", String(dpi), "-f", String(r.numero), "-l", String(r.numero),
           "-x", String(v.X), "-y", String(v.Y), "-W", String(v.W), "-H", String(v.H),
-          "-singlefile", "-png", file, base], { limit: READER_LIMITS.raster, stdio: ["ignore", "ignore", "ignore"] });
+          "-singlefile", "-png", file, base], { limit: READER_LIMITS.raster, timeout: TOPES_OCR.esperaPorPaginaMs, stdio: ["ignore", "ignore", "ignore"] }));
       } catch (e) {
         if (e.code === "ETIMEDOUT") throw err("ocr-tiempo-agotado", TIEMPO_AGOTADO_OCR);
         throw err("ocr-fallo", `pdftoppm no pudo rasterizar el recorte ${i + 1}`);

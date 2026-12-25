@@ -480,6 +480,11 @@ export const POR_QUE_NO_SE_PUDO = Object.freeze({
   "sin-asercion-posible": { porque: "No pudimos leer el total del estado, así que no guardamos nada.", haz: REVISALO, corregir: true },
   "estado-ya-ingerido": { porque: "Este estado ya estaba cargado.", haz: "No tienes que hacer nada." },
   "mes-congelado": { porque: "Ese mes ya está cerrado en tus cuentas, así que no lo cambiamos.", haz: "Si el estado anterior estaba mal, revísalo.", corregir: true },
+  "ocr-demasiadas-paginas": { porque: "Este PDF de imagen tiene más páginas de las que un estado de cuenta suele tener, así que no lo leímos.", haz: "Revisa que sea el archivo correcto; si lo es, avísale a quien mantiene finco." },
+  "ocr-pagina-demasiado-grande": { porque: "Una página de este PDF de imagen es mucho más grande que una hoja, así que no la leímos.", haz: "Revisa que sea el archivo correcto; si lo es, avísale a quien mantiene finco." },
+  "ocr-dpi-excesivo": { porque: "La resolución pedida para leer la imagen es mayor de la que finco admite.", haz: "Inténtalo con una resolución menor." },
+  "ocr-demasiado-disco": { porque: "Leer este PDF de imagen ocupaba demasiado espacio en el disco, así que se detuvo.", haz: "Revisa que sea el archivo correcto; si lo es, avísale a quien mantiene finco." },
+  "ocr-sin-medidas": { porque: "No pudimos medir el tamaño de este PDF de imagen, así que no lo leímos.", haz: "Revisa que el archivo abra bien y vuelve a intentarlo." },
   "tiempo-agotado": { porque: "Tardó demasiado y se detuvo; no guardamos nada.", haz: "Inténtalo otra vez con «Cargar sólo este»." },
   "carga-interrumpida": { porque: "La carga se interrumpió antes de terminar (¿se apagó finco?); no guardamos nada.", haz: "Inténtalo otra vez." },
 });

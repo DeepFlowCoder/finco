@@ -14,8 +14,28 @@ function progresoDe(c) {
   return { estado: c.estado, de: c.items.length, hechos: hechos.length, entraron: hechos.filter((x) => x.ok).length, no_entraron: hechos.filter((x) => !x.ok).length };
 }
 
-/** Lo que la página muestra de la bandeja y de los estados; lo que no se pudo leer va como hueco. */
-export async function leerBandeja(ctx, ejecutar, { ordenar = null } = {}) {
+// The reads of the page that are still running, by household and ledger. A read starts two node children
+// and each of them reads every statement, so a burst of GETs (a refreshing tab, a member's request loop
+// over the phone door) started two children per request. Concurrent GETs of one household now share one.
+const LECTURAS_EN_VUELO = new Map();
+
+/**
+ * Lo que la página muestra de la bandeja y de los estados; lo que no se pudo leer va como hueco.
+ * `compartida` is for the page's own GET only: a read that follows an act must see what the act did, so it
+ * never joins a read that started before it.
+ */
+export function leerBandeja(ctx, ejecutar, { ordenar = null, compartida = false } = {}) {
+  if (!compartida || ordenar) return leerBandejaAhora(ctx, ejecutar, { ordenar });
+  const clave = JSON.stringify([ctx.raiz ?? null, ctx.rutas.db]);
+  let lectura = LECTURAS_EN_VUELO.get(clave);
+  if (!lectura) {
+    lectura = leerBandejaAhora(ctx, ejecutar, { ordenar }).finally(() => LECTURAS_EN_VUELO.delete(clave));
+    LECTURAS_EN_VUELO.set(clave, lectura);
+  }
+  return lectura;
+}
+
+async function leerBandejaAhora(ctx, ejecutar, { ordenar }) {
   const entrada = entradaBandeja(ctx);
   // Con una carga corriendo no se clasifica la bandeja (otra lectura de PDF junto al OCR): se calla.
   const cargando = actoCargar.corridaActual()?.estado === "en-curso";
