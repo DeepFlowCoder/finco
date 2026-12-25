@@ -15,7 +15,7 @@ import { entornoConLaunchctlDeUtileria } from "../../tests/herramientas/launchct
 import { guardarPersonas } from "./hogar-disco.mjs";
 import { iniciarHogar } from "./hogar-receptor.mjs";
 import { CSP_APP_LOCAL, RUTAS } from "./app-local/contrato.mjs";
-import { hardenServer, HEADERS_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "./server-hardening.mjs";
+import { hardenServer } from "./server-hardening.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const RECEPTOR = join(RAIZ, "scripts", "onboarding-formulario.mjs");
@@ -137,7 +137,6 @@ test("--hogar: Host, identity and role are judged before a CSV body is read, and
 });
 
 test("a connection that never finishes its headers or body is closed with 408 by the time limits", async (t) => {
-  assert.ok(HEADERS_TIMEOUT_MS <= 10_000 && REQUEST_TIMEOUT_MS <= 120_000);
   const servidor = hardenServer(createServer((req, res) => { req.resume(); req.on("end", () => res.end("ok")); }), { headersMs: 300, requestMs: 600, checkEveryMs: 50 });
   await new Promise((ok) => servidor.listen(0, "127.0.0.1", ok));
   t.after(() => { servidor.closeAllConnections(); servidor.close(); });

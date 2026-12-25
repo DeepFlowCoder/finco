@@ -6,8 +6,8 @@ export const FRAME_HEADERS = Object.freeze({ "x-frame-options": "DENY" });
 
 // The embedding headers go on every response, not only on the pages. The body ceiling bounds memory; these bound how long a connection
 // may hold it. The request ceiling is the longest legitimate upload (the PDF batch) on a slow link.
-export const HEADERS_TIMEOUT_MS = 10_000;
-export const REQUEST_TIMEOUT_MS = 120_000;
+const HEADERS_TIMEOUT_MS = 10_000;
+const REQUEST_TIMEOUT_MS = 120_000;
 
 /**
  * `prependListener` makes the framing header exist before any handler can call `writeHead`

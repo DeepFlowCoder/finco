@@ -324,7 +324,8 @@ test("§APP-VIVO · el portero por HTTP: 403 sin cookie (cero bytes del modelo),
     assert.equal(grupos.cabeceras["x-content-type-options"], "nosniff");
     // La CSP de ESTE modo gana `img-src 'self'` (D4, §6.5: el recorte del PDF) y `script-src
     // 'self'` (D-GASTO 2026-11-11: el JS acotado de «Tu gasto»), y nada más.
-    assert.equal(grupos.cabeceras["content-security-policy"], "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'");
+    assert.equal(grupos.cabeceras["content-security-policy"], "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+    assert.equal(grupos.cabeceras["x-frame-options"], "DENY");
     // El recorte también está detrás del portero: sin la cookie, 403 `sin-sesion` y cero bytes de un PNG.
     const recorteSin = await pedir(puerto, { ruta: `/recorte?institucion=x&periodo=2026-01&sha=${"a".repeat(64)}&ref=p1:1` });
     assert.equal(recorteSin.codigo, 403);
