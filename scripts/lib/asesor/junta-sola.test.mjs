@@ -27,7 +27,7 @@ const RAIZ = resolve(import.meta.dirname, "../../..");
 const CLI = join(RAIZ, "scripts/cfo-junta.mjs");
 const MCP = join(RAIZ, "scripts/asesor-mcp.mjs");
 
-// Como el de consulta-cfo.test.mjs, pero cada llamada trae sus argumentos y FAKE_DEMORA_MS lo deja vivo un rato.
+// Como el de consulta-cfo.test.mjs, pero cada llamada trae sus argumentos y FINCO_PRUEBA_DEMORA_MS lo deja vivo un rato.
 const CLAUDE_FALSO = `#!/usr/bin/env node
 import { writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
@@ -35,18 +35,18 @@ import { createInterface } from "node:readline";
 const argv = process.argv.slice(2);
 let pregunta = "";
 for await (const d of process.stdin) pregunta += d;
-writeFileSync(process.env.FAKE_LOG, JSON.stringify({ argv, cwd: process.cwd(), pregunta }));
-if (process.env.FAKE_MODO === "falla") process.exit(1);
+writeFileSync(process.env.FINCO_PRUEBA_LOG, JSON.stringify({ argv, cwd: process.cwd(), pregunta }));
+if (process.env.FINCO_PRUEBA_MODO === "falla") process.exit(1);
 const cfg = JSON.parse(argv[argv.indexOf("--mcp-config") + 1]);
 const [, srv] = Object.entries(cfg.mcpServers)[0];
 const hijo = spawn(srv.command, srv.args, { stdio: ["pipe", "pipe", "inherit"] });
 const lineas = createInterface({ input: hijo.stdout })[Symbol.asyncIterator]();
 const rpc = async (id, method, params) => { hijo.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\\n"); return JSON.parse((await lineas.next()).value); };
 await rpc(1, "initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "falso", version: "1" } });
-if (process.env.FAKE_DEMORA_MS) await new Promise((r) => setTimeout(r, Number(process.env.FAKE_DEMORA_MS)));
+if (process.env.FINCO_PRUEBA_DEMORA_MS) await new Promise((r) => setTimeout(r, Number(process.env.FINCO_PRUEBA_DEMORA_MS)));
 const respuestas = [];
 let id = 2;
-for (const l of JSON.parse(process.env.FAKE_LLAMADAS ?? "[]")) { const [name, args] = Array.isArray(l) ? l : [l, {}]; respuestas.push((await rpc(id++, "tools/call", { name, arguments: args })).result); }
+for (const l of JSON.parse(process.env.FINCO_PRUEBA_LLAMADAS ?? "[]")) { const [name, args] = Array.isArray(l) ? l : [l, {}]; respuestas.push((await rpc(id++, "tools/call", { name, arguments: args })).result); }
 hijo.stdin.end();
 const negadas = respuestas.filter((r) => r.isError).length;
 process.stdout.write(JSON.stringify({ type: "result", is_error: false, structured_output: { respuesta: "Junta de prueba: " + respuestas.length + " llamadas, " + negadas + " negadas. Paga primero la tarjeta A." } }));
@@ -62,9 +62,9 @@ function entorno() {
   for (const b of ["claude", "osascript"]) chmodSync(join(bin, b), 0o755);
   const bitacora = join(dir, "asesor");
   const db = join(hogar, "s.sqlite");
-  const env = (extra = {}) => ({ ...process.env, PATH: `${paqueteDeUtileria(dir)}${delimiter}${bin}${delimiter}${process.env.PATH}`, FAKE_LOG: join(dir, "claude.json"), FINCO_PLUTIL: plistReaderStandIn(dir), ...extra });
+  const env = (extra = {}) => ({ ...process.env, PATH: `${paqueteDeUtileria(dir)}${delimiter}${bin}${delimiter}${process.env.PATH}`, FINCO_PRUEBA_LOG: join(dir, "claude.json"), FINCO_PLUTIL: plistReaderStandIn(dir), ...extra });
   const junta = llamadasDeLaJunta({ mes: HOY.slice(0, 7), abonoMensualCentavos: 100000 });
-  const correr = (extra = {}, args = ["correr"]) => spawnSync(process.execPath, [CLI, ...args, "--db", db, "--bitacora", bitacora, "--hoy", HOY], { encoding: "utf8", env: env({ FAKE_LLAMADAS: JSON.stringify(junta), ...extra }) });
+  const correr = (extra = {}, args = ["correr"]) => spawnSync(process.execPath, [CLI, ...args, "--db", db, "--bitacora", bitacora, "--hoy", HOY], { encoding: "utf8", env: env({ FINCO_PRUEBA_LLAMADAS: JSON.stringify(junta), ...extra }) });
   return {
     dir, bin, hogar, db, bitacora, junta, env, correr, log: join(dir, "claude.json"), osascript: join(dir, "osascript.log"),
     limpiar: () => rmSync(dir, { recursive: true, force: true }),
@@ -159,7 +159,7 @@ test("la junta de launchd espera más que una consulta de «Tu semana» y, pasad
   try {
     await sembrado(e);
     assert.ok(TIEMPO_DE_LA_JUNTA_MS > TIEMPO_MAX_MS, "el claude real tardó más de 180 s bajo Background");
-    Object.assign(process.env, e.env({ FAKE_LLAMADAS: JSON.stringify(e.junta), FAKE_DEMORA_MS: "4000" }));
+    Object.assign(process.env, e.env({ FINCO_PRUEBA_LLAMADAS: JSON.stringify(e.junta), FINCO_PRUEBA_DEMORA_MS: "4000" }));
     const r = await correrJuntaSola({ db: e.db, bitacora: e.bitacora, hoy: HOY, tiempoMs: 1500 });
     assert.deepEqual([r.ok, r.motivo], [false, "tiempo-agotado"], "el tiempo llega hasta consultarAlCFO");
     assert.equal(leerJunta(e.bitacora).junta.motivo, "tiempo-agotado");
@@ -175,7 +175,7 @@ test("la siguiente junta REEMPLAZA a la anterior: sólo hay una guardada, sin re
   try {
     await sembrado(e);
     assert.equal(e.correr().status, 0);
-    const otra = spawnSync(process.execPath, [CLI, "correr", "--db", e.db, "--bitacora", e.bitacora, "--hoy", "2026-10-13"], { encoding: "utf8", env: e.env({ FAKE_LLAMADAS: JSON.stringify(e.junta) }) });
+    const otra = spawnSync(process.execPath, [CLI, "correr", "--db", e.db, "--bitacora", e.bitacora, "--hoy", "2026-10-13"], { encoding: "utf8", env: e.env({ FINCO_PRUEBA_LLAMADAS: JSON.stringify(e.junta) }) });
     assert.equal(otra.status, 0, otra.stderr);
     assert.equal(readdirSync(e.bitacora).filter((n) => n.startsWith("junta")).join(), "junta.json");
     assert.equal(leerJunta(e.bitacora).junta.fecha, "2026-10-13");
@@ -214,7 +214,7 @@ test("la novena llamada de una corrida se niega sin gastar sobre; la bandera no 
   try {
     await sembrado(e);
     const nueve = Array.from({ length: 9 }, () => "deuda-total");
-    const r = e.correr({ FAKE_LLAMADAS: JSON.stringify(nueve) });
+    const r = e.correr({ FINCO_PRUEBA_LLAMADAS: JSON.stringify(nueve) });
     assert.equal(r.status, 0, r.stderr);
     const l = lineasDe(e.bitacora);
     assert.equal(l.filter((x) => x.resultado === "emitido").length, TOPE_MAX_POR_CORRIDA);
@@ -286,7 +286,7 @@ test("una consulta de «Tu semana» que llega a media junta se niega por el cand
   const e = entorno();
   try {
     await sembrado(e);
-    const junta = spawn(process.execPath, [CLI, "correr", "--db", e.db, "--bitacora", e.bitacora, "--hoy", HOY], { env: e.env({ FAKE_LLAMADAS: JSON.stringify(e.junta), FAKE_DEMORA_MS: "1500" }), stdio: "ignore" });
+    const junta = spawn(process.execPath, [CLI, "correr", "--db", e.db, "--bitacora", e.bitacora, "--hoy", HOY], { env: e.env({ FINCO_PRUEBA_LLAMADAS: JSON.stringify(e.junta), FINCO_PRUEBA_DEMORA_MS: "1500" }), stdio: "ignore" });
     const termino = new Promise((r) => junta.once("close", r));
     for (let i = 0; i < 100 && !existsSync(join(e.bitacora, "consulta.lock")); i++) await new Promise((r) => setTimeout(r, 50));
     const c = await consultarAlCFO({ pregunta: "¿Cómo voy?", db: e.db, bitacora: e.bitacora, hoy: HOY, env: e.env() });
@@ -300,7 +300,7 @@ test("si claude falla, la junta guardada dice el motivo y no hay aviso de junta 
   const e = entorno();
   try {
     await sembrado(e);
-    const r = e.correr({ FAKE_MODO: "falla" }, ["correr", "--notificar"]);
+    const r = e.correr({ FINCO_PRUEBA_MODO: "falla" }, ["correr", "--notificar"]);
     assert.equal(r.status, 1);
     assert.equal(existsSync(e.osascript), false);
     assert.equal(leerJunta(e.bitacora).junta.motivo, "claude-fallo");

@@ -13,7 +13,7 @@ import { sembrarHogar, HOY } from "../../../tests/fixtures/tablero-hogar/sembrar
 import { manejar } from "../app-local/app.mjs";
 import { huellaDeSobre, lineaDeBitacora, TOPE_SOBRES_POR_MES } from "./bitacora.mjs";
 import { abrirBitacora, leerBitacora } from "./bitacora-disco.mjs";
-import { argumentosDeClaude, entradaDeLaConsulta, gastoDeLasLineas, juzgarPregunta, pedidoDeJunta, respuestaDeLaSalida, sobresDelPaso } from "./consulta-cfo.mjs";
+import { argumentosDeClaude, entornoDeClaude, entradaDeLaConsulta, gastoDeLasLineas, juzgarPregunta, pedidoDeJunta, respuestaDeLaSalida, sobresDelPaso } from "./consulta-cfo.mjs";
 import { instruccionesDelCFO, META_SOBRES_DE_LA_JUNTA, PASOS_DE_LA_JUNTA } from "./junta.mjs";
 import { conNombresReales, mapaDeNombres } from "./nombres-en-pantalla.mjs";
 import { cabeOtraVuelta, crearAlmacenDeHilos, MAX_CARACTERES_DEL_HILO, MAX_HILOS, MAX_VUELTAS, VIDA_SIN_USO_MS } from "./hilo-cfo.mjs";
@@ -23,8 +23,8 @@ import { correrJuntaSola } from "./junta-sola.mjs";
 
 const RAIZ = resolve(import.meta.dirname, "../../..");
 
-// El `claude` falso: vuelca su argv, su cwd y la pregunta (por stdin) en FAKE_LOG, levanta el servidor
-// que le nombra --mcp-config y llama las herramientas de FAKE_LLAMADAS, como lo haría el modelo.
+// El `claude` falso: vuelca su argv, su cwd y la pregunta (por stdin) en FINCO_PRUEBA_LOG, levanta el servidor
+// que le nombra --mcp-config y llama las herramientas de FINCO_PRUEBA_LLAMADAS, como lo haría el modelo.
 const CLAUDE_FALSO = `#!/usr/bin/env node
 import { appendFileSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
@@ -33,9 +33,9 @@ const argv = process.argv.slice(2);
 let pregunta = "";
 for await (const d of process.stdin) pregunta += d;
 const salir = (o) => { process.stdout.write(JSON.stringify(o)); };
-writeFileSync(process.env.FAKE_LOG, JSON.stringify({ argv, cwd: process.cwd(), pregunta }));
-if (process.env.FAKE_MODO === "falla") process.exit(1);
-if (process.env.FAKE_MODO === "basura") { process.stdout.write("no es json"); process.exit(0); }
+writeFileSync(process.env.FINCO_PRUEBA_LOG, JSON.stringify({ argv, cwd: process.cwd(), pregunta, env: process.env }));
+if (process.env.FINCO_PRUEBA_MODO === "falla") process.exit(1);
+if (process.env.FINCO_PRUEBA_MODO === "basura") { process.stdout.write("no es json"); process.exit(0); }
 const cfg = JSON.parse(argv[argv.indexOf("--mcp-config") + 1]);
 const [nombre, srv] = Object.entries(cfg.mcpServers)[0];
 const hijo = spawn(srv.command, srv.args, { stdio: ["pipe", "pipe", "inherit"] });
@@ -44,10 +44,10 @@ const rpc = async (id, method, params) => { hijo.stdin.write(JSON.stringify({ js
 await rpc(1, "initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "falso", version: "1" } });
 const respuestas = [];
 let id = 2;
-for (const name of JSON.parse(process.env.FAKE_LLAMADAS ?? "[]")) respuestas.push((await rpc(id++, "tools/call", { name, arguments: {} })).result);
+for (const name of JSON.parse(process.env.FINCO_PRUEBA_LLAMADAS ?? "[]")) respuestas.push((await rpc(id++, "tools/call", { name, arguments: {} })).result);
 hijo.stdin.end();
 const negadas = respuestas.filter((r) => r.isError).length;
-salir({ type: "result", is_error: false, structured_output: { respuesta: "Respuesta de prueba: " + respuestas.length + " llamadas, " + negadas + " negadas." + (process.env.FAKE_EXTRA ?? "") } });
+salir({ type: "result", is_error: false, structured_output: { respuesta: "Respuesta de prueba: " + respuestas.length + " llamadas, " + negadas + " negadas." + (process.env.FINCO_PRUEBA_EXTRA ?? "") } });
 `;
 
 function entorno() {
@@ -59,14 +59,14 @@ function entorno() {
   writeFileSync(join(bin, "claude"), CLAUDE_FALSO);
   chmodSync(join(bin, "claude"), 0o755);
   const bitacora = join(dir, "bitacora");
-  const env = (extra = {}) => ({ ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, FAKE_LOG: join(log, "claude.json"), ...extra });
+  const env = (extra = {}) => ({ ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, FINCO_PRUEBA_LOG: join(log, "claude.json"), ...extra });
   return { dir, hogar, bitacora, log: join(log, "claude.json"), env, limpiar: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
 async function app(e, { llamadas = [], modo, extra = {}, hilos } = {}) {
   const rutas = { db: join(e.hogar, "s.sqlite"), local: join(e.hogar, "local.json"), store: join(e.hogar, "store.json"), sesion: join(e.hogar, "sesion.json"), taxonomia: join(RAIZ, "taxonomy.json"), raiz: e.hogar, etiquetas: join(e.hogar, "etiquetas.json"), recurrentes: join(e.hogar, "recurrentes.json") };
   if (!existsSync(rutas.db)) await sembrarHogar(rutas.db, { raiz: RAIZ });
-  const ctx = { rutas, hoy: HOY, bitacora: e.bitacora, apagar() {}, ...(hilos ? { hilos } : {}), consultaCFO: { env: e.env({ FAKE_LLAMADAS: JSON.stringify(llamadas), ...(modo ? { FAKE_MODO: modo } : {}) }), ...extra } };
+  const ctx = { rutas, hoy: HOY, bitacora: e.bitacora, apagar() {}, ...(hilos ? { hilos } : {}), consultaCFO: { env: e.env({ FINCO_PRUEBA_LLAMADAS: JSON.stringify(llamadas), ...(modo ? { FINCO_PRUEBA_MODO: modo } : {}) }), ...extra } };
   const post = (ruta, cuerpo) => manejar({ metodo: "POST", ruta, cuerpo, ctx });
   return { rutas, post, preguntar: (pregunta, extra = {}) => post("/semana/preguntar", { pregunta, ...extra }), ver: () => manejar({ metodo: "GET", ruta: "/semana", cuerpo: {}, ctx }) };
 }
@@ -309,7 +309,7 @@ test("una segunda consulta mientras otra corre se niega: un solo servidor del as
 test("los nombres reales sólo en pantalla: el modelo ve «tarjeta A» y la página dice «Alfa sint»; un seudónimo desconocido queda como vino", async () => {
   const e = entorno();
   try {
-    const { preguntar } = await app(e, { llamadas: ["deuda-total"], extra: { env: e.env({ FAKE_LLAMADAS: JSON.stringify(["deuda-total"]), FAKE_EXTRA: " Paga primero la tarjeta A, luego Tarjeta B y el préstamo 1. La tarjeta Z y la tarjeta a tiempo no existen." }) } });
+    const { preguntar } = await app(e, { llamadas: ["deuda-total"], extra: { env: e.env({ FINCO_PRUEBA_LLAMADAS: JSON.stringify(["deuda-total"]), FINCO_PRUEBA_EXTRA: " Paga primero la tarjeta A, luego Tarjeta B y el préstamo 1. La tarjeta Z y la tarjeta a tiempo no existen." }) } });
     const r = await preguntar(PREGUNTA);
     assert.match(r.cuerpo, /Paga primero la tarjeta Alfa sint, luego Tarjeta Beta sint y el préstamo /);
     assert.match(r.cuerpo, /La tarjeta Z y la tarjeta a tiempo no existen/);
@@ -378,7 +378,7 @@ test("el hilo entero tiene su propio tope de caracteres: pasarse abre un hilo nu
   try {
     const { hilos } = almacenConReloj();
     const larga = "x".repeat(1900);
-    const { preguntar } = await app(e, { hilos, extra: { env: e.env({ FAKE_LLAMADAS: "[]", FAKE_EXTRA: larga }) } });
+    const { preguntar } = await app(e, { hilos, extra: { env: e.env({ FINCO_PRUEBA_LLAMADAS: "[]", FINCO_PRUEBA_EXTRA: larga }) } });
     let r = await preguntar("Pregunta 1");
     for (let i = 2; i <= 5; i++) r = await preguntar(`Pregunta ${i}`, { hilo: hiloDe(r) });
     assert.match(r.cuerpo, /Vuelta 5 de 6/);
@@ -454,7 +454,7 @@ test("los nombres reales no llegan a stdin ni a argv en la vuelta siguiente: la 
   const e = entorno();
   try {
     const { hilos } = almacenConReloj();
-    const { preguntar } = await app(e, { hilos, extra: { env: e.env({ FAKE_LLAMADAS: "[]", FAKE_EXTRA: " Paga primero la tarjeta A y luego el préstamo 1." }) } });
+    const { preguntar } = await app(e, { hilos, extra: { env: e.env({ FINCO_PRUEBA_LLAMADAS: "[]", FINCO_PRUEBA_EXTRA: " Paga primero la tarjeta A y luego el préstamo 1." }) } });
     const uno = await preguntar("¿Qué pago primero?");
     assert.match(uno.cuerpo, /Paga primero la tarjeta Alfa sint/);
     const dos = await preguntar("¿Y después?", { hilo: hiloDe(uno) });
@@ -564,7 +564,7 @@ test("puras: el stdin sin vueltas es la pregunta sola y el tope junta vueltas y 
 
 async function juntaSola(e, extra = {}) {
   const antes = { ...process.env };
-  Object.assign(process.env, e.env({ FAKE_LLAMADAS: JSON.stringify(["deuda-total"]), FAKE_EXTRA: " Paga primero la tarjeta A.", ...extra }));
+  Object.assign(process.env, e.env({ FINCO_PRUEBA_LLAMADAS: JSON.stringify(["deuda-total"]), FINCO_PRUEBA_EXTRA: " Paga primero la tarjeta A.", ...extra }));
   try { return await correrJuntaSola({ db: join(e.hogar, "s.sqlite"), bitacora: e.bitacora, hoy: HOY }); }
   finally {
     for (const k of Object.keys(process.env)) if (!(k in antes)) delete process.env[k];
@@ -646,11 +646,73 @@ test("sin junta guardada, o con una junta que falló, no hay botón y un envío 
     assert.equal(formDeLaJunta((await ver()).cuerpo), null);
     assert.match((await preguntar("", { junta_guardada: "1" })).cuerpo, /Esta junta ya no se puede seguir en una conversación/);
 
-    assert.equal((await juntaSola(e, { FAKE_MODO: "falla" })).ok, false);
+    assert.equal((await juntaSola(e, { FINCO_PRUEBA_MODO: "falla" })).ok, false);
     const pagina = (await ver()).cuerpo;
     assert.match(pagina, /data-junta-cfo-negada/);
     assert.equal(formDeLaJunta(pagina), null);
     assert.match((await preguntar("", { junta_guardada: "1" })).cuerpo, /Esta junta ya no se puede seguir en una conversación/);
     assert.equal(hilos.tamano, 0);
   } finally { e.limpiar(); }
+});
+
+// Intent (FINC-212 A1): every advisor run gets the whole server except a step button (its own tools), and a run with no
+// typed question tells the server so, so proponer-cambio is gone from it.
+test("argumentosDeClaude: --origen y --allowedTools por tipo de corrida", () => {
+  const base = { db: "/x/l.sqlite", bitacora: "/x/b" };
+  const de = (a, bandera) => a.slice(a.indexOf(bandera) + 1);
+  const srv = (a) => JSON.parse(a[a.indexOf("--mcp-config") + 1]).mcpServers["finanzas-asesor"].args;
+  const val = (a, k) => a[a.indexOf(k) + 1];
+
+  const escrita = argumentosDeClaude(base);
+  assert.equal(val(srv(escrita), "--origen"), "semana");
+  assert.equal(val(escrita, "--allowedTools"), "mcp__finanzas-asesor");
+
+  const completa = argumentosDeClaude({ ...base, ...pedidoDeJunta("completa") });
+  assert.equal(val(srv(completa), "--origen"), "junta");
+  assert.equal(val(completa, "--allowedTools"), "mcp__finanzas-asesor", "la junta completa lleva el servidor entero");
+
+  const paso = argumentosDeClaude({ ...base, ...pedidoDeJunta("deuda-total") });
+  assert.equal(val(srv(paso), "--origen"), "junta");
+  assert.deepEqual(de(paso, "--allowedTools").slice(0, 1), ["mcp__finanzas-asesor__deuda-total"]);
+  assert.equal(paso.indexOf("--allowedTools") + 2, paso.indexOf("--setting-sources"), "un paso permite sólo su herramienta");
+
+  const doble = argumentosDeClaude({ ...base, ...pedidoDeJunta("cuando-libre-de-deudas") });
+  const permitidas = doble.slice(doble.indexOf("--allowedTools") + 1, doble.indexOf("--setting-sources"));
+  assert.deepEqual(permitidas, ["mcp__finanzas-asesor__alcanza-este-mes", "mcp__finanzas-asesor__cuando-libre-de-deudas"]);
+});
+
+// Intent (FINC-212 A2): claude gets an explicit environment and the no-extra-traffic switch, whatever the parent holds.
+test("entornoDeClaude: sólo lo que claude necesita, y el interruptor de tráfico no esencial siempre", () => {
+  const padre = {
+    PATH: "/usr/bin:/bin", HOME: "/Users/ejemplo", TMPDIR: "/var/folders/xx/T/", USER: "ejemplo", LOGNAME: "ejemplo", LANG: "es_MX.UTF-8",
+    ANTHROPIC_API_KEY: "sk-ant-ejemplo", HTTPS_PROXY: "http://127.0.0.1:3128",
+    AWS_SECRET_ACCESS_KEY: "no-sale", GITHUB_TOKEN: "no-sale", SSH_AUTH_SOCK: "/tmp/agent.1", FINCO_DATOS: "/algun/hogar",
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "0", CLAUDE_CODE_USE_BEDROCK: "1",
+  };
+  assert.deepEqual(entornoDeClaude(padre), {
+    PATH: "/usr/bin:/bin", HOME: "/Users/ejemplo", TMPDIR: "/var/folders/xx/T/", USER: "ejemplo", LOGNAME: "ejemplo", LANG: "es_MX.UTF-8",
+    ANTHROPIC_API_KEY: "sk-ant-ejemplo", HTTPS_PROXY: "http://127.0.0.1:3128",
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+  });
+  assert.deepEqual(entornoDeClaude({}), { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" });
+});
+
+test("el claude lanzado recibe el entorno armado: sin secretos del padre y con el interruptor puesto", async () => {
+  const e = entorno();
+  const puestas = { AWS_SECRET_ACCESS_KEY: "no-sale-aws", GITHUB_TOKEN: "no-sale-gh", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "0" };
+  const previas = Object.fromEntries(Object.keys(puestas).map((k) => [k, process.env[k]]));
+  try {
+    Object.assign(process.env, puestas);
+    const { preguntar } = await app(e, { llamadas: ["deuda-total"] });
+    const r = await preguntar(PREGUNTA);
+    assert.match(r.cuerpo, /Respuesta de prueba/);
+    const { env } = JSON.parse(readFileSync(e.log, "utf8"));
+    assert.equal(env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC, "1");
+    for (const k of ["AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN"]) assert.equal(k in env, false, `${k} llegó a claude`);
+    assert.equal(env.HOME, process.env.HOME);
+    assert.equal(env.PATH.split(delimiter)[0], join(e.dir, "bin"));
+  } finally {
+    for (const [k, v] of Object.entries(previas)) v === undefined ? delete process.env[k] : (process.env[k] = v);
+    e.limpiar();
+  }
 });

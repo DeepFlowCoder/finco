@@ -131,7 +131,7 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/asesor/ledger-sintetico.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["CRUDOS_SINTETICOS"] },
   { archivo: "scripts/lib/asesor/nombres-en-pantalla.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["mapaDeNombres"] },
   { archivo: "scripts/lib/asesor/propuestas-disco.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["SUBDIR_PROPUESTAS"] },
-  { archivo: "scripts/lib/asesor/propuestas.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["VERSION_PROPUESTA","ORIGEN_DE_PROPUESTA","FUENTE_DE_PROPUESTA","ESTADOS_GUARDADOS","normalizarRespuesta","claveDeInstancia","esperaVigente","caducaEn"] },
+  { archivo: "scripts/lib/asesor/propuestas.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["VERSION_PROPUESTA","ORIGENES_DE_PROPUESTA","ORIGEN_POR_OMISION","FUENTE_DE_PROPUESTA","ESTADOS_GUARDADOS","normalizarRespuesta","claveDeInstancia","esperaVigente","caducaEn"] },
   { archivo: "scripts/lib/asesor/propuestas.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["POR_STDIN","esCampoDeDinero","huellaDePropuesta"] },
   { archivo: "scripts/lib/atajo-disco.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["MAX_RECIBIDOS","rutasDeAtajo"] },
   { archivo: "scripts/lib/atajo-gasto-archivo.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["ARCHIVO_LLAVE","ARCHIVO_PENDIENTE","variable","enMiIphone","atajo"] },

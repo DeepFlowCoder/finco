@@ -334,7 +334,7 @@ function identidadesDelModelo(modelo, clave) {
  * disco), `propuestas` (las que ya hay) y `borradores` (el arreglo donde quedan las nuevas).
  */
 export function proponerCambio(modelo, { respuestas } = {}, ctx = {}) {
-  const { clave = null, creado_en = null, hoy = modelo.hoy, nuevoId = null, propuestas = [], borradores = null, ahora = new Date() } = ctx;
+  const { clave = null, creado_en = null, hoy = modelo.hoy, nuevoId = null, propuestas = [], borradores = null, ahora = new Date(), origen } = ctx;
   if (typeof clave !== "string" || clave.length < 32) throw new Error("clave-ausente");
   if (typeof nuevoId !== "function" || !Array.isArray(borradores) || typeof creado_en !== "string") throw new Error("sin-disco-de-propuestas");
   if (!Array.isArray(respuestas) || respuestas.length < 1 || respuestas.length > MAX_RESPUESTAS_POR_LOTE) throw new Error("lote-invalido");
@@ -345,7 +345,7 @@ export function proponerCambio(modelo, { respuestas } = {}, ctx = {}) {
   });
   const juicios = juzgarLote({
     respuestas, instancias, identidades: identidadesDelModelo(modelo, clave),
-    suprimidas: instanciasSuprimidas(propuestas, ahora), hoy, seguros: modelo.seguros ?? [],
+    suprimidas: instanciasSuprimidas(propuestas, ahora), hoy, seguros: modelo.seguros ?? [], origen,
   });
   const salida = juicios.map((j) => {
     let id = null;

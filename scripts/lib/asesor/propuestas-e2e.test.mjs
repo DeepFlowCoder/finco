@@ -14,7 +14,7 @@ import { DatabaseSync } from "node:sqlite";
 import { hablarConServidor } from "./probar.mjs";
 import { aplicarPropuesta, descartarPropuesta } from "./aplicar-propuesta.mjs";
 import { abrirPropuestas, purgarCaducadas } from "./propuestas-disco.mjs";
-import { conEstado, estadoEfectivo, propuestaIntacta, sellarPropuesta } from "./propuestas.mjs";
+import { conEstado, estadoEfectivo, propuestaIntacta, sellarPropuesta, validarPropuesta } from "./propuestas.mjs";
 import { lineaDeBitacora, huellaDeSobre, marcaDeTiempo, TOPE_SOBRES_POR_MES } from "./bitacora.mjs";
 import { hoyLocal } from "../fecha-local.mjs";
 
@@ -362,6 +362,35 @@ test("§PROP-CLI · no existe «aplicar todas»: un id que no es id, o dos ids, 
   const fuente = readFileSync(GUION, "utf8").replace(/^\s*#.*$/gm, "");
   assert.doesNotMatch(fuente, /for\s+\w+\s+in|while\s+read|xargs/, "el guion no itera propuestas");
 });
+
+// Intent (FINC-212 A1): a run with no typed question must not leave a proposal; a proposal records where it came from.
+test("§PROP-ORIGEN · `--origen junta` quita proponer-cambio de la lista y lo niega con motivo cerrado; semana y escritorio lo dejan y sellan su origen", conTemporal(async (dir, m) => {
+  const llamada = [["proponer-cambio", { respuestas: [{ pregunta_id: "nivel-de-ajuste", respuesta: "agresivo" }] }]];
+  const nombres = (r) => r.respuestas.find((x) => x.id === 2).result.tools.map((t) => t.name);
+
+  const junta = await hablarConServidor({ dbPath: m.db, bitacora: m.bit, hoy: HOY, origen: "junta", llamadas: llamada });
+  assert.equal(nombres(junta).includes("proponer-cambio"), false);
+  assert.equal(nombres(junta).length, 10);
+  const negada = junta.respuestas.find((x) => x.id === 3).result;
+  assert.deepEqual([negada.isError, JSON.parse(negada.content[0].text)], [true, { error: "propuesta-no-permitida" }]);
+  assert.equal(existsSync(join(m.bit, "propuestas")) ? readdirSync(join(m.bit, "propuestas")).length : 0, 0, "una junta no deja propuesta");
+  const lineas = readFileSync(join(m.bit, "bitacora.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  assert.deepEqual(lineas.map((l) => [l.herramienta, l.resultado, l.motivo]), [["proponer-cambio", "rechazado", "herramienta-rechazada"]]);
+
+  for (const [origen, esperado] of [["semana", "semana"], [undefined, "escritorio"]]) {
+    const r = await hablarConServidor({ dbPath: m.db, bitacora: m.bit, hoy: HOY, origen, llamadas: llamada });
+    assert.equal(nombres(r).includes("proponer-cambio"), true);
+    assert.equal(nombres(r).length, 11);
+    assert.equal(sobre(r.respuestas.find((x) => x.id === 3)).n_propuestas, 1);
+    const d = join(m.bit, "propuestas");
+    const ultimo = readdirSync(d).sort().at(-1);
+    const guardada = JSON.parse(readFileSync(join(d, ultimo), "utf8"));
+    assert.equal(guardada.origen, esperado);
+    assert.equal(validarPropuesta(guardada), null, "el archivo con su origen real es válido");
+    if (origen) rmSync(join(d, ultimo));
+  }
+  assert.equal(validarPropuesta({ ...JSON.parse(readFileSync(join(m.bit, "propuestas", readdirSync(join(m.bit, "propuestas")).sort().at(-1)), "utf8")), origen: "otro" }), "origen-invalido");
+}));
 
 test("§PROP-PURGA · el canary purga SÓLO las caducadas; la que espera su extensión y la aplicada se quedan", () => {
   const dir = mkdtempSync(join(tmpdir(), "asesor-purga-"));

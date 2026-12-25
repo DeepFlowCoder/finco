@@ -37,7 +37,14 @@ import { CAMPOS, columnaDeCampo } from "../verificacion.mjs";
 import { NIVELES_DE_AJUSTE } from "../presupuesto-modelo.mjs";
 
 export const VERSION_PROPUESTA = 1;
-export const ORIGEN_DE_PROPUESTA = "claude-desktop";
+/**
+ * De dónde salió una propuesta: `semana` es una pregunta tecleada en «Tu semana», `escritorio` el servidor usado desde
+ * Claude Desktop, `junta` una corrida sin pregunta (que no puede proponer: queda aquí para que un archivo con ese
+ * origen se lea como lo que es). `claude-desktop` es el valor que escribían las versiones anteriores.
+ */
+export const ORIGENES_DE_PROPUESTA = Object.freeze(["junta", "semana", "escritorio"]);
+export const ORIGEN_POR_OMISION = "escritorio";
+const ORIGENES_LEIBLES = Object.freeze([...ORIGENES_DE_PROPUESTA, "claude-desktop"]);
 /** Una entrevista es PALABRA, no documento: registra y no verifica (`FUENTES_QUE_VERIFICAN`). */
 export const FUENTE_DE_PROPUESTA = "declarado";
 export const POR_STDIN = "por-stdin";
@@ -248,7 +255,7 @@ export const claveDeInstancia = (preguntaId, huella) => `${preguntaId}|${huella 
  * @param {Array<object>} [o.seguros]     las filas de `seguro` (una respuesta que da de alta uno no pisa otra)
  * @returns {Array<{pregunta_id:string|null, deuda:string|null, errores:string[], borrador:object|null}>}
  */
-export function juzgarLote({ respuestas, instancias, identidades, suprimidas, hoy, seguros = [] }) {
+export function juzgarLote({ respuestas, instancias, identidades, suprimidas, hoy, seguros = [], origen = ORIGEN_POR_OMISION }) {
   const abiertas = new Set(instancias.map((x) => claveDeInstancia(x.pregunta.id, x.huella_identidad)));
   const vistas = new Set();
   const mesHoy = String(hoy).slice(0, 7);
@@ -303,7 +310,7 @@ export function juzgarLote({ respuestas, instancias, identidades, suprimidas, ho
     const { campos, cifras, espera, errores } = camposDePuerta(pregunta, accion, { entidad, etiqueta, valor: n.valor, mesHoy, hoy, seguros });
     if (errores.length) return salida(errores, null, deuda);
     return salida([], {
-      version: VERSION_PROPUESTA, origen: ORIGEN_DE_PROPUESTA,
+      version: VERSION_PROPUESTA, origen,
       pregunta_id: pregunta.id, bloque: pregunta.bloque,
       entidad, etiqueta, seudonimo: deuda, huella_identidad: sujeto ? huella : null,
       accion, respuesta: n.valor, campos, cifras,
@@ -342,7 +349,7 @@ export function validarPropuesta(p) {
   if (p.version !== VERSION_PROPUESTA) return "version-desconocida";
   if (!RE_PROPUESTA.test(String(p.id))) return "id-invalido";
   if (!RE_TS.test(String(p.creado_en))) return "creado-en-invalido";
-  if (p.origen !== ORIGEN_DE_PROPUESTA) return "origen-invalido";
+  if (!ORIGENES_LEIBLES.includes(p.origen)) return "origen-invalido";
   if (p.fuente !== FUENTE_DE_PROPUESTA) return "fuente-invalida";
   const pregunta = preguntaPorId(p.pregunta_id);
   if (!pregunta || pregunta.bloque !== p.bloque) return "pregunta-desconocida";
