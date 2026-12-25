@@ -101,14 +101,17 @@ addEventListener("message", (e) => { views[e.data.view] = e.data; document.query
   const chrome = process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "google-chrome";
   // The window holds every frame, so none is an off-screen frame Chrome may throttle. The virtual-time budget lets the
   // frames' messages arrive before Chrome dumps the DOM; the time bound only turns a hung Chrome into a named failure.
+  // --test-type: Chrome on macOS ends a shutdown that takes over 10 s with exit code 2 («Teardown watchdog expired»,
+  // chrome/browser/shutdown_watchdog_mac.cc in Chrome 159), after it has already dumped the DOM, and a loaded Mac takes
+  // that long. The watchdog stands down for a test harness, which this is.
   const height = views.reduce((sum, v) => sum + v.height, 0) + 200;
-  const run = spawnSync(chrome, ["--headless", "--disable-gpu", "--hide-scrollbars", "--disable-background-networking", "--disable-extensions",
+  const run = spawnSync(chrome, ["--headless", "--test-type", "--disable-gpu", "--hide-scrollbars", "--disable-background-networking", "--disable-extensions",
     "--use-mock-keychain", "--password-store=basic", `--user-data-dir=${join(dir, "chrome-profile")}`, `--window-size=1000,${height}`,
     "--virtual-time-budget=10000", "--dump-dom", pathToFileURL(host).href],
   { encoding: "utf8", timeout: 120000, env: { ...process.env, HOME: dir } });
   if (run.error?.code === "ENOENT" && !process.env.CI) { t.skip("Chrome is not installed"); return null; }
   assert.ifError(run.error);
-  assert.equal(run.status, 0, "Chrome must render the pages");
+  assert.equal(run.status, 0, `Chrome must render the pages. The last lines it wrote:\n${run.stderr.trim().split("\n").slice(-5).join("\n")}`);
   const output = /<output>(.*?)<\/output>/s.exec(run.stdout);
   assert.ok(output, "the frames reported where they stopped");
   return JSON.parse(decodeURIComponent(output[1]));
