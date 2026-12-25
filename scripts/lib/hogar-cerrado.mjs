@@ -13,6 +13,7 @@ import { hogarCerrado } from "./hogar-unidad.mjs";
 export { rutaHogar } from "./hogar-unidad.mjs";
 import { hoyLocal } from "./fecha-local.mjs";
 import { PUERTO_HOGAR } from "./hogar-disco.mjs";
+import { hardenServer, NO_FRAMING_DIRECTIVE } from "./server-hardening.mjs";
 
 /** The jobs that run without the captain and may be due while the household is closed. */
 const TRABAJOS = Object.freeze(["avisos", "cfo", "cfo-junta"]);
@@ -74,7 +75,7 @@ function paginaCerrado(pantalla = "finco") {
 
 const CABECERAS_CERRADO = Object.freeze({
   "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "retry-after": "10", "referrer-policy": "no-referrer",
-  "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'",
+  "x-content-type-options": "nosniff", "content-security-policy": `default-src 'none'; ${NO_FRAMING_DIRECTIVE}`,
 });
 
 /**
@@ -90,6 +91,7 @@ function servirCerrado({ crearServidor, puerto, raiz, pantalla = "finco", cadaMs
       res.end(req.method === "HEAD" ? undefined : paginaCerrado(pantalla));
       log("hogar: 503 [cerrado]");
     });
+    hardenServer(servidor);
     let reloj;
     const fin = (codigo) => { clearInterval(reloj); servidor.close(() => terminar(codigo)); servidor.closeAllConnections(); };
     reloj = setInterval(() => { if (abierto()) fin(1); }, cadaMs);

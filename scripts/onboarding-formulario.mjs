@@ -166,7 +166,7 @@ import { manejar as manejarAppLocal } from "./lib/app-local/app.mjs";
 import { peticionEsLocal, nombreDeMaquina } from "./lib/origen-local.mjs";
 import { juzgar as juzgarAppLocal, cabeceraDeSesion, MOTIVOS_DE_PORTERO, VIGENCIA_ENTRADA_MS, MAX_SESIONES } from "./lib/app-local/portero.mjs";
 import { PUERTO_APP, RUTA_DE_ENTRADA, CSP_APP_LOCAL, RUTAS as RUTAS_APP, RUTAS_CSV_ACTIVIDAD } from "./lib/app-local/contrato.mjs";
-import { TOPE_DEL_CUERPO as TOPE_RECEPCION_PDF } from "./lib/recepcion-pdf.mjs";
+import { TOPE_DEL_CUERPO as TOPE_RECEPCION_PDF } from "./lib/recepcion-pdf.mjs"; import { hardenServer, FRAME_HEADERS } from "./lib/server-hardening.mjs";
 import { leerInsumos as leerInsumosAppLocal, destinoDeEntrada } from "./lib/app-local/insumos.mjs";
 // «¿Quién eres?» en la Mac (recibo 0396): la lista de P1, un juez PURO y su pantalla.
 import { juzgarQuienMac, eleccionesDeLaMac, quienDeLaMac, MOTIVOS_DE_QUIEN } from "./lib/app-local/quien-mac.mjs";
@@ -848,12 +848,12 @@ function responder(res, codigo, cuerpo, tipo = "text/html; charset=utf-8", extra
     // La página no carga nada externo (no hay `<link>`, `<script>` ni `src=`); esta cabecera
     // lo hace CUMPLIDO por el navegador, no sólo cierto por inspección. `form-action 'self'`
     // ata el envío a este mismo receptor.
-    "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'",
+    "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     "referrer-policy": POLITICA_DE_REFERENTE,
     "cache-control": "no-store",
     // Lo propio de una superficie se SUMA después: la puerta de pagos lo usa para su CSP más
     // estricta (`frame-ancestors 'none'`), su cookie de sesión y su redirección. Nada más.
-    ...extra,
+    ...extra, ...FRAME_HEADERS, // the framing header cannot be overridden by `extra`
   });
   res.end(cuerpo);
 }
@@ -952,7 +952,7 @@ const DIR_PERSONAS_MAC = join(RAIZ_COBERTURA_APP, "data", "hogar");
 // Toda respuesta de la app lleva `nosniff` además de las cabeceras de siempre (§6.7).
 // Y SU CSP, la del receptor más `img-src 'self'` (D4, §6.5): el recorte del renglón del PDF se sirve
 // desde este mismo origen. SÓLO en este modo; las demás superficies siguen sin cargar nada.
-const CABECERAS_APP_LOCAL = Object.freeze({ "x-content-type-options": "nosniff", "content-security-policy": CSP_APP_LOCAL });
+const CABECERAS_APP_LOCAL = Object.freeze({ "x-content-type-options": "nosniff", "content-security-policy": CSP_APP_LOCAL, ...FRAME_HEADERS });
 
 /**
  * Acuña una ENTRADA y la deja en `--entrada` (0600, reemplazo atómico) para que `ops/app.sh` la
@@ -1225,7 +1225,7 @@ const servidor = createServer((req, res) => {
   }
 
   return responder(res, 404, "<!doctype html><meta charset=utf-8><p>No hay nada acá.</p>");
-});
+}); hardenServer(servidor);
 
 /** Un fallo inesperado no mata el proceso dejando al wrapper vivo y el navegador esperando. */
 function falloDelReceptor(res, e) {

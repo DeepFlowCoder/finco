@@ -20,6 +20,7 @@ import { TOPE_DEL_CUERPO } from "./recepcion-pdf.mjs";
 import { cancelarEjecuciones } from "./verificar-receptor.mjs";
 import { paginaEntradaHogar, caraDelHogar } from "./hogar-pantalla.mjs";
 import { rutaHogar } from "./hogar-unidad.mjs";
+import { hardenServer, FRAME_HEADERS } from "./server-hardening.mjs";
 
 const RAIZ_CODIGO = fileURLToPath(new URL("../../", import.meta.url));
 const fallo = (motivo) => Object.assign(new Error(motivo), { motivo });
@@ -104,6 +105,7 @@ export function leerCuerpoHogar({ metodo, ruta, tipo, crudo }) {
   return { ok: true, cuerpo: Object.fromEntries(new URLSearchParams(crudo)), formato: "form" };
 }
 
+const LIMITE_CSV = 3 * 1024 * 1024 + 65536;
 const copiaPdf = (metodo, ruta) => metodo === "POST" && ruta === RUTAS.estadosRecibirGuardar;
 
 export function crearManejadorHogar({ config, apagar, despachar = manejar, quienEs = quienEsHogar, version = exigirVersionHogar, reloj = () => new Date() }) {
@@ -208,7 +210,7 @@ export async function iniciarHogar({ args, crearServidor }) {
       // Nunca se refleja una ruta/cabecera/cuerpo del solicitante en el registro.
       console.log(`hogar: ${r.codigo} [${r.motivo ?? "respuesta"}]`);
       res.writeHead(r.codigo, { "content-type": r.tipo ?? "text/html; charset=utf-8", "cache-control": "no-store",
-        "referrer-policy": "same-origin", "x-content-type-options": "nosniff", "content-security-policy": CSP_APP_LOCAL, ...r.cabeceras });
+        "referrer-policy": "same-origin", "x-content-type-options": "nosniff", "content-security-policy": CSP_APP_LOCAL, ...r.cabeceras, ...FRAME_HEADERS });
       res.end(r.cuerpo);
       if (r.despues) res.once("finish", r.despues);
     };
@@ -217,19 +219,21 @@ export async function iniciarHogar({ args, crearServidor }) {
     // El multipart y su techo existen SÓLO para recibir un PDF; las demás rutas leen 65,536 bytes (3 MB
     // más 64 KiB las del CSV de actividad) y dan 415 a lo que no es un formulario.
     const esRecepcion = copiaPdf(req.method, ruta);
-    let limite = esRecepcion ? 65536 : RUTAS_CSV_ACTIVIDAD.includes(ruta) ? 3 * 1024 * 1024 + 65536 : 65536;
+    // Host, identity and role are judged before the first body byte of every route that takes a large body.
+    const esCuerpoGrande = esRecepcion || (req.method === "POST" && RUTAS_CSV_ACTIVIDAD.includes(ruta));
+    let limite = esRecepcion ? 65536 : esCuerpoGrande ? LIMITE_CSV : 65536;
     let negada = false;
     req.on("data", (t) => { bytes += t.length; if (bytes > limite) req.destroy(); else trozos.push(t); });
     // El techo grande sólo se abre a quien el juicio de identidad ya dejó pasar: sin esto, cualquier nodo
     // de la red cargaba hasta TOPE_DEL_CUERPO en memoria antes de su 403. Mientras tanto no se lee nada.
     // Un cuerpo vacío emite 'end' aun en pausa: por eso 'end' espera este juicio y sólo responde uno.
     let juicioPrevio = Promise.resolve();
-    if (esRecepcion) {
+    if (esCuerpoGrande) {
       req.pause();
       juicioPrevio = Promise.resolve(manejarHogar({ metodo: req.method, ruta, cabeceras: req.headers, remoto: req.socket.remoteAddress, soloJuicio: true }))
         .catch(() => ({ codigo: 500, motivo: "fallo-interno", cuerpo: "No se pudo completar. Vuelve a intentarlo." }))
         .then((r) => {
-          if (r === null) { limite = TOPE_DEL_CUERPO; req.resume(); return; }
+          if (r === null) { limite = esRecepcion ? TOPE_DEL_CUERPO : LIMITE_CSV; req.resume(); return; }
           negada = true;
           // Se drena hasta el techo de 65,536 bytes en vez de destruir el socket: cerrar con el cuerpo sin leer
           // manda un RST y el cliente pierde el 403 (ECONNRESET intermitente bajo carga).
@@ -253,6 +257,7 @@ export async function iniciarHogar({ args, crearServidor }) {
       return pedido(c.cuerpo, null, c.formato);
     });
   });
+  hardenServer(servidor);
   servidor.on("error", () => cerrar(1));
   for (const s of ["SIGTERM", "SIGINT"]) process.once(s, apagar);
   servidor.listen(config.puerto, "127.0.0.1", () => console.log("hogar: receptor encendido; sin reloj de proceso"));
