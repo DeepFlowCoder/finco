@@ -129,7 +129,7 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/asesor/cuestionario.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["TIPOS_DE_DECISION","TIPOS_DE_RESPUESTA","EXTENSIONES"] },
   { archivo: "scripts/lib/asesor/entrevista.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["bloquesPendientes"] },
   { archivo: "scripts/lib/asesor/herramientas.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["proximosCortes","alcanzaEsteMes","deudaTotal","gastoPorCategoria","porQueSubioLaDeuda","cuandoLibreDeDeudas","escenarioDeRecorte","queFaltaVerificar","siguientePregunta","proponerCambio","propuestasPendientes"] },
-  { archivo: "scripts/lib/asesor/hilo-cfo.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["esIdDeHilo","pesoDelHilo"] },
+  { archivo: "scripts/lib/asesor/hilo-cfo.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["pesoDelHilo"] },
   { archivo: "scripts/lib/asesor/hilo-cfo.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["MAX_CARACTERES_DEL_HILO","MAX_HILOS","crearAlmacenDeHilos"] },
   { archivo: "scripts/lib/asesor/junta-guardada.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["ARCHIVO_DE_LA_JUNTA","MAX_RESPUESTA"] },
   { archivo: "scripts/lib/asesor/junta-guardada.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["validarJunta"] },
