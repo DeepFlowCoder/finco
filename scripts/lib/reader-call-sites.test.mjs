@@ -5,8 +5,8 @@
 // stopping on a PDF that never finishes, failing once the bound is removed.
 // SYNTHETIC: the household is a temporary folder of invented files, and the readers are stand-ins on PATH that
 // answer their version probe and then never finish, the way a reader stuck on a damaged statement behaves. A call
-// that only starts once an earlier reader has answered gets that earlier reader as a stand-in that answers the way
-// the real one does for a one-page statement, and its test names the reader that must be the one stopped.
+// that only starts once an earlier reader has answered gets that earlier reader as a stand-in that answers with what
+// the call needs to go on (a one-page statement's page count and boxes, its page image, or nothing at all), and its test names the reader that must be the one stopped.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -39,9 +39,9 @@ let work;
 let pids;
 const saved = {};
 
-/** What a stand-in that answers prints or writes, the way the real reader does for a one-page Letter statement. */
+/** What a stand-in that answers prints or writes: a one-page Letter statement's measures and page image, or nothing. */
 const ANSWERS = {
-  // Prints nothing and succeeds, the way a reader answers for a page that has no words.
+  // Prints nothing and succeeds: the check of a statement's text counts no words or boxes and goes on to its next reader.
   quiet: [],
   // `pdfinfo <file>` prints the page count and `pdfinfo -box -f 1 -l N <file>` each page's boxes; the OCR lane measures
   // with both before it renders a page.
