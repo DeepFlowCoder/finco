@@ -7,8 +7,15 @@
 //
 // Imprime un objeto JSON por la salida estándar cuando el escenario termina.
 import AppKit
+import ObjectiveC
 import WebKit
 
+// The window frame's autosave goes to the standard defaults, which cfprefsd writes under the real ~/Library whatever
+// CFFIXED_USER_HOME or CFPREFERENCES_AVOID_DAEMON say. A suite named by an absolute path keeps its plist there, so the
+// run's standard defaults are that suite, in the run's own folder.
+let preferenciasDeLaCorrida = UserDefaults(suiteName: CommandLine.arguments[4] + "/preferencias")!
+let estandar: @convention(block) (AnyObject) -> UserDefaults = { _ in preferenciasDeLaCorrida }
+method_setImplementation(class_getClassMethod(UserDefaults.self, NSSelectorFromString("standardUserDefaults"))!, imp_implementationWithBlock(estandar))
 let args = CommandLine.arguments
 let escenario = args[1]
 let carpeta = URL(fileURLWithPath: args[4])
@@ -51,7 +58,7 @@ if escenario == "ya-encendida" {
 let v = Ventana(servidor: URL(fileURLWithPath: args[2]), apagar: URL(fileURLWithPath: args[3]),
                 ofertas: ruta("FC_OFERTAS"), cambiar: ruta("FC_CAMBIAR"), datos: ruta("FC_DATOS"),
                 ejecutable: ruta("FC_EJECUTABLE"), trasCambio: escenario == "tras-cambio" ? entorno["FC_TRAS_CAMBIO"] : nil,
-                plazoEntrada: 25, nombreMarco: nombreMarco, mostrar: false)
+                plazoEntrada: 25, nombreMarco: nombreMarco, mostrar: false, almacenEfimero: true)
 /// Las respuestas que la persona daría a los diálogos de versión, en orden; cada pregunta se anota.
 var respuestas: [Bool] = []
 v.preguntar = { titulo, cuerpo, _, responder in anotar("preguntas", titulo); anotar("cuerpos", cuerpo); responder(respuestas.isEmpty ? false : respuestas.removeFirst()) }

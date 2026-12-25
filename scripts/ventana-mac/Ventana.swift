@@ -19,6 +19,9 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     /// Si la persona la ve. Con `false` (el arnés de pruebas, o la app con FC_VENTANA_OCULTA) la ventana se
     /// ordena casi transparente y sin foco: WebKit la carga y la pinta, y no aparece ni roba el foco.
     let mostrar: Bool
+    /// WebKit keeps a persistent store under ~/Library (WebKit, Caches, HTTPStorages) named after the program; a harness run
+    /// that is not finco must leave nothing there, so it asks for a store that lives only in memory.
+    let almacenEfimero: Bool
     var window: NSWindow!
     var web: WKWebView!
     /// El enlace de entrada vigente: de él salen el host y el puerto que cuentan como «dentro».
@@ -127,7 +130,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     // `plazoEntrada`: `app.sh` espera la entrada 10 s y, si no aparece, no la imprime después; esperar
     // más sólo deja una ventana en blanco antes del aviso. Los 2 s de más cubren el arranque del shell.
     init(servidor: URL, apagar: URL, ofertas: URL? = nil, cambiar: URL? = nil, datos: URL? = nil, ejecutable: URL? = nil,
-         trasCambio: String? = nil, plazoEntrada: TimeInterval = 12, nombreMarco: String = "finco", mostrar: Bool = true) {
+         trasCambio: String? = nil, plazoEntrada: TimeInterval = 12, nombreMarco: String = "finco", mostrar: Bool = true, almacenEfimero: Bool = false) {
         self.servidor = servidor
         self.apagar = apagar
         self.ofertas = ofertas
@@ -139,6 +142,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         self.plazoEntrada = plazoEntrada
         self.nombreMarco = nombreMarco
         self.mostrar = mostrar
+        self.almacenEfimero = almacenEfimero
     }
 
     /// Pone la ventana delante. Oculta, sin activar la app: el alfa ya la dejó casi transparente al crearla.
@@ -158,6 +162,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     func applicationDidFinishLaunching(_ n: Notification) {
         NSApp.mainMenu = menu()
         let configuracion = WKWebViewConfiguration()
+        if almacenEfimero { configuracion.websiteDataStore = .nonPersistent() }
         // finco's pages show the update control only where someone answers `finco-ventana:`: this window.
         // WebKit keeps a `Cache-Control: no-store` page in its back-forward cache unless it came over https
         // (BackForwardCache::canCacheFrame), and this window loads http://127.0.0.1: Back would show a page drawn
