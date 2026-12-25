@@ -8,11 +8,12 @@ import { createHash, generateKeyPairSync } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { leerLlaves } from "./firma-version.mjs";
+import { leerLlaves, leerRevocadas } from "./firma-version.mjs";
 import { idDeLlave } from "./firma-formato.mjs";
 import { armarFirma, firmarConPem } from "../../ops/dev/firma/firmar-version.mjs";
-import { exigirSinLlave, registrarLlave } from "../../ops/dev/firma/ceremonia.mjs";
+import { exigirSinLlave, registrarLlave, registrarRevocacion } from "../../ops/dev/firma/ceremonia.mjs";
 import { verificarBorrador } from "../../ops/dev/firma/verificar-borrador.mjs";
+import { ENTRAR, mostrarYBorrar, SALIR } from "../../ops/dev/firma/pantalla-efimera.mjs";
 import { exigirLlavesDeLanzamiento } from "../../ops/dev/firma/formato-dev.mjs";
 
 const carpeta = mkdtempSync(join(tmpdir(), "firma-lanzamiento-"));
@@ -71,4 +72,48 @@ test("the shipped keys file holds the maintainer's Secure Enclave and recovery p
     ["recuperacion", "be2dbae1a255efb7657c50812343f8c9e3fcbee884be1fec13e4e364c293198d"],
   ]);
   assert.doesNotThrow(() => exigirLlavesDeLanzamiento());
+});
+
+// Intent: FINC-212 part firma-mas-estricta, «keep the recovery key's PEM out of the terminal's scrollback after the ceremony».
+const terminalFalsa = () => {
+  const eventos = [];
+  return { eventos, escribir: (t) => eventos.push(["escribir", t]), esperarEnter: () => eventos.push(["enter"]), cerrar: () => eventos.push(["cerrar"]) };
+};
+
+test("the secret is drawn inside the alternate screen and erased with the scrollback once Enter is pressed", () => {
+  const t = terminalFalsa();
+  assert.deepEqual(mostrarYBorrar(recuperacion.pem, "pulsa Enter", t), { ok: true });
+  const [mostrar, enter, borrar] = t.eventos;
+  assert.equal(mostrar[1].startsWith(ENTRAR), true);
+  assert.ok(mostrar[1].includes(recuperacion.pem));
+  assert.equal(enter[0], "enter");
+  assert.equal(borrar[1], SALIR);
+  assert.ok(ENTRAR.includes("\x1b[?1049h") && SALIR.includes("\x1b[?1049l") && SALIR.includes("\x1b[3J") && SALIR.includes("\x1b[2J"));
+  assert.ok(!SALIR.includes("BEGIN"), "the erase writes none of the secret");
+});
+
+test("the screen is erased even when waiting for Enter fails, and with no terminal nothing is written", () => {
+  const t = terminalFalsa();
+  t.esperarEnter = () => { throw new Error("cerrada"); };
+  assert.throws(() => mostrarYBorrar("secreto", "aviso", t), /cerrada/);
+  assert.equal(t.eventos.at(-2)[1], SALIR);
+  assert.deepEqual(mostrarYBorrar("secreto", "aviso", null), { ok: false, motivo: "sin-terminal" });
+});
+
+test("revocar adds a key id to the keys file once, sorted, and refuses anything that is not an id", () => {
+  const f = join(carpeta, "revocar.json");
+  registrarLlave(enclave.spki, "enclave", f);
+  registrarRevocacion(recuperacion.id, f);
+  registrarRevocacion(enclave.id, f);
+  assert.deepEqual(JSON.parse(readFileSync(f, "utf8")).revocadas, [enclave.id, recuperacion.id].sort());
+  assert.throws(() => registrarRevocacion(enclave.id, f), /ya está revocada/);
+  assert.throws(() => registrarRevocacion("no es un id", f), /64 caracteres/);
+  assert.equal(leerLlaves(f).length, 1, "the keys stay listed: the older reader still parses the file");
+});
+
+test("signing refuses a key the file revoked", () => {
+  const f = join(carpeta, "revocada-firma.json");
+  registrarLlave(enclave.spki, "enclave", f);
+  registrarRevocacion(enclave.id, f);
+  assert.throws(() => armarFirma({ ...base, firmador: (m) => firmarConPem(m, enclave.pem), idLlave: enclave.id, llaves: leerLlaves(f), revocadas: leerRevocadas(f) }), { codigo: "version-firma-revocada" });
 });
