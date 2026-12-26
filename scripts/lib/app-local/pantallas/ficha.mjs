@@ -5,8 +5,8 @@
 // versión ajustada tras la refutación): «La mesa» de categorizar aplicada a un registro.
 //
 // PP8 (recibo 0420): «Ver todos los datos» es el editor avanzado. Sin puntaje ni pendientes
-// repetidos. Una tarjeta nueva pregunta la fuente UNA vez, arriba de las cifras; Simular revela la de cada campo
-// cambiado (para cambiarla dato por dato) y la fecha sólo del papel elegido.
+// repetidos. Simular revela la fuente de cada campo cambiado y la fecha sólo del papel elegido. Una tarjeta
+// nueva además pregunta la fuente UNA vez, arriba de las cifras.
 // Se conserva el mismo pedido, token y acto de escritura, sin JavaScript.
 //
 // Nada se calcula ni se juzga acá: qué cambió, qué papel vale, qué se niega y qué diría el tablero
@@ -46,9 +46,10 @@ export const CSS_FICHA = `
 .reg-de-donde{display:flex;flex-direction:column;gap:4px}
 .reg-de-donde .reg-campo-t{font-size:var(--t-xs);color:var(--suave)}
 .registro .reg-de-donde select{min-height:44px;font-size:14px}
-/* A new card's statement date shows only once a statement is picked (shared or per figure); no JavaScript. */
+/* A new card shows each paper's date only once that paper is picked (shared or per figure); no JavaScript. */
 .registro .reg-fecha-condicional{display:none}
-.registro form:has(option[value="estado-de-cuenta"]:checked) .reg-fecha-condicional{display:flex}
+.registro form:has(option[value="estado-de-cuenta"]:checked) :is(.reg-seccion.reg-fecha-condicional,.reg-campo[data-papel="estado-de-cuenta"]),
+.registro form:has(option[value="contrato"]:checked) :is(.reg-seccion.reg-fecha-condicional,.reg-campo[data-papel="contrato"]){display:flex}
 .registro label.reg-op{display:flex;gap:12px;align-items:flex-start;min-height:56px;white-space:normal;padding:12px 14px;border:1px solid var(--t-linea-fuerte);border-radius:12px;background:var(--caja);cursor:pointer;margin:0}
 .registro .reg-op input{accent-color:var(--acento);margin:3px 0 0;width:18px;height:18px;flex:none}
 .reg-op:has(input:checked){border-color:var(--acento);box-shadow:inset 0 0 0 1px var(--acento)}
@@ -263,8 +264,8 @@ function deDonde(e, c) {
   if (asksSharedSource(e) && !sharedSourcePicked(e) && !elegido) return "";
   const id = `f-${c.bandera}`;
   // «Igual que arriba» only where the shared source really applies to this field.
-  const hereda = asksSharedSource(e) && c.fuentes.includes(sharedSourcePicked(e));
-  const ops = [`<option value="">${hereda ? "Igual que arriba" : "Elige"}</option>`,
+  const inherits = asksSharedSource(e) && c.fuentes.includes(sharedSourcePicked(e));
+  const ops = [`<option value="">${inherits ? "Igual que arriba" : "Elige"}</option>`,
     ...c.fuentes.map((f) => `<option value="${esc(f)}" title="${esc(f)}"${f === elegido ? " selected" : ""}>${esc(asksSharedSource(e) ? sourceLabel(f) : nombreDeFuente(f))}</option>`)].join("");
   // The save button below still carries the previous simulation: a changed source takes effect on the next Simular.
   const aviso = e.simulacion?.ok && asksSharedSource(e) ? `<span class="reg-glosa">Si lo cambias, vuelve a simular antes de dar de alta.</span>` : "";
@@ -276,10 +277,10 @@ function sharedSourceQuestion(e) {
   if (!asksSharedSource(e)) return "";
   const verificables = e.campos.filter((c) => c.verificable);
   const elegida = sharedSourcePicked(e);
-  const soloPapel = verificables.filter((c) => !(c.fuentes ?? []).includes("declarado")).map((c) => nombreDeCampo(e.entidad, c.bandera));
+  const paperOnly = verificables.filter((c) => !(c.fuentes ?? []).includes("declarado")).map((c) => nombreDeCampo(e.entidad, c.bandera));
   const errs = e.simulacion && !e.simulacion.ok ? e.simulacion.errores.filter((x) => x.cat === "falta-fuente-comun").map((x) => x.glosa) : [];
   const ops = [`<option value="">Elige</option>`, ...SHARED_SOURCES.map((f) => `<option value="${esc(f)}"${f === elegida ? " selected" : ""}>${esc(sourceLabel(f))}</option>`)].join("");
-  const glosaSolo = soloPapel.length ? ` Sólo salen de un papel: ${soloPapel.join(", ")}.` : "";
+  const glosaSolo = paperOnly.length ? ` Sólo salen de un papel: ${paperOnly.join(", ")}.` : "";
   return `<section class="reg-seccion"><h3>¿De dónde sacas estos datos?</h3><div class="reg-campo ancho${errs.length ? " reg-con-error" : ""}" data-campo="fuente-comun"><label class="reg-campo-t" for="f-comun">Lo que escribas abajo sale de</label><select id="f-comun" class="reg-entrada" name="fuente_comun">${ops}</select><span class="reg-glosa">Vale para todos los datos de ${esc(ARTICULO[e.entidad])}; puedes cambiarlo dato por dato.${esc(glosaSolo)}</span>${lineasDeError(errs)}</div></section>`;
 }
 
@@ -361,16 +362,16 @@ function campoDeNombre(e) {
 
 /** «¿De cuándo son tus papeles?»: una fecha por papel; la marca ✓ lleva la del papel. */
 function fechasDePapeles(e) {
-  // A new card renders the statement's date from the start and CSS reveals it once that source is picked: the
+  // A new card renders every paper's date from the start and CSS reveals each once that paper is picked: the
   // form has no JavaScript to add it after the pick.
-  const usados = new Set([...Object.values(e.tecleado?.fuentes_efectivas ?? e.tecleado?.fuentes ?? {}), ...(asksSharedSource(e) ? ["estado-de-cuenta"] : [])]);
+  const usados = new Set([...Object.values(e.tecleado?.fuentes_efectivas ?? e.tecleado?.fuentes ?? {}), ...(asksSharedSource(e) ? e.papeles : [])]);
   const papeles = e.papeles.filter((p) => usados.has(p));
   if (!papeles.length) return "";
   const rotulo = { "estado-de-cuenta": "Estado de cuenta: ¿de qué corte es?", contrato: "Contrato: ¿de qué fecha es?" };
   const campos = papeles.map((p) => {
     const id = `fecha-${p}`;
     const v = e.tecleado?.fechas?.[p] ?? "";
-    return `<div class="reg-campo"><label class="reg-campo-t" for="${id}">${esc(rotulo[p] ?? nombreDeFuente(p))}</label><input id="${id}" class="reg-entrada fecha-e" type="date" name="fecha.${esc(p)}" value="${esc(v)}" max="${esc(e.hoy)}"></div>`;
+    return `<div class="reg-campo${asksSharedSource(e) ? " reg-fecha-condicional" : ""}" data-papel="${esc(p)}"><label class="reg-campo-t" for="${id}">${esc(rotulo[p] ?? nombreDeFuente(p))}</label><input id="${id}" class="reg-entrada fecha-e" type="date" name="fecha.${esc(p)}" value="${esc(v)}" max="${esc(e.hoy)}"></div>`;
   }).join("");
   return `<section class="reg-seccion${asksSharedSource(e) ? " reg-fecha-condicional" : ""}"><h3>Fecha del documento elegido</h3><div class="reg-campos">${campos}</div><p class="reg-glosa">La marca <span class="reg-ok">✓</span> lleva la fecha del papel, no la de hoy; una fecha futura no se acepta. El portal y lo de memoria llevan la de hoy. Sólo llena la del papel que usaste.</p></section>`;
 }

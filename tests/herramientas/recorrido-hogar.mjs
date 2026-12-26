@@ -257,13 +257,14 @@ export async function newCardThroughForm(web, pedido, { fuente, excepciones = {}
   const pregunta = formulario?.dentro.match(/<select id="f-comun"[^>]*\bname="fuente_comun"[^>]*>([\s\S]*?)<\/select>/)?.[1] ?? null;
   if (!pregunta) return { ok: false, paso: "sin-pregunta", pregunta, respuesta: abierta };
   const sinElegir = await web.post("/registro/simular", { ...formulario.ocultos, ...pedido });
-  const conFuente = await web.post("/registro/simular", { ...formulario.ocultos, ...pedido, fuente_comun: fuente,
-    ...Object.fromEntries(Object.entries(fechas).map(([k, v]) => [`fecha.${k}`, v])) });
+  const conFuente = await web.post("/registro/simular", { ...formulario.ocultos, ...pedido, fuente_comun: fuente });
   let simulada = conFuente;
   if (Object.keys(excepciones).length) {
     const devuelto = formularios(conFuente.cuerpo).find((f) => f.action === "/registro/simular");
-    const faltan = Object.keys(excepciones).filter((k) => !devuelto?.dentro.includes(`name="f.${k}"`));
-    if (faltan.length) return { ok: false, paso: "sin-selector-por-dato", faltan, pregunta, sinElegir, respuesta: conFuente };
+    // The picker for a figure must offer the source, and the paper's date control must be served for it to reveal.
+    const faltan = [...Object.entries(excepciones).filter(([k, v]) => !new RegExp(`name="f\\.${k}"[^>]*>[\\s\\S]*?<option value="${v}"`).test(devuelto?.dentro ?? "")).map(([k]) => `f.${k}`),
+      ...Object.keys(fechas).filter((papel) => !devuelto?.dentro.includes(`name="fecha.${papel}"`)).map((papel) => `fecha.${papel}`)];
+    if (faltan.length) return { ok: false, paso: "control-ausente", faltan, pregunta, sinElegir, respuesta: conFuente };
     simulada = await web.post("/registro/simular", { ...devuelto.ocultos, ...pedido, fuente_comun: fuente,
       ...Object.fromEntries(Object.entries(excepciones).map(([k, v]) => [`f.${k}`, v])),
       ...Object.fromEntries(Object.entries(fechas).map(([k, v]) => [`fecha.${k}`, v])) });
