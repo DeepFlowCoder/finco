@@ -11,7 +11,7 @@ import { manejar } from "../../scripts/lib/app-local/app.mjs";
 const RAIZ = fileURLToPath(new URL("../../", import.meta.url)).replace(/\/$/, "");
 const DESESC = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'" };
 export const desescapar = (s) => s.replace(/&(amp|lt|gt|quot|#39);/g, (m) => DESESC[m]);
-export const tarjetas = (html) => [...html.matchAll(/<article class="pd-tarjeta" data-por-decidir-tarjeta[\s\S]*?<\/article>/g)].map((m) => m[0]);
+export const tarjetas = (html) => [...html.matchAll(/<article class="pd-tarjeta(?: pd-hecha)?" data-por-decidir-tarjeta[\s\S]*?<\/article>/g)].map((m) => m[0]);
 
 /**
  * Seeds the household `variante` in a temporary folder and calls `fn({ dir, rutas, app })`, where `app(extra)` returns

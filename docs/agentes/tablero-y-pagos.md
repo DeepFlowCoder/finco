@@ -140,6 +140,8 @@ El tablero del hogar dice su deuda (total, por cuenta) TRAS pagos ELIGIENDO las 
 (`deudaPorCuentaTrasPagos`), nunca restando. Falsador:
 `sh tests/herramientas/falsar-pago-hecho.sh`. → `SPEC-finanzas§pago-hecho`. **El refinanciamiento (0402)**: `marcar-pago --traspaso-de <préstamo>` (0051) resta como cualquier marca pero NO sale de lo disponible, y sin su préstamo vivo no baja nada (`efectoSobreCifra`); el alta del préstamo es `registro.simular` (acto `acciones/refinanciar.mjs`, `/registro/refinanciar`, `cotidiana`). → `SPEC-onboarding§refinanciamiento`, `§pago-hecho-6`.
 
+**A payment's offer reads the person's marks where its row is born** (`pagadoDelPeriodo`, `marcadoQueCubre` in `pago-hecho.mjs`): the agenda matter of `asuntos-cfo.mjs` becomes «Hecho» (the board's «Pagaste…» row with «Deshacer») when the marks of its period cover its amount, and keeps only the rest when they do not; «Ya lo pagué» drops «Pagué el total» / «Pagué lo previsto» once covered. Why: those rows were built from agenda events alone, so a paid payment was offered twice. A mark counts unless retired or contradicted by its statement; nothing is inferred without one, and the next statement still confirms it. Test: `pago-marcado-recorrido.test.mjs`.
+
 ## Lo que vence en CADA corte: `calendario-pagos --cortes`
 `pago del corte = saldo − diferido a meses`; **`tarjeta.msi` NO es el juez de nada** (texto libre):
 sin MEDICIÓN del diferido, `pagoDelCorte` NIEGA (`diferido-no-medido`). El diferido lleva FUENTE

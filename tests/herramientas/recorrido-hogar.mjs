@@ -15,6 +15,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { sembrarHogar, HOY } from "../fixtures/tablero-hogar/sembrar.mjs";
 
 export const RAIZ_CODIGO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const HERRAMIENTAS = dirname(fileURLToPath(import.meta.url));
@@ -170,6 +171,20 @@ export async function abrirInstalacion({ dir = mkdtempSync(join(tmpdir(), "recor
     llamadasAlAsesor: () => (existsSync(join(avisos, "claude.log")) ? readFileSync(join(avisos, "claude.log"), "utf8").trim().split("\n") : []),
     cerrarApp,
   };
+}
+
+/**
+ * An install whose household is the invented one of `tests/fixtures/tablero-hogar/sembrar.mjs` (two cards, two loans, a fixed
+ * cost, an income), and whose clock is that fixture's day, so the board has payments due. Seeded inside the install's own tree
+ * before the app starts: the ledger door refuses a ledger outside it.
+ */
+export async function abrirInstalacionSembrada({ variante = "completo", ...opciones } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "recorrido-hogar-"));
+  const arbol = join(dir, "arbol");
+  for (const c of COPIAR) cpSync(join(RAIZ_CODIGO, c), join(arbol, c), { recursive: true });
+  mkdirSync(join(arbol, "data", "base_datos"), { recursive: true, mode: 0o700 });
+  await sembrarHogar(join(arbol, "data", "base_datos", "ledger.sqlite"), { raiz: arbol, variante });
+  return abrirInstalacion({ ...opciones, dir, crearLibro: false, hoy: HOY });
 }
 
 /** Fills a «Tu registro» form the way a person does: review (simular), then the button that saves (guardar). */

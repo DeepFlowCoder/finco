@@ -559,6 +559,34 @@ export function porPagarDelModelo(m) {
 }
 
 /**
+ * WHAT THE PERSON HAS MARKED AS PAID for one debt's period, read from the model's `pagos_hechos` (never inferred from
+ * anything else). `periodo` is the card's due date, or any date or `YYYY-MM` of the month for a loan or a fixed cost.
+ * A mark counts unless it is retired or its statement contradicts it (`NIEGAN`): the statement still confirms a mark,
+ * never creates one. A card's mark is matched by the due date it was attributed to, so after that date passes the next
+ * period starts clean; without a due date it falls back to its month.
+ * @returns {{centavos: number, marcas: Array}} the sum and the counting marks, oldest first
+ */
+export function pagadoDelPeriodo(marcas, { entidad, etiqueta, periodo }) {
+  if (typeof periodo !== "string" || !/^\d{4}-\d{2}/.test(periodo)) return { centavos: 0, marcas: [] };
+  const k = normalizarEtiqueta(etiqueta);
+  const cuentan = (marcas ?? []).filter((m) => m.entidad === entidad && normalizarEtiqueta(m.etiqueta) === k && !NIEGAN.has(m.estado)
+    && Number.isInteger(m.monto?.centavos)
+    && (entidad === "tarjeta" && m.vencimiento != null ? m.vencimiento === periodo : m.mes === periodo.slice(0, 7)));
+  cuentan.sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
+  return { centavos: cuentan.reduce((s, m) => s + m.monto.centavos, 0), marcas: cuentan };
+}
+
+/**
+ * The agenda payment (`limite` event of a card or loan) that the person's marks already cover in full, and what they marked,
+ * or null. A payment whose amount is unknown is never covered: a mark cannot be compared with a gap.
+ */
+export function marcadoQueCubre(marcas, evento) {
+  if (evento?.clase !== "limite" || (evento.entidad !== "tarjeta" && evento.entidad !== "prestamo")) return null;
+  const p = pagadoDelPeriodo(marcas, { entidad: evento.entidad, etiqueta: evento.etiqueta, periodo: evento.fecha });
+  return p.centavos > 0 && Number.isInteger(evento.monto?.centavos) && p.centavos >= evento.monto.centavos ? p : null;
+}
+
+/**
  * EL RESUMEN LEAK-SAFE de un conjunto de marcas: cuántas por estado, cuántas alertas, y las alertas
  * NOMBRADAS (id, entidad, etiqueta, estado, mes) — jamás un monto. Es lo que imprimen la ingesta,
  * `self-audit` y la terminal.

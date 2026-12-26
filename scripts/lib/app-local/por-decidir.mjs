@@ -13,8 +13,11 @@
 import { RUTAS } from './contrato.mjs';
 import { JUECES, NOMBRES_DE_ESTADO, abiertos } from '../asuntos-cfo.mjs';
 import { origenDeCifra } from '../nombres-del-hogar.mjs';
+import { pesos } from '../pesos.mjs';
 
 export const TOPE_DE_TARJETAS = 3;
+/** How many payments already marked stay on the board, below the rows still due. */
+const TOPE_DE_PAGADOS = 2;
 /** How long an import's «Lo que falta» keeps asking for attention; after that only «Tus datos» says it. */
 export const DIAS_DE_LO_QUE_FALTA = 14;
 
@@ -45,22 +48,34 @@ const contextoDeAgenda = ({ que, principal = null, juez }) => {
   return `${que}${porQue} · ${sinCifra ? `Lo dice: ${JUECES[juez]}` : origenDeCifra(principal)}`;
 };
 
+/** What is still to pay after a partial mark: the amount less what the person marked, never below zero; a gap stays a gap. */
+const restante = (c, pagado) => (Number.isInteger(c?.centavos) ? { ...c, centavos: Math.max(0, c.centavos - pagado) } : c);
+
 /** An agenda matter in plain words, with its amount and who says it; a due card or loan opens «Ya lo pagué» at that payment. */
 const deAgendaSencillo = (a, eventos) => {
   const { ref } = a;
   const limite = ref.clase === 'limite';
   const pagable = limite && PAGABLES.has(ref.entidad);
   const card = ref.entidad === 'tarjeta';
-  const monto = limite ? montoDeAgenda(ref, a.fecha, eventos) : null;
+  const bruto = limite ? montoDeAgenda(ref, a.fecha, eventos) : null;
+  const parcial = a.parcial?.centavos ?? 0;
+  const monto = bruto && parcial ? { principal: restante(bruto.principal, parcial), minimo: restante(bruto.minimo, parcial) } : bruto;
   const que = !limite ? 'lo que compres después entra al siguiente estado'
     : card ? 'fecha límite · para no pagar intereses' : 'fecha límite · tu mensualidad';
   return {
     titulo: limite ? `Paga ${ref.etiqueta}` : `Corta ${ref.etiqueta}`,
-    detalle: contextoDeAgenda({ que, principal: monto?.principal, juez: a.juez }),
+    detalle: `${contextoDeAgenda({ que, principal: monto?.principal, juez: a.juez })}${parcial ? ` · ya marcaste ${pesos(parcial, { formato: 'pago' })}; el monto es lo que falta` : ''}`,
     ...(monto ? { monto } : {}),
     ...(pagable ? { acciones: [{ tipo: 'pago', texto: 'Ya lo pagué', entidad: ref.entidad, etiqueta: ref.etiqueta }] } : {}),
   };
 };
+
+/** A payment the person already marked, sunk below the rows still due: what was marked, who confirms it, and the way back. */
+const deHecho = (a) => ({
+  id: a.id, fuente: 'asunto', etiqueta: NOMBRES_DE_ESTADO.hecho, titulo: `Pagaste ${a.pagado.etiqueta}`, fecha: a.fecha, detalle: a.nota, hecho: true,
+  monto: { principal: { centavos: a.pagado.centavos }, pagado: true },
+  acciones: [{ tipo: 'deshacer', texto: 'Deshacer', marca: a.pagado.marca }],
+});
 
 const deAsunto = (eventos) => (a) => ({
   id: a.id, fuente: 'asunto', etiqueta: NOMBRES_DE_ESTADO[a.estado], titulo: a.titulo, fecha: a.fecha,
@@ -108,11 +123,13 @@ const deVersion = (v) => (v ? [{
  * The cards in their order: first what one tap clears (bring your data, the doubtful category, the new
  * version), which must not sit behind a long list; then the matters as `componerAsuntos` composes them.
  * `proximos` is the board's «Próximos 7 días» reading: the amounts of a payment matter are read from it, never computed.
- * The window sources (`enMac`) do not exist for a phone. A source that could not be read arrives `null`
+ * Payments the person already marked follow the cut, as done rows. The window sources (`enMac`) do not exist for a phone. A source that could not be read arrives `null`
  * and adds no cards.
  */
 export function componerTarjetas({ asuntos = null, categoria = null, version = null, vacio = false, importacion = null, enMac = false, proximos = null, hoy }) {
   const ventana = enMac ? deImportar({ vacio, importacion, hoy }) : [];
-  const todas = [...ventana, ...deCategoria(categoria), ...(enMac ? deVersion(version) : []), ...abiertos(asuntos ?? []).map(deAsunto(proximos?.eventos))];
-  return todas.slice(0, TOPE_DE_TARJETAS);
+  const porDecidir = [...ventana, ...deCategoria(categoria), ...(enMac ? deVersion(version) : []), ...abiertos(asuntos ?? []).map(deAsunto(proximos?.eventos))];
+  // A done payment never takes a slot from a matter still to decide, so it is added after the cut.
+  const pagados = (asuntos ?? []).filter((a) => a.estado === 'hecho' && a.pagado).map(deHecho);
+  return [...porDecidir.slice(0, TOPE_DE_TARJETAS), ...pagados.slice(0, TOPE_DE_PAGADOS)];
 }

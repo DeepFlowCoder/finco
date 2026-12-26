@@ -30,7 +30,7 @@ import { tablaExiste } from "../ledger.mjs";
 import { construirModeloPagos, glosaDeMotivo } from "../pagos-modelo.mjs";
 import { interesPlano } from "../pagos-interes.mjs";
 import { validarModeloPagos } from "../pagos-contrato.mjs";
-import { porPagarDelModelo, montoDelModelo, montoDeLaCelda, celdaDelModelo, erroresDePagoHecho, MOTIVOS_DE_RETIRO, TIPOS_POR_ENTIDAD } from "../pago-hecho.mjs";
+import { porPagarDelModelo, pagadoDelPeriodo, montoDelModelo, montoDeLaCelda, celdaDelModelo, erroresDePagoHecho, MOTIVOS_DE_RETIRO, TIPOS_POR_ENTIDAD } from "../pago-hecho.mjs";
 import { normalizarEtiqueta } from "../identidad-entidad.mjs";
 import { parseAmountToCentavos } from "../ingesta.mjs";
 import { correr } from "../verificar-receptor.mjs";
@@ -121,7 +121,14 @@ function vencimientoDe(modelo, x) {
 export function ver(rutas, { hoy } = {}) {
   const l = leer(rutas, hoy);
   if (!l.ok) return l;
-  return { ok: true, hoy, rutas, insumos: l.insumos, modelo: l.modelo, porPagar: porPagarDelModelo(l.modelo).map((x) => ({ ...x, montos: montosDe(l.modelo, x), ficha_abierta: fichaAbierta(l.modelo, x), vence: vencimientoDe(l.modelo, x) })), marcas: l.modelo.pagos_hechos };
+  const porPagar = porPagarDelModelo(l.modelo).map((x) => {
+    const montos = montosDe(l.modelo, x);
+    // What the person already marked for THIS period decides whether the row still offers to pay the whole amount.
+    const marcado = pagadoDelPeriodo(l.modelo.pagos_hechos, { entidad: x.entidad, etiqueta: x.etiqueta, periodo: x.cuando }).centavos;
+    for (const t of ["pngi", "previsto"]) if (montos[t]) montos[t].cubierto = marcado > 0 && Number.isInteger(montos[t].centavos) && marcado >= montos[t].centavos;
+    return { ...x, montos, marcado_centavos: marcado, ficha_abierta: fichaAbierta(l.modelo, x), vence: vencimientoDe(l.modelo, x) };
+  });
+  return { ok: true, hoy, rutas, insumos: l.insumos, modelo: l.modelo, porPagar, marcas: l.modelo.pagos_hechos };
 }
 
 const mismo = (a, b) => normalizarEtiqueta(a) === normalizarEtiqueta(b);

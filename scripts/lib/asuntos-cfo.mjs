@@ -7,6 +7,8 @@ import { CATALOGO_SEMANAL, REGLAS_SEMANALES } from './revision-semanal.mjs';
 import { NOMBRES_DE_PENDIENTE } from './pendientes-datos.mjs';
 import { nombreDeEntidad } from './nombres-del-hogar.mjs';
 import { diasEntre } from './tarjetas.mjs';
+import { pagadoDelPeriodo, marcadoQueCubre } from './pago-hecho.mjs';
+import { fechaCorta } from './fecha-palabras.mjs';
 
 export const ESTADOS_DE_ASUNTO = Object.freeze(['te-espera', 'decide-tu', 'despues', 'hecho']);
 export const NOMBRES_DE_ESTADO = Object.freeze({ 'te-espera': 'Te espera', 'decide-tu': 'Decide tú', despues: 'Después', hecho: 'Hecho' });
@@ -39,16 +41,47 @@ const MAX_HECHOS = 5;
 /** The button names where the matter leads (`botonA(destino)`), unless the matter brings its own. */
 const asunto = (a) => Object.freeze({ nota: null, fecha: null, revision: null, ref: null, boton: botonA(a.destino), ...a });
 
-function deAgenda(agenda) {
+const PAGABLES = new Set(['tarjeta', 'prestamo']);
+const MARCA_CONFIRMADA = new Set(['confirmado']);
+
+/**
+ * What the person's marks say about a due payment: `null` without a mark for its period, else `{centavos, marcas}`.
+ * Only a mark counts, and a missing amount never reads as covered.
+ */
+function marcadoDeUnPago(x, marcas) {
+  if (x.clase !== 'limite' || !PAGABLES.has(x.entidad)) return null;
+  const p = pagadoDelPeriodo(marcas, { entidad: x.entidad, etiqueta: x.etiqueta, periodo: x.fecha });
+  return p.centavos > 0 ? p : null;
+}
+
+/** The note of a payment already marked: who says it, and that the next statement is what confirms it. */
+function notaDeMarca(marcas, hoy) {
+  const ultima = marcas.at(-1);
+  if (marcas.every((m) => MARCA_CONFIRMADA.has(m.estado) && m.por === 'estado-de-cuenta')) return 'confirmado por tu estado de cuenta';
+  return `marcado ${ultima.fecha === hoy ? 'hoy' : `el ${fechaCorta(ultima.fecha)}`} · el próximo estado lo confirma`;
+}
+
+function deAgenda(agenda, marcas, hoy) {
   if (!agenda?.eventos) return [];
   return agenda.eventos
     .filter((x) => x.dias >= 0 && (x.clase === 'limite' || x.entidad === 'seguro' || x.clase === 'corte') && (x.entidad !== 'tarjeta' || agenda.compuerta?.estado === 'confiable'))
-    .map((x) => asunto({
-      id: `agenda|${x.entidad}|${x.clase}|${x.etiqueta}|${x.fecha}`, juez: 'agenda', estado: 'te-espera', regla: 0, fecha: x.fecha,
-      ref: Object.freeze({ entidad: x.entidad, clase: x.clase, etiqueta: x.etiqueta }),
-      titulo: `${x.clase === 'corte' ? 'Corta' : 'Vence'} ${nombreDeEntidad(x.entidad)} · ${x.etiqueta}`,
-      destino: x.entidad === 'tarjeta' || x.entidad === 'prestamo' ? RUTAS.pagos : RUTAS.tablero,
-    }));
+    .map((x) => {
+      const marcado = marcadoDeUnPago(x, marcas);
+      const cubierto = marcadoQueCubre(marcas, x);
+      const nombre = nombreDeEntidad(x.entidad);
+      const base = {
+        id: `agenda|${x.entidad}|${x.clase}|${x.etiqueta}|${x.fecha}`, juez: 'agenda', regla: 0, fecha: x.fecha,
+        ref: Object.freeze({ entidad: x.entidad, clase: x.clase, etiqueta: x.etiqueta }),
+        destino: x.entidad === 'tarjeta' || x.entidad === 'prestamo' ? RUTAS.pagos : RUTAS.tablero,
+      };
+      if (cubierto) {
+        // One row for the whole payment: «Deshacer» retires the latest mark that covers it.
+        return asunto({ ...base, estado: 'hecho', titulo: `Pagaste ${nombre} · ${x.etiqueta}`, nota: notaDeMarca(cubierto.marcas, hoy),
+          pagado: Object.freeze({ centavos: cubierto.centavos, marca: cubierto.marcas.at(-1).id, etiqueta: x.etiqueta, entidad: x.entidad }) });
+      }
+      return asunto({ ...base, estado: 'te-espera', titulo: `${x.clase === 'corte' ? 'Corta' : 'Vence'} ${nombre} · ${x.etiqueta}`,
+        ...(marcado ? { parcial: Object.freeze({ centavos: marcado.centavos }) } : {}) });
+    });
 }
 
 function deSemanal(recomendacion, historia, hoy) {
@@ -94,11 +127,12 @@ function deAsesor(asesor) {
 const rango = (a) => (a.estado === 'hecho' ? 1 : 0);
 /**
  * Los asuntos del hogar. Insumos ya juzgados: `agenda` (ModeloPagos), `recomendacion` e `historia`
- * (RS3/RS4), `tareas` (puesta a punto y cobertura) y `asesor` ({pendientes}). Una fuente que no se pudo
+ * (RS3/RS4), `tareas` (puesta a punto y cobertura), `asesor` ({pendientes}) y `marcas` (los «ya lo pagué» del modelo:
+ * sólo la marca de la persona cierra un pago). Una fuente que no se pudo
  * leer llega `null` y no aporta asuntos: jamás se inventa uno ni se da algo por resuelto.
  */
-export function componerAsuntos({ agenda, recomendacion, historia, tareas, asesor, hoy }) {
-  const todos = [...deAgenda(agenda), ...(recomendacion ? deSemanal(recomendacion, historia, hoy) : []), ...dePuesta(tareas), ...deAsesor(asesor)];
+export function componerAsuntos({ agenda, recomendacion, historia, tareas, asesor, marcas = [], hoy }) {
+  const todos = [...deAgenda(agenda, marcas, hoy), ...(recomendacion ? deSemanal(recomendacion, historia, hoy) : []), ...dePuesta(tareas), ...deAsesor(asesor)];
   return todos.sort((a, b) => rango(a) - rango(b) || a.regla - b.regla || String(a.fecha ?? '9999').localeCompare(String(b.fecha ?? '9999')) || a.id.localeCompare(b.id));
 }
 export const abiertos = (asuntos) => asuntos.filter((a) => a.estado !== 'hecho');

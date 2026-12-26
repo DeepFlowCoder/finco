@@ -84,7 +84,7 @@ export function componerSobreLectura(r, { rutas, raiz = null, hoy, bitacora = DI
   const historia = r.adicional.historia;
   // Los límites que van cerca o pasados se nombran; sin límites el estado queda como siempre.
   const avisos = avisosDelTablero(r.tablero.categorias);
-  const asuntos = componerAsuntos({ agenda: foto.agenda, recomendacion, historia, hoy,
+  const asuntos = componerAsuntos({ agenda: foto.agenda, recomendacion, historia, hoy, marcas: r.modelo?.pagos_hechos ?? [],
     tareas: tareasDePuesta(rutas, raiz ?? rutas.raiz ?? null, hoy), asesor: propuestasPendientes(bitacora, ahora) });
   if (!vigente()) return null;
   return { foto, recomendacion, historia, avisos, asuntos };
