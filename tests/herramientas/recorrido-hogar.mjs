@@ -212,7 +212,7 @@ export async function incorporarEstado(web, { nombre, bytes, consulta = "" }) {
   const hecho = await web.enviar(guardar);
   const texto = textoVisible(hecho.cuerpo);
   const inicio = texto.indexOf("Cómo le fue a cada uno");
-  return { incorporado: true, codigo: hecho.codigo, resultado: inicio < 0 ? texto : texto.slice(inicio), enlaces: [...hecho.cuerpo.matchAll(/href="([^"]+)"/g)].map((m) => desescapar(m[1])) };
+  return { incorporado: true, codigo: hecho.codigo, cuerpo: hecho.cuerpo, resultado: inicio < 0 ? texto : texto.slice(inicio), enlaces: [...hecho.cuerpo.matchAll(/href="([^"]+)"/g)].map((m) => desescapar(m[1])) };
 }
 
 /**
