@@ -121,11 +121,12 @@ test("CRUCE CLI: las listas que el workflow imprime (`tandas.mjs rapidas` y `len
 });
 
 test("CRUCE REAL: a test file that opens Chrome runs in the slow batch, and «Por decidir»'s other tests in the fast one", () => {
-  // Chrome starts inside tests/herramientas/stop-below-the-bar.mjs, which the expression cannot see from the test's own
-  // text: a file that imports it needs its `// tanda: lenta` line. «Por decidir»'s Chrome tests live in
-  // por-decidir-chrome.test.mjs so that a pull request, which skips the slow batch, still runs the rest of them.
+  // Chrome starts inside tests/herramientas/chrome-frames.mjs, which stop-below-the-bar.mjs wraps and the expression
+  // cannot see from the test's own text: a file that imports either needs its `// tanda: lenta` line. «Por decidir»'s
+  // Chrome tests live in por-decidir-chrome.test.mjs so that a pull request, which skips the slow batch, still runs the
+  // rest of them.
   const { viaGlob, particion } = leerTodas();
-  const abrenChrome = viaGlob.filter((ruta) => /from "[^"]*\/stop-below-the-bar\.mjs"/.test(readFileSync(ruta, "utf8")));
+  const abrenChrome = viaGlob.filter((ruta) => /from "[^"]*\/(?:chrome-frames|stop-below-the-bar)\.mjs"/.test(readFileSync(ruta, "utf8")));
   assert.ok(abrenChrome.includes("scripts/lib/por-decidir-chrome.test.mjs"), `the files that open Chrome: ${abrenChrome.join(", ")}`);
   for (const ruta of abrenChrome) {
     assert.ok(particion.lentas.includes(ruta), `${ruta} opens Chrome and runs in the fast batch: its head needs «// tanda: lenta»`);

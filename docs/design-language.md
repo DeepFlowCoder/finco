@@ -154,7 +154,15 @@ radio. Check the actual field borders in both themes, not just the palette entri
 
 ## CFO conversation
 
-The dot and four rings use the theme accent, not a second brand. They turn inward as a person
-writes and outward while the CFO works. The status names lookups recorded in the advisor log.
-When the complete answer arrives, the rings resume their idle motion. With reduced motion they
-stay still; the same status appears in words. Refreshing the page never submits a question.
+The mark is two soft eyes inside four wavy orbits, in the theme accent, not a second brand. It
+draws Bohr's atom with de Broglie's waves: the orbit of level n has a radius that grows as n²,
+carries n whole wavelengths, takes a time that grows as n³ for a turn, in the sense opposite to
+its neighbours, and fades as 1/n². At rest the orbits turn and the eyes blink and look around. As
+a person writes, the orbits stop and draw in and the eyes turn down to the question. While the CFO
+works, each orbit moves on one wavelength a second and the gaze sweeps from side to side. The
+status names lookups recorded in the advisor log. When the complete answer arrives, the mark
+returns to rest. With reduced motion it stays still; the same status appears in words. Refreshing
+the page never submits a question.
+
+`app-local/pantallas/cfo-mark.mjs` holds the equations. Only `transform` and `opacity` move, each
+on a layer of its own, which a browser can animate without the page's main thread.

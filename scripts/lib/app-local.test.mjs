@@ -349,7 +349,7 @@ const MODULOS = [
   "pantallas/registro.mjs", "pantallas/ficha.mjs", "pantallas/baja.mjs", "pantallas/refinanciar.mjs", "pantallas/contador.mjs", "pantallas/salidas.mjs", "salidas-de-la-mac.mjs",
   "pantallas/huecos.mjs",
   "pantallas/escenario.mjs",
-  "pantallas/gasto.mjs", "pantallas/suscripciones.mjs", "pantallas/presupuesto.mjs", "pantallas/semana.mjs", "pantallas/cfo.mjs", "pantallas/cfo-words.mjs", "pantallas/cfo-ripples.mjs", "pantallas/actividad.mjs",
+  "pantallas/gasto.mjs", "pantallas/suscripciones.mjs", "pantallas/presupuesto.mjs", "pantallas/semana.mjs", "pantallas/cfo.mjs", "pantallas/cfo-words.mjs", "pantallas/cfo-mark.mjs", "pantallas/actividad.mjs",
   "pantallas/saldo-hoy.mjs",
   "pantallas/anotar.mjs",
   "pantallas/confirmar.mjs",
