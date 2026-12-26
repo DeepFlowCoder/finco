@@ -123,10 +123,12 @@ export function ver(rutas, { hoy } = {}) {
   if (!l.ok) return l;
   const porPagar = porPagarDelModelo(l.modelo).map((x) => {
     const montos = montosDe(l.modelo, x);
-    // What the person already marked for THIS period decides whether the row still offers to pay the whole amount.
-    const marcado = pagadoDelPeriodo(l.modelo.pagos_hechos, { entidad: x.entidad, etiqueta: x.etiqueta, periodo: x.cuando }).centavos;
+    const vence = vencimientoDe(l.modelo, x);
+    // What the row shows decides which marks it answers to: its due date, or the model's month when a card has no day.
+    const periodo = x.entidad === "tarjeta" ? x.cuando ?? l.modelo.veredicto?.mes : vence ?? x.cuando;
+    const marcado = pagadoDelPeriodo(l.modelo.pagos_hechos, { entidad: x.entidad, etiqueta: x.etiqueta, periodo }).centavos;
     for (const t of ["pngi", "previsto"]) if (montos[t]) montos[t].cubierto = marcado > 0 && Number.isInteger(montos[t].centavos) && marcado >= montos[t].centavos;
-    return { ...x, montos, marcado_centavos: marcado, ficha_abierta: fichaAbierta(l.modelo, x), vence: vencimientoDe(l.modelo, x) };
+    return { ...x, montos, marcado_centavos: marcado, ficha_abierta: fichaAbierta(l.modelo, x), vence };
   });
   return { ok: true, hoy, rutas, insumos: l.insumos, modelo: l.modelo, porPagar, marcas: l.modelo.pagos_hechos };
 }

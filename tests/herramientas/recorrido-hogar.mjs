@@ -9,7 +9,7 @@
 //
 // Invented data only: nothing here opens `data/`, a real statement or the person's ledger.
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -43,7 +43,7 @@ const DESESCAPES = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#3
 const desescapar = (s) => String(s).replace(/&(amp|lt|gt|quot|#39);/g, (m) => DESESCAPES[m]);
 /** The forms of a page, as the browser would send them: action, hidden fields and button labels. */
 export function formularios(html) {
-  return [...html.matchAll(/<form method="post" action="([^"]+)"[^>]*>([\s\S]*?)<\/form>/g)].map(([, action, dentro]) => ({
+  return [...html.matchAll(/<form(?: class="[^"]*")? method="post" action="([^"]+)"[^>]*>([\s\S]*?)<\/form>/g)].map(([, action, dentro]) => ({
     action: desescapar(action).replace(/#.*$/, ""), dentro,
     ocultos: Object.fromEntries([...dentro.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map(([, k, v]) => [desescapar(k), desescapar(v)])),
     botones: [...dentro.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map(([, t]) => desescapar(t).trim()),
@@ -115,11 +115,15 @@ export function cliente(puerto, cabecerasFijas = {}) {
  * One install: a code-tree copy, an empty household made by `crear-libro`, and the app on a loopback port.
  * `ledger`, `estados` and `raiz` are paths of the household; `cerrar()` stops the app and removes everything.
  */
-export async function abrirInstalacion({ dir = mkdtempSync(join(tmpdir(), "recorrido-hogar-")), crearLibro = true, hoy = null, conRed = false } = {}) {
+export async function abrirInstalacion({ dir = mkdtempSync(join(tmpdir(), "recorrido-hogar-")), crearLibro = true, hoy = null, conRed = false, sembrar = null } = {}) {
   const arbol = join(dir, "arbol");
   for (const c of COPIAR) cpSync(join(RAIZ_CODIGO, c), join(arbol, c), { recursive: true });
   const datos = join(arbol, "data");
   const libro = join(datos, "base_datos", "ledger.sqlite");
+  if (sembrar) {
+    // A failed seeding leaves nothing behind: the caller has no install to close yet.
+    try { mkdirSync(dirname(libro), { recursive: true, mode: 0o700 }); await sembrar(arbol, libro); } catch (e) { rmSync(dir, { recursive: true, force: true }); throw e; }
+  }
   const entradaDir = join(dir, "entrada");
   const sombra = join(dir, "sombra");
   const avisos = join(dir, "avisos");
@@ -175,17 +179,13 @@ export async function abrirInstalacion({ dir = mkdtempSync(join(tmpdir(), "recor
 
 /**
  * An install whose household is the invented one of `tests/fixtures/tablero-hogar/sembrar.mjs` (two cards, two loans, a fixed
- * cost, an income), and whose clock is that fixture's day, so the board has payments due. Seeded inside the install's own tree
- * before the app starts: the ledger door refuses a ledger outside it.
+ * cost, an income), and whose clock is that fixture's day, so the board has payments due. It is seeded inside the install's own
+ * tree, after the single code copy and before the app starts: the ledger door refuses a ledger outside it.
  */
-export async function abrirInstalacionSembrada({ variante = "completo", ...opciones } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "recorrido-hogar-"));
-  const arbol = join(dir, "arbol");
-  for (const c of COPIAR) cpSync(join(RAIZ_CODIGO, c), join(arbol, c), { recursive: true });
-  mkdirSync(join(arbol, "data", "base_datos"), { recursive: true, mode: 0o700 });
-  await sembrarHogar(join(arbol, "data", "base_datos", "ledger.sqlite"), { raiz: arbol, variante });
-  return abrirInstalacion({ ...opciones, dir, crearLibro: false, hoy: HOY });
-}
+export const abrirInstalacionSembrada = ({ variante = "completo", ...opciones } = {}) => abrirInstalacion({
+  ...opciones, crearLibro: false, hoy: HOY,
+  sembrar: (arbol, libro) => sembrarHogar(libro, { raiz: arbol, variante }),
+});
 
 /** Fills a «Tu registro» form the way a person does: review (simular), then the button that saves (guardar). */
 async function simularYGuardar(web, rutaSimular, rutaGuardar, pedido) {

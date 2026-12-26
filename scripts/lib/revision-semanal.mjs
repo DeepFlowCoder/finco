@@ -4,7 +4,6 @@
 // `suscripciones`; la evidencia es el conteo, jamás el comercio (se ve en /suscripciones).
 import { diasEntre } from './tarjetas.mjs';
 import { celda } from './pagos-contrato.mjs';
-import { marcadoQueCubre } from './pago-hecho.mjs';
 export const CATALOGO_SEMANAL = Object.freeze([
   Object.freeze({ id: 'pagar-sin-intereses', texto: 'Paga el monto para no generar intereses antes de la fecha límite.', porque: 'Primero se atiende una tarjeta con vencimiento en los próximos catorce días y un monto conocido del modelo.', destino: '/pagos' }),
   Object.freeze({ id: 'tope-quincena', texto: 'Vas arriba del tope de la quincena: revisa tu gasto libre.', porque: 'La revisión de la quincena del tablero ya dijo «pasado»; esta revisión conserva su veredicto.', destino: '/tablero' }),
@@ -28,7 +27,7 @@ const ausente = () => celda({ estado: 'sin-dato', motivo: 'dato-no-disponible', 
 export function recomendarSemana({ modelo, tablero, actividad, suscripciones, hoy }) {
   const agenda = modelo?.agenda;
   const pagos = agenda?.compuerta?.estado === 'confiable' && agenda.compuerta.n_evaluados > 0
-    ? agenda.eventos.filter((e) => e.entidad === 'tarjeta' && e.clase === 'limite' && e.dias >= 0 && e.dias <= 14 && conocida(e.monto) && e.monto.centavos > 0 && !marcadoQueCubre(modelo.pagos_hechos, e)).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.etiqueta.localeCompare(b.etiqueta)) : [];
+    ? agenda.eventos.filter((e) => e.entidad === 'tarjeta' && e.clase === 'limite' && e.dias >= 0 && e.dias <= 14 && conocida(e.monto) && e.monto.centavos > 0).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.etiqueta.localeCompare(b.etiqueta)) : [];
   const q = tablero?.hoy_?.quincena;
   const edad = actividad?.ultima ? diasEntre(actividad.ultima, hoy) : null;
   const minimo = modelo?.fichas?.find((f) => f.compuerta?.estado === 'confiable' && f.compuerta.n_evaluados > 0 && conocida(f.tras_pagos?.minimo) && f.tras_pagos.minimo.centavos > 0);

@@ -559,31 +559,39 @@ export function porPagarDelModelo(m) {
 }
 
 /**
- * WHAT THE PERSON HAS MARKED AS PAID for one debt's period, read from the model's `pagos_hechos` (never inferred from
- * anything else). `periodo` is the card's due date, or any date or `YYYY-MM` of the month for a loan or a fixed cost.
- * A mark counts unless it is retired or its statement contradicts it (`NIEGAN`): the statement still confirms a mark,
- * never creates one. A card's mark is matched by the due date it was attributed to, so after that date passes the next
- * period starts clean; without a due date it falls back to its month.
+ * WHAT THE PERSON HAS MARKED AS PAID for one debt's period, read from the model's `pagos_hechos` (never inferred).
+ * `periodo` is the due date the row shows (`YYYY-MM-DD`), or a month (`YYYY-MM`) when no day is known. A mark counts only when
+ * the model lets it move that figure: not retired, not contradicted by its statement, and its effect is `resta` or
+ * `ya-incluido` (a refinancing whose loan is gone, a figure with no reference date or an ambiguous folder move nothing, so they
+ * never close an offer). A fixed cost has no debt figure to move, so any live mark counts. A mark matches by the due date it was
+ * attributed to; without one it falls back to its month, as `atribucionDePago` does.
  * @returns {{centavos: number, marcas: Array}} the sum and the counting marks, oldest first
  */
 export function pagadoDelPeriodo(marcas, { entidad, etiqueta, periodo }) {
   if (typeof periodo !== "string" || !/^\d{4}-\d{2}/.test(periodo)) return { centavos: 0, marcas: [] };
   const k = normalizarEtiqueta(etiqueta);
+  const exacto = periodo.length === 10;
   const cuentan = (marcas ?? []).filter((m) => m.entidad === entidad && normalizarEtiqueta(m.etiqueta) === k && !NIEGAN.has(m.estado)
+    && (entidad === "gasto_fijo" || m.efecto === "resta" || m.efecto === "ya-incluido")
     && Number.isInteger(m.monto?.centavos)
-    && (entidad === "tarjeta" && m.vencimiento != null ? m.vencimiento === periodo : m.mes === periodo.slice(0, 7)));
+    && (exacto && m.vencimiento != null ? m.vencimiento === periodo : m.mes === periodo.slice(0, 7)));
   cuentan.sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
   return { centavos: cuentan.reduce((s, m) => s + m.monto.centavos, 0), marcas: cuentan };
 }
 
 /**
- * The agenda payment (`limite` event of a card or loan) that the person's marks already cover in full, and what they marked,
- * or null. A payment whose amount is unknown is never covered: a mark cannot be compared with a gap.
+ * The agenda payment (`limite` event of a card or loan) against what the person marked for it: null without a counting mark,
+ * else `{centavos, marcas, objetivo, cubre}`. `objetivo` is the whole amount «Ya lo pagué» offers for that due date (the card's
+ * «para no generar intereses» or the loan's instalment, `celdaDelModelo`), never the event's own cell: that one already has the
+ * marks taken off, so comparing a mark with it counts the mark twice. A gap in the amount is never covered.
  */
-export function marcadoQueCubre(marcas, evento) {
+export function marcadoDeUnPago(modelo, evento) {
   if (evento?.clase !== "limite" || (evento.entidad !== "tarjeta" && evento.entidad !== "prestamo")) return null;
-  const p = pagadoDelPeriodo(marcas, { entidad: evento.entidad, etiqueta: evento.etiqueta, periodo: evento.fecha });
-  return p.centavos > 0 && Number.isInteger(evento.monto?.centavos) && p.centavos >= evento.monto.centavos ? p : null;
+  const p = pagadoDelPeriodo(modelo?.pagos_hechos, { entidad: evento.entidad, etiqueta: evento.etiqueta, periodo: evento.fecha });
+  if (!(p.centavos > 0)) return null;
+  const meta = montoDelModelo(modelo, { entidad: evento.entidad, etiqueta: evento.etiqueta, tipo: evento.entidad === "tarjeta" ? "pngi" : "previsto" });
+  const objetivo = meta.ok ? meta.centavos : null;
+  return { ...p, objetivo, cubre: Number.isInteger(objetivo) && p.centavos >= objetivo };
 }
 
 /**

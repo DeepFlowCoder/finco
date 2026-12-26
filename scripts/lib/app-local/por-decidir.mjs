@@ -9,6 +9,7 @@
 //   · it fits in buttons ⇒ `acto`: the button runs the SAME act as its source screen (simulate, then apply
 //     with a token); a plan that asks for the second «sí» gets it from the plan, not from this lib;
 //   · it is an action of the Mac window ⇒ `ventana` (`finco-ventana:`), never an HTTP route;
+//   · a payment already marked ⇒ `deshacer`: it leads to the retire simulation, which asks before it retires the mark;
 //   · everything else ⇒ `ir`: it leads to its usual door and the door confirms.
 import { RUTAS } from './contrato.mjs';
 import { JUECES, NOMBRES_DE_ESTADO, abiertos } from '../asuntos-cfo.mjs';
@@ -16,8 +17,6 @@ import { origenDeCifra } from '../nombres-del-hogar.mjs';
 import { pesos } from '../pesos.mjs';
 
 export const TOPE_DE_TARJETAS = 3;
-/** How many payments already marked stay on the board, below the rows still due. */
-const TOPE_DE_PAGADOS = 2;
 /** How long an import's «Lo que falta» keeps asking for attention; after that only «Tus datos» says it. */
 export const DIAS_DE_LO_QUE_FALTA = 14;
 
@@ -48,9 +47,6 @@ const contextoDeAgenda = ({ que, principal = null, juez }) => {
   return `${que}${porQue} · ${sinCifra ? `Lo dice: ${JUECES[juez]}` : origenDeCifra(principal)}`;
 };
 
-/** What is still to pay after a partial mark: the amount less what the person marked, never below zero; a gap stays a gap. */
-const restante = (c, pagado) => (Number.isInteger(c?.centavos) ? { ...c, centavos: Math.max(0, c.centavos - pagado) } : c);
-
 /** An agenda matter in plain words, with its amount and who says it; a due card or loan opens «Ya lo pagué» at that payment. */
 const deAgendaSencillo = (a, eventos) => {
   const { ref } = a;
@@ -59,7 +55,8 @@ const deAgendaSencillo = (a, eventos) => {
   const card = ref.entidad === 'tarjeta';
   const bruto = limite ? montoDeAgenda(ref, a.fecha, eventos) : null;
   const parcial = a.parcial?.centavos ?? 0;
-  const monto = bruto && parcial ? { principal: restante(bruto.principal, parcial), minimo: restante(bruto.minimo, parcial) } : bruto;
+  // After a partial mark the amounts are the matter's own derived cells (`asuntos-cfo.mjs`), not the statement's.
+  const monto = bruto && parcial ? { principal: a.parcial.principal ?? bruto.principal, minimo: a.parcial.minimo ?? bruto.minimo } : bruto;
   const que = !limite ? 'lo que compres después entra al siguiente estado'
     : card ? 'fecha límite · para no pagar intereses' : 'fecha límite · tu mensualidad';
   return {
@@ -122,14 +119,18 @@ const deVersion = (v) => (v ? [{
 /**
  * The cards in their order: first what one tap clears (bring your data, the doubtful category, the new
  * version), which must not sit behind a long list; then the matters as `componerAsuntos` composes them.
- * `proximos` is the board's «Próximos 7 días» reading: the amounts of a payment matter are read from it, never computed.
- * Payments the person already marked follow the cut, as done rows. The window sources (`enMac`) do not exist for a phone. A source that could not be read arrives `null`
- * and adds no cards.
+ * `proximos` is the board's «Próximos 7 días» reading: the amounts of a payment matter are read from it, never computed;
+ * only after a partial mark are they the matter's own derived cells (what is left).
+ * A payment the person marked in full is a done row (`Pagaste …`, «Deshacer»); the most recent one takes the last of the
+ * `TOPE_DE_TARJETAS` slots, so the cap holds and the due rows lose at most one to it. The window sources (`enMac`) do not
+ * exist for a phone. A source that could not be read arrives `null` and adds no cards.
  */
 export function componerTarjetas({ asuntos = null, categoria = null, version = null, vacio = false, importacion = null, enMac = false, proximos = null, hoy }) {
   const ventana = enMac ? deImportar({ vacio, importacion, hoy }) : [];
   const porDecidir = [...ventana, ...deCategoria(categoria), ...(enMac ? deVersion(version) : []), ...abiertos(asuntos ?? []).map(deAsunto(proximos?.eventos))];
-  // A done payment never takes a slot from a matter still to decide, so it is added after the cut.
-  const pagados = (asuntos ?? []).filter((a) => a.estado === 'hecho' && a.pagado).map(deHecho);
-  return [...porDecidir.slice(0, TOPE_DE_TARJETAS), ...pagados.slice(0, TOPE_DE_PAGADOS)];
+  // The most recently marked payment keeps the last slot of the block, so the mark just made is always visible; the rest wait in «Ver todo».
+  const hecho = (asuntos ?? []).filter((a) => a.estado === 'hecho' && a.pagado).sort((a, b) => b.pagado.marca - a.pagado.marca)[0];
+  return hecho
+    ? [...porDecidir.slice(0, TOPE_DE_TARJETAS - 1), deHecho(hecho)]
+    : porDecidir.slice(0, TOPE_DE_TARJETAS);
 }

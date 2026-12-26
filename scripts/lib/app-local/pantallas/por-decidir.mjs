@@ -21,8 +21,8 @@ const accion = (a, tarjeta, llena) => {
     return `<a class="${clase}" href="${RUTAS.pagos}#${anclaDePago(a.entidad, a.etiqueta)}" data-guarda="${esc(RUTAS.pagosSimular)}">${esc(a.texto)}</a>`;
   }
   if (a.tipo === "deshacer") {
-    // Not a write: the retire simulation shows what undoing changes and asks again before it retires the mark.
-    return `<span class="pd-tag-hecho">✓ Hecho</span><form method="post" action="${RUTAS.pagosRetirarSimular}" class="pd-acto" data-guarda="${esc(RUTAS.pagosRetirarSimular)}">${oculto("id", a.marca)}${oculto("motivo", "error-de-captura")}`
+    // Not a write: the retire simulation shows what undoing changes and asks again before it retires the mark. The form keeps the exact shape `caraDelHogar` judges per role.
+    return `<span class="pd-tag-hecho">✓ Hecho</span><form class="pd-acto" method="post" action="${RUTAS.pagosRetirarSimular}">${oculto("id", a.marca)}${oculto("motivo", "error-de-captura")}`
       + `<button class="k-action" type="submit">${esc(a.texto)}</button></form>`;
   }
   if (a.tipo === "ir") return `<a class="${clase}" href="${esc(a.href)}"${a.guarda ? ` data-guarda="${esc(a.guarda)}"` : ""}>${esc(a.texto)}</a>`;

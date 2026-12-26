@@ -56,7 +56,7 @@ function ocultosDe(form) {
   return cuerpo;
 }
 
-const RE_TARJETA_POR_DECIDIR = /<article class="pd-tarjeta" data-por-decidir-tarjeta\b[\s\S]*?<\/article>/g;
+const RE_TARJETA_POR_DECIDIR = /<article class="pd-tarjeta(?: pd-hecha)?" data-por-decidir-tarjeta\b[\s\S]*?<\/article>/g;
 const RE_ENLACE_PROPIO = /<a\b[^>]*\shref="(\/[^"]*)"[^>]*>[\s\S]*?<\/a>/g;
 
 /**
