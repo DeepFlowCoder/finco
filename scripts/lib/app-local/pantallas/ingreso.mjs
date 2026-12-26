@@ -39,10 +39,11 @@ export function paginaIngreso(e) {
   const t = e.tecleado;
   const s = e.simulacion;
   const errores = s && !s.ok ? `<div class="pap-aviso" role="alert"><b>No se guardó.</b><ul>${s.errores.map((x) => `<li>${esc(x.glosa)}</li>`).join("")}</ul></div>` : "";
-  const ocultos = Object.entries(t).filter(([, v]) => v !== "").map(([k, v]) => oculto(k, v)).join("");
+  const desde = e.desde === "inicio" ? oculto("desde", "inicio") : "";
+  const ocultos = Object.entries(t).filter(([, v]) => v !== "").map(([k, v]) => oculto(k, v)).join("") + desde;
   const confirmar = s?.ok ? panel("Antes de guardar", "", `<p>Vas a guardar el ingreso de <b>${esc(s.etiqueta)}</b> con ${s.campos.length === 1 ? "este dato" : `estos ${s.campos.length} datos`}${s.fuente ? `, confirmado por ${esc(FUENTE[s.fuente].toLowerCase())}` : ", sin papel que lo confirme todavía"}.</p>`
     + `<form method="post" action="${RUTAS.registroIngresoGuardar}">${ocultos}${oculto("token", s.token)}<div><button class="k-boton is-filled" type="submit">Guardar ingreso</button></div></form>`) : "";
-  const form = panel("Tu ingreso", "lo que el plan necesita para saber cuánto sobra", `<form method="post" action="${RUTAS.registroIngresoSimular}">`
+  const form = panel("Tu ingreso", "lo que el plan necesita para saber cuánto sobra", `<form method="post" action="${RUTAS.registroIngresoSimular}">${desde}`
     + `<label>¿De quién es este ingreso?<input name="etiqueta" value="${esc(t.etiqueta)}" autocomplete="off" required></label>`
     + `<div class="ing-par">${CAMPOS.map((c) => campo(c, t)).join("")}</div>`
     + `<details><summary>Prestaciones (opcional)</summary><div class="ing-par">${PRESTACIONES.map(([n, x]) => campo([n, x, "text"], t)).join("")}</div></details>`
