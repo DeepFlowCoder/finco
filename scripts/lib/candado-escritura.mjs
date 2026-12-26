@@ -129,8 +129,14 @@ export function tomarCandados(rutas, autor, permisos = heredados(), { sinVerific
   const delHogarClaves = new Set(delHogar.map(claveDeRecurso));
   const propios = [];
   const usados = [];
+  // A second release would take out whatever claim followed this one at the path: it does nothing.
+  let liberado = false;
   const liberar = () => {
-    for (const d of propios.reverse()) retirarDir(d.clave, (dueno) => dueno?.token === d.token);
+    if (liberado) return;
+    liberado = true;
+    for (const d of propios.reverse()) {
+      if (!retirarDir(d.clave, d.token)) rmSync(apartadoDe(d.token), { recursive: true, force: true });
+    }
   };
   const raiz = raizDeCandados();
   mkdirSync(raiz, { recursive: true, mode: 0o700 });
@@ -215,17 +221,25 @@ export function inventarioDeCandados() {
   });
 }
 
+const apartadoDe = (token) => join(raizDeCandados(), `.apartado-${token}`);
+
 /**
- * Removes a lock directory only if its owner passes `aceptar`, without ever leaving it visible but empty: it is renamed
- * out of the lock root first (one atomic step), judged there, and put back if it was somebody else's.
+ * Moves the lock dir at the path out of the lock root and deletes it when it is the claim `token`'s, without ever
+ * leaving it visible but empty. A lock dir out of the path frees it for any claim, so one taken out that is somebody
+ * else's could not always go back. The caller makes sure the lock dir at the path is that claim's and that nobody else
+ * moves it before this rename: either it is the live holder releasing its own lock, or a retirer that holds the lock's
+ * retirement turn and saw the owner dead before reading it again (see `retirarCandadoHuerfano`).
  */
-function retirarDir(clave, aceptar) {
+function retirarDir(clave, token) {
   const fuera = join(raizDeCandados(), `.retirando-${randomUUID()}`);
   try { renameSync(rutaDe(clave), fuera); } catch (e) { if (e.code === "ENOENT") return null; throw e; }
   let dueno = null;
   try { dueno = JSON.parse(readFileSync(join(fuera, "dueno.json"), "utf8")); } catch { /* unreadable owner */ }
-  if (!aceptar(dueno)) {
-    try { renameSync(fuera, rutaDe(clave)); } catch { rmSync(fuera, { recursive: true, force: true }); }
+  if (dueno?.token !== token) {
+    // Only a remover that breaks the rule above, such as an older copy of this file still running, gets here. A claim
+    // may hold the path by now: the lock dir taken out is set aside for its holder's release to remove, because
+    // deleting it would leave that holder believing it holds a lock no claim can see.
+    try { renameSync(fuera, rutaDe(clave)); } catch { if (dueno?.token) renameSync(fuera, apartadoDe(dueno.token)); }
     return null;
   }
   rmSync(fuera, { recursive: true, force: true });
@@ -233,9 +247,12 @@ function retirarDir(clave, aceptar) {
 }
 
 /**
- * Retira UN candado huérfano, re-verificando el pid JUSTO antes de borrar. Un candado en
- * curso, ausente o sin dueño legible NO se toca: se devuelve el motivo. With `token`, only the lock owned by that
- * very claim goes: a lock that replaced the one the caller inspected stays.
+ * Retires ONE orphaned lock, checking its owner's pid again JUST before it deletes it. A lock in progress, absent or
+ * with no readable owner is NOT touched: the reason is returned. With `token`, only the lock owned by that
+ * very claim goes: a lock that replaced the one the caller inspected stays. Retirers of one lock take turns: two that
+ * saw the same orphan would otherwise both move the lock dir, and the later one would take out the claim that
+ * followed the orphan. The turn is an ordinary lock: a retirer killed during its turn leaves an orphan with the act
+ * `candados.retirar`, which `limpiar` retires like any other.
  */
 export function retirarCandadoHuerfano(clave, token) {
   if (!/^[a-f0-9]{64}$/.test(clave ?? "")) return { retirado: false, motivo: "clave-invalida" };
@@ -243,6 +260,13 @@ export function retirarCandadoHuerfano(clave, token) {
   if (!dueno) return { retirado: false, motivo: "sin-dueno" };
   if (vivo(dueno.pid)) return { retirado: false, motivo: "en-curso" };
   if (token !== undefined && dueno.token !== token) return { retirado: false, motivo: "otro-dueno" };
-  const retirado = retirarDir(clave, (d) => d?.token === dueno.token && !vivo(d.pid));
-  return retirado ? { retirado: true, dueno } : { retirado: false, motivo: "cambio" };
+  let turno;
+  try { turno = tomarCandados([join(raizDeCandados(), `.retiro-${clave}`)], { acto: "candados.retirar" }, [], { sinVerificarHogar: true }); }
+  catch (e) { if (e.codigo === "escritura-en-curso") return { retirado: false, motivo: "en-retiro" }; throw e; }
+  try {
+    // The owner was dead before this second look, so the lock it finds can no longer be released by its holder.
+    const otraVez = leer(clave);
+    if (otraVez?.token !== dueno.token || vivo(otraVez.pid)) return { retirado: false, motivo: "cambio" };
+    return retirarDir(clave, dueno.token) ? { retirado: true, dueno } : { retirado: false, motivo: "cambio" };
+  } finally { turno.liberar(); }
 }
