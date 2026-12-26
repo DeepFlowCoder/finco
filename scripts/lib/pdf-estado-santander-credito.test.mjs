@@ -12,7 +12,8 @@ import {
   bandasDeTotalesSantanderCredito, redaccionesDePieNoReconocidas, renglonesDePie,
   REDACCIONES_DE_PIE, limiteDetalleSantanderCredito,
 } from "./pdf-estado.mjs";
-import { asercionSeriaPosible } from "./aserciones.mjs";
+import { asercionSeriaPosible, payloadDeAsercionDeIngesta } from "./aserciones.mjs";
+import { tresNumeros } from "./tres-numeros.mjs";
 import { glosaDeMotivo, identidadInterna, veredictoIngesta } from "./veredicto-explicable.mjs";
 import { claveDePerfil } from "./perfil-de-artefacto.mjs";
 import { leer, debito, pagsDebito } from "../../tests/herramientas/pdf-estado-ayudas.mjs";
@@ -553,4 +554,24 @@ test("§SC-23 — el signo pegado es de `santander-crédito`: el bloque del DÉB
   const n = conGuion.reduce((a, pg, i) => a + pg.palabras.length - base[i].palabras.length, 0);
   assert.equal(n, 2, "se inyectaron DOS guiones, delante de SALDO INICIAL y de RETIROS (si no, esto no prueba nada)");
   assert.deepEqual(extraerTotalesSantanderDebito(conGuion), extraerTotalesSantanderDebito(base));
+});
+
+test("§SC-24 — a month without deferred debt prints «saldo cargos a meses» at zero, and its amount to avoid interest is not lost", () => {
+  // The question: does a Santander month without deferred debt lose the amount to avoid interest, as BBVA's did
+  // when its statement left the deferred line out? This profile closes on the total debt (`cierreEs: "total"`), so
+  // that amount is the total minus the deferred balance, and a deferred balance the reader did not measure leaves
+  // it unknown. The standardized statement format prints «Saldo cargos a meses» in every statement (the fixture's
+  // header cites it), so in such a month the line is there with a zero: the zero has to reach the ledger as a
+  // measured 0, never as an absent null.
+  const t = extraerTotalesSantanderCredito(parsePaginas(leer("estado-santander-credito-sin-diferido.xhtml")));
+  assert.equal(t.verificable, true);
+  assert.equal(t.saldo_a_meses, 0, "the printed 0.00 is a reading, not an absent line");
+  const a = payloadDeAsercionDeIngesta({
+    institucion: "santander/likeu", periodo: "2026-01", totales: t, convencion: "deuda",
+    origenSha: "0".repeat(64), creadaEn: "2026-02-01T00:00:00Z",
+  });
+  assert.equal(a.payload.saldo_a_meses_centavos, 0, "the ledger keeps the measured zero");
+  const n = tresNumeros({ saldo_cierre: a.payload.saldo_cierre_centavos, saldo_a_meses: a.payload.saldo_a_meses_centavos, cierreEs: credito().cierreEs });
+  assert.equal(n.pngi.motivo, null);
+  assert.equal(n.pngi.centavos, 950000, "the statement's own «PAGO PARA NO GENERAR INTERESES 9,500.00»");
 });
