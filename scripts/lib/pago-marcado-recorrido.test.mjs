@@ -68,7 +68,7 @@ test("journey · a payment marked in full leaves the board and «Ya lo pagué»,
     assert.ok(!deshecho.tarjetas.some((t) => /Pagaste Alfa sint/.test(t.texto)));
     assert.match(filaDePagos(deshecho.pagos, "Alfa sint"), /Pagué el total/);
     assert.match(deshecho.textoPagos, /✗ retirado/, "the retired mark stays in the history");
-    assert.match(textoVisible((await A.web.get("/semana")).cuerpo), /Te espera Vence Tarjeta · Alfa sint/);
+    assert.match(textoVisible((await A.web.get("/semana")).cuerpo), /Paga Alfa sint · 9 oct/);
     assert.deepEqual(A.intentosDeRed(), [], "nothing left the Mac");
   } finally { await A.cerrarApp(); rmSync(A.dir, { recursive: true, force: true }); }
 });

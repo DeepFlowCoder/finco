@@ -5,10 +5,11 @@ import { pagina, oculto, pesos, fecha, GUARDA_RECIBIR } from './marco.mjs';
 import { nombreDeCampo, nombreDeEntidad, nombreDeTablero, nombreDeCarpeta, nombreDeCategoria, mesCorto } from '../../nombres-del-hogar.mjs';
 import { hoyLocal } from '../../fecha-local.mjs';
 import { listaDeAvisos } from '../../avisos-de-limite.mjs';
-import { JUECES, NOMBRES_DE_ESTADO, ESTADOS_DE_ASUNTO, abiertos, botonA, AVISO_DE_CORTE } from '../../asuntos-cfo.mjs';
+import { JUECES, NOMBRES_DE_ESTADO, ESTADOS_DE_ASUNTO, botonA, AVISO_DE_CORTE } from '../../asuntos-cfo.mjs';
 import { REFUSALS, envelopesUsed, UNKNOWN_USAGE } from './cfo-words.mjs';
 import { TOPE_SOBRES_POR_MES } from '../../asesor/bitacora.mjs';
 import { condicionesHtml } from '../../asesor/condiciones.mjs';
+import { fraseSemanalDeCobertura } from '../../cobertura-declarada.mjs';
 
 const PALABRAS = Object.freeze({ subio: 'subió', bajo: 'bajó', igual: 'sin cambio', 'sin-dato': '⊘ sin dato comparable', 'sin-referencia': '⊘ sin revisión anterior', 'ventana-distinta': 'cambió el mes, la quincena o el nivel: no se compara' });
 // La evidencia de D6=b es el CONTEO del estado derivado, dicho en palabras; el comercio se ve en
@@ -21,6 +22,10 @@ const ESTADOS = Object.freeze({ hecho: 'hecho', despues: 'después', no: 'no' })
 const monto = (c) => c?.estado === 'sin-dato' || !Number.isInteger(c?.centavos)
   ? `<span class="marca-hueco">⊘ sin dato${c?.glosa ? ` · ${esc(c.glosa)}` : ''}</span>`
   : `<span class="sem-monto" title="${esc(c.supuesto ?? c.fuente ?? '')}">${esc(pesos(c.centavos))}${c.estado === 'declarado' ? ' · declarado' : c.estado === 'derivado' ? ' · calculado' : ''}</span>`;
+// A figure of a due date: the amount alone (its origin is one tap away in «Cómo se eligió» and «Los próximos catorce días»); a gap stays a gap.
+const cifra = (c) => c?.estado === 'sin-dato' || !Number.isInteger(c?.centavos)
+  ? '<span>⊘ sin dato</span>'
+  : `<span class="sem-monto">${esc(pesos(c.centavos, { formato: 'pago' }))}</span>`;
 const fila = (titulo, actual, anterior, cambio) => `<li><b>${esc(titulo)}</b><div>Hoy: ${monto(actual)}${anterior ? ` · Antes: ${monto(anterior)}` : ''}</div><p class="meta">${esc(PALABRAS[cambio] ?? '')}</p></li>`;
 function respuestaForm(revision = '') {
   return `<form method="post" action="${RUTAS.semanaSimular}">${oculto('revision', revision)}
@@ -32,13 +37,40 @@ function identidadHueco(clave) {
   const [entidad, etiqueta, campo] = clave.split('|');
   return `<li title="${esc(clave)}">${esc(nombreDeEntidad(entidad))} · ${esc(etiqueta)} · ${esc(nombreDeCampo(entidad, campo.replaceAll('_', '-')))}</li>`;
 }
-function tablero(asuntos) {
-  const abierto = abiertos(asuntos).length;
-  const fila = (a) => `<li data-asunto="${esc(a.id)}" data-estado="${a.estado}"><span class="asu-estado asu-${a.estado}">${esc(NOMBRES_DE_ESTADO[a.estado])}</span> <b>${esc(a.titulo)}</b>${a.fecha ? ` · ${fecha(a.fecha)}` : ''}
-${a.aviso ? `<p class="meta">${esc(AVISO_DE_CORTE)}</p></li>` : `<p class="meta">Viene de: ${esc(JUECES[a.juez])}${a.nota ? ` · ${esc(a.nota)}` : ''}</p><p><a class="sem-ir" href="${esc(a.destino)}"${a.destino === RUTAS.estados ? GUARDA_RECIBIR : ""}>${esc(a.boton)} →</a></p></li>`}`;
-  const grupos = ESTADOS_DE_ASUNTO.map((est) => ({ est, lista: asuntos.filter((a) => a.estado === est) })).filter((g) => g.lista.length);
-  return `<section class="caja" data-tablero-cfo><h2>Tus asuntos abiertos</h2>${abierto ? `<p>${abierto === 1 ? 'Hay un asunto abierto' : `Hay ${abierto} asuntos abiertos`}. Cada uno sigue abierto hasta que su sección lo dé por resuelto.</p>` : '<p>No hay asuntos abiertos hoy.</p>'}
-${grupos.map((g) => `<h3>${esc(NOMBRES_DE_ESTADO[g.est])}</h3><ul class="sem-lista">${g.lista.map(fila).join('')}</ul>`).join('')}</section>`;
+// The amounts of a due date, as «Próximos 7 días» reads them: what avoids interest first and the minimum second; after a
+// partial mark, the matter's own cells (what is left). A cell the judge could not fill stays a gap, never a zero.
+function montosDeVencimiento(a, eventos) {
+  const e = eventos.find((x) => x.clase === 'limite' && x.etiqueta === a.ref.etiqueta && x.fecha === a.fecha);
+  const bruto = { principal: e ? (e.pngi ?? e.monto ?? null) : null, minimo: e?.minimo ?? null };
+  return a.parcial ? { principal: a.parcial.principal ?? bruto.principal, minimo: a.parcial.minimo ?? bruto.minimo } : bruto;
+}
+// One row per matter. A due card or loan carries its date, amount and minimum and leads to «Ya lo pagué»; a cut-off is a
+// notice with nothing to press; the rest keep the judge that raised them. The state is not a chip: only «Hecho» gets a group.
+function filaDeAsunto(a, eventos) {
+  const atributos = `data-asunto="${esc(a.id)}" data-estado="${a.estado}"`;
+  if (a.aviso) {
+    return `<li ${atributos}><b>Corta ${esc(a.ref.etiqueta)}</b>${a.fecha ? ` · ${fecha(a.fecha)}` : ''}<p class="meta">${esc(AVISO_DE_CORTE)}</p></li>`;
+  }
+  if (a.juez === 'agenda' && a.estado !== 'hecho' && a.ref.clase === 'limite') {
+    const { principal, minimo } = montosDeVencimiento(a, eventos);
+    const pagable = a.ref.entidad === 'tarjeta' || a.ref.entidad === 'prestamo';
+    const detalle = a.ref.entidad === 'tarjeta' ? `fecha límite · mínimo ${cifra(minimo)}` : a.ref.entidad === 'prestamo' ? 'fecha límite · tu mensualidad' : 'fecha límite';
+    return `<li ${atributos}><b>Paga ${esc(a.ref.etiqueta)}</b> · ${fecha(a.fecha)} · ${cifra(principal)}<p class="meta">${detalle}</p>
+<p><a class="sem-ir" href="${esc(a.destino)}">${pagable ? 'Ya lo pagué' : esc(a.boton)} →</a></p></li>`;
+  }
+  const origen = `Viene de: ${esc(JUECES[a.juez])}`;
+  const nota = [a.estado === 'decide-tu' ? 'decide tú' : null, a.nota ? esc(a.nota) : null].filter(Boolean).join(' · ');
+  return `<li ${atributos}><b>${esc(a.titulo)}</b>${a.fecha ? ` · ${fecha(a.fecha)}` : ''}
+<p class="meta">${origen}${nota ? ` · ${nota}` : ''}</p><p><a class="sem-ir" href="${esc(a.destino)}"${a.destino === RUTAS.estados ? GUARDA_RECIBIR : ""}>${esc(a.boton)} →</a></p></li>`;
+}
+function tablero(asuntos, eventos) {
+  // The judges' order inside each state is kept; the states keep the order of `ESTADOS_DE_ASUNTO`, with «Hecho» last.
+  const porEstado = ESTADOS_DE_ASUNTO.flatMap((est) => asuntos.filter((a) => a.estado === est));
+  const abiertos_ = porEstado.filter((a) => a.estado !== 'hecho');
+  const hechos = porEstado.filter((a) => a.estado === 'hecho');
+  const n = abiertos_.length;
+  return `<section class="caja" data-tablero-cfo><h2>Tus asuntos abiertos</h2>${n ? `<p>${n === 1 ? 'Hay un asunto abierto' : `Hay ${n} asuntos abiertos`}. Cada uno sigue abierto hasta que su sección lo dé por resuelto.</p>` : '<p>No hay asuntos abiertos hoy.</p>'}
+${n ? `<ul class="sem-lista">${abiertos_.map((a) => filaDeAsunto(a, eventos)).join('')}</ul>` : ''}${hechos.length ? `<h3>${esc(NOMBRES_DE_ESTADO.hecho)}</h3><ul class="sem-lista">${hechos.map((a) => filaDeAsunto(a, eventos)).join('')}</ul>` : ''}</section>`;
 }
 const ACTOS_DEL_CFO_EN_PALABRAS = Object.freeze({
   cargar: (r) => `Cargó el estado de ${nombreDeCarpeta(r.institucion)} de ${mesCorto(r.periodo)}: cuadró exacto contra sus propios totales.`,
@@ -83,16 +115,23 @@ ${fila('Esta quincena · tope', f.tope, c.tope === 'ventana-distinta' ? null : a
 ${!eventos.length ? '<p class="vacio">No hay fechas conocidas en esta ventana; revisa abajo lo que sigue sin fecha.</p>' : ''}
 ${ag.sin_fecha.length ? `<h3>⊘ Sin fecha</h3><ul>${ag.sin_fecha.map((x) => `<li>${esc(x.etiqueta)} · ${esc(x.glosa)}</li>`).join('')}</ul>` : ''}</section>`;
   const evidencia = r.evidencia.map((x) => `<li>${x.etiqueta ? esc(x.etiqueta) : ''}${x.fecha ? ` · ${fecha(x.fecha)}` : ''}${x.monto ? ` · ${monto(x.monto)}` : ''}${x.ultima !== undefined ? (x.ultima == null ? '⊘ No hay fecha conocida del export.' : `Export con movimientos hasta ${fecha(x.ultima)}.`) : ''}${ATENCION_DE_SUSCRIPCIONES[x.estado] ? esc(ATENCION_DE_SUSCRIPCIONES[x.estado](x.n)) : ''}</li>`).join('');
-  const recomendacion = `<section class="caja"><h2>Una recomendación para esta semana</h2><p><b>${esc(r.texto)}</b></p><p>${esc(r.porque)}</p><ul>${evidencia}</ul><p><a class="sem-ir" href="${esc(r.destino)}">${esc(botonA(r.destino))} para revisarlo →</a></p>
-<details><summary>Cómo se eligió</summary><ol>${s.reglas.map((x) => `<li>${esc(x)}</li>`).join('')}</ol><p>${esc(r.regla)}</p><p>${esc(r.limites)}</p></details>
+  // The recommended payment is said as a sentence with its amount and date; the judge's own wording moves into «Cómo se eligió».
+  const pago = r.id === 'pagar-sin-intereses' ? r.evidencia[0] : null;
+  const cuerpoRec = pago
+    ? `<p>${cifra(pago.pngi ?? pago.monto)} antes del ${fecha(pago.fecha)}, para no generar intereses.</p><p><a class="sem-ir" href="${esc(r.destino)}">Marcarlo en «Ya lo pagué» →</a></p>`
+    : `<p>${esc(r.porque)}</p><ul>${evidencia}</ul><p><a class="sem-ir" href="${esc(r.destino)}">${esc(botonA(r.destino))} para revisarlo →</a></p>`;
+  const recomendacion = `<section class="caja" data-recomendacion><h2>${pago ? `Esta semana: paga ${esc(pago.etiqueta)}` : esc(r.texto)}</h2>${cuerpoRec}
+<details><summary>Cómo se eligió</summary>${pago ? `<p>${esc(r.porque)}</p>` : ''}<ol>${s.reglas.map((x) => `<li>${esc(x)}</li>`).join('')}</ol><p>${esc(r.regla)}</p><p>${esc(r.limites)}</p></details>
 ${respuestaForm()}<form method="post" action="${RUTAS.semanaSimular}"><button class="otra" type="submit">Sólo guardar esta revisión</button></form></section>`;
   const pendientes = s.historia.pendientes.length ? `<section class="caja"><h2>Pendiente de revisiones anteriores</h2>${s.historia.pendientes.map((p) => `<article data-pendiente="${p.id}"><p>${fecha(p.fecha)} · ${esc(p.recomendacion.texto)}</p><p>${p.respuesta ? 'Después' : 'Sin respuesta'}${p.porque ? ` · ${esc(p.porque)}` : ''}</p>${respuestaForm(p.id)}</article>`).join('')}</section>` : '';
   const historial = s.historia.revisiones.length ? `<details><summary>Tu bitácora de decisiones</summary>${s.historia.revisiones.map((p) => `<p>${fecha(p.fecha)} · ${esc(p.recomendacion.texto)} · ${esc(ESTADOS[p.respuesta] ?? 'sin respuesta')}${p.porque ? ` · ${esc(p.porque)}` : ''}</p>`).join('')}</details>` : '';
+  // The open recommendation is the headline above; repeating it as a matter would list the same payment twice.
+  const asuntos = tablero((s.asuntos ?? []).filter((a) => a.id !== `semanal|${r.id}`), f.agenda.eventos);
   const p = e.simulacion;
   const sim = p?.ok ? `<section class="caja sim"><h2>Antes de guardar</h2><p>${p.pedido.revision ? 'Responder a la revisión pendiente.' : esc(r.texto)}</p><p>${esc(ESTADOS[p.pedido.respuesta] ?? 'Sólo guardar revisión')}${p.pedido.porque ? ` · ${esc(p.pedido.porque)}` : ''}</p>
 <form method="post" action="${RUTAS.semanaGuardar}">${oculto('token', p.token)}${oculto('revision', p.pedido.revision ?? '')}${oculto('respuesta', p.pedido.respuesta ?? '')}${oculto('porque', p.pedido.porque)}<button class="k-boton is-filled" type="submit">Guardar en mi bitácora</button></form></section>` : '';
   return pagina({ titulo: 'finco · tu semana', encabezado: 'Tu semana', ceja: "Tu hogar", actual: 'tablero', volver: { href: RUTAS.tablero, texto: "Volver al tablero" },
-    cuerpo: `<p class="meta">${esc(f.cobertura.frase)} · la actividad es provisional y no cubre el efectivo ni los movimientos que faltan.</p>${sim}${tablero(s.asuntos ?? [])}${juntaDeLaSemana(e.junta)}<p><a class="sem-ir" data-consulta-cfo href="${RUTAS.cfo}">Pregúntale a tu CFO →</a></p>${hechoPorElCfo(s.cfo)}${pendientes}${recomendacion}${cambios}${agenda}${historial}`,
+    cuerpo: `<p class="meta">${esc(fraseSemanalDeCobertura(f.cobertura))}</p>${sim}${recomendacion}${pendientes}${asuntos}${juntaDeLaSemana(e.junta)}<p><a class="sem-ir" data-consulta-cfo href="${RUTAS.cfo}">Pregúntale a tu CFO →</a></p>${hechoPorElCfo(s.cfo)}${cambios}${agenda}${historial}`,
     css: '.asu-estado{font-size:var(--t-xs);font-weight:600}.sem-ir{display:inline-flex;align-items:center;min-height:44px}.sem-lista{list-style:none;padding:0}.sem-lista>li{padding:12px 0;border-top:1px solid var(--linea)}.sem-monto{font-family:var(--t-cifra);font-weight:600;font-size:var(--t-md);font-variant-numeric:tabular-nums}article+article{border-top:1px solid var(--linea);margin-top:16px}label{display:block;margin:10px 0}input,select{max-width:100%}',
     acuse: e.acuse, huecos: e.huecos });
 }

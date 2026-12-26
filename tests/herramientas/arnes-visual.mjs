@@ -188,6 +188,7 @@ const MEDIR_JS = `(() => {
   const cabeza = h1[0] ? h1[0].getBoundingClientRect().bottom + scrollY : null;
   return JSON.stringify({
     alto: document.documentElement.scrollHeight, ancho: document.documentElement.scrollWidth, anchoVentana: innerWidth,
+    teEspera: ((document.body.innerText || '').match(/Te espera/g) || []).length,
     palabras: (document.body.innerText || '').split(/\\s+/).filter(Boolean).length,
     h1: h1.length, h1Texto: h1[0] ? h1[0].innerText.trim().slice(0, 80) : null, h1Fondo: cabeza,
     llenos: llenos.length, destino: marcado ? marcado.innerText.trim() : null,
@@ -205,6 +206,7 @@ function measuresOf(m, altoPrimera) {
     alto: m.alto,
     desbordeHorizontal: m.ancho > m.anchoVentana + 1,
     palabras: m.palabras,
+    teEspera: m.teEspera,
     h1: m.h1,
     h1Texto: m.h1Texto,
     llenos: m.llenos,
@@ -372,6 +374,13 @@ async function main() {
     for (const m of medidas.filter((x) => x.nombre === "app-sin-actividad" && x.ancho === 1100)) {
       const tope = m.primeraPantalla.primeraCifraTope;
       if (!(tope !== null && tope < m.primeraPantalla.altoPrimera)) { code = 1; console.log(`FIRST AMOUNT of app-sin-actividad (${m.tema}) at 1100 px is at ${tope}, not inside the first ${m.primeraPantalla.altoPrimera} px`); }
+    }
+    // FINC-218 tu-semana: the first button of «Tu semana» sits inside the first screen at 1100 and 390 px, and no matter
+    // row repeats «Te espera» (the old heading plus a chip per row counted 8).
+    for (const m of medidas.filter((x) => x.nombre === "semana" && (x.ancho === 1100 || x.ancho === 390))) {
+      const tope = m.primeraPantalla.actoTope;
+      if (!(tope !== null && tope < m.primeraPantalla.altoPrimera)) { code = 1; console.log(`FIRST BUTTON of semana (${m.tema}) at ${m.ancho} px is at ${tope}, not inside the first ${m.primeraPantalla.altoPrimera} px`); }
+      if (m.teEspera !== 0) { code = 1; console.log(`«Te espera» appears ${m.teEspera} times on semana (${m.tema}, ${m.ancho} px); it should not label any row`); }
     }
     writeFileSync(join(salida, "measures.json"), JSON.stringify(medidas, null, 1));
     // FINC-218 cabeceras-telefono: under 760 px a board section heading takes one line; its description wraps below it.
