@@ -1,7 +1,7 @@
 ---
 receipt: 0551
 clauses: [SPEC-finanzas§pago-hecho]
-code_sha: 376c8f4
+code_sha: b3917a4
 verifier: code
 novedad: arreglo: a payment you marked as paid stops being offered on the board and in «Ya lo pagué» and shows as done with «Deshacer»; half a payment keeps the other half due.
 novedad_es: arreglo: un pago que marcaste como pagado deja de ofrecerse en el tablero y en «Ya lo pagué» y aparece como hecho con «Deshacer»; la mitad de un pago deja la otra mitad pendiente.
@@ -15,7 +15,7 @@ On the invented household, with the mark reading forced to return nothing, the j
 
 ## green
 
-- `node --test scripts/lib/pago-marcado-recorrido.test.mjs scripts/lib/pago-marcado-tablero.test.mjs => 16 pass, 0 fail @ 376c8f4`: the journey over HTTP on the real app (the person presses the «Pagué el total» button the page offers; the board and «Ya lo pagué» stop offering the payment, «Tu semana» says «Hecho», undo offers both again, the retired mark stays in the history), exactly half and three of eight thousand (what is left, not what was marked), a statement that already counts the payment but still asks for money, a statement that confirms it and leaves zero, a statement that contradicts a mark that held, two due dates of one card with a small mark on the second, a payment the registered balance holds but the statement does not, the same the other way round, a statement that leaves a credit in favour, a card with no statement and a card with a statement but no declared minimum (the minimum left stays unknown, with the model's reason), a card whose sheet is not verified (a mark reveals and closes nothing), a loan's next due date inside the agenda window, and «Deshacer» per role on the phone's face and the Mac's pair face.
+- `node --test scripts/lib/pago-marcado-recorrido.test.mjs scripts/lib/pago-marcado-tablero.test.mjs => 16 pass, 0 fail @ 6711411` (its code is b3917a4's: the later commits change only documents): the journey over HTTP on the real app (the person presses the «Pagué el total» button the page offers; the board and «Ya lo pagué» stop offering the payment, «Tu semana» says «Hecho», undo offers both again, the retired mark stays in the history), exactly half and three of eight thousand (what is left, not what was marked), a statement that already counts the payment but still asks for money, a statement that confirms it and leaves zero, a statement that contradicts a mark that held, two due dates of one card with a small mark on the second, a payment the registered balance holds but the statement does not, the same the other way round, a statement that leaves a credit in favour, a card with no statement and a card with a statement but no declared minimum (the minimum left stays unknown, with the model's reason), a card whose sheet is not verified (a mark reveals and closes nothing), a loan's next due date inside the agenda window, and «Deshacer» per role on the phone's face and the Mac's pair face.
 - The weekly recommendation is untouched; the household is invented and no real data was opened.
 
 ## note
