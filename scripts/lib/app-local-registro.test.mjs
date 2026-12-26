@@ -255,8 +255,8 @@ test("ficha-fuente · a new card asks its source ONCE without choosing for you; 
     assert.match(rechazado.cuerpo, /<option value="portal" selected>/);
     assert.doesNotMatch(rechazado.cuerpo, /<option value="portal" title="portal" selected/, "no figure became an exception");
 
-    // The person's path to an exception: the per-figure picker comes back in the simulation, she changes it there
-    // and simulates again with the form she was given.
+    // The person's path to an exception: the per-figure picker comes back in the simulation, the person changes it there
+    // and simulates again with the form the app gave back.
     const simulada = formDe(con.cuerpo, RUTAS.registroSimular);
     assert.match(simulada.dentro, /<select id="f-limite"[^>]*name="f\.limite">/, "the picker exists before the exception is sent");
     const withException = pedir("POST", RUTAS.registroSimular, { ...simulada.ocultos, ...tecleado, fuente_comun: "portal", "f.limite": "estado-de-cuenta" });
@@ -289,6 +289,8 @@ test("ficha-fuente · a new card asks its source ONCE without choosing for you; 
     // The CAT's own source is the contract. The date control is served BEFORE the exception is chosen (a browser
     // reveals it by CSS, which this test does not render), the act requires it, and with it the card is saved.
     assert.match(vacia.cuerpo, /<div class="reg-campo reg-fecha-condicional" data-papel="contrato">[\s\S]*?name="fecha\.contrato"/);
+    // An inactive date must never block Simular: a new card's date controls carry no `max` (the act rejects a future date of the paper used).
+    assert.doesNotMatch(vacia.cuerpo.match(/<input[^>]*name="fecha\.contrato"[^>]*>/)[0], /\bmax=/);
     const cat = { ...tecleado, "v.cat": "45", "v.cat-supuesto": "sin IVA", fuente_comun: "portal", "f.cat": "contrato" };
     assert.match(pedir("POST", RUTAS.registroSimular, cat).cuerpo, /<li data-error="fecha-de-papel-ausente">/);
     const catWithDate = pedir("POST", RUTAS.registroSimular, { ...cat, "fecha.contrato": "2025-03-14" });

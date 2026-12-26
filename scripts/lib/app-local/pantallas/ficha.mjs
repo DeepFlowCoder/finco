@@ -5,8 +5,8 @@
 // versión ajustada tras la refutación): «La mesa» de categorizar aplicada a un registro.
 //
 // PP8 (recibo 0420): «Ver todos los datos» es el editor avanzado. Sin puntaje ni pendientes
-// repetidos. Simular revela la fuente de cada campo cambiado y la fecha sólo del papel elegido. Una tarjeta
-// nueva además pregunta la fuente UNA vez, arriba de las cifras.
+// repetidos. Simular reveals each changed field's source and only the chosen paper's date. A new card also asks
+// its source ONCE, above the figures.
 // Se conserva el mismo pedido, token y acto de escritura, sin JavaScript.
 //
 // Nada se calcula ni se juzga acá: qué cambió, qué papel vale, qué se niega y qué diría el tablero

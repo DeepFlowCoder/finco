@@ -248,7 +248,7 @@ export async function altaDeIngresoDesdeElInicio(web, pedido) {
  * A new card as a person fills it, through the forms the app serves: open the blank form, Simular with nothing
  * picked (the app must block), pick the shared source, Simular, then change a figure's own source in the picker
  * that simulation returns, Simular again with the returned form and press the save button it offers. A control
- * missing from the served form stops the run. `pedido` is the typed figures; `eleccion` is
+ * missing from the served form stops the run. `pedido` is the typed figures; the choice is
  * `{ fuente, excepciones: { <dato>: <fuente> }, fechas: { <papel>: <fecha> } }`.
  */
 export async function newCardThroughForm(web, pedido, { fuente, excepciones = {}, fechas = {} }) {
