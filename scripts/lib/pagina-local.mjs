@@ -337,6 +337,11 @@ const CSS_TABLERO_PLEGABLES = `
 .tablero details.plegable-tel[open]>summary::after,.tablero details.plegable-bloque[open]>summary::after{content:"\\2212"}
 .tablero details.plegable-bloque>summary h2{flex:1 1 auto}
 .tablero details.plegable-bloque>summary span{flex:0 1 auto;font-size:var(--t-xs);color:var(--t-suave)}
+@media (max-width:760px){
+.tablero details.plegable-bloque>summary{flex-wrap:wrap}
+.tablero details.plegable-bloque>summary h2{white-space:nowrap}
+.tablero details.plegable-bloque>summary span{order:3;flex:1 0 100%}
+}
 .tablero details.plegable-bloque[open]>summary{margin-bottom:var(--sp-4)}
 .tablero .lista.continua li:first-child{border-top:1px solid var(--t-linea)}
 @supports selector(::details-content){
