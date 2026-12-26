@@ -15,7 +15,8 @@ can move; `pinned-actions.test.mjs` judges all workflows); the bundled Node is p
 bottle and file hash in `ops/dev/lectores-fijados.json`, and packaging pours exactly those bottles, fetched by digest
 (change it only with `empaquetar.sh --proponer-lectores` or a failed build's proposal); the number is derived (`feat` → minor, only `fix`
 → patch, 2.0 reserved in `MAYORES_APROBADAS`); every `feat`/`fix` in a range is covered by a receipt or a `releases/lineas/<sha12>.md`
-line, each with its `novedad_es`, or the audit is red. `node scripts/version.mjs proponer` prints the number and notes. Releases are
+line, each with its `novedad_es`, or the audit is red; a line is declared after merge for the commit on `main` (the pull
+request's `auditar --base` refuses one naming the pull request's own commit, which the squash replaces). `node scripts/version.mjs proponer` prints the number and notes. Releases are
 Apple silicon only. A tag already on the notes commit does not block a repeat (the ruleset forbids deleting it: `publicar` resumes). Repository settings (tag rules, immutable releases) are not in this repo's files.
 ## Actions are pinned by commit SHA, with the version in a comment
 Every `uses:` in `.github/workflows` reads `owner/repo@<full SHA> # vX.Y.Z`: a tag can be moved to other code

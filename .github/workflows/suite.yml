@@ -54,8 +54,13 @@ jobs:
           lista="$(node scripts/tandas.mjs rapidas)"
           test -n "$lista"
           node --test $lista
+      # On a pull request every declared line must name a commit already on its base: the squash merge replaces the
+      # commits the pull request adds, so a line naming one of them passes here and turns main red after the merge.
+      # BASE is empty outside a pull request (main, tags, workflow_dispatch), and the step then audits as before.
       - name: cobertura de notas de versión
-        run: node scripts/version.mjs auditar
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/version.mjs auditar ${BASE:+--base "$BASE"}
 
       # A checkout without household data can audit the repository, not a local ledger or a launchd job.
       - name: Self-audit without re-execution
