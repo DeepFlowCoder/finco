@@ -173,6 +173,8 @@ const MEDIR_JS = `(() => {
     const r = document.createRange(); r.selectNodeContents(h);
     return { texto: h.innerText.trim(), lineas: new Set([...r.getClientRects()].map((c) => Math.round(c.top))).size };
   });
+  // The board's first amount: the first figure of «Hoy» that carries a number, wherever the card puts it.
+  const cifras = q('.hoy [data-kpi] .v, .hoy .grande').filter(fuera);
   const cabeza = h1[0] ? h1[0].getBoundingClientRect().bottom + scrollY : null;
   return JSON.stringify({
     alto: document.documentElement.scrollHeight, ancho: document.documentElement.scrollWidth, anchoVentana: innerWidth,
@@ -182,6 +184,7 @@ const MEDIR_JS = `(() => {
     cabeceras, svgPx: svgs, objetivosPequenos: objetivos,
     figuraTope: figura ? figura.getBoundingClientRect().top + scrollY : null,
     actoTope: acto ? acto.getBoundingClientRect().top + scrollY : null,
+    primeraCifraTope: cifras.length ? Math.min(...cifras.map((e) => e.getBoundingClientRect().top + scrollY)) : null,
   });
 })()`;
 
@@ -203,6 +206,7 @@ function measuresOf(m, altoPrimera) {
       altoPrimera,
       figuraTope: m.figuraTope,
       actoTope: m.actoTope,
+      primeraCifraTope: m.primeraCifraTope,
       h1Fondo: m.h1Fondo,
       // What the contract asks (docs/design-language.md): the main figure or the main act starts inside the first screen.
       cabeLaFigura: tope.length > 0 && Math.min(...tope) < altoPrimera,
@@ -302,6 +306,12 @@ async function main() {
     } finally {
       await chrome.cerrar();
       rmSync(perfil, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+    // FINC-218 primera-cifra: with income, a card and a statement but no movements this month, the board's first
+    // amount starts inside the first screen (800 px at 1100) instead of below the dash block.
+    for (const m of medidas.filter((x) => x.nombre === "app-sin-actividad" && x.ancho === 1100)) {
+      const tope = m.primeraPantalla.primeraCifraTope;
+      if (!(tope !== null && tope < m.primeraPantalla.altoPrimera)) { code = 1; console.log(`FIRST AMOUNT of app-sin-actividad (${m.tema}) at 1100 px is at ${tope}, not inside the first ${m.primeraPantalla.altoPrimera} px`); }
     }
     writeFileSync(join(salida, "measures.json"), JSON.stringify(medidas, null, 1));
     // FINC-218 cabeceras-telefono: under 760 px a board section heading takes one line; its description wraps below it.

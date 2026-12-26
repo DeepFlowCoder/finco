@@ -11,6 +11,8 @@ const insumos = () => ({
 test('catálogo cerrado: una recomendación, regla y derivación visibles', () => {
   const i = insumos();
   assert.equal(recomendarSemana(i).id, 'cargar-export');
+  assert.equal(recomendarSemana(i).texto, 'Carga tus movimientos recientes para ver el gasto de hoy');
+  assert.match(recomendarSemana(i).porque, /^El archivo que descargas de la app de tu banco/);
   i.tablero.hoy_.quincena.estado = 'pasado';
   assert.equal(recomendarSemana(i).id, 'tope-quincena');
   i.modelo.agenda.eventos.push({ entidad: 'tarjeta', clase: 'limite', etiqueta: 'tarjeta sintética', fecha: '2026-11-12', dias: 2, monto: c(1000) });
