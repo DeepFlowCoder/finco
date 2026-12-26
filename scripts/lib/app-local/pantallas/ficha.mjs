@@ -223,7 +223,10 @@ function origenDe(c) {
 /** Lo que el control muestra: lo tecleado (tras simular) o lo guardado. */
 const valorDelControl = (e, c) => (e.tecleado ? e.tecleado.valores?.[c.bandera] ?? "" : textoDeValor(c));
 const errores = (e, bandera) => (e.simulacion && !e.simulacion.ok ? e.simulacion.por_campo?.[bandera] ?? [] : []);
-const lineasDeError = (lista) => lista.map((g) => `<span class="reg-error">✗ ${esc(g)}</span>`).join("");
+/** Each message gets an id so its field can point to it (`aria-describedby`, WCAG 3.3.1); `base` is the field's id. */
+const lineasDeError = (lista, base) => lista.map((g, i) => `<span class="reg-error" id="${base}-err-${i}">✗ ${esc(g)}</span>`).join("");
+/** The field's half of the pair: marked invalid and described by the messages `lineasDeError` wrote. */
+const ariaDeError = (lista, base) => (lista.length ? ` aria-invalid="true" aria-describedby="${lista.map((_, i) => `${base}-err-${i}`).join(" ")}"` : "");
 
 /** Sólo presentación: compara con la conversión del acto, sin otra regla de escritura. */
 function campoCambiado(e, c) {
@@ -262,22 +265,22 @@ function dato(e, c, { rotulo = null, pide = false } = {}) {
   let control;
   if (e.entidad === "cuenta" && c.bandera === "de-gasto") {
     const elegido = e.tecleado ? valor : c.valor === 1 ? "si" : c.valor === 0 ? "no" : "";
-    control = `<select id="${id}" class="reg-entrada" name="v.de-gasto">${[["", "Sin declarar"], ["si", "Sí"], ["no", "No"]].map(([v, t]) => `<option value="${v}"${v === elegido ? " selected" : ""}>${t}</option>`).join("")}</select>`;
+    control = `<select id="${id}" class="reg-entrada" name="v.de-gasto"${ariaDeError(errs, id)}>${[["", "Sin declarar"], ["si", "Sí"], ["no", "No"]].map(([v, t]) => `<option value="${v}"${v === elegido ? " selected" : ""}>${t}</option>`).join("")}</select>`;
   } else if (forma === "titular") {
     const elegido = e.tecleado ? valor : (c.valor ?? "");
     const ops = [`<option value=""${elegido === "" ? " selected" : ""}>Por asignar</option>`,
       ...e.participantes.map((p) => `<option value="${esc(p)}"${p === elegido ? " selected" : ""}>${esc(p)}</option>`),
       `<option value="mancomunada"${elegido === "mancomunada" ? " selected" : ""}>De los dos</option>`].join("");
-    control = `<select id="${id}" class="reg-entrada" name="v.titular">${ops}</select>`;
+    control = `<select id="${id}" class="reg-entrada" name="v.titular"${ariaDeError(errs, id)}>${ops}</select>`;
   } else {
     const modo = forma === "importe" || forma === "pct" ? ` inputmode="decimal"` : forma === "dia" || forma === "num" ? ` inputmode="numeric"` : "";
     const clase = `reg-entrada${forma === "texto" ? "" : " cifra-e"}${forma === "dia" || forma === "num" || forma === "pct" ? " corta" : ""}`;
-    const input = `<input id="${id}" class="${clase}" type="text" name="v.${esc(c.bandera)}" value="${esc(valor)}" autocomplete="off"${modo}>`;
+    const input = `<input id="${id}" class="${clase}" type="text" name="v.${esc(c.bandera)}" value="${esc(valor)}" autocomplete="off"${modo}${ariaDeError(errs, id)}>`;
     control = forma === "importe" ? `<span class="reg-pesos">${input}</span>` : input;
   }
   const alcance = e.entidad === "tarjeta" && c.bandera === "saldo"
     ? `<span class="reg-glosa">Si ves otro tipo de saldo o no sabes qué incluye, usa <a href="${RUTAS.saldoHoy}">Aportar saldo de hoy</a> para confirmar su alcance.</span>` : "";
-  const cuerpo = `<label class="reg-campo-t" for="${id}">${nombre}</label>${control}${ayuda ? `<span class="reg-glosa">${esc(ayuda)}</span>` : ""}${alcance}${lineasDeError(errs)}${e.modo === "editar" ? origenDe(c) : ""}`;
+  const cuerpo = `<label class="reg-campo-t" for="${id}">${nombre}</label>${control}${ayuda ? `<span class="reg-glosa">${esc(ayuda)}</span>` : ""}${alcance}${lineasDeError(errs, id)}${e.modo === "editar" ? origenDe(c) : ""}`;
   const campo = pide
     ? `<div class="reg-campo reg-pide${errs.length ? " reg-con-error" : ""}"${identidad} data-campo="${esc(c.bandera)}"><span class="reg-pide-t">El tablero te lo pide · ${esc(porQueSePide(e.entidad, c.bandera))}</span>${cuerpo}</div>`
     : `<div class="reg-campo${errs.length ? " reg-con-error" : ""}"${identidad} data-campo="${esc(c.bandera)}">${cuerpo}</div>`;
@@ -289,7 +292,7 @@ function dato(e, c, { rotulo = null, pide = false } = {}) {
 function casillaPrimero(e, c) {
   const marcada = e.tecleado ? e.tecleado.valores?.prioritaria === "si" : Number(c.valor) === 1;
   const errs = errores(e, "prioritaria");
-  return `<label class="reg-op marcar ancho${errs.length ? " reg-con-error" : ""}" data-campo="prioritaria"><input type="checkbox" name="v.prioritaria" value="si"${marcada ? " checked" : ""}><span><b>${esc(nombreDeCampo("prestamo", "prioritaria"))}</b><span class="reg-glosa">Es una deuda con una persona: se paga antes que las demás, aunque no cobre interés. Sólo una deuda puede ir primero.</span>${lineasDeError(errs)}</span></label>`;
+  return `<label class="reg-op marcar ancho${errs.length ? " reg-con-error" : ""}" data-campo="prioritaria"><input type="checkbox" name="v.prioritaria" value="si"${marcada ? " checked" : ""}${ariaDeError(errs, "v-prioritaria")}><span><b>${esc(nombreDeCampo("prestamo", "prioritaria"))}</b><span class="reg-glosa">Es una deuda con una persona: se paga antes que las demás, aunque no cobre interés. Sólo una deuda puede ir primero.</span>${lineasDeError(errs, "v-prioritaria")}</span></label>`;
 }
 
 /** El interés de un préstamo: cobra (con su %) · no cobra (0 %, un dato, no un hueco) · no lo sé. */
@@ -300,10 +303,10 @@ function interesDePrestamo(e, c) {
   const op = (v, cuerpo) => `<label class="reg-op marcar"><input type="radio" name="interes" value="${v}"${elegido === v ? " checked" : ""}><span>${cuerpo}</span></label>`;
   const errs = errores(e, "tasa");
   const campo = `<div class="reg-campo${errs.length ? " reg-con-error" : ""}" data-campo="tasa"><span class="reg-campo-t">${esc(nombreDeCampo("prestamo", "tasa"))}</span><div class="reg-interes" role="radiogroup" aria-label="Interés">
-${op("cobra", `<b>Cobra interés</b><span class="reg-mini"><input class="reg-entrada cifra-e" type="text" inputmode="decimal" name="v.tasa" value="${esc(tasa)}" aria-label="por ciento anual" autocomplete="off"> <span>% anual</span></span>`)}
+${op("cobra", `<b>Cobra interés</b><span class="reg-mini"><input class="reg-entrada cifra-e" type="text" inputmode="decimal" name="v.tasa" value="${esc(tasa)}" aria-label="por ciento anual" autocomplete="off"${ariaDeError(errs, "v-tasa")}> <span>% anual</span></span>`)}
 ${op("cero", `<b>No cobra interés (0 %)</b><span class="reg-glosa">un préstamo de familia o de un amigo. Es un dato, no un hueco.</span>`)}
 ${op("nose", `<b>Todavía no lo sé</b><span class="reg-glosa">queda como «falta dato»: no se escribe un cero por ti.</span>`)}
-</div>${lineasDeError(errs)}${e.modo === "editar" ? origenDe(c) : ""}</div>`;
+</div>${lineasDeError(errs, "v-tasa")}${e.modo === "editar" ? origenDe(c) : ""}</div>`;
   const fuente = deDonde(e, c);
   return fuente ? `<div class="reg-par">${campo}${fuente}</div>` : campo;
 }
@@ -320,7 +323,7 @@ function campoDeNombre(e) {
   if (e.modo === "alta") {
     const v = e.tecleado?.etiqueta ?? "";
     const glosa = e.simulacion && !e.simulacion.ok ? e.simulacion.errores.filter((x) => x.cat === "nombre-ya-existe" || x.cat === "etiqueta-requerida").map((x) => x.glosa) : [];
-    return `<div class="reg-campo ancho${glosa.length ? " reg-con-error" : ""}" data-campo="etiqueta"><label class="reg-campo-t" for="v-etiqueta">¿Cómo le dices?</label><input id="v-etiqueta" class="reg-entrada" type="text" name="etiqueta" value="${esc(v)}" autocomplete="off"><span class="reg-glosa">Es su nombre en el tablero. Después no se cambia.</span>${lineasDeError([...errs, ...glosa])}</div>`;
+    return `<div class="reg-campo ancho${glosa.length ? " reg-con-error" : ""}" data-campo="etiqueta"><label class="reg-campo-t" for="v-etiqueta">¿Cómo le dices?</label><input id="v-etiqueta" class="reg-entrada" type="text" name="etiqueta" value="${esc(v)}" autocomplete="off"${ariaDeError([...errs, ...glosa], "v-etiqueta")}><span class="reg-glosa">Es su nombre en el tablero. Después no se cambia.</span>${lineasDeError([...errs, ...glosa], "v-etiqueta")}</div>`;
   }
   return `<div class="reg-campo" data-campo="etiqueta"><label class="reg-campo-t" for="v-etiqueta">Nombre</label><input id="v-etiqueta" class="reg-entrada" type="text" value="${esc(e.etiqueta)}" readonly><span class="reg-glosa">Es su identidad en el tablero: no se cambia aquí.</span></div>`;
 }
@@ -336,7 +339,7 @@ function fechasDePapeles(e) {
     const v = e.tecleado?.fechas?.[p] ?? "";
     return `<div class="reg-campo"><label class="reg-campo-t" for="${id}">${esc(rotulo[p] ?? nombreDeFuente(p))}</label><input id="${id}" class="reg-entrada fecha-e" type="date" name="fecha.${esc(p)}" value="${esc(v)}" max="${esc(e.hoy)}"></div>`;
   }).join("");
-  return `<section class="reg-seccion"><h3>Fecha del documento elegido</h3><div class="reg-campos">${campos}</div><p class="reg-glosa">La marca <span class="reg-ok">✓</span> lleva la fecha del papel, no la de hoy; una fecha futura no se acepta. El portal y lo de memoria llevan la de hoy. Sólo llena la del papel que usaste.</p></section>`;
+  return `<section class="reg-seccion"><h2>Fecha del documento elegido</h2><div class="reg-campos">${campos}</div><p class="reg-glosa">La marca <span class="reg-ok">✓</span> lleva la fecha del papel, no la de hoy; una fecha futura no se acepta. El portal y lo de memoria llevan la de hoy. Sólo llena la del papel que usaste.</p></section>`;
 }
 
 /** «Papel por papel»: lo que cada papel confirmó de esta cosa (sólo lectura). */
@@ -373,7 +376,7 @@ function formularioDeFicha(e) {
     })() : "";
     const nombre = i === 0 ? campoDeNombre(e) : "";
     if (!datos.length && !plegado && !nombre) return "";
-    return `<section class="reg-seccion${!arriba && i === 0 ? " primera" : ""}"><h3>${esc(s.titulo)}</h3><div class="reg-campos${i === 0 ? "" : " una"}">${nombre}${datos.join("")}</div>${plegado}</section>`;
+    return `<section class="reg-seccion${!arriba && i === 0 ? " primera" : ""}"><h2>${esc(s.titulo)}</h2><div class="reg-campos${i === 0 ? "" : " una"}">${nombre}${datos.join("")}</div>${plegado}</section>`;
   }).join("\n");
   const era = e.entidad === "prestamo" ? oculto("prioritaria_era", Number(porBandera.get("prioritaria")?.valor) === 1 ? "si" : "no") : "";
   return `<section class="reg-panel" aria-label="La ficha">

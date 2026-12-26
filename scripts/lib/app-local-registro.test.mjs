@@ -240,7 +240,7 @@ test("§REG-5 · IDENTIDAD: el alta por la pantalla deja el libro y el store BYT
     const g = formDe(s.cuerpo, RUTAS.registroGuardar);
     const r = await p("POST", RUTAS.registroGuardar, g.ocultos);
     assert.equal(r.codigo, 200, r.cuerpo);
-    assert.match(r.cuerpo, /<div class="acuse">✓ Diste de alta Auto sint\. Ya cuenta en tu tablero\.<\/div>/);
+    assert.match(r.cuerpo, /<div class="acuse" role="status">✓ Diste de alta Auto sint\. Ya cuenta en tu tablero\.<\/div>/);
     assert.match(r.cuerpo, /<details class="reg-mas" open><summary>¿De dónde sale cada dato\?<\/summary>/, "tras guardar, papel por papel abierto");
 
     // I5 (recibo 0400): los datos que se resuelven entre fuentes entran en UN acto por papel
@@ -300,12 +300,14 @@ test("§REG-7 · «No se guardó»: cada error en SU dato (por celda), la lista 
     assert.equal(r.codigo, 200, r.cuerpo);
     assert.deepEqual(huellas(dir), antes);
     assert.match(r.cuerpo, /<div class="reg-malo" role="alert" data-hueco="registro-rechazado"><p class="reg-malo-t">✗ No se guardó nada<\/p>/);
-    assert.match(r.cuerpo, /<div class="reg-campo(?: reg-pide)? reg-con-error"[^>]*data-campo="limite">[\s\S]*?<span class="reg-error">✗ cambiaste un dato que un papel confirma y no dijiste de dónde sale/);
+    assert.match(r.cuerpo, /<div class="reg-campo(?: reg-pide)? reg-con-error"[^>]*data-campo="limite">[\s\S]*?<span class="reg-error" id="v-limite-err-0">✗ cambiaste un dato que un papel confirma y no dijiste de dónde sale/);
+    // WCAG 3.3.1: the control of that dato is invalid and described by its message (FINC-209 accessibility part).
+    assert.match(r.cuerpo, /<input id="v-limite"[^>]*aria-invalid="true" aria-describedby="v-limite-err-0"/);
     assert.match(r.cuerpo, /<li data-error="fuente-obligatoria">/);
     assert.doesNotMatch(r.cuerpo, new RegExp(`action="${RUTAS.registroGuardar}"`));
     // Un valor sin forma va a SU dato (el corte), aunque el juicio de la CLI no lo nombre.
     const c = app(dir)("POST", RUTAS.registroSimular, { entidad: "tarjeta", modo: "editar", etiqueta: "Alfa sint", "v.corte": "34", "f.corte": "estado-de-cuenta", "fecha.estado-de-cuenta": "2026-10-01" });
-    assert.match(c.cuerpo, /<div class="reg-campo(?: reg-pide)? reg-con-error"[^>]*data-campo="corte">[\s\S]*?<span class="reg-error">✗ este valor no tiene la forma que el dato pide/);
+    assert.match(c.cuerpo, /<div class="reg-campo(?: reg-pide)? reg-con-error"[^>]*data-campo="corte">[\s\S]*?<span class="reg-error" id="v-corte-err-0">✗ este valor no tiene la forma que el dato pide/);
   });
 });
 
@@ -482,7 +484,7 @@ test("§REG-14 · el paso «confirmar» escribe por el MISMO acto que la ficha: 
     assert.equal(g.ocultos.token, gT.ocultos.token);
     const r = await a("POST", RUTAS.registroConfirmarGuardar, g.ocultos);
     assert.equal(r.codigo, 200, r.cuerpo);
-    assert.match(r.cuerpo, /<div class="acuse">✓/, "se queda en el paso, con su acuse");
+    assert.match(r.cuerpo, /<div class="acuse" role="status">✓/, "se queda en el paso, con su acuse");
     assert.match(r.cuerpo, /Te faltan \d+ por contestar/);
     assert.doesNotMatch(r.cuerpo, /data-tarjeta="vacia" data-campo="dia_pago"/, "el pendiente resuelto ya no está en el paso");
     // Detrás está el MISMO acto: el libro y el store quedan como por la ficha.

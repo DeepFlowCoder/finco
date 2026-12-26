@@ -131,7 +131,26 @@ them on the whole export (`tests/herramientas/arnes-visual.mjs` writes `rules.js
 - No literal colour (`#rgb`, `#rrggbb`, `rgb()`, `hsl()`) in production code under `scripts/`, except in
   `scripts/lib/pagina-local.mjs`, which holds the shared tokens. This one reads the code, not the HTML.
 
-**The closed lists only shrink.** `CLOSED_LIST_PAGES` in `tests/herramientas/arnes-reglas.mjs` names, page by page,
+### Accessibility (WCAG 2.2 AA)
+
+The HTML rules, in `arnes-reglas.mjs` and the fast gate (rule ids start with `a11y-`):
+
+- `<html lang="es">` on every page.
+- No heading skips a level (`h1` → `h3`). A `panel()` without an anchor is an `h2`; inside a `franja()` it drops to `h3`.
+- Every button, link, summary and field has an accessible name (text, `aria-label`, `aria-labelledby` or a `<label>`).
+- A message that reports what an action did (`.acuse`, `.reg-malo`, `.pap-aviso`, `.cont-aviso`) is `role="status"` or
+  `role="alert"`; an element a script writes into is `aria-live`.
+- A field with an error is `aria-invalid="true"` and `aria-describedby` points to its message (`.reg-error`, `.esc-error`,
+  which carry the id). A message about something with no field says so with `data-sin-campo`.
+- Motion (`animation`, `transition`, `@keyframes`, `@view-transition`, smooth scrolling) sits inside
+  `@media (prefers-reduced-motion:no-preference)`.
+
+The rules that need a browser run in the harness, which reads Chrome's accessibility tree
+(`Accessibility.getFullAXTree`) and writes `rules-rendered.json` against `CLOSED_LIST_RENDERED`: a control, link or image
+with no name, a skipped heading level, a target under 24 × 24 px with no room around it (2.5.8), and any animation still
+running with `prefers-reduced-motion: reduce` emulated (the ripple of the Tu CFO tab included).
+
+**The closed lists only shrink.** `CLOSED_LIST_PAGES` and `CLOSED_LIST_RENDERED` in `tests/herramientas/arnes-reglas.mjs` name, page by page,
 the rules a page breaks today; `CLOSED_LIST_COLORS` names, file by file, the literal colours it has today.
 A new break is red at once. An entry whose rule now passes, whose page is no longer exported, or whose file
 dropped its colours is also red until it is removed, so the lists can only get shorter. Adding an entry to

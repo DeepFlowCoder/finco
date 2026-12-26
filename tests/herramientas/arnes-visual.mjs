@@ -27,7 +27,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync, rmSyn
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { checkPage, compareWithClosedList, CLOSED_LIST_PAGES, SCALE_PX, colorFaults } from "./arnes-reglas.mjs";
+import { checkPage, compareWithClosedList, CLOSED_LIST_PAGES, CLOSED_LIST_RENDERED, SCALE_PX, colorFaults, judgeAxTree, judgeRendered } from "./arnes-reglas.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // The three iPhone widths that bracket the range: the SE (320), the common 390 and the Max (430), beside the Mac window.
@@ -164,6 +164,16 @@ const MEDIR_JS = `(() => {
   const alto = (e) => ((e.matches('input[type=checkbox], input[type=radio]') && e.closest('label')) || e).getBoundingClientRect().height;
   const enFrase = (e) => e.tagName === 'A' && getComputedStyle(e).display === 'inline' && e.parentElement.innerText.trim() !== e.innerText.trim();
   const objetivos = q('a, button, input:not([type=hidden]), select, summary').filter(fuera).filter((e) => !enFrase(e) && alto(e) < 44).length;
+  // WCAG 2.5.8: a target under 24 × 24 px passes only if a 24 px circle on its centre touches no other target (or the
+  // circle of another small one). Checkboxes and radios are measured as their label, as above.
+  const blanco = (e) => (e.matches('input[type=checkbox], input[type=radio]') && e.closest('label')) || e;
+  const cajas = [...new Set(q('a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link]').map(blanco))].map((e) => ({ e, r: e.getBoundingClientRect() }));
+  const dist = (c, r) => Math.hypot(Math.max(r.left - c.x, 0, c.x - r.right), Math.max(r.top - c.y, 0, c.y - r.bottom));
+  const chico = (b) => b.r.width < 24 || b.r.height < 24;
+  const menores24 = cajas.filter((b) => chico(b) && !enFrase(b.e)).filter((b) => {
+    const c = { x: b.r.left + b.r.width / 2, y: b.r.top + b.r.height / 2 };
+    return cajas.some((o) => o !== b && !b.e.contains(o.e) && !o.e.contains(b.e) && (chico(o) ? Math.hypot(o.r.left + o.r.width / 2 - c.x, o.r.top + o.r.height / 2 - c.y) < 24 : dist(c, o.r) < 12));
+  }).map((b) => ({ que: b.e.tagName.toLowerCase() + (b.e.getAttribute('href') ? '[href=' + b.e.getAttribute('href').slice(0, 30) + ']' : '') + ' “' + (b.e.innerText || b.e.getAttribute('aria-label') || b.e.name || '').trim().slice(0, 24) + '”', ancho: Math.round(b.r.width), alto: Math.round(b.r.height) }));
   // Figure: the first drawing or large figure outside the top bar. Act: the filled button, or the first button if there is none.
   const figura = q('figure, .grande, .kpi, svg').filter(fuera)[0];
   const botones = q('button, a.k-boton').filter(fuera);
@@ -179,7 +189,7 @@ const MEDIR_JS = `(() => {
     palabras: (document.body.innerText || '').split(/\\s+/).filter(Boolean).length,
     h1: h1.length, h1Texto: h1[0] ? h1[0].innerText.trim().slice(0, 80) : null, h1Fondo: cabeza,
     llenos: llenos.length, destino: marcado ? marcado.innerText.trim() : null,
-    cabeceras, svgPx: svgs, objetivosPequenos: objetivos,
+    cabeceras, svgPx: svgs, objetivosPequenos: objetivos, objetivosMenores24: menores24, lang: document.documentElement.lang,
     figuraTope: figura ? figura.getBoundingClientRect().top + scrollY : null,
     actoTope: acto ? acto.getBoundingClientRect().top + scrollY : null,
   });
@@ -199,6 +209,8 @@ function measuresOf(m, altoPrimera) {
     svgPx: { minimo: m.svgPx.length ? Math.min(...m.svgPx) : null, maximo: m.svgPx.length ? Math.max(...m.svgPx) : null, fuera: [...new Set(m.svgPx.filter((px) => !SCALE_PX.some((e) => Math.abs(e - px) < 0.6)))] },
     objetivosPequenos: m.objetivosPequenos,
     cabeceras: m.cabeceras,
+    objetivosMenores24: m.objetivosMenores24,
+    lang: m.lang,
     primeraPantalla: {
       altoPrimera,
       figuraTope: m.figuraTope,
@@ -226,7 +238,32 @@ async function photograph(chrome, archivo, nombre, ancho, tema, salida) {
   writeFileSync(join(carpeta, `${nombre}.png`), Buffer.from(todo.data, "base64"));
   const primera = await chrome.cdp("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: ancho, height: altoPrimera, scale: 1 } });
   writeFileSync(join(carpeta, `${nombre}.primera.png`), Buffer.from(primera.data, "base64"));
-  return { nombre, ancho, tema, ...measuresOf(m, altoPrimera) };
+  const medidas = { nombre, ancho, tema, ...measuresOf(m, altoPrimera) };
+  // The tree and the motion do not change with the width or the theme: they are read once per page.
+  const arbol = ancho === LECTURA_UNICA.ancho && tema === LECTURA_UNICA.tema ? await readAccessibility(chrome, archivo) : null;
+  medidas.a11y = [...judgeRendered({ objetivosMenores24: m.objetivosMenores24, lang: m.lang, animacionesConReduccion: arbol?.animaciones ?? [] }), ...(arbol ? judgeAxTree(arbol.nodos) : [])];
+  return medidas;
+}
+
+const LECTURA_UNICA = { ancho: 390, tema: "claro" };
+
+/**
+ * Chrome's own accessibility tree of the page, and what still animates when the person asked for less motion
+ * (`prefers-reduced-motion: reduce`, set by emulation: it needs a fresh load because the guard is a media query).
+ */
+async function readAccessibility(chrome, archivo) {
+  await chrome.cdp("Accessibility.enable");
+  const { nodes } = await chrome.cdp("Accessibility.getFullAXTree");
+  await chrome.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }, { name: "prefers-reduced-motion", value: "reduce" }] });
+  const carga = chrome.evento("Page.loadEventFired");
+  await chrome.cdp("Page.navigate", { url: pathToFileURL(archivo).href });
+  await carga;
+  await pause(250);
+  const { result } = await chrome.cdp("Runtime.evaluate", {
+    expression: "JSON.stringify(document.getAnimations().filter((a) => a.playState === 'running').map((a) => (a.animationName || a.transitionProperty || a.constructor.name) + ' (' + a.constructor.name + ')'))",
+    returnByValue: true,
+  });
+  return { nodos: nodes, animaciones: JSON.parse(result.value) };
 }
 
 /** A contact sheet: the first screens in a grid, each with its name below. */
@@ -265,6 +302,29 @@ function judgeRules(pages) {
     .map((f) => ({ path: join("scripts", f).split("\\").join("/"), text: readFileSync(join(RAIZ, "scripts", f), "utf8") }));
   const colores = colorFaults(code);
   return { uncovered, stale, todas, colores };
+}
+
+/** The rules judged in the browser, per page: the union over the widths and themes, against CLOSED_LIST_RENDERED. */
+function judgeRenderedPages(medidas, pages) {
+  const porPagina = new Map();
+  for (const m of medidas) {
+    const f = `${m.nombre}.html`;
+    const hallazgos = porPagina.get(f) ?? new Map();
+    for (const h of m.a11y) hallazgos.set(`${h.rule}: ${h.detail}`, h);
+    porPagina.set(f, hallazgos);
+  }
+  const uncovered = [];
+  const stale = [];
+  const todas = {};
+  for (const f of pages.keys()) {
+    const hallazgos = [...(porPagina.get(f)?.values() ?? [])];
+    todas[f] = [...(porPagina.get(f)?.keys() ?? [])];
+    const { uncovered: n, stale: y } = compareWithClosedList(f, hallazgos, CLOSED_LIST_RENDERED);
+    if (n.length) uncovered.push({ page: f, rules: n });
+    if (y.length) stale.push({ page: f, rules: y });
+  }
+  for (const f of Object.keys(CLOSED_LIST_RENDERED)) if (!pages.has(f)) stale.push({ page: f, rules: ["the page is no longer exported"] });
+  return { uncovered, stale, todas };
 }
 
 async function main() {
@@ -307,6 +367,10 @@ async function main() {
     // FINC-218 cabeceras-telefono: under 760 px a board section heading takes one line; its description wraps below it.
     const partidas = medidas.filter((x) => x.ancho < 760).flatMap((x) => x.cabeceras.filter((c) => c.lineas > 1).map((c) => `${x.nombre} ${x.ancho} ${x.tema} «${c.texto}» ${c.lineas} lines`));
     if (partidas.length) { code = 1; console.log(`BOARD HEADINGS over one line under 760 px: ${partidas.length}\n${partidas.slice(0, 10).join("\n")}`); }
+    const rendered = judgeRenderedPages(medidas, pages);
+    writeFileSync(join(salida, "rules-rendered.json"), JSON.stringify(rendered, null, 1));
+    if (rendered.uncovered.length) { code = 1; console.log(`BROKEN ACCESSIBILITY RULES (browser) outside the closed list: ${rendered.uncovered.length} pages`); }
+    if (rendered.stale.length && !opciones.solo) { code = 1; console.log(`RENDERED CLOSED LIST with entries that no longer break: ${rendered.stale.length} pages; remove them`); }
     console.log(`${medidas.length} measurements (${Object.keys(ANCHOS).join(" and ")} px, light and dark)`);
   }
   console.log(code === 0 ? "rules: within the closed list" : "rules: see rules.json");

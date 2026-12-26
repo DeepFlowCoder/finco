@@ -250,17 +250,20 @@ ${frase}${motivo}${baja}${comp}${grafica(v, s, e.inicio_mes)}${cuentaAparte(e)}$
 
 // ── LOS CONTROLES ────────────────────────────────────────────────────────────────────────────
 
-const errorDe = (e, campo) => {
+/** The message of a field, with the id its control points to (`aria-describedby`, WCAG 3.3.1); `id` is the control's id. */
+const errorDe = (e, campo, id, sinCampo = "") => {
   const x = e.errores.find((r) => r.campo === campo);
-  return x ? `<p class="esc-error" role="alert">✗ ${esc(x.glosa)}</p>` : "";
+  return x ? `<p class="esc-error" id="${id}-err" role="alert"${sinCampo}>✗ ${esc(x.glosa)}</p>` : "";
 };
+/** The control's half of the pair: invalid and described by its message. */
+const ariaDe = (e, campo, id) => (e.errores.some((r) => r.campo === campo) ? ` aria-invalid="true" aria-describedby="${id}-err"` : "");
 /** Lo que se muestra en un control: lo tecleado si no se entendió (vuelve tal cual), si no la variable. */
 const valorDe = (e, campo, variable) => (Object.hasOwn(e.tecleado, campo) && e.errores.some((r) => r.campo === campo) ? e.tecleado[campo] : variable);
 
 function entrada(e, { campo, id, etiqueta, etiquetaHtml = null, valor, unidad = "", ayuda = "", min = 0, max = 100, step = 1, modo = "numeric" }) {
   return `<div class="esc-campo"><label for="${id}">${etiquetaHtml ?? esc(etiqueta)}</label>
-<span class="esc-entrada"><input type="number" id="${id}" name="${esc(campo)}" min="${min}" max="${max}" step="${step}" inputmode="${modo}" value="${esc(valorDe(e, campo, valor ?? ""))}">${unidad ? `<span>${esc(unidad)}</span>` : ""}</span>
-${ayuda ? `<p class="esc-ayuda">${ayuda}</p>` : ""}${errorDe(e, campo)}</div>`;
+<span class="esc-entrada"><input type="number" id="${id}" name="${esc(campo)}" min="${min}" max="${max}" step="${step}" inputmode="${modo}" value="${esc(valorDe(e, campo, valor ?? ""))}"${ariaDe(e, campo, id)}>${unidad ? `<span>${esc(unidad)}</span>` : ""}</span>
+${ayuda ? `<p class="esc-ayuda">${ayuda}</p>` : ""}${errorDe(e, campo, id)}</div>`;
 }
 
 const fuenteDe = (f) => (f === "declarado" ? "declarado" : "por defecto");
@@ -282,7 +285,7 @@ function controles(e) {
 <p class="esc-ayuda">Vacío = como el nivel. Cada una recorta sólo su parte libre.</p>
 ${e.categorias.map((c, i) => (c.con_limite
     ? `<div class="esc-campo"><span title="${esc(c.categoria)}">${esc(nombreDeCategoria(c.categoria))}</span>
-<p class="esc-ayuda">rige tu límite propio: no se recorta aparte</p>${errorDe(e, `r.${c.categoria}`)}</div>`
+<p class="esc-ayuda">rige tu límite propio: no se recorta aparte</p>${errorDe(e, `r.${c.categoria}`, `esc-r-lim-${i}`, " data-sin-campo")}</div>`
     : entrada(e, {
       campo: `r.${c.categoria}`, id: `esc-r-${i}`, etiquetaHtml: `<span title="${esc(c.categoria)}">${esc(nombreDeCategoria(c.categoria))}</span>`, valor: v.recortes[c.categoria] ?? "", unidad: "%",
       ayuda: `gastas ${esc(pesosRedondos(c.promedio_centavos))} al mes en promedio`,
@@ -292,13 +295,13 @@ ${e.categorias.map((c, i) => (c.con_limite
   // Una baja de una categoría SIN control (llegó por POST de otra pantalla) se dice aquí: no tiene campo donde marcarse.
   const conCampo = new Set(e.bajables.map((c) => `baja.${c.categoria}`));
   const sueltas = e.errores.filter((r) => r.campo.startsWith("baja.") && !conCampo.has(r.campo))
-    .map((r) => `<p class="esc-error" role="alert">✗ ${esc(nombreDeCategoria(r.campo.slice("baja.".length)))}: ${esc(r.glosa)}</p>`).join("");
+    .map((r) => `<p class="esc-error" role="alert" data-sin-campo>✗ ${esc(nombreDeCategoria(r.campo.slice("baja.".length)))}: ${esc(r.glosa)}</p>`).join("");
   const bajas = e.bajables.length
     ? `<details class="esc-suelto"${nBajas || e.errores.some((r) => r.campo.startsWith("baja.")) ? " open" : ""}><summary>Si dejas de pagar · ${nBajas ? cuantos(nBajas, "movida", "movidas") : cuantos(e.bajables.length, "categoría", "categorías")}</summary>
 <p class="esc-ayuda">Cuánto deja de salir al mes en cada una (una suscripción, una comisión). Vacío = nada. El plan cuenta sólo lo que libera su cubeta, no el costo entero.</p>
 ${e.bajables.map((c, i) => `<div class="esc-campo"><label for="esc-baja-${i}"><span title="${esc(c.categoria)}">${esc(nombreDeCategoria(c.categoria))}</span></label>
-<span class="esc-entrada"><span>$</span><input type="text" id="esc-baja-${i}" name="${esc(`baja.${c.categoria}`)}" inputmode="decimal" autocomplete="off" value="${esc(valorDe(e, `baja.${c.categoria}`, Number.isInteger(v.bajas[c.categoria]) ? extraComoSeTeclea(v.bajas[c.categoria]) : ""))}"><span>al mes</span></span>
-<p class="esc-ayuda">gastas ${esc(pesosRedondos(c.promedio_centavos))} al mes en promedio</p>${errorDe(e, `baja.${c.categoria}`)}</div>`).join("\n")}${sueltas}</details>`
+<span class="esc-entrada"><span>$</span><input type="text" id="esc-baja-${i}" name="${esc(`baja.${c.categoria}`)}" inputmode="decimal" autocomplete="off" value="${esc(valorDe(e, `baja.${c.categoria}`, Number.isInteger(v.bajas[c.categoria]) ? extraComoSeTeclea(v.bajas[c.categoria]) : ""))}"${ariaDe(e, `baja.${c.categoria}`, `esc-baja-${i}`)}><span>al mes</span></span>
+<p class="esc-ayuda">gastas ${esc(pesosRedondos(c.promedio_centavos))} al mes en promedio</p>${errorDe(e, `baja.${c.categoria}`, `esc-baja-${i}`)}</div>`).join("\n")}${sueltas}</details>`
     : sueltas;
   const plazo = e.marcada
     ? entrada(e, {
@@ -307,14 +310,14 @@ ${e.bajables.map((c, i) => `<div class="esc-campo"><label for="esc-baja-${i}"><s
     })
     : `<p class="esc-ayuda">⊘ ${esc(e.glosas["sin-marcada"])}</p>`;
   const extra = `<div class="esc-campo"><label for="esc-extra">Abono extra a deudas, al mes</label>
-<span class="esc-entrada"><span>$</span><input type="text" id="esc-extra" name="extra" inputmode="decimal" autocomplete="off" value="${esc(valorDe(e, "extra", extraComoSeTeclea(v.extra_centavos)))}"></span>
-<p class="esc-ayuda">además de lo que te sobra · tu plan: $0</p>${errorDe(e, "extra")}</div>`;
+<span class="esc-entrada"><span>$</span><input type="text" id="esc-extra" name="extra" inputmode="decimal" autocomplete="off" value="${esc(valorDe(e, "extra", extraComoSeTeclea(v.extra_centavos)))}"${ariaDe(e, "extra", "esc-extra")}></span>
+<p class="esc-ayuda">además de lo que te sobra · tu plan: $0</p>${errorDe(e, "extra", "esc-extra")}</div>`;
   const opcion = (valor, titulo, ayuda) => `<label class="marcar esc-opcion"><input type="radio" name="orden" value="${valor}"${v.orden === valor ? " checked" : ""}> <span><b>${titulo}</b><span class="esc-ayuda">${ayuda}</span></span></label>`;
-  const orden = `<div class="esc-campo" role="radiogroup" aria-labelledby="esc-orden"><span class="esc-rotulo" id="esc-orden">Orden de pago</span>
+  const orden = `<div class="esc-campo" role="radiogroup" aria-labelledby="esc-orden"${ariaDe(e, "orden", "esc-orden")}><span class="esc-rotulo" id="esc-orden">Orden de pago</span>
 ${opcion("recomendado", "Recomendado", `${e.marcada ? `abono fijo a ★ ${esc(e.marcada)}, ` : ""}las tarjetas por tasa, luego los demás préstamos${e.marcada ? ", y al final el resto del ★" : ""}`)}
 ${opcion("manual", "A mano", "el orden que escribas abajo")}
-${errorDe(e, "orden")}</div>
-${e.ordenables.length ? `<details class="esc-suelto"${v.orden === "manual" ? " open" : ""}><summary>Tu orden a mano</summary><ul class="esc-deudas">${e.ordenables.map((d, i) => `<li><label for="esc-pos-${i}">${d.marcada ? "★ " : ""}${esc(d.etiqueta)}${Number.isFinite(d.tasa) ? ` · ${esc(String(d.tasa))}%` : ""}</label><span class="esc-entrada"><input type="number" id="esc-pos-${i}" name="${esc(`pos.${d.etiqueta}`)}" min="1" max="${e.ordenables.length}" step="1" inputmode="numeric" value="${esc(valorDe(e, `pos.${d.etiqueta}`, v.posiciones[d.etiqueta] ?? d.lugar))}"></span>${errorDe(e, `pos.${d.etiqueta}`)}</li>`).join("")}</ul><p class="esc-ayuda">1 es lo primero que se paga. Dos en el mismo lugar se desempatan por el recomendado.</p></details>` : ""}`;
+${errorDe(e, "orden", "esc-orden")}</div>
+${e.ordenables.length ? `<details class="esc-suelto"${v.orden === "manual" ? " open" : ""}><summary>Tu orden a mano</summary><ul class="esc-deudas">${e.ordenables.map((d, i) => `<li><label for="esc-pos-${i}">${d.marcada ? "★ " : ""}${esc(d.etiqueta)}${Number.isFinite(d.tasa) ? ` · ${esc(String(d.tasa))}%` : ""}</label><span class="esc-entrada"><input type="number" id="esc-pos-${i}" name="${esc(`pos.${d.etiqueta}`)}" min="1" max="${e.ordenables.length}" step="1" inputmode="numeric" value="${esc(valorDe(e, `pos.${d.etiqueta}`, v.posiciones[d.etiqueta] ?? d.lugar))}"${ariaDe(e, `pos.${d.etiqueta}`, `esc-pos-${i}`)}></span>${errorDe(e, `pos.${d.etiqueta}`, `esc-pos-${i}`)}</li>`).join("")}</ul><p class="esc-ayuda">1 es lo primero que se paga. Dos en el mismo lugar se desempatan por el recomendado.</p></details>` : ""}`;
   const colchon = `<div class="esc-dos">${entrada(e, { campo: "colchon", id: "esc-colchon", etiqueta: "Antes de acelerar, juntar", valor: v.colchon_meses, unidad: "meses de lo necesario", min: 0, max: 12, step: 0.25, modo: "decimal", ayuda: `tu plan: ${esc(String(g.colchon_meses))}` })}
 ${entrada(e, { campo: "paralelo", id: "esc-paralelo", etiqueta: "Después, en paralelo", valor: v.paralelo_pct, unidad: "% del abono", ayuda: `tu plan: ${esc(String(g.paralelo_pct))}%` })}</div>`;
   const extraord = entrada(e, {
@@ -324,7 +327,7 @@ ${entrada(e, { campo: "paralelo", id: "esc-paralelo", etiqueta: "Después, en pa
   const mixto = `<div class="esc-dos">${entrada(e, { campo: "mixto", id: "esc-mixto", etiqueta: "De lo mixto", valor: v.pct_mixto, unidad: "%", ayuda: `tu plan: ${esc(String(g.pct_mixto))}%, ${fuenteDe(vig.pct_mixto_fuente)}` })}
 ${entrada(e, { campo: "sincat", id: "esc-sincat", etiqueta: "De lo sin categoría", valor: v.pct_sincat, unidad: "%", ayuda: `tu plan: ${esc(String(g.pct_sincat))}%, ${fuenteDe(vig.pct_sincat_fuente)}` })}</div>`;
   return `<form method="post" action="${RUTAS.escenario}">
-<section class="k-panel esc-form" data-seccion="controles"><header><h3>Mueve tu plan</h3><span class="k-glosa">mover no guarda nada</span></header>
+<section class="k-panel esc-form" data-seccion="controles"><header><h2>Mueve tu plan</h2><span class="k-glosa">mover no guarda nada</span></header>
 ${grupo("Gasto libre", `${nivel}${recortes}${bajas}`)}
 ${grupo("Deudas", `${plazo}${extra}${orden}`)}
 ${grupo("Colchón de emergencia", `${colchon}${extraord}`)}
@@ -345,10 +348,10 @@ const libreDeFoto = (l) => (l.mes ? mesCorto(l.mes) : null);
 function panelDeGuardar(s, hoy) {
   if (!s) return "";
   if (!s.ok) {
-    return `<section class="k-panel esc-guardar" data-seccion="guardar"><header><h3>Antes de guardar</h3></header>
+    return `<section class="k-panel esc-guardar" data-seccion="guardar"><header><h2>Antes de guardar</h2></header>
 <div class="marca-hueco" role="alert"><span class="clase">✗ No se hizo nada</span><ul>${s.errores.map((g) => `<li>${esc(g)}</li>`).join("")}</ul></div></section>`;
   }
-  return `<section class="k-panel esc-guardar" data-seccion="guardar"><header><h3>Antes de guardar · simulado</h3><span class="k-glosa">nada se escribe hasta que lo confirmes</span></header>
+  return `<section class="k-panel esc-guardar" data-seccion="guardar"><header><h2>Antes de guardar · simulado</h2><span class="k-glosa">nada se escribe hasta que lo confirmes</span></header>
 <p class="esc-nota">Desde ${esc(mesCorto(hoy.slice(0, 7)))}, tu plan usaría: ${esc(s.declaraciones.map((d) => `${NOMBRE_DE_CLASE[d.clase] ?? d.clase} ${d.pct}% (antes ${d.antes}%)`).join(" · "))}.</p>
 <ul class="esc-comp"><li class="cab"><span></span><span>Antes</span><span>Después</span></li>
 ${fila("Tu nivel", nivelDeFoto(s.antes.nivel), nivelDeFoto(s.despues.nivel))}

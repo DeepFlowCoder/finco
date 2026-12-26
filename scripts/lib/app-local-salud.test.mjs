@@ -41,7 +41,7 @@ const estado = (rutas, bloques) => ({ version: VERSION_APP, pagina: "estados", h
 // `.identificacion` es la memoria de lectura de la bandeja (la lista que ya traía «Tus estados de cuenta»), no un dato del hogar.
 const huellas = (dir) => readdirSync(dir, { withFileTypes: true }).filter((f) => f.name !== ".identificacion").flatMap((f) => f.isDirectory()
   ? huellas(join(dir, f.name)) : [[join(dir, f.name), createHash("sha256").update(readFileSync(join(dir, f.name))).digest("hex")]]);
-const PANELES_DE_SALUD = /<section class="k-panel"><header><h3>(?:Qué estados te faltan|Cuadre y continuidad|Cuenta por mes|Campos verificados|Movimientos sin categoría|Actividad provisional|Tu instalación)<\/h3>[\s\S]*?<\/section>/g;
+const PANELES_DE_SALUD = /<section class="k-panel"><header><h[23]>(?:Qué estados te faltan|Cuadre y continuidad|Cuenta por mes|Campos verificados|Movimientos sin categoría|Actividad provisional|Tu instalación)<\/h[23]>[\s\S]*?<\/section>/g;
 const visible = (h) => h.slice(h.indexOf("<body")).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
 
 test("GET /salud da 303 a Tu registro, ningún POST la despacha y ninguna página la enlaza", () => conHogar(async (rutas, dir) => {

@@ -169,7 +169,7 @@ test("§BAJA-3 · IDENTIDAD: retirar por la pantalla ≡ `retirar` tecleado; vue
     const g = formDe(simularDesdeLaFicha(p, "tarjeta", "Alfa sint", "retirar").cuerpo, RUTAS.registroBajaGuardar);
     const r = await p("POST", RUTAS.registroBajaGuardar, comoNavegador(g.dentro));
     assert.equal(r.codigo, 200, r.cuerpo);
-    assert.match(r.cuerpo, /<div class="acuse">✓ Retiraste Alfa sint: ya no cuenta en tu tablero\./);
+    assert.match(r.cuerpo, /<div class="acuse" role="status">✓ Retiraste Alfa sint: ya no cuenta en tu tablero\./);
     assert.match(r.cuerpo, /data-retirada="tarjeta\|Alfa sint"/);
 
     cli(MANT, mano, ["retirar", "--entidad", "tarjeta", "--etiqueta", "Alfa sint", "--motivo", MOTIVO_DE_RETIRO.tarjeta], { store: false });
@@ -193,7 +193,7 @@ test("§BAJA-4 · reactivar desde «Retiradas»: simula, guarda ≡ `reactivar` 
     assert.match(s.cuerpo, /<b>Préstamos que cuentan<\/b><\/span><span class="ad"><span class="antes">1<\/span><span class="fl">→<\/span><span class="desp">2<\/span>/);
     const r = await p("POST", RUTAS.registroBajaGuardar, comoNavegador(formDe(s.cuerpo, RUTAS.registroBajaGuardar).dentro));
     assert.equal(r.codigo, 200, r.cuerpo);
-    assert.match(r.cuerpo, /<div class="acuse">✓ Reactivaste Nomina sint: vuelve a contar en tu tablero\.<\/div>/);
+    assert.match(r.cuerpo, /<div class="acuse" role="status">✓ Reactivaste Nomina sint: vuelve a contar en tu tablero\.<\/div>/);
     assert.match(r.cuerpo, /<h1>Ver todos los datos · Nomina sint<\/h1>/, "vuelve a su ficha");
 
     cli(MANT, mano, ["reactivar", "--entidad", "prestamo", "--etiqueta", "Nomina sint"], { store: false });
@@ -224,7 +224,7 @@ test("§BAJA-5 · QUITAR borra filas: dice qué borra, su único botón ES el se
 
     const r = await p("POST", RUTAS.registroBajaGuardar, comoNavegador(g.dentro));
     assert.equal(r.codigo, 200, r.cuerpo);
-    assert.match(r.cuerpo, /<div class="acuse">✓ Quitaste Alfa sint de tu registro\.<\/div>/);
+    assert.match(r.cuerpo, /<div class="acuse" role="status">✓ Quitaste Alfa sint de tu registro\.<\/div>/);
     cli(MANT, mano, ["quitar-tarjeta", "--etiqueta", "Alfa sint", "--confirmar"]);
     assert.deepEqual(volcado(pantalla), volcado(mano));
     assert.deepEqual(huellas(pantalla), huellas(mano), "el libro y el store, byte a byte");

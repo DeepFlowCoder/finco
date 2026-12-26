@@ -65,7 +65,7 @@ const celdasDe = (html, rotulo) => {
   return fila ? [fila[1], fila[2]] : null;
 };
 /** The receipt of the last act and one refusal notice, as the person reads them. */
-const acuseDe = (html) => decodificar(html.match(/<div class="acuse">([^<]*)<\/div>/)?.[1] ?? "");
+const acuseDe = (html) => decodificar(html.match(/<div class="acuse" role="status">([^<]*)<\/div>/)?.[1] ?? "");
 const avisoDe = (html, clase) => decodificar((html.match(new RegExp(`<div class="marca-hueco" data-hueco="${clase}">([\\s\\S]*?)</div>`))?.[1] ?? "").replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
 const decodificar = (t) => t.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 /** The forms of one page with their controls, as a browser would read them. */

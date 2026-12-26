@@ -464,13 +464,19 @@ export function cabezaDePagina({ ceja = "", titulo, lado = "", volver = null, de
     + `${lado ? `<div class="k-lado">${lado}</div>` : ""}</header>`;
 }
 
-/** Una FRANJA del kit: `h2` y glosa a la derecha; agrupa paneles de lo urgente a lo lejano. */
+const PANEL_SIN_ANCLA = /(<section class="k-panel"><header>)<h2>([^<]*)<\/h2>/g;
+
+/**
+ * Una FRANJA del kit: `h2` y glosa a la derecha; agrupa paneles de lo urgente a lo lejano. A panel with no anchor is
+ * written as `h2` (it hangs from the `h1`); inside a franja it hangs from the franja's `h2`, so it drops one level
+ * (WCAG 1.3.1: no heading skips a level).
+ */
 export const franja = (id, titulo, glosa, cuerpo) => `<section class="k-franja" aria-labelledby="${esc(id)}">`
-  + `<header><h2 id="${esc(id)}">${esc(titulo)}</h2>${glosa ? `<span class="k-glosa">${esc(glosa)}</span>` : ""}</header>${cuerpo}</section>`;
+  + `<header><h2 id="${esc(id)}">${esc(titulo)}</h2>${glosa ? `<span class="k-glosa">${esc(glosa)}</span>` : ""}</header>${cuerpo.replace(PANEL_SIN_ANCLA, '$1<h3>$2</h3>')}</section>`;
 
 /** Top-level panels keep their section links and heading level when they replace a band. */
 export const panel = (titulo, glosa, cuerpo, { sectionHeading = "" } = {}) => `<section class="k-panel">`
-  + (titulo ? `<header>${sectionHeading ? `<h2 id="${esc(sectionHeading)}">${esc(titulo)}</h2>` : `<h3>${esc(titulo)}</h3>`}${glosa ? `<span class="k-glosa">${esc(glosa)}</span>` : ""}</header>` : "") + `${cuerpo}</section>`;
+  + (titulo ? `<header>${sectionHeading ? `<h2 id="${esc(sectionHeading)}">${esc(titulo)}</h2>` : `<h2>${esc(titulo)}</h2>`}${glosa ? `<span class="k-glosa">${esc(glosa)}</span>` : ""}</header>` : "") + `${cuerpo}</section>`;
 
 /**
  * The slim TABS: the views of one place as served links, no JavaScript. `links` are

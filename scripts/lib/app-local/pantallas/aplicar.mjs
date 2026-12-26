@@ -22,7 +22,7 @@ const NOMBRE_DE_ARCHIVO = { local: "tus reglas", store: "tus correcciones", taxo
 /** Lo pendiente, en una frase. */
 function lineaDePendiente(a) {
   const cuando = a.aplicado_el ? ` (la última vez: ${esc(fechaYHora(a.aplicado_el))})` : "";
-  if (a.estado === "al-dia") return `<div class="acuse">Al día: tu libro ya usa tus reglas y tus correcciones de ahora${cuando}.</div>`;
+  if (a.estado === "al-dia") return `<div class="acuse" role="status">Al día: tu libro ya usa tus reglas y tus correcciones de ahora${cuando}.</div>`;
   if (a.estado === "pendiente") {
     return `<div class="marca-hueco" data-pendiente="pendiente"><span class="clase">⚠ pendiente de aplicar</span> — cambiaron desde la última vez${cuando}: ${a.cambiaron.map((k) => esc(NOMBRE_DE_ARCHIVO[k] ?? k)).join(" · ")}. El tablero todavía no lo ve.</div>`;
   }

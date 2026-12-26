@@ -440,7 +440,7 @@ ${nav}
 </div>`;
   const avisos = [
     // Un acuse es una frase (éxito) o `{ tono: "ojo", html }`: lo que no entró se dice en el tono de advertencia, con su salida.
-    !acuse ? "" : typeof acuse === "string" ? `<div class="acuse">${esc(acuse)}</div>` : `<div class="acuse acuse-${esc(acuse.tono)}" role="status">${acuse.html}</div>`,
+    !acuse ? "" : typeof acuse === "string" ? `<div class="acuse" role="status">${esc(acuse)}</div>` : `<div class="acuse acuse-${esc(acuse.tono)}" role="status">${acuse.html}</div>`,
     ...huecos.map(bloqueHueco),
   ].filter(Boolean).join("\n");
   // Toda pantalla abre con la cabeza del kit (0357, 0363), sin subtítulo de sistema.

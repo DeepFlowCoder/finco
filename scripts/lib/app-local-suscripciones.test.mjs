@@ -86,8 +86,8 @@ test("mirar: la barra marca «Tu gasto», el orden del mock, sin JavaScript y si
     const sinEstilo = h.replace(/<style>[\s\S]*?<\/style>/g, "");
     for (const prohibido of [/<script/i, /<link/i, /\bsrc=/i, /url\(/i, /:\/\//, /\son[a-z]+=/i]) assert.doesNotMatch(sinEstilo.replace(ETIQUETAS_DE_APP, ""), prohibido);
     // El orden del mock aprobado: promesa · banda · cifras · confianza · Atención · por decidir · comisiones · ya decidiste · débiles · no ve.
-    const orden = ["Decidir no cancela nada", "class=\"sus-conf\"", "<h3>Se cobra solo</h3>", "<h3>Cómo leer la confianza</h3>", ">Atención</h2>",
-      ">Suscripciones por decidir</h2>", ">Comisiones del banco</h2>", "<summary>Ya decidiste", "<summary>Patrones débiles", "<h3>Antes de guardar</h3>", "<h3>Lo que esta pantalla no ve</h3>"];
+    const orden = ["Decidir no cancela nada", "class=\"sus-conf\"", "<h2>Se cobra solo</h2>", "<h2>Cómo leer la confianza</h2>", ">Atención</h2>",
+      ">Suscripciones por decidir</h2>", ">Comisiones del banco</h2>", "<summary>Ya decidiste", "<summary>Patrones débiles", "<h2>Antes de guardar</h2>", "<h2>Lo que esta pantalla no ve</h2>"];
     const pos = orden.map((t) => h.indexOf(t));
     assert.ok(pos.every((p) => p > 0), JSON.stringify(Object.fromEntries(orden.map((t, i) => [t, pos[i]]))));
     assert.deepEqual([...pos].sort((a, b) => a - b), pos, "el orden del mock");

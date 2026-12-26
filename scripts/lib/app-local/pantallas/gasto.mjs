@@ -115,7 +115,7 @@ details.gas-plegable{margin:0 0 var(--sp-4);border-top:1px solid var(--t-linea)}
 .gas-arriba .gas-mat tfoot td,.gas-arriba .gas-mat tfoot th{border-top:1px solid var(--t-linea);font-weight:600}
 :is(.gas-arriba,.gas-abajo) .gas-mat a{min-height:44px}
 .gas-det-col{min-width:0}
-.gas-det-col h4{margin:0 0 8px;font:700 14px var(--t-display)}
+.gas-det-col h3{margin:0 0 8px;font:700 14px var(--t-display)}
 .gas-det-lista{list-style:none;margin:0;padding:0}
 .gas-det-lista li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--t-linea);font-size:14px}
 .gas-det-lista li:first-child{border-top:0}
@@ -398,7 +398,7 @@ function bloqueBancos(x) {
   const max = Math.max(1, ...x.bancos.map((b) => b.total_centavos));
   const nombre = (b) => esc(b.institucion ? carpeta(b.institucion) : "sin carpeta");
   const filas = x.bancos.map((b) => ({ nombre: nombre(b), sub: esc(b.principales.map((p) => nombreDeCategoria(p.categoria)).join(", ")), pct: (b.total_centavos / max) * 100, color: "var(--t-acento)", valor: esc(pesosRedondos(b.total_centavos)) }));
-  const desglose = x.bancos.map((b) => `<h4 class="gas-sub">${nombre(b)}</h4>`
+  const desglose = x.bancos.map((b) => `<h3 class="gas-sub">${nombre(b)}</h3>`
     + lista([...b.cuentas.map((c) => ({ que: `<span title="${esc(c.institucion ?? "")}">${esc(carpeta(c.institucion))}</span>`, sub: "carpeta", monto: esc(pesosRedondos(c.total_centavos)) })),
       ...b.principales.map((p) => ({ que: categoria(p.categoria), sub: "categoría", monto: esc(pesosRedondos(p.total_centavos)) }))])).join("");
   return panelDe("bancos", "Por banco", textoDePeriodo(x), barras(filas)
@@ -476,8 +476,8 @@ function bloqueDetalle(x) {
   const movimientos = d.movimientos.map((f) => `<li><span class="gas-det-fecha">${fecha(f.fecha)}<small>${hora(f.hora)}</small></span><span><b>${esc(f.descripcion)}</b><small><span title="${esc(f.institucion ?? "")}">${esc(carpeta(f.institucion))}</span> · ${procedencia(f)}</small></span><span class="gas-det-monto">${esc(pesosRedondos(f.monto_centavos))}</span></li>`).join("");
   return panelDe("detalle", `${nombreDeCategoria(d.categoria)}: comercios y movimientos`, `${textoDePeriodo(x)} · ${pesosRedondos(d.total_centavos)} · sólo en esta pantalla de la Mac`,
     `<a class="gas-quitar" href="${esc(consultaDe(x, { cat: "" }))}#gas-detalle">← quitar el filtro de categoría</a>`
-    + `<div class="k-par"><div class="gas-det-col"><h4>Sus comercios principales</h4><ul class="gas-det-lista">${comercios}</ul></div>`
-    + `<div class="gas-det-col"><h4>Movimientos${d.n_movimientos > d.movimientos.length ? ` (los ${d.movimientos.length} más recientes de ${d.n_movimientos})` : ""}</h4><ul class="gas-det-lista gas-det-movs">${movimientos}</ul></div></div>`
+    + `<div class="k-par"><div class="gas-det-col"><h3>Sus comercios principales</h3><ul class="gas-det-lista">${comercios}</ul></div>`
+    + `<div class="gas-det-col"><h3>Movimientos${d.n_movimientos > d.movimientos.length ? ` (los ${d.movimientos.length} más recientes de ${d.n_movimientos})` : ""}</h3><ul class="gas-det-lista gas-det-movs">${movimientos}</ul></div></div>`
     + deDonde(apunte("Importes en pesos redondos. Se conservan las fechas, las horas, la descripción y el origen de cada movimiento; los totales se calculan al centavo.")));
 }
 

@@ -155,7 +155,7 @@ test("fila 9b: la mitad de abajo en franjas del kit, la tendencia apilada que se
     assert.match(h, /<div class="gas-solo" data-leyenda-tendencia>/);
     const recortes = formularios(h).filter((f) => f.action === RUTAS.escenario);
     assert.ok(recortes.every((f) => f.dentro.includes('<button class="k-boton" type="submit">Verlo en Plan →</button>')), "el botón secundario lleva a Plan");
-    assert.match(h, /<h3>Posibles cobros dobles<\/h3>/, "cada clase de fuga que queda es su panel");
+    assert.match(h, /<h[23]>Posibles cobros dobles<\/h[23]>/, "cada clase de fuga que queda es su panel");
     assert.match(h, /<a href="\/cola\?c=pendientes">Los mayores primero →<\/a>/, "lo sin categoría ofrece la cola desde lo que no ve");
   });
 });
