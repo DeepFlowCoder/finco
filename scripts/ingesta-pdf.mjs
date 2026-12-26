@@ -321,6 +321,9 @@ const { reconstruidas } = dl;
 const csvLane = correrCarrilCsv({ args, perfil, r, totales, ver, sub, diagnostico, veredicto });
 ({ ver, sub, diagnostico, veredicto } = csvLane);
 const sustituciones = [...dl.sustituciones, ...csvLane.sustituciones];
+// SPEC-F2§B10 — a statement enters only as an exact match or as a typed difference. `tolerancia_centavos`
+// admits nothing by itself: a difference inside it that §B10 cannot type is rejected like one outside it.
+const descuadreSinTipificar = ver.verificable && ver.delta_centavos !== 0 && veredicto.veredicto !== "descuadre-explicable";
 
 // SPEC-F2§B3d/§B5 — canario CR: marcadores "CR" del documento vs filas clasificadas crédito.
 // §B5 lo REFINA: separa el marcador huérfano (benigno) del crédito con importe NO capturado (⚠).
@@ -379,7 +382,7 @@ function reportarComposicion() {
     else console.log(`    ✓ sin crédito con importe no capturado (los marcadores CR son huérfanos/en-movimiento, no un crédito perdido).`);
   }
 }
-// The typed §B10 verdict decides this line, not `tolerancia_centavos`, as on the real ingest's: the CFO loads unasked only what it calls CUADRA.
+// Only an exact match prints CUADRA, never a difference inside `tolerancia_centavos`, typed or not: the CFO loads unasked only what this line calls CUADRA.
 function reportarVeredicto() {
   console.log(`  conteo_consistente=${r.meta.conteo_consistente ? "sí" : "NO"} (incluidas+excluidas+omitidas === candidatas=${r.meta.candidatas}) — fontanería, NO semántica`);
 // §DL-R — el invariante de arriba describe LA EXTRACCIÓN, y una fila reinstalada entra
@@ -389,7 +392,7 @@ if (reconstruidas.length) console.log(`  …y ${reconstruidas.length} de las omi
 // SPEC-F2§H1 (C3) — y lo mismo con las filas ADOPTADAS de la tabla A: entran después de la cuenta.
 if (adoptadas.length) console.log(`  …y ${adoptadas.length} renglón(es) de la TABLA A entraron ADOPTADO(S) después de esa cuenta [${adoptadas.join(", ")}]: el total de movimientos es ${r.filas.length}`);
   if (!ver.verificable) { console.log(`  verificarContraTotales: NO-VERIFICABLE [${ver.motivo}]`); return; }
-  if (ver.ok && veredicto.veredicto !== "descuadre-explicable") { console.log(`  verificarContraTotales: OK — CUADRA (${ver.n} movimientos)`); return; }
+  if (ver.delta_centavos === 0) { console.log(`  verificarContraTotales: OK — CUADRA (${ver.n} movimientos)`); return; }
   console.log(`  verificarContraTotales: DESCUADRE (dirección=${ver.direccion})${args.montos ? ` delta=${pesos(ver.delta_centavos)}` : ""} — se reporta EXPLICABLE, no se fuerza:`);
   console.log(`    Σcargos-detalle=${sub.cargosDetalle_vs_nuevosCargos} vs nuevos_cargos · Σpagos-detalle=${sub.pagosDetalle_vs_pagosResumen} vs pagos-resumen`);
   if (sub.cargosDetalle_vs_nuevosCargos === "sobra") console.log("    (Σcargos SOBRA = compras MSI diferidas en el detalle, sin ancla, fuera de nuevos_cargos — hueco conocido §B3b)");
@@ -502,7 +505,7 @@ if (args["rellenar-alcance"]) {
 // ahí manda la palabra del capitán contra el papel, y es la puerta que este rechazo nombra.
 // LEAK-SAFE: periodos y dirección; el residuo sólo con --montos.
 {
-  const entraria = !(ver.verificable && !ver.ok && veredicto.veredicto !== "descuadre-explicable");
+  const entraria = !descuadreSinTipificar;
   const dbE3 = args.db || rutaHogar("data/base_datos/ledger.sqlite");
   if (entraria && existsSync(dbE3)) {
     const db = abrirLedgerLectura(dbE3);
@@ -535,9 +538,9 @@ if (args.dryRun) {
   process.exit(0);
 }
 
-// Ingesta REAL: el descuadre es fail-closed — SALVO que sea `descuadre-explicable` bajo las guardas
-// de §B10 (identidad interna verde + diagnóstico presente), que entra VISIBLE y tipificado.
-if (ver.verificable && !ver.ok && veredicto.veredicto !== "descuadre-explicable") {
+// Real ingest: a difference is fail-closed, inside the tolerance too, UNLESS it is `descuadre-explicable`
+// under the §B10 guards (internal identity green + diagnosis present), which enters VISIBLE and typed.
+if (descuadreSinTipificar) {
   // El motivo va SOLO en su línea y con el único token entre corchetes; la nota de §B10 baja
   // aparte, diciendo que no es la causa (recibo 0121). La redacción vive en la lib, PURA.
   for (const linea of lineasDeRechazoPorDescuadre({

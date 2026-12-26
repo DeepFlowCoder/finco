@@ -24,7 +24,9 @@ export function correrCarrilCsv({ args, perfil, r, totales, ver, sub, diagnostic
     console.error("ingesta-pdf: --csv no se combina con las banderas del carril §DL: cada lectura corrige por su cuenta. Cero cambios.");
     process.exit(2);
   }
-  if (!(ver.verificable && !ver.ok)) {
+  // Exact, not `ver.ok`: a difference inside `tolerancia_centavos` that §B10 cannot type is rejected too, so the CSV
+  // has to be able to resolve it.
+  if (!(ver.verificable && ver.delta_centavos !== 0)) {
     console.error(`ingesta-pdf: RECHAZADO — [nada-que-arbitrar] el cuadre de '${args.institucion}' ${args.periodo} ${ver.verificable ? "ya cuadra" : `no es verificable [${ver.motivo}]`}: no hay diferencia que el CSV deba resolver. Cero cambios.`);
     process.exit(1);
   }
