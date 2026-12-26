@@ -18,6 +18,17 @@ import { conCerrojo, estaMontado, imagenEnPunto, leerEstadoVolumen, rutasDelVolu
 
 export { falloVolumen };
 
+/**
+ * What `volumen.mjs abrir` prints, one line each. The Mac window reads them from its server's output
+ * (`scripts/ventana-mac/Destino.swift`): it does not time its start while the household opens, because opening waits for a
+ * touch, and starts timing again once the household is open.
+ */
+export const LINEAS_DE_APERTURA = Object.freeze({
+  empieza: "volumen: abriendo tu hogar",
+  abierto: "volumen: abierto",
+  yaAbierto: "volumen: ya estaba abierto",
+});
+
 const TAMANO_POR_DEFECTO = "64g";
 const NOMBRE_DEL_VOLUMEN = "finco-hogar";
 const INTENTOS_DEL_CODIGO = 3;
@@ -131,11 +142,14 @@ export function abrirSiHaceFalta(options) {
 /**
  * Opens the volume with a touch. `sinInteraccion` is what a scheduled job uses: it fails at once, with no prompt, and
  * mounts nothing. Returns `{yaAbierto}`; the passphrase lives in memory for the length of one `hdiutil` or `diskutil` call.
+ * `alEmpezar` runs once, before the lock and the touch: from there the open can take as long as a close in progress and
+ * the person's touch.
  */
-export function abrirVolumen({ raiz, sinInteraccion = false, razon, punto, ejecutar = ejecutarProceso, montado = estaMontado, identidad = identidadFresca, opcionesLlave = {} }) {
+export function abrirVolumen({ raiz, sinInteraccion = false, razon, punto, ejecutar = ejecutarProceso, montado = estaMontado, identidad = identidadFresca, opcionesLlave = {}, alEmpezar = () => {} }) {
   const r = rutasDelVolumen(raiz);
   punto ??= r.punto;
   if (leerEstadoVolumen(raiz) === null) throw falloVolumen("volumen-no-configurado", "Esta instalación no tiene un volumen cifrado.");
+  alEmpezar();
   return conCerrojo(raiz, "operacion", () => {
     if (montado(raiz, punto)) { exigirPropia(identidad, raiz, punto); return { yaAbierto: true }; }
     exigirPuntoVacio(punto);
