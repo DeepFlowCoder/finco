@@ -355,3 +355,27 @@ beside the weekly meetings; with 60 the tab left room for about 10.
 
 Costs: up to 2.5 times as many envelopes may leave the Mac in a month. The cap is a ceiling, not a rate: a month that
 asks little sends little.
+
+## FC-Entry 111 — a payment the person marked in full leaves the offers; the board shows it as done
+
+**Amends:** FC-Entry 096 and FC-Entry 098, only what the board's «Por decidir» and «Ya lo pagué» offer after a mark. Before, both
+built their payment rows from agenda events and cards alone, so a payment marked paid was offered twice.
+
+A payment counts as covered only by the person's own marks (`pendienteDelPago`, `marcadoDeUnPago` in `pago-hecho.mjs`): marks
+for the due date the row shows (the model's month when a card has no day), live, not contradicted by a statement and with an
+effect the model admits for that figure (`resta` or `ya-incluido`); a refinancing without its loan or a figure without a
+reference date moves nothing and closes nothing. What is left is read once, the same on both screens: a card's is the statement's
+figure less the marks of that due date alone that the statement does not hold yet (asked of the statement itself, the period
+the mark was matched to against the figure's period, never of the registered debt's effect, which a newer portal figure can
+change; a payment the statement already counted is not taken off twice, and another due date's marks take nothing off); a loan's is its instalment less the marks. With a valid mark of that due date, a payment is covered when what is left is a known zero or a credit in favour (a
+zero or a credit is a number, not a gap: nothing is due); without a mark, or with a gap in the figure, it is never covered. On the board a card whose sheet gate is not open reads as unmarked, so a
+mark neither reveals nor closes an amount the board leaves as a gap. Nothing is inferred; the next statement still confirms.
+
+When covered, the matter is «Hecho» («Pagaste …», the capture date, and a note that the next statement confirms it, that it
+is already confirmed, or that no statement sees it, from the mark's own state) and «Ya lo pagué» drops «Pagué el total» /
+«Pagué lo previsto». A partial mark keeps the matter due with what is left: a derived cell when the mark was taken off, the statement's own figure and source when the statement already holds it (a credit in favour is kept as the statement says it and closes the payment: nothing is due), and a gap for a minimum when no statement exists to take the mark off. The block keeps its cap of 3 rows: the
+newest done payment takes the last slot, the others wait in «Ver todo», and the filled button stays on the first row still due.
+«Deshacer» opens the existing retire simulation, which asks before it writes; the role filter treats it like any card act.
+The weekly recommendation (the weekly judge) is unchanged.
+
+**GO:** the captain approved part pago-marcado of FINC-218's plan, with a careful review.
