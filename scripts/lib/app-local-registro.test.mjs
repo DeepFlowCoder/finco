@@ -88,6 +88,8 @@ function formularios(html) {
     ocultos: Object.fromEntries([...dentro.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map(([, k, v]) => [desescapar(k), desescapar(v)])),
   }));
 }
+/** The options of ONE select, so an option of a neighbouring control never satisfies a check. */
+const selectDe = (html, name) => html.match(new RegExp(`<select[^>]*name="${name.replace(".", "\\.")}">([^]*?)</select>`))?.[1] ?? "";
 const formDe = (html, action, pred = () => true) => {
   const f = formularios(html).find((x) => x.action === action && pred(x));
   assert.ok(f, `no hay formulario ${action}`);
@@ -260,21 +262,13 @@ test("ficha-fuente · a new card asks its source ONCE without choosing for you; 
     const withException = pedir("POST", RUTAS.registroSimular, { ...simulada.ocultos, ...tecleado, fuente_comun: "portal", "f.limite": "estado-de-cuenta" });
     assert.match(withException.cuerpo, /<li data-error="fecha-de-papel-ausente">/);
     assert.doesNotMatch(withException.cuerpo, /data-error="falta-fuente-comun"/);
-    assert.match(withException.cuerpo, /<select id="f-limite"[^>]*>[\s\S]*?<option value="estado-de-cuenta" title="estado-de-cuenta" selected>/, "the exception survives the redraw");
+    assert.match(selectDe(withException.cuerpo, "f.limite"), /<option value="estado-de-cuenta" title="estado-de-cuenta" selected>/, "the exception survives the redraw");
     const conFecha = pedir("POST", RUTAS.registroSimular, { ...tecleado, fuente_comun: "portal", "f.limite": "estado-de-cuenta", "fecha.estado-de-cuenta": "2026-01-31" });
     const ocultos = formDe(conFecha.cuerpo, RUTAS.registroGuardar).ocultos;
     assert.deepEqual(Object.fromEntries(Object.entries(ocultos).filter(([k]) => k === "fuente_comun" || k.startsWith("f."))), { fuente_comun: "portal", "f.limite": "estado-de-cuenta" });
     const otraVez = await pedir("POST", RUTAS.registroGuardar, { ...ocultos, token: "no-es-el-token" });
-    assert.match(otraVez.cuerpo, /<select id="f-limite"[^>]*>[\s\S]*?<option value="estado-de-cuenta" title="estado-de-cuenta" selected>/, "a rejected save keeps the exception");
+    assert.match(selectDe(otraVez.cuerpo, "f.limite"), /<option value="estado-de-cuenta" title="estado-de-cuenta" selected>/, "a rejected save keeps the exception");
     assert.match(otraVez.cuerpo, /<option value="portal" selected>/, "and the shared pick");
-
-    // The CAT's own source is the contract: its date is offered (revealed by CSS) and required, shared pick or not.
-    const cat = { ...tecleado, "v.cat": "45", "v.cat-supuesto": "sin IVA", fuente_comun: "portal", "f.cat": "contrato" };
-    const sinFechaCat = pedir("POST", RUTAS.registroSimular, cat);
-    assert.match(sinFechaCat.cuerpo, /<div class="reg-campo reg-fecha-condicional" data-papel="contrato">[\s\S]*?name="fecha\.contrato"/);
-    assert.match(sinFechaCat.cuerpo, /<li data-error="fecha-de-papel-ausente">/);
-    const conFechaCat = pedir("POST", RUTAS.registroSimular, { ...cat, "fecha.contrato": "2025-03-14" });
-    assert.equal(formDe(conFechaCat.cuerpo, RUTAS.registroGuardar).ocultos["fecha.contrato"], "2025-03-14");
 
     // A shared pick the form does not offer (the CAT's «contrato») is no answer.
     const contrato = pedir("POST", RUTAS.registroSimular, { ...tecleado, fuente_comun: "contrato" });
@@ -291,6 +285,17 @@ test("ficha-fuente · a new card asks its source ONCE without choosing for you; 
     assert.match(edicion.cuerpo, /<li data-error="fuente-obligatoria">/);
     assert.doesNotMatch(pedir("POST", RUTAS.registroFicha, { entidad: "cuenta", modo: "alta" }).cuerpo, /name="fuente_comun"/);
     assert.deepEqual(huellas(dir), antes, "simulating writes nothing");
+
+    // The CAT's own source is the contract. The date control is served BEFORE the exception is chosen (a browser
+    // reveals it by CSS, which this test does not render), the act requires it, and with it the card is saved.
+    assert.match(vacia.cuerpo, /<div class="reg-campo reg-fecha-condicional" data-papel="contrato">[\s\S]*?name="fecha\.contrato"/);
+    const cat = { ...tecleado, "v.cat": "45", "v.cat-supuesto": "sin IVA", fuente_comun: "portal", "f.cat": "contrato" };
+    assert.match(pedir("POST", RUTAS.registroSimular, cat).cuerpo, /<li data-error="fecha-de-papel-ausente">/);
+    const catWithDate = pedir("POST", RUTAS.registroSimular, { ...cat, "fecha.contrato": "2025-03-14" });
+    const saved = await pedir("POST", RUTAS.registroGuardar, formDe(catWithDate.cuerpo, RUTAS.registroGuardar).ocultos);
+    assert.equal(saved.codigo, 200);
+    assert.doesNotMatch(saved.cuerpo, /No se guardó nada/);
+    assert.equal(volcado(dir).verificacion.find((v) => v.etiqueta === "Tarjeta Uno" && v.campo === "cat")?.fuente, "contrato");
   });
 });
 

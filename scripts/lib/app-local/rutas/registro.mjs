@@ -181,11 +181,11 @@ function withSharedSource(pedido, plantilla, comun) {
 
 /**
  * What was typed, to redraw it as it was (a simulation does not erase it). `fuentes` stays the person's own
- * exceptions; the sources the shared pick resolves to travel apart as `fuentes_efectivas`.
+ * exceptions; the sources the shared pick resolves to are rebuilt by the act, never stored here.
  */
-function tecleadoDe(c, pedido = null) {
+function tecleadoDe(c) {
   const base = pedidoDeCuerpo({ ...c, interes: null });
-  return { ...base, interes: c.interes ?? null, campo: c.campo ?? null, fuente_comun: sharedPick(c), fuentes_efectivas: pedido?.fuentes ?? base.fuentes };
+  return { ...base, interes: c.interes ?? null, campo: c.campo ?? null, fuente_comun: sharedPick(c) };
 }
 
 const SHARED_SOURCE_MISSING = "falta-fuente-comun";
@@ -251,7 +251,7 @@ function simularFicha(_ins, { cuerpo, ctx, hoy }) {
   // Blocking re-simulates without sources, so the denial is the act's own, not a stand-in the page contract rejects.
   const plan = registro.simular(r.est, noSharedSource && cifras ? { ...pedido, fuentes: {} } : pedido);
   const etiqueta = cuerpo.modo === "editar" ? cuerpo.etiqueta ?? "" : "";
-  const e = estadoDeFicha(r, { entidad: cuerpo.entidad, modo: cuerpo.modo, etiqueta, marcado: cuerpo.campo ?? null, tecleado: tecleadoDe(cuerpo, pedido), simulacion: simulacionDeFicha(plan, { noSharedSource }), vuelta: vueltaDe(cuerpo) });
+  const e = estadoDeFicha(r, { entidad: cuerpo.entidad, modo: cuerpo.modo, etiqueta, marcado: cuerpo.campo ?? null, tecleado: tecleadoDe(cuerpo), simulacion: simulacionDeFicha(plan, { noSharedSource }), vuelta: vueltaDe(cuerpo) });
   return e ? dibujar(e, plan.ok ? 200 : codigoDe(plan.motivo)) : noEsta(r.v);
 }
 
@@ -266,7 +266,7 @@ async function guardarFicha(_ins, { cuerpo, ctx, hoy, ejecutar }) {
   const etiqueta = cuerpo.modo === "editar" ? cuerpo.etiqueta ?? "" : "";
   const plan = registro.simular(r.est, pedido);
   const negar = (motivo, detalle = null, simulacion = null) => {
-    const e = estadoDeFicha(r, { entidad: cuerpo.entidad, modo: cuerpo.modo, etiqueta, tecleado: tecleadoDe(cuerpo, pedido), simulacion, huecos: simulacion ? [] : [hueco(motivo, detalle)], vuelta: vueltaDe(cuerpo) });
+    const e = estadoDeFicha(r, { entidad: cuerpo.entidad, modo: cuerpo.modo, etiqueta, tecleado: tecleadoDe(cuerpo), simulacion, huecos: simulacion ? [] : [hueco(motivo, detalle)], vuelta: vueltaDe(cuerpo) });
     return e ? dibujar(e, codigoDe(motivo) === 200 ? 409 : codigoDe(motivo)) : noEsta(r.v);
   };
   if (!plan.ok) return negar(plan.motivo, null, simulacionDeFicha(plan));

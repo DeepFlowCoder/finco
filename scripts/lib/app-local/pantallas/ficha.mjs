@@ -364,14 +364,14 @@ function campoDeNombre(e) {
 function fechasDePapeles(e) {
   // A new card renders every paper's date from the start and CSS reveals each once that paper is picked: the
   // form has no JavaScript to add it after the pick.
-  const usados = new Set([...Object.values(e.tecleado?.fuentes_efectivas ?? e.tecleado?.fuentes ?? {}), ...(asksSharedSource(e) ? e.papeles : [])]);
-  const papeles = e.papeles.filter((p) => usados.has(p));
+  const usados = new Set(Object.values(e.tecleado?.fuentes ?? {}));
+  const papeles = asksSharedSource(e) ? e.papeles : e.papeles.filter((p) => usados.has(p));
   if (!papeles.length) return "";
   const rotulo = { "estado-de-cuenta": "Estado de cuenta: ¿de qué corte es?", contrato: "Contrato: ¿de qué fecha es?" };
   const campos = papeles.map((p) => {
     const id = `fecha-${p}`;
     const v = e.tecleado?.fechas?.[p] ?? "";
-    return `<div class="reg-campo${asksSharedSource(e) ? " reg-fecha-condicional" : ""}" data-papel="${esc(p)}"><label class="reg-campo-t" for="${id}">${esc(rotulo[p] ?? nombreDeFuente(p))}</label><input id="${id}" class="reg-entrada fecha-e" type="date" name="fecha.${esc(p)}" value="${esc(v)}" max="${esc(e.hoy)}"></div>`;
+    return `<div class="reg-campo${asksSharedSource(e) ? " reg-fecha-condicional" : ""}" data-papel="${esc(p)}"><label class="reg-campo-t" for="${id}">${esc(rotulo[p] ?? nombreDeFuente(p))}</label><input id="${id}" class="reg-entrada fecha-e" type="date" name="fecha.${esc(p)}" value="${esc(v)}"${asksSharedSource(e) ? "" : ` max="${esc(e.hoy)}"`}></div>`;
   }).join("");
   return `<section class="reg-seccion${asksSharedSource(e) ? " reg-fecha-condicional" : ""}"><h3>Fecha del documento elegido</h3><div class="reg-campos">${campos}</div><p class="reg-glosa">La marca <span class="reg-ok">✓</span> lleva la fecha del papel, no la de hoy; una fecha futura no se acepta. El portal y lo de memoria llevan la de hoy. Sólo llena la del papel que usaste.</p></section>`;
 }
