@@ -14,7 +14,7 @@ const TOTAL_DE_PASOS = 3;
 /** The three steps, in the order they are done. `hecho` is read from the facts by `estadoDelInicio`. */
 const PASOS = Object.freeze([
   { n: 1, clave: "ingreso", titulo: "Tu ingreso", porque: "Con él salen «A deudas al mes» y «Libre de deudas».",
-    boton: "Agregar ingreso", href: RUTAS.registroIngreso },
+    boton: "Agregar ingreso", href: `${RUTAS.registroIngreso}?desde=inicio` },
   { n: 2, clave: "cosas", titulo: "Tus cuentas, tarjetas y préstamos", porque: "Lo que vence y cuánto debes.",
     boton: "Agregar una cuenta", alta: "cuenta", otras: [["tarjeta", "una tarjeta"], ["prestamo", "un préstamo"]] },
   { n: 3, clave: "estado", titulo: "Tu primer estado de cuenta", porque: "El PDF de tu banco. finco lo cuadra contra los totales que imprime el banco.",
@@ -66,7 +66,8 @@ const otras = (p) => (p.otras ? `<div class="ini-otras">o agrega ${p.otras.map((
 function paso(p, estado, primary) {
   const hecho = estado.pasos[p.n - 1].hecho;
   const siguiente = estado.siguiente === p.n;
-  const pie = hecho ? `<p class="ini-listo">✓ Listo</p>` : `<div>${boton(p, siguiente && primary)}</div>${otras(p)}`;
+  const otro = p.n === 1 ? ` · <a class="ini-enlace" href="${esc(p.href)}">Agregar otro ingreso</a>` : "";
+  const pie = hecho ? `<p class="ini-listo">✓ Listo${otro}</p>` : `<div>${boton(p, siguiente && primary)}</div>${otras(p)}`;
   return `<li class="ini-paso" data-paso="${p.n}" data-estado="${hecho ? "hecho" : siguiente ? "siguiente" : "luego"}"><span class="ini-n">Paso ${p.n} de ${TOTAL_DE_PASOS}</span><h3>${esc(p.titulo)}</h3><p>${esc(p.porque)}</p>${pie}</li>`;
 }
 

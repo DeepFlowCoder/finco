@@ -182,7 +182,24 @@ async function simularYGuardar(web, rutaSimular, rutaGuardar, pedido) {
   return { ok: hecho.codigo === 200, paso: "guardar", respuesta: hecho };
 }
 export const altaDeFicha = (web, pedido) => simularYGuardar(web, "/registro/simular", "/registro/guardar", pedido);
-export const altaDeIngreso = (web, pedido) => simularYGuardar(web, "/registro/ingreso/simular", "/registro/ingreso/guardar", pedido);
+
+/**
+ * Saves the first income the way a person starts it: from the board's guided start. Follows the link of step 1, sends the
+ * form (its hidden fields travel with it) and its «Guardar ingreso» button, and returns the page the save lands on.
+ */
+export async function altaDeIngresoDesdeElInicio(web, pedido) {
+  const tablero = await web.get("/tablero");
+  const enlace = tablero.cuerpo.match(/<li class="ini-paso" data-paso="1"[\s\S]*?<a class="k-boton[^"]*" href="([^"]+)"/)?.[1];
+  if (!enlace) return { ok: false, paso: "sin-enlace-en-el-inicio", respuesta: tablero };
+  const pagina = await web.get(desescapar(enlace));
+  const revisar = formDe(pagina.cuerpo, "/registro/ingreso/simular");
+  if (!revisar) return { ok: false, paso: "sin-formulario", respuesta: pagina };
+  const sim = await web.enviar(revisar, pedido);
+  const guardar = formDe(sim.cuerpo, "/registro/ingreso/guardar");
+  if (!guardar) return { ok: false, paso: "sin-boton", respuesta: sim };
+  const hecho = await web.enviar(guardar);
+  return { ok: hecho.codigo === 200, paso: "guardar", respuesta: hecho };
+}
 
 /**
  * Sends one PDF through «Revisa antes de incorporar» and its «Incorporar» button, as a person does, and returns what the

@@ -17,7 +17,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { altaDeFicha, altaDeIngreso, formularios, incorporarEstado, incorporarEstadoOcr, textoVisible } from "./recorrido-hogar.mjs";
+import { altaDeFicha, altaDeIngresoDesdeElInicio, formularios, incorporarEstado, incorporarEstadoOcr, textoVisible } from "./recorrido-hogar.mjs";
 import { MARCAS, estadoAmex, estadoDeFixture, estadoDeImagen } from "./recorrido-estados.mjs";
 
 const cargar = (arbol, ruta) => import(pathToFileURL(join(arbol, ruta)).href);
@@ -72,8 +72,16 @@ export async function recorrerHogarNuevo(t, { abrir, conOcr = false, alPaso = ()
   });
 
   await paso("el ingreso y la tarjeta Amex se dan de alta por sus formularios", async () => {
-    const ingreso = await altaDeIngreso(A.web, { etiqueta: "Ingreso inventado", modalidad: "observado", neto: "30000", "periodicidad-pago": "mensual", "dia-pago": "15", fuente: "declarado" });
+    const ingreso = await altaDeIngresoDesdeElInicio(A.web, { etiqueta: "Ingreso inventado", modalidad: "observado", neto: "30000", "periodicidad-pago": "mensual", "dia-pago": "15", fuente: "declarado" });
     assert.ok(ingreso.ok, ingreso.paso);
+    // Saved from the guided start, it lands back on the board's guided start with step 2 next, not on an empty form.
+    const texto = textoVisible(ingreso.respuesta.cuerpo);
+    assert.match(texto, /✓ Guardaste el ingreso de Ingreso inventado\. Sigue con tus tarjetas, cuentas y préstamos\./);
+    assert.ok(texto.includes("1 de 3"), "the progress reads 1 de 3");
+    assert.match(texto, /Paso 1 de 3 Tu ingreso .*✓ Listo · Agregar otro ingreso/);
+    assert.ok(!texto.includes("Guardar ingreso"), "the empty income form is not drawn again");
+    assert.match(ingreso.respuesta.cuerpo, /data-paso="1" data-estado="hecho"/);
+    assert.match(ingreso.respuesta.cuerpo, /data-paso="2" data-estado="siguiente"[\s\S]*?<button class="k-boton is-filled" type="submit">Agregar una cuenta<\/button>/);
     // The minimum comes from the portal, so after its statement the card lacks only the balance at the cut-off (step 2 opens that page).
     const amex = await altaDeFicha(A.web, { entidad: "tarjeta", modo: "alta", etiqueta: "Tarjeta Amex", interes: "cobra", "v.institucion": "amex", "v.limite": "50000", "f.limite": "portal", "v.corte": "16", "f.corte": "portal", "v.pago": "8", "f.pago": "portal", "v.tasa": "40", "f.tasa": "portal", "v.pago-minimo": "400", "f.pago-minimo": "portal", "fecha.portal": HOY_DIA });
     assert.ok(amex.ok, amex.paso);

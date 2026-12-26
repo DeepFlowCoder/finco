@@ -20,7 +20,7 @@ export const hrefNivel = (nombre) => `${RUTAS.tablero}?nivel=${encodeURIComponen
  * acuse o sus huecos). Lo lee su armado único (sólo lectura), entero y con sus montos (la cookie de
  * esta app es el permiso, D2), salvo con «Ocultar montos» en la Mac: entonces es el tablero de los teléfonos sin montos.
  */
-function dibujarTablero(ctx, hoy, { mira = null, simulacion = null, acuse = null, huecos = [], insumos = null, decidida = null } = {}, codigo = 200) {
+export function dibujarTablero(ctx, hoy, { mira = null, simulacion = null, acuse = null, huecos = [], insumos = null, decidida = null } = {}, codigo = 200) {
   // The «Por decidir» matters are composed over THIS reading (the weekly view's 14-day window comes from the same photo of the ledger), not over a second read.
   const r = leerTablero(ctx.rutas, { hoy, nivel: mira, raiz: ctx.raiz ?? null, bitacora: ctx.bitacora, ...(insumos ? LECTURA_PARA_TARJETAS(hoy) : {}) });
   if (!r.ok) return rechazo("No se pudo dibujar el tablero", [hueco("tablero-ilegible", r.motivo)], 500);
