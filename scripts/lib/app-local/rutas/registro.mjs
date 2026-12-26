@@ -165,7 +165,7 @@ export function pedidoDeCuerpo(c) {
  * (el acto niega cada dato sin ella) y un dato que esa fuente no confirma (la tasa «de memoria») queda sin fuente.
  * En una edición no se aplica: allí los valores sin tocar también viajan y no deben quedar confirmados.
  */
-export function conFuenteComun(pedido, plantilla, comun) {
+function conFuenteComun(pedido, plantilla, comun) {
   const elegida = String(comun ?? "").trim();
   if (pedido.modo !== "alta" || !elegida) return pedido;
   const fuentes = { ...pedido.fuentes };
