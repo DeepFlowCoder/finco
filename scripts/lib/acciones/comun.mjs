@@ -47,7 +47,6 @@ export const GLOSAS_DE_ACCION = Object.freeze({
   "export-invalido": "pega el CSV completo, incluida su cabecera; admite hasta un megabyte",
   "actividad-rechazo": "el export no pudo cargarse: revisa que las tarjetas se reconozcan con sus estados ya cargados",
 
-  "csv-no-resuelve": "el CSV del banco no resuelve la diferencia de este mes: no se corrigió ni se ingirió nada",
   "sin-cuadrar-sin-motivo": "para cargarlo sin cuadrar escribe tu razón (al menos 10 caracteres): es lo que deja la decisión auditable",
   "sin-cuadrar-no-aplica": "este mes no tiene una diferencia que cargar sin cuadrar: o ya cuadra, o su cuadre no se puede medir",
   "simulacion-caducada": "lo simulado ya no es lo que hay: el archivo o tus movimientos cambiaron después de simular, y no se escribió nada; vuelve a simular",

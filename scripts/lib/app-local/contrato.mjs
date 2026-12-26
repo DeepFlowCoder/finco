@@ -351,7 +351,7 @@ export const CLASES_DE_HUECO = Object.freeze([
   "historial-ilegible",
   "semana-ilegible", "revision-no-esta", "respuesta-invalida", "semana-rechazo", "cfo-no-deshecho", "export-invalido", "actividad-rechazo",
   // de las acciones (lib/acciones/comun.mjs, GLOSAS_DE_ACCION)
-  "csv-no-resuelve", "sin-cuadrar-sin-motivo", "sin-cuadrar-no-aplica", "simulacion-caducada", "ingreso-rechazado", "ingreso-rechazado-por-la-puerta", "escritura-en-curso", "libro-mas-nuevo-que-el-codigo", "falta-segundo-si", "plan-invalido", "grupo-cambio", "fila-no-esta",
+  "sin-cuadrar-sin-motivo", "sin-cuadrar-no-aplica", "simulacion-caducada", "ingreso-rechazado", "ingreso-rechazado-por-la-puerta", "escritura-en-curso", "libro-mas-nuevo-que-el-codigo", "falta-segundo-si", "plan-invalido", "grupo-cambio", "fila-no-esta",
   "no-partible", "sin-regla", "regla-invalida", "no-guardada", "no-resuelve", "sin-vivienda",
   "mes-ya-no-ambiguo", "mes-no-solo-transferencia", "regla-fuera-de-rango", "nada-que-quitar",
   "total-invalido", "tolerancia-invalida", "importe-invalido", "sin-debito", "sin-carpetas",
