@@ -397,6 +397,48 @@ test("§P2-8 · «que lo intente la máquina» también simula antes: un token a
   } finally { m.cerrar(); }
 });
 
+// ── El CSV del banco como referencia (FINC-321; intención: la petición del capitán en FINC-154) ──
+// Importe del CSV del banco: cargo +, abono −; el estado lo lee con el signo contrario. El renglón p2:4
+// se lee 2,800.00 y el estado imprime 2,300.00.
+const csvDeBanco = (p24) => ["Fecha,Descripción,Importe", "2026-01-03,x,-5000.00", "2026-01-07,x,1200.00", `2026-01-15,x,${p24}`, "2026-01-28,x,-500.00"].join("\n");
+
+test("§CSV-1 · el CSV del banco simula, firma y corrige el importe distinto: el mes entra exacto y la huella lo dice", async () => {
+  const m = await mundo();
+  try {
+    const previas = filasYAprendizaje(m.db).filas.length;
+    const simulado = await enviar(m, formDe(await verMes(m), RUTAS.corregirCsvSimular), { extra: { csv: csvDeBanco("2300.00") } });
+    assert.equal(simulado.codigo, 200, simulado.cuerpo.slice(0, 600));
+    const guardar = formDe(simulado.cuerpo, RUTAS.corregirCsvGuardar);
+    assert.ok(guardar?.ocultos.token, "el CSV que cierra el mes no se firmó antes de ofrecerse");
+    assert.equal(filasYAprendizaje(m.db).filas.length, previas, "simular no escribe");
+    const ajeno = await enviar(m, { ...guardar, ocultos: { ...guardar.ocultos, token: "e".repeat(64) } }, { extra: { csv: csvDeBanco("2300.00") } });
+    assert.equal(ajeno.codigo, 409);
+    assert.equal(filasYAprendizaje(m.db).filas.length, previas, "un token ajeno no escribe");
+    const otroCsv = await enviar(m, guardar, { extra: { csv: csvDeBanco("2301.00") } });
+    assert.notEqual(otroCsv.codigo, 200, "otro CSV que el firmado no entra");
+    assert.equal(filasYAprendizaje(m.db).filas.length, previas);
+    const r = await enviar(m, guardar, { extra: { csv: csvDeBanco("2300.00") } });
+    assert.equal(r.codigo, 200, r.cuerpo.slice(0, 600));
+    const nuevas = filasYAprendizaje(m.db).filas.filter((f) => f.fecha >= "2026-01-03" && f.fecha <= "2026-01-28" && f.descripcion !== undefined);
+    assert.equal(filasYAprendizaje(m.db).filas.length, previas + 4);
+    assert.ok(nuevas.some((f) => f.monto_centavos === -230000), "el importe del CSV entró");
+    assert.ok(!nuevas.some((f) => f.monto_centavos === -280000), "el importe mal leído no entró");
+    assert.match(readFileSync(join(dirname(m.db), "correcciones-de-fila.log"), "utf8"), /"decidido_por":"csv-del-banco"/);
+  } finally { m.cerrar(); }
+});
+
+test("§CSV-2 · un CSV que no hace cuadrar el mes dice su motivo, no ofrece guardar y no escribe nada", async () => {
+  const m = await mundo();
+  try {
+    const antes = sha(m.db);
+    const r = await enviar(m, formDe(await verMes(m), RUTAS.corregirCsvSimular), { extra: { csv: csvDeBanco("2400.00") } });
+    assert.equal(r.codigo, 200, r.cuerpo.slice(0, 600));
+    assert.match(r.cuerpo, /sigue-sin-cuadrar/);
+    assert.equal(formDe(r.cuerpo, RUTAS.corregirCsvGuardar), undefined);
+    assert.equal(sha(m.db), antes);
+  } finally { m.cerrar(); }
+});
+
 // ── I3 · LA ESPERA DURABLE (recibo 0389) ──────────────────────────────────────────────────────────
 // El conjunto vive en la revisión del documento (`ctx.rutas.revisiones`), no en los formularios.
 // Cada escenario mide lo mismo al final: el libro sólo cambia en el ÚNICO acto de guardar que pasa.

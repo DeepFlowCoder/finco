@@ -7,9 +7,9 @@ import { revision as actoRevision } from "../../acciones/revision.mjs";
 import { registro } from "../../acciones/registro.mjs";
 import { GLOSAS_DEL_DESPACHO, base, codigoDe, dibujar, hueco, rechazo } from "./comun.mjs";
 
-function estadoCorregir({ filtros = {}, documento = null, correcciones = [], revision = null, otras = [], esperas = null, ref = null, modo = null, simulacion = null, auto = null, acuse = null, huecos = [] } = {}) {
+function estadoCorregir({ filtros = {}, documento = null, correcciones = [], revision = null, otras = [], esperas = null, ref = null, modo = null, simulacion = null, auto = null, csv = null, acuse = null, huecos = [] } = {}) {
   return base("corregir", {
-    filtros, documento, correcciones, revision, otras, esperas, ref, modo, simulacion, auto, acuse, huecos,
+    filtros, documento, correcciones, revision, otras, esperas, ref, modo, simulacion, auto, csv, acuse, huecos,
     causas: [...CAUSAS_DE_CORRECCION], componentes: [...COMPONENTES_DE_ASERCION],
   });
 }
@@ -277,6 +277,34 @@ async function guardarAutoCorregir(_ins, { cuerpo, ctx, ejecutar }) {
   return dibujar(estadoCorregir({ filtros: r.identidad, esperas: esperasDe(ctx), acuse: `✓ El intento automático cerró exacto y el mes entró por ingesta-pdf.${nota}` }));
 }
 
+/** Un CSV pegado, sin su texto en la respuesta si no cierra: sólo el motivo cerrado que dio el juez. */
+const csvDelCuerpo = (cuerpo) => (typeof cuerpo.csv === "string" ? cuerpo.csv : "");
+
+async function simularCsvCorregir(_ins, { cuerpo, ctx, ejecutar }) {
+  const r = await conDocumento(cuerpo, ctx, ejecutar);
+  if (r.negativa) return r.negativa;
+  const csv = csvDelCuerpo(cuerpo);
+  const plan = await actoCorregir.simularCsv(entradaManual(r.documento, ctx), { csv }, ejecutar);
+  const vista = plan.ok ? { ok: true, token: plan.token, csv }
+    : { ok: false, huecos: [hueco(GLOSAS_DE_ACCION[plan.motivo] ? plan.motivo : "ingesta-rechazo", plan.rechazo ?? (GLOSAS_DE_ACCION[plan.motivo] ? null : plan.motivo))] };
+  return dibujar(estadoCorregir(delDocumento(r, { csv: vista })));
+}
+
+async function guardarCsvCorregir(_ins, { cuerpo, ctx, ejecutar }) {
+  const r = await conDocumento(cuerpo, ctx, ejecutar);
+  if (r.negativa) return r.negativa;
+  if (!cuerpo.token) return negativaDeCorreccion(r.identidad, "peticion-incompleta", null, 400);
+  const csv = csvDelCuerpo(cuerpo);
+  const plan = await actoCorregir.simularCsv(entradaManual(r.documento, ctx), { csv }, ejecutar);
+  const acuse = plan.ok ? await actoCorregir.aplicarCsv(plan, { token: cuerpo.token, csv }, ejecutar) : plan;
+  if (!acuse.ok) {
+    const clase = GLOSAS_DE_ACCION[acuse.motivo] ? acuse.motivo : "ingesta-rechazo";
+    return dibujar(estadoCorregir(delDocumento(r, { huecos: [hueco(clase, acuse.rechazo ?? (clase !== acuse.motivo ? acuse.motivo : null))] })), codigoDe(acuse.motivo) === 200 ? 409 : codigoDe(acuse.motivo));
+  }
+  const nota = cerrarRevision(ctx, r.documento.sha);
+  return dibujar(estadoCorregir({ filtros: r.identidad, esperas: esperasDe(ctx), acuse: `✓ El CSV del banco corrigió los importes distintos, el mes cuadró exacto y entró por ingesta-pdf. Quedó marcado en la huella de correcciones.${nota}` }));
+}
+
 /**
  * `/recorte`: la ÚNICA respuesta de la app que no es HTML (§6.5). Un sha que no es el del documento
  * del plan es 409 y CERO bytes (ni una página de error que alguien pudiera tomar por el documento);
@@ -311,5 +339,7 @@ export const RUTEO_CORREGIR = Object.freeze({
   [`POST ${RUTAS.corregirGuardar}`]: guardarCorreccion,
   [`POST ${RUTAS.corregirAutoSimular}`]: simularAutoCorregir,
   [`POST ${RUTAS.corregirAutoGuardar}`]: guardarAutoCorregir,
+  [`POST ${RUTAS.corregirCsvSimular}`]: simularCsvCorregir,
+  [`POST ${RUTAS.corregirCsvGuardar}`]: guardarCsvCorregir,
   [`GET ${RUTAS.recorte}`]: servirRecorte,
 });

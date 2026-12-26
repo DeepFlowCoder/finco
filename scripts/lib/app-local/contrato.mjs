@@ -95,7 +95,7 @@ export const RUTAS = Object.freeze({
   corregirDescartar: "/corregir/descartar",
   corregirGuardar: "/corregir/guardar",
   corregirAutoSimular: "/corregir/auto/simular",
-  corregirAutoGuardar: "/corregir/auto/guardar",
+  corregirAutoGuardar: "/corregir/auto/guardar", corregirCsvSimular: "/corregir/csv/simular", corregirCsvGuardar: "/corregir/csv/guardar",
   recorte: "/recorte",
   // P4 · bandeja y carga (PR 6), dentro de «Tus estados de cuenta» desde FIC-99: mover y cargar SIMULAN antes de
   // guardar y lo que se carga (emisor, mes, vía) viaja en el CUERPO; «Todos» es la capa de texto, el OCR otro botón.
