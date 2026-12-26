@@ -18,7 +18,7 @@ import { manejar } from "./app-local/app.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
 import { caraEnLaMac } from "./app-local/pantallas/quien.mjs";
 import { checkPage, compareWithClosedList, CLOSED_LIST_PAGES, countH1, countFilledButtons, barWithoutDestination, sizesOffScale, colorFaults, countLiteralColors, CLOSED_LIST_COLORS, languageFaults, headingSkips, motionOutsideReducedMotion, controlsWithoutName, messagesOutsideLiveRegion, fieldErrorFaults, judgeAxTree, judgeRendered } from "../../tests/herramientas/arnes-reglas.mjs";
-import { RIPPLE_CSS, ripples } from "./app-local/pantallas/cfo-ripples.mjs";
+import { MARK_CSS, mark } from "./app-local/pantallas/cfo-mark.mjs";
 import { franja, panel } from "./pagina-local.mjs";
 import { juzgarPagina } from "./lenguaje-claro.mjs";
 
@@ -148,7 +148,7 @@ test("the empty-ledger board is one guided start: the panel, a dashed line per s
 // Intent: the FINC-209 accessibility part (judged with FINC-8's CFO tab in): names on every control and link, an error
 // that points to its field, a result message in a live region, motion that honours prefers-reduced-motion, headings
 // that do not skip a level, lang="es" on every page. Fixture: markup the app's own emitters write, and the real
-// ripple stylesheet FINC-8 added.
+// Tu CFO mark stylesheet FINC-8 added.
 
 test("a page that is not in Spanish, or declares no language, breaks the language rule", () => {
   assert.deepEqual(languageFaults('<html lang="es"><body></body></html>'), []);
@@ -166,13 +166,13 @@ test("a heading that jumps down a level breaks the rule; a page whose panels han
   assert.match(enFranja, /<h3>Próximos 7 días<\/h3>/);
 });
 
-test("the ripple FINC-8 added moves only when the person has not asked for less motion", () => {
-  const html = `<style>${RIPPLE_CSS}</style><div class="cf-chat">${ripples()}</div>`;
+test("the Tu CFO mark (FINC-8) moves only when the person has not asked for less motion", () => {
+  const html = `<style>${MARK_CSS}</style><div class="cf-chat">${mark()}</div>`;
   assert.deepEqual(motionOutsideReducedMotion(html), []);
-  const sinGuarda = RIPPLE_CSS.replace("@media(prefers-reduced-motion:no-preference){", "@media(min-width:1px){");
+  const sinGuarda = MARK_CSS.replace("@media(prefers-reduced-motion:no-preference){", "@media(min-width:1px){");
   const fuera = motionOutsideReducedMotion(`<style>${sinGuarda}</style>`);
-  assert.ok(fuera.some((x) => x.startsWith("@keyframes cf-idle")), "the keyframes count");
-  assert.ok(fuera.some((x) => x.startsWith("animation:cf-idle 6s")), "the declaration counts");
+  assert.ok(fuera.some((x) => x.startsWith("@keyframes cf-turn")), "the keyframes count");
+  assert.ok(fuera.some((x) => x.startsWith("animation:cf-turn var(--turn)")), "the declaration counts");
   assert.deepEqual(motionOutsideReducedMotion("<style>a{transition:color .2s ease}</style>"), ["transition:color .2s ease"]);
   assert.deepEqual(motionOutsideReducedMotion("<style>a{transition:none}</style>"), []);
 });
@@ -226,7 +226,7 @@ test("the accessibility tree judge passes a real board, and flags a control stri
 });
 
 test("a small target with no room around it, a page that is not Spanish and an animation under reduced motion are each a finding", () => {
-  const lectura = { objetivosMenores24: [{ que: "a[href=/gasto] “ver”", ancho: 18, alto: 16 }], lang: "es", animacionesConReduccion: ["cf-idle (CSSAnimation)"] };
+  const lectura = { objetivosMenores24: [{ que: "a[href=/gasto] “ver”", ancho: 18, alto: 16 }], lang: "es", animacionesConReduccion: ["cf-turn (CSSAnimation)"] };
   assert.deepEqual(judgeRendered(lectura).map((h) => h.rule), ["a11y-objetivo-24", "a11y-movimiento-reducido"]);
   assert.deepEqual(judgeRendered({ objetivosMenores24: [], lang: "es", animacionesConReduccion: [] }), []);
   assert.equal(judgeRendered({ objetivosMenores24: [], lang: "en", animacionesConReduccion: [] })[0].rule, "a11y-idioma");

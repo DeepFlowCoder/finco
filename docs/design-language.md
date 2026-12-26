@@ -148,7 +148,7 @@ The HTML rules, in `arnes-reglas.mjs` and the fast gate (rule ids start with `a1
 The rules that need a browser run in the harness, which reads Chrome's accessibility tree
 (`Accessibility.getFullAXTree`) and writes `rules-rendered.json` against `CLOSED_LIST_RENDERED`: a control, link or image
 with no name, a skipped heading level, a target under 24 × 24 px with no room around it (2.5.8), and any animation still
-running with `prefers-reduced-motion: reduce` emulated (the ripple of the Tu CFO tab included).
+running with `prefers-reduced-motion: reduce` emulated (the mark of the Tu CFO tab included).
 
 **The closed lists only shrink.** `CLOSED_LIST_PAGES` and `CLOSED_LIST_RENDERED` in `tests/herramientas/arnes-reglas.mjs` name, page by page,
 the rules a page breaks today; `CLOSED_LIST_COLORS` names, file by file, the literal colours it has today.
