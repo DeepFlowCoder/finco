@@ -12,7 +12,7 @@
 //   · a payment already marked ⇒ `deshacer`: it leads to the retire simulation, which asks before it retires the mark;
 //   · everything else ⇒ `ir`: it leads to its usual door and the door confirms.
 import { RUTAS } from './contrato.mjs';
-import { JUECES, NOMBRES_DE_ESTADO, abiertos } from '../asuntos-cfo.mjs';
+import { JUECES, NOMBRES_DE_ESTADO, AVISO_DE_CORTE, abiertos } from '../asuntos-cfo.mjs';
 import { origenDeCifra } from '../nombres-del-hogar.mjs';
 import { pesos } from '../pesos.mjs';
 
@@ -75,7 +75,10 @@ const deHecho = (a) => ({
   acciones: [{ tipo: 'deshacer', texto: 'Deshacer', marca: a.pagado.marca }],
 });
 
-const deAsunto = (eventos) => (a) => ({
+/** A cut-off notice: date and title, the notice in its own words, no amount and no act. */
+const deAviso = (a) => ({ id: a.id, fuente: 'asunto', etiqueta: NOMBRES_DE_ESTADO[a.estado], titulo: a.titulo, fecha: a.fecha, detalle: AVISO_DE_CORTE, aviso: true, acciones: [] });
+
+const deAsunto = (eventos) => (a) => a.aviso ? deAviso(a) : ({
   id: a.id, fuente: 'asunto', etiqueta: NOMBRES_DE_ESTADO[a.estado], titulo: a.titulo, fecha: a.fecha,
   detalle: `Viene de: ${JUECES[a.juez]}${a.nota ? ` · ${a.nota}` : ''}`,
   acciones: [{ tipo: 'ir', texto: a.boton, href: a.destino, ...(a.destino === RUTAS.estados ? { guarda: RUTAS.estadosRecibirGuardar } : {}) }],
@@ -128,7 +131,9 @@ const deVersion = (v) => (v ? [{
  */
 export function componerTarjetas({ asuntos = null, categoria = null, version = null, vacio = false, importacion = null, enMac = false, proximos = null, hoy }) {
   const ventana = enMac ? deImportar({ vacio, importacion, hoy }) : [];
-  const porDecidir = [...ventana, ...deCategoria(categoria), ...(enMac ? deVersion(version) : []), ...abiertos(asuntos ?? []).map(deAsunto(proximos?.eventos))];
+  const filas = [...ventana, ...deCategoria(categoria), ...(enMac ? deVersion(version) : []), ...abiertos(asuntos ?? []).map(deAsunto(proximos?.eventos))];
+  // Notices go after every row that asks for an act, so a cut-off never takes a slot ahead of something to do.
+  const porDecidir = [...filas.filter((t) => !t.aviso), ...filas.filter((t) => t.aviso)];
   // The most recently marked payment keeps the last slot of the block, so the mark just made is always visible; the rest wait in «Ver todo».
   const hecho = (asuntos ?? []).filter((a) => a.estado === 'hecho' && a.pagado).sort((a, b) => b.pagado.marca - a.pagado.marca)[0];
   return hecho

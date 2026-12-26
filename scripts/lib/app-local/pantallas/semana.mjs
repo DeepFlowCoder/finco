@@ -5,7 +5,7 @@ import { pagina, oculto, pesos, fecha, GUARDA_RECIBIR } from './marco.mjs';
 import { nombreDeCampo, nombreDeEntidad, nombreDeTablero, nombreDeCarpeta, nombreDeCategoria, mesCorto } from '../../nombres-del-hogar.mjs';
 import { hoyLocal } from '../../fecha-local.mjs';
 import { listaDeAvisos } from '../../avisos-de-limite.mjs';
-import { JUECES, NOMBRES_DE_ESTADO, ESTADOS_DE_ASUNTO, abiertos, botonA } from '../../asuntos-cfo.mjs';
+import { JUECES, NOMBRES_DE_ESTADO, ESTADOS_DE_ASUNTO, abiertos, botonA, AVISO_DE_CORTE } from '../../asuntos-cfo.mjs';
 import { REFUSALS, envelopesUsed, UNKNOWN_USAGE } from './cfo-words.mjs';
 import { TOPE_SOBRES_POR_MES } from '../../asesor/bitacora.mjs';
 import { condicionesHtml } from '../../asesor/condiciones.mjs';
@@ -35,7 +35,7 @@ function identidadHueco(clave) {
 function tablero(asuntos) {
   const abierto = abiertos(asuntos).length;
   const fila = (a) => `<li data-asunto="${esc(a.id)}" data-estado="${a.estado}"><span class="asu-estado asu-${a.estado}">${esc(NOMBRES_DE_ESTADO[a.estado])}</span> <b>${esc(a.titulo)}</b>${a.fecha ? ` · ${fecha(a.fecha)}` : ''}
-<p class="meta">Viene de: ${esc(JUECES[a.juez])}${a.nota ? ` · ${esc(a.nota)}` : ''}</p><p><a class="sem-ir" href="${esc(a.destino)}"${a.destino === RUTAS.estados ? GUARDA_RECIBIR : ""}>${esc(a.boton)} →</a></p></li>`;
+${a.aviso ? `<p class="meta">${esc(AVISO_DE_CORTE)}</p></li>` : `<p class="meta">Viene de: ${esc(JUECES[a.juez])}${a.nota ? ` · ${esc(a.nota)}` : ''}</p><p><a class="sem-ir" href="${esc(a.destino)}"${a.destino === RUTAS.estados ? GUARDA_RECIBIR : ""}>${esc(a.boton)} →</a></p></li>`}`;
   const grupos = ESTADOS_DE_ASUNTO.map((est) => ({ est, lista: asuntos.filter((a) => a.estado === est) })).filter((g) => g.lista.length);
   return `<section class="caja" data-tablero-cfo><h2>Tus asuntos abiertos</h2>${abierto ? `<p>${abierto === 1 ? 'Hay un asunto abierto' : `Hay ${abierto} asuntos abiertos`}. Cada uno sigue abierto hasta que su sección lo dé por resuelto.</p>` : '<p>No hay asuntos abiertos hoy.</p>'}
 ${grupos.map((g) => `<h3>${esc(NOMBRES_DE_ESTADO[g.est])}</h3><ul class="sem-lista">${g.lista.map(fila).join('')}</ul>`).join('')}</section>`;

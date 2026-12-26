@@ -53,14 +53,17 @@ function simulada(s) {
     + `<p class="meta"><a class="k-action" href="${RUTAS.tablero}">No guardar</a> · el botón está atado a lo que ves: si tu libro cambia antes de que lo toques, no guarda nada y te lo dice.</p></div>`;
 }
 
+/** A notice's amount column says it asks for no payment; it is not a gap in a figure. */
+const SIN_PAGO = `<span class="pd-monto pd-sin-pago">sin pago</span>`;
+
 const fila = (t, simulacion, llena) => {
   const aMedias = simulacion && simulacion.id === t.id;
   const marca = `<article class="pd-tarjeta${aMedias ? " pd-a-medias" : ""}${t.hecho ? " pd-hecha" : ""}" data-por-decidir-tarjeta${t.soloVentana ? " data-solo-ventana" : ""} data-fuente="${esc(t.fuente)}" data-tarjeta="${esc(t.id)}">`;
   if (aMedias) return `${marca}<h3>${esc(t.titulo)}</h3>${simulada(simulacion)}</article>`;
   const contexto = [t.detalle, t.lista?.join(" · ")].filter(Boolean).join(" · ");
   return `${marca}<span class="pd-cuando">${t.fecha ? fecha(t.fecha) : ""}</span>`
-    + `<div class="pd-que"><h3>${esc(t.titulo)}</h3><small>${esc(contexto)}</small></div>${monto(t.monto)}`
-    + `<div class="botones">${t.acciones.map((a) => accion(a, t, llena)).join("")}</div></article>`;
+    + `<div class="pd-que"><h3>${esc(t.titulo)}</h3><small>${esc(contexto)}</small></div>${t.aviso ? SIN_PAGO : monto(t.monto)}`
+    + (t.aviso ? "" : `<div class="botones">${t.acciones.map((a) => accion(a, t, llena)).join("")}</div>`) + `</article>`;
 };
 
 /** The block, or nothing: with no cards not even an empty title is drawn. */
@@ -70,8 +73,8 @@ export function bloqueDeDecidir(tarjetas, { simulacion = null, primary = true } 
     tarjetas = [{ id: simulacion.id, fuente: simulacion.tipoDeActo, etiqueta: "Decide tú", titulo: simulacion.frase, detalle: "Tu respuesta espera tu confirmación.", acciones: [] }, ...(tarjetas ?? [])];
   }
   if (!tarjetas?.length) return "";
-  // The filled button goes to the first row still due: a done row never takes it.
-  const primera = tarjetas.findIndex((t) => !t.hecho);
+  // The filled button goes to the first row still due: a done row or a notice never takes it.
+  const primera = tarjetas.findIndex((t) => !t.hecho && !t.aviso);
   return `<section class="caja pd-bloque" data-por-decidir aria-labelledby="pd-t"><div class="pd-cab"><h2 id="pd-t">Por decidir</h2>`
     + `<a class="k-action" href="${RUTAS.semana}">Ver todo</a></div><div class="pd-filas">${tarjetas.map((t, i) => fila(t, simulacion, primary && i === primera)).join("")}</div></section>`;
 }
@@ -86,6 +89,7 @@ html:not([data-ventana]) .pd-bloque:not(:has(.pd-tarjeta:not([data-solo-ventana]
 .pd-cuando{font-weight:600;font-variant-numeric:tabular-nums;color:var(--t-suave);font-size:var(--t-sm)}
 .pd-que h3{margin:0;font-size:var(--t-md);line-height:1.25}.pd-que small{color:var(--t-suave);font-size:var(--t-xs)}
 .pd-monto{font-weight:600;font-variant-numeric:tabular-nums;font-size:var(--t-lg);text-align:right;min-width:6rem}
+.pd-sin-pago{font-weight:400;font-size:var(--t-sm);color:var(--t-suave)}
 .pd-monto small{display:block;font-size:var(--t-xs);font-weight:400;color:var(--t-suave)}
 .pd-tarjeta .botones{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--sp-3)}.pd-tarjeta form{margin:0}
 @media (max-width:640px){.pd-tarjeta{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"que monto" "cuando botones";padding:var(--sp-3) 0}

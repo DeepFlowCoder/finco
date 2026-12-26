@@ -69,7 +69,7 @@ test("the board brings up to 3 cards: the first open ones of componerAsuntos, in
     assert.ok(abiertas.length > TOPE_DE_TARJETAS, "the sample home has more matters than the cap");
     const r = app()("GET", RUTAS.tablero);
     assert.equal(r.codigo, 200);
-    assert.deepEqual(tarjetas(r.cuerpo).map((t) => desescapar(/data-tarjeta="([^"]*)"/.exec(t)[1])), abiertas.slice(0, TOPE_DE_TARJETAS).map((a) => a.id));
+    assert.deepEqual(tarjetas(r.cuerpo).map((t) => desescapar(/data-tarjeta="([^"]*)"/.exec(t)[1])), [...abiertas.filter((a) => !a.aviso), ...abiertas.filter((a) => a.aviso)].slice(0, TOPE_DE_TARJETAS).map((a) => a.id), "rows that ask for an act first, notices after");
     assert.match(r.cuerpo, new RegExp(`<a class="k-action" href="${RUTAS.semana}">Ver todo</a>`));
     assert.doesNotMatch(r.cuerpo.slice(r.cuerpo.indexOf("data-por-decidir "), r.cuerpo.indexOf("</section>", r.cuerpo.indexOf("data-por-decidir "))), /\b\d+\s+(?:asuntos|pendientes|por decidir)/i);
     assert.doesNotMatch(r.cuerpo, /<script/);
@@ -383,8 +383,6 @@ test("a payment row says who says its amount: the statement and its month, or wh
   assert.match(sinCifra, /<span class="pd-monto"><span class="nd">—<\/span><small>mín\. /, "the unknown amount stays a gap, never a zero");
   assert.equal(contexto(tarjetas(bloqueDeDecidir(componerTarjetas({ hoy: HOY, asuntos: [pagoDe()], proximos: { eventos: [] } })))[0]),
     "fecha límite · para no pagar intereses · Lo dice: Agenda de pagos", "a date «Próximos 7 días» does not reach names the judge");
-  const corte = tarjetas(bloqueDeDecidir(componerTarjetas({ hoy: HOY, asuntos: [pagoDe({ ref: { entidad: "tarjeta", clase: "corte", etiqueta: "Alfa sint" } })] })))[0];
-  assert.equal(contexto(corte), "lo que compres después entra al siguiente estado · Lo dice: Agenda de pagos");
 });
 
 test("a matter without a known amount shows the gap, never a zero", () => {
@@ -393,9 +391,21 @@ test("a matter without a known amount shows the gap, never a zero", () => {
   const sinDato = { estado: "sin-dato", motivo: "compuerta-cerrada" };
   const cerrada = bloqueDeDecidir(componerTarjetas({ hoy: HOY, asuntos: [pagoDe()], proximos: { eventos: [{ clase: "limite", etiqueta: "Alfa sint", fecha: "2026-10-09", pngi: sinDato, monto: null, minimo: sinDato }] } }));
   assert.match(cerrada, /<span class="nd">—<\/span><small>mín\. <span class="nd">—<\/span>/);
-  const corte = bloqueDeDecidir(componerTarjetas({ hoy: HOY, asuntos: [pagoDe({ ref: { entidad: "tarjeta", clase: "corte", etiqueta: "Alfa sint" } })], proximos: { eventos: [] } }));
-  assert.match(corte, /<span class="nd">—<\/span><small>sin monto<\/small>/);
-  for (const html of [sinEvento, cerrada, corte]) assert.doesNotMatch(textoVisible(html), /\$0\b/);
+  for (const html of [sinEvento, cerrada]) assert.doesNotMatch(textoVisible(html), /\$0\b/);
+});
+
+// FINC-218, part corte-aviso: a card's cut-off asks for nothing, so it is a notice (no amount gap, no button) after the rows that do.
+const corteDe = (extra = {}) => pagoDe({ id: "agenda|tarjeta|corte|Alfa sint|2026-10-05", fecha: "2026-10-05", titulo: "Corta Tarjeta · Alfa sint", ref: { entidad: "tarjeta", clase: "corte", etiqueta: "Alfa sint" }, aviso: true, boton: null, ...extra });
+
+test("a cut-off row is a notice after the rows that ask for an act: date, title, its words, «sin pago», no button", () => {
+  const html = bloqueDeDecidir(componerTarjetas({ hoy: HOY, asuntos: [corteDe(), pagoDe({ id: "b", ref: { entidad: "tarjeta", clase: "limite", etiqueta: "Beta sint" } })] }));
+  const filas = tarjetas(html);
+  assert.equal(filas.length, 2);
+  assert.match(filas[0], /Ya lo pagué/, "the row that asks for an act leads, though the cut-off comes first by date");
+  assert.deepEqual(filas.map((f) => (f.match(/is-filled/g) ?? []).length), [1, 0], "the one filled button is on the first act");
+  const aviso = filas[1];
+  assert.match(textoVisible(aviso), /^5 oct Corta Tarjeta · Alfa sint aviso: lo que compres desde hoy entra al siguiente estado sin pago\b/);
+  assert.doesNotMatch(aviso, /<a |<button|<form|class="botones"|sin monto|<span class="nd">/);
 });
 
 test("«Ya lo pagué» on the row is a link to that payment on its page; the board gains no form for it", async () => {
