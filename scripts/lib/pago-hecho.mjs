@@ -602,15 +602,17 @@ export function pendienteDelPago(modelo, { entidad, etiqueta, periodo }) {
     // The model's `tras_pagos` takes off the marks of every due date of the card, so it cannot say what one due date has left.
     // Whether the figure already holds a mark is asked of the figure's own statement (`cubierta_periodo` against its period, as
     // `pagos-modelo.mjs` does), never of the mark's `efecto`, which speaks for the registered debt (a portal may be newer than the statement).
-    const tres = (modelo?.fichas ?? []).find((f) => normalizarEtiqueta(f.etiqueta) === k)?.tres_numeros;
+    const ficha = (modelo?.fichas ?? []).find((f) => normalizarEtiqueta(f.etiqueta) === k);
+    const tres = ficha?.tres_numeros;
     const ref = referenciaDeAsercion(tres?.pngi?.periodo ?? null);
     const sinIncluir = p.marcas
       .filter((m) => efectoSobreCifra({ estado: m.estado, cubierta: m.cubierta_periodo != null ? { periodo: m.cubierta_periodo } : null }, ref).efecto === "resta")
       .reduce((a, m) => a + m.monto.centavos, 0);
     restante = menos(tres?.pngi, sinIncluir);
-    // Without a statement there is no figure to take the mark off: the minimum left is unknown, as in `pagos-modelo.mjs` (`tras_pagos`).
+    // A number is taken off per due date. Without one (no statement, an ambiguous folder or a minimum never declared) the model's own gap
+    // cell stays, with its own reason, as in `pagos-modelo.mjs` (`tras_pagos`): the figure left is unknown, never the raw minimum.
     minimo = tres?.pngi?.periodo != null && Number.isInteger(tres?.minimo?.centavos) ? menos(tres.minimo, sinIncluir)
-      : Object.freeze({ estado: "sin-dato", fuente: "modelo", centavos: null, motivo: "sin-asercion" });
+      : ficha?.tras_pagos?.minimo ?? Object.freeze({ estado: "sin-dato", fuente: "modelo", centavos: null, motivo: "sin-asercion" });
   } else {
     const c = celdaDelModelo(modelo, { entidad, etiqueta, tipo: "previsto" });
     restante = menos(c.ok ? c.celda : null, p.centavos);

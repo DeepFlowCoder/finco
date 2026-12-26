@@ -11,6 +11,8 @@ import { caraDelHogar } from "./hogar-pantalla.mjs";
 import { juzgarPermisoHogar } from "./personas-hogar.mjs";
 import { claseDeRuta } from "./rutas-hogar.mjs";
 import { caraEnLaMac } from "./app-local/pantallas/quien.mjs";
+import { ver } from "./acciones/pagos-hechos.mjs";
+import { pendienteDelPago } from "./pago-hecho.mjs";
 import { openLedger, insertEstado, upsertAsercion, insertTransacciones } from "./ledger.mjs";
 
 const token = (html) => /name="token" value="([0-9a-f]{64})"/.exec(html)?.[1];
@@ -218,6 +220,20 @@ test("a small mark for a card's next due date does not close it because the earl
     assert.match(pagos, /ya marcaste \$1,000/);
     assert.match(pagos, /Pagué el total/);
     assert.match(textoVisible((await dia("GET", RUTAS.semana)).cuerpo), /Te espera Vence Tarjeta · Alfa sint · 9 nov/);
+  });
+});
+
+test("with a statement but no declared minimum, the minimum left is unknown and says why", async () => {
+  await conHogar(async ({ rutas, app }) => {
+    const db = openLedger(rutas.db);
+    db.prepare("UPDATE tarjeta SET pago_minimo_centavos = NULL WHERE etiqueta = 'Alfa sint'").run();
+    db.close();
+    await marcar(app, { entidad: "tarjeta", etiqueta: "Alfa sint", tipo: "otro", monto: "1000" });
+    const { modelo } = ver(rutas, { hoy: "2026-10-06" });
+    const minimo = pendienteDelPago(modelo, { entidad: "tarjeta", etiqueta: "Alfa sint", periodo: "2026-10-09" }).minimo;
+    assert.equal(minimo.centavos, null);
+    assert.equal(minimo.motivo, "minimo-no-declarado", "the gap keeps the reason the model gave");
+    assert.match((await alfaDelTablero(app)).join(" | "), /ya marcaste \$1,000.*mín\. —/);
   });
 });
 
