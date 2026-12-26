@@ -82,14 +82,14 @@ test("a partial mark leaves what is left, which is not what was marked", async (
 
 const ABONO_SINT = "PAGO GRACIAS sint";
 /** A statement of the card's folder whose last line is on 5 Oct, closing at `cierre` and holding one payment line of `abono` on `fecha`. */
-function estadoConAbono(db, { cierre, abono, fecha }) {
+function estadoConAbono(db, { cierre, abono, fecha, diferido = 100000 }) {
   const sha = "f".repeat(64);
   const e = insertEstado(db, { institucion: "bbva", periodo: "2026-10", archivo: "2026-10x.pdf", origen_sha256: sha, formato: "pdf", ingerido_en: "2026-10-06T00:00:00Z" });
   insertTransacciones(db, e, [
     { fecha, descripcion: ABONO_SINT, monto_centavos: abono, moneda: "MXN" },
     { fecha: "2026-10-05", descripcion: "OXXO sint", monto_centavos: -10000, moneda: "MXN" },
   ], sha);
-  upsertAsercion(db, { institucion: "bbva", periodo: "2026-10", convencion: "deuda", saldo_anterior_centavos: 900000, saldo_cierre_centavos: cierre, origen_sha256: sha, fuente: "estado-de-cuenta", creada_en: "2026-10-06T00:00:00Z", saldo_a_meses_centavos: 100000 });
+  upsertAsercion(db, { institucion: "bbva", periodo: "2026-10", convencion: "deuda", saldo_anterior_centavos: 900000, saldo_cierre_centavos: cierre, origen_sha256: sha, fuente: "estado-de-cuenta", creada_en: "2026-10-06T00:00:00Z", saldo_a_meses_centavos: diferido });
 }
 const marcaDirecta = (db, fecha, centavos, capturada = "2026-10-06") => db.prepare("INSERT INTO pago_hecho (entidad, etiqueta, fecha, centavos, tipo, declarado_en) VALUES (?,?,?,?,?,?)").run("tarjeta", "Alfa sint", fecha, centavos, "otro", capturada);
 const alfaDelTablero = async (app) => tarjetas((await app()("GET", RUTAS.tablero)).cuerpo).map(textoVisible).filter((t) => /Alfa sint/.test(t));
@@ -141,6 +141,34 @@ test("a payment the new statement holds but the registered balance predates is n
     const fila = filaDePagos((await app()("GET", RUTAS.pagos)).cuerpo, "Alfa sint");
     assert.match(fila, /vence el 9 oct \$8,000 para no generar intereses/);
     assert.match(fila, /Pagué el total/);
+    assert.match(textoVisible((await app()("GET", RUTAS.semana)).cuerpo), /Te espera Vence Tarjeta · Alfa sint/);
+  });
+});
+
+test("a statement that confirms the payment and leaves a credit in favour closes it: nothing is due", async () => {
+  await conHogar(async ({ rutas, app }) => {
+    const db = openLedger(rutas.db);
+    marcaDirecta(db, "2026-10-06", 800000);
+    estadoConAbono(db, { cierre: -50000, abono: 800000, fecha: "2026-10-04", diferido: 0 });
+    db.close();
+    const alfa = await alfaDelTablero(app);
+    assert.match(alfa.join(" | "), /Pagaste Alfa sint/, `a credit is read as an amount due: ${alfa.join(" | ")}`);
+    assert.ok(!alfa.some((t) => /Paga Alfa sint/.test(t)));
+    assert.doesNotMatch(filaDePagos((await app()("GET", RUTAS.pagos)).cuerpo, "Alfa sint"), /Pagué el total/);
+    assert.match(textoVisible((await app()("GET", RUTAS.semana)).cuerpo), /Hecho Pagaste Tarjeta · Alfa sint/);
+  });
+});
+
+test("a card with no statement keeps the minimum left unknown after a mark, and the mark still shows", async () => {
+  await conHogar(async ({ rutas, app }) => {
+    const db = openLedger(rutas.db);
+    db.prepare("DELETE FROM asercion_saldo WHERE institucion = 'bbva'").run();
+    db.close();
+    await marcar(app, { entidad: "tarjeta", etiqueta: "Alfa sint", tipo: "otro", monto: "1000" });
+    const alfa = (await alfaDelTablero(app)).find((t) => /Paga Alfa sint/.test(t));
+    assert.ok(alfa, "the card with no statement is still due");
+    assert.match(alfa, /ya marcaste \$1,000/);
+    assert.doesNotMatch(alfa, /mín\. \$[0-9]/, `a minimum was taken down with no statement to take it from: ${alfa}`);
   });
 });
 

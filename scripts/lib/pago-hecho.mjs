@@ -585,15 +585,16 @@ const SUPUESTO_DE_RESTANTE = "lo que ofrece «Ya lo pagué» para este vencimien
  * WHAT IS LEFT of one debt's payment after the person's marks, the single rule «Ya lo pagué», the board and the week share.
  * A card's figure is the statement's, less this due date's marks the statement does not hold yet, so a payment it already counted
  * is not taken off twice and another due date's marks take nothing off. A loan or a fixed cost takes the marks off its planned amount. A known zero
- * is a number, not a gap; a gap in the figure is never covered. Without a counting mark nothing is covered or reduced: only the
+ * is a number, not a gap, and so is a credit in favour (nothing is due); a gap in the figure is never covered. Without a counting mark nothing is covered or reduced: only the
  * person's mark counts. `restante` is the model's cell (or a derived one) and `minimo` a card's minimum after the marks.
  * @returns {{centavos: number, marcas: Array, restante: object|null, minimo: object|null, cubre: boolean}}
  */
 export function pendienteDelPago(modelo, { entidad, etiqueta, periodo }) {
   const p = pagadoDelPeriodo(modelo?.pagos_hechos, { entidad, etiqueta, periodo });
   const k = normalizarEtiqueta(etiqueta);
-  // With nothing to take off the cell stays the model's own, so the row still says who brings the figure.
-  const menos = (celda, centavos) => (!Number.isInteger(celda?.centavos) ? null : centavos === 0 ? celda
+  // With nothing to take off (or a credit in favour, which stays as the statement says it) the cell stays the model's own, so the
+  // row still says who brings the figure.
+  const menos = (celda, centavos) => (!Number.isInteger(celda?.centavos) ? null : centavos === 0 || celda.centavos <= 0 ? celda
     : Object.freeze({ estado: "derivado", fuente: "modelo", centavos: Math.max(0, celda.centavos - centavos), supuesto: SUPUESTO_DE_RESTANTE }));
   let restante = null;
   let minimo = null;
@@ -607,12 +608,14 @@ export function pendienteDelPago(modelo, { entidad, etiqueta, periodo }) {
       .filter((m) => efectoSobreCifra({ estado: m.estado, cubierta: m.cubierta_periodo != null ? { periodo: m.cubierta_periodo } : null }, ref).efecto === "resta")
       .reduce((a, m) => a + m.monto.centavos, 0);
     restante = menos(tres?.pngi, sinIncluir);
-    minimo = menos(tres?.minimo, sinIncluir);
+    // Without a statement there is no figure to take the mark off: the minimum left is unknown, as in `pagos-modelo.mjs` (`tras_pagos`).
+    minimo = tres?.pngi?.periodo != null && Number.isInteger(tres?.minimo?.centavos) ? menos(tres.minimo, sinIncluir)
+      : Object.freeze({ estado: "sin-dato", fuente: "modelo", centavos: null, motivo: "sin-asercion" });
   } else {
     const c = celdaDelModelo(modelo, { entidad, etiqueta, tipo: "previsto" });
     restante = menos(c.ok ? c.celda : null, p.centavos);
   }
-  return { ...p, restante, minimo, cubre: p.centavos > 0 && restante?.centavos === 0 };
+  return { ...p, restante, minimo, cubre: p.centavos > 0 && Number.isInteger(restante?.centavos) && restante.centavos <= 0 };
 }
 
 /**

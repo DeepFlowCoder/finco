@@ -181,7 +181,7 @@ async function armarInstalacion(dir, { crearLibro = true, hoy = null, conRed = f
   hijo.stderr.on("data", (t) => { terminal += t; });
   const terminado = () => hijo.exitCode !== null || hijo.signalCode !== null;
   const cerrarApp = () => new Promise((r) => { if (terminado()) return r(); hijo.once("exit", () => r()); hijo.kill("SIGTERM"); setTimeout(() => hijo.kill("SIGKILL"), 3000).unref(); });
-  // The app is still alive when any step up to the first request fails: stop it before the error leaves.
+  // If any step up to the first request fails, stop the app when it is still running before the error leaves.
   let web;
   try {
     if (!(await hasta(() => existsSync(entrada) || terminado()))) throw new Error(`la app no dejó su entrada:\n${terminal}`);

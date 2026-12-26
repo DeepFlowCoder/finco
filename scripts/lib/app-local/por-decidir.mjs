@@ -55,7 +55,8 @@ const deAgendaSencillo = (a, eventos) => {
   const card = ref.entidad === 'tarjeta';
   const bruto = limite ? montoDeAgenda(ref, a.fecha, eventos) : null;
   const parcial = a.parcial?.centavos ?? 0;
-  // After a partial mark the amounts are the matter's own derived cells (`asuntos-cfo.mjs`), not the statement's.
+  // After a partial mark the amounts are the matter's own cells (`asuntos-cfo.mjs`): derived when the mark was taken off, the statement's own
+  // when the statement already holds it, and a gap for a minimum with no statement to take the mark off.
   const monto = bruto && parcial ? { principal: a.parcial.principal ?? bruto.principal, minimo: a.parcial.minimo ?? bruto.minimo } : bruto;
   const que = !limite ? 'lo que compres después entra al siguiente estado'
     : card ? 'fecha límite · para no pagar intereses' : 'fecha límite · tu mensualidad';
@@ -120,7 +121,7 @@ const deVersion = (v) => (v ? [{
  * The cards in their order: first what one tap clears (bring your data, the doubtful category, the new
  * version), which must not sit behind a long list; then the matters as `componerAsuntos` composes them.
  * `proximos` is the board's «Próximos 7 días» reading: the amounts of a payment matter are read from it, never computed;
- * only after a partial mark are they the matter's own derived cells (what is left).
+ * only after a partial mark are they the matter's own cells (what is left: derived, or the statement's own when it already holds the mark).
  * A payment the person marked in full is a done row (`Pagaste …`, «Deshacer»); the most recent one takes the last of the
  * `TOPE_DE_TARJETAS` slots, so the cap holds and the due rows lose at most one to it. The window sources (`enMac`) do not
  * exist for a phone. A source that could not be read arrives `null` and adds no cards.
