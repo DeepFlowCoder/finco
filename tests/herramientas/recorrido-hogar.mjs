@@ -251,7 +251,7 @@ export async function altaDeIngresoDesdeElInicio(web, pedido) {
  * missing from the served form stops the run. `pedido` is the typed figures; the choice is
  * `{ fuente, excepciones: { <dato>: <fuente> }, fechas: { <papel>: <fecha> } }`.
  */
-export async function newCardThroughForm(web, pedido, { fuente, excepciones = {}, fechas = {} }) {
+export async function newCardThroughForm(web, pedido, { fuente, luego = null, excepciones = {}, fechas = {} }) {
   const abierta = await web.post("/registro/ficha", { entidad: "tarjeta", modo: "alta" });
   const formulario = formularios(abierta.cuerpo).find((f) => f.action === "/registro/simular");
   const pregunta = formulario?.dentro.match(/<select id="f-comun"[^>]*\bname="fuente_comun"[^>]*>([\s\S]*?)<\/select>/)?.[1] ?? null;
@@ -259,14 +259,25 @@ export async function newCardThroughForm(web, pedido, { fuente, excepciones = {}
   const sinElegir = await web.post("/registro/simular", { ...formulario.ocultos, ...pedido });
   const conFuente = await web.post("/registro/simular", { ...formulario.ocultos, ...pedido, fuente_comun: fuente });
   let simulada = conFuente;
-  if (Object.keys(excepciones).length) {
-    const devuelto = formularios(conFuente.cuerpo).find((f) => f.action === "/registro/simular");
+  let formularioActual = formularios(conFuente.cuerpo).find((f) => f.action === "/registro/simular");
+  let fuenteActual = fuente;
+  if (luego) {
+    // A rejected save (the token no longer matches), then the person changes the shared source on the redrawn form.
+    const guardarViejo = formDe(conFuente.cuerpo, "/registro/guardar");
+    const rechazado = guardarViejo ? await web.post("/registro/guardar", { ...guardarViejo.ocultos, token: "caducado" }) : null;
+    formularioActual = rechazado ? formularios(rechazado.cuerpo).find((f) => f.action === "/registro/simular") : null;
+    const conservada = formularioActual?.dentro.match(/<select id="f-comun"[^>]*>([^]*?)<\/select>/)?.[1] ?? "";
+    if (!conservada.includes(`<option value="${fuente}" selected>`)) return { ok: false, paso: "eleccion-perdida", pregunta, sinElegir, respuesta: rechazado ?? conFuente };
+    fuenteActual = luego;
+  }
+  if (Object.keys(excepciones).length || luego) {
+    const devuelto = formularioActual;
     // The picker for a figure must offer the source, and the paper's date control must be served for it to reveal.
     const selectorDe = (k) => devuelto?.dentro.match(new RegExp(`name="f\\.${k}"[^>]*>([^]*?)</select>`))?.[1] ?? "";
     const missing = [...Object.entries(excepciones).filter(([k, v]) => !selectorDe(k).includes(`<option value="${v}"`)).map(([k]) => `f.${k}`),
       ...Object.keys(fechas).filter((papel) => !devuelto?.dentro.includes(`name="fecha.${papel}"`)).map((papel) => `fecha.${papel}`)];
     if (missing.length) return { ok: false, paso: "control-ausente", faltan: missing, pregunta, sinElegir, respuesta: conFuente };
-    simulada = await web.post("/registro/simular", { ...devuelto.ocultos, ...pedido, fuente_comun: fuente,
+    simulada = await web.post("/registro/simular", { ...devuelto.ocultos, ...pedido, fuente_comun: fuenteActual,
       ...Object.fromEntries(Object.entries(excepciones).map(([k, v]) => [`f.${k}`, v])),
       ...Object.fromEntries(Object.entries(fechas).map(([k, v]) => [`fecha.${k}`, v])) });
   }

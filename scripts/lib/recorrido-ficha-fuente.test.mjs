@@ -37,5 +37,12 @@ test("ficha-fuente · a new card with balance, limit and minimum saves after ONE
     assert.ok(dos.ok, `${dos.paso}: ${textoVisible(dos.respuesta.cuerpo).slice(0, 400)}`);
     assert.deepEqual(leer(A.libro, FUENTES.replace("?", "'Tarjeta Dos'")),
       [{ campo: "limite", fuente: "estado-de-cuenta", fecha: "2026-01-31" }, { campo: "pago_minimo", fuente: "portal", fecha: "2026-02-03" }, { campo: "saldo", fuente: "portal", fecha: "2026-02-03" }]);
+
+    // After a rejected save the person switches the shared source to the statement (with its date) and keeps the
+    // balance «de memoria»: the redrawn form kept the first pick, and the ledger holds three different marks.
+    const tres = await newCardThroughForm(A.web, { etiqueta: "Tarjeta Tres", ...cifras }, { fuente: "portal", luego: "estado-de-cuenta", excepciones: { saldo: "declarado" }, fechas: { "estado-de-cuenta": "2026-01-31" } });
+    assert.ok(tres.ok, `${tres.paso}: ${textoVisible(tres.respuesta.cuerpo).slice(0, 400)}`);
+    assert.deepEqual(leer(A.libro, FUENTES.replace("?", "'Tarjeta Tres'")),
+      [{ campo: "limite", fuente: "estado-de-cuenta", fecha: "2026-01-31" }, { campo: "pago_minimo", fuente: "estado-de-cuenta", fecha: "2026-01-31" }, { campo: "saldo", fuente: "declarado", fecha: "2026-02-03" }]);
   } finally { await A.cerrarApp(); rmSync(A.dir, { recursive: true, force: true }); }
 });
