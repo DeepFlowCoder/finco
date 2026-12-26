@@ -31,6 +31,8 @@ const VERIFICADOS = [
   "scripts/lib/reconciliar.mjs",
   "scripts/lib/verificacion.mjs",
   "scripts/lib/pagos-modelo.mjs",
+  "scripts/lib/pagos-modelo-ahorro.mjs",
+  "scripts/lib/pagos-modelo-celdas.mjs",
   "scripts/lib/cfo-actos.mjs",
   // The security chokepoints.
   "scripts/lib/app-local/portero.mjs",
