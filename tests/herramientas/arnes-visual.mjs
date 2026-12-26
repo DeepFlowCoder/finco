@@ -168,13 +168,18 @@ const MEDIR_JS = `(() => {
   const figura = q('figure, .grande, .kpi, svg').filter(fuera)[0];
   const botones = q('button, a.k-boton').filter(fuera);
   const acto = llenos[0] ?? botones[0];
+  // Each board section heading: how many lines its text takes (distinct tops of its client rects).
+  const cabeceras = q('.tablero [data-bloque] > h2, .tablero [data-bloque] > summary h2, .tablero [data-bloque] > .bloque-cab h2').map((h) => {
+    const r = document.createRange(); r.selectNodeContents(h);
+    return { texto: h.innerText.trim(), lineas: new Set([...r.getClientRects()].map((c) => Math.round(c.top))).size };
+  });
   const cabeza = h1[0] ? h1[0].getBoundingClientRect().bottom + scrollY : null;
   return JSON.stringify({
     alto: document.documentElement.scrollHeight, ancho: document.documentElement.scrollWidth, anchoVentana: innerWidth,
     palabras: (document.body.innerText || '').split(/\\s+/).filter(Boolean).length,
     h1: h1.length, h1Texto: h1[0] ? h1[0].innerText.trim().slice(0, 80) : null, h1Fondo: cabeza,
     llenos: llenos.length, destino: marcado ? marcado.innerText.trim() : null,
-    svgPx: svgs, objetivosPequenos: objetivos,
+    cabeceras, svgPx: svgs, objetivosPequenos: objetivos,
     figuraTope: figura ? figura.getBoundingClientRect().top + scrollY : null,
     actoTope: acto ? acto.getBoundingClientRect().top + scrollY : null,
   });
@@ -193,6 +198,7 @@ function measuresOf(m, altoPrimera) {
     destino: m.destino,
     svgPx: { minimo: m.svgPx.length ? Math.min(...m.svgPx) : null, maximo: m.svgPx.length ? Math.max(...m.svgPx) : null, fuera: [...new Set(m.svgPx.filter((px) => !SCALE_PX.some((e) => Math.abs(e - px) < 0.6)))] },
     objetivosPequenos: m.objetivosPequenos,
+    cabeceras: m.cabeceras,
     primeraPantalla: {
       altoPrimera,
       figuraTope: m.figuraTope,
@@ -298,6 +304,9 @@ async function main() {
       rmSync(perfil, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
     writeFileSync(join(salida, "measures.json"), JSON.stringify(medidas, null, 1));
+    // FINC-218 cabeceras-telefono: under 760 px a board section heading takes one line; its description wraps below it.
+    const partidas = medidas.filter((x) => x.ancho < 760).flatMap((x) => x.cabeceras.filter((c) => c.lineas > 1).map((c) => `${x.nombre} ${x.ancho} ${x.tema} «${c.texto}» ${c.lineas} lines`));
+    if (partidas.length) { code = 1; console.log(`BOARD HEADINGS over one line under 760 px: ${partidas.length}\n${partidas.slice(0, 10).join("\n")}`); }
     console.log(`${medidas.length} measurements (${Object.keys(ANCHOS).join(" and ")} px, light and dark)`);
   }
   console.log(code === 0 ? "rules: within the closed list" : "rules: see rules.json");
