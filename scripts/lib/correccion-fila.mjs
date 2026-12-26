@@ -54,6 +54,7 @@
 // en ninguna línea que este módulo emita.
 
 import { parseImporteACentavos } from "./pdf-estado.mjs";
+import { POR_CSV } from "./csv-de-referencia.mjs";
 
 /**
  * De dónde puede salir el importe correcto de una fila del detalle. CERRADO.
@@ -63,6 +64,7 @@ import { parseImporteACentavos } from "./pdf-estado.mjs";
  * uno, y es el estado de cuenta. Sugerir cualquier otro sería lavado de procedencia hecho por
  * la propia herramienta.
  */
+
 export const FUENTES_DE_CORRECCION = new Set(["estado-de-cuenta"]);
 
 /** Fuentes que existen en el repo pero que acá se rechazan CON SU NOMBRE, no en silencio. */
@@ -186,6 +188,7 @@ export function glosaDeCorreccion(motivo) {
  */
 export const MOTIVO_DE_HUELLA = {
   "doble-lectura": "discrepancia entre dos lectores; el cuadre del propio estado corrobora al segundo",
+  [POR_CSV]: "el CSV que el banco publica del mismo mes trae este importe en el único movimiento distinto de ese día; el cuadre exacto del propio estado lo confirma",
   "cadena-de-saldo": "el salto del saldo corrido del propio estado implica este importe, con los dos saldos del paso corroborados; el cuadre exacto lo confirma",
   // §DL-R — la reconstrucción de una fila PERDIDA. Su evidencia no es la de la cadena sola: son
   // DOS mitades de fuentes independientes, y decirlo es lo único que hace auditable después una

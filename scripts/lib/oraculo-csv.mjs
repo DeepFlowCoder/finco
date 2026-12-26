@@ -187,7 +187,7 @@ export function cruzarConOraculo(extract, filasCSV, { periodo, corte, allowlist 
 /** Fecha del export usada sólo como llave opaca del cruce. AMEX imprime `DD Mon YYYY`; el
  * export BBVA sintético (y el adaptador normalizado) ya entrega ISO. Ninguna fecha viaja a la
  * salida. */
-function fechaDeOraculo(raw) {
+export function fechaDeOraculo(raw) {
   const s = String(raw ?? "").trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
   return fechaCsvISO(s);
