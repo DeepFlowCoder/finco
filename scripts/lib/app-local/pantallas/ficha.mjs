@@ -5,8 +5,8 @@
 // versión ajustada tras la refutación): «La mesa» de categorizar aplicada a un registro.
 //
 // PP8 (recibo 0420): «Ver todos los datos» es el editor avanzado. Sin puntaje ni pendientes
-// repetidos. Un alta pregunta la fuente UNA vez, arriba de las cifras; Simular revela la de cada campo cambiado
-// (para cambiarla dato por dato) y la fecha sólo del papel elegido.
+// repetidos. Una tarjeta nueva pregunta la fuente UNA vez, arriba de las cifras; Simular revela la de cada campo
+// cambiado (para cambiarla dato por dato) y la fecha sólo del papel elegido.
 // Se conserva el mismo pedido, token y acto de escritura, sin JavaScript.
 //
 // Nada se calcula ni se juzga acá: qué cambió, qué papel vale, qué se niega y qué diría el tablero
@@ -243,37 +243,39 @@ function campoCambiado(e, c) {
   return e.modo === "alta" || valor !== c.valor;
 }
 
-/** Lo que dice cada fuente en la pregunta compartida; una que no está se llama por su nombre. */
-const FUENTE_DICHA = Object.freeze({ "estado-de-cuenta": "Del estado de cuenta", portal: "De la app o el portal del banco", declarado: "De memoria" });
-const ORDEN_DE_FUENTES = ["estado-de-cuenta", "portal", "declarado"];
-const fuenteDicha = (f) => FUENTE_DICHA[f] ?? nombreDeFuente(f);
+/** The shared question offers exactly these sources, in this order; «Contrato» only applies to one field (the CAT). */
+const SOURCE_LABELS = Object.freeze({ "estado-de-cuenta": "Del estado de cuenta", portal: "De la app o el portal del banco", declarado: "De memoria" });
+const SHARED_SOURCES = Object.keys(SOURCE_LABELS);
+const sourceLabel = (f) => SOURCE_LABELS[f] ?? nombreDeFuente(f);
 
-/** La pregunta compartida sólo existe en un alta, que es donde todo lo tecleado es nuevo. */
-const pideFuenteComun = (e) => e.modo === "alta" && e.campos.some((c) => c.verificable);
-const fuenteComunElegida = (e) => e.tecleado?.fuente_comun ?? "";
+/** Scope: only a NEW CARD asks once; accounts and loans keep their per-field «De dónde». */
+const asksSharedSource = (e) => e.modo === "alta" && e.entidad === "tarjeta" && e.campos.some((c) => c.verificable);
+const sharedSourcePicked = (e) => e.tecleado?.fuente_comun ?? "";
 
-/** «De dónde»: sólo los papeles que confirman ESTE dato; arranca vacío (el sistema no elige). */
+/** «De dónde»: only the papers that confirm THIS figure; it starts empty (the system never picks). */
 function deDonde(e, c) {
   if (!c.verificable || !campoCambiado(e, c)) return "";
   const elegido = e.tecleado?.fuentes?.[c.bandera] ?? "";
-  // Sin respuesta arriba no se pregunta dato por dato: el rechazo lo dice una vez, en la pregunta compartida.
-  if (pideFuenteComun(e) && !fuenteComunElegida(e) && !elegido) return "";
+  // Without an answer above, no per-field picker: the rejection says it once, at the shared question.
+  if (asksSharedSource(e) && !sharedSourcePicked(e) && !elegido) return "";
   const id = `f-${c.bandera}`;
-  const ops = [`<option value="">${pideFuenteComun(e) && fuenteComunElegida(e) ? "Igual que arriba" : "Elige"}</option>`,
-    ...c.fuentes.map((f) => `<option value="${esc(f)}" title="${esc(f)}"${f === elegido ? " selected" : ""}>${esc(pideFuenteComun(e) ? fuenteDicha(f) : nombreDeFuente(f))}</option>`)].join("");
-  return `<div class="reg-de-donde"><label class="reg-campo-t" for="${id}">De dónde</label><select id="${id}" class="reg-entrada" name="f.${esc(c.bandera)}">${ops}</select></div>`;
+  // «Igual que arriba» only where the shared source really applies to this field.
+  const hereda = asksSharedSource(e) && c.fuentes.includes(sharedSourcePicked(e));
+  const ops = [`<option value="">${hereda ? "Igual que arriba" : "Elige"}</option>`,
+    ...c.fuentes.map((f) => `<option value="${esc(f)}" title="${esc(f)}"${f === elegido ? " selected" : ""}>${esc(asksSharedSource(e) ? sourceLabel(f) : nombreDeFuente(f))}</option>`)].join("");
+  // The save button below still carries the previous simulation: a changed source takes effect on the next Simular.
+  const aviso = e.simulacion?.ok && asksSharedSource(e) ? `<span class="reg-glosa">Si lo cambias, vuelve a simular antes de dar de alta.</span>` : "";
+  return `<div class="reg-de-donde"><label class="reg-campo-t" for="${id}">De dónde</label><select id="${id}" class="reg-entrada" name="f.${esc(c.bandera)}">${ops}</select>${aviso}</div>`;
 }
 
-/** «¿De dónde sacas estos datos?»: una respuesta para todo lo que se teclea; cada dato puede cambiarla en su «De dónde». */
-function fuenteComun(e) {
-  if (!pideFuenteComun(e)) return "";
+/** «¿De dónde sacas estos datos?»: one answer for everything typed; each figure may change it in its own «De dónde». */
+function sharedSourceQuestion(e) {
+  if (!asksSharedSource(e)) return "";
   const verificables = e.campos.filter((c) => c.verificable);
-  const fuentes = [...new Set(verificables.flatMap((c) => c.fuentes ?? []))]
-    .sort((a, b) => (ORDEN_DE_FUENTES.indexOf(a) + 1 || 99) - (ORDEN_DE_FUENTES.indexOf(b) + 1 || 99));
-  const elegida = fuenteComunElegida(e);
-  const soloPapel = fuentes.includes("declarado") ? verificables.filter((c) => !(c.fuentes ?? []).includes("declarado")).map((c) => nombreDeCampo(e.entidad, c.bandera)) : [];
+  const elegida = sharedSourcePicked(e);
+  const soloPapel = verificables.filter((c) => !(c.fuentes ?? []).includes("declarado")).map((c) => nombreDeCampo(e.entidad, c.bandera));
   const errs = e.simulacion && !e.simulacion.ok ? e.simulacion.errores.filter((x) => x.cat === "falta-fuente-comun").map((x) => x.glosa) : [];
-  const ops = [`<option value="">Elige</option>`, ...fuentes.map((f) => `<option value="${esc(f)}"${f === elegida ? " selected" : ""}>${esc(fuenteDicha(f))}</option>`)].join("");
+  const ops = [`<option value="">Elige</option>`, ...SHARED_SOURCES.map((f) => `<option value="${esc(f)}"${f === elegida ? " selected" : ""}>${esc(sourceLabel(f))}</option>`)].join("");
   const glosaSolo = soloPapel.length ? ` Sólo salen de un papel: ${soloPapel.join(", ")}.` : "";
   return `<section class="reg-seccion"><h3>¿De dónde sacas estos datos?</h3><div class="reg-campo ancho${errs.length ? " reg-con-error" : ""}" data-campo="fuente-comun"><label class="reg-campo-t" for="f-comun">Lo que escribas abajo sale de</label><select id="f-comun" class="reg-entrada" name="fuente_comun">${ops}</select><span class="reg-glosa">Vale para todos los datos de ${esc(ARTICULO[e.entidad])}; puedes cambiarlo dato por dato.${esc(glosaSolo)}</span>${lineasDeError(errs)}</div></section>`;
 }
@@ -356,7 +358,9 @@ function campoDeNombre(e) {
 
 /** «¿De cuándo son tus papeles?»: una fecha por papel; la marca ✓ lleva la del papel. */
 function fechasDePapeles(e) {
-  const usados = new Set(Object.values(e.tecleado?.fuentes_efectivas ?? e.tecleado?.fuentes ?? {}));
+  // A new card shows the statement's date before the first Simular: the form has no JavaScript to reveal it
+  // after the person picks that source.
+  const usados = new Set([...Object.values(e.tecleado?.fuentes_efectivas ?? e.tecleado?.fuentes ?? {}), ...(asksSharedSource(e) ? ["estado-de-cuenta"] : [])]);
   const papeles = e.papeles.filter((p) => usados.has(p));
   if (!papeles.length) return "";
   const rotulo = { "estado-de-cuenta": "Estado de cuenta: ¿de qué corte es?", contrato: "Contrato: ¿de qué fecha es?" };
@@ -402,7 +406,7 @@ function formularioDeFicha(e) {
     })() : "";
     const nombre = i === 0 ? campoDeNombre(e) : "";
     if (!datos.length && !plegado && !nombre) return "";
-    return `<section class="reg-seccion${!arriba && i === 0 ? " primera" : ""}"><h2>${esc(s.titulo)}</h2><div class="reg-campos${i === 0 ? "" : " una"}">${nombre}${datos.join("")}</div>${plegado}</section>${i === 0 ? fuenteComun(e) : ""}`;
+    return `<section class="reg-seccion${!arriba && i === 0 ? " primera" : ""}"><h2>${esc(s.titulo)}</h2><div class="reg-campos${i === 0 ? "" : " una"}">${nombre}${datos.join("")}</div>${plegado}</section>${i === 0 ? sharedSourceQuestion(e) : ""}`;
   }).join("\n");
   const era = e.entidad === "prestamo" ? oculto("prioritaria_era", Number(porBandera.get("prioritaria")?.valor) === 1 ? "si" : "no") : "";
   return `<section class="reg-panel" aria-label="La ficha">
@@ -589,8 +593,12 @@ function enTuTablero(e, s) {
 }
 
 /** Los campos ocultos que llevan lo simulado al botón de guardar (la identidad, en el cuerpo). */
-function ocultosDelPedido(p) {
-  return [oculto("entidad", p.entidad), oculto("modo", p.modo), oculto("etiqueta", p.etiqueta),
+function ocultosDelPedido(p, e) {
+  // The shared pick and the person's own exceptions travel apart from the effective sources (`f.*`, what the token
+  // authorizes), so a rejected save redraws the form with what was chosen, not with every source as an exception.
+  const eleccion = e.tecleado?.fuente_comun ? [oculto("fuente_comun", e.tecleado.fuente_comun),
+    ...Object.entries(e.tecleado.fuentes ?? {}).filter(([, v]) => v).map(([k, v]) => oculto(`x.${k}`, v))] : [];
+  return [...eleccion, oculto("entidad", p.entidad), oculto("modo", p.modo), oculto("etiqueta", p.etiqueta),
     ...Object.entries(p.valores).map(([k, v]) => oculto(`v.${k}`, v)),
     ...Object.entries(p.fuentes).map(([k, v]) => oculto(`f.${k}`, v)),
     ...Object.entries(p.fechas).map(([k, v]) => oculto(`fecha.${k}`, v))].join("");
@@ -638,7 +646,7 @@ function panelSimulado(e, s) {
 ${datos}
 ${pierde}
 ${enTuTablero(e, s)}
-<form method="post" action="${RUTAS.registroGuardar}">${ocultosDelPedido(s.pedido)}${oculto("token", s.token)}${ocultosDeVuelta(e.vuelta)}<button type="submit">${esc(textoDeGuardar(e, s))}</button></form>
+<form method="post" action="${RUTAS.registroGuardar}">${ocultosDelPedido(s.pedido, e)}${oculto("token", s.token)}${ocultosDeVuelta(e.vuelta)}<button type="submit">${esc(textoDeGuardar(e, s))}</button></form>
 ${botonDeFicha({ entidad: e.entidad, modo: e.modo, etiqueta: e.modo === "editar" ? e.etiqueta : null, texto: "No guardar", clase: "reg-enlace", vuelta: e.vuelta })}
 <p class="reg-glosa">${s.modo === "alta" ? "Se guarda todo junto o nada: si un dato no pasa, no se escribe ninguno. " : ""}El botón está atado a lo que ves: si tu libro cambia antes de que lo toques, no guarda nada y te lo dice.</p>
 </section>`;
@@ -701,6 +709,7 @@ export function paginaFicha(e) {
   const ceja = e.modo === "alta" ? `${nombreDeEntidad(e.entidad)} ${e.entidad === "prestamo" ? "nuevo" : "nueva"}`
     : [nombreDeEntidad(e.entidad), deQuien(titular), prioritaria ? "★ va primero" : null].filter(Boolean).join(" · ");
   const titulo = e.modo === "alta" ? `${nombreDeEntidad(e.entidad)} ${e.entidad === "prestamo" ? "nuevo" : "nueva"}` : `Ver todos los datos · ${e.etiqueta}`;
+
   // I2: abierta desde la puesta a punto, la vuelta lleva a ese MISMO pendiente (y a su filtro).
   const cabecera = e.vuelta
     ? cabeceraDeRegistro({ ceja, titulo, volver: "← Puesta a punto", href: hrefDePuesta(e.vuelta.de) })

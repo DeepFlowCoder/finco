@@ -1,34 +1,41 @@
 // tanda: lenta
-// A new card in a household that starts empty: the form asks where the figures come from once, and one pick
-// saves balance, limit and minimum with that source. Intent and source: FINC-218's approved part ficha-fuente
-// («La ficha de tarjeta pregunta la fuente una vez, antes de Simular»). The real app answers over HTTP from a
-// copy of the code tree and the ledger is the witness; everything is invented (`recorrido-hogar.mjs`).
-// Correr: node --test scripts/lib/recorrido-ficha-fuente.test.mjs
+// A new card in an empty household: the form asks where the figures come from once, and one pick saves balance,
+// limit and minimum with that source; a figure's own source and statement date beat the shared pick. Intent and
+// source: FINC-218's approved part ficha-fuente. The real app answers over HTTP from a copy of the code tree and
+// the ledger is the witness; everything is invented (`recorrido-hogar.mjs`).
+// Run: node --test scripts/lib/recorrido-ficha-fuente.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 
-import { abrirInstalacion, altaDeFichaDeUnaFuente, textoVisible } from "../../tests/herramientas/recorrido-hogar.mjs";
+import { abrirInstalacion, newCardThroughForm, textoVisible } from "../../tests/herramientas/recorrido-hogar.mjs";
+import { abrirLedgerLectura } from "./ledger.mjs";
 
 const leer = (libro, sql) => {
-  const h = new DatabaseSync(libro, { readOnly: true });
+  const h = abrirLedgerLectura(libro);
   try { return h.prepare(sql).all().map((x) => ({ ...x })); } finally { h.close(); }
 };
+const FUENTES = "SELECT campo, fuente, verificado_en AS fecha FROM verificacion WHERE entidad = 'tarjeta' AND etiqueta = ? AND campo IN ('saldo', 'limite', 'pago_minimo') ORDER BY campo";
 
-test("ficha-fuente · una tarjeta nueva con saldo, límite y mínimo se guarda tras UNA elección de fuente, y los datos la llevan", { timeout: 120000 }, async () => {
+test("ficha-fuente · a new card with balance, limit and minimum saves after ONE source pick and the figures carry it", { timeout: 180000 }, async () => {
   const A = await abrirInstalacion({ hoy: "2026-02-03T18:00:00Z" });
   try {
-    const r = await altaDeFichaDeUnaFuente(A.web, "tarjeta", { etiqueta: "Tarjeta Uno", "v.institucion": "bbva", "v.saldo": "8000", "v.limite": "30000", "v.pago-minimo": "400" }, "portal");
-    assert.ok(r.pregunta, "la ficha nueva pregunta la fuente arriba");
-    assert.doesNotMatch(r.pregunta, /selected/, "nada preseleccionado");
-    // Sin elegir: se rechaza UNA vez, en la pregunta compartida; no hay seis «De dónde».
-    const sin = textoVisible(r.sinFuente.cuerpo);
+    const cifras = { "v.institucion": "bbva", "v.saldo": "8000", "v.limite": "30000", "v.pago-minimo": "400" };
+    const r = await newCardThroughForm(A.web, { etiqueta: "Tarjeta Uno", ...cifras }, { fuente: "portal" });
+    assert.ok(r.pregunta, "the served form asks the source");
+    assert.doesNotMatch(r.pregunta, /selected/, "nothing preselected");
+    const sin = textoVisible(r.sinElegir.cuerpo);
     assert.match(sin, /No se guardó nada Hay 1 cosa que arreglar/);
-    assert.doesNotMatch(r.sinFuente.cuerpo, /name="f\./);
+    assert.doesNotMatch(r.sinElegir.cuerpo, /name="f\./, "blocked once, not one picker per figure");
     assert.ok(r.ok, `${r.paso}: ${textoVisible(r.respuesta.cuerpo).slice(0, 400)}`);
     assert.deepEqual(leer(A.libro, "SELECT etiqueta, institucion, limite_centavos FROM tarjeta"), [{ etiqueta: "Tarjeta Uno", institucion: "bbva", limite_centavos: 3000000 }]);
-    assert.deepEqual(leer(A.libro, "SELECT campo, fuente FROM verificacion WHERE entidad = 'tarjeta' AND etiqueta = 'Tarjeta Uno' AND campo IN ('saldo', 'limite', 'pago_minimo') ORDER BY campo"),
+    assert.deepEqual(leer(A.libro, FUENTES.replace("?", "'Tarjeta Uno'")).map(({ campo, fuente }) => ({ campo, fuente })),
       [{ campo: "limite", fuente: "portal" }, { campo: "pago_minimo", fuente: "portal" }, { campo: "saldo", fuente: "portal" }]);
+
+    // One figure keeps its own source and statement date; the rest keep the shared pick.
+    const dos = await newCardThroughForm(A.web, { etiqueta: "Tarjeta Dos", ...cifras }, { fuente: "portal", excepciones: { limite: "estado-de-cuenta" }, fechas: { "estado-de-cuenta": "2026-01-31" } });
+    assert.ok(dos.ok, `${dos.paso}: ${textoVisible(dos.respuesta.cuerpo).slice(0, 400)}`);
+    assert.deepEqual(leer(A.libro, FUENTES.replace("?", "'Tarjeta Dos'")),
+      [{ campo: "limite", fuente: "estado-de-cuenta", fecha: "2026-01-31" }, { campo: "pago_minimo", fuente: "portal", fecha: "2026-02-03" }, { campo: "saldo", fuente: "portal", fecha: "2026-02-03" }]);
   } finally { await A.cerrarApp(); rmSync(A.dir, { recursive: true, force: true }); }
 });

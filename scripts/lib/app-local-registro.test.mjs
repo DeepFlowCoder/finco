@@ -209,21 +209,22 @@ test("PP8: fuente sólo en el cambio y fecha sólo tras elegir un papel; simular
   });
 });
 
-// Intent (FINC-218 ficha-fuente): a new card asks «¿De dónde sacas estos datos?» once, above the figures.
-test("ficha-fuente · un alta pregunta la fuente UNA vez, sin elegir por ti, y la aplica a lo tecleado; cada dato puede cambiarla", async () => {
+// Intent (FINC-218 part ficha-fuente): a new card asks «¿De dónde sacas estos datos?» once, above the figures.
+test("ficha-fuente · a new card asks its source ONCE without choosing for you; each figure may override it", async () => {
   await conHogar(1, async (dir) => {
     const pedir = app(dir), antes = huellas(dir);
     const vacia = pedir("POST", RUTAS.registroFicha, { entidad: "tarjeta", modo: "alta" });
     assert.match(vacia.cuerpo, /<h3>¿De dónde sacas estos datos\?<\/h3>/);
-    const comun = vacia.cuerpo.match(/<select id="f-comun"[^>]*>([\s\S]*?)<\/select>/)[1];
+    const comun = vacia.cuerpo.match(/<select id="f-comun" class="reg-entrada" name="fuente_comun">([\s\S]*?)<\/select>/)[1];
     assert.deepEqual([...comun.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)</g)].map((m) => [m[1], m[2]]),
-      [["", "Elige"], ["estado-de-cuenta", "Del estado de cuenta"], ["portal", "De la app o el portal del banco"], ["declarado", "De memoria"], ["contrato", "Contrato"]]);
-    assert.doesNotMatch(comun, /selected/, "nada preseleccionado");
-    assert.doesNotMatch(vacia.cuerpo, /name="f\./, "sin teclear nada no hay «De dónde» por dato");
-    assert.doesNotMatch(vacia.cuerpo, /la eliges al continuar/, "el panel ya no promete elegir la fuente después");
+      [["", "Elige"], ["estado-de-cuenta", "Del estado de cuenta"], ["portal", "De la app o el portal del banco"], ["declarado", "De memoria"]]);
+    assert.doesNotMatch(comun, /selected/, "nothing preselected");
+    assert.doesNotMatch(vacia.cuerpo, /name="f\./, "nothing typed, no per-figure «De dónde»");
+    assert.doesNotMatch(vacia.cuerpo, /la eliges al continuar/, "the panel no longer promises a later source pick");
+    assert.match(vacia.cuerpo, /name="fecha\.estado-de-cuenta"/, "the statement date is available before the first Simular");
 
     const tecleado = { entidad: "tarjeta", modo: "alta", etiqueta: "Tarjeta Uno", "v.institucion": "bbva", "v.saldo": "8000", "v.limite": "30000", "v.pago-minimo": "400" };
-    // Sin respuesta arriba: se bloquea, una sola vez y en su lugar; no seis «De dónde» ni seis errores.
+    // No pick: blocked once, at the shared question; not six pickers and not six errors.
     const sin = pedir("POST", RUTAS.registroSimular, tecleado);
     assert.match(sin.cuerpo, /✗ No se guardó nada/);
     assert.equal((sin.cuerpo.match(/<li data-error="/g) ?? []).length, 1);
@@ -232,29 +233,45 @@ test("ficha-fuente · un alta pregunta la fuente UNA vez, sin elegir por ti, y l
     assert.doesNotMatch(sin.cuerpo, /name="f\.|fuente-obligatoria|cambiaste un dato que un papel confirma/);
     assert.doesNotMatch(sin.cuerpo, new RegExp(`action="${RUTAS.registroGuardar}"`));
 
-    // Con una respuesta: lo tecleado la lleva, y el botón de guardar la carga dato por dato.
+    // An own source on every figure does not replace the shared answer: still blocked, before Simular accepts.
+    const excepciones = pedir("POST", RUTAS.registroSimular, { ...tecleado, "f.saldo": "portal", "f.limite": "portal", "f.pago-minimo": "portal" });
+    assert.match(excepciones.cuerpo, /<li data-error="falta-fuente-comun">/);
+    assert.doesNotMatch(excepciones.cuerpo, new RegExp(`action="${RUTAS.registroGuardar}"`));
+
+    // With a pick the typed figures carry it, and the save button carries it figure by figure.
     const con = pedir("POST", RUTAS.registroSimular, { ...tecleado, fuente_comun: "portal" });
     const guardar = formDe(con.cuerpo, RUTAS.registroGuardar);
     assert.deepEqual(Object.fromEntries(Object.entries(guardar.ocultos).filter(([k]) => k.startsWith("f."))),
       { "f.saldo": "portal", "f.limite": "portal", "f.pago-minimo": "portal" });
-    assert.match(con.cuerpo, /<select id="f-comun"[^>]*>[\s\S]*?<option value="portal" selected>De la app o el portal del banco<\/option>/);
+    assert.match(con.cuerpo, /<option value="portal" selected>De la app o el portal del banco<\/option>/);
     assert.match(con.cuerpo, /<option value="">Igual que arriba<\/option>/);
+    assert.match(con.cuerpo, /Si lo cambias, vuelve a simular antes de dar de alta/);
 
-    // Un dato que cambia su fuente gana a la de arriba; ésa pide la fecha de su papel.
+    // A rejected save redraws the pick and keeps the inherited sources inherited, not turned into exceptions.
+    const rechazado = await pedir("POST", RUTAS.registroGuardar, { ...guardar.ocultos, token: "no-es-el-token" });
+    assert.match(rechazado.cuerpo, /<option value="portal" selected>/);
+    assert.doesNotMatch(rechazado.cuerpo, /<option value="portal" title="portal" selected/, "no figure became an exception");
+    assert.match(rechazado.cuerpo, /<option value="">Igual que arriba<\/option>/);
+    const retry = pedir("POST", RUTAS.registroSimular, { ...tecleado, fuente_comun: "estado-de-cuenta", "fecha.estado-de-cuenta": "2026-01-31" });
+    assert.deepEqual(Object.fromEntries(Object.entries(formDe(retry.cuerpo, RUTAS.registroGuardar).ocultos).filter(([k]) => k.startsWith("f."))),
+      { "f.saldo": "estado-de-cuenta", "f.limite": "estado-de-cuenta", "f.pago-minimo": "estado-de-cuenta" });
+
+    // A figure that changes its source wins over the shared one; the sources keep their exceptions apart.
     const uno = pedir("POST", RUTAS.registroSimular, { ...tecleado, fuente_comun: "portal", "f.limite": "estado-de-cuenta" });
-    assert.match(uno.cuerpo, /name="fecha\.estado-de-cuenta"/);
     assert.match(uno.cuerpo, /<li data-error="fecha-de-papel-ausente">/);
     assert.doesNotMatch(uno.cuerpo, /data-error="falta-fuente-comun"/);
 
-    // La regla de qué dato exige papel no cambia: «de memoria» no confirma la tasa, que sigue pidiendo su papel en su lugar.
+    // The rule of which figure needs a paper is unchanged: «de memoria» does not confirm the rate, which asks in place.
     const tasa = pedir("POST", RUTAS.registroSimular, { ...tecleado, interes: "cobra", "v.tasa": "40", fuente_comun: "declarado" });
     assert.match(tasa.cuerpo, /data-campo="tasa">[\s\S]*?<span class="reg-error">✗ cambiaste un dato que un papel confirma/);
     assert.doesNotMatch(tasa.cuerpo, /data-error="falta-fuente-comun"/);
+    assert.doesNotMatch(tasa.cuerpo.match(/data-campo="tasa">[\s\S]*?<\/select>/)[0], /Igual que arriba/, "the shared pick does not apply to the rate");
 
-    // En una edición la respuesta compartida no existe: lo que no tocaste no se confirma por ella.
+    // Scope: an edit and other entities keep their own «De dónde»; no shared question there.
     const edicion = pedir("POST", RUTAS.registroSimular, { entidad: "tarjeta", modo: "editar", etiqueta: "Alfa sint", "v.limite": "50,000", fuente_comun: "portal" });
     assert.match(edicion.cuerpo, /<li data-error="fuente-obligatoria">/);
-    assert.deepEqual(huellas(dir), antes, "simular no escribe");
+    assert.doesNotMatch(pedir("POST", RUTAS.registroFicha, { entidad: "cuenta", modo: "alta" }).cuerpo, /name="fuente_comun"/);
+    assert.deepEqual(huellas(dir), antes, "simulating writes nothing");
   });
 });
 
@@ -417,6 +434,7 @@ test("§REG-11 · el contrato de «registro» y «ficha» es FAIL-CLOSED, y sus 
   assert.ok(validarEstado({ ...ficha, simulacion: { ok: true, token: "x" } }).some((x) => /sin-token/.test(x)));
   assert.ok(validarEstado({ ...ficha, simulacion: { ok: false, huecos: [], errores: [] } }).some((x) => /rechazo-sin-errores/.test(x)));
   const reg = { version: VERSION_APP, pagina: "registro", huecos: [], fichas: { tarjeta: [], prestamo: [], cuenta: [] }, resumen: conteo, pide: [], retiradas: { tarjeta: [], prestamo: [] } };
+
   assert.deepEqual(validarEstado(reg), []);
   assert.ok(validarEstado({ ...reg, fichas: { tarjeta: [] } }).some((x) => /prestamo-no-lista/.test(x)));
   assert.ok(validarEstado({ ...reg, pide: [{ entidad: "gasto_fijo", etiqueta: "x", campo: "monto" }] }).some((x) => /pide#0/.test(x)));

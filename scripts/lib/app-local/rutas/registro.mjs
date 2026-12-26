@@ -160,14 +160,15 @@ export function pedidoDeCuerpo(c) {
 }
 
 /**
- * La fuente que la persona eligió UNA vez en un alta se aplica a cada dato que tecleó y que ese papel puede
- * confirmar; la que eligió dato por dato manda. No se infiere nada: sin respuesta no se escribe ninguna fuente
- * (el acto niega cada dato sin ella) y un dato que esa fuente no confirma (la tasa «de memoria») queda sin fuente.
- * En una edición no se aplica: allí los valores sin tocar también viajan y no deben quedar confirmados.
+ * A new card asks its data source once. The pick applies to every typed figure that source can confirm; a
+ * per-field pick wins. Nothing is inferred: without a pick no source is written (the act denies each figure
+ * without one) and a figure the source cannot confirm (a rate «de memoria») stays without a source.
+ * Edits and other entities do not use it: untouched values travel too and must not become confirmed.
  */
-function conFuenteComun(pedido, plantilla, comun) {
+const usesSharedSource = (c) => c.modo === "alta" && c.entidad === "tarjeta";
+function withSharedSource(pedido, plantilla, comun) {
   const elegida = String(comun ?? "").trim();
-  if (pedido.modo !== "alta" || !elegida) return pedido;
+  if (!usesSharedSource(pedido) || !elegida) return pedido;
   const fuentes = { ...pedido.fuentes };
   for (const c of plantilla) {
     const tecleado = String(pedido.valores[c.bandera] ?? "").trim() !== "";
@@ -176,22 +177,29 @@ function conFuenteComun(pedido, plantilla, comun) {
   return { ...pedido, fuentes };
 }
 
-/** Lo tecleado, para volver a dibujarlo tal cual (una simulación no borra lo que escribiste). */
-const tecleadoDe = (c, pedido = null) => ({
-  ...pedidoDeCuerpo({ ...c, interes: null }), interes: c.interes ?? null, campo: c.campo ?? null,
-  fuente_comun: String(c.fuente_comun ?? "").trim(), fuentes_efectivas: pedido?.fuentes ?? null,
-});
+/**
+ * What was typed, to redraw it as it was (a simulation does not erase it). A save carries the effective sources as
+ * `f.*`; with a shared pick the person's own exceptions come apart as `x.*`, so the redraw never turns the
+ * inherited sources into exceptions.
+ */
+function tecleadoDe(c, pedido = null) {
+  const comun = String(c.fuente_comun ?? "").trim();
+  const base = pedidoDeCuerpo({ ...c, interes: null });
+  const propias = Object.fromEntries(Object.entries(c ?? {}).filter(([k]) => k.startsWith("x.")).map(([k, v]) => [k.slice(2), v]));
+  return { ...base, fuentes: comun ? propias : base.fuentes, interes: c.interes ?? null, campo: c.campo ?? null,
+    fuente_comun: comun, fuentes_efectivas: pedido?.fuentes ?? base.fuentes };
+}
 
-const FALTA_FUENTE_COMUN = "falta-fuente-comun";
+const SHARED_SOURCE_MISSING = "falta-fuente-comun";
 
 /** La simulación como la dibuja la ficha: el plan, o cada error con su glosa y en su lugar. */
-function simulacionDeFicha(plan, { sinFuenteComun = false } = {}) {
+function simulacionDeFicha(plan, { noSharedSource = false } = {}) {
   if (!plan.ok) {
-    // Alta sin fuente elegida arriba: los datos sin fuente se dicen UNA vez, en la pregunta de arriba, no dato por dato.
-    const sinFuente = (cat) => sinFuenteComun && cat === "fuente-obligatoria";
+    // New card without the shared pick: figures without a source are said ONCE, at the shared question.
+    const sinFuente = (cat) => noSharedSource && cat === "fuente-obligatoria";
     const cats = (plan.errores?.length ? plan.errores : [plan.motivo]);
     const habia = cats.some(sinFuente) || Object.values(plan.por_campo ?? {}).some((l) => l.some(sinFuente));
-    const errores = [...cats.filter((c) => !sinFuente(c)), ...(habia ? [FALTA_FUENTE_COMUN] : [])].map((cat) => ({ cat, glosa: cat === FALTA_FUENTE_COMUN ? "elige de dónde sacas estos datos, arriba, en «¿De dónde sacas estos datos?»" : glosaDeRegistro(cat) }));
+    const errores = [...cats.filter((c) => !sinFuente(c)), ...(habia ? [SHARED_SOURCE_MISSING] : [])].map((cat) => ({ cat, glosa: cat === SHARED_SOURCE_MISSING ? "elige de dónde sacas estos datos en «¿De dónde sacas estos datos?»" : glosaDeRegistro(cat) }));
     const porCampo = Object.fromEntries(Object.entries(plan.por_campo ?? {}).map(([b, l]) => [b, l.filter((c) => !sinFuente(c)).map(glosaDeRegistro)]));
     return { ok: false, huecos: [hueco(plan.motivo, plan.detalle ?? null)], errores: errores.map((x) => ({ ...x, glosa: x.glosa.length >= 8 ? x.glosa : `la puerta lo negó: ${x.glosa}` })), por_campo: porCampo };
   }
@@ -238,11 +246,14 @@ function simularFicha(_ins, { cuerpo, ctx, hoy }) {
   if (!cuerpo.entidad || !cuerpo.modo) return rechazo("Faltan datos", [hueco("peticion-incompleta")], 400);
   const r = leerRegistro(ctx, hoy, { conBaja: true });
   if (r.negativa) return r.negativa;
-  const pedido = conFuenteComun(pedidoDeCuerpo(cuerpo), r.v.plantillas[cuerpo.entidad] ?? [], cuerpo.fuente_comun);
-  const plan = registro.simular(r.est, pedido);
+  const pedido = withSharedSource(pedidoDeCuerpo(cuerpo), r.v.plantillas[cuerpo.entidad] ?? [], cuerpo.fuente_comun);
+  const noSharedSource = usesSharedSource(cuerpo) && !String(cuerpo.fuente_comun ?? "").trim();
+  // The shared question is answered BEFORE Simular even when every figure has its own source.
+  const cifras = (r.v.plantillas[cuerpo.entidad] ?? []).some((c) => c.verificable && String(pedido.valores[c.bandera] ?? "").trim() !== "");
+  // Blocking re-simulates without sources, so the denial is the act's own, not a stand-in the page contract rejects.
+  const plan = registro.simular(r.est, noSharedSource && cifras ? { ...pedido, fuentes: {} } : pedido);
   const etiqueta = cuerpo.modo === "editar" ? cuerpo.etiqueta ?? "" : "";
-  const sinFuenteComun = cuerpo.modo === "alta" && !String(cuerpo.fuente_comun ?? "").trim();
-  const e = estadoDeFicha(r, { entidad: cuerpo.entidad, modo: cuerpo.modo, etiqueta, marcado: cuerpo.campo ?? null, tecleado: tecleadoDe(cuerpo, pedido), simulacion: simulacionDeFicha(plan, { sinFuenteComun }), vuelta: vueltaDe(cuerpo) });
+  const e = estadoDeFicha(r, { entidad: cuerpo.entidad, modo: cuerpo.modo, etiqueta, marcado: cuerpo.campo ?? null, tecleado: tecleadoDe(cuerpo, pedido), simulacion: simulacionDeFicha(plan, { noSharedSource }), vuelta: vueltaDe(cuerpo) });
   return e ? dibujar(e, plan.ok ? 200 : codigoDe(plan.motivo)) : noEsta(r.v);
 }
 
@@ -256,7 +267,7 @@ async function guardarFicha(_ins, { cuerpo, ctx, hoy, ejecutar }) {
   const etiqueta = cuerpo.modo === "editar" ? cuerpo.etiqueta ?? "" : "";
   const plan = registro.simular(r.est, pedido);
   const negar = (motivo, detalle = null, simulacion = null) => {
-    const e = estadoDeFicha(r, { entidad: cuerpo.entidad, modo: cuerpo.modo, etiqueta, tecleado: tecleadoDe(cuerpo), simulacion, huecos: simulacion ? [] : [hueco(motivo, detalle)], vuelta: vueltaDe(cuerpo) });
+    const e = estadoDeFicha(r, { entidad: cuerpo.entidad, modo: cuerpo.modo, etiqueta, tecleado: tecleadoDe(cuerpo, pedido), simulacion, huecos: simulacion ? [] : [hueco(motivo, detalle)], vuelta: vueltaDe(cuerpo) });
     return e ? dibujar(e, codigoDe(motivo) === 200 ? 409 : codigoDe(motivo)) : noEsta(r.v);
   };
   if (!plan.ok) return negar(plan.motivo, null, simulacionDeFicha(plan));
