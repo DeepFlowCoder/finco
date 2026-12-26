@@ -14,7 +14,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { readFileSync, mkdtempSync, rmSync, mkdirSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, mkdtempSync, rmSync, mkdirSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -39,7 +39,8 @@ test("§REF-1 · la política es `same-origin`, escrita UNA vez en el fuente", (
   // Una definición: el literal vive en `pagina-local.mjs` y en ningún otro módulo de las superficies.
   for (const rel of [
     "scripts/onboarding-formulario.mjs", "scripts/lib/app-local/pantallas/huecos.mjs", "scripts/lib/pagos-app.mjs",
-    "scripts/lib/pagos-pantalla.mjs", "scripts/lib/app-local/contrato.mjs", "scripts/lib/app-local/pantallas/marco.mjs",
+    "scripts/lib/pagos-pantalla.mjs", "scripts/lib/app-local/pantallas/marco.mjs",
+    ...readdirSync(join(RAIZ, "scripts", "lib", "app-local")).filter((f) => /^contrato.*\.mjs$/.test(f)).map((f) => `scripts/lib/app-local/${f}`),
   ]) assert.doesNotMatch(codigoDe(rel), /"same-origin"/, `${rel} escribe su propia copia de la política`);
   assert.equal((codigoDe("scripts/lib/pagina-local.mjs").match(/"same-origin"/g) || []).length, 1);
   // Y el default del esqueleto sigue siendo `no-referrer`: las páginas SIN portero no cambian.

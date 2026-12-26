@@ -273,8 +273,10 @@ test("§CONTRATO-2 · las clases de hueco son las negativas de las acciones + la
 
 test("§CONTRATO-3 · el contrato no importa nada, y las páginas que existen son las que el despacho dibuja", () => {
   const fuente = readFileSync(join(LIB, "contrato.mjs"), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
-  assert.deepEqual([...fuente.matchAll(/^import .*from "([^"]+)"/gm)].map((m) => m[1]), ["./contrato-cfo.mjs", "./contrato-puesta.mjs", "./contrato-limites.mjs", "./contrato-linea.mjs", "./contrato-aparatos.mjs", "./contrato-agentes.mjs", "./contrato-contador.mjs"]);
+  assert.deepEqual([...fuente.matchAll(/^import .*from "([^"]+)"/gm)].map((m) => m[1]), ["./contrato-cfo.mjs", "./contrato-puesta.mjs", "./contrato-limites.mjs", "./contrato-linea.mjs", "./contrato-aparatos.mjs", "./contrato-agentes.mjs", "./contrato-contador.mjs", "./contrato-comun.mjs", "./contrato-piezas.mjs", "./contrato-huecos.mjs", "./contrato-refinanciar.mjs", "./contrato-gasto.mjs", "./contrato-suscripciones.mjs", "./contrato-escenario.mjs", "./contrato-reglas.mjs", "./contrato-corregir.mjs", "./contrato-estados.mjs", "./contrato-presupuesto.mjs", "./contrato-salud.mjs"]);
   for (const parte of ["contrato-cfo.mjs", "contrato-puesta.mjs", "contrato-limites.mjs", "contrato-linea.mjs", "contrato-aparatos.mjs", "contrato-agentes.mjs", "contrato-contador.mjs"]) assert.doesNotMatch(readFileSync(join(LIB, parte), "utf8").replace(/^\s*(\/\/|\*|\/\*).*$/gm, ""), /\bimport\b/, parte);
+  // The parts split off later share their common pieces through `contrato-comun.mjs`, which takes the gap classes of aparatos and agentes.
+  for (const [parte, de] of [["contrato-comun.mjs", ["./contrato-aparatos.mjs", "./contrato-agentes.mjs"]], ...["contrato-piezas.mjs", "contrato-huecos.mjs", "contrato-refinanciar.mjs", "contrato-gasto.mjs", "contrato-suscripciones.mjs", "contrato-escenario.mjs", "contrato-reglas.mjs", "contrato-corregir.mjs", "contrato-estados.mjs", "contrato-presupuesto.mjs", "contrato-salud.mjs"].map((p) => [p, ["./contrato-comun.mjs"]])]) assert.deepEqual([...readFileSync(join(LIB, parte), "utf8").matchAll(/^import[\s\S]*?from "([^"]+)";/gm)].map((m) => m[1]), de, parte);
   assert.deepEqual([...PAGINAS].sort(), ["actividad", "anotar", "apagada", "aparatos", "aplicar", "asesor-propuestas", "baja", "buscar", "cfo", "cola", "confirmar", "contador", "corregir", "escenario", "estados", "etiquetas", "ficha", "gasto", "grupos", "historial", "huecos", "ingreso", "novedades", "ordenarCompras", "pagos", "portada", "presupuesto", "propuestas", "rechazo", "refinanciar", "registro", "reglas", "saldoHoy", "semana", "suscripciones", "tablero", "vivienda"]);
   // La política del referente ya no vive en el contrato: es UNA para las tres superficies con portero.
   assert.equal(REFERENTE_DE_PORTERO, "same-origin");
@@ -338,6 +340,7 @@ test("§CONTRATO-SUG · la sugerencia de la tarjeta se valida FAIL-CLOSED: su ca
 
 const MODULOS = [
   "contrato.mjs", "contrato-cfo.mjs", "contrato-puesta.mjs", "contrato-limites.mjs", "contrato-linea.mjs", "contrato-aparatos.mjs", "contrato-agentes.mjs", "contrato-contador.mjs", "pantallas/ingreso.mjs", "portero.mjs", "insumos.mjs", "app.mjs",
+  "contrato-comun.mjs", "contrato-piezas.mjs", "contrato-huecos.mjs", "contrato-refinanciar.mjs", "contrato-gasto.mjs", "contrato-suscripciones.mjs", "contrato-escenario.mjs", "contrato-reglas.mjs", "contrato-corregir.mjs", "contrato-estados.mjs", "contrato-presupuesto.mjs", "contrato-salud.mjs",
   // «¿Quién eres?» en la Mac (recibo 0396): el juez PURO y su pantalla.
   "quien-mac.mjs", "pantallas/quien.mjs",
   // D-GASTO 2026-11-11: el JS ACOTADO de «Tu gasto», exportado como TEXTO (la única excepción de D6).
@@ -350,10 +353,7 @@ const MODULOS = [
   "pantallas/huecos.mjs",
   "pantallas/escenario.mjs",
   "pantallas/gasto.mjs", "pantallas/suscripciones.mjs", "pantallas/presupuesto.mjs", "pantallas/semana.mjs", "pantallas/cfo.mjs", "pantallas/cfo-words.mjs", "pantallas/cfo-mark.mjs", "pantallas/actividad.mjs",
-  "pantallas/saldo-hoy.mjs",
-  "pantallas/anotar.mjs",
-  "pantallas/confirmar.mjs",
-  "pantallas/buscar.mjs",
+  "pantallas/saldo-hoy.mjs", "pantallas/anotar.mjs", "pantallas/confirmar.mjs", "pantallas/buscar.mjs",
   "pantallas/etiquetas.mjs",
   "pantallas/salud-bloques.mjs",
   "pantallas/historial.mjs",

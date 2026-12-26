@@ -1,5 +1,5 @@
 // «Lo que corre solo» de Tu registro: the routes, the gaps and the validator of the agents block. Lives apart
-// because `contrato.mjs` cannot grow; like the other parts of the contract, it imports nothing.
+// because `contrato.mjs` cannot grow; it imports nothing.
 
 export const RUTAS_AGENTES = Object.freeze({
   agentesEncender: "/registro/agentes/encender",
