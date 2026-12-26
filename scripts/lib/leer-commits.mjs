@@ -16,7 +16,11 @@ export function leerCommit(git, sha) {
     try { return git(args); } catch (e) { throw new Error(`git failed reading ${que} of ${corto}: ${String(e?.message ?? e).split("\n")[0]}`, { cause: e }); }
   };
   const [anombre, acorreo, cnombre, ccorreo] = paso("the signers", ["show", "-s", "--format=%an%n%ae%n%cn%n%ce", sha]).split("\n");
-  const parche = lineasAnadidas(paso("the patch", ["diff-tree", "-m", "--first-parent", "-p", "-U0", "-r", "--root", "--no-commit-id", "--no-ext-diff", "--no-renames", sha]));
+  // The patch keeps git's default context, the one `--numstat` below counts with, so both read the same
+  // diff. At zero context (`-U0`) git first drops the files' shared tail in 1024-byte blocks
+  // (`trim_common_tail` in its xdiff-interface.c); with fewer lines left, xdiff can pair a repeated line,
+  // such as a blank or a brace, another way, the two counts disagree and a clean commit is refused.
+  const parche = lineasAnadidas(paso("the patch", ["diff-tree", "-m", "--first-parent", "-p", "-r", "--root", "--no-commit-id", "--no-ext-diff", "--no-renames", sha]));
   const porRuta = new Map(parche.map((a) => [a.ruta, a.lineas]));
   // Names come from `--name-only`, not from the patch: a binary file has no `+++` header.
   const nombres = paso("the file names", ["diff-tree", "-m", "--first-parent", "-r", "-z", "--name-only", "--diff-filter=ACMRT", "--root", "--no-commit-id", "--no-renames", sha]).split("\0").filter(Boolean);
