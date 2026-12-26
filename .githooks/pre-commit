@@ -1,9 +1,25 @@
 #!/usr/bin/env bash
-# .githooks/pre-commit — finco's privacy gate.
-# Scans ONLY the staged added lines (forward-only). Blocks the commit when Mexican
+# .githooks/pre-commit — finco's privacy gate, then the fast test batch.
+# The gate scans ONLY the staged added lines (forward-only). Blocks the commit when Mexican
 # financial PII or a credential shows up. Leak-safe output (category + file + line,
 # never the value). Turn it on from the main checkout:
 #   git config core.hooksPath "$(git rev-parse --show-toplevel)/.githooks"
+# The fast batch is the one `rapidas` runs in CI, so a line cap, an unused export or a text test
+# fails here instead of after the push. It runs against the working tree, not the index, and takes
+# about a minute and a half; `git commit --no-verify` skips it and CI still runs it.
 set -euo pipefail
 repo_root="$(git rev-parse --show-toplevel)"
 node "$repo_root/scripts/privacy-gate.mjs" --staged
+
+# Git points these at the commit in progress; a test that runs git in a scratch repository would
+# otherwise write into this commit's index.
+unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_PREFIX
+cd "$repo_root"
+mapfile -t rapidas < <(node scripts/tandas.mjs rapidas)
+registro="$(mktemp)"
+trap 'rm -f "$registro"' EXIT
+if ! node --test --test-reporter=dot "${rapidas[@]}" >"$registro" 2>&1; then
+  tail -n 80 "$registro" >&2
+  echo "pre-commit: the fast test batch failed, so nothing was committed (git commit --no-verify skips it; CI still runs it)" >&2
+  exit 1
+fi
