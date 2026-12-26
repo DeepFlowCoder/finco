@@ -292,7 +292,7 @@ test("ficha-fuente · a new card asks its source ONCE without choosing for you; 
     // reveals it by CSS, which this test does not render), the act requires it, and with it the card is saved.
     assert.match(blank.cuerpo, /<div class="reg-campo reg-fecha-condicional" data-papel="contrato">[\s\S]*?name="fecha\.contrato"/);
     // An inactive date must never block Simular: a new card's date controls carry no `max` (the act rejects a future date of the paper used).
-    for (const papel of ["estado-de-cuenta", "contrato"]) assert.doesNotMatch(blank.cuerpo.match(new RegExp(`<input[^>]*name="fecha\\.${papel}"[^>]*>`))[0], /\bmax=/, papel);
+    for (const document of ["estado-de-cuenta", "contrato"]) assert.doesNotMatch(blank.cuerpo.match(new RegExp(`<input[^>]*name="fecha\\.${document}"[^>]*>`))[0], /\bmax=/, document);
     const cat = { ...typed, "v.cat": "45", "v.cat-supuesto": "sin IVA", fuente_comun: "portal", "f.cat": "contrato" };
     assert.match(pedir("POST", RUTAS.registroSimular, cat).cuerpo, /<li data-error="fecha-de-papel-ausente">/);
     const catWithDate = pedir("POST", RUTAS.registroSimular, { ...cat, "fecha.contrato": "2025-03-14" });
