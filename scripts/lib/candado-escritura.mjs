@@ -11,7 +11,7 @@
 // ensucia la raíz real del capitán. `FC_CANDADOS_RAIZ` es la costura explícita (misma
 // convención que `FC_REGISTRO_ESCRITURA`): un archivo de prueba que necesita exclusión
 // ENTRE procesos (padre y CLI hijo) la fija a un temporal propio y sus hijos la heredan.
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync, renameSync, realpathSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, writeFileSync, rmSync, renameSync, realpathSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, basename, resolve, join, relative } from "node:path";
@@ -39,6 +39,22 @@ export const rutaDelCandado = (ruta) => rutaDe(claveDeRecurso(ruta));
 function leer(clave) {
   try { return JSON.parse(readFileSync(join(rutaDe(clave), "dueno.json"), "utf8")); }
   catch { return null; }
+}
+/**
+ * The owner of a lock a claim found taken: null while that lock stands with no readable owner, undefined once it is gone.
+ * Its holder may release it between the claim and the read, so a missing owner counts only while the lock dir opened
+ * first still stands there. The open descriptor keeps that dir's inode from being handed to a newer lock dir.
+ */
+function duenoDelTomado(clave) {
+  let fd;
+  try { fd = openSync(rutaDe(clave), "r"); } catch (e) { return e.code === "ENOENT" ? undefined : null; }
+  try {
+    const dueno = leer(clave);
+    if (dueno) return dueno;
+    const ahora = lstatSync(rutaDe(clave), { bigint: true, throwIfNoEntry: false });
+    const abierto = fstatSync(fd, { bigint: true });
+    return ahora?.ino === abierto.ino && ahora.dev === abierto.dev ? null : undefined;
+  } finally { closeSync(fd); }
 }
 function vivo(pid) {
   if (!Number.isSafeInteger(pid) || pid <= 0) return false;
@@ -134,19 +150,22 @@ export function tomarCandados(rutas, autor, permisos = heredados(), { sinVerific
       catch (e) { rmSync(armado, { recursive: true, force: true }); throw e; }
       // rename replaces an EMPTY directory, so the claim looks first: a lock dir that exists, with or without a
       // readable owner, is someone's. Lock dirs are never visible empty (see `retirarDir`).
-      let ocupado = existsSync(rutaDe(clave));
-      if (!ocupado) {
-        try { renameSync(armado, rutaDe(clave)); }
-        catch (e) { if (e.code !== "EEXIST" && e.code !== "ENOTEMPTY") { rmSync(armado, { recursive: true, force: true }); throw e; } ocupado = true; }
-      }
-      if (ocupado) {
+      for (;;) {
+        if (!existsSync(rutaDe(clave))) {
+          try { renameSync(armado, rutaDe(clave)); break; }
+          catch (e) { if (e.code !== "EEXIST" && e.code !== "ENOTEMPTY") { rmSync(armado, { recursive: true, force: true }); throw e; } }
+        }
+        // Its holder can release it while the claim looks: a lock gone by then is free and is claimed again.
+        const dueno = duenoDelTomado(clave);
+        if (dueno === undefined) continue;
+        const huerfano = !dueno || !vivo(dueno.pid);
+        // An owner found dead may have released just before it died: only the same claim still standing is an orphan.
+        if (huerfano && dueno) {
+          const otraVez = duenoDelTomado(clave);
+          if (otraVez === undefined || otraVez?.token !== dueno.token) continue;
+        }
         rmSync(armado, { recursive: true, force: true });
-        const dueno = leer(clave);
-        const error = new Error("escritura-en-curso");
-        error.codigo = "escritura-en-curso";
-        error.autor = dueno?.autor ?? null;
-        error.huerfano = !dueno || !vivo(dueno.pid);
-        throw error;
+        throw Object.assign(new Error("escritura-en-curso"), { codigo: "escritura-en-curso", autor: dueno?.autor ?? null, huerfano });
       }
       propios.push(d);
       usados.push(d);
