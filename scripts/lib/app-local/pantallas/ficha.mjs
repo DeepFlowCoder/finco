@@ -282,7 +282,7 @@ function sharedSourceQuestion(e) {
   const errs = e.simulacion && !e.simulacion.ok ? e.simulacion.errores.filter((x) => x.cat === "falta-fuente-comun").map((x) => x.glosa) : [];
   const ops = [`<option value="">Elige</option>`, ...SHARED_SOURCES.map((f) => `<option value="${esc(f)}"${f === picked ? " selected" : ""}>${esc(sourceLabel(f))}</option>`)].join("");
   const paperOnlyNote = paperOnly.length ? ` Sólo salen de un papel: ${paperOnly.join(", ")}.` : "";
-  return `<section class="reg-seccion"><h2>¿De dónde sacas estos datos?</h2><div class="reg-campo ancho${errs.length ? " reg-con-error" : ""}" data-campo="fuente-comun"><label class="reg-campo-t" for="f-comun">Lo que escribas abajo sale de</label><select id="f-comun" class="reg-entrada" name="fuente_comun">${ops}</select><span class="reg-glosa">Vale para todos los datos de ${esc(ARTICULO[e.entidad])}; puedes cambiarlo dato por dato.${esc(paperOnlyNote)}</span>${lineasDeError(errs)}</div></section>`;
+  return `<section class="reg-seccion"><h2>¿De dónde sacas estos datos?</h2><div class="reg-campo ancho${errs.length ? " reg-con-error" : ""}" data-campo="fuente-comun"><label class="reg-campo-t" for="f-comun">Lo que escribas abajo sale de</label><select id="f-comun" class="reg-entrada" name="fuente_comun"${ariaDeError(errs, "f-comun")}>${ops}</select><span class="reg-glosa">Vale para todos los datos de ${esc(ARTICULO[e.entidad])}; puedes cambiarlo dato por dato.${esc(paperOnlyNote)}</span>${lineasDeError(errs, "f-comun")}</div></section>`;
 }
 
 /** Un dato con su control, su origen, sus errores y —si se confirma con papel— su «de dónde». */

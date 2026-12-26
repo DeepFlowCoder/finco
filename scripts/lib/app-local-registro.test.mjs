@@ -216,7 +216,7 @@ test("ficha-fuente · a new card asks its source ONCE without choosing for you; 
   await conHogar(1, async (dir) => {
     const sendRequest = app(dir), before = huellas(dir);
     const blank = sendRequest("POST", RUTAS.registroFicha, { entidad: "tarjeta", modo: "alta" });
-    assert.match(blank.cuerpo, /<h3>¿De dónde sacas estos datos\?<\/h3>/);
+    assert.match(blank.cuerpo, /<h2>¿De dónde sacas estos datos\?<\/h2>/);
     const sharedOptions = blank.cuerpo.match(/<select id="f-comun" class="reg-entrada" name="fuente_comun">([\s\S]*?)<\/select>/)[1];
     assert.deepEqual([...sharedOptions.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)</g)].map((m) => [m[1], m[2]]),
       [["", "Elige"], ["estado-de-cuenta", "Del estado de cuenta"], ["portal", "De la app o el portal del banco"], ["declarado", "De memoria"]]);
@@ -231,7 +231,7 @@ test("ficha-fuente · a new card asks its source ONCE without choosing for you; 
     assert.match(unanswered.cuerpo, /✗ No se guardó nada/);
     assert.equal((unanswered.cuerpo.match(/<li data-error="/g) ?? []).length, 1);
     assert.match(unanswered.cuerpo, /<li data-error="falta-fuente-comun">/);
-    assert.match(unanswered.cuerpo, /data-campo="fuente-comun">[\s\S]*?<span class="reg-error">✗ elige de dónde sacas estos datos/);
+    assert.match(unanswered.cuerpo, /data-campo="fuente-comun">[\s\S]*?<span class="reg-error" id="f-comun-err-0">✗ elige de dónde sacas estos datos/);
     assert.doesNotMatch(unanswered.cuerpo, /name="f\.|fuente-obligatoria|cambiaste un dato que un papel confirma/);
     assert.doesNotMatch(unanswered.cuerpo, new RegExp(`action="${RUTAS.registroGuardar}"`));
 
@@ -278,7 +278,7 @@ test("ficha-fuente · a new card asks its source ONCE without choosing for you; 
 
     // The rule of which figure needs a paper is unchanged: «de memoria» does not confirm the rate, which asks in place.
     const rateResult = sendRequest("POST", RUTAS.registroSimular, { ...typed, interes: "cobra", "v.tasa": "40", fuente_comun: "declarado" });
-    assert.match(rateResult.cuerpo, /data-campo="tasa">[\s\S]*?<span class="reg-error">✗ cambiaste un dato que un papel confirma/);
+    assert.match(rateResult.cuerpo, /data-campo="tasa">[\s\S]*?<span class="reg-error"[^>]*>✗ cambiaste un dato que un papel confirma/);
     assert.doesNotMatch(rateResult.cuerpo, /data-error="falta-fuente-comun"/);
     assert.doesNotMatch(rateResult.cuerpo.match(/data-campo="tasa">[\s\S]*?<\/select>/)[0], /Igual que arriba/, "the shared pick does not apply to the rate");
 
