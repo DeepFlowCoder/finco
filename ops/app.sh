@@ -90,7 +90,9 @@ esNuestro() {
   [[ "$pid" =~ ^[1-9][0-9]*$ ]] && [ "$pid" = "$(quien)" ] || return 1
   cwd="$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')" || return 1
   [ "$cwd" = "$(pwd -P)" ] || return 1
-  exe="$(ps -o comm= -p "$pid")" || return 1
+  # On Linux `comm` is the main thread's name, which Node renames node-MainThread, so the executable comes from
+  # /proc/<pid>/exe; the Mac has no /proc and its `comm` is already the executable's path.
+  exe="$(readlink "/proc/$pid/exe" 2>/dev/null || ps -o comm= -p "$pid")" || return 1
   [ "${exe##*/}" = node ] || return 1
   cmd="$(ps -ww -o command= -p "$pid")" || return 1
   case "$cmd" in
