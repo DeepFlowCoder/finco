@@ -54,8 +54,9 @@ jobs:
           lista="$(node scripts/tandas.mjs rapidas)"
           test -n "$lista"
           node --test $lista
-      # On a pull request every declared line must name a commit already on its base: the squash merge replaces the
-      # commits the pull request adds, so a line naming one of them passes here and turns main red after the merge.
+      # On a pull request every declared line and every notes file's hasta must name a commit already on its base: the
+      # squash merge replaces the commits the pull request adds, so one naming them passes here and turns main red after
+      # the merge.
       # BASE is empty outside a pull request (main, tags, workflow_dispatch), and the step then audits as before.
       - name: cobertura de notas de versión
         env:

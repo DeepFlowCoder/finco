@@ -241,7 +241,10 @@ function mismosRecibos(raiz, a, b) {
   return JSON.stringify(recibosEn(raiz, a)) === JSON.stringify(recibosEn(raiz, b)) && lineas(a) === lineas(b);
 }
 
-/** `base` is the commit a pull request merges into: with it, every declared line must name a commit in its history. */
+/**
+ * `base` is the commit a pull request merges into: with it, every declared line must name a commit in its history,
+ * and so must the `hasta` of every notes file the audit judges.
+ */
 export function auditarVersiones(raiz, soloVersion, { base } = {}) {
   const head = cabezaDeVersion(raiz), tags = tagsDeProducto(raiz);
   const dir = join(raiz, "releases");
@@ -250,14 +253,15 @@ export function auditarVersiones(raiz, soloVersion, { base } = {}) {
   const motivos = [], avisos = [];
   let total = 0;
   if (soloVersion) partesDeVersion(soloVersion);
+  // The squash merge replaces every commit a pull request adds: a line or a `hasta` naming one passes here and leaves
+  // main red once merged (linea-commit-ajeno, notas-commit-ajeno). A bad base is red, never a skipped check.
+  const conBase = Boolean(base) && !base.startsWith("-") && existeCommit(raiz, base);
+  if (base !== undefined && !conBase) motivos.push("base-not-a-commit");
   try {
     // Every declared line stands on its own: well formed and about a commit of this history.
     const lineas = lineasEn(raiz, head);
     for (const l of lineas) if (!inHistory(raiz, l.commit, head)) throw new Error("linea-commit-ajeno");
-    if (base !== undefined) {
-      if (!base || base.startsWith("-") || !existeCommit(raiz, base)) throw new Error("base-not-a-commit");
-      // The squash merge replaces every commit a pull request adds, so a line naming one passes here and leaves
-      // main red with linea-commit-ajeno once merged.
+    if (conBase) {
       const propias = lineas.filter((l) => !ancestro(raiz, l.commit, base));
       if (propias.length) throw new Error(`line-commit-not-on-base:${propias.map((l) => l.commit.slice(0, 7)).join(",")}`);
     }
@@ -281,6 +285,7 @@ export function auditarVersiones(raiz, soloVersion, { base } = {}) {
         continue;
       }
       if (!ancestro(raiz, meta.hasta, head)) throw new Error("notas-commit-ajeno");
+      if (conBase && !ancestro(raiz, meta.hasta, base)) throw new Error(`notes-hasta-not-on-base:${meta.version}`);
       const insumos = tramo(raiz, meta.version, meta.hasta, head);
       if (insumos.desde !== meta.desde) throw new Error("notas-base-distinta");
       exigirCuenta(raiz, meta.version, insumos);

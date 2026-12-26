@@ -61,6 +61,11 @@ try {
       console.error("  remove the line here and declare it after merge, as releases/lineas/<sha12>.md naming the commit on main");
       console.error("  (releases/README.md «Publishing a version»)");
     }
+    if (a.motivos.some((m) => m.startsWith("notes-hasta-not-on-base:"))) {
+      console.error("  notes written on this pull request's branch take as hasta a commit the squash merge leaves out of main:");
+      console.error("  leave them out of this pull request and regenerate the notes on main, in a change that carries only the notes");
+      console.error("  (git rm the draft, then notas vX.Y --escribir, with no commits of your own; releases/README.md «Auditar y revisar»)");
+    }
     for (const aviso of a.avisos) console.error(`  aviso: ${aviso} (releases/README.md «Auditar y revisar»)`);
     process.exitCode = a.ok ? 0 : 1;
   }
