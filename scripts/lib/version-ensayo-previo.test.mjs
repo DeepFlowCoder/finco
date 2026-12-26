@@ -77,6 +77,16 @@ async function entorno(t, sust) {
 
 const escucha = (puerto) => fetch(`http://127.0.0.1:${puerto}/`, { signal: AbortSignal.timeout(2000) }).then(() => true, () => false);
 
+/** The local ports this system gives outgoing connections, as its kernel reports them; null where it has no such report. */
+function puertosDeSalida() {
+  const texto = process.platform === "linux" ? readFileSync("/proc/sys/net/ipv4/ip_local_port_range", "utf8")
+    : process.platform === "darwin" ? execFileSync("sysctl", ["-n", "net.inet.ip.portrange.first", "net.inet.ip.portrange.last"], { encoding: "utf8" })
+      : null;
+  if (texto === null) return null;
+  const [desde, hasta] = texto.trim().split(/\s+/).map(Number);
+  return { desde, hasta };
+}
+
 test("a healthy new version migrates the copy, starts on it and leaves the live ledger and no folder behind", { timeout: 240_000 }, async (t) => {
   const h = hogar(t);
   const { app, sust } = paquete(t, h.base, "v1.8");
@@ -91,6 +101,23 @@ test("a healthy new version migrates the copy, starts on it and leaves the live 
   assert.notDeepEqual(whileServing, [], "the rehearsal kept its copy outside the system temp folder, where this test cannot see it");
   assert.deepEqual(left, [], "the rehearsal left its copy behind");
   assert.equal(await escucha(process.env.PUERTO_APP), false);
+});
+
+// Intent: FINC-274, a healthy version refused by its own rehearsal: the drawn port was the local end of an outgoing
+// connection, so the server's listen failed with EADDRINUSE while the free-port check, which sees only listeners, passed.
+test("the rehearsal's server never draws a port this system gives outgoing connections", { timeout: 240_000 }, async (t) => {
+  const salida = puertosDeSalida();
+  if (!salida) return t.skip(`${process.platform} reports no range of outgoing ports`);
+  const h = hogar(t);
+  const { app, sust } = paquete(t, h.base, "v1.8");
+  await entorno(t, sust);
+  // The two ends of the draw. When a listener holds an end, the next draw is an ordinary one and is judged the same way.
+  for (const azar of [0, 1 - Number.EPSILON]) {
+    t.mock.method(Math, "random", () => azar, { times: 1 });
+    let puerto = null;
+    await ensayarVersionNueva({ app, libro: h.libro, fetchFn: (url, init) => { puerto ??= Number(new URL(url).port); return fetch(url, init); } });
+    assert.ok(puerto < salida.desde || puerto > salida.hasta, `the rehearsal drew ${puerto}, inside ${salida.desde}-${salida.hasta}`);
+  }
 });
 
 test("a new version whose migration fails is refused with its own code and the live ledger is untouched", { timeout: 240_000 }, async (t) => {
