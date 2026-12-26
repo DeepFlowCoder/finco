@@ -24,7 +24,7 @@ const monto = (c) => c?.estado === 'sin-dato' || !Number.isInteger(c?.centavos)
   : `<span class="sem-monto" title="${esc(c.supuesto ?? c.fuente ?? '')}">${esc(pesos(c.centavos))}${c.estado === 'declarado' ? ' · declarado' : c.estado === 'derivado' ? ' · calculado' : ''}</span>`;
 // A figure of a due date: the amount alone (its origin is one tap away in «Cómo se eligió» and «Los próximos catorce días»); a gap stays a gap.
 const cifra = (c) => c?.estado === 'sin-dato' || !Number.isInteger(c?.centavos)
-  ? '<span class="marca-hueco">⊘ sin dato</span>'
+  ? '<span>⊘ sin dato</span>'
   : `<span class="sem-monto">${esc(pesos(c.centavos, { formato: 'pago' }))}</span>`;
 const fila = (titulo, actual, anterior, cambio) => `<li><b>${esc(titulo)}</b><div>Hoy: ${monto(actual)}${anterior ? ` · Antes: ${monto(anterior)}` : ''}</div><p class="meta">${esc(PALABRAS[cambio] ?? '')}</p></li>`;
 function respuestaForm(revision = '') {
