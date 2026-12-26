@@ -52,30 +52,31 @@ Comprueba el gate de privacidad antes de informar; el error sólo dice categorí
 Sin notas ni tags de producto dice explícitamente que todavía no hay versiones.
 Un tag de producto sin sus notas es alarma.
 
-Hasta que exista el tag, el borrador cubre su tramo hasta `hasta`, que debe estar en la
-historia de HEAD. Un recibo añadido o modificado después lo deja desactualizado: `auditar`
-lo dice como aviso, sin rojo, y `auditar vX.Y` sale rojo, porque esa versión ya no se puede
-etiquetar en HEAD. **Un PR que añade un recibo no toca el borrador:** regenerado en la rama,
-su `hasta` sería un commit que el squash deja fuera de `main` (`notas-commit-ajeno` después
-de fusionar). Antes de etiquetar hay dos caminos:
+Until the tag exists, the draft covers its range up to `hasta`, which must be in the history of HEAD. A receipt added or
+changed afterwards leaves it out of date: `auditar` says so as a warning, without red, and `auditar vX.Y` is red, because
+that version can no longer be tagged at HEAD. **A pull request that adds a receipt does not touch the draft:** regenerated
+on the branch, its `hasta` would be a commit the squash leaves out of `main` (`notas-commit-ajeno` after the merge), and
+the pull request's `auditar --base` refuses it (`notes-hasta-not-on-base:vX.Y`, below). Before tagging there are two ways:
 
-- Regenerar desde `main` en un cambio que lleve sólo las notas: los recibos nuevos entran en
-  esta versión. Sobre `main`, sin commits propios, retira el borrador con `git rm` y escribe
-  el nuevo con `--escribir` antes del commit: así `hasta` es un commit de `main`. No se
-  edita el archivo generado a mano.
-- Etiquetar el commit que trajo el borrador, si `auditar vX.Y` sale OK en un checkout de ese
-  commit: los recibos nuevos van a la versión siguiente.
+- Regenerate from `main` in a change that carries only the notes: the new receipts enter this version. On `main`, with no
+  commits of your own, remove the draft with `git rm` and write the new one with `--escribir` before the commit: that way
+  `hasta` is a commit of `main`. The generated file is not edited by hand.
+- Tag the commit that brought the draft, if `auditar vX.Y` is OK in a checkout of that commit: the new receipts go to the
+  next version.
 
 Después de etiquetar, compara con el commit del tag: las notas históricas no envejecen
 cuando se añaden recibos a `main`. El tag debe ser anotado y descender del SHA del tramo.
 `self-audit` usa el mismo auditor; CI ejecuta además `version.mjs auditar`.
 
-**A pull request's lines name commits already on `main`.** `auditar --base <commit>` also requires every declared line
-under `releases/lineas/` to name a commit in the history of `<commit>`, the branch a pull request merges into; one that
-names a commit the pull request itself adds is red with `line-commit-not-on-base:<sha7>`. The squash merge replaces those
-commits, so the line would pass on the pull request and leave `main` red with `linea-commit-ajeno`. The pull request's
-`suite` passes its base (`github.event.pull_request.base.sha`); a push to `main` has none and audits as before. Declare
-such a line after merge, in a pull request of its own, as `releases/lineas/<sha12>.md` naming the commit on `main`.
+**A pull request's lines and notes name commits already on `main`.** `auditar --base <commit>` also requires every
+declared line under `releases/lineas/` to name a commit in the history of `<commit>`, the branch a pull request merges
+into, and every notes file it judges to take its `hasta` from that history. A line that names a commit the pull request
+itself adds is red with `line-commit-not-on-base:<sha7>`; notes written on the pull request's branch are red with
+`notes-hasta-not-on-base:vX.Y`. The squash merge replaces those commits, so either would pass on the pull request and
+leave `main` red with `linea-commit-ajeno` or `notas-commit-ajeno`. The pull request's `suite` passes its base
+(`github.event.pull_request.base.sha`); a push to `main` has none and audits as before. Declare such a line after merge,
+in a pull request of its own, as `releases/lineas/<sha12>.md` naming the commit on `main`; regenerate such notes on
+`main` as above. Inherited notes (next paragraph) are not judged, with or without a base.
 
 **Inherited notes in a public copy.** A copy (the one with `receipts/registro/INICIO`) is born
 with the release notes from before its history: they cite commits outside the history of its HEAD.
@@ -152,6 +153,9 @@ node scripts/version.mjs proponer     # the number and the complete notes, for t
 node scripts/version.mjs notas vX.Y --escribir
 node scripts/version.mjs auditar vX.Y
 ```
+
+Write the notes on a branch from `main` with no commits of its own: the pull request's audit refuses notes whose `hasta`
+is a commit the pull request adds (`notes-hasta-not-on-base`, see «Auditar y revisar»).
 
 **The number rule** (versions after v1.8; earlier ones keep their rule): a `feat` in the range raises the minor, only
 `fix` raises the patch, and a range with no `feat` or `fix` has no version (`sin-feat-ni-fix`). The jump comes from the
