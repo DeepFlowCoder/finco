@@ -286,8 +286,11 @@ export async function newCardThroughForm(web, typed, { source, overrides = {}, d
     const kept = selectedIn(pickerOf(form, "fuente_comun"));
     const lost = Object.entries(overrides).filter(([k, v]) => selectedIn(pickerOf(form, `f.${k}`)) !== v).map(([k]) => `f.${k}`);
     if (kept !== source || lost.length) return result(stop("eleccion-perdida", { kept, lost }, rejected));
-    // Only the shared source and the dates change; own sources are read back from the returned form.
-    const ownNow = Object.fromEntries(Object.keys(overrides).map((k) => [`f.${k}`, selectedIn(pickerOf(form, `f.${k}`))]));
+    // Only the shared source and the dates change: EVERY own source of the returned form is read back as a browser
+    // would send it, and the date control must be served in that same form.
+    const ownNow = Object.fromEntries([...form.dentro.matchAll(/<select[^>]*name="(f\.[^"]+)">([^]*?)<\/select>/g)].map((m) => [m[1], selectedIn(m[2])]).filter(([, v]) => v));
+    const gone = missing(form, dates);
+    if (gone.length) return result(stop("control-ausente", { faltan: gone }, rejected));
     simulated = await web.post("/registro/simular", { ...form.ocultos, ...typed, fuente_comun: switchTo, ...ownNow, ...withDates });
   } else if (Object.keys(overrides).length) {
     simulated = await web.post("/registro/simular", { ...form.ocultos, ...typed, fuente_comun: source, ...withOverrides, ...withDates });

@@ -260,7 +260,8 @@ const sharedSourcePicked = (e) => e.tecleado?.fuente_comun ?? "";
 function deDonde(e, c) {
   if (!c.verificable || !campoCambiado(e, c)) return "";
   const elegido = e.tecleado?.fuentes?.[c.bandera] ?? "";
-  // Without an answer above, no per-field picker: the rejection says it once, at the shared question.
+  // Without an answer above no per-field picker is drawn, unless the person already chose one: the rejection
+  // says it once, at the shared question, and keeps those choices.
   if (asksSharedSource(e) && !sharedSourcePicked(e) && !elegido) return "";
   const id = `f-${c.bandera}`;
   // «Igual que arriba» only where the shared source really applies to this field.

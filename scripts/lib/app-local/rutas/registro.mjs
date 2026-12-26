@@ -247,9 +247,9 @@ function simularFicha(_ins, { cuerpo, ctx, hoy }) {
   const pedido = withSharedSource(pedidoDeCuerpo(cuerpo), r.v.plantillas[cuerpo.entidad] ?? [], sharedPick(cuerpo));
   const noSharedSource = usesSharedSource(cuerpo) && !sharedPick(cuerpo);
   // Simular refuses an unanswered shared question even when every figure has its own source.
-  const cifras = (r.v.plantillas[cuerpo.entidad] ?? []).some((c) => c.verificable && String(pedido.valores[c.bandera] ?? "").trim() !== "");
+  const hasFigures = (r.v.plantillas[cuerpo.entidad] ?? []).some((c) => c.verificable && String(pedido.valores[c.bandera] ?? "").trim() !== "");
   // Blocking re-simulates without sources, so the denial is the act's own (a stand-in plan fails the page contract).
-  const plan = registro.simular(r.est, noSharedSource && cifras ? { ...pedido, fuentes: {} } : pedido);
+  const plan = registro.simular(r.est, noSharedSource && hasFigures ? { ...pedido, fuentes: {} } : pedido);
   const etiqueta = cuerpo.modo === "editar" ? cuerpo.etiqueta ?? "" : "";
   const e = estadoDeFicha(r, { entidad: cuerpo.entidad, modo: cuerpo.modo, etiqueta, marcado: cuerpo.campo ?? null, tecleado: tecleadoDe(cuerpo), simulacion: simulacionDeFicha(plan, { noSharedSource }), vuelta: vueltaDe(cuerpo) });
   return e ? dibujar(e, plan.ok ? 200 : codigoDe(plan.motivo)) : noEsta(r.v);
