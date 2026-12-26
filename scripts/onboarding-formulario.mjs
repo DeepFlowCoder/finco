@@ -138,11 +138,11 @@ import { writeFileSync, readFileSync, existsSync, mkdirSync, chmodSync, rmSync, 
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  paginaFormulario, paginaAcuse, paginaRechazo, paginaParcial, plantillaMarkdown, planDeEnvio,
-  resumenDePlan, horaDeReloj, selloDeReloj, borradorDeCuerpo, valoresDeBorrador,
-  bloquesQueExigeElBorrador, resumenDeBorrador, archivoDeBorrador, borradoresCaducados,
-  SECCIONES, DIR_BORRADORES, BORRADOR_CADUCA_DIAS,
+  planDeEnvio, resumenDePlan, borradorDeCuerpo, valoresDeBorrador, bloquesQueExigeElBorrador,
+  resumenDeBorrador, archivoDeBorrador, borradoresCaducados, SECCIONES, DIR_BORRADORES, BORRADOR_CADUCA_DIAS,
 } from "./lib/formulario-nomina.mjs";
+import { paginaFormulario, paginaAcuse, paginaRechazo, paginaParcial, plantillaMarkdown, horaDeReloj, selloDeReloj }
+  from "./lib/formulario-nomina-paginas.mjs";
 import { leerRecordatorioDeDisco } from "./lib/recordatorio-disco.mjs";
 import { abrirLedgerLectura, leerCuentas, leerParticipantes } from "./lib/ledger.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";

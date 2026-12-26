@@ -49,7 +49,7 @@ test("§REF-1 · la política es `same-origin`, escrita UNA vez en el fuente", (
 test("§REF-2 · toda página de las superficies con portero pasa la política al esqueleto (ninguna se queda atrás)", () => {
   for (const rel of [
     "scripts/lib/pagos-app.mjs", "scripts/lib/pagos-pantalla.mjs",
-    "scripts/lib/app-local/pantallas/marco.mjs", "scripts/lib/formulario-nomina.mjs",
+    "scripts/lib/app-local/pantallas/marco.mjs", "scripts/lib/formulario-nomina-paginas.mjs",
   ]) {
     const codigo = codigoDe(rel);
     // Cada llamada a `envolver({…})` hasta su cierre `})`, y cada una lleva el referente del portero.

@@ -16,7 +16,6 @@ export const EXCEPCIONES = Object.freeze({
   "scripts/onboarding-formulario.mjs": 1314,
   "scripts/lib/tablero-hogar.test.mjs": 1275,
   "scripts/onboarding-mantenimiento.mjs": 1266,
-  "scripts/lib/formulario-nomina.mjs": 1263,
   "scripts/lib/formulario-nomina.test.mjs": 1142,
 });
 

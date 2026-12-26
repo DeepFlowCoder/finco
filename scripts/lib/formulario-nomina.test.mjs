@@ -13,12 +13,15 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   SECCIONES, EXCLUIDOS, CAMPOS_TARJETA, cruceDeCampos, planDeEnvio, resumenDePlan,
-  paginaFormulario, paginaAcuse, paginaRechazo, paginaParcial, plantillaMarkdown, nombreDeControl, seccion,
-  horaDeReloj, selloDeReloj, bloquesDeSeccion, nombreDeCasilla, controlesDelFormulario,
+  nombreDeControl, seccion,
+  bloquesDeSeccion, nombreDeCasilla, controlesDelFormulario,
   valoresDeBorrador, borradorDeCuerpo, bloquesQueExigeElBorrador, resumenDeBorrador,
   archivoDeBorrador, borradoresCaducados, DIR_BORRADORES, BORRADOR_CADUCA_DIAS, BORRADOR_MAX_LARGO,
-  controlesDeCampo, entidadDeCampo, mensajeDeRechazo, SUFIJOS_HORIZONTE, HORIZONTE_INDEFINIDO,
+  controlesDeCampo, entidadDeCampo, SUFIJOS_HORIZONTE, HORIZONTE_INDEFINIDO,
 } from "./formulario-nomina.mjs";
+import {
+  paginaFormulario, paginaAcuse, paginaRechazo, paginaParcial, plantillaMarkdown, horaDeReloj, selloDeReloj, mensajeDeRechazo,
+} from "./formulario-nomina-paginas.mjs";
 import { CAMPOS_INGRESO, CAMPOS_PRESTACION, RE_DISPONE_EN } from "./perfil-laboral.mjs";
 import { CAMPOS_GASTO_FIJO } from "./gasto-fijo.mjs";
 import { FUENTES_QUE_VERIFICAN } from "./verificacion.mjs";
