@@ -241,7 +241,8 @@ function mismosRecibos(raiz, a, b) {
   return JSON.stringify(recibosEn(raiz, a)) === JSON.stringify(recibosEn(raiz, b)) && lineas(a) === lineas(b);
 }
 
-export function auditarVersiones(raiz, soloVersion) {
+/** `base` is the commit a pull request merges into: with it, every declared line must name a commit in its history. */
+export function auditarVersiones(raiz, soloVersion, { base } = {}) {
   const head = cabezaDeVersion(raiz), tags = tagsDeProducto(raiz);
   const dir = join(raiz, "releases");
   if (existsSync(dir) && (!lstatSync(dir).isDirectory() || lstatSync(dir).isSymbolicLink())) throw new Error("releases-directorio-invalido");
@@ -251,7 +252,15 @@ export function auditarVersiones(raiz, soloVersion) {
   if (soloVersion) partesDeVersion(soloVersion);
   try {
     // Every declared line stands on its own: well formed and about a commit of this history.
-    for (const l of lineasEn(raiz, head)) if (!inHistory(raiz, l.commit, head)) throw new Error("linea-commit-ajeno");
+    const lineas = lineasEn(raiz, head);
+    for (const l of lineas) if (!inHistory(raiz, l.commit, head)) throw new Error("linea-commit-ajeno");
+    if (base !== undefined) {
+      if (!base || base.startsWith("-") || !existeCommit(raiz, base)) throw new Error("base-not-a-commit");
+      // The squash merge replaces every commit a pull request adds, so a line naming one passes here and leaves
+      // main red with linea-commit-ajeno once merged.
+      const propias = lineas.filter((l) => !ancestro(raiz, l.commit, base));
+      if (propias.length) throw new Error(`line-commit-not-on-base:${propias.map((l) => l.commit.slice(0, 7)).join(",")}`);
+    }
   } catch (e) { motivos.push(e.code ? "notas-no-consultables" : e.message); }
   if (soloVersion && !archivos.includes(`${soloVersion}.md`)) motivos.push("notas-ausentes");
   for (const archivo of archivos) {

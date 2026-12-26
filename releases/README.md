@@ -16,6 +16,7 @@ node scripts/version.mjs siguiente mayor
 node scripts/version.mjs notas
 node scripts/version.mjs notas --escribir
 node scripts/version.mjs auditar
+node scripts/version.mjs auditar --base <commit>
 ```
 
 Sin tags de producto, propone `v1.0`. Después, el salto predeterminado es minor
@@ -68,6 +69,13 @@ de fusionar). Antes de etiquetar hay dos caminos:
 Después de etiquetar, compara con el commit del tag: las notas históricas no envejecen
 cuando se añaden recibos a `main`. El tag debe ser anotado y descender del SHA del tramo.
 `self-audit` usa el mismo auditor; CI ejecuta además `version.mjs auditar`.
+
+**A pull request's lines name commits already on `main`.** `auditar --base <commit>` also requires every declared line
+under `releases/lineas/` to name a commit in the history of `<commit>`, the branch a pull request merges into; one that
+names a commit the pull request itself adds is red with `line-commit-not-on-base:<sha7>`. The squash merge replaces those
+commits, so the line would pass on the pull request and leave `main` red with `linea-commit-ajeno`. The pull request's
+`suite` passes its base (`github.event.pull_request.base.sha`); a push to `main` has none and audits as before. Declare
+such a line after merge, in a pull request of its own, as `releases/lineas/<sha12>.md` naming the commit on `main`.
 
 **Inherited notes in a public copy.** A copy (the one with `receipts/registro/INICIO`) is born
 with the release notes from before its history: they cite commits outside the history of its HEAD.
@@ -154,7 +162,8 @@ commit subject (`type(scope): …`); a `!` does not raise the major. **2.0 is re
 commit, (b) a receipt the commit itself adds, or (c) a declared line `releases/lineas/<sha12>.md` with `commit:`,
 `novedad:` and `novedad_es:` (the `arreglo:` class must match in both). If one is missing the audit is red with
 `feat-o-fix-sin-nota:<sha7,…>`. These lines, like receipts, must be on `main` before the notes pull request (they are
-read at `hasta`). The Spanish comes from `novedad_es:` and is written into the notes under `## Notas en español`; it is
+read at `hasta`), and each names a commit already on `main`: the pull request's audit refuses one naming a commit the
+pull request adds (`line-commit-not-on-base`, see «Auditar y revisar»). The Spanish comes from `novedad_es:` and is written into the notes under `## Notas en español`; it is
 no longer typed apart (`NOTAS_ES` does not grow). The release page carries the English notes; the app shows the Spanish.
 
 **The chain of `release.yml`**, each step behind the previous one:
