@@ -47,6 +47,13 @@ enum Destino {
         return pid
     }
 
+    /// Does this line say the household started opening? `scripts/volumen.mjs abrir` prints it (`LINEAS_DE_APERTURA`) before
+    /// the lock and the touch, only when the household lives in the encrypted volume.
+    static func empiezaAAbrirElHogar(_ linea: String) -> Bool { linea == "volumen: abriendo tu hogar" }
+
+    /// Does this line say the household is open, just now or from before?
+    static func hogarAbierto(_ linea: String) -> Bool { linea == "volumen: abierto" || linea == "volumen: ya estaba abierto" }
+
     private static func defecto(_ url: URL) -> Int { url.scheme?.lowercased() == "https" ? 443 : 80 }
 
     /// Una respuesta con `Content-Disposition: attachment` se guarda; WebKit mostraría un PDF en la

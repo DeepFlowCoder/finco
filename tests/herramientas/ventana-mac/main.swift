@@ -55,10 +55,12 @@ if escenario.hasPrefix("ya-encendida") {
         salida += String(decoding: d, as: UTF8.self)
     }
 }
+// The «huella-*» scenarios hold the household's open longer than the wait for the entry link: a short wait keeps them short.
+let plazoEntrada: TimeInterval = escenario.hasPrefix("huella-") ? Double(entorno["FC_PLAZO_ENTRADA"] ?? "") ?? 25 : 25
 let v = Ventana(servidor: URL(fileURLWithPath: args[2]), apagar: URL(fileURLWithPath: args[3]),
                 ofertas: ruta("FC_OFERTAS"), cambiar: ruta("FC_CAMBIAR"), datos: ruta("FC_DATOS"),
                 ejecutable: ruta("FC_EJECUTABLE"), trasCambio: escenario == "tras-cambio" ? entorno["FC_TRAS_CAMBIO"] : nil,
-                plazoEntrada: 25, nombreMarco: nombreMarco, mostrar: false, almacenEfimero: true)
+                plazoEntrada: plazoEntrada, nombreMarco: nombreMarco, mostrar: false, almacenEfimero: true)
 /// Las respuestas que la persona daría a los diálogos de versión, en orden; cada pregunta se anota.
 var respuestas: [Bool] = []
 v.preguntar = { titulo, cuerpo, _, responder in anotar("preguntas", titulo); anotar("cuerpos", cuerpo); responder(respuestas.isEmpty ? false : respuestas.removeFirst()) }
@@ -821,6 +823,16 @@ Task { @MainActor in
         imprimirYSalir()
     case "sin-enlace":
         _ = await esperar(40) { !((registro["fallos"] as? [String]) ?? []).isEmpty }
+        imprimirYSalir()
+    case "huella-lenta":
+        // `servidor-huella.sh`: the household opens with a touch slower than the wait for the entry link, then finco serves.
+        registro["cargo"] = await esperar(60) { await js("document.title") == "Inicio" }
+        imprimirYSalir()
+    case "huella-sin-entrada":
+        // The same slow touch, then a server that never prints the entry link: the wait runs again once the household is open.
+        let desde = Date()
+        _ = await esperar(60) { !((registro["fallos"] as? [String]) ?? []).isEmpty }
+        registro["segundosHastaElFallo"] = Date().timeIntervalSince(desde)
         imprimirYSalir()
     default:
         imprimirYSalir(2)

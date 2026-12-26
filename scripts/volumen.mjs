@@ -5,7 +5,8 @@
 //   node scripts/volumen.mjs crear [--tamano 64g]        shows the recovery code ONCE (on your terminal), asks you to type it back, creates the volume
 //   node scripts/volumen.mjs abrir [--si-hace-falta] [--sin-interaccion]
 //                                                        asks for your fingerprint and mounts the volume; `--si-hace-falta` does nothing
-//                                                        (and succeeds) when there is no active volume; one already open is marked in use, kept watched and its pending jobs replayed
+//                                                        (and succeeds) when there is no active volume; one already open is marked in use, kept watched and its pending jobs replayed;
+//                                                        it says when the open starts and when the volume is open (`LINEAS_DE_APERTURA`)
 //   node scripts/volumen.mjs cerrar                      stops finco's own processes and ejects the volume; never forces
 //   node scripts/volumen.mjs recuperar                   opens the volume with the recovery code and wraps a new chip key
 //   node scripts/volumen.mjs guardia                     the process that closes the volume after 15 minutes of no use and at sleep
@@ -21,7 +22,7 @@ import { parseArgsCLI } from "./lib/cli-args.mjs";
 import { exigirLibroDelArbol } from "./lib/confinamiento.mjs";
 import { escribirEnPantalla } from "./lib/pantalla.mjs";
 import { pendientesDe } from "./lib/hogar-cerrado.mjs";
-import { abrirSiHaceFalta, abrirVolumen, cerrarVolumen, crearVolumen, estadoDelVolumen, falloVolumen, recuperarVolumen } from "./lib/volumen-hogar.mjs";
+import { LINEAS_DE_APERTURA, abrirSiHaceFalta, abrirVolumen, cerrarVolumen, crearVolumen, estadoDelVolumen, falloVolumen, recuperarVolumen } from "./lib/volumen-hogar.mjs";
 import { iniciarGuardia, vigilarVolumen } from "./lib/volumen-guardia.mjs";
 import { binarioLlave } from "./lib/volumen-llave.mjs";
 import { marcarUso, rutasDelVolumen } from "./lib/volumen-estado.mjs";
@@ -113,12 +114,13 @@ try {
     // A volume that was created but not made active (nothing moved into it yet) does not own the household: the launch
     // goes on as before, and opening it would only fail on a mount point that still holds the household's folders.
     // Whether it is already open is decided under the lock a close holds, never here.
-    const r = args["si-hace-falta"] === true
-      ? abrirSiHaceFalta({ raiz, sinInteraccion: args["sin-interaccion"] === true })
-      : abrirVolumen({ raiz, sinInteraccion: args["sin-interaccion"] === true });
+    // The start line goes out with writeSync: Node writes stdout to a pipe asynchronously on POSIX, and the touch that
+    // follows blocks this process, so a console.log could reach the window only after the touch.
+    const opciones = { raiz, sinInteraccion: args["sin-interaccion"] === true, alEmpezar: () => writeSync(1, `${LINEAS_DE_APERTURA.empieza}\n`) };
+    const r = args["si-hace-falta"] === true ? abrirSiHaceFalta(opciones) : abrirVolumen(opciones);
     if (r.sinVolumen) process.exit(0);
     alAbrir({ recienMontado: !r.yaAbierto });
-    console.log(r.yaAbierto ? "volumen: ya estaba abierto" : "volumen: abierto");
+    console.log(r.yaAbierto ? LINEAS_DE_APERTURA.yaAbierto : LINEAS_DE_APERTURA.abierto);
   } else if (sub === "cerrar" && !resto.length) {
     const paths = rutasDelVolumen(raiz);
     if (args["al-dormir"] && estadoDelVolumen(raiz).abierto) writeFileSync(paths.sleepPending, "", { mode: 0o600 });
