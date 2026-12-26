@@ -48,7 +48,7 @@ export function dibujarTablero(ctx, hoy, { mira = null, simulacion = null, acuse
     hrefNivel, fijarEn: RUTAS.nivelSimular, montos: true, fichaEn: RUTAS.registro, registroEn: RUTAS.registro,
     enlaces: { pendientes: pendienteEn(() => true), campos: camposEn, propuestas: RUTAS.asesorPropuestas, diferido: `${RUTAS.registro}#pap-diferido`, estados: estadosEn },
     // «La cuenta, paso a paso» (recibo 0390): a dónde lleva cada operando de un plegable.
-    vinculos: { gasto: RUTAS.gasto, ficha: RUTAS.registroFicha, bandeja: LISTA_DE_LA_BANDEJA, registro: RUTAS.registro, presupuesto: RUTAS.presupuesto },
+    vinculos: { gasto: RUTAS.gasto, ficha: RUTAS.registroFicha, bandeja: LISTA_DE_LA_BANDEJA, registro: RUTAS.registro, presupuesto: RUTAS.presupuesto, escenario: RUTAS.escenario },
   });
   // La cabeza del diseño (recibo 0357): ceja y título; el selector de nivel va en el cuerpo, bajo «Hoy».
   const { ceja } = cabezaDelTablero(t);

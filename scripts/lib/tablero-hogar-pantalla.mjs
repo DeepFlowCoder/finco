@@ -610,7 +610,12 @@ export function seccionDeuda(t, { montos = true, vinculos = null } = {}) {
   const al = d.al_nivel;
   const otro = al.es_el_de_la_recomendacion ? ""
     : `<p class="apunte">Al nivel que miras (${esc(al.nombre)}): con el orden recomendado ${celda(al.recomendado, n)} de intereses; pagando primero al préstamo marcado, ${celda(al.alternativa, n)}.</p>`;
-  return panel("t-deuda", "Deuda por cuenta", sub, `${lista}${fraseDeRecomendacion(d.recomendacion, n)}${deDonde(n, pagado + mudanza + otro, cuentaDeCifra("deuda-total", t.hoy_.deuda.total, vinculos))}`);
+  // Sin `vinculos` (el teléfono, de sólo lectura) no hay a dónde ir: la pantalla de escenarios vive en la Mac.
+  // Lo que se guarda son las tres variables de `GUARDABLES` (`escenario.mjs`); esta vista no importa ese módulo.
+  const moverlo = vinculos?.escenario
+    ? `<p class="apunte" data-armar-escenario>¿Quieres mover esta propuesta? <a class="ir" href="${esc(vinculos.escenario)}">Armar escenario →</a> Al guardar sólo se conserva el nivel y cuánto de lo mixto y de lo sin categoría cuenta como necesario; lo demás, como el orden, sirve para mirar y no se guarda.</p>`
+    : "";
+  return panel("t-deuda", "Deuda por cuenta", sub, `${lista}${fraseDeRecomendacion(d.recomendacion, n)}${moverlo}${deDonde(n, pagado + mudanza + otro, cuentaDeCifra("deuda-total", t.hoy_.deuda.total, vinculos))}`);
 }
 
 // ── 6 · el gasto libre del mes contra el tope ───────────────────────────────────────────────
