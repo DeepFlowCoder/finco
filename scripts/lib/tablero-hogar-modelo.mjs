@@ -45,6 +45,7 @@ import { ingresoDelRegistro, ventanaCompleta, presupuestoPorCategoria, estadoDeQ
 export { estadoDeQuincena, UMBRAL_CERCA_PCT };
 import { calendarioDePago } from "./perfil-laboral.mjs";
 import { netoMensualDeIngreso, repartir } from "./proyeccion-registro.mjs";
+import { progresoDeDeudas } from "./deudas-saldadas.mjs";
 import { VEREDICTOS_DE_HORIZONTE, MOTIVOS_DE_HORIZONTE, resolverLibreDeDeudas } from "./progreso-horizonte.mjs";
 
 /**
@@ -295,6 +296,7 @@ function cobrosEsperados({ ingresos, hoy, ventanaDias }) {
  * @param {object|null} [p.tax]  la taxonomía con la que se COMPUSO `gastoPorMes` (la cubeta de cada
  *        categoría); sin ella el presupuesto por categoría sale `gasto-no-medido`
  * @param {object[]} [p.trayectoria]  `leerTrayectoriaDeuda(db)`
+ * @param {object[]} [p.historialDeuda]  `leerHistorialHitosDeuda(db)`: lo que cada foto dijo de cada cuenta
  * @param {object|null} [p.asesor]  `{propuestas:{ok,pendientes|motivo}, censo:{ok,preguntas,campos|motivo}}`;
  *        null = esta superficie no lo lee (el teléfono): sus dos conteos van `null` (no se dibujan),
  *        y las alertas que salen del modelo siguen
@@ -303,7 +305,7 @@ function cobrosEsperados({ ingresos, hoy, ventanaDias }) {
  */
 export function construirTableroHogar({
   modelo, nivel = null, ingresos = [], participantes = [],
-  gastoPorMes = null, gastoPorMesPlan = null, tax = null, trayectoria = [], asesor = null, metas = null, pendientes = null,
+  gastoPorMes = null, gastoPorMesPlan = null, tax = null, trayectoria = [], historialDeuda = [], asesor = null, metas = null, pendientes = null,
 } = {}) {
   const v = validarModeloPagos(modelo);
   if (!v.ok) throw new Error(`tablero-hogar: [modelo-invalido] ${v.errores.slice(0, 3).map((e) => `${e.ruta}: ${e.motivo}`).join(" · ")}`);
@@ -455,6 +457,7 @@ export function construirTableroHogar({
   // ── 5 · la deuda por cuenta, en el orden recomendado ──
   const alt = esc?.ordenes.find((o) => o.clave === "prioritario-primero") ?? null;
   const cuentaPor = new Map(trasPagos.cuentas.map((c) => [`${c.entidad}|${c.etiqueta}`, c]));
+  const filasDeProgreso = pl.orden.filas.map((f) => ({ entidad: f.entidad, etiqueta: f.etiqueta, saldo: cuentaPor.get(`${f.entidad}|${f.etiqueta}`)?.pagado ? cuentaPor.get(`${f.entidad}|${f.etiqueta}`).saldo : f.saldo }));
   const deuda = {
     pagado: trasPagos.pagado,
     compuerta: pl.compuerta,
@@ -471,6 +474,8 @@ export function construirTableroHogar({
       }),
     },
     recomendacion: pl.recomendacion,
+    // El avance contado en cuentas saldadas: cuenta sobre el orden de arriba, jamás lo reordena.
+    progreso: progresoDeDeudas({ excluidas: pl.orden.excluidas ?? [], filas: filasDeProgreso, historial: historialDeuda }),
     // Al nivel que se MIRA, los dos intereses lado a lado (sin restar: la resta del nivel declarado
     // ya viene en la recomendación).
     al_nivel: {

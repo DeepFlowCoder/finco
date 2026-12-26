@@ -18,7 +18,7 @@ import { insumosDePendientesDatos } from "./pendientes-datos-disco.mjs";
 import { componerPendientesDatos } from "./pendientes-datos.mjs";
 import { leerModeloPagos } from "./pagos-disco.mjs";
 import {
-  leerIngresos, leerParticipantes, leerTrayectoriaDeuda, leerMetasModelo, leerCuentas, leerVerificaciones, leerLedgerCategorizado,
+  leerIngresos, leerParticipantes, leerTrayectoriaDeuda, leerHistorialHitosDeuda, leerMetasModelo, leerCuentas, leerVerificaciones, leerLedgerCategorizado,
 } from "./ledger.mjs";
 import { progresoDeHorizonte } from "./progreso-horizonte.mjs";
 import { construirTableroHogar } from "./tablero-hogar-modelo.mjs";
@@ -100,6 +100,7 @@ export function leerTableroHogar({ dbPath, raiz = null, hoy, nivel = null, categ
         ingresos: leerIngresos(db),
         participantes: leerParticipantes(db),
         trayectoria: leerTrayectoriaDeuda(db),
+        historialDeuda: leerHistorialHitosDeuda(db),
         gastoPorMes: insumos.presupuesto?.gasto_por_mes ?? null,
         // D3 = b (PR 8 de §suscripciones): la ventana CON las bajas confirmadas restadas, para el
         // desglose por categoría (su juez es el tope del plan, que ya las cuenta). `null` sin ellas.

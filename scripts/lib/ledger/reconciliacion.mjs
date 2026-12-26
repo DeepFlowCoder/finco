@@ -169,6 +169,21 @@ export function leerTrayectoriaDeuda(db) {
 }
 
 /**
+ * Lo que cada foto de la deuda dijo de cada cuenta (etiqueta, tipo, saldo): la ÚNICA historia por
+ * cuenta del libro, y la única que alcanza a los préstamos. Sin montos de otra cosa.
+ */
+export function leerHistorialHitosDeuda(db) {
+  try {
+    return db.prepare(
+      `SELECT snapshot_id, tipo, etiqueta, estado, saldo_centavos
+         FROM snapshot_deuda_hito ORDER BY snapshot_id, id`,
+    ).all();
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Estados y sus movimientos para reportar intereses/IVA por tarjeta y periodo.
  * LEFT JOIN conserva un estado sin cargos explícitos: ése es un cero medido, distinto de
  * no haber ingerido el periodo. No devuelve archivo, hash ni ninguna credencial.

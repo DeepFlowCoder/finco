@@ -67,6 +67,7 @@
 // proyección SIN montos (`proyectarSinMontos`) — la cara enmascarada no RECIBE un `centavos` — y
 // las gráficas no se dibujan (su forma también es una cifra).
 
+import { avanceDeDeuda } from "./tablero-hogar-saldadas.mjs";
 import { esc, pesosRedondos, plural, tabs, chip, ruler } from "./pagina-local.mjs";
 import { panel, plegableTel } from "./tablero-hogar-piezas.mjs";
 import { seccionEspera } from "./tablero-hogar-espera.mjs";
@@ -615,7 +616,7 @@ export function seccionDeuda(t, { montos = true, vinculos = null } = {}) {
   const moverlo = vinculos?.escenario
     ? `<p class="apunte" data-armar-escenario>¿Quieres mover esta propuesta? <a class="ir" href="${esc(vinculos.escenario)}">Armar escenario →</a> Al guardar sólo se conserva el nivel y cuánto de lo mixto y de lo sin categoría cuenta como necesario; lo demás, como el orden, sirve para mirar y no se guarda.</p>`
     : "";
-  return panel("t-deuda", "Deuda por cuenta", sub, `${lista}${fraseDeRecomendacion(d.recomendacion, n)}${moverlo}${deDonde(n, pagado + mudanza + otro, cuentaDeCifra("deuda-total", t.hoy_.deuda.total, vinculos))}`);
+  return panel("t-deuda", "Deuda por cuenta", sub, `${lista}${avanceDeDeuda(d.progreso, { montos })}${fraseDeRecomendacion(d.recomendacion, n)}${moverlo}${deDonde(n, pagado + mudanza + otro, cuentaDeCifra("deuda-total", t.hoy_.deuda.total, vinculos))}`);
 }
 
 // ── 6 · el gasto libre del mes contra el tope ───────────────────────────────────────────────
