@@ -4,7 +4,7 @@ import { leerImportacion, hogarConDatos } from "../../acciones/datos.mjs";
 import { leerInicio } from "../insumos.mjs";
 import { registro, glosaDeRegistro, PAPELES_CON_FECHA, puestaDeRegistro, esClaveDePendiente, puertaDePersona } from "../../acciones/registro.mjs";
 import { sinNingunaCosa } from "../pantallas/registro.mjs";
-import { textoDeAcuse, textoDeAcuseDeDato } from "../pantallas/ficha.mjs";
+import { textoDeAcuse, textoDeAcuseDeDato, SHARED_SOURCES } from "../pantallas/ficha.mjs";
 import { textoDeAcuseConfirmar } from "../pantallas/confirmar.mjs";
 import { tarjetasDeConfirmar, tarjetaDeDeudaHoy } from "../../paso-confirmar.mjs";
 import { normalizarEtiqueta } from "../../identidad-entidad.mjs";
@@ -159,14 +159,45 @@ export function pedidoDeCuerpo(c) {
   return { entidad: c.entidad, modo: c.modo, etiqueta: c.etiqueta ?? "", valores, fuentes, fechas };
 }
 
-/** Lo tecleado, para volver a dibujarlo tal cual (una simulación no borra lo que escribiste). */
-const tecleadoDe = (c) => ({ ...pedidoDeCuerpo({ ...c, interes: null }), interes: c.interes ?? null, campo: c.campo ?? null });
+/**
+ * A new card asks its data source once. The pick applies to every typed figure that source can confirm; a
+ * per-field pick wins. Nothing is inferred: without a pick no source is written (the act denies each figure
+ * without one) and a figure the source cannot confirm (a rate «de memoria») stays without a source.
+ * Edits and other entities do not use it: untouched values travel too and must not become confirmed.
+ */
+const usesSharedSource = (c) => c.modo === "alta" && c.entidad === "tarjeta";
+// A shared pick the form cannot offer (such as «contrato», which only the CAT takes) counts as no answer.
+const sharedPick = (c) => (usesSharedSource(c) && SHARED_SOURCES.includes(String(c.fuente_comun ?? "").trim()) ? String(c.fuente_comun).trim() : "");
+function withSharedSource(request, template, picked) {
+  if (!usesSharedSource(request) || !picked) return request;
+  const sources = { ...request.fuentes };
+  for (const c of template) {
+    const typed = String(request.valores[c.bandera] ?? "").trim() !== "";
+    if (c.verificable && typed && !sources[c.bandera]?.trim() && (c.fuentes ?? []).includes(picked)) sources[c.bandera] = picked;
+  }
+  return { ...request, fuentes: sources };
+}
+
+/**
+ * What was typed, to redraw it as it was (a simulation does not erase it). `fuentes` stays the person's own
+ * exceptions; the sources the shared pick resolves to are rebuilt by `withSharedSource`, never stored here.
+ */
+function tecleadoDe(c) {
+  const base = pedidoDeCuerpo({ ...c, interes: null });
+  return { ...base, interes: c.interes ?? null, campo: c.campo ?? null, fuente_comun: sharedPick(c) };
+}
+
+const SHARED_SOURCE_MISSING = "falta-fuente-comun";
 
 /** La simulación como la dibuja la ficha: el plan, o cada error con su glosa y en su lugar. */
-function simulacionDeFicha(plan) {
+function simulacionDeFicha(plan, { noSharedSource = false } = {}) {
   if (!plan.ok) {
-    const errores = (plan.errores?.length ? plan.errores : [plan.motivo]).map((cat) => ({ cat, glosa: glosaDeRegistro(cat) }));
-    const porCampo = Object.fromEntries(Object.entries(plan.por_campo ?? {}).map(([b, cats]) => [b, cats.map(glosaDeRegistro)]));
+    // New card without the shared pick: figures without a source are said ONCE, at the shared question.
+    const missingSource = (cat) => noSharedSource && cat === "fuente-obligatoria";
+    const cats = (plan.errores?.length ? plan.errores : [plan.motivo]);
+    const hadMissing = cats.some(missingSource) || Object.values(plan.por_campo ?? {}).some((l) => l.some(missingSource));
+    const errores = [...cats.filter((c) => !missingSource(c)), ...(hadMissing ? [SHARED_SOURCE_MISSING] : [])].map((cat) => ({ cat, glosa: cat === SHARED_SOURCE_MISSING ? "elige de dónde sacas estos datos en «¿De dónde sacas estos datos?»" : glosaDeRegistro(cat) }));
+    const porCampo = Object.fromEntries(Object.entries(plan.por_campo ?? {}).map(([b, l]) => [b, l.filter((c) => !missingSource(c)).map(glosaDeRegistro)]));
     return { ok: false, huecos: [hueco(plan.motivo, plan.detalle ?? null)], errores: errores.map((x) => ({ ...x, glosa: x.glosa.length >= 8 ? x.glosa : `la puerta lo negó: ${x.glosa}` })), por_campo: porCampo };
   }
   return {
@@ -212,9 +243,14 @@ function simularFicha(_ins, { cuerpo, ctx, hoy }) {
   if (!cuerpo.entidad || !cuerpo.modo) return rechazo("Faltan datos", [hueco("peticion-incompleta")], 400);
   const r = leerRegistro(ctx, hoy, { conBaja: true });
   if (r.negativa) return r.negativa;
-  const plan = registro.simular(r.est, pedidoDeCuerpo(cuerpo));
+  const request = withSharedSource(pedidoDeCuerpo(cuerpo), r.v.plantillas[cuerpo.entidad] ?? [], sharedPick(cuerpo));
+  const noSharedSource = usesSharedSource(cuerpo) && !sharedPick(cuerpo);
+  // Simular refuses an unanswered shared question even when every figure has its own source.
+  const hasFigures = (r.v.plantillas[cuerpo.entidad] ?? []).some((c) => c.verificable && String(request.valores[c.bandera] ?? "").trim() !== "");
+  // Blocking re-simulates without sources, so the denial is the act's own (a stand-in plan fails the page contract).
+  const plan = registro.simular(r.est, noSharedSource && hasFigures ? { ...request, fuentes: {} } : request);
   const etiqueta = cuerpo.modo === "editar" ? cuerpo.etiqueta ?? "" : "";
-  const e = estadoDeFicha(r, { entidad: cuerpo.entidad, modo: cuerpo.modo, etiqueta, marcado: cuerpo.campo ?? null, tecleado: tecleadoDe(cuerpo), simulacion: simulacionDeFicha(plan), vuelta: vueltaDe(cuerpo) });
+  const e = estadoDeFicha(r, { entidad: cuerpo.entidad, modo: cuerpo.modo, etiqueta, marcado: cuerpo.campo ?? null, tecleado: tecleadoDe(cuerpo), simulacion: simulacionDeFicha(plan, { noSharedSource }), vuelta: vueltaDe(cuerpo) });
   return e ? dibujar(e, plan.ok ? 200 : codigoDe(plan.motivo)) : noEsta(r.v);
 }
 
@@ -224,7 +260,8 @@ async function guardarFicha(_ins, { cuerpo, ctx, hoy, ejecutar }) {
   if (!ctx.rutas.sesiones) return rechazo("No se puede guardar", [hueco("registro-sin-store")], 500);
   const r = leerRegistro(ctx, hoy, { conBaja: true });
   if (r.negativa) return r.negativa;
-  const pedido = pedidoDeCuerpo(cuerpo);
+  // Same resolution as Simular: the token covers the resolved sources, never a second set of hidden fields.
+  const pedido = withSharedSource(pedidoDeCuerpo(cuerpo), r.v.plantillas[cuerpo.entidad] ?? [], sharedPick(cuerpo));
   const etiqueta = cuerpo.modo === "editar" ? cuerpo.etiqueta ?? "" : "";
   const plan = registro.simular(r.est, pedido);
   const negar = (motivo, detalle = null, simulacion = null) => {

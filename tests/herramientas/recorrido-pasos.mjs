@@ -83,7 +83,7 @@ export async function recorrerHogarNuevo(t, { abrir, conOcr = false, alPaso = ()
     assert.match(ingreso.respuesta.cuerpo, /data-paso="1" data-estado="hecho"/);
     assert.match(ingreso.respuesta.cuerpo, /data-paso="2" data-estado="siguiente"[\s\S]*?<button class="k-boton is-filled" type="submit">Agregar una cuenta<\/button>/);
     // The minimum comes from the portal, so after its statement the card lacks only the balance at the cut-off (step 2 opens that page).
-    const amex = await altaDeFicha(A.web, { entidad: "tarjeta", modo: "alta", etiqueta: "Tarjeta Amex", interes: "cobra", "v.institucion": "amex", "v.limite": "50000", "f.limite": "portal", "v.corte": "16", "f.corte": "portal", "v.pago": "8", "f.pago": "portal", "v.tasa": "40", "f.tasa": "portal", "v.pago-minimo": "400", "f.pago-minimo": "portal", "fecha.portal": HOY_DIA });
+    const amex = await altaDeFicha(A.web, { entidad: "tarjeta", modo: "alta", etiqueta: "Tarjeta Amex", interes: "cobra", "v.institucion": "amex", "v.limite": "50000", "f.limite": "portal", "v.corte": "16", "f.corte": "portal", "v.pago": "8", "f.pago": "portal", "v.tasa": "40", "f.tasa": "portal", "v.pago-minimo": "400", "f.pago-minimo": "portal", "fecha.portal": HOY_DIA, fuente_comun: "portal" });
     assert.ok(amex.ok, amex.paso);
     assert.deepEqual(leer(A.libro, "SELECT etiqueta, institucion FROM tarjeta"), [{ etiqueta: "Tarjeta Amex", institucion: "amex" }]);
   });
@@ -156,7 +156,7 @@ export async function recorrerHogarNuevo(t, { abrir, conOcr = false, alPaso = ()
     // The Santander credit statement that entered in step 2 closes on the total debt and prints its deferred balance
     // (12,000.00 and 2,500.00), so the amount to avoid interest exists: 9,500. The card declares its balance from the
     // portal because it is created after that statement, which therefore observed no balance for it.
-    const santander = await altaDeFicha(A.web, { entidad: "tarjeta", modo: "alta", etiqueta: "Tarjeta Santander", interes: "cobra", "v.institucion": "santander/likeu", "v.saldo": "12000", "f.saldo": "portal", "v.limite": "40000", "f.limite": "portal", "v.corte": "16", "f.corte": "portal", "v.pago": "5", "f.pago": "portal", "v.tasa": "45", "f.tasa": "portal", "v.pago-minimo": "620", "f.pago-minimo": "portal", "fecha.portal": HOY_DIA });
+    const santander = await altaDeFicha(A.web, { entidad: "tarjeta", modo: "alta", etiqueta: "Tarjeta Santander", interes: "cobra", "v.institucion": "santander/likeu", "v.saldo": "12000", "f.saldo": "portal", "v.limite": "40000", "f.limite": "portal", "v.corte": "16", "f.corte": "portal", "v.pago": "5", "f.pago": "portal", "v.tasa": "45", "f.tasa": "portal", "v.pago-minimo": "620", "f.pago-minimo": "portal", "fecha.portal": HOY_DIA, fuente_comun: "portal" });
     assert.ok(santander.ok, santander.paso);
     const tablero = await A.web.get("/tablero");
     assert.equal(tablero.codigo, 200);

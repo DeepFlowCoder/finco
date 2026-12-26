@@ -245,6 +245,63 @@ export async function altaDeIngresoDesdeElInicio(web, pedido) {
 }
 
 /**
+ * A new card as a person fills it, through the forms the app serves: open the blank form, Simular with nothing
+ * picked (the app must block), pick the shared source, Simular, then pick a figure's own source in the picker that
+ * simulation returns and Simular again with the returned form. With `switchTo` the save the person presses is
+ * rejected (its token no longer matches); the redrawn form must still hold the shared pick and every own source,
+ * and only the shared source and the dates change before the next Simular. A control missing from a served form
+ * stops the run. `typed` is the typed figures; the choice is
+ * `{ source, overrides: { <figure>: <source> }, dates: { <paper>: <date> }, switchTo }`.
+ */
+export async function newCardThroughForm(web, typed, { source, overrides = {}, dates = {}, switchTo = null }) {
+  const simulateForm = (html) => formularios(html).find((f) => f.action === "/registro/simular");
+  const pickerOf = (form, name) => form?.dentro.match(new RegExp(`<select[^>]*name="${name.replace(".", "\\.")}">([^]*?)</select>`))?.[1] ?? "";
+  const selectedIn = (picker) => picker.match(/<option value="([^"]+)"[^>]*\bselected>/)?.[1] ?? "";
+  const withDates = Object.fromEntries(Object.entries(dates).map(([k, v]) => [`fecha.${k}`, v]));
+  const withOverrides = Object.fromEntries(Object.entries(overrides).map(([k, v]) => [`f.${k}`, v]));
+  const stop = (step, extra, response) => ({ ok: false, paso: step, ...extra, respuesta: response });
+
+  const opened = await web.post("/registro/ficha", { entidad: "tarjeta", modo: "alta" });
+  const blank = simulateForm(opened.cuerpo);
+  const question = pickerOf(blank, "fuente_comun") || null;
+  if (!question) return stop("sin-pregunta", { pregunta: question }, opened);
+  const unanswered = await web.post("/registro/simular", { ...blank.ocultos, ...typed });
+  let simulated = await web.post("/registro/simular", { ...blank.ocultos, ...typed, fuente_comun: source });
+  let form = simulateForm(simulated.cuerpo);
+  const result = (extra) => ({ pregunta: question, sinElegir: unanswered, simulada: simulated, ...extra });
+
+  const missing = (served, papers, shared = null) => [
+    ...(shared && !pickerOf(served, "fuente_comun").includes(`<option value="${shared}"`) ? ["fuente_comun"] : []),
+    ...Object.entries(overrides).filter(([k, v]) => !pickerOf(served, `f.${k}`).includes(`<option value="${v}"`)).map(([k]) => `f.${k}`),
+    ...Object.keys(papers).filter((p) => !served?.dentro.includes(`name="fecha.${p}"`)).map((p) => `fecha.${p}`)];
+  const absent = missing(form, dates);
+  if (absent.length) return result(stop("control-ausente", { faltan: absent }, simulated));
+
+  if (switchTo) {
+    // Own sources first, on a form with no date yet; then the save the person presses is rejected.
+    simulated = await web.post("/registro/simular", { ...form.ocultos, ...typed, fuente_comun: source, ...withOverrides });
+    const oldSave = formDe(simulated.cuerpo, "/registro/guardar");
+    if (!oldSave) return result(stop("sin-boton", {}, simulated));
+    const rejected = await web.post("/registro/guardar", { ...oldSave.ocultos, token: "caducado" });
+    form = simulateForm(rejected.cuerpo);
+    const kept = selectedIn(pickerOf(form, "fuente_comun"));
+    const lost = Object.entries(overrides).filter(([k, v]) => selectedIn(pickerOf(form, `f.${k}`)) !== v).map(([k]) => `f.${k}`);
+    if (kept !== source || lost.length) return result(stop("eleccion-perdida", { kept, lost }, rejected));
+    // Only the shared source and the dates change: EVERY own source of the returned form is read back as a browser
+    // would send it, and the date control must be served in that same form.
+    const ownNow = Object.fromEntries([...form.dentro.matchAll(/<select[^>]*name="(f\.[^"]+)">([^]*?)<\/select>/g)].map((m) => [m[1], selectedIn(m[2])]).filter(([, v]) => v));
+    const gone = missing(form, dates, switchTo);
+    if (gone.length) return result(stop("control-ausente", { faltan: gone }, rejected));
+    simulated = await web.post("/registro/simular", { ...form.ocultos, ...typed, fuente_comun: switchTo, ...ownNow, ...withDates });
+  } else if (Object.keys(overrides).length) {
+    simulated = await web.post("/registro/simular", { ...form.ocultos, ...typed, fuente_comun: source, ...withOverrides, ...withDates });
+  }
+  const save = simulated.codigo === 200 ? formDe(simulated.cuerpo, "/registro/guardar") : null;
+  const done = save ? await web.enviar(save) : null;
+  return result({ ok: done?.codigo === 200, paso: done ? "guardar" : "simular", respuesta: done ?? simulated });
+}
+
+/**
  * Sends one PDF through «Revisa antes de incorporar» and its «Incorporar» button, as a person does, and returns what the
  * result list says. `consulta` is the `?cuenta=…` an account's own «Traer el estado» carries.
  */
