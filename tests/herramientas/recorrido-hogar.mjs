@@ -56,6 +56,10 @@ export function formularios(html) {
 export const formDe = (html, action, pred = () => true) => formularios(html).find((f) => f.action === action && pred(f));
 
 /** The text a person reads: tags gone, entities decoded, whitespace collapsed. */
+/** The rows of «Tus asuntos abiertos» on «Tu semana»: each with its words and the links it carries. */
+export const asuntosDeSemana = (html) => [...html.matchAll(/<li data-asunto="([^"]*)" data-estado="[^"]*">[\s\S]*?<\/li>/g)]
+  .map((m) => ({ id: m[1], html: m[0], texto: textoVisible(m[0]), enlaces: [...m[0].matchAll(/<a [^>]*>/g)].length }));
+
 export const textoVisible = (html) => desescapar(html.replace(/<(script|style)[\s\S]*?<\/\1>/g, " ").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
 
 function pedirHttp({ puerto, metodo, ruta, cuerpo = null, tipo = null, cookie = null, cabeceras = {} }) {

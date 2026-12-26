@@ -34,6 +34,15 @@ test('un hogar inventado lista los asuntos de la agenda, la revisión semanal y 
   assert.equal(est.asuntos.find((a) => a.juez === 'semanal').titulo, est.recomendacion.texto);
 });
 
+test('el corte de una tarjeta es un aviso: sin botón; el vencimiento sigue pidiendo un acto', async () => {
+  const { rutas, bitacora } = await hogar();
+  const agenda = semana.ver(rutas, { hoy: HOY, bitacora }).asuntos.filter((a) => a.juez === 'agenda');
+  const corte = agenda.find((a) => a.ref.clase === 'corte');
+  assert.equal(corte.aviso, true);
+  assert.equal(corte.boton, null);
+  for (const a of agenda.filter((x) => x.ref.clase === 'limite')) assert.deepEqual([a.aviso, typeof a.boton], [false, 'string']);
+});
+
 test('el orden sigue REGLAS_SEMANALES y luego la fecha; lo sin regla va después', async () => {
   const { rutas, bitacora } = await hogar();
   const { asuntos, recomendacion } = semana.ver(rutas, { hoy: HOY, bitacora });

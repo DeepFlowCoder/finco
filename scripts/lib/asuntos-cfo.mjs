@@ -39,7 +39,10 @@ const DIAS_DE_HECHO = 30;
 const MAX_HECHOS = 5;
 
 /** The button names where the matter leads (`botonA(destino)`), unless the matter brings its own. */
-const asunto = (a) => Object.freeze({ nota: null, fecha: null, revision: null, ref: null, boton: botonA(a.destino), ...a });
+const asunto = (a) => Object.freeze({ nota: null, fecha: null, revision: null, ref: null, aviso: false, boton: botonA(a.destino), ...a });
+
+/** A card's cut-off tells the person something and asks for nothing: no button, no amount, and every screen says it in these words. */
+export const AVISO_DE_CORTE = 'aviso: lo que compres desde hoy entra al siguiente estado';
 
 /** The note of a payment already marked, by what the model knows of its marks: a statement may confirm it, may not see it, or may not tell. */
 function notaDeMarca(marcas, hoy) {
@@ -69,7 +72,8 @@ function deAgenda(agenda, modelo, hoy) {
           pagado: Object.freeze({ centavos: marcado.centavos, marca: marcado.marcas.at(-1).id, etiqueta: x.etiqueta, entidad: x.entidad }) });
       }
       const parcial = marcado ? Object.freeze({ centavos: marcado.centavos, principal: marcado.restante, minimo: marcado.minimo }) : null;
-      return asunto({ ...base, estado: 'te-espera', titulo: `${x.clase === 'corte' ? 'Corta' : 'Vence'} ${nombre} · ${x.etiqueta}`, ...(parcial ? { parcial } : {}) });
+      if (x.clase === 'corte') return asunto({ ...base, estado: 'te-espera', titulo: `Corta ${nombre} · ${x.etiqueta}`, aviso: true, boton: null });
+      return asunto({ ...base, estado: 'te-espera', titulo: `Vence ${nombre} · ${x.etiqueta}`, ...(parcial ? { parcial } : {}) });
     });
 }
 
