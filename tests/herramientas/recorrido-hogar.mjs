@@ -259,7 +259,7 @@ export async function newCardThroughForm(web, typed, { source, overrides = {}, d
   const selectedIn = (picker) => picker.match(/<option value="([^"]+)"[^>]*\bselected>/)?.[1] ?? "";
   const withDates = Object.fromEntries(Object.entries(dates).map(([k, v]) => [`fecha.${k}`, v]));
   const withOverrides = Object.fromEntries(Object.entries(overrides).map(([k, v]) => [`f.${k}`, v]));
-  const stop = (paso, extra, respuesta) => ({ ok: false, paso, ...extra, respuesta });
+  const stop = (step, extra, response) => ({ ok: false, paso: step, ...extra, respuesta: response });
 
   const opened = await web.post("/registro/ficha", { entidad: "tarjeta", modo: "alta" });
   const blank = simulateForm(opened.cuerpo);
