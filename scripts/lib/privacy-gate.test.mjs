@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gitShim } from "../../tests/herramientas/git-shim.mjs";
+import { monthHelpers } from "../../tests/herramientas/month-helpers.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CLABE = ["0123", "4567", "8901", "2345", "67"].join("");
@@ -20,7 +21,7 @@ const AMBIENTE = (extra = {}) => ({
 // The gate runs git in the tree that holds the script, so the test copies the script and what it imports.
 function arbol() {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "privacy-gate-")));
-  for (const f of ["privacy-gate.mjs", "lib/finance-recognizers.mjs", "lib/cli-args.mjs", "lib/binarios-permitidos.mjs"]) {
+  for (const f of ["privacy-gate.mjs", "lib/finance-recognizers.mjs", "lib/cli-args.mjs", "lib/binarios-permitidos.mjs", "lib/pre-push.mjs", "lib/marcadores.mjs"]) {
     mkdirSync(dirname(join(dir, "scripts", f)), { recursive: true });
     copyFileSync(join(RAIZ, "scripts", f), join(dir, "scripts", f));
   }
@@ -30,8 +31,9 @@ function arbol() {
     writeFileSync(join(dir, ruta), contenido);
     execFileSync("git", ["add", ruta], { cwd: dir, env: AMBIENTE() });
   };
+  const git = (...a) => execFileSync("git", a, { cwd: dir, env: AMBIENTE(), encoding: "utf8" });
   const correr = (env = {}) => spawnSync(process.execPath, [join(dir, "scripts", "privacy-gate.mjs"), "--staged"], { cwd: dir, env: AMBIENTE(env), encoding: "utf8" });
-  return { dir, poner, correr, quitar: () => rmSync(dir, { recursive: true, force: true }) };
+  return { dir, poner, git, correr, quitar: () => rmSync(dir, { recursive: true, force: true }) };
 }
 const BINARIO = Buffer.concat([Buffer.from([0, 1, 0]), Buffer.from(CLABE), Buffer.from([0, 255])]);
 
@@ -62,7 +64,8 @@ test("a staged binary is refused outside the closed list and passes on a path of
 
 test("a git failure while reading a staged file refuses and names the file", () => {
   const t = arbol();
-  const shim = gitShim("-U0", "exit 128");
+  // Only the call that reads a staged file's patch passes `--literal-pathspecs`, since it names that file.
+  const shim = gitShim("--literal-pathspecs", "exit 128");
   try {
     t.poner("notes.txt", "harmless\n");
     const r = t.correr({ PATH: shim.PATH });
@@ -124,11 +127,45 @@ test("an external diff tool or color setting does not change what the gate reads
 
 test("a staged patch that adds up to fewer lines than git counts refuses and names the file", () => {
   const t = arbol();
-  const shim = gitShim("-U0", "exit 0");
+  const shim = gitShim("--literal-pathspecs", "exit 0");
   try {
     t.poner("notes.txt", `account ${CLABE}\n`);
     const r = t.correr({ PATH: shim.PATH });
     assert.equal(r.status, 1, "unread is not clean");
     assert.match(r.stderr, /notes\.txt/);
   } finally { t.quitar(); shim.remove(); }
+});
+
+// The bug this fixes: the commit hook refused clean staged changes because it read the added lines at zero
+// context and counted them at git's default one.
+test("a clean staged change is not refused when git pairs its zero-context diff another way", () => {
+  const t = arbol();
+  try {
+    t.poner("meses.mjs", monthHelpers.before);
+    t.git("commit", "-q", "-m", "feat: month helpers", "--no-verify");
+    t.poner("meses.mjs", monthHelpers.after);
+    const [contadas] = t.git("diff", "--cached", "--numstat").split("\t");
+    assert.equal(Number(contadas), monthHelpers.added, "git counts the whole rewritten body as added");
+    const sinContexto = t.git("diff", "--cached", "-U0").split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++"));
+    assert.notEqual(sinContexto.length, monthHelpers.added, "this git no longer pairs the kept blank line another way at zero context: the case is gone");
+    const r = t.correr();
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /privacy-gate: OK/);
+  } finally { t.quitar(); }
+});
+
+test("a staged value below unchanged lines is named at its line in the new file, also under diff.suppressBlankEmpty", () => {
+  const t = arbol();
+  try {
+    t.poner("README", "finco\n\nold note\nkeep\n");
+    t.git("commit", "-q", "-m", "chore: base", "--no-verify");
+    t.poner("README", `finco\n\nkeep\naccount ${CLABE}\n`);
+    // That setting prints a blank unchanged line as an empty one instead of a lone space.
+    for (const vacia of ["false", "true"]) {
+      t.git("config", "diff.suppressBlankEmpty", vacia);
+      const r = t.correr();
+      assert.equal(r.status, 1, r.stderr);
+      assert.ok(r.stderr.includes("README:4 ["), `suppressBlankEmpty ${vacia}: ${r.stderr}`);
+    }
+  } finally { t.quitar(); }
 });
