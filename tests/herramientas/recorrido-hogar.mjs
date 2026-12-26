@@ -300,7 +300,6 @@ export async function newCardThroughForm(web, typed, { source, overrides = {}, d
   const done = save ? await web.enviar(save) : null;
   return result({ ok: done?.codigo === 200, paso: done ? "guardar" : "simular", respuesta: done ?? simulated });
 }
-export const altaDeIngreso = (web, pedido) => simularYGuardar(web, "/registro/ingreso/simular", "/registro/ingreso/guardar", pedido);
 
 /**
  * Sends one PDF through «Revisa antes de incorporar» and its «Incorporar» button, as a person does, and returns what the

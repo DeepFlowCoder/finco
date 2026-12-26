@@ -90,6 +90,7 @@ function formularios(html) {
 }
 /** The options of ONE select, so an option of a neighbouring control never satisfies a check. */
 const pickerOptions = (html, name) => html.match(new RegExp(`<select[^>]*name="${name.replace(".", "\\.")}">([^]*?)</select>`))?.[1] ?? "";
+const pickerOpening = (html, id) => html.match(new RegExp(`<select id="${id}"[^>]*>`))?.[0] ?? "";
 const formDe = (html, action, pred = () => true) => {
   const f = formularios(html).find((x) => x.action === action && pred(x));
   assert.ok(f, `no hay formulario ${action}`);
@@ -232,6 +233,7 @@ test("ficha-fuente · a new card asks its source ONCE without choosing for you; 
     assert.equal((unanswered.cuerpo.match(/<li data-error="/g) ?? []).length, 1);
     assert.match(unanswered.cuerpo, /<li data-error="falta-fuente-comun">/);
     assert.match(unanswered.cuerpo, /data-campo="fuente-comun">[\s\S]*?<span class="reg-error" id="f-comun-err-0">✗ elige de dónde sacas estos datos/);
+    assert.match(pickerOpening(unanswered.cuerpo, "f-comun"), /name="fuente_comun" aria-invalid="true" aria-describedby="f-comun-err-0"/);
     assert.doesNotMatch(unanswered.cuerpo, /name="f\.|fuente-obligatoria|cambiaste un dato que un papel confirma/);
     assert.doesNotMatch(unanswered.cuerpo, new RegExp(`action="${RUTAS.registroGuardar}"`));
 
