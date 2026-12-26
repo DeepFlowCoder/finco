@@ -373,7 +373,7 @@ test("§ID-APLICAR · probar no escribe; aplicar deja la MISMA capa que `categor
     const hecho = await enviar(app, formDe(prueba.cuerpo, RUTAS.aplicarGuardar));
     assert.equal(hecho.codigo, 200, hecho.cuerpo);
     assert.match(hecho.cuerpo, /✓ Aplicado al libro: \d+ de \d+ movimientos con categoría/);
-    assert.match(hecho.cuerpo, /data-pendiente|<div class="acuse">Al día/);
+    assert.match(hecho.cuerpo, /data-pendiente|<div class="acuse" role="status">Al día/);
     assert.match(hecho.cuerpo, /Al día: tu libro ya usa tus reglas/);
     assert.equal(capa(app.db), capa(cli.db), "la capa del libro escrita por la pantalla no es la de la terminal");
     assert.ok(capa(app.db).includes("|gasto.compras|"), "no es vacuamente cierto: la capa lleva la regla");

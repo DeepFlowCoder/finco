@@ -582,7 +582,7 @@ test("§DESPACHO-2 · UN TOKEN QUE NO ES EL DEL PLAN SE NIEGA (409) y no escribe
     const sim2 = enviar(g.app, menu2, { boton: menu2.botones.find((b) => b.value === "gasto.compras") });
     const ok = enviar(g.app, formDe(sim2.cuerpo, RUTAS.gruposGuardar, (f) => f.ocultos.accion === "categoria"));
     assert.equal(ok.codigo, 200);
-    assert.match(ok.cuerpo, /<div class="acuse">✓ Guardaste la regla #1 → Compras/);
+    assert.match(ok.cuerpo, /<div class="acuse" role="status">✓ Guardaste la regla #1 → Compras/);
     assert.match(bytes(g.app.local), /"categoria": "gasto\.compras"/);
   } finally { rmSync(g.dir, { recursive: true, force: true }); }
 });
@@ -864,8 +864,8 @@ test("§ID-PROP · las PROPUESTAS (paso 5, D2): la terminal y la pantalla dejan 
     const pagina = pedir(app, "GET", "/propuestas");
     assert.equal(pagina.codigo, 200);
     // Los mismos dos tipos que la terminal; la pantalla los titula en frase (recibo 0369).
-    assert.match(pagina.cuerpo, /<h3>Ampliar a otra tarjeta<\/h3>/);
-    assert.match(pagina.cuerpo, /<h3>Convertir correcciones en regla<\/h3>/);
+    assert.match(pagina.cuerpo, /<h[23]>Ampliar a otra tarjeta<\/h[23]>/);
+    assert.match(pagina.cuerpo, /<h[23]>Convertir correcciones en regla<\/h[23]>/);
 
     const ampliar = formDe(pagina.cuerpo, RUTAS.propuestasSimular, (f) => f.ocultos.propuesta.startsWith("a|0|"));
     const simA = enviar(app, ampliar);

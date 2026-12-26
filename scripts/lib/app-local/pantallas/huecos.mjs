@@ -137,7 +137,7 @@ function campoAcompanante(h, { opcional = false, valor = null } = {}) {
  * LA CABEZA DE UN DATO: su nombre, su estado, la marca que ya tiene (con su edad), el contador si su
  * valor decrece solo, lo que hay guardado cuando no sirve, por qué se pide y qué paneles sostiene.
  */
-function cabezaDeDato(h, { titulo = "dato", nivel = 3 } = {}) {
+function cabezaDeDato(h, { titulo = "dato", nivel = 2 } = {}) {
   const sello = h.agotado ? ` <span class="hx-sello">⏳ agotado</span>` : "";
   const porque = POR_QUE_SE_PIDE[h.entidad]?.[h.bandera] ?? h.porque;
   const paneles = h.tableros.length

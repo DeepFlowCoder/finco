@@ -17,7 +17,9 @@ import { sembrarHogar, HOY } from "../../tests/fixtures/tablero-hogar/sembrar.mj
 import { manejar } from "./app-local/app.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
 import { caraEnLaMac } from "./app-local/pantallas/quien.mjs";
-import { checkPage, compareWithClosedList, CLOSED_LIST_PAGES, countH1, countFilledButtons, barWithoutDestination, sizesOffScale, colorFaults, countLiteralColors, CLOSED_LIST_COLORS } from "../../tests/herramientas/arnes-reglas.mjs";
+import { checkPage, compareWithClosedList, CLOSED_LIST_PAGES, countH1, countFilledButtons, barWithoutDestination, sizesOffScale, colorFaults, countLiteralColors, CLOSED_LIST_COLORS, languageFaults, headingSkips, motionOutsideReducedMotion, controlsWithoutName, messagesOutsideLiveRegion, fieldErrorFaults, judgeAxTree, judgeRendered } from "../../tests/herramientas/arnes-reglas.mjs";
+import { MARK_CSS, mark } from "./app-local/pantallas/cfo-mark.mjs";
+import { franja, panel } from "./pagina-local.mjs";
 import { juzgarPagina } from "./lenguaje-claro.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -140,4 +142,92 @@ test("the empty-ledger board is one guided start: the panel, a dashed line per s
   assert.equal((html.match(/data-bloque-pendiente=/g) ?? []).length, 4);
   assert.doesNotMatch(html, /\$\s?0(?![\d,.])/);
   assert.doesNotMatch(html, /<svg(?![^>]*aria-hidden="true")/, "only the decorative icons of the bars are drawn, no chart");
+});
+
+// ── Accessibility, WCAG 2.2 AA ─────────────────────────────────────────────────────────────────────────
+// Intent: the FINC-209 accessibility part (judged with FINC-8's CFO tab in): names on every control and link, an error
+// that points to its field, a result message in a live region, motion that honours prefers-reduced-motion, headings
+// that do not skip a level, lang="es" on every page. Fixture: markup the app's own emitters write, and the real
+// Tu CFO mark stylesheet FINC-8 added.
+
+test("a page that is not in Spanish, or declares no language, breaks the language rule", () => {
+  assert.deepEqual(languageFaults('<html lang="es"><body></body></html>'), []);
+  assert.equal(languageFaults('<html lang="en">').length, 1);
+  assert.equal(languageFaults("<html>").length, 1);
+});
+
+test("a heading that jumps down a level breaks the rule; a page whose panels hang from its h1 or its franja does not", () => {
+  assert.deepEqual(headingSkips("<h1>Tu gasto</h1><h3>Lo básico</h3>"), ["h1 → h3"]);
+  assert.deepEqual(headingSkips("<h1>A</h1><h2>B</h2><h4>C</h4><h2>D</h2><h3>E</h3>"), ["h2 → h4"]);
+  const sinFranja = `<h1>Agregar ingreso</h1>${panel("Tu ingreso", "", "<p>x</p>")}`;
+  assert.deepEqual(headingSkips(sinFranja), [], "a panel straight under the page title is an h2");
+  const enFranja = `<h1>Tablero</h1>${franja("b-hoy", "Hoy", "", panel("Próximos 7 días", "", "<p>x</p>"))}`;
+  assert.deepEqual(headingSkips(enFranja), [], "a panel inside a franja hangs from the franja's h2");
+  assert.match(enFranja, /<h3>Próximos 7 días<\/h3>/);
+});
+
+test("the Tu CFO mark (FINC-8) moves only when the person has not asked for less motion", () => {
+  const html = `<style>${MARK_CSS}</style><div class="cf-chat">${mark()}</div>`;
+  assert.deepEqual(motionOutsideReducedMotion(html), []);
+  const sinGuarda = MARK_CSS.replace("@media(prefers-reduced-motion:no-preference){", "@media(min-width:1px){");
+  const fuera = motionOutsideReducedMotion(`<style>${sinGuarda}</style>`);
+  assert.ok(fuera.some((x) => x.startsWith("@keyframes cf-turn")), "the keyframes count");
+  assert.ok(fuera.some((x) => x.startsWith("animation:cf-turn var(--turn)")), "the declaration counts");
+  assert.deepEqual(motionOutsideReducedMotion("<style>a{transition:color .2s ease}</style>"), ["transition:color .2s ease"]);
+  assert.deepEqual(motionOutsideReducedMotion("<style>a{transition:none}</style>"), []);
+});
+
+test("a button, link or field with no name breaks the rule; text, aria-label, a label or a hidden icon beside text pass", () => {
+  assert.equal(controlsWithoutName('<button class="k-boton"><svg aria-hidden="true"></svg></button>').length, 1);
+  assert.equal(controlsWithoutName('<a href="/gasto"><span aria-hidden="true">←</span></a>').length, 1);
+  assert.equal(controlsWithoutName('<input name="etiqueta" value="x">').length, 1);
+  assert.deepEqual(controlsWithoutName('<button aria-label="Cerrar"><svg aria-hidden="true"></svg></button>'), []);
+  assert.deepEqual(controlsWithoutName('<a href="/gasto"><span aria-hidden="true">←</span> Volver a tu registro</a>'), []);
+  assert.deepEqual(controlsWithoutName('<label>¿De quién es este ingreso?<input name="etiqueta" autocomplete="off"></label>'), []);
+  assert.deepEqual(controlsWithoutName('<label for="v-saldo">Saldo</label><input id="v-saldo" type="text">'), []);
+  assert.deepEqual(controlsWithoutName('<input type="hidden" name="token" value="x"><a name="ancla">x</a>'), []);
+});
+
+test("a result message outside a live region breaks the rule; role=status, role=alert and aria-live pass", () => {
+  assert.deepEqual(messagesOutsideLiveRegion('<div class="acuse">Revisión guardada.</div>'), ['<div class="acuse">']);
+  assert.deepEqual(messagesOutsideLiveRegion('<div class="acuse" role="status">Revisión guardada.</div>'), []);
+  assert.deepEqual(messagesOutsideLiveRegion('<div class="pap-aviso" role="alert"><b>No se guardó.</b></div>'), []);
+  const conGuion = '<p id="aviso"></p><script>var aviso = document.getElementById("aviso"); aviso.textContent = "x";</script>';
+  assert.equal(messagesOutsideLiveRegion(conGuion).length, 1, "a script that writes into an element needs it to be a live region");
+  assert.deepEqual(messagesOutsideLiveRegion(conGuion.replace('<p id="aviso">', '<p id="aviso" aria-live="polite">')), []);
+});
+
+test("a field with an error is aria-invalid and points to its message; an error nobody points to breaks the rule", () => {
+  const roto = '<input id="v-saldo" name="v.saldo"><span class="reg-error">✗ falta el saldo</span>';
+  assert.equal(fieldErrorFaults(roto).length, 1);
+  const bien = '<input id="v-saldo" name="v.saldo" aria-invalid="true" aria-describedby="v-saldo-err-0"><span class="reg-error" id="v-saldo-err-0">✗ falta el saldo</span>';
+  assert.deepEqual(fieldErrorFaults(bien), []);
+  assert.equal(fieldErrorFaults('<input aria-invalid="true" aria-describedby="nadie">').length, 1, "invalid with no message on the page");
+  assert.deepEqual(fieldErrorFaults('<p class="esc-error" role="alert" data-sin-campo>✗ sin control</p>'), [], "an error about something with no field says so");
+});
+
+// Fixture: Chrome's own reading (Accessibility.getFullAXTree) of the synthetic household board at 390 px, without its text nodes,
+// with each node's name cut to 60 characters (tests/fixtures/arnes-visual/arbol-ax-tablero.json).
+const ARBOL = JSON.parse(readFileSync(join(RAIZ, "tests", "fixtures", "arnes-visual", "arbol-ax-tablero.json"), "utf8"));
+
+test("the accessibility tree judge passes a real board, and flags a control stripped of its name or a heading pushed down a level", () => {
+  assert.deepEqual(judgeAxTree(ARBOL), []);
+  const sinNombre = structuredClone(ARBOL);
+  sinNombre.find((n) => n.role.value === "link").name.value = " ";
+  assert.deepEqual(judgeAxTree(sinNombre).map((h) => h.rule), ["a11y-ax-nombre"]);
+  const saltado = structuredClone(ARBOL);
+  const h2 = saltado.find((n) => n.role.value === "heading" && n.properties[0].value.value === 2);
+  h2.properties[0].value.value = 4;
+  assert.deepEqual(judgeAxTree(saltado).map((h) => h.rule), ["a11y-ax-encabezados"]);
+  const oculto = structuredClone(ARBOL);
+  Object.assign(oculto.find((n) => n.role.value === "link"), { ignored: true, name: { value: "" } });
+  assert.deepEqual(judgeAxTree(oculto), [], "a node Chrome hides from the tree is not read");
+  assert.deepEqual(judgeAxTree([...ARBOL].reverse()), [], "the list is in no document order: the walk follows childIds");
+});
+
+test("a small target with no room around it, a page that is not Spanish and an animation under reduced motion are each a finding", () => {
+  const lectura = { objetivosMenores24: [{ que: "a[href=/gasto] “ver”", ancho: 18, alto: 16 }], lang: "es", animacionesConReduccion: ["cf-turn (CSSAnimation)"] };
+  assert.deepEqual(judgeRendered(lectura).map((h) => h.rule), ["a11y-objetivo-24", "a11y-movimiento-reducido"]);
+  assert.deepEqual(judgeRendered({ objetivosMenores24: [], lang: "es", animacionesConReduccion: [] }), []);
+  assert.equal(judgeRendered({ objetivosMenores24: [], lang: "en", animacionesConReduccion: [] })[0].rule, "a11y-idioma");
 });

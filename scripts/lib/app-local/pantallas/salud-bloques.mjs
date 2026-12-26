@@ -18,7 +18,7 @@ export const CSS_SALUD = `
 .sal-cuentas>li:first-child{border-top:0;padding-top:0}
 .sal-cuentas>li:last-child{padding-bottom:0}
 .sal-cuenta{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 12px}
-.sal-cuenta h4{margin:0;font-size:var(--t-md)}
+.sal-cuenta h3{margin:0;font-size:var(--t-md)}
 .sal-pendiente{font-weight:600;color:var(--t-tinta)}
 .sal-tabla{overflow-x:auto;max-width:100%;min-width:0}
 .sal-hoja table{width:100%;border-collapse:collapse;font-size:14px;margin:0}
@@ -53,7 +53,7 @@ export function bloqueFaltantes(s) {
       // D3 (recibo 0426): sin ningún estado, su único mes es el PRIMERO, y se dice así (0421).
       // Sin día de corte el mes sale de la COTA del cierre de mes: se admite que el siguiente pudo llegar.
       const primero = f.sin_estados && f.faltan.length ? `Falta su primer estado (${esc(mesCorto(f.faltan[0]))}${!f.corteConocido && f.siguiente ? `, o ${esc(mesCorto(f.siguiente.periodo))} si ya te llegó` : ""}).` : null;
-      return `<li data-sin-estados="${f.sin_estados ? "si" : "no"}"><div class="sal-cuenta"><h4>${esc(f.cuenta)}</h4><span class="sal-pendiente">${f.nVencidos ? `⚠ ${f.nVencidos} vencidos` : primero ? "Sin ningún estado" : f.nFaltan ? "Falta descargar" : "Nada por bajar"}</span></div>`
+      return `<li data-sin-estados="${f.sin_estados ? "si" : "no"}"><div class="sal-cuenta"><h3>${esc(f.cuenta)}</h3><span class="sal-pendiente">${f.nVencidos ? `⚠ ${f.nVencidos} vencidos` : primero ? "Sin ningún estado" : f.nFaltan ? "Falta descargar" : "Nada por bajar"}</span></div>`
         + (primero ? `<p>${primero}</p>` : "")
         + (f.vencidos.length ? `<p><b>Vencidos:</b> ${f.vencidos.map((v) => `${esc(mesCorto(v.periodo))} (cortó el ${esc(fechaCorta(v.corte))})`).join(" · ")}</p>` : "")
         + (pendientes.length && !primero ? `<p><b>Falta bajar:</b> ${meses(pendientes)}</p>` : "")

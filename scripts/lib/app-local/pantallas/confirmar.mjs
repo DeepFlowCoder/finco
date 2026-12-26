@@ -238,7 +238,7 @@ function panelDeSimulacion(e) {
   const glosa = s.respuesta === "si" ? "Queda como tu palabra de hoy: no gana ✓ — eso lo da un papel." : "";
   const datos = (s.datos ?? []).map((d) => glosaDeDatoSimulado(e, d)).filter(Boolean).map((t) => `<p class="reg-glosa" data-dato-sim>${esc(t)}</p>`).join("");
   const pierde = (s.pierde ?? []).map((campo) => `<div class="reg-pierde" role="note" data-pierde="${esc(campo)}"><p class="reg-pierde-t">⚠ ${esc(nombreDeCampo(e.entidad, campo))} pierde su ✓</p><p>Guardado de memoria queda «declarado» hasta que un papel lo confirme otra vez.</p></div>`).join("");
-  return `<section class="reg-panel cnf-sim" aria-labelledby="cnf-sim-t" data-sim="${esc(s.bandera)}"><div class="reg-cab"><h3 id="cnf-sim-t">Antes de guardar</h3><span class="reg-tag calc">simulado</span></div>
+  return `<section class="reg-panel cnf-sim" aria-labelledby="cnf-sim-t" data-sim="${esc(s.bandera)}"><div class="reg-cab"><h2 id="cnf-sim-t">Antes de guardar</h2><span class="reg-tag calc">simulado</span></div>
 <p class="reg-sim-t">${esc(titulo)}</p>
 <ul class="reg-cambios">${fila}</ul>
 ${glosa ? `<p class="reg-glosa">${esc(glosa)}</p>` : ""}${datos}${pierde}
@@ -258,7 +258,7 @@ function panelDeDatoSimulado(e, t) {
     : "La diferencia sigue a la vista y el dato no lleva ✓: un papel nuevo que coincida la cierra.";
   const fila = renglonConfirmar(nombre, d.acto === "usar-documento" ? "del documento" : "tu respuesta, sin ✓ mientras se revisa",
     valorDicho(e.entidad, t, d.antes.valor), valorDicho(e.entidad, t, d.despues.valor));
-  return `<section class="reg-panel cnf-sim" aria-labelledby="cnf-sim-t" data-sim="${esc(d.bandera)}"><div class="reg-cab"><h3 id="cnf-sim-t">Antes de guardar</h3><span class="reg-tag calc">simulado</span></div>
+  return `<section class="reg-panel cnf-sim" aria-labelledby="cnf-sim-t" data-sim="${esc(d.bandera)}"><div class="reg-cab"><h2 id="cnf-sim-t">Antes de guardar</h2><span class="reg-tag calc">simulado</span></div>
 <p class="reg-sim-t">${esc(titulo)}</p>
 <ul class="reg-cambios">${fila}</ul>
 <p class="reg-glosa">${esc(glosa)}</p>
@@ -326,7 +326,7 @@ export function paginaConfirmar(e) {
   const deudaHoy = e.deuda_hoy ? tarjetaDeDeudaHoy(e, e.deuda_hoy) : "";
   // P5 (recibo 0425): lo contestado baja a su grupo y dice qué papel lo confirmaría; la cabeza cuenta las dos cosas.
   const porContestar = e.tarjetas.filter((t) => !t.espera_papel), contestadas = e.tarjetas.filter((t) => t.espera_papel);
-  const grupo = contestadas.length ? `<section class="reg-panel" aria-labelledby="cnf-espera-t" data-grupo="espera-papel"><div class="reg-cab"><h3 id="cnf-espera-t">Contestado · espera papel</h3><span class="reg-glosa">ya cuenta para «al día»; el tablero sólo confía en papel</span></div>
+  const grupo = contestadas.length ? `<section class="reg-panel" aria-labelledby="cnf-espera-t" data-grupo="espera-papel"><div class="reg-cab"><h2 id="cnf-espera-t">Contestado · espera papel</h2><span class="reg-glosa">ya cuenta para «al día»; el tablero sólo confía en papel</span></div>
 ${contestadas.map((t) => TARJETA[t.tipo](e, t)).join("\n")}</section>` : "";
   const cabeza = porContestar.length
     ? `<p class="cnf-lead">Te faltan ${porContestar.length} por contestar${contestadas.length ? ` · ${contestadas.length} ${contestadas.length === 1 ? "espera" : "esperan"} papel` : ""}</p>` : "";

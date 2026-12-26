@@ -449,7 +449,7 @@ function panelDePuesta(e) {
   }));
   const filtro = `<details class="pap-filtro"><summary>De quién: ${esc(textoDeFiltro(p.opciones.find((o) => o.valor === p.filtro) ?? p.opciones[0]))}</summary>${tabs("De quién son las cosas por hacer", choices)}
 <p class="reg-glosa">Filtra por titular de cada cosa. No cambia con quién entraste ni lo que puedes hacer.</p></details>`;
-  const aviso = p.filtro_invalido ? `<p class="pap-aviso" data-filtro="invalido">⊘ Ese filtro no es una persona de tu hogar: se muestra todo el hogar.</p>` : "";
+  const aviso = p.filtro_invalido ? `<p class="pap-aviso" role="status" data-filtro="invalido">⊘ Ese filtro no es una persona de tu hogar: se muestra todo el hogar.</p>` : "";
   const desconocido = p.estado === "desconocido" ? `<p class="marca-hueco">⊘ No se pudo leer: ${esc(p.desconocidas.map((f) => FUENTE[f] ?? f).join(", "))}. La lista puede estar incompleta.</p>` : "";
   const modelo = p.pasos;
   // Waiting for a statement is not another action: keep both model counts separate.
