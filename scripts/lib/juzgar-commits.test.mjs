@@ -153,6 +153,57 @@ test("a patch that adds up to fewer lines than git counts refuses: unread is not
   } finally { r.quitar(); shim.remove(); }
 });
 
+// The bug this fixes: the guard refused clean commits because it read the added lines at zero context and
+// counted them at git's default one. The module is invented and shaped like finco's own: a table, then
+// documented functions apart by a blank line. Rewriting both halves of the first body around the blank line
+// it keeps, above a long unchanged tail, is a change git pairs one way at zero context and another by default.
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const funcion = (i, cuerpo) => [`/** Row ${i} of the board: a month number turned into its row. */`, `export function fila${i}(mes) {`, ...cuerpo, "}", ""];
+const cuerpo = (i) => [
+  `  const nombre = MESES[(mes + ${i}) % 12];`, "  const corto = nombre.slice(0, 3);", "  const largo = nombre.length;", "  const par = mes % 2 === 0;",
+  "",
+  "  const fila = { mes, nombre, corto };", "  fila.largo = largo;", "  fila.par = par;", `  return { ...fila, orden: ${i} };`,
+];
+const REESCRITO = [
+  "  const indice = (mes + 12) % 12;", "  const nombre = MESES[indice];", "  const corto = nombre.slice(0, 3).toUpperCase();", "  const par = indice % 2 === 0;",
+  "",
+  "  const fila = { mes, indice, nombre, corto, par };", "  fila.largo = nombre.length;", "  fila.orden = 0;", "  return fila;",
+];
+const modulo = (primero) => [
+  "// Month helpers for the board.", "", "export const MESES = [", ...MESES.map((m) => `  "${m}",`), "];", "",
+  ...funcion(0, primero), ...Array.from({ length: 10 }, (_, i) => funcion(i + 1, cuerpo(i + 1))).flat(),
+].join("\n");
+
+test("a clean commit is not refused when git pairs its zero-context diff another way", () => {
+  const r = repo();
+  try {
+    const base = r.poner("meses.mjs", modulo(cuerpo(0)), "feat: month helpers");
+    const reescritura = r.poner("meses.mjs", modulo(REESCRITO), "refactor: compute the month index once");
+    const [contadas] = r.git("diff-tree", "--numstat", "-r", "--no-commit-id", reescritura).split("\t");
+    assert.equal(Number(contadas), REESCRITO.length, "git counts the whole rewritten body as added");
+    const sinContexto = r.git("diff-tree", "-p", "-U0", "-r", "--no-commit-id", reescritura).split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++"));
+    assert.notEqual(sinContexto.length, REESCRITO.length, "this git no longer pairs the kept blank line another way at zero context: the case is gone");
+    const v = juzgar(r, ["--desde", base]);
+    assert.equal(v.status, 0, v.stderr);
+    assert.match(v.stdout, /1 commits checked, 0 findings/);
+  } finally { r.quitar(); }
+});
+
+test("a value below unchanged lines is named at its line in the new file, also under diff.suppressBlankEmpty", () => {
+  const r = repo();
+  try {
+    const base = r.poner("README", "finco\n\nold note\nkeep\n", "chore: base");
+    const medio = r.poner("README", `finco\n\nkeep\naccount ${CLABE}\n`, "feat: a value below kept lines");
+    // That setting prints a blank unchanged line as an empty one instead of a lone space.
+    for (const vacia of ["false", "true"]) {
+      r.git("config", "diff.suppressBlankEmpty", vacia);
+      const v = juzgar(r, ["--desde", base]);
+      assert.equal(v.status, 1, v.stderr);
+      assert.ok(v.stderr.includes(`${medio.slice(0, 7)} README:4 [`), `suppressBlankEmpty ${vacia}: ${v.stderr}`);
+    }
+  } finally { r.quitar(); }
+});
+
 // The identity rule on the server (the maintainer's choice: judged on this repository's pull requests and on main).
 const PUBLICA = { n: "DeepFlowCoder", c: "199417395+DeepFlowCoder@users.noreply.github.com" };
 const firmado = (r, autor, committer, mensaje, archivo) => {

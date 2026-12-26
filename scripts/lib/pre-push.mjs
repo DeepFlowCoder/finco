@@ -69,11 +69,13 @@ export function sinEntrecomillar(ruta) {
 }
 
 /**
- * Las líneas AÑADIDAS de un parche `-U0`, con su número de línea en el archivo nuevo. Los
- * encabezados `---`/`+++` sólo valen ANTES del primer `@@` de cada archivo: después, una línea
- * añadida que empieza con `++ ` es contenido, no un archivo nuevo. El nombre de un archivo sin
- * líneas (binario) no sale de aquí sino de `--name-only`.
- * @param {string} parche  salida de `git diff-tree -p -U0`.
+ * The ADDED lines of a patch, with their line number in the new file. Inside a hunk every line but a
+ * removed one (`-`) and git's `\ No newline at end of file` note is a line of the new file, added (`+`)
+ * or unchanged context, so the number steps over both; a blank context line is a lone space, or an empty
+ * line under git's `diff.suppressBlankEmpty`. The `---`/`+++` headers only count BEFORE each file's first
+ * `@@`: after it, an added line that starts with `++ ` is content, not a new file. The name of a file with
+ * no lines (binary) does not come from here but from `--name-only`.
+ * @param {string} parche  output of `git diff-tree -p`, at any context.
  * @returns {{ruta: string, lineas: {n: number, texto: string}[]}[]}
  */
 export function lineasAnadidas(parche) {
@@ -94,7 +96,9 @@ export function lineasAnadidas(parche) {
     }
     const h = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(l);
     if (h) { n = Number(h[1]); continue; }
-    if (actual && !enCabecera && l.startsWith("+")) { actual.lineas.push({ n, texto: l.slice(1) }); n += 1; }
+    if (!actual || enCabecera) continue;
+    if (l.startsWith("+")) { actual.lineas.push({ n, texto: l.slice(1) }); n += 1; }
+    else if (!l.startsWith("-") && !l.startsWith("\\")) n += 1;
   }
   return archivos;
 }
