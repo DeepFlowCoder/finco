@@ -269,20 +269,20 @@ function deDonde(e, c) {
   const ops = [`<option value="">${inherits ? "Igual que arriba" : "Elige"}</option>`,
     ...c.fuentes.map((f) => `<option value="${esc(f)}" title="${esc(f)}"${f === elegido ? " selected" : ""}>${esc(asksSharedSource(e) ? sourceLabel(f) : nombreDeFuente(f))}</option>`)].join("");
   // The save button below still carries the previous simulation: a changed source takes effect on the next Simular.
-  const aviso = e.simulacion?.ok && asksSharedSource(e) ? `<span class="reg-glosa">Si lo cambias, vuelve a simular antes de dar de alta.</span>` : "";
-  return `<div class="reg-de-donde"><label class="reg-campo-t" for="${id}">De dónde</label><select id="${id}" class="reg-entrada" name="f.${esc(c.bandera)}">${ops}</select>${aviso}</div>`;
+  const rerunNote = e.simulacion?.ok && asksSharedSource(e) ? `<span class="reg-glosa">Si lo cambias, vuelve a simular antes de dar de alta.</span>` : "";
+  return `<div class="reg-de-donde"><label class="reg-campo-t" for="${id}">De dónde</label><select id="${id}" class="reg-entrada" name="f.${esc(c.bandera)}">${ops}</select>${rerunNote}</div>`;
 }
 
 /** «¿De dónde sacas estos datos?»: one answer for everything typed; each figure may change it in its own «De dónde». */
 function sharedSourceQuestion(e) {
   if (!asksSharedSource(e)) return "";
-  const verificables = e.campos.filter((c) => c.verificable);
-  const elegida = sharedSourcePicked(e);
-  const paperOnly = verificables.filter((c) => !(c.fuentes ?? []).includes("declarado")).map((c) => nombreDeCampo(e.entidad, c.bandera));
+  const verifiable = e.campos.filter((c) => c.verificable);
+  const picked = sharedSourcePicked(e);
+  const paperOnly = verifiable.filter((c) => !(c.fuentes ?? []).includes("declarado")).map((c) => nombreDeCampo(e.entidad, c.bandera));
   const errs = e.simulacion && !e.simulacion.ok ? e.simulacion.errores.filter((x) => x.cat === "falta-fuente-comun").map((x) => x.glosa) : [];
-  const ops = [`<option value="">Elige</option>`, ...SHARED_SOURCES.map((f) => `<option value="${esc(f)}"${f === elegida ? " selected" : ""}>${esc(sourceLabel(f))}</option>`)].join("");
-  const glosaSolo = paperOnly.length ? ` Sólo salen de un papel: ${paperOnly.join(", ")}.` : "";
-  return `<section class="reg-seccion"><h3>¿De dónde sacas estos datos?</h3><div class="reg-campo ancho${errs.length ? " reg-con-error" : ""}" data-campo="fuente-comun"><label class="reg-campo-t" for="f-comun">Lo que escribas abajo sale de</label><select id="f-comun" class="reg-entrada" name="fuente_comun">${ops}</select><span class="reg-glosa">Vale para todos los datos de ${esc(ARTICULO[e.entidad])}; puedes cambiarlo dato por dato.${esc(glosaSolo)}</span>${lineasDeError(errs)}</div></section>`;
+  const ops = [`<option value="">Elige</option>`, ...SHARED_SOURCES.map((f) => `<option value="${esc(f)}"${f === picked ? " selected" : ""}>${esc(sourceLabel(f))}</option>`)].join("");
+  const paperOnlyNote = paperOnly.length ? ` Sólo salen de un papel: ${paperOnly.join(", ")}.` : "";
+  return `<section class="reg-seccion"><h3>¿De dónde sacas estos datos?</h3><div class="reg-campo ancho${errs.length ? " reg-con-error" : ""}" data-campo="fuente-comun"><label class="reg-campo-t" for="f-comun">Lo que escribas abajo sale de</label><select id="f-comun" class="reg-entrada" name="fuente_comun">${ops}</select><span class="reg-glosa">Vale para todos los datos de ${esc(ARTICULO[e.entidad])}; puedes cambiarlo dato por dato.${esc(paperOnlyNote)}</span>${lineasDeError(errs)}</div></section>`;
 }
 
 /** Un dato con su control, su origen, sus errores y —si se confirma con papel— su «de dónde». */
@@ -601,10 +601,10 @@ function enTuTablero(e, s) {
 function ocultosDelPedido(p, e) {
   // A new card sends the person's ORIGINAL choice (shared pick plus own exceptions), and Simular and Guardar resolve
   // it the same way; effective sources would turn every inherited one into an exception on a retry.
-  const fuentes = asksSharedSource(e) ? Object.entries(e.tecleado?.fuentes ?? {}).filter(([, v]) => v) : Object.entries(p.fuentes);
+  const sources = asksSharedSource(e) ? Object.entries(e.tecleado?.fuentes ?? {}).filter(([, v]) => v) : Object.entries(p.fuentes);
   return [...(asksSharedSource(e) ? [oculto("fuente_comun", e.tecleado?.fuente_comun ?? "")] : []), oculto("entidad", p.entidad), oculto("modo", p.modo), oculto("etiqueta", p.etiqueta),
     ...Object.entries(p.valores).map(([k, v]) => oculto(`v.${k}`, v)),
-    ...fuentes.map(([k, v]) => oculto(`f.${k}`, v)),
+    ...sources.map(([k, v]) => oculto(`f.${k}`, v)),
     ...Object.entries(p.fechas).map(([k, v]) => oculto(`fecha.${k}`, v))].join("");
 }
 

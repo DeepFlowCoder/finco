@@ -11,8 +11,8 @@ import { rmSync } from "node:fs";
 import { abrirInstalacion, newCardThroughForm, textoVisible } from "../../tests/herramientas/recorrido-hogar.mjs";
 import { abrirLedgerLectura } from "./ledger.mjs";
 
-const readLedger = (libro, sql) => {
-  const h = abrirLedgerLectura(libro);
+const readLedger = (ledgerPath, sql) => {
+  const h = abrirLedgerLectura(ledgerPath);
   try { return h.prepare(sql).all().map((x) => ({ ...x })); } finally { h.close(); }
 };
 const MARKS_SQL = "SELECT campo, fuente, verificado_en AS fecha FROM verificacion WHERE entidad = 'tarjeta' AND etiqueta = ? AND campo IN ('saldo', 'limite', 'pago_minimo') ORDER BY campo";

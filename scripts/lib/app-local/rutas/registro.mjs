@@ -168,15 +168,14 @@ export function pedidoDeCuerpo(c) {
 const usesSharedSource = (c) => c.modo === "alta" && c.entidad === "tarjeta";
 // A shared pick the form cannot offer (such as «contrato», which only the CAT takes) counts as no answer.
 const sharedPick = (c) => (usesSharedSource(c) && SHARED_SOURCES.includes(String(c.fuente_comun ?? "").trim()) ? String(c.fuente_comun).trim() : "");
-function withSharedSource(pedido, plantilla, comun) {
-  const elegida = comun;
-  if (!usesSharedSource(pedido) || !elegida) return pedido;
-  const fuentes = { ...pedido.fuentes };
-  for (const c of plantilla) {
-    const tecleado = String(pedido.valores[c.bandera] ?? "").trim() !== "";
-    if (c.verificable && tecleado && !fuentes[c.bandera]?.trim() && (c.fuentes ?? []).includes(elegida)) fuentes[c.bandera] = elegida;
+function withSharedSource(request, template, picked) {
+  if (!usesSharedSource(request) || !picked) return request;
+  const sources = { ...request.fuentes };
+  for (const c of template) {
+    const typed = String(request.valores[c.bandera] ?? "").trim() !== "";
+    if (c.verificable && typed && !sources[c.bandera]?.trim() && (c.fuentes ?? []).includes(picked)) sources[c.bandera] = picked;
   }
-  return { ...pedido, fuentes };
+  return { ...request, fuentes: sources };
 }
 
 /**
@@ -194,11 +193,11 @@ const SHARED_SOURCE_MISSING = "falta-fuente-comun";
 function simulacionDeFicha(plan, { noSharedSource = false } = {}) {
   if (!plan.ok) {
     // New card without the shared pick: figures without a source are said ONCE, at the shared question.
-    const sinFuente = (cat) => noSharedSource && cat === "fuente-obligatoria";
+    const missingSource = (cat) => noSharedSource && cat === "fuente-obligatoria";
     const cats = (plan.errores?.length ? plan.errores : [plan.motivo]);
-    const habia = cats.some(sinFuente) || Object.values(plan.por_campo ?? {}).some((l) => l.some(sinFuente));
-    const errores = [...cats.filter((c) => !sinFuente(c)), ...(habia ? [SHARED_SOURCE_MISSING] : [])].map((cat) => ({ cat, glosa: cat === SHARED_SOURCE_MISSING ? "elige de dónde sacas estos datos en «¿De dónde sacas estos datos?»" : glosaDeRegistro(cat) }));
-    const porCampo = Object.fromEntries(Object.entries(plan.por_campo ?? {}).map(([b, l]) => [b, l.filter((c) => !sinFuente(c)).map(glosaDeRegistro)]));
+    const hadMissing = cats.some(missingSource) || Object.values(plan.por_campo ?? {}).some((l) => l.some(missingSource));
+    const errores = [...cats.filter((c) => !missingSource(c)), ...(hadMissing ? [SHARED_SOURCE_MISSING] : [])].map((cat) => ({ cat, glosa: cat === SHARED_SOURCE_MISSING ? "elige de dónde sacas estos datos en «¿De dónde sacas estos datos?»" : glosaDeRegistro(cat) }));
+    const porCampo = Object.fromEntries(Object.entries(plan.por_campo ?? {}).map(([b, l]) => [b, l.filter((c) => !missingSource(c)).map(glosaDeRegistro)]));
     return { ok: false, huecos: [hueco(plan.motivo, plan.detalle ?? null)], errores: errores.map((x) => ({ ...x, glosa: x.glosa.length >= 8 ? x.glosa : `la puerta lo negó: ${x.glosa}` })), por_campo: porCampo };
   }
   return {

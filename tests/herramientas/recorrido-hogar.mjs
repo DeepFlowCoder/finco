@@ -270,7 +270,8 @@ export async function newCardThroughForm(web, typed, { source, overrides = {}, d
   let form = simulateForm(simulated.cuerpo);
   const result = (extra) => ({ pregunta: question, sinElegir: unanswered, simulada: simulated, ...extra });
 
-  const missing = (served, papers) => [
+  const missing = (served, papers, shared = null) => [
+    ...(shared && !pickerOf(served, "fuente_comun").includes(`<option value="${shared}"`) ? ["fuente_comun"] : []),
     ...Object.entries(overrides).filter(([k, v]) => !pickerOf(served, `f.${k}`).includes(`<option value="${v}"`)).map(([k]) => `f.${k}`),
     ...Object.keys(papers).filter((p) => !served?.dentro.includes(`name="fecha.${p}"`)).map((p) => `fecha.${p}`)];
   const absent = missing(form, dates);
@@ -289,7 +290,7 @@ export async function newCardThroughForm(web, typed, { source, overrides = {}, d
     // Only the shared source and the dates change: EVERY own source of the returned form is read back as a browser
     // would send it, and the date control must be served in that same form.
     const ownNow = Object.fromEntries([...form.dentro.matchAll(/<select[^>]*name="(f\.[^"]+)">([^]*?)<\/select>/g)].map((m) => [m[1], selectedIn(m[2])]).filter(([, v]) => v));
-    const gone = missing(form, dates);
+    const gone = missing(form, dates, switchTo);
     if (gone.length) return result(stop("control-ausente", { faltan: gone }, rejected));
     simulated = await web.post("/registro/simular", { ...form.ocultos, ...typed, fuente_comun: switchTo, ...ownNow, ...withDates });
   } else if (Object.keys(overrides).length) {
