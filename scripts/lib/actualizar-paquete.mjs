@@ -15,10 +15,12 @@
 import { accessSync, constants, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
 import { rutaHogar } from "./hogar-unidad.mjs";
+import { dirRetenidaDeInstalacion, volumeWorkRoot, volumenActivo } from "./volumen-estado.mjs";
 import { compararVersiones } from "./version.mjs";
 import { notasParaPersonas } from "./novedades.mjs";
 import { crearPunto, verificarPunto, ARCHIVOS_RESTAURABLES } from "./restauracion-disco.mjs";
@@ -261,7 +263,7 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
   // `datos` is the household's data/; the version record, its history and the restore points stay with the installation.
   const datos = rutaHogar("data", raiz), local = join(raiz, "data");
   const carpeta = join(raiz, CARPETA);
-  const rutas = [...ARCHIVOS_RESTAURABLES, "estados_cuenta"].map((r) => join(datos, r)).concat(["restauracion", "version-instalada.json"].map((r) => join(local, r)));
+  const rutas = [...ARCHIVOS_RESTAURABLES, "estados_cuenta"].map((r) => join(datos, r)).concat([join(dirRetenidaDeInstalacion(raiz, "restauracion"), "restauracion"), join(local, "version-instalada.json")]);
   const candado = tomarCandados(rutas, autorDeEscritura({ acto: volver ? "version.volver" : "version.instalar" }));
   const desarmar = liberarAlSalir(candado);
   const entornoAnterior = process.env.FC_CANDADOS_ESCRITURA;
@@ -286,7 +288,7 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
       // install is cut before its swap, `anterior` after it. Whichever step the cut reached, one of them matches.
       const guardadaApp = copiaGuardada(carpeta, objetivo);
       verificarPunto({ raizDatos: datos, id: objetivo.punto });
-      const antes = migraciones(join(local, "restauracion", objetivo.punto, "contenido", LIBRO));
+      const antes = migraciones(join(dirRetenidaDeInstalacion(raiz, "restauracion"), "restauracion", objetivo.punto, "contenido", LIBRO));
       // Un corte durante el reemplazo puede dejar momentáneamente sin libro: el diario obliga a restaurar.
       const ahora = original.fase !== "instalada" && original.restaurar === true ? [] : migraciones(join(datos, LIBRO));
       restaurar = original.restaurar === true || JSON.stringify(antes) !== JSON.stringify(ahora);
@@ -333,10 +335,11 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
       sistema.copiar(app, nuevoApp);
       sistema.probar(nuevoApp);
       // Nothing of the household or the installed app has been touched yet: a failure here changes nothing.
-      await sistema.ensayar({ app: nuevoApp, libro: join(datos, LIBRO), fetchFn: sistema.fetchFn });
+      await sistema.ensayar({ app: nuevoApp, libro: join(datos, LIBRO), fetchFn: sistema.fetchFn, trabajo: volumeWorkRoot(raiz, tmpdir()) });
       objetivo = { version, commit };
     }
 
+    if (volumenActivo(raiz) && !existsSync(join(nuevoApp, "Contents/Resources/codigo/scripts/volumen.mjs"))) throw falloVersion("version-sin-formato-hogar");
     // Code that predates the single-unit household would look for the ledger where it no longer is and start an empty one.
     if (existsSync(join(raiz, "hogar-actual")) && !existsSync(join(nuevoApp, "Contents/Resources/codigo/scripts/lib/hogar-unidad.mjs"))) throw falloVersion("version-sin-formato-hogar");
 
@@ -371,7 +374,7 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
     if (quedo.commit !== objetivo.commit) throw falloVersion("version-paquete-invalido");
     // A version counts as installed only after it opened the household; until then the previous one stays. Going back
     // skips this: it is the way out when a version does not open, so it cannot depend on one.
-    if (!volver) await sistema.abrir({ app: paquete, carpeta: raiz, fetchFn: sistema.fetchFn });
+    if (!volver) await sistema.abrir({ app: paquete, carpeta: raiz, fetchFn: sistema.fetchFn, trabajo: volumeWorkRoot(raiz, tmpdir()) });
     if (!volver) {
       rmSync(join(carpeta, "anterior"), { recursive: true, force: true });
       renameSync(join(carpeta, "anterior-nuevo"), join(carpeta, "anterior"));
@@ -410,7 +413,7 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
         guardarEstado(local, original);
         // The failed open already copied the new code into the folder of use and marked it: the restored package copies its own
         // back, otherwise its `ofertas` waits for a marker it never sees. Best effort: the record is already the previous one.
-        if (habiaIntercambio) { try { await sistema.abrir({ app: paquete, carpeta: raiz, fetchFn: sistema.fetchFn }); } catch { /* the window's next start copies it */ } }
+        if (habiaIntercambio) { try { await sistema.abrir({ app: paquete, carpeta: raiz, fetchFn: sistema.fetchFn, trabajo: volumeWorkRoot(raiz, tmpdir()) }); } catch { /* the window's next start copies it */ } }
         return;
       }
       if (datosTocados) throw new Error("datos-restaurados");

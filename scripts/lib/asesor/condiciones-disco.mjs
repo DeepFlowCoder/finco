@@ -3,6 +3,7 @@
 // travels with an export. The record says WHEN and on WHICH wording; it cannot say the setting is off, and the screen never claims so.
 import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeSync } from "node:fs";
 import { join } from "node:path";
+import { retainedPath } from "../volumen-estado.mjs";
 import { permisoDeLibro } from "../confinamiento.mjs";
 import { DIR_BITACORA_DEFAULT } from "./bitacora-disco.mjs";
 import { estadoDeLaConfirmacion, registroDeConfirmacion } from "./condiciones.mjs";
@@ -10,7 +11,7 @@ import { estadoDeLaConfirmacion, registroDeConfirmacion } from "./condiciones.mj
 const ARCHIVO_DE_CONDICIONES = "condiciones-confirmadas.json";
 
 function dirDelArbol(dir) {
-  const p = permisoDeLibro(dir ?? DIR_BITACORA_DEFAULT);
+  const p = permisoDeLibro(retainedPath(dir ?? DIR_BITACORA_DEFAULT));
   return p.ok ? p.resuelta : null;
 }
 

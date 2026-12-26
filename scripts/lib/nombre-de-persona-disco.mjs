@@ -4,6 +4,7 @@
 // de su alta en el libro (el primer participante es `titular`, el segundo `pareja`, como en `tablero-modelo`).
 // Las vistas puras (`tablero.mjs`, `pantallas/*`) no importan esto: reciben la lista ya leída (`nombre-de-persona.mjs`).
 
+import { retainedPath } from "./volumen-estado.mjs";
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,7 +25,7 @@ let memo = null;
  * Se relee sólo si cambió alguno de los dos archivos: una pantalla pide el nombre varias veces.
  */
 export function personasDelHogar(dir = process.env.FC_HOGAR_DIR ?? join(RAIZ, "data", "hogar"), db = process.env.FC_DB ?? rutaHogar(join("data", "base_datos", "ledger.sqlite"), RAIZ)) {
-  const archivo = join(dir, "personas.json");
+  const archivo = retainedPath(join(dir, "personas.json"));
   const llave = `${archivo}|${db}|${marca(archivo)}|${marca(db)}`;
   if (memo?.llave === llave) return memo.personas;
   const personas = [];

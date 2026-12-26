@@ -15,6 +15,7 @@ import { abrirZip, escribirZip } from "./datos-zip.mjs";
 import { hoyLocal } from "./fecha-local.mjs";
 import { anotacionesDelLibro } from "./gasto-anotado-disco.mjs";
 import { raizHogar } from "./hogar-unidad.mjs";
+import { volumeWorkRoot } from "./volumen-estado.mjs";
 import { normalizarEtiqueta } from "./identidad-entidad.mjs";
 import { abrirLedgerLectura, leerCuentas, leerParticipantes, leerPrestamos, leerSeguros, leerTarjetas } from "./ledger.mjs";
 import { nombreDeCategoria } from "./nombres-del-hogar.mjs";
@@ -145,8 +146,8 @@ export function armarPaqueteContador({ raiz, destino, anio, persona, autorizada,
   const carpetaDestino = dirname(final), idDestino = statSync(carpetaDestino);
   const hoy = hoyLocal(ahora);
   let candado = null, desarmar = () => {};
-  // finco's own temporary folder (0700): the ledger copies and the clear .zip live only here until published.
-  const descarte = mkdtempSync(join(tmpdir(), "finco-contador-"));
+  // finco's own temporary folder (0700), inside the volume when it is active: the ledger copies and the clear .zip live only here until published.
+  const descarte = mkdtempSync(join(volumeWorkRoot(instalacion, tmpdir()), "finco-contador-"));
   try {
     try { ({ candado, desarmar } = tomarHogar([instalacion], "datos.contador")); }
     catch (e) { throw e.codigo === "carpeta-escritura-en-curso" ? falloDatos("datos-escritura-en-curso", "Otro proceso está escribiendo tus datos: espera a que termine y repite.") : e; }

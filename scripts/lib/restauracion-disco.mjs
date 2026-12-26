@@ -97,7 +97,7 @@ function verificarDirectorio(dir) {
 export function verificarPunto({ raizDatos, id }) {
   const raiz = raizDe(raizDatos);
   if (!RE_ID.test(id)) throw error("restauracion-id-invalido");
-  const local = dirRetenida(raiz);
+  const local = dirRetenida(raiz, "restauracion");
   estadoSeguro(local, `restauracion/${id}`);
   const m = verificarDirectorio(join(local, "restauracion", id));
   if (m.id !== id) throw error("restauracion-manifiesto-invalido");
@@ -107,7 +107,7 @@ export function verificarPunto({ raizDatos, id }) {
 /** Sólo nombres y estado; un punto corrupto se declara y jamás se poda. */
 export function listarPuntos({ raizDatos }) {
   const raiz = raizDe(raizDatos);
-  const local = dirRetenida(raiz);
+  const local = dirRetenida(raiz, "restauracion");
   if (!estadoSeguro(local, "restauracion")) return [];
   return readdirSync(join(local, "restauracion")).filter((id) => RE_ID.test(id)).map((id) => {
     try { const m = verificarPunto({ raizDatos: raiz, id }); return { id, creado_en: m.creado_en, motivo: m.motivo, ok: true }; }
@@ -121,7 +121,7 @@ export async function crearPunto({ raizDatos, motivo = "manual", ahora = new Dat
   if (!MOTIVOS_RESTAURACION.includes(motivo) || !Number.isSafeInteger(retener) || retener < 1 || !(ahora instanceof Date) || !Number.isFinite(ahora.valueOf())) throw error("restauracion-parametros-invalidos");
   const raiz = raizDe(raizDatos);
   // Restore points are the installation's own (they stay with it when the household is replaced).
-  const local = dirRetenida(raiz);
+  const local = dirRetenida(raiz, "restauracion");
   const destino = join(local, "restauracion");
   const rutas = ARCHIVOS_RESTAURABLES.map((f) => join(raiz, f));
   const candado = tomarCandados([...rutas, destino], autorDeEscritura({ acto: "restauracion.crear" }));
@@ -169,9 +169,10 @@ export async function crearPunto({ raizDatos, motivo = "manual", ahora = new Dat
     // V3: el punto de «volver» no caduca mientras esa versión esté instalada.
     // Una bitácora ilegible no autoriza a podar a ciegas.
     let protegido = null;
-    if (estadoSeguro(local, "version-instalada.json")) {
+    const versionDir = dirRetenida(raiz, "version-instalada.json");
+    if (estadoSeguro(versionDir, "version-instalada.json")) {
       try {
-        const e = JSON.parse(readFileSync(join(local, "version-instalada.json"), "utf8"));
+        const e = JSON.parse(readFileSync(join(versionDir, "version-instalada.json"), "utf8"));
         protegido = e.anterior?.punto ?? null;
         if (protegido !== null && !RE_ID.test(protegido)) throw error("restauracion-version-invalida");
       } catch { throw error("restauracion-version-invalida"); }

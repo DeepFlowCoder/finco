@@ -21,6 +21,8 @@ import { cancelarEjecuciones } from "./verificar-receptor.mjs";
 import { paginaEntradaHogar, caraDelHogar } from "./hogar-pantalla.mjs";
 import { rutaHogar } from "./hogar-unidad.mjs";
 import { hardenServer, FRAME_HEADERS } from "./server-hardening.mjs";
+import { marcarUso } from "./volumen-estado.mjs";
+import { responderSiCerrado } from "./hogar-cerrado.mjs";
 
 const RAIZ_CODIGO = fileURLToPath(new URL("../../", import.meta.url));
 const fallo = (motivo) => Object.assign(new Error(motivo), { motivo });
@@ -170,6 +172,7 @@ export function crearManejadorHogar({ config, apagar, despachar = manejar, quien
     try { s = juez({ persona: permiso.persona, cabeceras, codigo: cuerpo.codigo, entrar: permiso.sesion === "enrolar", salir: permiso.sesion === "salir" }); }
     catch { return negar("sesiones-no-disponibles"); }
     if (!s.ok) return negar(s.motivo);
+    marcarUso(config.raiz);
     if (s.cookie) return { codigo: 303, cuerpo: "", cabeceras: { "set-cookie": s.cookie, location: permiso.sesion === "salir" ? "/entrar" : "/tablero" } };
     // `soloJuicio`: el servidor pide la identidad ANTES de leer un cuerpo grande; null = puede subir.
     if (soloJuicio) return null;
@@ -211,6 +214,8 @@ export async function iniciarHogar({ args, crearServidor }) {
   const manejarHogar = crearManejadorHogar({ config, apagar });
   const servidor = crearServidor((req, res) => {
     const ruta = (req.url ?? "/").split("?")[0];
+    // The volume may close after this door started open: every request asks again, before it reads or writes anything.
+    if (responderSiCerrado(config.raiz, res, "hogar", { "x-content-type-options": "nosniff" }, () => console.log("hogar: 503 [cerrado]"))) { req.resume(); return; }
     const responder = (r) => {
       // Nunca se refleja una ruta/cabecera/cuerpo del solicitante en el registro.
       console.log(`hogar: ${r.codigo} [${r.motivo ?? "respuesta"}]`);

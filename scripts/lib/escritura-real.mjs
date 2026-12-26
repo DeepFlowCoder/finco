@@ -29,6 +29,7 @@ import { tomarCandados, claveDeRecurso } from "./candado-escritura.mjs";
 import { nombreDePersonaEnDisco } from "./nombre-de-persona-disco.mjs";
 import { exigirEsquemaDeRuta, MOTIVO_ESQUEMA, GLOSA_ESQUEMA } from "./guardia-esquema.mjs";
 import { rutaAnterior, rutaHogar } from "./hogar-unidad.mjs";
+import { retainedPath } from "./volumen-estado.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const RUTA_REGISTRO = process.env.FC_REGISTRO_ESCRITURA
@@ -73,12 +74,13 @@ export function autorDeEscritura({ quien = process.env.FC_QUIEN ?? "titular:mac"
 }
 
 function prepararRegistro() {
-  mkdirSync(dirname(RUTA_REGISTRO), { recursive: true, mode: 0o700 });
-  closeSync(openSync(RUTA_REGISTRO, "a", 0o600));
-  chmodSync(RUTA_REGISTRO, 0o600);
+  const path = retainedPath(RUTA_REGISTRO);
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  closeSync(openSync(path, "a", 0o600));
+  chmodSync(path, 0o600);
 }
 function anotar(autor, inicio, claves, exit, escrito) {
-  appendFileSync(RUTA_REGISTRO, `${JSON.stringify({ comando: autor.acto, inicio, ...autor, recursos: claves, exit, escrito })}\n`, { mode: 0o600 });
+  appendFileSync(retainedPath(RUTA_REGISTRO), `${JSON.stringify({ comando: autor.acto, inicio, ...autor, recursos: claves, exit, escrito })}\n`, { mode: 0o600 });
 }
 
 function firmaDeArchivo(ruta) {
@@ -93,7 +95,7 @@ export function ultimoAutor(rutas) {
   // A row written before the household became one unit names the old path of the same file.
   const claves = new Set(rutas.filter(Boolean).flatMap((r) => [claveDeRecurso(r), claveDeRecurso(rutaAnterior(r))]));
   let lineas;
-  try { lineas = readFileSync(RUTA_REGISTRO, "utf8").trim().split("\n"); }
+  try { lineas = readFileSync(retainedPath(RUTA_REGISTRO), "utf8").trim().split("\n"); }
   catch { return null; }
   for (let i = lineas.length - 1; i >= 0; i--) {
     try {

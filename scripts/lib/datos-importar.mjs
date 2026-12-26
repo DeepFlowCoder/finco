@@ -24,6 +24,7 @@ import {
 import { sesionesDeHogar } from "./hogar-disco.mjs";
 import { llavesDeHogar } from "./atajo-disco.mjs";
 import { cambiarPuntero, dirDeGeneracion, leerPuntero, migrarHogar, raizHogar, DIR_GENERACIONES } from "./hogar-unidad.mjs";
+import { dirRetenidaDeInstalacion, volumeWorkRoot } from "./volumen-estado.mjs";
 import { exigirAppCerrada } from "./version-registro.mjs";
 import { migrate } from "./ledger.mjs";
 import { MIGRACIONES_DEL_CODIGO } from "./guardia-esquema.mjs";
@@ -201,10 +202,10 @@ function cotejarHuellas(fuente) {
 }
 
 /** Checks the source's ledger on a scratch copy in the temp folder: healthy and not newer than this code. */
-function juzgarLibro(fuente) {
+function juzgarLibro(fuente, scratch) {
   const f = fuente.archivos.get(LIBRO);
   if (!f) return null;
-  const descarte = mkdtempSync(join(tmpdir(), "finco-importar-"));
+  const descarte = mkdtempSync(join(scratch, "finco-importar-"));
   try {
     const copia = join(descarte, "ledger.sqlite");
     writeFileSync(copia, f.leer(), { mode: 0o600 });
@@ -262,8 +263,8 @@ const TABLA_DE_MIGRACIONES = "_migraciones";
  * made through descriptors with its write-ahead log or journal (`copiarLibroFijo`), never the live ledger, and a ledger it
  * cannot copy, open or check counts as NOT empty, so a doubt keeps the second «sí» and the saved .zip.
  */
-function libroVacio(casa) {
-  const descarte = mkdtempSync(join(tmpdir(), "finco-importar-"));
+function libroVacio(casa, scratch) {
+  const descarte = mkdtempSync(join(scratch, "finco-importar-"));
   try {
     const base = realpathSync(casa);
     const db = abrirCopiaDeLibro(copiarLibroFijo(join(base, LIBRO), base, descarte).ruta);
@@ -284,7 +285,7 @@ export function hogarEnUso(raiz) {
   const casa = raizHogar(raiz);
   const lista = listarHogar(casa, inventario);
   const libro = existsSync(join(casa, LIBRO));
-  const vacio = [...lista.keys()].every(esLibro) && (!libro || libroVacio(casa));
+  const vacio = [...lista.keys()].every(esLibro) && (!libro || libroVacio(casa, volumeWorkRoot(raiz, tmpdir())));
   return { libro, archivos: lista.size, bytes: [...lista.values()].reduce((s, v) => s + v, 0), vacio };
 }
 
@@ -303,7 +304,7 @@ function juzgar({ origen, raiz }) {
   const fuente = abrirOrigen(origen);
   try {
     cotejarHuellas(fuente);
-    const libro = juzgarLibro(fuente);
+    const libro = juzgarLibro(fuente, volumeWorkRoot(raiz, tmpdir()));
     const resumen = resumenDe(fuente, libro);
     const enUso = hogarEnUso(raiz);
     return { fuente, libro, resumen, enUso, sello: sellar(fuente, enUso, resumen) };
@@ -360,7 +361,7 @@ function leerDiario(prep) {
 function publicarPunto(raiz, prep) {
   const origen = join(prep, "punto", "data", "restauracion");
   if (!existsSync(origen)) return;
-  const destino = join(raiz, "data", "restauracion");
+  const destino = join(dirRetenidaDeInstalacion(raiz, "restauracion"), "restauracion");
   mkdirSync(destino, { recursive: true, mode: 0o700 });
   for (const id of readdirSync(origen)) {
     renameSync(join(origen, id), join(destino, id));
@@ -383,9 +384,10 @@ function terminar(raiz, prep, d) {
 
 /** An import that a dead process left half done is finished, or taken back, before anything else touches the household. */
 function recuperarPendientes(raiz) {
-  for (const e of readdirSync(raiz, { withFileTypes: true })) {
+  const parent = volumeWorkRoot(raiz, raiz);
+  for (const e of readdirSync(parent, { withFileTypes: true })) {
     if (!e.isDirectory() || !e.name.startsWith(".finco-importar-")) continue;
-    const prep = join(raiz, e.name);
+    const prep = join(parent, e.name);
     if (!existsSync(join(prep, MARCA_PROPIA)) || lstatSync(join(prep, MARCA_PROPIA)).isSymbolicLink()) continue;
     try { const d = leerDiario(prep); if (d) terminar(raiz, prep, d); } catch { throw falloDatos("datos-recuperacion-pendiente", `Una importación anterior quedó a medias y no pude terminarla. Tus datos están a salvo: no borres nada de la carpeta ${e.name} de finco y pide ayuda.`); }
     rmSync(prep, { recursive: true, force: true });
@@ -395,7 +397,7 @@ function recuperarPendientes(raiz) {
 /** The disk must hold the new household, the zip of the old one and room to spare: running out half way is the failure to avoid. */
 function exigirEspacio(raiz, resumen, enUso) {
   let libres;
-  try { const f = statfsSync(raiz); libres = f.bavail * f.bsize; } catch { return; }
+  try { const f = statfsSync(volumeWorkRoot(raiz, raiz)); libres = f.bavail * f.bsize; } catch { return; }
   if (libres < resumen.bytes * 2 + enUso.bytes + 64 * 2 ** 20) throw falloDatos("datos-sin-espacio", "No hay espacio suficiente en el disco para importar con seguridad. No se cambió nada.");
 }
 
@@ -454,7 +456,7 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
 
     let antes = null;
     if (!enUso.vacio) {
-      const carpeta = join(raiz, CARPETA_DE_ANTES);
+      const carpeta = join(volumeWorkRoot(raiz, raiz), CARPETA_DE_ANTES);
       mkdirSync(carpeta, { recursive: true, mode: 0o700 });
       const dueno = lstatSync(carpeta);
       if (dueno.isSymbolicLink() || !dueno.isDirectory()) throw falloDatos("datos-enlace", "La carpeta de respaldos es un enlace: no guardo ahí. No se cambió nada.");
@@ -463,7 +465,7 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
       // Pruning is housekeeping: a failure to remove an old copy must not undo an import that is safe to run.
       try { podarAntesDeImportar({ carpeta, conservar: antes }); } catch { /* the copies stay until the next import */ }
     }
-    prep = mkdtempSync(join(raiz, ".finco-importar-"));
+    prep = mkdtempSync(join(volumeWorkRoot(raiz, raiz), ".finco-importar-"));
     chmodSync(prep, 0o700);
     // Recovery touches only a folder that carries this marker: an unknown folder with the same prefix is left alone.
     writeFileSync(join(prep, MARCA_PROPIA), `${JSON.stringify({ pid: process.pid })}\n`, { mode: 0o600 });
@@ -548,7 +550,7 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     ganchos.alCambiar?.("puntero");
     const diarioHecho = leerDiario(prep);
     try { publicarPunto(raiz, prep); }
-    catch { falta.push("No pude guardar el punto de restauración del libro tal como llegó."); }
+    catch { conservar = true; throw falloDatos("datos-recuperacion-pendiente", "El hogar importado está activo. Conservé el punto recibido y su diario para completar la restauración."); }
     try { if (diarioHecho.anterior !== null) rmSync(dirDeGeneracion(raiz, diarioHecho.anterior), { recursive: true, force: true }); }
     catch { conservar = true; }
     const sujeto = fuente.tipo === "zip" ? "al .zip" : "a la carpeta";

@@ -6,9 +6,8 @@
 // The pointer is replaced with ONE rename, so a later import can swap the whole household by writing a new
 // generation next to the old one and flipping the pointer, instead of renaming three folders one after another.
 //
-// What belongs to THIS installation, not to the household, never moves: phone access, the advisor key and log,
-// restore points, the installed-version record and the write-invocation log (`esRetenido`). They stay in
-// `<raiz>/data/…`, so a revoked phone stays revoked whatever household is current and no copy of them can go stale.
+// Retained records survive a generation change. With an active volume, private retained records live beside the
+// generations inside the image; version records and session fingerprints remain with the installation.
 //
 // Migrating a legacy install is journaled and resumable: `hogar-migracion.json` lists every entry to move and exists
 // from before the first move until after the pointer is written. Every move is a rename of one entry, so the install
@@ -21,7 +20,8 @@ import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { claveDeRecurso, inventarioDeCandados, liberarAlSalir, recursoDelHogar, retirarCandadoHuerfano, tomarCandados } from "./candado-escritura.mjs";
 import { exigirLibroDelArbol } from "./confinamiento.mjs";
 import { ARCHIVOS_RESTAURABLES } from "./archivos-restaurables.mjs";
-import { esRetenido } from "./hogar-retenido.mjs";
+import { esRetenido, encryptedEntry } from "./hogar-retenido.mjs";
+import { CARPETA_RETENIDA, dirRetenidaDeInstalacion, imagenEnPunto, volumenActivo } from "./volumen-estado.mjs";
 
 export { esRetenido };
 export const CARPETAS_DEL_HOGAR = Object.freeze(["data", "config", "output"]);
@@ -89,6 +89,8 @@ export function hogarCerrado(raiz = process.cwd()) {
   raiz = resolve(raiz);
   try {
     if (tipo(join(raiz, DIARIO_DE_MIGRACION))) return false;
+    // With the encrypted volume active, an unmounted mount point IS the closed household, whatever the pointer says.
+    if (volumenActivo(raiz) && imagenEnPunto(raiz) !== "propia") return true;
     const id = leerPuntero(raiz);
     if (id === null) return false;
     const t = tipo(dirDeGeneracion(raiz, id));
@@ -104,6 +106,15 @@ export function hogarCerrado(raiz = process.cwd()) {
  */
 export function exigirFueraDeHogarCerrado(ruta) {
   const partes = resolve(ruta).split(sep);
+  // Anything under the mount point of an active but unmounted volume would land in clear and be hidden by the mount:
+  // a new generation, a journal recovery and the retained folder alike, not only the household the pointer names.
+  for (let k = 0; k < partes.length; k++) {
+    if (partes[k] !== DIR_GENERACIONES) continue;
+    const raizVolumen = partes.slice(0, k).join(sep) || sep;
+    let cerrado = false;
+    try { cerrado = volumenActivo(raizVolumen) && imagenEnPunto(raizVolumen) !== "propia"; } catch { cerrado = true; }
+    if (cerrado) throw falloHogar("hogar-cerrado", MENSAJE_CERRADO);
+  }
   const i = partes.findIndex((p, k) => p === DIR_GENERACIONES && ID.test(partes[k + 1] ?? ""));
   if (i < 0) return;
   const raiz = partes.slice(0, i).join(sep) || sep;
@@ -141,7 +152,11 @@ function exigirCarpetaReal(dir, raiz) {
 export function raizHogar(raiz = process.cwd()) {
   raiz = resolve(raiz);
   if (tipo(join(raiz, DIARIO_DE_MIGRACION))) throw falloHogar("hogar-migracion-pendiente", "Una migración del hogar quedó a medias: ábrela con sh ops/hogar-unidad.sh recuperar.");
+  const activo = volumenActivo(raiz);
+  if (activo && imagenEnPunto(raiz) !== "propia") throw falloHogar("hogar-cerrado", MENSAJE_CERRADO);
   const id = leerPuntero(raiz);
+  // With the volume active the household is in it: no pointer is a missing household, not the clear folders next to the volume.
+  if (id === null && activo) throw falloHogar("hogar-incompleto", "El hogar cifrado está abierto pero no dice dónde está el hogar: no abro otro en su lugar.");
   if (id === null) return raiz;
   const dir = dirDeGeneracion(raiz, id);
   exigirCarpetaReal(join(raiz, DIR_GENERACIONES), raiz);
@@ -164,19 +179,23 @@ export function rutaHogar(rel, raiz) {
   if (isAbsolute(rel) || !/^(data|config|output)(\/|$)/.test(rel)) return rel;
   const base = raizHogar(raiz ?? process.cwd());
   const actual = resolve(raiz ?? process.cwd());
+  // The entries of `data/` that hold household data live in the encrypted volume once it is active.
+  const entry = encryptedEntry(rel);
+  if (entry && volumenActivo(actual)) return join(actual, DIR_GENERACIONES, CARPETA_RETENIDA, entry);
   if (esRetenido(rel) || base === actual) return raiz === undefined ? rel : join(raiz, rel);
   return join(base, rel);
 }
 
 /**
- * The `data/` folder that holds what stays with the installation, given the household's own `data/` folder: the same
- * folder in a legacy install, `<raiz>/data` for a generation's `data/`. Code that is handed ONE data folder and needs
- * both the household's files and the installation's (restore points beside the ledger) derives the second from it.
+ * The folder that holds the entry `nombre` of what stays with the installation, given the household's own `data/`
+ * folder: the same folder in a legacy install, `<raiz>/data` for a generation's `data/`, and `hogares/_retenido` for the
+ * entries that hold household data (restore points, the advisor's log) once the encrypted volume is active. Code that is
+ * handed ONE data folder and needs both the household's files and the installation's derives the second from it.
  */
-export function dirRetenida(dirDatos) {
+export function dirRetenida(dirDatos, nombre) {
   const d = resolve(dirDatos);
   const partes = d.split(sep);
-  if (partes.at(-1) === "data" && partes.at(-3) === DIR_GENERACIONES && ID.test(partes.at(-2) ?? "")) return join(dirname(dirname(dirname(d))), "data");
+  if (partes.at(-1) === "data" && partes.at(-3) === DIR_GENERACIONES && ID.test(partes.at(-2) ?? "")) return dirRetenidaDeInstalacion(dirname(dirname(dirname(d))), nombre);
   return d;
 }
 
@@ -194,7 +213,7 @@ export function rutaAnterior(ruta) {
 /** The write locks a migration needs: the same files an act that writes the household takes. */
 function candadosDelHogar(raiz) {
   const datos = join(raiz, "data");
-  return [recursoDelHogar(raiz), ...[...ARCHIVOS_RESTAURABLES, "estados_cuenta", "restauracion", "version-instalada.json"].map((f) => join(datos, f))];
+  return [recursoDelHogar(raiz), ...[...ARCHIVOS_RESTAURABLES, "estados_cuenta", "version-instalada.json"].map((f) => join(datos, f)), join(dirRetenidaDeInstalacion(raiz, "restauracion"), "restauracion")];
 }
 
 /**
@@ -300,6 +319,7 @@ function juzgarInventario(raiz, unidad, entradas) {
 export function migrarHogar(raiz, { alMover, antesDeCandados } = {}) {
   raiz = resolve(raiz);
   exigirRaizPermitida(raiz);
+  if (volumenActivo(raiz)) { raizHogar(raiz); return false; }
   const rutaDiario = join(raiz, DIARIO_DE_MIGRACION);
   if (leerPuntero(raiz) !== null && !tipo(rutaDiario)) return false;
   if (!tipo(rutaDiario) && !CARPETAS_DEL_HOGAR.some((c) => tipo(join(raiz, c)))) return false;

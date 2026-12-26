@@ -16,6 +16,7 @@ MARCA="$USO/.finco-instalado"
 export PATH="$RES/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export TESSDATA_PREFIX="$RES/tessdata"
 export FC_VISION_BIN="$RES/bin/vision-ocr"
+export FC_LLAVE_BIN="$RES/bin/llave-chip"
 export FONTCONFIG_FILE="$USO/.finco-fuentes/fonts.conf"
 
 # Devuelve 0 con la carpeta de uso lista; si no, dice por qué en la salida de error.
@@ -68,6 +69,11 @@ preparar_uso() {
   # and the folder is made where the household lives now: a stray `data/estados_cuenta` beside a moved one would
   # make the next reopening refuse to mix the two.
   NODO="$RES/bin/node"; [ -x "$NODO" ] || NODO="$(command -v node 2>/dev/null || true)"
+  # With the household in the encrypted volume, the window's launch is where the fingerprint is asked: before the first
+  # household path is read, because a closed volume refuses it. Nothing here runs on its own (no agent calls this).
+  if [ -n "$NODO" ] && [ -f "$USO/scripts/volumen.mjs" ]; then
+    (cd "$USO" && "$NODO" scripts/volumen.mjs abrir --si-hace-falta) || { echo "no pude abrir el hogar cifrado en $USO" >&2; return 1; }
+  fi
   if [ -n "$NODO" ] && [ -f "$USO/scripts/hogar-unidad.mjs" ]; then
     ESTADOS="$(cd "$USO" && "$NODO" scripts/hogar-unidad.mjs ruta data/estados_cuenta)" || { echo "no pude abrir el hogar en $USO" >&2; return 1; }
     case "$ESTADOS" in /*) ;; *) ESTADOS="$USO/$ESTADOS" ;; esac

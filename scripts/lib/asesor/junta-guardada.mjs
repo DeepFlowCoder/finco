@@ -7,6 +7,7 @@
 
 import { closeSync, constants, chmodSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from "node:fs";
 import { join } from "node:path";
+import { retainedPath } from "../volumen-estado.mjs";
 import { permisoDeLibro } from "../confinamiento.mjs";
 import { NOMBRES_DE_HERRAMIENTA } from "./herramientas.mjs";
 
@@ -53,7 +54,7 @@ export function registroDeJunta({ fecha, resultado, mapa = null }) {
 }
 
 function dirDelArbol(dir) {
-  const p = permisoDeLibro(dir);
+  const p = permisoDeLibro(retainedPath(dir));
   if (!p.ok) throw Object.assign(new Error(`junta-fuera-del-arbol (${p.motivo})`), { code: "junta-fuera-del-arbol" });
   return p.resuelta;
 }

@@ -4,6 +4,7 @@
 
 import { closeSync, constants, mkdirSync, openSync, readFileSync, unlinkSync, writeSync } from "node:fs";
 import { join } from "node:path";
+import { retainedPath } from "../volumen-estado.mjs";
 import { permisoDeLibro } from "../confinamiento.mjs";
 
 export const ARCHIVO_DEL_CANDADO = "consulta.lock";
@@ -31,7 +32,7 @@ function ocupado(texto, ahora) {
  * `vidaMaxMs`: lo que dura a lo más la consulta de quien toma; el candado vence a ese plazo y, pasado, se toma por huérfano.
  */
 export function tomarCandado(dir, { vidaMaxMs, ahora = Date.now(), pid = process.pid } = {}) {
-  const p = permisoDeLibro(dir);
+  const p = permisoDeLibro(retainedPath(dir));
   if (!p.ok) return { ok: false, motivo: "bitacora-ilegible" };
   const ruta = join(p.resuelta, ARCHIVO_DEL_CANDADO);
   const mio = `${pid} ${ahora} ${ahora + vidaMaxMs}`;

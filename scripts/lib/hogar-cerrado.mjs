@@ -12,11 +12,13 @@ import { escribirArchivoPrivado } from "./permisos-hogar.mjs";
 import { hogarCerrado } from "./hogar-unidad.mjs";
 export { rutaHogar } from "./hogar-unidad.mjs";
 import { hoyLocal } from "./fecha-local.mjs";
+import { conCerrojo } from "./volumen-estado.mjs";
 import { PUERTO_HOGAR } from "./hogar-disco.mjs";
 import { hardenServer, NO_FRAMING_DIRECTIVE } from "./server-hardening.mjs";
 
 /** The jobs that run without the captain and may be due while the household is closed. */
-const TRABAJOS = Object.freeze(["avisos", "cfo", "cfo-junta"]);
+export const REPLAY_DEFERRED = 75;
+export const TRABAJOS = Object.freeze(["avisos", "cfo", "cfo-junta"]);
 const ARCHIVO_PENDIENTES = "trabajos-pendientes.json";
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
@@ -43,10 +45,22 @@ function guardar(raiz, lista) {
 /** Leaves the marker for `trabajo` due on `debido`; the same pair twice is one marker. Only those two fields are kept. */
 function anotarPendiente(raiz, trabajo, debido) {
   if (!TRABAJOS.includes(trabajo) || !FECHA.test(debido)) throw new Error("pendiente-invalido");
-  const lista = leerPendientes(raiz);
-  if (lista.some((p) => p.trabajo === trabajo && p.debido === debido)) return false;
-  guardar(raiz, [...lista, { trabajo, debido }]);
-  return true;
+  // Read, change, write under one lock: two jobs closed at once would otherwise each write a list without the other's marker.
+  return conCerrojo(raiz, "pendientes", () => {
+    const lista = leerPendientes(raiz);
+    if (lista.some((p) => p.trabajo === trabajo && p.debido === debido)) return false;
+    guardar(raiz, [...lista, { trabajo, debido }]);
+    return true;
+  });
+}
+
+/** The markers waiting for the household to open, oldest first (what `repetirPendientes` replays). */
+export const pendientesDe = leerPendientes;
+
+/** Removes the given `{trabajo, debido}` markers once their job ran; a marker left meanwhile by someone else stays. */
+export function retirarPendientes(raiz, pares) {
+  const sobran = new Set(pares.map((p) => `${p.trabajo}\u0000${p.debido}`));
+  conCerrojo(raiz, "pendientes", () => guardar(raiz, leerPendientes(raiz).filter((p) => !sobran.has(`${p.trabajo}\u0000${p.debido}`))));
 }
 
 /**
@@ -59,7 +73,7 @@ export function salirSiCerrado(trabajo, { raiz, hoy = hoyLocal(), salir = (c) =>
   let marca = "con marca para la próxima apertura";
   try { anotarPendiente(raiz, trabajo, hoy); } catch { marca = "sin poder dejar la marca"; }
   log(`${trabajo}: cerrado — el hogar está cerrado; no hice nada, ${marca}.`);
-  salir(0);
+  salir(process.env.FC_REPLAY === "1" ? REPLAY_DEFERRED : 0);
   return true;
 }
 
@@ -115,10 +129,14 @@ export async function servirSiCerrado(args, { crearServidor, raizPorDefecto, pue
   salir(await servirCerrado({ crearServidor, raiz, ...modo, ...inyectable }));
 }
 
-/** The household closed while the app was open (idle close): answers 503 «cerrado» and returns true. */
+/**
+ * Answers 503 «cerrado» when the household is closed and returns true. It never records use: only a request that passed
+ * its door's own judge is a sign of life (`reiniciarReloj`, the phone door's authorized responses), so a rejected or
+ * foreign request cannot keep the volume open.
+ */
 export function responderSiCerrado(raiz, res, ruta, cabeceras, log = console.log) {
   if (!hogarCerrado(raiz)) return false;
-  log(`  · ${ruta} → 503 (cerrado)`);
+  log("hogar: 503 [cerrado]");
   res.writeHead(503, { ...cabeceras, ...CABECERAS_CERRADO });
   res.end(paginaCerrado(ruta === "/registro" ? "Tu registro" : "finco"));
   return true;

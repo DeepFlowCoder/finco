@@ -14,3 +14,12 @@ export function esRetenido(rel) {
   const e = entrada.toLowerCase();
   return RETENIDOS.has(e) || HISTORIA.test(e) || TEMPORAL.test(e);
 }
+
+/** The canonical relative name inside the encrypted installation data, or null for a generation or session file. */
+export function encryptedEntry(rel) {
+  const [folder, entry, ...rest] = rel.split("/").filter(p => p && p !== ".");
+  if (folder?.toLowerCase() !== "data" || !entry || rest.includes("..")) return null;
+  const name = entry.toLowerCase();
+  if (name === "hogar" && rest.length === 1 && rest[0].toLowerCase() === "personas.json") return "hogar/personas.json";
+  return ["asesor", "restauracion"].includes(name) || HISTORIA.test(name) ? [name, ...rest].join("/") : null;
+}
