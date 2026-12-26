@@ -399,3 +399,26 @@ Rejected: keeping every absence unknown (those months never show the amount) and
 the reader missed would show the whole debt as due).
 
 **GO:** the captain chose «zero only when the statement's own figures prove it» on a decision card, before code.
+
+## FC-Entry 113 — a difference inside the Amex tolerance that §B10 cannot type is rejected
+
+**Amends:** SPEC-F2§B10, only what the ingest does with a nonzero difference inside a profile's `tolerancia_centavos` (today
+only American Express, 50 cents) that §B10 cannot type, for example when the reader lost the summary's previous balance.
+Before, it entered as a plain match: the dry run and the real ingest printed CUADRA, the balance assertion carried no type,
+and the CFO loaded it unasked.
+
+A statement now enters only when its rows match its printed totals exactly or when §B10 types the difference as
+`descuadre-explicable`. Any other nonzero difference, inside the tolerance or outside it, is rejected with
+`[descuadre-contra-totales]` and nothing is written; the person corrects it against the paper in the manual lane, whose judge
+is exact. The dry run prints CUADRA only for an exact match, and the double-reading correction lane and the bank's CSV lane
+take up a difference inside the tolerance instead of refusing it as already matching. `tolerancia_centavos` stays in the
+profile and admits nothing by itself. A statement loaded before this change keeps its assertion.
+
+Rejected: a new «inside the tolerance, not explained» mark (a new ledger value and new wording on every screen that reads it,
+for a difference nobody can explain) and leaving the ingest as it was with only the CFO waiting (a load by hand would still
+read as exact).
+
+Loading a statement that still does not match by the person's own decision, marked and never as exact, is a separate
+change with its own approval.
+
+**GO:** the captain chose «reject it, like any unexplained difference» on a decision card, before code.

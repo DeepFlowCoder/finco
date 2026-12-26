@@ -37,10 +37,12 @@ export function correrCarrilDL({ args, paginas, perfil, dpiEfectivo, r, totales,
   let sustituciones = [];
   let reconstruidas = [];
   const carrilDL = args["doble-lectura"] || args["tercer-lector"] || args.reconstruir || correcciones.length > 0;
-  if (carrilDL && !(ver.verificable && !ver.ok)) {
+  if (carrilDL && !(ver.verificable && ver.delta_centavos !== 0)) {
     // Pedir una segunda opinión sobre un mes que YA cuadra (o que no tiene contra qué cuadrar)
     // es cambiar números sin un descuadre que lo justifique. Se niega, y no es una formalidad:
     // es la puerta por la que entraría "corregí esta fila porque sí".
+    // Exact, not `ver.ok`: a difference inside `tolerancia_centavos` is still one the ingest rejects
+    // unless §B10 types it, so this lane has to be able to arbitrate it.
     console.error(`ingesta-pdf: RECHAZADO — [nada-que-arbitrar] el cuadre de '${args.institucion}' ${args.periodo} ${ver.verificable ? "ya cuadra" : `no es verificable [${ver.motivo}]`}: no hay descuadre que una corrección pueda explicar. Cero cambios.`);
     process.exit(1);
   }
