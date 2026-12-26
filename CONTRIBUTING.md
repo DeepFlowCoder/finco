@@ -39,7 +39,8 @@ or from copies already made.
    `git config core.hooksPath "$(git rev-parse --show-toplevel)/.githooks"`. The path is absolute so that every
    worktree of your clone runs the same hooks, whatever its own branch holds. On your fork the pre-push checks that
    what you push descends from finco's history and runs the privacy detector on it; it is a mechanical floor, not a
-   permission to paste data.
+   permission to paste data. The pre-commit also runs the fast test batch (about a minute and a half) and refuses
+   the commit when it fails; `git commit --no-verify` skips it, and CI runs the batch either way.
 6. Commit messages and pull request titles use the form `type(scope): summary` (`fix`, `feat`, `docs`, `test`,
    `refactor`, `chore`), in English.
 7. Raise the pull request through [no-mistakes](https://github.com/kunchenguid/no-mistakes): push with
