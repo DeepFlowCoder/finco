@@ -135,6 +135,71 @@ test("§D1 — `resumen` viaja en extraerTotalesBBVA y la CLAVE está siempre (n
   assert.equal(t.pagos, 5000);
 });
 
+// ─── FC-Entry 112 — a month that prints no «saldo cargo a meses» line ─────────────────────────────
+// The invented statement prints «Saldo cargos» 1,100.00 and «Saldo deudor total» 1,100.00 and no deferred line.
+// Each variant edits one printed word of it, so the case it reads differs from that statement in that word alone.
+const SALDO_DEUDOR_TOTAL = 'yMin="388.000000" xMax="569.000000" yMax="397.000000">1,100.00<';
+const CIERRE_DEL_BLOQUE = 'yMin="356.000000" xMax="221.000000" yMax="365.000000">50.00<';
+const ETIQUETA_DEL_CIERRE = ">Pagos</word>";
+const FIN_DE_PAGINA_1 = "</page>";
+const conCambios = (...pares) => {
+  let xhtml = leer("estado-bbva-sintetico.xhtml");
+  for (const [de, a] of pares) {
+    assert.ok(xhtml.includes(de), `the invented statement no longer prints ${de}`);
+    xhtml = xhtml.replace(de, a);
+  }
+  return extraerTotalesBBVA(parsePaginas(xhtml));
+};
+const palabra = (x, y, texto) => `<word xMin="${x}.000000" yMin="${y}.000000" xMax="${x + 5 * texto.length}.000000" yMax="${y + 9}.000000">${texto}</word>`;
+
+test("FC-Entry 112 — no deferred line, and a block that closes with «Saldo cargos» equal to «Saldo deudor total»: the deferred balance is measured at zero", () => {
+  const t = extraerTotalesBBVA(parsePaginas(leer("estado-bbva-sintetico.xhtml")));
+  assert.equal(t.saldo_a_meses, 0);
+  assert.equal(t.resumen.saldo_a_meses, null, "the block still says what the page printed: no deferred line");
+  assert.equal(t.saldo_cierre, 110000, "the total debt is untouched");
+});
+
+test("FC-Entry 112 — a total above «Saldo cargos» with no deferred line is deferred debt the reader did not see: unknown, never zero", () => {
+  const t = conCambios([SALDO_DEUDOR_TOTAL, SALDO_DEUDOR_TOTAL.replace("1,100.00", "1,200.00")]);
+  assert.equal(t.saldo_cierre, 120000);
+  assert.equal(t.resumen.saldo_regular, 110000);
+  assert.equal(identidadDelResumen(t.resumen).motivo, "saldos-del-bloque-no-suman");
+  assert.equal(t.saldo_a_meses, null);
+});
+
+test("FC-Entry 112 — a block that does not close proves nothing, even with both balances equal", () => {
+  const t = conCambios([CIERRE_DEL_BLOQUE, CIERRE_DEL_BLOQUE.replace("50.00", "60.00")]);
+  assert.equal(t.resumen.saldo_regular, t.resumen.saldo_cierre);
+  assert.equal(identidadDelResumen(t.resumen).motivo, "identidad-interna-rota");
+  assert.equal(t.saldo_a_meses, null);
+});
+
+test("FC-Entry 112 — a block the reader cannot read leaves the deferred balance unknown", () => {
+  const t = conCambios([ETIQUETA_DEL_CIERRE, ">Otros</word>"]);
+  assert.equal(t.verificable, true, "the totals of the reconciliation still come from the detail's footer");
+  assert.equal(t.resumen, null);
+  assert.equal(t.resumen_motivo, "resumen-sin-cierre-de-bloque");
+  assert.equal(t.saldo_a_meses, null);
+});
+
+test("FC-Entry 112 — when the totals and the block read two different totals from one page, nothing is chosen", () => {
+  // The totals take the row's first amount, the block the first one right of its label: an amount in the left column of
+  // that row splits the two readings.
+  const t = conCambios([FIN_DE_PAGINA_1, `${palabra(24, 388, "Otro")}${palabra(196, 388, "5.00")}${FIN_DE_PAGINA_1}`]);
+  assert.equal(t.saldo_cierre, 500);
+  assert.equal(t.resumen.saldo_cierre, 110000);
+  assert.deepEqual(identidadDelResumen(t.resumen), { verde: true });
+  assert.equal(t.saldo_a_meses, null);
+});
+
+test("FC-Entry 112 — a printed «saldo cargo a meses» line is read as printed", () => {
+  const linea = [palabra(323, 402, "Saldo"), palabra(352, 402, "cargo"), palabra(381, 402, "a"), palabra(390, 402, "meses"), palabra(544, 402, "100.00")].join("");
+  const t = conCambios([SALDO_DEUDOR_TOTAL, SALDO_DEUDOR_TOTAL.replace("1,100.00", "1,200.00")], [FIN_DE_PAGINA_1, `${linea}${FIN_DE_PAGINA_1}`]);
+  assert.equal(t.saldo_a_meses, 10000);
+  assert.equal(t.resumen.saldo_a_meses, 10000);
+  assert.deepEqual(identidadDelResumen(t.resumen), { verde: true }, "1,100 + 100 = 1,200");
+});
+
 test("BBVA — el cuadre contra totales CIERRA sobre el fixture sintético", () => {
   const pgs = parsePaginas(leer("estado-bbva-sintetico.xhtml"));
   const r = extraerMovimientos(pgs, { periodo: "2026-07", perfil: PERFILES.bbva });

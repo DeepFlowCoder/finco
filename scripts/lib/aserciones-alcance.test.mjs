@@ -103,8 +103,9 @@ test("§ALC-7 — LA LIGA: si los saldos que la aserción persiste no son los de
   assert.deepEqual(alcanceDePieYResumen({ ...totales, saldo_anterior: totales.saldo_anterior + 1 }, "deuda"), NO_LIGA);
   assert.deepEqual(alcanceDePieYResumen({ ...totales, saldo_cierre: totales.saldo_cierre + 1 }, "deuda"), NO_LIGA);
   assert.deepEqual(alcanceDePieYResumen({ ...totales, saldo_a_meses: 500 }, "deuda"), NO_LIGA);
-  // `a_meses` ausente y cero se leen igual, como en las ecuaciones de §A3.
-  assert.equal(totales.saldo_a_meses, null, "CONTROL: la fixture no imprime deuda a meses");
+  // An absent `a_meses` and a zero one read alike, as in the §A3 equations.
+  assert.equal(totales.resumen.saldo_a_meses, null, "CONTROL: the fixture prints no deferred line");
+  assert.equal(alcanceDePieYResumen({ ...totales, saldo_a_meses: null }, "deuda").ok, true);
   assert.equal(alcanceDePieYResumen({ ...totales, saldo_a_meses: 0 }, "deuda").ok, true);
 });
 

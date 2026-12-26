@@ -3,10 +3,11 @@
      Refleja la FORMA medida del estado BBVA (recibos 0094 y 0129):
        · detalle: [fecha-op DD-MMM-YYYY][fecha-cargo DD-MMM-YYYY][desc…][+|-][importe]
        · resumen de 2 columnas: la etiqueta izquierda arrastra un importe derecho en la misma banda
-       · BLOQUE DE FLUJO (§D1): apertura "Adeudo del periodo anterior", los componentes de cargo
-         uno por renglon en la columna izquierda, cierre "Pagos y abonos", y los saldos abajo
-         ("Saldo cargos" + "Saldo cargo a meses" = "Saldo deudor total"). Acá el mes NO tiene
-         deuda a meses, asi que ese renglon NO se imprime (ausente ⇒ null, no cero).
+       · FLOW BLOCK (§D1): opening "Adeudo del periodo anterior", the charge components one per
+         line in the left column, closing "Pagos y abonos", and the balances below
+         ("Saldo cargos" + "Saldo cargo a meses" = "Saldo deudor total"). This month has NO
+         deferred debt, so that line is NOT printed; the block closes with "Saldo cargos" equal to
+         "Saldo deudor total", which measures the deferred balance at zero (FC-Entry 112).
        · DENTRO del bloque hay un renglon que es SOLO de la columna DERECHA (los 75.00 de
          "Monto de comisiones totales en 12 meses", una cifra CONDUSEF de los ultimos 12 meses
          que NO es flujo de ESTE periodo). Esta puesto a proposito y con valor DISTINTO DE CERO:

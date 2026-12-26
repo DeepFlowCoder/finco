@@ -3,6 +3,7 @@
 import { parseFechaBBVA } from "./fechas.mjs";
 import { agruparFilas } from "./paginas.mjs";
 import { formaToken, normalizarTexto, parseImporteACentavos } from "./tokens.mjs";
+import { identidadDelResumen } from "../veredicto-explicable.mjs";
 
 /**
  * SPEC-F2§D1 / recibo 0094 — la fila de movimiento BBVA. La fecha es un token compuesto
@@ -136,11 +137,10 @@ export function extraerTotalesBBVA(paginas) {
     pagos: { re: ANCLAS_PIE_BBVA.pagos, negar: true },
     saldo_anterior: { re: /adeudo del periodo anterior/, negar: false },
     saldo_cierre: { re: /saldo deudor total/, negar: false },
-    // SPEC-F2§D1 — el componente NO-revolvente que BBVA imprime aparte: "saldo cargo a meses".
-    // "saldo deudor total" = saldo regular + este componente; sin él la identidad interna
-    // (y E1) queda rota (sobra) en todo mes con deuda a meses (recibo 0095 §5). NULL en
-    // meses sin deuda a meses: la aserción NO lo persiste y las ecuaciones degradan a la
-    // forma revolvente de siempre.
+    // SPEC-F2§D1 — the non-revolving component BBVA prints on its own line: "saldo cargo a meses".
+    // "saldo deudor total" = regular balance + this component; without it the internal identity
+    // (and E1) breaks (surplus) in every month with deferred debt (receipt 0095 §5). A month
+    // without deferred debt does not print the line: then `diferidoProbadoPorElResumen` decides.
     saldo_a_meses: { re: /saldo cargo a meses/, negar: false },
   };
   const encontrados = {};
@@ -160,8 +160,8 @@ export function extraerTotalesBBVA(paginas) {
   }
   const faltantes = Object.keys(claves).filter((k) => k !== "saldo_a_meses" && encontrados[k] == null);
   if (faltantes.length) return { verificable: false, motivo: "totales-incompletos", faltantes };
-  // saldo_a_meses es OPCIONAL (mes sin deuda a meses no lo imprime): se devuelve sólo si se
-  // encontró; ausente = null en la aserción, no un total incompleto.
+  // saldo_a_meses is OPTIONAL (a month without deferred debt does not print it): its absence is
+  // not an incomplete total. Printed, it is read; absent, the flow block may still measure it.
   //
   // SPEC-F2§D1/§B10 (recibo 0130) — `resumen` VIAJA APARTE, y la clave está SIEMPRE presente. Los
   // cuatro campos de arriba salen de DOS bloques distintos del documento (`cargos`/`pagos` del
@@ -175,10 +175,32 @@ export function extraerTotalesBBVA(paginas) {
   //     `ciego`/`vacia` de `cobertura-declarada.mjs`).
   const res = leerResumenBBVA(paginas);
   return {
-    verificable: true, ...encontrados, saldo_a_meses: encontrados.saldo_a_meses ?? null,
+    verificable: true, ...encontrados,
+    saldo_a_meses: encontrados.saldo_a_meses ?? diferidoProbadoPorElResumen(res, encontrados.saldo_cierre),
     resumen: res.ok ? res : null,
     resumen_motivo: res.ok ? null : res.motivo,
   };
+}
+
+/**
+ * FC-Entry 112 — the deferred balance of a BBVA statement that prints no «saldo cargo a meses» line.
+ *
+ * The flow block states «saldo cargos» + «saldo cargo a meses» = «saldo deudor total». With the line
+ * absent, a block that closes (`identidadDelResumen`, whose second equation then reads «saldo cargos» =
+ * «saldo deudor total») measures the deferred balance at zero from two printed figures: 0 is a reading,
+ * not a default.
+ * Anything short of that keeps it null, which the payments judge reads as unknown, never zero: the block
+ * unread, not closing, the two balances apart (deferred debt whose line went unread), or its total not
+ * the one the assertion keeps (two readings of one page that disagree choose nothing).
+ *
+ * @param {{ok:boolean, saldo_regular?:number, saldo_a_meses?:number|null, saldo_cierre?:number}} resumen  `leerResumenBBVA`
+ * @param {number} saldoCierre  the «saldo deudor total» the totals read, the one the assertion persists
+ * @returns {0|null}
+ */
+function diferidoProbadoPorElResumen(resumen, saldoCierre) {
+  if (!resumen?.ok || resumen.saldo_a_meses != null) return null;
+  if (!identidadDelResumen(resumen).verde || resumen.saldo_cierre !== saldoCierre) return null;
+  return 0;
 }
 
 // Las frases del bloque de flujo, como SECUENCIAS DE PALABRAS y no como regex sobre la fila
