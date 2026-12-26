@@ -36,9 +36,14 @@ function entornoDe(extra) {
   return { ...resto, ...extra };
 }
 
+// The rehearsal draws its port below 32768, outside the ports Linux (32768-60999) and macOS (49152-65535) give outgoing
+// connections by default. On Linux, a port that is the local end of one, open or in TIME_WAIT, makes the server's listen
+// fail with EADDRINUSE, and the listener-only lsof check below does not see it: a healthy version would be refused.
+const PUERTOS_DE_ENSAYO = { desde: 20000, hasta: 32768 };
+
 async function puertoLibre() {
   for (let i = 0; i < 40; i++) {
-    const p = 20000 + Math.floor(Math.random() * 30000);
+    const p = PUERTOS_DE_ENSAYO.desde + Math.floor(Math.random() * (PUERTOS_DE_ENSAYO.hasta - PUERTOS_DE_ENSAYO.desde));
     const ocupado = await new Promise((ok) => execFile("lsof", ["-nP", `-iTCP:${p}`, "-sTCP:LISTEN", "-t"], (e, salida) => ok(!e && String(salida).trim() !== "")));
     if (!ocupado) return p;
   }
@@ -93,7 +98,7 @@ async function encenderYMirar({ app, carpeta, puerto, fetchFn, codigoDeFallo, tm
  * Rehearses the new `app` on a private copy of the ledger at `libro`: migrate it with the new code, start the new
  * server on it and open «Tu registro». The copy never leaves a private temporary folder and is always removed.
  * `trabajo` is the folder the copy of the ledger and the server's TMPDIR live in: the volume when it is active, the system's temporary folder otherwise.
- * `puerto` fixes the port the rehearsal server listens on (a free random one by default).
+ * `puerto` fixes the port the rehearsal server listens on (by default a free one drawn from `PUERTOS_DE_ENSAYO`).
  * @throws falloVersion("version-ensayo-migracion") when the migration fails, `version-ensayo-arranque` when it does not start.
  */
 export async function ensayarVersionNueva({ app, libro, fetchFn, puerto = null, trabajo = tmpdir() }) {
