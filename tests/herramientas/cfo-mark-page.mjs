@@ -1,8 +1,10 @@
-// cfo-mark-page — the «Tu CFO» page in each state of its mark, and what the mark draws, read from the page.
+// cfo-mark-page — the «Tu CFO» page in each state of its mark, and what the mark and the icon of its destination draw,
+// read from the page.
 //
 // No ledger is opened: the screen is a function of what the chat holds, and every word here is invented.
 import assert from "node:assert/strict";
 import { cfoPage } from "../../scripts/lib/app-local/pantallas/cfo.mjs";
+import { RUTAS } from "../../scripts/lib/app-local/contrato.mjs";
 
 const TURN = { pregunta: "¿Me alcanza este mes?", respuesta: "Respuesta inventada para un hogar sintético." };
 const THREAD = "a".repeat(32);
@@ -54,4 +56,26 @@ export function orbitsOf(page) {
         sense: /--sense:(normal|reverse)(?:;|$)/.exec(style)?.[1], ink: Number(/--ink:([\d.]+)(?:;|$)/.exec(style)?.[1]),
       };
     });
+}
+
+/**
+ * The icon of the «Tu CFO» destination in each navigation bar, top bar first: `{ bar, svg, box, line, points, eyes }`.
+ * `box` is the side of its square drawing, whose origin is its top left corner; `line` its stroke width; `points` the
+ * `[x, y]` of its wave; `eyes` the `{ cx, cy, rx, ry }` of each eye.
+ */
+export function iconsOf(page) {
+  const links = [...page.matchAll(new RegExp(`<a( class="destino")? href="${RUTAS.cfo}"[^>]*>(<svg[^>]*>[\\s\\S]*?</svg>)`, "g"))];
+  return links.map(([, destination, svg]) => {
+    const box = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg);
+    assert.ok(box && box[1] === box[2], "the icon's drawing is a square from the origin");
+    const wave = /<path class="cf-icon-orbit" d="M([^"]*)Z"\/>/.exec(svg);
+    assert.ok(wave, "the icon draws its orbit as one closed path");
+    const numbers = wave[1].trim().split(/\s+/).map(Number);
+    assert.ok(numbers.length % 2 === 0 && numbers.every(Number.isFinite), "the wave is a list of points");
+    return {
+      bar: destination ? "top bar" : "tab bar", svg, box: Number(box[1]), line: Number(/stroke-width="([\d.]+)"/.exec(svg)?.[1]),
+      points: Array.from({ length: numbers.length / 2 }, (_, i) => [numbers[2 * i], numbers[2 * i + 1]]),
+      eyes: [...svg.matchAll(/<ellipse cx="([\d.]+)" cy="([\d.]+)" rx="([\d.]+)" ry="([\d.]+)"\/>/g)].map(([, cx, cy, rx, ry]) => ({ cx: Number(cx), cy: Number(cy), rx: Number(rx), ry: Number(ry) })),
+    };
+  });
 }
