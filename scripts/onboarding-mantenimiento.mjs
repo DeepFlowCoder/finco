@@ -53,9 +53,8 @@ import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync } fr
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { validarPresupuesto, validarSlotFill, validarMetaUpdate, montoACentavos, conteoReportado, filaResultante } from "./lib/onboarding-mantenimiento.mjs";
+import { validarPresupuesto, validarSlotFill, validarMetaUpdate, montoACentavos, conteoReportado, filaResultante, ARREGLO } from "./lib/onboarding-mantenimiento.mjs";
 import { crearSesion, estadoVigente } from "./lib/onboarding-sesion.mjs";
-import { planDeQuitarTarjeta, GLOSA_DE_QUITAR } from "./lib/quitar-entidad.mjs";
 import { proyectarEntidades, parseSlotEntidad } from "./lib/onboarding-proyeccion.mjs";
 import { abrirLedgerLectura, openLedger, migrate, persistirModelo, leerModeloMaterializado, contarEntidad, marcarVerificacion, borrarVerificacion, exigirEscrituraSegura, leerIngresos, leerPrestaciones, leerCuentas, leerGastosFijos, leerSeguros, leerParticipantes, leerMetasModelo } from "./lib/ledger.mjs";
 import { CAMPOS_GASTO_FIJO, CAMPOS_EVENTO, efectoDeGastoFijo } from "./lib/gasto-fijo.mjs";
@@ -65,18 +64,17 @@ import {
   estadoDeIngreso, efectoDePrestacion, notaDeCalendario,
 } from "./lib/perfil-laboral.mjs";
 import { CAMPOS, FUENTES_QUE_VERIFICAN, motivoSinValor, GLOSA_DE_SIN_VALOR } from "./lib/verificacion.mjs";
-import { retirarEntidad, reactivarEntidad, leerRetiradas, leerTarjetas, leerPrestamos, filaDeEntidad, tablaExiste, insumosDeQuitarTarjeta, borrarRestosDeEntidad, desfaseDelModelo } from "./lib/ledger.mjs";
+import { retirarEntidad, reactivarEntidad, leerRetiradas, leerTarjetas, leerPrestamos, filaDeEntidad, tablaExiste } from "./lib/ledger.mjs";
 import { vaciamientosDelModelo, lineasDeVaciamiento, MOTIVO_VACIAMIENTO } from "./lib/vaciamiento-modelo.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { mapaDeEmisores, planDeInstituciones } from "./lib/puente-emisores.mjs";
 import { etiquetasEquivalentes, normalizarEtiqueta } from "./lib/identidad-entidad.mjs";
 import { ejecutarSetDeclaracion } from "./lib/set-declaracion-cli.mjs";
-import { leerPagosHechos, guardarPagoHecho, pagoHechoVivoIdentico, retirarPagoHecho, evidenciaDePagosHechos } from "./lib/ledger.mjs";
-import { erroresDePagoHecho, evaluarPagosHechos, montoDelModelo, GLOSA_DE_ERROR_DE_PAGO, GLOSA_DE_ESTADO, MOTIVOS_DE_RETIRO, MOTIVOS_DE_PAGO_HECHO } from "./lib/pago-hecho.mjs";
-import { leerModeloPagos } from "./lib/pagos-disco.mjs";
+import { ejecutarPagoHecho } from "./lib/pago-hecho-cli.mjs";
+import { ejecutarQuitarTarjeta } from "./lib/quitar-tarjeta-cli.mjs";
 import { exigirDbStoreParejos, registrarInvocacionEscritura } from "./lib/escritura-real.mjs";
 import { parseAmountToCentavos } from "./lib/ingesta.mjs";
-import { CAMPOS_SEGURO, TIPOS_SEGURO, ESTADOS_SEGURO, PERIODICIDADES } from "./lib/seguros.mjs";
+import { CAMPOS_SEGURO } from "./lib/seguros.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 import { esCampoMigrado, camposMigrados, canalDeFuente, evidenciaDeNota, observacionHistorica, textoDeColumna, claveDeAlcance, solicitudAbierta, FUENTES_CON_FECHA, ACTOS_DE_RESOLUCION, NOMBRES_DE_ESTADO } from "./lib/dato-resolucion.mjs";
 import { datosDeResolucion, proyeccionResuelta, leerSolicitudesDato, leerVerificaciones } from "./lib/ledger.mjs";
@@ -169,88 +167,6 @@ function fail(cats) {
   for (const c of cats) if (ARREGLO[c]) console.error(`  ${c}: ${ARREGLO[c]}`);
   process.exit(1);
 }
-
-// El arreglo CONCRETO de cada rechazo del perfil laboral. Una categoría sola ("[modelo-sin-
-// bruto]") le dice al usuario que algo está mal pero no qué tecla apretar, y una compuerta que
-// no nombra la salida se termina esquivando. Leak-safe: nombres de bandera y ETIQUETAS del
-// modelo (las mismas que el usuario escribió), jamás un monto.
-const ARREGLO = {
-  "tipo-seguro-requerido":   `--tipo acepta: ${[...TIPOS_SEGURO].join(" | ")}.`,
-  "tipo-seguro-invalido":    `--tipo acepta: ${[...TIPOS_SEGURO].join(" | ")}.`,
-  "estado-seguro-requerido": `--estado acepta: ${[...ESTADOS_SEGURO].join(" | ")}.`,
-  "estado-seguro-invalido":  `--estado acepta: ${[...ESTADOS_SEGURO].join(" | ")}.`,
-  "periodicidad-seguro-invalida": `--periodicidad-pago acepta: ${[...PERIODICIDADES].join(" | ")}.`,
-  "estado-con-prima":        "un seguro no-contratado o cancelado es una AUSENCIA: sin prima, periodicidad, vigencia, suma, deducible ni coaseguro.",
-  "titular-seguro-inexistente": "--titular es el nombre de un participante del modelo; sin --titular el seguro es del hogar.",
-  "modalidad-requerida":     "decláralo con --modalidad modelo (tienes el bruto) o --modalidad observado (tienes el neto de un recibo).",
-  "modalidad-invalida":      "--modalidad acepta exactamente: modelo | observado.",
-  "modelo-sin-bruto":        "modalidad=modelo se sostiene en el BRUTO: agrega --bruto <MXN> (o pasa a --modalidad observado si lo que tienes es el neto).",
-  "observado-sin-neto":      "modalidad=observado se sostiene en el NETO del recibo: agrega --neto <MXN>.",
-  "titular-requerido":       "--titular <etiqueta-de-ingreso>: una prestación cuelga de un ingreso.",
-  "tipo-requerido":          "--tipo acepta: fondo_ahorro | vales | prima_vacacional | bono.",
-  "tipo-invalido":           "--tipo acepta: fondo_ahorro | vales | prima_vacacional | bono.",
-  "clase-flujo-requerida":   "--clase-flujo acepta: entrada-real | transferencia-interna | reduce-vida | latente.",
-  "clase-flujo-invalida":    "--clase-flujo acepta: entrada-real | transferencia-interna | reduce-vida | latente.",
-  "cuenta-destino-requerida": "una transferencia interna tiene que decir A DÓNDE acumula: --cuenta-destino <etiqueta-de-cuenta>.",
-  "desde-requerido":         "una prestación que reduce la vida tiene que decir DESDE CUÁNDO: --desde YYYY-MM.",
-  "base-neto-invalida":      "--base-neto acepta: neto-ya-descuenta-aporte | neto-incluye-aporte.",
-  // Enmienda 2026-09-05 — el calendario de entradas. Cada categoría nombra la tecla, porque una
-  // compuerta que no dice por dónde se sale se termina esquivando.
-  "periodicidad-pago-invalida":  "--periodicidad-pago acepta: mensual | quincenal. (catorcenal y semanal NO son días del mes: piden otra forma, no otro valor acá.)",
-  "quincenal-sin-primer-dia":    "un pago quincenal son DOS entradas al mes: agrega --dia-pago <1-31> (el primero de los dos).",
-  "quincenal-sin-segundo-dia":   "un pago quincenal son DOS entradas al mes: agrega --dia-pago-2 <1-31> (el segundo). Con uno solo, la mitad de las entradas no existiría.",
-  "quincena-con-dias-iguales":   "los dos días de la quincena tienen que ser DISTINTOS: dos entradas el mismo día no es una quincena, es el mismo dato capturado dos veces.",
-  "segundo-dia-en-pago-mensual": "--dia-pago-2 sólo tiene sentido con --periodicidad-pago quincenal. Bajo pago mensual nadie lo leería.",
-  "segundo-dia-sin-periodicidad": "--dia-pago-2 necesita que digas cada cuándo te pagan: agrega --periodicidad-pago quincenal.",
-  // SPEC-FINANZAS§2 (enmienda 2026-09-06) — el lado del gasto fijo. Cada categoría nombra la
-  // tecla, por el mismo motivo: una compuerta que no dice por dónde se sale se termina esquivando.
-  "clase-gasto-invalida":
-    "--clase-flujo de un gasto fijo acepta: gasto-real | transferencia-interna. (las clases del ingreso —entrada-real, reduce-vida, latente— NO aplican a un gasto.)",
-  "periodicidad-gasto-invalida": "--periodicidad acepta mensual | anual.",
-  "valor-invalido-para-de_gasto": "--de-gasto acepta si | no; sólo tú declaras qué cuenta usas para gastar.",
-  "valor-invalido-para-periodicidad": "--periodicidad acepta mensual | anual.",
-  "mes-de-pago-requerido": "Un gasto anual exige --mes-de-pago de 1 a 12.",
-  "valor-invalido-para-mes_de_pago": "--mes-de-pago acepta un mes de 1 a 12.",
-  "mes-de-pago-sin-anual": "--mes-de-pago exige --periodicidad anual.",
-  "valor-invalido-para-pago_minimo":
-    "--pago-minimo es un importe en pesos, cero o positivo (cero es un hecho: una tarjeta sin saldo no tiene mínimo). No lleva signo.",
-  "valor-invalido-para-pago_mensual":
-    "--pago-mensual es la mensualidad que imprime el CONTRATO, un importe en pesos mayor que cero, sin signo (por STDIN: --pago-mensual -).",
-  "valor-invalido-para-prioritaria":
-    "--prioritaria acepta exactamente: si | no. (marca UNA deuda concreta para la excepción del orden de payoff; la desmarcas con --prioritaria no.)",
-  // Recibo 0310 — un alta entera: varios importes por STDIN en un acto. (`monto-stdin-ausente` no
-  // lleva arreglo a propósito: ya existía, y el camino de un importe dice lo mismo que siempre.)
-  "monto-stdin-sin-nombre":
-    "con varios importes por STDIN cada renglón dice de quién es: `bandera=importe` (p. ej. limite=40,000). Un importe suelto no se adivina.",
-  "monto-stdin-no-pedido":
-    "un renglón de STDIN nombra una bandera que no pediste con `-`: pídela en la línea de comandos (--<bandera> -) o quita el renglón.",
-  "monto-stdin-repetido":
-    "dos renglones de STDIN para la misma bandera: deja uno solo.",
-  "institucion-requerida-para-alta":
-    "una tarjeta nueva necesita --institucion <carpeta>. Es el vínculo exacto con sus estados; no se deriva del parecido de su etiqueta.",
-  "cuenta-destino-sin-transferencia":
-    "--cuenta-destino sólo tiene sentido con --clase-flujo transferencia-interna. Bajo gasto-real nadie lo leería: el dinero se consume y no acumula en ningún lado.",
-  "cuenta-destino-sin-clase":
-    "--cuenta-destino necesita que digas qué le pasa al dinero: agrega --clase-flujo transferencia-interna (o quita el destino).",
-  // SPEC-finanzas§horizontes-H2 — la puerta de `meta`. Mismo criterio: cada rechazo nombra la tecla.
-  "objetivo-por-argv":
-    "el OBJETIVO de una meta llega por STDIN (una línea, en pesos), nunca por argumento: así no queda en el historial ni en ps. Usa sh ops/metas.sh nueva.",
-  "valor-invalido-para-target": "el objetivo es un importe en pesos, cero o positivo, sin signo (por STDIN).",
-  "target-invalido": "el objetivo es un importe en pesos, cero o positivo, sin signo (por STDIN).",
-  "valor-invalido-para-deadline": "--deadline acepta AAAA-MM, AAAA-MM-DD o indefinido (la misma regla que un evento).",
-  "deadline-invalido": "--deadline acepta AAAA-MM, AAAA-MM-DD o indefinido (la misma regla que un evento).",
-  "valor-invalido-para-orden": "--orden es un entero ≥ 1: el lugar de la meta en la cadena.",
-  "orden-invalido": "--orden es un entero ≥ 1: el lugar de la meta en la cadena.",
-  "valor-invalido-para-estado": "--estado acepta exactamente: activa | pausada | cerrada.",
-  "estado-invalido": "--estado acepta exactamente: activa | pausada | cerrada.",
-  "depende-de-si-misma": "una meta no puede depender de sí misma: --depende-de nombra OTRA meta.",
-  "depende-de-ciclo": "esa dependencia cierra un círculo (A espera a B y B espera a A): una cadena así no tiene primer paso.",
-  "orden-repetido": "ese --orden ya lo tiene otra meta: dos metas en el mismo lugar no dicen cuál va primero. Mueve la otra antes, o elige otro número.",
-  "fuente-no-aplica-a-meta": "una meta es una decisión del hogar, no un dato de un documento: no lleva --fuente.",
-  "campo-solo-por-set-meta": "ese campo de una meta entra SÓLO por set-meta (sh ops/metas.sh nueva): sus referencias se juzgan contra el modelo y su objetivo llega por STDIN.",
-  "etiqueta-reservada": `«${LIBRE_DE_DEUDAS}» no es el nombre de una meta: es el valor reservado de --depende-de (el mes en que el camino te deja libre de deudas). Elige otro nombre.`,
-  "libre-de-deudas-ambiguo": `el modelo ya tiene una meta llamada «${LIBRE_DE_DEUDAS}», y depender de ese nombre diría dos cosas: renombra o cierra esa meta antes.`,
-};
 function failConArreglo(cats, { ingresos = [], cuentas = [], metas = [] } = {}) {
   if (ACUSE_JSON) acusarRechazo(cats);
   console.error(`onboarding-mantenimiento: RECHAZADO — [${cats.join(",")}] (nada se escribió)`);
@@ -866,83 +782,8 @@ if (cmd === "reparar-metas-incompletas") {
   process.exit(2);
 }
 
-// QUITAR una tarjeta del modelo (recibo 0252). No es `retirar`: retirar la deja en el modelo y
-// la esconde (reversible, para una tarjeta REAL que se canceló); quitar la SACA, para lo que
-// nunca debió entrar. El store sigue append-only: la baja es una sesión NUEVA (`quitar`) y la
-// historia queda legible. SIMULA por default —qué slots deja de leer, qué marcas y qué baja
-// borra, qué historia conserva— y sólo escribe con `--confirmar`. El juicio entero es
-// `planDeQuitarTarjeta` (PURO); acá sólo se lee, se imprime y se escribe lo que el plan diga.
 if (cmd === "quitar-tarjeta") {
-  // D3 (a) — el par viaja junto cuando se ESCRIBE (recibo 0277). La simulación no escribe y no
-  // se juzga: sólo `--confirmar` exige `--db` y `--store` parejos, antes de abrir o migrar nada.
-  if (a.confirmar) {
-    registrarInvocacionEscritura("onboarding-mantenimiento quitar-tarjeta", { entidad: "tarjeta", recursos: recursosDeEscritura() });
-    exigirDbStoreParejos(a, { quien: "onboarding-mantenimiento" });
-  }
-  const dbPath = a.db || dbDefault();
-  const store = a.store || STORE_SES();
-  for (const [ruta, motivo] of [[store, "store-ausente"], [dbPath, "modelo-ausente"]]) {
-    if (!existsSync(ruta)) {
-      console.error(`onboarding-mantenimiento: RECHAZADO — [${motivo}] no existe ${ruta} (nada se escribió)`);
-      process.exit(1);
-    }
-  }
-  const leerSesiones = () => readFileSync(store, "utf8").split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
-  const db = openLedger(dbPath);
-  const generadoEn = new Date().toISOString();
-  const hash = `quitar-${createHash("sha256").update(`tarjeta|${a.etiqueta ?? ""}|${generadoEn}`).digest("hex").slice(0, 16)}`;
-  const armarPlan = () => {
-    const sesiones = leerSesiones();
-    const desfase = desfaseDelModelo(db, proyectarEntidades(estadoVigente(sesiones)), MIGRATIONS);
-    return planDeQuitarTarjeta({ etiqueta: a.etiqueta, sesiones, ledger: insumosDeQuitarTarjeta(db, a.etiqueta ?? ""), desfase, generadoEn, hash });
-  };
-  // El primer plan es de SÓLO LECTURA (no migra: tolera una base vieja), así que un rechazo no
-  // toca un byte. Escribir sí migra, y con la base al día el plan se vuelve a armar sobre lo
-  // que de verdad se va a tocar.
-  let plan = armarPlan();
-  if (plan.ok && a.confirmar) {
-    exigirEscrituraSegura(dbPath, "onboarding-mantenimiento");
-    migrate(db, MIGRATIONS);
-    plan = armarPlan();
-  }
-
-  if (!plan.ok) {
-    console.error(`onboarding-mantenimiento: RECHAZADO — [${plan.motivo}] (nada se escribió)`);
-    console.error(`  ${GLOSA_DE_QUITAR[plan.motivo] ?? plan.motivo}`);
-    const d = plan.detalle || {};
-    if (d.tarjetas) console.error(`  tarjetas en el modelo: ${d.tarjetas.join(", ") || "(ninguna)"}`);
-    if (d.instituciones) console.error(`  institución: ${d.instituciones.join(", ")} · estados=${d.estados} · aserciones=${d.aserciones} · movimientos=${d.transacciones}`);
-    if (d.declaraciones) console.error(`  declaraciones sobre ella: ${d.declaraciones}`);
-    for (const x of d.desfase || []) console.error(`  pendiente en el store: ${x.tabla}/${x.clave} ${x.tipo === "difiere" ? `[${x.columnas.join(",")}]` : `(${x.tipo} en el ledger)`}`);
-    process.exit(1);
-  }
-
-  const verif = plan.verificaciones.map((v) => `${v.campo}(${v.fuente})`);
-  console.log(`onboarding-mantenimiento: QUITAR tarjeta/${plan.etiquetas.join(" + ")} — ${a.confirmar ? "CONFIRMADO" : "SIMULACIÓN"}`);
-  console.log(`  institución: ${plan.instituciones.length ? plan.instituciones.join(", ") : "(ninguna)"} · estados, aserciones y movimientos ligados: 0`);
-  console.log(`  store: la baja deja de leer ${plan.slots.n} slot(s) [${plan.slots.campos.join(",")}] de ${plan.slots.sesiones.length} sesión(es): ${plan.slots.sesiones.join(", ")}`);
-  console.log("         (append-only: esas sesiones NO se reescriben; la baja es una sesión nueva)");
-  console.log(`  modelo: tarjetas ${plan.conteos.antes} → ${plan.conteos.despues}; ninguna otra entidad cambia (simulado)`);
-  console.log(`  verificaciones que se borran: ${verif.length ? verif.join(", ") : "(ninguna)"}`);
-  console.log(`  baja de 'retirar' que se borra: ${plan.retiradas.length ? plan.retiradas.join(", ") : "(ninguna)"}`);
-  console.log(`  snapshots de deuda que la nombran: ${plan.snapshots} (historia: NO se tocan)`);
-
-  if (!a.confirmar) {
-    console.log("  SIMULACIÓN — no se escribió nada. Para quitarla, repite con --confirmar.");
-    process.exit(0);
-  }
-
-  const r = reproyectar(store, dbPath, plan.baja);
-  const borrados = borrarRestosDeEntidad(r.db, { entidad: "tarjeta", etiquetas: plan.etiquetas });
-  // Se COMPRUEBA, no se supone: la tarjeta ya no sale del ledger (ni retirada) y el conteo es el
-  // que la simulación predijo.
-  const siguen = leerTarjetas(r.db, { incluirRetiradas: true }).filter((t) => plan.etiquetas.some((e) => etiquetasEquivalentes(e, t.etiqueta)));
-  if (siguen.length || r.conteos.tarjeta !== plan.conteos.despues) {
-    console.error(`onboarding-mantenimiento: ERROR — [verificacion-post-escritura] la tarjeta sigue en el modelo o el conteo no es el simulado (tarjetas=${r.conteos.tarjeta})`);
-    process.exit(1);
-  }
-  console.log(`  QUITADA — baja ${plan.baja.sesion_id} en el store; re-proyectado (tarjeta=${r.conteos.tarjeta}); verificaciones borradas=${borrados.verificaciones} · bajas borradas=${borrados.retiradas}`);
-  process.exit(0);
+  ejecutarQuitarTarjeta({ a, dbDefault, STORE_SES, MIGRATIONS, recursosDeEscritura, reproyectar });
 }
 
 // SPEC-tablero§14-H, D2 — las DECLARACIONES se guardan, fechadas (migración 0031). No pasan por
@@ -955,140 +796,8 @@ if (cmd === "set-declaracion") {
   ejecutarSetDeclaracion({ a, cmd, json: ACUSE_JSON, acusarRechazo, dbDefault: dbDefault(), migrations: MIGRATIONS });
 }
 
-// SPEC-finanzas§pago-hecho — «YA LO PAGUÉ». La ÚNICA escritura de `pago_hecho` (migración 0037):
-// la terminal (`sh ops/pagos.sh pague`) y la app local (acto `acciones/pagos-hechos.mjs`, por este
-// CLI como hijo con `--json`) escriben por acá, así que la misma marca deja los MISMOS bytes.
-//   · el MONTO llega por STDIN —jamás por argv: `--monto`/`--valor` se rechazan por su nombre— o,
-//     con `--del-modelo`, es el que el modelo YA prevé para ese tipo (`montoDelModelo`): reteclear un
-//     número que el modelo tiene es el dedazo que el carril de atestiguar existe para no cometer;
-//   · la fuente es SIEMPRE `declarado` (no hay bandera para cambiarla);
-//   · el ESTADO no se escribe: se DERIVA contra la evidencia, y se dice en el acto (una marca sobre
-//     algo que un estado ya cubre nace resuelta: no resta nada).
-// La salida no lleva montos. Con `--json`, UNA línea por stdout (el contrato hijo↔app).
 if (cmd === "marcar-pago" || cmd === "retirar-pago") {
-  const json = Boolean(a.json);
-  const hoyReal = hoyLocal();
-  const ARREGLO_PAGO = {
-    "monto-por-argv": "el monto llega por STDIN (una línea, en pesos), nunca por argumento: así no queda en el historial. Usa sh ops/pagos.sh pague.",
-    "fuente-no-aplica": "una marca de pago es SIEMPRE `declarado`: no hay fuente que elegir.",
-    "del-modelo-sin-tipo": "--del-modelo sólo vale con un tipo que el modelo prevé: minimo o pngi (tarjeta), previsto (préstamo o gasto fijo).",
-    "modelo-ilegible": "no se pudo armar el modelo de pagos para tomar el monto: tecléalo (tipo otro, o el mismo tipo sin --del-modelo).",
-    "sin-ledger": "no hay ledger en esa ruta: una marca es de una deuda del modelo.",
-    "entidad-desconocida": "--etiqueta tiene que ser una deuda VIVA del modelo (la lista va arriba).",
-    "marca-duplicada": "ya hay una marca VIVA idéntica (misma deuda, fecha y monto): no se cuenta el pago dos veces.",
-    "id-invalido": "--id <n>: el número de la marca (sh ops/pagos.sh pagos los lista).",
-    "marca-inexistente": "no hay una marca con ese número.",
-    "ya-retirada": "esa marca ya está retirada.",
-    ...GLOSA_DE_ERROR_DE_PAGO,
-    ...MOTIVOS_DE_PAGO_HECHO,
-  };
-  const fallar = (cats, extra = {}) => {
-    if (json) console.log(JSON.stringify({ version: 1, ok: false, accion: cmd, motivo: cats[0], errores: cats, ...extra }));
-    else {
-      console.error(`onboarding-mantenimiento: RECHAZADO — [${cats.join(",")}] (leak-safe: categorías, nunca el monto; nada se escribió)`);
-      for (const c of cats) if (ARREGLO_PAGO[c]) console.error(`  ${c}: ${ARREGLO_PAGO[c]}`);
-    }
-    process.exit(1);
-  };
-  if (a.monto != null || a.valor != null) fallar(["monto-por-argv"]);
-  if (a.fuente != null) fallar(["fuente-no-aplica"]);
-  const dbPath = a.db || dbDefault();
-  if (!existsSync(dbPath)) fallar(["sin-ledger"]);
-
-  if (cmd === "retirar-pago") {
-    const id = /^\d+$/.test(String(a.id ?? "")) ? Number(a.id) : null;
-    const errs = [];
-    if (id == null) errs.push("id-invalido");
-    if (!MOTIVOS_DE_RETIRO.includes(a.motivo)) errs.push("motivo-invalido");
-    if (errs.length) fallar(errs);
-    const db = openLedger(dbPath);
-    exigirEscrituraSegura(dbPath, "onboarding-mantenimiento"), migrate(db, MIGRATIONS);
-    const fila = leerPagosHechos(db).find((x) => x.id === id);
-    if (!fila) fallar(["marca-inexistente"]);
-    if (fila.retirado_en != null) fallar(["ya-retirada"]);
-    retirarPagoHecho(db, { id, motivo: a.motivo, fecha: hoyReal });
-    const despues = leerPagosHechos(db).find((x) => x.id === id);
-    if (despues?.retirado_en !== hoyReal) fallar(["marca-inexistente"]);
-    if (json) console.log(JSON.stringify({ version: 1, ok: true, accion: cmd, id, entidad: fila.entidad, etiqueta: fila.etiqueta, fecha: fila.fecha, estado: "retirado", motivo: a.motivo, retirado_en: hoyReal }));
-    else {
-      console.log(`onboarding-mantenimiento: RETIRADA — marca #${id} · ${fila.entidad} ${fila.etiqueta} · pagada el ${fila.fecha} · motivo ${a.motivo}`);
-      console.log(`  ${GLOSA_DE_ESTADO.retirado}.`);
-    }
-    process.exit(0);
-  }
-
-  // ── marcar-pago ──
-  const delModelo = Boolean(a["del-modelo"]);
-  let centavos;
-  if (delModelo) {
-    if (!["minimo", "pngi", "previsto"].includes(a.tipo)) fallar(["del-modelo-sin-tipo"]);
-    // La FORMA se juzga antes de tocar el modelo: un tipo que no aplica a la entidad no es un monto
-    // que falte, es otra pregunta (y se dice con su nombre).
-    const forma = erroresDePagoHecho({ entidad: a.entidad, etiqueta: a.etiqueta ?? null, fecha: a.fecha ?? null, tipo: a.tipo, centavos: 1 }, { hoy: hoyReal });
-    if (forma.length) fallar(forma);
-    const leido = leerModeloPagos({ dbPath, raiz: null, hoy: hoyReal, quien: "onboarding-mantenimiento" });
-    if (!leido.ok) fallar(["modelo-ilegible"]);
-    const r = montoDelModelo(leido.modelo, { entidad: a.entidad, etiqueta: a.etiqueta, tipo: a.tipo });
-    if (!r.ok) fallar([r.motivo === "entidad-desconocida" ? "entidad-desconocida" : "modelo-ilegible"], { motivo_del_modelo: r.motivo });
-    centavos = r.centavos;
-  } else {
-    let entrada = "";
-    try { entrada = readFileSync(0, "utf8"); } catch { /* sin stdin */ }
-    const linea = (entrada.split(/\r?\n/)[0] ?? "").trim().replace(/^\$/, "").replace(/\s+/g, "");
-    centavos = parseAmountToCentavos(linea) ?? NaN;
-  }
-  const marca = { entidad: a.entidad, etiqueta: a.etiqueta ?? null, fecha: a.fecha ?? null, centavos, tipo: a.tipo, declarado_en: hoyReal, traspaso_de: a["traspaso-de"] ?? null };
-  const errores = erroresDePagoHecho(marca, { hoy: hoyReal });
-  if (errores.length) fallar(errores);
-
-  const db = openLedger(dbPath);
-  exigirEscrituraSegura(dbPath, "onboarding-mantenimiento"), migrate(db, MIGRATIONS);
-  // La etiqueta se resuelve contra las deudas VIVAS por el cotejo de identidad y se guarda con la
-  // CANÓNICA del modelo: el índice único y los mapas de efecto cruzan por ella.
-  const vivas = (marca.entidad === "tarjeta" ? leerTarjetas(db) : marca.entidad === "prestamo" ? leerPrestamos(db) : leerGastosFijos(db)).map((x) => x.etiqueta);
-  const canonica = vivas.find((e) => e === marca.etiqueta) ?? vivas.find((e) => etiquetasEquivalentes(e, marca.etiqueta));
-  if (!canonica) {
-    if (!json) console.error(`  ${marca.entidad} vivas en el modelo: ${vivas.join(", ") || "(ninguna)"}`);
-    fallar(["entidad-desconocida"]);
-  }
-  marca.etiqueta = canonica;
-  // §pago-hecho-6: el préstamo de un traspaso es uno VIVO del modelo y se guarda con su etiqueta
-  // canónica; uno que no existe no se adivina (bajaría la tarjeta sin subir ninguna deuda).
-  if (marca.traspaso_de != null) {
-    const prestamos = leerPrestamos(db).map((x) => x.etiqueta);
-    const de = prestamos.find((e) => e === marca.traspaso_de) ?? prestamos.find((e) => etiquetasEquivalentes(e, marca.traspaso_de));
-    if (!de) {
-      if (!json) console.error(`  préstamos vivos en el modelo: ${prestamos.join(", ") || "(ninguno)"}`);
-      fallar(["traspaso-sin-prestamo"]);
-    }
-    marca.traspaso_de = de;
-  }
-  const previa = pagoHechoVivoIdentico(db, marca);
-  if (previa != null) fallar(["marca-duplicada"], { id: previa });
-  const id = guardarPagoHecho(db, marca);
-  // EL ESTADO, DERIVADO EN EL ACTO contra la evidencia que el ledger ya tiene (la misma función del
-  // modelo): una marca sobre algo que un estado ya cubre nace resuelta, y se dice.
-  const ev = evaluarPagosHechos({
-    marcas: leerPagosHechos(db), tarjetas: leerTarjetas(db), evidencia: evidenciaDePagosHechos(db),
-    prestamos: leerPrestamos(db), gastosFijos: leerGastosFijos(db),
-  }).find((x) => x.id === id);
-  if (!ev) fallar(["marca-inexistente"]);
-  if (json) {
-    console.log(JSON.stringify({
-      version: 1, ok: true, accion: cmd, id, entidad: ev.entidad, etiqueta: ev.etiqueta, fecha: ev.fecha, tipo: ev.tipo,
-      declarado_en: ev.declarado_en, del_modelo: delModelo, estado: ev.estado, por: ev.por, aplica: ev.aplica, alerta: ev.alerta, motivo: ev.motivo,
-      traspaso_de: ev.traspaso_de ?? null,
-    }));
-  } else {
-    const por = ev.por ? ` por ${ev.por}` : "";
-    console.log(`onboarding-mantenimiento: MARCADO — pago #${id} · ${ev.entidad} ${ev.etiqueta} · el ${ev.fecha} · ${ev.tipo}${delModelo ? " (monto del modelo)" : ""}`);
-    console.log(`  estado: ${ev.estado}${por} — ${ev.glosa}.`);
-    if (ev.glosa_motivo) console.log(`  ${ev.motivo}: ${ev.glosa_motivo}.`);
-    if (!ev.aplica) console.log("  no resta nada: el documento ya decide esa cifra (manda el documento).");
-    if (ev.traspaso_de) console.log(`  por traspaso del préstamo ${ev.traspaso_de}: ${MOTIVOS_DE_PAGO_HECHO["por-traspaso"]}.`);
-    console.log("  fuente: declarado (registra, no verifica; el monto vive sólo en el ledger, gitignored).");
-  }
-  process.exit(0);
+  ejecutarPagoHecho({ a, cmd, dbDefault, MIGRATIONS });
 }
 
 if (cmd === "presupuesto-set") {
