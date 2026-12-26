@@ -364,7 +364,6 @@ const CSS_TABLERO_PLEGABLES = `
 .tablero .grid2:has(>.hoy) .hoy-arriba{order:0;background:var(--t-sup);border:1px solid var(--t-linea);border-radius:var(--r-3);padding:var(--sp-4);container-type:inline-size}
 .tablero .grid2:has(>.hoy)>[data-seccion=t-proximos]{order:1}
 .tablero .grid2:has(>.hoy) .hoy-resto{display:flex;flex-direction:column;gap:var(--sp-2);order:2;background:var(--t-sup);border:1px solid var(--t-linea);border-radius:var(--r-3);padding:var(--sp-4);min-width:0}
-.tablero .hoy-cifras .datos{border-top:0;padding-top:0}
 .tablero .grid2:has(>.hoy) .hoy-cifras{display:block;order:0;background:var(--t-sup);border:1px solid var(--t-linea);border-radius:var(--r-3);padding:var(--sp-4);min-width:0}
 .tablero .grid2:has(>.hoy) .hoy-resto>.pills{order:1}
 .tablero .grid2:has(>.hoy) .hoy-resto>.plegable-tel{order:2}
