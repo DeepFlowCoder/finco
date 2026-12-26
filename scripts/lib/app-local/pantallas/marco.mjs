@@ -216,6 +216,12 @@ td.num,.conteo{font-family:var(--t-cifra);font-weight:600;font-variant-numeric:t
 .marca-hueco{border:1px dashed var(--t-ojo);border-radius:var(--r-2);padding:var(--sp-2) var(--sp-4);margin:var(--sp-3) 0;font-size:var(--t-sm);line-height:1.45;overflow-wrap:anywhere}
 .marca-hueco .clase{color:var(--t-ojo-texto);font-weight:600;white-space:nowrap}
 .acuse{border:1px solid var(--t-bien);background:var(--caja);padding:var(--sp-3) var(--sp-4);border-radius:var(--r-2);margin:0 0 var(--sp-4)}
+.acuse.acuse-ojo{border-color:var(--t-ojo);background:var(--t-bg)}
+.acuse .acuse-titulo{font-weight:700;color:var(--t-ojo-texto);margin:0 0 var(--sp-2)}
+.acuse .acuse-fila{margin:0 0 var(--sp-2);overflow-wrap:anywhere}
+.acuse .acuse-fila:last-child{margin-bottom:0}
+.acuse .acuse-archivo{font-size:var(--t-xs);color:var(--suave)}
+.acuse .botones{margin:var(--sp-2) 0 0}
 .movs{list-style:none;margin:0;padding:0}
 .mov{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:2px var(--sp-3);align-items:start;padding:var(--sp-3) 0;border-top:1px solid var(--linea)}
 .mov:first-child{border-top:0}
@@ -433,7 +439,8 @@ ${nav}
 <div class="cabeza-fin">${MARCA_DE_MONTOS}${botonApagar()}</div>
 </div>`;
   const avisos = [
-    acuse ? `<div class="acuse">${esc(acuse)}</div>` : "",
+    // Un acuse es una frase (éxito) o `{ tono: "ojo", html }`: lo que no entró se dice en el tono de advertencia, con su salida.
+    !acuse ? "" : typeof acuse === "string" ? `<div class="acuse">${esc(acuse)}</div>` : `<div class="acuse acuse-${esc(acuse.tono)}" role="status">${acuse.html}</div>`,
     ...huecos.map(bloqueHueco),
   ].filter(Boolean).join("\n");
   // Toda pantalla abre con la cabeza del kit (0357, 0363), sin subtítulo de sistema.

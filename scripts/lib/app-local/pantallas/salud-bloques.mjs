@@ -46,7 +46,7 @@ export function bloqueFaltantes(s) {
   let cuerpo;
   if (!d) cuerpo = falta("No se pudo leer la carpeta de estados. No se puede decir cuáles faltan.");
   else if (!d.filas.length) cuerpo = falta("Todavía no hay cuentas con estados reconocibles ni tarjetas o cuentas con carpeta en tu registro.");
-  else cuerpo = `<p><b>${d.total.nFaltan} estados por bajar · ${d.total.nVencidos} vencidos</b></p>`
+  else cuerpo = `<p><b>${d.total.nFaltan || d.total.nVencidos ? `${d.total.nFaltan} estados por bajar · ${d.total.nVencidos} vencidos` : "Nada por bajar"}</b></p>`
     + `<p class="sal-nota">Vencido: el corte pasó hace ${d.graciaDias} días o más y el estado sigue sin bajar. Una tarjeta o cuenta de tu registro sin ningún estado aparece con el primero que se le pide: el más reciente que ya publicó su banco.</p>`
     + `<ul class="sal-cuentas">${d.filas.map((f) => {
       const pendientes = f.faltan.filter((m) => !f.vencidos.some((v) => v.periodo === m));

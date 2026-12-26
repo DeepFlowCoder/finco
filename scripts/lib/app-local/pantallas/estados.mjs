@@ -181,6 +181,33 @@ function panelResultados(rs, cuenta) {
 <p class="es-nota">Lo que no entró sigue visible con su motivo: no se cambió ningún importe para hacerlo cuadrar. <a class="k-action" href="${RUTAS.registro}">Seguir con Poner al día →</a></p>`);
 }
 
+/** La salida de un resultado que no entró: leer por OCR o ayudar a revisar la lectura (la misma que su fila de abajo). */
+function salidaDeResultado(r, cuenta) {
+  const p = porQueNoSePudo(r.motivo);
+  if (p.ocr) return r.alias && r.periodo ? botonOcr(r, cuenta) : "";
+  return `<a class="es-enlace" href="${RUTAS.corregir}?institucion=${esc(encodeURIComponent(r.alias))}&amp;periodo=${esc(r.periodo)}">Ayudar a revisar la lectura →</a>`;
+}
+
+/**
+ * El acuse de «Incorporar»: verde sólo si todo entró; si algo no, una advertencia que dice cuál, por qué, qué hacer y su
+ * salida, arriba de todo (el verde decía «entraron» sobre un estado rechazado). Devuelve el acuse que `pagina` dibuja.
+ */
+function acuseDeResultados(rs, texto, cuenta) {
+  if (!rs?.length || rs.every((r) => r.estado === "entro")) return texto;
+  const fuera = rs.filter((r) => r.estado !== "entro");
+  const titulo = rs.length === 1 && fuera[0].periodo
+    ? `⚠ Tu estado de ${esc(mes(fuera[0].periodo))} no entró: 0 de 1`
+    : `⚠ ${fuera.length} de ${rs.length} no entraron`;
+  const fila = (r) => {
+    const donde = `<span class="acuse-archivo">${esc(r.archivo)}${r.periodo ? ` · ${esc(mes(r.periodo))}` : ""} · Queda en su carpeta, en espera.</span>`;
+    if (r.estado === "requiere-ocr") return `<p class="acuse-fila"><b>Espera su lectura por OCR.</b> Es de imagen. ${donde}</p>${botonOcr(r, cuenta)}`;
+    if (r.estado !== "no-entro") return `<p class="acuse-fila"><b>No se ofrece para cargar.</b> ${donde}</p>`;
+    const p = porQueNoSePudo(r.motivo);
+    return `<p class="acuse-fila"><b>${esc(p.porque)}</b> ${esc(p.haz)} ${donde}</p>${salidaDeResultado(r, cuenta)}`;
+  };
+  return { tono: "ojo", html: `<p class="acuse-titulo">${titulo}</p>${fuera.map(fila).join("")}<p class="acuse-archivo">Nada se forzó: ningún importe se cambió para hacerlo cuadrar.</p>` };
+}
+
 function panelOcr(o, cuenta) {
   if (!o || !o.ok) return "";
   return panel("Leer por OCR", `${o.alias} · ${mes(o.periodo)}`, `<p>Lo que entra por OCR es una LECTURA del estado: el cuadre contra sus totales sigue decidiendo y el saldo no nace verificado. Tarda minutos, no segundos.</p>
@@ -213,7 +240,7 @@ export function paginaEstados(e) {
     actual: "registro",
     cuerpo: `${faltan}${arriba}${debajo}${cobertura}`,
     css: `${CSS_SALUD}\n${bandeja ? `${CSS_ESTADOS}\n.es-bandeja{margin-top:16px;min-width:0}\n${bandeja.css}` : CSS_ESTADOS}`,
-    acuse: e.acuse ?? null, huecos: e.huecos ?? [],
+    acuse: acuseDeResultados(e.resultados, e.acuse ?? null, e.cuenta), huecos: e.huecos ?? [],
     refrescar: e.refrescar && bandeja?.enCurso ? REFRESCO_MIENTRAS_CARGA_S : null,
   });
 }

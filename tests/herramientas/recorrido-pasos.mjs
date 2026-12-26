@@ -130,6 +130,18 @@ export async function recorrerHogarNuevo(t, { abrir, conOcr = false, alPaso = ()
     assert.match(r.resultado, /✗ No entró\. Los movimientos que leímos no suman el total que dice el estado/, r.resultado.slice(0, 400));
     assert.equal(leer(A.libro, "SELECT COUNT(*) AS n FROM transaccion")[0].n, antes, "el rechazado no dejó movimientos");
     assert.equal(leer(A.libro, "SELECT COUNT(*) AS n FROM estado_cuenta WHERE institucion = 'bbva' AND periodo = '2026-02'")[0].n, 0);
+    // The announcement is a warning (never the green box), says which statement, why and what next, and carries the action,
+    // all before the first panel of the page.
+    const caja = r.cuerpo.match(/<div class="acuse acuse-ojo"[^>]*>[\s\S]*?<\/div>/)?.[0];
+    assert.ok(caja, "a statement that did not enter is not announced in the warning tone");
+    assert.doesNotMatch(r.cuerpo, /<div class="acuse">/, "the green success box is still drawn");
+    const dicho = textoVisible(caja);
+    assert.match(dicho, /^⚠ Tu estado de feb 2026 no entró: 0 de 1 /, dicho);
+    assert.match(dicho, /Los movimientos que leímos no suman el total que dice el estado/);
+    assert.match(dicho, /bbva-2026-02\.pdf/);
+    assert.match(dicho, /Queda en su carpeta, en espera/);
+    assert.match(caja, /<a class="es-enlace" href="\/corregir\?institucion=bbva&amp;periodo=2026-02">Ayudar a revisar la lectura →<\/a>/);
+    assert.ok(r.cuerpo.indexOf(caja) < r.cuerpo.indexOf('class="es-hoja"'), "the warning is not above the page's first panel");
   });
 
   await paso("3 · the board's first action names the debt, the amount to pay and who says it", async () => {

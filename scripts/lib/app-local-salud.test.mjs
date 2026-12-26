@@ -292,3 +292,14 @@ test("ROJO→VERDE: con todo cargado salvo una cuenta vacía, la cobertura ya no
     assert.notEqual(pctTexto(c), "100%");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+// FINC-218 estado-rechazado: with nothing to download the headline says so instead of «0 estados por bajar · 0 vencidos».
+test("«Qué estados te faltan» dice «Nada por bajar» cuando no falta ni vence nada, y las cifras cuando sí", () => {
+  const fila = { cuenta: "bbva", faltan: [], vencidos: [], nFaltan: 0, nVencidos: 0, sin_estados: false, corteConocido: true, siguiente: null, proximo: "2026-06-05", diasAProximo: 10 };
+  const bloque = (total, filas) => visible(`<body>${bloqueFaltantes({ ledger_leido: true, en_bandeja: null, descargas: { graciaDias: 5, total, filas } })}`);
+  const alDia = bloque({ nFaltan: 0, nVencidos: 0, nCuentasVencidas: 0 }, [fila]);
+  assert.match(alDia, /Nada por bajar/);
+  assert.doesNotMatch(alDia, /0 estados por bajar|0 vencidos/);
+  const pendiente = { ...fila, faltan: ["2026-04"], nFaltan: 1 };
+  assert.match(bloque({ nFaltan: 1, nVencidos: 0, nCuentasVencidas: 0 }, [pendiente]), /1 estados por bajar · 0 vencidos/);
+});
