@@ -379,3 +379,23 @@ newest done payment takes the last slot, the others wait in «Ver todo», and th
 The weekly recommendation (the weekly judge) is unchanged.
 
 **GO:** the captain approved part pago-marcado of FINC-218's plan, with a careful review.
+
+## FC-Entry 112 — a BBVA month without the deferred line is zero only when its own figures prove it
+
+**Amends:** SPEC-F2§D1, only what the BBVA reader measures when a statement prints no «Saldo cargo a meses» line. Before, that
+absence stayed NULL, the payments judge read it as `diferido-no-medido`, and every BBVA month without deferred debt showed only
+the minimum, never the amount to avoid interest.
+
+The reader records `saldo_a_meses = 0` only when the line is absent from both the totals and the flow block, the flow block was
+read and closes (`identidadDelResumen`: opening + charges − payments = «Saldo cargos», and «Saldo cargos» = «Saldo deudor
+total»), and the block's «Saldo deudor total» is the one the totals read. Anything short of that keeps NULL, which the judge
+still reads as unknown, never zero; a printed line is read as before. The payments judge, its `diferido-no-medido` refusal and
+the declared deferred balance do not change, and E1/E2/E3 and the reproduction check already treat NULL and 0 alike.
+
+It applies to BBVA statements loaded after this change: a statement already in the ledger keeps NULL until it is loaded again
+or the next month's arrives. Santander credit, whose reader reads no separate regular balance, is not covered.
+
+Rejected: keeping every absence unknown (those months never show the amount) and reading every absence as zero (a deferred line
+the reader missed would show the whole debt as due).
+
+**GO:** the captain chose «zero only when the statement's own figures prove it» on a decision card, before code.

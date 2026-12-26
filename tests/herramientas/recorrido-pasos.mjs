@@ -166,6 +166,16 @@ export async function recorrerHogarNuevo(t, { abrir, conOcr = false, alPaso = ()
     assert.match(primera, /href="\/pagos#pago-tarjeta-tarjeta-santander"/, "«Ya lo pagué» leads to that debt");
   });
 
+  await paso("3 · a BBVA month without deferred debt shows its amount to pay", async () => {
+    // The BBVA statement of step 2 prints no «saldo cargo a meses» line, and its flow block closes with «saldo cargos»
+    // equal to «saldo deudor total» (1,100.00): the reader measures the deferred balance at zero (FC-Entry 112), so the
+    // amount to avoid interest is the whole debt. Its due day falls after Santander's so the row comes second.
+    const bbva = await altaDeFicha(A.web, { entidad: "tarjeta", modo: "alta", etiqueta: "Tarjeta BBVA", interes: "cobra", "v.institucion": "bbva", "v.saldo": "1100", "f.saldo": "portal", "v.limite": "30000", "f.limite": "portal", "v.corte": "16", "f.corte": "portal", "v.pago": "6", "f.pago": "portal", "v.tasa": "50", "f.tasa": "portal", "v.pago-minimo": "300", "f.pago-minimo": "portal", "fecha.portal": HOY_DIA, fuente_comun: "portal" });
+    assert.ok(bbva.ok, bbva.paso);
+    const filas = (await A.web.get("/tablero")).cuerpo.match(/<article class="pd-tarjeta"[^>]*>[\s\S]*?<\/article>/g) ?? [];
+    assert.equal(textoVisible(filas[1] ?? ""), "6 feb Paga Tarjeta BBVA fecha límite · para no pagar intereses · del estado de cuenta de ene 2026 $1,100 mín. $300 Ya lo pagué");
+  });
+
   await paso("4 · una fila corregida desde «Corregir» se vuelve a juzgar por el cuadre", async () => {
     const r = await incorporarEstado(A.web, { nombre: "santander-2026-01.pdf", bytes: estadoDeFixture("estado-santander-debito-manual-importe.xhtml", MARCAS["santander-debito"]) });
     assert.match(r.resultado, /✗ No entró/, "el importe mal leído no cuadra solo");

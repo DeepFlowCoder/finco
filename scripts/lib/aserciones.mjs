@@ -175,8 +175,8 @@ export function payloadDeAsercionDeIngesta({ institucion, periodo, totales, conv
       // saldo_anterior ausente ⇒ NULL, no se inventa.
       saldo_anterior_centavos: totales.saldo_anterior ?? null,
       saldo_cierre_centavos: totales.saldo_cierre,
-      // SPEC-F2§D1 — el componente no-revolvente (deuda a meses) viaja con la aserción; null en
-      // emisores sin él (amex) y en meses sin deuda a meses (bbva).
+      // SPEC-F2§D1 — the non-revolving component (deferred debt) travels with the assertion; null for
+      // issuers without it (amex) and for a BBVA month whose own figures do not prove it zero (FC-Entry 112).
       saldo_a_meses_centavos: totales.saldo_a_meses ?? null,
       origen_sha256: origenSha,
       fuente: "documento",
