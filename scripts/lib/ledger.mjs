@@ -42,7 +42,7 @@ export {
 } from "./ledger/categorizacion.mjs";
 export {
   leerLedgerCategorizado, rangoDeFechas, insertSnapshot, insertSnapshotLineas, contarSnapshots, leerMetas,
-  leerMetasModelo, leerPerfil, insertSnapshotCompleto, leerTrayectoriaDeuda, leerMovimientosParaCostoTarjetas,
+  leerMetasModelo, leerPerfil, insertSnapshotCompleto, leerTrayectoriaDeuda, leerHistorialHitosDeuda, leerMovimientosParaCostoTarjetas,
 } from "./ledger/reconciliacion.mjs";
 export {
   insertTarjeta, updateMetaTarget, leerTarjetasSaldos, leerRetiradas, leerTarjetas, leerPrestamos,
