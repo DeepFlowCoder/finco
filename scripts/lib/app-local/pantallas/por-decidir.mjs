@@ -20,6 +20,11 @@ const accion = (a, tarjeta, llena) => {
     // A link, not a form: «Ya lo pagué» is its own page, which simulates and asks before it writes. `data-guarda` lets the household face drop it for a role that cannot save there.
     return `<a class="${clase}" href="${RUTAS.pagos}#${anclaDePago(a.entidad, a.etiqueta)}" data-guarda="${esc(RUTAS.pagosSimular)}">${esc(a.texto)}</a>`;
   }
+  if (a.tipo === "deshacer") {
+    // Not a write: the retire simulation shows what undoing changes and asks again before it retires the mark. The form keeps the exact shape `caraDelHogar` judges per role.
+    return `<span class="pd-tag-hecho">✓ Hecho</span><form class="pd-acto" method="post" action="${RUTAS.pagosRetirarSimular}">${oculto("id", a.marca)}${oculto("motivo", "error-de-captura")}`
+      + `<button class="k-action" type="submit">${esc(a.texto)}</button></form>`;
+  }
   if (a.tipo === "ir") return `<a class="${clase}" href="${esc(a.href)}"${a.guarda ? ` data-guarda="${esc(a.guarda)}"` : ""}>${esc(a.texto)}</a>`;
   if (a.tipo === "ventana") return `<a class="${clase}" href="${esc(a.href)}">${esc(a.texto)}</a>`;
   return `<form class="pd-acto" method="post" action="${RUTAS.decidirSimular}">${oculto("tipo", a.tipoDeActo)}${campos(a.campos)}`
@@ -33,7 +38,7 @@ const cifraDeMonto = (c) => {
 };
 
 /** The amount column: what avoids interest first, the minimum second and smaller; a matter with no amount draws the gap. */
-const monto = (m) => `<span class="pd-monto">${cifraDeMonto(m?.principal)}${m ? `<small>mín. ${cifraDeMonto(m.minimo)}</small>` : `<small>sin monto</small>`}</span>`;
+const monto = (m) => m?.pagado ? `<span class="pd-monto">${cifraDeMonto(m.principal)}<small>pagado</small></span>` : `<span class="pd-monto">${cifraDeMonto(m?.principal)}${m ? `<small>mín. ${cifraDeMonto(m.minimo)}</small>` : `<small>sin monto</small>`}</span>`;
 
 /** «Antes de guardar»: what the simulation says would change, with its button tied to the token. */
 function simulada(s) {
@@ -50,7 +55,7 @@ function simulada(s) {
 
 const fila = (t, simulacion, llena) => {
   const aMedias = simulacion && simulacion.id === t.id;
-  const marca = `<article class="pd-tarjeta${aMedias ? " pd-a-medias" : ""}" data-por-decidir-tarjeta${t.soloVentana ? " data-solo-ventana" : ""} data-fuente="${esc(t.fuente)}" data-tarjeta="${esc(t.id)}">`;
+  const marca = `<article class="pd-tarjeta${aMedias ? " pd-a-medias" : ""}${t.hecho ? " pd-hecha" : ""}" data-por-decidir-tarjeta${t.soloVentana ? " data-solo-ventana" : ""} data-fuente="${esc(t.fuente)}" data-tarjeta="${esc(t.id)}">`;
   if (aMedias) return `${marca}<h3>${esc(t.titulo)}</h3>${simulada(simulacion)}</article>`;
   const contexto = [t.detalle, t.lista?.join(" · ")].filter(Boolean).join(" · ");
   return `${marca}<span class="pd-cuando">${t.fecha ? fecha(t.fecha) : ""}</span>`
@@ -65,8 +70,10 @@ export function bloqueDeDecidir(tarjetas, { simulacion = null, primary = true } 
     tarjetas = [{ id: simulacion.id, fuente: simulacion.tipoDeActo, etiqueta: "Decide tú", titulo: simulacion.frase, detalle: "Tu respuesta espera tu confirmación.", acciones: [] }, ...(tarjetas ?? [])];
   }
   if (!tarjetas?.length) return "";
+  // The filled button goes to the first row still due: a done row never takes it.
+  const primera = tarjetas.findIndex((t) => !t.hecho);
   return `<section class="caja pd-bloque" data-por-decidir aria-labelledby="pd-t"><div class="pd-cab"><h2 id="pd-t">Por decidir</h2>`
-    + `<a class="k-action" href="${RUTAS.semana}">Ver todo</a></div><div class="pd-filas">${tarjetas.map((t, i) => fila(t, simulacion, primary && i === 0)).join("")}</div></section>`;
+    + `<a class="k-action" href="${RUTAS.semana}">Ver todo</a></div><div class="pd-filas">${tarjetas.map((t, i) => fila(t, simulacion, primary && i === primera)).join("")}</div></section>`;
 }
 
 // A browser without the Mac window would show dead `finco-ventana:` links: window-only cards (and a block left with only them) stay hidden until the window marks the page with `data-ventana`, as the header does.
@@ -83,4 +90,7 @@ html:not([data-ventana]) .pd-bloque:not(:has(.pd-tarjeta:not([data-solo-ventana]
 .pd-tarjeta .botones{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--sp-3)}.pd-tarjeta form{margin:0}
 @media (max-width:640px){.pd-tarjeta{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"que monto" "cuando botones";padding:var(--sp-3) 0}
 .pd-tarjeta .botones{max-width:9rem}.pd-tarjeta .botones>*{white-space:normal;text-align:center}.pd-cuando{grid-area:cuando}.pd-que{grid-area:que}.pd-monto{grid-area:monto}.pd-tarjeta .botones{grid-area:botones}.pd-cuando:empty{display:none}}
+.pd-hecha .pd-que h3,.pd-hecha .pd-monto,.pd-hecha .pd-cuando{color:var(--t-suave)}
+.pd-tarjeta button.k-action{border:0;background:none;padding:0 var(--sp-1);min-width:0;font-weight:400;font-size:inherit;color:var(--t-acento-texto);text-decoration:underline;cursor:pointer}
+.pd-tag-hecho{font-size:var(--t-xs);font-weight:600;padding:2px var(--sp-2);border-radius:var(--r-2);background:var(--t-acento-suave);color:var(--t-acento-texto);white-space:nowrap}
 .pd-lista,.pd-efecto{margin:0;padding-left:var(--sp-4)}.pd-segundo{display:flex;gap:var(--sp-2);align-items:flex-start;margin-block:var(--sp-2)}`;

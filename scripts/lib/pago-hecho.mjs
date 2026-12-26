@@ -559,6 +559,83 @@ export function porPagarDelModelo(m) {
 }
 
 /**
+ * WHAT THE PERSON HAS MARKED AS PAID for one debt's period, read from the model's `pagos_hechos` (never inferred).
+ * `periodo` is the due date the row shows (`YYYY-MM-DD`), or a month (`YYYY-MM`) when no day is known. A mark counts only when
+ * the model lets it move that figure: not retired, not contradicted by its statement, and its effect is `resta` or
+ * `ya-incluido` (a refinancing whose loan is gone, a figure with no reference date or an ambiguous folder move nothing, so they
+ * never close an offer). A fixed cost has no debt figure to move, so any live mark counts. A mark matches by the due date it was
+ * attributed to; without one it falls back to its month, as `atribucionDePago` does.
+ * @returns {{centavos: number, marcas: Array}} the sum and the counting marks, oldest first
+ */
+function pagadoDelPeriodo(marcas, { entidad, etiqueta, periodo }) {
+  if (typeof periodo !== "string" || !/^\d{4}-\d{2}/.test(periodo)) return { centavos: 0, marcas: [] };
+  const k = normalizarEtiqueta(etiqueta);
+  const exacto = periodo.length === 10;
+  const cuentan = (marcas ?? []).filter((m) => m.entidad === entidad && normalizarEtiqueta(m.etiqueta) === k && !NIEGAN.has(m.estado)
+    && (entidad === "gasto_fijo" || m.efecto === "resta" || m.efecto === "ya-incluido")
+    && Number.isInteger(m.monto?.centavos)
+    && (exacto && m.vencimiento != null ? m.vencimiento === periodo : m.mes === periodo.slice(0, 7)));
+  cuentan.sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
+  return { centavos: cuentan.reduce((s, m) => s + m.monto.centavos, 0), marcas: cuentan };
+}
+
+const SUPUESTO_DE_RESTANTE = "lo que ofrece «Ya lo pagué» para este vencimiento, menos lo que marcaste como pagado";
+
+/**
+ * WHAT IS LEFT of one debt's payment after the person's marks, the single rule «Ya lo pagué», the board and the week share.
+ * A card's figure is the statement's, less this due date's marks the statement does not hold yet, so a payment it already counted
+ * is not taken off twice and another due date's marks take nothing off. A loan or a fixed cost takes the marks off its planned amount. A known zero
+ * is a number, not a gap, and so is a credit in favour (nothing is due); a gap in the figure is never covered. Without a counting mark nothing is covered or reduced: only the
+ * person's mark counts. `restante` is the model's cell (or a derived one) and `minimo` a card's minimum after the marks.
+ * @returns {{centavos: number, marcas: Array, restante: object|null, minimo: object|null, cubre: boolean}}
+ */
+export function pendienteDelPago(modelo, { entidad, etiqueta, periodo }) {
+  const p = pagadoDelPeriodo(modelo?.pagos_hechos, { entidad, etiqueta, periodo });
+  const k = normalizarEtiqueta(etiqueta);
+  // With nothing to take off (or a credit in favour, which stays as the statement says it) the cell stays the model's own, so the
+  // row still says who brings the figure.
+  const menos = (celda, centavos) => (!Number.isInteger(celda?.centavos) ? null : centavos === 0 || celda.centavos <= 0 ? celda
+    : Object.freeze({ estado: "derivado", fuente: "modelo", centavos: Math.max(0, celda.centavos - centavos), supuesto: SUPUESTO_DE_RESTANTE }));
+  let restante = null;
+  let minimo = null;
+  if (entidad === "tarjeta") {
+    // The model's `tras_pagos` takes off the marks of every due date of the card, so it cannot say what one due date has left.
+    // Whether the figure already holds a mark is asked of the figure's own statement (`cubierta_periodo` against its period, as
+    // `pagos-modelo.mjs` does), never of the mark's `efecto`, which speaks for the registered debt (a portal may be newer than the statement).
+    const ficha = (modelo?.fichas ?? []).find((f) => normalizarEtiqueta(f.etiqueta) === k);
+    const tres = ficha?.tres_numeros;
+    const ref = referenciaDeAsercion(tres?.pngi?.periodo ?? null);
+    const sinIncluir = p.marcas
+      .filter((m) => efectoSobreCifra({ estado: m.estado, cubierta: m.cubierta_periodo != null ? { periodo: m.cubierta_periodo } : null }, ref).efecto === "resta")
+      .reduce((a, m) => a + m.monto.centavos, 0);
+    restante = menos(tres?.pngi, sinIncluir);
+    // A number is taken off per due date. Without one (no statement, an ambiguous folder or a minimum never declared) the model's own gap
+    // cell stays, with its own reason, as in `pagos-modelo.mjs` (`tras_pagos`): the figure left is unknown, never the raw minimum.
+    minimo = tres?.pngi?.periodo != null && Number.isInteger(tres?.minimo?.centavos) ? menos(tres.minimo, sinIncluir)
+      : ficha?.tras_pagos?.minimo ?? Object.freeze({ estado: "sin-dato", fuente: "modelo", centavos: null, motivo: "sin-asercion" });
+  } else {
+    const c = celdaDelModelo(modelo, { entidad, etiqueta, tipo: "previsto" });
+    restante = menos(c.ok ? c.celda : null, p.centavos);
+  }
+  return { ...p, restante, minimo, cubre: p.centavos > 0 && Number.isInteger(restante?.centavos) && restante.centavos <= 0 };
+}
+
+/**
+ * The agenda payment (`limite` event of a card or loan) against what the person marked for it: null without a counting mark,
+ * else the `pendienteDelPago` reading. A card whose sheet gate is not open reads as if unmarked, so a mark never reveals nor
+ * closes an amount the board leaves as a gap.
+ */
+export function marcadoDeUnPago(modelo, evento) {
+  if (evento?.clase !== "limite" || (evento.entidad !== "tarjeta" && evento.entidad !== "prestamo")) return null;
+  if (evento.entidad === "tarjeta") {
+    const f = (modelo?.fichas ?? []).find((y) => normalizarEtiqueta(y.etiqueta) === normalizarEtiqueta(evento.etiqueta));
+    if (f?.compuerta?.estado !== "confiable") return null;
+  }
+  const r = pendienteDelPago(modelo, { entidad: evento.entidad, etiqueta: evento.etiqueta, periodo: evento.fecha });
+  return r.centavos > 0 ? r : null;
+}
+
+/**
  * EL RESUMEN LEAK-SAFE de un conjunto de marcas: cuántas por estado, cuántas alertas, y las alertas
  * NOMBRADAS (id, entidad, etiqueta, estado, mes) — jamás un monto. Es lo que imprimen la ingesta,
  * `self-audit` y la terminal.

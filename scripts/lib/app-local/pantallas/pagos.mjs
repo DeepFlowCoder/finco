@@ -58,7 +58,7 @@ function datosDelRenglon(x) {
   const nota = principal === "pngi" ? "para no generar intereses" : x.entidad === "prestamo" ? "lo previsto en tu plan" : "lo previsto en tu registro";
   const otros = resto.map((t) => `${TIPO_DE_PAGO[t]} ${cifra(m[t]?.centavos)}${procedencia(m[t])}`).join(" · ");
   return `<div><b>${esc(x.etiqueta)}</b><small>${esc(nombreDeEntidad(x.entidad))} · ${esc(cuando(x))}</small></div>
-<div>${montoDelRenglon(m[principal])}<small>${esc(nota)}${otros ? ` · ${esc(otros)}` : ""}</small>${x.ficha_abierta === false ? `<small>los datos de esta tarjeta aún no están verificados con su estado de cuenta</small>` : ""}</div>`;
+<div>${montoDelRenglon(m[principal])}<small>${esc(nota)}${otros ? ` · ${esc(otros)}` : ""}</small>${x.marcado_centavos > 0 ? `<small>ya marcaste ${esc(cifra(x.marcado_centavos))} en este pago</small>` : ""}${x.ficha_abierta === false ? `<small>los datos de esta tarjeta aún no están verificados con su estado de cuenta</small>` : ""}</div>`;
 }
 
 /**
@@ -75,6 +75,7 @@ function formularioDeMarca(x, hoy) {
   const m = x.montos ?? {};
   const dia = `<label>Día del pago <input name="fecha" type="date" value="${esc(hoy)}" max="${esc(hoy)}"></label>`;
   const botones = tiposEnOrden(x)
+    .filter((t) => !m[t]?.cubierto)
     .map((t) => {
       const boton = `<button class="k-boton" type="submit" name="tipo" value="${esc(t)}"${m[t]?.registrable ? "" : " disabled"}>${esc(BOTON_DE_PAGO[t])}</button>`;
       const interes = interesEnPalabras(m[t]?.interes);
@@ -82,8 +83,8 @@ function formularioDeMarca(x, hoy) {
     }).join("");
   const comunes = `${oculto("entidad", x.entidad)}${oculto("etiqueta", x.etiqueta)}`;
   return `<div class="mq-pago" id="${anclaDePago(x.entidad, x.etiqueta)}">${datosDelRenglon(x)}
-<div class="acc"><form method="post" action="${RUTAS.pagosSimular}">${comunes}${botones}
-<details class="mq-otro"><summary class="k-boton">Cambiar el día</summary><div class="mq-otro-campos">${dia}</div></details></form>
+<div class="acc">${botones ? `<form method="post" action="${RUTAS.pagosSimular}">${comunes}${botones}
+<details class="mq-otro"><summary class="k-boton">Cambiar el día</summary><div class="mq-otro-campos">${dia}</div></details></form>` : ""}
 <form method="post" action="${RUTAS.pagosSimular}">${comunes}${oculto("tipo", "otro")}
 <details class="mq-otro"><summary class="k-boton">Otro monto</summary>
 <div class="mq-otro-campos"><label>Monto <input name="monto" inputmode="decimal" autocomplete="off"></label>

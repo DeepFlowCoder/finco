@@ -30,7 +30,7 @@ import { tablaExiste } from "../ledger.mjs";
 import { construirModeloPagos, glosaDeMotivo } from "../pagos-modelo.mjs";
 import { interesPlano } from "../pagos-interes.mjs";
 import { validarModeloPagos } from "../pagos-contrato.mjs";
-import { porPagarDelModelo, montoDelModelo, montoDeLaCelda, celdaDelModelo, erroresDePagoHecho, MOTIVOS_DE_RETIRO, TIPOS_POR_ENTIDAD } from "../pago-hecho.mjs";
+import { porPagarDelModelo, pendienteDelPago, montoDelModelo, montoDeLaCelda, celdaDelModelo, erroresDePagoHecho, MOTIVOS_DE_RETIRO, TIPOS_POR_ENTIDAD } from "../pago-hecho.mjs";
 import { normalizarEtiqueta } from "../identidad-entidad.mjs";
 import { parseAmountToCentavos } from "../ingesta.mjs";
 import { correr } from "../verificar-receptor.mjs";
@@ -121,7 +121,16 @@ function vencimientoDe(modelo, x) {
 export function ver(rutas, { hoy } = {}) {
   const l = leer(rutas, hoy);
   if (!l.ok) return l;
-  return { ok: true, hoy, rutas, insumos: l.insumos, modelo: l.modelo, porPagar: porPagarDelModelo(l.modelo).map((x) => ({ ...x, montos: montosDe(l.modelo, x), ficha_abierta: fichaAbierta(l.modelo, x), vence: vencimientoDe(l.modelo, x) })), marcas: l.modelo.pagos_hechos };
+  const porPagar = porPagarDelModelo(l.modelo).map((x) => {
+    const montos = montosDe(l.modelo, x);
+    const vence = vencimientoDe(l.modelo, x);
+    // What the row shows decides which marks it answers to: its due date, or the model's month when a card has no day.
+    const periodo = x.entidad === "tarjeta" ? x.cuando ?? l.modelo.veredicto?.mes : vence ?? x.cuando;
+    const pendiente = pendienteDelPago(l.modelo, { entidad: x.entidad, etiqueta: x.etiqueta, periodo });
+    for (const t of ["pngi", "previsto"]) if (montos[t]) montos[t].cubierto = pendiente.cubre;
+    return { ...x, montos, marcado_centavos: pendiente.centavos, ficha_abierta: fichaAbierta(l.modelo, x), vence };
+  });
+  return { ok: true, hoy, rutas, insumos: l.insumos, modelo: l.modelo, porPagar, marcas: l.modelo.pagos_hechos };
 }
 
 const mismo = (a, b) => normalizarEtiqueta(a) === normalizarEtiqueta(b);

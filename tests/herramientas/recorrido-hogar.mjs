@@ -9,12 +9,13 @@
 //
 // Invented data only: nothing here opens `data/`, a real statement or the person's ledger.
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { sembrarHogar, HOY } from "../fixtures/tablero-hogar/sembrar.mjs";
 
 export const RAIZ_CODIGO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const HERRAMIENTAS = dirname(fileURLToPath(import.meta.url));
@@ -42,10 +43,14 @@ const DESESCAPES = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#3
 const desescapar = (s) => String(s).replace(/&(amp|lt|gt|quot|#39);/g, (m) => DESESCAPES[m]);
 /** The forms of a page, as the browser would send them: action, hidden fields and button labels. */
 export function formularios(html) {
-  return [...html.matchAll(/<form method="post" action="([^"]+)"[^>]*>([\s\S]*?)<\/form>/g)].map(([, action, dentro]) => ({
+  return [...html.matchAll(/<form(?: class="[^"]*")? method="post" action="([^"]+)"[^>]*>([\s\S]*?)<\/form>/g)].map(([, action, dentro]) => ({
     action: desescapar(action).replace(/#.*$/, ""), dentro,
     ocultos: Object.fromEntries([...dentro.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map(([, k, v]) => [desescapar(k), desescapar(v)])),
     botones: [...dentro.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map(([, t]) => desescapar(t).trim()),
+    controles: [...dentro.matchAll(/<button([^>]*)>([^<]*)<\/button>/g)].map(([, atributos, t]) => ({
+      texto: desescapar(t).trim(), nombre: /\sname="([^"]*)"/.exec(atributos)?.[1] ?? null, valor: desescapar(/\svalue="([^"]*)"/.exec(atributos)?.[1] ?? ""),
+      deshabilitado: /\sdisabled(?=[\s=>]|$)/.test(atributos),
+    })),
   }));
 }
 export const formDe = (html, action, pred = () => true) => formularios(html).find((f) => f.action === action && pred(f));
@@ -104,8 +109,14 @@ export function cliente(puerto, cabecerasFijas = {}) {
         req.end(cuerpo);
       }));
     },
-    /** Sends a form the way its button does: the hidden fields it carries plus what the person typed. */
-    enviar: (form, extra = {}) => api.post(form.action, { ...form.ocultos, ...extra }),
+    /**
+     * Sends a form the way its button does: the hidden fields it carries, what the person typed and, when `boton` (one of the
+     * form's `controles`) is pressed, its own name and value. A disabled button sends nothing, as in a browser.
+     */
+    enviar: (form, extra = {}, boton = null) => {
+      if (boton?.deshabilitado) throw new Error(`the button «${boton.texto}» is disabled: a browser would not send it`);
+      return api.post(form.action, { ...form.ocultos, ...(boton?.nombre ? { [boton.nombre]: boton.valor } : {}), ...extra });
+    },
   };
   return api;
 }
@@ -114,11 +125,24 @@ export function cliente(puerto, cabecerasFijas = {}) {
  * One install: a code-tree copy, an empty household made by `crear-libro`, and the app on a loopback port.
  * `ledger`, `estados` and `raiz` are paths of the household; `cerrar()` stops the app and removes everything.
  */
-export async function abrirInstalacion({ dir = mkdtempSync(join(tmpdir(), "recorrido-hogar-")), crearLibro = true, hoy = null, conRed = false } = {}) {
+export async function abrirInstalacion({ dir: prestado = null, ...opciones } = {}) {
+  const dir = prestado ?? mkdtempSync(join(tmpdir(), "recorrido-hogar-"));
+  try { return await armarInstalacion(dir, opciones); } catch (e) {
+    // Only a folder this call made is removed; one the caller lent is the caller's to clean.
+    if (prestado == null) rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+}
+
+async function armarInstalacion(dir, { crearLibro = true, hoy = null, conRed = false, sembrar = null }) {
   const arbol = join(dir, "arbol");
   for (const c of COPIAR) cpSync(join(RAIZ_CODIGO, c), join(arbol, c), { recursive: true });
   const datos = join(arbol, "data");
   const libro = join(datos, "base_datos", "ledger.sqlite");
+  if (sembrar) {
+    mkdirSync(dirname(libro), { recursive: true, mode: 0o700 });
+    await sembrar(arbol, libro);
+  }
   const entradaDir = join(dir, "entrada");
   const sombra = join(dir, "sombra");
   const avisos = join(dir, "avisos");
@@ -155,13 +179,18 @@ export async function abrirInstalacion({ dir = mkdtempSync(join(tmpdir(), "recor
   let terminal = "";
   hijo.stdout.on("data", (t) => { terminal += t; });
   hijo.stderr.on("data", (t) => { terminal += t; });
-  const cerrarApp = () => new Promise((r) => { if (hijo.exitCode !== null) return r(); hijo.once("exit", () => r()); hijo.kill("SIGTERM"); setTimeout(() => hijo.kill("SIGKILL"), 3000).unref(); });
-  if (!(await hasta(() => existsSync(entrada) || hijo.exitCode !== null))) { await cerrarApp(); throw new Error(`la app no dejó su entrada:\n${terminal}`); }
-  if (hijo.exitCode !== null) throw new Error(`la app no arrancó:\n${terminal}`);
-  const web = cliente(puerto);
-  const token = readFileSync(entrada, "utf8").trim();
-  const entrar = await web.get(`/entrar?t=${token}&ruta=%2Ftablero`);
-  if (entrar.codigo !== 303) { await cerrarApp(); throw new Error(`/entrar contestó ${entrar.codigo}`); }
+  const terminado = () => hijo.exitCode !== null || hijo.signalCode !== null;
+  const cerrarApp = () => new Promise((r) => { if (terminado()) return r(); hijo.once("exit", () => r()); hijo.kill("SIGTERM"); setTimeout(() => hijo.kill("SIGKILL"), 3000).unref(); });
+  // If any step up to the first request fails, stop the app when it is still running before the error leaves.
+  let web;
+  try {
+    if (!(await hasta(() => existsSync(entrada) || terminado()))) throw new Error(`la app no dejó su entrada:\n${terminal}`);
+    if (terminado()) throw new Error(`la app no arrancó:\n${terminal}`);
+    web = cliente(puerto);
+    const token = readFileSync(entrada, "utf8").trim();
+    const entrar = await web.get(`/entrar?t=${token}&ruta=%2Ftablero`);
+    if (entrar.codigo !== 303) throw new Error(`/entrar contestó ${entrar.codigo}`);
+  } catch (e) { await cerrarApp(); throw e; }
   return {
     dir, arbol, datos, libro, puerto, web, entorno, nodo,
     estados: join(datos, "estados_cuenta"),
@@ -171,6 +200,16 @@ export async function abrirInstalacion({ dir = mkdtempSync(join(tmpdir(), "recor
     cerrarApp,
   };
 }
+
+/**
+ * An install whose household is the invented one of `tests/fixtures/tablero-hogar/sembrar.mjs` (two cards, two loans, a fixed
+ * cost, an income), and whose clock is that fixture's day, so the board has payments due. It is seeded inside the install's own
+ * tree, after the single code copy and before the app starts: the ledger door refuses a ledger outside it.
+ */
+export const abrirInstalacionSembrada = ({ variante = "completo", ...opciones } = {}) => abrirInstalacion({
+  ...opciones, crearLibro: false, hoy: HOY,
+  sembrar: (arbol, libro) => sembrarHogar(libro, { raiz: arbol, variante }),
+});
 
 /** Fills a «Tu registro» form the way a person does: review (simular), then the button that saves (guardar). */
 async function simularYGuardar(web, rutaSimular, rutaGuardar, pedido) {
