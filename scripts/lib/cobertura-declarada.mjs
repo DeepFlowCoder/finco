@@ -180,6 +180,16 @@ export function fraseDeCobertura(decl) {
     `${cuentas}${rango}. Los otros ${decl.exigibles - decl.cargados} meses NO están adentro de estos números.`;
 }
 
+/**
+ * «Tu semana» says its coverage on one line. With no statement loaded the whole sentence collapses to the short one
+ * (the long one stays for every other view, which keeps declaring it); any other level keeps `frase` and adds the
+ * provisional-activity caveat. A blind reading keeps its own sentence: the caveat never replaces what could not be read.
+ */
+export function fraseSemanalDeCobertura(cob) {
+  if (cob?.nivel === "vacia") return "Sin estados cargados: estas cifras salen de lo que tecleaste; la actividad es provisional.";
+  return `${cob?.frase ?? ""} La actividad es provisional y no cubre el efectivo ni los movimientos que faltan.`;
+}
+
 // ── la tira ──────────────────────────────────────────────────────────────────────────
 // Es UNA pieza para las tres páginas. Estilo propio y prefijado (`cob-`) para que no choque
 // con el CSS de cada una: la tira se pega en hojas distintas y no puede depender de ninguna.

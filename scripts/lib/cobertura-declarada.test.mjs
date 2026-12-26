@@ -23,6 +23,7 @@ import {
   bannerCobertura,
   declararCobertura,
   fraseDeCobertura,
+  fraseSemanalDeCobertura,
   pctTexto,
   rejillaDeMeses,
 } from "./cobertura-declarada.mjs";
@@ -89,6 +90,17 @@ test("cero documentos NO es lo mismo que no haber podido mirar", () => {
   assert.match(d.frase, /lo que tecleaste/, "hay que decir de dónde SÍ salen los números entonces");
   // El nivel ciego y el vacío son distintos en el DOM, no sólo en la prosa.
   assert.match(bannerCobertura(d), /cob-vacia/);
+});
+
+// FINC-218 tu-semana: «Tu semana» says its coverage in one line; the other views keep the long sentence.
+test("«Tu semana»: sin estados la línea es corta, y ciego o parcial sigue declarando su propia frase", () => {
+  const vacia = declararCobertura({ cobertura: mapaDeCobertura({ archivos: [], shasIngeridos: new Set(), hasta: "2026-01" }) });
+  assert.equal(fraseSemanalDeCobertura(vacia), "Sin estados cargados: estas cifras salen de lo que tecleaste; la actividad es provisional.");
+  assert.match(vacia.frase, /^Cero estados de cuenta cargados/, "las demás vistas conservan la frase larga");
+  const ciega = declararCobertura({});
+  assert.match(fraseSemanalDeCobertura(ciega), /^No puedo decir sobre cuántos documentos hablo/);
+  const parcial = declararCobertura({ cobertura: mapaSintetico() });
+  assert.ok(fraseSemanalDeCobertura(parcial).startsWith(parcial.frase), "un mapa parcial sigue diciendo cuántos estados faltan");
 });
 
 // ── 2. el denominador, siempre completo ──────────────────────────────────────────────

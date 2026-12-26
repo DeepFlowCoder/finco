@@ -36,7 +36,7 @@ test("exactly half of a payment marked keeps the other half due, with the amount
     const pagos = (await app()("GET", RUTAS.pagos)).cuerpo;
     assert.match(filaDePagos(pagos, "Alfa sint"), /Pagué el total/);
     assert.match(filaDePagos(pagos, "Alfa sint"), /ya marcaste \$4,000/);
-    assert.match(textoVisible((await app()("GET", RUTAS.semana)).cuerpo), /Te espera Vence Tarjeta · Alfa sint/);
+    assert.match(textoVisible((await app()("GET", RUTAS.semana)).cuerpo), /Paga Alfa sint · 9 oct · \$4,000/);
   });
 });
 
@@ -110,7 +110,7 @@ test("a statement that already counts the payment but still asks for money keeps
     assert.match(fila, /Tarjeta · vence el 9 oct \$8,000 para no generar intereses/);
     assert.match(fila, /ya marcaste \$3,000/);
     assert.match(fila, /Pagué el total/);
-    assert.match(textoVisible((await app()("GET", RUTAS.semana)).cuerpo), /Te espera Vence Tarjeta · Alfa sint/);
+    assert.match(textoVisible((await app()("GET", RUTAS.semana)).cuerpo), /Paga Alfa sint · 9 oct/);
   });
 });
 
@@ -143,7 +143,7 @@ test("a payment the new statement holds but the registered balance predates is n
     const fila = filaDePagos((await app()("GET", RUTAS.pagos)).cuerpo, "Alfa sint");
     assert.match(fila, /vence el 9 oct \$8,000 para no generar intereses/);
     assert.match(fila, /Pagué el total/);
-    assert.match(textoVisible((await app()("GET", RUTAS.semana)).cuerpo), /Te espera Vence Tarjeta · Alfa sint/);
+    assert.match(textoVisible((await app()("GET", RUTAS.semana)).cuerpo), /Paga Alfa sint · 9 oct/);
   });
 });
 
@@ -219,7 +219,7 @@ test("a small mark for a card's next due date does not close it because the earl
     assert.match(pagos, /vence el 9 nov/);
     assert.match(pagos, /ya marcaste \$1,000/);
     assert.match(pagos, /Pagué el total/);
-    assert.match(textoVisible((await dia("GET", RUTAS.semana)).cuerpo), /Te espera Vence Tarjeta · Alfa sint · 9 nov/);
+    assert.match(textoVisible((await dia("GET", RUTAS.semana)).cuerpo), /Paga Alfa sint · 9 nov/);
   });
 });
 

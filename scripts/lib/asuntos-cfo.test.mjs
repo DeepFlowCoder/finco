@@ -59,9 +59,11 @@ test('the screen says which section each matter comes from and its button names 
   const r = await manejar({ metodo: 'GET', ruta: '/semana', cuerpo: {}, ctx: { rutas, hoy: HOY, bitacora, apagar() {} } });
   assert.equal(r.codigo, 200);
   assert.match(r.cuerpo, /Tus asuntos abiertos/);
-  assert.match(r.cuerpo, /Viene de: Agenda de pagos/);
   assert.match(r.cuerpo, /Viene de: Puesta a punto/);
-  assert.match(r.cuerpo, /class="sem-ir" href="\/pagos">Abrir «Ya lo pagué» →/);
+  // A due payment states its date, amount and minimum itself and leads to «Ya lo pagué»; the screen's recommendation is not repeated as a row.
+  assert.match(r.cuerpo, /data-asunto="agenda\|tarjeta\|limite\|Alfa sint\|2026-10-09"[^>]*><b>Paga Alfa sint<\/b> · <span title="[^"]*">9 oct<\/span> · <span class="sem-monto">\$8,000<\/span>/);
+  assert.match(r.cuerpo, /class="sem-ir" href="\/pagos">Ya lo pagué →/);
+  assert.doesNotMatch(r.cuerpo, /data-asunto="semanal\|pagar-sin-intereses"/);
   const texto = r.cuerpo.replace(/<style>[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ');
   assert.doesNotMatch(texto, /\bjuez\b|denominador|derivad[oa]|Abrir la (?:puerta|vista)/i);
   assert.match(r.cuerpo, /data-estado="te-espera"/);
