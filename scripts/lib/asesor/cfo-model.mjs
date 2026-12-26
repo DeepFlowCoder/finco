@@ -1,11 +1,12 @@
 import { join } from 'node:path';
 import { permisoDeLibro } from '../confinamiento.mjs';
+import { retainedPath } from '../volumen-estado.mjs';
 import { escribirPrivado, leerBytesPrivados } from '../sesiones-disco.mjs';
 
 export const CFO_MODELS = Object.freeze(['default', 'sonnet', 'opus', 'haiku']);
 
 function preferenceFile(directory) {
-  const location = permisoDeLibro(directory);
+  const location = permisoDeLibro(retainedPath(directory));
   if (!location.ok) throw new Error('model-directory-unavailable');
   return join(location.resuelta, 'cfo-model');
 }
