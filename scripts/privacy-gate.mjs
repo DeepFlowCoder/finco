@@ -28,6 +28,7 @@ import { dirname, join } from "node:path";
 import { scanLine } from "./lib/finance-recognizers.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { binarioPermitido, pareceTexto } from "./lib/binarios-permitidos.mjs";
+import { lineasAnadidas } from "./lib/pre-push.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -51,6 +52,12 @@ function scanReport(file, lineNo, text) {
   }
 }
 
+// The patch and `--numstat` take the same options and the same context, so both read one diff. At zero context
+// (`-U0`) git first drops the files' shared tail in 1024-byte blocks (`trim_common_tail` in its xdiff-interface.c);
+// with fewer lines left, xdiff can pair a repeated line, such as a blank or a brace, another way, the two counts
+// disagree and a clean change is refused as unread.
+const STAGED_DIFF = ["diff", "--cached", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color"];
+
 function scanStaged() {
   // `-z` gives raw names: without it git quotes a name with a non-ASCII character and the pathspec below reads nothing.
   // `--no-renames` lists a renamed and edited file as added, so its lines are scanned too.
@@ -58,7 +65,7 @@ function scanStaged() {
   // `-\t-` in numstat marks a file git treats as binary: it has no added lines to scan.
   const binarios = new Set();
   const anadidas = new Map();
-  for (const r of git(["diff", "--cached", "--numstat", "-z", "--no-renames", "--diff-filter=ACM"]).split("\0").filter(Boolean)) {
+  for (const r of git([...STAGED_DIFF, "--numstat", "-z", "--diff-filter=ACM"]).split("\0").filter(Boolean)) {
     const [mas, , ...resto] = r.split("\t");
     if (mas === "-") binarios.add(resto.join("\t")); else anadidas.set(resto.join("\t"), Number(mas));
   }
@@ -80,32 +87,18 @@ function scanStaged() {
       contenido.split("\n").forEach((texto, i) => scanReport(file, i + 1, texto));
       continue;
     }
-    // Diff añadido, sin contexto; -U0 → solo las líneas nuevas.
     let diff;
     try {
-      diff = git(["--literal-pathspecs", "diff", "--cached", "-U0", "--no-ext-diff", "--no-textconv", "--no-color", "--", file]);
+      diff = git(["--literal-pathspecs", ...STAGED_DIFF, "--", file]);
     } catch {
       fallos.push(file);
       continue;
     }
-    let newLineNo = 0;
-    let leidas = 0;
-    let enCabecera = true; // `+++ ` is a header only before the first hunk; after it, it is added content
-    for (const raw of diff.split("\n")) {
-      const hunk = raw.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
-      if (hunk) {
-        enCabecera = false;
-        newLineNo = parseInt(hunk[1], 10);
-        continue;
-      }
-      if (!enCabecera && raw.startsWith("+")) {
-        scanReport(file, newLineNo, raw.slice(1));
-        newLineNo++;
-        leidas++;
-      }
-    }
+    // The pathspec names one file, so every added line of the patch is this file's, whatever prefix the header uses.
+    const lineas = lineasAnadidas(diff).flatMap((a) => a.lineas);
+    for (const { n, texto } of lineas) scanReport(file, n, texto);
     // Lines read must add up to what git counts, or the file was not read.
-    if (anadidas.has(file) && anadidas.get(file) !== leidas) fallos.push(file);
+    if (anadidas.has(file) && anadidas.get(file) !== lineas.length) fallos.push(file);
   }
 }
 
