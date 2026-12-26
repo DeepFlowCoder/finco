@@ -21,7 +21,7 @@ const LOOKUPS = {
 const refusal = key => esc(REFUSALS[key] ?? REFUSALS['sin-respuesta']);
 const css = `${MARK_CSS}
 .cf-chat{max-width:760px;margin:0 auto}.cf-stage{text-align:center;display:grid;justify-items:center;margin:0 auto var(--sp-4)}.cf-stage h1{margin:0}.cf-stage p{margin:.2rem 0;color:var(--t-suave)}
-.cf-tools{display:flex;gap:var(--sp-2);align-items:center;justify-content:space-between;flex-wrap:wrap}.cf-tools form,.cf-tools details{margin:0}.cf-tools summary{min-height:44px;cursor:pointer;align-content:center;gap:var(--sp-3)}.cf-tools select{max-width:100%}
+.cf-tools{margin-top:var(--sp-3);display:flex;gap:var(--sp-2);align-items:center;justify-content:space-between;flex-wrap:wrap}.cf-tools form,.cf-tools details{margin:0}.cf-tools summary{min-height:44px;cursor:pointer;align-content:center;gap:var(--sp-3)}.cf-tools select{max-width:100%}
 .cf-turns{list-style:none;padding:0}.cf-turns>li{margin:var(--sp-4) 0}.cf-question{background:var(--t-acento-suave);border-radius:var(--r-2);margin:0 0 var(--sp-2) auto;padding:var(--sp-2) var(--sp-3);max-width:80%;width:fit-content}.cf-answer{white-space:pre-wrap;overflow-wrap:anywhere;max-width:66ch;margin:0;line-height:1.55}.cf-question,.cf-card{overflow-wrap:anywhere}
 .cf-chips,.cf-compose,.cf-pick{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap}.cf-chat button{width:auto;margin:0}.cf-pick select{width:auto}.cf-chips button{background:transparent;font-size:var(--t-xs);border-radius:2rem}.cf-compose input{width:auto;flex:1 1 22ch;min-width:0;max-width:100%;box-sizing:border-box}.cf-compose button{margin:0}.cf-compose label{font-weight:600;flex:0 0 100%}
 .cf-foot{font-size:var(--t-sm);color:var(--t-suave);margin-top:var(--sp-3)}.cf-form{background:var(--t-sup);border:1px solid var(--linea);padding:var(--sp-4);border-radius:var(--r-2)}.cf-form p{margin:.5rem 0}.cf-compose,.cf-form details{margin-top:var(--sp-3)}.cf-form details{margin-bottom:0}.cf-pick{padding:var(--sp-2)}.cf-card{border-left:3px solid var(--t-acento);padding:var(--sp-2) var(--sp-3);margin:var(--sp-3) 0}.cf-card p{margin:0}.cf-chat a{display:inline-flex;align-items:center;min-height:44px}
@@ -104,10 +104,10 @@ export function cfoPage({ conversation: c, proposals, busy, pendingQuestion, pro
   const current = busy ? working : c?.ok ? 'Listo' : 'En reposo';
   const monthly = count === null ? 'No se pudo leer el conteo de sobres.' : `Este mes: <b>${count} de ${TOPE_SOBRES_POR_MES}</b> sobres.`;
   const content = `<section class="cf-chat ${busy ? 'cf-busy' : !c?.vueltas?.length ? 'cf-empty' : ''}">
-    ${busy ? '' : controls(model, c, binding)}<header class="cf-stage">${mark()}<h1>Tu CFO</h1>
+    <header class="cf-stage">${mark()}<h1>Tu CFO</h1>
     <p role="status"><span class="cf-default">${esc(current)}</span><span class="cf-listening">Te escucha</span></p></header>
     ${notice ? `<p role="status">${esc(notice)}</p>` : ''}${warning ? `<p role="alert">${refusal(warning)}</p>` : ''}${thread(c)}
-    ${busy ? waiting(pendingQuestion, progress) : proposalCards(proposals) + composer(c, reference, binding)}
+    ${busy ? waiting(pendingQuestion, progress) : proposalCards(proposals) + composer(c, reference, binding) + controls(model, c, binding)}
     <p class="cf-foot">Lo que preguntes y los totales que el CFO consulte salen a Anthropic mediante Claude Code, gastando de tus ${TOPE_SOBRES_POR_MES} sobres al mes. Los totales del libro salen en el sobre del asesor, bajo nombres inventados; de las condiciones de abajo, sólo la promesa de nombres inventados se refiere al libro. Lo que tú escribes sale tal como lo escribes, con los nombres, montos y fechas que lleve. Antes de salir, finco frena la pregunta si reconoce un posible dato sensible, por ejemplo un número de cuenta o de tarjeta, un correo o una ruta de tu carpeta. No se envían movimientos ni archivos.</p>${condicionesHtml(esc, 'cf-foot')}
     <p class="cf-foot">${monthly} La conversación sólo vive en memoria: ${MAX_VUELTAS} vueltas y ${VIDA_SIN_USO_MS / 60000} minutos sin uso.</p></section>`;
   return pagina({ titulo: 'finco · Tu CFO', encabezado: 'Tu CFO', actual: 'cfo', cabecera: '', css, cuerpo: content, refrescar: busy ? 2 : null });

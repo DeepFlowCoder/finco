@@ -271,3 +271,16 @@ test('An expired visit cannot read the chat or save a preference', async () => {
     assert.equal(existsSync(e.log), false);
   } finally { e.limpiar(); }
 });
+
+// FINC-218 part cfo-orden: the title opens the screen and the model picker sits below the chat form.
+test('Tu CFO shows its title before the model picker, which follows the chat form', async () => {
+  const e = entorno();
+  try {
+    const { cuerpo } = await (await app(e)).get('/cfo');
+    const at = marker => cuerpo.indexOf(marker);
+    const order = ['<h1>Tu CFO</h1>', 'class="cf-form"', 'class="cf-tools"', 'Modelo: '].map(at);
+    assert.ok(order.every(i => i >= 0), `missing marker in ${order}`);
+    assert.deepEqual(order, [...order].sort((a, b) => a - b));
+    assert.ok(at('Lo que preguntes y los totales') > order[2], 'conditions text stays on the page after the picker');
+  } finally { e.limpiar(); }
+});
