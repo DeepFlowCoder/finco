@@ -116,6 +116,8 @@ export const GLOSAS_DE_ACCION = Object.freeze({
   "peticion-incompleta": "a la petición le falta un dato que el formulario siempre manda: recarga la página",
   "modo-desconocido": "esa causa no es una de las cinco cerradas del carril manual: no se agregó nada",
   "fila-sin-huella": "ese renglón llegó sin la huella de su documento: vuelve a abrir el mes desde la pantalla",
+  "csv-vacio": "no llegó el contenido del CSV: pega el CSV que el banco publica del mismo mes",
+  "csv-no-resuelve": "con ese CSV el mes no cuadra exacto contra los totales impresos (ver su motivo): nada se escribió",
   // I3 «espera durable» (recibo 0389): la revisión de un documento, guardada y retomable
   "revision-cambio": "otra pestaña cambió esta revisión después de que la abriste: no se guardó nada. Lo que ves ya es lo que hay ahora",
   "revision-de-otra-lectura": "esta revisión se hizo sobre otra lectura del documento (cambió el lector o la base): sus correcciones no se aplican. Descártala para empezar con la de hoy",

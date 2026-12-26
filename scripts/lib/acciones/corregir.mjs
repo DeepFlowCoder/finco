@@ -4,13 +4,13 @@
 // sus argumentos, manda las correcciones por stdin y lee una línea JSON de stdout. Nunca imprime
 // el detalle: `ver` lo devuelve como dato a la futura pantalla.
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { correr } from "../verificar-receptor.mjs";
-import { shaDeArchivo } from "./json-privado.mjs";
+import { copiarBytesPrivado, shaDeArchivo } from "./json-privado.mjs";
 import { armarPlan, negativa } from "./comun.mjs";
 import { CAMPOS_ASERCION, MODOS_DE_FALLO } from "../correccion-manual.mjs";
 
@@ -145,7 +145,7 @@ async function conCsv(entrada, texto, ejecutar, extra) {
   const dir = mkdtempSync(join(tmpdir(), "finco-csv-"));
   try {
     const ruta = join(dir, "banco.csv");
-    writeFileSync(ruta, texto, { mode: 0o600 });
+    copiarBytesPrivado(ruta, texto);
     return await ejecutar([...comunes({ ...entrada, csv: ruta }), ...extra], { esperaMs: esperaDe(entrada) });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }

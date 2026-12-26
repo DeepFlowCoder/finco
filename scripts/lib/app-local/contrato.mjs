@@ -361,7 +361,7 @@ export const CLASES_DE_HUECO = Object.freeze([
   "etiqueta-invalida", "limite-invalido",
   "propuesta-cambio",
   "tiempo-agotado", "acuse-ilegible", "categorizar-rechazo", "ingesta-rechazo",
-  "recorte-fallido", "modo-desconocido", "fila-sin-huella",
+  "recorte-fallido", "modo-desconocido", "fila-sin-huella", "csv-vacio", "csv-no-resuelve",
   "revision-cambio", "revision-de-otra-lectura", "revision-documento-no-esta", "revisiones-ilegibles", ...HUECOS_APARATOS, ...HUECOS_AGENTES,
   "no-es-multipart", "multipart-ilegible", "lote-muy-grande", "sin-archivos", "nada-que-incorporar",
   "ordenar-rechazo", "nada-que-mover", "plan-ilegible", "nada-que-cargar", "cargar-no-esta", "carga-en-curso", "corte-invalido",
