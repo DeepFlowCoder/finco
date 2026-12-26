@@ -26,6 +26,7 @@ import { nombreDeCategoria, nombreDeFiltro, nombreDeOrigen, idDeOrigen, fechaCor
 import { fechaLarga } from "../../fecha-palabras.mjs";
 import { pesos } from "../../pesos.mjs";
 import { normalizarEtiqueta } from "../../identidad-entidad.mjs";
+import { icon as iconoDelCfo, ICON_CSS } from "./cfo-mark.mjs";
 
 /** La palabra que acompaña a cada glifo: el nombre de la clase es de la máquina y no llega a la pantalla. */
 const ROTULO_DE_GLIFO = Object.freeze({ "⚠": "Falta tu sí", "✗": "No se pudo", "↻": "Cambió mientras mirabas", "·": "No hace falta nada" });
@@ -115,7 +116,7 @@ body{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
 .cabeza:has(form.montos) nav{flex:none}
 .cabeza:has(form.montos)>a.version,.cabeza:has(form.montos)>a.actualizar{flex:1 1 0;max-width:max-content;min-width:var(--ctl)}
 @media (max-width:1000px){.cabeza a.destino{padding:0 var(--sp-2);font-size:var(--t-xs)}.cabeza .marca{margin-right:var(--sp-2)}}
-@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}.cabeza a.destino,.cabeza button,.tabbar a{transition:background .18s ease,color .18s ease}}
+@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}.cabeza a.destino,.cabeza button,.tabbar a{transition:background .18s ease,color .18s ease}}${ICON_CSS}
 .colas a,.caja>h2>a:only-child,main>p>a:only-child,a.k-action{display:inline-flex;align-items:center;min-height:var(--ctl)}
 a.k-action{max-width:100%}
 /* Narrow layouts reserve space below the content for the fixed navigation. */
@@ -544,14 +545,15 @@ const DESTINOS_DE_NAV = Object.freeze([
   [RUTAS.cfo, "Tu CFO", "Tu CFO"],
 ]);
 
-// LOS ICONOS DE LA TAB BAR (mock aprobado 2026-11-15): SVG INLINE con `stroke="currentColor"` — nada
-// de afuera, la misma promesa de la página. Uno por destino, en el MISMO orden de `DESTINOS_DE_NAV`.
+// The destination icons of both bars (mock approved 2026-11-15): inline SVG with `stroke="currentColor"`, nothing from
+// outside, the page's own promise. One per destination, in the order of `DESTINOS_DE_NAV`. «Tu CFO» draws its mark's
+// inner orbit and eyes, from the mark's own equations in `cfo-mark.mjs`.
 const TRAZO = `viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"`;
 const ICONOS_DE_DESTINO = Object.freeze({
   [RUTAS.tablero]: `<svg ${TRAZO}><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>`,
   [RUTAS.gasto]: `<svg ${TRAZO}><path d="M3 17l5.5-5.5 4 4L21 7"/><path d="M15 7h6v6"/></svg>`,
   [RUTAS.presupuesto]: `<svg ${TRAZO}><path d="M9 11l3 3 8.5-8.5"/><circle cx="12" cy="12" r="9"/></svg>`,
-  [RUTAS.cfo]: `<svg ${TRAZO}><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>`,
+  [RUTAS.cfo]: iconoDelCfo(TRAZO),
   [RUTAS.registro]: `<svg ${TRAZO}><path d="M6 3.5h9l3 3V20.5H6z"/><path d="M9 11h6M9 15h6"/></svg>`,
 });
 

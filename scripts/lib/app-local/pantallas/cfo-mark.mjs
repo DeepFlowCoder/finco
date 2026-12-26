@@ -1,5 +1,6 @@
-// The mark of «Tu CFO»: two soft-light eyes inside four electron orbits, drawn as Bohr's atom with de Broglie's
-// waves. Every length and every period below comes from those equations, in the units of a 140 × 140 drawing:
+// The mark of «Tu CFO», and the icon of its destination drawn from it: two soft-light eyes inside four electron
+// orbits, drawn as Bohr's atom with de Broglie's waves. Every length and every period below comes from those
+// equations, in the units of a 140 × 140 drawing:
 //   radius    r(n) = BOHR · n²                 the orbit of the level n
 //   wave      n · λ = 2π · r(n)                a whole number of wavelengths closes on itself
 //   period    T(n) = GROUND_TURN · (n/n₀)³     an outer orbit turns slower, as Kepler's third law asks of r ∝ n²
@@ -22,32 +23,70 @@ const CLOUD_REACH = 3.2; // decay lengths of the cloud between the centre and it
 const EYE = { apart: 9.2, above: 1.5, wide: 8.4, tall: 11.3, glow: 22 };
 const LEAD = 0.45; // the core leads its glow along the gaze by this share of the move, which is what makes a soft light look somewhere
 
-const fixed = (x) => String(Number(x.toFixed(2)));
+const fixed = (x, digits = 2) => String(Number(x.toFixed(digits)));
 const share = (units, of = SIDE) => `${fixed((100 * units) / of)}%`;
 
-/** The closed wave of a level, a crest at the top so the resting mark is mirrored left to right like a face. */
-function wave(n) {
+/**
+ * The closed wave of a level, a crest at the top so the resting mark is mirrored left to right like a face, `scale`
+ * drawing units to one unit of the result, centred on (`centre`, `centre`) and written with `digits` decimals.
+ */
+function wave(n, scale = 1, centre = 0, digits = 2) {
   const points = [];
   for (let k = 0; k < n * SAMPLES; k++) {
     const turn = (2 * Math.PI * k) / (n * SAMPLES);
-    const r = BOHR * n * n + SWELL * n * Math.cos(n * turn);
-    points.push(`${fixed(r * Math.sin(turn))} ${fixed(-r * Math.cos(turn))}`);
+    const r = scale * (BOHR * n * n + SWELL * n * Math.cos(n * turn));
+    points.push(`${fixed(centre + r * Math.sin(turn), digits)} ${fixed(centre - r * Math.cos(turn), digits)}`);
   }
   return `M${points.join(" ")}Z`;
 }
 
+// Neighbouring orbits circulate in opposite senses, as states of angular momentum +n and −n do: −1 turns the level
+// counterclockwise on the screen.
+const sense = (n) => (n % 2 ? -1 : 1);
+
 function orbit(n) {
   // The layer is only as large as its orbit: what a compositor blends each frame grows with the layer's area.
   const half = Math.ceil(BOHR * n * n + SWELL * n + 2);
-  // Neighbouring orbits circulate in opposite senses, as states of angular momentum +n and −n do. A turn in n beats
-  // moves the wave on by one wavelength a beat, and after any whole beat the orbit looks as it did.
-  const style = `--size:${share(2 * half)};--turn:${fixed(GROUND_TURN * (n / LEVELS[0]) ** 3)}s;--busy-turn:${n * BEAT}s;--sense:${n % 2 ? "reverse" : "normal"};--ink:${fixed(0.85 * (LEVELS[0] / n) ** 2)}`;
+  // A turn in n beats moves the wave on by one wavelength a beat, and after any whole beat the orbit looks as it did.
+  const style = `--size:${share(2 * half)};--turn:${fixed(GROUND_TURN * (n / LEVELS[0]) ** 3)}s;--busy-turn:${n * BEAT}s;--sense:${sense(n) < 0 ? "reverse" : "normal"};--ink:${fixed(0.85 * (LEVELS[0] / n) ** 2)}`;
   return `<svg class="cf-orbit" viewBox="${-half} ${-half} ${2 * half} ${2 * half}" focusable="false" data-level="${n}" style="${style}"><path d="${wave(n)}"/></svg>`;
 }
 
 export function mark() {
   return `<span class="cf-mark" aria-hidden="true">${LEVELS.map(orbit).join("")}<span class="cf-eyes"><i class="cf-eye"></i><i class="cf-eye"></i></span></span>`;
 }
+
+// The icon of the «Tu CFO» destination in both navigation bars: the mark's inner level and its eyes, scaled into the
+// 24-unit box of the other destination icons until the wave's crests stand ICON_REACH units from the centre, just past
+// the 9-unit circles those icons draw, and its troughs inside them. The outer levels stay out: level 6 would fall past
+// the box's edge, and shrinking the drawing to fit it would leave each eye under two pixels wide in the 17 px top bar.
+const ICON_CENTRE = 12;
+const ICON_REACH = 9.4;
+const ICON_SCALE = ICON_REACH / (BOHR * LEVELS[0] ** 2 + SWELL * LEVELS[0]);
+// The icon's numbers carry one decimal, as the other icons' do: a number with two reads as cents to the tests that keep
+// amounts off a page, and a tenth of a unit is under a tenth of a pixel in either bar.
+const ICON_DIGITS = 1;
+const iconUnits = (x) => fixed(x, ICON_DIGITS);
+const ICON_EYE_LINE = iconUnits(ICON_CENTRE - EYE.above * ICON_SCALE);
+
+/** The icon's <svg>, carrying `attributes`: the box, line and colour every destination icon shares. */
+export function icon(attributes) {
+  const eye = (side) => `<ellipse cx="${iconUnits(ICON_CENTRE + side * EYE.apart * ICON_SCALE)}" cy="${ICON_EYE_LINE}" rx="${iconUnits((EYE.wide / 2) * ICON_SCALE)}" ry="${iconUnits((EYE.tall / 2) * ICON_SCALE)}"/>`;
+  return `<svg class="cf-icon" ${attributes}><path class="cf-icon-orbit" d="${wave(LEVELS[0], ICON_SCALE, ICON_CENTRE, ICON_DIGITS)}"/><g class="cf-icon-eyes" fill="currentColor" stroke="none">${eye(-1)}${eye(1)}</g></svg>`;
+}
+
+// The icon stands still: it sits in a bar on every page, and its parts move inside one <svg>, which Chrome animates on
+// the page's main thread. Pointing at its destination or reaching it by keyboard moves the wave on by one wavelength in
+// one beat, in the sense the mark's inner level turns, and the eyes blink once for as long as the mark's do (0.18 s).
+// After one wavelength the wave lies on its own drawing, so the step ends as it began and leaving it shows no jump.
+export const ICON_CSS = `
+.cf-icon-orbit,.cf-icon-eyes{transform-box:view-box}.cf-icon-orbit{transform-origin:${ICON_CENTRE}px ${ICON_CENTRE}px}.cf-icon-eyes{transform-origin:${ICON_CENTRE}px ${ICON_EYE_LINE}px}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes cf-icon-step{to{transform:rotate(${fixed((sense(LEVELS[0]) * 360) / LEVELS[0])}deg)}}
+ @keyframes cf-icon-blink{0%,41%,59%,100%{transform:none}50%{transform:scaleY(.1)}}
+ a:is(:hover,:focus-visible) .cf-icon-orbit{animation:cf-icon-step ${BEAT}s ease-in-out}
+ a:is(:hover,:focus-visible) .cf-icon-eyes{animation:cf-icon-blink ${BEAT}s linear}
+}`;
 
 const tint = (part) => `color-mix(in srgb,currentColor ${fixed(part * 100)}%,transparent)`;
 const cloud = Array.from({ length: 7 }, (_, i) => `${tint(0.2 * Math.exp((-CLOUD_REACH * i) / 6))} ${fixed((100 * i) / 6)}%`).join(",");

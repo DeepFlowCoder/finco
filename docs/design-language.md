@@ -185,3 +185,10 @@ the page never submits a question.
 
 `app-local/pantallas/cfo-mark.mjs` holds the equations. Only `transform` and `opacity` move, each
 on a layer of its own, which a browser can animate without the page's main thread.
+
+The destination's icon in both navigation bars is the mark's inner orbit and its two eyes, drawn
+from the same equations at the size and line of the other destination icons. It stands still on
+every page. When a pointer rests on the destination or the keyboard reaches it, the wave moves on
+one wavelength, in the sense the mark's inner orbit turns, and the eyes blink once; a whole
+wavelength lays the wave on its own drawing, so the step ends as it began. With reduced motion it
+stays still.
