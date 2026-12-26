@@ -245,27 +245,31 @@ export async function altaDeIngresoDesdeElInicio(web, pedido) {
 }
 
 /**
- * A new card as a person fills it, through the form the app serves: open the blank form, Simular with nothing
- * picked (the app must block), then type the figures, pick the shared source (and any own source and date) and
- * press the save button the simulation offers. Every control is looked up in the served Simular form first: a
- * control missing from it, or outside it, stops the run. `pedido` is the typed figures; `eleccion` is
+ * A new card as a person fills it, through the forms the app serves: open the blank form, Simular with nothing
+ * picked (the app must block), pick the shared source, Simular, then change a figure's own source in the picker
+ * that simulation returns, Simular again with the returned form and press the save button it offers. A control
+ * missing from the served form stops the run. `pedido` is the typed figures; `eleccion` is
  * `{ fuente, excepciones: { <dato>: <fuente> }, fechas: { <papel>: <fecha> } }`.
  */
 export async function newCardThroughForm(web, pedido, { fuente, excepciones = {}, fechas = {} }) {
   const abierta = await web.post("/registro/ficha", { entidad: "tarjeta", modo: "alta" });
   const formulario = formularios(abierta.cuerpo).find((f) => f.action === "/registro/simular");
-  if (!formulario) return { ok: false, paso: "sin-formulario", respuesta: abierta };
-  const nombres = new Set([...formulario.dentro.matchAll(/<(?:input|select)\b[^>]*\bname="([^"]+)"/g)].map((m) => desescapar(m[1])));
-  const pregunta = formulario.dentro.match(/<select id="f-comun"[^>]*\bname="fuente_comun"[^>]*>([\s\S]*?)<\/select>/)?.[1] ?? null;
-  const cuerpo = { ...formulario.ocultos, ...pedido, fuente_comun: fuente,
-    ...Object.fromEntries(Object.entries(excepciones).map(([k, v]) => [`f.${k}`, v])),
-    ...Object.fromEntries(Object.entries(fechas).map(([k, v]) => [`fecha.${k}`, v])) };
-  const ausentes = Object.keys(cuerpo).filter((k) => !(k in formulario.ocultos) && !nombres.has(k) && !k.startsWith("f."));
-  if (!pregunta || ausentes.length) return { ok: false, paso: "control-ausente", ausentes, pregunta, respuesta: abierta };
+  const pregunta = formulario?.dentro.match(/<select id="f-comun"[^>]*\bname="fuente_comun"[^>]*>([\s\S]*?)<\/select>/)?.[1] ?? null;
+  if (!pregunta) return { ok: false, paso: "sin-pregunta", pregunta, respuesta: abierta };
   const sinElegir = await web.post("/registro/simular", { ...formulario.ocultos, ...pedido });
-  // The per-figure «De dónde» exists only after Simular: take its names from the simulation the person sees.
-  const simulada = await web.post("/registro/simular", cuerpo);
-  const hecho = simulada.codigo === 200 && formDe(simulada.cuerpo, "/registro/guardar") ? await web.enviar(formDe(simulada.cuerpo, "/registro/guardar")) : null;
+  const conFuente = await web.post("/registro/simular", { ...formulario.ocultos, ...pedido, fuente_comun: fuente,
+    ...Object.fromEntries(Object.entries(fechas).map(([k, v]) => [`fecha.${k}`, v])) });
+  let simulada = conFuente;
+  if (Object.keys(excepciones).length) {
+    const devuelto = formularios(conFuente.cuerpo).find((f) => f.action === "/registro/simular");
+    const faltan = Object.keys(excepciones).filter((k) => !devuelto?.dentro.includes(`name="f.${k}"`));
+    if (faltan.length) return { ok: false, paso: "sin-selector-por-dato", faltan, pregunta, sinElegir, respuesta: conFuente };
+    simulada = await web.post("/registro/simular", { ...devuelto.ocultos, ...pedido, fuente_comun: fuente,
+      ...Object.fromEntries(Object.entries(excepciones).map(([k, v]) => [`f.${k}`, v])),
+      ...Object.fromEntries(Object.entries(fechas).map(([k, v]) => [`fecha.${k}`, v])) });
+  }
+  const guardar = simulada.codigo === 200 ? formDe(simulada.cuerpo, "/registro/guardar") : null;
+  const hecho = guardar ? await web.enviar(guardar) : null;
   return { pregunta, sinElegir, simulada, ok: hecho?.codigo === 200, paso: hecho ? "guardar" : "simular", respuesta: hecho ?? simulada };
 }
 export const altaDeIngreso = (web, pedido) => simularYGuardar(web, "/registro/ingreso/simular", "/registro/ingreso/guardar", pedido);

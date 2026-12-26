@@ -46,6 +46,9 @@ export const CSS_FICHA = `
 .reg-de-donde{display:flex;flex-direction:column;gap:4px}
 .reg-de-donde .reg-campo-t{font-size:var(--t-xs);color:var(--suave)}
 .registro .reg-de-donde select{min-height:44px;font-size:14px}
+/* A new card's statement date shows only once a statement is picked (shared or per figure); no JavaScript. */
+.registro .reg-fecha-condicional{display:none}
+.registro form:has(option[value="estado-de-cuenta"]:checked) .reg-fecha-condicional{display:flex}
 .registro label.reg-op{display:flex;gap:12px;align-items:flex-start;min-height:56px;white-space:normal;padding:12px 14px;border:1px solid var(--t-linea-fuerte);border-radius:12px;background:var(--caja);cursor:pointer;margin:0}
 .registro .reg-op input{accent-color:var(--acento);margin:3px 0 0;width:18px;height:18px;flex:none}
 .reg-op:has(input:checked){border-color:var(--acento);box-shadow:inset 0 0 0 1px var(--acento)}
@@ -245,7 +248,7 @@ function campoCambiado(e, c) {
 
 /** The shared question offers exactly these sources, in this order; «Contrato» only applies to one field (the CAT). */
 const SOURCE_LABELS = Object.freeze({ "estado-de-cuenta": "Del estado de cuenta", portal: "De la app o el portal del banco", declarado: "De memoria" });
-const SHARED_SOURCES = Object.keys(SOURCE_LABELS);
+export const SHARED_SOURCES = Object.keys(SOURCE_LABELS);
 const sourceLabel = (f) => SOURCE_LABELS[f] ?? nombreDeFuente(f);
 
 /** Scope: only a NEW CARD asks once; accounts and loans keep their per-field «De dónde». */
@@ -358,8 +361,8 @@ function campoDeNombre(e) {
 
 /** «¿De cuándo son tus papeles?»: una fecha por papel; la marca ✓ lleva la del papel. */
 function fechasDePapeles(e) {
-  // A new card shows the statement's date before the first Simular: the form has no JavaScript to reveal it
-  // after the person picks that source.
+  // A new card renders the statement's date from the start and CSS reveals it once that source is picked: the
+  // form has no JavaScript to add it after the pick.
   const usados = new Set([...Object.values(e.tecleado?.fuentes_efectivas ?? e.tecleado?.fuentes ?? {}), ...(asksSharedSource(e) ? ["estado-de-cuenta"] : [])]);
   const papeles = e.papeles.filter((p) => usados.has(p));
   if (!papeles.length) return "";
@@ -369,7 +372,7 @@ function fechasDePapeles(e) {
     const v = e.tecleado?.fechas?.[p] ?? "";
     return `<div class="reg-campo"><label class="reg-campo-t" for="${id}">${esc(rotulo[p] ?? nombreDeFuente(p))}</label><input id="${id}" class="reg-entrada fecha-e" type="date" name="fecha.${esc(p)}" value="${esc(v)}" max="${esc(e.hoy)}"></div>`;
   }).join("");
-  return `<section class="reg-seccion"><h2>Fecha del documento elegido</h2><div class="reg-campos">${campos}</div><p class="reg-glosa">La marca <span class="reg-ok">✓</span> lleva la fecha del papel, no la de hoy; una fecha futura no se acepta. El portal y lo de memoria llevan la de hoy. Sólo llena la del papel que usaste.</p></section>`;
+  return `<section class="reg-seccion${asksSharedSource(e) ? " reg-fecha-condicional" : ""}"><h3>Fecha del documento elegido</h3><div class="reg-campos">${campos}</div><p class="reg-glosa">La marca <span class="reg-ok">✓</span> lleva la fecha del papel, no la de hoy; una fecha futura no se acepta. El portal y lo de memoria llevan la de hoy. Sólo llena la del papel que usaste.</p></section>`;
 }
 
 /** «Papel por papel»: lo que cada papel confirmó de esta cosa (sólo lectura). */
@@ -594,13 +597,12 @@ function enTuTablero(e, s) {
 
 /** Los campos ocultos que llevan lo simulado al botón de guardar (la identidad, en el cuerpo). */
 function ocultosDelPedido(p, e) {
-  // The shared pick and the person's own exceptions travel apart from the effective sources (`f.*`, what the token
-  // authorizes), so a rejected save redraws the form with what was chosen, not with every source as an exception.
-  const eleccion = e.tecleado?.fuente_comun ? [oculto("fuente_comun", e.tecleado.fuente_comun),
-    ...Object.entries(e.tecleado.fuentes ?? {}).filter(([, v]) => v).map(([k, v]) => oculto(`x.${k}`, v))] : [];
-  return [...eleccion, oculto("entidad", p.entidad), oculto("modo", p.modo), oculto("etiqueta", p.etiqueta),
+  // A new card sends the person's ORIGINAL choice (shared pick plus own exceptions), and Simular and Guardar resolve
+  // it the same way; effective sources would turn every inherited one into an exception on a retry.
+  const fuentes = asksSharedSource(e) ? Object.entries(e.tecleado?.fuentes ?? {}).filter(([, v]) => v) : Object.entries(p.fuentes);
+  return [...(asksSharedSource(e) ? [oculto("fuente_comun", e.tecleado?.fuente_comun ?? "")] : []), oculto("entidad", p.entidad), oculto("modo", p.modo), oculto("etiqueta", p.etiqueta),
     ...Object.entries(p.valores).map(([k, v]) => oculto(`v.${k}`, v)),
-    ...Object.entries(p.fuentes).map(([k, v]) => oculto(`f.${k}`, v)),
+    ...fuentes.map(([k, v]) => oculto(`f.${k}`, v)),
     ...Object.entries(p.fechas).map(([k, v]) => oculto(`fecha.${k}`, v))].join("");
 }
 
@@ -709,7 +711,6 @@ export function paginaFicha(e) {
   const ceja = e.modo === "alta" ? `${nombreDeEntidad(e.entidad)} ${e.entidad === "prestamo" ? "nuevo" : "nueva"}`
     : [nombreDeEntidad(e.entidad), deQuien(titular), prioritaria ? "★ va primero" : null].filter(Boolean).join(" · ");
   const titulo = e.modo === "alta" ? `${nombreDeEntidad(e.entidad)} ${e.entidad === "prestamo" ? "nuevo" : "nueva"}` : `Ver todos los datos · ${e.etiqueta}`;
-
   // I2: abierta desde la puesta a punto, la vuelta lleva a ese MISMO pendiente (y a su filtro).
   const cabecera = e.vuelta
     ? cabeceraDeRegistro({ ceja, titulo, volver: "← Puesta a punto", href: hrefDePuesta(e.vuelta.de) })

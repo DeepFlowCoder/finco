@@ -1,7 +1,7 @@
 // tanda: lenta
 // A new card in an empty household: the form asks where the figures come from once, and one pick saves balance,
 // limit and minimum with that source; a figure's own source and statement date beat the shared pick. Intent and
-// source: FINC-218's approved part ficha-fuente. The real app answers over HTTP from a copy of the code tree and
+// source: the approved ficha-fuente part. The real app answers over HTTP from a copy of the code tree and
 // the ledger is the witness; everything is invented (`recorrido-hogar.mjs`).
 // Run: node --test scripts/lib/recorrido-ficha-fuente.test.mjs
 import { test } from "node:test";

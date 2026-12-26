@@ -4,7 +4,7 @@ import { leerImportacion, hogarConDatos } from "../../acciones/datos.mjs";
 import { leerInicio } from "../insumos.mjs";
 import { registro, glosaDeRegistro, PAPELES_CON_FECHA, puestaDeRegistro, esClaveDePendiente, puertaDePersona } from "../../acciones/registro.mjs";
 import { sinNingunaCosa } from "../pantallas/registro.mjs";
-import { textoDeAcuse, textoDeAcuseDeDato } from "../pantallas/ficha.mjs";
+import { textoDeAcuse, textoDeAcuseDeDato, SHARED_SOURCES } from "../pantallas/ficha.mjs";
 import { textoDeAcuseConfirmar } from "../pantallas/confirmar.mjs";
 import { tarjetasDeConfirmar, tarjetaDeDeudaHoy } from "../../paso-confirmar.mjs";
 import { normalizarEtiqueta } from "../../identidad-entidad.mjs";
@@ -166,8 +166,10 @@ export function pedidoDeCuerpo(c) {
  * Edits and other entities do not use it: untouched values travel too and must not become confirmed.
  */
 const usesSharedSource = (c) => c.modo === "alta" && c.entidad === "tarjeta";
+// A shared pick the form cannot offer (such as «contrato», which only the CAT takes) counts as no answer.
+const sharedPick = (c) => (usesSharedSource(c) && SHARED_SOURCES.includes(String(c.fuente_comun ?? "").trim()) ? String(c.fuente_comun).trim() : "");
 function withSharedSource(pedido, plantilla, comun) {
-  const elegida = String(comun ?? "").trim();
+  const elegida = comun;
   if (!usesSharedSource(pedido) || !elegida) return pedido;
   const fuentes = { ...pedido.fuentes };
   for (const c of plantilla) {
@@ -178,16 +180,12 @@ function withSharedSource(pedido, plantilla, comun) {
 }
 
 /**
- * What was typed, to redraw it as it was (a simulation does not erase it). A save carries the effective sources as
- * `f.*`; with a shared pick the person's own exceptions come apart as `x.*`, so the redraw never turns the
- * inherited sources into exceptions.
+ * What was typed, to redraw it as it was (a simulation does not erase it). `fuentes` stays the person's own
+ * exceptions; the sources the shared pick resolves to travel apart as `fuentes_efectivas`.
  */
 function tecleadoDe(c, pedido = null) {
-  const comun = String(c.fuente_comun ?? "").trim();
   const base = pedidoDeCuerpo({ ...c, interes: null });
-  const propias = Object.fromEntries(Object.entries(c ?? {}).filter(([k]) => k.startsWith("x.")).map(([k, v]) => [k.slice(2), v]));
-  return { ...base, fuentes: comun ? propias : base.fuentes, interes: c.interes ?? null, campo: c.campo ?? null,
-    fuente_comun: comun, fuentes_efectivas: pedido?.fuentes ?? base.fuentes };
+  return { ...base, interes: c.interes ?? null, campo: c.campo ?? null, fuente_comun: sharedPick(c), fuentes_efectivas: pedido?.fuentes ?? base.fuentes };
 }
 
 const SHARED_SOURCE_MISSING = "falta-fuente-comun";
@@ -246,8 +244,8 @@ function simularFicha(_ins, { cuerpo, ctx, hoy }) {
   if (!cuerpo.entidad || !cuerpo.modo) return rechazo("Faltan datos", [hueco("peticion-incompleta")], 400);
   const r = leerRegistro(ctx, hoy, { conBaja: true });
   if (r.negativa) return r.negativa;
-  const pedido = withSharedSource(pedidoDeCuerpo(cuerpo), r.v.plantillas[cuerpo.entidad] ?? [], cuerpo.fuente_comun);
-  const noSharedSource = usesSharedSource(cuerpo) && !String(cuerpo.fuente_comun ?? "").trim();
+  const pedido = withSharedSource(pedidoDeCuerpo(cuerpo), r.v.plantillas[cuerpo.entidad] ?? [], sharedPick(cuerpo));
+  const noSharedSource = usesSharedSource(cuerpo) && !sharedPick(cuerpo);
   // The shared question is answered BEFORE Simular even when every figure has its own source.
   const cifras = (r.v.plantillas[cuerpo.entidad] ?? []).some((c) => c.verificable && String(pedido.valores[c.bandera] ?? "").trim() !== "");
   // Blocking re-simulates without sources, so the denial is the act's own, not a stand-in the page contract rejects.
@@ -263,7 +261,8 @@ async function guardarFicha(_ins, { cuerpo, ctx, hoy, ejecutar }) {
   if (!ctx.rutas.sesiones) return rechazo("No se puede guardar", [hueco("registro-sin-store")], 500);
   const r = leerRegistro(ctx, hoy, { conBaja: true });
   if (r.negativa) return r.negativa;
-  const pedido = pedidoDeCuerpo(cuerpo);
+  // Same resolution as Simular: the token covers the resolved sources, never a second set of hidden fields.
+  const pedido = withSharedSource(pedidoDeCuerpo(cuerpo), r.v.plantillas[cuerpo.entidad] ?? [], sharedPick(cuerpo));
   const etiqueta = cuerpo.modo === "editar" ? cuerpo.etiqueta ?? "" : "";
   const plan = registro.simular(r.est, pedido);
   const negar = (motivo, detalle = null, simulacion = null) => {

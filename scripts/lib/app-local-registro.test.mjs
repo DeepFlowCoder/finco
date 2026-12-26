@@ -209,7 +209,7 @@ test("PP8: fuente sólo en el cambio y fecha sólo tras elegir un papel; simular
   });
 });
 
-// Intent (FINC-218 part ficha-fuente): a new card asks «¿De dónde sacas estos datos?» once, above the figures.
+// Intent: a new card asks «¿De dónde sacas estos datos?» once, above the figures.
 test("ficha-fuente · a new card asks its source ONCE without choosing for you; each figure may override it", async () => {
   await conHogar(1, async (dir) => {
     const pedir = app(dir), antes = huellas(dir);
@@ -238,28 +238,39 @@ test("ficha-fuente · a new card asks its source ONCE without choosing for you; 
     assert.match(excepciones.cuerpo, /<li data-error="falta-fuente-comun">/);
     assert.doesNotMatch(excepciones.cuerpo, new RegExp(`action="${RUTAS.registroGuardar}"`));
 
-    // With a pick the typed figures carry it, and the save button carries it figure by figure.
+    // With a pick the save button carries the ORIGINAL choice (the pick, no per-figure copies of it).
     const con = pedir("POST", RUTAS.registroSimular, { ...tecleado, fuente_comun: "portal" });
     const guardar = formDe(con.cuerpo, RUTAS.registroGuardar);
-    assert.deepEqual(Object.fromEntries(Object.entries(guardar.ocultos).filter(([k]) => k.startsWith("f."))),
-      { "f.saldo": "portal", "f.limite": "portal", "f.pago-minimo": "portal" });
+    assert.equal(guardar.ocultos.fuente_comun, "portal");
+    assert.deepEqual(Object.keys(guardar.ocultos).filter((k) => k.startsWith("f.")), []);
     assert.match(con.cuerpo, /<option value="portal" selected>De la app o el portal del banco<\/option>/);
     assert.match(con.cuerpo, /<option value="">Igual que arriba<\/option>/);
     assert.match(con.cuerpo, /Si lo cambias, vuelve a simular antes de dar de alta/);
+    assert.match(con.cuerpo, /class="reg-seccion reg-fecha-condicional"/, "the statement date is revealed by CSS once that source is picked");
 
-    // A rejected save redraws the pick and keeps the inherited sources inherited, not turned into exceptions.
+    // A rejected save redraws the pick, and nothing inherited turned into an exception.
     const rechazado = await pedir("POST", RUTAS.registroGuardar, { ...guardar.ocultos, token: "no-es-el-token" });
     assert.match(rechazado.cuerpo, /<option value="portal" selected>/);
     assert.doesNotMatch(rechazado.cuerpo, /<option value="portal" title="portal" selected/, "no figure became an exception");
-    assert.match(rechazado.cuerpo, /<option value="">Igual que arriba<\/option>/);
-    const retry = pedir("POST", RUTAS.registroSimular, { ...tecleado, fuente_comun: "estado-de-cuenta", "fecha.estado-de-cuenta": "2026-01-31" });
-    assert.deepEqual(Object.fromEntries(Object.entries(formDe(retry.cuerpo, RUTAS.registroGuardar).ocultos).filter(([k]) => k.startsWith("f."))),
-      { "f.saldo": "estado-de-cuenta", "f.limite": "estado-de-cuenta", "f.pago-minimo": "estado-de-cuenta" });
 
-    // A figure that changes its source wins over the shared one; the sources keep their exceptions apart.
-    const uno = pedir("POST", RUTAS.registroSimular, { ...tecleado, fuente_comun: "portal", "f.limite": "estado-de-cuenta" });
-    assert.match(uno.cuerpo, /<li data-error="fecha-de-papel-ausente">/);
-    assert.doesNotMatch(uno.cuerpo, /data-error="falta-fuente-comun"/);
+    // The person's path to an exception: the per-figure picker comes back in the simulation, she changes it there
+    // and simulates again with the form she was given.
+    const simulada = formDe(con.cuerpo, RUTAS.registroSimular);
+    assert.match(simulada.dentro, /<select id="f-limite"[^>]*name="f\.limite">/, "the picker exists before the exception is sent");
+    const conExcepcion = pedir("POST", RUTAS.registroSimular, { ...simulada.ocultos, ...tecleado, fuente_comun: "portal", "f.limite": "estado-de-cuenta" });
+    assert.match(conExcepcion.cuerpo, /<li data-error="fecha-de-papel-ausente">/);
+    assert.doesNotMatch(conExcepcion.cuerpo, /data-error="falta-fuente-comun"/);
+    assert.match(conExcepcion.cuerpo, /<select id="f-limite"[^>]*>[\s\S]*?<option value="estado-de-cuenta" title="estado-de-cuenta" selected>/, "the exception survives the redraw");
+    const conFecha = pedir("POST", RUTAS.registroSimular, { ...tecleado, fuente_comun: "portal", "f.limite": "estado-de-cuenta", "fecha.estado-de-cuenta": "2026-01-31" });
+    const ocultos = formDe(conFecha.cuerpo, RUTAS.registroGuardar).ocultos;
+    assert.deepEqual(Object.fromEntries(Object.entries(ocultos).filter(([k]) => k === "fuente_comun" || k.startsWith("f."))), { fuente_comun: "portal", "f.limite": "estado-de-cuenta" });
+    const otraVez = await pedir("POST", RUTAS.registroGuardar, { ...ocultos, token: "no-es-el-token" });
+    assert.match(otraVez.cuerpo, /<select id="f-limite"[^>]*>[\s\S]*?<option value="estado-de-cuenta" title="estado-de-cuenta" selected>/, "a rejected save keeps the exception");
+    assert.match(otraVez.cuerpo, /<option value="portal" selected>/, "and the shared pick");
+
+    // A shared pick the form does not offer (the CAT's «contrato») is no answer.
+    const contrato = pedir("POST", RUTAS.registroSimular, { ...tecleado, fuente_comun: "contrato" });
+    assert.match(contrato.cuerpo, /<li data-error="falta-fuente-comun">/);
 
     // The rule of which figure needs a paper is unchanged: «de memoria» does not confirm the rate, which asks in place.
     const tasa = pedir("POST", RUTAS.registroSimular, { ...tecleado, interes: "cobra", "v.tasa": "40", fuente_comun: "declarado" });
@@ -434,7 +445,6 @@ test("§REG-11 · el contrato de «registro» y «ficha» es FAIL-CLOSED, y sus 
   assert.ok(validarEstado({ ...ficha, simulacion: { ok: true, token: "x" } }).some((x) => /sin-token/.test(x)));
   assert.ok(validarEstado({ ...ficha, simulacion: { ok: false, huecos: [], errores: [] } }).some((x) => /rechazo-sin-errores/.test(x)));
   const reg = { version: VERSION_APP, pagina: "registro", huecos: [], fichas: { tarjeta: [], prestamo: [], cuenta: [] }, resumen: conteo, pide: [], retiradas: { tarjeta: [], prestamo: [] } };
-
   assert.deepEqual(validarEstado(reg), []);
   assert.ok(validarEstado({ ...reg, fichas: { tarjeta: [] } }).some((x) => /prestamo-no-lista/.test(x)));
   assert.ok(validarEstado({ ...reg, pide: [{ entidad: "gasto_fijo", etiqueta: "x", campo: "monto" }] }).some((x) => /pide#0/.test(x)));
