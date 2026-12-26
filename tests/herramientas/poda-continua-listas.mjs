@@ -302,7 +302,7 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/onboarding-proyeccion.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["PERFIL_SLOTS","ENTIDADES_FUERA_DE_GUIA","CAMPOS_FUERA_DE_GUIA","correspondenciaGuiaMapeo","booleanoPrioritaria"] },
   { archivo: "scripts/lib/onboarding-sesion.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["entidadQuitada"] },
   { archivo: "scripts/lib/oraculo-csv.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["CSV_COBERTURA"] },
-  { archivo: "scripts/lib/oraculo-csv.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["parseAllowlistCuentas","fechaCsvISO","importeCsvCentavos","cicloDelPeriodo","localizarResiduoContraPie"] },
+  { archivo: "scripts/lib/oraculo-csv.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["parseAllowlistCuentas","fechaCsvISO","cicloDelPeriodo","localizarResiduoContraPie"] },
   { archivo: "scripts/lib/package-licenses.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["ACKNOWLEDGMENTS","isLicenseFile","sourceFromSbom","sourceFromFormula","formulaFile"] },
   { archivo: "scripts/lib/package-licenses.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["EXTRA_LICENSES","kegOf","buildComponents","noticesText"] },
   { archivo: "scripts/lib/pagina-local.mjs", motivo: MOTIVOS.REGISTRO, nombres: ["SCALE"] },

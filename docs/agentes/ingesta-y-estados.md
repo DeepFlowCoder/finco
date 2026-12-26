@@ -103,3 +103,6 @@ El CAT NO es la tasa (compuesto, publicado por el emisor, no se recalcula). SON 
 recibo 0143 (archivo privado), `0178`; `SPEC-finanzas§CAT`.
 
 **Monday meeting (FC-Entry 080):** `scripts/cfo-junta.mjs` shares the launcher and `consulta.lock` with «Tu CFO». The advisor server enforces `--tope-corrida 8` and rejects the ninth call with `tope-de-la-corrida`. Only the last meeting survives in `data/asesor/junta.json`, with pseudonyms; the audit never stores the meeting text.
+
+## Bank CSV (`--csv`)
+The CSV only proposes amounts; the arbiter judges. → `csv-de-referencia.mjs`.

@@ -204,6 +204,15 @@ function automatico(d, auto) {
 <form method="post" action="${RUTAS.corregirAutoGuardar}">${identidad(d)}${oculto("token", auto.token)}<div class="botones"><button class="k-boton is-filled" type="submit">intentar e ingresar si cierra exacto</button></div></form></section>`;
 }
 
+function csvDelBanco(d, csv) {
+  const intro = `<h2>Resolver con el CSV del banco</h2><p class="meta">Pega el CSV que el banco publica del mismo mes. finco compara cada fila con lo que leyó y corrige un importe sólo si el mes cuadra exacto contra los totales impresos; si no, dice por qué y no escribe nada.</p>`;
+  if (!csv) return `<section class="caja">${intro}
+<form method="post" action="${RUTAS.corregirCsvSimular}">${identidad(d)}<label>Contenido del CSV<textarea name="csv" required autocomplete="off" spellcheck="false"></textarea></label><div class="botones"><button class="otra" type="submit">comparar con el CSV</button></div></form></section>`;
+  if (!csv.ok) return `<section class="caja">${intro}${csv.huecos.map(bloqueHueco).join("\n")}</section>`;
+  return `<section class="caja"><h2>El CSV del banco cierra el mes</h2><p class="sim">Con los importes del CSV el mes cuadra exacto contra los totales impresos. Se ingiere con las filas corregidas marcadas en la huella; el saldo del mes no se afirma.</p>
+<form method="post" action="${RUTAS.corregirCsvGuardar}">${identidad(d)}${oculto("token", csv.token)}<textarea name="csv" hidden>${esc(csv.csv)}</textarea><div class="botones"><button class="k-boton is-filled" type="submit">corregir con el CSV e ingresar</button></div></form></section>`;
+}
+
 /** `p2:3` → «línea 3 de la página 2»; any other shape comes back as is (never blank). */
 function etiquetaDeRef(ref) {
   const m = /^p(\d+):(\d+)$/.exec(String(ref ?? ""));
@@ -249,6 +258,7 @@ export function paginaCorregir(e) {
   const d = { ...e.documento, causas: e.causas, componentes: e.componentes, rev: e.revision?.rev ?? 0 };
   const cuerpo = `<section class="caja"><h2>${esc(carpeta(d.carpeta))} · ${esc(mesLargo(d.periodo))}</h2>${estadoDelMes(d)}${avisoDeRevision(d, e.revision, e.otras)}<p class="meta">sha atado al plan · ${d.ocr ? "documento de imagen" : "capa de texto"} · el PNG no se guarda · lo que corrijas queda guardado aunque cierres la app</p>${e.revision && !e.revision.vigente ? "" : dejarEnEspera(d)}</section>
 ${automatico(d, e.auto)}
+${csvDelBanco(d, e.csv)}
 <div class="grid"><div>${detalle(d, e.correcciones, e.ref)}</div><div>${botonesDeCausa(d, e.correcciones, e.ref)}${camposDeCausa(d, e.correcciones, e.ref, e.modo)}${simulacionManual(d, e.correcciones, e.simulacion)}</div></div>`;
   return pagina({
     titulo: "finco · corregir", encabezado: "Corregir un mes", ceja: "Tus documentos", actual: "registro", volver: { href: RUTAS.registro, texto: "Volver a Tu registro" },

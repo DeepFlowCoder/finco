@@ -85,6 +85,11 @@
 //   importe va SIN signo (la columna ya lo decidió) y el conjunto tiene que hacer cuadrar el mes
 //   EXACTO. Deja huella append-only por fila, sin el importe.
 //
+// --csv <archivo> (con un mes rechazado por su diferencia): el CSV que el banco publica del MISMO mes
+//   como referencia. Propone el importe de las filas que el PDF leyó distinto, una por día cuando
+//   hay una sola distinta de cada lado, y el MISMO árbitro lo acepta sólo si el mes cuadra EXACTO
+//   contra los totales impresos. Si no, dice por qué y no escribe nada. Misma huella que --corregir.
+//
 // --inspeccionar: imprime SÓLO la distribución de FORMAS de fila (DD|TXT|IMPORTE …) y
 //   conteos. Es la herramienta para perfilar un emisor nuevo SIN que nadie lea el estado:
 //   la salida es leak-safe por construcción, no por disciplina.
@@ -127,6 +132,8 @@ import { pesos } from "./lib/pesos.mjs";
 import { anunciarFilasReunidas, anunciarDetalleVacio, anunciarSignos, anunciarCierresSobreRaya, anunciarFechasIlegibles } from "./lib/ingesta-pdf/anuncios.mjs";
 import { leerArgumentos } from "./lib/ingesta-pdf/argumentos.mjs";
 import { correrCarrilDL } from "./lib/ingesta-pdf/carril-dl.mjs";
+import { POR_CSV } from "./lib/csv-de-referencia.mjs";
+import { correrCarrilCsv } from "./lib/ingesta-pdf/carril-csv.mjs";
 import { carrilManual } from "./lib/ingesta-pdf/carril-manual.mjs";
 import { inspeccionar } from "./lib/ingesta-pdf/inspeccion.mjs";
 import { leerPaginas } from "./lib/ingesta-pdf/lectura.mjs";
@@ -309,7 +316,11 @@ let veredicto = veredictoIngesta({ totales, verif: ver, diagnostico, convencion:
 
 const dl = correrCarrilDL({ args, paginas, perfil, dpiEfectivo, r, totales, ver, sub, diagnostico, veredicto });
 ({ ver, sub, diagnostico, veredicto } = dl);
-const { sustituciones, reconstruidas } = dl;
+const { reconstruidas } = dl;
+// The bank's CSV as a second witness for a month the totals reject: same arbiter, same trail as §DL.
+const csvLane = correrCarrilCsv({ args, perfil, r, totales, ver, sub, diagnostico, veredicto });
+({ ver, sub, diagnostico, veredicto } = csvLane);
+const sustituciones = [...dl.sustituciones, ...csvLane.sustituciones];
 
 // SPEC-F2§B3d/§B5 — canario CR: marcadores "CR" del documento vs filas clasificadas crédito.
 // §B5 lo REFINA: separa el marcador huérfano (benigno) del crédito con importe NO capturado (⚠).
@@ -675,7 +686,7 @@ if (sustituciones.length) {
       // EVIDENCIA que lo respaldó, y cada proponente tiene la suya (`MOTIVO_DE_HUELLA`). Se
       // escribe con todas sus letras en vez de dejar el campo en null, que se leería como "sin
       // motivo" — y en vez de compartir un texto, que sería firmarle a uno la evidencia del otro.
-      fuente: s.por === "capitan" ? args.fuente : "estado-de-cuenta",
+      fuente: s.por === "capitan" ? args.fuente : s.por === POR_CSV ? POR_CSV : "estado-de-cuenta",
       motivo: s.por === "capitan" ? args.motivo : motivoDeHuella(s.por),
     }));
   }

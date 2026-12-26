@@ -4,7 +4,10 @@
 // sus argumentos, manda las correcciones por stdin y lee una línea JSON de stdout. Nunca imprime
 // el detalle: `ver` lo devuelve como dato a la futura pantalla.
 
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { correr } from "../verificar-receptor.mjs";
 import { shaDeArchivo } from "./json-privado.mjs";
@@ -21,7 +24,7 @@ export const COMPONENTES_DE_ASERCION = Object.freeze([...CAMPOS_ASERCION]);
 const VALOR = new Map([
   ["archivo", "--file"], ["institucion", "--institucion"], ["periodo", "--periodo"],
   ["db", "--db"], ["perfil", "--perfil"], ["corte", "--corte"],
-  ["mesInicio", "--mes-inicio"], ["lang", "--lang"], ["dpi", "--dpi"], ["motor", "--motor"],
+  ["mesInicio", "--mes-inicio"], ["csv", "--csv"], ["lang", "--lang"], ["dpi", "--dpi"], ["motor", "--motor"],
 ]);
 const BOOLEANAS = new Map([
   ["ocr", "--ocr"], ["baseRefuerzo", "--base-refuerzo"],
@@ -136,4 +139,41 @@ export async function aplicarAuto(plan, { token } = {}, ejecutar = correr) {
   return r?.codigo === 0 ? { ok: true, acuse: { automatico: true } } : negativa("ingesta-rechazo", { codigo: r?.codigo ?? null });
 }
 
-export const corregir = Object.freeze({ ver, simular, aplicar, simularAuto, aplicarAuto });
+/** The bank's CSV text goes to a 0700 temp file only for the one child that reads it, then it is gone. */
+const RE_RECHAZO = /RECHAZADO — \[([a-z0-9-]+)\]/;
+async function conCsv(entrada, texto, ejecutar, extra) {
+  const dir = mkdtempSync(join(tmpdir(), "finco-csv-"));
+  try {
+    const ruta = join(dir, "banco.csv");
+    writeFileSync(ruta, texto, { mode: 0o600 });
+    return await ejecutar([...comunes({ ...entrada, csv: ruta }), ...extra], { esperaMs: esperaDe(entrada) });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+const textoDeCsvValido = (t) => typeof t === "string" && t.trim() !== "";
+
+/** SIMULAR con el CSV del banco: el hijo corre en seco y dice si el mes cuadra EXACTO con sus importes. */
+async function simularCsv(entrada = {}, { csv } = {}, ejecutar = correr) {
+  if (!textoDeCsvValido(csv)) return negativa("csv-vacio");
+  const r = await conCsv(entrada, csv, ejecutar, ["--dry-run"]);
+  if (r?.motivo === "tiempo-agotado") return negativa("tiempo-agotado");
+  if (r?.codigo !== 0 || !/csv del banco: \d+ importe/.test(String(r.stdout ?? ""))) {
+    return negativa("csv-no-resuelve", { rechazo: RE_RECHAZO.exec(String(r?.stderr ?? ""))?.[1] ?? null });
+  }
+  const shas = { documento: shaDeArchivo(entrada.archivo), ledger: entrada.db ? shaDeArchivo(entrada.db) : null,
+    csv: createHash("sha256").update(csv).digest("hex") };
+  return armarPlan({ accion: "corregir.csv", firma: { entrada, shas }, entrada, shas });
+}
+
+async function aplicarCsv(plan, { token, csv } = {}, ejecutar = correr) {
+  if (!plan || plan.ok !== true || plan.accion !== "corregir.csv") return negativa("plan-invalido");
+  if (token !== plan.token || !textoDeCsvValido(csv)) return negativa("simulacion-caducada");
+  if (createHash("sha256").update(csv).digest("hex") !== plan.shas?.csv) return negativa("simulacion-caducada");
+  if (shaDeArchivo(plan.entrada.archivo) !== plan.shas?.documento) return negativa("simulacion-caducada");
+  if (plan.entrada.db && shaDeArchivo(plan.entrada.db) !== plan.shas?.ledger) return negativa("simulacion-caducada");
+  const r = await conCsv(plan.entrada, csv, ejecutar, []);
+  if (r?.motivo === "tiempo-agotado") return negativa("tiempo-agotado");
+  return r?.codigo === 0 ? { ok: true } : negativa("csv-no-resuelve", { rechazo: RE_RECHAZO.exec(String(r?.stderr ?? ""))?.[1] ?? null });
+}
+
+export const corregir = Object.freeze({ ver, simular, aplicar, simularAuto, aplicarAuto, simularCsv, aplicarCsv });

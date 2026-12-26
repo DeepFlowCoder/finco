@@ -8,7 +8,7 @@ import { registrarInvocacionEscritura } from "../escritura-real.mjs";
 // LISTA BLANCA de banderas. Antes cualquier `--loquesea` se guardaba sin usarse y el CLI
 // seguía como si nada: una bandera mal tecleada salía con exit 0 y un resultado que NO era el
 // pedido. Lo que no está acá se RECHAZA nombrado (exit 2).
-const BANDERAS = new Set(["base-refuerzo", "cadena", "corregir", "corte", "db", "declarado", "descongelar", "detalle-json", "doble-lectura", "dpi", "dry-run", "escribir", "file", "fuente", "inspeccionar", "institucion", "lang", "leer-corte", "manual", "manual-modo", "mes-inicio", "montos", "motivo", "motor", "ocr", "perfil", "perfiles", "periodo", "plan-json", "reconstruir", "rellenar-alcance", "sin-asercion", "tercer-lector", "tol"]);
+const BANDERAS = new Set(["base-refuerzo", "cadena", "corregir", "corte", "csv", "db", "declarado", "descongelar", "detalle-json", "doble-lectura", "dpi", "dry-run", "escribir", "file", "fuente", "inspeccionar", "institucion", "lang", "leer-corte", "manual", "manual-modo", "mes-inicio", "montos", "motivo", "motor", "ocr", "perfil", "perfiles", "periodo", "plan-json", "reconstruir", "rellenar-alcance", "sin-asercion", "tercer-lector", "tol"]);
 
 // `--corregir` es la ÚNICA bandera REPETIBLE del CLI: un mes puede tener más de una fila mal
 // leída (medido: uno con tres), y corregirlas de a una nunca cuadraría — el arbitraje es TODO O
