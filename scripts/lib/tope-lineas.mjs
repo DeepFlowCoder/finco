@@ -19,7 +19,6 @@ export const EXCEPCIONES = Object.freeze({
   "scripts/lib/formulario-nomina.mjs": 1263,
   "scripts/lib/pagos-modelo.mjs": 1145,
   "scripts/lib/formulario-nomina.test.mjs": 1142,
-  "scripts/lib/huecos-estado.mjs": 1082,
   "scripts/lib/sondeo-credito.mjs": 1077,
 });
 
