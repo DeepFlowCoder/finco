@@ -128,8 +128,8 @@ export function cliente(puerto, cabecerasFijas = {}) {
 export async function abrirInstalacion({ dir: prestado = null, ...opciones } = {}) {
   const dir = prestado ?? mkdtempSync(join(tmpdir(), "recorrido-hogar-"));
   try { return await armarInstalacion(dir, opciones); } catch (e) {
-    // Whatever failed, nothing this call made stays: a folder the caller lent is emptied of our parts, never removed.
-    for (const parte of prestado == null ? [""] : ["arbol", "entrada", "sombra", "avisos"]) rmSync(join(dir, parte), { recursive: true, force: true });
+    // Only a folder this call made is removed; one the caller lent is the caller's to clean.
+    if (prestado == null) rmSync(dir, { recursive: true, force: true });
     throw e;
   }
 }
@@ -180,12 +180,16 @@ async function armarInstalacion(dir, { crearLibro = true, hoy = null, conRed = f
   hijo.stdout.on("data", (t) => { terminal += t; });
   hijo.stderr.on("data", (t) => { terminal += t; });
   const cerrarApp = () => new Promise((r) => { if (hijo.exitCode !== null) return r(); hijo.once("exit", () => r()); hijo.kill("SIGTERM"); setTimeout(() => hijo.kill("SIGKILL"), 3000).unref(); });
-  if (!(await hasta(() => existsSync(entrada) || hijo.exitCode !== null))) { await cerrarApp(); throw new Error(`la app no dejó su entrada:\n${terminal}`); }
-  if (hijo.exitCode !== null) throw new Error(`la app no arrancó:\n${terminal}`);
-  const web = cliente(puerto);
-  const token = readFileSync(entrada, "utf8").trim();
-  const entrar = await web.get(`/entrar?t=${token}&ruta=%2Ftablero`);
-  if (entrar.codigo !== 303) { await cerrarApp(); throw new Error(`/entrar contestó ${entrar.codigo}`); }
+  // The app is still alive when any step up to the first request fails: stop it before the error leaves.
+  let web;
+  try {
+    if (!(await hasta(() => existsSync(entrada) || hijo.exitCode !== null))) throw new Error(`la app no dejó su entrada:\n${terminal}`);
+    if (hijo.exitCode !== null) throw new Error(`la app no arrancó:\n${terminal}`);
+    web = cliente(puerto);
+    const token = readFileSync(entrada, "utf8").trim();
+    const entrar = await web.get(`/entrar?t=${token}&ruta=%2Ftablero`);
+    if (entrar.codigo !== 303) throw new Error(`/entrar contestó ${entrar.codigo}`);
+  } catch (e) { await cerrarApp(); throw e; }
   return {
     dir, arbol, datos, libro, puerto, web, entorno, nodo,
     estados: join(datos, "estados_cuenta"),

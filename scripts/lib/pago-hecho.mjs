@@ -583,8 +583,8 @@ const SUPUESTO_DE_RESTANTE = "lo que ofrece «Ya lo pagué» para este vencimien
 
 /**
  * WHAT IS LEFT of one debt's payment after the person's marks, the single rule «Ya lo pagué», the board and the week share.
- * A card reads the model's own `tras_pagos` cells: they take off only the marks the statement does not hold yet, so a payment the
- * statement already counted is not taken off twice. A loan or a fixed cost takes the marks off its planned amount. A known zero
+ * A card's figure is the statement's, less this due date's marks the statement does not hold yet, so a payment it already counted
+ * is not taken off twice and another due date's marks take nothing off. A loan or a fixed cost takes the marks off its planned amount. A known zero
  * is a number, not a gap; a gap in the figure is never covered. Without a counting mark nothing is covered or reduced: only the
  * person's mark counts. `restante` is the model's cell (or a derived one) and `minimo` a card's minimum after the marks.
  * @returns {{centavos: number, marcas: Array, restante: object|null, minimo: object|null, cubre: boolean}}
@@ -592,18 +592,21 @@ const SUPUESTO_DE_RESTANTE = "lo que ofrece «Ya lo pagué» para este vencimien
 export function pendienteDelPago(modelo, { entidad, etiqueta, periodo }) {
   const p = pagadoDelPeriodo(modelo?.pagos_hechos, { entidad, etiqueta, periodo });
   const k = normalizarEtiqueta(etiqueta);
+  const menos = (celda, centavos) => (Number.isInteger(celda?.centavos)
+    ? Object.freeze({ estado: "derivado", fuente: "modelo", centavos: Math.max(0, celda.centavos - centavos), supuesto: SUPUESTO_DE_RESTANTE }) : null);
   let restante = null;
   let minimo = null;
   if (entidad === "tarjeta") {
-    const t = (modelo?.fichas ?? []).find((f) => normalizarEtiqueta(f.etiqueta) === k)?.tras_pagos;
-    restante = t?.pngi ?? null;
-    minimo = Number.isInteger(t?.minimo?.centavos) ? t.minimo : null;
+    // The model's `tras_pagos` takes off the marks of every due date of the card, so it cannot say what one due date has left:
+    // take off only this row's marks the statement does not hold yet (`resta`), so a payment it already counted is not taken off twice.
+    const tres = (modelo?.fichas ?? []).find((f) => normalizarEtiqueta(f.etiqueta) === k)?.tres_numeros;
+    const sinIncluir = p.marcas.filter((m) => m.efecto === "resta").reduce((a, m) => a + m.monto.centavos, 0);
+    restante = menos(tres?.pngi, sinIncluir);
+    minimo = menos(tres?.minimo, sinIncluir);
   } else {
     const c = celdaDelModelo(modelo, { entidad, etiqueta, tipo: "previsto" });
-    const total = c.ok ? c.celda?.centavos : null;
-    if (Number.isInteger(total)) restante = Object.freeze({ estado: "derivado", fuente: "modelo", centavos: Math.max(0, total - p.centavos), supuesto: SUPUESTO_DE_RESTANTE });
+    restante = menos(c.ok ? c.celda : null, p.centavos);
   }
-  if (!Number.isInteger(restante?.centavos)) restante = null;
   return { ...p, restante, minimo, cubre: p.centavos > 0 && restante?.centavos === 0 };
 }
 

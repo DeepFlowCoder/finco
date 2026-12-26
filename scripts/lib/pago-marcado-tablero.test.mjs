@@ -91,19 +91,23 @@ function estadoConAbono(db, { cierre, abono, fecha }) {
   ], sha);
   upsertAsercion(db, { institucion: "bbva", periodo: "2026-10", convencion: "deuda", saldo_anterior_centavos: 900000, saldo_cierre_centavos: cierre, origen_sha256: sha, fuente: "estado-de-cuenta", creada_en: "2026-10-06T00:00:00Z", saldo_a_meses_centavos: 100000 });
 }
-const marcaDirecta = (db, fecha, centavos) => db.prepare("INSERT INTO pago_hecho (entidad, etiqueta, fecha, centavos, tipo, declarado_en) VALUES (?,?,?,?,?,?)").run("tarjeta", "Alfa sint", fecha, centavos, "otro", "2026-10-06");
+const marcaDirecta = (db, fecha, centavos, capturada = "2026-10-06") => db.prepare("INSERT INTO pago_hecho (entidad, etiqueta, fecha, centavos, tipo, declarado_en) VALUES (?,?,?,?,?,?)").run("tarjeta", "Alfa sint", fecha, centavos, "otro", capturada);
 const alfaDelTablero = async (app) => tarjetas((await app()("GET", RUTAS.tablero)).cuerpo).map(textoVisible).filter((t) => /Alfa sint/.test(t));
 
 test("a statement that already counts the payment but still asks for money keeps the payment on offer on both screens", async () => {
   await conHogar(async ({ rutas, app }) => {
     const db = openLedger(rutas.db);
-    marcaDirecta(db, "2026-10-06", 800000);
-    estadoConAbono(db, { cierre: 900000, abono: 800000, fecha: "2026-10-04" });
+    marcaDirecta(db, "2026-10-06", 300000);
+    estadoConAbono(db, { cierre: 900000, abono: 300000, fecha: "2026-10-04" });
     db.close();
     const alfa = await alfaDelTablero(app);
-    assert.ok(alfa.some((t) => /Paga Alfa sint .*\$8,000/.test(t)), `the board hides what the statement still asks for: ${alfa.join(" | ")}`);
+    // The amount column is the statement's $8,000, not what was marked ($3,000), and not the two subtracted.
+    assert.ok(alfa.some((t) => /el monto es lo que falta \$8,000 mín\. \$450/.test(t)), `the board's amount is not the statement's figure: ${alfa.join(" | ")}`);
     assert.ok(!alfa.some((t) => /Pagaste/.test(t)));
-    assert.match(filaDePagos((await app()("GET", RUTAS.pagos)).cuerpo, "Alfa sint"), /Pagué el total/);
+    const fila = filaDePagos((await app()("GET", RUTAS.pagos)).cuerpo, "Alfa sint");
+    assert.match(fila, /Tarjeta · vence el 9 oct \$8,000 para no generar intereses/);
+    assert.match(fila, /ya marcaste \$3,000/);
+    assert.match(fila, /Pagué el total/);
     assert.match(textoVisible((await app()("GET", RUTAS.semana)).cuerpo), /Te espera Vence Tarjeta · Alfa sint/);
   });
 });
@@ -136,6 +140,24 @@ test("a statement that contradicts a mark that held brings the payment back on b
     assert.ok(alfa.some((t) => /Paga Alfa sint .*\$8,000/.test(t)), `the contradicted mark still closes the payment: ${alfa.join(" | ")}`);
     assert.ok(!alfa.some((t) => /Pagaste/.test(t)));
     assert.match(filaDePagos((await app()("GET", RUTAS.pagos)).cuerpo, "Alfa sint"), /Pagué el total/);
+  });
+});
+
+test("a small mark for a card's next due date does not close it because the earlier due date was paid in full", async () => {
+  await conHogar(async ({ rutas, app }) => {
+    const db = openLedger(rutas.db);
+    marcaDirecta(db, "2026-10-06", 800000);
+    marcaDirecta(db, "2026-10-28", 100000, "2026-10-28");
+    db.close();
+    const dia = app({ hoy: "2026-10-28" });
+    const alfa = tarjetas((await dia("GET", RUTAS.tablero)).cuerpo).map(textoVisible).filter((t) => /Alfa sint/.test(t));
+    assert.ok(alfa.some((t) => /9 nov Paga Alfa sint .*\$7,000/.test(t)), `the 9 Nov payment is closed or mis-stated: ${alfa.join(" | ")}`);
+    assert.ok(!alfa.some((t) => /9 nov Pagaste/.test(t)));
+    const pagos = filaDePagos((await dia("GET", RUTAS.pagos)).cuerpo, "Alfa sint");
+    assert.match(pagos, /vence el 9 nov/);
+    assert.match(pagos, /ya marcaste \$1,000/);
+    assert.match(pagos, /Pagué el total/);
+    assert.match(textoVisible((await dia("GET", RUTAS.semana)).cuerpo), /Te espera Vence Tarjeta · Alfa sint · 9 nov/);
   });
 });
 
