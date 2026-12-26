@@ -159,14 +159,40 @@ export function pedidoDeCuerpo(c) {
   return { entidad: c.entidad, modo: c.modo, etiqueta: c.etiqueta ?? "", valores, fuentes, fechas };
 }
 
+/**
+ * La fuente que la persona eligió UNA vez en un alta se aplica a cada dato que tecleó y que ese papel puede
+ * confirmar; la que eligió dato por dato manda. No se infiere nada: sin respuesta no se escribe ninguna fuente
+ * (el acto niega cada dato sin ella) y un dato que esa fuente no confirma (la tasa «de memoria») queda sin fuente.
+ * En una edición no se aplica: allí los valores sin tocar también viajan y no deben quedar confirmados.
+ */
+export function conFuenteComun(pedido, plantilla, comun) {
+  const elegida = String(comun ?? "").trim();
+  if (pedido.modo !== "alta" || !elegida) return pedido;
+  const fuentes = { ...pedido.fuentes };
+  for (const c of plantilla) {
+    const tecleado = String(pedido.valores[c.bandera] ?? "").trim() !== "";
+    if (c.verificable && tecleado && !fuentes[c.bandera]?.trim() && (c.fuentes ?? []).includes(elegida)) fuentes[c.bandera] = elegida;
+  }
+  return { ...pedido, fuentes };
+}
+
 /** Lo tecleado, para volver a dibujarlo tal cual (una simulación no borra lo que escribiste). */
-const tecleadoDe = (c) => ({ ...pedidoDeCuerpo({ ...c, interes: null }), interes: c.interes ?? null, campo: c.campo ?? null });
+const tecleadoDe = (c, pedido = null) => ({
+  ...pedidoDeCuerpo({ ...c, interes: null }), interes: c.interes ?? null, campo: c.campo ?? null,
+  fuente_comun: String(c.fuente_comun ?? "").trim(), fuentes_efectivas: pedido?.fuentes ?? null,
+});
+
+const FALTA_FUENTE_COMUN = "falta-fuente-comun";
 
 /** La simulación como la dibuja la ficha: el plan, o cada error con su glosa y en su lugar. */
-function simulacionDeFicha(plan) {
+function simulacionDeFicha(plan, { sinFuenteComun = false } = {}) {
   if (!plan.ok) {
-    const errores = (plan.errores?.length ? plan.errores : [plan.motivo]).map((cat) => ({ cat, glosa: glosaDeRegistro(cat) }));
-    const porCampo = Object.fromEntries(Object.entries(plan.por_campo ?? {}).map(([b, cats]) => [b, cats.map(glosaDeRegistro)]));
+    // Alta sin fuente elegida arriba: los datos sin fuente se dicen UNA vez, en la pregunta de arriba, no dato por dato.
+    const sinFuente = (cat) => sinFuenteComun && cat === "fuente-obligatoria";
+    const cats = (plan.errores?.length ? plan.errores : [plan.motivo]);
+    const habia = cats.some(sinFuente) || Object.values(plan.por_campo ?? {}).some((l) => l.some(sinFuente));
+    const errores = [...cats.filter((c) => !sinFuente(c)), ...(habia ? [FALTA_FUENTE_COMUN] : [])].map((cat) => ({ cat, glosa: cat === FALTA_FUENTE_COMUN ? "elige de dónde sacas estos datos, arriba, en «¿De dónde sacas estos datos?»" : glosaDeRegistro(cat) }));
+    const porCampo = Object.fromEntries(Object.entries(plan.por_campo ?? {}).map(([b, l]) => [b, l.filter((c) => !sinFuente(c)).map(glosaDeRegistro)]));
     return { ok: false, huecos: [hueco(plan.motivo, plan.detalle ?? null)], errores: errores.map((x) => ({ ...x, glosa: x.glosa.length >= 8 ? x.glosa : `la puerta lo negó: ${x.glosa}` })), por_campo: porCampo };
   }
   return {
@@ -212,9 +238,11 @@ function simularFicha(_ins, { cuerpo, ctx, hoy }) {
   if (!cuerpo.entidad || !cuerpo.modo) return rechazo("Faltan datos", [hueco("peticion-incompleta")], 400);
   const r = leerRegistro(ctx, hoy, { conBaja: true });
   if (r.negativa) return r.negativa;
-  const plan = registro.simular(r.est, pedidoDeCuerpo(cuerpo));
+  const pedido = conFuenteComun(pedidoDeCuerpo(cuerpo), r.v.plantillas[cuerpo.entidad] ?? [], cuerpo.fuente_comun);
+  const plan = registro.simular(r.est, pedido);
   const etiqueta = cuerpo.modo === "editar" ? cuerpo.etiqueta ?? "" : "";
-  const e = estadoDeFicha(r, { entidad: cuerpo.entidad, modo: cuerpo.modo, etiqueta, marcado: cuerpo.campo ?? null, tecleado: tecleadoDe(cuerpo), simulacion: simulacionDeFicha(plan), vuelta: vueltaDe(cuerpo) });
+  const sinFuenteComun = cuerpo.modo === "alta" && !String(cuerpo.fuente_comun ?? "").trim();
+  const e = estadoDeFicha(r, { entidad: cuerpo.entidad, modo: cuerpo.modo, etiqueta, marcado: cuerpo.campo ?? null, tecleado: tecleadoDe(cuerpo, pedido), simulacion: simulacionDeFicha(plan, { sinFuenteComun }), vuelta: vueltaDe(cuerpo) });
   return e ? dibujar(e, plan.ok ? 200 : codigoDe(plan.motivo)) : noEsta(r.v);
 }
 

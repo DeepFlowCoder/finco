@@ -209,6 +209,55 @@ test("PP8: fuente sólo en el cambio y fecha sólo tras elegir un papel; simular
   });
 });
 
+// Intent (FINC-218 ficha-fuente): a new card asks «¿De dónde sacas estos datos?» once, above the figures.
+test("ficha-fuente · un alta pregunta la fuente UNA vez, sin elegir por ti, y la aplica a lo tecleado; cada dato puede cambiarla", async () => {
+  await conHogar(1, async (dir) => {
+    const pedir = app(dir), antes = huellas(dir);
+    const vacia = pedir("POST", RUTAS.registroFicha, { entidad: "tarjeta", modo: "alta" });
+    assert.match(vacia.cuerpo, /<h3>¿De dónde sacas estos datos\?<\/h3>/);
+    const comun = vacia.cuerpo.match(/<select id="f-comun"[^>]*>([\s\S]*?)<\/select>/)[1];
+    assert.deepEqual([...comun.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)</g)].map((m) => [m[1], m[2]]),
+      [["", "Elige"], ["estado-de-cuenta", "Del estado de cuenta"], ["portal", "De la app o el portal del banco"], ["declarado", "De memoria"], ["contrato", "Contrato"]]);
+    assert.doesNotMatch(comun, /selected/, "nada preseleccionado");
+    assert.doesNotMatch(vacia.cuerpo, /name="f\./, "sin teclear nada no hay «De dónde» por dato");
+    assert.doesNotMatch(vacia.cuerpo, /la eliges al continuar/, "el panel ya no promete elegir la fuente después");
+
+    const tecleado = { entidad: "tarjeta", modo: "alta", etiqueta: "Tarjeta Uno", "v.institucion": "bbva", "v.saldo": "8000", "v.limite": "30000", "v.pago-minimo": "400" };
+    // Sin respuesta arriba: se bloquea, una sola vez y en su lugar; no seis «De dónde» ni seis errores.
+    const sin = pedir("POST", RUTAS.registroSimular, tecleado);
+    assert.match(sin.cuerpo, /✗ No se guardó nada/);
+    assert.equal((sin.cuerpo.match(/<li data-error="/g) ?? []).length, 1);
+    assert.match(sin.cuerpo, /<li data-error="falta-fuente-comun">/);
+    assert.match(sin.cuerpo, /data-campo="fuente-comun">[\s\S]*?<span class="reg-error">✗ elige de dónde sacas estos datos/);
+    assert.doesNotMatch(sin.cuerpo, /name="f\.|fuente-obligatoria|cambiaste un dato que un papel confirma/);
+    assert.doesNotMatch(sin.cuerpo, new RegExp(`action="${RUTAS.registroGuardar}"`));
+
+    // Con una respuesta: lo tecleado la lleva, y el botón de guardar la carga dato por dato.
+    const con = pedir("POST", RUTAS.registroSimular, { ...tecleado, fuente_comun: "portal" });
+    const guardar = formDe(con.cuerpo, RUTAS.registroGuardar);
+    assert.deepEqual(Object.fromEntries(Object.entries(guardar.ocultos).filter(([k]) => k.startsWith("f."))),
+      { "f.saldo": "portal", "f.limite": "portal", "f.pago-minimo": "portal" });
+    assert.match(con.cuerpo, /<select id="f-comun"[^>]*>[\s\S]*?<option value="portal" selected>De la app o el portal del banco<\/option>/);
+    assert.match(con.cuerpo, /<option value="">Igual que arriba<\/option>/);
+
+    // Un dato que cambia su fuente gana a la de arriba; ésa pide la fecha de su papel.
+    const uno = pedir("POST", RUTAS.registroSimular, { ...tecleado, fuente_comun: "portal", "f.limite": "estado-de-cuenta" });
+    assert.match(uno.cuerpo, /name="fecha\.estado-de-cuenta"/);
+    assert.match(uno.cuerpo, /<li data-error="fecha-de-papel-ausente">/);
+    assert.doesNotMatch(uno.cuerpo, /data-error="falta-fuente-comun"/);
+
+    // La regla de qué dato exige papel no cambia: «de memoria» no confirma la tasa, que sigue pidiendo su papel en su lugar.
+    const tasa = pedir("POST", RUTAS.registroSimular, { ...tecleado, interes: "cobra", "v.tasa": "40", fuente_comun: "declarado" });
+    assert.match(tasa.cuerpo, /data-campo="tasa">[\s\S]*?<span class="reg-error">✗ cambiaste un dato que un papel confirma/);
+    assert.doesNotMatch(tasa.cuerpo, /data-error="falta-fuente-comun"/);
+
+    // En una edición la respuesta compartida no existe: lo que no tocaste no se confirma por ella.
+    const edicion = pedir("POST", RUTAS.registroSimular, { entidad: "tarjeta", modo: "editar", etiqueta: "Alfa sint", "v.limite": "50,000", fuente_comun: "portal" });
+    assert.match(edicion.cuerpo, /<li data-error="fuente-obligatoria">/);
+    assert.deepEqual(huellas(dir), antes, "simular no escribe");
+  });
+});
+
 // ── simular y guardar ────────────────────────────────────────────────────────────────────────
 
 test("§REG-4 · simular NO escribe: «Antes de guardar» con lo que cambia en el tablero, y el botón lleva su TOKEN y lo simulado", async () => {

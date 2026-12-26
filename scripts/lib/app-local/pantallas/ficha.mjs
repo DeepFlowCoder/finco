@@ -5,7 +5,8 @@
 // versión ajustada tras la refutación): «La mesa» de categorizar aplicada a un registro.
 //
 // PP8 (recibo 0420): «Ver todos los datos» es el editor avanzado. Sin puntaje ni pendientes
-// repetidos. Simular revela la fuente sólo del campo cambiado y la fecha sólo del papel elegido.
+// repetidos. Un alta pregunta la fuente UNA vez, arriba de las cifras; Simular revela la de cada campo cambiado
+// (para cambiarla dato por dato) y la fecha sólo del papel elegido.
 // Se conserva el mismo pedido, token y acto de escritura, sin JavaScript.
 //
 // Nada se calcula ni se juzga acá: qué cambió, qué papel vale, qué se niega y qué diría el tablero
@@ -242,14 +243,39 @@ function campoCambiado(e, c) {
   return e.modo === "alta" || valor !== c.valor;
 }
 
+/** Lo que dice cada fuente en la pregunta compartida; una que no está se llama por su nombre. */
+const FUENTE_DICHA = Object.freeze({ "estado-de-cuenta": "Del estado de cuenta", portal: "De la app o el portal del banco", declarado: "De memoria" });
+const ORDEN_DE_FUENTES = ["estado-de-cuenta", "portal", "declarado"];
+const fuenteDicha = (f) => FUENTE_DICHA[f] ?? nombreDeFuente(f);
+
+/** La pregunta compartida sólo existe en un alta, que es donde todo lo tecleado es nuevo. */
+const pideFuenteComun = (e) => e.modo === "alta" && e.campos.some((c) => c.verificable);
+const fuenteComunElegida = (e) => e.tecleado?.fuente_comun ?? "";
+
 /** «De dónde»: sólo los papeles que confirman ESTE dato; arranca vacío (el sistema no elige). */
 function deDonde(e, c) {
   if (!c.verificable || !campoCambiado(e, c)) return "";
   const elegido = e.tecleado?.fuentes?.[c.bandera] ?? "";
+  // Sin respuesta arriba no se pregunta dato por dato: el rechazo lo dice una vez, en la pregunta compartida.
+  if (pideFuenteComun(e) && !fuenteComunElegida(e) && !elegido) return "";
   const id = `f-${c.bandera}`;
-  const ops = [`<option value="">— si lo cambias, ¿de dónde sale? —</option>`,
-    ...c.fuentes.map((f) => `<option value="${esc(f)}" title="${esc(f)}"${f === elegido ? " selected" : ""}>${esc(nombreDeFuente(f))}</option>`)].join("");
+  const ops = [`<option value="">${pideFuenteComun(e) && fuenteComunElegida(e) ? "Igual que arriba" : "Elige"}</option>`,
+    ...c.fuentes.map((f) => `<option value="${esc(f)}" title="${esc(f)}"${f === elegido ? " selected" : ""}>${esc(pideFuenteComun(e) ? fuenteDicha(f) : nombreDeFuente(f))}</option>`)].join("");
   return `<div class="reg-de-donde"><label class="reg-campo-t" for="${id}">De dónde</label><select id="${id}" class="reg-entrada" name="f.${esc(c.bandera)}">${ops}</select></div>`;
+}
+
+/** «¿De dónde sacas estos datos?»: una respuesta para todo lo que se teclea; cada dato puede cambiarla en su «De dónde». */
+function fuenteComun(e) {
+  if (!pideFuenteComun(e)) return "";
+  const verificables = e.campos.filter((c) => c.verificable);
+  const fuentes = [...new Set(verificables.flatMap((c) => c.fuentes ?? []))]
+    .sort((a, b) => (ORDEN_DE_FUENTES.indexOf(a) + 1 || 99) - (ORDEN_DE_FUENTES.indexOf(b) + 1 || 99));
+  const elegida = fuenteComunElegida(e);
+  const soloPapel = fuentes.includes("declarado") ? verificables.filter((c) => !(c.fuentes ?? []).includes("declarado")).map((c) => nombreDeCampo(e.entidad, c.bandera)) : [];
+  const errs = e.simulacion && !e.simulacion.ok ? e.simulacion.errores.filter((x) => x.cat === "falta-fuente-comun").map((x) => x.glosa) : [];
+  const ops = [`<option value="">Elige</option>`, ...fuentes.map((f) => `<option value="${esc(f)}"${f === elegida ? " selected" : ""}>${esc(fuenteDicha(f))}</option>`)].join("");
+  const glosaSolo = soloPapel.length ? ` Sólo salen de un papel: ${soloPapel.join(", ")}.` : "";
+  return `<section class="reg-seccion"><h3>¿De dónde sacas estos datos?</h3><div class="reg-campo ancho${errs.length ? " reg-con-error" : ""}" data-campo="fuente-comun"><label class="reg-campo-t" for="f-comun">Lo que escribas abajo sale de</label><select id="f-comun" class="reg-entrada" name="fuente_comun">${ops}</select><span class="reg-glosa">Vale para todos los datos de ${esc(ARTICULO[e.entidad])}; puedes cambiarlo dato por dato.${esc(glosaSolo)}</span>${lineasDeError(errs)}</div></section>`;
 }
 
 /** Un dato con su control, su origen, sus errores y —si se confirma con papel— su «de dónde». */
@@ -330,7 +356,7 @@ function campoDeNombre(e) {
 
 /** «¿De cuándo son tus papeles?»: una fecha por papel; la marca ✓ lleva la del papel. */
 function fechasDePapeles(e) {
-  const usados = new Set(Object.values(e.tecleado?.fuentes ?? {}));
+  const usados = new Set(Object.values(e.tecleado?.fuentes_efectivas ?? e.tecleado?.fuentes ?? {}));
   const papeles = e.papeles.filter((p) => usados.has(p));
   if (!papeles.length) return "";
   const rotulo = { "estado-de-cuenta": "Estado de cuenta: ¿de qué corte es?", contrato: "Contrato: ¿de qué fecha es?" };
@@ -376,7 +402,7 @@ function formularioDeFicha(e) {
     })() : "";
     const nombre = i === 0 ? campoDeNombre(e) : "";
     if (!datos.length && !plegado && !nombre) return "";
-    return `<section class="reg-seccion${!arriba && i === 0 ? " primera" : ""}"><h2>${esc(s.titulo)}</h2><div class="reg-campos${i === 0 ? "" : " una"}">${nombre}${datos.join("")}</div>${plegado}</section>`;
+    return `<section class="reg-seccion${!arriba && i === 0 ? " primera" : ""}"><h2>${esc(s.titulo)}</h2><div class="reg-campos${i === 0 ? "" : " una"}">${nombre}${datos.join("")}</div>${plegado}</section>${i === 0 ? fuenteComun(e) : ""}`;
   }).join("\n");
   const era = e.entidad === "prestamo" ? oculto("prioritaria_era", Number(porBandera.get("prioritaria")?.valor) === 1 ? "si" : "no") : "";
   return `<section class="reg-panel" aria-label="La ficha">
@@ -629,7 +655,7 @@ ${clase === "registro-rechazado" ? "" : s.huecos.map(bloqueHueco).join("")}
 }
 
 const VACIO = `<section class="reg-panel reg-efecto" aria-labelledby="reg-ef-t"><h2 id="reg-ef-t">Antes de guardar</h2>
-<div class="vacio"><b>Nada se guarda todavía.</b> Cambia lo que quieras y toca <b>Simular</b>: aquí verás qué cambia en tu tablero (deuda, fechas, orden de pago) y el botón para guardar; si el dato necesita una fuente, la eliges al continuar.</div>
+<div class="vacio"><b>Nada se guarda todavía.</b> Cambia lo que quieras y toca <b>Simular</b>: aquí verás qué cambia en tu tablero (deuda, fechas, orden de pago) y el botón para guardar.</div>
 </section>`;
 
 // ── la cifra de arriba ───────────────────────────────────────────────────────────────────────────

@@ -245,6 +245,20 @@ export async function altaDeIngresoDesdeElInicio(web, pedido) {
 }
 
 /**
+ * A new card as a person fills it: the form offers «¿De dónde sacas estos datos?» once with nothing chosen, the
+ * figures are typed, the shared source is picked, then Simular and the save button. `pedido` carries the typed
+ * figures only (no `f.<dato>`); the function returns what each step showed so a failure says where it stopped.
+ */
+export async function altaDeFichaDeUnaFuente(web, entidad, pedido, fuente) {
+  const abierta = await web.post("/registro/ficha", { entidad, modo: "alta" });
+  const pregunta = abierta.cuerpo.match(/<select id="f-comun"[^>]*>([\s\S]*?)<\/select>/)?.[1] ?? null;
+  const sin = await web.post("/registro/simular", { entidad, modo: "alta", ...pedido });
+  const hecho = await simularYGuardar(web, "/registro/simular", "/registro/guardar", { entidad, modo: "alta", ...pedido, fuente_comun: fuente });
+  return { pregunta, sinFuente: sin, ...hecho };
+}
+export const altaDeIngreso = (web, pedido) => simularYGuardar(web, "/registro/ingreso/simular", "/registro/ingreso/guardar", pedido);
+
+/**
  * Sends one PDF through «Revisa antes de incorporar» and its «Incorporar» button, as a person does, and returns what the
  * result list says. `consulta` is the `?cuenta=…` an account's own «Traer el estado» carries.
  */
