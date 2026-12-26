@@ -46,6 +46,10 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     var intento = 0
     /// Hay un arranque en curso (sin enlace de entrada todavía): no se empieza otro encima.
     var iniciando = false
+    /// What the start in progress says if its server prints no entry link in time.
+    var siTarda = ""
+    /// The wait for that link (`esperarEntrada`); none while the household opens.
+    var plazo: DispatchWorkItem?
     /// `ops/app.sh abrir` found finco already running: this start did not launch the server, so the end of its output
     /// says nothing about when that server stops; the window watches that server's process instead (`vigilar`).
     var reusado = false
@@ -130,8 +134,9 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         a.beginSheetModal(for: self.window) { respuesta($0 == .alertFirstButtonReturn) }
     }
 
-    // `plazoEntrada`: `app.sh` espera la entrada 10 s y, si no aparece, no la imprime después; esperar
-    // más sólo deja una ventana en blanco antes del aviso. Los 2 s de más cubren el arranque del shell.
+    // `plazoEntrada`: `app.sh` waits 10 s for the entry and, if it does not appear, never prints it later; waiting longer
+    // only leaves a blank window before the notice. The 2 s more cover the shell's start. It counts from the start, or from
+    // the moment the household is open (`linea`).
     init(servidor: URL, apagar: URL, ofertas: URL? = nil, cambiar: URL? = nil, datos: URL? = nil, ejecutable: URL? = nil,
          trasCambio: String? = nil, plazoEntrada: TimeInterval = 12, nombreMarco: String = "finco", mostrar: Bool = true, almacenEfimero: Bool = false) {
         self.servidor = servidor
@@ -316,6 +321,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         intento += 1
         let id = intento
         iniciando = true
+        siTarda = si_tarda
         reusado = false
         terminado = false
         vigilancia?.cancel()
@@ -341,10 +347,19 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
             }
             DispatchQueue.main.async { self?.finDeSalida(id) }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + plazoEntrada) { [weak self] in
+        esperarEntrada()
+    }
+
+    /// Gives the server of the start in progress `plazoEntrada` from now to print the entry link, replacing any earlier wait.
+    func esperarEntrada() {
+        plazo?.cancel()
+        let id = intento
+        let espera = DispatchWorkItem { [weak self] in
             guard let s = self, s.intento == id, s.inicio == nil else { return }
-            s.fallo(si_tarda + "\n\n" + s.cola.joined(separator: "\n"))
+            s.fallo(s.siTarda + "\n\n" + s.cola.joined(separator: "\n"))
         }
+        plazo = espera
+        DispatchQueue.main.asyncAfter(deadline: .now() + plazoEntrada, execute: espera)
     }
 
     func leer(_ datos: Data, _ id: Int) {
@@ -365,6 +380,10 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
             web.load(URLRequest(url: u))
             return
         }
+        // Opening the household waits for a touch, which takes as long as the person does: no wait runs meanwhile. The open
+        // bounds itself (the lock's wait and the chip helper's and hdiutil's deadlines) and a failed open ends the output.
+        if inicio == nil, Destino.empiezaAAbrirElHogar(l) { plazo?.cancel(); plazo = nil }
+        if inicio == nil, Destino.hogarAbierto(l) { esperarEntrada() }
         if Destino.yaEncendida(l) { reusado = true; vigilar(Destino.procesoReusado(l)) }
         cola.append(Destino.sinEnlaceDeEntrada(l))
         if cola.count > 8 { cola.removeFirst() }
