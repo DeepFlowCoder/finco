@@ -4,6 +4,7 @@ clauses: [SPEC-app-local§semana, SPEC-finanzas§asesor-A9]
 code_sha: 656083f
 verifier: code
 novedad: The local Mac owner can talk to the CFO in its own tab and choose the Claude Code model for chat and weekly meetings.
+novedad_es: Quien usa finco en la Mac puede hablar con su CFO en una pestaña propia y elegir el modelo de Claude Code para el chat y las juntas semanales.
 ---
 
 # 0494 — CFO conversation tab
