@@ -30,7 +30,7 @@ import { tablaExiste } from "../ledger.mjs";
 import { construirModeloPagos, glosaDeMotivo } from "../pagos-modelo.mjs";
 import { interesPlano } from "../pagos-interes.mjs";
 import { validarModeloPagos } from "../pagos-contrato.mjs";
-import { porPagarDelModelo, pagadoDelPeriodo, montoDelModelo, montoDeLaCelda, celdaDelModelo, erroresDePagoHecho, MOTIVOS_DE_RETIRO, TIPOS_POR_ENTIDAD } from "../pago-hecho.mjs";
+import { porPagarDelModelo, pendienteDelPago, montoDelModelo, montoDeLaCelda, celdaDelModelo, erroresDePagoHecho, MOTIVOS_DE_RETIRO, TIPOS_POR_ENTIDAD } from "../pago-hecho.mjs";
 import { normalizarEtiqueta } from "../identidad-entidad.mjs";
 import { parseAmountToCentavos } from "../ingesta.mjs";
 import { correr } from "../verificar-receptor.mjs";
@@ -126,9 +126,9 @@ export function ver(rutas, { hoy } = {}) {
     const vence = vencimientoDe(l.modelo, x);
     // What the row shows decides which marks it answers to: its due date, or the model's month when a card has no day.
     const periodo = x.entidad === "tarjeta" ? x.cuando ?? l.modelo.veredicto?.mes : vence ?? x.cuando;
-    const marcado = pagadoDelPeriodo(l.modelo.pagos_hechos, { entidad: x.entidad, etiqueta: x.etiqueta, periodo }).centavos;
-    for (const t of ["pngi", "previsto"]) if (montos[t]) montos[t].cubierto = marcado > 0 && Number.isInteger(montos[t].centavos) && marcado >= montos[t].centavos;
-    return { ...x, montos, marcado_centavos: marcado, ficha_abierta: fichaAbierta(l.modelo, x), vence };
+    const pendiente = pendienteDelPago(l.modelo, { entidad: x.entidad, etiqueta: x.etiqueta, periodo });
+    for (const t of ["pngi", "previsto"]) if (montos[t]) montos[t].cubierto = pendiente.cubre;
+    return { ...x, montos, marcado_centavos: pendiente.centavos, ficha_abierta: fichaAbierta(l.modelo, x), vence };
   });
   return { ok: true, hoy, rutas, insumos: l.insumos, modelo: l.modelo, porPagar, marcas: l.modelo.pagos_hechos };
 }

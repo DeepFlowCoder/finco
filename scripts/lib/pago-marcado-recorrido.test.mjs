@@ -29,7 +29,8 @@ test("journey · a payment marked in full leaves the board and «Ya lo pagué»,
     // The person presses «Pagué el total» on Alfa's row: the form the page offers, then the save button of the simulation.
     const oferta = formularios(antes.pagos).find((f) => f.action === "/pagos/simular" && f.ocultos.etiqueta === "Alfa sint" && f.botones.includes("Pagué el total"));
     assert.ok(oferta, "«Ya lo pagué» does not offer a total form for Alfa");
-    const simulada = await A.web.enviar(oferta, { tipo: "pngi" });
+    const boton = oferta.controles.find((c) => c.texto === "Pagué el total");
+    const simulada = await A.web.enviar(oferta, {}, boton);
     const guardar = formDe(simulada.cuerpo, "/pagos/guardar");
     assert.ok(guardar, "the simulation does not offer to save");
     assert.equal((await A.web.enviar(guardar)).codigo, 200);

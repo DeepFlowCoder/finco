@@ -47,6 +47,10 @@ export function formularios(html) {
     action: desescapar(action).replace(/#.*$/, ""), dentro,
     ocultos: Object.fromEntries([...dentro.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map(([, k, v]) => [desescapar(k), desescapar(v)])),
     botones: [...dentro.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map(([, t]) => desescapar(t).trim()),
+    controles: [...dentro.matchAll(/<button([^>]*)>([^<]*)<\/button>/g)].map(([, atributos, t]) => ({
+      texto: desescapar(t).trim(), nombre: /\sname="([^"]*)"/.exec(atributos)?.[1] ?? null, valor: desescapar(/\svalue="([^"]*)"/.exec(atributos)?.[1] ?? ""),
+      deshabilitado: /\sdisabled(?=[\s=>]|$)/.test(atributos),
+    })),
   }));
 }
 export const formDe = (html, action, pred = () => true) => formularios(html).find((f) => f.action === action && pred(f));
@@ -105,8 +109,14 @@ export function cliente(puerto, cabecerasFijas = {}) {
         req.end(cuerpo);
       }));
     },
-    /** Sends a form the way its button does: the hidden fields it carries plus what the person typed. */
-    enviar: (form, extra = {}) => api.post(form.action, { ...form.ocultos, ...extra }),
+    /**
+     * Sends a form the way its button does: the hidden fields it carries, what the person typed and, when `boton` (one of the
+     * form's `controles`) is pressed, its own name and value. A disabled button sends nothing, as in a browser.
+     */
+    enviar: (form, extra = {}, boton = null) => {
+      if (boton?.deshabilitado) throw new Error(`the button «${boton.texto}» is disabled: a browser would not send it`);
+      return api.post(form.action, { ...form.ocultos, ...(boton?.nombre ? { [boton.nombre]: boton.valor } : {}), ...extra });
+    },
   };
   return api;
 }
@@ -115,14 +125,23 @@ export function cliente(puerto, cabecerasFijas = {}) {
  * One install: a code-tree copy, an empty household made by `crear-libro`, and the app on a loopback port.
  * `ledger`, `estados` and `raiz` are paths of the household; `cerrar()` stops the app and removes everything.
  */
-export async function abrirInstalacion({ dir = mkdtempSync(join(tmpdir(), "recorrido-hogar-")), crearLibro = true, hoy = null, conRed = false, sembrar = null } = {}) {
+export async function abrirInstalacion({ dir: prestado = null, ...opciones } = {}) {
+  const dir = prestado ?? mkdtempSync(join(tmpdir(), "recorrido-hogar-"));
+  try { return await armarInstalacion(dir, opciones); } catch (e) {
+    // Whatever failed, nothing this call made stays: a folder the caller lent is emptied of our parts, never removed.
+    for (const parte of prestado == null ? [""] : ["arbol", "entrada", "sombra", "avisos"]) rmSync(join(dir, parte), { recursive: true, force: true });
+    throw e;
+  }
+}
+
+async function armarInstalacion(dir, { crearLibro = true, hoy = null, conRed = false, sembrar = null }) {
   const arbol = join(dir, "arbol");
   for (const c of COPIAR) cpSync(join(RAIZ_CODIGO, c), join(arbol, c), { recursive: true });
   const datos = join(arbol, "data");
   const libro = join(datos, "base_datos", "ledger.sqlite");
   if (sembrar) {
-    // A failed seeding leaves nothing behind: the caller has no install to close yet.
-    try { mkdirSync(dirname(libro), { recursive: true, mode: 0o700 }); await sembrar(arbol, libro); } catch (e) { rmSync(dir, { recursive: true, force: true }); throw e; }
+    mkdirSync(dirname(libro), { recursive: true, mode: 0o700 });
+    await sembrar(arbol, libro);
   }
   const entradaDir = join(dir, "entrada");
   const sombra = join(dir, "sombra");

@@ -10,7 +10,8 @@ import { RUTAS } from "./app-local/contrato.mjs";
 import { caraDelHogar } from "./hogar-pantalla.mjs";
 import { juzgarPermisoHogar } from "./personas-hogar.mjs";
 import { claseDeRuta } from "./rutas-hogar.mjs";
-import { openLedger } from "./ledger.mjs";
+import { caraEnLaMac } from "./app-local/pantallas/quien.mjs";
+import { openLedger, insertEstado, upsertAsercion, insertTransacciones } from "./ledger.mjs";
 
 const token = (html) => /name="token" value="([0-9a-f]{64})"/.exec(html)?.[1];
 async function marcar(app, campos, extra) {
@@ -50,20 +51,6 @@ test("a mark the model cannot let move the figure (a refinancing whose loan does
   });
 });
 
-test("a payment marked for one due date is offered again for the next one, on both screens", async () => {
-  await conHogar(async ({ app }) => {
-    await marcar(app, { entidad: "tarjeta", etiqueta: "Alfa sint", tipo: "pngi" });
-    assert.doesNotMatch(filaDePagos((await app()("GET", RUTAS.pagos)).cuerpo, "Alfa sint"), /Pagué el total/);
-    // The 9 Oct due date has gone by: the card's next payment is another period and nobody has marked it.
-    const despues = app({ hoy: "2026-10-10" });
-    const pagos = (await despues("GET", RUTAS.pagos)).cuerpo;
-    assert.match(filaDePagos(pagos, "Alfa sint"), /vence el 9 nov/);
-    assert.match(filaDePagos(pagos, "Alfa sint"), /Pagué el total/);
-    const filas = tarjetas((await despues("GET", RUTAS.tablero)).cuerpo).map(textoVisible);
-    assert.ok(!filas.some((t) => /Pagaste Alfa sint/.test(t)), "the 9 Oct mark does not close the 9 Nov payment");
-  });
-});
-
 const PAREJA = "pareja@ejemplo.invalid";
 const personas = (rol) => [{ login: "titular@ejemplo.invalid", persona: "titular", nombre: "Capitán sintético", rol: "capitan" }, { login: PAREJA, persona: "pareja", nombre: "Pareja sintética", rol }];
 const juezDe = (rol) => { const lista = personas(rol); return (m, r, c) => ({ ok: juzgarPermisoHogar({ login: PAREJA, metodo: m, ruta: r, cuerpo: c }, lista).ok, clase: claseDeRuta(m, r, c) }); };
@@ -72,11 +59,119 @@ test("«Deshacer» follows the role: a role that can write keeps it, a read-only
   await conHogar(async ({ app }) => {
     await marcar(app, { entidad: "tarjeta", etiqueta: "Alfa sint", tipo: "pngi" });
     const html = (await app()("GET", RUTAS.tablero)).cuerpo;
-    for (const enLaMac of [false, true]) {
-      const cara = (rol) => caraDelHogar(html, { persona: { nombre: "Pareja sintética", rol }, clase: juezDe(rol), enLaMac });
+    const caras = {
+      phone: (rol) => caraDelHogar(html, { persona: { nombre: "Pareja sintética", rol }, clase: juezDe(rol), enLaMac: false }),
+      mac: (rol) => caraEnLaMac(html, { nombre: "Pareja sintética", rol, login: PAREJA, persona: "pareja" }),
+    };
+    for (const [donde, cara] of Object.entries(caras)) {
       const escritura = tarjetas(cara("escritura")).map(textoVisible).find((t) => /Pagaste Alfa sint/.test(t));
-      assert.match(escritura ?? "", /Deshacer/, `a writing role loses «Deshacer» (enLaMac ${enLaMac})`);
-      assert.ok(!tarjetas(cara("lectura")).some((t) => /Pagaste Alfa sint/.test(textoVisible(t))), `a read-only role keeps the done row (enLaMac ${enLaMac})`);
+      assert.match(escritura ?? "", /Deshacer/, `a writing role loses «Deshacer» (${donde})`);
+      assert.ok(!tarjetas(cara("lectura")).some((t) => /Pagaste Alfa sint/.test(textoVisible(t))), `a read-only role keeps the done row (${donde})`);
     }
+  });
+});
+
+test("a partial mark leaves what is left, which is not what was marked", async () => {
+  await conHogar(async ({ app }) => {
+    await marcar(app, { entidad: "tarjeta", etiqueta: "Alfa sint", tipo: "otro", monto: "3000" });
+    const alfa = tarjetas((await app()("GET", RUTAS.tablero)).cuerpo).map(textoVisible).find((t) => /Paga Alfa sint/.test(t));
+    assert.match(alfa ?? "", /\$5,000 mín\. \$0/, "the board offers the $5,000 left");
+    assert.match(alfa, /ya marcaste \$3,000/);
+  });
+});
+
+const ABONO_SINT = "PAGO GRACIAS sint";
+/** A statement of the card's folder whose last line is on 5 Oct, closing at `cierre` and holding one payment line of `abono` on `fecha`. */
+function estadoConAbono(db, { cierre, abono, fecha }) {
+  const sha = "f".repeat(64);
+  const e = insertEstado(db, { institucion: "bbva", periodo: "2026-10", archivo: "2026-10x.pdf", origen_sha256: sha, formato: "pdf", ingerido_en: "2026-10-06T00:00:00Z" });
+  insertTransacciones(db, e, [
+    { fecha, descripcion: ABONO_SINT, monto_centavos: abono, moneda: "MXN" },
+    { fecha: "2026-10-05", descripcion: "OXXO sint", monto_centavos: -10000, moneda: "MXN" },
+  ], sha);
+  upsertAsercion(db, { institucion: "bbva", periodo: "2026-10", convencion: "deuda", saldo_anterior_centavos: 900000, saldo_cierre_centavos: cierre, origen_sha256: sha, fuente: "estado-de-cuenta", creada_en: "2026-10-06T00:00:00Z", saldo_a_meses_centavos: 100000 });
+}
+const marcaDirecta = (db, fecha, centavos) => db.prepare("INSERT INTO pago_hecho (entidad, etiqueta, fecha, centavos, tipo, declarado_en) VALUES (?,?,?,?,?,?)").run("tarjeta", "Alfa sint", fecha, centavos, "otro", "2026-10-06");
+const alfaDelTablero = async (app) => tarjetas((await app()("GET", RUTAS.tablero)).cuerpo).map(textoVisible).filter((t) => /Alfa sint/.test(t));
+
+test("a statement that already counts the payment but still asks for money keeps the payment on offer on both screens", async () => {
+  await conHogar(async ({ rutas, app }) => {
+    const db = openLedger(rutas.db);
+    marcaDirecta(db, "2026-10-06", 800000);
+    estadoConAbono(db, { cierre: 900000, abono: 800000, fecha: "2026-10-04" });
+    db.close();
+    const alfa = await alfaDelTablero(app);
+    assert.ok(alfa.some((t) => /Paga Alfa sint .*\$8,000/.test(t)), `the board hides what the statement still asks for: ${alfa.join(" | ")}`);
+    assert.ok(!alfa.some((t) => /Pagaste/.test(t)));
+    assert.match(filaDePagos((await app()("GET", RUTAS.pagos)).cuerpo, "Alfa sint"), /Pagué el total/);
+    assert.match(textoVisible((await app()("GET", RUTAS.semana)).cuerpo), /Te espera Vence Tarjeta · Alfa sint/);
+  });
+});
+
+test("a statement that confirms the payment and leaves zero closes it on both screens: zero is a number, not a gap", async () => {
+  await conHogar(async ({ rutas, app }) => {
+    const db = openLedger(rutas.db);
+    marcaDirecta(db, "2026-10-06", 800000);
+    estadoConAbono(db, { cierre: 100000, abono: 800000, fecha: "2026-10-04" });
+    db.close();
+    const alfa = await alfaDelTablero(app);
+    assert.match(alfa.join(" | "), /Pagaste Alfa sint confirmado por tu estado de cuenta/);
+    assert.ok(!alfa.some((t) => /Paga Alfa sint/.test(t)));
+    const fila = filaDePagos((await app()("GET", RUTAS.pagos)).cuerpo, "Alfa sint");
+    assert.doesNotMatch(fila, /Pagué el total/);
+    assert.match(textoVisible((await app()("GET", RUTAS.semana)).cuerpo), /Hecho Pagaste Tarjeta · Alfa sint/);
+  });
+});
+
+test("a statement that contradicts a mark that held brings the payment back on both screens", async () => {
+  await conHogar(async ({ rutas, app }) => {
+    const db = openLedger(rutas.db);
+    marcaDirecta(db, "2026-10-01", 800000);
+    db.close();
+    assert.match((await alfaDelTablero(app)).join(" | "), /Pagaste Alfa sint/, "the mark closes the payment before the statement arrives");
+    const db2 = openLedger(rutas.db);
+    estadoConAbono(db2, { cierre: 900000, abono: 123400, fecha: "2026-10-02" });
+    db2.close();
+    const alfa = await alfaDelTablero(app);
+    assert.ok(alfa.some((t) => /Paga Alfa sint .*\$8,000/.test(t)), `the contradicted mark still closes the payment: ${alfa.join(" | ")}`);
+    assert.ok(!alfa.some((t) => /Pagaste/.test(t)));
+    assert.match(filaDePagos((await app()("GET", RUTAS.pagos)).cuerpo, "Alfa sint"), /Pagué el total/);
+  });
+});
+
+test("a card whose data are not verified shows no amount because of a mark: nothing is revealed or closed", async () => {
+  for (const monto of ["8000", "4000"]) {
+    await conHogar(async ({ rutas, app }) => {
+      const db = openLedger(rutas.db);
+      db.prepare("DELETE FROM verificacion WHERE entidad = 'tarjeta' AND etiqueta = 'Alfa sint' AND campo = 'tasa'").run();
+      db.close();
+      await marcar(app, { entidad: "tarjeta", etiqueta: "Alfa sint", tipo: "otro", monto });
+      const alfa = await alfaDelTablero(app);
+      assert.ok(alfa.some((t) => /Paga Alfa sint/.test(t)), `the board closed or dropped Alfa after ${monto}: ${alfa.join(" | ")}`);
+      assert.ok(!alfa.some((t) => /Pagaste|ya marcaste|\$[0-9]/.test(t)), `a mark revealed an amount the board leaves as a gap: ${alfa.join(" | ")}`);
+      assert.doesNotMatch(textoVisible((await app()("GET", RUTAS.semana)).cuerpo), /Hecho Pagaste Tarjeta · Alfa sint/);
+    });
+  }
+});
+
+test("a loan paid for its due date is offered again for the next month's due date, on both screens", async () => {
+  await conHogar(async ({ rutas, app }) => {
+    const db = openLedger(rutas.db);
+    db.prepare("UPDATE prestamo SET dia_pago = 2 WHERE etiqueta = 'Nomina sint'").run();
+    db.close();
+    const nomina = async (hoy) => {
+      const dia = app({ hoy });
+      const tablero = tarjetas((await dia("GET", RUTAS.tablero)).cuerpo).map(textoVisible).filter((t) => /Nomina sint/.test(t));
+      return { tablero, pagos: filaDePagos((await dia("GET", RUTAS.pagos)).cuerpo, "Nomina sint") };
+    };
+    await marcar(app, { entidad: "prestamo", etiqueta: "Nomina sint", tipo: "previsto" }, { hoy: "2026-10-02" });
+    const pagado = await nomina("2026-10-02");
+    assert.match(pagado.tablero.join(" | "), /2 oct Pagaste Nomina sint/);
+    assert.match(pagado.pagos, /vence el 2 oct/);
+    assert.doesNotMatch(pagado.pagos, /Pagué lo previsto/);
+    const siguiente = await nomina("2026-10-30");
+    assert.ok(siguiente.tablero.some((t) => /2 nov Paga Nomina sint/.test(t)), `the 2 Nov payment is not offered: ${siguiente.tablero.join(" | ")}`);
+    assert.match(siguiente.pagos, /vence el 2 nov/);
+    assert.match(siguiente.pagos, /Pagué lo previsto/);
   });
 });

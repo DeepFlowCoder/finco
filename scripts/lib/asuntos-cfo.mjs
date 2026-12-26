@@ -7,9 +7,8 @@ import { CATALOGO_SEMANAL, REGLAS_SEMANALES } from './revision-semanal.mjs';
 import { NOMBRES_DE_PENDIENTE } from './pendientes-datos.mjs';
 import { nombreDeEntidad } from './nombres-del-hogar.mjs';
 import { diasEntre } from './tarjetas.mjs';
-import { marcadoDeUnPago, montoDelModelo } from './pago-hecho.mjs';
+import { marcadoDeUnPago } from './pago-hecho.mjs';
 import { fechaCorta } from './fecha-palabras.mjs';
-import { hoyLocal } from './fecha-local.mjs';
 
 export const ESTADOS_DE_ASUNTO = Object.freeze(['te-espera', 'decide-tu', 'despues', 'hecho']);
 export const NOMBRES_DE_ESTADO = Object.freeze({ 'te-espera': 'Te espera', 'decide-tu': 'Decide tú', despues: 'Después', hecho: 'Hecho' });
@@ -42,22 +41,15 @@ const MAX_HECHOS = 5;
 /** The button names where the matter leads (`botonA(destino)`), unless the matter brings its own. */
 const asunto = (a) => Object.freeze({ nota: null, fecha: null, revision: null, ref: null, boton: botonA(a.destino), ...a });
 
-/** The day the person captured a mark, in their calendar (`declarado_en` is a UTC timestamp, or a bare day in older rows). */
-const diaDeCaptura = (m) => (/^\d{4}-\d{2}-\d{2}$/.test(m.declarado_en ?? '') ? m.declarado_en : hoyLocal(new Date(m.declarado_en ?? m.fecha)));
-
 /** The note of a payment already marked, by what the model knows of its marks: a statement may confirm it, may not see it, or may not tell. */
 function notaDeMarca(marcas, hoy) {
-  const cuando = (m) => { const d = diaDeCaptura(m); return d === hoy ? 'hoy' : `el ${fechaCorta(d)}`; };
+  const cuando = (m) => { const d = m.declarado_en; return d === hoy ? 'hoy' : `el ${fechaCorta(d)}`; };
   const ultima = marcas.at(-1);
   if (marcas.every((m) => m.estado === 'confirmado' && m.por === 'estado-de-cuenta')) return 'confirmado por tu estado de cuenta';
   if (marcas.some((m) => m.estado === 'ambiguo')) return `marcado ${cuando(ultima)} · tu estado no lo aclara`;
   if (marcas.some((m) => m.estado === 'sin-carril')) return `marcado ${cuando(ultima)}`;
   return `marcado ${cuando(ultima)} · el próximo estado lo confirma`;
 }
-
-const SUPUESTO_DE_RESTANTE = 'lo que ofrece «Ya lo pagué» para este vencimiento, menos lo que marcaste como pagado';
-/** What is left of an amount after a partial mark, as the model's own kind of cell (derived, never below zero). */
-const celdaDeRestante = (total, pagado) => Object.freeze({ estado: 'derivado', fuente: 'modelo', centavos: Math.max(0, total - pagado), supuesto: SUPUESTO_DE_RESTANTE });
 
 function deAgenda(agenda, modelo, hoy) {
   if (!agenda?.eventos) return [];
@@ -76,15 +68,7 @@ function deAgenda(agenda, modelo, hoy) {
         return asunto({ ...base, estado: 'hecho', titulo: `Pagaste ${nombre} · ${x.etiqueta}`, nota: notaDeMarca(marcado.marcas, hoy),
           pagado: Object.freeze({ centavos: marcado.centavos, marca: marcado.marcas.at(-1).id, etiqueta: x.etiqueta, entidad: x.entidad }) });
       }
-      let parcial = null;
-      if (marcado) {
-        const minimo = x.entidad === 'tarjeta' ? montoDelModelo(modelo, { entidad: x.entidad, etiqueta: x.etiqueta, tipo: 'minimo' }) : { ok: false };
-        parcial = Object.freeze({
-          centavos: marcado.centavos,
-          principal: Number.isInteger(marcado.objetivo) ? celdaDeRestante(marcado.objetivo, marcado.centavos) : null,
-          minimo: minimo.ok ? celdaDeRestante(minimo.centavos, marcado.centavos) : null,
-        });
-      }
+      const parcial = marcado ? Object.freeze({ centavos: marcado.centavos, principal: marcado.restante, minimo: marcado.minimo }) : null;
       return asunto({ ...base, estado: 'te-espera', titulo: `${x.clase === 'corte' ? 'Corta' : 'Vence'} ${nombre} · ${x.etiqueta}`, ...(parcial ? { parcial } : {}) });
     });
 }
@@ -131,9 +115,10 @@ function deAsesor(asesor) {
 
 const rango = (a) => (a.estado === 'hecho' ? 1 : 0);
 /**
- * Los asuntos del hogar. Insumos ya juzgados: `agenda` (ModeloPagos), `recomendacion` e `historia`
- * (RS3/RS4), `tareas` (puesta a punto y cobertura), `asesor` ({pendientes}) and `modelo` (the `ModeloPagos`: its «ya lo pagué» marks and the amount that screen offers; only the person's own mark closes a payment). Una fuente que no se pudo
- * leer llega `null` y no aporta asuntos: jamás se inventa uno ni se da algo por resuelto.
+ * The household's matters. Inputs already judged: `agenda` (ModeloPagos), `recomendacion` and `historia` (RS3/RS4), `tareas`
+ * (setup and coverage), `asesor` ({pendientes}) and `modelo` (the `ModeloPagos`: its «ya lo pagué» marks and what each payment
+ * has left; only the person's own mark closes a payment). A source that could not be read arrives `null` and adds no matter:
+ * a matter is never invented nor taken as resolved.
  */
 export function componerAsuntos({ agenda, recomendacion, historia, tareas, asesor, modelo = null, hoy }) {
   const todos = [...deAgenda(agenda, modelo, hoy), ...(recomendacion ? deSemanal(recomendacion, historia, hoy) : []), ...dePuesta(tareas), ...deAsesor(asesor)];

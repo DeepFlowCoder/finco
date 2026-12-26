@@ -567,7 +567,7 @@ export function porPagarDelModelo(m) {
  * attributed to; without one it falls back to its month, as `atribucionDePago` does.
  * @returns {{centavos: number, marcas: Array}} the sum and the counting marks, oldest first
  */
-export function pagadoDelPeriodo(marcas, { entidad, etiqueta, periodo }) {
+function pagadoDelPeriodo(marcas, { entidad, etiqueta, periodo }) {
   if (typeof periodo !== "string" || !/^\d{4}-\d{2}/.test(periodo)) return { centavos: 0, marcas: [] };
   const k = normalizarEtiqueta(etiqueta);
   const exacto = periodo.length === 10;
@@ -579,19 +579,47 @@ export function pagadoDelPeriodo(marcas, { entidad, etiqueta, periodo }) {
   return { centavos: cuentan.reduce((s, m) => s + m.monto.centavos, 0), marcas: cuentan };
 }
 
+const SUPUESTO_DE_RESTANTE = "lo que ofrece «Ya lo pagué» para este vencimiento, menos lo que marcaste como pagado";
+
+/**
+ * WHAT IS LEFT of one debt's payment after the person's marks, the single rule «Ya lo pagué», the board and the week share.
+ * A card reads the model's own `tras_pagos` cells: they take off only the marks the statement does not hold yet, so a payment the
+ * statement already counted is not taken off twice. A loan or a fixed cost takes the marks off its planned amount. A known zero
+ * is a number, not a gap; a gap in the figure is never covered. Without a counting mark nothing is covered or reduced: only the
+ * person's mark counts. `restante` is the model's cell (or a derived one) and `minimo` a card's minimum after the marks.
+ * @returns {{centavos: number, marcas: Array, restante: object|null, minimo: object|null, cubre: boolean}}
+ */
+export function pendienteDelPago(modelo, { entidad, etiqueta, periodo }) {
+  const p = pagadoDelPeriodo(modelo?.pagos_hechos, { entidad, etiqueta, periodo });
+  const k = normalizarEtiqueta(etiqueta);
+  let restante = null;
+  let minimo = null;
+  if (entidad === "tarjeta") {
+    const t = (modelo?.fichas ?? []).find((f) => normalizarEtiqueta(f.etiqueta) === k)?.tras_pagos;
+    restante = t?.pngi ?? null;
+    minimo = Number.isInteger(t?.minimo?.centavos) ? t.minimo : null;
+  } else {
+    const c = celdaDelModelo(modelo, { entidad, etiqueta, tipo: "previsto" });
+    const total = c.ok ? c.celda?.centavos : null;
+    if (Number.isInteger(total)) restante = Object.freeze({ estado: "derivado", fuente: "modelo", centavos: Math.max(0, total - p.centavos), supuesto: SUPUESTO_DE_RESTANTE });
+  }
+  if (!Number.isInteger(restante?.centavos)) restante = null;
+  return { ...p, restante, minimo, cubre: p.centavos > 0 && restante?.centavos === 0 };
+}
+
 /**
  * The agenda payment (`limite` event of a card or loan) against what the person marked for it: null without a counting mark,
- * else `{centavos, marcas, objetivo, cubre}`. `objetivo` is the whole amount «Ya lo pagué» offers for that due date (the card's
- * «para no generar intereses» or the loan's instalment, `celdaDelModelo`), never the event's own cell: that one already has the
- * marks taken off, so comparing a mark with it counts the mark twice. A gap in the amount is never covered.
+ * else the `pendienteDelPago` reading. A card whose sheet gate is not open reads as if unmarked, so a mark never reveals nor
+ * closes an amount the board leaves as a gap.
  */
 export function marcadoDeUnPago(modelo, evento) {
   if (evento?.clase !== "limite" || (evento.entidad !== "tarjeta" && evento.entidad !== "prestamo")) return null;
-  const p = pagadoDelPeriodo(modelo?.pagos_hechos, { entidad: evento.entidad, etiqueta: evento.etiqueta, periodo: evento.fecha });
-  if (!(p.centavos > 0)) return null;
-  const meta = montoDelModelo(modelo, { entidad: evento.entidad, etiqueta: evento.etiqueta, tipo: evento.entidad === "tarjeta" ? "pngi" : "previsto" });
-  const objetivo = meta.ok ? meta.centavos : null;
-  return { ...p, objetivo, cubre: Number.isInteger(objetivo) && p.centavos >= objetivo };
+  if (evento.entidad === "tarjeta") {
+    const f = (modelo?.fichas ?? []).find((y) => normalizarEtiqueta(y.etiqueta) === normalizarEtiqueta(evento.etiqueta));
+    if (f?.compuerta?.estado !== "confiable") return null;
+  }
+  const r = pendienteDelPago(modelo, { entidad: evento.entidad, etiqueta: evento.etiqueta, periodo: evento.fecha });
+  return r.centavos > 0 ? r : null;
 }
 
 /**
