@@ -439,6 +439,38 @@ test("§CSV-2 · un CSV que no hace cuadrar el mes dice su motivo, no ofrece gua
   } finally { m.cerrar(); }
 });
 
+// ── Cargarlo sin cuadrar, por decisión de la persona (FINC-322; intención: la petición del capitán en FINC-154) ──
+test("§SC-1 · la pantalla muestra la diferencia, pide la razón, firma, y el mes entra marcado sin aserción de saldo", async () => {
+  const m = await mundo();
+  try {
+    const previas = filasYAprendizaje(m.db).filas.length;
+    const corto = await enviar(m, formDe(await verMes(m), RUTAS.corregirSinCuadrarSimular), { extra: { motivo: "no" } });
+    assert.equal(formDe(corto.cuerpo, RUTAS.corregirSinCuadrarGuardar), undefined, "sin razón no se ofrece guardar");
+    const simulado = await enviar(m, formDe(await verMes(m), RUTAS.corregirSinCuadrarSimular), { extra: { motivo: "el banco lo confirmó por teléfono", csv: csvDeBanco("2400.00") } });
+    assert.equal(simulado.codigo, 200, simulado.cuerpo.slice(0, 600));
+    assert.match(simulado.cuerpo, /Cargarlo con esta diferencia: [−+]\$[\d,]+\.\d\d/);
+    const guardar = formDe(simulado.cuerpo, RUTAS.corregirSinCuadrarGuardar);
+    assert.ok(guardar?.ocultos.token);
+    assert.equal(filasYAprendizaje(m.db).filas.length, previas, "simular no escribe");
+    const ajeno = await enviar(m, { ...guardar, ocultos: { ...guardar.ocultos, token: "e".repeat(64) } }, { extra: { csv: csvDeBanco("2400.00") } });
+    assert.equal(ajeno.codigo, 409);
+    assert.equal(filasYAprendizaje(m.db).filas.length, previas, "un token ajeno no escribe");
+    const r = await enviar(m, guardar, { extra: { csv: csvDeBanco("2400.00") } });
+    assert.equal(r.codigo, 200, r.cuerpo.slice(0, 600));
+    assert.match(r.cuerpo, /sin cuadrar, por tu decisión/);
+    assert.equal(filasYAprendizaje(m.db).filas.length, previas + 4);
+    const h = new DatabaseSync(m.db, { readOnly: true });
+    try {
+      assert.deepEqual(h.prepare("SELECT motivo, csv_intentado c, decidido_por p FROM estado_sin_cuadrar").all().map((x) => ({ ...x })),
+        [{ motivo: "el banco lo confirmó por teléfono", c: 1, p: "persona" }]);
+      assert.equal(h.prepare("SELECT COUNT(*) n FROM asercion_saldo WHERE institucion = ? AND periodo = ?").get("santander", PERIODO).n, 0);
+    } finally { h.close(); }
+    const lista = await m.pedir("GET", RUTAS.corregir, { consulta: {} });
+    assert.match(lista.cuerpo, /Cargados sin cuadrar/);
+    assert.match(lista.cuerpo, /el banco lo confirmó por teléfono/);
+  } finally { m.cerrar(); }
+});
+
 // ── I3 · LA ESPERA DURABLE (recibo 0389) ──────────────────────────────────────────────────────────
 // El conjunto vive en la revisión del documento (`ctx.rutas.revisiones`), no en los formularios.
 // Cada escenario mide lo mismo al final: el libro sólo cambia en el ÚNICO acto de guardar que pasa.

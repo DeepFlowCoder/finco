@@ -105,7 +105,7 @@ import { createHash } from "node:crypto";
 import { dirname, join, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { perfilesDisponibles, clasificarMarcadoresCR, esCreditoSinDia } from "./lib/pdf-estado.mjs";
-import { openLedger, abrirLedgerLectura, migrate, insertEstado, insertTransacciones, insertMovimientosFueraDeDetalle, contarTransacciones, estadoPorSha, estadosMismoPeriodo, exigirEscrituraSegura, mesCongelado, descongelarMes, leerTarjetas, aplicarObservaciones, leerAserciones, movimientosPorEstado, rellenarAlcanceDeAsercion, insertDetallesDeTransferencia } from "./lib/ledger.mjs";
+import { openLedger, abrirLedgerLectura, migrate, insertEstado, insertTransacciones, insertMovimientosFueraDeDetalle, contarTransacciones, estadoPorSha, estadosMismoPeriodo, exigirEscrituraSegura, mesCongelado, descongelarMes, leerTarjetas, aplicarObservaciones, leerAserciones, movimientosPorEstado, rellenarAlcanceDeAsercion, insertDetallesDeTransferencia, marcarSinCuadrar } from "./lib/ledger.mjs";
 import { lineHash } from "./lib/ingesta.mjs";
 import { detallesParaFilas, PERFIL_CON_DETALLE } from "./lib/transferencia-detalle.mjs";
 import { asercionSeriaPosible, persistirAsercionDeIngesta, alcanceDePieYResumen, evaluarAserciones, reproduccionDeAsercion, encadenamientoAlIngerir } from "./lib/aserciones.mjs";
@@ -134,6 +134,7 @@ import { leerArgumentos } from "./lib/ingesta-pdf/argumentos.mjs";
 import { correrCarrilDL } from "./lib/ingesta-pdf/carril-dl.mjs";
 import { POR_CSV } from "./lib/csv-de-referencia.mjs";
 import { correrCarrilCsv } from "./lib/ingesta-pdf/carril-csv.mjs";
+import { decidirSinCuadrar, MOTIVO_DE_HUELLA_SIN_CUADRAR } from "./lib/ingesta-pdf/sin-cuadrar.mjs";
 import { carrilManual } from "./lib/ingesta-pdf/carril-manual.mjs";
 import { inspeccionar } from "./lib/ingesta-pdf/inspeccion.mjs";
 import { leerPaginas } from "./lib/ingesta-pdf/lectura.mjs";
@@ -324,6 +325,13 @@ const sustituciones = [...dl.sustituciones, ...csvLane.sustituciones];
 // SPEC-F2§B10 — a statement enters only as an exact match or as a typed difference. `tolerancia_centavos`
 // admits nothing by itself: a difference inside it that §B10 cannot type is rejected like one outside it.
 const descuadreSinTipificar = ver.verificable && ver.delta_centavos !== 0 && veredicto.veredicto !== "descuadre-explicable";
+// FINC-322 — the person's own decision to load a month that no lane could make exact. Judged after every
+// lane has had its chance, so a month the CSV reconciles never gets the mark.
+const sinCuadrar = decidirSinCuadrar({ args, ver, veredicto });
+if (sinCuadrar && !sinCuadrar.ok) {
+  console.error(`ingesta-pdf: RECHAZADO — [${sinCuadrar.motivo}] ${sinCuadrar.texto} NADA se ingirió.`);
+  process.exit(1);
+}
 
 // SPEC-F2§B3d/§B5 — canario CR: marcadores "CR" del documento vs filas clasificadas crédito.
 // §B5 lo REFINA: separa el marcador huérfano (benigno) del crédito con importe NO capturado (⚠).
@@ -534,13 +542,17 @@ if (args.dryRun) {
   reportarComposicion();
   reportarVeredicto();
   reportarCajon();
+  if (sinCuadrar) {
+    console.log(`  sin cuadrar, por tu decisión: ENTRARÍA marcado, sin aserción de saldo y sin aportar el saldo de la tarjeta${csvLane.csvIntentado ? " (el CSV del banco no lo resolvió)" : ""}.`);
+    if (args.montos) console.log(`  sin-cuadrar: diferencia_centavos=${sinCuadrar.diferencia_centavos}`);
+  }
   console.log("  (conteos y direcciones solamente; nada se escribió)");
   process.exit(0);
 }
 
 // Real ingest: a difference is fail-closed, inside the tolerance too, UNLESS it is `descuadre-explicable`
 // under the §B10 guards (internal identity green + diagnosis present), which enters VISIBLE and typed.
-if (descuadreSinTipificar) {
+if (descuadreSinTipificar && !sinCuadrar) {
   // El motivo va SOLO en su línea y con el único token entre corchetes; la nota de §B10 baja
   // aparte, diciendo que no es la causa (recibo 0121). La redacción vive en la lib, PURA.
   for (const linea of lineasDeRechazoPorDescuadre({
@@ -599,6 +611,9 @@ const estadoId = insertEstado(db, {
   formato: "pdf",
   ingerido_en: new Date().toISOString(),
 });
+if (sinCuadrar) {
+  marcarSinCuadrar(db, estadoId, { diferencia_centavos: sinCuadrar.diferencia_centavos, motivo: String(args.motivo).trim(), csv_intentado: csvLane.csvIntentado, decidido_en: new Date().toISOString() });
+}
 const nuevas = insertTransacciones(db, estadoId, r.filas, origenSha);
 // §D1 — el cajón aparte, en el MISMO acto que las transacciones y colgando del MISMO estado:
 // separarlos dejaría un estado ingerido cuyo renglón fuera-del-detalle se guarda "después", y
@@ -628,7 +643,9 @@ if (reconstruidas.length) console.log(`  …y ${reconstruidas.length} de las omi
 if (adoptadas.length) console.log(`  …y ${adoptadas.length} renglón(es) de la TABLA A entraron ADOPTADO(S) después de esa cuenta [${adoptadas.join(", ")}], marcados adoptada_de=tabla-a-meses: el total de movimientos es ${r.filas.length}`);
 reportarCajon(cajon);
 reportarComposicion();
-if (ver.verificable && veredicto.veredicto === "descuadre-explicable") {
+if (sinCuadrar) {
+  console.log("  verificación contra totales: SIN CUADRAR, POR TU DECISIÓN — se ingiere marcado, jamás como cuadre exacto.");
+} else if (ver.verificable && veredicto.veredicto === "descuadre-explicable") {
   // SPEC-F2§B10 — the typed verdict decides this line, not the tolerance: a difference inside `tolerancia_centavos` is persisted typed below too, and `acuseDeIngesta` reads this line to tell the app.
   console.log(`  verificación contra totales: DESCUADRE-EXPLICABLE §B10 (dirección=${ver.direccion}, clase=${veredicto.clase}) — se ingiere TIPIFICADO, jamás verde liso.`);
 } else if (ver.verificable) {
@@ -640,7 +657,8 @@ if (ver.verificable && veredicto.veredicto === "descuadre-explicable") {
 }
 
 // --- SPEC-F1§A2 + §B10: el cuadre (o el descuadre TIPIFICADO) PERSISTE como aserción fechada ---
-const pa = persistirAsercionDeIngesta(db, {
+// A statement loaded without matching its totals asserts nothing: the balance chain skips its month.
+const pa = sinCuadrar ? { persistida: false, motivo: "sin-cuadrar-por-decision" } : persistirAsercionDeIngesta(db, {
   institucion: args.institucion, periodo: args.periodo, totales,
   convencion: perfil.convencionSaldo || "deuda", origenSha, creadaEn: new Date().toISOString(),
   veredicto,
@@ -658,6 +676,12 @@ if (pa.persistida && pa.tipificada) {
 if (pa.persistida && "resumen" in (totales || {})) {
   if (pa.alcance?.declarado) console.log("  término de alcance pie↔resumen: DECLARADO — E1/E2 miden las filas del libro contra el PIE (el resumen ya cerró su identidad)");
   else console.log(`  término de alcance pie↔resumen: NO declarado [${pa.alcance?.motivo}] — E1/E2 de este mes comparan dos bloques y pueden salir rotas`);
+}
+// FINC-322 — la huella append-only de la decisión, leak-safe: ni importe ni descripción (la diferencia vive en el libro).
+if (sinCuadrar) {
+  const huella = join(dirname(dbPath), "sin-cuadrar.log");
+  appendFileSync(huella, `${JSON.stringify({ fecha: new Date().toISOString(), institucion: args.institucion, periodo: args.periodo, sha: origenSha, perfil: perfilId, csv_intentado: csvLane.csvIntentado, decidido_por: MOTIVO_DE_HUELLA_SIN_CUADRAR, motivo: String(args.motivo).trim() })}\n`);
+  console.log(`  huella sin-cuadrar escrita (append-only, leak-safe): ${huella}`);
 }
 // SEAM P1 — huella append-only de la EXCEPCIÓN --sin-asercion a la política "rechazo". Mismo rail
 // de archivo que bendiciones.log (sin tocar el esquema); leak-safe: fecha/institución/periodo/sha/
@@ -730,6 +754,7 @@ const EXPLICA_AUTOVER = {
   "perfil-sin-cierre-declarado": "el perfil no declara qué significa su cierre (cierreEs: deuda total o lo revolvente): no se certifica un saldo contra un número cuyo significado no se sabe.",
   "diferido-no-medido": "este estado cierra en «pago para no generar intereses» y el perfil no leyó el saldo a meses: sin él no existe la deuda total (D9) y un NULL no es cero. Márcalo a mano si confirmaste la deuda total contra el estado.",
   "diferido-invalido": "el saldo a meses del estado no es un número de centavos válido: no se deriva la deuda total con él.",
+  "sin-cuadrar-por-decision": "el mes se cargó por tu decisión sin cuadrar con sus totales: no certifica ningún saldo.",
   "fila-del-detalle-corregida": "una o más filas del detalle se corrigieron para que el mes cuadrara. El mes ENTRA —el cuadre exacto es su aval— pero no se auto-certifica un saldo sobre una lectura que hubo que arreglar. Márcalo a mano si lo confirmaste contra el portal.",
   "fila-del-detalle-reconstruida": "una o más filas del detalle se RECONSTRUYERON: su importe no se leyó, se dedujo del saldo corrido. El mes ENTRA —el cuadre exacto es su aval— pero nadie leyó ese monto, así que el saldo no se auto-certifica. Márcalo a mano si lo confirmaste contra el portal.",
   "bloque-de-totales-recompuesto": "un importe del BLOQUE de totales venía partido por el OCR y se unió. El mes ENTRA —la ecuación del bloque cierra exacta y el cuadre es su aval— pero el cierre que se certificaría es una lectura que hubo que armar. Márcalo a mano si lo confirmaste contra el portal.",
@@ -753,7 +778,8 @@ const EXPLICA_AUTOVER = {
 // SPEC-F1§A2 — y la TERCERA, de la misma familia y por el mismo motivo: un bloque cuyo importe
 // hubo que UNIR es una lectura armada. Que la ecuación cierre exacta autoriza a LEERLO, no a
 // certificar un saldo con él. Vale para las dos capas, texto e imagen y, como las otras dos, sólo puede NEGAR.
-const autoVer = sustituciones.length ? { ok: false, motivo: "fila-del-detalle-corregida" }
+const autoVer = sinCuadrar ? { ok: false, motivo: "sin-cuadrar-por-decision" }
+  : sustituciones.length ? { ok: false, motivo: "fila-del-detalle-corregida" }
   : reconstruidas.length ? { ok: false, motivo: "fila-del-detalle-reconstruida" }
   : totales?.bloque_via === "recompuesto" ? { ok: false, motivo: "bloque-de-totales-recompuesto" }
   : observacionDeSaldoDesdeEstado({

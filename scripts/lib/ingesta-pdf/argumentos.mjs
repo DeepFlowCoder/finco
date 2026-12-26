@@ -8,7 +8,7 @@ import { registrarInvocacionEscritura } from "../escritura-real.mjs";
 // LISTA BLANCA de banderas. Antes cualquier `--loquesea` se guardaba sin usarse y el CLI
 // seguía como si nada: una bandera mal tecleada salía con exit 0 y un resultado que NO era el
 // pedido. Lo que no está acá se RECHAZA nombrado (exit 2).
-const BANDERAS = new Set(["base-refuerzo", "cadena", "corregir", "corte", "csv", "db", "declarado", "descongelar", "detalle-json", "doble-lectura", "dpi", "dry-run", "escribir", "file", "fuente", "inspeccionar", "institucion", "lang", "leer-corte", "manual", "manual-modo", "mes-inicio", "montos", "motivo", "motor", "ocr", "perfil", "perfiles", "periodo", "plan-json", "reconstruir", "rellenar-alcance", "sin-asercion", "tercer-lector", "tol"]);
+const BANDERAS = new Set(["base-refuerzo", "cadena", "cargar-sin-cuadrar", "corregir", "corte", "csv", "db", "declarado", "descongelar", "detalle-json", "diferencia", "doble-lectura", "dpi", "dry-run", "escribir", "file", "fuente", "inspeccionar", "institucion", "lang", "leer-corte", "manual", "manual-modo", "mes-inicio", "montos", "motivo", "motor", "ocr", "perfil", "perfiles", "periodo", "plan-json", "reconstruir", "rellenar-alcance", "sin-asercion", "tercer-lector", "tol"]);
 
 // `--corregir` es la ÚNICA bandera REPETIBLE del CLI: un mes puede tener más de una fila mal
 // leída (medido: uno con tres), y corregirlas de a una nunca cuadraría — el arbitraje es TODO O
@@ -29,6 +29,7 @@ function parseArgs(argv) {
     else if (a === "--base-refuerzo") out["base-refuerzo"] = true;
     else if (a === "--descongelar") out.descongelar = true;
     else if (a === "--sin-asercion") out["sin-asercion"] = true;
+    else if (a === "--cargar-sin-cuadrar") out["cargar-sin-cuadrar"] = true;
     else if (a === "--montos") out.montos = true;
     else if (a === "--cadena") out.cadena = true;
     else if (a === "--leer-corte") out["leer-corte"] = true;
@@ -91,6 +92,18 @@ export function leerArgumentos(argv) {
   }
   if (args["detalle-json"] && (args.manual || args["plan-json"] || args.escribir)) {
     console.error("ingesta-pdf: uso — [contratos-json-mezclados] --detalle-json no va con --manual, --plan-json ni --escribir. NADA se escribió.");
+    process.exit(2);
+  }
+  // The lane judges the reading as the production lanes produced it; a lane that rewrites rows, or the
+  // manual and unfreeze doors, would make the decision about a different month than the one shown.
+  if (args["cargar-sin-cuadrar"]) {
+    const ajena = ["manual", "doble-lectura", "tercer-lector", "reconstruir", "sin-asercion", "descongelar", "plan-json", "detalle-json", "escribir"].find((k) => args[k]) ?? ((args.corregir || []).length ? "corregir" : null);
+    if (ajena) {
+      console.error(`ingesta-pdf: uso — [sin-cuadrar-con-${ajena}] --cargar-sin-cuadrar no va con --${ajena}. NADA se escribió.`);
+      process.exit(2);
+    }
+  } else if (args.diferencia != null) {
+    console.error("ingesta-pdf: uso — [diferencia-sin-sin-cuadrar] --diferencia sólo existe con --cargar-sin-cuadrar. NADA se escribió.");
     process.exit(2);
   }
   if (args["plan-json"] && !args.manual) {

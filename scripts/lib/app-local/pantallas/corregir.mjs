@@ -91,9 +91,18 @@ function listaDeEsperas(esperas) {
 <p class="meta">Dejar en espera guarda el punto donde te quedaste. No borra el archivo, no incorpora nada y el mes sigue contando como faltante.</p>`));
 }
 
+function listaDeMarcados(marcados) {
+  if (!marcados?.length) return "";
+  const monto = (c) => `${c < 0 ? "−" : "+"}$${Math.floor(Math.abs(c) / 100).toLocaleString("en-US")}.${String(Math.abs(c) % 100).padStart(2, "0")}`;
+  const fila = (x) => `<li class="cor-espera"><div><b>${esc(carpeta(x.institucion))} · ${esc(mesLargo(x.periodo))}</b>
+<p class="meta">sin cuadrar, por tu decisión · diferencia ${esc(monto(x.diferencia_centavos))} · ${x.csv_intentado ? "el CSV del banco no lo resolvió" : "sin CSV"} · «${esc(x.motivo)}»</p></div></li>`;
+  return franja("cor-esperas", "Cargados sin cuadrar", "meses que entraron por tu decisión", panel("", "", `<ul class="cor-esperas">${marcados.map(fila).join("\n")}</ul>
+<p class="meta">No afirman ningún saldo ni cuentan como cuadre exacto. Para retirar uno, desde la terminal de tu Mac: <code>node scripts/retirar-estado.mjs --institucion … --periodo … --motivo "…" --confirmar</code>.</p>`));
+}
+
 function selectorDeDocumento(e) {
   const d = e.filtros ?? {};
-  return `${listaDeEsperas(e.esperas)}<section class="caja"><h2>¿Qué mes no entró?</h2>
+  return `${listaDeEsperas(e.esperas)}${listaDeMarcados(e.marcados)}<section class="caja"><h2>¿Qué mes no entró?</h2>
 <p class="meta">Si llegaste desde «Tus estados de cuenta», estos dos datos ya vienen puestos. Sólo son filtros: ninguna cifra viaja en la dirección.</p>
 <form method="get" action="${RUTAS.corregir}">
 <div class="campos">
@@ -213,6 +222,18 @@ function csvDelBanco(d, csv) {
 <form method="post" action="${RUTAS.corregirCsvGuardar}">${identidad(d)}${oculto("token", csv.token)}<textarea name="csv" hidden>${esc(csv.csv)}</textarea><div class="botones"><button class="k-boton is-filled" type="submit">corregir con el CSV e ingresar</button></div></form></section>`;
 }
 
+// FINC-322 — la última salida: cargarlo con la diferencia a la vista y la razón de la persona. Nunca como exacto.
+function cargarSinCuadrar(d, v) {
+  const intro = `<h2>Cargarlo sin cuadrar</h2><p class="meta">Si ni la lectura ni el CSV del banco hacen cuadrar el mes, puedes decidir cargarlo igual. Entra marcado «sin cuadrar, por tu decisión»: con las filas como se leyeron, sin afirmar ningún saldo y sin contarlo como cuadre exacto. Se puede retirar.</p>`;
+  if (!v) return `<section class="caja">${intro}
+<form method="post" action="${RUTAS.corregirSinCuadrarSimular}">${identidad(d)}<label>Tu razón (al menos 10 caracteres)<input type="text" name="motivo" required minlength="10" autocomplete="off"></label><label>CSV del banco que probaste (opcional; queda anotado que se intentó)<textarea name="csv" autocomplete="off" spellcheck="false"></textarea></label><div class="botones"><button class="otra" type="submit">ver la diferencia</button></div></form></section>`;
+  if (!v.ok) return `<section class="caja">${intro}${v.huecos.map(bloqueHueco).join("\n")}</section>`;
+  const c = Math.abs(v.diferencia);
+  const monto = `${v.diferencia < 0 ? "−" : "+"}$${Math.floor(c / 100).toLocaleString("en-US")}.${String(c % 100).padStart(2, "0")}`;
+  return `<section class="caja"><h2>Cargarlo con esta diferencia: ${esc(monto)}</h2><p class="sim">Las filas suman ${esc(monto)} respecto del total que el estado imprime. Tu razón: «${esc(v.motivo)}». Si confirmas, entra marcado sin cuadrar y queda en tu historial.</p>
+<form method="post" action="${RUTAS.corregirSinCuadrarGuardar}">${identidad(d)}${oculto("token", v.token)}<input type="hidden" name="motivo" value="${esc(v.motivo)}">${v.csv ? `<textarea name="csv" hidden>${esc(v.csv)}</textarea>` : ""}<div class="botones"><button class="k-boton is-filled" type="submit">cargarlo sin cuadrar, por mi decisión</button></div></form></section>`;
+}
+
 /** `p2:3` → «línea 3 de la página 2»; any other shape comes back as is (never blank). */
 function etiquetaDeRef(ref) {
   const m = /^p(\d+):(\d+)$/.exec(String(ref ?? ""));
@@ -259,6 +280,7 @@ export function paginaCorregir(e) {
   const cuerpo = `<section class="caja"><h2>${esc(carpeta(d.carpeta))} · ${esc(mesLargo(d.periodo))}</h2>${estadoDelMes(d)}${avisoDeRevision(d, e.revision, e.otras)}<p class="meta">sha atado al plan · ${d.ocr ? "documento de imagen" : "capa de texto"} · el PNG no se guarda · lo que corrijas queda guardado aunque cierres la app</p>${e.revision && !e.revision.vigente ? "" : dejarEnEspera(d)}</section>
 ${automatico(d, e.auto)}
 ${csvDelBanco(d, e.csv)}
+${cargarSinCuadrar(d, e.sinCuadrar)}
 <div class="grid"><div>${detalle(d, e.correcciones, e.ref)}</div><div>${botonesDeCausa(d, e.correcciones, e.ref)}${camposDeCausa(d, e.correcciones, e.ref, e.modo)}${simulacionManual(d, e.correcciones, e.simulacion)}</div></div>`;
   return pagina({
     titulo: "finco · corregir", encabezado: "Corregir un mes", ceja: "Tus documentos", actual: "registro", volver: { href: RUTAS.registro, texto: "Volver a Tu registro" },

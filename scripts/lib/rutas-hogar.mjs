@@ -56,6 +56,8 @@ export const CLASES_POR_RUTA = Object.freeze({
   [`POST ${RUTAS.corregirAutoGuardar}`]: "solo-mac",
   [`POST ${RUTAS.corregirCsvSimular}`]: "solo-mac",
   [`POST ${RUTAS.corregirCsvGuardar}`]: "solo-mac",
+  [`POST ${RUTAS.corregirSinCuadrarSimular}`]: "solo-mac",
+  [`POST ${RUTAS.corregirSinCuadrarGuardar}`]: "solo-mac",
   [`GET ${RUTAS.recorte}`]: "solo-mac",
   ["GET /bandeja"]: "lectura", // retirada: sólo redirige a «Tus estados de cuenta»
   [`POST ${RUTAS.bandejaOrdenarSimular}`]: "solo-mac",

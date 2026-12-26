@@ -7,9 +7,9 @@ import { revision as actoRevision } from "../../acciones/revision.mjs";
 import { registro } from "../../acciones/registro.mjs";
 import { GLOSAS_DEL_DESPACHO, base, codigoDe, dibujar, hueco, rechazo } from "./comun.mjs";
 
-function estadoCorregir({ filtros = {}, documento = null, correcciones = [], revision = null, otras = [], esperas = null, ref = null, modo = null, simulacion = null, auto = null, csv = null, acuse = null, huecos = [] } = {}) {
+function estadoCorregir({ filtros = {}, documento = null, correcciones = [], revision = null, otras = [], esperas = null, ref = null, modo = null, simulacion = null, auto = null, csv = null, sinCuadrar = null, marcados = null, acuse = null, huecos = [] } = {}) {
   return base("corregir", {
-    filtros, documento, correcciones, revision, otras, esperas, ref, modo, simulacion, auto, csv, acuse, huecos,
+    filtros, documento, correcciones, revision, otras, esperas, ref, modo, simulacion, auto, csv, sinCuadrar, marcados, acuse, huecos,
     causas: [...CAUSAS_DE_CORRECCION], componentes: [...COMPONENTES_DE_ASERCION],
   });
 }
@@ -125,7 +125,7 @@ async function verCorregir(_ins, { consulta, ctx, ejecutar }) {
   const identidad = identidadDeCorreccion(consulta);
   if (!identidad.institucion && !identidad.periodo) {
     const esperas = esperasDe(ctx);
-    return dibujar(estadoCorregir({ filtros: identidad, esperas, huecos: esperas ? [] : [hueco("revisiones-ilegibles")] }));
+    return dibujar(estadoCorregir({ filtros: identidad, esperas, marcados: actoCorregir.marcados(ctx.rutas.db), huecos: esperas ? [] : [hueco("revisiones-ilegibles")] }));
   }
   const r = await leerDocumentoCorregible(identidad, ctx, ejecutar);
   if (!r.ok) return negativaDeCorreccion(identidad, r.motivo, r.detalle, codigoDe(r.motivo), ctx);
@@ -305,6 +305,35 @@ async function guardarCsvCorregir(_ins, { cuerpo, ctx, ejecutar }) {
   return dibujar(estadoCorregir({ filtros: r.identidad, esperas: esperasDe(ctx), acuse: `✓ El CSV del banco corrigió los importes distintos, el mes cuadró exacto y entró por ingesta-pdf. Quedó marcado en la huella de correcciones.${nota}` }));
 }
 
+/** FINC-322 — cargarlo sin cuadrar: primero se ve la diferencia exacta, después se decide con un motivo. */
+const motivoDelCuerpo = (cuerpo) => (typeof cuerpo.motivo === "string" ? cuerpo.motivo : "");
+
+async function simularSinCuadrarCorregir(_ins, { cuerpo, ctx, ejecutar }) {
+  const r = await conDocumento(cuerpo, ctx, ejecutar);
+  if (r.negativa) return r.negativa;
+  const motivo = motivoDelCuerpo(cuerpo);
+  const csv = csvDelCuerpo(cuerpo);
+  const plan = await actoCorregir.simularSinCuadrar(entradaManual(r.documento, ctx), { motivo, csv }, ejecutar);
+  const vista = plan.ok ? { ok: true, token: plan.token, diferencia: plan.diferencia, motivo: plan.motivo, csv }
+    : { ok: false, huecos: [hueco(GLOSAS_DE_ACCION[plan.motivo] ? plan.motivo : "ingesta-rechazo", plan.rechazo ?? (GLOSAS_DE_ACCION[plan.motivo] ? null : plan.motivo))] };
+  return dibujar(estadoCorregir(delDocumento(r, { sinCuadrar: vista })));
+}
+
+async function guardarSinCuadrarCorregir(_ins, { cuerpo, ctx, ejecutar }) {
+  const r = await conDocumento(cuerpo, ctx, ejecutar);
+  if (r.negativa) return r.negativa;
+  if (!cuerpo.token) return negativaDeCorreccion(r.identidad, "peticion-incompleta", null, 400);
+  const csv = csvDelCuerpo(cuerpo);
+  const plan = await actoCorregir.simularSinCuadrar(entradaManual(r.documento, ctx), { motivo: motivoDelCuerpo(cuerpo), csv }, ejecutar);
+  const acuse = plan.ok ? await actoCorregir.aplicarSinCuadrar(plan, { token: cuerpo.token, csv }, ejecutar) : plan;
+  if (!acuse.ok) {
+    const clase = GLOSAS_DE_ACCION[acuse.motivo] ? acuse.motivo : "ingesta-rechazo";
+    return dibujar(estadoCorregir(delDocumento(r, { huecos: [hueco(clase, acuse.rechazo ?? (clase !== acuse.motivo ? acuse.motivo : null))] })), codigoDe(acuse.motivo) === 200 ? 409 : codigoDe(acuse.motivo));
+  }
+  const nota = cerrarRevision(ctx, r.documento.sha);
+  return dibujar(estadoCorregir({ filtros: r.identidad, esperas: esperasDe(ctx), acuse: `✓ El mes entró marcado «sin cuadrar, por tu decisión»: no cuadra con sus totales y no afirma ningún saldo. Se puede retirar cuando quieras.${nota}` }));
+}
+
 /**
  * `/recorte`: la ÚNICA respuesta de la app que no es HTML (§6.5). Un sha que no es el del documento
  * del plan es 409 y CERO bytes (ni una página de error que alguien pudiera tomar por el documento);
@@ -341,5 +370,7 @@ export const RUTEO_CORREGIR = Object.freeze({
   [`POST ${RUTAS.corregirAutoGuardar}`]: guardarAutoCorregir,
   [`POST ${RUTAS.corregirCsvSimular}`]: simularCsvCorregir,
   [`POST ${RUTAS.corregirCsvGuardar}`]: guardarCsvCorregir,
+  [`POST ${RUTAS.corregirSinCuadrarSimular}`]: simularSinCuadrarCorregir,
+  [`POST ${RUTAS.corregirSinCuadrarGuardar}`]: guardarSinCuadrarCorregir,
   [`GET ${RUTAS.recorte}`]: servirRecorte,
 });

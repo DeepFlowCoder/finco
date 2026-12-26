@@ -223,6 +223,10 @@ export function borrarEstado(db, estadoId, opts = {}) {
     if (tablaExiste(db, "terminacion_de_estado")) {
       db.prepare("DELETE FROM terminacion_de_estado WHERE estado_id = ?").run(estadoId);
     }
+    // 0054 — la marca «sin cuadrar» cuelga del estado y se va con él; la huella del retiro queda en estado_retirado.
+    if (tablaExiste(db, "estado_sin_cuadrar")) {
+      db.prepare("DELETE FROM estado_sin_cuadrar WHERE estado_id = ?").run(estadoId);
+    }
     db.prepare("DELETE FROM estado_cuenta WHERE id = ?").run(estadoId);
     db.exec("COMMIT");
     return n;
