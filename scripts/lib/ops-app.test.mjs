@@ -2,8 +2,9 @@
 // (SPEC-app-local§6, §12; PR 2).
 //
 // DOS MITADES, como `ops-huecos.test.mjs`:
-//   · POR SINTAXIS, las decisiones escritas en el guion y en el receptor (sólo el listener, TERM
-//     antes que KILL, nada de tailnet, la entrada que no se imprime, el portero antes del reloj);
+//   · by syntax, the decisions written in the script and the receiver (only the listener, TERM before KILL, no
+//     tailnet, the entry that is never printed, the gatekeeper before the clock); and `estado` and `cerrar` live,
+//     against another app's listener and against the server `abrir` started;
 //   · EN VIVO pero SIN el guion: el receptor `--app` sobre un puerto efímero y un ledger sintético,
 //     preguntado por HTTP con cabeceras a mano (Host, Origin, Cookie). Es lo que el CI puede medir:
 //     el guion entero —`lsof`, `open`, el segundo `abrir`— lo mide en la Mac
@@ -83,6 +84,41 @@ test("a listener owned by another app is reported as such and survives a close r
     assert.equal(run("cerrar").status, 1);
     assert.match(run("estado").stdout, /OCUPADO POR OTRO/);
   } finally { await new Promise(resolve => server.close(resolve)); }
+});
+
+// Bug: on Linux `ps -o comm=` prints the main thread's name, which Node renames node-MainThread, so the
+// server `abrir` started read as another app's, `cerrar` left it running and the slow suite never ended.
+test("the server abrir started reads as finco's own: estado says ENCENDIDA and cerrar stops it", async () => {
+  const d = mkdtempSync(join(tmpdir(), "app-sh-propio-"));
+  const tmp = join(d, "tmp");
+  mkdirSync(tmp);
+  const puerto = await puertoLibre();
+  const enlace = join(d, "enlace.txt");
+  const abridor = join(d, "abrir.sh");
+  writeFileSync(abridor, `#!/bin/sh\necho "$1" > "${enlace}"\n`, { mode: 0o755 });
+  const env = {
+    ...process.env, TMPDIR: tmp, PUERTO_APP: String(puerto), FC_ABRIR: abridor, FC_DB: join(tmp, "l.sqlite"),
+    FC_SESIONES: join(d, "s.jsonl"), FC_LOCAL: join(d, "local.json"), FC_STORE: join(d, "recl.json"), FC_SESION: join(d, "ses.json"),
+    FC_RAIZ: d, FC_BITACORA: join(d, "asesor"), FC_REGISTRO_ESCRITURA: join(d, "registro.log"),
+    FC_CANDADOS_RAIZ: join(d, "candados"), FC_HOGAR_RAIZ: tmp,
+  };
+  const run = action => spawnSync("bash", [RUTA, action], { cwd: RAIZ, encoding: "utf8", env });
+  // Its own process group, so the cleanup reaches the server even when `cerrar` refuses it: an orphan server holds the
+  // test file open until the job's time limit.
+  const abrir = spawn("bash", [RUTA, "abrir"], { cwd: RAIZ, env, detached: true, stdio: "ignore" });
+  const ended = new Promise(resolve => abrir.on("exit", () => resolve("ended")));
+  try {
+    assert.ok(await hasta(() => existsSync(enlace), { ms: 30000 }), "abrir never handed the entry link to the browser");
+    const estado = run("estado").stdout;
+    assert.match(estado, new RegExp(`^ENCENDIDA: puerto ${puerto}, PID \\d+$`, "m"));
+    const cerrar = run("cerrar");
+    assert.equal(cerrar.status, 0, cerrar.stderr);
+    assert.match(cerrar.stdout, new RegExp(`^APAGADO: puerto ${puerto} cerrado\\.$`, "m"));
+    assert.equal(await Promise.race([ended, esperar(10000).then(() => "still running")]), "ended", "abrir's server outlived cerrar");
+  } finally {
+    try { process.kill(-abrir.pid, "SIGKILL"); } catch (e) { if (e.code !== "ESRCH") throw e; }
+    rmSync(d, { recursive: true, force: true });
+  }
 });
 
 test("§APP-SH-5 · dos `abrir` no levantan dos servidores: la app viva recibe SIGUSR2 (entrada nueva) y nada más", () => {
