@@ -49,7 +49,7 @@ function montosDeVencimiento(a, eventos) {
 function filaDeAsunto(a, eventos) {
   const atributos = `data-asunto="${esc(a.id)}" data-estado="${a.estado}"`;
   if (a.aviso) {
-    return `<li ${atributos} data-aviso><b>Corta ${esc(a.ref.etiqueta)}</b>${a.fecha ? ` · ${fecha(a.fecha)}` : ''}<p class="meta">${esc(AVISO_DE_CORTE)}</p></li>`;
+    return `<li ${atributos}><b>Corta ${esc(a.ref.etiqueta)}</b>${a.fecha ? ` · ${fecha(a.fecha)}` : ''}<p class="meta">${esc(AVISO_DE_CORTE)}</p></li>`;
   }
   if (a.juez === 'agenda' && a.estado !== 'hecho' && a.ref.clase === 'limite') {
     const { principal, minimo } = montosDeVencimiento(a, eventos);

@@ -12,12 +12,12 @@ test("journey · the cut-off is a notice on «Tu semana» and never takes the bo
   try {
     const semana = await A.web.get("/semana");
     assert.equal(semana.codigo, 200);
-    const corte = asuntosDeSemana(semana.cuerpo).find((a) => /Corta Tarjeta · Alfa sint/.test(a.texto));
+    const corte = asuntosDeSemana(semana.cuerpo).find((a) => /Corta Alfa sint/.test(a.texto));
     assert.ok(corte, "«Tu semana» lists the cut-off");
     assert.match(corte.texto, /aviso: lo que compres desde hoy entra al siguiente estado/);
     assert.equal(corte.enlaces, 0, "the notice carries no link");
     assert.doesNotMatch(corte.texto, /Abrir/);
-    const vence = asuntosDeSemana(semana.cuerpo).find((a) => /Vence Tarjeta · Alfa sint/.test(a.texto));
+    const vence = asuntosDeSemana(semana.cuerpo).find((a) => /Paga Alfa sint/.test(a.texto));
     assert.equal(vence.enlaces, 1, "a due payment keeps its link");
 
     const tablero = await A.web.get("/tablero");
