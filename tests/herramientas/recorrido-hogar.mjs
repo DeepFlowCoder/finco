@@ -179,12 +179,13 @@ async function armarInstalacion(dir, { crearLibro = true, hoy = null, conRed = f
   let terminal = "";
   hijo.stdout.on("data", (t) => { terminal += t; });
   hijo.stderr.on("data", (t) => { terminal += t; });
-  const cerrarApp = () => new Promise((r) => { if (hijo.exitCode !== null) return r(); hijo.once("exit", () => r()); hijo.kill("SIGTERM"); setTimeout(() => hijo.kill("SIGKILL"), 3000).unref(); });
+  const terminado = () => hijo.exitCode !== null || hijo.signalCode !== null;
+  const cerrarApp = () => new Promise((r) => { if (terminado()) return r(); hijo.once("exit", () => r()); hijo.kill("SIGTERM"); setTimeout(() => hijo.kill("SIGKILL"), 3000).unref(); });
   // The app is still alive when any step up to the first request fails: stop it before the error leaves.
   let web;
   try {
-    if (!(await hasta(() => existsSync(entrada) || hijo.exitCode !== null))) throw new Error(`la app no dejó su entrada:\n${terminal}`);
-    if (hijo.exitCode !== null) throw new Error(`la app no arrancó:\n${terminal}`);
+    if (!(await hasta(() => existsSync(entrada) || terminado()))) throw new Error(`la app no dejó su entrada:\n${terminal}`);
+    if (terminado()) throw new Error(`la app no arrancó:\n${terminal}`);
     web = cliente(puerto);
     const token = readFileSync(entrada, "utf8").trim();
     const entrar = await web.get(`/entrar?t=${token}&ruta=%2Ftablero`);

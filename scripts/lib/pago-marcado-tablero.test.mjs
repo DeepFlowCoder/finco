@@ -112,6 +112,38 @@ test("a statement that already counts the payment but still asks for money keeps
   });
 });
 
+/** The portal said what the card owes on `dia`: the registered debt is newer than the statement or older than the mark. */
+const saldoDelPortal = (db, dia) => db.prepare("UPDATE verificacion SET fuente = 'portal', verificado_en = ? WHERE entidad = 'tarjeta' AND etiqueta = 'Alfa sint' AND campo = 'saldo'").run(dia);
+
+test("a payment the registered balance holds but the September statement does not still closes the payment", async () => {
+  await conHogar(async ({ rutas, app }) => {
+    const db = openLedger(rutas.db);
+    saldoDelPortal(db, "2026-10-06");
+    marcaDirecta(db, "2026-10-06", 800000);
+    db.close();
+    const alfa = await alfaDelTablero(app);
+    assert.match(alfa.join(" | "), /Pagaste Alfa sint/, `the debt already holds the mark, the statement does not: ${alfa.join(" | ")}`);
+    assert.doesNotMatch(filaDePagos((await app()("GET", RUTAS.pagos)).cuerpo, "Alfa sint"), /Pagué el total/);
+    assert.match(textoVisible((await app()("GET", RUTAS.semana)).cuerpo), /Hecho Pagaste Tarjeta · Alfa sint/);
+  });
+});
+
+test("a payment the new statement holds but the registered balance predates is not taken off twice", async () => {
+  await conHogar(async ({ rutas, app }) => {
+    const db = openLedger(rutas.db);
+    saldoDelPortal(db, "2026-10-01");
+    marcaDirecta(db, "2026-10-06", 300000);
+    estadoConAbono(db, { cierre: 900000, abono: 300000, fecha: "2026-10-04" });
+    db.close();
+    const alfa = await alfaDelTablero(app);
+    assert.ok(alfa.some((t) => /el monto es lo que falta \$8,000 mín\. \$450/.test(t)), `the statement's figure was taken down twice: ${alfa.join(" | ")}`);
+    assert.ok(alfa.some((t) => /del estado de cuenta de oct 2026/.test(t) && !/calculado/.test(t)), `a figure nothing was taken off says who brings it: ${alfa.join(" | ")}`);
+    const fila = filaDePagos((await app()("GET", RUTAS.pagos)).cuerpo, "Alfa sint");
+    assert.match(fila, /vence el 9 oct \$8,000 para no generar intereses/);
+    assert.match(fila, /Pagué el total/);
+  });
+});
+
 test("a statement that confirms the payment and leaves zero closes it on both screens: zero is a number, not a gap", async () => {
   await conHogar(async ({ rutas, app }) => {
     const db = openLedger(rutas.db);

@@ -592,15 +592,20 @@ const SUPUESTO_DE_RESTANTE = "lo que ofrece «Ya lo pagué» para este vencimien
 export function pendienteDelPago(modelo, { entidad, etiqueta, periodo }) {
   const p = pagadoDelPeriodo(modelo?.pagos_hechos, { entidad, etiqueta, periodo });
   const k = normalizarEtiqueta(etiqueta);
-  const menos = (celda, centavos) => (Number.isInteger(celda?.centavos)
-    ? Object.freeze({ estado: "derivado", fuente: "modelo", centavos: Math.max(0, celda.centavos - centavos), supuesto: SUPUESTO_DE_RESTANTE }) : null);
+  // With nothing to take off the cell stays the model's own, so the row still says who brings the figure.
+  const menos = (celda, centavos) => (!Number.isInteger(celda?.centavos) ? null : centavos === 0 ? celda
+    : Object.freeze({ estado: "derivado", fuente: "modelo", centavos: Math.max(0, celda.centavos - centavos), supuesto: SUPUESTO_DE_RESTANTE }));
   let restante = null;
   let minimo = null;
   if (entidad === "tarjeta") {
-    // The model's `tras_pagos` takes off the marks of every due date of the card, so it cannot say what one due date has left:
-    // take off only this row's marks the statement does not hold yet (`resta`), so a payment it already counted is not taken off twice.
+    // The model's `tras_pagos` takes off the marks of every due date of the card, so it cannot say what one due date has left.
+    // Whether the figure already holds a mark is asked of the figure's own statement (`cubierta_periodo` against its period, as
+    // `pagos-modelo.mjs` does), never of the mark's `efecto`, which speaks for the registered debt (a portal may be newer than the statement).
     const tres = (modelo?.fichas ?? []).find((f) => normalizarEtiqueta(f.etiqueta) === k)?.tres_numeros;
-    const sinIncluir = p.marcas.filter((m) => m.efecto === "resta").reduce((a, m) => a + m.monto.centavos, 0);
+    const ref = referenciaDeAsercion(tres?.pngi?.periodo ?? null);
+    const sinIncluir = p.marcas
+      .filter((m) => efectoSobreCifra({ estado: m.estado, cubierta: m.cubierta_periodo != null ? { periodo: m.cubierta_periodo } : null }, ref).efecto === "resta")
+      .reduce((a, m) => a + m.monto.centavos, 0);
     restante = menos(tres?.pngi, sinIncluir);
     minimo = menos(tres?.minimo, sinIncluir);
   } else {
