@@ -177,7 +177,7 @@ ${declararTokens(".tablero", { familias: true, extra: "--acento:var(--t-acento);
 .tablero .supuestos .ref{font-weight:700}
 .tablero .lv:focus-visible{outline:2px solid var(--t-acento);outline-offset:2px}
 .tablero .hoy{background:var(--t-sup);border:1px solid var(--t-linea);border-radius:var(--r-3);padding:var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-4);min-width:0;container-type:inline-size}
-.tablero .hoy-resto{display:contents}
+.tablero .hoy-resto,.tablero .hoy-cifras{display:contents}
 .tablero .hoy-arriba{display:flex;justify-content:space-between;gap:var(--sp-4) var(--sp-5);flex-wrap:wrap;min-width:0}
 .tablero .izq{display:grid;gap:var(--sp-2);align-content:start;min-width:0;flex:1 1 260px}
 .tablero .grande{font-family:var(--t-display);font-size:var(--t-2xl);font-weight:600;line-height:1.1;letter-spacing:-.02em}
@@ -208,6 +208,7 @@ ${declararTokens(".tablero", { familias: true, extra: "--acento:var(--t-acento);
 @container (max-width:440px){.tablero .quin{align-items:stretch;text-align:left;flex-basis:100%}.tablero .quin .barra{width:100%}.tablero .grande{font-size:var(--t-xl)}}
 .tablero .grande .marca{font-size:var(--t-xs);font-family:var(--t-cuerpo);letter-spacing:0}
 .tablero .grande.sin{color:var(--t-suave)}
+.tablero .sin-libre{margin:0;padding:var(--sp-3) var(--sp-4);border:1px dashed var(--t-linea);border-radius:var(--r-2);color:var(--t-suave);font-size:var(--t-sm)}
 .tablero .pills{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .tablero .pill{display:inline-flex;align-items:center;gap:var(--sp-2);font-size:var(--t-xs);font-weight:600;padding:var(--sp-1) var(--sp-3);border-radius:var(--r-1);color:var(--t-tinta);background:var(--t-hundido)}
 .tablero .pill .pto{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
@@ -363,6 +364,8 @@ const CSS_TABLERO_PLEGABLES = `
 .tablero .grid2:has(>.hoy) .hoy-arriba{order:0;background:var(--t-sup);border:1px solid var(--t-linea);border-radius:var(--r-3);padding:var(--sp-4);container-type:inline-size}
 .tablero .grid2:has(>.hoy)>[data-seccion=t-proximos]{order:1}
 .tablero .grid2:has(>.hoy) .hoy-resto{display:flex;flex-direction:column;gap:var(--sp-2);order:2;background:var(--t-sup);border:1px solid var(--t-linea);border-radius:var(--r-3);padding:var(--sp-4);min-width:0}
+.tablero .hoy-cifras .datos{border-top:0;padding-top:0}
+.tablero .grid2:has(>.hoy) .hoy-cifras{display:block;order:0;background:var(--t-sup);border:1px solid var(--t-linea);border-radius:var(--r-3);padding:var(--sp-4);min-width:0}
 .tablero .grid2:has(>.hoy) .hoy-resto>.pills{order:1}
 .tablero .grid2:has(>.hoy) .hoy-resto>.plegable-tel{order:2}
 .tablero .grid2:has(>.hoy) .hoy-resto>.de-donde{order:3}

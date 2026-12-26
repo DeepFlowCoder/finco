@@ -301,8 +301,11 @@ export function seccionHoy(t, n = notasDelTablero(), { derivacion = true, vincul
     }
     return `<div class="grande deficit" data-deficit>Ya no hay libre${dias}: te pasas ${rango} por día</div>`;
   };
-  const grande = h.diario.minimo.estado === "sin-dato"
-    ? `<div class="grande sin">—</div><p class="apunte">${esc(h.glosa ?? h.diario.minimo.glosa)}</p>`
+  // Sin dato de lo libre de hoy: no se dibuja el guion grande, sino UNA línea punteada; la razón del
+  // hueco sigue declarada (en el plegable) y las cifras que sí existen suben al inicio de Hoy.
+  const sinLibre = h.diario.minimo.estado === "sin-dato";
+  const grande = sinLibre
+    ? `<p class="sin-libre" data-sin-libre>Lo libre de hoy aparece con tus movimientos del mes: ${derivacion ? "cárgalos en «Actualizar hoy»" : "cárgalos en la Mac, en «Actualizar hoy»,"} o espera el estado de cuenta.</p>`
     : (enDeficit ? deficit() : `<div class="grande">${celda(h.diario.minimo, n)} <span class="guion">–</span> ${celda(h.diario.maximo, n)}</div>`)
       + `<p class="nota-dia">${agotado ? "El libre de hoy ya se agotó: esto no es un permiso para gastar." : notaDia()}</p>`;
   // Keep the time window in the judgement: the month and the pay period can disagree.
@@ -348,6 +351,7 @@ export function seccionHoy(t, n = notasDelTablero(), { derivacion = true, vincul
   // en la Mac, `derivacion`) la derivación del rango — la ventana entre pagos, el piso de caja y los
   // apartados. Lo de pagar este mes (`pagos_mes`) es lo que se PAGA: lleva sus centavos (D1 = a).
   const pliegue = [
+    sinLibre ? `<p class="apunte">${esc(h.glosa ?? h.diario.minimo.glosa)}</p>` : "",
     lineaDelMes(t) ? `<p class="apunte">${lineaDelMes(t)}</p>` : "",
     s?.provisional ? `<p class="apunte"><span class="etq prov">PROVISIONAL</span> ${esc(s.n_provisional)} ${plural(s.n_provisional, "fila provisional", "filas provisionales")} (export de actividad o gasto anotado): lo del mes en curso viene de ahí, a la espera del estado.</p>` : "",
     agotado ? `<p class="apunte">${notaDia()}.</p>` : "",
@@ -360,9 +364,12 @@ export function seccionHoy(t, n = notasDelTablero(), { derivacion = true, vincul
     derivacion ? derivacionDeCaja(h, n) + derivacionDeApartados(h, n) : "",
   ].join("");
   // On narrow screens the ruler and supporting figures can collapse, but the judgement stays visible.
+  const cifras = pl("Deuda y camino a libre de deudas", `<div class="datos">${datos}</div>`);
+  // Sin lo libre de hoy, las cifras que sí existen abren Hoy y la línea punteada va después.
   return `<section class="hoy" aria-labelledby="t-hoy" data-seccion="hoy">`
+    + (sinLibre ? `<div class="hoy-cifras">${cifras}</div>` : "")
     + `<div class="hoy-arriba"><div class="izq"><p class="ceja" id="t-hoy">${enDeficit ? "Lo libre de la quincena" : "Hoy puedes gastar en lo libre"}</p>${grande}</div>${overview ? periodRule() : pl("Tu quincena", quincena)}</div>`
-    + `<div class="hoy-resto">${pl("Deuda y camino a libre de deudas", `<div class="datos">${datos}</div>`)}${overview ? "" : `<div class="pills">${pill}</div>`}`
+    + `<div class="hoy-resto">${sinLibre ? "" : cifras}${overview ? "" : `<div class="pills">${pill}</div>`}`
     + `${deDonde(n, pliegue, cuentasDeHoy(h, vinculos))}</div></section>`;
 }
 
