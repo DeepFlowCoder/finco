@@ -246,44 +246,55 @@ export async function altaDeIngresoDesdeElInicio(web, pedido) {
 
 /**
  * A new card as a person fills it, through the forms the app serves: open the blank form, Simular with nothing
- * picked (the app must block), pick the shared source, Simular, then change a figure's own source in the picker
- * that simulation returns, Simular again with the returned form and press the save button it offers. A control
- * missing from the served form stops the run. `pedido` is the typed figures; the choice is
- * `{ fuente, excepciones: { <dato>: <fuente> }, fechas: { <papel>: <fecha> } }`.
+ * picked (the app must block), pick the shared source, Simular, then pick a figure's own source in the picker that
+ * simulation returns and Simular again with the returned form. With `switchTo` the save the person presses is
+ * rejected (its token no longer matches); the redrawn form must still hold the shared pick and every own source,
+ * and only the shared source and the dates change before the next Simular. A control missing from a served form
+ * stops the run. `typed` is the typed figures; the choice is
+ * `{ source, overrides: { <figure>: <source> }, dates: { <paper>: <date> }, switchTo }`.
  */
-export async function newCardThroughForm(web, pedido, { fuente, luego = null, excepciones = {}, fechas = {} }) {
-  const abierta = await web.post("/registro/ficha", { entidad: "tarjeta", modo: "alta" });
-  const formulario = formularios(abierta.cuerpo).find((f) => f.action === "/registro/simular");
-  const pregunta = formulario?.dentro.match(/<select id="f-comun"[^>]*\bname="fuente_comun"[^>]*>([\s\S]*?)<\/select>/)?.[1] ?? null;
-  if (!pregunta) return { ok: false, paso: "sin-pregunta", pregunta, respuesta: abierta };
-  const sinElegir = await web.post("/registro/simular", { ...formulario.ocultos, ...pedido });
-  const conFuente = await web.post("/registro/simular", { ...formulario.ocultos, ...pedido, fuente_comun: fuente });
-  let simulada = conFuente;
-  let formularioActual = formularios(conFuente.cuerpo).find((f) => f.action === "/registro/simular");
-  let fuenteActual = fuente;
-  if (luego) {
-    // A rejected save (the token no longer matches), then the person changes the shared source on the redrawn form.
-    const guardarViejo = formDe(conFuente.cuerpo, "/registro/guardar");
-    const rechazado = guardarViejo ? await web.post("/registro/guardar", { ...guardarViejo.ocultos, token: "caducado" }) : null;
-    formularioActual = rechazado ? formularios(rechazado.cuerpo).find((f) => f.action === "/registro/simular") : null;
-    const conservada = formularioActual?.dentro.match(/<select id="f-comun"[^>]*>([^]*?)<\/select>/)?.[1] ?? "";
-    if (!conservada.includes(`<option value="${fuente}" selected>`)) return { ok: false, paso: "eleccion-perdida", pregunta, sinElegir, respuesta: rechazado ?? conFuente };
-    fuenteActual = luego;
+export async function newCardThroughForm(web, typed, { source, overrides = {}, dates = {}, switchTo = null }) {
+  const simulateForm = (html) => formularios(html).find((f) => f.action === "/registro/simular");
+  const pickerOf = (form, name) => form?.dentro.match(new RegExp(`<select[^>]*name="${name.replace(".", "\\.")}">([^]*?)</select>`))?.[1] ?? "";
+  const selectedIn = (picker) => picker.match(/<option value="([^"]+)"[^>]*\bselected>/)?.[1] ?? "";
+  const withDates = Object.fromEntries(Object.entries(dates).map(([k, v]) => [`fecha.${k}`, v]));
+  const withOverrides = Object.fromEntries(Object.entries(overrides).map(([k, v]) => [`f.${k}`, v]));
+  const stop = (paso, extra, respuesta) => ({ ok: false, paso, ...extra, respuesta });
+
+  const opened = await web.post("/registro/ficha", { entidad: "tarjeta", modo: "alta" });
+  const blank = simulateForm(opened.cuerpo);
+  const question = pickerOf(blank, "fuente_comun") || null;
+  if (!question) return stop("sin-pregunta", { pregunta: question }, opened);
+  const unanswered = await web.post("/registro/simular", { ...blank.ocultos, ...typed });
+  let simulated = await web.post("/registro/simular", { ...blank.ocultos, ...typed, fuente_comun: source });
+  let form = simulateForm(simulated.cuerpo);
+  const result = (extra) => ({ pregunta: question, sinElegir: unanswered, simulada: simulated, ...extra });
+
+  const missing = (served, papers) => [
+    ...Object.entries(overrides).filter(([k, v]) => !pickerOf(served, `f.${k}`).includes(`<option value="${v}"`)).map(([k]) => `f.${k}`),
+    ...Object.keys(papers).filter((p) => !served?.dentro.includes(`name="fecha.${p}"`)).map((p) => `fecha.${p}`)];
+  const absent = missing(form, dates);
+  if (absent.length) return result(stop("control-ausente", { faltan: absent }, simulated));
+
+  if (switchTo) {
+    // Own sources first, on a form with no date yet; then the save the person presses is rejected.
+    simulated = await web.post("/registro/simular", { ...form.ocultos, ...typed, fuente_comun: source, ...withOverrides });
+    const oldSave = formDe(simulated.cuerpo, "/registro/guardar");
+    if (!oldSave) return result(stop("sin-boton", {}, simulated));
+    const rejected = await web.post("/registro/guardar", { ...oldSave.ocultos, token: "caducado" });
+    form = simulateForm(rejected.cuerpo);
+    const kept = selectedIn(pickerOf(form, "fuente_comun"));
+    const lost = Object.entries(overrides).filter(([k, v]) => selectedIn(pickerOf(form, `f.${k}`)) !== v).map(([k]) => `f.${k}`);
+    if (kept !== source || lost.length) return result(stop("eleccion-perdida", { kept, lost }, rejected));
+    // Only the shared source and the dates change; own sources are read back from the returned form.
+    const ownNow = Object.fromEntries(Object.keys(overrides).map((k) => [`f.${k}`, selectedIn(pickerOf(form, `f.${k}`))]));
+    simulated = await web.post("/registro/simular", { ...form.ocultos, ...typed, fuente_comun: switchTo, ...ownNow, ...withDates });
+  } else if (Object.keys(overrides).length) {
+    simulated = await web.post("/registro/simular", { ...form.ocultos, ...typed, fuente_comun: source, ...withOverrides, ...withDates });
   }
-  if (Object.keys(excepciones).length || luego) {
-    const devuelto = formularioActual;
-    // The picker for a figure must offer the source, and the paper's date control must be served for it to reveal.
-    const selectorDe = (k) => devuelto?.dentro.match(new RegExp(`name="f\\.${k}"[^>]*>([^]*?)</select>`))?.[1] ?? "";
-    const missing = [...Object.entries(excepciones).filter(([k, v]) => !selectorDe(k).includes(`<option value="${v}"`)).map(([k]) => `f.${k}`),
-      ...Object.keys(fechas).filter((papel) => !devuelto?.dentro.includes(`name="fecha.${papel}"`)).map((papel) => `fecha.${papel}`)];
-    if (missing.length) return { ok: false, paso: "control-ausente", faltan: missing, pregunta, sinElegir, respuesta: conFuente };
-    simulada = await web.post("/registro/simular", { ...devuelto.ocultos, ...pedido, fuente_comun: fuenteActual,
-      ...Object.fromEntries(Object.entries(excepciones).map(([k, v]) => [`f.${k}`, v])),
-      ...Object.fromEntries(Object.entries(fechas).map(([k, v]) => [`fecha.${k}`, v])) });
-  }
-  const guardar = simulada.codigo === 200 ? formDe(simulada.cuerpo, "/registro/guardar") : null;
-  const hecho = guardar ? await web.enviar(guardar) : null;
-  return { pregunta, sinElegir, simulada, ok: hecho?.codigo === 200, paso: hecho ? "guardar" : "simular", respuesta: hecho ?? simulada };
+  const save = simulated.codigo === 200 ? formDe(simulated.cuerpo, "/registro/guardar") : null;
+  const done = save ? await web.enviar(save) : null;
+  return result({ ok: done?.codigo === 200, paso: done ? "guardar" : "simular", respuesta: done ?? simulated });
 }
 export const altaDeIngreso = (web, pedido) => simularYGuardar(web, "/registro/ingreso/simular", "/registro/ingreso/guardar", pedido);
 

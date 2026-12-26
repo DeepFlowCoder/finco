@@ -181,7 +181,7 @@ function withSharedSource(pedido, plantilla, comun) {
 
 /**
  * What was typed, to redraw it as it was (a simulation does not erase it). `fuentes` stays the person's own
- * exceptions; the sources the shared pick resolves to are rebuilt by the act, never stored here.
+ * exceptions; the sources the shared pick resolves to are rebuilt by `withSharedSource`, never stored here.
  */
 function tecleadoDe(c) {
   const base = pedidoDeCuerpo({ ...c, interes: null });
@@ -246,9 +246,9 @@ function simularFicha(_ins, { cuerpo, ctx, hoy }) {
   if (r.negativa) return r.negativa;
   const pedido = withSharedSource(pedidoDeCuerpo(cuerpo), r.v.plantillas[cuerpo.entidad] ?? [], sharedPick(cuerpo));
   const noSharedSource = usesSharedSource(cuerpo) && !sharedPick(cuerpo);
-  // The shared question is answered BEFORE Simular even when every figure has its own source.
+  // Simular refuses an unanswered shared question even when every figure has its own source.
   const cifras = (r.v.plantillas[cuerpo.entidad] ?? []).some((c) => c.verificable && String(pedido.valores[c.bandera] ?? "").trim() !== "");
-  // Blocking re-simulates without sources, so the denial is the act's own, not a stand-in the page contract rejects.
+  // Blocking re-simulates without sources, so the denial is the act's own (a stand-in plan fails the page contract).
   const plan = registro.simular(r.est, noSharedSource && cifras ? { ...pedido, fuentes: {} } : pedido);
   const etiqueta = cuerpo.modo === "editar" ? cuerpo.etiqueta ?? "" : "";
   const e = estadoDeFicha(r, { entidad: cuerpo.entidad, modo: cuerpo.modo, etiqueta, marcado: cuerpo.campo ?? null, tecleado: tecleadoDe(cuerpo), simulacion: simulacionDeFicha(plan, { noSharedSource }), vuelta: vueltaDe(cuerpo) });

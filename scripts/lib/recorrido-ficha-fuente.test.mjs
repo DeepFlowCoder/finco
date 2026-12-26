@@ -21,7 +21,7 @@ test("ficha-fuente · a new card with balance, limit and minimum saves after ONE
   const A = await abrirInstalacion({ hoy: "2026-02-03T18:00:00Z" });
   try {
     const cifras = { "v.institucion": "bbva", "v.saldo": "8000", "v.limite": "30000", "v.pago-minimo": "400" };
-    const r = await newCardThroughForm(A.web, { etiqueta: "Tarjeta Uno", ...cifras }, { fuente: "portal" });
+    const r = await newCardThroughForm(A.web, { etiqueta: "Tarjeta Uno", ...cifras }, { source: "portal" });
     assert.ok(r.pregunta, "the served form asks the source");
     assert.doesNotMatch(r.pregunta, /selected/, "nothing preselected");
     const sin = textoVisible(r.sinElegir.cuerpo);
@@ -33,14 +33,14 @@ test("ficha-fuente · a new card with balance, limit and minimum saves after ONE
       [{ campo: "limite", fuente: "portal" }, { campo: "pago_minimo", fuente: "portal" }, { campo: "saldo", fuente: "portal" }]);
 
     // One figure keeps its own source and statement date; the rest keep the shared pick.
-    const dos = await newCardThroughForm(A.web, { etiqueta: "Tarjeta Dos", ...cifras }, { fuente: "portal", excepciones: { limite: "estado-de-cuenta" }, fechas: { "estado-de-cuenta": "2026-01-31" } });
+    const dos = await newCardThroughForm(A.web, { etiqueta: "Tarjeta Dos", ...cifras }, { source: "portal", overrides: { limite: "estado-de-cuenta" }, dates: { "estado-de-cuenta": "2026-01-31" } });
     assert.ok(dos.ok, `${dos.paso}: ${textoVisible(dos.respuesta.cuerpo).slice(0, 400)}`);
     assert.deepEqual(leer(A.libro, FUENTES.replace("?", "'Tarjeta Dos'")),
       [{ campo: "limite", fuente: "estado-de-cuenta", fecha: "2026-01-31" }, { campo: "pago_minimo", fuente: "portal", fecha: "2026-02-03" }, { campo: "saldo", fuente: "portal", fecha: "2026-02-03" }]);
 
-    // After a rejected save the person switches the shared source to the statement (with its date) and keeps the
-    // balance «de memoria»: the redrawn form kept the first pick, and the ledger holds three different marks.
-    const tres = await newCardThroughForm(A.web, { etiqueta: "Tarjeta Tres", ...cifras }, { fuente: "portal", luego: "estado-de-cuenta", excepciones: { saldo: "declarado" }, fechas: { "estado-de-cuenta": "2026-01-31" } });
+    // The balance is picked «de memoria» BEFORE the save is rejected; the redrawn form must keep it, and only the
+    // shared source (now the statement, with its date) changes. The ledger then holds two different sources.
+    const tres = await newCardThroughForm(A.web, { etiqueta: "Tarjeta Tres", ...cifras }, { source: "portal", overrides: { saldo: "declarado" }, dates: { "estado-de-cuenta": "2026-01-31" }, switchTo: "estado-de-cuenta" });
     assert.ok(tres.ok, `${tres.paso}: ${textoVisible(tres.respuesta.cuerpo).slice(0, 400)}`);
     assert.deepEqual(leer(A.libro, FUENTES.replace("?", "'Tarjeta Tres'")),
       [{ campo: "limite", fuente: "estado-de-cuenta", fecha: "2026-01-31" }, { campo: "pago_minimo", fuente: "estado-de-cuenta", fecha: "2026-01-31" }, { campo: "saldo", fuente: "declarado", fecha: "2026-02-03" }]);

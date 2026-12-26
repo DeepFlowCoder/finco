@@ -89,7 +89,7 @@ function formularios(html) {
   }));
 }
 /** The options of ONE select, so an option of a neighbouring control never satisfies a check. */
-const selectDe = (html, name) => html.match(new RegExp(`<select[^>]*name="${name.replace(".", "\\.")}">([^]*?)</select>`))?.[1] ?? "";
+const pickerOptions = (html, name) => html.match(new RegExp(`<select[^>]*name="${name.replace(".", "\\.")}">([^]*?)</select>`))?.[1] ?? "";
 const formDe = (html, action, pred = () => true) => {
   const f = formularios(html).find((x) => x.action === action && pred(x));
   assert.ok(f, `no hay formulario ${action}`);
@@ -238,6 +238,7 @@ test("ficha-fuente · a new card asks its source ONCE without choosing for you; 
     // An own source on every figure does not replace the shared answer: still blocked, before Simular accepts.
     const excepciones = pedir("POST", RUTAS.registroSimular, { ...tecleado, "f.saldo": "portal", "f.limite": "portal", "f.pago-minimo": "portal" });
     assert.match(excepciones.cuerpo, /<li data-error="falta-fuente-comun">/);
+    assert.equal((excepciones.cuerpo.match(/<li data-error="/g) ?? []).length, 1, "one error even when own sources were already chosen");
     assert.doesNotMatch(excepciones.cuerpo, new RegExp(`action="${RUTAS.registroGuardar}"`));
 
     // With a pick the save button carries the ORIGINAL choice (the pick, no per-figure copies of it).
@@ -248,7 +249,7 @@ test("ficha-fuente · a new card asks its source ONCE without choosing for you; 
     assert.match(con.cuerpo, /<option value="portal" selected>De la app o el portal del banco<\/option>/);
     assert.match(con.cuerpo, /<option value="">Igual que arriba<\/option>/);
     assert.match(con.cuerpo, /Si lo cambias, vuelve a simular antes de dar de alta/);
-    assert.match(con.cuerpo, /class="reg-seccion reg-fecha-condicional"/, "the statement date is revealed by CSS once that source is picked");
+    assert.match(con.cuerpo, /class="reg-seccion reg-fecha-condicional"/, "markup: the statement date control is served with its paper tag (whether a browser shows it is not observed here)");
 
     // A rejected save redraws the pick, and nothing inherited turned into an exception.
     const rechazado = await pedir("POST", RUTAS.registroGuardar, { ...guardar.ocultos, token: "no-es-el-token" });
@@ -262,12 +263,12 @@ test("ficha-fuente · a new card asks its source ONCE without choosing for you; 
     const withException = pedir("POST", RUTAS.registroSimular, { ...simulada.ocultos, ...tecleado, fuente_comun: "portal", "f.limite": "estado-de-cuenta" });
     assert.match(withException.cuerpo, /<li data-error="fecha-de-papel-ausente">/);
     assert.doesNotMatch(withException.cuerpo, /data-error="falta-fuente-comun"/);
-    assert.match(selectDe(withException.cuerpo, "f.limite"), /<option value="estado-de-cuenta" title="estado-de-cuenta" selected>/, "the exception survives the redraw");
+    assert.match(pickerOptions(withException.cuerpo, "f.limite"), /<option value="estado-de-cuenta" title="estado-de-cuenta" selected>/, "the exception survives the redraw");
     const conFecha = pedir("POST", RUTAS.registroSimular, { ...tecleado, fuente_comun: "portal", "f.limite": "estado-de-cuenta", "fecha.estado-de-cuenta": "2026-01-31" });
     const ocultos = formDe(conFecha.cuerpo, RUTAS.registroGuardar).ocultos;
     assert.deepEqual(Object.fromEntries(Object.entries(ocultos).filter(([k]) => k === "fuente_comun" || k.startsWith("f."))), { fuente_comun: "portal", "f.limite": "estado-de-cuenta" });
     const otraVez = await pedir("POST", RUTAS.registroGuardar, { ...ocultos, token: "no-es-el-token" });
-    assert.match(selectDe(otraVez.cuerpo, "f.limite"), /<option value="estado-de-cuenta" title="estado-de-cuenta" selected>/, "a rejected save keeps the exception");
+    assert.match(pickerOptions(otraVez.cuerpo, "f.limite"), /<option value="estado-de-cuenta" title="estado-de-cuenta" selected>/, "a rejected save keeps the exception");
     assert.match(otraVez.cuerpo, /<option value="portal" selected>/, "and the shared pick");
 
     // A shared pick the form does not offer (the CAT's «contrato») is no answer.
@@ -290,7 +291,7 @@ test("ficha-fuente · a new card asks its source ONCE without choosing for you; 
     // reveals it by CSS, which this test does not render), the act requires it, and with it the card is saved.
     assert.match(vacia.cuerpo, /<div class="reg-campo reg-fecha-condicional" data-papel="contrato">[\s\S]*?name="fecha\.contrato"/);
     // An inactive date must never block Simular: a new card's date controls carry no `max` (the act rejects a future date of the paper used).
-    assert.doesNotMatch(vacia.cuerpo.match(/<input[^>]*name="fecha\.contrato"[^>]*>/)[0], /\bmax=/);
+    for (const papel of ["estado-de-cuenta", "contrato"]) assert.doesNotMatch(vacia.cuerpo.match(new RegExp(`<input[^>]*name="fecha\\.${papel}"[^>]*>`))[0], /\bmax=/, papel);
     const cat = { ...tecleado, "v.cat": "45", "v.cat-supuesto": "sin IVA", fuente_comun: "portal", "f.cat": "contrato" };
     assert.match(pedir("POST", RUTAS.registroSimular, cat).cuerpo, /<li data-error="fecha-de-papel-ausente">/);
     const catWithDate = pedir("POST", RUTAS.registroSimular, { ...cat, "fecha.contrato": "2025-03-14" });
@@ -298,6 +299,7 @@ test("ficha-fuente · a new card asks its source ONCE without choosing for you; 
     assert.equal(saved.codigo, 200);
     assert.doesNotMatch(saved.cuerpo, /No se guardó nada/);
     assert.equal(volcado(dir).verificacion.find((v) => v.etiqueta === "Tarjeta Uno" && v.campo === "cat")?.fuente, "contrato");
+    assert.match(String(volcado(dir).verificacion.find((v) => v.etiqueta === "Tarjeta Uno" && v.campo === "cat")?.verificado_en), /^2025-03-14/, "with the contract's own date");
   });
 });
 
