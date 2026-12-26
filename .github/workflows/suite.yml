@@ -143,6 +143,8 @@ jobs:
 
   # The Mac window's harness imports AppKit and WebKit, so only a Mac compiles it. Its window sources are the ones the
   # package build compiles (ops/dev/empaquetar.sh), minus the window's own main.swift: the harness brings its own.
+  # The job keeps its name (it is the check's name) and also runs the window while the household opens, which no Linux
+  # job can.
   arnes-ventana:
     name: el arnés de la ventana compila (macOS)
     runs-on: macos-15
@@ -151,12 +153,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
       - name: compilar el arnés con las fuentes de la ventana
         run: |
           set -euo pipefail
           fuentes="$(ls scripts/ventana-mac/*.swift | grep -v '/main\.swift$')"
           test -n "$fuentes"
           swiftc -O -swift-version 5 -target arm64-apple-macos12.0 $fuentes tests/herramientas/ventana-mac/main.swift -o "$RUNNER_TEMP/arnes"
+      - name: the window waits for the fingerprint that opens the household
+        env:
+          NODE_NO_WARNINGS: '1'
+        run: node --test scripts/lib/ventana-mac-huella.test.mjs
 
   # A VERSION'S GATE: a `v*` tag counts only if the main suite run of THAT commit finished green.
   # `release.yml` creates the tag only after that check; this job covers a tag pushed by hand: if the

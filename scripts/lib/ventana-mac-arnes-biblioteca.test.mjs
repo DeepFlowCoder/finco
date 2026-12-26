@@ -11,6 +11,7 @@ import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { compilarArnes } from "../../tests/herramientas/ventana-mac/compilar-arnes.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ARNES = join(RAIZ, "tests", "herramientas", "ventana-mac");
@@ -33,9 +34,8 @@ test("the window harness leaves no entry in the real ~/Library", { skip: process
   const marca = `arnes-biblioteca-${process.pid}`;
   const temporal = mkdtempSync(join(tmpdir(), "arnes-biblioteca-"));
   try {
-    const fuentes = ["Datos", "Destino", "Ventana", "Versiones"].map((n) => join("scripts", "ventana-mac", `${n}.swift`));
     const binario = join(temporal, marca);
-    const compilado = spawnSync("swiftc", ["-O", "-swift-version", "5", ...fuentes, join("tests", "herramientas", "ventana-mac", "main.swift"), "-o", binario], { cwd: RAIZ, encoding: "utf8" });
+    const compilado = compilarArnes(binario);
     assert.equal(compilado.status, 0, compilado.stderr);
     for (const escenario of ["marco-guardar", "descarga"]) {
       const carpeta = join(temporal, escenario);
