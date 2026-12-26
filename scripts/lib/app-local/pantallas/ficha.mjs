@@ -282,7 +282,7 @@ function sharedSourceQuestion(e) {
   const errs = e.simulacion && !e.simulacion.ok ? e.simulacion.errores.filter((x) => x.cat === "falta-fuente-comun").map((x) => x.glosa) : [];
   const ops = [`<option value="">Elige</option>`, ...SHARED_SOURCES.map((f) => `<option value="${esc(f)}"${f === picked ? " selected" : ""}>${esc(sourceLabel(f))}</option>`)].join("");
   const paperOnlyNote = paperOnly.length ? ` Sólo salen de un papel: ${paperOnly.join(", ")}.` : "";
-  return `<section class="reg-seccion"><h3>¿De dónde sacas estos datos?</h3><div class="reg-campo ancho${errs.length ? " reg-con-error" : ""}" data-campo="fuente-comun"><label class="reg-campo-t" for="f-comun">Lo que escribas abajo sale de</label><select id="f-comun" class="reg-entrada" name="fuente_comun">${ops}</select><span class="reg-glosa">Vale para todos los datos de ${esc(ARTICULO[e.entidad])}; puedes cambiarlo dato por dato.${esc(paperOnlyNote)}</span>${lineasDeError(errs)}</div></section>`;
+  return `<section class="reg-seccion"><h2>¿De dónde sacas estos datos?</h2><div class="reg-campo ancho${errs.length ? " reg-con-error" : ""}" data-campo="fuente-comun"><label class="reg-campo-t" for="f-comun">Lo que escribas abajo sale de</label><select id="f-comun" class="reg-entrada" name="fuente_comun">${ops}</select><span class="reg-glosa">Vale para todos los datos de ${esc(ARTICULO[e.entidad])}; puedes cambiarlo dato por dato.${esc(paperOnlyNote)}</span>${lineasDeError(errs)}</div></section>`;
 }
 
 /** Un dato con su control, su origen, sus errores y —si se confirma con papel— su «de dónde». */
@@ -374,7 +374,7 @@ function fechasDePapeles(e) {
     const v = e.tecleado?.fechas?.[p] ?? "";
     return `<div class="reg-campo${asksSharedSource(e) ? " reg-fecha-condicional" : ""}" data-papel="${esc(p)}"><label class="reg-campo-t" for="${id}">${esc(rotulo[p] ?? nombreDeFuente(p))}</label><input id="${id}" class="reg-entrada fecha-e" type="date" name="fecha.${esc(p)}" value="${esc(v)}"${asksSharedSource(e) ? "" : ` max="${esc(e.hoy)}"`}></div>`;
   }).join("");
-  return `<section class="reg-seccion${asksSharedSource(e) ? " reg-fecha-condicional" : ""}"><h3>Fecha del documento elegido</h3><div class="reg-campos">${campos}</div><p class="reg-glosa">La marca <span class="reg-ok">✓</span> lleva la fecha del papel, no la de hoy; una fecha futura no se acepta. El portal y lo de memoria llevan la de hoy. Sólo llena la del papel que usaste.</p></section>`;
+  return `<section class="reg-seccion${asksSharedSource(e) ? " reg-fecha-condicional" : ""}"><h2>Fecha del documento elegido</h2><div class="reg-campos">${campos}</div><p class="reg-glosa">La marca <span class="reg-ok">✓</span> lleva la fecha del papel, no la de hoy; una fecha futura no se acepta. El portal y lo de memoria llevan la de hoy. Sólo llena la del papel que usaste.</p></section>`;
 }
 
 /** «Papel por papel»: lo que cada papel confirmó de esta cosa (sólo lectura). */
