@@ -36,8 +36,10 @@ El tramo sale **sólo de commits**, nunca de cambios sin commit: desde el mayor 
 anotado alcanzable menor que la versión propuesta, hasta el SHA completo de HEAD.
 Sin versión previa, incluye todos los recibos. Un hueco entre números es válido.
 Un recibo nuevo o modificado se incluye una sola vez; quitar un recibo anterior se niega.
-Su `novedad:` va a «What's new» o, con el prefijo `arreglo:`, a «Fixes» (las notas nuevas van en inglés).
-Sin esa línea va a «Under the hood», con su enlace. Se listan las FC-Entry citadas por los
+A receipt's `novedad:` goes to «What's new», or with the `arreglo:` prefix to «Fixes» (new notes are written in
+English); without that line it goes to «Under the hood», with its link. No other word marks a section: a `novedad:` or
+`novedad_es:` that starts with «nuevo:», «new:», «change:» or «cambio:» is refused (`novedad-class-word`), since the
+notes would print that word as written. Se listan las FC-Entry citadas por los
 recibos del tramo; no se infieren decisiones ni se exportan sus cuerpos técnicos.
 
 El texto publicable procede exclusivamente de `novedad:` (contrato en
