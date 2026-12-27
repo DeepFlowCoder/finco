@@ -61,6 +61,28 @@ test("self-audit juzga el español opcional de una novedad como el inglés, y su
   }
 });
 
+// Intent: only «arreglo:» marks a line's section, so the notes would print a literal «new:», «nuevo:», «change:» or
+// «cambio:» at the start of a What's new bullet. A receipt, its Spanish and a declared line refuse one; a sentence that
+// only starts with one of those words still passes.
+test("a novedad that starts with a class word other than «arreglo:» is refused, in English, in Spanish and on a declared line", () => {
+  for (const inicio of ["nuevo:", "new:", "change:", "cambio:", "New:", "CAMBIO :", "arreglo: new:"]) {
+    assert.deepEqual(classifyReceipt(parseReceipt(recibo(`${inicio} El tablero te explica sus cambios.`))).motivos, ["novedad-class-word"], inicio);
+  }
+  for (const frase of ["New accounts show on the board.", "Nuevo enlace: «Tus datos» mide tu hogar.", "Changes to «Tu semana» are kept.", "arreglo: Cambio de orden en el tablero."]) {
+    assert.ok(classifyReceipt(parseReceipt(recibo(frase))).valido, frase);
+  }
+  const conEs = recibo("Una frase.").replace("novedad: Una frase.", "novedad: Una frase.\nnovedad_es: nuevo: Otra frase.");
+  assert.deepEqual(classifyReceipt(parseReceipt(conEs)).motivos, ["novedad-es-class-word"]);
+
+  const meta = { version: "v1.9", desde: "v1.8", hasta: "a".repeat(40), fecha: "2026-12-20" };
+  assert.throws(() => renderNotas({ ...meta, recibos: [{ archivo: "0001-uno.md", texto: recibo("change: El tablero te explica sus cambios.") }] }), /recibo-0001-novedad-invalida/);
+  const linea = { commit: "b".repeat(40), novedad: "You can now pin a card to the top of the board.", novedad_es: "Ahora puedes fijar una tarjeta arriba del tablero." };
+  assert.match(renderNotas({ ...meta, recibos: [], declaradas: [linea] }), /## What's new\n\n- You can now pin a card/);
+  for (const roto of [{ novedad: `new: ${linea.novedad}` }, { novedad_es: `nuevo: ${linea.novedad_es}` }]) {
+    assert.throws(() => renderNotas({ ...meta, recibos: [], declaradas: [{ ...linea, ...roto }] }), /linea-bbbbbbb-invalida/);
+  }
+});
+
 // Intent: the audit and the privacy gate refuse notes that hold an RFC, an account or a card, and
 // about one random commit ID in 65 made the notes that cite it read as one. Invented commit IDs.
 test("notes that cite commits whose IDs read as an RFC, an account or a card pass the privacy check the audit runs on them", () => {

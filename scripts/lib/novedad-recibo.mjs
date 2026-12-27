@@ -2,6 +2,11 @@
 // nunca se toma una descripción de los datos ni de la bitácora privada de comentarios.
 import { scanLine } from "./finance-recognizers.mjs";
 
+// Only «arreglo: » marks a section; any other class word before a colon reaches the release page as written.
+// «improvement:» and «mejora:» are not on the list: v1.10 published them, and its audit re-renders those receipts
+// with this contract.
+const PALABRA_DE_CLASE = /^(?:nuevo|new|change|cambio)\s*:/i;
+
 export function validarNovedad(valor) {
   if (valor === undefined) return { texto: null, clase: "interno", motivos: [] };
   const motivos = [];
@@ -13,6 +18,7 @@ export function validarNovedad(valor) {
   const arreglo = /^arreglo: /i.test(valor);
   const texto = arreglo ? valor.slice("arreglo: ".length).trim() : valor;
   if (!texto) motivos.push("novedad-vacia");
+  if (PALABRA_DE_CLASE.test(texto)) motivos.push("novedad-class-word");
   return { texto, clase: arreglo ? "arreglo" : "nuevo", motivos };
 }
 

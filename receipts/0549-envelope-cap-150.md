@@ -3,8 +3,8 @@ receipt: 0549
 clauses: [SPEC-finanzas§asesor]
 code_sha: 3e2b925
 verifier: code
-novedad: change: the CFO may send more envelopes per month than before; the per-run ceiling and the kind of data in an envelope do not change.
-novedad_es: cambio: el CFO puede enviar más sobres al mes que antes; el tope por corrida y el tipo de dato de un sobre no cambian.
+novedad: The CFO may send more envelopes per month than before; the per-run ceiling and the kind of data in an envelope do not change.
+novedad_es: El CFO puede enviar más sobres al mes que antes; el tope por corrida y el tipo de dato de un sobre no cambian.
 ---
 
 # 0549 — the monthly envelope cap is 150
