@@ -230,8 +230,8 @@ export function rellenarCeldasVacias(base, franja, lecturas, { filas = [] } = {}
  * @param {{renglones:number, celdas:number, filas:Array}} cfg lo que el perfil declara más las filas
  *   que la extracción de la BASE capturó
  * @param {(tramos:Array)=>Array<{palabras:Array}>} leer lee los tramos (puede lanzar)
- * @returns {{ok:false, motivo:string} | {ok:true, franja:object, paginas:Array, celdas:number,
- *   palabras:number, renglones:number, anclados:number}}
+ * @returns {{ok:false, motivo:string} | {ok:true, franja:{tablas:number, regiones:Array, tramos:Array},
+ *   paginas:Array, celdas:number, palabras:number, renglones:number, anclados:number}}
  */
 export function extenderConFranja(base, { renglones, celdas, filas } = {}, leer) {
   const franja = franjaDeFechasYDescripcion(base, { renglones, celdas, filas });

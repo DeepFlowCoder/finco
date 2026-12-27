@@ -3,12 +3,13 @@
 //
 // LAS CAPAS salen de SPEC-app-local§2 y se leen de arriba hacia abajo; un import sólo baja:
 //   entrada  (scripts/*.mjs)                                   los comandos
-//   pantalla (lib/app-local/**, hogar-receptor, hogar-pantalla, rutas-hogar)   la app y --hogar
+//   pantalla (lib/app-local/**, hogar-receptor, hogar-pantalla, rutas-hogar, receptor-app-local)   la app y --hogar
 //   acciones (lib/acciones/**)                                  {ver, simular, aplicar}
 //   dominio  (lib/*.mjs, lib/asesor/**, lib/ingesta-pdf/**, lib/ledger/**, lib/pdf-estado/**, acciones/json-privado)  jueces puros y su disco
 // `acciones/json-privado.mjs` es dominio: es «la ÚNICA escritura de los archivos del capitán» y
 // lo usan módulos de dominio; los tres módulos de --hogar son pantalla porque sirven la app al
 // teléfono e importan su despacho por diseño.
+// `receptor-app-local.mjs` is the receiver's transport for `--app`: it hands each request to the app's dispatch.
 //
 // LAS REGLAS (cada violación nombra archivo, línea y regla):
 //   R1 sin ciclos.
@@ -40,6 +41,7 @@ export const CARPETA_BANCOS = "scripts/lib/pdf-estado/";
 const PERFILES_BANCOS = `${CARPETA_BANCOS}perfiles.mjs`;
 const SUELTOS_DE_PANTALLA = new Set([
   "scripts/lib/hogar-receptor.mjs", "scripts/lib/hogar-pantalla.mjs", "scripts/lib/rutas-hogar.mjs",
+  "scripts/lib/receptor-app-local.mjs",
 ]);
 const SUELTOS_DE_DOMINIO_EN_ACCIONES = new Set(["scripts/lib/acciones/json-privado.mjs"]);
 

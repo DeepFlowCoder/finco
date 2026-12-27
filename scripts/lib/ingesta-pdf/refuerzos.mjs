@@ -1,3 +1,4 @@
+// @ts-check
 // ingesta-pdf/refuerzos — the first extraction of the detail and the extra readings its profile declares
 // (the full-page reinforcement, the amounts column, the dates strip), each adopted only if the month
 // balances exactly on both sides.
@@ -9,6 +10,10 @@ import { relecturaColumnaDeArtefacto, relecturaFranjaDeArtefacto } from "../perf
 import { disparoDeRefuerzoDetalle, reforzarLecturaPorCuadre } from "../reforzar-lectura.mjs";
 import { columnaDeImportes, releerColumna, NEGATIVAS_DE_COLUMNA } from "../relectura-columna.mjs";
 import { extenderConFranja, NEGATIVAS_DE_FRANJA } from "../relectura-franja.mjs";
+
+// tsc does not narrow a result on `!x.ok` (the project checks without strictNullChecks), so a refusal branch
+// reads the refusal's fields through the result cast to its refusal.
+/** @typedef {{ ok: false, motivo: string }} Negativa */
 
 export function extraerConRefuerzos({ args, paginas, perfil, baseRefuerzo, conRayas, refuerzoDelPerfil }) {
   const opcionesMovimiento = {
@@ -57,7 +62,8 @@ export function extraerConRefuerzos({ args, paginas, perfil, baseRefuerzo, conRa
       try {
         const ext = extenderConFranja(paginas, { renglones: franjaManual.renglones, celdas: franjaManual.celdas, filas: filasBase }, leerFranja(franjaManual));
         if (!ext.ok) {
-          console.error(`${cab} · no se usa [${ext.motivo}] — ${NEGATIVAS_DE_FRANJA[ext.motivo] ?? "sin glosa"}; la base es la del refuerzo`);
+          const negativa = /** @type {Negativa} */ (ext);
+          console.error(`${cab} · no se usa [${negativa.motivo}] — ${NEGATIVAS_DE_FRANJA[negativa.motivo] ?? "sin glosa"}; la base es la del refuerzo`);
         } else {
           const rExt = extraerMovimientos(ext.paginas, { periodo: args.periodo, perfil, ...opcionesMovimiento });
           const forma = `${ext.franja.tramos.length} tramo(s) en ${ext.franja.tablas} tabla(s) del detalle · ${ext.celdas} celda(s) rellenada(s) en ${ext.renglones} renglón(es)`;
@@ -139,7 +145,8 @@ export function extraerConRefuerzos({ args, paginas, perfil, baseRefuerzo, conRa
         filas: refuerzoLeido.estado?.extraccion?.ok ? refuerzoLeido.estado.extraccion.filas : [],
       });
       if (!col.ok) {
-        linea = `${cab} · no se corre [${col.motivo}] — ${NEGATIVAS_DE_COLUMNA[col.motivo] ?? "sin glosa"}`;
+        const negativa = /** @type {Negativa} */ (col);
+        linea = `${cab} · no se corre [${negativa.motivo}] — ${NEGATIVAS_DE_COLUMNA[negativa.motivo] ?? "sin glosa"}`;
       } else {
         const filasRefuerzo = refuerzoLeido.estado?.extraccion?.filas?.length ?? 0;
         const forma = `${col.tramos.length} tramo(s) en ${col.tablas} tabla(s) del detalle`;
@@ -201,7 +208,8 @@ export function extraerConRefuerzos({ args, paginas, perfil, baseRefuerzo, conRa
         const ext = extenderConFranja(refuerzoLeido.paginas,
           { renglones: franjaDelPerfil.renglones, celdas: franjaDelPerfil.celdas, filas: filasRefuerzo }, leerFranja(franjaDelPerfil));
         if (!ext.ok) {
-          linea = `${cab} · no se corre [${ext.motivo}] — ${NEGATIVAS_DE_FRANJA[ext.motivo] ?? "sin glosa"}`;
+          const negativa = /** @type {Negativa} */ (ext);
+          linea = `${cab} · no se corre [${negativa.motivo}] — ${NEGATIVAS_DE_FRANJA[negativa.motivo] ?? "sin glosa"}`;
         } else {
           const forma = `${ext.franja.tramos.length} tramo(s) en ${ext.franja.tablas} tabla(s) del detalle · ${ext.celdas} celda(s) rellenada(s) en ${ext.renglones} renglón(es)`;
           const sel = reforzarLecturaPorCuadre({

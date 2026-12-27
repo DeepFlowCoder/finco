@@ -1,27 +1,15 @@
-// El TOPE de líneas por archivo de código (FIC-4 mejora 3, aprobada por el capitán): ningún .mjs,
-// .js o .sh versionado pasa de 1000 líneas, salvo los que ya pasaban cuando se fijó el tope. Un
-// archivo de 3000 líneas se lee, se revisa y se fusiona peor que seis de 500, y `app.mjs` (61 de los
-// últimos 150 commits) era el ejemplo. Puro: recibe rutas y conteos, no toca disco.
+// The line CAP per code file (FIC-4 improvement 3, approved by the captain): no tracked .mjs, .js or .sh
+// passes 1000 lines. A 3000-line file is read, reviewed and merged worse than six of 500, and `app.mjs` (61
+// of the last 150 commits) was the example. Pure: it takes paths and counts and touches no disk.
 //
-// LA LISTA SÓLO SE ACHICA. Cada excepción lleva su TECHO (las líneas que tenía al congelarse): no
-// puede crecer, y en cuanto baja de 1000 deja de ser excepción y SALE de la lista (la prueba lo
-// exige). Agregar una entrada nueva es subir el tope por la puerta de atrás: parte el archivo.
+// THE LIST ONLY SHRINKS, and it is now empty. It held the files that already passed the cap when the cap
+// was set, each with its CEILING (its lines when frozen), and each left once it was split. Adding an entry
+// is raising the cap through the back door: split the file.
 
 export const TOPE_LINEAS = 1000;
 
-/** ruta (desde la raíz del repo) → techo de líneas. Congelada: sólo se borran entradas. */
-export const EXCEPCIONES = Object.freeze({
-  "scripts/lib/huecos-estado.test.mjs": 2197,
-  "scripts/lib/app-local/contrato.mjs": 1880,
-  "scripts/onboarding-formulario.mjs": 1314,
-  "scripts/lib/tablero-hogar.test.mjs": 1275,
-  "scripts/onboarding-mantenimiento.mjs": 1266,
-  "scripts/lib/formulario-nomina.mjs": 1263,
-  "scripts/lib/pagos-modelo.mjs": 1145,
-  "scripts/lib/formulario-nomina.test.mjs": 1142,
-  "scripts/lib/huecos-estado.mjs": 1082,
-  "scripts/lib/sondeo-credito.mjs": 1077,
-});
+/** path (from the repository root) → line ceiling. Frozen and now empty: an entry is never added. */
+export const EXCEPCIONES = Object.freeze({});
 
 export const EXTENSIONES_CON_TOPE = /\.(mjs|js|sh)$/;
 

@@ -135,15 +135,16 @@ con valores distintos NO se fusionan: `conflictos`/`evento-duplicado`). →
 Desde FC-037 (antes, por tandas); un GO en una spec con «Canon: pendiente» es deuda hasta que su entry
 exista. **`decisions.md` de aquí nació con una sola entry** que apunta al canon archivado; las siguientes se
 anexan debajo (`decisiones-anexo.test.mjs` niega editar o borrar una). → recibo 0279 (archivo privado).
-## Ningún archivo de código pasa de 1000 líneas, y la lista de excepciones SÓLO se achica
-`scripts/lib/tope-lineas.mjs` (`EXCEPCIONES`, techo por archivo) + `tope-lineas.test.mjs`: un `.mjs`/`.js`/`.sh`
-nuevo o que crece sobre 1000 líneas es rojo; una excepción que baja de 1000 sale de la lista. Partí, no agregues
-entradas. El despacho de la app local se parte por pantalla: `app-local/app.mjs` enruta y cada `rutas/X.mjs`
-exporta su `RUTEO_X`; una pantalla nueva es una tabla nueva en su archivo. → recibo 0435 (archivo privado).
+## No code file passes 1000 lines, and the exception list stays empty
+`scripts/lib/tope-lineas.mjs` + `tope-lineas.test.mjs`: a `.mjs`/`.js`/`.sh` over 1000 lines is red, and the exception
+list (`EXCEPCIONES`) is empty and may not grow. Split the file; never add an entry. The local app's dispatch is split by
+screen: `app-local/app.mjs` routes and each `rutas/X.mjs` exports its `RUTEO_X`; a new screen is a new table in its own
+file. → recibo 0435 (archivo privado).
 `scripts/lib/ledger.mjs` keeps the ledger's doors and re-exports the topic modules of `scripts/lib/ledger/`: callers
 import from `ledger.mjs`, and a new routine goes into its topic module and that re-export. `scripts/ingesta-pdf.mjs`
-runs its steps from `scripts/lib/ingesta-pdf/`; a source-text test reads a step through
-`tests/herramientas/fuente-ingesta-pdf.mjs`, and one that says something happens once or never reads the whole family.
+runs its steps from `scripts/lib/ingesta-pdf/`, and `scripts/onboarding-formulario.mjs` its parts from
+`scripts/lib/receptor-*.mjs`; a source-text test reads them through `tests/herramientas/fuente-ingesta-pdf.mjs` or
+`fuente-receptor.mjs`, and one that says something happens once or never reads the whole family.
 ## Las FRONTERAS entre capas viven en `scripts/lib/fronteras.mjs`, y la lista de lo que sube sólo se achica
 Entrada → pantalla → acciones → dominio (SPEC-app-local§2): un import sólo baja; sin ciclos, sin paquetes npm,
 producción no importa pruebas y una carpeta nueva bajo `scripts/lib` entra al mapa (R1–R7). `fronteras.test.mjs` lo

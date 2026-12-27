@@ -120,7 +120,7 @@ The header puts the verified version chip right after «finco» and, beside it, 
 (`identidad-instalable.mjs`: etiquetas, manifiesto, iconos PNG de `icono-finanzas.mjs`) es `lectura`, detrás de la
 sesión: el juez no se toca. Las páginas del teléfono jamás nombran un comando; sólo «Aparatos» nombra, plegado, el que
 enciende la puerta (y la enciende con su botón, FIC-128), y ese `instalar` tiene que encenderla en todo estado sin receptor: descarga una carga sin
-receptor, y la regla de Serve propia que un trap no retiró la retira el envoltorio al arrancar (`hogar.test.mjs`, H14). Lo nuevo del contrato va en `contrato-aparatos.mjs` (`contrato.mjs` no puede crecer). La
+receptor, y la regla de Serve propia que un trap no retiró la retira el envoltorio al arrancar (`hogar.test.mjs`, H14). New device contract goes in `contrato-aparatos.mjs`. La
 medición cuenta como externos todo `link`/`script`/`[src]`, salvo los tres `link` de identidad del mismo origen.
 **Re-emparejar revoca SÓLO la sesión de la cookie que trae** (`reemplazada`, `reemplazarPorToken`, mismo nodo) y la
 lista la oculta: una fila por navegador. Jamás todas las del nodo: Safari y la app de inicio del iPhone guardan cookies aparte.

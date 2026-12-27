@@ -27,6 +27,7 @@ import { RUTAS_DE_ENTRADA } from "./app-local/contrato.mjs";
 import { destinoDeEntrada } from "./app-local/insumos.mjs";
 import { TOPE_DEL_CUERPO } from "./recepcion-pdf.mjs";
 import { sembrarLedger, CENTINELA } from "../../tests/fixtures/categorizacion/ledgers-sinteticos.mjs";
+import { fuenteDeLaFamilia, fuenteDeLaParte } from "../../tests/herramientas/fuente-receptor.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const RUTA = join(RAIZ, "ops", "app.sh");
@@ -35,6 +36,8 @@ const GUION = readFileSync(RUTA, "utf8");
 const CODIGO = GUION.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
 const RECEPTOR = readFileSync(join(RAIZ, "scripts", "onboarding-formulario.mjs"), "utf8");
 const RECEPTOR_CODIGO = RECEPTOR.split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
+// The receiver and its `scripts/lib/receptor-*.mjs` parts: a rule about every terminal line reads them all.
+const FAMILIA_CODIGO = fuenteDeLaFamilia().split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
 
 const lineasDeUso = (texto) => texto.split("\n").filter((l) => /^#\s+sh ops\/app\.sh /.test(l)).map((l) => l.replace(/^#\s+/, ""));
 const bloque = (desde, hasta) => CODIGO.slice(CODIGO.indexOf(desde), CODIGO.indexOf(hasta, CODIGO.indexOf(desde) + desde.length));
@@ -206,7 +209,7 @@ test("§APP-RX-2 · la ENTRADA y la SESIÓN jamás pasan por la terminal", () =>
   // Se juzga lo que se INTERPOLA o se pasa como argumento, no la prosa que la terminal le dice al
   // capitán («sin la cookie que deja…» es una frase, no la cookie).
   const PUERTA = /ENTRADA|\btoken\b|\bsesion\b|SESIONES|cookie|consulta|cuerpo|headers/;
-  for (const l of RECEPTOR_CODIGO.split("\n").filter((x) => /console\.(log|error)/.test(x))) {
+  for (const l of FAMILIA_CODIGO.split("\n").filter((x) => /console\.(log|error)/.test(x))) {
     for (const [, dentro] of l.matchAll(/\$\{([^}]*)\}/g)) assert.doesNotMatch(dentro, PUERTA, `interpola algo de la puerta: ${l.trim()}`);
     assert.doesNotMatch(l, /console\.(log|error)\(\s*(ENTRADA|token|sesion|SESIONES|cookie)/, l.trim());
   }
@@ -225,9 +228,10 @@ test("§APP-RX-3 · `--app --html` se niega, y la app no se mezcla con las super
   assert.match(RECEPTOR_CODIGO, /const TECHO_SEGUNDOS_APP_LOCAL = 14400;/, "D7: 4 h de techo");
   assert.match(RECEPTOR_CODIGO, /const TECHO_DEL_MODO = MODO_PAGOS \? TECHO_PAGOS : MODO_APP_LOCAL \? TECHO_SEGUNDOS_APP_LOCAL : TECHO_SEGUNDOS;/);
   // No sugiere la tailnet: la rama de la app sale del banner antes de las líneas de `tailscale serve`.
-  const banner = RECEPTOR_CODIGO.slice(RECEPTOR_CODIGO.indexOf("servidor.listen("));
+  const banner = fuenteDeLaParte("encendido").slice(fuenteDeLaParte("encendido").indexOf("export function anunciarEncendido("));
   const app = banner.indexOf("if (MODO_APP_LOCAL) {");
-  assert.ok(app > 0 && banner.indexOf("return;", app) < banner.indexOf("tailscale serve"));
+  const sale = banner.indexOf("return;", app);
+  assert.ok(app > 0 && sale > app && sale < banner.indexOf("tailscale serve"));
 });
 
 function receptor(args) {

@@ -1,5 +1,5 @@
-// «Aparatos» (FIC-38): las rutas, los huecos y el validador de la pantalla de aparatos del hogar. Vive
-// aparte porque `contrato.mjs` no admite crecer; como las otras partes del contrato, no importa nada.
+// «Aparatos» (FIC-38): the routes, the gaps and the validator of the household's devices screen. It lives
+// apart because `contrato.mjs` cannot grow; it imports nothing.
 
 /** SÓLO la Mac y sólo el capitán; el código de un solo uso se muestra en la respuesta del POST, jamás en una URL de la Mac. */
 export const RUTAS_APARATOS = Object.freeze({

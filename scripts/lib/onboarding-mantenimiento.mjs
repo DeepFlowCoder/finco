@@ -17,7 +17,7 @@ import { CLASES_GASTO, PERIODICIDADES_GASTO } from "./gasto-fijo.mjs";
 import { erroresDeCat } from "./cat.mjs";
 import { VOCAB_PRIORITARIA, campoMapeado } from "./onboarding-proyeccion.mjs";
 import { TIPOS_SEGURO, ESTADOS_SEGURO, PERIODICIDADES } from "./seguros.mjs";
-import { CAMPOS_META, ESTADOS_META } from "./meta.mjs";
+import { CAMPOS_META, ESTADOS_META, LIBRE_DE_DEUDAS } from "./meta.mjs";
 
 /**
  * Horizonte: mes (`YYYY-MM`), fecha completa (`YYYY-MM-DD`), o `indefinido`.
@@ -337,3 +337,85 @@ export function montoACentavos(raw) {
 export function conteoReportado(conteos, entidad) {
   return conteos?.[entidad];
 }
+
+// El arreglo CONCRETO de cada rechazo del perfil laboral. Una categoría sola ("[modelo-sin-
+// bruto]") le dice al usuario que algo está mal pero no qué tecla apretar, y una compuerta que
+// no nombra la salida se termina esquivando. Leak-safe: nombres de bandera y ETIQUETAS del
+// modelo (las mismas que el usuario escribió), jamás un monto.
+export const ARREGLO = {
+  "tipo-seguro-requerido":   `--tipo acepta: ${[...TIPOS_SEGURO].join(" | ")}.`,
+  "tipo-seguro-invalido":    `--tipo acepta: ${[...TIPOS_SEGURO].join(" | ")}.`,
+  "estado-seguro-requerido": `--estado acepta: ${[...ESTADOS_SEGURO].join(" | ")}.`,
+  "estado-seguro-invalido":  `--estado acepta: ${[...ESTADOS_SEGURO].join(" | ")}.`,
+  "periodicidad-seguro-invalida": `--periodicidad-pago acepta: ${[...PERIODICIDADES].join(" | ")}.`,
+  "estado-con-prima":        "un seguro no-contratado o cancelado es una AUSENCIA: sin prima, periodicidad, vigencia, suma, deducible ni coaseguro.",
+  "titular-seguro-inexistente": "--titular es el nombre de un participante del modelo; sin --titular el seguro es del hogar.",
+  "modalidad-requerida":     "decláralo con --modalidad modelo (tienes el bruto) o --modalidad observado (tienes el neto de un recibo).",
+  "modalidad-invalida":      "--modalidad acepta exactamente: modelo | observado.",
+  "modelo-sin-bruto":        "modalidad=modelo se sostiene en el BRUTO: agrega --bruto <MXN> (o pasa a --modalidad observado si lo que tienes es el neto).",
+  "observado-sin-neto":      "modalidad=observado se sostiene en el NETO del recibo: agrega --neto <MXN>.",
+  "titular-requerido":       "--titular <etiqueta-de-ingreso>: una prestación cuelga de un ingreso.",
+  "tipo-requerido":          "--tipo acepta: fondo_ahorro | vales | prima_vacacional | bono.",
+  "tipo-invalido":           "--tipo acepta: fondo_ahorro | vales | prima_vacacional | bono.",
+  "clase-flujo-requerida":   "--clase-flujo acepta: entrada-real | transferencia-interna | reduce-vida | latente.",
+  "clase-flujo-invalida":    "--clase-flujo acepta: entrada-real | transferencia-interna | reduce-vida | latente.",
+  "cuenta-destino-requerida": "una transferencia interna tiene que decir A DÓNDE acumula: --cuenta-destino <etiqueta-de-cuenta>.",
+  "desde-requerido":         "una prestación que reduce la vida tiene que decir DESDE CUÁNDO: --desde YYYY-MM.",
+  "base-neto-invalida":      "--base-neto acepta: neto-ya-descuenta-aporte | neto-incluye-aporte.",
+  // Enmienda 2026-09-05 — el calendario de entradas. Cada categoría nombra la tecla, porque una
+  // compuerta que no dice por dónde se sale se termina esquivando.
+  "periodicidad-pago-invalida":  "--periodicidad-pago acepta: mensual | quincenal. (catorcenal y semanal NO son días del mes: piden otra forma, no otro valor acá.)",
+  "quincenal-sin-primer-dia":    "un pago quincenal son DOS entradas al mes: agrega --dia-pago <1-31> (el primero de los dos).",
+  "quincenal-sin-segundo-dia":   "un pago quincenal son DOS entradas al mes: agrega --dia-pago-2 <1-31> (el segundo). Con uno solo, la mitad de las entradas no existiría.",
+  "quincena-con-dias-iguales":   "los dos días de la quincena tienen que ser DISTINTOS: dos entradas el mismo día no es una quincena, es el mismo dato capturado dos veces.",
+  "segundo-dia-en-pago-mensual": "--dia-pago-2 sólo tiene sentido con --periodicidad-pago quincenal. Bajo pago mensual nadie lo leería.",
+  "segundo-dia-sin-periodicidad": "--dia-pago-2 necesita que digas cada cuándo te pagan: agrega --periodicidad-pago quincenal.",
+  // SPEC-FINANZAS§2 (enmienda 2026-09-06) — el lado del gasto fijo. Cada categoría nombra la
+  // tecla, por el mismo motivo: una compuerta que no dice por dónde se sale se termina esquivando.
+  "clase-gasto-invalida":
+    "--clase-flujo de un gasto fijo acepta: gasto-real | transferencia-interna. (las clases del ingreso —entrada-real, reduce-vida, latente— NO aplican a un gasto.)",
+  "periodicidad-gasto-invalida": "--periodicidad acepta mensual | anual.",
+  "valor-invalido-para-de_gasto": "--de-gasto acepta si | no; sólo tú declaras qué cuenta usas para gastar.",
+  "valor-invalido-para-periodicidad": "--periodicidad acepta mensual | anual.",
+  "mes-de-pago-requerido": "Un gasto anual exige --mes-de-pago de 1 a 12.",
+  "valor-invalido-para-mes_de_pago": "--mes-de-pago acepta un mes de 1 a 12.",
+  "mes-de-pago-sin-anual": "--mes-de-pago exige --periodicidad anual.",
+  "valor-invalido-para-pago_minimo":
+    "--pago-minimo es un importe en pesos, cero o positivo (cero es un hecho: una tarjeta sin saldo no tiene mínimo). No lleva signo.",
+  "valor-invalido-para-pago_mensual":
+    "--pago-mensual es la mensualidad que imprime el CONTRATO, un importe en pesos mayor que cero, sin signo (por STDIN: --pago-mensual -).",
+  "valor-invalido-para-prioritaria":
+    "--prioritaria acepta exactamente: si | no. (marca UNA deuda concreta para la excepción del orden de payoff; la desmarcas con --prioritaria no.)",
+  // Recibo 0310 — un alta entera: varios importes por STDIN en un acto. (`monto-stdin-ausente` no
+  // lleva arreglo a propósito: ya existía, y el camino de un importe dice lo mismo que siempre.)
+  "monto-stdin-sin-nombre":
+    "con varios importes por STDIN cada renglón dice de quién es: `bandera=importe` (p. ej. limite=40,000). Un importe suelto no se adivina.",
+  "monto-stdin-no-pedido":
+    "un renglón de STDIN nombra una bandera que no pediste con `-`: pídela en la línea de comandos (--<bandera> -) o quita el renglón.",
+  "monto-stdin-repetido":
+    "dos renglones de STDIN para la misma bandera: deja uno solo.",
+  "institucion-requerida-para-alta":
+    "una tarjeta nueva necesita --institucion <carpeta>. Es el vínculo exacto con sus estados; no se deriva del parecido de su etiqueta.",
+  "cuenta-destino-sin-transferencia":
+    "--cuenta-destino sólo tiene sentido con --clase-flujo transferencia-interna. Bajo gasto-real nadie lo leería: el dinero se consume y no acumula en ningún lado.",
+  "cuenta-destino-sin-clase":
+    "--cuenta-destino necesita que digas qué le pasa al dinero: agrega --clase-flujo transferencia-interna (o quita el destino).",
+  // SPEC-finanzas§horizontes-H2 — la puerta de `meta`. Mismo criterio: cada rechazo nombra la tecla.
+  "objetivo-por-argv":
+    "el OBJETIVO de una meta llega por STDIN (una línea, en pesos), nunca por argumento: así no queda en el historial ni en ps. Usa sh ops/metas.sh nueva.",
+  "valor-invalido-para-target": "el objetivo es un importe en pesos, cero o positivo, sin signo (por STDIN).",
+  "target-invalido": "el objetivo es un importe en pesos, cero o positivo, sin signo (por STDIN).",
+  "valor-invalido-para-deadline": "--deadline acepta AAAA-MM, AAAA-MM-DD o indefinido (la misma regla que un evento).",
+  "deadline-invalido": "--deadline acepta AAAA-MM, AAAA-MM-DD o indefinido (la misma regla que un evento).",
+  "valor-invalido-para-orden": "--orden es un entero ≥ 1: el lugar de la meta en la cadena.",
+  "orden-invalido": "--orden es un entero ≥ 1: el lugar de la meta en la cadena.",
+  "valor-invalido-para-estado": "--estado acepta exactamente: activa | pausada | cerrada.",
+  "estado-invalido": "--estado acepta exactamente: activa | pausada | cerrada.",
+  "depende-de-si-misma": "una meta no puede depender de sí misma: --depende-de nombra OTRA meta.",
+  "depende-de-ciclo": "esa dependencia cierra un círculo (A espera a B y B espera a A): una cadena así no tiene primer paso.",
+  "orden-repetido": "ese --orden ya lo tiene otra meta: dos metas en el mismo lugar no dicen cuál va primero. Mueve la otra antes, o elige otro número.",
+  "fuente-no-aplica-a-meta": "una meta es una decisión del hogar, no un dato de un documento: no lleva --fuente.",
+  "campo-solo-por-set-meta": "ese campo de una meta entra SÓLO por set-meta (sh ops/metas.sh nueva): sus referencias se juzgan contra el modelo y su objetivo llega por STDIN.",
+  "etiqueta-reservada": `«${LIBRE_DE_DEUDAS}» no es el nombre de una meta: es el valor reservado de --depende-de (el mes en que el camino te deja libre de deudas). Elige otro nombre.`,
+  "libre-de-deudas-ambiguo": `el modelo ya tiene una meta llamada «${LIBRE_DE_DEUDAS}», y depender de ese nombre diría dos cosas: renombra o cierra esa meta antes.`,
+};

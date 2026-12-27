@@ -33,6 +33,10 @@ import { formaToken, normalizarTexto, parseImporteACentavos } from "./tokens.mjs
  * banda y su saldo corrido. Hasta hoy esos cuatro se calculaban y se TIRABAN una línea después,
  * y con ellos se iba la única forma de reinstalar la fila sin inventarla. Viaja hacia el ledger,
  * igual que `filas`, y NO hacia stdout: la LEAK RULE de la cabecera sigue intacta.
+ *
+ * @param {Array} paginas the pages read, with their words
+ * @param {{periodo?:string, perfil?:object, mesInicio?:string, corte?:number}} [opciones] `periodo` and
+ *   `mesInicio` are `YYYY-MM`; `corte` is the cut-off day
  */
 export function extraerMovimientos(paginas, { periodo, perfil = GENERICO, mesInicio, corte } = {}) {
   // FAIL-CLOSED — un perfil sin silueta de fila calibrada (hoy: `santander-débito`) NO

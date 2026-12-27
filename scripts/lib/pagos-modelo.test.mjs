@@ -51,7 +51,10 @@ test("§14-B el constructor NO importa `node:fs` ni `ledger.mjs` — ni directo 
 });
 
 test("el constructor NO lee el reloj: `hoy` entra como argumento, y sin él se niega", () => {
-  const src = readFileSync(join(HERE, "pagos-modelo.mjs"), "utf8").split("\n").filter((l) => !/^\s*(\*|\/\/)/.test(l)).join("\n");
+  // The constructor is pagos-modelo.mjs and the pagos-modelo-* parts it imports.
+  const propios = clausura(join(HERE, "pagos-modelo.mjs")).archivos.filter((a) => /^pagos-modelo[-.]/.test(a));
+  assert.ok(propios.length >= 3, `the constructor's parts were not found: ${propios}`);
+  const src = propios.map((a) => readFileSync(join(HERE, a), "utf8")).join("\n").split("\n").filter((l) => !/^\s*(\*|\/\/)/.test(l)).join("\n");
   assert.equal(/new Date\(\s*\)|Date\.now\(/.test(src), false);
   assert.throws(() => construirModeloPagos(insumos("denso"), {}), /hoy debe ser/);
 });
