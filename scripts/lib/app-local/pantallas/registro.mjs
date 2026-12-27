@@ -620,6 +620,17 @@ const bytesLegibles = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : 
 
 // «Tus datos»: `finco-ventana:` links are not routes of this app. Only the finco window on the Mac handles them
 // (it picks where to save or what to import, and confirms); a browser does not open them, so this panel is not drawn on the phone.
+const tamanoLegible = (b) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : bytesLegibles(b));
+const VEREDICTO_DEL_VOLUMEN = {
+  cabe: (v) => `Tu hogar cabe en el volumen cifrado: ${v.archivos} archivos, ${tamanoLegible(v.bytes)} (con margen, ${tamanoLegible(v.necesita)}) de ${tamanoLegible(v.volumen)} del volumen, y el disco tiene ${tamanoLegible(v.libre)} libres.`,
+  "no-cabe-en-el-volumen": (v) => `Tu hogar no cabe en el volumen cifrado: necesita ${tamanoLegible(v.necesita)} y el volumen es de ${tamanoLegible(v.volumen)}.`,
+  "no-cabe-en-el-disco": (v) => `El disco no tiene espacio para copiar tu hogar al volumen cifrado: necesita ${tamanoLegible(v.necesita)} libres y hay ${tamanoLegible(v.libre)}.`,
+  "ya-en-volumen": () => "Tu hogar ya vive en el volumen cifrado.",
+  "no-se-pudo": () => "No pude leer tu hogar para medirlo. No cambié nada.",
+};
+/** What the check found. It is a measurement: nothing was moved, copied, overwritten or deleted. */
+const comprobacionDelVolumen = (v) => (v ? `<p class="reg-glosa" data-volumen="${esc(v.veredicto)}">${esc((VEREDICTO_DEL_VOLUMEN[v.veredicto] ?? VEREDICTO_DEL_VOLUMEN["no-se-pudo"])(v))} No moví, copié ni borré nada.</p>` : "");
+
 export function panelDeDatos(e) {
   if (!e.datos) return "";
   const i = e.datos.importacion;
@@ -627,7 +638,7 @@ export function panelDeDatos(e) {
   return `<section class="reg-panel" id="tus-datos" aria-labelledby="reg-datos-t"><div class="reg-cab"><h3 id="reg-datos-t">Tus datos</h3><span class="reg-glosa">la copia sale a la carpeta que eliges; finco no la cifra</span></div>
 <p>Exporta todo a un .zip que se abre con cualquier programa, o importa una carpeta o un .zip de finco. El .zip va en claro, sin contraseña: guárdalo donde sólo tú lo veas. Una copia de tus datos se protege con ese .zip, que resguardas tú, y con la herramienta de respaldo de tu propia Mac; finco no cifra copias por su cuenta.</p>
 <p class="reg-glosa" data-copias>${esc(avisoDeCopias())}</p>
-<div class="reg-agregar reg-enlaces"><a class="reg-volver" href="finco-ventana:exportar">Exportar mis datos</a><a class="reg-volver" href="${RUTAS.registroContador}">Paquete para tu contador</a><a class="reg-volver" href="finco-ventana:importar">Importar una carpeta o un .zip</a></div>${ultima}</section>`;
+<div class="reg-agregar reg-enlaces"><a class="reg-volver" href="finco-ventana:exportar">Exportar mis datos</a><a class="reg-volver" href="${RUTAS.registroContador}">Paquete para tu contador</a><a class="reg-volver" href="finco-ventana:importar">Importar una carpeta o un .zip</a><a class="reg-volver" href="${RUTAS.registro}?volumen=comprobar#tus-datos">Comprobar si cabe en el volumen cifrado</a></div>${comprobacionDelVolumen(e.datos.volumen)}${ultima}</section>`;
 }
 
 const DISCO = {
