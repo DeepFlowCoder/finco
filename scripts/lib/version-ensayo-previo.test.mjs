@@ -150,6 +150,54 @@ test("opening the real household: a version that opens it passes and one that do
   await assert.rejects(abrirHogarConPaquete({ app: roto.app, carpeta: h.carpeta, fetchFn: fetch }), { codigo: "version-no-abrio-hogar" });
 });
 
+// Intent: «La versión nueva no abrió tu registro después de instalarse»: on a household where the Mac asks «¿Quién
+// eres?» (a partner on the list, or a list finco cannot read), every page without a chosen person redirects to that
+// question, so the open check refused every new version. Invented people and logins.
+const PAREJA = [
+  { login: "titular@ejemplo.invalid", persona: "titular", nombre: "Titular Inventado", rol: "capitan" },
+  { login: "pareja@ejemplo.invalid", persona: "pareja", nombre: "Pareja Inventada", rol: "lectura" },
+];
+const ILEGIBLE = [{ login: "otra@ejemplo.invalid", persona: "abuela", nombre: "Persona Inventada", rol: "lectura" }];
+
+function conPersonas(t, personas) {
+  const h = hogar(t);
+  mkdirSync(join(h.carpeta, "data/hogar"), { mode: 0o700 });
+  writeFileSync(join(h.carpeta, "data/hogar/personas.json"), `${JSON.stringify(personas)}\n`, { mode: 0o600 });
+  return h;
+}
+
+/** `fetch`, keeping each request as "METHOD /path, status" in `pedidas`. */
+const anotando = (pedidas) => async (url, init = {}) => {
+  const r = await fetch(url, init);
+  pedidas.push(`${init.method ?? "GET"} ${new URL(url).pathname}, ${r.status}`);
+  return r;
+};
+
+for (const [caso, personas] of [["a partner on the list", PAREJA], ["a list finco cannot read", ILEGIBLE]]) {
+  test(`opening the real household where the Mac asks «¿Quién eres?» (${caso}) passes as the captain`, { timeout: 240_000 }, async (t) => {
+    const h = conPersonas(t, personas);
+    const { app, sust } = paquete(t, h.base, "v1.8");
+    await entorno(t, sust);
+    const pedidas = [];
+    await abrirHogarConPaquete({ app, carpeta: h.carpeta, fetchFn: anotando(pedidas) });
+    // Without the question in the way this test would pass without proving anything.
+    assert.deepEqual(pedidas.slice(1), ["GET /registro, 303", "POST /quien, 303", "GET /registro, 200"]);
+    assert.equal(await escucha(process.env.PUERTO_APP), false, "the server stayed up after the check");
+  });
+}
+
+test("a version that cannot show «Tu registro» is still refused on a household where the Mac asks «¿Quién eres?»", { timeout: 240_000 }, async (t) => {
+  const h = conPersonas(t, PAREJA);
+  const { app, sust } = paquete(t, h.base, "v1.8", (c) => {
+    const ruta = join(c, "scripts/lib/app-local/rutas/comun.mjs");
+    writeFileSync(ruta, readFileSync(ruta, "utf8").replace("paginaRegistro(estado)", "paginaRegistroRota(estado)"));
+  });
+  await entorno(t, sust);
+  const pedidas = [];
+  await assert.rejects(abrirHogarConPaquete({ app, carpeta: h.carpeta, fetchFn: anotando(pedidas) }), { codigo: "version-no-abrio-hogar" });
+  assert.ok(pedidas.includes("POST /quien, 303"), `the check refused before answering «¿Quién eres?»: ${pedidas.join(" | ")}`);
+});
+
 test("a version whose own go-back program does not run counts as not opened: the window could not offer the way back", { timeout: 240_000 }, async (t) => {
   const h = hogar(t);
   const { app, sust } = paquete(t, h.base, "v1.8", (c) => writeFileSync(join(c, "scripts/actualizar-paquete.mjs"), "process.exit(1);\n"));

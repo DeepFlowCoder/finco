@@ -18,6 +18,11 @@ const LIBRO = ARCHIVOS_RESTAURABLES[0];
 const RE_ENLACE = /http:\/\/127\.0\.0\.1:\d+\/entrar\?[^\s"']*t=[A-Za-z0-9_-]+/;
 const ESPERA_ENLACE_MS = 120_000;
 const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
+// «¿Quién eres?» (app-local/quien-mac.mjs): where the Mac asks it, every page without a chosen person is a 303 to
+// /quien, so the check answers as the captain with that page's own form. The route and fields are written out because
+// this engine is the INSTALLED version while the server it asks is the NEW one: they are a contract between versions.
+const RUTA_QUIEN = "/quien";
+const ELEGIR_CAPITAN = { persona: "titular", ruta: "/registro" };
 
 // Applies the new package's own migrations with the new package's own `migrate`, as its first write would.
 // It runs with the package's code folder as its working directory, so the import stays a literal path.
@@ -81,7 +86,14 @@ async function encenderYMirar({ app, carpeta, puerto, fetchFn, codigoDeFallo, tm
       const entrada = await fetchFn(enlace, { redirect: "manual", signal: AbortSignal.timeout(30000) });
       const cookie = (entrada.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).join("; ");
       if (!cookie) throw new Error("sin-cookie");
-      const registro = await fetchFn(`${new URL(enlace).origin}/registro`, { headers: { cookie }, redirect: "manual", signal: AbortSignal.timeout(30000) });
+      const origen = new URL(enlace).origin;
+      const pedir = (ruta, { headers = {}, ...init } = {}) => fetchFn(`${origen}${ruta}`, { ...init, headers: { cookie, ...headers }, redirect: "manual", signal: AbortSignal.timeout(30000) });
+      let registro = await pedir("/registro");
+      if (registro.status === 303 && new URL(registro.headers.get("location") ?? "", origen).pathname === RUTA_QUIEN) {
+        const eleccion = await pedir(RUTA_QUIEN, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(ELEGIR_CAPITAN).toString() });
+        if (eleccion.status !== 303) throw new Error("quien-no-elige");
+        registro = await pedir("/registro");
+      }
       if (registro.status !== 200) throw new Error("registro-no-abre");
       // Only the installed package is called finco.app, as `ofertas` demands; the staged one in a rehearsal is not.
       // The window offers going back through this program: a version whose copy of it does not run has no way back.
