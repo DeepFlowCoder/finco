@@ -153,7 +153,7 @@ test("H8: baja mixta, retirar/reactivar cotidianas, quitar sólo capitán, desco
 });
 
 test("H8: todas las rutas reservadas conservan su clase, incluidos simulación y elección", () => {
-  const mac = ["GET /corregir", "POST /corregir/elegir", "POST /corregir/causa", "POST /corregir/simular", "POST /corregir/pausar", "POST /corregir/descartar", "POST /corregir/guardar", "POST /corregir/auto/simular", "POST /corregir/auto/guardar", "POST /corregir/csv/simular", "POST /corregir/csv/guardar", "GET /recorte", "POST /estados/ordenar/simular", "POST /estados/ordenar/guardar", "POST /estados/cargar/simular", "POST /estados/cargar/guardar",
+  const mac = ["GET /corregir", "POST /corregir/elegir", "POST /corregir/causa", "POST /corregir/simular", "POST /corregir/pausar", "POST /corregir/descartar", "POST /corregir/guardar", "POST /corregir/auto/simular", "POST /corregir/auto/guardar", "POST /corregir/csv/simular", "POST /corregir/csv/guardar", "POST /corregir/sin-cuadrar/simular", "POST /corregir/sin-cuadrar/guardar", "GET /recorte", "POST /estados/ordenar/simular", "POST /estados/ordenar/guardar", "POST /estados/cargar/simular", "POST /estados/cargar/guardar",
     // I4 (recibo 0392): incorporar y OCR siguen en la Mac; ver y recibir pasan al capitán (FIC-83, abajo).
     "POST /estados/simular", "POST /estados/guardar", "POST /estados/ocr/simular", "POST /estados/ocr/guardar",
     // FIC-17 pieza 2: agregar un ingreso desde la app es de la Mac, como la ficha.

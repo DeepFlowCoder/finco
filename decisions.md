@@ -422,3 +422,24 @@ Loading a statement that still does not match by the person's own decision, mark
 change with its own approval.
 
 **GO:** the captain chose «reject it, like any unexplained difference» on a decision card, before code.
+
+## FC-Entry 114 — a month that matches no reading can be loaded only by the person's decision, marked and never exact
+
+**Amends:** SPEC-F2§B10 (what enters as a match) and the ledger's shape: a new table, migration 0054.
+
+A statement enters the ledger as an exact match or as a difference §B10 types. When neither the reading nor the bank's CSV makes a
+month match the totals it prints, the person may load it anyway: `--cargar-sin-cuadrar --motivo "…" --diferencia <centavos>`, or the
+«Cargarlo sin cuadrar» box of «Corregir», which shows the exact difference first and asks for a reason of at least ten characters.
+The lane is judged after every other lane, so a month the CSV reconciles never gets the mark, and it refuses combining with the
+manual, double-reading, reconstruction, unfreeze and no-assertion lanes.
+
+The month enters with its rows as read and one row in `estado_sin_cuadrar` (`estado_id` unique, `diferencia_centavos` non-zero,
+`motivo`, `csv_intentado`, `decidido_por` that the table's CHECK limits to `persona`, `decidido_en`). It writes no balance
+assertion and contributes no observed card balance, so it never reads as exact and never certifies a balance. A trail line without
+amounts goes to `sin-cuadrar.log`. «Corregir» lists the marked months. Withdrawing the statement (`retirar-estado`) removes its rows
+and its mark and keeps the withdrawal trail. Nothing the CFO runs carries the flag.
+
+Rejected: a column on `estado_cuenta` (it widens the table every reader opens for a fact only this lane writes) and letting the CFO
+load such a month (the CFO loads only what the dry run calls an exact match).
+
+**GO:** the captain approved the mark's exact shape on a plan card before code (the app applied the card's recommended answer).

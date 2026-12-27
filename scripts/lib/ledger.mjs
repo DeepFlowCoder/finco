@@ -34,6 +34,7 @@ export {
   estadosParaTerminaciones, movimientosParaAtarCuentas, insertTicket, insertTicketItems, contarTicketItems,
   mesCongelado, congelarMes, descongelarMes,
 } from "./ledger/estados.mjs";
+export { marcarSinCuadrar, leerSinCuadrar, MOTIVO_MINIMO } from "./ledger/sin-cuadrar.mjs";
 export {
   cortesProvisionales, institucionesConocidas, reemplazarActividadProvisional, leerActividadProvisional,
 } from "./ledger/provisional.mjs";

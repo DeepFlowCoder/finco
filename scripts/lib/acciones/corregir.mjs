@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { correr } from "../verificar-receptor.mjs";
 import { copiarBytesPrivado, shaDeArchivo } from "./json-privado.mjs";
+import { abrirLedgerLectura, leerSinCuadrar } from "../ledger.mjs";
 import { armarPlan, negativa } from "./comun.mjs";
 import { CAMPOS_ASERCION, MODOS_DE_FALLO } from "../correccion-manual.mjs";
 
@@ -176,4 +177,47 @@ async function aplicarCsv(plan, { token, csv } = {}, ejecutar = correr) {
   return r?.codigo === 0 ? { ok: true } : negativa("csv-no-resuelve", { rechazo: RE_RECHAZO.exec(String(r?.stderr ?? ""))?.[1] ?? null });
 }
 
-export const corregir = Object.freeze({ ver, simular, aplicar, simularAuto, aplicarAuto, simularCsv, aplicarCsv });
+// ── Cargarlo sin cuadrar, por decisión de la persona (FINC-322) ──────────────────────────────────
+// Solo esta acción (y el CLI a mano) lleva `--cargar-sin-cuadrar`; el CFO no tiene puerta a ella. El plan
+// firma la diferencia que el hijo midió: lo que la persona aceptó es esa cifra, no otra lectura.
+const MOTIVO_MINIMO_DE_PANTALLA = 10;
+const motivoValido = (m) => typeof m === "string" && m.trim().length >= MOTIVO_MINIMO_DE_PANTALLA;
+
+async function conCsvOpcional(entrada, csv, ejecutar, extra) {
+  if (textoDeCsvValido(csv)) return conCsv(entrada, csv, ejecutar, extra);
+  return ejecutar([...comunes(entrada), ...extra], { esperaMs: esperaDe(entrada) });
+}
+
+/** SIMULAR: el hijo corre en seco y dice qué diferencia quedaría; la persona la ve antes de decidir. */
+async function simularSinCuadrar(entrada = {}, { motivo, csv } = {}, ejecutar = correr) {
+  if (!motivoValido(motivo)) return negativa("sin-cuadrar-sin-motivo");
+  const r = await conCsvOpcional(entrada, csv, ejecutar, ["--dry-run", "--montos", "--cargar-sin-cuadrar", "--motivo", motivo.trim()]);
+  if (r?.motivo === "tiempo-agotado") return negativa("tiempo-agotado");
+  const m = /sin-cuadrar: diferencia_centavos=(-?\d+)/.exec(String(r?.stdout ?? ""));
+  if (r?.codigo !== 0 || !m) return negativa("sin-cuadrar-no-aplica", { rechazo: RE_RECHAZO.exec(String(r?.stderr ?? ""))?.[1] ?? null });
+  const diferencia = Number(m[1]);
+  const shas = { documento: shaDeArchivo(entrada.archivo), ledger: entrada.db ? shaDeArchivo(entrada.db) : null,
+    csv: textoDeCsvValido(csv) ? createHash("sha256").update(csv).digest("hex") : null };
+  return armarPlan({ accion: "corregir.sin-cuadrar", firma: { entrada, shas, diferencia, motivo: motivo.trim() }, entrada, shas, diferencia, motivo: motivo.trim() });
+}
+
+async function aplicarSinCuadrar(plan, { token, csv } = {}, ejecutar = correr) {
+  if (!plan || plan.ok !== true || plan.accion !== "corregir.sin-cuadrar") return negativa("plan-invalido");
+  if (token !== plan.token) return negativa("simulacion-caducada");
+  if ((textoDeCsvValido(csv) ? createHash("sha256").update(csv).digest("hex") : null) !== plan.shas?.csv) return negativa("simulacion-caducada");
+  if (shaDeArchivo(plan.entrada.archivo) !== plan.shas?.documento) return negativa("simulacion-caducada");
+  if (plan.entrada.db && shaDeArchivo(plan.entrada.db) !== plan.shas?.ledger) return negativa("simulacion-caducada");
+  const r = await conCsvOpcional(plan.entrada, csv, ejecutar, ["--cargar-sin-cuadrar", "--motivo", plan.motivo, "--diferencia", String(plan.diferencia)]);
+  if (r?.motivo === "tiempo-agotado") return negativa("tiempo-agotado");
+  return r?.codigo === 0 ? { ok: true } : negativa("sin-cuadrar-no-aplica", { rechazo: RE_RECHAZO.exec(String(r?.stderr ?? ""))?.[1] ?? null });
+}
+
+/** Los meses cargados sin cuadrar, para la pantalla; un libro ausente o sin la tabla da una lista vacía. */
+function marcados(rutaDb) {
+  try {
+    const db = abrirLedgerLectura(rutaDb);
+    try { return leerSinCuadrar(db); } finally { db.close(); }
+  } catch { return []; }
+}
+
+export const corregir = Object.freeze({ marcados, ver, simular, aplicar, simularAuto, aplicarAuto, simularCsv, aplicarCsv, simularSinCuadrar, aplicarSinCuadrar });
