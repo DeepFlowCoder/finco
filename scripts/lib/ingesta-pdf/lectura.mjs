@@ -1,3 +1,4 @@
+// @ts-check
 // ingesta-pdf/lectura — reading the statement's pages: text layer or OCR, with the resolution, engine,
 // layers and readings its profile declares, and what the reading announces about itself.
 

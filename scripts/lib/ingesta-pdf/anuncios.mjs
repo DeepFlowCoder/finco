@@ -1,3 +1,4 @@
+// @ts-check
 // ingesta-pdf/anuncios — what the extraction announces on both the success and the rejection path:
 // rejoined rows, an empty detail, signs, closings on a rule and unreadable dates. Counts and reasons only.
 

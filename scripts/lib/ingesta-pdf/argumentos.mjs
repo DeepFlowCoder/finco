@@ -1,3 +1,4 @@
+// @ts-check
 // ingesta-pdf/argumentos — the command's flags: the allowlist, the parser, and the usage checks that
 // run before a byte of the statement is read.
 

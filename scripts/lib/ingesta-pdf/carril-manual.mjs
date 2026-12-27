@@ -1,3 +1,4 @@
+// @ts-check
 // ingesta-pdf/carril-manual — the `--manual` lane: the person declares corrections against the paper and
 // the whole set passes the same exact judge, or nothing is written.
 
@@ -15,6 +16,10 @@ import { registrarInvocacionEscritura } from "../escritura-real.mjs";
 import { acuseDePlanManual, correccionesDePlanJson } from "../ingesta-contrato.mjs";
 import { rutaHogar } from "../hogar-unidad.mjs";
 import { anunciarPagosHechos, insertarTerminacionesDelEstado, anunciarTerminaciones } from "./terminaciones-y-pagos.mjs";
+
+// tsc does not narrow a result on `!x.ok` (the project checks without strictNullChecks), so a refusal branch
+// reads the refusal's fields through the result cast to its refusal.
+/** @typedef {{ ok: false, motivo: string, ref?: string, campo?: string, direccion?: string }} Negativa */
 
 export async function carrilManual({ args, MIGRATIONS, perfil, perfilId, r, totales, ver, sub }) {
   const porJson = args["plan-json"] === true;
@@ -126,9 +131,10 @@ export async function carrilManual({ args, MIGRATIONS, perfil, perfilId, r, tota
     periodo: args.periodo,
   });
   if (!plan.ok) {
-    const g = glosaDeManual(plan.motivo);
-    if (porJson) console.log(JSON.stringify({ version: 1, ok: false, motivo: plan.motivo }));
-    console.error(`ingesta-pdf: RECHAZADO — [${plan.motivo}]${plan.ref ? ` en '${plan.ref}'` : ""}${plan.campo ? ` ('${plan.campo}')` : ""}${plan.direccion ? ` ('${plan.direccion}')` : ""}${g ? ` — ${g}` : ""}. NADA se escribió.`);
+    const negativa = /** @type {Negativa} */ (plan);
+    const g = glosaDeManual(negativa.motivo);
+    if (porJson) console.log(JSON.stringify({ version: 1, ok: false, motivo: negativa.motivo }));
+    console.error(`ingesta-pdf: RECHAZADO — [${negativa.motivo}]${negativa.ref ? ` en '${negativa.ref}'` : ""}${negativa.campo ? ` ('${negativa.campo}')` : ""}${negativa.direccion ? ` ('${negativa.direccion}')` : ""}${g ? ` — ${g}` : ""}. NADA se escribió.`);
     rl?.close(); process.exit(1);
   }
   const simulacion = simularConjuntoManual({ filas: plan.filas, totales: plan.totales });

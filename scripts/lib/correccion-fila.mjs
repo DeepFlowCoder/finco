@@ -110,7 +110,7 @@ export function parseCorreccion(txt) {
  * @param {Array<{ref:string, monto_centavos:number}>} o.filas   las del primer lector
  * @param {Array<{ref:string, motivo:string}>} o.acusadas        las que la cadena acusó
  * @param {Array<{fila:string, motivo:string}>} [o.omitidas]     para poder negar con el motivo justo
- * @returns {{ok:true, propuestas:Array<{ref, centavos, por}>} | {ok:false, motivo:string, ref?:string}}
+ * @returns {{ok:true, propuestas:Array<{ref, centavos, por}>} | {ok:false, motivo:string, ref?:string, fuente?:string}}
  */
 export function planDeCorreccion({ correcciones = [], motivo, fuente, filas = [], acusadas = [], omitidas = [] } = {}) {
   if (!correcciones.length) return { ok: false, motivo: "sin-correcciones" };

@@ -323,7 +323,7 @@ function corregirAsercion(c, totales) {
  * @param {object|null} o.totales  lo que produjo el extractor (o null si no hubo).
  * @param {string} o.periodo  `YYYY-MM`, para validar fechas.
  * @returns {{ok:true, filas:Array, totales:object|null, hechos:Array}
- *          | {ok:false, motivo:string, ref?:string}}
+ *          | {ok:false, motivo:string, ref?:string, campo?:string, direccion?:string, modo?:string}}
  */
 export function planDeCorreccionManual({ correcciones = [], filas = [], perdidas = [], totales = null, periodo = null } = {}) {
   if (!correcciones.length) return { ok: false, motivo: "sin-correcciones" };

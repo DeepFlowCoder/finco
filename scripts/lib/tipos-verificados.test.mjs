@@ -42,6 +42,15 @@ const VERIFICADOS = [
   "scripts/lib/rutas-hogar.mjs",
   "scripts/lib/personas-hogar.mjs",
   "scripts/lib/sesiones-disco.mjs",
+  // The steps `scripts/ingesta-pdf.mjs` runs to read a statement and write it to the ledger.
+  "scripts/lib/ingesta-pdf/anuncios.mjs",
+  "scripts/lib/ingesta-pdf/argumentos.mjs",
+  "scripts/lib/ingesta-pdf/carril-dl.mjs",
+  "scripts/lib/ingesta-pdf/carril-manual.mjs",
+  "scripts/lib/ingesta-pdf/inspeccion.mjs",
+  "scripts/lib/ingesta-pdf/lectura.mjs",
+  "scripts/lib/ingesta-pdf/refuerzos.mjs",
+  "scripts/lib/ingesta-pdf/terminaciones-y-pagos.mjs",
 ];
 
 // tsc sólo respeta la marca entre los comentarios iniciales del archivo (shebang aparte).

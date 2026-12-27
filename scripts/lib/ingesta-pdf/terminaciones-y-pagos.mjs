@@ -1,3 +1,4 @@
+// @ts-check
 // ingesta-pdf/terminaciones-y-pagos — what both write paths do after a statement enters: keep the card
 // endings it prints, and announce what happened to the folder's payment marks.
 

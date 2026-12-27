@@ -1,3 +1,4 @@
+// @ts-check
 // ingesta-pdf/carril-dl — the §DL lane for a month that does not balance: the balance chain accuses rows,
 // the second and third readers and the person propose, a lost row is rebuilt, and one arbiter decides.
 
@@ -12,6 +13,10 @@ import { segundaLecturaDeSospechosas, glosaDeSegundaLectura } from "../segunda-l
 import { propuestasDeLaCadena, lineasDeTercerLector } from "../tercer-lector.mjs";
 import { planDeCorreccion, glosaDeCorreccion } from "../correccion-fila.mjs";
 import { planDeReconstruccion, lineasDeReconstruccion } from "../fila-reconstruida.mjs";
+
+// tsc does not narrow a result on `!x.ok` (the project checks without strictNullChecks), so a refusal branch
+// reads the refusal's fields through the result cast to its refusal.
+/** @typedef {{ ok: false, motivo: string, ref?: string, fuente?: string }} Negativa */
 
 export function correrCarrilDL({ args, paginas, perfil, dpiEfectivo, r, totales, ver, sub, diagnostico, veredicto }) {
   // ─── §DL — LAS FILAS SOSPECHOSAS, LA DOBLE LECTURA Y EL CARRIL DE CORRECCIÓN ─────────────────
@@ -98,15 +103,16 @@ export function correrCarrilDL({ args, paginas, perfil, dpiEfectivo, r, totales,
         perfil, localizadores, ocr: !!args.ocr, lang: args.lang || LANG_OCR, dpi: dpiEfectivo,
       });
       if (!sl.ok) {
+        const negativa = /** @type {Negativa} */ (sl);
         // §DL-orden — sin filas acusadas que releer NO es un error del carril: la doble lectura
         // es UNA etapa, y sin trabajo se SALTEA para que el tercer lector y la reconstrucción
         // corran igual. Abortar acá mataba el `--reconstruir` de un mes con fila perdida y sin
         // montos sospechosos (medido: cuadra con `--reconstruir` solo).
         if (dobleLecturaSalteable(sl)) {
-          console.log(`ingesta-pdf: doble lectura SALTADA — [${sl.motivo}] ${glosaDeSegundaLectura(sl.motivo) || ""} — el carril sigue (tercer lector, reconstrucción).`);
+          console.log(`ingesta-pdf: doble lectura SALTADA — [${negativa.motivo}] ${glosaDeSegundaLectura(negativa.motivo) || ""} — el carril sigue (tercer lector, reconstrucción).`);
         } else {
-          const g = glosaDeSegundaLectura(sl.motivo) || glosaDeDobleLectura(sl.motivo);
-          console.error(`ingesta-pdf: RECHAZADO — [segunda-lectura-imposible] ${sl.motivo}${g ? ` — ${g}` : ""}. Cero cambios.`);
+          const g = glosaDeSegundaLectura(negativa.motivo) || glosaDeDobleLectura(negativa.motivo);
+          console.error(`ingesta-pdf: RECHAZADO — [segunda-lectura-imposible] ${negativa.motivo}${g ? ` — ${g}` : ""}. Cero cambios.`);
           process.exit(1);
         }
       } else {
@@ -123,9 +129,10 @@ export function correrCarrilDL({ args, paginas, perfil, dpiEfectivo, r, totales,
         filas: r.filas, acusadas: acusacion.acusadas, omitidas: r.omitidas,
       });
       if (!plan.ok) {
-        const g = glosaDeCorreccion(plan.motivo);
-        console.error(`ingesta-pdf: RECHAZADO — [${plan.motivo}]${plan.ref ? ` en '${plan.ref}'` : ""}${plan.fuente ? ` ('${plan.fuente}')` : ""}${g ? ` — ${g}` : ""}. Cero cambios.`);
-        process.exit(plan.motivo === "motivo-obligatorio" || plan.motivo === "fuente-obligatoria" ? 2 : 1);
+        const negativa = /** @type {Negativa} */ (plan);
+        const g = glosaDeCorreccion(negativa.motivo);
+        console.error(`ingesta-pdf: RECHAZADO — [${negativa.motivo}]${negativa.ref ? ` en '${negativa.ref}'` : ""}${negativa.fuente ? ` ('${negativa.fuente}')` : ""}${g ? ` — ${g}` : ""}. Cero cambios.`);
+        process.exit(negativa.motivo === "motivo-obligatorio" || negativa.motivo === "fuente-obligatoria" ? 2 : 1);
       }
       propuestas.push(...plan.propuestas);
     }

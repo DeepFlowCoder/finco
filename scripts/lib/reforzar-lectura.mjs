@@ -123,9 +123,13 @@ export function cuadreDeLectura(paginas, perfil = PERFILES.generico, periodo = "
  * @param {Array} p.refuerzo la lectura SEGUNDA, ya extraída con el motor/dpi del perfil.
  * @param {object} p.perfil  el perfil del artefacto.
  * @param {string} [p.periodo="1970-01"]
- * @returns {{paginas:Array, aplicado:boolean, motivo:string|null}}
+ * @param {object} [p.opcionesMovimiento={}] the extra options both readings pass to `extraerMovimientos`
+ * @returns {{paginas:Array, aplicado:boolean, motivo:string|null, disparo:string|null,
+ *   estado:ReturnType<typeof estadoDeLectura>}}
  *   `paginas` es la lectura a usar: la primera si no se aplicó, la segunda si sí.
  *   `motivo` es null cuando se aplicó, y nombra la negativa cuando no.
+ *   `disparo` is the first reading's refusal that let the second one be tried, or null when it was not
+ *   tried; `estado` is the state of the last reading judged.
  */
 export function reforzarLecturaPorCuadre({ paginas, refuerzo, perfil, periodo = "1970-01", opcionesMovimiento = {} }) {
   const primera = estadoDeLectura(paginas, perfil, periodo, opcionesMovimiento);

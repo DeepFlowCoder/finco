@@ -521,6 +521,8 @@ export function aPuntosDePagina(palabras, { X, Y }, dpi) {
  *   puntos de página (el marco de las palabras y de las rayas)
  * @param {string} [opts.motor="vision"] ver `MOTORES_DE_RECORTE`
  * @param {number} [opts.dpi=300] la MISMA resolución de la lectura que se completa
+ * @param {string} [opts.lang=LANG_OCR] the OCR languages
+ * @param {string} [opts.nivel=NIVEL_VISION_DEFAULT] the Vision recognition level
  * @param {(pngs:string[], o:{lang,dpi,nivel})=>Array<{numero,palabras}>} [opts.leerPngs] SÓLO para
  *   el test: sustituye al motor (mismo recurso que `abrir` en `pantalla.mjs`). Es un parámetro de
  *   función, no una bandera de CLI.

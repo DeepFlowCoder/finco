@@ -1,3 +1,4 @@
+// @ts-check
 // ingesta-pdf/inspeccion — `--inspeccionar`: row shapes and counts for profiling a new issuer.
 
 import { agruparFilas, firmaFila, formaToken, parseImporteACentavos, extraerMovimientos, perfilesDisponibles } from "../pdf-estado.mjs";
@@ -36,7 +37,8 @@ export function inspeccionar(args, paginas) {
     const r = leerCorteDelDocumento(paginas);
     const declarado = Number.isFinite(Number(args.declarado)) ? Number(args.declarado) : null;
     console.log("\nCORTE DEL DOCUMENTO (leak-safe: bits, cero fechas)");
-    console.log(`  trae corte legible : ${r.encontrado ? "sí" : `no [${r.motivo}]`}`);
+    // tsc does not narrow on `r.encontrado` (the project checks without strictNullChecks): the cast names the refusal.
+    console.log(`  trae corte legible : ${r.encontrado ? "sí" : `no [${/** @type {{ encontrado: false, motivo: string }} */ (r).motivo}]`}`);
     if (declarado != null) {
       const cmp = compararCorte({ documento: r.encontrado ? r.dia : null, declarado });
       console.log(`  coincide con declarado : ${cmp.coincide ? "sí" : "no"} [${cmp.motivo}]`);
