@@ -25,6 +25,8 @@ import { claseDeRuta } from "../rutas-hogar.mjs";
 import { RUTA_DE_ENTRADA, RUTAS_DE_ENTRADA, RUTAS, PASO_CONFIRMAR_UN_DATO } from "./contrato.mjs";
 import { nombreDePersona } from "../nombre-de-persona.mjs";
 
+// The installer's open check (version-ensayo-previo.mjs) posts persona=titular to this route from the INSTALLED version
+// against a newer server: renaming the route or its fields makes every older version refuse to install the new one.
 export const RUTA_QUIEN = "/quien";
 export const DISPOSITIVO_MAC = "mac";
 
