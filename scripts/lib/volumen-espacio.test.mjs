@@ -123,7 +123,9 @@ test("a volume whose state, folder and image disagree is not taken for a new sta
   const imagenComun = hogar();
   mkdirSync(join(imagenComun, "volumen"));
   writeFileSync(join(imagenComun, "volumen/hogar.sparsebundle"), "no es un paquete");
-  for (const raiz of [sinImagen, imagenSinEstado, imagenComun]) assert.deepEqual(comprobarEspacio({ raiz, libre: () => 500 * GB }), { veredicto: "volumen-incoherente" });
+  const carpetaSola = hogar();
+  mkdirSync(join(carpetaSola, "volumen"));
+  for (const raiz of [sinImagen, imagenSinEstado, imagenComun, carpetaSola]) assert.deepEqual(comprobarEspacio({ raiz, libre: () => 500 * GB }), { veredicto: "volumen-incoherente" });
 });
 
 test("a linked folder on the way, or another disk inside the household, gives no total", () => {

@@ -100,7 +100,7 @@ function leerControles(ctx) {
   const t = hayCarpeta ? tipo(join(carpetaVolumen, "hogar.sparsebundle")) : null;
   const imagen = t === null ? "ausente" : t.isDirectory() && ctx.dispositivo(t) === ctx.dev ? "carpeta" : "otra-cosa";
   if (cuenta.incompleto) return null;
-  return { estado: hayEstado ? leerEstadoVolumen(raiz) : null, imagen };
+  return { estado: hayEstado ? leerEstadoVolumen(raiz) : null, imagen, hayCarpeta };
 }
 
 /**
@@ -130,7 +130,7 @@ export function comprobarEspacio({ raiz, libre = (ruta) => { const f = statfsSyn
   const ctx = { raiz, dispositivo, dev: dispositivo(tipo(raiz)), cuenta: { archivos: 0, carpetas: 0, bytes: 0, incompleto: false } };
   const controles = leerControles(ctx);
   if (controles === null) return { veredicto: "inventario-incompleto" };
-  const coherente = controles.estado === null ? controles.imagen === "ausente" : controles.imagen === "carpeta";
+  const coherente = controles.estado === null ? controles.imagen === "ausente" && !controles.hayCarpeta : controles.imagen === "carpeta";
   if (!coherente) return { veredicto: "volumen-incoherente" };
   if (controles.estado?.activo) return { veredicto: "ya-en-volumen", volumen };
   if (!hogarEnClaroAlcanzable(ctx)) return { veredicto: "inventario-incompleto" };
