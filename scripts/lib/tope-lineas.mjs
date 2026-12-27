@@ -11,7 +11,6 @@ export const TOPE_LINEAS = 1000;
 
 /** ruta (desde la raíz del repo) → techo de líneas. Congelada: sólo se borran entradas. */
 export const EXCEPCIONES = Object.freeze({
-  "scripts/lib/huecos-estado.test.mjs": 2197,
 });
 
 export const EXTENSIONES_CON_TOPE = /\.(mjs|js|sh)$/;
