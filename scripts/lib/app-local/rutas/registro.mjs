@@ -131,7 +131,8 @@ function verRegistro(_ins, { metodo, consulta, cuerpo, ctx, hoy }) {
     // Whether the Mac encrypts its disk: read only when the window gave the dependency (`ctx.disco`), like launchd above.
     if (ctx.via !== "hogar" && ctx.disco) estado.disco = leerDisco(ctx.disco);
     // Without accounts, cards or loans the welcome says «empty» only when the household really is.
-    if (sinNingunaCosa(estado)) { estado.enUso = hogarConDatos(ctx.raiz); estado.inicio = leerInicio(ctx.rutas.db); }
+    // The volume check only measures: it must not run `hogarConDatos`, which copies the ledger to a temporary folder to see whether it is empty.
+    if (sinNingunaCosa(estado)) { estado.enUso = consulta?.volumen === "comprobar" || hogarConDatos(ctx.raiz); estado.inicio = leerInicio(ctx.rutas.db); }
     return estado;
   });
 }

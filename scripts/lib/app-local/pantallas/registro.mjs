@@ -625,6 +625,8 @@ const VEREDICTO_DEL_VOLUMEN = {
   cabe: (v) => `Tu hogar cabe en el volumen cifrado: ${v.archivos} archivos, ${tamanoLegible(v.bytes)} (con margen, ${tamanoLegible(v.necesita)}) de ${tamanoLegible(v.volumen)} del volumen, y el disco tiene ${tamanoLegible(v.libre)} libres.`,
   "no-cabe-en-el-volumen": (v) => `Tu hogar no cabe en el volumen cifrado: necesita ${tamanoLegible(v.necesita)} y el volumen es de ${tamanoLegible(v.volumen)}.`,
   "no-cabe-en-el-disco": (v) => `El disco no tiene espacio para copiar tu hogar al volumen cifrado: necesita ${tamanoLegible(v.necesita)} libres y hay ${tamanoLegible(v.libre)}.`,
+  "volumen-existente": (v) => `Ya hay un volumen cifrado creado y no sé su tamaño real sin abrirlo, así que no te prometo que quepa. Con el tamaño estándar de ${tamanoLegible(v.volumen)}, tu hogar (${v.archivos} archivos, ${tamanoLegible(v.bytes)}, con margen ${tamanoLegible(v.necesita)}) ${v.superaElEstandar ? "no cabría" : "cabría"}.`,
+  "inventario-incompleto": () => "No pude medir todo tu hogar: hay un enlace o un disco distinto dentro de sus carpetas, y no doy un total que no sea suyo.",
   "ya-en-volumen": () => "Tu hogar ya vive en el volumen cifrado.",
   "no-se-pudo": () => "No pude leer tu hogar para medirlo. No cambié nada.",
 };
