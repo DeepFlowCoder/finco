@@ -17,21 +17,19 @@ import { hogarContador } from "../../tests/herramientas/hogar-contador.mjs";
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const base = mkdtempSync(join(tmpdir(), "volumen-espacio-app-"));
 after(() => rmSync(base, { recursive: true, force: true }));
-const h = hogarContador({ base });
-const ctx = () => ({
-  rutas: { db: h.libro, sesiones: join(h.raiz, "s.jsonl"), local: join(h.raiz, "local.json"), store: join(h.raiz, "recl.json"), sesion: join(h.raiz, "ses.json"), taxonomia: join(RAIZ, "taxonomy.json") },
-  hoy: "2026-01-20", apagar() {}, raiz: h.raiz,
-});
-const ver = async (consulta) => {
-  const r = await manejar({ metodo: "GET", ruta: RUTAS.registro, consulta, cuerpo: {}, ctx: ctx() });
+const RUTAS_DE = (raiz, db) => ({ db, sesiones: join(raiz, "s.jsonl"), local: join(raiz, "local.json"), store: join(raiz, "recl.json"), sesion: join(raiz, "ses.json"), taxonomia: join(RAIZ, "taxonomy.json") });
+const ver = async (raiz, db, consulta, extra = {}) => {
+  const r = await manejar({ metodo: "GET", ruta: RUTAS.registro, consulta, cuerpo: {}, ctx: { rutas: RUTAS_DE(raiz, db), hoy: "2026-01-20", apagar() {}, raiz, ...extra } });
   assert.equal(r.codigo, 200);
   return String(r.cuerpo);
 };
-const arbol = (dir, raiz = h.raiz) => readdirSync(dir).sort().flatMap((nombre) => {
+const arbol = (dir, raiz) => readdirSync(dir).sort().flatMap((nombre) => {
   const ruta = join(dir, nombre);
   const t = lstatSync(ruta);
   return [[relative(raiz, ruta), t.mode, t.size, t.mtimeMs, t.ino], ...(t.isDirectory() ? arbol(ruta, raiz) : [])];
 });
+// What the free disk of whoever runs the test is: the verdict is «cabe» or, on a nearly full disk, «no-cabe-en-el-disco»; both are counted the same way.
+const VEREDICTO = /data-volumen="(cabe|no-cabe-en-el-disco)"[^>]*>(Tu hogar cabe en el volumen cifrado|El disco no tiene espacio para copiar tu hogar al volumen cifrado): /;
 
 /** What the click puts in the temporary folder `tmp`: every name that appears there, even one removed before the response comes back. The household sits inside it, because under `node --test` the ledger must be under the temporary folder. */
 async function conVigilanciaDeTemporales(tmp, fn) {
@@ -43,17 +41,23 @@ async function conVigilanciaDeTemporales(tmp, fn) {
   return [...vistos];
 }
 
-test("«Tus datos» offers the check, and following it reports the verdict without changing the install", async () => {
-  const sin = await ver({});
+test("on a household with accounts, following the check reports a verdict, changes nothing and copies nothing", async () => {
+  const tmp = mkdtempSync(join(base, "tmp-"));
+  const h = hogarContador({ base: tmp });
+  const sin = await ver(h.raiz, h.libro, {});
   assert.match(sin, /<a class="reg-volver" href="\/registro\?volumen=comprobar#tus-datos">Comprobar si cabe en el volumen cifrado<\/a>/);
   assert.doesNotMatch(sin, /data-volumen=/, "nothing is measured until the person asks");
-  const antes = arbol(h.raiz);
-  const con = await ver({ volumen: "comprobar" });
-  assert.match(con, /data-volumen="cabe"[^>]*>Tu hogar cabe en el volumen cifrado: \d+ archivos, [\d.]+ (KB|MB) \(con margen, 256\.\d MB\) de 64\.0 GB del volumen, y el disco tiene [\d.]+ (MB|GB) libres\. No moví, copié ni borré nada\./);
-  assert.deepEqual(arbol(h.raiz), antes);
+  const antes = arbol(h.raiz, h.raiz);
+  let pagina = "";
+  const temporales = await conVigilanciaDeTemporales(tmp, async () => { pagina = await ver(h.raiz, h.libro, { volumen: "comprobar" }); });
+  assert.deepEqual(temporales, []);
+  assert.match(pagina, VEREDICTO);
+  assert.match(pagina, /\d+ archivos|necesita [\d.]+ (KB|MB|GB) libres/);
+  assert.match(pagina, /No moví, copié ni borré nada\./);
+  assert.deepEqual(arbol(h.raiz, h.raiz), antes);
 });
 
-test("on a household with a ledger and no accounts the check copies nothing, not even to a temporary folder that is gone by the end", async () => {
+test("on a household with a ledger and no accounts the check copies nothing, and the ordinary welcome still does", async () => {
   const tmp = mkdtempSync(join(base, "tmp-"));
   const vacio = join(tmp, "casa");
   mkdirSync(vacio);
@@ -62,18 +66,26 @@ test("on a household with a ledger and no accounts the check copies nothing, not
   db.close();
   mkdirSync(join(vacio, "antes-de-importar"));
   writeFileSync(join(vacio, "antes-de-importar", "respaldo.zip"), Buffer.alloc(3000, 7));
-  const vista = async (consulta) => {
-    const c = { ...ctx(), raiz: vacio, rutas: { ...ctx().rutas, db: join(vacio, LIBRO) } };
-    const r = await manejar({ metodo: "GET", ruta: RUTAS.registro, consulta, cuerpo: {}, ctx: c });
-    assert.equal(r.codigo, 200);
-    return String(r.cuerpo);
-  };
+  const vista = (consulta, extra) => ver(vacio, join(vacio, LIBRO), consulta, extra);
   const ordinaria = await conVigilanciaDeTemporales(tmp, () => vista({}));
-  assert.ok(ordinaria.some((nombre) => nombre.startsWith("finco-importar-")), "control: the ordinary welcome does copy the ledger to a temporary folder, and the watcher sees it");
+  assert.ok(ordinaria.some((nombre) => nombre.startsWith("finco-importar-")), "control: the ordinary welcome copies the ledger to a temporary folder, and the watcher sees it");
   const antes = arbol(vacio, vacio);
   let pagina = "";
   const temporales = await conVigilanciaDeTemporales(tmp, async () => { pagina = await vista({ volumen: "comprobar" }); });
   assert.deepEqual(temporales, []);
-  assert.match(pagina, /data-volumen="cabe"/);
+  assert.match(pagina, VEREDICTO);
   assert.deepEqual(arbol(vacio, vacio), antes);
+});
+
+test("on a phone the query measures nothing and the welcome is the ordinary one", async () => {
+  const tmp = mkdtempSync(join(base, "tmp-"));
+  const vacio = join(tmp, "casa");
+  mkdirSync(vacio);
+  const db = openLedger(join(vacio, LIBRO));
+  migrate(db, MIGRACIONES_DEL_CODIGO);
+  db.close();
+  let pagina = "";
+  const temporales = await conVigilanciaDeTemporales(tmp, async () => { pagina = await ver(vacio, join(vacio, LIBRO), { volumen: "comprobar" }, { via: "hogar" }); });
+  assert.doesNotMatch(pagina, /data-volumen=|Comprobar si cabe/);
+  assert.ok(temporales.some((nombre) => nombre.startsWith("finco-importar-")), "the phone's page still decides «empty» as it always did");
 });

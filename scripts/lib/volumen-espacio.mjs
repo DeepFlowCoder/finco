@@ -4,11 +4,11 @@
 // It reports counts and bytes, never a name.
 import { lstatSync, readdirSync, statfsSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
-import { CARPETAS_DEL_HOGAR, raizHogar } from "./hogar-unidad.mjs";
+import { CARPETAS_DEL_HOGAR, leerPuntero, raizHogar } from "./hogar-unidad.mjs";
 import { encryptedEntry, esRetenido } from "./hogar-retenido.mjs";
 import { CARPETA_DE_ANTES } from "./datos-hogar.mjs";
 import { TAMANO_POR_DEFECTO } from "./volumen-hogar.mjs";
-import { rutasDelVolumen, volumenActivo } from "./volumen-estado.mjs";
+import { leerEstadoVolumen } from "./volumen-estado.mjs";
 
 const MARGEN_MINIMO = 256 * 1024 * 1024;
 
@@ -18,8 +18,9 @@ const tamanoDelVolumen = (texto = TAMANO_POR_DEFECTO) => Number(/^(\d+)g$/.exec(
 const tipo = (ruta) => { try { return lstatSync(ruta); } catch (e) { if (e.code === "ENOENT") return null; throw e; } };
 
 /**
- * Counts `ruta` and what it holds. A link counts as one entry and is never followed, and an entry on another device is not entered:
- * both would add bytes that are not the household's, so they mark the measure `incompleto` instead.
+ * Counts `ruta` and what it holds. Only ordinary files and folders on the install's device are counted: a link (never followed), another
+ * device or any other kind of entry would put bytes that are not the household's in the total or leave some out, so it marks the measure
+ * `incompleto` and no total is given.
  */
 function medir(ruta, ctx) {
   const t = tipo(ruta);
@@ -28,7 +29,8 @@ function medir(ruta, ctx) {
   if (t.isDirectory()) {
     ctx.cuenta.carpetas += 1;
     for (const n of readdirSync(ruta)) medir(join(ruta, n), ctx);
-  } else { ctx.cuenta.archivos += 1; if (t.isFile()) ctx.cuenta.bytes += t.size; }
+  } else if (t.isFile()) { ctx.cuenta.archivos += 1; ctx.cuenta.bytes += t.size; }
+  else ctx.cuenta.incompleto = true;
 }
 
 /** `raiz/partes` when every folder on the way is an ordinary folder of the install's device (`todas`: the last one too); else null, marking the measure `incompleto` when something is there. */
@@ -65,9 +67,8 @@ function medirData(ctx, partesDeData, soloRetenidas) {
 }
 
 /** What a move would carry: the household's data/, config/ and output/, the entries of the install's data/ that travel with it, and the .zip copies saved before importing. */
-function inventario(raiz, dispositivo) {
-  const t = tipo(raiz);
-  const ctx = { raiz, dispositivo, dev: dispositivo(t), cuenta: { archivos: 0, carpetas: 0, bytes: 0, incompleto: false } };
+function inventario(ctx) {
+  const { raiz } = ctx;
   const hogar = relative(raiz, raizHogar(raiz)).split(sep).filter(Boolean);
   for (const c of CARPETAS_DEL_HOGAR) {
     if (c === "data") medirData(ctx, [...hogar, c], false);
@@ -80,23 +81,56 @@ function inventario(raiz, dispositivo) {
 }
 
 /**
+ * The pointer and the volume's control files, read only after each one is checked to be an ordinary file of the install's device
+ * (and the folders that lead to the generation to be ordinary folders), so a link or another disk is never taken for the install's own.
+ */
+function leerControles(ctx) {
+  const { raiz, cuenta } = ctx;
+  const ordinario = (ruta, comoCarpeta) => {
+    const t = tipo(ruta);
+    if (t === null) return null;
+    if (!(comoCarpeta ? t.isDirectory() : t.isFile()) || ctx.dispositivo(t) !== ctx.dev) { cuenta.incompleto = true; return null; }
+    return t;
+  };
+  const carpetaVolumen = join(raiz, "volumen");
+  const hayCarpeta = ordinario(carpetaVolumen, true) !== null;
+  const hayEstado = hayCarpeta && ordinario(join(carpetaVolumen, "estado.json"), false) !== null;
+  const t = hayCarpeta ? tipo(join(carpetaVolumen, "hogar.sparsebundle")) : null;
+  const imagen = t === null ? "ausente" : t.isDirectory() && ctx.dispositivo(t) === ctx.dev ? "carpeta" : "otra-cosa";
+  const hayPuntero = ordinario(join(raiz, "hogar-actual"), false) !== null;
+  if (cuenta.incompleto) return null;
+  const estado = hayEstado ? leerEstadoVolumen(raiz) : null;
+  if (hayPuntero) {
+    const id = leerPuntero(raiz);
+    ordinario(join(raiz, "hogares"), true);
+    ordinario(join(raiz, "hogares", id), true);
+  }
+  return cuenta.incompleto ? null : { estado, imagen };
+}
+
+/**
  * Whether the household would fit. `libre(ruta)` is the bytes available to this user on the disk that holds `ruta`; `dispositivo(lstat)`
- * is the device an entry sits on. The verdicts: `ya-en-volumen`; `inventario-incompleto` (a link or another disk inside the household:
- * no total is given); `cabe`; `no-cabe-en-el-volumen` (bigger than the standard volume a new one would get); `no-cabe-en-el-disco` (the
- * disk could not hold the copy while the plain household still stands); `volumen-existente` (a volume was already created and its real
- * size is not known without opening it, so the standard size is only an estimate and «cabe» is not promised).
+ * is the device an entry sits on. The verdicts: `ya-en-volumen`; `inventario-incompleto` (a link, another disk or an unusual entry inside
+ * the household: no total is given); `cabe`; `no-cabe-en-el-volumen` (bigger than the standard volume a new one would get);
+ * `no-cabe-en-el-disco` (the disk could not hold the copy while the plain household still stands); `volumen-existente` (a volume was
+ * already created and its real size is not known without opening it, so the standard size is only an estimate and «cabe» is not
+ * promised); `volumen-incoherente` (the volume's state, folder and image do not agree: no capacity is assumed).
  */
 export function comprobarEspacio({ raiz, libre = (ruta) => { const f = statfsSync(ruta); return f.bavail * f.bsize; }, dispositivo = (t) => t.dev }) {
   raiz = resolve(raiz);
   const volumen = tamanoDelVolumen();
-  if (volumenActivo(raiz)) return { veredicto: "ya-en-volumen", volumen };
-  const { archivos, carpetas, bytes, incompleto } = inventario(raiz, dispositivo);
+  const ctx = { raiz, dispositivo, dev: dispositivo(tipo(raiz)), cuenta: { archivos: 0, carpetas: 0, bytes: 0, incompleto: false } };
+  const controles = leerControles(ctx);
+  if (controles === null) return { veredicto: "inventario-incompleto" };
+  if (controles.estado?.activo) return { veredicto: "ya-en-volumen", volumen };
+  const { archivos, carpetas, bytes, incompleto } = inventario(ctx);
   if (incompleto) return { veredicto: "inventario-incompleto" };
   const necesita = bytes + Math.max(MARGEN_MINIMO, Math.ceil(bytes * 0.1));
   const enDisco = libre(raiz);
-  const existente = tipo(rutasDelVolumen(raiz).imagen) !== null;
-  const veredicto = existente
-    ? (necesita > enDisco ? "no-cabe-en-el-disco" : "volumen-existente")
-    : necesita > volumen ? "no-cabe-en-el-volumen" : necesita > enDisco ? "no-cabe-en-el-disco" : "cabe";
+  const nuevo = controles.estado === null && controles.imagen === "ausente";
+  const existente = controles.estado !== null && controles.imagen === "carpeta";
+  const veredicto = nuevo
+    ? (necesita > volumen ? "no-cabe-en-el-volumen" : necesita > enDisco ? "no-cabe-en-el-disco" : "cabe")
+    : necesita > enDisco ? "no-cabe-en-el-disco" : existente ? "volumen-existente" : "volumen-incoherente";
   return { veredicto, archivos, carpetas, bytes, necesita, volumen, libre: enDisco, superaElEstandar: necesita > volumen };
 }

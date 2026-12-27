@@ -127,12 +127,14 @@ function verRegistro(_ins, { metodo, consulta, cuerpo, ctx, hoy }) {
     // Desde el tablero también llegan estados/documentos: una fuente ilegible no prueba su cierre.
     if (metodo === "POST" && estado.puesta.foco) estado.puesta.foco.decidible = estado.puesta.desconocidas.length === 0;
     // «Tus datos» exists only in the Mac window: it handles its links, and a phone does not understand them.
-    if (ctx.via !== "hogar") estado.datos = { importacion: leerImportacion(ctx.raiz), volumen: consulta?.volumen === "comprobar" ? comprobarVolumen(ctx.raiz) : null };
+    // The volume check exists only here, on the local GET: on a phone the query measures nothing and changes nothing.
+    const comprobando = ctx.via !== "hogar" && consulta?.volumen === "comprobar";
+    if (ctx.via !== "hogar") estado.datos = { importacion: leerImportacion(ctx.raiz), volumen: comprobando ? comprobarVolumen(ctx.raiz) : null };
     // Whether the Mac encrypts its disk: read only when the window gave the dependency (`ctx.disco`), like launchd above.
     if (ctx.via !== "hogar" && ctx.disco) estado.disco = leerDisco(ctx.disco);
     // Without accounts, cards or loans the welcome says «empty» only when the household really is.
     // The volume check only measures: it must not run `hogarConDatos`, which copies the ledger to a temporary folder to see whether it is empty.
-    if (sinNingunaCosa(estado)) { estado.enUso = consulta?.volumen === "comprobar" || hogarConDatos(ctx.raiz); estado.inicio = leerInicio(ctx.rutas.db); }
+    if (sinNingunaCosa(estado)) { estado.enUso = comprobando || hogarConDatos(ctx.raiz); estado.inicio = leerInicio(ctx.rutas.db); }
     return estado;
   });
 }

@@ -4,7 +4,7 @@
 // Invented households only; every size below is typed from the files the test writes.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { comprobarEspacio } from "./volumen-espacio.mjs";
@@ -51,6 +51,13 @@ function conRestos(raiz, bytesDelRespaldo = 3000) {
   return raiz;
 }
 
+/** A volume that was created and is not in use: its state, its folder and its image agree. */
+function conVolumenInactivo(raiz) {
+  mkdirSync(join(raiz, "volumen/hogar.sparsebundle"), { recursive: true });
+  writeFileSync(join(raiz, "volumen/estado.json"), JSON.stringify({ formato: 1, activo: false }));
+  return raiz;
+}
+
 const arbol = (dir, raiz = dir) => readdirSync(dir).sort().flatMap((nombre) => {
   const ruta = join(dir, nombre);
   const t = lstatSync(ruta);
@@ -58,7 +65,7 @@ const arbol = (dir, raiz = dir) => readdirSync(dir).sort().flatMap((nombre) => {
 });
 
 test("the household fits: it counts the generation and what stays with the install, 7500 bytes in 4 files and 7 folders", () => {
-  const r = comprobarEspacio({ raiz: hogar() });
+  const r = comprobarEspacio({ raiz: hogar(), libre: () => 500 * GB });
   assert.equal(r.veredicto, "cabe");
   assert.equal(r.archivos, 4);
   assert.equal(r.bytes, 7500);
@@ -97,14 +104,25 @@ test("the proportional margin decides at the boundary: 56 GiB fits the 64 GiB vo
 });
 
 test("a volume that already exists keeps its real size unknown: the standard size is an estimate and «cabe» is not promised", () => {
-  const raiz = hogar();
-  mkdirSync(join(raiz, "volumen/hogar.sparsebundle"), { recursive: true });
+  const raiz = conVolumenInactivo(hogar());
   const r = comprobarEspacio({ raiz, libre: () => 500 * GB });
   assert.equal(r.veredicto, "volumen-existente");
   assert.equal(r.superaElEstandar, false);
   truncateSync(join(raiz, "hogares", ID, "data/estados_cuenta/banco-inventado.pdf"), 70 * GB);
   assert.equal(comprobarEspacio({ raiz, libre: () => 500 * GB }).superaElEstandar, true);
   assert.equal(comprobarEspacio({ raiz, libre: () => 1024 ** 2 }).veredicto, "no-cabe-en-el-disco");
+});
+
+test("a volume whose state, folder and image disagree is not taken for a new standard one", () => {
+  const sinImagen = hogar();
+  mkdirSync(join(sinImagen, "volumen"));
+  writeFileSync(join(sinImagen, "volumen/estado.json"), JSON.stringify({ formato: 1, activo: false }));
+  const imagenSinEstado = hogar();
+  mkdirSync(join(imagenSinEstado, "volumen/hogar.sparsebundle"), { recursive: true });
+  const imagenComun = hogar();
+  mkdirSync(join(imagenComun, "volumen"));
+  writeFileSync(join(imagenComun, "volumen/hogar.sparsebundle"), "no es un paquete");
+  for (const raiz of [sinImagen, imagenSinEstado, imagenComun]) assert.equal(comprobarEspacio({ raiz, libre: () => 500 * GB }).veredicto, "volumen-incoherente");
 });
 
 test("a linked folder on the way, or another disk inside the household, gives no total", () => {
@@ -117,7 +135,22 @@ test("a linked folder on the way, or another disk inside the household, gives no
   const otro = hogar();
   const ino = lstatSync(join(otro, "hogares", ID, "output")).ino;
   assert.equal(comprobarEspacio({ raiz: otro, dispositivo: (t) => (t.ino === ino ? -1 : t.dev) }).veredicto, "inventario-incompleto");
-  assert.equal(comprobarEspacio({ raiz: otro }).veredicto, "cabe");
+  assert.equal(comprobarEspacio({ raiz: otro, libre: () => 500 * GB }).veredicto, "cabe");
+});
+
+test("the volume's state and the household's folders are checked before they are read: a linked one gives no total", () => {
+  const enlazado = hogar();
+  const fuera = join(base, `fuera-${n++}`);
+  mkdirSync(fuera);
+  writeFileSync(join(fuera, "estado.json"), JSON.stringify({ formato: 1, activo: true }));
+  mkdirSync(join(enlazado, "volumen"));
+  symlinkSync(join(fuera, "estado.json"), join(enlazado, "volumen/estado.json"));
+  assert.equal(comprobarEspacio({ raiz: enlazado }).veredicto, "inventario-incompleto", "a linked state saying «activo» is not the install's");
+  const generacion = hogar();
+  const aparte = join(base, `aparte-${n++}`);
+  renameSync(join(generacion, "hogares"), aparte);
+  symlinkSync(aparte, join(generacion, "hogares"));
+  assert.equal(comprobarEspacio({ raiz: generacion }).veredicto, "inventario-incompleto");
 });
 
 test("a disk with less free space than the copy needs says so", () => {
@@ -134,15 +167,16 @@ test("a household bigger than the volume says so", () => {
   assert.equal(comprobarEspacio({ raiz, libre: () => 1024 ** 2 }).veredicto, "no-cabe-en-el-volumen", "when both limits fail, the volume's size is the one named");
 });
 
-test("a link is counted as one entry and never followed", () => {
+test("a link anywhere in the household, even the folder of saved copies, gives no total and is never followed", () => {
   const raiz = hogar();
-  const fuera = join(base, "fuera");
+  const fuera = join(base, `fuera-${n++}`);
   mkdirSync(fuera);
   writeFileSync(join(fuera, "grande.bin"), Buffer.alloc(50000));
   symlinkSync(fuera, join(raiz, "hogares", ID, "output", "enlace"));
-  const r = comprobarEspacio({ raiz });
-  assert.equal(r.bytes, 7500);
-  assert.equal(r.archivos, 5);
+  assert.deepEqual(comprobarEspacio({ raiz }), { veredicto: "inventario-incompleto" });
+  const copias = hogar();
+  symlinkSync(fuera, join(copias, "antes-de-importar"));
+  assert.deepEqual(comprobarEspacio({ raiz: copias }), { veredicto: "inventario-incompleto" });
 });
 
 test("a household already in the volume is reported as such", () => {
@@ -168,13 +202,22 @@ test("a household it cannot read gives «no-se-pudo» instead of a guess", () =>
 });
 
 test("the panel names the verdict, in counts and sizes, and says nothing was moved", () => {
-  const cabe = panelDeDatos({ datos: { importacion: null, volumen: comprobarEspacio({ raiz: hogar(), libre: () => 500 * GB }) } });
+  const panel = (v) => panelDeDatos({ datos: { importacion: null, volumen: v } });
+  const cabe = panel(comprobarEspacio({ raiz: hogar(), libre: () => 500 * GB }));
   assert.match(cabe, /data-volumen="cabe"[^>]*>Tu hogar cabe en el volumen cifrado: 4 archivos, 7 KB \(con margen, 256\.0 MB\) de 64\.0 GB del volumen/);
   assert.match(cabe, /y el disco tiene 500\.0 GB libres\. No moví, copié ni borré nada\./);
-  const existente = panelDeDatos({ datos: { importacion: null, volumen: comprobarEspacio({ raiz: (() => { const r = hogar(); mkdirSync(join(r, "volumen/hogar.sparsebundle"), { recursive: true }); return r; })(), libre: () => 500 * GB }) } });
-  assert.match(existente, /data-volumen="volumen-existente"[^>]*>Ya hay un volumen cifrado creado y no sé su tamaño real sin abrirlo, así que no te prometo que quepa\. Con el tamaño estándar de 64\.0 GB, tu hogar \(4 archivos, 7 KB, con margen 256\.0 MB\) cabría\./);
-  assert.match(panelDeDatos({ datos: { importacion: null, volumen: { veredicto: "inventario-incompleto" } } }), /data-volumen="inventario-incompleto"[^>]*>No pude medir todo tu hogar/);
-  const lleno = panelDeDatos({ datos: { importacion: null, volumen: comprobarEspacio({ raiz: hogar(), libre: () => 1024 ** 2 }) } });
+  const lleno = panel(comprobarEspacio({ raiz: hogar(), libre: () => 1024 ** 2 }));
   assert.match(lleno, /data-volumen="no-cabe-en-el-disco"[^>]*>El disco no tiene espacio para copiar tu hogar al volumen cifrado: necesita 256\.0 MB libres y hay 1\.0 MB\./);
-  assert.doesNotMatch(panelDeDatos({ datos: { importacion: null, volumen: null } }), /data-volumen/);
+  const justo = panel(comprobarEspacio({ raiz: hogar(), libre: () => 7500 + 256 * 1024 ** 2 - 1 }));
+  assert.match(justo, /necesita 256\.0 MB libres y hay 256\.0 MB\. Faltan 1 bytes\./, "the same rounded figure on both sides says how much is missing");
+  const vacio = hogar();
+  rmSync(join(vacio, "data/restauracion"), { recursive: true });
+  for (const c of ["data/base_datos", "data/estados_cuenta", "config", "output"]) rmSync(join(vacio, "hogares", ID, c), { recursive: true });
+  for (const c of ["data/base_datos", "data/estados_cuenta", "config", "output"]) mkdirSync(join(vacio, "hogares", ID, c), { recursive: true });
+  assert.match(panel(comprobarEspacio({ raiz: vacio, libre: () => 500 * GB })), /0 archivos, 0 KB \(con margen, 256\.0 MB\)/, "zero bytes are shown as zero");
+  const existente = panel(comprobarEspacio({ raiz: conVolumenInactivo(hogar()), libre: () => 500 * GB }));
+  assert.match(existente, /data-volumen="volumen-existente"[^>]*>Ya hay un volumen cifrado creado y no sé su tamaño real sin abrirlo, así que no te prometo que quepa\. Con el tamaño estándar de 64\.0 GB, tu hogar \(4 archivos, 7 KB, con margen 256\.0 MB\) cabría\./);
+  assert.match(panel({ veredicto: "volumen-incoherente" }), /data-volumen="volumen-incoherente"[^>]*>La carpeta del volumen cifrado no está completa/);
+  assert.match(panel({ veredicto: "inventario-incompleto" }), /data-volumen="inventario-incompleto"[^>]*>No pude medir todo tu hogar/);
+  assert.doesNotMatch(panel(null), /data-volumen/);
 });
