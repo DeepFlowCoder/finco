@@ -3,8 +3,8 @@ receipt: 0555
 clauses: [SPEC-F2§B10]
 code_sha: 704e387
 verifier: code
-novedad: new: when neither the reading nor the bank's CSV makes a statement match its totals, «Corregir» lets the person load it anyway with a written reason; it enters marked «sin cuadrar, por tu decisión», never as an exact match.
-novedad_es: nuevo: cuando ni la lectura ni el CSV del banco hacen cuadrar un estado con sus totales, «Corregir» deja cargarlo con una razón escrita; entra marcado «sin cuadrar, por tu decisión», nunca como cuadre exacto.
+novedad: When neither the reading nor the bank's CSV makes a statement match its totals, «Corregir» lets the person load it anyway with a written reason; it enters marked «sin cuadrar, por tu decisión», never as an exact match.
+novedad_es: Cuando ni la lectura ni el CSV del banco hacen cuadrar un estado con sus totales, «Corregir» deja cargarlo con una razón escrita; entra marcado «sin cuadrar, por tu decisión», nunca como cuadre exacto.
 ---
 
 # 0555 — load unmatched statement by decision
