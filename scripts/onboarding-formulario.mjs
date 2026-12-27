@@ -589,12 +589,12 @@ const RUTAS_APP_LOCAL = MODO_APP_LOCAL ? {
 const ARCHIVO_ENTRADA = MODO_APP_LOCAL ? args.entrada : null;
 if (MODO_APP_LOCAL) exigirLaAppLocal({ ARCHIVO_ENTRADA, RUTAS_APP_LOCAL });
 
-// LA ETIQUETA, ANTES DE ABRIR EL PUERTO. Va acá y no en el callback de `listen` a propósito:
-// después de escuchar, el error ya no se puede corregir sin volver a empezar. La página de
-// huecos no tiene etiqueta: sus filas ya existen en el modelo y se llavean solas.
-// (El guard del modelo va ARRIBA y no acá abajo para que esta llamada siga pegada al bloque
-// del reloj: `formulario-nomina.test.mjs` ancla en esa vecindad para afirmar que el cruce
-// ocurre antes de `listen()`, y separarlos volvería ciega esa afirmación.)
+// THE LABEL, BEFORE THE PORT OPENS. It runs here and not in the `listen` callback on purpose:
+// once the receiver listens, a wrong label can only be fixed by starting over. The gaps page has
+// no label: its rows already exist in the model and key themselves.
+// (The model's guard sits ABOVE and not down here so that this call stays next to the clock
+// block: `formulario-nomina-receptor.test.mjs` anchors on that spot to assert that the check runs
+// before `listen()`, and moving them apart would blind that assertion.)
 if (!SIN_FORMULARIO) exigirEtiquetaValida();
 
 // --- El reloj -------------------------------------------------------------------
