@@ -18,8 +18,8 @@ const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const base = mkdtempSync(join(tmpdir(), "volumen-espacio-app-"));
 after(() => rmSync(base, { recursive: true, force: true }));
 const RUTAS_DE = (raiz, db) => ({ db, sesiones: join(raiz, "s.jsonl"), local: join(raiz, "local.json"), store: join(raiz, "recl.json"), sesion: join(raiz, "ses.json"), taxonomia: join(RAIZ, "taxonomy.json") });
-const ver = async (raiz, db, consulta, extra = {}) => {
-  const r = await manejar({ metodo: "GET", ruta: RUTAS.registro, consulta, cuerpo: {}, ctx: { rutas: RUTAS_DE(raiz, db), hoy: "2026-01-20", apagar() {}, raiz, ...extra } });
+const ver = async (raiz, db, consulta, extra = {}, metodo = "GET") => {
+  const r = await manejar({ metodo, ruta: RUTAS.registro, consulta, cuerpo: {}, ctx: { rutas: RUTAS_DE(raiz, db), hoy: "2026-01-20", apagar() {}, raiz, ...extra } });
   assert.equal(r.codigo, 200);
   return String(r.cuerpo);
 };
@@ -88,4 +88,17 @@ test("on a phone the query measures nothing and the welcome is the ordinary one"
   const temporales = await conVigilanciaDeTemporales(tmp, async () => { pagina = await ver(vacio, join(vacio, LIBRO), { volumen: "comprobar" }, { via: "hogar" }); });
   assert.doesNotMatch(pagina, /data-volumen=|Comprobar si cabe/);
   assert.ok(temporales.some((nombre) => nombre.startsWith("finco-importar-")), "the phone's page still decides «empty» as it always did");
+});
+
+test("a POST to the same page carries no check: no verdict, and the welcome is the ordinary one", async () => {
+  const tmp = mkdtempSync(join(base, "tmp-"));
+  const vacio = join(tmp, "casa");
+  mkdirSync(vacio);
+  const db = openLedger(join(vacio, LIBRO));
+  migrate(db, MIGRACIONES_DEL_CODIGO);
+  db.close();
+  let pagina = "";
+  const temporales = await conVigilanciaDeTemporales(tmp, async () => { pagina = await ver(vacio, join(vacio, LIBRO), { volumen: "comprobar" }, {}, "POST"); });
+  assert.doesNotMatch(pagina, /data-volumen=/);
+  assert.ok(temporales.some((nombre) => nombre.startsWith("finco-importar-")), "the welcome decides «empty» as it always did");
 });

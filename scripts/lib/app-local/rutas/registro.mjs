@@ -127,8 +127,8 @@ function verRegistro(_ins, { metodo, consulta, cuerpo, ctx, hoy }) {
     // Desde el tablero también llegan estados/documentos: una fuente ilegible no prueba su cierre.
     if (metodo === "POST" && estado.puesta.foco) estado.puesta.foco.decidible = estado.puesta.desconocidas.length === 0;
     // «Tus datos» exists only in the Mac window: it handles its links, and a phone does not understand them.
-    // The volume check exists only here, on the local GET: on a phone the query measures nothing and changes nothing.
-    const comprobando = ctx.via !== "hogar" && consulta?.volumen === "comprobar";
+    // The volume check exists only here, on the local GET: on a phone or in a POST the query measures nothing and changes nothing.
+    const comprobando = ctx.via !== "hogar" && metodo === "GET" && consulta?.volumen === "comprobar";
     if (ctx.via !== "hogar") estado.datos = { importacion: leerImportacion(ctx.raiz), volumen: comprobando ? comprobarVolumen(ctx.raiz) : null };
     // Whether the Mac encrypts its disk: read only when the window gave the dependency (`ctx.disco`), like launchd above.
     if (ctx.via !== "hogar" && ctx.disco) estado.disco = leerDisco(ctx.disco);

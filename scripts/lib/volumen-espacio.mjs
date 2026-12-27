@@ -17,6 +17,14 @@ const tamanoDelVolumen = (texto = TAMANO_POR_DEFECTO) => Number(/^(\d+)g$/.exec(
 
 const tipo = (ruta) => { try { return lstatSync(ruta); } catch (e) { if (e.code === "ENOENT") return null; throw e; } };
 
+/** The lstat of `ruta` when it is an ordinary file (folder when `comoCarpeta`) of the install's device; null when absent, and also null, marking the measure `incompleto`, when it is anything else. */
+function ordinario(ctx, ruta, comoCarpeta) {
+  const t = tipo(ruta);
+  if (t === null) return null;
+  if (!(comoCarpeta ? t.isDirectory() : t.isFile()) || ctx.dispositivo(t) !== ctx.dev) { ctx.cuenta.incompleto = true; return null; }
+  return t;
+}
+
 /**
  * Counts `ruta` and what it holds. Only ordinary files and folders on the install's device are counted: a link (never followed), another
  * device or any other kind of entry would put bytes that are not the household's in the total or leave some out, so it marks the measure
@@ -81,31 +89,31 @@ function inventario(ctx) {
 }
 
 /**
- * The pointer and the volume's control files, read only after each one is checked to be an ordinary file of the install's device
- * (and the folders that lead to the generation to be ordinary folders), so a link or another disk is never taken for the install's own.
+ * The volume's control files, read only after each one is checked to be an ordinary file or folder of the install's device, so a link
+ * or another disk is never taken for the install's own. Null when something there is not.
  */
 function leerControles(ctx) {
   const { raiz, cuenta } = ctx;
-  const ordinario = (ruta, comoCarpeta) => {
-    const t = tipo(ruta);
-    if (t === null) return null;
-    if (!(comoCarpeta ? t.isDirectory() : t.isFile()) || ctx.dispositivo(t) !== ctx.dev) { cuenta.incompleto = true; return null; }
-    return t;
-  };
   const carpetaVolumen = join(raiz, "volumen");
-  const hayCarpeta = ordinario(carpetaVolumen, true) !== null;
-  const hayEstado = hayCarpeta && ordinario(join(carpetaVolumen, "estado.json"), false) !== null;
+  const hayCarpeta = ordinario(ctx, carpetaVolumen, true) !== null;
+  const hayEstado = hayCarpeta && ordinario(ctx, join(carpetaVolumen, "estado.json"), false) !== null;
   const t = hayCarpeta ? tipo(join(carpetaVolumen, "hogar.sparsebundle")) : null;
   const imagen = t === null ? "ausente" : t.isDirectory() && ctx.dispositivo(t) === ctx.dev ? "carpeta" : "otra-cosa";
-  const hayPuntero = ordinario(join(raiz, "hogar-actual"), false) !== null;
   if (cuenta.incompleto) return null;
-  const estado = hayEstado ? leerEstadoVolumen(raiz) : null;
-  if (hayPuntero) {
-    const id = leerPuntero(raiz);
-    ordinario(join(raiz, "hogares"), true);
-    ordinario(join(raiz, "hogares", id), true);
-  }
-  return cuenta.incompleto ? null : { estado, imagen };
+  return { estado: hayEstado ? leerEstadoVolumen(raiz) : null, imagen };
+}
+
+/**
+ * The household that is not in the volume: the pointer and each folder down to the generation must be ordinary and on the install's
+ * device, and a folder that fails ends the walk, so nothing below it is asked. (A household in the volume is the other way round: its
+ * generations sit on the volume's own device, which is why this is not asked of it.)
+ */
+function hogarEnClaroAlcanzable(ctx) {
+  const { raiz } = ctx;
+  if (ordinario(ctx, join(raiz, "hogar-actual"), false) === null) return !ctx.cuenta.incompleto;
+  const id = leerPuntero(raiz);
+  if (ordinario(ctx, join(raiz, "hogares"), true) !== null) ordinario(ctx, join(raiz, "hogares", id), true);
+  return !ctx.cuenta.incompleto;
 }
 
 /**
@@ -114,7 +122,7 @@ function leerControles(ctx) {
  * the household: no total is given); `cabe`; `no-cabe-en-el-volumen` (bigger than the standard volume a new one would get);
  * `no-cabe-en-el-disco` (the disk could not hold the copy while the plain household still stands); `volumen-existente` (a volume was
  * already created and its real size is not known without opening it, so the standard size is only an estimate and «cabe» is not
- * promised); `volumen-incoherente` (the volume's state, folder and image do not agree: no capacity is assumed).
+ * promised); `volumen-incoherente` (the volume's state, folder and image do not agree: said before anything about where the household is or how much it needs).
  */
 export function comprobarEspacio({ raiz, libre = (ruta) => { const f = statfsSync(ruta); return f.bavail * f.bsize; }, dispositivo = (t) => t.dev }) {
   raiz = resolve(raiz);
@@ -122,15 +130,16 @@ export function comprobarEspacio({ raiz, libre = (ruta) => { const f = statfsSyn
   const ctx = { raiz, dispositivo, dev: dispositivo(tipo(raiz)), cuenta: { archivos: 0, carpetas: 0, bytes: 0, incompleto: false } };
   const controles = leerControles(ctx);
   if (controles === null) return { veredicto: "inventario-incompleto" };
+  const coherente = controles.estado === null ? controles.imagen === "ausente" : controles.imagen === "carpeta";
+  if (!coherente) return { veredicto: "volumen-incoherente" };
   if (controles.estado?.activo) return { veredicto: "ya-en-volumen", volumen };
+  if (!hogarEnClaroAlcanzable(ctx)) return { veredicto: "inventario-incompleto" };
   const { archivos, carpetas, bytes, incompleto } = inventario(ctx);
   if (incompleto) return { veredicto: "inventario-incompleto" };
   const necesita = bytes + Math.max(MARGEN_MINIMO, Math.ceil(bytes * 0.1));
   const enDisco = libre(raiz);
-  const nuevo = controles.estado === null && controles.imagen === "ausente";
-  const existente = controles.estado !== null && controles.imagen === "carpeta";
-  const veredicto = nuevo
+  const veredicto = controles.estado === null
     ? (necesita > volumen ? "no-cabe-en-el-volumen" : necesita > enDisco ? "no-cabe-en-el-disco" : "cabe")
-    : necesita > enDisco ? "no-cabe-en-el-disco" : existente ? "volumen-existente" : "volumen-incoherente";
+    : necesita > enDisco ? "no-cabe-en-el-disco" : "volumen-existente";
   return { veredicto, archivos, carpetas, bytes, necesita, volumen, libre: enDisco, superaElEstandar: necesita > volumen };
 }

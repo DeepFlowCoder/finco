@@ -6,6 +6,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { lstatSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { syncBuiltinESMExports } from "node:module";
 import { join, relative } from "node:path";
 import { comprobarEspacio } from "./volumen-espacio.mjs";
 import { comprobarVolumen } from "./acciones/datos.mjs";
@@ -122,7 +123,7 @@ test("a volume whose state, folder and image disagree is not taken for a new sta
   const imagenComun = hogar();
   mkdirSync(join(imagenComun, "volumen"));
   writeFileSync(join(imagenComun, "volumen/hogar.sparsebundle"), "no es un paquete");
-  for (const raiz of [sinImagen, imagenSinEstado, imagenComun]) assert.equal(comprobarEspacio({ raiz, libre: () => 500 * GB }).veredicto, "volumen-incoherente");
+  for (const raiz of [sinImagen, imagenSinEstado, imagenComun]) assert.deepEqual(comprobarEspacio({ raiz, libre: () => 500 * GB }), { veredicto: "volumen-incoherente" });
 });
 
 test("a linked folder on the way, or another disk inside the household, gives no total", () => {
@@ -179,11 +180,38 @@ test("a link anywhere in the household, even the folder of saved copies, gives n
   assert.deepEqual(comprobarEspacio({ raiz: copias }), { veredicto: "inventario-incompleto" });
 });
 
-test("a household already in the volume is reported as such", () => {
+test("a household in its own volume is reported as such, although its generations sit on the volume's device", () => {
+  const raiz = hogar();
+  mkdirSync(join(raiz, "volumen/hogar.sparsebundle"), { recursive: true });
+  writeFileSync(join(raiz, "volumen", "estado.json"), JSON.stringify({ formato: 1, activo: true }));
+  const ino = lstatSync(join(raiz, "hogares")).ino;
+  const montado = (t) => (t.ino === ino ? -1 : t.dev);
+  assert.deepEqual(comprobarEspacio({ raiz, dispositivo: montado }), { veredicto: "ya-en-volumen", volumen: 64 * GB });
+  const enClaro = hogar();
+  const inoClaro = lstatSync(join(enClaro, "hogares")).ino;
+  assert.equal(comprobarEspacio({ raiz: enClaro, dispositivo: (t) => (t.ino === inoClaro ? -1 : t.dev) }).veredicto, "inventario-incompleto", "another disk under a plain household is not the install's");
+});
+
+test("a state that says «activo» without its image is not a household in the volume", () => {
   const raiz = hogar();
   mkdirSync(join(raiz, "volumen"));
   writeFileSync(join(raiz, "volumen", "estado.json"), JSON.stringify({ formato: 1, activo: true }));
-  assert.equal(comprobarEspacio({ raiz }).veredicto, "ya-en-volumen");
+  assert.deepEqual(comprobarEspacio({ raiz }), { veredicto: "volumen-incoherente" });
+});
+
+test("a folder that is refused ends the walk down to the generation: nothing below it is looked at", () => {
+  const raiz = hogar();
+  const aparte = join(base, `aparte-${n++}`);
+  renameSync(join(raiz, "hogares"), aparte);
+  symlinkSync(aparte, join(raiz, "hogares"));
+  const fs = process.getBuiltinModule("fs");
+  const original = fs.lstatSync;
+  const vistas = [];
+  fs.lstatSync = (ruta, ...resto) => { vistas.push(String(ruta)); return original(ruta, ...resto); };
+  syncBuiltinESMExports();
+  try { assert.equal(comprobarEspacio({ raiz }).veredicto, "inventario-incompleto"); } finally { fs.lstatSync = original; syncBuiltinESMExports(); }
+  assert.ok(vistas.includes(join(raiz, "hogares")), "the refused folder itself was looked at");
+  assert.deepEqual(vistas.filter((r) => r === join(raiz, "hogares", ID)), [], "its child was not asked before the refusal");
 });
 
 test("the check leaves nothing behind: the whole install is the same before and after, down to modes, sizes, times and inodes", () => {
