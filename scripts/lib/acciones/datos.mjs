@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { REGISTRO_DE_IMPORTACION } from "../datos-hogar.mjs";
 import { hogarEnUso } from "../datos-importar.mjs";
 import { rutaHogar } from "../hogar-unidad.mjs";
+import { comprobarEspacio } from "../volumen-espacio.mjs";
 
 /** The record of the last import, or `null` when there is none readable with the expected shape. */
 export function leerImportacion(raiz) {
@@ -27,4 +28,9 @@ export function leerImportacion(raiz) {
 export function hogarConDatos(raiz) {
   if (!raiz) return false;
   try { return !hogarEnUso(raiz).vacio; } catch { return false; }
+}
+
+/** «Comprobar si cabe en el volumen cifrado»: sizes only (`comprobarEspacio` writes nothing). A household it cannot read says so instead of guessing. */
+export function comprobarVolumen(raiz) {
+  try { return comprobarEspacio({ raiz }); } catch { return { veredicto: "no-se-pudo" }; }
 }

@@ -142,6 +142,7 @@ test("§REG-1 · GET /registro: lo que el tablero pide arriba, las tres listas, 
     for (const p of [/<script/i, /<link/i, /\bsrc=/i, /url\(/i, /:\/\//, /\son[a-z]+=/i]) assert.doesNotMatch(r.cuerpo.replace(ETIQUETAS_DE_APP, ""), p);
     for (const [, href] of r.cuerpo.matchAll(/href="([^"]*)"/g)) {
       if (href.startsWith(`${RUTAS.registro}?tablero=`)) assert.match(href, /^\/registro\?tablero=[A-Za-z0-9%()-]+#confirmar-un-dato$/, "el filtro del paso es un token del tablero, jamás un nombre");
+      else if (href.startsWith(`${RUTAS.registro}?volumen=`)) assert.equal(href, "/registro?volumen=comprobar#tus-datos", "the volume check is one fixed token, never a name");
       else if (href.startsWith(`${RUTAS.registro}?`)) assert.match(href, /^\/registro\?de=(todo|los-dos|por-asignar|persona-\d+)$/, "el filtro de I2 es un token, jamás un nombre");
       else if (href.startsWith(`${RUTAS.estados}?`)) assert.match(href, /^\/estados\?cuenta=[0-9a-f]{64}&amp;de=(todo|los-dos|por-asignar|persona-\d+)$/, "PP5: clave opaca, sin etiqueta");
       else if (href.startsWith(`${RUTAS.anotar}?`)) assert.equal(href, "/anotar?via=csv");

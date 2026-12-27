@@ -29,7 +29,7 @@ export const LINEAS_DE_APERTURA = Object.freeze({
   yaAbierto: "volumen: ya estaba abierto",
 });
 
-const TAMANO_POR_DEFECTO = "64g";
+export const TAMANO_POR_DEFECTO = "64g";
 const NOMBRE_DEL_VOLUMEN = "finco-hogar";
 const INTENTOS_DEL_CODIGO = 3;
 
