@@ -33,11 +33,16 @@ export function glosaDeCsv(motivo) {
 }
 
 /**
+ * @typedef {{filas_pdf:number, filas_csv:number, coinciden:number, sin_pareja_pdf:number, sin_pareja_csv:number,
+ *   propuestas:number}} ConteosCsv
+ */
+
+/**
  * @param {Array<{ref:string, fecha:string, monto_centavos:number}>} filas  the statement's rows (credit +, charge −)
  * @param {string[][]} filasCSV  `parseCsv` output; row 0 = headers. The CSV's `Importe` is charge +, credit −.
  * @param {{cuentas?:string[]}} [opts]  when given and the CSV has a `Cuenta` column, only those accounts count
- * @returns {{ok:true, propuestas:Array<{ref,centavos,por}>, acusadas:string[], conteos:object}
- *   | {ok:false, motivo:string, conteos?:object}}
+ * @returns {{ok:true, propuestas:Array<{ref,centavos,por}>, acusadas:string[], conteos:ConteosCsv}
+ *   | {ok:false, motivo:string, conteos?:ConteosCsv}}
  */
 export function proponerDesdeCsv(filas, filasCSV, { cuentas } = {}) {
   const header = filasCSV?.[0] || [];
