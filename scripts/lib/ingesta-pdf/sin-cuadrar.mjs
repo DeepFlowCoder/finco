@@ -1,3 +1,4 @@
+// @ts-check
 // ingesta-pdf/sin-cuadrar — the load lane for a statement whose movements do not add up to the totals it
 // prints, entered only by the person's own decision (`--cargar-sin-cuadrar`, FINC-322). It never fixes a
 // row and never certifies: the statement enters with its mark, no balance assertion and no observed balance.

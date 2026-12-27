@@ -1,3 +1,4 @@
+// @ts-check
 // ingesta-pdf/carril-csv — the lane for a month the totals reject when the person attaches the bank's
 // CSV (`--csv`): the CSV proposes amounts and the same arbiter as every other lane decides, all or
 // nothing. A month that does not reconcile exactly keeps its rejection and writes nothing.
@@ -15,6 +16,9 @@ import { proponerDesdeCsv, glosaDeCsv } from "../csv-de-referencia.mjs";
 // still decide to load the month marked, so the refusal is reported and the lane returns instead of exiting.
 class CsvNoResuelve extends Error {}
 
+/** @typedef {{ ok: false, motivo: string }} Negativa */
+
+/** @returns {never} */
 function negar(motivo, extra = "", { seguir = false } = {}) {
   const g = glosaDeCsv(motivo);
   if (seguir) {
@@ -56,7 +60,7 @@ function carrilCsv({ args, perfil, r, totales, ver, sub, diagnostico, veredicto 
   const allow = cargarAllowlistCuentas(RUTA_ALLOWLIST);
   if (!allow.ok && allow.motivo !== "archivo-ausente") negar("allowlist-ilegible", "", { seguir });
   const prop = proponerDesdeCsv(r.filas, filasCSV, { cuentas: allow.ok ? allow.cuentas : undefined });
-  if (!prop.ok) negar(prop.motivo, "", { seguir });
+  if (!prop.ok) negar(/** @type {Negativa} */ (prop).motivo, "", { seguir });
 
   const arbitraje = arbitrarPorElCuadre({ filas: r.filas, propuestas: prop.propuestas, acusadas: prop.acusadas, totales });
   if (!arbitraje.resuelto) negar(arbitraje.motivo, ` (${prop.conteos.propuestas} fila(s) propuesta(s) por el CSV)`, { seguir });
