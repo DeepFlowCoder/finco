@@ -21,6 +21,7 @@ import { dirname, join } from "node:path";
 import { request } from "node:http";
 import { entornoConLaunchctlDeUtileria } from "../../tests/herramientas/launchctl-de-utileria.mjs";
 import { puertoDeDescarte } from "../../tests/herramientas/puerto-de-descarte.mjs";
+import { archivosDelReceptor } from "../../tests/herramientas/fuente-receptor.mjs";
 
 import { REFERENTE_DE_PORTERO, envolver } from "./pagina-local.mjs";
 import { paginaCodigo, paginaNegada, paginaApagada as apagadaPagos } from "./pagos-app.mjs";
@@ -38,7 +39,7 @@ test("§REF-1 · la política es `same-origin`, escrita UNA vez en el fuente", (
   assert.equal(REFERENTE_DE_PORTERO, "same-origin");
   // Una definición: el literal vive en `pagina-local.mjs` y en ningún otro módulo de las superficies.
   for (const rel of [
-    "scripts/onboarding-formulario.mjs", "scripts/lib/app-local/pantallas/huecos.mjs", "scripts/lib/pagos-app.mjs",
+    ...archivosDelReceptor().map(([rel]) => rel), "scripts/lib/app-local/pantallas/huecos.mjs", "scripts/lib/pagos-app.mjs",
     "scripts/lib/pagos-pantalla.mjs", "scripts/lib/app-local/pantallas/marco.mjs",
     ...readdirSync(join(RAIZ, "scripts", "lib", "app-local")).filter((f) => /^contrato.*\.mjs$/.test(f)).map((f) => `scripts/lib/app-local/${f}`),
   ]) assert.doesNotMatch(codigoDe(rel), /"same-origin"/, `${rel} escribe su propia copia de la política`);
@@ -74,8 +75,8 @@ test("§REF-3 · las páginas que se pueden dibujar sin modelo llevan el `<meta>
 test("§REF-4 · the receiver: every surface judges the Origin, so the policy is ONE and it is the porter's", () => {
   const c = codigoDe("scripts/onboarding-formulario.mjs");
   assert.match(c, /const POLITICA_DE_REFERENTE = REFERENTE_DE_PORTERO;/);
-  // Every response header comes from that constant, not from a loose literal.
-  assert.doesNotMatch(c, /"referrer-policy": "/);
+  // Every response header comes from that constant, not from a loose literal, in the receiver and its parts.
+  for (const [rel] of archivosDelReceptor()) assert.doesNotMatch(codigoDe(rel), /"referrer-policy": "/, rel);
 });
 
 test("§REF-5 · EL GUARD NO SE AFLOJÓ: `Origin: null` sigue siendo foráneo, con o sin pistas de mismo origen", () => {

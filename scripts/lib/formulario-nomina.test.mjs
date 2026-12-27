@@ -26,6 +26,7 @@ import { CAMPOS_INGRESO, CAMPOS_PRESTACION, RE_DISPONE_EN } from "./perfil-labor
 import { CAMPOS_GASTO_FIJO } from "./gasto-fijo.mjs";
 import { FUENTES_QUE_VERIFICAN } from "./verificacion.mjs";
 import { RECEPTOR_EXENTO, ARNES_EXENTO, auditarImports } from "./onboarding-privacy.mjs";
+import { fuenteDeLaFamilia, fuenteDeLaParte } from "../../tests/herramientas/fuente-receptor.mjs";
 import { recordatorioDeGastos } from "./recordatorio-gastos.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -737,7 +738,7 @@ test("only the exempt receiver (app) and the rehearsal server (dev, named apart)
 test("el receptor escucha en 127.0.0.1 y NUNCA en 0.0.0.0 (servir sin interfaz ya publicó .git una vez)", () => {
   const codigo = readFileSync(join(RAIZ, "scripts", "onboarding-formulario.mjs"), "utf8");
   assert.match(codigo, /servidor\.listen\(puerto, "127\.0\.0\.1"/);
-  assert.ok(!/0\.0\.0\.0/.test(codigo.replace(/^\s*\/\/.*$/gm, "")), "ni siquiera como opción");
+  assert.ok(!/0\.0\.0\.0/.test(fuenteDeLaFamilia().replace(/^\s*\/\/.*$/gm, "")), "ni siquiera como opción");
 });
 
 test("el receptor es de UN SOLO USO: cierra en cuanto el envío se guarda, y tiene reloj", () => {
@@ -797,8 +798,8 @@ test("§N1 enm · la etiqueta se cruza ANTES de escuchar y ANTES de publicar, no
   const gate = codigo.indexOf("exigirEtiquetaValida();\n\n// --- El reloj");
   const listen = codigo.indexOf("servidor.listen(");
   assert.ok(gate > 0 && gate < listen, "el cruce de la etiqueta tiene que correr antes de listen()");
-  assert.ok(!/avisarSiLaEtiquetaNoEsUnParticipante/.test(codigo), "el aviso tardío no puede sobrevivir al lado del guard");
-  assert.match(codigo, /process\.exit\(2\)/, "una etiqueta inexistente es un ERROR, no una nota");
+  assert.ok(!/avisarSiLaEtiquetaNoEsUnParticipante/.test(fuenteDeLaFamilia()), "el aviso tardío no puede sobrevivir al lado del guard");
+  assert.match(fuenteDeLaParte("formulario"), /function exigirEtiquetaValida\(\) \{[\s\S]*?process\.exit\(2\);\n  \}/, "una etiqueta inexistente es un ERROR, no una nota");
 
   // Y `ops/formulario.sh` lo corre ANTES de `tailscale serve` y del "ABRÍ ESTO EN SU TELÉFONO":
   // después de eso el teléfono ya cambió de manos. Un solo juez, usado dos veces.

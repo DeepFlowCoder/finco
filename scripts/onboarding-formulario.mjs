@@ -134,18 +134,19 @@ import { createServer } from "node:http";
 import { execFileSync } from "node:child_process";
 import { randomUUID, randomBytes } from "node:crypto";
 import { apretarAlArrancar, MODO_CARPETA as MODO_DIR, MODO_ARCHIVO } from "./lib/permisos-hogar.mjs";
-import { writeFileSync, readFileSync, existsSync, mkdirSync, chmodSync, rmSync, statSync, lstatSync, renameSync } from "node:fs";
+import { writeFileSync, readFileSync, existsSync, mkdirSync, chmodSync, rmSync, statSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   planDeEnvio, resumenDePlan, borradorDeCuerpo, valoresDeBorrador, bloquesQueExigeElBorrador,
-  resumenDeBorrador, archivoDeBorrador, borradoresCaducados, SECCIONES, DIR_BORRADORES, BORRADOR_CADUCA_DIAS,
+  resumenDeBorrador, borradoresCaducados, SECCIONES, BORRADOR_CADUCA_DIAS,
 } from "./lib/formulario-nomina.mjs";
 import { paginaFormulario, paginaAcuse, paginaRechazo, paginaParcial, plantillaMarkdown, horaDeReloj, selloDeReloj }
   from "./lib/formulario-nomina-paginas.mjs";
+import { crearPiezasDelFormulario } from "./lib/receptor-formulario.mjs";
+import { anunciarEncendido } from "./lib/receptor-encendido.mjs";
 import { leerRecordatorioDeDisco } from "./lib/recordatorio-disco.mjs";
-import { abrirLedgerLectura, leerCuentas, leerParticipantes } from "./lib/ledger.mjs";
-import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
+import { parseArgs } from "./lib/receptor-argumentos.mjs";
 import { exigirDbStoreParejos } from "./lib/escritura-real.mjs";
 // Los hijos que la app lanza (los `set-*`, `verificar marcar`, `señalar`) viven en este registro, y
 // `apagar` los cancela; la raíz de los estados de cuenta es la de «Los Huecos» de la app.
@@ -153,7 +154,7 @@ import { cancelarEjecuciones, raizEstados } from "./lib/verificar-receptor.mjs";
 import { REFERENTE_DE_PORTERO } from "./lib/pagina-local.mjs";
 // LA CUARTA. La puerta entera vive allá, sin socket.
 import {
-  manejarPagos, crearPuerta, codigoParaLeer, RUTAS_PAGOS, ESPERA_PAGOS, TECHO_PAGOS, CSP_PAGOS,
+  manejarPagos, crearPuerta, RUTAS_PAGOS, ESPERA_PAGOS, TECHO_PAGOS, CSP_PAGOS,
 } from "./lib/pagos-app.mjs";
 import { leerTableroHogar } from "./lib/tablero-hogar-disco.mjs";
 // «TU GASTO» AGREGADO para la permanente (D-GASTO 2026-11-11, respuesta 3; jamás comercios).
@@ -162,16 +163,12 @@ import { leerGastoTelefono } from "./lib/gasto-telefono-disco.mjs";
 import { crearJuezPermanente } from "./lib/sesiones-disco.mjs";
 import { crearQuienEs, PUERTO_TABLERO, RUTAS_TABLERO, TOPE_WHOIS_MS } from "./lib/tablero-siempre.mjs";
 // LA QUINTA: la app local. El despacho, el portero (juez PURO) y la lectura de insumos viven allá.
-import { manejar as manejarAppLocal } from "./lib/app-local/app.mjs";
+import { exigirLaAppLocal, crearDespachoAppLocal } from "./lib/receptor-app-local.mjs";
 import { peticionEsLocal, nombreDeMaquina } from "./lib/origen-local.mjs";
 import { juzgar as juzgarAppLocal, cabeceraDeSesion, MOTIVOS_DE_PORTERO, VIGENCIA_ENTRADA_MS, MAX_SESIONES } from "./lib/app-local/portero.mjs";
-import { PUERTO_APP, RUTA_DE_ENTRADA, CSP_APP_LOCAL, RUTAS as RUTAS_APP, RUTAS_CSV_ACTIVIDAD } from "./lib/app-local/contrato.mjs";
-import { TOPE_DEL_CUERPO as TOPE_RECEPCION_PDF } from "./lib/recepcion-pdf.mjs"; import { hardenServer, FRAME_HEADERS } from "./lib/server-hardening.mjs";
-import { leerInsumos as leerInsumosAppLocal, destinoDeEntrada } from "./lib/app-local/insumos.mjs";
-// «¿Quién eres?» en la Mac (recibo 0396): la lista de P1, un juez PURO y su pantalla.
-import { juzgarQuienMac, eleccionesDeLaMac, quienDeLaMac, MOTIVOS_DE_QUIEN } from "./lib/app-local/quien-mac.mjs";
-import { paginaQuienEres, caraEnLaMac } from "./lib/app-local/pantallas/quien.mjs";
-import { leerPersonas } from "./lib/hogar-disco.mjs";
+import { PUERTO_APP, RUTA_DE_ENTRADA, CSP_APP_LOCAL } from "./lib/app-local/contrato.mjs";
+import { hardenServer, FRAME_HEADERS } from "./lib/server-hardening.mjs";
+import { destinoDeEntrada } from "./lib/app-local/insumos.mjs";
 import { RUTA_LOCAL } from "./lib/categorizacion-local.mjs";
 import { RUTA_APLICADO } from "./lib/categorizacion-aplicado.mjs";
 import { RUTA_SESION } from "./lib/grupos-residuo.mjs";
@@ -205,52 +202,6 @@ const TECHO_SEGUNDOS = 7200;   // 2 h desde el encendido, pase lo que pase
 // de corrección con OCR pasa de las dos horas. Es del modo, no la constante global.
 const TECHO_SEGUNDOS_APP_LOCAL = 14400; // 4 h
 const CUERPO_MAX = 64 * 1024;  // un formulario de ~40 campos no llega ni a 4 KB; el resto se corta
-
-// LISTA BLANCA de banderas (regla dura del repo, recibo 0099). Una bandera desconocida cae al
-// default y sale con exit 0 y aspecto normal — el instrumento mintiendo en la dirección que
-// tranquiliza. Acá sería peor: `--puertoo 9000` dejaría al capitán mirando un puerto que nadie
-// sirve mientras el receptor escucha en otro.
-const BANDERAS = new Set([
-  "etiqueta", "puerto", "espera", "prestaciones", "tarjetas", "gastos", "eventos",
-  "db", "store", "html", "plantilla", "taxonomia",
-  "comprobar", "sin-participante", "borrador", "borrar-borrador",
-  // Las dos superficies de huecos RETIRADAS (recibo 0319): se reconocen sólo para negarse por nombre.
-  "verificar", "huecos-app",
-  // La raíz de los estados de cuenta y los perfiles de `señalar`: los usa «Los Huecos» de la app.
-  "estados", "perfiles",
-  // El permiso de montos del proceso de la puerta histórica de pagos (sólo arneses).
-  "montos",
-  // La cuarta: la puerta de «Pagos y deuda». El nombre y la cuenta de la tailnet van JUNTOS o no
-  // van; `--raiz` es la raíz de la cobertura (las pruebas no leen `data/`, como `pagos --raiz`).
-  "pagos", "tailnet-host", "tailnet-usuario", "raiz",
-  // La quinta: la app local. `--entrada` es dónde deja la URL de un solo uso; las otras tres son
-  // los archivos del capitán que la categorización escribe (los mismos nombres que en los CLI).
-  "app", "entrada", "local", "reclasificaciones", "sesion", "bitacora",
-  // …y el registro de lo aplicado al libro (D9, recibo 0335), que escribe `categorizar --aplicado`.
-  "aplicado",
-  // …y el store de las ETIQUETAS (recibo 0346), el cuarto archivo que la categorización escribe.
-  "etiquetas",
-  // La sexta: la puerta permanente. `--sesiones` y `--enrolar` son los dos archivos del juez
-  // (el de las sesiones y el de la ventana); el nombre y la cuenta de la tailnet, los de `--pagos`.
-  "tablero", "sesiones", "enrolar", "hogar", "hogar-dir",
-  // The standalone form's own tailnet machine name (the phone's Host), not a flag of the permanent door.
-  "nombre-formulario",
-]);
-// Banderas SIN valor. Sin esta lista se comerían el siguiente token como si fuera su valor y el
-// argumento de atrás desaparecería en silencio (mismo criterio que `onboarding-mantenimiento`).
-const BOOLEANAS = new Set(["comprobar", "sin-participante", "borrar-borrador", "verificar", "huecos-app", "montos", "pagos", "app", "tablero", "hogar"]);
-
-function parseArgs(argv) {
-  const out = {};
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (!a.startsWith("--")) { console.error(`onboarding-formulario: argumento no reconocido: ${a}`); process.exit(2); }
-    const k = a.slice(2);
-    if (!BANDERAS.has(k)) { console.error(`onboarding-formulario: ${mensajeBanderaDesconocida(a, BANDERAS)}`); process.exit(2); }
-    out[k] = BOOLEANAS.has(k) ? true : argv[++i];
-  }
-  return out;
-}
 
 const args = parseArgs(process.argv.slice(2));
 
@@ -406,26 +357,12 @@ for (const s of SECCIONES.filter((x) => x.repetible)) {
   bloques[s.parametro] = n;
 }
 
+const { rutaDeBorrador, etiquetasDeCuentas, exigirEtiquetaValida, ejecutar } = crearPiezasDelFormulario({ args, etiqueta, dbPath, CLI_MANTENIMIENTO });
+
 // --- El borrador on-device -----------------------------------------------------
 // Lo único de este archivo que escribe valores a disco. Todo lo demás pasa por el CLI de
 // mantenimiento. Ni una de estas funciones IMPRIME un valor: sólo nombres de control y conteos.
 
-/**
- * La ruta del borrador. Por default se deriva de la etiqueta con el saneo de
- * `archivoDeBorrador` (que RECHAZA lo que no produce un nombre seguro, en vez de caer a un
- * default que mezclaría dos personas en un archivo). `--borrador <ruta>` existe para poder
- * falsarlo contra `/tmp` sin tocar `data/`.
- */
-function rutaDeBorrador() {
-  if (args.borrador) return args.borrador;
-  try {
-    return rutaHogar(join(DIR_BORRADORES, archivoDeBorrador(etiqueta)));
-  } catch {
-    console.error(`onboarding-formulario: la etiqueta '${etiqueta}' no produce un nombre de archivo seguro para el borrador.`);
-    console.error("  usa una etiqueta con letras, números, guión o guión bajo (o pasa --borrador <ruta>).");
-    process.exit(2);
-  }
-}
 // `null` en la página de huecos: ahí NO hay borrador, y la ausencia es la decisión (ver la
 // cabecera). Todo lo que lo toca comprueba primero, para que no exista un camino en el que un
 // `null` se convierta en una ruta plausible.
@@ -495,87 +432,6 @@ function guardarBorrador(cuerpo) {
   if (!b.campos.length) { console.log("  ◇ el envío llegó vacío: no hay nada que guardar (lo que ya había sigue en pie)"); return b; }
   escribirBorrador(refrescarBorrador(), `${JSON.stringify({ etiqueta, guardado_en: new Date().toISOString(), valores: b.valores }, null, 2)}\n`, { modoDir: MODO_DIR, modoArchivo: MODO_ARCHIVO });
   return b;
-}
-
-/**
- * Las etiquetas de las cuentas que EXISTEN. `validarPrestacion` es fail-closed contra ellas, así
- * que ofrecerlas como lista evita un callejón sin salida en su teléfono. Son ETIQUETAS —la misma
- * frontera de `ops/perfil.sh ver`—, ni un peso. Sin base todavía, la lista va vacía y el campo
- * queda sin opciones, que es la respuesta honesta.
- */
-function etiquetasDeCuentas() {
-  if (!existsSync(dbPath)) return [];
-  try {
-    return leerCuentas(abrirLedgerLectura(dbPath)).map((c) => c.etiqueta);
-  } catch {
-    return []; // base sin migrar todavía: no hay cuentas que ofrecer, y no es un error
-  }
-}
-
-/**
- * LA ETIQUETA SE CAZA ANTES DE ABRIR NADA. Enmienda 2026-09-05, y costó una sesión entera.
- *
- * `tarjeta.titular` y `prestamo.titular` NO se guardan como texto: `persistirModelo` los
- * resuelve contra las etiquetas de `participante`, y lo que no encuentra cae a
- * `participante_id = NULL` ("mancomunada/desconocido"). El CLI reporta `campos=[…,titular,…]`
- * igual, así que una etiqueta que no corresponde a un participante deja las tarjetas de ella
- * SIN dueño, con salida de aspecto normal.
- *
- * Esto YA se avisaba — pero el aviso salía DESPUÉS del banner de encendido, se lo llevaba el
- * scroll, y nadie lo leyó hasta que el formulario ya estaba lleno y enviado con la etiqueta
- * equivocada. **Un aviso que llega cuando el error ya no se puede corregir no es un aviso: es
- * un registro.** Ahora es un RECHAZO, y ocurre antes de escuchar, antes de publicar en la
- * tailnet y antes de que el teléfono cambie de manos — que es el único momento en que
- * corregirlo cuesta teclear otra palabra.
- *
- * La salida está NOMBRADA (`--sin-participante`), no cerrada: un ingreso cuyo titular no es
- * participante del modelo es legítimo (alguien sin tarjetas propias que atribuir). Lo que no
- * puede pasar es que sea el DEFAULT silencioso.
- *
- * @returns {{ok:boolean, motivo:string|null, participantes:string[]}} — leak-safe: nombres del
- *   modelo, que es la misma frontera de `ops/perfil.sh ver`.
- */
-function comprobarEtiqueta() {
-  if (!existsSync(dbPath)) return { ok: true, motivo: "sin-base", participantes: [] };
-  let nombres = [];
-  try {
-    nombres = leerParticipantes(abrirLedgerLectura(dbPath)).map((p) => p.nombre);
-  } catch {
-    return { ok: true, motivo: "base-sin-migrar", participantes: [] }; // no hay nada que cruzar
-  }
-  if (!nombres.length) return { ok: true, motivo: "modelo-sin-participantes", participantes: [] };
-  if (nombres.includes(etiqueta)) return { ok: true, motivo: null, participantes: nombres };
-  return { ok: false, motivo: "etiqueta-no-es-participante", participantes: nombres };
-}
-
-/** Imprime el veredicto y, si es rechazo, ABORTA (salvo `--sin-participante`). */
-function exigirEtiquetaValida() {
-  const r = comprobarEtiqueta();
-  if (r.ok && r.motivo == null) {
-    console.log(`onboarding-formulario: etiqueta OK — '${etiqueta}' es participante del modelo.`);
-    return r;
-  }
-  if (r.ok) {
-    console.log(`onboarding-formulario: etiqueta '${etiqueta}' sin cruzar — ${r.motivo} (no hay contra qué compararla todavía).`);
-    return r;
-  }
-  const linea = (s) => (args["sin-participante"] ? console.log(s) : console.error(s));
-  linea("");
-  linea(`  ✗ ETIQUETA RECHAZADA — '${etiqueta}' no es un participante del modelo.`);
-  linea(`      participantes que existen: ${r.participantes.join(", ")}`);
-  linea("      el INGRESO entraría bien (se llavea por su propia etiqueta), pero las TARJETAS");
-  linea("      quedarían SIN dueño: `titular` se resuelve contra participante y lo que no");
-  linea("      coincide cae a NULL, sin ruido.");
-  linea("");
-  if (args["sin-participante"]) {
-    console.log("      --sin-participante: sigues bajo tu propio riesgo, y queda dicho acá arriba.");
-    return r;
-  }
-  console.error(`      arreglo: vuelve a abrirlo con una de esas etiquetas, p.ej.`);
-  console.error(`        ops/formulario.sh abrir ${r.participantes[0]}`);
-  console.error("      si de verdad quieres un ingreso que NO es de ningún participante:");
-  console.error("        agrega --sin-participante (y sus tarjetas quedarán sin dueño).");
-  process.exit(2);
 }
 
 // --- El tercer modo que NO escucha: comprobar la etiqueta y nada más ------------
@@ -731,25 +587,7 @@ const RUTAS_APP_LOCAL = MODO_APP_LOCAL ? {
   revisiones: rutaHogar(join("data", "revisiones-documento.json"), RAIZ_COBERTURA_APP), actividadAllowlist: rutaHogar("config/oraculo-cuentas.json", RAIZ_COBERTURA_APP), ocultarMontos: rutaHogar(join("data", "ocultar-montos"), RAIZ_COBERTURA_APP),
 } : null;
 const ARCHIVO_ENTRADA = MODO_APP_LOCAL ? args.entrada : null;
-if (MODO_APP_LOCAL) {
-  const negar = (motivo, glosa) => {
-    console.error(`onboarding-formulario: RECHAZADO — [${motivo}] ${glosa}`);
-    process.exit(2);
-  };
-  if (!ARCHIVO_ENTRADA) negar("app-sin-entrada", "--app pide --entrada <archivo> (lo pasa `sh ops/app.sh abrir`): sin ella nadie podría entrar.");
-  let dir;
-  try { dir = statSync(dirname(ARCHIVO_ENTRADA)); } catch { negar("entrada-sin-directorio", "el directorio de --entrada no existe."); }
-  if (!dir.isDirectory()) negar("entrada-sin-directorio", "el directorio de --entrada no es un directorio.");
-  if (typeof process.getuid === "function" && dir.uid !== process.getuid()) negar("entrada-directorio-ajeno", "el directorio de --entrada no es tuyo.");
-  if ((dir.mode & 0o077) !== 0) negar("entrada-directorio-abierto", "el directorio de --entrada tiene que ser 0700: otro usuario podría leer la entrada.");
-  try {
-    if (lstatSync(ARCHIVO_ENTRADA).isSymbolicLink()) negar("entrada-es-enlace", "--entrada es un enlace simbólico: no se escribe a través de uno.");
-  } catch { /* no existe: es lo esperado */ }
-  const li = leerInsumosAppLocal(RUTAS_APP_LOCAL, { hoy: hoyLocal() });
-  if (!li.ok) negar(li.motivo, `no se pueden leer los insumos de la app${li.errores ? `: [${li.errores.join(", ")}]` : ""}.`);
-  // Leak-safe: un CONTEO, ni una descripción ni un importe.
-  console.log(`onboarding-formulario: app local OK — ${li.insumos.ledger.texto.length} movimiento(s) en el ledger · ${li.insumos.reglasLocales.length} regla(s) local(es).`);
-}
+if (MODO_APP_LOCAL) exigirLaAppLocal({ ARCHIVO_ENTRADA, RUTAS_APP_LOCAL });
 
 // LA ETIQUETA, ANTES DE ABRIR EL PUERTO. Va acá y no en el callback de `listen` a propósito:
 // después de escuchar, el error ya no se puede corregir sin volver a empezar. La página de
@@ -856,32 +694,6 @@ function responder(res, codigo, cuerpo, tipo = "text/html; charset=utf-8", extra
 }
 
 /**
- * Ejecuta el plan por el carril auditado. Un paso por invocación, en orden (la prestación y la
- * tarjeta cuelgan del ingreso, que tiene que existir antes).
- *
- * NUNCA imprime `paso.args`: ahí van los montos. Lo que sale es lo que devuelve el CLI, que ya
- * es leak-safe por contrato, más el resumen por nombres de campo.
- */
-function ejecutar(plan) {
-  const guardados = [];
-  const fallidos = [];
-  for (const paso of plan.pasos) {
-    try {
-      const salida = execFileSync(process.execPath, [CLI_MANTENIMIENTO, ...paso.args], {
-        encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
-      });
-      process.stdout.write(salida);
-      guardados.push(`${paso.entidad}/${paso.etiqueta}`);
-    } catch (e) {
-      // El CLI de mantenimiento rechaza con categorías + el arreglo concreto, ambos leak-safe.
-      process.stderr.write(String(e.stderr ?? ""));
-      fallidos.push(`${paso.entidad}/${paso.etiqueta}`);
-    }
-  }
-  return { guardados, fallidos };
-}
-
-/**
  * EL DESPACHO DE LA PUERTA DE PAGOS. Sólo TRANSPORTE: lee un cuerpo
  * chico, se lo pasa a `manejarPagos` (`lib/pagos-app.mjs`, sin red) con las cabeceras tal cual, y
  * escribe lo que devuelva. El reloj se reinicia SÓLO si la app dice que hubo señal de vida (una
@@ -944,8 +756,6 @@ function despacharPagos(req, res, ruta) {
 let ENTRADA = null;
 // Each authenticated visit owns its chosen identity and its in-memory CFO conversation.
 const SESIONES = new Map();
-// La lista de personas de P1, la MISMA de --hogar; con `--raiz` de descarte, la de descarte.
-const DIR_PERSONAS_MAC = join(RAIZ_COBERTURA_APP, "data", "hogar");
 // Toda respuesta de la app lleva `nosniff` además de las cabeceras de siempre (§6.7).
 // Y SU CSP, la del receptor más `img-src 'self'` (D4, §6.5): el recorte del renglón del PDF se sirve
 // desde este mismo origen. SÓLO en este modo; las demás superficies siguen sin cargar nada.
@@ -994,104 +804,10 @@ function rechazarEnLaPuerta(res, metodo, ruta, motivo) {
     "text/html; charset=utf-8", CABECERAS_APP_LOCAL);
 }
 
-/**
- * EL DESPACHO de la app local: SÓLO transporte. Lee el cuerpo (sólo formularios: no hay API JSON,
- * D2), se lo pasa a `manejar` (`lib/app-local/app.mjs`, sin red) y escribe lo que devuelva. A la
- * terminal va `método ruta → código`: ni el cuerpo de la petición ni el de la respuesta, que llevan
- * los valores del capitán.
- */
-function despacharAppLocal(req, res, ruta, consulta, sesion) {
-  const trozos = [];
-  // I4 (recibo 0392): la recepción de PDF es la ÚNICA ruta multipart, con el techo del lote. Pasado el
-  // techo no se guarda un byte más; se drena hasta 4× para poder CONTESTAR 413 dicho, y más allá se corta.
-  const esRecepcion = ruta === RUTAS_APP.estadosRecibirGuardar && req.method === "POST";
-  const limite = esRecepcion ? TOPE_RECEPCION_PDF
-    : RUTAS_CSV_ACTIVIDAD.includes(ruta) ? 3 * 1024 * 1024 + CUERPO_MAX : CUERPO_MAX;
-  let bytes = 0;
-  let excedido = false;
-  req.on("data", (t) => {
-    bytes += t.length;
-    if (bytes > limite) {
-      excedido = true;
-      if (!esRecepcion || bytes > 4 * limite) req.destroy();
-      return;
-    }
-    trozos.push(t);
-  });
-  req.on("end", () => {
-    const tipo = req.headers["content-type"] || "";
-    if (esRecepcion) {
-      if (!/^multipart\/form-data\s*;/i.test(tipo)) {
-        console.error(`  ✗ ${req.method} ${ruta} → 415 [solo-formularios]`);
-        return responder(res, 415, "<!doctype html><meta charset=utf-8><title>415</title><h1>Sólo formularios</h1><p>Esta app no tiene API: se usa desde su pantalla.</p>",
-          "text/html; charset=utf-8", CABECERAS_APP_LOCAL);
-      }
-      return entregarAppLocal(res, req.method, ruta, consulta, {}, { tipo, cuerpo: excedido ? null : Buffer.concat(trozos), excedido }, sesion);
-    }
-    const crudo = Buffer.concat(trozos).toString("utf8");
-    const esFormulario = /^application\/x-www-form-urlencoded/i.test(tipo);
-    if (crudo.trim() !== "" && !esFormulario) {
-      console.error(`  ✗ ${req.method} ${ruta} → 415 [solo-formularios]`);
-      return responder(res, 415, "<!doctype html><meta charset=utf-8><title>415</title><h1>Sólo formularios</h1><p>Esta app no tiene API: se usa desde su pantalla.</p>",
-        "text/html; charset=utf-8", CABECERAS_APP_LOCAL);
-    }
-    const cuerpo = esFormulario ? Object.fromEntries(new URLSearchParams(crudo)) : {};
-    return entregarAppLocal(res, req.method, ruta, consulta, cuerpo, null, sesion);
-  });
-}
-
-/**
- * Le pasa la petición ya leída a la app y escribe lo que devuelva. `archivos` sólo existe en la
- * recepción de PDF (`{tipo, cuerpo, excedido}`); su contenido jamás llega a la terminal.
- */
-function entregarAppLocal(res, metodo, ruta, consulta, cuerpo, archivos, sesion) {
-  const visit = SESIONES.get(sesion);
-  if (!visit) return rechazarEnLaPuerta(res, metodo, ruta, "sin-sesion");
-  // «¿QUIÉN ERES?» (recibo 0396), ANTES de leer el libro: la lista se relee en cada petición y la
-  // persona sale de la SESIÓN, jamás del formulario del acto. Ilegible ⇒ `null` (sólo el capitán).
-  let personas;
-  try { personas = leerPersonas(DIR_PERSONAS_MAC); } catch { personas = null; }
-  const elecciones = eleccionesDeLaMac(personas);
-  const q = juzgarQuienMac({ metodo, ruta, consulta, cuerpo, elegida: visit.person }, elecciones);
-  if (q.accion === "preguntar") {
-    console.log(`  · ${metodo} ${ruta} → 200 (¿quién eres?)`);
-    return responder(res, 200, paginaQuienEres({ elecciones, destino: q.destino, motivo: q.aviso }), "text/html; charset=utf-8", CABECERAS_APP_LOCAL);
-  }
-  if (q.accion === "elegir" || q.accion === "redirigir") {
-    if (q.accion === "elegir" && visit.person !== q.persona.persona) SESIONES.set(sesion, { person: q.persona.persona, cfo: {} });
-    // A la terminal, el MOTIVO: jamás el nombre de quien eligió.
-    console.log(`  · ${metodo} ${ruta} → 303 (${q.accion === "elegir" ? "persona elegida" : "falta elegir"})`);
-    return responder(res, 303, "", "text/html; charset=utf-8", { ...CABECERAS_APP_LOCAL, location: q.location });
-  }
-  if (q.accion === "negar") {
-    console.error(`  ✗ ${metodo} ${ruta} → ${q.codigo} [${q.motivo}]`);
-    return responder(res, q.codigo, `<!doctype html><meta charset=utf-8><title>${q.codigo}</title><h1>No desde esta persona</h1>`
-      + `<p>${MOTIVOS_DE_QUIEN[q.motivo]} (<code>${q.motivo}</code>). <a href="/quien">¿Quién eres?</a></p>`, "text/html; charset=utf-8", CABECERAS_APP_LOCAL);
-  }
-  const persona = q.persona;
-  // Un acto que escribe por un CLI HIJO (P6, «ya lo pagué») devuelve una PROMESA: el hijo corre
-  // con su techo (`correr`) sin bloquear el receptor. Los demás devuelven el resultado ya hecho.
-  let r;
-  try {
-    r = manejarAppLocal({
-      metodo, ruta, consulta, cuerpo, archivos,
-      ctx: { rutas: RUTAS_APP_LOCAL, cfoVisit: visit.cfo, bitacora: args.bitacora, raiz: RAIZ_COBERTURA_APP, adelanto: ADELANTO_APP, apagar: (motivo) => apagar(motivo, 0), agentes: { via: "app-local" }, disco: {},
-        ...(persona ? { quien: quienDeLaMac(persona), persona: { persona: persona.persona, nombre: persona.nombre, rol: persona.rol } } : {}) },
-    });
-  } catch (e) {
-    return falloDelReceptor(res, e);
-  }
-  Promise.resolve(r).then((x) => {
-    console.log(`  · ${metodo} ${ruta} → ${x.codigo}`);
-    // A 303 carries the next GET location, including after a chat submission.
-    // Con persona elegida, la página gana su cara: el capitán su nombre, la pareja además sin los
-    // botones que el servidor le negaría (el 403 de arriba sigue siendo la cerradura).
-    const html = persona && typeof x.cuerpo === "string" && String(x.tipo ?? "text/html").startsWith("text/html");
-    responder(res, x.codigo, html ? caraEnLaMac(x.cuerpo, persona) : x.cuerpo, x.tipo, { ...CABECERAS_APP_LOCAL, ...(x.cabeceras || {}) });
-    if (typeof x.despues === "function") res.on("finish", x.despues);
-  }, (e) => falloDelReceptor(res, e));
-  return undefined;
-}
+const { despacharAppLocal } = crearDespachoAppLocal({
+  args, SESIONES, CABECERAS_APP_LOCAL, RUTAS_APP_LOCAL, RAIZ_COBERTURA_APP, ADELANTO_APP, CUERPO_MAX,
+  apagar, responder, rechazarEnLaPuerta, falloDelReceptor,
+});
 
 const servidor = createServer((req, res) => {
   const ruta = (req.url || "/").split("?")[0];
@@ -1240,58 +956,7 @@ apretarAlArrancar(RAIZ_COBERTURA_APP); // before the first request: modes wider 
 if (MODO_APP_LOCAL) holdForWindow(RAIZ_COBERTURA_APP, servidor);
 servidor.listen(puerto, "127.0.0.1", () => {
   const cuando = reiniciarReloj(false);
-  console.log("");
-  console.log("  ███ ENCENDIDO — el receptor está escuchando");
-  const quien = MODO_TABLERO ? "el TABLERO del teléfono (puerta permanente)" : MODO_PAGOS ? "«Pagos y deuda» (pantalla de sesión)" : MODO_APP_LOCAL ? "la APP LOCAL" : `ingreso '${etiqueta}'`;
-  console.log(`      127.0.0.1:${puerto}  ·  PID ${process.pid}  ·  ${quien}`);
-  if (MODO_TABLERO) {
-    // Sin reloj, sin código impreso (lo abre `ops/tablero.sh enrolar`), sin la cuenta de la tailnet
-    // (esta salida va a `_audit/tablero.log`). Sólo lo que el capitán necesita para ubicarse.
-    console.log(`      ${new Date().toISOString().slice(0, 19)}Z · SIN reloj: la levanta launchd y la apaga sh ops/tablero.sh apagar.`);
-    console.log("      enrolar un teléfono: sh ops/tablero.sh enrolar (el código sale en ESA terminal).");
-    console.log("      sólo lectura; montos visibles con sesión; el registro ve métodos, rutas, códigos y motivos.");
-    console.log("");
-    return;
-  }
-  if (MODO_PAGOS) {
-    console.log(`      se apaga SOLA tras ${espera}s SIN señales de vida (techo: ${TECHO_DEL_MODO}s desde ahora),`);
-    console.log("      o al tercer código fallido. Una petición sin sesión no la mantiene viva.");
-    if (TAILNET_HOST) console.log(`      EN TU TELÉFONO (misma tailnet):  http://${TAILNET_HOST}:${puerto}/`);
-    console.log(`      en esta Mac:                     http://127.0.0.1:${puerto}/`);
-    console.log("");
-    console.log(`      CÓDIGO DE SESIÓN:  ${codigoParaLeer(PUERTA.codigo)}`);
-    console.log("      se teclea UNA vez, en la pantalla; después ya no abre nada.");
-    console.log("");
-    console.log(`      montos: ${args.montos === true ? "VISIBLES tras el código" : "OCULTOS (·····) en este modo histórico de prueba"}`);
-    console.log("      sólo lectura: ninguna ruta escribe el ledger, y la página no se guarda en disco.");
-    console.log("      esta terminal ve métodos, rutas, códigos y motivos — ni una cifra.");
-    console.log("      apagar: Ctrl-C acá o el botón de la pantalla; ops/pagos.sh cerrar fue retirado.");
-    console.log("");
-    return;
-  }
-  console.log(`      se apaga SOLO ${MODO_APP_LOCAL ? "cuando se lo pides" : "con el primer envío"}, o tras ${espera}s SIN señales de vida.`);
-  console.log(`      el reloj se reinicia cada vez que la página se abre (techo: ${TECHO_DEL_MODO}s desde ahora).`);
-  console.log(`      si nadie la abre, se apaga a las ${horaDeReloj(cuando)}.`);
-  if (MODO_APP_LOCAL) {
-    // La ENTRADA se acuña recién ahora, ESCUCHANDO: `ops/app.sh` espera a que aparezca el archivo
-    // para abrir el navegador, así que no puede abrirlo contra un puerto que todavía no contesta.
-    acunarEntrada();
-    console.log("      se entra SÓLO por la URL de un solo uso que abre `sh ops/app.sh abrir`;");
-    console.log("      sin la cookie que deja, toda ruta contesta 403 (también la portada).");
-    console.log("      esta terminal ve método · ruta · código y motivos — ni un monto, ni una descripción.");
-    console.log("      NO se publica en ningún lado: sólo 127.0.0.1, sólo esta Mac.");
-    console.log("      apagar: el botón de la pantalla, Ctrl-C acá, o sh ops/app.sh cerrar");
-    console.log("");
-    return;
-  }
-  console.log(`      apagarse ya NO tira su trabajo: "Guardar y seguir después" deja lo tecleado`);
-  console.log(`      en ${BORRADOR} (0600, caduca a los ${BORRADOR_CADUCA_DIAS} días) y vuelve al reabrir.`);
-  console.log("");
-  console.log("      publicar en la tailnet (desde otra terminal, o usa ops/formulario.sh):");
-  console.log(`        tailscale serve --bg --http=${puerto} http://127.0.0.1:${puerto}`);
-  console.log("      apagar a mano:");
-  console.log("        sh ops/formulario.sh cerrar");
-  console.log("");
+  anunciarEncendido({ cuando, puerto, etiqueta, espera, args, MODO_TABLERO, MODO_PAGOS, MODO_APP_LOCAL, TECHO_DEL_MODO, TAILNET_HOST, PUERTA, BORRADOR, acunarEntrada });
 });
 
 servidor.on("error", (e) => {
