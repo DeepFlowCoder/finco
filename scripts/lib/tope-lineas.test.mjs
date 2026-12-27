@@ -37,6 +37,6 @@ test("el árbol versionado cumple el tope y la lista congelada es la de los arch
     .filter((r) => r && EXTENSIONES_CON_TOPE.test(r));
   const archivos = rutas.map((ruta) => ({ ruta, lineas: lineasDe(readFileSync(join(RAIZ, ruta), "utf8")) }));
   assert.deepEqual(violacionesDeTope(archivos), []);
-  assert.ok(Object.keys(EXCEPCIONES).length <= 15, "la lista congelada partió de 15 y sólo se achica");
+  assert.deepEqual(EXCEPCIONES, {}, "the frozen list started at 15, only shrinks and is now empty: split the file");
   assert.equal(TOPE_LINEAS, 1000);
 });
