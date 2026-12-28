@@ -64,6 +64,8 @@ async function fotografiar(carpeta, decir) {
   return hechas;
 }
 
+const MARCA_DEL_ASESOR = ".finco-asesor-llamado";
+
 /**
  * @param {import("node:test").TestContext} t
  * @param {object} o
@@ -89,12 +91,13 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
     const puerto = await puertoDeDescarte();
     const registroRed = join(raizTmp, `red-${nombre}.log`);
     // The advisor is off in this journey. The package looks for `claude` in the PATH and then in the person's own install
-    // folders, so the install gets its own HOME whose `.local/bin` holds a recorder: if anything starts the advisor, this
-    // log shows it, and no real client of the machine running the journey can answer instead.
+    // folders, so the install gets its own HOME whose `.local/bin` holds a recorder: if anything starts the advisor, it
+    // leaves a fixed mark in that HOME, and no real client of the machine running the journey can answer instead. The
+    // recorder holds no path of the journey, so no character in a temporary folder's name can redirect its write.
     const casa = join(raizTmp, `casa-${nombre}`);
-    const registroAsesor = join(raizTmp, `asesor-${nombre}.log`);
+    const marcaAsesor = join(casa, MARCA_DEL_ASESOR);
     mkdirSync(join(casa, ".local", "bin"), { recursive: true });
-    writeFileSync(join(casa, ".local", "bin", "claude"), `#!/bin/sh\necho "$@" >> "${registroAsesor}"\nexit 1\n`, { mode: 0o755 });
+    writeFileSync(join(casa, ".local", "bin", "claude"), `#!/bin/sh\n: > "$HOME/${MARCA_DEL_ASESOR}"\nexit 1\n`, { mode: 0o755 });
     const env = {
       ...process.env, HOME: casa, FINCO_CARPETA: uso, FC_LOG: join(raizTmp, `finco-${nombre}.log`), TMPDIR: raizTmp, PUERTO_APP: String(puerto),
       FC_CANDADOS_RAIZ: join(raizTmp, `candados-${nombre}`), FC_REGISTRO_ESCRITURA: join(raizTmp, `escritura-${nombre}.log`), TZ: "America/Mexico_City",
@@ -104,7 +107,7 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
       env.FC_SIN_RED_REGISTRO = registroRed;
       env.NODE_OPTIONS = [process.env.NODE_OPTIONS ?? "", `--import ${pathToFileURL(RELOJ_FIJO).href}`, `--import ${pathToFileURL(GUARDIA_DE_RED).href}`].join(" ").trim();
     }
-    return { nombre, uso, puerto, env, registroRed, registroAsesor, hijo: null };
+    return { nombre, uso, puerto, env, registroRed, marcaAsesor, hijo: null };
   }
 
   /**
@@ -184,7 +187,7 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
     return {
       dir: raizTmp, arbol: inst.uso, datos: join(inst.uso, "data"), libro, puerto: inst.puerto, web, nodo: nodoHogar,
       intentosDeRed: () => (existsSync(inst.registroRed) ? readFileSync(inst.registroRed, "utf8").trim().split("\n").filter(Boolean) : []),
-      llamadasAlAsesor: () => (existsSync(inst.registroAsesor) ? readFileSync(inst.registroAsesor, "utf8").trim().split("\n") : []),
+      llamadasAlAsesor: () => (existsSync(inst.marcaAsesor) ? [MARCA_DEL_ASESOR] : []),
       cerrarApp: () => apagar(inst),
     };
   }

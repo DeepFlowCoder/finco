@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -82,4 +82,15 @@ test("a candidate whose first start fails turns the journey red at that step and
   assert.match(r.salida, /hogar-no-abre/);
   assert.match(r.salida, /✔ 0 · el dmg de v1\.8 se instala/);
   assert.doesNotMatch(r.salida, /2 · v1\.7 recibe/, "the rehearsal must not run after a red journey");
+});
+
+// Intent (FINC-349 buscar-claude): the journey runs with the advisor off. If the candidate's code started the client it finds,
+// that is the recorder in the install's HOME, which leaves its mark and turns step 8 red; without a call the same step passes
+// (the first test above).
+test("a candidate that starts the advisor it finds leaves the recorder's mark and turns step 8 red", { timeout: 600_000 }, async () => {
+  const r = await recorrido({ ajustarNuevo: (c) => appendFileSync(join(c, "scripts/onboarding-formulario.mjs"),
+    '\nimport { spawnSync as _lanzar } from "node:child_process";\nimport { buscarClaude as _buscar } from "./lib/buscar-claude.mjs";\nconst _cliente = _buscar(); if (_cliente) _lanzar(_cliente, ["ping"]);\n') });
+  assert.notEqual(r.estado, 0);
+  assert.match(r.salida, /✖ 8 · todo el recorrido corrió sin red hacia afuera y sin asesor/);
+  assert.match(r.salida, /el asesor estaba apagado y alguien lo llamó/);
 });
