@@ -130,16 +130,18 @@ test("LANZADOR_DE_CLAUDE nombra UN archivo, sin acceso a sobres, compuerta, mode
   const codigo = sinComentarios(leer(LANZADOR_DE_CLAUDE[0]));
   const imports = [...codigo.matchAll(/\bfrom\s+["']([^"']+)["']/g)].map((m) => m[1]);
   assert.deepEqual(imports.filter((x) => x.startsWith(".")).sort(), [
-    "../fecha-local.mjs", "../finance-recognizers.mjs", "./bitacora-disco.mjs", "./bitacora.mjs", "./candado-consulta.mjs", "./cfo-model.mjs", "./junta.mjs",
+    "../buscar-claude.mjs", "../fecha-local.mjs", "../finance-recognizers.mjs", "./bitacora-disco.mjs", "./bitacora.mjs", "./candado-consulta.mjs", "./cfo-model.mjs", "./junta.mjs",
   ], "un import nuevo del lanzador es una puerta nueva hacia el sobre o el libro");
+  // The program lookup the launcher shares with the weekly agent only walks folders: it reaches no other module.
+  assert.deepEqual([...sinComentarios(leer("scripts/lib/buscar-claude.mjs")).matchAll(/\bfrom\s+["']([^"']+)["']/g)].map((m) => m[1]).filter((x) => x.startsWith(".")), []);
   assert.doesNotMatch(codigo, /\b(?:filtrarSalida|HERRAMIENTAS|openLedger|abrirLedgerLectura|DatabaseSync|leerModeloAsesor)\b/);
   // «Lo que corre solo» only looks the program up on the PATH before it turns the weekly meeting on (as `ops/cfo-junta.sh`
-  // does): that one mention is allowed and nothing else of the launcher's command may appear there.
-  const BUSCADOR_DE_CLAUDE = "scripts/lib/agentes-disco.mjs";
+  // does): that one mention, now in the shared lookup, is allowed and nothing else of the launcher's command may appear there.
+  const BUSCADOR_DE_CLAUDE = "scripts/lib/buscar-claude.mjs";
   const buscador = sinComentarios(leer(BUSCADOR_DE_CLAUDE));
   assert.doesNotMatch(buscador, /--strict-mcp-config|--mcp-config/);
   assert.equal(buscador.match(/["']claude["']/g).length, 1);
-  assert.match(buscador, /searchIn\(.*, "claude"\)/);
+  assert.match(buscador, /join\(carpeta, "claude"\)/);
   const armadores = fuentes("scripts", mjs).filter((r) => r !== BUSCADOR_DE_CLAUDE && /--strict-mcp-config|--mcp-config|["']claude["']/.test(sinComentarios(leer(r))));
   assert.deepEqual(armadores, LANZADOR_DE_CLAUDE, "otro archivo arma el comando de claude");
 });

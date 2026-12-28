@@ -37,6 +37,7 @@ import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { PASOS_DE_LA_JUNTA } from "./asesor/junta.mjs";
 import { TOPE_MAX_POR_CORRIDA, TOPE_SOBRES_POR_MES } from "./asesor/bitacora.mjs";
 import { tomarCandados, liberarAlSalir } from "./candado-escritura.mjs";
+import { buscarClaude, SITIOS_DE_CLAUDE } from "./buscar-claude.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
 import { daysOfPlist, folderOfPlist, rootString, scheduleOfPlist } from "./agentes-plist.mjs";
 
@@ -112,7 +113,7 @@ function dependencies(deps = {}) {
     node: pkgBin ? join(pkgBin, "node") : process.execPath,
     pkgBin,
     // Where the installers of Claude put it besides the PATH; a test empties it so this Mac's own `claude` never answers.
-    sitiosDeClaude: ["/opt/homebrew/bin", "/usr/local/bin"],
+    sitiosDeClaude: SITIOS_DE_CLAUDE,
     // Removal of the plist, injectable so a test can make it fail.
     remove: (file) => rmSync(file, { force: true }),
     env, home, carpeta,
@@ -269,7 +270,7 @@ function agentPath(a, d, claude) {
 }
 
 /** `claude` as the person's terminal and the Finder-opened app see it: the PATH, then where its installers put it. */
-const findClaude = (d) => searchIn([...pathDirs(d.env), join(d.home, ".local", "bin"), join(d.home, ".claude", "local"), join(d.home, ".npm-global", "bin"), ...d.sitiosDeClaude], "claude");
+const findClaude = (d) => buscarClaude({ env: d.env, home: d.home, sitios: d.sitiosDeClaude });
 
 /** Boot the job out: «descargado», «sigue» (still loaded) or «incierto» (launchd did not say, before or after). */
 async function unload(a, d) {
