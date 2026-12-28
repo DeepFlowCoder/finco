@@ -12,6 +12,8 @@ import { sembrarHogar, HOY } from "../../../tests/fixtures/tablero-hogar/sembrar
 import { manejar } from "../app-local/app.mjs";
 import { huellaDeSobre, lineaDeBitacora, TOPE_SOBRES_POR_MES } from "./bitacora.mjs";
 import { abrirBitacora, leerBitacora } from "./bitacora-disco.mjs";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { consultarAlCFO, argumentosDeClaude, entornoDeClaude, entradaDeLaConsulta, gastoDeLasLineas, juzgarPregunta, pedidoDeJunta, respuestaDeLaSalida, sobresDelPaso } from "./consulta-cfo.mjs";
 import { instruccionesDelCFO, META_SOBRES_DE_LA_JUNTA, PASOS_DE_LA_JUNTA } from "./junta.mjs";
 import { conNombresReales, mapaDeNombres } from "./nombres-en-pantalla.mjs";
@@ -782,3 +784,51 @@ test("buscarClaude resolves only `claude`: the PATH first, then the install fold
     assert.equal(buscarClaude({ ...base, env: { PATH: join(e.dir, "bin") } }), join(e.dir, "bin", "claude"), "the PATH wins over the install folders");
   } finally { e.limpiar(); }
 });
+
+// Intent (FINC-349, the captain's answer to the review): the startup path itself, not a form with an injected list.
+// A disposable package with the project's real `preparar.sh` sets the PATH and the question runs in a child process
+// started from it, with the default folders and a stand-in only in `.local/bin` of a temporary HOME.
+const PREPARAR = fileURLToPath(new URL("../../../instalador/preparar.sh", import.meta.url));
+const CONSULTA = fileURLToPath(new URL("./consulta-cfo.mjs", import.meta.url));
+
+function arrancarDesdeElPaquete(e, { conClaude, modo }) {
+  const app = join(e.dir, "finco.app");
+  const res = join(app, "Contents", "Resources");
+  mkdirSync(join(res, "bin"), { recursive: true });
+  symlinkSync(process.execPath, join(res, "bin", "node"));
+  const casa = join(e.dir, "casa-del-paquete"); mkdirSync(join(casa, ".local", "bin"), { recursive: true });
+  if (conClaude) { writeFileSync(join(casa, ".local", "bin", "claude"), CLAUDE_FALSO); chmodSync(join(casa, ".local", "bin", "claude"), 0o755); }
+  const piso = { PATH: `${join(res, "bin")}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: casa };
+  const conocido = buscarClaude({ env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin" }, home: join(e.dir, "sin-casa") });
+  const impulsor = join(e.dir, "impulsor.mjs");
+  writeFileSync(impulsor, `import { consultarAlCFO } from ${JSON.stringify(CONSULTA)};
+process.stdout.write(JSON.stringify(await consultarAlCFO({ pregunta: process.env.FC_T_PREGUNTA, db: process.env.FC_T_DB, bitacora: process.env.FC_T_BITACORA, hoy: process.env.FC_T_HOY })));`);
+  const r = spawnSync("sh", ["-c", `PAQUETE='${app}'; . '${PREPARAR}'; node '${impulsor}'`], {
+    encoding: "utf8", timeout: 60_000,
+    env: { HOME: casa, FINCO_CARPETA: join(e.dir, "uso"), TMPDIR: tmpdir(), FINCO_PRUEBA_LOG: join(e.dir, "log", "claude.json"), FINCO_PRUEBA_LLAMADAS: "[]",
+      ...(modo ? { FINCO_PRUEBA_MODO: modo } : {}), FC_T_PREGUNTA: PREGUNTA, FC_T_DB: join(e.hogar, "s.sqlite"), FC_T_BITACORA: e.bitacora, FC_T_HOY: HOY, PATH: "/usr/bin:/bin" },
+  });
+  return { conocido, piso, salida: r.status === 0 ? JSON.parse(r.stdout) : null, error: r.stderr };
+}
+
+for (const [nombre, opciones, motivo] of [
+  ["a Claude in .local/bin of the home is found with the default folders and answers", { conClaude: true }, null],
+  ["with no Claude in the default folders the answer is «not found»", { conClaude: false }, "claude-no-encontrado"],
+  ["a Claude found there but signed out is reported as signed out", { conClaude: true, modo: "signed-out" }, "claude-signed-out"],
+]) {
+  test(`packaged startup: ${nombre}`, async (t) => {
+    const e = entorno();
+    try {
+      await app(e);
+      if (buscarClaude({ env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin" }, home: join(e.dir, "sin-casa") })) return t.skip("this machine has a real Claude in the system folders");
+      if (!opciones.conClaude && buscarClaude({ env: { PATH: "" }, home: join(e.dir, "sin-casa") })) return t.skip("this machine has a real Claude in an install folder");
+      const r = arrancarDesdeElPaquete(e, opciones);
+      assert.ok(r.salida, r.error);
+      if (motivo) { assert.equal(r.salida.ok, false); assert.equal(r.salida.motivo, motivo); return; }
+      assert.equal(r.salida.ok, true, r.salida.motivo);
+      const { env } = JSON.parse(readFileSync(e.log, "utf8"));
+      assert.equal(env.PATH.startsWith(join(e.dir, "finco.app", "Contents", "Resources", "bin")), true, "the client keeps the package's PATH");
+      assert.equal(env.PATH.includes(".local"), false);
+    } finally { e.limpiar(); }
+  });
+}
