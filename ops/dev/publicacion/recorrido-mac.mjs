@@ -87,8 +87,15 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
     const uso = join(raizTmp, `uso-${nombre}`);
     const puerto = await puertoDeDescarte();
     const registroRed = join(raizTmp, `red-${nombre}.log`);
+    // The advisor is off in this journey. The package looks for `claude` in the PATH and then in the person's own install
+    // folders, so the install gets its own HOME whose `.local/bin` holds a recorder: if anything starts the advisor, this
+    // log shows it, and no real client of the machine running the journey can answer instead.
+    const casa = join(raizTmp, `casa-${nombre}`);
+    const registroAsesor = join(raizTmp, `asesor-${nombre}.log`);
+    mkdirSync(join(casa, ".local", "bin"), { recursive: true });
+    writeFileSync(join(casa, ".local", "bin", "claude"), `#!/bin/sh\necho "$@" >> "${registroAsesor}"\nexit 1\n`, { mode: 0o755 });
     const env = {
-      ...process.env, FINCO_CARPETA: uso, FC_LOG: join(raizTmp, `finco-${nombre}.log`), TMPDIR: raizTmp, PUERTO_APP: String(puerto),
+      ...process.env, HOME: casa, FINCO_CARPETA: uso, FC_LOG: join(raizTmp, `finco-${nombre}.log`), TMPDIR: raizTmp, PUERTO_APP: String(puerto),
       FC_CANDADOS_RAIZ: join(raizTmp, `candados-${nombre}`), FC_REGISTRO_ESCRITURA: join(raizTmp, `escritura-${nombre}.log`), TZ: "America/Mexico_City",
     };
     if (conGuardia) {
@@ -96,7 +103,7 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
       env.FC_SIN_RED_REGISTRO = registroRed;
       env.NODE_OPTIONS = [process.env.NODE_OPTIONS ?? "", `--import ${pathToFileURL(RELOJ_FIJO).href}`, `--import ${pathToFileURL(GUARDIA_DE_RED).href}`].join(" ").trim();
     }
-    return { nombre, uso, puerto, env, registroRed, hijo: null };
+    return { nombre, uso, puerto, env, registroRed, registroAsesor, hijo: null };
   }
 
   /**
@@ -171,11 +178,7 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
     return {
       dir: raizTmp, arbol: inst.uso, datos: join(inst.uso, "data"), libro, puerto: inst.puerto, web, nodo: nodoHogar,
       intentosDeRed: () => (existsSync(inst.registroRed) ? readFileSync(inst.registroRed, "utf8").trim().split("\n").filter(Boolean) : []),
-      // The package runs with the PATH its `preparar.sh` sets (itself and the system only): the advisor's program is not reachable from it.
-      llamadasAlAsesor: () => {
-        const r = spawnSync("sh", ["-c", `PAQUETE="${app}"; . "$PAQUETE/Contents/Resources/preparar.sh"; command -v claude || true`], { env: { ...inst.env, FINCO_CARPETA: join(raizTmp, "sin-hogar") }, encoding: "utf8" });
-        return r.stdout.trim() ? [r.stdout.trim()] : [];
-      },
+      llamadasAlAsesor: () => (existsSync(inst.registroAsesor) ? readFileSync(inst.registroAsesor, "utf8").trim().split("\n") : []),
       cerrarApp: () => apagar(inst),
     };
   }

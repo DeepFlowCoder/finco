@@ -12,8 +12,10 @@ import { sembrarHogar, HOY } from "../../../tests/fixtures/tablero-hogar/sembrar
 import { manejar } from "../app-local/app.mjs";
 import { huellaDeSobre, lineaDeBitacora, TOPE_SOBRES_POR_MES } from "./bitacora.mjs";
 import { abrirBitacora, leerBitacora } from "./bitacora-disco.mjs";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { spawn, spawnSync } from "node:child_process";
+import { cpSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { cliente, formularios } from "../../../tests/herramientas/recorrido-hogar.mjs";
 import { consultarAlCFO, argumentosDeClaude, entornoDeClaude, entradaDeLaConsulta, gastoDeLasLineas, juzgarPregunta, pedidoDeJunta, respuestaDeLaSalida, sobresDelPaso } from "./consulta-cfo.mjs";
 import { instruccionesDelCFO, META_SOBRES_DE_LA_JUNTA, PASOS_DE_LA_JUNTA } from "./junta.mjs";
 import { conNombresReales, mapaDeNombres } from "./nombres-en-pantalla.mjs";
@@ -739,7 +741,8 @@ test("the scheduled meeting keeps its own PATH: correrJuntaSola never falls back
     const casa = join(e.dir, "casa-vacia", ".local", "bin"); mkdirSync(casa, { recursive: true });
     writeFileSync(join(casa, "claude"), CLAUDE_FALSO); chmodSync(join(casa, "claude"), 0o755);
     for (const k of Object.keys(process.env)) delete process.env[k];
-    Object.assign(process.env, v.env());
+    // TMPDIR and the runner's mark stay: the temporary root and the test confinement of the ledger door depend on them.
+    Object.assign(process.env, v.env(), ...["TMPDIR", "NODE_TEST_CONTEXT"].filter((k) => previo[k] !== undefined).map((k) => ({ [k]: previo[k] })));
     const r = await correrJuntaSola({ db: rutas.db, bitacora: e.bitacora, hoy: HOY });
     for (const k of Object.keys(process.env)) delete process.env[k];
     Object.assign(process.env, previo);
@@ -785,50 +788,85 @@ test("buscarClaude resolves only `claude`: the PATH first, then the install fold
   } finally { e.limpiar(); }
 });
 
-// Intent (FINC-349, the captain's answer to the review): the startup path itself, not a form with an injected list.
-// A disposable package with the project's real `preparar.sh` sets the PATH and the question runs in a child process
-// started from it, with the default folders and a stand-in only in `.local/bin` of a temporary HOME.
+// Intent (FINC-349, the captain's answer to the review): prove the startup path itself. A disposable finco.app holds a
+// copy of the code; the project's real `preparar.sh` copies it to the usage folder and sets the PATH, and the app that
+// serves the form runs from that copy. The question goes through the served form, with the default install folders
+// and a stand-in only in `.local/bin` of a temporary HOME. (`ops/app.sh` is left out: it is the macOS wrapper around
+// the same `onboarding-formulario.mjs` this test starts.)
 const PREPARAR = fileURLToPath(new URL("../../../instalador/preparar.sh", import.meta.url));
-const CONSULTA = fileURLToPath(new URL("./consulta-cfo.mjs", import.meta.url));
+const FONTS = fileURLToPath(new URL("../../../instalador/fonts.conf", import.meta.url));
+const RELOJ = fileURLToPath(new URL("../../../tests/herramientas/reloj-fijo.mjs", import.meta.url));
+const SISTEMA = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"];
+const RESPUESTAS = /Respuesta de prueba|No encuentro el programa claude|Inicia sesión en Claude Code|terminó con un error/;
 
-function arrancarDesdeElPaquete(e, { conClaude, modo }) {
+async function preguntarDesdeElPaquete(e, { conClaude, modo }) {
   const app = join(e.dir, "finco.app");
   const res = join(app, "Contents", "Resources");
   mkdirSync(join(res, "bin"), { recursive: true });
   symlinkSync(process.execPath, join(res, "bin", "node"));
+  for (const c of ["scripts", "db", "ops", "onboarding", "taxonomy.json", "perfiles.json"]) cpSync(join(RAIZ, c), join(res, "codigo", c), { recursive: true });
+  writeFileSync(join(res, "version"), "v0-prueba\n");
+  cpSync(FONTS, join(res, "fonts.conf"));
   const casa = join(e.dir, "casa-del-paquete"); mkdirSync(join(casa, ".local", "bin"), { recursive: true });
   if (conClaude) { writeFileSync(join(casa, ".local", "bin", "claude"), CLAUDE_FALSO); chmodSync(join(casa, ".local", "bin", "claude"), 0o755); }
-  const piso = { PATH: `${join(res, "bin")}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: casa };
-  const conocido = buscarClaude({ env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin" }, home: join(e.dir, "sin-casa") });
-  const impulsor = join(e.dir, "impulsor.mjs");
-  writeFileSync(impulsor, `import { consultarAlCFO } from ${JSON.stringify(CONSULTA)};
-process.stdout.write(JSON.stringify(await consultarAlCFO({ pregunta: process.env.FC_T_PREGUNTA, db: process.env.FC_T_DB, bitacora: process.env.FC_T_BITACORA, hoy: process.env.FC_T_HOY })));`);
-  const r = spawnSync("sh", ["-c", `PAQUETE='${app}'; . '${PREPARAR}'; node '${impulsor}'`], {
-    encoding: "utf8", timeout: 60_000,
-    env: { HOME: casa, FINCO_CARPETA: join(e.dir, "uso"), TMPDIR: tmpdir(), FINCO_PRUEBA_LOG: join(e.dir, "log", "claude.json"), FINCO_PRUEBA_LLAMADAS: "[]",
-      ...(modo ? { FINCO_PRUEBA_MODO: modo } : {}), FC_T_PREGUNTA: PREGUNTA, FC_T_DB: join(e.hogar, "s.sqlite"), FC_T_BITACORA: e.bitacora, FC_T_HOY: HOY, PATH: "/usr/bin:/bin" },
-  });
-  return { conocido, piso, salida: r.status === 0 ? JSON.parse(r.stdout) : null, error: r.stderr };
+  const uso = join(e.dir, "uso");
+  const libro = join(uso, "data", "base_datos", "ledger.sqlite");
+  const entrada = join(e.dir, "entrada-dir", "entrada"); mkdirSync(dirname(entrada), { mode: 0o700 });
+  const env = {
+    HOME: casa, FINCO_CARPETA: uso, PAQUETE: app, PREPARAR, TMPDIR: tmpdir(), TZ: "America/Mexico_City", FC_RELOJ_FIJO: HOY,
+    NODE_OPTIONS: `--import ${pathToFileURL(RELOJ).href}`, FC_HOGAR_RAIZ: uso, PATH: SISTEMA.join(delimiter),
+    FINCO_PRUEBA_LOG: join(e.dir, "log", "claude.json"), FINCO_PRUEBA_LLAMADAS: "[]", ...(modo ? { FINCO_PRUEBA_MODO: modo } : {}),
+    ...(process.env.NODE_TEST_CONTEXT ? { NODE_TEST_CONTEXT: process.env.NODE_TEST_CONTEXT } : {}),
+  };
+  // The paths travel as arguments and variables, never inside the shell text, so an apostrophe in them breaks nothing.
+  const enElPaquete = (...args) => ["-c", '. "$PREPARAR"; preparar_uso && exec "$@"', "sh", ...args];
+  const pathDelPaquete = spawnSync("sh", enElPaquete("sh", "-c", 'printf %s "$PATH"'), { env, encoding: "utf8" });
+  assert.equal(pathDelPaquete.status, 0, pathDelPaquete.stderr);
+  // The ledger door refuses a ledger outside the tree that runs the code, so the household is seeded after preparar.sh copied it.
+  mkdirSync(dirname(libro), { recursive: true, mode: 0o700 });
+  await sembrarHogar(libro, { raiz: uso });
+  mkdirSync(join(uso, "data", "estados_cuenta"), { recursive: true });
+  const puerto = 20000 + Math.floor(Math.random() * 20000);
+  const hijo = spawn("sh", enElPaquete("node", "scripts/onboarding-formulario.mjs", "--app", "--puerto", String(puerto), "--entrada", entrada, "--raiz", uso,
+    "--db", libro, "--store", join(uso, "data", "onboarding", "sesiones.jsonl"), "--local", join(uso, "data", "categorizacion-local.json"),
+    "--reclasificaciones", join(uso, "data", "reclasificaciones.json"), "--sesion", join(uso, "data", "categorizacion-grupos.json"),
+    "--aplicado", join(uso, "data", "categorizacion-aplicado.json"), "--estados", join(uso, "data", "estados_cuenta"), "--bitacora", join(uso, "data", "asesor"),
+    "--espera", "3600"), { cwd: uso, env, stdio: ["ignore", "pipe", "pipe"] });
+  let terminal = "";
+  hijo.stdout.on("data", (t) => { terminal += t; }); hijo.stderr.on("data", (t) => { terminal += t; });
+  const hasta = async (cond, ms = 30_000) => { const fin = Date.now() + ms; while (Date.now() < fin) { const v = await cond(); if (v) return v; await new Promise((r) => setTimeout(r, 100)); } return null; };
+  try {
+    assert.ok(await hasta(() => existsSync(entrada)), `the app did not start:\n${terminal}`);
+    const web = cliente(puerto);
+    assert.equal((await web.get(`/entrar?t=${readFileSync(entrada, "utf8").trim()}&ruta=%2Fcfo`)).codigo, 303);
+    const pagina = await web.get("/cfo");
+    const form = formularios(pagina.cuerpo).find((f) => f.dentro.includes('name="pregunta"'));
+    assert.ok(form, "the served page has no question form");
+    const enviado = await web.post(form.action, { ...form.ocultos, pregunta: PREGUNTA });
+    assert.equal(enviado.codigo, 303);
+    const final = await hasta(async () => { const r = await web.get(enviado.cabeceras.location); return RESPUESTAS.test(r.cuerpo) ? r.cuerpo : null; });
+    return { cuerpo: final, pathDelPaquete: pathDelPaquete.stdout };
+  } finally {
+    hijo.kill("SIGTERM");
+    await new Promise((r) => { if (hijo.exitCode !== null) return r(); hijo.once("exit", r); setTimeout(() => { hijo.kill("SIGKILL"); r(); }, 3000).unref(); });
+  }
 }
 
-for (const [nombre, opciones, motivo] of [
-  ["a Claude in .local/bin of the home is found with the default folders and answers", { conClaude: true }, null],
-  ["with no Claude in the default folders the answer is «not found»", { conClaude: false }, "claude-no-encontrado"],
-  ["a Claude found there but signed out is reported as signed out", { conClaude: true, modo: "signed-out" }, "claude-signed-out"],
+for (const [nombre, opciones, esperado] of [
+  ["a Claude in .local/bin of the home is found with the default folders and answers", { conClaude: true }, /Respuesta de prueba/],
+  ["with no Claude in the default folders the page says it is missing, not that the program failed", { conClaude: false }, /No encuentro el programa claude/],
+  ["a Claude found there but signed out asks to sign in, not «no encuentro»", { conClaude: true, modo: "signed-out" }, /Inicia sesión en Claude Code/],
 ]) {
   test(`packaged startup: ${nombre}`, async (t) => {
     const e = entorno();
     try {
-      await app(e);
-      if (buscarClaude({ env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin" }, home: join(e.dir, "sin-casa") })) return t.skip("this machine has a real Claude in the system folders");
-      if (!opciones.conClaude && buscarClaude({ env: { PATH: "" }, home: join(e.dir, "sin-casa") })) return t.skip("this machine has a real Claude in an install folder");
-      const r = arrancarDesdeElPaquete(e, opciones);
-      assert.ok(r.salida, r.error);
-      if (motivo) { assert.equal(r.salida.ok, false); assert.equal(r.salida.motivo, motivo); return; }
-      assert.equal(r.salida.ok, true, r.salida.motivo);
-      const { env } = JSON.parse(readFileSync(e.log, "utf8"));
-      assert.equal(env.PATH.startsWith(join(e.dir, "finco.app", "Contents", "Resources", "bin")), true, "the client keeps the package's PATH");
-      assert.equal(env.PATH.includes(".local"), false);
+      if (buscarClaude({ env: { PATH: SISTEMA.join(delimiter) }, home: join(e.dir, "sin-casa") })) return t.skip("this machine has a real Claude in a system or install folder");
+      const r = await preguntarDesdeElPaquete(e, opciones);
+      assert.match(r.cuerpo ?? "", esperado);
+      const alPaquete = [join(e.dir, "finco.app", "Contents", "Resources", "bin"), ...SISTEMA];
+      assert.deepEqual(r.pathDelPaquete.split(delimiter), alPaquete, "preparar.sh sets exactly the package and the system");
+      if (opciones.conClaude) assert.deepEqual(JSON.parse(readFileSync(e.log, "utf8")).env.PATH.split(delimiter), alPaquete, "the client keeps that PATH");
+      else assert.equal(existsSync(e.log + ".starts"), false);
     } finally { e.limpiar(); }
   });
 }
