@@ -110,7 +110,7 @@ test("an empty, too long or recognized-identifier question is refused without la
 test("sin claude, con un error del programa o con una salida ilegible la página lo dice y no inventa respuesta", async () => {
   const e = entorno();
   try {
-    const sinClaude = await (await app(e, { extra: { env: { PATH: "/usr/bin:/bin", HOME: e.dir }, sitiosDeClaude: [] } })).preguntar(PREGUNTA);
+    const sinClaude = await (await app(e, { extra: { env: { PATH: join(e.dir, "sin-programas"), HOME: e.dir }, sitiosDeClaude: [] } })).preguntar(PREGUNTA);
     assert.match(sinClaude.cuerpo, /No encuentro el programa claude/);
     const falla = await (await app(e, { modo: "falla" })).preguntar(PREGUNTA);
     assert.match(falla.cuerpo, /terminó con un error/);
@@ -688,7 +688,9 @@ function ventanaInstalada(e, { conClaude = true } = {}) {
     writeFileSync(join(homebrew, "claude"), CLAUDE_FALSO);
     chmodSync(join(homebrew, "claude"), 0o755);
   }
-  const PATH = `${recursos}:/usr/bin:/bin:/usr/sbin:/sbin`;
+  // The system folders are replaced by an empty one: a Claude installed on the machine running the test cannot answer.
+  const sistema = join(e.dir, "sistema-vacio"); mkdirSync(sistema);
+  const PATH = `${recursos}${delimiter}${sistema}`;
   const casa = join(e.dir, "casa-vacia"); mkdirSync(casa);
   const env = (modo) => ({ PATH, HOME: casa, FINCO_PRUEBA_LOG: join(e.dir, "log", "claude.json"), FINCO_PRUEBA_LLAMADAS: "[]", ...(modo ? { FINCO_PRUEBA_MODO: modo } : {}) });
   return { homebrew, PATH, env, extra: (modo, mas = {}) => ({ env: env(modo), sitiosDeClaude: [homebrew], ...mas }) };
@@ -726,14 +728,27 @@ test("installed window: a Claude found in the install folder but signed out asks
   } finally { e.limpiar(); }
 });
 
-test("the scheduled meeting keeps its own PATH: it never falls back to an install folder", async () => {
+test("the scheduled meeting keeps its own PATH: correrJuntaSola never falls back to an install folder", async () => {
   const e = entorno();
+  const previo = { ...process.env };
   try {
-    const v = ventanaInstalada(e);
-    const r = await (await app(e, { extra: v.extra(undefined, { soloPath: true }) })).preguntar(PREGUNTA);
-    assert.match(r.cuerpo, /No encuentro el programa claude/);
-    assert.equal(existsSync(e.log + ".starts"), false);
-  } finally { e.limpiar(); }
+    const v = ventanaInstalada(e, { conClaude: false });
+    const { rutas } = await app(e);
+    const casa = join(e.dir, "casa-vacia", ".local", "bin"); mkdirSync(casa, { recursive: true });
+    writeFileSync(join(casa, "claude"), CLAUDE_FALSO); chmodSync(join(casa, "claude"), 0o755);
+    for (const k of Object.keys(process.env)) delete process.env[k];
+    Object.assign(process.env, v.env());
+    const r = await correrJuntaSola({ db: rutas.db, bitacora: e.bitacora, hoy: HOY });
+    for (const k of Object.keys(process.env)) delete process.env[k];
+    Object.assign(process.env, previo);
+    assert.equal(r.ok, false);
+    assert.equal(r.registro.motivo, "claude-no-encontrado");
+    assert.equal(existsSync(e.log + ".starts"), false, "the stand-in in the home folder was started");
+  } finally {
+    for (const k of Object.keys(process.env)) delete process.env[k];
+    Object.assign(process.env, previo);
+    e.limpiar();
+  }
 });
 
 test("the production install folders are Homebrew's two prefixes", () => {
@@ -760,7 +775,7 @@ test("buscarClaude resolves only `claude`: the PATH first, then the install fold
     writeFileSync(join(sitio, "claude"), "sin permiso", { mode: 0o644 });
     const relativo = relative(process.cwd(), join(e.dir, "bin"));
     assert.equal(isAbsolute(relativo), false);
-    const base = { env: { PATH: `${relativo}${delimiter}/usr/bin` }, home: e.dir, sitios: [sitio] };
+    const base = { env: { PATH: `${relativo}${delimiter}${join(e.dir, "sin-programas")}` }, home: e.dir, sitios: [sitio] };
     assert.equal(buscarClaude(base), null, "neither another program, a file that cannot run, nor an executable on a relative entry counts");
     chmodSync(join(sitio, "claude"), 0o755);
     assert.equal(buscarClaude(base), join(sitio, "claude"));
