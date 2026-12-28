@@ -140,7 +140,7 @@ const archivos = args.receipt ? [args.receipt] : listarRecibos();
 const crudos = [];
 for (const path of archivos) {
   const parsed = parseReceipt(readFileSync(path, "utf8"));
-  const cls = classifyReceipt(parsed);
+  const cls = classifyReceipt(parsed, basename(path).slice(0, 4));
   const comandos = [];
   if (cls.valido && !args.noReexec) {
     for (const raw of cls.comandos) {

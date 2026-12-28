@@ -159,18 +159,19 @@ export function classifyCommand(comando) {
 /**
  * Clasifica un recibo VÁLIDO/INVALID (SCHEMA: frontmatter completo + green con ≥1
  * comando parseable). Leak-safe: motivos = categorías.
+ * @param {string} [recibo] the receipt's four-digit number, from its file name, as the notes name it.
  * @returns {{valido:boolean, motivos:string[], comandos:string[]}}
  */
-export function classifyReceipt(parsed) {
+export function classifyReceipt(parsed, recibo) {
   const motivos = [...(parsed.errores || [])];
   const fm = parsed.frontmatter || {};
   for (const k of ["receipt", "clauses", "code_sha", "verifier"]) {
     if (!fm[k]) motivos.push(`frontmatter-falta-${k}`);
   }
-  const novedad = validarNovedad(fm.novedad);
+  const novedad = validarNovedad(fm.novedad, recibo);
   motivos.push(...novedad.motivos);
   // The Spanish line is optional on a receipt (the notes ask for it); when there, it is judged like the English.
-  if (fm.novedad_es !== undefined) motivos.push(...validarNovedadEs(fm.novedad_es, novedad.clase).motivos);
+  if (fm.novedad_es !== undefined) motivos.push(...validarNovedadEs(fm.novedad_es, novedad.clase, recibo).motivos);
   const comandos = extractGreenCommands((parsed.secciones || {}).green);
   if (comandos.length === 0) motivos.push("green-no-parseable");
   return { valido: motivos.length === 0, motivos, comandos };

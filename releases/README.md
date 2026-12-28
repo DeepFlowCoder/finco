@@ -38,8 +38,10 @@ Sin versión previa, incluye todos los recibos. Un hueco entre números es váli
 Un recibo nuevo o modificado se incluye una sola vez; quitar un recibo anterior se niega.
 A receipt's `novedad:` goes to «What's new», or with the `arreglo:` prefix to «Fixes» (new notes are written in
 English); without that line it goes to «Under the hood», with its link. No other word marks a section: a `novedad:` or
-`novedad_es:` that starts with «nuevo:», «new:», «change:» or «cambio:» is refused (`novedad-class-word`), since the
-notes would print that word as written. Se listan las FC-Entry citadas por los
+`novedad_es:` that starts with «nuevo:», «new:», «change:», «cambio:», «improvement:» or «mejora:» is refused
+(`novedad-class-word`), since the notes would print that word as written. Only receipts 0542 and 0543 keep «improvement:»
+and «mejora:», because v1.10 published them (`PUBLICADOS_CON_MEJORA`, a closed list in `scripts/lib/novedad-recibo.mjs`).
+Se listan las FC-Entry citadas por los
 recibos del tramo; no se infieren decisiones ni se exportan sus cuerpos técnicos.
 
 El texto publicable procede exclusivamente de `novedad:` (contrato en

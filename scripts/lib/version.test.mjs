@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { siguienteVersion, compararVersiones, partesDeVersion, renderNotas, leerCabeceraDeVersion } from "./version.mjs";
 import { parseReceipt, classifyReceipt } from "./self-audit.mjs";
 import { countHits } from "./finance-recognizers.mjs";
+import { validarNovedad } from "./novedad-recibo.mjs";
+import { readFileSync } from "node:fs";
 
 const recibo = (novedad) => `---\nreceipt: 0001\nclauses: [SPEC-app-local§versiones]\ncode_sha: abcdefa\nverifier: code\n${novedad === undefined ? "" : `novedad: ${novedad}\n`}---\n## green\n\`test => PASS\`\n## note\nCanon: FC-Entry 046.\n`;
 
@@ -80,6 +82,56 @@ test("a novedad that starts with a class word other than «arreglo:» is refused
   assert.match(renderNotas({ ...meta, recibos: [], declaradas: [linea] }), /## What's new\n\n- You can now pin a card/);
   for (const roto of [{ novedad: `new: ${linea.novedad}` }, { novedad_es: `nuevo: ${linea.novedad_es}` }]) {
     assert.throws(() => renderNotas({ ...meta, recibos: [], declaradas: [{ ...linea, ...roto }] }), /linea-bbbbbbb-invalida/);
+  }
+});
+
+// Intent: «improvement:» and «mejora:» reach the release page as written, like the other class words, but published
+// v1.10 printed them for two receipts and its audit re-renders those receipts with today's contract. A new receipt,
+// its Spanish and a declared line refuse them; the two published receipts keep them and no other class word.
+test("«improvement:» and «mejora:» are refused except on the two receipts published v1.10 printed them for", () => {
+  for (const inicio of ["improvement:", "mejora:", "Improvement :", "MEJORA:", "arreglo: mejora:"]) {
+    for (const numero of [undefined, "0544"]) {
+      const c = classifyReceipt(parseReceipt(recibo(`${inicio} El tablero te explica sus cambios.`)), numero);
+      assert.deepEqual(c.motivos, ["novedad-class-word"], `${inicio} ${numero}`);
+    }
+  }
+  for (const frase of ["Improvements to «Tu semana» are kept.", "Mejora el orden del tablero."]) {
+    assert.ok(classifyReceipt(parseReceipt(recibo(frase)), "0544").valido, frase);
+  }
+  const conEs = (novedad, es) => recibo(novedad).replace(`novedad: ${novedad}`, `novedad: ${novedad}\nnovedad_es: ${es}`);
+  const publicado = conEs("improvement: the phone pages fit the width of every iPhone.", "mejora: las páginas del teléfono caben en el ancho de cualquier iPhone.");
+  for (const numero of ["0542", "0543"]) assert.ok(classifyReceipt(parseReceipt(publicado), numero).valido, numero);
+  assert.deepEqual(classifyReceipt(parseReceipt(publicado), "0544").motivos, ["novedad-class-word", "novedad-es-class-word"]);
+  assert.deepEqual(classifyReceipt(parseReceipt(recibo("new: El tablero te explica sus cambios.")), "0542").motivos, ["novedad-class-word"]);
+
+  const meta = { version: "v1.12", desde: "v1.11", hasta: "a".repeat(40), fecha: "2026-12-27" };
+  const notas = renderNotas({ ...meta, recibos: [{ archivo: "0542-ios-web-fit.md", texto: publicado }] });
+  assert.match(notas, /## What's new\n\n- improvement: the phone pages fit/);
+  assert.match(notas, /### Lo nuevo\n\n- mejora: las páginas del teléfono/);
+  assert.throws(() => renderNotas({ ...meta, recibos: [{ archivo: "0544-nuevo.md", texto: publicado }] }), /recibo-0544-novedad-invalida/);
+  const soloEs = conEs("The phone pages fit the width of every iPhone.", "mejora: las páginas del teléfono caben en el ancho de cualquier iPhone.");
+  assert.throws(() => renderNotas({ ...meta, recibos: [{ archivo: "0544-nuevo.md", texto: soloEs }] }), /recibo-0544-novedad-es-class-word/);
+  const linea = { commit: "b".repeat(40), novedad: "You can now pin a card to the top of the board.", novedad_es: "Ahora puedes fijar una tarjeta arriba del tablero." };
+  for (const roto of [{ novedad: `improvement: ${linea.novedad}` }, { novedad_es: `mejora: ${linea.novedad_es}` }]) {
+    assert.throws(() => renderNotas({ ...meta, recibos: [], declaradas: [{ ...linea, ...roto }] }), /linea-bbbbbbb-invalida/);
+  }
+});
+
+// Intent: the exemption holds exactly the receipts whose bullet published v1.10 starts with «improvement:», so no other
+// receipt number keeps the word, and those receipts as they stand still pass the contract the audit re-renders them with.
+test("the receipt numbers that keep «improvement:» and «mejora:» are the published v1.10 bullets that start with them, and they pass the contract", () => {
+  const raiz = new URL("../../", import.meta.url);
+  const notas = readFileSync(new URL("releases/v1.10.md", raiz), "utf8");
+  const conMejora = [...notas.matchAll(/^- improvement: .*\(\[(\d{4})\]\(\.\.\/receipts\/([\w-]+\.md)\)\)$/gm)];
+  assert.equal(notas.match(/^- mejora: /gm)?.length, conMejora.length);
+  const todos = Array.from({ length: 10000 }, (_, i) => String(i).padStart(4, "0"));
+  for (const palabra of ["improvement:", "mejora:"]) {
+    const aceptados = todos.filter((numero) => validarNovedad(`${palabra} the board explains its changes.`, numero).motivos.length === 0);
+    assert.deepEqual(aceptados, conMejora.map((m) => m[1]), palabra);
+  }
+  for (const [, numero, archivo] of conMejora) {
+    const { motivos } = classifyReceipt(parseReceipt(readFileSync(new URL(`receipts/${archivo}`, raiz), "utf8")), numero);
+    assert.deepEqual(motivos.filter((m) => m.startsWith("novedad")), [], archivo);
   }
 });
 

@@ -3,11 +3,17 @@
 import { scanLine } from "./finance-recognizers.mjs";
 
 // Only «arreglo: » marks a section; any other class word before a colon reaches the release page as written.
-// «improvement:» and «mejora:» are not on the list: v1.10 published them, and its audit re-renders those receipts
-// with this contract.
-const PALABRA_DE_CLASE = /^(?:nuevo|new|change|cambio)\s*:/i;
+const PALABRA_DE_CLASE = /^(?:nuevo|new|change|cambio|improvement|mejora)\s*:/i;
+const MEJORA = /^(?:improvement|mejora)\s*:/i;
 
-export function validarNovedad(valor) {
+/**
+ * The receipts whose bullets in published v1.10 start with «improvement:» and «mejora:». The audit re-renders v1.10
+ * from them with this contract, so they alone keep those two words. The list is closed: it never grows.
+ */
+const PUBLICADOS_CON_MEJORA = Object.freeze(["0542", "0543"]);
+
+/** @param {string} [recibo] the receipt's four-digit number, from its file name; a declared line has none. */
+export function validarNovedad(valor, recibo) {
   if (valor === undefined) return { texto: null, clase: "interno", motivos: [] };
   const motivos = [];
   if (!valor || valor.length > 240 || /[\r\n]/.test(valor)) motivos.push("novedad-forma");
@@ -18,7 +24,7 @@ export function validarNovedad(valor) {
   const arreglo = /^arreglo: /i.test(valor);
   const texto = arreglo ? valor.slice("arreglo: ".length).trim() : valor;
   if (!texto) motivos.push("novedad-vacia");
-  if (PALABRA_DE_CLASE.test(texto)) motivos.push("novedad-class-word");
+  if (PALABRA_DE_CLASE.test(texto) && !(MEJORA.test(texto) && PUBLICADOS_CON_MEJORA.includes(recibo))) motivos.push("novedad-class-word");
   return { texto, clase: arreglo ? "arreglo" : "nuevo", motivos };
 }
 
@@ -26,9 +32,9 @@ export function validarNovedad(valor) {
  * The Spanish of a `novedad` (`novedad_es`): the same rules as the English, and the same class, so the English
  * and the Spanish bullet of one change always land in the same section.
  */
-export function validarNovedadEs(valor, claseDeLaNovedad) {
+export function validarNovedadEs(valor, claseDeLaNovedad, recibo) {
   if (valor === undefined) return { texto: null, clase: null, motivos: ["novedad-es-ausente"] };
-  const v = validarNovedad(valor);
+  const v = validarNovedad(valor, recibo);
   const motivos = v.motivos.map((m) => m.replace("novedad-", "novedad-es-"));
   if (v.clase !== claseDeLaNovedad) motivos.push("novedad-es-clase-distinta");
   return { texto: v.texto, clase: v.clase, motivos };
