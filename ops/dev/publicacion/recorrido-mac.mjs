@@ -25,12 +25,12 @@
 import { spawn, spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { parseArgs } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { enlaceDe } from "./abrir-hogar.mjs";
-import { claudeAntesDelRegistrador } from "./asesor-apagado.mjs";
+import { buscarClaude } from "../../../scripts/lib/buscar-claude.mjs";
 import { dmgComprobado, dormir, ejecutar, ensayar, falla, sinEnlaces } from "./ensayar.mjs";
 import { cliente } from "../../../tests/herramientas/recorrido-hogar.mjs";
 import { puertoDeDescarte } from "../../../tests/herramientas/puerto-de-descarte.mjs";
@@ -112,10 +112,11 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
    * `inst.enlace` is single use: whoever enters with it spends it.
    */
   async function encender(inst) {
-    // The PATH the package sets is read before the household starts: a `claude` in it would bypass the recorder.
+    // The package finds `claude` with the lookup of scripts/lib/buscar-claude.mjs: if it would pick anything but the recorder in
+    // this install's HOME, a started advisor would leave the recorder's log empty, so the household does not open.
     const delPaquete = spawnSync("sh", ["-c", '. "$PAQUETE/Contents/Resources/preparar.sh"; printf %s "$PATH"'], { env: { ...inst.env, PAQUETE: app }, encoding: "utf8" });
-    const alcanzables = claudeAntesDelRegistrador(delPaquete.stdout.split(delimiter));
-    if (delPaquete.status !== 0 || alcanzables.length) falla("asesor-alcanzable", `${inst.nombre}: the advisor is off but the package reaches ${alcanzables.join(", ") || "an unreadable PATH"} before the recorder`);
+    const elegido = delPaquete.status === 0 ? buscarClaude({ env: { PATH: delPaquete.stdout }, home: inst.env.HOME }) : null;
+    if (elegido !== join(inst.env.HOME, ".local", "bin", "claude")) falla("asesor-alcanzable", `${inst.nombre}: the package would run ${elegido ?? "no client"} instead of the recorder`);
     const salida = join(raizTmp, `servidor-${inst.nombre}-${Date.now()}.out`);
     const fd = openSync(salida, "w");
     const hijo = spawn(prog("servidor"), [], { env: inst.env, stdio: ["ignore", fd, fd] });
