@@ -58,7 +58,7 @@ async function recorrido({ ajustarNuevo }) {
     const r = spawnSync(process.execPath, [RUNNER, "--version", "v1.8", "--con-ensayo", "--sha", sha, "--nuevo", nuevo, "--previo", previo, "--previa", "v1.7", "--notas", notas, "--capturas", capturas, "--chip", CHIP_DE_ESTA_MAQUINA], {
       encoding: "utf8", timeout: 540_000, env: { ...entorno, PUERTO_APP: String(puerto), PATH: `${sust}:${process.env.PATH}` },
     });
-    return { estado: r.status, salida: `${r.stdout}${r.stderr}`, rivalCorrio: existsSync(join(dir, "rival-corrio")), paginas: existsSync(join(capturas, "html")) ? readdirSync(join(capturas, "html")).filter((f) => f.endsWith(".html")) : [] };
+    return { estado: r.status, salida: `${r.stdout}${r.stderr}`, rivalCorrio: existsSync(join(dir, "rival-corrio")), candidatoArranco: existsSync(join(dir, "candidato-arranco")), paginas: existsSync(join(capturas, "html")) ? readdirSync(join(capturas, "html")).filter((f) => f.endsWith(".html")) : [] };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -98,11 +98,17 @@ test("a candidate that starts the advisor it finds leaves the recorder's mark an
 // Intent (FINC-349 buscar-claude): a client the package's PATH reaches before the recorder would answer instead of it, so the
 // journey refuses to open the household at all (`asesor-alcanzable`) and never runs that client.
 test("a client in the package's bin ahead of the recorder stops the journey before any household opens, and is not run", { timeout: 600_000 }, async () => {
+  // The rival's mark path goes into the script as a single-quoted shell word, and the candidate's start mark as a JSON string,
+  // so no character of the temp path is read as code.
   const r = await recorrido({ ajustarNuevo: (c, dir) => {
     const rival = join(c, "..", "bin", "claude");
-    writeFileSync(rival, `#!/bin/sh\n: > "${join(dir, "rival-corrio")}"\nexit 1\n`); chmodSync(rival, 0o755);
+    const palabra = `'${join(dir, "rival-corrio").replaceAll("'", "'\\''")}'`;
+    writeFileSync(rival, `#!/bin/sh\n: > ${palabra}\nexit 1\n`); chmodSync(rival, 0o755);
+    appendFileSync(join(c, "scripts/onboarding-formulario.mjs"),
+      `\nimport { writeFileSync as _marcar } from "node:fs";\n_marcar(${JSON.stringify(join(dir, "candidato-arranco"))}, "");\n`);
   } });
   assert.notEqual(r.estado, 0);
   assert.match(r.salida, /asesor-alcanzable/);
+  assert.equal(r.candidatoArranco, false, "the candidate started before the refusal");
   assert.equal(r.rivalCorrio, false, "the rival client ran");
 });
