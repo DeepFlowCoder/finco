@@ -131,6 +131,15 @@ test("H3–H5: canal, Host, Origin, identidad y cookie antes de cualquier detall
   assert.equal((await f.pedir({ metodo: "POST", ruta: "/salir", cabeceras: { ...f.cabeceras, origin: undefined } })).codigo, 403);
 });
 
+// The bug it guards: the phone's «Por decidir» board drew the process clock's day while its door ran on a fixed one.
+test("the door hands the app its own clock: a page's «hoy» and «ahora» are the door's, not the process clock's", async (t) => {
+  const f = await fixture(t);
+  await f.enrolar();
+  assert.equal((await f.pedir()).cuerpo, CENTINELA);
+  assert.equal(f.contexto().hoy, "2026-10-06");
+  assert.equal(f.contexto().ahora.toISOString(), "2026-10-06T18:00:00.000Z");
+});
+
 test("H5: nodo/login/persona, whois fallido, caducidad y revocación inmediata", async (t) => {
   const f = await fixture(t);
   await f.enrolar();

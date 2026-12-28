@@ -334,7 +334,7 @@ test("un fallo pasajero del acto se contesta «pendiente» (el atajo conserva la
 test("una línea que esperó en el iPhone conserva el día en que se dictó; una fecha futura o mal formada se ignora y una de más de una semana va a «Por revisar»", async (t) => {
   const h = hogar(t);
   const llave = await h.emparejarAtajo();
-  const hoy = hoyLocal();
+  const hoy = hoyLocal(h.ahora());
   const hace = (n) => { const [a, m, d] = hoy.split("-").map(Number); return hoyLocal(new Date(a, m - 1, d - n)); };
   const r = h.cuerpoDe(await h.enviar([
     { ...L(ID1, "230 tacos amex"), capturada: hace(2) },
