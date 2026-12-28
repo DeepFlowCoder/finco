@@ -90,14 +90,14 @@ export function renderNotas({ version, desde, hasta, fecha, recibos, declaradas 
     if (!/^\d{4}-[a-zA-Z0-9-]+\.md$/.test(r.archivo) || vistos.has(r.archivo.slice(0, 4))) throw new Error("recibo-identidad-invalida");
     vistos.add(r.archivo.slice(0, 4));
     const p = parseReceipt(r.texto);
-    const n = validarNovedad(p.frontmatter.novedad);
+    const n = validarNovedad(p.frontmatter.novedad, r.archivo.slice(0, 4));
     if (p.errores.length || n.motivos.length) throw new Error(`recibo-${r.archivo.slice(0, 4)}-novedad-invalida`);
     const enlace = `[${r.archivo.slice(0, 4)}](../receipts/${r.archivo})`;
     if (n.clase === "interno") internos.push(enlace);
     else {
       (n.clase === "arreglo" ? arreglos : nuevos).push(`- ${n.texto} (${enlace})`);
       if (conEspanol) {
-        const es = validarNovedadEs(p.frontmatter.novedad_es, n.clase);
+        const es = validarNovedadEs(p.frontmatter.novedad_es, n.clase, r.archivo.slice(0, 4));
         if (es.motivos.length) throw new Error(`recibo-${r.archivo.slice(0, 4)}-${es.motivos[0]}`);
         (n.clase === "arreglo" ? arreglosEs : nuevosEs).push(`- ${es.texto}`);
       }
