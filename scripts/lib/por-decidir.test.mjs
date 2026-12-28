@@ -284,7 +284,9 @@ test("on the phone, a role that can answer in buttons gets the act card and a re
   assert.ok(formas(escritura.cuerpo).some((f) => f.accion === RUTAS.decidirSimular), "a write role answers with the button");
   assert.equal(formas(lectura.cuerpo).length, 0, "a read role gets no act button");
   assert.doesNotMatch(lectura.cuerpo, /data-fuente="categoria"/, "nor the card that carried it");
-  assert.ok(tarjetas(lectura.cuerpo).length > 0, "cards that lead to a read door do arrive");
+  // On the fixture's day every card in the top three asks for a write, so the read role gets no block here; which
+  // cards a read role keeps is owned by «a role that can use no card action gets no block» below.
+  assert.match(lectura.cuerpo, /class="tablero-pie"/, "the read role gets the board itself, not the door's entry page");
   for (const r of [escritura, lectura]) assert.doesNotMatch(r.cuerpo, /finco-ventana:/, "the Mac window does not exist for a phone");
 });
 
