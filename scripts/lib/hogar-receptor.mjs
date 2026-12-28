@@ -128,6 +128,10 @@ export function crearManejadorHogar({ config, apagar, despachar = manejar, quien
     }
   };
   return async ({ metodo, ruta, consulta = {}, cuerpo = {}, archivos = null, cabeceras = {}, remoto, formato = "form", soloJuicio = false }) => {
+    // Every dispatch takes «hoy» and «ahora» from the door's clock, the one its session judge reads, and never from the
+    // process clock: one «hoy» per request (receipt 0309), so a door built on a fixed clock draws that day's pages.
+    const ahora = reloj();
+    const relojDelPedido = { hoy: hoyLocal(ahora), ahora };
     // El atajo habla JSON y lleva su credencial en `Authorization`: sus negativas también son JSON.
     const clave = `${metodo} ${ruta}`;
     const presentaLlave = cabeceras.authorization !== undefined;
@@ -158,14 +162,14 @@ export function crearManejadorHogar({ config, apagar, despachar = manejar, quien
     if (permiso.sesion === "emparejar-atajo" || (clave === RUTA_DE_LLAVE && presentaLlave)) {
       const resolver = (ip) => { const n = quienEs(ip); return n?.login === permiso.persona.login ? n : null; };
       const atajo = { dir: config.dir, persona: permiso.persona.persona, ip: cabeceras["x-forwarded-for"], quienEs: resolver, ahora: reloj() };
-      if (permiso.sesion === "emparejar-atajo") return despachar({ metodo, ruta, consulta, cuerpo, ctx: { rutas: config.rutas, raiz: config.raiz, atajo, via: "hogar" } });
+      if (permiso.sesion === "emparejar-atajo") return despachar({ metodo, ruta, consulta, cuerpo, ctx: { rutas: config.rutas, raiz: config.raiz, atajo, via: "hogar", ...relojDelPedido } });
       const llave = LLAVE_EN_CABECERA.exec(cabeceras.authorization)?.[1];
       if (!llave) return negar("llave-invalida");
       try { await prepararEscritura(permiso); } catch (e) { return negar(e.codigo === "escritura-en-curso" ? e.codigo : "hogar-escritura-no-preparada", 409); }
       // La copia es asíncrona: una degradación a lectura durante ella manda antes de entrar al acto.
       const vigente = juzgarPermisoHogar({ login: cabeceras["tailscale-user-login"], metodo, ruta, cuerpo }, leerPersonas(config.dir));
       if (!vigente.ok) return negar(vigente.motivo);
-      return despachar({ metodo, ruta, consulta, cuerpo, ctx: { rutas: config.rutas, raiz: config.raiz, bitacora: config.bitacora, via: "hogar",
+      return despachar({ metodo, ruta, consulta, cuerpo, ctx: { rutas: config.rutas, raiz: config.raiz, bitacora: config.bitacora, via: "hogar", ...relojDelPedido,
         atajo: { ...atajo, llave, ahora: reloj() } } });
     }
     let s;
@@ -192,7 +196,7 @@ export function crearManejadorHogar({ config, apagar, despachar = manejar, quien
     const conectar = clave === `POST ${RUTAS.atajoConectar}`
       ? { nodo: { dir: config.dir, persona: permiso.persona.persona, nodo_id: s.nodo_id, ahora: reloj() }, puerta: `http://${host}` } : {};
     const r = await despachar({ metodo, ruta, consulta, cuerpo, archivos, ctx: { rutas: config.rutas, raiz: config.raiz, bitacora: config.bitacora,
-      quien: `${permiso.persona.persona}:d-${s.id}`, via: "hogar", apagar, ...conectar } });
+      quien: `${permiso.persona.persona}:d-${s.id}`, via: "hogar", apagar, ...relojDelPedido, ...conectar } });
     // P3 (H13): la página se compone con quien mira y con el MISMO juez de esta petición (la lista
     // vigente que acaba de autorizarla): un botón se ve sólo si el servidor lo dejaría pasar.
     if (typeof r?.cuerpo !== "string" || !String(r.tipo ?? "text/html").startsWith("text/html")) return r;

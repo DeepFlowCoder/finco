@@ -13,6 +13,7 @@ import { claseDeRuta } from "./rutas-hogar.mjs";
 import { notasParaPersonas, componerNovedades } from "./novedades.mjs";
 import { novedades } from "./acciones/novedades.mjs";
 import { manejar } from "./app-local/app.mjs";
+import { hoyLocal } from "./fecha-local.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
 import { NOMBRE_SINT, CUENTA_SINT } from "../../tests/herramientas/stubs-tablero.mjs";
 import { sembrarHogar } from "../../tests/fixtures/tablero-hogar/sembrar.mjs";
@@ -58,7 +59,7 @@ async function hogar(t) {
     }
     return { login, lista: personas(rol) };
   };
-  return { config, pedir, como };
+  return { config, pedir, como, hoy: hoyLocal(ahora) };
 }
 
 const formas = (html) => [...html.matchAll(/<form\b[^>]*>[\s\S]*?<\/form>/g)].map(([f]) => f);
@@ -126,7 +127,7 @@ test("H13: lo permitido se conserva; la baja mixta quita sólo «quitar» y el c
   assert.ok(tablero.includes(`action="${RUTAS.apagar}"`), "el capitán conserva apagar");
   assert.ok(tablero.includes(`action="${RUTAS.nivelSimular}"`), "el capitán fija el nivel");
   // Mismo número de formularios que la app, salvo lo que su rol no permite (aquí: nada de la Mac en el tablero).
-  const app = (await manejar({ metodo: "GET", ruta: RUTAS.tablero, ctx: { rutas: h.config.rutas, raiz: h.config.raiz } })).cuerpo;
+  const app = (await manejar({ metodo: "GET", ruta: RUTAS.tablero, ctx: { rutas: h.config.rutas, raiz: h.config.raiz, hoy: h.hoy } })).cuerpo;
   assert.equal(formas(tablero).length, formas(app).length + 1, "la cara sólo suma «Salir»");
   // Las rutas de la Mac nunca aparecen, ni para el capitán por esta puerta.
   const bandeja = (await h.pedir({ metodo: "GET", ruta: RUTAS.estados })).cuerpo;
