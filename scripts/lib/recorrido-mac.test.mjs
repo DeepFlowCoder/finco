@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdtempSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdtempSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,7 +49,7 @@ async function recorrido({ ajustarNuevo }) {
     const sust = sustitutosDeMac(join(dir, "sust"));
     const previo = join(dir, "previo"), nuevo = join(dir, "nuevo"), capturas = join(dir, "capturas");
     paqueteFalso({ version: "v1.7", destino: previo, sustitutos: sust, ajustar: (c) => { const m = join(c, "db/migrations"); unlinkSync(join(m, readdirSync(m).sort().at(-1))); } });
-    const { sha } = paqueteFalso({ version: "v1.8", destino: nuevo, sustitutos: sust, ajustar: ajustarNuevo, tessdata: tessdataDelSistema() });
+    const { sha } = paqueteFalso({ version: "v1.8", destino: nuevo, sustitutos: sust, ajustar: (c) => ajustarNuevo(c, dir), tessdata: tessdataDelSistema() });
     const notas = join(dir, "notas.md");
     writeFileSync(notas, NOTAS);
     // `node --test` marks its children; without removing it the runner's own test run would speak the parent's protocol.
@@ -58,7 +58,7 @@ async function recorrido({ ajustarNuevo }) {
     const r = spawnSync(process.execPath, [RUNNER, "--version", "v1.8", "--con-ensayo", "--sha", sha, "--nuevo", nuevo, "--previo", previo, "--previa", "v1.7", "--notas", notas, "--capturas", capturas, "--chip", CHIP_DE_ESTA_MAQUINA], {
       encoding: "utf8", timeout: 540_000, env: { ...entorno, PUERTO_APP: String(puerto), PATH: `${sust}:${process.env.PATH}` },
     });
-    return { estado: r.status, salida: `${r.stdout}${r.stderr}`, paginas: existsSync(join(capturas, "html")) ? readdirSync(join(capturas, "html")).filter((f) => f.endsWith(".html")) : [] };
+    return { estado: r.status, salida: `${r.stdout}${r.stderr}`, rivalCorrio: existsSync(join(dir, "rival-corrio")), paginas: existsSync(join(capturas, "html")) ? readdirSync(join(capturas, "html")).filter((f) => f.endsWith(".html")) : [] };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -89,8 +89,20 @@ test("a candidate whose first start fails turns the journey red at that step and
 // (the first test above).
 test("a candidate that starts the advisor it finds leaves the recorder's mark and turns step 8 red", { timeout: 600_000 }, async () => {
   const r = await recorrido({ ajustarNuevo: (c) => appendFileSync(join(c, "scripts/onboarding-formulario.mjs"),
-    '\nimport { spawnSync as _lanzar } from "node:child_process";\nimport { buscarClaude as _buscar } from "./lib/buscar-claude.mjs";\nconst _cliente = _buscar(); if (_cliente) _lanzar(_cliente, ["ping"]);\n') });
+    '\nimport { spawnSync as _lanzar } from "node:child_process";\nimport { buscarClaude as _buscar } from "./lib/buscar-claude.mjs";\nimport { join as _unir } from "node:path";\nconst _cliente = _buscar(); if (_cliente === _unir(process.env.HOME, ".local", "bin", "claude")) _lanzar(_cliente, ["ping"]);\n') });
   assert.notEqual(r.estado, 0);
   assert.match(r.salida, /✖ 8 · todo el recorrido corrió sin red hacia afuera y sin asesor/);
   assert.match(r.salida, /el asesor estaba apagado y alguien lo llamó/);
+});
+
+// Intent (FINC-349 buscar-claude): a client the package's PATH reaches before the recorder would answer instead of it, so the
+// journey refuses to open the household at all (`asesor-alcanzable`) and never runs that client.
+test("a client in the package's bin ahead of the recorder stops the journey before any household opens, and is not run", { timeout: 600_000 }, async () => {
+  const r = await recorrido({ ajustarNuevo: (c, dir) => {
+    const rival = join(c, "..", "bin", "claude");
+    writeFileSync(rival, `#!/bin/sh\n: > "${join(dir, "rival-corrio")}"\nexit 1\n`); chmodSync(rival, 0o755);
+  } });
+  assert.notEqual(r.estado, 0);
+  assert.match(r.salida, /asesor-alcanzable/);
+  assert.equal(r.rivalCorrio, false, "the rival client ran");
 });
