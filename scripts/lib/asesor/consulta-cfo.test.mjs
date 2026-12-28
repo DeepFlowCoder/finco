@@ -12,7 +12,9 @@ import { sembrarHogar, HOY } from "../../../tests/fixtures/tablero-hogar/sembrar
 import { manejar } from "../app-local/app.mjs";
 import { huellaDeSobre, lineaDeBitacora, TOPE_SOBRES_POR_MES } from "./bitacora.mjs";
 import { abrirBitacora, leerBitacora } from "./bitacora-disco.mjs";
-import { spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { listaDelPaquete } from "../instalador-lista.mjs";
+import { puertoDeDescarte } from "../../../tests/herramientas/puerto-de-descarte.mjs";
 import { cpSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { cliente, formularios } from "../../../tests/herramientas/recorrido-hogar.mjs";
@@ -788,11 +790,11 @@ test("buscarClaude resolves only `claude`: the PATH first, then the install fold
   } finally { e.limpiar(); }
 });
 
-// Intent (FINC-349, the captain's answer to the review): prove the startup path itself. A disposable finco.app holds a
-// copy of the code; the project's real `preparar.sh` copies it to the usage folder and sets the PATH, and the app that
-// serves the form runs from that copy. The question goes through the served form, with the default install folders
-// and a stand-in only in `.local/bin` of a temporary HOME. (`ops/app.sh` is left out: it is the macOS wrapper around
-// the same `onboarding-formulario.mjs` this test starts.)
+// Intent (FINC-349 buscar-claude): prove the startup path itself, not a launcher called in memory. A disposable finco.app
+// holds the files the packager ships (`instalador-lista.mjs`); the project's real `preparar.sh` copies them to the usage
+// folder and sets the PATH, and the app that serves the form runs from that copy. The question goes through the served
+// form, with the default install folders and a stand-in only in `.local/bin` of a temporary HOME. (`ops/app.sh`, the
+// macOS wrapper around the same `onboarding-formulario.mjs`, is not run.)
 const PREPARAR = fileURLToPath(new URL("../../../instalador/preparar.sh", import.meta.url));
 const FONTS = fileURLToPath(new URL("../../../instalador/fonts.conf", import.meta.url));
 const RELOJ = fileURLToPath(new URL("../../../tests/herramientas/reloj-fijo.mjs", import.meta.url));
@@ -804,7 +806,8 @@ async function preguntarDesdeElPaquete(e, { conClaude, modo }) {
   const res = join(app, "Contents", "Resources");
   mkdirSync(join(res, "bin"), { recursive: true });
   symlinkSync(process.execPath, join(res, "bin", "node"));
-  for (const c of ["scripts", "db", "ops", "onboarding", "taxonomy.json", "perfiles.json"]) cpSync(join(RAIZ, c), join(res, "codigo", c), { recursive: true });
+  const repo = execFileSync("git", ["ls-files", "-z"], { cwd: RAIZ, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\0").filter(Boolean);
+  for (const f of listaDelPaquete(repo)) { mkdirSync(dirname(join(res, "codigo", f)), { recursive: true }); cpSync(join(RAIZ, f), join(res, "codigo", f)); }
   writeFileSync(join(res, "version"), "v0-prueba\n");
   cpSync(FONTS, join(res, "fonts.conf"));
   const casa = join(e.dir, "casa-del-paquete"); mkdirSync(join(casa, ".local", "bin"), { recursive: true });
@@ -822,11 +825,12 @@ async function preguntarDesdeElPaquete(e, { conClaude, modo }) {
   const enElPaquete = (...args) => ["-c", '. "$PREPARAR"; preparar_uso && exec "$@"', "sh", ...args];
   const pathDelPaquete = spawnSync("sh", enElPaquete("sh", "-c", 'printf %s "$PATH"'), { env, encoding: "utf8" });
   assert.equal(pathDelPaquete.status, 0, pathDelPaquete.stderr);
+  assert.deepEqual(pathDelPaquete.stdout.split(delimiter), [join(res, "bin"), ...SISTEMA], "preparar.sh sets exactly the package and the system, before anything starts");
   // The ledger door refuses a ledger outside the tree that runs the code, so the household is seeded after preparar.sh copied it.
   mkdirSync(dirname(libro), { recursive: true, mode: 0o700 });
   await sembrarHogar(libro, { raiz: uso });
   mkdirSync(join(uso, "data", "estados_cuenta"), { recursive: true });
-  const puerto = 20000 + Math.floor(Math.random() * 20000);
+  const puerto = await puertoDeDescarte();
   const hijo = spawn("sh", enElPaquete("node", "scripts/onboarding-formulario.mjs", "--app", "--puerto", String(puerto), "--entrada", entrada, "--raiz", uso,
     "--db", libro, "--store", join(uso, "data", "onboarding", "sesiones.jsonl"), "--local", join(uso, "data", "categorizacion-local.json"),
     "--reclasificaciones", join(uso, "data", "reclasificaciones.json"), "--sesion", join(uso, "data", "categorizacion-grupos.json"),
@@ -845,7 +849,7 @@ async function preguntarDesdeElPaquete(e, { conClaude, modo }) {
     const enviado = await web.post(form.action, { ...form.ocultos, pregunta: PREGUNTA });
     assert.equal(enviado.codigo, 303);
     const final = await hasta(async () => { const r = await web.get(enviado.cabeceras.location); return RESPUESTAS.test(r.cuerpo) ? r.cuerpo : null; });
-    return { cuerpo: final, pathDelPaquete: pathDelPaquete.stdout };
+    return { cuerpo: final };
   } finally {
     hijo.kill("SIGTERM");
     await new Promise((r) => { if (hijo.exitCode !== null) return r(); hijo.once("exit", r); setTimeout(() => { hijo.kill("SIGKILL"); r(); }, 3000).unref(); });
@@ -864,7 +868,6 @@ for (const [nombre, opciones, esperado] of [
       const r = await preguntarDesdeElPaquete(e, opciones);
       assert.match(r.cuerpo ?? "", esperado);
       const alPaquete = [join(e.dir, "finco.app", "Contents", "Resources", "bin"), ...SISTEMA];
-      assert.deepEqual(r.pathDelPaquete.split(delimiter), alPaquete, "preparar.sh sets exactly the package and the system");
       if (opciones.conClaude) assert.deepEqual(JSON.parse(readFileSync(e.log, "utf8")).env.PATH.split(delimiter), alPaquete, "the client keeps that PATH");
       else assert.equal(existsSync(e.log + ".starts"), false);
     } finally { e.limpiar(); }
