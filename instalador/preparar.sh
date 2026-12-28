@@ -11,8 +11,9 @@ RES="$PAQUETE/Contents/Resources"
 USO="${FINCO_CARPETA:-$HOME/finco}"
 MARCA="$USO/.finco-instalado"
 
-# Only what the package and the system bring: no Homebrew, nothing else the person installed. Tailscale is the one
-# exception, since no package can carry it: `bin/tailscale` (instalador/tailscale.sh) runs the person's own.
+# Only what the package and the system bring: no Homebrew, nothing else the person installed. Two programs
+# come from outside: `bin/tailscale` (instalador/tailscale.sh) runs the person's own Tailscale, and the chat looks for
+# Claude by absolute path in its install folders (scripts/lib/buscar-claude.mjs) without changing this PATH.
 export PATH="$RES/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export TESSDATA_PREFIX="$RES/tessdata"
 export FC_VISION_BIN="$RES/bin/vision-ocr"

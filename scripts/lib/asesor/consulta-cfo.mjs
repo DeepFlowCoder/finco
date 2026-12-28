@@ -176,10 +176,10 @@ function correr(claude, args, { entrada, cwd, env, tiempoMs }) {
 
 /**
  * `historial` son las vueltas anteriores del hilo (§asesor-A9), con las respuestas tal como las dio el modelo.
- * @param {{pregunta:string, junta?:string|null, historial?:{pregunta:string,respuesta:string}[], db:string, bitacora?:string, hoy?:string, claude?:string|null, sitiosDeClaude?:string[], env?:object, ahora?:Date, tiempoMs?:number, onLookups?:Function|null, bind?:(()=>string|null)|null}} o
+ * @param {{pregunta:string, junta?:string|null, historial?:{pregunta:string,respuesta:string}[], db:string, bitacora?:string, hoy?:string, claude?:string|null, sitiosDeClaude?:string[], soloPath?:boolean, env?:object, ahora?:Date, tiempoMs?:number, onLookups?:Function|null, bind?:(()=>string|null)|null}} o
  * @returns {Promise<{ok:true, pregunta:string, respuesta:string, mapa:string|null, cleanupFailed?:boolean, sobres:number|null, herramientas:string[]|null, tope:boolean|null, limitReason?:string}|{ok:false, motivo:string, cleanupFailed?:boolean, sobres?:number|null, herramientas?:string[]|null}>}
  */
-export async function consultarAlCFO({ pregunta, junta = null, historial = [], db, bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal(), claude = null, sitiosDeClaude = undefined, env = process.env, ahora = new Date(), tiempoMs = TIEMPO_MAX_MS, onLookups = null, bind = null }) {
+export async function consultarAlCFO({ pregunta, junta = null, historial = [], db, bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal(), claude = null, sitiosDeClaude = undefined, soloPath = false, env = process.env, ahora = new Date(), tiempoMs = TIEMPO_MAX_MS, onLookups = null, bind = null }) {
   const pedido = junta ? pedidoDeJunta(junta) : null;
   const p = pedido ? { ok: true, pregunta: pedido.pregunta } : juzgarPregunta(pregunta);
   if (!p.ok) return p;
@@ -189,8 +189,12 @@ export async function consultarAlCFO({ pregunta, junta = null, historial = [], d
   // El candado de archivo cubre lo que `enCurso` no: la junta de los lunes corre en otro proceso (FC-Entry 080).
   const candado = tomarCandado(bitacora, { vidaMaxMs: tiempoMs + 60_000 });
   if (!candado.ok) { enCurso = false; return { ok: false, motivo: candado.motivo }; }
-  const programa = claude ?? buscarClaude({ env, ...(sitiosDeClaude && { sitios: sitiosDeClaude }) });
-  try { return await lanzar({ p, pedido, historial, db, bitacora, hoy, claude: programa, env: entornoDeClaude(env), ahora, tiempoMs, onLookups, bind }); } finally { candado.soltar(); enCurso = false; }
+  try {
+    // The scheduled meeting (`soloPath`) keeps the PATH it was turned on with and never falls back to another install;
+    // a window caller looks in the install folders. Inside the try so a lookup error still frees both locks.
+    const programa = claude ?? (soloPath ? "claude" : buscarClaude({ env, ...(sitiosDeClaude && { sitios: sitiosDeClaude }) }));
+    return await lanzar({ p, pedido, historial, db, bitacora, hoy, claude: programa, env: entornoDeClaude(env), ahora, tiempoMs, onLookups, bind });
+  } finally { candado.soltar(); enCurso = false; }
 }
 
 let enCurso = false;

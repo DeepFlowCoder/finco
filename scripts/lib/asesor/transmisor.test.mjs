@@ -4,6 +4,7 @@
 // produzca sobres, o un archivo nuevo que transmita, pone esto en rojo nombrándolo.
 
 import test from "node:test";
+import { importsDe } from "../fronteras.mjs";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -128,14 +129,16 @@ test("LANZADOR_DE_CLAUDE nombra UN archivo, sin acceso a sobres, compuerta, mode
   assert.deepEqual(LANZADOR_DE_CLAUDE, [`${LIB_ASESOR}/consulta-cfo.mjs`]);
   assert.equal(LANZADOR_DE_CLAUDE.some((t) => TRANSMISOR_EXENTO.includes(t) || EXENTOS.includes(t)), false);
   const codigo = sinComentarios(leer(LANZADOR_DE_CLAUDE[0]));
-  const imports = [...codigo.matchAll(/\bfrom\s+["']([^"']+)["']/g)].map((m) => m[1]);
+  const leidos = importsDe(leer(LANZADOR_DE_CLAUDE[0]));
+  assert.equal(leidos.some((i) => i.dinamico), false, "an import() would bypass the list below");
+  const imports = leidos.map((i) => i.especificador);
   assert.deepEqual(imports.filter((x) => x.startsWith(".")).sort(), [
     "../buscar-claude.mjs", "../fecha-local.mjs", "../finance-recognizers.mjs", "./bitacora-disco.mjs", "./bitacora.mjs", "./candado-consulta.mjs", "./cfo-model.mjs", "./junta.mjs",
   ], "un import nuevo del lanzador es una puerta nueva hacia el sobre o el libro");
   // The program lookup the launcher shares with the weekly agent only walks folders: it reaches no other module.
-  assert.deepEqual([...sinComentarios(leer("scripts/lib/buscar-claude.mjs")).matchAll(/\bfrom\s+["']([^"']+)["']/g)].map((m) => m[1]).filter((x) => x.startsWith(".")), []);
+  assert.deepEqual(importsDe(leer("scripts/lib/buscar-claude.mjs")).map((i) => i.especificador).filter((x) => x === null || x.startsWith(".")), []);
   assert.doesNotMatch(codigo, /\b(?:filtrarSalida|HERRAMIENTAS|openLedger|abrirLedgerLectura|DatabaseSync|leerModeloAsesor)\b/);
-  // «Lo que corre solo» only looks the program up on the PATH before it turns the weekly meeting on (as `ops/cfo-junta.sh`
+  // «Lo que corre solo» only looks the program up (the PATH, then the install folders) before it turns the weekly meeting on (as `ops/cfo-junta.sh`
   // does): that one mention, now in the shared lookup, is allowed and nothing else of the launcher's command may appear there.
   const BUSCADOR_DE_CLAUDE = "scripts/lib/buscar-claude.mjs";
   const buscador = sinComentarios(leer(BUSCADOR_DE_CLAUDE));
