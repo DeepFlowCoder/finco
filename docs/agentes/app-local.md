@@ -120,7 +120,7 @@ The header puts the verified version chip right after «finco» and, beside it, 
 (`identidad-instalable.mjs`: etiquetas, manifiesto, iconos PNG de `icono-finanzas.mjs`) es `lectura`, detrás de la
 sesión: el juez no se toca. Las páginas del teléfono jamás nombran un comando; sólo «Aparatos» nombra, plegado, el que
 enciende la puerta (y la enciende con su botón, FIC-128), y ese `instalar` tiene que encenderla en todo estado sin receptor: descarga una carga sin
-receptor, y la regla de Serve propia que un trap no retiró la retira el envoltorio al arrancar (`hogar.test.mjs`, H14). New device contract goes in `contrato-aparatos.mjs`. La
+receptor, y la regla de Serve propia que un trap no retiró la retira el envoltorio al arrancar (`hogar.test.mjs`, H14). New device contract goes in `contrato-aparatos.mjs`. `personas-disco.mjs` writes people and roles for `ops/hogar.sh` and «Aparatos». La
 medición cuenta como externos todo `link`/`script`/`[src]`, salvo los tres `link` de identidad del mismo origen.
 **Re-emparejar revoca SÓLO la sesión de la cookie que trae** (`reemplazada`, `reemplazarPorToken`, mismo nodo) y la
 lista la oculta: una fila por navegador. Jamás todas las del nodo: Safari y la app de inicio del iPhone guardan cookies aparte.
@@ -129,7 +129,7 @@ lista la oculta: una fila por navegador. Jamás todas las del nodo: Safari y la 
 `PALABRAS_QUE_NO_LLEGAN` (comando `sh ops/`, «en la terminal», ledger, «hueco, no cero», enrolar, «modelo vN», «cobertura ciega», «fuentes por leer», el código de una decisión «(D-C)», «(vN: …)», una clave `con-guiones:`, «PR», el nombre sin tilde de una tabla del libro («transaccion») y un motivo `[con-guiones]` entre corchetes: su clave va en un `data-`)
 más tres reglas: ⊘ lleva palabras (pegadas, `title`/`aria-label` o su leyenda `⊘ =`), un estado vacío o de error dice qué pasó y el paso en ≤ 2 frases, y el
 nombre de máquina de un hueco no se pinta (`rotuloDeHueco`, en `pantallas/marco.mjs`; el nombre queda en `data-hueco`). A command lives ONLY folded in a `<details data-mantenimiento>`, in two places: `PARA_QUIEN_MANTIENE`
-(at the end of «Tu registro») and the steps of «Aparatos» (adding people and, when a development icon does not find Tailscale's program, reinstalling that icon; turning the door on happens on the screen, FIC-128); `lenguaje-claro.test.mjs` holds that no other screen carries the mark. `lenguaje-claro.test.mjs` corre `juzgarPagina` sobre los estados sintéticos: una palabra nueva
+(at the end of «Tu registro») and the door's state in «Aparatos» (turning it on by hand; the screen turns it on, FIC-128, and adds people); `lenguaje-claro.test.mjs` holds that no other screen carries the mark. `lenguaje-claro.test.mjs` corre `juzgarPagina` sobre los estados sintéticos: una palabra nueva
 se agrega a la lista y su frase de antes entra a `ASI_HABLABA`. Vocabulario de specs y documentos NO pasa por este juez.
 
 ## El CFO hace SOLO dos actos reversibles, y cada uno se deshace (FIC-91 pieza cfo-hace-solo, recibo 0456)
