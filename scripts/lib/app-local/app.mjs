@@ -78,6 +78,7 @@ export { pedidoDeRefinanciar } from "./rutas/refinanciar.mjs";
 
 
 const RUTAS_SIN_LIBRO = Object.freeze([RUTAS.aparatos, RUTAS.aparatosEmparejar, RUTAS.aparatosEmparejarAtajo, RUTAS.aparatosEncender, RUTAS.atajoEmparejar, RUTAS.aparatosRevocar,
+  RUTAS.aparatosPersona, RUTAS.aparatosRol,
   RUTAS.manifiesto, RUTAS.icono32, RUTAS.icono180, RUTAS.icono192, RUTAS.icono512]);
 
 const RUTEO = Object.freeze({

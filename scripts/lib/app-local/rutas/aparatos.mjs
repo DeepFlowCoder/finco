@@ -2,6 +2,7 @@ import { RUTAS } from "../contrato.mjs";
 import { aparatos as acto } from "../../acciones/aparatos.mjs";
 import { activoDeIdentidad } from "../../identidad-instalable.mjs";
 import { atajoGasto } from "../../acciones/atajo-gasto.mjs";
+import { personas } from "../../acciones/personas.mjs";
 import { base, dibujar, hueco } from "./comun.mjs";
 
 // «Aparatos» y la identidad de la app instalable. El despacho transporta: qué se ve, quién puede
@@ -18,6 +19,10 @@ async function pantalla(ctx, extra = {}) {
 }
 
 const negativa = (motivo, detalle = null) => ({ huecos: [hueco(`aparatos-${motivo}`, detalle)], codigo: motivo === "lista-ilegible" ? 500 : 409 });
+const ACUSE_DE_ROL = Object.freeze({ escritura: "Listo: tu pareja ya puede anotar gastos desde su teléfono.", lectura: "Listo: tu pareja ahora sólo puede mirar." });
+const acuseDePersona = (r, persona) => r.revocado ? "Persona guardada. Su cuenta cambió: sus aparatos anteriores ya no entran; empareja otra vez su teléfono."
+  : persona === "pareja" && r.rol === "lectura" ? "Persona guardada. Tu pareja empieza sólo mirando; abajo puedes dejar que anote gastos."
+    : "Persona guardada. Ahora empareja su teléfono con el botón de abajo.";
 const confirmarEncender = (tipo, persona) => ({ confirmar: { tipo, ...(persona ? { persona } : {}) } });
 /** Un emparejamiento que halló la puerta apagada pide confirmar encenderla; cualquier otra negativa se dice. */
 const respuestaDeEmparejar = (ctx, r, tipo, persona) => r.ok ? pantalla(ctx, { emparejamiento: r.emparejamiento })
@@ -48,6 +53,14 @@ export const RUTEO_APARATOS = Object.freeze({
     if (!confirmo(cuerpo)) return pantalla(ctx, confirmarEncender("encender"));
     const r = await acto.encender({ raiz: ctx.raiz, dir: dirDeHogar(ctx), deps: ctx.aparatos });
     return r.ok ? pantalla(ctx, { acuse: "La puerta está encendida: los teléfonos del hogar ya pueden entrar." }) : pantalla(ctx, negativa(r.motivo, r.programa));
+  },
+  [`POST ${RUTAS.aparatosPersona}`]: (_ins, { ctx, cuerpo }) => {
+    const r = personas.agregar({ dir: dirDeHogar(ctx), persona: cuerpo.persona, nombre: cuerpo.nombre, login: cuerpo.login });
+    return r.ok ? pantalla(ctx, { acuse: acuseDePersona(r, cuerpo.persona) }) : pantalla(ctx, negativa(r.motivo));
+  },
+  [`POST ${RUTAS.aparatosRol}`]: (_ins, { ctx, cuerpo }) => {
+    const r = personas.cambiarRol({ dir: dirDeHogar(ctx), persona: cuerpo.persona, rol: cuerpo.rol });
+    return r.ok ? pantalla(ctx, { acuse: ACUSE_DE_ROL[r.rol] }) : pantalla(ctx, negativa(r.motivo));
   },
   [`POST ${RUTAS.aparatosEmparejar}`]: async (_ins, { ctx, cuerpo }) =>
     respuestaDeEmparejar(ctx, await acto.emparejar({ dir: dirDeHogar(ctx), raiz: ctx.raiz, persona: cuerpo.persona, confirmar: confirmo(cuerpo), deps: ctx.aparatos }), "navegador", cuerpo.persona),

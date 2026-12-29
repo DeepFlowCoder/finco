@@ -171,11 +171,10 @@ test("«Novedades» dice que no hay versión anterior guardada cuando no hay a d
   assert.ok(!textoVisible(paginaNovedades({ novedades: novedades(true) })).includes("No hay una versión anterior guardada"));
 });
 
-// Una instalación nueva no tiene personas: el volcado sintético no dibuja ese estado y la pantalla lo dice con su propio texto.
-test("«Aparatos» sin personas en la lista dice el paso y su comando sólo plegado", () => {
-  const html = paginaAparatos({ aparatos: { puerta: { estado: "apagada" }, comando: COMANDO_DE_LA_PUERTA, personas: [], lista: "ok", dispositivos: [], emparejamiento: null } });
+// A new installation has nobody on the list: the synthetic dump does not draw that state, and the screen offers the form.
+test("«Aparatos» with nobody on the list offers to add the captain on the screen, with no command even folded", () => {
+  const html = paginaAparatos({ aparatos: { puerta: { estado: "apagada" }, comando: COMANDO_DE_LA_PUERTA, personas: [], lista: "ok", cuentaPropia: null, dispositivos: [], emparejamiento: null } });
   assert.deepEqual(juzgarPagina(html), []);
-  assert.ok(textoVisible(html).includes("se agregan desde la Mac"));
-  assert.ok(!textoVisible(html).includes("hogar.sh persona"));
-  assert.ok(textoVisible(html, { conMantenimiento: true }).includes("sh ops/hogar.sh persona"));
+  assert.ok(textoVisible(html).includes("Primero agrégate tú"));
+  assert.ok(!textoVisible(html, { conMantenimiento: true }).includes("hogar.sh persona"));
 });

@@ -29,9 +29,17 @@ const CSS_APARATOS = `
 .ap-enlace code{display:block;overflow-wrap:anywhere;margin:4px 0 8px}
 .ap-acciones{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 0}
 .ap-acciones form{margin:0}
+.ap-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px;align-items:end;margin:8px 0 0}
+.ap-form label{display:flex;flex-direction:column;gap:6px;font-size:14px}
+.ap-form input{min-width:0;min-height:44px;font-size:16px}
+.ap-form button{min-height:44px}
+.ap-persona{margin:0 0 14px}
+.ap-persona>p{margin:0 0 6px}
+.ap-persona details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 `.trim();
 
-const COMANDO_DE_PERSONA = "sh ops/hogar.sh persona <titular|pareja>";
+// What each role may do, in the words of the screen; the judge is `permiteClase` (personas-hogar.mjs).
+const PERMISO = Object.freeze({ capitan: "ve y hace todo", lectura: "sólo mira", escritura: "mira y anota gastos" });
 const HORA = (iso) => { const h = horaLocal(iso); return h === "?" ? "?" : `${fechaCorta(h)}, ${h.slice(11)}`; };
 // Why there is no QR (`nombreDeLaTailnet`). With the door on, Tailscale is on this Mac. The app installed from the .dmg
 // looks for it where Tailscale installs it (instalador/tailscale.sh), so there a missing program means Tailscale was
@@ -92,7 +100,38 @@ function emparejar(a) {
     : (SIN_QR[e.sinQr] ?? "No pude dibujar el código QR.")}${e.entrada && e.tipo !== "atajo" ? ` También puedes abrir <code>${esc(e.entrada)}</code> en el teléfono y teclear el código.` : ""}</p>
 ${e.tipo === "atajo" && e.url ? enlaceDelAtajo(e.url) : ""}</div></div>`;
   const hayAtajo = atajos ? `<div class="ap-pers">${atajos}</div>` : `<p class="ap-nota">Nadie con permiso de escritura puede emparejar el atajo «Gasto».</p>`;
-  return `${a.personas.length ? `<div class="ap-pers">${botones}</div>` : `<p class="ap-nota">No hay personas en la lista del hogar: se agregan desde la Mac.</p>${plegado("En la terminal de la Mac", COMANDO_DE_PERSONA)}`}${a.personas.length ? hayAtajo : ""}${abierto}`;
+  return `${a.personas.length ? `<div class="ap-pers">${botones}</div>` : `<p class="ap-nota">Agrega primero a las personas del hogar, arriba.</p>`}${a.personas.length ? hayAtajo : ""}${abierto}`;
+}
+
+function formularioDePersona(persona, { nombre = "", login = "", boton }) {
+  return `<form method="post" action="${RUTAS.aparatosPersona}" class="ap-form"><input type="hidden" name="persona" value="${esc(persona)}">
+<label>Nombre<input name="nombre" value="${esc(nombre)}" maxlength="80" required autocomplete="off"></label>
+<label>Cuenta de Tailscale<input name="login" value="${esc(login)}" maxlength="254" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+<button type="submit">${esc(boton)}</button></form>`;
+}
+
+// The partner's permission switches with one button; the captain's never changes.
+function botonDeRol(p) {
+  if (p.persona !== "pareja") return "";
+  const [rol, texto] = p.rol === "escritura" ? ["lectura", `Dejar a ${p.nombre} sólo mirando`] : ["escritura", `Dejar que ${p.nombre} anote gastos`];
+  return `<form method="post" action="${RUTAS.aparatosRol}"><input type="hidden" name="persona" value="pareja"><input type="hidden" name="rol" value="${rol}"><button class="otra" type="submit">${esc(texto)}</button></form>`;
+}
+
+function personaDelHogar(p) {
+  const quien = p.persona === "titular" ? "Tú" : "Tu pareja";
+  return `<div class="ap-persona"><p><strong>${esc(p.nombre)}</strong> · ${quien} · ${PERMISO[p.rol] ?? ""}</p>
+<p class="ap-nota">Cuenta de Tailscale: ${esc(p.login)}</p><div class="ap-acciones">${botonDeRol(p)}</div>
+<details><summary>Cambiar el nombre o la cuenta</summary><p class="ap-nota">Si cambias la cuenta, sus aparatos de antes dejan de entrar y hay que emparejarlos otra vez.</p>${formularioDePersona(p.persona, { nombre: p.nombre, login: p.login, boton: "Guardar cambios" })}</details></div>`;
+}
+
+/** Who lives in the household: the captain first, then the partner, each with the Tailscale login they enter with. */
+function personas(a) {
+  if (a.lista === "ilegible") return `<p class="ap-nota">⊘ La lista del hogar no se pudo leer. No se cambió nada.</p>`;
+  const titular = a.personas.find((p) => p.persona === "titular");
+  if (!titular) return `<p class="ap-nota">Primero agrégate tú, con tu nombre y la cuenta con la que entras a Tailscale.${a.cuentaPropia ? " Es la de esta Mac; ya está escrita." : ""}</p>${formularioDePersona("titular", { login: a.cuentaPropia ?? "", boton: "Agregarme" })}`;
+  const pareja = a.personas.find((p) => p.persona === "pareja");
+  const agregar = pareja ? "" : `<p class="ap-nota">Agrega a tu pareja con la cuenta con la que entra a Tailscale en su teléfono. Empieza sólo mirando; después puedes dejar que anote gastos.</p>${formularioDePersona("pareja", { boton: "Agregar a mi pareja" })}`;
+  return `${a.personas.map(personaDelHogar).join("")}${agregar}`;
 }
 
 function lista(a) {
@@ -111,6 +150,6 @@ export function paginaAparatos(e) {
   return pagina({ titulo: "finco · aparatos", encabezado: "Aparatos", ceja: "Finanzas del hogar",
     actual: "registro", volver: { href: RUTAS.registro, texto: "Volver a Tu registro" }, css: CSS_APARATOS,
     cuerpo: franja("ap-puerta", "La puerta del hogar", "por dónde entran los teléfonos",
-      `${confirmacion(a)}${panel("Estado de la puerta", "", puerta(a.puerta, a.comando))}${panel("Emparejar un aparato", "un código de un solo uso, dos minutos", emparejar(a))}${panel("Aparatos emparejados", `${a.dispositivos.length}`, lista(a))}`),
+      `${confirmacion(a)}${panel("Estado de la puerta", "", puerta(a.puerta, a.comando))}${panel("Personas del hogar", "quién puede entrar y qué puede hacer", personas(a))}${panel("Emparejar un aparato", "un código de un solo uso, dos minutos", emparejar(a))}${panel("Aparatos emparejados", `${a.dispositivos.length}`, lista(a))}`),
     huecos: e.huecos ?? [], acuse: e.acuse ?? null });
 }
