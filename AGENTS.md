@@ -21,11 +21,14 @@ This file is the project's committed home for project-intrinsic agent knowledge:
 - **Vision limit, data:** "Tests and CI run on invented households; an agent never opens the ledger, the data folder or a real statement on its own." ([STRATEGY.md](STRATEGY.md#vision))
 - **Vision limit, approval:** "Before code, the maintainer approves separately only what is costly to get wrong: a new or changed judge, a data exit or a privacy rule, a change to the shape of the ledger, or anything that cannot be undone." ([STRATEGY.md](STRATEGY.md#vision))
 - **Test batches:** the fast batch is `node --test $(node scripts/tandas.mjs rapidas)` and the slow one is `node --test $(node scripts/tandas.mjs lentas)`; the CI section below says what each gates.
+  See the fast batch green before every commit and again after every rebase, not only before the PR: a red caught after the commit costs another commit and gate round.
+- **A red test you did not cause:** before blaming it on another change, run it on a clean origin/main extracted outside the tree (git archive origin/main | tar -x) and cite that result.
 - **Shrink-only lists** (`poda-continua-listas.mjs`, `SUBEN`, `EXCEPCIONES`): after adding a production export, or before pushing a change to one, rebase onto origin/main and run its test; main's concurrent edits turn it red.
 
 ## Areas: rules by topic (detail in docs/agentes/)
 
 Each area keeps its rules and their reasons in its file. Open the file before you change that area.
+An area file has a byte cap that does not rise (`agentes-podados.test.mjs`) and every path it cites must exist in git (`agentes-mapa.test.mjs`): after editing one, run both before committing, and prune the area to make room.
 
 - [`docs/agentes/tablero-y-pagos.md`](docs/agentes/tablero-y-pagos.md): open it for the board, payments and debt order, budget, goals and the cut-off calendar.
 - [`docs/agentes/app-local.md`](docs/agentes/app-local.md): open it for the local app and its screens, the household registry, the installer, versions and what the CFO may do.
@@ -83,24 +86,22 @@ nuevo dejó rojo para siempre a un falsador viejo, recibo 0293). Tampoco un ANTE
 `merge-base`), un número de menú (lo dice el menú que la terminal imprime) ni un texto que otra
 fuente dicta (se deriva de ella). → canon FC-Entry 034; recibo 0293 (archivo privado), recibo 0302 (archivo privado).
 ## El CI: el verde deja de ser la palabra de un agente
-`.github/workflows/suite.yml` corre en PR, `main` y tags `v*`. **En DOS jobs desde el
-recibo 0273** (`rapidas` puras · `lentas` procesos hijos e HTTP, tope 15 min), cada uno con la LISTA
-EXPLÍCITA de `node scripts/tandas.mjs rapidas|lentas` — la partición vive UNA vez en
-`scripts/lib/tandas.mjs` y `tandas.test.mjs` fija que su unión es TODA la suite; no pongas un glob
-propio en el workflow. **Una marca `// tanda: rapida` (primeras 30 líneas) gana sobre la
-expresión**: sólo con una medida por archivo < 1 s en Linux (recibo 0464); ahí vive
-`tope-lineas.test.mjs`, para que el PR atrape lo que antes sólo atrapaba main. **Un tag `v*` sólo sale
-de un commit con la `suite` de main verde**: `release.yml` checks it (`etiquetar.mjs verificar`) and
-the `verde-de-main` job repeats it on the tag; nobody creates or pushes a tag by hand. SIN filtro de `paths:` (un check filtrado no corre y se lee como verde). Node
-major FIJO (`26`, jamás `latest`). NO hay `package.json` en la raíz (cero dependencias npm al correr). The ONLY exception is
-`.github/tipos/` (FIC-173): `typescript` and `@types/node` pinned with integrity hashes, used only by the "tipos (tsc,
-sólo CI)" step of `rapidas`; it is not installed on the Mac and does not enter `finco.dmg`. tsc only judges files that open with
-`// @ts-check`: the list is `VERIFICADOS` in `tipos-verificados.test.mjs`, with no directive that turns it off. El runner NUNCA ve
-datos reales (data/ gitignored, fixtures sintéticas). The privacy gate runs on the PR and on every push to `main`, commit by commit. **Un recibo cita la corrida por COMMIT, jamás por su ID** (11 dígitos = forma de
-`account`, el gate lo bloquea). **Una migración nueva se numera con
-`node scripts/migracion.mjs siguiente`** (`migraciones.test.mjs` niega dos con el mismo `NNNN`). →
-recibo 0124 (archivo privado), recibo 0273 (archivo privado). Notas generadas: `releases/README.md` (0373).
-Release, pinned Node/readers and `uses:` pins: skill `release-and-workflows`.
+- `.github/workflows/suite.yml` corre en PR, `main` y tags `v*`.
+- **En DOS jobs desde el recibo 0273** (`rapidas` puras · `lentas` procesos hijos e HTTP, tope 15 min), cada uno con la LISTA EXPLÍCITA de `node scripts/tandas.mjs rapidas|lentas` — la partición vive UNA vez en `scripts/lib/tandas.mjs` y `tandas.test.mjs` fija que su unión es TODA la suite;
+- no pongas un glob propio en el workflow.
+- **Una marca `// tanda: rapida` (primeras 30 líneas) gana sobre la expresión**: sólo con una medida por archivo < 1 s en Linux (recibo 0464); ahí vive `tope-lineas.test.mjs`, para que el PR atrape lo que antes sólo atrapaba main.
+- **Un tag `v*` sólo sale de un commit con la `suite` de main verde**: `release.yml` checks it (`etiquetar.mjs verificar`) and the `verde-de-main` job repeats it on the tag; nobody creates or pushes a tag by hand.
+- SIN filtro de `paths:` (un check filtrado no corre y se lee como verde).
+- Node major FIJO (`26`, jamás `latest`).
+- NO hay `package.json` en la raíz (cero dependencias npm al correr).
+- The ONLY exception is `.github/tipos/` (FIC-173): `typescript` and `@types/node` pinned with integrity hashes, used only by the "tipos (tsc, sólo CI)" step of `rapidas`; it is not installed on the Mac and does not enter `finco.dmg`.
+- tsc only judges files that open with `// @ts-check`: the list is `VERIFICADOS` in `tipos-verificados.test.mjs`, with no directive that turns it off.
+- El runner NUNCA ve datos reales (data/ gitignored, fixtures sintéticas).
+- The privacy gate runs on the PR and on every push to `main`, commit by commit.
+- **Un recibo cita la corrida por COMMIT, jamás por su ID** (11 dígitos = forma de `account`, el gate lo bloquea).
+- **Una migración nueva se numera con `node scripts/migracion.mjs siguiente`** (`migraciones.test.mjs` niega dos con el mismo `NNNN`). → recibo 0124 (archivo privado), recibo 0273 (archivo privado).
+- Notas generadas: `releases/README.md` (0373).
+- Release, pinned Node/readers and `uses:` pins: skill `release-and-workflows`.
 ## The daily canary is INSTALLED; it does not install itself
 Skill `canary`; also before writing a receipt's `green` or deleting a test one cites.
 ## Inverting a control is falsified in the same commit
