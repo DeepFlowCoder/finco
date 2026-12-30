@@ -177,13 +177,22 @@ export function raizHogar(raiz = process.cwd()) {
 export function rutaHogar(rel, raiz) {
   // An explicit path (absolute, or not one of the household folders) is the caller's: it never reads the disk.
   if (isAbsolute(rel) || !/^(data|config|output)(\/|$)/.test(rel)) return rel;
-  const base = raizHogar(raiz ?? process.cwd());
+  return ubicar(rel, raiz, raizHogar(raiz ?? process.cwd()));
+}
+
+function ubicar(rel, raiz, base) {
   const actual = resolve(raiz ?? process.cwd());
   // The entries of `data/` that hold household data live in the encrypted volume once it is active.
   const entry = encryptedEntry(rel);
   if (entry && volumenActivo(actual)) return join(actual, DIR_GENERACIONES, CARPETA_RETENIDA, entry);
   if (esRetenido(rel) || base === actual) return raiz === undefined ? rel : join(raiz, rel);
   return join(base, rel);
+}
+
+/** `rutaHogar` for several paths of ONE reading of the household's pointer, so they cannot belong to two generations. */
+export function rutasHogar(rels, raiz) {
+  const base = raizHogar(raiz ?? process.cwd());
+  return rels.map((rel) => (isAbsolute(rel) || !/^(data|config|output)(\/|$)/.test(rel) ? rel : ubicar(rel, raiz, base)));
 }
 
 /**
@@ -370,8 +379,8 @@ export function migrarHogar(raiz, { alMover, antesDeCandados } = {}) {
  * belongs to the folders a migration has since emptied, so a writer that resolved its path before the move cannot
  * confirm a write into the old layout.
  */
-export function escribirEnHogar(rutas, acto, escribir, origen = {}) {
-  const candado = tomarCandados(rutas, { quien: "titular", dispositivo: "mac", via: "terminal", acto, entidad: "modelo", ...origen });
+export function escribirEnHogar(rutas, acto, escribir) {
+  const candado = tomarCandados(rutas, { quien: "titular", dispositivo: "mac", via: "terminal", acto, entidad: "modelo" });
   try { return escribir(); } finally { candado.liberar(); }
 }
 

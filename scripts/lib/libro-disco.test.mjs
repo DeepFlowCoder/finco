@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { chmodSync, mkdtempSync, rmSync, readFileSync, statSync, existsSync, readdirSync, writeFileSync, mkdirSync, copyFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
@@ -16,10 +16,10 @@ import { aplicar, simular, leerLibro, leerAcotado, iniciarLibro } from "./libro-
 import { saldos, pagosMinimos } from "./libro-cuentas.mjs";
 import { crearPunto } from "./restauracion-disco.mjs";
 import { restaurarParaVersion } from "./version-restaurar.mjs";
-import { tomarCandados } from "./candado-escritura.mjs";
-import { RUTA_REGISTRO } from "./escritura-real.mjs";
+import { tomarCandados, raizDeCandados } from "./candado-escritura.mjs";
 import { retainedPath } from "./volumen-estado.mjs";
 import { esRetenido } from "./hogar-retenido.mjs";
+import { excluida } from "./datos-hogar.mjs";
 
 const MIGRACIONES = fileURLToPath(new URL("../../db/migrations", import.meta.url));
 const LISTA = [{ persona: "titular", login: "ana@ejemplo.test", rol: "capitan" }, { persona: "hermana", login: "beto@ejemplo.test", rol: "escritura" },
@@ -575,9 +575,9 @@ test("a start leaves a ledger only when it is whole: what an earlier cut-off sta
   const ctx = { rutaLibro: join(dir, "data/base_datos/ledger.sqlite"), dirConfig: join(dir, "config"), dirHogar: join(dir, "data/hogar"), dirDatos: join(dir, "data") };
   try {
     mkdirSync(join(dir, "data/base_datos"), { recursive: true });
-    writeFileSync(`${ctx.rutaLibro}.iniciando`, "a half-built ledger");
+    writeFileSync(join(dirname(ctx.rutaLibro), ".parcial-iniciando.sqlite"), "a half-built ledger");
     iniciarLibro(ctx, ADMIN);
-    assert.equal(existsSync(`${ctx.rutaLibro}.iniciando`), false);
+    assert.equal(existsSync(join(dirname(ctx.rutaLibro), ".parcial-iniciando.sqlite")), false);
     const d = new DatabaseSync(ctx.rutaLibro);
     try { assert.equal(d.prepare("SELECT count(*) AS n FROM lc_libro").get().n, 1); } finally { d.close(); }
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -594,21 +594,84 @@ test("UPDATE OR REPLACE never displaces another row: not through a link another 
   assert.equal(JSON.stringify([l.sql("SELECT * FROM lc_persona ORDER BY id"), l.sql("SELECT id FROM lc_pago")]), antes);
 }));
 
-test("the project's durable write log says who wrote, from which device and by which path, for a start and for a save", () => {
+test("the household's own write log says who wrote, from which device and by which path, and each household keeps its own", () => {
+  const casa = () => { const dir = mkdtempSync(join(tmpdir(), "libro-")); return { dir, ctx: { rutaLibro: join(dir, "data/base_datos/ledger.sqlite"), dirConfig: join(dir, "config"), dirHogar: join(dir, "data/hogar"), dirDatos: join(dir, "data") } }; };
+  const a = casa(), b = casa();
+  const filas = (c) => readFileSync(join(c.ctx.dirDatos, "invocaciones-escritura.log"), "utf8").trim().split("\n").map((x) => JSON.parse(x));
+  try {
+    iniciarLibro(a.ctx, ADMIN);
+    iniciarLibro(b.ctx, ADMIN);
+    escribirLista(a.ctx, LISTA);
+    const acto = { acto: "persona-anadir", nombre: "Ana", persona_hogar: ident("titular") };
+    assert.ok(aplicar(a.ctx, ADMIN, acto, simular(a.ctx, ADMIN, acto).token).ok);
+    const gasto = gastoDe(1, 3000, { reparto: [1] });
+    assert.ok(aplicar(a.ctx, ADMIN_APP, gasto, simular(a.ctx, ADMIN_APP, gasto).token).ok);
+    const [inicio, , guardado] = filas(a);
+    assert.deepEqual([inicio.acto, inicio.quien, inicio.dispositivo, inicio.via, inicio.escrito], ["libro-compartido-iniciar", "titular", "mac", "terminal", true]);
+    assert.deepEqual([guardado.acto, guardado.quien, guardado.dispositivo, guardado.via, guardado.escrito], ["libro-compartido", "titular", "app", "app-local", true]);
+    assert.equal(filas(b).length, 1, "the other household's log holds only its own start");
+  } finally { rmSync(a.dir, { recursive: true, force: true }); rmSync(b.dir, { recursive: true, force: true }); }
+});
+
+test("starting again a book that is already started, with its kind file lost, keeps its identity, rows and receipt and only writes the kind", conLibro((l) => {
+  assert.ok(l.hacer(ADMIN, gastoDe(1, 123457, { recibo_bytes: PDF })).ok);
+  const antes = JSON.stringify([l.sql("SELECT * FROM lc_libro"), l.sql("SELECT * FROM lc_persona"), l.sql("SELECT * FROM lc_gasto"), l.sql("SELECT * FROM lc_historial")]);
+  const recibos = readdirSync(join(l.ctx.dirDatos, "libro/recibos"));
+  rmSync(join(l.ctx.dirConfig, "tipo-hogar.json"));
+  iniciarLibro(l.ctx, ADMIN);
+  assert.equal(JSON.stringify([l.sql("SELECT * FROM lc_libro"), l.sql("SELECT * FROM lc_persona"), l.sql("SELECT * FROM lc_gasto"), l.sql("SELECT * FROM lc_historial")]), antes);
+  assert.deepEqual(readdirSync(join(l.ctx.dirDatos, "libro/recibos")), recibos);
+  assert.deepEqual(saldosDe(l), [82304n, -41152n, -41152n]);
+  assert.equal(JSON.parse(readFileSync(join(l.ctx.dirConfig, "tipo-hogar.json"), "utf8")).tipo, "libro-compartido");
+}));
+
+test("a start or a save killed while it held its locks leaves nothing that refuses the retry", () => {
   const dir = mkdtempSync(join(tmpdir(), "libro-"));
   const ctx = { rutaLibro: join(dir, "data/base_datos/ledger.sqlite"), dirConfig: join(dir, "config"), dirHogar: join(dir, "data/hogar"), dirDatos: join(dir, "data") };
+  const modulo = new URL("./escritura-real.mjs", import.meta.url).href;
+  const matado = () => spawnSync(process.execPath, ["--input-type=module", "-e",
+    `import { conEscritura } from ${JSON.stringify(modulo)}; conEscritura([${JSON.stringify(ctx.rutaLibro)}, ${JSON.stringify(join(ctx.dirConfig, "tipo-hogar.json"))}], { db: ${JSON.stringify(ctx.rutaLibro)}, quien: "titular:mac", via: "terminal", acto: "libro-compartido-iniciar", registro: ${JSON.stringify(join(dir, "r.log"))} }, () => process.kill(process.pid, "SIGKILL"));`],
+    { encoding: "utf8", env: { ...process.env, FC_CANDADOS_RAIZ: raizDeCandados() } });
   try {
-    // The log outlives the run, so only the lines this test adds are read.
-    const previo = existsSync(RUTA_REGISTRO) ? readFileSync(RUTA_REGISTRO, "utf8").length : 0;
+    mkdirSync(join(dir, "data/base_datos"), { recursive: true });
+    const k = matado();
+    assert.equal(k.signal, "SIGKILL", k.stderr);
     iniciarLibro(ctx, ADMIN);
-    escribirLista(ctx, LISTA);
-    const acto = { acto: "persona-anadir", nombre: "Ana", persona_hogar: ident("titular") };
-    assert.ok(aplicar(ctx, ADMIN, acto, simular(ctx, ADMIN, acto).token).ok);
-    const gasto = gastoDe(1, 3000, { reparto: [1] });
-    assert.ok(aplicar(ctx, ADMIN_APP, gasto, simular(ctx, ADMIN_APP, gasto).token).ok);
-    const filas = readFileSync(RUTA_REGISTRO, "utf8").slice(previo).trim().split("\n").map((x) => JSON.parse(x)).filter((r) =>  /^libro-compartido/.test(r.acto));
-    const inicio = filas.findLast((r) => r.acto === "libro-compartido-iniciar"), guardado = filas.findLast((r) => r.acto === "libro-compartido" && r.dispositivo === "app");
-    assert.deepEqual([inicio.quien, inicio.dispositivo, inicio.via, inicio.escrito], ["titular", "mac", "terminal", true]);
-    assert.deepEqual([guardado.quien, guardado.dispositivo, guardado.via, guardado.escrito], ["titular", "app", "app-local", true]);
+    assert.equal(JSON.parse(readFileSync(join(ctx.dirConfig, "tipo-hogar.json"), "utf8")).tipo, "libro-compartido");
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a volume that cannot take a sqlite write refuses with its reason and releases the locks, so the next save is not held", conLibro((l) => {
+  const carpeta = dirname(l.ctx.rutaLibro);
+  chmodSync(carpeta, 0o500);
+  try {
+    const acto = { acto: "persona-anadir", nombre: "Dani" };
+    const s = simular(l.ctx, ADMIN, acto);
+    let r;
+    try { r = aplicar(l.ctx, ADMIN, acto, s.token); } catch (e) { r = { ok: false, motivo: e?.code ?? e?.motivo }; }
+    assert.deepEqual(r, { ok: false, motivo: "volumen-no-apto" });
+  } finally { chmodSync(carpeta, 0o700); }
+  assert.ok(l.hacer(ADMIN, { acto: "persona-anadir", nombre: "Dani" }).ok, "the locks of the refused save were released");
+}));
+
+test("a receipt is kept byte for byte, and a save that fails while publishing it commits nothing and leaves no new file", conLibro((l) => {
+  assert.ok(l.hacer(ADMIN, gastoDe(1, 1000, { recibo_bytes: PDF })).ok);
+  const carpeta = join(l.ctx.dirDatos, "libro/recibos");
+  const [nombre] = readdirSync(carpeta);
+  assert.deepEqual(readFileSync(join(carpeta, nombre)), PDF);
+  const otro = Buffer.concat([PDF.subarray(0, PDF.length - 6), Buffer.from(" \n%%EOF\n")]);
+  const filas = l.sql("SELECT count(*) AS n FROM lc_gasto")[0].n;
+  chmodSync(carpeta, 0o500);
+  try {
+    const acto = gastoDe(2, 2000, { recibo_bytes: otro });
+    const s = simular(l.ctx, ADMIN, acto);
+    assert.throws(() => aplicar(l.ctx, ADMIN, acto, s.token));
+  } finally { chmodSync(carpeta, 0o700); }
+  assert.equal(l.sql("SELECT count(*) AS n FROM lc_gasto")[0].n, filas);
+  assert.deepEqual(readdirSync(carpeta), [nombre]);
+}));
+
+test("what an abrupt end leaves of a start or a save is named so the household export leaves it out, and the write log stays on its Mac", () => {
+  for (const ruta of ["data/base_datos/.parcial-iniciando.sqlite", "data/base_datos/.parcial-iniciando.sqlite-wal", "data/libro/recibos/.parcial-0a1b", "config/.parcial-0a1b", "data/invocaciones-escritura.log"]) assert.equal(excluida(ruta), true, ruta);
+  assert.equal(excluida("data/libro/recibos/" + "a".repeat(64) + ".pdf"), false, "a kept receipt does travel");
 });

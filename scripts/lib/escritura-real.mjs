@@ -73,14 +73,14 @@ export function autorDeEscritura({ quien = process.env.FC_QUIEN ?? "titular:mac"
   return { quien: partes[0], dispositivo: partes[1], via, acto, entidad: ENTIDADES.has(entidad) ? entidad : inferida ?? ENTIDAD_DE_ACTO[acto.split(/[ .]/)[0]] ?? "modelo" };
 }
 
-function prepararRegistro() {
-  const path = retainedPath(RUTA_REGISTRO);
+function prepararRegistro(ruta = RUTA_REGISTRO) {
+  const path = retainedPath(ruta);
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   closeSync(openSync(path, "a", 0o600));
   chmodSync(path, 0o600);
 }
-function anotar(autor, inicio, claves, exit, escrito) {
-  appendFileSync(retainedPath(RUTA_REGISTRO), `${JSON.stringify({ comando: autor.acto, inicio, ...autor, recursos: claves, exit, escrito })}\n`, { mode: 0o600 });
+function anotar(autor, inicio, claves, exit, escrito, ruta = RUTA_REGISTRO) {
+  appendFileSync(retainedPath(ruta), `${JSON.stringify({ comando: autor.acto, inicio, ...autor, recursos: claves, exit, escrito })}\n`, { mode: 0o600 });
 }
 
 function firmaDeArchivo(ruta) {
@@ -156,14 +156,14 @@ export function conEscritura(rutas, datos, ejecutar) {
   const candado = tomarCandados(rutas, autor, padre?.permisos);
   const inicio = new Date().toISOString();
   let foto;
-  try { exigirEsquemaDeRuta(db); if (!padre) prepararRegistro(); foto = fotoDeRecursos(rutas); }
+  try { exigirEsquemaDeRuta(db); if (!padre) prepararRegistro(datos?.registro); foto = fotoDeRecursos(rutas); }
   catch (e) { candado.liberar(); throw e; }
   const finalizar = (r, error = false) => {
     try {
       if (!padre) {
         const ok = !error && r?.ok !== false && !(r?.codigo >= 400);
         const modificados = recursosModificados(foto);
-        anotar(autor, inicio, modificados, ok ? 0 : 1, modificados.length > 0);
+        anotar(autor, inicio, modificados, ok ? 0 : 1, modificados.length > 0, datos?.registro);
       }
     } finally { candado.liberar(); }
     return r;

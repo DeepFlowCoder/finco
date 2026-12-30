@@ -1,0 +1,84 @@
+// Intent (the captain's choice on the review of the shared book): a populated shared book travels through «Tus datos»: a
+// household with people, an expense and its receipt is exported, imported into another household, and there the book keeps
+// its kind, its rows, its balances and its receipt, while the household's write log and any half-written file stay behind.
+// Invented household in temp folders; no real data.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openLedger, migrate } from "./lib/ledger.mjs";
+import { MIGRACIONES_DEL_CODIGO } from "./lib/guardia-esquema.mjs";
+import { abrirZip } from "./lib/datos-zip.mjs";
+import { exportarDatos } from "./lib/datos-exportar.mjs";
+import { importarDatos, inspeccionarOrigen } from "./lib/datos-importar.mjs";
+import { migrarHogar, rutasHogar } from "./lib/hogar-unidad.mjs";
+import { aplicar, simular, iniciarLibro, leerLibro } from "./lib/libro-disco.mjs";
+import { saldos } from "./lib/libro-cuentas.mjs";
+
+process.env.FC_CANDADOS_RAIZ = mkdtempSync(join(tmpdir(), "libro-ei-candados-"));
+const base = mkdtempSync(join(tmpdir(), "libro-ei-"));
+after(() => { rmSync(process.env.FC_CANDADOS_RAIZ, { recursive: true, force: true }); rmSync(base, { recursive: true, force: true }); });
+const AHORA = new Date("2026-12-15T18:00:00Z");
+const ADMIN = { persona: "titular", via: "mac" };
+const LISTA = [{ persona: "titular", login: "ana@ejemplo.test", nombre: "Ana", rol: "capitan" }, { persona: "hermana", login: "beto@ejemplo.test", nombre: "Beto", rol: "escritura" },
+  { persona: "hermano", login: "carla@ejemplo.test", nombre: "Carla", rol: "escritura" }];
+/** A one-page PDF with true offsets, so the receipt is a whole file. */
+const PDF = (() => {
+  const objetos = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 72 72] >>"];
+  let s = "%PDF-1.4\n";
+  const pos = objetos.map((o, i) => { const en = s.length; s += `${i + 1} 0 obj\n${o}\nendobj\n`; return en; });
+  const xref = s.length;
+  s += `xref\n0 4\n0000000000 65535 f \n${pos.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(s, "latin1");
+})();
+const contexto = (raiz) => {
+  const [rutaLibro, dirConfig, dirHogar, dirDatos] = rutasHogar(["data/base_datos/ledger.sqlite", "config", "data/hogar", "data"], raiz);
+  return { rutaLibro, dirConfig, dirHogar, dirDatos };
+};
+let n = 0;
+const casa = () => { const d = join(base, `casa-${n++}`); mkdirSync(d, { recursive: true }); return d; };
+
+test("a populated shared book exported from one household and imported into another keeps its kind, rows, balances and receipt", async () => {
+  const origen = casa();
+  // Legacy layout first, as a household that has not become a unit yet.
+  const ctx0 = { rutaLibro: join(origen, "data/base_datos/ledger.sqlite"), dirConfig: join(origen, "config"), dirHogar: join(origen, "data/hogar"), dirDatos: join(origen, "data") };
+  iniciarLibro(ctx0, ADMIN);
+  mkdirSync(ctx0.dirHogar, { recursive: true, mode: 0o700 });
+  writeFileSync(join(ctx0.dirHogar, "personas.json"), JSON.stringify(LISTA), { mode: 0o600 });
+  const hacer = (acto) => { const s = simular(ctx0, ADMIN, acto); assert.ok(s.ok, JSON.stringify(s)); assert.ok(aplicar(ctx0, ADMIN, acto, s.token).ok); };
+  for (const p of LISTA) hacer({ acto: "persona-anadir", nombre: p.nombre, persona_hogar: `${p.persona}:${p.login}` });
+  hacer({ acto: "gasto-anotar", fecha: "2026-12-01", concepto: "Predial inventado", categoria: "gasto.vivienda", centavos: 123457, pagador_id: 1, prueba: "dicho", reparto: [1, 2, 3], recibo_bytes: PDF });
+  const antes = [...saldos(leerLibro(ctx0, ADMIN)).values()];
+  assert.deepEqual(antes, [82304n, -41152n, -41152n]);
+
+  migrarHogar(origen);
+  const zip = join(casa(), "origen.zip");
+  await exportarDatos({ raiz: origen, destino: zip, ahora: AHORA });
+  const z = abrirZip(zip);
+  const nombres = z.entradas.map((e) => e.nombre);
+  z.cerrar();
+  assert.ok(nombres.some((r) => /^data\/libro\/recibos\/[0-9a-f]{64}\.pdf$/.test(r)), "the receipt travels");
+  assert.ok(nombres.includes("config/tipo-hogar.json"), "the kind travels");
+  assert.ok(!nombres.some((r) => /invocaciones-escritura|\.parcial-/.test(r)), "the write log and half-written files stay behind");
+
+  const destino = casa();
+  const db = openLedger(join(destino, "data/base_datos/ledger.sqlite"));
+  migrate(db, MIGRACIONES_DEL_CODIGO);
+  db.close();
+  migrarHogar(destino);
+  await importarDatos({ origen: zip, raiz: destino, ahora: AHORA, comprobarApp: () => {}, sello: inspeccionarOrigen({ origen: zip, raiz: destino }).sello });
+
+  const ctx = contexto(destino);
+  // The list of people is retained by the install (it never travels in the .zip); the receiving household keeps its own.
+  mkdirSync(ctx.dirHogar, { recursive: true, mode: 0o700 });
+  writeFileSync(join(ctx.dirHogar, "personas.json"), JSON.stringify(LISTA), { mode: 0o600 });
+  assert.ok(!nombres.some((r) => /personas\.json/.test(r)), "the install's list of people stays behind");
+  const estado = leerLibro(ctx, ADMIN);
+  assert.deepEqual(estado.personas.map((p) => p.nombre), ["Ana", "Beto", "Carla"]);
+  assert.deepEqual([...saldos(estado).values()], antes);
+  const recibos = readdirSync(join(ctx.dirDatos, "libro/recibos"));
+  assert.equal(recibos.length, 1);
+  assert.deepEqual(readFileSync(join(ctx.dirDatos, "libro/recibos", recibos[0])), PDF);
+  assert.equal(JSON.parse(readFileSync(join(ctx.dirConfig, "tipo-hogar.json"), "utf8")).tipo, "libro-compartido");
+});

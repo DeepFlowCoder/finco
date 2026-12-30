@@ -3,19 +3,19 @@
 // `aplicar` decides nothing: it judges again under the household's write lock and saves only when the token equals
 // the one `simular` showed, so a repeated or stale save changes nothing.
 import { createHash } from "node:crypto";
-import { closeSync, constants, existsSync, fstatSync, linkSync, openSync, readSync, realpathSync, renameSync, rmSync, unlinkSync, writeSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, linkSync, openSync, readSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { crc32 } from "node:zlib";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crearCarpetaPrivada } from "./permisos-hogar.mjs";
 import { exigirRutaReal } from "./datos-hogar.mjs";
 import { retainedPath } from "./volumen-estado.mjs";
-import { exigirLibroDelArbol } from "./confinamiento.mjs";
+import { exigirLibroDelArbol, realpathDelAncestro } from "./confinamiento.mjs";
 import { conEscritura } from "./escritura-real.mjs";
-import { exigirEsquemaCompatible } from "./guardia-esquema.mjs";
+import { claveDeRecurso, inventarioDeCandados, raizDeInstalacion, recursoDelHogar, retirarCandadoHuerfano } from "./candado-escritura.mjs";
 import { esIdPersona } from "./personas-hogar.mjs";
-import { abrirLedgerLectura, openLedger, migrate, escrituraSegura } from "./ledger.mjs";
+import { abrirLedgerLectura, openLedger, migrate, exigirEscrituraSegura } from "./ledger.mjs";
 import { esPdf } from "./recepcion-pdf.mjs";
 import { leerPersonas } from "./hogar-disco.mjs";
 import { juzgar, TIPO_LIBRO } from "./libro-juez.mjs";
@@ -41,20 +41,14 @@ function tipoDeHogar(dirConfig) {
   if (tipo !== TIPO_LIBRO && tipo !== "finanzas") throw error(MOTIVO_TIPO);
   return tipo;
 }
-/** Writes all of `bytes`: `writeSync` may stop short, and a file shorter than its hash is a receipt that does not match. */
-function escribirTodo(fd, bytes) {
-  for (let n = 0; n < bytes.length;) {
-    const w = writeSync(fd, bytes, n, bytes.length - n);
-    if (!(w > 0)) throw error("escritura-incompleta");
-    n += w;
-  }
-}
-/** Writes a new file beside its destination and hands it to `publicar`; the temporary file never outlives the call. */
+/**
+ * Writes a new file beside its destination and hands it to `publicar`; the temporary file never outlives the call.
+ * Its name starts with `.parcial-`, which the household export already leaves out, so an abrupt end cannot send it along.
+ */
 function conTemporal(destino, bytes, publicar) {
-  const tmp = `${destino}.tmp-${randomUUID()}`;
+  const tmp = join(dirname(destino), `.parcial-${randomUUID()}`);
   try {
-    const fd = openSync(tmp, "wx", 0o600);
-    try { escribirTodo(fd, bytes); } finally { closeSync(fd); }
+    writeFileSync(tmp, bytes, { flag: "wx", mode: 0o600 });
     publicar(tmp);
   } finally { rmSync(tmp, { force: true }); }
 }
@@ -65,23 +59,15 @@ function escribirTipo(dirConfig, tipo) {
   conTemporal(archivo, Buffer.from(JSON.stringify({ tipo }) + "\n"), (tmp) => renameSync(tmp, archivo));
 }
 /**
- * The volume must take a sqlite write and the schema must not be newer than this code. The shared `exigirEscrituraSegura`
- * ends the process on a refusal, which would leave the write locks taken; this refuses with a reason instead.
- */
-function exigirVolumenApto(db) {
-  exigirEsquemaCompatible(db);
-  if (!escrituraSegura(db).ok) throw error("volumen-no-apto");
-}
-/**
  * Builds the book beside its final place and moves it in whole: the ledger file appears only complete, so a start cut short
  * leaves nothing the next try could mistake for a finance ledger. The write lock is held.
  */
 function prepararSinCandado(ctx) {
-  const armado = `${ctx.rutaLibro}.iniciando`;
+  const armado = join(dirname(ctx.rutaLibro), ".parcial-iniciando.sqlite");
   for (const lado of ["", "-wal", "-shm", "-journal"]) rmSync(armado + lado, { force: true });
   const db = openLedger(armado);
   try {
-    exigirVolumenApto(db);
+    exigirEscrituraSegura(db, "libro", { rechazar: true });
     migrate(db, MIGRACIONES);
     db.exec("INSERT INTO lc_libro (unica, id) VALUES (1, lower(hex(randomblob(16))))");
   } finally { db.close(); }
@@ -89,13 +75,38 @@ function prepararSinCandado(ctx) {
 }
 const archivoDeTipo = (ctx) => join(ctx.dirConfig, ARCHIVO_TIPO);
 /**
- * The household's own writer, recorded in the project's durable write log: who (the person of the household list), from
- * which device (`mac` or `app`, the channel the transport verified) and by which path.
+ * Locks whose owner died inside one of this book's own acts. A start or a save cut off by a kill leaves its lock behind and
+ * the retry must not be refused for it; a live holder or any other act's lock is never touched.
+ */
+function retirarHuerfanosDelLibro(rutas) {
+  // A write also holds the household's own resource, which is where an act killed halfway may be found.
+  const raices = new Set(rutas.map(raizDeInstalacion).filter(Boolean));
+  const claves = new Set([...rutas, ...[...raices].map(recursoDelHogar)].map(claveDeRecurso));
+  return inventarioDeCandados()
+    .filter((c) => claves.has(c.clave) && c.estado === "huerfano" && /^libro-compartido/.test(c.dueno?.autor?.acto ?? ""))
+    .filter((c) => retirarCandadoHuerfano(c.clave, c.dueno.token).retirado).length;
+}
+
+/**
+ * The household's own writer, recorded in the write log of the household chosen (`data/invocaciones-escritura.log`): who (the
+ * person of the household list), from which device (`mac` or `app`, the channel the transport verified) and by which path.
+ * A failure of the log after the work was done is reported as that, never as a refusal: the change stands.
  */
 function escribirComo(actor, rutas, acto, ctx, escribir) {
   const dispositivo = actor?.via === "app" ? "app" : "mac";
   const quien = esIdPersona(actor?.persona) ? actor.persona : "desconocido";
-  return conEscritura(rutas, { db: ctx.rutaLibro, quien: `${quien}:${dispositivo}`, via: dispositivo === "app" ? "app-local" : "terminal", acto }, escribir);
+  const datos = { db: ctx.rutaLibro, quien: `${quien}:${dispositivo}`, via: dispositivo === "app" ? "app-local" : "terminal", acto, registro: join(ctx.dirDatos, "invocaciones-escritura.log") };
+  let hecho = false;
+  const trabajo = () => { const r = escribir(); hecho = !(r?.ok === false); return r; };
+  try {
+    try { return conEscritura(rutas, datos, trabajo); } catch (e) {
+      if (e?.codigo !== "escritura-en-curso" || !e.huerfano || !retirarHuerfanosDelLibro(rutas)) throw e;
+      return conEscritura(rutas, datos, trabajo);
+    }
+  } catch (e) {
+    if (hecho) throw Object.assign(new Error("cambio-hecho-sin-registro"), { motivo: "cambio-hecho-sin-registro" });
+    throw e;
+  }
 }
 
 /** The ledger already holds a started book: what an interrupted start leaves behind, and nothing a finance household has. */
@@ -113,13 +124,22 @@ export function iniciarLibro(ctx, actor) {
   // Every destination is judged before the first folder or file exists.
   exigirLibroDelArbol(ctx.rutaLibro, "el libro");
   exigirLibroDelArbol(archivoDeTipo(ctx), "el tipo del hogar");
+  if (ctx.raiz) for (const d of [dirname(ctx.rutaLibro), ctx.dirConfig]) exigirDentroDe(d, ctx.raiz);
   escribirComo(actor, [ctx.rutaLibro, archivoDeTipo(ctx)], "libro-compartido-iniciar", ctx, () => {
     if (tipoDeHogar(ctx.dirConfig) !== "finanzas") throw error("hogar-ya-existe");
-    if (existsSync(ctx.rutaLibro) && !libroYaIniciado(ctx.rutaLibro)) throw error("hogar-ya-existe");
+    const existe = existsSync(ctx.rutaLibro);
+    // A book that is already started keeps its identity and rows: a retry only finishes what is missing, the kind.
+    if (existe && !libroYaIniciado(ctx.rutaLibro)) throw error("hogar-ya-existe");
     crearCarpetaPrivada(ctx.dirConfig); crearCarpetaPrivada(dirname(ctx.rutaLibro));
-    prepararSinCandado(ctx);
+    if (!existe) prepararSinCandado(ctx);
     escribirTipo(ctx.dirConfig, TIPO_LIBRO);
   });
+}
+
+/** The folder, with every link resolved, lies inside the household root the person chose. */
+function exigirDentroDe(carpeta, raiz) {
+  const real = realpathSync(raiz), dest = realpathDelAncestro(carpeta);
+  if (!dest || !(dest === real || dest.startsWith(real + sep))) throw error("hogar-fuera-de-raiz");
 }
 
 /** Reads at most `max` bytes of a regular file the open itself did not follow a link to; the cap holds while it reads, not only at the size check. */
@@ -230,7 +250,7 @@ function leerContexto(ctx) {
 }
 /** A closed refusal for what stops a read before any judging. */
 const rechazoDe = (e) => {
-  const motivo = ["tipo-de-hogar-ilegible", "libro-sin-iniciar", "ledger-ausente", "lista-personas-invalida", "recibo-invalido", "sin-acceso", "hogar-sin-libro", "hogar-ya-existe", "escritura-en-curso", "hogar-migrado", "volumen-no-apto", "escritura-incompleta"].find((m) => e?.motivo === m || e?.codigo === m || e?.message === m);
+  const motivo = ["tipo-de-hogar-ilegible", "libro-sin-iniciar", "ledger-ausente", "lista-personas-invalida", "recibo-invalido", "sin-acceso", "hogar-sin-libro", "hogar-ya-existe", "escritura-en-curso", "hogar-migrado", "volumen-no-apto", "hogar-fuera-de-raiz", "cambio-hecho-sin-registro"].find((m) => e?.motivo === m || e?.codigo === m || e?.message === m);
   if (motivo) return { ok: false, motivo };
   throw e;
 };
@@ -347,7 +367,7 @@ export function aplicar(ctx, actor, acto, token, ahora = new Date().toISOString(
       if (c.tipo !== TIPO_LIBRO) return { ok: false, motivo: "hogar-sin-libro" };
       if (!libroYaIniciado(ctx.rutaLibro)) throw error("libro-sin-iniciar");
       db = openLedger(ctx.rutaLibro);
-      exigirVolumenApto(db);
+      exigirEscrituraSegura(db, "libro", { rechazar: true });
       db.exec("BEGIN IMMEDIATE");
       try {
         const j = juzgar(leerEstado(db, c), actor, p.acto);

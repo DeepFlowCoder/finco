@@ -6,7 +6,7 @@
 import { closeSync, openSync } from "node:fs";
 import { resolve } from "node:path";
 import { BanderaDesconocida, parseArgs } from "./cli-args.mjs";
-import { rutaHogar } from "./hogar-unidad.mjs";
+import { rutasHogar } from "./hogar-unidad.mjs";
 import { DESTINO, escribirEnPantalla } from "./pantalla.mjs";
 import { ID_ADMINISTRADOR } from "./personas-hogar.mjs";
 import { pesos } from "./pesos.mjs";
@@ -18,16 +18,16 @@ const rechazo = (err, motivo, codigo = 1) => { err(`libro: RECHAZADO — [${moti
 /** An amount in whole cents as pesos (the project's one formatter); past what a Number holds exactly, the cents themselves with their unit. */
 const dinero = (c) => (c >= -BigInt(Number.MAX_SAFE_INTEGER) && c <= BigInt(Number.MAX_SAFE_INTEGER) ? pesos(Number(c)) : `${c} centavos`);
 
-/** Every path of the one household root, read from one resolution of its pointer. */
-const rutasDelHogar = (raiz) => ({
-  rutaLibro: resolve(rutaHogar("data/base_datos/ledger.sqlite", raiz)), dirConfig: resolve(rutaHogar("config", raiz)),
-  dirHogar: resolve(rutaHogar("data/hogar", raiz)), dirDatos: resolve(rutaHogar("data", raiz)),
-});
+/** Every path of the one household root, from ONE reading of its pointer: they cannot belong to two generations. */
+function rutasDelHogar(raiz) {
+  const [rutaLibro, dirConfig, dirHogar, dirDatos] = rutasHogar(["data/base_datos/ledger.sqlite", "config", "data/hogar", "data"], raiz);
+  return { rutaLibro: resolve(rutaLibro), dirConfig: resolve(dirConfig), dirHogar: resolve(dirHogar), dirDatos: resolve(dirDatos), raiz };
+}
 
 /**
  * @param {string[]} argv
  * @param {{ stdin: () => string, err: (t:string)=>void, abrir?: () => number, raizPorDefecto?: string }} io
- *   `abrir` opens the screen; only a test passes another (pantalla.mjs). Returns the exit code: 0 done, 1 refused, 2 usage, 3 no screen.
+ *   `abrir` opens the screen; only a test passes another (pantalla.mjs). Returns the exit code: 0 done, 1 refused, 2 usage, 3 no screen, 4 done but its log entry failed.
  */
 export function ejecutarLibro(argv, io) {
   let args;
@@ -76,6 +76,8 @@ export function ejecutarLibro(argv, io) {
     if (!r.ok) return rechazo(io.err, r.motivo);
     return pantalla("libro: guardado") ? 0 : rechazo(io.err, "guardado-sin-pantalla", 3);
   } catch (e) {
+    // The change stands and only the write log failed: said apart from a refusal, so it is not repeated.
+    if (e?.motivo === "cambio-hecho-sin-registro") { io.err("libro: [cambio-hecho-sin-registro] el cambio ya se hizo; no lo repitas. Su anotación en el registro de escrituras falló"); return 4; }
     return rechazo(io.err, e?.motivo ?? e?.codigo ?? "error");
   }
 }

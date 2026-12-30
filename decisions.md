@@ -681,3 +681,20 @@ zero, and that a link follows the person's identity and not their account.
 - `UPDATE OR REPLACE` cannot displace a person, an expense, a payment or a template through a changed id or a link another person holds.
 
 **GO:** repairs of the review round on approved limits; no decision beyond FC-Entry 119 to 122.
+
+## FC-Entry 125 — the shared book: a restart keeps the book, one reading of the household, its own write record
+
+**Amends:** FC-Entry 124. Where they differ, this entry rules.
+
+- Running a start again on a household whose book already started changes nothing in the ledger; it only writes the kind file if that is what is
+  missing. A start that was killed while it held its locks is retried: the locks left by its own earlier try (the book's acts) are retired, those
+  of anyone else are never touched.
+- The four places a book needs (ledger, settings, list of people, data) come from ONE reading of the household pointer, and their parents are judged
+  against the chosen physical root before the first effect.
+- The write record of a start or a save is the chosen household's own, never the code installation's. When the change was made but its note in
+  that record failed, the answer says so apart from a refusal and asks not to repeat it.
+- The test that a volume takes a sqlite write is the project's habitual one, with an option to refuse by reason instead of ending the process;
+  the book has no exemption from the order check. A half-written file is named `.parcial-*`, which a household export leaves out.
+- «Tus datos» carries a populated book with its kind file and receipts; the install's list of people stays where it is.
+
+**GO:** repairs of the review round on the code the captain's choices produced; no decision beyond FC-Entry 119 to 122.
