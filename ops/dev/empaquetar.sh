@@ -168,5 +168,13 @@ ln -s /Applications "$TMP/dmg/Aplicaciones"
 mkdir -p "$SALIDA"
 DMG="$SALIDA/finco-${VERSION#v}-$CHIP.dmg"
 rm -f "$DMG"
-hdiutil create -quiet -volname finco -srcfolder "$TMP/dmg" -format UDZO -ov "$DMG"
+# No -quiet: on a hosted runner hdiutil failed once with exit 1 and no message, and the log could not say why.
+# One retry, after clearing a half-written image, because the failure was a one-off the next run did not repeat.
+crear_dmg() { hdiutil create -volname finco -srcfolder "$TMP/dmg" -format UDZO -ov "$DMG"; }
+if ! crear_dmg; then
+  echo "hdiutil create falló (arriba, su propio error); se reintenta una vez" >&2
+  rm -f "$DMG"
+  sleep 5
+  crear_dmg || { echo "hdiutil create falló otra vez; no se arma el dmg" >&2; exit 1; }
+fi
 echo "LISTO: $DMG ($(du -h "$DMG" | cut -f1); finco.app suelta $(du -sh "$APP" | cut -f1); versión ${VERSION#v}, Node $NODE_VERSION, macOS $MINIMO o más reciente)"
