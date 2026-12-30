@@ -30,6 +30,7 @@ import { test } from "node:test";
 import { parseArgs } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { enlaceDe } from "./abrir-hogar.mjs";
+import { buscarClaude } from "../../../scripts/lib/buscar-claude.mjs";
 import { dmgComprobado, dormir, ejecutar, ensayar, falla, sinEnlaces } from "./ensayar.mjs";
 import { cliente } from "../../../tests/herramientas/recorrido-hogar.mjs";
 import { puertoDeDescarte } from "../../../tests/herramientas/puerto-de-descarte.mjs";
@@ -63,6 +64,8 @@ async function fotografiar(carpeta, decir) {
   return hechas;
 }
 
+const MARCA_DEL_ASESOR = ".finco-asesor-llamado";
+
 /**
  * @param {import("node:test").TestContext} t
  * @param {object} o
@@ -87,8 +90,16 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
     const uso = join(raizTmp, `uso-${nombre}`);
     const puerto = await puertoDeDescarte();
     const registroRed = join(raizTmp, `red-${nombre}.log`);
+    // The advisor is off in this journey. The package looks for `claude` in the PATH and then in the person's own install
+    // folders, so the install gets its own HOME whose `.local/bin` holds a recorder: if anything starts the advisor, it
+    // leaves a fixed mark in that HOME, and no real client of the machine running the journey can answer instead. The
+    // recorder holds no path of the journey, so no character in a temporary folder's name can redirect its write.
+    const casa = join(raizTmp, `casa-${nombre}`);
+    const marcaAsesor = join(casa, MARCA_DEL_ASESOR);
+    mkdirSync(join(casa, ".local", "bin"), { recursive: true });
+    writeFileSync(join(casa, ".local", "bin", "claude"), `#!/bin/sh\n: > "$HOME/${MARCA_DEL_ASESOR}"\nexit 1\n`, { mode: 0o755 });
     const env = {
-      ...process.env, FINCO_CARPETA: uso, FC_LOG: join(raizTmp, `finco-${nombre}.log`), TMPDIR: raizTmp, PUERTO_APP: String(puerto),
+      ...process.env, HOME: casa, FINCO_CARPETA: uso, FC_LOG: join(raizTmp, `finco-${nombre}.log`), TMPDIR: raizTmp, PUERTO_APP: String(puerto),
       FC_CANDADOS_RAIZ: join(raizTmp, `candados-${nombre}`), FC_REGISTRO_ESCRITURA: join(raizTmp, `escritura-${nombre}.log`), TZ: "America/Mexico_City",
     };
     if (conGuardia) {
@@ -96,7 +107,7 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
       env.FC_SIN_RED_REGISTRO = registroRed;
       env.NODE_OPTIONS = [process.env.NODE_OPTIONS ?? "", `--import ${pathToFileURL(RELOJ_FIJO).href}`, `--import ${pathToFileURL(GUARDIA_DE_RED).href}`].join(" ").trim();
     }
-    return { nombre, uso, puerto, env, registroRed, hijo: null };
+    return { nombre, uso, puerto, env, registroRed, marcaAsesor, hijo: null };
   }
 
   /**
@@ -104,6 +115,11 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
    * `inst.enlace` is single use: whoever enters with it spends it.
    */
   async function encender(inst) {
+    // The package finds `claude` with the lookup of scripts/lib/buscar-claude.mjs: if it would pick anything but the recorder in
+    // this install's HOME, a started advisor would leave the recorder's log empty, so the household does not open.
+    const delPaquete = spawnSync("sh", ["-c", '. "$PAQUETE/Contents/Resources/preparar.sh"; printf %s "$PATH"'], { env: { ...inst.env, PAQUETE: app }, encoding: "utf8" });
+    const elegido = delPaquete.status === 0 ? buscarClaude({ env: { PATH: delPaquete.stdout }, home: inst.env.HOME }) : null;
+    if (elegido !== join(inst.env.HOME, ".local", "bin", "claude")) falla("asesor-alcanzable", `${inst.nombre}: the package would run ${elegido ?? "no client"} instead of the recorder`);
     const salida = join(raizTmp, `servidor-${inst.nombre}-${Date.now()}.out`);
     const fd = openSync(salida, "w");
     const hijo = spawn(prog("servidor"), [], { env: inst.env, stdio: ["ignore", fd, fd] });
@@ -171,11 +187,7 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
     return {
       dir: raizTmp, arbol: inst.uso, datos: join(inst.uso, "data"), libro, puerto: inst.puerto, web, nodo: nodoHogar,
       intentosDeRed: () => (existsSync(inst.registroRed) ? readFileSync(inst.registroRed, "utf8").trim().split("\n").filter(Boolean) : []),
-      // The package runs with the PATH its `preparar.sh` sets (itself and the system only): the advisor's program is not reachable from it.
-      llamadasAlAsesor: () => {
-        const r = spawnSync("sh", ["-c", `PAQUETE="${app}"; . "$PAQUETE/Contents/Resources/preparar.sh"; command -v claude || true`], { env: { ...inst.env, FINCO_CARPETA: join(raizTmp, "sin-hogar") }, encoding: "utf8" });
-        return r.stdout.trim() ? [r.stdout.trim()] : [];
-      },
+      llamadasAlAsesor: () => (existsSync(inst.marcaAsesor) ? [MARCA_DEL_ASESOR] : []),
       cerrarApp: () => apagar(inst),
     };
   }

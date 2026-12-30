@@ -10,6 +10,7 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hasSensitive } from "../finance-recognizers.mjs";
 import { hoyLocal } from "../fecha-local.mjs";
+import { buscarClaude } from "../buscar-claude.mjs";
 import { decidirSalida } from "./bitacora.mjs";
 import { instruccionesDelCFO, META_SOBRES_DE_LA_JUNTA, PASOS_DE_LA_JUNTA } from "./junta.mjs";
 import { DIR_BITACORA_DEFAULT, leerBitacora, runLog } from "./bitacora-disco.mjs";
@@ -144,6 +145,7 @@ export function gastoDeLasLineas(nuevas, topeCorrida = null) {
 
 function correr(claude, args, { entrada, cwd, env, tiempoMs }) {
   return new Promise((resolver) => {
+    if (!claude) { resolver({ error: "claude-no-encontrado" }); return; }
     let hijo;
     try { hijo = spawn(claude, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"] }); }
     catch (e) { resolver({ error: e.code === "ENOENT" ? "claude-no-encontrado" : "claude-fallo" }); return; }
@@ -174,10 +176,10 @@ function correr(claude, args, { entrada, cwd, env, tiempoMs }) {
 
 /**
  * `historial` son las vueltas anteriores del hilo (§asesor-A9), con las respuestas tal como las dio el modelo.
- * @param {{pregunta:string, junta?:string|null, historial?:{pregunta:string,respuesta:string}[], db:string, bitacora?:string, hoy?:string, claude?:string, env?:object, ahora?:Date, tiempoMs?:number, onLookups?:Function|null, bind?:(()=>string|null)|null}} o
+ * @param {{pregunta:string, junta?:string|null, historial?:{pregunta:string,respuesta:string}[], db:string, bitacora?:string, hoy?:string, claude?:string|null, sitiosDeClaude?:string[], soloPath?:boolean, env?:object, ahora?:Date, tiempoMs?:number, onLookups?:Function|null, bind?:(()=>string|null)|null}} o
  * @returns {Promise<{ok:true, pregunta:string, respuesta:string, mapa:string|null, cleanupFailed?:boolean, sobres:number|null, herramientas:string[]|null, tope:boolean|null, limitReason?:string}|{ok:false, motivo:string, cleanupFailed?:boolean, sobres?:number|null, herramientas?:string[]|null}>}
  */
-export async function consultarAlCFO({ pregunta, junta = null, historial = [], db, bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal(), claude = "claude", env = process.env, ahora = new Date(), tiempoMs = TIEMPO_MAX_MS, onLookups = null, bind = null }) {
+export async function consultarAlCFO({ pregunta, junta = null, historial = [], db, bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal(), claude = null, sitiosDeClaude = undefined, soloPath = false, env = process.env, ahora = new Date(), tiempoMs = TIEMPO_MAX_MS, onLookups = null, bind = null }) {
   const pedido = junta ? pedidoDeJunta(junta) : null;
   const p = pedido ? { ok: true, pregunta: pedido.pregunta } : juzgarPregunta(pregunta);
   if (!p.ok) return p;
@@ -187,7 +189,12 @@ export async function consultarAlCFO({ pregunta, junta = null, historial = [], d
   // El candado de archivo cubre lo que `enCurso` no: la junta de los lunes corre en otro proceso (FC-Entry 080).
   const candado = tomarCandado(bitacora, { vidaMaxMs: tiempoMs + 60_000 });
   if (!candado.ok) { enCurso = false; return { ok: false, motivo: candado.motivo }; }
-  try { return await lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env: entornoDeClaude(env), ahora, tiempoMs, onLookups, bind }); } finally { candado.soltar(); enCurso = false; }
+  try {
+    // The scheduled meeting (`soloPath`) keeps the PATH it was turned on with and never falls back to another install;
+    // a window caller looks in the install folders. Inside the try so a lookup error still frees both locks.
+    const programa = claude ?? (soloPath ? "claude" : buscarClaude({ env, ...(sitiosDeClaude && { sitios: sitiosDeClaude }) }));
+    return await lanzar({ p, pedido, historial, db, bitacora, hoy, claude: programa, env: entornoDeClaude(env), ahora, tiempoMs, onLookups, bind });
+  } finally { candado.soltar(); enCurso = false; }
 }
 
 let enCurso = false;
