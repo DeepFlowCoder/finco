@@ -39,12 +39,15 @@ not change for it: to the door the app is one more browser, listed in «Aparatos
    seconds. A session that answer brings is closed with «Salir» the same way; a refusal ends it quietly.
 7. Whenever the app cannot confirm such a close (the Mac refused or did not answer «Salir», or a left entry got no
    answer it could read), it keeps a notice above every screen, «Quizá quedó abierta una sesión de este iPhone», until
-   the person taps «Entendido». It never replaces the screen showing. The notice names the Mac and the time of the
-   attempt as «Aparatos» writes «Emparejado», so the person can recognise that browser row and revoke it, and says to
-   revoke none when it cannot be told apart: a session nobody uses ends by itself after 30 days. The notice is kept in
-   the app's settings when the entry is left, so an app ended before the answer shows it on the next start; it carries
-   no cookie, only the Mac's name and the time. It may sometimes name a session the Mac did close, when the answer
-   that would have said so never reached the iPhone.
+   the person taps «Entendido». It never replaces the screen showing. The notice names the Mac and the time «Entrar»
+   left, on the iPhone's clock with its zone (such as «UTC-6»), and says that the «Emparejado» column of «Aparatos»
+   uses the Mac's clock, which may be in another zone. It says to revoke a browser row only when it is the only one
+   paired at that moment, and to revoke none when it cannot be told apart: a session nobody uses ends by itself after
+   30 days. The notice is kept in the app's settings before the app sends «Salir» and when an entry is left, so an app
+   ended before the door's answer shows it on the next start; it carries no cookie, only the Mac's name and the time.
+   It may sometimes name a session the Mac did close, when the answer that would have said so never reached the
+   iPhone. The notice takes at most two fifths of the screen and scrolls within it, so «Entendido» and the screen
+   below stay within reach with the largest text.
 
 ## Session
 
@@ -65,16 +68,20 @@ not change for it: to the door the app is one more browser, listed in «Aparatos
 ## Face ID
 
 - Face ID is asked on every start and when the app comes back after 5 minutes or more away; a shorter trip comes back
-  to the same page. A failed or cancelled Face ID shows the lock screen with «Abrir con Face ID» and no page.
+  to the same page. A failed or cancelled Face ID shows the lock screen with «Abrir con Face ID» and no page; with the
+  largest text the lock screen scrolls.
 - The time away counts from leaving in every state, Face ID and the session check included: coming back after 5
   minutes asks again, and the answer of a Face ID asked before the absence opens nothing.
 - Whenever the app is not in front (the app switcher, Control Center, a call) a blank window covers it, above
   everything it presents: the scanner, the file picker and a page's dialog too. Coming back, the app first decides
   whether Face ID is due, and the cover lifts only once a door page left in the window has been replaced by the lock
   screen, or the page is the one the app is open on. Face ID is asked only after the cover lifted: a prompt makes the
-  app inactive, which raises the cover again, so asking first would leave its order to chance.
+  app inactive, which raises the cover again, so asking first would leave its order to chance. A new pairing whose
+  session arrives while the app is away waits the same way, on the lock screen under the cover.
 - Leaving the app closes anything a page presented: a dialog is answered as cancelled, the one answer that takes no
-  step for the person, and the file picker closes.
+  step for the person, and the file picker closes. A page the app takes away (for the lock screen, «Tu Mac no
+  contesta», the pairing screen or a new page view) takes its open dialog with it, answered as cancelled once; a
+  newer page's dialog stays.
 
 ## Links
 
@@ -123,7 +130,8 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   journey goes through the same App Transport Security exception as a Release build. The journey:
   - pairs with the QR's text, fails and passes Face ID, and reads the app switcher's picture over the scanner, the
     board, a page's dialog and the file picker, checking that the cover never lifts over a door page it should hide;
-  - stops the door and Tailscale, follows a link and sends an invented PDF from Files;
+  - stops the door and Tailscale, follows a link and sends an invented PDF from Files, then ends the page's web
+    process while it shows the door's answer: «Tus estados de cuenta» comes back and the PDF is not sent again;
   - opens an invented page the test host serves in place of the board, where the session check must not follow a
     redirect, a dialog is answered as cancelled on leaving, a navigation nobody tapped stays in the app and a tapped
     link to an invented `.example` address goes to iOS (the workflow points those names at the runner, where nothing
@@ -131,13 +139,17 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   - signs out with «Salir», is refused a wrong code, cancels an entry whose Mac does not answer, retries one cut short
     without sending «Entrar» again, pairs by code, and pairs again after «Aparatos» revokes the app;
   - sees a session the Keychain refuses closed at the door, and the notice it keeps when the door does not confirm that
-    close;
+    close; then ends the app while the test host holds that «Salir», and the next start, with the largest text, shows
+    a line for each session that may be open, «Entendido», and the pairing screen's way forward;
   - leaves an entry with «Cancelar» while the test host holds the door's answer to «Entrar»: the session that answer
     brings is closed with no notice, and when the door refuses that «Salir» while a newer entry shows, the notice names
-    the row's «Emparejado» time, the newer entry pairs, and the notice outlives a restart until «Entendido»;
+    the row by the time «Entrar» left on the iPhone's clock, which is in another zone than the Mac's (the test host
+    writes the Mac's times in `America/Mexico_City`, the journey runs the app in `Asia/Tokyo`); the newer entry's
+    answer then arrives while the app is away, Face ID waits until the cover lifted, and the notice outlives a restart
+    until «Entendido»;
   - waits five minutes away three times: on a page, during Face ID and while the test host holds the session check,
-    whose late answer opens nothing; each return lifts the cover once, over the lock screen with no door page in a
-    window, before Face ID is asked.
+    whose late answer, the door's own for a live session, opens nothing; each return lifts the cover once, over the
+    lock screen with no door page in a window, before Face ID is asked.
 
   The workflow requires the case to have run and passed and its named screenshots to exist; they and the app
   switcher's pictures are the run's `ios-journey` artifact. A switcher picture counts as covered only when every pixel
@@ -147,10 +159,11 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   libraries and no embedded framework.
 - The test build reads four launch arguments that a Release build compiles out: `-FincoUITest` (keeps the Keychain
   item without the passcode requirement, which the simulator cannot meet, and draws invisible counts: Face ID
-  requests, cover lifts and what the last one uncovered, session checks answered too late and left entries still
-  waiting), `-FincoUITestQR <text>` (what «Escanear el código» reads instead of the camera, when the journey taps the
-  scanner's stand-in button), `-FincoUITestKeychainRefuses` (the Keychain does not take a new pairing) and
-  `-FincoUITestCheckTimeout <seconds>` (how long the session check waits, so a held check can outlast five minutes
-  away). The test host's control routes are listed at the top of `tests/herramientas/iphone-test-host.mjs`.
+  requests and those asked under the cover, cover lifts and what the last one uncovered, session checks answered too
+  late and what the last of them said, and left entries still waiting), `-FincoUITestQR <text>` (what «Escanear el
+  código» reads instead of the camera, when the journey taps the scanner's stand-in button),
+  `-FincoUITestKeychainRefuses` (the Keychain does not take a new pairing) and `-FincoUITestCheckTimeout <seconds>`
+  (how long the session check waits, so a held check can outlast five minutes away). The test host's control routes
+  are listed at the top of `tests/herramientas/iphone-test-host.mjs`.
 - What only a real iPhone shows: the camera reading the QR, the Keychain item behind Face ID with the passcode
   fallback, and http to the Mac's tailnet name over a real tailnet.

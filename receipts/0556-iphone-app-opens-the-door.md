@@ -1,7 +1,7 @@
 ---
 receipt: 0556
 clauses: [SPEC-app-local§hogar]
-code_sha: e9a1b47 ad3f446 2495e2d 3b58d4d 8e37130 a98a590 c9554e1
+code_sha: e9a1b47 ad3f446 2495e2d 3b58d4d 8e37130 a98a590 c9554e1 83dd28b beef753 745e9fc 56d80af 8941f5e 9f649ae 562a3f4
 verifier: code
 ---
 
@@ -15,7 +15,8 @@ It has no `novedad`: the app reaches no one until it is published to testers, an
 Each falsifier below broke one guard on a private copy of the tree at ad3f446 and ran the tests that guard it. Each run
 failed, and the unbroken copy passed: the contract 5 of 5, the cover judge 5 of 5, FincoCore 26 tests with no failure.
 A second set, at c9554e1, broke the notice rules and the «Emparejado» time the same way; the unbroken copy passed
-FincoCore 32 tests with no failure. These are the only falsifiers this receipt claims.
+FincoCore 32 tests with no failure. A third set, at 562a3f4, broke the page's dialog and the notice's zone the same
+way; the unbroken copy passed FincoCore 38 tests with no failure. These are the only falsifiers this receipt claims.
 
 - Contract (`aparatos-iphone.test.mjs`): with the entry form's field renamed in the contract, all five tests fail; with
   «Salir» moved to another path, the «Salir» test and the Swift mirror test fail; with the door's «Salir» answering 302,
@@ -43,24 +44,35 @@ FincoCore 32 tests with no failure. These are the only falsifiers this receipt c
   `testALeftEntrarIsShownOnlyOnceItsAnswerCannotSettleIt`, `testANewLaunchShowsWhatAnEarlierOneLeftWaiting` and
   `testEntendidoTakesWhatIsShownAndKeepsWhatStillWaits`; English months, an hour without its leading zero, or the time
   zone ignored each fail `testItWritesAMomentAsTheEmparejadoColumnDoes`.
+- FincoCore at the third set: a page's dialog answered when any page goes fails
+  `testAPageTakenAwayAnswersItsOpenDialogAsCancelledOnce` and `testANewerPagesDialogStaysWhenAnOlderPageGoes`; a tap
+  that leaves the dialog open fails `testATapGivesTheOnlyAnswer`; a new dialog that leaves the earlier one unanswered
+  fails `testADialogStillOpenIsAnsweredBeforeTheNextShows`; a dialog taken away with no answer fails those two, that
+  one and `testLeavingTheAppAnswersWhicheverDialogIsOpen`; the zone's sign flipped, its minutes dropped, or UTC itself
+  written as an offset each fail `testTheSameMomentOnTwoClocksNamesEachZone`.
+- The journey's source, typechecked on Linux against signatures-only stand-ins of XCTest and XCUI: at daf047e it fails
+  with 62 errors, each a call that awaits inside an assertion's autoclosure; at 9f649ae and 562a3f4 it typechecks. The
+  stand-ins prove only well-formed Swift against those signatures; the CI's build checks the real ones.
 - The workflow's checks were run on invented inputs: the test-results reader passes one passed case and fails a skipped
-  case and no case; the picture check, at c9554e1, passes a full set built from the journey's own 36 screenshot names
+  case and no case; the picture check, at 562a3f4, passes a full set built from the journey's own 38 screenshot names
   and names a missing screenshot and a missing app switcher picture.
 
 Not falsified here: the journey (`ios/FincoUITests/JourneyTests.swift`) and the app's own code build only with Xcode,
 so they run only on the CI's macOS runner, after the push. The test host's routes were run on Linux against the real
 door: the redirected session check and the count of redirects received, the invented page, the refused and forwarded
 «Salir», the count of «Entrar» the door answered, the door's answer to «Entrar» and to the session check held and
-released (and reported undelivered when its client had gone), and one row revoked by id.
+released (and reported undelivered when its client had gone), and one row revoked by id; at 562a3f4, a held «Salir»
+that reaches the door only while its client waits, the statement uploads counted, each live row's «Emparejado» cell,
+and the request to end the page's processes refused where no simulator runs.
 
 ## green
 
-- `node --test scripts/lib/aparatos-iphone.test.mjs => 5 pass, 0 fail @ c9554e1`: the QR, the entry page's own form
+- `node --test scripts/lib/aparatos-iphone.test.mjs => 5 pass, 0 fail @ 562a3f4`: the QR, the entry page's own form
   and the cookie the app reads, a well-formed code the door did not draw refused in its own words with no session,
   «Salir» closing the session with a 303 to the entry page, the door's refusals, and the Swift mirror.
-- `node --test scripts/lib/iphone-cover.test.mjs => 5 pass, 0 fail @ c9554e1`: invented 402 × 874 pictures, and one at
+- `node --test scripts/lib/iphone-cover.test.mjs => 5 pass, 0 fail @ 562a3f4`: invented 402 × 874 pictures, and one at
   three times that scale.
-- FincoCore: 32 tests, 0 failures @ c9554e1, with the stand-in above.
+- FincoCore: 38 tests, 0 failures @ 562a3f4, with the stand-in above.
 - The fast batch passed in the pre-commit hook of every code commit.
 
 ## note
