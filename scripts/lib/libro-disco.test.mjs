@@ -322,8 +322,8 @@ test("an id handed to another account inherits no authorship and no link; linkin
   assert.equal(l.sql("SELECT autor FROM lc_gasto")[0].autor, "p:2", "authorship rests on the person of the book, not on the account");
   const otraCuenta = conLista(l, LISTA.map((p) => (p.persona === "hermana" ? { ...p, login: "intruso@ejemplo.test" } : p)));
   assert.deepEqual(l.hacer(HERMANA, { acto: "gasto-retirar", id: 1 }, otraCuenta), { ok: false, motivo: "solo-autor-o-administra" }, "not the author any more");
-  assert.deepEqual(l.hacer(HERMANA, { acto: "pago-anotar", de_id: 2, a_id: 3, centavos: 100, fecha: "2026-12-03" }, otraCuenta), { ok: false, motivo: "sin-persona-en-el-libro" }, "not the payer any more");
-  assert.deepEqual(l.hacer(HERMANA, { acto: "pago-recibido", de_id: 1, a_id: 2, centavos: 100, fecha: "2026-12-03" }, otraCuenta), { ok: false, motivo: "sin-persona-en-el-libro" }, "not the receiver any more");
+  assert.deepEqual(l.hacer(HERMANA, { acto: "pago-anotar", de_id: 2, a_id: 3, centavos: 100, fecha: "2026-12-03" }, otraCuenta), { ok: false, motivo: "solo-quien-paga" }, "not the payer any more");
+  assert.deepEqual(l.hacer(HERMANA, { acto: "pago-recibido", de_id: 1, a_id: 2, centavos: 100, fecha: "2026-12-03" }, otraCuenta), { ok: false, motivo: "solo-quien-recibe" }, "not the receiver any more");
   assert.ok(l.hacer(ADMIN, { acto: "persona-cambiar", id: 2, persona_hogar: "hermana:intruso@ejemplo.test" }, otraCuenta).ok, "the administrator links the new account again");
   assert.ok(l.hacer(HERMANA, { acto: "gasto-aclarar", id: 1 }).ok === false, "an expense that is not in doubt is not clarified");
   assert.ok(l.hacer(HERMANA, { acto: "gasto-retirar", id: 1 }).ok, "the person is the author again, with the new account");

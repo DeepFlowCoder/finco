@@ -630,3 +630,15 @@ zero, and that a link follows the person's identity and not their account.
   from one household root. It is also the production consumer of these modules until the screens of the plan exist.
 
 **GO:** the captain's choice of a durable identity separate from the account (review round), applied here without a new field in the list of people.
+
+## FC-Entry 122 — the shared book: the approved permissions stand, and the book's identity and a payment's earlier state are approved
+
+**Amends:** FC-Entry 121. Where they differ, this entry rules.
+
+- The captain approved the book's identity table `lc_libro` (its row is written when the book is started) and the column `lc_pago.estado_antes_duda`.
+- A writer with no person in the book may still note expenses, payments and templates, as the approved judge table says. They sign with
+  their account (`<person id>:<login>`), and that signature does not survive a change of account; a writer who is a person of the book signs
+  as that person (`p:<id>`). `sin-persona-en-el-libro` no longer exists.
+- The terminal door ships with this part, as FC-Entry 121 describes it.
+
+**GO:** the captain approved the new table and column, the approved permissions and shipping the terminal now, on the card that asked for them.

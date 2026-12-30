@@ -30,13 +30,14 @@ const no = (motivo) => ({ ok: false, motivo });
  * A link names the id in the household's list together with the account that holds it. The list lets an id pass to
  * another account, and that pair is then another identity that inherits no link. Authorship is kept on the person of the
  * book («p:<id>»), which no account can take over: whoever the administrator links to that person is its author again.
+ * A writer with no person in the book signs with the account pair, which does not survive a change of account.
  */
 const identidadDe = (miembro) => `${miembro.persona}:${miembro.login}`;
 /** The book person is linked to an identity that is still in the household's list. */
 const vinculada = (e, p) => Boolean(p?.persona_hogar) && e.listaHogar.some((m) => identidadDe(m) === p.persona_hogar);
 const activa = (e, id) => e.personas.find((p) => p.id === id && !p.retirada_en);
 /** Author or administrator: the only ones who clarify, correct or withdraw. */
-const esAutorOAdmin = (a, fila) => a.rol === "capitan" || (a.autor !== null && a.autor === fila.autor);
+const esAutorOAdmin = (a, fila) => a.rol === "capitan" || a.autor === fila.autor;
 const antes = (obj, campos) => Object.fromEntries(campos.map((c) => [c, obj[c] ?? null]));
 const CAMPOS_GASTO = ["fecha", "concepto", "centavos", "categoria", "pagador_id", "prueba", "recibo_ruta", "recibo_sha256", "estado"];
 
@@ -98,7 +99,7 @@ export function juzgar(e, actor, acto) {
   if (miembro) {
     const identidad = identidadDe(miembro);
     const suya = e.personas.find((p) => p.persona_hogar === identidad);
-    actual = { persona: actor.persona, via: actor.via, rol: miembro.rol, identidad, autor: suya ? `p:${suya.id}` : null };
+    actual = { persona: actor.persona, via: actor.via, rol: miembro.rol, identidad, autor: suya ? `p:${suya.id}` : identidad };
   }
   const r = decidir(e, actual, acto);
   if (!r.ok) return r;
@@ -111,9 +112,7 @@ function decidir(e, actor, a) {
   if (e.tipo !== TIPO_LIBRO) return no("hogar-sin-libro");
   if (!actor) return no("sin-acceso");
   if (!ESCRIBEN.includes(actor.rol)) return no("rol-sin-permiso");
-  const con = (escrituras, objeto, objeto_id, detalle = {}) => ({ ok: true, escrituras, historial: { acto: a.acto, autor: actor.autor ?? actor.identidad, objeto, objeto_id, detalle } });
-  // Rows that carry an author need a person in this book to carry it.
-  const sinAutor = () => actor.autor === null;
+  const con = (escrituras, objeto, objeto_id, detalle = {}) => ({ ok: true, escrituras, historial: { acto: a.acto, autor: actor.autor, objeto, objeto_id, detalle } });
   const gasto = () => e.gastos.find((g) => g.id === a.id);
   const pago = () => e.pagos.find((p) => p.id === a.id);
   const plantilla = () => e.plantillas.find((p) => p.id === a.id);
@@ -149,7 +148,6 @@ function decidir(e, actor, a) {
       return con([{ tabla: "lc_persona", id: a.id, retirar: true }], "persona", a.id, { antes: antes(p, ["nombre", "peso", "persona_hogar"]) });
     }
     case "gasto-anotar": {
-      if (sinAutor()) return no("sin-persona-en-el-libro");
       const c = camposDeGasto(e, a);
       if (!c.ok) return c;
       return con([{ tabla: "lc_gasto", insertar: filaGasto(a, c.partes, c.recibo, { autor: actor.autor, estado: "anotado" }) }], "gasto", null, { centavos: a.centavos });
@@ -192,7 +190,6 @@ function decidir(e, actor, a) {
       if (!de || !para || a.de_id === a.a_id) return no("personas-invalidas");
       if (!entero(a.centavos, MAX_CENTAVOS)) return no("monto-invalido");
       if (!fechaValida(a.fecha)) return no("campos-invalidos");
-      if (sinAutor()) return no("sin-persona-en-el-libro");
       if (!liquidacionPermitida(e, de, para, a.centavos, null)) return no("personas-invalidas");
       if (a.acto === "pago-anotar") {
         // «Ya le pagué»: only the one who pays says so; the administrator may note it for someone who cannot.
@@ -252,7 +249,6 @@ function decidir(e, actor, a) {
       return con([cambioDeEstado("lc_pago", p.id, p.estado, "retirado")], "pago", p.id, { de: p.estado, a: "retirado" });
     }
     case "plantilla-crear": {
-      if (sinAutor()) return no("sin-persona-en-el-libro");
       if (!texto(a.concepto, 120) || !texto(a.categoria, 60)) return no("campos-invalidos");
       if (!entero(a.centavos, MAX_CENTAVOS)) return no("monto-invalido");
       if (!CADENCIAS.includes(a.cadencia)) return no("cadencia-invalida");

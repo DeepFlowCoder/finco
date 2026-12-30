@@ -81,7 +81,6 @@ test("a reader is refused every act; someone outside the household's list never 
 });
 
 const RECHAZOS = [
-  ["an expense by a writer with no person in the book", { acto: "gasto-anotar", ...GASTO }, HERMANO, "sin-persona-en-el-libro", { personas: ESTADO.personas.map((p) => (p.id === 3 ? { ...p, persona_hogar: null } : p)) }],
   ["a payment confirmed twice", { acto: "pago-confirmar", id: 2 }, HERMANO, "estado-no-permite"],
   ["doubting an expense already in doubt", { acto: "gasto-dudar", id: 2 }, HERMANO, "estado-no-permite"],
   ["a payment to oneself", { acto: "pago-anotar", de_id: 1, a_id: 1, ...PAGO }, ADMIN, "personas-invalidas"],
@@ -121,7 +120,7 @@ const CONTROLES = [
   ["only the administrator manages people", /if \(actor\.rol !== "capitan"\) return no\("solo-administra"\);/, ESTADO, { persona: "hermana", via: "mac" }, { acto: "persona-anadir", nombre: "Eva" }],
   ["people are managed from the Mac", /if \(actor\.via !== "mac"\) return no\("solo-desde-la-mac"\);/, ESTADO, ADMIN_APP, { acto: "persona-anadir", nombre: "Eva" }],
   ["a confirmed payment is never corrected", /if \(!\["dicho", "no-lo-ve"\]\.includes\(p\.estado\)\) return no\("estado-no-permite"\);/, ESTADO, HERMANA, { acto: "pago-corregir", id: 2, ...PAGO }],
-  ["authorship belongs to the person of the book, not to an account", /\(a\.autor !== null && a\.autor === fila\.autor\)/, { ...ESTADO, listaHogar: LISTA.map((p) => (p.persona === "hermana" ? { ...p, login: "intruso@ejemplo.test" } : p)) }, HERMANA, { acto: "gasto-retirar", id: 1 }],
+  ["authorship belongs to the person of the book, not to an account", /a\.autor === fila\.autor/, { ...ESTADO, listaHogar: LISTA.map((p) => (p.persona === "hermana" ? { ...p, login: "intruso@ejemplo.test" } : p)) }, HERMANA, { acto: "gasto-retirar", id: 1 }],
 ];
 for (const [nombre, patron, estado, actor, acto] of CONTROLES) {
   test(`falsifier: without «${nombre}» the guarded act passes`, async () => {
@@ -129,7 +128,7 @@ for (const [nombre, patron, estado, actor, acto] of CONTROLES) {
     const dir = mkdtempSync(join(tmpdir(), "libro-falsador-"));
     try {
       const fuente = readFileSync(new URL("./libro-juez.mjs", import.meta.url), "utf8");
-      const roto = fuente.replace(patron, patron.source.startsWith("\\(a\\.autor") ? "true" : "");
+      const roto = fuente.replace(patron, patron.source.startsWith("a\\.autor") ? "true" : "");
       assert.notEqual(roto, fuente, "the control's text was not found: the falsifier would prove nothing");
       copyFileSync(new URL("./libro-cuentas.mjs", import.meta.url), join(dir, "libro-cuentas.mjs"));
       writeFileSync(join(dir, "libro-juez.mjs"), roto);
@@ -138,3 +137,10 @@ for (const [nombre, patron, estado, actor, acto] of CONTROLES) {
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 }
+
+test("a writer with no person in the book may note, and signs with their account", () => {
+  const sinVinculo = { ...ESTADO, personas: ESTADO.personas.map((p) => (p.id === 3 ? { ...p, persona_hogar: null } : p)) };
+  const r = juzgar(sinVinculo, HERMANO, { acto: "gasto-anotar", ...GASTO });
+  assert.equal(r.ok, true);
+  assert.equal(r.escrituras[0].insertar.autor, ident("hermano"));
+});
