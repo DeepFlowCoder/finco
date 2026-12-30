@@ -1053,3 +1053,26 @@ Rejected: opening the other household's ledger directly (it would pass around it
 Rejected: no limit (the risk of confirming an old payment left to whoever taps); asking only since the shared book started (the approved contract would have to carry the book's start date, a new field that goes back to approval).
 
 **GO:** the captain chose «Solo las transferencias de los últimos 60 días» on the review of the bridge, before the merge.
+
+## FC-Entry 155 — the iPhone app opens only the household's phone door, as one more browser behind Face ID
+
+**Amends:** none of the phone door's rules; it adds a native client of that door, `ios/` (`docs/iphone.md`).
+
+finco's iPhone app pairs as one more browser of «Aparatos»: it shows the door's own entry page from the QR or the typed
+code and takes the session cookie the door sets out of a web store that keeps nothing on disk. It keeps that cookie and the
+Mac's tailnet name together as one Keychain item, on this device only, readable only after Face ID with the device
+passcode as fallback, and invalidated when the enrolled faces change. The door, its judge, routes and sessions do not
+change: «Aparatos» revokes the app like any browser, and «Salir» on a door page ends that session and the app forgets it.
+
+Face ID is asked on every start and after five minutes away, and each pass starts a new web store. While the app is not in
+front, a blank window covers it and everything shown over it, so the app switcher's picture holds nothing of the
+household. A door page stays inside the app; an https link the person taps goes to iOS, which opens it in the person's
+browser or in the app that claims it; anything else opens nothing. The app reaches no host but the paired door, and the
+check before the page follows no redirect. It has no analytics and no third-party packages, and App Transport Security
+allows plain http only to `*.ts.net` names. Serving the door over https stays a separate decision.
+
+Rejected: the web view's persistent store (the session would outlive Face ID), the Mac's name in the app's preferences as
+the door the cookie goes to (a changed preference would send the cookie to another host), and opening every link inside
+the app (a page that is not the door's would run inside finco's window).
+
+**GO:** the captain approved the plan these rules come from on a plan card before code.
