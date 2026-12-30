@@ -29,24 +29,30 @@ enum Vault {
 
     /// Whether a pairing is kept, without asking Face ID: only the item's attributes are read, never its value.
     static func exists() -> Bool {
+        let status = attributes()
+        return status == errSecSuccess || status == errSecInteractionNotAllowed
+    }
+
+    private static func attributes() -> OSStatus {
         let context = LAContext()
         context.interactionNotAllowed = true
         var query = base
         query[kSecReturnAttributes as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         query[kSecUseAuthenticationContext as String] = context
-        let status = SecItemCopyMatching(query as CFDictionary, nil)
-        return status == errSecSuccess || status == errSecInteractionNotAllowed
+        return SecItemCopyMatching(query as CFDictionary, nil)
+    }
+
+    /// What opens the item: Face ID as enrolled now, or the passcode. Saving sets it and asking evaluates it.
+    private static func requirement() -> SecAccessControl? {
+        // The simulator has no passcode, and an item that requires one cannot be stored there.
+        let protection = TestMode.on ? kSecAttrAccessibleWhenUnlockedThisDeviceOnly : kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly
+        return SecAccessControlCreateWithFlags(nil, protection, [.biometryCurrentSet, .or, .devicePasscode], nil)
     }
 
     static func save(_ pairing: StoredPairing) throws {
         if TestMode.keychainRefuses { throw VaultError.status(errSecNotAvailable) }
-        var error: Unmanaged<CFError>?
-        // The simulator has no passcode, and an item that requires one cannot be stored there.
-        let protection = TestMode.on ? kSecAttrAccessibleWhenUnlockedThisDeviceOnly : kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly
-        guard let access = SecAccessControlCreateWithFlags(nil, protection, [.biometryCurrentSet, .or, .devicePasscode], &error) else {
-            throw VaultError.status(errSecParam)
-        }
+        guard let access = requirement() else { throw VaultError.status(errSecParam) }
         guard clear() else { throw VaultError.notCleared }
         var item = base
         item[kSecValueData as String] = pairing.encoded()
@@ -55,10 +61,32 @@ enum Vault {
         guard status == errSecSuccess else { throw VaultError.status(status) }
     }
 
-    /// The system asks Face ID (or the passcode) here, and the call waits for the answer: never on the main thread.
-    static func load(reason: String) throws -> StoredPairing {
+    /// Asks Face ID (or the passcode) for the kept pairing. The system's prompt starts before this call returns, so a
+    /// caller that read the privacy cover in the same turn knows the cover was down when the prompt went up. The answer
+    /// and then the item, read off the main thread with the context that answer opened, come back in the task returned.
+    /// A pairing that is not kept asks nothing.
+    static func ask(reason: String) -> Task<Result<StoredPairing, Error>, Never> {
+        guard attributes() != errSecItemNotFound else { return Task { .failure(VaultError.missing) } }
+        guard let access = requirement() else { return Task { .failure(VaultError.status(errSecParam)) } }
         let context = LAContext()
         context.localizedReason = reason
+        // The reply may come before the task below starts reading it; the stream keeps it until then.
+        let (answers, answer) = AsyncStream.makeStream(of: Bool.self)
+        context.evaluateAccessControl(access, operation: .useItem, localizedReason: reason) { granted, _ in
+            answer.yield(granted)
+            answer.finish()
+        }
+        return Task.detached { () -> Result<StoredPairing, Error> in
+            var granted = false
+            for await reply in answers { granted = reply }
+            guard granted else { return .failure(VaultError.cancelled) }
+            return Result { try read(with: context) }
+        }
+    }
+
+    /// The kept value, with a context Face ID or the passcode already opened. The Keychain judges that answer against
+    /// the requirement the item was saved with, and one that does not meet it opens nothing.
+    private static func read(with context: LAContext) throws -> StoredPairing {
         var query = base
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne

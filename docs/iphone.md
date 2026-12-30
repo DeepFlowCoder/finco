@@ -78,9 +78,9 @@ not change for it: to the door the app is one more browser, listed in «Aparatos
   everything it presents: the scanner, the file picker and a page's dialog too. Coming back, the app first decides
   whether Face ID is due, and the cover lifts only once a door page left in the window has been replaced by the lock
   screen, or the page is the one the app is open on. Face ID is asked only after the cover lifted: a prompt makes the
-  app inactive, which raises the cover again, so asking first would leave its order to chance. The cover is read as
-  the prompt is about to go up, not when it was asked for, so a request from a new pairing, the button or «Reintentar»
-  waits too when the app left in between. A new pairing whose session arrives while the app is away waits the same
+  app inactive, which raises the cover again, so asking first would leave its order to chance. The cover is read in
+  the same turn that starts the prompt, not when it was asked for, so a request from a new pairing, the button or
+  «Reintentar» waits too when the app left in between. A new pairing whose session arrives while the app is away waits the same
   way, on the lock screen under the cover.
 - Leaving the app closes anything a page presented: a dialog is answered as cancelled, the one answer that takes no
   step for the person, and the file picker closes. A page the app takes away (for the lock screen, «Tu Mac no

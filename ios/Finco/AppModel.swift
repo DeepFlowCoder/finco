@@ -227,8 +227,9 @@ final class AppModel {
 
     /// Asks Face ID, unless the privacy cover is up: then the request waits for the cover to lift, so the cover always
     /// lifts first over the lock screen, since a prompt that came first would take the app away again and leave the
-    /// first screen it uncovers to chance. The cover is read here, where the prompt goes up, and not where it was asked
-    /// for: the app can leave between the two, whoever asked (a scene change, a new pairing, the button, «Reintentar»).
+    /// first screen it uncovers to chance. The cover is read in the turn that starts the prompt, with no suspension
+    /// between the two, and not where the prompt was asked for: the app can leave between those, whoever asked (a scene
+    /// change, a new pairing, the button, «Reintentar»).
     private func authenticate() async {
         // Any request to ask again came while this one waited to start: the prompt this call asks, now or once the
         // cover lifts, is the one it wanted.
@@ -243,9 +244,8 @@ final class AppModel {
         record("ask")
         phase = .locked(message: nil)
         let started = operation
-        let result: Result<StoredPairing, Error> = await Task.detached {
-            Result { try Vault.load(reason: Copy.unlockReason) }
-        }.value
+        let asked = Vault.ask(reason: Copy.unlockReason)
+        let result = await asked.value
         authenticating = false
         guard started == operation else {
             if askAgain {
