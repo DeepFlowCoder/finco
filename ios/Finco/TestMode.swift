@@ -21,6 +21,18 @@ enum TestMode {
         #endif
     }
 
+    /// `-FincoUITestCheckTimeout <seconds>`: how long the session check waits for the door, longer than the journey's
+    /// five minutes away, so the answer the test host holds reaches the app only after it locked.
+    static var checkTimeout: TimeInterval? {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        guard on, let index = args.firstIndex(of: "-FincoUITestCheckTimeout"), index + 1 < args.count else { return nil }
+        return TimeInterval(args[index + 1])
+        #else
+        return nil
+        #endif
+    }
+
     /// `-FincoUITestQR <text>`: what «Escanear el código» reads, in place of the camera the simulator does not have.
     static var scannedQR: String? {
         #if DEBUG

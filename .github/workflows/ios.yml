@@ -206,8 +206,9 @@ jobs:
                   "13-statements 14-picker 15-picker-file 16-statement-sent 17-invented-page 18-dialog "
                   "19-dialog-cancelled-on-leaving 20-link-out 21-signed-out 22-entry-refused 23-entry-mac-unreachable "
                   "24-entry-interrupted 25-paired-by-code 26-pair-again 27-not-kept-closed 28-not-kept-left-open "
-                  "29-paired-again 30-locked-after-five-minutes 31-locked-after-five-minutes-face-id "
-                  "32-locked-after-five-minutes-check").split()
+                  "29-entrar-left 30-notice-over-a-newer-entry 31-paired-after-a-left-entrar 32-paired-notice-read "
+                  "33-locked-after-five-minutes 34-locked-after-five-minutes-face-id "
+                  "35-locked-after-five-minutes-check 36-late-check-opened-nothing").split()
           kept = [(a.get("suggestedHumanReadableName", ""), a.get("exportedFileName", ""))
                   for test in json.load(open(os.path.join(folder, "manifest.json")))
                   for a in test.get("attachments", [])]

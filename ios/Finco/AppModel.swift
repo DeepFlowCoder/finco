@@ -58,8 +58,11 @@ final class AppModel {
     /// phase and how many pages of the door its own walk of the windows found.
     private(set) var coverLifts = 0
     private(set) var lastUncovered = ""
+    /// How many session checks answered after the app had left the state that asked them; the test build shows it.
+    private(set) var staleChecks = 0
     /// The entries the person left after «Entrar», alive off screen until the door's answer says what they opened.
     private var leftEntries: [UUID: EntryWebView.Coordinator] = [:]
+    var entriesLeftWaiting: Int { leftEntries.count }
     let bridge = WebBridge()
     /// The Face ID prompt is up: a second request would only cancel it.
     @ObservationIgnored private var authenticating = false
@@ -245,7 +248,10 @@ final class AppModel {
         let mine = operation
         phase = .connecting
         let result = await SessionCheck.run(door: door, cookie: cookie)
-        guard mine == operation else { return }
+        guard mine == operation else {
+            staleChecks += 1
+            return
+        }
         switch result {
         case .alive, .door:
             webEpoch += 1

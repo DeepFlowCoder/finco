@@ -12,19 +12,28 @@
 // The journey drives it through a control door on 127.0.0.1 (`--control-port`), GET only, JSON answers:
 //   /ready                  the door, the stand-in and the invented statement are in place
 //   /pair                   «Aparatos» opens a browser pairing for the captain: { url, code }, the QR's text and code
-//   /devices                «Aparatos»' browser rows: { rows: [{ id, persona, estado, motivo }] }
-//   /revoke                 «Aparatos» revokes every live browser row: { revoked }
+//   /devices                «Aparatos»' browser rows: { rows: [{ id, persona, estado, motivo, creada }] }
+//   /revoke, /revoke?id=…   «Aparatos» revokes every live browser row, or the one row named: { revoked }
 //   /door/stop, /door/start the door process itself; the stand-in answers 502 while it is down
 //   /tailscale/pass | refuse | hang   the stand-in forwards, refuses connections (Tailscale off) or never answers
 //   /switcher/mark, /switcher         the app switcher's picture of the app, saved after the mark, judged by
 //                                     blank-cover.mjs: { found, covered, differing, box, picture }
 //   /received               the PDFs that reached the household's statements tray: { pdfs }
-//   /entries                how many «Entrar» the door itself answered: { posted }
+//   /entries                «Entrar» as the door answered it: { posted, held, delivered }, how many it answered, whether
+//                           one answer waits at the stand-in, and how many held answers reached the app
+//   /entries/hold           the door's answer to the next «Entrar» waits at the stand-in, the session already open
+//   /entries/release        that answer goes on to the app: { delivered }
 //   /signout/refuse | pass  the stand-in answers the door's «Salir» with a 502, or forwards it
+//   /signout                { refused }, how many «Salir» the stand-in refused
+//   /probe/hold             the next session check waits at the stand-in, before the door sees it
+//   /probe/release          it goes on to the door and its answer to the app: { delivered }
+//   /probe                  { probes, delivered }, the session checks that reached the stand-in and the held ones
+//                           whose answer reached the app
 //   /lab/on, /lab/off       the stand-in answers the board with an invented page (a dialog, a page that navigates by
 //                           itself, a link to an invented address) and the session check with a redirect, so the
-//                           journey sees those boundaries without changing a page of the household: { lab }
-//   /lab                    how many requests followed that redirect: { followed }
+//                           journey sees those boundaries without changing a page of the household: { lab }. Turning
+//                           it on starts its counts again.
+//   /lab                    { redirected, followed }, the redirects the app received and the requests that followed one
 //
 //   node tests/herramientas/iphone-test-host.mjs --control-port 18094 --simulator <udid> --artifacts <folder>
 import { LIBRO_DE_PRUEBA } from "./hogar-de-prueba.mjs";
@@ -156,32 +165,22 @@ const tailscale = (() => {
   let server = null;
   const sockets = new Set();
   const held = new Set();
-  const counts = { posted: 0, followed: 0 };
-  const switches = { lab: false, refuseSignOut: false };
+  const counts = { posted: 0, delivered: 0, followed: 0, redirected: 0, refused: 0, probes: 0, probesDelivered: 0 };
+  const switches = { lab: false, refuseSignOut: false, holdEntry: false, holdProbe: false };
+  // The answer to «Entrar» and the session check the journey holds, until it releases them.
+  let heldEntry = null;
+  let heldProbe = null;
   const gateway = (res) => {
     res.writeHead(502, { "content-type": "text/plain; charset=utf-8" });
     res.end("502 Bad Gateway\n");
   };
-  const forward = (req, res) => {
-    if (mode === "hang") { held.add(res); req.resume(); return; }
-    const path = req.url.split("?")[0];
-    if (path === REDIRECT_TARGET) {
-      counts.followed++;
-      req.resume();
-      res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
-      return res.end("{}");
-    }
-    if (switches.lab && req.method === "GET" && path === IPHONE_APP.probe) {
-      req.resume();
-      res.writeHead(302, { location: `http://${NOMBRE_SINT}:${PORT}${REDIRECT_TARGET}` });
-      return res.end();
-    }
-    if (switches.lab && req.method === "GET" && path === IPHONE_APP.home) {
-      req.resume();
-      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-      return res.end(LAB_PAGE);
-    }
-    if (switches.refuseSignOut && req.method === "POST" && path === IPHONE_APP.signOut) { req.resume(); return gateway(res); }
+  // Whether an answer reached the app whole: its last byte left, and the app had not gone before that.
+  const reached = (res) => new Promise((resolve) => {
+    if (res.writableFinished) return resolve(true);
+    res.once("finish", () => resolve(true));
+    res.once("close", () => resolve(res.writableFinished));
+  });
+  const pass = (req, res, path, { hold = false } = {}) => {
     const headers = {};
     for (const [name, value] of Object.entries(req.headers)) {
       if (!HOP_BY_HOP.has(name) && !/^(tailscale-|x-forwarded-)/i.test(name)) headers[name] = value;
@@ -191,14 +190,79 @@ const tailscale = (() => {
     const out = request({ host: "127.0.0.1", port: PORT, method: req.method, path: req.url, headers }, (answer) => {
       if (req.method === "POST" && path === IPHONE_APP.entryPath) counts.posted++;
       const back = Object.fromEntries(Object.entries(answer.headers).filter(([name]) => !HOP_BY_HOP.has(name)));
-      res.writeHead(answer.statusCode, back);
-      answer.pipe(res);
+      if (!hold) {
+        res.writeHead(answer.statusCode, back);
+        return answer.pipe(res);
+      }
+      // The door has answered and opened its session; the app gets that answer only on release.
+      const body = [];
+      answer.on("data", (chunk) => body.push(chunk));
+      answer.on("end", () => { heldEntry = { res, status: answer.statusCode, headers: back, body: Buffer.concat(body) }; });
     });
     out.on("error", () => {
       if (res.headersSent) return res.destroy();
       gateway(res);
     });
     req.pipe(out);
+  };
+  const forward = (req, res) => {
+    if (mode === "hang") { held.add(res); req.resume(); return; }
+    const path = req.url.split("?")[0];
+    if (req.method === "GET" && path === IPHONE_APP.probe) counts.probes++;
+    if (path === REDIRECT_TARGET) {
+      counts.followed++;
+      req.resume();
+      res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
+      return res.end("{}");
+    }
+    if (switches.lab && req.method === "GET" && path === IPHONE_APP.probe) {
+      req.resume();
+      res.writeHead(302, { location: `http://${NOMBRE_SINT}:${PORT}${REDIRECT_TARGET}` });
+      res.end();
+      reached(res).then((whole) => { if (whole) counts.redirected++; });
+      return;
+    }
+    if (switches.lab && req.method === "GET" && path === IPHONE_APP.home) {
+      req.resume();
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+      return res.end(LAB_PAGE);
+    }
+    if (switches.refuseSignOut && req.method === "POST" && path === IPHONE_APP.signOut) {
+      counts.refused++;
+      req.resume();
+      return gateway(res);
+    }
+    if (switches.holdEntry && req.method === "POST" && path === IPHONE_APP.entryPath) {
+      switches.holdEntry = false;
+      return pass(req, res, path, { hold: true });
+    }
+    if (switches.holdProbe && req.method === "GET" && path === IPHONE_APP.probe) {
+      switches.holdProbe = false;
+      heldProbe = { req, res, path };
+      return;
+    }
+    pass(req, res, path);
+  };
+  const releaseEntry = async () => {
+    const answer = heldEntry;
+    if (!answer) throw new Error("no answer to «Entrar» is held");
+    heldEntry = null;
+    if (answer.res.destroyed) return { delivered: false };
+    answer.res.writeHead(answer.status, answer.headers);
+    answer.res.end(answer.body);
+    const whole = await reached(answer.res);
+    if (whole) counts.delivered++;
+    return { delivered: whole };
+  };
+  const releaseProbe = async () => {
+    const check = heldProbe;
+    if (!check) throw new Error("no session check is held");
+    heldProbe = null;
+    if (check.res.destroyed) return { delivered: false };
+    pass(check.req, check.res, check.path);
+    const whole = await reached(check.res);
+    if (whole) counts.probesDelivered++;
+    return { delivered: whole };
   };
   const listen = async () => {
     if (server) return;
@@ -220,6 +284,9 @@ const tailscale = (() => {
     close,
     counts,
     switches,
+    releaseEntry,
+    releaseProbe,
+    entryHeld: () => heldEntry !== null,
     async set(next) {
       release();
       mode = next;
@@ -287,7 +354,8 @@ async function switcherPicture() {
 
 // ---- the control door -------------------------------------------------------------------------------------------
 
-const browserRows = () => sesionesDeHogar(config.dir, new Date()).map(({ id, persona, estado, motivo }) => ({ id, persona, estado, motivo }));
+const browserRows = () => sesionesDeHogar(config.dir, new Date())
+  .map(({ id, persona, estado, motivo, creada }) => ({ id, persona, estado, motivo, creada }));
 
 const ROUTES = {
   "/ready": () => ({ ready: true }),
@@ -297,8 +365,10 @@ const ROUTES = {
     return { url: r.emparejamiento.url, code: r.emparejamiento.codigo };
   },
   "/devices": () => ({ rows: browserRows() }),
-  "/revoke": () => {
-    const live = browserRows().filter((row) => row.estado === "viva");
+  "/revoke": (query) => {
+    const named = query.get("id");
+    const live = browserRows().filter((row) => row.estado === "viva" && (named === null || row.id === named));
+    if (named !== null && live.length !== 1) throw new Error(`no live browser row ${named}`);
     for (const row of live) {
       const r = aparatos.revocar({ dir: config.dir, persona: row.persona, id: row.id });
       if (!r.ok) throw new Error(`«Aparatos» did not revoke: ${r.motivo}`);
@@ -312,12 +382,23 @@ const ROUTES = {
   "/tailscale/hang": () => tailscale.set("hang"),
   "/switcher/mark": () => { switcherMark = Date.now(); return { marked: true }; },
   "/switcher": () => switcherPicture(),
-  "/entries": () => ({ posted: tailscale.counts.posted }),
+  "/entries": () => ({ posted: tailscale.counts.posted, held: tailscale.entryHeld(), delivered: tailscale.counts.delivered }),
+  "/entries/hold": () => { tailscale.switches.holdEntry = true; return { hold: true }; },
+  "/entries/release": () => tailscale.releaseEntry(),
   "/signout/refuse": () => { tailscale.switches.refuseSignOut = true; return { signOut: "refused" }; },
   "/signout/pass": () => { tailscale.switches.refuseSignOut = false; return { signOut: "forwarded" }; },
-  "/lab/on": () => { tailscale.switches.lab = true; return { lab: true }; },
+  "/signout": () => ({ refused: tailscale.counts.refused }),
+  "/probe/hold": () => { tailscale.switches.holdProbe = true; return { hold: true }; },
+  "/probe/release": () => tailscale.releaseProbe(),
+  "/probe": () => ({ probes: tailscale.counts.probes, delivered: tailscale.counts.probesDelivered }),
+  "/lab/on": () => {
+    tailscale.switches.lab = true;
+    tailscale.counts.followed = 0;
+    tailscale.counts.redirected = 0;
+    return { lab: true };
+  },
   "/lab/off": () => { tailscale.switches.lab = false; return { lab: false }; },
-  "/lab": () => ({ followed: tailscale.counts.followed }),
+  "/lab": () => ({ redirected: tailscale.counts.redirected, followed: tailscale.counts.followed }),
   "/received": () => {
     const tray = join(config.rutas.estados, "_bandeja");
     return { pdfs: existsSync(tray) ? readdirSync(tray).filter((name) => name.endsWith(".pdf")) : [] };
@@ -325,10 +406,11 @@ const ROUTES = {
 };
 
 const control = createServer(async (req, res) => {
-  const route = ROUTES[req.method === "GET" ? req.url : ""];
+  const asked = new URL(req.url, "http://control.invalid");
+  const route = req.method === "GET" ? ROUTES[asked.pathname] : undefined;
   let status = 200, body;
   try {
-    body = route ? await route() : (status = 404, { error: "no such route" });
+    body = route ? await route(asked.searchParams) : (status = 404, { error: "no such route" });
   } catch (error) {
     status = 500;
     body = { error: String(error.message ?? error) };
