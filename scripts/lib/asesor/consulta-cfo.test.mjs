@@ -108,7 +108,7 @@ test("an empty, too long or recognized-identifier question is refused without la
 test("sin claude, con un error del programa o con una salida ilegible la página lo dice y no inventa respuesta", async () => {
   const e = entorno();
   try {
-    const sinClaude = await (await app(e, { extra: { env: { ...process.env, PATH: "/usr/bin:/bin" } } })).preguntar(PREGUNTA);
+    const sinClaude = await (await app(e, { extra: { env: { ...e.env(), PATH: join(e.dir, "sin-claude") } } })).preguntar(PREGUNTA);
     assert.match(sinClaude.cuerpo, /No encuentro el programa claude/);
     const falla = await (await app(e, { modo: "falla" })).preguntar(PREGUNTA);
     assert.match(falla.cuerpo, /terminó con un error/);

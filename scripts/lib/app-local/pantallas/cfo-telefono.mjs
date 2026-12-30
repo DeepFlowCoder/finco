@@ -35,8 +35,13 @@ function recibo(cfo) {
   return `<p class="tj-detalle" data-cfo-recibo>Qué consultó: ${nombres || "nada con datos"}. ${esc(envelopesUsed(r.sobres))} (tope de ${TOPE_MAX_POR_CORRIDA} por respuesta); ${esc(cfo.frase)}.${tope}${limpieza}</p>`;
 }
 
-const anteriores = (cfo) => (cfo.previas?.length
-  ? `<details class="tj-previas" data-cfo-previas><summary>Vueltas anteriores (${cfo.previas.length})</summary>${cfo.previas.map((v) => `<p class="tj-detalle">Tú: ${esc(v.pregunta)}</p><p class="tj-respuesta">${esc(v.respuesta)}</p>`).join("")}</details>` : "");
+/** The last answer is the control that opens the whole thread kept for the next question; with no earlier turn it is plain text. */
+const conversacion = (previas, ultima) => {
+  const turno = `<span class="tj-detalle">Tú: ${esc(ultima.pregunta)}</span><span class="tj-respuesta">${esc(ultima.respuesta)}</span>`;
+  if (!previas?.length) return `<p class="tj-detalle">Tú: ${esc(ultima.pregunta)}</p><p class="tj-respuesta">${esc(ultima.respuesta)}</p>`;
+  return `<details class="tj-previas" data-cfo-previas><summary>${turno}</summary><p class="tj-detalle">Vueltas anteriores (${previas.length})</p>`
+    + `${previas.map((v) => `<p class="tj-detalle">Tú: ${esc(v.pregunta)}</p><p class="tj-respuesta">${esc(v.respuesta)}</p>`).join("")}</details>`;
+};
 
 const cerrar = (cfo) => `<form class="pd-acto" method="post" action="${RUTAS.semanaPreguntar}">${ligar(cfo)}${oculto("nuevo", "1")}<button class="k-action" type="submit">Cerrar</button></form>`;
 
@@ -52,11 +57,11 @@ export function tarjetaDelCfo(cfo, limpia = false) {
   }
   if (cfo.estado === "sin-modelo") {
     return `<article class="tj-tarjeta" data-cfo="sin-modelo" data-estado="aviso">${cab("Sin respuesta")}<h2 class="tj-titulo">Tu CFO no contestó</h2>`
-      + `<p class="tj-detalle" role="alert">${razon(cfo.motivo)}</p>${recibo(cfo)}<p class="tj-detalle">Sigo guiándote sin modelo: abre la función que buscas o escribe «cómo» y su nombre.</p>`
+      + `<p class="tj-detalle" role="alert">${razon(cfo.motivo)}</p>${recibo(cfo)}${cfo.ultima ? conversacion(cfo.previas, cfo.ultima) : ""}<p class="tj-detalle">Sigo guiándote sin modelo: abre la función que buscas o escribe «cómo» y su nombre.</p>`
       + `<div class="tj-acciones">${cfo.botones.map(enlace).join("")}${cerrar(cfo)}</div></article>`;
   }
-  return `<article class="tj-tarjeta" data-cfo="respuesta" data-estado="decide">${cab("Consulta, no veredicto")}${anteriores(cfo)}<p class="tj-detalle">Tú: ${esc(cfo.turno.pregunta)}</p>`
-    + `<p class="tj-respuesta">${esc(cfo.turno.respuesta)}</p>${recibo(cfo)}${aviso}`
+  return `<article class="tj-tarjeta" data-cfo="respuesta" data-estado="decide">${cab("Consulta, no veredicto")}${conversacion(cfo.previas, cfo.turno)}`
+    + `${recibo(cfo)}${aviso}`
     + `<div class="tj-acciones">${cfo.botones.map(enlace).join("")}${cerrar(cfo)}</div></article>`;
 }
 

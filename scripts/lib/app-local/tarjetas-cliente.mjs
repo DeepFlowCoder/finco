@@ -25,7 +25,7 @@ export const JS_TARJETAS_CLIENTE = `(() => {
       form.action = c.tipo === "gasto" ? caja.dataset.gasto : caja.dataset.mensaje;
       if (enviar) enviar.textContent = c.tipo === "gasto" ? "Anotar" : "Enviar";
       if (preguntar) preguntar.formAction = caja.dataset.mensaje;
-      if (preguntar) preguntar.hidden = !(c.tipo === "nada" || (caja.dataset.cfo && (c.tipo === "funcion" || c.tipo === "guia")));
+      if (preguntar) preguntar.hidden = !((c.tipo === "nada" && caja.dataset.sinCfo === undefined) || (caja.dataset.cfo && (c.tipo === "funcion" || c.tipo === "guia")));
     };
     texto.addEventListener("input", pintar);
     form.addEventListener("submit", (e) => {
@@ -35,12 +35,13 @@ export const JS_TARJETAS_CLIENTE = `(() => {
     });
     pintar();
   }
-  // A question still being answered reloads the page, but never over a draft: only a page with an empty box and no chosen file.
+  // A question still being answered reloads the page, but never over a draft: only a page read by GET with an empty box, no chosen file and no PDF note.
   if (document.querySelector("[data-actualizar]") && typeof setInterval === "function") {
     setInterval(() => {
       const t = document.querySelector("[data-caja-texto]");
       const hayArchivo = [...document.querySelectorAll("input[data-subir-pdf]")].some((i) => i.files && i.files.length);
-      if (t && !t.value && !hayArchivo) location.reload();
+      const hayNota = [...document.querySelectorAll("input[name=nota]")].some((i) => i.value);
+      if (t && !t.value && !hayArchivo && !hayNota) location.reload();
     }, 2000);
   }
   for (const pdf of document.querySelectorAll("input[data-subir-pdf]")) {

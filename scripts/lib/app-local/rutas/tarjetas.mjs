@@ -39,7 +39,7 @@ const entero = (v) => (typeof v === "string" && /^\d{1,4}$/.test(v) ? Number(v) 
  * because the list changed under it. The cards split in two lanes (`ratos-libres.mjs`): the page opens on «Te esperan», or on
  * «Ratos libres» when nothing waits; `?c=` picks one and `?r=` is how many cards «Saltar» sent to the end of «Ratos libres».
  */
-export function dibujarTarjetas(ctx, hoy, { consulta = {}, insumos, decidida = null, etiquetada = null, acuse = null, huecos = [], mensaje, recibidos, enfocar = null } = {}, codigo = 200) {
+export function dibujarTarjetas(ctx, hoy, { consulta = {}, insumos, decidida = null, etiquetada = null, acuse = null, huecos = [], mensaje, recibidos, enfocar = null, lectura = false } = {}, codigo = 200) {
   const r = leerTablero(ctx.rutas, { hoy, raiz: ctx.raiz ?? null, bitacora: ctx.bitacora, ...LECTURA_PARA_TARJETAS(hoy) });
   if (!r.ok) return rechazo("No se pudieron armar tus tarjetas", [hueco("tarjetas-ilegibles", r.motivo)], 500);
   const entrada = entradaDeTarjetas(ctx, insumos, hoy, r);
@@ -65,20 +65,21 @@ export function dibujarTarjetas(ctx, hoy, { consulta = {}, insumos, decidida = n
   const aMedias = enMedias ? abiertasDelCarril.findIndex((t) => t.id === enMedias.id) : enfocada ? abiertasDelCarril.indexOf(enfocada) : -1;
   const indice = Math.max(0, Math.min(aMedias >= 0 ? aMedias : (pedido ?? 1) - 1, abiertasDelCarril.length - 1));
   const cfo = cfoDelTelefono(ctx, hoy, rol);
+  const enTelefono = ctx.via === "hogar";
   const avisoDelMensaje = mensaje?.telefono
     ? (cfo ? { ...mensaje, cfo } : { ...mensaje, titulo: "Tu papel en este hogar no le pregunta al CFO", cuerpo: "Desde el teléfono sólo pregunta quien administra el hogar: no se envió nada a ningún modelo." })
-    : mensaje;
+    : mensaje && { ...mensaje, puedePreguntar: !enTelefono || Boolean(cfo) };
   const hechas = componerHechas({ asuntos: entrada.asuntos, diario: hechasDelHogar(ctx) });
   return dibujar(base("tarjetas", {
     acuse, huecos,
     tarjetas: { hogar: nombreDelHogar(personas), rol, vista: consulta.vista === "lista" ? "lista" : "una", indice, abiertas: abiertasDelCarril, hechas,
       carril, conteos: { esperan: carriles.esperan.length, ratos: carriles.ratos.length }, saltadas,
-      verHechas: consulta.hechas === "1", simulacion: decidida, etiquetaSim: etiquetada, personasLegibles: legible, ...(avisoDelMensaje ? { mensaje: avisoDelMensaje } : {}), cfo, ...(recibidos ? { recibidos } : {}) },
+      verHechas: consulta.hechas === "1", simulacion: decidida, etiquetaSim: etiquetada, personasLegibles: legible, lectura, telefono: enTelefono, ...(avisoDelMensaje ? { mensaje: avisoDelMensaje } : {}), cfo, ...(recibidos ? { recibidos } : {}) },
   }), codigo);
 }
 
 function verTarjetas(insumos, { consulta, ctx, hoy }) {
-  return dibujarTarjetas(ctx, hoy, { consulta: consulta ?? {}, insumos });
+  return dibujarTarjetas(ctx, hoy, { consulta: consulta ?? {}, insumos, lectura: true });
 }
 
 function verHogares(_ins, { ctx }) {

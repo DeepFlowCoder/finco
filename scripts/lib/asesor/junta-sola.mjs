@@ -16,7 +16,7 @@ export const TIEMPO_DE_LA_JUNTA_MS = 3 * TIEMPO_MAX_MS;
  * Una junta que no sale también se guarda: «Tu semana» dice por qué no hay junta esta semana. `junta.json` va
  * SIEMPRE junto a la bitácora que se lee, para que una bitácora de descarte nunca escriba en el `data/asesor` real.
  */
-export async function correrJuntaSola({ db, bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal(), ahora = new Date(), tiempoMs = TIEMPO_DE_LA_JUNTA_MS }) {
+export async function correrJuntaSola({ db, bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal(), ahora = new Date(), tiempoMs = TIEMPO_DE_LA_JUNTA_MS, env }) {
   const registrar = (resultado) => {
     const registro = registroDeJunta({ fecha: hoy, resultado, mapa: resultado.mapa });
     guardarJunta(bitacora, registro);
@@ -28,5 +28,5 @@ export async function correrJuntaSola({ db, bitacora = DIR_BITACORA_DEFAULT, hoy
   const gastados = decidirSalida(b.existe ? b.lineas : [], ahora).n_mes;
   if (TOPE_SOBRES_POR_MES - gastados < META_SOBRES_DE_LA_JUNTA) return registrar({ ok: false, motivo: "sin-sobres-libres" });
   const bind = bindAliases(mapaDelLibro({ db, hoy }), bitacora);
-  return registrar(await consultarAlCFO({ bind, junta: JUNTA_COMPLETA, db, bitacora, hoy, ahora, tiempoMs }));
+  return registrar(await consultarAlCFO({ bind, junta: JUNTA_COMPLETA, db, bitacora, hoy, ahora, tiempoMs, ...(env && { env }) }));
 }

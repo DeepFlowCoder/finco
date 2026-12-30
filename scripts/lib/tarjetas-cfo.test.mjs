@@ -60,7 +60,7 @@ async function puerta(t, { llamadas = ["deuda-total", "proximos-cortes"], modo, 
     }
   };
   const arrancadas = () => (existsSync(e.log + ".starts") ? readFileSync(e.log + ".starts", "utf8").length : 0);
-  return { e, como, pedir, arrancadas, tarjetas: async () => (await pedir({ metodo: "GET", ruta: RUTAS.tarjetas })).cuerpo,
+  return { e, como, pedir, arrancadas, modo: (m) => { consultaCFO.env.FINCO_PRUEBA_MODO = m; }, tarjetas: async () => (await pedir({ metodo: "GET", ruta: RUTAS.tarjetas })).cuerpo,
     mensaje: (texto, accion) => pedir({ metodo: "POST", ruta: RUTAS.tarjetasMensaje, cuerpo: { texto, ...(accion ? { accion } : {}) } }),
     preguntar: (cuerpo) => pedir({ metodo: "POST", ruta: RUTAS.semanaPreguntar, cuerpo }) };
 }
@@ -193,8 +193,7 @@ test("an earlier turn stays reachable, and the notice says the thread travels wi
   const dos = await p.preguntar({ ...ligas, pregunta: "¿Y los cortes de esta semana?" });
   await dos.fin;
   const despues = await p.tarjetas();
-  assert.match(despues, /data-cfo-previas[^>]*><summary>Vueltas anteriores \(1\)<\/summary>[\s\S]*Tú: ¿Cómo voy con las deudas este mes\?/);
-  assert.match(despues, /<p class="tj-detalle">Tú: ¿Y los cortes de esta semana\?<\/p>/);
+  assert.match(despues, /<details class="tj-previas" data-cfo-previas><summary><span class="tj-detalle">Tú: ¿Y los cortes de esta semana\?<\/span><span class="tj-respuesta">Respuesta de prueba[^<]*<\/span><\/summary>[\s\S]*Vueltas anteriores \(1\)[\s\S]*Tú: ¿Cómo voy con las deudas este mes\?/, "the last answer is the control that opens the earlier turns");
   assert.doesNotMatch(despues, /http-equiv="refresh"/, "the page never reloads itself by a meta tag: the script does it on a clean page only");
   assert.match((await p.mensaje(PREGUNTA)).cuerpo, /data-cfo-hilo[^>]*>[^<]*vueltas anteriores viajan con tu pregunta[^<]*«Cerrar» las borra/);
 });
@@ -216,9 +215,37 @@ test("a session waiting for the model is never evicted by the sessions that come
   assert.equal(r.codigo, 303);
   for (let i = 0; i < 400 && !existsSync(p.e.log + ".ready"); i++) await new Promise((hecho) => setTimeout(hecho, 25));
   assert.ok(existsSync(p.e.log + ".ready"), "the stand-in is waiting for the model's answer");
+  assert.match(await p.tarjetas(), /data-cfo="pendiente"[^>]* data-actualizar/, "a page read by GET reloads itself while the model works");
+  assert.doesNotMatch((await p.mensaje("blablá")).cuerpo, /data-actualizar/, "the answer to a POST never reloads: it would lose the text or repeat the form");
   for (let i = 0; i < 25; i++) { await p.como("titular", `otra${i}`); await p.tarjetas(); }
   writeFileSync(p.e.log + ".continue", "");
   await r.fin;
   await p.como("titular", "espera");
   assert.match(await p.tarjetas(), /data-cfo="respuesta"/, "the busy session kept its state while 25 others came in");
+});
+
+test("a question that fails after spending keeps the earlier conversation openable and shows what the failed run spent", async (t) => {
+  const p = await puerta(t);
+  await p.como("titular");
+  const ligas = async () => Object.fromEntries([...(await p.tarjetas()).matchAll(/<input type="hidden" name="(hilo|revision)" value="([^"]*)">/g)].map((m) => [m[1], m[2]]));
+  await (await p.preguntar({ pregunta: PREGUNTA })).fin;
+  await (await p.preguntar({ ...await ligas(), pregunta: "¿Y los cortes de esta semana?" })).fin;
+  p.modo("falla-tras-llamadas");
+  await (await p.preguntar({ ...await ligas(), pregunta: "¿Y el mes que viene?" })).fin;
+  const html = await p.tarjetas();
+  assert.match(html, /data-cfo="sin-modelo"/);
+  assert.match(html, /Qué consultó: tus deudas, tus próximos cortes y pagos\. Gastó 2 sobres[^<]*te quedan 144 de 150 sobres este mes\./, "the spend of the failed run shows beside the guidance");
+  assert.match(html, /<details class="tj-previas" data-cfo-previas><summary><span class="tj-detalle">Tú: ¿Y los cortes de esta semana\?<\/span>[\s\S]*Vueltas anteriores \(1\)[\s\S]*Tú: ¿Cómo voy con las deudas este mes\?/, "the last kept answer opens the thread the next question will carry");
+  assert.match((await p.mensaje(PREGUNTA)).cuerpo, /data-cfo-hilo/);
+});
+
+test("a member who may not ask is never offered «Preguntar al CFO», with or without script", async (t) => {
+  const p = await puerta(t, { rolPareja: "escritura" });
+  await p.como("pareja");
+  const caja = await p.tarjetas();
+  assert.match(caja, /data-caja[^>]* data-sin-cfo|data-sin-cfo/, "the box tells the script this phone cannot ask");
+  const ambiguo = await p.mensaje("blablá");
+  assert.doesNotMatch(ambiguo.cuerpo, /Preguntar al CFO<\/button><\/form>|name="accion" value="preguntar"><button/, "no useless ask button after an ambiguous line");
+  await p.como("titular");
+  assert.match((await p.mensaje("blablá")).cuerpo, /value="preguntar"/, "the administrator keeps it");
 });

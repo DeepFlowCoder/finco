@@ -64,6 +64,7 @@ for (const call of JSON.parse(process.env.FINCO_PRUEBA_LLAMADAS ?? "[]")) {
 }
 if (process.env.FINCO_PRUEBA_MODO === 'restore-access') { chmodSync('lookups', 0o600); chmodSync('.', 0o700); }
 hijo.stdin.end();
+if (process.env.FINCO_PRUEBA_MODO === 'falla-tras-llamadas') process.exit(1);
 const negadas = respuestas.filter((r) => r.isError).length;
 salir({ type: "result", is_error: false, structured_output: { respuesta: "Respuesta de prueba: " + respuestas.length + " llamadas, " + negadas + " negadas." + (process.env.FINCO_PRUEBA_EXTRA ?? "") } });
 `;
@@ -135,17 +136,10 @@ export function almacenConReloj() {
 
 // ── «Preguntar sobre esta junta» (SPEC-finanzas§asesor-A9, FC-Entry 081): el plan aprobado de FIC-162 pide que, si existe la
 // junta guardada de los lunes, un botón abra el hilo con ella como primera vuelta. La junta sale por el camino real
-// (`correrJuntaSola`) con el claude falso en el PATH del proceso mientras corre.
+// (`correrJuntaSola`) con el claude falso en el PATH de un entorno inventado que se le pasa a la consulta.
 
-export async function juntaSola(e, extra = {}) {
-  const antes = { ...process.env };
-  Object.assign(process.env, e.env({ FINCO_PRUEBA_LLAMADAS: JSON.stringify(["deuda-total"]), FINCO_PRUEBA_EXTRA: " Paga primero la tarjeta A.", ...extra }));
-  try { return await correrJuntaSola({ db: join(e.hogar, "s.sqlite"), bitacora: e.bitacora, hoy: HOY }); }
-  finally {
-    for (const k of Object.keys(process.env)) if (!(k in antes)) delete process.env[k];
-    Object.assign(process.env, antes);
-  }
-}
+export const juntaSola = (e, extra = {}) => correrJuntaSola({ db: join(e.hogar, "s.sqlite"), bitacora: e.bitacora, hoy: HOY,
+  env: e.env({ FINCO_PRUEBA_LLAMADAS: JSON.stringify(["deuda-total"]), FINCO_PRUEBA_EXTRA: " Paga primero la tarjeta A.", ...extra }) });
 export const meetingLink = html => html.match(/<a [^>]*data-junta-cfo-preguntar href="([^"]+)"/)?.[1] ?? null;
 
 // The stand-in waits for a file event after a real lookup. No clock delay decides the order of the two calls.

@@ -18,7 +18,7 @@ export function cfoDelTelefono(ctx, hoy, rol) {
   const recibo = c && { sobres: c.sobres, herramientas: c.herramientas, tope: c.tope, razon: c.limitReason ?? null, limpieza: Boolean(c.cleanupFailed) };
   if (s.busy) return { ...base, estado: "pendiente", pregunta: s.pendingQuestion ?? "", progreso: s.progress };
   if (!c) return { ...base, estado: "libre" };
-  if (!c.ok) return { ...base, estado: "sin-modelo", motivo: c.motivo, botones: botonesDelCatalogo(), recibo };
+  if (!c.ok) return { ...base, estado: "sin-modelo", motivo: c.motivo, botones: botonesDelCatalogo(), recibo, ultima: c.vueltas?.at(-1) ?? null, previas: (c.vueltas ?? []).slice(0, -1) };
   const turno = c.vueltas?.at(-1) ?? null;
   return { ...base, estado: turno ? "respuesta" : "libre", turno, previas: (c.vueltas ?? []).slice(0, -1), botones: botonesDeFunciones(turno?.respuesta), recibo };
 }

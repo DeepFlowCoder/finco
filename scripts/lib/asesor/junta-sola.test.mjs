@@ -155,17 +155,13 @@ test("los seudónimos van por posición: si las deudas cambian desde la junta, �
 
 test("la junta de launchd espera más que una consulta de «Tu semana» y, pasado su tiempo, guarda tiempo-agotado", async () => {
   const e = entorno();
-  const entornoOriginal = { ...process.env };
   try {
     await sembrado(e);
     assert.ok(TIEMPO_DE_LA_JUNTA_MS > TIEMPO_MAX_MS, "el claude real tardó más de 180 s bajo Background");
-    Object.assign(process.env, e.env({ FINCO_PRUEBA_LLAMADAS: JSON.stringify(e.junta), FINCO_PRUEBA_DEMORA_MS: "4000" }));
-    const r = await correrJuntaSola({ db: e.db, bitacora: e.bitacora, hoy: HOY, tiempoMs: 1500 });
+    const r = await correrJuntaSola({ db: e.db, bitacora: e.bitacora, hoy: HOY, tiempoMs: 1500, env: e.env({ FINCO_PRUEBA_LLAMADAS: JSON.stringify(e.junta), FINCO_PRUEBA_DEMORA_MS: "4000" }) });
     assert.deepEqual([r.ok, r.motivo], [false, "tiempo-agotado"], "el tiempo llega hasta consultarAlCFO");
     assert.equal(leerJunta(e.bitacora).junta.motivo, "tiempo-agotado");
   } finally {
-    for (const k of Object.keys(process.env)) if (!(k in entornoOriginal)) delete process.env[k];
-    Object.assign(process.env, entornoOriginal);
     e.limpiar();
   }
 });
