@@ -1,0 +1,334 @@
+// iphone-test-host — the Mac's side of the iPhone app's CI journey (.github/workflows/ios.yml, ios/FincoUITests), on
+// the macOS runner and nowhere else. It runs finco's real phone door (`onboarding-formulario.mjs --hogar`, the command
+// `scripts/hogar-siempre.sh` starts) on an invented household, and a stand-in for `tailscale serve` in front of it on
+// the Mac's invented tailnet name, `maquina-sint.tail0000.ts.net:8094`. The workflow points that name at 127.0.0.2 in
+// /etc/hosts, so the app reaches it over http exactly as it reaches a real Mac through Tailscale, and its Release
+// exception for ts.net names is the one the journey exercises.
+//
+// What a stand-in replaces, and nothing else: the tailnet (the stand-in adds the login and the iPhone's tailnet
+// address that `tailscale serve` adds, and the door's `tailscale whois` is the stub of stubs-tablero.mjs), the door's
+// version guard (a git stub over an invented installed version) and the household (sembrar.mjs, invented end to end).
+//
+// The journey drives it through a control door on 127.0.0.1 (`--control-port`), GET only, JSON answers:
+//   /ready                  the door, the stand-in and the invented statement are in place
+//   /pair                   «Aparatos» opens a browser pairing for the captain: { url, code }, the QR's text and code
+//   /devices                «Aparatos»' browser rows: { rows: [{ id, persona, estado, motivo }] }
+//   /revoke                 «Aparatos» revokes every live browser row: { revoked }
+//   /door/stop, /door/start the door process itself; the stand-in answers 502 while it is down
+//   /tailscale/pass | refuse | hang   the stand-in forwards, refuses connections (Tailscale off) or never answers
+//   /switcher/mark, /switcher         the app switcher's picture of the app, saved after the mark: { uniform, share }
+//   /received               the PDFs that reached the household's statements tray: { pdfs }
+//
+//   node tests/herramientas/iphone-test-host.mjs --control-port 18094 --simulator <udid> --artifacts <folder>
+import { LIBRO_DE_PRUEBA } from "./hogar-de-prueba.mjs";
+
+import { spawn, execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, createWriteStream } from "node:fs";
+import { createServer, request } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { once } from "node:events";
+
+import { parseArgsCLI } from "../../scripts/lib/cli-args.mjs";
+
+const BANDERAS = new Set(["control-port", "simulator", "artifacts"]);
+const APP = "io.github.deepflowcoder.finco";
+// The stand-in listens where the workflow's /etc/hosts line sends the tailnet name; the door keeps 127.0.0.1.
+const STAND_IN = "127.0.0.2";
+// The iPhone's address in the tailnet, as `tailscale serve` reports it in X-Forwarded-For.
+const IPHONE_IP = "100.64.0.1";
+const STATEMENT = "estado-inventado.pdf";
+const HOP_BY_HOP = new Set(["connection", "keep-alive", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade"]);
+
+// hogar-de-prueba appends `--db <its temp ledger>` to argv, so that nothing in this process reaches the tree's
+// household; that pair is its own, never a flag of this command line.
+const own = process.argv.slice(2);
+if (own.at(-2) === "--db" && own.at(-1) === LIBRO_DE_PRUEBA) own.splice(-2, 2);
+const args = parseArgsCLI("iphone-test-host", own, new Set(), BANDERAS);
+const controlPort = Number(args["control-port"]);
+if (!Number.isInteger(controlPort) || controlPort < 1024 || controlPort > 65535 || controlPort === 8094 || !args.simulator || !args.artifacts) {
+  console.error("iphone-test-host: --control-port <1024-65535, not the door's>, --simulator <udid> and --artifacts <folder> are required");
+  process.exit(2);
+}
+const artifacts = args.artifacts;
+mkdirSync(artifacts, { recursive: true });
+
+// The invented household, in a private temporary folder that goes when this process ends. The write log and the
+// write locks are read from the environment when their modules load, so both point inside it before those imports,
+// for this process and for the door it starts.
+const base = mkdtempSync(join(tmpdir(), "finco-iphone-host-"));
+process.env.FC_REGISTRO_ESCRITURA = join(base, "invocaciones-escritura.log");
+process.env.FC_CANDADOS_RAIZ = join(base, "candados");
+mkdirSync(process.env.FC_CANDADOS_RAIZ, { mode: 0o700 });
+
+const { configuracionHogar } = await import("../../scripts/lib/hogar-receptor.mjs");
+const { guardarPersonas, sesionesDeHogar } = await import("../../scripts/lib/hogar-disco.mjs");
+const { aparatos } = await import("../../scripts/lib/acciones/aparatos.mjs");
+const { IPHONE_APP } = await import("../../scripts/lib/app-local/contrato-aparatos.mjs");
+const { crearStubs, NOMBRE_SINT, CUENTA_SINT, RAIZ } = await import("./stubs-tablero.mjs");
+const { sembrarHogar } = await import("../fixtures/tablero-hogar/sembrar.mjs");
+const PORT = IPHONE_APP.port;
+
+const config = configuracionHogar({ hogar: true, raiz: base, "tailnet-host": NOMBRE_SINT });
+mkdirSync(config.datos, { mode: 0o700 });
+// A household that has loaded statements has this folder; «Tus estados de cuenta» measures its free space there.
+mkdirSync(config.rutas.estados, { recursive: true, mode: 0o700 });
+guardarPersonas(config.dir, [{ login: CUENTA_SINT, persona: "titular", nombre: "Capitán sintético", rol: "capitan" }]);
+await sembrarHogar(config.rutas.db, { raiz: RAIZ });
+const SHA = "a".repeat(40);
+// The door's version guard reads the installed version from the household's own data folder.
+writeFileSync(join(config.local, "version-instalada.json"),
+  JSON.stringify({ formato: 1, fase: "instalada", actual: { version: "v2.0", commit: SHA } }), { mode: 0o600 });
+const stubs = crearStubs(join(base, "stubs"));
+const stub = (name, text) => { writeFileSync(join(stubs.bin, name), text, { mode: 0o755 }); chmodSync(join(stubs.bin, name), 0o755); };
+// The door's version guard reads only these; anything else would be a git the journey did not model.
+stub("git", `#!/bin/sh\ncase "$1" in\ncat-file) echo tag;;\nrev-parse) echo ${SHA};;\nstatus) exit 0;;\n*) exit 99;;\nesac\n`);
+// No credential store of the runner is ever reached from the household's door.
+for (const name of ["security", "op"]) stub(name, "#!/bin/sh\necho credential-stub-invoked >&2\nexit 99\n");
+const doorEnv = { ...process.env, PATH: `${stubs.bin}:${process.env.PATH}`, HOME: join(base, "home") };
+mkdirSync(doorEnv.HOME, { mode: 0o700 });
+const doorLog = createWriteStream(join(artifacts, "door.log"), { flags: "a" });
+
+// «Aparatos» as the Mac's window runs it, told that the door is on and the tailnet's name.
+const pairingDeps = {
+  puerta: async () => ({ estado: "encendida", programa: null, host: NOMBRE_SINT }),
+  nombreTailnet: async () => ({ nombre: NOMBRE_SINT, motivo: null }),
+};
+
+let door = null;
+
+async function startDoor() {
+  if (door) return;
+  const child = spawn(process.execPath, [join(RAIZ, "scripts", "onboarding-formulario.mjs"), "--hogar", "--tailnet-host", NOMBRE_SINT,
+    "--hogar-dir", config.dir, "--raiz", base], { cwd: RAIZ, env: doorEnv, stdio: ["ignore", "pipe", "pipe"] });
+  child.stdout.pipe(doorLog, { end: false });
+  child.stderr.pipe(doorLog, { end: false });
+  const ready = new Promise((resolve, reject) => {
+    let seen = "";
+    const timer = setTimeout(() => reject(new Error("the door did not start in 30 s; see door.log")), 30_000);
+    child.stdout.on("data", (chunk) => {
+      seen += chunk;
+      if (seen.includes("receptor encendido")) { clearTimeout(timer); resolve(); }
+    });
+    child.once("exit", (code) => { clearTimeout(timer); reject(new Error(`the door ended with ${code}; see door.log`)); });
+  });
+  door = child;
+  child.once("exit", () => { if (door === child) door = null; });
+  await ready;
+}
+
+async function stopDoor() {
+  const child = door;
+  if (!child) return;
+  const ended = once(child, "exit");
+  child.kill("SIGTERM");
+  await ended;
+}
+
+// The stand-in for `tailscale serve --http=8094`: it forwards to the door keeping the Host the app used, drops any
+// identity a caller wrote itself and adds the one the tailnet vouches for. A door that is down is a 502, as with serve.
+const tailscale = (() => {
+  let mode = "pass";
+  let server = null;
+  const sockets = new Set();
+  const held = new Set();
+  const forward = (req, res) => {
+    if (mode === "hang") { held.add(res); req.resume(); return; }
+    const headers = {};
+    for (const [name, value] of Object.entries(req.headers)) {
+      if (!HOP_BY_HOP.has(name) && !/^(tailscale-|x-forwarded-)/i.test(name)) headers[name] = value;
+    }
+    headers["tailscale-user-login"] = CUENTA_SINT;
+    headers["x-forwarded-for"] = IPHONE_IP;
+    const out = request({ host: "127.0.0.1", port: PORT, method: req.method, path: req.url, headers }, (answer) => {
+      const back = Object.fromEntries(Object.entries(answer.headers).filter(([name]) => !HOP_BY_HOP.has(name)));
+      res.writeHead(answer.statusCode, back);
+      answer.pipe(res);
+    });
+    out.on("error", () => {
+      if (res.headersSent) return res.destroy();
+      res.writeHead(502, { "content-type": "text/plain; charset=utf-8" });
+      res.end("502 Bad Gateway\n");
+    });
+    req.pipe(out);
+  };
+  const listen = async () => {
+    if (server) return;
+    server = createServer(forward);
+    server.on("connection", (socket) => { sockets.add(socket); socket.once("close", () => sockets.delete(socket)); });
+    server.listen(PORT, STAND_IN);
+    await once(server, "listening");
+  };
+  const close = async () => {
+    if (!server) return;
+    const closing = server;
+    server = null;
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => closing.close(resolve));
+  };
+  const release = () => { for (const res of held) res.destroy(); held.clear(); };
+  return {
+    listen,
+    close,
+    async set(next) {
+      release();
+      mode = next;
+      if (next === "refuse") await close(); else await listen();
+      return { mode };
+    },
+  };
+})();
+
+function simctl(...rest) {
+  return execFileSync("xcrun", ["simctl", ...rest], { encoding: "utf8", timeout: 60_000 }).trim();
+}
+
+// The Files app's «On My iPhone» is the File Provider's local storage group of the Files app.
+function placeStatement() {
+  const find = () => simctl("get_app_container", args.simulator, "com.apple.DocumentsApp", "groups").split("\n")
+    .map((line) => line.split("\t")).find(([group]) => group === "group.com.apple.FileProvider.LocalStorage")?.[1];
+  let group = find();
+  if (!group) {
+    // The group exists once Files has run on this simulator.
+    simctl("launch", args.simulator, "com.apple.DocumentsApp");
+    simctl("terminate", args.simulator, "com.apple.DocumentsApp");
+    group = find();
+  }
+  if (!group) throw new Error("the Files app's local storage was not found on the simulator");
+  const folder = join(group, "File Provider Storage");
+  mkdirSync(folder, { recursive: true });
+  const pdf = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+    + "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
+  writeFileSync(join(folder, STATEMENT), pdf);
+}
+
+// ---- the app switcher's picture -------------------------------------------------------------------------------
+
+let switcherMark = 0;
+let switcherCount = 0;
+
+function newestFile(folder, after) {
+  let newest = null;
+  if (!existsSync(folder)) return null;
+  for (const entry of readdirSync(folder, { withFileTypes: true })) {
+    const path = join(folder, entry.name);
+    const found = entry.isDirectory() ? newestFile(path, after) : { path, time: statSync(path).mtimeMs };
+    if (found && found.time > after && (!newest || found.time > newest.time)) newest = found;
+  }
+  return newest;
+}
+
+/**
+ * How much of a BMP is one color: the share of pixels within a few levels of the most common one, read below the top
+ * 8% and above the bottom 5%, where the system draws its status bar and home indicator over a picture.
+ */
+function uniformShare(bmp) {
+  if (bmp.toString("ascii", 0, 2) !== "BM") throw new Error("not a BMP");
+  const offset = bmp.readUInt32LE(10), width = bmp.readInt32LE(18), rawHeight = bmp.readInt32LE(22), bits = bmp.readUInt16LE(28);
+  if (bits !== 24 && bits !== 32) throw new Error(`a ${bits}-bit BMP`);
+  const height = Math.abs(rawHeight), stride = Math.ceil((width * bits) / 32) * 4, step = bits / 8;
+  const counts = new Map();
+  let total = 0;
+  for (let y = Math.floor(height * 0.08); y < Math.ceil(height * 0.95); y++) {
+    const row = offset + y * stride;
+    for (let x = 0; x < width; x++) {
+      const i = row + x * step;
+      // Channel order does not matter here: only whether two pixels are the same color.
+      const key = ((bmp[i] >> 3) << 10) | ((bmp[i + 1] >> 3) << 5) | (bmp[i + 2] >> 3);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      total++;
+    }
+  }
+  return total ? Math.max(...counts.values()) / total : 0;
+}
+
+async function switcherPicture() {
+  const data = simctl("get_app_container", args.simulator, APP, "data");
+  const folder = join(data, "Library", "SplashBoard", "Snapshots");
+  const deadline = Date.now() + 20_000;
+  let found = newestFile(folder, switcherMark);
+  while (!found && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    found = newestFile(folder, switcherMark);
+  }
+  if (!found) return { found: false };
+  switcherCount++;
+  const png = join(artifacts, `switcher-${switcherCount}.png`), bmp = join(base, `switcher-${switcherCount}.bmp`);
+  execFileSync("sips", ["-s", "format", "png", found.path, "--out", png], { stdio: "ignore", timeout: 30_000 });
+  execFileSync("sips", ["-s", "format", "bmp", found.path, "--out", bmp], { stdio: "ignore", timeout: 30_000 });
+  const share = uniformShare(readFileSync(bmp));
+  // One line of page text is about a thousandth of the picture.
+  return { found: true, share, uniform: share >= 0.9995, picture: `switcher-${switcherCount}.png` };
+}
+
+// ---- the control door -------------------------------------------------------------------------------------------
+
+const browserRows = () => sesionesDeHogar(config.dir, new Date()).map(({ id, persona, estado, motivo }) => ({ id, persona, estado, motivo }));
+
+const ROUTES = {
+  "/ready": () => ({ ready: true }),
+  "/pair": async () => {
+    const r = await aparatos.emparejar({ dir: config.dir, raiz: base, persona: "titular", deps: pairingDeps });
+    if (!r.ok) throw new Error(`«Aparatos» did not pair: ${r.motivo}`);
+    return { url: r.emparejamiento.url, code: r.emparejamiento.codigo };
+  },
+  "/devices": () => ({ rows: browserRows() }),
+  "/revoke": () => {
+    const live = browserRows().filter((row) => row.estado === "viva");
+    for (const row of live) {
+      const r = aparatos.revocar({ dir: config.dir, persona: row.persona, id: row.id });
+      if (!r.ok) throw new Error(`«Aparatos» did not revoke: ${r.motivo}`);
+    }
+    return { revoked: live.length };
+  },
+  "/door/stop": async () => { await stopDoor(); return { door: "stopped" }; },
+  "/door/start": async () => { await startDoor(); return { door: "started" }; },
+  "/tailscale/pass": () => tailscale.set("pass"),
+  "/tailscale/refuse": () => tailscale.set("refuse"),
+  "/tailscale/hang": () => tailscale.set("hang"),
+  "/switcher/mark": () => { switcherMark = Date.now(); return { marked: true }; },
+  "/switcher": () => switcherPicture(),
+  "/received": () => {
+    const tray = join(config.rutas.estados, "_bandeja");
+    return { pdfs: existsSync(tray) ? readdirSync(tray).filter((name) => name.endsWith(".pdf")) : [] };
+  },
+};
+
+const control = createServer(async (req, res) => {
+  const route = ROUTES[req.method === "GET" ? req.url : ""];
+  let status = 200, body;
+  try {
+    body = route ? await route() : (status = 404, { error: "no such route" });
+  } catch (error) {
+    status = 500;
+    body = { error: String(error.message ?? error) };
+  }
+  console.log(`control ${req.url} ${status} ${JSON.stringify(body)}`);
+  res.writeHead(status, { "content-type": "application/json; charset=utf-8", connection: "close" });
+  res.end(JSON.stringify(body));
+});
+
+let ending = false;
+async function end(code) {
+  if (ending) return;
+  ending = true;
+  control.close();
+  await tailscale.close();
+  await stopDoor();
+  rmSync(base, { recursive: true, force: true });
+  process.exit(code);
+}
+process.on("SIGTERM", () => end(0));
+process.on("SIGINT", () => end(0));
+
+try {
+  await startDoor();
+  await tailscale.listen();
+  placeStatement();
+  control.listen(controlPort, "127.0.0.1");
+  await once(control, "listening");
+  console.log(`iphone-test-host: door, stand-in and control on 127.0.0.1:${controlPort} are up`);
+} catch (error) {
+  console.error(`iphone-test-host: ${error.message}`);
+  await end(1);
+}

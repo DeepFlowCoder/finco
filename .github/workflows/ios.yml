@@ -1,0 +1,185 @@
+# ios — finco's iPhone app (ios/, docs/iphone.md) on the Mac GitHub lends: the tests of its pure logic (FincoCore), an
+# ad hoc signed simulator build, one journey (ios/FincoUITests) against finco's real phone door with an invented
+# household (tests/herramientas/iphone-test-host.mjs), and a check of what a Release build carries.
+#
+# The app reaches the door as it reaches a Mac through Tailscale: http on port 8094 at the Mac's tailnet name. Here that
+# name is the invented `maquina-sint.tail0000.ts.net`, pointed at 127.0.0.2, where the test host stands in for
+# `tailscale serve` in front of the door on 127.0.0.1:8094; so the journey runs through the same App Transport Security
+# exception a Release build has, and the Debug build carries no other.
+#
+# What it never does: use a secret (the only token is the run's GITHUB_TOKEN, read-only), sign with an account or
+# certificate, or open real data (the household is invented and lives in a temporary folder). The journey's screenshots
+# and the app switcher's picture are uploaded as an artifact.
+#
+# Every action is pinned by its full commit SHA (pinned-actions.test.mjs); Node is major 26, never `latest`; Xcode and
+# the simulator's iOS are pinned by version. There is no `paths:` filter: a filtered check does not run and reads as
+# green.
+
+name: ios
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+# Only pull request runs are replaced by a newer push; a push to main gets its own group per commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  iphone:
+    name: iphone (simulator journey)
+    runs-on: macos-26
+    # The journey waits five minutes away from the app once; the build and the rest take about twenty.
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      XCODE_APP: /Applications/Xcode_26.6.app
+      XCODE_VERSION: '26.6'
+      IOS_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-5
+      DEVICE: iPhone 17
+      DOOR_HOST: maquina-sint.tail0000.ts.net
+      CONTROL_PORT: '18094'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+
+      - name: Pinned Xcode
+        run: |
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+          [ "$(xcodebuild -version | head -n 1)" = "Xcode $XCODE_VERSION" ]
+
+      - name: FincoCore unit tests
+        run: swift test --package-path ios/FincoCore
+
+      - name: Generate the Xcode project
+        # ios/xcodegen/generate.sh: XcodeGen at the version and sha256 kept in ios/xcodegen/SHA256SUMS.
+        run: bash ios/xcodegen/generate.sh "$RUNNER_TEMP"
+
+      - name: Boot the iPhone simulator with Face ID enrolled
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, os, sys
+          devices = json.load(sys.stdin)["devices"]
+          want, runtime = os.environ["DEVICE"], os.environ["IOS_RUNTIME"]
+          phones = [d for d in devices.get(runtime, []) if d["name"] == want and d["isAvailable"]]
+          if not phones:
+              sys.exit("no " + want + " on " + runtime + "; runtimes: " + ", ".join(sorted(devices)))
+          print(phones[0]["udid"])')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl spawn "$UDID" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
+          xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit.enrollmentChanged
+
+      - name: Build for the simulator, ad hoc signed
+        # Ad hoc ("-"): no account, certificate or profile, and the simulator still gets a signed app whose Keychain
+        # items behave as on a device. A build with signing off would store them under no access group.
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project ios/Finco.xcodeproj -scheme Finco \
+            -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES DEVELOPMENT_TEAM= \
+            | tee "$RUNNER_TEMP/build.log" | tail -n 40
+
+      - name: Name the compiler errors of the build
+        if: failure()
+        run: grep -E "error:" -A4 "$RUNNER_TEMP/build.log" | head -n 160 || true
+
+      - name: Start the door and its stand-in for tailscale serve
+        run: |
+          sudo ifconfig lo0 alias 127.0.0.2 up
+          echo "127.0.0.2 $DOOR_HOST" | sudo tee -a /etc/hosts
+          mkdir -p "$RUNNER_TEMP/journey"
+          nohup node tests/herramientas/iphone-test-host.mjs --control-port "$CONTROL_PORT" --simulator "$UDID" \
+            --artifacts "$RUNNER_TEMP/journey" > "$RUNNER_TEMP/journey/test-host.log" 2>&1 &
+          echo "TEST_HOST_PID=$!" >> "$GITHUB_ENV"
+          for _ in $(seq 90); do curl -fs "http://127.0.0.1:$CONTROL_PORT/ready" >/dev/null && break; sleep 1; done
+          curl -fs "http://127.0.0.1:$CONTROL_PORT/ready" || { cat "$RUNNER_TEMP/journey/test-host.log"; exit 1; }
+          echo
+          # Read as the app reads it, by the Mac's tailnet name: without a session the door refuses.
+          code=$(curl -s -o /dev/null -w "%{http_code}" "http://$DOOR_HOST:8094/manifest.webmanifest")
+          echo "the door's name without a session: $code"
+          [ "$code" = 403 ]
+
+      - name: Journey
+        run: |
+          export TEST_RUNNER_FINCO_CONTROL_PORT="$CONTROL_PORT"
+          xcodebuild test-without-building -project ios/Finco.xcodeproj -scheme Finco \
+            -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" -only-testing:FincoUITests \
+            -resultBundlePath "$RUNNER_TEMP/Journey.xcresult" | tail -n 60
+
+      - name: Name the failed checks of the journey
+        if: failure()
+        run: |
+          xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/Journey.xcresult" | python3 -c '
+          import json, sys
+          def walk(node, trail):
+              trail = trail + [node.get("name", "")]
+              if node.get("nodeType") == "Failure Message":
+                  print(" > ".join(trail[-4:]))
+              for child in node.get("children", []):
+                  walk(child, trail)
+          for node in json.load(sys.stdin).get("testNodes", []):
+              walk(node, [])
+          ' || true
+
+      - name: A Release build allows http only to ts.net names, keeps no test switch and links only the system
+        run: |
+          set -o pipefail
+          xcodebuild build -project ios/Finco.xcodeproj -scheme Finco -configuration Release \
+            -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd-release" CODE_SIGNING_ALLOWED=NO | tail -n 20
+          release="$RUNNER_TEMP/dd-release/Build/Products/Release-iphonesimulator/Finco.app"
+          debug="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Finco.app"
+          for app in "$release" "$debug"; do
+            python3 - "$app/Info.plist" <<'PY'
+          import plistlib, sys
+          ats = plistlib.load(open(sys.argv[1], "rb")).get("NSAppTransportSecurity")
+          only = {"NSExceptionDomains": {"ts.net": {"NSIncludesSubdomains": True, "NSExceptionAllowsInsecureHTTPLoads": True}}}
+          print(sys.argv[1].split("/Build/Products/")[1], "App Transport Security:", ats)
+          sys.exit(0 if ats == only else 1)
+          PY
+          done
+          # The test build's switches are compiled out of Release; the Debug build shows the search can find them.
+          if grep -rlaF -- "-FincoUITest" "$release"; then echo "Release carries a test switch"; exit 1; fi
+          grep -rlaF -- "-FincoUITest" "$debug" >/dev/null || { echo "the search found no switch in Debug either"; exit 1; }
+          echo "test switches: none in Release, present in Debug"
+          otool -L "$release/Finco"
+          if otool -L "$release/Finco" | tail -n +2 | grep -vE '^[[:space:]]+(/System/Library/|/usr/lib/)'; then
+            echo "Release links something outside the system"; exit 1
+          fi
+          if [ -d "$release/Frameworks" ]; then ls -la "$release/Frameworks"; echo "Release embeds frameworks"; exit 1; fi
+          echo "Release links only the system and embeds no framework"
+
+      - name: Collect the screenshots
+        if: always()
+        run: |
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Journey.xcresult" \
+            --output-path "$RUNNER_TEMP/journey" || true
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/journey/final.png" || true
+          tail -n 60 "$RUNNER_TEMP/journey/test-host.log" || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ios-journey
+          path: ${{ runner.temp }}/journey
+          if-no-files-found: warn
+
+      - name: Stop the test host
+        if: always()
+        run: |
+          [ -n "${TEST_HOST_PID:-}" ] || exit 0
+          kill -TERM "$TEST_HOST_PID" 2>/dev/null || exit 0
+          for _ in $(seq 30); do kill -0 "$TEST_HOST_PID" 2>/dev/null || exit 0; sleep 1; done
+          echo "the test host did not stop in 30 s"
