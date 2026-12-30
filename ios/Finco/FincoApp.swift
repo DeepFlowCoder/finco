@@ -111,12 +111,14 @@ struct NoticeBanner: View {
             ForEach(model.notices.shown, id: \.id) { notice in
                 Text(Copy.openSessionRow(host: notice.host, sentAt: AparatosTime.label(notice.sentAt),
                                          zone: AparatosTime.zone(notice.sentAt)))
+                    .accessibilityIdentifier("open-session-notice-line")
             }
             Text(Copy.openSessionHelp).foregroundStyle(.secondary)
         }
         .font(.footnote)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        // Each session that may be open is its own line for VoiceOver too, read on its own.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("open-session-notice")
     }
 }

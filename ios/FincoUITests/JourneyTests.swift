@@ -31,7 +31,7 @@ final class JourneyTests: XCTestCase {
     private var enter: XCUIElement { app.webViews.buttons["Entrar"].firstMatch }
     private var inventedPage: XCUIElement { app.webViews.staticTexts["Página inventada de la prueba"].firstMatch }
     private var problem: XCUIElement { app.staticTexts["pair-problem"] }
-    private var notice: XCUIElement { app.descendants(matching: .any)["open-session-notice"] }
+    private var notice: XCUIElement { app.descendants(matching: .any).matching(identifier: "open-session-notice").firstMatch }
     private var safari: XCUIApplication { XCUIApplication(bundleIdentifier: "com.apple.mobilesafari") }
 
     func testPairUnlockUseAndPairAgain() async throws {
@@ -346,10 +346,12 @@ final class JourneyTests: XCTestCase {
         _ = try await control.get("/signout/refuse")
         try await pairOnce()
         XCTAssertTrue(notice.waitForExistence(timeout: 40), "a close the door did not confirm leaves a notice")
-        XCTAssertTrue(notice.label.contains("no confirmó que se cerró"), notice.label)
+        XCTAssertTrue(noticeText().contains("no confirmó que se cerró"), noticeText())
         let first = try await newestLiveRow()
-        let namedFirst = try await rowsTheNoticeNames()
-        XCTAssertEqual(namedFirst, [first], "the notice names the moment of that session's «Entrar»")
+        let linesFirst = noticeLines()
+        XCTAssertEqual(linesFirst.count, 1, "one line for the one session that may be open: \(linesFirst)")
+        let namedFirst = try await rowsNamed(by: linesFirst.first ?? "")
+        XCTAssertEqual(namedFirst, [first], "the line names the moment of that session's «Entrar»")
         XCTAssertEqual(problem.exists, false, "the notice says it; the pairing screen keeps no other reason")
         keep("28-not-kept-left-open")
         let leftOpen = try await states()
@@ -360,8 +362,10 @@ final class JourneyTests: XCTestCase {
         // was kept before the door was asked, so the next start shows it beside the first, and with the largest text
         // both, «Entendido» and the pairing screen's own way forward stay within reach.
         _ = try await control.get("/signout/hold")
+        let secondFrom = Date()
         try await pairOnce()
         let signOutHeld = try await waitHeldSignOut()
+        let secondTo = Date()
         XCTAssertTrue(signOutHeld, "the app sent «Salir» for the session it could not keep")
         let second = try await newestLiveRow()
         app.buttons["entry-cancel"].tap()
@@ -373,8 +377,14 @@ final class JourneyTests: XCTestCase {
         app.launch()
         XCTAssertTrue(pairTitle.waitForExistence(timeout: 30))
         XCTAssertTrue(notice.waitForExistence(timeout: 10), "the next start shows the notice of the close nobody confirmed")
-        let namedBoth = try await rowsTheNoticeNames()
-        XCTAssertEqual(Set(namedBoth), [first, second], "one line for each session that may be open")
+        let linesBoth = noticeLines()
+        XCTAssertEqual(linesBoth.count, 2, "one line for each session that may be open: \(linesBoth)")
+        XCTAssertEqual(linesBoth.first, linesFirst.first, "the earlier line stays as it was")
+        // Both «Entrar» may have left in the same minute, so the new line is told by the moment its own left, which this
+        // test read on the same clock, and not by «Aparatos»' rows.
+        let interrupted = linesBoth.dropFirst().first ?? ""
+        let givesItsMoment = try line(interrupted, givesAMomentFrom: secondFrom, to: secondTo)
+        XCTAssertTrue(givesItsMoment, "the new line gives the moment the interrupted close's «Entrar» left: \(interrupted)")
         XCTAssertTrue(app.buttons["notice-dismiss"].isHittable, "«Entendido» stays on screen under the notices")
         let forward = app.buttons["open-entry-button"]
         for _ in 0..<12 where !forward.isHittable { app.scrollViews["pair-screen"].swipeUp() }
@@ -441,8 +451,10 @@ final class JourneyTests: XCTestCase {
                        "the notice follows the app's own «Salir», which the stand-in refused")
         XCTAssertTrue(enter.exists, "the notice leaves the newer attempt on screen")
         XCTAssertEqual(leftWaiting(), 0)
-        let named = try await rowsTheNoticeNames()
-        XCTAssertEqual(named, [second], "the notice names the moment of the left session's «Entrar», the only live row then")
+        let lines = noticeLines()
+        XCTAssertEqual(lines.count, 1, "one line for the one session that may be open: \(lines)")
+        let named = try await rowsNamed(by: lines.first ?? "")
+        XCTAssertEqual(named, [second], "the line names the moment of the left session's «Entrar», the only live row then")
         let secondRow = try await row(second)
         XCTAssertEqual(secondRow["estado"] as? String, "viva", "that session is still live at the door")
         keep("30-notice-over-a-newer-entry")
@@ -699,28 +711,56 @@ final class JourneyTests: XCTestCase {
         return try XCTUnwrap(rows.first { $0["id"] as? String == id }, "the browser row \(id)")
     }
 
-    /// The live browser rows the notice names, found as the person finds them: by the moment each «Entrar» left, which
-    /// the notice gives on this iPhone's clock with its zone. A row the door opened in that minute, or the next, since
-    /// the door opens the session a moment after «Entrar» left, is one it names. «Aparatos» writes the same moment on the
-    /// Mac's clock, another zone here, so the notice must not read as the row's «Emparejado» text.
-    private func rowsTheNoticeNames() async throws -> [String] {
-        let text = notice.label
-        XCTAssertTrue(text.contains("maquina-sint.tail0000.ts.net"), "the notice names the Mac: \(text)")
-        XCTAssertTrue(text.contains("hora de este iPhone (UTC+9)"), "the notice says whose clock and zone its time is: \(text)")
-        XCTAssertTrue(text.contains("la columna «Emparejado» usa la hora de la Mac"), "and that «Aparatos» uses the Mac's: \(text)")
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    /// The notice's lines as the banner draws them, one for each session that may be open; each names the Mac and gives
+    /// its time on this iPhone's clock with the zone.
+    private func noticeLines() -> [String] {
+        let lines = notice.staticTexts.matching(identifier: "open-session-notice-line").allElementsBoundByIndex.map(\.label)
+        for line in lines {
+            XCTAssertTrue(line.contains("maquina-sint.tail0000.ts.net"), "the line names the Mac: \(line)")
+            XCTAssertTrue(line.contains("hora de este iPhone (UTC+9)"), "the line says whose clock and zone its time is: \(line)")
+        }
+        XCTAssertTrue(noticeText().contains("la columna «Emparejado» usa la hora de la Mac"),
+                      "and the notice, that «Aparatos» uses the Mac's: \(noticeText())")
+        return lines
+    }
+
+    /// Every word of the notice: its title, its lines and its help.
+    private func noticeText() -> String {
+        notice.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: "\n")
+    }
+
+    /// The notice's time as it writes it: hours and minutes on this iPhone's clock.
+    private func noticeMinute() throws -> DateFormatter {
         let minute = DateFormatter()
         minute.locale = Locale(identifier: "en_US_POSIX")
         minute.timeZone = try XCTUnwrap(TimeZone(identifier: iPhoneZone))
         minute.dateFormat = "HH:mm"
+        return minute
+    }
+
+    /// Whether `line` gives a minute between `from` and `to`, read on this iPhone's clock.
+    private func line(_ line: String, givesAMomentFrom from: Date, to: Date) throws -> Bool {
+        let minute = try noticeMinute()
+        // Half a minute apart, every minute in between is read once at least.
+        let minutes = stride(from: from, through: to, by: 30).map { minute.string(from: $0) } + [minute.string(from: to)]
+        return minutes.contains { line.contains(", \($0), hora de este iPhone") }
+    }
+
+    /// The live browser rows `line` names, found as the person finds them: by the moment its «Entrar» left, which the
+    /// line gives on this iPhone's clock with its zone. A row the door opened in that minute, or the next, since the
+    /// door opens the session a moment after «Entrar» left, is one it names. «Aparatos» writes the same moment on the
+    /// Mac's clock, another zone here, so the line must not read as the row's «Emparejado» text.
+    private func rowsNamed(by line: String) async throws -> [String] {
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let minute = try noticeMinute()
         var named: [String] = []
         for row in try await devices() where row["estado"] as? String == "viva" {
             let id = try XCTUnwrap(row["id"] as? String)
             let opened = try XCTUnwrap((row["creada"] as? String).flatMap { iso.date(from: $0) }, "the row's creation time: \(row)")
             let mac = try XCTUnwrap(row["emparejado"] as? String, "«Aparatos» draws the row's «Emparejado»: \(row)")
-            XCTAssertFalse(text.contains(mac), "«Emparejado» says \(mac) on the Mac's clock, which the notice does not: \(text)")
-            if [opened, opened.addingTimeInterval(-60)].contains(where: { text.contains(", \(minute.string(from: $0)), hora de este iPhone") }) {
+            XCTAssertFalse(line.contains(mac), "«Emparejado» says \(mac) on the Mac's clock, which the line does not: \(line)")
+            if [opened, opened.addingTimeInterval(-60)].contains(where: { line.contains(", \(minute.string(from: $0)), hora de este iPhone") }) {
                 named.append(id)
             }
         }
