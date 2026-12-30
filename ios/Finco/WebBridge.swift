@@ -27,7 +27,7 @@ final class WebBridge {
     }
 
     /// Shows `page`'s dialog; `cancel` answers it when nobody taps. Each of its actions answers only when `tapped` says
-    /// the dialog still waits.
+    /// that very dialog still waits.
     func present(_ alert: UIAlertController, for page: AnyObject, cancel: @escaping () -> Void) {
         dialog.show(alert, for: page, cancel: cancel)?.dismiss(animated: false)
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
@@ -36,5 +36,5 @@ final class WebBridge {
         top?.present(alert, animated: true)
     }
 
-    func tapped(for page: AnyObject) -> Bool { dialog.tapped(for: page) }
+    func tapped(_ alert: UIAlertController) -> Bool { dialog.tapped(alert) }
 }

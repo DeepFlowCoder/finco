@@ -146,8 +146,8 @@ struct DoorWebView: UIViewRepresentable {
             let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
             let bridge = model.bridge
             for (title, style, handler) in actions {
-                alert.addAction(UIAlertAction(title: title, style: style) { _ in
-                    if bridge.tapped(for: self) { handler() }
+                alert.addAction(UIAlertAction(title: title, style: style) { [weak alert] _ in
+                    if let alert, bridge.tapped(alert) { handler() }
                 })
             }
             bridge.present(alert, for: self, cancel: onClose)
