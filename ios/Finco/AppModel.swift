@@ -66,7 +66,8 @@ final class AppModel {
     /// said, such as `alive`: the test build shows both, so that a check that failed is not taken for the door's answer.
     private(set) var staleChecks = 0
     private(set) var lastStaleCheck = ""
-    /// The process the door's page runs in, by the test build's reading after each load; 0 outside it.
+    /// The process the door's page runs in, by the test build's reading when its load finished; 0 while a load is
+    /// under way, when the reading failed and outside the test build, so a reading always belongs to the page shown.
     private(set) var pageProcess: Int32 = 0
     /// The entries the person left after «Entrar», alive off screen until the door's answer says what they opened.
     private var leftEntries: [UUID: EntryWebView.Coordinator] = [:]
@@ -353,9 +354,14 @@ final class AppModel {
         phase = .outage(retry: .session)
     }
 
+    /// A page of the door started loading: the process the last one ran in no longer names the page.
+    func pageLoadStarted() {
+        pageProcess = 0
+    }
+
     /// A page of the door finished loading, in `process` by the test build's reading; nil outside it.
     func pageLoaded(process: Int32?) {
-        if let process { pageProcess = process }
+        pageProcess = process ?? 0
     }
 
     func retry() {

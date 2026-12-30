@@ -192,8 +192,10 @@ final class JourneyTests: XCTestCase {
 
         // iOS ends the page's process while it shows the answer to «Mandar a la Mac»: the last page read comes back,
         // and the PDF is not sent again.
-        let page = pageProcess()
-        XCTAssertGreaterThan(page, 0, "the test build names the process the page runs in")
+        guard let page = waitPageProcess(timeout: 30) else {
+            XCTFail("the test build names the process the answer's page runs in, so nothing else is ended")
+            return
+        }
         let end = try await control.get("/page/end?pid=\(page)")
         XCTAssertEqual(end["ended"] as? Int, page, "the test host ended the page's own process: \(end)")
         XCTAssertTrue(waitGone(answer, timeout: 30), "the answer's page went with its process")
@@ -201,7 +203,7 @@ final class JourneyTests: XCTestCase {
                       "«Tus estados de cuenta» comes back, the last page read")
         XCTAssertFalse(answer.exists, "as read, not as the answer to the form")
         XCTAssertEqual(outage.exists, false)
-        XCTAssertNotEqual(pageProcess(), page, "the page came back in a new process")
+        XCTAssertNotNil(waitPageProcess(besides: page, timeout: 30), "the page came back in a new process, named after it loaded")
         keep("16b-statements-after-the-page-ended")
         let after = try await control.get("/received")
         XCTAssertEqual(after["posts"] as? Int, earlier + 1, "the door received no second «Mandar a la Mac»")
@@ -864,9 +866,22 @@ final class JourneyTests: XCTestCase {
         Int(app.staticTexts["entries-left-waiting"].label) ?? -1
     }
 
-    /// The process the door's page runs in, by the test build's reading after its last load.
+    /// The process the door's page runs in, by the test build's reading: 0 while a load is under way or when the build
+    /// could not read it, -1 when its label is not a number.
     private func pageProcess() -> Int {
         Int(app.staticTexts["page-process"].label) ?? -1
+    }
+
+    /// The process the page shown runs in, once the test build names one, read after that page's load finished, other
+    /// than `ended`; nil when none comes in `timeout`.
+    private func waitPageProcess(besides ended: Int = 0, timeout: TimeInterval) -> Int? {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let process = pageProcess()
+            if process > 0 && process != ended { return process }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        return nil
     }
 
     private func waitLifts(_ count: Int, timeout: TimeInterval) -> Bool { waitCount(count, of: lifts, timeout: timeout) }

@@ -139,10 +139,10 @@ alike; every other host keeps the https rule. Serving the door over https is a s
     hide;
   - stops the door and Tailscale, follows a link, opens the board from its card on «Tus tarjetas» and sends an invented
     PDF from Files, one upload for one tap, then has the test host end the page's own web content process, which the
-    test build names, while it shows the door's answer: «Tus estados de cuenta» comes back in a new process and the PDF
-    is not sent again. The test host ends a process only after reading that its program is a WebContent whose parent
-    is that simulator's `launchd_sim`, and otherwise ends nothing, so Safari's pages and another simulator's are never
-    touched;
+    test build names once that page has loaded, while it shows the door's answer: «Tus estados de cuenta» comes back in
+    a new process, named once it has loaded, and the PDF is not sent again. The test host ends a process only after
+    reading that its program is a WebContent whose parent is that simulator's `launchd_sim`, and otherwise ends
+    nothing, so Safari's pages and another simulator's are never touched;
   - opens an invented page the test host serves in place of «Tus tarjetas», where the session check must not follow a
     redirect, a dialog is answered as cancelled on leaving, a navigation nobody tapped stays in the app and a tapped
     link to an invented `.example` address goes to iOS (the workflow points those names at the runner, where nothing

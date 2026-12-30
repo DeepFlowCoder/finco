@@ -81,6 +81,10 @@ struct DoorWebView: UIViewRepresentable {
             if let url = webView.url, loadingRead != nil, door.contains(url) { lastRead = url }
         }
 
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            if !retired { model.pageLoadStarted() }
+        }
+
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             if !retired { model.pageLoaded(process: TestMode.pageProcess(of: webView)) }
         }
