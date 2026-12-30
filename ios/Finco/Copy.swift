@@ -23,10 +23,10 @@ enum Copy {
     static let storeFailedClosed = "Este iPhone no pudo guardar el emparejamiento, así que tu Mac ya cerró esa sesión. Pide otro código en «Aparatos»."
     // A session the door may have opened that this iPhone neither keeps nor saw closed (OpenSessionNotices).
     static let openSessionTitle = "Quizá quedó abierta una sesión de este iPhone"
-    static func openSessionRow(host: String, pairedAt: String) -> String {
-        "En «Aparatos» de \(host), es la fila de navegador emparejada cerca de \(pairedAt)."
+    static func openSessionRow(host: String, sentAt: String, zone: String) -> String {
+        "Este iPhone mandó «Entrar» a \(host) el \(sentAt), hora de este iPhone (\(zone))."
     }
-    static let openSessionHelp = "Tu Mac pudo abrirla para un emparejamiento que no terminó, y este iPhone no confirmó que se cerró. Si reconoces la fila por esa hora, revócala. Si no la distingues de otra, no revoques ninguna: una sesión que nadie usa caduca sola."
+    static let openSessionHelp = "Tu Mac pudo abrir una sesión para ese emparejamiento, que no terminó, y este iPhone no confirmó que se cerró. En «Aparatos» de esa Mac, la columna «Emparejado» usa la hora de la Mac: si tu Mac está en otra zona horaria, verás otra hora. Revoca una fila solo si es la única de navegador emparejada en ese momento. Si no la distingues de otra, no revoques ninguna: una sesión que nadie usa caduca sola."
     static let understood = "Entendido"
     static let lockedTitle = "finco está bloqueado"
     static let unlockReason = "Abrir finco"

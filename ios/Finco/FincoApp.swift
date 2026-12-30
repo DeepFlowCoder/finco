@@ -86,7 +86,8 @@ struct NoticeBanner: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(Copy.openSessionTitle).font(.subheadline.weight(.semibold))
                 ForEach(model.notices.shown, id: \.id) { notice in
-                    Text(Copy.openSessionRow(host: notice.host, pairedAt: AparatosTime.label(notice.sentAt)))
+                    Text(Copy.openSessionRow(host: notice.host, sentAt: AparatosTime.label(notice.sentAt),
+                                             zone: AparatosTime.zone(notice.sentAt)))
                 }
                 Text(Copy.openSessionHelp).foregroundStyle(.secondary)
             }
