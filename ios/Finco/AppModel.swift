@@ -141,16 +141,19 @@ final class AppModel {
         await unlock()
     }
 
-    /// «Salir» at the door for a session this iPhone does not keep. A close the door did not confirm becomes a notice
-    /// naming the row to look for in «Aparatos»; only the attempt still on screen goes back to pairing, saying
-    /// `closedMessage` once the door confirmed.
+    /// «Salir» at the door for a session this iPhone does not keep. Its notice waits from before the door is asked, so
+    /// that an app that ends before the answer still shows it on its next launch; a close the door did not confirm shows
+    /// it at once. Only the attempt still on screen goes back to pairing, saying `closedMessage` once the door confirmed.
     private func close(_ entry: EntryWebView.Coordinator, cookie: String, closedMessage: String?) async {
+        let host = entry.target.door.host, sentAt = entry.sentAt ?? Date()
+        notices.wait(entry.id, host: host, sentAt: sentAt)
+        saveNotices()
         let closed = await SessionCheck.signOut(door: entry.target.door, cookie: cookie)
         leftEntries[entry.id] = nil
         if closed {
             notices.settle(entry.id)
         } else {
-            notices.show(entry.id, host: entry.target.door.host, sentAt: entry.sentAt ?? Date())
+            notices.show(entry.id, host: host, sentAt: sentAt)
         }
         saveNotices()
         guard case .entering(_, let shown) = phase, shown == entry.attempt else { return }
