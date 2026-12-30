@@ -11,6 +11,7 @@ public enum DoorContract {
     public static let cookie = "hogar_sesion"
     public static let home = "/tablero"
     public static let signOut = "/salir"
+    public static let signOutStatus = 303
     public static let probe = "/manifest.webmanifest"
     public static let deniedStatus = 403
     public static let deniedPrefix = "No se pudo entrar ("

@@ -8,8 +8,9 @@ import WebKit
 struct EntryWebView: UIViewRepresentable {
     let model: AppModel
     let target: PairingTarget
+    let attempt: Int
 
-    func makeCoordinator() -> Coordinator { Coordinator(model: model, target: target) }
+    func makeCoordinator() -> Coordinator { Coordinator(model: model, target: target, attempt: attempt) }
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
@@ -34,13 +35,16 @@ struct EntryWebView: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKHTTPCookieStoreObserver {
         let model: AppModel
         let target: PairingTarget
+        /// Everything this page reports carries it; the model ignores an attempt the person already left.
+        let attempt: Int
         weak var webView: WKWebView?
         private var taken = false
         private var waiting = false
 
-        init(model: AppModel, target: PairingTarget) {
+        init(model: AppModel, target: PairingTarget, attempt: Int) {
             self.model = model
             self.target = target
+            self.attempt = attempt
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
@@ -58,18 +62,20 @@ struct EntryWebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
                      decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
             if response.isForMainFrame, let http = response.response as? HTTPURLResponse, MacOutage.isOutage(status: http.statusCode) {
-                model.entryUnreachable(target)
+                model.entryUnreachable(target, attempt: attempt)
                 return decisionHandler(.cancel)
             }
             decisionHandler(.allow)
         }
 
+        // An entry page that did not arrive whole goes to «Tu Mac no contesta», whose «Intentar otra vez» loads the
+        // page again from its address: «Entrar» is never sent twice.
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-            if !taken && MacOutage.failsTheLoad(error) { model.entryUnreachable(target) }
+            if !taken && MacOutage.failsTheLoad(error) { model.entryUnreachable(target, attempt: attempt) }
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            if !taken && MacOutage.isOutage(error) { model.entryUnreachable(target) }
+            if !taken && MacOutage.failsTheLoad(error) { model.entryUnreachable(target, attempt: attempt) }
         }
 
         /// The page's process ended. The entry page comes back from its address, never by sending «Entrar» again: a
@@ -95,8 +101,8 @@ struct EntryWebView: UIViewRepresentable {
                 }
                 self.taken = true
                 store.delete(cookie)
-                let target = self.target
-                Task { await self.model.paired(target, cookie: cookie.value) }
+                let target = self.target, attempt = self.attempt
+                Task { await self.model.paired(target, cookie: cookie.value, attempt: attempt) }
             }
         }
 
@@ -108,7 +114,7 @@ struct EntryWebView: UIViewRepresentable {
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(5))
                 guard let self, !self.taken else { return }
-                self.model.entryFailed()
+                self.model.entryFailed(attempt: self.attempt)
             }
         }
     }
@@ -118,6 +124,7 @@ struct EntryWebView: UIViewRepresentable {
 struct EntryView: View {
     let model: AppModel
     let target: PairingTarget
+    let attempt: Int
 
     var body: some View {
         VStack(spacing: 0) {
@@ -129,7 +136,7 @@ struct EntryView: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            EntryWebView(model: model, target: target)
+            EntryWebView(model: model, target: target, attempt: attempt)
         }
     }
 }

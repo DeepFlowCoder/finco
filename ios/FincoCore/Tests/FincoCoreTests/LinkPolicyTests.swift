@@ -2,7 +2,7 @@ import XCTest
 @testable import FincoCore
 
 // Intent (docs/iphone.md, «Links»): the paired door inside, other https links the person taps handed to iOS, the rest
-// ignored. Leaving on a tap only, and blank documents only inside a frame: the review of the first version.
+// ignored.
 final class LinkPolicyTests: XCTestCase {
     let door = Door(host: "maquina-sint.tail0000.ts.net")
 
@@ -21,6 +21,9 @@ final class LinkPolicyTests: XCTestCase {
         XCTAssertEqual(dest("about:srcdoc", tapped: false, topLevel: false), .inside)
         XCTAssertEqual(dest("about:blank"), .ignore)
         XCTAssertEqual(dest("about:blank", tapped: false), .ignore)
+        // Only those two: another about: address is no frame's own document.
+        XCTAssertEqual(dest("about:config", tapped: false, topLevel: false), .ignore)
+        XCTAssertEqual(dest("about:blank?x", tapped: false, topLevel: false), .ignore)
     }
 
     func testOtherHttpsLeavesTheAppOnlyOnATap() {

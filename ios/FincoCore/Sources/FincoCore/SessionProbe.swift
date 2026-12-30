@@ -24,6 +24,15 @@ public enum SessionProbe {
         return .door(status: status)
     }
 
+    /// Whether the door's answer to the app's own «Salir» says the session is closed: `status` and `location` are its
+    /// answer to `POST` of the sign-out path, its redirect never followed. Only the door's redirect to its entry page
+    /// says so; any other answer, or none, leaves the session as the door had it.
+    public static func signedOut(status: Int, location: String?, door: Door) -> Bool {
+        guard status == DoorContract.signOutStatus, let location,
+              let url = URL(string: location, relativeTo: door.home)?.absoluteURL else { return false }
+        return door.isEntry(url)
+    }
+
     /// The reason word in the door's denial sentence, `No se pudo entrar (<reason>).`
     public static func deniedReason(in body: String) -> String? {
         guard let start = body.range(of: DoorContract.deniedPrefix),

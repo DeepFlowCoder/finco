@@ -9,24 +9,26 @@ enum SessionCheck {
         var request = URLRequest(url: door.probe, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         request.setValue(door.cookieHeader(value: cookie), forHTTPHeaderField: "Cookie")
         // No answer at all, whatever the reason: the screen that says what to check.
-        guard let (data, status) = await send(request, to: door) else { return .outage }
-        return SessionProbe.classify(status: status, body: String(decoding: data, as: UTF8.self))
+        guard let (data, answer) = await send(request, to: door) else { return .outage }
+        return SessionProbe.classify(status: answer.statusCode, body: String(decoding: data, as: UTF8.self))
     }
 
-    /// The door's own «Salir» for this session, as the page's form sends it. Its answer changes nothing in the app.
-    static func signOut(door: Door, cookie: String) async {
+    /// The door's own «Salir» for this session, as the page's form sends it. True only when the door's answer says it
+    /// closed the session; false for any other answer and for none, when the session may still be live.
+    static func signOut(door: Door, cookie: String) async -> Bool {
         var request = URLRequest(url: door.signOut, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         request.httpMethod = "POST"
         request.setValue(door.cookieHeader(value: cookie), forHTTPHeaderField: "Cookie")
         request.setValue(door.origin, forHTTPHeaderField: "Origin")
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.httpBody = Data()
-        _ = await send(request, to: door)
+        guard let (_, answer) = await send(request, to: door) else { return false }
+        return SessionProbe.signedOut(status: answer.statusCode, location: answer.value(forHTTPHeaderField: "Location"), door: door)
     }
 
     /// Only the paired door's own answer counts: a redirect is never followed, so no other address ever receives the
-    /// session or answers for the Mac.
-    private static func send(_ request: URLRequest, to door: Door) async -> (Data, Int)? {
+    /// session or answers for the Mac, and a redirect is itself the answer.
+    private static func send(_ request: URLRequest, to door: Door) async -> (Data, HTTPURLResponse)? {
         let configuration = URLSessionConfiguration.ephemeral
         // Only this request's own header carries the cookie, and nothing the door answers is kept.
         configuration.httpShouldSetCookies = false
@@ -37,7 +39,7 @@ enum SessionCheck {
         defer { session.finishTasksAndInvalidate() }
         guard let (data, response) = try? await session.data(for: request, delegate: StayOnTheDoor()),
               let http = response as? HTTPURLResponse, let url = http.url, door.contains(url) else { return nil }
-        return (data, http.statusCode)
+        return (data, http)
     }
 }
 

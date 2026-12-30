@@ -11,6 +11,16 @@ enum TestMode {
         #endif
     }
 
+    /// `-FincoUITestKeychainRefuses`: the Keychain does not take a new pairing, so the journey sees what the app does
+    /// with a session the door opened and this iPhone could not keep.
+    static var keychainRefuses: Bool {
+        #if DEBUG
+        return on && ProcessInfo.processInfo.arguments.contains("-FincoUITestKeychainRefuses")
+        #else
+        return false
+        #endif
+    }
+
     /// `-FincoUITestQR <text>`: what «Escanear el código» reads, in place of the camera the simulator does not have.
     static var scannedQR: String? {
         #if DEBUG

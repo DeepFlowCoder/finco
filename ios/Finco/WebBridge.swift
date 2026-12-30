@@ -1,15 +1,20 @@
 import UIKit
 import WebKit
 
-/// The live web view of the door's pages, so leaving the app can reach what the page presented.
+/// What the app reaches of the door's page from outside its web view: the view itself while it lives, and the dialog
+/// it waits on.
 @MainActor
 final class WebBridge {
     weak var webView: WKWebView?
     /// Answers the page's waiting alert or confirm as cancelled; WebKit needs every dialog's handler called.
     var cancelDialog: (() -> Void)?
 
-    /// Dialogs and the file picker are presented above the app's own views, so the blank cover would not hide them in
-    /// the app switcher. Leaving the app closes them: what is chosen or answered after Face ID is asked again.
+    /// A page of the door is in a window: drawn, or about to be. The privacy cover reads it before it lifts.
+    var pageOnScreen: Bool { webView?.window != nil }
+
+    /// Leaving the app answers a page's dialog as cancelled and closes the file picker. A lock while away takes the
+    /// page away, and a dialog left up would show the page's words over the lock screen and wait for an answer nobody
+    /// gave; cancelled is the one answer that takes no step for the person.
     func closePresented() {
         cancelDialog?()
         cancelDialog = nil

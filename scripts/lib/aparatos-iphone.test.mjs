@@ -158,7 +158,7 @@ test("«Salir» closes the session at the door and ends on the entry page, which
   const { cookie } = await h.emparejar();
   // As the app sends it when the Keychain did not take the session, and as the page's form sends it.
   const sale = await h.puerta("POST", IPHONE_APP.signOut, { cuerpo: {}, cabeceras: { ...h.iphone, cookie } });
-  assert.equal(sale.codigo, 303);
+  assert.equal(sale.codigo, IPHONE_APP.signOutStatus);
   assert.equal(sale.cabeceras.location, IPHONE_APP.entryPath);
   assert.ok(sale.cabeceras["set-cookie"].startsWith(`${IPHONE_APP.cookie}=;`), "the page's store loses the session");
   assert.deepEqual(h.sesiones().map((s) => [s.estado, s.motivo]), [["revocada", "salir"]]);

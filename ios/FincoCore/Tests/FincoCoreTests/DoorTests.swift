@@ -17,7 +17,7 @@ final class DoorTests: XCTestCase {
         XCTAssertFalse(door.isHome(URL(string: "http://otra.tail0000.ts.net:8094/tablero")!))
     }
 
-    // Intent: «Salir» and pairing again go to the app's own pairing screen (the review of the first version).
+    // Intent (docs/iphone.md, «Session»): «Salir» closes the session at the door, which ends on its entry page.
     func testSigningOutEndsOnTheDoorsOwnEntryPage() {
         XCTAssertEqual(door.signOut.absoluteString, "http://maquina-sint.tail0000.ts.net:8094/salir")
         XCTAssertEqual(door.origin, "http://maquina-sint.tail0000.ts.net:8094")

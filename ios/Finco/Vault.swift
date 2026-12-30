@@ -7,6 +7,8 @@ enum VaultError: Error {
     case status(OSStatus)
     case cancelled
     case missing
+    /// The item already kept could not be removed, so a new one has no place.
+    case notCleared
 }
 
 /// The pairing: the paired Mac and its session cookie, the one credential, kept as one value. It sits behind Face ID,
@@ -38,13 +40,14 @@ enum Vault {
     }
 
     static func save(_ pairing: StoredPairing) throws {
+        if TestMode.keychainRefuses { throw VaultError.status(errSecNotAvailable) }
         var error: Unmanaged<CFError>?
         // The simulator has no passcode, and an item that requires one cannot be stored there.
         let protection = TestMode.on ? kSecAttrAccessibleWhenUnlockedThisDeviceOnly : kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly
         guard let access = SecAccessControlCreateWithFlags(nil, protection, [.biometryCurrentSet, .or, .devicePasscode], &error) else {
             throw VaultError.status(errSecParam)
         }
-        SecItemDelete(base as CFDictionary)
+        guard clear() else { throw VaultError.notCleared }
         var item = base
         item[kSecValueData as String] = pairing.encoded()
         item[kSecAttrAccessControl as String] = access
@@ -72,7 +75,9 @@ enum Vault {
         }
     }
 
-    static func clear() {
-        SecItemDelete(base as CFDictionary)
+    /// True once no pairing is kept, whether one was there or not; false when the Keychain refused and kept it.
+    static func clear() -> Bool {
+        let status = SecItemDelete(base as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
     }
 }

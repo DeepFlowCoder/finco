@@ -12,6 +12,8 @@ public enum LinkDestination: Equatable {
 }
 
 public enum LinkPolicy {
+    static let framesOwnDocuments: Set<String> = ["about:blank", "about:srcdoc"]
+
     /// `tapped` is a link the person activated (WebKit's `.linkActivated`); `topLevel` loads the whole view or opens a
     /// new window, rather than a frame inside the page.
     public static func destination(for url: URL, door: Door, tapped: Bool, topLevel: Bool) -> LinkDestination {
@@ -22,8 +24,9 @@ public enum LinkPolicy {
             guard tapped, topLevel, url.user == nil, url.password == nil, url.host != nil else { return .ignore }
             return .outside
         case "about":
-            // about:blank and about:srcdoc only exist inside the page that made them, never as a page of their own.
-            return topLevel ? .ignore : .inside
+            // A page makes these two for its own frames; neither is ever a page of its own, and no other about: address
+            // is something a page of the door needs.
+            return !topLevel && framesOwnDocuments.contains(url.absoluteString.lowercased()) ? .inside : .ignore
         default:
             return .ignore
         }

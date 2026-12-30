@@ -16,7 +16,12 @@ enum Copy {
     static let invalidAddress = "Escribe el nombre completo de tu Mac en Tailscale, el que termina en .ts.net."
     static let entryHelp = "Pulsa «Entrar» para emparejar este iPhone."
     static let pairFailed = "No se pudo emparejar. Pide otro código en «Aparatos» e inténtalo de nuevo."
-    static let storeFailed = "No se pudo guardar el emparejamiento en este iPhone. Revisa que tenga un código de desbloqueo."
+    // Before «Entrar»: the door has not spent the code.
+    static let cannotKeep = "Este iPhone no puede guardar el emparejamiento sin un código de desbloqueo. Activa uno en Ajustes e inténtalo de nuevo: el código de «Aparatos» no se usó."
+    static let forgetFailed = "No se pudo borrar el emparejamiento anterior de este iPhone. Inténtalo otra vez."
+    // After «Entrar»: the door spent the code and opened a session that this iPhone does not keep.
+    static let storeFailedClosed = "Este iPhone no pudo guardar el emparejamiento, así que tu Mac ya cerró esa sesión. Pide otro código en «Aparatos»."
+    static let sessionLeftOpen = "Tu Mac abrió una sesión que este iPhone no guardó y no confirmó que la cerró. En «Aparatos», revoca la sesión de navegador de este iPhone que siga viva y pide otro código."
     static let lockedTitle = "finco está bloqueado"
     static let unlockReason = "Abrir finco"
     static let unlockButton = "Abrir con Face ID"

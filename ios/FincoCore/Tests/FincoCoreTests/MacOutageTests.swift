@@ -14,19 +14,24 @@ final class MacOutageTests: XCTestCase {
         for status in [200, 303, 403, 404, 500] { XCTAssertFalse(MacOutage.isOutage(status: status), "\(status)") }
     }
 
-    func testAnAddressNobodyAnswersIsAnOutage() {
+    func testAnAddressNobodyAnswersFailsTheLoad() {
         for code in [URLError.Code.timedOut, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .networkConnectionLost,
                      .notConnectedToInternet] {
-            XCTAssertTrue(MacOutage.isOutage(URLError(code)), "\(code)")
+            XCTAssertTrue(MacOutage.failsTheLoad(URLError(code)), "\(code)")
         }
-        XCTAssertFalse(MacOutage.isOutage(URLError(.cancelled)))
-        XCTAssertFalse(MacOutage.isOutage(URLError(.appTransportSecurityRequiresSecureConnection)))
     }
 
-    func testOnlyAStopTheAppMadeLeavesThePageAsItIs() {
-        XCTAssertFalse(MacOutage.failsTheLoad(URLError(.cancelled)))
-        XCTAssertFalse(MacOutage.failsTheLoad(NSError(domain: "WebKitErrorDomain", code: 102)))
-        XCTAssertTrue(MacOutage.failsTheLoad(URLError(.timedOut)))
+    func testAnAnswerCutShortFailsTheLoadToo() {
+        for code in [URLError.Code.cannotDecodeContentData, .cannotParseResponse, .badServerResponse] {
+            XCTAssertTrue(MacOutage.failsTheLoad(URLError(code)), "\(code)")
+        }
         XCTAssertTrue(MacOutage.failsTheLoad(NSError(domain: "WebKitErrorDomain", code: 100)))
+    }
+
+    func testOnlyAStopThatWasMeantLeavesThePageAsItIs() {
+        XCTAssertFalse(MacOutage.failsTheLoad(URLError(.cancelled)))
+        // WebKit's «cannot show URL» and «frame load interrupted», which follow a navigation a policy decision stopped.
+        XCTAssertFalse(MacOutage.failsTheLoad(NSError(domain: "WebKitErrorDomain", code: 101)))
+        XCTAssertFalse(MacOutage.failsTheLoad(NSError(domain: "WebKitErrorDomain", code: 102)))
     }
 }

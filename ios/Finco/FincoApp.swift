@@ -14,10 +14,10 @@ struct FincoApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
                     case .active:
-                        // The model decides first whether the page may show again; the cover lifts on the next turn
-                        // of the main loop, after SwiftUI has drawn that decision.
+                        // The model decides first whether the page may show again; the cover lifts once the window
+                        // under it holds that decision.
                         model.didBecomeActive()
-                        DispatchQueue.main.async { shield.lower() }
+                        shield.lower(over: model)
                     case .background:
                         shield.raise()
                         model.didEnterBackground()
@@ -36,8 +36,11 @@ struct RootView: View {
         content
             .overlay(alignment: .topLeading) {
                 if TestMode.on {
-                    Text("\(model.unlockAsks)").font(.system(size: 1)).opacity(0.01).allowsHitTesting(false)
-                        .accessibilityIdentifier("unlock-asks")
+                    VStack {
+                        Text("\(model.unlockAsks)").accessibilityIdentifier("unlock-asks")
+                        Text("\(model.coverLiftsOverPage)").accessibilityIdentifier("cover-lifts-over-page")
+                    }
+                    .font(.system(size: 1)).opacity(0.01).allowsHitTesting(false)
                 }
             }
     }
@@ -47,8 +50,9 @@ struct RootView: View {
         switch model.phase {
         case .pairing(let again, let message):
             PairView(model: model, again: again, message: message)
-        case .entering(let target):
-            EntryView(model: model, target: target)
+        case .entering(let target, let attempt):
+            EntryView(model: model, target: target, attempt: attempt)
+                .id(attempt)
         case .locked(let message):
             LockView(model: model, message: message)
         case .connecting:
@@ -71,8 +75,11 @@ struct RootView: View {
 @MainActor
 final class PrivacyShield {
     private var window: UIWindow?
+    /// Every raise takes the next number: a lift still waiting for an earlier activation never uncovers a later one.
+    private var raised = 0
 
     func raise() {
+        raised += 1
         if window == nil {
             guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
             let cover = UIViewController()
@@ -86,7 +93,21 @@ final class PrivacyShield {
         window?.isHidden = false
     }
 
-    func lower() {
-        window?.isHidden = true
+    /// Lifts the cover for this activation once the screen under it may be seen. A lock takes the page out of the
+    /// window on a later SwiftUI pass than the one that decided it, so the cover checks again every frame until then;
+    /// Core Animation commits the lift together with the window as it is at that moment, so no frame shows the page.
+    func lower(over model: AppModel) {
+        guard let window, !window.isHidden else { return }
+        let mine = raised
+        Task { [weak self] in
+            while let self, self.raised == mine {
+                if model.screenIsSafe {
+                    model.coverLifted()
+                    window.isHidden = true
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+        }
     }
 }

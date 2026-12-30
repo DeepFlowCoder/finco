@@ -56,16 +56,14 @@ struct DoorWebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             guard let url = action.request.url else { return decisionHandler(.cancel) }
-            // «Salir» ends on the door's entry page after the door closed the session: pairing is the app's own screen.
-            if action.targetFrame?.isMainFrame != false, door.isEntry(url) {
-                decisionHandler(.cancel)
-                return model.signedOut()
-            }
+            // The door's entry page never shows inside the paired app: pairing is the app's own screen. Going there ends
+            // nothing by itself; «Salir» ends the pairing when its answer takes the session cookie out of the store.
+            if action.targetFrame?.isMainFrame != false, door.isEntry(url) { return decisionHandler(.cancel) }
             Navigation.decide(action, url: url, door: door, in: webView, decisionHandler: decisionHandler)
         }
 
-        /// The door removed or replaced the session cookie in this view's store: the pairing the Keychain keeps is no
-        /// longer this page's, so the app ends it as «Salir» does.
+        /// The session cookie left this view's store, or another took its place: the door's answer to «Salir» does that
+        /// once it closed the session, and the pairing the Keychain keeps ends with it.
         nonisolated func cookiesDidChange(in cookieStore: WKHTTPCookieStore) {
             Task { @MainActor in
                 let host = self.door.host
@@ -96,11 +94,14 @@ struct DoorWebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            if MacOutage.isOutage(error) { model.doorStoppedAnswering() }
+            if MacOutage.failsTheLoad(error) { model.doorStoppedAnswering() }
         }
 
+        /// The page's process ended. Its address comes back as a fresh read: the page may be the answer to a form, such
+        /// as «Mandar a la Mac», and reloading it would send that form again without a tap.
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-            webView.reload()
+            let shown = webView.url.flatMap { door.contains($0) ? $0 : nil } ?? door.home
+            webView.load(URLRequest(url: shown, timeoutInterval: 15))
         }
 
         // A page may ask with confirm() before a step; without these WebKit answers "no" silently.
