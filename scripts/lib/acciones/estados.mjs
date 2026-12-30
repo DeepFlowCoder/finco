@@ -102,7 +102,10 @@ export function recibir(entrada = {}, { tipo, cuerpo, excedido = false } = {}, i
     let escrito = null;
     try { escrito = copiarBytesPrivado(join(bandeja, como), bytesDe.get(r.sha)); } catch { escrito = null; }
     if (escrito !== r.sha) return { nombre: r.nombre, ok: false, motivo: "no-se-copio", guardado_como: null };
-    return { nombre: r.nombre, ok: true, motivo: null, guardado_como: como, sha: r.sha };
+    // La nota viaja con el PDF: un archivo oculto junto a él en la bandeja (el inventario no lo cuenta como PDF).
+    let nota = null;
+    if (f.nota) { try { copiarBytesPrivado(join(bandeja, `.${como}.nota`), Buffer.from(f.nota, "utf8")); nota = f.nota; } catch { nota = null; } }
+    return { nombre: r.nombre, ok: true, motivo: null, guardado_como: como, sha: r.sha, nota };
   });
   // `revisar`: lo copiado MÁS lo que ya esperaba en la bandeja (recibo 0421). Elegir otra vez un PDF
   // que se quedó sin incorporar no es un callejón: vuelve a «Revisa antes de incorporar» con su botón.
@@ -208,4 +211,4 @@ export async function aplicar(plan, { token } = {}, ejecutar = correr) {
 export const estados = Object.freeze({ recibir, ver, simular, aplicar, loteDeFormulario });
 
 // La pantalla dice los topes y las glosas de recepción con las MISMAS tablas del juez.
-export { LIMITES_DE_RECEPCION, GLOSAS_DE_RECEPCION } from "../recepcion-pdf.mjs";
+export { LIMITES_DE_RECEPCION, GLOSAS_DE_RECEPCION, GLOSAS_DE_FORMULARIO } from "../recepcion-pdf.mjs";

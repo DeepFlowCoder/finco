@@ -36,6 +36,16 @@ export function conEspera(tarjetas, titulares) {
 
 export const textoDeEspera = (e) => (e.estado === "persona" ? `Espera a ${e.persona}` : e.estado === "por-asignar" ? SIN_TITULAR : NOMBRE_DE_LA_CUENTA_DEL_HOGAR);
 
+/**
+ * A card whose button opens the statement door gets the button that sends the PDF from the card. A card that names the receiving
+ * route (`guarda`, the missing-statement cards) swaps its link for it; any other keeps the usual door beside it as a quieter link.
+ */
+export const conSubidaDePdf = (t) => {
+  const subir = { tipo: "subir", texto: "Subir el PDF" };
+  if (t.acciones?.some((a) => a.guarda === RUTAS.estadosRecibirGuardar)) return { ...t, acciones: t.acciones.map((a) => (a.guarda === RUTAS.estadosRecibirGuardar ? subir : a)) };
+  return t.acciones?.some((a) => a.tipo === "ir" && a.href === RUTAS.estados) ? { ...t, acciones: [subir, ...t.acciones] } : t;
+};
+
 /** The holder of each card or loan, read once from the ledger rows. */
 export function mapaDeTitulares({ tarjetas, prestamos, participantes }) {
   const m = new Map();

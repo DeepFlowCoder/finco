@@ -5,6 +5,10 @@
 export const RUTAS_TARJETAS = Object.freeze({
   tarjetas: "/tarjetas",
   hogares: "/hogares",
+  // The message box: the form's answer (a read; an expense is handed on to `/anotar/linea`, which keeps its own class) and the
+  // bounded script that adds the box's destination line.
+  tarjetasMensaje: "/tarjetas/mensaje",
+  tarjetasJs: "/tarjetas.js",
 });
 
 /** The two lanes of the page, by the name the link carries (`?c=`). */
@@ -12,6 +16,8 @@ export const CARRILES_DE_TARJETAS = Object.freeze(["esperan", "ratos"]);
 const VISTAS_DE_TARJETAS = Object.freeze(["una", "lista"]);
 const ROLES_DE_HOGAR_APP = Object.freeze(["capitan", "escritura", "lectura"]);
 const ESPERAS = Object.freeze(["persona", "compartida", "por-asignar", "hogar"]);
+
+const TIPOS_DE_RESPUESTA = Object.freeze(["guia", "pregunta", "nada"]);
 
 const texto = (v) => typeof v === "string" && v.length > 0;
 
@@ -38,6 +44,8 @@ export function erroresDeTarjetas(estado) {
     if (!texto(t.hogar)) e.push("tarjetas:hogar");
     if (!ROLES_DE_HOGAR_APP.includes(t.rol)) e.push("tarjetas:rol");
     t.abiertas.forEach((x, i) => { const m = errorDeTarjeta(x, i); if (m) e.push(m); });
+    if (t.mensaje !== undefined && (!TIPOS_DE_RESPUESTA.includes(t.mensaje?.tipo) || !texto(t.mensaje.titulo) || !texto(t.mensaje.cuerpo))) e.push("tarjetas:mensaje-sin-forma");
+    if (t.recibidos !== undefined && (!Array.isArray(t.recibidos) || !t.recibidos.every((r) => texto(r?.archivo) && typeof r.ok === "boolean" && texto(r.linea)))) e.push("tarjetas:recibidos-sin-forma");
     t.hechas.forEach((h, i) => { if (![h?.id, h?.titulo].every(texto) || !texto(h?.quien)) e.push(`hechas#${i}:sin-forma`); });
   }
   if (estado.pagina === "hogares") {

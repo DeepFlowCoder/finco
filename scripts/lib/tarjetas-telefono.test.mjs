@@ -61,7 +61,7 @@ test("the page lists every open matter with no cap of 3 across its two lanes: da
     assert.ok(vence >= 0 && esperan.slice(0, vence).every((x) => /Paga /.test(x.html)), "due payments come first");
     assert.ok(libres.some((x) => /data-estado="rato"/.test(x.html)), "the doubtful category waits in «Ratos libres»");
     assert.ok(!esperan.some((x) => /data-estado="rato"/.test(x.html)), "and not in «Te esperan»");
-    assert.doesNotMatch(r.cuerpo, /<script/);
+    assert.deepEqual(r.cuerpo.match(/<script[^>]*>/g), ['<script src="/tarjetas.js" defer>'], "the only script is the message box's, loaded by src");
   });
 });
 

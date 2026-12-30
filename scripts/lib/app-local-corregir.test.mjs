@@ -338,7 +338,7 @@ test("§9 · de la LECTURA REAL al PNG: la banda sale del PASO; con `y1 − y0` 
   } finally { m.cerrar(); }
 });
 
-test("§6.5 · `<img src=\"/recorte?…\">` y `<script src=\"/gasto.js\">` son las ÚNICAS referencias con `src=` de todo el código (dos excepciones nombradas)", () => {
+test("§6.5 · `<img src=\"/recorte?…\">` `<script src=\"/gasto.js\">` y `<script src=\"/tarjetas.js\">` son las ÚNICAS referencias con `src=` de todo el código (tres excepciones nombradas)", () => {
   const hallazgos = [];
   const recorrer = (d) => {
     for (const n of readdirSync(d, { withFileTypes: true })) {
@@ -352,8 +352,10 @@ test("§6.5 · `<img src=\"/recorte?…\">` y `<script src=\"/gasto.js\">` son l
     }
   };
   for (const d of ["scripts", "ops"]) recorrer(join(ROOT, d));
-  // DOS, nombradas: la imagen del recorte (D4) y el script ACOTADO de «Tu gasto» (D-GASTO 2026-11-11).
-  assert.equal(hallazgos.length, 2, hallazgos.join("\n"));
+  // TRES, nombradas: la imagen del recorte (D4), el script ACOTADO de «Tu gasto» (D-GASTO 2026-11-11) y el de «Tus tarjetas» (la línea de destino de su caja de mensaje).
+  assert.equal(hallazgos.length, 3, hallazgos.join("\n"));
+  assert.match(hallazgos[2], /^scripts\/lib\/app-local\/pantallas\/tarjetas\.mjs:\d+$/);
+  assert.match(readFileSync(join(ROOT, "scripts/lib/app-local/pantallas/tarjetas.mjs"), "utf8").split("\n")[Number(hallazgos[2].split(":")[1]) - 1], /<script src="\$\{RUTAS\.tarjetasJs\}" defer><\/script>/, "el script de «Tus tarjetas» es exactamente éste, same-origin y diferido");
   assert.match(hallazgos[0], /^scripts\/lib\/app-local\/pantallas\/corregir\.mjs:\d+$/);
   assert.match(hallazgos[1], /^scripts\/lib\/app-local\/pantallas\/gasto\.mjs:\d+$/);
   const linea = readFileSync(join(ROOT, "scripts/lib/app-local/pantallas/corregir.mjs"), "utf8").split("\n")[Number(hallazgos[0].split(":")[1]) - 1];

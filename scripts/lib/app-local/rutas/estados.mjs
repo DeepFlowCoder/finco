@@ -1,12 +1,15 @@
 import { RUTAS } from "../contrato.mjs";
 import { cargar as actoCargar } from "../../acciones/cargar.mjs";
-import { estados as actoEstados, GLOSAS_DE_RECEPCION } from "../../acciones/estados.mjs";
+import { estados as actoEstados, GLOSAS_DE_RECEPCION, GLOSAS_DE_FORMULARIO } from "../../acciones/estados.mjs";
 import { textoDeCarga } from "../pantallas/bandeja.mjs";
 import { puestaDeRegistro } from "../../acciones/registro.mjs";
 import { codigoDe, dibujar, hueco, rechazo } from "./comun.mjs";
 import { leerRegistro } from "./registro.mjs";
 import { RUTEO_BANDEJA, bandejaNegada, entradaBandeja, estadoDeBandeja, leerBandeja } from "./bandeja.mjs";
 import { estadoEstados, puertaDe } from "./estados-base.mjs";
+import { fichaDeRecibido } from "../pdf-recibido.mjs";
+import { dibujarTarjetas } from "./tarjetas.mjs";
+import { leerInsumos } from "../insumos.mjs";
 
 /** La pantalla única (FIC-99): lo de elegir y revisar más la lista de la bandeja, leída DESPUÉS del acto. */
 async function pantalla(ctx, ejecutar, extra = {}, { refrescar = false, compartida = false } = {}) {
@@ -56,16 +59,27 @@ async function verEstados(_ins, { ctx, ejecutar, cuentaEstados }) {
 }
 
 /** RECIBIR: el formulario multipart, juzgado y copiado; después, el lote ya revisado con su token. */
-async function recibirEstados(_ins, { ctx, archivos, ejecutar, cuentaEstados, destinoEstados }) {
+async function recibirEstados(_ins, { ctx, archivos, ejecutar, cuentaEstados, destinoEstados, consulta, hoy }) {
   const remoto = esRemoto(ctx);
+  // «Tus tarjetas» (its clip and a card's «Subir el PDF») asks for `?desde=tarjetas`: each PDF comes back as a card there.
+  const desdeTarjetas = consulta?.desde === "tarjetas";
+  const aTarjetas = (recibidos, codigo = 200) => {
+    const li = leerInsumos(ctx.rutas, { hoy });
+    return dibujarTarjetas(ctx, hoy, { insumos: li.ok ? li.insumos : null, recibidos }, codigo);
+  };
   const estado = (extra = {}) => pantalla(ctx, ejecutar, { ...extra, cuenta: cuentaEstados });
   const r = actoEstados.recibir(entradaBandeja(ctx), archivos ?? {});
+  if (!r.ok && desdeTarjetas) return aTarjetas([{ archivo: "Tu envío", ok: false, linea: `No se guardó: ${GLOSAS_DE_FORMULARIO[r.motivo] ?? "no se pudo leer el envío"}.` }], r.motivo === "lote-muy-grande" ? 413 : 400);
   if (!r.ok) return dibujar(await estado({ huecos: [hueco(r.motivo)] }), r.motivo === "lote-muy-grande" ? 413 : 400);
   // 0421: lo que ya esperaba en la bandeja se revisa con lo copiado; su renglón lo dice.
-  const recepcion = r.resultados.map((x) => ({ nombre: x.nombre, ok: x.ok, guardado_como: x.guardado_como, motivo: x.motivo,
+  const recepcion = r.resultados.map((x) => ({ nombre: x.nombre, ok: x.ok, guardado_como: x.guardado_como, motivo: x.motivo, nota: x.nota ?? null,
     glosa: x.ok ? null : x.motivo === "ya-en-la-bandeja" ? (remoto ? GLOSA_YA_EN_BANDEJA_REMOTO : GLOSA_YA_EN_BANDEJA) : GLOSAS_DE_RECEPCION[x.motivo] }));
-  if (!r.revisar.length) return dibujar(await estado({ recepcion }));
+  if (!r.revisar.length) return desdeTarjetas ? aTarjetas(recepcion.map((x) => fichaDeRecibido(x))) : dibujar(await estado({ recepcion }));
   const plan = await actoEstados.simular(entradaBandeja(ctx), { lote: r.revisar, cuenta: destinoEstados }, ejecutar);
+  if (desdeTarjetas) {
+    const docs = plan.ok || plan.motivo === "nada-que-incorporar" ? plan.docs : [];
+    return aTarjetas(recepcion.map((x) => fichaDeRecibido(x, docs.find((d) => d.archivo === x.guardado_como))));
+  }
   const copiados = r.lote.length;
   const acuse = remoto ? (copiados ? `✓ ${copiados} PDF ${copiados === 1 ? "llegó" : "llegaron"} a la bandeja de tu Mac. Todavía no entra nada al libro: incorpóralo en finco de tu Mac.`
     : "Lo que mandaste ya estaba en la bandeja de tu Mac. Todavía no entra nada al libro: incorpóralo en finco de tu Mac.") : copiados ? `✓ ${copiados} PDF copiado${copiados === 1 ? "" : "s"} a tu bandeja. Todavía no entra nada al libro.`

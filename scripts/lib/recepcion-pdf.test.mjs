@@ -155,3 +155,16 @@ test("PP5 · el paso de una cuenta nunca reasigna un PDF de otra", () => {
   assert.deepEqual(planDeLote({ miembros, clasificados, cuenta: "_cuentas/santander" }).map((d) => d.estado), ["otra-cuenta", "requiere-ocr"]);
   assert.deepEqual(planDeLote({ miembros, clasificados }).map((d) => d.estado), ["se-intentara", "requiere-ocr"]);
 });
+
+test("the note typed beside a PDF (FINC-375): read from the `nota` field only, without controls, at most 500 characters; any other text field is still ignored", () => {
+  const largo = "a".repeat(600);
+  const con = (nota) => partesDeMultipart(multipart([{ filename: "e.pdf", bytes: pdf("a") }, { campo: "nota", bytes: nota }, { campo: "otro", bytes: "no me leas" }]), TIPO);
+  assert.equal(con("  el de enero\u0000\r\n por si falta  ").nota, "el de enero por si falta");
+  assert.equal(con(largo).nota.length, 500);
+  assert.equal(con("   ").nota, null, "a blank note is no note");
+  const sin = partesDeMultipart(multipart([{ filename: "e.pdf", bytes: pdf("a") }]), TIPO);
+  assert.equal(sin.nota, null);
+  assert.deepEqual(sin.archivos.map((a) => a.nombre), ["e.pdf"]);
+  const conArchivoLlamadoNota = partesDeMultipart(multipart([{ filename: "e.pdf", bytes: pdf("a") }, { campo: "nota", filename: "x.pdf", bytes: pdf("b") }]), TIPO);
+  assert.equal(conArchivoLlamadoNota.nota, null, "a file part is never taken for the note");
+});

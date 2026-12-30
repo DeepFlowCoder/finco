@@ -1,14 +1,34 @@
 // «Tus tarjetas» and «Tus hogares»: the phone's entry. Both are reads; every act a card offers runs through today's routes
 // (`/decidir/*` for a category, `/pagos/*` for a payment) and its answer comes back here.
 import { RUTAS } from "../contrato.mjs";
+import { anotar as actoAnotar, MOTIVOS_DE_LINEA } from "../../acciones/anotar.mjs";
+import { clasificarMensaje, FUNCIONES_PARA_EL_NAVEGADOR, funcionDe } from "../mensaje.mjs";
+import { JS_TARJETAS_CLIENTE } from "../tarjetas-cliente.mjs";
 import { leerTablero } from "../insumos.mjs";
 import { filasAbiertas } from "../por-decidir.mjs";
-import { ordenarTarjetas, conEspera, avisoDelTablero, componerHechas } from "../tarjetas.mjs";
+import { ordenarTarjetas, conEspera, conSubidaDePdf, avisoDelTablero, componerHechas } from "../tarjetas.mjs";
 import { CARRILES, repartir, rotar, paraElRol, tarjetasDeEstados, tarjetasDeClasificar } from "../ratos-libres.mjs";
 import { leerRatos } from "./ratos-libres.mjs";
 import { personasDelHogar, nombreDelHogar, rolDePeticion, hechasDelHogar, titularesDe, nombresDeCuentas } from "../hogar-de-tarjetas.mjs";
 import { base, dibujar, hueco, rechazo } from "./comun.mjs";
 import { entradaDeTarjetas, LECTURA_PARA_TARJETAS } from "./por-decidir.mjs";
+
+/**
+ * A line the box read whole but could not save becomes a card that stays until it is completed or dropped: «por revisar»
+ * arrives as a card, never as a note that scrolls away. Its buttons are the routes of «Escríbelo en una línea».
+ */
+function tarjetasPorRevisar(ctx, hoy) {
+  const est = actoAnotar.ver({ ...ctx.rutas }, { hoy });
+  if (!est.ok) return [];
+  return [...est.porRevisar].reverse().map((l) => ({
+    id: `linea|${l.id}`, fuente: "linea", etiqueta: "Te espera", juez: "Anotar en una línea", titulo: `«${l.texto}» quedó por revisar`,
+    detalle: (l.motivos.length ? l.motivos.map((m) => MOTIVOS_DE_LINEA[m]) : ["Se leyó completa; revísala antes de guardar."]).join(" · ") + " · No cuenta hasta que la completes.",
+    acciones: [
+      { tipo: "linea", texto: "Completar", ruta: RUTAS.anotarLineaCompletar, campos: { id: String(l.id) } },
+      { tipo: "linea", texto: "Descartar", ruta: RUTAS.anotarLineaDescartar, campos: { id: String(l.id) } },
+    ],
+  }));
+}
 
 const entero = (v) => (typeof v === "string" && /^\d{1,4}$/.test(v) ? Number(v) : null);
 
@@ -18,7 +38,7 @@ const entero = (v) => (typeof v === "string" && /^\d{1,4}$/.test(v) ? Number(v) 
  * because the list changed under it. The cards split in two lanes (`ratos-libres.mjs`): the page opens on «Te esperan», or on
  * «Ratos libres» when nothing waits; `?c=` picks one and `?r=` is how many cards «Saltar» sent to the end of «Ratos libres».
  */
-export function dibujarTarjetas(ctx, hoy, { consulta = {}, insumos, decidida = null, etiquetada = null, acuse = null, huecos = [] } = {}, codigo = 200) {
+export function dibujarTarjetas(ctx, hoy, { consulta = {}, insumos, decidida = null, etiquetada = null, acuse = null, huecos = [], mensaje, recibidos, enfocar = null } = {}, codigo = 200) {
   const r = leerTablero(ctx.rutas, { hoy, raiz: ctx.raiz ?? null, bitacora: ctx.bitacora, ...LECTURA_PARA_TARJETAS(hoy) });
   if (!r.ok) return rechazo("No se pudieron armar tus tarjetas", [hueco("tarjetas-ilegibles", r.motivo)], 500);
   const entrada = entradaDeTarjetas(ctx, insumos, hoy, r);
@@ -27,7 +47,7 @@ export function dibujarTarjetas(ctx, hoy, { consulta = {}, insumos, decidida = n
   const rol = rolDePeticion(ctx, { personas });
   // The queue's doubtful category and the aggregated coverage matter are replaced by the cards of «Ratos libres» and one card per missing statement.
   const abiertas = filasAbiertas(entrada).filter((t) => t.fuente !== "categoria" && !t.id.startsWith("cobertura|estado|portal"));
-  const propias = [...ordenarTarjetas([...abiertas, ...(aviso ? [aviso] : []), ...tarjetasDeEstados(entrada.tareas, nombresDeCuentas(ctx.rutas.db))])];
+  const propias = [...ordenarTarjetas([...tarjetasPorRevisar(ctx, hoy), ...abiertas, ...(aviso ? [aviso] : []), ...tarjetasDeEstados(entrada.tareas, nombresDeCuentas(ctx.rutas.db))].map(conSubidaDePdf))];
   const clasificar = tarjetasDeClasificar(leerRatos(insumos) ?? undefined);
   let todas = paraElRol(conEspera([...propias, ...clasificar], titularesDe(ctx.rutas.db)), rol);
   const enMedias = decidida ?? etiquetada;
@@ -36,18 +56,19 @@ export function dibujarTarjetas(ctx, hoy, { consulta = {}, insumos, decidida = n
   }
   const carriles = repartir(todas);
   const pedida = CARRILES.includes(consulta.c) ? consulta.c : null;
-  const carril = enMedias ? "ratos" : (pedida ?? (carriles.esperan.length || !carriles.ratos.length ? "esperan" : "ratos"));
+  const enfocada = enfocar ? todas.find((t) => t.id.startsWith(enfocar)) : null;
+  const carril = enMedias ? "ratos" : enfocada ? (carriles.ratos.includes(enfocada) ? "ratos" : "esperan") : (pedida ?? (carriles.esperan.length || !carriles.ratos.length ? "esperan" : "ratos"));
   const saltadas = carril === "ratos" && !enMedias ? (entero(consulta.r) ?? 0) : 0;
   const abiertasDelCarril = carril === "ratos" ? rotar(carriles.ratos, saltadas) : carriles.esperan;
   const pedido = entero(consulta.n);
-  const aMedias = enMedias ? abiertasDelCarril.findIndex((t) => t.id === enMedias.id) : -1;
+  const aMedias = enMedias ? abiertasDelCarril.findIndex((t) => t.id === enMedias.id) : enfocada ? abiertasDelCarril.indexOf(enfocada) : -1;
   const indice = Math.max(0, Math.min(aMedias >= 0 ? aMedias : (pedido ?? 1) - 1, abiertasDelCarril.length - 1));
   const hechas = componerHechas({ asuntos: entrada.asuntos, diario: hechasDelHogar(ctx) });
   return dibujar(base("tarjetas", {
     acuse, huecos,
     tarjetas: { hogar: nombreDelHogar(personas), rol, vista: consulta.vista === "lista" ? "lista" : "una", indice, abiertas: abiertasDelCarril, hechas,
       carril, conteos: { esperan: carriles.esperan.length, ratos: carriles.ratos.length }, saltadas,
-      verHechas: consulta.hechas === "1", simulacion: decidida, etiquetaSim: etiquetada, personasLegibles: legible },
+      verHechas: consulta.hechas === "1", simulacion: decidida, etiquetaSim: etiquetada, personasLegibles: legible, ...(mensaje ? { mensaje } : {}), ...(recibidos ? { recibidos } : {}) },
   }), codigo);
 }
 
@@ -60,7 +81,35 @@ function verHogares(_ins, { ctx }) {
   return dibujar(base("hogares", { hogares: { nombre: nombreDelHogar(personas), legible, personas: personas.map(({ nombre, rol }) => ({ nombre, rol })) } }));
 }
 
+const redirigir = (codigo, destino) => ({ codigo, tipo: "text/html; charset=utf-8", cuerpo: "", cabeceras: { location: destino } });
+
+/**
+ * The message box's answer. It writes nothing: an expense is handed on with a 307 (the browser repeats the same POST, body
+ * included) to `/anotar/linea`, so the door judges the write by that route's own class; a function opens by a 303.
+ * `accion=preguntar` is the separate button for a line that was sent nowhere: with no CFO on the phone it gets the notice.
+ */
+function manejarMensaje(insumos, { cuerpo = {}, ctx, hoy }) {
+  const texto = typeof cuerpo.texto === "string" ? cuerpo.texto.slice(0, 1000) : "";
+  const c = cuerpo.accion === "preguntar" && texto.trim() ? { tipo: "pregunta" } : clasificarMensaje(texto, FUNCIONES_PARA_EL_NAVEGADOR);
+  if (c.tipo === "gasto") return redirigir(307, RUTAS.anotarLinea);
+  const f = c.clave ? funcionDe(c.clave) : null;
+  if (c.tipo === "funcion") return redirigir(303, f.ruta);
+  const pagina = (mensaje) => dibujarTarjetas(ctx, hoy, { insumos, mensaje });
+  if (c.tipo === "guia") return pagina({ tipo: "guia", titulo: `«${f.nombre}»`, cuerpo: f.como, texto, boton: { texto: `Abrir «${f.nombre}»`, href: f.ruta } });
+  if (c.tipo === "pregunta") {
+    const enMac = ctx.via !== "hogar";
+    return pagina({ tipo: "pregunta", titulo: "Las preguntas se hacen en «Tu CFO», en la Mac", texto,
+      cuerpo: "Desde el teléfono no se le pregunta al CFO: no se envió nada a ningún modelo.", ...(enMac ? { boton: { texto: "Abrir «Tu CFO»", href: RUTAS.cfo } } : {}) });
+  }
+  return pagina({ tipo: "nada", titulo: "No se envió a ningún lado", texto,
+    cuerpo: texto.trim() ? "No es un gasto, el nombre de una función ni una pregunta clara. Si quieres preguntárselo al CFO, hay un botón aparte." : "Escribe un gasto, una función o una pregunta." });
+}
+
+const verJs = () => ({ codigo: 200, tipo: "text/javascript; charset=utf-8", cuerpo: JS_TARJETAS_CLIENTE });
+
 export const RUTEO_TARJETAS = Object.freeze({
   [`GET ${RUTAS.tarjetas}`]: verTarjetas,
   [`GET ${RUTAS.hogares}`]: verHogares,
+  [`POST ${RUTAS.tarjetasMensaje}`]: manejarMensaje,
+  [`GET ${RUTAS.tarjetasJs}`]: verJs,
 });
