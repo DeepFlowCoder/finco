@@ -37,6 +37,7 @@ Each break was made once on a copy of the code and the named test failed; the co
 - a start that always builds a new book: the restart-keeps-the-book tests fail (three);
 - orphan locks of the book's own acts not retired: the killed-start retry test fails;
 - the probe without the refuse option: the volume-not-fit test fails (the process ends);
+- the declared-finances check removed from the start: the declared-kind test fails (a started book under a kind file that says finances would be taken);
 - a value also written to stdout: the active-screen test fails;
 - the receipts left out of the export: the populated-book export and import test fails.
 

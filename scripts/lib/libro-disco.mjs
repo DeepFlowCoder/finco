@@ -33,15 +33,16 @@ const error = (motivo) => Object.assign(new Error(motivo), { motivo });
  * cannot be read, is not a plain file or says anything else stops the caller, because a damaged shared household must not
  * open as another kind.
  */
-function tipoDeHogar(dirConfig) {
+function tipoDeclarado(dirConfig) {
   let tipo;
   try { tipo = JSON.parse(leerAcotado(join(dirConfig, ARCHIVO_TIPO), MAX_TIPO_BYTES).toString("utf8"))?.tipo; } catch (e) {
-    if (e?.code === "ENOENT") return "finanzas";
+    if (e?.code === "ENOENT") return null;
     throw error(MOTIVO_TIPO);
   }
   if (tipo !== TIPO_LIBRO && tipo !== "finanzas") throw error(MOTIVO_TIPO);
   return tipo;
 }
+const tipoDeHogar = (dirConfig) => tipoDeclarado(dirConfig) ?? "finanzas";
 /**
  * Writes a new file beside its destination and hands it to `publicar`; the temporary file never outlives the call.
  * Its name starts with `.parcial-`, which the household export already leaves out, so an abrupt end cannot send it along.
@@ -127,8 +128,11 @@ export function iniciarLibro(ctx, actor) {
   exigirLibroDelArbol(archivoDeTipo(ctx), "el tipo del hogar");
   if (ctx.raiz) for (const d of [dirname(ctx.rutaLibro), ctx.dirConfig]) exigirDentroDe(d, ctx.raiz);
   escribirComo(actor, [ctx.rutaLibro, archivoDeTipo(ctx)], "libro-compartido-iniciar", ctx, () => {
-    if (tipoDeHogar(ctx.dirConfig) !== "finanzas") throw error("hogar-ya-existe");
+    const declarado = tipoDeclarado(ctx.dirConfig);
+    if (declarado === TIPO_LIBRO) throw error("hogar-ya-existe");
     const existe = existsSync(ctx.rutaLibro);
+    // A kind file that says «finanzas» is a declaration, not a missing file: a started book under it is a contradiction left as it is.
+    if (declarado === "finanzas" && existe && libroYaIniciado(ctx.rutaLibro)) throw error("hogar-ya-existe");
     // A book that is already started keeps its identity and rows: a retry only finishes what is missing, the kind.
     if (existe && !libroYaIniciado(ctx.rutaLibro)) throw error("hogar-ya-existe");
     crearCarpetaPrivada(ctx.dirConfig); crearCarpetaPrivada(dirname(ctx.rutaLibro));

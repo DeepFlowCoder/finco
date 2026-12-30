@@ -625,6 +625,15 @@ test("in a household that is a unit the write record stays where the installatio
   } finally { rmSync(raiz, { recursive: true, force: true }); }
 });
 
+test("a kind file that declares finances is never replaced to recover a started book: the start is refused and the kind and the book stay as they were", conLibro((l) => {
+  assert.ok(l.hacer(ADMIN, gastoDe(1, 5000)).ok);
+  const archivo = join(l.ctx.dirConfig, "tipo-hogar.json");
+  fijarTipo(l.ctx.dirConfig, "finanzas");
+  const antes = [readFileSync(archivo, "utf8"), JSON.stringify([l.sql("SELECT * FROM lc_libro"), l.sql("SELECT * FROM lc_gasto"), l.sql("SELECT * FROM lc_historial")])];
+  assert.throws(() => iniciarLibro(l.ctx, ADMIN), { motivo: "hogar-ya-existe" });
+  assert.deepEqual([readFileSync(archivo, "utf8"), JSON.stringify([l.sql("SELECT * FROM lc_libro"), l.sql("SELECT * FROM lc_gasto"), l.sql("SELECT * FROM lc_historial")])], antes);
+}));
+
 test("starting again a book that is already started, with its kind file lost, keeps its identity, rows and receipt and only writes the kind", conLibro((l) => {
   assert.ok(l.hacer(ADMIN, gastoDe(1, 123457, { recibo_bytes: PDF })).ok);
   const antes = JSON.stringify([l.sql("SELECT * FROM lc_libro"), l.sql("SELECT * FROM lc_persona"), l.sql("SELECT * FROM lc_gasto"), l.sql("SELECT * FROM lc_historial")]);
