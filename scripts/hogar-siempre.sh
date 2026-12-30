@@ -5,7 +5,7 @@ RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 cd "$RAIZ" || exit 2
 BASE="${FC_RAIZ:-$RAIZ}"
 DIR="${FC_HOGAR_DIR:-$BASE/data/hogar}"
-PUERTO=8094
+PUERTO="$(node scripts/instalacion.mjs campo puertoHogar --raiz "$BASE")" || exit 1
 quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
 node scripts/hogar.mjs comprobar --dir "$DIR" --datos "$BASE/data" >/dev/null || exit 1
 DATOS="$(tailscale status --json 2>/dev/null | node scripts/tablero-telefono.mjs tailnet)" || exit 1
@@ -13,7 +13,7 @@ NOMBRE="${DATOS%%$'\t'*}"
 [ -z "$(quien)" ] || { echo 'hogar: puerto ocupado; no se publica'; exit 1; }
 serve_estado() { tailscale serve status --json 2>/dev/null | node scripts/tablero-telefono.mjs serve --puerto "$PUERTO"; }
 S="$(serve_estado)" || exit 1
-# Con el puerto libre, una regla sólo hacia 127.0.0.1:8094 y sin Funnel es la que este envoltorio
+# Con el puerto libre, una regla sólo hacia el puerto propio en 127.0.0.1 y sin Funnel es la que este envoltorio
 # publica y su trap no pudo retirar al detenerse. Negarse a arrancar por ella deja la puerta apagada
 # para siempre; se retira, se comprueba y se vuelve a publicar como siempre.
 if [ "$S" = $'si\tsi\tno' ]; then

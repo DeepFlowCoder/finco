@@ -28,7 +28,7 @@ import { abrirLedgerLectura, movimientosFueraDeDetalle } from "./lib/ledger.mjs"
 import { CLASIFICACION_NO_ESTABLECIDA } from "./lib/fuera-del-detalle.mjs";
 import { evaluacionesDelLedger } from "./lib/pago-hecho-disco.mjs";
 import { resumenDeMarcas } from "./lib/pago-hecho.mjs";
-import { veredictoCanaryCargado, LABEL_CANARY, RUTA_FLUJO_CANARY, RUTA_FLUJO_SUITE, hechosDelFlujoCanary, veredictoFlujoCanary } from "./lib/canary-cargado.mjs";
+import { veredictoCanaryCargado, RUTA_FLUJO_CANARY, RUTA_FLUJO_SUITE, hechosDelFlujoCanary, veredictoFlujoCanary } from "./lib/canary-cargado.mjs";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { veredictoHooksPath } from "./lib/hooks-ruta.mjs";
 import { auditarRegistro, motivosDeAlarma, NOMBRE_INICIO } from "./lib/registro-recibos.mjs";
@@ -42,9 +42,12 @@ import { hoyLocal } from "./lib/fecha-local.mjs";
 import { auditarVersiones } from "./lib/version-disco.mjs";
 import { hogarCerrado, rutaHogar } from "./lib/hogar-unidad.mjs";
 import { modosMasAnchos } from "./lib/permisos-hogar.mjs";
+import { instalacionDe } from "./lib/instalaciones-hogar.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
+// The job of THIS installation: a second household's canary has its own label (instalaciones-hogar.mjs).
+const etiquetaDelCanary = () => { try { return instalacionDe(ROOT).etiquetas["self-audit"]; } catch { return "lista-de-instalaciones-ilegible"; } };
 const require = createRequire(import.meta.url);
 
 // Lanzado desde `node --test` (la prueba punta a punta de este CLI), el hijo heredaría
@@ -320,7 +323,7 @@ if (hayRecibos) {
   try {
     const uid = typeof process.getuid === "function" ? process.getuid() : null;
     if (uid == null) throw Object.assign(new Error("sin uid"), { code: "ENOENT" });
-    execFileSync("launchctl", ["print", `gui/${uid}/${LABEL_CANARY}`], { stdio: "ignore" });
+    execFileSync("launchctl", ["print", `gui/${uid}/${etiquetaDelCanary()}`], { stdio: "ignore" });
     launchctlDisponible = true;
     cargado = true;
   } catch (e) {

@@ -7,9 +7,9 @@ import { promisify } from "node:util";
 import { leerBitacora } from "../asesor/bitacora-disco.mjs";
 import { join } from "node:path";
 import { PUERTO_TABLERO, RUTAS_TABLERO, estadoDeServe, esReceptorDelTablero, estadoDeUnaPuerta } from "../tablero-siempre.mjs";
-import { PUERTO_HOGAR } from "../hogar-disco.mjs";
 import { leerSesiones } from "../sesiones-disco.mjs";
-import { aparatos } from "./aparatos.mjs";
+import { aparatos, puertaDelHogar } from "./aparatos.mjs";
+import { FILAS_DE_HOGAR, instalacionDe } from "../instalaciones-hogar.mjs";
 import { novedades } from "./novedades.mjs";
 
 const correr = promisify(execFile);
@@ -40,8 +40,8 @@ const SERVE_SIN_LEER = Object.freeze({ publicado: "?", local: null, funnel: "?" 
 async function servePorPuerto(deps) {
   try {
     const { stdout } = await (deps.correr ?? correr)("tailscale", ["serve", "status", "--json"], { timeout: 4000 });
-    return { [PUERTO_TABLERO]: estadoDeServe(stdout, PUERTO_TABLERO), [PUERTO_HOGAR]: estadoDeServe(stdout, PUERTO_HOGAR) };
-  } catch { return { [PUERTO_TABLERO]: SERVE_SIN_LEER, [PUERTO_HOGAR]: SERVE_SIN_LEER }; }
+    return { [PUERTO_TABLERO]: estadoDeServe(stdout, PUERTO_TABLERO), ...Object.fromEntries(FILAS_DE_HOGAR.map((f) => [f.puertoHogar, estadoDeServe(stdout, f.puertoHogar)])) };
+  } catch { return { [PUERTO_TABLERO]: SERVE_SIN_LEER, ...Object.fromEntries(FILAS_DE_HOGAR.map((f) => [f.puertoHogar, SERVE_SIN_LEER])) }; }
 }
 
 /** Whether our board receiver listens on its port: `si`, `no`, `otro` (another program) or `?` (could not ask); never kills anything. */
@@ -67,17 +67,31 @@ function usoDelTablero(ctx) {
   try { return leerSesiones(join(ctx.raiz, RUTAS_TABLERO.sesiones)).sesiones.map((x) => x.ultima_vez); } catch { return null; }
 }
 
+/**
+ * One door's state by its row: the household open here reads its own door through the act «Aparatos» uses; the other rows are read
+ * from the port alone (listener and Serve), because one household never opens another's folder.
+ */
+async function estadoDeLaPuerta(fila, propia, escuchaPropia, serve, deps) {
+  let escucha = escuchaPropia;
+  if (fila.fila !== propia.fila) {
+    try { escucha = ESCUCHA_DEL_HOGAR[(await puertaDelHogar(deps.correr, fila.puertoHogar)).estado] ?? "?"; } catch { escucha = "?"; }
+  }
+  return estadoDeUnaPuerta(escucha, serve[fila.puertoHogar]);
+}
+
 /** `agentes` is the list «Lo que corre solo» already read, so launchd is asked once per page. */
 export async function leerFuentesDeSalidas(ctx, agentes) {
   const deps = ctx.aparatos ?? {};
-  let escuchaHogar = "?", dispositivos = null;
+  let escuchaHogar = "?", dispositivos = null, propia = FILAS_DE_HOGAR[0], sinLista = false;
+  // A damaged list of installations leaves both doors «desconocida»: guessing row 1 would read another household's door as this one's.
+  try { if (typeof ctx.raiz === "string") propia = instalacionDe(ctx.raiz); } catch { sinLista = true; }
   try {
-    const v = await aparatos.ver({ dir: aparatos.dirDelHogar(ctx), deps });
+    const v = await aparatos.ver({ dir: aparatos.dirDelHogar(ctx), deps: aparatos.depsDeAparatos(ctx) });
     escuchaHogar = ESCUCHA_DEL_HOGAR[v.puerta?.estado] ?? "?";
     dispositivos = v.lista === "ok" ? v.dispositivos : null;
   } catch { /* the row says it could not be read */ }
-  let serve = { [PUERTO_TABLERO]: SERVE_SIN_LEER, [PUERTO_HOGAR]: SERVE_SIN_LEER }, escuchaTablero = "?";
+  let serve = { [PUERTO_TABLERO]: SERVE_SIN_LEER, ...Object.fromEntries(FILAS_DE_HOGAR.map((f) => [f.puertoHogar, SERVE_SIN_LEER])) }, escuchaTablero = "?";
   try { [serve, escuchaTablero] = await Promise.all([servePorPuerto(deps), escuchaElTablero(deps)]); } catch { /* same */ }
   return { agentes: agentes ?? null, bitacora: bitacoraDe(ctx), oferta: ofertaDe(ctx),
-    puerta: estadoDeUnaPuerta(escuchaHogar, serve[PUERTO_HOGAR]), tablero: estadoDeUnaPuerta(escuchaTablero, serve[PUERTO_TABLERO]), tableroUso: usoDelTablero(ctx), dispositivos };
+    fila: propia.fila, puerta: sinLista ? "desconocida" : await estadoDeLaPuerta(FILAS_DE_HOGAR[0], propia, escuchaHogar, serve, deps), puerta2: sinLista ? "desconocida" : await estadoDeLaPuerta(FILAS_DE_HOGAR[1], propia, escuchaHogar, serve, deps), tablero: estadoDeUnaPuerta(escuchaTablero, serve[PUERTO_TABLERO]), tableroUso: usoDelTablero(ctx), dispositivos };
 }

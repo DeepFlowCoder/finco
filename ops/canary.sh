@@ -18,9 +18,9 @@
 
 set -u
 
-LABEL="com.finanzas-control.self-audit"
 DOMAIN="gui/$(id -u)"
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
+LABEL="$(node "$HERE/../scripts/instalacion.mjs" campo etiqueta-self-audit --raiz "${FC_RAIZ:-$(cd "$HERE/.." && pwd -P)}")" || exit 2
 PLIST_SRC="$HERE/com.finanzas-control.self-audit.plist.plantilla"
 PLIST_DST="$HOME/Library/LaunchAgents/$LABEL.plist"
 
@@ -74,6 +74,7 @@ case "${1:-}" in
     { while IFS= read -r linea; do
         case "$linea" in
           *@@RAIZ@@/scripts/self-audit-cron.sh\</string\>*) printf '    <string>%s</string>\n' "$CRON_XML" ;;
+          *"<string>com.finanzas-control.self-audit</string>"*) printf '  <string>%s</string>\n' "$LABEL" ;;
           *) printf '%s\n' "$linea" ;;
         esac
       done < "$PLIST_SRC"; } > "$PLIST_DST.tmp" \

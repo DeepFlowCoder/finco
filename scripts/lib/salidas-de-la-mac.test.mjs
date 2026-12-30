@@ -24,7 +24,7 @@ import { horaLocal } from "./fecha-local.mjs";
 import { bloqueDeSalidasPantalla } from "./app-local/pantallas/salidas.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const APAGADO = { agentes: [{ id: "junta", estado: "apagado" }], bitacora: [], oferta: { estado: "sin-consultar", leida_en: "2026-10-01T00:00:00Z" }, puerta: "apagada", tablero: "apagada", tableroUso: [], dispositivos: [] };
+const APAGADO = { agentes: [{ id: "junta", estado: "apagado" }], bitacora: [], oferta: { estado: "sin-consultar", leida_en: "2026-10-01T00:00:00Z" }, puerta: "apagada", puerta2: "apagada", tablero: "apagada", tableroUso: [], dispositivos: [] };
 
 test("the rows are the registry's: one per entry, in its order, and an entry added to the registry shows up with no change in the screen", () => {
   const extra = Object.freeze({ id: "prueba-inventada", nombre: "Una salida de prueba", hacia: "Ningún sitio", lleva: "Nada real", cambio: Object.freeze({ ruta: "/prueba", texto: "En ninguna parte" }), estadoDe: () => "encendida", ultimaDe: () => ({ cuando: null, legible: true }) });
@@ -40,10 +40,10 @@ test("the rows are the registry's: one per entry, in its order, and an entry add
   assert.equal([...bloqueDeSalidasPantalla(filasDeSalidas(APAGADO, [])).matchAll(/data-salida=/g)].length, 0);
 });
 
-test("the Vision: one exit toward an outside model, the advisor's envelope; the registry lists the six ways data leaves", () => {
+test("the Vision: one exit toward an outside model, the advisor's envelope; the registry lists the seven ways data leaves", () => {
   const haciaUnModelo = REGISTRO_DE_SALIDAS.filter((s) => /Claude|modelo/i.test(s.hacia));
   assert.deepEqual(haciaUnModelo.map((s) => s.id), ["asesor"]);
-  assert.deepEqual(REGISTRO_DE_SALIDAS.map((s) => s.id), ["asesor", "version", "exportar", "contador", "puerta-del-hogar", "puerta-del-tablero"]);
+  assert.deepEqual(REGISTRO_DE_SALIDAS.map((s) => s.id), ["asesor", "version", "exportar", "contador", "puerta-del-hogar", "puerta-del-hogar-2", "puerta-del-tablero"]);
 });
 
 test("each exit's state comes from its own switch; an open door is «disponible», never «encendida», and an unreadable one is never read as off", () => {
@@ -102,7 +102,7 @@ test("the panel is read-only: no form, no button, no input; its only way out is 
   assert.deepEqual(enlaces, REGISTRO_DE_SALIDAS.map((s) => s.cambio.ruta));
 });
 
-async function conRegistro(puerta, fn, { escuchaTablero = "nadie", serve = "", junta = false, sembrar = () => {} } = {}) {
+async function conRegistro(puerta, fn, { escuchaTablero = "nadie", escuchaHogar2 = "nadie", serve = "", junta = false, sembrar = () => {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "salidas-"));
   try {
     await sembrarHogar(join(dir, "l.sqlite"), { raiz: RAIZ, variante: "completo" });
@@ -112,7 +112,7 @@ async function conRegistro(puerta, fn, { escuchaTablero = "nadie", serve = "", j
       rutas: { db: join(dir, "l.sqlite"), local: join(dir, "local.json"), store: join(dir, "recl.json"), sesion: join(dir, "ses.json"), taxonomia: join(RAIZ, "taxonomy.json") },
       raiz: dir, bitacora: join(dir, "asesor"), hoy: HOY, apagar() {},
       agentes: { home: entorno.HOME, carpeta: RAIZ, env: { PATH: entorno.PATH }, uid: 501, node: process.execPath, sitiosDeClaude: [], dirAsesor: join(dir, "asesor") },
-      aparatos: { correr: redDeUtileria({ escuchaHogar: { encendida: "receptor", apagada: "nadie", ocupada: "otro", desconocida: "error" }[puerta], escuchaTablero, serve }), nombreTailnet: async () => ({ nombre: "mac-sint.ejemplo.invalid", motivo: null }), ahora: () => new Date("2026-10-06T18:00:00Z") },
+      aparatos: { correr: redDeUtileria({ escuchaHogar: { encendida: "receptor", apagada: "nadie", ocupada: "otro", desconocida: "error" }[puerta], escuchaTablero, escuchaHogar2, serve }), nombreTailnet: async () => ({ nombre: "mac-sint.ejemplo.invalid", motivo: null }), ahora: () => new Date("2026-10-06T18:00:00Z") },
     };
     sembrar(dir);
     await fn(await manejar({ metodo: "GET", ruta: RUTAS.registro, consulta: {}, cuerpo: {}, ctx }));
@@ -230,6 +230,19 @@ test("both doors are read from their own listener and from what Serve says of th
   await caso("encendida", { escuchaTablero: "receptor", serve: serveDeUtileria({ hogar: true, tablero: true, funnel: true }) }, [NO_SE, NO_SE]);
   await caso("ocupada", { escuchaTablero: "otro", serve: serveDeUtileria({ hogar: true, tablero: true }) }, [NO_SE, NO_SE]);
   await caso("encendida", { escuchaTablero: "error", serve: null }, [NO_SE, NO_SE]);
+});
+
+test("the second household's door is read from its own port (8194): listener and Serve, never from the first door's", async () => {
+  await conRegistro("apagada", (r) => {
+    const panel = panelDe(r.cuerpo);
+    assert.equal(estadoDeFila(panel, "puerta-del-hogar"), "Apagada");
+    assert.equal(estadoDeFila(panel, "puerta-del-hogar-2"), "Abierta: los teléfonos pueden pedir; sale algo sólo cuando piden");
+  }, { escuchaHogar2: "receptor", serve: serveDeUtileria({ hogar2: true }) });
+  await conRegistro("encendida", (r) => {
+    const panel = panelDe(r.cuerpo);
+    assert.equal(estadoDeFila(panel, "puerta-del-hogar"), "Abierta: los teléfonos pueden pedir; sale algo sólo cuando piden");
+    assert.equal(estadoDeFila(panel, "puerta-del-hogar-2"), "Apagada");
+  }, { serve: serveDeUtileria({ hogar: true }) });
 });
 
 test("a phone of the hogar door and the version offers reach their rows with their own dates", async () => {

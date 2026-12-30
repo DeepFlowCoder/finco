@@ -38,6 +38,29 @@ function ultimaDe(marcas) {
 const PUERTA = { encendida: "disponible", apagada: "apagada" };
 const delaPuerta = (v) => PUERTA[v] ?? "desconocida";
 
+/**
+ * One door per household row of this Mac (instalaciones-hogar.mjs): its own port, its own state, and the last phone use only when
+ * the household that is open here owns that row, because one household never reads another's sessions.
+ */
+function puertaDelHogar(fila) {
+  const clave = fila === 1 ? "puerta" : `puerta${fila}`;
+  const propia = (f) => (f.fila ?? 1) === fila;
+  return Object.freeze({
+    id: fila === 1 ? "puerta-del-hogar" : `puerta-del-hogar-${fila}`,
+    nombre: fila === 1 ? "La puerta del hogar hacia los teléfonos" : "La puerta del segundo hogar hacia los teléfonos",
+    hacia: fila === 1
+      ? "Los teléfonos que emparejaste. La puerta está pensada para tu red privada (Tailscale)"
+      : "Los teléfonos que emparejaste en el segundo hogar de esta Mac. Es otra puerta, con otro puerto, y está pensada para tu red privada (Tailscale)",
+    lleva: "Lo que cada persona abre en su teléfono, según su rol: lectura (ve las pantallas, con sus montos), escritura (además categoriza y anota) o capitán (además lo que sólo el capitán decide). Abrir esta puerta no inicia un envío.",
+    cambio: Object.freeze({ ruta: RUTAS.aparatos, texto: fila === 1
+      ? "En Aparatos emparejas, revocas teléfonos y enciendes la puerta; apagarla o quitarla no se hace desde esta ventana."
+      : "Se enciende y se empareja en Aparatos, desde la ventana del hogar al que pertenece; apagarla o quitarla no se hace desde esta ventana." }),
+    estadoDe: (f) => delaPuerta(f[clave]),
+    rotuloDeUltima: "Último uso de un teléfono",
+    ultimaDe: (f) => (!propia(f) || f.dispositivos === null ? SIN_SABER : ultimaDe(f.dispositivos.map((d) => d.ultima_vez))),
+  });
+}
+
 export const REGISTRO_DE_SALIDAS = Object.freeze([
   Object.freeze({
     id: "asesor",
@@ -87,16 +110,8 @@ export const REGISTRO_DE_SALIDAS = Object.freeze([
     estadoDe: () => "a-peticion",
     ultimaDe: () => SIN_REGISTRO,
   }),
-  Object.freeze({
-    id: "puerta-del-hogar",
-    nombre: "La puerta del hogar hacia los teléfonos",
-    hacia: "Los teléfonos que emparejaste. La puerta está pensada para tu red privada (Tailscale)",
-    lleva: "Lo que cada persona abre en su teléfono, según su rol: lectura (ve las pantallas, con sus montos), escritura (además categoriza y anota) o capitán (además lo que sólo el capitán decide). Abrir esta puerta no inicia un envío.",
-    cambio: Object.freeze({ ruta: RUTAS.aparatos, texto: "En Aparatos emparejas, revocas teléfonos y enciendes la puerta; apagarla o quitarla no se hace desde esta ventana." }),
-    estadoDe: (f) => delaPuerta(f.puerta),
-    rotuloDeUltima: "Último uso de un teléfono",
-    ultimaDe: (f) => (f.dispositivos === null ? SIN_SABER : ultimaDe(f.dispositivos.map((d) => d.ultima_vez))),
-  }),
+  puertaDelHogar(1),
+  puertaDelHogar(2),
   Object.freeze({
     id: "puerta-del-tablero",
     nombre: "La puerta permanente del tablero",

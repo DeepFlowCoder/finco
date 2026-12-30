@@ -7,10 +7,14 @@ BASE="${FC_RAIZ:-$RAIZ}"
 DIR="${FC_HOGAR_DIR:-$BASE/data/hogar}"
 LOG="${FC_HOGAR_LOG:-$RAIZ/_audit/hogar.log}"
 AGENTES="${FC_LAUNCHAGENTS:-$HOME/Library/LaunchAgents}"
-ETIQUETA=com.finanzas-control.hogar
+# This installation's door port and launchd label come from the row it owns in the Mac's list (scripts/lib/instalaciones-hogar.mjs);
+# without an entry that is row 1: 8094 and com.finanzas-control.hogar, as always.
+campo() { node scripts/instalacion.mjs campo "$1" --raiz "$BASE"; }
+PUERTO="$(campo puertoHogar)" || { echo 'hogar: la lista de instalaciones de esta Mac no es legible; no se hace nada'; exit 1; }
+ETIQUETA="$(campo etiqueta-hogar)" || exit 1
 DOMINIO="gui/$(id -u)"
 PLIST="$AGENTES/$ETIQUETA.plist"
-quien() { lsof -nP -tiTCP:8094 -sTCP:LISTEN 2>/dev/null || true; }
+quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
 nuestros() {
   local p
   for p in $(quien); do
@@ -30,7 +34,7 @@ cargado() { launchctl print "$DOMINIO/$ETIQUETA" >/dev/null 2>&1; }
 serve_estado() {
   local j
   j="$(tailscale serve status --json 2>/dev/null)" || { printf '?\t-\t?\n'; return; }
-  printf '%s' "$j" | node scripts/tablero-telefono.mjs serve --puerto 8094
+  printf '%s' "$j" | node scripts/tablero-telefono.mjs serve --puerto "$PUERTO"
 }
 apagar() {
   local i fallo=0 p
@@ -41,7 +45,7 @@ apagar() {
   [ -z "$(quien)" ] || { echo 'hogar: alguien sigue escuchando; no se mata un proceso ajeno'; fallo=1; }
   if [ "$(serve_estado | cut -f1)" = si ]; then
     echo 'hogar: regla residual; se retira y se declara alarma'
-    tailscale serve --http=8094 off >/dev/null 2>&1 || true
+    tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || true
     fallo=1
   fi
   [ "$(serve_estado | cut -f1)" = no ] || fallo=1
@@ -73,8 +77,8 @@ case "${1:-}" in
       for _ in $(seq 1 100); do cargado || break; sleep .1; done
       ! cargado || { echo 'hogar: no se pudo descargar; no se instala'; exit 1; }
     fi
-    [ -z "$(quien)" ] || { echo "hogar: el puerto 8094 lo ocupa $(programa_ocupante); no se instala ni se cierra por ti"; exit 1; }
-    # Con el puerto libre, la regla propia (sólo hacia 127.0.0.1:8094, sin Funnel) la retira el envoltorio al arrancar.
+    [ -z "$(quien)" ] || { echo "hogar: el puerto $PUERTO lo ocupa $(programa_ocupante); no se instala ni se cierra por ti"; exit 1; }
+    # Con el puerto libre, la regla propia (sólo hacia el puerto propio en 127.0.0.1, sin Funnel) la retira el envoltorio al arrancar.
     case "$(serve_estado)" in
       $'no\t-\tno'|$'si\tsi\tno') ;;
       $'?'*) echo 'hogar: no pude leer las reglas de Serve de Tailscale; no se instala'; exit 1 ;;

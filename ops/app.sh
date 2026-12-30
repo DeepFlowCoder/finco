@@ -44,8 +44,9 @@ CLI="scripts/onboarding-formulario.mjs"
 # recibo 0319). La puerta por minutos que publicaba 8097 fue retirada; la permanente tiene su propio
 # puerto reservado. Compartir un puerto
 # haría que apagar una superficie apagara otra y que `estado` contestara por la que no se preguntó.
-# 8096 no lo publica nadie.
-PUERTO="${PUERTO_APP:-8096}"
+# El de cada instalación sale de su fila (scripts/lib/instalaciones-hogar.mjs); la fila 1 es 8096 y nadie lo publica.
+PUERTO="${PUERTO_APP:-$(node scripts/instalacion.mjs campo puertoApp --raiz "${FC_RAIZ:-$RAIZ}")}"
+[ -n "$PUERTO" ] || { echo "app: no pude leer el puerto de esta instalación (la lista de instalaciones de esta Mac)." >&2; exit 1; }
 # FC_DB / FC_LOCAL / FC_STORE / FC_SESION / FC_APLICADO / FC_ESTADOS / FC_PERFILES / FC_RAIZ — la misma convención que
 # `ops/categorias.sh`: existen SÓLO para el falsador. Sin ellas jamás se toca otra cosa que lo real.
 # Dónde «Aplicar al libro» registra la huella de lo aplicado (D9, recibo 0335): junto a tus reglas

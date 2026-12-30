@@ -3,8 +3,8 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgsCLI } from "./lib/cli-args.mjs";
-import { leerPersonas, personasConCarpeta, abrirEnrolamiento, sesionesDeHogar, revocarHogar,
-  ETIQUETA_HOGAR } from "./lib/hogar-disco.mjs";
+import { leerPersonas, personasConCarpeta, abrirEnrolamiento, sesionesDeHogar, revocarHogar } from "./lib/hogar-disco.mjs";
+import { instalacionDe } from "./lib/instalaciones-hogar.mjs";
 import { sortearCodigo, codigoParaLeer } from "./lib/pagos-app.mjs";
 import { horaLocal } from "./lib/fecha-local.mjs";
 import { revocarTodoHogar } from "./lib/atajo-disco.mjs";
@@ -59,10 +59,10 @@ try {
     const raiz = resolve(a.raiz), datos = resolve(a.datos);
     // Sólo rutas de descarte explícitas; no hereda NODE_OPTIONS, credenciales o
     // identidad de la terminal. PATH conserva los stubs durante las pruebas.
-    const env = { PATH: a.path, FC_RAIZ: resolve(datos, ".."), FC_HOGAR_DIR: dir, FC_REGISTRO_ESCRITURA: join(datos, "invocaciones-escritura.log") };
+    const env = { ...(process.env.FC_LISTA_INSTALACIONES ? { FC_LISTA_INSTALACIONES: process.env.FC_LISTA_INSTALACIONES } : {}), PATH: a.path, FC_RAIZ: resolve(datos, ".."), FC_HOGAR_DIR: dir, FC_REGISTRO_ESCRITURA: join(datos, "invocaciones-escritura.log") };
     const plantilla = readFileSync(new URL("../ops/com.finanzas-control.hogar.plist.plantilla", import.meta.url), "utf8");
     let t = plantilla.replaceAll("@@RAIZ@@", xml(raiz)).replaceAll("@@REGISTRO@@", xml(resolve(a.registro)))
-      .replaceAll("@@ETIQUETA@@", ETIQUETA_HOGAR).replaceAll("@@ENTORNO@@", Object.entries(env).map(([k, v]) => `<key>${k}</key><string>${xml(v)}</string>`).join("\n"));
+      .replaceAll("@@ETIQUETA@@", instalacionDe(resolve(datos, "..")).etiquetas.hogar).replaceAll("@@ENTORNO@@", Object.entries(env).map(([k, v]) => `<key>${k}</key><string>${xml(v)}</string>`).join("\n"));
     if (/@@[A-Z]+@@/.test(t)) fail();
     process.stdout.write(t);
   } else fail();

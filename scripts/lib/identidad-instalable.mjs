@@ -70,3 +70,25 @@ export function activoDeIdentidad(ruta, { inicio }) {
     default: return null;
   }
 }
+
+const NOMBRE_DE_FINCO = "finco";
+const escaparAtributo = (t) => t.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+
+/**
+ * The same response with the household's web name: the home-screen title and the manifest of a second household say
+ * which household it is, so two icons on one phone are told apart. Row 1's name is «finco» and the response is returned as it is.
+ * The pages are composed once for every installation, so the name is applied at the door that knows its row.
+ */
+export function conNombreWeb(r, nombre) {
+  if (!nombre || nombre === NOMBRE_DE_FINCO || typeof r?.cuerpo !== "string") return r;
+  const tipo = String(r.tipo ?? "text/html");
+  if (tipo.startsWith("application/manifest+json")) {
+    const m = JSON.parse(r.cuerpo);
+    return { ...r, cuerpo: JSON.stringify({ ...m, name: nombre, short_name: nombre }) };
+  }
+  if (!tipo.startsWith("text/html")) return r;
+  const n = escaparAtributo(nombre);
+  return { ...r, cuerpo: r.cuerpo
+    .replace(`<meta name="application-name" content="${NOMBRE_DE_FINCO}">`, `<meta name="application-name" content="${n}">`)
+    .replace(`<meta name="apple-mobile-web-app-title" content="${NOMBRE_DE_FINCO}">`, `<meta name="apple-mobile-web-app-title" content="${n}">`) };
+}

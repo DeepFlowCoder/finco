@@ -11,11 +11,13 @@ import { leerBytesPrivados, escribirPrivado, leerSesiones, actualizarSesiones,
 import { abrirVentana, enrolar, juzgarSesion, leerCookie, revocar, revocarPorToken, reemplazarPorToken,
   VIDA_ABSOLUTA_DIAS, listarSesiones } from "./sesiones-telefono.mjs";
 
-export const COOKIE_HOGAR = "hogar_sesion";
-export const PUERTO_HOGAR = 8094;
-export const ETIQUETA_HOGAR = "com.finanzas-control.hogar";
+import { FILA_POR_OMISION } from "./instalaciones-hogar.mjs";
+
+// Row 1's names: what every installation without a row of its own keeps (instalaciones-hogar.mjs).
+export const COOKIE_HOGAR = FILA_POR_OMISION.cookie;
+export const PUERTO_HOGAR = FILA_POR_OMISION.puertoHogar;
 const error = (motivo) => Object.assign(new Error(motivo), { motivo });
-export const cookieHogar = (token, esquema = "http") => `${COOKIE_HOGAR}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${token ? VIDA_ABSOLUTA_DIAS * 86400 : 0}${esquema === "https" ? "; Secure" : ""}`;
+export const cookieHogar = (token, esquema = "http", cookie = COOKIE_HOGAR) => `${cookie}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${token ? VIDA_ABSOLUTA_DIAS * 86400 : 0}${esquema === "https" ? "; Secure" : ""}`;
 
 export function preparar(dir) {
   const s = archivoSeguro(dir, "");
@@ -89,10 +91,10 @@ export function revocarHogar(dir, persona, cual, ahora = new Date()) {
   });
 }
 
-export function crearJuezHogar({ dir, quienEs, reloj = () => new Date() }) {
+export function crearJuezHogar({ dir, quienEs, reloj = () => new Date(), cookie = COOKIE_HOGAR }) {
   return ({ persona, cabeceras, codigo, entrar = false, salir = false }) => conSesiones(dir, persona.persona, ({ sesiones, ventana }) => {
     const ahora = reloj();
-    const token = leerCookie(cabeceras.cookie, COOKIE_HOGAR);
+    const token = leerCookie(cabeceras.cookie, cookie);
     // whois se reconfirma SIEMPRE en esta superficie que escribe. Además del
     // nodo, su propietario debe ser el login autenticado de la petición.
     const resolver = (ip) => {
@@ -109,7 +111,7 @@ export function crearJuezHogar({ dir, quienEs, reloj = () => new Date() }) {
       // La cookie que este navegador traía deja de existir en él: su sesión se revoca en el MISMO acto que nace la nueva.
       actualizarSesiones(sesiones, (actuales) => ({ sesiones: [...reemplazarPorToken({ sesiones: actuales, token,
         nodo_id: r.sesion.nodo_id, ahora }).sesiones, r.sesion], cambio: true }));
-      return { ok: true, cookie: cookieHogar(r.token), id: r.sesion.id };
+      return { ok: true, cookie: cookieHogar(r.token, "http", cookie), id: r.sesion.id };
     }
     if (!token) return { ok: false, motivo: "sin-sesion" };
     const r = actualizarSesiones(sesiones, (actuales) => {
@@ -128,6 +130,6 @@ export function crearJuezHogar({ dir, quienEs, reloj = () => new Date() }) {
     }
     // El identificador aleatorio de sesión es el dispositivo de A1 (slug),
     // nunca el nombre de nodo enviado por el cliente.
-    return { ok: true, id: r.sesion.id, nodo_id: r.sesion.nodo_id, ...(salir ? { cookie: cookieHogar("") } : {}) };
+    return { ok: true, id: r.sesion.id, nodo_id: r.sesion.nodo_id, ...(salir ? { cookie: cookieHogar("", "http", cookie) } : {}) };
   });
 }

@@ -28,6 +28,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgsCLI } from "./lib/cli-args.mjs";
 import { horaLocal } from "./lib/fecha-local.mjs";
+import { instalacionDe } from "./lib/instalaciones-hogar.mjs";
 import { abrirVentana, listarSesiones, revocar, estadoDeSesion, VENTANA_SEGUNDOS } from "./lib/sesiones-telefono.mjs";
 import { leerSesiones, leerVentana, escribirVentana, borrarVentana, actualizarSesiones } from "./lib/sesiones-disco.mjs";
 import { sortearCodigo, codigoParaLeer } from "./lib/pagos-app.mjs";
@@ -161,7 +162,7 @@ function plist() {
   const raiz = resolve(exigir("raiz"));
   const registro = resolve(raiz, exigir("registro"));
   const entorno = Object.fromEntries(ENTORNO_DE_PRUEBA.filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
-  process.stdout.write(plistDeTablero({ plantilla: readFileSync(PLANTILLA, "utf8"), raiz, path: exigir("path"), registro, entorno }));
+  process.stdout.write(plistDeTablero({ plantilla: readFileSync(PLANTILLA, "utf8"), raiz, path: exigir("path"), registro, entorno, etiqueta: instalacionDe(raiz).etiquetas.tablero }));
   return 0;
 }
 

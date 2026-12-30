@@ -39,7 +39,7 @@ set -uo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 cd "$RAIZ" || exit 3
-ETIQUETA="com.finanzas-control.tablero"
+ETIQUETA="$(node scripts/instalacion.mjs campo etiqueta-tablero --raiz "${FC_RAIZ:-$RAIZ}")" || exit 3
 DOMINIO="gui/$(id -u)"
 AGENTES="${FC_LAUNCHAGENTS:-$HOME/Library/LaunchAgents}"
 PLIST="$AGENTES/$ETIQUETA.plist"

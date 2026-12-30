@@ -167,6 +167,7 @@ import { exigirLaAppLocal, crearDespachoAppLocal } from "./lib/receptor-app-loca
 import { peticionEsLocal, nombreDeMaquina } from "./lib/origen-local.mjs";
 import { juzgar as juzgarAppLocal, cabeceraDeSesion, MOTIVOS_DE_PORTERO, VIGENCIA_ENTRADA_MS, MAX_SESIONES } from "./lib/app-local/portero.mjs";
 import { PUERTO_APP, RUTA_DE_ENTRADA, CSP_APP_LOCAL } from "./lib/app-local/contrato.mjs";
+import { instalacionDe } from "./lib/instalaciones-hogar.mjs";
 import { hardenServer, FRAME_HEADERS } from "./lib/server-hardening.mjs";
 import { destinoDeEntrada } from "./lib/app-local/insumos.mjs";
 import { RUTA_LOCAL } from "./lib/categorizacion-local.mjs";
@@ -492,7 +493,7 @@ if (!MODO_PUERTA) exigirDbStoreParejos(args, { quien: "onboarding-formulario" })
 
 // --- El receptor ---------------------------------------------------------------
 
-const puerto = Number(args.puerto ?? (MODO_APP_LOCAL ? PUERTO_APP : MODO_TABLERO ? PUERTO_TABLERO : PUERTO_DEFAULT));
+const puerto = Number(args.puerto ?? (MODO_APP_LOCAL ? instalacionDe(args.raiz || join(HERE, "..")).puertoApp : MODO_TABLERO ? PUERTO_TABLERO : PUERTO_DEFAULT));
 // EL RELOJ ES DEL MODO (SPEC-tablero§14-G punto 7): la puerta de pagos tiene el suyo, más corto,
 // declarado en `lib/pagos-app.mjs`. Ahí `--espera` sólo puede ACORTAR los 10 minutos, nunca
 // estirarlos: el que necesita más tiempo vuelve a encenderla y teclea el código nuevo. La app local

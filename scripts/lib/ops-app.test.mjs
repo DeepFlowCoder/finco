@@ -57,7 +57,7 @@ test("§APP-SH-2 · SÓLO 127.0.0.1: el guion no publica nada en ninguna red (SP
   for (const prohibido of [/tailscale/i, /\bserve\b/i, /funnel/i, /0\.0\.0\.0/, /\bshare\b/i]) {
     assert.doesNotMatch(CODIGO, prohibido);
   }
-  assert.match(CODIGO, /PUERTO="\$\{PUERTO_APP:-8096\}"/, "puerto propio: 8098 «Los Huecos» y 8099 el formulario");
+  assert.match(CODIGO, /PUERTO="\$\{PUERTO_APP:-\$\(node scripts\/instalacion\.mjs campo puertoApp /, "the app's own port comes from its installation's row (8096 for row 1), never a literal");
   // La puerta por minutos se retiró: `ops/pagos.sh` no declara puerto ni publica en la tailnet.
   const pagos = readFileSync(join(RAIZ, "ops", "pagos.sh"), "utf8")
     .split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");

@@ -173,6 +173,15 @@ existing file keeps its mode, so the helper also `chmod`s. `openLedger` reserves
 touches it; the app tightens wider modes at start (`apretarAlArrancar`) and `self-audit` reports them.
 Temporary copies of household data are `mkdtemp` folders (0700) removed in `finally`. «Tu registro» shows the
 FileVault state (`disco-cifrado.mjs`, `fdesetup status`) and never blocks. → `permisos-hogar.test.mjs`.
+## One installation per household: a per-Mac name comes from a row, never from a literal
+A Mac holds one finco installation per household, each in its own folder. `scripts/lib/instalaciones-hogar.mjs` is the closed table of rows
+(door port, app port, cookie, launchd labels, window log, web name) and the Mac-level list (0600, outside every household, no household data)
+that says which row a folder owns. Row 1 keeps today's names (8094, 8096, `hogar_sesion`, `com.finanzas-control.*`) because paired phones, the
+«Gasto» shortcut and the iPhone app name them; row 2 is 8194, 8196, `hogar_sesion_2` and `com.finanzas-control.2.*`. A folder with no entry
+is row 1; a damaged list stops the installation and never guesses row 1. Why a cookie name per row: cookies are not separated by port
+(RFC 6265 section 8.5), so two doors on one Mac name would log each other out. A new per-Mac name goes into the row table and reaches shell
+through `node scripts/instalacion.mjs campo`, never typed in a wrapper. The board door (8095) is still one per Mac.
+→ `instalaciones-hogar.test.mjs`, `docs/security/threat-model.md`.
 ## Maintaining this file
 Sólo conocimiento útil a casi toda sesión futura; apuntá al archivo/comando autoritativo, podá antes de
 agregar, y preservá esta barra de concisión.

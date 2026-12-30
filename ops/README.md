@@ -1161,3 +1161,19 @@ copies, Node's download included, then rewrites that pin and writes no dmg; comm
 the build is that annotated tag on a clean tree, so a dmg built from anything else never turns the door on. How it works
 and why: `docs/agentes/app-local.md`, «El INSTALADOR».
 
+
+## A second household on this Mac (one installation per household)
+
+Each household is its own installation folder with its own door, app port, cookie and launchd labels. The names come from a row of the
+closed table in `scripts/lib/instalaciones-hogar.mjs`; an installation with no entry in the Mac's list is row 1 (door 8094, app 8096,
+`com.finanzas-control.*`), so nothing that exists changes. Row 2 is door 8194, app 8196 and `com.finanzas-control.2.*`.
+
+The Mac's list is `~/Library/Application Support/finco/instalaciones.json` (0600; folder, display name and row, no household data).
+To give a folder its row, run from that installation:
+
+```
+node scripts/instalacion.mjs registrar --raiz <carpeta> --nombre <nombre> --fila 2
+```
+
+`ops/hogar.sh`, `ops/app.sh`, `ops/tablero.sh` and `ops/canary.sh` read their port and label from that row with
+`node scripts/instalacion.mjs campo <nombre> --raiz <carpeta>`. The board door (8095) is still one per Mac.

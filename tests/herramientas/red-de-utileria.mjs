@@ -6,8 +6,8 @@ const fallo = (code) => Object.assign(new Error(`utilería: salida ${code}`), { 
  * `escuchaTablero`: `nadie` (lsof exits 1), `receptor` (our `--tablero` receiver), `otro` (another program) or `error` (lsof fails).
  * `serve`: the text `tailscale serve status --json` prints, `""` for no rules, or `null` when the program fails.
  */
-export function redDeUtileria({ escuchaHogar = "nadie", escuchaTablero = "nadie", serve = "" } = {}) {
-  const listeners = [["8094", "4241", escuchaHogar, "--hogar"], ["8095", "4242", escuchaTablero, "--tablero"]];
+export function redDeUtileria({ escuchaHogar = "nadie", escuchaTablero = "nadie", escuchaHogar2 = "nadie", serve = "" } = {}) {
+  const listeners = [["8094", "4241", escuchaHogar, "--hogar"], ["8095", "4242", escuchaTablero, "--tablero"], ["8194", "4243", escuchaHogar2, "--hogar"]];
   return async (program, args) => {
     const command = [program, ...args].join(" ");
     for (const [port, pid, listener, mode] of listeners) {
@@ -24,9 +24,10 @@ export function redDeUtileria({ escuchaHogar = "nadie", escuchaTablero = "nadie"
 }
 
 /** What Serve prints for the published doors; `destino*` is where each forwards and `funnel` marks an entry that allows Funnel. */
-export function serveDeUtileria({ tablero = false, hogar = false, destinoTablero = "127.0.0.1:8095", destinoHogar = "127.0.0.1:8094", funnel = false } = {}) {
+export function serveDeUtileria({ tablero = false, hogar = false, hogar2 = false, destinoTablero = "127.0.0.1:8095", destinoHogar = "127.0.0.1:8094", funnel = false } = {}) {
   const TCP = {};
   if (tablero) TCP["8095"] = { TCPForward: destinoTablero };
   if (hogar) TCP["8094"] = { TCPForward: destinoHogar };
+  if (hogar2) TCP["8194"] = { TCPForward: "127.0.0.1:8194" };
   return JSON.stringify({ TCP, ...(funnel ? { AllowFunnel: { "mac-sint.ejemplo.invalid:443": true } } : {}) });
 }

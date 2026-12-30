@@ -7,6 +7,14 @@ PAQUETE="$(cd "$(dirname "$0")/../../.." && pwd -P)"
 LOG="${FC_LOG:-${TMPDIR:-/tmp}/finco.log}"
 : > "$LOG"
 preparar_uso 2>>"$LOG" || { cat "$LOG"; exit 1; }
+# A second household's window keeps its own log, named by its row; an explicit FC_LOG is never overridden.
+if [ -z "${FC_LOG:-}" ] && [ -n "${NODO:-}" ] && [ -f "$USO/scripts/instalacion.mjs" ]; then
+  NOMBRE_LOG="$("$NODO" "$USO/scripts/instalacion.mjs" campo ventana --raiz "$USO" 2>/dev/null)" || NOMBRE_LOG=finco.log
+  if [ -n "$NOMBRE_LOG" ] && [ "$NOMBRE_LOG" != finco.log ]; then
+    LOG_PROPIO="${TMPDIR:-/tmp}/$NOMBRE_LOG"
+    cat "$LOG" > "$LOG_PROPIO" && rm -f "$LOG" && LOG="$LOG_PROPIO"
+  fi
+fi
 export FC_ABRIR=echo
 trap '' HUP
 # app.sh is a bash script: through `sh` it only runs where sh is bash (macOS); dash stops at its first bash-only line.

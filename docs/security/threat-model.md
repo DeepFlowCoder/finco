@@ -9,7 +9,7 @@ finco is a household finance app that runs on one Mac. Its data lives in private
 no data to any finco server. Four surfaces reach that data:
 
 - the local app, which the person opens in a window or a browser on the Mac;
-- a phone door, served only inside the person's own tailnet, where household members can read or write from a phone;
+- a phone door, served only inside the person's own tailnet, where household members can read or write from a phone; a Mac that holds a second household runs a second installation with its own phone door (port 8194, its own cookie);
 - a PDF inbox and the readers (text extraction and OCR) that turn bank statements into rows;
 - an optional advisor, which runs Anthropic's `claude` program and sends only a fixed envelope of closed values, plus
   the text the person types.
@@ -46,7 +46,7 @@ basis. Some controls still block parts of that case, and the facts measured on m
 ## The six doors
 
 1. **Mac window**: the local app, its session, and the window that shows it.
-2. **Phone door**: the household pages served through the tailnet, the pairing flow, and the phone shortcut key.
+2. **Phone door**: the household pages served through the tailnet, the pairing flow, and the phone shortcut key. Each household installation on a Mac has its own copy of this door, named by its row (`scripts/lib/instalaciones-hogar.mjs`): row 1 is port 8094 and the cookie `hogar_sesion`; row 2 is port 8194 and `hogar_sesion_2`.
 3. **PDF inbox and readers**: uploads, text extraction, OCR, and the vision reader.
 4. **Advisor exit**: the `claude` program, the envelope that leaves the Mac, and the proposals that come back.
 5. **Update and signing**: the release offer, the install, the maintainer's signing step, and the helper programs
@@ -99,6 +99,7 @@ Categories: **S** spoofing, **T** tampering, **R** repudiation, **I** informatio
 | Category | Threat | Control that holds (file) | Residual risk |
 | --- | --- | --- | --- |
 | S | A device claims another person's login through identity headers. | The proxy replaces the identity headers, and the receiver accepts them only for untagged nodes (`scripts/lib/hogar-receptor.mjs`, `scripts/lib/personas-hogar.mjs`). A person's id names a folder of sessions, so it is a closed shape (`esIdPersona`) and a list with a malformed id, two administrators or more than the limit admits nobody. | Open. Spoofing in this door, through a local process. |
+| S | A household's door accepts a session of another household installation on the same Mac, or one installation answers on the other's port. | Cookies are not separated by port (RFC 6265 section 8.5), so each row names its own cookie and each door reads only that name; a door starts only on the port of the row its folder owns in the Mac's list, which sits outside every household and is 0600, and a damaged or loose list stops the installation instead of falling back to row 1 (`scripts/lib/instalaciones-hogar.mjs`, `scripts/lib/hogar-receptor.mjs`). Each installation has its own sessions, people, restore points and Serve rule. | Open. Spoofing in this door, through a local process or a person who can edit the list. |
 | S | A guessed pairing code. | Eight characters from a 31-symbol alphabet, a 120-second window, three wrong codes close it, and the code is compared as a hash (`scripts/lib/sesiones-telefono.mjs`, `scripts/lib/pagos-app.mjs`). | Low. |
 | T | Another page frames the phone pages, and a click acts for the person. Fixed in v1.12. | The phone door sends the same `frame-ancestors 'none'` policy and `X-Frame-Options: DENY` (`scripts/lib/hogar-receptor.mjs`, `scripts/lib/server-hardening.mjs`). | Low. |
 | T | A large upload is read before the identity check. Fixed in v1.12. | The CSV routes read their body only after the identity judgment passes (`scripts/lib/hogar-receptor.mjs`, `soloJuicio`). | Low. Open: connection and timeout limits, denial of service in this door. |

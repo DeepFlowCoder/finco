@@ -38,6 +38,7 @@ import { PASOS_DE_LA_JUNTA } from "./asesor/junta.mjs";
 import { TOPE_MAX_POR_CORRIDA, TOPE_SOBRES_POR_MES } from "./asesor/bitacora.mjs";
 import { tomarCandados, liberarAlSalir } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
+import { instalacionDe } from "./instalaciones-hogar.mjs";
 import { daysOfPlist, folderOfPlist, rootString, scheduleOfPlist } from "./agentes-plist.mjs";
 
 export const IDS_DE_AGENTES = Object.freeze(["avisos", "cfo", "junta"]);
@@ -63,6 +64,12 @@ const AGENTS = Object.freeze({
   cfo: { label: "com.finanzas-control.cfo", script: "cfo.mjs", template: "com.finanzas-control.cfo.plist.plantilla", needsReaders: true },
   junta: { label: "com.finanzas-control.cfo-junta", script: "cfo-junta.mjs", template: "com.finanzas-control.cfo-junta.plist.plantilla", needsClaude: true },
 });
+
+/**
+ * The agent as THIS installation runs it: the launchd label comes from the household row the installation folder owns (the Mac's list),
+ * so a second household's jobs never share a label, a plist file or a lock with the first's. The templates carry row 1's label.
+ */
+const agenteDe = (id, d) => (AGENTS[id] ? { ...AGENTS[id], label: d.instalacion.etiquetas[id === "junta" ? "cfo-junta" : id] } : undefined);
 
 const refuse = (motivo, extra = {}) => ({ ok: false, motivo, ...extra });
 const escapeXml = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
@@ -116,6 +123,8 @@ function dependencies(deps = {}) {
     // Removal of the plist, injectable so a test can make it fail.
     remove: (file) => rmSync(file, { force: true }),
     env, home, carpeta,
+    // An unreadable list of installations stops the act: guessing row 1 for a second household would take the first one's label.
+    instalacion: deps.instalacion ?? instalacionDe(carpeta),
     launchAgents: join(home, "Library", "LaunchAgents"),
     ...deps,
   };
@@ -162,8 +171,8 @@ function readState(file) {
 function readBytes(path) { try { return readFileSync(path); } catch { return null; } }
 
 /** One agent as the screen shows it; `state` is the plist as already read, so one read serves state, folder, days and bytes. */
-async function readOne(id, d, state = readState(fileOf(AGENTS[id], d))) {
-  const a = AGENTS[id];
+async function readOne(id, d, state = readState(fileOf(agenteDe(id, d), d))) {
+  const a = agenteDe(id, d);
   const launchd = await loaded(a, d);
   const plist = readPlist(a, state);
   const mine = realFolder(d.carpeta);
@@ -215,7 +224,7 @@ export async function leer(deps) {
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 async function inspect(id, accion, d, { dias } = {}) {
-  const a = AGENTS[id];
+  const a = agenteDe(id, d);
   const installed = readState(fileOf(a, d));
   const x = await readOne(id, d, installed);
   const turningOff = accion === "apagar";
@@ -341,9 +350,9 @@ const fileRefusal = (there) => refuse(there === "otro" ? "archivo-ajeno" : "arch
  * the same read the plist is rendered from. `{ok:true}` or `{ok:false, motivo}`.
  */
 export async function encender(id, opciones = {}, deps) {
-  const a = AGENTS[id];
-  if (!a) return refuse("agente-desconocido");
+  if (!AGENTS[id]) return refuse("agente-desconocido");
   const d = dependencies(deps);
+  const a = agenteDe(id, d);
   return withLock(id, a, d, () => turnOn(id, a, d, opciones));
 }
 
@@ -361,7 +370,7 @@ function render(id, a, d, seen, { preview = false } = {}) {
   // Without `claude` the meeting would die every Monday where nobody sees it.
   const claude = a.needsClaude ? findClaude(d) : null;
   if (!preview && a.needsClaude && !claude) return refuse("sin-claude");
-  let text = seen.text.replaceAll("@@RAIZ@@", escapeXml(carpeta)).replaceAll("@@NODE@@", escapeXml(d.node));
+  let text = seen.text.replaceAll(AGENTS[id].label, a.label).replaceAll("@@RAIZ@@", escapeXml(carpeta)).replaceAll("@@NODE@@", escapeXml(d.node));
   if (id === "avisos") text = text.replaceAll("@@DIAS@@", String(seen.requested));
   if (a.needsClaude || a.needsReaders) text = text.replaceAll("@@PATH@@", escapeXml(agentPath(a, d, claude)));
   return { ok: true, text, carpeta };
@@ -369,9 +378,9 @@ function render(id, a, d, seen, { preview = false } = {}) {
 
 /** The plist an install from here would write, without writing, loading or asking launchd anything (`scripts/agentes.mjs plist`). */
 export async function mostrar(id, { dias } = {}, deps) {
-  const a = AGENTS[id];
-  if (!a) return refuse("agente-desconocido");
+  if (!AGENTS[id]) return refuse("agente-desconocido");
   const d = dependencies(deps);
+  const a = agenteDe(id, d);
   // Only the template and the days: nothing is asked of launchd.
   const real = realFolder(d.carpeta);
   const bytes = readBytes(join(real ?? d.carpeta, "ops", a.template));
@@ -453,9 +462,9 @@ async function turnOn(id, a, d, { dias, cambiar = false, visto } = {}) {
  * `visto`, when given, is the confirmation's token; the plist removed is the one it was drawn from, byte for byte.
  */
 export async function apagar(id, deps, { visto } = {}) {
-  const a = AGENTS[id];
-  if (!a) return refuse("agente-desconocido");
+  if (!AGENTS[id]) return refuse("agente-desconocido");
   const d = dependencies(deps);
+  const a = agenteDe(id, d);
   return withLock(id, a, d, () => turnOff(id, a, d, visto));
 }
 
