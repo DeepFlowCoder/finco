@@ -37,7 +37,8 @@ final class JourneyTests: XCTestCase {
         control = Control(port: try XCTUnwrap(port, "the CI step passes FINCO_CONTROL_PORT"))
         app = XCUIApplication()
 
-        let qr = try XCTUnwrap(try await control.get("/pair")["url"] as? String, "«Aparatos» gives the QR's text")
+        let pair = try await control.get("/pair")
+        let qr = try XCTUnwrap(pair["url"] as? String, "«Aparatos» gives the QR's text")
         try await pairWithTheQR(qr)
         everyStartAsksFaceID()
         try await theSwitcherShowsTheCoverOverTheBoard()
@@ -232,13 +233,14 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(pairTitle.waitForExistence(timeout: 30), "«Salir» ends on the app's own pairing screen")
         XCTAssertEqual(pairTitle.label, "Empareja este iPhone con tu Mac")
         XCTAssertEqual(app.webViews.count, 0, "not the door's entry page")
-        XCTAssertEqual(try await states(), ["revocada"], "«Salir» closed the app's session at the door")
+        let signedOut = try await states()
+        XCTAssertEqual(signedOut, ["revocada"], "«Salir» closed the app's session at the door")
         relaunch()
         XCTAssertTrue(pairTitle.waitForExistence(timeout: 30), "after «Salir» the app starts on the pairing screen")
         XCTAssertEqual(asks(), 0, "with no pairing kept, nothing asks Face ID")
         keep("21-signed-out")
 
-        let code = try XCTUnwrap(try await control.get("/pair")["code"] as? String)
+        let code = try await drawCode()
         typeCode(Self.anotherCode(than: code))
         XCTAssertTrue(enter.waitForExistence(timeout: 30), "a code of the right shape opens the entry page")
         enter.tap()
@@ -247,7 +249,8 @@ final class JourneyTests: XCTestCase {
         keep("22-entry-refused")
         XCTAssertEqual(asks(), 0, "a refused code asks no Face ID")
         XCTAssertFalse(board.exists, "a refused code opens no board")
-        XCTAssertEqual(try await states(), ["revocada"], "a refused code opens no session")
+        let afterRefusal = try await states()
+        XCTAssertEqual(afterRefusal, ["revocada"], "a refused code opens no session")
         app.buttons["entry-cancel"].tap()
         XCTAssertTrue(pairTitle.waitForExistence(timeout: 10), "«Cancelar» goes back to the pairing screen")
 
@@ -261,7 +264,7 @@ final class JourneyTests: XCTestCase {
         _ = try await control.get("/tailscale/pass")
 
         // A new code: the door keeps a pairing window open two minutes.
-        let fresh = try XCTUnwrap(try await control.get("/pair")["code"] as? String)
+        let fresh = try await drawCode()
         typeCode(fresh)
         XCTAssertTrue(enter.waitForExistence(timeout: 30), "the right code opens the entry page")
         let posted = try await entries()
@@ -273,13 +276,15 @@ final class JourneyTests: XCTestCase {
         _ = try await control.get("/door/start")
         app.buttons["retry-button"].tap()
         XCTAssertTrue(enter.waitForExistence(timeout: 30), "«Intentar otra vez» loads the entry page again")
-        XCTAssertEqual(try await entries(), posted, "trying again sent no «Entrar» by itself")
+        let retried = try await entries()
+        XCTAssertEqual(retried, posted, "trying again sent no «Entrar» by itself")
         enter.tap()
         XCTAssertTrue(waitAsks(1, timeout: 30), "storing the new session asks Face ID")
         XCTAssertTrue(matchFace(until: board, timeout: 90), "the right code pairs and opens the board")
         keep("25-paired-by-code")
-        XCTAssertEqual(try await entries(), posted + 1, "the door answered one «Entrar» for that code")
-        XCTAssertEqual(try await states(), ["revocada", "viva"], "«Aparatos» lists the signed-out row and a new one live")
+        let answered = try await entries(), paired = try await states()
+        XCTAssertEqual(answered, posted + 1, "the door answered one «Entrar» for that code")
+        XCTAssertEqual(paired, ["revocada", "viva"], "«Aparatos» lists the signed-out row and a new one live")
     }
 
     private func revokedInAparatos(host: String?) async throws {
@@ -293,7 +298,8 @@ final class JourneyTests: XCTestCase {
         XCTAssertEqual(app.textFields["address-field"].value as? String, host, "the Mac's name is already in its field")
         XCTAssertEqual(app.webViews.count, 0, "no page of the door")
         keep("26-pair-again")
-        XCTAssertEqual(try await states(), ["revocada", "revocada"])
+        let afterRevoking = try await states()
+        XCTAssertEqual(afterRevoking, ["revocada", "revocada"])
     }
 
     /// The test build's Keychain refuses the new pairing after the door spent its code: the app closes that session at
@@ -309,19 +315,23 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(problem.label.contains("tu Mac ya cerró esa sesión"), problem.label)
         XCTAssertEqual(asks(), 0, "a session the iPhone did not keep asks no Face ID")
         keep("27-not-kept-closed")
-        XCTAssertEqual(try await states(), ["revocada", "revocada", "revocada"], "the door closed that session")
+        let closedAtTheDoor = try await states()
+        XCTAssertEqual(closedAtTheDoor, ["revocada", "revocada", "revocada"], "the door closed that session")
 
         _ = try await control.get("/signout/refuse")
         try await pairOnce()
         XCTAssertTrue(notice.waitForExistence(timeout: 40), "a close the door did not confirm leaves a notice")
         XCTAssertTrue(notice.label.contains("no confirmó que se cerró"), notice.label)
-        let live = try XCTUnwrap(try await devices().last { $0["estado"] as? String == "viva" }, "that session is still live")
+        let rows = try await devices()
+        let live = try XCTUnwrap(rows.last { $0["estado"] as? String == "viva" }, "that session is still live")
         try expectNotice(naming: live)
         XCTAssertEqual(problem.exists, false, "the notice says it; the pairing screen keeps no other reason")
         keep("28-not-kept-left-open")
-        XCTAssertEqual(try await states(), ["revocada", "revocada", "revocada", "viva"])
+        let leftOpen = try await states()
+        XCTAssertEqual(leftOpen, ["revocada", "revocada", "revocada", "viva"])
         _ = try await control.get("/signout/pass")
-        XCTAssertEqual(try await control.get("/revoke")["revoked"] as? Int, 1, "«Aparatos» ends it as the notice says")
+        let revoke = try await control.get("/revoke")
+        XCTAssertEqual(revoke["revoked"] as? Int, 1, "«Aparatos» ends it as the notice says")
         app.buttons["notice-dismiss"].tap()
         XCTAssertTrue(waitGone(notice, timeout: 10), "«Entendido» takes the notice away")
     }
@@ -337,7 +347,8 @@ final class JourneyTests: XCTestCase {
         // The answer comes back and the door confirms the close it leads to: nothing to tell the person.
         _ = try await control.get("/entries/hold")
         try await pairOnce()
-        XCTAssertTrue(try await waitHeldEntry(), "the door answered «Entrar» and the stand-in holds that answer")
+        let firstHeld = try await waitHeldEntry()
+        XCTAssertTrue(firstHeld, "the door answered «Entrar» and the stand-in holds that answer")
         let first = try await newestLiveRow()
         app.buttons["entry-cancel"].tap()
         XCTAssertTrue(pairTitle.waitForExistence(timeout: 10), "«Cancelar» leaves at once, before the door's answer")
@@ -346,7 +357,8 @@ final class JourneyTests: XCTestCase {
         XCTAssertFalse(notice.exists, "nothing is uncertain yet")
         XCTAssertEqual(leftWaiting(), 1, "the entry left waits off screen for the door's answer")
         keep("29-entrar-left")
-        XCTAssertEqual(try await control.get("/entries/release")["delivered"] as? Bool, true, "the held answer reached the app")
+        let firstRelease = try await control.get("/entries/release")
+        XCTAssertEqual(firstRelease["delivered"] as? Bool, true, "the held answer reached the app")
         XCTAssertTrue(waitLeftWaiting(0, timeout: 30), "the answer settled the entry left")
         let closed = try await row(first)
         XCTAssertEqual(closed["estado"] as? String, "revocada", "the app closed at the door the session that answer opened")
@@ -356,23 +368,28 @@ final class JourneyTests: XCTestCase {
 
         // The answer comes while a newer attempt shows, and the door does not confirm the close it leads to.
         _ = try await control.get("/signout/refuse")
-        let refused = try XCTUnwrap(try await control.get("/signout")["refused"] as? Int)
+        let signOuts = try await control.get("/signout")
+        let refused = try XCTUnwrap(signOuts["refused"] as? Int)
         _ = try await control.get("/entries/hold")
         try await pairOnce()
-        XCTAssertTrue(try await waitHeldEntry())
+        let secondHeld = try await waitHeldEntry()
+        XCTAssertTrue(secondHeld)
         let second = try await newestLiveRow()
         app.buttons["entry-cancel"].tap()
         XCTAssertTrue(pairTitle.waitForExistence(timeout: 10))
-        typeCode(try XCTUnwrap(try await control.get("/pair")["code"] as? String))
+        typeCode(try await drawCode())
         XCTAssertTrue(enter.waitForExistence(timeout: 30), "a newer attempt opens its entry page")
-        XCTAssertEqual(try await control.get("/entries/release")["delivered"] as? Bool, true)
+        let secondRelease = try await control.get("/entries/release")
+        XCTAssertEqual(secondRelease["delivered"] as? Bool, true)
         XCTAssertTrue(notice.waitForExistence(timeout: 40), "a close the door did not confirm leaves a notice")
-        XCTAssertEqual(try await control.get("/signout")["refused"] as? Int, refused + 1,
+        let signOutsNow = try await control.get("/signout")
+        XCTAssertEqual(signOutsNow["refused"] as? Int, refused + 1,
                        "the notice follows the app's own «Salir», which the stand-in refused")
         XCTAssertTrue(enter.exists, "the notice leaves the newer attempt on screen")
         XCTAssertEqual(leftWaiting(), 0)
         try expectNotice(naming: try await row(second))
-        XCTAssertEqual(try await row(second)["estado"] as? String, "viva", "that session is still live at the door")
+        let secondRow = try await row(second)
+        XCTAssertEqual(secondRow["estado"] as? String, "viva", "that session is still live at the door")
         keep("30-notice-over-a-newer-entry")
 
         // The newer attempt pairs on its own, and revoking the row the notice names leaves it working, after a relaunch too.
@@ -382,7 +399,8 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(matchFace(until: board, timeout: 90), "the newer attempt pairs and opens the board")
         XCTAssertTrue(notice.exists, "the notice stays until the person reads it")
         keep("31-paired-after-a-left-entrar")
-        XCTAssertEqual(try await control.get("/revoke?id=\(second)")["revoked"] as? Int, 1, "«Aparatos» revokes the row the notice names")
+        let revoke = try await control.get("/revoke?id=\(second)")
+        XCTAssertEqual(revoke["revoked"] as? Int, 1, "«Aparatos» revokes the row the notice names")
         relaunch()
         XCTAssertTrue(waitAsks(1, timeout: 30))
         XCTAssertTrue(matchFace(until: board, timeout: 90), "the newer pairing still opens the board")
@@ -390,7 +408,8 @@ final class JourneyTests: XCTestCase {
         app.buttons["notice-dismiss"].tap()
         XCTAssertTrue(waitGone(notice, timeout: 10), "«Entendido» takes the notice away")
         keep("32-paired-notice-read")
-        XCTAssertEqual(try await states(), Array(repeating: "revocada", count: earlier + 2) + ["viva"],
+        let rows = try await states()
+        XCTAssertEqual(rows, Array(repeating: "revocada", count: earlier + 2) + ["viva"],
                        "«Aparatos» lists both left rows revoked and the newer pairing live")
     }
 
@@ -437,14 +456,16 @@ final class JourneyTests: XCTestCase {
         app.launch()
         XCTAssertTrue(waitAsks(1, timeout: 30))
         _ = try await control.get("/probe/hold")
-        let probes = try XCTUnwrap(try await control.get("/probe")["probes"] as? Int)
+        let checks = try await control.get("/probe")
+        let probes = try XCTUnwrap(checks["probes"] as? Int)
         // A Face ID request waits for the cover to lift, so none lifts while its prompt is up: the next lift is the one
         // after the prompt closes, and it may come after «connecting» shows.
         let prompted = lifts()
         let connecting = app.descendants(matching: .any)["connecting"]
         XCTAssertTrue(matchFace(until: connecting, timeout: 90), "Face ID passes and the app asks the Mac")
         XCTAssertTrue(waitLifts(prompted + 1, timeout: 10), "the cover lifts once the prompt closes")
-        XCTAssertTrue(try await waitProbes(probes + 1), "the stand-in holds that session check")
+        let checkHeld = try await waitProbes(probes + 1)
+        XCTAssertTrue(checkHeld, "the stand-in holds that session check")
         let lifted = prompted + 1, late = staleChecks()
         XCUIDevice.shared.press(.home)
         try await Task.sleep(for: .seconds(305))
@@ -455,14 +476,16 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(lockScreen.exists)
         XCTAssertEqual(app.webViews.count, 0)
         keep("35-locked-after-five-minutes-check")
-        XCTAssertEqual(try await control.get("/probe/release")["delivered"] as? Bool, true, "the held answer reached the app")
+        let lateCheck = try await control.get("/probe/release")
+        XCTAssertEqual(lateCheck["delivered"] as? Bool, true, "the held answer reached the app")
         XCTAssertTrue(waitStaleChecks(late + 1, timeout: 30), "the app took that answer as one for a state it left")
         XCTAssertTrue(lockScreen.exists, "that answer opened nothing")
         XCTAssertEqual(app.webViews.count, 0)
         XCTAssertEqual(asks(), 2)
         keep("36-late-check-opened-nothing")
         XCTAssertTrue(matchFace(until: board, timeout: 90), "Face ID opens the board")
-        XCTAssertEqual(try await control.get("/probe")["probes"] as? Int, probes + 2, "through a new session check")
+        let checksAfter = try await control.get("/probe")
+        XCTAssertEqual(checksAfter["probes"] as? Int, probes + 2, "through a new session check")
     }
 
     // MARK: helpers
@@ -479,8 +502,7 @@ final class JourneyTests: XCTestCase {
 
     /// A new code typed on the pairing screen and «Entrar» on the door's page.
     private func pairOnce() async throws {
-        let code = try XCTUnwrap(try await control.get("/pair")["code"] as? String)
-        typeCode(code)
+        typeCode(try await drawCode())
         XCTAssertTrue(enter.waitForExistence(timeout: 30), "the typed code opens the entry page")
         enter.tap()
     }
@@ -545,7 +567,14 @@ final class JourneyTests: XCTestCase {
 
     /// How many «Entrar» the door itself answered.
     private func entries() async throws -> Int {
-        try XCTUnwrap(try await control.get("/entries")["posted"] as? Int)
+        let answered = try await control.get("/entries")
+        return try XCTUnwrap(answered["posted"] as? Int)
+    }
+
+    /// Each call opens a new browser pairing in «Aparatos», as its button does, and gives that pairing's code.
+    private func drawCode() async throws -> String {
+        let pair = try await control.get("/pair")
+        return try XCTUnwrap(pair["code"] as? String, "«Aparatos» draws a code")
     }
 
     /// Whether the stand-in has received that many session checks: the app shows «connecting» before its check leaves.
@@ -568,11 +597,13 @@ final class JourneyTests: XCTestCase {
 
     /// The live browser row the door opened last: rows are listed in the order the door opened them.
     private func newestLiveRow() async throws -> String {
-        try XCTUnwrap(try await devices().last { $0["estado"] as? String == "viva" }?["id"] as? String, "a live browser row")
+        let rows = try await devices()
+        return try XCTUnwrap(rows.last { $0["estado"] as? String == "viva" }?["id"] as? String, "a live browser row")
     }
 
     private func row(_ id: String) async throws -> [String: Any] {
-        try XCTUnwrap(try await devices().first { $0["id"] as? String == id }, "the browser row \(id)")
+        let rows = try await devices()
+        return try XCTUnwrap(rows.first { $0["id"] as? String == id }, "the browser row \(id)")
     }
 
     /// The notice names the Mac and the row's «Emparejado» time, as «Aparatos» lists it: the minute the door opened the
