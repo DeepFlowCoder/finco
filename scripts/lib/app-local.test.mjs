@@ -357,7 +357,7 @@ const MODULOS = [
   "pantallas/etiquetas.mjs",
   "pantallas/salud-bloques.mjs",
   "pantallas/historial.mjs",
-  "pantallas/novedades.mjs", "pantallas/aparatos.mjs", "pantallas/agentes.mjs", "pantallas/por-decidir.mjs", "pantallas/inicio.mjs", "por-decidir.mjs", "contrato-tarjetas.mjs", "hogar-de-tarjetas.mjs", "tarjetas.mjs", "pantallas/tarjetas.mjs",
+  "pantallas/novedades.mjs", "pantallas/aparatos.mjs", "pantallas/agentes.mjs", "pantallas/por-decidir.mjs", "pantallas/inicio.mjs", "por-decidir.mjs", "contrato-tarjetas.mjs", "hogar-de-tarjetas.mjs", "ratos-libres.mjs", "tarjetas.mjs", "pantallas/tarjetas.mjs",
   ...readdirSync(join(LIB, "rutas")).filter((f) => f.endsWith(".mjs")).map((f) => `rutas/${f}`), // el despacho, partido por pantalla
 ];
 // EL CÓDIGO SIN LA PROSA: las cabeceras NOMBRAN lo prohibido para explicar por qué no está (el
@@ -377,7 +377,7 @@ test("§VISTA-3 · el despacho y sus rutas no definen jueces: deciden por las ac
     // Un módulo de rutas/ vive un nivel más abajo: `../X` es app-local, `../../X` es lib/ y `./X` es su hermano.
     const aLaRaizDeApp = (de) => (rel.startsWith("rutas/") ? (de.startsWith("./") ? `./rutas/${de.slice(2)}` : de.startsWith("../../") ? de.slice(3) : de.startsWith("../") ? `./${de.slice(3)}` : de) : de);
     for (const de of importsDe(rel)) {
-      assert.ok(/^\.\/(contrato|contrato-linea|insumos|gasto-cliente|por-decidir|hogar-de-tarjetas|tarjetas|montos-ocultos|salidas-de-la-mac|pantallas\/[a-z-]+|rutas\/[a-z-]+)\.mjs$|^node:url$|^\.\.\/acciones\/[a-z-]+\.mjs$|^\.\.\/vivienda-mensual\.mjs$|^\.\.\/tablero-hogar-pantalla\.mjs$|^\.\.\/(pagina-local|fecha-local|fecha-palabras|nombres-del-hogar|pagos-palabras|etiquetas|escritura-real|paso-confirmar|identidad-entidad|identidad-instalable|agentes-glosas|agentes-texto)\.mjs$/.test(aLaRaizDeApp(de)), `${rel} importa ${de}`);
+      assert.ok(/^\.\/(contrato|contrato-linea|insumos|gasto-cliente|por-decidir|hogar-de-tarjetas|ratos-libres|tarjetas|montos-ocultos|salidas-de-la-mac|pantallas\/[a-z-]+|rutas\/[a-z-]+)\.mjs$|^node:url$|^\.\.\/acciones\/[a-z-]+\.mjs$|^\.\.\/vivienda-mensual\.mjs$|^\.\.\/tablero-hogar-pantalla\.mjs$|^\.\.\/(pagina-local|fecha-local|fecha-palabras|nombres-del-hogar|pagos-palabras|etiquetas|escritura-real|paso-confirmar|identidad-entidad|identidad-instalable|agentes-glosas|agentes-texto)\.mjs$/.test(aLaRaizDeApp(de)), `${rel} importa ${de}`);
     }
     assert.doesNotMatch(codigoDe(join(LIB, rel)), /DatabaseSync|openLedger|writeFileSync|escribirJsonPrivado|reglaCasa|validarOverride|efectoDeRegla|categorizarLedger/, `${rel}: el despacho no escribe ni juzga: llama a \`aplicar\``);
   }

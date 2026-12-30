@@ -1,4 +1,5 @@
-import { reclasificar, filtrosDeCola } from "../../acciones/reclasificar.mjs";
+import { reclasificar, quitar, filtrosDeCola } from "../../acciones/reclasificar.mjs";
+import { grupos } from "../../acciones/grupos.mjs";
 import { componerSobreLectura, extraSemanal, LECTURA_SEMANAL } from "../../acciones/semana.mjs";
 import { novedades as actoNovedades } from "../../acciones/novedades.mjs";
 import { registro } from "../../acciones/registro.mjs";
@@ -50,18 +51,21 @@ export function reunirTarjetas(ctx, insumos, hoy, lectura) {
 export function entradaDeTarjetas(ctx, insumos, hoy, lectura) {
   const enMac = ctx.via !== "hogar";
   let asuntos = null;
+  let tareas = null;
   try {
     const sobre = lectura?.porVentana?.[LECTURA_SEMANAL.ventanaDias];
     if (sobre && lectura.adicional) {
-      asuntos = componerSobreLectura({ ...sobre, adicional: lectura.adicional }, { rutas: ctx.rutas, raiz: ctx.raiz ?? null, hoy, bitacora: ctx.bitacora ?? BITACORA_PROPUESTAS_DEFAULT, ahora: ctx.ahora ?? new Date() })?.asuntos ?? null;
+      const c = componerSobreLectura({ ...sobre, adicional: lectura.adicional }, { rutas: ctx.rutas, raiz: ctx.raiz ?? null, hoy, bitacora: ctx.bitacora ?? BITACORA_PROPUESTAS_DEFAULT, ahora: ctx.ahora ?? new Date() });
+      asuntos = c?.asuntos ?? null;
+      tareas = c?.tareas ?? null;
     }
-  } catch { asuntos = null; }
+  } catch { asuntos = null; tareas = null; }
   let categoria = null;
   try { categoria = categoriaDudosa(insumos); } catch { categoria = null; }
   const instalada = enMac && ctx.raiz ? actoNovedades.instalada({ raiz: ctx.raiz, adelanto: ctx.adelanto }) : null;
   const version = instalada ? versionOfrecida(instalada, actoNovedades.oferta({ raiz: ctx.raiz })) : null;
   return {
-    asuntos, categoria, version, hoy, enMac, proximos: lectura?.tablero?.proximos ?? null,
+    asuntos, tareas, categoria, version, hoy, enMac, proximos: lectura?.tablero?.proximos ?? null,
     vacio: enMac && registroVacio(ctx, hoy, lectura?.modelo), importacion: enMac ? leerImportacion(ctx.raiz) : null,
   };
 }
@@ -83,6 +87,33 @@ const ACTOS = Object.freeze({
     aplicar: (plan, entrada) => reclasificar.aplicar(plan, entrada),
     id: (campos) => `categoria|${campos.linea_hash}`,
     frase: (plan, campos) => `«${plan.fila.descripcion}» pasaría a ${nombreDeCategoria(campos.categoria)}.`,
+  }),
+  // A merchant's group of rows: the session of `/grupos` answers it with a rule. Its effect is read as «N movimientos pasan de sin categoría a X».
+  grupo: Object.freeze({
+    pedido: (cuerpo) => (typeof cuerpo.grupo === "string" && cuerpo.grupo && typeof cuerpo.categoria === "string" ? { grupo: cuerpo.grupo, categoria: cuerpo.categoria } : null),
+    simular(insumos, campos) {
+      const est = grupos.ver(insumos);
+      const g = est.pendientes.find((x) => x.id === campos.grupo);
+      const plan = grupos.simular(est, { grupo: campos.grupo, accion: "categoria", categoria: campos.categoria });
+      if (!plan.ok || !g) return plan.ok ? { ok: false, motivo: "grupo-cambio" } : plan;
+      return { ...plan, aceptadas: [campos], clave: g.clave, efecto: { [`${insumos.tax.sin_categoria}→${campos.categoria}`]: plan.efecto.ganadas } };
+    },
+    aplicar: (plan, entrada) => grupos.aplicar(plan, entrada),
+    id: (campos) => `grupo|${campos.grupo}`,
+    frase: (plan, campos) => `«${plan.clave}» pasaría a ${nombreDeCategoria(campos.categoria)}.`,
+  }),
+  // «Deshacer» of a category answered on a card: the override of that row is taken off, through the same act as the queue's `quitar`.
+  "quitar-categoria": Object.freeze({
+    pedido: (cuerpo) => (typeof cuerpo.linea_hash === "string" && cuerpo.linea_hash ? { linea_hash: cuerpo.linea_hash } : null),
+    simular(insumos, campos) {
+      const plan = quitar.simular(insumos, campos.linea_hash);
+      return plan.ok ? { ...plan, aceptadas: plan.quitados ? [campos] : [] } : plan;
+    },
+    aplicar: (plan, entrada) => quitar.aplicar(plan, entrada),
+    id: (campos) => `categoria|${campos.linea_hash}`,
+    frase: () => "Esta fila volvería a quedar sin categoría.",
+    retira: true,
+    acuse: "✓ Quedó como estaba.",
   }),
 });
 

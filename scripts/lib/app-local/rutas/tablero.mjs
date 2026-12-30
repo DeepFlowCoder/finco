@@ -12,7 +12,7 @@ import { bloqueDeDecidir } from "../pantallas/por-decidir.mjs";
 import { estadoDelInicio, huecosDelTablero, panelDeInicio } from "../pantallas/inicio.mjs";
 import { PARA_QUE_SURTA } from "./compartido.mjs";
 import { dibujarTarjetas } from "./tarjetas.mjs";
-import { anotarResuelta } from "../hogar-de-tarjetas.mjs";
+import { anotarResuelta, retirarResuelta } from "../hogar-de-tarjetas.mjs";
 
 /** El enlace de un nivel del selector: un FILTRO en la URL (no escribe la declaración). */
 export const hrefNivel = (nombre) => `${RUTAS.tablero}?nivel=${encodeURIComponent(nombre)}`;
@@ -135,10 +135,11 @@ function guardarTarjeta(insumos, { cuerpo, ctx, hoy, releer }) {
   const acuse = pedido.acto.aplicar(plan, { token: cuerpo.token, segundoSi: cuerpo.segundo_si === "1" });
   // Without the second «sí» the card stays half answered with the same token: what was seen is still what is there.
   if (!acuse.ok) return negar(acuse.motivo, acuse.motivo === "falta-segundo-si" ? { ...sim, token: cuerpo.token } : null);
-  anotarResuelta(ctx, { tipo: "categoria", id: sim.id, titulo: sim.frase });
+  if (pedido.acto.retira) retirarResuelta(ctx, { tipo: "categoria", id: sim.id });
+  else anotarResuelta(ctx, { tipo: "categoria", id: sim.id, titulo: sim.frase });
   const despues = releer();
   if (!despues.ok) return rechazo("Se escribió, pero no se pudo releer", [hueco("insumos-invalidos", despues.motivo)], 500);
-  return dibujarDesde(cuerpo, ctx, hoy, { acuse: `✓ Corrección guardada. ${PARA_QUE_SURTA}`, insumos: despues.insumos });
+  return dibujarDesde(cuerpo, ctx, hoy, { acuse: pedido.acto.acuse ? `${pedido.acto.acuse} ${PARA_QUE_SURTA}` : `✓ Corrección guardada. ${PARA_QUE_SURTA}`, insumos: despues.insumos });
 }
 
 // ── P6 · «YA LO PAGUÉ» (SPEC-finanzas§pago-hecho-4) ──────────────────────────────────────────────

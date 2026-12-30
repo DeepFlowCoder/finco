@@ -47,3 +47,16 @@ export function anotarHecha(dir, entrada) {
     return true;
   } catch { return false; }
 }
+
+/** Takes the entry of a resolved card off the journal (its answer was undone). A journal that cannot be read is left as it is. */
+export function quitarHecha(dir, { tipo, id }) {
+  const previa = leerHechas(dir);
+  if (!previa.ok) return false;
+  const quedan = previa.hechas.filter((h) => !(h.tipo === tipo && h.id === id));
+  if (quedan.length === previa.hechas.length) return true;
+  try {
+    const archivo = archivoDe(dir);
+    escribirPrivado(archivo, `${JSON.stringify({ version: 1, hechas: quedan })}\n`);
+    return true;
+  } catch { return false; }
+}
