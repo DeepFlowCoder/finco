@@ -1,7 +1,7 @@
 ---
 receipt: 0557
 clauses: [libro-compartido]
-code_sha: fa486e11
+code_sha: 99f7a2a9
 verifier: code
 novedad: A household can be of the kind «Libro compartido»: its own ledger holds the book's people, expenses, payments, templates and history, and balances are derived on every read by one judge.
 novedad_es: Un hogar puede ser de tipo «Libro compartido»: su propio libro guarda las personas, gastos, pagos, plantillas e historial, y los saldos se calculan en cada lectura con un solo juez.
@@ -41,7 +41,7 @@ Earlier in this change: the token without the book's id, a doubt clarified alway
 
 ## green
 
-- `node --test scripts/lib/libro-cuentas.test.mjs scripts/lib/libro-disco.test.mjs scripts/lib/libro-juez.test.mjs scripts/libro.test.mjs scripts/libro-ejecutable.test.mjs`: 0 fail @ fa486e11; the 4,200 example is four purchases among three that give +1,000, -200 and -800, then settle to zero on disk; cents are whole; a restore point brings the rows back and an earlier confirmation is refused; each refusal names its closed reason.
+- `node --test scripts/lib/libro-cuentas.test.mjs scripts/lib/libro-disco.test.mjs scripts/lib/libro-juez.test.mjs scripts/libro.test.mjs scripts/libro-ejecutable.test.mjs => 0 fail @ 99f7a2a9`: the 4,200 example is four purchases among three that give +1,000, -200 and -800, then settle to zero on disk; cents are whole; a restore point brings the rows back and an earlier confirmation is refused; a settle-up step never passes one payment; each refusal names its closed reason.
 - The JPEG sample of the tests is assembled segment by segment and was not decoded by a viewer; the PDF sample was read by poppler's `pdfinfo`.
 
 ## note
