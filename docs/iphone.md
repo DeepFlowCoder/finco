@@ -29,9 +29,10 @@ not change for it: to the door the app is one more browser, listed in «Aparatos
    opens, the app removes any earlier pairing from the Keychain; when the Keychain keeps it, the pairing screen says so
    and no code is spent.
 4. The app opens the door's own entry page in a web view with a non-persistent store, the code already in its field.
-   The person taps «Entrar». The door answers with its session cookie (`hogar_sesion`) and a redirect to `/tablero`;
-   the app cancels that redirect, takes the cookie out of the web view's store into the Keychain and asks Face ID to
-   read it back, as every opening does. A code the door refuses shows the door's own words on that page, and
+   The person taps «Entrar». The door answers with its session cookie (`hogar_sesion`) and a redirect to «Tus
+   tarjetas» (`/tarjetas`), the page the door opens a phone on; the app cancels that redirect, takes the cookie out of
+   the web view's store into the Keychain and asks Face ID to read it back, as every opening does. Every opening then
+   shows «Tus tarjetas». A code the door refuses shows the door's own words on that page, and
    «Cancelar» goes back to the pairing screen at once, even while «Entrar» waits for the door's answer.
 5. If the Keychain does not take the cookie, the app sends the door's «Salir» for that session, so its row in
    «Aparatos» reads revoked. When the Mac confirms it, the pairing screen says a new code is needed.
@@ -43,11 +44,12 @@ not change for it: to the door the app is one more browser, listed in «Aparatos
    reads on its own, naming the Mac and the time «Entrar» left, on the iPhone's clock with its zone (such as
    «UTC-6»); the notice also says that the «Emparejado» column of «Aparatos» uses the Mac's clock, which may be in
    another zone. It says to revoke a browser row only when it is the only one paired at that moment, and to revoke
-   none when it cannot be told apart: a session nobody uses ends by itself after 30 days. The notice is kept in the app's settings before the app sends «Salir» and when an entry is left, so an app
-   ended before the door's answer shows it on the next start; it carries no cookie, only the Mac's name and the time.
-   It may sometimes name a session the Mac did close, when the answer that would have said so never reached the
-   iPhone. The notice takes at most two fifths of the screen and scrolls within it, so «Entendido» and the screen
-   below stay within reach with the largest text.
+   none when it cannot be told apart: a session nobody uses ends by itself after 30 days. The notice is kept in the
+   app's settings before the app sends «Salir» and when an entry is left, so an app ended before the door's answer
+   shows it on the next start; it carries no cookie, only the Mac's name and the time. It may sometimes name a session
+   the Mac did close, when the answer that would have said so never reached the iPhone. The notice takes at most two
+   fifths of the screen and scrolls within it, so «Entendido» and the screen below stay within reach with the largest
+   text.
 
 ## Session
 
@@ -92,8 +94,8 @@ not change for it: to the door the app is one more browser, listed in «Aparatos
   the link; the app never promises Safari.
 - Everything else is ignored: an `https` load nobody tapped (a redirect, a script, a frame), plain http to another host,
   the door's name on another port, a blank document as a page of its own, `about:` addresses other than the
-  `about:blank` and `about:srcdoc` a page's frames hold, and other schemes such as `shortcuts:`, `mailto:` or `tel:`. The «Conectar el atajo «Gasto»» link of «Anota un gasto» is a `shortcuts:` link, so it does
-  nothing inside the app.
+  `about:blank` and `about:srcdoc` a page's frames hold, and other schemes such as `shortcuts:`, `mailto:` or `tel:`.
+  The «Conectar el atajo «Gasto»» link of «Anota un gasto» is a `shortcuts:` link, so it does nothing inside the app.
 - A page's file field opens the iPhone's file picker, so «Tus estados de cuenta» sends PDFs from Files.
 
 ## «Tu Mac no contesta»
@@ -106,8 +108,8 @@ cancelled load) leaves the page as it is. «Intentar otra vez» asks the door ag
 form again: after an entry that broke off, the entry page opens again and the person taps «Entrar» once more. When it
 was the entry page that did not answer, «Cancelar» also goes back to the pairing screen, where a mistyped Mac name can
 be corrected; no Face ID is asked for an entry page, since no session exists yet. When iOS ends the page's web process,
-the app loads again, the same way, the last door page it opened by reading it (never the answer to a form), or the
-board. A page view the app has already replaced acts on nothing it reports afterwards.
+the app loads again, the same way, the last door page it opened by reading it (never the answer to a form), or «Tus
+tarjetas». A page view the app has already replaced acts on nothing it reports afterwards.
 
 ## Pairing again
 
@@ -129,15 +131,19 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   simulator build, and one journey (`ios/FincoUITests/JourneyTests.swift`) against finco's real phone door with an
   invented household. `tests/herramientas/iphone-test-host.mjs` runs that door and stands in for `tailscale serve` on
   the invented tailnet name `maquina-sint.tail0000.ts.net`, which the workflow points at the runner's loopback, so the
-  journey goes through the same App Transport Security exception as a Release build. The journey:
-  - pairs with the QR's text, fails and passes Face ID, and reads the app switcher's picture over the scanner, the
-    board, a page's dialog and the file picker, checking that the cover never lifts over a door page it should hide;
-  - stops the door and Tailscale, follows a link and sends an invented PDF from Files, one upload for one tap, then
-    has the test host end the page's own web content process, which the test build names, while it shows the door's
-    answer: «Tus estados de cuenta» comes back in a new process and the PDF is not sent again. The test host ends a
-    process only after reading that its program is a WebContent whose parent is that simulator's `launchd_sim`, and
-    otherwise ends nothing, so Safari's pages and another simulator's are never touched;
-  - opens an invented page the test host serves in place of the board, where the session check must not follow a
+  journey goes through the same App Transport Security exception as a Release build. The test host and its door run
+  on the household's own day, whole days from the runner's, so «Tus tarjetas» shows the board's card as it does for a
+  household whose statements are current. The journey:
+  - pairs with the QR's text, fails and passes Face ID, and reads the app switcher's picture over the scanner, «Tus
+    tarjetas», a page's dialog and the file picker, checking that the cover never lifts over a door page it should
+    hide;
+  - stops the door and Tailscale, follows a link, opens the board from its card on «Tus tarjetas» and sends an invented
+    PDF from Files, one upload for one tap, then has the test host end the page's own web content process, which the
+    test build names, while it shows the door's answer: «Tus estados de cuenta» comes back in a new process and the PDF
+    is not sent again. The test host ends a process only after reading that its program is a WebContent whose parent
+    is that simulator's `launchd_sim`, and otherwise ends nothing, so Safari's pages and another simulator's are never
+    touched;
+  - opens an invented page the test host serves in place of «Tus tarjetas», where the session check must not follow a
     redirect, a dialog is answered as cancelled on leaving, a navigation nobody tapped stays in the app and a tapped
     link to an invented `.example` address goes to iOS (the workflow points those names at the runner, where nothing
     answers);

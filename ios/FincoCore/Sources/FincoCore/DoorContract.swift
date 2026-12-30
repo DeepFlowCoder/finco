@@ -9,7 +9,7 @@ public enum DoorContract {
     public static let codeLength = 8
     public static let codeAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
     public static let cookie = "hogar_sesion"
-    public static let home = "/tablero"
+    public static let home = "/tarjetas"
     public static let signOut = "/salir"
     public static let signOutStatus = 303
     public static let probe = "/manifest.webmanifest"

@@ -39,7 +39,7 @@ export const IPHONE_APP = Object.freeze({
   codeLength: 8,
   codeAlphabet: "ABCDEFGHJKMNPQRSTUVWXYZ23456789",
   cookie: "hogar_sesion",
-  home: "/tablero",
+  home: "/tarjetas",
   // «Salir» on a page, and the app's own when the Keychain did not take a new session: the door revokes it there.
   signOut: "/salir",
   // The door's answer once it closed the session: a redirect to the entry page. Anything else, or no answer, leaves the

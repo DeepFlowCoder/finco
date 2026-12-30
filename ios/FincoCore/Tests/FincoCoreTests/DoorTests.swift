@@ -10,11 +10,12 @@ final class DoorTests: XCTestCase {
     let door = Door(host: "maquina-sint.tail0000.ts.net")
 
     func testTheDoorsAddresses() {
-        XCTAssertEqual(door.home.absoluteString, "http://maquina-sint.tail0000.ts.net:8094/tablero")
+        XCTAssertEqual(door.home.absoluteString, "http://maquina-sint.tail0000.ts.net:8094/tarjetas")
         XCTAssertEqual(door.probe.absoluteString, "http://maquina-sint.tail0000.ts.net:8094/manifest.webmanifest")
-        XCTAssertTrue(door.isHome(URL(string: "http://maquina-sint.tail0000.ts.net:8094/tablero")!))
+        XCTAssertTrue(door.isHome(URL(string: "http://maquina-sint.tail0000.ts.net:8094/tarjetas")!))
         XCTAssertFalse(door.isHome(URL(string: "http://maquina-sint.tail0000.ts.net:8094/entrar")!))
-        XCTAssertFalse(door.isHome(URL(string: "http://otra.tail0000.ts.net:8094/tablero")!))
+        XCTAssertFalse(door.isHome(URL(string: "http://maquina-sint.tail0000.ts.net:8094/tablero")!))
+        XCTAssertFalse(door.isHome(URL(string: "http://otra.tail0000.ts.net:8094/tarjetas")!))
     }
 
     // Intent (docs/iphone.md, «Session»): «Salir» closes the session at the door, which ends on its entry page.

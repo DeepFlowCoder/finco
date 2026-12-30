@@ -3,11 +3,11 @@ import XCTest
 
 /// The iPhone app against finco's real phone door on the CI runner, over an invented household
 /// (tests/herramientas/iphone-test-host.mjs, which also stands in for `tailscale serve` on the Mac's invented tailnet
-/// name): pair with the «Aparatos» QR, the Face ID rules, the app switcher's cover over the scanner, the board, the
-/// file picker and a page's dialog, «Tu Mac no contesta», a link inside the door and its file field, a link out, a page
+/// name): pair with the «Aparatos» QR, the Face ID rules, the app switcher's cover over the scanner, «Tus
+/// tarjetas», the file picker and a page's dialog, «Tu Mac no contesta», a link inside the door and its file field, a link out, a page
 /// that navigates by itself and a session check that is redirected, «Salir», a code the door refuses, an entry page the
 /// Mac does not answer, pairing by code, a session the iPhone cannot keep, an «Entrar» left before the door's answer,
-/// pairing again after «Aparatos» revokes the app, and five minutes away from the board, from a Face ID prompt and from
+/// pairing again after «Aparatos» revokes the app, and five minutes away from «Tus tarjetas», from a Face ID prompt and from
 /// a session check. One journey, because a pairing is single-use and every later step needs the paired app.
 ///
 /// Whether Face ID was asked, the order of what the privacy cover and Face ID did, what the cover uncovered when it
@@ -24,7 +24,9 @@ final class JourneyTests: XCTestCase {
     private var app: XCUIApplication!
     private var control: Control!
 
-    private var board: XCUIElement { app.webViews.links["Mandar estado"].firstMatch }
+    /// «Tus tarjetas», the page the door opens a phone on: its bar links what is done, «Hechas», and no other page does.
+    private var cards: XCUIElement { app.webViews.links.matching(NSPredicate(format: "label BEGINSWITH 'Hechas'")).firstMatch }
+    private var sendStatement: XCUIElement { app.webViews.links["Mandar estado"].firstMatch }
     private var lockScreen: XCUIElement { app.descendants(matching: .any)["lock-screen"] }
     private var outage: XCUIElement { app.staticTexts["outage-title"] }
     private var pairTitle: XCUIElement { app.staticTexts["pair-title"] }
@@ -35,7 +37,7 @@ final class JourneyTests: XCTestCase {
     private var safari: XCUIApplication { XCUIApplication(bundleIdentifier: "com.apple.mobilesafari") }
 
     func testPairUnlockUseAndPairAgain() async throws {
-        // A failed check lets the later steps still run and report; each step past pairing opens the board itself.
+        // A failed check lets the later steps still run and report; each step past pairing opens «Tus tarjetas» itself.
         continueAfterFailure = true
         let port = ProcessInfo.processInfo.environment["FINCO_CONTROL_PORT"].flatMap(Int.init)
         control = Control(port: try XCTUnwrap(port, "the CI step passes FINCO_CONTROL_PORT"))
@@ -46,7 +48,7 @@ final class JourneyTests: XCTestCase {
         let qr = try XCTUnwrap(pair["url"] as? String, "«Aparatos» gives the QR's text")
         try await pairWithTheQR(qr)
         everyStartAsksFaceID()
-        try await theSwitcherShowsTheCoverOverTheBoard()
+        try await theSwitcherShowsTheCoverOverTheCards()
         try await aMacThatDoesNotAnswer()
         try await aDoorLinkAndItsFileField()
         try await theBoundariesOfAnInventedPage()
@@ -101,8 +103,8 @@ final class JourneyTests: XCTestCase {
         keep("06-face-cancelled")
         app.buttons["unlock-button"].tap()
         XCTAssertTrue(waitAsks(2, timeout: 30), "«Abrir con Face ID» asks again")
-        XCTAssertTrue(matchFace(until: board, timeout: 90), "a matching face opens the board inside the app")
-        keep("07-board")
+        XCTAssertTrue(matchFace(until: cards, timeout: 90), "a matching face opens «Tus tarjetas» inside the app")
+        keep("07-cards")
         let rows = try await devices()
         XCTAssertEqual(rows.filter { $0["estado"] as? String == "viva" }.count, 1, "«Aparatos» lists the app as one live browser: \(rows)")
     }
@@ -113,26 +115,25 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(lockScreen.exists, "the lock screen shows first")
         XCTAssertEqual(app.webViews.count, 0, "no page before Face ID passes")
         keep("08-locked-on-start")
-        XCTAssertTrue(matchFace(until: board, timeout: 90), "Face ID opens the board")
+        XCTAssertTrue(matchFace(until: cards, timeout: 90), "Face ID opens «Tus tarjetas»")
     }
 
-    private func theSwitcherShowsTheCoverOverTheBoard() async throws {
-        guard openBoard() else { return }
+    private func theSwitcherShowsTheCoverOverTheCards() async throws {
+        guard openCards() else { return }
         let before = asks(), lifted = lifts()
-        try await expectCoverInTheSwitcher("the board")
-        XCTAssertTrue(board.waitForExistence(timeout: 20), "coming back soon shows the same board")
+        try await expectCoverInTheSwitcher("«Tus tarjetas»")
+        XCTAssertTrue(cards.waitForExistence(timeout: 20), "coming back soon shows «Tus tarjetas» again")
         XCTAssertEqual(asks(), before, "a trip under five minutes does not ask Face ID")
         XCTAssertTrue(waitLifts(lifted + 1, timeout: 10), "coming back soon lifts the cover once")
-        XCTAssertEqual(uncovered(), "web 1", "it lifts over the same board")
+        XCTAssertEqual(uncovered(), "web 1", "it lifts over the same page")
     }
 
     private func aMacThatDoesNotAnswer() async throws {
-        guard openBoard() else { return }
+        guard openCards() else { return }
         let before = asks()
         _ = try await control.get("/door/stop")
-        let week = app.webViews.links["Tu semana"].firstMatch
-        XCTAssertTrue(week.waitForExistence(timeout: 10), "the board links «Tu semana»")
-        week.tap()
+        XCTAssertTrue(cards.waitForExistence(timeout: 10), "«Tus tarjetas» links «Hechas»")
+        cards.tap()
         XCTAssertTrue(outage.waitForExistence(timeout: 30), "a stopped door (502 from tailscale serve) shows «Tu Mac no contesta»")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "outage-check").count, 4,
                        "the screen lists the four things to check")
@@ -155,13 +156,13 @@ final class JourneyTests: XCTestCase {
         _ = try await control.get("/tailscale/pass")
         _ = try await control.get("/door/start")
         app.buttons["retry-button"].tap()
-        XCTAssertTrue(board.waitForExistence(timeout: 30), "trying again with the door back opens the board")
+        XCTAssertTrue(cards.waitForExistence(timeout: 30), "trying again with the door back opens «Tus tarjetas»")
         XCTAssertEqual(asks(), before, "trying again does not ask Face ID")
     }
 
     private func aDoorLinkAndItsFileField() async throws {
-        guard openBoard() else { return }
-        board.tap()
+        guard openTheBoard() else { return }
+        sendStatement.tap()
         XCTAssertTrue(app.webViews.staticTexts["Tus estados de cuenta"].firstMatch.waitForExistence(timeout: 30),
                       "«Mandar estado» opens «Tus estados de cuenta» inside the app")
         XCTAssertNotEqual(XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").state, .runningForeground,
@@ -207,7 +208,7 @@ final class JourneyTests: XCTestCase {
         XCTAssertEqual((after["pdfs"] as? [String])?.count, 1, "the tray still holds one PDF: \(after)")
     }
 
-    /// An invented page the test host serves in place of the board, and a redirect in place of the session check's
+    /// An invented page the test host serves in place of «Tus tarjetas», and a redirect in place of the session check's
     /// answer: the page's dialog under the app switcher's cover, a navigation the person did not tap, a link they tap
     /// to an invented address, and a session check that does not follow the redirect. No page of the household changes.
     private func theBoundariesOfAnInventedPage() async throws {
@@ -251,7 +252,7 @@ final class JourneyTests: XCTestCase {
     }
 
     private func signingOutAndPairingByCode() async throws {
-        guard openBoard() else { return }
+        guard openCards() else { return }
         let salir = app.webViews.buttons["Salir"].firstMatch
         XCTAssertTrue(reveal(salir, towardTheTop: true), "the door's pages offer «Salir»")
         salir.tap()
@@ -273,7 +274,7 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(denied.waitForExistence(timeout: 30), "a code the door did not draw shows the door's refusal")
         keep("22-entry-refused")
         XCTAssertEqual(asks(), 0, "a refused code asks no Face ID")
-        XCTAssertFalse(board.exists, "a refused code opens no board")
+        XCTAssertFalse(cards.exists, "a refused code does not open «Tus tarjetas»")
         let afterRefusal = try await states()
         XCTAssertEqual(afterRefusal, ["revocada"], "a refused code opens no session")
         app.buttons["entry-cancel"].tap()
@@ -305,7 +306,7 @@ final class JourneyTests: XCTestCase {
         XCTAssertEqual(retried, posted, "trying again sent no «Entrar» by itself")
         enter.tap()
         XCTAssertTrue(waitAsks(1, timeout: 30), "storing the new session asks Face ID")
-        XCTAssertTrue(matchFace(until: board, timeout: 90), "the right code pairs and opens the board")
+        XCTAssertTrue(matchFace(until: cards, timeout: 90), "the right code pairs and opens «Tus tarjetas»")
         keep("25-paired-by-code")
         let answered = try await entries(), paired = try await states()
         XCTAssertEqual(answered, posted + 1, "the door answered one «Entrar» for that code")
@@ -417,7 +418,7 @@ final class JourneyTests: XCTestCase {
         app.buttons["entry-cancel"].tap()
         XCTAssertTrue(pairTitle.waitForExistence(timeout: 10), "«Cancelar» leaves at once, before the door's answer")
         XCTAssertEqual(asks(), 0, "leaving asks no Face ID")
-        XCTAssertFalse(board.exists, "leaving opens no board")
+        XCTAssertFalse(cards.exists, "leaving does not open «Tus tarjetas»")
         XCTAssertFalse(notice.exists, "nothing is uncertain yet")
         XCTAssertEqual(leftWaiting(), 1, "the entry left waits off screen for the door's answer")
         keep("29-entrar-left")
@@ -489,7 +490,7 @@ final class JourneyTests: XCTestCase {
         XCTAssertEqual(steps.first, "raise", "the cover was up before anything else happened: \(steps)")
         XCTAssertEqual(order, ["paired", "deferred", "lift", "ask"],
                        "the pairing came under the cover, its Face ID waited, and was asked only once the cover lifted: \(steps)")
-        XCTAssertTrue(matchFace(until: board, timeout: 90), "the newer attempt pairs and opens the board")
+        XCTAssertTrue(matchFace(until: cards, timeout: 90), "the newer attempt pairs and opens «Tus tarjetas»")
         XCTAssertTrue(notice.exists, "the notice stays until the person reads it")
         keep("31-paired-after-a-left-entrar")
         for id in named {
@@ -498,7 +499,7 @@ final class JourneyTests: XCTestCase {
         }
         relaunch()
         XCTAssertTrue(waitAsks(1, timeout: 30))
-        XCTAssertTrue(matchFace(until: board, timeout: 90), "the newer pairing still opens the board")
+        XCTAssertTrue(matchFace(until: cards, timeout: 90), "the newer pairing still opens «Tus tarjetas»")
         XCTAssertTrue(notice.waitForExistence(timeout: 10), "the notice is still there after a relaunch")
         app.buttons["notice-dismiss"].tap()
         XCTAssertTrue(waitGone(notice, timeout: 10), "«Entendido» takes the notice away")
@@ -509,7 +510,7 @@ final class JourneyTests: XCTestCase {
     }
 
     private func fiveMinutesAway() async throws {
-        guard openBoard() else { return }
+        guard openCards() else { return }
         let before = asks(), lifted = lifts()
         XCUIDevice.shared.press(.home)
         try await Task.sleep(for: .seconds(305))
@@ -520,7 +521,7 @@ final class JourneyTests: XCTestCase {
         XCTAssertEqual(lifts(), lifted + 1, "the cover lifted once before Face ID was asked")
         XCTAssertEqual(uncovered(), "locked 0", "it lifted over the lock screen, with no page of the door in a window")
         keep("33-locked-after-five-minutes")
-        XCTAssertTrue(matchFace(until: board, timeout: 90), "Face ID opens the board again")
+        XCTAssertTrue(matchFace(until: cards, timeout: 90), "Face ID opens «Tus tarjetas» again")
     }
 
     /// Away five minutes from a Face ID prompt nobody answered: whatever that prompt says afterwards opens nothing.
@@ -538,12 +539,12 @@ final class JourneyTests: XCTestCase {
         keep("34-locked-after-five-minutes-face-id")
         // iOS may have cancelled the prompt while the app was away; then the person asks again.
         if app.staticTexts["lock-message"].waitForExistence(timeout: 5) { app.buttons["unlock-button"].tap() }
-        XCTAssertTrue(matchFace(until: board, timeout: 90), "Face ID opens the board")
-        XCTAssertGreaterThanOrEqual(asks(), 2, "the board opened on a Face ID asked after coming back, not the one from before")
+        XCTAssertTrue(matchFace(until: cards, timeout: 90), "Face ID opens «Tus tarjetas»")
+        XCTAssertGreaterThanOrEqual(asks(), 2, "«Tus tarjetas» opened on a Face ID asked after coming back, not the one from before")
     }
 
     /// Away five minutes while the app was still asking the Mac: the test host holds that session check until the app
-    /// locked, and its answer then opens nothing; the board opens only through the check of a new Face ID. The test
+    /// locked, and its answer then opens nothing; «Tus tarjetas» opens only through the check of a new Face ID. The test
     /// build waits longer than the five minutes for that answer, which the release build gives up on after 15 seconds.
     private func fiveMinutesAwayWhileTheMacIsAsked() async throws {
         app.terminate()
@@ -579,7 +580,7 @@ final class JourneyTests: XCTestCase {
         XCTAssertEqual(app.webViews.count, 0)
         XCTAssertEqual(asks(), 2)
         keep("36-late-check-opened-nothing")
-        XCTAssertTrue(matchFace(until: board, timeout: 90), "Face ID opens the board")
+        XCTAssertTrue(matchFace(until: cards, timeout: 90), "Face ID opens «Tus tarjetas»")
         let checksAfter = try await control.get("/probe")
         XCTAssertEqual(checksAfter["probes"] as? Int, probes + 2, "through a new session check")
     }
@@ -609,17 +610,32 @@ final class JourneyTests: XCTestCase {
         app.launch()
     }
 
-    /// The board, from a new start when the step before left the app elsewhere.
-    private func openBoard() -> Bool {
-        if board.exists { return true }
+    /// «Tus tarjetas», from a new start when the step before left the app elsewhere.
+    private func openCards() -> Bool {
+        if cards.exists { return true }
         relaunch()
         XCTAssertTrue(waitAsks(1, timeout: 30))
-        guard matchFace(until: board, timeout: 90) else {
-            keep("board-not-opened")
-            XCTFail("the board did not open, so this step cannot run")
+        guard matchFace(until: cards, timeout: 90) else {
+            keep("cards-not-opened")
+            XCTFail("«Tus tarjetas» did not open, so this step cannot run")
             return false
         }
         return true
+    }
+
+    /// The board, through the notice card that brings its headline to «Tus tarjetas», after every card that asks for
+    /// something: one card shows at a time, so the list shows them all.
+    private func openTheBoard() -> Bool {
+        guard openCards() else { return false }
+        let open = app.webViews.links["Abrir el tablero"].firstMatch
+        let all = app.webViews.links["Ver todas en lista"].firstMatch
+        if !open.exists && all.exists { all.tap() }
+        guard reveal(open) else {
+            XCTFail("«Tus tarjetas» carries the board's headline with «Abrir el tablero»")
+            return false
+        }
+        open.tap()
+        return sendStatement.waitForExistence(timeout: 30)
     }
 
     /// Taps the page's file field and returns the invented PDF as the system picker lists it.

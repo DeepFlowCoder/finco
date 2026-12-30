@@ -33,7 +33,7 @@
 //   /probe/release          it goes on to the door and its answer to the app: { delivered }
 //   /probe                  { probes, delivered }, the session checks that reached the stand-in and the held ones
 //                           whose answer reached the app
-//   /lab/on, /lab/off       the stand-in answers the board with an invented page (a dialog, a page that navigates by
+//   /lab/on, /lab/off       the stand-in answers «Tus tarjetas» with an invented page (a dialog, a page that navigates by
 //                           itself, a link to an invented address) and the session check with a redirect, so the
 //                           journey sees those boundaries without changing a page of the household: { lab }. Turning
 //                           it on starts its counts again.
@@ -42,7 +42,7 @@
 //                           page: { ended }, that process id; it refuses, ending nothing, for any other process
 //
 // The Mac's clock here is in another time zone than the iPhone's in the journey, so «Aparatos» and the app write the
-// same moment as two different times.
+// same moment as two different times, and on the household's own day, whole days from the iPhone's (below).
 //   node tests/herramientas/iphone-test-host.mjs --control-port 18094 --simulator <udid> --artifacts <folder>
 import { LIBRO_DE_PRUEBA } from "./hogar-de-prueba.mjs";
 // Before the door starts and before this process writes a time: both write the Mac's times in this zone.
@@ -54,9 +54,11 @@ import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { once } from "node:events";
+import { pathToFileURL } from "node:url";
 
 import { parseArgsCLI } from "../../scripts/lib/cli-args.mjs";
 import { judgeCover } from "./blank-cover.mjs";
+import { hoyLocal } from "../../scripts/lib/fecha-local.mjs";
 
 const BANDERAS = new Set(["control-port", "simulator", "artifacts"]);
 const APP = "io.github.deepflowcoder.finco";
@@ -111,8 +113,15 @@ const { IPHONE_APP } = await import("../../scripts/lib/app-local/contrato-aparat
 const { RUTAS } = await import("../../scripts/lib/app-local/contrato.mjs");
 const { paginaAparatos } = await import("../../scripts/lib/app-local/pantallas/aparatos.mjs");
 const { crearStubs, NOMBRE_SINT, CUENTA_SINT, RAIZ } = await import("./stubs-tablero.mjs");
-const { sembrarHogar } = await import("../fixtures/tablero-hogar/sembrar.mjs");
+const { sembrarHogar, HOY } = await import("../fixtures/tablero-hogar/sembrar.mjs");
 const PORT = IPHONE_APP.port;
+
+// The invented household's data ends on its own day, HOY, and «Tus tarjetas» brings the board's headline, the phone's
+// only way to the board and its «Mandar estado», on a day that data covers. This process and the door it starts run
+// on that day, moved by whole days before either writes a time, so both read one clock and the journey's minutes,
+// read on the iPhone's clock, still match the door's.
+process.env.FC_RELOJ_DIAS = String((Date.parse(`${HOY}T00:00:00Z`) - Date.parse(`${hoyLocal()}T00:00:00Z`)) / 86_400_000);
+await import("./reloj-corrido.mjs");
 
 const config = configuracionHogar({ hogar: true, raiz: base, "tailnet-host": NOMBRE_SINT });
 mkdirSync(config.datos, { mode: 0o700 });
@@ -130,7 +139,8 @@ const stub = (name, text) => { writeFileSync(join(stubs.bin, name), text, { mode
 stub("git", `#!/bin/sh\ncase "$1" in\ncat-file) echo tag;;\nrev-parse) echo ${SHA};;\nstatus) exit 0;;\n*) exit 99;;\nesac\n`);
 // No credential store of the runner is ever reached from the household's door.
 for (const name of ["security", "op"]) stub(name, "#!/bin/sh\necho credential-stub-invoked >&2\nexit 99\n");
-const doorEnv = { ...process.env, PATH: `${stubs.bin}:${process.env.PATH}`, HOME: join(base, "home") };
+const doorEnv = { ...process.env, PATH: `${stubs.bin}:${process.env.PATH}`, HOME: join(base, "home"),
+  NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import ${pathToFileURL(join(RAIZ, "tests", "herramientas", "reloj-corrido.mjs")).href}`.trim() };
 mkdirSync(doorEnv.HOME, { mode: 0o700 });
 const doorLog = createWriteStream(join(artifacts, "door.log"), { flags: "a" });
 

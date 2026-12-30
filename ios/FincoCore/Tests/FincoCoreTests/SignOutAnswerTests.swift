@@ -12,7 +12,7 @@ final class SignOutAnswerTests: XCTestCase {
     }
 
     func testAnyOtherAnswerLeavesTheCloseUnconfirmed() {
-        XCTAssertFalse(SessionProbe.signedOut(status: 303, location: "/tablero", door: door))
+        XCTAssertFalse(SessionProbe.signedOut(status: 303, location: "/tarjetas", door: door))
         XCTAssertFalse(SessionProbe.signedOut(status: 303, location: "http://otra.tail0000.ts.net:8094/entrar", door: door))
         XCTAssertFalse(SessionProbe.signedOut(status: 303, location: nil, door: door))
         XCTAssertFalse(SessionProbe.signedOut(status: 302, location: "/entrar", door: door))

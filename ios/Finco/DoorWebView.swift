@@ -123,8 +123,8 @@ struct DoorWebView: UIViewRepresentable {
             if !retired && MacOutage.failsTheLoad(error) { model.doorStoppedAnswering() }
         }
 
-        /// The page's process ended. The last page read comes back, or the board: the page shown may be the answer to a
-        /// form, such as «Mandar a la Mac», whose address only answers that form's POST.
+        /// The page's process ended. The last page read comes back, or «Tus tarjetas»: the page shown may be the answer to
+        /// a form, such as «Mandar a la Mac», whose address only answers that form's POST.
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             guard !retired else { return }
             webView.load(URLRequest(url: lastRead ?? door.home, timeoutInterval: 15))
