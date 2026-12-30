@@ -59,6 +59,7 @@ struct PairView: View {
             }
             .padding(24)
         }
+        .accessibilityIdentifier("pair-screen")
         .sheet(isPresented: $scanning) {
             ScanSheet(onCode: scanned, onDenied: {
                 scanning = false

@@ -12,19 +12,23 @@
 // The journey drives it through a control door on 127.0.0.1 (`--control-port`), GET only, JSON answers:
 //   /ready                  the door, the stand-in and the invented statement are in place
 //   /pair                   «Aparatos» opens a browser pairing for the captain: { url, code }, the QR's text and code
-//   /devices                «Aparatos»' browser rows: { rows: [{ id, persona, estado, motivo, creada }] }
+//   /devices                «Aparatos»' browser rows: { rows: [{ id, persona, estado, motivo, creada, emparejado }] },
+//                           `emparejado` being a live row's «Emparejado» cell as the Mac's «Aparatos» draws it
 //   /revoke, /revoke?id=…   «Aparatos» revokes every live browser row, or the one row named: { revoked }
 //   /door/stop, /door/start the door process itself; the stand-in answers 502 while it is down
 //   /tailscale/pass | refuse | hang   the stand-in forwards, refuses connections (Tailscale off) or never answers
 //   /switcher/mark, /switcher         the app switcher's picture of the app, saved after the mark, judged by
 //                                     blank-cover.mjs: { found, covered, differing, box, picture }
-//   /received               the PDFs that reached the household's statements tray: { pdfs }
+//   /received               the PDFs that reached the household's statements tray, and how many «Mandar a la Mac» the
+//                           door was sent: { pdfs, posts }
 //   /entries                «Entrar» as the door answered it: { posted, held, delivered }, how many it answered, whether
 //                           one answer waits at the stand-in, and how many held answers reached the app
 //   /entries/hold           the door's answer to the next «Entrar» waits at the stand-in, the session already open
 //   /entries/release        that answer goes on to the app: { delivered }
 //   /signout/refuse | pass  the stand-in answers the door's «Salir» with a 502, or forwards it
-//   /signout                { refused }, how many «Salir» the stand-in refused
+//   /signout/hold           the app's next «Salir» waits at the stand-in, before the door sees it
+//   /signout/release        it goes on to the door and its answer to the app: { delivered }
+//   /signout                { refused, held }, how many «Salir» the stand-in refused, and whether one waits
 //   /probe/hold             the next session check waits at the stand-in, before the door sees it
 //   /probe/release          it goes on to the door and its answer to the app: { delivered }
 //   /probe                  { probes, delivered }, the session checks that reached the stand-in and the held ones
@@ -34,9 +38,14 @@
 //                           journey sees those boundaries without changing a page of the household: { lab }. Turning
 //                           it on starts its counts again.
 //   /lab                    { redirected, followed }, the redirects the app received and the requests that followed one
+//   /page/end               ends the web content processes of the simulator, as iOS does to a page: { ended }
 //
+// The Mac's clock here is in another time zone than the iPhone's in the journey, so «Aparatos» and the app write the
+// same moment as two different times.
 //   node tests/herramientas/iphone-test-host.mjs --control-port 18094 --simulator <udid> --artifacts <folder>
 import { LIBRO_DE_PRUEBA } from "./hogar-de-prueba.mjs";
+// Before the door starts and before this process writes a time: both write the Mac's times in this zone.
+process.env.TZ = "America/Mexico_City";
 
 import { spawn, execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, createWriteStream } from "node:fs";
@@ -98,6 +107,8 @@ const { configuracionHogar } = await import("../../scripts/lib/hogar-receptor.mj
 const { guardarPersonas, sesionesDeHogar } = await import("../../scripts/lib/hogar-disco.mjs");
 const { aparatos } = await import("../../scripts/lib/acciones/aparatos.mjs");
 const { IPHONE_APP } = await import("../../scripts/lib/app-local/contrato-aparatos.mjs");
+const { RUTAS } = await import("../../scripts/lib/app-local/contrato.mjs");
+const { paginaAparatos } = await import("../../scripts/lib/app-local/pantallas/aparatos.mjs");
 const { crearStubs, NOMBRE_SINT, CUENTA_SINT, RAIZ } = await import("./stubs-tablero.mjs");
 const { sembrarHogar } = await import("../fixtures/tablero-hogar/sembrar.mjs");
 const PORT = IPHONE_APP.port;
@@ -165,11 +176,12 @@ const tailscale = (() => {
   let server = null;
   const sockets = new Set();
   const held = new Set();
-  const counts = { posted: 0, delivered: 0, followed: 0, redirected: 0, refused: 0, probes: 0, probesDelivered: 0 };
-  const switches = { lab: false, refuseSignOut: false, holdEntry: false, holdProbe: false };
-  // The answer to «Entrar» and the session check the journey holds, until it releases them.
+  const counts = { posted: 0, delivered: 0, followed: 0, redirected: 0, refused: 0, probes: 0, probesDelivered: 0, uploads: 0 };
+  const switches = { lab: false, refuseSignOut: false, holdEntry: false, holdProbe: false, holdSignOut: false };
+  // The answer to «Entrar», and the session check and «Salir» the journey holds, until it releases them.
   let heldEntry = null;
   let heldProbe = null;
+  let heldSignOut = null;
   const gateway = (res) => {
     res.writeHead(502, { "content-type": "text/plain; charset=utf-8" });
     res.end("502 Bad Gateway\n");
@@ -209,6 +221,7 @@ const tailscale = (() => {
     if (mode === "hang") { held.add(res); req.resume(); return; }
     const path = req.url.split("?")[0];
     if (req.method === "GET" && path === IPHONE_APP.probe) counts.probes++;
+    if (req.method === "POST" && path === RUTAS.estadosRecibirGuardar) counts.uploads++;
     if (path === REDIRECT_TARGET) {
       counts.followed++;
       req.resume();
@@ -231,6 +244,11 @@ const tailscale = (() => {
       counts.refused++;
       req.resume();
       return gateway(res);
+    }
+    if (switches.holdSignOut && req.method === "POST" && path === IPHONE_APP.signOut) {
+      switches.holdSignOut = false;
+      heldSignOut = { req, res, path };
+      return;
     }
     if (switches.holdEntry && req.method === "POST" && path === IPHONE_APP.entryPath) {
       switches.holdEntry = false;
@@ -264,6 +282,15 @@ const tailscale = (() => {
     if (whole) counts.probesDelivered++;
     return { delivered: whole };
   };
+  // An app that went before its «Salir» was answered never reaches the door with it: the session stays open there.
+  const releaseSignOut = async () => {
+    const out = heldSignOut;
+    if (!out) throw new Error("no «Salir» is held");
+    heldSignOut = null;
+    if (out.res.destroyed) return { delivered: false };
+    pass(out.req, out.res, out.path);
+    return { delivered: await reached(out.res) };
+  };
   const listen = async () => {
     if (server) return;
     server = createServer(forward);
@@ -286,7 +313,9 @@ const tailscale = (() => {
     switches,
     releaseEntry,
     releaseProbe,
+    releaseSignOut,
     entryHeld: () => heldEntry !== null,
+    signOutHeld: () => heldSignOut !== null,
     async set(next) {
       release();
       mode = next;
@@ -352,7 +381,34 @@ async function switcherPicture() {
   return { found: true, ...judgeCover(readFileSync(bmp)), picture: `switcher-${switcherCount}.png` };
 }
 
+// The simulator's processes are this runner's own. The web content processes of its pages are those whose parent is
+// that simulator's launchd_sim, which runs with the simulator's folder, named by its udid, on its command line. Only
+// the program itself counts: a shell whose command line holds both words is not it.
+function endPageProcesses() {
+  const rows = execFileSync("ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8", timeout: 30_000 }).split("\n")
+    .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)).filter(Boolean)
+    .map(([, pid, ppid, command]) => ({ pid: Number(pid), ppid: Number(ppid), command }));
+  const simulator = rows.find((row) => /^\S*\/launchd_sim\s/.test(row.command) && row.command.includes(args.simulator));
+  if (!simulator) throw new Error("the simulator's launchd_sim was not found");
+  const pages = rows.filter((row) => row.ppid === simulator.pid && /WebContent/.test(row.command));
+  for (const page of pages) process.kill(page.pid, "SIGKILL");
+  return { ended: pages.length };
+}
+
 // ---- the control door -------------------------------------------------------------------------------------------
+
+// The «Emparejado» cell of each live browser row, read from «Aparatos» as the Mac's window draws it: only a live row
+// carries its id, in its «Revocar» form.
+async function emparejadoEnAparatos() {
+  const estado = await aparatos.ver({ dir: config.dir, deps: { ...pairingDeps, cuentaPropia: async () => null } });
+  const cells = new Map();
+  for (const [, row] of paginaAparatos({ aparatos: estado }).matchAll(/<tr>(<td[\s\S]*?)<\/tr>/g)) {
+    const id = /name="id" value="([^"]+)"/.exec(row)?.[1];
+    const cell = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)][2]?.[1];
+    if (id && cell) cells.set(id, cell);
+  }
+  return cells;
+}
 
 const browserRows = () => sesionesDeHogar(config.dir, new Date())
   .map(({ id, persona, estado, motivo, creada }) => ({ id, persona, estado, motivo, creada }));
@@ -364,7 +420,10 @@ const ROUTES = {
     if (!r.ok) throw new Error(`«Aparatos» did not pair: ${r.motivo}`);
     return { url: r.emparejamiento.url, code: r.emparejamiento.codigo };
   },
-  "/devices": () => ({ rows: browserRows() }),
+  "/devices": async () => {
+    const emparejado = await emparejadoEnAparatos();
+    return { rows: browserRows().map((row) => ({ ...row, emparejado: emparejado.get(row.id) ?? null })) };
+  },
   "/revoke": (query) => {
     const named = query.get("id");
     const live = browserRows().filter((row) => row.estado === "viva" && (named === null || row.id === named));
@@ -387,7 +446,9 @@ const ROUTES = {
   "/entries/release": () => tailscale.releaseEntry(),
   "/signout/refuse": () => { tailscale.switches.refuseSignOut = true; return { signOut: "refused" }; },
   "/signout/pass": () => { tailscale.switches.refuseSignOut = false; return { signOut: "forwarded" }; },
-  "/signout": () => ({ refused: tailscale.counts.refused }),
+  "/signout/hold": () => { tailscale.switches.holdSignOut = true; return { hold: true }; },
+  "/signout/release": () => tailscale.releaseSignOut(),
+  "/signout": () => ({ refused: tailscale.counts.refused, held: tailscale.signOutHeld() }),
   "/probe/hold": () => { tailscale.switches.holdProbe = true; return { hold: true }; },
   "/probe/release": () => tailscale.releaseProbe(),
   "/probe": () => ({ probes: tailscale.counts.probes, delivered: tailscale.counts.probesDelivered }),
@@ -401,8 +462,9 @@ const ROUTES = {
   "/lab": () => ({ redirected: tailscale.counts.redirected, followed: tailscale.counts.followed }),
   "/received": () => {
     const tray = join(config.rutas.estados, "_bandeja");
-    return { pdfs: existsSync(tray) ? readdirSync(tray).filter((name) => name.endsWith(".pdf")) : [] };
+    return { pdfs: existsSync(tray) ? readdirSync(tray).filter((name) => name.endsWith(".pdf")) : [], posts: tailscale.counts.uploads };
   },
+  "/page/end": () => endPageProcesses(),
 };
 
 const control = createServer(async (req, res) => {

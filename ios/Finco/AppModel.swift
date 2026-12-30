@@ -51,6 +51,8 @@ final class AppModel {
     /// How many times this launch asked for Face ID; the test build shows it, because the simulator can answer a prompt
     /// faster than a UI test can see the lock screen.
     private(set) var unlockAsks = 0
+    /// How many of those were asked while the privacy cover was up, which none may be; the test build shows it.
+    private(set) var unlockAsksCovered = 0
     /// Sessions the door may have opened for this iPhone that it neither keeps nor saw closed, kept in the app's
     /// defaults until the person reads them.
     private(set) var notices: OpenSessionNotices
@@ -58,8 +60,10 @@ final class AppModel {
     /// phase and how many pages of the door its own walk of the windows found.
     private(set) var coverLifts = 0
     private(set) var lastUncovered = ""
-    /// How many session checks answered after the app had left the state that asked them; the test build shows it.
+    /// How many session checks answered after the app had left the state that asked them, and what the last of them
+    /// said, such as `alive`: the test build shows both, so that a check that failed is not taken for the door's answer.
     private(set) var staleChecks = 0
+    private(set) var lastStaleCheck = ""
     /// The entries the person left after «Entrar», alive off screen until the door's answer says what they opened.
     private var leftEntries: [UUID: EntryWebView.Coordinator] = [:]
     var entriesLeftWaiting: Int { leftEntries.count }
@@ -221,6 +225,7 @@ final class AppModel {
 
     private func authenticate() async {
         unlockAsks += 1
+        if covered { unlockAsksCovered += 1 }
         phase = .locked(message: nil)
         let started = operation
         let result: Result<StoredPairing, Error> = await Task.detached {
@@ -255,6 +260,7 @@ final class AppModel {
         let result = await SessionCheck.run(door: door, cookie: cookie)
         guard mine == operation else {
             staleChecks += 1
+            lastStaleCheck = Self.name(of: result)
             return
         }
         switch result {
@@ -265,6 +271,15 @@ final class AppModel {
             pairAgain()
         case .outage:
             phase = .outage(retry: .session)
+        }
+    }
+
+    private static func name(of result: ProbeResult) -> String {
+        switch result {
+        case .alive: return "alive"
+        case .outage: return "outage"
+        case .pairAgain(let reason): return "pair-again \(reason)"
+        case .door(let status): return "door \(status)"
         }
     }
 

@@ -47,9 +47,11 @@ struct RootView: View {
             if TestMode.on {
                 VStack {
                     Text("\(model.unlockAsks)").accessibilityIdentifier("unlock-asks")
+                    Text("\(model.unlockAsksCovered)").accessibilityIdentifier("unlock-asks-covered")
                     Text("\(model.coverLifts)").accessibilityIdentifier("cover-lifts")
                     Text(model.lastUncovered).accessibilityIdentifier("last-uncovered")
                     Text("\(model.staleChecks)").accessibilityIdentifier("stale-checks")
+                    Text(model.lastStaleCheck).accessibilityIdentifier("last-stale-check")
                     Text("\(model.entriesLeftWaiting)").accessibilityIdentifier("entries-left-waiting")
                 }
                 .font(.system(size: 1)).opacity(0.01).allowsHitTesting(false)
