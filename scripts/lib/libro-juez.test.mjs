@@ -120,7 +120,7 @@ const CONTROLES = [
   ["only the administrator manages people", /if \(actor\.rol !== "capitan"\) return no\("solo-administra"\);/, ESTADO, { persona: "hermana", via: "mac" }, { acto: "persona-anadir", nombre: "Eva" }],
   ["people are managed from the Mac", /if \(actor\.via !== "mac"\) return no\("solo-desde-la-mac"\);/, ESTADO, ADMIN_APP, { acto: "persona-anadir", nombre: "Eva" }],
   ["a confirmed payment is never corrected", /if \(!\["dicho", "no-lo-ve"\]\.includes\(p\.estado\)\) return no\("estado-no-permite"\);/, ESTADO, HERMANA, { acto: "pago-corregir", id: 2, ...PAGO }],
-  ["authorship belongs to the person of the book, not to an account", /a\.autor === fila\.autor/, { ...ESTADO, listaHogar: LISTA.map((p) => (p.persona === "hermana" ? { ...p, login: "intruso@ejemplo.test" } : p)) }, HERMANA, { acto: "gasto-retirar", id: 1 }],
+  ["authorship belongs to the person of the book, not to an account", /a\.firmas\.includes\(fila\.autor\)/, { ...ESTADO, listaHogar: LISTA.map((p) => (p.persona === "hermana" ? { ...p, login: "intruso@ejemplo.test" } : p)) }, HERMANA, { acto: "gasto-retirar", id: 1 }],
 ];
 for (const [nombre, patron, estado, actor, acto] of CONTROLES) {
   test(`falsifier: without «${nombre}» the guarded act passes`, async () => {
@@ -128,7 +128,7 @@ for (const [nombre, patron, estado, actor, acto] of CONTROLES) {
     const dir = mkdtempSync(join(tmpdir(), "libro-falsador-"));
     try {
       const fuente = readFileSync(new URL("./libro-juez.mjs", import.meta.url), "utf8");
-      const roto = fuente.replace(patron, patron.source.startsWith("a\\.autor") ? "true" : "");
+      const roto = fuente.replace(patron, patron.source.startsWith("a\\.firmas") ? "true" : "");
       assert.notEqual(roto, fuente, "the control's text was not found: the falsifier would prove nothing");
       copyFileSync(new URL("./libro-cuentas.mjs", import.meta.url), join(dir, "libro-cuentas.mjs"));
       writeFileSync(join(dir, "libro-juez.mjs"), roto);
@@ -142,5 +142,42 @@ test("a writer with no person in the book may note, and signs with their account
   const sinVinculo = { ...ESTADO, personas: ESTADO.personas.map((p) => (p.id === 3 ? { ...p, persona_hogar: null } : p)) };
   const r = juzgar(sinVinculo, HERMANO, { acto: "gasto-anotar", ...GASTO });
   assert.equal(r.ok, true);
-  assert.equal(r.escrituras[0].insertar.autor, ident("hermano"));
+  assert.equal(r.escrituras[0].insertar.autor, `c:${ident("hermano")}`);
+});
+
+test("an account never reads as a person of the book: «p:1» is a person, «c:p:1» an account", () => {
+  // The household's list can hold an id «p» and a login «1», whose identity text is «p:1», the signature of book person 1.
+  const lista = [...LISTA, { persona: "p", login: "1", rol: "escritura" }];
+  const estado = { ...ESTADO, listaHogar: lista };
+  const intruso = { persona: "p", via: "app" };
+  assert.equal(veredicto(juzgar(estado, intruso, { acto: "gasto-retirar", id: 1 })), "solo-autor-o-administra");
+  const anota = juzgar(estado, intruso, { acto: "gasto-anotar", ...GASTO });
+  assert.equal(anota.escrituras[0].insertar.autor, "c:p:1");
+});
+
+test("an account that signed before it was linked keeps its notes after the link, and the person's notes too", () => {
+  const cuenta = `c:${ident("hermano")}`;
+  const estado = { ...ESTADO, gastos: [{ id: 1, pagador_id: 2, centavos: 3000, estado: "anotado", autor: cuenta, partes: PARTES },
+    { id: 2, pagador_id: 2, centavos: 3000, estado: "anotado", autor: "p:3", partes: PARTES }] };
+  // HERMANO is linked to book person 3 in ESTADO: both the account's earlier note and the person's own note are theirs to withdraw.
+  assert.equal(veredicto(juzgar(estado, HERMANO, { acto: "gasto-retirar", id: 1 })), "ok");
+  assert.equal(veredicto(juzgar(estado, HERMANO, { acto: "gasto-retirar", id: 2 })), "ok");
+  // Another account's note is not theirs.
+  assert.equal(veredicto(juzgar({ ...estado, gastos: [{ ...estado.gastos[0], autor: `c:${ident("hermana")}` }] }, HERMANO, { acto: "gasto-retirar", id: 1 })), "solo-autor-o-administra");
+});
+
+test("the token follows the rows the person saw: a restored book with the same id and last history number differs", () => {
+  const acto = { acto: "gasto-anotar", ...GASTO };
+  const otra = { ...ESTADO, gastos: [{ ...ESTADO.gastos[0], centavos: 3001 }, ESTADO.gastos[1]] };
+  assert.notEqual(juzgar(ESTADO, ADMIN, acto).token, juzgar(otra, ADMIN, acto).token);
+});
+
+test("a person taken out of the book at zero is not charged again by correcting a payment that settled them", () => {
+  // Person 5 (retired) paid 600 to person 1 after owing 600; correcting that payment down to 100 would leave 500 owed again.
+  const e = { ...ESTADO, personas: ESTADO.personas.map((p) => (p.id === 5 ? { ...p, retirada_en: "2026-12-02T00:00:00.000Z" } : p)),
+    gastos: [{ id: 9, pagador_id: 1, centavos: 1200, estado: "anotado", autor: "p:1", partes: [{ persona_id: 1, peso: 1 }, { persona_id: 5, peso: 1 }] }],
+    pagos: [{ id: 9, de_id: 5, a_id: 1, centavos: 600, estado: "dicho", autor: "p:1" }] };
+  assert.equal(veredicto(juzgar(e, ADMIN, { acto: "pago-corregir", id: 9, centavos: 100, fecha: "2026-12-02" })), "personas-invalidas");
+  // The same amount is neutral and stays allowed.
+  assert.equal(veredicto(juzgar(e, ADMIN, { acto: "pago-corregir", id: 9, centavos: 600, fecha: "2026-12-03" })), "ok");
 });

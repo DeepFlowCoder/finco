@@ -30,14 +30,17 @@ const no = (motivo) => ({ ok: false, motivo });
  * A link names the id in the household's list together with the account that holds it. The list lets an id pass to
  * another account, and that pair is then another identity that inherits no link. Authorship is kept on the person of the
  * book («p:<id>»), which no account can take over: whoever the administrator links to that person is its author again.
- * A writer with no person in the book signs with the account pair, which does not survive a change of account.
+ * A writer with no person in the book signs with the account pair, which does not survive a change of account; when that
+ * account is later linked to a person, the notes it signed stay its own.
  */
 const identidadDe = (miembro) => `${miembro.persona}:${miembro.login}`;
+/** The two kinds of signature carry a prefix of their own, so no account can read as a book person: «p:<id>» and «c:<identity>». */
+const firmaDePersona = (p) => `p:${p.id}`, firmaDeCuenta = (identidad) => `c:${identidad}`;
 /** The book person is linked to an identity that is still in the household's list. */
 const vinculada = (e, p) => Boolean(p?.persona_hogar) && e.listaHogar.some((m) => identidadDe(m) === p.persona_hogar);
 const activa = (e, id) => e.personas.find((p) => p.id === id && !p.retirada_en);
 /** Author or administrator: the only ones who clarify, correct or withdraw. */
-const esAutorOAdmin = (a, fila) => a.rol === "capitan" || a.autor === fila.autor;
+const esAutorOAdmin = (a, fila) => a.rol === "capitan" || a.firmas.includes(fila.autor);
 const antes = (obj, campos) => Object.fromEntries(campos.map((c) => [c, obj[c] ?? null]));
 const CAMPOS_GASTO = ["fecha", "concepto", "centavos", "categoria", "pagador_id", "prueba", "recibo_ruta", "recibo_sha256", "estado"];
 
@@ -99,12 +102,15 @@ export function juzgar(e, actor, acto) {
   if (miembro) {
     const identidad = identidadDe(miembro);
     const suya = e.personas.find((p) => p.persona_hogar === identidad);
-    actual = { persona: actor.persona, via: actor.via, rol: miembro.rol, identidad, autor: suya ? `p:${suya.id}` : identidad };
+    const cuenta = firmaDeCuenta(identidad);
+    actual = { persona: actor.persona, via: actor.via, rol: miembro.rol, identidad, autor: suya ? firmaDePersona(suya) : cuenta, firmas: suya ? [firmaDePersona(suya), cuenta] : [cuenta] };
   }
   const r = decidir(e, actual, acto);
   if (!r.ok) return r;
-  // The token names what is written, who asked, which book and the revision of it the person saw: a repeat, a stale save or another book's save fails.
-  const token = createHash("sha256").update(JSON.stringify({ actor: identidadDe(miembro), libro: e.libroId, revision: e.revision, acto: acto.acto, escrituras: r.escrituras, historial: r.historial })).digest("hex");
+  // The token names what is written, who asked, which book and the state the person saw. A restored copy keeps the book's id and
+  // can repeat its last history number after a different history, so the rows themselves are part of what was seen.
+  const visto = createHash("sha256").update(JSON.stringify([e.personas, e.gastos, e.pagos, e.plantillas])).digest("hex");
+  const token = createHash("sha256").update(JSON.stringify({ actor: identidadDe(miembro), rol: miembro.rol, libro: e.libroId, revision: e.revision, visto, acto: acto.acto, escrituras: r.escrituras, historial: r.historial })).digest("hex");
   return { ...r, token };
 }
 
@@ -112,7 +118,7 @@ function decidir(e, actor, a) {
   if (e.tipo !== TIPO_LIBRO) return no("hogar-sin-libro");
   if (!actor) return no("sin-acceso");
   if (!ESCRIBEN.includes(actor.rol)) return no("rol-sin-permiso");
-  const con = (escrituras, objeto, objeto_id, detalle = {}) => ({ ok: true, escrituras, historial: { acto: a.acto, autor: actor.autor, objeto, objeto_id, detalle } });
+  const con = (escrituras, objeto, objeto_id, detalle = {}) => ({ ok: true, escrituras, historial: { acto: a.acto, autor: actor.autor, objeto, objeto_id, detalle: { ...detalle, origen: { persona: actor.persona, via: actor.via } } } });
   const gasto = () => e.gastos.find((g) => g.id === a.id);
   const pago = () => e.pagos.find((p) => p.id === a.id);
   const plantilla = () => e.plantillas.find((p) => p.id === a.id);
@@ -143,7 +149,7 @@ function decidir(e, actor, a) {
     case "persona-retirar": {
       const p = activa(e, a.id);
       if (!p) return no("persona-desconocida");
-      if (saldos(e).get(a.id) !== 0) return no("saldo-pendiente");
+      if (saldos(e).get(a.id) !== 0n) return no("saldo-pendiente");
       // The link is freed so its household person can be added again; the history keeps who it was.
       return con([{ tabla: "lc_persona", id: a.id, retirar: true }], "persona", a.id, { antes: antes(p, ["nombre", "peso", "persona_hogar"]) });
     }
@@ -271,20 +277,18 @@ function decidir(e, actor, a) {
 }
 
 /**
- * A payment of `centavos` between two people: a retired party may only be settled toward zero. Balances are worked out only
- * when a retired person is involved; `sinPago` leaves out the payment being corrected, whose old amount no longer stands.
+ * A payment of `centavos` between two people, new or the correction of `sinPago`: a retired party's real balance may only
+ * move toward zero (a correction that leaves it as it was is neutral). Balances are worked out only when a retired person is involved.
  */
 function liquidacionPermitida(e, de, para, centavos, sinPago) {
-  if (!de.retirada_en && !para.retirada_en) return true;
-  const s = saldos(sinPago === null ? e : { ...e, pagos: e.pagos.filter((x) => x.id !== sinPago) });
-  return puedeLiquidar(de, centavos, true, s) && puedeLiquidar(para, centavos, false, s);
-}
-
-/** Whether `p` may still be a party to a payment; a retired person only when it brings their balance toward zero. */
-function puedeLiquidar(p, centavos, paga, saldo) {
-  if (!p.retirada_en) return true;
-  const b = saldo.get(p.id) ?? 0;
-  return paga ? b < 0 && centavos <= -b : b > 0 && centavos <= b;
+  const retiradas = [de, para].filter((p) => p.retirada_en);
+  if (!retiradas.length) return true;
+  const antes = saldos(e);
+  const despues = saldos({ ...e, pagos: [...e.pagos.filter((x) => x.id !== sinPago), { de_id: de.id, a_id: para.id, centavos, estado: "dicho" }] });
+  return retiradas.every((p) => {
+    const b = antes.get(p.id) ?? 0n, d = despues.get(p.id) ?? 0n;
+    return b >= 0n ? d >= 0n && d <= b : d <= 0n && d >= b;
+  });
 }
 
 /** A link names an identity in the household's list, and nobody else in the book (retired people have none). Returns a reason or null. */

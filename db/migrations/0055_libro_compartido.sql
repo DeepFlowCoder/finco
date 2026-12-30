@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS lc_gasto (
   recibo_ruta   TEXT,                  -- relative to data/, inside the volume; derived from the hash, never typed
   recibo_sha256 TEXT,
   estado        TEXT    NOT NULL DEFAULT 'anotado' CHECK (estado IN ('anotado', 'en-duda', 'retirado')),
-  autor         TEXT    NOT NULL,      -- «p:<lc_persona id>» of the person who noted it, or the identity «<id>:<login>» when none
+  autor         TEXT    NOT NULL,      -- «p:<lc_persona id>» of the person who noted it, or «c:<id>:<login>» (the account) when none
   creado_en     TEXT    NOT NULL,
   CHECK ((recibo_ruta IS NULL) = (recibo_sha256 IS NULL)),
   CHECK ((prueba = 'con-recibo') = (recibo_ruta IS NOT NULL)),
@@ -88,7 +88,7 @@ CREATE TABLE IF NOT EXISTS lc_plantilla_parte (
 CREATE TABLE IF NOT EXISTS lc_historial (
   id        INTEGER PRIMARY KEY,
   en        TEXT NOT NULL,             -- ISO UTC
-  autor     TEXT NOT NULL,             -- «p:<lc_persona id>», or the identity «<id>:<login>» of the household's list when the actor has no person here
+  autor     TEXT NOT NULL,             -- «p:<lc_persona id>», or «c:<id>:<login>», the account of the household's list, when the actor has no person here
   acto      TEXT NOT NULL,
   objeto    TEXT NOT NULL CHECK (objeto IN ('persona', 'gasto', 'pago', 'plantilla')),
   objeto_id INTEGER NOT NULL,
@@ -102,6 +102,21 @@ CREATE TRIGGER IF NOT EXISTS lc_historial_sin_cambios BEFORE UPDATE ON lc_histor
 BEGIN SELECT RAISE(ABORT, 'lc_historial: solo se anade'); END;
 CREATE TRIGGER IF NOT EXISTS lc_historial_sin_borrar BEFORE DELETE ON lc_historial
 BEGIN SELECT RAISE(ABORT, 'lc_historial: solo se anade'); END;
+
+-- INSERT OR REPLACE swaps a row without firing a delete trigger: an id (or link) already taken is refused up front for the
+-- rows whose identity the book keeps, the same way the history is protected above.
+CREATE TRIGGER IF NOT EXISTS lc_libro_sin_reemplazo BEFORE INSERT ON lc_libro
+WHEN EXISTS (SELECT 1 FROM lc_libro) BEGIN SELECT RAISE(ABORT, 'lc_libro: no se reemplaza'); END;
+CREATE TRIGGER IF NOT EXISTS lc_persona_sin_reemplazo BEFORE INSERT ON lc_persona
+WHEN (NEW.id IS NOT NULL AND EXISTS (SELECT 1 FROM lc_persona WHERE id = NEW.id))
+  OR (NEW.persona_hogar IS NOT NULL AND EXISTS (SELECT 1 FROM lc_persona WHERE persona_hogar = NEW.persona_hogar))
+BEGIN SELECT RAISE(ABORT, 'lc_persona: no se reemplaza'); END;
+CREATE TRIGGER IF NOT EXISTS lc_gasto_sin_reemplazo BEFORE INSERT ON lc_gasto
+WHEN NEW.id IS NOT NULL AND EXISTS (SELECT 1 FROM lc_gasto WHERE id = NEW.id) BEGIN SELECT RAISE(ABORT, 'lc_gasto: no se reemplaza'); END;
+CREATE TRIGGER IF NOT EXISTS lc_pago_sin_reemplazo BEFORE INSERT ON lc_pago
+WHEN NEW.id IS NOT NULL AND EXISTS (SELECT 1 FROM lc_pago WHERE id = NEW.id) BEGIN SELECT RAISE(ABORT, 'lc_pago: no se reemplaza'); END;
+CREATE TRIGGER IF NOT EXISTS lc_plantilla_sin_reemplazo BEFORE INSERT ON lc_plantilla
+WHEN NEW.id IS NOT NULL AND EXISTS (SELECT 1 FROM lc_plantilla WHERE id = NEW.id) BEGIN SELECT RAISE(ABORT, 'lc_plantilla: no se reemplaza'); END;
 
 -- Nothing is deleted from the book: a row leaves by changing its state.
 CREATE TRIGGER IF NOT EXISTS lc_gasto_sin_borrar BEFORE DELETE ON lc_gasto BEGIN SELECT RAISE(ABORT, 'lc_gasto: no se borra'); END;

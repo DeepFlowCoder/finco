@@ -11,22 +11,30 @@ novedad_es: Un hogar puede ser de tipo «Libro compartido»: su propio libro gua
 
 ## red
 
-Each break was made once on a copy of the code and the named tests failed; the code was restored after each:
+Each break was made once on a copy of the code and the named test failed; the code was restored after each. Observed in the last round:
 
-- the token without the book's id: the «another book» test of the judge and of the disk module fail;
-- clarifying a doubted payment always back to `dicho`: the test that a confirmed payment stays uncorrectable fails;
-- no settlement check when a payment is corrected: the retired-person correction test fails;
-- publishing the receipt the request names instead of the one the write names: the persona/payment-act and kept-receipt tests fail;
-- authorship by account instead of by the book person: the identity test, the judge table rows for author acts and the falsifier fail;
-- a save that migrates before judging: the refused-save test fails (it finds the ledger changed).
+- the token without the rows the person saw: the restore test fails (a confirmation seen before a restore applies to the history that followed);
+- a signature of an account without its own prefix: the test that a writer with no person signs with their account fails;
+- the settlement check of a corrected payment left permissive: the test that a retired person is not charged again by a correction fails;
+- the share worked in Number instead of BigInt: the near-equal weights test fails (person 1 gets ...496 instead of ...495);
+- reading a receipt without refusing links: the plain-file test fails;
+- no protection against INSERT OR REPLACE on the person table: the swap test fails;
+- reading the book without checking the household's list: the access test fails;
+- saving without the lock of the list of people: the concurrent-revocation test fails;
+- a flag with no value accepted: the terminal flag test fails;
+- a start that refuses any existing ledger: the interrupted-start test fails;
+- the screen result ignored after a save: the terminal confirmation test fails;
+- amounts printed in cents without a unit: the terminal balances test fails.
 
-Earlier in this change: the token comparison replaced by false failed the repeated-save test, and removing the payer's remainder failed three cents tests. The judge's falsifier removes eleven named controls from a copy of the judge and asks that the guarded act then pass; it covers those controls only, not every one.
+The test that a writer with no person in the book may note was red against the previous judge, which answered `sin-persona-en-el-libro` for that act, and is green against the code now.
+
+Earlier in this change: the token without the book's id, a doubt clarified always back to `dicho`, no settlement check on correction, a receipt taken from the request, authorship by account, a save that migrates, the token comparison replaced by false and the payer's remainder removed each failed their named tests. The judge's falsifier removes eleven named controls from a copy of the judge and asks that the guarded act then pass; it covers those controls only, not every one.
 
 ## green
 
-- `node --test scripts/lib/libro-cuentas.test.mjs scripts/lib/libro-disco.test.mjs scripts/lib/libro-juez.test.mjs scripts/libro.test.mjs => 0 fail @ 5608deb5`: the 4,200 example gives +1,000, -200 and -800; cents are whole; each refusal names its closed reason; a repeated or stale save changes nothing; the history keeps what a correction replaced.
-- The fast batch passed in the pre-commit hook on the earlier version of this code; the final version is gated again before the push.
+- `node --test scripts/lib/libro-cuentas.test.mjs scripts/lib/libro-disco.test.mjs scripts/lib/libro-juez.test.mjs scripts/libro.test.mjs scripts/libro-ejecutable.test.mjs`: 0 fail on the code this receipt names; the 4,200 example is four purchases among three that give +1,000, -200 and -800, then settle to zero on disk; cents are whole; a restore point brings the rows back and an earlier confirmation is refused; each refusal names its closed reason.
+- The JPEG sample of the tests is assembled segment by segment and was not decoded by a viewer; the PDF sample was read by poppler's `pdfinfo`.
 
 ## note
 
-- FC-Entry 119, 120 and 121 record the decision. No real household was opened.
+- FC-Entry 119 to 123 record the decision. No real household was opened.

@@ -12,52 +12,62 @@ const de = (g, ids) => [...saldos({ personas: personas(...ids), gastos: [g], pag
 
 test("100.00 among three: 33.34 to the payer and 33.33 to each other", () => {
   // The payer's balance is what they paid minus their own share; the others owe their share.
-  assert.deepEqual(de(gasto(1, 2, 10000, iguales(1, 2, 3)), [1, 2, 3]), [[1, -3333], [2, 6666], [3, -3333]]);
+  assert.deepEqual(de(gasto(1, 2, 10000, iguales(1, 2, 3)), [1, 2, 3]), [[1, -3333n], [2, 6666n], [3, -3333n]]);
 });
 
 test("weights 1 and 2 over 100.01 keep every cent: the remainder goes to the payer", () => {
-  assert.deepEqual(de(gasto(1, 1, 10001, [{ persona_id: 1, peso: 1 }, { persona_id: 2, peso: 2 }]), [1, 2]), [[1, 6667], [2, -6667]]);
+  assert.deepEqual(de(gasto(1, 1, 10001, [{ persona_id: 1, peso: 1 }, { persona_id: 2, peso: 2 }]), [1, 2]), [[1, 6667n], [2, -6667n]]);
 });
 
 test("a payer outside the split leaves the remainder to the lowest id in the split", () => {
-  assert.deepEqual(de(gasto(1, 9, 10000, iguales(2, 3, 4)), [2, 3, 4, 9]), [[2, -3334], [3, -3333], [4, -3333], [9, 10000]]);
+  assert.deepEqual(de(gasto(1, 9, 10000, iguales(2, 3, 4)), [2, 3, 4, 9]), [[2, -3334n], [3, -3333n], [4, -3333n], [9, 10000n]]);
 });
 
 test("a one-cent expense among two is one cent, to the payer", () => {
-  assert.deepEqual(de(gasto(1, 2, 1, iguales(1, 2)), [1, 2]), [[1, 0], [2, 0]]);
+  assert.deepEqual(de(gasto(1, 2, 1, iguales(1, 2)), [1, 2]), [[1, 0n], [2, 0n]]);
 });
 
 test("the 4,200 example: three people, 1,400 each, gives +1,000, -200 and -800", () => {
   const estado = { personas: personas(1, 2, 3), pagos: [], gastos: [
     gasto(1, 1, 240000, iguales(1, 2, 3)), gasto(2, 2, 120000, iguales(1, 2, 3)), gasto(3, 3, 60000, iguales(1, 2, 3))] };
   const s = saldos(estado);
-  assert.deepEqual([...s], [[1, 100000], [2, -20000], [3, -80000]]);
-  assert.deepEqual(pagosMinimos(s), [{ de: 3, a: 1, centavos: 80000 }, { de: 2, a: 1, centavos: 20000 }]);
+  assert.deepEqual([...s], [[1, 100000n], [2, -20000n], [3, -80000n]]);
+  assert.deepEqual(pagosMinimos(s), [{ de: 3, a: 1, centavos: 80000n }, { de: 2, a: 1, centavos: 20000n }]);
 });
 
 test("en duda and retirado expenses never count", () => {
   const partes = iguales(1, 2);
   const s = saldos({ personas: personas(1, 2), pagos: [], gastos: [gasto(1, 1, 1000, partes, "en-duda"), gasto(2, 1, 2000, partes, "retirado"), gasto(3, 1, 400, partes)] });
-  assert.deepEqual([...s], [[1, 200], [2, -200]]);
+  assert.deepEqual([...s], [[1, 200n], [2, -200n]]);
 });
 
 test("a dicho payment counts (pago_cuenta al-decirlo); no-lo-ve and retirado do not", () => {
   const base = { personas: personas(1, 2), gastos: [gasto(1, 1, 1000, iguales(1, 2))] };
   const con = (estado) => [...saldos({ ...base, pagos: [{ de_id: 2, a_id: 1, centavos: 500, estado }] })];
-  assert.deepEqual(con("dicho"), [[1, 0], [2, 0]]);
-  assert.deepEqual(con("confirmado"), [[1, 0], [2, 0]]);
-  assert.deepEqual(con("no-lo-ve"), [[1, 500], [2, -500]]);
-  assert.deepEqual(con("retirado"), [[1, 500], [2, -500]]);
+  assert.deepEqual(con("dicho"), [[1, 0n], [2, 0n]]);
+  assert.deepEqual(con("confirmado"), [[1, 0n], [2, 0n]]);
+  assert.deepEqual(con("no-lo-ve"), [[1, 500n], [2, -500n]]);
+  assert.deepEqual(con("retirado"), [[1, 500n], [2, -500n]]);
 });
 
-test("the largest exact integer split by weights 3 and 1 loses no cent, where a Number product would", () => {
-  // 3 × 9007199254740991 is 27021597764222973, past 2^53, so a Number product rounds it. Worked by hand:
-  // shares floor(3T/4) = 6755399441055743 and floor(T/4) = 2251799813685247 leave 1 cent, which goes to the payer.
-  const s = saldos({ personas: personas(1, 2), pagos: [], gastos: [gasto(1, 1, Number.MAX_SAFE_INTEGER, [{ persona_id: 1, peso: 3 }, { persona_id: 2, peso: 1 }])] });
-  assert.deepEqual([...s], [[1, 2251799813685247], [2, -2251799813685247]]);
+test("the largest exact integer split by two near-equal weights gives each cent to the right person, where a Number product would not", () => {
+  // Worked by hand with exact integers: T = 9007199254740991 split by weights T and T-1, whose sum is 18014398509481981,
+  // gives each person floor(T·w / sum) = 4503599627370495 and leaves 1 cent, which goes to the payer (person 2).
+  // A Number product rounds 2^53-scale values and gives person 1 a share of 4503599627370496.
+  const T = Number.MAX_SAFE_INTEGER;
+  const s = saldos({ personas: personas(1, 2), pagos: [], gastos: [gasto(1, 2, T, [{ persona_id: 1, peso: T }, { persona_id: 2, peso: T - 1 }])] });
+  assert.deepEqual([...s], [[1, -4503599627370495n], [2, 4503599627370495n]]);
+});
+
+test("many admitted amounts add past 2^53 and balances are still read, kept exact", () => {
+  // Three expenses of the largest admitted amount, each paid by person 1 among persons 1 and 2: 1 is owed 3 × floor(T/2) cents.
+  const g = (id) => gasto(id, 1, Number.MAX_SAFE_INTEGER, iguales(1, 2));
+  const s = saldos({ personas: personas(1, 2), pagos: [], gastos: [g(1), g(2), g(3)] });
+  assert.deepEqual([...s], [[1, 13510798882111485n], [2, -13510798882111485n]]);
+  assert.deepEqual(pagosMinimos(s), [{ de: 2, a: 1, centavos: 13510798882111485n }]);
 });
 
 test("settle-up breaks ties by id and ends with everyone at zero", () => {
-  assert.deepEqual(pagosMinimos(new Map([[1, 500], [2, 500], [3, -500], [4, -500]])), [{ de: 3, a: 1, centavos: 500 }, { de: 4, a: 2, centavos: 500 }]);
-  assert.deepEqual(pagosMinimos(new Map([[1, 0], [2, 0]])), []);
+  assert.deepEqual(pagosMinimos(new Map([[1, 500n], [2, 500n], [3, -500n], [4, -500n]])), [{ de: 3, a: 1, centavos: 500n }, { de: 4, a: 2, centavos: 500n }]);
+  assert.deepEqual(pagosMinimos(new Map([[1, 0n], [2, 0n]])), []);
 });

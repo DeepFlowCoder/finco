@@ -370,8 +370,8 @@ export function migrarHogar(raiz, { alMover, antesDeCandados } = {}) {
  * belongs to the folders a migration has since emptied, so a writer that resolved its path before the move cannot
  * confirm a write into the old layout.
  */
-export function escribirEnHogar(rutas, acto, escribir) {
-  const candado = tomarCandados(rutas, { quien: "titular", dispositivo: "mac", via: "terminal", acto, entidad: "modelo" });
+export function escribirEnHogar(rutas, acto, escribir, origen = {}) {
+  const candado = tomarCandados(rutas, { quien: "titular", dispositivo: "mac", via: "terminal", acto, entidad: "modelo", ...origen });
   try { return escribir(); } finally { candado.liberar(); }
 }
 

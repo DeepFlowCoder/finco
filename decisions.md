@@ -642,3 +642,26 @@ zero, and that a link follows the person's identity and not their account.
 - The terminal door ships with this part, as FC-Entry 121 describes it.
 
 **GO:** the captain approved the new table and column, the approved permissions and shipping the terminal now, on the card that asked for them.
+
+## FC-Entry 123 — the shared book: two kinds of signature, balances kept exact, the state a confirmation saw, a recoverable start
+
+**Amends:** FC-Entry 121 and 122. Where they differ, this entry rules.
+
+- A signature carries the kind it is: `p:<person id>` for a person of the book and `c:<person id>:<login>` for an account with no person
+  here, so no account can read as a person. A writer who is a person signs as that person, and recognises both that signature and the one
+  their account made before it was linked, so linking the same account loses no earlier note. An account that changes still does not
+  inherit the notes of the account it replaced.
+- Balances stay exact integers (BigInt) until they are shown, and the terminal shows pesos with their cents, so any total the judge admits
+  can be read and settled. A retired person's balance may only move toward zero, for a new payment and for a corrected one alike; the real
+  balance before and after decides, and a correction that leaves it as it was is allowed.
+- A confirmation is bound to the rows the person saw as well as the book's id and last history number, because a restored copy keeps both
+  and may then hold another history. A save also takes the lock of the household's list of people, reads who may write inside it and
+  names the person and channel in the history.
+- Starting a book is one write under the locks of the ledger and of the kind file, and writes the kind last: a start that stopped halfway is
+  finished by running it again, and a ledger with no started book is never taken. The terminal resolves one household before it creates a
+  folder, refuses a flag without its value, and tells the person when its result could not be shown.
+- Reading a book needs a person the household's list holds. The rows whose identity the book keeps cannot be replaced by `INSERT OR REPLACE`.
+  A receipt is read and written only through plain files and real folders; a JPEG is accepted when its segments chain to a frame header and a
+  scan and it ends at its end marker, a PNG by its chunk checksums, a PDF by its header and end marker.
+
+**GO:** repairs of the review round on the code the captain's choices produced; no decision beyond FC-Entry 119 to 122.

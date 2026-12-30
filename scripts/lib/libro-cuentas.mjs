@@ -1,15 +1,11 @@
 // Libro compartido: the arithmetic. Pure; balances are derived on every read and never stored.
 // Money is whole cents. A share is the floor of the expense's cents by the person's weight over the weights' sum;
 // the cents that remain go to whoever paid, so every split adds back to the total.
-// Intermediates are BigInt: a product of cents and weight, or a sum of many balances, can pass 2^53 in a Number.
+// Everything is BigInt, balances included: the sum of many admitted amounts can pass 2^53, so a balance becomes a decimal
+// number only where it is shown.
 
 /** Payment states that count toward balances (`pago_cuenta` = al-decirlo: a payment counts as soon as its payer says it). */
 const PAGO_CUENTA = Object.freeze(["dicho", "confirmado"]);
-
-const aNumero = (n) => {
-  if (n > BigInt(Number.MAX_SAFE_INTEGER) || n < -BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("monto-fuera-de-rango");
-  return Number(n);
-};
 
 /**
  * @param {number} centavos
@@ -32,7 +28,7 @@ function repartir(centavos, partes, pagadorId) {
  * Positive = the others owe that person; negative = they owe. Anotado expenses and dicho or confirmado payments count;
  * en duda, retirado and no-lo-ve never do.
  * @param {{personas:{id:number}[], gastos:any[], pagos:any[]}} estado
- * @returns {Map<number, number>}
+ * @returns {Map<number, bigint>}
  */
 export function saldos(estado) {
   const s = new Map(estado.personas.map((p) => [p.id, 0n]));
@@ -47,21 +43,21 @@ export function saldos(estado) {
     sumar(p.de_id, BigInt(p.centavos));
     sumar(p.a_id, -BigInt(p.centavos));
   }
-  return new Map([...s].map(([id, c]) => [id, aNumero(c)]));
+  return s;
 }
 
 /**
  * Settle-up by greedy matching: the person who owes most pays the one owed most, until nobody owes. Ties go to the lowest id.
- * @param {Map<number, number>} s
- * @returns {{de:number, a:number, centavos:number}[]}
+ * @param {Map<number, bigint>} s
+ * @returns {{de:number, a:number, centavos:bigint}[]}
  */
 export function pagosMinimos(s) {
   const resto = new Map(s);
   const pasos = [];
-  const extremo = (signo) => [...resto].filter(([, c]) => c * signo > 0)
-    .sort((a, b) => (b[1] - a[1]) * signo || a[0] - b[0])[0];
-  for (let acreedor = extremo(1), deudor = extremo(-1); acreedor && deudor; acreedor = extremo(1), deudor = extremo(-1)) {
-    const c = Math.min(acreedor[1], -deudor[1]);
+  const extremo = (signo) => [...resto].filter(([, c]) => c * signo > 0n)
+    .sort((a, b) => { const d = (b[1] - a[1]) * signo; return d > 0n ? 1 : d < 0n ? -1 : a[0] - b[0]; })[0];
+  for (let acreedor = extremo(1n), deudor = extremo(-1n); acreedor && deudor; acreedor = extremo(1n), deudor = extremo(-1n)) {
+    const c = acreedor[1] < -deudor[1] ? acreedor[1] : -deudor[1];
     pasos.push({ de: deudor[0], a: acreedor[0], centavos: c });
     resto.set(acreedor[0], acreedor[1] - c);
     resto.set(deudor[0], deudor[1] + c);

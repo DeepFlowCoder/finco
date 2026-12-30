@@ -4,15 +4,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { chmodSync, mkdtempSync, rmSync, readFileSync, statSync, existsSync, readdirSync, writeFileSync, mkdirSync, copyFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, readFileSync, statSync, existsSync, readdirSync, writeFileSync, mkdirSync, copyFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { openLedger, migrate } from "./ledger.mjs";
-import { aplicar, simular, leerLibro, tipoDeHogar, fijarTipoDeHogar, prepararLibro } from "./libro-disco.mjs";
-import { saldos } from "./libro-cuentas.mjs";
+import { aplicar, simular, leerLibro, leerAcotado, iniciarLibro } from "./libro-disco.mjs";
+import { saldos, pagosMinimos } from "./libro-cuentas.mjs";
+import { crearPunto } from "./restauracion-disco.mjs";
+import { restaurarParaVersion } from "./version-restaurar.mjs";
+import { tomarCandados } from "./candado-escritura.mjs";
+import { retainedPath } from "./volumen-estado.mjs";
 import { esRetenido } from "./hogar-retenido.mjs";
 
 const MIGRACIONES = fileURLToPath(new URL("../../db/migrations", import.meta.url));
@@ -22,7 +27,16 @@ const LISTA = [{ persona: "titular", login: "ana@ejemplo.test", rol: "capitan" }
 const ident = (persona, lista = LISTA) => { const m = lista.find((p) => p.persona === persona); return `${m.persona}:${m.login}`; };
 const ADMIN = { persona: "titular", via: "mac" }, ADMIN_APP = { persona: "titular", via: "app" };
 const HERMANA = { persona: "hermana", via: "app" }, HERMANO = { persona: "hermano", via: "app" }, VE = { persona: "vigia", via: "app" };
-const PDF = Buffer.from("%PDF-1.4 invented receipt body\n%%EOF\n");
+/** A whole one-page PDF: objects, a cross-reference table with the true offsets, a trailer and the end marker (read with poppler's pdfinfo once). */
+const PDF = (() => {
+  const objetos = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 72 72] >>"];
+  let salida = "%PDF-1.4\n";
+  const posiciones = objetos.map((o, i) => { const en = salida.length; salida += `${i + 1} 0 obj\n${o}\nendobj\n`; return en; });
+  const xref = salida.length;
+  salida += `xref\n0 ${objetos.length + 1}\n0000000000 65535 f \n${posiciones.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}`;
+  salida += `trailer\n<< /Size ${objetos.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(salida, "latin1");
+})();
 
 /** The household's list of people as the household keeps it, so every save reads it at the moment of use. */
 function escribirLista(ctx, lista) {
@@ -30,14 +44,15 @@ function escribirLista(ctx, lista) {
   writeFileSync(join(ctx.dirHogar, "personas.json"), JSON.stringify(lista.map((p) => ({ persona: p.persona, login: p.login, nombre: p.persona, rol: p.rol }))), { mode: 0o600 });
 }
 
+/** The kind file as a household of either kind has it, written directly so a test can put a household in any state. */
+const fijarTipo = (dirConfig, tipo) => { mkdirSync(dirConfig, { recursive: true }); writeFileSync(join(dirConfig, "tipo-hogar.json"), JSON.stringify({ tipo }) + "\n"); };
+
 /** A household folder in the temp area with its migrated ledger, the kind set and the three siblings in the book. */
 function libro({ gente = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "libro-"));
-  mkdirSync(join(dir, "config")); mkdirSync(join(dir, "data/base_datos"), { recursive: true });
   const rutaLibro = join(dir, "data/base_datos/ledger.sqlite");
   const ctx = { rutaLibro, dirConfig: join(dir, "config"), dirHogar: join(dir, "data/hogar"), dirDatos: join(dir, "data") };
-  prepararLibro(ctx);
-  fijarTipoDeHogar(join(dir, "config"), "libro-compartido");
+  iniciarLibro(ctx, ADMIN);
   escribirLista(ctx, LISTA);
   let n = 0;
   const hacer = (actor, acto, c = ctx) => {
@@ -53,12 +68,78 @@ function libro({ gente = true } = {}) {
 const conLista = (l, lista) => { escribirLista(l.ctx, lista); return l.ctx; };
 const conLibro = (f, opciones) => async (t) => { const l = libro(opciones); try { await f(l, t); } finally { l.limpiar(); } };
 const gastoDe = (pagador, centavos, extra = {}) => ({ acto: "gasto-anotar", fecha: "2026-12-01", concepto: "Predial", categoria: "gasto.vivienda", centavos, pagador_id: pagador, prueba: "dicho", reparto: [1, 2, 3], ...extra });
-const saldosDe = (l) => [...saldos(leerLibro(l.ctx)).values()];
+const saldosDe = (l) => [...saldos(leerLibro(l.ctx, ADMIN)).values()];
 
-test("the 4,200 example through the acts gives +1,000, -200 and -800", conLibro((l) => {
-  for (const [quien, actor, c] of [[1, ADMIN, 240000], [2, HERMANA, 120000], [3, HERMANO, 60000]]) assert.ok(l.hacer(actor, gastoDe(quien, c)).ok);
-  assert.deepEqual(saldosDe(l), [100000, -20000, -80000]);
-  assert.equal(l.sql("SELECT * FROM lc_gasto_parte").length, 9);
+test("the 4,200 example through the acts: four purchases among three give +1,000, -200 and -800, and the settle-up leaves everyone at zero", conLibro(async (l) => {
+  for (const [quien, actor, c] of [[1, ADMIN, 240000], [2, HERMANA, 120000], [3, HERMANO, 30000], [3, HERMANO, 30000]]) assert.ok(l.hacer(actor, gastoDe(quien, c)).ok);
+  assert.deepEqual(saldosDe(l), [100000n, -20000n, -80000n]);
+  assert.equal(l.sql("SELECT * FROM lc_gasto_parte").length, 12);
+  const estado = leerLibro(l.ctx, ADMIN);
+  const pasos = pagosMinimos(saldos(estado));
+  assert.deepEqual(pasos, [{ de: 3, a: 1, centavos: 80000n }, { de: 2, a: 1, centavos: 20000n }]);
+  for (const { de, a, centavos } of pasos) assert.ok(l.hacer(de === 2 ? HERMANA : HERMANO, { acto: "pago-anotar", de_id: de, a_id: a, centavos: Number(centavos), fecha: "2026-12-05" }).ok);
+  assert.deepEqual(saldosDe(l), [0n, 0n, 0n]);
+}));
+
+test("a restore point brings back the book's rows; a confirmation seen before the restore never applies to the history that followed", conLibro(async (l) => {
+  assert.ok(l.hacer(ADMIN, gastoDe(1, 240000)).ok);
+  const punto = await crearPunto({ raizDatos: l.ctx.dirDatos, ahora: new Date("2026-12-01T12:00:00Z") });
+  assert.ok(l.hacer(ADMIN, gastoDe(1, 1000)).ok, "history that the restore will drop");
+  const visto = { acto: "pago-anotar", de_id: 2, a_id: 1, centavos: 500, fecha: "2026-12-02" };
+  const simulado = simular(l.ctx, HERMANA, visto);
+  assert.ok(simulado.ok);
+  const idAntes = l.sql("SELECT id FROM lc_libro")[0].id;
+  restaurarParaVersion(l.ctx.dirDatos, punto.id);
+  assert.equal(l.sql("SELECT count(*) AS n FROM lc_gasto")[0].n, 1, "the rows are the point's");
+  assert.equal(l.sql("SELECT id FROM lc_libro")[0].id, idAntes, "a restore keeps the book's id");
+  assert.ok(l.hacer(ADMIN, gastoDe(1, 2000)).ok, "another history takes the place of the dropped one, with the same last number");
+  assert.deepEqual(aplicar(l.ctx, HERMANA, visto, simulado.token), { ok: false, motivo: "simulacion-caducada" });
+  assert.equal(l.sql("SELECT count(*) AS n FROM lc_pago")[0].n, 0);
+}));
+
+test("only someone the household's list holds reads the book, and the list is read at that moment", conLibro((l) => {
+  assert.ok(leerLibro(l.ctx, VE).personas.length, "a reader reads");
+  assert.throws(() => leerLibro(l.ctx, { persona: "otra", via: "app" }), { motivo: "sin-acceso" });
+  assert.throws(() => leerLibro(l.ctx, undefined), { motivo: "sin-acceso" });
+  escribirLista(l.ctx, LISTA.filter((p) => p.persona !== "vigia"));
+  assert.throws(() => leerLibro(l.ctx, VE), { motivo: "sin-acceso" }, "a revoked reader is out at once");
+  escribirLista(l.ctx, []);
+  assert.throws(() => leerLibro(l.ctx, ADMIN), { motivo: "sin-acceso" }, "an empty list admits nobody");
+}));
+
+test("a save waits for no one: while the list of people is being changed it refuses, and the ledger is untouched", conLibro((l) => {
+  const acto = gastoDe(1, 1000), s = simular(l.ctx, HERMANA, acto);
+  const candado = tomarCandados([retainedPath(join(l.ctx.dirHogar, "personas.json"))], { quien: "titular", dispositivo: "mac" });
+  try { assert.throws(() => aplicar(l.ctx, HERMANA, acto, s.token), { codigo: "escritura-en-curso" }); } finally { candado.liberar(); }
+  assert.equal(l.sql("SELECT count(*) AS n FROM lc_gasto")[0].n, 0);
+  assert.ok(aplicar(l.ctx, HERMANA, acto, s.token).ok);
+}));
+
+test("the history names the person and the channel the transport verified", conLibro((l) => {
+  assert.ok(l.hacer(HERMANA, gastoDe(2, 1000)).ok);
+  assert.deepEqual(JSON.parse(l.sql("SELECT detalle FROM lc_historial").at(-1).detalle).origen, { persona: "hermana", via: "app" });
+}));
+
+test("INSERT OR REPLACE never swaps a person, an expense, a payment, a template or the book's identity", conLibro((l) => {
+  assert.ok(l.hacer(ADMIN, gastoDe(1, 1000)).ok);
+  assert.ok(l.hacer(HERMANA, { acto: "pago-anotar", de_id: 2, a_id: 1, centavos: 100, fecha: "2026-12-02" }).ok);
+  assert.ok(l.hacer(ADMIN, { acto: "plantilla-crear", concepto: "Luz", categoria: "gasto.servicios", centavos: 100, cadencia: "mensual" }).ok);
+  const antes = ["lc_persona", "lc_gasto", "lc_pago", "lc_plantilla", "lc_libro"].map((t) => JSON.stringify(l.sql(`SELECT * FROM ${t}`)));
+  assert.throws(() => l.exec("INSERT OR REPLACE INTO lc_persona (id, nombre) VALUES (1, 'otra')"), /no se reemplaza/);
+  assert.throws(() => l.exec("INSERT OR REPLACE INTO lc_persona (nombre, persona_hogar) VALUES ('otra', '" + ident("hermana") + "')"), /no se reemplaza/, "nor through the link");
+  assert.throws(() => l.exec("INSERT OR REPLACE INTO lc_gasto (id, fecha, concepto, centavos, categoria, pagador_id, prueba, autor, creado_en) VALUES (1, '2026-12-01', 'x', 1, 'c', 1, 'dicho', 'x', 'x')"), /no se reemplaza/);
+  assert.throws(() => l.exec("INSERT OR REPLACE INTO lc_pago (id, de_id, a_id, centavos, fecha, autor, creado_en) VALUES (1, 1, 2, 1, '2026-12-01', 'x', 'x')"), /no se reemplaza/);
+  assert.throws(() => l.exec("INSERT OR REPLACE INTO lc_plantilla (id, concepto, centavos, cadencia, categoria, autor, creado_en) VALUES (1, 'x', 1, 'mensual', 'c', 'x', 'x')"), /no se reemplaza/);
+  assert.throws(() => l.exec("INSERT OR REPLACE INTO lc_libro (unica, id) VALUES (1, '" + "f".repeat(32) + "')"), /no se reemplaza/);
+  assert.deepEqual(["lc_persona", "lc_gasto", "lc_pago", "lc_plantilla", "lc_libro"].map((t) => JSON.stringify(l.sql(`SELECT * FROM ${t}`))), antes, "the original rows are still there");
+}));
+
+test("a payment that settles a retired person may not be corrected into a new debt for them, and an unchanged amount is neutral", conLibro((l) => {
+  assert.ok(l.hacer(ADMIN, gastoDe(1, 1200, { reparto: [1, 3] })).ok);
+  assert.ok(l.hacer(HERMANO, { acto: "pago-anotar", de_id: 3, a_id: 1, centavos: 600, fecha: "2026-12-02" }).ok);
+  assert.ok(l.hacer(ADMIN, { acto: "persona-retirar", id: 3 }).ok);
+  assert.deepEqual(l.hacer(ADMIN, { acto: "pago-corregir", id: 1, centavos: 100, fecha: "2026-12-03" }), { ok: false, motivo: "personas-invalidas" });
+  assert.ok(l.hacer(ADMIN, { acto: "pago-corregir", id: 1, centavos: 600, fecha: "2026-12-03" }).ok);
 }));
 
 test("a refused act writes no row and no history; a saved act writes one history row with its revision", conLibro((l) => {
@@ -69,7 +150,7 @@ test("a refused act writes no row and no history; a saved act writes one history
   assert.equal(l.sql("SELECT * FROM lc_gasto").length, 0);
   assert.equal(l.sql("SELECT * FROM lc_historial").length, antes);
   assert.ok(l.hacer(ADMIN, gastoDe(1, 1000)).ok);
-  assert.deepEqual(l.sql("SELECT * FROM lc_historial").at(-1), { id: antes + 1, en: "2026-12-01T10:00:03.000Z", autor: "p:1", acto: "gasto-anotar", objeto: "gasto", objeto_id: 1, detalle: '{"centavos":1000}' });
+  assert.deepEqual(l.sql("SELECT * FROM lc_historial").at(-1), { id: antes + 1, en: "2026-12-01T10:00:03.000Z", autor: "p:1", acto: "gasto-anotar", objeto: "gasto", objeto_id: 1, detalle: '{"centavos":1000,"origen":{"persona":"titular","via":"mac"}}' });
 }));
 
 test("saving the same simulation twice saves it once; a simulation older than another save is refused", conLibro((l) => {
@@ -97,10 +178,10 @@ test("simulating writes nothing", conLibro((l) => {
 test("a doubt takes the expense out of the balances and its author's clarification puts it back", conLibro((l) => {
   l.hacer(HERMANA, gastoDe(2, 3000));
   assert.ok(l.hacer(HERMANO, { acto: "gasto-dudar", id: 1 }).ok);
-  assert.deepEqual(saldosDe(l), [0, 0, 0]);
+  assert.deepEqual(saldosDe(l), [0n, 0n, 0n]);
   assert.deepEqual(l.hacer(HERMANO, { acto: "gasto-aclarar", id: 1 }), { ok: false, motivo: "solo-autor-o-administra" });
   assert.ok(l.hacer(HERMANA, { acto: "gasto-aclarar", id: 1 }).ok);
-  assert.deepEqual(saldosDe(l), [-1000, 2000, -1000]);
+  assert.deepEqual(saldosDe(l), [-1000n, 2000n, -1000n]);
 }));
 
 test("a payment: only the receiver answers; «Ya me pagó» is born confirmed and counts once", conLibro((l) => {
@@ -109,14 +190,14 @@ test("a payment: only the receiver answers; «Ya me pagó» is born confirmed an
   assert.ok(l.hacer(HERMANA, pago).ok);
   assert.deepEqual(l.hacer(HERMANO, { acto: "pago-confirmar", id: 1 }), { ok: false, motivo: "solo-quien-recibe" });
   assert.deepEqual(l.hacer(HERMANA, { acto: "pago-confirmar", id: 1 }), { ok: false, motivo: "solo-quien-recibe" });
-  assert.deepEqual(saldosDe(l), [-500, 500, 0], "a dicho payment already counts");
+  assert.deepEqual(saldosDe(l), [-500n, 500n, 0n], "a dicho payment already counts");
   assert.ok(l.hacer(ADMIN, { acto: "pago-no-lo-ve", id: 1 }).ok);
-  assert.deepEqual(saldosDe(l), [0, 0, 0], "no lo ve stops counting");
+  assert.deepEqual(saldosDe(l), [0n, 0n, 0n], "no lo ve stops counting");
   const recibido = { acto: "pago-recibido", de_id: 3, a_id: 2, centavos: 700, fecha: "2026-12-02" };
   assert.deepEqual(l.hacer(HERMANO, recibido), { ok: false, motivo: "solo-quien-recibe" });
   assert.ok(l.hacer(HERMANA, recibido).ok);
   assert.equal(l.sql("SELECT estado FROM lc_pago WHERE id = 2")[0].estado, "confirmado");
-  assert.deepEqual(saldosDe(l), [0, -700, 700], "counted once, not twice");
+  assert.deepEqual(saldosDe(l), [0n, -700n, 700n], "counted once, not twice");
 }));
 
 test("the administrator confirms, and only confirms, for a receiver with no link; the history says so", conLibro((l) => {
@@ -168,9 +249,9 @@ test("correcting only the concept keeps the frozen weights and the history keeps
 test("a correction of a payment and of a person keep their before and after", conLibro((l) => {
   l.hacer(HERMANA, { acto: "pago-anotar", de_id: 2, a_id: 1, centavos: 500, fecha: "2026-12-02" });
   assert.ok(l.hacer(HERMANA, { acto: "pago-corregir", id: 1, centavos: 600, fecha: "2026-12-03" }).ok);
-  assert.deepEqual(JSON.parse(l.sql("SELECT detalle FROM lc_historial").at(-1).detalle), { antes: { centavos: 500, fecha: "2026-12-02", estado: "dicho" }, despues: { centavos: 600, fecha: "2026-12-03", estado: "dicho" } });
+  assert.deepEqual(JSON.parse(l.sql("SELECT detalle FROM lc_historial").at(-1).detalle), { antes: { centavos: 500, fecha: "2026-12-02", estado: "dicho" }, despues: { centavos: 600, fecha: "2026-12-03", estado: "dicho" }, origen: { persona: "hermana", via: "app" } });
   assert.ok(l.hacer(ADMIN, { acto: "persona-cambiar", id: 2, peso: 3 }).ok);
-  assert.deepEqual(JSON.parse(l.sql("SELECT detalle FROM lc_historial").at(-1).detalle), { antes: { peso: 1 }, despues: { peso: 3 } });
+  assert.deepEqual(JSON.parse(l.sql("SELECT detalle FROM lc_historial").at(-1).detalle), { antes: { peso: 1 }, despues: { peso: 3 }, origen: { persona: "titular", via: "mac" } });
 }));
 
 test("a split left out goes among everyone in the book; an empty one is refused", conLibro((l) => {
@@ -222,23 +303,29 @@ test("SQL itself refuses fractional amounts and weights", conLibro((l) => {
 }));
 
 test("a household of the other kind refuses every act", conLibro((l) => {
-  fijarTipoDeHogar(l.ctx.dirConfig, "finanzas");
+  fijarTipo(l.ctx.dirConfig, "finanzas");
   assert.deepEqual(simular(l.ctx, ADMIN, gastoDe(1, 1000)), { ok: false, motivo: "hogar-sin-libro" });
 }));
 
-test("the kind: no file is finances; a damaged or unknown file stops instead of passing for finances; the write replaces it whole", conLibro((l) => {
+test("the kind: no file is finances; a damaged or unknown file stops instead of passing for finances; starting a book writes the file whole", conLibro((l) => {
   const vacio = mkdtempSync(join(tmpdir(), "libro-tipo-"));
   try {
-    assert.equal(tipoDeHogar(vacio), "finanzas");
+    const c = { ...l.ctx, dirConfig: vacio };
+    assert.throws(() => leerLibro(c, ADMIN), { motivo: "hogar-sin-libro" });
     writeFileSync(join(vacio, "tipo-hogar.json"), '{"tipo":"libro-comp');
-    assert.throws(() => tipoDeHogar(vacio), /tipo-de-hogar-ilegible/);
+    assert.throws(() => leerLibro(c, ADMIN), { motivo: "tipo-de-hogar-ilegible" });
+    assert.deepEqual(aplicar(c, ADMIN, gastoDe(1, 1000), "0".repeat(64)), { ok: false, motivo: "tipo-de-hogar-ilegible" });
     writeFileSync(join(vacio, "tipo-hogar.json"), '{"tipo":"otro"}');
-    assert.throws(() => tipoDeHogar(vacio), /tipo-de-hogar-ilegible/);
-    fijarTipoDeHogar(vacio, "libro-compartido");
-    assert.equal(tipoDeHogar(vacio), "libro-compartido");
-    assert.deepEqual(readdirSync(vacio), ["tipo-hogar.json"], "no temporary file is left");
-    assert.equal(statSync(join(vacio, "tipo-hogar.json")).mode & 0o777, 0o600);
-    assert.throws(() => fijarTipoDeHogar(vacio, "otro"), /tipo-invalido/);
+    assert.throws(() => leerLibro(c, ADMIN), { motivo: "tipo-de-hogar-ilegible" });
+    const nuevo = mkdtempSync(join(tmpdir(), "libro-nuevo-"));
+    try {
+      const n = { rutaLibro: join(nuevo, "data/base_datos/ledger.sqlite"), dirConfig: join(nuevo, "config"), dirHogar: join(nuevo, "data/hogar"), dirDatos: join(nuevo, "data") };
+      iniciarLibro(n, ADMIN);
+      assert.deepEqual(readdirSync(n.dirConfig), ["tipo-hogar.json"], "no temporary file is left");
+      assert.equal(statSync(join(n.dirConfig, "tipo-hogar.json")).mode & 0o777, 0o600);
+      assert.deepEqual(JSON.parse(readFileSync(join(n.dirConfig, "tipo-hogar.json"), "utf8")), { tipo: "libro-compartido" });
+      assert.throws(() => iniciarLibro(n, ADMIN), { motivo: "hogar-ya-existe" }, "a started book is not started again");
+    } finally { rmSync(nuevo, { recursive: true, force: true }); }
   } finally { rmSync(vacio, { recursive: true, force: true }); }
 }));
 
@@ -288,14 +375,14 @@ test("a ledger copied as a restore point carries the book's rows", conLibro((l) 
 
 test("anyone who writes may doubt a payment; it stops counting until its author or the administrator clarifies it", conLibro((l) => {
   l.hacer(HERMANA, { acto: "pago-anotar", de_id: 2, a_id: 1, centavos: 500, fecha: "2026-12-02" });
-  assert.deepEqual(saldosDe(l), [-500, 500, 0]);
+  assert.deepEqual(saldosDe(l), [-500n, 500n, 0n]);
   assert.deepEqual(l.hacer(VE, { acto: "pago-dudar", id: 1 }), { ok: false, motivo: "rol-sin-permiso" });
   assert.ok(l.hacer(HERMANO, { acto: "pago-dudar", id: 1 }).ok);
-  assert.deepEqual(saldosDe(l), [0, 0, 0], "a doubt is not the receiver's «no lo veo», and it does not count");
+  assert.deepEqual(saldosDe(l), [0n, 0n, 0n], "a doubt is not the receiver's «no lo veo», and it does not count");
   assert.deepEqual(l.hacer(HERMANO, { acto: "pago-aclarar", id: 1 }), { ok: false, motivo: "solo-autor-o-administra" });
   assert.deepEqual(l.hacer(HERMANA, { acto: "pago-corregir", id: 1, centavos: 600, fecha: "2026-12-02" }), { ok: false, motivo: "estado-no-permite" });
   assert.ok(l.hacer(HERMANA, { acto: "pago-aclarar", id: 1 }).ok);
-  assert.deepEqual(saldosDe(l), [-500, 500, 0]);
+  assert.deepEqual(saldosDe(l), [-500n, 500n, 0n]);
   assert.equal(l.sql("SELECT estado FROM lc_pago")[0].estado, "dicho");
 }));
 
@@ -303,16 +390,16 @@ test("someone taken out of the book can be paid off but never charged anew", con
   l.hacer(HERMANA, gastoDe(2, 3000));
   l.hacer(HERMANO, { acto: "pago-anotar", de_id: 3, a_id: 2, centavos: 1000, fecha: "2026-12-02" });
   l.hacer(HERMANA, { acto: "pago-recibido", de_id: 1, a_id: 2, centavos: 1000, fecha: "2026-12-02" });
-  assert.deepEqual(saldosDe(l), [0, 0, 0]);
+  assert.deepEqual(saldosDe(l), [0n, 0n, 0n]);
   assert.ok(l.hacer(ADMIN, { acto: "persona-retirar", id: 3 }).ok);
   // Their payment is clarified away after the fact: the debt comes back to someone who is no longer in the book.
   assert.ok(l.hacer(HERMANO, { acto: "pago-dudar", id: 1 }).ok);
-  assert.deepEqual(saldosDe(l), [0, 1000, -1000]);
+  assert.deepEqual(saldosDe(l), [0n, 1000n, -1000n]);
   const paga = (centavos) => ({ acto: "pago-anotar", de_id: 3, a_id: 2, centavos, fecha: "2026-12-03" });
   assert.deepEqual(l.hacer(ADMIN, paga(1001)), { ok: false, motivo: "personas-invalidas" }, "no more than they owe");
   assert.deepEqual(l.hacer(ADMIN, { acto: "pago-anotar", de_id: 2, a_id: 3, centavos: 100, fecha: "2026-12-03" }), { ok: false, motivo: "personas-invalidas" }, "never a payment that deepens the debt");
   assert.ok(l.hacer(ADMIN, paga(1000)).ok);
-  assert.deepEqual(saldosDe(l), [0, 0, 0]);
+  assert.deepEqual(saldosDe(l), [0n, 0n, 0n]);
   assert.deepEqual(l.hacer(ADMIN, gastoDe(3, 100)), { ok: false, motivo: "pagador-invalido" }, "an expense still needs people in the book");
 }));
 
@@ -341,8 +428,15 @@ function png({ cortar = 0, estropear = false } = {}) {
   const todo = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), trozo("IHDR", ihdr), trozo("IDAT", deflateSync(Buffer.from([0, 255]))), trozo("IEND", Buffer.alloc(0))]);
   return todo.subarray(0, todo.length - cortar);
 }
-/** A JPEG skeleton with its start, a scan and its end: enough to be whole, not to be decoded. */
-const jpg = (conFin = true) => Buffer.concat([Buffer.from("ffd8ffe000104a46494600010100000100010000", "hex"), Buffer.from("ffda000c03010002110311003f00", "hex"), Buffer.alloc(8, 0x55), Buffer.from(conFin ? "ffd9" : "0000", "hex")]);
+/**
+ * A baseline 8×8 grey JPEG assembled segment by segment: quantization table, frame header, two one-code Huffman tables, a scan
+ * of one flat block and the end marker. Without `conFin` the end marker is missing, as in a cut file.
+ */
+const jpg = (conFin = true) => Buffer.concat([
+  Buffer.from("ffd8", "hex"), Buffer.from("ffdb0043", "hex"), Buffer.alloc(1, 0), Buffer.alloc(64, 1),
+  Buffer.from("ffc0000b08000800080101110" + "0", "hex"),
+  Buffer.from("ffc40014" + "00" + "01" + "00".repeat(15) + "00", "hex"), Buffer.from("ffc40014" + "10" + "01" + "00".repeat(15) + "00", "hex"),
+  Buffer.from("ffda0008010100003f00", "hex"), Buffer.from("3f", "hex"), Buffer.from(conFin ? "ffd9" : "0000", "hex")]);
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 
 test("a whole PNG and a whole JPEG are kept; a cut, a patched or an oversized file is refused before anything is written", conLibro((l) => {
@@ -379,18 +473,18 @@ test("a refused save leaves the ledger as it was: a household of finances and a 
     const rutaLibro = join(dir, "data/base_datos/ledger.sqlite");
     const ctx = { rutaLibro, dirConfig: join(dir, "config"), dirHogar: join(dir, "data/hogar"), dirDatos: join(dir, "data") };
     escribirLista(ctx, LISTA);
-    fijarTipoDeHogar(ctx.dirConfig, "libro-compartido");
+    fijarTipo(ctx.dirConfig, "libro-compartido");
     assert.deepEqual(simular(ctx, ADMIN, gastoDe(1, 100)), { ok: false, motivo: "ledger-ausente" });
     assert.deepEqual(aplicar(ctx, ADMIN, gastoDe(1, 100), "0".repeat(64)), { ok: false, motivo: "ledger-ausente" });
     assert.equal(existsSync(rutaLibro), false, "a refused save does not create the ledger");
     const db = openLedger(rutaLibro); migrate(db, MIGRACIONES); db.close();
     assert.deepEqual(aplicar(ctx, ADMIN, gastoDe(1, 100), "0".repeat(64)), { ok: false, motivo: "libro-sin-iniciar" }, "migrated but never started");
-    prepararLibro(ctx);
-    fijarTipoDeHogar(ctx.dirConfig, "finanzas");
+    { const d = new DatabaseSync(rutaLibro); d.exec("INSERT INTO lc_libro (unica, id) VALUES (1, 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')"); d.close(); }
+    fijarTipo(ctx.dirConfig, "finanzas");
     const antes = sha(readFileSync(rutaLibro));
     assert.deepEqual(aplicar(ctx, ADMIN, gastoDe(1, 100), "0".repeat(64)), { ok: false, motivo: "hogar-sin-libro" });
     assert.equal(sha(readFileSync(rutaLibro)), antes, "a household of finances is not touched by a refused save");
-    fijarTipoDeHogar(ctx.dirConfig, "libro-compartido");
+    fijarTipo(ctx.dirConfig, "libro-compartido");
     { const d = new DatabaseSync(rutaLibro); d.exec("DROP TABLE lc_libro"); d.close(); }
     const sinTablas = sha(readFileSync(rutaLibro));
     assert.deepEqual(aplicar(ctx, ADMIN, gastoDe(1, 100), "0".repeat(64)), { ok: false, motivo: "libro-sin-iniciar" }, "a book whose tables are missing is not migrated by a save");
@@ -433,4 +527,24 @@ test("malformed input is a refusal, never an exception; there is no business cei
   assert.ok(l.hacer(ADMIN, { acto: "persona-cambiar", id: 1, peso: 5000 }).ok);
   assert.ok(l.hacer(ADMIN, gastoDe(1, 100_000_000_000_00)).ok);
   assert.deepEqual(l.hacer(ADMIN, gastoDe(1, Number.MAX_SAFE_INTEGER + 1)), { ok: false, motivo: "monto-invalido" });
+}));
+
+test("a receipt is read only from a plain file: a link, a folder or a pipe is refused, and so is a file past the cap", conLibro((l) => {
+  const real = join(l.dir, "real.pdf"); writeFileSync(real, PDF);
+  assert.deepEqual(leerAcotado(real), PDF);
+  symlinkSync(real, join(l.dir, "enlace.pdf"));
+  assert.throws(() => leerAcotado(join(l.dir, "enlace.pdf")), { motivo: "recibo-invalido" });
+  assert.throws(() => leerAcotado(l.dir), { motivo: "recibo-invalido" });
+  execFileSync("mkfifo", [join(l.dir, "tuberia")]);
+  assert.throws(() => leerAcotado(join(l.dir, "tuberia")), { motivo: "recibo-invalido" });
+  assert.throws(() => leerAcotado(real, PDF.length - 1), { motivo: "recibo-invalido" });
+}));
+
+test("a receipt folder that is a link to somewhere else keeps the receipt out of there and the save refused", conLibro((l) => {
+  const fuera = join(l.dir, "fuera"); mkdirSync(fuera);
+  mkdirSync(join(l.ctx.dirDatos, "libro"), { mode: 0o700 });
+  symlinkSync(fuera, join(l.ctx.dirDatos, "libro/recibos"));
+  assert.throws(() => l.hacer(ADMIN, gastoDe(1, 1000, { recibo_bytes: PDF })), { codigo: "datos-enlace" });
+  assert.deepEqual(readdirSync(fuera), []);
+  assert.equal(l.sql("SELECT count(*) AS n FROM lc_gasto")[0].n, 0);
 }));

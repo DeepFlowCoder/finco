@@ -200,7 +200,6 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/custodia.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["detectFormato","periodoValido","detectPeriodo","esDuplicado"] },
   { archivo: "scripts/lib/dato-resolucion.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["ESTADOS_DE_DATO","CANALES","ORIGENES_DE_OBSERVACION","mismoValor","SALDOS_A_UNA_FECHA","resolverDato"] },
   { archivo: "scripts/lib/datos-exportar.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["nombreDelZip"] },
-  { archivo: "scripts/lib/datos-hogar.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["exigirRutaReal"] },
   { archivo: "scripts/lib/datos-importar.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["MAXIMO_TOTAL"] },
   { archivo: "scripts/lib/datos-importar.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["juzgarNombre"] },
   { archivo: "scripts/lib/datos-zip.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["LIMITE_ZIP","MAXIMO_ENTRADAS","falloZip"] },

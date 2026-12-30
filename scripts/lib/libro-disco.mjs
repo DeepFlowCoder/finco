@@ -3,11 +3,15 @@
 // `aplicar` decides nothing: it judges again under the household's write lock and saves only when the token equals
 // the one `simular` showed, so a repeated or stale save changes nothing.
 import { createHash } from "node:crypto";
-import { closeSync, fstatSync, linkSync, openSync, readFileSync, readSync, renameSync, unlinkSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, linkSync, openSync, readFileSync, readSync, realpathSync, renameSync, unlinkSync, writeSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { crc32 } from "node:zlib";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { escribirArchivoPrivado } from "./permisos-hogar.mjs";
+import { crearCarpetaPrivada } from "./permisos-hogar.mjs";
+import { exigirRutaReal } from "./datos-hogar.mjs";
+import { retainedPath } from "./volumen-estado.mjs";
+import { exigirLibroDelArbol } from "./confinamiento.mjs";
 import { escribirEnHogar } from "./hogar-unidad.mjs";
 import { abrirLedgerLectura, openLedger, migrate, exigirEscrituraSegura } from "./ledger.mjs";
 import { esPdf } from "./recepcion-pdf.mjs";
@@ -24,7 +28,7 @@ const error = (motivo) => Object.assign(new Error(motivo), { motivo });
  * `config/tipo-hogar.json` says «libro-compartido» or «finanzas». Only a missing file means finances: a file that
  * cannot be read or says anything else stops the caller, because a damaged shared household must not open as another kind.
  */
-export function tipoDeHogar(dirConfig) {
+function tipoDeHogar(dirConfig) {
   let tipo;
   try { tipo = JSON.parse(readFileSync(join(dirConfig, ARCHIVO_TIPO), "utf8"))?.tipo; } catch (e) {
     if (e?.code === "ENOENT") return "finanzas";
@@ -33,33 +37,59 @@ export function tipoDeHogar(dirConfig) {
   if (tipo !== TIPO_LIBRO && tipo !== "finanzas") throw error(MOTIVO_TIPO);
   return tipo;
 }
-/** Replaces the file whole with one rename under the household's write lock, so neither a reader nor a generation change sees half of it. */
-export function fijarTipoDeHogar(dirConfig, tipo) {
+/** One rename replaces the file whole, so neither a reader nor a generation change sees half of it. The caller holds the write lock. */
+function escribirTipo(dirConfig, tipo) {
   if (![TIPO_LIBRO, "finanzas"].includes(tipo)) throw error("tipo-invalido");
-  const archivo = join(dirConfig, ARCHIVO_TIPO), tmp = `${archivo}.tmp-${process.pid}`;
-  escribirEnHogar([archivo], "tipo-de-hogar", () => {
-    escribirArchivoPrivado(tmp, JSON.stringify({ tipo }) + "\n");
-    renameSync(tmp, archivo);
-  });
+  const archivo = join(dirConfig, ARCHIVO_TIPO), tmp = `${archivo}.tmp-${randomUUID()}`;
+  const fd = openSync(tmp, "wx", 0o600);
+  try { writeSync(fd, JSON.stringify({ tipo }) + "\n"); } finally { closeSync(fd); }
+  renameSync(tmp, archivo);
 }
-
-/** The authorized start of a shared book: its tables exist in the household's ledger. A rejected save never creates them. */
-export function prepararLibro(ctx) {
-  escribirEnHogar([ctx.rutaLibro], "libro-compartido", () => {
-    const db = openLedger(ctx.rutaLibro);
-    try {
-      exigirEscrituraSegura(db, "libro");
-      migrate(db, MIGRACIONES);
-      db.exec("INSERT OR IGNORE INTO lc_libro (unica, id) VALUES (1, lower(hex(randomblob(16))))");
-    } finally { db.close(); }
-  });
-}
-
-/** Reads at most `max` bytes of a file, refusing a larger one before it takes the memory. */
-export function leerAcotado(ruta, max = MAX_RECIBO_BYTES) {
-  const fd = openSync(ruta, "r");
+/** Tables and the book's own id, with the write lock held. A rejected save never gets here. */
+function prepararSinCandado(ctx) {
+  const db = openLedger(ctx.rutaLibro);
   try {
-    if (fstatSync(fd).size > max) throw error("recibo-invalido");
+    exigirEscrituraSegura(db, "libro");
+    migrate(db, MIGRACIONES);
+    db.exec("INSERT INTO lc_libro (unica, id) SELECT 1, lower(hex(randomblob(16))) WHERE NOT EXISTS (SELECT 1 FROM lc_libro)");
+  } finally { db.close(); }
+}
+const archivoDeTipo = (ctx) => join(ctx.dirConfig, ARCHIVO_TIPO);
+/** The household's own writer: the lock record names the person and the channel the transport verified. */
+const origenDe = (actor) => ({ quien: actor?.persona ?? "titular", dispositivo: actor?.via ?? "mac", via: "libro" });
+
+/** The ledger already holds a started book: what an interrupted start leaves behind, and nothing a finance household has. */
+function libroYaIniciado(rutaLibro) {
+  const db = abrirLedgerLectura(rutaLibro);
+  try { return Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'lc_libro'").get() && db.prepare("SELECT 1 FROM lc_libro").get()); } finally { db.close(); }
+}
+
+/**
+ * Starts the shared book of a new household: its folders, its tables and its kind, in one write under the locks of both files.
+ * The kind is written last, so a start that stopped halfway is finished by running it again; a household that already
+ * holds finances (a ledger with no started book) or already is a shared book is refused with nothing created.
+ */
+export function iniciarLibro(ctx, actor) {
+  exigirLibroDelArbol(ctx.rutaLibro, "el libro");
+  escribirEnHogar([ctx.rutaLibro, archivoDeTipo(ctx)], "libro-compartido-iniciar", () => {
+    if (tipoDeHogar(ctx.dirConfig) !== "finanzas") throw error("hogar-ya-existe");
+    if (existsSync(ctx.rutaLibro) && !libroYaIniciado(ctx.rutaLibro)) throw error("hogar-ya-existe");
+    crearCarpetaPrivada(ctx.dirConfig); crearCarpetaPrivada(dirname(ctx.rutaLibro));
+    prepararSinCandado(ctx);
+    escribirTipo(ctx.dirConfig, TIPO_LIBRO);
+  }, origenDe(actor));
+}
+
+/** Reads at most `max` bytes of a regular file the open itself did not follow a link to; the cap holds while it reads, not only at the size check. */
+export function leerAcotado(ruta, max = MAX_RECIBO_BYTES) {
+  let fd;
+  try { fd = openSync(ruta, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); } catch (e) {
+    if (e?.code === "ELOOP") throw error("recibo-invalido");
+    throw e;
+  }
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile() || st.size > max) throw error("recibo-invalido");
     const b = Buffer.alloc(max + 1);
     let n = 0, r;
     while (n < b.length && (r = readSync(fd, b, n, b.length - n, null)) > 0) n += r;
@@ -84,12 +114,28 @@ function esPngCompleto(b) {
   }
   return false;
 }
-/** A JPEG starts with SOI and its marker segments chain to a scan that ends at EOI; a cut file has no EOI. */
-const esJpegCompleto = (b) => b.subarray(0, 3).toString("hex") === "ffd8ff" && b.subarray(-2).toString("hex") === "ffd9" && b.includes(Buffer.from([0xff, 0xda]));
+/**
+ * A JPEG is SOI, then marker segments that each state their length, up to a frame header (SOF) and the start of scan (SOS),
+ * and ends with EOI. The segment chain must land exactly on SOS; the entropy-coded data after it is not decoded.
+ */
+function esJpegCompleto(b) {
+  if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8 || b[b.length - 2] !== 0xff || b[b.length - 1] !== 0xd9) return false;
+  let o = 2, marco = false;
+  while (o + 4 <= b.length) {
+    if (b[o] !== 0xff) return false;
+    const m = b[o + 1], largo = b.readUInt16BE(o + 2);
+    if (m === 0xd8 || m === 0xd9 || m === 0x00 || m === 0xff || largo < 2 || o + 2 + largo > b.length) return false;
+    if ((m >= 0xc0 && m <= 0xcf) && ![0xc4, 0xc8, 0xcc].includes(m)) marco = true;
+    if (m === 0xda) return marco;
+    o += 2 + largo;
+  }
+  return false;
+}
 
 /**
- * What a receipt is, from its bytes and never from a name: a PDF the reader recognizes (`esPdf`), or a PNG or JPEG that is
- * whole by the checks above. These show a file is not cut; they do not show it can be read. Null when it is none.
+ * What a receipt is, from its bytes and never from a name: a PDF with its header and end marker (`esPdf` says no more than
+ * that), or a PNG or JPEG whose structure is whole by the checks above. These recognize a kind of file and catch one that
+ * was cut; they do not show that it can be read or looks right. Null when it is none.
  */
 function reciboDeBytes(bytes) {
   if (!Buffer.isBuffer(bytes) || bytes.length < 16 || bytes.length > MAX_RECIBO_BYTES) return null;
@@ -142,17 +188,18 @@ function leerContexto(ctx) {
 }
 /** A closed refusal for what stops a read before any judging. */
 const rechazoDe = (e) => {
-  const motivo = ["tipo-de-hogar-ilegible", "libro-sin-iniciar", "ledger-ausente", "lista-personas-invalida", "recibo-invalido"].find((m) => e?.motivo === m || e?.codigo === m || e?.message === m);
+  const motivo = ["tipo-de-hogar-ilegible", "libro-sin-iniciar", "ledger-ausente", "lista-personas-invalida", "recibo-invalido", "sin-acceso", "hogar-sin-libro", "hogar-ya-existe", "escritura-en-curso", "hogar-migrado"].find((m) => e?.motivo === m || e?.codigo === m || e?.message === m);
   if (motivo) return { ok: false, motivo };
   throw e;
 };
 
-/** The book as it stands now; refuses (throws a named reason) a household that is not a shared book. */
-export function leerLibro(ctx) {
+/** The book as it stands now, for someone the household's list holds; refuses (throws a named reason) any other. */
+export function leerLibro(ctx, actor) {
   const db = abrirLedgerLectura(ctx.rutaLibro);
   try {
     const c = leerContexto(ctx);
     if (c.tipo !== TIPO_LIBRO) throw error("hogar-sin-libro");
+    if (!c.listaHogar.some((m) => m.persona === actor?.persona)) throw error("sin-acceso");
     return leerEstado(db, c);
   } finally { db.close(); }
 }
@@ -219,15 +266,22 @@ function reciboDeLaEscritura(j) {
  * created, or null.
  */
 function publicarRecibo(dirDatos, recibo, bytes) {
-  const destino = join(dirDatos, `libro/recibos/${recibo.sha256}.${recibo.ext}`);
   const hashDe = (b) => createHash("sha256").update(b).digest("hex");
   if (bytes && hashDe(bytes) !== recibo.sha256) throw error("recibo-invalido");
+  const carpeta = join(dirDatos, "libro/recibos"), destino = join(carpeta, `${recibo.sha256}.${recibo.ext}`), base = realpathSync(dirDatos);
+  // Every folder on the way must be a real one inside the data folder: a link there would put the receipt elsewhere.
   let existente = null;
-  try { existente = leerAcotado(destino); } catch (e) { if (e?.code !== "ENOENT") throw e; }
+  if (existsSync(carpeta)) {
+    exigirRutaReal(destino, base);
+    try { existente = leerAcotado(destino); } catch (e) { if (e?.code !== "ENOENT") throw e; }
+  }
   if (existente) { if (hashDe(existente) !== recibo.sha256) throw error("recibo-invalido"); return null; }
   if (!bytes) throw error("recibo-invalido");
-  const tmp = `${destino}.tmp-${process.pid}`;
-  escribirArchivoPrivado(tmp, bytes);
+  crearCarpetaPrivada(carpeta);
+  exigirRutaReal(destino, base);
+  const tmp = `${destino}.tmp-${randomUUID()}`;
+  const fd = openSync(tmp, "wx", 0o600);
+  try { writeSync(fd, bytes); } finally { closeSync(fd); }
   try { linkSync(tmp, destino); } finally { unlinkSync(tmp); }
   return destino;
 }
@@ -241,15 +295,16 @@ function publicarRecibo(dirDatos, recibo, bytes) {
 export function aplicar(ctx, actor, acto, token, ahora = new Date().toISOString()) {
   const p = preparar(acto);
   if (!p.ok) return p;
-  return escribirEnHogar([ctx.rutaLibro], "libro-compartido", () => {
+  // The list of people is locked too, as the code that changes it does, so an access revoked meanwhile cannot be used to save.
+  const lista = retainedPath(join(ctx.dirHogar, "personas.json"));
+  return escribirEnHogar([ctx.rutaLibro, lista], "libro-compartido", () => {
     let db;
     let creado = null;
     try {
-      // Read before any handle that can write exists: the kind, the list and a started book decide first.
+      // Before any handle that can write exists: the kind, the list and a started book decide first.
       const c = leerContexto(ctx);
       if (c.tipo !== TIPO_LIBRO) return { ok: false, motivo: "hogar-sin-libro" };
-      const lectura = abrirLedgerLectura(ctx.rutaLibro);
-      try { leerEstado(lectura, c); } finally { lectura.close(); }
+      if (!libroYaIniciado(ctx.rutaLibro)) throw error("libro-sin-iniciar");
       db = openLedger(ctx.rutaLibro);
       exigirEscrituraSegura(db, "libro");
       db.exec("BEGIN IMMEDIATE");
@@ -271,5 +326,5 @@ export function aplicar(ctx, actor, acto, token, ahora = new Date().toISOString(
     } catch (e) {
       return rechazoDe(e);
     } finally { db?.close(); }
-  });
+  }, origenDe(actor));
 }
