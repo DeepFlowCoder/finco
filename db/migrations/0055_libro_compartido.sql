@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS lc_libro (
   unica INTEGER PRIMARY KEY CHECK (unica = 1),
   id    TEXT NOT NULL CHECK (length(id) = 32)
 );
--- The row is written when the book is started (libro-disco.mjs prepararLibro), so a ledger that never holds a book stays empty.
+-- The row is written when the book is started (libro-disco.mjs iniciarLibro), so a ledger that never holds a book stays empty.
 CREATE TRIGGER IF NOT EXISTS lc_libro_fijo BEFORE UPDATE ON lc_libro BEGIN SELECT RAISE(ABORT, 'lc_libro: no cambia'); END;
 CREATE TRIGGER IF NOT EXISTS lc_libro_sin_borrar BEFORE DELETE ON lc_libro BEGIN SELECT RAISE(ABORT, 'lc_libro: no se borra'); END;
 CREATE TABLE IF NOT EXISTS lc_persona (

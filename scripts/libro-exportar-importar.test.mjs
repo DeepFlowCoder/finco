@@ -6,6 +6,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { openLedger, migrate } from "./lib/ledger.mjs";
 import { MIGRACIONES_DEL_CODIGO } from "./lib/guardia-esquema.mjs";
@@ -36,6 +37,7 @@ const contexto = (raiz) => {
   const [rutaLibro, dirConfig, dirHogar, dirDatos] = rutasHogar(["data/base_datos/ledger.sqlite", "config", "data/hogar", "data"], raiz);
   return { rutaLibro, dirConfig, dirHogar, dirDatos };
 };
+const historia = (ruta) => { const d = new DatabaseSync(ruta, { readOnly: true }); try { return JSON.stringify(d.prepare("SELECT * FROM lc_historial ORDER BY id").all()); } finally { d.close(); } };
 let n = 0;
 const casa = () => { const d = join(base, `casa-${n++}`); mkdirSync(d, { recursive: true }); return d; };
 
@@ -52,6 +54,9 @@ test("a populated shared book exported from one household and imported into anot
   const antes = [...saldos(leerLibro(ctx0, ADMIN)).values()];
   assert.deepEqual(antes, [82304n, -41152n, -41152n]);
 
+  const gastoOrigen = leerLibro(ctx0, ADMIN).gastos[0];
+  const historiaOrigen = historia(ctx0.rutaLibro);
+  assert.equal(JSON.parse(historiaOrigen).length, 4, "three people and an expense are in the history");
   migrarHogar(origen);
   const zip = join(casa(), "origen.zip");
   await exportarDatos({ raiz: origen, destino: zip, ahora: AHORA });
@@ -77,6 +82,10 @@ test("a populated shared book exported from one household and imported into anot
   const estado = leerLibro(ctx, ADMIN);
   assert.deepEqual(estado.personas.map((p) => p.nombre), ["Ana", "Beto", "Carla"]);
   assert.deepEqual([...saldos(estado).values()], antes);
+  assert.equal(historia(ctx.rutaLibro), historiaOrigen, "the history arrives as it left");
+  const gastoDestino = estado.gastos[0];
+  assert.deepEqual(gastoDestino, gastoOrigen);
+  assert.deepEqual(readFileSync(join(ctx.dirDatos, gastoDestino.recibo_ruta)), PDF, "the expense's own receipt reference reads the same bytes");
   const recibos = readdirSync(join(ctx.dirDatos, "libro/recibos"));
   assert.equal(recibos.length, 1);
   assert.deepEqual(readFileSync(join(ctx.dirDatos, "libro/recibos", recibos[0])), PDF);

@@ -37,7 +37,6 @@ Each break was made once on a copy of the code and the named test failed; the co
 - a start that always builds a new book: the restart-keeps-the-book tests fail (three);
 - orphan locks of the book's own acts not retired: the killed-start retry test fails;
 - the probe without the refuse option: the volume-not-fit test fails (the process ends);
-- another temporary name than `.parcial-*`: the export-leaves-it-out test fails;
 - a value also written to stdout: the active-screen test fails;
 - the receipts left out of the export: the populated-book export and import test fails.
 
@@ -48,8 +47,9 @@ Earlier in this change: the token without the book's id, a doubt clarified alway
 ## green
 
 - `node --test scripts/lib/libro-cuentas.test.mjs scripts/lib/libro-disco.test.mjs scripts/lib/libro-juez.test.mjs scripts/libro.test.mjs scripts/libro-ejecutable.test.mjs scripts/libro-exportar-importar.test.mjs scripts/libro-pantalla.test.mjs => 0 fail @ d103b246`: the 4,200 example is four purchases among three that give +1,000, -200 and -800, then settle to zero on disk; cents are whole; a restore point brings the rows back and an earlier confirmation is refused; a settle-up step never passes one payment; each refusal names its closed reason.
-- `node --test scripts/libro-exportar-importar.test.mjs scripts/libro-pantalla.test.mjs`: a populated book exported and imported into another household keeps its kind, rows, balances and receipt bytes; with a pseudo-terminal as the screen and stdout and stderr redirected apart, values reach only the screen.
+- The export and screen tests (`scripts/libro-exportar-importar.test.mjs`, `scripts/libro-pantalla.test.mjs`): a populated book exported and imported into another household keeps its kind, rows, balances, history, the expense's receipt reference and the receipt bytes; with a pseudo-terminal as the screen and stdout and stderr redirected apart, names and an exact balance reach only the screen.
 - No direct test: a short write (the standard whole-buffer write replaced the hand loop) and the failure of the write-record note after a change (reported as `cambio-hecho-sin-registro`).
+- The `.parcial-*` test observes only the export's exclusion rule; no break of how the book names its own temporary files was observed.
 - The JPEG sample of the tests is assembled segment by segment and was not decoded by a viewer; the PDF sample was read by poppler's `pdfinfo`.
 
 ## note

@@ -613,6 +613,18 @@ test("the household's own write log says who wrote, from which device and by whi
   } finally { rmSync(a.dir, { recursive: true, force: true }); rmSync(b.dir, { recursive: true, force: true }); }
 });
 
+test("in a household that is a unit the write record stays where the installation keeps its retained entries, not inside the generation", () => {
+  const raiz = mkdtempSync(join(tmpdir(), "libro-"));
+  const gen = join(raiz, "hogares", "0b6d3c1e-5f2a-4c8e-9a47-1d2e3f405162");
+  const ctx = { rutaLibro: join(gen, "data/base_datos/ledger.sqlite"), dirConfig: join(gen, "config"), dirHogar: join(gen, "data/hogar"), dirDatos: join(gen, "data") };
+  try {
+    iniciarLibro(ctx, ADMIN);
+    const fila = JSON.parse(readFileSync(join(raiz, "data", "invocaciones-escritura.log"), "utf8").trim());
+    assert.equal(fila.acto, "libro-compartido-iniciar");
+    assert.equal(existsSync(join(gen, "data", "invocaciones-escritura.log")), false);
+  } finally { rmSync(raiz, { recursive: true, force: true }); }
+});
+
 test("starting again a book that is already started, with its kind file lost, keeps its identity, rows and receipt and only writes the kind", conLibro((l) => {
   assert.ok(l.hacer(ADMIN, gastoDe(1, 123457, { recibo_bytes: PDF })).ok);
   const antes = JSON.stringify([l.sql("SELECT * FROM lc_libro"), l.sql("SELECT * FROM lc_persona"), l.sql("SELECT * FROM lc_gasto"), l.sql("SELECT * FROM lc_historial")]);
@@ -671,7 +683,7 @@ test("a receipt is kept byte for byte, and a save that fails while publishing it
   assert.deepEqual(readdirSync(carpeta), [nombre]);
 }));
 
-test("what an abrupt end leaves of a start or a save is named so the household export leaves it out, and the write log stays on its Mac", () => {
+test("the household export's exclusion rule leaves out `.parcial-*` names, SQLite sidecars and the write log, and keeps a stored receipt", () => {
   for (const ruta of ["data/base_datos/.parcial-iniciando.sqlite", "data/base_datos/.parcial-iniciando.sqlite-wal", "data/libro/recibos/.parcial-0a1b", "config/.parcial-0a1b", "data/invocaciones-escritura.log"]) assert.equal(excluida(ruta), true, ruta);
   assert.equal(excluida("data/libro/recibos/" + "a".repeat(64) + ".pdf"), false, "a kept receipt does travel");
 });

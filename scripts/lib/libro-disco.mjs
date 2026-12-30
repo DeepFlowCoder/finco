@@ -18,6 +18,7 @@ import { esIdPersona } from "./personas-hogar.mjs";
 import { abrirLedgerLectura, openLedger, migrate, exigirEscrituraSegura } from "./ledger.mjs";
 import { esPdf } from "./recepcion-pdf.mjs";
 import { leerPersonas } from "./hogar-disco.mjs";
+import { dirRetenida } from "./hogar-unidad.mjs";
 import { juzgar, TIPO_LIBRO } from "./libro-juez.mjs";
 
 const MIGRACIONES = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "db", "migrations");
@@ -95,7 +96,7 @@ function retirarHuerfanosDelLibro(rutas) {
 function escribirComo(actor, rutas, acto, ctx, escribir) {
   const dispositivo = actor?.via === "app" ? "app" : "mac";
   const quien = esIdPersona(actor?.persona) ? actor.persona : "desconocido";
-  const datos = { db: ctx.rutaLibro, quien: `${quien}:${dispositivo}`, via: dispositivo === "app" ? "app-local" : "terminal", acto, registro: join(ctx.dirDatos, "invocaciones-escritura.log") };
+  const datos = { db: ctx.rutaLibro, quien: `${quien}:${dispositivo}`, via: dispositivo === "app" ? "app-local" : "terminal", acto, registro: join(dirRetenida(ctx.dirDatos, "invocaciones-escritura.log"), "invocaciones-escritura.log") };
   let hecho = false;
   const trabajo = () => { const r = escribir(); hecho = !(r?.ok === false); return r; };
   try {
