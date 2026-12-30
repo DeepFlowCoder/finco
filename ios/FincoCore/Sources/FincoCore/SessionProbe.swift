@@ -26,7 +26,7 @@ public enum SessionProbe {
 
     /// Whether the door's answer to the app's own «Salir» says the session is closed: `status` and `location` are its
     /// answer to `POST` of the sign-out path, its redirect never followed. Only the door's redirect to its entry page
-    /// says so; any other answer, or none, leaves the session as the door had it.
+    /// says so; any other answer, or none, says nothing: the session may be closed or still open.
     public static func signedOut(status: Int, location: String?, door: Door) -> Bool {
         guard status == DoorContract.signOutStatus, let location,
               let url = URL(string: location, relativeTo: door.home)?.absoluteURL else { return false }

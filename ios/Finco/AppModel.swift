@@ -26,6 +26,7 @@ enum OutageRetry: Equatable {
 @Observable
 final class AppModel {
     private static let suggestionKey = "pairedHost"
+    private static let noticesKey = "openSessionNotices"
 
     private(set) var phase: Phase
     /// The paired door and its session, read together from the Keychain with Face ID and dropped when the app locks.
@@ -38,9 +39,14 @@ final class AppModel {
     /// How many times this launch asked for Face ID; the test build shows it, because the simulator can answer a prompt
     /// faster than a UI test can see the lock screen.
     private(set) var unlockAsks = 0
+    /// Sessions the door may have opened for this iPhone that it neither keeps nor saw closed, kept in the app's
+    /// defaults until the person reads them.
+    private(set) var notices: OpenSessionNotices
     /// How many times the privacy cover lifted with a page of the door still in a window. The test build shows it: a
     /// return that locks must lift it over the lock screen, never over the page.
     private(set) var coverLiftsOverPage = 0
+    /// The entries the person left after «Entrar», alive off screen until the door's answer says what they opened.
+    private var leftEntries: [UUID: EntryWebView.Coordinator] = [:]
     let bridge = WebBridge()
     /// The Face ID prompt is up: a second request would only cancel it.
     @ObservationIgnored private var authenticating = false
@@ -55,10 +61,16 @@ final class AppModel {
     @ObservationIgnored private var rechecking = false
     @ObservationIgnored private var pairingAgain = false
     @ObservationIgnored private var leftAt: Date?
+    @ObservationIgnored private weak var shownEntry: EntryWebView.Coordinator?
 
     init() {
         suggestedHost = UserDefaults.standard.string(forKey: Self.suggestionKey) ?? ""
+        var kept = UserDefaults.standard.data(forKey: Self.noticesKey)
+            .flatMap { try? JSONDecoder().decode(OpenSessionNotices.self, from: $0) } ?? OpenSessionNotices()
+        kept.launched()
+        notices = kept
         phase = Vault.exists() ? .locked(message: nil) : .pairing(again: false, message: nil)
+        saveNotices()
     }
 
     // MARK: pairing
@@ -74,44 +86,79 @@ final class AppModel {
         phase = .entering(target, attempt: attempt)
     }
 
+    /// The entry page on screen, so that «Cancelar» can keep its exchange with the door alive.
+    func entryShown(_ entry: EntryWebView.Coordinator) {
+        shownEntry = entry
+    }
+
+    /// «Cancelar» leaves at once. An «Entrar» the door has not answered yet stays alive off screen until it does: a
+    /// session it opens is closed at the door, and one this iPhone cannot see closed becomes a notice, which leaves
+    /// whatever the person does next as it is.
     func cancelEntry() {
         attempt += 1
+        if let entry = shownEntry, let sentAt = entry.leave() {
+            leftEntries[entry.id] = entry
+            notices.wait(entry.id, host: entry.target.door.host, sentAt: sentAt)
+            saveNotices()
+        }
         phase = .pairing(again: pairingAgain, message: nil)
     }
 
     /// The entry page got the door's cookie: the Mac and the cookie go to the Keychain together, and Face ID reads them
     /// back as every opening does. Until the Keychain takes it, the cookie lives only in this call.
-    func paired(_ target: PairingTarget, cookie value: String, attempt: Int) async {
-        guard attempt == self.attempt else {
+    func paired(_ entry: EntryWebView.Coordinator, cookie value: String) async {
+        guard entry.attempt == attempt else {
             // The person left this attempt before its cookie came: the session it opened is closed, never kept.
-            return await close(target, cookie: value, attempt: attempt, closedMessage: nil)
+            return await close(entry, cookie: value, closedMessage: nil)
         }
         do {
-            try Vault.save(StoredPairing(door: target.door, cookie: value))
+            try Vault.save(StoredPairing(door: entry.target.door, cookie: value))
         } catch {
             // The door already spent the code and opened the session: close it there, so «Aparatos» lists it revoked.
-            return await close(target, cookie: value, attempt: attempt, closedMessage: Copy.storeFailedClosed)
+            return await close(entry, cookie: value, closedMessage: Copy.storeFailedClosed)
         }
-        UserDefaults.standard.set(target.door.host, forKey: Self.suggestionKey)
+        UserDefaults.standard.set(entry.target.door.host, forKey: Self.suggestionKey)
         pairingAgain = false
         await unlock()
     }
 
-    /// «Salir» at the door for a session this iPhone does not keep, and the pairing screen says what became of it:
-    /// `closedMessage` when the door confirmed, how to end it in «Aparatos» when it did not. A pairing the person has
-    /// started since keeps its own screen.
-    private func close(_ target: PairingTarget, cookie: String, attempt: Int, closedMessage: String?) async {
-        let closed = await SessionCheck.signOut(door: target.door, cookie: cookie)
-        guard let message = closed ? closedMessage : Copy.sessionLeftOpen else { return }
-        switch phase {
-        case .pairing:
-            phase = .pairing(again: pairingAgain, message: message)
-        case .entering(_, let shown) where shown == attempt:
-            self.attempt += 1
-            phase = .pairing(again: pairingAgain, message: message)
-        default:
-            break
+    /// «Salir» at the door for a session this iPhone does not keep. A close the door did not confirm becomes a notice
+    /// naming the row to look for in «Aparatos»; only the attempt still on screen goes back to pairing, saying
+    /// `closedMessage` once the door confirmed.
+    private func close(_ entry: EntryWebView.Coordinator, cookie: String, closedMessage: String?) async {
+        let closed = await SessionCheck.signOut(door: entry.target.door, cookie: cookie)
+        leftEntries[entry.id] = nil
+        if closed {
+            notices.settle(entry.id)
+        } else {
+            notices.show(entry.id, host: entry.target.door.host, sentAt: entry.sentAt ?? Date())
         }
+        saveNotices()
+        guard case .entering(_, let shown) = phase, shown == entry.attempt else { return }
+        attempt += 1
+        phase = .pairing(again: pairingAgain, message: closed ? closedMessage : nil)
+    }
+
+    /// A left entry's «Entrar» ended with no session reaching this iPhone: `mayBeOpen` when the door's answer never
+    /// came whole, so the app cannot tell whether it opened one.
+    func leftEntryEnded(_ entry: EntryWebView.Coordinator, mayBeOpen: Bool) {
+        guard leftEntries.removeValue(forKey: entry.id) != nil else { return }
+        if mayBeOpen {
+            notices.show(entry.id, host: entry.target.door.host, sentAt: entry.sentAt ?? Date())
+        } else {
+            notices.settle(entry.id)
+        }
+        saveNotices()
+    }
+
+    /// «Entendido» on the notice.
+    func dismissNotices() {
+        notices.dismiss()
+        saveNotices()
+    }
+
+    private func saveNotices() {
+        UserDefaults.standard.set(try? JSONEncoder().encode(notices), forKey: Self.noticesKey)
     }
 
     /// The door sent its home page after «Entrar» without a session cookie in the view's store.

@@ -21,7 +21,13 @@ enum Copy {
     static let forgetFailed = "No se pudo borrar el emparejamiento anterior de este iPhone. Inténtalo otra vez."
     // After «Entrar»: the door spent the code and opened a session that this iPhone does not keep.
     static let storeFailedClosed = "Este iPhone no pudo guardar el emparejamiento, así que tu Mac ya cerró esa sesión. Pide otro código en «Aparatos»."
-    static let sessionLeftOpen = "Tu Mac abrió una sesión que este iPhone no guardó y no confirmó que la cerró. En «Aparatos», revoca la sesión de navegador de este iPhone que siga viva y pide otro código."
+    // A session the door may have opened that this iPhone neither keeps nor saw closed (OpenSessionNotices).
+    static let openSessionTitle = "Quizá quedó abierta una sesión de este iPhone"
+    static func openSessionRow(host: String, pairedAt: String) -> String {
+        "En «Aparatos» de \(host), es la fila de navegador emparejada cerca de \(pairedAt)."
+    }
+    static let openSessionHelp = "Tu Mac pudo abrirla para un emparejamiento que no terminó, y este iPhone no confirmó que se cerró. Si reconoces la fila por esa hora, revócala. Si no la distingues de otra, no revoques ninguna: una sesión que nadie usa caduca sola."
+    static let understood = "Entendido"
     static let lockedTitle = "finco está bloqueado"
     static let unlockReason = "Abrir finco"
     static let unlockButton = "Abrir con Face ID"

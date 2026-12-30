@@ -1,3 +1,4 @@
+import FincoCore
 import SwiftUI
 import UIKit
 
@@ -34,6 +35,9 @@ struct RootView: View {
 
     var body: some View {
         content
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if !model.notices.shown.isEmpty { NoticeBanner(model: model) }
+            }
             .overlay(alignment: .topLeading) {
                 if TestMode.on {
                     VStack {
@@ -65,6 +69,33 @@ struct RootView: View {
         case .outage:
             OutageView(model: model)
         }
+    }
+}
+
+/// A session the door may have opened for this iPhone that it neither keeps nor saw closed: which row of «Aparatos» it
+/// is, above whatever the person is doing, until they read it.
+struct NoticeBanner: View {
+    let model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(Copy.openSessionTitle).font(.subheadline.weight(.semibold))
+                ForEach(model.notices.shown, id: \.id) { notice in
+                    Text(Copy.openSessionRow(host: notice.host, pairedAt: AparatosTime.label(notice.sentAt)))
+                }
+                Text(Copy.openSessionHelp).foregroundStyle(.secondary)
+            }
+            .font(.footnote)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("open-session-notice")
+            Button(Copy.understood) { model.dismissNotices() }
+                .font(.footnote.weight(.semibold))
+                .accessibilityIdentifier("notice-dismiss")
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.yellow.opacity(0.18))
     }
 }
 
