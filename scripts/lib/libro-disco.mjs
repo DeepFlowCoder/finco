@@ -128,11 +128,9 @@ export function iniciarLibro(ctx, actor) {
   exigirLibroDelArbol(archivoDeTipo(ctx), "el tipo del hogar");
   if (ctx.raiz) for (const d of [dirname(ctx.rutaLibro), ctx.dirConfig]) exigirDentroDe(d, ctx.raiz);
   escribirComo(actor, [ctx.rutaLibro, archivoDeTipo(ctx)], "libro-compartido-iniciar", ctx, () => {
-    const declarado = tipoDeclarado(ctx.dirConfig);
-    if (declarado === TIPO_LIBRO) throw error("hogar-ya-existe");
+    // Only a missing kind file may be completed: any declaration, of finances too, is left as it is.
+    if (tipoDeclarado(ctx.dirConfig) !== null) throw error("hogar-ya-existe");
     const existe = existsSync(ctx.rutaLibro);
-    // A kind file that says «finanzas» is a declaration, not a missing file: a started book under it is a contradiction left as it is.
-    if (declarado === "finanzas" && existe && libroYaIniciado(ctx.rutaLibro)) throw error("hogar-ya-existe");
     // A book that is already started keeps its identity and rows: a retry only finishes what is missing, the kind.
     if (existe && !libroYaIniciado(ctx.rutaLibro)) throw error("hogar-ya-existe");
     crearCarpetaPrivada(ctx.dirConfig); crearCarpetaPrivada(dirname(ctx.rutaLibro));

@@ -625,13 +625,19 @@ test("in a household that is a unit the write record stays where the installatio
   } finally { rmSync(raiz, { recursive: true, force: true }); }
 });
 
-test("a kind file that declares finances is never replaced to recover a started book: the start is refused and the kind and the book stay as they were", conLibro((l) => {
+test("a kind file that declares finances is never replaced: the start is refused with a started book and without any ledger, and nothing changes", conLibro((l) => {
   assert.ok(l.hacer(ADMIN, gastoDe(1, 5000)).ok);
   const archivo = join(l.ctx.dirConfig, "tipo-hogar.json");
   fijarTipo(l.ctx.dirConfig, "finanzas");
-  const antes = [readFileSync(archivo, "utf8"), JSON.stringify([l.sql("SELECT * FROM lc_libro"), l.sql("SELECT * FROM lc_gasto"), l.sql("SELECT * FROM lc_historial")])];
+  const instantanea = () => [readFileSync(archivo, "utf8"), JSON.stringify([l.sql("SELECT * FROM lc_libro"), l.sql("SELECT * FROM lc_gasto"), l.sql("SELECT * FROM lc_historial")])];
+  const antes = instantanea();
   assert.throws(() => iniciarLibro(l.ctx, ADMIN), { motivo: "hogar-ya-existe" });
-  assert.deepEqual([readFileSync(archivo, "utf8"), JSON.stringify([l.sql("SELECT * FROM lc_libro"), l.sql("SELECT * FROM lc_gasto"), l.sql("SELECT * FROM lc_historial")])], antes);
+  assert.deepEqual(instantanea(), antes);
+
+  rmSync(l.ctx.rutaLibro);
+  assert.throws(() => iniciarLibro(l.ctx, ADMIN), { motivo: "hogar-ya-existe" });
+  assert.equal(existsSync(l.ctx.rutaLibro), false, "no book is created under a declaration of finances");
+  assert.equal(readFileSync(archivo, "utf8"), antes[0]);
 }));
 
 test("starting again a book that is already started, with its kind file lost, keeps its identity, rows and receipt and only writes the kind", conLibro((l) => {

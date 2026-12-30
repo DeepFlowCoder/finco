@@ -1,6 +1,5 @@
-// Intent (the captain's choice on the review of the shared book): the real executable, run with an active screen (a
-// pseudo-terminal as its controlling terminal) and stdout and stderr redirected apart into files, puts names, amounts and
-// the token on the screen only: stdout stays empty and stderr carries a category, never a value. Invented household in a
+// Intent: the real executable, run with an active screen (a pseudo-terminal as its controlling terminal) and stdout and
+// stderr redirected apart into files, puts names, amounts and the token on the screen only: stdout stays empty and stderr carries a category, never a value. Invented household in a
 // temp folder, no personal data. The pseudo-terminal comes from Python's `pty`, which Linux and macOS both ship.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -55,15 +54,17 @@ test("with an active screen the names, amounts and token reach the screen and ne
     assert.equal(inicio.estado, 0);
     assert.match(inicio.pantalla, /libro: iniciado/);
 
-    /** One act: simulated, then saved with the token the screen showed. */
+    const vacios = (paso, r) => { assert.equal(r.stdout, "", `${paso}: stdout stays empty`); assert.equal(r.stderr, "", `${paso}: stderr stays empty on success`); };
     const guardar = (a) => {
       e.acto(a);
       const simulado = e.correr(["simular", "--raiz", e.raiz], { entrada: true });
       assert.equal(simulado.estado, 0);
+      vacios("simular", simulado);
       const token = /token ([0-9a-f]{64})/.exec(simulado.pantalla)?.[1];
       assert.ok(token, "the token is shown on the screen");
       const aplicado = e.correr(["aplicar", "--token", token, "--raiz", e.raiz], { entrada: true });
       assert.equal(aplicado.estado, 0);
+      vacios("aplicar", aplicado);
       return [simulado, aplicado];
     };
     const [simulado, aplicado] = guardar({ acto: "persona-anadir", nombre: "Dora Inventada", persona_hogar: "titular:ana@ejemplo.test" });
@@ -73,13 +74,9 @@ test("with an active screen the names, amounts and token reach the screen and ne
 
     const saldos = e.correr(["saldos", "--raiz", e.raiz]);
     assert.equal(saldos.estado, 0);
-    assert.match(saldos.pantalla, /Dora Inventada.*\$500\.00/, "Dora is owed half of 1,000.00");
-    assert.match(saldos.pantalla, /Eli Inventada: \u2212\$500\.00/, "Eli owes the other half");
+    assert.deepEqual(saldos.pantalla.split(/\r?\n/).filter(Boolean), ["Dora Inventada: $500.00", "Eli Inventada: \u2212$500.00", "Eli Inventada paga a Dora Inventada: $500.00"], "Dora is owed half of 1,000.00 and Eli pays it");
 
-    for (const [paso, r] of Object.entries({ inicio, simulado, aplicado, segunda, gasto, saldos })) {
-      assert.equal(r.stdout, "", `${paso}: stdout stays empty`);
-      assert.equal(r.stderr, "", `${paso}: stderr stays empty on success`);
-    }
+    for (const [paso, r] of Object.entries({ inicio, simulado, aplicado, segunda, gasto, saldos })) vacios(paso, r);
   } finally { e.limpiar(); }
 });
 
@@ -91,7 +88,7 @@ test("a refusal with an active screen names a category on stderr and no value on
     const r = e.correr(["aplicar", "--token", "0".repeat(64), "--raiz", e.raiz], { entrada: true });
     assert.equal(r.estado, 1);
     assert.equal(r.stdout, "");
-    assert.match(r.stderr, /RECHAZADO — \[[a-z-]+\]/);
+    assert.equal(r.stderr, "libro: RECHAZADO — [simulacion-caducada]\n");
     assert.ok(!/Dora|Inventada/.test(r.stderr + r.stdout), "no value on the redirected streams");
   } finally { e.limpiar(); }
 });

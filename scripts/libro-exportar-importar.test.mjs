@@ -1,14 +1,13 @@
-// Intent (the captain's choice on the review of the shared book): a populated shared book travels through «Tus datos»: a
+// Intent: a populated shared book travels through «Tus datos»: a
 // household with people, an expense and its receipt is exported, imported into another household, and there the book keeps
-// its kind, its rows, its balances and its receipt, while the household's write log and any half-written file stay behind.
+// its kind, its rows, its balances and its receipt, while the household's write log, a half-written file and the install's own list of people stay as they are.
 // Invented household in temp folders; no real data.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
-import { openLedger, migrate } from "./lib/ledger.mjs";
+import { openLedger, migrate, abrirLedgerLectura } from "./lib/ledger.mjs";
 import { MIGRACIONES_DEL_CODIGO } from "./lib/guardia-esquema.mjs";
 import { abrirZip } from "./lib/datos-zip.mjs";
 import { exportarDatos } from "./lib/datos-exportar.mjs";
@@ -37,7 +36,7 @@ const contexto = (raiz) => {
   const [rutaLibro, dirConfig, dirHogar, dirDatos] = rutasHogar(["data/base_datos/ledger.sqlite", "config", "data/hogar", "data"], raiz);
   return { rutaLibro, dirConfig, dirHogar, dirDatos };
 };
-const historia = (ruta) => { const d = new DatabaseSync(ruta, { readOnly: true }); try { return JSON.stringify(d.prepare("SELECT * FROM lc_historial ORDER BY id").all()); } finally { d.close(); } };
+const historia = (ruta) => { const d = abrirLedgerLectura(ruta); try { return d.prepare("SELECT * FROM lc_historial ORDER BY id").all().map((f) => ({ ...f })); } finally { d.close(); } };
 let n = 0;
 const casa = () => { const d = join(base, `casa-${n++}`); mkdirSync(d, { recursive: true }); return d; };
 
@@ -56,8 +55,10 @@ test("a populated shared book exported from one household and imported into anot
 
   const gastoOrigen = leerLibro(ctx0, ADMIN).gastos[0];
   const historiaOrigen = historia(ctx0.rutaLibro);
-  assert.equal(JSON.parse(historiaOrigen).length, 4, "three people and an expense are in the history");
+  assert.equal(historiaOrigen.length, 4, "three people and an expense are in the history");
   migrarHogar(origen);
+  // A half-written file a cut left in the receipts folder; the export must not carry it.
+  writeFileSync(join(contexto(origen).dirDatos, "libro/recibos/.parcial-sembrado"), "bytes a medias", { mode: 0o600 });
   const zip = join(casa(), "origen.zip");
   await exportarDatos({ raiz: origen, destino: zip, ahora: AHORA });
   const z = abrirZip(zip);
@@ -72,17 +73,21 @@ test("a populated shared book exported from one household and imported into anot
   migrate(db, MIGRACIONES_DEL_CODIGO);
   db.close();
   migrarHogar(destino);
+  // The receiving install keeps its own list of people, one more than the origin's; the import must leave it as it is.
+  const listaDestino = JSON.stringify([...LISTA, { persona: "vecina", login: "dora@ejemplo.test", nombre: "Dora", rol: "lectura" }]);
+  const antesImportar = contexto(destino);
+  mkdirSync(antesImportar.dirHogar, { recursive: true, mode: 0o700 });
+  writeFileSync(join(antesImportar.dirHogar, "personas.json"), listaDestino, { mode: 0o600 });
   await importarDatos({ origen: zip, raiz: destino, ahora: AHORA, comprobarApp: () => {}, sello: inspeccionarOrigen({ origen: zip, raiz: destino }).sello });
-
   const ctx = contexto(destino);
-  // The list of people is retained by the install (it never travels in the .zip); the receiving household keeps its own.
-  mkdirSync(ctx.dirHogar, { recursive: true, mode: 0o700 });
-  writeFileSync(join(ctx.dirHogar, "personas.json"), JSON.stringify(LISTA), { mode: 0o600 });
-  assert.ok(!nombres.some((r) => /personas\.json/.test(r)), "the install's list of people stays behind");
+
+  assert.ok(!nombres.some((r) => /personas\.json/.test(r)), "the install's list of people does not travel");
+  assert.equal(readFileSync(join(ctx.dirHogar, "personas.json"), "utf8"), listaDestino, "the receiving install's list is untouched");
+  assert.deepEqual(readdirSync(join(ctx.dirDatos, "libro/recibos")).filter((f) => f.startsWith(".parcial-")), []);
   const estado = leerLibro(ctx, ADMIN);
   assert.deepEqual(estado.personas.map((p) => p.nombre), ["Ana", "Beto", "Carla"]);
   assert.deepEqual([...saldos(estado).values()], antes);
-  assert.equal(historia(ctx.rutaLibro), historiaOrigen, "the history arrives as it left");
+  assert.deepEqual(historia(ctx.rutaLibro), historiaOrigen, "the history arrives as it left");
   const gastoDestino = estado.gastos[0];
   assert.deepEqual(gastoDestino, gastoOrigen);
   assert.deepEqual(readFileSync(join(ctx.dirDatos, gastoDestino.recibo_ruta)), PDF, "the expense's own receipt reference reads the same bytes");
