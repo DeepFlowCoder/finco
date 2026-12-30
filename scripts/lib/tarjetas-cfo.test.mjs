@@ -1,0 +1,168 @@
+// tanda: lenta
+// FINC-376 (part cfo-en-el-telefono of FINC-369's plan, answer cfo_telefono = capitan): the CFO answers a question typed in the
+// phone's message box, for the person who administers the household and nobody else. Every household is invented, the household
+// door is the real one, and the model is the stand-in Claude of `arnes-consulta-cfo.mjs` (it runs the real MCP transmitter and
+// counts its own starts): no test here calls a real model.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { configuracionHogar, crearManejadorHogar } from "./hogar-receptor.mjs";
+import { guardarPersonas, abrirEnrolamiento } from "./hogar-disco.mjs";
+import { manejar } from "./app-local/app.mjs";
+import { RUTAS } from "./app-local/contrato.mjs";
+import { REFUSALS } from "./app-local/pantallas/cfo-words.mjs";
+import { botonesDelCatalogo } from "./app-local/mensaje.mjs";
+import { TOPE_SOBRES_POR_MES } from "./asesor/bitacora.mjs";
+import { NOMBRE_SINT, CUENTA_SINT } from "../../tests/herramientas/stubs-tablero.mjs";
+import { sembrarHogar } from "../../tests/fixtures/tablero-hogar/sembrar.mjs";
+import { RAIZ, entorno, sembrarSobres, lineasDe as leerLineas } from "../../tests/herramientas/arnes-consulta-cfo.mjs";
+
+const PAREJA = "pareja@ejemplo.invalid";
+const personas = (rolPareja) => [{ login: CUENTA_SINT, persona: "titular", nombre: "Capitán sintético", rol: "capitan" },
+  { login: PAREJA, persona: "pareja", nombre: "Pareja sintética", rol: rolPareja }];
+const lineasDe = (dir) => leerLineas(dir) ?? [];
+const PREGUNTA = "¿Cómo voy con las deudas este mes?";
+const unaVez = (html, re) => (html.match(re) ?? []).length;
+
+/** The household door over the stand-in model; `arrancadas()` is how many times the stand-in Claude was started. */
+async function puerta(t, { llamadas = ["deuda-total", "proximos-cortes"], modo, extra = "", rolPareja = "escritura" } = {}) {
+  const e = entorno();
+  t.after(() => e.limpiar());
+  const config = configuracionHogar({ hogar: true, raiz: e.dir, "tailnet-host": NOMBRE_SINT, bitacora: e.bitacora });
+  mkdirSync(config.datos, { mode: 0o700 });
+  await sembrarHogar(config.rutas.db, { raiz: RAIZ });
+  guardarPersonas(config.dir, personas(rolPareja));
+  // The door reads the month of the envelopes with its own clock, and the stand-in transmitter stamps them with the real one.
+  const ahora = new Date();
+  let login = CUENTA_SINT;
+  let sesion = "a";
+  const consultaCFO = { env: e.env({ FINCO_PRUEBA_LLAMADAS: JSON.stringify(llamadas), FINCO_PRUEBA_EXTRA: extra, ...(modo ? { FINCO_PRUEBA_MODO: modo } : {}) }) };
+  const manejador = crearManejadorHogar({ config, apagar() {}, version() {}, reloj: () => new Date(), quienEs: () => ({ id: "nodo-sint", login }),
+    despachar: (p) => manejar({ ...p, ctx: { ...p.ctx, consultaCFO } }) });
+  const cookies = {};
+  const cabeceras = () => ({ host: `${NOMBRE_SINT}:8094`, origin: `http://${NOMBRE_SINT}:8094`, "tailscale-user-login": login, "x-forwarded-for": "100.64.0.2", cookie: cookies[`${login}#${sesion}`] });
+  const pedir = (p) => manejador({ consulta: {}, cuerpo: {}, remoto: "127.0.0.1", ...p, cabeceras: cabeceras() });
+  // A second `sesion` of the same person is another browser: it enrols again and gets its own cookie.
+  const como = async (quien, otraSesion = "a") => {
+    login = quien === "pareja" ? PAREJA : CUENTA_SINT;
+    sesion = otraSesion;
+    if (!cookies[`${login}#${sesion}`]) {
+      abrirEnrolamiento(config.dir, quien, "CODIGO-SINT", ahora);
+      const r = await pedir({ metodo: "POST", ruta: "/entrar", cuerpo: { codigo: "CODIGO-SINT" } });
+      assert.equal(r.codigo, 303);
+      cookies[`${login}#${sesion}`] = r.cabeceras["set-cookie"].split(";")[0];
+    }
+  };
+  const arrancadas = () => (existsSync(e.log + ".starts") ? readFileSync(e.log + ".starts", "utf8").length : 0);
+  return { e, como, pedir, arrancadas, tarjetas: async () => (await pedir({ metodo: "GET", ruta: RUTAS.tarjetas })).cuerpo,
+    mensaje: (texto, accion) => pedir({ metodo: "POST", ruta: RUTAS.tarjetasMensaje, cuerpo: { texto, ...(accion ? { accion } : {}) } }),
+    preguntar: (cuerpo) => pedir({ metodo: "POST", ruta: RUTAS.semanaPreguntar, cuerpo }) };
+}
+
+/** The hidden fields the notice card's own «Preguntar» form carries, read from the served page like a browser would. */
+function formaDePreguntar(html) {
+  const f = [...html.matchAll(/<form class="pd-acto" method="post" action="([^"]+)">([\s\S]*?)<\/form>/g)].find((m) => m[1] === RUTAS.semanaPreguntar && m[2].includes("Preguntar</button>"));
+  assert.ok(f, "the notice card has its own «Preguntar» form");
+  return Object.fromEntries([...f[2].matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map((m) => [m[1], m[2].replace(/&amp;/g, "&")]));
+}
+
+test("the captain reads the notice and the envelopes left, then «Preguntar» is the only press that sends; the answer comes back with its receipt", async (t) => {
+  const p = await puerta(t, { extra: " Mira «Plan» y «Cuenta inventada»." });
+  await p.como("titular");
+  const caja = await p.tarjetas();
+  assert.match(caja, /data-cfo="te quedan 150 de 150 sobres este mes"/, "the box knows the envelopes left before anything is typed");
+
+  const aviso = await p.mensaje(PREGUNTA);
+  assert.equal(aviso.codigo, 200, aviso.cuerpo.replace(/<style>[\s\S]*?<\/style>/, "").slice(0, 600));
+  assert.match(aviso.cuerpo, /data-cfo-aviso/);
+  assert.match(aviso.cuerpo, /salen a Anthropic mediante Claude Code, gastando de tus 150 sobres al mes/, "the exit notice shows before sending");
+  assert.match(aviso.cuerpo, /data-condiciones-salida/);
+  assert.match(aviso.cuerpo, /Un sobre por cada consulta con datos, hasta 8 por respuesta: te quedan 150 de 150 sobres este mes\./);
+  assert.equal(p.arrancadas(), 0, "typing and «Enviar» send nothing to a model");
+  const separado = await p.mensaje("blablá", "preguntar");
+  assert.match(separado.cuerpo, /data-cfo-aviso/, "the separate box button leads to the same notice, not to the model");
+  assert.equal(p.arrancadas(), 0);
+
+  const enviada = await p.preguntar(formaDePreguntar(aviso.cuerpo));
+  assert.equal(enviada.codigo, 303);
+  assert.equal(enviada.cabeceras.location, RUTAS.tarjetas, "the answer is read on «Tus tarjetas», not on the Mac's tab");
+  await enviada.fin;
+  assert.equal(p.arrancadas(), 1);
+
+  const html = await p.tarjetas();
+  assert.match(html, /data-cfo="respuesta"/);
+  assert.match(html, /Respuesta de prueba: 2 llamadas, 0 negadas\./);
+  assert.match(html, /Qué consultó: tus deudas, tus próximos cortes y pagos\. Gastó 2 sobres \(tope de 8 por respuesta\); te quedan 148 de 150 sobres este mes\./);
+  assert.match(html, /data-cfo="te quedan 148 de 150 sobres este mes"/);
+  assert.deepEqual(lineasDe(p.e.bitacora).map((l) => [l.herramienta, l.resultado]), [["deuda-total", "emitido"], ["proximos-cortes", "emitido"]]);
+  assert.equal(unaVez(html, new RegExp(`<a class="k-boton" href="${RUTAS.presupuesto}">Abrir «Plan»</a>`, "g")), 1, "a name in «» that is in the catalog becomes one button");
+  assert.doesNotMatch(html, /Abrir «Cuenta inventada»/, "a name outside the catalog never becomes a button");
+
+  const cerrada = await p.preguntar({ ...Object.fromEntries([...html.matchAll(/<input type="hidden" name="(hilo|revision)" value="([^"]*)">/g)].map((m) => [m[1], m[2]])), nuevo: "1" });
+  assert.equal(cerrada.cabeceras.location, RUTAS.tarjetas);
+  assert.doesNotMatch(await p.tarjetas(), /data-cfo="respuesta"/, "«Cerrar» forgets the conversation");
+});
+
+test("the write and read roles never ask: the door refuses the ask route, the notice has no «Preguntar» and nothing starts the model", async (t) => {
+  for (const rol of ["escritura", "lectura"]) {
+    const p = await puerta(t, { rolPareja: rol });
+    await p.como("pareja");
+    const r = await p.preguntar({ pregunta: PREGUNTA });
+    assert.equal(r.codigo, 403, `${rol}: the door refuses POST ${RUTAS.semanaPreguntar}`);
+    const aviso = await p.mensaje(PREGUNTA);
+    assert.match(aviso.cuerpo, /Tu papel en este hogar no le pregunta al CFO/);
+    assert.doesNotMatch(aviso.cuerpo, new RegExp(`action="${RUTAS.semanaPreguntar}"`));
+    assert.doesNotMatch(aviso.cuerpo, /data-cfo-aviso|data-cfo="/, `${rol}: no CFO card and no envelopes line`);
+    assert.equal(p.arrancadas(), 0);
+  }
+});
+
+test("when the model does not answer or the month's envelopes are spent, the box says so and keeps guiding with the closed catalog", async (t) => {
+  const falla = await puerta(t, { modo: "falla" });
+  await falla.como("titular");
+  const r = await falla.preguntar({ pregunta: PREGUNTA });
+  await r.fin;
+  const html = await falla.tarjetas();
+  assert.match(html, /data-cfo="sin-modelo"/);
+  assert.ok(html.includes(REFUSALS["claude-fallo"]), "says the program ended with an error");
+  assert.match(html, /Sigo guiándote sin modelo/);
+  assert.equal(unaVez(html, /<a class="k-boton" href="[^"]+">Abrir «[^»]+»<\/a>/g), botonesDelCatalogo().length, "one button per function of the catalog");
+
+  const lleno = await puerta(t);
+  sembrarSobres(lleno.e.bitacora, TOPE_SOBRES_POR_MES);
+  await lleno.como("titular");
+  assert.match(await lleno.tarjetas(), /data-cfo="te quedan 0 de 150 sobres este mes"/);
+  const sin = await lleno.preguntar({ pregunta: PREGUNTA });
+  await sin.fin;
+  const agotado = await lleno.tarjetas();
+  assert.ok(agotado.includes(REFUSALS["tope-del-mes"]));
+  assert.match(agotado, /data-cfo="sin-modelo"/);
+  assert.equal(lleno.arrancadas(), 0, "with the cap spent the model is not started");
+  assert.equal(lineasDe(lleno.e.bitacora).length, TOPE_SOBRES_POR_MES, "the cap is the one of FC-Entry 078, unchanged");
+});
+
+test("the phone asks one typed question and nothing else: a forged meeting, chip or empty question starts no model run", async (t) => {
+  const p = await puerta(t);
+  await p.como("titular");
+  for (const forjado of [{ junta: "completa" }, { suggestion: PREGUNTA }, { junta: "completa", pregunta: "" }]) {
+    const r = await p.preguntar(forjado);
+    assert.equal(r.codigo, 303);
+    await r.fin;
+  }
+  assert.equal(p.arrancadas(), 0);
+  assert.equal(lineasDe(p.e.bitacora).length, 0, "no envelope was spent");
+  assert.ok((await p.tarjetas()).includes(REFUSALS["pregunta-vacia"]));
+});
+
+test("a question of one phone session is invisible to another session of the same household", async (t) => {
+  const p = await puerta(t);
+  await p.como("titular");
+  const r = await p.preguntar({ pregunta: PREGUNTA });
+  await r.fin;
+  assert.match(await p.tarjetas(), /data-cfo="respuesta"/);
+  await p.como("titular", "b");
+  assert.doesNotMatch(await p.tarjetas(), /data-cfo="respuesta"/, "another browser of the same person starts with an empty chat");
+  await p.como("titular", "a");
+  assert.match(await p.tarjetas(), /data-cfo="respuesta"/, "the first browser keeps its answer");
+});

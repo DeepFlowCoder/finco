@@ -12,6 +12,7 @@ import { CARRILES, NOMBRES_DE_CARRIL } from "../ratos-libres.mjs";
 import { pagina, fecha, oculto } from "./marco.mjs";
 import { FUNCIONES_PARA_EL_NAVEGADOR, describirDestino } from "../mensaje.mjs";
 import { accion, simulada, cifraDeMonto, CSS_POR_DECIDIR } from "./por-decidir.mjs";
+import { avisoDePregunta, tarjetaDelCfo } from "./cfo-telefono.mjs";
 
 const NOMBRES_DE_ROL = Object.freeze({ capitan: "Administra", escritura: "Anota", lectura: "Solo lee" });
 const FRASE_DE_ROL = Object.freeze({
@@ -111,6 +112,7 @@ function hechas(lista) {
 
 /** The answer to a line the box did not send on: a guide, the CFO notice, or «no se envió» with its separate button. */
 function respuesta(m) {
+  if (m.cfo) return avisoDePregunta(m);
   const pregunta = m.tipo === "nada" && m.texto?.trim()
     ? `<form class="pd-acto" method="post" action="${RUTAS.tarjetasMensaje}">${oculto("texto", m.texto)}${oculto("accion", "preguntar")}<button class="k-action" type="submit">Preguntar al CFO</button></form>` : "";
   const boton = m.boton ? `<a class="k-boton is-filled" href="${esc(m.boton.href)}">${esc(m.boton.texto)}</a>` : "";
@@ -129,7 +131,7 @@ const recibido = (r) => `<article class="tj-tarjeta" data-recibido="${r.ok ? "si
  * It works with plain forms; the script only rewrites that line and sends a chosen PDF at once. The wrapper carries the data
  * because a `<form>` of this app takes no attribute beyond class, method, action and enctype.
  */
-function caja(hogar) {
+function caja(hogar, cfo) {
   const clip = `<form class="tj-clip" method="post" action="${RUTAS.estadosRecibirGuardar}?desde=tarjetas" enctype="multipart/form-data"><details>`
     + `<summary aria-label="Subir un PDF"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l9-9a3.7 3.7 0 0 1 5.2 5.2l-9 9a1.8 1.8 0 0 1-2.6-2.6l8.3-8.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>`
     + `<div class="tj-clip-panel"><label>PDF<input type="file" name="pdf" accept="application/pdf,.pdf" multiple required data-subir-pdf data-con-nota></label>`
@@ -139,7 +141,7 @@ function caja(hogar) {
     + `<input class="tj-campo" type="text" name="texto" data-caja-texto placeholder="Escribe aquí" aria-label="Gasto, función o pregunta" autocomplete="off" maxlength="1000">`
     + `<button class="tj-enviar" type="submit" data-caja-enviar>Enviar</button>`
     + `<button class="k-action" type="submit" name="accion" value="preguntar" data-caja-preguntar hidden>Preguntar al CFO</button></form>`;
-  return `<div class="tj-caja" data-caja data-funciones="${esc(JSON.stringify(FUNCIONES_PARA_EL_NAVEGADOR))}" data-hogar="${esc(hogar)}" data-gasto="${RUTAS.anotarLinea}" data-mensaje="${RUTAS.tarjetasMensaje}">`
+  return `<div class="tj-caja" data-caja data-funciones="${esc(JSON.stringify(FUNCIONES_PARA_EL_NAVEGADOR))}" data-hogar="${esc(hogar)}"${cfo ? ` data-cfo="${esc(cfo.frase)}"` : ""} data-gasto="${RUTAS.anotarLinea}" data-mensaje="${RUTAS.tarjetasMensaje}">`
     + `<div class="tj-fila">${clip}${texto}</div><p class="tj-destino" data-caja-destino>${esc(describirDestino({ tipo: "vacio" }, "", hogar))}</p></div>`;
 }
 
@@ -151,7 +153,7 @@ export function paginaTarjetas(estado) {
   const barra = `<div class="tj-barra"><a class="tj-hogar" href="${RUTAS.hogares}" title="Tus hogares">${esc(t.hogar)} <span aria-hidden="true">▾</span></a>`
     + `<a class="tj-hechas-enlace" href="${href({ hechas: 1 })}">Hechas ${t.hechas.length}</a></div>`;
   const frase = esc(FRASE_DE_ROL[t.rol]);
-  const antes = `${t.mensaje ? respuesta(t.mensaje) : ""}${(t.recibidos ?? []).map(recibido).join("")}`;
+  const antes = `${tarjetaDelCfo(t.cfo)}${t.mensaje ? respuesta(t.mensaje) : ""}${(t.recibidos ?? []).map(recibido).join("")}`;
   let cuerpo;
   if (t.verHechas) {
     cuerpo = `<section class="tj" data-hechas><p class="tj-persona">${frase}</p><p><a class="k-action" href="${A_TARJETAS}">← Tus tarjetas</a></p>${hechas(t.hechas)}</section>`;
@@ -166,7 +168,8 @@ export function paginaTarjetas(estado) {
   }
   return pagina({
     titulo: "Tus tarjetas", encabezado: "Tus tarjetas", aTarjetas: false, css: `${CSS_POR_DECIDIR}\n${CSS_TARJETAS}`, acuse: estado.acuse, huecos: estado.huecos,
-    cabecera: cabezaDePagina({ ceja: "", titulo: "Tus tarjetas", debajo: barra }), cuerpo: `${cuerpo}${caja(t.hogar)}<script src="${RUTAS.tarjetasJs}" defer></script>`,
+    refrescar: t.cfo?.estado === "pendiente" ? 2 : null,
+    cabecera: cabezaDePagina({ ceja: "", titulo: "Tus tarjetas", debajo: barra }), cuerpo: `${cuerpo}${caja(t.hogar, t.cfo)}<script src="${RUTAS.tarjetasJs}" defer></script>`,
   });
 }
 
@@ -220,6 +223,7 @@ const CSS_TARJETAS = `.tj{display:grid;gap:var(--sp-3)}.tj-persona{margin:0;colo
 .tj-clip summary::-webkit-details-marker{display:none}
 .tj-clip-panel{position:absolute;bottom:calc(100% + var(--sp-2));left:0;z-index:3;display:grid;gap:var(--sp-2);width:min(20rem,calc(100vw - 2rem));padding:var(--sp-3);border:1px solid var(--t-linea);border-radius:var(--r-3);background:var(--t-sup)}
 .tj-clip-panel label{display:grid;gap:var(--sp-1);font-size:var(--t-sm)}
+.tj-respuesta{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
 .tj-destino{margin:0;font-size:var(--t-xs);color:var(--t-suave)}
 .pd-subir{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--sp-2);margin:0}.pd-subir input[type=file]{max-width:100%;font-size:var(--t-sm)}
 .tj-hechas,.tj-personas{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-2)}

@@ -25,3 +25,14 @@ export const REFUSALS = Object.freeze({
 
 export const UNKNOWN_USAGE = 'El detalle de las consultas y los sobres de esta respuesta no está disponible.';
 export const envelopesUsed = (count) => count === 1 ? 'Gastó 1 sobre' : `Gastó ${count} sobres`;
+
+/** What each tool of the CFO consults, in the person's words; the Mac's chat and the phone's answer card both name a receipt with these. */
+export const LOOKUPS = Object.freeze({
+  'proximos-cortes': 'tus próximos cortes y pagos', 'alcanza-este-mes': 'tu foto del mes', 'deuda-total': 'tus deudas',
+  'gasto-por-categoria': 'tu gasto por categoría', 'cuando-libre-de-deudas': 'tu plan de pagos', 'que-falta-verificar': 'los datos por confirmar',
+  'siguiente-pregunta': 'la próxima pregunta de tu registro', 'por-que-subio-la-deuda': 'el cambio en tus deudas', 'escenario-de-recorte': 'el escenario de recorte',
+  'proponer-cambio': 'una propuesta para revisar', 'propuestas-pendientes': 'tus propuestas pendientes',
+});
+
+/** The exit notice: ONE text for every screen that can send a question to the model. */
+export const EXIT_NOTICE = `Lo que preguntes y los totales que el CFO consulte salen a Anthropic mediante Claude Code, gastando de tus ${TOPE_SOBRES_POR_MES} sobres al mes. Los totales del libro salen en el sobre del asesor, bajo nombres inventados; de las condiciones de abajo, sólo la promesa de nombres inventados se refiere al libro. Lo que tú escribes sale tal como lo escribes, con los nombres, montos y fechas que lleve. Antes de salir, finco frena la pregunta si reconoce un posible dato sensible, por ejemplo un número de cuenta o de tarjeta, un correo o una ruta de tu carpeta. No se envían movimientos ni archivos.`;

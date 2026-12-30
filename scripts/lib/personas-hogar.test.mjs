@@ -170,13 +170,15 @@ test("H8: todas las rutas reservadas conservan su clase, incluidos simulación y
     "POST /registro/agentes/encender", "POST /registro/agentes/apagar",
     // «Ocultar montos» is a setting of the Mac window, not of a phone.
     "POST /montos",
-    // §asesor-A9: preguntarle al CFO lanza `claude` y manda totales a Anthropic: sólo desde la Mac.
-    "POST /semana/preguntar", "GET /cfo", "POST /cfo/model", "POST /asesor/propuestas"];
+    // §asesor-A9: the CFO's tab and its model choice are the Mac's; the phone asks through the message box (below).
+    "GET /cfo", "POST /cfo/model", "POST /asesor/propuestas"];
   const capitan = ["POST /asesor/propuestas/simular", "POST /asesor/propuestas/aplicar", "POST /registro/baja/simular", "POST /registro/baja/guardar", "POST /apagar",
     // «Suscripciones y comisiones» (PR 6, recibo 0397): decidir no está en la lista cotidiana de D2.
     "POST /suscripciones/simular", "POST /suscripciones/guardar",
     // FIC-94: deshacer un acto del CFO lo decide el capitán.
     "POST /semana/deshacer",
+    // FC-Entry 115: asking the CFO sends totals to Anthropic; from the phone only whoever administers asks (cfo_telefono = capitan of FINC-369).
+    "POST /semana/preguntar",
     // FIC-83: desde su teléfono el capitán sólo manda el PDF a la bandeja; la pareja no lo recibe (FC-Entry 047 D2).
     "POST /estados/recibir"];
   for (const [clase, esperadas] of [["solo-mac", mac], ["solo-capitan", capitan]]) {

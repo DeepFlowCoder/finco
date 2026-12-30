@@ -21,7 +21,7 @@ export const JS_TARJETAS_CLIENTE = `(() => {
     const pintar = () => {
       const c = clasificarMensaje(texto.value, funciones);
       const f = funciones.find((x) => x.clave === c.clave);
-      destino.textContent = describirDestino(c, f ? f.nombre : "", caja.dataset.hogar);
+      destino.textContent = describirDestino(c, f ? f.nombre : "", caja.dataset.hogar, caja.dataset.cfo || null);
       form.action = c.tipo === "gasto" ? caja.dataset.gasto : caja.dataset.mensaje;
       if (enviar) enviar.textContent = c.tipo === "gasto" ? "Anotar" : "Enviar";
       if (preguntar) preguntar.hidden = c.tipo !== "nada";

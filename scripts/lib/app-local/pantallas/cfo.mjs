@@ -1,7 +1,7 @@
 import { esc } from '../../pagina-local.mjs';
 import { RUTAS } from '../contrato.mjs';
 import { pagina, oculto, fecha } from './marco.mjs';
-import { REFUSALS, envelopesUsed, UNKNOWN_USAGE } from './cfo-words.mjs';
+import { REFUSALS, envelopesUsed, UNKNOWN_USAGE, LOOKUPS, EXIT_NOTICE } from './cfo-words.mjs';
 import { mark, MARK_CSS } from './cfo-mark.mjs';
 import { CFO_MODELS } from '../../asesor/cfo-model.mjs';
 import { MAX_PREGUNTA, JUNTA_COMPLETA, sobresDelPaso } from '../../asesor/consulta-cfo.mjs';
@@ -12,12 +12,6 @@ import { PASOS_DE_LA_JUNTA, META_SOBRES_DE_LA_JUNTA } from '../../asesor/junta.m
 
 const SUGGESTIONS = ['¿Me alcanza este mes?', '¿Cuándo termino de pagar mis deudas?', '¿Por qué gasté más esta semana?'];
 const MODEL_LABELS = { default: 'Predeterminado de Claude Code', sonnet: 'Sonnet', opus: 'Opus', haiku: 'Haiku' };
-const LOOKUPS = {
-  'proximos-cortes': 'tus próximos cortes y pagos', 'alcanza-este-mes': 'tu foto del mes', 'deuda-total': 'tus deudas',
-  'gasto-por-categoria': 'tu gasto por categoría', 'cuando-libre-de-deudas': 'tu plan de pagos', 'que-falta-verificar': 'los datos por confirmar',
-  'siguiente-pregunta': 'la próxima pregunta de tu registro', 'por-que-subio-la-deuda': 'el cambio en tus deudas', 'escenario-de-recorte': 'el escenario de recorte',
-  'proponer-cambio': 'una propuesta para revisar', 'propuestas-pendientes': 'tus propuestas pendientes',
-};
 const refusal = key => esc(REFUSALS[key] ?? REFUSALS['sin-respuesta']);
 const css = `${MARK_CSS}
 .cf-chat{max-width:760px;margin:0 auto}.cf-stage{text-align:center;display:grid;justify-items:center;margin:0 auto var(--sp-4)}.cf-stage h1{margin:0}.cf-stage p{margin:.2rem 0;color:var(--t-suave)}
@@ -108,7 +102,7 @@ export function cfoPage({ conversation: c, proposals, busy, pendingQuestion, pro
     <p role="status"><span class="cf-default">${esc(current)}</span><span class="cf-listening">Te escucha</span></p></header>
     ${notice ? `<p role="status">${esc(notice)}</p>` : ''}${warning ? `<p role="alert">${refusal(warning)}</p>` : ''}${thread(c)}
     ${busy ? waiting(pendingQuestion, progress) : proposalCards(proposals) + composer(c, reference, binding) + controls(model, c, binding)}
-    <p class="cf-foot">Lo que preguntes y los totales que el CFO consulte salen a Anthropic mediante Claude Code, gastando de tus ${TOPE_SOBRES_POR_MES} sobres al mes. Los totales del libro salen en el sobre del asesor, bajo nombres inventados; de las condiciones de abajo, sólo la promesa de nombres inventados se refiere al libro. Lo que tú escribes sale tal como lo escribes, con los nombres, montos y fechas que lleve. Antes de salir, finco frena la pregunta si reconoce un posible dato sensible, por ejemplo un número de cuenta o de tarjeta, un correo o una ruta de tu carpeta. No se envían movimientos ni archivos.</p>${condicionesHtml(esc, 'cf-foot')}
+    <p class="cf-foot">${EXIT_NOTICE}</p>${condicionesHtml(esc, 'cf-foot')}
     <p class="cf-foot">${monthly} La conversación sólo vive en memoria: ${MAX_VUELTAS} vueltas y ${VIDA_SIN_USO_MS / 60000} minutos sin uso.</p></section>`;
   return pagina({ titulo: 'finco · Tu CFO', encabezado: 'Tu CFO', actual: 'cfo', cabecera: '', css, cuerpo: content, refrescar: busy ? 2 : null });
 }

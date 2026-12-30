@@ -3,7 +3,8 @@
 // The box has four destinations and a closed rule for each: a line that starts with an amount is an expense (it goes to
 // `/anotar/linea`); the name or a keyword of one function opens its page; «cómo»/«dónde» plus a function answers with that
 // function's name and a button; a clear question is a question for the CFO; anything else is sent nowhere. The catalog is
-// closed on purpose: a word outside it is never guessed at.
+// closed on purpose: a word outside it is never guessed at. Classifying never sends anything: a question leaves only on the
+// separate button «Preguntar» of the notice card (`rutas/tarjetas.mjs`).
 //
 // `clasificarMensaje` and `describirDestino` are served to the browser as source text (`JS_TARJETAS_CLIENTE`), so the
 // destination line the person reads while typing is the SAME judge the server runs on submit. That is why both close over
@@ -62,16 +63,39 @@ export function clasificarMensaje(texto, funciones) {
 /**
  * The line under the box: where this text goes and in which household, BEFORE it is sent. `nombre` is the function's name
  * when there is one. Every sentence says whether anything leaves the phone: only an expense is written, and nothing here is
- * sent to a model.
+ * sent to a model. `cfo` is the phrase about the envelopes left, given only to whoever may ask the CFO from the phone.
  */
-export function describirDestino(c, nombre, hogar) {
+export function describirDestino(c, nombre, hogar, cfo) {
   const en = ` · ${hogar}`;
   if (c.tipo === "gasto") return `Se anota como gasto, provisional${en}`;
   if (c.tipo === "funcion") return `Abre «${nombre}» · no se envía nada${en}`;
   if (c.tipo === "guia") return `Te dice cómo usar «${nombre}» · no se envía nada${en}`;
+  if (c.tipo === "pregunta" && cfo) return `Es una pregunta para tu CFO: sólo sale a Anthropic si pulsas «Preguntar» y gasta sobres (${cfo}) · «Enviar» no manda nada${en}`;
   if (c.tipo === "pregunta") return `Es una pregunta: se hace en «Tu CFO», en la Mac · no se envía nada${en}`;
   if (c.tipo === "nada") return `No sale de aquí: no es un gasto, una función ni una pregunta clara${en}`;
   return `Escribe un gasto («230 tacos»), una función («plan») o una pregunta${en}`;
 }
 
 export const funcionDe = (clave) => FUNCIONES.find((f) => f.clave === clave) ?? null;
+
+const sinAcentos = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * The buttons an answer of the CFO earns: every name it puts between «» that IS a function of the closed catalog, once each, in
+ * the order it says them. A name outside the catalog (including «Tu CFO») becomes nothing; the model never makes a route.
+ */
+export function botonesDeFunciones(texto) {
+  const vistos = new Set();
+  const botones = [];
+  for (const [, dicho] of String(texto ?? "").matchAll(/«([^»]{1,60})»/g)) {
+    const f = FUNCIONES.find((x) => sinAcentos(x.nombre) === sinAcentos(dicho));
+    if (f && !vistos.has(f.clave)) { vistos.add(f.clave); botones.push({ nombre: f.nombre, ruta: f.ruta }); }
+  }
+  return botones;
+}
+
+/** Every function of the catalog as a button: what the box offers when the model did not answer. */
+export const botonesDelCatalogo = () => FUNCIONES.map((f) => ({ nombre: f.nombre, ruta: f.ruta }));
+
+/** The envelopes left, said before sending. `quedan` is null when the audit trail could not be read. */
+export const fraseDeSobres = (quedan, tope) => (quedan === null ? "no se pudo leer cuántos sobres quedan" : `te quedan ${quedan} de ${tope} sobres este mes`);
