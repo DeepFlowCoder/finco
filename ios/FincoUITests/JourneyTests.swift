@@ -803,8 +803,8 @@ final class JourneyTests: XCTestCase {
     private func doorClock() async throws -> (days: Int, months: [String]) {
         let answer = try await control.get("/devices")
         let days = try XCTUnwrap(answer["days"] as? Int, "the door's clock: \(answer)")
-        let months = try XCTUnwrap(answer["months"] as? [String], "the door's month words: \(answer)")
-        XCTAssertEqual(months.count, 12, "a word for each month: \(months)")
+        let months = try XCTUnwrap((answer["months"] as? [String]).flatMap { $0.count == 12 ? $0 : nil },
+                                   "the door's word for each month, January first: \(answer)")
         return (days, months)
     }
 
