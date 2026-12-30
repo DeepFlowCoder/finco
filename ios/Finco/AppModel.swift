@@ -51,8 +51,10 @@ final class AppModel {
     /// How many times this launch asked for Face ID; the test build shows it, because the simulator can answer a prompt
     /// faster than a UI test can see the lock screen.
     private(set) var unlockAsks = 0
-    /// How many of those were asked while the privacy cover was up, which none may be; the test build shows it.
-    private(set) var unlockAsksCovered = 0
+    /// The test build's record, in order, of what the privacy cover and Face ID did: `raise`, `lift`, `paired` (a new
+    /// pairing reached the app), `deferred` (a Face ID request waited for the cover) and `ask`. The journey reads the
+    /// order once the app is back, since the cover hides what happened under it. Outside the test build it stays empty.
+    private(set) var coverAndFaceID: [String] = []
     /// Sessions the door may have opened for this iPhone that it neither keeps nor saw closed, kept in the app's
     /// defaults until the person reads them.
     private(set) var notices: OpenSessionNotices
@@ -142,6 +144,7 @@ final class AppModel {
         }
         UserDefaults.standard.set(entry.target.door.host, forKey: Self.suggestionKey)
         pairingAgain = false
+        record("paired")
         // The cookie may come while the app is away: the lock screen waits under the cover, and Face ID with it.
         phase = .locked(message: nil)
         requestUnlock()
@@ -211,21 +214,31 @@ final class AppModel {
         await authenticate()
     }
 
-    /// Face ID from a scene change or a new pairing, neither of which can wait for it. The flag is taken before this returns: the app becomes
-    /// active again when the prompt itself goes away, and that turn must find the prompt's answer still pending, not a
-    /// free slot for a second prompt. While the privacy cover is up the request waits for it to lift, so the cover
-    /// always lifts first over the lock screen; a prompt that came first would take the app away again and leave the
-    /// first screen it uncovers to chance.
+    /// Face ID from a scene change or a new pairing, neither of which can wait for it. The flag is taken before this
+    /// returns: the app becomes active again when the prompt itself goes away, and that turn must find the prompt's
+    /// answer still pending, not a free slot for a second prompt.
     private func requestUnlock() {
         guard !authenticating else { return }
-        guard !covered else { return unlockWhenUncovered = true }
         authenticating = true
         Task { await authenticate() }
     }
 
+    /// Asks Face ID, unless the privacy cover is up: then the request waits for the cover to lift, so the cover always
+    /// lifts first over the lock screen, since a prompt that came first would take the app away again and leave the
+    /// first screen it uncovers to chance. The cover is read here, where the prompt goes up, and not where it was asked
+    /// for: the app can leave between the two, whoever asked (a scene change, a new pairing, the button, «Reintentar»).
     private func authenticate() async {
+        // Any request to ask again came while this one waited to start: the prompt this call asks, now or once the
+        // cover lifts, is the one it wanted.
+        askAgain = false
+        guard !covered else {
+            authenticating = false
+            unlockWhenUncovered = true
+            phase = .locked(message: nil)
+            return record("deferred")
+        }
         unlockAsks += 1
-        if covered { unlockAsksCovered += 1 }
+        record("ask")
         phase = .locked(message: nil)
         let started = operation
         let result: Result<StoredPairing, Error> = await Task.detached {
@@ -386,6 +399,7 @@ final class AppModel {
 
     func coverRaised() {
         covered = true
+        record("raise")
     }
 
     /// The screen is uncovered as it is now, and a Face ID request that waited for it goes. `uncoveredPages` is the
@@ -396,10 +410,15 @@ final class AppModel {
         if let uncoveredPages {
             coverLifts += 1
             lastUncovered = "\(phase.name) \(uncoveredPages)"
+            record("lift")
         }
         if unlockWhenUncovered {
             unlockWhenUncovered = false
             requestUnlock()
         }
+    }
+
+    private func record(_ event: String) {
+        if TestMode.on { coverAndFaceID.append(event) }
     }
 }

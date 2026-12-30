@@ -47,7 +47,7 @@ struct RootView: View {
             if TestMode.on {
                 VStack {
                     Text("\(model.unlockAsks)").accessibilityIdentifier("unlock-asks")
-                    Text("\(model.unlockAsksCovered)").accessibilityIdentifier("unlock-asks-covered")
+                    Text(model.coverAndFaceID.joined(separator: " ")).accessibilityIdentifier("cover-and-faceid")
                     Text("\(model.coverLifts)").accessibilityIdentifier("cover-lifts")
                     Text(model.lastUncovered).accessibilityIdentifier("last-uncovered")
                     Text("\(model.staleChecks)").accessibilityIdentifier("stale-checks")

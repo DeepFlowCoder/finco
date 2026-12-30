@@ -443,22 +443,36 @@ final class JourneyTests: XCTestCase {
         XCTAssertEqual(secondRow["estado"] as? String, "viva", "that session is still live at the door")
         keep("30-notice-over-a-newer-entry")
 
-        // The newer attempt pairs on its own, its answer coming while the app is away: Face ID waits until the app is
-        // back and the cover lifted. Revoking the row the notice named leaves it working, after a relaunch too.
+        // The newer attempt pairs on its own, its answer reaching the app while Notification Center is over it, the app
+        // still running under the cover: Face ID waits until the app is back and the cover lifted. Revoking the row the
+        // notice named leaves it working, after a relaunch too.
         _ = try await control.get("/signout/pass")
         _ = try await control.get("/entries/hold")
         let lifted = lifts()
+        let mark = coverAndFaceID().count
         enter.tap()
         let newerHeld = try await waitHeldEntry()
         XCTAssertTrue(newerHeld)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)))
+        XCTAssertTrue(waitCoverAndFaceID(since: mark, holding: "raise", timeout: 20), "Notification Center over the app raised the cover")
+        let coveredRelease = try await control.get("/entries/release")
+        XCTAssertEqual(coveredRelease["delivered"] as? Bool, true, "the door's answer left while the cover was up")
+        XCTAssertTrue(waitCoverAndFaceID(since: mark, holding: "deferred", timeout: 30),
+                      "the pairing reached the app under the cover and its Face ID request waits: \(coverAndFaceID())")
+        XCTAssertEqual(asks(), 0, "no Face ID while the cover is up")
         XCUIDevice.shared.press(.home)
-        let awayRelease = try await control.get("/entries/release")
-        XCTAssertEqual(awayRelease["delivered"] as? Bool, true, "the door's answer left while the app was away")
-        try await Task.sleep(for: .seconds(5))
         app.activate()
         XCTAssertTrue(waitLifts(lifted + 1, timeout: 30), "coming back lifts the cover")
         XCTAssertTrue(waitAsks(1, timeout: 30), "storing the new session asks Face ID once the app is back")
-        XCTAssertEqual(asksCovered(), 0, "no Face ID was asked while the cover was up")
+        // Up to the first prompt, which raises the cover again; leaving and coming back may raise it more than once, and
+        // the request may wait at each.
+        let steps = Array(coverAndFaceID().dropFirst(mark))
+        let untilAsked = steps.firstIndex(of: "ask").map { Array(steps[...$0]) } ?? steps
+        let order = untilAsked.filter { $0 != "raise" }.reduce(into: [String]()) { if $0.last != $1 { $0.append($1) } }
+        XCTAssertEqual(steps.first, "raise", "the cover was up before anything else happened: \(steps)")
+        XCTAssertEqual(order, ["paired", "deferred", "lift", "ask"],
+                       "the pairing came under the cover, its Face ID waited, and was asked only once the cover lifted: \(steps)")
         XCTAssertTrue(matchFace(until: board, timeout: 90), "the newer attempt pairs and opens the board")
         XCTAssertTrue(notice.exists, "the notice stays until the person reads it")
         keep("31-paired-after-a-left-entrar")
@@ -723,9 +737,22 @@ final class JourneyTests: XCTestCase {
         Int(app.staticTexts["unlock-asks"].label) ?? -1
     }
 
-    /// The app's own count of Face ID requests this launch made while the privacy cover was up.
-    private func asksCovered() -> Int {
-        Int(app.staticTexts["unlock-asks-covered"].label) ?? -1
+    /// What the privacy cover and Face ID did this launch, in order, by the app's own record: `raise`, `lift`, `paired`,
+    /// `deferred` and `ask`.
+    private func coverAndFaceID() -> [String] {
+        // Before the first event the record is an empty text, which may not be drawn at all.
+        let record = app.staticTexts["cover-and-faceid"]
+        return record.exists ? record.label.split(separator: " ").map(String.init) : []
+    }
+
+    /// Whether the app's record holds `event` past its first `since` entries, read while the cover is up too.
+    private func waitCoverAndFaceID(since: Int, holding event: String, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if coverAndFaceID().dropFirst(since).contains(event) { return true }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        return false
     }
 
     /// The app's own count of the privacy cover lifting this launch.
