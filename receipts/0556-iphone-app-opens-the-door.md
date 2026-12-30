@@ -1,7 +1,7 @@
 ---
 receipt: 0556
 clauses: [SPEC-app-local§hogar]
-code_sha: 0016c81 29377e3 8839567 37fb767 e883f09 e67c658 8242cab 15bdfe3 c580e2e 6f7ba3a cf4d7ee ab6499d 901c5b1 834effd d905a48 4ebf21d 76c5972 0939e0a da23663 079a6c6 e04dacc 016f2f5
+code_sha: 0016c81 29377e3 8839567 37fb767 e883f09 e67c658 8242cab 15bdfe3 c580e2e 6f7ba3a cf4d7ee ab6499d 901c5b1 834effd d905a48 4ebf21d 76c5972 0939e0a da23663 079a6c6 e04dacc 016f2f5 26ac31f dfd142a 80d56a0 17a6394
 verifier: code
 ---
 
@@ -19,8 +19,9 @@ FincoCore 32 tests with no failure. A third set, at 834effd, broke the page's di
 way; the unbroken copy passed FincoCore 38 tests with no failure. A fourth set, at ca30e96, broke how a tap answers a
 page's dialog; the unbroken copy passed FincoCore 39 tests with no failure. A fifth set, at 016f2f5, broke the app's
 start page and the journey's judge of the cover; the unbroken copy passed the contract 5 of 5 and FincoCore 39 tests
-with no failure. Each set ran before the branch was last brought up to date with a newer `main`, at the commit named
-here by its id after that update. These are the only falsifiers this receipt claims.
+with no failure. These five ran before the branch was last brought up to date with a newer `main`, at the commit named
+here by its id after that update. A sixth set, at ed60f96, judged the journey's notice matcher and the test host's
+switcher mark against the versions they replace. These are the only falsifiers this receipt claims.
 
 - Contract (`aparatos-iphone.test.mjs`): with the entry form's field renamed in the contract, all five tests fail; with
   «Salir» moved to another path, the «Salir» test and the Swift mirror test fail; with the door's «Salir» answering 302,
@@ -66,10 +67,17 @@ here by its id after that update. These are the only falsifiers this receipt cla
   invented records, accepts the order the journey expects and refuses a prompt after the cover rose again, a second
   prompt, a pairing that arrived uncovered, a prompt before its request waited, a request that waited with no pairing
   and no prompt at all; the check it replaces accepted the first two of those.
+- At the sixth set: the journey's notice matcher, copied into a Linux harness and judged on lines FincoCore's
+  `AparatosTime` writes, names the row whose door time is brought back from the household's day and refuses the same
+  minute on another day, the door's time left on the household's day and another minute; the hour-and-minute matcher
+  it replaces named the second and the third. The test host's switcher mark, run on Linux with a stand-in for the
+  simulator's snapshots folder: at 0547a4b a picture saved before the mark counted, and with nothing newer an earlier
+  white picture counted again; at ed60f96 nothing counted until a new picture was saved, which then did.
 - The journey's source, typechecked on Linux against signatures-only stand-ins of XCTest and XCUI: at 1f57d6a it fails
   with 62 errors, each a call that awaits inside an assertion's autoclosure; at 901c5b1, 834effd, 4ebf21d, 76c5972,
-  0939e0a, da23663, e04dacc and 016f2f5 it typechecks. The stand-ins prove only well-formed Swift against those
-  signatures; the CI's build checks the real ones.
+  0939e0a, da23663, e04dacc, 016f2f5, dfd142a and ed60f96 it typechecks. `ios/Finco/Vault.swift` at 17a6394
+  typechecks against stand-ins of Security, LocalAuthentication and CoreFoundation the same way. The stand-ins prove
+  only well-formed Swift against those signatures; the CI's build checks the real ones.
 - The workflow's checks were run on invented inputs: the test-results reader passes one passed case and fails a skipped
   case and no case; the picture check, at 834effd, passes a full set built from the journey's own 38 screenshot names
   and names a missing screenshot and a missing app switcher picture. At da23663 the journey's 38 names, «07-cards»
