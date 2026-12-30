@@ -13,9 +13,9 @@
 // reenvío del atajo. Vive bajo el mismo candado que la llave para que dos envíos no lo pisen.
 import { join } from "node:path";
 import { archivoSeguro } from "./version-restaurar.mjs";
-import { PERSONAS_HOGAR } from "./personas-hogar.mjs";
+import { esIdPersona } from "./personas-hogar.mjs";
 import { tomarCandados } from "./candado-escritura.mjs";
-import { leerPersonas, preparar, revocarHogar } from "./hogar-disco.mjs";
+import { leerPersonas, personasConCarpeta, preparar, revocarHogar } from "./hogar-disco.mjs";
 import { leerBytesPrivados, escribirPrivado, leerSesiones, actualizarSesiones, leerVentana, escribirVentana, borrarVentana } from "./sesiones-disco.mjs";
 import { abrirVentana, enrolar, juzgarSesion, revocar, listarSesiones } from "./sesiones-telefono.mjs";
 
@@ -25,7 +25,7 @@ const ARCHIVOS = Object.freeze({ llaves: "atajo-llaves.json", ventana: "atajo-ve
 export const MAX_RECIBIDOS = 1000;
 
 export function rutasDeAtajo(dir, persona) {
-  if (!PERSONAS_HOGAR.includes(persona)) throw error("persona-desconocida");
+  if (!esIdPersona(persona)) throw error("persona-desconocida");
   for (const f of Object.values(ARCHIVOS)) archivoSeguro(dir, `${persona}/${f}`);
   return Object.fromEntries(Object.entries(ARCHIVOS).map(([k, f]) => [k, join(dir, persona, f)]));
 }
@@ -105,7 +105,7 @@ export function conLlave({ dir, persona, llave, ip, quienEs, ahora }, atender) {
 
 /** Las llaves de todas las personas, con la forma de las sesiones de «Aparatos». */
 export function llavesDeHogar(dir, ahora = new Date()) {
-  return PERSONAS_HOGAR.flatMap((persona) => listarSesiones(leerSesiones(rutasDeAtajo(dir, persona).llaves).sesiones, ahora)
+  return personasConCarpeta(dir).flatMap((persona) => listarSesiones(leerSesiones(rutasDeAtajo(dir, persona).llaves).sesiones, ahora)
     .map((s) => ({ ...s, persona })));
 }
 

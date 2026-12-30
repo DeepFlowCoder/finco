@@ -3,11 +3,12 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgsCLI } from "./lib/cli-args.mjs";
-import { leerPersonas, abrirEnrolamiento, sesionesDeHogar, revocarHogar,
+import { leerPersonas, personasConCarpeta, abrirEnrolamiento, sesionesDeHogar, revocarHogar,
   ETIQUETA_HOGAR } from "./lib/hogar-disco.mjs";
 import { sortearCodigo, codigoParaLeer } from "./lib/pagos-app.mjs";
 import { horaLocal } from "./lib/fecha-local.mjs";
 import { revocarTodoHogar } from "./lib/atajo-disco.mjs";
+import { esIdPersona, ID_ADMINISTRADOR } from "./lib/personas-hogar.mjs";
 import { guardarPersona, fijarRol, retirarPersona } from "./lib/personas-disco.mjs";
 
 const BANDERAS = new Set(["dir", "raiz", "path", "registro", "datos"]);
@@ -20,13 +21,13 @@ const xml = (s) => String(s).replaceAll("&", "&amp;").replaceAll("<", "&lt;").re
 try {
   if (sobran.length) fail();
   if (sub === "persona") {
-    if (valor || !["titular", "pareja"].includes(persona)) fail();
+    if (valor || !esIdPersona(persona)) fail();
     const p = JSON.parse(readFileSync(0, "utf8"));
     if (Object.keys(p).sort().join(",") !== "login,nombre") fail();
     guardarPersona(dir, persona, p);
-    console.log("Persona guardada; la pareja empieza en lectura.");
+    console.log("Persona guardada; quien no administra empieza en lectura.");
   } else if (sub === "rol" || sub === "retirar-persona") {
-    if (!["titular", "pareja"].includes(persona) || (sub === "rol" ? persona !== "pareja" || !["lectura", "escritura"].includes(valor) : !!valor)) fail();
+    if (!esIdPersona(persona) || (sub === "rol" ? persona === ID_ADMINISTRADOR || !["lectura", "escritura"].includes(valor) : !!valor)) fail();
     if (sub === "rol") fijarRol(dir, persona, valor); else retirarPersona(dir, persona);
     console.log("Autorización guardada; rige desde la próxima petición.");
   } else if (sub === "enrolar") {
@@ -43,14 +44,14 @@ try {
     const lista = sesionesDeHogar(dir);
     const s = /^\d+$/.test(persona ?? "") ? lista[Number(persona) - 1] : null;
     if (persona !== "todo" && !s) fail();
-    const n = persona === "todo" ? ["titular", "pareja"].reduce((n, p) => n + revocarTodoHogar(dir, p), 0) : revocarHogar(dir, s.persona, s.id);
+    const n = persona === "todo" ? personasConCarpeta(dir).reduce((n, p) => n + revocarTodoHogar(dir, p), 0) : revocarHogar(dir, s.persona, s.id);
     console.log(`Sesiones revocadas: ${n}`);
   } else if (sub === "comprobar") {
     if (persona || !a.datos) fail();
     // Loaded here, not at the top: that module reads the household on import, and revoking access (above) must work
     // from this installation's own state alone, even while a household migration is pending.
     const fuera = (await import("./lib/hogar-receptor.mjs")).exigirVersionHogar(resolve(a.datos))?.fuera_del_motor;
-    if (!leerPersonas(dir).some((p) => p.persona === "titular")) fail();
+    if (!leerPersonas(dir).some((p) => p.persona === ID_ADMINISTRADOR)) fail();
     console.log("Versión aprobada y personas válidas.");
     if (fuera) console.log("⊘ Esta versión se copió sobre la app sin pasar por «Buscar versión nueva»: su firma no se comprobó.");
   } else if (sub === "plist") {

@@ -7,6 +7,7 @@ import { esc, franja, panel } from "../../pagina-local.mjs";
 import { fechaCorta } from "../../nombres-del-hogar.mjs";
 import { horaLocal } from "../../fecha-local.mjs";
 import { RUTAS } from "../contrato.mjs";
+import { MAX_PERSONAS_HOGAR } from "../../personas-hogar.mjs";
 import { pagina } from "./marco.mjs";
 import { MARCA_MANTENIMIENTO } from "../../lenguaje-claro.mjs";
 
@@ -110,15 +111,15 @@ function formularioDePersona(persona, { nombre = "", login = "", boton }) {
 <button type="submit">${esc(boton)}</button></form>`;
 }
 
-// The partner's permission switches with one button; the captain's never changes.
+// Anyone but the administrator switches permission with one button; the administrator's never changes.
 function botonDeRol(p) {
-  if (p.persona !== "pareja") return "";
+  if (p.persona === "titular") return "";
   const [rol, texto] = p.rol === "escritura" ? ["lectura", `Dejar a ${p.nombre} sólo mirando`] : ["escritura", `Dejar que ${p.nombre} anote gastos`];
-  return `<form method="post" action="${RUTAS.aparatosRol}"><input type="hidden" name="persona" value="pareja"><input type="hidden" name="rol" value="${rol}"><button class="otra" type="submit">${esc(texto)}</button></form>`;
+  return `<form method="post" action="${RUTAS.aparatosRol}"><input type="hidden" name="persona" value="${esc(p.persona)}"><input type="hidden" name="rol" value="${rol}"><button class="otra" type="submit">${esc(texto)}</button></form>`;
 }
 
 function personaDelHogar(p) {
-  const quien = p.persona === "titular" ? "Tú" : "Tu pareja";
+  const quien = p.persona === "titular" ? "Tú" : "Integrante";
   return `<div class="ap-persona"><p><strong>${esc(p.nombre)}</strong> · ${quien} · ${PERMISO[p.rol] ?? ""}</p>
 <p class="ap-nota">Cuenta de Tailscale: ${esc(p.login)}</p><div class="ap-acciones">${botonDeRol(p)}</div>
 <details><summary>Cambiar el nombre o la cuenta</summary><p class="ap-nota">Si cambias la cuenta, sus aparatos de antes dejan de entrar y hay que emparejarlos otra vez.</p>${formularioDePersona(p.persona, { nombre: p.nombre, login: p.login, boton: "Guardar cambios" })}</details></div>`;
@@ -129,8 +130,8 @@ function personas(a) {
   if (a.lista === "ilegible") return `<p class="ap-nota">⊘ La lista del hogar no se pudo leer. No se cambió nada.</p>`;
   const titular = a.personas.find((p) => p.persona === "titular");
   if (!titular) return `<p class="ap-nota">Primero agrégate tú, con tu nombre y la cuenta con la que entras a Tailscale.${a.cuentaPropia ? " Es la de esta Mac; ya está escrita." : ""}</p>${formularioDePersona("titular", { login: a.cuentaPropia ?? "", boton: "Agregarme" })}`;
-  const pareja = a.personas.find((p) => p.persona === "pareja");
-  const agregar = pareja ? "" : `<p class="ap-nota">Agrega a tu pareja con la cuenta con la que entra a Tailscale en su teléfono. Empieza sólo mirando; después puedes dejar que anote gastos.</p>${formularioDePersona("pareja", { boton: "Agregar a mi pareja" })}`;
+  const agregar = a.personas.length >= MAX_PERSONAS_HOGAR ? `<p class="ap-nota">El hogar ya tiene el máximo de ${MAX_PERSONAS_HOGAR} personas.</p>`
+    : `<p class="ap-nota">Agrega a otra persona del hogar con la cuenta con la que entra a Tailscale en su teléfono. Empieza sólo mirando; después puedes dejar que anote gastos.</p>${formularioDePersona("nueva", { boton: "Agregar a otra persona" })}`;
   return `${a.personas.map(personaDelHogar).join("")}${agregar}`;
 }
 

@@ -20,7 +20,7 @@
 // el candado y el historial la toman de ahí. El formulario de `/quien` elige la SESIÓN; ningún
 // formulario de un acto nombra a quien escribe.
 
-import { validarPersonas, permiteClase } from "../personas-hogar.mjs";
+import { validarPersonas, permiteClase, ID_ADMINISTRADOR } from "../personas-hogar.mjs";
 import { claseDeRuta } from "../rutas-hogar.mjs";
 import { RUTA_DE_ENTRADA, RUTAS_DE_ENTRADA, RUTAS, PASO_CONFIRMAR_UN_DATO } from "./contrato.mjs";
 import { nombreDePersona } from "../nombre-de-persona.mjs";
@@ -49,10 +49,10 @@ export function eleccionesDeLaMac(personas) {
   // Ilegible ≠ ausente: si la pareja ya había elegido, actuar como el capitán la atribuiría mal.
   // Se sigue preguntando, y sólo el capitán se puede elegir.
   if (personas === null || !Array.isArray(personas) || validarPersonas(personas).length) return [{ persona: "titular", nombre: nombreDePersona("titular", []), rol: "capitan" }];
-  const pareja = personas.find((p) => p.persona === "pareja");
-  if (!pareja) return null;
-  const capitan = personas.find((p) => p.persona === "titular") ?? { persona: "titular", nombre: nombreDePersona("titular", personas), rol: "capitan" };
-  return [capitan, pareja].map(({ persona, nombre, rol }) => ({ persona, nombre, rol }));
+  const otras = personas.filter((p) => p.persona !== ID_ADMINISTRADOR);
+  if (!otras.length) return null;
+  const capitan = personas.find((p) => p.persona === ID_ADMINISTRADOR) ?? { persona: ID_ADMINISTRADOR, nombre: nombreDePersona(ID_ADMINISTRADOR, personas), rol: "capitan" };
+  return [capitan, ...otras].map(({ persona, nombre, rol }) => ({ persona, nombre, rol }));
 }
 
 /**

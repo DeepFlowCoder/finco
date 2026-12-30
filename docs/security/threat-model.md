@@ -24,7 +24,7 @@ whose signature it cannot check.
 | Attacker | Doors it can reach | Status |
 | --- | --- | --- |
 | A web page the person opens in a browser | 1, 2 | In scope. Cross-site pages get no session cookie (SameSite=Strict). |
-| Another machine on the person's tailnet, including a household member with a lower role | 2 | In scope. |
+| Another machine on the person's tailnet, including any of a household's people with a lower role | 2 | In scope. A household holds up to 12 people (`MAX_PERSONAS_HOGAR`): exactly one administers (`capitan`), every other reads or writes. |
 | A crafted PDF that the person loads or that reaches the inbox | 3 | In scope. |
 | A compromised release channel: a stolen publishing credential, or a tampered build | 5 | In scope. |
 | The vendor side of the advisor: Anthropic's program and API | 4 | In scope. The model's own output in an unattended run belongs to this door. |
@@ -98,13 +98,13 @@ Categories: **S** spoofing, **T** tampering, **R** repudiation, **I** informatio
 
 | Category | Threat | Control that holds (file) | Residual risk |
 | --- | --- | --- | --- |
-| S | A device claims another person's login through identity headers. | The proxy replaces the identity headers, and the receiver accepts them only for untagged nodes (`scripts/lib/hogar-receptor.mjs`, `scripts/lib/personas-hogar.mjs`). | Open. Spoofing in this door, through a local process. |
+| S | A device claims another person's login through identity headers. | The proxy replaces the identity headers, and the receiver accepts them only for untagged nodes (`scripts/lib/hogar-receptor.mjs`, `scripts/lib/personas-hogar.mjs`). A person's id names a folder of sessions, so it is a closed shape (`esIdPersona`) and a list with a malformed id, two administrators or more than the limit admits nobody. | Open. Spoofing in this door, through a local process. |
 | S | A guessed pairing code. | Eight characters from a 31-symbol alphabet, a 120-second window, three wrong codes close it, and the code is compared as a hash (`scripts/lib/sesiones-telefono.mjs`, `scripts/lib/pagos-app.mjs`). | Low. |
 | T | Another page frames the phone pages, and a click acts for the person. Fixed in v1.12. | The phone door sends the same `frame-ancestors 'none'` policy and `X-Frame-Options: DENY` (`scripts/lib/hogar-receptor.mjs`, `scripts/lib/server-hardening.mjs`). | Low. |
 | T | A large upload is read before the identity check. Fixed in v1.12. | The CSV routes read their body only after the identity judgment passes (`scripts/lib/hogar-receptor.mjs`, `soloJuicio`). | Low. Open: connection and timeout limits, denial of service in this door. |
 | I | The session cookie or the shortcut key is read by a third party. | The session cookie is HttpOnly, SameSite=Strict and host-only; only its hash is stored, in a 0600 file (`scripts/lib/hogar-disco.mjs`, `scripts/lib/sesiones-disco.mjs`). The shortcut key is stored only as a hash. | Low on the tailnet. Open for a local process. |
 | I | Forwarded phone traffic reaches a local process after the receiver stops. | The wrapper removes the proxy rule on its exit trap (`scripts/hogar-siempre.sh`). | Open. Information disclosure and spoofing in this door, through a local process. |
-| T | A lower-role household member writes. | Routes are classed read or write, write routes check the role, and an unclassed route is denied (`scripts/lib/rutas-hogar.mjs`, `scripts/lib/personas-hogar.mjs`). | Low. A reader sees the figures by design. |
+| T | A lower-role household member writes, however many people the household has. | Routes are classed read or write, write routes check the role, and only the administrator changes people or roles, from the Mac (`scripts/lib/personas-disco.mjs`), and an unclassed route is denied (`scripts/lib/rutas-hogar.mjs`, `scripts/lib/personas-hogar.mjs`). | Low. A reader sees the figures by design. |
 | D | A household member's reads start many reader processes. | Reads are classed and checked. | Open. Denial of service in this door. |
 | E | A clickjacked request shuts the door off. | Framing is refused (see above). The shutdown route is for the captain-role person only. | Low. |
 | R | None found. | The receiver log records route, status and refusal reason, never request data (`scripts/onboarding-formulario.mjs`, `scripts/lib/hogar-receptor.mjs`). | None. |
