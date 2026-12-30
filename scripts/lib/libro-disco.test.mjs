@@ -85,13 +85,14 @@ test("the 4,200 example through the acts: four purchases among three give +1,000
 test("a restore point brings back the book's rows; a confirmation seen before the restore never applies to the history that followed", conLibro(async (l) => {
   assert.ok(l.hacer(ADMIN, gastoDe(1, 240000)).ok);
   const punto = await crearPunto({ raizDatos: l.ctx.dirDatos, ahora: new Date("2026-12-01T12:00:00Z") });
+  const enElPunto = JSON.stringify(["lc_libro", "lc_persona", "lc_gasto", "lc_gasto_parte", "lc_historial"].map((t) => l.sql(`SELECT * FROM ${t} ORDER BY 1, 2`)));
   assert.ok(l.hacer(ADMIN, gastoDe(1, 1000)).ok, "history that the restore will drop");
   const visto = { acto: "pago-anotar", de_id: 2, a_id: 1, centavos: 500, fecha: "2026-12-02" };
   const simulado = simular(l.ctx, HERMANA, visto);
   assert.ok(simulado.ok);
   const idAntes = l.sql("SELECT id FROM lc_libro")[0].id;
   restaurarParaVersion(l.ctx.dirDatos, punto.id);
-  assert.equal(l.sql("SELECT count(*) AS n FROM lc_gasto")[0].n, 1, "the rows are the point's");
+  assert.equal(JSON.stringify(["lc_libro", "lc_persona", "lc_gasto", "lc_gasto_parte", "lc_historial"].map((t) => l.sql(`SELECT * FROM ${t} ORDER BY 1, 2`))), enElPunto, "the rows and the history are the point's, content included");
   assert.equal(l.sql("SELECT id FROM lc_libro")[0].id, idAntes, "a restore keeps the book's id");
   assert.ok(l.hacer(ADMIN, gastoDe(1, 2000)).ok, "another history takes the place of the dropped one, with the same last number");
   assert.deepEqual(aplicar(l.ctx, HERMANA, visto, simulado.token), { ok: false, motivo: "simulacion-caducada" });

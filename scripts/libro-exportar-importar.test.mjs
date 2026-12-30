@@ -36,7 +36,8 @@ const contexto = (raiz) => {
   const [rutaLibro, dirConfig, dirHogar, dirDatos] = rutasHogar(["data/base_datos/ledger.sqlite", "config", "data/hogar", "data"], raiz);
   return { rutaLibro, dirConfig, dirHogar, dirDatos };
 };
-const historia = (ruta) => { const d = abrirLedgerLectura(ruta); try { return d.prepare("SELECT * FROM lc_historial ORDER BY id").all().map((f) => ({ ...f })); } finally { d.close(); } };
+const TABLAS = ["lc_libro", "lc_persona", "lc_gasto", "lc_gasto_parte", "lc_historial"];
+const filas = (ruta) => { const d = abrirLedgerLectura(ruta); try { return TABLAS.map((t) => d.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all().map((f) => ({ ...f }))); } finally { d.close(); } };
 let n = 0;
 const casa = () => { const d = join(base, `casa-${n++}`); mkdirSync(d, { recursive: true }); return d; };
 
@@ -54,8 +55,8 @@ test("a populated shared book exported from one household and imported into anot
   assert.deepEqual(antes, [82304n, -41152n, -41152n]);
 
   const gastoOrigen = leerLibro(ctx0, ADMIN).gastos[0];
-  const historiaOrigen = historia(ctx0.rutaLibro);
-  assert.equal(historiaOrigen.length, 4, "three people and an expense are in the history");
+  const filasOrigen = filas(ctx0.rutaLibro);
+  assert.equal(filasOrigen[4].length, 4, "three people and an expense are in the history");
   migrarHogar(origen);
   // A half-written file a cut left in the receipts folder; the export must not carry it.
   writeFileSync(join(contexto(origen).dirDatos, "libro/recibos/.parcial-sembrado"), "bytes a medias", { mode: 0o600 });
@@ -87,7 +88,7 @@ test("a populated shared book exported from one household and imported into anot
   const estado = leerLibro(ctx, ADMIN);
   assert.deepEqual(estado.personas.map((p) => p.nombre), ["Ana", "Beto", "Carla"]);
   assert.deepEqual([...saldos(estado).values()], antes);
-  assert.deepEqual(historia(ctx.rutaLibro), historiaOrigen, "the history arrives as it left");
+  assert.deepEqual(filas(ctx.rutaLibro), filasOrigen, "the book's identity, people, expense, shares and history arrive as they left");
   const gastoDestino = estado.gastos[0];
   assert.deepEqual(gastoDestino, gastoOrigen);
   assert.deepEqual(readFileSync(join(ctx.dirDatos, gastoDestino.recibo_ruta)), PDF, "the expense's own receipt reference reads the same bytes");

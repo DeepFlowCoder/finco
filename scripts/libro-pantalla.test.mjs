@@ -67,16 +67,17 @@ test("with an active screen the names, amounts and token reach the screen and ne
       vacios("aplicar", aplicado);
       return [simulado, aplicado];
     };
-    const [simulado, aplicado] = guardar({ acto: "persona-anadir", nombre: "Dora Inventada", persona_hogar: "titular:ana@ejemplo.test" });
+    const [simulado] = guardar({ acto: "persona-anadir", nombre: "Dora Inventada", persona_hogar: "titular:ana@ejemplo.test" });
     assert.match(simulado.pantalla, /Dora Inventada/, "the name is shown on the screen");
-    const [, segunda] = guardar({ acto: "persona-anadir", nombre: "Eli Inventada" });
-    const [, gasto] = guardar({ acto: "gasto-anotar", fecha: "2026-12-01", concepto: "Predial inventado", categoria: "gasto.vivienda", centavos: 100000, pagador_id: 1, prueba: "dicho", reparto: [1, 2] });
+    guardar({ acto: "persona-anadir", nombre: "Eli Inventada" });
+    guardar({ acto: "gasto-anotar", fecha: "2026-12-01", concepto: "Predial inventado", categoria: "gasto.vivienda", centavos: 100000, pagador_id: 1, prueba: "dicho", reparto: [1, 2] });
 
     const saldos = e.correr(["saldos", "--raiz", e.raiz]);
     assert.equal(saldos.estado, 0);
     assert.deepEqual(saldos.pantalla.split(/\r?\n/).filter(Boolean), ["Dora Inventada: $500.00", "Eli Inventada: \u2212$500.00", "Eli Inventada paga a Dora Inventada: $500.00"], "Dora is owed half of 1,000.00 and Eli pays it");
 
-    for (const [paso, r] of Object.entries({ inicio, simulado, aplicado, segunda, gasto, saldos })) vacios(paso, r);
+    vacios("iniciar", inicio);
+    vacios("saldos", saldos);
   } finally { e.limpiar(); }
 });
 
@@ -89,6 +90,5 @@ test("a refusal with an active screen names a category on stderr and no value on
     assert.equal(r.estado, 1);
     assert.equal(r.stdout, "");
     assert.equal(r.stderr, "libro: RECHAZADO — [simulacion-caducada]\n");
-    assert.ok(!/Dora|Inventada/.test(r.stderr + r.stdout), "no value on the redirected streams");
   } finally { e.limpiar(); }
 });
