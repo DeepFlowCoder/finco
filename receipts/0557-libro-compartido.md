@@ -11,7 +11,7 @@ novedad_es: Un hogar puede ser de tipo «Libro compartido»: su propio libro gua
 
 ## red
 
-Each break was made once on a copy of the code and the named test failed; the code was restored after each. Observed in the last round:
+Each break was made once on a copy of the code and the named test failed; the code was restored after each. This list is the evidence accumulated across the versions of this change, not the result of one round:
 
 - the token without the rows the person saw: the restore test fails (a confirmation seen before a restore applies to the history that followed);
 - a signature of an account without its own prefix: the test that a writer with no person signs with their account fails;
