@@ -1,7 +1,7 @@
 ---
 receipt: 0557
 clauses: [libro-compartido]
-code_sha: 4137fea8
+code_sha: 5608deb5
 verifier: code
 novedad: A household can be of the kind «Libro compartido»: its own ledger holds the book's people, expenses, payments, templates and history, and balances are derived on every read by one judge.
 novedad_es: Un hogar puede ser de tipo «Libro compartido»: su propio libro guarda las personas, gastos, pagos, plantillas e historial, y los saldos se calculan en cada lectura con un solo juez.
@@ -24,7 +24,7 @@ Earlier in this change: the token comparison replaced by false failed the repeat
 
 ## green
 
-- `node --test scripts/lib/libro-cuentas.test.mjs scripts/lib/libro-disco.test.mjs scripts/lib/libro-juez.test.mjs scripts/libro.test.mjs => 0 fail @ 4137fea8`: the 4,200 example gives +1,000, -200 and -800; cents are whole; each refusal names its closed reason; a repeated or stale save changes nothing; the history keeps what a correction replaced.
+- `node --test scripts/lib/libro-cuentas.test.mjs scripts/lib/libro-disco.test.mjs scripts/lib/libro-juez.test.mjs scripts/libro.test.mjs => 0 fail @ 5608deb5`: the 4,200 example gives +1,000, -200 and -800; cents are whole; each refusal names its closed reason; a repeated or stale save changes nothing; the history keeps what a correction replaced.
 - The fast batch passed in the pre-commit hook on the earlier version of this code; the final version is gated again before the push.
 
 ## note
