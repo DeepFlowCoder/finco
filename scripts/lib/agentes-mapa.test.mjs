@@ -138,7 +138,6 @@ const AUSENTES_CERRADOS = [
   "falsar-lectura-documentos.sh",
   "falsar-seguros.sh",
   "finco-datos.json",
-  "firstmate/data/finanzas-diseno-figma-comparacion/report.md",
   "gastos-anotados.json",
   "hogar-migracion.json",
   "lib/abono-deuda.mjs",

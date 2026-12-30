@@ -16,6 +16,7 @@ import { paginaAplicar } from "../pantallas/aplicar.mjs";
 import { paginaCorregir } from "../pantallas/corregir.mjs";
 import { paginaEstados } from "../pantallas/estados.mjs";
 import { paginaTablero } from "../pantallas/tablero.mjs";
+import { paginaTarjetas, paginaHogares } from "../pantallas/tarjetas.mjs";
 import { paginaPagos } from "../pantallas/pagos.mjs";
 import { paginaRegistro } from "../pantallas/registro.mjs";
 import { paginaIngreso } from "../pantallas/ingreso.mjs";
@@ -54,6 +55,7 @@ export const GLOSAS_DEL_DESPACHO = Object.freeze({
   "montos-no-guardado": "no se pudo guardar el cambio en esta Mac; los montos siguen como estaban",
   "ruta-inexistente": "no hay nada en esa dirección",
   "metodo-no-admitido": "esa dirección no se pide así",
+  "tarjetas-ilegibles": "tus tarjetas no se pudieron armar desde tus movimientos (sólo lectura; nada se escribió)",
   "tablero-ilegible": "el tablero no se pudo armar desde tus movimientos (sólo lectura; nada se escribió)",
   "registro-ilegible": "tu registro no se pudo leer desde tus movimientos (sólo lectura; nada se escribió)",
   "registro-sin-store": "la app se abrió sin el archivo de sesiones del modelo y no puede guardar: ciérrala y ábrela de nuevo desde el icono de finco",
@@ -132,6 +134,8 @@ export function dibujar(estado, codigo = 200, personas = [], attribution = codig
             : estado.pagina === "corregir" ? paginaCorregir(estado)
             : estado.pagina === "estados" ? paginaEstados(estado)
               : estado.pagina === "tablero" ? paginaTablero(estado)
+              : estado.pagina === "tarjetas" ? paginaTarjetas(estado)
+              : estado.pagina === "hogares" ? paginaHogares(estado)
               : estado.pagina === "pagos" ? paginaPagos(estado)
               : estado.pagina === "registro" ? paginaRegistro(estado)
               : estado.pagina === "ingreso" ? paginaIngreso(estado)

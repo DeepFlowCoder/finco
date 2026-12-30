@@ -1,0 +1,59 @@
+// The household as «Tus tarjetas» says it: its name, its people and the role each has, and who is asking. IMPURE: it reads the
+// household's own folder (`personas.json`, the same list the phone door judges) and writes the card journal beside it.
+// It opens the ledger only to read, to know who holds each account.
+import { leerPersonas } from "../hogar-disco.mjs";
+import { dirDelHogar } from "../acciones/aparatos.mjs";
+import { anotarHecha, leerHechas } from "../tarjetas-hechas.mjs";
+import { hoyLocal } from "../fecha-local.mjs";
+import { abrirLedgerLectura, leerTarjetas, leerPrestamos, leerParticipantes } from "../ledger.mjs";
+import { mapaDeTitulares } from "./tarjetas.mjs";
+
+/** Every installation holds ONE household; what people call it is the owner's name, because nothing else is recorded. */
+const NOMBRE_SIN_PERSONAS = "Tu hogar";
+
+/** The folder that holds `personas.json`, or null when this request has no household folder (a test, a bare dispatch). */
+const carpetaDelHogar = (ctx) => (ctx.hogarDir || ctx.raiz ? dirDelHogar({ raiz: ctx.raiz, hogarDir: ctx.hogarDir }) : null);
+
+/** `{legible, personas:[{nombre, rol, persona}]}`; an unreadable list says so instead of passing for an empty household. */
+export function personasDelHogar(ctx) {
+  const dir = carpetaDelHogar(ctx);
+  if (!dir) return { legible: false, personas: [] };
+  try { return { legible: true, personas: leerPersonas(dir).map((p) => ({ nombre: p.nombre, rol: p.rol, persona: p.persona })) }; } catch { return { legible: false, personas: [] }; }
+}
+
+export const nombreDelHogar = (personas) => { const t = personas.find((p) => p.persona === "titular"); return t ? `Hogar de ${t.nombre}` : NOMBRE_SIN_PERSONAS; };
+
+/** The person behind this request: `titular:mac`, `pareja:d-3` → `titular` / `pareja`. A request with no identity is the Mac's owner. */
+const personaDePeticion = (ctx) => (/^(titular|pareja):/.test(ctx.quien ?? "") ? ctx.quien.split(":")[0] : "titular");
+
+/** The role of whoever asks, from the SAME list the door judges; a partner missing from it reads only. */
+export function rolDePeticion(ctx, { personas }) {
+  const persona = personaDePeticion(ctx);
+  if (persona === "titular") return "capitan";
+  return personas.find((p) => p.persona === persona)?.rol ?? "lectura";
+}
+
+const ETIQUETA_DE_PERSONA = Object.freeze({ titular: "El titular", pareja: "Tu pareja" });
+
+/** Records that the person who asked resolved a card, in the household's folder. False when there is nowhere to write it. */
+export function anotarResuelta(ctx, { tipo, id, titulo, marca }) {
+  const dir = carpetaDelHogar(ctx);
+  if (!dir) return false;
+  const persona = personaDePeticion(ctx);
+  const { personas } = personasDelHogar(ctx);
+  const nombre = personas.find((p) => p.persona === persona)?.nombre ?? ETIQUETA_DE_PERSONA[persona];
+  const ahora = ctx.ahora instanceof Date ? ctx.ahora : new Date();
+  return anotarHecha(dir, { tipo, id, titulo, quien: nombre, persona, en: ahora.toISOString().replace(/\.\d+Z$/, "Z"), dia: ctx.hoy ?? hoyLocal(), ...(marca !== undefined ? { marca } : {}) });
+}
+
+export const hechasDelHogar = (ctx) => { const dir = carpetaDelHogar(ctx); return dir ? leerHechas(dir) : { ok: false }; };
+
+/** The declared holder of each card and loan, or null when the ledger cannot be read: then every payment says it has no declared holder. */
+export function titularesDe(rutaDb) {
+  let db;
+  try {
+    db = abrirLedgerLectura(rutaDb);
+    return mapaDeTitulares({ tarjetas: leerTarjetas(db), prestamos: leerPrestamos(db), participantes: leerParticipantes(db) });
+  } catch { return null; } finally { db?.close(); }
+}
+

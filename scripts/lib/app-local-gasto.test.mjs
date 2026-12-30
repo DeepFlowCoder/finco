@@ -252,23 +252,17 @@ test("FC-086: the partial-month notice offers the inbox as a standalone action",
   });
 });
 
-test("The narrow local navigation has five labelled destinations and marks the current page", async () => {
+test("The phone has no bottom bar: every page reaches «Tus tarjetas» by one link, and the top bar keeps its five destinations", async () => {
   await conHogar("categorias", async (dir) => {
-    const h = app(dir)("GET", RUTAS.gasto).cuerpo;
-    const barra = h.match(/<nav class="tabbar"[\s\S]*?<\/nav>/)?.[0] ?? "";
-    assert.ok(barra, "la tab bar existe");
-    assert.equal((barra.match(/<a href="/g) ?? []).length, 5, "five destinations");
-    assert.equal((barra.match(/<svg /g) ?? []).length, 5, "one icon per destination");
-    for (const [ruta, , corto] of [["/tablero", "", "Tablero"], ["/gasto", "", "Tu gasto"], ["/presupuesto", "", "Plan"], ["/registro", "", "Registro"], ["/cfo", "", "Tu CFO"]]) {
-      assert.ok(barra.includes(`<a href="${ruta}"`), ruta);
-      assert.ok(barra.includes(`<span>${corto}</span>`), corto);
+    for (const ruta of [RUTAS.gasto, RUTAS.registro]) {
+      const h = app(dir)("GET", ruta).cuerpo;
+      assert.doesNotMatch(h, /class="tabbar"/, `${ruta}: no bottom bar`);
+      assert.ok(h.includes('<a class="a-tarjetas" href="/tarjetas">← Tus tarjetas</a>'), `${ruta}: the way back to the cards`);
+      const arriba = h.match(/<nav aria-label="Secciones">[\s\S]*?<\/nav>/)[0];
+      assert.equal((arriba.match(/<a class="destino" href="/g) ?? []).length, 5, `${ruta}: five destinations`);
+      assert.doesNotMatch(h, /\son[a-z]+=/i, "sin manejadores inline (D6)");
     }
-    assert.match(barra, /<a href="\/gasto" aria-current="page">/, "la sección en curso se marca servida");
-    assert.doesNotMatch(barra, /\son[a-z]+=/i, "sin manejadores inline (D6)");
-    const reg = app(dir)("GET", RUTAS.registro).cuerpo.match(/<nav class="tabbar"[\s\S]*?<\/nav>/)?.[0] ?? "";
-    assert.equal((reg.match(/<a href="/g) ?? []).length, 5, "five destinations in the register");
-    assert.match(reg, /href="\/registro" aria-current="page"/);
-    assert.match(h, /<a class="destino" href="\/tablero"><svg[\s\S]*?<\/svg><span>Tablero del hogar<\/span><\/a>/);
+    assert.match(app(dir)("GET", RUTAS.gasto).cuerpo, /<a class="destino" href="\/gasto" aria-current="page">/, "la sección en curso se marca servida");
   });
 });
 

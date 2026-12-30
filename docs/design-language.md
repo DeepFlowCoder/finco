@@ -77,7 +77,7 @@ both themes: 4.5:1 for text and 3:1 for control boundaries and marks.
 
 ## Page moulds
 
-Every screen is one of four moulds. A mould fixes the order of the page, not its copy: name the
+Every screen is one of five moulds. A mould fixes the order of the page, not its copy: name the
 mould in the page's first comment when you add one, and let the rules in the next section judge it.
 
 - **Board.** A dashboard of several small answers. Its first screen holds the one headline and its
@@ -85,6 +85,12 @@ mould in the page's first comment when you add one, and let the rules in the nex
   overview figures. Existing: the household board (`/tablero`), with «Tu semana» as its detail. When a level
   or a matter's preview awaits confirmation, only its save button is filled. Otherwise, while the guided start is
   unfinished, its next step holds the filled button. The matters and guided steps remain available.
+- **Cards.** The phone's entry, «Tus tarjetas» (`scripts/lib/app-local/pantallas/tarjetas.mjs`). One card per matter the
+  judges raise, uncapped: due dates first, then «Decide tú», then notices. A card holds, top to bottom, its state and its
+  judge, the title, the figure with its source, whom it waits for («Espera a <name>» or «Cuenta del hogar») and its
+  actions with the one filled button last. One card shows at a time with «1 de N» and previous/next links, or a list;
+  «Hechas» keeps what was resolved, who did it and «Deshacer» where the act allows. The read role sees the same cards
+  with no buttons. Every other page opens with «← Tus tarjetas» instead of a bottom bar.
 - **Act form.** One action the person takes now, such as recording a payment or a purchase. Its first
   screen holds the form's fields and the one filled button that does the act. The choice of the
   amount, the date and the account comes before any explanation. Existing: «Ya lo pagué», «Anotar un

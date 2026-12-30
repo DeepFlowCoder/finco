@@ -33,7 +33,7 @@ export const CLASES_DE_HUECO = Object.freeze([
   "no-es-multipart", "multipart-ilegible", "lote-muy-grande", "sin-archivos", "nada-que-incorporar",
   "ordenar-rechazo", "nada-que-mover", "plan-ilegible", "nada-que-cargar", "cargar-no-esta", "carga-en-curso", "corte-invalido",
   "modelo-ilegible", "deuda-cambio", "pago-rechazado", "monto-sin-dato", "marca-duplicada", "marca-cambio",
-  "recurrente-cambio", "recurrentes-ilegibles", "etiquetas-ilegibles",
+  "recurrente-cambio", "recurrentes-ilegibles", "etiquetas-ilegibles", "tarjetas-ilegibles",
   "registro-rechazado", "marca-no-escrita",
   "resolucion-caducada", "solicitud-ya-pedida", "dato-no-resoluble", "acto-invalido",
   "baja-rechazada", "baja-rechazo", "quitar-borra",

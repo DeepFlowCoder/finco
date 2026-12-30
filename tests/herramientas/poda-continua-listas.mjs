@@ -18,7 +18,7 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/acciones/anotar.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["categoriasDeGasto"] },
   { archivo: "scripts/lib/acciones/anotar.mjs", motivo: MOTIVOS.REGISTRO, nombres: ["simular","aplicar","guardarPorRevisar","descartarLinea","lineas"] },
   { archivo: "scripts/lib/acciones/aparatos.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["puertaDelHogar"] },
-  { archivo: "scripts/lib/acciones/aparatos.mjs", motivo: MOTIVOS.REGISTRO, nombres: ["dirDelHogar","ver","encender","emparejar","revocar","emparejarAtajo"] },
+  { archivo: "scripts/lib/acciones/aparatos.mjs", motivo: MOTIVOS.REGISTRO, nombres: ["ver","encender","emparejar","revocar","emparejarAtajo"] },
   { archivo: "scripts/lib/acciones/aparatos.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["COMANDO_DE_LA_PUERTA","nombreDeLaTailnet"] },
   { archivo: "scripts/lib/acciones/aplicar.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["CLI_CATEGORIZAR","ESPERA_CATEGORIZAR_MS","argumentosDeCategorizar","acuseDeCategorizar","simular","aplicar"] },
   { archivo: "scripts/lib/acciones/atajo-gasto.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["MAX_TEXTO","MAX_DIAS_DE_ESPERA"] },

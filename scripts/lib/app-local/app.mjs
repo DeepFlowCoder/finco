@@ -42,6 +42,7 @@ import { RUTEO_VIVIENDA } from "./rutas/vivienda.mjs";
 import { RUTEO_REGLAS } from "./rutas/reglas.mjs";
 import { RUTEO_APLICAR } from "./rutas/aplicar.mjs";
 import { RUTEO_TABLERO } from "./rutas/tablero.mjs";
+import { RUTEO_TARJETAS } from "./rutas/tarjetas.mjs";
 import { RUTEO_PAGOS } from "./rutas/pagos.mjs";
 import { RUTEO_REGISTRO } from "./rutas/registro.mjs";
 import { RUTEO_INGRESO } from "./rutas/ingreso.mjs";
@@ -78,7 +79,7 @@ export { pedidoDeRefinanciar } from "./rutas/refinanciar.mjs";
 
 
 const RUTAS_SIN_LIBRO = Object.freeze([RUTAS.aparatos, RUTAS.aparatosEmparejar, RUTAS.aparatosEmparejarAtajo, RUTAS.aparatosEncender, RUTAS.atajoEmparejar, RUTAS.aparatosRevocar,
-  RUTAS.aparatosPersona, RUTAS.aparatosRol,
+  RUTAS.aparatosPersona, RUTAS.aparatosRol, RUTAS.hogares,
   RUTAS.manifiesto, RUTAS.icono32, RUTAS.icono180, RUTAS.icono192, RUTAS.icono512]);
 
 const RUTEO = Object.freeze({
@@ -91,6 +92,7 @@ const RUTEO = Object.freeze({
   ...RUTEO_REGLAS,
   ...RUTEO_APLICAR,
   ...RUTEO_TABLERO,
+  ...RUTEO_TARJETAS,
   ...RUTEO_PAGOS,
   ...RUTEO_REGISTRO,
   ...RUTEO_INGRESO,

@@ -67,7 +67,7 @@ test("sin los conteos del asesor (teléfono) «nada por atender» se dice sólo 
 });
 
 // FIC-38: navigation transitions respect reduced motion; the register is not an add button.
-test("la transición entre páginas vive sólo bajo no-preference y la barra deja a Registro sin el signo de más", async () => {
+test("la transición entre páginas vive sólo bajo no-preference y la barra de arriba deja a Registro sin el signo de más", async () => {
   const { CSS_APP_LOCAL, pagina } = await import("./app-local/pantallas/marco.mjs");
   const { RUTAS } = await import("./app-local/contrato.mjs");
   const bloque = CSS_APP_LOCAL.match(/@media \(prefers-reduced-motion:no-preference\)\{([^\n]*)/)[1];
@@ -75,8 +75,8 @@ test("la transición entre páginas vive sólo bajo no-preference y la barra dej
   assert.equal(CSS_APP_LOCAL.split("@view-transition").length - 1, 1, "una sola regla, dentro del bloque");
   const html = pagina({ titulo: "t", encabezado: "t", cuerpo: "<p>x</p>", actual: "registro" });
   assert.doesNotMatch(html, /<script/, "sin JavaScript");
-  const barra = html.match(/<nav class="tabbar"[\s\S]*?<\/nav>/)[0];
-  assert.equal([...barra.matchAll(/<a href=/g)].length, 5, "the local owner has the CFO destination");
-  const registro = barra.match(new RegExp(`<a href="${RUTAS.registro}"[\\s\\S]*?</a>`))[0];
+  const barra = html.match(/<nav aria-label="Secciones">[\s\S]*?<\/nav>/)[0];
+  assert.equal([...barra.matchAll(/<a class="destino" href=/g)].length, 5, "the local owner has the CFO destination");
+  const registro = barra.match(new RegExp(`<a class="destino" href="${RUTAS.registro}"[\\s\\S]*?</a>`))[0];
   assert.doesNotMatch(registro, /M12 5v14M5 12h14/, "sin signo de más");
 });

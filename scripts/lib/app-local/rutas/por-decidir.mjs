@@ -43,6 +43,11 @@ export const LECTURA_PARA_TARJETAS = (hoy) => ({
  * not be read adds nothing, never an invented card.
  */
 export function reunirTarjetas(ctx, insumos, hoy, lectura) {
+  return componerTarjetas(entradaDeTarjetas(ctx, insumos, hoy, lectura));
+}
+
+/** What the cards are composed from: shared by the board's capped block and the uncapped page «Tus tarjetas». */
+export function entradaDeTarjetas(ctx, insumos, hoy, lectura) {
   const enMac = ctx.via !== "hogar";
   let asuntos = null;
   try {
@@ -55,10 +60,10 @@ export function reunirTarjetas(ctx, insumos, hoy, lectura) {
   try { categoria = categoriaDudosa(insumos); } catch { categoria = null; }
   const instalada = enMac && ctx.raiz ? actoNovedades.instalada({ raiz: ctx.raiz, adelanto: ctx.adelanto }) : null;
   const version = instalada ? versionOfrecida(instalada, actoNovedades.oferta({ raiz: ctx.raiz })) : null;
-  return componerTarjetas({
+  return {
     asuntos, categoria, version, hoy, enMac, proximos: lectura?.tablero?.proximos ?? null,
     vacio: enMac && registroVacio(ctx, hoy, lectura?.modelo), importacion: enMac ? leerImportacion(ctx.raiz) : null,
-  });
+  };
 }
 
 // ── THE CARDS' ACTS ───────────────────────────────────────────────────────────────────────────────

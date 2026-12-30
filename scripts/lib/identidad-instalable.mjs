@@ -33,7 +33,7 @@ export const ETIQUETAS_DE_APP = [
   `<link rel="apple-touch-icon" href="${RUTAS_DE_IDENTIDAD.icono180}">`,
 ].join("\n");
 
-/** El manifiesto: pantalla completa (`standalone`), abre en el tablero y declara los iconos de arriba. */
+/** El manifiesto: pantalla completa (`standalone`), abre en «Tus tarjetas» y declara los iconos de arriba. */
 export function manifiesto({ inicio }) {
   return {
     name: "finco",

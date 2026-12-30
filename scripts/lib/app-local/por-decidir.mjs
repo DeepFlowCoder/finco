@@ -76,10 +76,15 @@ const deHecho = (a) => ({
 });
 
 /** A cut-off notice: date and title, the notice in its own words, no amount and no act. */
-const deAviso = (a) => ({ id: a.id, fuente: 'asunto', etiqueta: NOMBRES_DE_ESTADO[a.estado], titulo: a.titulo, fecha: a.fecha, detalle: AVISO_DE_CORTE, aviso: true, acciones: [] });
+const deAviso = (a) => ({ id: a.id, fuente: 'asunto', etiqueta: NOMBRES_DE_ESTADO[a.estado], titulo: a.titulo, fecha: a.fecha, juez: JUECES[a.juez], detalle: AVISO_DE_CORTE, aviso: true, acciones: [],
+  ...(a.ref ? { cuenta: { entidad: a.ref.entidad, etiqueta: a.ref.etiqueta } } : {}) });
 
 const deAsunto = (eventos) => (a) => a.aviso ? deAviso(a) : ({
-  id: a.id, fuente: 'asunto', etiqueta: NOMBRES_DE_ESTADO[a.estado], titulo: a.titulo, fecha: a.fecha,
+  id: a.id, fuente: 'asunto', etiqueta: NOMBRES_DE_ESTADO[a.estado], titulo: a.titulo, fecha: a.fecha, juez: JUECES[a.juez],
+  // Only a payment limit is DUE on its date; a cut-off is a notice and a weekly matter has no date of its own.
+  ...(a.ref?.clase === 'limite' ? { vence: a.fecha } : {}),
+  // The account a payment matter is about: «Tus tarjetas» reads its declared holder to say whom the card waits for.
+  ...(a.ref ? { cuenta: { entidad: a.ref.entidad, etiqueta: a.ref.etiqueta } } : {}),
   detalle: `Viene de: ${JUECES[a.juez]}${a.nota ? ` · ${a.nota}` : ''}`,
   acciones: [{ tipo: 'ir', texto: a.boton, href: a.destino, ...(a.destino === RUTAS.estados ? { guarda: RUTAS.estadosRecibirGuardar } : {}) }],
   ...(a.ref ? deAgendaSencillo(a, eventos) : {}),
@@ -89,7 +94,7 @@ const deImportar = ({ vacio, importacion, hoy }) => {
   const tarjetas = [];
   if (vacio) {
     tarjetas.push({
-      id: 'importar|trae', fuente: 'importar', etiqueta: 'Empezar', titulo: 'Trae tus datos', soloVentana: true,
+      id: 'importar|trae', fuente: 'importar', etiqueta: 'Empezar', titulo: 'Trae tus datos', soloVentana: true, juez: 'Tu registro',
       detalle: 'Tu registro está vacío. Si ya usabas finco en otra carpeta o en otra Mac, importa su carpeta o su .zip.',
       acciones: [{ tipo: 'ventana', texto: 'Importar una carpeta o un .zip', href: 'finco-ventana:importar' }],
     });
@@ -98,7 +103,7 @@ const deImportar = ({ vacio, importacion, hoy }) => {
   const dias = (Date.parse(`${hoy}T12:00:00Z`) - Date.parse(importacion?.importado_en ?? '')) / MS_DIA;
   if (falta.length && dias <= DIAS_DE_LO_QUE_FALTA) {
     tarjetas.push({
-      id: 'importar|falta', fuente: 'importar', etiqueta: 'Te espera', titulo: 'Lo que falta', detalle: 'Tu importación quedó completa, pero esto no viaja:',
+      id: 'importar|falta', fuente: 'importar', etiqueta: 'Te espera', titulo: 'Lo que falta', juez: 'Tu registro', detalle: 'Tu importación quedó completa, pero esto no viaja:',
       lista: falta, acciones: [{ tipo: 'ir', texto: 'Abrir Tu registro', href: RUTAS.registro }],
     });
   }
@@ -106,7 +111,7 @@ const deImportar = ({ vacio, importacion, hoy }) => {
 };
 
 const deCategoria = (c) => (c ? [{
-  id: `categoria|${c.linea_hash}`, fuente: 'categoria', etiqueta: 'Decide tú', titulo: `¿«${c.descripcion}» es ${c.nombre}?`, fecha: c.fecha,
+  id: `categoria|${c.linea_hash}`, fuente: 'categoria', etiqueta: 'Decide tú', titulo: `¿«${c.descripcion}» es ${c.nombre}?`, fecha: c.fecha, juez: 'Memoria de categorías',
   detalle: 'Tu libro lo recuerda de otras veces que lo confirmaste, pero sigue sin categoría.',
   acciones: [
     { tipo: 'acto', texto: `Sí, es ${c.nombre}`, tipoDeActo: 'categoria', campos: { linea_hash: c.linea_hash, categoria: c.categoria } },
@@ -115,27 +120,35 @@ const deCategoria = (c) => (c ? [{
 }] : []);
 
 const deVersion = (v) => (v ? [{
-  id: `version|${v}`, fuente: 'version', etiqueta: 'Te espera', titulo: `Hay una versión nueva: ${v}`, soloVentana: true,
+  id: `version|${v}`, fuente: 'version', etiqueta: 'Te espera', titulo: `Hay una versión nueva: ${v}`, soloVentana: true, juez: 'Novedades',
   detalle: 'Se instala desde la ventana de la Mac, que te pide confirmar antes.',
   acciones: [{ tipo: 'ventana', texto: `Actualizar a ${v}`, href: `finco-ventana:instalar?v=${v}` }],
 }] : []);
 
 /**
- * The cards in their order: first what one tap clears (bring your data, the doubtful category, the new
- * version), which must not sit behind a long list; then the matters as `componerAsuntos` composes them.
- * `proximos` is the board's «Próximos 7 días» reading: the amounts of a payment matter are read from it, never computed;
- * only after a partial mark are they the matter's own cells (what is left: derived, or the statement's own when it already holds the mark).
- * A payment the person marked in full is a done row (`Pagaste …`, «Deshacer»); the most recent one takes the last of the
- * `TOPE_DE_TARJETAS` slots, so the cap holds and the due rows lose at most one to it. The window sources (`enMac`) do not
- * exist for a phone. A source that could not be read arrives `null` and adds no cards.
+ * Every open card in its order, with no cap: first what one tap clears (bring your data, the doubtful category, the new
+ * version); then the matters as `componerAsuntos` composes them, with the notices after every row that asks for an act, so a
+ * cut-off never takes a place ahead of something to do. `proximos` is the board's «Próximos 7 días» reading: the amounts of a
+ * payment matter are read from it, never computed; only after a partial mark are they the matter's own cells (what is left:
+ * derived, or the statement's own when it already holds the mark). The window sources (`enMac`) do not exist for a phone. A
+ * source that could not be read arrives `null` and adds no cards.
  */
-export function componerTarjetas({ asuntos = null, categoria = null, version = null, vacio = false, importacion = null, enMac = false, proximos = null, hoy }) {
+export function filasAbiertas({ asuntos = null, categoria = null, version = null, vacio = false, importacion = null, enMac = false, proximos = null, hoy }) {
   const ventana = enMac ? deImportar({ vacio, importacion, hoy }) : [];
   const filas = [...ventana, ...deCategoria(categoria), ...(enMac ? deVersion(version) : []), ...abiertos(asuntos ?? []).map(deAsunto(proximos?.eventos))];
-  // Notices go after every row that asks for an act, so a cut-off never takes a slot ahead of something to do.
-  const porDecidir = [...filas.filter((t) => !t.aviso), ...filas.filter((t) => t.aviso)];
-  // The most recently marked payment keeps the last slot of the block, so the mark just made is always visible; the rest wait in «Ver todo».
-  const hecho = (asuntos ?? []).filter((a) => a.estado === 'hecho' && a.pagado).sort((a, b) => b.pagado.marca - a.pagado.marca)[0];
+  return [...filas.filter((t) => !t.aviso), ...filas.filter((t) => t.aviso)];
+}
+
+/** The payments the person marked in full, the most recently marked first. */
+export const asuntosPagados = (asuntos) => (asuntos ?? []).filter((a) => a.estado === 'hecho' && a.pagado).sort((a, b) => b.pagado.marca - a.pagado.marca);
+
+/**
+ * The board's block: the open cards up to `TOPE_DE_TARJETAS`; a payment the person marked in full is a done row (`Pagaste …`,
+ * «Deshacer») and the most recent one takes the last slot, so the cap holds and the due rows lose at most one to it.
+ */
+export function componerTarjetas(entrada) {
+  const porDecidir = filasAbiertas(entrada);
+  const hecho = asuntosPagados(entrada.asuntos)[0];
   return hecho
     ? [...porDecidir.slice(0, TOPE_DE_TARJETAS - 1), deHecho(hecho)]
     : porDecidir.slice(0, TOPE_DE_TARJETAS);
