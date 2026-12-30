@@ -55,8 +55,11 @@ not change for it: to the door the app is one more browser, listed in «Aparatos
 
 - The cookie is the pairing's one credential. It sits in the Keychain together with the Mac's tailnet name, as one
   value, behind `.biometryCurrentSet` with the device passcode as the fallback, accessible only when a passcode is set
-  and on this iPhone only: no backup and no other device reads it, and a new Face ID enrolment ends it. After Face ID
-  the session goes only to the Mac stored with it.
+  and on this iPhone only: no backup and no other device reads it. Apple documents that a new Face ID enrolment
+  invalidates the `.biometryCurrentSet` constraint, and that `.or` needs only one of the two; it does not say whether
+  the passcode still opens the item after a new enrolment, and that has not been observed. An item that no longer
+  opens leaves the session at the Mac live until «Aparatos» revokes it or it expires unused. After Face ID the session
+  goes only to the Mac stored with it.
 - Every web view uses a non-persistent store and gets the cookie after each Face ID, so nothing a page kept outlives a
   lock. The app never writes the cookie anywhere else.
 - After Face ID the app asks the door whether the session lives (`GET /manifest.webmanifest`, which needs a session)

@@ -11,9 +11,10 @@ enum VaultError: Error {
     case notCleared
 }
 
-/// The pairing: the paired Mac and its session cookie, the one credential, kept as one value. It sits behind Face ID,
-/// with the device passcode as the fallback, and on this iPhone only: no backup and no other device reads it. A new
-/// Face ID enrolment ends it.
+/// The pairing: the paired Mac and its session cookie, the one credential, kept as one value. It opens with Face ID as
+/// enrolled now or with the device passcode, and on this iPhone only: no backup and no other device reads it. After a
+/// new Face ID enrolment Face ID no longer opens it; Apple does not say whether the passcode still does. An item that
+/// no longer opens leaves the session at the Mac live until «Aparatos» revokes it or it expires unused.
 enum Vault {
     private static let base: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,

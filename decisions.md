@@ -1102,3 +1102,16 @@ is delayed), and leaving with nothing kept (the door could keep a session no app
 
 **Origin:** this answer was settled during the change's independent review by an automatic decision setting, which
 applied the review's recommended answer; the captain did not choose it.
+
+## FC-Entry 157 — corrects what FC-Entry 155 says a new Face ID enrolment does to the iPhone app's pairing
+
+**Corrects:** FC-Entry 155, which is not edited (the canon is append-only). It says the pairing is invalidated when the
+enrolled faces change. The item is saved with `.biometryCurrentSet` or `.devicePasscode`: Apple documents that a new
+Face ID enrolment invalidates the `.biometryCurrentSet` constraint and that `.or` needs at least one of the two, and it
+does not say whether the device passcode still opens the item after a new enrolment; that has not been observed either.
+What holds is only what Apple states: after a new enrolment, Face ID no longer opens the pairing. The protection does
+not change (Face ID as enrolled now, the device passcode as fallback, on this device only), and an item that no longer
+opens does not revoke the session at the Mac: «Aparatos» does, or the session expires unused.
+
+**Origin:** the change's independent review found that FC-Entry 155 claimed more than Apple documents; this entry
+narrows the claim and adds no rule.
