@@ -10,8 +10,10 @@ PREPARACION="$(mktemp "${TMPDIR:-/tmp}/finco-preparar.XXXXXX")" || exit 1
 preparar_uso 2>>"$PREPARACION" || { cat "$PREPARACION"; rm -f "$PREPARACION"; exit 1; }
 NOMBRE_LOG=finco.log
 if [ -z "${FC_LOG:-}" ] && [ -n "${NODO:-}" ] && [ -f "$USO/scripts/instalacion.mjs" ]; then
-  NOMBRE_LOG="$("$NODO" "$USO/scripts/instalacion.mjs" campo ventana --raiz "$USO" 2>/dev/null)" || NOMBRE_LOG=finco.log
-  [ -n "$NOMBRE_LOG" ] || NOMBRE_LOG=finco.log
+  # A copy that knows its rows but cannot say which one it owns stops here: falling back to finco.log would truncate the log of
+  # the household that owns that name. A copy from before the rows existed has no instalacion.mjs and keeps finco.log.
+  NOMBRE_LOG="$("$NODO" "$USO/scripts/instalacion.mjs" campo ventana --raiz "$USO" 2>>"$PREPARACION")" && [ -n "$NOMBRE_LOG" ] \
+    || { cat "$PREPARACION"; rm -f "$PREPARACION"; echo "finco: no pude saber a qué hogar de esta Mac pertenece esta carpeta; no se abre."; exit 1; }
 fi
 LOG="${FC_LOG:-${TMPDIR:-/tmp}/$NOMBRE_LOG}"
 cat "$PREPARACION" > "$LOG" && rm -f "$PREPARACION"

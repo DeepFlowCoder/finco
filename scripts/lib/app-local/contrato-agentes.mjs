@@ -31,6 +31,6 @@ export function erroresDeAgentes(estado) {
     || (c.dias != null && !Number.isInteger(c.dias)) || typeof c.visto !== "string" || !c.info || typeof c.info !== "object")) e.push("agentes:confirmar-sin-forma");
   const sal = a.salidas;
   if (sal !== undefined && (!Array.isArray(sal) || sal.some((x) => typeof x?.id !== "string" || !ESTADOS_DE_SALIDA.includes(x.estado)
-    || typeof x.nombre !== "string" || typeof x.lleva !== "string" || typeof x.cambio?.ruta !== "string" || typeof x.ultima?.legible !== "boolean"))) e.push("agentes:salidas-sin-forma");
+    || typeof x.nombre !== "string" || typeof x.lleva !== "string" || (x.cambio?.ruta !== null && typeof x.cambio?.ruta !== "string") || typeof x.ultima?.legible !== "boolean"))) e.push("agentes:salidas-sin-forma");
   return e;
 }

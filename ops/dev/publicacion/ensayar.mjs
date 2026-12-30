@@ -73,7 +73,8 @@ export async function ensayar({ version, sha, nuevo, previo, previa, notas, chip
   mkdirSync(apps); mkdirSync(hogar);
   const app = join(apps, "finco.app"), res = join(app, "Contents/Resources"), prog = (n) => join(res, "programas", n);
   const log = join(raizTmp, "finco.log");
-  const env = { ...process.env, FINCO_CARPETA: hogar, FC_LOG: log, TMPDIR: raizTmp };
+  // A throwaway folder is no household of this Mac: it gets a list of its own (absent: row 1 on the rehearsal port), never the Mac's.
+  const env = { ...process.env, FINCO_CARPETA: hogar, FC_LOG: log, TMPDIR: raizTmp, FC_LISTA_INSTALACIONES: join(raizTmp, "sin-lista", "instalaciones.json") };
   const hijos = new Set();
   let servidor = null;
   const esperadas = Object.values(ETIQUETAS).filter((e) => e !== ETIQUETAS.participante);

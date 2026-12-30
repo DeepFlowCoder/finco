@@ -100,7 +100,7 @@ test("the panel is read-only: no form, no button, no input; its only way out is 
   const panel = bloqueDeSalidasPantalla(filas);
   assert.doesNotMatch(panel, /<(form|button|input|select|textarea)\b/);
   const enlaces = [...panel.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(enlaces, filas.map((s) => s.cambio.ruta));
+  assert.deepEqual(enlaces, filas.map((s) => s.cambio.ruta).filter((r) => r !== null));
 });
 
 async function conRegistro(puerta, fn, { escuchaTablero = "nadie", escuchaHogar2 = "nadie", serve = "", junta = false, sembrar = () => {} } = {}) {
@@ -113,7 +113,7 @@ async function conRegistro(puerta, fn, { escuchaTablero = "nadie", escuchaHogar2
       rutas: { db: join(dir, "l.sqlite"), local: join(dir, "local.json"), store: join(dir, "recl.json"), sesion: join(dir, "ses.json"), taxonomia: join(RAIZ, "taxonomy.json") },
       raiz: dir, bitacora: join(dir, "asesor"), hoy: HOY, apagar() {},
       agentes: { home: entorno.HOME, carpeta: RAIZ, env: { PATH: entorno.PATH }, uid: 501, node: process.execPath, sitiosDeClaude: [], dirAsesor: join(dir, "asesor") },
-      aparatos: { correr: redDeUtileria({ escuchaHogar: { encendida: "receptor", apagada: "nadie", ocupada: "otro", desconocida: "error" }[puerta], escuchaTablero, escuchaHogar2, serve }), nombreTailnet: async () => ({ nombre: "mac-sint.ejemplo.invalid", motivo: null }), ahora: () => new Date("2026-10-06T18:00:00Z") },
+      aparatos: { correr: redDeUtileria({ escuchaHogar: { encendida: "receptor", apagada: "nadie", ocupada: "otro", desconocida: "error" }[puerta], escuchaTablero, escuchaHogar2, serve }), nombreTailnet: async () => ({ nombre: "mac-sint.ejemplo.invalid", motivo: null }), cuentaPropia: async () => null, ahora: () => new Date("2026-10-06T18:00:00Z") },
     };
     sembrar(dir);
     await fn(await manejar({ metodo: "GET", ruta: RUTAS.registro, consulta: {}, cuerpo: {}, ctx }));
@@ -169,7 +169,7 @@ test("Tu registro with populated sources: each row shows the date its OWN source
     const panel = panelDe(r.cuerpo);
     assert.match(filaDe(panel, "asesor"), new RegExp(`Último sobre registrado en esta instalación: ${horaLocal("2026-10-05T16:00:00Z")}`));
     assert.doesNotMatch(filaDe(panel, "asesor"), new RegExp(horaLocal("2026-10-07T16:00:00Z")));
-    assert.match(filaDe(panel, "puerta-del-tablero"), new RegExp(`Último uso de un teléfono: ${horaLocal("2026-10-04T09:00:00Z")}`));
+    assert.match(filaDe(panel, "puerta-del-tablero"), new RegExp(`Último uso anotado en esta instalación: ${horaLocal("2026-10-04T09:00:00Z")}`));
     assert.match(filaDe(panel, "puerta-del-tablero"), /Abierta/);
     assert.match(filaDe(panel, "puerta-del-hogar"), /Abierta/);
     assert.match(panel, /hay una puerta abierta/);

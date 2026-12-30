@@ -45,7 +45,42 @@ CLI="scripts/onboarding-formulario.mjs"
 # puerto reservado. Compartir un puerto
 # haría que apagar una superficie apagara otra y que `estado` contestara por la que no se preguntó.
 # El de cada instalación sale de su fila (scripts/lib/instalaciones-hogar.mjs); la fila 1 es 8096 y nadie lo publica.
-PUERTO="${PUERTO_APP:-$(node scripts/instalacion.mjs campo puertoApp --raiz "${FC_RAIZ:-$RAIZ}")}"
+# Sólo el LISTENER. Una conexión del navegador al mismo puerto no es el proceso que abrimos y
+# jamás se debe matar como efecto colateral de apagar la app.
+quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
+
+# A port is not ownership. Check the same listener's interpreter, script, mode and installation before every signal.
+esNuestro() {
+  local pid="$1" cwd exe cmd
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] && [ "$pid" = "$(quien)" ] || return 1
+  cwd="$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')" || return 1
+  [ "$cwd" = "$(pwd -P)" ] || return 1
+  # On Linux `comm` is the main thread's name, which Node renames node-MainThread, so the executable comes from
+  # /proc/<pid>/exe; the Mac has no /proc and its `comm` is already the executable's path.
+  exe="$(readlink "/proc/$pid/exe" 2>/dev/null || ps -o comm= -p "$pid")" || return 1
+  [ "${exe##*/}" = node ] || return 1
+  cmd="$(ps -ww -o command= -p "$pid")" || return 1
+  case "$cmd" in
+    "node $CLI --app "*|"$exe $CLI --app "*) return 0 ;;
+  esac
+  return 1
+}
+
+PUERTO="${PUERTO_APP:-}"
+[ -n "$PUERTO" ] || PUERTO="$(node scripts/instalacion.mjs campo puertoApp --raiz "${FC_RAIZ:-$RAIZ}" 2>/dev/null)" || PUERTO=""
+if [ -z "$PUERTO" ]; then
+  # A list that became unreadable while the app was open must not leave its receiver without a way to close: estado and cerrar
+  # look for the receiver of THIS folder (same cwd, interpreter and --app mode) on every row's app port, and nothing else is touched.
+  case "${1:-}" in
+    estado|cerrar)
+      for p in $(node scripts/instalacion.mjs puertos-app 2>/dev/null); do
+        PUERTO="$p"
+        pid="$(quien)"
+        if [ -n "$pid" ] && esNuestro "$pid"; then break; fi
+        PUERTO=""
+      done ;;
+  esac
+fi
 [ -n "$PUERTO" ] || { echo "app: no pude leer el puerto de esta instalación (la lista de instalaciones de esta Mac)." >&2; exit 1; }
 # FC_DB / FC_LOCAL / FC_STORE / FC_SESION / FC_APLICADO / FC_ESTADOS / FC_PERFILES / FC_RAIZ — la misma convención que
 # `ops/categorias.sh`: existen SÓLO para el falsador. Sin ellas jamás se toca otra cosa que lo real.
@@ -80,27 +115,6 @@ DIR_ENTRADA="${TMPDIR:-/tmp}"
 DIR_ENTRADA="${DIR_ENTRADA%/}/finanzas-app-$(id -u)-$PUERTO"
 ENTRADA="$DIR_ENTRADA/entrada"
 POLL_PID=""
-
-# Sólo el LISTENER. Una conexión del navegador al mismo puerto no es el proceso que abrimos y
-# jamás se debe matar como efecto colateral de apagar la app.
-quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
-
-# A port is not ownership. Check the same listener's interpreter, script, mode and installation before every signal.
-esNuestro() {
-  local pid="$1" cwd exe cmd
-  [[ "$pid" =~ ^[1-9][0-9]*$ ]] && [ "$pid" = "$(quien)" ] || return 1
-  cwd="$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')" || return 1
-  [ "$cwd" = "$(pwd -P)" ] || return 1
-  # On Linux `comm` is the main thread's name, which Node renames node-MainThread, so the executable comes from
-  # /proc/<pid>/exe; the Mac has no /proc and its `comm` is already the executable's path.
-  exe="$(readlink "/proc/$pid/exe" 2>/dev/null || ps -o comm= -p "$pid")" || return 1
-  [ "${exe##*/}" = node ] || return 1
-  cmd="$(ps -ww -o command= -p "$pid")" || return 1
-  case "$cmd" in
-    "node $CLI --app "*|"$exe $CLI --app "*) return 0 ;;
-  esac
-  return 1
-}
 
 cerrar() {
   local pid intentos=0

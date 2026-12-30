@@ -12,12 +12,12 @@ import { esFalloDeLaLista } from "../../instalaciones-hogar.mjs";
 export async function bloqueDeAgentes(ctx) {
   if (!ctx.agentes) return undefined;
   if (ctx.persona && ctx.persona.rol !== "capitan") return undefined;
-  let lista, carpeta, indisponible = false;
+  let lista, carpeta, indisponible = null;
   // A list of installations that cannot be read leaves the three switches unavailable (their mutations are refused too) and the
   // rest of the page drawn: no row is guessed, and no other installation's agent is read or touched.
   try { ({ agentes: lista, carpeta } = await agentes.leer(ctx.agentes)); } catch (e) {
     if (!esFalloDeLaLista(e)) throw e;
-    lista = null; carpeta = null; indisponible = true;
+    lista = null; carpeta = null; indisponible = e.motivo;
   }
   // What the person confirmed about the account setting, read here so the screen only draws it (`ctx.agentes.dirAsesor` is a test seam).
   // «Lo que sale de esta Mac» rides with this block: same window, same captain, and the asesor row needs the junta's state read just above.

@@ -39,10 +39,12 @@ set -uo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 cd "$RAIZ" || exit 3
-ETIQUETA="$(node scripts/instalacion.mjs campo etiqueta-tablero --raiz "${FC_RAIZ:-$RAIZ}")" || exit 3
+# The label comes from this checkout's row, the same root `tablero-telefono.mjs plist --raiz` names in the plist it writes, so the file,
+# the label inside it and the program it runs belong to one installation. Only the operations that act on the Mac's services need it:
+# sessions, revoking and enrolling use this installation's own files and keep working while the list cannot be read.
+resolver() { ETIQUETA="$(node scripts/instalacion.mjs campo etiqueta-tablero --raiz "$RAIZ")" || { echo "tablero: la lista de instalaciones de esta Mac no es legible; no se hace nada" >&2; exit 3; }; PLIST="$AGENTES/$ETIQUETA.plist"; }
 DOMINIO="gui/$(id -u)"
 AGENTES="${FC_LAUNCHAGENTS:-$HOME/Library/LaunchAgents}"
-PLIST="$AGENTES/$ETIQUETA.plist"
 DIR="${FC_TABLERO_DIR:-data/tablero}"
 LOG="${FC_TABLERO_LOG:-_audit/tablero.log}"
 PUERTO="${PUERTO_TABLERO:-8095}"
@@ -51,12 +53,20 @@ CLI="scripts/tablero-telefono.mjs"
 # Sólo el LISTENER: una conexión del navegador al mismo puerto no es el proceso que buscamos.
 quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
 
-# Los PID del listener que son ESTA puerta: se le pregunta al PROCESO por su línea de comando, con la ruta de ESTE
-# checkout: el puerto es uno por Mac y el receptor de otro hogar (otra carpeta) no es nuestro, aunque también diga --tablero.
+# The working folder of a process, from lsof on the Mac and /proc where there is one.
+cwd_de() { lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1 | grep . || readlink "/proc/$1/cwd" 2>/dev/null; }
+
+# Los PID del listener que son ESTA puerta: se le pregunta al PROCESO por su línea de comando. El puerto es uno por Mac, así que el
+# receptor de otro hogar también dice --tablero: es nuestro si lleva la ruta de ESTE checkout, o si es el receptor que lanzó la
+# versión anterior (ruta relativa) y corre desde ESTE checkout.
 nuestros() {
-  local pid
+  local pid cmd
   for pid in $(quien); do
-    if ps -o command= -p "$pid" 2>/dev/null | grep -Fq -- "$RAIZ/scripts/onboarding-formulario.mjs --tablero"; then echo "$pid"; fi
+    cmd="$(ps -o command= -p "$pid" 2>/dev/null)"
+    case "$cmd" in
+      *"$RAIZ/scripts/onboarding-formulario.mjs --tablero"*) echo "$pid" ;;
+      "node scripts/onboarding-formulario.mjs --tablero"*) [ "$(cwd_de "$pid")" = "$RAIZ" ] && echo "$pid" ;;
+    esac
   done
 }
 
@@ -138,6 +148,7 @@ path_launchd() {
   printf '%s' "$out"
 }
 
+case "${1:-}" in instalar|estado|reiniciar|apagar|desinstalar) resolver ;; esac
 case "${1:-}" in
   instalar)
     if cargado; then

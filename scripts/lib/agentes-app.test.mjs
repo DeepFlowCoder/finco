@@ -130,8 +130,9 @@ test("opening Tu registro shows the three agents off and reads launchd without t
     for (const id of ["avisos", "cfo", "junta"]) assert.match(rowOf(r.cuerpo, id), /Apagado/);
     assert.match(r.cuerpo, /Lo que corre solo/);
     const calls = e.log().trim().split("\n");
-    // Three agents of this installation, plus the other row's three that the panel «Lo que sale de esta Mac» reads for its junta.
-    assert.equal(calls.length, 6);
+    // Three agents of this installation, plus only the other row's junta label that the panel «Lo que sale de esta Mac» reads.
+    assert.equal(calls.length, 4, calls.join("|"));
+    assert.equal(calls[3], "print gui/501/com.finanzas-control.2.cfo-junta");
     assert.ok(calls.every((l) => l.startsWith("print gui/501/")), calls.join("|"));
     for (const id of ["avisos", "cfo", "junta"]) assert.equal(existsSync(e.plist(id)), false);
   });

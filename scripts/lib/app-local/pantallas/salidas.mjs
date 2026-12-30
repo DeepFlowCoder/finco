@@ -44,6 +44,6 @@ export function bloqueDeSalidasPantalla(salidas) {
     + `<span class="sal-estado${s.estado === "encendida" ? " sal-vivo" : ""}">${esc(TEXTO_DE_ESTADO[s.estado])}</span>`
     + `<span>Va hacia: ${esc(s.hacia)}.</span><span>Lleva: ${esc(s.lleva)}</span>`
     + `<span class="sal-nota">${esc(cuando(s.ultima, s.rotuloDeUltima, s.sinFecha))}</span>`
-    + `<span class="sal-nota">${esc(s.cambio.texto)} <a href="${esc(s.cambio.ruta)}">Ir ahí</a></span></li>`).join("");
+    + `<span class="sal-nota">${esc(s.cambio.texto)}${s.cambio.ruta ? ` <a href="${esc(s.cambio.ruta)}">Ir ahí</a>` : ""}</span></li>`).join("");
   return `<div id="lo-que-sale">${franja("sal-t", "Lo que sale de esta Mac", "sólo lectura; aquí no se enciende ni se apaga nada", `${RESUMEN[resumenDeSalidas(salidas)]}<ul class="sal-lista">${filas}</ul>`)}</div>`;
 }

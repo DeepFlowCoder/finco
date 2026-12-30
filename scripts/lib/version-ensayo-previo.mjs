@@ -59,10 +59,13 @@ async function puertoLibre() {
  * Starts the package's server on `carpeta` and asks it for «Tu registro» with the entry link it printed.
  * Stops the server in the end, whatever happened. Throws `falloVersion(codigoDeFallo)`; never shows the link.
  */
-async function encenderYMirar({ app, carpeta, puerto, fetchFn, codigoDeFallo, tmp }) {
+async function encenderYMirar({ app, carpeta, puerto, fetchFn, codigoDeFallo, tmp, ensayo = false }) {
   const res = join(app, "Contents/Resources/programas");
   const extra = { FINCO_CARPETA: carpeta, FC_LOG: join(tmp, "finco.log"), TMPDIR: tmp };
   if (puerto) extra.PUERTO_APP = String(puerto);
+  // The rehearsal copy is a folder the Mac's list does not know: once row 1 belongs to the real household the copy would be refused its
+  // row. It gets a list of its own (absent: row 1's names on the rehearsal port); the real household keeps the Mac's list.
+  if (ensayo) extra.FC_LISTA_INSTALACIONES = join(tmp, "lista-de-ensayo", "instalaciones.json");
   const env = entornoDe(extra);
   const salida = join(tmp, "servidor.out");
   const fd = openSync(salida, "w");
@@ -128,7 +131,7 @@ export async function ensayarVersionNueva({ app, libro, fetchFn, puerto = null, 
     const nodo = join(app, "Contents/Resources/bin/node");
     try { await correr(nodo, ["--input-type=module", "-e", GUION_MIGRAR, copia], { env: entornoDe({ TMPDIR: tmp }), cwd: join(app, "Contents/Resources/codigo") }); }
     catch { throw falloVersion("version-ensayo-migracion"); }
-    await encenderYMirar({ app, carpeta, puerto: puerto ?? await puertoLibre(), fetchFn, codigoDeFallo: "version-ensayo-arranque", tmp });
+    await encenderYMirar({ app, carpeta, puerto: puerto ?? await puertoLibre(), fetchFn, codigoDeFallo: "version-ensayo-arranque", tmp, ensayo: true });
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 

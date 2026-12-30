@@ -88,7 +88,7 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
     const puerto = await puertoDeDescarte();
     const registroRed = join(raizTmp, `red-${nombre}.log`);
     const env = {
-      ...process.env, FINCO_CARPETA: uso, FC_LOG: join(raizTmp, `finco-${nombre}.log`), TMPDIR: raizTmp, PUERTO_APP: String(puerto),
+      ...process.env, FINCO_CARPETA: uso, FC_LOG: join(raizTmp, `finco-${nombre}.log`), TMPDIR: raizTmp, PUERTO_APP: String(puerto), FC_LISTA_INSTALACIONES: join(raizTmp, "sin-lista", "instalaciones.json"),
       FC_CANDADOS_RAIZ: join(raizTmp, `candados-${nombre}`), FC_REGISTRO_ESCRITURA: join(raizTmp, `escritura-${nombre}.log`), TZ: "America/Mexico_City",
     };
     if (conGuardia) {
@@ -216,7 +216,7 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
   } finally {
     for (const i of abiertas) { try { await i.cerrarApp(); } catch { /* already down */ } }
     for (const h of hijos) { try { h.kill("SIGTERM"); } catch { /* already exited */ } }
-    spawnSync(prog("apagar"), [], { env: { ...process.env, FINCO_CARPETA: join(raizTmp, "uso-hogar") }, stdio: "ignore" });
+    spawnSync(prog("apagar"), [], { env: { ...process.env, FINCO_CARPETA: join(raizTmp, "uso-hogar"), FC_LISTA_INSTALACIONES: join(raizTmp, "sin-lista", "instalaciones.json") }, stdio: "ignore" });
     await fotografiar(capturas, decir);
     rmSync(raizTmp, { recursive: true, force: true });
   }

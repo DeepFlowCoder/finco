@@ -210,6 +210,13 @@ async function readOne(id, d, state = readState(fileOf(agenteDe(id, d), d))) {
   };
 }
 
+/** What launchd says of ONE agent's own label and nothing else (no plist, folder or template read): «encendido», «apagado» or «desconocido». */
+export async function estadoDeLaEtiqueta(id, deps) {
+  const d = dependencies(deps);
+  const { estado } = await loaded(agenteDe(id, d), d);
+  return estado === "cargado" ? "encendido" : estado === "no-cargado" ? "apagado" : "desconocido";
+}
+
 /** The state of the three agents, and the folder an install from here would use. */
 export async function leer(deps) {
   const d = dependencies(deps);

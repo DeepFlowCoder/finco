@@ -7,8 +7,9 @@
 //
 // Row 1 keeps every name exactly as it was before this module: paired phones, the «Gasto» shortcut and the iPhone
 // app contract name those literals. `instalaciones-hogar.test.mjs` types them. Nothing here opens a household.
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
+import { tomarCandados } from "./candado-escritura.mjs";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 
 const PREFIJO = "com.finanzas-control";
@@ -131,23 +132,21 @@ function guardarLista(ruta, lista) {
 }
 
 /**
- * One lock for the whole list, shared by every installation of the Mac: two registrations that read the same list would
- * each accept the same free row and the last rename would win while both reported success. A lock older than 30 s is a
- * dead process's and is taken over.
+ * One lock for the whole list, shared by every installation of the Mac: two registrations that read the same list would each
+ * accept the same free row and the last rename would win while both reported success. It is the project's per-resource write lock
+ * (`candado-escritura.mjs`), which never steals a lock by age: a sleeping Mac cannot make two writers take the same turn.
  */
 function conCerrojo(ruta, accion) {
   mkdirSync(dirname(ruta), { recursive: true, mode: 0o700 });
-  const cerrojo = `${ruta}.cerrojo`;
   const limite = Date.now() + 5000;
+  let candado;
   for (;;) {
-    try { mkdirSync(cerrojo, { mode: 0o700 }); break; } catch (e) {
-      if (e.code !== "EEXIST") throw fallo("lista-no-guardada");
-      try { if (Date.now() - statSync(cerrojo).mtimeMs > 30000) rmdirSync(cerrojo); } catch { /* another process took it over first */ }
-      if (Date.now() > limite) throw fallo("lista-ocupada");
+    try { candado = tomarCandados([ruta], "instalaciones-hogar"); break; } catch (e) {
+      if (e.codigo !== "escritura-en-curso" || Date.now() > limite) throw fallo("lista-ocupada");
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
     }
   }
-  try { return accion(); } finally { try { rmdirSync(cerrojo); } catch { /* already gone */ } }
+  try { return accion(); } finally { candado.liberar(); }
 }
 
 /**
@@ -179,6 +178,12 @@ export function instalacionDe(carpeta, { ruta = rutaDeLaLista() } = {}) {
   const e = lista.find((x) => x.carpeta === real);
   if (e) return { ...filaNumero(e.fila), nombre: e.nombre };
   if (lista.some((x) => x.fila === FILA_POR_OMISION.fila)) throw fallo("fila-reservada");
+  // The implicit row 1 meets the same physical separation as a registered one: it may not contain or lie inside a registered
+  // installation, nor contain the list itself.
+  if (lista.length) {
+    if (lista.some((x) => dentroDe(real, x.carpeta) || dentroDe(x.carpeta, real))) throw fallo("carpeta-repetida-o-anidada");
+    if (dentroDe(fisica(ruta), real)) throw fallo("lista-dentro-de-un-hogar");
+  }
   return { ...FILA_POR_OMISION, nombre: null };
 }
 

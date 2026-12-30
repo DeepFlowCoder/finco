@@ -20,7 +20,8 @@ set -u
 
 DOMAIN="gui/$(id -u)"
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
-LABEL="$(node "$HERE/../scripts/instalacion.mjs" campo etiqueta-self-audit --raiz "${FC_RAIZ:-$(cd "$HERE/.." && pwd -P)}")" || exit 2
+# The label and the program come from the same installation: this checkout (self-audit.mjs reads its own root the same way).
+LABEL="$(node "$HERE/../scripts/instalacion.mjs" campo etiqueta-self-audit --raiz "$(cd "$HERE/.." && pwd -P)")" || exit 2
 PLIST_SRC="$HERE/com.finanzas-control.self-audit.plist.plantilla"
 PLIST_DST="$HOME/Library/LaunchAgents/$LABEL.plist"
 

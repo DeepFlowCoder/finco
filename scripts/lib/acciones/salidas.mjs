@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { PUERTO_TABLERO, RUTAS_TABLERO, estadoDeServe, esReceptorDelTablero, estadoDeUnaPuerta } from "../tablero-siempre.mjs";
 import { leerSesiones } from "../sesiones-disco.mjs";
 import { aparatos, puertaDelHogar } from "./aparatos.mjs";
-import { leer as leerAgentes } from "../agentes-disco.mjs";
+import { estadoDeLaEtiqueta } from "../agentes-disco.mjs";
 import { FILAS_DE_HOGAR, instalacionDe } from "../instalaciones-hogar.mjs";
 import { novedades } from "./novedades.mjs";
 
@@ -89,7 +89,7 @@ async function juntasAjenas(ctx, propia, sinLista) {
   const otras = FILAS_DE_HOGAR.filter((f) => f.fila !== propia.fila);
   return Promise.all(otras.map(async (fila) => {
     if (sinLista) return "desconocido";
-    try { return (await leerAgentes({ ...ctx.agentes, instalacion: fila })).agentes.find((x) => x.id === "junta")?.estado ?? "desconocido"; } catch { return "desconocido"; }
+    try { return await estadoDeLaEtiqueta("junta", { ...ctx.agentes, instalacion: fila }); } catch { return "desconocido"; }
   }));
 }
 
@@ -108,5 +108,5 @@ export async function leerFuentesDeSalidas(ctx, agentes) {
   try { [serve, escuchaTablero] = await Promise.all([servePorPuerto(deps), escuchaElTablero(deps)]); } catch { /* same */ }
   const ajenas = await juntasAjenas(ctx, propia, sinLista);
   return { agentes: agentes ?? null, ...(ajenas ? { juntasAjenas: ajenas } : {}), bitacora: bitacoraDe(ctx), oferta: ofertaDe(ctx),
-    fila: propia.fila, puerta: sinLista ? "desconocida" : await estadoDeLaPuerta(FILAS_DE_HOGAR[0], propia, escuchaHogar, serve, deps), puerta2: sinLista ? "desconocida" : await estadoDeLaPuerta(FILAS_DE_HOGAR[1], propia, escuchaHogar, serve, deps), tablero: estadoDeUnaPuerta(escuchaTablero, serve[PUERTO_TABLERO]), tableroUso: usoDelTablero(ctx), dispositivos };
+    fila: sinLista ? null : propia.fila, puerta: sinLista ? "desconocida" : await estadoDeLaPuerta(FILAS_DE_HOGAR[0], propia, escuchaHogar, serve, deps), puerta2: sinLista ? "desconocida" : await estadoDeLaPuerta(FILAS_DE_HOGAR[1], propia, escuchaHogar, serve, deps), tablero: estadoDeUnaPuerta(escuchaTablero, serve[PUERTO_TABLERO]), tableroUso: sinLista ? null : usoDelTablero(ctx), dispositivos: sinLista ? null : dispositivos };
 }

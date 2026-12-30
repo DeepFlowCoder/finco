@@ -9,7 +9,7 @@ Contrato: `specs/SPEC-onboarding.md§atajo-gasto`. Recibo: `receipts/0452-atajo-
 
 1. En la Mac, «Aparatos» → «Emparejar el atajo «Gasto» de <persona>» (una persona en lectura no lo ve).
    Sale un QR y un código de un uso: dura 2 minutos y tres fallos cierran la ventana.
-2. El QR lleva `http://<puerta>:<puerto de la puerta>/atajo/emparejar?codigo=<código>` (8094 en el primer hogar, 8194 en el segundo). Ese GET no hace nada: el atajo lo
+2. El QR lleva `http://<puerta>:<puerto de la puerta>/atajo/emparejar?codigo=<código>` (8094 for the first household, 8194 for the second). Ese GET no hace nada: el atajo lo
    lee (acción «Dividir texto» en `?codigo=`), y hace `POST <puerta>/atajo/emparejar` con JSON `{"codigo": "…"}`.
    «Gasto emparejar» toma ese enlace, en este orden, de su ENTRADA (texto), del PORTAPAPELES si trae
    `/atajo/emparejar?codigo=` (el «Copiar enlace» de la Mac llega por el portapapeles universal) o del QR. Si ya conoce

@@ -44,7 +44,8 @@ const delaPuerta = (v) => PUERTA[v] ?? "desconocida";
  */
 function puertaDelHogar(fila) {
   const clave = fila === 1 ? "puerta" : `puerta${fila}`;
-  const propia = (f) => (f.fila ?? 1) === fila;
+  // `fila: null` is a window that cannot tell which household it is (the list is unreadable): it owns no door.
+  const propia = (f) => f.fila !== null && (f.fila ?? 1) === fila;
   return Object.freeze({
     id: fila === 1 ? "puerta-del-hogar" : `puerta-del-hogar-${fila}`,
     nombre: fila === 1 ? "La puerta del hogar hacia los teléfonos" : "La puerta del segundo hogar hacia los teléfonos",
@@ -52,10 +53,12 @@ function puertaDelHogar(fila) {
       ? "Los teléfonos que emparejaste. La puerta está pensada para tu red privada (Tailscale)"
       : "Los teléfonos que emparejaste en el segundo hogar de esta Mac. Es otra puerta, con otro puerto, y está pensada para tu red privada (Tailscale)",
     lleva: "Lo que cada persona abre en su teléfono, según su rol: lectura (ve las pantallas, con sus montos), escritura (además categoriza y anota) o capitán (además lo que sólo el capitán decide). Abrir esta puerta no inicia un envío.",
-    // «Aparatos» of this window manages only this window's own door: the other row's door is managed from its own window, never from here.
+    // «Aparatos» of this window manages only this window's own door; the other row's is managed from its own window, so it has no link here.
     cambio: (f) => (propia(f)
       ? Object.freeze({ ruta: RUTAS.aparatos, texto: "En Aparatos emparejas, revocas teléfonos y enciendes la puerta; apagarla o quitarla no se hace desde esta ventana." })
-      : Object.freeze({ ruta: RUTAS.registro, texto: "Esta puerta es de otro hogar de esta Mac: se empareja, se revoca y se enciende desde la ventana de ese hogar, no desde ésta." })),
+      : Object.freeze({ ruta: null, texto: f.fila === null
+        ? "No pude saber de qué hogar es esta ventana (la lista de instalaciones no se lee), así que no ofrezco administrar esta puerta."
+        : "Esta puerta es de otro hogar de esta Mac: se empareja, se revoca y se enciende desde la ventana de ese hogar, no desde ésta." })),
     estadoDe: (f) => delaPuerta(f[clave]),
     rotuloDeUltima: "Último uso de un teléfono",
     ultimaDe: (f) => (!propia(f) || f.dispositivos === null ? SIN_SABER : ultimaDe(f.dispositivos.map((d) => d.ultima_vez))),
@@ -69,7 +72,9 @@ export const REGISTRO_DE_SALIDAS = Object.freeze([
     hacia: "Claude (Anthropic)",
     // The conditions are ONE text (`asesor/condiciones.mjs`): the junta's confirmation, «Tu semana», «Tu CFO» and this panel say the same words.
     lleva: `${[0, 1, 4].map((k) => lineasDeCondiciones()[k]).join(" ")} Una consulta tuya en Tu CFO manda además lo que escribes y las vueltas anteriores, tal como las escribiste y aunque no se emita ningún sobre: la garantía de nombres es del sobre y de los datos del libro, no de ese texto, así que escribe sin nombres ni cifras.`,
-    cambio: Object.freeze({ ruta: `${RUTAS.registro}#lo-que-corre-solo`, texto: "Se enciende o se apaga en «Lo que corre solo» (la junta del CFO); una consulta tuya en Tu CFO también lo manda." }),
+    cambio: (f) => (f.juntasAjenas?.includes("encendido") && f.agentes?.find((x) => x.id === "junta")?.estado !== "encendido"
+      ? Object.freeze({ ruta: null, texto: "El sobre lo envía la junta de otro hogar de esta Mac: se apaga desde la ventana de ese hogar, no desde ésta." })
+      : Object.freeze({ ruta: `${RUTAS.registro}#lo-que-corre-solo`, texto: "Se enciende o se apaga en «Lo que corre solo» (la junta del CFO); una consulta tuya en Tu CFO también lo manda." })),
     estadoDe: (f) => {
       const junta = f.agentes?.find((x) => x.id === "junta");
       // The junta of another household's installation on this Mac also sends: «nothing leaves by itself» needs every row's junta read.
@@ -122,7 +127,7 @@ export const REGISTRO_DE_SALIDAS = Object.freeze([
     lleva: "Páginas de sólo lectura, con sus montos: el Tablero, Pagos y deuda, Planear y Tu gasto, a todo teléfono que admitiste con su código; «Aparatos» no administra esta puerta. Abrir esta puerta no inicia un envío.",
     cambio: Object.freeze({ ruta: RUTAS.registro, texto: "Se instala o se quita fuera de esta ventana, con el instalador del tablero; esta ventana no lo enciende ni lo apaga." }),
     estadoDe: (f) => delaPuerta(f.tablero),
-    rotuloDeUltima: "Último uso de un teléfono",
+    rotuloDeUltima: "Último uso anotado en esta instalación",
     ultimaDe: (f) => (f.tableroUso == null ? SIN_SABER : ultimaDe(f.tableroUso)),
   }),
 ]);

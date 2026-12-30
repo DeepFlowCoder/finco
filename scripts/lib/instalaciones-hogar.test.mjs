@@ -189,24 +189,26 @@ test("two installations on one machine: the door accepts only its own row's port
   }
 });
 
+// A door built on a household's own folder, driven through the real request handler.
+const personas = [{ login: CUENTA, persona: "titular", nombre: "Capitán sintético", rol: "capitan" }];
+const ahora = new Date("2026-10-06T18:00:00Z");
+const puerta = (config) => {
+  guardarPersonas(config.dir, personas);
+  let despachos = 0;
+  const manejador = crearManejadorHogar({ config, apagar() {}, quienEs: () => ({ id: "nodo-sint", login: CUENTA }), reloj: () => ahora, version() {},
+    despachar: () => { despachos++; return { codigo: 200, cuerpo: "pagina" }; } });
+  const cabeceras = { host: `${HOST}:${config.puerto}`, origin: `http://${HOST}:${config.puerto}`, "tailscale-user-login": CUENTA, "x-forwarded-for": "100.64.0.2" };
+  const pedir = (extra = {}) => manejador({ metodo: "GET", ruta: "/gasto", remoto: "127.0.0.1", cabeceras, ...extra });
+  return { cabeceras, pedir, despachos: () => despachos,
+    async entrar() {
+      abrirEnrolamiento(config.dir, "titular", "CODIGO-SINTETICO", ahora);
+      const r = await pedir({ metodo: "POST", ruta: "/entrar", cuerpo: { codigo: "CODIGO-SINTETICO" } });
+      assert.equal(r.codigo, 303);
+      return r.cabeceras["set-cookie"].split(";")[0];
+    } };
+};
+
 test("each door judges only its own cookie name: row 2's session, sent under row 1's name, opens nothing", async () => {
-  const personas = [{ login: CUENTA, persona: "titular", nombre: "Capitán sintético", rol: "capitan" }];
-  const ahora = new Date("2026-10-06T18:00:00Z");
-  const puerta = (config) => {
-    guardarPersonas(config.dir, personas);
-    let despachos = 0;
-    const manejador = crearManejadorHogar({ config, apagar() {}, quienEs: () => ({ id: "nodo-sint", login: CUENTA }), reloj: () => ahora, version() {},
-      despachar: () => { despachos++; return { codigo: 200, cuerpo: "pagina" }; } });
-    const cabeceras = { host: `${HOST}:${config.puerto}`, origin: `http://${HOST}:${config.puerto}`, "tailscale-user-login": CUENTA, "x-forwarded-for": "100.64.0.2" };
-    const pedir = (extra = {}) => manejador({ metodo: "GET", ruta: "/gasto", remoto: "127.0.0.1", cabeceras, ...extra });
-    return { cabeceras, pedir, despachos: () => despachos,
-      async entrar() {
-        abrirEnrolamiento(config.dir, "titular", "CODIGO-SINTETICO", ahora);
-        const r = await pedir({ metodo: "POST", ruta: "/entrar", cuerpo: { codigo: "CODIGO-SINTETICO" } });
-        assert.equal(r.codigo, 303);
-        return r.cabeceras["set-cookie"].split(";")[0];
-      } };
-  };
   const casa = puerta(configuracionDe(A)), padres = puerta(configuracionDe(B));
   const cookieCasa = await casa.entrar(), cookiePadres = await padres.entrar();
   assert.match(cookieCasa, /^hogar_sesion=/);
@@ -335,7 +337,7 @@ test("coexistence: switching off the second household's door unloads and unpubli
   assert.match(r.stdout, /regla residual/);
 });
 
-test("with a damaged list a door that is already running can still be revoked and its sessions read, but nothing is switched", () => {
+test("with a damaged list a door that is already running can still be revoked and its sessions read, but nothing is switched", async () => {
   const rota = join(TMP, "rota-ops", "instalaciones.json");
   mkdirSync(join(TMP, "rota-ops"), { mode: 0o700 });
   writeFileSync(rota, "{no es json", { mode: 0o600 });
@@ -344,23 +346,40 @@ test("with a damaged list a door that is already running can still be revoked an
     env: { ...process.env, PATH: `${f.bin}:${process.env.PATH}`, FC_RAIZ: B, FC_LISTA_INSTALACIONES: rota, HOME: TMP } });
   const sesiones = correr("sesiones");
   assert.doesNotMatch(sesiones.stdout + sesiones.stderr, /lista de instalaciones/, "sessions are read from this installation's own folder");
+  const casa = puerta(configuracionDe(A)), padres = puerta(configuracionDe(B));
+  const cookieCasa = await casa.entrar(), cookiePadres = await padres.entrar();
+  assert.equal((await padres.pedir({ cabeceras: { ...padres.cabeceras, cookie: cookiePadres } })).codigo, 200);
+  const revocar = correr("revocar", "todo");
+  assert.equal(revocar.status, 0, revocar.stdout + revocar.stderr);
+  assert.equal((await padres.pedir({ cabeceras: { ...padres.cabeceras, cookie: cookiePadres } })).codigo, 403, "the revoked phone is rejected by the door of its own household");
+  assert.equal((await casa.pedir({ cabeceras: { ...casa.cabeceras, cookie: cookieCasa } })).codigo, 200, "the other household's session goes on");
   const apagar = correr("apagar");
   assert.equal(apagar.status, 1);
   assert.match(apagar.stdout, /lista de instalaciones/);
   assert.equal(f.leer(), "", "no launchd, listener or Serve call was made without a row");
 });
 
-test("the board door is one per Mac: a receiver that belongs to another installation is not ours to report, stop or unpublish", () => {
-  const f = aparatosFalsos("tablero", { lsof: "echo 999999", ps: `echo "node /otra/carpeta/scripts/onboarding-formulario.mjs --tablero --puerto 8095"`, launchctl: "exit 113",
-    tailscale: `case "$*" in "serve status --json") echo '{"TCP":{"8095":{"HTTP":true}},"Web":{"mac-sint.tail0000.ts.net:8095":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8095"}}}}}' ;; *) exit 0 ;; esac` });
-  const correr = (sub) => spawnSync("bash", [join(RAIZ, "ops", "tablero.sh"), sub], { cwd: RAIZ, encoding: "utf8", timeout: 60000,
-    env: { ...process.env, PATH: `${f.bin}:${process.env.PATH}`, FC_RAIZ: B, FC_LISTA_INSTALACIONES: LISTA, FC_LAUNCHAGENTS: join(TMP, "agentes-tablero"), HOME: TMP } });
-  const estado = correr("estado");
-  assert.match(estado.stdout, /OCUPADO POR OTRO/);
-  assert.doesNotMatch(estado.stdout, /ENCENDIDO|COLGANTE/);
-  const apagar = correr("apagar");
-  assert.equal(apagar.status, 1);
-  assert.doesNotMatch(f.leer(), /serve --http=8095 off/, "the other installation's Serve rule stays");
+test("the board door is one per Mac: a receiver of another checkout is not ours to report, stop or unpublish, but this checkout's previous relative command is", () => {
+  const SERVE = `case "$*" in "serve status --json") echo '{"TCP":{"8095":{"HTTP":true}},"Web":{"mac-sint.tail0000.ts.net:8095":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8095"}}}}}' ;; *) exit 0 ;; esac`;
+  const correr = (nombre, ps, cwd, sub) => {
+    const f = aparatosFalsos(nombre, { lsof: `case "$*" in *-Fn*) echo "n${cwd}" ;; *) echo 999999 ;; esac`, ps: `echo "${ps}"`, launchctl: "exit 113", tailscale: SERVE });
+    const datos = join(TMP, `tablero-${nombre}`);
+    mkdirSync(datos, { recursive: true });
+    const r = spawnSync("bash", [join(RAIZ, "ops", "tablero.sh"), sub], { cwd: RAIZ, encoding: "utf8", timeout: 60000,
+      env: { ...process.env, PATH: `${f.bin}:${process.env.PATH}`, FC_LISTA_INSTALACIONES: vacio, FC_LAUNCHAGENTS: join(TMP, `agentes-${nombre}`),
+        FC_TABLERO_DIR: join(datos, "tablero"), FC_TABLERO_LOG: join(datos, "tablero.log"), HOME: TMP } });
+    return { r, f };
+  };
+  const otro = correr("tablero-otro", "node /otra/carpeta/scripts/onboarding-formulario.mjs --tablero --puerto 8095", "/otra/carpeta", "estado");
+  assert.match(otro.r.stdout, /OCUPADO POR OTRO/);
+  assert.doesNotMatch(otro.r.stdout, /ENCENDIDO|COLGANTE/);
+  const apagar = correr("tablero-otro-apagar", "node /otra/carpeta/scripts/onboarding-formulario.mjs --tablero --puerto 8095", "/otra/carpeta", "apagar");
+  assert.equal(apagar.r.status, 1);
+  assert.doesNotMatch(apagar.f.leer(), /serve --http=8095 off/, "the other installation's Serve rule stays");
+  const relativo = correr("tablero-relativo", "node scripts/onboarding-formulario.mjs --tablero --puerto 8095", RAIZ.replace(/\/$/, ""), "estado");
+  assert.doesNotMatch(relativo.r.stdout, /OCUPADO POR OTRO/, "the receiver the previous version started from this checkout is ours");
+  const ajeno = correr("tablero-relativo-ajeno", "node scripts/onboarding-formulario.mjs --tablero --puerto 8095", "/otra/carpeta", "estado");
+  assert.match(ajeno.r.stdout, /OCUPADO POR OTRO/, "the same relative command from another folder is not ours");
 });
 
 test("a list that cannot be read leaves «Aparatos» with the door unknown, and the confirmation names the row's own port", async () => {
