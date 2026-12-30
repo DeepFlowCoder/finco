@@ -1,7 +1,7 @@
 ---
 receipt: 0556
 clauses: [SPEC-app-local§hogar]
-code_sha: e9a1b47 ad3f446
+code_sha: e9a1b47 ad3f446 2495e2d 3b58d4d 8e37130 a98a590 c9554e1
 verifier: code
 ---
 
@@ -14,7 +14,8 @@ It has no `novedad`: the app reaches no one until it is published to testers, an
 
 Each falsifier below broke one guard on a private copy of the tree at ad3f446 and ran the tests that guard it. Each run
 failed, and the unbroken copy passed: the contract 5 of 5, the cover judge 5 of 5, FincoCore 26 tests with no failure.
-These are the only falsifiers this receipt claims.
+A second set, at c9554e1, broke the notice rules and the «Emparejado» time the same way; the unbroken copy passed
+FincoCore 32 tests with no failure. These are the only falsifiers this receipt claims.
 
 - Contract (`aparatos-iphone.test.mjs`): with the entry form's field renamed in the contract, all five tests fail; with
   «Salir» moved to another path, the «Salir» test and the Swift mirror test fail; with the door's «Salir» answering 302,
@@ -34,24 +35,33 @@ These are the only falsifiers this receipt claims.
   `testAnAnswerCutShortFailsTheLoadToo`; WebKit's «cannot show URL» taken as a failure fails
   `testOnlyAStopThatWasMeantLeavesThePageAsItIs`; a stored pairing whose Mac's name is not judged again, or whose
   session is empty, fails `testAnItemThatIsNotAPairingIsNoPairing`.
+- FincoCore at the second set: a new launch that keeps waiting notices hidden fails
+  `testANewLaunchShowsWhatAnEarlierOneLeftWaiting` and `testEntendidoTakesWhatIsShownAndKeepsWhatStillWaits`;
+  «Entendido» taking a notice still waiting fails `testEntendidoTakesWhatIsShownAndKeepsWhatStillWaits`; a close that
+  leaves a waiting notice hidden fails `testALeftEntrarIsShownOnlyOnceItsAnswerCannotSettleIt`; an answer that settles
+  nothing fails `testAnAnswerThatSettlesItLeavesNothingToShow`; a left entry shown at once fails
+  `testALeftEntrarIsShownOnlyOnceItsAnswerCannotSettleIt`, `testANewLaunchShowsWhatAnEarlierOneLeftWaiting` and
+  `testEntendidoTakesWhatIsShownAndKeepsWhatStillWaits`; English months, an hour without its leading zero, or the time
+  zone ignored each fail `testItWritesAMomentAsTheEmparejadoColumnDoes`.
 - The workflow's checks were run on invented inputs: the test-results reader passes one passed case and fails a skipped
-  case and no case; the picture check passes a full set built from the journey's own screenshot names and names a
-  missing screenshot and a missing app switcher picture.
+  case and no case; the picture check, at c9554e1, passes a full set built from the journey's own 36 screenshot names
+  and names a missing screenshot and a missing app switcher picture.
 
 Not falsified here: the journey (`ios/FincoUITests/JourneyTests.swift`) and the app's own code build only with Xcode,
-so they run only on the CI's macOS runner, after the push. The test host's new routes were run on Linux against the
-real door: the redirected session check, the invented page, the refused and forwarded «Salir», and the count of «Entrar»
-the door answered.
+so they run only on the CI's macOS runner, after the push. The test host's routes were run on Linux against the real
+door: the redirected session check and the count of redirects received, the invented page, the refused and forwarded
+«Salir», the count of «Entrar» the door answered, the door's answer to «Entrar» and to the session check held and
+released (and reported undelivered when its client had gone), and one row revoked by id.
 
 ## green
 
-- `node --test scripts/lib/aparatos-iphone.test.mjs => 5 pass, 0 fail @ ad3f446`: the QR, the entry page's own form
+- `node --test scripts/lib/aparatos-iphone.test.mjs => 5 pass, 0 fail @ c9554e1`: the QR, the entry page's own form
   and the cookie the app reads, a well-formed code the door did not draw refused in its own words with no session,
   «Salir» closing the session with a 303 to the entry page, the door's refusals, and the Swift mirror.
-- `node --test scripts/lib/iphone-cover.test.mjs => 5 pass, 0 fail @ ad3f446`: invented 402 × 874 pictures, and one at
+- `node --test scripts/lib/iphone-cover.test.mjs => 5 pass, 0 fail @ c9554e1`: invented 402 × 874 pictures, and one at
   three times that scale.
-- FincoCore: 26 tests, 0 failures @ ad3f446, with the stand-in above.
-- The fast batch passed in the pre-commit hook of both code commits.
+- FincoCore: 32 tests, 0 failures @ c9554e1, with the stand-in above.
+- The fast batch passed in the pre-commit hook of every code commit.
 
 ## note
 
