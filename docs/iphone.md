@@ -81,7 +81,8 @@ not change for it: to the door the app is one more browser, listed in «Aparatos
   app inactive, which raises the cover again, so asking first would leave its order to chance. The cover is read in
   the same turn that starts the prompt, not when it was asked for, so a request from a new pairing, the button or
   «Reintentar» waits too when the app left in between. A new pairing whose session arrives while the app is away
-  waits the same way, on the lock screen under the cover.
+  waits the same way, on the lock screen under the cover. The Keychain read after that one answer may not ask
+  again: a read the answer does not open fails to the lock screen and its «Abrir con Face ID».
 - Leaving the app closes anything a page presented: a dialog is answered as cancelled, the one answer that takes no
   step for the person, and the file picker closes. A page the app takes away (for the lock screen, «Tu Mac no
   contesta», the pairing screen or a new page view) takes its open dialog with it, answered as cancelled once; a
