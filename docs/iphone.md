@@ -39,11 +39,11 @@ not change for it: to the door the app is one more browser, listed in «Aparatos
    seconds. A session that answer brings is closed with «Salir» the same way; a refusal ends it quietly.
 7. Whenever the app cannot confirm such a close (the Mac refused or did not answer «Salir», or a left entry got no
    answer it could read), it keeps a notice above every screen, «Quizá quedó abierta una sesión de este iPhone», until
-   the person taps «Entendido». It never replaces the screen showing. The notice names the Mac and the time «Entrar»
-   left, on the iPhone's clock with its zone (such as «UTC-6»), and says that the «Emparejado» column of «Aparatos»
-   uses the Mac's clock, which may be in another zone. It says to revoke a browser row only when it is the only one
-   paired at that moment, and to revoke none when it cannot be told apart: a session nobody uses ends by itself after
-   30 days. The notice is kept in the app's settings before the app sends «Salir» and when an entry is left, so an app
+   the person taps «Entendido». It never replaces the screen showing. Each session gets its own line, which VoiceOver
+   reads on its own, naming the Mac and the time «Entrar» left, on the iPhone's clock with its zone (such as
+   «UTC-6»); the notice also says that the «Emparejado» column of «Aparatos» uses the Mac's clock, which may be in
+   another zone. It says to revoke a browser row only when it is the only one paired at that moment, and to revoke
+   none when it cannot be told apart: a session nobody uses ends by itself after 30 days. The notice is kept in the app's settings before the app sends «Salir» and when an entry is left, so an app
    ended before the door's answer shows it on the next start; it carries no cookie, only the Mac's name and the time.
    It may sometimes name a session the Mac did close, when the answer that would have said so never reached the
    iPhone. The notice takes at most two fifths of the screen and scrolls within it, so «Entendido» and the screen
@@ -76,12 +76,14 @@ not change for it: to the door the app is one more browser, listed in «Aparatos
   everything it presents: the scanner, the file picker and a page's dialog too. Coming back, the app first decides
   whether Face ID is due, and the cover lifts only once a door page left in the window has been replaced by the lock
   screen, or the page is the one the app is open on. Face ID is asked only after the cover lifted: a prompt makes the
-  app inactive, which raises the cover again, so asking first would leave its order to chance. A new pairing whose
-  session arrives while the app is away waits the same way, on the lock screen under the cover.
+  app inactive, which raises the cover again, so asking first would leave its order to chance. The cover is read as
+  the prompt is about to go up, not when it was asked for, so a request from a new pairing, the button or «Reintentar»
+  waits too when the app left in between. A new pairing whose session arrives while the app is away waits the same
+  way, on the lock screen under the cover.
 - Leaving the app closes anything a page presented: a dialog is answered as cancelled, the one answer that takes no
   step for the person, and the file picker closes. A page the app takes away (for the lock screen, «Tu Mac no
   contesta», the pairing screen or a new page view) takes its open dialog with it, answered as cancelled once; a
-  newer page's dialog stays.
+  newer page's dialog stays, and a late tap on a dialog the page already replaced answers nothing.
 
 ## Links
 
@@ -130,8 +132,11 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   journey goes through the same App Transport Security exception as a Release build. The journey:
   - pairs with the QR's text, fails and passes Face ID, and reads the app switcher's picture over the scanner, the
     board, a page's dialog and the file picker, checking that the cover never lifts over a door page it should hide;
-  - stops the door and Tailscale, follows a link and sends an invented PDF from Files, then ends the page's web
-    process while it shows the door's answer: «Tus estados de cuenta» comes back and the PDF is not sent again;
+  - stops the door and Tailscale, follows a link and sends an invented PDF from Files, one upload for one tap, then
+    has the test host end the page's own web content process, which the test build names, while it shows the door's
+    answer: «Tus estados de cuenta» comes back in a new process and the PDF is not sent again. The test host ends a
+    process only after reading that its program is a WebContent whose parent is that simulator's `launchd_sim`, and
+    otherwise ends nothing, so Safari's pages and another simulator's are never touched;
   - opens an invented page the test host serves in place of the board, where the session check must not follow a
     redirect, a dialog is answered as cancelled on leaving, a navigation nobody tapped stays in the app and a tapped
     link to an invented `.example` address goes to iOS (the workflow points those names at the runner, where nothing
@@ -140,13 +145,16 @@ alike; every other host keeps the https rule. Serving the door over https is a s
     without sending «Entrar» again, pairs by code, and pairs again after «Aparatos» revokes the app;
   - sees a session the Keychain refuses closed at the door, and the notice it keeps when the door does not confirm that
     close; then ends the app while the test host holds that «Salir», and the next start, with the largest text, shows
-    a line for each session that may be open, «Entendido», and the pairing screen's way forward;
+    a line for each session that may be open, the new one told by the moment its «Entrar» left on the test's own
+    clock, «Entendido», and the pairing screen's way forward;
   - leaves an entry with «Cancelar» while the test host holds the door's answer to «Entrar»: the session that answer
     brings is closed with no notice, and when the door refuses that «Salir» while a newer entry shows, the notice names
     the row by the time «Entrar» left on the iPhone's clock, which is in another zone than the Mac's (the test host
     writes the Mac's times in `America/Mexico_City`, the journey runs the app in `Asia/Tokyo`); the newer entry's
-    answer then arrives while the app is away, Face ID waits until the cover lifted, and the notice outlives a restart
-    until «Entendido»;
+    answer then reaches the app while Notification Center is over it, and the app's own record shows the cover
+    raised, the pairing and its Face ID request waiting under it, the lift, and only then the ask; the notice outlives
+    a restart until «Entendido». An app iOS has suspended in the background gets that answer only once it runs again,
+    which the simulator does not reproduce on demand;
   - waits five minutes away three times: on a page, during Face ID and while the test host holds the session check,
     whose late answer, the door's own for a live session, opens nothing; each return lifts the cover once, over the
     lock screen with no door page in a window, before Face ID is asked.
@@ -155,12 +163,13 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   switcher's pictures are the run's `ios-journey` artifact. A switcher picture counts as covered only when every pixel
   outside the clock, the status icons and the home indicator (boxes in points, scaled to the picture) is the cover's
   white, the system background in the light appearance the workflow sets (`tests/herramientas/blank-cover.mjs`, with
-  its own test). Then a Release build is checked: only the `ts.net` exception, none of the test switches, only system
-  libraries and no embedded framework.
+  its own test). Then a Release build is checked: only the `ts.net` exception, none of the test switches nor the
+  private WebKit property the test build reads, only system libraries and no embedded framework.
 - The test build reads four launch arguments that a Release build compiles out: `-FincoUITest` (keeps the Keychain
-  item without the passcode requirement, which the simulator cannot meet, and draws invisible counts: Face ID
-  requests and those asked under the cover, cover lifts and what the last one uncovered, session checks answered too
-  late and what the last of them said, and left entries still waiting), `-FincoUITestQR <text>` (what «Escanear el
+  item without the passcode requirement, which the simulator cannot meet, and draws an invisible record: Face ID
+  requests, what the cover and Face ID did in order, cover lifts and what the last one uncovered, session checks
+  answered too late and what the last of them said, left entries still waiting, and the process the page runs in,
+  read through WebKit's private `_webProcessIdentifier`), `-FincoUITestQR <text>` (what «Escanear el
   código» reads instead of the camera, when the journey taps the scanner's stand-in button),
   `-FincoUITestKeychainRefuses` (the Keychain does not take a new pairing) and `-FincoUITestCheckTimeout <seconds>`
   (how long the session check waits, so a held check can outlast five minutes away). The test host's control routes
