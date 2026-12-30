@@ -81,6 +81,10 @@ struct DoorWebView: UIViewRepresentable {
             if let url = webView.url, loadingRead != nil, door.contains(url) { lastRead = url }
         }
 
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            if !retired { model.pageLoaded(process: TestMode.pageProcess(of: webView)) }
+        }
+
         /// The session cookie left this view's store, or another took its place: the door's answer to «Salir» does that
         /// once it closed the session, and the pairing the Keychain keeps ends with it.
         nonisolated func cookiesDidChange(in cookieStore: WKHTTPCookieStore) {

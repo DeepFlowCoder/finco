@@ -38,7 +38,8 @@
 //                           journey sees those boundaries without changing a page of the household: { lab }. Turning
 //                           it on starts its counts again.
 //   /lab                    { redirected, followed }, the redirects the app received and the requests that followed one
-//   /page/end               ends the web content processes of the simulator, as iOS does to a page: { ended }
+//   /page/end?pid=…         ends the app's page's web content process, which the test build names, as iOS ends a
+//                           page: { ended }, that process id; it refuses, ending nothing, for any other process
 //
 // The Mac's clock here is in another time zone than the iPhone's in the journey, so «Aparatos» and the app write the
 // same moment as two different times.
@@ -51,7 +52,7 @@ import { spawn, execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, createWriteStream } from "node:fs";
 import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { once } from "node:events";
 
 import { parseArgsCLI } from "../../scripts/lib/cli-args.mjs";
@@ -381,18 +382,22 @@ async function switcherPicture() {
   return { found: true, ...judgeCover(readFileSync(bmp)), picture: `switcher-${switcherCount}.png` };
 }
 
-// The simulator's processes are this runner's own. The web content processes of its pages are those whose parent is
-// that simulator's launchd_sim, which runs with the simulator's folder, named by its udid, on its command line. Only
-// the program itself counts: a shell whose command line holds both words is not it.
-function endPageProcesses() {
-  const rows = execFileSync("ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8", timeout: 30_000 }).split("\n")
-    .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)).filter(Boolean)
-    .map(([, pid, ppid, command]) => ({ pid: Number(pid), ppid: Number(ppid), command }));
-  const simulator = rows.find((row) => /^\S*\/launchd_sim\s/.test(row.command) && row.command.includes(args.simulator));
-  if (!simulator) throw new Error("the simulator's launchd_sim was not found");
-  const pages = rows.filter((row) => row.ppid === simulator.pid && /WebContent/.test(row.command));
-  for (const page of pages) process.kill(page.pid, "SIGKILL");
-  return { ended: pages.length };
+// The app's test build names the process its page runs in; it is ended only once it is known to be a web content
+// process of this simulator: its program a WebContent, its parent that simulator's launchd_sim, which runs with the
+// simulator's folder, named by its udid, among its arguments. Safari's pages and another simulator's are web content
+// processes too, so anything not shown to be the one named ends nothing. Each fact is read on its own, by process id,
+// so a path with spaces, as the simulator runtime's has, cannot shift a column; `comm` is the program's path on macOS.
+function endPageProcess(query) {
+  const named = query.get("pid") ?? "";
+  if (!/^[1-9]\d*$/.test(named)) throw new Error(`not a process id: ${JSON.stringify(named)}`);
+  const pid = Number(named);
+  const read = (field, of) => execFileSync("ps", ["-o", `${field}=`, "-p", String(of)], { encoding: "utf8", timeout: 30_000 }).trim();
+  if (!basename(read("comm", pid)).includes("WebContent")) throw new Error(`process ${pid} is not a web content process`);
+  const parent = Number(read("ppid", pid));
+  if (basename(read("comm", parent)) !== "launchd_sim") throw new Error(`process ${pid} does not run under a simulator`);
+  if (!read("args", parent).includes(args.simulator)) throw new Error(`process ${pid} runs under another simulator`);
+  process.kill(pid, "SIGKILL");
+  return { ended: pid };
 }
 
 // ---- the control door -------------------------------------------------------------------------------------------
@@ -464,7 +469,7 @@ const ROUTES = {
     const tray = join(config.rutas.estados, "_bandeja");
     return { pdfs: existsSync(tray) ? readdirSync(tray).filter((name) => name.endsWith(".pdf")) : [], posts: tailscale.counts.uploads };
   },
-  "/page/end": () => endPageProcesses(),
+  "/page/end": (query) => endPageProcess(query),
 };
 
 const control = createServer(async (req, res) => {

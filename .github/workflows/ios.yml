@@ -175,10 +175,13 @@ jobs:
           sys.exit(0 if ats == only else 1)
           PY
           done
-          # The test build's switches are compiled out of Release; the Debug build shows the search can find them.
-          if grep -rlaF -- "-FincoUITest" "$release"; then echo "Release carries a test switch"; exit 1; fi
-          grep -rlaF -- "-FincoUITest" "$debug" >/dev/null || { echo "the search found no switch in Debug either"; exit 1; }
-          echo "test switches: none in Release, present in Debug"
+          # The test build's switches, and the private WebKit property it reads the page's process with, are compiled
+          # out of Release; the Debug build shows the search can find each.
+          for word in "-FincoUITest" "_webProcessIdentifier"; do
+            if grep -rlaF -- "$word" "$release"; then echo "Release carries $word"; exit 1; fi
+            grep -rlaF -- "$word" "$debug" >/dev/null || { echo "the search found no $word in Debug either"; exit 1; }
+            echo "$word: none in Release, present in Debug"
+          done
           otool -L "$release/Finco"
           if otool -L "$release/Finco" | tail -n +2 | grep -vE '^[[:space:]]+(/System/Library/|/usr/lib/)'; then
             echo "Release links something outside the system"; exit 1

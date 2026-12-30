@@ -66,6 +66,8 @@ final class AppModel {
     /// said, such as `alive`: the test build shows both, so that a check that failed is not taken for the door's answer.
     private(set) var staleChecks = 0
     private(set) var lastStaleCheck = ""
+    /// The process the door's page runs in, by the test build's reading after each load; 0 outside it.
+    private(set) var pageProcess: Int32 = 0
     /// The entries the person left after «Entrar», alive off screen until the door's answer says what they opened.
     private var leftEntries: [UUID: EntryWebView.Coordinator] = [:]
     var entriesLeftWaiting: Int { leftEntries.count }
@@ -349,6 +351,11 @@ final class AppModel {
 
     func doorStoppedAnswering() {
         phase = .outage(retry: .session)
+    }
+
+    /// A page of the door finished loading, in `process` by the test build's reading; nil outside it.
+    func pageLoaded(process: Int32?) {
+        if let process { pageProcess = process }
     }
 
     func retry() {

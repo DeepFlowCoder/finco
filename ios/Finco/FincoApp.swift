@@ -53,6 +53,7 @@ struct RootView: View {
                     Text("\(model.staleChecks)").accessibilityIdentifier("stale-checks")
                     Text(model.lastStaleCheck).accessibilityIdentifier("last-stale-check")
                     Text("\(model.entriesLeftWaiting)").accessibilityIdentifier("entries-left-waiting")
+                    Text("\(model.pageProcess)").accessibilityIdentifier("page-process")
                 }
                 .font(.system(size: 1)).opacity(0.01).allowsHitTesting(false)
             }

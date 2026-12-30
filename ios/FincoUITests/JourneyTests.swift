@@ -10,11 +10,11 @@ import XCTest
 /// pairing again after «Aparatos» revokes the app, and five minutes away from the board, from a Face ID prompt and from
 /// a session check. One journey, because a pairing is single-use and every later step needs the paired app.
 ///
-/// Whether Face ID was asked, and whether under the cover, what the privacy cover uncovered when it lifted, which
-/// session checks answered too late and how many left entries still wait are read from the app's own counts, which the
-/// test build draws invisibly: the simulator answers a prompt faster than the lock screen can be seen, and a screenshot
-/// comes after the first frame. `.github/workflows/ios.yml` requires every picture this journey keeps by name once it
-/// passes.
+/// Whether Face ID was asked, the order of what the privacy cover and Face ID did, what the cover uncovered when it
+/// lifted, which session checks answered too late, how many left entries still wait and which process the page runs in
+/// are read from the app's own record, which the test build draws invisibly: the simulator answers a prompt faster
+/// than the lock screen can be seen, and a screenshot comes after the first frame. `.github/workflows/ios.yml` requires
+/// every picture this journey keeps by name once it passes.
 @MainActor
 final class JourneyTests: XCTestCase {
     private let launch = ["-FincoUITest", "-AppleLanguages", "(es)", "-AppleLocale", "es_MX"]
@@ -179,27 +179,31 @@ final class JourneyTests: XCTestCase {
         systemElement(NSPredicate(format: "label IN %@", ["Abrir", "Open"]), of: .button, timeout: 5)?.tap()
         let send = app.webViews.buttons["Mandar a la Mac"].firstMatch
         XCTAssertTrue(reveal(send), "back on the page, its send button shows")
+        let unsent = try await control.get("/received")
+        let earlier = try XCTUnwrap(unsent["posts"] as? Int)
         send.tap()
         let answer = app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS 'llegó a la bandeja de tu Mac'")).firstMatch
         XCTAssertTrue(answer.waitForExistence(timeout: 30), "the door answers inside the app that the PDF reached the Mac")
         keep("16-statement-sent")
         let tray = try await control.get("/received")
         XCTAssertEqual((tray["pdfs"] as? [String])?.count, 1, "the household's statements tray holds the PDF: \(tray)")
-        let sent = try XCTUnwrap(tray["posts"] as? Int)
+        XCTAssertEqual(tray["posts"] as? Int, earlier + 1, "one tap sent «Mandar a la Mac» once: \(tray)")
 
         // iOS ends the page's process while it shows the answer to «Mandar a la Mac»: the last page read comes back,
         // and the PDF is not sent again.
-        let end = try await control.get("/page/end")
-        let ended = try XCTUnwrap(end["ended"] as? Int)
-        XCTAssertGreaterThanOrEqual(ended, 1, "the test host ended the page's web process")
+        let page = pageProcess()
+        XCTAssertGreaterThan(page, 0, "the test build names the process the page runs in")
+        let end = try await control.get("/page/end?pid=\(page)")
+        XCTAssertEqual(end["ended"] as? Int, page, "the test host ended the page's own process: \(end)")
         XCTAssertTrue(waitGone(answer, timeout: 30), "the answer's page went with its process")
         XCTAssertTrue(app.webViews.staticTexts["Tus estados de cuenta"].firstMatch.waitForExistence(timeout: 30),
                       "«Tus estados de cuenta» comes back, the last page read")
         XCTAssertFalse(answer.exists, "as read, not as the answer to the form")
         XCTAssertEqual(outage.exists, false)
+        XCTAssertNotEqual(pageProcess(), page, "the page came back in a new process")
         keep("16b-statements-after-the-page-ended")
         let after = try await control.get("/received")
-        XCTAssertEqual(after["posts"] as? Int, sent, "the door received no second «Mandar a la Mac»")
+        XCTAssertEqual(after["posts"] as? Int, earlier + 1, "the door received no second «Mandar a la Mac»")
         XCTAssertEqual((after["pdfs"] as? [String])?.count, 1, "the tray still holds one PDF: \(after)")
     }
 
@@ -779,6 +783,11 @@ final class JourneyTests: XCTestCase {
     /// How many entries the person left after «Entrar» still wait off screen for the door's answer.
     private func leftWaiting() -> Int {
         Int(app.staticTexts["entries-left-waiting"].label) ?? -1
+    }
+
+    /// The process the door's page runs in, by the test build's reading after its last load.
+    private func pageProcess() -> Int {
+        Int(app.staticTexts["page-process"].label) ?? -1
     }
 
     private func waitLifts(_ count: Int, timeout: TimeInterval) -> Bool { waitCount(count, of: lifts, timeout: timeout) }
