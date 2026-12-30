@@ -41,6 +41,7 @@ struct DoorWebView: UIViewRepresentable {
 
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
         coordinator.retired = true
+        coordinator.model.bridge.retire(coordinator)
         view.configuration.websiteDataStore.httpCookieStore.remove(coordinator)
     }
 
@@ -144,14 +145,12 @@ struct DoorWebView: UIViewRepresentable {
                              onClose: @escaping () -> Void) {
             let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
             let bridge = model.bridge
-            bridge.cancelDialog = onClose
             for (title, style, handler) in actions {
                 alert.addAction(UIAlertAction(title: title, style: style) { _ in
-                    bridge.cancelDialog = nil
-                    handler()
+                    if bridge.tapped(for: self) { handler() }
                 })
             }
-            bridge.present(alert)
+            bridge.present(alert, for: self, cancel: onClose)
         }
     }
 }

@@ -1,13 +1,13 @@
+import FincoCore
 import UIKit
 import WebKit
 
 /// What the app reaches of the door's page from outside its web view: the view itself while it lives, and the dialog
-/// it waits on.
+/// a page waits on.
 @MainActor
 final class WebBridge {
     weak var webView: WKWebView?
-    /// Answers the page's waiting alert or confirm as cancelled; WebKit needs every dialog's handler called.
-    var cancelDialog: (() -> Void)?
+    private var dialog = DialogSlot<UIAlertController>()
 
     /// A page of the door is in a window: drawn, or about to be. The privacy cover reads it before it lifts.
     var pageOnScreen: Bool { webView?.window != nil }
@@ -16,16 +16,25 @@ final class WebBridge {
     /// page away, and a dialog left up would show the page's words over the lock screen and wait for an answer nobody
     /// gave; cancelled is the one answer that takes no step for the person.
     func closePresented() {
-        cancelDialog?()
-        cancelDialog = nil
+        dialog.cancel()
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         scene?.keyWindow?.rootViewController?.dismiss(animated: false)
     }
 
-    func present(_ alert: UIAlertController) {
+    /// `page` is gone, and the dialog it showed goes with it: its words belong to a state the app left.
+    func retire(_ page: AnyObject) {
+        dialog.cancel(for: page)?.dismiss(animated: false)
+    }
+
+    /// Shows `page`'s dialog; `cancel` answers it when nobody taps. Each of its actions answers only when `tapped` says
+    /// the dialog still waits.
+    func present(_ alert: UIAlertController, for page: AnyObject, cancel: @escaping () -> Void) {
+        dialog.show(alert, for: page, cancel: cancel)?.dismiss(animated: false)
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         var top = scene?.keyWindow?.rootViewController
         while let presented = top?.presentedViewController { top = presented }
         top?.present(alert, animated: true)
     }
+
+    func tapped(for page: AnyObject) -> Bool { dialog.tapped(for: page) }
 }
