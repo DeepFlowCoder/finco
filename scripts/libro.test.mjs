@@ -155,3 +155,29 @@ test("a start that stopped before the kind was written is finished by running it
     } finally { otro.limpiar(); }
   } finally { h.limpiar(); }
 });
+
+test("a screen that fails while writing after the save is still «saved, not shown», never a plain error that invites repeating it", () => {
+  const h = hogar();
+  try {
+    assert.equal(h.correr(["iniciar"]).codigo, 0);
+    const token = [...h.correr(["simular"], PERSONA).pantalla.matchAll(/token ([0-9a-f]{64})/g)].at(-1)[1];
+    let abierta = 0;
+    const errores = [];
+    // The probe opens a writable screen; the one that must show the result opens a descriptor that refuses writes.
+    const abrir = () => (abierta++ === 0 ? openSync(join(h.dir, "pantalla.txt"), "a") : openSync(join(h.dir, "pantalla.txt"), "r"));
+    const codigo = ejecutarLibro(["aplicar", "--token", token, "--raiz", h.dir], { stdin: () => PERSONA, err: (t) => errores.push(t), abrir });
+    assert.equal(codigo, 3);
+    assert.match(errores.at(-1), /guardado-sin-pantalla/);
+  } finally { h.limpiar(); }
+});
+
+test("a flag followed by another flag has no value of its own: --raiz --token is a usage error, not a household called «--token»", () => {
+  const h = hogar();
+  try {
+    for (const argv of [["saldos", "--raiz", "--token", "x"], ["simular", "--recibo", "--raiz", h.dir]]) {
+      const errores = [];
+      assert.equal(ejecutarLibro(argv, { stdin: () => "{}", err: (t) => errores.push(t), abrir: () => openSync(join(h.dir, "pantalla.txt"), "a") }), 2, argv.join(" "));
+      assert.match(errores[0], /necesita un valor/);
+    }
+  } finally { h.limpiar(); }
+});

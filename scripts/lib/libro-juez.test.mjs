@@ -148,7 +148,8 @@ test("a writer with no person in the book may note, and signs with their account
 test("an account never reads as a person of the book: «p:1» is a person, «c:p:1» an account", () => {
   // The household's list can hold an id «p» and a login «1», whose identity text is «p:1», the signature of book person 1.
   const lista = [...LISTA, { persona: "p", login: "1", rol: "escritura" }];
-  const estado = { ...ESTADO, listaHogar: lista };
+  // The expense is the one of book person 1, so an account read as that person's signature would own it.
+  const estado = { ...ESTADO, listaHogar: lista, gastos: ESTADO.gastos.map((g) => (g.id === 1 ? { ...g, autor: "p:1" } : g)) };
   const intruso = { persona: "p", via: "app" };
   assert.equal(veredicto(juzgar(estado, intruso, { acto: "gasto-retirar", id: 1 })), "solo-autor-o-administra");
   const anota = juzgar(estado, intruso, { acto: "gasto-anotar", ...GASTO });

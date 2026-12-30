@@ -665,3 +665,19 @@ zero, and that a link follows the person's identity and not their account.
   scan and it ends at its end marker, a PNG by its chunk checksums, a PDF by its header and end marker.
 
 **GO:** repairs of the review round on the code the captain's choices produced; no decision beyond FC-Entry 119 to 122.
+
+## FC-Entry 124 — the shared book: a ledger that appears whole, a durable write record, settle-up steps that can be saved
+
+**Amends:** FC-Entry 123. Where they differ, this entry rules.
+
+- A start builds the ledger beside its place and moves it in whole, so a start cut short never leaves a file the next try takes for finances.
+  Every destination is judged before the first folder or file exists, and a receipt's folders are judged before they are created.
+- The kind file is read like a receipt (a plain file, never followed, capped); only a missing file means finances. A temporary file is written
+  whole and removed on any failure. A volume that cannot take a sqlite write refuses with a reason and releases the locks; it does not end the process.
+- A start and every save go through the project's write record (`escritura-real.mjs`): the person, the device (`mac` or `app`) and the path
+  are kept there beyond the lock, which disappears when released.
+- A settle-up step is never larger than one payment may be, so the proposed settlement can be saved down to zero. A flag followed by another
+  flag has no value, and a screen that fails while writing is reported as one that could not show the result.
+- `UPDATE OR REPLACE` cannot displace a person, an expense, a payment or a template through a changed id or a link another person holds.
+
+**GO:** repairs of the review round on approved limits; no decision beyond FC-Entry 119 to 122.

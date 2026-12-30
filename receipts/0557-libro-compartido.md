@@ -22,6 +22,15 @@ Each break was made once on a copy of the code and the named test failed; the co
 - reading the book without checking the household's list: the access test fails;
 - saving without the lock of the list of people: the concurrent-revocation test fails;
 - a flag with no value accepted: the terminal flag test fails;
+- the kind file read through a link: the kind-link test fails;
+- the kind file's destination not judged before creating folders: the start-confinement test fails;
+- a leftover half-built ledger not cleared: the cut-off start test fails;
+- the device always «mac»: the write-record test fails;
+- the UPDATE guards removed from the migration: the UPDATE OR REPLACE test fails;
+- a screen that throws left unhandled: the terminal screen-write test fails;
+- a flag taking the next flag as its value: the terminal flag-follows-flag test fails;
+- a settle-up step of any size: the settle-up step test fails;
+- an account text equal to the author's signature read as that person's: the collision test fails.
 - a start that refuses any existing ledger: the interrupted-start test fails;
 - the screen result ignored after a save: the terminal confirmation test fails;
 - amounts printed in cents without a unit: the terminal balances test fails.

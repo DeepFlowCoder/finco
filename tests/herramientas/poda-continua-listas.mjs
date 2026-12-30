@@ -279,7 +279,6 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/instalador-lista.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["RAICES","ARCHIVOS_RAIZ"] },
   { archivo: "scripts/lib/instalador-lista.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["entraAlPaquete","importsRotos","listaDelPaquete"] },
   { archivo: "scripts/lib/juzgar-set.mjs", motivo: MOTIVOS.REGISTRO, nombres: ["CATEGORIA_EXPLICABLE"] },
-  { archivo: "scripts/lib/ledger.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["escrituraSegura"] },
   { archivo: "scripts/lib/ledger/aprendizaje.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["insertAprendizajeIngesta"] },
   { archivo: "scripts/lib/ledger/entidades.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["insertTarjeta","updateMetaTarget","leerTarjetasSaldos"] },
   { archivo: "scripts/lib/ledger/estados.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["leerEstadosRetirados"] },

@@ -4,6 +4,10 @@
 // Everything is BigInt, balances included: the sum of many admitted amounts can pass 2^53, so a balance becomes a decimal
 // number only where it is shown.
 
+/** The most one act can name in cents: a payment, an expense and a template all stop here, and so does one settle-up step. */
+export const MAX_CENTAVOS_ACTO = Number.MAX_SAFE_INTEGER;
+const TOPE_PASO = BigInt(MAX_CENTAVOS_ACTO);
+
 /** Payment states that count toward balances (`pago_cuenta` = al-decirlo: a payment counts as soon as its payer says it). */
 const PAGO_CUENTA = Object.freeze(["dicho", "confirmado"]);
 
@@ -48,6 +52,7 @@ export function saldos(estado) {
 
 /**
  * Settle-up by greedy matching: the person who owes most pays the one owed most, until nobody owes. Ties go to the lowest id.
+ * No step passes `MAX_CENTAVOS_ACTO`.
  * @param {Map<number, bigint>} s
  * @returns {{de:number, a:number, centavos:bigint}[]}
  */
@@ -58,7 +63,12 @@ export function pagosMinimos(s) {
     .sort((a, b) => { const d = (b[1] - a[1]) * signo; return d > 0n ? 1 : d < 0n ? -1 : a[0] - b[0]; })[0];
   for (let acreedor = extremo(1n), deudor = extremo(-1n); acreedor && deudor; acreedor = extremo(1n), deudor = extremo(-1n)) {
     const c = acreedor[1] < -deudor[1] ? acreedor[1] : -deudor[1];
-    pasos.push({ de: deudor[0], a: acreedor[0], centavos: c });
+    // A step the judge would refuse as one payment is proposed as several, so settling it can be recorded down to zero.
+    for (let falta = c; falta > 0n;) {
+      const paso = falta < TOPE_PASO ? falta : TOPE_PASO;
+      pasos.push({ de: deudor[0], a: acreedor[0], centavos: paso });
+      falta -= paso;
+    }
     resto.set(acreedor[0], acreedor[1] - c);
     resto.set(deudor[0], deudor[1] + c);
   }

@@ -18,16 +18,11 @@ const rechazo = (err, motivo, codigo = 1) => { err(`libro: RECHAZADO — [${moti
 /** An amount in whole cents as pesos (the project's one formatter); past what a Number holds exactly, the cents themselves with their unit. */
 const dinero = (c) => (c >= -BigInt(Number.MAX_SAFE_INTEGER) && c <= BigInt(Number.MAX_SAFE_INTEGER) ? pesos(Number(c)) : `${c} centavos`);
 
-/** The paths of one household, resolved twice: a pointer that moved between the two reads is refused, never mixed. */
-function rutasDelHogar(raiz) {
-  const resolver = () => ({
-    rutaLibro: resolve(rutaHogar("data/base_datos/ledger.sqlite", raiz)), dirConfig: resolve(rutaHogar("config", raiz)),
-    dirHogar: resolve(rutaHogar("data/hogar", raiz)), dirDatos: resolve(rutaHogar("data", raiz)),
-  });
-  const ctx = resolver();
-  if (JSON.stringify(resolver()) !== JSON.stringify(ctx)) throw Object.assign(new Error("hogar-cambio"), { motivo: "hogar-cambio" });
-  return ctx;
-}
+/** Every path of the one household root, read from one resolution of its pointer. */
+const rutasDelHogar = (raiz) => ({
+  rutaLibro: resolve(rutaHogar("data/base_datos/ledger.sqlite", raiz)), dirConfig: resolve(rutaHogar("config", raiz)),
+  dirHogar: resolve(rutaHogar("data/hogar", raiz)), dirDatos: resolve(rutaHogar("data", raiz)),
+});
 
 /**
  * @param {string[]} argv
@@ -41,13 +36,18 @@ export function ejecutarLibro(argv, io) {
     io.err(`libro: ${e.message}`);
     return 2;
   }
-  // A flag with no value must never fall back to another household or drop the receipt of the request.
-  for (const k of BANDERAS) if (k in args && (typeof args[k] !== "string" || args[k] === "")) { io.err(`libro: la bandera --${k} necesita un valor`); return 2; }
+  // A flag with no value must never fall back to another household, drop the receipt of the request or take the next flag as its value.
+  for (const [i, a] of argv.entries()) {
+    if (a.startsWith("--") && BANDERAS.has(a.slice(2)) && (argv[i + 1] === undefined || argv[i + 1] === "" || argv[i + 1].startsWith("--"))) {
+      io.err(`libro: la bandera ${a} necesita un valor`); return 2;
+    }
+  }
   const [sub] = args._;
   if (!["iniciar", "saldos", "simular", "aplicar"].includes(sub)) { io.err("libro: uso: iniciar | saldos | simular | aplicar"); return 2; }
   const abrir = io.abrir ?? (() => openSync(DESTINO, "w"));
   try { closeSync(abrir()); } catch { return rechazo(io.err, "sin-terminal", 3); }
-  const pantalla = (t) => escribirEnPantalla(t, abrir).ok;
+  // A screen that fails while writing or closing is a missing screen too; the caller names what already happened.
+  const pantalla = (t) => { try { return escribirEnPantalla(t, abrir).ok; } catch { return false; } };
   const actor = { persona: ID_ADMINISTRADOR, via: "mac" };
   try {
     const ctx = rutasDelHogar(resolve(args.raiz ?? io.raizPorDefecto ?? process.cwd()));

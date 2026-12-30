@@ -17,6 +17,7 @@ import { saldos, pagosMinimos } from "./libro-cuentas.mjs";
 import { crearPunto } from "./restauracion-disco.mjs";
 import { restaurarParaVersion } from "./version-restaurar.mjs";
 import { tomarCandados } from "./candado-escritura.mjs";
+import { RUTA_REGISTRO } from "./escritura-real.mjs";
 import { retainedPath } from "./volumen-estado.mjs";
 import { esRetenido } from "./hogar-retenido.mjs";
 
@@ -277,7 +278,7 @@ test("people: the administrator from the Mac only, at most 12, a link used once 
   assert.ok(l.hacer(ADMIN, { acto: "persona-retirar", id: 12 }).ok);
   assert.ok(l.hacer(ADMIN, { acto: "persona-anadir", nombre: "P13" }).ok, "a retired person frees a place");
   assert.throws(() => l.exec("UPDATE lc_persona SET retirada_en = NULL WHERE id = 12"), /mas de 12/, "a retired person cannot come back past the cap once the place is taken");
-  assert.throws(() => l.exec("UPDATE lc_persona SET persona_hogar = '"+ident("hermana")+"' WHERE id = 3"), /UNIQUE/, "a link is used once");
+  assert.throws(() => l.exec("UPDATE lc_persona SET persona_hogar = '"+ident("hermana")+"' WHERE id = 3"), /no se reemplaza/, "a link is used once");
 }));
 
 test("a person retired with no balance frees their link, and the history keeps who it was", conLibro((l) => {
@@ -548,3 +549,66 @@ test("a receipt folder that is a link to somewhere else keeps the receipt out of
   assert.deepEqual(readdirSync(fuera), []);
   assert.equal(l.sql("SELECT count(*) AS n FROM lc_gasto")[0].n, 0);
 }));
+
+test("a kind file that is a link is not read: a link to a good file is a damaged household, not finances or a shared book", conLibro((l) => {
+  const real = join(l.dir, "tipo-real.json");
+  writeFileSync(real, JSON.stringify({ tipo: "finanzas" }) + "\n");
+  rmSync(join(l.ctx.dirConfig, "tipo-hogar.json"));
+  symlinkSync(real, join(l.ctx.dirConfig, "tipo-hogar.json"));
+  assert.deepEqual(simular(l.ctx, ADMIN, { acto: "persona-anadir", nombre: "Dani" }), { ok: false, motivo: "tipo-de-hogar-ilegible" });
+}));
+
+test("a start judges every destination before it creates a folder: a config folder outside the tree and the temp area is refused with nothing made", () => {
+  const dir = mkdtempSync(join(tmpdir(), "libro-"));
+  // Inside the code tree but not in the temp area, which is the only root while tests run.
+  const fuera = join(dirname(fileURLToPath(import.meta.url)), "..", "..", `config-fuera-${process.pid}`);
+  const ctx = { rutaLibro: join(dir, "data/base_datos/ledger.sqlite"), dirConfig: fuera, dirHogar: join(dir, "data/hogar"), dirDatos: join(dir, "data") };
+  try {
+    assert.throws(() => iniciarLibro(ctx, ADMIN), (e) => e.motivo !== undefined || /confin|arbol|árbol|fuera/i.test(e.message));
+    assert.equal(existsSync(fuera), false, "no folder was created outside");
+    assert.equal(existsSync(join(dir, "data")), false, "no folder was created for the ledger either");
+  } finally { rmSync(fuera, { recursive: true, force: true }); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a start leaves a ledger only when it is whole: what an earlier cut-off start left beside it is cleared and the start finishes", () => {
+  const dir = mkdtempSync(join(tmpdir(), "libro-"));
+  const ctx = { rutaLibro: join(dir, "data/base_datos/ledger.sqlite"), dirConfig: join(dir, "config"), dirHogar: join(dir, "data/hogar"), dirDatos: join(dir, "data") };
+  try {
+    mkdirSync(join(dir, "data/base_datos"), { recursive: true });
+    writeFileSync(`${ctx.rutaLibro}.iniciando`, "a half-built ledger");
+    iniciarLibro(ctx, ADMIN);
+    assert.equal(existsSync(`${ctx.rutaLibro}.iniciando`), false);
+    const d = new DatabaseSync(ctx.rutaLibro);
+    try { assert.equal(d.prepare("SELECT count(*) AS n FROM lc_libro").get().n, 1); } finally { d.close(); }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("UPDATE OR REPLACE never displaces another row: not through a link another person holds, not through a changed id", conLibro((l) => {
+  const antes = JSON.stringify([l.sql("SELECT * FROM lc_persona ORDER BY id"), l.sql("SELECT id FROM lc_pago")]);
+  assert.throws(() => l.exec("UPDATE OR REPLACE lc_persona SET persona_hogar = (SELECT persona_hogar FROM lc_persona WHERE id = 1) WHERE id = 2"), /no se reemplaza/);
+  assert.throws(() => l.exec("UPDATE OR REPLACE lc_persona SET id = 1 WHERE id = 2"), /no se reemplaza/);
+  assert.ok(l.hacer(ADMIN, gastoDe(1, 3000)).ok);
+  assert.ok(l.hacer(ADMIN, gastoDe(1, 4000)).ok);
+  assert.throws(() => l.exec("UPDATE OR REPLACE lc_gasto SET id = 1 WHERE id = 2"), /no se reemplaza/);
+  assert.equal(l.sql("SELECT count(*) AS n FROM lc_gasto")[0].n, 2);
+  assert.equal(JSON.stringify([l.sql("SELECT * FROM lc_persona ORDER BY id"), l.sql("SELECT id FROM lc_pago")]), antes);
+}));
+
+test("the project's durable write log says who wrote, from which device and by which path, for a start and for a save", () => {
+  const dir = mkdtempSync(join(tmpdir(), "libro-"));
+  const ctx = { rutaLibro: join(dir, "data/base_datos/ledger.sqlite"), dirConfig: join(dir, "config"), dirHogar: join(dir, "data/hogar"), dirDatos: join(dir, "data") };
+  try {
+    // The log outlives the run, so only the lines this test adds are read.
+    const previo = existsSync(RUTA_REGISTRO) ? readFileSync(RUTA_REGISTRO, "utf8").length : 0;
+    iniciarLibro(ctx, ADMIN);
+    escribirLista(ctx, LISTA);
+    const acto = { acto: "persona-anadir", nombre: "Ana", persona_hogar: ident("titular") };
+    assert.ok(aplicar(ctx, ADMIN, acto, simular(ctx, ADMIN, acto).token).ok);
+    const gasto = gastoDe(1, 3000, { reparto: [1] });
+    assert.ok(aplicar(ctx, ADMIN_APP, gasto, simular(ctx, ADMIN_APP, gasto).token).ok);
+    const filas = readFileSync(RUTA_REGISTRO, "utf8").slice(previo).trim().split("\n").map((x) => JSON.parse(x)).filter((r) =>  /^libro-compartido/.test(r.acto));
+    const inicio = filas.findLast((r) => r.acto === "libro-compartido-iniciar"), guardado = filas.findLast((r) => r.acto === "libro-compartido" && r.dispositivo === "app");
+    assert.deepEqual([inicio.quien, inicio.dispositivo, inicio.via, inicio.escrito], ["titular", "mac", "terminal", true]);
+    assert.deepEqual([guardado.quien, guardado.dispositivo, guardado.via, guardado.escrito], ["titular", "app", "app-local", true]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

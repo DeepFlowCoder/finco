@@ -2,12 +2,12 @@
 // Every act simulates here first and is saved from this same answer (libro-disco.mjs); no other code decides who may do what.
 // Nothing is deleted: «retirar» is a state.
 import { createHash } from "node:crypto";
-import { saldos } from "./libro-cuentas.mjs";
+import { saldos, MAX_CENTAVOS_ACTO } from "./libro-cuentas.mjs";
 
 export const TIPO_LIBRO = "libro-compartido";
 const MAX_PERSONAS_LIBRO = 12;
 // The only limit on amounts and weights is the largest integer SQLite and JavaScript hold exactly; sums are made in BigInt.
-const MAX_CENTAVOS = Number.MAX_SAFE_INTEGER, MAX_PESO = Number.MAX_SAFE_INTEGER;
+const MAX_CENTAVOS = MAX_CENTAVOS_ACTO, MAX_PESO = Number.MAX_SAFE_INTEGER;
 const CADENCIAS = Object.freeze(["semanal", "quincenal", "mensual", "anual"]);
 const EXTENSIONES = Object.freeze(["pdf", "jpg", "png"]);
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;

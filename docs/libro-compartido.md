@@ -2,7 +2,7 @@
 
 Canon: `decisions.md` FC-Entry 119, amended by FC-Entry 120, 121, 122 and 123.
 
-- **Kind:** `config/tipo-hogar.json` (read by `scripts/lib/libro-disco.mjs`, written last by `iniciarLibro`, which starts a book in one write and can be run again after a stop halfway). Missing file = finances; an unreadable one is refused.
+- **Kind:** `config/tipo-hogar.json` (read by `scripts/lib/libro-disco.mjs`, written last by `iniciarLibro`, which starts a book in one write and can be run again after a stop halfway). Missing file = finances; one that is unreadable, not a plain file or links elsewhere is refused. The ledger of a new book is built beside its place and moved in whole; starts and saves are recorded in the project's durable write record (person, device, path).
 - **Tables:** `db/migrations/0055_libro_compartido.sql` (`lc_*`). They exist in every ledger and stay empty where the kind is not used.
 - **Arithmetic:** `scripts/lib/libro-cuentas.mjs` (pure): `saldos`, `pagosMinimos`, in BigInt. Balances are derived on each read.
 - **Judge:** `scripts/lib/libro-juez.mjs` (pure) is the only place that decides who may do what; an actor is a person of the household's list plus the channel (`mac` or `app`). `libro-disco.mjs` simulates with it and saves under the same token (actor, book revision, act) inside one transaction, under the household write lock, that also writes the history row; a different token is `simulacion-caducada`.

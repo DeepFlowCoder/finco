@@ -118,6 +118,18 @@ WHEN NEW.id IS NOT NULL AND EXISTS (SELECT 1 FROM lc_pago WHERE id = NEW.id) BEG
 CREATE TRIGGER IF NOT EXISTS lc_plantilla_sin_reemplazo BEFORE INSERT ON lc_plantilla
 WHEN NEW.id IS NOT NULL AND EXISTS (SELECT 1 FROM lc_plantilla WHERE id = NEW.id) BEGIN SELECT RAISE(ABORT, 'lc_plantilla: no se reemplaza'); END;
 
+-- UPDATE OR REPLACE swaps rows the same way: through a changed id, or through a link another person already holds.
+CREATE TRIGGER IF NOT EXISTS lc_persona_sin_reemplazo_al_cambiar BEFORE UPDATE ON lc_persona
+WHEN NEW.id <> OLD.id
+  OR (NEW.persona_hogar IS NOT NULL AND EXISTS (SELECT 1 FROM lc_persona WHERE persona_hogar = NEW.persona_hogar AND id <> OLD.id))
+BEGIN SELECT RAISE(ABORT, 'lc_persona: no se reemplaza'); END;
+CREATE TRIGGER IF NOT EXISTS lc_gasto_sin_reemplazo_al_cambiar BEFORE UPDATE ON lc_gasto
+WHEN NEW.id <> OLD.id BEGIN SELECT RAISE(ABORT, 'lc_gasto: no se reemplaza'); END;
+CREATE TRIGGER IF NOT EXISTS lc_pago_sin_reemplazo_al_cambiar BEFORE UPDATE ON lc_pago
+WHEN NEW.id <> OLD.id BEGIN SELECT RAISE(ABORT, 'lc_pago: no se reemplaza'); END;
+CREATE TRIGGER IF NOT EXISTS lc_plantilla_sin_reemplazo_al_cambiar BEFORE UPDATE ON lc_plantilla
+WHEN NEW.id <> OLD.id BEGIN SELECT RAISE(ABORT, 'lc_plantilla: no se reemplaza'); END;
+
 -- Nothing is deleted from the book: a row leaves by changing its state.
 CREATE TRIGGER IF NOT EXISTS lc_gasto_sin_borrar BEFORE DELETE ON lc_gasto BEGIN SELECT RAISE(ABORT, 'lc_gasto: no se borra'); END;
 CREATE TRIGGER IF NOT EXISTS lc_pago_sin_borrar BEFORE DELETE ON lc_pago BEGIN SELECT RAISE(ABORT, 'lc_pago: no se borra'); END;

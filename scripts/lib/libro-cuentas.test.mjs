@@ -64,7 +64,8 @@ test("many admitted amounts add past 2^53 and balances are still read, kept exac
   const g = (id) => gasto(id, 1, Number.MAX_SAFE_INTEGER, iguales(1, 2));
   const s = saldos({ personas: personas(1, 2), pagos: [], gastos: [g(1), g(2), g(3)] });
   assert.deepEqual([...s], [[1, 13510798882111485n], [2, -13510798882111485n]]);
-  assert.deepEqual(pagosMinimos(s), [{ de: 2, a: 1, centavos: 13510798882111485n }]);
+  // One payment can name at most 2^53 - 1 cents (what the judge admits), so the settle-up is proposed in steps that can each be saved.
+  assert.deepEqual(pagosMinimos(s), [{ de: 2, a: 1, centavos: 9007199254740991n }, { de: 2, a: 1, centavos: 4503599627370494n }]);
 });
 
 test("settle-up breaks ties by id and ends with everyone at zero", () => {
