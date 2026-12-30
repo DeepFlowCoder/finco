@@ -37,21 +37,43 @@ function hogar(t) {
     "tailscale-user-login": CUENTA_SINT, "x-forwarded-for": "100.64.0.2" };
   const receptor = crearManejadorHogar({ config, apagar() {}, version() {}, reloj: () => ahora, quienEs: () => ({ id: nodo, login: CUENTA_SINT }) });
   const puerta = (metodo, ruta, { consulta, cuerpo, cabeceras = iphone } = {}) => receptor({ metodo, ruta, consulta, cuerpo, remoto: "127.0.0.1", cabeceras });
-  /** Pair the way the app does: open the QR's entry page, then send its form. Returns the QR and the cookie the app keeps. */
-  const emparejar = async () => {
+  /**
+   * Pair the way the app does: open the QR's entry page, then send the form that page draws, as the web view sends it
+   * on «Entrar». `tecleado` replaces the field's value, as a person who changes the code in the page. Returns the QR,
+   * the form as read, the door's answer and the cookie the app keeps.
+   */
+  const emparejar = async ({ tecleado } = {}) => {
     const r = await aparatos.emparejar({ dir: config.dir, raiz, persona: "titular", deps });
     assert.ok(r.ok, r.motivo);
     const qr = new URL(r.emparejamiento.url);
-    const form = await puerta("GET", qr.pathname, { consulta: Object.fromEntries(qr.searchParams) });
-    assert.equal(form.codigo, 200);
-    assert.equal(form.cabeceras?.["set-cookie"], undefined, "opening the QR's page never opens a session");
-    const entra = await puerta("POST", IPHONE_APP.entryPath, { cuerpo: { [IPHONE_APP.codeField]: qr.searchParams.get(IPHONE_APP.codeField) } });
-    return { qr, entra, cookie: entra.cabeceras?.["set-cookie"]?.split(";")[0] };
+    const pagina = await puerta("GET", qr.pathname, { consulta: Object.fromEntries(qr.searchParams) });
+    assert.equal(pagina.codigo, 200);
+    assert.equal(pagina.cabeceras?.["set-cookie"], undefined, "opening the QR's page never opens a session");
+    const form = formulario(pagina.cuerpo);
+    const valor = tecleado ? tecleado(form.valor) : form.valor;
+    const entra = await puerta(form.metodo, form.accion, { cuerpo: { [form.campo]: valor } });
+    return { qr, form, entra, cookie: entra.cabeceras?.["set-cookie"]?.split(";")[0] };
   };
   const sonda = async (cookie, cabeceras = iphone) => puerta("GET", IPHONE_APP.probe, { cabeceras: cookie ? { ...cabeceras, cookie } : cabeceras });
   return { config, puerta, iphone, emparejar, sonda, sesiones: () => sesionesDeHogar(config.dir, ahora),
     avanzar: (s) => { ahora = new Date(ahora.getTime() + s * 1000); }, cambiarNodo: (n) => { nodo = n; } };
 }
+
+/** The entry page's one form, read as a browser reads it: its method, where it posts, its field and the value in it. */
+function formulario(html) {
+  const form = /<form method="(\w+)" action="([^"]+)">([\s\S]*?)<\/form>/.exec(html);
+  assert.ok(form, "the entry page draws its form");
+  const campos = [...form[3].matchAll(/<input [^>]*>/g)].map(([input]) => input);
+  assert.equal(campos.length, 1, "one field: the code");
+  return { metodo: form[1].toUpperCase(), accion: form[2], campo: /name="([^"]+)"/.exec(campos[0])?.[1],
+    valor: / value="([^"]*)"/.exec(campos[0])?.[1] ?? null };
+}
+
+/** A code of the door's shape that is not the one it drew: its first character moved one place in the alphabet. */
+const otroCodigo = (codigo) => {
+  const alfabeto = IPHONE_APP.codeAlphabet, primero = codigo[0].toUpperCase();
+  return alfabeto[(alfabeto.indexOf(primero) + 1) % alfabeto.length] + codigo.slice(1).toUpperCase();
+};
 
 // The app's literal for each value, one `public static let` per line: a string, an integer or a list of strings.
 function espejoSwift() {
@@ -69,7 +91,7 @@ test("the iPhone app's Swift mirror holds exactly the values the contract pins",
 
 test("the «Aparatos» QR, the entry page, the cookie and the session check are what the app reads", async (t) => {
   const h = hogar(t);
-  const { qr, entra, cookie } = await h.emparejar();
+  const { qr, form, entra, cookie } = await h.emparejar();
   assert.equal(qr.protocol, `${IPHONE_APP.scheme}:`);
   assert.equal(qr.hostname, NOMBRE_SINT);
   assert.equal(qr.port, String(IPHONE_APP.port));
@@ -79,6 +101,9 @@ test("the «Aparatos» QR, the entry page, the cookie and the session check are 
   assert.equal(codigo.length, IPHONE_APP.codeLength);
   assert.equal(IPHONE_APP.codeAlphabet, ALFABETO_CODIGO, "the app refuses what the door never draws");
   assert.ok([...codigo].every((c) => IPHONE_APP.codeAlphabet.includes(c)), codigo);
+  // The page the app shows posts the QR's code to the entry path, in the field the app's QR reader names.
+  assert.deepEqual(form, { metodo: "POST", accion: IPHONE_APP.entryPath, campo: IPHONE_APP.codeField,
+    valor: qr.searchParams.get(IPHONE_APP.codeField) });
 
   assert.equal(entra.codigo, 303);
   assert.equal(entra.cabeceras.location, IPHONE_APP.home, "the app takes the cookie on the redirect to the home page");
@@ -116,4 +141,26 @@ test("each refusal the app answers with pairing again is the door's own words fo
   const otroNodo = await h.emparejar();
   h.cambiarNodo("nodo-otro-sint");
   await negada(await h.sonda(otroNodo.cookie), "nodo-cambio");
+});
+
+test("a code of the right shape the door did not draw is refused in its own words, and opens no session", async (t) => {
+  const h = hogar(t);
+  const { entra } = await h.emparejar({ tecleado: otroCodigo });
+  assert.equal(entra.codigo, IPHONE_APP.deniedStatus);
+  assert.ok(String(entra.cuerpo).includes(`${IPHONE_APP.deniedPrefix}codigo-incorrecto)`), "the page says why");
+  assert.equal(entra.cabeceras?.["set-cookie"], undefined, "no cookie for the app to take");
+  assert.notEqual(entra.cabeceras?.location, IPHONE_APP.home, "no way to the home page");
+  assert.deepEqual(h.sesiones(), [], "no row in «Aparatos»");
+});
+
+test("«Salir» closes the session at the door and ends on the entry page, which the app replaces with its own", async (t) => {
+  const h = hogar(t);
+  const { cookie } = await h.emparejar();
+  // As the app sends it when the Keychain did not take the session, and as the page's form sends it.
+  const sale = await h.puerta("POST", IPHONE_APP.signOut, { cuerpo: {}, cabeceras: { ...h.iphone, cookie } });
+  assert.equal(sale.codigo, 303);
+  assert.equal(sale.cabeceras.location, IPHONE_APP.entryPath);
+  assert.ok(sale.cabeceras["set-cookie"].startsWith(`${IPHONE_APP.cookie}=;`), "the page's store loses the session");
+  assert.deepEqual(h.sesiones().map((s) => [s.estado, s.motivo]), [["revocada", "salir"]]);
+  assert.equal((await h.sonda(cookie)).codigo, IPHONE_APP.deniedStatus, "the closed session opens nothing");
 });

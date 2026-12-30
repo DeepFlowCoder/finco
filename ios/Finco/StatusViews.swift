@@ -60,6 +60,12 @@ struct OutageView: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .accessibilityIdentifier("retry-button")
+                // An entry page that never answered may be a mistyped Mac name: back to the code and the name.
+                if case .outage(retry: .entry) = model.phase {
+                    Button(Copy.cancel) { model.cancelEntry() }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("outage-cancel")
+                }
             }
             .padding(32)
         }

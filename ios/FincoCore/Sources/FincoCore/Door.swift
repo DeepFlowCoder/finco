@@ -14,6 +14,9 @@ public struct Door: Equatable, Codable {
 
     public var home: URL { url(DoorContract.home) }
     public var probe: URL { url(DoorContract.probe) }
+    public var signOut: URL { url(DoorContract.signOut) }
+    /// The `Origin` the door requires on a POST: its own address, as a browser on its page would send it.
+    public var origin: String { "\(DoorContract.scheme)://\(host):\(DoorContract.port)" }
 
     /// The entry page with the code already in its field: the door's GET never opens a session, so the person still
     /// taps «Entrar», exactly as with the QR in Safari.
@@ -34,6 +37,12 @@ public struct Door: Equatable, Codable {
     /// Whether this navigation is the door's answer to a sent entry form: the 303 after «Entrar» goes to the home page.
     public func isHome(_ url: URL) -> Bool {
         contains(url) && url.path == DoorContract.home
+    }
+
+    /// Whether a page of the paired door is going to the entry page: «Salir» ends there, after the door closed the
+    /// session, and pairing again is the app's own screen.
+    public func isEntry(_ url: URL) -> Bool {
+        contains(url) && url.path == DoorContract.entryPath
     }
 
     /// The session cookie as the door sets it, for the web view's non-persistent store. No expiry, so it ends with the

@@ -17,6 +17,16 @@ final class DoorTests: XCTestCase {
         XCTAssertFalse(door.isHome(URL(string: "http://otra.tail0000.ts.net:8094/tablero")!))
     }
 
+    // Intent: «Salir» and pairing again go to the app's own pairing screen (the review of the first version).
+    func testSigningOutEndsOnTheDoorsOwnEntryPage() {
+        XCTAssertEqual(door.signOut.absoluteString, "http://maquina-sint.tail0000.ts.net:8094/salir")
+        XCTAssertEqual(door.origin, "http://maquina-sint.tail0000.ts.net:8094")
+        XCTAssertTrue(door.isEntry(URL(string: "http://maquina-sint.tail0000.ts.net:8094/entrar")!))
+        XCTAssertTrue(door.isEntry(URL(string: "http://maquina-sint.tail0000.ts.net:8094/entrar?codigo=abcdefgh")!))
+        XCTAssertFalse(door.isEntry(URL(string: "http://maquina-sint.tail0000.ts.net:8094/tablero")!))
+        XCTAssertFalse(door.isEntry(URL(string: "http://otra.tail0000.ts.net:8094/entrar")!))
+    }
+
     func testTheCookieIsTheDoorsSessionCookieWithoutExpiryOrSecure() throws {
         let cookie = try XCTUnwrap(HTTPCookie(properties: door.sessionCookieProperties(value: "tok_sint")))
         XCTAssertEqual(cookie.name, "hogar_sesion")

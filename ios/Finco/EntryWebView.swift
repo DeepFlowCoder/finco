@@ -68,6 +68,16 @@ struct EntryWebView: UIViewRepresentable {
             if !taken && MacOutage.failsTheLoad(error) { model.entryUnreachable(target) }
         }
 
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            if !taken && MacOutage.isOutage(error) { model.entryUnreachable(target) }
+        }
+
+        /// The page's process ended. The entry page comes back from its address, never by sending «Entrar» again: a
+        /// code the door already took is refused in its own words.
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            if !taken { webView.load(URLRequest(url: target.entry, timeoutInterval: 15)) }
+        }
+
         nonisolated func cookiesDidChange(in cookieStore: WKHTTPCookieStore) {
             Task { @MainActor in self.take(afterRedirect: false) }
         }

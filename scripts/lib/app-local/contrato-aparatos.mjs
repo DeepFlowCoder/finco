@@ -40,6 +40,8 @@ export const IPHONE_APP = Object.freeze({
   codeAlphabet: "ABCDEFGHJKMNPQRSTUVWXYZ23456789",
   cookie: "hogar_sesion",
   home: "/tablero",
+  // «Salir» on a page, and the app's own when the Keychain did not take a new session: the door revokes it there.
+  signOut: "/salir",
   // A fixed, small answer behind the session: 200 while the session lives, the denial page once it does not.
   probe: RUTAS_APARATOS.manifiesto,
   deniedStatus: 403,

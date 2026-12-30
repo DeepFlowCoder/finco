@@ -1,19 +1,28 @@
 import SwiftUI
+import UIKit
 
 @main
 struct FincoApp: App {
     @State private var model = AppModel()
+    @State private var shield = PrivacyShield()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             RootView(model: model)
-                .task { await model.didBecomeActive() }
+                .task { model.didBecomeActive() }
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
-                    case .background: model.didEnterBackground()
-                    case .active: Task { await model.didBecomeActive() }
-                    default: break
+                    case .active:
+                        // The model decides first whether the page may show again; the cover lifts on the next turn
+                        // of the main loop, after SwiftUI has drawn that decision.
+                        model.didBecomeActive()
+                        DispatchQueue.main.async { shield.lower() }
+                    case .background:
+                        shield.raise()
+                        model.didEnterBackground()
+                    default:
+                        shield.raise()
                     }
                 }
         }
@@ -22,21 +31,15 @@ struct FincoApp: App {
 
 struct RootView: View {
     let model: AppModel
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        // iOS keeps a picture of the screen for the app switcher once the app leaves the front: it must not show a
-        // page of the household, however recently Face ID passed.
-        ZStack {
-            content
-            if scenePhase != .active { PrivacyCover() }
-        }
-        .overlay(alignment: .topLeading) {
-            if TestMode.on {
-                Text("\(model.unlockAsks)").font(.system(size: 1)).opacity(0.01).allowsHitTesting(false)
-                    .accessibilityIdentifier("unlock-asks")
+        content
+            .overlay(alignment: .topLeading) {
+                if TestMode.on {
+                    Text("\(model.unlockAsks)").font(.system(size: 1)).opacity(0.01).allowsHitTesting(false)
+                        .accessibilityIdentifier("unlock-asks")
+                }
             }
-        }
     }
 
     @ViewBuilder
@@ -61,10 +64,29 @@ struct RootView: View {
     }
 }
 
-/// Blank: nothing of the page or the app's own screens.
-struct PrivacyCover: View {
-    var body: some View {
-        Color(.systemBackground).ignoresSafeArea()
-            .accessibilityIdentifier("privacy-cover")
+/// iOS keeps a picture of the screen for the app switcher once the app leaves the front, and anyone near the iPhone
+/// sees the screen while Control Center or a call is over it: neither may show a page of the household, however
+/// recently Face ID passed. A blank window above every other covers the app's own screens and everything presented over
+/// them, the scanner, the file picker and a page's dialog included.
+@MainActor
+final class PrivacyShield {
+    private var window: UIWindow?
+
+    func raise() {
+        if window == nil {
+            guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+            let cover = UIViewController()
+            cover.view.backgroundColor = .systemBackground
+            cover.view.accessibilityIdentifier = "privacy-cover"
+            let window = UIWindow(windowScene: scene)
+            window.windowLevel = .alert + 1
+            window.rootViewController = cover
+            self.window = window
+        }
+        window?.isHidden = false
+    }
+
+    func lower() {
+        window?.isHidden = true
     }
 }

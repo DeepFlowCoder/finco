@@ -9,7 +9,7 @@ struct DoorWebView: UIViewRepresentable {
     let door: Door
     let cookie: String
 
-    func makeCoordinator() -> Coordinator { Coordinator(model: model, door: door) }
+    func makeCoordinator() -> Coordinator { Coordinator(model: model, door: door, cookie: cookie) }
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
@@ -25,7 +25,11 @@ struct DoorWebView: UIViewRepresentable {
             return view
         }
         let home = door.home
-        view.configuration.websiteDataStore.httpCookieStore.setCookie(session) {
+        let store = view.configuration.websiteDataStore.httpCookieStore
+        let coordinator = context.coordinator
+        store.setCookie(session) {
+            // Watched only from here: setting the session is the one change the app itself makes.
+            store.add(coordinator)
             view.load(URLRequest(url: home, timeoutInterval: 15))
         }
         return view
@@ -33,20 +37,45 @@ struct DoorWebView: UIViewRepresentable {
 
     func updateUIView(_ view: WKWebView, context: Context) {}
 
+    static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
+        view.configuration.websiteDataStore.httpCookieStore.remove(coordinator)
+    }
+
     @MainActor
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKHTTPCookieStoreObserver {
         let model: AppModel
         let door: Door
+        let cookie: String
 
-        init(model: AppModel, door: Door) {
+        init(model: AppModel, door: Door, cookie: String) {
             self.model = model
             self.door = door
+            self.cookie = cookie
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             guard let url = action.request.url else { return decisionHandler(.cancel) }
+            // «Salir» ends on the door's entry page after the door closed the session: pairing is the app's own screen.
+            if action.targetFrame?.isMainFrame != false, door.isEntry(url) {
+                decisionHandler(.cancel)
+                return model.signedOut()
+            }
             Navigation.decide(action, url: url, door: door, in: webView, decisionHandler: decisionHandler)
+        }
+
+        /// The door removed or replaced the session cookie in this view's store: the pairing the Keychain keeps is no
+        /// longer this page's, so the app ends it as «Salir» does.
+        nonisolated func cookiesDidChange(in cookieStore: WKHTTPCookieStore) {
+            Task { @MainActor in
+                let host = self.door.host
+                let cookies = await cookieStore.allCookies()
+                let kept = cookies.contains {
+                    $0.name == DoorContract.cookie && $0.value == self.cookie
+                        && $0.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased() == host
+                }
+                if !kept { self.model.signedOut() }
+            }
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
@@ -103,12 +132,15 @@ struct DoorWebView: UIViewRepresentable {
     }
 }
 
-/// Where each link goes, for both web views: the paired door inside, other https in Safari, everything else nowhere.
+/// Where each link goes, for both web views: the paired door inside, another https link the person tapped to iOS,
+/// everything else nowhere.
 @MainActor
 enum Navigation {
     static func decide(_ action: WKNavigationAction, url: URL, door: Door, in webView: WKWebView,
                        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        switch LinkPolicy.destination(for: url, door: door) {
+        // No target frame is a new window, which the app shows in place of the page.
+        let topLevel = action.targetFrame?.isMainFrame ?? true
+        switch LinkPolicy.destination(for: url, door: door, tapped: action.navigationType == .linkActivated, topLevel: topLevel) {
         case .inside:
             // A new window of the door opens in this same view: the app has no tabs.
             if action.targetFrame == nil {
@@ -116,9 +148,8 @@ enum Navigation {
                 return decisionHandler(.cancel)
             }
             decisionHandler(.allow)
-        case .safari:
-            // A subframe's own load is no link the person tapped.
-            if action.targetFrame?.isMainFrame == false { return decisionHandler(.cancel) }
+        case .outside:
+            // iOS chooses: the person's default browser, or the app that claims the link.
             UIApplication.shared.open(url)
             decisionHandler(.cancel)
         case .ignore:

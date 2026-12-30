@@ -1,8 +1,8 @@
 import FincoCore
 import SwiftUI
 
-/// «Escanear el código» reads the «Aparatos» QR; the code field takes its 8 characters, with the Mac's name the app
-/// remembers from an earlier pairing already in its field.
+/// «Escanear el código» reads the «Aparatos» QR; the code field takes its 8 characters, with the last Mac name used
+/// already in its field.
 struct PairView: View {
     let model: AppModel
     let again: Bool
@@ -16,7 +16,7 @@ struct PairView: View {
         self.model = model
         self.again = again
         self.message = message
-        _address = State(initialValue: model.door?.host ?? "")
+        _address = State(initialValue: model.suggestedHost)
     }
 
     var body: some View {
@@ -87,7 +87,8 @@ struct PairView: View {
     }
 }
 
-/// The camera over the whole sheet. The debug build's CI journey hands it the QR's text instead (TestMode).
+/// The camera over the whole sheet. The debug build's CI journey, on a simulator with no camera, reads the QR's text
+/// from its launch arguments when it taps the stand-in's button (TestMode).
 struct ScanSheet: View {
     let onCode: (String) -> Void
     let onDenied: () -> Void
@@ -97,7 +98,9 @@ struct ScanSheet: View {
         NavigationStack {
             Group {
                 if let injected = TestMode.scannedQR {
-                    Color.black.onAppear { onCode(injected) }
+                    Color.black.overlay {
+                        Button("QR de prueba") { onCode(injected) }.accessibilityIdentifier("test-scan")
+                    }
                 } else {
                     QRScannerView(onCode: onCode, onDenied: onDenied)
                 }
