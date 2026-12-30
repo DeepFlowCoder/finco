@@ -589,3 +589,22 @@ Rejected: storing balances (a stored balance outlives the act that corrected it)
 
 **GO:** the captain approved the table shapes and the judge table on card diseno-libro-compartido before code, and chose that the
 administrator confirms for a receiver with no link.
+
+## FC-Entry 120 — the shared book after review: payment doubt, retired settlement, identity key, and who acts
+
+**Amends:** FC-Entry 119. Where they differ, this entry rules.
+
+- The kind file is refused when unreadable or unknown; only an absent file means the household of finances.
+- A payment can be doubted: `lc_pago` gains the state `en-duda`, which never counts until its author or the administrator clarifies it
+  back to `dicho`. A receiver may note «ya me pagó» (born `confirmado`); only the payer or the administrator notes «ya le pagué».
+- The administrator answers for a receiver only to confirm, and only when the receiver has no current link; «no lo veo» is the receiver's alone.
+- A retired person may only be party to a payment that brings their balance toward zero; retiring needs a zero balance and frees the link.
+- A book person links to a person of the household by the identity key `<person id>:<login>`, kept in the book and in each history row,
+  so a reused person id with another login inherits nothing. A link stays unique even after retirement.
+- Adding, changing and retiring people of the book is the administrator's, from the Mac only.
+- The token binds the actor, the book's revision (the last history id) and the act; saving judges again under the household's write
+  lock. Amounts are whole cents 1..1e11 and weights integers 1..1000, summed in BigInt. An omitted split is every active person.
+  A receipt travels as bytes, is checked as a whole PDF, PNG or JPEG, and its path derives from its hash. History rows hold before and after.
+
+**GO:** the captain chose, on the review card, that a doubted payment stops counting, that a retired person may only settle toward
+zero, and that a link follows the person's identity and not their account.
