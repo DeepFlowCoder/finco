@@ -25,13 +25,19 @@ not change for it: to the door the app is one more browser, listed in «Aparatos
    app's settings and never the name the session is sent to.
 3. The app accepts only a door it may reach: http, port 8094 and a `*.ts.net` name, with a code of the door's alphabet.
    Anything else is refused on the pairing screen before anything opens. So is an iPhone without a passcode, which
-   could not keep the session: the door would spend the code and list a browser no app holds.
+   could not keep the session: the door would spend the code and list a browser no app holds. Before the entry page
+   opens, the app removes any earlier pairing from the Keychain; when the Keychain keeps it, the pairing screen says so
+   and no code is spent.
 4. The app opens the door's own entry page in a web view with a non-persistent store, the code already in its field.
    The person taps «Entrar». The door answers with its session cookie (`hogar_sesion`) and a redirect to `/tablero`;
    the app cancels that redirect, takes the cookie out of the web view's store into the Keychain and asks Face ID to
    read it back, as every opening does. A code the door refuses shows the door's own words on that page, and
-   «Cancelar» goes back to the pairing screen. If the Keychain does not take the cookie, the app sends the door's
-   «Salir» for that session, so «Aparatos» keeps no row for it, and asks to pair with a new code.
+   «Cancelar» goes back to the pairing screen.
+5. If the Keychain does not take the cookie, the app sends the door's «Salir» for that session, so its row in
+   «Aparatos» reads revoked, and the pairing screen says which way it went: the Mac closed the session and a new code
+   is needed, or the Mac did not confirm it, and the person revokes this iPhone's live browser row in «Aparatos». A
+   session that arrives for an entry the person already left («Cancelar», or a new entry) is closed the same way;
+   when the Mac does not confirm that close, the pairing screen says so if it is the screen showing.
 
 ## Session
 
@@ -43,18 +49,24 @@ not change for it: to the door the app is one more browser, listed in «Aparatos
   lock. The app never writes the cookie anywhere else.
 - After Face ID the app asks the door whether the session lives (`GET /manifest.webmanifest`, which needs a session)
   before showing a page. That request follows no redirect: only the paired door's own answer counts.
-- «Salir» on a page closes the session at the door, which sends the entry page; the app shows its own pairing screen
-  instead and drops the pairing from the Keychain. A session cookie the door removes or replaces in the page's store
-  ends the pairing the same way.
+- «Salir» on a page closes the session at the door, which removes the session cookie and sends the entry page. The
+  cookie leaving the page's store, or being replaced there, is what ends the pairing: the app shows its own pairing
+  screen and drops the pairing from the Keychain, and when the Keychain keeps it the screen says so (the next pairing
+  removes it before it spends a code). In «Aparatos» the closed session stays as a revoked row. A page that only goes
+  to the entry page is stopped there and ends nothing.
 
 ## Face ID
 
 - Face ID is asked on every start and when the app comes back after 5 minutes or more away; a shorter trip comes back
   to the same page. A failed or cancelled Face ID shows the lock screen with «Abrir con Face ID» and no page.
+- The time away counts from leaving in every state, Face ID and the session check included: coming back after 5
+  minutes asks again, and the answer of a Face ID asked before the absence opens nothing.
 - Whenever the app is not in front (the app switcher, Control Center, a call) a blank window covers it, above
-  everything it presents: the scanner, the file picker and a page's dialog too. Coming back, the app decides whether
-  Face ID is due before the cover lifts.
-- Leaving the app closes anything a page presented, such as a file picker or a dialog.
+  everything it presents: the scanner, the file picker and a page's dialog too. Coming back, the app first decides
+  whether Face ID is due, and the cover lifts only once a door page left in the window has been replaced by the lock
+  screen, or the page is the one the app is open on.
+- Leaving the app closes anything a page presented: a dialog is answered as cancelled, the one answer that takes no
+  step for the person, and the file picker closes.
 
 ## Links
 
@@ -62,19 +74,22 @@ not change for it: to the door the app is one more browser, listed in «Aparatos
 - Another `https` link the person taps goes to iOS, which opens it in the browser they chose or in the app that claims
   the link; the app never promises Safari.
 - Everything else is ignored: an `https` load nobody tapped (a redirect, a script, a frame), plain http to another host,
-  the door's name on another port, a blank document as a page of its own, and other schemes such as `shortcuts:`,
-  `mailto:` or `tel:`. The «Conectar el atajo «Gasto»» link of «Anota un gasto» is a `shortcuts:` link, so it does
+  the door's name on another port, a blank document as a page of its own, `about:` addresses other than the
+  `about:blank` and `about:srcdoc` a page's frames hold, and other schemes such as `shortcuts:`, `mailto:` or `tel:`. The «Conectar el atajo «Gasto»» link of «Anota un gasto» is a `shortcuts:` link, so it does
   nothing inside the app.
 - A page's file field opens the iPhone's file picker, so «Tus estados de cuenta» sends PDFs from Files.
 
 ## «Tu Mac no contesta»
 
-A door that does not answer in 15 seconds, a refused connection (Tailscale off on either side) and a 502, 503 or 504
-(what `tailscale serve` answers when the door behind it is down) show a native screen, «Tu Mac no contesta», with what to
-check in order: the Mac on and awake, Tailscale on in the iPhone and the Mac, the household open in finco on the Mac,
-and the phone door on in «Aparatos». «Intentar otra vez» asks the door again. When it was the entry page that did not
-answer, «Cancelar» also goes back to the pairing screen, where a mistyped Mac name can be corrected; no Face ID is asked
-for an entry page, since no session exists yet.
+A door that does not answer in 15 seconds, a refused connection (Tailscale off on either side), an answer cut short
+before the page arrives and a 502, 503 or 504 (what `tailscale serve` answers when the door behind it is down) show a
+native screen, «Tu Mac no contesta», with what to check in order: the Mac on and awake, Tailscale on in the iPhone and
+the Mac, the household open in finco on the Mac, and the phone door on in «Aparatos». Only a stop the app meant (a
+cancelled load) leaves the page as it is. «Intentar otra vez» asks the door again by loading a page, never by sending a
+form again: after an entry that broke off, the entry page opens again and the person taps «Entrar» once more. When it
+was the entry page that did not answer, «Cancelar» also goes back to the pairing screen, where a mistyped Mac name can
+be corrected; no Face ID is asked for an entry page, since no session exists yet. When iOS ends the page's web process,
+the app loads the same door page again the same way.
 
 ## Pairing again
 
@@ -96,18 +111,30 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   simulator build, and one journey (`ios/FincoUITests/JourneyTests.swift`) against finco's real phone door with an
   invented household. `tests/herramientas/iphone-test-host.mjs` runs that door and stands in for `tailscale serve` on
   the invented tailnet name `maquina-sint.tail0000.ts.net`, which the workflow points at the runner's loopback, so the
-  journey goes through the same App Transport Security exception as a Release build. The journey pairs with the QR's
-  text, fails and passes Face ID, reads the app switcher's picture over the board, the scanner and the file picker,
-  stops the door and Tailscale, follows a link and sends an invented PDF from Files, signs out with «Salir», is refused a
-  wrong code, pairs by code, pairs again after «Aparatos» revokes the app, and waits five minutes away. The workflow
-  requires the case to have run and passed and its named screenshots to exist; they and the app switcher's pictures are
-  the run's `ios-journey` artifact. A switcher picture counts as covered only when every pixel outside the status bar
-  and the home indicator is the cover's white, the system background in the light appearance the workflow sets
-  (`tests/herramientas/blank-cover.mjs`, with its own test). Then a Release build is checked: only the `ts.net`
-  exception, none of the test switches, only system libraries and no embedded framework.
-- The test build reads two launch arguments that a Release build compiles out: `-FincoUITest` (keeps the Keychain item
-  without the passcode requirement, which the simulator cannot meet, and draws an invisible count of Face ID requests)
-  and `-FincoUITestQR <text>` (what «Escanear el código» reads instead of the camera, when the journey taps the
-  scanner's stand-in button).
+  journey goes through the same App Transport Security exception as a Release build. The journey:
+  - pairs with the QR's text, fails and passes Face ID, and reads the app switcher's picture over the scanner, the
+    board, a page's dialog and the file picker, checking that the cover never lifts over a door page it should hide;
+  - stops the door and Tailscale, follows a link and sends an invented PDF from Files;
+  - opens an invented page the test host serves in place of the board, where the session check must not follow a
+    redirect, a dialog is answered as cancelled on leaving, a navigation nobody tapped stays in the app and a tapped
+    link to an invented `.example` address goes to iOS (the workflow points those names at the runner, where nothing
+    answers);
+  - signs out with «Salir», is refused a wrong code, cancels an entry whose Mac does not answer, retries one cut short
+    without sending «Entrar» again, pairs by code, and pairs again after «Aparatos» revokes the app;
+  - sees a session the Keychain refuses closed at the door, and the words it shows when the door does not confirm that
+    close;
+  - waits five minutes away three times: on a page, during Face ID and during the session check.
+
+  The workflow requires the case to have run and passed and its named screenshots to exist; they and the app
+  switcher's pictures are the run's `ios-journey` artifact. A switcher picture counts as covered only when every pixel
+  outside the clock, the status icons and the home indicator (boxes in points, scaled to the picture) is the cover's
+  white, the system background in the light appearance the workflow sets (`tests/herramientas/blank-cover.mjs`, with
+  its own test). Then a Release build is checked: only the `ts.net` exception, none of the test switches, only system
+  libraries and no embedded framework.
+- The test build reads three launch arguments that a Release build compiles out: `-FincoUITest` (keeps the Keychain
+  item without the passcode requirement, which the simulator cannot meet, and draws invisible counts of Face ID
+  requests and of covers lifted over a door page), `-FincoUITestQR <text>` (what «Escanear el código» reads instead of
+  the camera, when the journey taps the scanner's stand-in button) and `-FincoUITestKeychainRefuses` (the Keychain does
+  not take a new pairing).
 - What only a real iPhone shows: the camera reading the QR, the Keychain item behind Face ID with the passcode
   fallback, and http to the Mac's tailnet name over a real tailnet.

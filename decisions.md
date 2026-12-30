@@ -1076,3 +1076,7 @@ the door the cookie goes to (a changed preference would send the cookie to anoth
 the app (a page that is not the door's would run inside finco's window).
 
 **GO:** the captain approved the plan these rules come from on a plan card before code.
+
+**Origin of the link rule:** that plan sent a tapped https link to Safari. Handing it to iOS instead, which opens it in
+the person's chosen browser or in the app that claims the link, was settled during the change's independent review by
+an automatic decision setting, which applied the review's recommended answer; the captain did not choose it.
