@@ -103,6 +103,13 @@ function isFincoBin(bin) {
 /** The `bin` folder of the finco package when this process's PATH carries it with a node inside. */
 const packageBin = (env) => pathDirs(env).find((x) => PACKAGE_BIN.test(x) && isExecutable(join(x, "node")) && isFincoBin(x)) ?? null;
 
+/**
+ * The rehearsal of a new version (`version-ensayo-previo.mjs`) opens «Tu registro» on a private copy that the Mac's list does not know, so
+ * it reads as row 1: its launchd labels are the real first household's. It must neither read nor change those services, so it says
+ * that launchd knows none and refuses anything else.
+ */
+const launchctlDeEnsayo = async (args) => ({ ausente: false, codigo: args[0] === "print" ? SERVICE_NOT_FOUND : 1, salida: "" });
+
 function dependencies(deps = {}) {
   const home = deps.home ?? homedir();
   const env = deps.env ?? process.env;
@@ -112,7 +119,7 @@ function dependencies(deps = {}) {
     // The job must run on a node that belongs to finco: the package's, or one a test injected. A node of some
     // other install (a receiver opened from `ops/`) would leave the job without its runtime once that is removed.
     nodeIsPackage: deps.node !== undefined || Boolean(pkgBin) || (PACKAGE_NODE.test(process.execPath) && isFincoBin(dirname(process.execPath))),
-    launchctl: (args) => run("launchctl", args, env),
+    launchctl: env.FC_ENSAYO_DE_VERSION === "1" ? launchctlDeEnsayo : (args) => run("launchctl", args, env),
     plutil: (file) => run("plutil", ["-lint", file], env),
     uid: process.getuid?.() ?? 0,
     // The package's own node when the app was opened from it: the job must not outlive a node someone else installed.

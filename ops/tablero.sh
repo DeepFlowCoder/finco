@@ -56,16 +56,19 @@ quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
 # The working folder of a process, from lsof on the Mac and /proc where there is one.
 cwd_de() { lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1 | grep . || readlink "/proc/$1/cwd" 2>/dev/null; }
 
-# The PIDs of the listener that are THIS door, asked of the process through its command line. The port is one per Mac, so another
-# household's receiver also says --tablero: it is ours only when it runs from THIS checkout (physical folder) and its command
-# carries this checkout's absolute path or is the relative one the previous version launched.
+# The PIDs of the listener that are THIS door. A port is not ownership, and the port is one per Mac: another household's receiver also
+# says --tablero. A process is ours only when it runs from THIS checkout's folder, its executable is node, and its command is node (or that
+# executable) followed by this checkout's script and --tablero: the absolute script the wrapper launches now, or the relative one the
+# previous version launched.
 nuestros() {
-  local pid cmd
+  local pid cmd exe
   for pid in $(quien); do
-    cmd="$(ps -o command= -p "$pid" 2>/dev/null)"
+    [ "$(cwd_de "$pid")" = "$RAIZ" ] || continue
+    exe="$(readlink "/proc/$pid/exe" 2>/dev/null || ps -o comm= -p "$pid" 2>/dev/null)" || continue
+    [ "${exe##*/}" = node ] || continue
+    cmd="$(ps -ww -o command= -p "$pid" 2>/dev/null)" || continue
     case "$cmd" in
-      "node $RAIZ/scripts/onboarding-formulario.mjs --tablero"*|*" $RAIZ/scripts/onboarding-formulario.mjs --tablero"*|"node scripts/onboarding-formulario.mjs --tablero"*)
-        [ "$(cwd_de "$pid")" = "$RAIZ" ] && echo "$pid" ;;
+      "node $RAIZ/scripts/onboarding-formulario.mjs --tablero "*|"$exe $RAIZ/scripts/onboarding-formulario.mjs --tablero "*|"node scripts/onboarding-formulario.mjs --tablero "*|"$exe scripts/onboarding-formulario.mjs --tablero "*) echo "$pid" ;;
     esac
   done
 }
@@ -118,13 +121,14 @@ apagar() {
     no) ;;
     si)
       fallo=1
-      if [ -n "$(quien)" ] || [ "$(serve_estado)" != $'si\tsi\tno' ]; then
-        # Someone else listens, or Serve sends the port somewhere else: the rule is theirs, so it stays.
+      if [ -n "$(quien)" ] || [ "$(serve_estado)" != $'si\tsi\tno' ] || [ ! -f "$DIR/publicada" ]; then
+        # Someone else listens, Serve sends the port somewhere else, or this installation never recorded publishing it: the rule is
+        # theirs or of an owner that cannot be proved, so it stays.
         echo "⚠ el puerto $PUERTO sigue publicado hacia otro destino o por quien lo tiene; no es esta puerta y no toco su regla." >&2
       else
         echo "⚠ regla de serve COLGANTE tras el apagado: el envoltorio no la quitó. La quito." >&2
         tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || true
-        [ "$(publicado)" = no ] || echo "SIGUE PUBLICADO: serve nombra el puerto $PUERTO." >&2
+        [ "$(publicado)" = no ] && rm -f "$DIR/publicada" || echo "SIGUE PUBLICADO: serve nombra el puerto $PUERTO." >&2
       fi
       ;;
     *) echo "NO SE PUDO COMPROBAR la tailnet: serve status no contestó." >&2; fallo=1 ;;

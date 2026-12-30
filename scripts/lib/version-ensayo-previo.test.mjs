@@ -55,12 +55,16 @@ function hogar(t) {
 /** A fake finco.app of `version`; `ajustar` breaks its code. Returns the app folder. */
 function paquete(t, base, version, ajustar = () => {}) {
   const sust = sustitutosDeMac(join(base, `sust-${version}`));
+  // The package copies these stand-ins into its own bin and its launcher replaces PATH with that bin plus the system's, so a launchctl
+  // made after the package is built would never be reached: it is made first and records every question it is asked.
+  const registroDeConsultas = join(sust, "launchctl.consultas");
+  writeFileSync(join(sust, "launchctl"), `#!/bin/sh\necho "$*" >> '${registroDeConsultas}'\nexit 113\n`, { mode: 0o755 });
   const destino = join(base, `dmg-${version}`);
   paqueteFalso({ version, destino, sustitutos: sust, ajustar });
   const montaje = join(base, `app-${version}-${Math.random().toString(36).slice(2)}`);
   mkdirSync(montaje);
   execFileSync("tar", ["-xf", join(destino, readdirSync(destino).find((f) => f.endsWith(".dmg"))), "-C", montaje]);
-  return { app: join(montaje, "finco.app"), sust };
+  return { app: join(montaje, "finco.app"), sust, consultas: () => (existsSync(registroDeConsultas) ? readFileSync(registroDeConsultas, "utf8") : "") };
 }
 
 const puertoLibre = () => new Promise((ok) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)); }); });
@@ -70,7 +74,6 @@ async function entorno(t, sust, filas = []) {
   // The children inherit this process's HOME and PATH: a throwaway HOME and a launchctl that knows no service keep «Tu registro»
   // from reading the Mac's own LaunchAgents and services while the version under test draws it.
   const casaDeEnsayo = mkdtempSync(join(tmpdir(), "ensayo-previo-casa-"));
-  writeFileSync(join(sust, "launchctl"), "#!/bin/sh\nexit 113\n", { mode: 0o755 });
   const antes = { HOME: process.env.HOME, PATH: process.env.PATH, PUERTO_APP: process.env.PUERTO_APP, FC_CANDADOS_RAIZ: process.env.FC_CANDADOS_RAIZ, FC_LISTA_INSTALACIONES: process.env.FC_LISTA_INSTALACIONES };
   const dirLista = mkdtempSync(join(tmpdir(), "ensayo-previo-lista-"));
   process.env.FC_LISTA_INSTALACIONES = join(dirLista, "instalaciones.json");
@@ -154,14 +157,16 @@ test("a new version whose server does not start is refused with its own code and
 
 test("with both rows of the Mac's list taken, the rehearsal of the copy runs on its own list and the real household still opens", { timeout: 240_000 }, async (t) => {
   const h = hogar(t);
-  const { app, sust } = paquete(t, h.base, "v1.8");
+  const { app, sust, consultas } = paquete(t, h.base, "v1.8");
   const otra = join(h.base, "otro-hogar");
   mkdirSync(otra);
   await entorno(t, sust, [[otra, 1], [h.carpeta, 2]]);
   await ensayarVersionNueva({ app, libro: h.libro, fetchFn: fetch, puerto: Number(process.env.PUERTO_APP) });
+  assert.equal(consultas(), "", "the rehearsal of the copy asks launchd nothing: the copy would read as row 1 and look at the first household's services");
   const cookies = [];
   await abrirHogarConPaquete({ app, carpeta: h.carpeta, fetchFn: async (url, init) => { const r = await fetch(url, init); const c = r.headers.get("set-cookie"); if (c) cookies.push(c.split("=")[0]); return r; } });
   assert.deepEqual([...new Set(cookies)], [instalacionDe(h.carpeta).cookieApp], "the reopening is answered with row 2's own session cookie");
+  assert.match(consultas(), /print gui\/\d+\/com\.finanzas-control\.[a-z-]*2\./, "the reopening reached the stand-in launchctl and asked about row 2's own labels, never the Mac's");
 });
 
 test("opening the real household: a version that opens it passes and one that does not is refused", { timeout: 240_000 }, async (t) => {

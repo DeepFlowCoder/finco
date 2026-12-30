@@ -21,15 +21,17 @@ resolver() {
 quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
 # The working folder of a process, from lsof on the Mac and /proc where there is one.
 cwd_de() { lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1 | grep . || readlink "/proc/$1/cwd" 2>/dev/null; }
-# A receiver is this door's only when it runs THIS checkout's script from this checkout's folder: the command alone is a substring
-# another copy whose path ends the same would also carry.
+# A port is not ownership: the other household's receiver also says --hogar. A process is this door's only when it runs from THIS checkout's
+# folder, its executable is node, and its command is node (or that executable) followed by this checkout's script and --hogar.
 nuestros() {
-  local p cmd
+  local p cmd exe
   for p in $(quien); do
-    cmd="$(ps -o command= -p "$p" 2>/dev/null)"
+    [ "$(cwd_de "$p")" = "$RAIZ" ] || continue
+    exe="$(readlink "/proc/$p/exe" 2>/dev/null || ps -o comm= -p "$p" 2>/dev/null)" || continue
+    [ "${exe##*/}" = node ] || continue
+    cmd="$(ps -ww -o command= -p "$p" 2>/dev/null)" || continue
     case "$cmd" in
-      "node $RAIZ/scripts/onboarding-formulario.mjs --hogar"*|*"/node $RAIZ/scripts/onboarding-formulario.mjs --hogar"*)
-        [ "$(cwd_de "$p")" = "$RAIZ" ] && echo "$p" ;;
+      "node $RAIZ/scripts/onboarding-formulario.mjs --hogar "*|"$exe $RAIZ/scripts/onboarding-formulario.mjs --hogar "*) echo "$p" ;;
     esac
   done
 }

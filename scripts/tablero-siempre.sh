@@ -56,23 +56,43 @@ if [ -n "$(quien)" ]; then
   exit 1
 fi
 
-# El trap va ANTES de publicar: si algo falla en el medio, la regla no queda colgando.
+# The board port is one per Mac, so a Serve rule on it is ours only when this installation recorded that it published it (`publicada`,
+# written before publishing and removed with the rule). A rule that exists at start with no such record belongs to somebody else or to an
+# owner that cannot be proved: it is neither overwritten nor removed.
+serve_estado() { tailscale serve status --json 2>/dev/null | node scripts/tablero-telefono.mjs serve --puerto "$PUERTO" 2>/dev/null; }
+MARCA="$DIR/publicada"
+S="$(serve_estado)" || S="?"
+if [ "$S" = $'si\tsi\tno' ] && [ -f "$MARCA" ]; then
+  # What this installation published and its trap could not remove; the port is free, so it is safe to take it back.
+  tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || { decir "NO SE PUBLICA NADA: no pude quitar la regla residual del puerto $PUERTO." >&2; exit 1; }
+  rm -f "$MARCA"
+  S="$(serve_estado)" || S="?"
+fi
+if [ "$S" != $'no\t-\tno' ]; then
+  decir "NO SE PUBLICA NADA: el puerto $PUERTO ya está publicado, o no pude comprobarlo, y la regla no consta como de esta instalación." >&2
+  exit 1
+fi
+
+# The trap only removes what this run published: PUBLICAR is raised right before publishing.
 NODO=""
 DESPUBLICADO=0
+PUBLICAR=0
 despublicar() {
   [ "$DESPUBLICADO" -eq 1 ] && return 0
   DESPUBLICADO=1
+  [ "$PUBLICAR" -eq 1 ] || return 0
   # The board port is one per Mac: a listener that is not our receiver is another installation's, and so is its Serve rule.
   if [ -n "$(quien)" ] && [ "$(quien)" != "$NODO" ]; then
     decir "el puerto $PUERTO lo tiene otro receptor: no se toca su regla de serve."
     return 0
   fi
   # Only a rule that still sends the port to this receiver (no Funnel) is ours to remove.
-  if [ "$(tailscale serve status --json 2>/dev/null | node scripts/tablero-telefono.mjs serve --puerto "$PUERTO" 2>/dev/null)" != $'si\tsi\tno' ]; then
+  if [ "$(serve_estado)" != $'si\tsi\tno' ]; then
     decir "la regla de serve del puerto $PUERTO ya no apunta a esta puerta: no se toca."
     return 0
   fi
   if tailscale serve --http="$PUERTO" off >/dev/null 2>&1; then
+    rm -f "$MARCA"
     decir "regla de serve quitada (puerto $PUERTO)."
   else
     decir "⚠ NO se pudo quitar la regla de serve del puerto $PUERTO: sh ops/tablero.sh estado" >&2
@@ -114,6 +134,8 @@ if [ "$LISTO" -ne 1 ]; then
 fi
 
 # … recién ahora, publicar: SÓLO a la tailnet, SÓLO hacia 127.0.0.1, por HTTP.
+( umask 077 && printf '%s\n' "$PUERTO" > "$MARCA" )
+PUBLICAR=1
 if ! tailscale serve --bg --http="$PUERTO" "http://127.0.0.1:$PUERTO" >/dev/null 2>&1; then
   decir "serve NO publicó el puerto $PUERTO: se apaga el receptor." >&2
   kill -TERM "$NODO" 2>/dev/null

@@ -26,11 +26,12 @@ fi
 NODO=""; CAFF=""; PUBLICAR=0
 limpiar() {
   if [ "$PUBLICAR" = 1 ]; then
-    # Only a rule that still sends the port to this receiver is ours to remove.
-    if [ "$(serve_estado)" = $'si\tsi\tno' ]; then
+    # Only a rule that still sends the port to this receiver is ours to remove, and not once another process has taken the port: a
+    # listener that is not our (already gone) receiver is somebody else's, and so is the rule in front of it.
+    if [ "$(serve_estado)" = $'si\tsi\tno' ] && { [ -z "$(quien)" ] || [ "$(quien)" = "$NODO" ]; }; then
       tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || echo 'hogar: alarma al retirar Serve'
     else
-      echo 'hogar: la regla de Serve ya no es la de esta puerta; no se retira'
+      echo 'hogar: la regla de Serve no es de esta puerta (otro destino u otro proceso en el puerto); no se retira'
     fi
   fi
   [ -z "$CAFF" ] || kill "$CAFF" 2>/dev/null || true

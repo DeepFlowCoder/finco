@@ -3,7 +3,7 @@
 // name them); the literals below are typed on purpose and are the only place that pins them.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
@@ -329,7 +329,7 @@ const SERVE_DE_DOS_PUERTAS = JSON.stringify({ TCP: { 8094: { HTTP: true }, 8194:
 /** Stand-ins for launchctl, Serve, lsof and ps that keep their state in files, so a sequence of commands shows what each one changed. */
 function maquinaConDosPuertas(t, { comando = `node ${RAIZ}scripts/onboarding-formulario.mjs --hogar --puerto 0` } = {}) {
   const estado = mkdtempSync(join(TMP, "maquina-"));
-  for (const d of ["launchd", "serve", "escucha"]) mkdirSync(join(estado, d));
+  for (const d of ["launchd", "serve", "escucha", "cwd"]) mkdirSync(join(estado, d));
   const bin = join(estado, "bin");
   mkdirSync(bin);
   const programa = (nombre, cuerpo) => writeFileSync(join(bin, nombre), `#!/bin/sh\nE='${estado}'\n${cuerpo}\n`, { mode: 0o755 });
@@ -338,10 +338,13 @@ function maquinaConDosPuertas(t, { comando = `node ${RAIZ}scripts/onboarding-for
 "serve status --json") node -e 'const fs=require("fs");const p=fs.readdirSync(process.argv[1]);const o={TCP:{},Web:{}};for(const n of p){o.TCP[n]={HTTP:true};o.Web["mac-sint.tail0000.ts.net:"+n]={Handlers:{"/":{Proxy:fs.readFileSync(process.argv[1]+"/"+n,"utf8").trim()||"http://127.0.0.1:"+n}}}}console.log(JSON.stringify(o))' "$E/serve" ;;
 "serve --http="*" off") puerto="\${1#--http=}"; puerto="\${2#--http=}"; rm -f "$E/serve/$puerto" ;;
 *) exit 0 ;; esac`);
-  programa("lsof", `for a in "$@"; do case "$a" in -tiTCP:*) puerto="\${a#-tiTCP:}" ;; esac; done
+  // lsof answers as on the Mac: by port for the listener and by process for its working folder, so nothing leans on /proc.
+  programa("lsof", `anterior=""
+for a in "$@"; do case "$a" in -tiTCP:*) puerto="\${a#-tiTCP:}" ;; esac; [ "$anterior" = -p ] && pid="$a"; anterior="$a"; done
+case "$*" in *"-d cwd"*) [ -f "$E/cwd/$pid" ] || exit 1; echo "n$(cat "$E/cwd/$pid")"; exit 0 ;; esac
 [ -f "$E/escucha/$puerto" ] || exit 1
 pid="$(cat "$E/escucha/$puerto")"; estado="$(command -p ps -o stat= -p "$pid" | cut -c1)"; [ -n "$estado" ] && [ "$estado" != Z ] && echo "$pid"`);
-  programa("ps", `echo "${comando}"`);
+  programa("ps", `case "$*" in *comm=*) echo node ;; *) echo "${comando}" ;; esac`);
   // The receiver of a door: a process that answers 200 to a request that carries the household's session and 403 to any other.
   const abrir = async (fila, etiqueta, { cwd = process.cwd() } = {}) => {
     const guion = "const h=require('http');const s=h.createServer((q,r)=>{const ok=(q.headers.cookie||'').includes(process.argv[1]);r.statusCode=ok?200:403;r.end(ok?process.argv[2]:'no')});s.listen(0,'127.0.0.1',()=>console.log(s.address().port))";
@@ -351,6 +354,7 @@ pid="$(cat "$E/escucha/$puerto")"; estado="$(command -p ps -o stat= -p "$pid" | 
     writeFileSync(join(estado, "launchd", etiqueta), "");
     writeFileSync(join(estado, "serve", String(fila.puertoHogar)), "");
     writeFileSync(join(estado, "escucha", String(fila.puertoHogar)), String(hijo.pid));
+    writeFileSync(join(estado, "cwd", String(hijo.pid)), realpathSync(cwd));
     return hijo;
   };
   const responde = async (hijo, fila) => {
@@ -364,10 +368,10 @@ pid="$(cat "$E/escucha/$puerto")"; estado="$(command -p ps -o stat= -p "$pid" | 
   return { estado, abrir, hay, vivo, responde, correr };
 }
 
-test("coexistence: switching off the second household's door unloads, unpublishes and stops its own while the first keeps answering its own session", async (t) => {
+test("residual cleanup: switching off the second household's door (first run raises the alarm) unloads, unpublishes and stops its own while the first keeps answering its own session", async (t) => {
   const m = maquinaConDosPuertas(t);
   const casa = instalacionDe(A), padres = instalacionDe(B);
-  const hijoCasa = await m.abrir(casa, casa.etiquetas.hogar), hijoPadres = await m.abrir(padres, padres.etiquetas.hogar);
+  const hijoCasa = await m.abrir(casa, casa.etiquetas.hogar, { cwd: A }), hijoPadres = await m.abrir(padres, padres.etiquetas.hogar, { cwd: RAIZ.replace(/\/$/, "") });
   assert.equal(await m.responde(hijoCasa, casa), 200);
   assert.equal(await m.responde(hijoPadres, padres), 200);
   assert.equal(await m.responde(hijoCasa, padres), 403, "the first door does not know the second's session");
@@ -393,6 +397,15 @@ test("a receiver that carries this checkout's command but runs from another fold
   const r = m.correr(B, "apagar");
   assert.equal(r.status, 1);
   assert.equal(m.vivo(otraCopia), true, "a process whose folder is not this checkout's never receives the stop");
+});
+
+test("a listener whose command only contains this checkout's receiver command is not stopped, even from this checkout's folder", async (t) => {
+  const m = maquinaConDosPuertas(t, { comando: `strace -f node ${RAIZ}scripts/onboarding-formulario.mjs --hogar --puerto 0` });
+  const padres = instalacionDe(B);
+  const envuelto = await m.abrir(padres, padres.etiquetas.hogar, { cwd: RAIZ.replace(/\/$/, "") });
+  const r = m.correr(B, "apagar");
+  assert.equal(r.status, 1);
+  assert.equal(m.vivo(envuelto), true, "a command that merely contains ours never receives the stop");
 });
 
 test("a Serve rule that sends the port somewhere else is not removed even when nobody listens on it", (t) => {
@@ -438,8 +451,8 @@ test("with a damaged list a door that is already running can still be revoked an
 
 test("the board door is one per Mac: a receiver of another checkout is not ours to report, stop or unpublish, but this checkout's previous relative command is", () => {
   const SERVE = `case "$*" in "serve status --json") echo '{"TCP":{"8095":{"HTTP":true}},"Web":{"mac-sint.tail0000.ts.net:8095":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8095"}}}}}' ;; *) exit 0 ;; esac`;
-  const correr = (nombre, ps, cwd, sub) => {
-    const f = aparatosFalsos(nombre, { lsof: `case "$*" in *-Fn*) echo "n${cwd}" ;; *) echo 999999 ;; esac`, ps: `echo "${ps}"`, launchctl: "exit 113", tailscale: SERVE });
+  const correr = (nombre, ps, cwd, sub, exe = "node") => {
+    const f = aparatosFalsos(nombre, { lsof: `case "$*" in *-Fn*) echo "n${cwd}" ;; *) echo 999999 ;; esac`, ps: `case "$*" in *comm=*) echo ${exe} ;; *) echo "${ps}" ;; esac`, launchctl: "exit 113", tailscale: SERVE });
     const datos = join(TMP, `tablero-${nombre}`);
     mkdirSync(datos, { recursive: true });
     const r = spawnSync("bash", [join(RAIZ, "ops", "tablero.sh"), sub], { cwd: RAIZ, encoding: "utf8", timeout: 60000,
@@ -469,6 +482,10 @@ test("the board door is one per Mac: a receiver of another checkout is not ours 
   assert.match(otroVolumen.r.stdout, /OCUPADO POR OTRO/, "a copy on another volume whose path ends like this checkout's is not this checkout");
   const absolutoOtraCarpeta = correr("tablero-absoluto-otro-cwd", `node ${RAIZ.replace(/\/$/, "")}/scripts/onboarding-formulario.mjs --tablero --puerto 8095`, "/otra/carpeta", "estado");
   assert.match(absolutoOtraCarpeta.r.stdout, /OCUPADO POR OTRO/, "the absolute command counts only when the process also runs from this checkout");
+  const otroPrograma = correr("tablero-otro-programa", `node ${RAIZ.replace(/\/$/, "")}/scripts/onboarding-formulario.mjs --tablero --puerto 8095`, RAIZ.replace(/\/$/, ""), "estado", "ruby");
+  assert.match(otroPrograma.r.stdout, /OCUPADO POR OTRO/, "this checkout's script name and folder are not enough: the program must be node");
+  const envuelto = correr("tablero-envuelto", `strace -f node ${RAIZ.replace(/\/$/, "")}/scripts/onboarding-formulario.mjs --tablero --puerto 8095`, RAIZ.replace(/\/$/, ""), "estado");
+  assert.match(envuelto.r.stdout, /OCUPADO POR OTRO/, "a command that merely contains ours is not the process we started");
   const ajeno = correr("tablero-relativo-ajeno", "node scripts/onboarding-formulario.mjs --tablero --puerto 8095", "/otra/carpeta", "estado");
   assert.match(ajeno.r.stdout, /OCUPADO POR OTRO/, "the same relative command from another folder is not ours");
 });

@@ -65,7 +65,9 @@ async function encenderYMirar({ app, carpeta, puerto, fetchFn, codigoDeFallo, tm
   if (puerto) extra.PUERTO_APP = String(puerto);
   // The rehearsal copy is a folder the Mac's list does not know: once row 1 belongs to the real household the copy would be refused its
   // row. It gets a list of its own (absent: row 1's names on the rehearsal port); the real household keeps the Mac's list.
-  if (ensayo) extra.FC_LISTA_INSTALACIONES = join(tmp, "lista-de-ensayo", "instalaciones.json");
+  // It also reads no plist and asks launchd nothing: with no entry it reads as row 1 and would look at the real first household's services.
+  if (ensayo) crearCarpetaPrivada(join(tmp, "casa-de-ensayo"));
+  if (ensayo) Object.assign(extra, { FC_LISTA_INSTALACIONES: join(tmp, "lista-de-ensayo", "instalaciones.json"), FC_ENSAYO_DE_VERSION: "1", HOME: join(tmp, "casa-de-ensayo") });
   const env = entornoDe(extra);
   const salida = join(tmp, "servidor.out");
   const fd = openSync(salida, "w");

@@ -12,6 +12,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { join } from "node:path";
+import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { instalacionDe } from "../instalaciones-hogar.mjs";
 import { leerPersonas, abrirEnrolamiento, sesionesDeHogar, revocarHogar, PUERTO_HOGAR } from "../hogar-disco.mjs";
@@ -33,19 +34,23 @@ const TOPE_DE_INSTALAR_MS = 60000;
 // Los motivos de abrir la ventana que la pantalla nombra; cualquier otro se dice como «ventana-no-abierta».
 const MOTIVOS_DE_VENTANA = ["persona-desconocida", "ventana-no-abierta", "persona-en-lectura"];
 // El receptor del hogar se arranca con la bandera `--hogar`; el programa que la lleva es el nuestro.
-// A listener is the door's receiver only when it runs this copy's own script with that flag: the flag alone is also what another
-// installation's receiver carries.
-const GUION_DEL_RECEPTOR = join(RAIZ_DEL_CODIGO, RECEPTOR_EXENTO[0]);
-const esElReceptor = (comando) => comando.includes(` ${GUION_DEL_RECEPTOR} `) && /\s--hogar(\s|$)/.test(comando);
+// A listener is the door's receiver only when it runs the script of the installation that row names, with that flag: the flag alone
+// is also what another installation's receiver carries. This copy's folder is the default; another row's comes from the Mac's list.
+const guionesDe = (carpeta) => {
+  const lugares = new Set([carpeta]);
+  try { lugares.add(realpathSync(carpeta)); } catch { /* an absent folder runs nothing */ }
+  return [...lugares].map((c) => join(c, RECEPTOR_EXENTO[0]));
+};
+const esElReceptor = (comando, guiones) => guiones.some((g) => comando.includes(` ${g} `)) && /\s--hogar(\s|$)/.test(comando);
 const NOMBRE_DE_LA_TAILNET = /\s--tailnet-host\s+([A-Za-z0-9][A-Za-z0-9.-]*[A-Za-z0-9])(\s|$)/;
 
 /**
- * ¿Quién escucha en el puerto del hogar? `encendida` si es el receptor del hogar; `ocupada` si es otro
+ * ¿Quién escucha en el puerto del hogar? `encendida` si es el receptor del hogar de `carpeta` (por omisión, esta copia); `ocupada` si es otro
  * programa (se nombra); `apagada` si nadie; `desconocida` si no se pudo mirar. Nunca mata nada.
  * Encendida trae también `host`: el nombre de la Mac en la tailnet con que se arrancó el receptor (su
  * `--tailnet-host`), la fuente del QR que no depende de que Tailscale conteste ahora.
  */
-export async function puertaDelHogar(run = correr, puerto = PUERTO_HOGAR) {
+export async function puertaDelHogar(run = correr, puerto = PUERTO_HOGAR, carpeta = RAIZ_DEL_CODIGO) {
   let pids;
   try {
     const { stdout } = await run("lsof", ["-nP", "-t", `-iTCP:${puerto}`, "-sTCP:LISTEN"], { timeout: 3000 });
@@ -57,7 +62,10 @@ export async function puertaDelHogar(run = correr, puerto = PUERTO_HOGAR) {
   if (!pids.length) return { estado: "apagada", programa: null };
   try {
     const comandos = await Promise.all(pids.map(async (p) => (await run("ps", ["-o", "command=", "-p", p], { timeout: 3000 })).stdout.trim()));
-    const receptor = comandos.find(esElReceptor);
+    // Another row whose folder the list does not name cannot be told from a stranger: «desconocida», never a false «ocupada».
+    if (carpeta === null) return { estado: "desconocida", programa: null };
+    const guiones = guionesDe(carpeta);
+    const receptor = comandos.find((c) => esElReceptor(c, guiones));
     if (receptor) return { estado: "encendida", programa: null, host: NOMBRE_DE_LA_TAILNET.exec(receptor)?.[1] ?? null };
     const nombre = comandos[0].split(/\s+/)[0].split("/").pop();
     return { estado: "ocupada", programa: nombre || null };

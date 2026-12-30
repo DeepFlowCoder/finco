@@ -1,15 +1,16 @@
 import { fileURLToPath } from "node:url";
 // Stand-ins for the three programs the «Lo que sale de esta Mac» panel asks (`lsof`, `ps`, `tailscale serve status --json`), so a test follows the
 // readers to every row on synthetic answers and this Mac's processes and network are never asked. Used through `ctx.aparatos.correr`.
-// The household door is recognised by this copy's own script path, as `ps` prints it for a program started from here.
+// A household door is recognised by the script of its installation's folder, as `ps` prints it. By default the receiver runs from this copy.
 const guion = fileURLToPath(new URL("../../scripts/onboarding-formulario.mjs", import.meta.url));
 const fallo = (code) => Object.assign(new Error(`utilería: salida ${code}`), { code, stdout: "" });
 
 /**
  * `escuchaTablero`: `nadie` (lsof exits 1), `receptor` (our `--tablero` receiver), `otro` (another program) or `error` (lsof fails).
+ * `carpetas`: by door port, the installation folder whose script that door's receiver runs (default: this copy's).
  * `serve`: the text `tailscale serve status --json` prints, `""` for no rules, or `null` when the program fails.
  */
-export function redDeUtileria({ escuchaHogar = "nadie", escuchaTablero = "nadie", escuchaHogar2 = "nadie", serve = "" } = {}) {
+export function redDeUtileria({ escuchaHogar = "nadie", escuchaTablero = "nadie", escuchaHogar2 = "nadie", serve = "", carpetas = {} } = {}) {
   const listeners = [["8094", "4241", escuchaHogar, "--hogar"], ["8095", "4242", escuchaTablero, "--tablero"], ["8194", "4243", escuchaHogar2, "--hogar"]];
   return async (program, args) => {
     const command = [program, ...args].join(" ");
@@ -19,7 +20,7 @@ export function redDeUtileria({ escuchaHogar = "nadie", escuchaTablero = "nadie"
         if (listener === "error") throw fallo(2);
         return { stdout: `${pid}\n` };
       }
-      if (command === `ps -o command= -p ${pid}`) return { stdout: listener === "receptor" ? `node ${mode === "--hogar" ? guion : "scripts/onboarding-formulario.mjs"} ${mode} --puerto ${port}\n` : `python3 -m http.server ${port}\n` };
+      if (command === `ps -o command= -p ${pid}`) return { stdout: listener === "receptor" ? `node ${mode !== "--hogar" ? "scripts/onboarding-formulario.mjs" : carpetas[port] ? `${carpetas[port]}/scripts/onboarding-formulario.mjs` : guion} ${mode} --puerto ${port}\n` : `python3 -m http.server ${port}\n` };
     }
     if (command === "tailscale serve status --json" && serve !== null) return { stdout: serve };
     throw fallo(2);

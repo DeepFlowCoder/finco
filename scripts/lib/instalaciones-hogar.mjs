@@ -187,6 +187,14 @@ export function instalacionDe(carpeta, { ruta = rutaDeLaLista() } = {}) {
   return { ...FILA_POR_OMISION, nombre: null };
 }
 
+/**
+ * The folder the list gives to a row, or `null` when no entry holds it (row 1 of an old installation has none). It reads only the
+ * Mac's list, never the household that folder holds, so a window can recognise another row's receiver by where its code runs.
+ */
+export function carpetaDeFila(fila, { ruta = rutaDeLaLista() } = {}) {
+  return leerLista(ruta).find((x) => x.fila === fila)?.carpeta ?? null;
+}
+
 /** The web name of an installation: row 1's is «finco»; another row adds the household's own name so two icons are told apart. */
 export const nombreWebDe = (inst) => (inst.fila === 1 || !inst.nombre ? inst.nombreWeb : `${inst.nombreWeb} · ${inst.nombre}`);
 

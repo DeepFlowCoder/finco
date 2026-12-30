@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { registrarInstalacion } from "./instalaciones-hogar.mjs";
 import { sembrarHogar, HOY } from "../../tests/fixtures/tablero-hogar/sembrar.mjs";
 import { entornoConLaunchctlDeUtileria } from "../../tests/herramientas/launchctl-de-utileria.mjs";
 import { manejar } from "./app-local/app.mjs";
@@ -103,9 +104,20 @@ test("the panel is read-only: no form, no button, no input; its only way out is 
   assert.deepEqual(enlaces, filas.map((s) => s.cambio.ruta).filter((r) => r !== null));
 });
 
-async function conRegistro(puerta, fn, { escuchaTablero = "nadie", escuchaHogar2 = "nadie", serve = "", junta = false, sembrar = () => {} } = {}) {
+async function conRegistro(puerta, fn, { escuchaTablero = "nadie", escuchaHogar2 = "nadie", serve = "", junta = false, sembrar = () => {}, hogares = null, carpetaAjena = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "salidas-"));
+  const antes = process.env.FC_LISTA_INSTALACIONES;
   try {
+    // `hogares`: the Mac's list for this case, `{ "yo": row of the window opened, "otra": row of the other installation }`.
+    let otra = null;
+    if (hogares) {
+      otra = mkdtempSync(join(tmpdir(), "salidas-otra-"));
+      const lista = join(mkdtempSync(join(tmpdir(), "salidas-lista-")), "instalaciones.json");
+      mkdirSync(dirname(lista), { recursive: true, mode: 0o700 });
+      registrarInstalacion(lista, { carpeta: dir, nombre: "Hogar uno", fila: hogares.yo });
+      registrarInstalacion(lista, { carpeta: otra, nombre: "Hogar dos", fila: hogares.otra });
+      process.env.FC_LISTA_INSTALACIONES = lista;
+    }
     await sembrarHogar(join(dir, "l.sqlite"), { raiz: RAIZ, variante: "completo" });
     const entorno = entornoConLaunchctlDeUtileria(dir);
     if (junta) writeFileSync(join(dir, "bin-utileria", "launchctl"), '#!/bin/sh\ncase "$*" in "print gui/501/com.finanzas-control.cfo-junta") exit 0 ;; "print "*) exit 113 ;; *) exit 1 ;; esac\n');
@@ -113,11 +125,14 @@ async function conRegistro(puerta, fn, { escuchaTablero = "nadie", escuchaHogar2
       rutas: { db: join(dir, "l.sqlite"), local: join(dir, "local.json"), store: join(dir, "recl.json"), sesion: join(dir, "ses.json"), taxonomia: join(RAIZ, "taxonomy.json") },
       raiz: dir, bitacora: join(dir, "asesor"), hoy: HOY, apagar() {},
       agentes: { home: entorno.HOME, carpeta: RAIZ, env: { PATH: entorno.PATH }, uid: 501, node: process.execPath, sitiosDeClaude: [], dirAsesor: join(dir, "asesor") },
-      aparatos: { correr: redDeUtileria({ escuchaHogar: { encendida: "receptor", apagada: "nadie", ocupada: "otro", desconocida: "error" }[puerta], escuchaTablero, escuchaHogar2, serve }), nombreTailnet: async () => ({ nombre: "mac-sint.ejemplo.invalid", motivo: null }), cuentaPropia: async () => null, ahora: () => new Date("2026-10-06T18:00:00Z") },
+      aparatos: { correr: redDeUtileria({ escuchaHogar: { encendida: "receptor", apagada: "nadie", ocupada: "otro", desconocida: "error" }[puerta], escuchaTablero, escuchaHogar2, serve, carpetas: otra ? { [hogares.otra === 2 ? 8194 : 8094]: carpetaAjena ? "/opt/otra-copia" : otra } : {} }), nombreTailnet: async () => ({ nombre: "mac-sint.ejemplo.invalid", motivo: null }), cuentaPropia: async () => null, ahora: () => new Date("2026-10-06T18:00:00Z") },
     };
     sembrar(dir);
     await fn(await manejar({ metodo: "GET", ruta: RUTAS.registro, consulta: {}, cuerpo: {}, ctx }));
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  } finally {
+    if (antes === undefined) delete process.env.FC_LISTA_INSTALACIONES; else process.env.FC_LISTA_INSTALACIONES = antes;
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 const panelDe = (html) => /<div id="lo-que-sale">[\s\S]*?<\/section>\s*<\/div>|<div id="lo-que-sale">[\s\S]*?<\/div>/.exec(html)?.[0] ?? "";
 
@@ -238,12 +253,32 @@ test("the second household's door is read from its own port (8194): listener and
     const panel = panelDe(r.cuerpo);
     assert.equal(estadoDeFila(panel, "puerta-del-hogar"), "Apagada");
     assert.equal(estadoDeFila(panel, "puerta-del-hogar-2"), "Abierta: los teléfonos pueden pedir; sale algo sólo cuando piden");
-  }, { escuchaHogar2: "receptor", serve: serveDeUtileria({ hogar2: true }) });
+  }, { escuchaHogar2: "receptor", serve: serveDeUtileria({ hogar2: true }), hogares: { yo: 1, otra: 2 } });
   await conRegistro("encendida", (r) => {
     const panel = panelDe(r.cuerpo);
     assert.equal(estadoDeFila(panel, "puerta-del-hogar"), "Abierta: los teléfonos pueden pedir; sale algo sólo cuando piden");
     assert.equal(estadoDeFila(panel, "puerta-del-hogar-2"), "Apagada");
   }, { serve: serveDeUtileria({ hogar: true }) });
+});
+
+test("each window reads the OTHER door by the folder the Mac's list gives that row: a properly published door is never «desconocida» from the other window", async () => {
+  const ABIERTA = "Abierta: los teléfonos pueden pedir; sale algo sólo cuando piden";
+  // The window is row 1; row 2's receiver runs the script of its own folder.
+  await conRegistro("encendida", (r) => {
+    const panel = panelDe(r.cuerpo);
+    assert.equal(estadoDeFila(panel, "puerta-del-hogar"), ABIERTA);
+    assert.equal(estadoDeFila(panel, "puerta-del-hogar-2"), ABIERTA);
+  }, { escuchaHogar2: "receptor", serve: serveDeUtileria({ hogar: true, hogar2: true }), hogares: { yo: 1, otra: 2 } });
+  // The window is row 2; row 1's receiver runs the script of the other folder.
+  await conRegistro("encendida", (r) => {
+    const panel = panelDe(r.cuerpo);
+    assert.equal(estadoDeFila(panel, "puerta-del-hogar-2"), ABIERTA);
+    assert.equal(estadoDeFila(panel, "puerta-del-hogar"), ABIERTA);
+  }, { escuchaHogar2: "receptor", serve: serveDeUtileria({ hogar: true, hogar2: true }), hogares: { yo: 2, otra: 1 } });
+  // A receiver of the other row that runs from a folder the list does not name is a stranger's program, not that door.
+  await conRegistro("apagada", (r) => {
+    assert.notEqual(estadoDeFila(panelDe(r.cuerpo), "puerta-del-hogar-2"), ABIERTA);
+  }, { escuchaHogar2: "receptor", serve: serveDeUtileria({ hogar2: true }), hogares: { yo: 1, otra: 2 }, carpetaAjena: true });
 });
 
 test("a phone of the hogar door and the version offers reach their rows with their own dates", async () => {

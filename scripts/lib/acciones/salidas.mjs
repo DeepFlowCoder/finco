@@ -10,7 +10,7 @@ import { PUERTO_TABLERO, RUTAS_TABLERO, estadoDeServe, esReceptorDelTablero, est
 import { leerSesiones } from "../sesiones-disco.mjs";
 import { aparatos, puertaDelHogar } from "./aparatos.mjs";
 import { estadoDeLaEtiqueta } from "../agentes-disco.mjs";
-import { FILAS_DE_HOGAR, instalacionDe } from "../instalaciones-hogar.mjs";
+import { FILAS_DE_HOGAR, instalacionDe, carpetaDeFila } from "../instalaciones-hogar.mjs";
 import { novedades } from "./novedades.mjs";
 
 const correr = promisify(execFile);
@@ -75,7 +75,10 @@ function usoDelTablero(ctx) {
 async function estadoDeLaPuerta(fila, propia, escuchaPropia, serve, deps) {
   let escucha = escuchaPropia;
   if (fila.fila !== propia.fila) {
-    try { escucha = ESCUCHA_DEL_HOGAR[(await puertaDelHogar(deps.correr, fila.puertoHogar)).estado] ?? "?"; } catch { escucha = "?"; }
+    try {
+      const carpeta = carpetaDeFila(fila.fila);
+      escucha = ESCUCHA_DEL_HOGAR[(await puertaDelHogar(deps.correr, fila.puertoHogar, carpeta)).estado] ?? "?";
+    } catch { escucha = "?"; }
   }
   return estadoDeUnaPuerta(escucha, serve[fila.puertoHogar]);
 }

@@ -112,7 +112,10 @@ test("sintaxis: `apagar` COMPRUEBA (nadie escucha y serve no nombra el puerto) y
   assert.match(a, /launchctl bootout "\$DOMINIO\/\$ETIQUETA"/);
   assert.ok(a.indexOf("$(nuestros)") > a.indexOf("bootout") && a.indexOf("$(publicado)") > a.indexOf("bootout"), "se comprueba DESPUÉS del bootout");
   assert.match(a, /return "\$fallo"/);
-  assert.match(CODIGO, /"node \$RAIZ\/scripts\/onboarding-formulario\.mjs --tablero"\*\|\*" \$RAIZ\/scripts\/onboarding-formulario\.mjs --tablero"\*\|"node scripts\/onboarding-formulario\.mjs --tablero"\*\)\s+\[ "\$\(cwd_de "\$pid"\)" = "\$RAIZ" \]/, "nuestros() recognizes the door by its command line, and only for a process that runs from this checkout")
+  const n = CODIGO.slice(CODIGO.indexOf("nuestros() {"), CODIGO.indexOf("cargado() {"));
+  assert.match(n, /\[ "\$\(cwd_de "\$pid"\)" = "\$RAIZ" \] \|\| continue/, "the process runs from this checkout's folder");
+  assert.match(n, /\[ "\$\{exe##\*\/\}" = node \] \|\| continue/, "its executable is node");
+  assert.doesNotMatch(n, /\*" \$RAIZ|\*"\/node/, "a fragment of the command line is not an identity");
   const e = CODIGO.slice(CODIGO.indexOf("  estado)"), CODIGO.indexOf("  sesiones)"));
   for (const alarma of ["regla COLGANTE", "OCUPADO POR OTRO", "FUNNEL ENCENDIDO", "NO apunta a 127.0.0.1"]) assert.ok(e.includes(alarma), alarma);
   assert.match(e, /exit "\$ALARMA"/);
@@ -435,6 +438,29 @@ test("EN VIVO: instalar → la puerta permanente guard por guard → apagar COMP
   }
 });
 
+test("EN VIVO: una regla del puerto compartido sin registro de esta instalación no se pisa ni se quita; la propia que quedó sí se recupera", async () => {
+  const a = await arnes();
+  try {
+    writeFileSync(a.stubs.pub, String(a.puerto));
+    writeFileSync(a.stubs.destino, `http://127.0.0.1:${a.puerto}`);
+    // Somebody else's publication (or one whose owner cannot be proved): the wrapper refuses and touches nothing.
+    const ajeno = spawnSync("bash", [ENVOLTORIO], { env: a.env, encoding: "utf8", timeout: 30000 });
+    assert.notEqual(ajeno.status, 0);
+    assert.match(ajeno.stderr, /no consta como de esta instalación/);
+    assert.doesNotMatch(a.ts(), /serve --bg|serve --http=\d+ off/);
+    assert.ok(existsSync(a.stubs.pub), "the rule stays");
+    // The same rule with the record this installation wrote when it published: the port is free, so it takes it back and publishes.
+    mkdirSync(a.env.FC_TABLERO_DIR, { recursive: true });
+    writeFileSync(join(a.env.FC_TABLERO_DIR, "publicada"), String(a.puerto));
+    const env = spawn("bash", [ENVOLTORIO], { env: a.env });
+    try {
+      for (let i = 0; i < 100 && !(listeners(a.puerto) && /serve --bg/.test(a.ts())); i++) await dormir(100);
+      assert.match(a.ts(), /serve --http=\d+ off[\s\S]*serve --bg/, "the residual rule is removed before publishing again");
+    } finally { env.kill("SIGTERM"); await new Promise((r) => env.on("exit", r)); }
+    assert.ok(!existsSync(join(a.env.FC_TABLERO_DIR, "publicada")), "the record goes with the rule");
+  } finally { a.limpiar(); }
+});
+
 test("EN VIVO: si el receptor CAE (kill -9), el trap del envoltorio despublica: la regla no queda colgando", async () => {
   const a = await arnes();
   const env = spawn("bash", [ENVOLTORIO], { env: a.env });
@@ -475,8 +501,14 @@ test("EN VIVO: estado ALARMA ante una regla COLGANTE y ante Funnel; un trap que 
     const ajena = a.sh("apagar");
     assert.equal(ajena.status, 1);
     assert.match(ajena.stderr, /otro destino/);
-    // apagar con una regla propia que no se va: lo dice y sale ≠ 0
+    // a rule on the right destination with no record that this installation published it is of an owner that cannot be proved
     writeFileSync(a.stubs.destino, `http://127.0.0.1:${a.puerto}`);
+    const sinMarca = a.sh("apagar");
+    assert.equal(sinMarca.status, 1);
+    assert.match(sinMarca.stderr, /no es esta puerta/);
+    // apagar con una regla propia (la que esta instalación anotó) que no se va: lo dice y sale ≠ 0
+    mkdirSync(a.env.FC_TABLERO_DIR, { recursive: true });
+    writeFileSync(join(a.env.FC_TABLERO_DIR, "publicada"), String(a.puerto));
     const ap = a.sh("apagar");
     assert.equal(ap.status, 1);
     assert.match(ap.stderr, /COLGANTE tras el apagado/);
