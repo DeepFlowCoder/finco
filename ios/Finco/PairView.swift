@@ -77,6 +77,8 @@ struct PairView: View {
     }
 
     private func submit() {
+        // A reason from an earlier try would hide the one this try gets from the Keychain.
+        problem = nil
         do {
             model.enter(try Pairing.typed(code: code, address: address))
         } catch PairingError.invalidAddress {
