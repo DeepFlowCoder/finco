@@ -15,7 +15,7 @@ import { crearPunto, listarPuntos } from "./restauracion-disco.mjs";
 import { hoyLocal } from "./fecha-local.mjs";
 import { checkCode, MANIFEST_IN_FOLDER } from "./app-code-manifest.mjs";
 import { manejar } from "./app-local/app.mjs";
-import { CSP_APP_LOCAL, RUTAS, RUTAS_CSV_ACTIVIDAD } from "./app-local/contrato.mjs";
+import { CSP_APP_LOCAL, RUTAS, RUTAS_CSV_ACTIVIDAD, RUTA_DE_ENTRADA_TELEFONO } from "./app-local/contrato.mjs";
 import { TOPE_DEL_CUERPO } from "./recepcion-pdf.mjs";
 import { cancelarEjecuciones } from "./verificar-receptor.mjs";
 import { paginaEntradaHogar, caraDelHogar } from "./hogar-pantalla.mjs";
@@ -177,7 +177,7 @@ export function crearManejadorHogar({ config, apagar, despachar = manejar, quien
     catch { return negar("sesiones-no-disponibles"); }
     if (!s.ok) return negar(s.motivo);
     marcarUso(config.raiz);
-    if (s.cookie) return { codigo: 303, cuerpo: "", cabeceras: { "set-cookie": s.cookie, location: permiso.sesion === "salir" ? "/entrar" : "/tablero" } };
+    if (s.cookie) return { codigo: 303, cuerpo: "", cabeceras: { "set-cookie": s.cookie, location: permiso.sesion === "salir" ? "/entrar" : RUTA_DE_ENTRADA_TELEFONO } };
     // `soloJuicio`: el servidor pide la identidad ANTES de leer un cuerpo grande; null = puede subir.
     if (soloJuicio) return null;
     if (ruta === "/favicon.ico") return { codigo: 204, cuerpo: "" };

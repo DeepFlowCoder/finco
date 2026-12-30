@@ -1,0 +1,85 @@
+// «Tus tarjetas»: the phone's one page. PURE. It judges nothing and adds no list: the open cards are `filasAbiertas`
+// (`por-decidir.mjs`) with no cap, plus the board's headline as a notice; this module only puts them in order, says whom each
+// waits for and joins the done ones with who resolved them.
+import { JUECES } from "../asuntos-cfo.mjs";
+import { titularDeDato } from "../pendientes-datos.mjs";
+import { asuntosPagados } from "./por-decidir.mjs";
+import { pesosRedondos } from "../pagina-local.mjs";
+import { RUTAS } from "./contrato.mjs";
+
+const NOMBRE_DE_LA_CUENTA_DEL_HOGAR = "Cuenta del hogar";
+const SIN_TITULAR = "Sin titular declarado";
+const SIN_AUTOR = "No se registró quién";
+const JUEZ_DEL_TABLERO = "Tablero del hogar";
+
+/**
+ * The order the person reads them in: what falls due, by its date; then what asks for something with no date; then what asks
+ * them to decide; then notices, which ask for nothing. `filasAbiertas` already puts notices last; the stable sort keeps the
+ * order its judges gave inside each group.
+ */
+const grupo = (t) => (t.aviso ? 3 : t.vence ? 0 : t.etiqueta === "Decide tú" ? 2 : 1);
+export const ordenarTarjetas = (tarjetas) => tarjetas.map((t, i) => [t, i])
+  .sort(([a, i], [b, j]) => grupo(a) - grupo(b) || (grupo(a) === 0 ? a.vence.localeCompare(b.vence) : 0) || i - j).map(([t]) => t);
+
+/**
+ * `titulares`: a Map «entidad|etiqueta» → `titularDeDato`'s answer, read from the ledger, or null when it could not be read.
+ * A card with no account (a doubtful category, the statements) is the household's; a payment whose holder is not declared says
+ * so rather than being given to somebody.
+ */
+export function conEspera(tarjetas, titulares) {
+  return tarjetas.map((t) => {
+    if (!t.cuenta) return { ...t, espera: { estado: "hogar", persona: null } };
+    const d = titulares?.get(`${t.cuenta.entidad}|${t.cuenta.etiqueta}`);
+    return { ...t, espera: d ?? { estado: "por-asignar", persona: null } };
+  });
+}
+
+export const textoDeEspera = (e) => (e.estado === "persona" ? `Espera a ${e.persona}` : e.estado === "por-asignar" ? SIN_TITULAR : NOMBRE_DE_LA_CUENTA_DEL_HOGAR);
+
+/** The holder of each card or loan, read once from the ledger rows. */
+export function mapaDeTitulares({ tarjetas, prestamos, participantes }) {
+  const m = new Map();
+  for (const [entidad, filas] of [["tarjeta", tarjetas], ["prestamo", prestamos]]) {
+    for (const f of filas ?? []) m.set(`${entidad}|${f.etiqueta}`, titularDeDato(f, participantes ?? []));
+  }
+  return m;
+}
+
+/**
+ * The board's headline as a notice card: what the board says first, with nothing the board does not say. Without the day's
+ * free amount (a gap, not a zero) there is no card.
+ */
+export function avisoDelTablero(t) {
+  const d = t?.hoy_?.diario;
+  const [min, max] = [d?.minimo?.centavos, d?.maximo?.centavos];
+  if (!Number.isInteger(min) || !Number.isInteger(max)) return null;
+  const agotado = Number.isInteger(d.disponible?.centavos) && d.disponible.centavos <= 0;
+  const enDeficit = agotado && min <= 0 && max <= 0;
+  const dicho = enDeficit
+    ? (Math.abs(max) < 50 ? "Ya no hay libre en esta quincena" : `Te pasas entre ${pesosRedondos(-max)} y ${pesosRedondos(-min)} por día`)
+    : `Entre ${pesosRedondos(min)} y ${pesosRedondos(max)} por día`;
+  return {
+    id: "tablero|titular", fuente: "tablero", etiqueta: "Aviso", titulo: enDeficit ? "Ya no hay libre para gastar" : "Hoy puedes gastar en lo libre",
+    juez: JUEZ_DEL_TABLERO, detalle: `${dicho} · calculado por el tablero con tus movimientos del mes`, aviso: true,
+    acciones: [{ tipo: "ir", texto: "Abrir el tablero", href: RUTAS.tablero }],
+  };
+}
+
+/**
+ * What was resolved, newest first: payments the person marked (their mark still stands, so «Deshacer» still applies), category
+ * answers given on a card, and matters whose judge stopped saying them. Who resolved is the journal's; a payment marked before
+ * the journal, or from the terminal, says it was not recorded, and a matter closed by its judge names the judge.
+ * `diario` is `{ok, hechas}` from `leerHechas`; `ok:false` means the journal could not be read.
+ */
+export function componerHechas({ asuntos, diario }) {
+  const anotadas = diario?.ok ? diario.hechas : [];
+  const sinLeer = !diario?.ok;
+  const quienDe = (h) => (h ? h.quien : sinLeer ? "No se pudo leer quién" : SIN_AUTOR);
+  const pagos = asuntosPagados(asuntos).map((a) => {
+    const h = anotadas.find((x) => x.tipo === "pago" && x.marca === a.pagado.marca);
+    return { id: a.id, titulo: `Pagaste ${a.pagado.etiqueta}`, detalle: a.nota, quien: quienDe(h), dia: h?.dia ?? null, orden: h?.en ?? "", deshacer: { marca: a.pagado.marca } };
+  });
+  const categorias = anotadas.filter((h) => h.tipo === "categoria").map((h) => ({ id: h.id, titulo: h.titulo, detalle: null, quien: h.quien, dia: h.dia, orden: h.en, deshacer: null }));
+  const porJuez = (asuntos ?? []).filter((a) => a.estado === "hecho" && !a.pagado).map((a) => ({ id: a.id, titulo: a.titulo, detalle: a.nota, quien: JUECES[a.juez], dia: a.fecha ?? null, orden: a.fecha ?? "", deshacer: null }));
+  return [...pagos, ...categorias, ...porJuez].sort((a, b) => b.orden.localeCompare(a.orden)).map(({ orden, ...h }) => h);
+}

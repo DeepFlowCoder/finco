@@ -16,7 +16,7 @@
 
 import { readFileSync, existsSync } from "node:fs";
 import { abrirLedgerLectura, tablaExiste, leerIngresos, leerTarjetas, leerPrestamos, leerCuentas } from "../ledger.mjs";
-import { RUTAS, RUTAS_DE_ENTRADA, RUTA_DE_ENTRADA } from "./contrato.mjs";
+import { RUTAS, RUTAS_DE_ENTRADA, RUTA_DE_ENTRADA, RUTA_DE_ENTRADA_TELEFONO } from "./contrato.mjs";
 import { validarTaxonomia } from "../categorizar.mjs";
 import { localVacio, validarLocal } from "../categorizacion-local.mjs";
 import { normalizarStore } from "../reclasificacion.mjs";
@@ -43,12 +43,12 @@ export const GLOSAS_DE_INSUMOS = Object.freeze({
 });
 
 /**
- * A dónde lleva `/entrar`: el destino pedido si es de la lista cerrada (si no, el tablero), salvo que el
+ * A dónde lleva `/entrar`: el destino pedido si es de la lista cerrada (si no, el tablero; en un teléfono, «Tus tarjetas»), salvo que el
  * libro esté recién creado: el tablero no tendría qué mostrar y se entra por «Tu registro».
  */
-export function destinoDeEntrada(destino, rutaDb) {
-  const entra = RUTAS_DE_ENTRADA.includes(destino) ? destino : RUTA_DE_ENTRADA;
-  return (entra === RUTAS.tablero || entra === RUTAS.portada) && libroSinMovimientos(rutaDb) ? RUTAS.registro : entra;
+export function destinoDeEntrada(destino, rutaDb, { telefono = false } = {}) {
+  const entra = RUTAS_DE_ENTRADA.includes(destino) ? destino : telefono ? RUTA_DE_ENTRADA_TELEFONO : RUTA_DE_ENTRADA;
+  return [RUTAS.tablero, RUTAS.portada, RUTAS.tarjetas].includes(entra) && libroSinMovimientos(rutaDb) ? RUTAS.registro : entra;
 }
 
 /**

@@ -15,7 +15,6 @@ import { RUTAS } from "./app-local/contrato.mjs";
 const page = cfoPages().empty;
 const VIEWS = [
   { view: "top bar", html: page, width: 1280, height: 820, link: `.cabeza a.destino[href="${RUTAS.cfo}"]` },
-  { view: "phone tab bar", html: page, width: 390, height: 844, link: `.tabbar a[href="${RUTAS.cfo}"]` },
 ];
 
 // Keyboard focus stands for a pointer too: one rule moves the icon for `:hover` and `:focus-visible`, and a frame

@@ -4,6 +4,7 @@ import { fechaConAnio } from "../../fecha-palabras.mjs";
 import { CARA_DE_MARCA, MOTIVO_DE_RETIRO, POR_DE_MARCA } from "../../pagos-palabras.mjs";
 import { pagosHechos } from "../../acciones/pagos-hechos.mjs";
 import { atribucionDelConflicto } from "../../escritura-real.mjs";
+import { anotarResuelta } from "../hogar-de-tarjetas.mjs";
 import { base, codigoDe, dibujar as dibujarComun, glosa, hueco, rechazo } from "./comun.mjs";
 
 /** Las rutas del acto: las de la app más la RAÍZ de la cobertura y del presupuesto (la de `ctx`, como `/tablero`). */
@@ -108,6 +109,8 @@ async function guardarPago(cuerpo, { ctx, hoy, ejecutar }, retirar) {
   const acuse = await pagosHechos.aplicar(plan, { token: cuerpo.token }, ejecutar);
   if (!acuse.ok) return negar(acuse.motivo, detalleDe(acuse));
   const a = acuse.acuse;
+  // «Hechas» of «Tus tarjetas» says who marked it; the ledger does not, and a retired mark is simply gone from there.
+  if (!retirar) anotarResuelta(ctx, { tipo: "pago", id: `pago|${a.id}`, titulo: `Pagaste ${a.etiqueta}`, marca: a.id });
   const cara = CARA_DE_MARCA[a.estado] ?? a.estado;
   // The neutral state's glyph is itself a «·»: a separator before it would print «· ·».
   const separador = cara.startsWith("· ") ? " " : " · ";

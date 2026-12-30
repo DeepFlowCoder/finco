@@ -273,11 +273,11 @@ test("§CONTRATO-2 · las clases de hueco son las negativas de las acciones + la
 
 test("§CONTRATO-3 · el contrato no importa nada, y las páginas que existen son las que el despacho dibuja", () => {
   const fuente = readFileSync(join(LIB, "contrato.mjs"), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
-  assert.deepEqual([...fuente.matchAll(/^import .*from "([^"]+)"/gm)].map((m) => m[1]), ["./contrato-cfo.mjs", "./contrato-puesta.mjs", "./contrato-limites.mjs", "./contrato-linea.mjs", "./contrato-aparatos.mjs", "./contrato-agentes.mjs", "./contrato-contador.mjs", "./contrato-comun.mjs", "./contrato-piezas.mjs", "./contrato-huecos.mjs", "./contrato-refinanciar.mjs", "./contrato-gasto.mjs", "./contrato-suscripciones.mjs", "./contrato-escenario.mjs", "./contrato-reglas.mjs", "./contrato-corregir.mjs", "./contrato-estados.mjs", "./contrato-presupuesto.mjs", "./contrato-salud.mjs"]);
-  for (const parte of ["contrato-cfo.mjs", "contrato-puesta.mjs", "contrato-limites.mjs", "contrato-linea.mjs", "contrato-aparatos.mjs", "contrato-agentes.mjs", "contrato-contador.mjs"]) assert.doesNotMatch(readFileSync(join(LIB, parte), "utf8").replace(/^\s*(\/\/|\*|\/\*).*$/gm, ""), /\bimport\b/, parte);
+  assert.deepEqual([...fuente.matchAll(/^import .*from "([^"]+)"/gm)].map((m) => m[1]), ["./contrato-cfo.mjs", "./contrato-puesta.mjs", "./contrato-limites.mjs", "./contrato-linea.mjs", "./contrato-aparatos.mjs", "./contrato-agentes.mjs", "./contrato-contador.mjs", "./contrato-tarjetas.mjs", "./contrato-comun.mjs", "./contrato-piezas.mjs", "./contrato-huecos.mjs", "./contrato-refinanciar.mjs", "./contrato-gasto.mjs", "./contrato-suscripciones.mjs", "./contrato-escenario.mjs", "./contrato-reglas.mjs", "./contrato-corregir.mjs", "./contrato-estados.mjs", "./contrato-presupuesto.mjs", "./contrato-salud.mjs"]);
+  for (const parte of ["contrato-cfo.mjs", "contrato-puesta.mjs", "contrato-limites.mjs", "contrato-linea.mjs", "contrato-aparatos.mjs", "contrato-agentes.mjs", "contrato-contador.mjs", "contrato-tarjetas.mjs"]) assert.doesNotMatch(readFileSync(join(LIB, parte), "utf8").replace(/^\s*(\/\/|\*|\/\*).*$/gm, ""), /\bimport\b/, parte);
   // The parts split off later share their common pieces through `contrato-comun.mjs`, which takes the gap classes of aparatos and agentes.
   for (const [parte, de] of [["contrato-comun.mjs", ["./contrato-aparatos.mjs", "./contrato-agentes.mjs"]], ...["contrato-piezas.mjs", "contrato-huecos.mjs", "contrato-refinanciar.mjs", "contrato-gasto.mjs", "contrato-suscripciones.mjs", "contrato-escenario.mjs", "contrato-reglas.mjs", "contrato-corregir.mjs", "contrato-estados.mjs", "contrato-presupuesto.mjs", "contrato-salud.mjs"].map((p) => [p, ["./contrato-comun.mjs"]])]) assert.deepEqual([...readFileSync(join(LIB, parte), "utf8").matchAll(/^import[\s\S]*?from "([^"]+)";/gm)].map((m) => m[1]), de, parte);
-  assert.deepEqual([...PAGINAS].sort(), ["actividad", "anotar", "apagada", "aparatos", "aplicar", "asesor-propuestas", "baja", "buscar", "cfo", "cola", "confirmar", "contador", "corregir", "escenario", "estados", "etiquetas", "ficha", "gasto", "grupos", "historial", "huecos", "ingreso", "novedades", "ordenarCompras", "pagos", "portada", "presupuesto", "propuestas", "rechazo", "refinanciar", "registro", "reglas", "saldoHoy", "semana", "suscripciones", "tablero", "vivienda"]);
+  assert.deepEqual([...PAGINAS].sort(), ["actividad", "anotar", "apagada", "aparatos", "aplicar", "asesor-propuestas", "baja", "buscar", "cfo", "cola", "confirmar", "contador", "corregir", "escenario", "estados", "etiquetas", "ficha", "gasto", "grupos", "historial", "hogares", "huecos", "ingreso", "novedades", "ordenarCompras", "pagos", "portada", "presupuesto", "propuestas", "rechazo", "refinanciar", "registro", "reglas", "saldoHoy", "semana", "suscripciones", "tablero", "tarjetas", "vivienda"]);
   // La política del referente ya no vive en el contrato: es UNA para las tres superficies con portero.
   assert.equal(REFERENTE_DE_PORTERO, "same-origin");
 });
@@ -357,7 +357,7 @@ const MODULOS = [
   "pantallas/etiquetas.mjs",
   "pantallas/salud-bloques.mjs",
   "pantallas/historial.mjs",
-  "pantallas/novedades.mjs", "pantallas/aparatos.mjs", "pantallas/agentes.mjs", "pantallas/por-decidir.mjs", "pantallas/inicio.mjs", "por-decidir.mjs",
+  "pantallas/novedades.mjs", "pantallas/aparatos.mjs", "pantallas/agentes.mjs", "pantallas/por-decidir.mjs", "pantallas/inicio.mjs", "por-decidir.mjs", "contrato-tarjetas.mjs", "hogar-de-tarjetas.mjs", "tarjetas.mjs", "pantallas/tarjetas.mjs",
   ...readdirSync(join(LIB, "rutas")).filter((f) => f.endsWith(".mjs")).map((f) => `rutas/${f}`), // el despacho, partido por pantalla
 ];
 // EL CÓDIGO SIN LA PROSA: las cabeceras NOMBRAN lo prohibido para explicar por qué no está (el
@@ -377,7 +377,7 @@ test("§VISTA-3 · el despacho y sus rutas no definen jueces: deciden por las ac
     // Un módulo de rutas/ vive un nivel más abajo: `../X` es app-local, `../../X` es lib/ y `./X` es su hermano.
     const aLaRaizDeApp = (de) => (rel.startsWith("rutas/") ? (de.startsWith("./") ? `./rutas/${de.slice(2)}` : de.startsWith("../../") ? de.slice(3) : de.startsWith("../") ? `./${de.slice(3)}` : de) : de);
     for (const de of importsDe(rel)) {
-      assert.ok(/^\.\/(contrato|contrato-linea|insumos|gasto-cliente|por-decidir|montos-ocultos|salidas-de-la-mac|pantallas\/[a-z-]+|rutas\/[a-z-]+)\.mjs$|^node:url$|^\.\.\/acciones\/[a-z-]+\.mjs$|^\.\.\/vivienda-mensual\.mjs$|^\.\.\/tablero-hogar-pantalla\.mjs$|^\.\.\/(pagina-local|fecha-local|fecha-palabras|nombres-del-hogar|pagos-palabras|etiquetas|escritura-real|paso-confirmar|identidad-entidad|identidad-instalable|agentes-glosas|agentes-texto)\.mjs$/.test(aLaRaizDeApp(de)), `${rel} importa ${de}`);
+      assert.ok(/^\.\/(contrato|contrato-linea|insumos|gasto-cliente|por-decidir|hogar-de-tarjetas|tarjetas|montos-ocultos|salidas-de-la-mac|pantallas\/[a-z-]+|rutas\/[a-z-]+)\.mjs$|^node:url$|^\.\.\/acciones\/[a-z-]+\.mjs$|^\.\.\/vivienda-mensual\.mjs$|^\.\.\/tablero-hogar-pantalla\.mjs$|^\.\.\/(pagina-local|fecha-local|fecha-palabras|nombres-del-hogar|pagos-palabras|etiquetas|escritura-real|paso-confirmar|identidad-entidad|identidad-instalable|agentes-glosas|agentes-texto)\.mjs$/.test(aLaRaizDeApp(de)), `${rel} importa ${de}`);
     }
     assert.doesNotMatch(codigoDe(join(LIB, rel)), /DatabaseSync|openLedger|writeFileSync|escribirJsonPrivado|reglaCasa|validarOverride|efectoDeRegla|categorizarLedger/, `${rel}: el despacho no escribe ni juzga: llama a \`aplicar\``);
   }
@@ -966,16 +966,16 @@ test("§VISTA-NOMBRES · ninguna pantalla del hogar sintético muestra un id de 
         assert.equal([...html.matchAll(/<h1>/g)].length, 1, `${f}: un solo título de página`);
         assert.match(html, /<header class="k-cabeza"><div class="k-titulo">[\s\S]*?<p class="k-ceja">[^<]+<\/p><h1>/, `${f}: ceja antes del título`);
         const cabeza = html.match(/<div class="cabeza">([\s\S]*?)<\/nav>/)[1];
-        const tabbar = html.match(/<nav class="tabbar" aria-label="Secciones">([\s\S]*?)<\/nav>/)[1];
+        assert.ok(!html.includes('class="tabbar"'), `${f}: la barra de abajo salió del teléfono (FINC-373)`);
         const destinos = [RUTAS.tablero, RUTAS.gasto, RUTAS.presupuesto, RUTAS.registro];
         if (!/^(hogar-|mac-tablero-pareja)/.test(f)) destinos.push(RUTAS.cfo);
-        for (const nav of [cabeza, tabbar]) {
+        for (const nav of [cabeza]) {
           const enlaces = [...nav.matchAll(/<a (?:class="destino" )?href="([^"]+)"/g)].map((m) => m[1]);
           assert.deepEqual(enlaces.filter((r) => r !== RUTAS.portada), destinos, `${f}: authorized destinations in order`);
         }
         assert.doesNotMatch(html, /<p class="sub">|← [Tt]ablero del hogar|App local ·/, `${f}: sin subtítulo de sistema ni vuelta redundante`);
         if (/^(registro|ficha|baja)/.test(f)) {
-          for (const nav of [cabeza, tabbar]) assert.match(nav, /href="\/registro" aria-current="page"/, `${f}: Tu registro se marca`);
+          for (const nav of [cabeza]) assert.match(nav, /href="\/registro" aria-current="page"/, `${f}: Tu registro se marca`);
         }
       }
     }

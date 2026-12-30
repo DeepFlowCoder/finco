@@ -486,7 +486,7 @@ test("la portada pone el Tablero como su PRIMER enlace (y sigue sin cifras)", as
 
 test("la app ABRE en el tablero (recibo 0303): `/entrar` lleva ahí, y de ahí las tareas quedan a UN enlace en palabras de persona, con «apagar la app» visible", async () => {
   assert.equal(RUTA_DE_ENTRADA, RUTAS.tablero);
-  assert.deepEqual([...RUTAS_DE_ENTRADA].sort(), [RUTAS.portada, RUTAS.tablero, PASO_CONFIRMAR_UN_DATO].sort(), "lista CERRADA de destinos (`/huecos` salió de ella y Tu registro, donde vive el paso, entró: FIC-100)");
+  assert.deepEqual([...RUTAS_DE_ENTRADA].sort(), [RUTAS.portada, RUTAS.tablero, PASO_CONFIRMAR_UN_DATO, RUTAS.tarjetas].sort(), "lista CERRADA de destinos (`/huecos` salió de ella y Tu registro, donde vive el paso, entró: FIC-100; «Tus tarjetas», la entrada del teléfono, entró con FINC-373)");
   const h = await hogar();
   try {
     const p = h.pedir().cuerpo;

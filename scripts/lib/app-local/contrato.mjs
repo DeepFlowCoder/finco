@@ -22,6 +22,7 @@ import { RUTAS_DE_LINEA, erroresDeLinea } from "./contrato-linea.mjs";
 import { RUTAS_APARATOS, erroresDeAparatos } from "./contrato-aparatos.mjs";
 import { RUTAS_AGENTES, erroresDeAgentes } from "./contrato-agentes.mjs";
 import { RUTAS_CONTADOR, erroresDeContador } from "./contrato-contador.mjs";
+import { RUTAS_TARJETAS, erroresDeTarjetas } from "./contrato-tarjetas.mjs";
 import { esClave, ESTADOS_DE_ORIGEN, erroresDeHuecos, errorDeToken, esConteo, RE_MES } from "./contrato-comun.mjs";
 import { errorDeFila, errorDeSugerencia, errorDePropuesta, erroresDePropuestasAsesor, errorDeCampo, errorDeTarjetaConfirmar, errorDeConteo, errorDeFoto, errorDeOpcionesDeBaja } from "./contrato-piezas.mjs";
 import { erroresDeListaDeHuecos, erroresDeHuecosPagina } from "./contrato-huecos.mjs";
@@ -243,18 +244,19 @@ export const RUTAS = Object.freeze({
   // P3 · «Novedades» (SPEC-app-local§hogar H13): qué versión corre y qué trajo, de las notas trackeadas
   // en `releases/`. SÓLO LECTURA, sin cifras (las notas pasan el gate de privacidad al cortarse).
   novedades: "/novedades",
-  apagar: "/apagar", montos: "/montos", ...RUTAS_APARATOS, ...RUTAS_AGENTES, ...RUTAS_CONTADOR,
+  apagar: "/apagar", montos: "/montos", ...RUTAS_APARATOS, ...RUTAS_AGENTES, ...RUTAS_CONTADOR, ...RUTAS_TARJETAS,
 });
 
 /**
- * A DÓNDE LLEVA `/entrar`. La app abre en el TABLERO DEL HOGAR (decisión del capitán 2026-10-08,
- * recibo 0303): es lo que se mira cada día; las tareas de la portada quedan a un enlace. La lista es
- * CERRADA: `/entrar?ruta=` jamás redirige a una ruta que no esté acá (un destino desconocido cae al
- * tablero), así la URL de entrada no puede llevar a ningún otro lado.
+ * A DÓNDE LLEVA `/entrar`. La Mac abre en el TABLERO DEL HOGAR (decisión del capitán 2026-10-08, recibo 0303); el
+ * TELÉFONO abre en «Tus tarjetas» (`RUTA_DE_ENTRADA_TELEFONO`): su única puerta son las tareas, y todo lo demás cuelga
+ * de ellas con «← Tus tarjetas». La lista es CERRADA: `/entrar?ruta=` jamás redirige a una ruta que no esté acá
+ * (un destino desconocido cae a la entrada de quien pide), así la URL de entrada no puede llevar a ningún otro lado.
  */
 export const RUTA_DE_ENTRADA = RUTAS.tablero;
+export const RUTA_DE_ENTRADA_TELEFONO = RUTAS.tarjetas;
 export const PASO_CONFIRMAR_UN_DATO = `${RUTAS.registro}#confirmar-un-dato`; // el paso vive dentro de Tu registro (FIC-100)
-export const RUTAS_DE_ENTRADA = Object.freeze([RUTAS.tablero, RUTAS.portada, PASO_CONFIRMAR_UN_DATO]);
+export const RUTAS_DE_ENTRADA = Object.freeze([RUTAS.tablero, RUTAS.portada, PASO_CONFIRMAR_UN_DATO, RUTAS.tarjetas]);
 
 /**
  * Las rutas RETIRADAS y a dónde llevan ahora (un GET recibe 303 a su destino, jamás 404: un marcador
@@ -271,7 +273,7 @@ export const RUTAS_CSV_ACTIVIDAD = Object.freeze([RUTAS.actividadSimular, RUTAS.
   RUTAS.actividadCsvSimular, RUTAS.actividadCsvGuardar]);
 
 /** Las páginas que existen. Una página nueva entra acá y en `validarEstado`, o no se dibuja. */
-export const PAGINAS = Object.freeze(["ingreso", "contador", "ordenarCompras", "portada", "historial", "grupos", "cola", "etiquetas", "propuestas", "asesor-propuestas", "vivienda", "reglas", "aplicar", "corregir", "estados", "tablero", "pagos", "registro", "ficha", "baja", "refinanciar", "huecos", "escenario", "gasto", "suscripciones", "presupuesto", "novedades", "aparatos", "semana", "cfo", "actividad", "saldoHoy", "anotar", "confirmar", "buscar", "rechazo", "apagada"]);
+export const PAGINAS = Object.freeze(["ingreso", "contador", "ordenarCompras", "portada", "historial", "grupos", "cola", "etiquetas", "propuestas", "asesor-propuestas", "vivienda", "reglas", "aplicar", "corregir", "estados", "tablero", "pagos", "registro", "ficha", "baja", "refinanciar", "huecos", "escenario", "gasto", "suscripciones", "presupuesto", "novedades", "aparatos", "semana", "cfo", "actividad", "saldoHoy", "anotar", "confirmar", "buscar", "rechazo", "apagada", "tarjetas", "hogares"]);
 
 // A2: vocabularios de la proyección pura; una prueba exige identidad con historial-cambios.
 export const CAMPOS_DE_HISTORIAL = Object.freeze({
@@ -614,7 +616,7 @@ export function validarEstado(estado) {
   if (estado.pagina === "gasto") e.push(...erroresDeGasto(estado));
   if (estado.pagina === "suscripciones") e.push(...erroresDeRecurrentes(estado));
   if (estado.pagina === "presupuesto") e.push(...erroresDePresupuesto(estado));
-  e.push(...erroresDeLimites(estado), ...erroresDeAparatos(estado), ...erroresDeAgentes(estado), ...erroresDeLinea(estado), ...erroresDeContador(estado));
+  e.push(...erroresDeLimites(estado), ...erroresDeAparatos(estado), ...erroresDeAgentes(estado), ...erroresDeTarjetas(estado), ...erroresDeLinea(estado), ...erroresDeContador(estado));
   if (estado.salud !== undefined) e.push(...erroresDeSalud(estado.salud));
   if (estado.pagina === "novedades") e.push(...erroresDeNovedades(estado.novedades));
   if (estado.pagina === "actividad") {

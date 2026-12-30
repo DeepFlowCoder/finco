@@ -289,7 +289,7 @@ test("la identidad se sirve del mismo origen: etiquetas en la cabeza, manifiesto
   const m = await h.telefono("GET", RUTAS_DE_IDENTIDAD.manifiesto, { cabeceras });
   const man = JSON.parse(m.cuerpo);
   assert.equal(man.display, "standalone");
-  assert.equal(man.start_url, RUTAS.tablero);
+  assert.equal(man.start_url, RUTAS.tarjetas, "the installed app opens on «Tus tarjetas»");
   for (const i of man.icons) {
     const r = await h.telefono("GET", i.src, { cabeceras });
     assert.equal(r.codigo, 200, i.src);

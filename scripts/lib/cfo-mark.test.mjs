@@ -114,12 +114,11 @@ test("the mark moves only where the system allows motion, and only by transform 
 });
 
 // Intent: the destination's icon follows the mark of eyes and orbits, so it draws the mark's inner orbit and its eyes.
-test("both bars draw the «Tu CFO» destination as the mark's inner orbit with two eyes, and a turn of one wavelength lays it on itself", () => {
+test("the top bar draws the «Tu CFO» destination as the mark's inner orbit with two eyes, and a turn of one wavelength lays it on itself", () => {
   const page = pages.empty;
   const [inner] = orbitsOf(page);
   const icons = iconsOf(page);
-  assert.deepEqual(icons.map((i) => i.bar), ["top bar", "tab bar"], "the destination has an icon in each bar");
-  assert.equal(icons[1].svg, icons[0].svg, "both bars carry the same drawing");
+  assert.deepEqual(icons.map((i) => i.bar), ["top bar"], "the destination has an icon in the top bar, the only bar since the phone left the bottom one");
   assert.match(icons[0].svg, /aria-hidden="true"/, "the icon is decoration beside the destination's name");
   const { box, line, points, eyes } = icons[0];
   const centre = box / 2;

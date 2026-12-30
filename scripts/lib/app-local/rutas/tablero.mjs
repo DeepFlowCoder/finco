@@ -11,6 +11,8 @@ import { reunirTarjetas, pedidoDeTarjeta, simulacionDeTarjeta, LECTURA_PARA_TARJ
 import { bloqueDeDecidir } from "../pantallas/por-decidir.mjs";
 import { estadoDelInicio, huecosDelTablero, panelDeInicio } from "../pantallas/inicio.mjs";
 import { PARA_QUE_SURTA } from "./compartido.mjs";
+import { dibujarTarjetas } from "./tarjetas.mjs";
+import { anotarResuelta } from "../hogar-de-tarjetas.mjs";
 
 /** El enlace de un nivel del selector: un FILTRO en la URL (no escribe la declaración). */
 export const hrefNivel = (nombre) => `${RUTAS.tablero}?nivel=${encodeURIComponent(nombre)}`;
@@ -111,13 +113,16 @@ async function guardarNivel(insumos, { cuerpo, ctx, hoy, ejecutar, releer }) {
 // the card; saving simulates again over what is there TODAY, compares the token and writes. A token that
 // no longer matches (the ledger changed meanwhile) writes nothing and the card is shown again.
 
+/** The card was asked for from «Tus tarjetas» (`desde`): its answer is drawn there; from the board, on the board. */
+const dibujarDesde = (cuerpo, ctx, hoy, opciones, codigo = 200) => (cuerpo.desde === "tarjetas" ? dibujarTarjetas(ctx, hoy, opciones, codigo) : dibujarTablero(ctx, hoy, opciones, codigo));
+
 function simularTarjeta(insumos, { cuerpo, ctx, hoy }) {
   const pedido = pedidoDeTarjeta(cuerpo, ctx);
   if (!pedido) return rechazo("Faltan datos", [hueco("peticion-incompleta")], 400);
   const plan = pedido.acto.simular(insumos, pedido.campos);
   const sim = simulacionDeTarjeta(pedido, plan);
-  if (!sim.ok) return dibujarTablero(ctx, hoy, { huecos: [hueco(sim.motivo)], insumos }, codigoDe(sim.motivo) === 200 ? 400 : codigoDe(sim.motivo));
-  return dibujarTablero(ctx, hoy, { decidida: sim, insumos });
+  if (!sim.ok) return dibujarDesde(cuerpo, ctx, hoy, { huecos: [hueco(sim.motivo)], insumos }, codigoDe(sim.motivo) === 200 ? 400 : codigoDe(sim.motivo));
+  return dibujarDesde(cuerpo, ctx, hoy, { decidida: sim, insumos });
 }
 
 function guardarTarjeta(insumos, { cuerpo, ctx, hoy, releer }) {
@@ -125,14 +130,15 @@ function guardarTarjeta(insumos, { cuerpo, ctx, hoy, releer }) {
   if (!pedido || !cuerpo.token) return rechazo("Faltan datos", [hueco("peticion-incompleta")], 400);
   const plan = pedido.acto.simular(insumos, pedido.campos);
   const sim = simulacionDeTarjeta(pedido, plan);
-  const negar = (motivo, decidida = null) => dibujarTablero(ctx, hoy, { huecos: [hueco(motivo)], insumos, decidida }, codigoDe(motivo) === 200 ? 409 : codigoDe(motivo));
+  const negar = (motivo, decidida = null) => dibujarDesde(cuerpo, ctx, hoy, { huecos: [hueco(motivo)], insumos, decidida }, codigoDe(motivo) === 200 ? 409 : codigoDe(motivo));
   if (!sim.ok) return negar(sim.motivo);
   const acuse = pedido.acto.aplicar(plan, { token: cuerpo.token, segundoSi: cuerpo.segundo_si === "1" });
   // Without the second «sí» the card stays half answered with the same token: what was seen is still what is there.
   if (!acuse.ok) return negar(acuse.motivo, acuse.motivo === "falta-segundo-si" ? { ...sim, token: cuerpo.token } : null);
+  anotarResuelta(ctx, { tipo: "categoria", id: sim.id, titulo: sim.frase });
   const despues = releer();
   if (!despues.ok) return rechazo("Se escribió, pero no se pudo releer", [hueco("insumos-invalidos", despues.motivo)], 500);
-  return dibujarTablero(ctx, hoy, { acuse: `✓ Corrección guardada. ${PARA_QUE_SURTA}`, insumos: despues.insumos });
+  return dibujarDesde(cuerpo, ctx, hoy, { acuse: `✓ Corrección guardada. ${PARA_QUE_SURTA}`, insumos: despues.insumos });
 }
 
 // ── P6 · «YA LO PAGUÉ» (SPEC-finanzas§pago-hecho-4) ──────────────────────────────────────────────

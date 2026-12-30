@@ -31,7 +31,7 @@ const confirmo = (cuerpo) => cuerpo?.confirmar === "1";
 
 /** Los activos estáticos: se arrancan en la raíz del despacho y no dependen de datos del hogar. */
 const activo = (ruta) => () => {
-  const a = activoDeIdentidad(ruta, { inicio: RUTAS.tablero });
+  const a = activoDeIdentidad(ruta, { inicio: RUTAS.tarjetas });
   return { codigo: a.codigo, tipo: a.tipo, cuerpo: a.cuerpo };
 };
 

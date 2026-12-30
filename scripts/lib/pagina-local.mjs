@@ -570,7 +570,7 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var
 // 2 %: lo sostiene el dedo, sin cambiar de tamaño de caja (`transform`). Sin movimiento, el pulsado sigue
 // siendo visible por el filtro y la transición se quita (prefers-reduced-motion). Sólo toca `filter` y
 // `transform`, que ninguna regla de hover de las pantallas fija, para ganarles sin subir su especificidad.
-const TOCABLES = "button,a.k-boton,.k-atajos a,.k-selector a,.k-volver,.k-discreto,.tabbar a,.cabeza a,.nav-tel a,summary,.tablero .lista .ir,.colas a,.op";
+const TOCABLES = "button,a.k-boton,.k-atajos a,.k-selector a,.k-volver,.k-discreto,.a-tarjetas,.cabeza a,.nav-tel a,summary,.tablero .lista .ir,.colas a,.op";
 const CSS_PULSADO = `
 ${TOCABLES}{-webkit-tap-highlight-color:transparent}
 :is(${TOCABLES}):active{filter:brightness(.92)}

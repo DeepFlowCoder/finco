@@ -1,0 +1,44 @@
+// «Tus tarjetas» and «Tus hogares»: the routes and the validator of the phone's entry page. It lives apart because
+// `contrato.mjs` cannot grow; it imports nothing.
+
+/** Both are reads: the page filters by query (`?n=`, `?vista=`, `?hechas=1`) and every act goes through today's routes. */
+export const RUTAS_TARJETAS = Object.freeze({
+  tarjetas: "/tarjetas",
+  hogares: "/hogares",
+});
+
+const VISTAS_DE_TARJETAS = Object.freeze(["una", "lista"]);
+const ROLES_DE_HOGAR_APP = Object.freeze(["capitan", "escritura", "lectura"]);
+const ESPERAS = Object.freeze(["persona", "compartida", "por-asignar", "hogar"]);
+
+const texto = (v) => typeof v === "string" && v.length > 0;
+
+function errorDeTarjeta(t, i) {
+  const p = `tarjetas#${i}`;
+  if (!t || typeof t !== "object") return `${p}:sin-forma`;
+  if (![t.id, t.fuente, t.etiqueta, t.titulo, t.juez].every(texto)) return `${p}:sin-texto`;
+  if (!ESPERAS.includes(t.espera?.estado) || (t.espera.estado === "persona" && !texto(t.espera.persona))) return `${p}:espera-sin-forma`;
+  if (!Array.isArray(t.acciones)) return `${p}:sin-acciones`;
+  return null;
+}
+
+/** Fail-closed: a page whose cards lack a judge or whom they wait for is not drawn. */
+export function erroresDeTarjetas(estado) {
+  const e = [];
+  if (estado.pagina === "tarjetas") {
+    const t = estado.tarjetas;
+    if (!t || typeof t !== "object" || !Array.isArray(t.abiertas) || !Array.isArray(t.hechas)) return ["tarjetas:sin-forma"];
+    if (!VISTAS_DE_TARJETAS.includes(t.vista)) e.push("tarjetas:vista");
+    if (!Number.isInteger(t.indice) || t.indice < 0) e.push("tarjetas:indice");
+    if (!texto(t.hogar)) e.push("tarjetas:hogar");
+    if (!ROLES_DE_HOGAR_APP.includes(t.rol)) e.push("tarjetas:rol");
+    t.abiertas.forEach((x, i) => { const m = errorDeTarjeta(x, i); if (m) e.push(m); });
+    t.hechas.forEach((h, i) => { if (![h?.id, h?.titulo].every(texto) || !texto(h?.quien)) e.push(`hechas#${i}:sin-forma`); });
+  }
+  if (estado.pagina === "hogares") {
+    const h = estado.hogares;
+    if (!h || !texto(h.nombre) || !Array.isArray(h.personas) || typeof h.legible !== "boolean") return ["hogares:sin-forma"];
+    h.personas.forEach((p, i) => { if (!texto(p?.nombre) || !ROLES_DE_HOGAR_APP.includes(p?.rol)) e.push(`hogares#${i}:sin-forma`); });
+  }
+  return e;
+}

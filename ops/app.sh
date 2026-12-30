@@ -70,7 +70,7 @@ ABRIR="${FC_ABRIR:-open}"
 # Los atajos hermanos pueden pedir otra de la lista cerrada (`RUTAS_DE_ENTRADA` del contrato); no es
 # una bandera pública y nunca se interpola una ruta arbitraria en la URL de entrada.
 RUTA_INICIAL="${FC_RUTA_INICIAL:-/tablero}"
-[ "$RUTA_INICIAL" = "/tablero" ] || [ "$RUTA_INICIAL" = "/" ] || [ "$RUTA_INICIAL" = "/registro#confirmar-un-dato" ] || {
+[ "$RUTA_INICIAL" = "/tablero" ] || [ "$RUTA_INICIAL" = "/" ] || [ "$RUTA_INICIAL" = "/registro#confirmar-un-dato" ] || [ "$RUTA_INICIAL" = "/tarjetas" ] || {
   echo "ruta inicial no permitida: $RUTA_INICIAL" >&2; exit 2;
 }
 # Dónde deja el receptor la entrada: un directorio 0700 tuyo, por puerto. El receptor se niega a

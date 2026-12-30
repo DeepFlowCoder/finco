@@ -13,7 +13,8 @@ const campos = (o) => Object.entries(o).map(([k, v]) => oculto(k, v)).join("");
 
 const relleno = (llena) => (llena ? " is-filled" : "");
 
-const accion = (a, tarjeta, llena) => {
+/** `desde` is the page that asked for the act: the card's act answers there instead of on the board. */
+export const accion = (a, tarjeta, llena, desde = null) => {
   const principal = tarjeta.acciones[0] === a;
   const clase = principal ? `k-boton${relleno(llena)}` : "k-action";
   if (a.tipo === "pago") {
@@ -27,12 +28,12 @@ const accion = (a, tarjeta, llena) => {
   }
   if (a.tipo === "ir") return `<a class="${clase}" href="${esc(a.href)}"${a.guarda ? ` data-guarda="${esc(a.guarda)}"` : ""}>${esc(a.texto)}</a>`;
   if (a.tipo === "ventana") return `<a class="${clase}" href="${esc(a.href)}">${esc(a.texto)}</a>`;
-  return `<form class="pd-acto" method="post" action="${RUTAS.decidirSimular}">${oculto("tipo", a.tipoDeActo)}${campos(a.campos)}`
+  return `<form class="pd-acto" method="post" action="${RUTAS.decidirSimular}">${oculto("tipo", a.tipoDeActo)}${campos(a.campos)}${desde ? oculto("desde", desde) : ""}`
     + `<button class="k-boton${relleno(llena && principal)}" type="submit">${esc(a.texto)}</button></form>`;
 };
 
 /** An amount cell from the payments judge: a known figure, or the gap (never a zero); a masked figure keeps its dots. */
-const cifraDeMonto = (c) => {
+export const cifraDeMonto = (c) => {
   if (Number.isInteger(c?.centavos)) return esc(pesos(c.centavos, { formato: "pago" }));
   return c && c.estado !== "sin-dato" && !("centavos" in c) ? `<span class="apagado" title="monto oculto">·····</span>` : `<span class="nd">—</span>`;
 };
@@ -41,16 +42,16 @@ const cifraDeMonto = (c) => {
 const monto = (m) => m?.pagado ? `<span class="pd-monto">${cifraDeMonto(m.principal)}<small>pagado</small></span>` : `<span class="pd-monto">${cifraDeMonto(m?.principal)}${m ? `<small>mín. ${cifraDeMonto(m.minimo)}</small>` : `<small>sin monto</small>`}</span>`;
 
 /** «Antes de guardar»: what the simulation says would change, with its button tied to the token. */
-function simulada(s) {
+export function simulada(s, { desde = null, volver = RUTAS.tablero } = {}) {
   const efecto = s.efecto.length
     ? `<ul class="pd-efecto">${s.efecto.map((x) => `<li>${esc(x.n)} ${x.n === 1 ? "movimiento pasa" : "movimientos pasan"} de ${categoria(x.de)} a ${categoria(x.a)}</li>`).join("")}</ul>`
     : "";
   const segundo = s.segundoSi
     ? `<label class="pd-segundo"><input type="checkbox" name="segundo_si" value="1" required> ${esc(s.segundoSi)}</label>` : "";
   return `<div class="pd-sim" data-por-decidir-simulada><p class="sim"><b>Antes de guardar</b> · ${esc(s.frase)}</p>${efecto}`
-    + `<form class="pd-acto" method="post" action="${RUTAS.decidirGuardar}">${oculto("tipo", s.tipoDeActo)}${campos(s.campos)}${oculto("token", s.token)}${segundo}`
+    + `<form class="pd-acto" method="post" action="${RUTAS.decidirGuardar}">${oculto("tipo", s.tipoDeActo)}${campos(s.campos)}${oculto("token", s.token)}${desde ? oculto("desde", desde) : ""}${segundo}`
     + `<div class="botones"><button class="k-boton is-filled" type="submit">Guardar</button></div></form>`
-    + `<p class="meta"><a class="k-action" href="${RUTAS.tablero}">No guardar</a> · el botón está atado a lo que ves: si tu libro cambia antes de que lo toques, no guarda nada y te lo dice.</p></div>`;
+    + `<p class="meta"><a class="k-action" href="${volver}">No guardar</a> · el botón está atado a lo que ves: si tu libro cambia antes de que lo toques, no guarda nada y te lo dice.</p></div>`;
 }
 
 /** A notice's amount column says it asks for no payment; it is not a gap in a figure. */

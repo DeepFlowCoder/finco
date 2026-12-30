@@ -116,11 +116,9 @@ body{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
 .cabeza:has(form.montos) nav{flex:none}
 .cabeza:has(form.montos)>a.version,.cabeza:has(form.montos)>a.actualizar{flex:1 1 0;max-width:max-content;min-width:var(--ctl)}
 @media (max-width:1000px){.cabeza a.destino{padding:0 var(--sp-2);font-size:var(--t-xs)}.cabeza .marca{margin-right:var(--sp-2)}}
-@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}.cabeza a.destino,.cabeza button,.tabbar a{transition:background .18s ease,color .18s ease}}${ICON_CSS}
+@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}.cabeza a.destino,.cabeza button,.a-tarjetas{transition:background .18s ease,color .18s ease}}${ICON_CSS}
 .colas a,.caja>h2>a:only-child,main>p>a:only-child,a.k-action{display:inline-flex;align-items:center;min-height:var(--ctl)}
 a.k-action{max-width:100%}
-/* Narrow layouts reserve space below the content for the fixed navigation. */
-.tabbar{display:none}
 /* V4: la versión instalada, en la cabeza, en tinta suave (como los destinos que no están en curso).
    La fecha sólo cabe junto a los cinco destinos (medido con cinco, antes de FIC-48; sin volver a medir con cuatro) desde 1150 px (medido: debajo se encima con «Tu registro»);
    más angosto queda el número, y la fecha se lee en «Novedades». De 761 a 949 px los cinco destinos ya no
@@ -185,12 +183,10 @@ html[data-ventana] .cabeza .cara{grid-column:1/-1}
 .cabeza a.destino{display:none}
 .cabeza .cara>span[aria-hidden]{display:none}
 .cabeza .cara button{padding:0 var(--sp-2)}
-main{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
-.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;background:var(--caja);border-top:1px solid var(--linea);padding:var(--sp-1) max(4px,env(safe-area-inset-right)) calc(var(--sp-1) + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left))}
-.tabbar a{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-1);padding:var(--sp-2) 0 var(--sp-1);text-decoration:none;color:var(--suave);font-size:var(--t-xs);font-weight:600;border-radius:var(--r-2);min-height:var(--ctl)}
-.tabbar a svg{width:21px;height:21px;flex:none}
-.tabbar a[aria-current="page"]{color:var(--acento)}
+main{padding-bottom:calc(var(--sp-5) + env(safe-area-inset-bottom))}
 }
+/* The way back to the phone's only door: a 44 px target above the page header, in accent text. */
+.a-tarjetas{display:inline-flex;align-items:center;min-height:var(--ctl);font-weight:600;font-size:var(--t-sm);color:var(--t-acento-texto);text-decoration:none}
 .grid{display:grid;grid-template-columns:1fr;gap:var(--sp-5)}
 @media (min-width:900px){.grid{grid-template-columns:3fr 2fr}}
 .grid>*{min-width:0}
@@ -423,13 +419,11 @@ export function erroresDelJuez(errores) {
  * arriba de la ceja, en acento. `sinDestino` es de las páginas que no pertenecen a ningún destino: la de rechazo y
  * el aviso de «Los montos están ocultos».
  */
-export function pagina({ titulo, encabezado, cuerpo, acuse = null, huecos = [], sinCabeza = false, aPortada = "a la portada", cabecera = null, css = "", actual = null, ceja = "Finanzas del hogar", lado = "", debajo = "", volver = null, refrescar = null, sinDestino = false }) {
+export function pagina({ titulo, encabezado, cuerpo, acuse = null, huecos = [], sinCabeza = false, aPortada = "a la portada", cabecera = null, css = "", actual = null, ceja = "Finanzas del hogar", lado = "", debajo = "", volver = null, refrescar = null, sinDestino = false, aTarjetas = true }) {
   const aqui = actual ? RUTA_DE_PAGINA[actual] : null;
   const destinos = DESTINOS_DE_NAV;
   const nav = destinos
     .map(([ruta, texto]) => `<a class="destino" href="${ruta}"${ruta === aqui ? ` aria-current="page"` : ""}>${ICONOS_DE_DESTINO[ruta]}<span>${esc(texto)}</span></a>`).join("\n");
-  const tabbar = sinCabeza ? "" : `<nav class="tabbar" aria-label="Secciones">${destinos
-    .map(([ruta, , corto]) => `<a href="${ruta}"${ruta === aqui ? ` aria-current="page"` : ""}>${ICONOS_DE_DESTINO[ruta]}<span>${esc(corto)}</span></a>`).join("")}</nav>`;
   // Household identity is composed into the shared wrapper. The no-destination marker belongs to its navigation.
   const cabeza = sinCabeza ? "" : `<div class="cabeza">
 <a class="marca" href="${RUTAS.portada}" title="${esc(aPortada)}">finco</a>
@@ -445,12 +439,12 @@ ${nav}
     ...huecos.map(bloqueHueco),
   ].filter(Boolean).join("\n");
   // Toda pantalla abre con la cabeza del kit (0357, 0363), sin subtítulo de sistema.
-  const kit = cabecera ?? cabezaDePagina({ ceja, titulo: encabezado, lado, debajo, volver });
+  const kit = (aTarjetas && !sinCabeza ? `<a class="a-tarjetas" href="${RUTAS.tarjetas}">← Tus tarjetas</a>\n` : "") + (cabecera ?? cabezaDePagina({ ceja, titulo: encabezado, lado, debajo, volver }));
   return envolver({
     titulo, encabezado, css: css ? `${CSS_APP_LOCAL}\n${css}` : CSS_APP_LOCAL, referente: REFERENTE_DE_PORTERO, cabecera: kit, refrescar, etiquetasApp: ETIQUETAS_DE_APP,
     // La barra va ANTES del main: es el borde de arriba de la ventana, como en el mock.
     antes: cabeza,
-    cuerpo: `${avisos}\n${cuerpo}\n${tabbar}`,
+    cuerpo: `${avisos}\n${cuerpo}`,
   });
 }
 
