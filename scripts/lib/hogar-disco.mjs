@@ -2,9 +2,9 @@
 // conserva los plazos, fallos, revocación y comparación de hashes.
 import { retainedPath } from "./volumen-estado.mjs";
 import { dirname, join } from "node:path";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readdirSync } from "node:fs";
 import { archivoSeguro } from "./version-restaurar.mjs";
-import { validarPersonas, PERSONAS_HOGAR } from "./personas-hogar.mjs";
+import { validarPersonas, esIdPersona } from "./personas-hogar.mjs";
 import { tomarCandados } from "./candado-escritura.mjs";
 import { leerBytesPrivados, escribirPrivado, leerSesiones, actualizarSesiones,
   leerVentana, escribirVentana, borrarVentana } from "./sesiones-disco.mjs";
@@ -40,8 +40,16 @@ export function guardarPersonas(dir, personas) {
   if (JSON.stringify(leerPersonas(dir)) !== JSON.stringify(personas)) throw error("personas-no-verificadas");
 }
 
+/**
+ * Every person who has a folder of sessions here, read from the disk and not from the list: access outlives a list that
+ * cannot be read, and revoking must reach a person who was taken off it. Only folder names shaped like an id count.
+ */
+export function personasConCarpeta(dir) {
+  try { return readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && esIdPersona(e.name)).map((e) => e.name).sort(); } catch { return []; }
+}
+
 export function rutasDePersona(dir, persona) {
-  if (!PERSONAS_HOGAR.includes(persona)) throw error("persona-desconocida");
+  if (!esIdPersona(persona)) throw error("persona-desconocida");
   archivoSeguro(dir, `${persona}/sesiones.json`);
   archivoSeguro(dir, `${persona}/enrolar`);
   return { sesiones: join(dir, persona, "sesiones.json"), ventana: join(dir, persona, "enrolar") };
@@ -66,7 +74,7 @@ export function abrirEnrolamiento(dir, persona, codigo, ahora = new Date()) {
   });
 }
 export function sesionesDeHogar(dir, ahora = new Date()) {
-  return PERSONAS_HOGAR.flatMap((persona) => listarSesiones(leerSesiones(rutasDePersona(dir, persona).sesiones).sesiones, ahora)
+  return personasConCarpeta(dir).flatMap((persona) => listarSesiones(leerSesiones(rutasDePersona(dir, persona).sesiones).sesiones, ahora)
     .map((s) => ({ ...s, persona })));
 }
 export function revocarHogar(dir, persona, cual, ahora = new Date()) {

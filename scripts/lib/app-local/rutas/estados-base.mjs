@@ -10,13 +10,13 @@ const LIMITES_DE_VISTA = Object.freeze({
 });
 
 /**
- * Por qué puerta llega quien mira (FIC-99): la Mac, el capitán por su teléfono (persona `titular`) o la pareja.
+ * Por qué puerta llega quien mira (FIC-99): la Mac, el capitán por su teléfono (persona `titular`) o cualquier otra persona del hogar (puerta «pareja»).
  * Por el hogar, lo que no se reconoce cae en la puerta de menos alcance (sólo ve la lista de la bandeja y los bloques de lectura de arriba);
- * en la Mac sólo «pareja:» la cierra, y todo lo demás es la Mac completa.
+ * en la Mac la cierra cualquier persona elegida que no sea `titular:`, y sin elección es la Mac completa.
  */
 export function puertaDe(ctx) {
   const quien = String(ctx?.quien ?? "");
-  if (ctx?.via !== "hogar") return quien.startsWith("pareja:") ? "pareja" : "mac"; // la Mac también pregunta «¿quién eres?»
+  if (ctx?.via !== "hogar") return quien && !quien.startsWith("titular:") ? "pareja" : "mac"; // la Mac también pregunta «¿quién eres?»
   return quien.startsWith("titular:") ? "capitan" : "pareja";
 }
 

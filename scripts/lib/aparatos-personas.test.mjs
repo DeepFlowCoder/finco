@@ -11,6 +11,9 @@ import { manejar } from "./app-local/app.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
 import { configuracionHogar, crearManejadorHogar } from "./hogar-receptor.mjs";
 import { leerPersonas, sesionesDeHogar } from "./hogar-disco.mjs";
+import { retirarPersona } from "./personas-disco.mjs";
+import { abrirVentana, enrolar } from "./sesiones-telefono.mjs";
+import { escribirSesiones } from "./sesiones-disco.mjs";
 import { NOMBRE_SINT, CUENTA_SINT } from "../../tests/herramientas/stubs-tablero.mjs";
 import { juzgarPagina, textoVisible } from "./lenguaje-claro.mjs";
 
@@ -52,12 +55,12 @@ test("a new household: the captain adds themselves with this Mac's Tailscale log
 
   const yo = await h.mac("POST", RUTAS.aparatosPersona, { persona: "titular", nombre: " Capitán  sintético ", login: CUENTA_SINT });
   assert.equal(yo.codigo, 200);
-  assert.match(textoVisible(String(yo.cuerpo)), /Agrega a tu pareja/);
+  assert.match(textoVisible(String(yo.cuerpo)), /Agrega a otra persona del hogar/);
   const pareja = await h.mac("POST", RUTAS.aparatosPersona, { persona: "pareja", nombre: "Pareja sintética", login: PAREJA });
   assert.equal(pareja.codigo, 200);
   const pagina = textoVisible(String(pareja.cuerpo));
-  assert.match(pagina, /Tu pareja empieza sólo mirando/);
-  assert.match(pagina, /Pareja sintética · Tu pareja · sólo mira/);
+  assert.match(pagina, /Empieza sólo mirando/);
+  assert.match(pagina, /Pareja sintética · Integrante · sólo mira/);
   assert.match(pagina, /Emparejar un aparato de Pareja sintética/);
   assert.deepEqual(juzgarPagina(String(pareja.cuerpo)), []);
   assert.deepEqual(leerPersonas(h.config.dir), [
@@ -76,7 +79,7 @@ test("the partner added on the screen enters through the phone door, and «Dejar
   assert.equal((await h.mac("POST", RUTAS.aparatosEmparejarAtajo, { persona: "pareja" })).codigo, 409, "reading only: no «Gasto» shortcut");
   const escribe = await h.mac("POST", RUTAS.aparatosRol, { persona: "pareja", rol: "escritura" });
   assert.equal(escribe.codigo, 200);
-  assert.match(textoVisible(String(escribe.cuerpo)), /tu pareja ya puede anotar gastos/);
+  assert.match(textoVisible(String(escribe.cuerpo)), /ya puede anotar gastos/);
   assert.match(textoVisible(String(escribe.cuerpo)), /Dejar a Pareja sintética sólo mirando/);
   assert.equal(rolDeLaPareja(h), "escritura");
   assert.equal((await h.mac("POST", RUTAS.aparatosEmparejarAtajo, { persona: "pareja" })).codigo, 200, "now the shortcut pairs");
@@ -133,4 +136,55 @@ test("no phone reaches adding people or changing a role, with or without a sessi
     assert.equal((await h.telefono("POST", RUTAS.aparatosPersona, { cabeceras, cuerpo: { persona: "pareja", nombre: "X", login: PAREJA } })).codigo, 403);
   }
   assert.equal(rolDeLaPareja(h), "lectura");
+});
+
+// FINC-369 part varias-personas: a household of more than two, written only from the Mac.
+test("more than two people: «nueva» makes each id, a third person gets their own role, the first partner keeps their session", async (t) => {
+  const h = hogarVacio(t);
+  await conLasDos(h);
+  assert.equal((await entraLaPareja(h)).codigo, 303);
+  assert.equal(vivasDeLaPareja(h), 1);
+
+  const hermana = await h.mac("POST", RUTAS.aparatosPersona, { persona: "nueva", nombre: "Hermana sintética", login: "hermana@ejemplo.invalid" });
+  const hermano = await h.mac("POST", RUTAS.aparatosPersona, { persona: "nueva", nombre: "Hermano sintético", login: "hermano@ejemplo.invalid" });
+  assert.equal(hermana.codigo, 200);
+  assert.equal(hermano.codigo, 200);
+  assert.deepEqual(leerPersonas(h.config.dir).map((p) => [p.persona, p.rol]),
+    [["titular", "capitan"], ["pareja", "lectura"], ["hermana-sintetica", "lectura"], ["hermano-sintetico", "lectura"]]);
+  assert.equal(vivasDeLaPareja(h), 1, "adding people revokes nobody");
+
+  assert.equal((await h.mac("POST", RUTAS.aparatosRol, { persona: "hermano-sintetico", rol: "escritura" })).codigo, 200);
+  assert.deepEqual(leerPersonas(h.config.dir).map((p) => p.rol), ["capitan", "lectura", "lectura", "escritura"]);
+  assert.match(textoVisible(String((await h.mac("GET", RUTAS.aparatos)).cuerpo)), /Hermano sintético · Integrante · mira y anota gastos/);
+
+  const repetida = await h.mac("POST", RUTAS.aparatosPersona, { persona: "nueva", nombre: "Otra", login: "hermana@ejemplo.invalid" });
+  assert.equal(repetida.codigo, 409);
+  assert.equal(leerPersonas(h.config.dir).length, 4);
+});
+
+test("a person cannot be added before the administrator, and the administrator cannot leave while others remain", async (t) => {
+  const h = hogarVacio(t);
+  assert.equal((await h.mac("POST", RUTAS.aparatosPersona, { persona: "nueva", nombre: "Hermana", login: "hermana@ejemplo.invalid" })).codigo, 409);
+  assert.equal(existsSync(join(h.config.dir, "personas.json")), false);
+  await conLasDos(h);
+  assert.throws(() => retirarPersona(h.config.dir, "titular"), { motivo: "administrador-con-integrantes" });
+  retirarPersona(h.config.dir, "pareja");
+  retirarPersona(h.config.dir, "titular");
+  assert.deepEqual(leerPersonas(h.config.dir), []);
+});
+
+test("a third person's browsers are listed with everyone's and revoked when their login changes; the others keep theirs", async (t) => {
+  const h = hogarVacio(t);
+  await conLasDos(h);
+  await h.mac("POST", RUTAS.aparatosPersona, { persona: "nueva", nombre: "Hermana sintética", login: "hermana@ejemplo.invalid" });
+  assert.equal((await entraLaPareja(h)).codigo, 303);
+  const ventana = abrirVentana({ codigo: "123456", ahora: h.ahora });
+  const enrolado = enrolar({ ventana, tecleado: "123456", ip: "100.64.0.9", quienEs: () => ({ id: "nodo-3", nombre: "iPhone" }), sesiones: [], ahora: h.ahora });
+  mkdirSync(join(h.config.dir, "hermana-sintetica"), { mode: 0o700 });
+  escribirSesiones(join(h.config.dir, "hermana-sintetica", "sesiones.json"), enrolado.sesiones);
+  const vivas = () => sesionesDeHogar(h.config.dir, h.ahora).filter((s) => s.estado === "viva").map((s) => s.persona).sort();
+  assert.deepEqual(vivas(), ["hermana-sintetica", "pareja"]);
+
+  await h.mac("POST", RUTAS.aparatosPersona, { persona: "hermana-sintetica", nombre: "Hermana sintética", login: "hermana2@ejemplo.invalid" });
+  assert.deepEqual(vivas(), ["pareja"]);
 });

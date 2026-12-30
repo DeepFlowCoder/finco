@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { validarPersonas, personaDeLogin, permiteClase, juzgarPermisoHogar } from "./personas-hogar.mjs";
+import { validarPersonas, personaDeLogin, permiteClase, juzgarPermisoHogar, idParaPersonaNueva, esIdPersona } from "./personas-hogar.mjs";
 import { CLASES_POR_RUTA, claseDeRuta, EXCEPCIONES_DE_SESION } from "./rutas-hogar.mjs";
 import { RUTAS, RUTAS_RETIRADAS } from "./app-local/contrato.mjs";
 import { RUTAS_HTTP_APP } from "./app-local/app.mjs";
@@ -192,4 +192,54 @@ test("P1: jueces puros; sin disco, red, reloj, entorno ni integración anticipad
     const fuente = readFileSync(new URL(archivo, import.meta.url), "utf8");
     assert.doesNotMatch(fuente, /from ["']node:|process\.|Date\.|new Date|fetch\(|import\(/);
   }
+});
+
+// FINC-369 part varias-personas: the captain asked that a household hold more than two people.
+const integrante = (persona, rol, login = `${persona}@example.invalid`) => ({ login, persona, nombre: `Integrante ${persona}`, rol });
+const hogarDeCuatro = () => [personas()[0], personas("escritura")[1], integrante("hermana", "lectura"), integrante("hermano", "escritura")];
+
+test("varias-personas: más de dos personas, un solo administrador, cada una con su rol", () => {
+  const lista = hogarDeCuatro();
+  assert.deepEqual(validarPersonas(lista), []);
+  assert.equal(juzgarPermisoHogar({ login: "hermana@example.invalid", metodo: "POST", ruta: "/pagos/guardar" }, lista).ok, false);
+  assert.equal(juzgarPermisoHogar({ login: "hermano@example.invalid", metodo: "POST", ruta: "/pagos/guardar" }, lista).ok, true);
+  assert.equal(juzgarPermisoHogar({ login: "hermana@example.invalid", metodo: "GET", ruta: "/tablero" }, lista).ok, true);
+  assert.equal(juzgarPermisoHogar({ login: "hermano@example.invalid", metodo: "POST", ruta: "/aparatos/persona" }, lista).ok, false);
+  assert.equal(juzgarPermisoHogar({ login: "titular@example.invalid", metodo: "POST", ruta: "/aparatos/persona" }, lista).ok, false);
+});
+
+test("varias-personas: falsador del juez de quién entra: dos administradores, ninguno o ids peligrosos dejan a todos fuera", () => {
+  const [capitan, ...resto] = hogarDeCuatro();
+  for (const lista of [
+    [capitan, { ...resto[0], rol: "capitan" }],
+    [{ ...capitan, persona: "otro-admin" }, ...resto],
+    [capitan, integrante("../hogar", "lectura")],
+    [capitan, integrante("__proto__", "lectura")],
+    [capitan, integrante("Hermana", "lectura")],
+    [capitan, integrante("", "lectura")],
+    [capitan, integrante("a".repeat(33), "lectura")],
+    [capitan, ...Array.from({ length: 12 }, (_, i) => integrante(`p${i}`, "lectura"))],
+  ]) {
+    assert.ok(validarPersonas(lista).length, JSON.stringify(lista.map((p) => p.persona)));
+    assert.equal(personaDeLogin("hermana@example.invalid", lista).ok, false);
+    assert.equal(personaDeLogin(capitan.login, lista).ok, false);
+  }
+  assert.deepEqual(validarPersonas([capitan, ...Array.from({ length: 11 }, (_, i) => integrante(`p${i}`, "lectura"))]), []);
+});
+
+test("varias-personas: una lista de dos personas de antes sigue válida con los mismos ids", () => {
+  const deAntes = personas("escritura");
+  assert.deepEqual(validarPersonas(deAntes), []);
+  assert.deepEqual(deAntes.map((p) => p.persona), ["titular", "pareja"]);
+});
+
+test("varias-personas: el id de una persona nueva sale de su nombre, nunca choca ni toma el del administrador", () => {
+  const lista = hogarDeCuatro();
+  assert.equal(idParaPersonaNueva("María José", lista), "maria-jose");
+  assert.equal(idParaPersonaNueva("Hermana", lista), "hermana-2");
+  assert.equal(idParaPersonaNueva("Titular", lista), "titular-2");
+  assert.equal(idParaPersonaNueva("Nueva", lista), "nueva-2");
+  assert.equal(idParaPersonaNueva("123", lista), "persona-123");
+  assert.equal(idParaPersonaNueva("😀", lista), "persona");
+  for (const n of ["María José", "Hermana", "123", "😀", "x".repeat(200)]) assert.ok(esIdPersona(idParaPersonaNueva(n, lista)));
 });

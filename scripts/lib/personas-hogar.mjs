@@ -4,7 +4,12 @@
 // Nunca se deriva un rol de la sesión, formulario, query, entorno o paso del tiempo.
 import { claseDeRuta, EXCEPCIONES_DE_SESION } from "./rutas-hogar.mjs";
 
-export const PERSONAS_HOGAR = Object.freeze(["titular", "pareja"]);
+/** The one person who administers; every other person reads or writes. Its id predates the list and keeps existing sessions. */
+export const ID_ADMINISTRADOR = "titular";
+/** An id names a folder of sessions on disk, so it is a closed shape: never a path, never an inherited property name. */
+export const MAX_PERSONAS_HOGAR = 12;
+const ID_PERSONA = /^[a-z][a-z0-9-]{0,31}$/;
+export const esIdPersona = (v) => typeof v === "string" && ID_PERSONA.test(v) && !["constructor", "prototype"].includes(v);
 export const ROLES_HOGAR = Object.freeze(["capitan", "lectura", "escritura"]);
 const CAMPOS = Object.freeze(["login", "persona", "nombre", "rol"]);
 const texto = (v) => typeof v === "string" && v.length > 0 && v === v.trim() && !/[\x00-\x1f\x7f]/.test(v);
@@ -13,19 +18,31 @@ const negar = (motivo) => ({ ok: false, codigo: 403, motivo });
 
 /** Lista recibida como valor; errores cerrados, sin reflejar identidades. Vacía => nadie entra. */
 export function validarPersonas(personas) {
-  if (!Array.isArray(personas) || personas.length > PERSONAS_HOGAR.length) return ["lista-personas-invalida"];
+  if (!Array.isArray(personas) || personas.length > MAX_PERSONAS_HOGAR) return ["lista-personas-invalida"];
   const logins = new Set(), ids = new Set();
   for (const p of personas) {
     if (!p || typeof p !== "object" || Array.isArray(p)
       || Object.keys(p).length !== CAMPOS.length || !CAMPOS.every((k) => Object.hasOwn(p, k))
-      || !loginValido(p.login) || !PERSONAS_HOGAR.includes(p.persona)
+      || !loginValido(p.login) || !esIdPersona(p.persona)
       || !texto(p.nombre) || p.nombre.length > 80 || !ROLES_HOGAR.includes(p.rol)
-      || (p.persona === "titular" ? p.rol !== "capitan" : p.rol === "capitan")
+      || (p.persona === ID_ADMINISTRADOR ? p.rol !== "capitan" : p.rol === "capitan")
       || logins.has(p.login) || ids.has(p.persona)) return ["lista-personas-invalida"];
     logins.add(p.login);
     ids.add(p.persona);
   }
   return [];
+}
+
+/** The id a new person gets: their name as a slug, never the administrator's and never one already on the list. */
+export function idParaPersonaNueva(nombre, personas) {
+  const base = String(nombre ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 28).replace(/-+$/, "");
+  const raiz = /^[a-z]/.test(base) ? base : `persona${base ? `-${base}` : ""}`.slice(0, 28);
+  const usados = new Set([ID_ADMINISTRADOR, "nueva", ...personas.map((p) => p.persona)]);
+  for (let i = 1; ; i++) {
+    const id = i === 1 ? raiz : `${raiz}-${i}`;
+    if (!usados.has(id) && esIdPersona(id)) return id;
+  }
 }
 
 /** Login EXACTO ya autenticado por el proxy de P2; esta función no autentica cabeceras. */

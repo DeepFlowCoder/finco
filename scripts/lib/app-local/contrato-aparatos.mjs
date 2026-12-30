@@ -28,6 +28,9 @@ export const HUECOS_APARATOS = Object.freeze(["aparatos-persona-desconocida", "a
   "aparatos-tailscale-caido", "aparatos-tailscale-sin-programa", "aparatos-puerto-ocupado", "aparatos-version-no-aprobada", "aparatos-serve-ajeno",
   "aparatos-serve-ilegible", "aparatos-puerta-desconocida", "aparatos-no-encendio", "aparatos-persona-invalida", "aparatos-cuenta-repetida"]);
 
+/** Same shape as `esIdPersona` (personas-hogar.mjs); this file imports nothing. */
+const idDePersona = (v) => typeof v === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(v);
+
 /** «Aparatos»: la puerta, las personas y los aparatos ya leídos; el código y su QR sólo viajan en el emparejamiento abierto. */
 function erroresDeAparatosPagina(a) {
   if (!a || typeof a !== "object") return ["aparatos:sin-forma"];
@@ -35,13 +38,13 @@ function erroresDeAparatosPagina(a) {
   if (!["encendida", "apagada", "ocupada", "desconocida"].includes(a.puerta?.estado)) e.push("aparatos:puerta-sin-forma");
   if (typeof a.comando !== "string" || !a.comando) e.push("aparatos:comando-sin-forma");
   if (!["ok", "ilegible"].includes(a.lista)) e.push("aparatos:lista-sin-forma");
-  if (!Array.isArray(a.personas) || a.personas.some((p) => !["titular", "pareja"].includes(p?.persona) || typeof p.nombre !== "string"
+  if (!Array.isArray(a.personas) || a.personas.some((p) => !idDePersona(p?.persona) || typeof p.nombre !== "string"
     || typeof p.login !== "string" || !["capitan", "lectura", "escritura"].includes(p.rol))) e.push("aparatos:personas-sin-forma");
   if (typeof a.cuentaPropia !== "string" && a.cuentaPropia !== null) e.push("aparatos:cuenta-propia-sin-forma");
-  if (!Array.isArray(a.dispositivos) || a.dispositivos.some((d) => !["titular", "pareja"].includes(d?.persona) || typeof d.id !== "string"
+  if (!Array.isArray(a.dispositivos) || a.dispositivos.some((d) => !idDePersona(d?.persona) || typeof d.id !== "string"
     || !["navegador", "atajo"].includes(d.tipo) || typeof d.dispositivo !== "string" || !["viva", "caducada", "revocada"].includes(d.estado))) e.push("aparatos:dispositivos-sin-forma");
   const c = a.confirmar;
-  if (c !== null && (!c || !["encender", "navegador", "atajo"].includes(c.tipo) || (c.tipo !== "encender" && !["titular", "pareja"].includes(c.persona)))) e.push("aparatos:confirmar-sin-forma");
+  if (c !== null && (!c || !["encender", "navegador", "atajo"].includes(c.tipo) || (c.tipo !== "encender" && !idDePersona(c.persona)))) e.push("aparatos:confirmar-sin-forma");
   const m = a.emparejamiento;
   if (m !== null && (!m || typeof m.codigo !== "string" || typeof m.nombre !== "string" || typeof m.vence !== "string"
     || !["navegador", "atajo"].includes(m.tipo) || (m.svg !== null && !/^<svg /.test(m.svg ?? "")) || (m.url != null && typeof m.url !== "string"))) e.push("aparatos:emparejamiento-sin-forma");

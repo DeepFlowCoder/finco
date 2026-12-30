@@ -117,10 +117,10 @@ const copiaPdf = (metodo, ruta) => metodo === "POST" && ruta === RUTAS.estadosRe
 
 export function crearManejadorHogar({ config, apagar, despachar = manejar, quienEs = quienEsHogar, version = exigirVersionHogar, reloj = () => new Date() }) {
   const juez = crearJuezHogar({ dir: config.dir, quienEs, reloj });
-  // Antes de CUALQUIER escritura del hogar: versión aprobada y, para la pareja, el punto diario de restauración.
+  // Antes de CUALQUIER escritura del hogar: versión aprobada y, para quien no administra, el punto diario de restauración.
   const prepararEscritura = async (permiso) => {
     version(config.local);
-    if (permiso.persona.persona === "pareja") {
+    if (permiso.persona.rol !== "capitan") {
       const hoy = hoyLocal(reloj());
       if (!listarPuntos({ raizDatos: config.datos }).some((p) => p.ok && p.motivo === "diario" && hoyLocal(new Date(p.creado_en)) === hoy)) {
         await crearPunto({ raizDatos: config.datos, motivo: "diario", ahora: reloj() });

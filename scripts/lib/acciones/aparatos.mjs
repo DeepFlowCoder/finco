@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { leerPersonas, abrirEnrolamiento, sesionesDeHogar, revocarHogar, PUERTO_HOGAR } from "../hogar-disco.mjs";
 import { abrirEmparejamientoAtajo, llavesDeHogar, revocarLlave } from "../atajo-disco.mjs";
 import { RUTAS_APARATOS } from "../app-local/contrato-aparatos.mjs";
-import { PERSONAS_HOGAR } from "../personas-hogar.mjs";
+import { esIdPersona } from "../personas-hogar.mjs";
 import { sortearCodigo, codigoParaLeer } from "../pagos-app.mjs";
 import { datosDeTailnet } from "../tablero-siempre.mjs";
 import { crearQR, qrComoSvg } from "../qr.mjs";
@@ -168,7 +168,7 @@ async function encenderUnaVez({ raiz, dir, deps = {} }) {
  * receptor (`puerta.host`); sólo si no lo trae se le pregunta a Tailscale.
  */
 async function prepararEmparejamiento({ dir, raiz, persona, confirmar, deps }) {
-  if (!PERSONAS_HOGAR.includes(persona)) return { ok: false, motivo: "persona-desconocida" };
+  if (!esIdPersona(persona)) return { ok: false, motivo: "persona-desconocida" };
   let puerta = await deps.puerta();
   if (puerta.estado !== "encendida") {
     if (puerta.estado === "apagada" && !confirmar) return { ok: false, motivo: "confirmar-encender" };
@@ -214,7 +214,7 @@ export async function emparejar({ dir, raiz, persona, confirmar = false, deps = 
 
 /** Revoca UN aparato por su id (`tipo` «atajo» = una llave del atajo); sólo uno que exista en la lista de esa persona. */
 export function revocar({ dir, persona, id, tipo = "navegador", ahora = new Date() }) {
-  if (!PERSONAS_HOGAR.includes(persona) || typeof id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(id) || !["navegador", "atajo"].includes(tipo)) return { ok: false, motivo: "aparato-desconocido" };
+  if (!esIdPersona(persona) || typeof id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(id) || !["navegador", "atajo"].includes(tipo)) return { ok: false, motivo: "aparato-desconocido" };
   const atajo = tipo === "atajo";
   try {
     if (!(atajo ? llavesDeHogar : sesionesDeHogar)(dir, ahora).some((s) => s.persona === persona && s.id === id)) return { ok: false, motivo: "aparato-desconocido" };

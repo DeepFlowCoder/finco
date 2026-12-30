@@ -124,7 +124,7 @@ case "${1:-}" in
     [ "$#" = 1 ] || exit 2
     apagar || exit 1
     node scripts/hogar.mjs revocar todo --dir "$DIR" || exit 1
-    rm -f "$PLIST" "$DIR/titular/enrolar" "$DIR/pareja/enrolar"
+    rm -f "$PLIST" "$DIR"/*/enrolar
     [ ! -e "$PLIST" ] || exit 1
     echo 'hogar: desinstalado y sesiones revocadas; datos conservados'
     ;;
