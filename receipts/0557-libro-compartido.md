@@ -11,13 +11,22 @@ novedad_es: Un hogar puede ser de tipo «Libro compartido»: su propio libro gua
 
 ## red
 
-Each guard was broken once on invented households and its tests failed: with the token comparison in `aplicar` replaced by false, the repeated-save test and the terminal door's save test fail; with the payer's remainder removed from the split, the three tests of 100.00 among three, one cent among two and a payer outside the split fail; the judge's own falsifier removes eleven named controls from a copy of the judge and asks that the guarded act then pass.
+Each break was made once on a copy of the code and the named tests failed; the code was restored after each:
+
+- the token without the book's id: the «another book» test of the judge and of the disk module fail;
+- clarifying a doubted payment always back to `dicho`: the test that a confirmed payment stays uncorrectable fails;
+- no settlement check when a payment is corrected: the retired-person correction test fails;
+- publishing the receipt the request names instead of the one the write names: the persona/payment-act and kept-receipt tests fail;
+- authorship by account instead of by the book person: the identity test, the judge table rows for author acts and the falsifier fail;
+- a save that migrates before judging: the refused-save test fails (it finds the ledger changed).
+
+Earlier in this change: the token comparison replaced by false failed the repeated-save test, and removing the payer's remainder failed three cents tests. The judge's falsifier removes eleven named controls from a copy of the judge and asks that the guarded act then pass; it covers those controls only, not every one.
 
 ## green
 
 - `node --test scripts/lib/libro-cuentas.test.mjs scripts/lib/libro-disco.test.mjs scripts/lib/libro-juez.test.mjs scripts/libro.test.mjs => 0 fail @ 4137fea8`: the 4,200 example gives +1,000, -200 and -800; cents are whole; each refusal names its closed reason; a repeated or stale save changes nothing; the history keeps what a correction replaced.
-- The fast batch passed in the pre-commit hook on this code.
+- The fast batch passed in the pre-commit hook on the earlier version of this code; the final version is gated again before the push.
 
 ## note
 
-- FC-Entry 119 and 120 record the decision. No real household was opened.
+- FC-Entry 119, 120 and 121 record the decision. No real household was opened.

@@ -50,12 +50,11 @@ test("a dicho payment counts (pago_cuenta al-decirlo); no-lo-ve and retirado do 
   assert.deepEqual(con("retirado"), [[1, 500], [2, -500]]);
 });
 
-test("amounts near the top of the allowed range split exactly, where a Number product would not", () => {
-  // 10^11 cents by weight 1000 passes 2^53 in a Number product; the shares must still add back to the total.
-  const total = 100_000_000_000;
-  const [[, a], [, b], [, c]] = de(gasto(1, 1, total, [{ persona_id: 1, peso: 1000 }, { persona_id: 2, peso: 999 }, { persona_id: 3, peso: 1 }]), [1, 2, 3]);
-  assert.equal(a + b + c, 0, "every cent is owed by somebody");
-  assert.equal(b, -Math.floor((total * 999) / 2000), "999/2000 of the total, floored with exact arithmetic");
+test("the largest exact integer split by weights 3 and 1 loses no cent, where a Number product would", () => {
+  // 3 × 9007199254740991 is 27021597764222973, past 2^53, so a Number product rounds it. Worked by hand:
+  // shares floor(3T/4) = 6755399441055743 and floor(T/4) = 2251799813685247 leave 1 cent, which goes to the payer.
+  const s = saldos({ personas: personas(1, 2), pagos: [], gastos: [gasto(1, 1, Number.MAX_SAFE_INTEGER, [{ persona_id: 1, peso: 3 }, { persona_id: 2, peso: 1 }])] });
+  assert.deepEqual([...s], [[1, 2251799813685247], [2, -2251799813685247]]);
 });
 
 test("settle-up breaks ties by id and ends with everyone at zero", () => {

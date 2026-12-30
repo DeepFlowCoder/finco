@@ -608,3 +608,25 @@ administrator confirms for a receiver with no link.
 
 **GO:** the captain chose, on the review card, that a doubted payment stops counting, that a retired person may only settle toward
 zero, and that a link follows the person's identity and not their account.
+
+## FC-Entry 121 — the shared book: authorship on the person of the book, one root, a doubt returns to its state, a screen-only door
+
+**Amends:** FC-Entry 119 and 120. Where they differ, this entry rules.
+
+- Authorship is kept on the person of the book (`p:<id>`), not on an account. A book person links to the household's list by `<person id>:<login>`;
+  if the list hands that id to another account the link stops matching and the account inherits nothing, until the administrator links the new
+  account to the same person, who is then the author of their earlier notes again. A writer with no person in the book can doubt and read but
+  cannot note an expense or a payment or create a template (`sin-persona-en-el-libro`).
+- A payment's doubt remembers the state it interrupted (`estado_antes_duda`): clarifying gives back `dicho` or `confirmado`, so a confirmed
+  payment stays uncorrectable. Correcting a payment of a retired person is judged by its net effect, without the old amount, and may not push
+  their balance past zero.
+- The only limits on amounts and weights are the largest integer SQLite and JavaScript hold exactly; sums are made in BigInt.
+- A save is bound to the book (`lc_libro.id`), the actor, the revision and the act. A save reads the household's kind and list at that
+  moment and creates or migrates nothing: a book is started once, from the authorized start, and a refused save leaves the ledger as it was.
+  A receipt is published only when the approved write names it (a correction that keeps one checks the file); PNG and JPEG are checked for
+  being whole (chunk checksums, markers), PDF by the reader's recognizer. That shows a file is not cut; it does not show it can be read.
+- `scripts/libro.mjs` is the household's own Mac door for a book it starts: `iniciar` (only where no ledger exists), `saldos`, `simular`,
+  `aplicar`. The act comes on stdin; names, concepts and amounts go to the screen only, and without a screen nothing runs. Every path derives
+  from one household root. It is also the production consumer of these modules until the screens of the plan exist.
+
+**GO:** the captain's choice of a durable identity separate from the account (review round), applied here without a new field in the list of people.

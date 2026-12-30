@@ -1,48 +1,73 @@
-// Intent: the terminal door of the shared book: it names the kind, simulates without writing, saves only with the
-// simulation's token, and rejects an unknown flag with exit 2. Invented household in a temp folder.
+// tanda: rapida
+// Intent: the terminal door of the shared book keeps what it shows on the person's screen only: stdin carries the act, stdout
+// stays empty, nothing runs without a screen, one household root decides every path, and an unknown flag is exit 2.
+// Invented household in a temp folder; the screen is a temp file standing in for /dev/tty (only a test passes another).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, openSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { openLedger, migrate } from "./lib/ledger.mjs";
+import { ejecutarLibro } from "./lib/libro-terminal.mjs";
 
-const RAIZ = fileURLToPath(new URL("..", import.meta.url));
 function hogar() {
   const dir = mkdtempSync(join(tmpdir(), "libro-cli-"));
-  for (const d of ["config", "data/base_datos", "data/hogar"]) mkdirSync(join(dir, d), { recursive: true, mode: 0o700 });
+  mkdirSync(join(dir, "data/hogar"), { recursive: true, mode: 0o700 });
   writeFileSync(join(dir, "data/hogar/personas.json"), JSON.stringify([{ persona: "titular", login: "ana@ejemplo.test", nombre: "Ana", rol: "capitan" }]), { mode: 0o600 });
-  const db = openLedger(join(dir, "data/base_datos/ledger.sqlite")); migrate(db, join(RAIZ, "db/migrations")); db.close();
-  const banderas = ["--db", join(dir, "data/base_datos/ledger.sqlite"), "--config", join(dir, "config"), "--datos", join(dir, "data"), "--dir", join(dir, "data/hogar")];
-  const libro = (...a) => spawnSync(process.execPath, [join(RAIZ, "scripts/libro.mjs"), ...a, ...banderas], { encoding: "utf8" });
-  return { dir, libro };
+  const pantalla = join(dir, "pantalla.txt");
+  writeFileSync(pantalla, "");
+  const errores = [];
+  const correr = (argv, stdin = "", { sinPantalla = false } = {}) => {
+    const codigo = ejecutarLibro([...argv, "--raiz", dir], {
+      stdin: () => stdin, err: (t) => errores.push(t),
+      abrir: sinPantalla ? () => { throw new Error("no tty"); } : () => openSync(pantalla, "a"),
+    });
+    return { codigo, pantalla: readFileSync(pantalla, "utf8") };
+  };
+  return { dir, correr, errores, limpiar: () => rmSync(dir, { recursive: true, force: true }) };
 }
+const PERSONA = JSON.stringify({ acto: "persona-anadir", nombre: "Ana", persona_hogar: "titular:ana@ejemplo.test" });
+const GASTO = JSON.stringify({ acto: "gasto-anotar", fecha: "2026-12-01", concepto: "Predial invented", categoria: "gasto.vivienda", centavos: 123456, pagador_id: 1, prueba: "dicho" });
 
-test("tipo, simulate, save with the token, and the balances after", () => {
-  const { dir, libro } = hogar();
+test("start a new household's book, simulate on the screen, save with the token, read balances on the screen", () => {
+  const h = hogar();
   try {
-    assert.match(libro("tipo").stdout, /finanzas/);
-    assert.match(libro("tipo", "--fijar", "libro-compartido").stdout, /libro-compartido/);
-    const persona = JSON.stringify({ acto: "persona-anadir", nombre: "Ana", persona_hogar: "titular:ana@ejemplo.test" });
-    const sim = libro("simular", "--acto", persona);
-    assert.equal(sim.status, 0, sim.stderr);
-    const token = /token ([0-9a-f]{64})/.exec(sim.stdout)[1];
-    assert.equal(libro("saldos").stdout.trim(), "", "a simulation writes nothing");
-    const malo = libro("aplicar", "--acto", persona, "--token", "0".repeat(64));
-    assert.equal(malo.status, 1);
-    assert.match(malo.stderr, /simulacion-caducada/);
-    assert.equal(libro("aplicar", "--acto", persona, "--token", token).status, 0);
-    assert.match(libro("saldos").stdout, /^1 · Ana · 0$/m);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+    assert.equal(h.correr(["iniciar"]).codigo, 0);
+    assert.equal(h.correr(["iniciar"]).codigo, 1, "an existing ledger is never started again from here");
+    assert.match(h.errores.at(-1), /hogar-ya-existe/);
+    const sim = h.correr(["simular"], PERSONA);
+    assert.equal(sim.codigo, 0);
+    const ultimoToken = (t) => [...t.matchAll(/token ([0-9a-f]{64})/g)].at(-1)[1];
+    const token = ultimoToken(sim.pantalla);
+    assert.match(sim.pantalla, /se escribiría/);
+    assert.match(sim.pantalla, /"nombre":"Ana"/, "the preview shows what would be written");
+    assert.equal(h.correr(["aplicar", "--token", "0".repeat(64)], PERSONA).codigo, 1);
+    assert.match(h.errores.at(-1), /simulacion-caducada/);
+    assert.equal(h.correr(["aplicar", "--token", token], PERSONA).codigo, 0);
+    const g = h.correr(["simular"], GASTO);
+    assert.equal(h.correr(["aplicar", "--token", ultimoToken(g.pantalla)], GASTO).codigo, 0);
+    assert.match(h.correr(["saldos"]).pantalla, /Ana: 0/);
+    assert.ok(h.errores.every((e) => !/Predial|123456|Ana/.test(e)), "what stderr carries is a category, never a name, a concept or an amount");
+  } finally { h.limpiar(); }
 });
 
-test("an unknown flag is rejected with exit 2", () => {
-  const { dir, libro } = hogar();
+test("without a screen nothing runs and nothing is written", () => {
+  const h = hogar();
   try {
-    const r = libro("saldos", "--bd", "x");
-    assert.equal(r.status, 2);
-    assert.match(r.stderr, /--bd/);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+    const r = h.correr(["iniciar"], "", { sinPantalla: true });
+    assert.equal(r.codigo, 3);
+    assert.match(h.errores.at(-1), /sin-terminal/);
+    assert.equal(existsSync(join(h.dir, "data/base_datos")), false);
+  } finally { h.limpiar(); }
+});
+
+test("an unknown flag, such as the old per-path ones, is exit 2 naming it", () => {
+  const h = hogar();
+  try {
+    for (const bandera of ["--bd", "--db", "--config", "--dir", "--datos", "--acto"]) {
+      const errores = [];
+      const codigo = ejecutarLibro(["saldos", bandera, "x"], { stdin: () => "", err: (t) => errores.push(t), abrir: () => openSync(join(h.dir, "pantalla.txt"), "a") });
+      assert.equal(codigo, 2, bandera);
+      assert.match(errores[0], new RegExp(bandera));
+    }
+  } finally { h.limpiar(); }
 });

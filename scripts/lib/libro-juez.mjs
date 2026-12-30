@@ -6,14 +6,19 @@ import { saldos } from "./libro-cuentas.mjs";
 
 export const TIPO_LIBRO = "libro-compartido";
 const MAX_PERSONAS_LIBRO = 12;
-const MAX_CENTAVOS = 100_000_000_000, MAX_PESO = 1000;
+// The only limit on amounts and weights is the largest integer SQLite and JavaScript hold exactly; sums are made in BigInt.
+const MAX_CENTAVOS = Number.MAX_SAFE_INTEGER, MAX_PESO = Number.MAX_SAFE_INTEGER;
 const CADENCIAS = Object.freeze(["semanal", "quincenal", "mensual", "anual"]);
 const EXTENSIONES = Object.freeze(["pdf", "jpg", "png"]);
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const ESCRIBEN = Object.freeze(["capitan", "escritura"]);
 const entero = (n, max) => Number.isSafeInteger(n) && n >= 1 && n <= max;
 const texto = (v, max) => typeof v === "string" && v.trim().length > 0 && v.length <= max && !/[\x00-\x1f\x7f]/.test(v);
-const fechaValida = (f) => typeof f === "string" && FECHA.test(f) && new Date(`${f}T00:00:00Z`).toISOString().startsWith(f);
+const fechaValida = (f) => {
+  if (typeof f !== "string" || !FECHA.test(f)) return false;
+  const d = new Date(`${f}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(f);
+};
 const no = (motivo) => ({ ok: false, motivo });
 
 /**
@@ -22,16 +27,16 @@ const no = (motivo) => ({ ok: false, motivo });
  */
 
 /**
- * A person's identity is their id in the household's list together with the account that holds it. The list lets an id
- * pass to another account, so authorship and links store this pair: an id handed to someone else is another identity and
- * inherits nothing, and the administrator links the new account again.
+ * A link names the id in the household's list together with the account that holds it. The list lets an id pass to
+ * another account, and that pair is then another identity that inherits no link. Authorship is kept on the person of the
+ * book («p:<id>»), which no account can take over: whoever the administrator links to that person is its author again.
  */
 const identidadDe = (miembro) => `${miembro.persona}:${miembro.login}`;
 /** The book person is linked to an identity that is still in the household's list. */
 const vinculada = (e, p) => Boolean(p?.persona_hogar) && e.listaHogar.some((m) => identidadDe(m) === p.persona_hogar);
 const activa = (e, id) => e.personas.find((p) => p.id === id && !p.retirada_en);
 /** Author or administrator: the only ones who clarify, correct or withdraw. */
-const esAutorOAdmin = (a, fila) => a.rol === "capitan" || a.identidad === fila.autor;
+const esAutorOAdmin = (a, fila) => a.rol === "capitan" || (a.autor !== null && a.autor === fila.autor);
 const antes = (obj, campos) => Object.fromEntries(campos.map((c) => [c, obj[c] ?? null]));
 const CAMPOS_GASTO = ["fecha", "concepto", "centavos", "categoria", "pagador_id", "prueba", "recibo_ruta", "recibo_sha256", "estado"];
 
@@ -87,11 +92,18 @@ const cambioDeEstado = (tabla, id, de, a) => ({ tabla, id, de, a });
  * @returns {{ok:true, escrituras:any[], historial:{acto:string, objeto:string, objeto_id:number|null, detalle:any}, token:string} | {ok:false, motivo:string}}
  */
 export function juzgar(e, actor, acto) {
-  const miembro = e.listaHogar.find((p) => p.persona === actor?.persona);
-  const r = decidir(e, miembro ? { persona: actor.persona, via: actor.via, rol: miembro.rol, identidad: identidadDe(miembro) } : null, acto ?? {});
+  if (!acto || typeof acto !== "object" || typeof acto.acto !== "string") return no("acto-desconocido");
+  const miembro = Array.isArray(e.listaHogar) ? e.listaHogar.find((p) => p.persona === actor?.persona) : undefined;
+  let actual = null;
+  if (miembro) {
+    const identidad = identidadDe(miembro);
+    const suya = e.personas.find((p) => p.persona_hogar === identidad);
+    actual = { persona: actor.persona, via: actor.via, rol: miembro.rol, identidad, autor: suya ? `p:${suya.id}` : null };
+  }
+  const r = decidir(e, actual, acto);
   if (!r.ok) return r;
-  // The token names what is written, who asked and the revision of the book the person saw: a repeat or a stale save fails.
-  const token = createHash("sha256").update(JSON.stringify({ actor: identidadDe(miembro), revision: e.revision, acto: acto.acto, escrituras: r.escrituras, historial: r.historial })).digest("hex");
+  // The token names what is written, who asked, which book and the revision of it the person saw: a repeat, a stale save or another book's save fails.
+  const token = createHash("sha256").update(JSON.stringify({ actor: identidadDe(miembro), libro: e.libroId, revision: e.revision, acto: acto.acto, escrituras: r.escrituras, historial: r.historial })).digest("hex");
   return { ...r, token };
 }
 
@@ -99,7 +111,9 @@ function decidir(e, actor, a) {
   if (e.tipo !== TIPO_LIBRO) return no("hogar-sin-libro");
   if (!actor) return no("sin-acceso");
   if (!ESCRIBEN.includes(actor.rol)) return no("rol-sin-permiso");
-  const con = (escrituras, objeto, objeto_id, detalle = {}) => ({ ok: true, escrituras, historial: { acto: a.acto, autor: actor.identidad, objeto, objeto_id, detalle } });
+  const con = (escrituras, objeto, objeto_id, detalle = {}) => ({ ok: true, escrituras, historial: { acto: a.acto, autor: actor.autor ?? actor.identidad, objeto, objeto_id, detalle } });
+  // Rows that carry an author need a person in this book to carry it.
+  const sinAutor = () => actor.autor === null;
   const gasto = () => e.gastos.find((g) => g.id === a.id);
   const pago = () => e.pagos.find((p) => p.id === a.id);
   const plantilla = () => e.plantillas.find((p) => p.id === a.id);
@@ -135,9 +149,10 @@ function decidir(e, actor, a) {
       return con([{ tabla: "lc_persona", id: a.id, retirar: true }], "persona", a.id, { antes: antes(p, ["nombre", "peso", "persona_hogar"]) });
     }
     case "gasto-anotar": {
+      if (sinAutor()) return no("sin-persona-en-el-libro");
       const c = camposDeGasto(e, a);
       if (!c.ok) return c;
-      return con([{ tabla: "lc_gasto", insertar: filaGasto(a, c.partes, c.recibo, { autor: actor.identidad, estado: "anotado" }) }], "gasto", null, { centavos: a.centavos });
+      return con([{ tabla: "lc_gasto", insertar: filaGasto(a, c.partes, c.recibo, { autor: actor.autor, estado: "anotado" }) }], "gasto", null, { centavos: a.centavos });
     }
     case "gasto-dudar": {
       const g = gasto();
@@ -177,17 +192,16 @@ function decidir(e, actor, a) {
       if (!de || !para || a.de_id === a.a_id) return no("personas-invalidas");
       if (!entero(a.centavos, MAX_CENTAVOS)) return no("monto-invalido");
       if (!fechaValida(a.fecha)) return no("campos-invalidos");
-      // Someone taken out of the book can still be paid off, never charged anew: only a payment that brings their balance toward zero.
-      const s = saldos(e);
-      if (!puedeLiquidar(de, a.centavos, true, s) || !puedeLiquidar(para, a.centavos, false, s)) return no("personas-invalidas");
+      if (sinAutor()) return no("sin-persona-en-el-libro");
+      if (!liquidacionPermitida(e, de, para, a.centavos, null)) return no("personas-invalidas");
       if (a.acto === "pago-anotar") {
         // «Ya le pagué»: only the one who pays says so; the administrator may note it for someone who cannot.
         if (actor.rol !== "capitan" && de.persona_hogar !== actor.identidad) return no("solo-quien-paga");
-        return con([{ tabla: "lc_pago", insertar: { de_id: a.de_id, a_id: a.a_id, centavos: a.centavos, fecha: a.fecha, estado: "dicho", autor: actor.identidad } }], "pago", null, { centavos: a.centavos });
+        return con([{ tabla: "lc_pago", insertar: { de_id: a.de_id, a_id: a.a_id, centavos: a.centavos, fecha: a.fecha, estado: "dicho", autor: actor.autor } }], "pago", null, { centavos: a.centavos });
       }
       // «Ya me pagó»: the receiver says it, and it is born confirmed, so it counts once.
       if (para.persona_hogar !== actor.identidad) return no("solo-quien-recibe");
-      return con([{ tabla: "lc_pago", insertar: { de_id: a.de_id, a_id: a.a_id, centavos: a.centavos, fecha: a.fecha, estado: "confirmado", autor: actor.identidad } }], "pago", null, { centavos: a.centavos });
+      return con([{ tabla: "lc_pago", insertar: { de_id: a.de_id, a_id: a.a_id, centavos: a.centavos, fecha: a.fecha, estado: "confirmado", autor: actor.autor } }], "pago", null, { centavos: a.centavos });
     }
     case "pago-confirmar":
     case "pago-no-lo-ve": {
@@ -206,15 +220,16 @@ function decidir(e, actor, a) {
       const p = pago();
       if (!p) return no("pago-desconocido");
       if (!["dicho", "confirmado"].includes(p.estado)) return no("estado-no-permite");
-      return con([cambioDeEstado("lc_pago", p.id, p.estado, "en-duda")], "pago", p.id, { de: p.estado, a: "en-duda" });
+      return con([{ tabla: "lc_pago", id: p.id, cambios: { estado: "en-duda", estado_antes_duda: p.estado } }], "pago", p.id, { de: p.estado, a: "en-duda" });
     }
     case "pago-aclarar": {
-      // It comes back as «dicho»: the receiver confirms it again.
+      // It returns to the state it had before the doubt, so a confirmed payment stays confirmed (and uncorrectable).
       const p = pago();
       if (!p) return no("pago-desconocido");
       if (!esAutorOAdmin(actor, p)) return no("solo-autor-o-administra");
       if (p.estado !== "en-duda") return no("estado-no-permite");
-      return con([cambioDeEstado("lc_pago", p.id, "en-duda", "dicho")], "pago", p.id, { de: "en-duda", a: "dicho" });
+      const vuelve = p.estado_antes_duda ?? "dicho";
+      return con([{ tabla: "lc_pago", id: p.id, cambios: { estado: vuelve, estado_antes_duda: null } }], "pago", p.id, { de: "en-duda", a: vuelve });
     }
     case "pago-corregir": {
       const p = pago();
@@ -223,6 +238,9 @@ function decidir(e, actor, a) {
       if (!["dicho", "no-lo-ve"].includes(p.estado)) return no("estado-no-permite");
       if (!entero(a.centavos, MAX_CENTAVOS)) return no("monto-invalido");
       if (!fechaValida(a.fecha)) return no("campos-invalidos");
+      // The corrected payment counts again as «dicho»: a retired person may only be settled toward zero by it.
+      const de = e.personas.find((x) => x.id === p.de_id), para = e.personas.find((x) => x.id === p.a_id);
+      if (!liquidacionPermitida(e, de, para, a.centavos, p.id)) return no("personas-invalidas");
       const despues = { centavos: a.centavos, fecha: a.fecha, estado: "dicho" };
       return con([{ tabla: "lc_pago", id: p.id, cambios: despues }], "pago", p.id, { antes: antes(p, ["centavos", "fecha", "estado"]), despues });
     }
@@ -234,12 +252,13 @@ function decidir(e, actor, a) {
       return con([cambioDeEstado("lc_pago", p.id, p.estado, "retirado")], "pago", p.id, { de: p.estado, a: "retirado" });
     }
     case "plantilla-crear": {
+      if (sinAutor()) return no("sin-persona-en-el-libro");
       if (!texto(a.concepto, 120) || !texto(a.categoria, 60)) return no("campos-invalidos");
       if (!entero(a.centavos, MAX_CENTAVOS)) return no("monto-invalido");
       if (!CADENCIAS.includes(a.cadencia)) return no("cadencia-invalida");
       const partes = partesDe(e, a.reparto === undefined ? todasLasActivas(e) : a.reparto);
       if (!partes) return no("reparto-invalido");
-      return con([{ tabla: "lc_plantilla", insertar: { concepto: a.concepto.trim(), centavos: a.centavos, cadencia: a.cadencia, categoria: a.categoria.trim(), autor: actor.identidad, estado: "activa", partes } }], "plantilla", null);
+      return con([{ tabla: "lc_plantilla", insertar: { concepto: a.concepto.trim(), centavos: a.centavos, cadencia: a.cadencia, categoria: a.categoria.trim(), autor: actor.autor, estado: "activa", partes } }], "plantilla", null);
     }
     case "plantilla-pausar":
     case "plantilla-reanudar":
@@ -253,6 +272,16 @@ function decidir(e, actor, a) {
     }
     default: return no("acto-desconocido");
   }
+}
+
+/**
+ * A payment of `centavos` between two people: a retired party may only be settled toward zero. Balances are worked out only
+ * when a retired person is involved; `sinPago` leaves out the payment being corrected, whose old amount no longer stands.
+ */
+function liquidacionPermitida(e, de, para, centavos, sinPago) {
+  if (!de.retirada_en && !para.retirada_en) return true;
+  const s = saldos(sinPago === null ? e : { ...e, pagos: e.pagos.filter((x) => x.id !== sinPago) });
+  return puedeLiquidar(de, centavos, true, s) && puedeLiquidar(para, centavos, false, s);
 }
 
 /** Whether `p` may still be a party to a payment; a retired person only when it brings their balance toward zero. */

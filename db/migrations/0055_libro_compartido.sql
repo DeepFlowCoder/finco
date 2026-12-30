@@ -1,13 +1,21 @@
 -- 0055_libro_compartido.sql — the tables of the household kind «Libro compartido». They sit in the household's
 -- own ledger so its volume, restore points and export cover them, and stay empty in a household of the other kind.
--- SQLite does not enforce column types, so every number carries typeof() = 'integer' and an upper bound that keeps
--- sums of twelve people inside exact integers.
+-- SQLite does not enforce column types, so every number carries typeof() = 'integer' and the largest integer a
+-- JavaScript number holds exactly; sums are made in BigInt (libro-cuentas.mjs).
 -- Balances are never stored: they are derived on every read (scripts/lib/libro-cuentas.mjs).
 -- Nothing is deleted: a state says «retirado», and the history only grows.
+-- The book's own identity: a save is bound to it, so a confirmation never applies to another book.
+CREATE TABLE IF NOT EXISTS lc_libro (
+  unica INTEGER PRIMARY KEY CHECK (unica = 1),
+  id    TEXT NOT NULL CHECK (length(id) = 32)
+);
+-- The row is written when the book is started (libro-disco.mjs prepararLibro), so a ledger that never holds a book stays empty.
+CREATE TRIGGER IF NOT EXISTS lc_libro_fijo BEFORE UPDATE ON lc_libro BEGIN SELECT RAISE(ABORT, 'lc_libro: no cambia'); END;
+CREATE TRIGGER IF NOT EXISTS lc_libro_sin_borrar BEFORE DELETE ON lc_libro BEGIN SELECT RAISE(ABORT, 'lc_libro: no se borra'); END;
 CREATE TABLE IF NOT EXISTS lc_persona (
   id             INTEGER PRIMARY KEY,
   nombre         TEXT    NOT NULL CHECK (length(trim(nombre)) > 0 AND length(nombre) <= 80),
-  peso           INTEGER NOT NULL DEFAULT 1 CHECK (typeof(peso) = 'integer' AND peso BETWEEN 1 AND 1000),
+  peso           INTEGER NOT NULL DEFAULT 1 CHECK (typeof(peso) = 'integer' AND peso BETWEEN 1 AND 9007199254740991),
   persona_hogar  TEXT,                 -- identity «<id>:<login>» of the household's list (personas-hogar.mjs); NULL = counted without entering
   retirada_en    TEXT                  -- ISO UTC; NULL = active. Withdrawing also clears the link (the history keeps it)
 );
@@ -25,14 +33,14 @@ CREATE TABLE IF NOT EXISTS lc_gasto (
   id            INTEGER PRIMARY KEY,
   fecha         TEXT    NOT NULL CHECK (fecha GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
   concepto      TEXT    NOT NULL CHECK (length(trim(concepto)) > 0 AND length(concepto) <= 120),
-  centavos      INTEGER NOT NULL CHECK (typeof(centavos) = 'integer' AND centavos BETWEEN 1 AND 100000000000),
+  centavos      INTEGER NOT NULL CHECK (typeof(centavos) = 'integer' AND centavos BETWEEN 1 AND 9007199254740991),
   categoria     TEXT    NOT NULL CHECK (length(trim(categoria)) > 0),
   pagador_id    INTEGER NOT NULL REFERENCES lc_persona(id),
   prueba        TEXT    NOT NULL CHECK (prueba IN ('dicho', 'con-recibo', 'visto-en-banco')),
   recibo_ruta   TEXT,                  -- relative to data/, inside the volume; derived from the hash, never typed
   recibo_sha256 TEXT,
   estado        TEXT    NOT NULL DEFAULT 'anotado' CHECK (estado IN ('anotado', 'en-duda', 'retirado')),
-  autor         TEXT    NOT NULL,      -- identity «<id>:<login>» of the household's list
+  autor         TEXT    NOT NULL,      -- «p:<lc_persona id>» of the person who noted it, or the identity «<id>:<login>» when none
   creado_en     TEXT    NOT NULL,
   CHECK ((recibo_ruta IS NULL) = (recibo_sha256 IS NULL)),
   CHECK ((prueba = 'con-recibo') = (recibo_ruta IS NOT NULL)),
@@ -43,7 +51,7 @@ CREATE TABLE IF NOT EXISTS lc_gasto (
 CREATE TABLE IF NOT EXISTS lc_gasto_parte (
   gasto_id   INTEGER NOT NULL REFERENCES lc_gasto(id),
   persona_id INTEGER NOT NULL REFERENCES lc_persona(id),
-  peso       INTEGER NOT NULL CHECK (typeof(peso) = 'integer' AND peso BETWEEN 1 AND 1000),
+  peso       INTEGER NOT NULL CHECK (typeof(peso) = 'integer' AND peso BETWEEN 1 AND 9007199254740991),
   PRIMARY KEY (gasto_id, persona_id)
 );
 
@@ -51,9 +59,10 @@ CREATE TABLE IF NOT EXISTS lc_pago (
   id        INTEGER PRIMARY KEY,
   de_id     INTEGER NOT NULL REFERENCES lc_persona(id),
   a_id      INTEGER NOT NULL REFERENCES lc_persona(id),
-  centavos  INTEGER NOT NULL CHECK (typeof(centavos) = 'integer' AND centavos BETWEEN 1 AND 100000000000),
+  centavos  INTEGER NOT NULL CHECK (typeof(centavos) = 'integer' AND centavos BETWEEN 1 AND 9007199254740991),
   fecha     TEXT    NOT NULL CHECK (fecha GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
   estado    TEXT    NOT NULL DEFAULT 'dicho' CHECK (estado IN ('dicho', 'confirmado', 'no-lo-ve', 'en-duda', 'retirado')),
+  estado_antes_duda TEXT CHECK (estado_antes_duda IN ('dicho', 'confirmado')), -- what a clarified doubt returns to
   autor     TEXT    NOT NULL,
   creado_en TEXT    NOT NULL,
   CHECK (de_id <> a_id)
@@ -62,7 +71,7 @@ CREATE TABLE IF NOT EXISTS lc_pago (
 CREATE TABLE IF NOT EXISTS lc_plantilla (
   id        INTEGER PRIMARY KEY,
   concepto  TEXT    NOT NULL CHECK (length(trim(concepto)) > 0 AND length(concepto) <= 120),
-  centavos  INTEGER NOT NULL CHECK (typeof(centavos) = 'integer' AND centavos BETWEEN 1 AND 100000000000),
+  centavos  INTEGER NOT NULL CHECK (typeof(centavos) = 'integer' AND centavos BETWEEN 1 AND 9007199254740991),
   cadencia  TEXT    NOT NULL CHECK (cadencia IN ('semanal', 'quincenal', 'mensual', 'anual')),
   categoria TEXT    NOT NULL CHECK (length(trim(categoria)) > 0),
   estado    TEXT    NOT NULL DEFAULT 'activa' CHECK (estado IN ('activa', 'en-pausa', 'retirada')),
@@ -72,14 +81,14 @@ CREATE TABLE IF NOT EXISTS lc_plantilla (
 CREATE TABLE IF NOT EXISTS lc_plantilla_parte (
   plantilla_id INTEGER NOT NULL REFERENCES lc_plantilla(id),
   persona_id   INTEGER NOT NULL REFERENCES lc_persona(id),
-  peso         INTEGER NOT NULL CHECK (typeof(peso) = 'integer' AND peso BETWEEN 1 AND 1000),
+  peso         INTEGER NOT NULL CHECK (typeof(peso) = 'integer' AND peso BETWEEN 1 AND 9007199254740991),
   PRIMARY KEY (plantilla_id, persona_id)
 );
 
 CREATE TABLE IF NOT EXISTS lc_historial (
   id        INTEGER PRIMARY KEY,
   en        TEXT NOT NULL,             -- ISO UTC
-  autor     TEXT NOT NULL,             -- identity «<id>:<login>» of the household's list
+  autor     TEXT NOT NULL,             -- «p:<lc_persona id>», or the identity «<id>:<login>» of the household's list when the actor has no person here
   acto      TEXT NOT NULL,
   objeto    TEXT NOT NULL CHECK (objeto IN ('persona', 'gasto', 'pago', 'plantilla')),
   objeto_id INTEGER NOT NULL,

@@ -18,15 +18,15 @@ const VE = { persona: "vigia", via: "app" }, FUERA = { persona: "otra", via: "ap
 const P = (id, persona_hogar) => ({ id, nombre: `P${id}`, peso: 1, persona_hogar, retirada_en: null });
 const PARTES = [1, 2, 3].map((persona_id) => ({ persona_id, peso: 1 }));
 const ESTADO = {
-  tipo: "libro-compartido", listaHogar: LISTA, revision: 7,
-  personas: [P(1, ident("titular")), P(2, ident("hermana")), P(3, ident("hermano")), P(4, null), P(5, null)],
-  gastos: [{ id: 1, pagador_id: 2, centavos: 3000, estado: "anotado", autor: ident("hermana"), partes: PARTES },
-    { id: 2, pagador_id: 2, centavos: 3000, estado: "en-duda", autor: ident("hermana"), partes: PARTES }],
-  pagos: [{ id: 1, de_id: 2, a_id: 3, centavos: 500, estado: "dicho", autor: ident("hermana") },
-    { id: 2, de_id: 2, a_id: 3, centavos: 500, estado: "confirmado", autor: ident("hermana") },
-    { id: 3, de_id: 2, a_id: 3, centavos: 500, estado: "en-duda", autor: ident("hermana") },
-    { id: 4, de_id: 2, a_id: 4, centavos: 500, estado: "dicho", autor: ident("hermana") }],
-  plantillas: [{ id: 1, estado: "activa", autor: ident("hermana"), partes: PARTES }, { id: 2, estado: "en-pausa", autor: ident("hermana"), partes: PARTES }],
+  tipo: "libro-compartido", libroId: "a".repeat(32), listaHogar: LISTA, revision: 7,
+  personas: [P(1, ident("titular")), P(2, ident("hermana")), P(3, ident("hermano")), P(4, null), P(5, null), P(6, ident("vigia"))],
+  gastos: [{ id: 1, pagador_id: 2, centavos: 3000, estado: "anotado", autor: "p:2", partes: PARTES },
+    { id: 2, pagador_id: 2, centavos: 3000, estado: "en-duda", autor: "p:2", partes: PARTES }],
+  pagos: [{ id: 1, de_id: 2, a_id: 3, centavos: 500, estado: "dicho", autor: "p:2" },
+    { id: 2, de_id: 2, a_id: 3, centavos: 500, estado: "confirmado", autor: "p:2" },
+    { id: 3, de_id: 2, a_id: 3, centavos: 500, estado: "en-duda", autor: "p:2" },
+    { id: 4, de_id: 2, a_id: 4, centavos: 500, estado: "dicho", autor: "p:2" }],
+  plantillas: [{ id: 1, estado: "activa", autor: "p:2", partes: PARTES }, { id: 2, estado: "en-pausa", autor: "p:2", partes: PARTES }],
 };
 const GASTO = { fecha: "2026-12-01", concepto: "Predial", categoria: "gasto.vivienda", centavos: 1000, pagador_id: 1, prueba: "dicho", reparto: [1, 2, 3] };
 const PAGO = { centavos: 100, fecha: "2026-12-01" };
@@ -81,11 +81,12 @@ test("a reader is refused every act; someone outside the household's list never 
 });
 
 const RECHAZOS = [
+  ["an expense by a writer with no person in the book", { acto: "gasto-anotar", ...GASTO }, HERMANO, "sin-persona-en-el-libro", { personas: ESTADO.personas.map((p) => (p.id === 3 ? { ...p, persona_hogar: null } : p)) }],
   ["a payment confirmed twice", { acto: "pago-confirmar", id: 2 }, HERMANO, "estado-no-permite"],
   ["doubting an expense already in doubt", { acto: "gasto-dudar", id: 2 }, HERMANO, "estado-no-permite"],
   ["a payment to oneself", { acto: "pago-anotar", de_id: 1, a_id: 1, ...PAGO }, ADMIN, "personas-invalidas"],
   ["a fractional amount", { acto: "gasto-anotar", ...GASTO, centavos: 10.5 }, ADMIN, "monto-invalido"],
-  ["an amount past the range", { acto: "gasto-anotar", ...GASTO, centavos: 100_000_000_001 }, ADMIN, "monto-invalido"],
+  ["an amount no integer holds exactly", { acto: "gasto-anotar", ...GASTO, centavos: Number.MAX_SAFE_INTEGER + 1 }, ADMIN, "monto-invalido"],
   ["an impossible date", { acto: "gasto-anotar", ...GASTO, fecha: "2026-02-31" }, ADMIN, "campos-invalidos"],
   ["the bank's mark written by a person", { acto: "gasto-anotar", ...GASTO, prueba: "visto-en-banco" }, ADMIN, "prueba-reservada"],
   ["a receipt without the proof «con recibo»", { acto: "gasto-anotar", ...GASTO, recibo: { sha256: "a".repeat(64), ext: "pdf" } }, ADMIN, "recibo-invalido"],
@@ -96,7 +97,7 @@ const RECHAZOS = [
   ["a link already used", { acto: "persona-cambiar", id: 4, persona_hogar: ident("hermana") }, ADMIN, "vinculo-repetido"],
   ["a person with a balance taken out", { acto: "persona-retirar", id: 4 }, ADMIN, "saldo-pendiente"],
 ];
-for (const [nombre, acto, actor, motivo] of RECHAZOS) test(`refuses: ${nombre}`, () => assert.deepEqual(juzgar(ESTADO, actor, acto), { ok: false, motivo }));
+for (const [nombre, acto, actor, motivo, otro = {}] of RECHAZOS) test(`refuses: ${nombre}`, () => assert.deepEqual(juzgar({ ...ESTADO, ...otro }, actor, acto), { ok: false, motivo }));
 
 test("the token is the person's, the book's revision's and the act's", () => {
   const acto = { acto: "gasto-anotar", ...GASTO };
@@ -104,6 +105,7 @@ test("the token is the person's, the book's revision's and the act's", () => {
   assert.equal(t(ESTADO, ADMIN, acto), t(ESTADO, ADMIN, acto));
   assert.notEqual(t(ESTADO, ADMIN, acto), t(ESTADO, HERMANA, acto), "another person");
   assert.notEqual(t(ESTADO, ADMIN, acto), t({ ...ESTADO, revision: 8 }, ADMIN, acto), "another revision of the book");
+  assert.notEqual(t(ESTADO, ADMIN, acto), t({ ...ESTADO, libroId: "b".repeat(32) }, ADMIN, acto), "another book");
   assert.notEqual(t(ESTADO, ADMIN, acto), t(ESTADO, ADMIN, { ...acto, centavos: 1001 }), "another act");
 });
 
@@ -119,7 +121,7 @@ const CONTROLES = [
   ["only the administrator manages people", /if \(actor\.rol !== "capitan"\) return no\("solo-administra"\);/, ESTADO, { persona: "hermana", via: "mac" }, { acto: "persona-anadir", nombre: "Eva" }],
   ["people are managed from the Mac", /if \(actor\.via !== "mac"\) return no\("solo-desde-la-mac"\);/, ESTADO, ADMIN_APP, { acto: "persona-anadir", nombre: "Eva" }],
   ["a confirmed payment is never corrected", /if \(!\["dicho", "no-lo-ve"\]\.includes\(p\.estado\)\) return no\("estado-no-permite"\);/, ESTADO, HERMANA, { acto: "pago-corregir", id: 2, ...PAGO }],
-  ["authorship belongs to an identity, not to an id", /a\.identidad === fila\.autor/, { ...ESTADO, listaHogar: LISTA.map((p) => (p.persona === "hermana" ? { ...p, login: "intruso@ejemplo.test" } : p)) }, HERMANA, { acto: "gasto-retirar", id: 1 }],
+  ["authorship belongs to the person of the book, not to an account", /\(a\.autor !== null && a\.autor === fila\.autor\)/, { ...ESTADO, listaHogar: LISTA.map((p) => (p.persona === "hermana" ? { ...p, login: "intruso@ejemplo.test" } : p)) }, HERMANA, { acto: "gasto-retirar", id: 1 }],
 ];
 for (const [nombre, patron, estado, actor, acto] of CONTROLES) {
   test(`falsifier: without «${nombre}» the guarded act passes`, async () => {
@@ -127,7 +129,7 @@ for (const [nombre, patron, estado, actor, acto] of CONTROLES) {
     const dir = mkdtempSync(join(tmpdir(), "libro-falsador-"));
     try {
       const fuente = readFileSync(new URL("./libro-juez.mjs", import.meta.url), "utf8");
-      const roto = patron.global ? fuente.replace(patron, "") : fuente.replace(patron, patron.source.startsWith("a\\.identidad") ? "true" : "");
+      const roto = fuente.replace(patron, patron.source.startsWith("\\(a\\.autor") ? "true" : "");
       assert.notEqual(roto, fuente, "the control's text was not found: the falsifier would prove nothing");
       copyFileSync(new URL("./libro-cuentas.mjs", import.meta.url), join(dir, "libro-cuentas.mjs"));
       writeFileSync(join(dir, "libro-juez.mjs"), roto);
