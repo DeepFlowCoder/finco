@@ -12,6 +12,18 @@ enum Phase: Equatable {
     case connecting
     case web
     case outage(retry: OutageRetry)
+
+    /// How the test build's record of the privacy cover names the screen it uncovered.
+    var name: String {
+        switch self {
+        case .pairing: return "pairing"
+        case .entering: return "entering"
+        case .locked: return "locked"
+        case .connecting: return "connecting"
+        case .web: return "web"
+        case .outage: return "outage"
+        }
+    }
 }
 
 /// What «Intentar otra vez» on «Tu Mac no contesta» tries again.
@@ -42,9 +54,10 @@ final class AppModel {
     /// Sessions the door may have opened for this iPhone that it neither keeps nor saw closed, kept in the app's
     /// defaults until the person reads them.
     private(set) var notices: OpenSessionNotices
-    /// How many times the privacy cover lifted with a page of the door still in a window. The test build shows it: a
-    /// return that locks must lift it over the lock screen, never over the page.
-    private(set) var coverLiftsOverPage = 0
+    /// The test build's record of the privacy cover: how many times it lifted, and what the last lift uncovered, the
+    /// phase and how many pages of the door its own walk of the windows found.
+    private(set) var coverLifts = 0
+    private(set) var lastUncovered = ""
     /// The entries the person left after «Entrar», alive off screen until the door's answer says what they opened.
     private var leftEntries: [UUID: EntryWebView.Coordinator] = [:]
     let bridge = WebBridge()
@@ -62,6 +75,9 @@ final class AppModel {
     @ObservationIgnored private var pairingAgain = false
     @ObservationIgnored private var leftAt: Date?
     @ObservationIgnored private weak var shownEntry: EntryWebView.Coordinator?
+    /// The privacy cover is up, and a Face ID request waits for it to lift.
+    @ObservationIgnored private var covered = false
+    @ObservationIgnored private var unlockWhenUncovered = false
 
     init() {
         suggestedHost = UserDefaults.standard.string(forKey: Self.suggestionKey) ?? ""
@@ -185,9 +201,12 @@ final class AppModel {
 
     /// Face ID from a scene change, which cannot wait for it. The flag is taken before this returns: the app becomes
     /// active again when the prompt itself goes away, and that turn must find the prompt's answer still pending, not a
-    /// free slot for a second prompt.
+    /// free slot for a second prompt. While the privacy cover is up the request waits for it to lift, so the cover
+    /// always lifts first over the lock screen; a prompt that came first would take the app away again and leave the
+    /// first screen it uncovers to chance.
     private func requestUnlock() {
         guard !authenticating else { return }
+        guard !covered else { return unlockWhenUncovered = true }
         authenticating = true
         Task { await authenticate() }
     }
@@ -339,7 +358,22 @@ final class AppModel {
     /// Whether the screen may be seen as it is now: a page of the door only while the app is open on it.
     var screenIsSafe: Bool { phase == .web || !bridge.pageOnScreen }
 
-    func coverLifted() {
-        if bridge.pageOnScreen { coverLiftsOverPage += 1 }
+    func coverRaised() {
+        covered = true
+    }
+
+    /// The screen is uncovered as it is now, and a Face ID request that waited for it goes. `uncoveredPages` is the
+    /// test build's own count of the door's pages in a window at that moment; nil when no cover lifted, or outside the
+    /// test build.
+    func coverLifted(uncoveredPages: Int?) {
+        covered = false
+        if let uncoveredPages {
+            coverLifts += 1
+            lastUncovered = "\(phase.name) \(uncoveredPages)"
+        }
+        if unlockWhenUncovered {
+            unlockWhenUncovered = false
+            requestUnlock()
+        }
     }
 }

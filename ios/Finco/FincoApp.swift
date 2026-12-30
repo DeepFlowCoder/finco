@@ -1,6 +1,7 @@
 import FincoCore
 import SwiftUI
 import UIKit
+import WebKit
 
 @main
 struct FincoApp: App {
@@ -20,10 +21,10 @@ struct FincoApp: App {
                         model.didBecomeActive()
                         shield.lower(over: model)
                     case .background:
-                        shield.raise()
+                        shield.raise(over: model)
                         model.didEnterBackground()
                     default:
-                        shield.raise()
+                        shield.raise(over: model)
                     }
                 }
         }
@@ -42,7 +43,8 @@ struct RootView: View {
                 if TestMode.on {
                     VStack {
                         Text("\(model.unlockAsks)").accessibilityIdentifier("unlock-asks")
-                        Text("\(model.coverLiftsOverPage)").accessibilityIdentifier("cover-lifts-over-page")
+                        Text("\(model.coverLifts)").accessibilityIdentifier("cover-lifts")
+                        Text(model.lastUncovered).accessibilityIdentifier("last-uncovered")
                     }
                     .font(.system(size: 1)).opacity(0.01).allowsHitTesting(false)
                 }
@@ -109,7 +111,7 @@ final class PrivacyShield {
     /// Every raise takes the next number: a lift still waiting for an earlier activation never uncovers a later one.
     private var raised = 0
 
-    func raise() {
+    func raise(over model: AppModel) {
         raised += 1
         if window == nil {
             guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
@@ -122,23 +124,35 @@ final class PrivacyShield {
             self.window = window
         }
         window?.isHidden = false
+        if window != nil { model.coverRaised() }
     }
 
     /// Lifts the cover for this activation once the screen under it may be seen. A lock takes the page out of the
     /// window on a later SwiftUI pass than the one that decided it, so the cover checks again every frame until then;
     /// Core Animation commits the lift together with the window as it is at that moment, so no frame shows the page.
     func lower(over model: AppModel) {
-        guard let window, !window.isHidden else { return }
+        guard let window, !window.isHidden else { return model.coverLifted(uncoveredPages: nil) }
         let mine = raised
         Task { [weak self] in
             while let self, self.raised == mine {
                 if model.screenIsSafe {
-                    model.coverLifted()
+                    let pages = TestMode.on ? Self.pagesShowing(besides: window) : nil
                     window.isHidden = true
+                    model.coverLifted(uncoveredPages: pages)
                     return
                 }
                 try? await Task.sleep(for: .milliseconds(16))
             }
         }
+    }
+
+    /// The test build's own reading of what a lift uncovers: the door's pages in the scene's other windows, found by
+    /// walking them, not by the web view the model knows.
+    private static func pagesShowing(besides cover: UIWindow) -> Int {
+        func pages(in view: UIView) -> Int {
+            guard !view.isHidden, view.alpha > 0 else { return 0 }
+            return (view is WKWebView ? 1 : 0) + view.subviews.reduce(0) { $0 + pages(in: $1) }
+        }
+        return cover.windowScene?.windows.filter { $0 !== cover }.reduce(0) { $0 + pages(in: $1) } ?? 0
     }
 }
