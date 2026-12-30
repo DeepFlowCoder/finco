@@ -638,7 +638,12 @@ final class JourneyTests: XCTestCase {
             return false
         }
         open.tap()
-        return sendStatement.waitForExistence(timeout: 30)
+        guard sendStatement.waitForExistence(timeout: 30) else {
+            keep("board-not-opened")
+            XCTFail("«Abrir el tablero» opens the board with «Mandar estado», so this step cannot run")
+            return false
+        }
+        return true
     }
 
     /// Taps the page's file field and returns the invented PDF as the system picker lists it.
