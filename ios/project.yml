@@ -1,0 +1,66 @@
+# The Xcode project is generated from this file (bash ios/xcodegen/generate.sh); the .xcodeproj is never committed.
+# docs/iphone.md describes the app; FincoCore holds its pure logic and runs its tests with `swift test`.
+name: Finco
+options:
+  bundleIdPrefix: io.github.deepflowcoder
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: false
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  FincoCore:
+    path: FincoCore
+targets:
+  Finco:
+    type: application
+    platform: iOS
+    sources: [Finco]
+    dependencies:
+      - package: FincoCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.deepflowcoder.finco
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: finco
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: es
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSCameraUsageDescription: finco usa la cámara solo para leer el código QR de «Aparatos» con el que emparejas este iPhone con tu Mac.
+        NSFaceIDUsageDescription: finco usa Face ID para abrir las páginas de tu hogar que sirve tu Mac.
+        # The phone door is http on port 8094 at the Mac's tailnet name, inside Tailscale (docs/atajo-gasto.md). This is
+        # the only exception: plain http to *.ts.net names. Every other host keeps App Transport Security's https rule.
+        NSAppTransportSecurity:
+          NSExceptionDomains:
+            ts.net:
+              NSIncludesSubdomains: true
+              NSExceptionAllowsInsecureHTTPLoads: true
+  FincoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [FincoUITests]
+    dependencies:
+      - target: Finco
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.deepflowcoder.finco.uitests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Finco:
+    build:
+      targets:
+        Finco: all
+    test:
+      targets: [FincoUITests]

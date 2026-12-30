@@ -1,0 +1,115 @@
+import FincoCore
+import SwiftUI
+
+/// «Escanear el código» reads the «Aparatos» QR; the code field takes its 8 characters, with the Mac's name the app
+/// remembers from an earlier pairing already in its field.
+struct PairView: View {
+    let model: AppModel
+    let again: Bool
+    let message: String?
+    @State private var scanning = false
+    @State private var code = ""
+    @State private var address: String
+    @State private var problem: String?
+
+    init(model: AppModel, again: Bool, message: String?) {
+        self.model = model
+        self.again = again
+        self.message = message
+        _address = State(initialValue: model.door?.host ?? "")
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(again ? Copy.pairAgainTitle : Copy.pairTitle)
+                    .font(.title2.weight(.semibold))
+                    .accessibilityIdentifier("pair-title")
+                Text(again ? Copy.pairAgainHelp : Copy.pairHelp)
+                    .foregroundStyle(.secondary)
+                if let shown = problem ?? message {
+                    Text(shown).foregroundStyle(.red).accessibilityIdentifier("pair-problem")
+                }
+                Button {
+                    problem = nil
+                    scanning = true
+                } label: {
+                    Label(Copy.scanButton, systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .accessibilityIdentifier("scan-button")
+                Divider().padding(.vertical, 8)
+                Text(Copy.codeLabel).font(.footnote).foregroundStyle(.secondary)
+                TextField(Copy.codePlaceholder, text: $code)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("code-field")
+                Text(Copy.addressLabel).font(.footnote).foregroundStyle(.secondary)
+                TextField(Copy.addressPlaceholder, text: $address)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("address-field")
+                Button(Copy.openEntry, action: submit)
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("open-entry-button")
+            }
+            .padding(24)
+        }
+        .sheet(isPresented: $scanning) {
+            ScanSheet(onCode: scanned, onDenied: {
+                scanning = false
+                problem = Copy.cameraDenied
+            }, onCancel: { scanning = false })
+        }
+    }
+
+    private func scanned(_ text: String) {
+        scanning = false
+        do {
+            model.enter(try Pairing.parseQR(text))
+        } catch {
+            problem = Copy.notFincoCode
+        }
+    }
+
+    private func submit() {
+        do {
+            model.enter(try Pairing.typed(code: code, address: address))
+        } catch PairingError.invalidAddress {
+            problem = Copy.invalidAddress
+        } catch {
+            problem = Copy.invalidCode
+        }
+    }
+}
+
+/// The camera over the whole sheet. The debug build's CI journey hands it the QR's text instead (TestMode).
+struct ScanSheet: View {
+    let onCode: (String) -> Void
+    let onDenied: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let injected = TestMode.scannedQR {
+                    Color.black.onAppear { onCode(injected) }
+                } else {
+                    QRScannerView(onCode: onCode, onDenied: onDenied)
+                }
+            }
+            .ignoresSafeArea(edges: .bottom)
+            .navigationTitle(Copy.scanButton)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(Copy.cancel, action: onCancel)
+                }
+            }
+        }
+    }
+}

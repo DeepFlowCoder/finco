@@ -1,0 +1,24 @@
+import Foundation
+
+/// The CI journey's switches. Only a debug build reads them, so a release build can never take a scanned text from its
+/// launch arguments or keep its Keychain item without the device passcode requirement.
+enum TestMode {
+    static var on: Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains("-FincoUITest")
+        #else
+        return false
+        #endif
+    }
+
+    /// `-FincoUITestQR <text>`: what «Escanear el código» reads, in place of the camera the simulator does not have.
+    static var scannedQR: String? {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        guard on, let index = args.firstIndex(of: "-FincoUITestQR"), index + 1 < args.count else { return nil }
+        return args[index + 1]
+        #else
+        return nil
+        #endif
+    }
+}
