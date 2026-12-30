@@ -482,15 +482,16 @@ final class JourneyTests: XCTestCase {
         app.activate()
         XCTAssertTrue(waitLifts(lifted + 1, timeout: 30), "coming back lifts the cover")
         XCTAssertTrue(waitAsks(1, timeout: 30), "storing the new session asks Face ID once the app is back")
-        // Up to the first prompt, which raises the cover again; leaving and coming back may raise it more than once, and
-        // the request may wait at each.
-        let steps = Array(coverAndFaceID().dropFirst(mark))
-        let untilAsked = steps.firstIndex(of: "ask").map { Array(steps[...$0]) } ?? steps
-        let order = untilAsked.filter { $0 != "raise" }.reduce(into: [String]()) { if $0.last != $1 { $0.append($1) } }
-        XCTAssertEqual(steps.first, "raise", "the cover was up before anything else happened: \(steps)")
-        XCTAssertEqual(order, ["paired", "deferred", "lift", "ask"],
-                       "the pairing came under the cover, its Face ID waited, and was asked only once the cover lifted: \(steps)")
         XCTAssertTrue(matchFace(until: cards, timeout: 90), "the newer attempt pairs and opens «Tus tarjetas»")
+        // Every step from Notification Center to «Tus tarjetas», each judged against the cover as it stood then.
+        let steps = Array(coverAndFaceID().dropFirst(mark))
+        XCTAssertEqual(steps.first, "raise", "the cover was up before anything else happened: \(steps)")
+        XCTAssertEqual(Self.coveredPairingFault(["raise", "paired", "deferred", "lift", "raise", "ask"]),
+                       "Face ID was asked under the cover", "the judge refuses a prompt after the cover rose again")
+        XCTAssertEqual(Self.coveredPairingFault(["raise", "paired", "deferred", "lift", "ask", "raise", "lift", "ask"]),
+                       "Face ID was asked 2 times", "and a second prompt")
+        XCTAssertNil(Self.coveredPairingFault(steps),
+                     "the pairing came under the cover, its Face ID waited, and was asked once, with the cover down: \(steps)")
         XCTAssertTrue(notice.exists, "the notice stays until the person reads it")
         keep("31-paired-after-a-left-entrar")
         for id in named {
@@ -803,6 +804,28 @@ final class JourneyTests: XCTestCase {
         // Before the first event the record is an empty text, which may not be drawn at all.
         let record = app.staticTexts["cover-and-faceid"]
         return record.exists ? record.label.split(separator: " ").map(String.init) : []
+    }
+
+    /// What is wrong with a pairing that reached the app under the cover, read from the app's record of the cover and
+    /// Face ID: nil when the pairing and its waiting request came under the cover and Face ID was asked once, after the
+    /// request waited and with the cover down. The prompt raises and lifts the cover again, after its ask.
+    private static func coveredPairingFault(_ steps: [String]) -> String? {
+        var covered = false, paired = false, waited = false, asks = 0
+        for step in steps {
+            switch step {
+            case "raise": covered = true
+            case "lift": covered = false
+            case "paired" where !covered: return "the pairing reached the app uncovered"
+            case "paired": paired = true
+            case "deferred" where !covered || !paired: return "a request waited outside the covered pairing"
+            case "deferred": waited = true
+            case "ask" where covered: return "Face ID was asked under the cover"
+            case "ask" where !waited: return "Face ID was asked before its request waited"
+            case "ask": asks += 1
+            default: return "an unknown step \(step)"
+            }
+        }
+        return asks == 1 ? nil : "Face ID was asked \(asks) times"
     }
 
     /// Whether the app's record holds `event` past its first `since` entries, read while the cover is up too.
