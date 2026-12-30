@@ -26,7 +26,12 @@ fi
 NODO=""; CAFF=""; PUBLICAR=0
 limpiar() {
   if [ "$PUBLICAR" = 1 ]; then
-    tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || echo 'hogar: alarma al retirar Serve'
+    # Only a rule that still sends the port to this receiver is ours to remove.
+    if [ "$(serve_estado)" = $'si\tsi\tno' ]; then
+      tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || echo 'hogar: alarma al retirar Serve'
+    else
+      echo 'hogar: la regla de Serve ya no es la de esta puerta; no se retira'
+    fi
   fi
   [ -z "$CAFF" ] || kill "$CAFF" 2>/dev/null || true
 }

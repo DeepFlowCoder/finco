@@ -325,8 +325,9 @@ if (hayRecibos) {
     const uid = typeof process.getuid === "function" ? process.getuid() : null;
     if (uid == null) throw Object.assign(new Error("sin uid"), { code: "ENOENT" });
     // Which installation this is could not be told: no label is invented for launchd to miss, the alarm names the cause.
-    if (etiquetaDelCanary() === null) throw Object.assign(new Error("instalacion-sin-identificar"), { code: "INSTALACION" });
-    execFileSync("launchctl", ["print", `gui/${uid}/${etiquetaDelCanary()}`], { stdio: "ignore" });
+    const etiqueta = etiquetaDelCanary();
+    if (etiqueta === null) throw Object.assign(new Error("instalacion-sin-identificar"), { code: "INSTALACION" });
+    execFileSync("launchctl", ["print", `gui/${uid}/${etiqueta}`], { stdio: "ignore" });
     launchctlDisponible = true;
     cargado = true;
   } catch (e) {

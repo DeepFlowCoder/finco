@@ -51,11 +51,12 @@ test("sintaxis: JAMÁS funnel, 0.0.0.0, https ni share en el código de ops/tabl
   }
 });
 
-test("sintaxis: el ENVOLTORIO invoca tailscale en TRES formas, y la única que publica va a 127.0.0.1 por --http", () => {
+test("sintaxis: el ENVOLTORIO invoca tailscale en CUATRO formas, y la única que publica va a 127.0.0.1 por --http", () => {
   const formas = [
     /^tailscale status --json/,
     /^tailscale serve --bg --http="\$PUERTO" "http:\/\/127\.0\.0\.1:\$PUERTO"/,
     /^tailscale serve --http="\$PUERTO" off/,
+    /^tailscale serve status --json/,
   ];
   const usos = invocaciones(CODIGO_ENV);
   assert.ok(usos.length >= 3, `el envoltorio dejó de usar tailscale: la medición sería vacía (${usos})`);
@@ -469,8 +470,13 @@ test("EN VIVO: estado ALARMA ante una regla COLGANTE y ante Funnel; un trap que 
     perilla(a.stubs, "funnel", false);
     writeFileSync(a.stubs.destino, `http://10.0.0.5:${a.puerto}`);
     assert.match(a.sh("estado").stdout, /NO apunta a 127\.0\.0\.1/);
-    // apagar con una regla que no se va: lo dice y sale ≠ 0
+    // a rule that sends the port elsewhere is not this door's: apagar leaves it and says so
     perilla(a.stubs, "off-falla");
+    const ajena = a.sh("apagar");
+    assert.equal(ajena.status, 1);
+    assert.match(ajena.stderr, /otro destino/);
+    // apagar con una regla propia que no se va: lo dice y sale ≠ 0
+    writeFileSync(a.stubs.destino, `http://127.0.0.1:${a.puerto}`);
     const ap = a.sh("apagar");
     assert.equal(ap.status, 1);
     assert.match(ap.stderr, /COLGANTE tras el apagado/);

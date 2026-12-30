@@ -19,10 +19,18 @@ resolver() {
   PLIST="$AGENTES/$ETIQUETA.plist"
 }
 quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
+# The working folder of a process, from lsof on the Mac and /proc where there is one.
+cwd_de() { lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1 | grep . || readlink "/proc/$1/cwd" 2>/dev/null; }
+# A receiver is this door's only when it runs THIS checkout's script from this checkout's folder: the command alone is a substring
+# another copy whose path ends the same would also carry.
 nuestros() {
-  local p
+  local p cmd
   for p in $(quien); do
-    if ps -o command= -p "$p" | grep -Fq -- "$RAIZ/scripts/onboarding-formulario.mjs --hogar"; then echo "$p"; fi
+    cmd="$(ps -o command= -p "$p" 2>/dev/null)"
+    case "$cmd" in
+      "node $RAIZ/scripts/onboarding-formulario.mjs --hogar"*|*"/node $RAIZ/scripts/onboarding-formulario.mjs --hogar"*)
+        [ "$(cwd_de "$p")" = "$RAIZ" ] && echo "$p" ;;
+    esac
   done
 }
 # El programa que escucha en el puerto, por su nombre (jamás se mata): sin nombre legible, lo dice.
@@ -48,11 +56,12 @@ apagar() {
   for i in $(seq 1 100); do [ -z "$(nuestros)" ] && break; sleep .1; done
   [ -z "$(quien)" ] || { echo 'hogar: alguien sigue escuchando; no se mata un proceso ajeno'; fallo=1; }
   if [ "$(serve_estado | cut -f1)" = si ]; then
-    if [ -n "$(quien)" ]; then
-      echo 'hogar: la regla de Serve sigue y otro proceso escucha; no se retira'
-    else
+    # The rule is this door's only when Serve sends the port to this Mac's own receiver port, without Funnel, and nobody else listens.
+    if [ "$(serve_estado)" = $'si\tsi\tno' ] && [ -z "$(quien)" ]; then
       echo 'hogar: regla residual; se retira y se declara alarma'
       tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || true
+    else
+      echo 'hogar: Serve publica este puerto hacia otro destino o escucha otro proceso; la regla no es de esta puerta y no se retira'
     fi
     fallo=1
   fi

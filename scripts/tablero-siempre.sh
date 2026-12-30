@@ -67,6 +67,11 @@ despublicar() {
     decir "el puerto $PUERTO lo tiene otro receptor: no se toca su regla de serve."
     return 0
   fi
+  # Only a rule that still sends the port to this receiver (no Funnel) is ours to remove.
+  if [ "$(tailscale serve status --json 2>/dev/null | node scripts/tablero-telefono.mjs serve --puerto "$PUERTO" 2>/dev/null)" != $'si\tsi\tno' ]; then
+    decir "la regla de serve del puerto $PUERTO ya no apunta a esta puerta: no se toca."
+    return 0
+  fi
   if tailscale serve --http="$PUERTO" off >/dev/null 2>&1; then
     decir "regla de serve quitada (puerto $PUERTO)."
   else

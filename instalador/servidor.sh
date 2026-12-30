@@ -4,17 +4,12 @@
 # Same convention as the window's other programs: the link never goes to the log.
 PAQUETE="$(cd "$(dirname "$0")/../../.." && pwd -P)"
 . "$PAQUETE/Contents/Resources/preparar.sh"
-# The household's row (and so its log's name) is known only after preparar_uso. Until then the preparation writes to a private
-# temporary file, so another household's window that is still writing its own log is never truncated, copied or deleted.
+# preparar_uso says which household of this Mac the folder is (VENTANA, the name of its log) before it creates or replaces anything.
+# Its own output goes to a private temporary file until then, so another household's window that is still writing its log is never
+# truncated; a package from before the rows has no VENTANA and keeps finco.log.
 PREPARACION="$(mktemp "${TMPDIR:-/tmp}/finco-preparar.XXXXXX")" || exit 1
 preparar_uso 2>>"$PREPARACION" || { cat "$PREPARACION"; rm -f "$PREPARACION"; exit 1; }
-NOMBRE_LOG=finco.log
-if [ -z "${FC_LOG:-}" ] && [ -n "${NODO:-}" ] && [ -f "$USO/scripts/instalacion.mjs" ]; then
-  # A copy that knows its rows but cannot say which one it owns stops here: falling back to finco.log would truncate the log of
-  # the household that owns that name. A copy from before the rows existed has no instalacion.mjs and keeps finco.log.
-  NOMBRE_LOG="$("$NODO" "$USO/scripts/instalacion.mjs" campo ventana --raiz "$USO" 2>>"$PREPARACION")" && [ -n "$NOMBRE_LOG" ] \
-    || { cat "$PREPARACION"; rm -f "$PREPARACION"; echo "finco: no pude saber a qué hogar de esta Mac pertenece esta carpeta; no se abre."; exit 1; }
-fi
+NOMBRE_LOG="${VENTANA:-finco.log}"
 LOG="${FC_LOG:-${TMPDIR:-/tmp}/$NOMBRE_LOG}"
 cat "$PREPARACION" > "$LOG" && rm -f "$PREPARACION"
 export FC_ABRIR=echo

@@ -118,9 +118,9 @@ apagar() {
     no) ;;
     si)
       fallo=1
-      if [ -n "$(quien)" ]; then
-        # Someone else listens: the rule is theirs (another household's board door), so it stays.
-        echo "⚠ el puerto $PUERTO sigue publicado por quien lo tiene; no es esta puerta y no toco su regla." >&2
+      if [ -n "$(quien)" ] || [ "$(serve_estado)" != $'si\tsi\tno' ]; then
+        # Someone else listens, or Serve sends the port somewhere else: the rule is theirs, so it stays.
+        echo "⚠ el puerto $PUERTO sigue publicado hacia otro destino o por quien lo tiene; no es esta puerta y no toco su regla." >&2
       else
         echo "⚠ regla de serve COLGANTE tras el apagado: el envoltorio no la quitó. La quito." >&2
         tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || true

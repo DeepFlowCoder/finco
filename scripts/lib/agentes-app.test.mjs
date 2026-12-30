@@ -168,7 +168,7 @@ test("a list of installations that becomes unreadable with the window open still
       assert.equal(r.codigo, 200, JSON.stringify(r.errores));
       assert.match(r.cuerpo, /Lo que corre solo/);
       for (const id of ["avisos", "cfo", "junta"]) assert.equal(rowOf(r.cuerpo, id), "", "no switch is drawn without a row");
-      assert.doesNotMatch(e.log(), /print gui\/501\/com\.finanzas-control\.(?!2\.)/, "no agent of any row is read");
+      assert.equal(e.log().trim(), "", "launchd is asked nothing about any row while the list cannot say whose window this is");
     });
   } finally { if (antes === undefined) delete process.env.FC_LISTA_INSTALACIONES; else process.env.FC_LISTA_INSTALACIONES = antes; rmSync(dirname(lista), { recursive: true, force: true }); }
 });

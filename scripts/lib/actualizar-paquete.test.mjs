@@ -629,7 +629,7 @@ test("volver tras una migración nueva: pide DOS sí, restaura el libro anterior
   assert.equal(huellaDeDatos(h.raiz), antes);
 });
 
-test("a folder that is the second household's installation refuses a package from before the rows, and the first household's folder does not", async (t) => {
+test("a folder that is the second household's refuses to install or go back to a package from before the rows; the first household's can go back", async (t) => {
   const h = hogar(t);
   const { sistema: s } = sistema();
   const lista = join(h.base, "mac", "instalaciones.json");
@@ -637,13 +637,25 @@ test("a folder that is the second household's installation refuses a package fro
   const antes = process.env.FC_LISTA_INSTALACIONES;
   process.env.FC_LISTA_INSTALACIONES = lista;
   t.after(() => { if (antes === undefined) delete process.env.FC_LISTA_INSTALACIONES; else process.env.FC_LISTA_INSTALACIONES = antes; });
+  await cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: s });
+  assert.equal(leerPaquete(h.paquete).version, "v1.4", "with no entry in the list the folder is row 1 and installs");
   registrarInstalacion(lista, { carpeta: h.raiz, nombre: "Casa sintética", fila: 2 });
-  await assert.rejects(cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: s }), { codigo: "version-sin-formato-hogar" });
-  assert.equal(leerPaquete(h.paquete).version, "v1.3", "the installed package is untouched");
-  const primero = hogar(t);
+  const confirmar = async () => true;
+  await assert.rejects(cambiarPaquete({ ...opciones(h), volver: true, sistema: s, confirmar }), { codigo: "version-sin-formato-hogar" });
+  assert.equal(leerPaquete(h.paquete).version, "v1.4", "going back to the package from before the rows changed nothing");
   rmSync(lista);
-  await cambiarPaquete({ ...opciones(primero), version: "v1.4", sistema: s });
-  assert.equal(leerPaquete(primero.paquete).version, "v1.4");
+  await cambiarPaquete({ ...opciones(h), volver: true, sistema: s, confirmar });
+  assert.equal(leerPaquete(h.paquete).version, "v1.3", "row 1 can go back");
+  const segundo = hogar(t);
+  // The list stops being readable after the app was found closed and the package downloaded, just before the swap.
+  // The new package does carry the program that knows rows, so only the unreadable list can stop it.
+  const { sistema: rota } = sistema({ ensayar: async ({ app }) => {
+    mkdirSync(join(app, "Contents/Resources/codigo/scripts"), { recursive: true });
+    writeFileSync(join(app, "Contents/Resources/codigo/scripts/instalacion.mjs"), "// stand-in\n");
+    writeFileSync(lista, "{no es json", { mode: 0o600 });
+  } });
+  await assert.rejects(cambiarPaquete({ ...opciones(segundo), version: "v1.4", sistema: rota }), { codigo: "version-sin-formato-hogar" });
+  assert.equal(leerPaquete(segundo.paquete).version, "v1.3", "a list that cannot be read stops the change before anything is swapped");
 });
 
 test("volver sin versión anterior se niega; sin permiso para escribir donde está la app, también", async (t) => {

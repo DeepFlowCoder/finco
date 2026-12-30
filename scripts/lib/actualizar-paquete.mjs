@@ -345,9 +345,9 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
     if (existsSync(join(raiz, "hogar-actual")) && !existsSync(join(nuevoApp, "Contents/Resources/codigo/scripts/lib/hogar-unidad.mjs"))) throw falloVersion("version-sin-formato-hogar");
 
     // A package from before the rows would run this folder with row 1's ports, log and labels. Only a folder that is not row 1 needs
-    // the check, and a folder whose row cannot be read is refused rather than guessed: going back stays open for row 1.
+    // that check; a folder whose row cannot be read now is refused before anything is written, never taken for a compatible row.
     let fila;
-    try { fila = instalacionDe(raiz).fila; } catch { fila = null; }
+    try { fila = instalacionDe(raiz).fila; } catch { throw falloVersion("version-sin-formato-hogar"); }
     if (fila !== FILA_POR_OMISION.fila && !existsSync(join(nuevoApp, "Contents/Resources/codigo/scripts/instalacion.mjs"))) throw falloVersion("version-sin-formato-hogar");
 
     if (!volver) {

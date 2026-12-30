@@ -1,5 +1,8 @@
+import { fileURLToPath } from "node:url";
 // Stand-ins for the three programs the «Lo que sale de esta Mac» panel asks (`lsof`, `ps`, `tailscale serve status --json`), so a test follows the
 // readers to every row on synthetic answers and this Mac's processes and network are never asked. Used through `ctx.aparatos.correr`.
+// The household door is recognised by this copy's own script path, as `ps` prints it for a program started from here.
+const guion = fileURLToPath(new URL("../../scripts/onboarding-formulario.mjs", import.meta.url));
 const fallo = (code) => Object.assign(new Error(`utilería: salida ${code}`), { code, stdout: "" });
 
 /**
@@ -16,7 +19,7 @@ export function redDeUtileria({ escuchaHogar = "nadie", escuchaTablero = "nadie"
         if (listener === "error") throw fallo(2);
         return { stdout: `${pid}\n` };
       }
-      if (command === `ps -o command= -p ${pid}`) return { stdout: listener === "receptor" ? `node scripts/onboarding-formulario.mjs ${mode} --puerto ${port}\n` : `python3 -m http.server ${port}\n` };
+      if (command === `ps -o command= -p ${pid}`) return { stdout: listener === "receptor" ? `node ${mode === "--hogar" ? guion : "scripts/onboarding-formulario.mjs"} ${mode} --puerto ${port}\n` : `python3 -m http.server ${port}\n` };
     }
     if (command === "tailscale serve status --json" && serve !== null) return { stdout: serve };
     throw fallo(2);

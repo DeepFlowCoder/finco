@@ -25,10 +25,12 @@ preparar_uso() {
   VERSION="$(cat "$RES/version")"
   # Which household of this Mac the folder is, asked of the package's own program BEFORE anything is created, replaced or opened:
   # a reserved or nested folder, or a package that knows rows but cannot run its program, stops here without touching the folder.
+  VENTANA=""
   if [ -f "$RES/codigo/scripts/instalacion.mjs" ]; then
     IDENT_NODO="$RES/bin/node"; [ -x "$IDENT_NODO" ] || IDENT_NODO="$(command -v node 2>/dev/null || true)"
     [ -n "$IDENT_NODO" ] || { echo "no pude saber a qué hogar de esta Mac pertenece $USO: falta node; no se abre." >&2; return 1; }
-    "$IDENT_NODO" "$RES/codigo/scripts/instalacion.mjs" campo ventana --raiz "$USO" >/dev/null || { echo "no pude saber a qué hogar de esta Mac pertenece $USO; no se abre." >&2; return 1; }
+    # The window's log name rides out of here: the folder's own copy of the program may be missing even though the package knows rows.
+    VENTANA="$("$IDENT_NODO" "$RES/codigo/scripts/instalacion.mjs" campo ventana --raiz "$USO")" && [ -n "$VENTANA" ] || { echo "no pude saber a qué hogar de esta Mac pertenece $USO; no se abre." >&2; return 1; }
   fi
   mkdir -p "$USO" 2>/dev/null || { echo "no pude crear la carpeta de uso: $USO" >&2; return 1; }
 

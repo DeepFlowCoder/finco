@@ -12,7 +12,7 @@ import { FILAS_DE_HOGAR, instalacionDe, nombreWebDe, registrarInstalacion, rutaD
 import { configuracionHogar, crearManejadorHogar } from "./hogar-receptor.mjs";
 import { guardarPersonas, abrirEnrolamiento } from "./hogar-disco.mjs";
 import { conNombreWeb } from "./identidad-instalable.mjs";
-import { aparatos } from "./acciones/aparatos.mjs";
+import { aparatos, puertaDelHogar } from "./acciones/aparatos.mjs";
 import { REGISTRO_DE_SALIDAS, filasDeSalidas } from "./app-local/salidas-de-la-mac.mjs";
 import { juzgar, cabeceraDeSesion } from "./app-local/portero.mjs";
 import { paginaAparatos } from "./app-local/pantallas/aparatos.mjs";
@@ -335,33 +335,42 @@ function maquinaConDosPuertas(t, { comando = `node ${RAIZ}scripts/onboarding-for
   const programa = (nombre, cuerpo) => writeFileSync(join(bin, nombre), `#!/bin/sh\nE='${estado}'\n${cuerpo}\n`, { mode: 0o755 });
   programa("launchctl", `l="\${2##*/}"\ncase "$1" in print) [ -f "$E/launchd/$l" ] || exit 113 ;; bootout) [ -f "$E/launchd/$l" ] || exit 113; rm -f "$E/launchd/$l" ;; *) exit 0 ;; esac`);
   programa("tailscale", `case "$*" in
-"serve status --json") node -e 'const fs=require("fs");const p=fs.readdirSync(process.argv[1]);const o={TCP:{},Web:{}};for(const n of p){o.TCP[n]={HTTP:true};o.Web["mac-sint.tail0000.ts.net:"+n]={Handlers:{"/":{Proxy:"http://127.0.0.1:"+n}}}}console.log(JSON.stringify(o))' "$E/serve" ;;
+"serve status --json") node -e 'const fs=require("fs");const p=fs.readdirSync(process.argv[1]);const o={TCP:{},Web:{}};for(const n of p){o.TCP[n]={HTTP:true};o.Web["mac-sint.tail0000.ts.net:"+n]={Handlers:{"/":{Proxy:fs.readFileSync(process.argv[1]+"/"+n,"utf8").trim()||"http://127.0.0.1:"+n}}}}console.log(JSON.stringify(o))' "$E/serve" ;;
 "serve --http="*" off") puerto="\${1#--http=}"; puerto="\${2#--http=}"; rm -f "$E/serve/$puerto" ;;
 *) exit 0 ;; esac`);
   programa("lsof", `for a in "$@"; do case "$a" in -tiTCP:*) puerto="\${a#-tiTCP:}" ;; esac; done
 [ -f "$E/escucha/$puerto" ] || exit 1
 pid="$(cat "$E/escucha/$puerto")"; estado="$(command -p ps -o stat= -p "$pid" | cut -c1)"; [ -n "$estado" ] && [ "$estado" != Z ] && echo "$pid"`);
   programa("ps", `echo "${comando}"`);
-  const abrir = (fila, etiqueta) => {
-    const hijo = spawn("sleep", ["300"], { stdio: "ignore" });
+  // The receiver of a door: a process that answers 200 to a request that carries the household's session and 403 to any other.
+  const abrir = async (fila, etiqueta, { cwd = process.cwd() } = {}) => {
+    const guion = "const h=require('http');const s=h.createServer((q,r)=>{const ok=(q.headers.cookie||'').includes(process.argv[1]);r.statusCode=ok?200:403;r.end(ok?process.argv[2]:'no')});s.listen(0,'127.0.0.1',()=>console.log(s.address().port))";
+    const hijo = spawn(process.execPath, ["-e", guion, `${fila.cookie}=sesion-viva`, `hogar-${fila.fila}`], { cwd, stdio: ["ignore", "pipe", "ignore"] });
     t.after(() => hijo.kill("SIGKILL"));
+    hijo.puerto = await new Promise((ok) => hijo.stdout.once("data", (d) => ok(Number(String(d).trim()))));
     writeFileSync(join(estado, "launchd", etiqueta), "");
     writeFileSync(join(estado, "serve", String(fila.puertoHogar)), "");
     writeFileSync(join(estado, "escucha", String(fila.puertoHogar)), String(hijo.pid));
     return hijo;
+  };
+  const responde = async (hijo, fila) => {
+    try { return (await fetch(`http://127.0.0.1:${hijo.puerto}/`, { headers: { cookie: `${fila.cookie}=sesion-viva` }, signal: AbortSignal.timeout(2000) })).status; } catch { return null; }
   };
   const hay = (carpeta, nombre) => { try { readFileSync(join(estado, carpeta, nombre)); return true; } catch { return false; } };
   // A stopped child stays a zombie until the event loop reaps it, and `kill -0` still answers for a zombie.
   const vivo = (hijo) => { const e = spawnSync("ps", ["-o", "stat=", "-p", String(hijo.pid)], { encoding: "utf8" }).stdout.trim(); return e !== "" && !e.startsWith("Z"); };
   const correr = (raiz, ...args) => spawnSync("bash", [join(RAIZ, "ops", "hogar.sh"), ...args], { cwd: RAIZ, encoding: "utf8", timeout: 60000,
     env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, FC_RAIZ: raiz, FC_LISTA_INSTALACIONES: LISTA, HOME: TMP } });
-  return { abrir, hay, vivo, correr };
+  return { estado, abrir, hay, vivo, responde, correr };
 }
 
-test("coexistence: switching off the second household's door unloads, unpublishes and stops its own, and the first keeps answering", async (t) => {
+test("coexistence: switching off the second household's door unloads, unpublishes and stops its own while the first keeps answering its own session", async (t) => {
   const m = maquinaConDosPuertas(t);
   const casa = instalacionDe(A), padres = instalacionDe(B);
-  const hijoCasa = m.abrir(casa, casa.etiquetas.hogar), hijoPadres = m.abrir(padres, padres.etiquetas.hogar);
+  const hijoCasa = await m.abrir(casa, casa.etiquetas.hogar), hijoPadres = await m.abrir(padres, padres.etiquetas.hogar);
+  assert.equal(await m.responde(hijoCasa, casa), 200);
+  assert.equal(await m.responde(hijoPadres, padres), 200);
+  assert.equal(await m.responde(hijoCasa, padres), 403, "the first door does not know the second's session");
   const r = m.correr(B, "apagar");
   // Stopping the receiver leaves its Serve rule behind: the wrapper removes it and still says so with a non-zero exit.
   assert.equal(r.status, 1, r.stdout + r.stderr);
@@ -371,16 +380,34 @@ test("coexistence: switching off the second household's door unloads, unpublishe
   assert.equal(m.vivo(hijoPadres), false, "the second door's receiver is stopped");
   assert.equal(m.hay("launchd", casa.etiquetas.hogar), true, "the first door's job stays loaded");
   assert.equal(m.hay("serve", "8094"), true, "the first door stays published");
-  assert.equal(m.vivo(hijoCasa), true, "the first door's receiver keeps running");
+  assert.equal(await m.responde(hijoCasa, casa), 200, "the first door still answers its own session after the second one went off");
   const otra = m.correr(B, "apagar");
   assert.equal(otra.status, 0, otra.stdout + otra.stderr);
   assert.match(otra.stdout, /apagado comprobado/, "a door that is already off is confirmed off, not an alarm");
 });
 
-test("switching off a door whose port is held by a foreign program leaves the program and its Serve rule alone", (t) => {
+test("a receiver that carries this checkout's command but runs from another folder is not the door's own", async (t) => {
+  const m = maquinaConDosPuertas(t);
+  const padres = instalacionDe(B);
+  const otraCopia = await m.abrir(padres, padres.etiquetas.hogar, { cwd: tmpdir() });
+  const r = m.correr(B, "apagar");
+  assert.equal(r.status, 1);
+  assert.equal(m.vivo(otraCopia), true, "a process whose folder is not this checkout's never receives the stop");
+});
+
+test("a Serve rule that sends the port somewhere else is not removed even when nobody listens on it", (t) => {
+  const m = maquinaConDosPuertas(t);
+  writeFileSync(join(m.estado, "serve", "8194"), "http://127.0.0.1:9999");
+  const r = m.correr(B, "apagar");
+  assert.equal(r.status, 1);
+  assert.equal(m.hay("serve", "8194"), true, "the rule stays: it is not this door's");
+  assert.match(r.stdout, /no es de esta puerta/);
+});
+
+test("switching off a door whose port is held by a foreign program leaves the program and its Serve rule alone", async (t) => {
   const m = maquinaConDosPuertas(t, { comando: "python3 /otro/servidor.py" });
   const padres = instalacionDe(B);
-  const ajeno = m.abrir(padres, padres.etiquetas.hogar);
+  const ajeno = await m.abrir(padres, padres.etiquetas.hogar);
   const r = m.correr(B, "apagar");
   assert.equal(r.status, 1);
   assert.equal(m.vivo(ajeno), true, "a program that is not ours is never stopped");
@@ -426,6 +453,16 @@ test("the board door is one per Mac: a receiver of another checkout is not ours 
   const apagar = correr("tablero-otro-apagar", "node /otra/carpeta/scripts/onboarding-formulario.mjs --tablero --puerto 8095", "/otra/carpeta", "apagar");
   assert.equal(apagar.r.status, 1);
   assert.doesNotMatch(apagar.f.leer(), /serve --http=8095 off/, "the other installation's Serve rule stays");
+  const calleOtra = (nombre) => aparatosFalsos(nombre, { lsof: "exit 1", ps: "exit 1", launchctl: "exit 113",
+    tailscale: `case "$*" in "serve status --json") echo '{"TCP":{"8095":{"HTTP":true}},"Web":{"mac-sint.tail0000.ts.net:8095":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:9999"}}}}}' ;; *) exit 0 ;; esac` });
+  const sinOyente = calleOtra("tablero-serve-otro-destino");
+  const datosSerie = join(TMP, "tablero-serve-otro-destino-datos");
+  mkdirSync(datosSerie, { recursive: true });
+  const apagadoOtro = spawnSync("bash", [join(RAIZ, "ops", "tablero.sh"), "apagar"], { cwd: RAIZ, encoding: "utf8", timeout: 60000,
+    env: { ...process.env, PATH: `${sinOyente.bin}:${process.env.PATH}`, FC_LISTA_INSTALACIONES: vacio, FC_LAUNCHAGENTS: join(TMP, "agentes-serve-otro"),
+      FC_TABLERO_DIR: join(datosSerie, "tablero"), FC_TABLERO_LOG: join(datosSerie, "tablero.log"), HOME: TMP } });
+  assert.doesNotMatch(sinOyente.leer(), /serve --http=8095 off/, "a rule that sends the board port somewhere else is not removed, even with nobody listening");
+  assert.notEqual(apagadoOtro.status, 0);
   const relativo = correr("tablero-relativo", "node scripts/onboarding-formulario.mjs --tablero --puerto 8095", RAIZ.replace(/\/$/, ""), "estado");
   assert.doesNotMatch(relativo.r.stdout, /OCUPADO POR OTRO/, "the receiver the previous version started from this checkout is ours");
   const otroVolumen = correr("tablero-otro-volumen", `node /Volumes/otro${RAIZ.replace(/\/$/, "")}/scripts/onboarding-formulario.mjs --tablero --puerto 8095`, "/otra/carpeta", "estado");
@@ -434,6 +471,14 @@ test("the board door is one per Mac: a receiver of another checkout is not ours 
   assert.match(absolutoOtraCarpeta.r.stdout, /OCUPADO POR OTRO/, "the absolute command counts only when the process also runs from this checkout");
   const ajeno = correr("tablero-relativo-ajeno", "node scripts/onboarding-formulario.mjs --tablero --puerto 8095", "/otra/carpeta", "estado");
   assert.match(ajeno.r.stdout, /OCUPADO POR OTRO/, "the same relative command from another folder is not ours");
+});
+
+test("«Aparatos» takes a listener for the door's receiver only when it runs this copy's own script", async () => {
+  const corre = (comando) => async (programa) => ({ stdout: programa === "lsof" ? "4242\n" : `${comando}\n` });
+  const propio = await puertaDelHogar(corre(`node ${RAIZ}scripts/onboarding-formulario.mjs --hogar --tailnet-host ${HOST}`), 8194);
+  assert.equal(propio.estado, "encendida");
+  const deOtraCopia = await puertaDelHogar(corre(`node /otra/carpeta/scripts/onboarding-formulario.mjs --hogar --tailnet-host ${HOST}`), 8194);
+  assert.equal(deOtraCopia.estado, "ocupada", "another installation's receiver carries the same flag");
 });
 
 test("the Mac's list may not lie inside an installation, even when the list is empty or the installation is the filesystem root", () => {

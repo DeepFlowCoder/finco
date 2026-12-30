@@ -22,6 +22,7 @@ import { sortearCodigo, codigoParaLeer } from "../pagos-app.mjs";
 import { datosDeTailnet } from "../tablero-siempre.mjs";
 import { crearQR, qrComoSvg } from "../qr.mjs";
 import { VENTANA_SEGUNDOS } from "../sesiones-telefono.mjs";
+import { RECEPTOR_EXENTO } from "../onboarding-privacy.mjs";
 
 const correr = promisify(execFile);
 export const COMANDO_DE_LA_PUERTA = "sh ops/hogar.sh instalar";
@@ -32,7 +33,10 @@ const TOPE_DE_INSTALAR_MS = 60000;
 // Los motivos de abrir la ventana que la pantalla nombra; cualquier otro se dice como «ventana-no-abierta».
 const MOTIVOS_DE_VENTANA = ["persona-desconocida", "ventana-no-abierta", "persona-en-lectura"];
 // El receptor del hogar se arranca con la bandera `--hogar`; el programa que la lleva es el nuestro.
-const MARCA_DEL_RECEPTOR = /\s--hogar(\s|$)/;
+// A listener is the door's receiver only when it runs this copy's own script with that flag: the flag alone is also what another
+// installation's receiver carries.
+const GUION_DEL_RECEPTOR = join(RAIZ_DEL_CODIGO, RECEPTOR_EXENTO[0]);
+const esElReceptor = (comando) => comando.includes(` ${GUION_DEL_RECEPTOR} `) && /\s--hogar(\s|$)/.test(comando);
 const NOMBRE_DE_LA_TAILNET = /\s--tailnet-host\s+([A-Za-z0-9][A-Za-z0-9.-]*[A-Za-z0-9])(\s|$)/;
 
 /**
@@ -53,7 +57,7 @@ export async function puertaDelHogar(run = correr, puerto = PUERTO_HOGAR) {
   if (!pids.length) return { estado: "apagada", programa: null };
   try {
     const comandos = await Promise.all(pids.map(async (p) => (await run("ps", ["-o", "command=", "-p", p], { timeout: 3000 })).stdout.trim()));
-    const receptor = comandos.find((c) => MARCA_DEL_RECEPTOR.test(c));
+    const receptor = comandos.find(esElReceptor);
     if (receptor) return { estado: "encendida", programa: null, host: NOMBRE_DE_LA_TAILNET.exec(receptor)?.[1] ?? null };
     const nombre = comandos[0].split(/\s+/)[0].split("/").pop();
     return { estado: "ocupada", programa: nombre || null };

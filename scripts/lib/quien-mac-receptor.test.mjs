@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { readFileSync, mkdtempSync, rmSync, mkdirSync, existsSync, readdirSync } from "node:fs";
+import { realpathSync, readFileSync, mkdtempSync, rmSync, mkdirSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -170,4 +170,27 @@ test("QV · LIVE: the Mac asks who you are; the chosen partner signs `pareja:mac
   assert.match(deCapitan.texto, /Estás como: <b>Capitán Sintético<\/b>/);
   assert.match(deCapitan.texto, new RegExp(`action="${RUTAS.apagar}"`));
   assert.doesNotMatch(h.salida(), /Pareja Sintética|Capitán Sintético|sintetico\.example/, "la terminal no nombra a nadie");
+});
+
+test("«Tu registro» of a receiver opened on one installation acts on that installation even when FINCO_CARPETA names another", async (t) => {
+  const tmp = mkdtempSync(join(tmpdir(), "agentes-raiz-"));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const propia = join(tmp, "propia"), otra = join(tmp, "otra");
+  const db = join(propia, "data", "ledger.sqlite"), store = join(propia, "data", "sesiones.jsonl"), entrada = join(tmp, "e", "entrada");
+  for (const d of [join(propia, "data"), join(propia, "scripts"), otra]) mkdirSync(d, { recursive: true });
+  const env = { FC_REGISTRO_ESCRITURA: join(tmp, "invocaciones.log"), FINCO_CARPETA: otra, ...entornoConLaunchctlDeUtileria(tmp) };
+  const s = spawnSync(process.execPath, [join(RAIZ, "scripts", "onboarding-mantenimiento.mjs"), "set-prestamo", "--etiqueta", "presta-sint", "--monto", "77777.77", "--db", db, "--store", store], { encoding: "utf8", env: { ...process.env, ...env } });
+  assert.equal(s.status, 0, s.stderr);
+  mkdirSync(dirname(entrada), { mode: 0o700 });
+  const h = await encender(["--app", "--entrada", entrada, "--bitacora", join(tmp, "advisor"), "--db", db, "--store", store, "--raiz", propia, "--local", join(propia, "local.json"),
+    "--reclasificaciones", join(propia, "recl.json"), "--sesion", join(propia, "ses.json"), "--estados", join(propia, "estados")], env);
+  t.after(() => h.hijo.kill("SIGKILL"));
+  for (let i = 0; i < 50 && !existsSync(entrada); i++) await new Promise((ok) => setTimeout(ok, 100));
+  const e = await pedir(h.puerto, { ruta: `/entrar?t=${readFileSync(entrada, "utf8").trim()}` });
+  const cookie = String(e.cabeceras["set-cookie"] ?? "").split(";")[0];
+  const propio = { cookie, origin: `http://127.0.0.1:${h.puerto}`, "content-type": "application/x-www-form-urlencoded" };
+  const r = await pedir(h.puerto, { metodo: "POST", ruta: RUTAS.agentesEncender, cabeceras: propio, cuerpo: new URLSearchParams({ agente: "cfo" }).toString() });
+  assert.equal(r.codigo, 200);
+  const destino = /Correrá desde <code>([^<]+)<\/code>/.exec(r.texto)?.[1];
+  assert.equal(destino && realpathSync(destino), realpathSync(propia), "the switch would run the agent from the installation that opened the receiver");
 });

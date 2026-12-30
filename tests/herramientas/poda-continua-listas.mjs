@@ -309,7 +309,7 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/onboarding-intake.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["parseTranscript","sesionHash"] },
   { archivo: "scripts/lib/onboarding-mantenimiento.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["entidadDeSlot"] },
   { archivo: "scripts/lib/onboarding-mantenimiento.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["RE_DEADLINE","validarTarjeta","campoDeSlot"] },
-  { archivo: "scripts/lib/onboarding-privacy.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["auditarImports","RECEPTOR_EXENTO","EXENTOS","TRANSMISOR_EXENTO","LANZADOR_DE_CLAUDE","SONDA_EXENTA","ACTUALIZADOR_EXENTO"] },
+  { archivo: "scripts/lib/onboarding-privacy.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["auditarImports","EXENTOS","TRANSMISOR_EXENTO","LANZADOR_DE_CLAUDE","SONDA_EXENTA","ACTUALIZADOR_EXENTO"] },
   { archivo: "scripts/lib/onboarding-proyeccion.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["PERFIL_SLOTS","ENTIDADES_FUERA_DE_GUIA","CAMPOS_FUERA_DE_GUIA","correspondenciaGuiaMapeo","booleanoPrioritaria"] },
   { archivo: "scripts/lib/onboarding-sesion.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["entidadQuitada"] },
   { archivo: "scripts/lib/oraculo-csv.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["CSV_COBERTURA"] },

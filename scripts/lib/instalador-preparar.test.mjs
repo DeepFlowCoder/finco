@@ -74,7 +74,9 @@ test("un paquete que conoce las filas identifica la carpeta ANTES de crearla o r
   assert.match(r.stderr, /no pude saber a qué hogar de esta Mac pertenece/);
   assert.equal(existsSync(uso), false, "a folder that cannot be identified is not even created");
   writeFileSync(join(res, "codigo", "scripts", "instalacion.mjs"), 'console.log("finco.log");\n');
-  assert.equal(preparar(app, uso).status, 0, "the same package opens a folder it can identify");
+  const abre = spawnSync("sh", ["-c", `PAQUETE='${app}'; . '${PREPARAR}'; preparar_uso && printf %s "$VENTANA"`], { env: { PATH: "/usr/bin:/bin", HOME: uso, FINCO_CARPETA: uso }, encoding: "utf8" });
+  assert.equal(abre.status, 0, abre.stderr);
+  assert.equal(abre.stdout, "finco.log", "the package's own answer names the window's log, so a folder without its own copy of the program still has one");
   rmSync(raiz, { recursive: true, force: true });
 });
 
