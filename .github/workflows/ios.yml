@@ -34,8 +34,9 @@ jobs:
   iphone:
     name: iphone (simulator journey)
     runs-on: macos-26
-    # The journey waits five minutes away from the app once; the build and the rest take about twenty.
-    timeout-minutes: 60
+    # The journey waits five minutes away from the app three times (at rest, during Face ID and during the Mac's
+    # check); the build and the rest take about twenty.
+    timeout-minutes: 80
     permissions:
       contents: read
     env:
@@ -102,6 +103,9 @@ jobs:
         run: |
           sudo ifconfig lo0 alias 127.0.0.2 up
           echo "127.0.0.2 $DOOR_HOST" | sudo tee -a /etc/hosts
+          # The invented page's outside addresses (iphone-test-host.mjs, /lab) lead to this runner, where nothing answers
+          # https: the journey judges only where the app sends them, and no lookup leaves the runner.
+          echo "127.0.0.1 enlace-inventado.example automatico-inventado.example" | sudo tee -a /etc/hosts
           mkdir -p "$RUNNER_TEMP/journey"
           nohup node tests/herramientas/iphone-test-host.mjs --control-port "$CONTROL_PORT" --simulator "$UDID" \
             --artifacts "$RUNNER_TEMP/journey" > "$RUNNER_TEMP/journey/test-host.log" 2>&1 &
@@ -192,15 +196,18 @@ jobs:
 
       - name: Every picture the journey names is kept
         # Runs only when the journey passed: then each screenshot it takes by name, and the app switcher's picture over
-        # the scanner, the board and the file picker, must be in the artifact.
+        # the scanner, the board, a page's dialog and the file picker, must be in the artifact.
         run: |
           python3 - "$RUNNER_TEMP/journey" <<'PY'
           import json, os, sys
           folder = sys.argv[1]
           want = ("01-pair 02-scanner 03-entry 04-locked-while-pairing 05-face-not-matched 06-face-cancelled 07-board "
                   "08-locked-on-start 09-outage-door-stopped 10-outage-refused 11-connecting 12-outage-timeout "
-                  "13-statements 14-picker 15-picker-file 16-statement-sent 17-signed-out 18-entry-refused "
-                  "19-paired-by-code 20-pair-again 21-paired-again 22-locked-after-five-minutes").split()
+                  "13-statements 14-picker 15-picker-file 16-statement-sent 17-invented-page 18-dialog "
+                  "19-dialog-cancelled-on-leaving 20-link-out 21-signed-out 22-entry-refused 23-entry-mac-unreachable "
+                  "24-entry-interrupted 25-paired-by-code 26-pair-again 27-not-kept-closed 28-not-kept-left-open "
+                  "29-paired-again 30-locked-after-five-minutes 31-locked-after-five-minutes-face-id "
+                  "32-locked-after-five-minutes-check").split()
           kept = [(a.get("suggestedHumanReadableName", ""), a.get("exportedFileName", ""))
                   for test in json.load(open(os.path.join(folder, "manifest.json")))
                   for a in test.get("attachments", [])]
@@ -210,8 +217,10 @@ jobs:
           missing = [name for name in want
                      if not any(shown[len(name):len(name) + 1] in ("_", ".") and shown.startswith(name) and there(file)
                                 for shown, file in kept)]
-          missing += [f"switcher-{n}.png" for n in (1, 2, 3) if not there(f"switcher-{n}.png")]
-          print(f"{len(want)} named screenshots and 3 app switcher pictures:", "missing " + ", ".join(missing) if missing else "all kept")
+          switcher = (1, 2, 3, 4)
+          missing += [f"switcher-{n}.png" for n in switcher if not there(f"switcher-{n}.png")]
+          print(f"{len(want)} named screenshots and {len(switcher)} app switcher pictures:",
+                "missing " + ", ".join(missing) if missing else "all kept")
           sys.exit(1 if missing else 0)
           PY
 

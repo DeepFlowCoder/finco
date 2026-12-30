@@ -5,11 +5,17 @@
 /** The cover's color: `UIColor.systemBackground` in the light appearance the CI simulator is set to. */
 export const COVER = Object.freeze({ red: 255, green: 255, blue: 255 });
 
-// What iOS itself may draw over an app's picture, as shares of the picture, from an iPhone's 874-point height: the
-// status bar's band across the top (54 points) and the home indicator, a bar centered at the bottom (21 points of
-// height over 40% of the width). Everything else must be the cover.
-const STATUS_BAR = 54 / 874;
-const HOME_INDICATOR = Object.freeze({ height: 21 / 874, width: 0.4 });
+// What iOS itself may draw over an app's picture, in points of the pinned simulator's screen (iPhone 17, 402 × 874):
+// the status bar's clock on the left and its signal, Wi-Fi and battery on the right, beside the Dynamic Island, and
+// the home indicator, a 134 × 5 bar 8 points above the bottom edge. Each box is the element with a few points of
+// margin, [left, top, width, height]; every other pixel must be the cover, the island's gap between the two status
+// boxes included. The picture's own size gives the scale.
+const SCREEN = Object.freeze({ width: 402, height: 874 });
+const SYSTEM = Object.freeze({
+  clock: [24, 12, 96, 36],
+  statusIcons: [282, 12, 100, 36],
+  homeIndicator: [130, 857, 142, 13],
+});
 // Levels per channel a picture's encoding may move a flat color.
 const TOLERANCE = 4;
 
@@ -37,13 +43,16 @@ export function readBmp(buffer) {
  */
 export function judgeCover(buffer) {
   const { width, height, at } = readBmp(buffer);
-  const top = Math.ceil(height * STATUS_BAR);
-  const bottom = height - Math.ceil(height * HOME_INDICATOR.height);
-  const left = Math.floor((width * (1 - HOME_INDICATOR.width)) / 2), right = width - left;
+  const sx = width / SCREEN.width, sy = height / SCREEN.height;
+  // Pixel bounds, rounded outward so a scaled picture loses no row of the element.
+  const skipped = Object.values(SYSTEM).map(([left, top, w, h]) => ({
+    left: Math.floor(left * sx), top: Math.floor(top * sy), right: Math.ceil((left + w) * sx), bottom: Math.ceil((top + h) * sy),
+  }));
+  const system = (x, y) => skipped.some((b) => x >= b.left && x < b.right && y >= b.top && y < b.bottom);
   let checked = 0, differing = 0, box = null;
-  for (let y = top; y < height; y++) {
+  for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      if (y >= bottom && x >= left && x < right) continue;
+      if (system(x, y)) continue;
       checked++;
       const pixel = at(x, y);
       if (Math.abs(pixel.red - COVER.red) <= TOLERANCE && Math.abs(pixel.green - COVER.green) <= TOLERANCE

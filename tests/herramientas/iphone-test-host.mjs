@@ -19,6 +19,12 @@
 //   /switcher/mark, /switcher         the app switcher's picture of the app, saved after the mark, judged by
 //                                     blank-cover.mjs: { found, covered, differing, box, picture }
 //   /received               the PDFs that reached the household's statements tray: { pdfs }
+//   /entries                how many «Entrar» the door itself answered: { posted }
+//   /signout/refuse | pass  the stand-in answers the door's «Salir» with a 502, or forwards it
+//   /lab/on, /lab/off       the stand-in answers the board with an invented page (a dialog, a page that navigates by
+//                           itself, a link to an invented address) and the session check with a redirect, so the
+//                           journey sees those boundaries without changing a page of the household: { lab }
+//   /lab                    how many requests followed that redirect: { followed }
 //
 //   node tests/herramientas/iphone-test-host.mjs --control-port 18094 --simulator <udid> --artifacts <folder>
 import { LIBRO_DE_PRUEBA } from "./hogar-de-prueba.mjs";
@@ -41,6 +47,22 @@ const STAND_IN = "127.0.0.2";
 const IPHONE_IP = "100.64.0.1";
 const STATEMENT = "estado-inventado.pdf";
 const HOP_BY_HOP = new Set(["connection", "keep-alive", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade"]);
+// Where the session check's redirect points in the lab: the paired door itself, which App Transport Security lets the
+// app reach, so only the app's refusal to follow a redirect keeps the count at zero.
+const REDIRECT_TARGET = "/__prueba/destino-de-la-redireccion";
+// The invented page of the lab. Its outside addresses are reserved .example names, which the workflow points at a
+// loopback address nothing listens on.
+const LAB_PAGE = `<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Página inventada</title></head>
+<body style="font: 20px -apple-system, sans-serif; padding: 24px">
+<h1>Página inventada de la prueba</h1>
+<p><button onclick="document.getElementById('respuesta').textContent = confirm('Pregunta inventada') ? 'Respuesta: sí' : 'Respuesta: no'">Preguntar</button></p>
+<p id="respuesta">Sin respuesta</p>
+<p><button onclick="setTimeout(function () { location.href = 'https://automatico-inventado.example/' }, 200); document.getElementById('sola').textContent = 'Navegación pedida'">Navegar sola</button></p>
+<p id="sola">Sin navegación</p>
+<p><a href="https://enlace-inventado.example/">Enlace externo inventado</a></p>
+</body></html>
+`;
 
 // hogar-de-prueba appends `--db <its temp ledger>` to argv, so that nothing in this process reaches the tree's
 // household; that pair is its own, never a flag of this command line.
@@ -134,8 +156,32 @@ const tailscale = (() => {
   let server = null;
   const sockets = new Set();
   const held = new Set();
+  const counts = { posted: 0, followed: 0 };
+  const switches = { lab: false, refuseSignOut: false };
+  const gateway = (res) => {
+    res.writeHead(502, { "content-type": "text/plain; charset=utf-8" });
+    res.end("502 Bad Gateway\n");
+  };
   const forward = (req, res) => {
     if (mode === "hang") { held.add(res); req.resume(); return; }
+    const path = req.url.split("?")[0];
+    if (path === REDIRECT_TARGET) {
+      counts.followed++;
+      req.resume();
+      res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
+      return res.end("{}");
+    }
+    if (switches.lab && req.method === "GET" && path === IPHONE_APP.probe) {
+      req.resume();
+      res.writeHead(302, { location: `http://${NOMBRE_SINT}:${PORT}${REDIRECT_TARGET}` });
+      return res.end();
+    }
+    if (switches.lab && req.method === "GET" && path === IPHONE_APP.home) {
+      req.resume();
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+      return res.end(LAB_PAGE);
+    }
+    if (switches.refuseSignOut && req.method === "POST" && path === IPHONE_APP.signOut) { req.resume(); return gateway(res); }
     const headers = {};
     for (const [name, value] of Object.entries(req.headers)) {
       if (!HOP_BY_HOP.has(name) && !/^(tailscale-|x-forwarded-)/i.test(name)) headers[name] = value;
@@ -143,14 +189,14 @@ const tailscale = (() => {
     headers["tailscale-user-login"] = CUENTA_SINT;
     headers["x-forwarded-for"] = IPHONE_IP;
     const out = request({ host: "127.0.0.1", port: PORT, method: req.method, path: req.url, headers }, (answer) => {
+      if (req.method === "POST" && path === IPHONE_APP.entryPath) counts.posted++;
       const back = Object.fromEntries(Object.entries(answer.headers).filter(([name]) => !HOP_BY_HOP.has(name)));
       res.writeHead(answer.statusCode, back);
       answer.pipe(res);
     });
     out.on("error", () => {
       if (res.headersSent) return res.destroy();
-      res.writeHead(502, { "content-type": "text/plain; charset=utf-8" });
-      res.end("502 Bad Gateway\n");
+      gateway(res);
     });
     req.pipe(out);
   };
@@ -172,6 +218,8 @@ const tailscale = (() => {
   return {
     listen,
     close,
+    counts,
+    switches,
     async set(next) {
       release();
       mode = next;
@@ -264,6 +312,12 @@ const ROUTES = {
   "/tailscale/hang": () => tailscale.set("hang"),
   "/switcher/mark": () => { switcherMark = Date.now(); return { marked: true }; },
   "/switcher": () => switcherPicture(),
+  "/entries": () => ({ posted: tailscale.counts.posted }),
+  "/signout/refuse": () => { tailscale.switches.refuseSignOut = true; return { signOut: "refused" }; },
+  "/signout/pass": () => { tailscale.switches.refuseSignOut = false; return { signOut: "forwarded" }; },
+  "/lab/on": () => { tailscale.switches.lab = true; return { lab: true }; },
+  "/lab/off": () => { tailscale.switches.lab = false; return { lab: false }; },
+  "/lab": () => ({ followed: tailscale.counts.followed }),
   "/received": () => {
     const tray = join(config.rutas.estados, "_bandeja");
     return { pdfs: existsSync(tray) ? readdirSync(tray).filter((name) => name.endsWith(".pdf")) : [] };
