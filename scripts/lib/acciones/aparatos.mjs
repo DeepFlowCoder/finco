@@ -90,7 +90,15 @@ export const dirDelHogar = ({ raiz, hogarDir }) => hogarDir ?? join(raiz, "data"
  * What the app hands the acts besides its own injections: the door port of THIS installation's row (the Mac's list), so a second
  * household's QR and probe name 8194 and never the first household's door. Injected deps win.
  */
-const depsDeAparatos = (ctx) => ({ ...(typeof ctx.raiz === "string" ? { puertoHogar: instalacionDe(ctx.raiz).puertoHogar } : {}), ...ctx.aparatos });
+const depsDeAparatos = (ctx) => {
+  let propias = {};
+  if (typeof ctx.raiz === "string") {
+    // A list that cannot be read leaves the door «desconocida» and nothing else: the people and the revocation of paired
+    // phones go by this installation's own folder and stay, and no row is guessed.
+    try { propias = { puertoHogar: instalacionDe(ctx.raiz).puertoHogar }; } catch { propias = { puerta: async () => ({ estado: "desconocida", programa: null }) }; }
+  }
+  return { ...propias, ...ctx.aparatos };
+};
 
 /** The deps an act runs on: the defaults, the injections and a probe of the door's own port. */
 function dependenciasDe(deps) {
@@ -120,7 +128,7 @@ export async function ver({ dir, deps = {} }) {
   } catch { lista = "ilegible"; }
   // Only while the captain is not on the list: the form to add them comes with this Mac's own Tailscale login in it.
   const cuentaPropia = lista === "ok" && !personas.some((p) => p.persona === "titular") ? await d.cuentaPropia() : null;
-  return { puerta, comando: COMANDO_DE_LA_PUERTA, personas, lista, cuentaPropia, dispositivos, emparejamiento: null, confirmar: null };
+  return { puerta, comando: COMANDO_DE_LA_PUERTA, personas, lista, cuentaPropia, dispositivos, emparejamiento: null, confirmar: null, puertoHogar: d.puertoHogar };
 }
 
 // Las negativas de `ops/hogar.sh instalar`, por la línea que dice cada una (ese guion es el único que decide).

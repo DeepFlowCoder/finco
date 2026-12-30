@@ -10,15 +10,19 @@ import { fileURLToPath } from "node:url";
 import { REPLAY_DEFERRED, TRABAJOS, pendientesDe, retirarPendientes } from "./hogar-cerrado.mjs";
 import { hogarCerrado } from "./hogar-unidad.mjs";
 import { daysOfPlist } from "./agentes-plist.mjs";
+import { instalacionDe } from "./instalaciones-hogar.mjs";
 import { conCerrojo } from "./volumen-estado.mjs";
 
 /** The scripts that run are this code's own, never the ones under a root a variable named. */
 const CODIGO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-/** The days the person set for the notice agent, read from the plist it was installed with; `null` leaves the script's own default. */
-export function diasDelAviso(env = process.env) {
+/**
+ * The days the person set for the notice agent, read from the plist THIS installation installed (its row's label, not row
+ * 1's); `null` leaves the script's own default, also when the list of installations cannot be read.
+ */
+export function diasDelAviso(env = process.env, raiz = CODIGO) {
   const carpeta = env.FC_LAUNCHAGENTS || join(homedir(), "Library", "LaunchAgents");
-  try { return daysOfPlist(readFileSync(join(carpeta, "com.finanzas-control.avisos.plist"), "utf8")); } catch { return null; }
+  try { return daysOfPlist(readFileSync(join(carpeta, `${instalacionDe(raiz).etiquetas.avisos}.plist`), "utf8")); } catch { return null; }
 }
 
 /** The command each job runs as when launchd starts it (`ops/com.finanzas-control.*.plist.plantilla`), without its schedule. */
@@ -32,7 +36,7 @@ function correrPorDefecto(raiz, trabajo) {
   // A scheduled job owns this installation's ledger, advisor and notification settings. A foreign root cannot replay it.
   if (realpathSync(raiz) !== realpathSync(CODIGO)) return REPLAY_DEFERRED;
   const [script, ...args] = COMANDOS[trabajo];
-  const dias = trabajo === "avisos" ? diasDelAviso() : null;
+  const dias = trabajo === "avisos" ? diasDelAviso(process.env, raiz) : null;
   return spawnSync(process.execPath, [join(CODIGO, script), ...(dias ? ["--dias", String(dias)] : []), ...args], { cwd: raiz, stdio: "ignore", timeout: 30 * 60 * 1000, env: { ...process.env, FC_REPLAY: "1" } }).status ?? 1;
 }
 

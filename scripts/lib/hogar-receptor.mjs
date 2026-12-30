@@ -221,10 +221,12 @@ export function crearManejadorHogar({ config, apagar, despachar = manejar, quien
       cfoVisit: visitaCfo(`${permiso.persona.persona}:${s.id}`, permiso.persona.rol) } });
     // P3 (H13): la página se compone con quien mira y con el MISMO juez de esta petición (la lista
     // vigente que acaba de autorizarla): un botón se ve sólo si el servidor lo dejaría pasar.
-    if (typeof r?.cuerpo !== "string" || !String(r.tipo ?? "text/html").startsWith("text/html")) return r;
+    // The household's own name appears only after the door authorized the request: the entry and refusal pages stay generic.
+    const nombreWeb = nombreWebDe(config.instalacion);
+    if (typeof r?.cuerpo !== "string" || !String(r.tipo ?? "text/html").startsWith("text/html")) return conNombreWeb(r, nombreWeb);
     const login = cabeceras["tailscale-user-login"];
     const clase = (m, ru, c) => ({ ok: juzgarPermisoHogar({ login, metodo: m, ruta: ru, cuerpo: c }, personas).ok, clase: claseDeRuta(m, ru, c) });
-    return { ...r, cuerpo: caraDelHogar(r.cuerpo, { persona: permiso.persona, clase }) };
+    return conNombreWeb({ ...r, cuerpo: caraDelHogar(r.cuerpo, { persona: permiso.persona, clase }) }, nombreWeb);
   };
 }
 
@@ -243,7 +245,7 @@ export async function iniciarHogar({ args, crearServidor }) {
     // The volume may close after this door started open: every request asks again, before it reads or writes anything.
     if (responderSiCerrado(config.raiz, res, "hogar", { "x-content-type-options": "nosniff" }, () => console.log("hogar: 503 [cerrado]"))) { req.resume(); return; }
     const responder = (respuesta) => {
-      const r = conNombreWeb(respuesta, nombreWebDe(config.instalacion));
+      const r = respuesta;
       // Nunca se refleja una ruta/cabecera/cuerpo del solicitante en el registro.
       console.log(`hogar: ${r.codigo} [${r.motivo ?? "respuesta"}]`);
       res.writeHead(r.codigo, { "content-type": r.tipo ?? "text/html; charset=utf-8", "cache-control": "no-store",

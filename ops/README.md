@@ -1168,7 +1168,7 @@ Each household is its own installation folder with its own door, app port, cooki
 closed table in `scripts/lib/instalaciones-hogar.mjs`; an installation with no entry in the Mac's list is row 1 (door 8094, app 8096,
 `com.finanzas-control.*`), so nothing that exists changes. Row 2 is door 8194, app 8196 and `com.finanzas-control.2.*`.
 
-The Mac's list is `~/Library/Application Support/finco/instalaciones.json` (0600; folder, display name and row, no household data).
+The Mac's list is `~/Library/Application Support/finco/instalaciones.json` (0600 in a private 0700 folder, physically outside every household; folder, display name and row, no household data).
 To give a folder its row, run from that installation:
 
 ```

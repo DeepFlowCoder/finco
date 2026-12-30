@@ -178,9 +178,10 @@ A Mac holds one finco installation per household, each in its own folder. `scrip
 (door port, app port, cookie, launchd labels, window log, web name) and the Mac-level list (0600, outside every household, no household data)
 that says which row a folder owns. Row 1 keeps today's names (8094, 8096, `hogar_sesion`, `com.finanzas-control.*`) because paired phones, the
 «Gasto» shortcut and the iPhone app name them; row 2 is 8194, 8196, `hogar_sesion_2` and `com.finanzas-control.2.*`. A folder with no entry
-is row 1; a damaged list stops the installation and never guesses row 1. Why a cookie name per row: cookies are not separated by port
+is row 1 only while no other folder owns row 1; a damaged, loose, misplaced or reserved-row list stops the installation and never guesses row 1.
+A folder is identified by its physical place (realpath, so links and macOS aliases are one household) and the list is changed under one lock. Why a cookie name per row: cookies are not separated by port
 (RFC 6265 section 8.5), so two doors on one Mac name would log each other out. A new per-Mac name goes into the row table and reaches shell
-through `node scripts/instalacion.mjs campo`, never typed in a wrapper. The board door (8095) is still one per Mac.
+through `node scripts/instalacion.mjs campo`, never typed in a wrapper. The board door (8095) is still one per Mac, so each wrapper acts only on the receiver whose command line carries its own checkout's path.
 → `instalaciones-hogar.test.mjs`, `docs/security/threat-model.md`.
 ## Maintaining this file
 Sólo conocimiento útil a casi toda sesión futura; apuntá al archivo/comando autoritativo, podá antes de

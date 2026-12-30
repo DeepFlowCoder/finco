@@ -51,11 +51,12 @@ CLI="scripts/tablero-telefono.mjs"
 # Sólo el LISTENER: una conexión del navegador al mismo puerto no es el proceso que buscamos.
 quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
 
-# Los PID del listener que son ESTA puerta: se le pregunta al PROCESO por su línea de comando.
+# Los PID del listener que son ESTA puerta: se le pregunta al PROCESO por su línea de comando, con la ruta de ESTE
+# checkout: el puerto es uno por Mac y el receptor de otro hogar (otra carpeta) no es nuestro, aunque también diga --tablero.
 nuestros() {
   local pid
   for pid in $(quien); do
-    if ps -o command= -p "$pid" 2>/dev/null | grep -q -- "--tablero"; then echo "$pid"; fi
+    if ps -o command= -p "$pid" 2>/dev/null | grep -Fq -- "$RAIZ/scripts/onboarding-formulario.mjs --tablero"; then echo "$pid"; fi
   done
 }
 
@@ -106,10 +107,15 @@ apagar() {
   case "$(publicado)" in
     no) ;;
     si)
-      echo "⚠ regla de serve COLGANTE tras el apagado: el envoltorio no la quitó. La quito." >&2
-      tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || true
       fallo=1
-      [ "$(publicado)" = no ] || echo "SIGUE PUBLICADO: serve nombra el puerto $PUERTO." >&2
+      if [ -n "$(quien)" ]; then
+        # Someone else listens: the rule is theirs (another household's board door), so it stays.
+        echo "⚠ el puerto $PUERTO sigue publicado por quien lo tiene; no es esta puerta y no toco su regla." >&2
+      else
+        echo "⚠ regla de serve COLGANTE tras el apagado: el envoltorio no la quitó. La quito." >&2
+        tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || true
+        [ "$(publicado)" = no ] || echo "SIGUE PUBLICADO: serve nombra el puerto $PUERTO." >&2
+      fi
       ;;
     *) echo "NO SE PUDO COMPROBAR la tailnet: serve status no contestó." >&2; fallo=1 ;;
   esac
@@ -219,7 +225,7 @@ case "${1:-}" in
     case "$PUB" in
       si)
         echo "tailnet: PUBLICADA (puerto $PUERTO)"
-        if [ "$ENCENDIDA" -ne 1 ]; then
+        if [ "$ENCENDIDA" -ne 1 ] && [ -z "$P" ]; then
           echo "⚠ regla COLGANTE: serve publica el $PUERTO y la puerta no escucha."
           echo "  quítala con: sh ops/tablero.sh apagar"
           ALARMA=1

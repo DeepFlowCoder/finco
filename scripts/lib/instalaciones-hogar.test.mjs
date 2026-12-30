@@ -1,12 +1,12 @@
-// FINC-379, part instalacion-por-hogar: one Mac holds one finco installation per household and no file, port, launchd label or
+// Intent: one Mac holds one finco installation per household and no file, port, launchd label or
 // cookie name of one belongs to the other. Row 1 keeps today's names (paired phones, the «Gasto» shortcut and the iPhone app
 // name them); the literals below are typed on purpose and are the only place that pins them.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { FILAS_DE_HOGAR, instalacionDe, nombreWebDe, registrarInstalacion, rutaDeLaLista } from "./instalaciones-hogar.mjs";
 import { configuracionHogar, crearManejadorHogar } from "./hogar-receptor.mjs";
@@ -14,6 +14,9 @@ import { guardarPersonas, abrirEnrolamiento } from "./hogar-disco.mjs";
 import { conNombreWeb } from "./identidad-instalable.mjs";
 import { aparatos } from "./acciones/aparatos.mjs";
 import { REGISTRO_DE_SALIDAS, filasDeSalidas } from "./app-local/salidas-de-la-mac.mjs";
+import { juzgar, cabeceraDeSesion } from "./app-local/portero.mjs";
+import { paginaAparatos } from "./app-local/pantallas/aparatos.mjs";
+import { diasDelAviso } from "./volumen-repetir.mjs";
 
 const RAIZ = fileURLToPath(new URL("../../", import.meta.url));
 const TMP = mkdtempSync(join(tmpdir(), "instalaciones-"));
@@ -39,6 +42,7 @@ test("row 1 keeps every name exactly as before the table existed", () => {
   assert.equal(fila.puertoHogar, 8094);
   assert.equal(fila.puertoApp, 8096);
   assert.equal(fila.cookie, "hogar_sesion");
+  assert.equal(fila.cookieApp, "sesion");
   assert.deepEqual({ ...fila.etiquetas }, {
     hogar: "com.finanzas-control.hogar", avisos: "com.finanzas-control.avisos", cfo: "com.finanzas-control.cfo",
     "cfo-junta": "com.finanzas-control.cfo-junta", "self-audit": "com.finanzas-control.self-audit", tablero: "com.finanzas-control.tablero" });
@@ -52,7 +56,6 @@ test("row 1 keeps every name exactly as before the table existed", () => {
 
 test("an installation with no entry in the Mac's list, or no list at all, is row 1", () => {
   assert.equal(instalacionDe(SIN_ENTRADA, { ruta: vacio }).puertoHogar, 8094);
-  assert.equal(instalacionDe(SIN_ENTRADA, { ruta: LISTA }).cookie, "hogar_sesion");
   assert.equal(instalacionDe(A).puertoApp, 8096);
 });
 
@@ -61,6 +64,7 @@ test("row 2 is 8194 and 8196 with its own cookie, labels and window log, and not
   assert.equal(dos.puertoHogar, 8194);
   assert.equal(dos.puertoApp, 8196);
   assert.equal(dos.cookie, "hogar_sesion_2");
+  assert.equal(dos.cookieApp, "sesion_2");
   assert.equal(dos.etiquetas.hogar, "com.finanzas-control.2.hogar");
   assert.equal(dos.ventana, "finco-2.log");
   assert.deepEqual(compartidos(instalacionDe(A), dos), []);
@@ -68,7 +72,7 @@ test("row 2 is 8194 and 8196 with its own cookie, labels and window log, and not
 
 /** Every name of two rows that is the same on both. The falsifier below proves this can see a clash. */
 function compartidos(a, b) {
-  const nombres = (x) => Object.entries({ puertoHogar: x.puertoHogar, puertoApp: x.puertoApp, cookie: x.cookie, ventana: x.ventana,
+  const nombres = (x) => Object.entries({ puertoHogar: x.puertoHogar, puertoApp: x.puertoApp, cookie: x.cookie, cookieApp: x.cookieApp, ventana: x.ventana,
     ...Object.fromEntries(Object.entries(x.etiquetas).map(([k, v]) => [`etiqueta-${k}`, v])) });
   const delOtro = new Set(nombres(b).map(([, v]) => v));
   return nombres(a).filter(([, v]) => delOtro.has(v)).map(([k]) => k);
@@ -76,7 +80,7 @@ function compartidos(a, b) {
 
 test("falsifier: a row 2 that reuses any of row 1's names is seen by the comparison", () => {
   const uno = instalacionDe(A);
-  for (const campo of ["puertoHogar", "puertoApp", "cookie", "ventana"]) {
+  for (const campo of ["puertoHogar", "puertoApp", "cookie", "cookieApp", "ventana"]) {
     assert.deepEqual(compartidos(uno, { ...instalacionDe(B), [campo]: uno[campo] }), [campo]);
   }
   assert.deepEqual(compartidos(uno, { ...instalacionDe(B), etiquetas: { ...instalacionDe(B).etiquetas, cfo: uno.etiquetas.cfo } }), ["etiqueta-cfo"]);
@@ -91,11 +95,60 @@ test("the list: closed shape, a known row used once, no nested or relative folde
   assert.throws(nueva(join(TMP, "uno", "dentro"), 2), { motivo: "carpeta-repetida-o-anidada" });
   assert.throws(nueva("relativa/dos", 2), { motivo: "carpeta-invalida" });
   assert.throws(nueva(join(TMP, "dos"), 2, ""), { motivo: "nombre-invalido" });
-  assert.equal(statSync0600(otra), true);
-  assert.equal(LISTA.startsWith(A + sep) || LISTA.startsWith(B + sep), false);
+  assert.equal(statSync(otra).mode & 0o777, 0o600);
+  assert.equal(statSync(join(TMP, "otra-lista")).mode & 0o777, 0o700);
   assert.equal(JSON.parse(readFileSync(LISTA, "utf8")).every((e) => Object.keys(e).sort().join() === "carpeta,fila,nombre"), true);
 });
-const statSync0600 = (f) => (spawnSync("stat", ["-c", "%a", f], { encoding: "utf8" }).stdout.trim() === "600");
+
+test("the list is custody-checked: a household folder may not hold it, and its folder must be private", () => {
+  const lista = join(TMP, "custodia", "instalaciones.json");
+  const hogar = join(TMP, "custodia");
+  assert.throws(() => registrarInstalacion(lista, { carpeta: hogar, nombre: "Dentro", fila: 1 }), { motivo: "lista-dentro-de-un-hogar" });
+  const abierta = join(TMP, "abierta");
+  mkdirSync(abierta, { mode: 0o755 });
+  chmodSync(abierta, 0o755);
+  writeFileSync(join(abierta, "instalaciones.json"), "[]", { mode: 0o600 });
+  assert.throws(() => instalacionDe(SIN_ENTRADA, { ruta: join(abierta, "instalaciones.json") }), { motivo: "lista-insegura" });
+});
+
+test("an installation is its physical folder: a link to a registered folder is that household, never a second one", () => {
+  const alias = join(TMP, "alias-de-casa");
+  symlinkSync(A, alias);
+  assert.equal(instalacionDe(alias).nombre, "Casa");
+  const otra = join(TMP, "alias-lista", "instalaciones.json");
+  registrarInstalacion(otra, { carpeta: A, nombre: "Casa", fila: 1 });
+  assert.throws(() => registrarInstalacion(otra, { carpeta: alias, nombre: "Otra", fila: 2 }), { motivo: "carpeta-repetida-o-anidada" });
+});
+
+test("row 1 is reserved once the list gives it to a folder: another folder is refused, not handed row 1's services", () => {
+  assert.throws(() => instalacionDe(SIN_ENTRADA, { ruta: LISTA }), { motivo: "fila-reservada" });
+  const soloDos = join(TMP, "solo-dos", "instalaciones.json");
+  registrarInstalacion(soloDos, { carpeta: B, nombre: "Padres", fila: 2 });
+  assert.equal(instalacionDe(SIN_ENTRADA, { ruta: soloDos }).fila, 1, "an old installation nobody listed keeps row 1 while no folder owns it");
+});
+
+test("under the test runner no list means no list: the Mac's own list never reaches a test", () => {
+  assert.equal(rutaDeLaLista({ NODE_TEST_CONTEXT: "child-v8" }, "/casa-sintetica"), null);
+  assert.equal(instalacionDe(SIN_ENTRADA, { ruta: null }).fila, 1);
+  assert.equal(rutaDeLaLista({}, "/casa-sintetica"), "/casa-sintetica/Library/Application Support/finco/instalaciones.json");
+});
+
+test("two registrations at once cannot take the same row: one wins and the other is refused", async () => {
+  for (let vuelta = 0; vuelta < 10; vuelta++) {
+    const lista = join(TMP, `carrera-${vuelta}`, "instalaciones.json");
+    registrarInstalacion(lista, { carpeta: join(TMP, `carrera-${vuelta}-uno`), nombre: "Uno", fila: 1 });
+    const registrar = (carpeta) => new Promise((ok) => {
+      const hijo = spawn("node", ["scripts/instalacion.mjs", "registrar", "--raiz", carpeta, "--nombre", "Dos", "--fila", "2"], { cwd: RAIZ, env: { ...process.env, FC_LISTA_INSTALACIONES: lista } });
+      let err = "";
+      hijo.stderr.on("data", (t) => { err += t; });
+      hijo.on("close", (codigo) => ok({ codigo, err: err.trim() }));
+    });
+    const [x, y] = await Promise.all([registrar(join(TMP, `carrera-${vuelta}-dos`)), registrar(join(TMP, `carrera-${vuelta}-tres`))]);
+    assert.deepEqual([x.codigo, y.codigo].sort(), [0, 1], `${x.err} / ${y.err}`);
+    assert.equal([x, y].find((r) => r.codigo === 1).err, "fila-repetida");
+    assert.equal(JSON.parse(readFileSync(lista, "utf8")).length, 2);
+  }
+});
 
 test("a damaged or readable-by-others list stops the installation instead of guessing row 1", () => {
   const rota = join(TMP, "rota", "instalaciones.json");
@@ -124,7 +177,13 @@ test("two installations on one machine: the door accepts only its own row's port
   assert.equal(padres.puerto, 8194);
   assert.throws(() => configuracionHogar({ hogar: true, "tailnet-host": HOST, raiz: B, puerto: 8094 }), { motivo: "hogar-canal-invalido" });
   assert.throws(() => configuracionHogar({ hogar: true, "tailnet-host": HOST, raiz: A, puerto: 8194 }), { motivo: "hogar-canal-invalido" });
-  const rutas = (c) => [c.raiz, c.datos, c.local, c.dir, ...Object.values(c.rutas).filter((r) => typeof r === "string" && r.startsWith(c.raiz))];
+  // Every private resource is declared and must belong to its own root BEFORE the two are compared; only then is a common path a fault.
+  const rutas = (c) => {
+    // `taxonomia` is the code tree's own file, common to every installation by design.
+    const privadas = [c.raiz, c.datos, c.local, c.dir, ...Object.entries(c.rutas).filter(([k, r]) => k !== "taxonomia" && typeof r === "string").map(([, r]) => r)];
+    for (const r of privadas) assert.ok(r === c.raiz || r.startsWith(c.raiz + sep), `${r} escapes the root ${c.raiz}`);
+    return privadas;
+  };
   for (const x of rutas(casa)) for (const y of rutas(padres)) {
     assert.ok(x !== y && !x.startsWith(y + sep) && !y.startsWith(x + sep), `${x} and ${y} overlap`);
   }
@@ -221,4 +280,125 @@ test("the outputs registry names the second door, and a household reads the last
   assert.equal(fila(base, "puerta-del-hogar-2").ultima.legible, false);
   assert.equal(fila({ ...base, fila: 2 }, "puerta-del-hogar-2").ultima.legible, true);
   assert.equal(fila({ ...base, fila: 2 }, "puerta-del-hogar").ultima.legible, false);
+});
+
+test("the local app's session cookie is per row: each window judges only its own name", () => {
+  const token = "ab".repeat(32);
+  const sesiones = new Set([token]);
+  const pedir = (cookie, cookieApp) => juzgar({ metodo: "GET", ruta: "/", host: "127.0.0.1:8196", cookie }, { puerto: 8196, sesiones, ahora: 1, cookieApp });
+  assert.equal(cabeceraDeSesion(token, instalacionDe(B).cookieApp).split("=")[0], "sesion_2");
+  assert.equal(pedir(`sesion_2=${token}`, instalacionDe(B).cookieApp).ok, true);
+  assert.equal(pedir(`sesion=${token}`, instalacionDe(B).cookieApp).motivo, "sin-sesion", "row 1's cookie name opens nothing on row 2");
+  assert.equal(pedir(`sesion_2=${token}`, instalacionDe(A).cookieApp).motivo, "sin-sesion", "and the other way round");
+});
+
+test("the household's name reaches a page only after the door authorized it, and a special name lands as plain text", async () => {
+  const config = configuracionDe(B);
+  const ahora = new Date("2026-10-06T18:00:00Z");
+  guardarPersonas(config.dir, [{ login: CUENTA, persona: "titular", nombre: "Capitán sintético", rol: "capitan" }]);
+  const meta = `<html><head><meta name="application-name" content="finco"><meta name="apple-mobile-web-app-title" content="finco"></head><body>x</body></html>`;
+  const manejador = crearManejadorHogar({ config, apagar() {}, quienEs: () => ({ id: "nodo-sint", login: CUENTA }), reloj: () => ahora, version() {},
+    despachar: () => ({ codigo: 200, cuerpo: meta }) });
+  const cabeceras = { host: `${HOST}:8194`, origin: `http://${HOST}:8194`, "tailscale-user-login": CUENTA, "x-forwarded-for": "100.64.0.2" };
+  const entrada = await manejador({ metodo: "GET", ruta: "/entrar", remoto: "127.0.0.1", cabeceras });
+  assert.equal(entrada.codigo, 200);
+  assert.doesNotMatch(entrada.cuerpo, /Padres/, "the entry page is the same for every household");
+  const rechazo = await manejador({ metodo: "GET", ruta: "/gasto", remoto: "127.0.0.1", cabeceras: { ...cabeceras, "tailscale-user-login": "otra@ejemplo.invalid" } });
+  assert.doesNotMatch(String(rechazo.cuerpo), /Padres/, "a refusal does not name the household");
+  abrirEnrolamiento(config.dir, "titular", "CODIGO-SINTETICO", ahora);
+  const sesion = await manejador({ metodo: "POST", ruta: "/entrar", remoto: "127.0.0.1", cabeceras, cuerpo: { codigo: "CODIGO-SINTETICO" } });
+  const dentro = await manejador({ metodo: "GET", ruta: "/gasto", remoto: "127.0.0.1", cabeceras: { ...cabeceras, cookie: sesion.cabeceras["set-cookie"].split(";")[0] } });
+  assert.match(dentro.cuerpo, /content="finco 2 · Padres"/);
+  const literal = conNombreWeb({ codigo: 200, tipo: "text/html", cuerpo: meta }, "finco 2 · a$&b$'c$`d");
+  assert.equal(literal.cuerpo, `<html><head><meta name="application-name" content="finco 2 · a$&amp;b$'c$\`d"><meta name="apple-mobile-web-app-title" content="finco 2 · a$&amp;b$'c$\`d"></head><body>x</body></html>`);
+});
+
+/** A folder of stubs that log each call, so a wrapper's calls can be read back. */
+function aparatosFalsos(nombre, programas) {
+  const bin = join(TMP, `bin-${nombre}`), registro = join(TMP, `llamadas-${nombre}.log`);
+  mkdirSync(bin, { recursive: true });
+  for (const [programa, cuerpo] of Object.entries(programas)) writeFileSync(join(bin, programa), `#!/bin/sh\necho "${programa} $*" >> '${registro}'\n${cuerpo}\n`, { mode: 0o755 });
+  return { bin, registro, leer: () => { try { return readFileSync(registro, "utf8"); } catch { return ""; } } };
+}
+const SERVE_DE_DOS_PUERTAS = JSON.stringify({ TCP: { 8094: { HTTP: true }, 8194: { HTTP: true } },
+  Web: { "mac-sint.tail0000.ts.net:8094": { Handlers: { "/": { Proxy: "http://127.0.0.1:8094" } } }, "mac-sint.tail0000.ts.net:8194": { Handlers: { "/": { Proxy: "http://127.0.0.1:8194" } } } } });
+
+test("coexistence: switching off the second household's door unloads and unpublishes its own and never the first's", () => {
+  const f = aparatosFalsos("coexiste", { lsof: "exit 1", launchctl: `case "$*" in *com.finanzas-control.2.hogar*) exit 0 ;; *) exit 113 ;; esac`,
+    tailscale: `case "$*" in "serve status --json") echo '${SERVE_DE_DOS_PUERTAS}' ;; *) exit 0 ;; esac` });
+  const r = spawnSync("bash", [join(RAIZ, "ops", "hogar.sh"), "apagar"], { cwd: RAIZ, encoding: "utf8", timeout: 60000,
+    env: { ...process.env, PATH: `${f.bin}:${process.env.PATH}`, FC_RAIZ: B, FC_LISTA_INSTALACIONES: LISTA, HOME: TMP } });
+  const llamadas = f.leer();
+  assert.match(llamadas, /launchctl bootout gui\/\d+\/com\.finanzas-control\.2\.hogar/);
+  assert.match(llamadas, /tailscale serve --http=8194 off/);
+  assert.doesNotMatch(llamadas, /serve --http=8094|com\.finanzas-control\.hogar\b|TCP:8094/);
+  assert.match(r.stdout, /regla residual/);
+});
+
+test("with a damaged list a door that is already running can still be revoked and its sessions read, but nothing is switched", () => {
+  const rota = join(TMP, "rota-ops", "instalaciones.json");
+  mkdirSync(join(TMP, "rota-ops"), { mode: 0o700 });
+  writeFileSync(rota, "{no es json", { mode: 0o600 });
+  const f = aparatosFalsos("rota", { lsof: "exit 1", launchctl: "exit 113", tailscale: "echo '{}'" });
+  const correr = (...args) => spawnSync("bash", [join(RAIZ, "ops", "hogar.sh"), ...args], { cwd: RAIZ, encoding: "utf8", timeout: 60000,
+    env: { ...process.env, PATH: `${f.bin}:${process.env.PATH}`, FC_RAIZ: B, FC_LISTA_INSTALACIONES: rota, HOME: TMP } });
+  const sesiones = correr("sesiones");
+  assert.doesNotMatch(sesiones.stdout + sesiones.stderr, /lista de instalaciones/, "sessions are read from this installation's own folder");
+  const apagar = correr("apagar");
+  assert.equal(apagar.status, 1);
+  assert.match(apagar.stdout, /lista de instalaciones/);
+  assert.equal(f.leer(), "", "no launchd, listener or Serve call was made without a row");
+});
+
+test("the board door is one per Mac: a receiver that belongs to another installation is not ours to report, stop or unpublish", () => {
+  const f = aparatosFalsos("tablero", { lsof: "echo 999999", ps: `echo "node /otra/carpeta/scripts/onboarding-formulario.mjs --tablero --puerto 8095"`, launchctl: "exit 113",
+    tailscale: `case "$*" in "serve status --json") echo '{"TCP":{"8095":{"HTTP":true}},"Web":{"mac-sint.tail0000.ts.net:8095":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8095"}}}}}' ;; *) exit 0 ;; esac` });
+  const correr = (sub) => spawnSync("bash", [join(RAIZ, "ops", "tablero.sh"), sub], { cwd: RAIZ, encoding: "utf8", timeout: 60000,
+    env: { ...process.env, PATH: `${f.bin}:${process.env.PATH}`, FC_RAIZ: B, FC_LISTA_INSTALACIONES: LISTA, FC_LAUNCHAGENTS: join(TMP, "agentes-tablero"), HOME: TMP } });
+  const estado = correr("estado");
+  assert.match(estado.stdout, /OCUPADO POR OTRO/);
+  assert.doesNotMatch(estado.stdout, /ENCENDIDO|COLGANTE/);
+  const apagar = correr("apagar");
+  assert.equal(apagar.status, 1);
+  assert.doesNotMatch(f.leer(), /serve --http=8095 off/, "the other installation's Serve rule stays");
+});
+
+test("a list that cannot be read leaves «Aparatos» with the door unknown, and the confirmation names the row's own port", async () => {
+  const rota = join(TMP, "rota-aparatos", "instalaciones.json");
+  mkdirSync(join(TMP, "rota-aparatos"), { mode: 0o700 });
+  writeFileSync(rota, "{no es json", { mode: 0o600 });
+  const config = configuracionDe(B);
+  process.env.FC_LISTA_INSTALACIONES = rota;
+  try {
+    const deps = aparatos.depsDeAparatos({ raiz: B });
+    assert.equal((await deps.puerta()).estado, "desconocida");
+    guardarPersonas(config.dir, [{ login: CUENTA, persona: "titular", nombre: "Capitán sintético", rol: "capitan" }]);
+    const v = await aparatos.ver({ dir: config.dir, deps });
+    assert.equal(v.lista, "ok", "the people and their paired phones are still listed");
+  } finally { process.env.FC_LISTA_INSTALACIONES = LISTA; }
+  const base = { puerta: { estado: "apagada", programa: null }, comando: "", personas: [], lista: "ok", cuentaPropia: null, dispositivos: [], emparejamiento: null };
+  const html = (puertoHogar) => String(paginaAparatos({ aparatos: { ...base, puertoHogar, confirmar: { tipo: "encender" } } }));
+  assert.match(html(8194), /en el puerto 8194,/);
+  assert.match(html(8094), /en el puerto 8094,/);
+});
+
+test("the panel: the other row's door is not managed from this window, and another household's junta counts before «nothing leaves»", () => {
+  const base = { agentes: [{ id: "junta", estado: "apagado" }], bitacora: [], oferta: null, puerta: "apagada", puerta2: "apagada", tablero: "apagada", tableroUso: [], fila: 1, dispositivos: [] };
+  const fila = (f, id) => filasDeSalidas(f, REGISTRO_DE_SALIDAS).find((x) => x.id === id);
+  assert.equal(fila(base, "puerta-del-hogar").cambio.ruta, "/aparatos");
+  assert.notEqual(fila(base, "puerta-del-hogar-2").cambio.ruta, "/aparatos");
+  assert.match(fila(base, "puerta-del-hogar-2").cambio.texto, /otro hogar de esta Mac/);
+  assert.equal(fila({ ...base, fila: 2 }, "puerta-del-hogar-2").cambio.ruta, "/aparatos");
+  assert.equal(fila({ ...base, juntasAjenas: ["apagado"] }, "asesor").estado, "a-peticion");
+  assert.equal(fila({ ...base, juntasAjenas: ["encendido"] }, "asesor").estado, "encendida");
+  assert.equal(fila({ ...base, juntasAjenas: ["desconocido"] }, "asesor").estado, "desconocida");
+});
+
+test("the replay of a postponed notice reads the days from the plist its own installation installed", () => {
+  const agentes = mkdtempSync(join(TMP, "agentes-"));
+  const plist = (dias) => `<?xml version="1.0"?><plist version="1.0"><dict><key>ProgramArguments</key><array><string>/x/node</string><string>/x/scripts/avisos.mjs</string><string>--dias</string><string>${dias}</string></array></dict></plist>`;
+  writeFileSync(join(agentes, "com.finanzas-control.avisos.plist"), plist(5));
+  writeFileSync(join(agentes, "com.finanzas-control.2.avisos.plist"), plist(9));
+  assert.equal(diasDelAviso({ FC_LAUNCHAGENTS: agentes }, A), 5);
+  assert.equal(diasDelAviso({ FC_LAUNCHAGENTS: agentes }, B), 9);
 });

@@ -52,9 +52,10 @@ function puertaDelHogar(fila) {
       ? "Los teléfonos que emparejaste. La puerta está pensada para tu red privada (Tailscale)"
       : "Los teléfonos que emparejaste en el segundo hogar de esta Mac. Es otra puerta, con otro puerto, y está pensada para tu red privada (Tailscale)",
     lleva: "Lo que cada persona abre en su teléfono, según su rol: lectura (ve las pantallas, con sus montos), escritura (además categoriza y anota) o capitán (además lo que sólo el capitán decide). Abrir esta puerta no inicia un envío.",
-    cambio: Object.freeze({ ruta: RUTAS.aparatos, texto: fila === 1
-      ? "En Aparatos emparejas, revocas teléfonos y enciendes la puerta; apagarla o quitarla no se hace desde esta ventana."
-      : "Se enciende y se empareja en Aparatos, desde la ventana del hogar al que pertenece; apagarla o quitarla no se hace desde esta ventana." }),
+    // «Aparatos» of this window manages only this window's own door: the other row's door is managed from its own window, never from here.
+    cambio: (f) => (propia(f)
+      ? Object.freeze({ ruta: RUTAS.aparatos, texto: "En Aparatos emparejas, revocas teléfonos y enciendes la puerta; apagarla o quitarla no se hace desde esta ventana." })
+      : Object.freeze({ ruta: RUTAS.registro, texto: "Esta puerta es de otro hogar de esta Mac: se empareja, se revoca y se enciende desde la ventana de ese hogar, no desde ésta." })),
     estadoDe: (f) => delaPuerta(f[clave]),
     rotuloDeUltima: "Último uso de un teléfono",
     ultimaDe: (f) => (!propia(f) || f.dispositivos === null ? SIN_SABER : ultimaDe(f.dispositivos.map((d) => d.ultima_vez))),
@@ -71,8 +72,10 @@ export const REGISTRO_DE_SALIDAS = Object.freeze([
     cambio: Object.freeze({ ruta: `${RUTAS.registro}#lo-que-corre-solo`, texto: "Se enciende o se apaga en «Lo que corre solo» (la junta del CFO); una consulta tuya en Tu CFO también lo manda." }),
     estadoDe: (f) => {
       const junta = f.agentes?.find((x) => x.id === "junta");
-      if (!junta || junta.estado === "desconocido") return "desconocida";
-      return junta.estado === "encendido" ? "encendida" : "a-peticion";
+      // The junta of another household's installation on this Mac also sends: «nothing leaves by itself» needs every row's junta read.
+      const todas = [junta?.estado, ...(f.juntasAjenas ?? [])];
+      if (!junta || todas.some((e) => e !== "encendido" && e !== "apagado")) return "desconocida";
+      return todas.includes("encendido") ? "encendida" : "a-peticion";
     },
     rotuloDeUltima: "Último sobre registrado en esta instalación",
     sinFecha: "Esta instalación no registra ningún sobre. Una consulta tuya, o la junta de otra copia de finco, no aparece aquí.",
@@ -131,7 +134,7 @@ export const REGISTRO_DE_SALIDAS = Object.freeze([
 export function filasDeSalidas(fuentes, registro) {
   return registro.map((s) => {
     const estado = s.estadoDe(fuentes ?? {});
-    return { id: s.id, nombre: s.nombre, hacia: s.hacia, lleva: s.lleva, cambio: s.cambio, rotuloDeUltima: s.rotuloDeUltima ?? "Última vez", sinFecha: s.sinFecha ?? null, estado: ESTADOS_DE_SALIDA.includes(estado) ? estado : "desconocida", ultima: s.ultimaDe(fuentes ?? {}) };
+    return { id: s.id, nombre: s.nombre, hacia: s.hacia, lleva: s.lleva, cambio: typeof s.cambio === "function" ? s.cambio(fuentes ?? {}) : s.cambio, rotuloDeUltima: s.rotuloDeUltima ?? "Última vez", sinFecha: s.sinFecha ?? null, estado: ESTADOS_DE_SALIDA.includes(estado) ? estado : "desconocida", ultima: s.ultimaDe(fuentes ?? {}) };
   });
 }
 

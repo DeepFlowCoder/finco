@@ -71,8 +71,8 @@ export function leerCookies(cabecera) {
 }
 
 /** La cabecera `Set-Cookie` de una sesión: sin `Max-Age` (muere con el navegador) y `Strict`. */
-export function cabeceraDeSesion(valor) {
-  return `${COOKIE}=${valor}; HttpOnly; SameSite=Strict; Path=/`;
+export function cabeceraDeSesion(valor, nombre = COOKIE) {
+  return `${nombre}=${valor}; HttpOnly; SameSite=Strict; Path=/`;
 }
 
 /**
@@ -86,7 +86,7 @@ export function cabeceraDeSesion(valor) {
  * @param {{ metodo?: string, ruta?: string, consulta?: Record<string, unknown>, host?: string | null, origin?: string | null, cookie?: string | null }} [peticion]
  * @param {{ puerto?: number, entrada?: { vence: number, token: string } | null, sesiones?: Iterable<string>, ahora?: number }} [receptor]
  */
-export function juzgar({ metodo, ruta, consulta = {}, host, origin, cookie } = {}, { puerto, entrada = null, sesiones = new Set(), ahora } = {}) {
+export function juzgar({ metodo, ruta, consulta = {}, host, origin, cookie } = {}, { puerto, entrada = null, sesiones = new Set(), ahora, cookieApp = COOKIE } = {}) {
   const origen = peticionEsLocal({ host, origin }, { puerto });
   if (!origen.ok) return { ok: false, codigo: 403, motivo: origen.motivo };
   if (ruta === RUTAS.entrar) {
@@ -97,7 +97,7 @@ export function juzgar({ metodo, ruta, consulta = {}, host, origin, cookie } = {
     }
     return { ok: true, accion: "entrar" };
   }
-  const valor = leerCookies(cookie).get(COOKIE);
+  const valor = leerCookies(cookie).get(cookieApp);
   const viva = typeof valor === "string" ? [...sesiones].find((s) => mismoAleatorio(valor, s)) : undefined;
   if (!viva) return { ok: false, codigo: 403, motivo: "sin-sesion" };
   // `sesion`: cuál de las vivas es (la persona elegida en la Mac se recuerda por ella, recibo 0396).

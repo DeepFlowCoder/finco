@@ -113,6 +113,7 @@ function confirmation(a) {
 export function bloqueDeAgentesPantalla(e) {
   const a = e.agentes;
   if (!a) return "";
+  if (a.indisponible) return `<div id="lo-que-corre-solo">${franja("age-t", "Lo que corre solo", "avisos, CFO y junta", `<p>No pude leer la lista de instalaciones de esta Mac, así que no puedo mostrar ni cambiar lo que corre solo. Arréglala o bórrala y vuelve a abrir esta ventana.</p>`)}</div>`;
   const rows = a.lista.map((x) => {
     const { text, buttons } = stateAndButtons(x);
     return `<li class="age-fila" data-agente="${esc(x.id)}"><span><b>${esc(NAMES[x.id])}</b><br>${esc(WHAT_IT_DOES[x.id])}<br>${text}${conditionsRowNote(x, a.condiciones)}</span>${buttons}</li>`;

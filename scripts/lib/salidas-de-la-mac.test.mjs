@@ -96,10 +96,11 @@ test("the summary says that nothing leaves only when every row was read and none
 });
 
 test("the panel is read-only: no form, no button, no input; its only way out is a link to the screen that holds the switch", () => {
-  const panel = bloqueDeSalidasPantalla(filasDeSalidas({ ...APAGADO, puerta: "encendida" }, REGISTRO_DE_SALIDAS));
+  const filas = filasDeSalidas({ ...APAGADO, puerta: "encendida" }, REGISTRO_DE_SALIDAS);
+  const panel = bloqueDeSalidasPantalla(filas);
   assert.doesNotMatch(panel, /<(form|button|input|select|textarea)\b/);
   const enlaces = [...panel.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(enlaces, REGISTRO_DE_SALIDAS.map((s) => s.cambio.ruta));
+  assert.deepEqual(enlaces, filas.map((s) => s.cambio.ruta));
 });
 
 async function conRegistro(puerta, fn, { escuchaTablero = "nadie", escuchaHogar2 = "nadie", serve = "", junta = false, sembrar = () => {} } = {}) {

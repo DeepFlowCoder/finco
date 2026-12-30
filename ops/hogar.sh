@@ -10,10 +10,14 @@ AGENTES="${FC_LAUNCHAGENTS:-$HOME/Library/LaunchAgents}"
 # This installation's door port and launchd label come from the row it owns in the Mac's list (scripts/lib/instalaciones-hogar.mjs);
 # without an entry that is row 1: 8094 and com.finanzas-control.hogar, as always.
 campo() { node scripts/instalacion.mjs campo "$1" --raiz "$BASE"; }
-PUERTO="$(campo puertoHogar)" || { echo 'hogar: la lista de instalaciones de esta Mac no es legible; no se hace nada'; exit 1; }
-ETIQUETA="$(campo etiqueta-hogar)" || exit 1
 DOMINIO="gui/$(id -u)"
-PLIST="$AGENTES/$ETIQUETA.plist"
+# Only the operations that touch the door, launchd or Serve need the row. Sessions and revocation read this installation's own
+# folder, so a damaged list never leaves a running door without a way to revoke a phone.
+resolver() {
+  PUERTO="$(campo puertoHogar)" || { echo 'hogar: la lista de instalaciones de esta Mac no es legible; no se hace nada'; exit 1; }
+  ETIQUETA="$(campo etiqueta-hogar)" || exit 1
+  PLIST="$AGENTES/$ETIQUETA.plist"
+}
 quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
 nuestros() {
   local p
@@ -52,6 +56,7 @@ apagar() {
   [ "$fallo" = 0 ] && echo 'hogar: apagado comprobado; sin listener ni publicación'
   return "$fallo"
 }
+case "${1:-}" in instalar|enrolar|estado|apagar|desinstalar) resolver ;; esac
 case "${1:-}" in
   instalar)
     [ "$#" = 1 ] || exit 2

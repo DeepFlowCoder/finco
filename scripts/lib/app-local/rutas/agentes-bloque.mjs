@@ -1,6 +1,7 @@
 import { agentes, condiciones } from "../../acciones/agentes.mjs";
 import { filasDeSalidas, REGISTRO_DE_SALIDAS } from "../salidas-de-la-mac.mjs";
 import { leerFuentesDeSalidas } from "../../acciones/salidas.mjs";
+import { esFalloDeLaLista } from "../../instalaciones-hogar.mjs";
 
 /**
  * The «Lo que corre solo» block of the registro state, without a confirmation (the route adds it). `ctx.agentes`
@@ -11,9 +12,15 @@ import { leerFuentesDeSalidas } from "../../acciones/salidas.mjs";
 export async function bloqueDeAgentes(ctx) {
   if (!ctx.agentes) return undefined;
   if (ctx.persona && ctx.persona.rol !== "capitan") return undefined;
-  const { agentes: lista, carpeta } = await agentes.leer(ctx.agentes);
+  let lista, carpeta, indisponible = false;
+  // A list of installations that cannot be read leaves the three switches unavailable (their mutations are refused too) and the
+  // rest of the page drawn: no row is guessed, and no other installation's agent is read or touched.
+  try { ({ agentes: lista, carpeta } = await agentes.leer(ctx.agentes)); } catch (e) {
+    if (!esFalloDeLaLista(e)) throw e;
+    lista = null; carpeta = null; indisponible = true;
+  }
   // What the person confirmed about the account setting, read here so the screen only draws it (`ctx.agentes.dirAsesor` is a test seam).
   // «Lo que sale de esta Mac» rides with this block: same window, same captain, and the asesor row needs the junta's state read just above.
   const salidas = filasDeSalidas(await leerFuentesDeSalidas(ctx, lista), REGISTRO_DE_SALIDAS);
-  return { lista, carpeta, confirmar: null, condiciones: condiciones.leer(ctx.agentes.dirAsesor), salidas };
+  return { lista: lista ?? [], carpeta, ...(indisponible ? { indisponible } : {}), confirmar: null, condiciones: condiciones.leer(ctx.agentes.dirAsesor), salidas };
 }

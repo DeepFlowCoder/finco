@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { PUERTO_TABLERO, RUTAS_TABLERO, estadoDeServe, esReceptorDelTablero, estadoDeUnaPuerta } from "../tablero-siempre.mjs";
 import { leerSesiones } from "../sesiones-disco.mjs";
 import { aparatos, puertaDelHogar } from "./aparatos.mjs";
+import { leer as leerAgentes } from "../agentes-disco.mjs";
 import { FILAS_DE_HOGAR, instalacionDe } from "../instalaciones-hogar.mjs";
 import { novedades } from "./novedades.mjs";
 
@@ -79,6 +80,19 @@ async function estadoDeLaPuerta(fila, propia, escuchaPropia, serve, deps) {
   return estadoDeUnaPuerta(escucha, serve[fila.puertoHogar]);
 }
 
+/**
+ * The junta's state in each OTHER row's installation, read through that row's own label (launchd only): the panel's «nothing leaves by itself»
+ * must not rest on this household's junta alone. `desconocido` when it cannot be read, so the guarantee is not given blind.
+ */
+async function juntasAjenas(ctx, propia, sinLista) {
+  if (!ctx.agentes) return undefined;
+  const otras = FILAS_DE_HOGAR.filter((f) => f.fila !== propia.fila);
+  return Promise.all(otras.map(async (fila) => {
+    if (sinLista) return "desconocido";
+    try { return (await leerAgentes({ ...ctx.agentes, instalacion: fila })).agentes.find((x) => x.id === "junta")?.estado ?? "desconocido"; } catch { return "desconocido"; }
+  }));
+}
+
 /** `agentes` is the list «Lo que corre solo» already read, so launchd is asked once per page. */
 export async function leerFuentesDeSalidas(ctx, agentes) {
   const deps = ctx.aparatos ?? {};
@@ -92,6 +106,7 @@ export async function leerFuentesDeSalidas(ctx, agentes) {
   } catch { /* the row says it could not be read */ }
   let serve = { [PUERTO_TABLERO]: SERVE_SIN_LEER, ...Object.fromEntries(FILAS_DE_HOGAR.map((f) => [f.puertoHogar, SERVE_SIN_LEER])) }, escuchaTablero = "?";
   try { [serve, escuchaTablero] = await Promise.all([servePorPuerto(deps), escuchaElTablero(deps)]); } catch { /* same */ }
-  return { agentes: agentes ?? null, bitacora: bitacoraDe(ctx), oferta: ofertaDe(ctx),
+  const ajenas = await juntasAjenas(ctx, propia, sinLista);
+  return { agentes: agentes ?? null, ...(ajenas ? { juntasAjenas: ajenas } : {}), bitacora: bitacoraDe(ctx), oferta: ofertaDe(ctx),
     fila: propia.fila, puerta: sinLista ? "desconocida" : await estadoDeLaPuerta(FILAS_DE_HOGAR[0], propia, escuchaHogar, serve, deps), puerta2: sinLista ? "desconocida" : await estadoDeLaPuerta(FILAS_DE_HOGAR[1], propia, escuchaHogar, serve, deps), tablero: estadoDeUnaPuerta(escuchaTablero, serve[PUERTO_TABLERO]), tableroUso: usoDelTablero(ctx), dispositivos };
 }

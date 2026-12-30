@@ -493,7 +493,8 @@ if (!MODO_PUERTA) exigirDbStoreParejos(args, { quien: "onboarding-formulario" })
 
 // --- El receptor ---------------------------------------------------------------
 
-const puerto = Number(args.puerto ?? (MODO_APP_LOCAL ? instalacionDe(args.raiz || join(HERE, "..")).puertoApp : MODO_TABLERO ? PUERTO_TABLERO : PUERTO_DEFAULT));
+const INSTALACION_LOCAL = MODO_APP_LOCAL ? instalacionDe(args.raiz || join(HERE, "..")) : null;
+const puerto = Number(args.puerto ?? (MODO_APP_LOCAL ? INSTALACION_LOCAL.puertoApp : MODO_TABLERO ? PUERTO_TABLERO : PUERTO_DEFAULT));
 // EL RELOJ ES DEL MODO (SPEC-tablero§14-G punto 7): la puerta de pagos tiene el suyo, más corto,
 // declarado en `lib/pagos-app.mjs`. Ahí `--espera` sólo puede ACORTAR los 10 minutos, nunca
 // estirarlos: el que necesita más tiempo vuelve a encenderla y teclea el código nuevo. La app local
@@ -786,7 +787,7 @@ function entrarAppLocal(res, destino = RUTA_DE_ENTRADA) {
   res.writeHead(303, {
     ...CABECERAS_APP_LOCAL,
     location: destinoDeEntrada(destino, RUTAS_APP_LOCAL.db),
-    "set-cookie": cabeceraDeSesion(sesion),
+    "set-cookie": cabeceraDeSesion(sesion, INSTALACION_LOCAL.cookieApp),
     "referrer-policy": POLITICA_DE_REFERENTE,
     "cache-control": "no-store",
   });
@@ -828,7 +829,7 @@ const servidor = createServer((req, res) => {
     const consulta = Object.fromEntries(new URLSearchParams((req.url || "").split("?")[1] || ""));
     const veredicto = juzgarAppLocal(
       { metodo: req.method, ruta, consulta, host: req.headers.host, origin: req.headers.origin, cookie: req.headers.cookie },
-      { puerto, entrada: ENTRADA, sesiones: new Set(SESIONES.keys()), ahora: Date.now() },
+      { puerto, entrada: ENTRADA, sesiones: new Set(SESIONES.keys()), ahora: Date.now(), cookieApp: INSTALACION_LOCAL.cookieApp },
     );
     if (!veredicto.ok) return rechazarEnLaPuerta(res, req.method, ruta, veredicto.motivo);
     const cuando = reiniciarReloj();

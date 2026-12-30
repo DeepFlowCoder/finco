@@ -62,6 +62,11 @@ DESPUBLICADO=0
 despublicar() {
   [ "$DESPUBLICADO" -eq 1 ] && return 0
   DESPUBLICADO=1
+  # The board port is one per Mac: a listener that is not our receiver is another installation's, and so is its Serve rule.
+  if [ -n "$(quien)" ] && [ "$(quien)" != "$NODO" ]; then
+    decir "el puerto $PUERTO lo tiene otro receptor: no se toca su regla de serve."
+    return 0
+  fi
   if tailscale serve --http="$PUERTO" off >/dev/null 2>&1; then
     decir "regla de serve quitada (puerto $PUERTO)."
   else
@@ -85,7 +90,7 @@ mkdir -p "$DIR" && chmod 700 "$DIR"
 decir "arranca el receptor (código $SHA) en 127.0.0.1:$PUERTO."
 
 # 3 · el receptor, y ESPERAR a que el listener sea el suyo.
-node scripts/onboarding-formulario.mjs --tablero --puerto "$PUERTO" --db "$DB" \
+node "$RAIZ/scripts/onboarding-formulario.mjs" --tablero --puerto "$PUERTO" --db "$DB" \
   --sesiones "$DIR/sesiones.json" --enrolar "$DIR/enrolar" \
   --tailnet-host "$NOMBRE" --tailnet-usuario "$CUENTA" \
   ${COBERTURA[@]+"${COBERTURA[@]}"} &

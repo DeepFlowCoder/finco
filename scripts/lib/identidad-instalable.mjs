@@ -89,6 +89,7 @@ export function conNombreWeb(r, nombre) {
   if (!tipo.startsWith("text/html")) return r;
   const n = escaparAtributo(nombre);
   return { ...r, cuerpo: r.cuerpo
-    .replace(`<meta name="application-name" content="${NOMBRE_DE_FINCO}">`, `<meta name="application-name" content="${n}">`)
-    .replace(`<meta name="apple-mobile-web-app-title" content="${NOMBRE_DE_FINCO}">`, `<meta name="apple-mobile-web-app-title" content="${n}">`) };
+    // Replacer functions: a name with «$&» or «$'» must land as text, never as a replacement pattern.
+    .replace(`<meta name="application-name" content="${NOMBRE_DE_FINCO}">`, () => `<meta name="application-name" content="${n}">`)
+    .replace(`<meta name="apple-mobile-web-app-title" content="${NOMBRE_DE_FINCO}">`, () => `<meta name="apple-mobile-web-app-title" content="${n}">`) };
 }
