@@ -8,6 +8,9 @@ export const RUTAS_APARATOS = Object.freeze({
   aparatosRevocar: "/aparatos/revocar",
   // Encender la puerta desde la pantalla: lo MISMO que `sh ops/hogar.sh instalar`, tras una confirmación.
   aparatosEncender: "/aparatos/encender",
+  // The people of the household: the same list as `sh ops/hogar.sh persona|rol`.
+  aparatosPersona: "/aparatos/persona",
+  aparatosRol: "/aparatos/rol",
   // El atajo «Gasto» del iPhone (FIC-65): la Mac abre la ventana; el atajo teclea el código en `atajoEmparejar`.
   aparatosEmparejarAtajo: "/aparatos/emparejar-atajo",
   atajoEmparejar: "/atajo/emparejar",
@@ -23,7 +26,7 @@ export const RUTAS_APARATOS = Object.freeze({
 
 export const HUECOS_APARATOS = Object.freeze(["aparatos-persona-desconocida", "aparatos-aparato-desconocido", "aparatos-lista-ilegible", "aparatos-ventana-no-abierta", "aparatos-persona-en-lectura",
   "aparatos-tailscale-caido", "aparatos-tailscale-sin-programa", "aparatos-puerto-ocupado", "aparatos-version-no-aprobada", "aparatos-serve-ajeno",
-  "aparatos-serve-ilegible", "aparatos-puerta-desconocida", "aparatos-no-encendio"]);
+  "aparatos-serve-ilegible", "aparatos-puerta-desconocida", "aparatos-no-encendio", "aparatos-persona-invalida", "aparatos-cuenta-repetida"]);
 
 /** «Aparatos»: la puerta, las personas y los aparatos ya leídos; el código y su QR sólo viajan en el emparejamiento abierto. */
 function erroresDeAparatosPagina(a) {
@@ -32,7 +35,9 @@ function erroresDeAparatosPagina(a) {
   if (!["encendida", "apagada", "ocupada", "desconocida"].includes(a.puerta?.estado)) e.push("aparatos:puerta-sin-forma");
   if (typeof a.comando !== "string" || !a.comando) e.push("aparatos:comando-sin-forma");
   if (!["ok", "ilegible"].includes(a.lista)) e.push("aparatos:lista-sin-forma");
-  if (!Array.isArray(a.personas) || a.personas.some((p) => !["titular", "pareja"].includes(p?.persona) || typeof p.nombre !== "string")) e.push("aparatos:personas-sin-forma");
+  if (!Array.isArray(a.personas) || a.personas.some((p) => !["titular", "pareja"].includes(p?.persona) || typeof p.nombre !== "string"
+    || typeof p.login !== "string" || !["capitan", "lectura", "escritura"].includes(p.rol))) e.push("aparatos:personas-sin-forma");
+  if (typeof a.cuentaPropia !== "string" && a.cuentaPropia !== null) e.push("aparatos:cuenta-propia-sin-forma");
   if (!Array.isArray(a.dispositivos) || a.dispositivos.some((d) => !["titular", "pareja"].includes(d?.persona) || typeof d.id !== "string"
     || !["navegador", "atajo"].includes(d.tipo) || typeof d.dispositivo !== "string" || !["viva", "caducada", "revocada"].includes(d.estado))) e.push("aparatos:dispositivos-sin-forma");
   const c = a.confirmar;

@@ -164,6 +164,8 @@ test("H8: todas las rutas reservadas conservan su clase, incluidos simulación y
     "GET /aparatos", "POST /aparatos/emparejar", "POST /aparatos/emparejar-atajo", "POST /aparatos/revocar",
     // FIC-128: encender la puerta desde «Aparatos» también es de la Mac y del capitán.
     "POST /aparatos/encender",
+    // Adding people and the partner's role from «Aparatos»: the same list as `ops/hogar.sh persona|rol`, from the Mac only.
+    "POST /aparatos/persona", "POST /aparatos/rol",
     // «Lo que corre solo»: turning avisos, CFO and junta on or off changes this Mac, so it belongs to the Mac and its captain.
     "POST /registro/agentes/encender", "POST /registro/agentes/apagar",
     // «Ocultar montos» is a setting of the Mac window, not of a phone.

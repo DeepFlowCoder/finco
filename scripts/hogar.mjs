@@ -1,15 +1,14 @@
 #!/usr/bin/env node
 // Administración local de P2; ninguna ruta del receptor `--hogar` administra personas o sesiones (sólo la app de la Mac, `/aparatos`, abre una ventana de enrolamiento y revoca).
-import { retainedPath } from "./lib/volumen-estado.mjs";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgsCLI } from "./lib/cli-args.mjs";
-import { leerPersonas, guardarPersonas, abrirEnrolamiento, sesionesDeHogar, revocarHogar,
+import { leerPersonas, abrirEnrolamiento, sesionesDeHogar, revocarHogar,
   ETIQUETA_HOGAR } from "./lib/hogar-disco.mjs";
-import { tomarCandados } from "./lib/candado-escritura.mjs";
 import { sortearCodigo, codigoParaLeer } from "./lib/pagos-app.mjs";
 import { horaLocal } from "./lib/fecha-local.mjs";
 import { revocarTodoHogar } from "./lib/atajo-disco.mjs";
+import { guardarPersona, fijarRol, retirarPersona } from "./lib/personas-disco.mjs";
 
 const BANDERAS = new Set(["dir", "raiz", "path", "registro", "datos"]);
 const a = parseArgsCLI("hogar", process.argv.slice(2), new Set(), BANDERAS);
@@ -24,23 +23,11 @@ try {
     if (valor || !["titular", "pareja"].includes(persona)) fail();
     const p = JSON.parse(readFileSync(0, "utf8"));
     if (Object.keys(p).sort().join(",") !== "login,nombre") fail();
-    const c = tomarCandados([retainedPath(join(dir, "personas.json"))], { quien: "titular", dispositivo: "mac" });
-    try {
-      const lista = leerPersonas(dir), previa = lista.find((x) => x.persona === persona);
-      if (previa && previa.login !== p.login) revocarTodoHogar(dir, persona);
-      guardarPersonas(dir, [...lista.filter((x) => x.persona !== persona), { ...p, persona,
-        rol: previa?.login === p.login ? previa.rol : persona === "titular" ? "capitan" : "lectura" }]);
-    } finally { c.liberar(); }
+    guardarPersona(dir, persona, p);
     console.log("Persona guardada; la pareja empieza en lectura.");
   } else if (sub === "rol" || sub === "retirar-persona") {
     if (!["titular", "pareja"].includes(persona) || (sub === "rol" ? persona !== "pareja" || !["lectura", "escritura"].includes(valor) : !!valor)) fail();
-    const c = tomarCandados([retainedPath(join(dir, "personas.json"))], { quien: "titular", dispositivo: "mac" });
-    try {
-      const lista = leerPersonas(dir);
-      if (!lista.some((p) => p.persona === persona)) fail();
-      if (sub === "retirar-persona") revocarTodoHogar(dir, persona);
-      guardarPersonas(dir, sub === "rol" ? lista.map((p) => p.persona === persona ? { ...p, rol: valor } : p) : lista.filter((p) => p.persona !== persona));
-    } finally { c.liberar(); }
+    if (sub === "rol") fijarRol(dir, persona, valor); else retirarPersona(dir, persona);
     console.log("Autorización guardada; rige desde la próxima petición.");
   } else if (sub === "enrolar") {
     if (valor) fail();

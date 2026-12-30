@@ -73,10 +73,19 @@ export async function nombreDeLaTailnet({ env = process.env } = {}) {
   } catch (e) { return { nombre: null, motivo: e.code === "ENOENT" || e.code === 127 ? "sin-programa" : "sin-nombre" }; }
 }
 
+/** The Tailscale login this Mac is signed in with, or `null` when Tailscale does not say it. */
+async function cuentaDeLaTailnet({ env = process.env } = {}) {
+  try {
+    const { stdout } = await correr("tailscale", ["status", "--json"], { timeout: 3000, maxBuffer: 4 * 1024 * 1024, env });
+    const d = datosDeTailnet(stdout);
+    return d.ok ? d.cuenta : null;
+  } catch { return null; }
+}
+
 /** La carpeta del hogar de ESTA copia: la misma que lee `--hogar` (`data/hogar`), o la de descarte que llegue. */
 export const dirDelHogar = ({ raiz, hogarDir }) => hogarDir ?? join(raiz, "data", "hogar");
 
-const POR_OMISION = { puerta: puertaDelHogar, nombreTailnet: nombreDeLaTailnet, ahora: () => new Date(), sortear: sortearCodigo };
+const POR_OMISION = { puerta: puertaDelHogar, nombreTailnet: nombreDeLaTailnet, cuentaPropia: cuentaDeLaTailnet, ahora: () => new Date(), sortear: sortearCodigo };
 
 /** Lo que la pantalla dibuja, sin un emparejamiento abierto. */
 export async function ver({ dir, deps = {} }) {
@@ -84,7 +93,7 @@ export async function ver({ dir, deps = {} }) {
   const puerta = await d.puerta(d.correr);
   let personas = [], dispositivos = [], lista = "ok";
   try {
-    personas = leerPersonas(dir).map(({ persona, nombre, rol }) => ({ persona, nombre, rol }));
+    personas = leerPersonas(dir).map(({ persona, nombre, rol, login }) => ({ persona, nombre, rol, login }));
     const nombres = new Map(personas.map((p) => [p.persona, p.nombre]));
     const ahora = d.ahora();
     const fila = (tipo) => (s) => ({ id: s.id, tipo, persona: s.persona, nombre: nombres.get(s.persona) ?? s.persona,
@@ -94,7 +103,9 @@ export async function ver({ dir, deps = {} }) {
     const navegadores = sesionesDeHogar(dir, ahora).filter((s) => s.motivo !== "reemplazada");
     dispositivos = [...navegadores.map(fila("navegador")), ...llavesDeHogar(dir, ahora).map(fila("atajo"))];
   } catch { lista = "ilegible"; }
-  return { puerta, comando: COMANDO_DE_LA_PUERTA, personas, lista, dispositivos, emparejamiento: null, confirmar: null };
+  // Only while the captain is not on the list: the form to add them comes with this Mac's own Tailscale login in it.
+  const cuentaPropia = lista === "ok" && !personas.some((p) => p.persona === "titular") ? await d.cuentaPropia() : null;
+  return { puerta, comando: COMANDO_DE_LA_PUERTA, personas, lista, cuentaPropia, dispositivos, emparejamiento: null, confirmar: null };
 }
 
 // Las negativas de `ops/hogar.sh instalar`, por la línea que dice cada una (ese guion es el único que decide).

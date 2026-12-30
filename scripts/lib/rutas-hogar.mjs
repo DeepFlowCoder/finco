@@ -178,6 +178,8 @@ export const CLASES_POR_RUTA = Object.freeze({
   [`POST ${RUTAS.aparatosRevocar}`]: "solo-mac",
   [`POST ${RUTAS.aparatosEmparejarAtajo}`]: "solo-mac",
   [`POST ${RUTAS.aparatosEncender}`]: "solo-mac",
+  [`POST ${RUTAS.aparatosPersona}`]: "solo-mac",
+  [`POST ${RUTAS.aparatosRol}`]: "solo-mac",
   // «Lo que corre solo» (Tu registro): turn the agents of launchd on and off; it changes this Mac, so only the captain on the Mac.
   [`POST ${RUTAS.agentesEncender}`]: "solo-mac",
   [`POST ${RUTAS.agentesApagar}`]: "solo-mac",

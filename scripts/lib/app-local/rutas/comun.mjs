@@ -81,6 +81,8 @@ export const GLOSAS_DEL_DESPACHO = Object.freeze({
   "aparatos-puerta-desconocida": "no pude mirar quién escucha en el puerto de la puerta, así que no la enciendo",
   "aparatos-no-encendio": "la puerta no arrancó; el registro de la puerta dice por qué",
   "aparatos-persona-en-lectura": "esa persona sólo puede mirar: dale permiso de escritura antes de emparejar el atajo",
+  "aparatos-persona-invalida": "falta el nombre o la cuenta de Tailscale, o no sirven: escribe un nombre de hasta 80 letras y la cuenta sin espacios, tal como la muestra Tailscale; no se cambió nada",
+  "aparatos-cuenta-repetida": "esa cuenta de Tailscale ya es de la otra persona del hogar: cada persona entra con su propia cuenta; no se cambió nada",
   ...GLOSAS_DE_AGENTES,
 });
 
