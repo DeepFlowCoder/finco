@@ -144,6 +144,9 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   - pairs with the QR's text, fails and passes Face ID, and reads the app switcher's picture over the scanner, «Tus
     tarjetas», a page's dialog and the file picker, checking that the cover never lifts over a door page it should
     hide;
+  - passes Face ID once more while the test build hands the read that follows a context no answer opened, so the
+    Keychain itself refuses it: the read raises no prompt of its own, and the app stays locked with no page and no
+    session check until «Abrir con Face ID» asks again;
   - stops the door and Tailscale, follows a link, opens the board from its card on «Tus tarjetas» and sends an invented
     PDF from Files, one upload for one tap, then has the test host end the page's own web content process, which the
     test build names once that page has loaded, while it shows the door's answer: «Tus estados de cuenta» comes back in

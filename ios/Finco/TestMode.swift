@@ -1,5 +1,6 @@
 import Foundation
 import WebKit
+import os
 
 /// The CI journey's switches. Only a debug build reads them, so a release build can never take a scanned text from its
 /// launch arguments or keep its Keychain item without the device passcode requirement.
@@ -21,6 +22,26 @@ enum TestMode {
         return false
         #endif
     }
+
+    /// `-FincoUITestKeychainReadRefused`: the first read of the kept pairing after Face ID passed goes to the Keychain
+    /// with a context no answer opened, so the Keychain itself refuses it, and the journey sees what the app does then.
+    /// Every later read takes the context its answer opened.
+    static func refusesThisRead() -> Bool {
+        #if DEBUG
+        guard on, ProcessInfo.processInfo.arguments.contains("-FincoUITestKeychainReadRefused") else { return false }
+        return readsToRefuse.withLock { left in
+            defer { left = 0 }
+            return left > 0
+        }
+        #else
+        return false
+        #endif
+    }
+
+    #if DEBUG
+    // The read runs off the main thread.
+    private static let readsToRefuse = OSAllocatedUnfairLock(initialState: 1)
+    #endif
 
     /// `-FincoUITestCheckTimeout <seconds>`: how long the session check waits for the door, longer than the journey's
     /// five minutes away, so the answer the test host holds reaches the app only after it locked.

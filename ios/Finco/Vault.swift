@@ -90,7 +90,7 @@ enum Vault {
             var granted = false
             for await reply in answers { granted = reply }
             guard granted else { return .failure(VaultError.cancelled) }
-            return Result { try read(with: context) }
+            return Result { try read(with: TestMode.refusesThisRead() ? LAContext() : context) }
         }
     }
 

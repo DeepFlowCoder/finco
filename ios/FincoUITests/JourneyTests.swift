@@ -48,6 +48,7 @@ final class JourneyTests: XCTestCase {
         let qr = try XCTUnwrap(pair["url"] as? String, "«Aparatos» gives the QR's text")
         try await pairWithTheQR(qr)
         everyStartAsksFaceID()
+        try await aReadTheKeychainRefusesAfterFaceID()
         try await theSwitcherShowsTheCoverOverTheCards()
         try await aMacThatDoesNotAnswer()
         try await aDoorLinkAndItsFileField()
@@ -116,6 +117,36 @@ final class JourneyTests: XCTestCase {
         XCTAssertEqual(app.webViews.count, 0, "no page before Face ID passes")
         keep("08-locked-on-start")
         XCTAssertTrue(matchFace(until: cards, timeout: 90), "Face ID opens «Tus tarjetas»")
+    }
+
+    /// Face ID passes and the Keychain still refuses the read: the test build hands that first read a context no answer
+    /// opened, and the Keychain itself judges it. The read asks nothing of its own; the app stays locked, with no page
+    /// and no session check, until «Abrir con Face ID» asks again.
+    private func aReadTheKeychainRefusesAfterFaceID() async throws {
+        app.terminate()
+        app.launchArguments = launch + ["-FincoUITestKeychainReadRefused"]
+        app.launch()
+        XCTAssertTrue(waitAsks(1, timeout: 30), "opening the app asks Face ID")
+        let checks = try await control.get("/probe")
+        let probes = try XCTUnwrap(checks["probes"] as? Int)
+        let refused = app.staticTexts["lock-message"]
+        // A prompt the read raised itself would take this face too and open «Tus tarjetas», never the lock's message.
+        XCTAssertTrue(matchFace(until: refused, timeout: 90), "a read the Keychain refuses after Face ID locks the app")
+        XCTAssertEqual(refused.label, "No se pudo confirmar que eres tú.")
+        let record = coverAndFaceID()
+        try await Task.sleep(for: .seconds(5))
+        XCTAssertEqual(coverAndFaceID(), record, "nothing raised the cover or asked while the lock waited")
+        XCTAssertEqual(asks(), 1, "the refused read asked no Face ID of its own")
+        XCTAssertTrue(lockScreen.exists)
+        XCTAssertEqual(app.webViews.count, 0, "a refused read opens no page")
+        let unchecked = try await control.get("/probe")
+        XCTAssertEqual(unchecked["probes"] as? Int, probes, "a refused read asks the Mac nothing")
+        keep("08b-keychain-refused-the-read")
+        app.buttons["unlock-button"].tap()
+        XCTAssertTrue(waitAsks(2, timeout: 30), "«Abrir con Face ID» asks again")
+        XCTAssertTrue(matchFace(until: cards, timeout: 90), "Face ID and a read the Keychain takes open «Tus tarjetas»")
+        let checked = try await control.get("/probe")
+        XCTAssertEqual(checked["probes"] as? Int, probes + 1, "through one session check")
     }
 
     private func theSwitcherShowsTheCoverOverTheCards() async throws {
