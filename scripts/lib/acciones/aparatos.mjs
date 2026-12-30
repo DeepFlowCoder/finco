@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { instalacionDe } from "../instalaciones-hogar.mjs";
 import { leerPersonas, abrirEnrolamiento, sesionesDeHogar, revocarHogar, PUERTO_HOGAR } from "../hogar-disco.mjs";
 import { abrirEmparejamientoAtajo, llavesDeHogar, revocarLlave } from "../atajo-disco.mjs";
-import { RUTAS_APARATOS } from "../app-local/contrato-aparatos.mjs";
+import { RUTAS_APARATOS, IPHONE_APP } from "../app-local/contrato-aparatos.mjs";
 import { esIdPersona, ID_ADMINISTRADOR } from "../personas-hogar.mjs";
 import { sortearCodigo, codigoParaLeer } from "../pagos-app.mjs";
 import { datosDeTailnet, tailnetLogins } from "../tablero-siempre.mjs";
@@ -258,7 +258,7 @@ async function armarEmparejamiento({ tipo, ruta, etiqueta, puerta, deps, persona
   if (host) {
     entrada = `http://${host}:${deps.puertoHogar ?? PUERTO_HOGAR}${ruta}`;
     // Minúsculas: sólo por estética de la dirección; al entrar el código se pasa a mayúsculas y sin guiones.
-    url = `${entrada}?codigo=${codigo.toLowerCase()}`;
+    url = `${entrada}?${IPHONE_APP.codeField}=${codigo.toLowerCase()}`;
     try { svg = qrComoSvg(crearQR(url), { etiqueta }); } catch { url = null; }
   }
   return { tipo, persona, nombre, codigo: codigoParaLeer(codigo), entrada, url, svg, sinQr,
@@ -277,7 +277,7 @@ export async function emparejar({ dir, raiz, persona, confirmar = false, deps = 
   const codigo = d.sortear();
   const ahora = d.ahora();
   try { abrirEnrolamiento(dir, persona, codigo, ahora); } catch (e) { return { ok: false, motivo: MOTIVOS_DE_VENTANA.includes(e.motivo) ? e.motivo : "ventana-no-abierta" }; }
-  return { ok: true, emparejamiento: await armarEmparejamiento({ tipo: "navegador", ruta: "/entrar", etiqueta: `Código QR para emparejar el aparato de ${p.nombre}`,
+  return { ok: true, emparejamiento: await armarEmparejamiento({ tipo: "navegador", ruta: IPHONE_APP.entryPath, etiqueta: `Código QR para emparejar el aparato de ${p.nombre}`,
     puerta: p.puerta, deps: d, persona, nombre: p.nombre, codigo, ahora }) };
 }
 

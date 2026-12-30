@@ -24,6 +24,30 @@ export const RUTAS_APARATOS = Object.freeze({
   icono512: "/icono-512.png",
 });
 
+/**
+ * What finco's iPhone app (`ios/`) reads from the phone door and the «Aparatos» QR. The app mirrors these values in
+ * `ios/FincoCore/Sources/FincoCore/DoorContract.swift`; the door keeps its own constants, and
+ * `scripts/lib/aparatos-iphone.test.mjs` proves each value against the real door and that mirror. The QR is built from
+ * `entryPath` and `codeField`, so the app and «Aparatos» read one source.
+ */
+export const IPHONE_APP = Object.freeze({
+  // The door stays http inside the tailnet (docs/atajo-gasto.md); https is a separate decision.
+  scheme: "http",
+  port: 8094,
+  entryPath: "/entrar",
+  codeField: "codigo",
+  codeLength: 8,
+  codeAlphabet: "ABCDEFGHJKMNPQRSTUVWXYZ23456789",
+  cookie: "hogar_sesion",
+  home: "/tablero",
+  // A fixed, small answer behind the session: 200 while the session lives, the denial page once it does not.
+  probe: RUTAS_APARATOS.manifiesto,
+  deniedStatus: 403,
+  deniedPrefix: "No se pudo entrar (",
+  // The session judge's refusals that only pairing again can mend; any other refusal shows the door's own page.
+  pairAgain: Object.freeze(["sin-sesion", "sesion-revocada", "sesion-caducada", "nodo-cambio", "dispositivo-distinto"]),
+});
+
 export const HUECOS_APARATOS = Object.freeze(["aparatos-persona-desconocida", "aparatos-aparato-desconocido", "aparatos-lista-ilegible", "aparatos-ventana-no-abierta", "aparatos-persona-en-lectura",
   "aparatos-tailscale-caido", "aparatos-tailscale-sin-programa", "aparatos-puerto-ocupado", "aparatos-version-no-aprobada", "aparatos-serve-ajeno",
   "aparatos-serve-ilegible", "aparatos-puerta-desconocida", "aparatos-no-encendio", "aparatos-persona-invalida", "aparatos-cuenta-repetida"]);

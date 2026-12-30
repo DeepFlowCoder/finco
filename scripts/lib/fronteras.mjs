@@ -58,7 +58,7 @@ export const SUBEN = [
   { origen: "scripts/lib/presupuesto-disco.mjs", destino: "scripts/lib/acciones/comun.mjs", motivo: "arma insumos y lee el ledger con el helper común de acciones" },
   { origen: "scripts/lib/asuntos-cfo.mjs", destino: "scripts/lib/app-local/contrato.mjs", motivo: "usa el contrato de rutas de la app" },
   { origen: "scripts/lib/identidad-instalable.mjs", destino: "scripts/lib/app-local/contrato-aparatos.mjs", motivo: "nombra las rutas de «Aparatos» (RUTAS_APARATOS)" },
-  { origen: "scripts/lib/acciones/aparatos.mjs", destino: "scripts/lib/app-local/contrato-aparatos.mjs", motivo: "nombra las rutas de «Aparatos» (RUTAS_APARATOS)" },
+  { origen: "scripts/lib/acciones/aparatos.mjs", destino: "scripts/lib/app-local/contrato-aparatos.mjs", motivo: "nombra las rutas de «Aparatos» (RUTAS_APARATOS) y arma el QR con la entrada que lee la app de iPhone (IPHONE_APP)" },
   { origen: "scripts/lib/acciones/atajo-gasto.mjs", destino: "scripts/lib/app-local/contrato-aparatos.mjs", motivo: "nombra las rutas de «Aparatos» (RUTAS_APARATOS)" },
   { origen: "scripts/lib/personas-hogar.mjs", destino: "scripts/lib/rutas-hogar.mjs", motivo: "clasifica rutas con la tabla de --hogar" },
 ];
