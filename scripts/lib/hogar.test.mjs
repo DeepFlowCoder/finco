@@ -627,6 +627,8 @@ async function servicioDeLaApp(t) {
   writeFileSync(join(res, MANIFEST_IN_PACKAGE), JSON.stringify(buildManifest({ codeDir: codigo, commit, tag: "v2.0" })));
   for (const f of ["preparar.sh", "fonts.conf"]) copyFileSync(join(RAIZ, "instalador", f), join(res, f));
   mkdirSync(join(res, "bin"));
+  // The real package ships its own node, which preparar.sh uses to say which household of the Mac the folder is.
+  symlinkSync(process.execPath, join(res, "bin", "node"));
   for (const [programa, guion] of [["git", "git.sh"], ["tailscale", "tailscale.sh"]]) {
     copyFileSync(join(RAIZ, "instalador", guion), join(res, "bin", programa));
     chmodSync(join(res, "bin", programa), 0o755);

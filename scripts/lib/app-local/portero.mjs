@@ -84,7 +84,7 @@ export function cabeceraDeSesion(valor, nombre = COOKIE) {
  *   · `{ok:true, accion:"despachar", sesion}` — sesión viva: la petición pasa al despacho.
  *
  * @param {{ metodo?: string, ruta?: string, consulta?: Record<string, unknown>, host?: string | null, origin?: string | null, cookie?: string | null }} [peticion]
- * @param {{ puerto?: number, entrada?: { vence: number, token: string } | null, sesiones?: Iterable<string>, ahora?: number }} [receptor]
+ * @param {{ puerto?: number, entrada?: { vence: number, token: string } | null, sesiones?: Iterable<string>, ahora?: number, cookieApp?: string }} [receptor]
  */
 export function juzgar({ metodo, ruta, consulta = {}, host, origin, cookie } = {}, { puerto, entrada = null, sesiones = new Set(), ahora, cookieApp = COOKIE } = {}) {
   const origen = peticionEsLocal({ host, origin }, { puerto });

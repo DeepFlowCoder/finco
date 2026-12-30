@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openLedger, migrate } from "./ledger.mjs";
+import { registrarInstalacion } from "./instalaciones-hogar.mjs";
 import { abrirHogarConPaquete, ensayarVersionNueva } from "./version-ensayo-previo.mjs";
 import { paqueteFalso, sustitutosDeMac } from "../../tests/herramientas/ensayo-falso.mjs";
 
@@ -64,13 +65,18 @@ function paquete(t, base, version, ajustar = () => {}) {
 
 const puertoLibre = () => new Promise((ok) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 
-async function entorno(t, sust) {
-  const antes = { PATH: process.env.PATH, PUERTO_APP: process.env.PUERTO_APP, FC_CANDADOS_RAIZ: process.env.FC_CANDADOS_RAIZ };
+/** `filas` are `[carpeta, fila]` pairs of the Mac's list the children read; without them the list is empty, never the real Mac's. */
+async function entorno(t, sust, filas = []) {
+  const antes = { PATH: process.env.PATH, PUERTO_APP: process.env.PUERTO_APP, FC_CANDADOS_RAIZ: process.env.FC_CANDADOS_RAIZ, FC_LISTA_INSTALACIONES: process.env.FC_LISTA_INSTALACIONES };
+  const dirLista = mkdtempSync(join(tmpdir(), "ensayo-previo-lista-"));
+  process.env.FC_LISTA_INSTALACIONES = join(dirLista, "instalaciones.json");
+  for (const [carpeta, fila] of filas) registrarInstalacion(process.env.FC_LISTA_INSTALACIONES, { carpeta, nombre: `Hogar sintético ${fila}`, fila });
   process.env.PATH = `${sust}:${antes.PATH}`;
   process.env.PUERTO_APP = String(await puertoLibre());
   process.env.FC_CANDADOS_RAIZ = mkdtempSync(join(tmpdir(), "ensayo-previo-candados-"));
   t.after(() => {
     rmSync(process.env.FC_CANDADOS_RAIZ, { recursive: true, force: true });
+    rmSync(dirLista, { recursive: true, force: true });
     for (const [k, v] of Object.entries(antes)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   });
 }
@@ -138,6 +144,16 @@ test("a new version whose server does not start is refused with its own code and
   const left = await leftoversOf(t, () => assert.rejects(ensayarVersionNueva({ app, libro: h.libro, fetchFn: fetch }), { codigo: "version-ensayo-arranque" }));
   assert.equal(sha(h.libro), ledgerBefore);
   assert.deepEqual(left, []);
+});
+
+test("with both rows of the Mac's list taken, the rehearsal of the copy runs on its own list and the real household still opens", { timeout: 240_000 }, async (t) => {
+  const h = hogar(t);
+  const { app, sust } = paquete(t, h.base, "v1.8");
+  const otra = join(h.base, "otro-hogar");
+  mkdirSync(otra);
+  await entorno(t, sust, [[otra, 1], [h.carpeta, 2]]);
+  await ensayarVersionNueva({ app, libro: h.libro, fetchFn: fetch, puerto: Number(process.env.PUERTO_APP) });
+  await abrirHogarConPaquete({ app, carpeta: h.carpeta, fetchFn: fetch });
 });
 
 test("opening the real household: a version that opens it passes and one that does not is refused", { timeout: 240_000 }, async (t) => {

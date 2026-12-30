@@ -20,6 +20,7 @@ import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
 import { rutaHogar } from "./hogar-unidad.mjs";
+import { FILA_POR_OMISION, instalacionDe } from "./instalaciones-hogar.mjs";
 import { dirRetenidaDeInstalacion, volumeWorkRoot, volumenActivo } from "./volumen-estado.mjs";
 import { compararVersiones } from "./version.mjs";
 import { notasParaPersonas } from "./novedades.mjs";
@@ -342,6 +343,12 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
     if (volumenActivo(raiz) && !existsSync(join(nuevoApp, "Contents/Resources/codigo/scripts/volumen.mjs"))) throw falloVersion("version-sin-formato-hogar");
     // Code that predates the single-unit household would look for the ledger where it no longer is and start an empty one.
     if (existsSync(join(raiz, "hogar-actual")) && !existsSync(join(nuevoApp, "Contents/Resources/codigo/scripts/lib/hogar-unidad.mjs"))) throw falloVersion("version-sin-formato-hogar");
+
+    // A package from before the rows would run this folder with row 1's ports, log and labels. Only a folder that is not row 1 needs
+    // the check, and a folder whose row cannot be read is refused rather than guessed: going back stays open for row 1.
+    let fila;
+    try { fila = instalacionDe(raiz).fila; } catch { fila = null; }
+    if (fila !== FILA_POR_OMISION.fila && !existsSync(join(nuevoApp, "Contents/Resources/codigo/scripts/instalacion.mjs"))) throw falloVersion("version-sin-formato-hogar");
 
     if (!volver) {
       // La referencia de vuelta: el punto de restauración del libro y una copia de ESTE finco.app.

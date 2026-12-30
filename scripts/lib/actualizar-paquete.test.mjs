@@ -28,6 +28,7 @@ import { autorDeEscritura } from "./escritura-real.mjs";
 import { restaurarParaVersion } from "./version-restaurar.mjs";
 import { historial, leerEstadoVersion, marcaHistorial, migraciones } from "./version-registro.mjs";
 import { guardarOferta, leerOferta } from "./version-ofertas.mjs";
+import { registrarInstalacion } from "./instalaciones-hogar.mjs";
 import { cambiarPaquete, consultarOferta, fuenteDeVersiones, leerHuella, ofertas, SISTEMA } from "./actualizar-paquete.mjs";
 import { conciliarRegistro, leerPaquete } from "./version-paquete-estado.mjs";
 import { leerLlaves, leerRevocadas, rotaLlaves, verificarFirma } from "./firma-version.mjs";
@@ -626,6 +627,23 @@ test("volver tras una migración nueva: pide DOS sí, restaura el libro anterior
   assert.equal(leerPaquete(h.paquete).version, "v1.3");
   assert.equal(nombres().includes("9999_futuro.sql"), false);
   assert.equal(huellaDeDatos(h.raiz), antes);
+});
+
+test("a folder that is the second household's installation refuses a package from before the rows, and the first household's folder does not", async (t) => {
+  const h = hogar(t);
+  const { sistema: s } = sistema();
+  const lista = join(h.base, "mac", "instalaciones.json");
+  mkdirSync(dirname(lista), { mode: 0o700 });
+  const antes = process.env.FC_LISTA_INSTALACIONES;
+  process.env.FC_LISTA_INSTALACIONES = lista;
+  t.after(() => { if (antes === undefined) delete process.env.FC_LISTA_INSTALACIONES; else process.env.FC_LISTA_INSTALACIONES = antes; });
+  registrarInstalacion(lista, { carpeta: h.raiz, nombre: "Casa sintética", fila: 2 });
+  await assert.rejects(cambiarPaquete({ ...opciones(h), version: "v1.4", sistema: s }), { codigo: "version-sin-formato-hogar" });
+  assert.equal(leerPaquete(h.paquete).version, "v1.3", "the installed package is untouched");
+  const primero = hogar(t);
+  rmSync(lista);
+  await cambiarPaquete({ ...opciones(primero), version: "v1.4", sistema: s });
+  assert.equal(leerPaquete(primero.paquete).version, "v1.4");
 });
 
 test("volver sin versión anterior se niega; sin permiso para escribir donde está la app, también", async (t) => {

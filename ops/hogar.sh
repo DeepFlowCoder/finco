@@ -8,7 +8,7 @@ DIR="${FC_HOGAR_DIR:-$BASE/data/hogar}"
 LOG="${FC_HOGAR_LOG:-$RAIZ/_audit/hogar.log}"
 AGENTES="${FC_LAUNCHAGENTS:-$HOME/Library/LaunchAgents}"
 # This installation's door port and launchd label come from the row it owns in the Mac's list (scripts/lib/instalaciones-hogar.mjs);
-# without an entry that is row 1: 8094 and com.finanzas-control.hogar, as always.
+# without an entry that is row 1 (only while no listed folder owns row 1): 8094 and com.finanzas-control.hogar, as always.
 campo() { node scripts/instalacion.mjs campo "$1" --raiz "$BASE"; }
 DOMINIO="gui/$(id -u)"
 # Only the operations that touch the door, launchd or Serve need the row. Sessions and revocation read this installation's own
@@ -48,8 +48,12 @@ apagar() {
   for i in $(seq 1 100); do [ -z "$(nuestros)" ] && break; sleep .1; done
   [ -z "$(quien)" ] || { echo 'hogar: alguien sigue escuchando; no se mata un proceso ajeno'; fallo=1; }
   if [ "$(serve_estado | cut -f1)" = si ]; then
-    echo 'hogar: regla residual; se retira y se declara alarma'
-    tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || true
+    if [ -n "$(quien)" ]; then
+      echo 'hogar: la regla de Serve sigue y otro proceso escucha; no se retira'
+    else
+      echo 'hogar: regla residual; se retira y se declara alarma'
+      tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || true
+    fi
     fallo=1
   fi
   [ "$(serve_estado | cut -f1)" = no ] || fallo=1

@@ -56,16 +56,16 @@ quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
 # The working folder of a process, from lsof on the Mac and /proc where there is one.
 cwd_de() { lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1 | grep . || readlink "/proc/$1/cwd" 2>/dev/null; }
 
-# Los PID del listener que son ESTA puerta: se le pregunta al PROCESO por su línea de comando. El puerto es uno por Mac, así que el
-# receptor de otro hogar también dice --tablero: es nuestro si lleva la ruta de ESTE checkout, o si es el receptor que lanzó la
-# versión anterior (ruta relativa) y corre desde ESTE checkout.
+# The PIDs of the listener that are THIS door, asked of the process through its command line. The port is one per Mac, so another
+# household's receiver also says --tablero: it is ours only when it runs from THIS checkout (physical folder) and its command
+# carries this checkout's absolute path or is the relative one the previous version launched.
 nuestros() {
   local pid cmd
   for pid in $(quien); do
     cmd="$(ps -o command= -p "$pid" 2>/dev/null)"
     case "$cmd" in
-      *"$RAIZ/scripts/onboarding-formulario.mjs --tablero"*) echo "$pid" ;;
-      "node scripts/onboarding-formulario.mjs --tablero"*) [ "$(cwd_de "$pid")" = "$RAIZ" ] && echo "$pid" ;;
+      "node $RAIZ/scripts/onboarding-formulario.mjs --tablero"*|*" $RAIZ/scripts/onboarding-formulario.mjs --tablero"*|"node scripts/onboarding-formulario.mjs --tablero"*)
+        [ "$(cwd_de "$pid")" = "$RAIZ" ] && echo "$pid" ;;
     esac
   done
 }

@@ -156,6 +156,23 @@ test("enabling asks first: the confirmation says what it does, how often and wha
   });
 });
 
+test("a list of installations that becomes unreadable with the window open still draws «Tu registro», with the switches unavailable", async () => {
+  const lista = join(mkdtempSync(join(tmpdir(), "lista-rota-")), "instalaciones.json");
+  chmodSync(dirname(lista), 0o700);
+  writeFileSync(lista, "{no es json", { mode: 0o600 });
+  const antes = process.env.FC_LISTA_INSTALACIONES;
+  process.env.FC_LISTA_INSTALACIONES = lista;
+  try {
+    await withApp({}, async ({ e, request }) => {
+      const r = await request("GET", RUTAS.registro);
+      assert.equal(r.codigo, 200, JSON.stringify(r.errores));
+      assert.match(r.cuerpo, /Lo que corre solo/);
+      for (const id of ["avisos", "cfo", "junta"]) assert.equal(rowOf(r.cuerpo, id), "", "no switch is drawn without a row");
+      assert.doesNotMatch(e.log(), /print gui\/501\/com\.finanzas-control\.(?!2\.)/, "no agent of any row is read");
+    });
+  } finally { if (antes === undefined) delete process.env.FC_LISTA_INSTALACIONES; else process.env.FC_LISTA_INSTALACIONES = antes; rmSync(dirname(lista), { recursive: true, force: true }); }
+});
+
 test("confirmed enable installs from FINCO_CARPETA with the app's node, mode 0600, and disable removes it", async () => {
   await withApp({}, async ({ e, request }) => {
     for (const [id, extra] of [["avisos", { dias: "5" }], ["cfo", {}], ["junta", {}]]) {

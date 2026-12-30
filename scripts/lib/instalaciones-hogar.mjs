@@ -49,7 +49,8 @@ export function rutaDeLaLista(env = process.env, casa = homedir()) {
   return join(casa, "Library", "Application Support", "finco", "instalaciones.json");
 }
 
-const dentroDe = (a, b) => a === b || a.startsWith(b + sep);
+// The root has its separator already: `/` + `/` would match nothing below it.
+const dentroDe = (a, b) => a === b || a.startsWith(b.endsWith(sep) ? b : b + sep);
 
 /**
  * The physical place of a path, even when its last parts do not exist yet: the deepest existing ancestor goes through
@@ -180,10 +181,9 @@ export function instalacionDe(carpeta, { ruta = rutaDeLaLista() } = {}) {
   if (lista.some((x) => x.fila === FILA_POR_OMISION.fila)) throw fallo("fila-reservada");
   // The implicit row 1 meets the same physical separation as a registered one: it may not contain or lie inside a registered
   // installation, nor contain the list itself.
-  if (lista.length) {
-    if (lista.some((x) => dentroDe(real, x.carpeta) || dentroDe(x.carpeta, real))) throw fallo("carpeta-repetida-o-anidada");
-    if (dentroDe(fisica(ruta), real)) throw fallo("lista-dentro-de-un-hogar");
-  }
+  if (lista.some((x) => dentroDe(real, x.carpeta) || dentroDe(x.carpeta, real))) throw fallo("carpeta-repetida-o-anidada");
+  // A list that does not exist yet is no authority and may lie anywhere; one that exists, even empty, may not lie inside an installation.
+  if (ruta && existsSync(ruta) && dentroDe(fisica(ruta), real)) throw fallo("lista-dentro-de-un-hogar");
   return { ...FILA_POR_OMISION, nombre: null };
 }
 
@@ -191,4 +191,4 @@ export function instalacionDe(carpeta, { ruta = rutaDeLaLista() } = {}) {
 export const nombreWebDe = (inst) => (inst.fila === 1 || !inst.nombre ? inst.nombreWeb : `${inst.nombreWeb} · ${inst.nombre}`);
 
 /** Whether an error says the list of installations cannot be an authority (damaged, loose, misplaced or reserved), so a caller shows «no disponible» instead of failing. */
-export const esFalloDeLaLista = (e) => typeof e?.motivo === "string" && (e.motivo.startsWith("lista-") || e.motivo === "fila-reservada");
+export const esFalloDeLaLista = (e) => typeof e?.motivo === "string" && (e.motivo.startsWith("lista-") || e.motivo === "fila-reservada" || e.motivo === "carpeta-repetida-o-anidada");

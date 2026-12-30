@@ -111,8 +111,7 @@ test("sintaxis: `apagar` COMPRUEBA (nadie escucha y serve no nombra el puerto) y
   assert.match(a, /launchctl bootout "\$DOMINIO\/\$ETIQUETA"/);
   assert.ok(a.indexOf("$(nuestros)") > a.indexOf("bootout") && a.indexOf("$(publicado)") > a.indexOf("bootout"), "se comprueba DESPUÉS del bootout");
   assert.match(a, /return "\$fallo"/);
-  assert.match(CODIGO, /\*"\$RAIZ\/scripts\/onboarding-formulario\.mjs --tablero"\*\)/, "nuestros() recognizes the door by its command line with this checkout's absolute path");
-  assert.match(CODIGO, /"node scripts\/onboarding-formulario\.mjs --tablero"\*\) \[ "\$\(cwd_de "\$pid"\)" = "\$RAIZ" \]/, "nuestros() also recognizes the previous version's relative command, only when it runs from this checkout");
+  assert.match(CODIGO, /"node \$RAIZ\/scripts\/onboarding-formulario\.mjs --tablero"\*\|\*" \$RAIZ\/scripts\/onboarding-formulario\.mjs --tablero"\*\|"node scripts\/onboarding-formulario\.mjs --tablero"\*\)\s+\[ "\$\(cwd_de "\$pid"\)" = "\$RAIZ" \]/, "nuestros() recognizes the door by its command line, and only for a process that runs from this checkout")
   const e = CODIGO.slice(CODIGO.indexOf("  estado)"), CODIGO.indexOf("  sesiones)"));
   for (const alarma of ["regla COLGANTE", "OCUPADO POR OTRO", "FUNNEL ENCENDIDO", "NO apunta a 127.0.0.1"]) assert.ok(e.includes(alarma), alarma);
   assert.match(e, /exit "\$ALARMA"/);

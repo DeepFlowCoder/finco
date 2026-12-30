@@ -121,7 +121,7 @@ export function crearDespachoAppLocal({
     try {
       r = manejarAppLocal({
         metodo, ruta, consulta, cuerpo, archivos,
-        ctx: { rutas: RUTAS_APP_LOCAL, cfoVisit: visit.cfo, bitacora: args.bitacora, raiz: RAIZ_COBERTURA_APP, adelanto: ADELANTO_APP, apagar: (motivo) => apagar(motivo, 0), agentes: { via: "app-local", carpeta: process.env.FINCO_CARPETA || RAIZ_COBERTURA_APP }, disco: {},
+        ctx: { rutas: RUTAS_APP_LOCAL, cfoVisit: visit.cfo, bitacora: args.bitacora, raiz: RAIZ_COBERTURA_APP, adelanto: ADELANTO_APP, apagar: (motivo) => apagar(motivo, 0), agentes: { via: "app-local", carpeta: RAIZ_COBERTURA_APP }, disco: {},
           ...(persona ? { quien: quienDeLaMac(persona), persona: { persona: persona.persona, nombre: persona.nombre, rol: persona.rol } } : {}) },
       });
     } catch (e) {

@@ -72,7 +72,7 @@ un PDF con llave sería otra ruta y otro permiso, que el capitán decide aparte.
 
 ## HTTP dentro de la tailnet
 
-El atajo usa `http://` dentro de Tailscale (puerta 8094, la de la fila 1 de `scripts/lib/instalaciones-hogar.mjs`; no se toca; el hogar de la fila 2 usa la 8194). Si Atajos no lo acepta, NO se pasa a
+The shortcut uses `http://` inside Tailscale (door 8094 is row 1's in `scripts/lib/instalaciones-hogar.mjs` and does not change; row 2's household uses 8194). Si Atajos no lo acepta, NO se pasa a
 https por cuenta propia: se pregunta al capitán.
 
 ## Instalar con AirDrop

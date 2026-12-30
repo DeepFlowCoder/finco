@@ -47,7 +47,7 @@ import { instalacionDe } from "./lib/instalaciones-hogar.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
 // The job of THIS installation: a second household's canary has its own label (instalaciones-hogar.mjs).
-const etiquetaDelCanary = () => { try { return instalacionDe(ROOT).etiquetas["self-audit"]; } catch { return "lista-de-instalaciones-ilegible"; } };
+const etiquetaDelCanary = () => { try { return instalacionDe(ROOT).etiquetas["self-audit"]; } catch { return null; } };
 const require = createRequire(import.meta.url);
 
 // Lanzado desde `node --test` (la prueba punta a punta de este CLI), el hijo heredaría
@@ -320,9 +320,12 @@ let hechosFlujo = null;
 if (hayRecibos) {
   let launchctlDisponible = false;
   let cargado = false;
+  let sinIdentificar = false;
   try {
     const uid = typeof process.getuid === "function" ? process.getuid() : null;
     if (uid == null) throw Object.assign(new Error("sin uid"), { code: "ENOENT" });
+    // Which installation this is could not be told: no label is invented for launchd to miss, the alarm names the cause.
+    if (etiquetaDelCanary() === null) throw Object.assign(new Error("instalacion-sin-identificar"), { code: "INSTALACION" });
     execFileSync("launchctl", ["print", `gui/${uid}/${etiquetaDelCanary()}`], { stdio: "ignore" });
     launchctlDisponible = true;
     cargado = true;
@@ -332,9 +335,10 @@ if (hayRecibos) {
     } else {
       launchctlDisponible = true; // launchctl respondió con exit ≠ 0 ⇒ job no cargado
       cargado = false;
+      sinIdentificar = e.code === "INSTALACION";
     }
   }
-  canaryCargado = veredictoCanaryCargado({ launchctlDisponible, cargado });
+  canaryCargado = { ...veredictoCanaryCargado({ launchctlDisponible, cargado }), sinIdentificar };
 } else {
   const leerFlujo = (ruta) => (existsSync(join(ROOT, ruta)) ? readFileSync(join(ROOT, ruta), "utf8") : null);
   hechosFlujo = hechosDelFlujoCanary(leerFlujo(RUTA_FLUJO_CANARY), leerFlujo(RUTA_FLUJO_SUITE));
@@ -506,7 +510,7 @@ console.log(
   hayRecibos
     ? `self-audit: canary cargado en launchd (§self-audit) → ${
       canaryCargado.estado === "ok" ? "OK (job cargado)"
-      : canaryCargado.estado === "alarma" ? "ALARMA [canary-no-cargado]"
+      : canaryCargado.estado === "alarma" ? (canaryCargado.sinIdentificar ? "ALARMA [instalacion-sin-identificar: la lista de instalaciones de esta Mac no dice qué hogar es esta carpeta]" : "ALARMA [canary-no-cargado]")
       : "omitido (sin launchd; omitido ≠ verde)"
     }`
     : `self-audit: canary on GitHub Actions (${RUTA_FLUJO_CANARY}) → ${

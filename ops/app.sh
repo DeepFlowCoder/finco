@@ -44,7 +44,7 @@ CLI="scripts/onboarding-formulario.mjs"
 # recibo 0319). La puerta por minutos que publicaba 8097 fue retirada; la permanente tiene su propio
 # puerto reservado. Compartir un puerto
 # haría que apagar una superficie apagara otra y que `estado` contestara por la que no se preguntó.
-# El de cada instalación sale de su fila (scripts/lib/instalaciones-hogar.mjs); la fila 1 es 8096 y nadie lo publica.
+# Each installation's port comes from its row (scripts/lib/instalaciones-hogar.mjs); row 1's is 8096 and nobody publishes it.
 # Sólo el LISTENER. Una conexión del navegador al mismo puerto no es el proceso que abrimos y
 # jamás se debe matar como efecto colateral de apagar la app.
 quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }

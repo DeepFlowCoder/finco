@@ -23,6 +23,13 @@ export FONTCONFIG_FILE="$USO/.finco-fuentes/fonts.conf"
 preparar_uso() {
   [ -d "$RES/codigo" ] && [ -f "$RES/version" ] || { echo "finco.app está incompleto: falta el código del paquete." >&2; return 1; }
   VERSION="$(cat "$RES/version")"
+  # Which household of this Mac the folder is, asked of the package's own program BEFORE anything is created, replaced or opened:
+  # a reserved or nested folder, or a package that knows rows but cannot run its program, stops here without touching the folder.
+  if [ -f "$RES/codigo/scripts/instalacion.mjs" ]; then
+    IDENT_NODO="$RES/bin/node"; [ -x "$IDENT_NODO" ] || IDENT_NODO="$(command -v node 2>/dev/null || true)"
+    [ -n "$IDENT_NODO" ] || { echo "no pude saber a qué hogar de esta Mac pertenece $USO: falta node; no se abre." >&2; return 1; }
+    "$IDENT_NODO" "$RES/codigo/scripts/instalacion.mjs" campo ventana --raiz "$USO" >/dev/null || { echo "no pude saber a qué hogar de esta Mac pertenece $USO; no se abre." >&2; return 1; }
+  fi
   mkdir -p "$USO" 2>/dev/null || { echo "no pude crear la carpeta de uso: $USO" >&2; return 1; }
 
   if [ ! -f "$MARCA" ] || [ "$(sed -n 1p "$MARCA")" != "$VERSION" ] || [ ! -d "$USO/scripts" ]; then
