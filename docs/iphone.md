@@ -120,6 +120,9 @@ tarjetas». A page view the app has already replaced acts on nothing it reports 
 When the door refuses the session (revoked in «Aparatos», 30 days without use, or a pairing the door no longer accepts
 for this iPhone: the reasons are `IPHONE_APP.pairAgain`), the app drops the pairing from the Keychain and shows
 «Empareja este iPhone otra vez» with the scanner and the code field. Any other refusal of a page is the door's own page.
+The same screen shows when the Keychain item is gone or cannot be read as a pairing, or the web view cannot take its
+cookie. Its text says only that this iPhone needs a new code from «Aparatos»: the app cannot tell whether the Mac closed
+that session, and a request from another address is only marked there for review.
 
 ## The connection
 

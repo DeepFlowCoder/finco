@@ -3,7 +3,9 @@ enum Copy {
     static let pairTitle = "Empareja este iPhone con tu Mac"
     static let pairAgainTitle = "Empareja este iPhone otra vez"
     static let pairHelp = "En finco de tu Mac, abre «Aparatos» y pulsa «Emparejar un aparato» con tu nombre. Escanea el código QR que aparece o escribe su código de 8 caracteres."
-    static let pairAgainHelp = "Tu Mac ya no reconoce la sesión de este iPhone: se revocó en «Aparatos» o caducó. Pide un código nuevo en «Aparatos»."
+    // Shown for a refusal at the door and for a pairing this iPhone can no longer read or hand to its page, so it says
+    // only what the person needs: the app does not know whether the Mac closed the session.
+    static let pairAgainHelp = "Este iPhone necesita un código nuevo para abrir finco de tu Mac. Pide uno en «Aparatos»."
     static let scanButton = "Escanear el código"
     static let codeLabel = "O escribe el código de 8 caracteres"
     static let codePlaceholder = "ABCD-EFGH"

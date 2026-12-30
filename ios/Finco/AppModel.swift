@@ -3,7 +3,7 @@ import Foundation
 import Observation
 
 enum Phase: Equatable {
-    /// The pairing screen; `again` once the door no longer knows this iPhone's session.
+    /// The pairing screen; `again` once this iPhone's pairing no longer opens the door.
     case pairing(again: Bool, message: String?)
     /// The door's entry page with the code in its field, waiting for «Entrar»; `attempt` is the one it belongs to.
     case entering(PairingTarget, attempt: Int)
@@ -307,8 +307,8 @@ final class AppModel {
         phase = .locked(message: nil)
     }
 
-    /// Only pairing again mends a session the door revoked or let expire: the dead pairing leaves the Keychain, the
-    /// door's name stays in the pairing form.
+    /// Only a new code mends a pairing that no longer opens the door, whether the door refused it or this iPhone can no
+    /// longer read it or hand it to its page: the dead pairing leaves the Keychain, the door's name stays in the form.
     private func pairAgain() {
         pairingAgain = true
         phase = .pairing(again: true, message: forget() ? nil : Copy.forgetFailed)
