@@ -1,7 +1,7 @@
 ---
 receipt: 0556
 clauses: [SPEC-app-local§hogar]
-code_sha: 783c012 78055b3 ab74bb4 a8a1ed3 a494d73 0e600c6 14f2c0b def034f 7236ab6 52394a7 c98650a a8721a8 980e4e3 230dd2a 6263677 b74426b 57ae75a d6f849e 626d5ec cf18d9c b39e711 bce6b64
+code_sha: 0016c81 29377e3 8839567 37fb767 e883f09 e67c658 8242cab 15bdfe3 c580e2e 6f7ba3a cf4d7ee ab6499d 901c5b1 834effd d905a48 4ebf21d 76c5972 0939e0a da23663 079a6c6 e04dacc 016f2f5
 verifier: code
 ---
 
@@ -12,15 +12,15 @@ It has no `novedad`: the app reaches no one until it is published to testers, an
 
 ## red
 
-Each falsifier below broke one guard on a private copy of the tree at 78055b3 and ran the tests that guard it. Each run
+Each falsifier below broke one guard on a private copy of the tree at 29377e3 and ran the tests that guard it. Each run
 failed, and the unbroken copy passed: the contract 5 of 5, the cover judge 5 of 5, FincoCore 26 tests with no failure.
-A second set, at 14f2c0b, broke the notice rules and the «Emparejado» time the same way; the unbroken copy passed
-FincoCore 32 tests with no failure. A third set, at 230dd2a, broke the page's dialog and the notice's zone the same
-way; the unbroken copy passed FincoCore 38 tests with no failure. A fourth set, at 20b6ea8, broke how a tap answers a
-page's dialog; the unbroken copy passed FincoCore 39 tests with no failure. These four sets ran before the branch was
-brought up to date with a newer `main`, at the commits named here by their ids after that update. A fifth set, at
-bce6b64, broke the app's start page and the journey's judge of the cover; the unbroken copy passed the contract 5 of 5
-and FincoCore 39 tests with no failure. These are the only falsifiers this receipt claims.
+A second set, at 8242cab, broke the notice rules and the «Emparejado» time the same way; the unbroken copy passed
+FincoCore 32 tests with no failure. A third set, at 834effd, broke the page's dialog and the notice's zone the same
+way; the unbroken copy passed FincoCore 38 tests with no failure. A fourth set, at ca30e96, broke how a tap answers a
+page's dialog; the unbroken copy passed FincoCore 39 tests with no failure. A fifth set, at 016f2f5, broke the app's
+start page and the journey's judge of the cover; the unbroken copy passed the contract 5 of 5 and FincoCore 39 tests
+with no failure. Each set ran before the branch was last brought up to date with a newer `main`, at the commit named
+here by its id after that update. These are the only falsifiers this receipt claims.
 
 - Contract (`aparatos-iphone.test.mjs`): with the entry form's field renamed in the contract, all five tests fail; with
   «Salir» moved to another path, the «Salir» test and the Swift mirror test fail; with the door's «Salir» answering 302,
@@ -66,36 +66,36 @@ and FincoCore 39 tests with no failure. These are the only falsifiers this recei
   invented records, accepts the order the journey expects and refuses a prompt after the cover rose again, a second
   prompt, a pairing that arrived uncovered, a prompt before its request waited, a request that waited with no pairing
   and no prompt at all; the check it replaces accepted the first two of those.
-- The journey's source, typechecked on Linux against signatures-only stand-ins of XCTest and XCUI: at 080ca9f it fails
-  with 62 errors, each a call that awaits inside an assertion's autoclosure; at 980e4e3, 230dd2a, b74426b, 57ae75a,
-  d6f849e, 626d5ec, b39e711 and bce6b64 it typechecks. The stand-ins prove only well-formed Swift against those
+- The journey's source, typechecked on Linux against signatures-only stand-ins of XCTest and XCUI: at 1f57d6a it fails
+  with 62 errors, each a call that awaits inside an assertion's autoclosure; at 901c5b1, 834effd, 4ebf21d, 76c5972,
+  0939e0a, da23663, e04dacc and 016f2f5 it typechecks. The stand-ins prove only well-formed Swift against those
   signatures; the CI's build checks the real ones.
 - The workflow's checks were run on invented inputs: the test-results reader passes one passed case and fails a skipped
-  case and no case; the picture check, at 230dd2a, passes a full set built from the journey's own 38 screenshot names
-  and names a missing screenshot and a missing app switcher picture. At 626d5ec the journey's 38 names, «07-cards»
+  case and no case; the picture check, at 834effd, passes a full set built from the journey's own 38 screenshot names
+  and names a missing screenshot and a missing app switcher picture. At da23663 the journey's 38 names, «07-cards»
   among them, are the workflow's list.
 
 Not falsified here: the journey (`ios/FincoUITests/JourneyTests.swift`) and the app's own code build only with Xcode,
 so they run only on the CI's macOS runner, after the push. The test host's routes were run on Linux against the real
 door: the redirected session check and the count of redirects received, the invented page, the refused and forwarded
 «Salir», the count of «Entrar» the door answered, the door's answer to «Entrar» and to the session check held and
-released (and reported undelivered when its client had gone), and one row revoked by id; at 230dd2a, a held «Salir»
+released (and reported undelivered when its client had gone), and one row revoked by id; at 834effd, a held «Salir»
 that reaches the door only while its client waits, the statement uploads counted, each live row's «Emparejado» cell,
-and the request to end the page's processes refused where no simulator runs; at 57ae75a, against stand-in processes on
+and the request to end the page's processes refused where no simulator runs; at 76c5972, against stand-in processes on
 Linux, the request to end the page's process ended only a web content process whose parent is this simulator's
 `launchd_sim`, and refused another simulator's page, this simulator's other programs, a web content process under no
-simulator and an id that is not a process's, leaving each of them running; at 626d5ec, with the door on the household's
+simulator and an id that is not a process's, leaving each of them running; at da23663, with the door on the household's
 own day, «Tus tarjetas» lists «Abrir el tablero», which the same reading on the clock's own day did not, the board it
 opens offers «Mandar estado», and the live row keeps the time of day the clock gave it.
 
 ## green
 
-- `node --test scripts/lib/aparatos-iphone.test.mjs => 5 pass, 0 fail @ bce6b64`: the QR, the entry page's own form
+- `node --test scripts/lib/aparatos-iphone.test.mjs => 5 pass, 0 fail @ 016f2f5`: the QR, the entry page's own form
   and the cookie the app reads, a well-formed code the door did not draw refused in its own words with no session,
   «Salir» closing the session with a 303 to the entry page, the door's refusals, and the Swift mirror.
-- `node --test scripts/lib/iphone-cover.test.mjs => 5 pass, 0 fail @ bce6b64`: invented 402 × 874 pictures, and one at
+- `node --test scripts/lib/iphone-cover.test.mjs => 5 pass, 0 fail @ 016f2f5`: invented 402 × 874 pictures, and one at
   three times that scale.
-- FincoCore: 39 tests, 0 failures @ bce6b64, with the stand-in above.
+- FincoCore: 39 tests, 0 failures @ 016f2f5, with the stand-in above.
 - The fast batch passed in the pre-commit hook of every code commit.
 
 ## note
