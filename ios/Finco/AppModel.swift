@@ -138,7 +138,9 @@ final class AppModel {
         }
         UserDefaults.standard.set(entry.target.door.host, forKey: Self.suggestionKey)
         pairingAgain = false
-        await unlock()
+        // The cookie may come while the app is away: the lock screen waits under the cover, and Face ID with it.
+        phase = .locked(message: nil)
+        requestUnlock()
     }
 
     /// «Salir» at the door for a session this iPhone does not keep. Its notice waits from before the door is asked, so
@@ -205,7 +207,7 @@ final class AppModel {
         await authenticate()
     }
 
-    /// Face ID from a scene change, which cannot wait for it. The flag is taken before this returns: the app becomes
+    /// Face ID from a scene change or a new pairing, neither of which can wait for it. The flag is taken before this returns: the app becomes
     /// active again when the prompt itself goes away, and that turn must find the prompt's answer still pending, not a
     /// free slot for a second prompt. While the privacy cover is up the request waits for it to lift, so the cover
     /// always lifts first over the lock screen; a prompt that came first would take the app away again and leave the
