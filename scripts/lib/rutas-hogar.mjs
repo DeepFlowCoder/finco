@@ -78,6 +78,10 @@ export const CLASES_POR_RUTA = Object.freeze({
   // The phone's entry page and the household's people: reads. Each act a card offers keeps the class of the route it runs.
   [`GET ${RUTAS.tarjetas}`]: "lectura",
   [`GET ${RUTAS.hogares}`]: "lectura",
+  // The message box answers a line of text and writes nothing itself: an expense is handed on (307) to `/anotar/linea`, a PDF goes
+  // through `/estados/recibir`; each keeps the class it already had.
+  [`POST ${RUTAS.tarjetasMensaje}`]: "lectura",
+  [`GET ${RUTAS.tarjetasJs}`]: "lectura",
   [`POST ${RUTAS.nivelSimular}`]: "cotidiana",
   [`POST ${RUTAS.nivelGuardar}`]: "cotidiana",
   // The «Por decidir» card runs the everyday act of the category queue; a type of another class would need its own route.

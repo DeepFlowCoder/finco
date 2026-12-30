@@ -34,6 +34,16 @@ export const LIMITES_DE_RECEPCION = Object.freeze({
 /** El único campo de archivo que se admite. */
 export const CAMPO_PDF = "pdf";
 
+/** El único campo de texto que se lee: lo que la persona escribió junto al PDF. Se guarda con él; no va a ningún modelo. */
+const CAMPO_NOTA = "nota";
+const LARGO_DE_NOTA = 500;
+
+/** La nota como se guarda: sin controles, sin espacios de más, a lo más `LARGO_DE_NOTA` caracteres; vacía es `null`. */
+const notaSaneada = (crudo) => {
+  const t = String(crudo ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, LARGO_DE_NOTA);
+  return t || null;
+};
+
 /** El techo del cuerpo HTTP de la recepción: el lote más las cabeceras de cada parte. */
 export const TOPE_DEL_CUERPO = LIMITES_DE_RECEPCION.bytesLote + 64 * 1024;
 
@@ -88,7 +98,7 @@ function parametro(disposicion, nombre) {
 
 /**
  * Lee el formulario. `cuerpo` es el Buffer tal cual llegó; `tipo`, su `content-type`.
- * @returns {{ok:true, archivos:[{nombre:string, bytes:Buffer|null, excedente:boolean}]} | {ok:false, motivo:string}}
+ * @returns {{ok:true, nota:string|null, archivos:[{nombre:string, bytes:Buffer|null, excedente:boolean}]} | {ok:false, motivo:string}}
  *   `excedente`: llegó después del archivo número `archivos`; no se guardan sus bytes.
  */
 export function partesDeMultipart(cuerpo, tipo) {
@@ -103,6 +113,7 @@ export function partesDeMultipart(cuerpo, tipo) {
   if (i < 0) return { ok: false, motivo: "multipart-ilegible" };
   i += delim.length;
   const archivos = [];
+  let nota = null;
   let partes = 0;
   for (;;) {
     const cola = cuerpo.subarray(i, i + 2).toString("latin1");
@@ -119,7 +130,8 @@ export function partesDeMultipart(cuerpo, tipo) {
     i = finParte + siguiente.length;
     const disposicion = cabeza.split("\r\n").find((l) => /^content-disposition\s*:/i.test(l));
     if (!disposicion || !/:\s*form-data\s*(;|$)/i.test(disposicion)) return { ok: false, motivo: "multipart-ilegible" };
-    // Sólo el campo de archivos; cualquier otro campo se ignora (no lleva nada que esta pantalla use).
+    if (parametro(disposicion, "name") === CAMPO_NOTA && parametro(disposicion, "filename") === null) { nota = notaSaneada(datos.subarray(0, LARGO_DE_NOTA * 4).toString("utf8")); continue; }
+    // Fuera del archivo y su nota, cualquier otro campo se ignora (no lleva nada que esta pantalla use).
     if (parametro(disposicion, "name") !== CAMPO_PDF) continue;
     const crudo = parametro(disposicion, "filename");
     if (crudo === null) continue;
@@ -129,7 +141,7 @@ export function partesDeMultipart(cuerpo, tipo) {
     archivos.push({ nombre: nombreSeguro(crudo), bytes: excedente ? null : Buffer.from(datos), excedente });
   }
   if (!archivos.length) return { ok: false, motivo: "sin-archivos" };
-  return { ok: true, archivos };
+  return { ok: true, archivos, nota };
 }
 
 /** El nombre que se escribe: un solo segmento, sin controles ni símbolos, sin punto inicial, `.pdf`. */

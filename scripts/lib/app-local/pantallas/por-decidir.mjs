@@ -26,6 +26,17 @@ export const accion = (a, tarjeta, llena, desde = null) => {
     return `<span class="pd-tag-hecho">✓ Hecho</span><form class="pd-acto" method="post" action="${RUTAS.pagosRetirarSimular}">${oculto("id", a.marca)}${oculto("motivo", "error-de-captura")}`
       + `<button class="k-action" type="submit">${esc(a.texto)}</button></form>`;
   }
+  // A line the message box could not save whole: its buttons are the routes of «Escríbelo en una línea», answering back on the cards.
+  if (a.tipo === "linea") {
+    return `<form class="pd-acto" method="post" action="${a.ruta}">${campos(a.campos)}${oculto("desde", "tarjetas")}`
+      + `<button class="k-boton${relleno(llena && principal)}" type="submit">${esc(a.texto)}</button></form>`;
+  }
+  // «Subir el PDF» on a card that asks for a statement: the same reception as the clip, answering back on the cards.
+  if (a.tipo === "subir") {
+    return `<form class="pd-subir" method="post" action="${RUTAS.estadosRecibirGuardar}?desde=tarjetas" enctype="multipart/form-data">`
+      + `<input type="file" name="pdf" accept="application/pdf,.pdf" multiple required data-subir-pdf aria-label="PDF del estado de cuenta">`
+      + `<button class="k-boton${relleno(llena && principal)}" type="submit">${esc(a.texto)}</button></form>`;
+  }
   if (a.tipo === "ir") return `<a class="${clase}" href="${esc(a.href)}"${a.guarda ? ` data-guarda="${esc(a.guarda)}"` : ""}>${esc(a.texto)}</a>`;
   if (a.tipo === "ventana") return `<a class="${clase}" href="${esc(a.href)}">${esc(a.texto)}</a>`;
   return `<form class="pd-acto" method="post" action="${RUTAS.decidirSimular}">${oculto("tipo", a.tipoDeActo)}${campos(a.campos)}${desde ? oculto("desde", desde) : ""}`

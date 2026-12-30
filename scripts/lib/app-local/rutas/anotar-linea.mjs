@@ -7,6 +7,7 @@ import { atajoGasto, MOTIVOS_DE_ATAJO } from "../../acciones/atajo-gasto.mjs";
 import { dibujar, rechazo } from "./comun.mjs";
 import { estadoDeAnotar, vistaDeAnotacion } from "./anotar.mjs";
 import { nombres } from "../../acciones/nombres.mjs";
+import { dibujarTarjetas } from "./tarjetas.mjs";
 
 // «Escríbelo en una línea»: leer es el lector puro, escribir es SÓLO `acciones/anotar.mjs`. Completar sólo
 // abre el formulario ya llenado; descartar y retirar son eventos que quedan en el historial.
@@ -37,7 +38,7 @@ function manejarAtajo({ cuerpo, ctx, hoy }) {
   return enJson(200, { resultados });
 }
 
-function manejarLinea(_ins, { ruta, cuerpo, ctx, hoy }) {
+function manejarLinea(ins, { ruta, cuerpo, ctx, hoy }) {
   if (ctx.atajo?.llave) return manejarAtajo({ cuerpo, ctx, hoy });
   const quien = ctx.quien ?? "titular:mac";
   const via = ctx.via ?? "app-local";
@@ -48,6 +49,9 @@ function manejarLinea(_ins, { ruta, cuerpo, ctx, hoy }) {
   const error = (r, codigo = 400) => rechazo("Revisa la línea", [{ clase: "respuesta-invalida", glosa: glosaDe(r.motivo) }], codigo);
   const est = leer();
   if (!est.ok) return error(est, 500);
+  // The message box of «Tus tarjetas» sends `desde=tarjetas`: its answer comes back to the cards, where a line left «por revisar» is a card.
+  const desdeTarjetas = cuerpo.desde === "tarjetas";
+  const aTarjetas = (acuse, enfocar = null) => dibujarTarjetas(ctx, hoy, { insumos: ins, acuse, enfocar });
 
   if (ruta === RUTAS.anotarLineaCompletar) {
     const l = est.porRevisar.find((x) => x.id === Number(cuerpo.id));
@@ -59,6 +63,7 @@ function manejarLinea(_ins, { ruta, cuerpo, ctx, hoy }) {
     const r = actoAnotar.descartarLinea(ctx.rutas, cuerpo.id, { quien, via });
     if (!r.ok) return error(r, r.motivo === "no-vigente" ? 409 : 400);
     const despues = leer();
+    if (despues.ok && desdeTarjetas) return aTarjetas("Línea descartada. Queda en el historial; no cuenta en tu seguimiento.");
     return despues.ok ? dibujar(estadoDeAnotar(despues, { hoy, via, personas, pedido: vacio }, { acuse: "Línea descartada. Queda en el historial; no cuenta en tu seguimiento." })) : error(despues, 500);
   }
 
@@ -91,6 +96,7 @@ function manejarLinea(_ins, { ruta, cuerpo, ctx, hoy }) {
   const n = resultados.filter((x) => x.estado === "anotada").length;
   const m = resultados.length - n;
   const acuse = [n ? `${n === 1 ? "Gasto anotado" : `${n} gastos anotados`} como provisional.` : "", m ? `${m === 1 ? "Una línea quedó" : `${m} líneas quedaron`} por revisar: no cuentan hasta que las completes.` : ""].filter(Boolean).join(" ");
+  if (desdeTarjetas) return aTarjetas([acuse, ...resultados.filter((x) => x.estado === "anotada").map((x) => x.resumen)].join(" · "), m ? "linea|" : null);
   return dibujar(estadoDeAnotar(despues, { hoy, via, personas, pedido: vacio }, { acuse, linea: { modo: ctx.modoDeLinea ?? MODO_DE_LINEA, resultados } }));
 }
 
