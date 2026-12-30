@@ -227,7 +227,7 @@ test("a card that asks for a statement offers «Subir el PDF», which sends the 
   const [conSubida, sinSubida] = [cobertura, otra].map(conSubidaDePdf);
   assert.deepEqual(conSubida.acciones.map((a) => a.texto), ["Subir el PDF", "Abrir tus estados de cuenta"]);
   assert.deepEqual(sinSubida.acciones.map((a) => a.texto), ["Abrir el tablero"], "only a matter that asks for statements gets the button");
-  const html = paginaTarjetas({ pagina: "tarjetas", acuse: null, huecos: [], tarjetas: { hogar: "Tu hogar", rol: "capitan", vista: "lista", indice: 0, abiertas: [conSubida], hechas: [], verHechas: false, simulacion: null } });
+  const html = paginaTarjetas({ pagina: "tarjetas", acuse: null, huecos: [], tarjetas: { hogar: "Tu hogar", rol: "capitan", vista: "lista", indice: 0, abiertas: [conSubida], hechas: [], verHechas: false, simulacion: null, carril: "esperan", conteos: { esperan: 1, ratos: 0 }, saltadas: 0 } });
   const [, accion, dentro] = /<form class="pd-subir" method="post" action="([^"]+)" enctype="multipart\/form-data">([\s\S]*?)<\/form>/.exec(html);
   assert.equal(accion, `${RUTAS.estadosRecibirGuardar}?desde=tarjetas`);
   assert.match(dentro, /type="file" name="pdf"/);
