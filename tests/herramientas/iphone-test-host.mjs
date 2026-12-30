@@ -12,8 +12,10 @@
 // The journey drives it through a control door on 127.0.0.1 (`--control-port`), GET only, JSON answers:
 //   /ready                  the door, the stand-in and the invented statement are in place
 //   /pair                   «Aparatos» opens a browser pairing for the captain: { url, code }, the QR's text and code
-//   /devices                «Aparatos»' browser rows: { rows: [{ id, persona, estado, motivo, creada, emparejado }] },
-//                           `emparejado` being a live row's «Emparejado» cell as the Mac's «Aparatos» draws it
+//   /devices                «Aparatos»' browser rows: { rows: [{ id, persona, estado, motivo, creada, emparejado }],
+//                           days, months }, `emparejado` being a live row's «Emparejado» cell as the Mac's «Aparatos»
+//                           draws it, `days` how far the door's clock runs from the simulator's, in whole days, and
+//                           `months` the door's own short month words, January first
 //   /revoke, /revoke?id=…   «Aparatos» revokes every live browser row, or the one row named: { revoked }
 //   /door/stop, /door/start the door process itself; the stand-in answers 502 while it is down
 //   /tailscale/pass | refuse | hang   the stand-in forwards, refuses connections (Tailscale off) or never answers
@@ -60,6 +62,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgsCLI } from "../../scripts/lib/cli-args.mjs";
 import { judgeCover } from "./blank-cover.mjs";
 import { hoyLocal } from "../../scripts/lib/fecha-local.mjs";
+import { nombreCortoDelMes } from "../../scripts/lib/fecha-palabras.mjs";
 
 const BANDERAS = new Set(["control-port", "simulator", "artifacts"]);
 const APP = "io.github.deepflowcoder.finco";
@@ -116,6 +119,7 @@ const { paginaAparatos } = await import("../../scripts/lib/app-local/pantallas/a
 const { crearStubs, NOMBRE_SINT, CUENTA_SINT, RAIZ } = await import("./stubs-tablero.mjs");
 const { sembrarHogar, HOY } = await import("../fixtures/tablero-hogar/sembrar.mjs");
 const PORT = IPHONE_APP.port;
+const MONTHS = Array.from({ length: 12 }, (_, i) => nombreCortoDelMes(`2026-${String(i + 1).padStart(2, "0")}`));
 
 // The invented household's data ends on its own day, HOY, and «Tus tarjetas» brings the board's headline, the phone's
 // only way to the board and its «Mandar estado», on a day that data covers. This process and the door it starts run
@@ -441,7 +445,8 @@ const ROUTES = {
   },
   "/devices": async () => {
     const emparejado = await emparejadoEnAparatos();
-    return { rows: browserRows().map((row) => ({ ...row, emparejado: emparejado.get(row.id) ?? null })) };
+    return { rows: browserRows().map((row) => ({ ...row, emparejado: emparejado.get(row.id) ?? null })),
+      days: Number(process.env.FC_RELOJ_DIAS), months: MONTHS };
   },
   "/revoke": (query) => {
     const named = query.get("id");

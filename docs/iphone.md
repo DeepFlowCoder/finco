@@ -155,8 +155,9 @@ alike; every other host keeps the https rule. Serving the door over https is a s
     clock, «Entendido», and the pairing screen's way forward;
   - leaves an entry with «Cancelar» while the test host holds the door's answer to «Entrar»: the session that answer
     brings is closed with no notice, and when the door refuses that «Salir» while a newer entry shows, the notice names
-    the row by the time «Entrar» left on the iPhone's clock, which is in another zone than the Mac's (the test host
-    writes the Mac's times in `America/Mexico_City`, the journey runs the app in `Asia/Tokyo`); the newer entry's
+    the row by the day and time «Entrar» left on the iPhone's clock, which is in another zone than the Mac's (the test
+    host writes the Mac's times in `America/Mexico_City`, the journey runs the app in `Asia/Tokyo`), and the door's
+    time is brought back from the household's day before it is compared; the newer entry's
     answer then reaches the app while Notification Center is over it, and the app's own record, each step judged
     against the cover as it stood then, shows the cover raised, the pairing and its Face ID request waiting under it,
     the lift, and then one ask, with the cover down, until «Tus tarjetas» opens; the notice outlives a restart until

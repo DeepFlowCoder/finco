@@ -386,7 +386,7 @@ final class JourneyTests: XCTestCase {
         // Both «Entrar» may have left in the same minute, so the new line is told by the moment its own left, which this
         // test read on the same clock, and not by «Aparatos»' rows.
         let interrupted = linesBoth.dropFirst().first ?? ""
-        let givesItsMoment = try line(interrupted, givesAMomentFrom: secondFrom, to: secondTo)
+        let givesItsMoment = try await line(interrupted, givesAMomentFrom: secondFrom, to: secondTo)
         XCTAssertTrue(givesItsMoment, "the new line gives the moment the interrupted close's «Entrar» left: \(interrupted)")
         XCTAssertTrue(app.buttons["notice-dismiss"].isHittable, "«Entendido» stays on screen under the notices")
         let forward = app.buttons["open-entry-button"]
@@ -748,21 +748,23 @@ final class JourneyTests: XCTestCase {
         notice.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: "\n")
     }
 
-    /// The notice's time as it writes it: hours and minutes on this iPhone's clock.
-    private func noticeMinute() throws -> DateFormatter {
-        let minute = DateFormatter()
-        minute.locale = Locale(identifier: "en_US_POSIX")
-        minute.timeZone = try XCTUnwrap(TimeZone(identifier: iPhoneZone))
-        minute.dateFormat = "HH:mm"
-        return minute
+    /// A moment as the notice writes it: day, month, hour and minute on this iPhone's clock, the month in the door's own
+    /// words, as in «el 10 oct, 05:05, hora de este iPhone».
+    private func noticeMoment(_ date: Date, months: [String]) throws -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: iPhoneZone))
+        let at = calendar.dateComponents([.month, .day, .hour, .minute], from: date)
+        let month = try XCTUnwrap(at.month), day = try XCTUnwrap(at.day)
+        let hour = try XCTUnwrap(at.hour), minute = try XCTUnwrap(at.minute)
+        return "el \(day) \(months[month - 1]), " + String(format: "%02d:%02d", hour, minute) + ", hora de este iPhone"
     }
 
-    /// Whether `line` gives a minute between `from` and `to`, read on this iPhone's clock.
-    private func line(_ line: String, givesAMomentFrom from: Date, to: Date) throws -> Bool {
-        let minute = try noticeMinute()
+    /// Whether `line` gives a moment between `from` and `to`, read on this iPhone's clock.
+    private func line(_ line: String, givesAMomentFrom from: Date, to: Date) async throws -> Bool {
+        let months = try await doorClock().months
         // Half a minute apart, every minute in between is read once at least.
-        let minutes = stride(from: from, through: to, by: 30).map { minute.string(from: $0) } + [minute.string(from: to)]
-        return minutes.contains { line.contains(", \($0), hora de este iPhone") }
+        let moments = try (Array(stride(from: from, through: to, by: 30)) + [to]).map { try noticeMoment($0, months: months) }
+        return moments.contains { line.contains($0) }
     }
 
     /// The live browser rows `line` names, found as the person finds them: by the moment its «Entrar» left, which the
@@ -772,18 +774,33 @@ final class JourneyTests: XCTestCase {
     private func rowsNamed(by line: String) async throws -> [String] {
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let minute = try noticeMinute()
+        let clock = try await doorClock()
         var named: [String] = []
         for row in try await devices() where row["estado"] as? String == "viva" {
             let id = try XCTUnwrap(row["id"] as? String)
-            let opened = try XCTUnwrap((row["creada"] as? String).flatMap { iso.date(from: $0) }, "the row's creation time: \(row)")
+            let stamped = try XCTUnwrap((row["creada"] as? String).flatMap { iso.date(from: $0) }, "the row's creation time: \(row)")
+            // The door runs on the invented household's day, whole days from this clock: its moment comes back to this
+            // clock before the iPhone's reading of it is compared, day and month included.
+            let opened = stamped.addingTimeInterval(TimeInterval(-clock.days * 86_400))
             let mac = try XCTUnwrap(row["emparejado"] as? String, "«Aparatos» draws the row's «Emparejado»: \(row)")
             XCTAssertFalse(line.contains(mac), "«Emparejado» says \(mac) on the Mac's clock, which the line does not: \(line)")
-            if [opened, opened.addingTimeInterval(-60)].contains(where: { line.contains(", \(minute.string(from: $0)), hora de este iPhone") }) {
-                named.append(id)
+            func gives(_ text: String) throws -> Bool {
+                try [opened, opened.addingTimeInterval(-60)].contains { text.contains(try noticeMoment($0, months: clock.months)) }
             }
+            let sameMinuteOtherDay = try noticeMoment(opened.addingTimeInterval(86_400), months: clock.months)
+            XCTAssertFalse(try gives(sameMinuteOtherDay), "the same minute on another day names no row: \(sameMinuteOtherDay)")
+            if try gives(line) { named.append(id) }
         }
         return named
+    }
+
+    /// How many whole days the door's clock runs from this one, and the door's short month words, January first.
+    private func doorClock() async throws -> (days: Int, months: [String]) {
+        let answer = try await control.get("/devices")
+        let days = try XCTUnwrap(answer["days"] as? Int, "the door's clock: \(answer)")
+        let months = try XCTUnwrap(answer["months"] as? [String], "the door's month words: \(answer)")
+        XCTAssertEqual(months.count, 12, "a word for each month: \(months)")
+        return (days, months)
     }
 
     private func devices() async throws -> [[String: Any]] {
