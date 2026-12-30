@@ -35,22 +35,26 @@ struct RootView: View {
     let model: AppModel
 
     var body: some View {
-        content
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if !model.notices.shown.isEmpty { NoticeBanner(model: model) }
-            }
-            .overlay(alignment: .topLeading) {
-                if TestMode.on {
-                    VStack {
-                        Text("\(model.unlockAsks)").accessibilityIdentifier("unlock-asks")
-                        Text("\(model.coverLifts)").accessibilityIdentifier("cover-lifts")
-                        Text(model.lastUncovered).accessibilityIdentifier("last-uncovered")
-                        Text("\(model.staleChecks)").accessibilityIdentifier("stale-checks")
-                        Text("\(model.entriesLeftWaiting)").accessibilityIdentifier("entries-left-waiting")
-                    }
-                    .font(.system(size: 1)).opacity(0.01).allowsHitTesting(false)
+        GeometryReader { screen in
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    // Two fifths of the screen at most: the screen under the notices keeps its own way forward.
+                    if !model.notices.shown.isEmpty { NoticeBanner(model: model, maxHeight: screen.size.height * 0.4) }
                 }
+        }
+        .overlay(alignment: .topLeading) {
+            if TestMode.on {
+                VStack {
+                    Text("\(model.unlockAsks)").accessibilityIdentifier("unlock-asks")
+                    Text("\(model.coverLifts)").accessibilityIdentifier("cover-lifts")
+                    Text(model.lastUncovered).accessibilityIdentifier("last-uncovered")
+                    Text("\(model.staleChecks)").accessibilityIdentifier("stale-checks")
+                    Text("\(model.entriesLeftWaiting)").accessibilityIdentifier("entries-left-waiting")
+                }
+                .font(.system(size: 1)).opacity(0.01).allowsHitTesting(false)
             }
+        }
     }
 
     @ViewBuilder
@@ -76,31 +80,41 @@ struct RootView: View {
     }
 }
 
-/// A session the door may have opened for this iPhone that it neither keeps nor saw closed: which row of «Aparatos» it
-/// is, above whatever the person is doing, until they read it.
+/// Sessions the door may have opened for this iPhone that it neither keeps nor saw closed: when and to which Mac each
+/// «Entrar» went, above whatever the person is doing, until they read them. Within `maxHeight` the notices scroll when
+/// they do not fit, and «Entendido» stays under them.
 struct NoticeBanner: View {
     let model: AppModel
+    let maxHeight: CGFloat
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(Copy.openSessionTitle).font(.subheadline.weight(.semibold))
-                ForEach(model.notices.shown, id: \.id) { notice in
-                    Text(Copy.openSessionRow(host: notice.host, sentAt: AparatosTime.label(notice.sentAt),
-                                             zone: AparatosTime.zone(notice.sentAt)))
-                }
-                Text(Copy.openSessionHelp).foregroundStyle(.secondary)
+            ViewThatFits(in: .vertical) {
+                words
+                ScrollView { words }
             }
-            .font(.footnote)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("open-session-notice")
             Button(Copy.understood) { model.dismissNotices() }
                 .font(.footnote.weight(.semibold))
                 .accessibilityIdentifier("notice-dismiss")
         }
         .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: maxHeight, alignment: .topLeading)
         .background(Color.yellow.opacity(0.18))
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(Copy.openSessionTitle).font(.subheadline.weight(.semibold))
+            ForEach(model.notices.shown, id: \.id) { notice in
+                Text(Copy.openSessionRow(host: notice.host, sentAt: AparatosTime.label(notice.sentAt),
+                                         zone: AparatosTime.zone(notice.sentAt)))
+            }
+            Text(Copy.openSessionHelp).foregroundStyle(.secondary)
+        }
+        .font(.footnote)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("open-session-notice")
     }
 }
 

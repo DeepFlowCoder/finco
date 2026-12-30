@@ -5,6 +5,16 @@ struct LockView: View {
     let message: String?
 
     var body: some View {
+        // Large text, or notices above it, may leave less room than the lock needs: then it scrolls to its button.
+        ViewThatFits(in: .vertical) {
+            lock.frame(maxWidth: .infinity, maxHeight: .infinity)
+            ScrollView { lock }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("lock-screen")
+    }
+
+    private var lock: some View {
         VStack(spacing: 20) {
             Image(systemName: "lock.fill").font(.system(size: 44)).foregroundStyle(.secondary)
                 .accessibilityHidden(true)
@@ -19,9 +29,7 @@ struct LockView: View {
                 .accessibilityIdentifier("unlock-button")
         }
         .padding(32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("lock-screen")
+        .frame(maxWidth: .infinity)
     }
 }
 
