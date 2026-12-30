@@ -79,7 +79,9 @@ export function componerHechas({ asuntos, diario }) {
     const h = anotadas.find((x) => x.tipo === "pago" && x.marca === a.pagado.marca);
     return { id: a.id, titulo: `Pagaste ${a.pagado.etiqueta}`, detalle: a.nota, quien: quienDe(h), dia: h?.dia ?? null, orden: h?.en ?? "", deshacer: { marca: a.pagado.marca } };
   });
-  const categorias = anotadas.filter((h) => h.tipo === "categoria").map((h) => ({ id: h.id, titulo: h.titulo, detalle: null, quien: h.quien, dia: h.dia, orden: h.en, deshacer: null }));
+  const categorias = anotadas.filter((h) => h.tipo === "categoria").map((h) => ({ id: h.id, titulo: h.titulo, detalle: null, quien: h.quien, dia: h.dia, orden: h.en,
+    // Only a single row's answer is an override that can be taken off; a merchant's group wrote a rule, which has its own door.
+    deshacer: h.id.startsWith("categoria|") ? { categoria: h.id.slice("categoria|".length) } : null }));
   const porJuez = (asuntos ?? []).filter((a) => a.estado === "hecho" && !a.pagado).map((a) => ({ id: a.id, titulo: a.titulo, detalle: a.nota, quien: JUECES[a.juez], dia: a.fecha ?? null, orden: a.fecha ?? "", deshacer: null }));
   return [...pagos, ...categorias, ...porJuez].sort((a, b) => b.orden.localeCompare(a.orden)).map(({ orden, ...h }) => h);
 }

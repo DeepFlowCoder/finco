@@ -3,9 +3,10 @@
 // It opens the ledger only to read, to know who holds each account.
 import { leerPersonas } from "../hogar-disco.mjs";
 import { dirDelHogar } from "../acciones/aparatos.mjs";
-import { anotarHecha, leerHechas } from "../tarjetas-hechas.mjs";
+import { anotarHecha, leerHechas, quitarHecha } from "../tarjetas-hechas.mjs";
 import { hoyLocal } from "../fecha-local.mjs";
-import { abrirLedgerLectura, leerTarjetas, leerPrestamos, leerParticipantes } from "../ledger.mjs";
+import { abrirLedgerLectura, leerTarjetas, leerPrestamos, leerParticipantes, leerCuentas } from "../ledger.mjs";
+import { normalizarEtiqueta } from "../identidad-entidad.mjs";
 import { mapaDeTitulares } from "./tarjetas.mjs";
 
 /** Every installation holds ONE household; what people call it is the owner's name, because nothing else is recorded. */
@@ -46,6 +47,12 @@ export function anotarResuelta(ctx, { tipo, id, titulo, marca }) {
   return anotarHecha(dir, { tipo, id, titulo, quien: nombre, persona, en: ahora.toISOString().replace(/\.\d+Z$/, "Z"), dia: ctx.hoy ?? hoyLocal(), ...(marca !== undefined ? { marca } : {}) });
 }
 
+/** Takes a card's entry off «Hechas» when its answer was undone. */
+export function retirarResuelta(ctx, { tipo, id }) {
+  const dir = carpetaDelHogar(ctx);
+  return dir ? quitarHecha(dir, { tipo, id }) : false;
+}
+
 export const hechasDelHogar = (ctx) => { const dir = carpetaDelHogar(ctx); return dir ? leerHechas(dir) : { ok: false }; };
 
 /** The declared holder of each card and loan, or null when the ledger cannot be read: then every payment says it has no declared holder. */
@@ -57,3 +64,19 @@ export function titularesDe(rutaDb) {
   } catch { return null; } finally { db?.close(); }
 }
 
+
+/**
+ * How each account is written on the ledger, by `entidad|etiqueta normalizada`: the coverage judge names an account by its
+ * identity (lowercase), and a person reads the name they gave it. An unreadable ledger gives an empty map and the identity is said.
+ */
+export function nombresDeCuentas(rutaDb) {
+  let db;
+  try {
+    db = abrirLedgerLectura(rutaDb);
+    const m = new Map();
+    for (const [entidad, filas] of [["tarjeta", leerTarjetas(db)], ["prestamo", leerPrestamos(db)], ["cuenta", leerCuentas(db)]]) {
+      for (const f of filas ?? []) m.set(`${entidad}|${normalizarEtiqueta(f.etiqueta)}`, f.etiqueta);
+    }
+    return m;
+  } catch { return new Map(); } finally { db?.close(); }
+}

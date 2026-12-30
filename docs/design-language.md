@@ -86,7 +86,9 @@ mould in the page's first comment when you add one, and let the rules in the nex
   or a matter's preview awaits confirmation, only its save button is filled. Otherwise, while the guided start is
   unfinished, its next step holds the filled button. The matters and guided steps remain available.
 - **Cards.** The phone's entry, «Tus tarjetas» (`scripts/lib/app-local/pantallas/tarjetas.mjs`). One card per matter the
-  judges raise, uncapped: due dates first, then «Decide tú», then notices. A card holds, top to bottom, its state and its
+  judges raise, uncapped, in two lanes under a two-button switch that shows each count: «Te esperan» (dated or blocking:
+  due dates first, then notices) and «Ratos libres» (no date: uncategorized expenses, which add the household's two
+  marks, and older missing statements; «Saltar» sends a card to the end). A card holds, top to bottom, its state and its
   judge, the title, the figure with its source, whom it waits for («Espera a <name>» or «Cuenta del hogar») and its
   actions with the one filled button last. One card shows at a time with «1 de N» and previous/next links, or a list;
   «Hechas» keeps what was resolved, who did it and «Deshacer» where the act allows. The read role sees the same cards

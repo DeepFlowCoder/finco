@@ -38,6 +38,7 @@ const tarjetasDe = (html) => [...html.matchAll(/<article class="tj-tarjeta" data
 const ocultos = (f) => Object.fromEntries([...f.matchAll(/<input type="hidden" name="([^"]*)" value="([^"]*)">/g)].map((m) => [desescapar(m[1]), desescapar(m[2])]));
 const formas = (html) => [...html.matchAll(/<form class="pd-acto" method="post" action="([^"]+)">([\s\S]*?)<\/form>/g)].map((m) => ({ accion: m[1], campos: ocultos(m[2]) }));
 const lista = { vista: "lista" };
+const ratos = { vista: "lista", c: "ratos" };
 
 function confirmarDosPendientes(rutas) {
   const est = reclasificar.ver(leerInsumos(rutas, { hoy: HOY }).insumos, filtrosDeCola("pendientes"));
@@ -45,22 +46,21 @@ function confirmarDosPendientes(rutas) {
   assert.equal(reclasificar.aplicar(plan, { token: plan.token }).ok, true);
 }
 
-test("the page lists every open matter with no cap of 3, due dates first, then «Decide tú», then notices", async () => {
+test("the page lists every open matter with no cap of 3 across its two lanes: dated first, then notices; the doubtful category is a free moment", async () => {
   await conHogar(({ rutas, app }) => {
     confirmarDosPendientes(rutas);
     const r = app()("GET", RUTAS.tarjetas, {}, lista);
     assert.equal(r.codigo, 200, r.cuerpo.slice(0, 300));
-    const t = tarjetasDe(r.cuerpo);
-    assert.ok(t.length > TOPE_DE_TARJETAS, `the sample home has more than ${TOPE_DE_TARJETAS} cards, the page shows ${t.length}`);
-    const quePiden = t.filter((x) => !/data-estado="aviso"/.test(x.html)).length;
-    assert.ok(quePiden > TOPE_DE_TARJETAS, `${quePiden} cards ask for something; the board would cap them at ${TOPE_DE_TARJETAS}`);
-    const estados = t.map((x) => /data-estado="([^"]+)"/.exec(x.html)[1]);
+    const esperan = tarjetasDe(r.cuerpo);
+    const libres = tarjetasDe(app()("GET", RUTAS.tarjetas, {}, ratos).cuerpo);
+    assert.ok(esperan.length > TOPE_DE_TARJETAS, `the sample home has more than ${TOPE_DE_TARJETAS} waiting cards, the lane shows ${esperan.length}`);
+    const estados = esperan.map((x) => /data-estado="([^"]+)"/.exec(x.html)[1]);
     const ultimaDeAccion = estados.findLastIndex((e) => e !== "aviso");
     assert.ok(estados.indexOf("aviso") > ultimaDeAccion, "every notice comes after every card that asks for something");
-    assert.ok(estados.includes("decide"), "the doubtful category waits as «Decide tú»");
-    const vencen = t.filter((x) => /Paga |Vence /.test(x.html)).map((x) => /<span title="[^"]*">([^<]+)<\/span>/.exec(x.html)?.[1]);
-    assert.ok(vencen.length >= 2);
-    assert.ok(estados.indexOf("decide") > estados.findLastIndex((e, i) => e === "espera" && /Paga /.test(t[i].html)), "due payments come before «Decide tú»");
+    const vence = esperan.findIndex((x) => /Paga /.test(x.html));
+    assert.ok(vence >= 0 && esperan.slice(0, vence).every((x) => /Paga /.test(x.html)), "due payments come first");
+    assert.ok(libres.some((x) => /data-estado="rato"/.test(x.html)), "the doubtful category waits in «Ratos libres»");
+    assert.ok(!esperan.some((x) => /data-estado="rato"/.test(x.html)), "and not in «Te esperan»");
     assert.doesNotMatch(r.cuerpo, /<script/);
   });
 });
@@ -126,7 +126,7 @@ test("the board's headline says what the board says: the day's free amount from 
 test("the read role sees the cards without buttons, not an empty page; the write role keeps them", async () => {
   await conHogar(({ rutas, app }) => {
     confirmarDosPendientes(rutas);
-    const html = app()("GET", RUTAS.tarjetas, {}, lista).cuerpo;
+    const html = app()("GET", RUTAS.tarjetas, {}, ratos).cuerpo;
     const personas = (rol) => [{ login: CUENTA_SINT, persona: "titular", nombre: "Capitán sintético", rol: "capitan" }, { login: "pareja@ejemplo.invalid", persona: "pareja", nombre: "Pareja sintética", rol }];
     const clase = (rol) => (m, r, c) => ({ ok: juzgarPermisoHogar({ login: "pareja@ejemplo.invalid", metodo: m, ruta: r, cuerpo: c }, personas(rol)).ok, clase: claseDeRuta(m, r, c) });
     const lectura = caraDelHogar(html, { persona: { nombre: "Pareja sintética", rol: "lectura" }, clase: clase("lectura") });
@@ -142,7 +142,7 @@ test("a card's act simulates, then saves through the board's own route, comes ba
   await conHogar(({ dir, rutas, app }) => {
     confirmarDosPendientes(rutas);
     const p = app({ quien: "titular:mac" });
-    const [acto] = formas(p("GET", RUTAS.tarjetas, {}, lista).cuerpo).filter((f) => f.accion === RUTAS.decidirSimular);
+    const [acto] = formas(p("GET", RUTAS.tarjetas, {}, ratos).cuerpo).filter((f) => f.accion === RUTAS.decidirSimular);
     assert.equal(acto.campos.desde, "tarjetas", "the button asks for its answer on this page");
     const sim = p("POST", RUTAS.decidirSimular, acto.campos);
     assert.equal(sim.codigo, 200, sim.cuerpo.slice(0, 300));

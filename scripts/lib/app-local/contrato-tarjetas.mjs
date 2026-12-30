@@ -7,6 +7,8 @@ export const RUTAS_TARJETAS = Object.freeze({
   hogares: "/hogares",
 });
 
+/** The two lanes of the page, by the name the link carries (`?c=`). */
+export const CARRILES_DE_TARJETAS = Object.freeze(["esperan", "ratos"]);
 const VISTAS_DE_TARJETAS = Object.freeze(["una", "lista"]);
 const ROLES_DE_HOGAR_APP = Object.freeze(["capitan", "escritura", "lectura"]);
 const ESPERAS = Object.freeze(["persona", "compartida", "por-asignar", "hogar"]);
@@ -19,6 +21,7 @@ function errorDeTarjeta(t, i) {
   if (![t.id, t.fuente, t.etiqueta, t.titulo, t.juez].every(texto)) return `${p}:sin-texto`;
   if (!ESPERAS.includes(t.espera?.estado) || (t.espera.estado === "persona" && !texto(t.espera.persona))) return `${p}:espera-sin-forma`;
   if (!Array.isArray(t.acciones)) return `${p}:sin-acciones`;
+  if (t.clasificar && !(Array.isArray(t.clasificar.opciones) && t.clasificar.opciones.every((o) => texto(o?.id) && texto(o?.nombre)))) return `${p}:clasificar-sin-forma`;
   return null;
 }
 
@@ -30,6 +33,8 @@ export function erroresDeTarjetas(estado) {
     if (!t || typeof t !== "object" || !Array.isArray(t.abiertas) || !Array.isArray(t.hechas)) return ["tarjetas:sin-forma"];
     if (!VISTAS_DE_TARJETAS.includes(t.vista)) e.push("tarjetas:vista");
     if (!Number.isInteger(t.indice) || t.indice < 0) e.push("tarjetas:indice");
+    if (!CARRILES_DE_TARJETAS.includes(t.carril)) e.push("tarjetas:carril");
+    if (!CARRILES_DE_TARJETAS.every((c) => Number.isInteger(t.conteos?.[c]) && t.conteos[c] >= 0)) e.push("tarjetas:conteos");
     if (!texto(t.hogar)) e.push("tarjetas:hogar");
     if (!ROLES_DE_HOGAR_APP.includes(t.rol)) e.push("tarjetas:rol");
     t.abiertas.forEach((x, i) => { const m = errorDeTarjeta(x, i); if (m) e.push(m); });

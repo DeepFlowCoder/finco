@@ -227,7 +227,7 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/escenario.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["CUBETAS_DE_BAJA","leerVariables","variablesMovidas","historialConBajas"] },
   { archivo: "scripts/lib/escritura-real.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["MOTIVO_DB_SIN_STORE","MOTIVO_STORE_SIN_DB","motivoDePar"] },
   { archivo: "scripts/lib/etiquetas.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["VERSION"] },
-  { archivo: "scripts/lib/etiquetas.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["indexar","validarMarca","resumenDeEtiquetas"] },
+  { archivo: "scripts/lib/etiquetas.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["validarMarca","resumenDeEtiquetas"] },
   { archivo: "scripts/lib/extraer-paginas.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["ordenNatural","binarioPresente","idiomasTesseract","LECTURA_DEFAULT","argsTesseract","NIVEL_VISION_DEFAULT","FUENTE_VISION","binarioVision","LIMITES_IDENTIFICACION","MOTORES_DE_RECORTE","ventanaDeRecorte","aPuntosDePagina"] },
   { archivo: "scripts/lib/fila-reconstruida.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["GLOSAS_DE_RECONSTRUCCION","glosaDeReconstruccion"] },
   { archivo: "scripts/lib/fila-reconstruida.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["IMPORTE_POR","RESTO_POR"] },
