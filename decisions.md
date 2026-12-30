@@ -1080,3 +1080,25 @@ the app (a page that is not the door's would run inside finco's window).
 **Origin of the link rule:** that plan sent a tapped https link to Safari. Handing it to iOS instead, which opens it in
 the person's chosen browser or in the app that claims the link, was settled during the change's independent review by
 an automatic decision setting, which applied the review's recommended answer; the captain did not choose it.
+
+## FC-Entry 156 — «Cancelar» after «Entrar» leaves at once, and a close the app cannot confirm leaves a notice
+
+**Amends:** FC-Entry 155, which did not say what the iPhone app does when the person leaves after «Entrar», before the
+door's answer says whether it opened a session. The door's rules do not change.
+
+«Cancelar» on the entry page goes back to the pairing screen at once, even after «Entrar» was sent. The entry left stays
+alive off screen until the door's answer arrives, for at most 90 seconds: a session that answer brings is closed at the
+door with the app's own «Salir», as a session the Keychain does not take is, and a refusal ends it quietly. When the app
+cannot confirm such a close (the door refused or did not answer «Salir», or no answer it could read came back), it keeps
+a notice above every screen until the person reads it, without replacing a newer attempt. The notice names the Mac and
+the time «Entrar» left, on the iPhone's clock with its zone, and says that «Aparatos» writes «Emparejado» on the Mac's
+clock. It says to revoke a browser row only when it is the only one paired at that moment, and to revoke none when it
+cannot be told apart, since a session nobody uses ends by itself. The notice is kept before «Salir» is sent and when the
+entry is left, so it outlives the app ending, and it carries no cookie. It may sometimes name a session the door did
+close, when the answer that would have said so never reached the iPhone.
+
+Rejected: waiting for the door's answer, or a short deadline, before another entry may open (fewer notices, but leaving
+is delayed), and leaving with nothing kept (the door could keep a session no app holds, and nobody would be told).
+
+**Origin:** this answer was settled during the change's independent review by an automatic decision setting, which
+applied the review's recommended answer; the captain did not choose it.
