@@ -9,7 +9,7 @@
 #
 # What it never does: use a secret (the only token is the run's GITHUB_TOKEN, read-only), sign with an account or
 # certificate, or open real data (the household is invented and lives in a temporary folder). The journey's screenshots
-# and the app switcher's picture are uploaded as an artifact.
+# and the app switcher's pictures are uploaded as an artifact; once the journey passes, each one it names must be there.
 #
 # Every action is pinned by its full commit SHA (pinned-actions.test.mjs); Node is major 26, never `latest`; Xcode and
 # the simulator's iOS are pinned by version. There is no `paths:` filter: a filtered check does not run and reads as
@@ -79,6 +79,8 @@ jobs:
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b
+          # The blank cover is the system background, white in light appearance (tests/herramientas/blank-cover.mjs).
+          xcrun simctl ui "$UDID" appearance light
           xcrun simctl spawn "$UDID" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
           xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit.enrollmentChanged
 
@@ -114,6 +116,7 @@ jobs:
 
       - name: Journey
         run: |
+          set -o pipefail
           export TEST_RUNNER_FINCO_CONTROL_PORT="$CONTROL_PORT"
           xcodebuild test-without-building -project ios/Finco.xcodeproj -scheme Finco \
             -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" -only-testing:FincoUITests \
@@ -133,6 +136,24 @@ jobs:
           for node in json.load(sys.stdin).get("testNodes", []):
               walk(node, [])
           ' || true
+
+      - name: The journey ran once and passed
+        # A run that matched no test, or skipped it, would leave xcodebuild green.
+        run: |
+          set -o pipefail
+          xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/Journey.xcresult" | python3 -c '
+          import json, sys
+          cases = []
+          def walk(node):
+              if node.get("nodeType") == "Test Case":
+                  cases.append((node.get("name", "").removesuffix("()"), node.get("result")))
+              for child in node.get("children", []):
+                  walk(child)
+          for node in json.load(sys.stdin).get("testNodes", []):
+              walk(node)
+          print("test cases:", cases)
+          sys.exit(0 if cases == [("testPairUnlockUseAndPairAgain", "Passed")] else 1)
+          '
 
       - name: A Release build allows http only to ts.net names, keeps no test switch and links only the system
         run: |
@@ -168,6 +189,31 @@ jobs:
             --output-path "$RUNNER_TEMP/journey" || true
           xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/journey/final.png" || true
           tail -n 60 "$RUNNER_TEMP/journey/test-host.log" || true
+
+      - name: Every picture the journey names is kept
+        # Runs only when the journey passed: then each screenshot it takes by name, and the app switcher's picture over
+        # the scanner, the board and the file picker, must be in the artifact.
+        run: |
+          python3 - "$RUNNER_TEMP/journey" <<'PY'
+          import json, os, sys
+          folder = sys.argv[1]
+          want = ("01-pair 02-scanner 03-entry 04-locked-while-pairing 05-face-not-matched 06-face-cancelled 07-board "
+                  "08-locked-on-start 09-outage-door-stopped 10-outage-refused 11-connecting 12-outage-timeout "
+                  "13-statements 14-picker 15-picker-file 16-statement-sent 17-signed-out 18-entry-refused "
+                  "19-paired-by-code 20-pair-again 21-paired-again 22-locked-after-five-minutes").split()
+          kept = [(a.get("suggestedHumanReadableName", ""), a.get("exportedFileName", ""))
+                  for test in json.load(open(os.path.join(folder, "manifest.json")))
+                  for a in test.get("attachments", [])]
+          def there(file):
+              path = os.path.join(folder, file)
+              return bool(file) and os.path.isfile(path) and os.path.getsize(path) > 0
+          missing = [name for name in want
+                     if not any(shown[len(name):len(name) + 1] in ("_", ".") and shown.startswith(name) and there(file)
+                                for shown, file in kept)]
+          missing += [f"switcher-{n}.png" for n in (1, 2, 3) if not there(f"switcher-{n}.png")]
+          print(f"{len(want)} named screenshots and 3 app switcher pictures:", "missing " + ", ".join(missing) if missing else "all kept")
+          sys.exit(1 if missing else 0)
+          PY
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

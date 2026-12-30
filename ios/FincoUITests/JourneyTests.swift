@@ -1,224 +1,265 @@
 import Darwin
-import Network
 import XCTest
 
 /// The iPhone app against finco's real phone door on the CI runner, over an invented household
 /// (tests/herramientas/iphone-test-host.mjs, which also stands in for `tailscale serve` on the Mac's invented tailnet
-/// name): pair with the «Aparatos» QR, the Face ID rules, the app switcher's cover, «Tu Mac no contesta», a link inside
-/// the door and its file field, pairing again by code after «Aparatos» revokes the app, and five minutes away. One
-/// journey, because a pairing is single-use and every later step needs the paired app.
+/// name): pair with the «Aparatos» QR, the Face ID rules, the app switcher's cover over the scanner, the board and the
+/// file picker, «Tu Mac no contesta», a link inside the door and its file field, «Salir», a code the door refuses,
+/// pairing by code, pairing again after «Aparatos» revokes the app, and five minutes away. One journey, because a
+/// pairing is single-use and every later step needs the paired app.
 ///
 /// Whether Face ID was asked is read from the app's own count, which the test build draws invisibly: the simulator
-/// answers a prompt faster than the lock screen can be seen.
+/// answers a prompt faster than the lock screen can be seen. `.github/workflows/ios.yml` requires every picture this
+/// journey keeps by name once it passes.
+@MainActor
 final class JourneyTests: XCTestCase {
     private let launch = ["-FincoUITest", "-AppleLanguages", "(es)", "-AppleLocale", "es_MX"]
-    private let app = XCUIApplication()
+    private var app: XCUIApplication!
     private var control: Control!
 
     private var board: XCUIElement { app.webViews.links["Mandar estado"].firstMatch }
     private var lockScreen: XCUIElement { app.descendants(matching: .any)["lock-screen"] }
     private var outage: XCUIElement { app.staticTexts["outage-title"] }
+    private var pairTitle: XCUIElement { app.staticTexts["pair-title"] }
+    private var enter: XCUIElement { app.webViews.buttons["Entrar"].firstMatch }
 
-    override func setUpWithError() throws {
+    func testPairUnlockUseAndPairAgain() async throws {
         // A failed check lets the later steps still run and report; each step past pairing opens the board itself.
         continueAfterFailure = true
-        let port = ProcessInfo.processInfo.environment["FINCO_CONTROL_PORT"].flatMap(UInt16.init)
+        let port = ProcessInfo.processInfo.environment["FINCO_CONTROL_PORT"].flatMap(Int.init)
         control = Control(port: try XCTUnwrap(port, "the CI step passes FINCO_CONTROL_PORT"))
+        app = XCUIApplication()
+
+        let qr = try XCTUnwrap(try await control.get("/pair")["url"] as? String, "«Aparatos» gives the QR's text")
+        try await pairWithTheQR(qr)
+        everyStartAsksFaceID()
+        try await theSwitcherShowsTheCoverOverTheBoard()
+        try await aMacThatDoesNotAnswer()
+        try await aDoorLinkAndItsFileField()
+        try await signingOutAndPairingByCode()
+        try await revokedInAparatos(host: URL(string: qr)?.host)
+        try await fiveMinutesAway()
     }
 
-    func testPairUnlockUseAndPairAgain() throws {
-        let pairing = try control.get("/pair")
-        let qr = try XCTUnwrap(pairing["url"] as? String, "«Aparatos» gives the QR's text")
+    // MARK: steps
 
-        try XCTContext.runActivity(named: "Pair with the «Aparatos» QR; Face ID reads the session back") { _ in
-            app.launchArguments = launch + ["-FincoUITestQR", qr]
-            app.launch()
-            XCTAssertTrue(app.staticTexts["pair-title"].waitForExistence(timeout: 30), "a new install opens on the pairing screen")
-            keep("1-pair")
-            app.buttons["scan-button"].tap()
-            let enter = app.webViews.buttons["Entrar"].firstMatch
-            XCTAssertTrue(enter.waitForExistence(timeout: 30), "the QR opens the door's entry page inside the app")
-            keep("2-entry")
-            enter.tap()
-            XCTAssertTrue(waitAsks(1, timeout: 30), "storing the door's session asks Face ID to read it back")
-            XCTAssertTrue(lockScreen.exists, "the lock screen shows while Face ID is asked")
-            XCTAssertEqual(app.webViews.count, 0, "no page shows while Face ID is asked")
+    private func pairWithTheQR(_ qr: String) async throws {
+        app.launchArguments = launch + ["-FincoUITestQR", qr]
+        app.launch()
+        XCTAssertTrue(pairTitle.waitForExistence(timeout: 30), "a new install opens on the pairing screen")
+        keep("01-pair")
+        app.buttons["scan-button"].tap()
+        let scan = app.buttons["test-scan"]
+        XCTAssertTrue(scan.waitForExistence(timeout: 10), "«Escanear el código» opens the scanner")
+        keep("02-scanner")
+        try await expectCoverInTheSwitcher("the scanner")
+        XCTAssertTrue(scan.waitForExistence(timeout: 10), "coming back finds the scanner open")
+        scan.tap()
+        XCTAssertTrue(enter.waitForExistence(timeout: 30), "the QR opens the door's entry page inside the app")
+        keep("03-entry")
+        enter.tap()
+        XCTAssertTrue(waitAsks(1, timeout: 30), "storing the door's session asks Face ID to read it back")
+        XCTAssertTrue(lockScreen.exists, "the lock screen shows while Face ID is asked")
+        XCTAssertEqual(app.webViews.count, 0, "no page shows while Face ID is asked")
+        keep("04-locked-while-pairing")
 
-            Self.post("com.apple.BiometricKit_Sim.pearl.nomatch")
-            Thread.sleep(forTimeInterval: 3)
-            keep("3-face-not-matched")
-            XCTAssertEqual(app.webViews.count, 0, "a face that does not match opens no page")
-            XCTAssertTrue(lockScreen.exists, "a face that does not match leaves the app locked")
-            let refused = app.staticTexts["lock-message"]
-            if !refused.waitForExistence(timeout: 5) {
-                if let cancel = systemElement(NSPredicate(format: "label IN %@", ["Cancelar", "Cancel"]), of: .button, timeout: 20) {
-                    cancel.tap()
-                } else {
-                    attachTree("3b-no-cancel-button")
-                    XCTFail("the system's Face ID prompt offers no Cancelar after a face that does not match")
-                }
+        Self.post("com.apple.BiometricKit_Sim.pearl.nomatch")
+        try await Task.sleep(for: .seconds(3))
+        keep("05-face-not-matched")
+        XCTAssertEqual(app.webViews.count, 0, "a face that does not match opens no page")
+        XCTAssertTrue(lockScreen.exists, "a face that does not match leaves the app locked")
+        let refused = app.staticTexts["lock-message"]
+        if !refused.waitForExistence(timeout: 5) {
+            if let cancel = systemElement(NSPredicate(format: "label IN %@", ["Cancelar", "Cancel"]), of: .button, timeout: 20) {
+                cancel.tap()
+            } else {
+                attachTree("05b-no-cancel-button")
+                XCTFail("the system's Face ID prompt offers no Cancelar after a face that does not match")
             }
-            XCTAssertTrue(refused.waitForExistence(timeout: 20), "a cancelled Face ID says so on the lock screen")
-            XCTAssertEqual(asks(), 1, "a cancelled Face ID is not asked again by itself")
-            XCTAssertEqual(app.webViews.count, 0, "a cancelled Face ID opens no page")
-            keep("4-face-cancelled")
-            app.buttons["unlock-button"].tap()
-            XCTAssertTrue(waitAsks(2, timeout: 30), "«Abrir con Face ID» asks again")
-            XCTAssertTrue(matchFace(until: board, timeout: 90), "a matching face opens the board inside the app")
-            keep("5-board")
-            let rows = try devices()
-            XCTAssertEqual(rows.filter { $0["estado"] as? String == "viva" }.count, 1, "«Aparatos» lists the app as one live browser: \(rows)")
         }
+        XCTAssertTrue(refused.waitForExistence(timeout: 20), "a cancelled Face ID says so on the lock screen")
+        XCTAssertEqual(asks(), 1, "a cancelled Face ID is not asked again by itself")
+        XCTAssertEqual(app.webViews.count, 0, "a cancelled Face ID opens no page")
+        keep("06-face-cancelled")
+        app.buttons["unlock-button"].tap()
+        XCTAssertTrue(waitAsks(2, timeout: 30), "«Abrir con Face ID» asks again")
+        XCTAssertTrue(matchFace(until: board, timeout: 90), "a matching face opens the board inside the app")
+        keep("07-board")
+        let rows = try await devices()
+        XCTAssertEqual(rows.filter { $0["estado"] as? String == "viva" }.count, 1, "«Aparatos» lists the app as one live browser: \(rows)")
+    }
 
-        XCTContext.runActivity(named: "Every start asks Face ID before any page") { _ in
-            app.terminate()
-            app.launchArguments = launch
-            app.launch()
-            XCTAssertTrue(waitAsks(1, timeout: 30), "opening the app asks Face ID")
-            XCTAssertTrue(lockScreen.exists, "the lock screen shows first")
-            XCTAssertEqual(app.webViews.count, 0, "no page before Face ID passes")
-            keep("6-locked-on-start")
-            XCTAssertTrue(matchFace(until: board, timeout: 90), "Face ID opens the board")
-        }
+    private func everyStartAsksFaceID() {
+        relaunch()
+        XCTAssertTrue(waitAsks(1, timeout: 30), "opening the app asks Face ID")
+        XCTAssertTrue(lockScreen.exists, "the lock screen shows first")
+        XCTAssertEqual(app.webViews.count, 0, "no page before Face ID passes")
+        keep("08-locked-on-start")
+        XCTAssertTrue(matchFace(until: board, timeout: 90), "Face ID opens the board")
+    }
 
-        try XCTContext.runActivity(named: "The app switcher keeps a blank cover, and a short trip does not ask again") { _ in
-            guard openBoard() else { return }
-            let before = asks()
-            _ = try control.get("/switcher/mark")
-            XCUIDevice.shared.press(.home)
-            let picture = try control.get("/switcher")
-            XCTAssertEqual(picture["found"] as? Bool, true, "iOS saved the app's picture for the app switcher")
-            XCTAssertEqual(picture["uniform"] as? Bool, true, "the app switcher's picture is one blank color: \(picture)")
-            app.activate()
-            XCTAssertTrue(board.waitForExistence(timeout: 20), "coming back soon shows the same board")
-            XCTAssertEqual(asks(), before, "a trip under five minutes does not ask Face ID")
-        }
+    private func theSwitcherShowsTheCoverOverTheBoard() async throws {
+        guard openBoard() else { return }
+        let before = asks()
+        try await expectCoverInTheSwitcher("the board")
+        XCTAssertTrue(board.waitForExistence(timeout: 20), "coming back soon shows the same board")
+        XCTAssertEqual(asks(), before, "a trip under five minutes does not ask Face ID")
+    }
 
-        try XCTContext.runActivity(named: "A Mac that does not answer shows «Tu Mac no contesta»") { _ in
-            guard openBoard() else { return }
-            let before = asks()
-            _ = try control.get("/door/stop")
-            let week = app.webViews.links["Tu semana"].firstMatch
-            XCTAssertTrue(week.waitForExistence(timeout: 10), "the board links «Tu semana»")
-            week.tap()
-            XCTAssertTrue(outage.waitForExistence(timeout: 30), "a stopped door (502 from tailscale serve) shows «Tu Mac no contesta»")
-            XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "outage-check").count, 4,
-                           "the screen lists the four things to check")
-            XCTAssertEqual(app.webViews.count, 0, "no raw error page")
-            keep("7-outage-door-stopped")
+    private func aMacThatDoesNotAnswer() async throws {
+        guard openBoard() else { return }
+        let before = asks()
+        _ = try await control.get("/door/stop")
+        let week = app.webViews.links["Tu semana"].firstMatch
+        XCTAssertTrue(week.waitForExistence(timeout: 10), "the board links «Tu semana»")
+        week.tap()
+        XCTAssertTrue(outage.waitForExistence(timeout: 30), "a stopped door (502 from tailscale serve) shows «Tu Mac no contesta»")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "outage-check").count, 4,
+                       "the screen lists the four things to check")
+        XCTAssertEqual(app.webViews.count, 0, "no raw error page")
+        keep("09-outage-door-stopped")
 
-            _ = try control.get("/tailscale/refuse")
-            app.buttons["retry-button"].tap()
-            Thread.sleep(forTimeInterval: 2)
-            XCTAssertTrue(outage.waitForExistence(timeout: 30), "a refused connection, as with Tailscale off, shows it too")
-            keep("8-outage-refused")
+        _ = try await control.get("/tailscale/refuse")
+        app.buttons["retry-button"].tap()
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertTrue(outage.waitForExistence(timeout: 30), "a refused connection, as with Tailscale off, shows it too")
+        keep("10-outage-refused")
 
-            _ = try control.get("/tailscale/hang")
-            app.buttons["retry-button"].tap()
-            XCTAssertTrue(app.descendants(matching: .any)["connecting"].waitForExistence(timeout: 5), "trying again waits for the Mac")
-            XCTAssertTrue(outage.waitForExistence(timeout: 40), "a Mac that never answers shows it after the timeout")
-            keep("9-outage-timeout")
+        _ = try await control.get("/tailscale/hang")
+        app.buttons["retry-button"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["connecting"].waitForExistence(timeout: 5), "trying again waits for the Mac")
+        keep("11-connecting")
+        XCTAssertTrue(outage.waitForExistence(timeout: 40), "a Mac that never answers shows it after the timeout")
+        keep("12-outage-timeout")
 
-            _ = try control.get("/tailscale/pass")
-            _ = try control.get("/door/start")
-            app.buttons["retry-button"].tap()
-            XCTAssertTrue(board.waitForExistence(timeout: 30), "trying again with the door back opens the board")
-            XCTAssertEqual(asks(), before, "trying again does not ask Face ID")
-        }
+        _ = try await control.get("/tailscale/pass")
+        _ = try await control.get("/door/start")
+        app.buttons["retry-button"].tap()
+        XCTAssertTrue(board.waitForExistence(timeout: 30), "trying again with the door back opens the board")
+        XCTAssertEqual(asks(), before, "trying again does not ask Face ID")
+    }
 
-        try XCTContext.runActivity(named: "A door link opens inside the app, and its file field sends an invented PDF") { _ in
-            guard openBoard() else { return }
-            board.tap()
-            XCTAssertTrue(app.webViews.staticTexts["Tus estados de cuenta"].firstMatch.waitForExistence(timeout: 30),
-                          "«Mandar estado» opens «Tus estados de cuenta» inside the app")
-            XCTAssertNotEqual(XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").state, .runningForeground,
-                              "a door page never goes to Safari")
-            keep("10-statements")
-            let field = app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'PDF' OR label CONTAINS[c] 'archivo' OR label CONTAINS[c] 'file'")).firstMatch
-            XCTAssertTrue(reveal(field), "the page shows its file field")
-            field.tap()
-            // A web file field may first offer a menu; with only PDFs accepted it may open the picker at once.
-            systemElement(NSPredicate(format: "label IN %@", ["Elegir archivos", "Seleccionar archivos", "Explorar archivos",
-                                                              "Choose Files", "Elegir archivo", "Choose File"]), timeout: 5)?.tap()
-            keep("11-picker")
-            let named = NSPredicate(format: "label BEGINSWITH 'estado-inventado'")
-            var found = systemElement(named, timeout: 10)
-            if found == nil {
-                systemElement(NSPredicate(format: "label IN %@", ["Explorar", "Browse"]), timeout: 10)?.tap()
-                systemElement(NSPredicate(format: "label IN %@", ["En mi iPhone", "On My iPhone"]), timeout: 10)?.tap()
-                found = systemElement(named, timeout: 20)
-            }
-            guard let file = found else {
-                attachTree("12-no-file-in-picker")
-                return XCTFail("the system file picker shows the invented PDF in On My iPhone")
-            }
-            keep("12-picker-file")
-            file.tap()
-            // The field takes several files, so the picker asks to confirm the selection.
-            systemElement(NSPredicate(format: "label IN %@", ["Abrir", "Open"]), of: .button, timeout: 5)?.tap()
-            let send = app.webViews.buttons["Mandar a la Mac"].firstMatch
-            XCTAssertTrue(reveal(send), "back on the page, its send button shows")
-            send.tap()
-            let answer = app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS 'llegó a la bandeja de tu Mac'")).firstMatch
-            XCTAssertTrue(answer.waitForExistence(timeout: 30), "the door answers inside the app that the PDF reached the Mac")
-            keep("13-statement-sent")
-            let received = try control.get("/received")["pdfs"] as? [String] ?? []
-            XCTAssertEqual(received.count, 1, "the household's statements tray holds the PDF: \(received)")
-        }
+    private func aDoorLinkAndItsFileField() async throws {
+        guard openBoard() else { return }
+        board.tap()
+        XCTAssertTrue(app.webViews.staticTexts["Tus estados de cuenta"].firstMatch.waitForExistence(timeout: 30),
+                      "«Mandar estado» opens «Tus estados de cuenta» inside the app")
+        XCTAssertNotEqual(XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").state, .runningForeground,
+                          "a door page never goes to Safari")
+        keep("13-statements")
+        let named = NSPredicate(format: "label BEGINSWITH 'estado-inventado'")
+        guard openPicker(showing: named) != nil else { return }
+        keep("14-picker")
+        try await expectCoverInTheSwitcher("the file picker")
+        // iOS may keep the picker open or close it while the app is away; the PDF is picked from it either way.
+        guard let file = systemElement(named, timeout: 5) ?? openPicker(showing: named) else { return }
+        keep("15-picker-file")
+        file.tap()
+        // The field takes several files, so the picker asks to confirm the selection.
+        systemElement(NSPredicate(format: "label IN %@", ["Abrir", "Open"]), of: .button, timeout: 5)?.tap()
+        let send = app.webViews.buttons["Mandar a la Mac"].firstMatch
+        XCTAssertTrue(reveal(send), "back on the page, its send button shows")
+        send.tap()
+        let answer = app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS 'llegó a la bandeja de tu Mac'")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 30), "the door answers inside the app that the PDF reached the Mac")
+        keep("16-statement-sent")
+        let received = try await control.get("/received")["pdfs"] as? [String] ?? []
+        XCTAssertEqual(received.count, 1, "the household's statements tray holds the PDF: \(received)")
+    }
 
-        try XCTContext.runActivity(named: "Revoked in «Aparatos»: «Empareja este iPhone otra vez», then by code") { _ in
-            let revoked = try control.get("/revoke")["revoked"] as? Int
-            XCTAssertEqual(revoked, 1, "«Aparatos» revokes the app's one browser row")
-            app.terminate()
-            app.launchArguments = launch
-            app.launch()
-            XCTAssertTrue(waitAsks(1, timeout: 30))
-            let title = app.staticTexts["pair-title"]
-            XCTAssertTrue(matchFace(until: title, timeout: 90), "a revoked session leads to the pairing screen")
-            XCTAssertEqual(title.label, "Empareja este iPhone otra vez")
-            XCTAssertTrue(app.buttons["scan-button"].exists, "with «Escanear el código»")
-            let address = app.textFields["address-field"]
-            XCTAssertEqual(address.value as? String, URL(string: qr)?.host, "the Mac's name is already in its field")
-            XCTAssertEqual(app.webViews.count, 0, "no page of the door")
-            keep("14-pair-again")
+    private func signingOutAndPairingByCode() async throws {
+        guard openBoard() else { return }
+        let salir = app.webViews.buttons["Salir"].firstMatch
+        XCTAssertTrue(reveal(salir, towardTheTop: true), "the door's pages offer «Salir»")
+        salir.tap()
+        XCTAssertTrue(pairTitle.waitForExistence(timeout: 30), "«Salir» ends on the app's own pairing screen")
+        XCTAssertEqual(pairTitle.label, "Empareja este iPhone con tu Mac")
+        XCTAssertEqual(app.webViews.count, 0, "not the door's entry page")
+        XCTAssertEqual(try await states(), ["revocada"], "«Salir» closed the app's session at the door")
+        relaunch()
+        XCTAssertTrue(pairTitle.waitForExistence(timeout: 30), "after «Salir» the app starts on the pairing screen")
+        XCTAssertEqual(asks(), 0, "with no pairing kept, nothing asks Face ID")
+        keep("17-signed-out")
 
-            let code = try XCTUnwrap(try control.get("/pair")["code"] as? String)
-            let field = app.textFields["code-field"]
-            field.tap()
-            field.typeText(code.lowercased())
-            app.buttons["open-entry-button"].tap()
-            let enter = app.webViews.buttons["Entrar"].firstMatch
-            XCTAssertTrue(enter.waitForExistence(timeout: 30), "the typed code opens the entry page")
-            enter.tap()
-            XCTAssertTrue(waitAsks(2, timeout: 30))
-            XCTAssertTrue(matchFace(until: board, timeout: 90), "pairing again opens the board")
-            keep("15-paired-again")
-            let rows = try devices().map { $0["estado"] as? String ?? "" }.sorted()
-            XCTAssertEqual(rows, ["revocada", "viva"], "«Aparatos» lists the old row revoked and a new one live")
-        }
+        let code = try XCTUnwrap(try await control.get("/pair")["code"] as? String)
+        typeCode(Self.anotherCode(than: code))
+        XCTAssertTrue(enter.waitForExistence(timeout: 30), "a code of the right shape opens the entry page")
+        enter.tap()
+        let denied = app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS 'No se pudo entrar (codigo-incorrecto)'")).firstMatch
+        XCTAssertTrue(denied.waitForExistence(timeout: 30), "a code the door did not draw shows the door's refusal")
+        keep("18-entry-refused")
+        XCTAssertEqual(asks(), 0, "a refused code asks no Face ID")
+        XCTAssertFalse(board.exists, "a refused code opens no board")
+        XCTAssertEqual(try await states(), ["revocada"], "a refused code opens no session")
+        app.buttons["entry-cancel"].tap()
+        XCTAssertTrue(pairTitle.waitForExistence(timeout: 10), "«Cancelar» goes back to the pairing screen")
 
-        XCTContext.runActivity(named: "Five minutes away asks Face ID again, and the page is gone until it passes") { _ in
-            guard openBoard() else { return }
-            let before = asks()
-            XCUIDevice.shared.press(.home)
-            Thread.sleep(forTimeInterval: 305)
-            app.activate()
-            XCTAssertTrue(waitAsks(before + 1, timeout: 30), "coming back after five minutes asks Face ID again")
-            XCTAssertTrue(lockScreen.exists)
-            XCTAssertEqual(app.webViews.count, 0, "the page is gone while Face ID is asked")
-            keep("16-locked-after-five-minutes")
-            XCTAssertTrue(matchFace(until: board, timeout: 90), "Face ID opens the board again")
-        }
+        typeCode(code)
+        XCTAssertTrue(enter.waitForExistence(timeout: 30), "the right code opens the entry page")
+        enter.tap()
+        XCTAssertTrue(waitAsks(1, timeout: 30), "storing the new session asks Face ID")
+        XCTAssertTrue(matchFace(until: board, timeout: 90), "the right code pairs and opens the board")
+        keep("19-paired-by-code")
+        XCTAssertEqual(try await states(), ["revocada", "viva"], "«Aparatos» lists the signed-out row and a new one live")
+    }
+
+    private func revokedInAparatos(host: String?) async throws {
+        let revoked = try await control.get("/revoke")["revoked"] as? Int
+        XCTAssertEqual(revoked, 1, "«Aparatos» revokes the app's one live browser row")
+        relaunch()
+        XCTAssertTrue(waitAsks(1, timeout: 30))
+        XCTAssertTrue(matchFace(until: pairTitle, timeout: 90), "a revoked session leads to the pairing screen")
+        XCTAssertEqual(pairTitle.label, "Empareja este iPhone otra vez")
+        XCTAssertTrue(app.buttons["scan-button"].exists, "with «Escanear el código»")
+        XCTAssertEqual(app.textFields["address-field"].value as? String, host, "the Mac's name is already in its field")
+        XCTAssertEqual(app.webViews.count, 0, "no page of the door")
+        keep("20-pair-again")
+
+        let code = try XCTUnwrap(try await control.get("/pair")["code"] as? String)
+        typeCode(code)
+        XCTAssertTrue(enter.waitForExistence(timeout: 30), "the typed code opens the entry page")
+        enter.tap()
+        XCTAssertTrue(waitAsks(2, timeout: 30))
+        XCTAssertTrue(matchFace(until: board, timeout: 90), "pairing again opens the board")
+        keep("21-paired-again")
+        XCTAssertEqual(try await states(), ["revocada", "revocada", "viva"], "«Aparatos» lists the old rows revoked and a new one live")
+    }
+
+    private func fiveMinutesAway() async throws {
+        guard openBoard() else { return }
+        let before = asks()
+        XCUIDevice.shared.press(.home)
+        try await Task.sleep(for: .seconds(305))
+        app.activate()
+        XCTAssertTrue(waitAsks(before + 1, timeout: 30), "coming back after five minutes asks Face ID again")
+        XCTAssertTrue(lockScreen.exists)
+        XCTAssertEqual(app.webViews.count, 0, "the page is gone while Face ID is asked")
+        keep("22-locked-after-five-minutes")
+        XCTAssertTrue(matchFace(until: board, timeout: 90), "Face ID opens the board again")
     }
 
     // MARK: helpers
 
-    /// The board, from a new start when the step before left the app elsewhere.
-    private func openBoard() -> Bool {
-        if board.exists { return true }
+    /// Home, the app switcher's picture iOS saved, and back: the picture must be the blank cover.
+    private func expectCoverInTheSwitcher(_ over: String) async throws {
+        _ = try await control.get("/switcher/mark")
+        XCUIDevice.shared.press(.home)
+        let picture = try await control.get("/switcher")
+        XCTAssertEqual(picture["found"] as? Bool, true, "iOS saved the app's picture for the app switcher over \(over)")
+        XCTAssertEqual(picture["covered"] as? Bool, true, "the app switcher's picture over \(over) is the blank cover: \(picture)")
+        app.activate()
+    }
+
+    private func relaunch() {
         app.terminate()
         app.launchArguments = launch
         app.launch()
+    }
+
+    /// The board, from a new start when the step before left the app elsewhere.
+    private func openBoard() -> Bool {
+        if board.exists { return true }
+        relaunch()
         XCTAssertTrue(waitAsks(1, timeout: 30))
         guard matchFace(until: board, timeout: 90) else {
             keep("board-not-opened")
@@ -228,8 +269,52 @@ final class JourneyTests: XCTestCase {
         return true
     }
 
-    private func devices() throws -> [[String: Any]] {
-        try control.get("/devices")["rows"] as? [[String: Any]] ?? []
+    /// Taps the page's file field and returns the invented PDF as the system picker lists it.
+    private func openPicker(showing named: NSPredicate) -> XCUIElement? {
+        let field = app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'PDF' OR label CONTAINS[c] 'archivo' OR label CONTAINS[c] 'file'")).firstMatch
+        guard reveal(field) else {
+            XCTFail("the page shows its file field")
+            return nil
+        }
+        field.tap()
+        // A web file field may first offer a menu; with only PDFs accepted it may open the picker at once.
+        systemElement(NSPredicate(format: "label IN %@", ["Elegir archivos", "Seleccionar archivos", "Explorar archivos",
+                                                          "Choose Files", "Elegir archivo", "Choose File"]), timeout: 5)?.tap()
+        if let found = systemElement(named, timeout: 10) { return found }
+        systemElement(NSPredicate(format: "label IN %@", ["Explorar", "Browse"]), timeout: 10)?.tap()
+        systemElement(NSPredicate(format: "label IN %@", ["En mi iPhone", "On My iPhone"]), timeout: 10)?.tap()
+        if let found = systemElement(named, timeout: 20) { return found }
+        attachTree("no-file-in-picker")
+        XCTFail("the system file picker shows the invented PDF in On My iPhone")
+        return nil
+    }
+
+    /// The code into its field, replacing whatever it held, and «Abrir la entrada».
+    private func typeCode(_ code: String) {
+        let field = app.textFields["code-field"]
+        field.tap()
+        if let held = field.value as? String, !held.isEmpty, held != field.placeholderValue {
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: held.count))
+        }
+        field.typeText(code.lowercased())
+        app.buttons["open-entry-button"].tap()
+    }
+
+    /// A code of the door's shape that is not the one it drew: its first character moved one place in the alphabet.
+    private static func anotherCode(than code: String) -> String {
+        let alphabet = Array("ABCDEFGHJKMNPQRSTUVWXYZ23456789")
+        let letters = Array(code.uppercased().filter { $0 != "-" && $0 != " " })
+        guard let first = letters.first, let at = alphabet.firstIndex(of: first) else { return code + "X" }
+        return String([alphabet[(at + 1) % alphabet.count]] + letters.dropFirst())
+    }
+
+    private func devices() async throws -> [[String: Any]] {
+        try await control.get("/devices")["rows"] as? [[String: Any]] ?? []
+    }
+
+    /// «Aparatos»' browser rows by state, sorted.
+    private func states() async throws -> [String] {
+        try await devices().map { $0["estado"] as? String ?? "" }.sorted()
     }
 
     /// The app's own count of Face ID requests this launch.
@@ -266,8 +351,8 @@ final class JourneyTests: XCTestCase {
     /// Something the system draws (the Face ID prompt, the file picker) in the app or over it, once it can be tapped.
     private func systemElement(_ predicate: NSPredicate, of type: XCUIElement.ElementType = .any,
                                timeout: TimeInterval) -> XCUIElement? {
-        let places = [app, XCUIApplication(bundleIdentifier: "com.apple.springboard"),
-                      XCUIApplication(bundleIdentifier: "com.apple.CoreAuthUI")]
+        let places: [XCUIApplication] = [app, XCUIApplication(bundleIdentifier: "com.apple.springboard"),
+                                         XCUIApplication(bundleIdentifier: "com.apple.CoreAuthUI")]
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
             for place in places {
@@ -279,11 +364,11 @@ final class JourneyTests: XCTestCase {
         return nil
     }
 
-    /// Scrolls the page until `element` can be tapped.
-    private func reveal(_ element: XCUIElement) -> Bool {
+    /// Scrolls the page until `element` can be tapped: down the page, or back toward its top.
+    private func reveal(_ element: XCUIElement, towardTheTop: Bool = false) -> Bool {
         guard element.waitForExistence(timeout: 20) else { return false }
         for _ in 0..<8 where !element.isHittable {
-            app.webViews.firstMatch.swipeUp()
+            if towardTheTop { app.webViews.firstMatch.swipeDown() } else { app.webViews.firstMatch.swipeUp() }
         }
         return element.isHittable
     }
@@ -307,82 +392,23 @@ final class JourneyTests: XCTestCase {
     }
 }
 
-/// The test host's control door on the runner's loopback, read as JSON. A plain HTTP/1.0 GET over Network: App
-/// Transport Security has judged a bare IP address differently across iOS versions, and this connection is no part of
-/// what the journey tests.
+/// The test host's control door on the runner's loopback, read as JSON. `localhost` is a local name, which the test
+/// runner's own App Transport Security allows over http (NSAllowsLocalNetworking in its Info.plist, ios/project.yml);
+/// finco's app allows no such name.
 struct Control {
-    let port: UInt16
+    let port: Int
 
-    func get(_ path: String, timeout: TimeInterval = 120) throws -> [String: Any] {
-        let reply = Reply()
-        let connection = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
-        connection.stateUpdateHandler = { state in
-            switch state {
-            case .ready:
-                connection.send(content: Data("GET \(path) HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n".utf8),
-                                completion: .contentProcessed { error in if let error { reply.finish(error) } })
-                Self.receive(connection, into: reply)
-            case .failed(let error), .waiting(let error):
-                reply.finish(error)
-            default:
-                break
-            }
-        }
-        connection.start(queue: .global())
-        let finished = reply.done.wait(timeout: .now() + timeout) == .success
-        connection.cancel()
-        guard finished else { throw ControlError.noAnswer(path) }
-        let (data, error) = reply.result
-        if let error { throw error }
-        guard let split = data.range(of: Data("\r\n\r\n".utf8)),
-              let head = String(data: data[..<split.lowerBound], encoding: .utf8) else { throw ControlError.notHTTP(path) }
-        let body = data[split.upperBound...]
-        guard head.hasPrefix("HTTP/1.1 200") || head.hasPrefix("HTTP/1.0 200") else {
-            throw ControlError.refused(path, String(decoding: body, as: UTF8.self))
-        }
-        guard let json = try JSONSerialization.jsonObject(with: body) as? [String: Any] else { throw ControlError.notHTTP(path) }
+    func get(_ path: String, timeout: TimeInterval = 120) async throws -> [String: Any] {
+        let url = try XCTUnwrap(URL(string: "http://localhost:\(port)\(path)"))
+        let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: timeout))
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else { throw ControlError.refused(path, status, String(decoding: data, as: UTF8.self)) }
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ControlError.notJSON(path) }
         return json
-    }
-
-    private static func receive(_ connection: NWConnection, into reply: Reply) {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, complete, error in
-            if let data { reply.append(data) }
-            if let error { return reply.finish(error) }
-            if complete { return reply.finish(nil) }
-            receive(connection, into: reply)
-        }
     }
 }
 
 enum ControlError: Error {
-    case noAnswer(String)
-    case notHTTP(String)
-    case refused(String, String)
-}
-
-/// What the connection's callbacks, on Network's own queue, hand back to the waiting test.
-private final class Reply: @unchecked Sendable {
-    let done = DispatchSemaphore(value: 0)
-    private let lock = NSLock()
-    private var data = Data()
-    private var error: Error?
-    private var finished = false
-
-    func append(_ more: Data) {
-        lock.withLock { data.append(more) }
-    }
-
-    func finish(_ failure: Error?) {
-        let first = lock.withLock { () -> Bool in
-            guard !finished else { return false }
-            finished = true
-            error = failure
-            return true
-        }
-        if first { done.signal() }
-    }
-
-    var result: (Data, Error?) {
-        lock.withLock { (data, error) }
-    }
+    case refused(String, Int, String)
+    case notJSON(String)
 }

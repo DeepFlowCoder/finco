@@ -56,7 +56,13 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.deepflowcoder.finco.uitests
-        GENERATE_INFOPLIST_FILE: YES
+        GENERATE_INFOPLIST_FILE: NO
+    info:
+      path: Generated/UITests-Info.plist
+      properties:
+        # The journey's test runner, never the app: it drives the test host's control door at localhost over http.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
 schemes:
   Finco:
     build:

@@ -16,7 +16,8 @@
 //   /revoke                 «Aparatos» revokes every live browser row: { revoked }
 //   /door/stop, /door/start the door process itself; the stand-in answers 502 while it is down
 //   /tailscale/pass | refuse | hang   the stand-in forwards, refuses connections (Tailscale off) or never answers
-//   /switcher/mark, /switcher         the app switcher's picture of the app, saved after the mark: { uniform, share }
+//   /switcher/mark, /switcher         the app switcher's picture of the app, saved after the mark, judged by
+//                                     blank-cover.mjs: { found, covered, differing, box, picture }
 //   /received               the PDFs that reached the household's statements tray: { pdfs }
 //
 //   node tests/herramientas/iphone-test-host.mjs --control-port 18094 --simulator <udid> --artifacts <folder>
@@ -30,6 +31,7 @@ import { join } from "node:path";
 import { once } from "node:events";
 
 import { parseArgsCLI } from "../../scripts/lib/cli-args.mjs";
+import { judgeCover } from "./blank-cover.mjs";
 
 const BANDERAS = new Set(["control-port", "simulator", "artifacts"]);
 const APP = "io.github.deepflowcoder.finco";
@@ -218,30 +220,6 @@ function newestFile(folder, after) {
   return newest;
 }
 
-/**
- * How much of a BMP is one color: the share of pixels within a few levels of the most common one, read below the top
- * 8% and above the bottom 5%, where the system draws its status bar and home indicator over a picture.
- */
-function uniformShare(bmp) {
-  if (bmp.toString("ascii", 0, 2) !== "BM") throw new Error("not a BMP");
-  const offset = bmp.readUInt32LE(10), width = bmp.readInt32LE(18), rawHeight = bmp.readInt32LE(22), bits = bmp.readUInt16LE(28);
-  if (bits !== 24 && bits !== 32) throw new Error(`a ${bits}-bit BMP`);
-  const height = Math.abs(rawHeight), stride = Math.ceil((width * bits) / 32) * 4, step = bits / 8;
-  const counts = new Map();
-  let total = 0;
-  for (let y = Math.floor(height * 0.08); y < Math.ceil(height * 0.95); y++) {
-    const row = offset + y * stride;
-    for (let x = 0; x < width; x++) {
-      const i = row + x * step;
-      // Channel order does not matter here: only whether two pixels are the same color.
-      const key = ((bmp[i] >> 3) << 10) | ((bmp[i + 1] >> 3) << 5) | (bmp[i + 2] >> 3);
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-      total++;
-    }
-  }
-  return total ? Math.max(...counts.values()) / total : 0;
-}
-
 async function switcherPicture() {
   const data = simctl("get_app_container", args.simulator, APP, "data");
   const folder = join(data, "Library", "SplashBoard", "Snapshots");
@@ -256,9 +234,7 @@ async function switcherPicture() {
   const png = join(artifacts, `switcher-${switcherCount}.png`), bmp = join(base, `switcher-${switcherCount}.bmp`);
   execFileSync("sips", ["-s", "format", "png", found.path, "--out", png], { stdio: "ignore", timeout: 30_000 });
   execFileSync("sips", ["-s", "format", "bmp", found.path, "--out", bmp], { stdio: "ignore", timeout: 30_000 });
-  const share = uniformShare(readFileSync(bmp));
-  // One line of page text is about a thousandth of the picture.
-  return { found: true, share, uniform: share >= 0.9995, picture: `switcher-${switcherCount}.png` };
+  return { found: true, ...judgeCover(readFileSync(bmp)), picture: `switcher-${switcherCount}.png` };
 }
 
 // ---- the control door -------------------------------------------------------------------------------------------
