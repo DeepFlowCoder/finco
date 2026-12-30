@@ -167,11 +167,13 @@ alike; every other host keeps the https rule. Serving the door over https is a s
     lock screen with no door page in a window, before Face ID is asked.
 
   The workflow requires the case to have run and passed and its named screenshots to exist; they and the app
-  switcher's pictures are the run's `ios-journey` artifact. A switcher picture counts as covered only when every pixel
-  outside the clock, the status icons and the home indicator (boxes in points, scaled to the picture) is the cover's
-  white, the system background in the light appearance the workflow sets (`tests/herramientas/blank-cover.mjs`, with
-  its own test). Then a Release build is checked: only the `ts.net` exception, none of the test switches nor the
-  private WebKit property the test build reads, only system libraries and no embedded framework.
+  switcher's pictures are the run's `ios-journey` artifact. Only a switcher picture iOS saved after the journey's mark
+  counts, told by the files' own times, since the test host's clock runs on the household's day. It counts as covered
+  only when every pixel outside the clock, the status icons and the home indicator (boxes in points, scaled to the
+  picture) is the cover's white, the system background in the light appearance the workflow sets
+  (`tests/herramientas/blank-cover.mjs`, with its own test). Then a Release build is checked: only the `ts.net`
+  exception, none of the test switches nor the private WebKit property the test build reads, only system libraries
+  and no embedded framework.
 - The test build reads four launch arguments that a Release build compiles out: `-FincoUITest` (keeps the Keychain
   item without the passcode requirement, which the simulator cannot meet, and draws an invisible record: Face ID
   requests, what the cover and Face ID did in order, cover lifts and what the last one uncovered, session checks

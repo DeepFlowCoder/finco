@@ -18,7 +18,8 @@
 //   /door/stop, /door/start the door process itself; the stand-in answers 502 while it is down
 //   /tailscale/pass | refuse | hang   the stand-in forwards, refuses connections (Tailscale off) or never answers
 //   /switcher/mark, /switcher         the app switcher's picture of the app, saved after the mark, judged by
-//                                     blank-cover.mjs: { found, covered, differing, box, picture }
+//                                     blank-cover.mjs: { found, covered, differing, box, picture }; the mark is the
+//                                     newest picture's own file time, so only a picture iOS saves after it counts
 //   /received               the PDFs that reached the household's statements tray, and how many «Mandar a la Mac» the
 //                           door was sent: { pdfs, posts }
 //   /entries                «Entrar» as the door answered it: { posted, held, delivered }, how many it answered, whether
@@ -364,6 +365,10 @@ function placeStatement() {
 let switcherMark = 0;
 let switcherCount = 0;
 
+// This process's clock runs on the household's day and a file's time on the real one, so a picture is told new only
+// by another file's time.
+const snapshotsFolder = () => join(simctl("get_app_container", args.simulator, APP, "data"), "Library", "SplashBoard", "Snapshots");
+
 function newestFile(folder, after) {
   let newest = null;
   if (!existsSync(folder)) return null;
@@ -376,8 +381,7 @@ function newestFile(folder, after) {
 }
 
 async function switcherPicture() {
-  const data = simctl("get_app_container", args.simulator, APP, "data");
-  const folder = join(data, "Library", "SplashBoard", "Snapshots");
+  const folder = snapshotsFolder();
   const deadline = Date.now() + 20_000;
   let found = newestFile(folder, switcherMark);
   while (!found && Date.now() < deadline) {
@@ -454,7 +458,7 @@ const ROUTES = {
   "/tailscale/pass": () => tailscale.set("pass"),
   "/tailscale/refuse": () => tailscale.set("refuse"),
   "/tailscale/hang": () => tailscale.set("hang"),
-  "/switcher/mark": () => { switcherMark = Date.now(); return { marked: true }; },
+  "/switcher/mark": () => { switcherMark = newestFile(snapshotsFolder(), 0)?.time ?? 0; return { marked: true }; },
   "/switcher": () => switcherPicture(),
   "/entries": () => ({ posted: tailscale.counts.posted, held: tailscale.entryHeld(), delivered: tailscale.counts.delivered }),
   "/entries/hold": () => { tailscale.switches.holdEntry = true; return { hold: true }; },
