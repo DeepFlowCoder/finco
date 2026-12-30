@@ -289,6 +289,8 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/ledger/reconciliacion.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["insertSnapshot","insertSnapshotLineas"] },
   { archivo: "scripts/lib/lenguaje-claro.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["FRASES_MAXIMAS","glifosSinPalabras"] },
   { archivo: "scripts/lib/lenguaje-claro.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["PALABRAS_QUE_NO_LLEGAN","textoVisible","frasesDe","juzgarPagina"] },
+  { archivo: "scripts/lib/libro-cuentas.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["repartir","pagosMinimos"] },
+  { archivo: "scripts/lib/libro-disco.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["tipoDeHogar","fijarTipoDeHogar","guardarRecibo","leerEstado","simular","aplicar"] },
   { archivo: "scripts/lib/linea-de-gasto.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["LARGO_MAXIMO_DE_LINEA"] },
   { archivo: "scripts/lib/linea-de-gasto.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["MAXIMO_DE_LINEAS"] },
   { archivo: "scripts/lib/memoria-categoria.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["PESO_NGRAMA","MIN_PALABRA","NOTA_ACEPTADA","ORIGENES_DE_ETIQUETA","ORIGENES_DEL_CAPITAN"] },

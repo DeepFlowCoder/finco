@@ -564,3 +564,28 @@ the second household's session cookie, and the partner does not enter the second
 person's line through the real status reader, and `tablero-siempre.test.mjs` reads a stopped Tailscale as «unknown».
 
 **GO:** the captain chose `acceso_hermanos` = `invitar` on the plan card for two households, and approved building this part, before code.
+## FC-Entry 119 — the household kind «Libro compartido»: its tables, its one judge and balances derived on every read
+
+**Amends:** the ledger's shape: seven new tables, migration 0055; and who may do what to a household's shared book (`docs/libro-compartido.md`).
+
+A household's `config/tipo-hogar.json` may say `libro-compartido`; without the file it is the household of finances. The tables
+`lc_persona` (name, weight 1 by default, optional link to a person of `personas-hogar.mjs`, at most 12 active), `lc_gasto` and
+`lc_gasto_parte` (whole cents, proof dicho | con-recibo | visto-en-banco, receipt kept in `data/libro/recibos/`, state anotado |
+en-duda | retirado, the weights frozen when the expense is noted), `lc_pago` (dicho | confirmado | no-lo-ve | retirado),
+`lc_plantilla` and `lc_plantilla_parte`, and `lc_historial` (append-only by trigger) sit in the household's own ledger, so its volume,
+restore points and export cover them. Nothing is deleted.
+
+Balances are never stored. A share is the floor of cents by weight; the remainder goes to the payer (100.00 among three: 33.34
+to the payer, 33.33 to each other), or to the lowest id when the payer is outside the split. En duda, retirado and no-lo-ve
+never count; a dicho payment counts (`pago_cuenta` = al-decirlo). Settle-up is greedy matching, ties by id.
+
+One judge (`libro-juez.mjs`) answers every act, and each act simulates and then saves under the same token (`libro-disco.mjs`):
+only the receiver confirms or says no-lo-ve, except that the administrator answers for a receiver with no link and the history says
+so; only the author or the administrator clarifies, corrects or withdraws; any writer doubts an expense; lectura writes nothing.
+A payment has no «en duda» state, so only expenses are doubted.
+
+Rejected: storing balances (a stored balance outlives the act that corrected it) and letting the administrator answer for any receiver
+(it would void «only the receiver»).
+
+**GO:** the captain approved the table shapes and the judge table on card diseno-libro-compartido before code, and chose that the
+administrator confirms for a receiver with no link.
