@@ -107,7 +107,7 @@ function manejarMensaje(insumos, { cuerpo = {}, ctx, hoy }) {
     // `dibujarTarjetas` fills the phone's notice: it knows the role and the envelopes left.
     if (ctx.via === "hogar") return pagina({ tipo: "pregunta", titulo: "Preguntarle a tu CFO", texto, cuerpo: "Lee el aviso y los sobres que quedan: sólo «Preguntar» lo envía.", telefono: true });
     return pagina({ tipo: "pregunta", titulo: "Las preguntas se hacen en «Tu CFO», en la Mac", texto,
-      cuerpo: "Desde el teléfono no se le pregunta al CFO: no se envió nada a ningún modelo.", boton: { texto: "Abrir «Tu CFO»", href: RUTAS.cfo } });
+      cuerpo: "Aquí no se envió nada a ningún modelo: ábrelo en «Tu CFO».", boton: { texto: "Abrir «Tu CFO»", href: RUTAS.cfo } });
   }
   return pagina({ tipo: "nada", titulo: "No se envió a ningún lado", texto,
     cuerpo: texto.trim() ? "No es un gasto, el nombre de una función ni una pregunta clara. Si quieres preguntárselo al CFO, hay un botón aparte." : "Escribe un gasto, una función o una pregunta." });

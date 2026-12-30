@@ -1,6 +1,6 @@
 // app-local/pantallas/cfo-telefono — the two cards the CFO adds to the phone's «Tus tarjetas»: the notice that comes BEFORE a
 // question leaves (what leaves, what it spends, what is left, and the button «Preguntar» that is the only way it leaves), and the
-// answer with its receipt. PURE view, no JavaScript; the page refreshes itself while the model works.
+// answer with its receipt. PURE view; the page's script reloads it while the model works, but only on a clean page (`data-actualizar`).
 import { esc } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";
 import { oculto } from "./marco.mjs";
@@ -19,6 +19,7 @@ export function avisoDePregunta(m) {
     + `<h2 class="tj-titulo">Preguntarle a tu CFO manda tu pregunta a Anthropic</h2>`
     + `<p class="tj-detalle">${esc(EXIT_NOTICE)}</p>${condicionesHtml(esc, "tj-detalle")}`
     + `<p class="tj-espera" data-cfo-sobres>Un sobre por cada consulta con datos, hasta ${TOPE_MAX_POR_CORRIDA} por respuesta: ${esc(cfo.frase)}.</p>`
+    + (cfo.hilo ? `<p class="tj-detalle" data-cfo-hilo>Esta conversación sigue abierta: las vueltas anteriores viajan con tu pregunta, y «Cerrar» las borra de la memoria de finco.</p>` : "")
     + `<p class="tj-detalle">Hasta que pulses «Preguntar» no sale nada.</p>`
     + `<div class="tj-acciones"><form class="pd-acto" method="post" action="${RUTAS.semanaPreguntar}">${oculto("pregunta", m.texto)}${ligar(cfo)}`
     + `<button class="k-boton is-filled" type="submit">Preguntar</button></form></div></article>`;
@@ -26,31 +27,35 @@ export function avisoDePregunta(m) {
 
 function recibo(cfo) {
   const r = cfo.recibo;
-  if (r.sobres === null) return `<p class="tj-detalle" data-cfo-recibo>${esc(UNKNOWN_USAGE)} ${esc(cfo.frase)}.</p>`;
-  if (r.sobres === undefined) return "";
+  const limpieza = r?.limpieza ? ` <span data-cfo-limpieza>No se pudo retirar la carpeta temporal de esta consulta.</span>` : "";
+  if (!r || r.sobres === undefined) return limpieza ? `<p class="tj-detalle" data-cfo-recibo>${limpieza}</p>` : "";
+  if (r.sobres === null) return `<p class="tj-detalle" data-cfo-recibo>${esc(UNKNOWN_USAGE)} ${esc(cfo.frase)}.${limpieza}</p>`;
   const nombres = (r.herramientas ?? []).map((h) => esc(LOOKUPS[h] ?? h)).join(", ");
   const tope = r.tope ? (r.razon === "tope-de-la-corrida" ? " Se alcanzó el tope de la respuesta." : " Se alcanzó el tope del mes.") : "";
-  return `<p class="tj-detalle" data-cfo-recibo>Qué consultó: ${nombres || "nada con datos"}. ${esc(envelopesUsed(r.sobres))} (tope de ${TOPE_MAX_POR_CORRIDA} por respuesta); ${esc(cfo.frase)}.${tope}</p>`;
+  return `<p class="tj-detalle" data-cfo-recibo>Qué consultó: ${nombres || "nada con datos"}. ${esc(envelopesUsed(r.sobres))} (tope de ${TOPE_MAX_POR_CORRIDA} por respuesta); ${esc(cfo.frase)}.${tope}${limpieza}</p>`;
 }
+
+const anteriores = (cfo) => (cfo.previas?.length
+  ? `<details class="tj-previas" data-cfo-previas><summary>Vueltas anteriores (${cfo.previas.length})</summary>${cfo.previas.map((v) => `<p class="tj-detalle">Tú: ${esc(v.pregunta)}</p><p class="tj-respuesta">${esc(v.respuesta)}</p>`).join("")}</details>` : "");
 
 const cerrar = (cfo) => `<form class="pd-acto" method="post" action="${RUTAS.semanaPreguntar}">${ligar(cfo)}${oculto("nuevo", "1")}<button class="k-action" type="submit">Cerrar</button></form>`;
 
-/** The CFO's own card: waiting, answered or «no contestó»; `null` when there is nothing to show. */
-export function tarjetaDelCfo(cfo) {
+/** The CFO's own card: waiting, answered or «no contestó»; `limpia` is a page with no draft-bearing extras, the only one the script may reload. */
+export function tarjetaDelCfo(cfo, limpia = false) {
   if (!cfo || cfo.estado === "libre") return cfo?.aviso ? `<article class="tj-tarjeta" data-cfo="libre" data-estado="aviso"><p class="tj-detalle" role="alert">${razon(cfo.aviso)}</p></article>` : "";
   const aviso = cfo.aviso ? `<p class="tj-detalle" role="alert">${razon(cfo.aviso)}</p>` : "";
   const cab = (juez) => `<div class="tj-cab"><span class="tj-estado">Tu CFO</span><span class="tj-juez">${juez}</span></div>`;
   if (cfo.estado === "pendiente") {
     const hecho = (cfo.progreso ?? []).map((h) => esc(LOOKUPS[h] ?? h)).join(" · ");
-    return `<article class="tj-tarjeta" data-cfo="pendiente" data-estado="decide">${cab("Consultando")}<h2 class="tj-titulo">${esc(cfo.pregunta)}</h2>`
-      + `<p class="tj-espera">${hecho ? `Ya consultó: ${hecho}.` : "Preparando la consulta."}</p><p class="tj-detalle">La respuesta aparece aquí sola.</p>${aviso}</article>`;
+    return `<article class="tj-tarjeta" data-cfo="pendiente" data-estado="decide"${limpia ? " data-actualizar" : ""}>${cab("Consultando")}<h2 class="tj-titulo">${esc(cfo.pregunta)}</h2>`
+      + `<p class="tj-espera">${hecho ? `Ya consultó: ${hecho}.` : "Preparando la consulta."}</p><p class="tj-detalle">La respuesta aparece aquí sola.</p><a class="k-action" href="${RUTAS.tarjetas}">Ver la respuesta</a>${aviso}</article>`;
   }
   if (cfo.estado === "sin-modelo") {
     return `<article class="tj-tarjeta" data-cfo="sin-modelo" data-estado="aviso">${cab("Sin respuesta")}<h2 class="tj-titulo">Tu CFO no contestó</h2>`
-      + `<p class="tj-detalle" role="alert">${razon(cfo.motivo)}</p><p class="tj-detalle">Sigo guiándote sin modelo: abre la función que buscas o escribe «cómo» y su nombre.</p>`
+      + `<p class="tj-detalle" role="alert">${razon(cfo.motivo)}</p>${recibo(cfo)}<p class="tj-detalle">Sigo guiándote sin modelo: abre la función que buscas o escribe «cómo» y su nombre.</p>`
       + `<div class="tj-acciones">${cfo.botones.map(enlace).join("")}${cerrar(cfo)}</div></article>`;
   }
-  return `<article class="tj-tarjeta" data-cfo="respuesta" data-estado="decide">${cab("Consulta, no veredicto")}<p class="tj-detalle">Tú: ${esc(cfo.turno.pregunta)}</p>`
+  return `<article class="tj-tarjeta" data-cfo="respuesta" data-estado="decide">${cab("Consulta, no veredicto")}${anteriores(cfo)}<p class="tj-detalle">Tú: ${esc(cfo.turno.pregunta)}</p>`
     + `<p class="tj-respuesta">${esc(cfo.turno.respuesta)}</p>${recibo(cfo)}${aviso}`
     + `<div class="tj-acciones">${cfo.botones.map(enlace).join("")}${cerrar(cfo)}</div></article>`;
 }

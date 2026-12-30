@@ -153,22 +153,23 @@ export function paginaTarjetas(estado) {
   const barra = `<div class="tj-barra"><a class="tj-hogar" href="${RUTAS.hogares}" title="Tus hogares">${esc(t.hogar)} <span aria-hidden="true">▾</span></a>`
     + `<a class="tj-hechas-enlace" href="${href({ hechas: 1 })}">Hechas ${t.hechas.length}</a></div>`;
   const frase = esc(FRASE_DE_ROL[t.rol]);
-  const antes = `${tarjetaDelCfo(t.cfo)}${t.mensaje ? respuesta(t.mensaje) : ""}${(t.recibidos ?? []).map(recibido).join("")}`;
+  const limpia = !t.mensaje && !t.recibidos?.length && !t.verHechas && !t.simulacion && !t.etiquetaSim && !estado.acuse;
+  const cfo = tarjetaDelCfo(t.cfo, limpia);
+  const antes = `${t.mensaje ? respuesta(t.mensaje) : ""}${(t.recibidos ?? []).map(recibido).join("")}`;
   let cuerpo;
   if (t.verHechas) {
     cuerpo = `<section class="tj" data-hechas><p class="tj-persona">${frase}</p><p><a class="k-action" href="${A_TARJETAS}">← Tus tarjetas</a></p>${hechas(t.hechas)}</section>`;
   } else if (!t.abiertas.length) {
-    cuerpo = `<section class="tj" data-tarjetas data-carril="${esc(t.carril)}"><p class="tj-persona">${frase}</p>${interruptor(t)}${antes}<p class="tj-vacio">${t.carril === "ratos" ? "No hay ratos libres pendientes." : "No tienes nada por resolver."}</p></section>`;
+    cuerpo = `<section class="tj" data-tarjetas data-carril="${esc(t.carril)}"><p class="tj-persona">${frase}</p>${interruptor(t)}${antes}<p class="tj-vacio">${t.carril === "ratos" ? "No hay ratos libres pendientes." : "No tienes nada por resolver."}</p>${cfo}</section>`;
   } else {
     const indice = Math.min(t.indice, t.abiertas.length - 1);
     const c = { ...t, indice, simulacion: t.simulacion, etiquetaSim: t.etiquetaSim };
     const visibles = t.vista === "lista" ? t.abiertas : [t.abiertas[indice]];
     cuerpo = `<section class="tj" data-tarjetas data-carril="${esc(t.carril)}" data-vista="${esc(t.vista)}"><p class="tj-persona">${frase} · ${esc(cuenta(t.abiertas.length - avisos, avisos))}</p>${interruptor(t)}`
-      + `${antes ? `<div class="tj-baraja">${antes}</div>` : ""}<div class="tj-baraja">${visibles.map((x) => tarjeta(x, c)).join("")}</div>${paginador(c, t.abiertas.length)}</section>`;
+      + `${antes ? `<div class="tj-baraja">${antes}</div>` : ""}<div class="tj-baraja">${visibles.map((x) => tarjeta(x, c)).join("")}</div>${paginador(c, t.abiertas.length)}${cfo}</section>`;
   }
   return pagina({
     titulo: "Tus tarjetas", encabezado: "Tus tarjetas", aTarjetas: false, css: `${CSS_POR_DECIDIR}\n${CSS_TARJETAS}`, acuse: estado.acuse, huecos: estado.huecos,
-    refrescar: t.cfo?.estado === "pendiente" ? 2 : null,
     cabecera: cabezaDePagina({ ceja: "", titulo: "Tus tarjetas", debajo: barra }), cuerpo: `${cuerpo}${caja(t.hogar, t.cfo)}<script src="${RUTAS.tarjetasJs}" defer></script>`,
   });
 }

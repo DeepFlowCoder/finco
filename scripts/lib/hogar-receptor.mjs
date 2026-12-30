@@ -121,8 +121,14 @@ export function crearManejadorHogar({ config, apagar, despachar = manejar, quien
   // One chat state per browser session of the phone, in memory only, so a person's question and answer are never shown to another
   // session. The map is bounded: the oldest session loses its state first (its thread dies by its own hour as well).
   const visitasCfo = new Map();
-  const visitaCfo = (clave) => {
-    if (!visitasCfo.has(clave) && visitasCfo.size >= MAX_VISITAS_CFO) visitasCfo.delete(visitasCfo.keys().next().value);
+  // Only whoever administers asks, and a session that is waiting for the model is never evicted: an idle one goes first.
+  const visitaCfo = (clave, rol) => {
+    if (rol !== "capitan") return {};
+    if (!visitasCfo.has(clave) && visitasCfo.size >= MAX_VISITAS_CFO) {
+      const libre = [...visitasCfo].find(([, v]) => !v.pending)?.[0];
+      if (libre === undefined) return {};
+      visitasCfo.delete(libre);
+    }
     if (!visitasCfo.has(clave)) visitasCfo.set(clave, {});
     return visitasCfo.get(clave);
   };
@@ -206,7 +212,7 @@ export function crearManejadorHogar({ config, apagar, despachar = manejar, quien
       ? { nodo: { dir: config.dir, persona: permiso.persona.persona, nodo_id: s.nodo_id, ahora: reloj() }, puerta: `http://${host}` } : {};
     const r = await despachar({ metodo, ruta, consulta, cuerpo, archivos, ctx: { rutas: config.rutas, raiz: config.raiz, bitacora: config.bitacora,
       quien: `${permiso.persona.persona}:d-${s.id}`, via: "hogar", apagar, ...relojDelPedido, ...conectar,
-      cfoVisit: visitaCfo(`${permiso.persona.persona}:${s.id}`) } });
+      cfoVisit: visitaCfo(`${permiso.persona.persona}:${s.id}`, permiso.persona.rol) } });
     // P3 (H13): la página se compone con quien mira y con el MISMO juez de esta petición (la lista
     // vigente que acaba de autorizarla): un botón se ve sólo si el servidor lo dejaría pasar.
     if (typeof r?.cuerpo !== "string" || !String(r.tipo ?? "text/html").startsWith("text/html")) return r;

@@ -77,7 +77,10 @@ export function entorno() {
   writeFileSync(join(bin, "claude"), CLAUDE_FALSO);
   chmodSync(join(bin, "claude"), 0o755);
   const bitacora = join(dir, "bitacora");
-  const env = (extra = {}) => ({ ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, FINCO_PRUEBA_LOG: join(log, "claude.json"), ...extra });
+  // An allowlist, never `process.env`: the stand-in dumps the env it receives to its log, and a runner's env is not invented data.
+  const casa = join(dir, "casa");
+  mkdirSync(casa);
+  const env = (extra = {}) => ({ HOME: casa, LANG: "C", PATH: [bin, dirname(process.execPath), "/usr/bin", "/bin"].join(delimiter), FINCO_PRUEBA_LOG: join(log, "claude.json"), ...extra });
   return { dir, hogar, bitacora, log: join(log, "claude.json"), env, limpiar: () => rmSync(dir, { recursive: true, force: true }) };
 }
 

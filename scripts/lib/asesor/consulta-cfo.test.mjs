@@ -655,20 +655,18 @@ test("entornoDeClaude: sólo lo que claude necesita, y el interruptor de tráfic
 
 test("el claude lanzado recibe el entorno armado: sin secretos del padre y con el interruptor puesto", async () => {
   const e = entorno();
-  const puestas = { AWS_SECRET_ACCESS_KEY: "no-sale-aws", GITHUB_TOKEN: "no-sale-gh", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "0" };
-  const previas = Object.fromEntries(Object.keys(puestas).map((k) => [k, process.env[k]]));
+  // The parent's env is invented here, never the runner's: the stand-in dumps what it receives.
+  const padre = e.env({ FINCO_PRUEBA_LLAMADAS: JSON.stringify(["deuda-total"]), AWS_SECRET_ACCESS_KEY: "no-sale-aws", GITHUB_TOKEN: "no-sale-gh", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "0" });
   try {
-    Object.assign(process.env, puestas);
-    const { preguntar } = await app(e, { llamadas: ["deuda-total"] });
+    const { preguntar } = await app(e, { llamadas: ["deuda-total"], extra: { env: padre } });
     const r = await preguntar(PREGUNTA);
     assert.match(r.cuerpo, /Respuesta de prueba/);
     const { env } = JSON.parse(readFileSync(e.log, "utf8"));
     assert.equal(env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC, "1");
     for (const k of ["AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN"]) assert.equal(k in env, false, `${k} llegó a claude`);
-    assert.equal(env.HOME, process.env.HOME);
+    assert.equal(env.HOME, padre.HOME);
     assert.equal(env.PATH.split(delimiter)[0], join(e.dir, "bin"));
   } finally {
-    for (const [k, v] of Object.entries(previas)) v === undefined ? delete process.env[k] : (process.env[k] = v);
     e.limpiar();
   }
 });

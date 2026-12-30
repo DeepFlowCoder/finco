@@ -1,8 +1,8 @@
-// app-local/tarjetas-cliente — the BOUNDED JavaScript of «Tus tarjetas»: it only adds the destination line under the message
-// box and sends a chosen PDF at once. The page works without it through plain forms.
+// app-local/tarjetas-cliente — the BOUNDED JavaScript of «Tus tarjetas»: it adds the destination line under the message
+// box, sends a chosen PDF at once and reloads a page that waits for the CFO's answer. The page works without it through plain forms.
 //
 // Served as its own file (`GET /tarjetas.js`, `script-src 'self'`): nothing inline, nothing from outside, no `on*=` handler.
-// It makes no request of its own and keeps no state; the classifier it runs is the server's own source text
+// Its only request is that reload and it keeps no state; the classifier it runs is the server's own source text
 // (`mensaje.mjs`), so the line it shows is the answer the server will give.
 import { clasificarMensaje, describirDestino } from "./mensaje.mjs";
 
@@ -24,14 +24,24 @@ export const JS_TARJETAS_CLIENTE = `(() => {
       destino.textContent = describirDestino(c, f ? f.nombre : "", caja.dataset.hogar, caja.dataset.cfo || null);
       form.action = c.tipo === "gasto" ? caja.dataset.gasto : caja.dataset.mensaje;
       if (enviar) enviar.textContent = c.tipo === "gasto" ? "Anotar" : "Enviar";
-      if (preguntar) preguntar.hidden = c.tipo !== "nada";
+      if (preguntar) preguntar.formAction = caja.dataset.mensaje;
+      if (preguntar) preguntar.hidden = !(c.tipo === "nada" || (caja.dataset.cfo && (c.tipo === "funcion" || c.tipo === "guia")));
     };
     texto.addEventListener("input", pintar);
     form.addEventListener("submit", (e) => {
+      if (e.submitter && e.submitter === preguntar) return;
       const c = clasificarMensaje(texto.value, funciones).tipo;
       if (c === "vacio" || c === "nada") e.preventDefault();
     });
     pintar();
+  }
+  // A question still being answered reloads the page, but never over a draft: only a page with an empty box and no chosen file.
+  if (document.querySelector("[data-actualizar]") && typeof setInterval === "function") {
+    setInterval(() => {
+      const t = document.querySelector("[data-caja-texto]");
+      const hayArchivo = [...document.querySelectorAll("input[data-subir-pdf]")].some((i) => i.files && i.files.length);
+      if (t && !t.value && !hayArchivo) location.reload();
+    }, 2000);
   }
   for (const pdf of document.querySelectorAll("input[data-subir-pdf]")) {
     pdf.addEventListener("change", () => {

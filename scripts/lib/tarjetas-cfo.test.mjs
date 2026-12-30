@@ -5,22 +5,27 @@
 // counts its own starts): no test here calls a real model.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, existsSync } from "node:fs";
+import { mkdirSync, readFileSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { configuracionHogar, crearManejadorHogar } from "./hogar-receptor.mjs";
 import { guardarPersonas, abrirEnrolamiento } from "./hogar-disco.mjs";
 import { manejar } from "./app-local/app.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
 import { REFUSALS } from "./app-local/pantallas/cfo-words.mjs";
-import { botonesDelCatalogo } from "./app-local/mensaje.mjs";
 import { TOPE_SOBRES_POR_MES } from "./asesor/bitacora.mjs";
 import { NOMBRE_SINT, CUENTA_SINT } from "../../tests/herramientas/stubs-tablero.mjs";
 import { sembrarHogar } from "../../tests/fixtures/tablero-hogar/sembrar.mjs";
 import { RAIZ, entorno, sembrarSobres, lineasDe as leerLineas } from "../../tests/herramientas/arnes-consulta-cfo.mjs";
 
 const PAREJA = "pareja@ejemplo.invalid";
+const HIJO = "hijo@ejemplo.invalid";
 const personas = (rolPareja) => [{ login: CUENTA_SINT, persona: "titular", nombre: "Capitán sintético", rol: "capitan" },
-  { login: PAREJA, persona: "pareja", nombre: "Pareja sintética", rol: rolPareja }];
+  { login: PAREJA, persona: "pareja", nombre: "Pareja sintética", rol: rolPareja },
+  { login: HIJO, persona: "hijo", nombre: "Hijo sintético", rol: "lectura" }];
+/** What the message box's catalog offers, typed here on purpose: the view's own function is not the judge of itself. */
+const CATALOGO = [["Anota un gasto", RUTAS.anotar], ["Ya lo pagué", RUTAS.pagos], ["Tu gasto", RUTAS.gasto], ["Plan", RUTAS.presupuesto],
+  ["Tus estados de cuenta", RUTAS.estados], ["Tu registro", RUTAS.registro], ["Tu semana", RUTAS.semana], ["Tablero del hogar", RUTAS.tablero]];
+const botonesVistos = (html) => [...html.matchAll(/<a class="k-boton" href="([^"]+)">Abrir «([^»]+)»<\/a>/g)].map((m) => [m[2], m[1]]);
 const lineasDe = (dir) => leerLineas(dir) ?? [];
 const PREGUNTA = "¿Cómo voy con las deudas este mes?";
 const unaVez = (html, re) => (html.match(re) ?? []).length;
@@ -45,7 +50,7 @@ async function puerta(t, { llamadas = ["deuda-total", "proximos-cortes"], modo, 
   const pedir = (p) => manejador({ consulta: {}, cuerpo: {}, remoto: "127.0.0.1", ...p, cabeceras: cabeceras() });
   // A second `sesion` of the same person is another browser: it enrols again and gets its own cookie.
   const como = async (quien, otraSesion = "a") => {
-    login = quien === "pareja" ? PAREJA : CUENTA_SINT;
+    login = { pareja: PAREJA, hijo: HIJO }[quien] ?? CUENTA_SINT;
     sesion = otraSesion;
     if (!cookies[`${login}#${sesion}`]) {
       abrirEnrolamiento(config.dir, quien, "CODIGO-SINT", ahora);
@@ -127,7 +132,7 @@ test("when the model does not answer or the month's envelopes are spent, the box
   assert.match(html, /data-cfo="sin-modelo"/);
   assert.ok(html.includes(REFUSALS["claude-fallo"]), "says the program ended with an error");
   assert.match(html, /Sigo guiándote sin modelo/);
-  assert.equal(unaVez(html, /<a class="k-boton" href="[^"]+">Abrir «[^»]+»<\/a>/g), botonesDelCatalogo().length, "one button per function of the catalog");
+  assert.deepEqual(botonesVistos(html), CATALOGO, "one button per function of the catalog, with its route");
 
   const lleno = await puerta(t);
   sembrarSobres(lleno.e.bitacora, TOPE_SOBRES_POR_MES);
@@ -138,6 +143,7 @@ test("when the model does not answer or the month's envelopes are spent, the box
   const agotado = await lleno.tarjetas();
   assert.ok(agotado.includes(REFUSALS["tope-del-mes"]));
   assert.match(agotado, /data-cfo="sin-modelo"/);
+  assert.deepEqual(botonesVistos(agotado), CATALOGO);
   assert.equal(lleno.arrancadas(), 0, "with the cap spent the model is not started");
   assert.equal(lineasDe(lleno.e.bitacora).length, TOPE_SOBRES_POR_MES, "the cap is the one of FC-Entry 078, unchanged");
 });
@@ -165,4 +171,54 @@ test("a question of one phone session is invisible to another session of the sam
   assert.doesNotMatch(await p.tarjetas(), /data-cfo="respuesta"/, "another browser of the same person starts with an empty chat");
   await p.como("titular", "a");
   assert.match(await p.tarjetas(), /data-cfo="respuesta"/, "the first browser keeps its answer");
+});
+
+test("a question asks for at most 8 envelopes, the number the notice and the receipt promise", async (t) => {
+  const p = await puerta(t, { llamadas: Array(9).fill("deuda-total") });
+  await p.como("titular");
+  const r = await p.preguntar({ pregunta: PREGUNTA });
+  await r.fin;
+  assert.equal(lineasDe(p.e.bitacora).filter((l) => l.resultado === "emitido").length, 8);
+  const html = await p.tarjetas();
+  assert.match(html, /Gastó 8 sobres \(tope de 8 por respuesta\); te quedan 142 de 150 sobres este mes\. Se alcanzó el tope de la respuesta\./);
+});
+
+test("an earlier turn stays reachable, and the notice says the thread travels with the next question", async (t) => {
+  const p = await puerta(t);
+  await p.como("titular");
+  const uno = await p.preguntar({ pregunta: PREGUNTA });
+  await uno.fin;
+  const html = await p.tarjetas();
+  const ligas = Object.fromEntries([...html.matchAll(/<input type="hidden" name="(hilo|revision)" value="([^"]*)">/g)].map((m) => [m[1], m[2]]));
+  const dos = await p.preguntar({ ...ligas, pregunta: "¿Y los cortes de esta semana?" });
+  await dos.fin;
+  const despues = await p.tarjetas();
+  assert.match(despues, /data-cfo-previas[^>]*><summary>Vueltas anteriores \(1\)<\/summary>[\s\S]*Tú: ¿Cómo voy con las deudas este mes\?/);
+  assert.match(despues, /<p class="tj-detalle">Tú: ¿Y los cortes de esta semana\?<\/p>/);
+  assert.doesNotMatch(despues, /http-equiv="refresh"/, "the page never reloads itself by a meta tag: the script does it on a clean page only");
+  assert.match((await p.mensaje(PREGUNTA)).cuerpo, /data-cfo-hilo[^>]*>[^<]*vueltas anteriores viajan con tu pregunta[^<]*«Cerrar» las borra/);
+});
+
+test("a third member of the household (any id on the list) is judged by its own role, not taken for the owner", async (t) => {
+  const p = await puerta(t);
+  await p.como("hijo");
+  const html = await p.tarjetas();
+  assert.doesNotMatch(html, /data-cfo="/, "a reading member's box has no envelopes line and no ask");
+  assert.equal((await p.preguntar({ pregunta: PREGUNTA })).codigo, 403);
+  assert.match((await p.mensaje(PREGUNTA)).cuerpo, /Tu papel en este hogar no le pregunta al CFO/);
+  assert.equal(p.arrancadas(), 0);
+});
+
+test("a session waiting for the model is never evicted by the sessions that come after it", async (t) => {
+  const p = await puerta(t, { modo: "inspect-receipt" });
+  await p.como("titular", "espera");
+  const r = await p.preguntar({ pregunta: PREGUNTA });
+  assert.equal(r.codigo, 303);
+  for (let i = 0; i < 400 && !existsSync(p.e.log + ".ready"); i++) await new Promise((hecho) => setTimeout(hecho, 25));
+  assert.ok(existsSync(p.e.log + ".ready"), "the stand-in is waiting for the model's answer");
+  for (let i = 0; i < 25; i++) { await p.como("titular", `otra${i}`); await p.tarjetas(); }
+  writeFileSync(p.e.log + ".continue", "");
+  await r.fin;
+  await p.como("titular", "espera");
+  assert.match(await p.tarjetas(), /data-cfo="respuesta"/, "the busy session kept its state while 25 others came in");
 });

@@ -70,7 +70,7 @@ test("an answer's «» names become buttons only when they are functions of the 
 });
 
 /** Runs the served script against a minimal page and returns the nodes it touched. */
-function correrScript({ valor = "", cfo } = {}) {
+function correrScript({ valor = "", cfo, actualizar = false, conArchivo = true } = {}) {
   const escuchas = new Map();
   const nodo = (extra = {}) => ({ addEventListener: (e, f) => escuchas.set(`${extra.id}:${e}`, f), ...extra });
   const texto = nodo({ id: "texto", value: valor });
@@ -82,12 +82,14 @@ function correrScript({ valor = "", cfo } = {}) {
     querySelector: (s) => ({ "form.tj-texto": form, "[data-caja-texto]": texto, "[data-caja-enviar]": enviar, "[data-caja-preguntar]": preguntar })[s] };
   const nota = { value: "" };
   let enviado = 0;
-  const pdf = { files: [{ name: "estado.pdf" }], hasAttribute: (a) => a === "data-con-nota", form: { querySelector: () => nota, requestSubmit: () => { enviado += 1; } }, addEventListener: (e, f) => escuchas.set(`pdf:${e}`, f) };
-  const documento = { querySelector: (s) => ({ "[data-caja]": caja, "[data-caja-destino]": destino, "[data-caja-texto]": texto })[s] ?? null, querySelectorAll: () => [pdf] };
-  vm.runInNewContext(JS_TARJETAS_CLIENTE, { document: documento, JSON });
+  const pdf = { files: conArchivo ? [{ name: "estado.pdf" }] : [], hasAttribute: (a) => a === "data-con-nota", form: { querySelector: () => nota, requestSubmit: () => { enviado += 1; } }, addEventListener: (e, f) => escuchas.set(`pdf:${e}`, f) };
+  const documento = { querySelector: (s) => ({ "[data-caja]": caja, "[data-caja-destino]": destino, "[data-caja-texto]": texto, "[data-actualizar]": actualizar ? {} : null })[s] ?? null, querySelectorAll: () => [pdf] };
+  let tic = null;
+  let recargas = 0;
+  vm.runInNewContext(JS_TARJETAS_CLIENTE, { document: documento, JSON, setInterval: (f) => { tic = f; }, location: { reload: () => { recargas += 1; } } });
   const escribir = (v) => { texto.value = v; escuchas.get("texto:input")(); };
-  const enviarForm = () => { let parado = false; escuchas.get("form:submit")({ preventDefault: () => { parado = true; } }); return parado; };
-  return { destino, form, enviar, preguntar, nota, escribir, enviarForm, elegirPdf: () => escuchas.get("pdf:change")(), enviados: () => enviado };
+  const enviarForm = (submitter) => { let parado = false; escuchas.get("form:submit")({ submitter, preventDefault: () => { parado = true; } }); return parado; };
+  return { tic: () => tic?.(), recargas: () => recargas, destino, form, enviar, preguntar, nota, escribir, enviarForm, elegirPdf: () => escuchas.get("pdf:change")(), enviados: () => enviado };
 }
 
 test("on the phone of whoever administers, the line under the box says a question leaves only on «Preguntar» and what is left", () => {
@@ -113,6 +115,32 @@ test("the script shows the same line the server's classifier gives, sends an exp
   assert.equal(p.enviarForm(), true, "a line sent nowhere is not submitted");
   p.escribir("¿cuánto gasté?");
   assert.equal(p.enviarForm(), false, "a clear question is answered by the server's notice");
+});
+
+test("with the CFO on the phone, «Preguntar al CFO» is also offered for a function or a guide, and its own press is never cancelled", () => {
+  const p = correrScript({ cfo: "te quedan 137 de 150 sobres este mes" });
+  for (const linea of ["plan", "¿cómo anoto un gasto?", "blablá"]) {
+    p.escribir(linea);
+    assert.equal(p.preguntar.hidden, false, `${linea}: the explicit ask button shows`);
+    assert.equal(p.preguntar.formAction, RUTAS.tarjetasMensaje, `${linea}: it always posts to the box's own route`);
+    assert.equal(p.enviarForm(p.preguntar), false, `${linea}: pressing «Preguntar al CFO» submits`);
+  }
+  p.escribir("95 cafe");
+  assert.equal(p.preguntar.hidden, true, "an expense is never offered as a question");
+  assert.equal(correrScript().preguntar.hidden, true, "without the CFO a function has no ask button");
+});
+
+test("a page that waits for the CFO reloads itself only with an empty box and no chosen file, so a draft is never lost", () => {
+  const limpia = correrScript({ actualizar: true, conArchivo: false });
+  limpia.tic();
+  assert.equal(limpia.recargas(), 1);
+  const conBorrador = correrScript({ actualizar: true, conArchivo: false, valor: "230 tac" });
+  conBorrador.tic();
+  assert.equal(conBorrador.recargas(), 0, "typed text stops the reload");
+  const conPdf = correrScript({ actualizar: true });
+  conPdf.tic();
+  assert.equal(conPdf.recargas(), 0, "a chosen PDF stops the reload");
+  assert.equal(correrScript({ conArchivo: false }).tic(), undefined, "a page with no pending card sets no timer");
 });
 
 test("choosing a PDF sends it at once, with what was typed in the box as its note", () => {

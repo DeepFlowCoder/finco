@@ -1,7 +1,9 @@
 import { semana, readChatTurns } from './semana.mjs';
 import { propuestasAsesor } from './propuestas-asesor.mjs';
 import { DIR_BITACORA_DEFAULT, leerBitacora } from '../asesor/bitacora-disco.mjs';
-import { decidirSalida } from '../asesor/bitacora.mjs';
+import { decidirSalida, TOPE_MAX_POR_CORRIDA, TOPE_SOBRES_POR_MES } from '../asesor/bitacora.mjs';
+
+export { TOPE_SOBRES_POR_MES };
 import { readCfoModel, saveCfoModel } from '../asesor/cfo-model.mjs';
 import { juzgarPregunta, pedidoDeJunta } from '../asesor/consulta-cfo.mjs';
 
@@ -22,12 +24,27 @@ function remember(visit, result) {
   visit.hilo = result.hilo ?? null;
 }
 
-export function chatState(ctx, hoy, preview = false, warning = null) {
+/** The conversation and the month's envelope count: all the phone's card reads. The Mac's tab adds the model and the proposals. */
+export function conversationState(ctx, hoy) {
   const visit = ctx.cfoVisit ?? {};
   const opt = options(ctx, hoy);
   const turns = visit.hilo ? readChatTurns({ ...opt, hilo: visit.hilo }) : null;
   if (visit.hilo && !turns) { delete visit.receipt; delete visit.hilo; }
-  let conversation = visit.receipt ? { ...visit.receipt, vueltas: turns ?? [] } : null;
+  const conversation = visit.receipt ? { ...visit.receipt, vueltas: turns ?? [] } : null;
+  const lines = audit(ctx);
+  const now = ctx.ahora ?? new Date();
+  const lookups = visit.pending?.lookups ? visit.pending.lookups() : [];
+  const progress = lookups && lookups.filter(l => l.resultado === 'emitido').map(l => l.herramienta);
+  return { conversation, threadId: visit.hilo ?? null, revision: String(visit.revision ?? 0), busy: Boolean(visit.pending), pendingQuestion: visit.pending?.question, progress,
+    warning: visit.warning ?? (visit.pending?.duplicate ? 'consulta-en-curso' : null), notice: visit.notice, count: lines && decidirSalida(lines, now).n_mes };
+}
+
+export function chatState(ctx, hoy, preview = false, warning = null) {
+  const base = conversationState(ctx, hoy);
+  const visit = ctx.cfoVisit ?? {};
+  const opt = options(ctx, hoy);
+  const now = ctx.ahora ?? new Date();
+  let { conversation } = base;
   let reference = null;
   preview = Boolean(preview && !visit.pending);
   if (preview) {
@@ -37,8 +54,6 @@ export function chatState(ctx, hoy, preview = false, warning = null) {
     if (preview) conversation = { ok: true, sobreLaJunta: saved.junta.fecha, vueltas: [{ junta: saved.junta.fecha, respuesta: saved.junta.respuesta }] };
     else warning = 'junta-no-se-abre';
   }
-  const lines = audit(ctx);
-  const now = ctx.ahora ?? new Date();
   let proposals = null;
   if (!visit.pending) {
     try {
@@ -48,10 +63,7 @@ export function chatState(ctx, hoy, preview = false, warning = null) {
     }
     catch { proposals = null; }
   }
-  const lookups = visit.pending?.lookups ? visit.pending.lookups() : [];
-  const progress = lookups && lookups.filter(l => l.resultado === 'emitido').map(l => l.herramienta);
-  return { conversation, proposals, preview, reference, threadId: visit.hilo ?? null, revision: String(visit.revision ?? 0), busy: Boolean(visit.pending), pendingQuestion: visit.pending?.question, progress,
-    warning: warning ?? visit.warning ?? (visit.pending?.duplicate ? 'consulta-en-curso' : null), notice: visit.notice, model: readCfoModel(opt.bitacora), count: lines && decidirSalida(lines, now).n_mes };
+  return { ...base, conversation, proposals, preview, reference, warning: warning ?? base.warning, model: readCfoModel(opt.bitacora) };
 }
 
 export function submitChat(ctx, hoy, cuerpo) {
@@ -78,7 +90,8 @@ export function submitChat(ctx, hoy, cuerpo) {
   const pending = { question: intent.pregunta ?? '' };
   visit.pending = pending;
   const fin = semana.preguntar(ctx.rutas, { ...opt, ...ctx.consultaCFO, pregunta: question, junta: cuerpo.junta, hilo,
-    meeting: cuerpo.followMeeting, onLookups: read => { pending.lookups = read; } })
+    // The phone's notice promises at most this many envelopes per answer; the Mac's free chat keeps its own limit.
+    ...(ctx.via === 'hogar' && { topeCorrida: TOPE_MAX_POR_CORRIDA }), meeting: cuerpo.followMeeting, onLookups: read => { pending.lookups = read; } })
     .then(result => {
       if (result.ok) visit.revision = (visit.revision ?? 0) + 1;
       remember(visit, result);
