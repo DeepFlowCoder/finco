@@ -893,6 +893,10 @@ final class JourneyTests: XCTestCase {
             address.tap()
             address.typeText(mac)
         }
+        // Return puts the keyboard away first: in one CI run a tap on «Abrir la entrada», just above the keyboard,
+        // changed nothing, and the run's record named no cause.
+        app.typeText("\n")
+        XCTAssertTrue(waitGone(app.keyboards.firstMatch, timeout: 10), "Return puts the keyboard away")
         app.buttons["open-entry-button"].tap()
     }
 
