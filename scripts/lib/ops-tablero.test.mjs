@@ -64,10 +64,10 @@ test("sintaxis: el ENVOLTORIO invoca tailscale en CUATRO formas, y la única que
   assert.equal(usos.filter((u) => / --bg /.test(u)).length, 1, "una sola publicación");
 });
 
-test("sintaxis: ops/tablero.sh NO publica: tres formas, ninguna con --bg (publicar es del envoltorio)", () => {
-  const formas = [/^tailscale status --json/, /^tailscale serve status --json/, /^tailscale serve --http="\$PUERTO" off/];
+test("sintaxis: ops/tablero.sh NO publica ni quita reglas: dos formas, ninguna con --bg ni off (la regla del puerto compartido es del envoltorio)", () => {
+  const formas = [/^tailscale status --json/, /^tailscale serve status --json/];
   const usos = invocaciones(CODIGO);
-  assert.ok(usos.length >= 3, "ops/tablero.sh dejó de usar tailscale: la medición sería vacía");
+  assert.ok(usos.length >= 2, "ops/tablero.sh dejó de usar tailscale: la medición sería vacía");
   for (const u of usos) assert.ok(formas.some((f) => f.test(u)), `forma no admitida en ops/tablero.sh: ${u}`);
   assert.ok(!usos.some((u) => /--bg/.test(u)));
 });
@@ -438,26 +438,26 @@ test("EN VIVO: instalar → la puerta permanente guard por guard → apagar COMP
   }
 });
 
-test("EN VIVO: una regla del puerto compartido sin registro de esta instalación no se pisa ni se quita; la propia que quedó sí se recupera", async () => {
+test("EN VIVO: una regla que ya nombra el puerto compartido no se pisa ni se quita, sea de quien sea; la que publicó esta misma corrida sí se quita al salir", async () => {
   const a = await arnes();
   try {
     writeFileSync(a.stubs.pub, String(a.puerto));
     writeFileSync(a.stubs.destino, `http://127.0.0.1:${a.puerto}`);
-    // Somebody else's publication (or one whose owner cannot be proved): the wrapper refuses and touches nothing.
-    const ajeno = spawnSync("bash", [ENVOLTORIO], { env: a.env, encoding: "utf8", timeout: 30000 });
-    assert.notEqual(ajeno.status, 0);
-    assert.match(ajeno.stderr, /no consta como de esta instalación/);
+    // The rule points at this very port, so nothing tells the owner: the wrapper refuses and touches nothing.
+    const previa = spawnSync("bash", [ENVOLTORIO], { env: a.env, encoding: "utf8", timeout: 30000 });
+    assert.notEqual(previa.status, 0);
+    assert.match(previa.stderr, /no consta de quién es la regla/);
     assert.doesNotMatch(a.ts(), /serve --bg|serve --http=\d+ off/);
     assert.ok(existsSync(a.stubs.pub), "the rule stays");
-    // The same rule with the record this installation wrote when it published: the port is free, so it takes it back and publishes.
-    mkdirSync(a.env.FC_TABLERO_DIR, { recursive: true });
-    writeFileSync(join(a.env.FC_TABLERO_DIR, "publicada"), String(a.puerto));
+    rmSync(a.stubs.pub, { force: true });
+    rmSync(a.stubs.destino, { force: true });
+    // With no rule the wrapper publishes, and its own trap removes exactly that rule when launchd stops it.
     const env = spawn("bash", [ENVOLTORIO], { env: a.env });
-    try {
-      for (let i = 0; i < 100 && !(listeners(a.puerto) && /serve --bg/.test(a.ts())); i++) await dormir(100);
-      assert.match(a.ts(), /serve --http=\d+ off[\s\S]*serve --bg/, "the residual rule is removed before publishing again");
-    } finally { env.kill("SIGTERM"); await new Promise((r) => env.on("exit", r)); }
-    assert.ok(!existsSync(join(a.env.FC_TABLERO_DIR, "publicada")), "the record goes with the rule");
+    for (let i = 0; i < 100 && !(listeners(a.puerto) && existsSync(a.stubs.pub)); i++) await dormir(100);
+    assert.ok(existsSync(a.stubs.pub), "this run published");
+    env.kill("SIGTERM");
+    await new Promise((r) => env.on("exit", r));
+    assert.ok(!existsSync(a.stubs.pub), "the rule this run published goes with it");
   } finally { a.limpiar(); }
 });
 
@@ -497,24 +497,17 @@ test("EN VIVO: estado ALARMA ante una regla COLGANTE y ante Funnel; un trap que 
     writeFileSync(a.stubs.destino, `http://10.0.0.5:${a.puerto}`);
     assert.match(a.sh("estado").stdout, /NO apunta a 127\.0\.0\.1/);
     // a rule that sends the port elsewhere is not this door's: apagar leaves it and says so
-    perilla(a.stubs, "off-falla");
     const ajena = a.sh("apagar");
     assert.equal(ajena.status, 1);
-    assert.match(ajena.stderr, /otro destino/);
-    // a rule on the right destination with no record that this installation published it is of an owner that cannot be proved
+    assert.match(ajena.stderr, /no consta de quién es la regla/);
+    // Serve does not say which installation published a rule on the shared port: even one that points at this receiver is kept and reported
     writeFileSync(a.stubs.destino, `http://127.0.0.1:${a.puerto}`);
-    const sinMarca = a.sh("apagar");
-    assert.equal(sinMarca.status, 1);
-    assert.match(sinMarca.stderr, /no es esta puerta/);
-    // apagar con una regla propia (la que esta instalación anotó) que no se va: lo dice y sale ≠ 0
-    mkdirSync(a.env.FC_TABLERO_DIR, { recursive: true });
-    writeFileSync(join(a.env.FC_TABLERO_DIR, "publicada"), String(a.puerto));
-    const ap = a.sh("apagar");
-    assert.equal(ap.status, 1);
-    assert.match(ap.stderr, /COLGANTE tras el apagado/);
-    assert.match(ap.stderr, /SIGUE PUBLICADO/);
+    const sinDueno = a.sh("apagar");
+    assert.equal(sinDueno.status, 1);
+    assert.match(sinDueno.stderr, /no consta de quién es la regla/);
+    assert.doesNotMatch(a.ts(), /serve --http=\d+ off/, "apagar never removes a rule it cannot attribute");
+    assert.ok(existsSync(a.stubs.pub), "the rule stays");
     // y si serve ni contesta, «no sé» no es «no está»
-    perilla(a.stubs, "off-falla", false);
     perilla(a.stubs, "serve-status-falla");
     const ns = a.sh("apagar");
     assert.equal(ns.status, 1);

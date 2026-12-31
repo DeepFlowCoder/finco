@@ -19,6 +19,8 @@ resolver() {
   PLIST="$AGENTES/$ETIQUETA.plist"
 }
 quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
+# A failed probe is not an empty port: lsof exits 1 when nobody listens and anything else when it could not ask. Serve is touched only on a real «nobody».
+nadie_escucha() { local salida rc; salida="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null)"; rc=$?; [ "$rc" -le 1 ] && [ -z "$salida" ]; }
 # The working folder of a process, from lsof on the Mac and /proc where there is one.
 cwd_de() { lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1 | grep . || readlink "/proc/$1/cwd" 2>/dev/null; }
 # A port is not ownership: the other household's receiver also says --hogar. A process is this door's only when it runs from THIS checkout's
@@ -59,7 +61,7 @@ apagar() {
   [ -z "$(quien)" ] || { echo 'hogar: alguien sigue escuchando; no se mata un proceso ajeno'; fallo=1; }
   if [ "$(serve_estado | cut -f1)" = si ]; then
     # The rule is this door's only when Serve sends the port to this Mac's own receiver port, without Funnel, and nobody else listens.
-    if [ "$(serve_estado)" = $'si\tsi\tno' ] && [ -z "$(quien)" ]; then
+    if [ "$(serve_estado)" = $'si\tsi\tno' ] && nadie_escucha; then
       echo 'hogar: regla residual; se retira y se declara alarma'
       tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || true
     else

@@ -282,6 +282,14 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
     limpiezas.push(() => rmSync(trabajo, { recursive: true, force: true }));
     let objetivo, nuevoApp, restaurar = false, anterior = null;
 
+    // A package from before the rows would run this folder with row 1's ports, log and labels. Only a folder that is not row 1 needs
+    // that check; a folder whose row cannot be read now is refused before anything is written, never taken for a compatible row.
+    const exigirFilaCompatible = () => {
+      let fila;
+      try { fila = instalacionDe(raiz).fila; } catch { throw falloVersion("version-sin-formato-hogar"); }
+      if (fila !== FILA_POR_OMISION.fila && !existsSync(join(nuevoApp, "Contents/Resources/codigo/scripts/instalacion.mjs"))) throw falloVersion("version-sin-formato-hogar");
+    };
+
     if (volver) {
       objetivo = original.anterior;
       if (!objetivo) throw falloVersion("version-sin-anterior");
@@ -334,6 +342,8 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
       limpiezas.push(() => rmSync(nuevoApp, { recursive: true, force: true }));
       vaciarDestino(nuevoApp);
       sistema.copiar(app, nuevoApp);
+      // Refused before the candidate runs: its rehearsal opens the household's register with the candidate's own code.
+      exigirFilaCompatible();
       sistema.probar(nuevoApp);
       // Nothing of the household or the installed app has been touched yet: a failure here changes nothing.
       await sistema.ensayar({ app: nuevoApp, libro: join(datos, LIBRO), fetchFn: sistema.fetchFn, trabajo: volumeWorkRoot(raiz, tmpdir()) });
@@ -344,11 +354,7 @@ export async function cambiarPaquete({ raiz, paquete, version, volver = false, c
     // Code that predates the single-unit household would look for the ledger where it no longer is and start an empty one.
     if (existsSync(join(raiz, "hogar-actual")) && !existsSync(join(nuevoApp, "Contents/Resources/codigo/scripts/lib/hogar-unidad.mjs"))) throw falloVersion("version-sin-formato-hogar");
 
-    // A package from before the rows would run this folder with row 1's ports, log and labels. Only a folder that is not row 1 needs
-    // that check; a folder whose row cannot be read now is refused before anything is written, never taken for a compatible row.
-    let fila;
-    try { fila = instalacionDe(raiz).fila; } catch { throw falloVersion("version-sin-formato-hogar"); }
-    if (fila !== FILA_POR_OMISION.fila && !existsSync(join(nuevoApp, "Contents/Resources/codigo/scripts/instalacion.mjs"))) throw falloVersion("version-sin-formato-hogar");
+    exigirFilaCompatible();
 
     if (!volver) {
       // La referencia de vuelta: el punto de restauración del libro y una copia de ESTE finco.app.

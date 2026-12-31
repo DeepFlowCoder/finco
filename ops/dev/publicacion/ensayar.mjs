@@ -74,7 +74,10 @@ export async function ensayar({ version, sha, nuevo, previo, previa, notas, chip
   const app = join(apps, "finco.app"), res = join(app, "Contents/Resources"), prog = (n) => join(res, "programas", n);
   const log = join(raizTmp, "finco.log");
   // A throwaway folder is no household of this Mac: it gets a list of its own (absent: row 1 on the rehearsal port), never the Mac's.
-  const env = { ...process.env, FINCO_CARPETA: hogar, FC_LOG: log, TMPDIR: raizTmp, FC_LISTA_INSTALACIONES: join(raizTmp, "sin-lista", "instalaciones.json") };
+  // Its own HOME and the rehearsal flag keep the package's launchd and Tailscale calls off the Mac user's real services.
+  const casa = join(raizTmp, "casa-de-ensayo");
+  mkdirSync(casa, { mode: 0o700 });
+  const env = { ...process.env, FINCO_CARPETA: hogar, FC_LOG: log, TMPDIR: raizTmp, FC_LISTA_INSTALACIONES: join(raizTmp, "sin-lista", "instalaciones.json"), HOME: casa, FC_ENSAYO_DE_VERSION: "1" };
   const hijos = new Set();
   let servidor = null;
   const esperadas = Object.values(ETIQUETAS).filter((e) => e !== ETIQUETAS.participante);

@@ -63,6 +63,15 @@ test("each exit's state comes from its own switch; an open door is «disponible�
   for (const id of ["exportar", "contador"]) assert.equal(estado(APAGADO, id), "a-peticion", id);
 });
 
+test("the advisor row says the envelope is sent as soon as one junta on this Mac is known on, even when another one cannot be read", () => {
+  const estado = (f) => filasDeSalidas(f, REGISTRO_DE_SALIDAS).find((x) => x.id === "asesor").estado;
+  const propia = (e) => [{ id: "junta", estado: e }];
+  assert.equal(estado({ ...APAGADO, agentes: propia("encendido"), juntasAjenas: ["desconocido"] }), "encendida");
+  assert.equal(estado({ ...APAGADO, agentes: propia("desconocido"), juntasAjenas: ["encendido"] }), "encendida");
+  assert.equal(estado({ ...APAGADO, agentes: propia("apagado"), juntasAjenas: ["desconocido"] }), "desconocida");
+  assert.equal(estado({ ...APAGADO, agentes: propia("apagado"), juntasAjenas: ["apagado"] }), "a-peticion");
+});
+
 test("when it last happened: the latest send the log records, «nunca» when read and empty, unreadable when it could not be read, and no date when finco keeps none", () => {
   const ultima = (f, id) => filasDeSalidas(f, REGISTRO_DE_SALIDAS).find((x) => x.id === id).ultima;
   const bitacora = [{ ts: "2026-10-01T10:00:00Z", resultado: "emitido" }, { ts: "2026-10-05T10:00:00Z", resultado: "emitido" }, { ts: "2026-10-07T10:00:00Z", resultado: "rechazado" }];
@@ -105,14 +114,18 @@ test("the panel is read-only: no form, no button, no input; its only way out is 
 });
 
 async function conRegistro(puerta, fn, { escuchaTablero = "nadie", escuchaHogar2 = "nadie", serve = "", junta = false, sembrar = () => {}, hogares = null, carpetaAjena = false } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "salidas-"));
+  // One parent holds the observed household, the other installation and the Mac's list as siblings, so one removal leaves nothing behind.
+  const padre = mkdtempSync(join(tmpdir(), "salidas-"));
+  const dir = join(padre, "hogar");
+  mkdirSync(dir, { mode: 0o700 });
   const antes = process.env.FC_LISTA_INSTALACIONES;
   try {
     // `hogares`: the Mac's list for this case, `{ "yo": row of the window opened, "otra": row of the other installation }`.
     let otra = null;
     if (hogares) {
-      otra = mkdtempSync(join(tmpdir(), "salidas-otra-"));
-      const lista = join(mkdtempSync(join(tmpdir(), "salidas-lista-")), "instalaciones.json");
+      otra = join(padre, "otra");
+      mkdirSync(otra, { mode: 0o700 });
+      const lista = join(padre, "lista", "instalaciones.json");
       mkdirSync(dirname(lista), { recursive: true, mode: 0o700 });
       registrarInstalacion(lista, { carpeta: dir, nombre: "Hogar uno", fila: hogares.yo });
       registrarInstalacion(lista, { carpeta: otra, nombre: "Hogar dos", fila: hogares.otra });
@@ -124,14 +137,14 @@ async function conRegistro(puerta, fn, { escuchaTablero = "nadie", escuchaHogar2
     const ctx = {
       rutas: { db: join(dir, "l.sqlite"), local: join(dir, "local.json"), store: join(dir, "recl.json"), sesion: join(dir, "ses.json"), taxonomia: join(RAIZ, "taxonomy.json") },
       raiz: dir, bitacora: join(dir, "asesor"), hoy: HOY, apagar() {},
-      agentes: { home: entorno.HOME, carpeta: RAIZ, env: { PATH: entorno.PATH }, uid: 501, node: process.execPath, sitiosDeClaude: [], dirAsesor: join(dir, "asesor") },
+      agentes: { home: entorno.HOME, carpeta: hogares ? dir : RAIZ, env: { PATH: entorno.PATH }, uid: 501, node: process.execPath, sitiosDeClaude: [], dirAsesor: join(dir, "asesor") },
       aparatos: { correr: redDeUtileria({ escuchaHogar: { encendida: "receptor", apagada: "nadie", ocupada: "otro", desconocida: "error" }[puerta], escuchaTablero, escuchaHogar2, serve, carpetas: otra ? { [hogares.otra === 2 ? 8194 : 8094]: carpetaAjena ? "/opt/otra-copia" : otra } : {} }), nombreTailnet: async () => ({ nombre: "mac-sint.ejemplo.invalid", motivo: null }), cuentaPropia: async () => null, ahora: () => new Date("2026-10-06T18:00:00Z") },
     };
     sembrar(dir);
     await fn(await manejar({ metodo: "GET", ruta: RUTAS.registro, consulta: {}, cuerpo: {}, ctx }));
   } finally {
     if (antes === undefined) delete process.env.FC_LISTA_INSTALACIONES; else process.env.FC_LISTA_INSTALACIONES = antes;
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(padre, { recursive: true, force: true });
   }
 }
 const panelDe = (html) => /<div id="lo-que-sale">[\s\S]*?<\/section>\s*<\/div>|<div id="lo-que-sale">[\s\S]*?<\/div>/.exec(html)?.[0] ?? "";

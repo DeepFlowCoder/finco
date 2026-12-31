@@ -19,8 +19,8 @@
 # `sesiones-disco.mjs` y el envoltorio—:
 #   · JAMÁS Funnel, JAMÁS 0.0.0.0, jamás HTTPS, una herramienta de anotación externa ni compartir el nodo: un test de sintaxis lo
 #     fija sobre el CÓDIGO de este guion (esta cabecera NOMBRA lo prohibido para explicarlo).
-#   · `tailscale` se invoca en TRES formas y ninguna publica: `status --json`, `serve status --json`
-#     y `serve --http=<puerto> off` (la de `apagar`, sólo si la regla quedó colgando).
+#   · `tailscale` se invoca en DOS formas y ninguna publica: `status --json` y `serve status --json`. Una regla de serve que
+#     quede en el puerto compartido no se quita desde aquí: no consta de qué instalación es, así que se conserva y se avisa.
 #   · el puerto 8095 es RESERVADO para esta puerta: ningún otro guion de ops/ lo usa (test).
 #   · `estado` ALARMA (sale ≠ 0) ante una regla de serve COLGANTE (sin nadie detrás), una regla que
 #     no apunta a 127.0.0.1, el puerto en manos de OTRO proceso, o CUALQUIER entrada con Funnel.
@@ -121,15 +121,9 @@ apagar() {
     no) ;;
     si)
       fallo=1
-      if [ -n "$(quien)" ] || [ "$(serve_estado)" != $'si\tsi\tno' ] || [ ! -f "$DIR/publicada" ]; then
-        # Someone else listens, Serve sends the port somewhere else, or this installation never recorded publishing it: the rule is
-        # theirs or of an owner that cannot be proved, so it stays.
-        echo "⚠ el puerto $PUERTO sigue publicado hacia otro destino o por quien lo tiene; no es esta puerta y no toco su regla." >&2
-      else
-        echo "⚠ regla de serve COLGANTE tras el apagado: el envoltorio no la quitó. La quito." >&2
-        tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || true
-        [ "$(publicado)" = no ] && rm -f "$DIR/publicada" || echo "SIGUE PUBLICADO: serve nombra el puerto $PUERTO." >&2
-      fi
+      # A Serve rule does not say which installation published it, and the port is one per Mac: the wrapper's own trap removes what it
+      # published when launchd stops it, so one that is still here is kept and reported, never removed from this script.
+      echo "⚠ el puerto $PUERTO sigue publicado y no consta de quién es la regla; no la toco. Si es de este tablero: tailscale serve --http=$PUERTO off" >&2
       ;;
     *) echo "NO SE PUDO COMPROBAR la tailnet: serve status no contestó." >&2; fallo=1 ;;
   esac

@@ -7,10 +7,13 @@ BASE="${FC_RAIZ:-$RAIZ}"
 DIR="${FC_HOGAR_DIR:-$BASE/data/hogar}"
 PUERTO="$(node scripts/instalacion.mjs campo puertoHogar --raiz "$BASE")" || exit 1
 quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
+# A failed probe is not an empty port: lsof exits 1 when nobody listens and anything else when it could not ask.
+escuchan() { local salida rc; salida="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null)"; rc=$?; [ "$rc" -le 1 ] || return 1; printf '%s' "$salida"; }
 node scripts/hogar.mjs comprobar --dir "$DIR" --datos "$BASE/data" >/dev/null || exit 1
 DATOS="$(tailscale status --json 2>/dev/null | node scripts/tablero-telefono.mjs tailnet)" || exit 1
 NOMBRE="${DATOS%%$'\t'*}"
-[ -z "$(quien)" ] || { echo 'hogar: puerto ocupado; no se publica'; exit 1; }
+LIBRE="$(escuchan)" || { echo 'hogar: no pude comprobar si el puerto está libre; no se publica'; exit 1; }
+[ -z "$LIBRE" ] || { echo 'hogar: puerto ocupado; no se publica'; exit 1; }
 serve_estado() { tailscale serve status --json 2>/dev/null | node scripts/tablero-telefono.mjs serve --puerto "$PUERTO"; }
 S="$(serve_estado)" || exit 1
 # Con el puerto libre, una regla sólo hacia el puerto propio en 127.0.0.1 y sin Funnel es la que este envoltorio
@@ -28,7 +31,7 @@ limpiar() {
   if [ "$PUBLICAR" = 1 ]; then
     # Only a rule that still sends the port to this receiver is ours to remove, and not once another process has taken the port: a
     # listener that is not our (already gone) receiver is somebody else's, and so is the rule in front of it.
-    if [ "$(serve_estado)" = $'si\tsi\tno' ] && { [ -z "$(quien)" ] || [ "$(quien)" = "$NODO" ]; }; then
+    if [ "$(serve_estado)" = $'si\tsi\tno' ] && L="$(escuchan)" && { [ -z "$L" ] || [ "$L" = "$NODO" ]; }; then
       tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || echo 'hogar: alarma al retirar Serve'
     else
       echo 'hogar: la regla de Serve no es de esta puerta (otro destino u otro proceso en el puerto); no se retira'

@@ -631,7 +631,8 @@ test("volver tras una migración nueva: pide DOS sí, restaura el libro anterior
 
 test("with both households registered, the second refuses to install or go back to a package from before the rows while the first does both", async (t) => {
   const a = hogar(t), b = hogar(t);
-  const { sistema: s } = sistema({ chipsDeV15: ["arm64"] });
+  const ensayados = [];
+  const { sistema: s } = sistema({ chipsDeV15: ["arm64"], ensayar: async ({ app }) => { ensayados.push(app); } });
   const lista = join(a.base, "mac", "instalaciones.json");
   mkdirSync(dirname(lista), { mode: 0o700 });
   const antes = process.env.FC_LISTA_INSTALACIONES;
@@ -650,6 +651,7 @@ test("with both households registered, the second refuses to install or go back 
   };
   await assert.rejects(cambiarPaquete({ ...opciones(b), version: "v1.5", sistema: s }), { codigo: "version-sin-formato-hogar" });
   sinCambio(b, "v1.4", "the second household installs no package from before the rows");
+  assert.equal(ensayados.length, 2, "only the two installs before the list ran the candidate: the refused one never started");
   await assert.rejects(cambiarPaquete({ ...opciones(b), volver: true, sistema: s, confirmar }), { codigo: "version-sin-formato-hogar" });
   sinCambio(b, "v1.4", "the second household goes back to no package from before the rows");
   await cambiarPaquete({ ...opciones(a), volver: true, sistema: s, confirmar });

@@ -79,8 +79,10 @@ export const REGISTRO_DE_SALIDAS = Object.freeze([
       const junta = f.agentes?.find((x) => x.id === "junta");
       // The junta of another household's installation on this Mac also sends: «nothing leaves by itself» needs every row's junta read.
       const todas = [junta?.estado, ...(f.juntasAjenas ?? [])];
-      if (!junta || todas.some((e) => e !== "encendido" && e !== "apagado")) return "desconocida";
-      return todas.includes("encendido") ? "encendida" : "a-peticion";
+      // One junta known on is enough to say it sends, whatever the other reads as; only «nothing leaves» needs every read.
+      if (todas.includes("encendido")) return "encendida";
+      if (!junta || todas.some((e) => e !== "apagado")) return "desconocida";
+      return "a-peticion";
     },
     rotuloDeUltima: "Último sobre registrado en esta instalación",
     sinFecha: "Esta instalación no registra ningún sobre. Una consulta tuya, o la junta de otra copia de finco, no aparece aquí.",

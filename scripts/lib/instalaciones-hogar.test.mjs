@@ -251,6 +251,18 @@ test("ops/hogar.sh asks launchd, the listener and Serve about its own row's labe
   assert.doesNotMatch(padres, /8094|com\.finanzas-control\.hogar\b/);
 });
 
+test("a phone paired with row 1 keeps its session while row 2 pairs and signs in again, and row 1's pairing still points at 8094", async () => {
+  const casa = puerta(configuracionDe(A)), padres = puerta(configuracionDe(B));
+  const cookieCasa = await casa.entrar();
+  assert.equal((await casa.pedir({ cabeceras: { ...casa.cabeceras, cookie: cookieCasa } })).codigo, 200);
+  await padres.entrar();
+  await padres.entrar();
+  assert.equal((await casa.pedir({ cabeceras: { ...casa.cabeceras, cookie: cookieCasa } })).codigo, 200, "row 2's sessions leave row 1's phone signed in");
+  const deps = { ...aparatos.depsDeAparatos({ raiz: A }), puerta: async () => ({ estado: "encendida", host: HOST }), ahora: () => new Date("2026-10-06T18:00:00Z"), sortear: () => "ABCD-EFGH-JKLM" };
+  const r = await aparatos.emparejar({ dir: configuracionDe(A).dir, raiz: A, persona: "titular", deps });
+  assert.equal(r.emparejamiento.entrada, `http://${HOST}:8094/entrar`, "the address already printed on row 1's paired phones does not change");
+});
+
 test("the phone sees the household's own name: row 1 stays «finco», row 2 says which household it is", () => {
   const manifiesto = { codigo: 200, tipo: "application/manifest+json; charset=utf-8", cuerpo: JSON.stringify({ name: "finco", short_name: "finco" }) };
   const pagina = { codigo: 200, tipo: "text/html; charset=utf-8", cuerpo: `<meta name="application-name" content="finco"><meta name="apple-mobile-web-app-title" content="finco">` };
@@ -415,6 +427,15 @@ test("a Serve rule that sends the port somewhere else is not removed even when n
   assert.equal(r.status, 1);
   assert.equal(m.hay("serve", "8194"), true, "the rule stays: it is not this door's");
   assert.match(r.stdout, /no es de esta puerta/);
+});
+
+test("a door whose listener cannot be probed keeps its Serve rule: a failed probe is not an empty port", (t) => {
+  const m = maquinaConDosPuertas(t);
+  writeFileSync(join(m.estado, "serve", "8194"), "");
+  writeFileSync(join(m.estado, "bin", "lsof"), "#!/bin/sh\nexit 2\n", { mode: 0o755 });
+  const r = m.correr(B, "apagar");
+  assert.equal(r.status, 1);
+  assert.equal(m.hay("serve", "8194"), true, "with no answer from lsof the rule is not removed");
 });
 
 test("switching off a door whose port is held by a foreign program leaves the program and its Serve rule alone", async (t) => {
