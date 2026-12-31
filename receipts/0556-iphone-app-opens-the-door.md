@@ -1,7 +1,7 @@
 ---
 receipt: 0556
 clauses: [SPEC-app-local§hogar]
-code_sha: 76f25f6 66696c6 4106de6 ddb09b0 497cc17 21f7114 63a75b6 5e79999 9f651c2 56b6512 5c32cee e7213b8 6b851a4 b8455d5 49f869a ac678e1 4d953f0 80c2fcb 96315f4 4b3a2b5 36d6ccc f607904 860a86b dc1cd14 0230a4c 87d3922 16a4d7a a158919 82b836e 021f2c8 0f2f408 79dc899 d120fea 21127ad
+code_sha: 76f25f6 66696c6 4106de6 ddb09b0 497cc17 21f7114 63a75b6 5e79999 9f651c2 56b6512 5c32cee e7213b8 6b851a4 b8455d5 49f869a ac678e1 4d953f0 80c2fcb 96315f4 4b3a2b5 36d6ccc f607904 860a86b dc1cd14 0230a4c 87d3922 16a4d7a a158919 82b836e 021f2c8 0f2f408 79dc899 d120fea 21127ad e53c5df
 verifier: code
 ---
 
@@ -24,9 +24,10 @@ switcher mark against the versions they replace. A seventh set, at a158919, ran 
 refused Keychain read, an eighth, at 82b836e, broke the read that switch refuses, a ninth, at 021f2c8, judged
 that step's check of the cover against the one it replaces, a tenth, at 79dc899, broke the judge of the app
 switcher's pictures in both appearances and ran the simulator's Face ID ask, and an eleventh, at 21127ad, wrote over a
-switcher picture the host had judged and judged the journey's check of a refused Face ID. Every set ran
+switcher picture the host had judged and judged the journey's check of a refused Face ID. Those eleven sets ran
 before the branch was last brought up to date with a newer `main`; each commit is named here by its id after that
-update. These are the only falsifiers this receipt claims.
+update. A twelfth, at e53c5df, ran the refused read against a Keychain that hands the item to any context. These are
+the only falsifiers this receipt claims.
 
 - Contract (`aparatos-iphone.test.mjs`): with the entry form's field renamed in the contract, all five tests fail; with
   «Salir» moved to another path, the «Salir» test and the Swift mirror test fail; with the door's «Salir» answering 302,
@@ -117,10 +118,18 @@ update. These are the only falsifiers this receipt claims.
   of those refusals pass. The check that nothing has answered before the face reads the record that
   `AppModel.authenticate` fills when it draws the refusal, which the runner's `04-locked-while-pairing` already
   showed.
+- Twelfth set. `Vault.swift` at f8ab969 and at e53c5df, simulator branch, built and run on Linux against the eighth
+  set's stand-ins and against a stand-in Keychain that hands the item to any context, as the runner's simulator did.
+  At f8ab969 the first ask after a Face ID that passed opens the item with that Keychain and notes
+  `granted no-interaction:0`, the runner's record, which the journey refuses. At e53c5df it stays locked with either
+  Keychain and notes `granted stand-in:-25308`, the record the journey requires, and the retry notes
+  `granted no-interaction:0`; without `-FincoUITestKeychainReadRefused`, the first ask opens the item and the journey
+  refuses it.
 - The journey's source, typechecked on Linux against signatures-only stand-ins of XCTest and XCUI: at ca86475 it fails
   with 62 errors, each a call that awaits inside an assertion's autoclosure; at 6b851a4, b8455d5, ac678e1, 4d953f0,
-  80c2fcb, 96315f4, 36d6ccc, f607904, dc1cd14, 74dbc46, a158919, 82b836e, 021f2c8 and 21127ad it typechecks.
-  `ios/Finco/Vault.swift` at 87d3922, a158919, 82b836e and 0f2f408, both branches at the last, typechecks against
+  80c2fcb, 96315f4, 36d6ccc, f607904, dc1cd14, 74dbc46, a158919, 82b836e, 021f2c8, 21127ad and e53c5df it
+  typechecks. `ios/Finco/Vault.swift` at 87d3922, a158919, 82b836e, 0f2f408 and e53c5df, both branches at the last
+  two, typechecks against
   stand-ins of Security, LocalAuthentication and CoreFoundation the same way. The stand-ins prove only well-formed
   Swift against those signatures; the CI's build checks the real ones.
 - The workflow's checks were run on invented inputs: the test-results reader passes one passed case and fails a skipped
@@ -163,3 +172,8 @@ opens offers «Mandar estado», and the live row keeps the time of day the clock
   confirmar que eres tú.» with no system prompt; and the newest app switcher picture, the only one judged, was black
   edge to edge. That the Simulator does not support `evaluateAccessControl` is what Apple's forums report, not
   something the run showed. The tenth and eleventh sets answer both failures.
+- The second run on the runner, at f8ab969, passed pairing by the QR's text, the failed and cancelled Face ID and a
+  new start, then failed the refused read: the simulator's Keychain handed the kept item to a context no Face ID
+  answer had opened, the record read `granted no-interaction:0`, and «Tus tarjetas» opened where the lock's message
+  was expected. The journey then ended without running its later steps, and the log does not say why. The twelfth
+  set answers the failure; an iPhone's own refusal waits for the app on a device.
