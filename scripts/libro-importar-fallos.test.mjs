@@ -416,7 +416,8 @@ test("a restore point that is gone before the import closes keeps the previous h
   assert.equal(readdirSync(join(b.dir, "hogares")).length, 2, "the previous household is not retired on an empty listing");
   const otra = await importarDatos({ origen: origen.dir, raiz: b.dir, ahora: AHORA, comprobarApp: () => {}, sello: vista.sello }).then(() => null, (x) => x);
   assert.match(otra?.message ?? "", /quedó a medias/);
-  assert.doesNotMatch(otra.message, /punto/, "finishing it again promises no point either");
+  assert.doesNotMatch(otra.message, /Conservé el punto/, "finishing it again promises no point either");
+  assert.match(otra.message, /Esta importación no empezó/);
   assert.equal(readdirSync(join(b.dir, "hogares")).length, 2, "nor when the import is finished again");
 });
 

@@ -644,7 +644,7 @@ Task { @MainActor in
                 let caido = !(await vivo(base))
                 let sinOtroAviso = avisos().count == antesRA + 1
                 tras.append(["accion": accion, "despachada": despachada, "titulo": titulo, "detalle": detalle, "servidorCaido": caido, "avisos": avisos().count - antesRA])
-                ok = ok && despachada && caido && sinOtroAviso && titulo == "La importación quedó a medias" && detalle == esperado
+                ok = ok && despachada && caido && sinOtroAviso && titulo == "Importación por cerrar" && detalle == esperado
             }
             // Changing version during the pending closing, with a version offered and a previous one saved: AppKit's own update leaves
             // «Volver a la versión anterior…» disabled, and forcing it or installing the offer asks no question, shows no notice,

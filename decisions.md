@@ -944,3 +944,15 @@ unify recovery with the household's own layer; waiting for a next save was a con
 - An absent pointer is an old install only when no import left a journal, and an unreadable pointer is never one: with a journal, or when the pointer cannot be read, nothing is migrated and the answer carries the code that keeps the window closed.
 - The lock of a finished importer or writer is not removed by the import (only a shared-book act's own dead lock is, elsewhere): when its owner is dead the answer is a blocked recovery with the same code, not «another process is writing».
 - The household and the point a retry's closing found travel with its refusal, so a later failure to release the lock adds its leftover to them and never replaces them with «tu hogar no se reemplazó».
+
+## FC-Entry 146 — the shared book: a folder found replaced stays refused, the last pointer reading decides, and a preparation that cannot be examined is a recovery
+
+**Amends:** FC-Entry 145. Where they differ, this entry rules.
+
+- A folder found in the place of the generation to retire is written to the journal (`retiroNegado`) and refused by every later attempt: only a person can say which folder was the generation.
+- Which folder is retired is checked physically first; the household in force is read once, last, and must be the one that justified the removal and never the folder about to go. A missing pointer is never taken as a previous household without an id. That same reading is what is reported.
+- One recognition of an import's folder serves the probe and the recovery: not ours, ours without a journal, or ours with one; a folder that cannot be examined is a pending recovery, never an absent journal nor a foreign folder.
+- A household that cannot be opened while an import's journal waits keeps the window closed on the recovery code; without a journal the refusal is the ordinary one.
+- A lock whose owner cannot be read is said as a blocked recovery that could not be checked, not as a finished writer.
+- A retry that is refused answers once, from the household and the point its closing found: which household is in force, that the earlier import is the one left halfway and that this one did not start; a failed release only adds the leftover.
+

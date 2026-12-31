@@ -275,12 +275,12 @@ extension Ventana {
                 : "No importé tus datos. " + Datos.fallo(r, haciendo: "importar tus datos")
             DispatchQueue.main.async {
                 // While the closing is pending, whichever household is active, finco is NOT reopened over a half-done swap, by this
-                // import or by regaining focus, reopening the app or reloading: the window stays on a page that says the import was
-                // left halfway, and nothing else touches the data. Quitting stays possible.
+                // import or by regaining focus, reopening the app or reloading: the window stays on a page that names the pending
+                // closing without claiming how far the import went (it may not even have started), and nothing else touches the data. Quitting stays possible.
                 if Datos.recuperacionPendiente(r) {
                     s.cierreDeImportacionPendiente = true
                     s.cambiandoVersion = false
-                    s.web.loadHTMLString(Versiones.paginaOcupada(titulo: "La importación quedó a medias", detalle: texto), baseURL: nil)
+                    s.web.loadHTMLString(Versiones.paginaOcupada(titulo: "Importación por cerrar", detalle: texto), baseURL: nil)
                     s.avisar(texto)
                 } else { s.terminarCambio(texto, destino) }
             }
