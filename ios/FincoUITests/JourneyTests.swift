@@ -127,7 +127,6 @@ final class JourneyTests: XCTestCase {
         app.launchArguments = launch + ["-FincoUITestKeychainReadRefused"]
         app.launch()
         XCTAssertTrue(waitAsks(1, timeout: 30), "opening the app asks Face ID")
-        let asked = coverAndFaceID().count
         let checks = try await control.get("/probe")
         let probes = try XCTUnwrap(checks["probes"] as? Int)
         let refused = app.staticTexts["lock-message"]
@@ -138,14 +137,15 @@ final class JourneyTests: XCTestCase {
         // note `interaction` and the end of its own prompt, such as errSecUserCanceled.
         XCTAssertEqual(keychainReads(), ["granted", "no-interaction:-25308"],
                        "Face ID passed, and the Keychain refused the read after it, which allowed no interaction")
-        // Face ID's prompt raised the cover, and its lift may come after the lock's message.
-        if coverAndFaceID().dropFirst(asked).contains("raise") {
-            XCTAssertTrue(waitCoverAndFaceID(since: asked, holding: "lift", timeout: 20), "the cover lifts once the prompt is gone")
-        }
-        let record = coverAndFaceID()
-        XCTAssertLessThanOrEqual(record.dropFirst(asked).filter { $0 == "raise" }.count, 1, "one prompt only: \(record)")
+        // The app's record from its own ask, not from when this test read the count: Face ID's prompt raised the cover,
+        // and its lift may come after the lock's message.
+        let sinceTheAsk = { Array(self.coverAndFaceID().drop { $0 != "ask" }) }
+        let deadline = Date().addingTimeInterval(20)
+        while sinceTheAsk().last == "raise" && Date() < deadline { try await Task.sleep(for: .milliseconds(500)) }
+        let record = sinceTheAsk()
+        XCTAssertNil(Self.refusedReadCoverFault(record), "\(record)")
         try await Task.sleep(for: .seconds(5))
-        XCTAssertEqual(coverAndFaceID(), record, "nothing raised the cover or asked while the lock waited")
+        XCTAssertEqual(sinceTheAsk(), record, "nothing raised the cover or asked while the lock waited")
         XCTAssertEqual(keychainReads().count, 2, "and nothing read the Keychain again")
         XCTAssertEqual(asks(), 1, "the refused read asked no Face ID of its own")
         XCTAssertTrue(lockScreen.exists)
@@ -878,6 +878,17 @@ final class JourneyTests: XCTestCase {
     private func keychainReads() -> [String] {
         let record = app.staticTexts["keychain-reads"]
         return record.exists ? record.label.split(separator: " ").map(String.init) : []
+    }
+
+    /// What is wrong with the app's record of the cover and Face ID from a launch's one ask to the lock a refused read
+    /// left: nil when nothing happened after the ask but Face ID's own prompt raising the cover once and lifting it.
+    private static func refusedReadCoverFault(_ steps: [String]) -> String? {
+        guard steps.first == "ask" else { return "no ask in the record" }
+        switch Array(steps.dropFirst()) {
+        case [], ["raise", "lift"]: return nil
+        case ["raise"]: return "the prompt's cover never lifted"
+        default: return "more than Face ID's one prompt after the ask"
+        }
     }
 
     /// What is wrong with a pairing that reached the app under the cover, read from the app's record of the cover and
