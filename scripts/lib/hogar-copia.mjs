@@ -139,7 +139,7 @@ function copiarAcotado(origen, destino, limite, raiz) {
 
 /**
  * Copies `n` by blocks, one confirmed file at a time. Folders are created private (0700) so a source folder the person can read but
- * not write (0555) can still be filled; their source modes are applied deepest-first once everything is in, and the source is not touched.
+ * not write (0555) can still be filled; the source's modes are returned for the caller to apply, deepest first, after its own last write.
  */
 function copiarPorBloques(raiz, prep, n, excluir, limiteDe, privado) {
   const modos = [];
@@ -162,7 +162,7 @@ function copiarPorBloques(raiz, prep, n, excluir, limiteDe, privado) {
     }
   };
   recorrer(n);
-  for (const [dir, modo] of modos.reverse()) chmodSync(dir, modo);
+  return modos;
 }
 
 /**
@@ -174,12 +174,13 @@ function copiarPorBloques(raiz, prep, n, excluir, limiteDe, privado) {
  */
 export function copiarYCotejar(raiz, prep, nombres, excluir = () => false, limiteDe = null, privado = () => false) {
   const total = { archivos: 0, bytes: 0 };
+  const modos = [];
   for (const n of nombres) {
     const fuera = (r) => excluir(`${n}/${r}`.replace(/\/+$/, ""));
     // With `filter`, cpSync copies in JS and refuses a special file with its own message, which may name it:
     // the source inventory goes FIRST so that refusal is the usual one, without a name.
     inventario(join(raiz, n), undefined, fuera);
-    if (limiteDe) copiarPorBloques(raiz, prep, n, excluir, limiteDe, privado);
+    if (limiteDe) modos.push(...copiarPorBloques(raiz, prep, n, excluir, limiteDe, privado));
     else cpSync(join(raiz, n), join(prep, n), { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true, filter: (src) => !excluir(relative(raiz, src)) });
     // A copy must not broaden access to household data.
     if (!limiteDe) chmodSync(join(prep, n), lstatSync(join(raiz, n)).mode & 0o777);
@@ -200,5 +201,7 @@ export function copiarYCotejar(raiz, prep, nombres, excluir = () => false, limit
       throw falloCarpeta("carpeta-no-coincide", "El puntero del hogar no coincide con su origen: no la uses.");
     }
   }
+  // With `limiteDe` the folders stay private and writable until the caller has written everything else it installs.
+  total.aplicarModos = () => { for (const [dir, modo] of [...modos].reverse()) chmodSync(dir, modo); };
   return total;
 }

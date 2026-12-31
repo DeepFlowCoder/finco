@@ -470,7 +470,8 @@ function leerDiario(prep) {
   if (!existsSync(ruta)) return null;
   let d;
   try { d = JSON.parse(readFileSync(ruta, "utf8")); } catch { d = null; }
-  if (!ES_ID(d?.nueva) || !(d.anterior === null || ES_ID(d.anterior))) throw falloDatos("datos-diario-invalido", "El diario de una importación anterior no se puede leer.");
+  const puntoValido = d?.punto === undefined || d.punto === null || (typeof d.punto === "string" && /^[A-Za-z0-9._-]+$/.test(d.punto) && d.punto !== "." && d.punto !== "..");
+  if (!ES_ID(d?.nueva) || !(d.anterior === null || ES_ID(d.anterior)) || !puntoValido) throw falloDatos("datos-diario-invalido", "El diario de una importación anterior no se puede leer.");
   return d;
 }
 
@@ -478,26 +479,21 @@ function leerDiario(prep) {
  * Moves the as-received restore point, made in the import's own folder, into the installation's live restore points. It runs
  * only after the pointer changed: a failed import leaves no point of a ledger that was never installed and prunes none.
  */
-function publicarPunto(raiz, prep) {
-  const origen = join(prep, "punto", "data", "restauracion");
-  const registro = join(prep, "punto", "publicados.json");
-  // The ids are written before the first move: a retry cannot tell a point already moved from one never made, and must verify the first at its destination.
-  let ids;
-  if (existsSync(registro)) {
-    try { ids = JSON.parse(readFileSync(registro, "utf8")); } catch { ids = null; }
-    if (!Array.isArray(ids) || !ids.every((x) => typeof x === "string" && /^[A-Za-z0-9._-]+$/.test(x) && x !== "." && x !== "..")) throw falloDatos("datos-recuperacion-pendiente", "El registro del punto de restauración no se puede leer.");
-  } else if (existsSync(origen)) {
-    ids = readdirSync(origen);
-    const tmp = `${registro}.tmp`;
-    writeFileSync(tmp, JSON.stringify(ids), { mode: 0o600 });
-    renameSync(tmp, registro);
-  } else return;
+function publicarPunto(raiz, prep, id) {
+  // `id` is what the journal promised before the pointer changed (null: the import brought no ledger and made no point). A point that
+  // is not at its destination and verified there is never taken as published, so no retry can retire the previous household on a listing.
+  if (id === null) return;
+  const origen = join(prep, "punto", "data", "restauracion", id);
   const destino = join(dirRetenidaDeInstalacion(raiz, "restauracion"), "restauracion");
   mkdirSync(destino, { recursive: true, mode: 0o700 });
-  for (const id of ids) {
-    if (existsSync(join(origen, id))) renameSync(join(origen, id), join(destino, id));
-    verificarPunto({ raizDatos: join(raizHogar(raiz), "data"), id });
-  }
+  if (existsSync(origen)) renameSync(origen, join(destino, id));
+  verificarPunto({ raizDatos: join(raizHogar(raiz), "data"), id });
+}
+
+/** The journal is replaced whole (temp + rename), as it was first written. */
+function escribirDiario(prep, diario) {
+  writeFileSync(join(prep, "diario.tmp"), `${JSON.stringify(diario)}\n`, { mode: 0o600 });
+  renameSync(join(prep, "diario.tmp"), join(prep, "diario.json"));
 }
 
 /**
@@ -508,7 +504,9 @@ function terminar(raiz, prep, d) {
   const actual = leerPuntero(raiz);
   if (actual !== d.nueva && actual !== d.anterior) throw falloDatos("datos-recuperacion-pendiente", "El hogar actual no es ninguno de los dos de la importación: no borro nada.");
   if (actual === d.nueva) {
-    publicarPunto(raiz, prep);
+    // A journal without the point's field was written before the pointer could change: it cannot name an imported household.
+    if (d.punto === undefined) throw falloDatos("datos-recuperacion-pendiente", "El diario no dice qué punto de restauración esperar: no borro nada.");
+    publicarPunto(raiz, prep, d.punto);
     if (d.anterior !== null) rmSync(dirDeGeneracion(raiz, d.anterior), { recursive: true, force: true });
   } else rmSync(dirDeGeneracion(raiz, d.nueva), { recursive: true, force: true });
 }
@@ -558,9 +556,7 @@ function delRespaldo(e) {
     "datos-recuperacion-parcial": "Cerré recibos del libro compartido de tu hogar actual pero no pude terminar el respaldo: no se importó nada más. Repite la importación.",
     "datos-recibo-pendiente": "Un recibo del libro compartido de tu hogar actual quedó a medias y no pude verificarlo. No se importó nada.",
   };
-  // The export's note that something temporary was left over is a fact of this household, whatever sentence the import gives the code.
-  const resto = /Quedó algo temporal de finco sin limpiar\./.test(e?.message ?? "") ? " Quedó algo temporal de finco sin limpiar." : "";
-  return textos[e?.codigo] ? falloDatos(e.codigo, textos[e.codigo] + resto) : e;
+  return textos[e?.codigo] ? falloDatos(e.codigo, textos[e.codigo]) : e;
 }
 
 const PROPIO = /^(datos|zip|carpeta|hogar|contador)-[a-z-]+$/;
@@ -584,13 +580,17 @@ function hechosDe({ recuperado, copia, temporal }, estado) {
 function salidaPublica(e, estado, efectos) {
   const lista = hechosDe(efectos, estado);
   if (estado === "intacto") {
-    const base = PROPIO.test(e?.codigo ?? "") ? String(e.message).replace(/\s*Quedó algo temporal de finco sin limpiar\.\s*$/, "").replace(/\s*No se (cambió|importó) nada\.\s*$/, "") : "La importación se interrumpió.";
-    return falloDatos(PROPIO.test(e?.codigo ?? "") ? e.codigo : "datos-importacion-interrumpida", `${base.trim()} Tu hogar actual no se reemplazó${lista ? `, pero ${lista}` : ""}.`);
+    const base = PROPIO.test(e?.codigo ?? "") ? String(e.message).replace(/\s*No se (cambió|importó) nada\.\s*$/, "") : "La importación se interrumpió.";
+    const salida = falloDatos(PROPIO.test(e?.codigo ?? "") ? e.codigo : "datos-importacion-interrumpida", `${base.trim()} Tu hogar actual no se reemplazó${lista ? `, pero ${lista}` : ""}.`);
+    salida.temporalDicho = efectos.temporal;
+    return salida;
   }
   const inicio = estado === "activo"
     ? (e?.codigo === "datos-recuperacion-pendiente" ? "El hogar importado está activo." : "El hogar importado está activo, pero no pude terminar de cerrar la importación.")
     : "No pude confirmar qué hogar quedó activo.";
-  return falloDatos("datos-recuperacion-pendiente", `${inicio}${lista ? ` Además: ${lista}.` : ""} ${efectos.punto ? "Conservé el punto recibido y su diario; no los borres." : "Conservé el diario de la importación; no lo borres."}`);
+  const activo = falloDatos("datos-recuperacion-pendiente", `${inicio}${lista ? ` Además: ${lista}.` : ""} ${efectos.puntoSinVerificar ? "No pude comprobar el punto de restauración recibido; lo conservé con el diario de la importación: no los borres." : efectos.punto ? "Conservé el punto recibido y su diario; no los borres." : "Conservé el diario de la importación; no lo borres."}`);
+  activo.temporalDicho = efectos.temporal;
+  return activo;
 }
 
 /**
@@ -659,7 +659,7 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
       }
       catch (e) {
         // What the export's cleanup left is a fact of this household, whatever the import says about the failure itself.
-        efectos.temporal ||= e?.limpieza === false || e?.sinLiberar === true || /Quedó algo temporal de finco sin limpiar\./.test(e?.message ?? "");
+        efectos.temporal ||= e?.limpieza === false || e?.sinLiberar === true;
         throw delRespaldo(e);
       }
       efectos.copia = true;
@@ -675,23 +675,23 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     const diario = { anterior: leerPuntero(raiz), nueva };
     anteriorDelHogar = diario.anterior; conDiario = true;
     // The journal exists before the generation does, so a process that dies while building it leaves a way to take it away.
-    writeFileSync(join(prep, "diario.tmp"), `${JSON.stringify(diario)}\n`, { mode: 0o600 });
-    renameSync(join(prep, "diario.tmp"), join(prep, "diario.json"));
+    escribirDiario(prep, diario);
     mkdirSync(join(raiz, DIR_GENERACIONES), { recursive: true, mode: 0o700 });
     mkdirSync(hogar, { mode: 0o700 });
 
     // 1 · stage: every file of the source lands in the new folder and is compared with the digest that was judged.
     // A shared book's receipt is private from its first byte, whatever mode its source has.
+    let aplicarModos = () => {};
     const privadoDe = (ruta) => j.compartido && RECIBO_DEFINITIVO.test(ruta);
     if (fuente.tipo === "zip") extraer(fuente, hogar, (ruta) => limiteDeLectura(ruta, j.compartido, MAXIMO_ARCHIVO), privadoDe);
     else {
       const nombres = CARPETAS_DEL_HOGAR.filter((n) => existsSync(join(fuente.base, n)));
       // What is copied is what was confirmed: each file at no more bytes than its inspection saw, in blocks, and a file the inspection
       // never saw is not copied at all (the comparison then refuses the folder).
-      copiarYCotejar(fuente.base, hogar, nombres, excluida, (ruta) => {
+      aplicarModos = copiarYCotejar(fuente.base, hogar, nombres, excluida, (ruta) => {
         const visto = fuente.archivos.get(esLibro(ruta) ? LIBRO : ruta)?.bytes;
         return visto === undefined ? null : Math.min(limiteDeLectura(ruta, j.compartido, MAXIMO_ARCHIVO), visto);
-      }, privadoDe);
+      }, privadoDe).aplicarModos;
     }
     // A generation holds all three folders, even the ones the source did not bring.
     for (const n of CARPETAS_DEL_HOGAR) mkdirSync(join(hogar, n), { recursive: true, mode: 0o700 });
@@ -724,7 +724,7 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     }
 
     // 2 · the ledger: its write-ahead log is consolidated, and the one to install is healthy, complete and up to date
-    let migrado = null;
+    let migrado = null, puntoId = null;
     const ledgerNuevo = join(hogar, LIBRO);
     if (existsSync(ledgerNuevo)) {
       if (fuente.wal) writeFileSync(`${ledgerNuevo}-wal`, fuente.wal, { mode: 0o600 });
@@ -742,6 +742,7 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
       const punto = await crearPunto({ raizDatos: join(prep, "punto", "data"), motivo: "manual", ahora });
       verificarPunto({ raizDatos: join(prep, "punto", "data"), id: punto.id });
       efectos.punto = true;
+      puntoId = punto.id;
       const d = abrirCopiaDeLibro(ledgerNuevo);
       try {
         const m = migracionesDelLibro(d);
@@ -775,7 +776,11 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     };
     mkdirSync(dirname(join(hogar, REGISTRO_DE_IMPORTACION)), { recursive: true, mode: 0o700 });
     writeFileSync(join(hogar, REGISTRO_DE_IMPORTACION), `${JSON.stringify(registro, null, 2)}\n`, { mode: 0o600 });
+    // The source's folder modes go on only now: the rescued receipt, the ledger's log and this record were all written into folders that may be read-only at the source.
+    aplicarModos();
 
+    // The journal names the point the closing must find, or that there is none, before the pointer can change.
+    escribirDiario(prep, { ...diario, punto: puntoId });
     // 4 · commit: the pointer is the one change. A failure before it removes the new generation; after it nothing is undone.
     try {
       ganchos.alCambiar?.("antes-del-puntero");
@@ -788,8 +793,8 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     }
     ganchos.alCambiar?.("puntero");
     const diarioHecho = leerDiario(prep);
-    try { publicarPunto(raiz, prep); }
-    catch { conservar = true; throw falloDatos("datos-recuperacion-pendiente", `El hogar importado está activo. ${efectos.punto ? "Conservé el punto recibido y su diario; no los borres." : "Conservé el diario de la importación; no lo borres."}`); }
+    try { publicarPunto(raiz, prep, diarioHecho.punto); }
+    catch { conservar = true; efectos.puntoSinVerificar = true; throw falloDatos("datos-recuperacion-pendiente", "El hogar importado está activo."); }
     try { if (diarioHecho.anterior !== null) rmSync(dirDeGeneracion(raiz, diarioHecho.anterior), { recursive: true, force: true }); }
     catch { conservar = true; pendiente = true; }
     const sujeto = fuente.tipo === "zip" ? "al .zip" : "a la carpeta";
@@ -799,7 +804,7 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     // not claimed to be either: the recovery point and its journal stay for the next import.
     const estado = cambiando ? estadoDelPuntero() : "intacto";
     if (estado !== "intacto") conservar = true;
-    throw error = estado !== "intacto" || efectos.recuperado > 0 || efectos.copia ? salidaPublica(e, estado, efectos) : e;
+    throw error = estado !== "intacto" || efectos.recuperado > 0 || efectos.copia || efectos.temporal ? salidaPublica(e, estado, efectos) : e;
   } finally {
     // Each closing step is its own: one that fails neither replaces the outcome already decided nor skips the next, and the lock
     // is the last to go.
@@ -810,7 +815,7 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     // The exit hook stays armed until the claim is really released, so a release that failed is still retried when the process ends.
     try { candado?.liberar(); desarmar(); } catch { pendiente = true; }
     if (resultado && (pendiente || efectos.temporal)) { resultado.limpieza = false; resultado.texto += " El hogar importado está activo; quedó algo temporal de finco sin limpiar."; }
-    else if (error && (pendiente || efectos.temporal) && !/sin limpiar\./.test(error.message)) {
+    else if (error && (pendiente || efectos.temporal) && !error.temporalDicho) {
       if (!PROPIO.test(error.codigo ?? "")) throw falloDatos("datos-importacion-interrumpida", "La importación se interrumpió y tu hogar actual no se reemplazó. Quedó algo temporal de finco sin limpiar.");
       error.message += " Quedó algo temporal de finco sin limpiar.";
     }

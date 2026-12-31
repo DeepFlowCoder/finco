@@ -215,7 +215,7 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
     if (destinoDelHecho) {
       if (!limpieza) destinoDelHecho.limpieza = false;
       if (!liberado) destinoDelHecho.sinLiberar = true;
-      if (!entregado && (!limpieza || !liberado) && typeof destinoDelHecho.message === "string" && /^(datos|zip|carpeta|hogar|contador)-/.test(destinoDelHecho.codigo ?? "")) destinoDelHecho.message += " Quedó algo temporal de finco sin limpiar.";
+      if (!yaBloqueado && !entregado && (!limpieza || !liberado) && typeof destinoDelHecho.message === "string" && /^(datos|zip|carpeta|hogar|contador)-/.test(destinoDelHecho.codigo ?? "")) destinoDelHecho.message += " Quedó algo temporal de finco sin limpiar.";
       if (entregado && (!limpieza || !liberado)) entregado.texto += " La copia está entregada; quedó algo temporal de finco sin limpiar: no repitas la exportación.";
     }
   }

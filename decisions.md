@@ -864,3 +864,11 @@ unify recovery with the household's own layer; waiting for a next save was a con
   previous household once the import is active, and to the household that was in use when the pointer cannot be told.
 - The restore point received is moved to the installation's restore points only after its ids were recorded in the import's folder, and it is verified at its destination every time, on the retry too: the previous
   household is retired only after that check passes. The answer promises a restore point only when one was made.
+
+## FC-Entry 138 — the shared book: the import's journal names the restore point before the household is activated, folder modes come after the last write, and the safety copy's marks are the only source of its facts
+
+**Amends:** FC-Entry 137. Where they differ, this entry rules.
+
+- The journal of the import records the exact id of the restore point finco made (or that no ledger was imported, so none exists) before the new household is activated. Closing and every retry require that same id, move the point to the installation's restore points when it is still in the import's folder, and verify it at its destination; a point that is missing or fails the check keeps both households and the journal, and the answer says the point could not be checked, never that it was received. This replaces the list of published ids of FC-Entry 137.
+- The modes a folder source gives its folders are applied after the importer's last write (the receipt it closes, the ledger's preparation and the record of the import), so a source whose `data` folders are read-only imports; the source is never changed.
+- The safety copy's pending-cleanup facts reach the answer from the marks its failure carries (`limpieza`, `sinLiberar`), never from recognising its sentence: the export called by an import adds no sentence of its own, and an answer that has something to clean never keeps «No se cambió nada» beside it.
