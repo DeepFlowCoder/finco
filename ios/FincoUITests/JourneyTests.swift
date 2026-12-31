@@ -689,7 +689,6 @@ final class JourneyTests: XCTestCase {
         // notice named leaves it working, after a relaunch too.
         _ = try await control.get("/signout/pass")
         _ = try await control.get("/entries/hold")
-        let lifted = lifts()
         let mark = coverAndFaceID().count
         enter.tap()
         let newerHeld = try await waitHeldEntry()
@@ -702,9 +701,13 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(waitCoverAndFaceID(since: mark, holding: "deferred", timeout: 30),
                       "the pairing reached the app under the cover and its Face ID request waits: \(coverAndFaceID())")
         XCTAssertEqual(asks(), 0, "no Face ID while the cover is up")
+        // Pulling Notification Center down may hand the app back for an instant, which lifts the cover and raises it
+        // again before the pull ends: coming back is read from a mark taken as the app leaves, not from a count of
+        // lifts.
+        let away = coverAndFaceID().count
         XCUIDevice.shared.press(.home)
         app.activate()
-        XCTAssertTrue(waitLifts(lifted + 1, timeout: 30), "coming back lifts the cover")
+        XCTAssertTrue(waitCoverAndFaceID(since: away, holding: "lift", timeout: 30), "coming back lifts the cover")
         XCTAssertTrue(waitAsks(1, timeout: 30), "storing the new session asks Face ID to read it back once the app is back")
         XCTAssertTrue(matchFace(until: cards, timeout: 90), "the newer attempt pairs and opens «Tus tarjetas»")
         // Every step from Notification Center to «Tus tarjetas», each judged against the cover as it stood then.
