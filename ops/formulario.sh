@@ -115,21 +115,26 @@ esNuestro() {
   return 1
 }
 
-# Ends one child this run started, by its own process id and never by port: TERM, a bounded wait, KILL, then it is collected. A
-# child that ignores TERM cannot keep the rest of the close from running.
-# ps exits 1 for a process that is gone: under set -e and pipefail that must read as an empty state, not abort the close.
-estado_de() { { ps -o stat= -p "$1" 2>/dev/null || true; } | cut -c1; }
+# Whether this shell still has the child running. The shell's own job table is the proof of identity: once the child ends the shell
+# reaps it and drops it, so a process id the system reassigns later is never mistaken for it.
+hijo_vivo() {
+  local lista p
+  lista="$(jobs -r -p)"
+  for p in $lista; do [ "$p" = "$1" ] && return 0; done
+  return 1
+}
+# Ends one child this run started, by its own process id and never by port: TERM, a bounded wait, KILL, then it is collected. Only
+# a child the shell still holds is signalled, and a child that ignores TERM is KILLed, so the wait that follows cannot hang.
 terminar_hijo() {
-  local pid="$1" i e
+  local pid="$1" i
   [ -n "$pid" ] || return 0
+  hijo_vivo "$pid" || { wait "$pid" 2>/dev/null || true; return 0; }
   kill -TERM "$pid" 2>/dev/null || true
   for i in $(seq 1 30); do
-    e="$(estado_de "$pid")"
-    [ -n "$e" ] && [ "$e" != Z ] || break
+    hijo_vivo "$pid" || break
     sleep 0.1
   done
-  e="$(estado_de "$pid")"
-  [ -z "$e" ] || [ "$e" = Z ] || kill -KILL "$pid" 2>/dev/null || true
+  if hijo_vivo "$pid"; then kill -KILL "$pid" 2>/dev/null || true; fi
   wait "$pid" 2>/dev/null || true
 }
 # The children `abrir` started: the foreground Serve session first (the access), then the receiver. A finished or already-ended

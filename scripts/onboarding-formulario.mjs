@@ -667,7 +667,7 @@ function apagar(motivo, codigo) {
     // solo, launchd lo relanza. Apagarla de verdad es `sh ops/tablero.sh apagar`.
     console.log("      la regla de serve la quita scripts/tablero-siempre.sh; apagar de verdad: sh ops/tablero.sh apagar");
   } else {
-    console.log("      si lo abriste con ops/formulario.sh, esa orden termina el acceso de su ejecución; lanzado a mano, no hay acceso que quitar.");
+    console.log("      si lo abriste con ops/formulario.sh, esa orden termina el acceso de su ejecución; lanzado a mano, este receptor no crea, comprueba ni retira ningún acceso de red.");
     console.log("      no quites por puerto un acceso que no abriste.");
   }
   // Los extractores y escritores de la página de huecos son asíncronos: al apagar, se mata

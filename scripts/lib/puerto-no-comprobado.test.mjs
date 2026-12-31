@@ -156,7 +156,7 @@ function formularioAbrible(e, { serve, statusServe = null, permanece = false, sa
   const programa = (n, cuerpo) => { writeFileSync(join(bin, n), `#!/bin/sh\n${cuerpo}\n`); chmodSync(join(bin, n), 0o755); };
   // The disposable receiver notes the TERM it received, so the test sees finco ask it to stop; with `permanece` it never leaves by itself.
   writeFileSync(señuelo, `import http from "node:http"; import fs from "node:fs";
-http.createServer().listen(0, "127.0.0.1");
+const srv = http.createServer((q, r) => r.end("sigo aqui")).listen(0, "127.0.0.1", () => fs.writeFileSync(process.env.PID_DEL_RECEPTOR + ".puerto", String(srv.address().port)));
 fs.writeFileSync(process.env.PID_DEL_RECEPTOR, String(process.pid));
 process.on("SIGTERM", () => { fs.writeFileSync(process.env.PID_DEL_RECEPTOR + ".term", ""); if (!process.env.IGNORA_TERM) process.exit(0); });
 if (!process.env.PERMANECE) setTimeout(() => process.exit(Number(process.env.SALE_CON)), 1500);
@@ -178,7 +178,12 @@ case "$*" in
 *) exit 0 ;; esac`);
   const vivo = () => { try { const e2 = spawnSync("ps", ["-o", "stat=", "-p", String(Number(readFileSync(pid, "utf8")))], { encoding: "utf8" }).stdout.trim(); return e2 !== "" && !e2.startsWith("Z"); } catch { return false; } };
   const retirada = () => { try { readFileSync(`${pid}.term`); return true; } catch { return false; } };
-  return { pid: () => Number(readFileSync(pid, "utf8")), vivo, retirada,
+  // An actual answer from the disposable receiver, asked with a deadline: a stopped one fails the call.
+  const responde = async () => {
+    const puerto = Number(readFileSync(`${pid}.puerto`, "utf8"));
+    return (await fetch(`http://127.0.0.1:${puerto}/`, { signal: AbortSignal.timeout(3000) })).text();
+  };
+  return { pid: () => Number(readFileSync(pid, "utf8")), vivo, retirada, responde,
     respaldo: () => e.alCerrar(() => matarSiEs(pid, /onboarding-formulario/)) };
 }
 
@@ -296,6 +301,7 @@ exec '${process.execPath}' "$@"
   assert.match(r.stdout, /no escuchó/);
   assert.equal(f.retirada(), false, "the receiver that was listening never received a TERM from the run that lost");
   assert.equal(f.vivo(), true, "and it is still alive");
+  assert.equal(await f.responde(), "sigo aqui", "and it still answers a request after the failed opening");
   assert.doesNotMatch(r.stdout + r.stderr, /APAGADO/, "the port is not declared closed while somebody else holds it");
 });
 
@@ -307,15 +313,43 @@ test("ops/formulario.sh abrir closes its Serve access and its receiver within a 
   const hijo = spawn("bash", [join(RAIZ, "ops/formulario.sh"), "abrir", "Luna"], { cwd: RAIZ, env: e.env, stdio: ["ignore", "pipe", "ignore"] });
   e.alCerrar(() => hijo.kill("SIGKILL"));
   let salida = "";
-  const anunciado = new Promise((ok) => hijo.stdout.on("data", (d) => { salida += d; if (/ABRE ESTO/.test(salida)) ok(); }));
   const termina = new Promise((ok) => hijo.on("close", (codigo) => ok(codigo)));
-  await anunciado;
+  // Both waits are bounded and an early exit before the announcement is a failure, so the cleanup always runs.
+  const espera = (ms, valor) => { let id; const p = new Promise((ok) => { id = setTimeout(() => ok(valor), ms); }); return { p, cancelar: () => clearTimeout(id) }; };
+  const anuncio = espera(15000, "sin anuncio");
+  const anunciado = new Promise((ok) => hijo.stdout.on("data", (d) => { salida += d; if (/ABRE ESTO/.test(salida)) ok("anunciado"); }));
+  const primero = await Promise.race([anunciado, termina.then(() => "salio antes"), anuncio.p]);
+  anuncio.cancelar();
+  assert.equal(primero, "anunciado", `the address was announced (${salida})`);
   hijo.kill("SIGTERM");
-  const codigo = await Promise.race([termina, new Promise((ok) => setTimeout(() => ok("sin cerrar"), 20000))]);
+  const limite = espera(20000, "sin cerrar");
+  const codigo = await Promise.race([termina, limite.p]);
+  limite.cancelar();
   assert.equal(codigo, 1, "the close finished instead of waiting on the receiver");
   assert.ok(!e.reglaPuesta(), "the session's access ended");
   assert.equal(f.retirada(), true, "the receiver was asked to stop");
   assert.equal(f.vivo(), false, "and was killed when it ignored the request");
+});
+
+// Intent: finco signals only a child this run still holds (review: an identifier the system reassigned after the child ended).
+test("ops/formulario.sh terminar_hijo never signals a process that is not a running child of the shell, and ends one that is", async (t) => {
+  const fuente = readFileSync(join(RAIZ, "ops/formulario.sh"), "utf8");
+  const desde = fuente.indexOf("hijo_vivo() {"), hasta = fuente.indexOf("# The children `abrir` started");
+  const dir = mkdtempSync(join(tmpdir(), "fc-hijo-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const ajeno = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
+  t.after(() => { try { process.kill(ajeno.pid, "SIGKILL"); } catch { /* ya terminó */ } });
+  writeFileSync(join(dir, "f.sh"), `set -euo pipefail\n${fuente.slice(desde, hasta)}
+terminar_hijo "$AJENO"
+sleep 30 & PROPIO=$!
+terminar_hijo "$PROPIO"
+echo "propio=$(hijo_vivo "$PROPIO" && echo vivo || echo fin)"\n`);
+  const r = spawnSync("bash", [join(dir, "f.sh")], { env: { ...process.env, AJENO: String(ajeno.pid) }, encoding: "utf8", timeout: 20000 });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /propio=fin/);
+  // spawnSync blocked the loop, so a signalled child would still be an unreaped zombie: let Node collect it first.
+  await new Promise((ok) => setTimeout(ok, 300));
+  assert.doesNotThrow(() => process.kill(ajeno.pid, 0), "a process that is not this shell's child was not signalled");
 });
 
 test("ops/formulario.sh abrir does not start when Funnel is on, even with no rule on the shared port", async (t) => {
