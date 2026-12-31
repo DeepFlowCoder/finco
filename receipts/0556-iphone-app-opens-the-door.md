@@ -1,7 +1,7 @@
 ---
 receipt: 0556
 clauses: [SPEC-app-local§hogar]
-code_sha: 76f25f6 66696c6 4106de6 ddb09b0 497cc17 21f7114 63a75b6 5e79999 9f651c2 56b6512 5c32cee e7213b8 6b851a4 b8455d5 49f869a ac678e1 4d953f0 80c2fcb 96315f4 4b3a2b5 36d6ccc f607904 860a86b dc1cd14 0230a4c 87d3922 16a4d7a a158919 82b836e 021f2c8 0f2f408 79dc899 d120fea 21127ad e53c5df 8654a11 264e6ce fbb18ce a68df6b e93c666 ff56850 f4178e1 b232f66 a042d82
+code_sha: 76f25f6 66696c6 4106de6 ddb09b0 497cc17 21f7114 63a75b6 5e79999 9f651c2 56b6512 5c32cee e7213b8 6b851a4 b8455d5 49f869a ac678e1 4d953f0 80c2fcb 96315f4 4b3a2b5 36d6ccc f607904 860a86b dc1cd14 0230a4c 87d3922 16a4d7a a158919 82b836e 021f2c8 0f2f408 79dc899 d120fea 21127ad e53c5df 8654a11 264e6ce fbb18ce a68df6b e93c666 ff56850 f4178e1 b232f66 a042d82 73db455 d8fb77b 808b24e 9060d14 fe23ae1
 verifier: code
 ---
 
@@ -29,7 +29,8 @@ before the branch was last brought up to date with a newer `main`; each commit i
 update. A twelfth, at e53c5df, ran the refused read against a Keychain that hands the item to any context, a
 thirteenth, at 8654a11 and c4cae78, broke the context that read's query carries and the one `ask` hands that read,
 a fourteenth, at a68df6b, sent the test host a page's fetch of the session check's path beside the app's check, and
-a fifteenth, at ff56850, took each part of the test host's `/reset` out in turn.
+a fifteenth, at ff56850, took each part of the test host's `/reset` out in turn, and a sixteenth, at 73db455 and
+d6f4378, had the door answer an «Entrar» only after `/reset`.
 These are the only falsifiers this receipt claims.
 
 - Contract (`aparatos-iphone.test.mjs`): with the entry form's field renamed in the contract, all five tests fail; with
@@ -157,13 +158,18 @@ These are the only falsifiers this receipt claims.
   the door answered again. With the ending of held requests taken out, the held check and the hanging request ran to
   their own 30-second limit; with the door's start taken out, every request got 502; with the switches kept, the check
   was redirected, «Tus tarjetas» was the invented page, «Salir» was refused and «Entrar» was held.
+- Sixteenth set. The test host at 73db455 and at d6f4378, run on Linux against the real door with `xcrun` stubbed,
+  with the door, its own child, paused so that its answer to an «Entrar» sent while a hold was set came only after
+  `/reset`. At 73db455 that answer ended at once unanswered, nothing was held afterwards, and a new «Entrar» was held
+  and its answer, the door's own 403, reached its client on release. At d6f4378 the late answer was held: its client
+  waited until its own limit, and the test host reported an answer held before the new «Entrar» was sent.
 - The journey's source, typechecked on Linux against signatures-only stand-ins of XCTest and XCUI: at ca86475 it fails
   with 62 errors, each a call that awaits inside an assertion's autoclosure; at 6b851a4, b8455d5, ac678e1, 4d953f0,
   80c2fcb, 96315f4, 36d6ccc, f607904, dc1cd14, 74dbc46, a158919, 82b836e, 021f2c8, 21127ad, e53c5df, 8654a11, c4cae78,
-  fbb18ce and f4178e1 it typechecks. `ios/Finco/Vault.swift` at 87d3922, a158919, 82b836e, 0f2f408, e53c5df, 8654a11
-  and c4cae78, both branches at the last four, typechecks against stand-ins of Security, LocalAuthentication and
-  CoreFoundation the same way. The stand-ins prove only well-formed Swift against those signatures; the CI's build
-  checks the real ones.
+  fbb18ce, f4178e1, d8fb77b, 808b24e and fe23ae1 it typechecks. `ios/Finco/Vault.swift` at 87d3922, a158919, 82b836e,
+  0f2f408, e53c5df, 8654a11 and c4cae78, both branches at the last four, typechecks against stand-ins of Security,
+  LocalAuthentication and CoreFoundation the same way. The stand-ins prove only well-formed Swift against those
+  signatures; the CI's build checks the real ones.
 - The workflow's checks were run on invented inputs: the test-results reader passes one passed case and fails a skipped
   case and no case; the picture check, at b8455d5, passes a full set built from the journey's own 38 screenshot names
   and names a missing screenshot and a missing app switcher picture. At 96315f4 the journey's 38 names, «07-cards»
@@ -213,18 +219,26 @@ opens offers «Mandar estado», and the live row keeps the time of day the clock
   and thirteenth sets answer the failure with a status the test build injects and a record of the context the read's
   query carries. What an iPhone's Keychain returns for that read no check of this change observes.
 - The third run on the runner, at 07fc213, passed the refused read's lock and its injected record, the three ways «Tu
-  Mac no contesta» shows and both trips to the app switcher, and failed three checks of the journey's own. Its one
-  face that does not match was posted before Face ID's prompt listened and was lost: `05-face-not-matched` shows the
-  prompt still scanning, with no «Cancelar», where at f8ab969 the same single post was answered. The retry that opened
-  «Tus tarjetas» after the refused read counted two session checks for its one, since the stand-in counted the page's
-  own fetch of the manifest, the check's path, as a check; the fourteenth set shows it. And «Ver todas en lista» lay
-  under the message box that `main` added to the bottom of «Tus tarjetas» while this branch was open, so the tap had
-  no point to land on. 264e6ce posts the face again until the prompt answers, fbb18ce scrolls the link into view first
-  and a68df6b counts only the app's own request. The journey again ended at its next await after a failure, as at
-  f8ab969, and the last 60 lines of the log do not say why; e93c666 keeps the whole `xcodebuild` log in the run's
-  artifact.
+  Mac no contesta» shows and both trips to the app switcher, and failed three checks of the journey's own. After its
+  one post of the face that does not match, `05-face-not-matched` shows the prompt still scanning, with no «Cancelar»,
+  where at f8ab969 the same single post was answered; the likely cause is that the face was posted before the prompt
+  listened, which the screenshot cannot show, since it does not say when Face ID began to listen. The retry that
+  opened «Tus tarjetas» after the refused read raised the stand-in's count of session checks by two for its one, and
+  that count did not record who sent each request. The fourteenth set shows that the stand-in then counted a page's
+  own fetch of the manifest, the check's path, as a check, the likely second; it shows how the test host classified
+  those two kinds of request, not who sent each one in that run. And «Ver todas en lista» lay under the message box
+  that `main` added to the bottom of «Tus tarjetas» while this branch was open, so the tap had no point to land on.
+  264e6ce posts the face again until the prompt answers, fbb18ce scrolls the link into view first and a68df6b counts
+  only the app's own request. The journey again ended at its next await after a failure, as at f8ab969, and the last
+  60 lines of the log do not say why; e93c666 keeps the `xcodebuild` log in the run's artifact, and 9060d14 adds its
+  error stream to it.
 - After the third run the journey was split into fourteen cases (ff56850, f4178e1, b232f66 and a042d82). In both
   failed runs XCTest ended the one test method at its next await after a failure, so a failure hid every later step.
   Each case now resets the test host and reaches its own start through the app, so a failure ends only its own case.
   Every check of a step stays; those that read «Aparatos» compare only the rows opened since the case started, and the
   case for a revoked app now pairs again itself. The split journey has not yet run on the runner.
+- A review of the split found three gaps, which 73db455, d8fb77b and 808b24e close: an answer to «Entrar» still on its
+  way at a reset could be held for the next case (the sixteenth set); pairing again in a launch that had already asked
+  Face ID waited for a count of one, which the earlier ask already met, so each wait now counts from before the entry,
+  and the revoked case starts the app again before pairing to see that nothing asks Face ID; and the first case made
+  its own clean start when the install was not new, where it now fails and pairs nothing.
