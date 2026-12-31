@@ -34,7 +34,7 @@ function puntoPresente(raiz, prep, id) {
   return false;
 }
 
-const NO_BORRO = () => falloDatos("datos-borrado-rechazado", "La carpeta de la copia no es la de esta instalación: no se borró nada más.");
+const NO_BORRO = () => falloDatos("datos-borrado-rechazado", "La carpeta de la copia no es la de esta instalación: no se borró nada.");
 
 /**
  * Removes one inactive generation folder and nothing outside it. A folder of a read-only source has read-only folders that stop

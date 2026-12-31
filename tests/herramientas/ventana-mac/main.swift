@@ -63,7 +63,9 @@ let v = Ventana(servidor: URL(fileURLWithPath: args[2]), apagar: URL(fileURLWith
                 plazoEntrada: plazoEntrada, nombreMarco: nombreMarco, mostrar: false, almacenEfimero: true)
 /// Las respuestas que la persona daría a los diálogos de versión, en orden; cada pregunta se anota.
 var respuestas: [Bool] = []
-v.preguntar = { titulo, cuerpo, _, responder in anotar("preguntas", titulo); anotar("cuerpos", cuerpo); responder(respuestas.isEmpty ? false : respuestas.removeFirst()) }
+/// Runs while a question is open, before it is answered: where the harness changes what the page draws behind the question.
+var mientrasPregunta: (() -> Void)?
+v.preguntar = { titulo, cuerpo, _, responder in anotar("preguntas", titulo); anotar("cuerpos", cuerpo); mientrasPregunta?(); responder(respuestas.isEmpty ? false : respuestas.removeFirst()) }
 v.abrirExterno = { anotar("externos", $0.absoluteString) }
 v.elegirDestino = { nombre in anotar("pidioGuardar", nombre); return carpeta.appendingPathComponent("guardado.pdf") }
 v.elegirOrigen = { anotar("pidioOrigen", "si"); return carpeta.appendingPathComponent("origen.zip") }
@@ -614,6 +616,36 @@ Task { @MainActor in
         let sinEnlaceBien = avisos().count == avisosBC + 1 && (avisos().last ?? "").hasPrefix("Sólo quien administra") && corridas().count == antesBC
         registro["borrarSinEnlaceBien"] = sinEnlaceBien
         if !sinEnlaceBien { fallos.append("borrarSinEnlace") }
+        // The button's flow with the link present, against a stand-in for `copias` and `borrar-copia` (the real deletion is the Node suite's):
+        // the question names the first copy and says another stays; «no» runs nothing; a «sí» after the link went while the question was open
+        // runs nothing and leaves one notice; a «sí» with the link runs `borrar-copia` once with the first id and says it was done.
+        bandera("copias-falsas", true)
+        func flujoDelBoton(_ si: Bool, quitandoElEnlace: Bool) async -> (preguntas: [String], cuerpos: [String], corridas: [String], avisos: [String], argumentos: [String]) {
+            v.web.load(URLRequest(url: v.urlDe("/registro")!))
+            _ = await cargada("Registro")
+            let p0 = preguntas().count, c0 = cuerpos().count, r0 = corridas().count, a0 = avisos().count, g0 = argumentos().count
+            respuestas = [si]
+            mientrasPregunta = quitandoElEnlace ? { v.web.evaluateJavaScript("document.querySelector('[data-borrar-copia]')?.remove()", completionHandler: nil) } : nil
+            v.borrarCopiaAnterior()
+            _ = await sinTrabajo()
+            mientrasPregunta = nil
+            return (Array(preguntas().dropFirst(p0)), Array(cuerpos().dropFirst(c0)), Array(corridas().dropFirst(r0)), Array(avisos().dropFirst(a0)), Array(argumentos().dropFirst(g0)))
+        }
+        let pregunta = "¿Borrar la copia anterior de tu hogar?"
+        let cancela = await flujoDelBoton(false, quitandoElEnlace: false)
+        let nombraLaPrimera = cancela.cuerpos.first?.contains("3 mar 2026") == true && cancela.cuerpos.first?.contains("Queda otra copia") == true
+        let cancelaBien = cancela.preguntas == [pregunta] && nombraLaPrimera && cancela.corridas.count == 1 && cancela.corridas[0].hasPrefix("sub=copias") && cancela.avisos.isEmpty && cancela.argumentos.isEmpty
+        registro["borrarCancelaBien"] = cancelaBien
+        if !cancelaBien { fallos.append("borrarCancela") }
+        let sinEnlaceAlConfirmar = await flujoDelBoton(true, quitandoElEnlace: true)
+        let sinEnlaceBien2 = sinEnlaceAlConfirmar.preguntas == [pregunta] && sinEnlaceAlConfirmar.corridas.count == 1 && sinEnlaceAlConfirmar.corridas[0].hasPrefix("sub=copias") && sinEnlaceAlConfirmar.avisos.count == 1 && sinEnlaceAlConfirmar.avisos[0].hasPrefix("Sólo quien administra") && sinEnlaceAlConfirmar.argumentos.isEmpty
+        registro["borrarSinEnlaceAlConfirmarBien"] = sinEnlaceBien2
+        if !sinEnlaceBien2 { fallos.append("borrarSinEnlaceAlConfirmar") }
+        let confirma = await flujoDelBoton(true, quitandoElEnlace: false)
+        let confirmaBien = confirma.preguntas == [pregunta] && confirma.corridas.count == 2 && confirma.corridas[0].hasPrefix("sub=copias") && confirma.corridas[1].hasPrefix("sub=borrar-copia") && confirma.argumentos == ["borrar-copia 00000000-0000-4000-8000-0000000000a1"] && confirma.avisos == ["Borré la copia anterior de tu hogar."]
+        registro["borrarConfirmaBien"] = confirmaBien
+        if !confirmaBien { fallos.append("borrarConfirma") }
+        bandera("copias-falsas", false)
         for (caso, clave) in [("activo", "recuperacionActiva"), ("indeterminado", "recuperacionIndeterminada")] {
             // Each case starts as a window that never saw a pending closing, with the server up (the harness's stand-in for a new session).
             v.cierreDeImportacionPendiente = false
