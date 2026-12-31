@@ -59,6 +59,29 @@ test("start a new household's book, simulate on the screen, save with the token,
   } finally { h.limpiar(); }
 });
 
+test("with a common fund the balances name each person, what the fund holds or lacks, and the steps that put in what it lacks", () => {
+  const h = hogar();
+  try {
+    assert.equal(h.correr(["iniciar"]).codigo, 0);
+    const guardar = (a) => {
+      const t = JSON.stringify(a), sim = h.correr(["simular"], t);
+      assert.equal(sim.codigo, 0, a.acto);
+      assert.equal(h.correr(["aplicar", "--token", [...sim.pantalla.matchAll(/token ([0-9a-f]{64})/g)].at(-1)[1]], t).codigo, 0, a.acto);
+    };
+    const saldos = () => { const antes = readFileSync(join(h.dir, "pantalla.txt"), "utf8").length; return h.correr(["saldos"]).pantalla.slice(antes).split("\n").filter(Boolean); };
+    for (const a of [JSON.parse(PERSONA), JSON.parse(BETO), { acto: "persona-anadir", nombre: "Carla" }, { acto: "fondo-abrir" }]) guardar(a);
+    for (const [de, centavos] of [[1, 300000], [2, 200000], [3, 100000]]) guardar({ acto: "pago-anotar", de_id: de, a_id: 4, centavos, fecha: "2026-12-02" });
+    const gasto = (centavos) => guardar({ acto: "gasto-anotar", fecha: "2026-12-03", concepto: "Cuidadora inventada", categoria: "gasto.salud", centavos, pagador_id: 4, prueba: "dicho" });
+    gasto(450000);
+    // 6,000 in and 4,500 paid, 1,500 each: the fund keeps 1,500 and only Carla's 500 to Ana is a step.
+    assert.deepEqual(saldos(), ["Ana: $1,500.00", "Beto: $500.00", "Carla: −$500.00", "Fondo común: hay $1,500.00", "Carla paga a Ana: $500.00"]);
+    gasto(600000);
+    // 6,000 more at 2,000 each: the fund lacks 4,500 and those who owe put it in, the largest debt first.
+    assert.deepEqual(saldos(), ["Ana: −$500.00", "Beto: −$1,500.00", "Carla: −$2,500.00", "Fondo común: faltan $4,500.00",
+      "Carla pone en el fondo: $2,500.00", "Beto pone en el fondo: $1,500.00", "Ana pone en el fondo: $500.00"]);
+  } finally { h.limpiar(); }
+});
+
 test("without a screen nothing runs and nothing is written", () => {
   const h = hogar();
   try {

@@ -50,14 +50,24 @@ export function saldos(estado) {
   return s;
 }
 
+/** The common fund is one row of the book's people marked `es_fondo` (FC-Entry 150): it pays and receives, and never takes a share. */
+export const esFondo = (p) => p?.es_fondo === 1;
+/** The book's fund, or null when none was opened. */
+export const fondoDe = (estado) => estado.personas.find(esFondo) ?? null;
+/** What the fund holds: minus its balance, since the people it holds money for are owed it. Negative = it spent more than it received. */
+export const enElFondo = (s, fondo) => -(s.get(fondo.id) ?? 0n);
+
 /**
  * Settle-up by greedy matching: the person who owes most pays the one owed most, until nobody owes. Ties go to the lowest id.
- * No step passes `MAX_CENTAVOS_ACTO`.
+ * No step passes `MAX_CENTAVOS_ACTO`. `fondoId` names the book's fund: a fund that holds money keeps it for the next
+ * expenses, so no step takes it out; a fund that spent more than it received is owed like anyone, and its steps put money in.
  * @param {Map<number, bigint>} s
+ * @param {number|null} [fondoId]
  * @returns {{de:number, a:number, centavos:bigint}[]}
  */
-export function pagosMinimos(s) {
+export function pagosMinimos(s, fondoId = null) {
   const resto = new Map(s);
+  if (fondoId !== null && (resto.get(fondoId) ?? 0n) <= 0n) resto.delete(fondoId);
   const pasos = [];
   const extremo = (signo) => [...resto].filter(([, c]) => c * signo > 0n)
     .sort((a, b) => { const d = (b[1] - a[1]) * signo; return d > 0n ? 1 : d < 0n ? -1 : a[0] - b[0]; })[0];

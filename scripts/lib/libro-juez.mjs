@@ -2,7 +2,7 @@
 // Every act simulates here first and is saved from this same answer (libro-disco.mjs); no other code decides who may do what.
 // Nothing is deleted: «retirar» is a state.
 import { createHash } from "node:crypto";
-import { saldos, MAX_CENTAVOS_ACTO } from "./libro-cuentas.mjs";
+import { saldos, esFondo, MAX_CENTAVOS_ACTO } from "./libro-cuentas.mjs";
 
 export const TIPO_LIBRO = "libro-compartido";
 const MAX_PERSONAS_LIBRO = 12;
@@ -44,14 +44,14 @@ const esAutorOAdmin = (a, fila) => a.rol === "capitan" || a.firmas.includes(fila
 const antes = (obj, campos) => Object.fromEntries(campos.map((c) => [c, obj[c] ?? null]));
 const CAMPOS_GASTO = ["fecha", "concepto", "centavos", "categoria", "pagador_id", "prueba", "recibo_ruta", "recibo_sha256", "estado"];
 
-/** The shares an act freezes: each named person with their weight now. Null when someone is not active. */
+/** The shares an act freezes: each named person with their weight now. Null when someone is not active or is the fund, which never owes a share. */
 function partesDe(e, ids) {
   if (!Array.isArray(ids) || !ids.length || new Set(ids).size !== ids.length) return null;
   const partes = [];
-  for (const id of ids) { const p = activa(e, id); if (!p) return null; partes.push({ persona_id: id, peso: p.peso }); }
+  for (const id of ids) { const p = activa(e, id); if (!p || esFondo(p)) return null; partes.push({ persona_id: id, peso: p.peso }); }
   return partes;
 }
-const todasLasActivas = (e) => e.personas.filter((p) => !p.retirada_en).map((p) => p.id);
+const todasLasActivas = (e) => e.personas.filter((p) => !p.retirada_en && !esFondo(p)).map((p) => p.id);
 
 /** The receipt an act names is its hash and kind; the path is derived from them and never typed. */
 function reciboDe(a) {
@@ -122,7 +122,8 @@ function decidir(e, actor, a) {
   const gasto = () => e.gastos.find((g) => g.id === a.id);
   const pago = () => e.pagos.find((p) => p.id === a.id);
   const plantilla = () => e.plantillas.find((p) => p.id === a.id);
-  if (a.acto?.startsWith("persona-")) {
+  // The book's people and its fund are the administrator's, from the Mac only.
+  if (a.acto?.startsWith("persona-") || a.acto === "fondo-abrir") {
     if (actor.rol !== "capitan") return no("solo-administra");
     if (actor.via !== "mac") return no("solo-desde-la-mac");
   }
@@ -131,7 +132,7 @@ function decidir(e, actor, a) {
       if (!texto(a.nombre, 80)) return no("campos-invalidos");
       const peso = a.peso ?? 1;
       if (!entero(peso, MAX_PESO)) return no("peso-invalido");
-      if (e.personas.filter((p) => !p.retirada_en).length >= MAX_PERSONAS_LIBRO) return no("demasiadas-personas");
+      if (e.personas.filter((p) => !p.retirada_en && !esFondo(p)).length >= MAX_PERSONAS_LIBRO) return no("demasiadas-personas");
       const v = vinculoValido(e, a.persona_hogar ?? null, null);
       if (v) return no(v);
       return con([{ tabla: "lc_persona", insertar: { nombre: a.nombre.trim(), peso, persona_hogar: a.persona_hogar ?? null } }], "persona", null);
@@ -139,6 +140,7 @@ function decidir(e, actor, a) {
     case "persona-cambiar": {
       const p = activa(e, a.id);
       if (!p) return no("persona-desconocida");
+      if (esFondo(p)) return no("es-el-fondo");
       const cambios = {};
       if (a.nombre !== undefined) { if (!texto(a.nombre, 80)) return no("campos-invalidos"); cambios.nombre = a.nombre.trim(); }
       if (a.peso !== undefined) { if (!entero(a.peso, MAX_PESO)) return no("peso-invalido"); cambios.peso = a.peso; }
@@ -149,9 +151,18 @@ function decidir(e, actor, a) {
     case "persona-retirar": {
       const p = activa(e, a.id);
       if (!p) return no("persona-desconocida");
+      if (esFondo(p)) return no("es-el-fondo");
       if (saldos(e).get(a.id) !== 0n) return no("saldo-pendiente");
       // The link is freed so its household person can be added again; the history keeps who it was.
       return con([{ tabla: "lc_persona", id: a.id, retirar: true }], "persona", a.id, { antes: antes(p, ["nombre", "peso", "persona_hogar"]) });
+    }
+    case "fondo-abrir": {
+      // One fund per book. It is a row of the book's people so it pays and receives with the rules of every payment:
+      // it has no link, so only the administrator confirms what is put in and notes what it gives back.
+      if (e.personas.some(esFondo)) return no("fondo-ya-abierto");
+      const nombre = a.nombre ?? "Fondo común";
+      if (!texto(nombre, 80)) return no("campos-invalidos");
+      return con([{ tabla: "lc_persona", insertar: { nombre: nombre.trim(), peso: 1, persona_hogar: null, es_fondo: 1 } }], "persona", null, { fondo: true });
     }
     case "gasto-anotar": {
       const c = camposDeGasto(e, a);
