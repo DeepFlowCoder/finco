@@ -667,7 +667,7 @@ function apagar(motivo, codigo) {
     // solo, launchd lo relanza. Apagarla de verdad es `sh ops/tablero.sh apagar`.
     console.log("      la regla de serve la quita scripts/tablero-siempre.sh; apagar de verdad: sh ops/tablero.sh apagar");
   } else {
-    console.log(`      publica/despublica la tailnet con: tailscale serve --http=${puerto} off`);
+    console.log("      el acceso por la tailnet lo termina ops/formulario.sh al salir; no quites por puerto uno que no abriste");
   }
   // Los extractores y escritores de la página de huecos son asíncronos: al apagar, se mata
   // únicamente lo que este receptor arrancó. Un hijo colgado no sobrevive como proceso huérfano.

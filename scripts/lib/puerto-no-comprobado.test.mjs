@@ -51,7 +51,7 @@ async function entorno(t, respuesta, { publicada = false } = {}) {
     FC_HOGAR_RAIZ: join(dir, "hogar"), FC_LISTA_INSTALACIONES: join(dir, "lista.json"),
   };
   const correr = (guion, ...args) => spawnSync("bash", [guion, ...args], { cwd: RAIZ, encoding: "utf8", timeout: 60000, env });
-  return { dir, correr, llamadas, vivo, reglaPuesta };
+  return { dir, env, correr, llamadas, vivo, reglaPuesta };
 }
 
 const tailscaleOff = /^tailscale serve .*off/m;
@@ -127,7 +127,7 @@ test("ops/formulario.sh keeps a Serve rule it cannot attribute even when no rece
   assert.equal(abrir.status, 1, abrir.stdout + abrir.stderr);
   assert.match(abrir.stdout, /ya está publicado/);
   assert.ok(e.reglaPuesta(), "opening does not replace it");
-  assert.doesNotMatch(e.llamadas(), /^tailscale serve --bg/m);
+  assert.doesNotMatch(e.llamadas(), /^tailscale serve (--bg )?--http=\S+ http/m, "no publication of any kind was attempted over it");
 });
 
 test("ops/formulario.sh cerrar with nothing listening and nothing published says it is closed", async (t) => {
@@ -141,19 +141,23 @@ test("ops/formulario.sh cerrar with nothing listening and nothing published says
 // session this run opened, and closing ends that session and never removes a rule by port (review of the two-installation change).
 // The receiver is the real command line `node scripts/onboarding-formulario.mjs --etiqueta …` whose entry a preloaded module replaces by a
 // disposable listener, so the script's ownership check reads a genuine process; the port, Serve and lsof answers are stand-ins.
-function formularioAbrible(e, { serve, statusServe = null }) {
+function formularioAbrible(e, { serve, statusServe = null, permanece = false, saleCon = 0 }) {
   const bin = join(e.dir, "bin"), regla = join(e.dir, "regla"), pid = join(e.dir, "receptor.pid"), señuelo = join(e.dir, "senuelo.mjs");
   const programa = (n, cuerpo) => { writeFileSync(join(bin, n), `#!/bin/sh\n${cuerpo}\n`); chmodSync(join(bin, n), 0o755); };
+  // The disposable receiver notes the TERM it received, so the test sees finco ask it to stop; with `permanece` it never leaves by itself.
   writeFileSync(señuelo, `import http from "node:http"; import fs from "node:fs";
 http.createServer().listen(0, "127.0.0.1");
 fs.writeFileSync(process.env.PID_DEL_RECEPTOR, String(process.pid));
-setTimeout(() => process.exit(0), 1500);
+process.on("SIGTERM", () => { fs.writeFileSync(process.env.PID_DEL_RECEPTOR + ".term", ""); process.exit(0); });
+if (!process.env.PERMANECE) setTimeout(() => process.exit(Number(process.env.SALE_CON)), 1500);
 await new Promise(() => {});
 `);
-  programa("node", `case "$*" in *--comprobar*) exit 0 ;; *onboarding-formulario*--puerto*) PID_DEL_RECEPTOR='${pid}' NODE_OPTIONS="--import=${señuelo}" exec '${process.execPath}' "$@" ;; esac\nexec '${process.execPath}' "$@"`);
-  // The listener of the shared port is the receiver's process while it lives, and its folder is this checkout.
+  programa("node", `case "$*" in *--comprobar*) exit 0 ;; *onboarding-formulario*--puerto*) PID_DEL_RECEPTOR='${pid}' ${permanece ? "PERMANECE=1 " : ""}SALE_CON=${saleCon} NODE_OPTIONS="--import=${señuelo}" exec '${process.execPath}' "$@" ;; esac\nexec '${process.execPath}' "$@"`);
+  // The listener of the shared port is the receiver's process while it lives (a zombie listens nowhere), and its folder is this checkout.
   programa("lsof", `case "$*" in *"-d cwd"*) echo 'n${realpathSync(RAIZ)}'; exit 0 ;; esac
-[ -f '${pid}' ] && kill -0 "$(cat '${pid}')" 2>/dev/null && { cat '${pid}'; echo; exit 0; }
+[ -f '${pid}' ] || exit 1
+estado="$(command -p ps -o stat= -p "$(cat '${pid}')" | cut -c1)"
+[ -n "$estado" ] && [ "$estado" != Z ] && { cat '${pid}'; echo; exit 0; }
 exit 1`);
   programa("tailscale", `echo "tailscale $*" >> '${join(e.dir, "llamadas")}'
 case "$*" in
@@ -162,7 +166,10 @@ case "$*" in
 "serve --http=8099 http://127.0.0.1:8099") ${serve} ;;
 "serve --http=8099 off") rm -f '${regla}' ;;
 *) exit 0 ;; esac`);
-  return { pid: () => Number(readFileSync(pid, "utf8")) };
+  const vivo = () => { try { const e2 = spawnSync("ps", ["-o", "stat=", "-p", String(Number(readFileSync(pid, "utf8")))], { encoding: "utf8" }).stdout.trim(); return e2 !== "" && !e2.startsWith("Z"); } catch { return false; } };
+  const retirada = () => { try { readFileSync(`${pid}.term`); return true; } catch { return false; } };
+  return { pid: () => Number(readFileSync(pid, "utf8")), vivo, retirada,
+    respaldo: (t) => t.after(() => { try { process.kill(Number(readFileSync(pid, "utf8")), "SIGKILL"); } catch { /* ya salió */ } }) };
 }
 
 test("ops/formulario.sh abrir starts its receiver, publishes through a foreground Serve session, announces the address and closing ends that session without any «off»", async (t) => {
@@ -182,13 +189,63 @@ test("ops/formulario.sh abrir starts its receiver, publishes through a foregroun
 
 test("ops/formulario.sh abrir whose Serve session never publishes announces nothing, closes its receiver and takes no rule down by port", async (t) => {
   const e = await entorno(t, "libre");
-  const f = formularioAbrible(e, { serve: "exit 1" });
+  const f = formularioAbrible(e, { serve: "exit 1", permanece: true });
+  f.respaldo(t);
   const r = e.correr(join(RAIZ, "ops/formulario.sh"), "abrir", "Luna");
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /Serve NO publicó/);
   assert.doesNotMatch(r.stdout, /ABRE ESTO/, "no address is announced");
   assert.doesNotMatch(e.llamadas(), tailscaleOff);
-  assert.throws(() => process.kill(f.pid(), 0), "the receiver it started is closed");
+  assert.equal(f.retirada(), true, "finco itself asked the receiver it started to stop; it did not leave on its own");
+  assert.equal(f.vivo(), false, "and it is gone");
+});
+
+test("ops/formulario.sh abrir does not announce an address when Serve publishes the port to another destination", async (t) => {
+  const e = await entorno(t, "libre");
+  const otro = '{"TCP":{"8099":{"HTTP":true}},"Web":{"mac-sint.tail0000.ts.net:8099":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:9"}}}}}';
+  const f = formularioAbrible(e, { serve: `: > '${join(e.dir, "regla")}'; trap "exit 3" TERM; while :; do sleep 0.1; done`, statusServe: `if [ -f '${join(e.dir, "regla")}' ]; then echo '${otro}'; else echo '{}'; fi`, permanece: true });
+  f.respaldo(t);
+  const r = e.correr(join(RAIZ, "ops/formulario.sh"), "abrir", "Luna");
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /ABRE ESTO/, "a «published» answer for another destination is not this receiver's address");
+  assert.equal(f.retirada(), true);
+  assert.doesNotMatch(e.llamadas(), tailscaleOff);
+});
+
+test("ops/formulario.sh abrir does not announce an address when its receiver stops listening while Serve publishes", async (t) => {
+  const e = await entorno(t, "libre");
+  const regla = join(e.dir, "regla");
+  const f = formularioAbrible(e, { serve: `: > '${regla}'; kill -TERM "$(cat '${join(e.dir, "receptor.pid")}')"; trap "rm -f '${regla}'; exit 3" TERM; while :; do sleep 0.1; done`, permanece: true });
+  f.respaldo(t);
+  const r = e.correr(join(RAIZ, "ops/formulario.sh"), "abrir", "Luna");
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /ya no escucha/);
+  assert.doesNotMatch(r.stdout, /ABRE ESTO/);
+  assert.ok(!e.reglaPuesta(), "the session it opened ended");
+});
+
+test("ops/formulario.sh abrir returns the receiver's own result: a form that expired unsent is not a success", async (t) => {
+  const e = await entorno(t, "libre");
+  formularioAbrible(e, { serve: `: > '${join(e.dir, "regla")}'; trap "rm -f '${join(e.dir, "regla")}'; exit 3" TERM; while :; do sleep 0.1; done`, saleCon: 3 });
+  const r = e.correr(join(RAIZ, "ops/formulario.sh"), "abrir", "Luna");
+  assert.equal(r.status, 3, r.stdout + r.stderr);
+  assert.ok(!e.reglaPuesta(), "the session's access still ended");
+});
+
+test("ops/formulario.sh abrir interrupted before its receiver listens ends and collects the receiver it started", async (t) => {
+  const e = await entorno(t, "libre");
+  formularioAbrible(e, { serve: "exit 0" });
+  const marca = join(e.dir, "lento.pid");
+  writeFileSync(join(e.dir, "bin", "node"), `#!/bin/sh\ncase "$*" in *--comprobar*) exit 0 ;; *onboarding-formulario*--puerto*) echo $$ > '${marca}'; exec sleep 60 ;; esac\nexec '${process.execPath}' "$@"\n`);
+  const hijo = spawn("bash", [join(RAIZ, "ops/formulario.sh"), "abrir", "Luna"], { cwd: RAIZ, env: e.env, stdio: "ignore" });
+  t.after(() => { hijo.kill("SIGKILL"); try { process.kill(Number(readFileSync(marca, "utf8")), "SIGKILL"); } catch { /* ya salió */ } });
+  for (let i = 0; i < 100; i++) { try { readFileSync(marca); break; } catch { await new Promise((r) => setTimeout(r, 50)); } }
+  const lento = Number(readFileSync(marca, "utf8"));
+  const salida = new Promise((ok) => hijo.on("close", (codigo) => ok(codigo)));
+  hijo.kill("SIGTERM");
+  assert.equal(await salida, 1);
+  const estado = spawnSync("ps", ["-o", "stat=", "-p", String(lento)], { encoding: "utf8" }).stdout.trim();
+  assert.ok(estado === "" || estado.startsWith("Z"), "the receiver the run started is not left running");
 });
 
 test("ops/formulario.sh abrir publishes nothing when its receiver never listens", async (t) => {

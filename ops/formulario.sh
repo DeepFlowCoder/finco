@@ -78,16 +78,21 @@ maquina() { tailscale status --self --peers=false 2>/dev/null | awk 'NR==1{print
 # cleanly prints «?»: an occupied port that no check may read as closed or free.
 quien() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; if { [ "$rc" = 0 ] || { [ "$rc" = 1 ] && [ -z "$o" ]; }; } && ! printf '%s\n' "$o" | grep -qv '^[0-9]*$'; then printf '%s' "$o"; else printf '?'; fi; }
 
-# Whether Serve publishes the shared port: «si», «no» or «?» (it could not be read). A rule says nothing about who made it.
-serve_publicada() {
+# What Serve says about the shared port as «published, to this Mac's own receiver port, with Funnel»: «si/si/no» is the private,
+# local publication, «no/-/no» none, anything with «?» could not be read. A rule says nothing about who made it.
+serve_estado() {
   local j
-  j="$(tailscale serve status --json 2>/dev/null)" || { printf '?'; return; }
-  printf '%s' "$j" | node scripts/tablero-telefono.mjs serve --puerto "$PUERTO" 2>/dev/null | cut -f1 | grep -E '^(si|no)$' || printf '?'
+  j="$(tailscale serve status --json 2>/dev/null)" || { printf '?\t-\t?'; return; }
+  printf '%s' "$j" | node scripts/tablero-telefono.mjs serve --puerto "$PUERTO" 2>/dev/null || printf '?\t-\t?'
 }
+# Whether Serve publishes the shared port: «si», «no» or «?» (it could not be read).
+serve_publicada() { serve_estado | cut -f1 | grep -E '^(si|no)$' || printf '?'; }
 # The access this run opened lives as long as one `tailscale serve` process started WITHOUT --bg (Serve ends a foreground session's
 # access when the process ends), so closing it is terminating that child: a rule is never removed by port, and a rule somebody else made,
 # replaced or left over is never this run's child.
 SERVE_PID=""
+# The receiver `abrir` started: closing ends and collects exactly this child, never whatever else listens on the port later.
+NODO=""
 # 1 once this run saw its own publication on the port: only then may it close without a receiver of its own to vouch for it.
 PUBLICADO=0
 
@@ -115,6 +120,11 @@ esNuestro() {
 # ours. A finished or already-ended child is not a failure (set -e), so the checks below always run.
 cerrar() {
   local pids pid dueno propios="" espera
+  if [ -n "$NODO" ]; then
+    kill -TERM "$NODO" 2>/dev/null || true
+    wait "$NODO" 2>/dev/null || true
+    NODO=""
+  fi
   if [ -n "$SERVE_PID" ]; then
     kill -TERM "$SERVE_PID" 2>/dev/null || true
     wait "$SERVE_PID" 2>/dev/null || true
@@ -231,18 +241,27 @@ case "${1:-}" in
     SERVE_PID=$!
     for _ in $(seq 1 100); do
       kill -0 "$SERVE_PID" 2>/dev/null || break
-      [ "$(serve_publicada)" = si ] && { PUBLICADO=1; break; }
+      [ "$(serve_estado)" = $'si\tsi\tno' ] && { PUBLICADO=1; break; }
       sleep 0.1
     done
     if [ "$PUBLICADO" != 1 ]; then
-      echo "Serve NO publicó el puerto $PUERTO: no se abre el formulario."
+      echo "Serve NO publicó el puerto $PUERTO hacia este receptor, sólo en la red privada: no se abre el formulario."
+      exit 1
+    fi
+    # The address is shown only while the receiver this run started is still the one listening behind that publication.
+    if ! kill -0 "$NODO" 2>/dev/null || [ "$(quien)" != "$NODO" ]; then
+      echo "el receptor ya no escucha en el puerto $PUERTO: no se abre el formulario."
       exit 1
     fi
     echo ""
     echo "ABRE ESTO EN SU TELÉFONO (misma tailnet):"
     echo "  http://$NOMBRE:$PUERTO"
     echo ""
-    wait "$NODO" || true
+    # The receiver's own result is the command's: a form that expired unsent or a receiver that failed is not a completed one.
+    RC=0
+    wait "$NODO" || RC=$?
+    NODO=""
+    exit "$RC"
     ;;
 
   huecos)

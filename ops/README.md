@@ -757,7 +757,7 @@ por vez:
 
 ```sh
 cd ~/Projects/finanzas-control
-ops/formulario.sh abrir pareja     # publica, escucha, y limpia al salir
+ops/formulario.sh abrir pareja     # escucha, publica, y limpia al salir
 ops/formulario.sh estado           # ¿está encendido? ¿está publicado?
 ops/formulario.sh cerrar           # por si quedó algo vivo
 ops/formulario.sh papel            # regenera docs/form-nomina.md para imprimir

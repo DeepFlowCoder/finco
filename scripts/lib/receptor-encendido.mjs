@@ -54,9 +54,8 @@ export function anunciarEncendido({
   console.log(`      apagarse ya NO tira su trabajo: "Guardar y seguir después" deja lo tecleado`);
   console.log(`      en ${BORRADOR} (0600, caduca a los ${BORRADOR_CADUCA_DIAS} días) y vuelve al reabrir.`);
   console.log("");
-  console.log("      publicar en la tailnet (desde otra terminal, o usa ops/formulario.sh):");
-  console.log(`        tailscale serve --bg --http=${puerto} http://127.0.0.1:${puerto}`);
-  console.log("      apagar a mano:");
-  console.log("        sh ops/formulario.sh cerrar");
+  console.log("      publicar en la tailnet: usa `sh ops/formulario.sh abrir <etiqueta>`, que escucha, publica con `tailscale serve` en primer plano y al salir");
+  console.log("      termina sólo el acceso de esa ejecución; finco no quita por puerto un acceso que no abrió.");
+  console.log("      apagar: Ctrl-C en esa terminal, o sh ops/formulario.sh cerrar");
   console.log("");
 }

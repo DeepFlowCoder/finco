@@ -354,8 +354,11 @@ function maquinaConDosPuertas(t, { comando = `node ${RAIZ}scripts/onboarding-for
   const bin = join(estado, "bin");
   mkdirSync(bin);
   const programa = (nombre, cuerpo) => writeFileSync(join(bin, nombre), `#!/bin/sh\nE='${estado}'\n${cuerpo}\n`, { mode: 0o755 });
-  programa("launchctl", `l="\${2##*/}"\ncase "$1" in print) [ -f "$E/launchd/$l" ] || exit 113 ;; bootout) [ -f "$E/launchd/$l" ] || exit 113; rm -f "$E/launchd/$l"; [ -f "$E/publica-$l" ] && rm -f "$E/serve/$(cat "$E/publica-$l")" ;; bootstrap) b="\${3##*/}"; : > "$E/pedido-\${b%.plist}" ;; *) exit 0 ;; esac`);
-  programa("tailscale", `case "$*" in
+  programa("launchctl", `l="\${2##*/}"\ncase "$1" in print) [ -f "$E/launchd/$l" ] || exit 113 ;; bootout) [ -f "$E/launchd/$l" ] || exit 113; rm -f "$E/launchd/$l"; [ -f "$E/publica-$l" ] && rm -f "$E/serve/$(cat "$E/publica-$l")"
+  if [ -f "$E/pid-$l" ]; then p="$(cat "$E/pid-$l")"; kill -TERM "$p" 2>/dev/null; for _ in $(seq 100); do s="$(command -p ps -o stat= -p "$p")"; case "$s" in ""|Z*) break ;; esac; sleep 0.1; done; fi ;; bootstrap) b="\${3##*/}"; b="\${b%.plist}"; : > "$E/pedido-$b"; [ -f "$E/lanza-$b" ] && { : > "$E/launchd/$b"; sh "$E/lanza-$b"; } ;; *) exit 0 ;; esac`);
+  programa("tailscale", `echo "$*" >> "$E/tailscale.log"
+case "$*" in
+"serve --bg --http="*) puerto="\${3#--http=}"; echo "$4" > "$E/serve/$puerto" ;;
 "status --json") echo '{"BackendState":"Running","Self":{"DNSName":"${HOST}.","UserID":1},"User":{"1":{"LoginName":"${CUENTA}"}}}' ;;
 "serve status --json") node -e 'const fs=require("fs");const p=fs.readdirSync(process.argv[1]);const o={TCP:{},Web:{}};for(const n of p){o.TCP[n]={HTTP:true};o.Web["mac-sint.tail0000.ts.net:"+n]={Handlers:{"/":{Proxy:fs.readFileSync(process.argv[1]+"/"+n,"utf8").trim()||"http://127.0.0.1:"+n}}}}console.log(JSON.stringify(o))' "$E/serve" ;;
 "serve --http="*" off") puerto="\${1#--http=}"; puerto="\${2#--http=}"; rm -f "$E/serve/$puerto" ;;
@@ -388,6 +391,30 @@ pid="$(cat "$E/escucha/$puerto")"; estado="$(command -p ps -o stat= -p "$pid" | 
     writeFileSync(join(estado, "cwd", String(hijo.pid)), realpathSync(cwd));
     return hijo;
   };
+  // The door as launchd would run it: the product's own wrapper (scripts/hogar-siempre.sh) is started when the script loads the job and
+  // sent TERM when the job is unloaded. Only the receiver is a stand-in (the door's real request handler on an ephemeral port, put where lsof
+  // says the row's port is listened), so the Serve rule exists only if the wrapper asked Tailscale for it and goes only if it asked to remove it.
+  const servicioReal = (fila, raiz) => {
+    const sim = join(estado, "bin-servicio");
+    mkdirSync(sim, { recursive: true });
+    writeFileSync(join(sim, "node"), `#!/bin/sh
+case "$1" in */scripts/onboarding-formulario.mjs)
+  echo "$$" > '${estado}/escucha/${fila.puertoHogar}'; pwd -P > "${estado}/cwd/$$"
+  exec '${process.execPath}' '${join(RAIZ, "tests/herramientas/puerta-real.mjs")}' '${raiz}' '${HOST}' '${CUENTA}' > '${estado}/puerta-puerto' ;;
+*) exec '${process.execPath}' "$@" ;; esac
+`, { mode: 0o755 });
+    writeFileSync(join(estado, `lanza-${fila.etiquetas.hogar}`), `cd '${RAIZ}' && PATH='${sim}':'${bin}':"$PATH" FC_RAIZ='${raiz}' FC_HOGAR_DIR='${configuracionDe(raiz).dir}' FC_LISTA_INSTALACIONES='${LISTA}' HOME='${TMP}' nohup bash scripts/hogar-siempre.sh </dev/null >'${estado}/servicio.log' 2>&1 &
+echo $! > '${estado}/pid-${fila.etiquetas.hogar}'
+`);
+    t.after(() => { try { process.kill(Number(readFileSync(join(estado, `pid-${fila.etiquetas.hogar}`), "utf8")), "SIGKILL"); } catch {} });
+    return async () => {
+      for (let i = 0; i < 300; i++) {
+        try { const puerto = Number(readFileSync(join(estado, "puerta-puerto"), "utf8").trim()); if (puerto) return { puerto, pid: Number(readFileSync(join(estado, "escucha", String(fila.puertoHogar)), "utf8")) }; } catch {}
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      assert.fail(`the service never listened: ${readFileSync(join(estado, "servicio.log"), "utf8")}`);
+    };
+  };
   const responde = async (hijo, fila) => {
     try { return (await fetch(`http://127.0.0.1:${hijo.puerto}/`, { headers: { cookie: `${fila.cookie}=sesion-viva` }, signal: AbortSignal.timeout(2000) })).status; } catch { return null; }
   };
@@ -409,7 +436,7 @@ pid="$(cat "$E/escucha/$puerto")"; estado="$(command -p ps -o stat= -p "$pid" | 
       assert.equal(hay("", `pedido-${etiqueta}`), true, "the script never asked launchd to load the job");
     } };
   };
-  return { estado, abrir, hay, vivo, responde, correr, iniciar };
+  return { estado, abrir, servicioReal, hay, vivo, responde, correr, iniciar, registroDelServicio: () => { try { return readFileSync(join(estado, "servicio.log"), "utf8"); } catch { return ""; } }, llamadas: () => { try { return readFileSync(join(estado, "tailscale.log"), "utf8"); } catch { return ""; } } };
 }
 
 test("residual cleanup: switching off the second household's door (first run raises the alarm) unloads, unpublishes and stops its own while the first keeps answering its own session", async (t) => {
@@ -670,26 +697,31 @@ test("journey: with the first household's phone already paired, installing the s
   await emparejar(casa, puertaCasa, A);
   assert.equal(await nombre(puertaCasa, casa), "finco");
   const cookieDeCasa = jar.get(casa.cookie);
-  // Install the second door through the product's own script; its job appears when the script asks launchd for it.
+  // Install the second door through the product's own script; launchd's stand-in starts the product's own wrapper, which publishes it.
+  const esperarServicio = m.servicioReal(padres, B);
   const instalacion = m.iniciar(B, "instalar");
   await instalacion.pedido(padres.etiquetas.hogar);
-  const puertaPadres = await m.abrir(padres, padres.etiquetas.hogar, { cwd: RAIZ.replace(/\/$/, ""), real: B, envuelto: true });
+  const puertaPadres = await esperarServicio();
   const instalada = await instalacion.termina;
-  assert.equal(instalada.codigo, 0, instalada.salida);
+  assert.equal(instalada.codigo, 0, instalada.salida + m.registroDelServicio());
   assert.match(instalada.salida, /hogar: instalado/);
+  assert.match(m.llamadas(), new RegExp(`serve --bg --http=${padres.puertoHogar} http://127.0.0.1:${padres.puertoHogar}\\n`), "the wrapper itself published the second door");
+  assert.equal(m.hay("serve", String(padres.puertoHogar)), true);
   assert.equal(jar.get(casa.cookie), cookieDeCasa);
   assert.equal(await nombre(puertaCasa, casa), "finco", "the first phone's original cookie still opens the first household after B was installed");
   assert.equal(m.hay("serve", String(casa.puertoHogar)), true, "installing the second door left the first one published");
   await emparejar(padres, puertaPadres, B);
   assert.deepEqual([...jar.keys()].sort(), [casa.cookie, padres.cookie].sort(), "one browser holds two differently named session cookies");
   assert.equal(await nombre(puertaPadres, padres), "finco 2 · Padres");
-  // The normal switch-off: the wrapper has already taken its own Serve rule down when launchd stops it.
+  // The normal switch-off: launchd's stand-in sends TERM and the wrapper takes its own Serve rule down.
   const r = m.correr(B, "apagar");
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /apagado comprobado/);
   assert.equal(m.vivo(puertaPadres), false);
   assert.equal(m.hay("launchd", padres.etiquetas.hogar), false);
   assert.equal(m.hay("serve", String(padres.puertoHogar)), false, "stopping the job took the second door's own rule down");
+  assert.match(m.llamadas(), new RegExp(`serve --http=${padres.puertoHogar} off\\n`), "the wrapper itself asked Tailscale to remove it");
+  assert.doesNotMatch(m.llamadas(), new RegExp(`serve --http=${casa.puertoHogar} off`), "nothing asked to remove the first door's rule");
   assert.equal(m.hay("launchd", casa.etiquetas.hogar), true, "the first door's job stays loaded");
   assert.equal(m.hay("serve", String(casa.puertoHogar)), true, "the first door stays published");
   assert.equal(jar.get(casa.cookie), cookieDeCasa);
