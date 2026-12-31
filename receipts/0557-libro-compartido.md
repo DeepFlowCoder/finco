@@ -1,7 +1,7 @@
 ---
 receipt: 0557
 clauses: [libro-compartido]
-code_sha: 2f38afb7
+code_sha: b3d1e69e
 verifier: code
 novedad: A household can be of the kind «Libro compartido»: its own ledger holds the book's people, expenses, payments, templates and history, and balances are derived on every read by one judge.
 novedad_es: Un hogar puede ser de tipo «Libro compartido»: su propio libro guarda las personas, gastos, pagos, plantillas e historial, y los saldos se calculan en cada lectura con un solo juez.
@@ -55,6 +55,7 @@ Each break was made once on a copy of the code and the named test failed; the co
 - the importer's kind rule (a finance source still judged as a book) and the check at inspection removed, the refusal of a copy known to be incomplete moved after the migration: the finances-source test and the two folder-import tests fail; the receipt limit widened: the over-limit test fails;
 - the clearing of dead locks widened to every orphan lock of the book again: the other-installation test fails; the export's references checked against nothing, and the thrown error without the count of what was closed: the other-bytes test (and the final-file test) and the partial-recovery test fail;
 - the closer's reading of an unreadable kind swallowed again: the unreadable-kind test fails; the recovery's note and the refusal's note both failing (the file seam on the write log): the sinRegistro answer removed, the double-failure test fails; the recovery note sent to the book's own folder instead of the retained log: the first-export test, which reads the retained log by its known layout, fails.
+- the declaration judged by the sealed bytes: the 4096-byte limit removed, and the exact-name rule removed (each fails the declaration test); the table of expenses missing taken as no receipts (export and import, the missing-table test fails in both); the receipt-limit predicate removed in the export and in the inspection (the over-limit test fails in each); the failure after the recovery thrown as it came (the later-failure test fails); the receipts' mode left as the source had it (the private-files test fails); the physical check of the household's resources before clearing locks removed (the link-into-the-neighbour test fails); the export's check that the declaration that travels is the one judged removed (the changed-kind test fails). Not observed red: the check of the prepared generation's kind and the hash comparison in the install loop, because the comparison of every installed file already refuses the same cases first; the staged-file-changes-during-install test is red only for the code it expects.
 
 The test that a writer with no person in the book may note was red against the previous judge, which answered `sin-persona-en-el-libro` for that act, and is green against the code now.
 
@@ -62,7 +63,7 @@ Earlier in this change: the token without the book's id, a doubt clarified alway
 
 ## green
 
-- `node --test scripts/lib/libro-cuentas.test.mjs scripts/lib/libro-disco.test.mjs scripts/lib/libro-juez.test.mjs scripts/libro.test.mjs scripts/libro-ejecutable.test.mjs scripts/libro-exportar-importar.test.mjs scripts/libro-pantalla.test.mjs => 167 pass, 0 fail @ 2f38afb7`: the 4,200 example is four purchases among three that give +1,000, -200 and -800, then settle to zero on disk; cents are whole; a restore point brings the rows back and an earlier confirmation is refused; a settle-up step never passes one payment; each refusal names its closed reason.
+- `node --test scripts/lib/libro-cuentas.test.mjs scripts/lib/libro-disco.test.mjs scripts/lib/libro-juez.test.mjs scripts/libro.test.mjs scripts/libro-ejecutable.test.mjs scripts/libro-exportar-importar.test.mjs scripts/libro-pantalla.test.mjs => 177 pass, 0 fail @ b3d1e69e`: the 4,200 example is four purchases among three that give +1,000, -200 and -800, then settle to zero on disk; cents are whole; a restore point brings the rows back and an earlier confirmation is refused; a settle-up step never passes one payment; each refusal names its closed reason.
 - The export and screen tests (`scripts/libro-exportar-importar.test.mjs`, `scripts/libro-pantalla.test.mjs`): a populated book exported and imported into another household keeps its kind, the book's identity, people, expense, shares and history rows, balances, the expense's receipt reference and the receipt bytes; a restore point is checked by the same tables' content; with a pseudo-terminal as the screen and stdout and stderr redirected apart, names and an exact balance reach only the screen.
 - The failure of the receipt's name and of the write record's note after a change are induced with a test-only hook and observed from the terminal (exit 4, one expense, one history row); a kill between the commit and the name is a child process killed by SIGKILL at the rename (its lock and staged file are the real ones), and a short write (the standard whole-buffer write replaced the hand loop) has no direct test.
 - The `.parcial-*` test observes only the export's exclusion rule; no break of how the book names its own temporary files was observed.
@@ -70,4 +71,4 @@ Earlier in this change: the token without the book's id, a doubt clarified alway
 
 ## note
 
-- FC-Entry 119 to 130 record the decision. No real household was opened.
+- FC-Entry 119 to 131 record the decision. No real household was opened.
