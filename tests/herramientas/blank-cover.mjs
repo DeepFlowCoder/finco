@@ -2,8 +2,15 @@
 // iphone-test-host.mjs reads the picture iOS saved for the app switcher (converted to BMP by `sips`) through it;
 // scripts/lib/iphone-cover.test.mjs holds what it accepts and what it refuses.
 
-/** The cover's color: `UIColor.systemBackground` in the light appearance the CI simulator is set to. */
-export const COVER = Object.freeze({ red: 255, green: 255, blue: 255 });
+/**
+ * The cover's color, `UIColor.systemBackground`, in each appearance. A picture iOS saves for the app switcher may be in
+ * either: in the first CI run the newest one was black edge to edge, the dark system background, while the simulator
+ * was set to light.
+ */
+export const COVERS = Object.freeze({
+  light: Object.freeze({ red: 255, green: 255, blue: 255 }),
+  dark: Object.freeze({ red: 0, green: 0, blue: 0 }),
+});
 
 // What iOS itself may draw over an app's picture, in points of the pinned simulator's screen (iPhone 17, 402 × 874):
 // the status bar's clock on the left and its signal, Wi-Fi and battery on the right, beside the Dynamic Island, and
@@ -38,8 +45,10 @@ export function readBmp(buffer) {
 }
 
 /**
- * @returns {{covered: boolean, checked: number, differing: number, box: {left:number, top:number, right:number, bottom:number}|null}}
- *   `box` bounds the pixels that are not the cover, in the picture's own pixels, top-left origin.
+ * Judges the picture against the cover of each appearance; `appearance` names the one it differs from least.
+ * @returns {{covered: boolean, appearance: "light"|"dark", checked: number, differing: number,
+ *   box: {left:number, top:number, right:number, bottom:number}|null}}
+ *   `box` bounds the pixels that are not that cover, in the picture's own pixels, top-left origin.
  */
 export function judgeCover(buffer) {
   const { width, height, at } = readBmp(buffer);
@@ -49,19 +58,25 @@ export function judgeCover(buffer) {
     left: Math.floor(left * sx), top: Math.floor(top * sy), right: Math.ceil((left + w) * sx), bottom: Math.ceil((top + h) * sy),
   }));
   const system = (x, y) => skipped.some((b) => x >= b.left && x < b.right && y >= b.top && y < b.bottom);
-  let checked = 0, differing = 0, box = null;
+  const verdicts = Object.entries(COVERS).map(([appearance, cover]) => ({ appearance, cover, differing: 0, box: null }));
+  let checked = 0;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       if (system(x, y)) continue;
       checked++;
       const pixel = at(x, y);
-      if (Math.abs(pixel.red - COVER.red) <= TOLERANCE && Math.abs(pixel.green - COVER.green) <= TOLERANCE
-        && Math.abs(pixel.blue - COVER.blue) <= TOLERANCE) continue;
-      differing++;
-      box = box
-        ? { left: Math.min(box.left, x), top: Math.min(box.top, y), right: Math.max(box.right, x), bottom: Math.max(box.bottom, y) }
-        : { left: x, top: y, right: x, bottom: y };
+      for (const verdict of verdicts) {
+        const { cover } = verdict;
+        if (Math.abs(pixel.red - cover.red) <= TOLERANCE && Math.abs(pixel.green - cover.green) <= TOLERANCE
+          && Math.abs(pixel.blue - cover.blue) <= TOLERANCE) continue;
+        verdict.differing++;
+        const box = verdict.box;
+        verdict.box = box
+          ? { left: Math.min(box.left, x), top: Math.min(box.top, y), right: Math.max(box.right, x), bottom: Math.max(box.bottom, y) }
+          : { left: x, top: y, right: x, bottom: y };
+      }
     }
   }
-  return { covered: checked > 0 && differing === 0, checked, differing, box };
+  const { appearance, differing, box } = verdicts.reduce((best, verdict) => (verdict.differing < best.differing ? verdict : best));
+  return { covered: checked > 0 && differing === 0, appearance, checked, differing, box };
 }

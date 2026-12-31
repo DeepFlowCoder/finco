@@ -19,8 +19,9 @@
 //   /revoke, /revoke?id=…   «Aparatos» revokes every live browser row, or the one row named: { revoked }
 //   /door/stop, /door/start the door process itself; the stand-in answers 502 while it is down
 //   /tailscale/pass | refuse | hang   the stand-in forwards, refuses connections (Tailscale off) or never answers
-//   /switcher/mark, /switcher         the app switcher's picture of the app, saved after the mark, judged by
-//                                     blank-cover.mjs: { found, covered, differing, box, picture }; the mark is the
+//   /switcher/mark, /switcher         the app switcher's pictures of the app, saved after the mark, each judged by
+//                                     blank-cover.mjs: { found, covered, pictures: [{ picture, appearance, covered,
+//                                     differing, box }] }, covered when every one is and one is light; the mark is the
 //                                     newest picture's own file time, so only a picture iOS saves after it counts
 //   /received               the PDFs that reached the household's statements tray, and how many «Mandar a la Mac» the
 //                           door was sent: { pdfs, posts }
@@ -373,31 +374,46 @@ let switcherCount = 0;
 // by another file's time.
 const snapshotsFolder = () => join(simctl("get_app_container", args.simulator, APP, "data"), "Library", "SplashBoard", "Snapshots");
 
-function newestFile(folder, after) {
-  let newest = null;
-  if (!existsSync(folder)) return null;
+function filesAfter(folder, after, found = []) {
+  if (!existsSync(folder)) return found;
   for (const entry of readdirSync(folder, { withFileTypes: true })) {
     const path = join(folder, entry.name);
-    const found = entry.isDirectory() ? newestFile(path, after) : { path, time: statSync(path).mtimeMs };
-    if (found && found.time > after && (!newest || found.time > newest.time)) newest = found;
+    if (entry.isDirectory()) { filesAfter(path, after, found); continue; }
+    const time = statSync(path).mtimeMs;
+    if (time > after) found.push({ path, time });
   }
-  return newest;
+  return found;
 }
 
+// iOS saves the app's picture in the light appearance the workflow sets and in the dark one, for a change of
+// appearance while the app is away, and writes them one after the other. Every picture saved after the mark is judged,
+// waiting until both appearances are there or 20 seconds have passed, and the cover must be in the light one.
 async function switcherPicture() {
   const folder = snapshotsFolder();
   const deadline = Date.now() + 20_000;
-  let found = newestFile(folder, switcherMark);
-  while (!found && Date.now() < deadline) {
+  const judged = new Map(), count = switcherCount + 1;
+  for (;;) {
+    for (const { path, time } of filesAfter(folder, switcherMark).sort((a, b) => a.time - b.time)) {
+      if (judged.has(`${time} ${path}`)) continue;
+      const bmp = join(base, `switcher-${count}-${judged.size + 1}.bmp`);
+      execFileSync("sips", ["-s", "format", "bmp", path, "--out", bmp], { stdio: "ignore", timeout: 30_000 });
+      judged.set(`${time} ${path}`, { path, ...judgeCover(readFileSync(bmp)) });
+    }
+    const appearances = new Set([...judged.values()].map((verdict) => verdict.appearance));
+    if ((appearances.has("light") && appearances.has("dark")) || Date.now() >= deadline) break;
     await new Promise((resolve) => setTimeout(resolve, 500));
-    found = newestFile(folder, switcherMark);
   }
-  if (!found) return { found: false };
-  switcherCount++;
-  const png = join(artifacts, `switcher-${switcherCount}.png`), bmp = join(base, `switcher-${switcherCount}.bmp`);
-  execFileSync("sips", ["-s", "format", "png", found.path, "--out", png], { stdio: "ignore", timeout: 30_000 });
-  execFileSync("sips", ["-s", "format", "bmp", found.path, "--out", bmp], { stdio: "ignore", timeout: 30_000 });
-  return { found: true, ...judgeCover(readFileSync(bmp)), picture: `switcher-${switcherCount}.png` };
+  if (judged.size === 0) return { found: false };
+  switcherCount = count;
+  // The first light picture keeps the name the workflow requires; any other one is kept beside it.
+  const verdicts = [...judged.values()].sort((a, b) => (a.appearance === "light" ? 0 : 1) - (b.appearance === "light" ? 0 : 1));
+  const pictures = verdicts.map(({ path, ...verdict }, index) => {
+    const picture = index === 0 ? `switcher-${count}.png` : `switcher-${count}-${index + 1}.png`;
+    execFileSync("sips", ["-s", "format", "png", path, "--out", join(artifacts, picture)], { stdio: "ignore", timeout: 30_000 });
+    return { picture, ...verdict };
+  });
+  const covered = pictures.every((verdict) => verdict.covered) && pictures.some((verdict) => verdict.appearance === "light");
+  return { found: true, covered, pictures };
 }
 
 // The app's test build names the process its page runs in; it is ended only once it is known to be a web content
@@ -463,7 +479,7 @@ const ROUTES = {
   "/tailscale/pass": () => tailscale.set("pass"),
   "/tailscale/refuse": () => tailscale.set("refuse"),
   "/tailscale/hang": () => tailscale.set("hang"),
-  "/switcher/mark": () => { switcherMark = newestFile(snapshotsFolder(), 0)?.time ?? 0; return { marked: true }; },
+  "/switcher/mark": () => { switcherMark = Math.max(0, ...filesAfter(snapshotsFolder(), 0).map((file) => file.time)); return { marked: true }; },
   "/switcher": () => switcherPicture(),
   "/entries": () => ({ posted: tailscale.counts.posted, held: tailscale.entryHeld(), delivered: tailscale.counts.delivered }),
   "/entries/hold": () => { tailscale.switches.holdEntry = true; return { hold: true }; },

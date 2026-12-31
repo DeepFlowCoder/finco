@@ -1,7 +1,7 @@
 // iphone-cover.test — the CI journey's judge of the app switcher's picture of finco's iPhone app.
 // Intent: «a blank cover in the app switcher» (docs/iphone.md, «Face ID»): a readable figure anywhere outside what iOS
 // itself draws, the status bar's clock and icons and the home indicator, is refused, and only the cover's own color
-// passes.
+// passes, in the light appearance or the dark one, since iOS saves the switcher's picture in both.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -9,7 +9,7 @@ import { judgeCover, readBmp } from "../../tests/herramientas/blank-cover.mjs";
 
 // The pinned simulator's screen in points (iPhone 17, 402 × 874); iOS saves the picture at the screen's scale.
 const POINTS_W = 402, POINTS_H = 874, W = POINTS_W, H = POINTS_H;
-const WHITE = [255, 255, 255], INK = [28, 28, 30], GRAY = [142, 142, 147];
+const WHITE = [255, 255, 255], BLACK = [0, 0, 0], INK = [28, 28, 30], GRAY = [142, 142, 147];
 
 /** A BMP as sips writes one: BGR(A) rows, bottom-up unless `topDown`. `paint(x, y)` gives [r, g, b]. */
 function bmp(paint, { bits = 24, topDown = false, scale = 1 } = {}) {
@@ -93,6 +93,15 @@ test("a readable figure anywhere else is refused, the edges included", () => {
 });
 
 test("only the cover's own color passes: a uniform picture of another color is a screen, not the cover", () => {
-  assert.equal(judgeCover(bmp(() => INK)).covered, false);
+  assert.equal(judgeCover(bmp(() => INK)).covered, false, "the dark appearance's secondary background");
   assert.equal(judgeCover(bmp(() => [242, 242, 247])).covered, false, "the grouped background of a screen");
+});
+
+test("the cover in the dark appearance is black, and passes as the dark cover with nothing on it", () => {
+  assert.deepEqual(judgeCover(bmp(() => WHITE)).appearance, "light");
+  const dark = judgeCover(bmp(() => BLACK));
+  assert.deepEqual([dark.covered, dark.appearance], [true, "dark"]);
+  const page = judgeCover(bmp((x, y) => (x >= 176 && x < 226 && y >= 430 && y < 444 ? WHITE : BLACK)));
+  assert.deepEqual([page.covered, page.appearance], [false, "dark"], "white text on the dark cover is a page");
+  assert.deepEqual(page.box, { left: 176, top: 430, right: 225, bottom: 443 });
 });

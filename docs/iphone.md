@@ -180,10 +180,12 @@ alike; every other host keeps the https rule. Serving the door over https is a s
 
   The workflow requires the case to have run and passed and its named screenshots to exist; they and the app
   switcher's pictures are the run's `ios-journey` artifact. Only a switcher picture iOS saved after the journey's mark
-  counts, told by the files' own times, since the test host's clock runs on the household's day. It counts as covered
-  only when every pixel outside the clock, the status icons and the home indicator (boxes in points, scaled to the
-  picture) is the cover's white, the system background in the light appearance the workflow sets
-  (`tests/herramientas/blank-cover.mjs`, with its own test). Then a Release build is checked: only the `ts.net`
+  counts, told by the files' own times, since the test host's clock runs on the household's day. iOS saves one in the
+  light appearance the workflow sets and one in the dark appearance, and every one saved is judged: a picture counts as
+  covered only when every pixel outside the clock, the status icons and the home indicator (boxes in points, scaled to
+  the picture) is one cover color, the system background's white in the light appearance or its black in the dark one
+  (`tests/herramientas/blank-cover.mjs`, with its own test), and the cover must be in a light picture, kept as
+  `switcher-N.png` beside the others. Then a Release build is checked: only the `ts.net`
   exception, none of the test switches nor the private WebKit property the test build reads, only system libraries
   and no embedded framework.
 - The test build reads these launch arguments, which a Release build compiles out (`ios/Finco/TestMode.swift`):
