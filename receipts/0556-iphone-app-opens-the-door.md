@@ -1,7 +1,7 @@
 ---
 receipt: 0556
 clauses: [SPEC-app-local§hogar]
-code_sha: 76f25f6 66696c6 4106de6 ddb09b0 497cc17 21f7114 63a75b6 5e79999 9f651c2 56b6512 5c32cee e7213b8 6b851a4 b8455d5 49f869a ac678e1 4d953f0 80c2fcb 96315f4 4b3a2b5 36d6ccc f607904 860a86b dc1cd14 0230a4c 87d3922 16a4d7a a158919 82b836e 021f2c8 0f2f408 79dc899 d120fea 21127ad e53c5df 8654a11
+code_sha: 76f25f6 66696c6 4106de6 ddb09b0 497cc17 21f7114 63a75b6 5e79999 9f651c2 56b6512 5c32cee e7213b8 6b851a4 b8455d5 49f869a ac678e1 4d953f0 80c2fcb 96315f4 4b3a2b5 36d6ccc f607904 860a86b dc1cd14 0230a4c 87d3922 16a4d7a a158919 82b836e 021f2c8 0f2f408 79dc899 d120fea 21127ad e53c5df 8654a11 264e6ce fbb18ce a68df6b e93c666
 verifier: code
 ---
 
@@ -26,8 +26,9 @@ that step's check of the cover against the one it replaces, a tenth, at 79dc899,
 switcher's pictures in both appearances and ran the simulator's Face ID ask, and an eleventh, at 21127ad, wrote over a
 switcher picture the host had judged and judged the journey's check of a refused Face ID. Those eleven sets ran
 before the branch was last brought up to date with a newer `main`; each commit is named here by its id after that
-update. A twelfth, at e53c5df, ran the refused read against a Keychain that hands the item to any context, and a
-thirteenth, at 8654a11 and c4cae78, broke the context that read's query carries and the one `ask` hands that read.
+update. A twelfth, at e53c5df, ran the refused read against a Keychain that hands the item to any context, a
+thirteenth, at 8654a11 and c4cae78, broke the context that read's query carries and the one `ask` hands that read,
+and a fourteenth, at a68df6b, sent the test host a page's fetch of the session check's path beside the app's check.
 These are the only falsifiers this receipt claims.
 
 - Contract (`aparatos-iphone.test.mjs`): with the entry form's field renamed in the contract, all five tests fail; with
@@ -141,13 +142,19 @@ These are the only falsifiers this receipt claims.
   read a fresh context in place of that one, both records still pass (`granted no-interaction:injected:-25308`,
   `granted no-interaction:0`) and that check fails on both asks; it fails too with no context or another context in
   the query, and holds with a context that may ask, which the records refuse.
+- Fourteenth set. The test host at a68df6b and at 07fc213, run on Linux against the real door with `xcrun` stubbed,
+  each got one GET of the manifest with the app's CFNetwork user agent and one with WebKit's. At a68df6b the app's
+  request counts as one session check and the page's fetch as one of the pages' own; with a hold set, the page's fetch
+  is answered at once and the app's request waits until its release, which reports it delivered; in the lab only the
+  app's request is redirected. At 07fc213 the page's fetch counts as a session check, the hold catches it in place of
+  the app's request, whose release then reports nothing delivered, and the lab redirects it too.
 - The journey's source, typechecked on Linux against signatures-only stand-ins of XCTest and XCUI: at ca86475 it fails
   with 62 errors, each a call that awaits inside an assertion's autoclosure; at 6b851a4, b8455d5, ac678e1, 4d953f0,
-  80c2fcb, 96315f4, 36d6ccc, f607904, dc1cd14, 74dbc46, a158919, 82b836e, 021f2c8, 21127ad, e53c5df, 8654a11 and
-  c4cae78 it typechecks. `ios/Finco/Vault.swift` at 87d3922, a158919, 82b836e, 0f2f408, e53c5df, 8654a11 and c4cae78,
-  both branches at the last four, typechecks against
-  stand-ins of Security, LocalAuthentication and CoreFoundation the same way. The stand-ins prove only well-formed
-  Swift against those signatures; the CI's build checks the real ones.
+  80c2fcb, 96315f4, 36d6ccc, f607904, dc1cd14, 74dbc46, a158919, 82b836e, 021f2c8, 21127ad, e53c5df, 8654a11, c4cae78
+  and fbb18ce it typechecks. `ios/Finco/Vault.swift` at 87d3922, a158919, 82b836e, 0f2f408, e53c5df, 8654a11 and
+  c4cae78, both branches at the last four, typechecks against stand-ins of Security, LocalAuthentication and
+  CoreFoundation the same way. The stand-ins prove only well-formed Swift against those signatures; the CI's build
+  checks the real ones.
 - The workflow's checks were run on invented inputs: the test-results reader passes one passed case and fails a skipped
   case and no case; the picture check, at b8455d5, passes a full set built from the journey's own 38 screenshot names
   and names a missing screenshot and a missing app switcher picture. At 96315f4 the journey's 38 names, «07-cards»
@@ -194,3 +201,14 @@ opens offers «Mandar estado», and the live row keeps the time of day the clock
   was expected. The journey then ended without running its later steps, and the log does not say why. The twelfth
   and thirteenth sets answer the failure with a status the test build injects and a record of the context the read's
   query carries. What an iPhone's Keychain returns for that read no check of this change observes.
+- The third run on the runner, at 07fc213, passed the refused read's lock and its injected record, the three ways «Tu
+  Mac no contesta» shows and both trips to the app switcher, and failed three checks of the journey's own. Its one
+  face that does not match was posted before Face ID's prompt listened and was lost: `05-face-not-matched` shows the
+  prompt still scanning, with no «Cancelar», where at f8ab969 the same single post was answered. The retry that opened
+  «Tus tarjetas» after the refused read counted two session checks for its one, since the stand-in counted the page's
+  own fetch of the manifest, the check's path, as a check; the fourteenth set shows it. And «Ver todas en lista» lay
+  under the message box that `main` added to the bottom of «Tus tarjetas» while this branch was open, so the tap had
+  no point to land on. 264e6ce posts the face again until the prompt answers, fbb18ce scrolls the link into view first
+  and a68df6b counts only the app's own request. The journey again ended at its next await after a failure, as at
+  f8ab969, and the last 60 lines of the log do not say why; e93c666 keeps the whole `xcodebuild` log in the run's
+  artifact.
