@@ -16,7 +16,7 @@ import { ensayar } from "../../ops/dev/publicacion/ensayar.mjs";
 import { exigirAppCerrada } from "./version-registro.mjs";
 import { idDeLlave, mensajeFirmado } from "./firma-formato.mjs";
 import { textoDeFirma } from "../../ops/dev/firma/formato-dev.mjs";
-import { CHIP_DE_ESTA_MAQUINA, paqueteFalso, sustitutosDeMac } from "../../tests/herramientas/ensayo-falso.mjs";
+import { CHIP_DE_ESTA_MAQUINA, paqueteFalso, sustitutosDeMac, tailscaleDeLaMacObservado } from "../../tests/herramientas/ensayo-falso.mjs";
 
 // The notes page the offer requires (`notasParaPersonas`): without it the version is skipped as «sin-notas».
 const NOTAS = `---
@@ -39,6 +39,8 @@ fecha: 2026-12-17
 Under the hood: 0 changes you don't see.
 `;
 
+const MAC_TEMPORAL = { GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "github-hosted" };
+
 const puertoLibre = () => new Promise((ok) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 
 // Real P-256 keys: the previous version trusts `confiada`; `firma` picks who signs the new dmg (or nobody).
@@ -53,9 +55,12 @@ async function ensayo({ ajustarNuevo, ajustarPrevio = () => {}, firma = "buena",
   const t = mkdtempSync(join(tmpdir(), "ensayo-pub-"));
   // `node --test` marks its children; without removing it the package's programs speak the test protocol.
   delete process.env.NODE_TEST_CONTEXT;
-  const antes = process.env.PATH, puerto = process.env.PUERTO_APP;
+  const antes = process.env.PATH, puerto = process.env.PUERTO_APP, candidatoAntes = process.env.FC_TAILSCALE_CANDIDATES;
   try {
     const sust = sustitutosDeMac(join(t, "sust"));
+    // The Tailscale this Mac would reach by default is a recorder: the rehearsal's own environment must keep both packages away from it.
+    const tailscale = tailscaleDeLaMacObservado(sust, t);
+    process.env.FC_TAILSCALE_CANDIDATES = tailscale.candidato;
     const previo = join(t, "previo"), nuevo = join(t, "nuevo");
     // The previous version does not know the last migration: the switch must migrate the household and going back must restore it.
     paqueteFalso({ version: "v1.7", destino: previo, sustitutos: sust, ajustar: (c) => { const m = join(c, "db/migrations"); unlinkSync(join(m, readdirSync(m).sort().at(-1))); ajustarPrevio(c);
@@ -72,13 +77,23 @@ async function ensayo({ ajustarNuevo, ajustarPrevio = () => {}, firma = "buena",
     writeFileSync(notas, NOTAS);
     process.env.PATH = `${sust}:${antes}`;
     process.env.PUERTO_APP = String(await puertoLibre());
-    return await ensayar({ version: "v1.8", sha, nuevo, previo, previa: "v1.7", notas, chip: CHIP_DE_ESTA_MAQUINA, sinFirmaAdmitida, decir: () => {} });
+    const resultado = await ensayar({ version: "v1.8", sha, nuevo, previo, previa: "v1.7", notas, chip: CHIP_DE_ESTA_MAQUINA, sinFirmaAdmitida, decir: () => {}, entornoDeLaMac: MAC_TEMPORAL });
+    assert.equal(tailscale.consultas(), "", "a package of the rehearsal asked the Mac's own Tailscale");
+    return resultado;
   } finally {
+    if (candidatoAntes === undefined) delete process.env.FC_TAILSCALE_CANDIDATES; else process.env.FC_TAILSCALE_CANDIDATES = candidatoAntes;
     process.env.PATH = antes;
     if (puerto === undefined) delete process.env.PUERTO_APP; else process.env.PUERTO_APP = puerto;
     rmSync(t, { recursive: true, force: true });
   }
 }
+
+// Intent: the captain chose to rehearse the previous signed package only on GitHub's throwaway Mac (review of the two-installation change).
+test("the rehearsal refuses before it opens any package unless it stands on a hosted runner's throwaway Mac", async () => {
+  for (const entorno of [{}, { GITHUB_ACTIONS: "true" }, { GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "self-hosted" }]) {
+    await assert.rejects(ensayar({ version: "v1.8", sha: "a".repeat(40), nuevo: "/no/existe", previo: "/no/existe", previa: "v1.7", notas: "/no/existe", decir: () => { throw new Error("it started"); }, entornoDeLaMac: entorno }), { paso: "ensayo-fuera-de-la-mac-temporal" });
+  }
+});
 
 test("the rehearsal version guard refuses its own open port and allows a switch once it closes", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "rehearsal-guard-"));

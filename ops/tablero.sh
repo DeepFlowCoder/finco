@@ -115,6 +115,9 @@ apagar() {
   if [ -n "$(nuestros)" ]; then
     echo "NO SE APAGÓ: el puerto $PUERTO sigue escuchando (PID $(quien))." >&2
     fallo=1
+  elif [ "$(quien)" = "?" ]; then
+    echo "NO COMPROBADO: no pude preguntar quién escucha en el puerto $PUERTO; no se señala nada." >&2
+    fallo=1
   elif [ -n "$(quien)" ]; then
     echo "OCUPADO POR OTRO: el puerto $PUERTO (PID $(quien)) no es esta puerta; no lo toco." >&2
     fallo=1
@@ -220,7 +223,10 @@ case "${1:-}" in
     if cargado; then echo "launchd: CARGADA"; else echo "launchd: no cargada"; fi
     P="$(quien)"
     ENCENDIDA=0
-    if [ -z "$P" ]; then
+    if [ "$P" = "?" ]; then
+      echo "receptor: NO COMPROBADO (no pude preguntar quién escucha en $PUERTO)"
+      ALARMA=1
+    elif [ -z "$P" ]; then
       echo "receptor: apagado (nadie escucha en $PUERTO)"
     elif [ -n "$(nuestros)" ]; then
       echo "receptor: ENCENDIDO (puerto $PUERTO, PID $P)"

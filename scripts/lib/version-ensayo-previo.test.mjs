@@ -77,11 +77,16 @@ async function entorno(t, sust, filas = []) {
   // The children inherit this process's HOME and PATH: a throwaway HOME and a launchctl that knows no service keep «Tu registro»
   // from reading the Mac's own LaunchAgents and services while the version under test draws it.
   const casaDeEnsayo = mkdtempSync(join(tmpdir(), "ensayo-previo-casa-"));
-  const antes = { HOME: process.env.HOME, PATH: process.env.PATH, PUERTO_APP: process.env.PUERTO_APP, FC_CANDADOS_RAIZ: process.env.FC_CANDADOS_RAIZ, FC_LISTA_INSTALACIONES: process.env.FC_LISTA_INSTALACIONES };
+  const antes = { HOME: process.env.HOME, FC_TAILSCALE_CANDIDATES: process.env.FC_TAILSCALE_CANDIDATES, PATH: process.env.PATH, PUERTO_APP: process.env.PUERTO_APP, FC_CANDADOS_RAIZ: process.env.FC_CANDADOS_RAIZ, FC_LISTA_INSTALACIONES: process.env.FC_LISTA_INSTALACIONES };
   const dirLista = mkdtempSync(join(tmpdir(), "ensayo-previo-lista-"));
   process.env.FC_LISTA_INSTALACIONES = join(dirLista, "instalaciones.json");
   for (const [carpeta, fila] of filas) registrarInstalacion(process.env.FC_LISTA_INSTALACIONES, { carpeta, nombre: `Hogar sintético ${fila}`, fila });
   process.env.HOME = casaDeEnsayo;
+  // The package's Tailscale launcher tries absolute paths that HOME and PATH do not move: every case points them at a recorder of its own,
+  // so no case can reach the Mac user's Tailscale and the one that must see the reopening ask it can read what was asked.
+  const tailscale = join(casaDeEnsayo, "tailscale-de-la-mac");
+  writeFileSync(tailscale, `#!/bin/sh\necho "$*" >> "$0.consultas"\nexit 127\n`, { mode: 0o755 });
+  process.env.FC_TAILSCALE_CANDIDATES = tailscale;
   process.env.PATH = `${sust}:${antes.PATH}`;
   process.env.PUERTO_APP = String(await puertoLibre());
   process.env.FC_CANDADOS_RAIZ = mkdtempSync(join(tmpdir(), "ensayo-previo-candados-"));
@@ -91,6 +96,7 @@ async function entorno(t, sust, filas = []) {
     rmSync(casaDeEnsayo, { recursive: true, force: true });
     for (const [k, v] of Object.entries(antes)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   });
+  return { consultasDeTailscale: () => (existsSync(`${tailscale}.consultas`) ? readFileSync(`${tailscale}.consultas`, "utf8") : "") };
 }
 
 const escucha = (puerto) => fetch(`http://127.0.0.1:${puerto}/`, { signal: AbortSignal.timeout(2000) }).then(() => true, () => false);
@@ -163,16 +169,9 @@ test("with both rows of the Mac's list taken, the rehearsal of the copy runs on 
   const { app, sust, consultas } = paquete(t, h.base, "v1.8");
   const otra = join(h.base, "otro-hogar");
   mkdirSync(otra);
-  await entorno(t, sust, [[otra, 1], [h.carpeta, 2]]);
-  // The Tailscale the Mac would reach by default is a recorder; the rehearsal must not reach it, the real reopening (which keeps the Mac's
-  // environment) does: that difference is the consumer passing the rehearsal environment on.
-  const tailscale = join(h.base, "tailscale-de-la-mac");
-  const tailscaleConsultas = join(h.base, "tailscale.consultas");
-  writeFileSync(tailscale, `#!/bin/sh\necho "$*" >> "$0.consultas"\nexit 127\n`, { mode: 0o755 });
-  const candidatoAntes = process.env.FC_TAILSCALE_CANDIDATES;
-  process.env.FC_TAILSCALE_CANDIDATES = tailscale;
-  t.after(() => { if (candidatoAntes === undefined) delete process.env.FC_TAILSCALE_CANDIDATES; else process.env.FC_TAILSCALE_CANDIDATES = candidatoAntes; });
-  const consultasDeTailscale = () => (existsSync(`${tailscale}.consultas`) ? readFileSync(`${tailscale}.consultas`, "utf8") : "");
+  const { consultasDeTailscale } = await entorno(t, sust, [[otra, 1], [h.carpeta, 2]]);
+  // The rehearsal must not reach the Mac's Tailscale, the real reopening (which keeps the Mac's environment) does: that difference is the
+  // consumer passing the rehearsal environment on.
   await ensayarVersionNueva({ app, libro: h.libro, fetchFn: fetch, puerto: Number(process.env.PUERTO_APP) });
   assert.equal(consultas(), "", "the rehearsal of the copy asks launchd nothing: the copy would read as row 1 and look at the first household's services");
   assert.equal(consultasDeTailscale(), "", "the rehearsal of the copy asks the Mac's Tailscale nothing");

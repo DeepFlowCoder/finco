@@ -57,15 +57,17 @@ serve_estado() {
   printf '%s' "$j" | node scripts/tablero-telefono.mjs serve --puerto "$PUERTO"
 }
 apagar() {
-  local i fallo=0 p
+  local i fallo=0 p Q
   if cargado; then launchctl bootout "$DOMINIO/$ETIQUETA" >/dev/null 2>&1 || fallo=1; fi
   p="$(nuestros)"
   [ -z "$p" ] || kill -TERM $p 2>/dev/null
   for i in $(seq 1 100); do [ -z "$(nuestros)" ] && break; sleep .1; done
-  [ -z "$(quien)" ] || { echo 'hogar: alguien sigue escuchando; no se mata un proceso ajeno'; fallo=1; }
+  Q="$(quien)"
+  if [ "$Q" = "?" ]; then echo 'hogar: no pude comprobar quién escucha; no se señala ni se retira nada'; fallo=1
+  elif [ -n "$Q" ]; then echo 'hogar: alguien sigue escuchando; no se mata un proceso ajeno'; fallo=1; fi
   if [ "$(serve_estado | cut -f1)" = si ]; then
     # The rule is this door's only when Serve sends the port to this Mac's own receiver port, without Funnel, and nobody else listens.
-    if [ "$(serve_estado)" = $'si\tsi\tno' ] && nadie_escucha; then
+    if [ -z "$Q" ] && [ "$(serve_estado)" = $'si\tsi\tno' ] && nadie_escucha; then
       echo 'hogar: regla residual; se retira y se declara alarma'
       tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || true
     else
@@ -140,6 +142,7 @@ case "${1:-}" in
     if [ -n "$(nuestros)" ]; then
       echo 'receptor: encendido'
       [ "$(serve_estado)" = $'si\tsi\tno' ] || ALARMA=1
+    elif [ "$(quien)" = "?" ]; then echo 'receptor: no pude comprobar el puerto'; ALARMA=1
     elif [ -n "$(quien)" ]; then echo 'receptor: puerto ajeno'; ALARMA=1
     else
       echo 'receptor: apagado'

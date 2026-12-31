@@ -78,7 +78,7 @@ if [ -z "$PUERTO" ]; then
       for p in $(node scripts/instalacion.mjs puertos-app 2>/dev/null); do
         PUERTO="$p"
         pid="$(quien)"
-        if [ -n "$pid" ] && esNuestro "$pid"; then break; fi
+        if [ "$pid" = "?" ] || { [ -n "$pid" ] && esNuestro "$pid"; }; then break; fi
         PUERTO=""
       done ;;
   esac
@@ -121,6 +121,10 @@ POLL_PID=""
 cerrar() {
   local pid intentos=0
   pid="$(quien)"
+  if [ "$pid" = "?" ]; then
+    echo "NO COMPROBADO: no pude preguntar quién escucha en el puerto $PUERTO; no se señala ni se cierra nada." >&2
+    return 1
+  fi
   if [ -n "$pid" ]; then
     esNuestro "$pid" || { echo "No apago el proceso de otra aplicación." >&2; return 1; }
     kill "$pid" 2>/dev/null || true
@@ -131,6 +135,10 @@ cerrar() {
     if esNuestro "$pid"; then kill -KILL "$pid" 2>/dev/null || true; fi
   fi
   rm -f "$ENTRADA"
+  if [ "$(quien)" = "?" ]; then
+    echo "NO COMPROBADO: no pude confirmar que el puerto $PUERTO quedó cerrado." >&2
+    return 1
+  fi
   if [ -n "$(quien)" ]; then
     echo "NO SE APAGÓ: el puerto $PUERTO sigue ocupado (PID $(quien))." >&2
     return 1
@@ -210,6 +218,10 @@ case "${1:-}" in
     chmod 700 "$DIR_ENTRADA"
 
     pid="$(quien)"
+    if [ "$pid" = "?" ]; then
+      echo "NO COMPROBADO: no pude preguntar quién escucha en el puerto $PUERTO; no abro nada."
+      exit 1
+    fi
     if [ -n "$pid" ]; then
       if esNuestro "$pid"; then
         # YA ESTÁ ENCENDIDA: se le pide una entrada nueva y se abre el navegador con ella.
@@ -252,7 +264,10 @@ case "${1:-}" in
 
   estado)
     P="$(quien)"
-    if [ -z "$P" ]; then
+    if [ "$P" = "?" ]; then
+      echo "NO COMPROBADO: no pude preguntar quién escucha en el puerto $PUERTO"
+      exit 1
+    elif [ -z "$P" ]; then
       echo "apagada: nadie escucha en el puerto $PUERTO"
     elif esNuestro "$P"; then
       echo "ENCENDIDA: puerto $PUERTO, PID $P"

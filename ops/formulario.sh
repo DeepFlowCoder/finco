@@ -81,6 +81,10 @@ quien() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?;
 # Matar por PID DEL LISTENER y después despublicar. Idempotente: se puede correr dos veces.
 cerrar() {
   local pids; pids="$(quien)"
+  if [ "$pids" = "?" ]; then
+    echo "NO COMPROBADO: no pude preguntar quién escucha en el puerto $PUERTO; no se señala ni se despublica nada." >&2
+    return 1
+  fi
   if [ -n "$pids" ]; then
     kill $pids 2>/dev/null || true
     # TERM permite que el receptor cancele sus hijos. La espera es corta y acotada: apagar no
@@ -97,6 +101,10 @@ cerrar() {
   # El puerto local se cierra ANTES de hablar con Tailscale. Si el cliente de Tailscale falla,
   # la página ya no recibe y el mensaje final no puede fingir que el listener sigue abierto.
   tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || true
+  if [ "$(quien)" = "?" ]; then
+    echo "NO COMPROBADO: no pude confirmar que el puerto $PUERTO quedó cerrado." >&2
+    return 1
+  fi
   if [ -n "$(quien)" ]; then
     echo "NO SE APAGÓ: el puerto $PUERTO sigue ocupado (PID $(quien))." >&2
     return 1
@@ -149,7 +157,8 @@ case "${1:-}" in
 
   estado)
     P="$(quien)"
-    if [ -n "$P" ]; then echo "ENCENDIDO: puerto $PUERTO, PID $P"
+    if [ "$P" = "?" ]; then echo "NO COMPROBADO: no pude preguntar quién escucha en el puerto $PUERTO"
+    elif [ -n "$P" ]; then echo "ENCENDIDO: puerto $PUERTO, PID $P"
     else echo "apagado: nadie escucha en el puerto $PUERTO"; fi
     echo "en la tailnet:"
     tailscale serve status 2>/dev/null | grep -A2 ":$PUERTO" || echo "  (no publicado)"

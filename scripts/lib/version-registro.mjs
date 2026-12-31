@@ -93,6 +93,6 @@ export function exigirAppCerrada(raiz) {
     if (pids.trim()) throw falloVersion("version-cierra-app-local");
   } catch (e) {
     if (e.codigo) throw e;
-    if (e.status !== 1 || String(e.stderr ?? "").trim()) throw falloVersion("version-app-no-verificable");
+    if (e.status !== 1 || String(e.stderr ?? "").trim() || String(e.stdout ?? "").trim()) throw falloVersion("version-app-no-verificable");
   }
 }

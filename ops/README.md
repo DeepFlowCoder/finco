@@ -871,10 +871,17 @@ sh ops/tablero.sh desinstalar   # apagar + quitar de launchd + revocar
 **Quién publica.** `instalar` sólo genera el LaunchAgent (desde
 `ops/com.finanzas-control.tablero.plist.plantilla`, con la ruta de ESTE checkout) y lo carga. La
 regla de `serve` la pone el envoltorio `scripts/tablero-siempre.sh` cuando el receptor ya escucha,
-y la quita en su `trap` al apagarse o al caerse. Si `tailscale` no está `Running` con MagicDNS y tu
+y la quita al apagarse con normalidad sólo mientras su propio receptor sigue siendo el que escucha (ver «After a crash» abajo). Si `tailscale` no está `Running` con MagicDNS y tu
 cuenta, no se publica nada. `estado` sale ≠ 0 si ve una regla COLGANTE (publicada sin nadie
 detrás), una regla que no apunta a `127.0.0.1`, el 8095 en manos de otro proceso, o CUALQUIER
 entrada de Funnel. `apagar` deja el plist: vuelve al iniciar sesión (`desinstalar` para que no).
+
+**After a crash (checked states).** The board is one per Mac, so its Serve access on port 8095 is shared by every installation.
+The wrapper removes that access only while its own receiver is still the listener on the port. If the receiver is gone, or the
+listener probe (`lsof`, which exits 1 both for an empty port and for a failed search) gave anything but a clean answer, the access is
+kept and a warning names the manual command. A rule that exists at start-up, whoever put it there, blocks the start until it is removed
+by hand with `tailscale serve --http=8095 off`; `estado` and `apagar` report «NO COMPROBADO» when the port could not be asked about.
+Nothing relaunches the board past such a rule and nothing recovers it by itself: removing it is a person's decision.
 
 **Enrolar** es un acto en dos máquinas: en la Mac, `enrolar` imprime un código que vale 2 minutos
 y UNA vez; en el teléfono, abres la URL que dio `instalar` y lo tecleas. La Mac dice
@@ -896,8 +903,8 @@ consola de Tailscale (la palanca más fuerte: el camino muere al instante).
 6. `sh ops/tablero.sh estado` — tiene que decir `receptor: ENCENDIDO`, `tailnet: PUBLICADA`,
    `funnel: ninguna entrada`, `sesiones vivas: 1`, y salir 0.
 7. Lo que las pruebas no pueden medir sin tu Mac (cada uno, una vez):
-   - **que se relanza sola:** `kill -9 $(lsof -nP -tiTCP:8095 -sTCP:LISTEN)`, espera ~15 s y
-     `sh ops/tablero.sh estado` vuelve a decir ENCENDIDO y PUBLICADA (con otro PID);
+   - **after killing the receiver** (`kill -9 $(lsof -nP -tiTCP:8095 -sTCP:LISTEN)`) `estado` reports the Serve access as kept and
+     unattributed; the board starts again only after `tailscale serve --http=8095 off`;
    - **que la Mac no duerme con corriente:** `pmset -g assertions | grep -i caffeinate` muestra
      el candado `PreventSystemSleep` mientras la puerta corre.
 8. **Energía (D-F):** con corriente no duerme; una laptop con la tapa cerrada y sin pantalla

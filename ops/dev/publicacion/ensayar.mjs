@@ -68,7 +68,16 @@ export function ejecutar(bin, args, { input, ...opciones } = {}) {
 // the workflow runs): a previous version that demands signatures must then REFUSE it, and the update rehearsal is skipped. The release
 // never sets it: a draft that reaches the rehearsal without its signature is a red `firma` job first.
 // `chip` is that of the rehearsing Mac: the previous version's reader asks for the package of ITS chip.
-export async function ensayar({ version, sha, nuevo, previo, previa, notas, chip = "arm64", volverSinArranque = false, sinFirmaAdmitida = false, decir = console.log }) {
+// A signed previous package predates the rehearsal flag and asks the system's launchd on its own, whatever HOME says, so it is opened only
+// on the throwaway Mac a hosted GitHub runner gives each run; `entornoDeLaMac` is a parameter so a test can state which Mac it stands on.
+export function exigirMacTemporal(entornoDeLaMac = process.env) {
+  if (entornoDeLaMac.GITHUB_ACTIONS !== "true" || entornoDeLaMac.RUNNER_ENVIRONMENT !== "github-hosted") {
+    falla("ensayo-fuera-de-la-mac-temporal", "the previous package is rehearsed only on a throwaway Mac of a hosted GitHub runner, never on a person's Mac");
+  }
+}
+
+export async function ensayar({ version, sha, nuevo, previo, previa, notas, chip = "arm64", volverSinArranque = false, sinFirmaAdmitida = false, decir = console.log, entornoDeLaMac = process.env }) {
+  exigirMacTemporal(entornoDeLaMac);
   const raizTmp = mkdtempSync(join(tmpdir(), "finco-ensayo-"));
   const apps = join(raizTmp, "Aplicaciones"), hogar = join(raizTmp, "hogar");
   mkdirSync(apps); mkdirSync(hogar);

@@ -12,6 +12,7 @@ const CASOS = [
   ["nobody listens (exit 1, no output)", "exit 1", null],
   ["a listener holds the port", "echo 4242; exit 0", /cierra-app|abierta/],
   ["exit 1 with a diagnostic", "echo 'lsof: WARNING: can not search the sockets' >&2; exit 1", /no-verificable/],
+  ["exit 1 with a pid on stdout and nothing on stderr", "echo 4242; exit 1", /no-verificable/],
   ["exit 2", "exit 2", /no-verificable/],
 ];
 
