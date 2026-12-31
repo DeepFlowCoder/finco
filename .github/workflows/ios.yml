@@ -109,10 +109,19 @@ jobs:
           mkdir -p "$RUNNER_TEMP/journey"
           nohup node tests/herramientas/iphone-test-host.mjs --control-port "$CONTROL_PORT" --simulator "$UDID" \
             --artifacts "$RUNNER_TEMP/journey" > "$RUNNER_TEMP/journey/test-host.log" 2>&1 &
-          echo "TEST_HOST_PID=$!" >> "$GITHUB_ENV"
-          for _ in $(seq 90); do curl -fs "http://127.0.0.1:$CONTROL_PORT/ready" >/dev/null && break; sleep 1; done
+          host=$!
+          echo "TEST_HOST_PID=$host" >> "$GITHUB_ENV"
+          # The host bounds its own door's start and ends when it is not met, so this waits until the host is ready or
+          # gone; the count only stops a host that hangs before its door.
+          for _ in $(seq 300); do
+            curl -fs "http://127.0.0.1:$CONTROL_PORT/ready" >/dev/null && break
+            kill -0 "$host" 2>/dev/null || break
+            sleep 1
+          done
           curl -fs "http://127.0.0.1:$CONTROL_PORT/ready" || { cat "$RUNNER_TEMP/journey/test-host.log"; exit 1; }
           echo
+          # How long the household and the door took to start on this runner.
+          cat "$RUNNER_TEMP/journey/test-host.log"
           # Read as the app reads it, by the Mac's tailnet name: without a session the door refuses.
           code=$(curl -s -o /dev/null -w "%{http_code}" "http://$DOOR_HOST:8094/manifest.webmanifest")
           echo "the door's name without a session: $code"
