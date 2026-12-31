@@ -137,6 +137,40 @@ test("ops/formulario.sh cerrar with nothing listening and nothing published says
   assert.match(r.stdout, /APAGADO/);
 });
 
+// Intent: the form's Serve access is the foreground session this run opened; closing it ends that session and never removes a rule by port
+// (review of the two-installation change).
+function formularioAbrible(e, { serve }) {
+  const bin = join(e.dir, "bin"), regla = join(e.dir, "regla");
+  const programa = (n, cuerpo) => { writeFileSync(join(bin, n), `#!/bin/sh\n${cuerpo}\n`); chmodSync(join(bin, n), 0o755); };
+  // The label check passes and the receiver itself is a short-lived stand-in; anything else is the real node (hogar-unidad.mjs).
+  programa("node", `case "$*" in *--comprobar*) exit 0 ;; *onboarding-formulario*--puerto*) sleep 1; exit 0 ;; esac\nexec '${process.execPath}' "$@"`);
+  programa("tailscale", `echo "tailscale $*" >> '${join(e.dir, "llamadas")}'
+case "$*" in
+"serve status --json") if [ -f '${regla}' ]; then echo '{"TCP":{"8099":{"HTTP":true}},"Web":{"mac-sint.tail0000.ts.net:8099":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8099"}}}}}'; else echo '{}'; fi ;;
+"serve --http=8099 http://127.0.0.1:8099") ${serve} ;;
+"serve --http=8099 off") rm -f '${regla}' ;;
+*) exit 0 ;; esac`);
+}
+
+test("ops/formulario.sh abrir publishes through a foreground Serve session and closing ends that session without any «off»", async (t) => {
+  const e = await entorno(t, "libre");
+  formularioAbrible(e, { serve: `: > '${join(e.dir, "regla")}'; trap "rm -f '${join(e.dir, "regla")}'; exit 0" TERM; while :; do sleep 0.1; done` });
+  const r = e.correr(join(RAIZ, "ops/formulario.sh"), "abrir", "Luna");
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /APAGADO/);
+  assert.ok(!e.reglaPuesta(), "the session's own access ended with it");
+  assert.doesNotMatch(e.llamadas(), tailscaleOff);
+});
+
+test("ops/formulario.sh abrir whose Serve session never publishes opens nothing and takes no rule down by port", async (t) => {
+  const e = await entorno(t, "libre");
+  formularioAbrible(e, { serve: "exit 1" });
+  const r = e.correr(join(RAIZ, "ops/formulario.sh"), "abrir", "Luna");
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /Serve NO publicó/);
+  assert.doesNotMatch(e.llamadas(), tailscaleOff);
+});
+
 function paquete(e) {
   const p = join(e.dir, "finco.app");
   mkdirSync(join(p, "Contents/Resources/programas"), { recursive: true });
@@ -168,4 +202,9 @@ test("the package's «apagar» fails for an installation that lost its checker, 
   assert.equal(e.correr(apagar).status, 0, "first use: nothing installed, nothing to close");
   mkdirSync(join(uso, "scripts"));
   assert.equal(e.correr(apagar).status, 1, "an installation without its ops/app.sh cannot say its receiver is closed");
+  rmSync(join(uso, "scripts"), { recursive: true });
+  chmodSync(uso, 0o000);
+  try { assert.equal(e.correr(apagar).status, 1, "a folder that cannot be inspected is not a first use"); } finally { chmodSync(uso, 0o700); }
+  rmSync(uso, { recursive: true });
+  assert.equal(e.correr(apagar).status, 0, "a folder that does not exist yet, under a folder that can be inspected, is a first use");
 });

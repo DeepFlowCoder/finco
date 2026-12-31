@@ -653,7 +653,11 @@ test("journey: with the first household's phone already paired, installing the s
     // The code the QR carries, typed from the invented code, and the address of this household's own door; the served modules must be that matrix.
     const esperada = new URL(`http://${HOST}:${fila.puertoHogar}/entrar?codigo=abcd-efgh-jklm`);
     const modulos = (svg) => /<path d="([^"]*)"/.exec(svg)?.[1];
-    assert.equal(modulos(/<div class="ap-qr">(<svg.*?<\/svg>)/s.exec(pagina)?.[1]), modulos(qrComoSvg(crearQR(esperada.href))), "the QR encodes the household's own door and the code");
+    const servida = modulos(/<div class="ap-qr">(<svg.*?<\/svg>)/s.exec(pagina)?.[1]);
+    assert.ok(servida && servida.length > 100, "the page serves a QR matrix");
+    assert.equal(servida, modulos(qrComoSvg(crearQR(esperada.href))), "the QR encodes the household's own door and the code");
+    const deOtraFila = new URL(esperada.href); deOtraFila.port = String(FILAS_DE_HOGAR.find((f) => f.fila !== fila.fila).puertoHogar);
+    assert.notEqual(servida, modulos(qrComoSvg(crearQR(deOtraFila.href))), "control: another row's address gives another matrix");
     const scan = await pedirPuerta(hijo, fila, { ruta: esperada.pathname + esperada.search });
     assert.equal(scan.codigo, 200, "the link the QR carries opens the entry page");
     assert.doesNotMatch(scan.cuerpo, /Padres|finco 2/, "the entry page is the same for every household");
@@ -724,4 +728,20 @@ test("ops/hogar.sh instalar keeps a loaded service loaded when the port has a li
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /no pude identificar como esta puerta/);
   assert.equal(m.hay("launchd", padres.etiquetas.hogar), true, "the loaded service stays loaded");
+});
+
+// Intent: the door's wrapper takes the second installation's own door port from its row (review of the two-installation change).
+test("scripts/hogar-siempre.sh of the second installation probes and refuses its own door port, not the first row's", (t) => {
+  const m = maquinaConDosPuertas(t, { instalable: true });
+  const padres = instalacionDe(B);
+  guardarPersonas(configuracionDe(B).dir, personas);
+  mkdirSync(join(B, "data"), { recursive: true, mode: 0o700 });
+  writeFileSync(join(B, "data", "version-instalada.json"), JSON.stringify({ formato: 1, fase: "instalada", actual: { version: "v2.0", commit: "a".repeat(40) } }), { mode: 0o600 });
+  const otro = spawn("sleep", ["300"], { stdio: "ignore" });
+  t.after(() => otro.kill("SIGKILL"));
+  writeFileSync(join(m.estado, "escucha", String(padres.puertoHogar)), String(otro.pid));
+  const r = spawnSync("bash", [join(RAIZ, "scripts", "hogar-siempre.sh")], { cwd: RAIZ, encoding: "utf8", timeout: 30000,
+    env: { ...process.env, PATH: `${join(m.estado, "bin")}:${process.env.PATH}`, FC_RAIZ: B, FC_HOGAR_DIR: configuracionDe(B).dir, FC_LISTA_INSTALACIONES: LISTA, HOME: TMP } });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /puerto ocupado; no se publica/);
 });

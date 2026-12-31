@@ -84,7 +84,11 @@ serve_publicada() {
   j="$(tailscale serve status --json 2>/dev/null)" || { printf '?'; return; }
   printf '%s' "$j" | node scripts/tablero-telefono.mjs serve --puerto "$PUERTO" 2>/dev/null | cut -f1 | grep -E '^(si|no)$' || printf '?'
 }
-# 1 once this run itself published the port: only then may it take a rule down without a receiver of its own to vouch for it.
+# The access this run opened lives as long as one `tailscale serve` process started WITHOUT --bg (Serve ends a foreground session's
+# access when the process ends), so closing it is terminating that child: a rule is never removed by port, and a rule somebody else made,
+# replaced or left over is never this run's child.
+SERVE_PID=""
+# 1 once this run saw its own publication on the port: only then may it close without a receiver of its own to vouch for it.
 PUBLICADO=0
 
 # The port is shared by every installation on the Mac, so a listener is this folder's only when it runs from THIS checkout, its
@@ -109,7 +113,12 @@ esNuestro() {
 # Matar por PID DEL LISTENER y después despublicar. Idempotente: se puede correr dos veces. Only this folder's own receiver is
 # signalled, and the Serve rule of the port is removed only while nobody else holds it: the other household's form is not ours.
 cerrar() {
-  local pids pid dueno propios=""
+  local pids pid dueno propios="" espera
+  if [ -n "$SERVE_PID" ]; then
+    kill -TERM "$SERVE_PID" 2>/dev/null
+    wait "$SERVE_PID" 2>/dev/null
+    SERVE_PID=""
+  fi
   pids="$(quien)"
   if [ "$pids" = "?" ]; then
     echo "NO COMPROBADO: no pude preguntar quién escucha en el puerto $PUERTO; no se señala ni se despublica nada." >&2
@@ -146,9 +155,11 @@ cerrar() {
     done
     [ -z "$vivos" ] || kill -KILL $vivos 2>/dev/null || true
   fi
-  # El puerto local se cierra ANTES de hablar con Tailscale. Si el cliente de Tailscale falla,
-  # la página ya no recibe y el mensaje final no puede fingir que el listener sigue abierto.
-  tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || true
+  # Another run's foreground session ends on its own once its receiver is gone; give it a moment, and never remove a rule by port.
+  for espera in $(seq 1 30); do
+    [ "$(serve_publicada)" = no ] && break
+    sleep 0.1
+  done
   if [ "$(serve_publicada)" != no ]; then
     echo "NO SE DESPUBLICÓ: Serve sigue publicando el puerto $PUERTO (o no pude leerlo); no se declara fuera de la tailnet." >&2
     return 1
@@ -198,8 +209,17 @@ case "${1:-}" in
     # `tailscale serve` que sobrevive al proceso deja una puerta abierta sin nadie
     # atrás. Con trap se limpia aunque salga por Ctrl-C o por error.
     trap cerrar EXIT INT TERM
-    PUBLICADO=1
-    tailscale serve --bg --http="$PUERTO" "http://127.0.0.1:$PUERTO" >/dev/null
+    tailscale serve --http="$PUERTO" "http://127.0.0.1:$PUERTO" >/dev/null 2>&1 &
+    SERVE_PID=$!
+    for _ in $(seq 1 100); do
+      kill -0 "$SERVE_PID" 2>/dev/null || break
+      [ "$(serve_publicada)" = si ] && { PUBLICADO=1; break; }
+      sleep 0.1
+    done
+    if [ "$PUBLICADO" != 1 ]; then
+      echo "Serve NO publicó el puerto $PUERTO: no se abre el formulario."
+      exit 1
+    fi
     echo ""
     echo "ABRE ESTO EN SU TELÉFONO (misma tailnet):"
     echo "  http://$(maquina):$PUERTO"
@@ -223,7 +243,11 @@ case "${1:-}" in
     elif [ -n "$P" ]; then echo "ENCENDIDO: puerto $PUERTO, PID $P"
     else echo "apagado: nadie escucha en el puerto $PUERTO"; fi
     echo "en la tailnet:"
-    tailscale serve status 2>/dev/null | grep -A2 ":$PUERTO" || echo "  (no publicado)"
+    case "$(serve_publicada)" in
+      si) tailscale serve status 2>/dev/null | grep -A2 ":$PUERTO" || echo "  (publicado)" ;;
+      no) echo "  (no publicado)" ;;
+      *) echo "  NO COMPROBADO: no pude leer Serve; no sé si el puerto $PUERTO está publicado" ;;
+    esac
     # Un borrador es el sueldo de alguien en claro: si existe, se VE acá. Se
     # listan nombre y fecha, jamás el contenido.
     echo "borradores (se borran solos a los 7 días):"

@@ -16,7 +16,7 @@ import { puertoDeDescarte } from "../../tests/herramientas/puerto-de-descarte.mj
 const RAIZ = fileURLToPath(new URL("../..", import.meta.url));
 
 /** A synthetic finco.app: the repository's own code and installer scripts, no tests. */
-function paquete(tmp) {
+function paquete(tmp, llamadas) {
   const app = join(tmp, "finco.app"), res = join(app, "Contents", "Resources");
   mkdirSync(join(res, "bin"), { recursive: true });
   cpSync(join(RAIZ, "scripts"), join(res, "codigo", "scripts"), { recursive: true, filter: (o) => !o.endsWith(".test.mjs") });
@@ -29,6 +29,8 @@ function paquete(tmp) {
   cpSync(join(RAIZ, "instalador/preparar.sh"), join(res, "preparar.sh"));
   cpSync(join(RAIZ, "instalador/servidor.sh"), join(res, "bin", "servidor.sh"));
   symlinkSync(process.execPath, join(res, "bin", "node"));
+  // preparar.sh replaces the PATH with the package's bin first, so a stand-in that must see the package's own programs lives there.
+  for (const n of ["launchctl", "tailscale"]) { writeFileSync(join(res, "bin", n), `#!/bin/sh\necho "${n} $*" >> '${llamadas}'\nexit 1\n`); chmodSync(join(res, "bin", n), 0o755); }
   mkdirSync(join(res, "programas"));
   cpSync(join(RAIZ, "instalador/apagar.sh"), join(res, "programas", "apagar"));
   return { servidor: join(res, "bin", "servidor.sh"), apagar: join(res, "programas", "apagar") };
@@ -42,15 +44,12 @@ test("journey: two windows of one Mac keep their own logs and sessions; closing 
   for (const d of [usoA, usoB]) mkdirSync(d, { mode: 0o700 });
   registrarInstalacion(lista, { carpeta: usoA, nombre: "Casa", fila: 1 });
   registrarInstalacion(lista, { carpeta: usoB, nombre: "Padres", fila: 2 });
-  const { servidor, apagar } = paquete(tmp);
-  // The host's own services must stay out of the journey: these stand-ins sit first in the window's PATH and record every call.
-  const vigilantes = join(tmp, "vigilantes"), llamadas = join(tmp, "llamadas-al-anfitrion");
-  mkdirSync(vigilantes);
-  for (const n of ["launchctl", "tailscale", "fdesetup"]) { writeFileSync(join(vigilantes, n), `#!/bin/sh\necho "${n} $*" >> '${llamadas}'\nexit 1\n`); chmodSync(join(vigilantes, n), 0o755); }
+  const llamadas = join(tmp, "llamadas-al-anfitrion");
+  const { servidor, apagar } = paquete(tmp, llamadas);
   const ventanas = [];
   const entorno = (uso, puerto) => {
     const { NODE_TEST_CONTEXT, FC_LOG, ...base } = process.env;
-    return { ...base, PATH: `${join(tmp, "vigilantes")}:${dirname(process.execPath)}:/usr/sbin:/usr/bin:/bin`, HOME: tmp, TMPDIR: registros, FINCO_CARPETA: uso, FC_LISTA_INSTALACIONES: lista,
+    return { ...base, PATH: `${dirname(process.execPath)}:/usr/sbin:/usr/bin:/bin`, HOME: tmp, TMPDIR: registros, FINCO_CARPETA: uso, FC_LISTA_INSTALACIONES: lista,
       FC_CANDADOS_RAIZ: join(tmp, "candados"), PUERTO_APP: String(puerto), FC_ABRIR: "echo" };
   };
   t.after(() => {
@@ -131,5 +130,9 @@ test("journey: two windows of one Mac keep their own logs and sessions; closing 
   assert.equal(rota.enlace, null, "with a damaged list the window opens no link");
   assert.deepEqual(await titulo(A, "/tablero"), PAGINA, "the first window answers while the list is damaged");
   assert.equal(readFileSync(logA, "utf8"), registroDeA);
-  assert.equal(existsSync(llamadas) ? readFileSync(llamadas, "utf8") : "", "", "no window of the journey asked the host's launchd, Tailscale or disk services");
+  // Scope: launchctl and tailscale as the package's own programs resolve them (its PATH), proven reachable by the control below;
+  // the macOS disk-encryption query uses an absolute path and is not watched here.
+  assert.equal(existsSync(llamadas) ? readFileSync(llamadas, "utf8") : "", "", "no window of the journey asked launchd or Tailscale");
+  spawnSync("sh", ["-c", `PAQUETE='${join(tmp, "finco.app")}'; . "$PAQUETE/Contents/Resources/preparar.sh"; launchctl print control; tailscale status`], { env: entorno(usoA, A.puerto) });
+  assert.match(readFileSync(llamadas, "utf8"), /^launchctl print control\ntailscale status\n$/, "control: the stand-ins are what the package's programs reach");
 });

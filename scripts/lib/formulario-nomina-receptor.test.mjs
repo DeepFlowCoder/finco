@@ -218,7 +218,7 @@ test("§N1 enm · la etiqueta se cruza ANTES de escuchar y ANTES de publicar, no
   // después de eso el teléfono ya cambió de manos. Un solo juez, usado dos veces.
   const guion = readFileSync(join(RAIZ, "ops", "formulario.sh"), "utf8");
   const comprobar = guion.indexOf("--comprobar");
-  const publica = guion.indexOf("tailscale serve --bg");
+  const publica = guion.indexOf('tailscale serve --http="$PUERTO" "http');
   assert.ok(comprobar > 0 && comprobar < publica, "ops/formulario.sh publica antes de cruzar la etiqueta");
   assert.ok(guion.indexOf("ABRE ESTO") > comprobar);
 });

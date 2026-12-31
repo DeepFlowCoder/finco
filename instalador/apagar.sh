@@ -2,9 +2,16 @@
 # «apagar» de finco.app: cierra el servidor sólo si el puerto lo tiene finco.
 PAQUETE="$(cd "$(dirname "$0")/../../.." && pwd -P)"
 . "$PAQUETE/Contents/Resources/preparar.sh"
-# No checker: fine for a first use (nothing was installed there), but an installation that lost its ops/app.sh may still have a receiver.
+# No checker: fine for a first use that could be inspected (nothing was installed there), but an installation that lost its
+# ops/app.sh may still have a receiver, and a folder that cannot be traversed says nothing at all: both are not verified.
 if [ ! -f "$USO/ops/app.sh" ]; then
-  if [ -e "$USO/scripts" ] || [ -e "$USO/data" ]; then exit 1; fi
+  if [ -e "$USO" ]; then
+    [ -d "$USO" ] && [ -r "$USO" ] && [ -x "$USO" ] || exit 1
+    if [ -e "$USO/scripts" ] || [ -e "$USO/data" ]; then exit 1; fi
+  else
+    PADRE="$(dirname "$USO")"
+    [ -d "$PADRE" ] && [ -x "$PADRE" ] || exit 1
+  fi
   exit 0
 fi
 # A failed status query is unknown even if it printed something.
