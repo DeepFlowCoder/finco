@@ -46,15 +46,17 @@ struct RootView: View {
         .overlay(alignment: .topLeading) {
             if TestMode.on {
                 VStack {
-                    Text("\(model.unlockAsks)").accessibilityIdentifier("unlock-asks")
+                    // Numbers go in verbatim: an interpolated Text formats them for the locale, such as 27,936 under
+                    // es_MX, which the journey cannot read back as a number.
+                    Text(verbatim: String(model.unlockAsks)).accessibilityIdentifier("unlock-asks")
                     Text(model.coverAndFaceID.joined(separator: " ")).accessibilityIdentifier("cover-and-faceid")
                     Text(model.keychainReads.joined(separator: " ")).accessibilityIdentifier("keychain-reads")
-                    Text("\(model.coverLifts)").accessibilityIdentifier("cover-lifts")
+                    Text(verbatim: String(model.coverLifts)).accessibilityIdentifier("cover-lifts")
                     Text(model.lastUncovered).accessibilityIdentifier("last-uncovered")
-                    Text("\(model.staleChecks)").accessibilityIdentifier("stale-checks")
+                    Text(verbatim: String(model.staleChecks)).accessibilityIdentifier("stale-checks")
                     Text(model.lastStaleCheck).accessibilityIdentifier("last-stale-check")
-                    Text("\(model.entriesLeftWaiting)").accessibilityIdentifier("entries-left-waiting")
-                    Text("\(model.pageProcess)").accessibilityIdentifier("page-process")
+                    Text(verbatim: String(model.entriesLeftWaiting)).accessibilityIdentifier("entries-left-waiting")
+                    Text(verbatim: String(model.pageProcess)).accessibilityIdentifier("page-process")
                 }
                 .font(.system(size: 1)).opacity(0.01).allowsHitTesting(false)
             }
