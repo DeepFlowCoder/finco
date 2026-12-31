@@ -84,6 +84,16 @@ case "$1" in
         fi
         ;;
       *" off") [ -f ${P("off-falla")} ] && exit 1; rm -f ${comillas(r.pub)} ${comillas(r.destino)} ;;
+      --http=*)
+        # Foreground session (no --bg): the access lasts as long as this process and only this process closes it, as with the real
+        # Tailscale; a rule that another session put in its place (a different owner) is not removed by this one's end.
+        printf '%s\\n' "$@" | sed -n 's/^--http=//p' > ${comillas(r.pub)}
+        for a in "$@"; do d="$a"; done
+        printf '%s' "$d" > ${comillas(r.destino)}
+        printf '%s' "$$" > ${comillas(r.pub + ".dueno")}
+        trap '[ "$(cat ${comillas(r.pub + ".dueno")} 2>/dev/null)" = "$$" ] && rm -f ${comillas(r.pub)} ${comillas(r.destino)} ${comillas(r.pub + ".dueno")}; exit 0' TERM INT HUP
+        while :; do sleep 0.1; done
+        ;;
       --bg*)
         printf '%s\\n' "$@" | sed -n 's/^--http=//p' > ${comillas(r.pub)}
         for a in "$@"; do d="$a"; done

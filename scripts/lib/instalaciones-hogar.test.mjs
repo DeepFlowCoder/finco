@@ -7,6 +7,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
+import { request as httpRequest } from "node:http";
 import { fileURLToPath } from "node:url";
 import { FILAS_DE_HOGAR, instalacionDe, nombreWebDe, registrarInstalacion, rutaDeLaLista } from "./instalaciones-hogar.mjs";
 import { configuracionHogar, crearManejadorHogar } from "./hogar-receptor.mjs";
@@ -363,13 +364,17 @@ case "$*" in *"-d cwd"*) [ -f "$E/cwd/$pid" ] || exit 1; echo "n$(cat "$E/cwd/$p
 pid="$(cat "$E/escucha/$puerto")"; estado="$(command -p ps -o stat= -p "$pid" | cut -c1)"; [ -n "$estado" ] && [ "$estado" != Z ] && echo "$pid"`);
   programa("ps", `case "$*" in *comm=*) echo node ;; *) echo "${comando}" ;; esac`);
   // The receiver of a door: a process that answers 200 to a request that carries the household's session and 403 to any other.
-  const abrir = async (fila, etiqueta, { cwd = process.cwd() } = {}) => {
+  // With `real` (a household's folder) the receiver is the door's own request handler behind real HTTP (tests/herramientas/puerta-real.mjs);
+  // `publicar: false` models a door whose wrapper already removed its Serve rule, which is how a normal switch-off finds it.
+  const abrir = async (fila, etiqueta, { cwd = process.cwd(), real = null, publicar = true } = {}) => {
     const guion = "const h=require('http');const s=h.createServer((q,r)=>{const ok=(q.headers.cookie||'').includes(process.argv[1]);r.statusCode=ok?200:403;r.end(ok?process.argv[2]:'no')});s.listen(0,'127.0.0.1',()=>console.log(s.address().port))";
-    const hijo = spawn(process.execPath, ["-e", guion, `${fila.cookie}=sesion-viva`, `hogar-${fila.fila}`], { cwd, stdio: ["ignore", "pipe", "ignore"] });
+    const hijo = real
+      ? spawn(process.execPath, [join(RAIZ, "tests/herramientas/puerta-real.mjs"), real, HOST, CUENTA], { cwd, stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, FC_LISTA_INSTALACIONES: LISTA } })
+      : spawn(process.execPath, ["-e", guion, `${fila.cookie}=sesion-viva`, `hogar-${fila.fila}`], { cwd, stdio: ["ignore", "pipe", "ignore"] });
     t.after(() => hijo.kill("SIGKILL"));
     hijo.puerto = await new Promise((ok) => hijo.stdout.once("data", (d) => ok(Number(String(d).trim()))));
     writeFileSync(join(estado, "launchd", etiqueta), "");
-    writeFileSync(join(estado, "serve", String(fila.puertoHogar)), "");
+    if (publicar) writeFileSync(join(estado, "serve", String(fila.puertoHogar)), "");
     writeFileSync(join(estado, "escucha", String(fila.puertoHogar)), String(hijo.pid));
     writeFileSync(join(estado, "cwd", String(hijo.pid)), realpathSync(cwd));
     return hijo;
@@ -574,4 +579,64 @@ test("the replay of a postponed notice reads the days from the plist its own ins
   writeFileSync(join(agentes, "com.finanzas-control.2.avisos.plist"), plist(9));
   assert.equal(diasDelAviso({ FC_LAUNCHAGENTS: agentes }, A), 5);
   assert.equal(diasDelAviso({ FC_LAUNCHAGENTS: agentes }, B), 9);
+});
+
+// Intent: the captain chose to keep the three two-household journeys in the automatic tests (review of the two-installation change).
+// Observer: a person with one browser holding both households' cookies. Resources: two invented households, two door processes on
+// ephemeral ports, the stateful launchctl/Serve/lsof stand-ins above; no Tailscale, launchd or account of the Mac. Cost: a few seconds.
+// Limit: whois is a fixed synthetic node and the ports are ephemeral; cookies, sessions, enrolment and the household's name are the door's own.
+/** One request to a door as the Tailscale proxy delivers it: loopback peer, the household's own host and port in the headers. */
+const pedirPuerta = (hijo, fila, { metodo = "GET", ruta, cookies = "", cuerpo = null }) => new Promise((ok, mal) => {
+  const datos = cuerpo === null ? null : new URLSearchParams(cuerpo).toString();
+  const req = httpRequest({ host: "127.0.0.1", port: hijo.puerto, method: metodo, path: ruta, headers: {
+    host: `${HOST}:${fila.puertoHogar}`, origin: `http://${HOST}:${fila.puertoHogar}`, "tailscale-user-login": CUENTA, "x-forwarded-for": "100.64.0.2",
+    ...(cookies ? { cookie: cookies } : {}), ...(datos === null ? {} : { "content-type": "application/x-www-form-urlencoded", "content-length": Buffer.byteLength(datos) }) } }, (res) => {
+    const trozos = [];
+    res.on("data", (c) => trozos.push(c));
+    res.on("end", () => ok({ codigo: res.statusCode, cabeceras: res.headers, cuerpo: Buffer.concat(trozos).toString("utf8") }));
+  });
+  req.on("error", mal);
+  req.end(datos);
+});
+const MANIFIESTO = "/manifest.webmanifest";
+
+test("journey: pair the second household's phone, then switch its door off normally; the first household's session in the same browser keeps working", async (t) => {
+  const m = maquinaConDosPuertas(t);
+  const casa = instalacionDe(A), padres = instalacionDe(B);
+  for (const r of [A, B]) guardarPersonas(configuracionDe(r).dir, personas);
+  const puertaCasa = await m.abrir(casa, casa.etiquetas.hogar, { cwd: A, real: A, publicar: false });
+  const puertaPadres = await m.abrir(padres, padres.etiquetas.hogar, { cwd: RAIZ.replace(/\/$/, ""), real: B, publicar: false });
+  const jar = new Map();
+  const guardar = (r) => { for (const c of [].concat(r.cabeceras["set-cookie"] ?? [])) { const [n, v] = c.split(";")[0].split("="); jar.set(n, v); } };
+  const galleta = () => [...jar].map(([n, v]) => `${n}=${v}`).join("; ");
+  // Pair each household's phone through the real «Aparatos» action and open the link its QR carries.
+  for (const [fila, hijo, raiz] of [[casa, puertaCasa, A], [padres, puertaPadres, B]]) {
+    const deps = { ...aparatos.depsDeAparatos({ raiz }), puerta: async () => ({ estado: "encendida", host: HOST }), sortear: () => "ABCD-EFGH-JKLM" };
+    const r = await aparatos.emparejar({ dir: configuracionDe(raiz).dir, raiz, persona: "titular", deps });
+    assert.equal(r.ok, true);
+    const qr = new URL(r.emparejamiento.url);
+    assert.equal(qr.port, String(fila.puertoHogar), "the QR names the household's own door");
+    const scan = await pedirPuerta(hijo, fila, { ruta: `${qr.pathname}${qr.search}` });
+    assert.equal(scan.codigo, 200, "the link the QR carries opens the entry page");
+    assert.doesNotMatch(scan.cuerpo, /Padres|finco 2/, "the entry page is the same for every household");
+    const antes = await pedirPuerta(hijo, fila, { ruta: MANIFIESTO });
+    assert.equal(antes.codigo, 403, "before authorizing, the phone gets no manifest");
+    assert.doesNotMatch(antes.cuerpo, /Padres|finco 2/);
+    const entrada = await pedirPuerta(hijo, fila, { metodo: "POST", ruta: "/entrar", cuerpo: { codigo: qr.searchParams.get("codigo") } });
+    assert.equal(entrada.codigo, 303, entrada.cuerpo);
+    guardar(entrada);
+  }
+  assert.deepEqual([...jar.keys()].sort(), [casa.cookie, padres.cookie].sort(), "one browser holds two differently named session cookies");
+  const nombre = async (hijo, fila) => JSON.parse((await pedirPuerta(hijo, fila, { ruta: MANIFIESTO, cookies: galleta() })).cuerpo).name;
+  assert.equal(await nombre(puertaCasa, casa), "finco");
+  assert.equal(await nombre(puertaPadres, padres), "finco 2 · Padres");
+  // The normal switch-off of the second door: unloads its job, stops its receiver, and says it is off, with no alarm.
+  const r = m.correr(B, "apagar");
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /apagado comprobado/);
+  assert.equal(m.vivo(puertaPadres), false);
+  assert.equal(m.hay("launchd", padres.etiquetas.hogar), false);
+  assert.equal(m.hay("launchd", casa.etiquetas.hogar), true, "the first door's job stays loaded");
+  assert.equal(await nombre(puertaCasa, casa), "finco", "the first household's phone still has its session after the second door went off");
+  await assert.rejects(pedirPuerta(puertaPadres, padres, { ruta: MANIFIESTO, cookies: galleta() }), "the second door no longer answers");
 });

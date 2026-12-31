@@ -8,12 +8,12 @@
 #   2 · el puerto RESERVADO tiene que estar LIBRE: si otro lo tiene, no se publica (publicar sería
 #       ponerle la tailnet delante a un proceso ajeno) y sale ≠ 0.
 #   3 · arranca el receptor (`onboarding-formulario.mjs --tablero`) en 127.0.0.1 y ESPERA a que el
-#       listener sea SUYO; recién entonces publica con `tailscale serve --bg --http` hacia
-#       127.0.0.1. Jamás antes: una regla sin nadie detrás es una puerta que otro puede tomar.
-#   4 · on a stop (SIGTERM) the rule this run published is removed first, while its own receiver still holds the port; if the
-#       receiver is already gone (a crash) nothing ties the rule to this run, so it is kept and reported, because Serve does not
-#       say who made a rule. A rule left behind blocks the next start until it is removed by hand
-#       (`tailscale serve --http=<port> off`), which the refusal says.
+#       listener sea SUYO; recién entonces publica con `tailscale serve --http` en primer plano (sin
+#       --bg) hacia 127.0.0.1. Jamás antes: una regla sin nadie detrás es una puerta que otro puede tomar.
+#   4 · the access is bound to the one `tailscale serve` process this run started, which Serve closes when the process ends: a stop,
+#       a crash or an unlock that makes the receiver exit ends this run and with it the access. Nothing is removed by port, so a rule
+#       somebody else made (or one left from an older version, which blocks the start until removed by hand with
+#       `tailscale serve --http=<port> off`) is never touched.
 #
 # El receptor corre bajo `caffeinate -s -w <pid>` (D-F): impide que el SISTEMA duerma mientras el
 # receptor viva, SÓLO con corriente; la pantalla sí duerme. Sin caffeinate (no es una Mac) lo dice
@@ -65,8 +65,8 @@ if [ -n "$LIBRE" ]; then
 fi
 
 # The board port is one per Mac, and a Serve rule says nothing about which installation made it. This run therefore takes the port only when
-# no rule names it, and later removes only the rule it published itself in this same run (PUBLICAR): a rule that was already there, or
-# whose owner cannot be told, is kept and reported, never overwritten or removed.
+# no rule names it, and closes only the access session it started itself: a rule that was already there, or whose owner cannot be told,
+# is kept and reported, never overwritten or removed.
 serve_estado() { tailscale serve status --json 2>/dev/null | node scripts/tablero-telefono.mjs serve --puerto "$PUERTO" 2>/dev/null; }
 S="$(serve_estado)" || S="?"
 if [ "$S" != $'no\t-\tno' ]; then
@@ -75,44 +75,26 @@ if [ "$S" != $'no\t-\tno' ]; then
 fi
 
 NODO=""
-DESPUBLICADO=0
-PUBLICAR=0
-despublicar() {
-  [ "$DESPUBLICADO" -eq 1 ] && return 0
-  DESPUBLICADO=1
-  [ "$PUBLICAR" -eq 1 ] || return 0
-  local L
-  if ! L="$(escuchan)"; then
-    decir "no pude comprobar quién escucha en el puerto $PUERTO: se conserva la regla de serve."
-    return 0
-  fi
-  # Serve does not say who made a rule, so the only tie between this run and the rule is the receiver itself: while it still holds the
-  # port, the rule in front of it publishes this run's receiver and is removed. Once the receiver is gone nothing tells this run's rule
-  # from one somebody else recreated with the same settings, so the rule is kept and reported.
-  if [ -z "$L" ] || [ "$L" != "$NODO" ]; then
-    decir "⚠ el receptor ya no escucha en el puerto $PUERTO y no consta de quién es la regla de serve: se conserva. Si es de este tablero, quítala con: tailscale serve --http=$PUERTO off" >&2
-    return 0
-  fi
-  if [ "$(serve_estado)" != $'si\tsi\tno' ]; then
-    decir "la regla de serve del puerto $PUERTO ya no apunta a esta puerta: no se toca."
-    return 0
-  fi
-  if tailscale serve --http="$PUERTO" off >/dev/null 2>&1; then
-    decir "regla de serve quitada (puerto $PUERTO)."
-  else
-    decir "⚠ NO se pudo quitar la regla de serve del puerto $PUERTO: sh ops/tablero.sh estado" >&2
-  fi
+SERVE=""
+# The access lives only as long as one `tailscale serve` process this run started WITHOUT --bg: Serve ends a foreground session's access
+# when its process ends, so closing it is terminating that child, and nothing is ever removed by port. A rule somebody else made, a
+# leftover or a replacement is never this run's child and is never touched.
+cerrar_acceso() {
+  [ -n "$SERVE" ] || return 0
+  kill -TERM "$SERVE" 2>/dev/null
+  wait "$SERVE" 2>/dev/null
+  SERVE=""
+  decir "acceso de serve de esta sesión cerrado (puerto $PUERTO)."
 }
 terminar() {
-  # The rule goes first, while the receiver still holds the port: that is the only moment it is provably this run's.
-  despublicar
+  cerrar_acceso
   if [ -n "$NODO" ]; then
     kill -TERM "$NODO" 2>/dev/null
     wait "$NODO" 2>/dev/null
   fi
   exit 0
 }
-trap despublicar EXIT
+trap cerrar_acceso EXIT
 trap terminar INT TERM
 
 SHA="$(git rev-parse --short HEAD 2>/dev/null || echo '?')"
@@ -139,16 +121,24 @@ if [ "$LISTO" -ne 1 ]; then
   exit 1
 fi
 
-# … recién ahora, publicar: SÓLO a la tailnet, SÓLO hacia 127.0.0.1, por HTTP.
-if tailscale serve --bg --http="$PUERTO" "http://127.0.0.1:$PUERTO" >/dev/null 2>&1; then
-  PUBLICAR=1
-else
+# … recién ahora, publicar: SÓLO a la tailnet, SÓLO hacia 127.0.0.1, por HTTP, en una sesión en primer plano (sin --bg) que este guion
+# puede terminar.
+tailscale serve --http="$PUERTO" "http://127.0.0.1:$PUERTO" >/dev/null 2>&1 &
+SERVE=$!
+VISTO=0
+for _ in $(seq 1 100); do
+  kill -0 "$SERVE" 2>/dev/null || break
+  if [ "$(serve_estado)" = $'si\tsi\tno' ]; then VISTO=1; break; fi
+  sleep 0.1
+done
+if [ "$VISTO" -ne 1 ]; then
   decir "serve NO publicó el puerto $PUERTO: se apaga el receptor." >&2
+  cerrar_acceso
   kill -TERM "$NODO" 2>/dev/null
   wait "$NODO" 2>/dev/null
   exit 1
 fi
-decir "publicado en la tailnet (serve --http, puerto $PUERTO → 127.0.0.1)."
+decir "publicado en la tailnet (serve --http, puerto $PUERTO → 127.0.0.1, sesión en primer plano)."
 
 # D-F: que el sistema no duerma mientras el receptor viva (sólo con corriente).
 if command -v caffeinate >/dev/null 2>&1; then
@@ -157,6 +147,13 @@ else
   decir "sin caffeinate (¿no es una Mac?): el sistema puede dormir y nadie contestará."
 fi
 
+# Poll, not `wait -n` (the Mac's bash 3.2 has none): the run ends when the receiver ends (a stop, a crash or a deliberate exit on unlock)
+# or when its own access session ends, so launchd starts it again from a state it can account for.
+while kill -0 "$NODO" 2>/dev/null && kill -0 "$SERVE" 2>/dev/null; do sleep 1; done
+if kill -0 "$NODO" 2>/dev/null; then
+  decir "la sesión de serve terminó: se apaga el receptor." >&2
+  kill -TERM "$NODO" 2>/dev/null
+fi
 wait "$NODO"
 RC=$?
 decir "el receptor terminó (exit $RC)."
