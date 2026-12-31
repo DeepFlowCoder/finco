@@ -121,9 +121,10 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(matchFace(until: cards, timeout: 90), "Face ID opens «Tus tarjetas»")
     }
 
-    /// Face ID passes and the read after it is refused: the Simulator's Keychain never refuses it, so the test build
-    /// answers that first read as a device's Keychain refuses a query that may not ask. The app stays locked, with no
-    /// page and no session check, until «Abrir con Face ID» asks again.
+    /// Face ID passes and the read after it is refused. In the CI journey the Simulator's Keychain returned the item
+    /// for this read, so the test build injects errSecInteractionNotAllowed in place of the Keychain's answer; the
+    /// record still reads the context the query carried, the one Face ID opened with interaction forbidden. The app
+    /// stays locked, with no page and no session check, until «Abrir con Face ID» asks again.
     private func aReadRefusedAfterFaceID() async throws {
         app.terminate()
         app.launchArguments = launch + ["-FincoUITestKeychainReadRefused"]
@@ -134,8 +135,8 @@ final class JourneyTests: XCTestCase {
         let refused = app.staticTexts["lock-message"]
         XCTAssertTrue(matchFace(until: refused, timeout: 90), "a read refused after Face ID locks the app")
         XCTAssertEqual(refused.label, "No se pudo confirmar que eres tú.")
-        XCTAssertEqual(keychainReads(), ["granted", "stand-in:-25308"],
-                       "Face ID passed, and the read after it was refused with errSecInteractionNotAllowed")
+        XCTAssertEqual(keychainReads(), ["granted", "no-interaction:injected:-25308"],
+                       "Face ID passed; the read's query, its context forbidding interaction, got the injected refusal")
         // The app's record from its own ask, not from when this test read the count: Face ID's prompt raised the cover,
         // and its lift may come after the lock's message.
         let sinceTheAsk = { Array(self.coverAndFaceID().drop { $0 != "ask" }) }
@@ -155,7 +156,8 @@ final class JourneyTests: XCTestCase {
         app.buttons["unlock-button"].tap()
         XCTAssertTrue(waitAsks(2, timeout: 30), "«Abrir con Face ID» asks again")
         XCTAssertTrue(matchFace(until: cards, timeout: 90), "Face ID and a read the Keychain takes open «Tus tarjetas»")
-        XCTAssertEqual(keychainReads().dropFirst(2), ["granted", "no-interaction:0"], "the retry's read opened the item")
+        XCTAssertEqual(keychainReads().dropFirst(2), ["granted", "no-interaction:0"],
+                       "the retry's query, its context forbidding interaction, got the item from the Keychain")
         let checked = try await control.get("/probe")
         XCTAssertEqual(checked["probes"] as? Int, probes + 1, "through one session check")
     }
@@ -873,7 +875,7 @@ final class JourneyTests: XCTestCase {
     }
 
     /// The test build's record of each Face ID answer and the Keychain read after it this launch: `granted`, or
-    /// `refused:` and the error's code, then whether the read's query allowed interaction and the status it returned.
+    /// `refused:` and the error's code, then the context the read's query carried and the status it got.
     private func keychainReads() -> [String] {
         let record = app.staticTexts["keychain-reads"]
         return record.exists ? record.label.split(separator: " ").map(String.init) : []

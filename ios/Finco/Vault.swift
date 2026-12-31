@@ -117,16 +117,18 @@ enum Vault {
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         query[kSecUseAuthenticationContext as String] = context
+        let given = contextNote(query, opened: context)
         var out: CFTypeRef?
         let status: OSStatus
         if TestMode.refusesThisRead() {
-            // The Simulator's Keychain hands this item even to a context no answer opened, so it never refuses a read;
-            // the test build answers as a device's Keychain answers a query that may not ask, and the app takes it below.
+            // In the CI journey the Simulator's Keychain returned this item to a context no answer had opened, so the
+            // journey cannot get a refusal from it. The test build injects errSecInteractionNotAllowed instead, the
+            // status for a query that would need interaction it may not show; the app takes it below like any refusal.
             status = errSecInteractionNotAllowed
-            TestMode.noteRead("stand-in:\(status)")
+            TestMode.noteRead("\(given):injected:\(status)")
         } else {
             status = SecItemCopyMatching(query as CFDictionary, &out)
-            TestMode.noteRead("\(context.interactionNotAllowed ? "no-interaction" : "interaction"):\(status)")
+            TestMode.noteRead("\(given):\(status)")
         }
         switch status {
         case errSecSuccess:
@@ -136,6 +138,16 @@ enum Vault {
         case errSecUserCanceled, errSecAuthFailed: throw VaultError.cancelled
         default: throw VaultError.status(status)
         }
+    }
+
+    /// What the query itself hands the Keychain, for the test build's record: `no-interaction` when it carries the
+    /// context the answer opened with interaction forbidden, `interaction` when that context may still ask,
+    /// `other-context` for any other context and `no-context` for none. A permissive Keychain returns the item in
+    /// every one of those cases, so only this reading tells them apart.
+    private static func contextNote(_ query: [String: Any], opened: LAContext) -> String {
+        guard let given = query[kSecUseAuthenticationContext as String] as? LAContext else { return "no-context" }
+        guard given === opened else { return "other-context" }
+        return given.interactionNotAllowed ? "no-interaction" : "interaction"
     }
 
     /// True once no pairing is kept, whether one was there or not; false when the Keychain refused and kept it.

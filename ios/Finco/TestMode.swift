@@ -24,8 +24,9 @@ enum TestMode {
     }
 
     /// `-FincoUITestKeychainReadRefused`: the first read of the kept pairing after Face ID passed never reaches the
-    /// Keychain and is refused as a device's Keychain refuses a query that may not ask, errSecInteractionNotAllowed, so the
-    /// journey sees what the app does then. Every later read goes to the Keychain.
+    /// Keychain; the test build injects errSecInteractionNotAllowed, the status for a query that would need
+    /// interaction it may not show, so the journey sees what the app does with a refused read. Every later read goes
+    /// to the Keychain.
     static func refusesThisRead() -> Bool {
         #if DEBUG
         guard on, ProcessInfo.processInfo.arguments.contains("-FincoUITestKeychainReadRefused") else { return false }
@@ -39,9 +40,9 @@ enum TestMode {
     }
 
     /// Notes what a Face ID answer and the Keychain read after it did, for the test build's record: `granted`, or
-    /// `refused:` and the error's code, such as `refused:-2` for a cancelled prompt; then for the read whether its query
-    /// allowed interaction and the status the Keychain returned, such as `no-interaction:0`, or `stand-in:-25308` for the
-    /// refusal `-FincoUITestKeychainReadRefused` stands in for.
+    /// `refused:` and the error's code, such as `refused:-2` for a cancelled prompt; then for the read the context its
+    /// query carried and the status, such as `no-interaction:0` from the Keychain, or `no-interaction:injected:-25308`
+    /// for the status `-FincoUITestKeychainReadRefused` injects.
     static func noteRead(_ note: String) {
         #if DEBUG
         guard on else { return }
