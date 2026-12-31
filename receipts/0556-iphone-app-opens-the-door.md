@@ -1,7 +1,7 @@
 ---
 receipt: 0556
 clauses: [SPEC-app-local§hogar]
-code_sha: 76f25f6 66696c6 4106de6 ddb09b0 497cc17 21f7114 63a75b6 5e79999 9f651c2 56b6512 5c32cee e7213b8 6b851a4 b8455d5 49f869a ac678e1 4d953f0 80c2fcb 96315f4 4b3a2b5 36d6ccc f607904 860a86b dc1cd14 0230a4c 87d3922 16a4d7a a158919 82b836e 021f2c8 0f2f408 79dc899 d120fea 21127ad e53c5df 8654a11 264e6ce fbb18ce a68df6b e93c666
+code_sha: 76f25f6 66696c6 4106de6 ddb09b0 497cc17 21f7114 63a75b6 5e79999 9f651c2 56b6512 5c32cee e7213b8 6b851a4 b8455d5 49f869a ac678e1 4d953f0 80c2fcb 96315f4 4b3a2b5 36d6ccc f607904 860a86b dc1cd14 0230a4c 87d3922 16a4d7a a158919 82b836e 021f2c8 0f2f408 79dc899 d120fea 21127ad e53c5df 8654a11 264e6ce fbb18ce a68df6b e93c666 ff56850 f4178e1 b232f66 a042d82
 verifier: code
 ---
 
@@ -28,7 +28,8 @@ switcher picture the host had judged and judged the journey's check of a refused
 before the branch was last brought up to date with a newer `main`; each commit is named here by its id after that
 update. A twelfth, at e53c5df, ran the refused read against a Keychain that hands the item to any context, a
 thirteenth, at 8654a11 and c4cae78, broke the context that read's query carries and the one `ask` hands that read,
-and a fourteenth, at a68df6b, sent the test host a page's fetch of the session check's path beside the app's check.
+a fourteenth, at a68df6b, sent the test host a page's fetch of the session check's path beside the app's check, and
+a fifteenth, at ff56850, took each part of the test host's `/reset` out in turn.
 These are the only falsifiers this receipt claims.
 
 - Contract (`aparatos-iphone.test.mjs`): with the entry form's field renamed in the contract, all five tests fail; with
@@ -148,17 +149,27 @@ These are the only falsifiers this receipt claims.
   is answered at once and the app's request waits until its release, which reports it delivered; in the lab only the
   app's request is redirected. At 07fc213 the page's fetch counts as a session check, the hold catches it in place of
   the app's request, whose release then reports nothing delivered, and the lab redirects it too.
+- Fifteenth set. The test host at ff56850, on a copy of the tree run on Linux against the real door with `xcrun`
+  stubbed, was left as a failed case may leave it: a session check held, «Entrar» set to be held, «Salir» set to be
+  refused, the invented page on and the door stopped. With `/reset` whole, the held check ended at once with no
+  answer, and afterwards the door answered the session check, «Tus tarjetas», «Salir» and «Entrar» itself (403 without
+  a session), with nothing redirected, refused or held; a request left hanging also ended at once, and after a refusal
+  the door answered again. With the ending of held requests taken out, the held check and the hanging request ran to
+  their own 30-second limit; with the door's start taken out, every request got 502; with the switches kept, the check
+  was redirected, «Tus tarjetas» was the invented page, «Salir» was refused and «Entrar» was held.
 - The journey's source, typechecked on Linux against signatures-only stand-ins of XCTest and XCUI: at ca86475 it fails
   with 62 errors, each a call that awaits inside an assertion's autoclosure; at 6b851a4, b8455d5, ac678e1, 4d953f0,
-  80c2fcb, 96315f4, 36d6ccc, f607904, dc1cd14, 74dbc46, a158919, 82b836e, 021f2c8, 21127ad, e53c5df, 8654a11, c4cae78
-  and fbb18ce it typechecks. `ios/Finco/Vault.swift` at 87d3922, a158919, 82b836e, 0f2f408, e53c5df, 8654a11 and
-  c4cae78, both branches at the last four, typechecks against stand-ins of Security, LocalAuthentication and
+  80c2fcb, 96315f4, 36d6ccc, f607904, dc1cd14, 74dbc46, a158919, 82b836e, 021f2c8, 21127ad, e53c5df, 8654a11, c4cae78,
+  fbb18ce and f4178e1 it typechecks. `ios/Finco/Vault.swift` at 87d3922, a158919, 82b836e, 0f2f408, e53c5df, 8654a11
+  and c4cae78, both branches at the last four, typechecks against stand-ins of Security, LocalAuthentication and
   CoreFoundation the same way. The stand-ins prove only well-formed Swift against those signatures; the CI's build
   checks the real ones.
 - The workflow's checks were run on invented inputs: the test-results reader passes one passed case and fails a skipped
   case and no case; the picture check, at b8455d5, passes a full set built from the journey's own 38 screenshot names
   and names a missing screenshot and a missing app switcher picture. At 96315f4 the journey's 38 names, «07-cards»
-  among them, are the workflow's list.
+  among them, are the workflow's list. At b232f66 the check of the journey's fourteen cases passes all fourteen
+  passed in the order of their names, and fails one skipped, one failed, one missing, two swapped, the old single case
+  and no case.
 
 Not falsified here: the journey (`ios/FincoUITests/JourneyTests.swift`) and the app's own code build only with Xcode,
 so they run only on the CI's macOS runner, after the push. The test host's routes were run on Linux against the real
@@ -212,3 +223,8 @@ opens offers «Mandar estado», and the live row keeps the time of day the clock
   and a68df6b counts only the app's own request. The journey again ended at its next await after a failure, as at
   f8ab969, and the last 60 lines of the log do not say why; e93c666 keeps the whole `xcodebuild` log in the run's
   artifact.
+- After the third run the journey was split into fourteen cases (ff56850, f4178e1, b232f66 and a042d82). In both
+  failed runs XCTest ended the one test method at its next await after a failure, so a failure hid every later step.
+  Each case now resets the test host and reaches its own start through the app, so a failure ends only its own case.
+  Every check of a step stays; those that read «Aparatos» compare only the rows opened since the case started, and the
+  case for a revoked app now pairs again itself. The split journey has not yet run on the runner.
