@@ -47,9 +47,9 @@ CLI="scripts/onboarding-formulario.mjs"
 # Each installation's port comes from its row (scripts/lib/instalaciones-hogar.mjs); row 1's is 8096 and nobody publishes it.
 # Sólo el LISTENER. Una conexión del navegador al mismo puerto no es el proceso que abrimos y
 # jamás se debe matar como efecto colateral de apagar la app.
-# lsof(8) exits 1 both when nobody listens and when the search failed (it then prints a diagnostic), so a probe that did not answer
-# cleanly prints «?»: an occupied port that no check may read as closed or free.
-quien() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; if { [ "$rc" = 0 ] || { [ "$rc" = 1 ] && [ -z "$o" ]; }; } && ! printf '%s\n' "$o" | grep -qv '^[0-9]*$'; then printf '%s' "$o"; else printf '?'; fi; }
+# The listener probe is shared (a failed lsof is «?», never a free port): scripts/lib/puerto-escucha.sh.
+. "$RAIZ/scripts/lib/puerto-escucha.sh"
+quien() { puerto_quien "$PUERTO"; }
 
 # A port is not ownership. Check the same listener's interpreter, script, mode and installation before every signal.
 # Exit 0: ours. Exit 1: checked and it is another program's. Exit 2: could not be read (the process vanished, lsof or ps failed):

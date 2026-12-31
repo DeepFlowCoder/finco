@@ -85,7 +85,8 @@ test("sintaxis: el envoltorio pone el trap ANTES de publicar, publica DESPUÉS d
   assert.ok(listo > 0 && listo < pub, "se publica sólo cuando el listener es el del receptor");
   // the listener is read only from a clean lsof answer: a partial one (exit 1 with a number, or a diagnostic) names nobody
   assert.match(CODIGO_ENV, /quien\(\) \{ escuchan \|\| true; \}/);
-  assert.match(CODIGO_ENV, /\{ \[ "\$rc" = 0 \] \|\| \{ \[ "\$rc" = 1 \] && \[ -z "\$o" \]; \}; \} \|\| return 1/);
+  // and that reading is the shared probe, whose answers have their own test in puerto-no-comprobado.test.mjs
+  assert.match(CODIGO_ENV, /escuchan\(\) \{ puerto_escuchan "\$PUERTO"; \}/);
   assert.match(CODIGO_ENV, /if \[ "\$\(quien\)" = "\$NODO" \]; then LISTO=1/);
   assert.match(CODIGO_ENV, /caffeinate -s -w "\$NODO" &/);
   // closing the access is terminating the session this run started, never a removal by port

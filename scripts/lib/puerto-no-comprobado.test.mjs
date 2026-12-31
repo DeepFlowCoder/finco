@@ -173,7 +173,7 @@ exit 1`);
 case "$*" in
 "status --self --peers=false") echo "100.64.0.1 mac-sint" ;;
 "serve status --json") ${statusServe ?? `if [ -f '${regla}' ]; then echo '{"TCP":{"8099":{"HTTP":true}},"Web":{"mac-sint.tail0000.ts.net:8099":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8099"}}}}}'; else echo '{}'; fi`} ;;
-"serve --http=8099 http://127.0.0.1:8099") ${serve} ;;
+"serve --http=8099 http://127.0.0.1:8099") echo $$ > '${join(e.dir, "serve.pid")}'; ${serve} ;;
 "serve --http=8099 off") rm -f '${regla}' ;;
 *) exit 0 ;; esac`);
   const vivo = () => { try { const e2 = spawnSync("ps", ["-o", "stat=", "-p", String(Number(readFileSync(pid, "utf8")))], { encoding: "utf8" }).stdout.trim(); return e2 !== "" && !e2.startsWith("Z"); } catch { return false; } };
@@ -184,7 +184,7 @@ case "$*" in
     return (await fetch(`http://127.0.0.1:${puerto}/`, { signal: AbortSignal.timeout(3000) })).text();
   };
   return { pid: () => Number(readFileSync(pid, "utf8")), vivo, retirada, responde,
-    respaldo: () => e.alCerrar(() => matarSiEs(pid, /onboarding-formulario/)) };
+    respaldo: () => e.alCerrar(() => { matarSiEs(join(e.dir, "serve.pid"), /tailscale serve/); matarSiEs(pid, /onboarding-formulario/); }) };
 }
 
 test("ops/formulario.sh abrir starts its receiver, publishes through a foreground Serve session, announces the address and closing ends that session without any «off»", async (t) => {
@@ -331,25 +331,61 @@ test("ops/formulario.sh abrir closes its Serve access and its receiver within a 
   assert.equal(f.vivo(), false, "and was killed when it ignored the request");
 });
 
-// Intent: finco signals only a child this run still holds (review: an identifier the system reassigned after the child ended).
-test("ops/formulario.sh terminar_hijo never signals a process that is not a running child of the shell, and ends one that is", async (t) => {
+// Intent: finco signals only a child this run still holds, running or stopped (review: an identifier the system reassigned after the child ended).
+test("ops/formulario.sh terminar_hijo never signals a process that is not a child of the shell, and ends running and stopped children", async (t) => {
   const fuente = readFileSync(join(RAIZ, "ops/formulario.sh"), "utf8");
-  const desde = fuente.indexOf("hijo_vivo() {"), hasta = fuente.indexOf("# The children `abrir` started");
+  const desde = fuente.indexOf("hijo_vivo() {"), inicio = fuente.indexOf("terminar_hijo() {");
+  const hasta = fuente.indexOf("\n}\n", inicio) + 3;
+  assert.ok(desde > 0 && inicio > desde && hasta > inicio, "the helpers were found");
   const dir = mkdtempSync(join(tmpdir(), "fc-hijo-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const ajeno = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
-  t.after(() => { try { process.kill(ajeno.pid, "SIGKILL"); } catch { /* ya terminó */ } });
+  t.after(() => ajeno.kill("SIGKILL"));
   writeFileSync(join(dir, "f.sh"), `set -euo pipefail\n${fuente.slice(desde, hasta)}
 terminar_hijo "$AJENO"
-sleep 30 & PROPIO=$!
-terminar_hijo "$PROPIO"
-echo "propio=$(hijo_vivo "$PROPIO" && echo vivo || echo fin)"\n`);
+sleep 30 & echo "corriendo=$!"; terminar_hijo "$!"
+sleep 30 & PARADO=$!; kill -STOP "$PARADO"; echo "parado=$PARADO"; terminar_hijo "$PARADO"\n`);
   const r = spawnSync("bash", [join(dir, "f.sh")], { env: { ...process.env, AJENO: String(ajeno.pid) }, encoding: "utf8", timeout: 20000 });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /propio=fin/);
   // spawnSync blocked the loop, so a signalled child would still be an unreaped zombie: let Node collect it first.
   await new Promise((ok) => setTimeout(ok, 300));
-  assert.doesNotThrow(() => process.kill(ajeno.pid, 0), "a process that is not this shell's child was not signalled");
+  assert.equal(ajeno.exitCode, null, "a process that is not this shell's child was not signalled");
+  assert.doesNotThrow(() => process.kill(ajeno.pid, 0));
+  for (const m of r.stdout.matchAll(/(?:corriendo|parado)=(\d+)/g)) {
+    // Seen from outside the shell's own job table: the id no longer names a live process.
+    const estado = spawnSync("ps", ["-o", "stat=", "-p", m[1]], { encoding: "utf8" }).stdout.trim();
+    assert.ok(estado === "" || estado.startsWith("Z"), `child ${m[1]} ended (${estado})`);
+  }
+});
+
+// Intent: the documented `sh ops/app.sh abrir` must not leave early when nobody listens (lsof exits 1 with no output), under errexit.
+test("the listener probe of app.sh and formulario.sh survives lsof's normal exit 1 when run in POSIX mode like macOS sh", async (t) => {
+  const e = await entorno(t, "libre");
+  for (const [guion, esperado] of [["ops/app.sh", /apagad|cerrad|no está/i], ["ops/formulario.sh", /apagado: nadie escucha/]]) {
+    const r = spawnSync("bash", ["--posix", join(RAIZ, guion), "estado"], { cwd: RAIZ, encoding: "utf8", timeout: 60000, env: e.env });
+    assert.ok(esperado.test(r.stdout + r.stderr), `${guion} said something about a free port: ${r.stdout}${r.stderr}`);
+  }
+});
+
+// Intent: the shared probe (scripts/lib/puerto-escucha.sh) tells free, busy and not-checked apart, under errexit in POSIX mode.
+test("puerto-escucha.sh answers free, busy or «?» for each lsof answer, and escuchan fails on «?»", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "fc-escucha-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, "bin"));
+  const lsof = (cuerpo) => { writeFileSync(join(dir, "bin", "lsof"), `#!/bin/sh\n${cuerpo}\n`); chmodSync(join(dir, "bin", "lsof"), 0o755); };
+  const correr = () => spawnSync("bash", ["--posix", "-c", `set -euo pipefail; . '${join(RAIZ, "scripts/lib/puerto-escucha.sh")}'; q="$(puerto_quien 8099)"; printf 'q=[%s]' "$q"; if e="$(puerto_escuchan 8099)"; then printf ' e=[%s]' "$e"; else printf ' e=FALLA'; fi`],
+    { encoding: "utf8", env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env.PATH}` } });
+  for (const [cuerpo, esperado] of [
+    ["exit 1", "q=[] e=[]"],
+    ["echo 4242; exit 0", "q=[4242] e=[4242]"],
+    ["echo 'lsof: WARNING: can not search' >&2; exit 1", "q=[?] e=FALLA"],
+    ["echo 4242; exit 1", "q=[?] e=FALLA"],
+    ["echo 'texto'; exit 0", "q=[?] e=FALLA"],
+  ]) {
+    lsof(cuerpo);
+    const r = correr();
+    assert.equal(r.stdout, esperado, `${cuerpo}: ${r.stderr}`);
+  }
 });
 
 test("ops/formulario.sh abrir does not start when Funnel is on, even with no rule on the shared port", async (t) => {

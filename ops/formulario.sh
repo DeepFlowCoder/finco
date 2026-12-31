@@ -74,9 +74,9 @@ resolver_hogar() {
 maquina() { tailscale status --self --peers=false 2>/dev/null | awk 'NR==1{print $2}'; }
 # Sólo el LISTENER. Una conexión del navegador al mismo puerto no es el proceso que abrimos y
 # jamás se debe matar como efecto colateral de apagar el formulario.
-# lsof(8) exits 1 both when nobody listens and when the search failed (it then prints a diagnostic), so a probe that did not answer
-# cleanly prints «?»: an occupied port that no check may read as closed or free.
-quien() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; if { [ "$rc" = 0 ] || { [ "$rc" = 1 ] && [ -z "$o" ]; }; } && ! printf '%s\n' "$o" | grep -qv '^[0-9]*$'; then printf '%s' "$o"; else printf '?'; fi; }
+# The listener probe is shared (a failed lsof is «?», never a free port): scripts/lib/puerto-escucha.sh.
+. "$RAIZ/scripts/lib/puerto-escucha.sh"
+quien() { puerto_quien "$PUERTO"; }
 
 # What Serve says about the shared port as «published, to this Mac's own receiver port, with Funnel»: «si/si/no» is the private,
 # local publication, «no/-/no» none, anything with «?» could not be read. A rule says nothing about who made it.
@@ -115,11 +115,11 @@ esNuestro() {
   return 1
 }
 
-# Whether this shell still has the child running. The shell's own job table is the proof of identity: once the child ends the shell
+# Whether this shell still holds the child, running or stopped. The shell's own job table is the proof of identity: once the child ends the shell
 # reaps it and drops it, so a process id the system reassigns later is never mistaken for it.
 hijo_vivo() {
   local lista p
-  lista="$(jobs -r -p)"
+  lista="$(jobs -r -p; jobs -s -p)"
   for p in $lista; do [ "$p" = "$1" ] && return 0; done
   return 1
 }
@@ -130,6 +130,7 @@ terminar_hijo() {
   [ -n "$pid" ] || return 0
   hijo_vivo "$pid" || { wait "$pid" 2>/dev/null || true; return 0; }
   kill -TERM "$pid" 2>/dev/null || true
+  kill -CONT "$pid" 2>/dev/null || true
   for i in $(seq 1 30); do
     hijo_vivo "$pid" || break
     sleep 0.1

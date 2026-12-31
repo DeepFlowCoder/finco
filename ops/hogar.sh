@@ -18,12 +18,12 @@ resolver() {
   ETIQUETA="$(campo etiqueta-hogar)" || exit 1
   PLIST="$AGENTES/$ETIQUETA.plist"
 }
-# lsof(8) exits 1 both when nobody listens and when the search failed (it then prints a diagnostic), so a probe that did not answer
-# cleanly prints «?»: an occupied port that no check may read as closed or free.
-quien() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; if { [ "$rc" = 0 ] || { [ "$rc" = 1 ] && [ -z "$o" ]; }; } && ! printf '%s\n' "$o" | grep -qv '^[0-9]*$'; then printf '%s' "$o"; else printf '?'; fi; }
+# The listener probe is shared (a failed lsof is «?», never a free port): scripts/lib/puerto-escucha.sh.
+. "$RAIZ/scripts/lib/puerto-escucha.sh"
+quien() { puerto_quien "$PUERTO"; }
 # A failed probe is not an empty port: lsof(8) exits 1 both when nobody listens and when it could not search, so only exit 1 with no
 # output at all is «nobody»; any text besides process numbers is a diagnostic and means «could not ask».
-escuchan() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; { [ "$rc" = 0 ] || { [ "$rc" = 1 ] && [ -z "$o" ]; }; } || return 1; ! printf '%s\n' "$o" | grep -qv '^[0-9]*$' || return 1; printf '%s' "$o"; }
+escuchan() { puerto_escuchan "$PUERTO"; }
 nadie_escucha() { local L; L="$(escuchan)" && [ -z "$L" ]; }
 # The working folder of a process, from lsof on the Mac and /proc where there is one.
 cwd_de() { lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1 | grep . || readlink "/proc/$1/cwd" 2>/dev/null; }

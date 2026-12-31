@@ -67,7 +67,9 @@ test("§APP-SH-2 · SÓLO 127.0.0.1: el guion no publica nada en ninguna red (SP
 test("§APP-SH-3 · `quien` mira SÓLO el listener; `cerrar` va TERM → KILL → COMPRUEBA y sale ≠ 0 si sigue tomado", () => {
   const quien = CODIGO.match(/^quien\(\)\s*\{.*$/m);
   assert.ok(quien);
-  assert.match(quien[0], /-sTCP:LISTEN/);
+  assert.match(quien[0], /puerto_quien "\$PUERTO"/);
+  // the listener-only search lives once, in the shared probe
+  assert.match(readFileSync(join(RAIZ, "scripts", "lib", "puerto-escucha.sh"), "utf8"), /-sTCP:LISTEN/);
   assert.doesNotMatch(CODIGO, /lsof\s+-ti\s+tcp:/i);
   const cerrar = bloque("cerrar() {", "limpiar() {");
   const term = cerrar.indexOf('kill "$pid"');
