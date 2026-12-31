@@ -547,7 +547,9 @@ function delRespaldo(e) {
     "datos-recuperacion-parcial": "Cerré recibos del libro compartido de tu hogar actual pero no pude terminar el respaldo: no se importó nada más. Repite la importación.",
     "datos-recibo-pendiente": "Un recibo del libro compartido de tu hogar actual quedó a medias y no pude verificarlo. No se importó nada.",
   };
-  return textos[e?.codigo] ? falloDatos(e.codigo, textos[e.codigo]) : e;
+  // The export's note that something temporary was left over is a fact of this household, whatever sentence the import gives the code.
+  const resto = /Quedó algo temporal de finco sin limpiar\./.test(e?.message ?? "") ? " Quedó algo temporal de finco sin limpiar." : "";
+  return textos[e?.codigo] ? falloDatos(e.codigo, textos[e.codigo] + resto) : e;
 }
 
 /**
@@ -578,6 +580,8 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
   catch (e) { throw falloDatos("datos-app-abierta", e.codigo === "version-cierra-app-local" ? "finco sigue abierto: ciérralo antes de importar." : "No pude comprobar que finco esté cerrado: no importo."); }
   if (typeof sello !== "string" || !/^[0-9a-f]{64}$/.test(sello)) throw falloDatos("datos-sin-confirmacion", "Falta la confirmación de lo que se va a importar. No se importó nada.");
   let candado = null, desarmar = () => {}, fuente = null, prep = null, conservar = false, hogar = null, nueva = null;
+  // `cambiando`: the pointer change was attempted; `error`: the one thrown, so a closing step that fails can still reach it.
+  let cambiando = false, indeterminado = false, error = null, pendiente = false;
   // What the safety copy already did to the household: it stays true until the import's own result, whatever fails after it.
   const efectos = { recuperado: 0, copia: false, temporal: false };
   let resultado = null;
@@ -643,7 +647,13 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     if (fuente.tipo === "zip") extraer(fuente, hogar, (ruta) => limiteDeLectura(ruta, j.compartido, MAXIMO_ARCHIVO));
     else {
       const nombres = CARPETAS_DEL_HOGAR.filter((n) => existsSync(join(fuente.base, n)));
-      copiarYCotejar(fuente.base, hogar, nombres, excluida, (ruta) => limiteDeLectura(ruta, j.compartido, MAXIMO_ARCHIVO));
+      // What is read is what was confirmed: a file is copied at no more bytes than its inspection saw, so one that grew since (or a
+      // receipt that appeared later) is refused at its limit instead of filling the disk before the comparison rejects it.
+      copiarYCotejar(fuente.base, hogar, nombres, excluida, (ruta) => {
+        const visto = fuente.archivos.get(esLibro(ruta) ? LIBRO : ruta)?.bytes;
+        const clase = limiteDeLectura(ruta, j.compartido, MAXIMO_ARCHIVO);
+        return visto === undefined ? clase : Math.min(clase, visto);
+      });
     }
     // A generation holds all three folders, even the ones the source did not bring.
     for (const n of CARPETAS_DEL_HOGAR) mkdirSync(join(hogar, n), { recursive: true, mode: 0o700 });
@@ -730,37 +740,49 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     // 4 · commit: the pointer is the one change. A failure before it removes the new generation; after it nothing is undone.
     try {
       ganchos.alCambiar?.("antes-del-puntero");
+      cambiando = true;
       cambiarPuntero(raiz, nueva, renombrar);
     } catch (e) {
-      if (leerPuntero(raiz) !== nueva) throw e.codigo ? e : falloDatos("datos-cambio-fallido", "No pude cambiar el hogar: dejé tus datos como estaban.");
+      let actual;
+      try { actual = leerPuntero(raiz); }
+      catch {
+        indeterminado = true; conservar = true;
+        throw falloDatos("datos-recuperacion-pendiente", "No pude confirmar qué hogar quedó activo. Conservé el punto recibido y su diario para completarlo al abrir finco.");
+      }
+      if (actual !== nueva) throw e.codigo ? e : falloDatos("datos-cambio-fallido", "No pude cambiar el hogar: dejé tus datos como estaban.");
     }
     ganchos.alCambiar?.("puntero");
     const diarioHecho = leerDiario(prep);
     try { publicarPunto(raiz, prep); }
     catch { conservar = true; throw falloDatos("datos-recuperacion-pendiente", "El hogar importado está activo. Conservé el punto recibido y su diario para completar la restauración."); }
     try { if (diarioHecho.anterior !== null) rmSync(dirDeGeneracion(raiz, diarioHecho.anterior), { recursive: true, force: true }); }
-    catch { conservar = true; }
+    catch { conservar = true; pendiente = true; }
     const sujeto = fuente.tipo === "zip" ? "al .zip" : "a la carpeta";
     return (resultado = { ok: true, archivos: resumen.archivos, bytes: resumen.bytes, texto: archivosIguales(resumen.archivos, sujeto), migrado, antes, falta, limpieza: true });
   } catch (e) {
     let activo = false;
-    try { activo = nueva !== null && leerPuntero(raiz) === nueva; } catch { /* unreadable pointer: the original failure stands */ }
+    try { activo = nueva !== null && leerPuntero(raiz) === nueva; } catch { indeterminado ||= cambiando; }
     // A household that is already the imported one is never reported as "nothing changed": its recovery point stays for the next start.
+    // One whose pointer cannot be read after a change was tried is not claimed to be either: only the recovery point is promised.
+    if (indeterminado) {
+      conservar = true;
+      throw (error = e?.codigo === "datos-recuperacion-pendiente" ? e : falloDatos("datos-recuperacion-pendiente", "No pude confirmar qué hogar quedó activo. Conservé el punto recibido y su diario para completarlo al abrir finco."));
+    }
     if (activo) {
       conservar = true;
-      throw e?.codigo === "datos-recuperacion-pendiente" ? e : falloDatos("datos-recuperacion-pendiente", "El hogar importado está activo, pero no pude terminar de cerrar la importación. Conservé el punto recibido y su diario para completarla.");
+      throw error = e?.codigo === "datos-recuperacion-pendiente" ? e : falloDatos("datos-recuperacion-pendiente", "El hogar importado está activo, pero no pude terminar de cerrar la importación. Conservé el punto recibido y su diario para completarla.");
     }
-    throw efectos.recuperado > 0 || efectos.copia ? conEfectosDelRespaldo(e, efectos) : e;
+    throw error = efectos.recuperado > 0 || efectos.copia ? conEfectosDelRespaldo(e, efectos) : e;
   } finally {
     // Each closing step is its own: one that fails neither replaces the outcome already decided nor skips the next, and the lock
     // is the last to go.
-    let pendiente = false;
     try { fuente?.cerrar(); } catch { pendiente = true; }
     // A generation that was built and never became the household goes with the import that built it.
     try { if (hogar && !conservar && leerPuntero(raiz) !== nueva) rmSync(hogar, { recursive: true, force: true }); } catch { conservar = true; pendiente = true; }
     try { if (prep && !conservar) rmSync(prep, { recursive: true, force: true }); } catch { pendiente = true; }
-    try { desarmar(); } catch { pendiente = true; }
-    try { candado?.liberar(); } catch { pendiente = true; }
-    if (pendiente && resultado) { resultado.limpieza = false; resultado.texto += " El hogar importado está activo; quedó algo temporal de finco sin limpiar."; }
+    // The exit hook stays armed until the claim is really released, so a release that failed is still retried when the process ends.
+    try { candado?.liberar(); desarmar(); } catch { pendiente = true; }
+    if (resultado && (pendiente || efectos.temporal)) { resultado.limpieza = false; resultado.texto += " El hogar importado está activo; quedó algo temporal de finco sin limpiar."; }
+    else if (error && (pendiente || efectos.temporal) && /^(datos|zip|carpeta|hogar|contador)-[a-z-]+$/.test(error.codigo ?? "") && !/sin limpiar\./.test(error.message)) error.message += " Quedó algo temporal de finco sin limpiar.";
   }
 }

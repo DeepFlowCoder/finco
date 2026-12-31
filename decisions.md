@@ -832,3 +832,13 @@ unify recovery with the household's own layer; waiting for a next save was a con
 - A lock release that fails on one claim goes on with the others and leaves the failed ones to finish on the next call by their token.
 - An import's closing steps (the source, the prepared folders, the exit hook, the lock) are each tried and none replaces the result: a household that already is the imported one is never
   reported as unchanged, and what the safety copy did and a pending cleanup stay in the answer with finco's own category.
+
+## FC-Entry 135 — the shared book: a release that never moves a successor's claim, an import whose pending facts reach its answer, and a copy bounded to what was confirmed
+
+**Amends:** FC-Entry 134. Where they differ, this entry rules.
+
+- A claim already taken out of its name whose leftover could not be deleted is retried by deleting that leftover only: a retry never moves the claim that took the path since.
+- An import releases its lock before it disarms the exit hook, as the export does, so a release that failed is still finished when the process ends.
+- A pointer that cannot be read after a change was tried is neither the old household nor the new one: the answer says neither, and the recovery point and its journal stay.
+- What is pending (a temporary folder of the safety copy, a previous generation not removed, a lock not released) joins the result or the error actually returned, with finco's own category and no path.
+- A folder source is copied at no more bytes than its inspection confirmed for each file, so a file that grew or appeared after the seal is refused at its limit; the copy keeps each file's mode whatever the process mask.

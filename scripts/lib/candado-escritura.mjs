@@ -138,9 +138,10 @@ export function tomarCandados(rutas, autor, permisos = heredados(), { sinVerific
     let primero = null;
     for (const d of [...propios].reverse()) {
       try {
-        if (!retirarDir(d.clave, d.token)) rmSync(apartadoDe(d.token), { recursive: true, force: true });
+        if (d.temporal) rmSync(d.temporal, { recursive: true, force: true });
+        else if (!retirarDir(d.clave, d.token)) rmSync(apartadoDe(d.token), { recursive: true, force: true });
         propios.splice(propios.indexOf(d), 1);
-      } catch (e) { primero ??= e; }
+      } catch (e) { if (e.retirado) d.temporal = e.retirado; primero ??= e; }
     }
     if (primero) throw primero;
     liberado = true;
@@ -249,7 +250,9 @@ function retirarDir(clave, token) {
     try { renameSync(fuera, rutaDe(clave)); } catch { if (dueno?.token) renameSync(fuera, apartadoDe(dueno.token)); }
     return null;
   }
-  rmSync(fuera, { recursive: true, force: true });
+  // The claim is already out of its name: a failure here leaves only the claim's own leftover, which the error names so a retry
+  // deletes that folder and never moves whatever claim holds the path by then.
+  try { rmSync(fuera, { recursive: true, force: true }); } catch (e) { throw Object.assign(e, { retirado: fuera }); }
   return dueno;
 }
 

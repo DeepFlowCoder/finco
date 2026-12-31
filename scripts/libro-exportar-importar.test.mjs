@@ -799,13 +799,18 @@ test("a release that fails on one claim still lets go of the others and leaves t
 });
 
 test("an import whose closing fails after the household is already the imported one says it is active and keeps the recovery point; one whose cleanup fails keeps its result", async () => {
-  const origen = casaConGasto({ matar: true });
+  const origen = casaConGasto({ matar: true, concepto: "Importado inventado" });
   const a = casaConGasto();
   const vista = inspeccionarOrigen({ origen: origen.dir, raiz: a.dir });
+  const punteroAntes = leerPuntero(a.dir);
   const e = await importarDatos({ origen: origen.dir, raiz: a.dir, ahora: AHORA, comprobarApp: () => {}, sello: vista.sello, ganchos: { alCambiar: (paso) => { if (paso === "puntero") throw new Error("falla simulada"); } } }).then(() => null, (x) => x);
   assert.equal(e?.codigo, "datos-recuperacion-pendiente");
   assert.match(e.message, /está activo/);
   assert.doesNotMatch(e.message, /No se cambió nada/);
+  const activo = leerPuntero(a.dir);
+  assert.notEqual(activo, punteroAntes, "the pointer names the imported household");
+  assert.match(JSON.stringify(filas(contexto(a.dir).rutaLibro)), /Importado inventado/, "and the book it opens is the imported one");
+  assert.ok(readdirSync(a.dir, { recursive: true }).some((r) => /\.finco-importar-[^/]*\/diario\.json$/.test(r)), "the recovery point keeps its journal");
 
   const b = casaConGasto();
   const otro = casaConGasto();
@@ -820,4 +825,122 @@ test("an import whose closing fails after the household is already the imported 
   assert.match(r.texto, /quedó algo temporal/);
   const r3 = await exportarDatos({ raiz: b.dir, destino: join(casa(), "b.zip"), ahora: AHORA });
   assert.equal(r3.ok, true, "the locks were released");
+});
+
+test("when the pointer cannot be read after a change was tried, the import claims neither household and keeps the recovery point", async () => {
+  const origen = casaConGasto({ concepto: "Importado inventado" });
+  const a = casaConGasto();
+  const vista = inspeccionarOrigen({ origen: origen.dir, raiz: a.dir });
+  const renombrar = (_de, hacia) => { writeFileSync(hacia, "no es un identificador\n"); throw new Error("falla simulada"); };
+  const e = await importarDatos({ origen: origen.dir, raiz: a.dir, ahora: AHORA, comprobarApp: () => {}, sello: vista.sello, ganchos: { renombrar } }).then(() => null, (x) => x);
+  assert.equal(e?.codigo, "datos-recuperacion-pendiente");
+  assert.doesNotMatch(e.message, /No se cambió nada|no se reemplazó|está activo/, "it says neither that nothing changed nor which household is active");
+  assert.ok(readdirSync(a.dir, { recursive: true }).some((r) => /\.finco-importar-[^/]*\/diario\.json$/.test(r)), "the journal of the recovery point stays");
+});
+
+/** The exit listeners a run leaves behind: the ones that did not exist before it. */
+const oyentesNuevos = (antes) => process.listeners("exit").filter((f) => !antes.includes(f));
+/** Runs `f` with the first release of `raiz`'s household claim failing: other claims taken inside it are not the one that fails. */
+const conLiberacionFallida = async (raiz, f) => {
+  const real = fs.renameSync, clave = claveDeRecurso(recursoDelHogar(raiz));
+  let fallos = 0;
+  fs.renameSync = (de, ...resto) => { if (fallos === 0 && String(de).includes(clave) && String(resto[0]).includes(".retirando-")) { fallos++; throw new Error("fallo simulado"); } return real(de, ...resto); };
+  syncBuiltinESMExports();
+  try { return await f(); } finally { fs.renameSync = real; syncBuiltinESMExports(); }
+};
+const delActo = (acto) => inventarioDeCandados().filter((c) => c.dueno?.autor?.acto === acto);
+
+test("an import whose lock release fails once says its cleanup is pending and leaves the exit hook to finish the release", async () => {
+  const origen = casaConGasto();
+  const b = casaConGasto({ unidad: true });
+  const vista = inspeccionarOrigen({ origen: origen.dir, raiz: b.dir });
+  const antes = process.listeners("exit");
+  const r = await conLiberacionFallida(b.dir, () => importarDatos({ origen: origen.dir, raiz: b.dir, ahora: AHORA, comprobarApp: () => {}, sello: vista.sello }));
+  const nuevos = oyentesNuevos(antes);
+  try {
+    assert.equal(r.ok, true);
+    assert.equal(r.limpieza, false);
+    assert.match(r.texto, /sin limpiar/);
+    assert.equal(nuevos.length, 1, "the exit hook stays armed while a claim is still taken");
+    assert.ok(delActo("datos.importar").length > 0, "a claim of the import is still taken");
+    nuevos[0]();
+    assert.equal(delActo("datos.importar").length, 0, "the hook completes the release");
+  } finally { for (const f of nuevos) process.removeListener("exit", f); }
+});
+
+test("an export that delivered its zip and then failed to release its locks keeps the zip, reports the locks pending and lets the exit hook finish", async () => {
+  const a = casaConGasto({ unidad: true });
+  const zip = join(casa(), "a.zip");
+  const antes = process.listeners("exit");
+  const r = await conLiberacionFallida(a.dir, () => exportarDatos({ raiz: a.dir, destino: zip, ahora: AHORA }));
+  const nuevos = oyentesNuevos(antes);
+  try {
+    assert.equal(r.ok, true);
+    assert.equal(r.sinLiberar, true);
+    assert.ok(existsSync(zip), "the delivered copy stays");
+    assert.equal(nuevos.length, 1);
+    nuevos[0]();
+    assert.equal(delActo("datos.exportar").length, 0);
+  } finally { for (const f of nuevos) process.removeListener("exit", f); }
+});
+
+test("a release that failed deleting its own leftover retries only that leftover and never moves the claim that took the path since", () => {
+  const ruta = join(casa(), "uno"), clave = claveDeRecurso(ruta), autor = { quien: "titular", dispositivo: "mac" };
+  const candado = tomarCandados([ruta], autor);
+  const real = fs.rmSync;
+  const restos = [];
+  fs.rmSync = (r, ...resto) => { if (String(r).includes(".retirando-")) { restos.push(String(r)); throw new Error("sin permiso"); } return real(r, ...resto); };
+  syncBuiltinESMExports();
+  try { assert.throws(() => candado.liberar(), /sin permiso/); } finally { fs.rmSync = real; syncBuiltinESMExports(); }
+  const sucesor = tomarCandados([ruta], autor);
+  try {
+    const token = inventarioDeCandados().find((c) => c.clave === clave).dueno.token;
+    candado.liberar();
+    assert.equal(inventarioDeCandados().find((c) => c.clave === clave)?.dueno?.token, token, "the successor's claim is where it was");
+    assert.equal(existsSync(restos[0]), false, "the leftover was deleted by the retry");
+  } finally { sucesor.liberar(); }
+});
+
+test("a source folder's receipt that grows after it was inspected is refused at the bytes confirmed, before it fills the new household", async () => {
+  const origen = casaConGasto();
+  const destino = destinoVacio();
+  const vista = inspeccionarOrigen({ origen: origen.dir, raiz: destino });
+  const real = fs.renameSync;
+  fs.renameSync = (de, ...resto) => { if (String(de).endsWith("diario.tmp")) writeFileSync(origen.final, Buffer.alloc(3 * 2 ** 20, 7)); return real(de, ...resto); };
+  syncBuiltinESMExports();
+  let e, lecturas;
+  try {
+    lecturas = await lecturasPorRuta(async () => { e = await importarDatos({ origen: origen.dir, raiz: destino, ahora: AHORA, comprobarApp: () => {}, sello: vista.sello }).then(() => null, (x) => x); });
+  } finally { fs.renameSync = real; syncBuiltinESMExports(); }
+  assert.equal(e?.codigo, "datos-demasiado-grande");
+  assert.ok((lecturas.get(origen.final) ?? 0) <= PDF.length, "no more than the confirmed size was read from it");
+});
+
+test("a folder source's receipt that is world-readable imports under a restrictive process mask", async () => {
+  const origen = casaConGasto();
+  chmodSync(origen.final, 0o644);
+  const destino = destinoVacio();
+  const vista = inspeccionarOrigen({ origen: origen.dir, raiz: destino });
+  const mascara = process.umask(0o077);
+  let r;
+  try { r = await importarDatos({ origen: origen.dir, raiz: destino, ahora: AHORA, comprobarApp: () => {}, sello: vista.sello }); } finally { process.umask(mascara); }
+  assert.equal(r.ok, true);
+  assert.equal(statSync(origen.final).mode & 0o777, 0o644, "the source was not touched");
+});
+
+test("an import whose safety copy left a temporary folder behind says so in the result it returns", async () => {
+  const origen = casaConGasto();
+  const b = casaConGasto({ unidad: true });
+  const vista = inspeccionarOrigen({ origen: origen.dir, raiz: b.dir });
+  const real = fs.rmSync;
+  const propios = [];
+  fs.rmSync = (ruta, ...resto) => { if (String(ruta).includes("finco-exportar-")) { propios.push(String(ruta)); throw new Error("sin permiso"); } return real(ruta, ...resto); };
+  syncBuiltinESMExports();
+  let r;
+  try { r = await importarDatos({ origen: origen.dir, raiz: b.dir, ahora: AHORA, comprobarApp: () => {}, sello: vista.sello }); } finally { fs.rmSync = real; syncBuiltinESMExports(); }
+  try {
+    assert.equal(r.ok, true);
+    assert.equal(r.limpieza, false);
+    assert.match(r.texto, /sin limpiar/);
+  } finally { for (const p of propios) real(p, { recursive: true, force: true }); }
 });

@@ -134,7 +134,9 @@ export function copiarYCotejar(raiz, prep, nombres, excluir = () => false, limit
     for (const rel of acotados) {
       const origen = join(raiz, rel), destino = join(prep, rel), st = lstatSync(origen);
       mkdirSync(dirname(destino), { recursive: true, mode: 0o700 });
-      writeFileSync(destino, leerRegular(origen, limiteDe(rel), raiz), { flag: "wx", mode: st.mode & 0o777 });
+      // The mode asked of writeFileSync loses the bits of the process mask; chmod does not, so the copy matches its source whatever the mask.
+      writeFileSync(destino, leerRegular(origen, limiteDe(rel), raiz), { flag: "wx", mode: 0o600 });
+      chmodSync(destino, st.mode & 0o777);
       utimesSync(destino, st.atime, st.mtime);
     }
     // A copy must not broaden access to household data.
