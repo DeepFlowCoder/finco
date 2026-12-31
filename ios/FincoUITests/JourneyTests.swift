@@ -85,19 +85,16 @@ final class JourneyTests: XCTestCase {
         keep("04-locked-while-pairing")
         XCTAssertEqual(keychainReads(), [], "Face ID's request waits for a face: nothing has answered it")
 
-        Self.post("com.apple.BiometricKit_Sim.pearl.nomatch")
-        try await Task.sleep(for: .seconds(3))
+        let refused = app.staticTexts["lock-message"]
+        let cancel = failFace(until: refused, timeout: 40)
         keep("05-face-not-matched")
         XCTAssertEqual(app.webViews.count, 0, "a face that does not match opens no page")
         XCTAssertTrue(lockScreen.exists, "a face that does not match leaves the app locked")
-        let refused = app.staticTexts["lock-message"]
-        if !refused.waitForExistence(timeout: 5) {
-            if let cancel = systemElement(NSPredicate(format: "label IN %@", ["Cancelar", "Cancel"]), of: .button, timeout: 20) {
-                cancel.tap()
-            } else {
-                attachTree("05b-no-cancel-button")
-                XCTFail("the system's Face ID prompt offers no Cancelar after a face that does not match")
-            }
+        if let cancel {
+            cancel.tap()
+        } else if !refused.exists {
+            attachTree("05b-no-cancel-button")
+            XCTFail("the system's Face ID prompt offers no Cancelar after a face that does not match")
         }
         XCTAssertTrue(refused.waitForExistence(timeout: 20), "a cancelled Face ID says so on the lock screen")
         XCTAssertNil(Self.refusedFaceFault(keychainReads()), "\(keychainReads())")
@@ -1014,6 +1011,20 @@ final class JourneyTests: XCTestCase {
             if element.waitForExistence(timeout: 1) { return true }
         }
         return false
+    }
+
+    /// Posts the simulator's face that does not match until Face ID's prompt offers «Cancelar», and gives that button;
+    /// nil once `ended` shows or the time runs out. A face posted before the prompt listens is lost, and the prompt then
+    /// waits for one; each post waits five seconds for the prompt's answer before the next, so a face that reached it is
+    /// not followed by another while that answer comes.
+    private func failFace(until ended: XCUIElement, timeout: TimeInterval) -> XCUIElement? {
+        let cancel = NSPredicate(format: "label IN %@", ["Cancelar", "Cancel"])
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline && !ended.exists {
+            Self.post("com.apple.BiometricKit_Sim.pearl.nomatch")
+            if let button = systemElement(cancel, of: .button, timeout: 5) { return button }
+        }
+        return nil
     }
 
     /// The iOS SDK's Swift modules do not export notify.h, so notify_post is looked up in libSystem by name.
