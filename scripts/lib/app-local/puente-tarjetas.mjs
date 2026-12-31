@@ -64,6 +64,16 @@ function tarjetaDeCambio(c, fila) {
   };
 }
 
+const ACUSES = Object.freeze({
+  mandar: (r) => `Lo mandé al hogar de tus padres${r.hermano ? ` a nombre de ${r.hermano}` : ""}: tu parte es ${monto(r.parte)} de ${monto(r.centavos)}, y es lo que cuenta en tu gasto.`,
+  pago: (r) => `Confirmado: es el pago de ${r.nombre} por ${monto(r.centavos)}. Queda como «Pago de un familiar» y no cuenta como ingreso.`,
+  noEsPago: (r) => `Anotado aquí: no es un pago de ${r.nombre}. No se mandó nada al hogar de tus padres.`,
+  parte: (r) => `Actualizado: en tu gasto ahora cuenta ${monto(contado(r.estado, r.parte, r.centavos))}.`,
+});
+
+/** What tap `toque` (a key of ACUSES) says on the cards: what was done, or the closed reason in words when nothing was. */
+export const acuseDelPuente = (toque, r) => (r.ok ? ACUSES[toque](r) : palabrasDelPuente(r.motivo));
+
 /** The cards of the book's reading `e` (acciones/puente.mjs `ver`). */
 function tarjetasDe(e, filas) {
   if (!e) return [];
