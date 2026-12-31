@@ -89,6 +89,16 @@ body{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
 :root:has(.cabeza .cara){--alto-cabeza:calc(2*var(--ctl) + var(--sp-1) + 2px + env(safe-area-inset-top))}
 .cabeza .marca{min-width:var(--ctl);font-family:var(--t-display);font-weight:700;font-size:var(--t-md);margin-right:var(--sp-4);color:var(--tinta);text-decoration:none;display:inline-flex;align-items:center;min-height:var(--ctl);white-space:nowrap}
 .cabeza nav{display:flex;gap:var(--sp-1);flex:1;min-width:0}
+/* The household's name stands beside «finco» as ONE item of the bar, so the grids below that count the bar's items still
+   count four. Without the name (the phone, a bare dispatch) the box is not there for the layout at all. The name gives way
+   first («…»), never below a 44 px target, and a long one never pushes the destinations over the controls. */
+.cabeza:has(.hogar-cabeza) .marca{margin-right:var(--sp-1)}
+.cabeza a.hogar-cabeza{display:inline-block;flex:0 10 auto;margin-right:var(--sp-4);min-width:var(--ctl);max-width:12em;min-height:var(--ctl);line-height:var(--ctl);padding:0 var(--sp-2);border-radius:var(--r-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--t-xs);font-weight:600;color:var(--suave);text-decoration:none}
+.cabeza a.hogar-cabeza:hover{background:var(--papel);color:var(--tinta)}
+/* With the name, the sections, the version and its button keep their width and the name alone is cut short. It costs the
+   version's date below 1440px, as every bar drops it below 1150px, so a 1280px window still fits. */
+.cabeza:has(.hogar-cabeza) nav{flex:1 0 auto}.cabeza:has(.hogar-cabeza)>a.version,.cabeza:has(.hogar-cabeza)>a.actualizar{flex-shrink:0}
+@media (max-width:1439px){.cabeza:has(.hogar-cabeza) .v-mas{display:none}.cabeza a.hogar-cabeza{margin-right:var(--sp-2)}}
 .cabeza a.destino{display:inline-flex;align-items:center;gap:var(--sp-2);min-height:var(--ctl);padding:0 var(--sp-3);border-radius:var(--r-2);text-decoration:none;color:var(--suave);font-weight:600;font-size:var(--t-sm);white-space:nowrap}
 .cabeza a.destino svg{width:17px;height:17px;flex:none}
 .cabeza a.destino:hover{background:var(--papel);color:var(--tinta)}
@@ -451,7 +461,7 @@ export function pagina({ titulo, encabezado, cuerpo, acuse = null, huecos = [], 
     .map(([ruta, texto]) => `<a class="destino" href="${ruta}"${ruta === aqui ? ` aria-current="page"` : ""}>${ICONOS_DE_DESTINO[ruta]}<span>${esc(texto)}</span></a>`).join("\n");
   // Household identity is composed into the shared wrapper. The no-destination marker belongs to its navigation.
   const cabeza = sinCabeza ? "" : `<div class="cabeza">
-${marcaDeCabeza(soloTarjetas, aPortada)}
+${marcaDeCabeza(soloTarjetas, aPortada)}${MARCA_DE_HOGAR}
 ${MARCA_DE_VERSION}
 ${seccionesDeCabeza(nav, sinDestino || soloTarjetas)}
 <div class="cabeza-fin">${MARCA_DE_MONTOS}${botonApagar()}</div>
@@ -505,6 +515,16 @@ export const GUARDA_RECIBIR = ` data-guarda="${RUTAS.estadosRecibirGuardar}"`;
 // deja esta marca en la barra y el TRANSPORTE la compone con el registro de V3 (`conVersionEnCabeza`,
 // desde `manejar`), como las demás marcas. Sin registro, la marca se quita sin rastro.
 export const MARCA_DE_VERSION = "<!--fc-version-->";
+
+// The household's name beside «finco», in the Mac's window only: the dispatch reads the Mac-level list and composes it
+// (`conHogarEnCabeza`), so the view never reads the disk. The phone keeps «Tus hogares» on its cards' bar instead.
+export const MARCA_DE_HOGAR = "<!--fc-hogar-->";
+
+/** Puts the household's name where `pagina()` left its mark, as the way to «Tus hogares»; a null name takes the mark out. */
+export function conHogarEnCabeza(html, nombre) {
+  if (typeof html !== "string" || !html.includes(MARCA_DE_HOGAR)) return html;
+  return html.replace(MARCA_DE_HOGAR, nombre ? `<a class="hogar-cabeza" href="${RUTAS.hogares}" title="Tus hogares">${esc(nombre)}</a>` : "");
+}
 
 /**
  * Lo que la barra dice de la versión instalada: «v1.0.2 · instalada el 20 nov», o POR QUÉ no se sabe

@@ -8,7 +8,20 @@
 # dentro del árbol del código que corre (scripts/lib/confinamiento.mjs): por eso el código se copia
 # allí y se corre desde allí, no desde el paquete.
 RES="$PAQUETE/Contents/Resources"
-USO="${FINCO_CARPETA:-$HOME/finco}"
+# A household made by «Crear otro hogar» carries its own finco.app inside its folder, so each household keeps the version it
+# installed: that package opens its folder and no other. The package in Aplicaciones opens FINCO_CARPETA or ~/finco, and never
+# a folder that has a finco.app of its own (it would copy its code over that household's version).
+PADRE="$(dirname "$PAQUETE")"
+PAQUETE_AJENO=""
+if [ "$(basename "$PAQUETE")" = finco.app ] && { [ -f "$PADRE/.finco-instalado" ] || [ -f "$PADRE/.finco-hogar-nuevo" ]; }; then
+  USO="$PADRE"
+  if [ -n "${FINCO_CARPETA:-}" ] && [ "$(cd "$FINCO_CARPETA" 2>/dev/null && pwd -P)" != "$PADRE" ]; then
+    PAQUETE_AJENO="este finco.app es el del hogar de $PADRE y no abre otra carpeta."
+  fi
+else
+  USO="${FINCO_CARPETA:-$HOME/finco}"
+  if [ -d "$USO/finco.app" ]; then PAQUETE_AJENO="el hogar de $USO se abre con su propio finco.app, el de su carpeta."; fi
+fi
 MARCA="$USO/.finco-instalado"
 
 # Only what the package and the system bring: no Homebrew, nothing else the person installed. Tailscale is the one
@@ -19,8 +32,23 @@ export FC_VISION_BIN="$RES/bin/vision-ocr"
 export FC_LLAVE_BIN="$RES/bin/llave-chip"
 export FONTCONFIG_FILE="$USO/.finco-fuentes/fonts.conf"
 
+# Returns 0 when this package may open its folder of use; otherwise says why on stderr.
+carpeta_valida() {
+  [ -z "$PAQUETE_AJENO" ] || { echo "$PAQUETE_AJENO" >&2; return 1; }
+}
+
 # Devuelve 0 con la carpeta de uso lista; si no, dice por qué en la salida de error.
 preparar_uso() {
+  carpeta_valida || return 1
+  # A household still being made has no volume or kind yet: opening it would make an empty household in clear.
+  [ ! -f "$USO/.finco-hogar-nuevo" ] || { echo "este hogar todavía se está creando: termínalo con «Terminar de crear» en «Tus hogares»." >&2; return 1; }
+  copiar_codigo || return 1
+  abrir_hogar
+}
+
+# The package's code in the folder of use, the first time or when the package brings another version. The household is not opened.
+copiar_codigo() {
+  carpeta_valida || return 1
   [ -d "$RES/codigo" ] && [ -f "$RES/version" ] || { echo "finco.app está incompleto: falta el código del paquete." >&2; return 1; }
   VERSION="$(cat "$RES/version")"
   # Which household of this Mac the folder is, asked of the package's own program BEFORE anything is created, replaced or opened:
@@ -72,7 +100,10 @@ preparar_uso() {
     rm -rf "$NUEVO"
     printf '%s\n%s\n' "$VERSION" "$HUELLA" > "$MARCA"
   fi
+}
 
+# The household itself: its encrypted volume opened with a touch when it has one, and the folders its first use needs.
+abrir_hogar() {
   # Donde la persona deja sus estados de cuenta; sin la carpeta, «Tu registro» avisa que no pudo leerlos.
   # An interrupted household migration is finished BEFORE anything creates a folder in data/ (`ruta` recovers first),
   # and the folder is made where the household lives now: a stray `data/estados_cuenta` beside a moved one would

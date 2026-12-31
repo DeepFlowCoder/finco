@@ -13,6 +13,7 @@ import { pagina, fecha, oculto } from "./marco.mjs";
 import { FUNCIONES_PARA_EL_NAVEGADOR, describirDestino } from "../mensaje.mjs";
 import { accion, simulada, cifraDeMonto, CSS_POR_DECIDIR } from "./por-decidir.mjs";
 import { avisoDePregunta, tarjetaDelCfo } from "./cfo-telefono.mjs";
+import { CSS_HOGARES_MAC, seccionDeLaMac } from "./hogares-mac.mjs";
 
 const NOMBRES_DE_ROL = Object.freeze({ capitan: "Administra", escritura: "Anota", lectura: "Solo lee" });
 const FRASE_DE_ROL = Object.freeze({
@@ -215,13 +216,14 @@ export function paginaTarjetas(estado) {
 
 export function paginaHogares(estado) {
   const h = estado.hogares;
+  const mac = h.mac ? seccionDeLaMac(h.mac) : "";
   const lista = h.legible && h.personas.length
     ? `<ul class="tj-personas">${h.personas.map((p) => `<li><b>${esc(p.nombre)}</b><span class="tj-rol" data-rol="${esc(p.rol)}">${esc(NOMBRES_DE_ROL[p.rol])}</span></li>`).join("")}</ul>`
     : `<p class="tj-vacio">${h.legible ? "Todavía no hay personas en este hogar: se agregan en «Aparatos», en la Mac." : "No se pudo leer la lista de personas de este hogar."}</p>`;
   return pagina({
-    titulo: "Tus hogares", encabezado: "Tus hogares", sinDestino: true, css: CSS_TARJETAS,
+    titulo: "Tus hogares", encabezado: "Tus hogares", sinDestino: true, css: h.mac ? `${CSS_TARJETAS}\n${CSS_HOGARES_MAC}` : CSS_TARJETAS, acuse: estado.acuse, huecos: estado.huecos,
     cuerpo: `<section class="tj tj-hogares"><article class="tj-tarjeta" data-hogar><div class="tj-cab"><span class="tj-estado">Hogar actual</span></div>`
-      + `<h2 class="tj-titulo">${esc(h.nombre)}</h2>${lista}<p class="tj-detalle">Cada hogar tiene su propio libro y sus propias personas. Los papeles son tres: administra, anota y solo lee.</p></article></section>`,
+      + `<h2 class="tj-titulo">${esc(h.nombre)}</h2>${lista}<p class="tj-detalle">Cada hogar tiene su propio libro y sus propias personas. Los papeles son tres: administra, anota y solo lee.</p></article>${mac}</section>`,
   });
 }
 

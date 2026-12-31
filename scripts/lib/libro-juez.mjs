@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { saldos, esFondo, MAX_CENTAVOS_ACTO } from "./libro-cuentas.mjs";
 
 export const TIPO_LIBRO = "libro-compartido";
-const MAX_PERSONAS_LIBRO = 12;
+export const MAX_PERSONAS_LIBRO = 12;
 // The only limit on amounts and weights is the largest integer SQLite and JavaScript hold exactly; sums are made in BigInt.
 const MAX_CENTAVOS = MAX_CENTAVOS_ACTO, MAX_PESO = Number.MAX_SAFE_INTEGER;
 const CADENCIAS = Object.freeze(["semanal", "quincenal", "mensual", "anual"]);

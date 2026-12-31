@@ -171,7 +171,9 @@ test("H8: todas las rutas reservadas conservan su clase, incluidos simulación y
     // «Ocultar montos» is a setting of the Mac window, not of a phone.
     "POST /montos",
     // §asesor-A9: the CFO's tab and its model choice are the Mac's; the phone asks through the message box (below).
-    "GET /cfo", "POST /cfo/model", "POST /asesor/propuestas"];
+    "GET /cfo", "POST /cfo/model", "POST /asesor/propuestas",
+    // Another household on this Mac (plan of the two-households work): its folder, its row and its recovery code are the Mac's.
+    "POST /hogares/crear"];
   const capitan = ["POST /asesor/propuestas/simular", "POST /asesor/propuestas/aplicar", "POST /registro/baja/simular", "POST /registro/baja/guardar", "POST /apagar",
     // «Suscripciones y comisiones» (PR 6, recibo 0397): decidir no está en la lista cotidiana de D2.
     "POST /suscripciones/simular", "POST /suscripciones/guardar",

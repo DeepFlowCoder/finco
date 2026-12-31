@@ -126,3 +126,50 @@ test("un paquete incompleto se niega diciendo qué falta y no deja carpeta a med
   assert.ok(!existsSync(join(uso, "scripts")));
   rmSync(raiz, { recursive: true, force: true });
 });
+
+// Intent: FINC-379, part hogar-nuevo-en-tu-mac: each household made by «Crear otro hogar» carries its own finco.app inside its
+// folder, so each one keeps the version it installed; a package opens only its own household, and a household still being made
+// is not opened until its making finishes.
+const correr = (app, orden, env) => spawnSync("sh", ["-c", `PAQUETE='${app}'; . '${PREPARAR}'; ${orden}`], { env: { PATH: "/usr/bin:/bin", ...env }, encoding: "utf8" });
+
+test("a household's own finco.app opens the folder it sits in, and refuses any other", () => {
+  const { raiz, app } = paquete("v1.1-bbbbbbb");
+  writeFileSync(join(raiz, ".finco-instalado"), "v1.0-aaaaaaa\n\n");
+  const casa = join(raiz, "casa");
+  const r = correr(app, "preparar_uso", { HOME: casa });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(join(raiz, "scripts", "crear-libro.mjs"), "utf8"), "// código v1.1-bbbbbbb\n");
+  assert.ok(existsSync(join(raiz, "finco.app", "Contents", "Resources", "version")), "the household's own package stays where it is");
+  assert.equal(existsSync(join(casa, "finco")), false, "~/finco is not where it goes");
+  const otra = join(raiz, "otra");
+  const ajena = correr(app, "preparar_uso", { HOME: casa, FINCO_CARPETA: otra });
+  assert.notEqual(ajena.status, 0);
+  assert.match(ajena.stderr, /no abre otra carpeta/);
+  assert.equal(existsSync(otra), false);
+  rmSync(raiz, { recursive: true, force: true });
+});
+
+test("the package in the applications folder never opens a household that carries its own finco.app", () => {
+  const { raiz, app } = paquete("v1.1-bbbbbbb");
+  const padres = join(raiz, "padres");
+  mkdirSync(join(padres, "finco.app"), { recursive: true });
+  const r = preparar(app, padres);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /se abre con su propio finco\.app/);
+  assert.deepEqual(readdirSync(padres), ["finco.app"], "nothing is copied over that household's version");
+  rmSync(raiz, { recursive: true, force: true });
+});
+
+test("a household still being made is not opened, and its own package still brings it its code", () => {
+  const { raiz, app } = paquete("v1.1-bbbbbbb");
+  writeFileSync(join(raiz, ".finco-hogar-nuevo"), '{"formato":1,"tipo":"hogar"}\n');
+  const abrir = correr(app, "preparar_uso", { HOME: join(raiz, "casa") });
+  assert.notEqual(abrir.status, 0);
+  assert.match(abrir.stderr, /todavía se está creando/);
+  assert.equal(existsSync(join(raiz, "scripts")), false);
+  const codigo = correr(app, "copiar_codigo", { HOME: join(raiz, "casa") });
+  assert.equal(codigo.status, 0, codigo.stderr);
+  assert.equal(readFileSync(join(raiz, "scripts", "crear-libro.mjs"), "utf8"), "// código v1.1-bbbbbbb\n");
+  assert.equal(existsSync(join(raiz, "data")), false, "bringing the code opens nothing: the household is made inside its volume");
+  rmSync(raiz, { recursive: true, force: true });
+});

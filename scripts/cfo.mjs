@@ -4,9 +4,9 @@
 //   deshacer <número>  retira el estado o quita la regla que el CFO hizo (el número lo da «Tu semana»)
 //   estado             lo hecho y su estado, sin cifras
 // Lo instala y quita el capitán con `sh ops/cfo.sh`. Salida LEAK-SAFE: conteos y motivos en kebab.
-import { execFileSync } from 'node:child_process';
 import { parseArgsCLI } from './lib/cli-args.mjs';
-import { AVISO_CFO_ACTUO, textoDeAvisoSeguro } from './lib/avisos.mjs';
+import { AVISO_CFO_ACTUO } from './lib/avisos.mjs';
+import { avisarEnLaMac } from './lib/aviso-mac.mjs';
 import { salirSiCerrado } from './lib/hogar-cerrado.mjs';
 import { RAIZ_DEL_ARBOL } from './lib/confinamiento.mjs';
 import { correrCfo, deshacerCfo, leerCfoParaTablero } from './lib/cfo-disco.mjs';
@@ -29,7 +29,7 @@ if (sub === 'correr' && numero === undefined) {
   console.log(`cfo: volví regla ${r.reglas.hechas} categoría(s); esperan al capitán: ${lista(r.reglas.esperan)}${r.reglas.error ? ` [${r.reglas.error}]` : ''}`);
   // Sólo el capitán instala el agente que pasa --notificar; las pruebas jamás disparan el efecto.
   if (notificar && r.cargas.hechas + r.reglas.hechas > 0) {
-    try { execFileSync('osascript', ['-e', 'on run argv\ndisplay notification (item 1 of argv) with title "finco"\nend run', textoDeAvisoSeguro(AVISO_CFO_ACTUO)], { stdio: 'ignore', timeout: 10000 }); } catch { /* el aviso no deshace lo hecho */ }
+    try { avisarEnLaMac(AVISO_CFO_ACTUO, rutas.raiz ?? RAIZ_DEL_ARBOL); } catch { /* el aviso no deshace lo hecho */ }
   }
 } else if (sub === 'deshacer' && /^[1-9]\d{0,8}$/.test(numero ?? '') && !sobra.length) {
   const r = deshacerCfo(Number(numero), { ...rutas, hoy });

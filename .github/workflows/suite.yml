@@ -176,6 +176,10 @@ jobs:
         env:
           NODE_NO_WARNINGS: '1'
         run: node --test scripts/lib/ventana-mac-libro.test.mjs
+      - name: the window switches households and updates each one in turn
+        env:
+          NODE_NO_WARNINGS: '1'
+        run: node --test scripts/lib/ventana-mac-hogares.test.mjs
 
   # A VERSION'S GATE: a `v*` tag counts only if the main suite run of THAT commit finished green.
   # `release.yml` creates the tag only after that check; this job covers a tag pushed by hand: if the

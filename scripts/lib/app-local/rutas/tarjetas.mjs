@@ -1,4 +1,4 @@
-// «Tus tarjetas» and «Tus hogares»: the phone's entry. Both are reads; every act a card offers runs through its own route
+// «Tus tarjetas»: the phone's entry (its «Tus hogares» lives in `hogares-mac.mjs`). A read; every act a card offers runs through its own route
 // (`/decidir/*` for a category, `/pagos/*` for a payment, `/tarjetas/puente/*` for the bridge) and its answer comes back here.
 import { RUTAS } from "../contrato.mjs";
 import { anotar as actoAnotar, MOTIVOS_DE_LINEA } from "../../acciones/anotar.mjs";
@@ -103,11 +103,6 @@ function verTarjetas(insumos, { consulta, ctx, hoy }) {
   return dibujarTarjetas(ctx, hoy, { consulta: consulta ?? {}, insumos, lectura: true });
 }
 
-function verHogares(_ins, { ctx }) {
-  const { legible, personas } = personasDelHogar(ctx);
-  return dibujar(base("hogares", { hogares: { nombre: nombreDelHogar(personas), legible, personas: personas.map(({ nombre, rol }) => ({ nombre, rol })) } }));
-}
-
 const redirigir = (codigo, destino) => ({ codigo, tipo: "text/html; charset=utf-8", cuerpo: "", cabeceras: { location: destino } });
 
 /**
@@ -139,7 +134,6 @@ const verJs = () => ({ codigo: 200, tipo: "text/javascript; charset=utf-8", cuer
 
 export const RUTEO_TARJETAS = Object.freeze({
   [`GET ${RUTAS.tarjetas}`]: verTarjetas,
-  [`GET ${RUTAS.hogares}`]: verHogares,
   [`POST ${RUTAS.tarjetasMensaje}`]: manejarMensaje,
   [`GET ${RUTAS.tarjetasJs}`]: verJs,
 });
