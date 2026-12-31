@@ -254,7 +254,7 @@ extension Ventana {
         }
     }
 
-    /// With finco shut down on purpose (as in a version change), runs `datos importar` and reopens on «Tu registro».
+    /// With finco shut down on purpose (as in a version change), runs `datos importar` and reopens on «Tu registro», unless the import left its closing pending (then the window stays on the notice).
     func correrImportacion(_ datos: URL, _ origen: URL, _ sello: String) {
         cambiandoVersion = true
         trabajandoDatos = false
@@ -274,9 +274,11 @@ extension Ventana {
                 : Datos.recuperacionPendiente(r) ? Datos.fallo(r, haciendo: "importar tus datos")
                 : "No importé tus datos. " + Datos.fallo(r, haciendo: "importar tus datos")
             DispatchQueue.main.async {
-                // While the recovery is pending, whichever household is active, finco is NOT reopened over a half-done swap:
-                // the window stays on a page that says the import was left halfway, and nothing else touches the data.
+                // While the closing is pending, whichever household is active, finco is NOT reopened over a half-done swap, by this
+                // import or by regaining focus, reopening the app or reloading: the window stays on a page that says the import was
+                // left halfway, and nothing else touches the data. Quitting stays possible.
                 if Datos.recuperacionPendiente(r) {
+                    s.cierreDeImportacionPendiente = true
                     s.cambiandoVersion = false
                     s.web.loadHTMLString(Versiones.paginaOcupada(titulo: "La importación quedó a medias", detalle: texto), baseURL: nil)
                     s.avisar(texto)

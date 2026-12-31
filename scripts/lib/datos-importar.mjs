@@ -475,33 +475,6 @@ function leerDiario(prep) {
   return d;
 }
 
-/**
- * Moves the as-received restore point, made in the import's own folder, into the installation's live restore points. It runs
- * only after the pointer changed: a failed import leaves no point of a ledger that was never installed and prunes none.
- */
-function publicarPunto(raiz, prep, id) {
-  // `id` is what the journal promised before the pointer changed (null: the import brought no ledger and made no point; undefined: a
-  // journal written before it carried the field, whose points are the ones still in the import's folder). A point that is not at its
-  // destination and verified there is never taken as published, so no retry can retire the previous household on a listing.
-  if (id === null) return;
-  const dePunto = join(prep, "punto", "data", "restauracion");
-  let ids;
-  if (id !== undefined) ids = [id];
-  else {
-    // An empty or absent listing of an old journal cannot say whether a point was made and moved: nothing is retired on it unless the
-    // import never made a point folder at all.
-    if (!existsSync(join(prep, "punto"))) return;
-    ids = existsSync(dePunto) ? readdirSync(dePunto) : [];
-    if (ids.length === 0) throw falloDatos("datos-recuperacion-pendiente", "El diario no dice qué punto de restauración esperar: no borro nada.");
-  }
-  const destino = join(dirRetenidaDeInstalacion(raiz, "restauracion"), "restauracion");
-  mkdirSync(destino, { recursive: true, mode: 0o700 });
-  for (const i of ids) {
-    if (existsSync(join(dePunto, i))) renameSync(join(dePunto, i), join(destino, i));
-    verificarPunto({ raizDatos: join(raizHogar(raiz), "data"), id: i });
-  }
-}
-
 /** Is the restore point this import made still somewhere that verifies: in the import's own folder or already in the installation's? */
 function puntoPresente(raiz, prep, id) {
   if (!id || !prep) return false;
@@ -543,16 +516,68 @@ function escribirDiario(prep, diario) {
 }
 
 /**
- * Finishes an import that stopped. The pointer is the only commit point: on the new generation the import happened (the old
- * one goes and the as-received point is kept); on the old one nothing did (the new one goes). Anything else is not ours.
+ * The generation folder of `id` when it is physically one of this installation's inactive generations; null when there is none.
+ * Anything else (the household in force, a link, a folder reached through a linked parent) throws: nothing is touched on a doubt.
  */
-function terminar(raiz, prep, d) {
+function generacionInactiva(raiz, id) {
+  const duda = () => falloDatos("datos-recuperacion-pendiente", "La carpeta de la generación no es la de esta instalación: no borro nada.");
+  if (!ES_ID(id) || leerPuntero(raiz) === id) throw duda();
+  const ruta = dirDeGeneracion(raiz, id);
+  let st;
+  try { st = lstatSync(ruta); } catch (e) { if (e?.code === "ENOENT") return null; throw duda(); }
+  if (st.isSymbolicLink() || !st.isDirectory()) throw duda();
+  let padre;
+  try { padre = realpathSync(dirname(ruta)); } catch { throw duda(); }
+  if (padre !== join(realpathSync(raiz), DIR_GENERACIONES)) throw duda();
+  return ruta;
+}
+
+/**
+ * The restore points the closing must find. A journal that names the point (or says none was made) is taken at its word. One
+ * written before it carried the field is read from what the import left: exactly one point in its folder is the one; none says
+ * "no point" only when the new generation has no ledger at all, because an absent folder cannot tell a point never made from one
+ * already moved; more than one is not told apart. The answer is written to the journal, durably, before anything moves.
+ */
+function puntosDelCierre(raiz, prep, d) {
+  if (d.punto === null) return [];
+  if (typeof d.punto === "string") return [d.punto];
+  const dePunto = join(prep, "punto", "data", "restauracion");
+  const ids = existsSync(dePunto) ? readdirSync(dePunto) : [];
+  if (ids.length > 1 || (ids.length === 0 && existsSync(join(dirDeGeneracion(raiz, d.nueva), LIBRO)))) {
+    throw falloDatos("datos-recuperacion-pendiente", "El diario no dice qué punto de restauración esperar: no borro nada.");
+  }
+  d.punto = ids[0] ?? null;
+  escribirDiario(prep, d);
+  return ids;
+}
+
+/**
+ * The one rule that ends an import, at its normal close and when a later import finds it unfinished. The pointer is the only
+ * commit point. On the new generation the import happened: the as-received point must be at the installation's own restore points
+ * and verify there before the previous generation goes. On the previous one it did not: the new generation goes. Whatever is
+ * not certain keeps both generations and the journal and throws. Returns `{pendiente}` when only a removal failed.
+ */
+function cerrarImportacion(raiz, prep, d) {
   const actual = leerPuntero(raiz);
   if (actual !== d.nueva && actual !== d.anterior) throw falloDatos("datos-recuperacion-pendiente", "El hogar actual no es ninguno de los dos de la importación: no borro nada.");
-  if (actual === d.nueva) {
-    publicarPunto(raiz, prep, d.punto);
-    if (d.anterior !== null) quitarGeneracion(dirDeGeneracion(raiz, d.anterior));
-  } else quitarGeneracion(dirDeGeneracion(raiz, d.nueva));
+  const quitar = (id) => {
+    const ruta = generacionInactiva(raiz, id);
+    if (!ruta) return { pendiente: false };
+    try { quitarGeneracion(ruta); return { pendiente: false }; } catch { return { pendiente: true }; }
+  };
+  if (actual !== d.nueva) return quitar(d.nueva);
+  const ids = puntosDelCierre(raiz, prep, d);
+  if (ids.length) {
+    const destino = join(dirRetenidaDeInstalacion(raiz, "restauracion"), "restauracion");
+    mkdirSync(destino, { recursive: true, mode: 0o700 });
+    const dePunto = join(prep, "punto", "data", "restauracion");
+    for (const i of ids) {
+      if (existsSync(join(dePunto, i))) renameSync(join(dePunto, i), join(destino, i));
+      try { verificarPunto({ raizDatos: join(raizHogar(raiz), "data"), id: i }); }
+      catch { throw falloDatos("datos-recuperacion-pendiente", "El hogar importado está activo."); }
+    }
+  }
+  return d.anterior === null ? { pendiente: false } : quitar(d.anterior);
 }
 
 /** An import that a dead process left half done is finished, or taken back, before anything else touches the household. */
@@ -562,7 +587,7 @@ function recuperarPendientes(raiz) {
     if (!e.isDirectory() || !e.name.startsWith(".finco-importar-")) continue;
     const prep = join(parent, e.name);
     if (!existsSync(join(prep, MARCA_PROPIA)) || lstatSync(join(prep, MARCA_PROPIA)).isSymbolicLink()) continue;
-    try { const d = leerDiario(prep); if (d) terminar(raiz, prep, d); } catch { throw falloDatos("datos-recuperacion-pendiente", `Una importación anterior quedó a medias y no pude terminarla. Tus datos están a salvo: no borres nada de la carpeta ${e.name} de finco y pide ayuda.`); }
+    try { const d = leerDiario(prep); if (d && cerrarImportacion(raiz, prep, d).pendiente) throw new Error("pendiente"); } catch { throw falloDatos("datos-recuperacion-pendiente", `Una importación anterior quedó a medias y no pude terminarla. Tus datos están a salvo: no borres nada de la carpeta ${e.name} de finco y pide ayuda.`); }
     rmSync(prep, { recursive: true, force: true });
   }
 }
@@ -634,7 +659,7 @@ function salidaPublica(e, estado, efectos) {
   const inicio = estado === "activo"
     ? (e?.codigo === "datos-recuperacion-pendiente" ? "El hogar importado está activo." : "El hogar importado está activo, pero no pude terminar de cerrar la importación.")
     : "No pude confirmar qué hogar quedó activo.";
-  const activo = falloDatos("datos-recuperacion-pendiente", `${inicio}${lista ? ` Además: ${lista}.` : ""} ${efectos.puntoSinVerificar ? "No pude comprobar el punto de restauración recibido; lo conservé con el diario de la importación: no los borres." : efectos.punto ? "Conservé el punto recibido y su diario; no los borres." : "Conservé el diario de la importación; no lo borres."}`);
+  const activo = falloDatos("datos-recuperacion-pendiente", `${inicio}${lista ? ` Además: ${lista}.` : ""} ${efectos.puntoSinVerificar ? "No pude comprobar el punto de restauración recibido. Conservé el diario de la importación; no lo borres." : efectos.punto ? "Conservé el punto recibido y su diario; no los borres." : "Conservé el diario de la importación; no lo borres."}`);
   activo.temporalDicho = efectos.temporal;
   activo.compuesta = true;
   return activo;
@@ -840,11 +865,8 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
       if (estado === "intacto") throw e.codigo ? e : falloDatos("datos-cambio-fallido", "No pude cambiar el hogar: dejé tus datos como estaban.");
     }
     ganchos.alCambiar?.("puntero");
-    const diarioHecho = { anterior: diario.anterior, punto: puntoId };
-    try { publicarPunto(raiz, prep, diarioHecho.punto); }
-    catch { conservar = true; efectos.puntoSinVerificar = true; throw falloDatos("datos-recuperacion-pendiente", "El hogar importado está activo."); }
-    try { if (diarioHecho.anterior !== null) quitarGeneracion(dirDeGeneracion(raiz, diarioHecho.anterior)); }
-    catch { conservar = true; pendiente = true; }
+    // The same rule a later import runs on a journal it finds; a failure here keeps both generations and the journal.
+    if (cerrarImportacion(raiz, prep, { anterior: diario.anterior, nueva, punto: puntoId }).pendiente) { conservar = true; pendiente = true; }
     const sujeto = fuente.tipo === "zip" ? "al .zip" : "a la carpeta";
     return (resultado = { ok: true, archivos: resumen.archivos, bytes: resumen.bytes, texto: archivosIguales(resumen.archivos, sujeto), migrado, antes, falta, limpieza: true });
   } catch (e) {

@@ -81,6 +81,9 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     var buscando = false
     /// While a package swap is in progress, neither reopening nor refreshing may start the server; quitting must wait.
     var cambiandoVersion = false
+    /// An import left its closing pending (the imported household may be active, or finco cannot tell which one is): focus, reopening and
+    /// reload must not start the server over it. Unlike `cambiandoVersion` it never holds back quitting.
+    var cierreDeImportacionPendiente = false
     /// La salida de la app; se cambia en las pruebas para no cerrar el arnés.
     var terminar: () -> Void = { NSApp.terminate(nil) }
 
@@ -303,7 +306,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     @objc func adelante() { web.goForward() }
     @objc func recargar() {
         // Con el servidor apagado, recargar es pedirle a la persona que quiere finco de vuelta.
-        if iniciando || cambiandoVersion { return }
+        if iniciando || cambiandoVersion || cierreDeImportacionPendiente { return }
         if inicio == nil || apagadoAPropósito { apagadoAPropósito = false; reabrir(); return }
         alVolver(siVive: { [weak self] in self?.web.reload() })
     }
@@ -498,7 +501,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     /// `destino` (or to the page the person was on); if it is still there, `siVive`. Once the server in force has stopped
     /// (`terminado`), finco starts again without looking at its port.
     func alVolver(a destino: URL? = nil, siVive: @escaping () -> Void = {}) {
-        guard inicio != nil, !iniciando, !apagadoAPropósito, !cambiandoVersion, !fallado else { return }
+        guard inicio != nil, !iniciando, !apagadoAPropósito, !cambiandoVersion, !cierreDeImportacionPendiente, !fallado else { return }
         if terminado { reabrir(volverA: destino); return }
         comprobar { [weak self] vivo in
             if vivo { siVive() } else { self?.servidorCaido(volverA: destino) }
@@ -506,7 +509,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     }
 
     func servidorCaido(volverA destino: URL? = nil) {
-        guard !iniciando, !apagadoAPropósito, !cambiandoVersion, !fallado else { return }
+        guard !iniciando, !apagadoAPropósito, !cambiandoVersion, !cierreDeImportacionPendiente, !fallado else { return }
         reabrir(volverA: destino)
     }
 

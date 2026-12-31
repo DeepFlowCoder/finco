@@ -20,11 +20,13 @@ vivo=1; lsof -nP -tiTCP:"${PUERTO_FALSO:?}" -sTCP:LISTEN >/dev/null 2>&1 && vivo
 [ "$1" = contador ] && echo "contador ${3:-?} ${4:-?} ${5:-?}" >>"$E/argumentos.log"
 echo "sub=$1 servidor-escuchando=$([ $vivo = 0 ] && echo si || echo no)" >>"$E/datos.log"
 if [ "$1" = aviso-destino ] && [ -f "$E/aviso-falla" ]; then echo '{"ok":false,"codigo":"datos-fallo","texto":"No se pudo completar."}'; exit 1; fi
+# A tree that could not be prepared stops the chain: nothing after it may run on whatever the tree was left as.
+preparar() { node "$E/preparar-datos.mjs" "$@" >/dev/null || { echo '{"ok":false,"codigo":"datos-fallo","texto":"El arnés no pudo preparar el árbol sintético."}'; exit 1; }; }
 if [ "$1" != aviso-destino ]; then
-  if [ -f "$E/contador" ]; then node "$E/preparar-datos.mjs" contador "$A" >/dev/null
-  elif [ -f "$E/en-uso" ]; then node "$E/preparar-datos.mjs" poblar "$A" >/dev/null
-  elif [ -f "$E/primera-vez" ]; then [ "$1" = inspeccionar ] && node "$E/preparar-datos.mjs" primera-vez "$A" >/dev/null
-  else node "$E/preparar-datos.mjs" vaciar "$A" >/dev/null; fi
+  if [ -f "$E/contador" ]; then preparar contador "$A"
+  elif [ -f "$E/en-uso" ]; then preparar poblar "$A"
+  elif [ -f "$E/primera-vez" ]; then [ "$1" = inspeccionar ] && preparar primera-vez "$A"
+  else preparar vaciar "$A"; fi
 fi
 mkdir -p "$E/shim"
 cat >"$E/shim/lsof" <<'SHIM'

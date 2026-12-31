@@ -883,3 +883,13 @@ unify recovery with the household's own layer; waiting for a next save was a con
 - A safety copy refused because the book changed tells the person to repeat the import. A refusal that is followed by a cleanup that fails is composed again with the leftover, so «No se cambió nada» never sits beside it.
 - The Mac window's two answers of a recovery that stays pending are exercised by its harness with the real importer, on an invented tree.
 
+
+## FC-Entry 140 — the shared book: one rule closes an import, at its normal close and when a later import finds it unfinished
+
+**Amends:** FC-Entry 137, 138 and 139. Where they differ, this entry rules.
+
+- One function ends an import, whether it runs right after the pointer changed or a later import found the journal: on the new household it moves the as-received restore point to the installation's own and verifies it there, and only then retires the previous generation; on the previous household it retires the new one. Anything that is not certain keeps both generations and the journal.
+- A journal from before it carried the point's id is read from what the import left: exactly one point in its folder is the one, none means «no point» only when the new generation has no ledger, and an absent folder or more than one keeps both households. The id found is written to the journal, durably, before the point moves.
+- A generation is retired only when it is physically an inactive generation of this installation: not the household in force, not a link, and reached through the installation's own generations folder. Otherwise nothing is touched and the journal stays.
+- When the point cannot be checked the answer says only that the journal was kept, never that the point was.
+- A pending closing keeps the Mac window from starting the server on focus, reopening or reload, and never blocks quitting.
