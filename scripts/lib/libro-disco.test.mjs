@@ -11,7 +11,8 @@ import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import { createHash } from "node:crypto";
-import { openLedger, migrate } from "./ledger.mjs";
+import { openLedger, migrate, abrirLedgerLectura } from "./ledger.mjs";
+import { guardarYMorir } from "../../tests/herramientas/guardado-matado.mjs";
 import { aplicar, simular, leerLibro, iniciarLibro, contextoDelHogar } from "./libro-disco.mjs";
 import { cerrarRecibosPendientes, leerAcotado } from "./recibos-hogar.mjs";
 import { migrarHogar } from "./hogar-unidad.mjs";
@@ -802,30 +803,39 @@ test("a rolled-back save leaves neither a named nor a staged receipt", conLibro(
   assert.equal(l.sql("SELECT count(*) AS n FROM lc_gasto")[0].n, 0);
 }));
 
-/** A save cut off between its commit and the receipt's name: the expense stands and its receipt is only staged. */
+/** A save that really dies between its commit and the receipt's name: its child process is killed by SIGKILL at the rename and leaves its locks. */
 function guardadoCortado(l) {
-  assert.ok(l.hacer(ADMIN, gastoDe(1, 1000, { recibo_bytes: PDF })).ok);
+  const acto = gastoDe(1, 1000, { recibo_bytes: PDF });
+  const s = simular(l.ctx, ADMIN, acto);
+  assert.ok(s.ok);
+  const antes = filasHistorial(l);
+  const k = guardarYMorir(l.dir, ADMIN, acto, s.token);
+  assert.equal(k.signal, "SIGKILL", k.stderr);
   const g = l.sql("SELECT recibo_ruta, recibo_sha256 FROM lc_gasto")[0];
   const final = join(l.ctx.dirDatos, g.recibo_ruta);
-  renameSync(final, parcialDe(l, g));
-  return { g, final, filas: filasHistorial(l) };
+  assert.equal(existsSync(final), false, "the commit is there and the name is not");
+  assert.ok(existsSync(parcialDe(l, g)));
+  return { g, final, filas: antes + 1 };
 }
+const notas = (l) => readFileSync(join(l.ctx.dirDatos, "invocaciones-escritura.log"), "utf8").trim().split("\n").map((x) => JSON.parse(x));
 
-test("a cut save is closed by the household's own open, read, simulation and save, before any other act, and the recovery is not attributed to a person", async () => {
+test("a save killed between its commit and its receipt's name is closed by the first read, simulation or save, and the recovery is the household's, written once", async () => {
   for (const via of ["leer", "simular", "aplicar"]) {
     const l = libro();
     try {
       const { g, final, filas } = guardadoCortado(l);
       if (via === "leer") leerLibro(l.ctx, ADMIN);
       if (via === "simular") assert.ok(simular(l.ctx, ADMIN, { acto: "persona-anadir", nombre: "Dora" }).ok);
-      if (via === "aplicar") assert.ok(l.hacer(ADMIN, { acto: "persona-anadir", nombre: "Dora" }).ok);
+      if (via === "aplicar") {
+        const acto = { acto: "persona-anadir", nombre: "Dora" };
+        assert.ok(aplicar(l.ctx, ADMIN, acto, simular(l.ctx, ADMIN, acto).token).ok, "the first save after the cut goes through with no earlier simulation of its own taken after it");
+      }
       assert.deepEqual(readFileSync(final), PDF, via);
       assert.equal(existsSync(parcialDe(l, g)), false, via);
       assert.equal(filasHistorial(l), filas + (via === "aplicar" ? 1 : 0), `${via}: the recovery adds no history row`);
-      const notas = readFileSync(join(l.ctx.dirDatos, "invocaciones-escritura.log"), "utf8").trim().split("\n").map((x) => JSON.parse(x));
-      const rec = notas.filter((f) => f.acto === "libro-compartido-recuperar");
-      assert.equal(rec.length, 1, via);
-      assert.deepEqual([rec[0].quien, rec[0].via], ["hogar", "terminal"], `${via}: written by the household, not by the person who opened it`);
+      const rec = notas(l).filter((f) => f.acto === "libro-compartido-recuperar");
+      assert.equal(rec.length, 1, `${via}: one note`);
+      assert.deepEqual([rec[0].quien, rec[0].dispositivo, rec[0].via, rec[0].escrito], ["hogar", "hogar", "hogar", true], `${via}: the household's own effect, not the person's`);
     } finally { l.limpiar(); }
   }
 });
@@ -863,8 +873,55 @@ test("a staged receipt with no expense is removed, one whose copy is already fin
 
 test("a ledger that cannot be read at the moment of recovery keeps every staged receipt and says it could not verify", conLibro((l) => {
   const { g } = guardadoCortado(l);
-  assert.throws(() => cerrarRecibosPendientes(l.ctx.dirDatos, join(l.dir, "no-hay-libro.sqlite")), { motivo: "recibos-por-verificar" });
+  assert.throws(() => cerrarRecibosPendientes({ base: l.dir, dirDatos: l.ctx.dirDatos, dirConfig: l.ctx.dirConfig, abrir: () => { throw new Error("sin libro"); } }), { motivo: "recibos-por-verificar" });
   assert.ok(existsSync(parcialDe(l, g)), "a read error never counts as proof of an orphan");
+}));
+
+test("a household of finances is never recovered: a staged file in its receipts folder stays untouched", () => {
+  const dir = mkdtempSync(join(tmpdir(), "libro-"));
+  try {
+    const ctx = contextoDelHogar(dir);
+    mkdirSync(dirname(ctx.rutaLibro), { recursive: true });
+    const db = openLedger(ctx.rutaLibro); migrate(db, MIGRACIONES); db.close();
+    fijarTipo(ctx.dirConfig, "finanzas");
+    const dirRecibos = join(ctx.dirDatos, "libro/recibos");
+    mkdirSync(dirRecibos, { recursive: true });
+    const parcial = join(dirRecibos, `.parcial-${createHash("sha256").update(PDF).digest("hex")}.pdf`);
+    writeFileSync(parcial, PDF);
+    assert.equal(cerrarRecibosPendientes({ base: dir, dirDatos: ctx.dirDatos, dirConfig: ctx.dirConfig, abrir: () => abrirLedgerLectura(ctx.rutaLibro) }), 0);
+    assert.deepEqual(readFileSync(parcial), PDF);
+    assert.throws(() => leerLibro(ctx, ADMIN), { motivo: "hogar-sin-libro" });
+    assert.deepEqual(readFileSync(parcial), PDF, "the refusal to read left it as it was");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a staged file whose hash is named by another path is not published as that expense's receipt: it is kept and the act refused", conLibro((l) => {
+  const { g } = guardadoCortado(l);
+  const png = parcialDe(l, g).replace(/\.pdf$/, ".png");
+  renameSync(parcialDe(l, g), png);
+  assert.throws(() => leerLibro(l.ctx, ADMIN), { motivo: "recibos-por-verificar" });
+  assert.ok(existsSync(png), "the staged file stays where it is");
+  assert.equal(existsSync(join(l.ctx.dirDatos, "libro/recibos", `${g.recibo_sha256}.png`)), false, "and is not given a name the row does not carry");
+}));
+
+test("a recovery whose note cannot be written is its own refusal: the read or simulation asked for says so and nothing is told «do not repeat»", conLibro((l) => {
+  const { g } = guardadoCortado(l);
+  const registro = join(l.ctx.dirDatos, "invocaciones-escritura.log");
+  rmSync(registro); mkdirSync(registro);
+  assert.throws(() => leerLibro(l.ctx, ADMIN), { motivo: "recuperacion-sin-registro" });
+  assert.equal(existsSync(parcialDe(l, g)), false, "the publication itself was closed");
+  assert.deepEqual(simular(l.ctx, ADMIN, { acto: "persona-anadir", nombre: "Dora" }).ok, true, "nothing is pending any more");
+}));
+
+test("a read that overlaps a save never shows an expense whose receipt is still staged; the next read shows the whole version", conLibro((l) => {
+  const acto = gastoDe(1, 1000, { recibo_bytes: PDF });
+  const s = simular(l.ctx, ADMIN, acto);
+  const nombrarFalla = { nombrar: () => { throw new Error("induced"); } };
+  // The save lands between the reader's check for staged files and its snapshot.
+  assert.throws(() => leerLibro(l.ctx, ADMIN, { antesDeLeer: () => assert.equal(aplicar(l.ctx, ADMIN, acto, s.token, undefined, nombrarFalla).pendiente, true) }), { motivo: "escritura-en-curso" });
+  const estado = leerLibro(l.ctx, ADMIN);
+  assert.equal(estado.gastos.length, 1);
+  assert.ok(existsSync(join(l.ctx.dirDatos, estado.gastos[0].recibo_ruta)));
 }));
 
 test("a failure after the commit never undoes the save: the receipt's name pending is told apart, the expense and its history stand once, and the next open finishes the name", conLibro((l) => {
@@ -885,6 +942,7 @@ test("a failure after the commit never undoes the save: the receipt's name pendi
 test("a failure of the write note after the commit is thrown as «change made», carries the pending receipt name, and the expense stands once", conLibro((l) => {
   const acto = gastoDe(1, 1000, { recibo_bytes: PDF });
   const s = simular(l.ctx, ADMIN, acto);
+  const historial = filasHistorial(l);
   const registro = join(l.ctx.dirDatos, "invocaciones-escritura.log");
   const ganchos = { nombrar: () => { throw new Error("induced"); } };
   // The note cannot be written once the save has run: the log path becomes a folder just before the receipt's name step.
@@ -892,5 +950,5 @@ test("a failure of the write note after the commit is thrown as «change made»,
   ganchos.nombrar = () => { rmSync(registro); mkdirSync(registro); nombrar(); };
   assert.throws(() => aplicar(l.ctx, ADMIN, acto, s.token, undefined, ganchos), { motivo: "cambio-hecho-sin-registro", pendiente: true });
   assert.equal(l.sql("SELECT count(*) AS n FROM lc_gasto")[0].n, 1);
-  assert.equal(filasHistorial(l) >= 1, true);
+  assert.equal(filasHistorial(l), historial + 1, "exactly one history row for the one save");
 }));

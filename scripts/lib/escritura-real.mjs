@@ -83,6 +83,16 @@ function anotar(autor, inicio, claves, exit, escrito, ruta = RUTA_REGISTRO) {
   appendFileSync(retainedPath(ruta), `${JSON.stringify({ comando: autor.acto, inicio, ...autor, recursos: claves, exit, escrito })}\n`, { mode: 0o600 });
 }
 
+/**
+ * Writes down one effect that was already made under locks the caller holds, with the effect's real author and path: used by the
+ * household's own recovery, which changes files the resource snapshot of `conEscritura` cannot see. `escrito` is true by definition.
+ */
+export function anotarEfecto(datos, rutas) {
+  const autor = autorDeEscritura(datos);
+  prepararRegistro(datos.registro);
+  anotar(autor, new Date().toISOString(), rutas.map(claveDeRecurso), 0, true, datos.registro);
+}
+
 function firmaDeArchivo(ruta) {
   try { const s = statSync(ruta, { bigint: true }); return `${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`; }
   catch (e) { if (e.code === "ENOENT") return null; throw e; }

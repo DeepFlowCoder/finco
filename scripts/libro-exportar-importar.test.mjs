@@ -16,6 +16,8 @@ import { importarDatos, inspeccionarOrigen } from "./lib/datos-importar.mjs";
 import { migrarHogar } from "./lib/hogar-unidad.mjs";
 import { aplicar, simular, iniciarLibro, leerLibro, contextoDelHogar } from "./lib/libro-disco.mjs";
 import { saldos } from "./lib/libro-cuentas.mjs";
+import { guardarYMorir } from "../tests/herramientas/guardado-matado.mjs";
+import { symlinkSync } from "node:fs";
 
 process.env.FC_CANDADOS_RAIZ = mkdtempSync(join(tmpdir(), "libro-ei-candados-"));
 const base = mkdtempSync(join(tmpdir(), "libro-ei-"));
@@ -97,14 +99,15 @@ test("a populated shared book exported from one household and imported into anot
 });
 
 /** A household with a shared book, three people and one expense with its receipt; the receipt's file name and bytes are returned. */
-function casaConGasto() {
+function casaConGasto({ matar = false } = {}) {
   const dir = casa(), ctx = contextoDelHogar(dir);
   iniciarLibro(ctx, ADMIN);
   mkdirSync(ctx.dirHogar, { recursive: true, mode: 0o700 });
   writeFileSync(join(ctx.dirHogar, "personas.json"), JSON.stringify(LISTA), { mode: 0o600 });
   for (const p of LISTA) { const a = { acto: "persona-anadir", nombre: p.nombre, persona_hogar: `${p.persona}:${p.login}` }; assert.ok(aplicar(ctx, ADMIN, a, simular(ctx, ADMIN, a).token).ok); }
   const g = { acto: "gasto-anotar", fecha: "2026-12-01", concepto: "Predial inventado", categoria: "gasto.vivienda", centavos: 123457, pagador_id: 1, prueba: "dicho", reparto: [1, 2, 3], recibo_bytes: PDF };
-  assert.ok(aplicar(ctx, ADMIN, g, simular(ctx, ADMIN, g).token).ok);
+  if (matar) assert.equal(guardarYMorir(dir, ADMIN, g, simular(ctx, ADMIN, g).token).signal, "SIGKILL");
+  else assert.ok(aplicar(ctx, ADMIN, g, simular(ctx, ADMIN, g).token).ok);
   const sha = createHash("sha256").update(PDF).digest("hex");
   return { dir, ctx, sha, final: join(ctx.dirDatos, "libro/recibos", `${sha}.pdf`), parcial: join(ctx.dirDatos, "libro/recibos", `.parcial-${sha}.pdf`) };
 }
@@ -138,4 +141,63 @@ test("an export never copies a book whose save was cut off between its commit an
   await assert.rejects(exportarDatos({ raiz: c.dir, destino: zipC, ahora: AHORA }), { codigo: "datos-recibo-pendiente" });
   assert.equal(existsSync(zipC), false);
   assert.equal(readFileSync(c.parcial, "utf8"), "bytes a medias", "the only copy is kept");
+});
+
+test("the first access after a save was killed can be «Tus datos»: the dead writer's lock is cleared, the save is closed, the zip carries the expense with its receipt and the note says so once", async () => {
+  const a = casaConGasto({ matar: true });
+  assert.equal(existsSync(a.final), false);
+  assert.ok(existsSync(a.parcial));
+  const zip = join(casa(), "a.zip");
+  await exportarDatos({ raiz: a.dir, destino: zip, ahora: AHORA });
+  assert.ok(entradas(zip).includes(`data/libro/recibos/${a.sha}.pdf`));
+  assert.deepEqual(readFileSync(a.final), PDF);
+  const notas = readFileSync(join(a.dir, "data/invocaciones-escritura.log"), "utf8").trim().split("\n").map((x) => JSON.parse(x)).filter((f) => f.acto === "libro-compartido-recuperar");
+  assert.equal(notas.length, 1);
+  assert.deepEqual([notas[0].quien, notas[0].via, notas[0].escrito], ["hogar", "hogar", true]);
+});
+
+test("an export of a household of finances touches nothing in its receipts folder, and one whose receipts folder is a link refuses before any effect", async () => {
+  const f = casa();
+  mkdirSync(join(f, "data/base_datos"), { recursive: true });
+  const db = openLedger(join(f, "data/base_datos/ledger.sqlite")); migrate(db, MIGRACIONES_DEL_CODIGO); db.close();
+  const sembrado = join(f, "data/libro/recibos"); mkdirSync(sembrado, { recursive: true });
+  const parcial = join(sembrado, `.parcial-${createHash("sha256").update(PDF).digest("hex")}.pdf`);
+  writeFileSync(parcial, PDF);
+  const zipF = join(casa(), "f.zip");
+  await exportarDatos({ raiz: f, destino: zipF, ahora: AHORA });
+  assert.deepEqual(readFileSync(parcial), PDF);
+  assert.ok(!entradas(zipF).some((r) => r.includes(".parcial-")));
+
+  const b = casaConGasto();
+  renameSync(b.final, b.parcial);
+  const aparte = join(casa(), "recibos-aparte");
+  renameSync(join(b.ctx.dirDatos, "libro/recibos"), aparte);
+  symlinkSync(aparte, join(b.ctx.dirDatos, "libro/recibos"));
+  const zipB = join(casa(), "b.zip");
+  await assert.rejects(exportarDatos({ raiz: b.dir, destino: zipB, ahora: AHORA }), { codigo: "datos-recibo-pendiente" });
+  assert.equal(existsSync(zipB), false);
+  assert.deepEqual(readFileSync(join(aparte, `.parcial-${b.sha}.pdf`)), PDF, "what the link led to was not touched");
+});
+
+test("a folder source whose save was killed before the receipt's name is imported with its receipt under the name the row carries, the source stays as it was, and an unverifiable staged file refuses the copy", async () => {
+  const origen = casaConGasto({ matar: true });
+  const antesOrigen = readdirSync(join(origen.ctx.dirDatos, "libro/recibos")).sort();
+  const destino = casa();
+  const db = openLedger(join(destino, "data/base_datos/ledger.sqlite")); migrate(db, MIGRACIONES_DEL_CODIGO); db.close();
+  migrarHogar(destino);
+  await importarDatos({ origen: origen.dir, raiz: destino, ahora: AHORA, comprobarApp: () => {}, sello: inspeccionarOrigen({ origen: origen.dir, raiz: destino }).sello });
+  const ctx = contexto(destino);
+  mkdirSync(ctx.dirHogar, { recursive: true, mode: 0o700 });
+  writeFileSync(join(ctx.dirHogar, "personas.json"), JSON.stringify(LISTA), { mode: 0o600 });
+  const estado = leerLibro(ctx, ADMIN);
+  assert.deepEqual(readFileSync(join(ctx.dirDatos, estado.gastos[0].recibo_ruta)), PDF);
+  assert.deepEqual(readdirSync(join(origen.ctx.dirDatos, "libro/recibos")).sort(), antesOrigen, "the source folder is intact");
+
+  const dañado = casaConGasto({ matar: true });
+  writeFileSync(dañado.parcial, "bytes a medias");
+  const otro = casa();
+  const db2 = openLedger(join(otro, "data/base_datos/ledger.sqlite")); migrate(db2, MIGRACIONES_DEL_CODIGO); db2.close();
+  migrarHogar(otro);
+  await assert.rejects(importarDatos({ origen: dañado.dir, raiz: otro, ahora: AHORA, comprobarApp: () => {}, sello: inspeccionarOrigen({ origen: dañado.dir, raiz: otro }).sello }), { codigo: "datos-recibo-pendiente" });
+  assert.equal(readFileSync(dañado.parcial, "utf8"), "bytes a medias", "the only copy is kept");
 });

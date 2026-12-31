@@ -6,21 +6,21 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { crc32 } from "node:zlib";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crearCarpetaPrivada } from "./permisos-hogar.mjs";
 import { exigirRutaReal } from "./datos-hogar.mjs";
 import { retainedPath } from "./volumen-estado.mjs";
 import { exigirLibroDelArbol, realpathDelAncestro } from "./confinamiento.mjs";
-import { conEscritura } from "./escritura-real.mjs";
-import { claveDeRecurso, inventarioDeCandados, raizDeInstalacion, recursoDelHogar, retirarCandadoHuerfano } from "./candado-escritura.mjs";
+import { autorDeEscritura, conEscritura } from "./escritura-real.mjs";
+import { tomarCandados } from "./candado-escritura.mjs";
 import { esIdPersona } from "./personas-hogar.mjs";
 import { abrirLedgerLectura, openLedger, migrate, exigirEscrituraSegura } from "./ledger.mjs";
 import { esPdf } from "./recepcion-pdf.mjs";
 import { leerPersonas } from "./hogar-disco.mjs";
-import { dirRetenida, rutasHogar } from "./hogar-unidad.mjs";
+import { rutasHogar } from "./hogar-unidad.mjs";
 import { juzgar, TIPO_LIBRO } from "./libro-juez.mjs";
-import { MAX_RECIBO_BYTES, carpetaDeRecibos, cerrarRecibosPendientes, hashDe, leerAcotado, recibosPendientes } from "./recibos-hogar.mjs";
+import { MAX_RECIBO_BYTES, carpetaDeRecibos, cerrarRecibosPendientes, exigirSinEnlaces, hashDe, leerAcotado, recibosPendientes, registroDelHogar, retirarHuerfanosDelLibro } from "./recibos-hogar.mjs";
 
 const MIGRACIONES = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "db", "migrations");
 const ARCHIVO_TIPO = "tipo-hogar.json";
@@ -76,7 +76,7 @@ function prepararSinCandado(ctx) {
   renameSync(armado, ctx.rutaLibro);
 }
 const archivoDeTipo = (ctx) => join(ctx.dirConfig, ARCHIVO_TIPO);
-const registroDe = (ctx) => join(dirRetenida(ctx.dirDatos, "invocaciones-escritura.log"), "invocaciones-escritura.log");
+const registroDe = (ctx) => registroDelHogar(ctx.dirDatos);
 const listaDe = (ctx) => retainedPath(join(ctx.dirHogar, "personas.json"));
 
 /**
@@ -105,32 +105,12 @@ function verificarHogar(ctx) {
   const raiz = resolve(ctx.raiz);
   const real = realpathSync(raiz);
   for (const ruta of [ctx.rutaLibro, archivoDeTipo(ctx), listaDe(ctx), registroDe(ctx), carpetaDeRecibos(ctx.dirDatos)]) {
-    const abs = resolve(ruta), rel = relative(raiz, abs);
-    if (rel.startsWith("..") || isAbsolute(rel)) throw error("hogar-fuera-de-raiz");
-    let actual = raiz;
-    for (const parte of rel.split(sep).filter(Boolean)) {
-      actual = join(actual, parte);
-      let st;
-      try { st = lstatSync(actual); } catch (e) { if (e?.code === "ENOENT") break; throw e; }
-      if (st.isSymbolicLink()) throw error("hogar-fuera-de-raiz");
-    }
+    const abs = resolve(ruta);
+    exigirSinEnlaces(raiz, abs);
     // What the operation will open is the same place the walk judged, whatever the root itself sits behind.
-    if (realpathDelAncestro(abs) !== join(real, rel)) throw error("hogar-fuera-de-raiz");
+    if (realpathDelAncestro(abs) !== join(real, relative(raiz, abs))) throw error("hogar-fuera-de-raiz");
   }
 }
-/**
- * Locks whose owner died inside one of this book's own acts. A start or a save cut off by a kill leaves its lock behind and
- * the retry must not be refused for it; a live holder or any other act's lock is never touched.
- */
-function retirarHuerfanosDelLibro(rutas) {
-  // A write also holds the household's own resource, which is where an act killed halfway may be found.
-  const raices = new Set(rutas.map(raizDeInstalacion).filter(Boolean));
-  const claves = new Set([...rutas, ...[...raices].map(recursoDelHogar)].map(claveDeRecurso));
-  return inventarioDeCandados()
-    .filter((c) => claves.has(c.clave) && c.estado === "huerfano" && /^libro-compartido/.test(c.dueno?.autor?.acto ?? ""))
-    .filter((c) => retirarCandadoHuerfano(c.clave, c.dueno.token).retirado).length;
-}
-
 /**
  * The household's own writer, recorded in the write log of the household chosen (`data/invocaciones-escritura.log`): who (the
  * person of the household list), from which device (`mac` or `app`, the channel the transport verified) and by which path.
@@ -138,7 +118,7 @@ function retirarHuerfanosDelLibro(rutas) {
  */
 function escribirComo(actor, rutas, acto, ctx, escribir) {
   const dispositivo = actor?.via === "app" ? "app" : "mac";
-  const quien = actor?.sistema ? "hogar" : esIdPersona(actor?.persona) ? actor.persona : "desconocido";
+  const quien = esIdPersona(actor?.persona) ? actor.persona : "desconocido";
   const datos = { db: ctx.rutaLibro, quien: `${quien}:${dispositivo}`, via: dispositivo === "app" ? "app-local" : "terminal", acto, registro: registroDe(ctx) };
   let hecho = false, pendiente = false;
   const trabajo = () => { const r = escribir(); hecho = !(r?.ok === false); pendiente = Boolean(r?.pendiente); return r; };
@@ -268,30 +248,53 @@ function leerContexto(ctx) {
 }
 /** A closed refusal for what stops a read before any judging. */
 const rechazoDe = (e) => {
-  const motivo = ["tipo-de-hogar-ilegible", "libro-sin-iniciar", "ledger-ausente", "lista-personas-invalida", "recibo-invalido", "sin-acceso", "hogar-sin-libro", "hogar-ya-existe", "escritura-en-curso", "hogar-migrado", "volumen-no-apto", "hogar-fuera-de-raiz", "cambio-hecho-sin-registro", "recibos-por-verificar"].find((m) => e?.motivo === m || e?.codigo === m || e?.message === m);
+  const motivo = ["tipo-de-hogar-ilegible", "libro-sin-iniciar", "ledger-ausente", "lista-personas-invalida", "recibo-invalido", "sin-acceso", "hogar-sin-libro", "hogar-ya-existe", "escritura-en-curso", "hogar-migrado", "volumen-no-apto", "hogar-fuera-de-raiz", "cambio-hecho-sin-registro", "recibos-por-verificar", "recuperacion-sin-registro"].find((m) => e?.motivo === m || e?.codigo === m || e?.message === m);
   if (motivo) return { ok: false, motivo };
   throw e;
 };
 
 /**
- * The household's own recovery of a publication a save left cut off, run as a write of its own before any read or save: it is
- * neither part of the person's act nor written down as theirs, and a refused act changes nothing.
+ * The household's own recovery of a publication a save left cut off: it is neither part of the person's act nor written down
+ * as theirs. The caller holds the household's write lock; the ledger is judged read-only and the effect is recorded once.
  */
+function cerrarPendientes(ctx) {
+  return cerrarRecibosPendientes({ base: resolve(ctx.raiz), dirDatos: ctx.dirDatos, dirConfig: ctx.dirConfig, abrir: () => abrirLedgerLectura(ctx.rutaLibro) });
+}
+/** The same recovery as a write of its own, before a read or a simulation, when a staged receipt is there. */
 function recuperarPendientes(ctx) {
   if (!recibosPendientes(ctx.dirDatos).length) return;
-  escribirComo({ sistema: true, via: "mac" }, [ctx.rutaLibro], "libro-compartido-recuperar", ctx, () => { cerrarRecibosPendientes(ctx.dirDatos, ctx.rutaLibro); return { ok: true }; });
+  const rutas = [ctx.rutaLibro, listaDe(ctx)], autor = autorDeEscritura({ quien: "hogar:hogar", via: "hogar", acto: "libro-compartido-recuperar" });
+  let candado;
+  try { candado = tomarCandados(rutas, autor); } catch (e) {
+    if (e?.codigo !== "escritura-en-curso" || !e.huerfano || !retirarHuerfanosDelLibro(rutas)) throw e;
+    candado = tomarCandados(rutas, autor);
+  }
+  try { cerrarPendientes(ctx); } finally { candado.liberar(); }
+}
+/**
+ * What was read must not hold an expense whose receipt is still only staged: a save that committed between the recovery and
+ * the snapshot has not given its file its name yet, and a reader must not see one without the other.
+ */
+function exigirPublicacionCompleta(ctx, estado) {
+  for (const nombre of recibosPendientes(ctx.dirDatos)) {
+    const sha = nombre.slice(".parcial-".length, ".parcial-".length + 64);
+    if (estado.gastos.some((g) => g.recibo_sha256 === sha)) throw error("escritura-en-curso");
+  }
 }
 
 /** The book as it stands now, for someone the household's list holds; refuses (throws a named reason) any other. */
-export function leerLibro(ctx, actor) {
+export function leerLibro(ctx, actor, ganchos = {}) {
   verificarHogar(ctx);
   recuperarPendientes(ctx);
+  ganchos.antesDeLeer?.();
   const db = abrirLedgerLectura(ctx.rutaLibro);
   try {
     const c = leerContexto(ctx);
     if (c.tipo !== TIPO_LIBRO) throw error("hogar-sin-libro");
     if (!c.listaHogar.some((m) => m.persona === actor?.persona)) throw error("sin-acceso");
-    return leerEstado(db, c);
+    const estado = leerEstado(db, c);
+    exigirPublicacionCompleta(ctx, estado);
+    return estado;
   } finally { db.close(); }
 }
 
@@ -304,7 +307,9 @@ export function simular(ctx, actor, acto) {
     verificarHogar(ctx);
     recuperarPendientes(ctx);
     db = abrirLedgerLectura(ctx.rutaLibro);
-    return juzgar(leerEstado(db, leerContexto(ctx)), actor, p.acto);
+    const estado = leerEstado(db, leerContexto(ctx));
+    exigirPublicacionCompleta(ctx, estado);
+    return juzgar(estado, actor, p.acto);
   } catch (e) { return rechazoDe(e); } finally { db?.close(); }
 }
 
@@ -382,7 +387,7 @@ function prepararRecibo(dirDatos, recibo, bytes) {
  * Saves what `simular` showed. `token` is the one the person saw; any other means the book or the person changed since.
  * Nothing is created or migrated here: a household that is not a started shared book, or an actor the list no longer
  * holds, is refused with the ledger untouched. `ctx` comes from `contextoDelHogar` and carries the household root.
- * A receipt left over from a cut-off save is closed first, as the household's own write. `pendiente: true` means the save is
+ * A receipt left over from a cut-off save is closed first under the same lock, as the household's own effect and not the person's. `pendiente: true` means the save is
  * done and only the receipt's file name is missing (the next open or export gives it); it is never a refusal.
  * `ganchos.nombrar` replaces the rename that gives the receipt its name, only so a test can make that step fail.
  * @returns {{ok:true, token:string, pendiente?:true} | {ok:false, motivo:string}}
@@ -391,12 +396,13 @@ export function aplicar(ctx, actor, acto, token, ahora = new Date().toISOString(
   verificarHogar(ctx);
   const p = preparar(acto);
   if (!p.ok) return p;
-  try { recuperarPendientes(ctx); } catch (e) { return rechazoDe(e); }
   // The list of people is locked too, as the code that changes it does, so an access revoked meanwhile cannot be used to save.
   return escribirComo(actor, [ctx.rutaLibro, listaDe(ctx)], "libro-compartido", ctx, () => {
     let db;
     let parcial = null, comprometido = false, confirmado = null;
     try {
+      // Under this save's own lock, so nothing can be committed between closing a cut-off publication and judging the act.
+      cerrarPendientes(ctx);
       // Before any handle that can write exists: the kind, the list and a started book decide first.
       const c = leerContexto(ctx);
       if (c.tipo !== TIPO_LIBRO) return { ok: false, motivo: "hogar-sin-libro" };

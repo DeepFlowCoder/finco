@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import { join, relative } from "node:path";
 import { tomarCandados, liberarAlSalir } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
+import { retirarHuerfanosDelLibro } from "./recibos-hogar.mjs";
 import { ARCHIVOS_RESTAURABLES } from "./restauracion-disco.mjs";
 import { dirRetenidaDeInstalacion } from "./volumen-estado.mjs";
 import { ARCHIVO_PUNTERO, dirDeGeneracion, leerPuntero, raizHogar } from "./hogar-unidad.mjs";
@@ -73,8 +74,15 @@ export function tomarHogar(raices, acto, { restauracion = true } = {}) {
     join(r, "data", "version-instalada.json"),
   ]);
   let candado;
-  try { candado = tomarCandados(rutas, autorDeEscritura({ acto })); }
-  catch (e) { throw e.codigo === "escritura-en-curso" ? falloCarpeta("carpeta-escritura-en-curso", "Otro proceso está escribiendo en el hogar: espera a que termine y repite.") : e; }
+  const tomar = () => tomarCandados(rutas, autorDeEscritura({ acto }));
+  try {
+    try { candado = tomar(); } catch (e) {
+      // A shared-book save killed halfway leaves its lock behind: only that lock, and only when its owner is dead, is cleared, so
+      // the first access after the cut can be the household's own export or import. A live or foreign holder is never touched.
+      if (e?.codigo !== "escritura-en-curso" || !e.huerfano || !retirarHuerfanosDelLibro(rutas)) throw e;
+      candado = tomar();
+    }
+  } catch (e) { throw e.codigo === "escritura-en-curso" ? falloCarpeta("carpeta-escritura-en-curso", "Otro proceso está escribiendo en el hogar: espera a que termine y repite.") : e; }
   return { candado, desarmar: liberarAlSalir(candado) };
 }
 

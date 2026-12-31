@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { copiarYCotejar, inventario, tomarHogar } from "./hogar-copia.mjs";
 import { exportarDatos } from "./datos-exportar.mjs";
+import { completarRecibosDeLaCopia } from "./recibos-hogar.mjs";
 import { MAXIMO_ARCHIVO, MAXIMO_TOTAL, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG, abrirZip } from "./datos-zip.mjs";
 import {
   CARPETAS_DEL_HOGAR, CARPETA_DE_ANTES, FORMATO, LIBRO, MANIFIESTO, REGISTRO_DE_IMPORTACION, abrirCopiaDeLibro, archivosIguales, canonica, carpetaSincronizada, conteosDelLibro, copiarLibroFijo, esLibro,
@@ -529,6 +530,13 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
           throw falloDatos("datos-libro-invalido", "El libro que se instalaría no pasa la comprobación. No se cambió nada.");
         }
       } finally { d.close(); }
+      // The ledger names every receipt by hash and path: each must be in the copy, rescued from a staged file of a folder source
+      // when the save that wrote it was cut off, or the copy is not activated.
+      const r = abrirCopiaDeLibro(ledgerNuevo, { readOnly: true });
+      try { completarRecibosDeLaCopia(r, join(hogar, "data"), fuente.tipo === "zip" ? null : join(fuente.base, "data")); } catch (e) {
+        if (e?.motivo === "recibos-por-verificar") throw falloDatos("datos-recibo-pendiente", "Un recibo del libro compartido quedó a medias en lo que elegiste y no pude verificarlo. No se importó nada.");
+        throw e;
+      } finally { r.close(); }
     }
 
     // 3 · the record of what happened, which the app shows on opening

@@ -45,6 +45,7 @@ Each break was made once on a copy of the code and the named test failed; the co
 - the household's common check left out of the read and the save: the link tests (a ledger that is a link to another household's, a list folder that is a link, a context with no root) fail;
 - the close of cut-off receipts removed from the household's open, read and save: the tests of a cut save, of a staged receipt, of a failure after the commit and the terminal exit-4 test fail (four);
 - a staged receipt deleted when the ledger cannot be read: the unreadable-ledger test fails;
+- the first access after a really killed save made by the export: the export recovery removed, three tests fail (cut export, first access, finances and link); the dead writer's lock not cleared, the first-access test fails; the import's check of the copy's receipts removed, the folder-import test fails; the exact-path check removed, the other-path test fails; the finances guard removed, two tests fail; the read's check after its snapshot removed, the overlapping-read test fails;
 - the links of the destinations not judged, a dangling one included: the link tests of the book, of each destination and of the kind fail (four).
 
 The test that a writer with no person in the book may note was red against the previous judge, which answered `sin-persona-en-el-libro` for that act, and is green against the code now.
@@ -55,10 +56,10 @@ Earlier in this change: the token without the book's id, a doubt clarified alway
 
 - `node --test scripts/lib/libro-cuentas.test.mjs scripts/lib/libro-disco.test.mjs scripts/lib/libro-juez.test.mjs scripts/libro.test.mjs scripts/libro-ejecutable.test.mjs scripts/libro-exportar-importar.test.mjs scripts/libro-pantalla.test.mjs => 143 pass, 0 fail @ 3ee0f3b0`: the 4,200 example is four purchases among three that give +1,000, -200 and -800, then settle to zero on disk; cents are whole; a restore point brings the rows back and an earlier confirmation is refused; a settle-up step never passes one payment; each refusal names its closed reason.
 - The export and screen tests (`scripts/libro-exportar-importar.test.mjs`, `scripts/libro-pantalla.test.mjs`): a populated book exported and imported into another household keeps its kind, the book's identity, people, expense, shares and history rows, balances, the expense's receipt reference and the receipt bytes; a restore point is checked by the same tables' content; with a pseudo-terminal as the screen and stdout and stderr redirected apart, names and an exact balance reach only the screen.
-- The failure of the receipt's name and of the write record's note after a change are induced with a test-only hook and observed from the terminal (exit 4, one expense, one history row); a kill between the commit and the name is built as the state it leaves on disk, and a short write (the standard whole-buffer write replaced the hand loop) has no direct test.
+- The failure of the receipt's name and of the write record's note after a change are induced with a test-only hook and observed from the terminal (exit 4, one expense, one history row); a kill between the commit and the name is a child process killed by SIGKILL at the rename (its lock and staged file are the real ones), and a short write (the standard whole-buffer write replaced the hand loop) has no direct test.
 - The `.parcial-*` test observes only the export's exclusion rule; no break of how the book names its own temporary files was observed.
 - The JPEG sample of the tests is assembled segment by segment and was not decoded by a viewer; the PDF sample was read by poppler's `pdfinfo`.
 
 ## note
 
-- FC-Entry 119 to 127 record the decision. No real household was opened.
+- FC-Entry 119 to 128 record the decision. No real household was opened.

@@ -106,12 +106,18 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
       catch (e) { throw e.codigo === "carpeta-escritura-en-curso" ? falloDatos("datos-escritura-en-curso", MENSAJE_ESCRITURA) : e; }
     }
     exigirCarpetasReales(raiz);
-    // A save of the shared book cut off between its commit and its receipt's name is closed before anything is copied.
-    try { cerrarRecibosPendientes(join(raiz, "data"), join(raiz, LIBRO)); } catch (e) {
-      throw e?.motivo === "recibos-por-verificar" ? falloDatos("datos-recibo-pendiente", "Un recibo del libro compartido quedó a medias y no pude verificarlo. No se exportó nada.") : e;
-    }
-
     const libro = libroParaExportar(raiz, descarte, ganchos.libro);
+    // A shared book's save cut off between its commit and its receipt's name is closed before any file is listed, judged by the
+    // fixed copy of the ledger this export just made and not by the live one, with the same physical checks the book makes.
+    if (libro) {
+      try {
+        cerrarRecibosPendientes({ base: instalacion, dirDatos: join(raiz, "data"), dirConfig: join(raiz, "config"), abrir: () => abrirCopiaDeLibro(libro.ruta, { readOnly: true }) });
+      } catch (e) {
+        if (e?.motivo === "recibos-por-verificar" || e?.motivo === "hogar-fuera-de-raiz") throw falloDatos("datos-recibo-pendiente", "Un recibo del libro compartido quedó a medias y no pude verificarlo. No se exportó nada.");
+        if (e?.motivo === "recuperacion-sin-registro") throw falloDatos("datos-recuperacion-sin-registro", "Cerré un recibo del libro compartido pero no pude anotarlo. Repite la exportación.");
+        throw e;
+      }
+    }
     const lista = listarHogar(raiz, inventario);
     lista.delete(LIBRO);
     // Same bounds and same names as the importer applies, checked BEFORE any file is read: finco never writes a zip it would refuse.

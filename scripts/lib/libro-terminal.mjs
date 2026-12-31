@@ -68,9 +68,11 @@ export function ejecutarLibro(argv, io) {
     if (!/^[0-9a-f]{64}$/.test(args.token ?? "")) return rechazo(io.err, "falta-token");
     const r = aplicar(ctx, actor, acto, args.token, undefined, io.ganchos);
     if (!r.ok) return rechazo(io.err, r.motivo);
-    if (!pantalla("libro: guardado")) return rechazo(io.err, "guardado-sin-pantalla", 3);
-    if (r.pendiente) { io.err("libro: [recibo-pendiente] el cambio ya se guardó; no lo repitas. El archivo del recibo se completa al abrir o exportar el hogar"); return 4; }
-    return 0;
+    // Both notices stand when both apply: the save is done, the screen did not show it, and the receipt's name is still pending.
+    const mostrado = pantalla("libro: guardado");
+    if (r.pendiente) io.err("libro: [recibo-pendiente] el cambio ya se guardó; no lo repitas. El archivo del recibo se completa al abrir o exportar el hogar");
+    if (!mostrado) return rechazo(io.err, "guardado-sin-pantalla", 3);
+    return r.pendiente ? 4 : 0;
   } catch (e) {
     // The change stands and only the write log failed: said apart from a refusal, so it is not repeated.
     if (e?.motivo === "cambio-hecho-sin-registro") { io.err(`libro: [cambio-hecho-sin-registro] el cambio ya se hizo; no lo repitas. Su anotación en el registro de escrituras falló${e.pendiente ? " y el archivo del recibo espera su nombre (se completa al abrir o exportar el hogar)" : ""}`); return 4; }

@@ -729,3 +729,19 @@ unify recovery with the household's own layer; waiting for a next save was a con
   «the change stands, do not repeat it», and the next open finishes the name.
 - The destinations of the book are the ones of the household's chosen generation plus the retained write record of the installation, each
   reached through no link, a dangling link included.
+
+## FC-Entry 128 — the shared book: recovery under the household's lock, on every first access, for shared books only
+
+**Amends:** FC-Entry 127. Where they differ, this entry rules.
+
+- The closing of a cut-off receipt publication runs under the same household lock as the save it repairs and is judged by the state that is
+  read or written in that lock: a save closes it before judging its act, a read or simulation closes it first and refuses (`escritura-en-curso`)
+  when its snapshot holds an expense whose receipt is still staged, and an export judges it by the fixed copy of the ledger it just made.
+- «Tus datos» (export, and the safety copy before an import) can be the first access after a cut: the lock a dead book writer left behind is
+  cleared by the same rule the book uses (only a dead owner's book lock), never a live or foreign one.
+- Only a shared book is recovered. A household of finances is left as it is; a shared book that cannot be read keeps the refusal. A staged
+  receipt is closed only when its expense names that exact file (hash and path); another path for the same hash is kept and refused.
+- Importing a folder checks, before the copy is activated, that every receipt the ledger names is in the copy, taking a verified staged file
+  of the source when the file is missing and leaving the source as it was; otherwise the copy is refused.
+- The recovery is written once in the household's retained write record as the household's own effect (`hogar`, via `hogar`), with the effect
+  that really happened; when that note fails the answer is its own refusal (`recuperacion-sin-registro`), never «the change was made».

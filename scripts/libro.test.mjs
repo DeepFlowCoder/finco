@@ -4,12 +4,11 @@
 // Invented household in a temp folder; the screen is a temp file standing in for /dev/tty (only a test passes another).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, openSync, existsSync, readdirSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, openSync, existsSync, readdirSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ejecutarLibro } from "./lib/libro-terminal.mjs";
-import { openLedger, migrate } from "./lib/ledger.mjs";
+import { openLedger, migrate, abrirLedgerLectura } from "./lib/ledger.mjs";
 import { fileURLToPath } from "node:url";
 
 function hogar() {
@@ -193,34 +192,68 @@ const PDF = (() => {
   salida += `trailer\n<< /Size ${objetos.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return Buffer.from(salida, "latin1");
 })();
-const cuenta = (h, tabla) => { const d = new DatabaseSync(join(h.dir, "data/base_datos/ledger.sqlite"), { readOnly: true }); try { return d.prepare(`SELECT count(*) AS n FROM ${tabla}`).get().n; } finally { d.close(); } };
+const cuenta = (h, tabla) => { const d = abrirLedgerLectura(join(h.dir, "data/base_datos/ledger.sqlite")); try { return d.prepare(`SELECT count(*) AS n FROM ${tabla}`).get().n; } finally { d.close(); } };
 
 // Intent: a step that fails after the save is exit 4 («do not repeat»), never a refusal that invites repeating the act.
-test("a save whose receipt cannot take its name, or whose note cannot be written, is exit 4 with the expense and its history once", () => {
-  for (const romperRegistro of [false, true]) {
+test("after the save the receipt's name and the write note fail alone or together: exit 4, one expense and one history row, and the same token saves nothing again", () => {
+  for (const [falloNombre, falloNota] of [[true, false], [false, true], [true, true]]) {
     const h = hogar();
     try {
       assert.equal(h.correr(["iniciar"]).codigo, 0);
-      for (const [acto, entrada] of [[PERSONA, PERSONA], [BETO, BETO]]) {
+      for (const entrada of [PERSONA, BETO]) {
         const t = [...h.correr(["simular"], entrada).pantalla.matchAll(/token ([0-9a-f]{64})/g)].at(-1)[1];
-        assert.equal(h.correr(["aplicar", "--token", t], acto).codigo, 0);
+        assert.equal(h.correr(["aplicar", "--token", t], entrada).codigo, 0);
       }
       const recibo = join(h.dir, "recibo.pdf");
       writeFileSync(recibo, PDF);
       const t = [...h.correr(["simular", "--recibo", recibo], GASTO).pantalla.matchAll(/token ([0-9a-f]{64})/g)].at(-1)[1];
       const registro = join(h.dir, "data/invocaciones-escritura.log");
-      const ganchos = { nombrar: () => { if (romperRegistro) { rmSync(registro); mkdirSync(registro); } throw new Error("induced"); } };
+      const ganchos = { nombrar: (de, a) => {
+        if (falloNota) { rmSync(registro); mkdirSync(registro); }
+        if (falloNombre) throw new Error("induced");
+        renameSync(de, a);
+      } };
       const gastos = cuenta(h, "lc_gasto"), historial = cuenta(h, "lc_historial");
+      const donde = `name ${falloNombre}, note ${falloNota}`;
       const r = h.correr(["aplicar", "--token", t, "--recibo", recibo], GASTO, { ganchos });
-      assert.equal(r.codigo, 4, romperRegistro ? "note failure" : "name failure");
-      assert.match(h.errores.at(-1), romperRegistro ? /cambio-hecho-sin-registro.*no lo repitas.*recibo/s : /recibo-pendiente.*no lo repitas/s);
-      assert.equal(cuenta(h, "lc_gasto"), gastos + 1);
-      assert.equal(cuenta(h, "lc_historial"), historial + 1);
-      assert.equal(readdirSync(join(h.dir, "data/libro/recibos")).filter((n) => n.startsWith(".parcial-")).length, 1, "the receipt waits staged");
-      if (romperRegistro) { rmSync(registro, { recursive: true }); writeFileSync(registro, "", { mode: 0o600 }); }
+      assert.equal(r.codigo, 4, donde);
+      const aviso = h.errores.join("\n");
+      assert.match(aviso, /no lo repitas/, donde);
+      if (falloNombre) assert.match(aviso, /recibo/, donde);
+      if (falloNota) assert.match(aviso, /cambio-hecho-sin-registro/, donde);
+      assert.equal(cuenta(h, "lc_gasto"), gastos + 1, donde);
+      assert.equal(cuenta(h, "lc_historial"), historial + 1, donde);
+      const pendientes = () => readdirSync(join(h.dir, "data/libro/recibos")).filter((n) => n.startsWith(".parcial-")).length;
+      assert.equal(pendientes(), falloNombre ? 1 : 0, donde);
+      if (falloNota) { rmSync(registro, { recursive: true }); writeFileSync(registro, "", { mode: 0o600 }); }
+      const otra = h.correr(["aplicar", "--token", t, "--recibo", recibo], GASTO);
+      assert.equal(otra.codigo, 1, `${donde}: the same confirmation is refused`);
+      assert.match(h.errores.at(-1), /simulacion-caducada/);
+      assert.equal(cuenta(h, "lc_gasto"), gastos + 1, `${donde}: still one expense after the retry`);
+      assert.equal(cuenta(h, "lc_historial"), historial + 1, `${donde}: still one added history row after the retry`);
       assert.equal(h.correr(["saldos"]).codigo, 0, "the next read closes the save");
-      assert.deepEqual(readdirSync(join(h.dir, "data/libro/recibos")).filter((n) => n.startsWith(".parcial-")), []);
-      assert.equal(cuenta(h, "lc_gasto"), gastos + 1);
+      assert.equal(pendientes(), 0, donde);
+      assert.equal(readdirSync(join(h.dir, "data/libro/recibos")).length, 1, `${donde}: the receipt is under the name its row carries`);
     } finally { h.limpiar(); }
   }
+});
+
+test("a save whose confirmation cannot be shown and whose receipt name is pending carries both notices", () => {
+  const h = hogar();
+  try {
+    assert.equal(h.correr(["iniciar"]).codigo, 0);
+    for (const entrada of [PERSONA, BETO]) {
+      const t = [...h.correr(["simular"], entrada).pantalla.matchAll(/token ([0-9a-f]{64})/g)].at(-1)[1];
+      assert.equal(h.correr(["aplicar", "--token", t], entrada).codigo, 0);
+    }
+    const recibo = join(h.dir, "recibo.pdf");
+    writeFileSync(recibo, PDF);
+    const t = [...h.correr(["simular", "--recibo", recibo], GASTO).pantalla.matchAll(/token ([0-9a-f]{64})/g)].at(-1)[1];
+    let abierta = 0;
+    const errores = [];
+    const codigo = ejecutarLibro(["aplicar", "--token", t, "--recibo", recibo, "--raiz", h.dir], { stdin: () => GASTO, err: (x) => errores.push(x), ganchos: { nombrar: () => { throw new Error("induced"); } },
+      abrir: () => { if (abierta++ === 0) return openSync(join(h.dir, "pantalla.txt"), "a"); throw new Error("no tty"); } });
+    assert.equal(codigo, 3);
+    assert.ok(errores.some((e) => /guardado-sin-pantalla/.test(e)) && errores.some((e) => /recibo-pendiente/.test(e)), errores.join(" | "));
+  } finally { h.limpiar(); }
 });
