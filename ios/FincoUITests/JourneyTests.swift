@@ -1207,9 +1207,9 @@ final class JourneyTests: XCTestCase {
     }
 
     /// Posts the simulator's face that does not match until Face ID's prompt offers «Cancelar», and gives that button;
-    /// nil once `ended` shows or the time runs out. A face posted before the prompt listens is lost, and the prompt then
-    /// waits for one; each post waits five seconds for the prompt's answer before the next, so a face that reached it is
-    /// not followed by another while that answer comes.
+    /// nil once `ended` shows or the time runs out. In one CI run a single face went unanswered and the prompt kept
+    /// waiting, most likely because it was posted before the prompt listened; each post waits five seconds for the
+    /// prompt's answer before the next, so a face that reached it is not followed by another while that answer comes.
     private func failFace(until ended: XCUIElement, timeout: TimeInterval) -> XCUIElement? {
         let cancel = NSPredicate(format: "label IN %@", ["Cancelar", "Cancel"])
         let deadline = Date().addingTimeInterval(timeout)

@@ -142,16 +142,18 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   test host and its door run on the household's own day, whole days from the runner's, so «Tus tarjetas» shows the
   board's card as it does for a household whose statements are current. Its stand-in counts as a session check only
   the app's own request for the manifest, not the fetch WebKit makes of the same path for each door page. Each case
-  first puts the test host back to a door that answers and a stand-in that holds nothing, then reaches the start it
-  needs through the app itself: Face ID on a kept pairing, or a new code, up to «Tus tarjetas»; or the pairing screen
-  with nothing kept and no browser row live at the door, so the rows it reads are its own. A case that fails, or that
-  XCTest ends early, leaves the next to run from its own start. XCTest runs them one at a time in the order of their
-  names, which the scheme in `ios/project.yml` keeps, so the first finds the app newly installed. The cases:
-  - `test01PairWithTheQR` pairs with the QR's text, fails and passes Face ID, and reads the app switcher's picture
-    over the scanner; the failed Face ID must find its request still unanswered before the simulated face that does
-    not match, which the case posts until the prompt offers «Cancelar» (a face posted before the prompt listens is
-    lost), and end as that face or «Cancelar» (`LAError` codes -1 and -2 in the test build's record), never as a
-    refusal with no prompt, such as a Face ID the simulator cannot ask;
+  first puts the test host back to a door that answers and a stand-in that holds nothing. The first case needs the app
+  newly installed, which no case can make again; every other case reaches the start it needs through the app itself:
+  Face ID on a kept pairing, or a new code, up to «Tus tarjetas»; or the pairing screen with nothing kept and no
+  browser row live at the door, so the rows it reads are its own. A case that fails, or that XCTest ends early, leaves
+  the next to run from its own start. XCTest runs them one at a time in the order of their names, which the scheme in
+  `ios/project.yml` keeps, so the first finds the new install. The cases:
+  - `test01PairWithTheQR` requires the new install, and on a used one, where «Aparatos» already lists a browser row,
+    fails and pairs nothing; it pairs with the QR's text, fails and passes Face ID, and reads the app switcher's
+    picture over the scanner; the failed Face ID must find its request still unanswered before the simulated face that
+    does not match, which the case posts until the prompt offers «Cancelar» (in one runner run a single face went
+    unanswered, most likely posted before the prompt listened), and end as that face or «Cancelar» (`LAError` codes -1
+    and -2 in the test build's record), never as a refusal with no prompt, such as a Face ID the simulator cannot ask;
   - `test02EveryStartAsksFaceID` starts the app again: Face ID is asked over the lock screen before any page;
   - `test03AReadRefusedAfterFaceID` passes Face ID while the test build injects `errSecInteractionNotAllowed`, the
     status for a query that would need interaction it may not show, in place of the Keychain's answer to the read that
@@ -179,8 +181,9 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   - `test08SigningOutAndPairingByCode` signs out with «Salir», is refused a wrong code, cancels an entry whose Mac
     does not answer, retries one cut short without sending «Entrar» again, and pairs by code;
   - `test09RevokedInAparatos` has «Aparatos» revoke the app: the next start leads to «Empareja este iPhone otra vez»,
-    with the scanner and the Mac's name already in its field, and pairing from there opens «Tus tarjetas» on a new live
-    row beside the revoked one;
+    with the scanner and the Mac's name already in its field; the start after it asks no Face ID, since the dead
+    pairing left the Keychain, and pairing again by code opens «Tus tarjetas» on a new live row beside the revoked
+    one;
   - `test10ASessionThisIPhoneCannotKeep` sees a session the Keychain refuses closed at the door, and the notice it
     keeps when the door does not confirm that close; then ends the app while the test host holds that «Salir», and the
     next start, with the largest text, shows a line for each session that may be open, the new one told by the moment
@@ -201,19 +204,19 @@ alike; every other host keeps the https rule. Serving the door over https is a s
     with no door page in a window, before Face ID is asked.
 
   The workflow requires every case to have run and passed, in that order, and their named screenshots to exist; they,
-  the app switcher's pictures and the whole `xcodebuild` log are the run's `ios-journey` artifact. Only a switcher
-  picture iOS saved after the journey's mark counts, told by the files' own times, since the test host's clock runs on
-  the household's day. iOS may save a picture in the dark appearance beside the light one the workflow sets: in the
-  first run the newest one was black edge to edge. Every picture saved after the mark is judged, until both
-  appearances are seen or 20 seconds have passed: a picture counts as covered only when every pixel outside the clock,
-  the status icons and the home indicator (boxes in points, scaled to the picture) is one cover color, the system
-  background's white in the light appearance or its black in the dark one (`tests/herramientas/blank-cover.mjs`, with
-  its own test). Every picture must be covered and at least one must be light; the first light one is kept as
-  `switcher-N.png` and any other beside it. iOS may write a picture again at the same path, so each is read once and
-  the PNG kept is made from the very pixels judged. Then a Release build for the simulator is checked: only the
-  `ts.net` exception, none of the test switches nor the private WebKit property the test build reads, only system
-  libraries and no embedded framework. That binary compiles the simulator's way of asking Face ID (below); a
-  TestFlight build for an iPhone compiles the other, which no workflow reads.
+  the app switcher's pictures and the whole `xcodebuild` log, its output and errors both, are the run's `ios-journey`
+  artifact. Only a switcher picture iOS saved after the journey's mark counts, told by the files' own times, since the
+  test host's clock runs on the household's day. iOS may save a picture in the dark appearance beside the light one
+  the workflow sets: in the first run the newest one was black edge to edge. Every picture saved after the mark is
+  judged, until both appearances are seen or 20 seconds have passed: a picture counts as covered only when every pixel
+  outside the clock, the status icons and the home indicator (boxes in points, scaled to the picture) is one cover
+  color, the system background's white in the light appearance or its black in the dark one
+  (`tests/herramientas/blank-cover.mjs`, with its own test). Every picture must be covered and at least one must be
+  light; the first light one is kept as `switcher-N.png` and any other beside it. iOS may write a picture again at the
+  same path, so each is read once and the PNG kept is made from the very pixels judged. Then a Release build for the
+  simulator is checked: only the `ts.net` exception, none of the test switches nor the private WebKit property the
+  test build reads, only system libraries and no embedded framework. That binary compiles the simulator's way of
+  asking Face ID (below); a TestFlight build for an iPhone compiles the other, which no workflow reads.
 - The test build reads these launch arguments, which a Release build compiles out (`ios/Finco/TestMode.swift`):
   `-FincoUITest` (keeps the Keychain item without the passcode requirement, which the simulator cannot meet, and
   draws an invisible record: Face ID requests, what the cover and Face ID did in order, each Face ID answer with the
