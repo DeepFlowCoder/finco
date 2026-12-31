@@ -11,6 +11,7 @@ import { CARRILES, repartir, rotar, paraElRol, tarjetasDeEstados, tarjetasDeClas
 import { leerRatos } from "./ratos-libres.mjs";
 import { personasDelHogar, nombreDelHogar, rolDePeticion, hechasDelHogar, titularesDe, nombresDeCuentas } from "../hogar-de-tarjetas.mjs";
 import { base, dibujar, hueco, rechazo } from "./comun.mjs";
+import { cfoDelTelefono } from "./cfo-telefono.mjs";
 import { entradaDeTarjetas, LECTURA_PARA_TARJETAS } from "./por-decidir.mjs";
 
 /**
@@ -38,7 +39,7 @@ const entero = (v) => (typeof v === "string" && /^\d{1,4}$/.test(v) ? Number(v) 
  * because the list changed under it. The cards split in two lanes (`ratos-libres.mjs`): the page opens on «Te esperan», or on
  * «Ratos libres» when nothing waits; `?c=` picks one and `?r=` is how many cards «Saltar» sent to the end of «Ratos libres».
  */
-export function dibujarTarjetas(ctx, hoy, { consulta = {}, insumos, decidida = null, etiquetada = null, acuse = null, huecos = [], mensaje, recibidos, enfocar = null } = {}, codigo = 200) {
+export function dibujarTarjetas(ctx, hoy, { consulta = {}, insumos, decidida = null, etiquetada = null, acuse = null, huecos = [], mensaje, recibidos, enfocar = null, lectura = false } = {}, codigo = 200) {
   const r = leerTablero(ctx.rutas, { hoy, raiz: ctx.raiz ?? null, bitacora: ctx.bitacora, ...LECTURA_PARA_TARJETAS(hoy) });
   if (!r.ok) return rechazo("No se pudieron armar tus tarjetas", [hueco("tarjetas-ilegibles", r.motivo)], 500);
   const entrada = entradaDeTarjetas(ctx, insumos, hoy, r);
@@ -63,17 +64,24 @@ export function dibujarTarjetas(ctx, hoy, { consulta = {}, insumos, decidida = n
   const pedido = entero(consulta.n);
   const aMedias = enMedias ? abiertasDelCarril.findIndex((t) => t.id === enMedias.id) : enfocada ? abiertasDelCarril.indexOf(enfocada) : -1;
   const indice = Math.max(0, Math.min(aMedias >= 0 ? aMedias : (pedido ?? 1) - 1, abiertasDelCarril.length - 1));
+  const cfo = cfoDelTelefono(ctx, hoy, rol);
+  const enTelefono = ctx.via === "hogar";
+  const avisoDelMensaje = mensaje?.telefono
+    ? (cfo ? { ...mensaje, cfo } : { ...mensaje, titulo: "Tu papel en este hogar no le pregunta al CFO", cuerpo: "Desde el teléfono sólo pregunta quien administra el hogar: no se envió nada a ningún modelo." })
+    : mensaje && { ...mensaje, puedePreguntar: !enTelefono || Boolean(cfo),
+      // The body of a line sent nowhere promises a separate button; whoever may not ask is not served that button.
+      ...(mensaje.tipo === "nada" && enTelefono && !cfo && mensaje.texto?.trim() && { cuerpo: "No es un gasto ni el nombre de una función. Prueba con el nombre de una función, o escribe «cómo» y su nombre." }) };
   const hechas = componerHechas({ asuntos: entrada.asuntos, diario: hechasDelHogar(ctx) });
   return dibujar(base("tarjetas", {
     acuse, huecos,
     tarjetas: { hogar: nombreDelHogar(personas), rol, vista: consulta.vista === "lista" ? "lista" : "una", indice, abiertas: abiertasDelCarril, hechas,
       carril, conteos: { esperan: carriles.esperan.length, ratos: carriles.ratos.length }, saltadas,
-      verHechas: consulta.hechas === "1", simulacion: decidida, etiquetaSim: etiquetada, personasLegibles: legible, ...(mensaje ? { mensaje } : {}), ...(recibidos ? { recibidos } : {}) },
+      verHechas: consulta.hechas === "1", simulacion: decidida, etiquetaSim: etiquetada, personasLegibles: legible, lectura, telefono: enTelefono, ...(avisoDelMensaje ? { mensaje: avisoDelMensaje } : {}), cfo, ...(recibidos ? { recibidos } : {}) },
   }), codigo);
 }
 
 function verTarjetas(insumos, { consulta, ctx, hoy }) {
-  return dibujarTarjetas(ctx, hoy, { consulta: consulta ?? {}, insumos });
+  return dibujarTarjetas(ctx, hoy, { consulta: consulta ?? {}, insumos, lectura: true });
 }
 
 function verHogares(_ins, { ctx }) {
@@ -84,9 +92,11 @@ function verHogares(_ins, { ctx }) {
 const redirigir = (codigo, destino) => ({ codigo, tipo: "text/html; charset=utf-8", cuerpo: "", cabeceras: { location: destino } });
 
 /**
- * The message box's answer. It writes nothing: an expense is handed on with a 307 (the browser repeats the same POST, body
- * included) to `/anotar/linea`, so the door judges the write by that route's own class; a function opens by a 303.
- * `accion=preguntar` is the separate button for a line that was sent nowhere: with no CFO on the phone it gets the notice.
+ * The message box's answer. It writes nothing and sends nothing to a model: an expense is handed on with a 307 (the browser
+ * repeats the same POST, body included) to `/anotar/linea`, so the door judges the write by that route's own class; a function
+ * opens by a 303. A question (or `accion=preguntar`, the separate button for a line that was sent nowhere) gets, on the phone,
+ * the exit notice and the envelopes left with a button «Preguntar» that posts to `/semana/preguntar` (`solo-capitan`): only that
+ * press sends it. In the Mac's window it keeps pointing to «Tu CFO».
  */
 function manejarMensaje(insumos, { cuerpo = {}, ctx, hoy }) {
   const texto = typeof cuerpo.texto === "string" ? cuerpo.texto.slice(0, 1000) : "";
@@ -97,9 +107,10 @@ function manejarMensaje(insumos, { cuerpo = {}, ctx, hoy }) {
   const pagina = (mensaje) => dibujarTarjetas(ctx, hoy, { insumos, mensaje });
   if (c.tipo === "guia") return pagina({ tipo: "guia", titulo: `«${f.nombre}»`, cuerpo: f.como, texto, boton: { texto: `Abrir «${f.nombre}»`, href: f.ruta } });
   if (c.tipo === "pregunta") {
-    const enMac = ctx.via !== "hogar";
+    // `dibujarTarjetas` fills the phone's notice: it knows the role and the envelopes left.
+    if (ctx.via === "hogar") return pagina({ tipo: "pregunta", titulo: "Preguntarle a tu CFO", texto, cuerpo: "Lee el aviso y los sobres que quedan: sólo «Preguntar» lo envía.", telefono: true });
     return pagina({ tipo: "pregunta", titulo: "Las preguntas se hacen en «Tu CFO», en la Mac", texto,
-      cuerpo: "Desde el teléfono no se le pregunta al CFO: no se envió nada a ningún modelo.", ...(enMac ? { boton: { texto: "Abrir «Tu CFO»", href: RUTAS.cfo } } : {}) });
+      cuerpo: "Aquí no se envió nada a ningún modelo: ábrelo en «Tu CFO».", boton: { texto: "Abrir «Tu CFO»", href: RUTAS.cfo } });
   }
   return pagina({ tipo: "nada", titulo: "No se envió a ningún lado", texto,
     cuerpo: texto.trim() ? "No es un gasto, el nombre de una función ni una pregunta clara. Si quieres preguntárselo al CFO, hay un botón aparte." : "Escribe un gasto, una función o una pregunta." });

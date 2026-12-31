@@ -24,10 +24,10 @@ export function personasDelHogar(ctx) {
 
 export const nombreDelHogar = (personas) => { const t = personas.find((p) => p.persona === "titular"); return t ? `Hogar de ${t.nombre}` : NOMBRE_SIN_PERSONAS; };
 
-/** The person behind this request: `titular:mac`, `pareja:d-3` → `titular` / `pareja`. A request with no identity is the Mac's owner. */
-const personaDePeticion = (ctx) => (/^(titular|pareja):/.test(ctx.quien ?? "") ? ctx.quien.split(":")[0] : "titular");
+/** The person behind this request: `titular:mac`, `hijo:d-3` → `titular` / `hijo` (any id the household lists). A request with no identity is the Mac's owner. */
+const personaDePeticion = (ctx) => /^([a-z][a-z0-9-]{0,31}):/.exec(ctx.quien ?? "")?.[1] ?? "titular";
 
-/** The role of whoever asks, from the SAME list the door judges; a partner missing from it reads only. */
+/** The role of whoever asks, from the SAME list the door judges; a person missing from it reads only. */
 export function rolDePeticion(ctx, { personas }) {
   const persona = personaDePeticion(ctx);
   if (persona === "titular") return "capitan";

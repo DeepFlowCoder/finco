@@ -12,6 +12,7 @@ import { CARRILES, NOMBRES_DE_CARRIL } from "../ratos-libres.mjs";
 import { pagina, fecha, oculto } from "./marco.mjs";
 import { FUNCIONES_PARA_EL_NAVEGADOR, describirDestino } from "../mensaje.mjs";
 import { accion, simulada, cifraDeMonto, CSS_POR_DECIDIR } from "./por-decidir.mjs";
+import { avisoDePregunta, tarjetaDelCfo } from "./cfo-telefono.mjs";
 
 const NOMBRES_DE_ROL = Object.freeze({ capitan: "Administra", escritura: "Anota", lectura: "Solo lee" });
 const FRASE_DE_ROL = Object.freeze({
@@ -111,7 +112,8 @@ function hechas(lista) {
 
 /** The answer to a line the box did not send on: a guide, the CFO notice, or «no se envió» with its separate button. */
 function respuesta(m) {
-  const pregunta = m.tipo === "nada" && m.texto?.trim()
+  if (m.cfo) return avisoDePregunta(m);
+  const pregunta = m.tipo === "nada" && m.texto?.trim() && m.puedePreguntar !== false
     ? `<form class="pd-acto" method="post" action="${RUTAS.tarjetasMensaje}">${oculto("texto", m.texto)}${oculto("accion", "preguntar")}<button class="k-action" type="submit">Preguntar al CFO</button></form>` : "";
   const boton = m.boton ? `<a class="k-boton is-filled" href="${esc(m.boton.href)}">${esc(m.boton.texto)}</a>` : "";
   return `<article class="tj-tarjeta" data-respuesta="${esc(m.tipo)}" data-estado="aviso"><div class="tj-cab"><span class="tj-estado">Tu mensaje</span>${m.texto ? `<span class="tj-juez">«${esc(m.texto)}»</span>` : ""}</div>`
@@ -129,7 +131,7 @@ const recibido = (r) => `<article class="tj-tarjeta" data-recibido="${r.ok ? "si
  * It works with plain forms; the script only rewrites that line and sends a chosen PDF at once. The wrapper carries the data
  * because a `<form>` of this app takes no attribute beyond class, method, action and enctype.
  */
-function caja(hogar) {
+function caja(hogar, cfo, sinCfo) {
   const clip = `<form class="tj-clip" method="post" action="${RUTAS.estadosRecibirGuardar}?desde=tarjetas" enctype="multipart/form-data"><details>`
     + `<summary aria-label="Subir un PDF"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l9-9a3.7 3.7 0 0 1 5.2 5.2l-9 9a1.8 1.8 0 0 1-2.6-2.6l8.3-8.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>`
     + `<div class="tj-clip-panel"><label>PDF<input type="file" name="pdf" accept="application/pdf,.pdf" multiple required data-subir-pdf data-con-nota></label>`
@@ -138,8 +140,8 @@ function caja(hogar) {
   const texto = `<form class="tj-texto" method="post" action="${RUTAS.tarjetasMensaje}">${oculto("desde", "tarjetas")}`
     + `<input class="tj-campo" type="text" name="texto" data-caja-texto placeholder="Escribe aquí" aria-label="Gasto, función o pregunta" autocomplete="off" maxlength="1000">`
     + `<button class="tj-enviar" type="submit" data-caja-enviar>Enviar</button>`
-    + `<button class="k-action" type="submit" name="accion" value="preguntar" data-caja-preguntar hidden>Preguntar al CFO</button></form>`;
-  return `<div class="tj-caja" data-caja data-funciones="${esc(JSON.stringify(FUNCIONES_PARA_EL_NAVEGADOR))}" data-hogar="${esc(hogar)}" data-gasto="${RUTAS.anotarLinea}" data-mensaje="${RUTAS.tarjetasMensaje}">`
+    + (sinCfo ? "" : `<button class="k-action" type="submit" name="accion" value="preguntar" data-caja-preguntar hidden>Preguntar al CFO</button>`) + `</form>`;
+  return `<div class="tj-caja" data-caja data-funciones="${esc(JSON.stringify(FUNCIONES_PARA_EL_NAVEGADOR))}" data-hogar="${esc(hogar)}"${cfo ? ` data-cfo="${esc(cfo.frase)}"` : sinCfo ? " data-sin-cfo" : ""} data-gasto="${RUTAS.anotarLinea}" data-mensaje="${RUTAS.tarjetasMensaje}">`
     + `<div class="tj-fila">${clip}${texto}</div><p class="tj-destino" data-caja-destino>${esc(describirDestino({ tipo: "vacio" }, "", hogar))}</p></div>`;
 }
 
@@ -151,22 +153,24 @@ export function paginaTarjetas(estado) {
   const barra = `<div class="tj-barra"><a class="tj-hogar" href="${RUTAS.hogares}" title="Tus hogares">${esc(t.hogar)} <span aria-hidden="true">▾</span></a>`
     + `<a class="tj-hechas-enlace" href="${href({ hechas: 1 })}">Hechas ${t.hechas.length}</a></div>`;
   const frase = esc(FRASE_DE_ROL[t.rol]);
+  const limpia = t.lectura === true && !estado.huecos?.length && !t.mensaje && !t.recibidos?.length && !t.verHechas && !t.simulacion && !t.etiquetaSim && !estado.acuse;
+  const cfo = tarjetaDelCfo(t.cfo, limpia);
   const antes = `${t.mensaje ? respuesta(t.mensaje) : ""}${(t.recibidos ?? []).map(recibido).join("")}`;
   let cuerpo;
   if (t.verHechas) {
     cuerpo = `<section class="tj" data-hechas><p class="tj-persona">${frase}</p><p><a class="k-action" href="${A_TARJETAS}">← Tus tarjetas</a></p>${hechas(t.hechas)}</section>`;
   } else if (!t.abiertas.length) {
-    cuerpo = `<section class="tj" data-tarjetas data-carril="${esc(t.carril)}"><p class="tj-persona">${frase}</p>${interruptor(t)}${antes}<p class="tj-vacio">${t.carril === "ratos" ? "No hay ratos libres pendientes." : "No tienes nada por resolver."}</p></section>`;
+    cuerpo = `<section class="tj" data-tarjetas data-carril="${esc(t.carril)}"><p class="tj-persona">${frase}</p>${interruptor(t)}${antes}<p class="tj-vacio">${t.carril === "ratos" ? "No hay ratos libres pendientes." : "No tienes nada por resolver."}</p>${cfo}</section>`;
   } else {
     const indice = Math.min(t.indice, t.abiertas.length - 1);
     const c = { ...t, indice, simulacion: t.simulacion, etiquetaSim: t.etiquetaSim };
     const visibles = t.vista === "lista" ? t.abiertas : [t.abiertas[indice]];
     cuerpo = `<section class="tj" data-tarjetas data-carril="${esc(t.carril)}" data-vista="${esc(t.vista)}"><p class="tj-persona">${frase} · ${esc(cuenta(t.abiertas.length - avisos, avisos))}</p>${interruptor(t)}`
-      + `${antes ? `<div class="tj-baraja">${antes}</div>` : ""}<div class="tj-baraja">${visibles.map((x) => tarjeta(x, c)).join("")}</div>${paginador(c, t.abiertas.length)}</section>`;
+      + `${antes ? `<div class="tj-baraja">${antes}</div>` : ""}<div class="tj-baraja">${visibles.map((x) => tarjeta(x, c)).join("")}</div>${paginador(c, t.abiertas.length)}${cfo}</section>`;
   }
   return pagina({
     titulo: "Tus tarjetas", encabezado: "Tus tarjetas", aTarjetas: false, css: `${CSS_POR_DECIDIR}\n${CSS_TARJETAS}`, acuse: estado.acuse, huecos: estado.huecos,
-    cabecera: cabezaDePagina({ ceja: "", titulo: "Tus tarjetas", debajo: barra }), cuerpo: `${cuerpo}${caja(t.hogar)}<script src="${RUTAS.tarjetasJs}" defer></script>`,
+    cabecera: cabezaDePagina({ ceja: "", titulo: "Tus tarjetas", debajo: barra }), cuerpo: `${cuerpo}${caja(t.hogar, t.cfo, t.telefono && !t.cfo)}<script src="${RUTAS.tarjetasJs}" defer></script>`,
   });
 }
 
@@ -212,14 +216,18 @@ const CSS_TARJETAS = `.tj{display:grid;gap:var(--sp-3)}.tj-persona{margin:0;colo
 .tj-vacio{color:var(--t-suave)}
 .tj-caja{position:sticky;bottom:0;z-index:2;display:grid;gap:var(--sp-1);margin-top:var(--sp-4);padding:var(--sp-2) 0;background:var(--t-bg);border-top:1px solid var(--t-linea)}
 .tj-fila{display:flex;align-items:flex-start;gap:var(--sp-2)}.tj-fila form{margin:0}
-.tj-texto{display:flex;flex:1;gap:var(--sp-2);min-width:0}
-.tj-campo{flex:1;width:auto;min-width:0;height:48px;padding:0 var(--sp-3);border:1px solid var(--t-linea);border-radius:var(--r-2);background:var(--t-sup);color:var(--t-tinta);font:inherit}
+.tj-texto{display:flex;flex:1;flex-wrap:wrap;gap:var(--sp-2);min-width:0}
+.tj-texto [data-caja-preguntar]{flex:1 1 100%;width:auto}
+.tj-campo{flex:1 1 8rem;width:auto;min-width:0;height:48px;padding:0 var(--sp-3);border:1px solid var(--t-linea);border-radius:var(--r-2);background:var(--t-sup);color:var(--t-tinta);font:inherit}
 .tj-enviar{flex:none;width:auto;height:48px;padding:0 var(--sp-3);border:0;border-radius:var(--r-2);background:var(--t-acento);color:var(--t-sobre-acento);font:inherit;font-weight:600}
 .tj-caja [hidden]{display:none}
 .tj-clip details{position:relative}.tj-clip summary{display:flex;align-items:center;justify-content:center;width:48px;height:48px;list-style:none;cursor:pointer;border:1px solid var(--t-linea);border-radius:var(--r-2);background:var(--t-sup);color:var(--t-tinta)}
 .tj-clip summary::-webkit-details-marker{display:none}
 .tj-clip-panel{position:absolute;bottom:calc(100% + var(--sp-2));left:0;z-index:3;display:grid;gap:var(--sp-2);width:min(20rem,calc(100vw - 2rem));padding:var(--sp-3);border:1px solid var(--t-linea);border-radius:var(--r-3);background:var(--t-sup)}
 .tj-clip-panel label{display:grid;gap:var(--sp-1);font-size:var(--t-sm)}
+.tj-respuesta{display:block;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.tj-turno{display:grid;gap:var(--sp-1);min-width:0}
+.tj-previas>:not(summary){margin:var(--sp-2) 0 0;padding:0 var(--sp-3)}
 .tj-destino{margin:0;font-size:var(--t-xs);color:var(--t-suave)}
 .pd-subir{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--sp-2);margin:0}.pd-subir input[type=file]{max-width:100%;font-size:var(--t-sm)}
 .tj-hechas,.tj-personas{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-2)}

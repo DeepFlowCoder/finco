@@ -73,9 +73,11 @@ test("H13: cada pantalla se compone con quien mira y lo visible ES lo que el ser
   for (const [quien, rol] of [["pareja", "lectura"], ["pareja", "escritura"], ["titular", "escritura"]]) {
     const { login, lista } = await h.como(quien, rol);
     const permite = juez(login, lista);
-    for (const [metodo, ruta] of [['GET', RUTAS.cfo], ['POST', RUTAS.cfoModel], ['POST', RUTAS.semanaPreguntar]]) {
+    for (const [metodo, ruta] of [['GET', RUTAS.cfo], ['POST', RUTAS.cfoModel]]) {
       assert.equal((await h.pedir({ metodo, ruta })).codigo, 403, `the household entrance never serves ${ruta}`);
     }
+    // FC-Entry 115: the ask route is for whoever administers; the read and write roles of the same door are refused.
+    if (quien === "pareja") assert.equal((await h.pedir({ metodo: 'POST', ruta: RUTAS.semanaPreguntar })).codigo, 403, `${rol} never asks the CFO`);
     for (const p of PANTALLAS) {
       const r = await h.pedir(p);
       assert.equal(r.codigo, 200, `${quien}/${rol} ${p.ruta}`);

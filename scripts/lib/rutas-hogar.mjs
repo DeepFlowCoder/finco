@@ -170,7 +170,9 @@ export const CLASES_POR_RUTA = Object.freeze({
   [`POST ${RUTAS.semanaDeshacerGuardar}`]: "solo-capitan",
   [`GET ${RUTAS.cfo}`]: "solo-mac",
   [`POST ${RUTAS.cfoModel}`]: "solo-mac",
-  [`POST ${RUTAS.semanaPreguntar}`]: "solo-mac", // lanza `claude`: gasta la cuenta y manda totales a Anthropic (§asesor-A9)
+  // Launches `claude`: it spends the account and sends totals to Anthropic (§asesor-A9). The phone's message box asks through it for
+  // whoever administers (FC-Entry 115, which amends 108); the tab `GET /cfo` and the model choice stay the Mac's.
+  [`POST ${RUTAS.semanaPreguntar}`]: "solo-capitan",
   ["GET /comentarios"]: "lectura", // retiradas: sólo redirigen al tablero
   ["GET /comentarios/nuevo"]: "lectura",
   ["GET /comentarios/simular"]: "lectura",

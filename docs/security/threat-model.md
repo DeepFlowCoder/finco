@@ -132,9 +132,11 @@ Categories: **S** spoofing, **T** tampering, **R** repudiation, **I** informatio
 | T | An unattended run creates a proposal the person never asked for. Fixed in v1.12: the proposal tool is not offered in a junta run or a step-button run (`scripts/asesor-mcp.mjs`, `SIN_PROPONER`; `scripts/lib/asesor/consulta-cfo.mjs`). | The tool is removed from the list and refused on call. | Low. |
 | T | Household text steers the model. | The closed envelope above; the finance recognizers scan the typed question (`scripts/lib/asesor/compuerta.mjs`). | Low. |
 | S | A proposal's origin label is wrong. | Proposals are sealed with an HMAC over their fields (`scripts/lib/asesor/propuestas.mjs`). | Open. Spoofing in this door, in attribution only. |
-| D | A run loops and spends the allowance. | Caps of 60 envelopes a month and 8 per run (`scripts/asesor-mcp.mjs`, `scripts/lib/asesor/bitacora.mjs`). | Low. |
+| D | A run loops and spends the allowance. | Caps of 150 envelopes a month and 8 per run (`scripts/asesor-mcp.mjs`, `scripts/lib/asesor/bitacora.mjs`). | Low. |
 | E | A proposal is applied without the person. | Applying needs the person's own action in the terminal, or a solo-person route in the app (`scripts/lib/asesor/aplicar-propuesta.mjs`). | Low. |
 | R | None found. | Each run writes its bitacora line before its answer is emitted (`scripts/lib/asesor/bitacora.mjs`). | None. |
+| E | A phone asks the CFO, so a typed question and the totals leave for Anthropic on a phone session's word (FC-Entry 115). | `POST /semana/preguntar` is `solo-capitan` in the household door (`scripts/lib/rutas-hogar.mjs`): the write and read roles are refused and the page draws no «Preguntar» for them. Only the button «Preguntar» of the notice card sends; «Enviar» and the box's destination line send nothing. The phone drops the meeting and chip fields, so one press is one typed question. | Medium. A stolen session of the person who administers can spend the 150 envelopes of a month on questions of up to 400 characters; the cap, the recognizers and the audit line per envelope are unchanged. |
+| I | A question's answer or its receipt reaches another phone. | The chat state is kept in memory per browser session of the door (`scripts/lib/hogar-receptor.mjs`) and the thread dies after an hour without use. The tab `GET /cfo` and the model choice stay `solo-mac`. | Low. |
 
 ### Door 5: Update and signing
 

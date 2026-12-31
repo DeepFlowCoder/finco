@@ -1,7 +1,8 @@
 // The message box under «Tus tarjetas» (the captain's ask of FINC-369, part mensaje-y-subir). Intents:
 //   · a line that starts with an amount is an expense and goes through `/anotar/linea`; a line left «por revisar» is a card;
 //   · a closed catalog of function names opens the page; «cómo»/«dónde» plus a function answers with its name and a button;
-//   · a clear question gets the «ask in Tu CFO on the Mac» notice; anything else is sent nowhere and offers «Preguntar al CFO»;
+//   · a clear question gets the «ask in Tu CFO on the Mac» notice in the Mac's window (on the phone it gets the exit notice and its own
+//     «Preguntar», tested in tarjetas-cfo.test.mjs); anything else is sent nowhere and offers «Preguntar al CFO»;
 //   · no model is involved, no route changes class, and whoever does not administer sees no clip;
 //   · the box works with plain forms; the script only adds the destination line, from the server's own classifier.
 // Every household is the invented one of tests/fixtures/tablero-hogar.
@@ -20,7 +21,7 @@ import { guardarPersonas, abrirEnrolamiento } from "./hogar-disco.mjs";
 import { conHogar, desescapar } from "../../tests/herramientas/board-household.mjs";
 import { CUENTA_SINT } from "../../tests/herramientas/stubs-tablero.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
-import { clasificarMensaje, FUNCIONES_PARA_EL_NAVEGADOR, describirDestino, funcionDe } from "./app-local/mensaje.mjs";
+import { clasificarMensaje, FUNCIONES_PARA_EL_NAVEGADOR, describirDestino, funcionDe, botonesDeFunciones } from "./app-local/mensaje.mjs";
 import { JS_TARJETAS_CLIENTE } from "./app-local/tarjetas-cliente.mjs";
 import { conSubidaDePdf } from "./app-local/tarjetas.mjs";
 import { paginaTarjetas } from "./app-local/pantallas/tarjetas.mjs";
@@ -56,11 +57,20 @@ test("the destination line says where the text goes and in which household, befo
   assert.equal(describirDestino({ tipo: "funcion" }, "Plan", h), "Abre «Plan» · no se envía nada · Hogar de Capitán sintético");
   assert.equal(describirDestino({ tipo: "guia" }, "Tu semana", h), "Te dice cómo usar «Tu semana» · no se envía nada · Hogar de Capitán sintético");
   assert.equal(describirDestino({ tipo: "pregunta" }, "", h), "Es una pregunta: se hace en «Tu CFO», en la Mac · no se envía nada · Hogar de Capitán sintético");
+  assert.equal(describirDestino({ tipo: "pregunta" }, "", h, "te quedan 137 de 150 sobres este mes"),
+    "Es una pregunta para tu CFO: sólo sale a Anthropic si pulsas «Preguntar» y gasta sobres (te quedan 137 de 150 sobres este mes) · «Enviar» no manda nada · Hogar de Capitán sintético");
   assert.equal(describirDestino({ tipo: "nada" }, "", h), "No sale de aquí: no es un gasto, una función ni una pregunta clara · Hogar de Capitán sintético");
 });
 
+test("an answer's «» names become buttons only when they are functions of the closed catalog, once each and in order", () => {
+  assert.deepEqual(botonesDeFunciones("Abre «Plan» y luego «Ya lo pagué»; «plan» otra vez, y «Tu CFO» o «Cuenta inventada» no son funciones."),
+    [{ nombre: "Plan", ruta: RUTAS.presupuesto }, { nombre: "Ya lo pagué", ruta: RUTAS.pagos }]);
+  assert.deepEqual(botonesDeFunciones("Sin nombres entre comillas: plan y pagos."), []);
+  assert.deepEqual(botonesDeFunciones(undefined), []);
+});
+
 /** Runs the served script against a minimal page and returns the nodes it touched. */
-function correrScript({ valor = "" } = {}) {
+function correrScript({ valor = "", cfo, actualizar = false, conArchivo = true, sinCfo = false, nota: valorNota = "" } = {}) {
   const escuchas = new Map();
   const nodo = (extra = {}) => ({ addEventListener: (e, f) => escuchas.set(`${extra.id}:${e}`, f), ...extra });
   const texto = nodo({ id: "texto", value: valor });
@@ -68,17 +78,27 @@ function correrScript({ valor = "" } = {}) {
   const destino = nodo({ id: "destino", textContent: "" });
   const enviar = { textContent: "Enviar" };
   const preguntar = { hidden: true };
-  const caja = { dataset: { funciones: JSON.stringify(FUNCIONES_PARA_EL_NAVEGADOR), hogar: "Hogar de Capitán sintético", gasto: RUTAS.anotarLinea, mensaje: RUTAS.tarjetasMensaje },
+  const caja = { dataset: { funciones: JSON.stringify(FUNCIONES_PARA_EL_NAVEGADOR), hogar: "Hogar de Capitán sintético", ...(cfo ? { cfo } : {}), ...(sinCfo ? { sinCfo: "" } : {}), gasto: RUTAS.anotarLinea, mensaje: RUTAS.tarjetasMensaje },
     querySelector: (s) => ({ "form.tj-texto": form, "[data-caja-texto]": texto, "[data-caja-enviar]": enviar, "[data-caja-preguntar]": preguntar })[s] };
-  const nota = { value: "" };
+  const nota = { value: valorNota };
   let enviado = 0;
-  const pdf = { files: [{ name: "estado.pdf" }], hasAttribute: (a) => a === "data-con-nota", form: { querySelector: () => nota, requestSubmit: () => { enviado += 1; } }, addEventListener: (e, f) => escuchas.set(`pdf:${e}`, f) };
-  const documento = { querySelector: (s) => ({ "[data-caja]": caja, "[data-caja-destino]": destino, "[data-caja-texto]": texto })[s] ?? null, querySelectorAll: () => [pdf] };
-  vm.runInNewContext(JS_TARJETAS_CLIENTE, { document: documento, JSON });
+  const pdf = { files: conArchivo ? [{ name: "estado.pdf" }] : [], hasAttribute: (a) => a === "data-con-nota", form: { querySelector: () => nota, requestSubmit: () => { enviado += 1; } }, addEventListener: (e, f) => escuchas.set(`pdf:${e}`, f) };
+  const documento = { querySelector: (s) => ({ "[data-caja]": caja, "[data-caja-destino]": destino, "[data-caja-texto]": texto, "[data-actualizar]": actualizar ? {} : null })[s] ?? null, querySelectorAll: (s) => (s === "input[name=nota]" ? [nota] : [pdf]) };
+  let tic = null;
+  let recargas = 0;
+  let temporizadores = 0;
+  vm.runInNewContext(JS_TARJETAS_CLIENTE, { document: documento, JSON, setInterval: (f) => { tic = f; temporizadores += 1; }, location: { reload: () => { recargas += 1; } } });
   const escribir = (v) => { texto.value = v; escuchas.get("texto:input")(); };
-  const enviarForm = () => { let parado = false; escuchas.get("form:submit")({ preventDefault: () => { parado = true; } }); return parado; };
-  return { destino, form, enviar, preguntar, nota, escribir, enviarForm, elegirPdf: () => escuchas.get("pdf:change")(), enviados: () => enviado };
+  const enviarForm = (submitter) => { let parado = false; escuchas.get("form:submit")({ submitter, preventDefault: () => { parado = true; } }); return parado; };
+  return { tic: () => tic?.(), temporizadores: () => temporizadores, recargas: () => recargas, destino, form, enviar, preguntar, nota, escribir, enviarForm, elegirPdf: () => escuchas.get("pdf:change")(), enviados: () => enviado };
 }
+
+test("on the phone of whoever administers, the line under the box says a question leaves only on «Preguntar» and what is left", () => {
+  const p = correrScript({ cfo: "te quedan 137 de 150 sobres este mes" });
+  p.escribir("¿cuánto debo?");
+  assert.equal(p.destino.textContent, "Es una pregunta para tu CFO: sólo sale a Anthropic si pulsas «Preguntar» y gasta sobres (te quedan 137 de 150 sobres este mes) · «Enviar» no manda nada · Hogar de Capitán sintético");
+  assert.match(correrScript({ valor: "¿cuánto debo?" }).destino.textContent, /^Es una pregunta: se hace en «Tu CFO», en la Mac · no se envía nada/, "without the CFO the line is the old one");
+});
 
 test("the script shows the same line the server's classifier gives, sends an expense to /anotar/linea and offers the CFO button only for a line sent nowhere", () => {
   const p = correrScript();
@@ -96,6 +116,47 @@ test("the script shows the same line the server's classifier gives, sends an exp
   assert.equal(p.enviarForm(), true, "a line sent nowhere is not submitted");
   p.escribir("¿cuánto gasté?");
   assert.equal(p.enviarForm(), false, "a clear question is answered by the server's notice");
+});
+
+test("with the CFO on the phone, «Preguntar al CFO» is also offered for a function or a guide, and its own press is never cancelled", () => {
+  const p = correrScript({ cfo: "te quedan 137 de 150 sobres este mes" });
+  for (const linea of ["plan", "¿cómo anoto un gasto?", "blablá"]) {
+    p.escribir(linea);
+    assert.equal(p.preguntar.hidden, false, `${linea}: the explicit ask button shows`);
+    assert.equal(p.preguntar.formAction, RUTAS.tarjetasMensaje, `${linea}: it always posts to the box's own route`);
+    assert.equal(p.enviarForm(p.preguntar), false, `${linea}: pressing «Preguntar al CFO» submits`);
+  }
+  p.escribir("95 cafe");
+  assert.equal(p.preguntar.hidden, true, "an expense is never offered as a question");
+  const sin = correrScript();
+  sin.escribir("plan");
+  assert.equal(sin.preguntar.hidden, true, "without the CFO a function has no ask button");
+});
+
+test("a phone that cannot ask never shows «Preguntar al CFO», not even for a line sent nowhere", () => {
+  const p = correrScript({ sinCfo: true });
+  p.escribir("blablá");
+  assert.equal(p.preguntar.hidden, true);
+  const mac = correrScript();
+  mac.escribir("blablá");
+  assert.equal(mac.preguntar.hidden, false, "the Mac's box keeps the button");
+});
+
+test("a page that waits for the CFO reloads itself only with an empty box and no chosen file, so a draft is never lost", () => {
+  const limpia = correrScript({ actualizar: true, conArchivo: false });
+  limpia.tic();
+  assert.equal(limpia.recargas(), 1);
+  const conBorrador = correrScript({ actualizar: true, conArchivo: false, valor: "230 tac" });
+  conBorrador.tic();
+  assert.equal(conBorrador.recargas(), 0, "typed text stops the reload");
+  const conPdf = correrScript({ actualizar: true });
+  conPdf.tic();
+  assert.equal(conPdf.recargas(), 0, "a chosen PDF stops the reload");
+  const conNota = correrScript({ actualizar: true, conArchivo: false, nota: "estado de julio" });
+  conNota.tic();
+  assert.equal(conNota.recargas(), 0, "a PDF note typed before choosing the file stops the reload");
+  assert.equal(correrScript({ conArchivo: false }).temporizadores(), 0, "a page with no pending card installs no timer");
+  assert.equal(limpia.temporizadores(), 1);
 });
 
 test("choosing a PDF sends it at once, with what was typed in the box as its note", () => {
@@ -166,9 +227,10 @@ test("a clear question gets the notice that questions are asked in «Tu CFO» on
     assert.match(enMac.cuerpo, /Las preguntas se hacen en «Tu CFO», en la Mac/);
     assert.match(enMac.cuerpo, /no se envió nada a ningún modelo/);
     assert.match(enMac.cuerpo, new RegExp(`href="${RUTAS.cfo}">Abrir «Tu CFO»`));
+    // The phone's own notice needs its role and the audit trail; here the door gave neither, so nothing is offered and nothing leaves.
     const enTelefono = app({ via: "hogar" })("POST", RUTAS.tarjetasMensaje, { texto: "¿cuánto me queda este mes?" });
-    assert.match(enTelefono.cuerpo, /Las preguntas se hacen en «Tu CFO», en la Mac/);
-    assert.doesNotMatch(enTelefono.cuerpo, /Abrir «Tu CFO»/);
+    assert.doesNotMatch(enTelefono.cuerpo, /Abrir «Tu CFO»|action="\/semana\/preguntar"/);
+    assert.match(enTelefono.cuerpo, /no se envió nada a ningún modelo/);
   });
 });
 

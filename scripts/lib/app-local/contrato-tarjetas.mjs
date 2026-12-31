@@ -19,7 +19,18 @@ const ESPERAS = Object.freeze(["persona", "compartida", "por-asignar", "hogar"])
 
 const TIPOS_DE_RESPUESTA = Object.freeze(["guia", "pregunta", "nada"]);
 
+const ESTADOS_DEL_CFO = Object.freeze(["libre", "pendiente", "respuesta", "sin-modelo"]);
+
 const texto = (v) => typeof v === "string" && v.length > 0;
+
+/** The CFO's card of the phone: whoever may ask has its state, the phrase about the envelopes left and the buttons the answer earned. */
+function errorDelCfo(c) {
+  if (!c || typeof c !== "object" || !ESTADOS_DEL_CFO.includes(c.estado) || !texto(c.frase) || typeof c.revision !== "string") return "tarjetas:cfo-sin-forma";
+  if (c.estado === "pendiente" && typeof c.pregunta !== "string") return "tarjetas:cfo-sin-forma";
+  if (c.estado === "sin-modelo" && !(texto(c.motivo) && Array.isArray(c.botones))) return "tarjetas:cfo-sin-forma";
+  if (c.estado === "respuesta" && !(texto(c.turno?.pregunta) && texto(c.turno?.respuesta) && Array.isArray(c.botones) && c.recibo && typeof c.recibo === "object")) return "tarjetas:cfo-sin-forma";
+  return null;
+}
 
 function errorDeTarjeta(t, i) {
   const p = `tarjetas#${i}`;
@@ -45,6 +56,8 @@ export function erroresDeTarjetas(estado) {
     if (!ROLES_DE_HOGAR_APP.includes(t.rol)) e.push("tarjetas:rol");
     t.abiertas.forEach((x, i) => { const m = errorDeTarjeta(x, i); if (m) e.push(m); });
     if (t.mensaje !== undefined && (!TIPOS_DE_RESPUESTA.includes(t.mensaje?.tipo) || !texto(t.mensaje.titulo) || !texto(t.mensaje.cuerpo))) e.push("tarjetas:mensaje-sin-forma");
+    if (t.cfo != null) { const m = errorDelCfo(t.cfo); if (m) e.push(m); }
+    if (t.mensaje?.cfo !== undefined && errorDelCfo(t.mensaje.cfo)) e.push("tarjetas:cfo-sin-forma");
     if (t.recibidos !== undefined && (!Array.isArray(t.recibidos) || !t.recibidos.every((r) => texto(r?.archivo) && typeof r.ok === "boolean" && texto(r.linea)))) e.push("tarjetas:recibidos-sin-forma");
     t.hechas.forEach((h, i) => { if (![h?.id, h?.titulo].every(texto) || !texto(h?.quien)) e.push(`hechas#${i}:sin-forma`); });
   }

@@ -443,3 +443,30 @@ Rejected: a column on `estado_cuenta` (it widens the table every reader opens fo
 load such a month (the CFO loads only what the dry run calls an exact match).
 
 **GO:** the captain approved the mark's exact shape on a plan card before code (the app applied the card's recommended answer).
+
+## FC-Entry 115 — the CFO answers questions typed in the phone's message box, for whoever administers
+
+**Amends:** FC-Entry 108 («Tu CFO» is the local Mac owner's, «not … a household-phone feature») and the `solo-mac` class of
+`POST /semana/preguntar` (§asesor-A9). It opens a data exit to a phone, so it is its own decision (`§frontera-R0`).
+
+The message box of «Tus tarjetas» may ask the CFO. `POST /semana/preguntar` is `solo-capitan` in `rutas-hogar.mjs`: through the
+household door only the person with the administer role asks; the write role does not and the read role never does. The captain
+chose that scope («Solo quien administra el hogar») on the plan card of FINC-369; the write role would be `cotidiana` and needs a
+new decision. `GET /cfo` (the Mac's tab) and `POST /cfo/model` stay `solo-mac`: the phone reads the answer on «Tus tarjetas».
+
+What does not change: the envelope and what it may hold, the eleven tools of the CFO, the 150 envelopes a month and the 8 per run,
+the exit notice (the same text, from `cfo-words.mjs`) and the model's instructions. What the phone adds:
+
+- a question leaves only on the button «Preguntar» of a notice card, which shows the exit notice and the envelopes left first;
+  «Enviar» and the box's own button only lead to that card, and the line under the box says so while the person types;
+- the phone's request carries the typed question only: the meeting and suggestion fields are dropped at the door, so a forged form
+  cannot run the weekly meeting (up to 8 envelopes) from a phone;
+- each answer's receipt names what it consulted, the envelopes it spent (one per tool answer with data, up to 8 a run) and the
+  envelopes left of 150;
+- names the answer puts between «» become buttons only when they are functions of the message box's closed catalog (`mensaje.mjs`);
+- when the model does not answer or the envelopes run out the box says so and keeps guiding without a model;
+- the chat state lives in memory per browser session of the door, and the thread dies after an hour without use.
+
+This part adds no tool (the part that connects the CFO to the cards does) and no test calls a real model.
+
+**GO:** the captain chose `cfo_telefono` = capitan on the plan card of FINC-369 and approved building this part, before code.
