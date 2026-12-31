@@ -11,7 +11,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { inventario, tomarHogar } from "./hogar-copia.mjs";
 import { volumeWorkRoot } from "./volumen-estado.mjs";
 import { raizHogar } from "./hogar-unidad.mjs";
-import { cerrarRecibosPendientes } from "./recibos-hogar.mjs";
+import { cerrarRecibosPendientes, contextoDeHogar, exigirDestinosDelHogar, tipoDeclarado } from "./recibos-hogar.mjs";
 import { MAXIMO_ARCHIVO, abrirZip, escribirZip } from "./datos-zip.mjs";
 import {
   FORMATO, LIBRO, MANIFIESTO, abrirCopiaDeLibro, archivosIguales, carpetaSincronizada, copiarLibroFijo, exigirCarpetasReales, exigirNombresDeVuelta, exigirTamanos, falloDatos, huellaDeArchivo, huellaDelLibro,
@@ -106,18 +106,28 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
       catch (e) { throw e.codigo === "carpeta-escritura-en-curso" ? falloDatos("datos-escritura-en-curso", MENSAJE_ESCRITURA) : e; }
     }
     exigirCarpetasReales(raiz);
+    // Under the lock, before the first effect: the household is still the generation this export chose and, for a shared book, every
+    // file it will open is that generation's own and reached by no link.
+    if (raizHogar(instalacion) !== raiz) throw CAMBIO();
+    const pendiente = (e) => {
+      if (e?.motivo === "recibos-por-verificar" || e?.motivo === "hogar-fuera-de-raiz" || e?.motivo === "tipo-de-hogar-ilegible") return falloDatos("datos-recibo-pendiente", "Un recibo del libro compartido quedó a medias y no pude verificarlo. No se exportó nada.");
+      if (e?.motivo === "recuperacion-sin-registro") return falloDatos("datos-recuperacion-sin-registro", "Cerré un recibo del libro compartido pero no pude anotarlo. Repite la exportación.");
+      return e;
+    };
+    try {
+      const propio = contextoDeHogar(instalacion);
+      // An unreadable kind is judged by the closer below, which refuses only when a staged receipt is there.
+      let tipo = null;
+      try { tipo = tipoDeclarado(propio.dirConfig); } catch { tipo = null; }
+      if (tipo === "libro-compartido") exigirDestinosDelHogar(propio);
+    } catch (e) { throw pendiente(e); }
     const libro = libroParaExportar(raiz, descarte, ganchos.libro);
     // A shared book's save cut off between its commit and its receipt's name is closed before any file is listed, judged by the
-    // fixed copy of the ledger this export just made and not by the live one, with the same physical checks the book makes.
-    if (libro) {
-      try {
-        cerrarRecibosPendientes({ base: instalacion, dirDatos: join(raiz, "data"), dirConfig: join(raiz, "config"), abrir: () => abrirCopiaDeLibro(libro.ruta, { readOnly: true }) });
-      } catch (e) {
-        if (e?.motivo === "recibos-por-verificar" || e?.motivo === "hogar-fuera-de-raiz") throw falloDatos("datos-recibo-pendiente", "Un recibo del libro compartido quedó a medias y no pude verificarlo. No se exportó nada.");
-        if (e?.motivo === "recuperacion-sin-registro") throw falloDatos("datos-recuperacion-sin-registro", "Cerré un recibo del libro compartido pero no pude anotarlo. Repite la exportación.");
-        throw e;
-      }
-    }
+    // fixed copy of the ledger this export just made and not by the live one; the whole set of receipts its expenses name must
+    // then be in the household, or nothing is handed over.
+    try {
+      cerrarRecibosPendientes({ base: instalacion, dirDatos: join(raiz, "data"), dirConfig: join(raiz, "config"), completo: true, abrir: () => { if (!libro) throw new Error("sin-libro"); return abrirCopiaDeLibro(libro.ruta, { readOnly: true }); } });
+    } catch (e) { throw pendiente(e); }
     const lista = listarHogar(raiz, inventario);
     lista.delete(LIBRO);
     // Same bounds and same names as the importer applies, checked BEFORE any file is read: finco never writes a zip it would refuse.

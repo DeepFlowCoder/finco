@@ -1,7 +1,7 @@
 // Intent: the acts of the household kind «Libro compartido»: each simulates, then saves with one judge; a refusal writes
 // nothing; a repeated or stale save changes nothing; nothing is deleted; the history keeps what each correction replaced.
 // Invented household: three siblings and an observer in the household's list.
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { chmodSync, mkdtempSync, renameSync, rmSync, readFileSync, statSync, existsSync, readdirSync, writeFileSync, mkdirSync, copyFileSync, symlinkSync } from "node:fs";
@@ -23,6 +23,10 @@ import { tomarCandados, raizDeCandados } from "./candado-escritura.mjs";
 import { retainedPath } from "./volumen-estado.mjs";
 import { esRetenido } from "./hogar-retenido.mjs";
 import { excluida } from "./datos-hogar.mjs";
+
+// The locks a killed child leaves behind live in this suite's own root and go with it; an inherited root is never touched.
+process.env.FC_CANDADOS_RAIZ = mkdtempSync(join(tmpdir(), "libro-candados-"));
+after(() => rmSync(process.env.FC_CANDADOS_RAIZ, { recursive: true, force: true }));
 
 const MIGRACIONES = fileURLToPath(new URL("../../db/migrations", import.meta.url));
 const LISTA = [{ persona: "titular", login: "ana@ejemplo.test", rol: "capitan" }, { persona: "hermana", login: "beto@ejemplo.test", rol: "escritura" },
@@ -819,20 +823,19 @@ function guardadoCortado(l) {
 }
 const notas = (l) => readFileSync(join(l.ctx.dirDatos, "invocaciones-escritura.log"), "utf8").trim().split("\n").map((x) => JSON.parse(x));
 
-test("a save killed between its commit and its receipt's name is closed by the first read, simulation or save, and the recovery is the household's, written once", async () => {
+test("a save killed between its commit and its receipt's name is closed by the first read, simulation or save (a save with an older confirmation is refused after the recovery), and the recovery is the household's, written once", async () => {
   for (const via of ["leer", "simular", "aplicar"]) {
     const l = libro();
     try {
+      // The confirmation a person holds from before the cut: it is the first thing the save after the cut meets.
+      const dora = { acto: "persona-anadir", nombre: "Dora" }, previa = simular(l.ctx, ADMIN, dora);
       const { g, final, filas } = guardadoCortado(l);
       if (via === "leer") leerLibro(l.ctx, ADMIN);
-      if (via === "simular") assert.ok(simular(l.ctx, ADMIN, { acto: "persona-anadir", nombre: "Dora" }).ok);
-      if (via === "aplicar") {
-        const acto = { acto: "persona-anadir", nombre: "Dora" };
-        assert.ok(aplicar(l.ctx, ADMIN, acto, simular(l.ctx, ADMIN, acto).token).ok, "the first save after the cut goes through with no earlier simulation of its own taken after it");
-      }
+      if (via === "simular") assert.ok(simular(l.ctx, ADMIN, dora).ok);
+      if (via === "aplicar") assert.deepEqual(aplicar(l.ctx, ADMIN, dora, previa.token), { ok: false, motivo: "simulacion-caducada" }, "the cut save moved the history, so the old confirmation is stale");
       assert.deepEqual(readFileSync(final), PDF, via);
       assert.equal(existsSync(parcialDe(l, g)), false, via);
-      assert.equal(filasHistorial(l), filas + (via === "aplicar" ? 1 : 0), `${via}: the recovery adds no history row`);
+      assert.equal(filasHistorial(l), filas, `${via}: neither the recovery nor the stale refusal adds a history row`);
       const rec = notas(l).filter((f) => f.acto === "libro-compartido-recuperar");
       assert.equal(rec.length, 1, `${via}: one note`);
       assert.deepEqual([rec[0].quien, rec[0].dispositivo, rec[0].via, rec[0].escrito], ["hogar", "hogar", "hogar", true], `${via}: the household's own effect, not the person's`);
@@ -894,6 +897,32 @@ test("a household of finances is never recovered: a staged file in its receipts 
     assert.deepEqual(readFileSync(parcial), PDF, "the refusal to read left it as it was");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("recovery needs the kind to say «libro-compartido» AND a started book: finances with an old book identity, a missing kind and a shared kind with no book each keep the staged file, and the last one refuses", conLibro((l) => {
+  const { g } = guardadoCortado(l);
+  const cerrar = () => cerrarRecibosPendientes({ base: l.dir, dirDatos: l.ctx.dirDatos, dirConfig: l.ctx.dirConfig, abrir: () => abrirLedgerLectura(l.ctx.rutaLibro) });
+  const tipo = join(l.ctx.dirConfig, "tipo-hogar.json");
+  fijarTipo(l.ctx.dirConfig, "finanzas");
+  assert.equal(cerrar(), 0);
+  rmSync(tipo);
+  assert.equal(cerrar(), 0);
+  assert.ok(existsSync(parcialDe(l, g)), "the identity row alone never authorizes touching the file");
+  fijarTipo(l.ctx.dirConfig, "libro-compartido");
+  // The expense row that names the receipt is gone from the ledger the recovery judges by: it must not read as an orphan.
+  assert.throws(() => cerrarRecibosPendientes({ base: l.dir, dirDatos: l.ctx.dirDatos, dirConfig: l.ctx.dirConfig, abrir: () => { const d = new DatabaseSync(":memory:"); d.exec("CREATE TABLE lc_gasto (recibo_sha256 TEXT, recibo_ruta TEXT)"); return d; } }), { motivo: "recibos-por-verificar" });
+  assert.ok(existsSync(parcialDe(l, g)), "a ledger with no started book proves nothing");
+}));
+
+test("a disk failure on a later staged file still leaves the note of the file that was closed before it, and the failure is not hidden", conLibro((l) => {
+  const dirRecibos = join(l.ctx.dirDatos, "libro/recibos");
+  mkdirSync(dirRecibos, { recursive: true });
+  const parciales = ["uno", "dos"].map((x) => { const b = Buffer.concat([PDF, Buffer.from(x)]); return join(dirRecibos, `.parcial-${createHash("sha256").update(b).digest("hex")}.pdf`); }).sort();
+  for (const p of parciales) writeFileSync(p, PDF);
+  // The second file vanishes after the folder was listed: its inspection fails with a disk error, the first was already closed.
+  assert.throws(() => cerrarRecibosPendientes({ base: l.dir, dirDatos: l.ctx.dirDatos, dirConfig: l.ctx.dirConfig, abrir: () => { rmSync(parciales[1]); return abrirLedgerLectura(l.ctx.rutaLibro); } }), { code: "ENOENT" });
+  assert.equal(existsSync(parciales[0]), false, "the first was closed");
+  assert.equal(notas(l).filter((f) => f.acto === "libro-compartido-recuperar").length, 1, "and the closing was written down");
+}));
 
 test("a staged file whose hash is named by another path is not published as that expense's receipt: it is kept and the act refused", conLibro((l) => {
   const { g } = guardadoCortado(l);

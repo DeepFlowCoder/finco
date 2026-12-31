@@ -63,16 +63,27 @@ export function exigirAppCerrada(raiz) {
   }
 }
 
-/** Acquire the household locks together or refuse without waiting. */
-export function tomarHogar(raices, acto, { restauracion = true } = {}) {
+/** The files a household operation locks: where the household lives now, and what stays with the installation. */
+function rutasDeCandados(raices, restauracion) {
   // The household's files are locked where they live now (its generation, for a unit install); what stays with the
   // installation, in `<raiz>/data`.
-  const rutas = raices.flatMap((r) => [
+  return raices.flatMap((r) => [
     ...[...ARCHIVOS_RESTAURABLES, "estados_cuenta"].map((f) => join(raizHogar(r), "data", f)),
     // An import into a unit household copies no restore point and makes its own (which takes this lock itself).
     ...(restauracion ? [join(dirRetenidaDeInstalacion(r, "restauracion"), "restauracion")] : []),
     join(r, "data", "version-instalada.json"),
   ]);
+}
+
+/**
+ * Clears the locks a shared-book save killed halfway left behind (that act's own only, and only with its owner dead), for
+ * an operation that must act before it can take the household's locks, such as the move to a unit household.
+ */
+export function liberarEscritorMuerto(raices) { return retirarHuerfanosDelLibro(rutasDeCandados(raices, true)); }
+
+/** Acquire the household locks together or refuse without waiting. */
+export function tomarHogar(raices, acto, { restauracion = true } = {}) {
+  const rutas = rutasDeCandados(raices, restauracion);
   let candado;
   const tomar = () => tomarCandados(rutas, autorDeEscritura({ acto }));
   try {

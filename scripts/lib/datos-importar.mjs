@@ -13,9 +13,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, statfsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
-import { copiarYCotejar, inventario, tomarHogar } from "./hogar-copia.mjs";
+import { copiarYCotejar, inventario, liberarEscritorMuerto, tomarHogar } from "./hogar-copia.mjs";
 import { exportarDatos } from "./datos-exportar.mjs";
-import { completarRecibosDeLaCopia } from "./recibos-hogar.mjs";
+import { verificarRecibosDelLibro } from "./recibos-hogar.mjs";
 import { MAXIMO_ARCHIVO, MAXIMO_TOTAL, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG, abrirZip } from "./datos-zip.mjs";
 import {
   CARPETAS_DEL_HOGAR, CARPETA_DE_ANTES, FORMATO, LIBRO, MANIFIESTO, REGISTRO_DE_IMPORTACION, abrirCopiaDeLibro, archivosIguales, canonica, carpetaSincronizada, conteosDelLibro, copiarLibroFijo, esLibro,
@@ -202,6 +202,40 @@ function cotejarHuellas(fuente) {
   }
 }
 
+/** The receipt paths the ledger's expenses name; none when it has no shared book. */
+function recibosNombrados(db) {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'lc_gasto'").get()) return [];
+  return db.prepare("SELECT DISTINCT recibo_ruta FROM lc_gasto WHERE recibo_ruta IS NOT NULL").all().map((f) => f.recibo_ruta);
+}
+
+/**
+ * A folder that a shared-book save cut off after its commit holds the receipt only as `.parcial-<sha256>.<ext>`, which the
+ * folder inventory leaves out. When the ledger names that receipt, its final name is not in the folder and the staged file
+ * hashes to it, the file joins the source under its final name, so the summary, the bounds, the seal and the comparison of the
+ * copy all count it. The source stays as it is; nothing else staged is counted.
+ */
+function incorporarRecibosPendientes(fuente, libro) {
+  if (fuente.tipo === "zip" || fuente.manifiesto || !libro?.recibos.length) return;
+  fuente.pendientes = new Map();
+  for (const ruta of libro.recibos) {
+    const m = /^libro\/recibos\/([0-9a-f]{64})\.(pdf|jpg|png)$/.exec(ruta);
+    const rel = `data/${ruta}`;
+    if (!m || fuente.archivos.has(rel)) continue;
+    const staged = join(fuente.base, "data", "libro", "recibos", `.parcial-${m[1]}.${m[2]}`);
+    let st;
+    try { st = lstatSync(staged); } catch { continue; }
+    if (!st.isFile()) continue;
+    const total = [...fuente.archivos.values()].reduce((n, f) => n + f.bytes, st.size);
+    if (st.size > MAXIMO_ARCHIVO || total > MAXIMO_TOTAL) throw falloDatos("datos-demasiado-grande", "Lo que elegiste es demasiado grande para importarlo con seguridad. No se importó nada.");
+    let bytes;
+    try { bytes = leerRegular(staged, MAXIMO_ARCHIVO, fuente.base); } catch { continue; }
+    if (bytes.length !== st.size || huellaDeArchivo(bytes) !== m[1]) continue;
+    fuente.archivos.set(rel, { bytes: bytes.length, modo: 0o600, leer: () => leerRegular(staged, MAXIMO_ARCHIVO, fuente.base) });
+    fuente.huellas.set(rel, m[1]);
+    fuente.pendientes.set(rel, staged);
+  }
+}
+
 /** Checks the source's ledger on a scratch copy in the temp folder: healthy and not newer than this code. */
 function juzgarLibro(fuente, scratch) {
   const f = fuente.archivos.get(LIBRO);
@@ -220,7 +254,7 @@ function juzgarLibro(fuente, scratch) {
       const m = migracionesDelLibro(db);
       const conocidas = new Set(migracionesDelCodigo());
       if (m.nombres.some((n) => !conocidas.has(n))) throw falloDatos("datos-libro-nuevo", "El libro de ese origen es de una versión de finco más nueva que ésta: actualiza finco y repite. No se importó nada.");
-      return { migraciones: m.n, ultima: m.ultima, numero: m.ultima ? m.ultima.slice(0, 4) : null, pendientes: migracionesDelCodigo().filter((n) => !m.nombres.includes(n)).length, conteos: conteosDelLibro(db), huella: huellaDelLibro(db) };
+      return { migraciones: m.n, ultima: m.ultima, numero: m.ultima ? m.ultima.slice(0, 4) : null, pendientes: migracionesDelCodigo().filter((n) => !m.nombres.includes(n)).length, conteos: conteosDelLibro(db), huella: huellaDelLibro(db), recibos: recibosNombrados(db) };
     } finally { db.close(); }
   } finally { rmSync(descarte, { recursive: true, force: true }); }
 }
@@ -306,6 +340,7 @@ function juzgar({ origen, raiz }) {
   try {
     cotejarHuellas(fuente);
     const libro = juzgarLibro(fuente, volumeWorkRoot(raiz, tmpdir()));
+    incorporarRecibosPendientes(fuente, libro);
     const resumen = resumenDe(fuente, libro);
     const enUso = hogarEnUso(raiz);
     return { fuente, libro, resumen, enUso, sello: sellar(fuente, enUso, resumen) };
@@ -442,6 +477,8 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
         if (previo.sello !== sello) throw falloDatos("datos-cambio-origen", "Lo que elegiste, o lo que ya tienes en finco, cambió desde que lo viste: vuelve a elegirlo. No se importó nada.");
         exigirEspacio(raiz, previo.resumen, previo.enUso);
       } finally { previo.fuente.cerrar(); }
+      // A shared-book save killed halfway holds locks the move would otherwise wait on: only that act's own, dead-owner ones go.
+      liberarEscritorMuerto([raiz]);
       migrarHogar(raiz);
     }
     // One exclusion from the first look to the swap: the zip of what exists, the copy and the replacement see one household.
@@ -487,6 +524,13 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     }
     // A generation holds all three folders, even the ones the source did not bring.
     for (const n of CARPETAS_DEL_HOGAR) mkdirSync(join(hogar, n), { recursive: true, mode: 0o700 });
+    // A receipt that was only staged in the source is installed from the bytes read and verified here, as a private file.
+    for (const [rel, staged] of fuente.pendientes ?? []) {
+      const bytes = leerRegular(staged, MAXIMO_ARCHIVO, fuente.base);
+      if (huellaDeArchivo(bytes) !== fuente.huellas.get(rel)) throw falloDatos("datos-no-coincide", "La copia no quedó igual al origen: no la uso. No se cambió nada.");
+      mkdirSync(dirname(join(hogar, rel)), { recursive: true, mode: 0o700 });
+      writeFileSync(join(hogar, rel), bytes, { flag: "wx", mode: 0o600 });
+    }
     const preparados = listarHogar(hogar, inventario);
     const esperados = [...fuente.archivos.keys()].filter((r) => r !== "perfiles.json");
     if (preparados.size !== esperados.length) throw falloDatos("datos-no-coincide", "La copia no quedó igual al origen: no la uso. No se cambió nada.");
@@ -530,11 +574,10 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
           throw falloDatos("datos-libro-invalido", "El libro que se instalaría no pasa la comprobación. No se cambió nada.");
         }
       } finally { d.close(); }
-      // The ledger names every receipt by hash and path: each must be in the copy, rescued from a staged file of a folder source
-      // when the save that wrote it was cut off, or the copy is not activated.
+      // The ledger names every receipt by hash and path: each must be in the copy with those bytes, or the copy is not activated.
       const r = abrirCopiaDeLibro(ledgerNuevo, { readOnly: true });
-      try { completarRecibosDeLaCopia(r, join(hogar, "data"), fuente.tipo === "zip" ? null : join(fuente.base, "data")); } catch (e) {
-        if (e?.motivo === "recibos-por-verificar") throw falloDatos("datos-recibo-pendiente", "Un recibo del libro compartido quedó a medias en lo que elegiste y no pude verificarlo. No se importó nada.");
+      try { verificarRecibosDelLibro(r, join(hogar, "data")); } catch (e) {
+        if (e?.motivo === "recibos-por-verificar") throw falloDatos("datos-recibo-pendiente", "Un recibo del libro compartido no está completo en lo que elegiste y no pude verificarlo. No se importó nada.");
         throw e;
       } finally { r.close(); }
     }

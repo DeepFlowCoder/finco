@@ -4,8 +4,8 @@
 // Invented household in temp folders; no real data.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openLedger, migrate, abrirLedgerLectura } from "./lib/ledger.mjs";
@@ -13,7 +13,9 @@ import { MIGRACIONES_DEL_CODIGO } from "./lib/guardia-esquema.mjs";
 import { abrirZip } from "./lib/datos-zip.mjs";
 import { exportarDatos } from "./lib/datos-exportar.mjs";
 import { importarDatos, inspeccionarOrigen } from "./lib/datos-importar.mjs";
-import { migrarHogar } from "./lib/hogar-unidad.mjs";
+import { cambiarPuntero, dirDeGeneracion, leerPuntero, migrarHogar, raizHogar } from "./lib/hogar-unidad.mjs";
+import { tomarCandados } from "./lib/candado-escritura.mjs";
+import { listaDelHogar, registroDelHogar } from "./lib/recibos-hogar.mjs";
 import { aplicar, simular, iniciarLibro, leerLibro, contextoDelHogar } from "./lib/libro-disco.mjs";
 import { saldos } from "./lib/libro-cuentas.mjs";
 import { guardarYMorir } from "../tests/herramientas/guardado-matado.mjs";
@@ -99,9 +101,12 @@ test("a populated shared book exported from one household and imported into anot
 });
 
 /** A household with a shared book, three people and one expense with its receipt; the receipt's file name and bytes are returned. */
-function casaConGasto({ matar = false } = {}) {
-  const dir = casa(), ctx = contextoDelHogar(dir);
-  iniciarLibro(ctx, ADMIN);
+function casaConGasto({ matar = false, unidad = false } = {}) {
+  const dir = casa();
+  iniciarLibro(contextoDelHogar(dir), ADMIN);
+  // A household that is a unit keeps its files in a generation; the context is read again once it is one.
+  if (unidad) migrarHogar(dir);
+  const ctx = contextoDelHogar(dir);
   mkdirSync(ctx.dirHogar, { recursive: true, mode: 0o700 });
   writeFileSync(join(ctx.dirHogar, "personas.json"), JSON.stringify(LISTA), { mode: 0o600 });
   for (const p of LISTA) { const a = { acto: "persona-anadir", nombre: p.nombre, persona_hogar: `${p.persona}:${p.login}` }; assert.ok(aplicar(ctx, ADMIN, a, simular(ctx, ADMIN, a).token).ok); }
@@ -200,4 +205,113 @@ test("a folder source whose save was killed before the receipt's name is importe
   migrarHogar(otro);
   await assert.rejects(importarDatos({ origen: dañado.dir, raiz: otro, ahora: AHORA, comprobarApp: () => {}, sello: inspeccionarOrigen({ origen: dañado.dir, raiz: otro }).sello }), { codigo: "datos-recibo-pendiente" });
   assert.equal(readFileSync(dañado.parcial, "utf8"), "bytes a medias", "the only copy is kept");
+});
+
+/** Reads one entry of a zip as bytes. */
+const leerEntrada = (zip, nombre) => { const z = abrirZip(zip); try { return z.leer(z.entradas.find((e) => e.nombre === nombre)); } finally { z.cerrar(); } };
+const ledgerDelZip = (zip) => {
+  const ruta = join(casa(), "ledger-del-zip.sqlite");
+  writeFileSync(ruta, leerEntrada(zip, "data/base_datos/ledger.sqlite"));
+  return ruta;
+};
+
+test("the first export after a kill, in a household that is a unit, carries the expense row and the receipt's bytes inside the zip, notes the recovery only in the installation's retained log, and leaves the neighbour and the list of people alone", async () => {
+  const a = casaConGasto({ matar: true, unidad: true });
+  const vecino = casaConGasto({ unidad: true });
+  renameSync(vecino.final, vecino.parcial);
+  const zip = join(casa(), "a.zip");
+  await exportarDatos({ raiz: a.dir, destino: zip, ahora: AHORA });
+  const d = abrirLedgerLectura(ledgerDelZip(zip));
+  try { assert.deepEqual(d.prepare("SELECT recibo_sha256, recibo_ruta FROM lc_gasto").all().map((f) => ({ ...f })), [{ recibo_sha256: a.sha, recibo_ruta: `libro/recibos/${a.sha}.pdf` }]); } finally { d.close(); }
+  assert.deepEqual(leerEntrada(zip, `data/libro/recibos/${a.sha}.pdf`), PDF, "the bytes are inside the copy");
+  const registro = registroDelHogar(a.ctx.dirDatos);
+  assert.notEqual(registro, join(a.ctx.dirDatos, "invocaciones-escritura.log"), "the log is kept with the installation, not in the generation");
+  assert.equal(existsSync(join(a.ctx.dirDatos, "invocaciones-escritura.log")), false, "no decoy log beside the book");
+  assert.equal(readFileSync(registro, "utf8").split("\n").filter((l) => l.includes("libro-compartido-recuperar")).length, 1);
+  assert.deepEqual(readFileSync(vecino.parcial), PDF, "the other household was not recovered by this export");
+  // The same dead writer held the list of people's lock too: changing or revoking a role is not blocked afterwards.
+  tomarCandados([listaDelHogar(a.ctx)], { quien: "titular", dispositivo: "mac" }).liberar();
+});
+
+test("an export hands over a shared book only when every receipt its expenses name is there: a final file that is gone, a book that is gone and a kind that cannot be read refuse with no zip", async () => {
+  const sinArchivo = casaConGasto();
+  rmSync(sinArchivo.final);
+  const z1 = join(casa(), "z1.zip");
+  await assert.rejects(exportarDatos({ raiz: sinArchivo.dir, destino: z1, ahora: AHORA }), { codigo: "datos-recibo-pendiente" });
+  assert.equal(existsSync(z1), false);
+
+  const sinLibro = casaConGasto();
+  rmSync(sinLibro.ctx.rutaLibro);
+  const z2 = join(casa(), "z2.zip");
+  await assert.rejects(exportarDatos({ raiz: sinLibro.dir, destino: z2, ahora: AHORA }), { codigo: "datos-recibo-pendiente" });
+  assert.equal(existsSync(z2), false);
+
+  const ilegible = casaConGasto();
+  renameSync(ilegible.final, ilegible.parcial);
+  writeFileSync(join(ilegible.ctx.dirConfig, "tipo-hogar.json"), "{no es json");
+  const z3 = join(casa(), "z3.zip");
+  await assert.rejects(exportarDatos({ raiz: ilegible.dir, destino: z3, ahora: AHORA }), { codigo: "datos-recibo-pendiente" });
+  assert.deepEqual(readFileSync(ilegible.parcial), PDF, "an unreadable kind keeps the staged file");
+});
+
+test("a household that declares finances, even with an old book identity in its ledger, keeps its staged file and is exported as before; a kind that is only missing does too", async () => {
+  for (const tipo of ["finanzas", null]) {
+    const f = casaConGasto();
+    renameSync(f.final, f.parcial);
+    if (tipo) writeFileSync(join(f.ctx.dirConfig, "tipo-hogar.json"), JSON.stringify({ tipo }) + "\n"); else rmSync(join(f.ctx.dirConfig, "tipo-hogar.json"));
+    const zip = join(casa(), "f.zip");
+    await exportarDatos({ raiz: f.dir, destino: zip, ahora: AHORA });
+    assert.deepEqual(readFileSync(f.parcial), PDF, `${tipo}: untouched`);
+    assert.ok(!entradas(zip).some((r) => r.includes(".parcial-")));
+    assert.equal(existsSync(registroDelHogar(f.ctx.dirDatos)) && readFileSync(registroDelHogar(f.ctx.dirDatos), "utf8").includes("recuperar"), false, `${tipo}: no recovery was noted`);
+  }
+});
+
+test("an export that finds the household moved to another generation after it chose its folders refuses before any effect", async () => {
+  const a = casaConGasto({ unidad: true });
+  renameSync(a.final, a.parcial);
+  const zip = join(casa(), "a.zip");
+  const cambiar = () => {
+    const nueva = randomUUID();
+    cpSync(dirDeGeneracion(a.dir, leerPuntero(a.dir)), dirDeGeneracion(a.dir, nueva), { recursive: true });
+    cambiarPuntero(a.dir, nueva);
+    return false;
+  };
+  const antes = readdirSync(join(a.dir, "hogares")).length;
+  await assert.rejects(exportarDatos({ raiz: a.dir, destino: zip, ahora: AHORA, sincroniza: cambiar }), { codigo: "datos-cambio-en-curso" });
+  assert.equal(existsSync(zip), false);
+  assert.equal(readdirSync(join(a.dir, "hogares")).length, antes + 1);
+  assert.deepEqual(readFileSync(join(dirDeGeneracion(a.dir, leerPuntero(a.dir)), "data/libro/recibos", `.parcial-${a.sha}.pdf`)), PDF, "the new generation was not recovered either");
+});
+
+test("an import over a household that still keeps its folders in the original layout, whose shared-book writer was killed, saves the previous household first, receipt included", async () => {
+  const destino = casaConGasto({ matar: true });
+  const fuente = casaConGasto();
+  const zip = join(casa(), "fuente.zip");
+  await exportarDatos({ raiz: fuente.dir, destino: zip, ahora: AHORA });
+  const r = await importarDatos({ origen: zip, raiz: destino.dir, ahora: AHORA, comprobarApp: () => {}, sello: inspeccionarOrigen({ origen: zip, raiz: destino.dir }).sello });
+  assert.ok(r.antes, "the previous household was saved before it was replaced");
+  assert.ok(entradas(r.antes).includes(`data/libro/recibos/${destino.sha}.pdf`), "the saved copy carries the expense's receipt");
+  assert.ok(leerLibro(contexto(destino.dir), ADMIN).gastos.length >= 1);
+});
+
+test("a folder source cut off before the receipt's name counts that receipt like any other file, installs it as a private file with the verified bytes, and the source stays as it was", async () => {
+  const cortada = casaConGasto({ matar: true });
+  const cerrada = join(casa(), "cerrada");
+  cpSync(cortada.dir, cerrada, { recursive: true });
+  renameSync(join(cerrada, "data/libro/recibos", `.parcial-${cortada.sha}.pdf`), join(cerrada, "data/libro/recibos", `${cortada.sha}.pdf`));
+  const destino = casa();
+  const db = openLedger(join(destino, "data/base_datos/ledger.sqlite")); migrate(db, MIGRACIONES_DEL_CODIGO); db.close();
+  migrarHogar(destino);
+  const vista = inspeccionarOrigen({ origen: cortada.dir, raiz: destino });
+  const igual = inspeccionarOrigen({ origen: cerrada, raiz: destino });
+  assert.equal(vista.archivos, igual.archivos, "the summary counts the receipt");
+  assert.equal(vista.bytes, igual.bytes);
+  const antesOrigen = readdirSync(join(cortada.ctx.dirDatos, "libro/recibos")).sort();
+  const r = await importarDatos({ origen: cortada.dir, raiz: destino, ahora: AHORA, comprobarApp: () => {}, sello: vista.sello });
+  assert.equal(r.archivos, vista.archivos, "the result counts what was installed");
+  const instalado = join(contexto(destino).dirDatos, "libro/recibos", `${cortada.sha}.pdf`);
+  assert.deepEqual(readFileSync(instalado), PDF);
+  assert.equal(statSync(instalado).mode & 0o777, 0o600);
+  assert.deepEqual(readdirSync(join(cortada.ctx.dirDatos, "libro/recibos")).sort(), antesOrigen, "the source folder is intact");
 });

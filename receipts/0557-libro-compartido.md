@@ -46,7 +46,12 @@ Each break was made once on a copy of the code and the named test failed; the co
 - the close of cut-off receipts removed from the household's open, read and save: the tests of a cut save, of a staged receipt, of a failure after the commit and the terminal exit-4 test fail (four);
 - a staged receipt deleted when the ledger cannot be read: the unreadable-ledger test fails;
 - the first access after a really killed save made by the export: the export recovery removed, three tests fail (cut export, first access, finances and link); the dead writer's lock not cleared, the first-access test fails; the import's check of the copy's receipts removed, the folder-import test fails; the exact-path check removed, the other-path test fails; the finances guard removed, two tests fail; the read's check after its snapshot removed, the overlapping-read test fails;
-- the links of the destinations not judged, a dangling one included: the link tests of the book, of each destination and of the kind fail (four).
+- the links of the destinations not judged, a dangling one included: the link tests of the book, of each destination and of the kind fail (four);
+- recovery without the strict kind: the line that leaves a household of finances or a missing kind alone removed, four tests fail (finances never recovered, kind and identity, export of finances, finances with an old identity);
+- the generation check of the export removed: the generation-change test fails; the whole-set check of receipts removed (`completo`): the incomplete-book test fails;
+- the clearing of the dead writer's other locks removed: the first-export test (the list of people's lock is taken afterwards) fails; the clearing before the move to a unit household removed: the import over the original layout fails;
+- the staged receipt not counted in the folder source: the folder-import tests fail (two), the summary with it and without it differ;
+- the failure thrown before the note of what was closed is written: the later-file disk failure test fails.
 
 The test that a writer with no person in the book may note was red against the previous judge, which answered `sin-persona-en-el-libro` for that act, and is green against the code now.
 
@@ -62,4 +67,4 @@ Earlier in this change: the token without the book's id, a doubt clarified alway
 
 ## note
 
-- FC-Entry 119 to 128 record the decision. No real household was opened.
+- FC-Entry 119 to 129 record the decision. No real household was opened.

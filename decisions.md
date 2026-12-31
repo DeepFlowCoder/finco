@@ -745,3 +745,21 @@ unify recovery with the household's own layer; waiting for a next save was a con
   of the source when the file is missing and leaving the source as it was; otherwise the copy is refused.
 - The recovery is written once in the household's retained write record as the household's own effect (`hogar`, via `hogar`), with the effect
   that really happened; when that note fails the answer is its own refusal (`recuperacion-sin-registro`), never «the change was made».
+
+## FC-Entry 129 — the shared book: strict kind and identity, one generation under the lock, a whole copy, and bytes installed as verified
+
+**Amends:** FC-Entry 127 and 128. Where they differ, this entry rules.
+
+- A household is recovered only when its kind file says «libro-compartido» (read strictly, the same reading the book uses) AND its ledger holds a
+  started book. A kind of finances, a missing kind and a kind with no started book are left untouched; an unreadable kind keeps any staged
+  receipt and refuses. The retained write record is checked only for a shared book, never for a normal export of finances.
+- An export checks under its lock, before any effect, that the household is still the generation it chose and, for a shared book, that every
+  destination it opens (ledger, kind, list of people, write record, receipts) is that generation's own and reached by no link.
+- A shared book is handed over only when every receipt its expenses name (hash and exact path) is in the household with those bytes, staged
+  files or not; a copy the importer would refuse is never written. The recovery notes whatever it closed even when a later file fails.
+- The lock of a dead book writer is cleared whole: what the same dead writer holds beside the ledger (the list of people) goes with it, so
+  changing or revoking a role is not blocked after an export. This also runs before the move of an original-layout household to a unit one
+  that an import starts, so the safety copy of the previous household is made there too.
+- A folder source cut off after its commit counts the staged receipt its ledger names as one of its files (summary, bounds, seal, comparison)
+  and installs those verified bytes as a private file (0600); the source stays as it was.
+

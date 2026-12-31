@@ -6,42 +6,24 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { crc32 } from "node:zlib";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crearCarpetaPrivada } from "./permisos-hogar.mjs";
 import { exigirRutaReal } from "./datos-hogar.mjs";
-import { retainedPath } from "./volumen-estado.mjs";
-import { exigirLibroDelArbol, realpathDelAncestro } from "./confinamiento.mjs";
+import { exigirLibroDelArbol } from "./confinamiento.mjs";
 import { autorDeEscritura, conEscritura } from "./escritura-real.mjs";
 import { tomarCandados } from "./candado-escritura.mjs";
 import { esIdPersona } from "./personas-hogar.mjs";
 import { abrirLedgerLectura, openLedger, migrate, exigirEscrituraSegura } from "./ledger.mjs";
 import { esPdf } from "./recepcion-pdf.mjs";
 import { leerPersonas } from "./hogar-disco.mjs";
-import { rutasHogar } from "./hogar-unidad.mjs";
 import { juzgar, TIPO_LIBRO } from "./libro-juez.mjs";
-import { MAX_RECIBO_BYTES, carpetaDeRecibos, cerrarRecibosPendientes, exigirSinEnlaces, hashDe, leerAcotado, recibosPendientes, registroDelHogar, retirarHuerfanosDelLibro } from "./recibos-hogar.mjs";
+import { MAX_RECIBO_BYTES, cerrarRecibosPendientes, contextoDeHogar, exigirDestinosDelHogar, hashDe, leerAcotado, listaDelHogar, recibosPendientes, registroDelHogar, retirarHuerfanosDelLibro, tipoDeclarado } from "./recibos-hogar.mjs";
 
 const MIGRACIONES = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "db", "migrations");
 const ARCHIVO_TIPO = "tipo-hogar.json";
-const MAX_TIPO_BYTES = 4096;
-const MOTIVO_TIPO = "tipo-de-hogar-ilegible";
 const error = (motivo) => Object.assign(new Error(motivo), { motivo });
 
-/**
- * `config/tipo-hogar.json` says «libro-compartido» or «finanzas». Only a missing file means finances: a file that
- * cannot be read, is not a plain file or says anything else stops the caller, because a damaged shared household must not
- * open as another kind.
- */
-function tipoDeclarado(dirConfig) {
-  let tipo;
-  try { tipo = JSON.parse(leerAcotado(join(dirConfig, ARCHIVO_TIPO), MAX_TIPO_BYTES).toString("utf8"))?.tipo; } catch (e) {
-    if (e?.code === "ENOENT") return null;
-    throw error(MOTIVO_TIPO);
-  }
-  if (tipo !== TIPO_LIBRO && tipo !== "finanzas") throw error(MOTIVO_TIPO);
-  return tipo;
-}
 const tipoDeHogar = (dirConfig) => tipoDeclarado(dirConfig) ?? "finanzas";
 /**
  * Writes a new file beside its destination and hands it to `publicar`; the temporary file never outlives the call.
@@ -77,39 +59,20 @@ function prepararSinCandado(ctx) {
 }
 const archivoDeTipo = (ctx) => join(ctx.dirConfig, ARCHIVO_TIPO);
 const registroDe = (ctx) => registroDelHogar(ctx.dirDatos);
-const listaDe = (ctx) => retainedPath(join(ctx.dirHogar, "personas.json"));
+const listaDe = listaDelHogar;
 
-/**
- * The one entry to a household's files: every path of the book (ledger, kind, list of people, write log, receipts) from ONE
- * reading of the household's pointer, so they cannot belong to two generations. Every public operation checks the result
- * with `verificarHogar` before it reads or writes anything.
- */
-export function contextoDelHogar(raiz) {
-  const base = resolve(raiz);
-  const [rutaLibro, dirConfig, dirHogar, dirDatos] = rutasHogar(["data/base_datos/ledger.sqlite", "config", "data/hogar", "data"], base);
-  return { rutaLibro: resolve(rutaLibro), dirConfig: resolve(dirConfig), dirHogar: resolve(dirHogar), dirDatos: resolve(dirDatos), raiz: base };
-}
+/** The context of the household at `raiz`: see `contextoDeHogar`. */
+export const contextoDelHogar = contextoDeHogar;
 
 /**
  * Every operation checks, before it reads or writes anything, that the context is the household's own and that each file the
- * operation opens is where it should be: the ledger, the kind, the list of people, the write record and the receipts are those
- * of ONE reading of the pointer of the household at `ctx.raiz` (a context assembled from other paths is refused, and so is one
- * the pointer has left behind), each lies inside that root, and no name on the way to it is a link, a dangling one included.
+ * operation opens is where it should be (`exigirDestinosDelHogar`), and that the ledger and the kind lie inside the tree.
  */
 function verificarHogar(ctx) {
   if (!ctx?.raiz) throw error("hogar-fuera-de-raiz");
   exigirLibroDelArbol(ctx.rutaLibro, "el libro");
   exigirLibroDelArbol(archivoDeTipo(ctx), "el tipo del hogar");
-  const propio = contextoDelHogar(ctx.raiz);
-  for (const k of ["rutaLibro", "dirConfig", "dirHogar", "dirDatos"]) if (resolve(ctx[k] ?? "") !== propio[k]) throw error("hogar-fuera-de-raiz");
-  const raiz = resolve(ctx.raiz);
-  const real = realpathSync(raiz);
-  for (const ruta of [ctx.rutaLibro, archivoDeTipo(ctx), listaDe(ctx), registroDe(ctx), carpetaDeRecibos(ctx.dirDatos)]) {
-    const abs = resolve(ruta);
-    exigirSinEnlaces(raiz, abs);
-    // What the operation will open is the same place the walk judged, whatever the root itself sits behind.
-    if (realpathDelAncestro(abs) !== join(real, relative(raiz, abs))) throw error("hogar-fuera-de-raiz");
-  }
+  exigirDestinosDelHogar(ctx);
 }
 /**
  * The household's own writer, recorded in the write log of the household chosen (`data/invocaciones-escritura.log`): who (the
@@ -120,8 +83,8 @@ function escribirComo(actor, rutas, acto, ctx, escribir) {
   const dispositivo = actor?.via === "app" ? "app" : "mac";
   const quien = esIdPersona(actor?.persona) ? actor.persona : "desconocido";
   const datos = { db: ctx.rutaLibro, quien: `${quien}:${dispositivo}`, via: dispositivo === "app" ? "app-local" : "terminal", acto, registro: registroDe(ctx) };
-  let hecho = false, pendiente = false;
-  const trabajo = () => { const r = escribir(); hecho = !(r?.ok === false); pendiente = Boolean(r?.pendiente); return r; };
+  let hecho = false, pendiente = false, sinRegistro = false;
+  const trabajo = () => { const r = escribir(); hecho = !(r?.ok === false); pendiente = Boolean(r?.pendiente); sinRegistro = r?.motivo === "recuperacion-sin-registro"; return r; };
   try {
     try { return conEscritura(rutas, datos, trabajo); } catch (e) {
       if (e?.codigo !== "escritura-en-curso" || !e.huerfano || !retirarHuerfanosDelLibro(rutas)) throw e;
@@ -129,6 +92,8 @@ function escribirComo(actor, rutas, acto, ctx, escribir) {
     }
   } catch (e) {
     if (hecho) throw Object.assign(new Error("cambio-hecho-sin-registro"), { motivo: "cambio-hecho-sin-registro", pendiente });
+    // The recovery already changed files without leaving its note; failing to note the refusal on top must not hide that.
+    if (sinRegistro) return { ok: false, motivo: "recuperacion-sin-registro" };
     throw e;
   }
 }

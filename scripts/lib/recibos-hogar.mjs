@@ -3,18 +3,20 @@
 // committed. Whoever opens or copies the household closes a publication that was cut off here, under the household's write lock, so
 // that what they see is the version before the save or the whole version after it. Only a shared book is ever touched.
 import { createHash } from "node:crypto";
-import { closeSync, constants, copyFileSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, renameSync, rmSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync, renameSync, rmSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { claveDeRecurso, inventarioDeCandados, raizDeInstalacion, recursoDelHogar, retirarCandadoHuerfano } from "./candado-escritura.mjs";
 import { anotarEfecto } from "./escritura-real.mjs";
-import { dirRetenida } from "./hogar-unidad.mjs";
+import { dirRetenida, rutasHogar } from "./hogar-unidad.mjs";
+import { realpathDelAncestro } from "./confinamiento.mjs";
+import { retainedPath } from "./volumen-estado.mjs";
 
 export const MAX_RECIBO_BYTES = 10 * 1024 * 1024;
 const TIPO_LIBRO = "libro-compartido";
 const PARCIAL = /^\.parcial-([0-9a-f]{64})\.(pdf|jpg|png)$/;
 export const hashDe = (b) => createHash("sha256").update(b).digest("hex");
 const error = (motivo) => Object.assign(new Error(motivo), { motivo });
-export const carpetaDeRecibos = (dirDatos) => join(dirDatos, "libro", "recibos");
+const carpetaDeRecibos = (dirDatos) => join(dirDatos, "libro", "recibos");
 
 /** Reads at most `max` bytes of a regular file the open itself did not follow a link to; the cap holds while it reads, not only at the size check. */
 export function leerAcotado(ruta, max = MAX_RECIBO_BYTES) {
@@ -38,7 +40,7 @@ export function leerAcotado(ruta, max = MAX_RECIBO_BYTES) {
 export const registroDelHogar = (dirDatos) => join(dirRetenida(dirDatos, "invocaciones-escritura.log"), "invocaciones-escritura.log");
 
 /** Refuses a path that leaves `base` or has a link on the way to it, a dangling one included; a name that is not there yet ends the walk. */
-export function exigirSinEnlaces(base, abs) {
+function exigirSinEnlaces(base, abs) {
   const rel = relative(base, abs);
   if (rel.startsWith("..") || isAbsolute(rel)) throw error("hogar-fuera-de-raiz");
   let actual = base;
@@ -58,8 +60,11 @@ export function retirarHuerfanosDelLibro(rutas) {
   // A write also holds the household's own resource, which is where an act killed halfway may be found.
   const raices = new Set(rutas.map(raizDeInstalacion).filter(Boolean));
   const claves = new Set([...rutas, ...[...raices].map(recursoDelHogar)].map(claveDeRecurso));
-  return inventarioDeCandados()
-    .filter((c) => claves.has(c.clave) && c.estado === "huerfano" && /^libro-compartido/.test(c.dueno?.autor?.acto ?? ""))
+  const propios = inventarioDeCandados().filter((c) => c.estado === "huerfano" && /^libro-compartido/.test(c.dueno?.autor?.acto ?? ""));
+  // One act takes the ledger's lock and the list of people's together: whatever else that same dead writer holds is its own too.
+  const muertos = new Set(propios.filter((c) => claves.has(c.clave)).map((c) => c.dueno.pid));
+  return propios
+    .filter((c) => claves.has(c.clave) || muertos.has(c.dueno.pid))
     .filter((c) => retirarCandadoHuerfano(c.clave, c.dueno.token).retirado).length;
 }
 
@@ -75,66 +80,117 @@ function conHuella(ruta, sha) {
 /** A migrated ledger carries the book's tables whatever its household is; only a started book has its identity row. */
 const libroIniciado = (db) => { try { return Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'lc_libro'").get() && db.prepare("SELECT 1 FROM lc_libro").get()); } catch { return false; } };
 const existe = (ruta) => { try { lstatSync(ruta); return true; } catch (e) { if (e?.code === "ENOENT") return false; throw e; } };
-const esCompartido = (dirConfig) => { try { return JSON.parse(leerAcotado(join(dirConfig, "tipo-hogar.json"), 4096).toString("utf8"))?.tipo === TIPO_LIBRO; } catch { return false; } };
+const ARCHIVO_TIPO = "tipo-hogar.json";
+
+/**
+ * `config/tipo-hogar.json` says «libro-compartido» or «finanzas»: the one strict reading every access shares. Only a missing
+ * file means finances (null); a file that cannot be read, is not a plain file or says anything else stops the caller.
+ */
+export function tipoDeclarado(dirConfig) {
+  let tipo;
+  try { tipo = JSON.parse(leerAcotado(join(dirConfig, ARCHIVO_TIPO), 4096).toString("utf8"))?.tipo; } catch (e) {
+    if (e?.code === "ENOENT") return null;
+    throw error("tipo-de-hogar-ilegible");
+  }
+  if (tipo !== TIPO_LIBRO && tipo !== "finanzas") throw error("tipo-de-hogar-ilegible");
+  return tipo;
+}
+
+/**
+ * The one entry to a household's files: every path of the book (ledger, kind, list of people, write log, receipts) from ONE
+ * reading of the household's pointer, so they cannot belong to two generations.
+ */
+export function contextoDeHogar(raiz) {
+  const base = resolve(raiz);
+  const [rutaLibro, dirConfig, dirHogar, dirDatos] = rutasHogar(["data/base_datos/ledger.sqlite", "config", "data/hogar", "data"], base);
+  return { rutaLibro: resolve(rutaLibro), dirConfig: resolve(dirConfig), dirHogar: resolve(dirHogar), dirDatos: resolve(dirDatos), raiz: base };
+}
+/** The list of people the household keeps, where the installation retains it. */
+export const listaDelHogar = (ctx) => retainedPath(join(ctx.dirHogar, "personas.json"));
+
+/**
+ * The context is the household's own, from one reading of its pointer (a context assembled from other paths, or one the pointer
+ * has left behind, is refused), and none of the five destinations a shared book opens (ledger, kind, list of people, write
+ * record, receipts) leaves the root, has a link on the way to it, a dangling one included, or resolves elsewhere.
+ */
+export function exigirDestinosDelHogar(ctx) {
+  if (!ctx?.raiz) throw error("hogar-fuera-de-raiz");
+  const propio = contextoDeHogar(ctx.raiz);
+  for (const k of ["rutaLibro", "dirConfig", "dirHogar", "dirDatos"]) if (resolve(ctx[k] ?? "") !== propio[k]) throw error("hogar-fuera-de-raiz");
+  const raiz = resolve(ctx.raiz), real = realpathSync(raiz);
+  for (const ruta of [ctx.rutaLibro, join(ctx.dirConfig, ARCHIVO_TIPO), listaDelHogar(ctx), registroDelHogar(ctx.dirDatos), carpetaDeRecibos(ctx.dirDatos)]) {
+    const abs = resolve(ruta);
+    exigirSinEnlaces(raiz, abs);
+    // What the operation will open is the same place the walk judged, whatever the root itself sits behind.
+    if (realpathDelAncestro(abs) !== join(real, relative(raiz, abs))) throw error("hogar-fuera-de-raiz");
+  }
+}
+
+/**
+ * Every receipt the ledger's expenses name, by hash and path, is in `dirDatos` under exactly that path with exactly those bytes;
+ * otherwise `recibos-por-verificar`. A copy that fails this is one the importer would refuse, and is never handed over or installed.
+ */
+export function verificarRecibosDelLibro(db, dirDatos) {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'lc_gasto'").get()) return;
+  for (const { recibo_ruta: ruta, recibo_sha256: sha } of db.prepare("SELECT DISTINCT recibo_ruta, recibo_sha256 FROM lc_gasto WHERE recibo_sha256 IS NOT NULL OR recibo_ruta IS NOT NULL").all()) {
+    const ext = /^libro\/recibos\/[0-9a-f]{64}\.(pdf|jpg|png)$/.exec(ruta ?? "")?.[1];
+    if (!ext || ruta !== `libro/recibos/${sha}.${ext}` || !conHuella(join(dirDatos, ruta), sha)) throw error("recibos-por-verificar");
+  }
+}
 
 /**
  * Closes every cut-off publication of a shared book; the caller holds the household's write lock. `abrir()` gives the ledger to
- * judge by (the live one read-only, or the fixed copy an export made); `base` is the root of the installation. The household of
- * finances has no such book and nothing in it is touched. For a shared book, a staged receipt whose expense names its exact
- * file (hash and path) takes its name; one that duplicates a verified receipt in place goes; one whose ledger answered and
- * holds no expense with that hash goes. Anything else (an unreadable ledger or staged file, another file under the final name,
- * another path for the same hash) is kept, because it may be the only copy, and the call fails with `recibos-por-verificar`.
- * The effect is written down once, in the household's own record, as the household's and not as any person's.
+ * judge by (the live one read-only, or the fixed copy an export made); `base` is the root of the installation, and `dirDatos`
+ * and `dirConfig` must be the ones its pointer names now. Only a household that declares «libro-compartido» (read strictly) AND
+ * holds a started book is touched: finances, a missing kind and a kind with no book behind it are left as they are, and an
+ * unreadable kind keeps its staged files and fails. For a shared book, a staged receipt whose expense names its exact file
+ * (hash and path) takes its name; one that duplicates a verified receipt in place goes; one whose ledger answered and holds no
+ * expense with that hash goes. Anything else (an unreadable ledger or staged file, another file under the final name, another
+ * path for the same hash) is kept, because it may be the only copy, and the call fails with `recibos-por-verificar`. With
+ * `completo`, the whole set of receipts the expenses name must also be there, staged files or not. What changed is written down
+ * once, in the household's own record, as the household's and not as any person's, even when a later file fails.
  * @returns {number} how many staged files were closed
  */
-export function cerrarRecibosPendientes({ base, dirDatos, dirConfig, abrir }) {
-  const carpeta = carpetaDeRecibos(dirDatos), registro = registroDelHogar(dirDatos);
-  exigirSinEnlaces(base, carpeta); exigirSinEnlaces(base, registro);
-  const nombres = recibosPendientes(dirDatos);
-  if (!nombres.length) return 0;
+export function cerrarRecibosPendientes({ base, dirDatos, dirConfig, abrir, completo = false }) {
+  const ctx = contextoDeHogar(base);
+  if (resolve(dirDatos) !== ctx.dirDatos || resolve(dirConfig) !== ctx.dirConfig) throw error("hogar-fuera-de-raiz");
+  let tipo;
+  try { tipo = tipoDeclarado(ctx.dirConfig); } catch { tipo = "ilegible"; }
+  if (tipo === null || tipo === "finanzas") return 0;
+  const carpeta = carpetaDeRecibos(ctx.dirDatos);
+  if (tipo === TIPO_LIBRO) exigirDestinosDelHogar(ctx); else exigirSinEnlaces(base, carpeta);
+  const nombres = recibosPendientes(ctx.dirDatos);
+  if (tipo === "ilegible") { if (nombres.length) throw error("recibos-por-verificar"); return 0; }
+  if (!nombres.length && !completo) return 0;
+  const registro = registroDelHogar(ctx.dirDatos);
   let db = null;
   try { db = abrir(); } catch { db = null; }
-  let cerrados = 0, sinCerrar = 0, nota = true;
+  let cerrados = 0, sinCerrar = 0, fallo = null;
   try {
-    const iniciado = db ? libroIniciado(db) : false;
-    if (!iniciado && !esCompartido(dirConfig)) return 0;
-    for (const nombre of nombres) {
-      const [, sha, ext] = PARCIAL.exec(nombre);
-      const parcial = join(carpeta, nombre), destino = join(carpeta, `${sha}.${ext}`);
-      // null when the ledger could not answer, which proves nothing.
-      let filas = null;
-      try { filas = db?.prepare("SELECT recibo_ruta FROM lc_gasto WHERE recibo_sha256 = ?").all(sha) ?? null; } catch { filas = null; }
-      if (!lstatSync(parcial).isFile() || filas === null) sinCerrar++;
-      else if (filas.length === 0) { rmSync(parcial); cerrados++; }
-      else if (!filas.some((f) => f.recibo_ruta === `libro/recibos/${sha}.${ext}`)) sinCerrar++;
-      else if (conHuella(destino, sha)) { rmSync(parcial); cerrados++; }
-      else if (!existe(destino) && conHuella(parcial, sha)) { renameSync(parcial, destino); cerrados++; }
-      else sinCerrar++;
-    }
-  } finally { db?.close(); }
+    if (!db || !libroIniciado(db)) throw error("recibos-por-verificar");
+    try {
+      for (const nombre of nombres) {
+        const [, sha, ext] = PARCIAL.exec(nombre);
+        const parcial = join(carpeta, nombre), destino = join(carpeta, `${sha}.${ext}`);
+        // null when the ledger could not answer, which proves nothing.
+        let filas = null;
+        try { filas = db.prepare("SELECT recibo_ruta FROM lc_gasto WHERE recibo_sha256 = ?").all(sha); } catch { filas = null; }
+        if (!lstatSync(parcial).isFile() || filas === null) sinCerrar++;
+        else if (filas.length === 0) { rmSync(parcial); cerrados++; }
+        else if (!filas.some((f) => f.recibo_ruta === `libro/recibos/${sha}.${ext}`)) sinCerrar++;
+        else if (conHuella(destino, sha)) { rmSync(parcial); cerrados++; }
+        else if (!existe(destino) && conHuella(parcial, sha)) { renameSync(parcial, destino); cerrados++; }
+        else sinCerrar++;
+      }
+      if (completo && !sinCerrar) verificarRecibosDelLibro(db, ctx.dirDatos);
+    } catch (e) { fallo = e; }
+  } catch (e) { fallo = e; } finally { db?.close(); }
+  let nota = true;
   if (cerrados) {
     try { anotarEfecto({ quien: "hogar:hogar", via: "hogar", acto: "libro-compartido-recuperar", registro }, [carpeta]); } catch { nota = false; }
   }
   if (!nota) throw error("recuperacion-sin-registro");
+  if (fallo) throw fallo;
   if (sinCerrar) throw error("recibos-por-verificar");
   return cerrados;
-}
-
-/**
- * A copy of a household that is about to become the household (an import): every receipt its expenses name by hash and path
- * must be in `datosCopia`, with those bytes. One missing is taken from the cut-off staged file of the source `datosOrigen`
- * (a folder; the source itself is only read) when that file verifies; otherwise the copy is refused, never activated half.
- */
-export function completarRecibosDeLaCopia(db, datosCopia, datosOrigen) {
-  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'lc_gasto'").get()) return;
-  for (const { recibo_ruta: ruta, recibo_sha256: sha } of db.prepare("SELECT DISTINCT recibo_ruta, recibo_sha256 FROM lc_gasto WHERE recibo_sha256 IS NOT NULL").all()) {
-    const ext = /^libro\/recibos\/[0-9a-f]{64}\.(pdf|jpg|png)$/.exec(ruta ?? "")?.[1];
-    if (!ext || ruta !== `libro/recibos/${sha}.${ext}`) throw error("recibos-por-verificar");
-    const final = join(datosCopia, ruta);
-    if (conHuella(final, sha)) continue;
-    const staged = datosOrigen && join(datosOrigen, "libro", "recibos", `.parcial-${sha}.${ext}`);
-    if (existe(final) || !staged || !conHuella(staged, sha)) throw error("recibos-por-verificar");
-    mkdirSync(dirname(final), { recursive: true, mode: 0o700 });
-    copyFileSync(staged, final, constants.COPYFILE_EXCL);
-  }
 }
