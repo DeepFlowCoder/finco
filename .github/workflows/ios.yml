@@ -124,7 +124,7 @@ jobs:
           export TEST_RUNNER_FINCO_CONTROL_PORT="$CONTROL_PORT"
           xcodebuild test-without-building -project ios/Finco.xcodeproj -scheme Finco \
             -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" -only-testing:FincoUITests \
-            -resultBundlePath "$RUNNER_TEMP/Journey.xcresult" | tail -n 60
+            -resultBundlePath "$RUNNER_TEMP/Journey.xcresult" | tee "$RUNNER_TEMP/journey/xcodebuild.log" | tail -n 60
 
       - name: Name the failed checks of the journey
         if: failure()
