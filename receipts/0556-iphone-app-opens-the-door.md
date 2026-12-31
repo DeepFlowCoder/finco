@@ -1,7 +1,7 @@
 ---
 receipt: 0556
 clauses: [SPEC-app-local§hogar]
-code_sha: 513e0ee 142109b a0957e7 3de3d93 a9a8df5 5e536a3 4128609 5b63c26 fa01f93 f4ab349 4c0cb1e c51637a b761811 b9b457e 9acf9fd 121b075 cb76109 f53a31a fcfe349 a21a20a 323fabf 4c07e8c a7f40fc fd82a9a 2f85ed1 c6c44be 6bd4ca7 9c8c5bc 65349ca 82de7a8 c501de4 fe9e969 db5f1fa 647ed97 73da608 28a55a4 7ce91af b92f0b8 db42c5a 450dabe bcdc7b1 2a2d213 98cb58b c969647 a5ec3d0 37b3776 46eb1b5 176d346 549e0f5 e9f2a9c 70bf85f b7bedbe 023093e 6c15841 9c69dea 53e023c d968119 2420c9f 758c3e7 529b057 3670201 9b6948b 76dc6b2 fa5cb67 31f4707 8642478
+code_sha: 513e0ee 142109b a0957e7 3de3d93 a9a8df5 5e536a3 4128609 5b63c26 fa01f93 f4ab349 4c0cb1e c51637a b761811 b9b457e 9acf9fd 121b075 cb76109 f53a31a fcfe349 a21a20a 323fabf 4c07e8c a7f40fc fd82a9a 2f85ed1 c6c44be 6bd4ca7 9c8c5bc 65349ca 82de7a8 c501de4 fe9e969 db5f1fa 647ed97 73da608 28a55a4 7ce91af b92f0b8 db42c5a 450dabe bcdc7b1 2a2d213 98cb58b c969647 a5ec3d0 37b3776 46eb1b5 176d346 549e0f5 e9f2a9c 70bf85f b7bedbe 023093e 6c15841 9c69dea 53e023c d968119 2420c9f 758c3e7 529b057 3670201 9b6948b 76dc6b2 fa5cb67 31f4707 8642478 15820f2
 verifier: code
 ---
 
@@ -307,7 +307,8 @@ opens offers «Mandar estado», and the live row keeps the time of day the clock
   ask the door whether the session lives when a page goes to the entry page, and end the pairing when the door says it
   is closed; the door contract test now pins that answer, and failed when the door's reason for a revoked session was
   replaced with one outside the app's list. 8642478 has `test08` start the app again with a test build switch that
-  drops those notices, and sign out once more.
+  drops those notices, and sign out once more; 15820f2 has that last «Salir» check the pairing screen's words, as the
+  first does.
 - Each run on the runner is named by its head's id after the branch was last brought up to date with a newer `main`;
   the pull request's checks show the ids pushed then: f8ab969 for 6cff237, 07fc213 for b209906, 9697ce1 for ddabedd,
   837c126 for df64ffe, 09b0a01 for 1a18f9c, 8be48ed for 9b325c7, fedcea7 for e1e3b5a and 7d3787e for 1513f0f.
