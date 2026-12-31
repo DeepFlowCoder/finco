@@ -8,11 +8,11 @@ import XCTest
 /// that navigates by itself and a session check that is redirected, «Salir», a code the door refuses, an entry page the
 /// Mac does not answer, pairing by code, a session the iPhone cannot keep, an «Entrar» left before the door's answer,
 /// pairing again after «Aparatos» revokes the app, and five minutes away from «Tus tarjetas», from a Face ID prompt and from
-/// a session check. Each case reaches the start it needs through the app itself, a kept pairing on «Tus tarjetas» or the
+/// a session check. After the first, which needs the app newly installed on the runner's simulator and fails on a used
+/// install, each case reaches the start it needs through the app itself, a kept pairing on «Tus tarjetas» or the
 /// pairing screen with nothing kept, after the test host is put back to a door that answers and holds nothing; so a case
 /// that fails, or that XCTest ends early, leaves the next one to run from its own start. XCTest runs them in the order
-/// of their names, which is the order the workflow requires, so the first finds the app newly installed on the runner's
-/// simulator.
+/// of their names, which is the order the workflow requires.
 ///
 /// Whether Face ID was asked, the order of what the privacy cover and Face ID did, what the cover uncovered when it
 /// lifted, which session checks answered too late, how many left entries still wait and which process the page runs in
@@ -44,13 +44,15 @@ final class JourneyTests: XCTestCase {
 
     func test01PairWithTheQR() async throws {
         try await begin()
-        // «Aparatos» lists no browser row only before any pairing: the new install. Run after other cases, this one
-        // starts from the pairing screen with nothing kept.
-        let newInstall = try await devices().isEmpty
-        if !newInstall { guard try await toThePairingScreen() else { return } }
+        // This case's start is the new install, which no other case can make again: «Aparatos» lists no browser row
+        // only before any pairing. On a used install it fails and pairs nothing, rather than pass from another start.
+        let rows = try await devices()
+        guard rows.isEmpty else {
+            return XCTFail("the app is not newly installed: «Aparatos» already lists \(rows.count) browser rows")
+        }
         let pair = try await control.get("/pair")
         let qr = try XCTUnwrap(pair["url"] as? String, "«Aparatos» gives the QR's text")
-        try await pairWithTheQR(qr, newInstall: newInstall)
+        try await pairWithTheQR(qr)
     }
 
     func test02EveryStartAsksFaceID() async throws {
@@ -224,11 +226,10 @@ final class JourneyTests: XCTestCase {
 
     // MARK: steps
 
-    private func pairWithTheQR(_ qr: String, newInstall: Bool) async throws {
+    private func pairWithTheQR(_ qr: String) async throws {
         app.launchArguments = launch + ["-FincoUITestQR", qr]
         app.launch()
-        XCTAssertTrue(pairTitle.waitForExistence(timeout: 30),
-                      newInstall ? "a new install opens on the pairing screen" : "with nothing kept the app opens on the pairing screen")
+        XCTAssertTrue(pairTitle.waitForExistence(timeout: 30), "a new install opens on the pairing screen")
         keep("01-pair")
         app.buttons["scan-button"].tap()
         let scan = app.buttons["test-scan"]
