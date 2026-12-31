@@ -1,7 +1,7 @@
 ---
 receipt: 0556
 clauses: [SPEC-app-local§hogar]
-code_sha: 76f25f6 66696c6 4106de6 ddb09b0 497cc17 21f7114 63a75b6 5e79999 9f651c2 56b6512 5c32cee e7213b8 6b851a4 b8455d5 49f869a ac678e1 4d953f0 80c2fcb 96315f4 4b3a2b5 36d6ccc f607904 860a86b dc1cd14 0230a4c 87d3922 16a4d7a a158919 82b836e 021f2c8 0f2f408 79dc899 d120fea 21127ad e53c5df 8654a11 264e6ce fbb18ce a68df6b e93c666 ff56850 f4178e1 b232f66 a042d82 73db455 d8fb77b 808b24e 9060d14 fe23ae1 f2f898d c55697b
+code_sha: 76f25f6 66696c6 4106de6 ddb09b0 497cc17 21f7114 63a75b6 5e79999 9f651c2 56b6512 5c32cee e7213b8 6b851a4 b8455d5 49f869a ac678e1 4d953f0 80c2fcb 96315f4 4b3a2b5 36d6ccc f607904 860a86b dc1cd14 0230a4c 87d3922 16a4d7a a158919 82b836e 021f2c8 0f2f408 79dc899 d120fea 21127ad e53c5df 8654a11 264e6ce fbb18ce a68df6b e93c666 ff56850 f4178e1 b232f66 a042d82 73db455 d8fb77b 808b24e 9060d14 fe23ae1 f2f898d c55697b 6a6e89c bdb05c6
 verifier: code
 ---
 
@@ -243,10 +243,18 @@ opens offers «Mandar estado», and the live row keeps the time of day the clock
   failed runs XCTest ended the one test method at its next await after a failure, so a failure hid every later step.
   Each case now resets the test host and reaches its own start through the app, so a failure ends only its own case.
   Every check of a step stays; those that read «Aparatos» compare only the rows opened since the case started, and the
-  case for a revoked app now pairs again itself. The split journey has not yet run on the runner.
+  case for a revoked app now pairs again itself.
 - A review of the split found three gaps, which 73db455, d8fb77b and 808b24e close: an answer to «Entrar» still on its
   way at a reset could be held for the next case (the sixteenth set); pairing again in a launch that had already asked
   Face ID waited for a count of one, which the earlier ask already met, so each wait now counts from before the entry,
   and the revoked case starts the app again before pairing to see that nothing asks Face ID; and the first case made
   its own clean start when the install was not new, where it now fails and pairs nothing. A second review found that
   the first case still read a listing it could not read as no rows, and f2f898d makes it fail.
+- The fourth run on the runner, at 9697ce1, the split journey's first, passed thirteen of its fourteen cases, after
+  FincoCore's 39 tests and the test build. `test06ADoorLinkAndItsFileField` failed: back from the app switcher, where
+  the trip with the file picker open was judged covered, the picker was gone, and the file field tapped again opened
+  none for over a minute (`no-file-in-picker`: the field reads no files selected, with nothing over the page). Leaving
+  the app dismissed everything a page had presented, the picker with the rest. That WebKit's field opens no other
+  picker after one closed from outside is a reading of WebKit's behavior, which the run shows only as the dead field.
+  6a6e89c keeps the picker open while the app is away and closes it when the lock after five minutes takes the page; no
+  case opens the picker before a five-minute absence, so no run shows that close.
