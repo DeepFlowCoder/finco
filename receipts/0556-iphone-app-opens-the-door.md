@@ -1,7 +1,7 @@
 ---
 receipt: 0556
 clauses: [SPEC-app-local§hogar]
-code_sha: a5f2258 3504079 4512bff ba2c019 35ce0af 0d30f5d b45edae 2d9b875 fa482f5 b7a1067 f862704 d4fc377 5f5df76 f335053 20d7254 6dd8871 7613fea c41072b 6e33967 bc18808 afdf5da 3c3a433 b35273f 10d52c3 16eba3d 32aac50 8b7f014 b779aba 2bf822c cfbef20 d62b678 8db71d8 84a70ad 5285d7c b5063a5 f143b32 4e75178 733d629 904e658 6a6a4a6 a628ec8 c7f14c5 fc88ca9 7673e12 70c1fea df1084e 628464a ca9fae6 166583f 6603120 93be2c7 dec33ad 708bca4 fc1d260 1df6ce9 2363b63 28b48d9 b9d061a 118d17b 967e737 6cbce9d 4dff155 c9fa350 d215665
+code_sha: a5f2258 3504079 4512bff ba2c019 35ce0af 0d30f5d b45edae 2d9b875 fa482f5 b7a1067 f862704 d4fc377 5f5df76 f335053 20d7254 6dd8871 7613fea c41072b 6e33967 bc18808 afdf5da 3c3a433 b35273f 10d52c3 16eba3d 32aac50 8b7f014 b779aba 2bf822c cfbef20 d62b678 8db71d8 84a70ad 5285d7c b5063a5 f143b32 4e75178 733d629 904e658 6a6a4a6 a628ec8 c7f14c5 fc88ca9 7673e12 70c1fea df1084e 628464a ca9fae6 166583f 6603120 93be2c7 dec33ad 708bca4 fc1d260 1df6ce9 2363b63 28b48d9 b9d061a 118d17b 967e737 6cbce9d 4dff155 c9fa350 d215665 a402c24 4be6f95
 verifier: code
 ---
 
@@ -298,6 +298,16 @@ opens offers «Mandar estado», and the live row keeps the time of day the clock
   seconds, and this runner's simulator boot took about 8 minutes, where the seventh's took under 5. c9fa350 gives the
   door 90 seconds, under the journey's 120-second wait on the control door, and logs how long the invented household
   and each door start took; d215665 ends the job's wait for the host once the host has exited; neither changes a check.
+- The ninth run on the runner, at 7d3787e, passed thirteen of its fourteen cases; the test host had the invented
+  household ready in about a second and its door started in under one. In `test08SigningOutAndPairingByCode` «Salir»
+  closed the session at the door, which listed its row as revoked, but the app stayed on «Tus tarjetas» for the 30
+  seconds the case waits. The app ended a pairing only on WebKit's notice that the session cookie left the page's
+  store, and cancelled the door's redirect to its entry page without asking anything, so with no notice nothing ended;
+  in the fifth, sixth and seventh runs the same step reached the pairing screen in about a second. a402c24 has the app
+  ask the door whether the session lives when a page goes to the entry page, and end the pairing when the door says it
+  is closed; the door contract test now pins that answer, and failed when the door's reason for a revoked session was
+  replaced with one outside the app's list. 4be6f95 has `test08` start the app again with a test build switch that
+  drops those notices, and sign out once more.
 - Each run on the runner is named by its head's id after the branch was last brought up to date with a newer `main`;
   the pull request's checks show the ids pushed then: f8ab969 for 13aa2cd, 07fc213 for 069a129, 9697ce1 for dd744e2,
   837c126 for 23de16a, 09b0a01 for 75199d0, 8be48ed for b1d6ac3 and fedcea7 for 72a3025.
