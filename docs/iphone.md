@@ -146,10 +146,11 @@ alike; every other host keeps the https rule. Serving the door over https is a s
     hide; the failed Face ID must find its request still unanswered before the simulated face that does not match, and
     end as that face or «Cancelar» (`LAError` codes -1 and -2 in the test build's record), never as a refusal with no
     prompt, such as a Face ID the simulator cannot ask;
-  - passes Face ID once more while the test build hands the read that follows a context no answer opened, so the
-    Keychain itself refuses it: the test build's record shows the answer granted and a read that allowed no
-    interaction refused with `errSecInteractionNotAllowed`, the cover raised for that one prompt only, and the app
-    stays locked with no page and no session check until «Abrir con Face ID» asks again;
+  - passes Face ID once more while the test build refuses the read that follows with `errSecInteractionNotAllowed`,
+    as an iPhone's Keychain refuses a query that may not ask; the simulator's Keychain hands the item even to a
+    context no answer opened, so it cannot refuse this read itself. The test build's record shows the answer granted
+    and that stand-in refusal, the cover raised for that one prompt only, and the app stays locked with no page and no
+    session check until «Abrir con Face ID» asks again;
   - stops the door and Tailscale, follows a link, opens the board from its card on «Tus tarjetas» and sends an invented
     PDF from Files, one upload for one tap, then has the test host end the page's own web content process, which the
     test build names once that page has loaded, while it shows the door's answer: «Tus estados de cuenta» comes back in
@@ -203,8 +204,8 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   `-FincoUITestQR <text>` (what «Escanear el código» reads instead of the camera, when the journey taps the scanner's
   stand-in button),
   `-FincoUITestKeychainRefuses` (the Keychain does not take a new pairing when it is saved),
-  `-FincoUITestKeychainReadRefused` (the first read of the kept pairing after a Face ID that passed goes with a
-  context no answer opened, so the Keychain refuses it) and `-FincoUITestCheckTimeout <seconds>` (how long the
+  `-FincoUITestKeychainReadRefused` (the first read of the kept pairing after a Face ID that passed never reaches
+  the Keychain and is refused with `errSecInteractionNotAllowed`) and `-FincoUITestCheckTimeout <seconds>` (how long the
   session check waits, so a held check can outlast five minutes away). The test host's control routes
   are listed at the top of `tests/herramientas/iphone-test-host.mjs`.
 - A simulator build asks Face ID with `evaluatePolicy(.deviceOwnerAuthentication)` instead of
@@ -212,4 +213,5 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   forums report the call unsupported there. The journey therefore proves the prompt and its answers, and the item's
   own constraint is asked on an iPhone only.
 - What only a real iPhone shows: the camera reading the QR, the Keychain item behind Face ID with the passcode
-  fallback, and http to the Mac's tailnet name over a real tailnet.
+  fallback, the Keychain refusing a read its answer did not open, and http to the Mac's tailnet name over a real
+  tailnet.
