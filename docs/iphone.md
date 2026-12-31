@@ -143,7 +143,9 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   household whose statements are current. The journey:
   - pairs with the QR's text, fails and passes Face ID, and reads the app switcher's picture over the scanner, «Tus
     tarjetas», a page's dialog and the file picker, checking that the cover never lifts over a door page it should
-    hide;
+    hide; the failed Face ID must find its request still unanswered before the simulated face that does not match, and
+    end as that face or «Cancelar» (`LAError` codes -1 and -2 in the test build's record), never as a refusal with no
+    prompt, such as a Face ID the simulator cannot ask;
   - passes Face ID once more while the test build hands the read that follows a context no answer opened, so the
     Keychain itself refuses it: the test build's record shows the answer granted and a read that allowed no
     interaction refused with `errSecInteractionNotAllowed`, the cover raised for that one prompt only, and the app
@@ -180,14 +182,18 @@ alike; every other host keeps the https rule. Serving the door over https is a s
 
   The workflow requires the case to have run and passed and its named screenshots to exist; they and the app
   switcher's pictures are the run's `ios-journey` artifact. Only a switcher picture iOS saved after the journey's mark
-  counts, told by the files' own times, since the test host's clock runs on the household's day. iOS saves one in the
-  light appearance the workflow sets and one in the dark appearance, and every one saved is judged: a picture counts as
-  covered only when every pixel outside the clock, the status icons and the home indicator (boxes in points, scaled to
-  the picture) is one cover color, the system background's white in the light appearance or its black in the dark one
-  (`tests/herramientas/blank-cover.mjs`, with its own test), and the cover must be in a light picture, kept as
-  `switcher-N.png` beside the others. Then a Release build is checked: only the `ts.net`
-  exception, none of the test switches nor the private WebKit property the test build reads, only system libraries
-  and no embedded framework.
+  counts, told by the files' own times, since the test host's clock runs on the household's day. iOS may save a
+  picture in the dark appearance beside the light one the workflow sets: in the first run the newest one was black
+  edge to edge. Every picture saved after the mark is judged, until both appearances are seen or 20 seconds have
+  passed: a picture counts as covered only when every pixel outside the clock, the status icons and the home indicator
+  (boxes in points, scaled to the picture) is one cover color, the system background's white in the light appearance
+  or its black in the dark one (`tests/herramientas/blank-cover.mjs`, with its own test). Every picture must be
+  covered and at least one must be light; the first light one is kept as `switcher-N.png` and any other beside it.
+  iOS may write a picture again at the same path, so each is read once and the PNG kept is made from the very pixels
+  judged. Then a Release build for the simulator is checked: only the `ts.net` exception, none of the test switches
+  nor the private WebKit property the test build reads, only system libraries and no embedded framework. That binary
+  compiles the simulator's way of asking Face ID (below); a TestFlight build for an iPhone compiles the other, which
+  no workflow reads.
 - The test build reads these launch arguments, which a Release build compiles out (`ios/Finco/TestMode.swift`):
   `-FincoUITest` (keeps the Keychain item without the passcode requirement, which the simulator cannot meet, and
   draws an invisible record: Face ID requests, what the cover and Face ID did in order, each Face ID answer with the
@@ -203,6 +209,7 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   are listed at the top of `tests/herramientas/iphone-test-host.mjs`.
 - A simulator build asks Face ID with `evaluatePolicy(.deviceOwnerAuthentication)` instead of
   `evaluateAccessControl`: the simulator refused every `evaluateAccessControl` at once, with no prompt, and Apple's
-  forums report the call unsupported there. The item's own constraint is asked on an iPhone only.
+  forums report the call unsupported there. The journey therefore proves the prompt and its answers, and the item's
+  own constraint is asked on an iPhone only.
 - What only a real iPhone shows: the camera reading the QR, the Keychain item behind Face ID with the passcode
   fallback, and http to the Mac's tailnet name over a real tailnet.
