@@ -129,14 +129,21 @@ export function tomarCandados(rutas, autor, permisos = heredados(), { sinVerific
   const delHogarClaves = new Set(delHogar.map(claveDeRecurso));
   const propios = [];
   const usados = [];
-  // A second release would take out whatever claim followed this one at the path: it does nothing.
+  // A second release would take out whatever claim followed this one at the path: it does nothing once every claim is out. A failure
+  // on one claim never leaves the following ones taken: each is tried, the ones that failed stay (by token) for the next call, and
+  // the first error is thrown after the last attempt.
   let liberado = false;
   const liberar = () => {
     if (liberado) return;
-    liberado = true;
-    for (const d of propios.reverse()) {
-      if (!retirarDir(d.clave, d.token)) rmSync(apartadoDe(d.token), { recursive: true, force: true });
+    let primero = null;
+    for (const d of [...propios].reverse()) {
+      try {
+        if (!retirarDir(d.clave, d.token)) rmSync(apartadoDe(d.token), { recursive: true, force: true });
+        propios.splice(propios.indexOf(d), 1);
+      } catch (e) { primero ??= e; }
     }
+    if (primero) throw primero;
+    liberado = true;
   };
   const raiz = raizDeCandados();
   mkdirSync(raiz, { recursive: true, mode: 0o700 });

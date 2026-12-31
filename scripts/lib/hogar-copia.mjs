@@ -4,9 +4,11 @@
 // Used by the export and import of "Your registry" (datos-exportar, datos-importar) and by the unit-household
 // migration (scripts/hogar-unidad.mjs, which needs the app-closed guard). Nothing here chooses a destination.
 import { instalacionDe } from "./instalaciones-hogar.mjs";
-import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { chmodSync, cpSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
+import { leerRegular } from "./datos-hogar.mjs";
+import { MAXIMO_ARCHIVO } from "./datos-zip.mjs";
 import { tomarCandados, liberarAlSalir } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
 import { contextoDeHogar, exigirDestinosDelHogar, listaDelHogar, retirarHuerfanosDelLibro, tipoDeclarado } from "./recibos-hogar.mjs";
@@ -110,17 +112,31 @@ export function tomarHogar(raices, acto, { restauracion = true } = {}) {
 
 /**
  * The comparison uses file names, sizes, permissions and dates, not file contents. `excluir(ruta)` receives the path relative to
- * `raiz` (`data/…`) and leaves out of the copy and of the comparison whatever it says yes to.
+ * `raiz` (`data/…`) and leaves out of the copy and of the comparison whatever it says yes to. A file whose class has a limit under
+ * the general one (`limiteDe(ruta)`, the same criterion that judged it) is copied by reading it bounded by that limit, never whole by the
+ * system's copy: one that grew since it was judged is refused at the limit.
  */
-export function copiarYCotejar(raiz, prep, nombres, excluir = () => false) {
+export function copiarYCotejar(raiz, prep, nombres, excluir = () => false, limiteDe = () => MAXIMO_ARCHIVO) {
   const total = { archivos: 0, bytes: 0 };
   for (const n of nombres) {
     const fuera = (r) => excluir(`${n}/${r}`.replace(/\/+$/, ""));
     // With `filter`, cpSync copies in JS and refuses a special file with its own message, which may name it:
     // the source inventory goes FIRST so that refusal is the usual one, without a name.
     inventario(join(raiz, n), undefined, fuera);
+    const acotados = [];
     cpSync(join(raiz, n), join(prep, n), { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true,
-      filter: (src) => !excluir(relative(raiz, src)) });
+      filter: (src) => {
+        const rel = relative(raiz, src);
+        if (excluir(rel)) return false;
+        if (limiteDe(rel) < MAXIMO_ARCHIVO && lstatSync(src).isFile()) { acotados.push(rel); return false; }
+        return true;
+      } });
+    for (const rel of acotados) {
+      const origen = join(raiz, rel), destino = join(prep, rel), st = lstatSync(origen);
+      mkdirSync(dirname(destino), { recursive: true, mode: 0o700 });
+      writeFileSync(destino, leerRegular(origen, limiteDe(rel), raiz), { flag: "wx", mode: st.mode & 0o777 });
+      utimesSync(destino, st.atime, st.mtime);
+    }
     // A copy must not broaden access to household data.
     chmodSync(join(prep, n), lstatSync(join(raiz, n)).mode & 0o777);
     const a = inventario(join(raiz, n), undefined, fuera);

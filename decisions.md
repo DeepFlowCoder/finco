@@ -820,3 +820,15 @@ unify recovery with the household's own layer; waiting for a next save was a con
   export and the import: the folder reader loads in chunks and stops one byte past its cap, and the zip reader receives the same cap.
 - An import that fails after its safety copy keeps what the copy did in its answer: the receipts the recovery closed and the copy itself remain, the household was not replaced.
 - A cleanup or lock release that fails after an export delivered its copy is recorded on the result (`limpieza`, `sinLiberar`) and never replaces it or asks to repeat the export.
+
+## FC-Entry 134 — the shared book: a zip's declaration by every entry, bounded copies and one release that finishes, and the import's result until its last step
+
+**Amends:** FC-Entry 133. Where they differ, this entry rules.
+
+- A zip's declaration is judged by every entry under the one identity the volume gives names: a directory entry, a folder implied by a child, a parent that is not a folder or a name that is not
+  exactly `config/tipo-hogar.json` is refused, and so is a row of the list of fingerprints that names it so, before anything is changed.
+- The cap of a file class holds while the bytes are copied, too: a folder source's receipt is read bounded into the new household instead of copied whole by the system, the zip's entries are read
+  with the same cap, and the common reader holds one buffer of the size the file reports and refuses a file that grows past it by one byte.
+- A lock release that fails on one claim goes on with the others and leaves the failed ones to finish on the next call by their token.
+- An import's closing steps (the source, the prepared folders, the exit hook, the lock) are each tried and none replaces the result: a household that already is the imported one is never
+  reported as unchanged, and what the safety copy did and a pending cleanup stay in the answer with finco's own category.

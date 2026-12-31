@@ -119,12 +119,17 @@ function abrirArchivoZip(ruta) {
     }
     const archivos = new Map();
     let manifiesto = null;
-    // A directory entry is dropped from the files, but one standing where the declaration belongs is no "no declaration".
+    // A directory entry is dropped from the files, but the declaration's place is judged by every entry and its type, under the one
+    // identity the volume gives names (case, composition, slashes): a directory there, a folder implied by a child, a parent that
+    // is not a folder or a name that is not exactly the declaration's is no «no declaration».
     let declaracionNoRegular = false;
     for (const e of z.entradas) {
-      if (e.nombre.endsWith("/") && e.nombre.startsWith(prefijo) && plegado(e.nombre.slice(prefijo.length).replace(/\/+$/, "")) === ARCHIVO_TIPO) declaracionNoRegular = true;
-      if (e.nombre.endsWith("/") || !e.nombre.startsWith(prefijo) || e.nombre.startsWith("__MACOSX/")) continue;
-      const nombre = e.nombre.slice(prefijo.length);
+      if (!e.nombre.startsWith(prefijo) || e.nombre.startsWith("__MACOSX/")) continue;
+      const nombre = e.nombre.slice(prefijo.length), c = canonica(nombre);
+      const tipo = e.modo === null ? (e.dosDir ? S_IFDIR : S_IFREG) : ((e.modo & S_IFMT) || S_IFREG);
+      const carpeta = nombre.endsWith("/") || tipo === S_IFDIR;
+      if ((c === ARCHIVO_TIPO && (carpeta || tipo !== S_IFREG || nombre !== ARCHIVO_TIPO)) || c.startsWith(`${ARCHIVO_TIPO}/`) || (c === "config" && !carpeta)) declaracionNoRegular = true;
+      if (e.nombre.endsWith("/")) continue;
       if (nombre === MANIFIESTO) { manifiesto = leerManifiesto(z.leer(e)); continue; }
       const r = rutaNormal(nombre);
       if ((delHogar(r) && !excluida(r)) || r === "perfiles.json") archivos.set(r, { bytes: e.bytes, modo: e.modo === null ? 0o600 : e.modo & 0o777, leer: (limite) => z.leer(e, limite) });
@@ -190,7 +195,7 @@ function declaracionDe(fuente, leidos) {
   const nombres = [...fuente.archivos.keys()].filter((n) => plegado(n) === ARCHIVO_TIPO);
   if (fuente.declaracionNoRegular) throw recibosIncompletos();
   // A row of the list that names the declaration in another case is not the declaration the files carry.
-  if (fuente.manifiesto?.archivos.some((a) => plegado(a.ruta) === ARCHIVO_TIPO && a.ruta !== ARCHIVO_TIPO)) throw recibosIncompletos();
+  if (fuente.manifiesto?.archivos.some((a) => (canonica(a.ruta) === ARCHIVO_TIPO && a.ruta !== ARCHIVO_TIPO) || canonica(a.ruta).startsWith(`${ARCHIVO_TIPO}/`))) throw recibosIncompletos();
   if (fuente.base) {
     let hay = [];
     try { hay = readdirSync(join(fuente.base, "config")); } catch (e) { if (e?.code !== "ENOENT") throw recibosIncompletos(); }
@@ -434,12 +439,12 @@ export function inspeccionarOrigen({ origen, raiz }) {
 
 // ── armar, cotejar y cambiar ───────────────────────────────────────────────────────────────────────
 
-function extraer(fuente, hogar) {
+function extraer(fuente, hogar, limiteDe) {
   for (const [ruta, f] of fuente.archivos) {
     if (ruta === "perfiles.json") continue;
     const destino = join(hogar, ruta);
     mkdirSync(dirname(destino), { recursive: true, mode: 0o700 });
-    writeFileSync(destino, f.leer(), { mode: f.modo & 0o777 || 0o600, flag: "wx" });
+    writeFileSync(destino, f.leer(limiteDe(ruta)), { mode: f.modo & 0o777 || 0o600, flag: "wx" });
   }
 }
 
@@ -550,12 +555,13 @@ function delRespaldo(e) {
  * the copy itself remain, though the household was not replaced. The code (if it is finco's own) stays; the sentence does not
  * claim that nothing changed.
  */
-function conEfectosDelRespaldo(e, { recuperado, copia }) {
+function conEfectosDelRespaldo(e, { recuperado, copia, temporal }) {
   const hechos = [];
   if (recuperado > 0) hechos.push(`antes cerré ${recuperado} recibo(s) del libro compartido del hogar actual`);
   if (copia) hechos.push("guardé una copia de seguridad");
-  const nota = `Tu hogar actual no se reemplazó, pero ${hechos.join(" y ")}.`;
-  const propio = /^datos-[a-z-]+$/.test(e?.codigo ?? "");
+  const nota = `Tu hogar actual no se reemplazó, pero ${hechos.join(" y ")}${temporal ? "; además quedó algo temporal de finco sin limpiar" : ""}.`;
+  // Only finco's own codes carry their sentence out (the same set «Tus datos» lets through); anything else stays inside.
+  const propio = /^(datos|zip|carpeta|hogar|contador)-[a-z-]+$/.test(e?.codigo ?? "");
   const base = propio ? String(e.message).replace(/\s*No se (cambió|importó) nada\.\s*$/, "") : "La importación se interrumpió.";
   return falloDatos(propio ? e.codigo : "datos-importacion-interrumpida", `${base.trim()} ${nota}`);
 }
@@ -573,7 +579,8 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
   if (typeof sello !== "string" || !/^[0-9a-f]{64}$/.test(sello)) throw falloDatos("datos-sin-confirmacion", "Falta la confirmación de lo que se va a importar. No se importó nada.");
   let candado = null, desarmar = () => {}, fuente = null, prep = null, conservar = false, hogar = null, nueva = null;
   // What the safety copy already did to the household: it stays true until the import's own result, whatever fails after it.
-  const efectos = { recuperado: 0, copia: false };
+  const efectos = { recuperado: 0, copia: false, temporal: false };
+  let resultado = null;
   const renombrar = ganchos.renombrar ?? renameSync;
   try {
     // An install that still keeps its household in the three folders becomes one unit first (it renames, never copies, and
@@ -612,6 +619,7 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
         const r = await exportarDatos({ raiz, destino: join(carpeta, nombreDeRespaldo(carpeta, ahora)), ahora, yaBloqueado: true, sinReemplazar: true, sincroniza: sinNube, permitirSinDatos: true, carpetaAprobada: dueno, ganchos: ganchos.respaldo });
         antes = r.destino;
         efectos.recuperado = r.recuperado ?? 0;
+        efectos.temporal = r.limpieza === false || r.sinLiberar === true;
       }
       catch (e) { throw delRespaldo(e); }
       efectos.copia = true;
@@ -632,10 +640,10 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     mkdirSync(hogar, { mode: 0o700 });
 
     // 1 · stage: every file of the source lands in the new folder and is compared with the digest that was judged.
-    if (fuente.tipo === "zip") extraer(fuente, hogar);
+    if (fuente.tipo === "zip") extraer(fuente, hogar, (ruta) => limiteDeLectura(ruta, j.compartido, MAXIMO_ARCHIVO));
     else {
       const nombres = CARPETAS_DEL_HOGAR.filter((n) => existsSync(join(fuente.base, n)));
-      copiarYCotejar(fuente.base, hogar, nombres, excluida);
+      copiarYCotejar(fuente.base, hogar, nombres, excluida, (ruta) => limiteDeLectura(ruta, j.compartido, MAXIMO_ARCHIVO));
     }
     // A generation holds all three folders, even the ones the source did not bring.
     for (const n of CARPETAS_DEL_HOGAR) mkdirSync(join(hogar, n), { recursive: true, mode: 0o700 });
@@ -733,15 +741,26 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     try { if (diarioHecho.anterior !== null) rmSync(dirDeGeneracion(raiz, diarioHecho.anterior), { recursive: true, force: true }); }
     catch { conservar = true; }
     const sujeto = fuente.tipo === "zip" ? "al .zip" : "a la carpeta";
-    return { ok: true, archivos: resumen.archivos, bytes: resumen.bytes, texto: archivosIguales(resumen.archivos, sujeto), migrado, antes, falta };
+    return (resultado = { ok: true, archivos: resumen.archivos, bytes: resumen.bytes, texto: archivosIguales(resumen.archivos, sujeto), migrado, antes, falta, limpieza: true });
   } catch (e) {
-    throw (efectos.recuperado > 0 || efectos.copia) && (nueva === null || leerPuntero(raiz) !== nueva) ? conEfectosDelRespaldo(e, efectos) : e;
+    let activo = false;
+    try { activo = nueva !== null && leerPuntero(raiz) === nueva; } catch { /* unreadable pointer: the original failure stands */ }
+    // A household that is already the imported one is never reported as "nothing changed": its recovery point stays for the next start.
+    if (activo) {
+      conservar = true;
+      throw e?.codigo === "datos-recuperacion-pendiente" ? e : falloDatos("datos-recuperacion-pendiente", "El hogar importado está activo, pero no pude terminar de cerrar la importación. Conservé el punto recibido y su diario para completarla.");
+    }
+    throw efectos.recuperado > 0 || efectos.copia ? conEfectosDelRespaldo(e, efectos) : e;
   } finally {
-    fuente?.cerrar();
+    // Each closing step is its own: one that fails neither replaces the outcome already decided nor skips the next, and the lock
+    // is the last to go.
+    let pendiente = false;
+    try { fuente?.cerrar(); } catch { pendiente = true; }
     // A generation that was built and never became the household goes with the import that built it.
-    try { if (hogar && !conservar && leerPuntero(raiz) !== nueva) rmSync(hogar, { recursive: true, force: true }); } catch { conservar = true; }
-    if (prep && !conservar) rmSync(prep, { recursive: true, force: true });
-    desarmar();
-    candado?.liberar();
+    try { if (hogar && !conservar && leerPuntero(raiz) !== nueva) rmSync(hogar, { recursive: true, force: true }); } catch { conservar = true; pendiente = true; }
+    try { if (prep && !conservar) rmSync(prep, { recursive: true, force: true }); } catch { pendiente = true; }
+    try { desarmar(); } catch { pendiente = true; }
+    try { candado?.liberar(); } catch { pendiente = true; }
+    if (pendiente && resultado) { resultado.limpieza = false; resultado.texto += " El hogar importado está activo; quedó algo temporal de finco sin limpiar."; }
   }
 }
