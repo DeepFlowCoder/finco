@@ -1,9 +1,10 @@
 // The closing of an import: the journal, the one judgement of how it ended and the act on that judgement. `datos-importar.mjs`
-// builds and swaps the household; this file decides, from the journal, the pointer and the copy, what is retired and what is kept.
-import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync, chmodSync } from "node:fs";
+// builds and swaps the household; this file decides, from the journal, the pointer and the copy, how the import ended. No household
+// is deleted here: the one act that removes one is the person's own, `borrarCopia`.
+import { closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 import { falloDatos, leerRegular, REGISTRO_DE_IMPORTACION } from "./datos-hogar.mjs";
-import { DIR_GENERACIONES, dirDeGeneracion, leerPuntero, raizHogar } from "./hogar-unidad.mjs";
+import { CARPETAS_DEL_HOGAR, DIR_GENERACIONES, dirDeGeneracion, leerPuntero, raizHogar } from "./hogar-unidad.mjs";
 import { dirRetenidaDeInstalacion } from "./volumen-estado.mjs";
 import { verificarPunto } from "./restauracion-disco.mjs";
 
@@ -14,9 +15,10 @@ const ES_ID = (x) => typeof x === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]
 /** The journal is written whole (temp + rename), so a present one that does not parse is not ours: nothing is moved or deleted on its word. */
 export function leerDiario(prep) {
   const ruta = join(prep, "diario.json");
-  if (!existsSync(ruta)) return null;
+  let st;
+  try { st = lstatSync(ruta); } catch (e) { if (e?.code === "ENOENT") return null; throw falloDatos("datos-diario-invalido", "El diario de una importación anterior no se puede leer."); }
   let d;
-  try { d = JSON.parse(readFileSync(ruta, "utf8")); } catch { d = null; }
+  try { d = st.isFile() ? JSON.parse(readFileSync(ruta, "utf8")) : null; } catch { d = null; }
   const puntoValido = d?.punto === undefined || d.punto === null || (typeof d.punto === "string" && /^[A-Za-z0-9._-]+$/.test(d.punto) && d.punto !== "." && d.punto !== "..");
   if (!ES_ID(d?.nueva) || !(d.anterior === null || ES_ID(d.anterior)) || d.nueva === d.anterior || !puntoValido) throw falloDatos("datos-diario-invalido", "El diario de una importación anterior no se puede leer.");
   return d;
@@ -32,22 +34,31 @@ function puntoPresente(raiz, prep, id) {
   return false;
 }
 
+const NO_BORRO = () => falloDatos("datos-borrado-incompleto", "La carpeta de la copia no es la de esta instalación: no borro nada más.");
+
 /**
- * Removes a generation that is no longer the household. Its folders may be read-only (a folder source's modes), which stop their own
- * entries from being deleted, so they are made writable first; links are never followed.
+ * Removes one inactive generation folder and nothing outside it. A folder of a read-only source has read-only folders that stop
+ * their own entries from being deleted, so each is made writable through the descriptor that was just compared with what was
+ * judged; a link is unlinked, never followed, and a folder on another volume (a mount below) stops the removal.
  */
 function quitarGeneracion(ruta) {
-  const abrir = (dir) => {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      if (!e.isDirectory()) continue;
-      const hijo = join(dir, e.name);
-      try { chmodSync(hijo, 0o700); } catch { /* removal below says what remains */ }
-      abrir(hijo);
-    }
+  const dev = lstatSync(ruta).dev;
+  const vaciar = (dir, visto) => {
+    const fd = openSync(dir, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_DIRECTORY);
+    try {
+      const real = fstatSync(fd);
+      if (real.ino !== visto.ino || real.dev !== dev) throw NO_BORRO();
+      fchmodSync(fd, 0o700);
+      for (const nombre of readdirSync(dir)) {
+        const hijo = join(dir, nombre);
+        const h = lstatSync(hijo);
+        if (h.dev !== dev) throw NO_BORRO();
+        if (h.isDirectory()) { vaciar(hijo, h); rmdirSync(hijo); } else unlinkSync(hijo);
+      }
+    } finally { closeSync(fd); }
   };
-  if (!existsSync(ruta)) return;
-  try { chmodSync(ruta, 0o700); abrir(ruta); } catch { /* removal below says what remains */ }
-  rmSync(ruta, { recursive: true, force: true });
+  vaciar(ruta, lstatSync(ruta));
+  rmdirSync(ruta);
 }
 
 /** The journal is replaced whole (temp + rename), as it was first written. */
@@ -67,7 +78,7 @@ export function escribirDiario(prep, diario) {
  * a folder reached through a linked parent throws: nothing is touched on a doubt.
  */
 function generacionInactiva(raiz, id) {
-  const duda = () => falloDatos("datos-recuperacion-pendiente", "La carpeta de la generación no es la de esta instalación: no borro nada.");
+  const duda = () => NO_BORRO();
   if (!ES_ID(id)) throw duda();
   const ruta = dirDeGeneracion(raiz, id);
   let st;
@@ -90,22 +101,27 @@ export function copiasSobrantes(raiz) {
 }
 
 /**
- * Deletes the copies `copiasSobrantes` lists, because the person asked: the one act that removes a household. Nothing goes while an
- * import's journal waits (its generations are still in play) and each folder is checked physically and against a fresh reading of the
- * pointer just before it is removed; a doubt stops with what was already removed counted.
+ * Deletes the one copy `id` that the person confirmed, because they asked: the only act that removes a household. It refuses while an
+ * import's journal waits (its generations are still in play), when `id` is no longer one of the copies (so a different folder is
+ * never deleted on the word of an earlier count), and when the pointer just read is missing or names it. A failure part-way says the
+ * copy was left half deleted; one whose folder cannot be examined afterwards says it could not be verified.
  */
-export function borrarCopiasSobrantes(raiz, hayImportacionPendiente) {
-  if (hayImportacionPendiente()) throw falloDatos("datos-recuperacion-pendiente", "Hay una importación sin terminar de cerrar: no borro ninguna copia hasta que se atienda.");
-  let borradas = 0;
-  for (const { id } of copiasSobrantes(raiz)) {
-    const ruta = generacionInactiva(raiz, id);
-    if (ruta === null) continue;
-    const activo = leerPuntero(raiz);
-    if (activo === null || activo === id) throw falloDatos("datos-recuperacion-pendiente", "No pude confirmar qué hogar está en uso: no borro nada más.");
-    quitarGeneracion(ruta);
-    borradas++;
+export function borrarCopia(raiz, id, hayImportacionPendiente) {
+  if (hayImportacionPendiente()) throw falloDatos("datos-recuperacion-pendiente", "Hay una importación sin terminar de cerrar: no borro ninguna copia hasta que se atienda. No se borró nada.");
+  if (!copiasSobrantes(raiz).some((c) => c.id === id)) throw falloDatos("datos-borrado-cambio", "La copia que confirmaste ya no es la misma: no se borró nada. Vuelve a mirar.");
+  const ruta = generacionInactiva(raiz, id);
+  const activo = leerPuntero(raiz);
+  if (ruta === null || activo === null || activo === id) throw falloDatos("datos-borrado-cambio", "No pude confirmar qué hogar está en uso: no se borró nada.");
+  try { quitarGeneracion(ruta); }
+  catch (e) {
+    let queda;
+    try { queda = lstatSync(ruta) && true; } catch (x) { queda = x?.code === "ENOENT" ? false : null; }
+    if (queda === false) return { ok: true };
+    throw queda === null
+      ? falloDatos("datos-borrado-sin-verificar", "No pude verificar si la copia se borró. Tu hogar actual no se tocó; vuelve a mirar cuántas copias quedan.")
+      : Object.assign(e?.codigo ? e : falloDatos("datos-borrado-incompleto", "La copia quedó a medias: se borró una parte. Tu hogar actual no se tocó; puedes pulsar el botón otra vez."), { codigo: "datos-borrado-incompleto" });
   }
-  return { ok: true, borradas };
+  return { ok: true };
 }
 
 /**
@@ -154,10 +170,18 @@ function puntoEsperado(raiz, prep, d) {
   return ids[0] ?? null;
 }
 
+/** The household the pointer names has its three folders, as folders and not links: a closing is only announced for one that can be opened. */
+const hogarUtilizable = (raiz, id) => {
+  try {
+    const dir = dirDeGeneracion(raiz, id);
+    return [dir, ...CARPETAS_DEL_HOGAR.map((c) => join(dir, c))].every((p) => { const t = lstatSync(p); return t.isDirectory() && !t.isSymbolicLink(); });
+  } catch { return false; }
+};
+
 /** Which household a pointer reading names. A missing pointer names none: it is never proof that a previous household with no id is in force. */
 const hogarEn = (d, actual) => (actual === null ? "desconocido" : actual === d.nueva ? "importado" : actual === d.anterior ? "anterior" : "desconocido");
 
-export const incierta = (hogar, punto = "ninguno") => ({ resultado: "incierta", hogar, punto, limpieza: "completa" });
+export const incierta = (hogar, punto = "ninguno") => ({ resultado: "incierta", hogar, punto });
 
 /**
  * The one decision that ends an import, taken once from the journal, the pointer and the copy; nothing else decides. `hecha`: the
@@ -170,8 +194,9 @@ export function juzgarCierre(raiz, prep, d) {
   let actual;
   try { actual = leerPuntero(raiz); } catch { return incierta("desconocido"); }
   const hogar = hogarEn(d, actual);
+  if (hogar !== "desconocido" && !hogarUtilizable(raiz, actual)) return incierta("desconocido", estadoDelPunto(d.punto ?? null));
   // Taking the preparation back needs no restore point: the previous household is in force whatever the import had made by then.
-  if (hogar === "anterior") return { resultado: "deshecha", hogar, punto: "ninguno", limpieza: "completa" };
+  if (hogar === "anterior") return { resultado: "deshecha", hogar, punto: "ninguno" };
   let id = null;
   try { id = puntoEsperado(raiz, prep, d); } catch { return incierta(hogar, "sin-verificar"); }
   if (hogar === "desconocido") return incierta(hogar, estadoDelPunto(id));
@@ -190,7 +215,7 @@ export function juzgarCierre(raiz, prep, d) {
       if ((d.punto === undefined && !enOrigen) || (!enDestino && !enOrigen)) return incierta(hogar, "sin-verificar");
       mover = !enDestino;
     }
-    return { resultado: "hecha", hogar, punto: id ? "verificado" : "ninguno", id, mover, destino, dePunto, limpieza: "completa" };
+    return { resultado: "hecha", hogar, punto: id ? "verificado" : "ninguno", id, mover, destino, dePunto };
   } catch { return incierta(hogar, estadoDelPunto(id)); }
 }
 
@@ -209,7 +234,10 @@ export function ejecutarCierre(raiz, prep, d, c) {
       verificarPunto({ raizDatos: join(raizHogar(raiz), "data"), id: c.id });
     } catch { return incierta(hogarAhora().hogar, "sin-verificar"); }
   }
-  return { ...c, limpieza: "completa" };
+  // The pointer is read once more, after the point moved: a closing is given only for the household that is still in force and can be opened.
+  const ahora = hogarAhora();
+  if (ahora.hogar !== c.hogar || !hogarUtilizable(raiz, ahora.id)) return incierta(ahora.hogar === c.hogar ? "desconocido" : ahora.hogar, c.punto);
+  return c;
 }
 
 export const cerrarImportacion = (raiz, prep, d) => ejecutarCierre(raiz, prep, d, juzgarCierre(raiz, prep, d));

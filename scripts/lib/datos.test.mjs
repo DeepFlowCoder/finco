@@ -474,9 +474,10 @@ const estadoVacio = (datos) => ({ fichas: { prestamo: [], tarjeta: [], cuenta: [
 
 test("Tu registro offers Exportar, Importar and, when empty, «Trae tus datos»; a phone gets none of it", () => {
   const mac = paginaRegistro(estadoVacio({ importacion: null }));
-  for (const t of ['href="finco-ventana:exportar">Exportar mis datos<', 'href="finco-ventana:importar">Importar una carpeta o un .zip<', 'href="finco-ventana:borrarcopia">Borrar la copia anterior de mi hogar<', 'href="finco-ventana:importar">Trae tus datos<']) assert.ok(mac.includes(t), t);
-  const telefono = paginaRegistro(estadoVacio(null));
-  assert.ok(!telefono.includes("finco-ventana:"), "the links belong to the Mac window only");
+  for (const t of ['href="finco-ventana:exportar">Exportar mis datos<', 'href="finco-ventana:importar">Importar una carpeta o un .zip<', 'href="finco-ventana:importar">Trae tus datos<']) assert.ok(mac.includes(t), t);
+  const enlace = (c) => paginaRegistro(estadoVacio({ importacion: null, copias: c })).includes("finco-ventana:borrarcopia");
+  assert.deepEqual([enlace(undefined), enlace(0), enlace(null), enlace(1)], [false, false, false, true], "the link needs an administrator and an eligible copy; a failed read is not a copy");
+  assert.ok(!paginaRegistro(estadoVacio(null)).includes("finco-ventana:"), "the links belong to the Mac window only");
   assert.deepEqual(juzgarPagina(mac), []);
 });
 

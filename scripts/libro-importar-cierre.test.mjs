@@ -1,4 +1,4 @@
-// Intent: an import ends in one typed outcome (done, undone, uncertain) and what is retired, what stays of the journal, what is said and
+// Intent: an import ends in one typed outcome (done, undone, uncertain) and what stays of the journal, which household is in force, what is said and
 // whether the import succeeded all read that outcome. Invented households in temp folders; no real data.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,6 +8,7 @@ import { join, sep } from "node:path";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { inspeccionarOrigen } from "./lib/datos-importar.mjs";
+import { juzgarCierre, leerDiario } from "./lib/datos-importar-cierre.mjs";
 import { inventarioDeCandados } from "./lib/candado-escritura.mjs";
 import { ARCHIVO_PUNTERO, cambiarPuntero, leerPuntero } from "./lib/hogar-unidad.mjs";
 import { verificarPunto } from "./lib/restauracion-disco.mjs";
@@ -15,7 +16,7 @@ import { dirRetenidaDeInstalacion } from "./lib/volumen-estado.mjs";
 import { conLiberacionFallida, hogaresDe, importar, prepDe } from "../tests/herramientas/importar-fallos.mjs";
 import { casaConGasto } from "../tests/herramientas/libro-casa.mjs";
 
-test("each way an import ends is one outcome: what is retired, what is left of the journal and what is said agree", async () => {
+test("each way an import ends is one outcome: what is left of the journal, which household is in force and what is said agree", async () => {
   const importarCon = async (paso, antesDeSeguir) => {
     const origen = casaConGasto({ concepto: "Importado inventado" });
     const b = casaConGasto({ unidad: true });
@@ -40,7 +41,7 @@ test("each way an import ends is one outcome: what is retired, what is left of t
   assert.ok(enPrep(h.b));
   assert.match(h.e.message, /está activo/);
 
-  // incierta, the point does not verify where it sits: it is not moved, nothing is retired, and the answer says it was not verified.
+  // incierta, the point does not verify where it sits: it is not moved, no household is touched, and the answer says it was not verified.
   const p = await importarCon("puntero");
   const prep = prepDe(p.b.dir);
   const { punto } = JSON.parse(readFileSync(join(prep, "diario.json"), "utf8"));
@@ -140,7 +141,7 @@ test("a lock whose owner is gone is a blocked recovery, never another process st
   assert.doesNotMatch(e.message, /Otro proceso está escribiendo|ya no está en marcha/);
   assert.match(e.message, /no pude comprobar si sigue en marcha/);
   const e2 = await importar(otro, b.dir, inspeccionarOrigen({ origen: otro.dir, raiz: b.dir }));
-  assert.equal(e2?.codigo, "datos-recuperacion-pendiente", "the lock is still there: nothing retired it");
+  assert.equal(e2?.codigo, "datos-recuperacion-pendiente", "the lock is still there: nothing released it");
   assert.equal(reservas(), antes, "the same reservations, with the same tokens, after both attempts");
 });
 
@@ -162,6 +163,8 @@ test("a preparation folder that cannot be examined is not an absent journal nor 
     let e;
     try { e = await importar(otro, b.dir, vista); } finally { fs.lstatSync = lstatSync; fs.existsSync = existe; syncBuiltinESMExports(); }
     assert.equal(e?.codigo, "datos-recuperacion-pendiente", `${nombre}: ${e?.message}`);
+    assert.match(e.message, /No pude examinar la carpeta temporal de una importación anterior: la dejé como estaba y esta importación no empezó/, nombre);
+    assert.doesNotMatch(e.message, /quedó a medias|conservé su diario/, `${nombre}: it claims no earlier import it could not identify`);
     assert.deepEqual(hogaresDe(b.dir).sort(), antes, `${nombre}: no generation was created or removed`);
     assert.ok(existsSync(join(prepDe(b.dir), "diario.json")), `${nombre}: the journal stays`);
   }
@@ -181,7 +184,7 @@ test("a pointer that names a generation that is missing, with an import's journa
   const vistaC = inspeccionarOrigen({ origen: otro.dir, raiz: c.dir });
   rmSync(join(c.dir, "hogares", leerPuntero(c.dir)), { recursive: true });
   const ordinario = await importar(otro, c.dir, vistaC);
-  assert.notEqual(ordinario?.codigo, "datos-recuperacion-pendiente", "an install with no import pending is refused as before");
+  assert.equal(ordinario?.codigo, "hogar-incompleto", "an install with no import pending is refused as before");
 });
 
 test("a retry whose closing is uncertain and whose lock then fails to release keeps what the closing found: the imported household is in force, not «no se reemplazó»", async () => {
@@ -204,4 +207,23 @@ test("a retry whose closing is uncertain and whose lock then fails to release ke
     assert.doesNotMatch(e.message, /no se reemplazó/);
     assert.ok(existsSync(join(prep, "diario.json")), "the journal stays");
   } finally { for (const f of process.listeners("exit").filter((x) => !antes.includes(x))) { try { f(); } finally { process.removeListener("exit", f); } } }
+});
+
+test("a closing is never given for a household that cannot be confirmed: an imported household without its data folder leaves the journal and both copies", async () => {
+  const origen = casaConGasto({ concepto: "Importado inventado" });
+  const b = casaConGasto({ unidad: true });
+  const previo = leerPuntero(b.dir);
+  await importar(origen, b.dir, inspeccionarOrigen({ origen: origen.dir, raiz: b.dir }), { alCambiar: (paso) => { if (paso === "puntero") throw new Error("falla simulada"); } });
+  const prep = prepDe(b.dir);
+  const candidato = hogaresDe(b.dir).find((h) => h !== previo);
+  const otro = casaConGasto({ concepto: "Otro inventado" });
+  const vista = inspeccionarOrigen({ origen: otro.dir, raiz: b.dir });
+  cambiarPuntero(b.dir, candidato);
+  rmSync(join(b.dir, "hogares", candidato, "data"), { recursive: true });
+  const e = await importar(otro, b.dir, vista);
+  assert.equal(e?.codigo, "datos-recuperacion-pendiente", e?.message);
+  assert.ok(existsSync(join(prep, "diario.json")), "the journal stays");
+  assert.deepEqual(hogaresDe(b.dir).sort(), [previo, candidato].sort(), "no household was deleted");
+  const c = juzgarCierre(b.dir, prep, leerDiario(prep));
+  assert.deepEqual([c.resultado, c.hogar], ["incierta", "desconocido"], "the closing itself names no household it cannot open");
 });

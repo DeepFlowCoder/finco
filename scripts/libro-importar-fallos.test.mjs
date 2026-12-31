@@ -1,5 +1,5 @@
 // Intent: an import of a shared book that stops halfway, or whose closing steps fail, tells the person the truth about their household:
-// which one is active, what the safety copy did, what is left to clean, and never frees a lock it did not take or retires a household whose
+// which one is active, what the safety copy did, what is left to clean, and never frees a lock it did not take or touches a household whose
 // restore point is not verified. Invented households in temp folders; no real data.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -353,7 +353,7 @@ test("a restore point that fails its check after it moved keeps the previous hou
   assert.equal(readdirSync(join(b.dir, "hogares")).length, 2, "both households stay");
   const otra = await importarDatos({ origen: origen.dir, raiz: b.dir, ahora: AHORA, comprobarApp: () => {}, sello: vista.sello }).then(() => null, (x) => x);
   assert.match(otra?.message ?? "", /quedó a medias/, "finishing it again refuses while the point does not verify");
-  assert.equal(readdirSync(join(b.dir, "hogares")).length, 2, "the previous household is not retired on a point that was not verified");
+  assert.equal(readdirSync(join(b.dir, "hogares")).length, 2, "the previous household stays on a point that was not verified");
 });
 
 test("a safety copy that fails with its own code while its temporary folder stays says the leftover once, keeps the code and does not replace the household", async () => {
@@ -413,7 +413,7 @@ test("a restore point that is gone before the import closes keeps the previous h
   assert.deepEqual([enElDiario], hechos, "and the journal named it before the household was activated");
   assert.equal(e?.codigo, "datos-recuperacion-pendiente", e?.message);
   assert.equal(e.message, "El hogar importado está activo. Además: guardé una copia de seguridad. No pude comprobar el punto de restauración recibido. Conservé el diario de la importación; no lo borres.", "an unverified point is not presented as received, and only the journal is said to be kept");
-  assert.equal(readdirSync(join(b.dir, "hogares")).length, 2, "the previous household is not retired on an empty listing");
+  assert.equal(readdirSync(join(b.dir, "hogares")).length, 2, "the previous household stays on an empty listing");
   const otra = await importarDatos({ origen: origen.dir, raiz: b.dir, ahora: AHORA, comprobarApp: () => {}, sello: vista.sello }).then(() => null, (x) => x);
   assert.match(otra?.message ?? "", /quedó a medias/);
   assert.doesNotMatch(otra.message, /Conservé el punto/, "finishing it again promises no point either");

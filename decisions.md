@@ -966,3 +966,14 @@ unify recovery with the household's own layer; waiting for a next save was a con
 - The one act that removes a household is «Borrar la copia anterior de mi hogar» in «Tus datos»: it asks for confirmation, takes the household's own exclusion, refuses while an import's journal waits or when the pointer cannot be read, never follows a link, deletes only folders named by an id other than the household in force, and re-reads the pointer before each one.
 - After an import the answer says the earlier household is still saved and that finco does not delete it by itself.
 - The rules of 144 to 146 about the physical identity of a folder to remove, the pointer read last to authorise a removal and the refusal that outlives an attempt had no object once nothing is removed on its own; the checks that remain are those of the button.
+
+## FC-Entry 148 — the shared book: the manual delete is one confirmed copy, for who administers, confined to it, and says what really happened
+
+**Amends:** FC-Entry 147. Where they differ, this entry rules.
+
+- «Borrar la copia anterior de mi hogar» is drawn only for who administers (the captain, or no choice made) and only when a copy exists; a failed read of the copies is said, never taken as zero, and an install without a pointer has none. The window checks the page still draws it before it asks and before it deletes.
+- The person confirms one copy, by its date; `datos borrar-copia <id>` deletes exactly that id under the household's exclusion and refuses (deleting nothing) when the id is no longer a copy, names the household in force or an import's journal waits. Another copy is never deleted for having the same count.
+- The deletion is confined to the confirmed copy: the folder is opened without following a link and compared to its physical identity, nothing crosses to another volume, and a link inside is removed, never followed.
+- What the answer says comes from what was verified: refused before anything went, deleted (with a leftover reservation said apart), left half deleted, or not verifiable; a missing answer is never «no se cambió nada».
+- A closing is given only for a household that can be confirmed: the household named by the id must be usable and the pointer unchanged after the point moved; otherwise the closing is uncertain and the journal stays. A preparation folder that cannot be examined is said as exactly that, with no claim about an earlier import.
+- The shared warning says household copies do not expire and stay until the person deletes them; «Tu hogar cabe» says it does not measure them.

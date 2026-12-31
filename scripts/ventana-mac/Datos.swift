@@ -134,14 +134,25 @@ enum Datos {
 
     static let textoDeSegundoSi = "Ya tienes datos en finco. Antes de cambiarlos guardo un .zip de lo que tienes en la carpeta antes-de-importar de finco, y después los reemplazo por lo que elegiste. ¿Seguro?"
 
-    /// What is said when an import ends: «N archivos, iguales al .zip» and «Lo que falta».
-    static func textoDeBorrarCopia(_ n: Int) -> String {
-        "Hay \(n == 1 ? "una copia" : "\(n) copias") de tu hogar que ya no se usa, guardada\(n == 1 ? "" : "s") desde una importación. Borrarla\(n == 1 ? "" : "s") no se puede deshacer; tu hogar actual no se toca."
+    /// What the confirmation says: it names the one copy (by its date) and how many others stay; the household in force is not touched.
+    static func textoDeBorrarCopia(fecha: String, otras: Int) -> String {
+        "Vas a borrar la copia de tu hogar guardada el \(fecha), de una importación anterior. No se puede deshacer; tu hogar actual no se toca."
+            + (otras > 0 ? " Quedan \(otras) copia\(otras == 1 ? "" : "s") más, que no se borran." : "")
     }
 
+    /// What is said once the deletion ends, from what finco verified: deleted, deleted with something left to release, or left half deleted.
     static func textoDeBorrada(_ r: [String: Any]?) -> String {
-        let n = (r?["borradas"] as? Int) ?? 0
-        return n == 1 ? "Borré la copia anterior de tu hogar." : "Borré \(n) copias anteriores de tu hogar."
+        if r?["ok"] as? Bool == true {
+            return r?["limpieza"] as? Bool == false ? (r?["texto"] as? String ?? "Borré la copia anterior de tu hogar.") : "Borré la copia anterior de tu hogar."
+        }
+        if let t = r?["texto"] as? String, !t.isEmpty { return t }
+        return "No pude confirmar cómo terminó el borrado: la copia puede haberse borrado, haberse borrado en parte o seguir ahí. Mira «Tus datos» antes de repetirlo."
+    }
+
+    /// The copy the window offers to delete: the first one the program lists, with its date and how many others there are.
+    static func copiaOfrecida(_ r: [String: Any]?) -> (id: String, fecha: String, otras: Int)? {
+        guard let l = r?["lista"] as? [[String: Any]], let c = l.first, let id = c["id"] as? String, let f = c["fecha"] as? String else { return nil }
+        return (id, f, l.count - 1)
     }
 
     static func textoDeImportado(_ r: [String: Any]?) -> String {
@@ -264,27 +275,30 @@ extension Ventana {
         }
     }
 
-    /// «Borrar la copia anterior de mi hogar»: the one way a household is removed. It asks how many copies an import left, says what going
-    /// is, and deletes only after the person confirms; nothing here runs on its own.
+    /// «Borrar la copia anterior de mi hogar»: the one way a household is removed. Only who administers has the link: the window checks the
+    /// page still draws it before it asks or deletes. It confirms one copy, by its date, and deletes that one id; nothing here runs on its own.
     func borrarCopiaAnterior() {
         guard let datos = datos, !cambiandoVersion, !trabajandoDatos else { return }
         trabajandoDatos = true
-        DispatchQueue.global().async { [weak self] in
-            let (_, salida) = Ventana.correr(datos, ["copias"])
-            let r = Datos.leerRespuesta(salida)
-            DispatchQueue.main.async {
-                guard let s = self else { return }
-                guard Datos.ok(r) else { s.trabajandoDatos = false; s.avisar(Datos.fallo(r, haciendo: "ver las copias de tu hogar")); return }
-                let n = (r?["copias"] as? Int) ?? 0
-                guard n > 0 else { s.trabajandoDatos = false; s.avisar("No hay ninguna copia anterior de tu hogar guardada."); return }
-                s.preguntar("¿Borrar la copia anterior de tu hogar?", Datos.textoDeBorrarCopia(n), "Sí, borrar") { si in
-                    guard si else { s.trabajandoDatos = false; return }
-                    DispatchQueue.global().async {
-                        let (_, fin) = Ventana.correr(datos, ["borrar-copias"])
-                        let b = Datos.leerRespuesta(fin)
-                        DispatchQueue.main.async {
-                            s.trabajandoDatos = false
-                            s.avisar(Datos.ok(b) ? Datos.textoDeBorrada(b) : "No borré nada más. " + Datos.fallo(b, haciendo: "borrar la copia anterior"))
+        web.evaluateJavaScript("document.querySelector('[data-borrar-copia]') !== null") { [weak self] visto, _ in
+            guard let s = self else { return }
+            guard visto as? Bool == true else { s.trabajandoDatos = false; s.avisar("Sólo quien administra el hogar puede borrar una copia anterior."); return }
+            DispatchQueue.global().async {
+                let (_, salida) = Ventana.correr(datos, ["copias"])
+                let r = Datos.leerRespuesta(salida)
+                DispatchQueue.main.async {
+                    guard Datos.ok(r) else { s.trabajandoDatos = false; s.avisar(Datos.fallo(r, haciendo: "ver las copias de tu hogar")); return }
+                    guard let c = Datos.copiaOfrecida(r) else { s.trabajandoDatos = false; s.avisar("No hay ninguna copia anterior de tu hogar guardada."); return }
+                    s.preguntar("¿Borrar la copia anterior de tu hogar?", Datos.textoDeBorrarCopia(fecha: c.fecha, otras: c.otras), "Sí, borrar") { si in
+                        guard si else { s.trabajandoDatos = false; return }
+                        DispatchQueue.global().async {
+                            let (_, fin) = Ventana.correr(datos, ["borrar-copia", c.id])
+                            let b = Datos.leerRespuesta(fin)
+                            DispatchQueue.main.async {
+                                s.trabajandoDatos = false
+                                s.avisar(Datos.textoDeBorrada(b))
+                                s.web.reload()
+                            }
                         }
                     }
                 }

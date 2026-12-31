@@ -235,7 +235,7 @@ test("the panel names the verdict, in counts and sizes, and says nothing was mov
   const panel = (v) => panelDeDatos({ datos: { importacion: null, volumen: v } });
   const cabe = panel(comprobarEspacio({ raiz: hogar(), libre: () => 500 * GB }));
   assert.match(cabe, /data-volumen="cabe"[^>]*>Tu hogar cabe en el volumen cifrado: 4 archivos, 7 KB \(con margen, 256\.0 MB\) de 64\.0 GB del volumen/);
-  assert.match(cabe, /y el disco tiene 500\.0 GB libres\. No moví, copié ni borré nada\./);
+  assert.match(cabe, /y el disco tiene 500\.0 GB libres\. No moví, copié ni borré nada\. Esto mide el hogar en uso[^<]*no cuenta las copias de hogares anteriores[^<]*no promete nada\./);
   const lleno = panel(comprobarEspacio({ raiz: hogar(), libre: () => 1024 ** 2 }));
   assert.match(lleno, /data-volumen="no-cabe-en-el-disco"[^>]*>El disco no tiene espacio para copiar tu hogar al volumen cifrado: necesita 256\.0 MB libres y hay 1\.0 MB\./);
   const justo = panel(comprobarEspacio({ raiz: hogar(), libre: () => 7500 + 256 * 1024 ** 2 - 1 }));
