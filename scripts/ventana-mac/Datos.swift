@@ -269,13 +269,16 @@ extension Ventana {
             }
             let (_, salida) = Ventana.correr(datos, ["importar", origen.path, sello])
             let r = Datos.leerRespuesta(salida)
-            let texto = Datos.ok(r) ? Datos.textoDeImportado(r) : "No importé tus datos. " + Datos.fallo(r, haciendo: "importar tus datos")
+            // A pending recovery can mean the imported household is already active, or that finco cannot tell which one is: its own sentence says so, and «No importé» would contradict it.
+            let texto = Datos.ok(r) ? Datos.textoDeImportado(r)
+                : Datos.recuperacionPendiente(r) ? Datos.fallo(r, haciendo: "importar tus datos")
+                : "No importé tus datos. " + Datos.fallo(r, haciendo: "importar tus datos")
             DispatchQueue.main.async {
                 // If the importer could not put the old data back, finco is NOT reopened over a half-swapped home:
                 // the window stays on a page that says where the data is, and nothing else touches it.
                 if Datos.recuperacionPendiente(r) {
                     s.cambiandoVersion = false
-                    s.web.loadHTMLString(Versiones.paginaOcupada(titulo: "Tus datos anteriores siguen a salvo", detalle: texto), baseURL: nil)
+                    s.web.loadHTMLString(Versiones.paginaOcupada(titulo: "La importación quedó a medias", detalle: texto), baseURL: nil)
                     s.avisar(texto)
                 } else { s.terminarCambio(texto, destino) }
             }
