@@ -80,6 +80,15 @@ const libroIniciado = (db) => { try { return Boolean(db.prepare("SELECT 1 FROM s
 const existe = (ruta) => { try { lstatSync(ruta); return true; } catch (e) { if (e?.code === "ENOENT") return false; throw e; } };
 const ARCHIVO_TIPO = "tipo-hogar.json";
 
+/**
+ * The most a household file may be read for, by what it is: the declaration at most 4096 bytes and, in a shared book, a receipt at most
+ * 10 MiB; every other file keeps the general cap. `ruta` is relative to the household (`config/…`, `data/…`).
+ */
+export function limiteDeLectura(ruta, compartido, general) {
+  if (ruta === "config/tipo-hogar.json") return 4096;
+  return compartido && /^data\/libro\/recibos\/[0-9a-f]{64}\.(pdf|jpg|png)$/.test(ruta) ? MAX_RECIBO_BYTES : general;
+}
+
 /** The kind a declaration's bytes state: at most 4096 bytes of JSON saying «libro-compartido» or «finanzas»; anything else is unreadable. */
 export function tipoDeBytes(bytes) {
   let tipo;

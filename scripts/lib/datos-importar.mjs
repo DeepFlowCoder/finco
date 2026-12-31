@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { copiarYCotejar, inventario, liberarEscritorMuerto, tomarHogar } from "./hogar-copia.mjs";
 import { exportarDatos } from "./datos-exportar.mjs";
-import { MAX_RECIBO_BYTES, leerAcotado, tipoDeBytes, tipoDeclarado, verificarRecibosDelLibro } from "./recibos-hogar.mjs";
+import { MAX_RECIBO_BYTES, leerAcotado, limiteDeLectura, tipoDeBytes, tipoDeclarado, verificarRecibosDelLibro } from "./recibos-hogar.mjs";
 import { MAXIMO_ARCHIVO, MAXIMO_TOTAL, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG, abrirZip } from "./datos-zip.mjs";
 import {
   CARPETAS_DEL_HOGAR, CARPETA_DE_ANTES, FORMATO, LIBRO, MANIFIESTO, REGISTRO_DE_IMPORTACION, abrirCopiaDeLibro, archivosIguales, canonica, carpetaSincronizada, conteosDelLibro, copiarLibroFijo, esLibro,
@@ -119,16 +119,19 @@ function abrirArchivoZip(ruta) {
     }
     const archivos = new Map();
     let manifiesto = null;
+    // A directory entry is dropped from the files, but one standing where the declaration belongs is no "no declaration".
+    let declaracionNoRegular = false;
     for (const e of z.entradas) {
+      if (e.nombre.endsWith("/") && e.nombre.startsWith(prefijo) && plegado(e.nombre.slice(prefijo.length).replace(/\/+$/, "")) === ARCHIVO_TIPO) declaracionNoRegular = true;
       if (e.nombre.endsWith("/") || !e.nombre.startsWith(prefijo) || e.nombre.startsWith("__MACOSX/")) continue;
       const nombre = e.nombre.slice(prefijo.length);
       if (nombre === MANIFIESTO) { manifiesto = leerManifiesto(z.leer(e)); continue; }
       const r = rutaNormal(nombre);
-      if ((delHogar(r) && !excluida(r)) || r === "perfiles.json") archivos.set(r, { bytes: e.bytes, modo: e.modo === null ? 0o600 : e.modo & 0o777, leer: () => z.leer(e) });
+      if ((delHogar(r) && !excluida(r)) || r === "perfiles.json") archivos.set(r, { bytes: e.bytes, modo: e.modo === null ? 0o600 : e.modo & 0o777, leer: (limite) => z.leer(e, limite) });
     }
     // A zip made by finco always carries its list of fingerprints; without it nothing could vouch for the files.
     if (!manifiesto) throw falloDatos("datos-formato-invalido", "Este .zip no trae la lista de huellas de finco (finco-datos.json): no lo importo. No se importó nada.");
-    return { tipo: "zip", manifiesto, archivos, wal: null, cerrar: () => z.cerrar(), ruta, base: null };
+    return { tipo: "zip", manifiesto, archivos, wal: null, declaracionNoRegular, cerrar: () => z.cerrar(), ruta, base: null };
   } catch (e) { z.cerrar(); throw e; }
 }
 
@@ -185,6 +188,9 @@ const RECIBO_DEFINITIVO = /^data\/libro\/recibos\/[0-9a-f]{64}\.(pdf|jpg|png)$/;
  */
 function declaracionDe(fuente, leidos) {
   const nombres = [...fuente.archivos.keys()].filter((n) => plegado(n) === ARCHIVO_TIPO);
+  if (fuente.declaracionNoRegular) throw recibosIncompletos();
+  // A row of the list that names the declaration in another case is not the declaration the files carry.
+  if (fuente.manifiesto?.archivos.some((a) => plegado(a.ruta) === ARCHIVO_TIPO && a.ruta !== ARCHIVO_TIPO)) throw recibosIncompletos();
   if (fuente.base) {
     let hay = [];
     try { hay = readdirSync(join(fuente.base, "config")); } catch (e) { if (e?.code !== "ENOENT") throw recibosIncompletos(); }
@@ -220,10 +226,11 @@ function cotejarHuellas(fuente) {
   // read next knows by it whether a file is a receipt of the shared book.
   const leidos = new Map();
   fuente.declaracion = declaracionDe(fuente, leidos);
-  const recibo = (ruta) => fuente.declaracion === "libro-compartido" && RECIBO_DEFINITIVO.test(ruta);
+  const compartido = fuente.declaracion === "libro-compartido";
   for (const [ruta, f] of fuente.archivos) {
-    if (recibo(ruta) && f.bytes > MAX_RECIBO_BYTES) throw recibosIncompletos();
-    const bytes = leidos.get(ruta) ?? f.leer(recibo(ruta) ? MAX_RECIBO_BYTES : undefined);
+    const limite = limiteDeLectura(ruta, compartido, MAXIMO_ARCHIVO);
+    if (f.bytes > limite) throw limite === MAXIMO_ARCHIVO ? distinto() : recibosIncompletos();
+    const bytes = leidos.get(ruta) ?? f.leer(limite);
     if (bytes.length !== f.bytes) throw distinto();
     huellas.set(ruta, huellaDeArchivo(bytes));
   }
@@ -539,6 +546,21 @@ function delRespaldo(e) {
 }
 
 /**
+ * An import that fails after its safety copy keeps what the copy did: the receipts the recovery closed in the current household and
+ * the copy itself remain, though the household was not replaced. The code (if it is finco's own) stays; the sentence does not
+ * claim that nothing changed.
+ */
+function conEfectosDelRespaldo(e, { recuperado, copia }) {
+  const hechos = [];
+  if (recuperado > 0) hechos.push(`antes cerré ${recuperado} recibo(s) del libro compartido del hogar actual`);
+  if (copia) hechos.push("guardé una copia de seguridad");
+  const nota = `Tu hogar actual no se reemplazó, pero ${hechos.join(" y ")}.`;
+  const propio = /^datos-[a-z-]+$/.test(e?.codigo ?? "");
+  const base = propio ? String(e.message).replace(/\s*No se (cambió|importó) nada\.\s*$/, "") : "La importación se interrumpió.";
+  return falloDatos(propio ? e.codigo : "datos-importacion-interrumpida", `${base.trim()} ${nota}`);
+}
+
+/**
  * Imports `origen` into `raiz`, if what is judged now is what the person confirmed (`sello`). With data in use, it first
  * saves a new .zip in `antes-de-importar/`. Returns `{archivos, bytes, texto, migrado, antes, falta}`. `ganchos` exists
  * for tests: `alCambiar(step)` runs just before the pointer changes (`antes-del-puntero`) and just after (`puntero`), `renombrar` replaces `renameSync` for the pointer,
@@ -550,6 +572,8 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
   catch (e) { throw falloDatos("datos-app-abierta", e.codigo === "version-cierra-app-local" ? "finco sigue abierto: ciérralo antes de importar." : "No pude comprobar que finco esté cerrado: no importo."); }
   if (typeof sello !== "string" || !/^[0-9a-f]{64}$/.test(sello)) throw falloDatos("datos-sin-confirmacion", "Falta la confirmación de lo que se va a importar. No se importó nada.");
   let candado = null, desarmar = () => {}, fuente = null, prep = null, conservar = false, hogar = null, nueva = null;
+  // What the safety copy already did to the household: it stays true until the import's own result, whatever fails after it.
+  const efectos = { recuperado: 0, copia: false };
   const renombrar = ganchos.renombrar ?? renameSync;
   try {
     // An install that still keeps its household in the three folders becomes one unit first (it renames, never copies, and
@@ -584,8 +608,13 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
       const dueno = lstatSync(carpeta);
       if (dueno.isSymbolicLink() || !dueno.isDirectory()) throw falloDatos("datos-enlace", "La carpeta de respaldos es un enlace: no guardo ahí. No se cambió nada.");
       chmodSync(carpeta, 0o700);
-      try { antes = (await exportarDatos({ raiz, destino: join(carpeta, nombreDeRespaldo(carpeta, ahora)), ahora, yaBloqueado: true, sinReemplazar: true, sincroniza: sinNube, permitirSinDatos: true, carpetaAprobada: dueno, ganchos: ganchos.respaldo })).destino; }
+      try {
+        const r = await exportarDatos({ raiz, destino: join(carpeta, nombreDeRespaldo(carpeta, ahora)), ahora, yaBloqueado: true, sinReemplazar: true, sincroniza: sinNube, permitirSinDatos: true, carpetaAprobada: dueno, ganchos: ganchos.respaldo });
+        antes = r.destino;
+        efectos.recuperado = r.recuperado ?? 0;
+      }
       catch (e) { throw delRespaldo(e); }
+      efectos.copia = true;
       // Pruning is housekeeping: a failure to remove an old copy must not undo an import that is safe to run.
       try { podarAntesDeImportar({ carpeta, conservar: antes }); } catch { /* the copies stay until the next import */ }
     }
@@ -624,7 +653,7 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     if (preparados.size !== esperados.length) throw falloDatos("datos-no-coincide", "La copia no quedó igual al origen: no la uso. No se cambió nada.");
     for (const ruta of esperados) {
       const p = join(hogar, ruta);
-      if (!existsSync(p) || huellaDeArchivo(leerRegular(p)) !== fuente.huellas.get(ruta)) throw falloDatos("datos-no-coincide", "La copia no quedó igual al origen: no la uso. No se cambió nada.");
+      if (!existsSync(p) || huellaDeArchivo(leerRegular(p, limiteDeLectura(ruta, j.compartido, MAXIMO_ARCHIVO))) !== fuente.huellas.get(ruta)) throw falloDatos("datos-no-coincide", "La copia no quedó igual al origen: no la uso. No se cambió nada.");
     }
     // What is installed says what was judged: the kind of the prepared generation, read by the reader every access uses, is the
     // source's; and a shared book's receipts are private files whatever mode they came with.
@@ -705,6 +734,8 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     catch { conservar = true; }
     const sujeto = fuente.tipo === "zip" ? "al .zip" : "a la carpeta";
     return { ok: true, archivos: resumen.archivos, bytes: resumen.bytes, texto: archivosIguales(resumen.archivos, sujeto), migrado, antes, falta };
+  } catch (e) {
+    throw (efectos.recuperado > 0 || efectos.copia) && (nueva === null || leerPuntero(raiz) !== nueva) ? conEfectosDelRespaldo(e, efectos) : e;
   } finally {
     fuente?.cerrar();
     // A generation that was built and never became the household goes with the import that built it.

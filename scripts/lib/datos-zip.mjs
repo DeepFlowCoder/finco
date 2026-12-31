@@ -152,9 +152,9 @@ export function abrirZip(ruta) {
       });
       p += 46 + lNombre + lExtra + lComentario;
     }
-    const leer = (e) => {
-      if (e.bytes > MAXIMO_ARCHIVO) throw falloZip("zip-grande", "Un archivo del .zip es demasiado grande para leerlo con seguridad.");
-      if (e.comprimido > MAXIMO_ARCHIVO) throw falloZip("zip-grande", "Un archivo del .zip es demasiado grande para leerlo con seguridad.");
+    const leer = (e, limite = MAXIMO_ARCHIVO) => {
+      if (e.bytes > limite) throw falloZip("zip-grande", "Un archivo del .zip es demasiado grande para leerlo con seguridad.");
+      if (e.comprimido > Math.min(MAXIMO_ARCHIVO, limite + 4096)) throw falloZip("zip-grande", "Un archivo del .zip es demasiado grande para leerlo con seguridad.");
       if (e.cifrada) throw falloZip("zip-cifrado", "Este .zip tiene contraseña, y finco no lo abre.");
       if (e.metodo !== 0 && e.metodo !== 8) throw falloZip("zip-metodo", "Este .zip usa una compresión que finco no lee.");
       const h = leerEn(fd, e.offset, 30);

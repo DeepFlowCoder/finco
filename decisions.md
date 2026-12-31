@@ -809,3 +809,14 @@ unify recovery with the household's own layer; waiting for a next save was a con
   never through the other paths a household operation locks.
 - A cleanup that fails never replaces the outcome already decided and never keeps the household's locks; a safety copy that closed receipts before
   an import and failed says so in terms of the import, not of an export to repeat.
+
+## FC-Entry 133 — the shared book: the declaration's identity in a zip, one cap per file class through the last read, the safety copy's effects until the end and the cleanup's result as its own fact
+
+**Amends:** FC-Entry 132. Where they differ, this entry rules.
+
+- A zip is judged for its declaration like a folder: a directory entry where the declaration belongs, and a row of the list of fingerprints that names it in another case,
+  are refused before the seal, as is a name that is not exactly `config/tipo-hogar.json`; nothing is changed first.
+- Each file class has one size criterion (a declaration 4096 bytes, a shared book's receipt 10 MiB, the rest the general cap) from the declared size to the last read of the
+  export and the import: the folder reader loads in chunks and stops one byte past its cap, and the zip reader receives the same cap.
+- An import that fails after its safety copy keeps what the copy did in its answer: the receipts the recovery closed and the copy itself remain, the household was not replaced.
+- A cleanup or lock release that fails after an export delivered its copy is recorded on the result (`limpieza`, `sinLiberar`) and never replaces it or asks to repeat the export.
