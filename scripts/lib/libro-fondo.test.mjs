@@ -134,13 +134,16 @@ test("a book started before the fund takes migration 0056 at its first approved 
 
 test("the database itself refuses a second fund, a linked or weighted fund, the fund in a split and a change of es_fondo, and leaves the rows as they were", conHogar((h) => {
   assert.ok(h.hacer(ADMIN, ABRIR).ok);
+  // While nothing names the fund, INSERT OR REPLACE of a new fund would delete it through the one-fund index and take its place.
+  const personas = JSON.stringify(h.sql("SELECT * FROM lc_persona ORDER BY id"));
+  assert.throws(() => h.exec("INSERT OR REPLACE INTO lc_persona (nombre, peso, persona_hogar, es_fondo) VALUES ('Otro fondo', 1, NULL, 1)"), /un solo fondo/);
+  assert.equal(JSON.stringify(h.sql("SELECT * FROM lc_persona ORDER BY id")), personas);
   assert.ok(h.hacer(HERMANA, { acto: "gasto-anotar", fecha: "2026-12-03", concepto: "Cuidadora", categoria: "gasto.salud", centavos: 450000, pagador_id: 4, prueba: "dicho" }).ok);
   assert.ok(h.hacer(ADMIN, { acto: "plantilla-crear", concepto: "Cuidadora", categoria: "gasto.salud", centavos: 450000, cadencia: "mensual" }).ok);
   const filas = () => JSON.stringify(["lc_persona", "lc_gasto_parte", "lc_plantilla_parte"].map((t) => h.sql(`SELECT * FROM ${t} ORDER BY 1, 2`)));
   const antes = filas();
   for (const [q, error] of [
     ["INSERT INTO lc_persona (nombre, peso, persona_hogar, es_fondo) VALUES ('Otro fondo', 1, NULL, 1)", /un solo fondo/],
-    ["INSERT OR REPLACE INTO lc_persona (id, nombre, peso, persona_hogar, es_fondo) VALUES (4, 'Otro fondo', 1, NULL, 1)", /un solo fondo/],
     ["UPDATE lc_persona SET persona_hogar = 'vigia:vigia@ejemplo.test' WHERE id = 4", /CHECK constraint failed/],
     ["UPDATE lc_persona SET peso = 2 WHERE id = 4", /CHECK constraint failed/],
     ["UPDATE lc_persona SET es_fondo = 1 WHERE id = 1", /es_fondo no cambia/],
