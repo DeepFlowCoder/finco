@@ -27,7 +27,9 @@ not change for it: to the door the app is one more browser, listed in «Aparatos
    Anything else is refused on the pairing screen before anything opens. So is an iPhone without a passcode, which
    could not keep the session: the door would spend the code and list a browser no app holds. Before the entry page
    opens, the app removes any earlier pairing from the Keychain; when the Keychain keeps it, the pairing screen says so
-   and no code is spent.
+   and no code is spent. Port 8094 and the cookie below are the first household's row of
+   `scripts/lib/instalaciones-hogar.mjs`; a second household's door on the same Mac (port 8194, its own cookie) is not
+   one the app pairs with yet.
 4. The app opens the door's own entry page in a web view with a non-persistent store, the code already in its field.
    The person taps «Entrar». The door answers with its session cookie (`hogar_sesion`) and a redirect to «Tus
    tarjetas» (`/tarjetas`), the page the door opens a phone on; the app cancels that redirect, takes the cookie out of
