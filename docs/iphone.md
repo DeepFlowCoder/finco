@@ -140,10 +140,12 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   the invented tailnet name `maquina-sint.tail0000.ts.net`, which the workflow points at the runner's loopback, so the
   journey goes through the same App Transport Security exception as a Release build. The test host and its door run
   on the household's own day, whole days from the runner's, so «Tus tarjetas» shows the board's card as it does for a
-  household whose statements are current. The journey:
+  household whose statements are current. Its stand-in counts as a session check only the app's own request for the
+  manifest, not the fetch WebKit makes of the same path for each door page. The journey:
   - pairs with the QR's text, fails and passes Face ID, and reads the app switcher's picture over the scanner, «Tus
     tarjetas», a page's dialog and the file picker, checking that the cover never lifts over a door page it should
-    hide; the failed Face ID must find its request still unanswered before the simulated face that does not match, and
+    hide; the failed Face ID must find its request still unanswered before the simulated face that does not match,
+    which the journey posts until the prompt offers «Cancelar» (a face posted before the prompt listens is lost), and
     end as that face or «Cancelar» (`LAError` codes -1 and -2 in the test build's record), never as a refusal with no
     prompt, such as a Face ID the simulator cannot ask;
   - passes Face ID once more while the test build injects `errSecInteractionNotAllowed`, the status for a query that
@@ -184,15 +186,16 @@ alike; every other host keeps the https rule. Serving the door over https is a s
     whose late answer, the door's own for a live session, opens nothing; each return lifts the cover once, over the
     lock screen with no door page in a window, before Face ID is asked.
 
-  The workflow requires the case to have run and passed and its named screenshots to exist; they and the app
-  switcher's pictures are the run's `ios-journey` artifact. Only a switcher picture iOS saved after the journey's mark
-  counts, told by the files' own times, since the test host's clock runs on the household's day. iOS may save a
-  picture in the dark appearance beside the light one the workflow sets: in the first run the newest one was black
-  edge to edge. Every picture saved after the mark is judged, until both appearances are seen or 20 seconds have
-  passed: a picture counts as covered only when every pixel outside the clock, the status icons and the home indicator
-  (boxes in points, scaled to the picture) is one cover color, the system background's white in the light appearance
-  or its black in the dark one (`tests/herramientas/blank-cover.mjs`, with its own test). Every picture must be
-  covered and at least one must be light; the first light one is kept as `switcher-N.png` and any other beside it.
+  The workflow requires the case to have run and passed and its named screenshots to exist; they, the app
+  switcher's pictures and the whole `xcodebuild` log are the run's `ios-journey` artifact. Only a switcher picture
+  iOS saved after the journey's mark counts, told by the files' own times, since the test host's clock runs on the
+  household's day. iOS may save a picture in the dark appearance beside the light one the workflow sets: in the first
+  run the newest one was black edge to edge. Every picture saved after the mark is judged, until both appearances are
+  seen or 20 seconds have passed: a picture counts as covered only when every pixel outside the clock, the status
+  icons and the home indicator (boxes in points, scaled to the picture) is one cover color, the system background's
+  white in the light appearance or its black in the dark one (`tests/herramientas/blank-cover.mjs`, with its own
+  test). Every picture must be covered and at least one must be light; the first light one is kept as
+  `switcher-N.png` and any other beside it.
   iOS may write a picture again at the same path, so each is read once and the PNG kept is made from the very pixels
   judged. Then a Release build for the simulator is checked: only the `ts.net` exception, none of the test switches
   nor the private WebKit property the test build reads, only system libraries and no embedded framework. That binary
