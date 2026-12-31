@@ -625,7 +625,8 @@ Task { @MainActor in
                 "corridas": Array(corridas().dropFirst(antesR)),
                 "servidorVivo": await vivo(base),
             ] as [String: Any]
-            registro[clave + "Bien"] = avisos().count == antesRA + 1 && aviso.contains(frase) && !aviso.contains("No importé tus datos") && pagina.contains("La importación quedó a medias") && pagina.contains(frase) && !(pagina.contains("No importé tus datos")) && Array(corridas().dropFirst(antesR)) == ["sub=inspeccionar servidor-escuchando=si", "sub=importar servidor-escuchando=no"] && !(await vivo(base)) && v.web.url?.path != "/registro"
+            let sigueVivo = await vivo(base)
+            registro[clave + "Bien"] = avisos().count == antesRA + 1 && aviso.contains(frase) && !aviso.contains("No importé tus datos") && pagina.contains("La importación quedó a medias") && pagina.contains(frase) && !(pagina.contains("No importé tus datos")) && Array(corridas().dropFirst(antesR)) == ["sub=inspeccionar servidor-escuchando=si", "sub=importar servidor-escuchando=no"] && !sigueVivo && v.web.url?.path != "/registro"
             bandera("recuperacion-\(caso)", false)
         }
         _ = v.applicationShouldTerminate(NSApp)
