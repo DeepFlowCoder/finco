@@ -12,12 +12,13 @@ const TOPE_PASO = BigInt(MAX_CENTAVOS_ACTO);
 const PAGO_CUENTA = Object.freeze(["dicho", "confirmado"]);
 
 /**
+ * Each person's share of one expense: what the balances count and what a screen says someone «te toca».
  * @param {number} centavos
  * @param {{persona_id:number, peso:number}[]} partes
  * @param {number} pagadorId
  * @returns {Map<number, bigint>} each person's share
  */
-function repartir(centavos, partes, pagadorId) {
+export function repartir(centavos, partes, pagadorId) {
   if (!Number.isSafeInteger(centavos) || centavos <= 0 || !partes.length || !partes.every((p) => Number.isSafeInteger(p.peso) && p.peso >= 1)) throw new Error("reparto-invalido");
   const total = BigInt(centavos), suma = partes.reduce((s, p) => s + BigInt(p.peso), 0n);
   const cuotas = new Map(partes.map((p) => [p.persona_id, (total * BigInt(p.peso)) / suma]));

@@ -249,8 +249,11 @@ function exigirPublicacionCompleta(ctx, estado) {
   }
 }
 
-/** The book as it stands now, for someone the household's list holds; refuses (throws a named reason) any other. */
-export function leerLibro(ctx, actor, ganchos = {}) {
+/**
+ * Opens the book for someone the household's list holds and returns what `leer(db, contexto)` read, `{estado, …}`; refuses
+ * (throws a named reason) any other reader.
+ */
+function leerComo(ctx, actor, ganchos, leer) {
   verificarHogar(ctx);
   recuperarPendientes(ctx);
   ganchos.antesDeLeer?.();
@@ -259,10 +262,30 @@ export function leerLibro(ctx, actor, ganchos = {}) {
     const c = leerContexto(ctx);
     if (c.tipo !== TIPO_LIBRO) throw error("hogar-sin-libro");
     if (!c.listaHogar.some((m) => m.persona === actor?.persona)) throw error("sin-acceso");
-    const estado = leerEstado(db, c);
-    exigirPublicacionCompleta(ctx, estado);
-    return estado;
+    const leido = leer(db, c);
+    exigirPublicacionCompleta(ctx, leido.estado);
+    return leido;
   } finally { db.close(); }
+}
+
+/** The book as it stands now, for someone the household's list holds; refuses (throws a named reason) any other. */
+export function leerLibro(ctx, actor, ganchos = {}) {
+  return leerComo(ctx, actor, ganchos, (db, c) => ({ estado: leerEstado(db, c) })).estado;
+}
+
+/**
+ * The book and its latest `limite` history rows, newest first, from ONE read transaction, so a screen that names who did
+ * what never pairs a history row with a book that does not hold it yet. The same people may read it as `leerLibro`.
+ */
+export function leerLibroConHistorial(ctx, actor, limite = 50) {
+  return leerComo(ctx, actor, {}, (db, c) => {
+    db.exec("BEGIN");
+    try {
+      const estado = leerEstado(db, c);
+      const historial = db.prepare("SELECT id, en, autor, acto, objeto, objeto_id, detalle FROM lc_historial ORDER BY id DESC LIMIT ?").all(limite).map((r) => ({ ...r }));
+      return { estado, historial };
+    } finally { db.exec("COMMIT"); }
+  });
 }
 
 /** Simulates: nothing is written. */

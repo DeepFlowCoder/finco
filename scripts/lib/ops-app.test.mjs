@@ -393,7 +393,7 @@ test("§APP-VIVO · el portero por HTTP: 403 sin cookie (cero bytes del modelo),
     const csrf = await pedir(puerto, { metodo: "POST", ruta: "/apagar", cabeceras: { cookie, origin: "https://evil.example" } });
     assert.equal(csrf.codigo, 403, "un POST cruzado apagó la app");
     assert.equal((await pedir(puerto, { metodo: "POST", ruta: "/grupos/simular", cabeceras: { cookie, "content-type": "application/json" }, cuerpo: "{}" })).codigo, 415);
-    // I4 (recibo 0392): la recepción de PDF es la ÚNICA ruta multipart. Otro cuerpo ⇒ 415; un multipart
+    // I4 (recibo 0392): sólo la recepción de PDF y la caja del libro compartido son multipart. Otro cuerpo ⇒ 415; un multipart
     // roto ⇒ 400 nombrado; pasado el techo del lote ⇒ 413 dicho, sin guardar ni un byte (ninguno toca disco).
     assert.equal((await pedir(puerto, { metodo: "POST", ruta: "/estados/recibir", cabeceras: { cookie, "content-type": "application/x-www-form-urlencoded" }, cuerpo: "pdf=x" })).codigo, 415);
     assert.equal((await pedir(puerto, { metodo: "POST", ruta: "/grupos/simular", cabeceras: { cookie, "content-type": "multipart/form-data; boundary=x" }, cuerpo: "--x--" })).codigo, 415, "multipart sólo en la recepción");

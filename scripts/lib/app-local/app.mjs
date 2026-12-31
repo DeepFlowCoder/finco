@@ -43,6 +43,7 @@ import { RUTEO_REGLAS } from "./rutas/reglas.mjs";
 import { RUTEO_APLICAR } from "./rutas/aplicar.mjs";
 import { RUTEO_TABLERO } from "./rutas/tablero.mjs";
 import { RUTEO_TARJETAS } from "./rutas/tarjetas.mjs";
+import { RUTEO_LIBRO, despacharLibro } from "./rutas/libro.mjs";
 import { RUTEO_PREPARADOS } from "./rutas/preparados.mjs";
 import { RUTEO_PAGOS } from "./rutas/pagos.mjs";
 import { RUTEO_REGISTRO } from "./rutas/registro.mjs";
@@ -94,6 +95,7 @@ const RUTEO = Object.freeze({
   ...RUTEO_APLICAR,
   ...RUTEO_TABLERO,
   ...RUTEO_TARJETAS,
+  ...RUTEO_LIBRO,
   ...RUTEO_PREPARADOS,
   ...RUTEO_PAGOS,
   ...RUTEO_REGISTRO,
@@ -265,6 +267,10 @@ function manejarSinCandado({ metodo, ruta, consulta = {}, cuerpo = {}, archivos 
   // UN «hoy» para toda la petición, el del calendario del capitán (recibo 0309): antes el tablero
   // usaba el de UTC y «ya lo pagué» el local, y de noche no coincidían.
   const hoy = ctx.hoy ?? hoyLocal();
+  // A household of kind «Libro compartido» answers its phone page, its sheets and its acts from its book, and has no CFO;
+  // every other household goes on below as before.
+  const delLibro = despacharLibro({ metodo, ruta, consulta, cuerpo, archivos, ctx, hoy });
+  if (delLibro) return delLibro;
   if (Object.hasOwn(CFO_ROUTES, `${metodo} ${ruta}`)) return f(null, { ctx, hoy, consulta, cuerpo });
   // PP1: la lectura del registro/ficha compone sus propios insumos; las categorías
   // ilegibles no pueden impedir consultar los datos ni su puesta a punto. The accountant's package reads its own

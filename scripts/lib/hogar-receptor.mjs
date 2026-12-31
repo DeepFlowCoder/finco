@@ -19,6 +19,7 @@ import { checkCode, MANIFEST_IN_FOLDER } from "./app-code-manifest.mjs";
 import { manejar } from "./app-local/app.mjs";
 import { CSP_APP_LOCAL, RUTAS, RUTAS_CSV_ACTIVIDAD, RUTA_DE_ENTRADA_TELEFONO } from "./app-local/contrato.mjs";
 import { TOPE_DEL_CUERPO } from "./recepcion-pdf.mjs";
+import { TOPE_DE_LA_CAJA } from "./caja-del-libro.mjs";
 import { cancelarEjecuciones } from "./verificar-receptor.mjs";
 import { paginaEntradaHogar, caraDelHogar } from "./hogar-pantalla.mjs";
 import { rutaHogar } from "./hogar-unidad.mjs";
@@ -121,6 +122,8 @@ export function leerCuerpoHogar({ metodo, ruta, tipo, crudo }) {
 const MAX_VISITAS_CFO = 20;
 const LIMITE_CSV = 3 * 1024 * 1024 + 65536;
 const copiaPdf = (metodo, ruta) => metodo === "POST" && ruta === RUTAS.estadosRecibirGuardar;
+// A shared book's message box: its line and at most one receipt photo or PDF, as one multipart form.
+const cajaDelLibro = (metodo, ruta) => metodo === "POST" && ruta === RUTAS.libroAnotar;
 
 export function crearManejadorHogar({ config, apagar, despachar = manejar, quienEs = quienEsHogar, version = exigirVersionHogar, reloj = () => new Date() }) {
   const juez = crearJuezHogar({ dir: config.dir, quienEs, reloj, cookie: config.instalacion.cookie });
@@ -255,12 +258,12 @@ export async function iniciarHogar({ args, crearServidor }) {
     };
     const trozos = [];
     let bytes = 0;
-    // El multipart y su techo existen SÓLO para recibir un PDF; las demás rutas leen 65,536 bytes (3 MB
-    // más 64 KiB las del CSV de actividad) y dan 415 a lo que no es un formulario.
-    const esRecepcion = copiaPdf(req.method, ruta);
+    // Multipart and its larger caps exist ONLY to receive a statement PDF and the shared book's box with its receipt; the
+    // other routes read 65,536 bytes (3 MB plus 64 KiB the activity CSV's) and answer 415 to what is not a form.
+    const esRecepcion = copiaPdf(req.method, ruta), esCaja = cajaDelLibro(req.method, ruta), esMultipart = esRecepcion || esCaja;
     // Host, identity and role are judged before the first body byte of every route that takes a large body.
-    const esCuerpoGrande = esRecepcion || (req.method === "POST" && RUTAS_CSV_ACTIVIDAD.includes(ruta));
-    let limite = esRecepcion ? 65536 : esCuerpoGrande ? LIMITE_CSV : 65536;
+    const esCuerpoGrande = esMultipart || (req.method === "POST" && RUTAS_CSV_ACTIVIDAD.includes(ruta));
+    let limite = 65536;
     let negada = false;
     req.on("data", (t) => { bytes += t.length; if (bytes > limite) req.destroy(); else trozos.push(t); });
     // El techo grande sólo se abre a quien el juicio de identidad ya dejó pasar: sin esto, cualquier nodo
@@ -272,7 +275,7 @@ export async function iniciarHogar({ args, crearServidor }) {
       juicioPrevio = Promise.resolve(manejarHogar({ metodo: req.method, ruta, cabeceras: req.headers, remoto: req.socket.remoteAddress, soloJuicio: true }))
         .catch(() => ({ codigo: 500, motivo: "fallo-interno", cuerpo: "No se pudo completar. Vuelve a intentarlo." }))
         .then((r) => {
-          if (r === null) { limite = esRecepcion ? TOPE_DEL_CUERPO : LIMITE_CSV; req.resume(); return; }
+          if (r === null) { limite = esRecepcion ? TOPE_DEL_CUERPO : esCaja ? TOPE_DE_LA_CAJA : LIMITE_CSV; req.resume(); return; }
           negada = true;
           // Se drena hasta el techo de 65,536 bytes en vez de destruir el socket: cerrar con el cuerpo sin leer
           // manda un RST y el cliente pierde el 403 (ECONNRESET intermitente bajo carga).
@@ -285,7 +288,7 @@ export async function iniciarHogar({ args, crearServidor }) {
       const pedido = (cuerpo, archivos, formato) => Promise.resolve(manejarHogar({ metodo: req.method, ruta, consulta: Object.fromEntries(new URLSearchParams((req.url ?? "").split("?")[1])),
         cuerpo, archivos, formato, cabeceras: req.headers, remoto: req.socket.remoteAddress }))
         .then(responder, () => responder({ codigo: 500, motivo: "fallo-interno", cuerpo: "No se pudo completar. Vuelve a intentarlo." }));
-      if (esRecepcion) {
+      if (esMultipart) {
         const tipo = req.headers["content-type"] ?? "";
         if (!/^multipart\/form-data\s*;/i.test(tipo)) return responder({ codigo: 415, cuerpo: "Sólo formularios" });
         return pedido({}, { tipo, cuerpo: Buffer.concat(trozos), excedido: false });

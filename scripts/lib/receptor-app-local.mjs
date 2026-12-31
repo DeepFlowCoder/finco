@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { manejar as manejarAppLocal } from "./app-local/app.mjs";
 import { RUTAS as RUTAS_APP, RUTAS_CSV_ACTIVIDAD } from "./app-local/contrato.mjs";
 import { TOPE_DEL_CUERPO as TOPE_RECEPCION_PDF } from "./recepcion-pdf.mjs";
+import { TOPE_DE_LA_CAJA } from "./caja-del-libro.mjs";
 import { leerInsumos as leerInsumosAppLocal } from "./app-local/insumos.mjs";
 // «¿Quién eres?» en la Mac (recibo 0396): la lista de P1, un juez PURO y su pantalla.
 import { juzgarQuienMac, eleccionesDeLaMac, quienDeLaMac, MOTIVOS_DE_QUIEN } from "./app-local/quien-mac.mjs";
@@ -48,10 +49,10 @@ export function crearDespachoAppLocal({
    */
   function despacharAppLocal(req, res, ruta, consulta, sesion) {
     const trozos = [];
-    // I4 (recibo 0392): la recepción de PDF es la ÚNICA ruta multipart, con el techo del lote. Pasado el
-    // techo no se guarda un byte más; se drena hasta 4× para poder CONTESTAR 413 dicho, y más allá se corta.
-    const esRecepcion = ruta === RUTAS_APP.estadosRecibirGuardar && req.method === "POST";
-    const limite = esRecepcion ? TOPE_RECEPCION_PDF
+    // I4 (receipt 0392): the statement PDF and the shared book's box (its line and one receipt) are the ONLY multipart routes,
+    // each with its own cap. Past the cap no byte is kept; it drains up to 4× so it can ANSWER that it was too big, and past that it cuts.
+    const esRecepcion = req.method === "POST" && [RUTAS_APP.estadosRecibirGuardar, RUTAS_APP.libroAnotar].includes(ruta);
+    const limite = ruta === RUTAS_APP.libroAnotar ? TOPE_DE_LA_CAJA : esRecepcion ? TOPE_RECEPCION_PDF
       : RUTAS_CSV_ACTIVIDAD.includes(ruta) ? 3 * 1024 * 1024 + CUERPO_MAX : CUERPO_MAX;
     let bytes = 0;
     let excedido = false;
@@ -88,7 +89,7 @@ export function crearDespachoAppLocal({
 
   /**
    * Le pasa la petición ya leída a la app y escribe lo que devuelva. `archivos` sólo existe en la
-   * recepción de PDF (`{tipo, cuerpo, excedido}`); su contenido jamás llega a la terminal.
+   * recepción de PDF y en la caja del libro compartido (`{tipo, cuerpo, excedido}`); su contenido jamás llega a la terminal.
    */
   function entregarAppLocal(res, metodo, ruta, consulta, cuerpo, archivos, sesion) {
     const visit = SESIONES.get(sesion);

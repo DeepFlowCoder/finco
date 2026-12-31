@@ -18,6 +18,8 @@ import { guardarPersonas, leerPersonas, abrirEnrolamiento, rutasDePersona, COOKI
 import { leerSesiones, escribirSesiones } from "./sesiones-disco.mjs";
 import { CLASES_POR_RUTA } from "./rutas-hogar.mjs";
 import { TOPE_DEL_CUERPO } from "./recepcion-pdf.mjs";
+import { TOPE_DE_LA_CAJA } from "./caja-del-libro.mjs";
+import { contextoDelHogar, iniciarLibro, simular, aplicar, leerLibro } from "./libro-disco.mjs";
 import { tomarCandados } from "./candado-escritura.mjs";
 import { listarPuntos, verificarPunto } from "./restauracion-disco.mjs";
 import { openLedger } from "./ledger.mjs";
@@ -237,8 +239,9 @@ function stubsDelHogar(dir) {
   return { stubs, ejecutar };
 }
 
-async function servicio(t) {
-  const f = await fixture(t, { semilla: true });
+// `semilla: false` leaves the household without its finances' ledger, so a test can start a shared book in it.
+async function servicio(t, { semilla = true } = {}) {
+  const f = await fixture(t, { semilla });
   const { stubs, ejecutar } = stubsDelHogar(join(f.config.raiz, "stubs"));
   // El wrapper de git sólo modela lecturas locales del guard V3.
   const sha = "a".repeat(40);
@@ -367,6 +370,55 @@ test("FIC-83: recibir PDF por la puerta real del hogar: multipart sólo ahí, te
   assert.equal((await crudo("/estados/recibir", "application/x-www-form-urlencoded", Buffer.from("a=b"))).codigo, 415);
   // Y recibir exige multipart.
   assert.equal((await crudo("/estados/recibir", "application/x-www-form-urlencoded", Buffer.from("a=b"))).codigo, 415);
+});
+
+// The plan of the shared book's phone page: its message box sends the line and one receipt photo or PDF as one multipart form.
+test("a shared book's message box crosses the real door as multipart with its own cap, and without a session it is refused before its body", async (t) => {
+  const f = await servicio(t, { semilla: false });
+  const ctx = contextoDelHogar(f.config.raiz), mac = { persona: "titular", via: "mac" };
+  iniciarLibro(ctx, mac);
+  const alta = { acto: "persona-anadir", nombre: "Capitán sintético", persona_hogar: `titular:${CUENTA_SINT}` };
+  assert.ok(aplicar(ctx, mac, alta, simular(ctx, mac, alta).token).ok);
+  assert.equal(f.ops("instalar").status, 0);
+  const enrolado = f.cli(["enrolar", "titular"]);
+  const codigo = /CÓDIGO DE ENROLAMIENTO:\s+([A-Z0-9-]+)/.exec(enrolado.stdout)[1];
+  const capitan = { ...f.cabeceras, "tailscale-user-login": CUENTA_SINT, "x-forwarded-for": "100.64.0.1" };
+  const entrada = await f.http("/entrar", { metodo: "POST", cuerpo: { codigo }, cabeceras: capitan });
+  assert.equal(entrada.codigo, 303, entrada.cuerpo);
+  capitan.cookie = entrada.cabeceras["set-cookie"][0].split(";")[0];
+  const crudo = (tipo, cuerpo, cabeceras = capitan) => new Promise((ok, no) => {
+    const r = request({ host: "127.0.0.1", port: PUERTO, path: "/libro/anotar", method: "POST", headers: { ...cabeceras, "content-type": tipo, "content-length": cuerpo.length } }, (s) => {
+      let texto = ""; s.on("data", (b) => { texto += b; }); s.on("end", () => ok({ codigo: s.statusCode, cuerpo: texto, cabeceras: s.headers }));
+    });
+    r.on("error", no); r.end(cuerpo);
+  });
+  const FRONTERA = "----frontera-caja-del-libro";
+  const tipo = `multipart/form-data; boundary=${FRONTERA}`;
+  const forma = (texto, recibo) => Buffer.concat([Buffer.from(`--${FRONTERA}\r\nContent-Disposition: form-data; name="recibo"; filename="luz.pdf"\r\n\r\n`), recibo,
+    Buffer.from(`\r\n--${FRONTERA}\r\nContent-Disposition: form-data; name="texto"\r\n\r\n${texto}\r\n--${FRONTERA}--\r\n`)]);
+  // A photographed receipt weighs hundreds of KB: past the 65,536 bytes every other route keeps.
+  const pdf = Buffer.from(`%PDF-1.4\n1 0 obj<<>>endobj\n${"%relleno de un recibo\n".repeat(8000)}trailer<<>>\n%%EOF\n`);
+  assert.ok(pdf.length > 65536 + 1024);
+  const r = await crudo(tipo, forma("1200 luz", pdf));
+  assert.equal(r.codigo, 303, r.cuerpo.slice(0, 300));
+  const recibos = join(ctx.dirDatos, "libro", "recibos");
+  assert.equal(readdirSync(recibos).filter((n) => n.endsWith(".pdf")).length, 1);
+  assert.deepEqual(leerLibro(ctx, mac).gastos.map((g) => [g.concepto, g.centavos, g.prueba]), [["Luz", 120000, "con-recibo"]]);
+  // Past the box's cap the connection is cut and nothing new is kept.
+  await assert.rejects(() => crudo(tipo, Buffer.alloc(TOPE_DE_LA_CAJA + 1024 * 1024, "a")), { code: /ECONNRESET|EPIPE/ });
+  assert.equal(leerLibro(ctx, mac).gastos.length, 1);
+  // Without a session: 403 BEFORE the body ends, with nothing kept.
+  const { cookie, ...sinSesion } = capitan;
+  const antesDelFin = await new Promise((ok, no) => {
+    const q = request({ host: "127.0.0.1", port: PUERTO, path: "/libro/anotar", method: "POST", headers: { ...sinSesion, "content-type": tipo, "content-length": 5_000_000 } }, (s) => { ok(s.statusCode); q.destroy(); });
+    q.on("error", (e) => (e.code === "ECONNRESET" ? null : no(e)));
+    q.write(Buffer.alloc(70_000, "a"));
+    setTimeout(() => no(new Error("the door kept waiting for the body of someone with no session")), 5000).unref();
+  });
+  assert.equal(antesDelFin, 403);
+  assert.equal(leerLibro(ctx, mac).gastos.length, 1);
+  // And the box takes only its form.
+  assert.equal((await crudo("application/x-www-form-urlencoded", Buffer.from("texto=1200+luz"))).codigo, 415);
 });
 
 test("FIC-86: la línea que la pareja escribe en el navegador deja el punto diario antes de anotar; sin versión aprobada, 409 y nada escrito", async (t) => {

@@ -196,7 +196,7 @@ export function paginaTarjetas(estado) {
   }
   return pagina({
     titulo: "Tus tarjetas", encabezado: "Tus tarjetas", aTarjetas: false, css: `${CSS_POR_DECIDIR}\n${CSS_TARJETAS}`, acuse: estado.acuse, huecos: estado.huecos,
-    cabecera: cabezaDePagina({ ceja: "", titulo: "Tus tarjetas", debajo: barra }), cuerpo: `${cuerpo}${caja(t.hogar, t.cfo, t.telefono && !t.cfo)}<script src="${RUTAS.tarjetasJs}" defer></script>`,
+    cabecera: cabezaDePagina({ ceja: "", titulo: "Tus tarjetas", debajo: barra }), cuerpo: `${cuerpo}${caja(t.hogar, t.cfo, t.telefono && !t.cfo)}${SCRIPT_DE_TARJETAS}`,
   });
 }
 
@@ -216,7 +216,10 @@ export function paginaHogares(estado) {
 // and the actions in a row that wraps, the filled one last. A card sets 44 px targets for every control.
 // The clip's panel opens above its own `<details>` box, so the clip undoes the base sheet's accordion rules for every
 // details and summary: their `overflow:hidden` cut the whole panel away, and the summary's padding and +/− marker hid the icon.
-const CSS_TARJETAS = `.tj{display:grid;gap:var(--sp-3)}.tj-persona{margin:0;color:var(--t-suave);font-size:var(--t-sm)}
+// The page's one script, same-origin and deferred; the shared book's page loads the same file rather than a fourth `src=`.
+export const SCRIPT_DE_TARJETAS = `<script src="${RUTAS.tarjetasJs}" defer></script>`;
+
+export const CSS_TARJETAS = `.tj{display:grid;gap:var(--sp-3)}.tj-persona{margin:0;color:var(--t-suave);font-size:var(--t-sm)}
 .tj-barra{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2);margin-top:var(--sp-1)}
 .tj-hogar,.tj-hechas-enlace{display:inline-flex;align-items:center;gap:var(--sp-1);min-height:var(--ctl);padding:0 var(--sp-3);border:1px solid var(--t-linea);border-radius:var(--r-2);background:var(--t-sup);color:var(--t-tinta);font-weight:600;text-decoration:none}
 .tj-baraja{display:grid;gap:var(--sp-3)}

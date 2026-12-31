@@ -18,6 +18,10 @@
       "name": "Actions",
       "about": "Shared application operations.",
       "path": "scripts/lib/acciones"
+    },
+    {
+      "name": "Shared book",
+      "about": "The shared book's judge, balances and disk: who may do what, what each owes, and each save."
     }
   ],
   "links": [
@@ -30,6 +34,11 @@
       "from": "Routes",
       "to": "Screens",
       "why": "renders the result for the browser"
+    },
+    {
+      "from": "Routes",
+      "to": "Shared book",
+      "why": "composes the book's cards and sheets from its balances and its judge's answers"
     }
   ]
 }
