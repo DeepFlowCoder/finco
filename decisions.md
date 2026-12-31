@@ -913,3 +913,13 @@ unify recovery with the household's own layer; waiting for a next save was a con
 - An import that aborts removes the generation it built only while the pointer is the previous household, the same classification the retry uses; any other pointer keeps both generations and the journal.
 - When an earlier import's own folder cannot be removed, the answer says whether that import was completed, undone, or had changed nothing, and the new import does not start.
 - While an import's closing is pending the go-back is shown unavailable and the install offer asks nothing; quitting stays possible.
+
+## FC-Entry 143 — the shared book: an import ends in one typed outcome that retiring, the journal and the reply all read
+
+**Amends:** FC-Entry 140, 141 and 142. Where they differ, this entry rules. It keeps their guarantees and replaces the several places that each decided on their own.
+
+- One function, `juzgarCierre`, reads the journal, the pointer and the copy once and returns the outcome: `hecha` (the pointer is the imported household and everything the closing needs is shown), `deshecha` (the pointer is the previous household), or `incierta` (anything else, or any doubt). The outcome also says which household is in force (`importado`, `anterior`, `desconocido`) and whether the restore point is `verificado`, `ninguno` or `sin-verificar`.
+- One function, `ejecutarCierre`, acts on that outcome and nothing else: it moves and verifies the point and retires the previous generation for `hecha`, retires the built generation for `deshecha`, and does nothing for `incierta`. It reports whether the removal finished. A step of it that fails turns the outcome into `incierta`.
+- The normal close, the retry of an earlier import and the cleanup of an aborted import call the same pair. An abort never executes `hecha`: an error after the pointer changed leaves the closing to the next import.
+- `incierta` keeps both generations and the journal, and the reply says so plainly. The reply text, the code the Mac window reads, whether the journal folder is removed and the sentence about an earlier import's leftover folder come from the outcome and from nothing else.
+- Evidence for «no point» (the import's own record), the physical check of every generation that is retired and of both ends of the point's move, and the verification of the point before its id is written are parts of the judgement, in one place.

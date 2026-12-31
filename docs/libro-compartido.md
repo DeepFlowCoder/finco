@@ -1,6 +1,6 @@
 # Libro compartido (household kind)
 
-Canon: `decisions.md` FC-Entry 119, amended by FC-Entry 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141 and 142.
+Canon: `decisions.md` FC-Entry 119, amended by FC-Entry 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142 and 143.
 
 - **Kind:** `config/tipo-hogar.json` (read by `scripts/lib/libro-disco.mjs`, written last by `iniciarLibro`, which starts a book in one write and can be run again after a stop halfway). Missing file = finances; one that is unreadable, not a plain file or links elsewhere is refused. The ledger of a new book is built beside its place and moved in whole; starts and saves are recorded in the project's durable write record (person, device, path).
 - **Tables:** `db/migrations/0055_libro_compartido.sql` (`lc_*`). They exist in every ledger and stay empty where the kind is not used.

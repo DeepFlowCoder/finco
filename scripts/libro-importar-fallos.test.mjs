@@ -851,3 +851,43 @@ test("an import that aborts while the pointer names neither household keeps both
   const diario = JSON.parse(readFileSync(join(prepDe(b.dir), "diario.json"), "utf8"));
   assert.ok(hogaresDe(b.dir).includes(anterior) && hogaresDe(b.dir).includes(diario.nueva), "both generations stay");
 });
+
+// FINC-384's cierre-unico choice: one outcome per import decides retiring, the journal and the reply together.
+test("each way an import ends is one outcome: what is retired, what is left of the journal and what is said agree", async () => {
+  const importarCon = async (paso, antesDeSeguir) => {
+    const origen = casaConGasto({ concepto: "Importado inventado" });
+    const b = casaConGasto({ unidad: true });
+    const vista = inspeccionarOrigen({ origen: origen.dir, raiz: b.dir });
+    const anterior = leerPuntero(b.dir);
+    const e = await importar(origen, b.dir, vista, { alCambiar: (p) => { if (p === paso) { antesDeSeguir?.(b.dir); throw new Error("falla simulada"); } } });
+    return { b, anterior, e };
+  };
+  const hogares = (b) => hogaresDe(b.dir).sort();
+  const enPrep = (b) => readdirSync(b.dir).some((n) => n.startsWith(".finco-importar-"));
+
+  // deshecha: the pointer never left the previous household.
+  const d = await importarCon("antes-del-puntero");
+  assert.deepEqual(hogares(d.b), [d.anterior]);
+  assert.equal(enPrep(d.b), false, "undone: nothing of the import is left");
+  assert.match(d.e.message, /no se reemplazó/);
+
+  // incierta, imported household in force: the next import closes it; both stay and it is said.
+  const h = await importarCon("puntero");
+  assert.equal(hogares(h.b).length, 2);
+  assert.ok(enPrep(h.b));
+  assert.match(h.e.message, /está activo/);
+
+  // incierta, the point does not verify where it sits: it is not moved, nothing is retired, and the answer says it was not verified.
+  const p = await importarCon("puntero");
+  const prep = prepDe(p.b.dir);
+  const { punto } = JSON.parse(readFileSync(join(prep, "diario.json"), "utf8"));
+  rmSync(join(prep, "punto", "data", "restauracion", punto, "contenido"), { recursive: true, force: true });
+  rmSync(join(prep, "punto", "data", "restauracion", punto, "ledger.sqlite"), { force: true });
+  assert.throws(() => verificarPunto({ raizDatos: join(prep, "punto", "data"), id: punto }), "the point is spoiled");
+  const otro = casaConGasto({ concepto: "Otro inventado" });
+  const e = await importar(otro, p.b.dir, inspeccionarOrigen({ origen: otro.dir, raiz: p.b.dir }));
+  assert.match(e?.message ?? "", /quedó a medias/);
+  assert.equal(hogares(p.b).length, 2, "both households stay");
+  assert.ok(existsSync(join(prep, "punto", "data", "restauracion", punto)), "the point did not leave the import's folder");
+  assert.equal(existsSync(join(dirRetenidaDeInstalacion(p.b.dir, "restauracion"), "restauracion", punto)), false, "and did not reach the restore points");
+});
