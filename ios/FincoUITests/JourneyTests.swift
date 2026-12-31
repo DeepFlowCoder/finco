@@ -249,6 +249,7 @@ final class JourneyTests: XCTestCase {
         XCTAssertEqual(keychainReads(), [], "Face ID's request waits for a face: nothing has answered it")
 
         let refused = app.staticTexts["lock-message"]
+        XCTAssertTrue(waitPromptOverTheApp(timeout: 30), "Face ID's prompt comes over the app: \(coverAndFaceID())")
         let cancel = failFace(until: refused, timeout: 40)
         keep("05-face-not-matched")
         XCTAssertEqual(app.webViews.count, 0, "a face that does not match opens no page")
@@ -1213,10 +1214,24 @@ final class JourneyTests: XCTestCase {
         return false
     }
 
+    /// Whether Face ID's prompt came over the app after its last request, by the app's record: the cover rises after
+    /// the last `ask`, as the prompt takes the app from the person.
+    private func waitPromptOverTheApp(timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let steps = coverAndFaceID()
+            if let ask = steps.lastIndex(of: "ask"), steps[ask...].contains("raise") { return true }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        return false
+    }
+
     /// Posts the simulator's face that does not match until Face ID's prompt offers «Cancelar», and gives that button;
-    /// nil once `ended` shows or the time runs out. In one CI run a single face went unanswered and the prompt kept
-    /// waiting, most likely because it was posted before the prompt listened; each post waits five seconds for the
-    /// prompt's answer before the next, so a face that reached it is not followed by another while that answer comes.
+    /// nil once `ended` shows or the time runs out. Call it once the prompt is over the app: in one CI run a face
+    /// posted before the prompt showed ended Face ID with -1000 and no prompt to cancel. A prompt that shows may still
+    /// not listen at once (in another run a single face went unanswered), so faces are posted again, each waiting five
+    /// seconds for the prompt's answer, so that a face that reached it is not followed by another while that answer
+    /// comes.
     private func failFace(until ended: XCUIElement, timeout: TimeInterval) -> XCUIElement? {
         let cancel = NSPredicate(format: "label IN %@", ["Cancelar", "Cancel"])
         let deadline = Date().addingTimeInterval(timeout)
