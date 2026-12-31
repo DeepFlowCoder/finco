@@ -4,11 +4,10 @@
 // Used by the export and import of "Your registry" (datos-exportar, datos-importar) and by the unit-household
 // migration (scripts/hogar-unidad.mjs, which needs the app-closed guard). Nothing here chooses a destination.
 import { instalacionDe } from "./instalaciones-hogar.mjs";
-import { chmodSync, cpSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, constants, cpSync, copyFileSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, readFileSync, utimesSync, writeSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { dirname, join, relative } from "node:path";
-import { leerRegular } from "./datos-hogar.mjs";
-import { MAXIMO_ARCHIVO } from "./datos-zip.mjs";
+import { exigirRutaReal, falloDatos } from "./datos-hogar.mjs";
 import { tomarCandados, liberarAlSalir } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
 import { contextoDeHogar, exigirDestinosDelHogar, listaDelHogar, retirarHuerfanosDelLibro, tipoDeclarado } from "./recibos-hogar.mjs";
@@ -32,7 +31,7 @@ export function inventario(base, medir = (st) => st.size, excluir = () => false)
       const st = lstatSync(ruta);
       if (st.isSymbolicLink()) throw falloCarpeta("carpeta-enlace", "Hay un enlace simbólico dentro del hogar: no se muda lo que puede apuntar fuera de la carpeta.");
       if (st.isDirectory()) andar(ruta);
-      else if (st.isFile()) mapa.set(relative(base, ruta), medir(st));
+      else if (st.isFile()) mapa.set(relative(base, ruta), medir(st, relative(base, ruta)));
       else throw falloCarpeta("carpeta-archivo-especial", "Hay un archivo que no es regular (socket, tubería o dispositivo) dentro del hogar: no se muda.");
     }
   };
@@ -110,13 +109,42 @@ export function tomarHogar(raices, acto, { restauracion = true } = {}) {
   return { candado, desarmar: liberarAlSalir(candado) };
 }
 
+/** Copies a plain file in blocks, never past `limite` bytes, into a new file created private (0600): the copy never holds more than was approved. */
+function copiarAcotado(origen, destino, limite, raiz) {
+  exigirRutaReal(origen, raiz);
+  const demasiado = () => falloDatos("datos-demasiado-grande", "Un archivo es demasiado grande para tratarlo con seguridad. No se cambió nada.");
+  let fd;
+  try { fd = openSync(origen, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
+  catch (e) {
+    if (e.code === "ELOOP") throw falloDatos("datos-enlace", "Hay un enlace simbólico donde debía haber un archivo: no lo sigo. No se cambió nada.");
+    throw e;
+  }
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile()) throw falloDatos("datos-archivo-especial", "Hay algo que no es un archivo común donde debía haber uno. No se cambió nada.");
+    if (st.size > limite) throw demasiado();
+    const salida = openSync(destino, "wx", 0o600);
+    try {
+      const trozo = Buffer.alloc(Math.min(1 << 20, Math.max(limite + 1, 1)));
+      let total = 0, n;
+      while ((n = readSync(fd, trozo, 0, Math.min(trozo.length, limite + 1 - total), null)) > 0) {
+        total += n;
+        if (total > limite) throw demasiado();
+        for (let escritos = 0; escritos < n;) escritos += writeSync(salida, trozo, escritos, n - escritos);
+      }
+    } finally { closeSync(salida); }
+    return st;
+  } finally { closeSync(fd); }
+}
+
 /**
  * The comparison uses file names, sizes, permissions and dates, not file contents. `excluir(ruta)` receives the path relative to
- * `raiz` (`data/…`) and leaves out of the copy and of the comparison whatever it says yes to. A file whose class has a limit under
- * the general one (`limiteDe(ruta)`, the same criterion that judged it) is copied by reading it bounded by that limit, never whole by the
- * system's copy: one that grew since it was judged is refused at the limit.
+ * `raiz` (`data/…`) and leaves out of the copy and of the comparison whatever it says yes to. With `limiteDe(ruta)` the copy is made of
+ * what was confirmed: every file is copied in blocks and never past the bytes that function gives it, and a file it gives `null`
+ * (one the inspection never saw) is not copied and the comparison refuses the folder. A file `privado(ruta)` says yes to is written
+ * 0600 from its first byte and compared against that mode, whatever its source has. Without `limiteDe`, the system copies whole.
  */
-export function copiarYCotejar(raiz, prep, nombres, excluir = () => false, limiteDe = () => MAXIMO_ARCHIVO) {
+export function copiarYCotejar(raiz, prep, nombres, excluir = () => false, limiteDe = null, privado = () => false) {
   const total = { archivos: 0, bytes: 0 };
   for (const n of nombres) {
     const fuera = (r) => excluir(`${n}/${r}`.replace(/\/+$/, ""));
@@ -128,22 +156,25 @@ export function copiarYCotejar(raiz, prep, nombres, excluir = () => false, limit
       filter: (src) => {
         const rel = relative(raiz, src);
         if (excluir(rel)) return false;
-        if (limiteDe(rel) < MAXIMO_ARCHIVO && lstatSync(src).isFile()) { acotados.push(rel); return false; }
+        if (limiteDe && lstatSync(src).isFile()) { acotados.push(rel); return false; }
         return true;
       } });
     for (const rel of acotados) {
-      const origen = join(raiz, rel), destino = join(prep, rel), st = lstatSync(origen);
+      const limite = limiteDe(rel);
+      if (limite === null) continue;
+      const origen = join(raiz, rel), destino = join(prep, rel);
       mkdirSync(dirname(destino), { recursive: true, mode: 0o700 });
-      // The mode asked of writeFileSync loses the bits of the process mask; chmod does not, so the copy matches its source whatever the mask.
-      writeFileSync(destino, leerRegular(origen, limiteDe(rel), raiz), { flag: "wx", mode: 0o600 });
-      chmodSync(destino, st.mode & 0o777);
+      const st = copiarAcotado(origen, destino, limite, raiz);
+      // chmod ignores the process mask that the mode of the creation lost.
+      if (!privado(rel)) chmodSync(destino, st.mode & 0o777);
       utimesSync(destino, st.atime, st.mtime);
     }
     // A copy must not broaden access to household data.
     chmodSync(join(prep, n), lstatSync(join(raiz, n)).mode & 0o777);
     const a = inventario(join(raiz, n), undefined, fuera);
+    const esperado = (st, r) => medirMetadatos(privado(`${n}/${r}`) ? { size: st.size, mtimeMs: st.mtimeMs, mode: 0o600 } : st);
     const dif = compararInventarios(a, inventario(join(prep, n), undefined, fuera));
-    const difMeta = compararInventarios(inventario(join(raiz, n), medirMetadatos, fuera), inventario(join(prep, n), medirMetadatos, fuera));
+    const difMeta = compararInventarios(inventario(join(raiz, n), esperado, fuera), inventario(join(prep, n), medirMetadatos, fuera));
     if (dif.length || difMeta.length) throw falloCarpeta("carpeta-no-coincide", `${n} no coincide con su origen (${Math.max(dif.length, difMeta.length)} diferencias): no la uses.`);
     total.archivos += a.size;
     for (const v of a.values()) total.bytes += v;

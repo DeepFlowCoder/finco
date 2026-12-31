@@ -842,3 +842,15 @@ unify recovery with the household's own layer; waiting for a next save was a con
 - A pointer that cannot be read after a change was tried is neither the old household nor the new one: the answer says neither, and the recovery point and its journal stay.
 - What is pending (a temporary folder of the safety copy, a previous generation not removed, a lock not released) joins the result or the error actually returned, with finco's own category and no path.
 - A folder source is copied at no more bytes than its inspection confirmed for each file, so a file that grew or appeared after the seal is refused at its limit; the copy keeps each file's mode whatever the process mask.
+
+## FC-Entry 136 — the shared book: the copy of a folder is made of what was confirmed, in blocks and private, and the import tells the household's state and what is pending apart
+
+**Amends:** FC-Entry 135. Where they differ, this entry rules.
+
+- A folder source is copied file by file, in blocks, at no more bytes than the inspection confirmed for it; a file the inspection never saw is not copied and the folder is refused.
+- A shared book's receipt is written 0600 from its first byte, from a folder or a zip, and compared as private; the source keeps its mode.
+- After a pointer change was tried, the pointer is told against the two households the journal names: the new one is active, the old one is unchanged, and anything else (absent, unknown, unreadable) is
+  indeterminate, so both households and the journal stay and nothing is claimed about which is active. The answer no longer promises that opening finco completes the import.
+- The answer composes the household's state, what the safety copy did and what is pending as separate facts, without paths; an error without a category of its own followed by a failed cleanup keeps its
+  own category and says the cleanup is pending.
+
