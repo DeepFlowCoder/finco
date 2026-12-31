@@ -135,72 +135,85 @@ alike; every other host keeps the https rule. Serving the door over https is a s
 - `swift test --package-path ios/FincoCore`: the pure rules.
 - `node --test scripts/lib/aparatos-iphone.test.mjs`: the door contract, against finco's real door handler.
 - `.github/workflows/ios.yml`, on every pull request and push to `main`: the FincoCore tests, an ad hoc signed
-  simulator build, and one journey (`ios/FincoUITests/JourneyTests.swift`) against finco's real phone door with an
-  invented household. `tests/herramientas/iphone-test-host.mjs` runs that door and stands in for `tailscale serve` on
-  the invented tailnet name `maquina-sint.tail0000.ts.net`, which the workflow points at the runner's loopback, so the
-  journey goes through the same App Transport Security exception as a Release build. The test host and its door run
-  on the household's own day, whole days from the runner's, so «Tus tarjetas» shows the board's card as it does for a
-  household whose statements are current. Its stand-in counts as a session check only the app's own request for the
-  manifest, not the fetch WebKit makes of the same path for each door page. The journey:
-  - pairs with the QR's text, fails and passes Face ID, and reads the app switcher's picture over the scanner, «Tus
-    tarjetas», a page's dialog and the file picker, checking that the cover never lifts over a door page it should
-    hide; the failed Face ID must find its request still unanswered before the simulated face that does not match,
-    which the journey posts until the prompt offers «Cancelar» (a face posted before the prompt listens is lost), and
-    end as that face or «Cancelar» (`LAError` codes -1 and -2 in the test build's record), never as a refusal with no
-    prompt, such as a Face ID the simulator cannot ask;
-  - passes Face ID once more while the test build injects `errSecInteractionNotAllowed`, the status for a query that
-    would need interaction it may not show, in place of the Keychain's answer to the read that follows: in the CI run
-    the simulator's Keychain returned the item for this read, to a context no answer had opened, so the journey cannot
-    get a refusal from it. The test build's record shows the answer granted, the query carrying the context the read
-    was handed, with interaction forbidden, and the injected status (that this is the context Face ID answered the
-    record cannot show; a Linux harness in receipt 0556 checks it); the cover rises for that one prompt only, and
-    the app stays locked with no page and no session check until «Abrir con Face ID» asks again, whose read, its query
-    carrying its context the same way, gets the item from the Keychain;
-  - stops the door and Tailscale, follows a link, opens the board from its card on «Tus tarjetas» and sends an invented
-    PDF from Files, one upload for one tap, then has the test host end the page's own web content process, which the
-    test build names once that page has loaded, while it shows the door's answer: «Tus estados de cuenta» comes back in
-    a new process, named once it has loaded, and the PDF is not sent again. The test host ends a process only after
-    reading that its program is a WebContent whose parent is that simulator's `launchd_sim`, and otherwise ends
-    nothing, so Safari's pages and another simulator's are never touched;
-  - opens an invented page the test host serves in place of «Tus tarjetas», where the session check must not follow a
-    redirect, a dialog is answered as cancelled on leaving, a navigation nobody tapped stays in the app and a tapped
-    link to an invented `.example` address goes to iOS (the workflow points those names at the runner, where nothing
-    answers);
-  - signs out with «Salir», is refused a wrong code, cancels an entry whose Mac does not answer, retries one cut short
-    without sending «Entrar» again, pairs by code, and pairs again after «Aparatos» revokes the app;
-  - sees a session the Keychain refuses closed at the door, and the notice it keeps when the door does not confirm that
-    close; then ends the app while the test host holds that «Salir», and the next start, with the largest text, shows
-    a line for each session that may be open, the new one told by the moment its «Entrar» left on the test's own
-    clock, «Entendido», and the pairing screen's way forward;
-  - leaves an entry with «Cancelar» while the test host holds the door's answer to «Entrar»: the session that answer
-    brings is closed with no notice, and when the door refuses that «Salir» while a newer entry shows, the notice names
-    the row by the day and time «Entrar» left on the iPhone's clock, which is in another zone than the Mac's (the test
-    host writes the Mac's times in `America/Mexico_City`, the journey runs the app in `Asia/Tokyo`), and the door's
-    time is brought back from the household's day before it is compared; the newer entry's
-    answer then reaches the app while Notification Center is over it, and the app's own record, each step judged
-    against the cover as it stood then, shows the cover raised, the pairing and its Face ID request waiting under it,
-    the lift, and then one ask, with the cover down, until «Tus tarjetas» opens; the notice outlives a restart until
-    «Entendido». An app iOS has suspended in the background gets that answer only once it runs again,
+  simulator build, and a journey of fourteen cases (`ios/FincoUITests/JourneyTests.swift`) against finco's real phone
+  door with an invented household. `tests/herramientas/iphone-test-host.mjs` runs that door and stands in for
+  `tailscale serve` on the invented tailnet name `maquina-sint.tail0000.ts.net`, which the workflow points at the
+  runner's loopback, so the journey goes through the same App Transport Security exception as a Release build. The
+  test host and its door run on the household's own day, whole days from the runner's, so «Tus tarjetas» shows the
+  board's card as it does for a household whose statements are current. Its stand-in counts as a session check only
+  the app's own request for the manifest, not the fetch WebKit makes of the same path for each door page. Each case
+  first puts the test host back to a door that answers and a stand-in that holds nothing, then reaches the start it
+  needs through the app itself: Face ID on a kept pairing, or a new code, up to «Tus tarjetas»; or the pairing screen
+  with nothing kept and no browser row live at the door, so the rows it reads are its own. A case that fails, or that
+  XCTest ends early, leaves the next to run from its own start. XCTest runs them one at a time in the order of their
+  names, which the scheme in `ios/project.yml` keeps, so the first finds the app newly installed. The cases:
+  - `test01PairWithTheQR` pairs with the QR's text, fails and passes Face ID, and reads the app switcher's picture
+    over the scanner; the failed Face ID must find its request still unanswered before the simulated face that does
+    not match, which the case posts until the prompt offers «Cancelar» (a face posted before the prompt listens is
+    lost), and end as that face or «Cancelar» (`LAError` codes -1 and -2 in the test build's record), never as a
+    refusal with no prompt, such as a Face ID the simulator cannot ask;
+  - `test02EveryStartAsksFaceID` starts the app again: Face ID is asked over the lock screen before any page;
+  - `test03AReadRefusedAfterFaceID` passes Face ID while the test build injects `errSecInteractionNotAllowed`, the
+    status for a query that would need interaction it may not show, in place of the Keychain's answer to the read that
+    follows: in the CI run the simulator's Keychain returned the item for this read, to a context no answer had opened,
+    so the case cannot get a refusal from it. The test build's record shows the answer granted, the query carrying the
+    context the read was handed, with interaction forbidden, and the injected status (that this is the context Face ID
+    answered the record cannot show; a Linux harness in receipt 0556 checks it); the cover rises for that one prompt
+    only, and the app stays locked with no page and no session check until «Abrir con Face ID» asks again, whose read,
+    its query carrying its context the same way, gets the item from the Keychain;
+  - `test04TheSwitcherCoversTheCards` reads the app switcher's picture over «Tus tarjetas»; coming back within five
+    minutes lifts the cover once, over the same page, and asks no Face ID;
+  - `test05AMacThatDoesNotAnswer` stops the door, then Tailscale, then has the stand-in never answer: «Tu Mac no
+    contesta» each time, and «Tus tarjetas» again once the door is back, with no Face ID;
+  - `test06ADoorLinkAndItsFileField` opens the board from its card on «Tus tarjetas», follows its link to «Tus
+    estados de cuenta» and sends an invented PDF from Files, reading the app switcher's picture over the file picker,
+    one upload for one tap, then has the test host end the page's own web content process, which the test build names
+    once that page has loaded, while it shows the door's answer: «Tus estados de cuenta» comes back in a new process,
+    named once it has loaded, and the PDF is not sent again. The test host ends a process only after reading that its
+    program is a WebContent whose parent is that simulator's `launchd_sim`, and otherwise ends nothing, so Safari's
+    pages and another simulator's are never touched;
+  - `test07TheBoundariesOfAnInventedPage` opens an invented page the test host serves in place of «Tus tarjetas»,
+    where the session check must not follow a redirect, a dialog, under the app switcher's cover, is answered as
+    cancelled on leaving, a navigation nobody tapped stays in the app and a tapped link to an invented `.example`
+    address goes to iOS (the workflow points those names at the runner, where nothing answers);
+  - `test08SigningOutAndPairingByCode` signs out with «Salir», is refused a wrong code, cancels an entry whose Mac
+    does not answer, retries one cut short without sending «Entrar» again, and pairs by code;
+  - `test09RevokedInAparatos` has «Aparatos» revoke the app: the next start leads to «Empareja este iPhone otra vez»,
+    with the scanner and the Mac's name already in its field, and pairing from there opens «Tus tarjetas» on a new live
+    row beside the revoked one;
+  - `test10ASessionThisIPhoneCannotKeep` sees a session the Keychain refuses closed at the door, and the notice it
+    keeps when the door does not confirm that close; then ends the app while the test host holds that «Salir», and the
+    next start, with the largest text, shows a line for each session that may be open, the new one told by the moment
+    its «Entrar» left on the test's own clock, «Entendido», and the pairing screen's way forward;
+  - `test11AnEntrarLeftBeforeItsAnswer` leaves an entry with «Cancelar» while the test host holds the door's answer to
+    «Entrar»: the session that answer brings is closed with no notice, and when the door refuses that «Salir» while a
+    newer entry shows, the notice names the row by the day and time «Entrar» left on the iPhone's clock, which is in
+    another zone than the Mac's (the test host writes the Mac's times in `America/Mexico_City`, the journey runs the
+    app in `Asia/Tokyo`), and the door's time is brought back from the household's day before it is compared; the
+    newer entry's answer then reaches the app while Notification Center is over it, and the app's own record, each
+    step judged against the cover as it stood then, shows the cover raised, the pairing and its Face ID request waiting
+    under it, the lift, and then one ask, with the cover down, until «Tus tarjetas» opens; the notice outlives a
+    restart until «Entendido». An app iOS has suspended in the background gets that answer only once it runs again,
     which the simulator does not reproduce on demand;
-  - waits five minutes away three times: on a page, during Face ID and while the test host holds the session check,
-    whose late answer, the door's own for a live session, opens nothing; each return lifts the cover once, over the
-    lock screen with no door page in a window, before Face ID is asked.
+  - `test12FiveMinutesAway`, `test13FiveMinutesAwayWhileFaceIDIsAsked` and `test14FiveMinutesAwayWhileTheMacIsAsked`
+    wait five minutes away: on a page, during Face ID and while the test host holds the session check, whose late
+    answer, the door's own for a live session, opens nothing; each return lifts the cover once, over the lock screen
+    with no door page in a window, before Face ID is asked.
 
-  The workflow requires the case to have run and passed and its named screenshots to exist; they, the app
-  switcher's pictures and the whole `xcodebuild` log are the run's `ios-journey` artifact. Only a switcher picture
-  iOS saved after the journey's mark counts, told by the files' own times, since the test host's clock runs on the
-  household's day. iOS may save a picture in the dark appearance beside the light one the workflow sets: in the first
-  run the newest one was black edge to edge. Every picture saved after the mark is judged, until both appearances are
-  seen or 20 seconds have passed: a picture counts as covered only when every pixel outside the clock, the status
-  icons and the home indicator (boxes in points, scaled to the picture) is one cover color, the system background's
-  white in the light appearance or its black in the dark one (`tests/herramientas/blank-cover.mjs`, with its own
-  test). Every picture must be covered and at least one must be light; the first light one is kept as
-  `switcher-N.png` and any other beside it.
-  iOS may write a picture again at the same path, so each is read once and the PNG kept is made from the very pixels
-  judged. Then a Release build for the simulator is checked: only the `ts.net` exception, none of the test switches
-  nor the private WebKit property the test build reads, only system libraries and no embedded framework. That binary
-  compiles the simulator's way of asking Face ID (below); a TestFlight build for an iPhone compiles the other, which
-  no workflow reads.
+  The workflow requires every case to have run and passed, in that order, and their named screenshots to exist; they,
+  the app switcher's pictures and the whole `xcodebuild` log are the run's `ios-journey` artifact. Only a switcher
+  picture iOS saved after the journey's mark counts, told by the files' own times, since the test host's clock runs on
+  the household's day. iOS may save a picture in the dark appearance beside the light one the workflow sets: in the
+  first run the newest one was black edge to edge. Every picture saved after the mark is judged, until both
+  appearances are seen or 20 seconds have passed: a picture counts as covered only when every pixel outside the clock,
+  the status icons and the home indicator (boxes in points, scaled to the picture) is one cover color, the system
+  background's white in the light appearance or its black in the dark one (`tests/herramientas/blank-cover.mjs`, with
+  its own test). Every picture must be covered and at least one must be light; the first light one is kept as
+  `switcher-N.png` and any other beside it. iOS may write a picture again at the same path, so each is read once and
+  the PNG kept is made from the very pixels judged. Then a Release build for the simulator is checked: only the
+  `ts.net` exception, none of the test switches nor the private WebKit property the test build reads, only system
+  libraries and no embedded framework. That binary compiles the simulator's way of asking Face ID (below); a
+  TestFlight build for an iPhone compiles the other, which no workflow reads.
 - The test build reads these launch arguments, which a Release build compiles out (`ios/Finco/TestMode.swift`):
   `-FincoUITest` (keeps the Keychain item without the passcode requirement, which the simulator cannot meet, and
   draws an invisible record: Face ID requests, what the cover and Face ID did in order, each Face ID answer with the
