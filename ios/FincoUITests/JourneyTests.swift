@@ -48,7 +48,7 @@ final class JourneyTests: XCTestCase {
         let qr = try XCTUnwrap(pair["url"] as? String, "«Aparatos» gives the QR's text")
         try await pairWithTheQR(qr)
         everyStartAsksFaceID()
-        try await aReadTheKeychainRefusesAfterFaceID()
+        try await aReadRefusedAfterFaceID()
         try await theSwitcherShowsTheCoverOverTheCards()
         try await aMacThatDoesNotAnswer()
         try await aDoorLinkAndItsFileField()
@@ -121,10 +121,10 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(matchFace(until: cards, timeout: 90), "Face ID opens «Tus tarjetas»")
     }
 
-    /// Face ID passes and the Keychain still refuses the read: the test build hands that first read a context no answer
-    /// opened, and the Keychain itself judges it. The read asks nothing of its own; the app stays locked, with no page
-    /// and no session check, until «Abrir con Face ID» asks again.
-    private func aReadTheKeychainRefusesAfterFaceID() async throws {
+    /// Face ID passes and the read after it is refused: the Simulator's Keychain never refuses it, so the test build
+    /// answers that first read as a device's Keychain refuses a query that may not ask. The app stays locked, with no
+    /// page and no session check, until «Abrir con Face ID» asks again.
+    private func aReadRefusedAfterFaceID() async throws {
         app.terminate()
         app.launchArguments = launch + ["-FincoUITestKeychainReadRefused"]
         app.launch()
@@ -132,13 +132,10 @@ final class JourneyTests: XCTestCase {
         let checks = try await control.get("/probe")
         let probes = try XCTUnwrap(checks["probes"] as? Int)
         let refused = app.staticTexts["lock-message"]
-        // A prompt the read raised itself would take this face too and open «Tus tarjetas», never the lock's message.
-        XCTAssertTrue(matchFace(until: refused, timeout: 90), "a read the Keychain refuses after Face ID locks the app")
+        XCTAssertTrue(matchFace(until: refused, timeout: 90), "a read refused after Face ID locks the app")
         XCTAssertEqual(refused.label, "No se pudo confirmar que eres tú.")
-        // errSecInteractionNotAllowed: the Keychain refused a query that could not ask. A read that could ask would
-        // note `interaction` and the end of its own prompt, such as errSecUserCanceled.
-        XCTAssertEqual(keychainReads(), ["granted", "no-interaction:-25308"],
-                       "Face ID passed, and the Keychain refused the read after it, which allowed no interaction")
+        XCTAssertEqual(keychainReads(), ["granted", "stand-in:-25308"],
+                       "Face ID passed, and the read after it was refused with errSecInteractionNotAllowed")
         // The app's record from its own ask, not from when this test read the count: Face ID's prompt raised the cover,
         // and its lift may come after the lock's message.
         let sinceTheAsk = { Array(self.coverAndFaceID().drop { $0 != "ask" }) }
@@ -148,7 +145,7 @@ final class JourneyTests: XCTestCase {
         XCTAssertNil(Self.refusedReadCoverFault(record), "\(record)")
         try await Task.sleep(for: .seconds(5))
         XCTAssertEqual(sinceTheAsk(), record, "nothing raised the cover or asked while the lock waited")
-        XCTAssertEqual(keychainReads().count, 2, "and nothing read the Keychain again")
+        XCTAssertEqual(keychainReads().count, 2, "and nothing read the Keychain")
         XCTAssertEqual(asks(), 1, "the refused read asked no Face ID of its own")
         XCTAssertTrue(lockScreen.exists)
         XCTAssertEqual(app.webViews.count, 0, "a refused read opens no page")

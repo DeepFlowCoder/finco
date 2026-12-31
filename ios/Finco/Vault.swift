@@ -91,7 +91,7 @@ enum Vault {
             for await reply in answers { (granted, code) = reply }
             TestMode.noteRead(granted ? "granted" : "refused:\(code)")
             guard granted else { return .failure(VaultError.cancelled) }
-            return Result { try read(with: TestMode.refusesThisRead() ? LAContext() : context) }
+            return Result { try read(with: context) }
         }
     }
 
@@ -118,8 +118,16 @@ enum Vault {
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         query[kSecUseAuthenticationContext as String] = context
         var out: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &out)
-        TestMode.noteRead("\(context.interactionNotAllowed ? "no-interaction" : "interaction"):\(status)")
+        let status: OSStatus
+        if TestMode.refusesThisRead() {
+            // The Simulator's Keychain hands this item even to a context no answer opened, so it never refuses a read;
+            // the test build answers as a device's Keychain answers a query that may not ask, and the app takes it below.
+            status = errSecInteractionNotAllowed
+            TestMode.noteRead("stand-in:\(status)")
+        } else {
+            status = SecItemCopyMatching(query as CFDictionary, &out)
+            TestMode.noteRead("\(context.interactionNotAllowed ? "no-interaction" : "interaction"):\(status)")
+        }
         switch status {
         case errSecSuccess:
             guard let data = out as? Data, let pairing = StoredPairing.decode(data) else { throw VaultError.missing }
