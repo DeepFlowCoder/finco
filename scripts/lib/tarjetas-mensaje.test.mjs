@@ -152,7 +152,6 @@ test("a page that waits for the CFO reloads itself only with an empty box and no
   const conPdf = correrScript({ actualizar: true });
   conPdf.tic();
   assert.equal(conPdf.recargas(), 0, "a chosen PDF stops the reload");
-  assert.equal(correrScript({ actualizar: true, conArchivo: false, nota: "estado de julio" }).tic() ?? 0, 0);
   const conNota = correrScript({ actualizar: true, conArchivo: false, nota: "estado de julio" });
   conNota.tic();
   assert.equal(conNota.recargas(), 0, "a PDF note typed before choosing the file stops the reload");

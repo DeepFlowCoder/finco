@@ -15,6 +15,7 @@ import { REFUSALS } from "./app-local/pantallas/cfo-words.mjs";
 import { TOPE_SOBRES_POR_MES } from "./asesor/bitacora.mjs";
 import { NOMBRE_SINT, CUENTA_SINT } from "../../tests/herramientas/stubs-tablero.mjs";
 import { sembrarHogar } from "../../tests/fixtures/tablero-hogar/sembrar.mjs";
+import { paginaTarjetas } from "./app-local/pantallas/tarjetas.mjs";
 import { RAIZ, entorno, sembrarSobres, lineasDe as leerLineas } from "../../tests/herramientas/arnes-consulta-cfo.mjs";
 
 const PAREJA = "pareja@ejemplo.invalid";
@@ -239,6 +240,14 @@ test("a question that fails after spending keeps the earlier conversation openab
   assert.match((await p.mensaje(PREGUNTA)).cuerpo, /data-cfo-hilo/);
 });
 
+test("a pending answer reloads only when the page was read by GET: the same clean state without that origin has no reload mark", () => {
+  const estado = (lectura) => ({ pagina: "tarjetas", acuse: null, huecos: [], tarjetas: { hogar: "Hogar sintético", rol: "capitan", vista: "una", indice: 0, abiertas: [], hechas: [],
+    carril: "esperan", conteos: { esperan: 0, ratos: 0 }, saltadas: 0, verHechas: false, personasLegibles: true, lectura,
+    cfo: { estado: "pendiente", frase: "te quedan 150 de 150 sobres este mes", pregunta: PREGUNTA, progreso: [], revision: "0", hilo: null, aviso: null } } });
+  assert.match(paginaTarjetas(estado(true)), /data-cfo="pendiente"[^>]* data-actualizar/);
+  assert.doesNotMatch(paginaTarjetas(estado(false)), /data-actualizar/);
+});
+
 test("a member who may not ask is never offered «Preguntar al CFO», with or without script", async (t) => {
   const p = await puerta(t, { rolPareja: "escritura" });
   await p.como("pareja");
@@ -246,6 +255,8 @@ test("a member who may not ask is never offered «Preguntar al CFO», with or wi
   assert.match(caja, /data-caja[^>]* data-sin-cfo|data-sin-cfo/, "the box tells the script this phone cannot ask");
   const ambiguo = await p.mensaje("blablá");
   assert.doesNotMatch(ambiguo.cuerpo, /Preguntar al CFO<\/button><\/form>|name="accion" value="preguntar"><button/, "no useless ask button after an ambiguous line");
+  assert.doesNotMatch(ambiguo.cuerpo, /botón aparte/, "and no sentence that promises one");
+  assert.match(ambiguo.cuerpo, /Prueba con el nombre de una función/, "it offers the local guidance this role can use");
   await p.como("titular");
   assert.match((await p.mensaje("blablá")).cuerpo, /value="preguntar"/, "the administrator keeps it");
 });

@@ -134,10 +134,8 @@ export function almacenConReloj() {
 
 
 
-// ── «Preguntar sobre esta junta» (SPEC-finanzas§asesor-A9, FC-Entry 081): el plan aprobado de FIC-162 pide que, si existe la
-// junta guardada de los lunes, un botón abra el hilo con ella como primera vuelta. La junta sale por el camino real
-// (`correrJuntaSola`) con el claude falso en el PATH de un entorno inventado que se le pasa a la consulta.
-
+// The meeting runs through the real path (`correrJuntaSola`) with the stand-in in the PATH of an invented env passed to the query,
+// so no variable of the runner reaches the stand-in.
 export const juntaSola = (e, extra = {}) => correrJuntaSola({ db: join(e.hogar, "s.sqlite"), bitacora: e.bitacora, hoy: HOY,
   env: e.env({ FINCO_PRUEBA_LLAMADAS: JSON.stringify(["deuda-total"]), FINCO_PRUEBA_EXTRA: " Paga primero la tarjeta A.", ...extra }) });
 export const meetingLink = html => html.match(/<a [^>]*data-junta-cfo-preguntar href="([^"]+)"/)?.[1] ?? null;

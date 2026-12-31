@@ -10,7 +10,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { spawn, spawnSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { plistReaderStandIn, paqueteDeUtileria } from "../../../tests/herramientas/launchctl-de-utileria.mjs";
 import { sembrarHogar, HOY } from "../../../tests/fixtures/tablero-hogar/sembrar.mjs";
 import { manejar } from "../app-local/app.mjs";
@@ -62,7 +62,10 @@ function entorno() {
   for (const b of ["claude", "osascript"]) chmodSync(join(bin, b), 0o755);
   const bitacora = join(dir, "asesor");
   const db = join(hogar, "s.sqlite");
-  const env = (extra = {}) => ({ ...process.env, PATH: `${paqueteDeUtileria(dir)}${delimiter}${bin}${delimiter}${process.env.PATH}`, FINCO_PRUEBA_LOG: join(dir, "claude.json"), FINCO_PLUTIL: plistReaderStandIn(dir), ...extra });
+  // Invented variables only: the runner's own env (HOME, tokens) never reaches the stand-in or the CLI under test.
+  const casa = join(dir, "casa");
+  mkdirSync(casa);
+  const env = (extra = {}) => ({ HOME: casa, LANG: "C", PATH: [paqueteDeUtileria(dir), bin, dirname(process.execPath), "/usr/bin", "/bin"].join(delimiter), FINCO_PRUEBA_LOG: join(dir, "claude.json"), FINCO_PLUTIL: plistReaderStandIn(dir), ...extra });
   const junta = llamadasDeLaJunta({ mes: HOY.slice(0, 7), abonoMensualCentavos: 100000 });
   const correr = (extra = {}, args = ["correr"]) => spawnSync(process.execPath, [CLI, ...args, "--db", db, "--bitacora", bitacora, "--hoy", HOY], { encoding: "utf8", env: env({ FINCO_PRUEBA_LLAMADAS: JSON.stringify(junta), ...extra }) });
   return {

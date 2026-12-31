@@ -68,7 +68,9 @@ export function dibujarTarjetas(ctx, hoy, { consulta = {}, insumos, decidida = n
   const enTelefono = ctx.via === "hogar";
   const avisoDelMensaje = mensaje?.telefono
     ? (cfo ? { ...mensaje, cfo } : { ...mensaje, titulo: "Tu papel en este hogar no le pregunta al CFO", cuerpo: "Desde el teléfono sólo pregunta quien administra el hogar: no se envió nada a ningún modelo." })
-    : mensaje && { ...mensaje, puedePreguntar: !enTelefono || Boolean(cfo) };
+    : mensaje && { ...mensaje, puedePreguntar: !enTelefono || Boolean(cfo),
+      // The body of a line sent nowhere promises a separate button; whoever may not ask is not served that button.
+      ...(mensaje.tipo === "nada" && enTelefono && !cfo && mensaje.texto?.trim() && { cuerpo: "No es un gasto ni el nombre de una función. Prueba con el nombre de una función, o escribe «cómo» y su nombre." }) };
   const hechas = componerHechas({ asuntos: entrada.asuntos, diario: hechasDelHogar(ctx) });
   return dibujar(base("tarjetas", {
     acuse, huecos,
