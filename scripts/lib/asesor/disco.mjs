@@ -10,6 +10,8 @@ import {
   leerMetas, leerPerfil, leerRetiradas, leerSeguros, leerDocumentos,
 } from "../ledger.mjs";
 import { declaracionesVigentes } from "../declaraciones.mjs";
+import { declararCobertura } from "../cobertura-declarada.mjs";
+import { leerTareasDePuesta } from "../pendientes-datos-disco.mjs";
 import { construirPresupuesto } from "../presupuesto-modelo.mjs";
 import { indexar } from "../verificacion.mjs";
 
@@ -63,4 +65,18 @@ export function leerModeloAsesor({ dbPath, hoy }) {
   } finally {
     db.close();
   }
+}
+
+/**
+ * The statement cards' reading for `tus-tarjetas`: the setup tasks «Tus tarjetas» draws its statement cards from
+ * (`leerTareasDePuesta`, the coverage judge over the household's `data/estados_cuenta/`, read-only) and the coverage declaration
+ * of that same map. Only the transmitter's process holds it; the tool turns it into counts. Without a household root (a client
+ * that does not name it, such as Claude Desktop) or with tasks that could not be read, it is `null`, and the tool says `ciego`.
+ */
+export function leerEstadosDelHogar({ raiz = null, dbPath, hoy }) {
+  if (!raiz) return null;
+  const { mapa, tareas } = leerTareasDePuesta({ db: dbPath }, { raiz, hoy });
+  if (!mapa || !tareas) return null;
+  const d = declararCobertura(mapa);
+  return { tareas, cobertura: { nivel: d.nivel, exigibles: d.exigibles, cargados: d.cargados } };
 }

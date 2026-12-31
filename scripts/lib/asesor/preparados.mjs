@@ -5,7 +5,8 @@
 // dictated (an amount, a date, a category), so it stays in a private local file and NEVER travels back in an envelope: the
 // envelope of `preparar-acto` carries the act's name, the draft's id and the validation, nothing else.
 //
-// The list of acts is CLOSED and each one is saved by the person's own tap through the act's simulate-then-apply route:
+// The list of acts is CLOSED and each one is saved by the person's own tap through the act's simulate-then-apply route; a draft
+// of the first and the third keeps waiting until that route saves its act (`esElMismoActo`), so leaving the simulation loses nothing:
 //   pago-hecho        → `/pagos/simular` → `/pagos/guardar`   (a payment the person says they ALREADY made, on a date)
 //   gasto-dictado     → `/anotar/linea`                        (a dictated expense, the line the person would type)
 //   tope-de-categoria → `/presupuesto/limites/simular` → `…/guardar` (a category's monthly spending cap)
@@ -15,6 +16,7 @@ import { createHmac } from "node:crypto";
 import { hasSensitive } from "../finance-recognizers.mjs";
 import { TIPOS_POR_ENTIDAD } from "../pago-hecho.mjs";
 import { parseAmountToCentavos } from "../ingesta.mjs";
+import { normalizarEtiqueta } from "../identidad-entidad.mjs";
 
 export const ACTOS_PREPARABLES = Object.freeze(["pago-hecho", "gasto-dictado", "tope-de-categoria"]);
 /** What the envelope tells the model to do next: a vocabulary word, not text. */
@@ -146,6 +148,26 @@ export function validarPreparado(p) {
 export function estadoDePreparado(p, ahora = new Date()) {
   if (p.estado !== "pendiente") return p.estado;
   return ahora.getTime() - Date.parse(p.creado_en) > CADUCA_HORAS_PREPARADO * 3_600_000 ? "caducado" : "pendiente";
+}
+
+/**
+ * Whether a draft prepares the act that was just saved, so saving it settles the draft. `hecho` is what the act's own route saved:
+ * for `pago-hecho` the payment mark (`{entidad, etiqueta, tipo, fecha, centavos}`; the amount counts only for «otro», the other
+ * kinds take theirs from the model), for `tope-de-categoria` the cap's request (`{op, categoria, monto}`). A dictated expense is
+ * settled by its own tap and never here.
+ */
+export function esElMismoActo(p, acto, hecho) {
+  const c = p?.campos;
+  if (!c || p.acto !== acto || !hecho) return false;
+  if (acto === "pago-hecho") {
+    return c.entidad === hecho.entidad && normalizarEtiqueta(c.etiqueta) === normalizarEtiqueta(String(hecho.etiqueta ?? "")) && c.tipo === hecho.tipo
+      && c.fecha === hecho.fecha && (c.tipo !== "otro" || parseAmountToCentavos(c.monto) === hecho.centavos);
+  }
+  if (acto === "tope-de-categoria") {
+    const monto = parseAmountToCentavos(c.monto);
+    return c.op === hecho.op && c.categoria === hecho.categoria && monto !== null && monto === parseAmountToCentavos(hecho.monto);
+  }
+  return false;
 }
 
 /** The count that goes in an envelope: drafts waiting for the person, nothing else about them. */

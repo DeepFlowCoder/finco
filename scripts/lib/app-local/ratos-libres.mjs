@@ -9,6 +9,7 @@ import { JUECES } from "../asuntos-cfo.mjs";
 import { nombreDeCategoria } from "../nombres-del-hogar.mjs";
 import { mesLargo } from "../fecha-palabras.mjs";
 import { normalizarEtiqueta } from "../identidad-entidad.mjs";
+import { estadosPorTraer } from "../puesta-a-punto.mjs";
 import { RUTAS } from "./contrato.mjs";
 import { CARRILES_DE_TARJETAS } from "./contrato-tarjetas.mjs";
 
@@ -64,28 +65,23 @@ const accionDeSubir = Object.freeze({ tipo: "ir", texto: "Subir el PDF", href: R
 
 /**
  * One card per account and month the judge says is missing: the newest month of each account waits; older ones are free
- * moments. `tareas` is `agruparPorTarea`'s output over the setup list (the coverage judge), so nothing is recounted here.
+ * moments. `tareas` is `agruparPorTarea`'s output over the setup list (the coverage judge), read through `estadosPorTraer`, the
+ * same split the CFO's `tus-tarjetas` counts, so nothing is recounted here.
  * Until the message box receives PDFs, the button opens today's «Mandar estado».
  */
 export function tarjetasDeEstados(tareas, nombres = new Map()) {
   const tarjetas = [];
-  for (const tarea of tareas ?? []) {
-    if (tarea.clase !== "estado" || tarea.via !== "portal") continue;
-    for (const cosa of tarea.por_cosa ?? []) {
-      const { entidad, etiqueta: identidad } = cosa.primera ?? {};
-      if (typeof identidad !== "string" || !identidad) continue;
-      const etiqueta = nombres.get(`${entidad}|${normalizarEtiqueta(identidad)}`) ?? identidad;
-      const meses = [...new Set(cosa.periodos ?? [])].sort().reverse();
-      const base = { fuente: "estado-faltante", juez: JUECES.cobertura, soloAdmin: true, acciones: [accionDeSubir] };
-      if (!meses.length) {
-        tarjetas.push({ ...base, id: `estado|${entidad}|${etiqueta}`, etiqueta: "Te espera", titulo: `Falta el primer estado de ${etiqueta}`, detalle: `Viene de: ${JUECES.cobertura}` });
-        continue;
-      }
-      meses.forEach((mes, i) => tarjetas.push({
-        ...base, id: `estado|${entidad}|${etiqueta}|${mes}`, etiqueta: i === 0 ? "Te espera" : "Rato libre", antiguo: i > 0,
-        titulo: `Falta el estado de ${etiqueta} de ${mesLargo(mes)}`, detalle: `Viene de: ${JUECES.cobertura}`,
-      }));
+  for (const { entidad, etiqueta: identidad, meses } of estadosPorTraer(tareas)?.porBajar ?? []) {
+    const etiqueta = nombres.get(`${entidad}|${normalizarEtiqueta(identidad)}`) ?? identidad;
+    const base = { fuente: "estado-faltante", juez: JUECES.cobertura, soloAdmin: true, acciones: [accionDeSubir] };
+    if (!meses.length) {
+      tarjetas.push({ ...base, id: `estado|${entidad}|${etiqueta}`, etiqueta: "Te espera", titulo: `Falta el primer estado de ${etiqueta}`, detalle: `Viene de: ${JUECES.cobertura}` });
+      continue;
     }
+    meses.forEach((mes, i) => tarjetas.push({
+      ...base, id: `estado|${entidad}|${etiqueta}|${mes}`, etiqueta: i === 0 ? "Te espera" : "Rato libre", antiguo: i > 0,
+      titulo: `Falta el estado de ${etiqueta} de ${mesLargo(mes)}`, detalle: `Viene de: ${JUECES.cobertura}`,
+    }));
   }
   return tarjetas;
 }

@@ -9,10 +9,7 @@ import { leer as leerRecurrentes, ver as verRecurrentes } from './recurrentes.mj
 import { leerHistoriaSemanal, guardarRevision, responderDecision, validarRespuesta } from '../revision-semanal-disco.mjs';
 import { hoyLocal } from '../fecha-local.mjs';
 import { avisosDelTablero } from '../avisos-de-limite.mjs';
-import { mapaDesdeDisco } from '../cobertura-disco.mjs';
-import { leerPendientesDatos } from '../pendientes-datos-disco.mjs';
-import { esperaPapel } from '../pendientes-datos.mjs';
-import { agruparPorTarea, etapaDePendiente, viaDePendiente } from '../puesta-a-punto.mjs';
+import { leerTareasDePuesta } from '../pendientes-datos-disco.mjs';
 import { abrirPropuestas } from '../asesor/propuestas-disco.mjs';
 import { conteosDePropuestas } from '../asesor/propuestas.mjs';
 import { DIR_BITACORA_DEFAULT } from '../asesor/bitacora-disco.mjs';
@@ -53,15 +50,6 @@ function atencionDeSuscripciones(rutas, hoy) {
     };
   } catch { return null; }
 }
-// Las tareas de la puesta a punto y la cobertura: la MISMA lista de I1 que «Tu registro», sin
-// lo que sólo espera papel. Una lectura que falla es null y no aporta asuntos (jamás «todo al día»).
-function tareasDePuesta(rutas, raiz, hoy) {
-  try {
-    const mapa = raiz ? mapaDesdeDisco({ raiz, dbPath: rutas.db, hoy, medirLegibilidad: false }) : null;
-    const p = leerPendientesDatos({ ...rutas, reclasificaciones: rutas.store }, { hoy, mapa });
-    return agruparPorTarea(p.lista.filter((x) => !esperaPapel(x)).map((x) => ({ ...x, entidad: x.objeto.entidad, etiqueta: x.objeto.etiqueta, etapa: etapaDePendiente(x), ...viaDePendiente(x) })));
-  } catch { return null; }
-}
 // Sólo el CONTEO de propuestas pendientes del asesor; la propuesta se decide en su propia puerta.
 function propuestasPendientes(bitacora, ahora) {
   try {
@@ -84,7 +72,7 @@ export function componerSobreLectura(r, { rutas, raiz = null, hoy, bitacora = DI
   const historia = r.adicional.historia;
   // Los límites que van cerca o pasados se nombran; sin límites el estado queda como siempre.
   const avisos = avisosDelTablero(r.tablero.categorias);
-  const tareas = tareasDePuesta(rutas, raiz ?? rutas.raiz ?? null, hoy);
+  const tareas = leerTareasDePuesta(rutas, { raiz: raiz ?? rutas.raiz ?? null, hoy }).tareas;
   const asuntos = componerAsuntos({ agenda: foto.agenda, recomendacion, historia, hoy, modelo: r.modelo, tareas, asesor: propuestasPendientes(bitacora, ahora) });
   if (!vigente()) return null;
   return { foto, recomendacion, historia, avisos, asuntos, tareas };

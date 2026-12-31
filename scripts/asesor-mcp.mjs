@@ -12,7 +12,7 @@ import { createInterface } from "node:readline";
 import { HERRAMIENTAS } from "./lib/asesor/herramientas.mjs";
 import { huellaDelMapa, mapaDeNombres } from "./lib/asesor/nombres-en-pantalla.mjs";
 import { filtrarSalida } from "./lib/asesor/compuerta.mjs";
-import { leerModeloAsesor } from "./lib/asesor/disco.mjs";
+import { leerEstadosDelHogar, leerModeloAsesor } from "./lib/asesor/disco.mjs";
 import { decidirSalida, huellaDeSobre, lineaDeBitacora, marcaDeTiempo, TOPE_MAX_POR_CORRIDA } from "./lib/asesor/bitacora.mjs";
 import { abrirBitacora, DIR_BITACORA_DEFAULT, runLog } from "./lib/asesor/bitacora-disco.mjs";
 import { BLOQUES, CATALOGO_TEXTOS, MAX_POR_BLOQUE, PREGUNTAS_DEL_CATALOGO } from "./lib/asesor/cuestionario.mjs";
@@ -77,15 +77,16 @@ const DESCRIPCIONES = Object.freeze({
   "siguiente-pregunta": "Da el siguiente bloque de preguntas de la entrevista (catálogo cerrado, seudónimos). Las cifras no se contestan en el chat: se teclean en la terminal al aplicar.",
   "proponer-cambio": "Guarda un lote de hasta 12 respuestas de la entrevista como PROPUESTAS sin cifras. No escribe el modelo: el capitán aplica cada una en su terminal (sh ops/asesor.sh aplicar <id>). A una pregunta de cifra se contesta la-tengo o la-busco, nunca el número.",
   "propuestas-pendientes": "Cuenta las propuestas por estado (pendiente, aplicada, descartada, caducada). Sólo conteos.",
-  "tus-tarjetas": "Lista las tarjetas que esperan a la persona: tipo, seudónimo, fecha de vencimiento, mínimo y saldo, y tres conteos (por clasificar, por confirmar, preparados). Nunca un comercio, una descripción, un archivo ni una nota.",
+  "tus-tarjetas": "Lista las tarjetas que esperan a la persona: tipo, seudónimo, fecha de vencimiento, mínimo y saldo; tres conteos (por clasificar, por confirmar, preparados); y las tarjetas de estados de cuenta como tres conteos más (el estado que falta de cada cuenta, sus meses anteriores y los recibidos por incorporar) con la cobertura sobre la que se juzgaron. Un conteo null es que no se pudo leer la carpeta de estados, nunca cero. Nunca un comercio, una descripción, un archivo, una nota, el nombre de una cuenta ni el mes de un estado.",
   "preparar-acto": "Deja UN borrador sellado de un acto de la lista cerrada (pago-hecho: una deuda por su seudónimo, tipo y fecha, y monto si es «otro»; gasto-dictado: la línea que dictó la persona; tope-de-categoria: categoría y monto). No guarda nada: la persona lo guarda con un toque en su tarjeta «Preparó tu CFO». Nunca paga, mueve dinero, borra ni corrige importes.",
 });
 
 function argumentos(argv) {
-  const out = { dbPath: null, hoy: hoyLocal(), bitacora: DIR_BITACORA_DEFAULT, topeCorrida: null, origen: ORIGEN_POR_OMISION };
+  const out = { dbPath: null, raiz: null, hoy: hoyLocal(), bitacora: DIR_BITACORA_DEFAULT, topeCorrida: null, origen: ORIGEN_POR_OMISION };
   for (let i = 0; i < argv.length; i += 2) {
     const k = argv[i], v = argv[i + 1];
     if (k === "--db" && v) out.dbPath = v;
+    else if (k === "--raiz" && v) out.raiz = v;
     else if (k === "--hoy" && /^\d{4}-\d{2}-\d{2}$/.test(v ?? "")) out.hoy = v;
     else if (k === "--alias-map" && (v === "unavailable" || /^hmac-sha256:[0-9a-f]{64}$/.test(v ?? ""))) out.aliasMap = v;
     else if (k === "--run" && /^finco-cfo-[a-zA-Z0-9]{6}$/.test(v ?? "")) out.run = v;
@@ -190,6 +191,8 @@ function llamar(name, args) {
       // `preparar-acto` has its own sequence and store: a proposal and a prepared act never share an id.
       nuevoId: (name === "preparar-acto" ? preparados : propuestas).secuencia(creado_en.slice(0, 10)),
       preparados: preparados.intactos(bitacora.clave),
+      // Only `tus-tarjetas` reads the statements folder: every other tool keeps the model's `ciego`.
+      estados: name === "tus-tarjetas" ? leerEstadosDelHogar({ raiz: config.raiz, dbPath: config.dbPath, hoy: config.hoy }) : null,
       borradores, origen: config.origen,
     });
     const categorias = modelo.tax.categorias.map((x) => x.id);

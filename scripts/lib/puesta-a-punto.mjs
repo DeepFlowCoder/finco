@@ -74,6 +74,30 @@ export function agruparPorTarea(lista) {
 }
 
 /**
+ * The statements the tasks ask for, as «Tus tarjetas» splits them into cards: per account whose statement is fetched from its
+ * portal, its missing months newest first (none: it has no statement yet, and its card asks for the first one); and how many
+ * statements the other ways still wait for (a received file to load, a loan's document), which «Tus tarjetas» draws as one card
+ * per way with that count. `tareas` is `agruparPorTarea`'s output; `null` (the coverage could not be read) stays `null`, never an
+ * empty list.
+ * @returns {{porBajar: {entidad: string, etiqueta: string, meses: string[]}[], porIncorporar: number}|null}
+ */
+export function estadosPorTraer(tareas) {
+  if (!Array.isArray(tareas)) return null;
+  const porBajar = [];
+  let porIncorporar = 0;
+  for (const tarea of tareas) {
+    if (tarea.clase !== "estado") continue;
+    if (tarea.via !== "portal") { porIncorporar += tarea.n; continue; }
+    for (const cosa of tarea.por_cosa ?? []) {
+      const { entidad, etiqueta } = cosa.primera ?? {};
+      if (typeof etiqueta !== "string" || !etiqueta) continue;
+      porBajar.push({ entidad, etiqueta, meses: [...new Set(cosa.periodos ?? [])].sort().reverse() });
+    }
+  }
+  return { porBajar, porIncorporar };
+}
+
+/**
  * El filtro de la URL, fail-closed: lo que no es una opción cae en `todo` y se DICE (`valido:false`).
  * Una persona viaja como `persona-N` (su lugar en la lista del libro), JAMÁS por su nombre: un
  * nombre en una URL queda en el historial (la identidad va en el cuerpo, §REG-1).

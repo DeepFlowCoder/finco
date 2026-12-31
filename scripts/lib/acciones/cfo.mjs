@@ -90,7 +90,7 @@ export function submitChat(ctx, hoy, cuerpo) {
   const intent = pedidoDeJunta(cuerpo.junta) ?? juzgarPregunta(question);
   const pending = { question: intent.pregunta ?? '' };
   visit.pending = pending;
-  const fin = semana.preguntar(ctx.rutas, { ...opt, ...ctx.consultaCFO, pregunta: question, junta: cuerpo.junta, hilo,
+  const fin = semana.preguntar(ctx.rutas, { ...opt, raiz: ctx.raiz ?? null, ...ctx.consultaCFO, pregunta: question, junta: cuerpo.junta, hilo,
     // The phone's notice promises at most this many envelopes per answer; the Mac's free chat keeps its own limit.
     ...(ctx.via === 'hogar' && { topeCorrida: TOPE_MAX_POR_CORRIDA }), meeting: cuerpo.followMeeting, onLookups: read => { pending.lookups = read; } })
     .then(result => {

@@ -71,6 +71,9 @@ const CLAVES = new Set([
   // FC-Entry 116 — `tus-tarjetas`: kind, pseudonym, due date, the statement's minimum and three counts; and `preparar-acto`: the
   // act's name, the draft's id and the validation. The draft's content (account, date, amount) never has a key here.
   "tarjetas", "n_tarjetas", "vence", "pago_minimo_centavos", "n_por_clasificar", "n_a_confirmar", "n_preparados", "acto", "preparado",
+  // FC-Entry 117 — the statement cards of `tus-tarjetas`, as three counts beside the coverage they were judged on. Never an
+  // account, an institution, a month or a file.
+  "n_estados_faltantes", "n_estados_atrasados", "n_estados_por_incorporar",
 ]);
 
 /**

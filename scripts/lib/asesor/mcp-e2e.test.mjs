@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { crearLedgerSintetico, CRUDOS_SINTETICOS, HOY_SINTETICO } from "./ledger-sintetico.mjs";
@@ -37,6 +37,40 @@ test("MCP stdio: initialize → tools/list → tools/call contra ledger sintéti
     assert.equal(sha(dbPath), antes, "el servidor modificó el ledger");
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// FC-Entry 117: given the household's root, `tus-tarjetas` reads the statements folder with the coverage judge and returns only
+// counts; a client that names no root (Claude Desktop) gets `null` and `ciego`. The card's statements on disk start in January.
+test("MCP stdio: tus-tarjetas counts the missing statement from the household's own folder, and stays blind without its root", async () => {
+  const raiz = mkdtempSync(join(tmpdir(), "asesor-mcp-estados-"));
+  try {
+    mkdirSync(join(raiz, "data", "base_datos"), { recursive: true });
+    const dbPath = join(raiz, "data", "base_datos", "ledger.sqlite");
+    crearLedgerSintetico(dbPath);
+    mkdirSync(join(raiz, "data", "estados_cuenta", "institucion-sintetica"), { recursive: true });
+    writeFileSync(join(raiz, "data", "estados_cuenta", "institucion-sintetica", "2031-01.pdf"), "estado sintético de enero");
+    const antes = sha(dbPath);
+    const sobreDe = async (conRaiz) => {
+      const { codigo, respuestas } = await hablarConServidor({ dbPath, ...(conRaiz ? { raiz } : {}), bitacora: join(raiz, "bitacora"), hoy: HOY_SINTETICO, llamadas: [["tus-tarjetas", {}]] });
+      assert.equal(codigo, 0);
+      const r = respuestas.at(-1).result;
+      assert.equal(r.isError, undefined, JSON.stringify(r));
+      return r.content[0].text;
+    };
+    const visto = await sobreDe(true);
+    const s = JSON.parse(visto);
+    // The card closes on the 15th, so on 2031-04-10 its newest statement due is March's: January to March are owed and none is
+    // loaded (January's file was never ingested). March, the newest, is the one card that waits.
+    assert.deepEqual([s.n_estados_faltantes, s.n_estados_atrasados, s.n_estados_por_incorporar], [1, 0, 0]);
+    assert.deepEqual(s.cobertura, { nivel: "parcial", exigibles: 3, cargados: 0 });
+    for (const crudo of [...CRUDOS_SINTETICOS, "2031-01", "2031-03", ".pdf"]) assert.equal(visto.includes(crudo), false, crudo);
+    const ciego = JSON.parse(await sobreDe(false));
+    assert.deepEqual([ciego.n_estados_faltantes, ciego.n_estados_atrasados, ciego.n_estados_por_incorporar, ciego.cobertura],
+      [null, null, null, { nivel: "ciego", exigibles: null, cargados: null }]);
+    assert.equal(sha(dbPath), antes, "the server changed the ledger");
+  } finally {
+    rmSync(raiz, { recursive: true, force: true });
   }
 });
 

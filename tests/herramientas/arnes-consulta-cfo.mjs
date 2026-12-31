@@ -20,8 +20,9 @@ import { correrJuntaSola } from "../../scripts/lib/asesor/junta-sola.mjs";
 
 export const RAIZ = resolve(import.meta.dirname, "../..");
 
-// El `claude` falso: vuelca su argv, su cwd y la pregunta (por stdin) en FINCO_PRUEBA_LOG, levanta el servidor
-// que le nombra --mcp-config y llama las herramientas de FINCO_PRUEBA_LLAMADAS, como lo haría el modelo.
+// The stand-in `claude`: writes its argv, its cwd and the question (from stdin) to FINCO_PRUEBA_LOG, starts the server that
+// --mcp-config names and calls the tools of FINCO_PRUEBA_LLAMADAS, as the model would. What the server answered goes to
+// FINCO_PRUEBA_LOG.sobres: it is all the model would see.
 export const CLAUDE_FALSO = `#!/usr/bin/env node
 import { appendFileSync, chmodSync, existsSync, mkdtempSync, rmdirSync, rmSync, watch, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -64,6 +65,7 @@ for (const call of JSON.parse(process.env.FINCO_PRUEBA_LLAMADAS ?? "[]")) {
 }
 if (process.env.FINCO_PRUEBA_MODO === 'restore-access') { chmodSync('lookups', 0o600); chmodSync('.', 0o700); }
 hijo.stdin.end();
+writeFileSync(process.env.FINCO_PRUEBA_LOG + ".sobres", JSON.stringify(respuestas));
 if (process.env.FINCO_PRUEBA_MODO === 'falla-tras-llamadas') process.exit(1);
 const negadas = respuestas.filter((r) => r.isError).length;
 salir({ type: "result", is_error: false, structured_output: { respuesta: "Respuesta de prueba: " + respuestas.length + " llamadas, " + negadas + " negadas." + (process.env.FINCO_PRUEBA_EXTRA ?? ""), ...(process.env.FINCO_PRUEBA_DESTINOS ? { destinos: JSON.parse(process.env.FINCO_PRUEBA_DESTINOS) } : {}) } });
