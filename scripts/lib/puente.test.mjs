@@ -16,7 +16,7 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import "../../tests/herramientas/hogar-de-prueba.mjs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -293,4 +293,21 @@ test("the parents' command answers only to a pipe and writes nothing to a file",
     { input: JSON.stringify({ version: 1, cuenta: LOGIN_ADMIN }), encoding: "utf8", env: { PATH: process.env.PATH, HOME: process.env.HOME } }).trim();
   assert.equal(codigo, "3");
   assert.equal(readFileSync(salida, "utf8"), "", "zero bytes reach a file");
+});
+
+test("the parents' command refuses a field more, another account and another version, and writes nothing", async () => {
+  const h = await dosHogares();
+  const pedir = (acto, entrada) => {
+    const r = spawnSync(process.execPath, [join(h.padres, "scripts", "puente.mjs"), acto], {
+      cwd: h.padres, input: JSON.stringify(entrada), encoding: "utf8",
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, FC_CANDADOS_RAIZ: join(h.base, "candados") },
+    });
+    return { codigo: r.status, respuesta: JSON.parse(r.stdout) };
+  };
+  const antes = bytesDelHogar(h.padres);
+  const gasto = { version: 1, cuenta: LOGIN_ADMIN, envio: "c".repeat(32), fecha: "2026-09-20", concepto: "Salud", centavos: 180000, categoria: "Salud", reparto: "todos" };
+  assert.deepEqual(pedir("gasto", { ...gasto, descripcion: FILAS_DEL_PUENTE.padres.descripcion }), { codigo: 1, respuesta: { ok: false, version: 1, motivo: "campos-invalidos" } });
+  assert.deepEqual(pedir("estado", { version: 1, cuenta: "otra@ejemplo.test" }), { codigo: 1, respuesta: { ok: false, version: 1, motivo: "cuenta-ajena" } });
+  assert.deepEqual(pedir("gasto", { ...gasto, version: 2 }), { codigo: 1, respuesta: { ok: false, version: 1, motivo: "version-distinta" } });
+  assert.ok(bytesDelHogar(h.padres).equals(antes), "nothing is written there");
 });
