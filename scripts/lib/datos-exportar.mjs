@@ -11,7 +11,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { inventario, tomarHogar } from "./hogar-copia.mjs";
 import { volumeWorkRoot } from "./volumen-estado.mjs";
 import { raizHogar } from "./hogar-unidad.mjs";
-import { cerrarRecibosPendientes, contextoDeHogar, exigirDestinosDelHogar, tipoDeclarado } from "./recibos-hogar.mjs";
+import { cerrarRecibosPendientes, contextoDeHogar, exigirDestinosDelHogar, tipoDeclarado, verificarRecibosDelLibro } from "./recibos-hogar.mjs";
 import { MAXIMO_ARCHIVO, abrirZip, escribirZip } from "./datos-zip.mjs";
 import {
   FORMATO, LIBRO, MANIFIESTO, abrirCopiaDeLibro, archivosIguales, carpetaSincronizada, copiarLibroFijo, exigirCarpetasReales, exigirNombresDeVuelta, exigirTamanos, falloDatos, huellaDeArchivo, huellaDelLibro,
@@ -110,16 +110,18 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
     // file it will open is that generation's own and reached by no link.
     if (raizHogar(instalacion) !== raiz) throw CAMBIO();
     const pendiente = (e) => {
+      // Something was already closed in the household before the failure: the copy is not handed over, but "nothing changed" would be false.
+      if (e?.recuperado > 0) return falloDatos("datos-recuperacion-parcial", "Cerré recibos del libro compartido pero no pude terminar: no se entregó la copia. Repite la exportación.");
       if (e?.motivo === "recibos-por-verificar" || e?.motivo === "hogar-fuera-de-raiz" || e?.motivo === "tipo-de-hogar-ilegible") return falloDatos("datos-recibo-pendiente", "Un recibo del libro compartido quedó a medias y no pude verificarlo. No se exportó nada.");
       if (e?.motivo === "recuperacion-sin-registro") return falloDatos("datos-recuperacion-sin-registro", "Cerré un recibo del libro compartido pero no pude anotarlo. Repite la exportación.");
       return e;
     };
+    // One reading of the kind for the whole export: the closer and the manifest check below judge the same household.
+    let compartido = false;
     try {
       const propio = contextoDeHogar(instalacion);
-      // An unreadable kind is judged by the closer below, which refuses only when a staged receipt is there.
-      let tipo = null;
-      try { tipo = tipoDeclarado(propio.dirConfig); } catch { tipo = null; }
-      if (tipo === "libro-compartido") exigirDestinosDelHogar(propio);
+      compartido = tipoDeclarado(propio.dirConfig) === "libro-compartido";
+      if (compartido) exigirDestinosDelHogar(propio);
     } catch (e) { throw pendiente(e); }
     const libro = libroParaExportar(raiz, descarte, ganchos.libro);
     // A shared book's save cut off between its commit and its receipt's name is closed before any file is listed, judged by the
@@ -153,6 +155,11 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
     if (perfiles) poner("perfiles.json", huellaDeArchivo(perfiles), perfiles.length, () => perfiles, 0o644, ahora.getTime());
     // The total that really travels: a profile that is the app's own does not, and the sizes read are the ones that count.
     exigirTamanos(archivos.map((a) => a.bytes));
+    // The book's references are judged against the very manifest that is published, not against a second reading of each receipt.
+    if (compartido) {
+      const copia = abrirCopiaDeLibro(libro.ruta, { readOnly: true });
+      try { verificarRecibosDelLibro(copia, null, (ruta, sha) => archivos.some((a) => a.ruta === `data/${ruta}` && a.sha256 === sha)); } catch (e) { throw pendiente(e); } finally { copia.close(); }
+    }
     // A .zip with nothing under data/ could not be imported back: a useless backup is not handed over.
     if (!permitirSinDatos && !archivos.some((a) => a.ruta.startsWith("data/"))) throw falloDatos("datos-nada-que-exportar", "Aún no hay datos que exportar.");
 

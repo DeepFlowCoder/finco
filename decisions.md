@@ -763,3 +763,19 @@ unify recovery with the household's own layer; waiting for a next save was a con
 - A folder source cut off after its commit counts the staged receipt its ledger names as one of its files (summary, bounds, seal, comparison)
   and installs those verified bytes as a private file (0600); the source stays as it was.
 
+
+## FC-Entry 130 — the shared book: one kind and identity criterion on every path, locks by household resource, a manifest-checked export and a refusal before the destination moves
+
+**Amends:** FC-Entry 127, 128 and 129. Where they differ, this entry rules.
+
+- The importer reads the kind and the book's identity the same way the export and the book do: only a source that declares «libro-compartido» AND
+  holds a started book has its receipts judged, completed from a staged file or refused; finances, or no kind, ignore the book's tables and any
+  staged file; a shared kind with no started book, or a started book under a kind that cannot be read, is refused.
+- A source whose receipts are not all in it, under the exact path and hash its expenses name, is refused when it is inspected, so no confirmation
+  is ever offered for a copy known to be incomplete and the destination is not migrated or backed up for it. The check after the copy stays.
+- A staged receipt is bounded by the receipt limit (10 MiB) when it is inspected and when it is installed; the running total is kept, not recomputed per file.
+- The lock a dead book writer left is cleared by the household's own resources (the ledger, the list of people, the household resource), never
+  because a dead process held a lock elsewhere; another installation's lock is never touched.
+- An unreadable kind refuses an export in every case, staged files or not, and the export reads the kind once. A shared export judges the book's
+  references against the manifest it publishes (path and hash), not against a second reading of each receipt.
+- An export that closed receipts before it failed says so (`datos-recuperacion-parcial`): the household changed and no copy was handed over.
