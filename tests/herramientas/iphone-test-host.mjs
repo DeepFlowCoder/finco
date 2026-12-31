@@ -11,6 +11,9 @@
 //
 // The journey drives it through a control door on 127.0.0.1 (`--control-port`), GET only, JSON answers:
 //   /ready                  the door, the stand-in and the invented statement are in place
+//   /reset                  each case of the journey starts here: the door running, the stand-in forwarding, no
+//                           invented page, nothing held or refused; a held request ends unanswered, so an answer an
+//                           earlier case held never reaches the app: { reset }
 //   /pair                   «Aparatos» opens a browser pairing for the captain: { url, code }, the QR's text and code
 //   /devices                «Aparatos»' browser rows: { rows: [{ id, persona, estado, motivo, creada, emparejado }],
 //                           days, months }, `emparejado` being a live row's «Emparejado» cell as the Mac's «Aparatos»
@@ -327,6 +330,14 @@ const tailscale = (() => {
     await new Promise((resolve) => closing.close(resolve));
   };
   const release = () => { for (const res of held) res.destroy(); held.clear(); };
+  const reset = async () => {
+    for (const name of Object.keys(switches)) switches[name] = false;
+    for (const kept of [heldEntry, heldProbe, heldSignOut]) kept?.res.destroy();
+    heldEntry = heldProbe = heldSignOut = null;
+    release();
+    mode = "pass";
+    await listen();
+  };
   return {
     listen,
     close,
@@ -335,6 +346,7 @@ const tailscale = (() => {
     releaseEntry,
     releaseProbe,
     releaseSignOut,
+    reset,
     entryHeld: () => heldEntry !== null,
     signOutHeld: () => heldSignOut !== null,
     async set(next) {
@@ -459,6 +471,7 @@ const browserRows = () => sesionesDeHogar(config.dir, new Date())
 
 const ROUTES = {
   "/ready": () => ({ ready: true }),
+  "/reset": async () => { await startDoor(); await tailscale.reset(); return { reset: true }; },
   "/pair": async () => {
     const r = await aparatos.emparejar({ dir: config.dir, raiz: base, persona: "titular", deps: pairingDeps });
     if (!r.ok) throw new Error(`«Aparatos» did not pair: ${r.motivo}`);
