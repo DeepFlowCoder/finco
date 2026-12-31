@@ -1,7 +1,7 @@
 ---
 receipt: 0556
 clauses: [SPEC-app-local§hogar]
-code_sha: 76f25f6 66696c6 4106de6 ddb09b0 497cc17 21f7114 63a75b6 5e79999 9f651c2 56b6512 5c32cee e7213b8 6b851a4 b8455d5 49f869a ac678e1 4d953f0 80c2fcb 96315f4 4b3a2b5 36d6ccc f607904 860a86b dc1cd14 0230a4c 87d3922 16a4d7a a158919 82b836e 021f2c8 0f2f408 79dc899 d120fea 21127ad e53c5df
+code_sha: 76f25f6 66696c6 4106de6 ddb09b0 497cc17 21f7114 63a75b6 5e79999 9f651c2 56b6512 5c32cee e7213b8 6b851a4 b8455d5 49f869a ac678e1 4d953f0 80c2fcb 96315f4 4b3a2b5 36d6ccc f607904 860a86b dc1cd14 0230a4c 87d3922 16a4d7a a158919 82b836e 021f2c8 0f2f408 79dc899 d120fea 21127ad e53c5df 8654a11
 verifier: code
 ---
 
@@ -26,8 +26,8 @@ that step's check of the cover against the one it replaces, a tenth, at 79dc899,
 switcher's pictures in both appearances and ran the simulator's Face ID ask, and an eleventh, at 21127ad, wrote over a
 switcher picture the host had judged and judged the journey's check of a refused Face ID. Those eleven sets ran
 before the branch was last brought up to date with a newer `main`; each commit is named here by its id after that
-update. A twelfth, at e53c5df, ran the refused read against a Keychain that hands the item to any context. These are
-the only falsifiers this receipt claims.
+update. A twelfth, at e53c5df, ran the refused read against a Keychain that hands the item to any context, and a
+thirteenth, at 8654a11, broke the context that read's query carries. These are the only falsifiers this receipt claims.
 
 - Contract (`aparatos-iphone.test.mjs`): with the entry form's field renamed in the contract, all five tests fail; with
   «Salir» moved to another path, the «Salir» test and the Swift mirror test fail; with the door's «Salir» answering 302,
@@ -85,9 +85,10 @@ the only falsifiers this receipt claims.
 - At the eighth set: `Vault.swift` and `TestMode.swift`, built and run on Linux against stand-ins of the Keychain
   and LocalAuthentication that refuse a query that may not ask, and show a second prompt the person cancels for one
   that may: the first ask after a Face ID that passed notes `granted no-interaction:-25308`, the record the
-  journey requires, the retry `granted no-interaction:0`, and a face that does not match `refused`. With the read's
-  `interactionNotAllowed` removed, the first ask notes `granted interaction:-128` after a second prompt, which the
-  journey refuses. The stand-ins say nothing of what iOS's Keychain returns; the journey reads that on the runner.
+  journey required at 82b836e, the retry `granted no-interaction:0`, and a face that does not match `refused`. With
+  the read's `interactionNotAllowed` removed, the first ask notes `granted interaction:-128` after a second prompt,
+  which that journey refused. The stand-ins say nothing of what iOS's Keychain returns; that journey was to read it
+  on the runner, where the simulator's Keychain returned the item instead (the twelfth set).
 - At the ninth set: the refused-read step's judge of the cover, copied from the journey's source into a Linux harness
   with the step's wait, on records read as the app wrote them. It passes the one prompt whose lift comes after the
   lock's message, a prompt lifted before it and events before the launch's ask, and fails a second prompt after the
@@ -106,7 +107,7 @@ the only falsifiers this receipt claims.
   against the eighth set's stand-ins, with a stand-in `evaluateAccessControl` that refuses at once with code -1000,
   the code Apple's forums report for that call in the Simulator, and `evaluatePolicy` answering as a simulated Face
   ID: the device branch notes `refused:-1000` for every ask; the simulator branch notes
-  `granted no-interaction:-25308` on the first ask, the record the journey requires, `granted no-interaction:0` on
+  `granted no-interaction:-25308` on the first ask, the record the journey then required, `granted no-interaction:0` on
   the retry and `refused:-1` for a face that does not match.
 - Eleventh set. The test host, on Linux with the same stand-ins, judged a light cover and then found a dark page
   written over it at the same path two seconds later: at d120fea it keeps `switcher-1.png` byte for byte the light
@@ -122,14 +123,22 @@ the only falsifiers this receipt claims.
   set's stand-ins and against a stand-in Keychain that hands the item to any context, as the runner's simulator did.
   At f8ab969 the first ask after a Face ID that passed opens the item with that Keychain and notes
   `granted no-interaction:0`, the runner's record, which the journey refuses. At e53c5df it stays locked with either
-  Keychain and notes `granted stand-in:-25308`, the record the journey requires, and the retry notes
+  Keychain and notes `granted stand-in:-25308`, the record the journey required at e53c5df, and the retry notes
   `granted no-interaction:0`; without `-FincoUITestKeychainReadRefused`, the first ask opens the item and the journey
-  refuses it.
+  refuses it. The refusal there is a status the test build injects, not one a Keychain returned.
+- Thirteenth set. `Vault.swift`'s simulator branch at 1577052 and at 8654a11, built and run on Linux against the
+  twelfth set's Keychain that hands the item to any context, and judged by the two records the refused-read step
+  expects, read from `JourneyTests.swift` at the same revision. Unbroken, both pass. With the context left out of the
+  read's query, or a fresh context forbidding interaction in its place, the copy at 1577052 still passes both records
+  (`granted stand-in:-25308`, `granted no-interaction:0`); at 8654a11 both records fail, noting `no-context` or
+  `other-context` before the injected status and before the Keychain's `0`. With the read's `interactionNotAllowed`
+  removed, both records fail at 8654a11 (`interaction:injected:-25308`, `interaction:0`), where at 1577052 only the
+  retry's did.
 - The journey's source, typechecked on Linux against signatures-only stand-ins of XCTest and XCUI: at ca86475 it fails
   with 62 errors, each a call that awaits inside an assertion's autoclosure; at 6b851a4, b8455d5, ac678e1, 4d953f0,
-  80c2fcb, 96315f4, 36d6ccc, f607904, dc1cd14, 74dbc46, a158919, 82b836e, 021f2c8, 21127ad and e53c5df it
-  typechecks. `ios/Finco/Vault.swift` at 87d3922, a158919, 82b836e, 0f2f408 and e53c5df, both branches at the last
-  two, typechecks against
+  80c2fcb, 96315f4, 36d6ccc, f607904, dc1cd14, 74dbc46, a158919, 82b836e, 021f2c8, 21127ad, e53c5df and 8654a11 it
+  typechecks. `ios/Finco/Vault.swift` at 87d3922, a158919, 82b836e, 0f2f408, e53c5df and 8654a11, both branches at the
+  last three, typechecks against
   stand-ins of Security, LocalAuthentication and CoreFoundation the same way. The stand-ins prove only well-formed
   Swift against those signatures; the CI's build checks the real ones.
 - The workflow's checks were run on invented inputs: the test-results reader passes one passed case and fails a skipped
@@ -176,4 +185,5 @@ opens offers «Mandar estado», and the live row keeps the time of day the clock
   new start, then failed the refused read: the simulator's Keychain handed the kept item to a context no Face ID
   answer had opened, the record read `granted no-interaction:0`, and «Tus tarjetas» opened where the lock's message
   was expected. The journey then ended without running its later steps, and the log does not say why. The twelfth
-  set answers the failure; an iPhone's own refusal waits for the app on a device.
+  and thirteenth sets answer the failure with a status the test build injects and a record of the context the read's
+  query carries. What an iPhone's Keychain returns for that read no check of this change observes.
