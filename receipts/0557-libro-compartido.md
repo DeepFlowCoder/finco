@@ -1,7 +1,7 @@
 ---
 receipt: 0557
 clauses: [libro-compartido]
-code_sha: e1df7333
+code_sha: eff7384c
 verifier: code
 novedad: A household can be of the kind «Libro compartido»: its own ledger holds the book's people, expenses, payments, templates and history, and balances are derived on every read by one judge.
 novedad_es: Un hogar puede ser de tipo «Libro compartido»: su propio libro guarda las personas, gastos, pagos, plantillas e historial, y los saldos se calculan en cada lectura con un solo juez.
@@ -66,7 +66,7 @@ Earlier in this change: the token without the book's id, a doubt clarified alway
 
 ## green
 
-- `node --test scripts/lib/libro-cuentas.test.mjs scripts/lib/libro-disco.test.mjs scripts/lib/libro-juez.test.mjs scripts/libro.test.mjs scripts/libro-ejecutable.test.mjs scripts/libro-exportar-importar.test.mjs scripts/libro-pantalla.test.mjs => 188 pass, 0 fail @ e1df7333`: the 4,200 example is four purchases among three that give +1,000, -200 and -800, then settle to zero on disk; cents are whole; a restore point brings the rows back and an earlier confirmation is refused; a settle-up step never passes one payment; each refusal names its closed reason.
+- `node --test scripts/lib/libro-cuentas.test.mjs scripts/lib/libro-disco.test.mjs scripts/lib/libro-juez.test.mjs scripts/libro.test.mjs scripts/libro-ejecutable.test.mjs scripts/libro-exportar-importar.test.mjs scripts/libro-pantalla.test.mjs => 191 pass, 0 fail @ eff7384c`: the 4,200 example is four purchases among three that give +1,000, -200 and -800, then settle to zero on disk; cents are whole; a restore point brings the rows back and an earlier confirmation is refused; a settle-up step never passes one payment; each refusal names its closed reason.
 - The export and screen tests (`scripts/libro-exportar-importar.test.mjs`, `scripts/libro-pantalla.test.mjs`): a populated book exported and imported into another household keeps its kind, the book's identity, people, expense, shares and history rows, balances, the expense's receipt reference and the receipt bytes; a restore point is checked by the same tables' content; with a pseudo-terminal as the screen and stdout and stderr redirected apart, names and an exact balance reach only the screen.
 - The failure of the receipt's name and of the write record's note after a change are induced with a test-only hook and observed from the terminal (exit 4, one expense, one history row); a kill between the commit and the name is a child process killed by SIGKILL at the rename (its lock and staged file are the real ones), and a short write (the standard whole-buffer write replaced the hand loop) has no direct test.
 - The `.parcial-*` test observes only the export's exclusion rule; no break of how the book names its own temporary files was observed.
