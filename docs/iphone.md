@@ -67,10 +67,12 @@ not change for it: to the door the app is one more browser, listed in «Aparatos
 - After Face ID the app asks the door whether the session lives (`GET /manifest.webmanifest`, which needs a session)
   before showing a page. That request follows no redirect: only the paired door's own answer counts.
 - «Salir» on a page closes the session at the door, which removes the session cookie and sends the entry page. The
-  cookie leaving the page's store, or being replaced there, is what ends the pairing: the app shows its own pairing
-  screen and drops the pairing from the Keychain, and when the Keychain keeps it the screen says so (the next pairing
-  removes it before it spends a code). In «Aparatos» the closed session stays as a revoked row. A page that only goes
-  to the entry page is stopped there and ends nothing.
+  cookie leaving the page's store, or being replaced there, ends the pairing; so does the door's answer to a session
+  check the app sends when a page goes to the entry page, if it says the session is closed, since on one runner the
+  store's notice that the cookie left had not come 30 seconds after «Salir». The app then shows its own pairing screen
+  and drops the pairing from the Keychain, and when the Keychain keeps it the screen says so (the next pairing removes
+  it before it spends a code). In «Aparatos» the closed session stays as a revoked row. A page that only goes to the
+  entry page while its session lives is stopped there and ends nothing.
 
 ## Face ID
 

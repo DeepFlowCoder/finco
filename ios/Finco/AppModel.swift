@@ -334,12 +334,24 @@ final class AppModel {
 
     // MARK: while a page shows
 
-    /// The session cookie left the page's store, or another took its place: «Salir» on a page, which the door answers
-    /// by closing the session and removing its cookie. The pairing ends with it, on the app's own pairing screen.
+    /// «Salir» on a page, which the door answers by closing the session, removing its cookie and sending the page to
+    /// its entry page: the cookie left the page's store or another took its place, or the door said the session is
+    /// closed when the page went there. The pairing ends with it, on the app's own pairing screen.
     func signedOut() {
         guard phase == .web else { return }
         pairingAgain = false
         phase = .pairing(again: false, message: forget() ? nil : Copy.forgetFailed)
+    }
+
+    /// A page went to the door's entry page, which «Salir» does once the door closed the session. The door says whether
+    /// it did; a page that only links there keeps the pairing.
+    func entryPageAsked() {
+        guard let door, let cookie, phase == .web else { return }
+        let mine = operation
+        Task {
+            let result = await SessionCheck.run(door: door, cookie: cookie)
+            if case .pairAgain = result, mine == operation, phase == .web { signedOut() }
+        }
     }
 
     /// A page of the door answered 403. It may be the person's role; if the session itself died, pair again.

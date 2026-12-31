@@ -162,5 +162,8 @@ test("«Salir» closes the session at the door and ends on the entry page, which
   assert.equal(sale.cabeceras.location, IPHONE_APP.entryPath);
   assert.ok(sale.cabeceras["set-cookie"].startsWith(`${IPHONE_APP.cookie}=;`), "the page's store loses the session");
   assert.deepEqual(h.sesiones().map((s) => [s.estado, s.motivo]), [["revocada", "salir"]]);
-  assert.equal((await h.sonda(cookie)).codigo, IPHONE_APP.deniedStatus, "the closed session opens nothing");
+  const cerrada = await h.sonda(cookie);
+  assert.equal(cerrada.codigo, IPHONE_APP.deniedStatus, "the closed session opens nothing");
+  const motivo = IPHONE_APP.pairAgain.find((m) => String(cerrada.cuerpo).includes(`${IPHONE_APP.deniedPrefix}${m})`));
+  assert.ok(motivo, "for a reason the app ends its pairing on, which it asks when a page goes to the entry page");
 });

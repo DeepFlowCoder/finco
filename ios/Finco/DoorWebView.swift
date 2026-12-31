@@ -69,8 +69,14 @@ struct DoorWebView: UIViewRepresentable {
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             guard !retired, let url = action.request.url else { return decisionHandler(.cancel) }
             // The door's entry page never shows inside the paired app: pairing is the app's own screen. Going there ends
-            // nothing by itself; «Salir» ends the pairing when its answer takes the session cookie out of the store.
-            if action.targetFrame?.isMainFrame != false, door.isEntry(url) { return decisionHandler(.cancel) }
+            // the pairing only when the door says the session is closed, as «Salir» leaves it before sending the page.
+            if action.targetFrame?.isMainFrame != false, door.isEntry(url) {
+                decisionHandler(.cancel)
+                // Asked here too, not only on the store's notice below: once, with the session already closed at the
+                // door, that notice had not come 30 s after «Salir».
+                model.entryPageAsked()
+                return
+            }
             if action.targetFrame?.isMainFrame == true {
                 loadingRead = action.request.httpMethod == "GET" && door.contains(url) ? url : nil
             }
