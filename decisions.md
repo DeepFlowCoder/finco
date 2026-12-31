@@ -977,3 +977,13 @@ unify recovery with the household's own layer; waiting for a next save was a con
 - What the answer says comes from what was verified: refused before anything went, deleted (with a leftover reservation said apart), left half deleted, or not verifiable; a missing answer is never «no se cambió nada».
 - A closing is given only for a household that can be confirmed: the household named by the id must be usable and the pointer unchanged after the point moved; otherwise the closing is uncertain and the journal stays. A preparation folder that cannot be examined is said as exactly that, with no claim about an earlier import.
 - The shared warning says household copies do not expire and stay until the person deletes them; «Tu hogar cabe» says it does not measure them.
+
+## FC-Entry 149 — the shared book: the oldest copy is offered with its date, a refusal before deleting says so, and the button is drawn only where deleting can work
+
+**Amends:** FC-Entry 148. Where they differ, this entry rules.
+
+- The copy offered is the oldest one, named by the date its folder was created written in words; with an import's journal waiting no copy is offered, because its generations are still in play.
+- A refusal before anything was removed says nothing was deleted (`datos-borrado-rechazado`); only a failure after a first removal says the copy was left half deleted (`datos-borrado-incompleto`).
+- The link is drawn only when a copy exists and the person is who administers; a count that cannot be read is said apart and offers no link. The window checks the link again after the confirmation, before deleting.
+- A household is usable when the household rule that already exists (`raizHogar`) names its folder; the closing uses the same rule.
+- «Tu hogar cabe» adds that it does not count the earlier copy only when a copy exists.
