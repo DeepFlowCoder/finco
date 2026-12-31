@@ -1,7 +1,7 @@
 ---
 receipt: 0556
 clauses: [SPEC-app-local§hogar]
-code_sha: 0016c81 29377e3 8839567 37fb767 e883f09 e67c658 8242cab 15bdfe3 c580e2e 6f7ba3a cf4d7ee ab6499d 901c5b1 834effd d905a48 4ebf21d 76c5972 0939e0a da23663 079a6c6 e04dacc 016f2f5 26ac31f dfd142a 80d56a0 17a6394 33d3043 8eced12 8be902d 0659e45
+code_sha: 0016c81 29377e3 8839567 37fb767 e883f09 e67c658 8242cab 15bdfe3 c580e2e 6f7ba3a cf4d7ee ab6499d 901c5b1 834effd d905a48 4ebf21d 76c5972 0939e0a da23663 079a6c6 e04dacc 016f2f5 26ac31f dfd142a 80d56a0 17a6394 33d3043 8eced12 8be902d 0659e45 1ae97ab 3d19bba
 verifier: code
 ---
 
@@ -22,8 +22,10 @@ start page and the journey's judge of the cover; the unbroken copy passed the co
 with no failure. These five ran before the branch was last brought up to date with a newer `main`, at the commit named
 here by its id after that update. A sixth set, at ed60f96, judged the journey's notice matcher and the test host's
 switcher mark against the versions they replace. A seventh set, at 8eced12, ran the test build's switch for a
-refused Keychain read, an eighth, at 8be902d, broke the read that switch refuses, and a ninth, at 0659e45, judged
-that step's check of the cover against the one it replaces. These are the only falsifiers this receipt claims.
+refused Keychain read, an eighth, at 8be902d, broke the read that switch refuses, a ninth, at 0659e45, judged
+that step's check of the cover against the one it replaces, and a tenth, at 3d19bba, broke the judge of the app
+switcher's pictures in both appearances and ran the simulator's Face ID ask. These are the only falsifiers this
+receipt claims.
 
 - Contract (`aparatos-iphone.test.mjs`): with the entry form's field renamed in the contract, all five tests fail; with
   «Salir» moved to another path, the «Salir» test and the Swift mirror test fail; with the door's «Salir» answering 302,
@@ -89,12 +91,26 @@ that step's check of the cover against the one it replaces. These are the only f
   lock's message, a prompt lifted before it and events before the launch's ask, and fails a second prompt after the
   first and a cover that never lifts. The check at 2edd216, cut where the test first read the count, failed the
   late lift and passed the second prompt.
+- At the tenth set: against the cover judge's tests, the judge it replaces, which knows only the light cover, fails
+  the dark cover's test; with no dark cover that test fails too; with the dark cover set to the dark appearance's
+  secondary background it fails that test and the uniform-color test; with each pixel allowed either cover, white
+  text on the dark cover passes and that test fails; with the appearance taken as the one the picture differs from
+  most, four tests fail. The test host, run on Linux against the real door with stand-ins for the simulator's snapshots
+  folder and `sips`: a light cover and a dark one, in either order, pass; a light cover alone passes after the
+  20-second wait; a dark page beside a light cover, a dark cover alone, and a light page beside a dark cover or beside
+  a light cover each fail. The host at 0ada22d, which judged only the newest picture, refused a light cover followed
+  by a dark one, as the first run on the runner did, and passed a light page followed by a light cover.
+  `Vault.swift` at 1ae97ab, built and run on Linux against the eighth set's stand-ins, with `evaluateAccessControl`
+  refusing at once with code -1000 as the simulator did and `evaluatePolicy` answering as a simulated Face ID: the
+  device branch notes `refused:-1000` for every ask; the simulator branch notes `granted no-interaction:-25308` on
+  the first ask, the record the journey requires, `granted no-interaction:0` on the retry and `refused:-1` for a face
+  that does not match.
 - The journey's source, typechecked on Linux against signatures-only stand-ins of XCTest and XCUI: at 1f57d6a it fails
   with 62 errors, each a call that awaits inside an assertion's autoclosure; at 901c5b1, 834effd, 4ebf21d, 76c5972,
   0939e0a, da23663, e04dacc, 016f2f5, dfd142a, ed60f96, 8eced12, 8be902d and 0659e45 it typechecks.
-  `ios/Finco/Vault.swift` at 17a6394, 8eced12 and 8be902d typechecks against stand-ins of Security,
-  LocalAuthentication and CoreFoundation the same way. The stand-ins prove only well-formed Swift against those
-  signatures; the CI's build checks the real ones.
+  `ios/Finco/Vault.swift` at 17a6394, 8eced12, 8be902d and 1ae97ab, both branches at the last, typechecks against
+  stand-ins of Security, LocalAuthentication and CoreFoundation the same way. The stand-ins prove only well-formed
+  Swift against those signatures; the CI's build checks the real ones.
 - The workflow's checks were run on invented inputs: the test-results reader passes one passed case and fails a skipped
   case and no case; the picture check, at 834effd, passes a full set built from the journey's own 38 screenshot names
   and names a missing screenshot and a missing app switcher picture. At da23663 the journey's 38 names, «07-cards»
@@ -118,8 +134,8 @@ opens offers «Mandar estado», and the live row keeps the time of day the clock
 - `node --test scripts/lib/aparatos-iphone.test.mjs => 5 pass, 0 fail @ 016f2f5`: the QR, the entry page's own form
   and the cookie the app reads, a well-formed code the door did not draw refused in its own words with no session,
   «Salir» closing the session with a 303 to the entry page, the door's refusals, and the Swift mirror.
-- `node --test scripts/lib/iphone-cover.test.mjs => 5 pass, 0 fail @ 016f2f5`: invented 402 × 874 pictures, and one at
-  three times that scale.
+- `node --test scripts/lib/iphone-cover.test.mjs => 6 pass, 0 fail @ 3d19bba`: invented 402 × 874 pictures, one at
+  three times that scale, and the dark appearance's cover.
 - FincoCore: 39 tests, 0 failures @ 016f2f5, with the stand-in above.
 - The fast batch passed in the pre-commit hook of every code commit.
 
@@ -129,3 +145,5 @@ opens offers «Mandar estado», and the live row keeps the time of day the clock
 - The app's own code and the journey on the iPhone simulator run only on the CI's macOS runner (`.github/workflows/ios.yml`),
   after the push; what only a real iPhone shows (the camera, Face ID with the passcode fallback, the Keychain on the
   device, a real tailnet) waits for the app on a device.
+- The journey's first run on the runner, at 0ada22d, failed: every Face ID ask was refused at once with no prompt,
+  and the newest app switcher picture was the dark one. The tenth set answers both.
