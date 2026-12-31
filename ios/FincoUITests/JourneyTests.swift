@@ -674,7 +674,8 @@ final class JourneyTests: XCTestCase {
         guard openCards() else { return false }
         let open = app.webViews.links["Abrir el tablero"].firstMatch
         let all = app.webViews.links["Ver todas en lista"].firstMatch
-        if !open.exists && all.exists { all.tap() }
+        // «Ver todas en lista» ends the card, where the page's message box, sticky at its bottom, can cover it.
+        if !open.exists && all.exists && reveal(all) { all.tap() }
         guard reveal(open) else {
             XCTFail("«Tus tarjetas» carries the board's headline with «Abrir el tablero»")
             return false
