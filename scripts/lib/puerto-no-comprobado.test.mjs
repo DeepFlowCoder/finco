@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -53,7 +53,8 @@ async function entorno(t, respuesta, { publicada = false } = {}) {
     FC_HOGAR_RAIZ: join(dir, "hogar"), FC_LISTA_INSTALACIONES: join(dir, "lista.json"),
   };
   const correr = (guion, ...args) => spawnSync("bash", [guion, ...args], { cwd: RAIZ, encoding: "utf8", timeout: 60000, env });
-  return { dir, env, correr, llamadas, vivo, reglaPuesta, alCerrar: (f) => limpiezas.push(f) };
+  const correrPosix = (guion, ...args) => spawnSync("bash", ["--posix", guion, ...args], { cwd: RAIZ, encoding: "utf8", timeout: 60000, env });
+  return { dir, env, correr, correrPosix, llamadas, vivo, reglaPuesta, alCerrar: (f) => limpiezas.push(f) };
 }
 
 const tailscaleOff = /^tailscale serve .*off/m;
@@ -183,14 +184,16 @@ case "$*" in
     const puerto = Number(readFileSync(`${pid}.puerto`, "utf8"));
     return (await fetch(`http://127.0.0.1:${puerto}/`, { signal: AbortSignal.timeout(3000) })).text();
   };
-  return { pid: () => Number(readFileSync(pid, "utf8")), vivo, retirada, responde,
-    respaldo: () => e.alCerrar(() => { matarSiEs(join(e.dir, "serve.pid"), /tailscale serve/); matarSiEs(pid, /onboarding-formulario/); }) };
+  // Registered for every use: a Serve double stuck in its loop or a receiver that outlives a failing case must not survive the suite.
+  e.alCerrar(() => { matarSiEs(join(e.dir, "serve.pid"), /tailscale serve/); matarSiEs(pid, /onboarding-formulario/); });
+  return { pid: () => Number(readFileSync(pid, "utf8")), vivo, retirada, responde };
 }
 
-test("ops/formulario.sh abrir starts its receiver, publishes through a foreground Serve session, announces the address and closing ends that session without any «off»", async (t) => {
+// Intent: the form's documented command is `sh ops/formulario.sh abrir <label>`, which macOS runs as Bash in POSIX mode.
+const abrirYCerrar = (posix) => async (t) => {
   const e = await entorno(t, "libre");
   const f = formularioAbrible(e, { serve: `: > '${join(e.dir, "regla")}'; trap "rm -f '${join(e.dir, "regla")}'; exit 3" TERM; while :; do sleep 0.1; done` });
-  const r = e.correr(join(RAIZ, "ops/formulario.sh"), "abrir", "Luna");
+  const r = (posix ? e.correrPosix : e.correr)(join(RAIZ, "ops/formulario.sh"), "abrir", "Luna");
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /ABRE ESTO EN SU TELÉFONO[\s\S]*http:\/\/mac-sint:8099/);
   assert.match(r.stdout, /APAGADO/);
@@ -200,12 +203,13 @@ test("ops/formulario.sh abrir starts its receiver, publishes through a foregroun
   assert.match(llamadas, /^tailscale serve --http=8099 http:\/\/127\.0\.0\.1:8099$/m, "the publication command is the foreground session");
   assert.doesNotMatch(llamadas, /--bg/);
   assert.throws(() => process.kill(f.pid(), 0), "the receiver is closed");
-});
+};
+test("ops/formulario.sh abrir starts its receiver, publishes through a foreground Serve session, announces the address and closing ends that session without any «off»", abrirYCerrar(false));
+test("the same opening and closing hold in POSIX mode like macOS sh", abrirYCerrar(true));
 
 test("ops/formulario.sh abrir whose Serve session never publishes announces nothing, closes its receiver and takes no rule down by port", async (t) => {
   const e = await entorno(t, "libre");
   const f = formularioAbrible(e, { serve: "exit 1", permanece: true });
-  f.respaldo();
   const r = e.correr(join(RAIZ, "ops/formulario.sh"), "abrir", "Luna");
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /Serve NO publicó/);
@@ -219,7 +223,6 @@ test("ops/formulario.sh abrir does not announce an address when Serve publishes 
   const e = await entorno(t, "libre");
   const otro = '{"TCP":{"8099":{"HTTP":true}},"Web":{"mac-sint.tail0000.ts.net:8099":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:9"}}}}}';
   const f = formularioAbrible(e, { serve: `: > '${join(e.dir, "regla")}'; trap "exit 3" TERM; while :; do sleep 0.1; done`, statusServe: `if [ -f '${join(e.dir, "regla")}' ]; then echo '${otro}'; else echo '{}'; fi`, permanece: true });
-  f.respaldo();
   const r = e.correr(join(RAIZ, "ops/formulario.sh"), "abrir", "Luna");
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.doesNotMatch(r.stdout, /ABRE ESTO/, "a «published» answer for another destination is not this receiver's address");
@@ -231,7 +234,6 @@ test("ops/formulario.sh abrir does not announce an address when its receiver sto
   const e = await entorno(t, "libre");
   const regla = join(e.dir, "regla");
   const f = formularioAbrible(e, { serve: `: > '${regla}'; kill -TERM "$(cat '${join(e.dir, "receptor.pid")}')"; trap "rm -f '${regla}'; exit 3" TERM; while :; do sleep 0.1; done`, permanece: true });
-  f.respaldo();
   const r = e.correr(join(RAIZ, "ops/formulario.sh"), "abrir", "Luna");
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /ya no escucha/);
@@ -288,7 +290,6 @@ test("ops/formulario.sh estado does not say «no publicado» when Serve cannot b
 test("ops/formulario.sh abrir that lost the race for the port ends only its own child: the receiver of the same folder that is listening keeps serving", async (t) => {
   const e = await entorno(t, "libre");
   const f = formularioAbrible(e, { serve: "exit 0", permanece: true });
-  f.respaldo();
   // This run's receiver never listens; meanwhile another run of the same folder starts listening on the shared port.
   writeFileSync(join(e.dir, "bin", "node"), `#!/bin/sh
 case "$*" in *--comprobar*) exit 0 ;; *onboarding-formulario*--puerto*)
@@ -309,7 +310,6 @@ test("ops/formulario.sh abrir closes its Serve access and its receiver within a 
   const e = await entorno(t, "libre");
   const regla = join(e.dir, "regla");
   const f = formularioAbrible(e, { serve: `: > '${regla}'; trap "rm -f '${regla}'; exit 3" TERM; while :; do sleep 0.1; done`, permanece: true, ignoraTerm: true });
-  f.respaldo();
   const hijo = spawn("bash", [join(RAIZ, "ops/formulario.sh"), "abrir", "Luna"], { cwd: RAIZ, env: e.env, stdio: ["ignore", "pipe", "ignore"] });
   e.alCerrar(() => hijo.kill("SIGKILL"));
   let salida = "";
@@ -341,16 +341,20 @@ test("ops/formulario.sh terminar_hijo never signals a process that is not a chil
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const ajeno = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
   t.after(() => ajeno.kill("SIGKILL"));
+  // Each child notes the TERM it handled, so a child that was only KILLed after the bounded wait leaves no note: the stopped one
+  // handles TERM only if finco also continued it.
+  const hijo = (nombre) => `( trap ': > "$DIR/${nombre}"; exit 0' TERM; : > "$DIR/${nombre}.listo"; while :; do sleep 0.1; done ) & ${nombre}=$!; while [ ! -e "$DIR/${nombre}.listo" ]; do sleep 0.05; done`;
   writeFileSync(join(dir, "f.sh"), `set -euo pipefail\n${fuente.slice(desde, hasta)}
 terminar_hijo "$AJENO"
-sleep 30 & echo "corriendo=$!"; terminar_hijo "$!"
-sleep 30 & PARADO=$!; kill -STOP "$PARADO"; echo "parado=$PARADO"; terminar_hijo "$PARADO"\n`);
-  const r = spawnSync("bash", [join(dir, "f.sh")], { env: { ...process.env, AJENO: String(ajeno.pid) }, encoding: "utf8", timeout: 20000 });
+${hijo("corriendo")}; echo "corriendo=$corriendo"; terminar_hijo "$corriendo"
+${hijo("parado")}; kill -STOP "$parado"; echo "parado=$parado"; terminar_hijo "$parado"\n`);
+  const r = spawnSync("bash", [join(dir, "f.sh")], { env: { ...process.env, AJENO: String(ajeno.pid), DIR: dir }, encoding: "utf8", timeout: 20000 });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   // spawnSync blocked the loop, so a signalled child would still be an unreaped zombie: let Node collect it first.
   await new Promise((ok) => setTimeout(ok, 300));
-  assert.equal(ajeno.exitCode, null, "a process that is not this shell's child was not signalled");
+  assert.equal(ajeno.exitCode ?? ajeno.signalCode, null, "a process that is not this shell's child was not signalled");
   assert.doesNotThrow(() => process.kill(ajeno.pid, 0));
+  for (const nombre of ["corriendo", "parado"]) assert.ok(existsSync(join(dir, nombre)), `the ${nombre} child handled the TERM finco sent (not only a late KILL)`);
   for (const m of r.stdout.matchAll(/(?:corriendo|parado)=(\d+)/g)) {
     // Seen from outside the shell's own job table: the id no longer names a live process.
     const estado = spawnSync("ps", ["-o", "stat=", "-p", m[1]], { encoding: "utf8" }).stdout.trim();
@@ -358,12 +362,13 @@ sleep 30 & PARADO=$!; kill -STOP "$PARADO"; echo "parado=$PARADO"; terminar_hijo
   }
 });
 
-// Intent: the documented `sh ops/app.sh abrir` must not leave early when nobody listens (lsof exits 1 with no output), under errexit.
+// Intent: the documented `sh ops/app.sh estado` and the form's must not leave early when nobody listens (lsof exits 1 with no output), under errexit; abrir in POSIX mode is run by the two journey tests.
 test("the listener probe of app.sh and formulario.sh survives lsof's normal exit 1 when run in POSIX mode like macOS sh", async (t) => {
   const e = await entorno(t, "libre");
-  for (const [guion, esperado] of [["ops/app.sh", /apagad|cerrad|no está/i], ["ops/formulario.sh", /apagado: nadie escucha/]]) {
-    const r = spawnSync("bash", ["--posix", join(RAIZ, guion), "estado"], { cwd: RAIZ, encoding: "utf8", timeout: 60000, env: e.env });
-    assert.ok(esperado.test(r.stdout + r.stderr), `${guion} said something about a free port: ${r.stdout}${r.stderr}`);
+  for (const [guion, esperado] of [["ops/app.sh", /^apagada: nadie escucha en el puerto \d+$/m], ["ops/formulario.sh", /^apagado: nadie escucha en el puerto 8099$/m]]) {
+    const r = e.correrPosix(join(RAIZ, guion), "estado");
+    assert.equal(r.status, 0, `${guion}: ${r.stdout}${r.stderr}`);
+    assert.match(r.stdout, esperado, guion);
   }
 });
 

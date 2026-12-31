@@ -93,7 +93,8 @@ test("a listener owned by another app is reported as such and survives a close r
 
 // Bug: on Linux `ps -o comm=` prints the main thread's name, which Node renames node-MainThread, so the
 // server `abrir` started read as another app's, `cerrar` left it running and the slow suite never ended.
-test("the server abrir started reads as finco's own: estado says ENCENDIDA and cerrar stops it", async () => {
+// Intent: macOS runs `sh ops/app.sh abrir` as Bash in POSIX mode; the documented command must open, report and close the same way.
+const correrComoPropio = async (modo) => {
   const d = mkdtempSync(join(tmpdir(), "app-sh-propio-"));
   const tmp = join(d, "tmp");
   mkdirSync(tmp);
@@ -107,10 +108,10 @@ test("the server abrir started reads as finco's own: estado says ENCENDIDA and c
     FC_RAIZ: d, FC_BITACORA: join(d, "asesor"), FC_REGISTRO_ESCRITURA: join(d, "registro.log"),
     FC_CANDADOS_RAIZ: join(d, "candados"), FC_HOGAR_RAIZ: tmp,
   };
-  const run = action => spawnSync("bash", [RUTA, action], { cwd: RAIZ, encoding: "utf8", env });
+  const run = action => spawnSync("bash", [...modo, RUTA, action], { cwd: RAIZ, encoding: "utf8", env });
   // Its own process group, so the cleanup reaches the server even when `cerrar` refuses it: an orphan server holds the
   // test file open until the job's time limit.
-  const abrir = spawn("bash", [RUTA, "abrir"], { cwd: RAIZ, env, detached: true, stdio: "ignore" });
+  const abrir = spawn("bash", [...modo, RUTA, "abrir"], { cwd: RAIZ, env, detached: true, stdio: "ignore" });
   const ended = new Promise(resolve => abrir.on("exit", () => resolve("ended")));
   try {
     assert.ok(await hasta(() => existsSync(enlace), { ms: 30000 }), "abrir never handed the entry link to the browser");
@@ -124,7 +125,10 @@ test("the server abrir started reads as finco's own: estado says ENCENDIDA and c
     try { process.kill(-abrir.pid, "SIGKILL"); } catch (e) { if (e.code !== "ESRCH") throw e; }
     rmSync(d, { recursive: true, force: true });
   }
-});
+};
+
+test("the server abrir started reads as finco's own: estado says ENCENDIDA and cerrar stops it", () => correrComoPropio([]));
+test("the same journey holds when abrir, estado and cerrar run in POSIX mode like macOS sh", () => correrComoPropio(["--posix"]));
 
 test("§APP-SH-5 · dos `abrir` no levantan dos servidores: la app viva recibe SIGUSR2 (entrada nueva) y nada más", () => {
   const abrir = bloque("  abrir)", "  estado)");
