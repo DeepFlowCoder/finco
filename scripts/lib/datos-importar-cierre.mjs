@@ -4,7 +4,7 @@
 import { closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 import { falloDatos, leerRegular, REGISTRO_DE_IMPORTACION } from "./datos-hogar.mjs";
-import { CARPETAS_DEL_HOGAR, DIR_GENERACIONES, dirDeGeneracion, leerPuntero, raizHogar } from "./hogar-unidad.mjs";
+import { DIR_GENERACIONES, dirDeGeneracion, leerPuntero, raizHogar } from "./hogar-unidad.mjs";
 import { dirRetenidaDeInstalacion } from "./volumen-estado.mjs";
 import { verificarPunto } from "./restauracion-disco.mjs";
 
@@ -34,14 +34,14 @@ function puntoPresente(raiz, prep, id) {
   return false;
 }
 
-const NO_BORRO = () => falloDatos("datos-borrado-incompleto", "La carpeta de la copia no es la de esta instalación: no borro nada más.");
+const NO_BORRO = () => falloDatos("datos-borrado-rechazado", "La carpeta de la copia no es la de esta instalación: no se borró nada más.");
 
 /**
  * Removes one inactive generation folder and nothing outside it. A folder of a read-only source has read-only folders that stop
  * their own entries from being deleted, so each is made writable through the descriptor that was just compared with what was
  * judged; a link is unlinked, never followed, and a folder on another volume (a mount below) stops the removal.
  */
-function quitarGeneracion(ruta) {
+function quitarGeneracion(ruta, cuenta) {
   const dev = lstatSync(ruta).dev;
   const vaciar = (dir, visto) => {
     const fd = openSync(dir, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_DIRECTORY);
@@ -54,6 +54,7 @@ function quitarGeneracion(ruta) {
         const h = lstatSync(hijo);
         if (h.dev !== dev) throw NO_BORRO();
         if (h.isDirectory()) { vaciar(hijo, h); rmdirSync(hijo); } else unlinkSync(hijo);
+        cuenta.quitado++;
       }
     } finally { closeSync(fd); }
   };
@@ -112,14 +113,16 @@ export function borrarCopia(raiz, id, hayImportacionPendiente) {
   const ruta = generacionInactiva(raiz, id);
   const activo = leerPuntero(raiz);
   if (ruta === null || activo === null || activo === id) throw falloDatos("datos-borrado-cambio", "No pude confirmar qué hogar está en uso: no se borró nada.");
-  try { quitarGeneracion(ruta); }
+  const cuenta = { quitado: 0 };
+  try { quitarGeneracion(ruta, cuenta); }
   catch (e) {
     let queda;
     try { queda = lstatSync(ruta) && true; } catch (x) { queda = x?.code === "ENOENT" ? false : null; }
     if (queda === false) return { ok: true };
-    throw queda === null
-      ? falloDatos("datos-borrado-sin-verificar", "No pude verificar si la copia se borró. Tu hogar actual no se tocó; vuelve a mirar cuántas copias quedan.")
-      : Object.assign(e?.codigo ? e : falloDatos("datos-borrado-incompleto", "La copia quedó a medias: se borró una parte. Tu hogar actual no se tocó; puedes pulsar el botón otra vez."), { codigo: "datos-borrado-incompleto" });
+    if (queda === null) throw falloDatos("datos-borrado-sin-verificar", "No pude verificar si la copia se borró. Tu hogar actual no se tocó; vuelve a mirar cuántas copias quedan.");
+    // Only what was really removed makes it «a medias»: a refusal before the first removal says nothing was deleted.
+    if (cuenta.quitado === 0) throw e?.codigo === "datos-borrado-rechazado" ? e : falloDatos("datos-borrado-rechazado", "No pude borrar la copia: no se borró nada. Tu hogar actual no se tocó.");
+    throw falloDatos("datos-borrado-incompleto", "La copia quedó a medias: se borró una parte. Tu hogar actual no se tocó; puedes pulsar el botón otra vez.");
   }
   return { ok: true };
 }
@@ -170,12 +173,10 @@ function puntoEsperado(raiz, prep, d) {
   return ids[0] ?? null;
 }
 
-/** The household the pointer names has its three folders, as folders and not links: a closing is only announced for one that can be opened. */
+/** A closing is only announced for a household the app itself would open from the pointer. */
 const hogarUtilizable = (raiz, id) => {
-  try {
-    const dir = dirDeGeneracion(raiz, id);
-    return [dir, ...CARPETAS_DEL_HOGAR.map((c) => join(dir, c))].every((p) => { const t = lstatSync(p); return t.isDirectory() && !t.isSymbolicLink(); });
-  } catch { return false; }
+  // The app's own rule for opening a household decides: it must resolve to this generation, whole and inside the installation.
+  try { return raizHogar(raiz) === dirDeGeneracion(raiz, id); } catch { return false; }
 };
 
 /** Which household a pointer reading names. A missing pointer names none: it is never proof that a previous household with no id is in force. */

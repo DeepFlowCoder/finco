@@ -1,7 +1,7 @@
 import { RUTAS, RESPUESTAS_DE_CONFIRMACION } from "../contrato.mjs";
 import { leerDisco } from "../../acciones/disco.mjs";
 import { leerImportacion, hogarConDatos, comprobarVolumen, copiasQueQuedan } from "../../acciones/datos.mjs";
-import { ID_ADMINISTRADOR } from "../../personas-hogar.mjs";
+import { administraEnLaMac } from "../quien-mac.mjs";
 import { leerInicio } from "../insumos.mjs";
 import { registro, glosaDeRegistro, PAPELES_CON_FECHA, puestaDeRegistro, esClaveDePendiente, puertaDePersona } from "../../acciones/registro.mjs";
 import { sinNingunaCosa } from "../pantallas/registro.mjs";
@@ -131,7 +131,7 @@ function verRegistro(_ins, { metodo, consulta, cuerpo, ctx, hoy }) {
     // The volume check exists only here, on the local GET: on a phone or in a POST the query measures nothing and changes nothing.
     const comprobando = ctx.via !== "hogar" && metodo === "GET" && consulta?.volumen === "comprobar";
     // The button that deletes an earlier copy is drawn only for who administers (no choice made = the captain) and only when a copy exists.
-    const administra = (ctx.quien ?? `${ID_ADMINISTRADOR}:mac`).split(":")[0] === ID_ADMINISTRADOR;
+    const administra = administraEnLaMac(ctx.quien);
     if (ctx.via !== "hogar") estado.datos = { importacion: leerImportacion(ctx.raiz), volumen: comprobando ? comprobarVolumen(ctx.raiz) : null, copias: administra ? copiasQueQuedan(ctx.raiz) : undefined };
     // Whether the Mac encrypts its disk: read only when the window gave the dependency (`ctx.disco`), like launchd above.
     if (ctx.via !== "hogar" && ctx.disco) estado.disco = leerDisco(ctx.disco);

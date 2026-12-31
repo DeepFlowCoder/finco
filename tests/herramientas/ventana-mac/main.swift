@@ -605,6 +605,15 @@ Task { @MainActor in
         // importer's own sentence without «No importé tus datos», stays on the «a medias» page, does not reopen finco, and keeps
         // not reopening it when the person comes back (focus, Dock click, reload) or tries to change version. A failure of any of it ends the run non-zero.
         var fallos: [String] = []
+        // «Borrar la copia anterior»: the window acts only while its page draws the link that exists for who administers; with
+        // the link gone it says so and runs no program. (The confirmed single-copy deletion itself is the Node suite's.)
+        let antesBC = corridas().count, avisosBC = avisos().count
+        _ = await js("document.querySelector('[data-borrar-copia]')?.remove()")
+        v.borrarCopiaAnterior()
+        _ = await sinTrabajo()
+        let sinEnlaceBien = avisos().count == avisosBC + 1 && (avisos().last ?? "").hasPrefix("Sólo quien administra") && corridas().count == antesBC
+        registro["borrarSinEnlaceBien"] = sinEnlaceBien
+        if !sinEnlaceBien { fallos.append("borrarSinEnlace") }
         for (caso, clave) in [("activo", "recuperacionActiva"), ("indeterminado", "recuperacionIndeterminada")] {
             // Each case starts as a window that never saw a pending closing, with the server up (the harness's stand-in for a new session).
             v.cierreDeImportacionPendiente = false

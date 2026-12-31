@@ -136,8 +136,8 @@ enum Datos {
 
     /// What the confirmation says: it names the one copy (by its date) and how many others stay; the household in force is not touched.
     static func textoDeBorrarCopia(fecha: String, otras: Int) -> String {
-        "Vas a borrar la copia de tu hogar guardada el \(fecha), de una importación anterior. No se puede deshacer; tu hogar actual no se toca."
-            + (otras > 0 ? " Quedan \(otras) copia\(otras == 1 ? "" : "s") más, que no se borran." : "")
+        "Vas a borrar la copia más antigua de tu hogar, la carpeta creada el \(fecha), de una importación anterior. No se puede deshacer; tu hogar actual no se toca."
+            + (otras > 0 ? (otras == 1 ? " Queda otra copia, que no se borra." : " Quedan otras \(otras) copias, que no se borran.") : "")
     }
 
     /// What is said once the deletion ends, from what finco verified: deleted, deleted with something left to release, or left half deleted.
@@ -280,9 +280,8 @@ extension Ventana {
     func borrarCopiaAnterior() {
         guard let datos = datos, !cambiandoVersion, !trabajandoDatos else { return }
         trabajandoDatos = true
-        web.evaluateJavaScript("document.querySelector('[data-borrar-copia]') !== null") { [weak self] visto, _ in
+        conEnlaceDeBorrar { [weak self] in
             guard let s = self else { return }
-            guard visto as? Bool == true else { s.trabajandoDatos = false; s.avisar("Sólo quien administra el hogar puede borrar una copia anterior."); return }
             DispatchQueue.global().async {
                 let (_, salida) = Ventana.correr(datos, ["copias"])
                 let r = Datos.leerRespuesta(salida)
@@ -291,18 +290,30 @@ extension Ventana {
                     guard let c = Datos.copiaOfrecida(r) else { s.trabajandoDatos = false; s.avisar("No hay ninguna copia anterior de tu hogar guardada."); return }
                     s.preguntar("¿Borrar la copia anterior de tu hogar?", Datos.textoDeBorrarCopia(fecha: c.fecha, otras: c.otras), "Sí, borrar") { si in
                         guard si else { s.trabajandoDatos = false; return }
-                        DispatchQueue.global().async {
-                            let (_, fin) = Ventana.correr(datos, ["borrar-copia", c.id])
-                            let b = Datos.leerRespuesta(fin)
-                            DispatchQueue.main.async {
-                                s.trabajandoDatos = false
-                                s.avisar(Datos.textoDeBorrada(b))
-                                s.web.reload()
+                        // The page is checked again after the confirmation: the role or the copy may have changed while the question was open.
+                        s.conEnlaceDeBorrar {
+                            DispatchQueue.global().async {
+                                let (_, fin) = Ventana.correr(datos, ["borrar-copia", c.id])
+                                let b = Datos.leerRespuesta(fin)
+                                DispatchQueue.main.async {
+                                    s.trabajandoDatos = false
+                                    s.avisar(Datos.textoDeBorrada(b))
+                                    s.web.reload()
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+
+    /// Runs `seguir` only while the page still draws the delete link (it exists only for who administers, with an eligible copy); otherwise says so and stops.
+    private func conEnlaceDeBorrar(_ seguir: @escaping () -> Void) {
+        web.evaluateJavaScript("document.querySelector('[data-borrar-copia]') !== null") { [weak self] visto, _ in
+            guard let s = self else { return }
+            guard visto as? Bool == true else { s.trabajandoDatos = false; s.avisar("Sólo quien administra el hogar puede borrar una copia anterior, y sólo mientras haya una."); return }
+            seguir()
         }
     }
 

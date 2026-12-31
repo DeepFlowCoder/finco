@@ -45,6 +45,7 @@ const APARATOS = pagina("Aparatos", `
 const REGISTRO = pagina("Registro", `
   <a id="exp" href="finco-ventana:exportar">exportar</a>
   <a id="imp" href="finco-ventana:importar">importar</a>
+  <a id="borrar" data-borrar-copia href="finco-ventana:borrarcopia">borrar la copia anterior</a>
   <a id="cont" href="finco-ventana:contador?a=2025&amp;p=Ana">paquete para tu contador</a>
   <a id="cont-malo" href="finco-ventana:contador?a=20x5&amp;p=Ana">paquete con un año mal escrito</a>
   <iframe id="marco" srcdoc="&lt;a id=&quot;dentro&quot; href=&quot;finco-ventana:exportar&quot;&gt;x&lt;/a&gt;"></iframe>`);

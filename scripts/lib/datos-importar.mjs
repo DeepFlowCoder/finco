@@ -32,6 +32,7 @@ import { MIGRACIONES_DEL_CODIGO } from "./guardia-esquema.mjs";
 import { crearPunto, verificarPunto } from "./restauracion-disco.mjs";
 import { podarAntesDeImportar } from "./copias-que-caducan.mjs";
 import { hoyLocal, horaLocal } from "./fecha-local.mjs";
+import { fechaConAnio } from "./fecha-palabras.mjs";
 import { borrarCopia, copiasSobrantes, FALTA_EL_LIBRO, MARCA_PROPIA, cerrarImportacion, ejecutarCierre, escribirDiario, incierta, juzgarCierre, leerDiario } from "./datos-importar-cierre.mjs";
 
 /** The most a source may expand to; a declared size is a claim, so the real reads are bounded again entry by entry. */
@@ -611,12 +612,16 @@ function salidaPublica(e, cierre, efectos, { reintento = false } = {}) {
 }
 
 /**
- * The copies an import left besides the household in force, each with the date it was last written, kept until the person deletes
- * it. Reads only; a failure to read is an error, never a count of zero.
+ * The copies an import left besides the household in force, oldest first by the day the folder was created, each with that day in
+ * words. Reads only: a failure to read is an error, never a count of zero, and while an import's journal waits there is none to
+ * offer, because deleting one would be refused after the confirmation.
  */
 export function copiasDelHogar({ raiz }) {
   raiz = realpathSync(raiz);
-  const copias = copiasSobrantes(raiz).map(({ id, ruta }) => ({ id, fecha: hoyLocal(lstatSync(ruta).mtime) }));
+  if (hayDiarioPendiente(raiz)) throw falloDatos("datos-recuperacion-pendiente", "Hay una importación sin terminar de cerrar: no se puede borrar ninguna copia hasta que se atienda.");
+  const creada = (ruta) => { const t = lstatSync(ruta); return t.birthtimeMs > 0 ? t.birthtime : t.mtime; };
+  const copias = copiasSobrantes(raiz).map(({ id, ruta }) => ({ id, t: creada(ruta) })).sort((x, y) => x.t - y.t || x.id.localeCompare(y.id))
+    .map(({ id, t }) => ({ id, fecha: fechaConAnio(hoyLocal(t)) }));
   return { ok: true, copias: copias.length, lista: copias };
 }
 
@@ -638,10 +643,10 @@ export function borrarCopiaAnterior({ raiz, id }) {
   let sinLiberar = false;
   try { candado.liberar(); desarmar(); } catch { sinLiberar = true; }
   if (error) {
-    if (sinLiberar) error.message += " Quedó una reserva de finco sin liberar.";
+    if (sinLiberar) error.message += " Quedó algo temporal de finco sin limpiar.";
     throw error;
   }
-  return sinLiberar ? { ...resultado, limpieza: false, texto: "Borré la copia, pero quedó una reserva de finco sin liberar: no repitas el borrado." } : { ...resultado, limpieza: true };
+  return sinLiberar ? { ...resultado, limpieza: false, texto: "Borré la copia. Quedó algo temporal de finco sin limpiar: no repitas el borrado." } : { ...resultado, limpieza: true };
 }
 
 /**

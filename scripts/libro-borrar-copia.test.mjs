@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { borrarCopiaAnterior, copiasDelHogar, inspeccionarOrigen } from "./lib/datos-importar.mjs";
+import { administraEnLaMac } from "./lib/app-local/quien-mac.mjs";
 import { copiasQueQuedan } from "./lib/acciones/datos.mjs";
 import { ARCHIVO_PUNTERO, leerPuntero } from "./lib/hogar-unidad.mjs";
 import { hogaresDe, importar, prepDe } from "../tests/herramientas/importar-fallos.mjs";
@@ -34,7 +35,7 @@ test("an import keeps the earlier household, says so, and one press deletes only
   const lista = copiasDelHogar({ raiz: b.dir });
   assert.equal(lista.copias, 1);
   assert.equal(lista.lista[0].id, anterior);
-  assert.match(lista.lista[0].fecha, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(lista.lista[0].fecha, /^\d{1,2} [a-z]{3} \d{4}$/, "the day is said in words");
   assert.deepEqual(borrarCopiaAnterior({ raiz: b.dir, id: anterior }), { ok: true, limpieza: true });
   assert.deepEqual(hogaresDe(b.dir), [activo], "only the household in force is left");
   assert.equal(leerPuntero(b.dir), activo);
@@ -50,6 +51,20 @@ test("a confirmed id deletes that copy only: another copy, even with the same co
   assert.deepEqual(hogaresDe(b.dir).sort(), [activo, anterior, OTRO].sort(), "an id that is no longer a copy deletes nothing");
   borrarCopiaAnterior({ raiz: b.dir, id: OTRO });
   assert.deepEqual(hogaresDe(b.dir).sort(), [activo, anterior].sort(), "the other copy stays");
+});
+
+test("with two copies the oldest is offered first, and a journal that waits offers none", async () => {
+  const { b, anterior, activo } = await conImportacion();
+  await new Promise((r) => setTimeout(r, 30));
+  cpSync(join(b.dir, "hogares", anterior), join(b.dir, "hogares", OTRO), { recursive: true });
+  assert.deepEqual(copiasDelHogar({ raiz: b.dir }).lista.map((c) => c.id), [anterior, OTRO], "the older folder comes first whatever its id sorts as");
+  assert.equal(copiasQueQuedan(b.dir), 2);
+  const origen = casaConGasto({ concepto: "Otro inventado" });
+  const c = casaConGasto({ unidad: true });
+  await importar(origen, c.dir, inspeccionarOrigen({ origen: origen.dir, raiz: c.dir }), { alCambiar: (paso) => { if (paso === "puntero") throw new Error("falla simulada"); } });
+  assert.throws(() => copiasDelHogar({ raiz: c.dir }), { codigo: "datos-recuperacion-pendiente" });
+  assert.equal(copiasQueQuedan(c.dir), 0, "no link is offered when the deletion would be refused");
+  assert.ok(activo);
 });
 
 test("the household in force is never deleted, even when its id is the one asked", async () => {
@@ -88,7 +103,7 @@ test("a link where a copy should be, and a folder that is not an id, are never d
   const enlace = "11111111-1111-4111-8111-111111111111";
   symlinkSync(fuera, join(b.dir, "hogares", enlace));
   mkdirSync(join(b.dir, "hogares", "notas-mias"));
-  assert.throws(() => borrarCopiaAnterior({ raiz: b.dir, id: enlace }), { codigo: "datos-borrado-incompleto" }, "a doubt about a folder stops the deletion");
+  assert.throws(() => borrarCopiaAnterior({ raiz: b.dir, id: enlace }), { codigo: "datos-borrado-rechazado", message: /no se borró nada/ }, "a doubt before deleting anything says nothing was deleted, not «a medias»");
   assert.equal(readFileSync(join(fuera, "interior", "ajeno.txt"), "utf8"), "no es de finco", "what the link leads to is untouched");
   assert.ok(existsSync(join(b.dir, "hogares", "notas-mias")), "a folder that is not an id stays");
   assert.ok(hogaresDe(b.dir).includes(activo) && hogaresDe(b.dir).includes(enlace));
@@ -105,6 +120,16 @@ test("a copy left half deleted is said to be half deleted, not untouched", async
     assert.throws(() => borrarCopiaAnterior({ raiz: b.dir, id: anterior }), (e) => e.codigo === "datos-borrado-incompleto" && /a medias/.test(e.message));
   } finally { fs.unlinkSync = original; syncBuiltinESMExports(); }
   assert.ok(existsSync(join(b.dir, "hogares", anterior)), "the rest of the copy is still there");
+});
+
+test("a deletion that fails before removing anything says nothing was deleted", async () => {
+  const { b, anterior } = await conImportacion();
+  const original = fs.unlinkSync;
+  fs.unlinkSync = () => { throw Object.assign(new Error("EIO"), { code: "EIO" }); };
+  syncBuiltinESMExports();
+  try {
+    assert.throws(() => borrarCopiaAnterior({ raiz: b.dir, id: anterior }), (e) => e.codigo === "datos-borrado-rechazado" && /no se borró nada/.test(e.message));
+  } finally { fs.unlinkSync = original; syncBuiltinESMExports(); }
 });
 
 test("nothing is deleted while an import's journal waits, nor when the pointer cannot be read", async () => {
@@ -142,4 +167,8 @@ test("the window learns how many copies remain: a failed read is null, a househo
   rmSync(join(b.dir, ARCHIVO_PUNTERO));
   assert.equal(copiasQueQuedan(b.dir), 0);
   assert.ok(anterior);
+});
+
+test("only who administers is shown the delete link: the captain, or the Mac with no choice made; a partner never", () => {
+  assert.deepEqual(["titular:mac", undefined, "pareja:mac", "hermana:mac"].map(administraEnLaMac), [true, true, false, false]);
 });

@@ -104,5 +104,8 @@ export function juzgarQuienMac({ metodo, ruta, consulta = {}, cuerpo = {}, elegi
   return { accion: "despachar", persona };
 }
 
+/** Whether who looks administers the household: the captain, or nobody having chosen (the Mac as it always was). A partner never does. */
+export const administraEnLaMac = (quien) => (quien ?? `${ID_ADMINISTRADOR}:${DISPOSITIVO_MAC}`).split(":")[0] === ID_ADMINISTRADOR;
+
 /** La identidad que el receptor pone en `ctx.quien` (y de ahí `FC_QUIEN`). */
 export const quienDeLaMac = (persona) => `${persona.persona}:${DISPOSITIVO_MAC}`;
