@@ -194,7 +194,7 @@ test("an earlier turn stays reachable, and the notice says the thread travels wi
   const dos = await p.preguntar({ ...ligas, pregunta: "¿Y los cortes de esta semana?" });
   await dos.fin;
   const despues = await p.tarjetas();
-  assert.match(despues, /<details class="tj-previas" data-cfo-previas><summary><span class="tj-detalle">Tú: ¿Y los cortes de esta semana\?<\/span><span class="tj-respuesta">Respuesta de prueba[^<]*<\/span><\/summary>[\s\S]*Vueltas anteriores \(1\)[\s\S]*Tú: ¿Cómo voy con las deudas este mes\?/, "the last answer is the control that opens the earlier turns");
+  assert.match(despues, /<details class="tj-previas" data-cfo-previas><summary><span class="tj-turno"><span class="tj-detalle">Tú: ¿Y los cortes de esta semana\?<\/span><span class="tj-respuesta">Respuesta de prueba[^<]*<\/span><\/span><\/summary>[\s\S]*Vueltas anteriores \(1\)[\s\S]*Tú: ¿Cómo voy con las deudas este mes\?/, "the last answer is the control that opens the earlier turns");
   assert.doesNotMatch(despues, /http-equiv="refresh"/, "the page never reloads itself by a meta tag: the script does it on a clean page only");
   assert.match((await p.mensaje(PREGUNTA)).cuerpo, /data-cfo-hilo[^>]*>[^<]*vueltas anteriores viajan con tu pregunta[^<]*«Cerrar» las borra/);
 });
@@ -236,7 +236,7 @@ test("a question that fails after spending keeps the earlier conversation openab
   const html = await p.tarjetas();
   assert.match(html, /data-cfo="sin-modelo"/);
   assert.match(html, /Qué consultó: tus deudas, tus próximos cortes y pagos\. Gastó 2 sobres[^<]*te quedan 144 de 150 sobres este mes\./, "the spend of the failed run shows beside the guidance");
-  assert.match(html, /<details class="tj-previas" data-cfo-previas><summary><span class="tj-detalle">Tú: ¿Y los cortes de esta semana\?<\/span>[\s\S]*Vueltas anteriores \(1\)[\s\S]*Tú: ¿Cómo voy con las deudas este mes\?/, "the last kept answer opens the thread the next question will carry");
+  assert.match(html, /<details class="tj-previas" data-cfo-previas><summary><span class="tj-turno"><span class="tj-detalle">Tú: ¿Y los cortes de esta semana\?<\/span>[\s\S]*Vueltas anteriores \(1\)[\s\S]*Tú: ¿Cómo voy con las deudas este mes\?/, "the last kept answer opens the thread the next question will carry");
   assert.match((await p.mensaje(PREGUNTA)).cuerpo, /data-cfo-hilo/);
 });
 

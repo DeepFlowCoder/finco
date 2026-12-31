@@ -39,7 +39,7 @@ function recibo(cfo) {
 const conversacion = (previas, ultima) => {
   const turno = `<span class="tj-detalle">Tú: ${esc(ultima.pregunta)}</span><span class="tj-respuesta">${esc(ultima.respuesta)}</span>`;
   if (!previas?.length) return `<p class="tj-detalle">Tú: ${esc(ultima.pregunta)}</p><p class="tj-respuesta">${esc(ultima.respuesta)}</p>`;
-  return `<details class="tj-previas" data-cfo-previas><summary>${turno}</summary><p class="tj-detalle">Vueltas anteriores (${previas.length})</p>`
+  return `<details class="tj-previas" data-cfo-previas><summary><span class="tj-turno">${turno}</span></summary><p class="tj-detalle">Vueltas anteriores (${previas.length})</p>`
     + `${previas.map((v) => `<p class="tj-detalle">Tú: ${esc(v.pregunta)}</p><p class="tj-respuesta">${esc(v.respuesta)}</p>`).join("")}</details>`;
 };
 
