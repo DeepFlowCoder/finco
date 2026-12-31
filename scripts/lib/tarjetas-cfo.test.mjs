@@ -30,7 +30,7 @@ const botonesVistos = (html) => [...html.matchAll(/<a class="k-boton" href="([^"
 const lineasDe = (dir) => leerLineas(dir) ?? [];
 const PREGUNTA = "¿Cómo voy con las deudas este mes?";
 const unaVez = (html, re) => (html.match(re) ?? []).length;
-/** Splits the CFO card's thread control into its header (the `<summary>`) and the body the control opens. */
+/** Reads the header and the opened body apart: a search over the whole page cannot tell that the earlier turns fell outside the control. */
 const hiloDelCfo = (html) => {
   const m = html.match(/<details class="tj-previas" data-cfo-previas><summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/);
   assert.ok(m, "the last answer is a control that opens the earlier turns");
@@ -217,6 +217,9 @@ test("a third member of the household (any id on the list) is judged by its own 
   assert.doesNotMatch(html, /data-cfo="/, "a reading member's box has no envelopes line and no ask");
   assert.equal((await p.preguntar({ pregunta: PREGUNTA })).codigo, 403);
   assert.match((await p.mensaje(PREGUNTA)).cuerpo, /Tu papel en este hogar no le pregunta al CFO/);
+  const ambiguo = (await p.mensaje("blablá")).cuerpo;
+  assert.match(ambiguo, /Prueba con el nombre de una función/, "an ambiguous line gets the local guidance");
+  assert.doesNotMatch(ambiguo, /value="preguntar"|data-cfo="|te quedan \d+ de/, "and neither the ask control nor the envelopes line");
   assert.equal(p.arrancadas(), 0);
 });
 
