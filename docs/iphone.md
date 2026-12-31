@@ -149,11 +149,12 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   the next to run from its own start. XCTest runs them one at a time in the order of their names, which the scheme in
   `ios/project.yml` keeps, so the first finds the new install. The cases:
   - `test01PairWithTheQR` requires the new install, and on a used one, where «Aparatos» already lists a browser row,
-    fails and pairs nothing; it pairs with the QR's text, fails and passes Face ID, and reads the app switcher's
-    picture over the scanner; the failed Face ID must find its request still unanswered before the simulated face that
-    does not match, which the case posts until the prompt offers «Cancelar» (in one runner run a single face went
-    unanswered, most likely posted before the prompt listened), and end as that face or «Cancelar» (`LAError` codes -1
-    and -2 in the test build's record), never as a refusal with no prompt, such as a Face ID the simulator cannot ask;
+    or with a listing of «Aparatos» it cannot read, fails and pairs nothing; it pairs with the QR's text, fails and
+    passes Face ID, and reads the app switcher's picture over the scanner; the failed Face ID must find its request
+    still unanswered before the simulated face that does not match, which the case posts until the prompt offers
+    «Cancelar» (in one runner run a single face went unanswered, most likely posted before the prompt listened), and
+    end as that face or «Cancelar» (`LAError` codes -1 and -2 in the test build's record), never as a refusal with no
+    prompt, such as a Face ID the simulator cannot ask;
   - `test02EveryStartAsksFaceID` starts the app again: Face ID is asked over the lock screen before any page;
   - `test03AReadRefusedAfterFaceID` passes Face ID while the test build injects `errSecInteractionNotAllowed`, the
     status for a query that would need interaction it may not show, in place of the Keychain's answer to the read that

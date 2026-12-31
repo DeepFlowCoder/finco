@@ -45,7 +45,8 @@ final class JourneyTests: XCTestCase {
     func test01PairWithTheQR() async throws {
         try await begin()
         // This case's start is the new install, which no other case can make again: «Aparatos» lists no browser row
-        // only before any pairing. On a used install it fails and pairs nothing, rather than pass from another start.
+        // only before any pairing. On a used install, or with a listing it cannot read, it fails and pairs nothing,
+        // rather than pass from another start.
         let rows = try await devices()
         guard rows.isEmpty else {
             return XCTFail("the app is not newly installed: «Aparatos» already lists \(rows.count) browser rows")
@@ -1024,8 +1025,11 @@ final class JourneyTests: XCTestCase {
         return (days, months)
     }
 
+    /// A listing whose `rows` is missing or not a list of rows fails the case: read as no rows, it would pass the first
+    /// case's new-install check.
     private func devices() async throws -> [[String: Any]] {
-        try await control.get("/devices")["rows"] as? [[String: Any]] ?? []
+        let answer = try await control.get("/devices")
+        return try XCTUnwrap(answer["rows"] as? [[String: Any]], "«Aparatos» lists its browser rows: \(answer)")
     }
 
     /// The ids of every browser row «Aparatos» lists now.
