@@ -48,6 +48,7 @@ export const NOMBRES_DE_CATEGORIA = Object.freeze({
   "mecanica.traspaso-propio": "Traspaso entre tus cuentas",
   "gasto.comisiones": "Comisiones del banco",
   "mecanica.pago-msi": "Mensualidad ya contada",
+  "mecanica.pago-familiar": "Pago de un familiar",
   "gasto.educacion": "Educación",
   "gasto.manutencion": "Manutención",
   "ingreso.nomina": "Nómina",

@@ -60,6 +60,7 @@ export const FUERA_DEL_RECORDATORIO = {
   "gasto.msi-parcialidad":     "ya modelado: las parcialidades a meses las lee `msi` del estado de cuenta. Registrarlas también como gasto fijo las contaría dos veces.",
   "mecanica.pago-msi":         "no es un gasto: es la cuota de una compra a meses que ya se contó entera.",
   "mecanica.traspaso-propio":  "no es un gasto: el dinero se mueve entre cuentas suyas. Un ahorro mensual pactado se declara con su `cuenta_destino` (clase transferencia-interna).",
+  "mecanica.pago-familiar":    "no es un gasto: es un hermano que te paga lo que te debe en el libro de tus padres.",
   "mecanica.pago-deuda":       "ya modelado: el pago de la tarjeta sale de la entidad `tarjeta`, con su saldo y su corte; el del préstamo, de `prestamo`.",
   "gasto.combustible":         "variable: cambia con lo que se maneje el mes.",
   "gasto.restaurantes":        "variable.",

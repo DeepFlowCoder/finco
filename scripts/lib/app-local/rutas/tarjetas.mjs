@@ -1,5 +1,5 @@
-// «Tus tarjetas» and «Tus hogares»: the phone's entry. Both are reads; every act a card offers runs through today's routes
-// (`/decidir/*` for a category, `/pagos/*` for a payment) and its answer comes back here.
+// «Tus tarjetas» and «Tus hogares»: the phone's entry. Both are reads; every act a card offers runs through its own route
+// (`/decidir/*` for a category, `/pagos/*` for a payment, `/tarjetas/puente/*` for the bridge) and its answer comes back here.
 import { RUTAS } from "../contrato.mjs";
 import { anotar as actoAnotar, MOTIVOS_DE_LINEA } from "../../acciones/anotar.mjs";
 import { clasificarMensaje, FUNCIONES_PARA_EL_NAVEGADOR, funcionDe } from "../mensaje.mjs";
@@ -14,6 +14,7 @@ import { personasDelHogar, nombreDelHogar, rolDePeticion, personaDePeticion, hec
 import { base, dibujar, hueco, rechazo } from "./comun.mjs";
 import { cfoDelTelefono } from "./cfo-telefono.mjs";
 import { entradaDeTarjetas, LECTURA_PARA_TARJETAS } from "./por-decidir.mjs";
+import { tarjetasDelPuente } from "../puente-tarjetas.mjs";
 
 /**
  * A line the box read whole but could not save becomes a card that stays until it is completed or dropped: «por revisar»
@@ -42,8 +43,15 @@ const entero = (v) => (typeof v === "string" && /^\d{1,4}$/.test(v) ? Number(v) 
  * (its simulation) and `etiquetada` a half-answered mark; each is drawn in its own place and the page opens on it, never lost
  * because the list changed under it. The cards split in two lanes (`ratos-libres.mjs`): the page opens on «Te esperan», or on
  * «Ratos libres» when nothing waits; `?c=` picks one and `?r=` is how many cards «Saltar» sent to the end of «Ratos libres».
+ * The answer is a promise only when the administrator's page reads the parents' book (`puente-tarjetas.mjs`): the other
+ * installation's command runs without holding the door, and every other page stays as immediate as before.
  */
-export function dibujarTarjetas(ctx, hoy, { consulta = {}, insumos, decidida = null, etiquetada = null, acuse = null, huecos = [], mensaje, recibidos, enfocar = null, lectura = false } = {}, codigo = 200) {
+export function dibujarTarjetas(ctx, hoy, opciones = {}, codigo = 200) {
+  const puente = tarjetasDelPuente(ctx, opciones.insumos);
+  return typeof puente.then === "function" ? puente.then((p) => armarTarjetas(ctx, hoy, opciones, codigo, p)) : armarTarjetas(ctx, hoy, opciones, codigo, puente);
+}
+
+function armarTarjetas(ctx, hoy, { consulta = {}, insumos, decidida = null, etiquetada = null, acuse = null, huecos = [], mensaje, recibidos, enfocar = null, lectura = false }, codigo, puente) {
   const r = leerTablero(ctx.rutas, { hoy, raiz: ctx.raiz ?? null, bitacora: ctx.bitacora, ...LECTURA_PARA_TARJETAS(hoy) });
   if (!r.ok) return rechazo("No se pudieron armar tus tarjetas", [hueco("tarjetas-ilegibles", r.motivo)], 500);
   const entrada = entradaDeTarjetas(ctx, insumos, hoy, r);
@@ -52,7 +60,7 @@ export function dibujarTarjetas(ctx, hoy, { consulta = {}, insumos, decidida = n
   const rol = rolDePeticion(ctx, { personas });
   // The queue's doubtful category and the aggregated coverage matter are replaced by the cards of «Ratos libres» and one card per missing statement.
   const abiertas = filasAbiertas(entrada).filter((t) => t.fuente !== "categoria" && !t.id.startsWith("cobertura|estado|portal"));
-  const propias = [...ordenarTarjetas([...tarjetasPorRevisar(ctx, hoy), ...abiertas, ...(aviso ? [aviso] : []), ...tarjetasDeEstados(entrada.tareas, nombresDeCuentas(ctx.rutas.db))].map(conSubidaDePdf))];
+  const propias = [...ordenarTarjetas([...tarjetasPorRevisar(ctx, hoy), ...abiertas, ...(aviso ? [aviso] : []), ...tarjetasDeEstados(entrada.tareas, nombresDeCuentas(ctx.rutas.db)), ...puente].map(conSubidaDePdf))];
   const ratos = leerRatos(insumos);
   const clasificar = tarjetasDeClasificar(ratos ?? undefined);
   const cfo = cfoDelTelefono(ctx, hoy, rol);

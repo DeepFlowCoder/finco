@@ -42,6 +42,10 @@
     {
       "name": "SQLite ledger",
       "about": "Local persistence for verified imports and model inputs."
+    },
+    {
+      "name": "Parents' shared book",
+      "about": "Another finco installation on the same Mac, holding the shared book of the administrator's parents; reached only through its own command."
     }
   ],
   "links": [
@@ -119,6 +123,21 @@
       "from": "Ledger",
       "to": "SQLite ledger",
       "why": "runs each topic's queries on the ledger the doors opened"
+    },
+    {
+      "from": "Actions",
+      "to": "Parents' shared book",
+      "why": "asks it, through its own command, for the book's state and to note an expense or a sibling's payment"
+    },
+    {
+      "from": "Node commands",
+      "to": "Parents' shared book",
+      "why": "reads the book's state for the payments page"
+    },
+    {
+      "from": "Advisor",
+      "to": "SQLite ledger",
+      "why": "reads this household's bridge record so linked rows count the administrator's share"
     }
   ],
   "machines": [
@@ -191,6 +210,87 @@
           "from": "Result",
           "to": "Empty",
           "why": "the owner clears the conversation or the thread expires",
+          "by": "Actions"
+        }
+      ]
+    },
+    {
+      "name": "An expense sent to the parents' book",
+      "in": "Actions",
+      "about": "A bank charge labelled for the parents or a sibling, kept on this side only; spending counts the administrator's share while it is noted.",
+      "states": [
+        "Not sent",
+        "Sending",
+        "Noted",
+        "In doubt",
+        "Retired"
+      ],
+      "moves": [
+        {
+          "from": "Not sent",
+          "to": "Sending",
+          "why": "the administrator taps «Mandar» and the row is reserved with a one-use number",
+          "by": "Actions"
+        },
+        {
+          "from": "Sending",
+          "to": "Noted",
+          "why": "the book answers with its number and the administrator's share",
+          "by": "Parents' shared book"
+        },
+        {
+          "from": "Noted",
+          "to": "In doubt",
+          "why": "the book put it in doubt and the administrator taps «Actualizar»",
+          "by": "Actions"
+        },
+        {
+          "from": "Noted",
+          "to": "Retired",
+          "why": "the book retired it and the administrator taps «Actualizar»",
+          "by": "Actions"
+        },
+        {
+          "from": "In doubt",
+          "to": "Noted",
+          "why": "the book noted it again and the administrator taps «Actualizar»",
+          "by": "Actions"
+        },
+        {
+          "from": "In doubt",
+          "to": "Retired",
+          "why": "the book retired it and the administrator taps «Actualizar»",
+          "by": "Actions"
+        }
+      ]
+    },
+    {
+      "name": "A transfer from a sibling",
+      "in": "Actions",
+      "about": "An incoming transfer whose sender is one person of the parents' book; a confirmed one is «Pago de un familiar», not income.",
+      "states": [
+        "Unanswered",
+        "Sending",
+        "Confirmed",
+        "Not theirs"
+      ],
+      "moves": [
+        {
+          "from": "Unanswered",
+          "to": "Sending",
+          "why": "the administrator taps «Sí, es su pago»",
+          "by": "Actions"
+        },
+        {
+          "from": "Sending",
+          "to": "Confirmed",
+          "why": "the book confirms the sibling's payment or notes «Ya me pagó»",
+          "by": "Parents' shared book"
+        },
+        {
+          "from": "Unanswered",
+          "to": "Not theirs",
+          "why": "the administrator taps «No es su pago», and nothing is sent",
           "by": "Actions"
         }
       ]

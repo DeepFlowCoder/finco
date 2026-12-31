@@ -200,6 +200,7 @@ function leerEstado(db, { tipo, listaHogar }) {
       gastos: todas("SELECT * FROM lc_gasto ORDER BY id").map((g) => ({ ...g, partes: deGasto.get(g.id) ?? [] })),
       pagos: todas("SELECT * FROM lc_pago ORDER BY id"),
       plantillas: todas("SELECT * FROM lc_plantilla ORDER BY id").map((p) => ({ ...p, partes: dePlantilla.get(p.id) ?? [] })),
+      envios: todas("SELECT json_extract(detalle, '$.envio') AS envio, acto, objeto_id FROM lc_historial WHERE acto IN ('puente-gasto', 'puente-pago') ORDER BY id"),
     };
   } finally { if (propia) db.exec("COMMIT"); }
 }

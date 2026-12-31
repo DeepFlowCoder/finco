@@ -462,6 +462,10 @@ export function validarModeloPagos(m) {
   if (v.bloque(m.reembolsos, "reembolsos")) {
     v.enVocab(m.reembolsos.estado, ESTADOS_DE_REEMBOLSOS, "reembolsos.estado");
     v.celdaV(m.reembolsos.recuperable, "reembolsos.recuperable");
+    // FC-Entry 152: with the bridge, one line per sibling who owes the administrator, each a cell.
+    if (m.reembolsos.por_persona != null && v.lista(m.reembolsos.por_persona, "reembolsos.por_persona")) {
+      m.reembolsos.por_persona.forEach((x, i) => (esObjeto(x) && textoNoVacio(x.nombre) ? v.celdaV(x.centavos, `reembolsos.por_persona[${i}].centavos`) : v.mal(`reembolsos.por_persona[${i}]`, "bloque-ausente")));
+    }
   }
 
   // capa 4

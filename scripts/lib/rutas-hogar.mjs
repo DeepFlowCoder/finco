@@ -94,6 +94,11 @@ export const CLASES_POR_RUTA = Object.freeze({
   [`POST ${RUTAS.libroAnotar}`]: "cotidiana",
   [`POST ${RUTAS.libroVistoGuardar}`]: "cotidiana",
   [`POST ${RUTAS.libroFondo}`]: "cotidiana",
+  // The bridge to the parents' book is the administrator's alone, the one person linked in both households (FC-Entry 152).
+  [`POST ${RUTAS.puenteMandarGuardar}`]: "solo-capitan",
+  [`POST ${RUTAS.puentePagoGuardar}`]: "solo-capitan",
+  [`POST ${RUTAS.puenteNoEsPagoGuardar}`]: "solo-capitan",
+  [`POST ${RUTAS.puenteParteGuardar}`]: "solo-capitan",
   [`POST ${RUTAS.nivelSimular}`]: "cotidiana",
   [`POST ${RUTAS.nivelGuardar}`]: "cotidiana",
   // The «Por decidir» card runs the everyday act of the category queue; a type of another class would need its own route.

@@ -369,7 +369,7 @@ export function capaAgenda(m) {
   }).join("") : `<p class="vacio">Nada vence en los próximos ${a.ventana_dias} días.${a.proximo ? ` Lo siguiente: ${esc(fechaOMes(a.proximo))}.` : ""}</p>`;
   const sinf = a.sin_fecha.length
     ? `<details class="plegado"><summary>Sin fecha en el modelo (${a.sin_fecha.length})</summary><div class="cuerpo"><ul>${
-      a.sin_fecha.map((s) => `<li>${esc(s.etiqueta)} <span class="tag">${esc(nombreDeEntidad(s.entidad))}</span> — ${esc(s.glosa ?? s.motivo)}</li>`).join("")}</ul></div></details>` : "";
+      a.sin_fecha.map((s) => `<li>${esc(s.etiqueta)} <span class="tag">${esc(nombreDeEntidad(s.entidad))}</span>${s.monto ? ` ${celda(s.monto, n)}` : ""} — ${esc(s.glosa ?? s.motivo)}</li>`).join("")}</ul></div></details>` : "";
   return `<section class="capa" id="agenda" data-capa="agenda">${cab}${enc}${cuerpo}${sinf}${n.html()}</section>`;
 }
 
@@ -455,7 +455,8 @@ function capaOtros(m) {
   }).join("");
   const r = m.reembolsos;
   const reemb = `<div class="it"><p class="top"><b>Recuperable</b>${Number.isInteger(r.n) ? `<span class="tag">${r.n} movimiento(s)</span>` : ""}</p>`
-    + `<div class="cuenta">${renglon("Por cobrar", "no cuenta como dinero disponible", celda(r.recuperable, n))}</div></div>`;
+    + `<div class="cuenta">${renglon("Por cobrar", "no cuenta como dinero disponible", celda(r.recuperable, n))}`
+    + `${(r.por_persona ?? []).map((x) => renglon(x.nombre, "te debe en el libro de tus padres", celda(x.centavos, n))).join("")}</div></div>`;
   return `<section class="capa" id="otros" data-capa="otros"><h2>Préstamos y lo necesario</h2>`
     + `${prestamos || `<p class="vacio">No hay préstamos en el modelo.</p>`}${necesarios}${reemb}${n.html()}</section>`;
 }

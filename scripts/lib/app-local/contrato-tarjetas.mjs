@@ -1,7 +1,7 @@
 // «Tus tarjetas» and «Tus hogares»: the routes and the validator of the phone's entry page. It lives apart because
 // `contrato.mjs` cannot grow; it imports nothing.
 
-/** Both are reads: the page filters by query (`?n=`, `?vista=`, `?hechas=1`) and every act goes through today's routes. */
+/** The pages are reads: they filter by query (`?n=`, `?vista=`, `?hechas=1`); an act goes through its own route. */
 export const RUTAS_TARJETAS = Object.freeze({
   tarjetas: "/tarjetas",
   hogares: "/hogares",
@@ -24,6 +24,11 @@ export const RUTAS_TARJETAS = Object.freeze({
   libroVistoGuardar: "/libro/visto",
   // The common fund's own notes from «Saldos»: what someone put in and, for whoever administers, what it gave back.
   libroFondo: "/libro/fondo",
+  // The bridge to the parents' shared book (FC-Entry 152): each tap writes, so each name ends in «Guardar» and takes the lock.
+  puenteMandarGuardar: "/tarjetas/puente/mandar",
+  puentePagoGuardar: "/tarjetas/puente/pago",
+  puenteNoEsPagoGuardar: "/tarjetas/puente/no-es-pago",
+  puenteParteGuardar: "/tarjetas/puente/parte",
 });
 
 /** The two lanes of the page, by the name the link carries (`?c=`). */
