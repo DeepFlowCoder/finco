@@ -18,7 +18,7 @@ import { claveDeRecurso, inventarioDeCandados, recursoDelHogar, tomarCandados } 
 import { contextoDelHogar as contexto } from "./lib/libro-disco.mjs";
 import { verificarPunto } from "./lib/restauracion-disco.mjs";
 import { dirRetenidaDeInstalacion } from "./lib/volumen-estado.mjs";
-import { hogaresDe, importar, prepDe, sinLimpiarGeneraciones } from "../tests/herramientas/importar-fallos.mjs";
+import { conLiberacionFallida, hogaresDe, importar, prepDe, sinLimpiarGeneraciones } from "../tests/herramientas/importar-fallos.mjs";
 import { AHORA, PDF, casa, casaConGasto, destinoVacio, filas, lecturasPorRuta, zipForjado } from "../tests/herramientas/libro-casa.mjs";
 
 /** The exit listeners a run leaves behind: the ones that did not exist before it. */
@@ -113,15 +113,6 @@ test("an import whose closing fails after the household is already the imported 
   const r3 = await exportarDatos({ raiz: b.dir, destino: join(casa(), "b.zip"), ahora: AHORA });
   assert.equal(r3.ok, true, "the locks were released");
 });
-
-/** Runs `f` with the first release of `raiz`'s household claim failing: other claims taken inside it are not the one that fails. */
-const conLiberacionFallida = async (raiz, f) => {
-  const real = fs.renameSync, clave = claveDeRecurso(recursoDelHogar(raiz));
-  let fallos = 0;
-  fs.renameSync = (de, ...resto) => { if (fallos === 0 && String(de).includes(clave) && String(resto[0]).includes(".retirando-")) { fallos++; throw new Error("fallo simulado"); } return real(de, ...resto); };
-  syncBuiltinESMExports();
-  try { return await f(); } finally { fs.renameSync = real; syncBuiltinESMExports(); }
-};
 
 test("an import whose lock release fails once says its cleanup is pending and leaves the exit hook to finish the release", async () => {
   const origen = casaConGasto();

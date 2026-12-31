@@ -934,3 +934,13 @@ unify recovery with the household's own layer; waiting for a next save was a con
 - What `ejecutarCierre` retires is checked again, after the point has moved, to be the same inactive generation that was judged; any change turns the outcome into `incierta`.
 - A journal that did not carry the point only offers a candidate: it is verified in the import's folder even when the installation already holds a point of that name.
 - A record that says both that the source had no ledger and that a ledger was migrated is not evidence of «no point».
+
+## FC-Entry 145 — the shared book: a removal needs the same folder and the household that justified it, and recovery is recognised before an install is read as old
+
+**Amends:** FC-Entry 144. Where they differ, this entry rules.
+
+- The generation a closing retires is identified by its physical folder (device and inode), not by its path; it is compared again once the point has moved, and a different folder at the same path turns the outcome into `incierta` and is left as it is.
+- Just before a removal the pointer is read again and must still be the household that justified it (the imported one for `hecha`, the previous one for `deshecha`); otherwise both generations and the journal stay, and what is said comes from that last reading, never from the earlier one.
+- An absent pointer is an old install only when no import left a journal, and an unreadable pointer is never one: with a journal, or when the pointer cannot be read, nothing is migrated and the answer carries the code that keeps the window closed.
+- The lock of a finished importer or writer is not removed by the import (only a shared-book act's own dead lock is, elsewhere): when its owner is dead the answer is a blocked recovery with the same code, not «another process is writing».
+- The household and the point a retry's closing found travel with its refusal, so a later failure to release the lock adds its leftover to them and never replaces them with «tu hogar no se reemplazó».

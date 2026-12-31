@@ -105,7 +105,11 @@ export function tomarHogar(raices, acto, { restauracion = true } = {}) {
       if (e?.codigo !== "escritura-en-curso" || !e.huerfano || !retirarDelHogar(raices)) throw e;
       candado = tomar();
     }
-  } catch (e) { throw e.codigo === "escritura-en-curso" ? falloCarpeta("carpeta-escritura-en-curso", "Otro proceso está escribiendo en el hogar: espera a que termine y repite.") : e; }
+  } catch (e) {
+    // `huerfano` survives the translation: a lock whose owner is dead is a blocked recovery, not a writer that is still working.
+    if (e.codigo === "escritura-en-curso") throw Object.assign(falloCarpeta("carpeta-escritura-en-curso", "Otro proceso está escribiendo en el hogar: espera a que termine y repite."), { huerfano: e.huerfano === true });
+    throw e;
+  }
   return { candado, desarmar: liberarAlSalir(candado) };
 }
 

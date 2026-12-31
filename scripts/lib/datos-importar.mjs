@@ -517,8 +517,10 @@ function escribirDiario(prep, diario) {
 }
 
 /**
- * The generation folder of `id` when it is physically one of this installation's inactive generations; null when there is none.
- * Anything else (the household in force, a link, a folder reached through a linked parent) throws: nothing is touched on a doubt.
+ * The generation folder of `id` (`{ ruta, firma }`, the signature being the folder's own device and inode) when it is physically one of
+ * this installation's inactive generations; null when there is none. Anything else (the household in force, a link, a folder reached
+ * through a linked parent) throws: nothing is touched on a doubt. Two ordinary folders at the same place have equal paths and
+ * different signatures, so a judgement is compared by signature before anything is removed.
  */
 function generacionInactiva(raiz, id) {
   const duda = () => falloDatos("datos-recuperacion-pendiente", "La carpeta de la generación no es la de esta instalación: no borro nada.");
@@ -530,7 +532,7 @@ function generacionInactiva(raiz, id) {
   let padre;
   try { padre = realpathSync(dirname(ruta)); } catch { throw duda(); }
   if (padre !== join(realpathSync(raiz), DIR_GENERACIONES)) throw duda();
-  return ruta;
+  return { ruta, firma: `${st.dev}:${st.ino}` };
 }
 
 /**
@@ -624,19 +626,39 @@ function juzgarCierre(raiz, prep, d) {
  */
 function ejecutarCierre(raiz, prep, d, c) {
   if (c.resultado === "incierta") return c;
+  // The household in force right now, read again: the one that justified the removal must still be the one in force, and what is
+  // said never outlives what was read.
+  const ahora = () => { try { const a = leerPuntero(raiz); return a === d.nueva ? "importado" : a === d.anterior ? "anterior" : "desconocido"; } catch { return "desconocido"; } };
   if (c.resultado === "hecha" && c.id) {
     try {
       // A journal from before the point's id gets it written, durably, before anything moves.
       if (d.punto === undefined) escribirDiario(prep, { ...d, punto: c.id });
       if (c.mover) { mkdirSync(c.destino, { recursive: true, mode: 0o700 }); renameSync(join(c.dePunto, c.id), join(c.destino, c.id)); }
       verificarPunto({ raizDatos: join(raizHogar(raiz), "data"), id: c.id });
-    } catch { return incierta("importado", "sin-verificar"); }
+    } catch { return incierta(ahora(), "sin-verificar"); }
   }
-  try { if (c.retirarId && generacionInactiva(raiz, c.retirarId) !== c.retirar) throw new Error("cambió"); } catch { return incierta(c.hogar, c.punto); }
-  try { if (c.retirar) quitarGeneracion(c.retirar); return { ...c, limpieza: "completa" }; } catch { return { ...c, limpieza: "pendiente" }; }
+  const esperado = c.resultado === "hecha" ? "importado" : "anterior";
+  const mismaCarpeta = () => {
+    const otra = generacionInactiva(raiz, c.retirarId);
+    return otra === null ? c.retirar === null : c.retirar !== null && otra.ruta === c.retirar.ruta && otra.firma === c.retirar.firma;
+  };
+  try {
+    if (ahora() !== esperado) throw new Error("hogar");
+    if (c.retirarId && !mismaCarpeta()) throw new Error("cambió");
+  } catch { return incierta(ahora(), c.punto); }
+  try { if (c.retirar) quitarGeneracion(c.retirar.ruta); return { ...c, limpieza: "completa" }; } catch { return { ...c, limpieza: "pendiente" }; }
 }
 
 const cerrarImportacion = (raiz, prep, d) => ejecutarCierre(raiz, prep, d, juzgarCierre(raiz, prep, d));
+
+const sinHogarCierto = () => falloDatos("datos-recuperacion-pendiente", "No pude saber qué hogar está activo, o una importación anterior quedó sin terminar: no cambié nada. No borres nada de la carpeta de finco y pide ayuda.");
+
+/** Reads only: is there an import's own folder with a journal, left by a process that did not finish? */
+function hayDiarioPendiente(raiz) {
+  const parent = volumeWorkRoot(raiz, raiz);
+  return readdirSync(parent, { withFileTypes: true }).some((e) => e.isDirectory() && e.name.startsWith(".finco-importar-")
+    && existsSync(join(parent, e.name, MARCA_PROPIA)) && existsSync(join(parent, e.name, "diario.json")));
+}
 
 /** An import that a dead process left half done is finished, or taken back, before anything else touches the household. */
 function recuperarPendientes(raiz) {
@@ -646,7 +668,10 @@ function recuperarPendientes(raiz) {
     const prep = join(parent, e.name);
     if (!existsSync(join(prep, MARCA_PROPIA)) || lstatSync(join(prep, MARCA_PROPIA)).isSymbolicLink()) continue;
     let cierre = null;
-    try { const d = leerDiario(prep); if (d) { cierre = cerrarImportacion(raiz, prep, d); if (cierre.resultado === "incierta") throw new Error("pendiente"); } } catch { throw falloDatos("datos-recuperacion-pendiente", `Una importación anterior quedó a medias y no pude terminarla. Tus datos están a salvo: no borres nada de la carpeta ${e.name} de finco y pide ayuda.`); }
+    try { const d = leerDiario(prep); if (d) { cierre = cerrarImportacion(raiz, prep, d); if (cierre.resultado === "incierta") throw new Error("pendiente"); } } catch {
+      // The household and the point the closing found travel with the refusal, so a later failure cannot rewrite them.
+      throw Object.assign(falloDatos("datos-recuperacion-pendiente", `Una importación anterior quedó a medias y no pude terminarla. Tus datos están a salvo: no borres nada de la carpeta ${e.name} de finco y pide ayuda.`), { cierre: cierre ?? incierta("desconocido") });
+    }
     // The earlier import is settled by now. What stays of it is said apart, says which way it was settled when the journal still tells,
     // and this import has not started; a folder with its journal is only removed once nothing is left to retire.
     const que = { hecha: "Terminé una importación anterior: el hogar importado está activo", deshecha: "Deshice una importación anterior que no llegó a activarse: tu hogar sigue como estaba" }[cierre?.resultado];
@@ -758,7 +783,12 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     // takes its own locks), so every import replaces the household with one change of the pointer. It does so only once the
     // seal and the space passed: a refused import must not leave a pointer behind, because finco will not go back to a version
     // from before the unit once there is one.
-    if (!leerPuntero(raiz)) {
+    let puntero;
+    try { puntero = leerPuntero(raiz); } catch { throw sinHogarCierto(); }
+    if (!puntero) {
+      // An absent pointer is an old install only when no import left a journal: with one, which household is in force is not known
+      // and nothing is migrated, because the move would create and activate another generation.
+      if (hayDiarioPendiente(raiz)) throw sinHogarCierto();
       const previo = juzgar({ origen, raiz });
       try {
         if (previo.sello !== sello) throw falloDatos("datos-cambio-origen", "Lo que elegiste, o lo que ya tienes en finco, cambió desde que lo viste: vuelve a elegirlo. No se importó nada.");
@@ -770,7 +800,12 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     }
     // One exclusion from the first look to the swap: the zip of what exists, the copy and the replacement see one household.
     try { ({ candado, desarmar } = tomarHogar([raiz], "datos.importar", { restauracion: false })); }
-    catch (e) { throw e.codigo === "carpeta-escritura-en-curso" ? falloDatos("datos-escritura-en-curso", "Otro proceso está escribiendo tus datos: espera a que termine y repite.") : e; }
+    catch (e) {
+      if (e.codigo !== "carpeta-escritura-en-curso") throw e;
+      // The lock of a finished importer or writer is not removed here (only a shared-book act's own is, elsewhere): its journal cannot
+      // be reached, so the window stays closed on the recovery code instead of saying another process is writing.
+      throw e.huerfano ? falloDatos("datos-recuperacion-pendiente", "Quedó bloqueada una escritura anterior que ya no está en marcha: no toqué nada. No borres nada de la carpeta de finco y pide ayuda.") : falloDatos("datos-escritura-en-curso", "Otro proceso está escribiendo tus datos: espera a que termine y repite.");
+    }
     recuperarPendientes(raiz);
     exigirCarpetasReales(raizHogar(raiz));
     const j = juzgar({ origen, raiz });
@@ -959,7 +994,7 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
       // An answer already composed from the household's state only gains the leftover; a plain refusal is composed again with it, so
       // its «No se cambió nada» never sits beside what was left to clean.
       if (error.compuesta) error.message += " Quedó algo temporal de finco sin limpiar.";
-      else throw salidaPublica(error, null, { ...efectos, temporal: true });
+      else throw salidaPublica(error, error.cierre ?? null, { ...efectos, temporal: true });
     }
   }
 }
