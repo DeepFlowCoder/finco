@@ -6,7 +6,7 @@
 import { instalacionDe } from "./instalaciones-hogar.mjs";
 import { chmodSync, closeSync, constants, cpSync, copyFileSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, readFileSync, utimesSync, writeSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { dirname, join, relative } from "node:path";
+import { join, relative } from "node:path";
 import { exigirRutaReal, falloDatos } from "./datos-hogar.mjs";
 import { tomarCandados, liberarAlSalir } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
@@ -138,10 +138,38 @@ function copiarAcotado(origen, destino, limite, raiz) {
 }
 
 /**
+ * Copies `n` by blocks, one confirmed file at a time. Folders are created private (0700) so a source folder the person can read but
+ * not write (0555) can still be filled; their source modes are applied deepest-first once everything is in, and the source is not touched.
+ */
+function copiarPorBloques(raiz, prep, n, excluir, limiteDe, privado) {
+  const modos = [];
+  const recorrer = (rel) => {
+    mkdirSync(join(prep, rel), { recursive: true, mode: 0o700 });
+    modos.push([join(prep, rel), lstatSync(join(raiz, rel)).mode & 0o777]);
+    for (const e of readdirSync(join(raiz, rel), { withFileTypes: true })) {
+      const r = `${rel}/${e.name}`;
+      if (excluir(r)) continue;
+      const st = lstatSync(join(raiz, r));
+      if (st.isDirectory()) { recorrer(r); continue; }
+      if (!st.isFile()) continue;
+      const limite = limiteDe(r);
+      if (limite === null) throw falloCarpeta("carpeta-no-coincide", `${n} no coincide con su origen (1 diferencias): no la uses.`);
+      const destino = join(prep, r);
+      const copiado = copiarAcotado(join(raiz, r), destino, limite, raiz);
+      // chmod ignores the process mask that the mode of the creation lost.
+      if (!privado(r)) chmodSync(destino, copiado.mode & 0o777);
+      utimesSync(destino, copiado.atime, copiado.mtime);
+    }
+  };
+  recorrer(n);
+  for (const [dir, modo] of modos.reverse()) chmodSync(dir, modo);
+}
+
+/**
  * The comparison uses file names, sizes, permissions and dates, not file contents. `excluir(ruta)` receives the path relative to
  * `raiz` (`data/…`) and leaves out of the copy and of the comparison whatever it says yes to. With `limiteDe(ruta)` the copy is made of
  * what was confirmed: every file is copied in blocks and never past the bytes that function gives it, and a file it gives `null`
- * (one the inspection never saw) is not copied and the comparison refuses the folder. A file `privado(ruta)` says yes to is written
+ * (one the inspection never saw) refuses the folder at once, and the source's own pointer is never copied. A file `privado(ruta)` says yes to is written
  * 0600 from its first byte and compared against that mode, whatever its source has. Without `limiteDe`, the system copies whole.
  */
 export function copiarYCotejar(raiz, prep, nombres, excluir = () => false, limiteDe = null, privado = () => false) {
@@ -151,26 +179,10 @@ export function copiarYCotejar(raiz, prep, nombres, excluir = () => false, limit
     // With `filter`, cpSync copies in JS and refuses a special file with its own message, which may name it:
     // the source inventory goes FIRST so that refusal is the usual one, without a name.
     inventario(join(raiz, n), undefined, fuera);
-    const acotados = [];
-    cpSync(join(raiz, n), join(prep, n), { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true,
-      filter: (src) => {
-        const rel = relative(raiz, src);
-        if (excluir(rel)) return false;
-        if (limiteDe && lstatSync(src).isFile()) { acotados.push(rel); return false; }
-        return true;
-      } });
-    for (const rel of acotados) {
-      const limite = limiteDe(rel);
-      if (limite === null) continue;
-      const origen = join(raiz, rel), destino = join(prep, rel);
-      mkdirSync(dirname(destino), { recursive: true, mode: 0o700 });
-      const st = copiarAcotado(origen, destino, limite, raiz);
-      // chmod ignores the process mask that the mode of the creation lost.
-      if (!privado(rel)) chmodSync(destino, st.mode & 0o777);
-      utimesSync(destino, st.atime, st.mtime);
-    }
+    if (limiteDe) copiarPorBloques(raiz, prep, n, excluir, limiteDe, privado);
+    else cpSync(join(raiz, n), join(prep, n), { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true, filter: (src) => !excluir(relative(raiz, src)) });
     // A copy must not broaden access to household data.
-    chmodSync(join(prep, n), lstatSync(join(raiz, n)).mode & 0o777);
+    if (!limiteDe) chmodSync(join(prep, n), lstatSync(join(raiz, n)).mode & 0o777);
     const a = inventario(join(raiz, n), undefined, fuera);
     const esperado = (st, r) => medirMetadatos(privado(`${n}/${r}`) ? { size: st.size, mtimeMs: st.mtimeMs, mode: 0o600 } : st);
     const dif = compararInventarios(a, inventario(join(prep, n), undefined, fuera));
@@ -179,7 +191,8 @@ export function copiarYCotejar(raiz, prep, nombres, excluir = () => false, limit
     total.archivos += a.size;
     for (const v of a.values()) total.bytes += v;
   }
-  if (existsSync(join(raiz, ARCHIVO_PUNTERO))) {
+  // Importing confirmed data never materializes the source's pointer: the importer writes the one it installs.
+  if (!limiteDe && existsSync(join(raiz, ARCHIVO_PUNTERO))) {
     // The pointer travels with the generations it names, and only if the copy holds that generation complete.
     copyFileSync(join(raiz, ARCHIVO_PUNTERO), join(prep, ARCHIVO_PUNTERO));
     const id = leerPuntero(prep);

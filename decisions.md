@@ -854,3 +854,13 @@ unify recovery with the household's own layer; waiting for a next save was a con
 - The answer composes the household's state, what the safety copy did and what is pending as separate facts, without paths; an error without a category of its own followed by a failed cleanup keeps its
   own category and says the cleanup is pending.
 
+## FC-Entry 137 — the shared book: a folder import never carries the source's pointer and fills read-only folders, the safety copy's marks reach the answer, and a restore point is verified where it lives before the old household goes
+
+**Amends:** FC-Entry 136. Where they differ, this entry rules.
+
+- A folder source is imported as data only: the source's own pointer file is not copied into the new household (the importer writes the one it installs), and a file the inspection never saw refuses the folder at
+  once, before it is read. Folders of the new household are created private and take the source's modes at the end, so a source folder that can be read but not written imports; the source is never changed.
+- A failed safety copy, even one that fails with a system error, hands its pending-cleanup mark to the import's answer; the answer says it once. A receipt the safety copy closed is described as belonging to the
+  previous household once the import is active, and to the household that was in use when the pointer cannot be told.
+- The restore point received is moved to the installation's restore points only after its ids were recorded in the import's folder, and it is verified at its destination every time, on the retry too: the previous
+  household is retired only after that check passes. The answer promises a restore point only when one was made.
