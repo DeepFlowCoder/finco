@@ -12,8 +12,8 @@
 // The journey drives it through a control door on 127.0.0.1 (`--control-port`), GET only, JSON answers:
 //   /ready                  the door, the stand-in and the invented statement are in place
 //   /reset                  each case of the journey starts here: the door running, the stand-in forwarding, no
-//                           invented page, nothing held or refused; a held request ends unanswered, so an answer an
-//                           earlier case held never reaches the app: { reset }
+//                           invented page, nothing held or refused; a held request, and an answer to «Entrar» still on
+//                           its way to be held, end unanswered, so an earlier case's never reaches the app: { reset }
 //   /pair                   «Aparatos» opens a browser pairing for the captain: { url, code }, the QR's text and code
 //   /devices                «Aparatos»' browser rows: { rows: [{ id, persona, estado, motivo, creada, emparejado }],
 //                           days, months }, `emparejado` being a live row's «Emparejado» cell as the Mac's «Aparatos»
@@ -202,6 +202,8 @@ const tailscale = (() => {
   let heldEntry = null;
   let heldProbe = null;
   let heldSignOut = null;
+  // Each /reset starts a new one: an answer to «Entrar» still on its way from the door when a case ended is not held.
+  let generation = 0;
   const gateway = (res) => {
     res.writeHead(502, { "content-type": "text/plain; charset=utf-8" });
     res.end("502 Bad Gateway\n");
@@ -213,6 +215,7 @@ const tailscale = (() => {
     res.once("close", () => resolve(res.writableFinished));
   });
   const pass = (req, res, path, { hold = false } = {}) => {
+    const since = generation;
     const headers = {};
     for (const [name, value] of Object.entries(req.headers)) {
       if (!HOP_BY_HOP.has(name) && !/^(tailscale-|x-forwarded-)/i.test(name)) headers[name] = value;
@@ -229,7 +232,10 @@ const tailscale = (() => {
       // The door has answered and opened its session; the app gets that answer only on release.
       const body = [];
       answer.on("data", (chunk) => body.push(chunk));
-      answer.on("end", () => { heldEntry = { res, status: answer.statusCode, headers: back, body: Buffer.concat(body) }; });
+      answer.on("end", () => {
+        if (since !== generation) return res.destroy();
+        heldEntry = { res, status: answer.statusCode, headers: back, body: Buffer.concat(body) };
+      });
     });
     out.on("error", () => {
       if (res.headersSent) return res.destroy();
@@ -331,6 +337,7 @@ const tailscale = (() => {
   };
   const release = () => { for (const res of held) res.destroy(); held.clear(); };
   const reset = async () => {
+    generation++;
     for (const name of Object.keys(switches)) switches[name] = false;
     for (const kept of [heldEntry, heldProbe, heldSignOut]) kept?.res.destroy();
     heldEntry = heldProbe = heldSignOut = null;
