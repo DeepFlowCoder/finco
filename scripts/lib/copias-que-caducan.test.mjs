@@ -25,6 +25,7 @@ const carpetaConZips = (n) => {
 test("the notice states the real retention number and that the copies are in the clear", () => {
   assert.match(avisoDeCopias(), new RegExp(`las ${RETENCION_RESTAURACION} más recientes`));
   assert.match(avisoDeCopias(), /en claro/);
+  assert.match(avisoDeCopias(), /copias del hogar[^.]*no caducan[^.]*hasta que tú las borres/, "household copies are kept until the person deletes them");
 });
 
 test("«Tu registro» data panel carries the notice", () => {

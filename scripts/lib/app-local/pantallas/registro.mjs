@@ -634,7 +634,9 @@ const VEREDICTO_DEL_VOLUMEN = {
   "no-se-pudo": () => "No pude leer tu hogar para medirlo. No cambié nada.",
 };
 /** What the check found. It is a measurement: nothing was moved, copied, overwritten or deleted. */
-const comprobacionDelVolumen = (v) => (v ? `<p class="reg-glosa" data-volumen="${esc(v.veredicto)}">${esc((VEREDICTO_DEL_VOLUMEN[v.veredicto] ?? VEREDICTO_DEL_VOLUMEN["no-se-pudo"])(v))} No moví, copié ni borré nada.</p>` : "");
+/** «Cabe» measures the household in force, its restore points and the .zip copies; the copies an import left in hogares/ are not in it. */
+const ALCANCE_DEL_VOLUMEN = " No cuenta la copia anterior de tu hogar que sigue guardada: de ella no prometo nada.";
+const comprobacionDelVolumen = (v, copias) => (v ? `<p class="reg-glosa" data-volumen="${esc(v.veredicto)}">${esc((VEREDICTO_DEL_VOLUMEN[v.veredicto] ?? VEREDICTO_DEL_VOLUMEN["no-se-pudo"])(v))} No moví, copié ni borré nada.${v.veredicto === "cabe" && copias !== undefined && copias !== 0 ? ALCANCE_DEL_VOLUMEN : ""}</p>` : "");
 
 export function panelDeDatos(e) {
   if (!e.datos) return "";
@@ -643,7 +645,14 @@ export function panelDeDatos(e) {
   return `<section class="reg-panel" id="tus-datos" aria-labelledby="reg-datos-t"><div class="reg-cab"><h3 id="reg-datos-t">Tus datos</h3><span class="reg-glosa">la copia sale a la carpeta que eliges; finco no la cifra</span></div>
 <p>Exporta todo a un .zip que se abre con cualquier programa, o importa una carpeta o un .zip de finco. El .zip va en claro, sin contraseña: guárdalo donde sólo tú lo veas. Una copia de tus datos se protege con ese .zip, que resguardas tú, y con la herramienta de respaldo de tu propia Mac; finco no cifra copias por su cuenta.</p>
 <p class="reg-glosa" data-copias>${esc(avisoDeCopias())}</p>
-<div class="reg-agregar reg-enlaces"><a class="reg-volver" href="finco-ventana:exportar">Exportar mis datos</a><a class="reg-volver" href="${RUTAS.registroContador}">Paquete para tu contador</a><a class="reg-volver" href="finco-ventana:importar">Importar una carpeta o un .zip</a><a class="reg-volver" href="${RUTAS.registro}?volumen=comprobar#tus-datos">Comprobar si cabe en el volumen cifrado</a></div>${comprobacionDelVolumen(e.datos.volumen)}${ultima}</section>`;
+<div class="reg-agregar reg-enlaces"><a class="reg-volver" href="finco-ventana:exportar">Exportar mis datos</a><a class="reg-volver" href="${RUTAS.registroContador}">Paquete para tu contador</a><a class="reg-volver" href="finco-ventana:importar">Importar una carpeta o un .zip</a>${enlaceDeBorrarCopia(e.datos.copias)}<a class="reg-volver" href="${RUTAS.registro}?volumen=comprobar#tus-datos">Comprobar si cabe en el volumen cifrado</a></div>${e.datos.copias === null ? '<p class="reg-glosa" data-copias-sin-leer>No pude comprobar si queda una copia anterior de tu hogar.</p>' : ""}${comprobacionDelVolumen(e.datos.volumen, e.datos.copias)}${ultima}</section>`;
+}
+
+/** The destructive link exists only when an eligible copy does: `undefined` = not who administers, `null` = the read failed (said on its own line below the links, not taken as zero). */
+function enlaceDeBorrarCopia(copias) {
+  if (copias === undefined || copias === 0) return "";
+  if (copias === null) return "";
+  return `<a class="reg-volver" href="finco-ventana:borrarcopia" data-borrar-copia>Borrar la copia anterior de mi hogar</a>`;
 }
 
 const DISCO = {

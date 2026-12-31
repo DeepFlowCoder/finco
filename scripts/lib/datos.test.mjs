@@ -340,7 +340,7 @@ test("an import that fails before the pointer changes leaves the household as it
   const despues = foto(v.raiz);
   for (const [ruta, huella] of antes) assert.equal(despues.get(ruta), huella, `${ruta} as it was`);
   assert.ok(!despues.has("/data/ultima-importacion.json"), "nothing of the import stayed");
-  assert.deepEqual(readdirSync(join(v.raiz, "hogares")), [leerPuntero(v.raiz)], "the new generation is gone");
+  assert.equal(readdirSync(join(v.raiz, "hogares")).length, 2, "the built generation stays until the person deletes it: nothing is deleted on its own");
   assert.deepEqual(listarPuntos({ raizDatos: rutaHogar("data", v.raiz) }), [], "no restore point of a ledger that was never installed");
   sinTemporales(v.raiz);
 });
@@ -475,8 +475,9 @@ const estadoVacio = (datos) => ({ fichas: { prestamo: [], tarjeta: [], cuenta: [
 test("Tu registro offers Exportar, Importar and, when empty, «Trae tus datos»; a phone gets none of it", () => {
   const mac = paginaRegistro(estadoVacio({ importacion: null }));
   for (const t of ['href="finco-ventana:exportar">Exportar mis datos<', 'href="finco-ventana:importar">Importar una carpeta o un .zip<', 'href="finco-ventana:importar">Trae tus datos<']) assert.ok(mac.includes(t), t);
-  const telefono = paginaRegistro(estadoVacio(null));
-  assert.ok(!telefono.includes("finco-ventana:"), "the links belong to the Mac window only");
+  const enlace = (c) => paginaRegistro(estadoVacio({ importacion: null, copias: c })).includes("finco-ventana:borrarcopia");
+  assert.deepEqual([enlace(undefined), enlace(0), enlace(null), enlace(1)], [false, false, false, true], "the link needs an administrator and an eligible copy; a failed read is not a copy");
+  assert.ok(!paginaRegistro(estadoVacio(null)).includes("finco-ventana:"), "the links belong to the Mac window only");
   assert.deepEqual(juzgarPagina(mac), []);
 });
 
@@ -829,16 +830,16 @@ test("an import killed after the pointer changed opens as the new household, and
   // An ordinary opening sees one complete household: the new one, with its ledger.
   assert.equal(new DatabaseSync(rutaHogar(LIBRO, v.raiz), { readOnly: true }).prepare("SELECT count(*) AS n FROM prueba_sintetica").get().n, 5);
   poner(rutaHogar("data/escrito-despues.txt", v.raiz), "despues del cambio");
-  assert.equal(readdirSync(join(v.raiz, "hogares")).length, 2, "the old generation is still there until a recovery removes it");
+  assert.equal(readdirSync(join(v.raiz, "hogares")).length, 2, "the old generation is still there");
   // Whatever import comes next finishes this one first (a stale seal stops it right after); it never puts the old household back over what was written since.
   await assert.rejects(importarDatos({ origen: zip, raiz: v.raiz, sello: "0".repeat(64), comprobarApp: sinApp }), { codigo: "datos-cambio-origen" });
   assert.equal(readFileSync(rutaHogar("data/escrito-despues.txt", v.raiz), "utf8"), "despues del cambio");
-  assert.deepEqual(readdirSync(join(v.raiz, "hogares")), [leerPuntero(v.raiz)]);
+  assert.equal(readdirSync(join(v.raiz, "hogares")).length, 2, "both generations stay: finco deletes none on its own");
   assert.equal(listarPuntos({ raizDatos: rutaHogar("data", v.raiz) }).length, 1, "the restore point of the ledger as received was kept");
   assert.equal(readdirSync(v.raiz).filter((f) => f.startsWith(".finco-importar-")).length, 0);
 });
 
-test("an import killed before the pointer changed is taken back by the next one: the old household stays and the new generation goes", async () => {
+test("an import killed before the pointer changed is taken back by the next one: the old household stays and both generations are kept", async () => {
   const o = hogar({ nombre: "origen" });
   const zip = await exportar(o);
   cerrar(o);
@@ -850,7 +851,7 @@ test("an import killed before the pointer changed is taken back by the next one:
   assert.equal(readdirSync(join(v.raiz, "hogares")).length, 2, "the new generation was left by the dead process");
   await assert.rejects(importarDatos({ origen: zip, raiz: v.raiz, sello: "0".repeat(64), comprobarApp: sinApp }), { codigo: "datos-cambio-origen" });
   assert.equal(readFileSync(rutaHogar("data/solo-en-el-viejo.txt", v.raiz), "utf8"), "viejo");
-  assert.deepEqual(readdirSync(join(v.raiz, "hogares")), [leerPuntero(v.raiz)]);
+  assert.equal(readdirSync(join(v.raiz, "hogares")).length, 2, "the generation that never opened is kept too");
   assert.deepEqual(listarPuntos({ raizDatos: rutaHogar("data", v.raiz) }), [], "no restore point of a ledger that was never installed");
 });
 

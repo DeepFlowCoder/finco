@@ -6,9 +6,9 @@ import { RETENCION_RESTAURACION } from "./restauracion-disco.mjs";
 
 const RE_COPIA = /^finco-antes-.+\.zip$/;
 
-/** The sentence the delete confirmation and «Tu registro» show; the number comes from the retention itself. */
+/** The sentence the delete confirmation and «Tu registro» show; the number comes from the retention itself. Household copies are said apart: they never expire. */
 export const avisoDeCopias = () =>
-  `Lo que borres sigue legible en los puntos de restauración y en las copias .zip de antes de importar, que están en claro: finco conserva las ${RETENCION_RESTAURACION} más recientes de cada tipo y borra las más viejas cuando hace una nueva.`;
+  `Lo que borres sigue legible en los puntos de restauración y en las copias .zip de antes de importar, que están en claro: finco conserva las ${RETENCION_RESTAURACION} más recientes de cada tipo y borra las más viejas cuando hace una nueva. Las copias del hogar que deja una importación no caducan: se quedan, legibles, hasta que tú las borres con su botón (el .zip no es esa copia).`;
 
 /**
  * Removes the oldest pre-import .zip copies in `carpeta` beyond `retener`, counting `conservar` (the copy the running import just

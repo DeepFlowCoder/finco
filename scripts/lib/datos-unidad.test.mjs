@@ -69,7 +69,7 @@ test("a unit household exports its own generation and leaves the installation's 
   assert.ok(!nombres.some((r) => r.startsWith("hogares/")));
 });
 
-test("importing into a unit household flips the pointer once, keeps the installation's state and removes the old generation", async () => {
+test("importing into a unit household flips the pointer once, keeps the installation's state and keeps the old generation", async () => {
   const o = enUnidad("origen", "origen");
   const zip = await zipDe(o);
   const v = enUnidad("vivo", "vivo");
@@ -80,7 +80,7 @@ test("importing into a unit household flips the pointer once, keeps the installa
   assert.notEqual(leerPuntero(v), viejo);
   assert.deepEqual(filas(v), ["origen-0", "origen-1", "origen-2"]);
   assert.equal(readFileSync(join(raizHogar(v), "data/presupuesto.json"), "utf8"), '{"de":"origen"}');
-  assert.deepEqual(readdirSync(join(v, "hogares")), [leerPuntero(v)]);
+  assert.deepEqual(readdirSync(join(v, "hogares")).sort(), [leerPuntero(v), viejo].sort(), "the earlier household stays until the person deletes it");
   for (const [ruta, huella] of propiasAntes) if (!ruta.startsWith("/base_datos") && ruta !== "/presupuesto.json") assert.equal(propias(v).get(ruta), huella, `${ruta} stayed`);
   const nueva = archivos(raizHogar(v));
   assert.ok(![...nueva.keys()].some((r) => r.startsWith("/data/tablero") || r.startsWith("/data/asesor") || r === "/data/version-instalada.json"), "nothing of the installation is in the new generation");
@@ -89,14 +89,14 @@ test("importing into a unit household flips the pointer once, keeps the installa
   sinTemporales(v);
 });
 
-test("an import that fails before the pointer changes leaves the old household, no new generation and no restore point", async () => {
+test("an import that fails before the pointer changes leaves the old household in force and no restore point", async () => {
   const zip = await zipDe(enUnidad("origen", "origen"));
   const v = enUnidad("vivo", "vivo");
   const viejo = leerPuntero(v);
   const antes = archivos(join(v, "hogares", viejo));
   await assert.rejects(importa({ origen: zip, raiz: v, ganchos: { alCambiar: (p) => { if (p === "antes-del-puntero") throw new Error("falla simulada"); } } }), { codigo: "datos-cambio-fallido" });
   assert.equal(leerPuntero(v), viejo);
-  assert.deepEqual(readdirSync(join(v, "hogares")), [viejo]);
+  assert.ok(readdirSync(join(v, "hogares")).includes(viejo));
   assert.deepEqual(archivos(join(v, "hogares", viejo)), antes);
   assert.deepEqual(filas(v), ["vivo-0", "vivo-1", "vivo-2"]);
   assert.deepEqual(listarPuntos({ raizDatos: join(v, "data") }), [], "no restore point of a ledger that was never installed");
@@ -108,7 +108,6 @@ test("a writer that kept the path of the replaced generation is refused instead 
   const v = enUnidad("vivo", "vivo");
   const viejo = join(v, "hogares", leerPuntero(v), "data/presupuesto.json");
   await importa({ origen: zip, raiz: v });
-  assert.ok(!existsSync(viejo));
   assert.throws(() => tomarCandados([viejo], { quien: "titular", dispositivo: "mac", via: "terminal", acto: "prueba", entidad: "modelo" }), { codigo: "hogar-migrado" });
   const vigente = join(raizHogar(v), "data/presupuesto.json");
   tomarCandados([vigente], { quien: "titular", dispositivo: "mac", via: "terminal", acto: "prueba", entidad: "modelo" }).liberar();
@@ -120,7 +119,7 @@ test("importing into an install that still keeps its three folders makes it a un
   assert.equal(leerPuntero(v), null);
   await importa({ origen: zip, raiz: v });
   assert.ok(leerPuntero(v), "the install now has a pointer");
-  assert.deepEqual(readdirSync(join(v, "hogares")), [leerPuntero(v)]);
+  assert.equal(readdirSync(join(v, "hogares")).length, 2, "the migrated household and the imported one are both kept");
   assert.deepEqual(filas(v), ["origen-0", "origen-1", "origen-2"]);
   assert.ok(!existsSync(join(v, "config")) && !existsSync(join(v, "output")), "no household folder is left beside the unit");
   assert.equal(readFileSync(join(v, "data/tablero/sesiones.json"), "utf8"), "sesion-de-este-aparato");

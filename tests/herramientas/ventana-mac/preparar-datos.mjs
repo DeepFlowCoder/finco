@@ -9,7 +9,7 @@
 // Everything it writes is invented; nothing of the person's is read.
 import { basename } from "node:path";
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -33,11 +33,17 @@ async function libs(arbol) {
   return { ...(await l("ledger.mjs")), ...(await l("guardia-esquema.mjs")), exportar: await l("datos-exportar.mjs") };
 }
 
+/** An import left half done keeps its folder; the next run of the harness starts from a tree without it. */
+function sinImportacionesAMedias(arbol) {
+  for (const n of readdirSync(arbol)) if (n.startsWith(".finco-importar-")) rmSync(join(arbol, n), { recursive: true, force: true });
+}
+
 async function poblar(codigo, hogar = codigo) {
   const { openLedger, migrate, MIGRACIONES_DEL_CODIGO } = await libs(codigo);
   // An earlier import leaves the household behind its pointer, which the program reads instead of data/ here: this
   // makes the tree an install «in use» WITHOUT a pointer, the first import of every existing install.
   for (const n of ["hogar-actual", "hogares"]) rmSync(join(hogar, n), { recursive: true, force: true });
+  sinImportacionesAMedias(hogar);
   const dir = join(hogar, "data");
   mkdirSync(join(dir, "base_datos"), { recursive: true });
   if (!existsSync(join(dir, "base_datos/ledger.sqlite"))) {
@@ -52,6 +58,7 @@ async function poblar(codigo, hogar = codigo) {
 function vaciar(arbol) {
   // An import leaves the household behind its pointer; if it stayed, the tree would still read as «in use».
   for (const n of ["data", "config", "output", "antes-de-importar", "hogar-actual", "hogares"]) rmSync(join(arbol, n), { recursive: true, force: true });
+  sinImportacionesAMedias(arbol);
 }
 
 /** The first open of a fresh install runs the tree's own `crear-libro` (through `ops/app.sh abrir`) and leaves nothing else. */
@@ -109,5 +116,6 @@ else if (orden === "arbol") {
   mkdirSync(join(estado, "salida"), { recursive: true });
   mkdirSync(join(estado, "casa/Library/Mobile Documents/com~apple~CloudDocs"), { recursive: true });
   cpSync(fileURLToPath(import.meta.url), join(estado, "preparar-datos.mjs"));
+  cpSync(join(dirname(fileURLToPath(import.meta.url)), "importar-a-medias.mjs"), join(estado, "importar-a-medias.mjs"));
   console.log(estado);
 } else { console.error("uso: preparar-datos.mjs arbol | poblar <arbol> | vaciar <arbol> | primera-vez <arbol> | contador <arbol>"); process.exit(2); }

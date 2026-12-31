@@ -121,7 +121,7 @@ enum Datos {
         return texto
     }
 
-    /// The importer says `datos-recuperacion-pendiente` when it could not undo a failed swap: reopening finco then is wrong.
+    /// The importer says `datos-recuperacion-pendiente` when a swap stopped halfway and it could not finish or take it back, or cannot tell which household is active: finco is not reopened over it.
     static func recuperacionPendiente(_ r: [String: Any]?) -> Bool { r?["codigo"] as? String == "datos-recuperacion-pendiente" }
 
     /// Whether to ask the second «sí». Only `datos` can tell an empty ledger (the one the first open creates) from one in
@@ -134,9 +134,30 @@ enum Datos {
 
     static let textoDeSegundoSi = "Ya tienes datos en finco. Antes de cambiarlos guardo un .zip de lo que tienes en la carpeta antes-de-importar de finco, y después los reemplazo por lo que elegiste. ¿Seguro?"
 
-    /// What is said when an import ends: «N archivos, iguales al .zip» and «Lo que falta».
+    /// What the confirmation says: it names the one copy (by its date) and how many others stay; the household in force is not touched.
+    static func textoDeBorrarCopia(fecha: String, otras: Int) -> String {
+        "Vas a borrar la copia más antigua de tu hogar, la carpeta creada el \(fecha), de una importación anterior. No se puede deshacer; tu hogar actual no se toca."
+            + (otras > 0 ? (otras == 1 ? " Queda otra copia, que no se borra." : " Quedan otras \(otras) copias, que no se borran.") : "")
+    }
+
+    /// What is said once the deletion ends, from what finco verified: deleted, deleted with something left to release, or left half deleted.
+    static func textoDeBorrada(_ r: [String: Any]?) -> String {
+        if r?["ok"] as? Bool == true {
+            return r?["limpieza"] as? Bool == false ? (r?["texto"] as? String ?? "Borré la copia anterior de tu hogar.") : "Borré la copia anterior de tu hogar."
+        }
+        if let t = r?["texto"] as? String, !t.isEmpty { return t }
+        return "No pude confirmar cómo terminó el borrado: la copia puede haberse borrado, haberse borrado en parte o seguir ahí. Mira «Tus datos» antes de repetirlo."
+    }
+
+    /// The copy the window offers to delete: the first one the program lists, with its date and how many others there are.
+    static func copiaOfrecida(_ r: [String: Any]?) -> (id: String, fecha: String, otras: Int)? {
+        guard let l = r?["lista"] as? [[String: Any]], let c = l.first, let id = c["id"] as? String, let f = c["fecha"] as? String else { return nil }
+        return (id, f, l.count - 1)
+    }
+
     static func textoDeImportado(_ r: [String: Any]?) -> String {
         var t = "Importé tus datos: \(r?["texto"] as? String ?? "listo")."
+        if r?["copiaAnterior"] as? Bool == true { t += " Tu hogar anterior sigue guardado: finco no lo borra solo; puedes borrarlo en «Tus datos»." }
         if let f = r?["falta"] as? [String], !f.isEmpty { t += " Lo que falta: " + f.map { $0.hasSuffix(".") ? String($0.dropLast()) : $0 }.joined(separator: "; ") + "." }
         return t
     }
@@ -254,7 +275,49 @@ extension Ventana {
         }
     }
 
-    /// With finco shut down on purpose (as in a version change), runs `datos importar` and reopens on «Tu registro».
+    /// «Borrar la copia anterior de mi hogar»: the one way a household is removed. Only who administers has the link: the window checks the
+    /// page still draws it before it asks or deletes. It confirms one copy, by its date, and deletes that one id; nothing here runs on its own.
+    func borrarCopiaAnterior() {
+        guard let datos = datos, !cambiandoVersion, !trabajandoDatos else { return }
+        trabajandoDatos = true
+        conEnlaceDeBorrar { [weak self] in
+            guard let s = self else { return }
+            DispatchQueue.global().async {
+                let (_, salida) = Ventana.correr(datos, ["copias"])
+                let r = Datos.leerRespuesta(salida)
+                DispatchQueue.main.async {
+                    guard Datos.ok(r) else { s.trabajandoDatos = false; s.avisar(Datos.fallo(r, haciendo: "ver las copias de tu hogar")); return }
+                    guard let c = Datos.copiaOfrecida(r) else { s.trabajandoDatos = false; s.avisar("No hay ninguna copia anterior de tu hogar guardada."); return }
+                    s.preguntar("¿Borrar la copia anterior de tu hogar?", Datos.textoDeBorrarCopia(fecha: c.fecha, otras: c.otras), "Sí, borrar") { si in
+                        guard si else { s.trabajandoDatos = false; return }
+                        // The page is checked again after the confirmation: the role or the copy may have changed while the question was open.
+                        s.conEnlaceDeBorrar {
+                            DispatchQueue.global().async {
+                                let (_, fin) = Ventana.correr(datos, ["borrar-copia", c.id])
+                                let b = Datos.leerRespuesta(fin)
+                                DispatchQueue.main.async {
+                                    s.trabajandoDatos = false
+                                    s.avisar(Datos.textoDeBorrada(b))
+                                    s.web.reload()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Runs `seguir` only while the page still draws the delete link (it exists only for who administers, with an eligible copy); otherwise says so and stops.
+    private func conEnlaceDeBorrar(_ seguir: @escaping () -> Void) {
+        web.evaluateJavaScript("document.querySelector('[data-borrar-copia]') !== null") { [weak self] visto, _ in
+            guard let s = self else { return }
+            guard visto as? Bool == true else { s.trabajandoDatos = false; s.avisar("Sólo quien administra el hogar puede borrar una copia anterior, y sólo mientras haya una."); return }
+            seguir()
+        }
+    }
+
+    /// With finco shut down on purpose (as in a version change), runs `datos importar` and reopens on «Tu registro», unless the import left its closing pending (then the window stays on the notice).
     func correrImportacion(_ datos: URL, _ origen: URL, _ sello: String) {
         cambiandoVersion = true
         trabajandoDatos = false
@@ -269,13 +332,18 @@ extension Ventana {
             }
             let (_, salida) = Ventana.correr(datos, ["importar", origen.path, sello])
             let r = Datos.leerRespuesta(salida)
-            let texto = Datos.ok(r) ? Datos.textoDeImportado(r) : "No importé tus datos. " + Datos.fallo(r, haciendo: "importar tus datos")
+            // A pending recovery can mean the imported household is already active, or that finco cannot tell which one is: its own sentence says so, and «No importé» would contradict it.
+            let texto = Datos.ok(r) ? Datos.textoDeImportado(r)
+                : Datos.recuperacionPendiente(r) ? Datos.fallo(r, haciendo: "importar tus datos")
+                : "No importé tus datos. " + Datos.fallo(r, haciendo: "importar tus datos")
             DispatchQueue.main.async {
-                // If the importer could not put the old data back, finco is NOT reopened over a half-swapped home:
-                // the window stays on a page that says where the data is, and nothing else touches it.
+                // While the closing is pending, whichever household is active, finco is NOT reopened over a half-done swap, by this
+                // import or by regaining focus, reopening the app or reloading: the window stays on a page that names the pending
+                // closing without claiming how far the import went (it may not even have started), and nothing else touches the data. Quitting stays possible.
                 if Datos.recuperacionPendiente(r) {
+                    s.cierreDeImportacionPendiente = true
                     s.cambiandoVersion = false
-                    s.web.loadHTMLString(Versiones.paginaOcupada(titulo: "Tus datos anteriores siguen a salvo", detalle: texto), baseURL: nil)
+                    s.web.loadHTMLString(Versiones.paginaOcupada(titulo: "Importación por cerrar", detalle: texto), baseURL: nil)
                     s.avisar(texto)
                 } else { s.terminarCambio(texto, destino) }
             }

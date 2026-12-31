@@ -564,3 +564,426 @@ the second household's session cookie, and the partner does not enter the second
 person's line through the real status reader, and `tablero-siempre.test.mjs` reads a stopped Tailscale as «unknown».
 
 **GO:** the captain chose `acceso_hermanos` = `invitar` on the plan card for two households, and approved building this part, before code.
+## FC-Entry 119 — the household kind «Libro compartido»: its tables, its one judge and balances derived on every read
+
+**Amends:** the ledger's shape: seven new tables, migration 0055; and who may do what to a household's shared book (`docs/libro-compartido.md`).
+
+A household's `config/tipo-hogar.json` may say `libro-compartido`; without the file it is the household of finances. The tables
+`lc_persona` (name, weight 1 by default, optional link to a person of `personas-hogar.mjs`, at most 12 active), `lc_gasto` and
+`lc_gasto_parte` (whole cents, proof dicho | con-recibo | visto-en-banco, receipt kept in `data/libro/recibos/`, state anotado |
+en-duda | retirado, the weights frozen when the expense is noted), `lc_pago` (dicho | confirmado | no-lo-ve | retirado),
+`lc_plantilla` and `lc_plantilla_parte`, and `lc_historial` (append-only by trigger) sit in the household's own ledger, so its volume,
+restore points and export cover them. Nothing is deleted.
+
+Balances are never stored. A share is the floor of cents by weight; the remainder goes to the payer (100.00 among three: 33.34
+to the payer, 33.33 to each other), or to the lowest id when the payer is outside the split. En duda, retirado and no-lo-ve
+never count; a dicho payment counts (`pago_cuenta` = al-decirlo). Settle-up is greedy matching, ties by id.
+
+One judge (`libro-juez.mjs`) answers every act, and each act simulates and then saves under the same token (`libro-disco.mjs`):
+only the receiver confirms or says no-lo-ve, except that the administrator answers for a receiver with no link and the history says
+so; only the author or the administrator clarifies, corrects or withdraws; any writer doubts an expense; lectura writes nothing.
+A payment has no «en duda» state, so only expenses are doubted.
+
+Rejected: storing balances (a stored balance outlives the act that corrected it) and letting the administrator answer for any receiver
+(it would void «only the receiver»).
+
+**GO:** the captain approved the table shapes and the judge table on card diseno-libro-compartido before code, and chose that the
+administrator confirms for a receiver with no link.
+
+## FC-Entry 120 — the shared book after review: payment doubt, retired settlement, identity key, and who acts
+
+**Amends:** FC-Entry 119. Where they differ, this entry rules.
+
+- The kind file is refused when unreadable or unknown; only an absent file means the household of finances.
+- A payment can be doubted: `lc_pago` gains the state `en-duda`, which never counts until its author or the administrator clarifies it
+  back to `dicho`. A receiver may note «ya me pagó» (born `confirmado`); only the payer or the administrator notes «ya le pagué».
+- The administrator answers for a receiver only to confirm, and only when the receiver has no current link; «no lo veo» is the receiver's alone.
+- A retired person may only be party to a payment that brings their balance toward zero; retiring needs a zero balance and frees the link.
+- A book person links to a person of the household by the identity key `<person id>:<login>`, kept in the book and in each history row,
+  so a reused person id with another login inherits nothing. A link stays unique even after retirement.
+- Adding, changing and retiring people of the book is the administrator's, from the Mac only.
+- The token binds the actor, the book's revision (the last history id) and the act; saving judges again under the household's write
+  lock. Amounts are whole cents 1..1e11 and weights integers 1..1000, summed in BigInt. An omitted split is every active person.
+  A receipt travels as bytes, is checked as a whole PDF, PNG or JPEG, and its path derives from its hash. History rows hold before and after.
+
+**GO:** the captain chose, on the review card, that a doubted payment stops counting, that a retired person may only settle toward
+zero, and that a link follows the person's identity and not their account.
+
+## FC-Entry 121 — the shared book: authorship on the person of the book, one root, a doubt returns to its state, a screen-only door
+
+**Amends:** FC-Entry 119 and 120. Where they differ, this entry rules.
+
+- Authorship is kept on the person of the book (`p:<id>`), not on an account. A book person links to the household's list by `<person id>:<login>`;
+  if the list hands that id to another account the link stops matching and the account inherits nothing, until the administrator links the new
+  account to the same person, who is then the author of their earlier notes again. A writer with no person in the book can doubt and read but
+  cannot note an expense or a payment or create a template (`sin-persona-en-el-libro`).
+- A payment's doubt remembers the state it interrupted (`estado_antes_duda`): clarifying gives back `dicho` or `confirmado`, so a confirmed
+  payment stays uncorrectable. Correcting a payment of a retired person is judged by its net effect, without the old amount, and may not push
+  their balance past zero.
+- The only limits on amounts and weights are the largest integer SQLite and JavaScript hold exactly; sums are made in BigInt.
+- A save is bound to the book (`lc_libro.id`), the actor, the revision and the act. A save reads the household's kind and list at that
+  moment and creates or migrates nothing: a book is started once, from the authorized start, and a refused save leaves the ledger as it was.
+  A receipt is published only when the approved write names it (a correction that keeps one checks the file); PNG and JPEG are checked for
+  being whole (chunk checksums, markers), PDF by the reader's recognizer. That shows a file is not cut; it does not show it can be read.
+- `scripts/libro.mjs` is the household's own Mac door for a book it starts: `iniciar` (only where no ledger exists), `saldos`, `simular`,
+  `aplicar`. The act comes on stdin; names, concepts and amounts go to the screen only, and without a screen nothing runs. Every path derives
+  from one household root. It is also the production consumer of these modules until the screens of the plan exist.
+
+**GO:** the captain's choice of a durable identity separate from the account (review round), applied here without a new field in the list of people.
+
+## FC-Entry 122 — the shared book: the approved permissions stand, and the book's identity and a payment's earlier state are approved
+
+**Amends:** FC-Entry 121. Where they differ, this entry rules.
+
+- The captain approved the book's identity table `lc_libro` (its row is written when the book is started) and the column `lc_pago.estado_antes_duda`.
+- A writer with no person in the book may still note expenses, payments and templates, as the approved judge table says. They sign with
+  their account (`<person id>:<login>`), and that signature does not survive a change of account; a writer who is a person of the book signs
+  as that person (`p:<id>`). `sin-persona-en-el-libro` no longer exists.
+- The terminal door ships with this part, as FC-Entry 121 describes it.
+
+**GO:** the captain approved the new table and column, the approved permissions and shipping the terminal now, on the card that asked for them.
+
+## FC-Entry 123 — the shared book: two kinds of signature, balances kept exact, the state a confirmation saw, a recoverable start
+
+**Amends:** FC-Entry 121 and 122. Where they differ, this entry rules.
+
+- A signature carries the kind it is: `p:<person id>` for a person of the book and `c:<person id>:<login>` for an account with no person
+  here, so no account can read as a person. A writer who is a person signs as that person, and recognises both that signature and the one
+  their account made before it was linked, so linking the same account loses no earlier note. An account that changes still does not
+  inherit the notes of the account it replaced.
+- Balances stay exact integers (BigInt) until they are shown, and the terminal shows pesos with their cents, so any total the judge admits
+  can be read and settled. A retired person's balance may only move toward zero, for a new payment and for a corrected one alike; the real
+  balance before and after decides, and a correction that leaves it as it was is allowed.
+- A confirmation is bound to the rows the person saw as well as the book's id and last history number, because a restored copy keeps both
+  and may then hold another history. A save also takes the lock of the household's list of people, reads who may write inside it and
+  names the person and channel in the history.
+- Starting a book is one write under the locks of the ledger and of the kind file, and writes the kind last: a start that stopped halfway is
+  finished by running it again, and a ledger with no started book is never taken. The terminal resolves one household before it creates a
+  folder, refuses a flag without its value, and tells the person when its result could not be shown.
+- Reading a book needs a person the household's list holds. The rows whose identity the book keeps cannot be replaced by `INSERT OR REPLACE`.
+  A receipt is read and written only through plain files and real folders; a JPEG is accepted when its segments chain to a frame header and a
+  scan and it ends at its end marker, a PNG by its chunk checksums, a PDF by its header and end marker.
+
+**GO:** repairs of the review round on the code the captain's choices produced; no decision beyond FC-Entry 119 to 122.
+
+## FC-Entry 124 — the shared book: a ledger that appears whole, a durable write record, settle-up steps that can be saved
+
+**Amends:** FC-Entry 123. Where they differ, this entry rules.
+
+- A start builds the ledger beside its place and moves it in whole, so a start cut short never leaves a file the next try takes for finances.
+  Every destination is judged before the first folder or file exists, and a receipt's folders are judged before they are created.
+- The kind file is read like a receipt (a plain file, never followed, capped); only a missing file means finances. A temporary file is written
+  whole and removed on any failure. A volume that cannot take a sqlite write refuses with a reason and releases the locks; it does not end the process.
+- A start and every save go through the project's write record (`escritura-real.mjs`): the person, the device (`mac` or `app`) and the path
+  are kept there beyond the lock, which disappears when released.
+- A settle-up step is never larger than one payment may be, so the proposed settlement can be saved down to zero. A flag followed by another
+  flag has no value, and a screen that fails while writing is reported as one that could not show the result.
+- `UPDATE OR REPLACE` cannot displace a person, an expense, a payment or a template through a changed id or a link another person holds.
+
+**GO:** repairs of the review round on approved limits; no decision beyond FC-Entry 119 to 122.
+
+## FC-Entry 125 — the shared book: a restart keeps the book, one reading of the household, its own write record
+
+**Amends:** FC-Entry 124. Where they differ, this entry rules.
+
+- Running a start again on a household whose book already started changes nothing in the ledger; it only writes the kind file if that is what is
+  missing. A start that was killed while it held its locks is retried: the locks left by its own earlier try (the book's acts) are retired, those
+  of anyone else are never touched.
+- The four places a book needs (ledger, settings, list of people, data) come from ONE reading of the household pointer, and their parents are judged
+  against the chosen physical root before the first effect.
+- The write record of a start or a save is the chosen household's own, never the code installation's. When the change was made but its note in
+  that record failed, the answer says so apart from a refusal and asks not to repeat it.
+- The test that a volume takes a sqlite write is the project's habitual one, with an option to refuse by reason instead of ending the process;
+  the book has no exemption from the order check. A half-written file is named `.parcial-*`, which a household export leaves out.
+- «Tus datos» carries a populated book with its kind file and receipts; the install's list of people stays where it is.
+
+**GO:** repairs of the review round on the code the captain's choices produced; no decision beyond FC-Entry 119 to 122.
+
+## FC-Entry 126 — the shared book: one household context, and an expense with its receipt visible together
+
+**Amends:** FC-Entry 125. Where they differ, this entry rules. The captain chose to unify these two rules in the household layer.
+
+- Every operation of the book (start, read, simulate, save) opens the household through ONE context (`contextoDelHogar`): the ledger, the kind,
+  the list of people, the write record and the receipts folder, from one reading of the household pointer. Before it reads or writes anything it
+  checks that each of those destinations lies inside the household root the person chose and is reached through no link. A context with no root,
+  or a ledger that is a link to another household's, is refused with nothing read or written. There is no per-operation variant of this check.
+- A receipt takes its own name only together with its expense. A save stages the file under `.parcial-<sha256>.<ext>` (left out of a household
+  export), commits the expense, then gives the file its name. A save cut off between those steps is closed by the next save, under the write
+  lock: a staged receipt whose expense was committed takes its name, one with no expense is removed. If giving the name fails after the commit
+  the answer says the change stands (exit 4) and asks not to repeat it.
+
+## FC-Entry 127 — the shared book: a cut-off receipt publication is closed by the household, not by the next save
+
+**Amends:** FC-Entry 126. Where they differ, this entry rules. FC-Entry 126 said a save cut off between its commit and the receipt's name is
+closed by the next save; that left the expense readable and exportable without its file until someone saved again. The captain's choice was to
+unify recovery with the household's own layer; waiting for a next save was a consequence of how it was first built, not what they chose.
+
+- The closing lives in the household layer (`scripts/lib/recibos-hogar.mjs`) and runs when the household is opened for reading, simulating or
+  saving the book, and before a household export copies anything. It is the household's own write (written down as `hogar`, never as the person
+  who happened to open it) and is not part of an act, so a refused act is never recorded as having closed anything.
+- It deletes a staged receipt only when it is proven useless: the ledger answered and no expense names it, or the expense is committed and the
+  final file already holds the same bytes. If the expense stands and the final name is free, the staged file takes it once its bytes match.
+  Anything else (the ledger cannot be read, the staged file is damaged, another file holds the final name) is kept and the open, the read, the
+  simulation, the save or the export is refused with `recibos-por-verificar`; the only recoverable receipt is never deleted.
+- A failure after the commit (the receipt's name or the write record's note) never turns a saved act into an error: the answer is exit 4,
+  «the change stands, do not repeat it», and the next open finishes the name.
+- The destinations of the book are the ones of the household's chosen generation plus the retained write record of the installation, each
+  reached through no link, a dangling link included.
+
+## FC-Entry 128 — the shared book: recovery under the household's lock, on every first access, for shared books only
+
+**Amends:** FC-Entry 127. Where they differ, this entry rules.
+
+- The closing of a cut-off receipt publication runs under the same household lock as the save it repairs and is judged by the state that is
+  read or written in that lock: a save closes it before judging its act, a read or simulation closes it first and refuses (`escritura-en-curso`)
+  when its snapshot holds an expense whose receipt is still staged, and an export judges it by the fixed copy of the ledger it just made.
+- «Tus datos» (export, and the safety copy before an import) can be the first access after a cut: the lock a dead book writer left behind is
+  cleared by the same rule the book uses (only a dead owner's book lock), never a live or foreign one.
+- Only a shared book is recovered. A household of finances is left as it is; a shared book that cannot be read keeps the refusal. A staged
+  receipt is closed only when its expense names that exact file (hash and path); another path for the same hash is kept and refused.
+- Importing a folder checks, before the copy is activated, that every receipt the ledger names is in the copy, taking a verified staged file
+  of the source when the file is missing and leaving the source as it was; otherwise the copy is refused.
+- The recovery is written once in the household's retained write record as the household's own effect (`hogar`, via `hogar`), with the effect
+  that really happened; when that note fails the answer is its own refusal (`recuperacion-sin-registro`), never «the change was made».
+
+## FC-Entry 129 — the shared book: strict kind and identity, one generation under the lock, a whole copy, and bytes installed as verified
+
+**Amends:** FC-Entry 127 and 128. Where they differ, this entry rules.
+
+- A household is recovered only when its kind file says «libro-compartido» (read strictly, the same reading the book uses) AND its ledger holds a
+  started book. A kind of finances, a missing kind and a kind with no started book are left untouched; an unreadable kind keeps any staged
+  receipt and refuses. The retained write record is checked only for a shared book, never for a normal export of finances.
+- An export checks under its lock, before any effect, that the household is still the generation it chose and, for a shared book, that every
+  destination it opens (ledger, kind, list of people, write record, receipts) is that generation's own and reached by no link.
+- A shared book is handed over only when every receipt its expenses name (hash and exact path) is in the household with those bytes, staged
+  files or not; a copy the importer would refuse is never written. The recovery notes whatever it closed even when a later file fails.
+- The lock of a dead book writer is cleared whole: what the same dead writer holds beside the ledger (the list of people) goes with it, so
+  changing or revoking a role is not blocked after an export. This also runs before the move of an original-layout household to a unit one
+  that an import starts, so the safety copy of the previous household is made there too.
+- A folder source cut off after its commit counts the staged receipt its ledger names as one of its files (summary, bounds, seal, comparison)
+  and installs those verified bytes as a private file (0600); the source stays as it was.
+
+
+## FC-Entry 130 — the shared book: one kind and identity criterion on every path, locks by household resource, a manifest-checked export and a refusal before the destination moves
+
+**Amends:** FC-Entry 127, 128 and 129. Where they differ, this entry rules.
+
+- The importer reads the kind and the book's identity the same way the export and the book do: only a source that declares «libro-compartido» AND
+  holds a started book has its receipts judged, completed from a staged file or refused; finances, or no kind, ignore the book's tables and any
+  staged file; a shared kind with no started book, or a started book under a kind that cannot be read, is refused.
+- A source whose receipts are not all in it, under the exact path and hash its expenses name, is refused when it is inspected, so no confirmation
+  is ever offered for a copy known to be incomplete and the destination is not migrated or backed up for it. The check after the copy stays.
+- A staged receipt is bounded by the receipt limit (10 MiB) when it is inspected and when it is installed; the running total is kept, not recomputed per file.
+- The lock a dead book writer left is cleared by the household's own resources (the ledger, the list of people, the household resource), never
+  because a dead process held a lock elsewhere; another installation's lock is never touched.
+- An unreadable kind refuses an export in every case, staged files or not, and the export reads the kind once. A shared export judges the book's
+  references against the manifest it publishes (path and hash), not against a second reading of each receipt.
+- An export that closed receipts before it failed says so (`datos-recuperacion-parcial`): the household changed and no copy was handed over.
+
+## FC-Entry 131 — the shared book: the declaration that is judged is the one that is installed or published, locks only through checked household resources, and the recovery's effect reaches the person
+
+**Amends:** FC-Entry 130. Where they differ, this entry rules.
+
+- The importer judges the kind from the bytes it sealed with the reading every access uses (at most 4096 bytes, plain JSON), finds the file as the Mac
+  would whatever the case or composition of its name, refuses a kind that cannot be read, and checks the kind of the prepared generation before activating it.
+- A book that cannot list its expenses (the table is missing) is refused, never taken as having no receipts; a receipt the book names above the
+  receipt limit is refused when inspected and when exported, and a staged one is read bounded while it is read.
+- An export reads the kind once under its lock; the closer and the manifest use that declaration, and a declaration that changed before it was
+  archived refuses the copy.
+- Dead book locks are cleared only for a household that declares a shared book and whose every destination was checked physically; a lock
+  reached through a link into another installation is never touched.
+- A failure after the recovery closed receipts, at any later step of an export or of the safety copy before an import, says that the household changed and no copy was
+  handed over; a recovery whose note is missing says so apart. Receipts of a shared book are private files (0600) once installed.
+
+## FC-Entry 132 — the shared book: one declaration read once and judged by the bytes that are sealed, bounded reads, locks only of the writer's checked resources, and an outcome that survives the cleanup
+
+**Amends:** FC-Entry 131. Where they differ, this entry rules.
+
+- The declaration is read once from the source, with the strict reading every access shares, before any other file: the kind it states and its
+  fingerprint come from the same bytes. A finances source never has its book's expense tables read; a receipt or a declaration over its limit (10 MiB, 4096 bytes)
+  is refused by its declared size before it is read, and read with that limit on, in the export as in the import.
+- The file that declares the kind is the one name the volume calls so, for the export, the manifest and the import alike: a second name that folds to
+  it, a stored name that is not exactly `tipo-hogar.json` and a folder in its place are refused wherever the kind is read, before anything is changed.
+- An export reads the kind again right before the first effect its recovery may have; a kind that changed leaves every staged file as it is.
+- A dead writer's locks are cleared only through the ledger, the list of people and the household resource of a household whose destinations were checked physically,
+  never through the other paths a household operation locks.
+- A cleanup that fails never replaces the outcome already decided and never keeps the household's locks; a safety copy that closed receipts before
+  an import and failed says so in terms of the import, not of an export to repeat.
+
+## FC-Entry 133 — the shared book: the declaration's identity in a zip, one cap per file class through the last read, the safety copy's effects until the end and the cleanup's result as its own fact
+
+**Amends:** FC-Entry 132. Where they differ, this entry rules.
+
+- A zip is judged for its declaration like a folder: a directory entry where the declaration belongs, and a row of the list of fingerprints that names it in another case,
+  are refused before the seal, as is a name that is not exactly `config/tipo-hogar.json`; nothing is changed first.
+- Each file class has one size criterion (a declaration 4096 bytes, a shared book's receipt 10 MiB, the rest the general cap) from the declared size to the last read of the
+  export and the import: the folder reader loads in chunks and stops one byte past its cap, and the zip reader receives the same cap.
+- An import that fails after its safety copy keeps what the copy did in its answer: the receipts the recovery closed and the copy itself remain, the household was not replaced.
+- A cleanup or lock release that fails after an export delivered its copy is recorded on the result (`limpieza`, `sinLiberar`) and never replaces it or asks to repeat the export.
+
+## FC-Entry 134 — the shared book: a zip's declaration by every entry, bounded copies and one release that finishes, and the import's result until its last step
+
+**Amends:** FC-Entry 133. Where they differ, this entry rules.
+
+- A zip's declaration is judged by every entry under the one identity the volume gives names: a directory entry, a folder implied by a child, a parent that is not a folder or a name that is not
+  exactly `config/tipo-hogar.json` is refused, and so is a row of the list of fingerprints that names it so, before anything is changed.
+- The cap of a file class holds while the bytes are copied, too: a folder source's receipt is read bounded into the new household instead of copied whole by the system, the zip's entries are read
+  with the same cap, and the common reader holds one buffer of the size the file reports and refuses a file that grows past it by one byte.
+- A lock release that fails on one claim goes on with the others and leaves the failed ones to finish on the next call by their token.
+- An import's closing steps (the source, the prepared folders, the exit hook, the lock) are each tried and none replaces the result: a household that already is the imported one is never
+  reported as unchanged, and what the safety copy did and a pending cleanup stay in the answer with finco's own category.
+
+## FC-Entry 135 — the shared book: a release that never moves a successor's claim, an import whose pending facts reach its answer, and a copy bounded to what was confirmed
+
+**Amends:** FC-Entry 134. Where they differ, this entry rules.
+
+- A claim already taken out of its name whose leftover could not be deleted is retried by deleting that leftover only: a retry never moves the claim that took the path since.
+- An import releases its lock before it disarms the exit hook, as the export does, so a release that failed is still finished when the process ends.
+- A pointer that cannot be read after a change was tried is neither the old household nor the new one: the answer says neither, and the recovery point and its journal stay.
+- What is pending (a temporary folder of the safety copy, a previous generation not removed, a lock not released) joins the result or the error actually returned, with finco's own category and no path.
+- A folder source is copied at no more bytes than its inspection confirmed for each file, so a file that grew or appeared after the seal is refused at its limit; the copy keeps each file's mode whatever the process mask.
+
+## FC-Entry 136 — the shared book: the copy of a folder is made of what was confirmed, in blocks and private, and the import tells the household's state and what is pending apart
+
+**Amends:** FC-Entry 135. Where they differ, this entry rules.
+
+- A folder source is copied file by file, in blocks, at no more bytes than the inspection confirmed for it; a file the inspection never saw is not copied and the folder is refused.
+- A shared book's receipt is written 0600 from its first byte, from a folder or a zip, and compared as private; the source keeps its mode.
+- After a pointer change was tried, the pointer is told against the two households the journal names: the new one is active, the old one is unchanged, and anything else (absent, unknown, unreadable) is
+  indeterminate, so both households and the journal stay and nothing is claimed about which is active. The answer no longer promises that opening finco completes the import.
+- The answer composes the household's state, what the safety copy did and what is pending as separate facts, without paths; an error without a category of its own followed by a failed cleanup keeps its
+  own category and says the cleanup is pending.
+
+## FC-Entry 137 — the shared book: a folder import never carries the source's pointer and fills read-only folders, the safety copy's marks reach the answer, and a restore point is verified where it lives before the old household goes
+
+**Amends:** FC-Entry 136. Where they differ, this entry rules.
+
+- A folder source is imported as data only: the source's own pointer file is not copied into the new household (the importer writes the one it installs), and a file the inspection never saw refuses the folder at
+  once, before it is read. Folders of the new household are created private and take the source's modes at the end, so a source folder that can be read but not written imports; the source is never changed.
+- A failed safety copy, even one that fails with a system error, hands its pending-cleanup mark to the import's answer; the answer says it once. A receipt the safety copy closed is described as belonging to the
+  previous household once the import is active, and to the household that was in use when the pointer cannot be told.
+- The restore point received is moved to the installation's restore points only after its ids were recorded in the import's folder, and it is verified at its destination every time, on the retry too: the previous
+  household is retired only after that check passes. The answer promises a restore point only when one was made.
+
+## FC-Entry 138 — the shared book: the import's journal names the restore point before the household is activated, folder modes come after the last write, and the safety copy's marks are the only source of its facts
+
+**Amends:** FC-Entry 137. Where they differ, this entry rules.
+
+- The journal of the import records the exact id of the restore point finco made (or that no ledger was imported, so none exists) before the new household is activated. Closing and every retry require that same id, move the point to the installation's restore points when it is still in the import's folder, and verify it at its destination; a point that is missing or fails the check keeps both households and the journal, and the answer says the point could not be checked, never that it was received. This replaces the list of published ids of FC-Entry 137.
+- The modes a folder source gives its folders are applied after the importer's last write (the receipt it closes, the ledger's preparation and the record of the import), so a source whose `data` folders are read-only imports; the source is never changed.
+- The safety copy's pending-cleanup facts reach the answer from the marks its failure carries (`limpieza`, `sinLiberar`), never from recognising its sentence: the export called by an import adds no sentence of its own, and an answer that has something to clean never keeps «No se cambió nada» beside it.
+
+## FC-Entry 139 — the shared book: an import journal from before the point's id is finished from the point still in the import's folder, a generation with read-only folders can be retired, and what the answer says about the point and the leftovers is checked when it is said
+
+**Amends:** FC-Entry 138. Where they differ, this entry rules.
+
+- A journal written before it carried the restore point's id is finished from the points still in the import's own folder, each moved and verified at its destination; an empty listing retires nothing unless the import never made a point folder. The journal with the id is flushed to disk, with its folder, before the pointer can change.
+- A generation that stops being the household is removed after its read-only folders are made writable, links never followed, so the modes a folder source gave it never stop the next import from retiring it.
+- The answer says the restore point was kept only when it is found and verifies when the answer is composed; otherwise it says the point could not be checked.
+- A safety copy refused because the book changed tells the person to repeat the import. A refusal that is followed by a cleanup that fails is composed again with the leftover, so «No se cambió nada» never sits beside it.
+- The Mac window's two answers of a recovery that stays pending are exercised by its harness with the real importer, on an invented tree.
+
+
+## FC-Entry 140 — the shared book: one rule closes an import, at its normal close and when a later import finds it unfinished
+
+**Amends:** FC-Entry 137, 138 and 139. Where they differ, this entry rules.
+
+- One function ends an import, whether it runs right after the pointer changed or a later import found the journal: on the new household it moves the as-received restore point to the installation's own and verifies it there, and only then retires the previous generation; on the previous household it retires the new one. Anything that is not certain keeps both generations and the journal.
+- A journal from before it carried the point's id is read from what the import left: exactly one point in its folder is the one, none means «no point» only when the new generation has no ledger, and an absent folder or more than one keeps both households. The id found is written to the journal, durably, before the point moves.
+- A generation is retired only when it is physically an inactive generation of this installation: not the household in force, not a link, and reached through the installation's own generations folder. Otherwise nothing is touched and the journal stays.
+- When the point cannot be checked the answer says only that the journal was kept, never that the point was.
+- A pending closing keeps the Mac window from starting the server on focus, reopening or reload, and never blocks quitting.
+
+## FC-Entry 141 — the shared book: «no point» needs the import's own evidence, every retirement is checked physically, and a closing that happened is said even when its cleanup fails
+
+**Amends:** FC-Entry 140. Where they differ, this entry rules.
+
+- A journal from before the point's id says «no point» only when the import's own record in the new generation declares that the source brought no ledger; a ledger that is merely not found today proves nothing and keeps both households and the journal.
+- The check that a generation is this installation's physical inactive one runs before any permission change or removal, including the cleanup of an import that aborts.
+- Before the restore point moves, the source and the destination are checked to hold no link on their way from the installation.
+- When an earlier import is closed but its folder cannot be removed, the answer says the closing happened and the leftover remains, and the new import does not start.
+- While an import's closing is pending, the window offers no version change that could restart finco.
+
+## FC-Entry 142 — the shared book: the old record is checked as the import's own, the point as a point, and an abort decides like the retry
+
+**Amends:** FC-Entry 141. Where they differ, this entry rules.
+
+- «The source brought no ledger» is read from the import's own record only when it is an ordinary, bounded file of the new generation with the shape the import writes; a ledger that exists now, such as the empty one finco opens a household with, does not veto it.
+- A restore point found for a journal that did not name it is verified where it sits before its id is written to the journal.
+- An import that aborts removes the generation it built only while the pointer is the previous household, the same classification the retry uses; any other pointer keeps both generations and the journal.
+- When an earlier import's own folder cannot be removed, the answer says whether that import was completed, undone, or had changed nothing, and the new import does not start.
+- While an import's closing is pending the go-back is shown unavailable and the install offer asks nothing; quitting stays possible.
+
+## FC-Entry 143 — the shared book: an import ends in one typed outcome that retiring, the journal and the reply all read
+
+**Amends:** FC-Entry 140, 141 and 142. Where they differ, this entry rules. It keeps their guarantees and replaces the several places that each decided on their own.
+
+- One function, `juzgarCierre`, reads the journal, the pointer and the copy once and returns the outcome: `hecha` (the pointer is the imported household and everything the closing needs is shown), `deshecha` (the pointer is the previous household), or `incierta` (anything else, or any doubt). The outcome also says which household is in force (`importado`, `anterior`, `desconocido`) and whether the restore point is `verificado`, `ninguno` or `sin-verificar`.
+- One function, `ejecutarCierre`, acts on that outcome and nothing else: it moves and verifies the point and retires the previous generation for `hecha`, retires the built generation for `deshecha`, and does nothing for `incierta`. It reports whether the removal finished. A step of it that fails turns the outcome into `incierta`.
+- The normal close, the retry of an earlier import and the cleanup of an aborted import call the same pair. An abort never executes `hecha`: an error after the pointer changed leaves the closing to the next import.
+- `incierta` keeps both generations and the journal, and the reply says so plainly. The reply text, the code the Mac window reads, whether the journal folder is removed and the sentence about an earlier import's leftover folder come from the outcome and from nothing else.
+- Evidence for «no point» (the import's own record), the physical check of every generation that is retired and of both ends of the point's move, and the verification of the point before its id is written are parts of the judgement, in one place.
+
+## FC-Entry 144 — the shared book: what the typed outcome says decides the success, the code and the leftover
+
+**Amends:** FC-Entry 143. Where they differ, this entry rules.
+
+- An import is a success only when the closing is `hecha`. A closing that finds the previous household in force is an undone import and fails as such; one that doubts keeps both generations and the journal.
+- Taking a preparation back needs no restore point: when the pointer is the previous household, the judgement is `deshecha` before any point is looked for, so an import that died before it made its point is taken back by the next one.
+- A doubt about the closing, found while the imported household is in force or the previous one, answers with the code that keeps the Mac window closed; a leftover that only has to be removed after the closing was settled answers with the cleanup code and says which way the earlier import was settled. A leftover with no journal says only that it is left.
+- What `ejecutarCierre` retires is checked again, after the point has moved, to be the same inactive generation that was judged; any change turns the outcome into `incierta`.
+- A journal that did not carry the point only offers a candidate: it is verified in the import's folder even when the installation already holds a point of that name.
+- A record that says both that the source had no ledger and that a ledger was migrated is not evidence of «no point».
+
+## FC-Entry 145 — the shared book: a removal needs the same folder and the household that justified it, and recovery is recognised before an install is read as old
+
+**Amends:** FC-Entry 144. Where they differ, this entry rules.
+
+- The generation a closing retires is identified by its physical folder (device and inode), not by its path; it is compared again once the point has moved, and a different folder at the same path turns the outcome into `incierta` and is left as it is.
+- Just before a removal the pointer is read again and must still be the household that justified it (the imported one for `hecha`, the previous one for `deshecha`); otherwise both generations and the journal stay, and what is said comes from that last reading, never from the earlier one.
+- An absent pointer is an old install only when no import left a journal, and an unreadable pointer is never one: with a journal, or when the pointer cannot be read, nothing is migrated and the answer carries the code that keeps the window closed.
+- The lock of a finished importer or writer is not removed by the import (only a shared-book act's own dead lock is, elsewhere): when its owner is dead the answer is a blocked recovery with the same code, not «another process is writing».
+- The household and the point a retry's closing found travel with its refusal, so a later failure to release the lock adds its leftover to them and never replaces them with «tu hogar no se reemplazó».
+
+## FC-Entry 146 — the shared book: a folder found replaced stays refused, the last pointer reading decides, and a preparation that cannot be examined is a recovery
+
+**Amends:** FC-Entry 145. Where they differ, this entry rules.
+
+- A folder found in the place of the generation to retire is written to the journal (`retiroNegado`) and refused by every later attempt: only a person can say which folder was the generation.
+- Which folder is retired is checked physically first; the household in force is read once, last, and must be the one that justified the removal and never the folder about to go. A missing pointer is never taken as a previous household without an id. That same reading is what is reported.
+- One recognition of an import's folder serves the probe and the recovery: not ours, ours without a journal, or ours with one; a folder that cannot be examined is a pending recovery, never an absent journal nor a foreign folder.
+- A household that cannot be opened while an import's journal waits keeps the window closed on the recovery code; without a journal the refusal is the ordinary one.
+- A lock whose owner cannot be read is said as a blocked recovery that could not be checked, not as a finished writer.
+- A retry that is refused answers once, from the household and the point its closing found: which household is in force, that the earlier import is the one left halfway and that this one did not start; a failed release only adds the leftover.
+
+
+## FC-Entry 147 — the shared book: finco never deletes a household on its own; the person deletes the earlier copy with a button
+
+**Amends:** FC-Entry 140 to 146 where they retire, remove or compare a folder to be removed. Where they differ, this entry rules.
+
+- An import, its closing, a retry and an abort delete no generation: both copies of the household stay on the disk. The closing still judges the outcome (`hecha`, `deshecha`, `incierta`), moves and verifies the restore point and keeps the journal on any doubt; it only no longer removes anything.
+- A generation that was built and never opened (an undone or aborted import) stays too, until the person deletes it.
+- The one act that removes a household is «Borrar la copia anterior de mi hogar» in «Tus datos»: it asks for confirmation, takes the household's own exclusion, refuses while an import's journal waits or when the pointer cannot be read, never follows a link, deletes only folders named by an id other than the household in force, and re-reads the pointer before each one.
+- After an import the answer says the earlier household is still saved and that finco does not delete it by itself.
+- The rules of 144 to 146 about the physical identity of a folder to remove, the pointer read last to authorise a removal and the refusal that outlives an attempt had no object once nothing is removed on its own; the checks that remain are those of the button.
+
+## FC-Entry 148 — the shared book: the manual delete is one confirmed copy, for who administers, confined to it, and says what really happened
+
+**Amends:** FC-Entry 147. Where they differ, this entry rules.
+
+- «Borrar la copia anterior de mi hogar» is drawn only for who administers (the captain, or no choice made) and only when a copy exists; a failed read of the copies is said, never taken as zero, and an install without a pointer has none. The window checks the page still draws it before it asks and before it deletes.
+- The person confirms one copy, by its date; `datos borrar-copia <id>` deletes exactly that id under the household's exclusion and refuses (deleting nothing) when the id is no longer a copy, names the household in force or an import's journal waits. Another copy is never deleted for having the same count.
+- The deletion is confined to the confirmed copy: the folder is opened without following a link and compared to its physical identity, nothing crosses to another volume, and a link inside is removed, never followed.
+- What the answer says comes from what was verified: refused before anything went, deleted (with a leftover reservation said apart), left half deleted, or not verifiable; a missing answer is never «no se cambió nada».
+- A closing is given only for a household that can be confirmed: the household named by the id must be usable and the pointer unchanged after the point moved; otherwise the closing is uncertain and the journal stays. A preparation folder that cannot be examined is said as exactly that, with no claim about an earlier import.
+- The shared warning says household copies do not expire and stay until the person deletes them; «Tu hogar cabe» says it does not measure them.
+
+## FC-Entry 149 — the shared book: the oldest copy is offered with its date, a refusal before deleting says so, and the button is drawn only where deleting can work
+
+**Amends:** FC-Entry 148. Where they differ, this entry rules.
+
+- The copy offered is the oldest one, named by the date its folder was created written in words; with an import's journal waiting no copy is offered, because its generations are still in play.
+- A refusal before anything was removed says nothing was deleted (`datos-borrado-rechazado`); only a failure after a first removal says the copy was left half deleted (`datos-borrado-incompleto`).
+- The link is drawn only when a copy exists and the person is who administers; a count that cannot be read is said apart and offers no link. The window checks the link again after the confirmation, before deleting.
+- A household is usable when the household rule that already exists (`raizHogar`) names its folder; the closing uses the same rule.
+- «Tu hogar cabe» adds that it does not count the earlier copy only when a copy exists.

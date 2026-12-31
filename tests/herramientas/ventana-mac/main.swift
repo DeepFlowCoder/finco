@@ -63,7 +63,9 @@ let v = Ventana(servidor: URL(fileURLWithPath: args[2]), apagar: URL(fileURLWith
                 plazoEntrada: plazoEntrada, nombreMarco: nombreMarco, mostrar: false, almacenEfimero: true)
 /// Las respuestas que la persona daría a los diálogos de versión, en orden; cada pregunta se anota.
 var respuestas: [Bool] = []
-v.preguntar = { titulo, cuerpo, _, responder in anotar("preguntas", titulo); anotar("cuerpos", cuerpo); responder(respuestas.isEmpty ? false : respuestas.removeFirst()) }
+/// Runs while a question is open, before it is answered: where the harness changes what the page draws behind the question.
+var mientrasPregunta: (() -> Void)?
+v.preguntar = { titulo, cuerpo, _, responder in anotar("preguntas", titulo); anotar("cuerpos", cuerpo); mientrasPregunta?(); responder(respuestas.isEmpty ? false : respuestas.removeFirst()) }
 v.abrirExterno = { anotar("externos", $0.absoluteString) }
 v.elegirDestino = { nombre in anotar("pidioGuardar", nombre); return carpeta.appendingPathComponent("guardado.pdf") }
 v.elegirOrigen = { anotar("pidioOrigen", "si"); return carpeta.appendingPathComponent("origen.zip") }
@@ -601,6 +603,118 @@ Task { @MainActor in
         registro["avisoIlegible"] = avisos().last ?? ""
         bandera("ilegible", false)
         registro["siguePresente"] = v.web.url?.path == "/registro" && !v.cambiandoVersion
+        // A recovery that stays pending, in its two answers of the REAL importer (see importar-a-medias.mjs): the window says the
+        // importer's own sentence without «No importé tus datos», stays on the «a medias» page, does not reopen finco, and keeps
+        // not reopening it when the person comes back (focus, Dock click, reload) or tries to change version. A failure of any of it ends the run non-zero.
+        var fallos: [String] = []
+        // «Borrar la copia anterior»: the window acts only while its page draws the link that exists for who administers; with
+        // the link gone it says so and runs no program. (The confirmed single-copy deletion itself is the Node suite's.)
+        let antesBC = corridas().count, avisosBC = avisos().count
+        _ = await js("document.querySelector('[data-borrar-copia]')?.remove()")
+        v.borrarCopiaAnterior()
+        _ = await sinTrabajo()
+        let sinEnlaceBien = avisos().count == avisosBC + 1 && (avisos().last ?? "").hasPrefix("Sólo quien administra") && corridas().count == antesBC
+        registro["borrarSinEnlaceBien"] = sinEnlaceBien
+        if !sinEnlaceBien { fallos.append("borrarSinEnlace") }
+        // The button's flow with the link present, against a stand-in for `copias` and `borrar-copia` (the real deletion is the Node suite's):
+        // the question names the first copy and says another stays; «no» runs nothing; a «sí» after the link went while the question was open
+        // runs nothing and leaves one notice; a «sí» with the link runs `borrar-copia` once with the first id and says it was done.
+        bandera("copias-falsas", true)
+        func flujoDelBoton(_ si: Bool, quitandoElEnlace: Bool) async -> (preguntas: [String], cuerpos: [String], corridas: [String], avisos: [String], argumentos: [String]) {
+            // Loading the URL the page already shows keeps «Registro» as the title until the new document replaces the old one, which a
+            // step before may have left without the link: wait for a document that does not carry the mark set on the old one.
+            _ = await js("window.__documentoViejo = true")
+            v.web.load(URLRequest(url: v.urlDe("/registro")!))
+            _ = await esperar { await js("window.__documentoViejo === undefined && document.title") == "Registro" }
+            let p0 = preguntas().count, c0 = cuerpos().count, r0 = corridas().count, a0 = avisos().count, g0 = argumentos().count
+            respuestas = [si]
+            mientrasPregunta = quitandoElEnlace ? { v.web.evaluateJavaScript("document.querySelector('[data-borrar-copia]')?.remove()", completionHandler: nil) } : nil
+            v.borrarCopiaAnterior()
+            _ = await sinTrabajo()
+            mientrasPregunta = nil
+            return (Array(preguntas().dropFirst(p0)), Array(cuerpos().dropFirst(c0)), Array(corridas().dropFirst(r0)), Array(avisos().dropFirst(a0)), Array(argumentos().dropFirst(g0)))
+        }
+        let pregunta = "¿Borrar la copia anterior de tu hogar?"
+        let cancela = await flujoDelBoton(false, quitandoElEnlace: false)
+        let nombraLaPrimera = cancela.cuerpos.first?.contains("3 mar 2026") == true && cancela.cuerpos.first?.contains("Queda otra copia") == true
+        let cancelaBien = cancela.preguntas == [pregunta] && nombraLaPrimera && cancela.corridas.count == 1 && cancela.corridas[0].hasPrefix("sub=copias") && cancela.avisos.isEmpty && cancela.argumentos.isEmpty
+        registro["borrarCancelaBien"] = cancelaBien
+        if !cancelaBien { fallos.append("borrarCancela") }
+        let sinEnlaceAlConfirmar = await flujoDelBoton(true, quitandoElEnlace: true)
+        let sinEnlaceBien2 = sinEnlaceAlConfirmar.preguntas == [pregunta] && sinEnlaceAlConfirmar.corridas.count == 1 && sinEnlaceAlConfirmar.corridas[0].hasPrefix("sub=copias") && sinEnlaceAlConfirmar.avisos.count == 1 && sinEnlaceAlConfirmar.avisos[0].hasPrefix("Sólo quien administra") && sinEnlaceAlConfirmar.argumentos.isEmpty
+        registro["borrarSinEnlaceAlConfirmarBien"] = sinEnlaceBien2
+        if !sinEnlaceBien2 { fallos.append("borrarSinEnlaceAlConfirmar") }
+        let confirma = await flujoDelBoton(true, quitandoElEnlace: false)
+        let confirmaBien = confirma.preguntas == [pregunta] && confirma.corridas.count == 2 && confirma.corridas[0].hasPrefix("sub=copias") && confirma.corridas[1].hasPrefix("sub=borrar-copia") && confirma.argumentos == ["borrar-copia 00000000-0000-4000-8000-0000000000a1"] && confirma.avisos == ["Borré la copia anterior de tu hogar."]
+        registro["borrarConfirmaBien"] = confirmaBien
+        if !confirmaBien { fallos.append("borrarConfirma") }
+        bandera("copias-falsas", false)
+        for (caso, clave) in [("activo", "recuperacionActiva"), ("indeterminado", "recuperacionIndeterminada")] {
+            // Each case starts as a window that never saw a pending closing, with the server up (the harness's stand-in for a new session).
+            v.cierreDeImportacionPendiente = false
+            volver()
+            _ = await cargada("Inicio")
+            v.web.load(URLRequest(url: v.urlDe("/registro")!))
+            _ = await cargada("Registro")
+            let base = v.inicio.map { u -> URL in var c = URLComponents(url: u, resolvingAgainstBaseURL: false)!; c.path = "/"; c.query = nil; return c.url! }!
+            bandera("en-uso", true); bandera("recuperacion-\(caso)", true)
+            let antesR = corridas().count, antesRA = avisos().count
+            respuestas = [true, true]; await clic("imp")
+            _ = await esperar(40) { !v.trabajandoDatos && !v.cambiandoVersion }
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            let aviso = avisos().last ?? ""
+            let corridasDelCaso = Array(corridas().dropFirst(antesR))
+            // The importer's own sentence, as the fake `datos` kept it when it printed it.
+            let impreso = (try? Data(contentsOf: URL(fileURLWithPath: entorno["FC_ESTADO_VERSION"]! + "/salida-recuperacion.json"))).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            let esperado = (impreso?["texto"] as? String) ?? ""
+            // Each case says its own thing: the confirmed activation claims the imported household, the undecided one claims none.
+            let propio = caso == "activo" ? esperado.hasPrefix("El hogar importado está activo") : esperado.hasPrefix("No pude confirmar qué hogar quedó activo.") && !esperado.contains("está activo")
+            var ok = !esperado.isEmpty && propio && avisos().count == antesRA + 1 && aviso == esperado && !aviso.contains("No importé tus datos")
+                && corridasDelCaso == ["sub=inspeccionar servidor-escuchando=si", "sub=importar servidor-escuchando=no"]
+            var tras: [[String: Any]] = []
+            // The state after the import and after each way the person comes back, taken once and judged together: the action
+            // really dispatched, the heading and the detail exactly, the server still down and no second notice.
+            for accion in ["importar", "volver", "dock", "recargar"] {
+                var despachada = true
+                switch accion {
+                case "volver": volver()
+                case "dock": despachada = v.applicationShouldHandleReopen(NSApp, hasVisibleWindows: true)
+                case "recargar": despachada = pulsar("Recargar")
+                default: break
+                }
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                let titulo = await js("document.querySelector('main h1')?.textContent ?? ''")
+                let detalle = await js("document.querySelector('main p')?.textContent ?? ''")
+                let caido = !(await vivo(base))
+                let sinOtroAviso = avisos().count == antesRA + 1
+                tras.append(["accion": accion, "despachada": despachada, "titulo": titulo, "detalle": detalle, "servidorCaido": caido, "avisos": avisos().count - antesRA])
+                ok = ok && despachada && caido && sinOtroAviso && titulo == "Importación por cerrar" && detalle == esperado
+            }
+            // Changing version during the pending closing, with a version offered and a previous one saved: AppKit's own update leaves
+            // «Volver a la versión anterior…» disabled, and forcing it or installing the offer asks no question, shows no notice,
+            // starts no change and no server.
+            try? #"{"estado":"lista","version":"v1.2","actual":"v1.1","puede_volver":true}"#.write(toFile: entorno["FC_ESTADO_VERSION"]! + "/oferta.json", atomically: true, encoding: .utf8)
+            v.buscarVersion()
+            let hayOferta = await esperar(20) { v.oferta?.version == "v1.2" && !v.buscando }
+            let cambiosAntes = (try? String(contentsOf: URL(fileURLWithPath: entorno["FC_ESTADO_VERSION"]! + "/cambiar.log"), encoding: .utf8)) ?? ""
+            let preguntasAntes = preguntas().count, avisosAntes = avisos().count
+            NSApp.mainMenu?.items.forEach { $0.submenu?.update() }
+            let noDisponible = items().first(where: { $0.title == "Volver a la versión anterior…" }).map { !$0.isEnabled } ?? false
+            _ = pulsar("Volver a la versión anterior…")
+            v.instalarOferta()
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            let cambiosDespues = (try? String(contentsOf: URL(fileURLWithPath: entorno["FC_ESTADO_VERSION"]! + "/cambiar.log"), encoding: .utf8)) ?? ""
+            let caidoTrasVolver = !(await vivo(base))
+            let sinPreguntas = preguntas().count == preguntasAntes && avisos().count == avisosAntes
+            tras.append(["accion": "version", "ofertaLista": hayOferta, "menuNoDisponible": noDisponible, "sinPreguntasNiAvisos": sinPreguntas, "cambiosIguales": cambiosAntes == cambiosDespues, "servidorCaido": caidoTrasVolver, "cambiando": v.cambiandoVersion])
+            ok = ok && hayOferta && noDisponible && sinPreguntas && cambiosAntes == cambiosDespues && caidoTrasVolver && !v.cambiandoVersion
+            registro[clave] = ["aviso": aviso, "esperado": esperado, "corridas": corridasDelCaso, "despues": tras] as [String: Any]
+            registro[clave + "Bien"] = ok
+            if !ok { fallos.append(clave) }
+            bandera("recuperacion-\(caso)", false)
+        }
+        registro["recuperacionFallos"] = fallos
+        if !fallos.isEmpty { _ = v.applicationShouldTerminate(NSApp); imprimirYSalir(1) }
         _ = v.applicationShouldTerminate(NSApp)
         imprimirYSalir()
     case "tras-cambio":

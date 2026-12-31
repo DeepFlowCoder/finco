@@ -174,11 +174,13 @@ export function escrituraSegura(dbOrPath) {
 
 
 /** Aborta con un mensaje claro si el volumen no soporta escritura sqlite. */
-export function exigirEscrituraSegura(dbOrPath, quien = "este comando") {
+export function exigirEscrituraSegura(dbOrPath, quien = "este comando", { rechazar = false } = {}) {
   if (typeof dbOrPath === "string") exigirEsquemaDeRuta(dbOrPath);
   else exigirEsquemaCompatible(dbOrPath);
   const r = escrituraSegura(dbOrPath);
   if (r.ok) return;
+  // A caller that holds write locks asks for a refusal it can release them after; ending the process would leave them taken.
+  if (rechazar) throw Object.assign(new Error("volumen-no-apto"), { motivo: "volumen-no-apto" });
   console.error(`${quien}: ABORTA — [volumen-no-apto-para-sqlite] (${r.errstr || r.codigo})`);
   console.error("  sqlite no puede crear su journal acá. Escribir igual dejaría la base a medias.");
   console.error("  Pasa en carpetas montadas o sincronizadas (puentes remotos, Drive, iCloud).");

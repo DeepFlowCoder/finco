@@ -2,9 +2,18 @@
 // data/ultima-importacion.json. Counts and sentences only, never a file name or a value.
 import { readFileSync } from "node:fs";
 import { REGISTRO_DE_IMPORTACION } from "../datos-hogar.mjs";
-import { hogarEnUso } from "../datos-importar.mjs";
+import { copiasDelHogar, hogarEnUso } from "../datos-importar.mjs";
 import { rutaHogar } from "../hogar-unidad.mjs";
 import { comprobarEspacio } from "../volumen-espacio.mjs";
+
+/**
+ * How many earlier households the disk still keeps: a number, or `null` when it could not be read (never taken as zero).
+ * An install without a pointer, or one whose import waits to be closed, offers none: that is a real zero, not a failed read.
+ */
+export function copiasQueQuedan(raiz) {
+  if (!raiz) return null;
+  try { return copiasDelHogar({ raiz }).copias; } catch (e) { return e?.codigo === "hogar-sin-puntero" || e?.codigo === "datos-recuperacion-pendiente" ? 0 : null; }
+}
 
 /** The record of the last import, or `null` when there is none readable with the expected shape. */
 export function leerImportacion(raiz) {

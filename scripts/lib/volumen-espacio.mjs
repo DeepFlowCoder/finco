@@ -74,7 +74,7 @@ function medirData(ctx, partesDeData, soloRetenidas) {
   }
 }
 
-/** What a move would carry: the household's data/, config/ and output/, the entries of the install's data/ that travel with it, and the .zip copies saved before importing. */
+/** What a move would carry: the household's data/, config/ and output/, the entries of the install's data/ that travel with it, and the .zip copies saved before importing. Other generations kept in hogares/ (copies an import left) are not measured: «cabe» promises nothing for them, and the screen says so. */
 function inventario(ctx) {
   const { raiz } = ctx;
   const hogar = relative(raiz, raizHogar(raiz)).split(sep).filter(Boolean);

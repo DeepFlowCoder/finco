@@ -72,7 +72,14 @@ export function leerRegular(ruta, limite = MAXIMO_ARCHIVO, base = null) {
     const st = fstatSync(fd);
     if (!st.isFile()) throw falloDatos("datos-archivo-especial", "Hay algo que no es un archivo común donde debía haber uno. No se cambió nada.");
     if (st.size > limite) throw falloDatos("datos-demasiado-grande", "Un archivo es demasiado grande para tratarlo con seguridad. No se cambió nada.");
-    return readFileSync(fd);
+    // One buffer of the size the descriptor reports; the cap holds while reading: a file that grows after the size check is
+    // refused by one more byte, never loaded whole.
+    const demasiado = () => falloDatos("datos-demasiado-grande", "Un archivo es demasiado grande para tratarlo con seguridad. No se cambió nada.");
+    const bytes = Buffer.allocUnsafe(st.size);
+    let total = 0;
+    for (let n; total < st.size && (n = readSync(fd, bytes, total, st.size - total, null)) > 0;) total += n;
+    if (readSync(fd, Buffer.alloc(1), 0, 1, null) > 0) throw demasiado();
+    return total === st.size ? bytes : bytes.subarray(0, total);
   } finally { closeSync(fd); }
 }
 

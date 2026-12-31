@@ -11,6 +11,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { inventario, tomarHogar } from "./hogar-copia.mjs";
 import { volumeWorkRoot } from "./volumen-estado.mjs";
 import { raizHogar } from "./hogar-unidad.mjs";
+import { cerrarRecibosPendientes, contextoDeHogar, exigirDestinosDelHogar, limiteDeLectura, tipoDeBytes, tipoDeclarado, verificarRecibosDelLibro, MAX_RECIBO_BYTES } from "./recibos-hogar.mjs";
 import { MAXIMO_ARCHIVO, abrirZip, escribirZip } from "./datos-zip.mjs";
 import {
   FORMATO, LIBRO, MANIFIESTO, abrirCopiaDeLibro, archivosIguales, carpetaSincronizada, copiarLibroFijo, exigirCarpetasReales, exigirNombresDeVuelta, exigirTamanos, falloDatos, huellaDeArchivo, huellaDelLibro,
@@ -60,9 +61,9 @@ function CAMBIO() { return falloDatos("datos-cambio-en-curso", "Un archivo cambi
 function DESTINO_CAMBIO() { return falloDatos("datos-destino-cambio", "Esa carpeta ya no es la que aprobaste. No guardo el .zip."); }
 
 /** Reads a household file and checks that it did not change while being read. */
-function leerEstable(p, raiz) {
+function leerEstable(p, raiz, limite = MAXIMO_ARCHIVO) {
   const antes = lstatSync(p);
-  const bytes = leerRegular(p, MAXIMO_ARCHIVO, raiz);
+  const bytes = leerRegular(p, limite, raiz);
   const despues = lstatSync(p);
   if (antes.size !== despues.size || antes.mtimeMs !== despues.mtimeMs || bytes.length !== antes.size) throw CAMBIO();
   return { bytes, st: antes };
@@ -96,7 +97,7 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
   // The approval is for THIS folder: the one at that place now, or the one the caller checked.
   const carpetaDestino = dirname(final), idDestino = statSync(carpetaDestino);
   if (carpetaAprobada && (carpetaAprobada.dev !== idDestino.dev || carpetaAprobada.ino !== idDestino.ino)) throw DESTINO_CAMBIO();
-  let candado = null, desarmar = () => {};
+  let candado = null, desarmar = () => {}, entregado = null, enVuelo = null;
   // finco's own temporary folder (private to this user, 0700): the ledger copies and the clear .zip live only here until published.
   const descarte = mkdtempSync(join(volumeWorkRoot(instalacion, tmpdir()), "finco-exportar-"));
   try {
@@ -105,8 +106,36 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
       catch (e) { throw e.codigo === "carpeta-escritura-en-curso" ? falloDatos("datos-escritura-en-curso", MENSAJE_ESCRITURA) : e; }
     }
     exigirCarpetasReales(raiz);
-
+    // Under the lock, before the first effect: the household is still the generation this export chose and, for a shared book, every
+    // file it will open is that generation's own and reached by no link.
+    if (raizHogar(instalacion) !== raiz) throw CAMBIO();
+    // What the household's recovery closed before a later failure: the copy is not handed over, but "nothing changed" would be false.
+    let recuperado = 0;
+    const pendiente = (e) => {
+      if (e?.motivo === "recuperacion-sin-registro") return falloDatos("datos-recuperacion-sin-registro", "Cerré un recibo del libro compartido pero no pude anotarlo: no se entregó la copia. Repite la exportación.");
+      if (e?.recuperado > 0 || recuperado > 0) return falloDatos("datos-recuperacion-parcial", "Cerré recibos del libro compartido pero no pude terminar: no se entregó la copia. Repite la exportación.");
+      if (e?.motivo === "recibos-por-verificar" || e?.motivo === "hogar-fuera-de-raiz" || e?.motivo === "tipo-de-hogar-ilegible") return falloDatos("datos-recibo-pendiente", "Un recibo del libro compartido quedó a medias y no pude verificarlo. No se exportó nada.");
+      return e;
+    };
+    let compartido = false, declarado = null, propio = null;
+    try {
+      propio = contextoDeHogar(instalacion);
+      declarado = tipoDeclarado(propio.dirConfig);
+      compartido = declarado === "libro-compartido";
+      if (compartido) exigirDestinosDelHogar(propio);
+    } catch (e) { throw pendiente(e); }
     const libro = libroParaExportar(raiz, descarte, ganchos.libro);
+    // A shared book's save cut off between its commit and its receipt's name is closed before any file is listed, judged by the
+    // fixed copy of the ledger this export just made and not by the live one; the whole set of receipts its expenses name must
+    // then be in the household, or nothing is handed over.
+    try {
+      // The declaration is read again right before the first effect the closer may have: a kind that turned to finances while the
+      // ledger was being copied leaves every staged file where it is.
+      if (tipoDeclarado(propio.dirConfig) !== declarado) throw CAMBIO();
+      recuperado = cerrarRecibosPendientes({ base: instalacion, dirDatos: join(raiz, "data"), dirConfig: join(raiz, "config"), completo: true, tipo: declarado, abrir: () => { if (!libro) throw new Error("sin-libro"); return abrirCopiaDeLibro(libro.ruta, { readOnly: true }); } });
+    } catch (e) { throw pendiente(e); }
+    // From here a failure still has to say that the household changed when the recovery closed something.
+    try {
     const lista = listarHogar(raiz, inventario);
     lista.delete(LIBRO);
     // Same bounds and same names as the importer applies, checked BEFORE any file is read: finco never writes a zip it would refuse.
@@ -115,6 +144,7 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
     // First pass: each file's digest, without keeping it. The second pass reads it again when writing and checks it.
     const archivos = [];
     const lecturas = new Map();
+    let viaja = null;
     const poner = (ruta, huella, bytes, leer, modo, mtimeMs) => {
       archivos.push({ ruta, bytes, sha256: huella });
       lecturas.set(ruta, { leer, modo, mtimeMs });
@@ -125,13 +155,28 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
         poner(ruta, huellaDeArchivo(bytes), bytes.length, () => leerRegular(libro.ruta), 0o600, ahora.getTime());
         continue;
       }
-      const { bytes, st } = leerEstable(join(raiz, ruta), raiz);
-      poner(ruta, huellaDeArchivo(bytes), bytes.length, () => leerEstable(join(raiz, ruta), raiz).bytes, st.mode & 0o777, st.mtimeMs);
+      // A shared book's receipt and the declaration are read with their own caps, applied before anything is loaded: the generic cap
+      // is for the household's other files.
+      const limite = limiteDeLectura(ruta, compartido, MAXIMO_ARCHIVO);
+      let leido;
+      try { leido = leerEstable(join(raiz, ruta), raiz, limite); } catch (e) { throw limite !== MAXIMO_ARCHIVO && e?.codigo === "datos-demasiado-grande" ? pendiente(Object.assign(new Error("recibos-por-verificar"), { motivo: "recibos-por-verificar" })) : e; }
+      const { bytes, st } = leido;
+      if (ruta === "config/tipo-hogar.json") viaja = bytes;
+      poner(ruta, huellaDeArchivo(bytes), bytes.length, () => leerEstable(join(raiz, ruta), raiz, limite).bytes, st.mode & 0o777, st.mtimeMs);
     }
     const perfiles = perfilesAprendidos(instalacion);
     if (perfiles) poner("perfiles.json", huellaDeArchivo(perfiles), perfiles.length, () => perfiles, 0o644, ahora.getTime());
     // The total that really travels: a profile that is the app's own does not, and the sizes read are the ones that count.
     exigirTamanos(archivos.map((a) => a.bytes));
+    // The book's references are judged against the very manifest that is published, not against a second reading of each receipt.
+    // The declaration that travels is the one this export judged under the lock; a file that changed since is refused.
+    let tipoQueViaja = null;
+    try { tipoQueViaja = viaja ? tipoDeBytes(viaja) : null; } catch { throw CAMBIO(); }
+    if (tipoQueViaja !== declarado) throw CAMBIO();
+    if (compartido) {
+      const copia = abrirCopiaDeLibro(libro.ruta, { readOnly: true });
+      try { verificarRecibosDelLibro(copia, null, (ruta, sha) => archivos.some((a) => a.ruta === `data/${ruta}` && a.sha256 === sha && a.bytes <= MAX_RECIBO_BYTES)); } catch (e) { throw pendiente(e); } finally { copia.close(); }
+    }
     // A .zip with nothing under data/ could not be imported back: a useless backup is not handed over.
     if (!permitirSinDatos && !archivos.some((a) => a.ruta.startsWith("data/"))) throw falloDatos("datos-nada-que-exportar", "Aún no hay datos que exportar.");
 
@@ -152,14 +197,27 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
     escribirZip(zip, [{ nombre: MANIFIESTO, bytes: textoManifiesto, modo: 0o644, mtimeMs: ahora.getTime() }, ...entradas]);
 
     antesDeRelear();
-    const releido = relerExportado({ zip, raiz, instalacion, libro, manifiesto, textoManifiesto, descarte });
+    const releido = relerExportado({ zip, raiz, instalacion, libro, manifiesto, textoManifiesto, descarte, compartido });
     publicarEnCarpeta({ zip, carpeta: carpetaDestino, id: idDestino, nombre: final.slice(carpetaDestino.length + 1), sincroniza, sincronizada, sinReemplazar, alPaso: ganchos.publicando });
     const bytes = archivos.reduce((s, a) => s + a.bytes, 0);
-    return { ok: true, archivos: archivos.length, bytes, destino: final, sincronizada, igualesAlLibro: releido, texto: archivosIguales(archivos.length, "a tu libro") };
+    // The delivery, what the recovery closed and the cleanup are three facts: the last two are set below, after the copy is out.
+    return (entregado = { ok: true, archivos: archivos.length, bytes, destino: final, sincronizada, igualesAlLibro: releido, texto: archivosIguales(archivos.length, "a tu libro"), recuperado, limpieza: true, sinLiberar: false });
+    } catch (e) { throw recuperado > 0 ? pendiente(e) : e; }
+  } catch (e) { enVuelo = e; throw e;
   } finally {
-    rmSync(descarte, { recursive: true, force: true });
-    desarmar();
-    candado?.liberar();
+    // Neither step may replace the outcome already decided (a delivered copy, or what the recovery closed): a step that fails is
+    // recorded on that outcome as its own fact, and the lock is released before the exit hook is disarmed so a failed release
+    // leaves the hook armed.
+    let limpieza = true, liberado = true;
+    try { rmSync(descarte, { recursive: true, force: true }); } catch { limpieza = false; }
+    try { candado?.liberar(); desarmar(); } catch { liberado = false; }
+    const destinoDelHecho = entregado ?? (enVuelo !== null && typeof enVuelo === "object" ? enVuelo : null);
+    if (destinoDelHecho) {
+      if (!limpieza) destinoDelHecho.limpieza = false;
+      if (!liberado) destinoDelHecho.sinLiberar = true;
+      if (!yaBloqueado && !entregado && (!limpieza || !liberado) && typeof destinoDelHecho.message === "string" && /^(datos|zip|carpeta|hogar|contador)-/.test(destinoDelHecho.codigo ?? "")) destinoDelHecho.message += " Quedó algo temporal de finco sin limpiar.";
+      if (entregado && (!limpieza || !liberado)) entregado.texto += " La copia está entregada; quedó algo temporal de finco sin limpiar: no repitas la exportación.";
+    }
   }
 }
 
@@ -262,7 +320,7 @@ export function publicarEnCarpeta({ zip, carpeta, id, nombre, sincroniza, sincro
  * .zip against its fingerprint, the live inventory (nothing extra, missing or changed, profiles included) and the live
  * ledger, copied again through descriptors: the same file, with the same digest of all its rows. Throws if anything differs.
  */
-function relerExportado({ zip, raiz, instalacion, libro, manifiesto, textoManifiesto, descarte }) {
+function relerExportado({ zip, raiz, instalacion, libro, manifiesto, textoManifiesto, descarte, compartido }) {
   const distinto = () => falloDatos("datos-zip-distinto", "El .zip no quedó igual a tus datos: no lo uses.");
   const z = abrirZip(zip);
   try {
@@ -272,7 +330,7 @@ function relerExportado({ zip, raiz, instalacion, libro, manifiesto, textoManifi
     if (!z.leer(porNombre.get(MANIFIESTO)).equals(textoManifiesto)) throw distinto();
     for (const a of esperados) {
       const e = porNombre.get(a.ruta);
-      if (!e || e.bytes !== a.bytes || huellaDeArchivo(z.leer(e)) !== a.sha256) throw distinto();
+      if (!e || e.bytes !== a.bytes || huellaDeArchivo(z.leer(e, limiteDeLectura(a.ruta, compartido, MAXIMO_ARCHIVO))) !== a.sha256) throw distinto();
     }
     // The live household is unchanged: no file more, none less, none different, byte by byte.
     const vivos = listarHogar(raiz, inventario);
@@ -280,7 +338,7 @@ function relerExportado({ zip, raiz, instalacion, libro, manifiesto, textoManifi
     const enZip = new Map(esperados.filter((a) => a.ruta !== LIBRO && a.ruta !== "perfiles.json").map((a) => [a.ruta, a]));
     if (vivos.size !== enZip.size) throw CAMBIO();
     for (const [ruta, a] of enZip) {
-      if (!vivos.has(ruta) || huellaDeArchivo(leerRegular(join(raiz, ruta), MAXIMO_ARCHIVO, raiz)) !== a.sha256) throw CAMBIO();
+      if (!vivos.has(ruta) || huellaDeArchivo(leerRegular(join(raiz, ruta), limiteDeLectura(ruta, compartido, MAXIMO_ARCHIVO), raiz)) !== a.sha256) throw CAMBIO();
     }
     const perfiles = perfilesAprendidos(instalacion);
     const trae = esperados.find((a) => a.ruta === "perfiles.json");

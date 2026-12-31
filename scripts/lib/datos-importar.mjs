@@ -10,27 +10,30 @@
 // It takes only data/, config/ and output/, minus `excluida` (what stays with THIS installation: phone access, the advisor key
 // and log, restore points, the version records, locks, temporaries); that state is never copied, so it cannot go back in time.
 import { createHash, randomUUID } from "node:crypto";
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, statfsSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, statSync, statfsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
-import { copiarYCotejar, inventario, tomarHogar } from "./hogar-copia.mjs";
+import { copiarYCotejar, inventario, liberarEscritorMuerto, tomarHogar } from "./hogar-copia.mjs";
 import { exportarDatos } from "./datos-exportar.mjs";
+import { MAX_RECIBO_BYTES, leerAcotado, limiteDeLectura, tipoDeBytes, tipoDeclarado, verificarRecibosDelLibro } from "./recibos-hogar.mjs";
 import { MAXIMO_ARCHIVO, MAXIMO_TOTAL, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG, abrirZip } from "./datos-zip.mjs";
 import {
   CARPETAS_DEL_HOGAR, CARPETA_DE_ANTES, FORMATO, LIBRO, MANIFIESTO, REGISTRO_DE_IMPORTACION, abrirCopiaDeLibro, archivosIguales, canonica, carpetaSincronizada, conteosDelLibro, copiarLibroFijo, esLibro,
-  exigirCarpetasReales, excluida, falloDatos, huellaDeArchivo, huellaDelLibro, leerRegular, libroSano, listarHogar, migracionesDelCodigo,
+  exigirCarpetasReales, exigirRutaReal, excluida, falloDatos, huellaDeArchivo, huellaDelLibro, leerRegular, libroSano, listarHogar, migracionesDelCodigo,
   migracionesDelLibro, versionDeFinco,
 } from "./datos-hogar.mjs";
 import { sesionesDeHogar } from "./hogar-disco.mjs";
 import { llavesDeHogar } from "./atajo-disco.mjs";
 import { cambiarPuntero, dirDeGeneracion, leerPuntero, migrarHogar, raizHogar, DIR_GENERACIONES } from "./hogar-unidad.mjs";
-import { dirRetenidaDeInstalacion, volumeWorkRoot } from "./volumen-estado.mjs";
+import { volumeWorkRoot } from "./volumen-estado.mjs";
 import { exigirAppCerrada } from "./version-registro.mjs";
 import { migrate } from "./ledger.mjs";
 import { MIGRACIONES_DEL_CODIGO } from "./guardia-esquema.mjs";
 import { crearPunto, verificarPunto } from "./restauracion-disco.mjs";
 import { podarAntesDeImportar } from "./copias-que-caducan.mjs";
 import { hoyLocal, horaLocal } from "./fecha-local.mjs";
+import { fechaConAnio } from "./fecha-palabras.mjs";
+import { borrarCopia, copiasSobrantes, FALTA_EL_LIBRO, MARCA_PROPIA, cerrarImportacion, ejecutarCierre, escribirDiario, incierta, juzgarCierre, leerDiario } from "./datos-importar-cierre.mjs";
 
 /** The most a source may expand to; a declared size is a claim, so the real reads are bounded again entry by entry. */
 export { MAXIMO_TOTAL };
@@ -118,16 +121,24 @@ function abrirArchivoZip(ruta) {
     }
     const archivos = new Map();
     let manifiesto = null;
+    // A directory entry is dropped from the files, but the declaration's place is judged by every entry and its type, under the one
+    // identity the volume gives names (case, composition, slashes): a directory there, a folder implied by a child, a parent that
+    // is not a folder or a name that is not exactly the declaration's is no «no declaration».
+    let declaracionNoRegular = false;
     for (const e of z.entradas) {
-      if (e.nombre.endsWith("/") || !e.nombre.startsWith(prefijo) || e.nombre.startsWith("__MACOSX/")) continue;
-      const nombre = e.nombre.slice(prefijo.length);
+      if (!e.nombre.startsWith(prefijo) || e.nombre.startsWith("__MACOSX/")) continue;
+      const nombre = e.nombre.slice(prefijo.length), c = canonica(nombre);
+      const tipo = e.modo === null ? (e.dosDir ? S_IFDIR : S_IFREG) : ((e.modo & S_IFMT) || S_IFREG);
+      const carpeta = nombre.endsWith("/") || tipo === S_IFDIR;
+      if ((c === ARCHIVO_TIPO && (carpeta || tipo !== S_IFREG || nombre !== ARCHIVO_TIPO)) || c.startsWith(`${ARCHIVO_TIPO}/`) || (c === "config" && !carpeta)) declaracionNoRegular = true;
+      if (e.nombre.endsWith("/")) continue;
       if (nombre === MANIFIESTO) { manifiesto = leerManifiesto(z.leer(e)); continue; }
       const r = rutaNormal(nombre);
-      if ((delHogar(r) && !excluida(r)) || r === "perfiles.json") archivos.set(r, { bytes: e.bytes, modo: e.modo === null ? 0o600 : e.modo & 0o777, leer: () => z.leer(e) });
+      if ((delHogar(r) && !excluida(r)) || r === "perfiles.json") archivos.set(r, { bytes: e.bytes, modo: e.modo === null ? 0o600 : e.modo & 0o777, leer: (limite) => z.leer(e, limite) });
     }
     // A zip made by finco always carries its list of fingerprints; without it nothing could vouch for the files.
     if (!manifiesto) throw falloDatos("datos-formato-invalido", "Este .zip no trae la lista de huellas de finco (finco-datos.json): no lo importo. No se importó nada.");
-    return { tipo: "zip", manifiesto, archivos, wal: null, cerrar: () => z.cerrar(), ruta, base: null };
+    return { tipo: "zip", manifiesto, archivos, wal: null, declaracionNoRegular, cerrar: () => z.cerrar(), ruta, base: null };
   } catch (e) { z.cerrar(); throw e; }
 }
 
@@ -153,7 +164,7 @@ function abrirCarpeta(ruta) {
       const clave = canonica(rr);
       if (vistos.has(clave)) throw falloDatos("datos-nombre-repetido", "La carpeta repite un nombre de archivo (en esta Mac son el mismo). No se importó nada.");
       vistos.add(clave);
-      archivos.set(esLibro(rr) ? LIBRO : rr, { bytes: statSync(p).size, modo, leer: () => leer(p) });
+      archivos.set(esLibro(rr) ? LIBRO : rr, { bytes: statSync(p).size, modo, leer: (limite) => leer(p, limite) });
     }
   }
   let manifiesto = null;
@@ -166,6 +177,43 @@ function abrirCarpeta(ruta) {
   const lateral = join(base, `${LIBRO}-wal`);
   const wal = existsSync(lateral) && archivos.has(LIBRO) ? leer(lateral) : null;
   return { tipo: manifiesto ? "carpeta-exportada" : "carpeta-finco", manifiesto, archivos, wal, cerrar: () => {}, ruta: base, base };
+}
+
+const RECIBO_PENDIENTE = "Un recibo del libro compartido no está completo en lo que elegiste y no pude verificarlo. No se importó nada.";
+const recibosIncompletos = () => falloDatos("datos-recibo-pendiente", RECIBO_PENDIENTE);
+
+const plegado = (n) => n.normalize("NFC").toLowerCase();
+const ARCHIVO_TIPO = "config/tipo-hogar.json";
+const RECIBO_DEFINITIVO = /^data\/libro\/recibos\/[0-9a-f]{64}\.(pdf|jpg|png)$/;
+
+/**
+ * The kind the source declares: the file is found as the Mac would find it (whatever the case or the composition of its name,
+ * and a folder or a special file in its place counts as a file there) and its bytes, read once with the strict reading every
+ * access shares (at most 4096), are kept in `leidos` for the fingerprint. No file is null; two names that resolve to one file,
+ * a name that is not exactly the declaration's, a size over the limit or anything but plain «finanzas» / «libro-compartido»
+ * is refused.
+ */
+function declaracionDe(fuente, leidos) {
+  const nombres = [...fuente.archivos.keys()].filter((n) => plegado(n) === ARCHIVO_TIPO);
+  if (fuente.declaracionNoRegular) throw recibosIncompletos();
+  // A row of the list that names the declaration in another case is not the declaration the files carry.
+  if (fuente.manifiesto?.archivos.some((a) => (canonica(a.ruta) === ARCHIVO_TIPO && a.ruta !== ARCHIVO_TIPO) || canonica(a.ruta).startsWith(`${ARCHIVO_TIPO}/`))) throw recibosIncompletos();
+  if (fuente.base) {
+    let hay = [];
+    try { hay = readdirSync(join(fuente.base, "config")); } catch (e) { if (e?.code !== "ENOENT") throw recibosIncompletos(); }
+    // A folder that has no listed file under that name (a directory, a special file) is no declaration but not "no file" either.
+    if (hay.filter((n) => plegado(n) === "tipo-hogar.json").length !== nombres.length) throw recibosIncompletos();
+  }
+  if (!nombres.length) return null;
+  if (nombres.length > 1 || nombres[0] !== ARCHIVO_TIPO) throw recibosIncompletos();
+  const f = fuente.archivos.get(ARCHIVO_TIPO);
+  if (f.bytes > 4096) throw recibosIncompletos();
+  try {
+    const bytes = f.leer(4096);
+    const tipo = tipoDeBytes(bytes);
+    leidos.set(ARCHIVO_TIPO, bytes);
+    return tipo;
+  } catch { throw recibosIncompletos(); }
 }
 
 /**
@@ -181,8 +229,15 @@ function cotejarHuellas(fuente) {
     total += f.bytes;
     if (f.bytes > MAXIMO_ARCHIVO || total > MAXIMO_TOTAL) throw falloDatos("datos-demasiado-grande", "Lo que elegiste es demasiado grande para importarlo con seguridad. No se importó nada.");
   }
+  // The declaration is read first and once: the kind it states and its fingerprint come from the same bytes, and what is
+  // read next knows by it whether a file is a receipt of the shared book.
+  const leidos = new Map();
+  fuente.declaracion = declaracionDe(fuente, leidos);
+  const compartido = fuente.declaracion === "libro-compartido";
   for (const [ruta, f] of fuente.archivos) {
-    const bytes = f.leer();
+    const limite = limiteDeLectura(ruta, compartido, MAXIMO_ARCHIVO);
+    if (f.bytes > limite) throw limite === MAXIMO_ARCHIVO ? distinto() : recibosIncompletos();
+    const bytes = leidos.get(ruta) ?? f.leer(limite);
     if (bytes.length !== f.bytes) throw distinto();
     huellas.set(ruta, huellaDeArchivo(bytes));
   }
@@ -198,6 +253,71 @@ function cotejarHuellas(fuente) {
     const ruta = indice.get(clave);
     if (!ruta && excluida(canonica(a.ruta))) continue;
     if (!ruta || fuente.archivos.get(ruta).bytes !== a.bytes || huellas.get(ruta) !== a.sha256) throw distinto();
+  }
+}
+
+
+/**
+ * The receipts the ledger's expenses name, by path and hash, and whether the book has started (its identity row is there).
+ * A started book whose table of expenses is not there cannot list its receipts: that is `sinGastos`, never zero receipts.
+ */
+function libroCompartidoDe(db) {
+  const tiene = (t) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE name = ?").get(t));
+  const iniciado = tiene("lc_libro") && Boolean(db.prepare("SELECT 1 FROM lc_libro").get());
+  if (!tiene("lc_gasto")) return { iniciado, sinGastos: iniciado, recibos: [] };
+  return {
+    iniciado, sinGastos: false,
+    recibos: db.prepare("SELECT DISTINCT recibo_ruta, recibo_sha256 FROM lc_gasto WHERE recibo_sha256 IS NOT NULL OR recibo_ruta IS NOT NULL").all().map((f) => ({ ruta: f.recibo_ruta, sha: f.recibo_sha256 })),
+  };
+}
+
+/**
+ * Whether the source's receipts are the importer's business: only a household that declares «libro-compartido» and holds a
+ * started book whose expenses can be listed. Finances (or no kind) ignore the book's tables and any staged file; a shared kind
+ * with no book behind it or a book that cannot list its expenses is refused here, before anything of the destination is touched.
+ * `tipo` is the declaration judged from the bytes sealed with the fingerprints, for the check of what is installed.
+ */
+function esLibroCompartido(fuente, libro) {
+  const tipo = fuente.declaracion;
+  if (tipo !== "libro-compartido") return { compartido: false, tipo };
+  if (!libro?.iniciado || libro.sinGastos) throw recibosIncompletos();
+  return { compartido: true, tipo };
+}
+
+/**
+ * A folder that a shared-book save cut off after its commit holds the receipt only as `.parcial-<sha256>.<ext>`, which the
+ * folder inventory leaves out. When the ledger names that receipt, its final name is not in the folder and the staged file
+ * hashes to it, the file joins the source under its final name, so the summary, the bounds, the seal and the comparison of the
+ * copy all count it. The source stays as it is; nothing else staged is counted.
+ */
+function incorporarRecibosPendientes(fuente, libro) {
+  if (fuente.tipo === "zip" || fuente.manifiesto) return;
+  fuente.pendientes = new Map();
+  let total = [...fuente.archivos.values()].reduce((n, f) => n + f.bytes, 0);
+  for (const { ruta } of libro.recibos) {
+    const m = /^libro\/recibos\/([0-9a-f]{64})\.(pdf|jpg|png)$/.exec(ruta ?? "");
+    const rel = `data/${ruta}`;
+    if (!m || fuente.archivos.has(rel)) continue;
+    const staged = join(fuente.base, "data", "libro", "recibos", `.parcial-${m[1]}.${m[2]}`);
+    let st;
+    try { st = lstatSync(staged); } catch { continue; }
+    if (!st.isFile()) continue;
+    if (st.size > MAX_RECIBO_BYTES || total + st.size > MAXIMO_TOTAL) throw falloDatos("datos-demasiado-grande", "Lo que elegiste es demasiado grande para importarlo con seguridad. No se importó nada.");
+    let bytes;
+    try { exigirRutaReal(staged, fuente.base); bytes = leerAcotado(staged, MAX_RECIBO_BYTES); } catch { continue; }
+    if (bytes.length !== st.size || huellaDeArchivo(bytes) !== m[1]) continue;
+    total += bytes.length;
+    fuente.archivos.set(rel, { bytes: bytes.length, modo: 0o600, leer: () => { exigirRutaReal(staged, fuente.base); return leerAcotado(staged, MAX_RECIBO_BYTES); } });
+    fuente.huellas.set(rel, m[1]);
+    fuente.pendientes.set(rel, staged);
+  }
+}
+
+/** Every receipt the book names is in the source under exactly that path and with exactly that hash, or the seal is never offered. */
+function exigirRecibosEnLaFuente(fuente, libro) {
+  for (const { ruta, sha } of libro.recibos) {
+    const ext = /^libro\/recibos\/[0-9a-f]{64}\.(pdf|jpg|png)$/.exec(ruta ?? "")?.[1];
+    if (!ext || ruta !== `libro/recibos/${sha}.${ext}` || fuente.huellas.get(`data/${ruta}`) !== sha || !(fuente.archivos.get(`data/${ruta}`)?.bytes <= MAX_RECIBO_BYTES)) throw recibosIncompletos();
   }
 }
 
@@ -219,7 +339,7 @@ function juzgarLibro(fuente, scratch) {
       const m = migracionesDelLibro(db);
       const conocidas = new Set(migracionesDelCodigo());
       if (m.nombres.some((n) => !conocidas.has(n))) throw falloDatos("datos-libro-nuevo", "El libro de ese origen es de una versión de finco más nueva que ésta: actualiza finco y repite. No se importó nada.");
-      return { migraciones: m.n, ultima: m.ultima, numero: m.ultima ? m.ultima.slice(0, 4) : null, pendientes: migracionesDelCodigo().filter((n) => !m.nombres.includes(n)).length, conteos: conteosDelLibro(db), huella: huellaDelLibro(db) };
+      return { migraciones: m.n, ultima: m.ultima, numero: m.ultima ? m.ultima.slice(0, 4) : null, pendientes: migracionesDelCodigo().filter((n) => !m.nombres.includes(n)).length, conteos: conteosDelLibro(db), huella: huellaDelLibro(db), ...(fuente.declaracion === "libro-compartido" ? libroCompartidoDe(db) : { iniciado: false, sinGastos: false, recibos: [] }) };
     } finally { db.close(); }
   } finally { rmSync(descarte, { recursive: true, force: true }); }
 }
@@ -305,9 +425,11 @@ function juzgar({ origen, raiz }) {
   try {
     cotejarHuellas(fuente);
     const libro = juzgarLibro(fuente, volumeWorkRoot(raiz, tmpdir()));
+    const { compartido, tipo } = esLibroCompartido(fuente, libro);
+    if (compartido) { incorporarRecibosPendientes(fuente, libro); exigirRecibosEnLaFuente(fuente, libro); }
     const resumen = resumenDe(fuente, libro);
     const enUso = hogarEnUso(raiz);
-    return { fuente, libro, resumen, enUso, sello: sellar(fuente, enUso, resumen) };
+    return { fuente, libro, compartido, tipo, resumen, enUso, sello: sellar(fuente, enUso, resumen) };
   } catch (e) { fuente.cerrar(); throw e; }
 }
 
@@ -319,12 +441,12 @@ export function inspeccionarOrigen({ origen, raiz }) {
 
 // ── armar, cotejar y cambiar ───────────────────────────────────────────────────────────────────────
 
-function extraer(fuente, hogar) {
+function extraer(fuente, hogar, limiteDe, privado = () => false) {
   for (const [ruta, f] of fuente.archivos) {
     if (ruta === "perfiles.json") continue;
     const destino = join(hogar, ruta);
     mkdirSync(dirname(destino), { recursive: true, mode: 0o700 });
-    writeFileSync(destino, f.leer(), { mode: f.modo & 0o777 || 0o600, flag: "wx" });
+    writeFileSync(destino, f.leer(limiteDe(ruta)), { mode: privado(ruta) ? 0o600 : f.modo & 0o777 || 0o600, flag: "wx" });
   }
 }
 
@@ -337,60 +459,68 @@ function loQueFalta(fuente, raiz) {
   const falta = [];
   if (!hayAparatos(join(raiz, "data", "hogar"))) falta.push("Tus teléfonos: el acceso y los emparejamientos no viajan. Vuelve a emparejarlos en «Aparatos del hogar».");
   if (fuente.archivos.has("perfiles.json")) falta.push("Las reglas de lectura que aprendiste (perfiles.json) vienen en el origen, pero finco no las aplica solo.");
-  if (!fuente.archivos.has(LIBRO)) falta.push("El origen no trae un libro: finco abre con uno vacío.");
+  if (!fuente.archivos.has(LIBRO)) falta.push(FALTA_EL_LIBRO);
   return falta;
 }
 
-const MARCA_PROPIA = "propietario-finco.json";
-const ES_ID = (x) => typeof x === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
-
-/** The journal is written whole (temp + rename), so a present one that does not parse is not ours: nothing is moved or deleted on its word. */
-function leerDiario(prep) {
-  const ruta = join(prep, "diario.json");
-  if (!existsSync(ruta)) return null;
-  let d;
-  try { d = JSON.parse(readFileSync(ruta, "utf8")); } catch { d = null; }
-  if (!ES_ID(d?.nueva) || !(d.anterior === null || ES_ID(d.anterior))) throw falloDatos("datos-diario-invalido", "El diario de una importación anterior no se puede leer.");
-  return d;
-}
+// A folder that cannot be examined is neither an absent journal nor a foreign folder: it is left as it is, and said so without
+// claiming an earlier import that was not identified.
+const sinExaminar = () => Object.assign(falloDatos("datos-recuperacion-pendiente", "No pude examinar la carpeta temporal de una importación anterior: la dejé como estaba y esta importación no empezó. No borres nada de la carpeta de finco y pide ayuda."), { compuesta: true });
+const sinHogarCierto = (raiz) => (preparaciones(raiz) === "sin-examinar" ? sinExaminar() : falloDatos("datos-recuperacion-pendiente", "No pude saber qué hogar está activo, o una importación anterior quedó sin terminar: no cambié nada. No borres nada de la carpeta de finco y pide ayuda."));
 
 /**
- * Moves the as-received restore point, made in the import's own folder, into the installation's live restore points. It runs
- * only after the pointer changed: a failed import leaves no point of a ledger that was never installed and prunes none.
+ * What a `.finco-importar-*` folder is, read one way by the probe and the recovery: `ajena` (no mark of ours, or the mark is a link),
+ * `sin-diario` (ours, nothing to close) or `con-diario`. A folder that cannot be examined throws: it is neither absent nor foreign.
  */
-function publicarPunto(raiz, prep) {
-  const origen = join(prep, "punto", "data", "restauracion");
-  if (!existsSync(origen)) return;
-  const destino = join(dirRetenidaDeInstalacion(raiz, "restauracion"), "restauracion");
-  mkdirSync(destino, { recursive: true, mode: 0o700 });
-  for (const id of readdirSync(origen)) {
-    renameSync(join(origen, id), join(destino, id));
-    verificarPunto({ raizDatos: join(raizHogar(raiz), "data"), id });
-  }
+function reconocerPreparacion(prep) {
+  const existe = (nombre) => {
+    try { return lstatSync(join(prep, nombre)); } catch (e) { if (e?.code === "ENOENT") return null; throw e; }
+  };
+  const marca = existe(MARCA_PROPIA);
+  if (!marca || marca.isSymbolicLink()) return "ajena";
+  return existe("diario.json") ? "con-diario" : "sin-diario";
 }
 
-/**
- * Finishes an import that stopped. The pointer is the only commit point: on the new generation the import happened (the old
- * one goes and the as-received point is kept); on the old one nothing did (the new one goes). Anything else is not ours.
- */
-function terminar(raiz, prep, d) {
-  const actual = leerPuntero(raiz);
-  if (actual !== d.nueva && actual !== d.anterior) throw falloDatos("datos-recuperacion-pendiente", "El hogar actual no es ninguno de los dos de la importación: no borro nada.");
-  if (actual === d.nueva) {
-    publicarPunto(raiz, prep);
-    if (d.anterior !== null) rmSync(dirDeGeneracion(raiz, d.anterior), { recursive: true, force: true });
-  } else rmSync(dirDeGeneracion(raiz, d.nueva), { recursive: true, force: true });
+/** Reads only: what imports left in the work folder: `con-diario` (a journal waits), `sin-examinar` (a folder or the work folder could not be told) or `ninguna`. */
+function preparaciones(raiz) {
+  try {
+    const parent = volumeWorkRoot(raiz, raiz);
+    const hay = readdirSync(parent, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name.startsWith(".finco-importar-"));
+    let dudoso = false;
+    for (const e of hay) {
+      try { if (reconocerPreparacion(join(parent, e.name)) === "con-diario") return "con-diario"; } catch { dudoso = true; }
+    }
+    return dudoso ? "sin-examinar" : "ninguna";
+  } catch { return "sin-examinar"; }
 }
+
+/** A folder that cannot be told counts as a pending journal. */
+const hayDiarioPendiente = (raiz) => preparaciones(raiz) !== "ninguna";
 
 /** An import that a dead process left half done is finished, or taken back, before anything else touches the household. */
 function recuperarPendientes(raiz) {
   const parent = volumeWorkRoot(raiz, raiz);
-  for (const e of readdirSync(parent, { withFileTypes: true })) {
+  let nombres;
+  try { nombres = readdirSync(parent, { withFileTypes: true }); } catch { throw sinExaminar(); }
+  for (const e of nombres) {
     if (!e.isDirectory() || !e.name.startsWith(".finco-importar-")) continue;
     const prep = join(parent, e.name);
-    if (!existsSync(join(prep, MARCA_PROPIA)) || lstatSync(join(prep, MARCA_PROPIA)).isSymbolicLink()) continue;
-    try { const d = leerDiario(prep); if (d) terminar(raiz, prep, d); } catch { throw falloDatos("datos-recuperacion-pendiente", `Una importación anterior quedó a medias y no pude terminarla. Tus datos están a salvo: no borres nada de la carpeta ${e.name} de finco y pide ayuda.`); }
-    rmSync(prep, { recursive: true, force: true });
+    let cierre = null, tipo;
+    try { tipo = reconocerPreparacion(prep); } catch { throw sinExaminar(); }
+    if (tipo === "ajena") continue;
+    try {
+      const d = tipo === "con-diario" ? leerDiario(prep) : null; if (d) { cierre = cerrarImportacion(raiz, prep, d); if (cierre.resultado === "incierta") throw new Error("pendiente"); }
+    } catch {
+      // The household and the point the closing found travel with the refusal, so a later failure cannot rewrite them.
+      const sin = { recuperado: 0, copia: false, temporal: false };
+      throw Object.assign(salidaPublica(falloDatos("datos-recuperacion-pendiente", ""), cierre ?? incierta("desconocido"), sin, { reintento: true }), { cierre: cierre ?? incierta("desconocido") });
+    }
+    // The earlier import is settled by now. What stays of it is said apart, says which way it was settled when the journal still tells,
+    // and this import has not started; a folder with its journal is only removed once the closing is settled.
+    const que = { hecha: "Terminé una importación anterior: el hogar importado está activo", deshecha: "Deshice una importación anterior que no llegó a activarse: tu hogar sigue como estaba" }[cierre?.resultado];
+    const quedo = (resto) => falloDatos("datos-limpieza-pendiente", `${que ? `${que}, pero ${resto}` : "Quedó la carpeta temporal de una importación anterior y no pude borrarla"}. Esta importación no empezó.`);
+    try { rmSync(prep, { recursive: true, force: true }); }
+    catch { throw quedo("no pude borrar su carpeta temporal de finco"); }
   }
 }
 
@@ -418,6 +548,108 @@ function nombreDeRespaldo(carpeta, ahora) {
 }
 
 /**
+ * The safety copy is the export's, but what the person asked for is the import: a refusal of the copy that says what the
+ * household's recovery already changed names the import, never an export to repeat.
+ */
+function delRespaldo(e) {
+  const textos = {
+    "datos-recuperacion-sin-registro": "Cerré un recibo del libro compartido de tu hogar actual pero no pude anotarlo: no se importó nada más. Repite la importación.",
+    "datos-recuperacion-parcial": "Cerré recibos del libro compartido de tu hogar actual pero no pude terminar el respaldo: no se importó nada más. Repite la importación.",
+    "datos-cambio-en-curso": "Tus datos cambiaron mientras guardaba el respaldo: no se importó nada. Repite la importación.",
+    "datos-recibo-pendiente": "Un recibo del libro compartido de tu hogar actual quedó a medias y no pude verificarlo. No se importó nada.",
+  };
+  return textos[e?.codigo] ? falloDatos(e.codigo, textos[e.codigo]) : e;
+}
+
+const PROPIO = /^(datos|zip|carpeta|hogar|contador)-[a-z-]+$/;
+
+/** The facts an import that failed leaves in the household, each its own: what the safety copy did and what is left to clean. */
+function hechosDe({ recuperado, copia, temporal }, estado) {
+  const h = [];
+  // The receipt closed belongs to the household the safety copy was made of: once the import is active, that is the previous one.
+  const de = estado === "activo" ? "del hogar anterior" : estado === "indeterminado" ? "del hogar que estaba en uso" : "del hogar actual";
+  if (recuperado > 0) h.push(`antes cerré ${recuperado} recibo(s) del libro compartido ${de}`);
+  if (copia) h.push("guardé una copia de seguridad");
+  if (temporal) h.push("quedó algo temporal de finco sin limpiar");
+  return h.length > 1 ? `${h.slice(0, -1).join(", ")} y ${h.at(-1)}` : (h[0] ?? "");
+}
+
+/**
+ * What a failed import tells the person, read from the closing's outcome (`cierre`, null when the import never built a generation):
+ * which household is in force (`anterior`: still the current one; `importado`; `desconocido`) and whether the restore point verifies,
+ * and, as separate facts, what the safety copy did and what is left to clean. Only finco's own codes carry their sentence out (the
+ * same set «Tus datos» lets through); no path or system text does.
+ */
+function salidaPublica(e, cierre, efectos, { reintento = false } = {}) {
+  const estado = !cierre || cierre.hogar === "anterior" ? "intacto" : cierre.hogar === "importado" ? "activo" : "indeterminado";
+  const lista = hechosDe(efectos, estado);
+  if (reintento) {
+    // A retry refused: the answer is about the earlier import the journal tells, and says that this one did not start.
+    const quien = estado === "activo" ? "El hogar importado está activo, de una importación anterior que quedó a medias." : "No pude confirmar qué hogar quedó activo tras una importación anterior que quedó a medias.";
+    const punto = cierre?.punto === "sin-verificar" ? "No pude comprobar el punto de restauración recibido. Conservé el diario de esa importación; no lo borres." : cierre?.punto === "verificado" ? "Conservé el punto recibido y su diario; no los borres." : "Conservé el diario de esa importación; no lo borres.";
+    const reintentada = falloDatos("datos-recuperacion-pendiente", `${estado === "intacto" ? "Una importación anterior quedó a medias y no pude terminarla: tu hogar actual no se reemplazó." : quien} Esta importación no empezó. ${punto}`);
+    reintentada.temporalDicho = efectos.temporal;
+    reintentada.compuesta = true;
+    return reintentada;
+  }
+  const dudosa = cierre?.resultado === "incierta";
+  if (estado === "intacto") {
+    const base = PROPIO.test(e?.codigo ?? "") && e.codigo !== "datos-recuperacion-pendiente" ? String(e.message).replace(/\s*No se (cambió|importó) nada\.\s*$/, "") : "La importación se interrumpió.";
+    // A doubt about the closing keeps both generations and the journal: the window stays closed on that code, not on the reason.
+    const codigo = dudosa ? "datos-recuperacion-pendiente" : PROPIO.test(e?.codigo ?? "") ? e.codigo : "datos-importacion-interrumpida";
+    const salida = falloDatos(codigo, `${base.trim()} Tu hogar actual no se reemplazó${lista ? `, pero ${lista}` : ""}.${dudosa ? " Conservé el diario de la importación; no lo borres." : ""}`);
+    salida.temporalDicho = efectos.temporal;
+    salida.compuesta = true;
+    return salida;
+  }
+  const inicio = estado === "activo"
+    ? (e?.codigo === "datos-recuperacion-pendiente" ? "El hogar importado está activo." : "El hogar importado está activo, pero no pude terminar de cerrar la importación.")
+    : "No pude confirmar qué hogar quedó activo.";
+  const activo = falloDatos("datos-recuperacion-pendiente", `${inicio}${lista ? ` Además: ${lista}.` : ""} ${cierre?.punto === "sin-verificar" ? "No pude comprobar el punto de restauración recibido. Conservé el diario de la importación; no lo borres." : cierre?.punto === "verificado" ? "Conservé el punto recibido y su diario; no los borres." : "Conservé el diario de la importación; no lo borres."}`);
+  activo.temporalDicho = efectos.temporal;
+  activo.compuesta = true;
+  return activo;
+}
+
+/**
+ * The copies an import left besides the household in force, oldest first by the day the folder was created, each with that day in
+ * words. Reads only: a failure to read is an error, never a count of zero, and while an import's journal waits there is none to
+ * offer, because deleting one would be refused after the confirmation.
+ */
+export function copiasDelHogar({ raiz }) {
+  raiz = realpathSync(raiz);
+  if (hayDiarioPendiente(raiz)) throw falloDatos("datos-recuperacion-pendiente", "Hay una importación sin terminar de cerrar: no se puede borrar ninguna copia hasta que se atienda.");
+  const creada = (ruta) => { const t = lstatSync(ruta); return t.birthtimeMs > 0 ? t.birthtime : t.mtime; };
+  const copias = copiasSobrantes(raiz).map(({ id, ruta }) => ({ id, t: creada(ruta) })).sort((x, y) => x.t - y.t || x.id.localeCompare(y.id))
+    .map(({ id, t }) => ({ id, fecha: fechaConAnio(hoyLocal(t)) }));
+  return { ok: true, copias: copias.length, lista: copias };
+}
+
+/**
+ * The person confirmed one copy and asked to delete it: the only way a household is ever removed. It takes the household's own
+ * exclusion, so no import runs meanwhile. What happened is told as separate facts: refused before anything went, deleted and the
+ * lock could not be released (`limpieza: false`), or the copy left half deleted.
+ */
+export function borrarCopiaAnterior({ raiz, id }) {
+  raiz = realpathSync(raiz);
+  let candado = null, desarmar = () => {};
+  try { ({ candado, desarmar } = tomarHogar([raiz], "datos.borrar-copia", { restauracion: false })); }
+  catch (e) {
+    if (e.codigo !== "carpeta-escritura-en-curso") throw e;
+    throw falloDatos("datos-escritura-en-curso", "Otro proceso está escribiendo tus datos: espera a que termine y repite. No se borró nada.");
+  }
+  let resultado = null, error = null;
+  try { resultado = borrarCopia(raiz, id, () => hayDiarioPendiente(raiz)); } catch (e) { error = e; }
+  let sinLiberar = false;
+  try { candado.liberar(); desarmar(); } catch { sinLiberar = true; }
+  if (error) {
+    if (sinLiberar) error.message += " Quedó algo temporal de finco sin limpiar.";
+    throw error;
+  }
+  return sinLiberar ? { ...resultado, limpieza: false, texto: "Borré la copia. Quedó algo temporal de finco sin limpiar: no repitas el borrado." } : { ...resultado, limpieza: true };
+}
+
+/**
  * Imports `origen` into `raiz`, if what is judged now is what the person confirmed (`sello`). With data in use, it first
  * saves a new .zip in `antes-de-importar/`. Returns `{archivos, bytes, texto, migrado, antes, falta}`. `ganchos` exists
  * for tests: `alCambiar(step)` runs just before the pointer changes (`antes-del-puntero`) and just after (`puntero`), `renombrar` replaces `renameSync` for the pointer,
@@ -429,23 +661,43 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
   catch (e) { throw falloDatos("datos-app-abierta", e.codigo === "version-cierra-app-local" ? "finco sigue abierto: ciérralo antes de importar." : "No pude comprobar que finco esté cerrado: no importo."); }
   if (typeof sello !== "string" || !/^[0-9a-f]{64}$/.test(sello)) throw falloDatos("datos-sin-confirmacion", "Falta la confirmación de lo que se va a importar. No se importó nada.");
   let candado = null, desarmar = () => {}, fuente = null, prep = null, conservar = false, hogar = null, nueva = null;
+  // `error`: the one thrown, so a closing step that fails can still reach it.
+  let error = null, pendiente = false, diarioEscrito = null, cierre = null;
+  // What the safety copy already did to the household: it stays true until the import's own result, whatever fails after it.
+  const efectos = { recuperado: 0, copia: false, temporal: false, punto: false };
+  let resultado = null;
   const renombrar = ganchos.renombrar ?? renameSync;
   try {
     // An install that still keeps its household in the three folders becomes one unit first (it renames, never copies, and
     // takes its own locks), so every import replaces the household with one change of the pointer. It does so only once the
     // seal and the space passed: a refused import must not leave a pointer behind, because finco will not go back to a version
     // from before the unit once there is one.
-    if (!leerPuntero(raiz)) {
+    let puntero;
+    // A pointer that cannot be read is a recovery only when an import left a journal; otherwise the person is told why in the household's own words.
+    try { puntero = leerPuntero(raiz); } catch (e) { throw hayDiarioPendiente(raiz) ? sinHogarCierto(raiz) : e; }
+    if (!puntero) {
+      // An absent pointer is an old install only when no import left a journal: with one, which household is in force is not known
+      // and nothing is migrated, because the move would create and activate another generation.
+      if (hayDiarioPendiente(raiz)) throw sinHogarCierto(raiz);
       const previo = juzgar({ origen, raiz });
       try {
         if (previo.sello !== sello) throw falloDatos("datos-cambio-origen", "Lo que elegiste, o lo que ya tienes en finco, cambió desde que lo viste: vuelve a elegirlo. No se importó nada.");
         exigirEspacio(raiz, previo.resumen, previo.enUso);
       } finally { previo.fuente.cerrar(); }
+      // A shared-book save killed halfway holds locks the move would otherwise wait on: only that act's own, dead-owner ones go.
+      liberarEscritorMuerto([raiz]);
       migrarHogar(raiz);
     }
     // One exclusion from the first look to the swap: the zip of what exists, the copy and the replacement see one household.
     try { ({ candado, desarmar } = tomarHogar([raiz], "datos.importar", { restauracion: false })); }
-    catch (e) { throw e.codigo === "carpeta-escritura-en-curso" ? falloDatos("datos-escritura-en-curso", "Otro proceso está escribiendo tus datos: espera a que termine y repite.") : e; }
+    catch (e) {
+      // A household that cannot be opened while an import's journal waits (a pointer naming a missing generation) is a recovery that
+      // is pending, not an ordinary refusal: the window must not try to reopen finco.
+      if (e.codigo !== "carpeta-escritura-en-curso") throw hayDiarioPendiente(raiz) ? sinHogarCierto(raiz) : e;
+      // The lock of a writer whose owner cannot be read is not removed here (only a shared-book act's own is, elsewhere): its journal cannot
+      // be reached, so the window stays closed on the recovery code instead of saying another process is writing.
+      throw e.huerfano ? falloDatos("datos-recuperacion-pendiente", "Quedó bloqueada una escritura anterior de la que no pude comprobar si sigue en marcha: no toqué nada. No borres nada de la carpeta de finco y pide ayuda.") : falloDatos("datos-escritura-en-curso", "Otro proceso está escribiendo tus datos: espera a que termine y repite.");
+    }
     recuperarPendientes(raiz);
     exigirCarpetasReales(raizHogar(raiz));
     const j = juzgar({ origen, raiz });
@@ -461,7 +713,18 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
       const dueno = lstatSync(carpeta);
       if (dueno.isSymbolicLink() || !dueno.isDirectory()) throw falloDatos("datos-enlace", "La carpeta de respaldos es un enlace: no guardo ahí. No se cambió nada.");
       chmodSync(carpeta, 0o700);
-      antes = (await exportarDatos({ raiz, destino: join(carpeta, nombreDeRespaldo(carpeta, ahora)), ahora, yaBloqueado: true, sinReemplazar: true, sincroniza: sinNube, permitirSinDatos: true, carpetaAprobada: dueno, ganchos: ganchos.respaldo })).destino;
+      try {
+        const r = await exportarDatos({ raiz, destino: join(carpeta, nombreDeRespaldo(carpeta, ahora)), ahora, yaBloqueado: true, sinReemplazar: true, sincroniza: sinNube, permitirSinDatos: true, carpetaAprobada: dueno, ganchos: ganchos.respaldo });
+        antes = r.destino;
+        efectos.recuperado = r.recuperado ?? 0;
+        efectos.temporal = r.limpieza === false || r.sinLiberar === true;
+      }
+      catch (e) {
+        // What the export's cleanup left is a fact of this household, whatever the import says about the failure itself.
+        efectos.temporal ||= e?.limpieza === false || e?.sinLiberar === true;
+        throw delRespaldo(e);
+      }
+      efectos.copia = true;
       // Pruning is housekeeping: a failure to remove an old copy must not undo an import that is safe to run.
       try { podarAntesDeImportar({ carpeta, conservar: antes }); } catch { /* the copies stay until the next import */ }
     }
@@ -473,29 +736,57 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     hogar = dirDeGeneracion(raiz, nueva);
     const diario = { anterior: leerPuntero(raiz), nueva };
     // The journal exists before the generation does, so a process that dies while building it leaves a way to take it away.
-    writeFileSync(join(prep, "diario.tmp"), `${JSON.stringify(diario)}\n`, { mode: 0o600 });
-    renameSync(join(prep, "diario.tmp"), join(prep, "diario.json"));
+    escribirDiario(prep, diario);
+    diarioEscrito = diario;
     mkdirSync(join(raiz, DIR_GENERACIONES), { recursive: true, mode: 0o700 });
     mkdirSync(hogar, { mode: 0o700 });
 
     // 1 · stage: every file of the source lands in the new folder and is compared with the digest that was judged.
-    if (fuente.tipo === "zip") extraer(fuente, hogar);
+    // A shared book's receipt is private from its first byte, whatever mode its source has.
+    let aplicarModos = () => {};
+    const privadoDe = (ruta) => j.compartido && RECIBO_DEFINITIVO.test(ruta);
+    if (fuente.tipo === "zip") extraer(fuente, hogar, (ruta) => limiteDeLectura(ruta, j.compartido, MAXIMO_ARCHIVO), privadoDe);
     else {
       const nombres = CARPETAS_DEL_HOGAR.filter((n) => existsSync(join(fuente.base, n)));
-      copiarYCotejar(fuente.base, hogar, nombres, excluida);
+      // What is copied is what was confirmed: each file at no more bytes than its inspection saw, in blocks, and a file the inspection
+      // never saw is not copied at all (the comparison then refuses the folder).
+      aplicarModos = copiarYCotejar(fuente.base, hogar, nombres, excluida, (ruta) => {
+        const visto = fuente.archivos.get(esLibro(ruta) ? LIBRO : ruta)?.bytes;
+        return visto === undefined ? null : Math.min(limiteDeLectura(ruta, j.compartido, MAXIMO_ARCHIVO), visto);
+      }, privadoDe).aplicarModos;
     }
     // A generation holds all three folders, even the ones the source did not bring.
     for (const n of CARPETAS_DEL_HOGAR) mkdirSync(join(hogar, n), { recursive: true, mode: 0o700 });
+    ganchos.alInstalar?.();
+    // A receipt that was only staged in the source is installed from the bytes read and verified here, as a private file.
+    for (const [rel, staged] of fuente.pendientes ?? []) {
+      let bytes;
+      try { exigirRutaReal(staged, fuente.base); bytes = leerAcotado(staged, MAX_RECIBO_BYTES); } catch { throw falloDatos("datos-no-coincide", "La copia no quedó igual al origen: no la uso. No se cambió nada."); }
+      if (huellaDeArchivo(bytes) !== fuente.huellas.get(rel)) throw falloDatos("datos-no-coincide", "La copia no quedó igual al origen: no la uso. No se cambió nada.");
+      mkdirSync(dirname(join(hogar, rel)), { recursive: true, mode: 0o700 });
+      writeFileSync(join(hogar, rel), bytes, { flag: "wx", mode: 0o600 });
+    }
     const preparados = listarHogar(hogar, inventario);
     const esperados = [...fuente.archivos.keys()].filter((r) => r !== "perfiles.json");
     if (preparados.size !== esperados.length) throw falloDatos("datos-no-coincide", "La copia no quedó igual al origen: no la uso. No se cambió nada.");
     for (const ruta of esperados) {
       const p = join(hogar, ruta);
-      if (!existsSync(p) || huellaDeArchivo(leerRegular(p)) !== fuente.huellas.get(ruta)) throw falloDatos("datos-no-coincide", "La copia no quedó igual al origen: no la uso. No se cambió nada.");
+      if (!existsSync(p) || huellaDeArchivo(leerRegular(p, limiteDeLectura(ruta, j.compartido, MAXIMO_ARCHIVO))) !== fuente.huellas.get(ruta)) throw falloDatos("datos-no-coincide", "La copia no quedó igual al origen: no la uso. No se cambió nada.");
+    }
+    // What is installed says what was judged: the kind of the prepared generation, read by the reader every access uses, is the
+    // source's; and a shared book's receipts are private files whatever mode they came with.
+    let instalado;
+    try { instalado = tipoDeclarado(join(hogar, "config")); } catch { throw falloDatos("datos-no-coincide", "La copia no quedó igual al origen: no la uso. No se cambió nada."); }
+    if (instalado !== j.tipo) throw falloDatos("datos-no-coincide", "La copia no quedó igual al origen: no la uso. No se cambió nada.");
+    if (j.compartido) {
+      for (const ruta of esperados.filter((r) => /^data\/libro\/recibos\/[0-9a-f]{64}\.(pdf|jpg|png)$/.test(r))) {
+        chmodSync(join(hogar, ruta), 0o600);
+        if ((statSync(join(hogar, ruta)).mode & 0o777) !== 0o600) throw falloDatos("datos-no-coincide", "La copia no quedó igual al origen: no la uso. No se cambió nada.");
+      }
     }
 
     // 2 · the ledger: its write-ahead log is consolidated, and the one to install is healthy, complete and up to date
-    let migrado = null;
+    let migrado = null, puntoId = null;
     const ledgerNuevo = join(hogar, LIBRO);
     if (existsSync(ledgerNuevo)) {
       if (fuente.wal) writeFileSync(`${ledgerNuevo}-wal`, fuente.wal, { mode: 0o600 });
@@ -512,6 +803,9 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
       copyFileSync(ledgerNuevo, recibido);
       const punto = await crearPunto({ raizDatos: join(prep, "punto", "data"), motivo: "manual", ahora });
       verificarPunto({ raizDatos: join(prep, "punto", "data"), id: punto.id });
+      efectos.punto = true;
+      puntoId = punto.id;
+      efectos.puntoId = punto.id;
       const d = abrirCopiaDeLibro(ledgerNuevo);
       try {
         const m = migracionesDelLibro(d);
@@ -529,6 +823,12 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
           throw falloDatos("datos-libro-invalido", "El libro que se instalaría no pasa la comprobación. No se cambió nada.");
         }
       } finally { d.close(); }
+      // The ledger names every receipt by hash and path: each must be in the copy with those bytes, or the copy is not activated.
+      const r = abrirCopiaDeLibro(ledgerNuevo, { readOnly: true });
+      try { if (j.compartido) verificarRecibosDelLibro(r, join(hogar, "data")); } catch (e) {
+        if (e?.motivo === "recibos-por-verificar") throw recibosIncompletos();
+        throw e;
+      } finally { r.close(); }
     }
 
     // 3 · the record of what happened, which the app shows on opening
@@ -539,28 +839,53 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     };
     mkdirSync(dirname(join(hogar, REGISTRO_DE_IMPORTACION)), { recursive: true, mode: 0o700 });
     writeFileSync(join(hogar, REGISTRO_DE_IMPORTACION), `${JSON.stringify(registro, null, 2)}\n`, { mode: 0o600 });
+    // The source's folder modes go on only now: the rescued receipt, the ledger's log and this record were all written into folders that may be read-only at the source.
+    aplicarModos();
 
-    // 4 · commit: the pointer is the one change. A failure before it removes the new generation; after it nothing is undone.
+    // The journal names the point the closing must find, or that there is none, before the pointer can change.
+    escribirDiario(prep, { ...diario, punto: puntoId });
+    // 4 · commit: the pointer is the one change. After it nothing is undone.
     try {
       ganchos.alCambiar?.("antes-del-puntero");
       cambiarPuntero(raiz, nueva, renombrar);
     } catch (e) {
-      if (leerPuntero(raiz) !== nueva) throw e.codigo ? e : falloDatos("datos-cambio-fallido", "No pude cambiar el hogar: dejé tus datos como estaban.");
+      // What the failure left is judged once, by the closing, in the catch below.
+      throw e?.codigo ? e : falloDatos("datos-cambio-fallido", "No pude cambiar el hogar: dejé tus datos como estaban.");
     }
     ganchos.alCambiar?.("puntero");
-    const diarioHecho = leerDiario(prep);
-    try { publicarPunto(raiz, prep); }
-    catch { conservar = true; throw falloDatos("datos-recuperacion-pendiente", "El hogar importado está activo. Conservé el punto recibido y su diario para completar la restauración."); }
-    try { if (diarioHecho.anterior !== null) rmSync(dirDeGeneracion(raiz, diarioHecho.anterior), { recursive: true, force: true }); }
-    catch { conservar = true; }
+    // The same decision a later import runs on a journal it finds; a doubt keeps both generations and the journal.
+    cierre = cerrarImportacion(raiz, prep, { anterior: diario.anterior, nueva, punto: puntoId });
+    // Only a finished closing is a success: an undone one or a doubt is the failure the catch below says in its own words.
+    if (cierre.resultado === "incierta") throw falloDatos("datos-recuperacion-pendiente", "La importación no terminó de cerrarse.");
+    if (cierre.resultado === "deshecha") throw falloDatos("datos-cambio-fallido", "No pude cambiar el hogar: dejé tus datos como estaban.");
     const sujeto = fuente.tipo === "zip" ? "al .zip" : "a la carpeta";
-    return { ok: true, archivos: resumen.archivos, bytes: resumen.bytes, texto: archivosIguales(resumen.archivos, sujeto), migrado, antes, falta };
+    return (resultado = { ok: true, archivos: resumen.archivos, bytes: resumen.bytes, texto: archivosIguales(resumen.archivos, sujeto), migrado, antes, falta, limpieza: true, copiaAnterior: diario.anterior !== null });
+  } catch (e) {
+    // The closing's outcome says what became of the household. No generation is deleted: an abort leaves the built one on the disk,
+    // an imported household found in force is left for the next import to close, and a doubt keeps the journal.
+    if (diarioEscrito && !cierre) {
+      try {
+        const d = { ...diarioEscrito, punto: efectos.puntoId ?? null };
+        const c = juzgarCierre(raiz, prep, d);
+        cierre = c.resultado === "hecha" ? { ...c, resultado: "incierta" } : ejecutarCierre(raiz, prep, d, c);
+      } catch (x) { cierre = incierta("desconocido"); }
+    }
+    if (cierre?.resultado === "incierta") conservar = true;
+    throw error = (cierre && (cierre.hogar !== "anterior" || cierre.resultado === "incierta")) || efectos.recuperado > 0 || efectos.copia || efectos.temporal ? salidaPublica(e, cierre, efectos) : e;
   } finally {
-    fuente?.cerrar();
-    // A generation that was built and never became the household goes with the import that built it.
-    try { if (hogar && !conservar && leerPuntero(raiz) !== nueva) rmSync(hogar, { recursive: true, force: true }); } catch { conservar = true; }
-    if (prep && !conservar) rmSync(prep, { recursive: true, force: true });
-    desarmar();
-    candado?.liberar();
+    // Each closing step is its own: one that fails neither replaces the outcome already decided nor skips the next, and the lock
+    // is the last to go.
+    try { fuente?.cerrar(); } catch { pendiente = true; }
+    // The preparation folder goes unless the closing is left for a later import; the generation it built stays.
+    try { if (prep && !conservar) rmSync(prep, { recursive: true, force: true }); } catch { pendiente = true; }
+    // The exit hook stays armed until the claim is really released, so a release that failed is still retried when the process ends.
+    try { candado?.liberar(); desarmar(); } catch { pendiente = true; }
+    if (resultado && (pendiente || efectos.temporal)) { resultado.limpieza = false; resultado.texto += " El hogar importado está activo; quedó algo temporal de finco sin limpiar."; }
+    else if (error && (pendiente || efectos.temporal) && !error.temporalDicho) {
+      // An answer already composed from the household's state only gains the leftover; a plain refusal is composed again with it, so
+      // its «No se cambió nada» never sits beside what was left to clean.
+      if (error.compuesta) error.message += " Quedó algo temporal de finco sin limpiar.";
+      else throw salidaPublica(error, error.cierre ?? null, { ...efectos, temporal: true });
+    }
   }
 }
