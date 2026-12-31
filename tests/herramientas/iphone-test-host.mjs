@@ -35,8 +35,8 @@
 //   /signout                { refused, held }, how many «Salir» the stand-in refused, and whether one waits
 //   /probe/hold             the next session check waits at the stand-in, before the door sees it
 //   /probe/release          it goes on to the door and its answer to the app: { delivered }
-//   /probe                  { probes, delivered }, the session checks that reached the stand-in and the held ones
-//                           whose answer reached the app
+//   /probe                  { probes, delivered, pages }, the app's session checks that reached the stand-in, the held
+//                           ones whose answer reached the app, and the pages' own fetches of the same path, the manifest
 //   /lab/on, /lab/off       the stand-in answers «Tus tarjetas» with an invented page (a dialog, a page that navigates by
 //                           itself, a link to an invented address) and the session check with a redirect, so the
 //                           journey sees those boundaries without changing a page of the household: { lab }. Turning
@@ -193,7 +193,7 @@ const tailscale = (() => {
   let server = null;
   const sockets = new Set();
   const held = new Set();
-  const counts = { posted: 0, delivered: 0, followed: 0, redirected: 0, refused: 0, probes: 0, probesDelivered: 0, uploads: 0 };
+  const counts = { posted: 0, delivered: 0, followed: 0, redirected: 0, refused: 0, probes: 0, probesDelivered: 0, pageManifests: 0, uploads: 0 };
   const switches = { lab: false, refuseSignOut: false, holdEntry: false, holdProbe: false, holdSignOut: false };
   // The answer to «Entrar», and the session check and «Salir» the journey holds, until it releases them.
   let heldEntry = null;
@@ -237,7 +237,11 @@ const tailscale = (() => {
   const forward = (req, res) => {
     if (mode === "hang") { held.add(res); req.resume(); return; }
     const path = req.url.split("?")[0];
-    if (req.method === "GET" && path === IPHONE_APP.probe) counts.probes++;
+    // The session check's path is the door's manifest, which every door page links and WebKit fetches for it: only
+    // the app's own request, which CFNetwork sends without WebKit's user agent, is a session check.
+    const check = req.method === "GET" && path === IPHONE_APP.probe && !/AppleWebKit/.test(req.headers["user-agent"] ?? "");
+    if (check) counts.probes++;
+    else if (req.method === "GET" && path === IPHONE_APP.probe) counts.pageManifests++;
     if (req.method === "POST" && path === RUTAS.estadosRecibirGuardar) counts.uploads++;
     if (path === REDIRECT_TARGET) {
       counts.followed++;
@@ -245,7 +249,7 @@ const tailscale = (() => {
       res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
       return res.end("{}");
     }
-    if (switches.lab && req.method === "GET" && path === IPHONE_APP.probe) {
+    if (switches.lab && check) {
       req.resume();
       res.writeHead(302, { location: `http://${NOMBRE_SINT}:${PORT}${REDIRECT_TARGET}` });
       res.end();
@@ -271,7 +275,7 @@ const tailscale = (() => {
       switches.holdEntry = false;
       return pass(req, res, path, { hold: true });
     }
-    if (switches.holdProbe && req.method === "GET" && path === IPHONE_APP.probe) {
+    if (switches.holdProbe && check) {
       switches.holdProbe = false;
       heldProbe = { req, res, path };
       return;
@@ -492,7 +496,7 @@ const ROUTES = {
   "/signout": () => ({ refused: tailscale.counts.refused, held: tailscale.signOutHeld() }),
   "/probe/hold": () => { tailscale.switches.holdProbe = true; return { hold: true }; },
   "/probe/release": () => tailscale.releaseProbe(),
-  "/probe": () => ({ probes: tailscale.counts.probes, delivered: tailscale.counts.probesDelivered }),
+  "/probe": () => ({ probes: tailscale.counts.probes, delivered: tailscale.counts.probesDelivered, pages: tailscale.counts.pageManifests }),
   "/lab/on": () => {
     tailscale.switches.lab = true;
     tailscale.counts.followed = 0;
