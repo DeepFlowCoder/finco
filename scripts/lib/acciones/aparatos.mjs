@@ -12,7 +12,9 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { join } from "node:path";
+import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { instalacionDe } from "../instalaciones-hogar.mjs";
 import { leerPersonas, abrirEnrolamiento, sesionesDeHogar, revocarHogar, PUERTO_HOGAR } from "../hogar-disco.mjs";
 import { abrirEmparejamientoAtajo, llavesDeHogar, revocarLlave } from "../atajo-disco.mjs";
 import { RUTAS_APARATOS } from "../app-local/contrato-aparatos.mjs";
@@ -21,6 +23,7 @@ import { sortearCodigo, codigoParaLeer } from "../pagos-app.mjs";
 import { datosDeTailnet } from "../tablero-siempre.mjs";
 import { crearQR, qrComoSvg } from "../qr.mjs";
 import { VENTANA_SEGUNDOS } from "../sesiones-telefono.mjs";
+import { RECEPTOR_EXENTO } from "../onboarding-privacy.mjs";
 
 const correr = promisify(execFile);
 export const COMANDO_DE_LA_PUERTA = "sh ops/hogar.sh instalar";
@@ -31,28 +34,38 @@ const TOPE_DE_INSTALAR_MS = 60000;
 // Los motivos de abrir la ventana que la pantalla nombra; cualquier otro se dice como «ventana-no-abierta».
 const MOTIVOS_DE_VENTANA = ["persona-desconocida", "ventana-no-abierta", "persona-en-lectura"];
 // El receptor del hogar se arranca con la bandera `--hogar`; el programa que la lleva es el nuestro.
-const MARCA_DEL_RECEPTOR = /\s--hogar(\s|$)/;
+// A listener is the door's receiver only when it runs the script of the installation that row names, with that flag: the flag alone
+// is also what another installation's receiver carries. This copy's folder is the default; another row's comes from the Mac's list.
+const guionesDe = (carpeta) => {
+  const lugares = new Set([carpeta]);
+  try { lugares.add(realpathSync(carpeta)); } catch { /* an absent folder runs nothing */ }
+  return [...lugares].map((c) => join(c, RECEPTOR_EXENTO[0]));
+};
+const esElReceptor = (comando, guiones) => guiones.some((g) => comando.includes(` ${g} `)) && /\s--hogar(\s|$)/.test(comando);
 const NOMBRE_DE_LA_TAILNET = /\s--tailnet-host\s+([A-Za-z0-9][A-Za-z0-9.-]*[A-Za-z0-9])(\s|$)/;
 
 /**
- * ¿Quién escucha en el puerto del hogar? `encendida` si es el receptor del hogar; `ocupada` si es otro
+ * ¿Quién escucha en el puerto del hogar? `encendida` si es el receptor del hogar de `carpeta` (por omisión, esta copia); `ocupada` si es otro
  * programa (se nombra); `apagada` si nadie; `desconocida` si no se pudo mirar. Nunca mata nada.
  * Encendida trae también `host`: el nombre de la Mac en la tailnet con que se arrancó el receptor (su
  * `--tailnet-host`), la fuente del QR que no depende de que Tailscale conteste ahora.
  */
-export async function puertaDelHogar(run = correr) {
+export async function puertaDelHogar(run = correr, puerto = PUERTO_HOGAR, carpeta = RAIZ_DEL_CODIGO) {
   let pids;
   try {
-    const { stdout } = await run("lsof", ["-nP", "-t", `-iTCP:${PUERTO_HOGAR}`, "-sTCP:LISTEN"], { timeout: 3000 });
+    const { stdout } = await run("lsof", ["-nP", "-t", `-iTCP:${puerto}`, "-sTCP:LISTEN"], { timeout: 3000 });
     pids = stdout.split("\n").filter((x) => /^\d+$/.test(x));
   } catch (e) {
-    // lsof sale con 1 cuando nadie escucha; cualquier otra falla es «no sé».
-    return e.code === 1 && !e.stdout?.trim() ? { estado: "apagada", programa: null } : { estado: "desconocida", programa: null };
+    // lsof(8) exits 1 for «nobody» and for a failed search alike: only exit 1 with nothing on stdout or stderr is «nobody».
+    return e.code === 1 && !e.stdout?.trim() && !e.stderr?.trim() ? { estado: "apagada", programa: null } : { estado: "desconocida", programa: null };
   }
   if (!pids.length) return { estado: "apagada", programa: null };
   try {
     const comandos = await Promise.all(pids.map(async (p) => (await run("ps", ["-o", "command=", "-p", p], { timeout: 3000 })).stdout.trim()));
-    const receptor = comandos.find((c) => MARCA_DEL_RECEPTOR.test(c));
+    // Another row whose folder the list does not name cannot be told from a stranger: «desconocida», never a false «ocupada».
+    if (carpeta === null) return { estado: "desconocida", programa: null };
+    const guiones = guionesDe(carpeta);
+    const receptor = comandos.find((c) => esElReceptor(c, guiones));
     if (receptor) return { estado: "encendida", programa: null, host: NOMBRE_DE_LA_TAILNET.exec(receptor)?.[1] ?? null };
     const nombre = comandos[0].split(/\s+/)[0].split("/").pop();
     return { estado: "ocupada", programa: nombre || null };
@@ -85,11 +98,33 @@ async function cuentaDeLaTailnet({ env = process.env } = {}) {
 /** La carpeta del hogar de ESTA copia: la misma que lee `--hogar` (`data/hogar`), o la de descarte que llegue. */
 export const dirDelHogar = ({ raiz, hogarDir }) => hogarDir ?? join(raiz, "data", "hogar");
 
+/**
+ * What the app hands the acts besides its own injections: the door port of THIS installation's row (the Mac's list), so a second
+ * household's QR and probe name 8194 and never the first household's door. Injected deps win.
+ */
+const depsDeAparatos = (ctx) => {
+  let propias = {};
+  if (typeof ctx.raiz === "string") {
+    // A list that cannot be read leaves the door «desconocida» and nothing else: the people and the revocation of paired
+    // phones go by this installation's own folder and stay, and no row is guessed.
+    try { propias = { puertoHogar: instalacionDe(ctx.raiz).puertoHogar }; } catch { propias = { puerta: async () => ({ estado: "desconocida", programa: null }) }; }
+  }
+  return { ...propias, ...ctx.aparatos };
+};
+
+/** The deps an act runs on: the defaults, the injections and a probe of the door's own port. */
+function dependenciasDe(deps) {
+  const d = { ...POR_OMISION, ...deps };
+  d.puertoHogar ??= PUERTO_HOGAR;
+  if (!deps.puerta) d.puerta = (run) => puertaDelHogar(run, d.puertoHogar);
+  return d;
+}
+
 const POR_OMISION = { puerta: puertaDelHogar, nombreTailnet: nombreDeLaTailnet, cuentaPropia: cuentaDeLaTailnet, ahora: () => new Date(), sortear: sortearCodigo };
 
 /** Lo que la pantalla dibuja, sin un emparejamiento abierto. */
 export async function ver({ dir, deps = {} }) {
-  const d = { ...POR_OMISION, ...deps };
+  const d = dependenciasDe(deps);
   const puerta = await d.puerta(d.correr);
   let personas = [], dispositivos = [], lista = "ok";
   try {
@@ -105,7 +140,7 @@ export async function ver({ dir, deps = {} }) {
   } catch { lista = "ilegible"; }
   // Only while the captain is not on the list: the form to add them comes with this Mac's own Tailscale login in it.
   const cuentaPropia = lista === "ok" && !personas.some((p) => p.persona === "titular") ? await d.cuentaPropia() : null;
-  return { puerta, comando: COMANDO_DE_LA_PUERTA, personas, lista, cuentaPropia, dispositivos, emparejamiento: null, confirmar: null };
+  return { puerta, comando: COMANDO_DE_LA_PUERTA, personas, lista, cuentaPropia, dispositivos, emparejamiento: null, confirmar: null, puertoHogar: d.puertoHogar };
 }
 
 // Las negativas de `ops/hogar.sh instalar`, por la línea que dice cada una (ese guion es el único que decide).
@@ -143,7 +178,7 @@ export function encender(pedido) {
 let enCurso = null;
 
 async function encenderUnaVez({ raiz, dir, deps = {} }) {
-  const d = { ...POR_OMISION, instalar: instalarLaPuerta, ...deps };
+  const d = { ...dependenciasDe(deps), instalar: instalarLaPuerta, ...deps };
   const antes = await d.puerta();
   if (antes.estado === "encendida") return { ok: true };
   if (antes.estado === "ocupada") return { ok: false, motivo: "puerto-ocupado", programa: antes.programa };
@@ -187,7 +222,7 @@ async function armarEmparejamiento({ tipo, ruta, etiqueta, puerta, deps, persona
   if (!host) ({ nombre: host, motivo: sinQr } = await deps.nombreTailnet());
   let url = null, svg = null, entrada = null;
   if (host) {
-    entrada = `http://${host}:${PUERTO_HOGAR}${ruta}`;
+    entrada = `http://${host}:${deps.puertoHogar ?? PUERTO_HOGAR}${ruta}`;
     // Minúsculas: sólo por estética de la dirección; al entrar el código se pasa a mayúsculas y sin guiones.
     url = `${entrada}?codigo=${codigo.toLowerCase()}`;
     try { svg = qrComoSvg(crearQR(url), { etiqueta }); } catch { url = null; }
@@ -202,7 +237,7 @@ async function armarEmparejamiento({ tipo, ruta, etiqueta, puerta, deps, persona
  * un código que ningún teléfono puede usar sólo ocuparía la ventana.
  */
 export async function emparejar({ dir, raiz, persona, confirmar = false, deps = {} }) {
-  const d = { ...POR_OMISION, ...deps };
+  const d = dependenciasDe(deps);
   const p = await prepararEmparejamiento({ dir, raiz, persona, confirmar, deps: d });
   if (!p.ok) return p;
   const codigo = d.sortear();
@@ -227,7 +262,7 @@ export function revocar({ dir, persona, id, tipo = "navegador", ahora = new Date
  * Es un código aparte del de `/entrar`: no abre un navegador. Una persona en lectura no puede (`persona-en-lectura`).
  */
 export async function emparejarAtajo({ dir, raiz, persona, confirmar = false, deps = {} }) {
-  const d = { ...POR_OMISION, ...deps };
+  const d = dependenciasDe(deps);
   const p = await prepararEmparejamiento({ dir, raiz, persona, confirmar, deps: d });
   if (!p.ok) return p;
   const codigo = d.sortear();
@@ -237,4 +272,4 @@ export async function emparejarAtajo({ dir, raiz, persona, confirmar = false, de
     puerta: p.puerta, deps: d, persona, nombre: p.nombre, codigo, ahora }) };
 }
 
-export const aparatos = Object.freeze({ ver, encender, emparejar, emparejarAtajo, revocar, dirDelHogar });
+export const aparatos = Object.freeze({ ver, encender, emparejar, emparejarAtajo, revocar, dirDelHogar, depsDeAparatos });

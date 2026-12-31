@@ -19,13 +19,13 @@
 # `sesiones-disco.mjs` y el envoltorio—:
 #   · JAMÁS Funnel, JAMÁS 0.0.0.0, jamás HTTPS, una herramienta de anotación externa ni compartir el nodo: un test de sintaxis lo
 #     fija sobre el CÓDIGO de este guion (esta cabecera NOMBRA lo prohibido para explicarlo).
-#   · `tailscale` se invoca en TRES formas y ninguna publica: `status --json`, `serve status --json`
-#     y `serve --http=<puerto> off` (la de `apagar`, sólo si la regla quedó colgando).
+#   · `tailscale` se invoca en DOS formas y ninguna publica: `status --json` y `serve status --json`. Una regla de serve que
+#     quede en el puerto compartido no se quita desde aquí: no consta de qué instalación es, así que se conserva y se avisa.
 #   · el puerto 8095 es RESERVADO para esta puerta: ningún otro guion de ops/ lo usa (test).
 #   · `estado` ALARMA (sale ≠ 0) ante una regla de serve COLGANTE (sin nadie detrás), una regla que
 #     no apunta a 127.0.0.1, el puerto en manos de OTRO proceso, o CUALQUIER entrada con Funnel.
-#   · `apagar` COMPRUEBA: nadie escucha y serve ya no nombra el puerto; si no, sale ≠ 0. Si la regla
-#     quedó colgando (el trap del envoltorio falló), lo DICE, la quita y sale ≠ 0 igual.
+#   · `apagar` checks that nobody listens and that Serve no longer names the port; a rule still there is kept and reported (the
+#     installation that made it cannot be told from Serve), and `apagar` exits non-zero.
 #   · `enrolar` imprime el código ACÁ (D-I), nunca en una URL ni en argv; vale 2 min y una vez.
 #   · ninguna salida lleva una cifra: fechas, nombres de dispositivo, conteos y sí/no.
 #
@@ -39,23 +39,39 @@ set -uo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 cd "$RAIZ" || exit 3
-ETIQUETA="com.finanzas-control.tablero"
+# The label comes from this checkout's row, the same root `tablero-telefono.mjs plist --raiz` names in the plist it writes, so the file,
+# the label inside it and the program it runs belong to one installation. Only the operations that act on the Mac's services need it:
+# sessions, revoking and enrolling use this installation's own files and keep working while the list cannot be read.
+resolver() { ETIQUETA="$(node scripts/instalacion.mjs campo etiqueta-tablero --raiz "$RAIZ")" || { echo "tablero: la lista de instalaciones de esta Mac no es legible; no se hace nada" >&2; exit 3; }; PLIST="$AGENTES/$ETIQUETA.plist"; }
 DOMINIO="gui/$(id -u)"
 AGENTES="${FC_LAUNCHAGENTS:-$HOME/Library/LaunchAgents}"
-PLIST="$AGENTES/$ETIQUETA.plist"
 DIR="${FC_TABLERO_DIR:-data/tablero}"
 LOG="${FC_TABLERO_LOG:-_audit/tablero.log}"
 PUERTO="${PUERTO_TABLERO:-8095}"
 CLI="scripts/tablero-telefono.mjs"
 
 # Sólo el LISTENER: una conexión del navegador al mismo puerto no es el proceso que buscamos.
-quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
+# The listener probe is shared (a failed lsof is «?», never a free port): scripts/lib/puerto-escucha.sh.
+. "$RAIZ/scripts/lib/puerto-escucha.sh"
+quien() { puerto_quien "$PUERTO"; }
 
-# Los PID del listener que son ESTA puerta: se le pregunta al PROCESO por su línea de comando.
+# The working folder of a process, from lsof on the Mac and /proc where there is one.
+cwd_de() { lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1 | grep . || readlink "/proc/$1/cwd" 2>/dev/null; }
+
+# The PIDs of the listener that are THIS door. A port is not ownership, and the port is one per Mac: another household's receiver also
+# says --tablero. A process is ours only when it runs from THIS checkout's folder, its executable is node, and its command is node (or that
+# executable) followed by this checkout's script and --tablero: the absolute script the wrapper launches now, or the relative one the
+# previous version launched.
 nuestros() {
-  local pid
+  local pid cmd exe
   for pid in $(quien); do
-    if ps -o command= -p "$pid" 2>/dev/null | grep -q -- "--tablero"; then echo "$pid"; fi
+    [ "$(cwd_de "$pid")" = "$RAIZ" ] || continue
+    exe="$(readlink "/proc/$pid/exe" 2>/dev/null || ps -o comm= -p "$pid" 2>/dev/null)" || continue
+    [ "${exe##*/}" = node ] || continue
+    cmd="$(ps -ww -o command= -p "$pid" 2>/dev/null)" || continue
+    case "$cmd" in
+      "node $RAIZ/scripts/onboarding-formulario.mjs --tablero "*|"$exe $RAIZ/scripts/onboarding-formulario.mjs --tablero "*|"node scripts/onboarding-formulario.mjs --tablero "*|"$exe scripts/onboarding-formulario.mjs --tablero "*) echo "$pid" ;;
+    esac
   done
 }
 
@@ -99,6 +115,9 @@ apagar() {
   if [ -n "$(nuestros)" ]; then
     echo "NO SE APAGÓ: el puerto $PUERTO sigue escuchando (PID $(quien))." >&2
     fallo=1
+  elif [ "$(quien)" = "?" ]; then
+    echo "NO COMPROBADO: no pude preguntar quién escucha en el puerto $PUERTO; no se señala nada." >&2
+    fallo=1
   elif [ -n "$(quien)" ]; then
     echo "OCUPADO POR OTRO: el puerto $PUERTO (PID $(quien)) no es esta puerta; no lo toco." >&2
     fallo=1
@@ -106,10 +125,10 @@ apagar() {
   case "$(publicado)" in
     no) ;;
     si)
-      echo "⚠ regla de serve COLGANTE tras el apagado: el envoltorio no la quitó. La quito." >&2
-      tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || true
       fallo=1
-      [ "$(publicado)" = no ] || echo "SIGUE PUBLICADO: serve nombra el puerto $PUERTO." >&2
+      # A Serve rule does not say which installation published it, and the port is one per Mac: the wrapper's own trap removes what it
+      # published when launchd stops it, so one that is still here is kept and reported, never removed from this script.
+      echo "⚠ el puerto $PUERTO sigue publicado y no consta de quién es la regla; no la toco. Si es de este tablero: tailscale serve --http=$PUERTO off" >&2
       ;;
     *) echo "NO SE PUDO COMPROBAR la tailnet: serve status no contestó." >&2; fallo=1 ;;
   esac
@@ -132,6 +151,7 @@ path_launchd() {
   printf '%s' "$out"
 }
 
+case "${1:-}" in instalar|estado|reiniciar|apagar|desinstalar) resolver ;; esac
 case "${1:-}" in
   instalar)
     if cargado; then
@@ -148,6 +168,10 @@ case "${1:-}" in
       exit 1
     fi
     NOMBRE="${DATOS%%$'\t'*}"
+    if [ "$(quien)" = "?" ]; then
+      echo "NO SE INSTALA: no pude comprobar quién escucha en el puerto $PUERTO." >&2
+      exit 1
+    fi
     if [ -n "$(quien)" ]; then
       echo "NO SE INSTALA: el puerto $PUERTO lo tiene OTRO proceso (PID $(quien))." >&2
       echo "  mira quién es con: ps -o command= -p $(quien)" >&2
@@ -203,7 +227,10 @@ case "${1:-}" in
     if cargado; then echo "launchd: CARGADA"; else echo "launchd: no cargada"; fi
     P="$(quien)"
     ENCENDIDA=0
-    if [ -z "$P" ]; then
+    if [ "$P" = "?" ]; then
+      echo "receptor: NO COMPROBADO (no pude preguntar quién escucha en $PUERTO)"
+      ALARMA=1
+    elif [ -z "$P" ]; then
       echo "receptor: apagado (nadie escucha en $PUERTO)"
     elif [ -n "$(nuestros)" ]; then
       echo "receptor: ENCENDIDO (puerto $PUERTO, PID $P)"
@@ -219,9 +246,10 @@ case "${1:-}" in
     case "$PUB" in
       si)
         echo "tailnet: PUBLICADA (puerto $PUERTO)"
-        if [ "$ENCENDIDA" -ne 1 ]; then
-          echo "⚠ regla COLGANTE: serve publica el $PUERTO y la puerta no escucha."
-          echo "  quítala con: sh ops/tablero.sh apagar"
+        if [ "$ENCENDIDA" -ne 1 ] && [ -z "$P" ]; then
+          echo "⚠ regla COLGANTE: serve sigue publicando el $PUERTO y la puerta no escucha."
+          echo "  finco no puede decir de quién es esa regla, así que ni 'apagar' ni el arranque la quitan."
+          echo "  Si es de este tablero, quítala tú con: tailscale serve --http=$PUERTO off"
           ALARMA=1
         fi
         if [ "$LOC" != si ]; then

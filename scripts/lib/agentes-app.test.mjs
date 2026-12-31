@@ -130,7 +130,9 @@ test("opening Tu registro shows the three agents off and reads launchd without t
     for (const id of ["avisos", "cfo", "junta"]) assert.match(rowOf(r.cuerpo, id), /Apagado/);
     assert.match(r.cuerpo, /Lo que corre solo/);
     const calls = e.log().trim().split("\n");
-    assert.equal(calls.length, 3);
+    // Three agents of this installation, plus only the other row's junta label that the panel «Lo que sale de esta Mac» reads.
+    assert.equal(calls.length, 4, calls.join("|"));
+    assert.equal(calls[3], "print gui/501/com.finanzas-control.2.cfo-junta");
     assert.ok(calls.every((l) => l.startsWith("print gui/501/")), calls.join("|"));
     for (const id of ["avisos", "cfo", "junta"]) assert.equal(existsSync(e.plist(id)), false);
   });
@@ -152,6 +154,23 @@ test("enabling asks first: the confirmation says what it does, how often and wha
     assert.doesNotMatch(e.log(), /bootstrap/);
     for (const id of ["avisos", "cfo", "junta"]) assert.equal(existsSync(e.plist(id)), false);
   });
+});
+
+test("a list of installations that becomes unreadable with the window open still draws «Tu registro», with the switches unavailable", async () => {
+  const lista = join(mkdtempSync(join(tmpdir(), "lista-rota-")), "instalaciones.json");
+  chmodSync(dirname(lista), 0o700);
+  writeFileSync(lista, "{no es json", { mode: 0o600 });
+  const antes = process.env.FC_LISTA_INSTALACIONES;
+  process.env.FC_LISTA_INSTALACIONES = lista;
+  try {
+    await withApp({}, async ({ e, request }) => {
+      const r = await request("GET", RUTAS.registro);
+      assert.equal(r.codigo, 200, JSON.stringify(r.errores));
+      assert.match(r.cuerpo, /Lo que corre solo/);
+      for (const id of ["avisos", "cfo", "junta"]) assert.equal(rowOf(r.cuerpo, id), "", "no switch is drawn without a row");
+      assert.equal(e.log().trim(), "", "launchd is asked nothing about any row while the list cannot say whose window this is");
+    });
+  } finally { if (antes === undefined) delete process.env.FC_LISTA_INSTALACIONES; else process.env.FC_LISTA_INSTALACIONES = antes; rmSync(dirname(lista), { recursive: true, force: true }); }
 });
 
 test("confirmed enable installs from FINCO_CARPETA with the app's node, mode 0600, and disable removes it", async () => {

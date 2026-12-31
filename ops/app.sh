@@ -44,8 +44,54 @@ CLI="scripts/onboarding-formulario.mjs"
 # recibo 0319). La puerta por minutos que publicaba 8097 fue retirada; la permanente tiene su propio
 # puerto reservado. Compartir un puerto
 # haría que apagar una superficie apagara otra y que `estado` contestara por la que no se preguntó.
-# 8096 no lo publica nadie.
-PUERTO="${PUERTO_APP:-8096}"
+# Each installation's port comes from its row (scripts/lib/instalaciones-hogar.mjs); row 1's is 8096 and nobody publishes it.
+# Sólo el LISTENER. Una conexión del navegador al mismo puerto no es el proceso que abrimos y
+# jamás se debe matar como efecto colateral de apagar la app.
+# The listener probe is shared (a failed lsof is «?», never a free port): scripts/lib/puerto-escucha.sh.
+. "$RAIZ/scripts/lib/puerto-escucha.sh"
+quien() { puerto_quien "$PUERTO"; }
+
+# A port is not ownership. Check the same listener's interpreter, script, mode and installation before every signal.
+# Exit 0: ours. Exit 1: checked and it is another program's. Exit 2: could not be read (the process vanished, lsof or ps failed):
+# an unreadable owner is neither ours to signal nor proof that the app is closed.
+esNuestro() {
+  local pid="$1" cwd exe cmd
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] && [ "$pid" = "$(quien)" ] || return 2
+  cwd="$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')" || return 2
+  [ -n "$cwd" ] || return 2
+  [ "$cwd" = "$(pwd -P)" ] || return 1
+  # On Linux `comm` is the main thread's name, which Node renames node-MainThread, so the executable comes from
+  # /proc/<pid>/exe; the Mac has no /proc and its `comm` is already the executable's path.
+  exe="$(readlink "/proc/$pid/exe" 2>/dev/null || ps -o comm= -p "$pid")" || return 2
+  [ -n "$exe" ] || return 2
+  [ "${exe##*/}" = node ] || return 1
+  cmd="$(ps -ww -o command= -p "$pid")" || return 2
+  case "$cmd" in
+    "node $CLI --app "*|"$exe $CLI --app "*) return 0 ;;
+  esac
+  return 1
+}
+
+PUERTO="${PUERTO_APP:-}"
+[ -n "$PUERTO" ] || PUERTO="$(node scripts/instalacion.mjs campo puertoApp --raiz "${FC_RAIZ:-$RAIZ}" 2>/dev/null)" || PUERTO=""
+if [ -z "$PUERTO" ]; then
+  # A list that became unreadable while the app was open must not leave its receiver without a way to close: estado and cerrar
+  # look for the receiver of THIS folder (same cwd, interpreter and --app mode) on every row's app port, and nothing else is touched.
+  case "${1:-}" in
+    estado|cerrar)
+      for p in $(node scripts/instalacion.mjs puertos-app 2>/dev/null); do
+        PUERTO="$p"
+        pid="$(quien)"
+        [ "$pid" = "?" ] && break
+        if [ -n "$pid" ]; then
+          esNuestro "$pid" && dueno=0 || dueno=$?
+          [ "$dueno" != 1 ] && break
+        fi
+        PUERTO=""
+      done ;;
+  esac
+fi
+[ -n "$PUERTO" ] || { echo "app: no pude leer el puerto de esta instalación (la lista de instalaciones de esta Mac)." >&2; exit 1; }
 # FC_DB / FC_LOCAL / FC_STORE / FC_SESION / FC_APLICADO / FC_ESTADOS / FC_PERFILES / FC_RAIZ — la misma convención que
 # `ops/categorias.sh`: existen SÓLO para el falsador. Sin ellas jamás se toca otra cosa que lo real.
 # Dónde «Aplicar al libro» registra la huella de lo aplicado (D9, recibo 0335): junto a tus reglas
@@ -80,32 +126,20 @@ DIR_ENTRADA="${DIR_ENTRADA%/}/finanzas-app-$(id -u)-$PUERTO"
 ENTRADA="$DIR_ENTRADA/entrada"
 POLL_PID=""
 
-# Sólo el LISTENER. Una conexión del navegador al mismo puerto no es el proceso que abrimos y
-# jamás se debe matar como efecto colateral de apagar la app.
-quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
-
-# A port is not ownership. Check the same listener's interpreter, script, mode and installation before every signal.
-esNuestro() {
-  local pid="$1" cwd exe cmd
-  [[ "$pid" =~ ^[1-9][0-9]*$ ]] && [ "$pid" = "$(quien)" ] || return 1
-  cwd="$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')" || return 1
-  [ "$cwd" = "$(pwd -P)" ] || return 1
-  # On Linux `comm` is the main thread's name, which Node renames node-MainThread, so the executable comes from
-  # /proc/<pid>/exe; the Mac has no /proc and its `comm` is already the executable's path.
-  exe="$(readlink "/proc/$pid/exe" 2>/dev/null || ps -o comm= -p "$pid")" || return 1
-  [ "${exe##*/}" = node ] || return 1
-  cmd="$(ps -ww -o command= -p "$pid")" || return 1
-  case "$cmd" in
-    "node $CLI --app "*|"$exe $CLI --app "*) return 0 ;;
-  esac
-  return 1
-}
-
 cerrar() {
-  local pid intentos=0
+  local pid intentos=0 dueno
   pid="$(quien)"
+  if [ "$pid" = "?" ]; then
+    echo "NO COMPROBADO: no pude preguntar quién escucha en el puerto $PUERTO; no se señala ni se cierra nada." >&2
+    return 1
+  fi
   if [ -n "$pid" ]; then
-    esNuestro "$pid" || { echo "No apago el proceso de otra aplicación." >&2; return 1; }
+    esNuestro "$pid" && dueno=0 || dueno=$?
+    if [ "$dueno" = 2 ]; then
+      echo "NO COMPROBADO: no pude identificar quién escucha en el puerto $PUERTO; no se señala nada." >&2
+      return 1
+    fi
+    [ "$dueno" = 0 ] || { echo "No apago el proceso de otra aplicación." >&2; return 1; }
     kill "$pid" 2>/dev/null || true
     while [ "$(quien)" = "$pid" ] && [ "$intentos" -lt 20 ]; do
       sleep 0.1
@@ -114,6 +148,10 @@ cerrar() {
     if esNuestro "$pid"; then kill -KILL "$pid" 2>/dev/null || true; fi
   fi
   rm -f "$ENTRADA"
+  if [ "$(quien)" = "?" ]; then
+    echo "NO COMPROBADO: no pude confirmar que el puerto $PUERTO quedó cerrado." >&2
+    return 1
+  fi
   if [ -n "$(quien)" ]; then
     echo "NO SE APAGÓ: el puerto $PUERTO sigue ocupado (PID $(quien))." >&2
     return 1
@@ -193,6 +231,10 @@ case "${1:-}" in
     chmod 700 "$DIR_ENTRADA"
 
     pid="$(quien)"
+    if [ "$pid" = "?" ]; then
+      echo "NO COMPROBADO: no pude preguntar quién escucha en el puerto $PUERTO; no abro nada."
+      exit 1
+    fi
     if [ -n "$pid" ]; then
       if esNuestro "$pid"; then
         # YA ESTÁ ENCENDIDA: se le pide una entrada nueva y se abre el navegador con ella.
@@ -235,14 +277,23 @@ case "${1:-}" in
 
   estado)
     P="$(quien)"
-    if [ -z "$P" ]; then
+    if [ "$P" = "?" ]; then
+      echo "NO COMPROBADO: no pude preguntar quién escucha en el puerto $PUERTO"
+      exit 1
+    elif [ -z "$P" ]; then
       echo "apagada: nadie escucha en el puerto $PUERTO"
-    elif esNuestro "$P"; then
-      echo "ENCENDIDA: puerto $PUERTO, PID $P"
-      echo "  para entrar: sh ops/app.sh abrir"
     else
-      echo "OCUPADO POR OTRO: puerto $PUERTO, PID $P"
-      echo "  no es la app local. No la apagues desde acá."
+      esNuestro "$P" && dueno=0 || dueno=$?
+      if [ "$dueno" = 0 ]; then
+        echo "ENCENDIDA: puerto $PUERTO, PID $P"
+        echo "  para entrar: sh ops/app.sh abrir"
+      elif [ "$dueno" = 1 ]; then
+        echo "OCUPADO POR OTRO: puerto $PUERTO, PID $P"
+        echo "  no es la app local. No la apagues desde acá."
+      else
+        echo "NO COMPROBADO: no pude identificar quién escucha en el puerto $PUERTO"
+        exit 1
+      fi
     fi
     ;;
 

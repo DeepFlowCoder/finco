@@ -448,6 +448,26 @@ test("H14: la regla propia que el trap no pudo retirar no deja la puerta apagada
   assert.equal(readFileSync(f.stubs.destino, "utf8"), PROPIA);
 });
 
+for (const [caso, cuerpo] of [["another process takes the door's port after the receiver left", "echo 999999; exit 0"], ["the port cannot be probed when the receiver leaves", "exit 2"],
+  ["lsof exits 1 with a diagnostic, the way macOS reports a failed search as well as an empty one", "echo 'lsof: WARNING: can not search the sockets' >&2; exit 1"]]) {
+  test(`H14: if ${caso}, the wrapper's trap keeps the Serve rule`, async (t) => {
+    const f = await servicio(t);
+    assert.equal(f.ops("instalar").status, 0);
+    const pid = Number(readFileSync(join(f.stubs.launchd, "com.finanzas-control.hogar.pid"), "utf8"));
+    // The stand-in answers like lsof until the flag file exists; then it answers as the case says (a foreign listener, or a failed probe).
+    const real = spawnSync("sh", ["-c", "command -v lsof"], { encoding: "utf8" }).stdout.trim();
+    const marca = join(f.stubs.bin, "otro-escucha");
+    writeFileSync(join(f.stubs.bin, "lsof"), `#!/bin/sh\n[ -f '${marca}' ] && { ${cuerpo}; }\nexec '${real}' "$@"\n`, { mode: 0o755 });
+    try {
+      writeFileSync(marca, "");
+      process.kill(pid, "SIGTERM");
+      await hasta(() => /no se retira/.test(registro(f)));
+      assert.equal(readFileSync(f.stubs.destino, "utf8"), PROPIA, "the rule was not removed");
+      assert.ok(existsSync(f.stubs.pub), "Serve still publishes the port");
+    } finally { rmSync(marca, { force: true }); }
+  });
+}
+
 test("H14: «Aparatos» nombra instalar, y eso la enciende con la regla propia sobrante, cargada o descargada", async (t) => {
   const f = await servicio(t);
   const [programa, ...argumentos] = COMANDO_DE_LA_PUERTA.split(" ");
@@ -627,6 +647,8 @@ async function servicioDeLaApp(t) {
   writeFileSync(join(res, MANIFEST_IN_PACKAGE), JSON.stringify(buildManifest({ codeDir: codigo, commit, tag: "v2.0" })));
   for (const f of ["preparar.sh", "fonts.conf"]) copyFileSync(join(RAIZ, "instalador", f), join(res, f));
   mkdirSync(join(res, "bin"));
+  // The real package ships its own node, which preparar.sh uses to say which household of the Mac the folder is.
+  symlinkSync(process.execPath, join(res, "bin", "node"));
   for (const [programa, guion] of [["git", "git.sh"], ["tailscale", "tailscale.sh"]]) {
     copyFileSync(join(RAIZ, "instalador", guion), join(res, "bin", programa));
     chmodSync(join(res, "bin", programa), 0o755);

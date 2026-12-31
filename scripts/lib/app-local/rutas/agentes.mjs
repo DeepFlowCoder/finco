@@ -2,6 +2,7 @@ import { RUTAS } from "../contrato.mjs";
 import { agentes, condiciones, IDS_DE_AGENTES } from "../../acciones/agentes.mjs";
 import { estadoDeRegistro, leerRegistro } from "./registro.mjs";
 import { hueco, rechazo } from "./comun.mjs";
+import { esFalloDeLaLista } from "../../instalaciones-hogar.mjs";
 import { removedUnprovenSentence, unloadedOnlySentence } from "../../agentes-texto.mjs";
 
 // «Lo que corre solo»: turn avisos, CFO and junta on and off from «Tu registro». The two POSTs are `solo-mac`
@@ -89,7 +90,15 @@ async function apagar(_ins, { ctx, cuerpo, hoy }) {
   return r.ok ? page(ctx, hoy, { acuse: r.soloDescargado ? unloadedOnlySentence(id, r.archivo) : r.persistenciaSinComprobar ? removedUnprovenSentence(id, r.archivo) : ACKS[id].apagado }) : refusal(ctx, hoy, r.motivo);
 }
 
+// A list of installations that cannot be read refuses the act: it never falls back to another installation's agents.
+const sinLista = (titulo, f) => async (ins, a) => {
+  try { return await f(ins, a); } catch (e) {
+    if (!esFalloDeLaLista(e)) throw e;
+    return rechazo(titulo, [hueco("agentes-no-disponible")], 409);
+  }
+};
+
 export const RUTEO_AGENTES = Object.freeze({
-  [`POST ${RUTAS.agentesEncender}`]: encender,
-  [`POST ${RUTAS.agentesApagar}`]: apagar,
+  [`POST ${RUTAS.agentesEncender}`]: sinLista("No se puede encender", encender),
+  [`POST ${RUTAS.agentesApagar}`]: sinLista("No se puede apagar", apagar),
 });

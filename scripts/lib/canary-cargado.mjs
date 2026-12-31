@@ -10,8 +10,6 @@
 //
 // PURA: decide sobre hechos que el llamador observa; el `launchctl print` (I/O) vive en el CLI.
 
-export const LABEL_CANARY = "com.finanzas-control.self-audit";
-
 /**
  * Veredicto sobre si el canary periódico está cargado en launchd.
  * @param {{launchctlDisponible: boolean, cargado: boolean}} obs  hechos observados por el CLI

@@ -113,6 +113,13 @@ function confirmation(a) {
 export function bloqueDeAgentesPantalla(e) {
   const a = e.agentes;
   if (!a) return "";
+  if (a.indisponible) {
+    // The list holds which household each folder is: deleting it would hand the second household the first one's names again.
+    const texto = a.indisponible === "fila-reservada"
+      ? "Esta carpeta no está en la lista de instalaciones de esta Mac y el primer hogar ya tiene su lugar, así que no puedo mostrar ni cambiar lo que corre solo. Registra esta carpeta con su fila; no borres la lista, porque guarda qué hogar es cada carpeta."
+      : "No pude leer la lista de instalaciones de esta Mac, así que no puedo mostrar ni cambiar lo que corre solo. Revisa ese archivo; no lo borres, porque guarda qué hogar es cada carpeta.";
+    return `<div id="lo-que-corre-solo">${franja("age-t", "Lo que corre solo", "avisos, CFO y junta", `<p>${texto}</p>`)}</div>`;
+  }
   const rows = a.lista.map((x) => {
     const { text, buttons } = stateAndButtons(x);
     return `<li class="age-fila" data-agente="${esc(x.id)}"><span><b>${esc(NAMES[x.id])}</b><br>${esc(WHAT_IT_DOES[x.id])}<br>${text}${conditionsRowNote(x, a.condiciones)}</span>${buttons}</li>`;

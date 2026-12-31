@@ -73,7 +73,7 @@ function confirmacion(a) {
   const para = c.tipo === "encender" ? "" : c.tipo === "atajo" ? ` Después abre el código del atajo «Gasto» de ${esc(nombre)}.` : ` Después abre el código para el aparato de ${esc(nombre)}.`;
   const accion = c.tipo === "encender" ? RUTAS.aparatosEncender : c.tipo === "atajo" ? RUTAS.aparatosEmparejarAtajo : RUTAS.aparatosEmparejar;
   const persona = c.persona ? `<input type="hidden" name="persona" value="${esc(c.persona)}">` : "";
-  return panel("¿Encender la puerta del hogar?", "hace falta una confirmación", `<p class="ap-nota">La puerta es lo que deja entrar a los teléfonos del hogar por tu red privada de Tailscale. Se enciende en el puerto 8094, sin abrirla a internet, y sólo la usan los aparatos que emparejes.${para}</p>
+  return panel("¿Encender la puerta del hogar?", "hace falta una confirmación", `<p class="ap-nota">La puerta es lo que deja entrar a los teléfonos del hogar por tu red privada de Tailscale. Se enciende en el puerto ${a.puertoHogar ?? 8094}, sin abrirla a internet, y sólo la usan los aparatos que emparejes.${para}</p>
 <p class="ap-nota">Si otro programa ocupa el puerto o Tailscale ya publica algo distinto, no se toca y te digo por qué.</p>
 <div class="ap-acciones"><form method="post" action="${accion}">${persona}<input type="hidden" name="confirmar" value="1"><button class="k-boton is-filled" type="submit">Sí, encender la puerta</button></form>
 <form method="get" action="${RUTAS.aparatos}"><button class="otra" type="submit">Ahora no</button></form></div>`);

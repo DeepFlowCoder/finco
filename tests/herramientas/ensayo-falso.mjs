@@ -42,6 +42,19 @@ export function sustitutosDeMac(dir) {
   return dir;
 }
 
+/**
+ * Gives the stand-in programs the real package's Tailscale launcher (`instalador/tailscale.sh`, which tries absolute paths that HOME and PATH do
+ * not move) and a recorder as the only Tailscale this Mac «has»: the returned `consultas()` is what «Tu registro» asked it. `FC_TAILSCALE_CANDIDATES`
+ * must be set to `candidato` in the process that starts the rehearsal.
+ */
+export function tailscaleDeLaMacObservado(sustitutos, dir) {
+  copyFileSync(join(RAIZ, "instalador/tailscale.sh"), join(sustitutos, "tailscale"));
+  chmodSync(join(sustitutos, "tailscale"), 0o755);
+  const candidato = join(dir, "tailscale-de-la-mac");
+  writeFileSync(candidato, `#!/bin/sh\necho "$*" >> "$0.consultas"\nexit 127\n`, { mode: 0o755 });
+  return { candidato, consultas: () => { try { return readFileSync(`${candidato}.consultas`, "utf8"); } catch { return ""; } } };
+}
+
 /** The statement readers the real package copies from Homebrew into its own `bin` (`ops/dev/empaquetar.sh`). */
 const LECTORES = ["pdftotext", "pdftohtml", "pdftoppm", "pdfinfo", "tesseract"];
 

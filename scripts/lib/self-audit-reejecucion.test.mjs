@@ -28,17 +28,17 @@ function recibo(numero, comando) {
 }
 
 /** Corre el CLI con re-ejecución sobre una copia de `scripts/` con estos archivos agregados. */
-function selfAuditSobre(t, archivos, banderas = []) {
+function selfAuditSobre(t, archivos, banderas = [], { entorno = {}, launchctl = "#!/bin/sh\nexit 1\n" } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "fc-self-audit-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   for (const sub of ["scripts", "onboarding"]) cpSync(join(ROOT, sub), join(dir, sub), { recursive: true });
   for (const [ruta, texto] of Object.entries(archivos)) escribir(dir, ruta, texto);
   // launchctl de mentira: el veredicto del canary cargado no depende de la Mac que corre la prueba.
-  escribir(dir, "stub/launchctl", "#!/bin/sh\nexit 1\n");
+  escribir(dir, "stub/launchctl", launchctl);
   chmodSync(join(dir, "stub/launchctl"), 0o755);
   const r = spawnSync(process.execPath, [join(dir, "scripts/self-audit.mjs"), ...banderas], {
     encoding: "utf8",
-    env: { ...process.env, PATH: `${join(dir, "stub")}:${process.env.PATH}` },
+    env: { ...process.env, ...entorno, PATH: `${join(dir, "stub")}:${process.env.PATH}` },
   });
   return { ...r, dir };
 }
@@ -204,3 +204,15 @@ for (const banderas of [[], ["--quiet"]]) {
     assert.equal(r.status, 1, r.stdout);
   });
 }
+
+test("a canary whose installation cannot be identified says so and never asks launchd about an invented label", (t) => {
+  const aislada = mkdtempSync(join(tmpdir(), "fc-lista-rota-"));
+  t.after(() => rmSync(aislada, { recursive: true, force: true }));
+  const lista = join(aislada, "instalaciones.json");
+  writeFileSync(lista, "{no es json", { mode: 0o600 });
+  const llamadas = join(aislada, "launchctl.log");
+  const r = selfAuditSobre(t, { "receipts/9003-sin-instalacion.md": recibo("9003", "node --test scripts/lib/recibo-pasa.test.mjs"), "scripts/lib/recibo-pasa.test.mjs": PASA },
+    ["--no-reexec"], { entorno: { FC_LISTA_INSTALACIONES: lista }, launchctl: `#!/bin/sh\necho "$*" >> '${llamadas}'\nexit 0\n` });
+  assert.match(r.stdout, /ALARMA \[instalacion-sin-identificar/, r.stdout);
+  assert.equal(existsSync(llamadas), false, "launchd was not asked about a label nobody owns");
+});

@@ -167,6 +167,7 @@ import { exigirLaAppLocal, crearDespachoAppLocal } from "./lib/receptor-app-loca
 import { peticionEsLocal, nombreDeMaquina } from "./lib/origen-local.mjs";
 import { juzgar as juzgarAppLocal, cabeceraDeSesion, MOTIVOS_DE_PORTERO, VIGENCIA_ENTRADA_MS, MAX_SESIONES } from "./lib/app-local/portero.mjs";
 import { PUERTO_APP, RUTA_DE_ENTRADA, CSP_APP_LOCAL } from "./lib/app-local/contrato.mjs";
+import { instalacionDe } from "./lib/instalaciones-hogar.mjs";
 import { hardenServer, FRAME_HEADERS } from "./lib/server-hardening.mjs";
 import { destinoDeEntrada } from "./lib/app-local/insumos.mjs";
 import { RUTA_LOCAL } from "./lib/categorizacion-local.mjs";
@@ -492,7 +493,8 @@ if (!MODO_PUERTA) exigirDbStoreParejos(args, { quien: "onboarding-formulario" })
 
 // --- El receptor ---------------------------------------------------------------
 
-const puerto = Number(args.puerto ?? (MODO_APP_LOCAL ? PUERTO_APP : MODO_TABLERO ? PUERTO_TABLERO : PUERTO_DEFAULT));
+const INSTALACION_LOCAL = MODO_APP_LOCAL ? instalacionDe(args.raiz || join(HERE, "..")) : null;
+const puerto = Number(args.puerto ?? (MODO_APP_LOCAL ? INSTALACION_LOCAL.puertoApp : MODO_TABLERO ? PUERTO_TABLERO : PUERTO_DEFAULT));
 // EL RELOJ ES DEL MODO (SPEC-tablero§14-G punto 7): la puerta de pagos tiene el suyo, más corto,
 // declarado en `lib/pagos-app.mjs`. Ahí `--espera` sólo puede ACORTAR los 10 minutos, nunca
 // estirarlos: el que necesita más tiempo vuelve a encenderla y teclea el código nuevo. La app local
@@ -665,7 +667,8 @@ function apagar(motivo, codigo) {
     // solo, launchd lo relanza. Apagarla de verdad es `sh ops/tablero.sh apagar`.
     console.log("      la regla de serve la quita scripts/tablero-siempre.sh; apagar de verdad: sh ops/tablero.sh apagar");
   } else {
-    console.log(`      publica/despublica la tailnet con: tailscale serve --http=${puerto} off`);
+    console.log("      si lo abriste con ops/formulario.sh, esa orden termina el acceso de su ejecución; lanzado a mano, este receptor no crea, comprueba ni retira ningún acceso de red.");
+    console.log("      no quites por puerto un acceso que no abriste.");
   }
   // Los extractores y escritores de la página de huecos son asíncronos: al apagar, se mata
   // únicamente lo que este receptor arrancó. Un hijo colgado no sobrevive como proceso huérfano.
@@ -785,7 +788,7 @@ function entrarAppLocal(res, destino = RUTA_DE_ENTRADA) {
   res.writeHead(303, {
     ...CABECERAS_APP_LOCAL,
     location: destinoDeEntrada(destino, RUTAS_APP_LOCAL.db),
-    "set-cookie": cabeceraDeSesion(sesion),
+    "set-cookie": cabeceraDeSesion(sesion, INSTALACION_LOCAL.cookieApp),
     "referrer-policy": POLITICA_DE_REFERENTE,
     "cache-control": "no-store",
   });
@@ -827,7 +830,7 @@ const servidor = createServer((req, res) => {
     const consulta = Object.fromEntries(new URLSearchParams((req.url || "").split("?")[1] || ""));
     const veredicto = juzgarAppLocal(
       { metodo: req.method, ruta, consulta, host: req.headers.host, origin: req.headers.origin, cookie: req.headers.cookie },
-      { puerto, entrada: ENTRADA, sesiones: new Set(SESIONES.keys()), ahora: Date.now() },
+      { puerto, entrada: ENTRADA, sesiones: new Set(SESIONES.keys()), ahora: Date.now(), cookieApp: INSTALACION_LOCAL.cookieApp },
     );
     if (!veredicto.ok) return rechazarEnLaPuerta(res, req.method, ruta, veredicto.motivo);
     const cuando = reiniciarReloj();

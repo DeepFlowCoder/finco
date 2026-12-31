@@ -29,6 +29,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { parseArgs } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { entornoDeEnsayo } from "../../../scripts/lib/entorno-de-ensayo.mjs";
 import { enlaceDe } from "./abrir-hogar.mjs";
 import { dmgComprobado, dormir, ejecutar, ensayar, falla, sinEnlaces } from "./ensayar.mjs";
 import { cliente } from "../../../tests/herramientas/recorrido-hogar.mjs";
@@ -87,8 +88,10 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
     const uso = join(raizTmp, `uso-${nombre}`);
     const puerto = await puertoDeDescarte();
     const registroRed = join(raizTmp, `red-${nombre}.log`);
+    // Its own HOME and the rehearsal flag keep the package's launchd and Tailscale calls off the Mac user's real services.
+    const aislado = entornoDeEnsayo(join(raizTmp, `ensayo-${nombre}`));
     const env = {
-      ...process.env, FINCO_CARPETA: uso, FC_LOG: join(raizTmp, `finco-${nombre}.log`), TMPDIR: raizTmp, PUERTO_APP: String(puerto),
+      ...process.env, ...aislado, FINCO_CARPETA: uso, FC_LOG: join(raizTmp, `finco-${nombre}.log`), TMPDIR: raizTmp, PUERTO_APP: String(puerto), FC_LISTA_INSTALACIONES: join(raizTmp, "sin-lista", "instalaciones.json"),
       FC_CANDADOS_RAIZ: join(raizTmp, `candados-${nombre}`), FC_REGISTRO_ESCRITURA: join(raizTmp, `escritura-${nombre}.log`), TZ: "America/Mexico_City",
     };
     if (conGuardia) {
@@ -216,7 +219,7 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
   } finally {
     for (const i of abiertas) { try { await i.cerrarApp(); } catch { /* already down */ } }
     for (const h of hijos) { try { h.kill("SIGTERM"); } catch { /* already exited */ } }
-    spawnSync(prog("apagar"), [], { env: { ...process.env, FINCO_CARPETA: join(raizTmp, "uso-hogar") }, stdio: "ignore" });
+    spawnSync(prog("apagar"), [], { env: { ...process.env, FINCO_CARPETA: join(raizTmp, "uso-hogar"), FC_LISTA_INSTALACIONES: join(raizTmp, "sin-lista", "instalaciones.json") }, stdio: "ignore" });
     await fotografiar(capturas, decir);
     rmSync(raizTmp, { recursive: true, force: true });
   }

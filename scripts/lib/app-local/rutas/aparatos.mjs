@@ -14,7 +14,7 @@ const dirDeHogar = (ctx) => acto.dirDelHogar(ctx);
 const ahoraDe = (ctx) => (ctx.aparatos?.ahora ?? (() => new Date()))();
 
 async function pantalla(ctx, extra = {}) {
-  const aparatos = { ...(await acto.ver({ dir: dirDeHogar(ctx), deps: ctx.aparatos })), ...(extra.emparejamiento ? { emparejamiento: extra.emparejamiento } : {}), ...(extra.confirmar ? { confirmar: extra.confirmar } : {}) };
+  const aparatos = { ...(await acto.ver({ dir: dirDeHogar(ctx), deps: acto.depsDeAparatos(ctx) })), ...(extra.emparejamiento ? { emparejamiento: extra.emparejamiento } : {}), ...(extra.confirmar ? { confirmar: extra.confirmar } : {}) };
   return dibujar(base("aparatos", { aparatos, acuse: extra.acuse ?? null, huecos: extra.huecos ?? [] }), extra.codigo ?? 200);
 }
 
@@ -51,7 +51,7 @@ export const RUTEO_APARATOS = Object.freeze({
   [`GET ${RUTAS.aparatos}`]: (_ins, { ctx }) => pantalla(ctx),
   [`POST ${RUTAS.aparatosEncender}`]: async (_ins, { ctx, cuerpo }) => {
     if (!confirmo(cuerpo)) return pantalla(ctx, confirmarEncender("encender"));
-    const r = await acto.encender({ raiz: ctx.raiz, dir: dirDeHogar(ctx), deps: ctx.aparatos });
+    const r = await acto.encender({ raiz: ctx.raiz, dir: dirDeHogar(ctx), deps: acto.depsDeAparatos(ctx) });
     return r.ok ? pantalla(ctx, { acuse: "La puerta está encendida: los teléfonos del hogar ya pueden entrar." }) : pantalla(ctx, negativa(r.motivo, r.programa));
   },
   [`POST ${RUTAS.aparatosPersona}`]: (_ins, { ctx, cuerpo }) => {
@@ -63,9 +63,9 @@ export const RUTEO_APARATOS = Object.freeze({
     return r.ok ? pantalla(ctx, { acuse: ACUSE_DE_ROL[r.rol] }) : pantalla(ctx, negativa(r.motivo));
   },
   [`POST ${RUTAS.aparatosEmparejar}`]: async (_ins, { ctx, cuerpo }) =>
-    respuestaDeEmparejar(ctx, await acto.emparejar({ dir: dirDeHogar(ctx), raiz: ctx.raiz, persona: cuerpo.persona, confirmar: confirmo(cuerpo), deps: ctx.aparatos }), "navegador", cuerpo.persona),
+    respuestaDeEmparejar(ctx, await acto.emparejar({ dir: dirDeHogar(ctx), raiz: ctx.raiz, persona: cuerpo.persona, confirmar: confirmo(cuerpo), deps: acto.depsDeAparatos(ctx) }), "navegador", cuerpo.persona),
   [`POST ${RUTAS.aparatosEmparejarAtajo}`]: async (_ins, { ctx, cuerpo }) =>
-    respuestaDeEmparejar(ctx, await acto.emparejarAtajo({ dir: dirDeHogar(ctx), raiz: ctx.raiz, persona: cuerpo.persona, confirmar: confirmo(cuerpo), deps: ctx.aparatos }), "atajo", cuerpo.persona),
+    respuestaDeEmparejar(ctx, await acto.emparejarAtajo({ dir: dirDeHogar(ctx), raiz: ctx.raiz, persona: cuerpo.persona, confirmar: confirmo(cuerpo), deps: acto.depsDeAparatos(ctx) }), "atajo", cuerpo.persona),
   [`POST ${RUTAS.atajoEmparejar}`]: (_ins, { ctx, cuerpo }) => emparejarDesdeElAtajo(ctx, cuerpo),
   [`POST ${RUTAS.aparatosRevocar}`]: async (_ins, { ctx, cuerpo }) => {
     const r = acto.revocar({ dir: dirDeHogar(ctx), persona: cuerpo.persona, id: cuerpo.id, tipo: cuerpo.tipo === "atajo" ? "atajo" : "navegador", ahora: ahoraDe(ctx) });

@@ -3,7 +3,7 @@
 // del de verdad, en un temporal.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, symlinkSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -59,6 +59,24 @@ test("la primera vez copia el código a la carpeta de uso y el paquete (de sólo
   assert.equal(readFileSync(join(uso, "scripts", "crear-libro.mjs"), "utf8"), "// código v1.0-aaaaaaa\n");
   assert.ok(existsSync(join(uso, "data", "estados_cuenta")), "la carpeta donde la persona deja sus estados");
   assert.equal(readFileSync(join(uso, ".finco-instalado"), "utf8").split("\n")[0], "v1.0-aaaaaaa");
+  rmSync(raiz, { recursive: true, force: true });
+});
+
+test("un paquete que conoce las filas identifica la carpeta ANTES de crearla o reemplazar nada, y se niega si no puede", () => {
+  const { raiz, app } = paquete("v1.0-aaaaaaa");
+  const res = join(app, "Contents", "Resources");
+  mkdirSync(join(res, "bin"));
+  symlinkSync(process.execPath, join(res, "bin", "node"));
+  writeFileSync(join(res, "codigo", "scripts", "instalacion.mjs"), 'console.error("fila-reservada"); process.exit(3);\n');
+  const uso = join(raiz, "uso");
+  const r = preparar(app, uso);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /no pude saber a qué hogar de esta Mac pertenece/);
+  assert.equal(existsSync(uso), false, "a folder that cannot be identified is not even created");
+  writeFileSync(join(res, "codigo", "scripts", "instalacion.mjs"), 'console.log("finco.log");\n');
+  const abre = spawnSync("sh", ["-c", `PAQUETE='${app}'; . '${PREPARAR}'; preparar_uso && printf %s "$VENTANA"`], { env: { PATH: "/usr/bin:/bin", HOME: uso, FINCO_CARPETA: uso }, encoding: "utf8" });
+  assert.equal(abre.status, 0, abre.stderr);
+  assert.equal(abre.stdout, "finco.log", "the package's own answer names the window's log, so a folder without its own copy of the program still has one");
   rmSync(raiz, { recursive: true, force: true });
 });
 

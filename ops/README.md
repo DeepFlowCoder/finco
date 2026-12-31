@@ -757,7 +757,7 @@ por vez:
 
 ```sh
 cd ~/Projects/finanzas-control
-ops/formulario.sh abrir pareja     # publica, escucha, y limpia al salir
+ops/formulario.sh abrir pareja     # escucha, publica, y limpia al salir
 ops/formulario.sh estado           # ¿está encendido? ¿está publicado?
 ops/formulario.sh cerrar           # por si quedó algo vivo
 ops/formulario.sh papel            # regenera docs/form-nomina.md para imprimir
@@ -871,10 +871,19 @@ sh ops/tablero.sh desinstalar   # apagar + quitar de launchd + revocar
 **Quién publica.** `instalar` sólo genera el LaunchAgent (desde
 `ops/com.finanzas-control.tablero.plist.plantilla`, con la ruta de ESTE checkout) y lo carga. La
 regla de `serve` la pone el envoltorio `scripts/tablero-siempre.sh` cuando el receptor ya escucha,
-y la quita en su `trap` al apagarse o al caerse. Si `tailscale` no está `Running` con MagicDNS y tu
+como una sesión de serve en primer plano que ella misma termina al apagarse (ver «The board's access and a crash» abajo). Si `tailscale` no está `Running` con MagicDNS y tu
 cuenta, no se publica nada. `estado` sale ≠ 0 si ve una regla COLGANTE (publicada sin nadie
 detrás), una regla que no apunta a `127.0.0.1`, el 8095 en manos de otro proceso, o CUALQUIER
 entrada de Funnel. `apagar` deja el plist: vuelve al iniciar sesión (`desinstalar` para que no).
+
+**The board's access and a crash.** The board is one per Mac, so its Serve access on port 8095 is shared by every installation, and Serve
+does not say who made a rule. The wrapper therefore opens the access as a foreground `tailscale serve` session (no `--bg`) that it
+starts and ends itself: a stop, a crash of the receiver or an unlock that makes the receiver exit ends the run, and Serve closes the
+session's access with its process. Nothing is ever removed by port. A rule that exists at start-up is kept, and nobody can tell whose it
+is (an older version's, another installation's), so the start is refused and `estado` and `apagar` report it as kept and unattributed.
+Only if you recognise it as the old publication of this very board, remove it yourself with `tailscale serve --http=8095 off`; until
+then finco leaves it alone. `estado` and `apagar` say «NO COMPROBADO» when the port could not be asked about (`lsof` exits 1 both for an
+empty port and for a failed search).
 
 **Enrolar** es un acto en dos máquinas: en la Mac, `enrolar` imprime un código que vale 2 minutos
 y UNA vez; en el teléfono, abres la URL que dio `instalar` y lo tecleas. La Mac dice
@@ -896,8 +905,8 @@ consola de Tailscale (la palanca más fuerte: el camino muere al instante).
 6. `sh ops/tablero.sh estado` — tiene que decir `receptor: ENCENDIDO`, `tailnet: PUBLICADA`,
    `funnel: ninguna entrada`, `sesiones vivas: 1`, y salir 0.
 7. Lo que las pruebas no pueden medir sin tu Mac (cada uno, una vez):
-   - **que se relanza sola:** `kill -9 $(lsof -nP -tiTCP:8095 -sTCP:LISTEN)`, espera ~15 s y
-     `sh ops/tablero.sh estado` vuelve a decir ENCENDIDO y PUBLICADA (con otro PID);
+   - **after killing the receiver** (`kill -9 $(lsof -nP -tiTCP:8095 -sTCP:LISTEN)`) the run ends and launchd starts it again; `estado`
+     says ENCENDIDO and PUBLICADA once it is back, with no rule left to remove by hand;
    - **que la Mac no duerme con corriente:** `pmset -g assertions | grep -i caffeinate` muestra
      el candado `PreventSystemSleep` mientras la puerta corre.
 8. **Energía (D-F):** con corriente no duerme; una laptop con la tapa cerrada y sin pantalla
@@ -1161,3 +1170,19 @@ copies, Node's download included, then rewrites that pin and writes no dmg; comm
 the build is that annotated tag on a clean tree, so a dmg built from anything else never turns the door on. How it works
 and why: `docs/agentes/app-local.md`, «El INSTALADOR».
 
+
+## A second household on this Mac (one installation per household)
+
+Each household is its own installation folder with its own door, app port, cookie and launchd labels. The names come from a row of the
+closed table in `scripts/lib/instalaciones-hogar.mjs`; an installation with no entry in the Mac's list is row 1 only while no listed folder owns row 1 (door 8094, app 8096,
+`com.finanzas-control.*`), so nothing that exists changes. Row 2 is door 8194, app 8196 and `com.finanzas-control.2.*`.
+
+The Mac's list is `~/Library/Application Support/finco/instalaciones.json` (0600 in a private 0700 folder, physically outside every household; folder, display name and row, no household data).
+To give a folder its row, run from that installation:
+
+```
+node scripts/instalacion.mjs registrar --raiz <carpeta> --nombre <nombre> --fila 2
+```
+
+`ops/hogar.sh`, `ops/app.sh`, `ops/tablero.sh` and `ops/canary.sh` read their port and label from that row with
+`node scripts/instalacion.mjs campo <nombre> --raiz <carpeta>`. Once row 1 belongs to a listed folder, any other unlisted folder is refused (`fila-reservada`), and with a non-empty list an unlisted folder may not nest with a listed one: register it with its row. A damaged list stops the wrappers that switch things; never delete it, because it records which household each folder is. The board door (8095) is still one per Mac.

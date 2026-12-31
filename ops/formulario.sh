@@ -4,7 +4,7 @@
 #
 # POR QUÉ EXISTE: encender el receptor y publicarlo son dos comandos que hay que
 # recordar en el orden correcto, y DESPUBLICARLO es el que se olvida. Acá los tres
-# van juntos: publicar, escuchar, y limpiar SIEMPRE al salir (trap), aunque se corte
+# van juntos: escuchar, publicar, y limpiar SIEMPRE al salir (trap), aunque se corte
 # con Ctrl-C. Misma forma y mismo criterio que `ops/perfil.sh` y `ops/dev/senalar-ocr.sh`
 # (su terminal mide ~56 columnas).
 #
@@ -74,11 +74,128 @@ resolver_hogar() {
 maquina() { tailscale status --self --peers=false 2>/dev/null | awk 'NR==1{print $2}'; }
 # Sólo el LISTENER. Una conexión del navegador al mismo puerto no es el proceso que abrimos y
 # jamás se debe matar como efecto colateral de apagar el formulario.
-quien()   { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
+# The listener probe is shared (a failed lsof is «?», never a free port): scripts/lib/puerto-escucha.sh.
+. "$RAIZ/scripts/lib/puerto-escucha.sh"
+quien() { puerto_quien "$PUERTO"; }
 
-# Matar por PID DEL LISTENER y después despublicar. Idempotente: se puede correr dos veces.
+# What Serve says about the shared port as «published, to this Mac's own receiver port, with Funnel»: «si/si/no» is the private,
+# local publication, «no/-/no» none, anything with «?» could not be read. A rule says nothing about who made it.
+serve_estado() {
+  local j
+  j="$(tailscale serve status --json 2>/dev/null)" || { printf '?\t-\t?'; return; }
+  printf '%s' "$j" | node scripts/tablero-telefono.mjs serve --puerto "$PUERTO" 2>/dev/null || printf '?\t-\t?'
+}
+# Whether Serve publishes the shared port: «si», «no» or «?» (it could not be read).
+serve_publicada() { serve_estado | cut -f1 | grep -E '^(si|no)$' || printf '?'; }
+# The access this run opened lives as long as one `tailscale serve` process started WITHOUT --bg (Serve ends a foreground session's
+# access when the process ends), so closing it is terminating that child: a rule is never removed by port, and a rule somebody else made,
+# replaced or left over is never this run's child.
+SERVE_PID=""
+# The receiver `abrir` started: closing ends and collects exactly this child, never whatever else listens on the port later.
+NODO=""
+# 1 once this run saw its own private publication of its own receiver, the condition to announce the address.
+PUBLICADO=0
+
+# The port is shared by every installation on the Mac, so a listener is this folder's only when it runs from THIS checkout, its
+# executable is node and its command is node (or that executable) followed by this CLI and --etiqueta. Exit 0: ours. 1: another
+# installation's or program's. 2: could not be read.
+esNuestro() {
+  local pid="$1" cwd exe cmd
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 2
+  cwd="$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1)" || return 2
+  [ -n "$cwd" ] || return 2
+  [ "$cwd" = "$(pwd -P)" ] || return 1
+  exe="$(readlink "/proc/$pid/exe" 2>/dev/null || ps -o comm= -p "$pid")" || return 2
+  [ -n "$exe" ] || return 2
+  [ "${exe##*/}" = node ] || return 1
+  cmd="$(ps -ww -o command= -p "$pid")" || return 2
+  case "$cmd" in
+    "node $CLI --etiqueta "*|"$exe $CLI --etiqueta "*) return 0 ;;
+  esac
+  return 1
+}
+
+# Whether this shell still holds the child, running or stopped. The shell's own job table is the proof of identity: once the child ends the shell
+# reaps it and drops it, so a process id the system reassigns later is never mistaken for it.
+hijo_vivo() {
+  local lista p
+  lista="$(jobs -r -p; jobs -s -p)"
+  for p in $lista; do [ "$p" = "$1" ] && return 0; done
+  return 1
+}
+# Ends one child this run started, by its own process id and never by port: TERM, a bounded wait, KILL, then it is collected. Only
+# a child the shell still holds is signalled, and a child that ignores TERM is KILLed, so the wait that follows cannot hang.
+terminar_hijo() {
+  local pid="$1" i
+  [ -n "$pid" ] || return 0
+  hijo_vivo "$pid" || { wait "$pid" 2>/dev/null || true; return 0; }
+  kill -TERM "$pid" 2>/dev/null || true
+  kill -CONT "$pid" 2>/dev/null || true
+  for i in $(seq 1 30); do
+    hijo_vivo "$pid" || break
+    sleep 0.1
+  done
+  if hijo_vivo "$pid"; then kill -KILL "$pid" 2>/dev/null || true; fi
+  wait "$pid" 2>/dev/null || true
+}
+# The children `abrir` started: the foreground Serve session first (the access), then the receiver. A finished or already-ended
+# child is not a failure (set -e), so the checks that follow always run.
+cerrar_hijos() {
+  if [ -n "$SERVE_PID" ]; then terminar_hijo "$SERVE_PID"; SERVE_PID=""; fi
+  if [ -n "$NODO" ]; then terminar_hijo "$NODO"; NODO=""; fi
+}
+# Says whether the port is closed and out of the tailnet. Reads and reports; it signals nothing and removes no rule.
+comprobar_cierre() {
+  local espera
+  # Another run's foreground session ends on its own once its receiver is gone; give it a moment, and never remove a rule by port.
+  for espera in $(seq 1 30); do
+    [ "$(serve_publicada)" = no ] && break
+    sleep 0.1
+  done
+  if [ "$(serve_publicada)" != no ]; then
+    echo "NO SE DESPUBLICÓ: Serve sigue publicando el puerto $PUERTO (o no pude leerlo); no se declara fuera de la tailnet." >&2
+    return 1
+  fi
+  if [ "$(quien)" = "?" ]; then
+    echo "NO COMPROBADO: no pude confirmar que el puerto $PUERTO quedó cerrado." >&2
+    return 1
+  fi
+  if [ -n "$(quien)" ]; then
+    echo "NO SE APAGÓ: el puerto $PUERTO sigue ocupado (PID $(quien))." >&2
+    return 1
+  fi
+  echo "APAGADO: puerto $PUERTO cerrado y fuera de la tailnet."
+}
+# What `abrir` does on any exit: only its own children, then the report. Another receiver of this folder that listens on the shared
+# port (a second opening that won the race) is not this run's to signal.
+cerrar_abrir() { cerrar_hijos; comprobar_cierre; }
+
+# The independent `cerrar` command: close this folder's receiver by the PID of the LISTENER, and check. Idempotent. Only this folder's
+# own receiver is signalled and no Serve rule is ever removed by port: the other household's form is not ours.
 cerrar() {
-  local pids; pids="$(quien)"
+  local pids pid dueno propios=""
+  pids="$(quien)"
+  if [ "$pids" = "?" ]; then
+    echo "NO COMPROBADO: no pude preguntar quién escucha en el puerto $PUERTO; no se señala ni se despublica nada." >&2
+    return 1
+  fi
+  for pid in $pids; do
+    esNuestro "$pid" && dueno=0 || dueno=$?
+    if [ "$dueno" = 0 ]; then propios="$propios $pid"
+    elif [ "$dueno" = 2 ]; then
+      echo "NO COMPROBADO: no pude identificar quién escucha en el puerto $PUERTO; no se señala ni se despublica nada." >&2
+      return 1
+    else
+      echo "NO SE TOCA: el puerto $PUERTO lo tiene el formulario de otra instalación u otro programa (PID $pid); no se señala ni se despublica." >&2
+      return 1
+    fi
+  done
+  pids="${propios# }"
+  # No receiver of this folder to vouch for the rule: any rule on the shared port, or one that cannot be read, is kept and reported.
+  if [ -z "$pids" ] && [ "$(serve_publicada)" != no ]; then
+    echo "NO SE TOCA: el puerto $PUERTO está publicado (o no pude leer Serve) y no consta que sea de esta carpeta; no se despublica." >&2
+    return 1
+  fi
   if [ -n "$pids" ]; then
     kill $pids 2>/dev/null || true
     # TERM permite que el receptor cancele sus hijos. La espera es corta y acotada: apagar no
@@ -92,14 +209,7 @@ cerrar() {
     done
     [ -z "$vivos" ] || kill -KILL $vivos 2>/dev/null || true
   fi
-  # El puerto local se cierra ANTES de hablar con Tailscale. Si el cliente de Tailscale falla,
-  # la página ya no recibe y el mensaje final no puede fingir que el listener sigue abierto.
-  tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || true
-  if [ -n "$(quien)" ]; then
-    echo "NO SE APAGÓ: el puerto $PUERTO sigue ocupado (PID $(quien))." >&2
-    return 1
-  fi
-  echo "APAGADO: puerto $PUERTO cerrado y fuera de la tailnet."
+  comprobar_cierre
 }
 
 case "${1:-}" in
@@ -111,9 +221,18 @@ case "${1:-}" in
     resolver_hogar "$@"
     # FAIL-CLOSED: si el puerto ya está ocupado NO se mata a ciegas — podría ser
     # otro proceso del capitán. Se dice quién lo tiene y se para.
+    if [ "$(quien)" = "?" ]; then
+      echo "NO COMPROBADO: no pude preguntar quién escucha en el puerto $PUERTO; no se abre nada."
+      exit 1
+    fi
     if [ -n "$(quien)" ]; then
       echo "el puerto $PUERTO ya está ocupado (PID $(quien))."
       echo "si es un receptor viejo: ops/formulario.sh cerrar"
+      exit 1
+    fi
+    # A rule already on the shared port is not this run's to replace, even with no receiver behind it.
+    if [ "$(serve_estado)" != $'no\t-\tno' ]; then
+      echo "el puerto $PUERTO ya está publicado, o Serve tiene Funnel, o no pude leerlo: no se abre ni se pisa. Si es una publicación tuya vieja: tailscale serve --http=$PUERTO off"
       exit 1
     fi
     # LA ETIQUETA, ANTES DE PUBLICAR. Va acá y no después porque el error se
@@ -126,14 +245,49 @@ case "${1:-}" in
     # La limpieza va en trap: el comando que se olvida es el de despublicar, y un
     # `tailscale serve` que sobrevive al proceso deja una puerta abierta sin nadie
     # atrás. Con trap se limpia aunque salga por Ctrl-C o por error.
-    trap cerrar EXIT INT TERM
-    tailscale serve --bg --http="$PUERTO" "http://127.0.0.1:$PUERTO" >/dev/null
+    # A signal closes and ends the run: the trap must not let the opening go on.
+    terminar() { trap - EXIT; cerrar_abrir || true; exit 1; }
+    trap cerrar_abrir EXIT
+    trap terminar INT TERM
+    NOMBRE="$(maquina)"
+    # The receiver comes first and nothing is published until THIS folder's receiver is the one listening on the shared port.
+    node "$CLI" --etiqueta "$ET" --puerto "$PUERTO" --db "$DB" --store "$STORE" ${NOMBRE:+--nombre-formulario "$NOMBRE"} ${EXTRA[@]+"${EXTRA[@]}"} &
+    NODO=$!
+    LISTO=0
+    for _ in $(seq 1 150); do
+      kill -0 "$NODO" 2>/dev/null || break
+      if [ "$(quien)" = "$NODO" ]; then LISTO=1; break; fi
+      sleep 0.1
+    done
+    if [ "$LISTO" != 1 ]; then
+      echo "el receptor no escuchó en el puerto $PUERTO: no se publica nada."
+      exit 1
+    fi
+    tailscale serve --http="$PUERTO" "http://127.0.0.1:$PUERTO" >/dev/null 2>&1 &
+    SERVE_PID=$!
+    for _ in $(seq 1 100); do
+      kill -0 "$SERVE_PID" 2>/dev/null || break
+      [ "$(serve_estado)" = $'si\tsi\tno' ] && { PUBLICADO=1; break; }
+      sleep 0.1
+    done
+    if [ "$PUBLICADO" != 1 ]; then
+      echo "Serve NO publicó el puerto $PUERTO hacia este receptor, sólo en la red privada: no se abre el formulario."
+      exit 1
+    fi
+    # The address is shown only while the receiver this run started is still the one listening behind that publication.
+    if ! kill -0 "$NODO" 2>/dev/null || [ "$(quien)" != "$NODO" ]; then
+      echo "el receptor ya no escucha en el puerto $PUERTO: no se abre el formulario."
+      exit 1
+    fi
     echo ""
     echo "ABRE ESTO EN SU TELÉFONO (misma tailnet):"
-    echo "  http://$(maquina):$PUERTO"
+    echo "  http://$NOMBRE:$PUERTO"
     echo ""
-    NOMBRE="$(maquina)"
-    node "$CLI" --etiqueta "$ET" --puerto "$PUERTO" --db "$DB" --store "$STORE" ${NOMBRE:+--nombre-formulario "$NOMBRE"} ${EXTRA[@]+"${EXTRA[@]}"}
+    # The receiver's own result is the command's: a form that expired unsent or a receiver that failed is not a completed one.
+    RC=0
+    wait "$NODO" || RC=$?
+    NODO=""
+    exit "$RC"
     ;;
 
   huecos)
@@ -147,10 +301,15 @@ case "${1:-}" in
 
   estado)
     P="$(quien)"
-    if [ -n "$P" ]; then echo "ENCENDIDO: puerto $PUERTO, PID $P"
+    if [ "$P" = "?" ]; then echo "NO COMPROBADO: no pude preguntar quién escucha en el puerto $PUERTO"
+    elif [ -n "$P" ]; then echo "ENCENDIDO: puerto $PUERTO, PID $P"
     else echo "apagado: nadie escucha en el puerto $PUERTO"; fi
     echo "en la tailnet:"
-    tailscale serve status 2>/dev/null | grep -A2 ":$PUERTO" || echo "  (no publicado)"
+    case "$(serve_publicada)" in
+      si) tailscale serve status 2>/dev/null | grep -A2 ":$PUERTO" || echo "  (publicado)" ;;
+      no) echo "  (no publicado)" ;;
+      *) echo "  NO COMPROBADO: no pude leer Serve; no sé si el puerto $PUERTO está publicado" ;;
+    esac
     # Un borrador es el sueldo de alguien en claro: si existe, se VE acá. Se
     # listan nombre y fecha, jamás el contenido.
     echo "borradores (se borran solos a los 7 días):"

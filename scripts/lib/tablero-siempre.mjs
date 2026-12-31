@@ -26,7 +26,7 @@
 /** El puerto RESERVADO de la puerta permanente (§14-J-4): de UN solo proceso del repo. */
 export const PUERTO_TABLERO = 8095;
 /** La etiqueta del LaunchAgent (dominio `gui/<uid>`). */
-export const ETIQUETA_LAUNCHD = "com.finanzas-control.tablero";
+export const ETIQUETA_LAUNCHD = "com.finanzas-control.tablero"; // row 1's; another row's comes from instalaciones-hogar.mjs
 /** Las rutas por defecto del estado de sesión (gitignored bajo `data/`). */
 export const RUTAS_TABLERO = Object.freeze({
   dir: "data/tablero",
@@ -205,7 +205,7 @@ const escXml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").rep
  * arrancaría en el directorio de launchd, y uno con una variable de más es una puerta que nadie pidió.
  * @param {{plantilla:string, raiz:string, path:string, registro:string, entorno?:Record<string,string>}} p
  */
-export function plistDeTablero({ plantilla, raiz, path, registro, entorno = {} } = {}) {
+export function plistDeTablero({ plantilla, raiz, path, registro, entorno = {}, etiqueta = ETIQUETA_LAUNCHD } = {}) {
   for (const [nombre, v] of [["raiz", raiz], ["registro", registro]]) {
     if (!presente(v) || !String(v).startsWith("/")) throw new TypeError(`plistDeTablero: ${nombre} tiene que ser una ruta absoluta`);
   }
@@ -217,7 +217,7 @@ export function plistDeTablero({ plantilla, raiz, path, registro, entorno = {} }
   for (const [k] of extra) if (!ENTORNO_DE_PRUEBA.includes(k)) throw new TypeError(`plistDeTablero: variable no admitida: ${k}`);
   const lineas = extra.map(([k, v]) => `    <key>${escXml(k)}</key><string>${escXml(v)}</string>`).join("\n");
   return plantilla
-    .replaceAll("@@ETIQUETA@@", escXml(ETIQUETA_LAUNCHD))
+    .replaceAll("@@ETIQUETA@@", escXml(etiqueta))
     .replaceAll("@@RAIZ@@", escXml(raiz))
     .replaceAll("@@PATH@@", escXml(path))
     .replaceAll("@@REGISTRO@@", escXml(registro))

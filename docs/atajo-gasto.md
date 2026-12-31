@@ -9,8 +9,8 @@ Contrato: `specs/SPEC-onboarding.md§atajo-gasto`. Recibo: `receipts/0452-atajo-
 
 1. En la Mac, «Aparatos» → «Emparejar el atajo «Gasto» de <persona>» (una persona en lectura no lo ve).
    Sale un QR y un código de un uso: dura 2 minutos y tres fallos cierran la ventana.
-2. El QR lleva `http://<puerta>:8094/atajo/emparejar?codigo=<código>`. Ese GET no hace nada: el atajo lo
-   lee (acción «Dividir texto» en `?codigo=`), y hace `POST <puerta>/atajo/emparejar` con JSON `{"codigo": "…"}`.
+2. The QR carries `http://<door>:<door port>/atajo/emparejar?codigo=<code>` (door port 8094 for the first household, 8194 for the second). That GET does nothing: the shortcut
+   reads it (action «Dividir texto» on `?codigo=`) and sends `POST <door>/atajo/emparejar` with JSON `{"codigo": "…"}`.
    «Gasto emparejar» toma ese enlace, en este orden, de su ENTRADA (texto), del PORTAPAPELES si trae
    `/atajo/emparejar?codigo=` (el «Copiar enlace» de la Mac llega por el portapapeles universal) o del QR. Si ya conoce
    la puerta de un emparejamiento anterior, ofrece también escribir el código de 8 caracteres.
@@ -72,8 +72,8 @@ un PDF con llave sería otra ruta y otro permiso, que el capitán decide aparte.
 
 ## HTTP dentro de la tailnet
 
-El atajo usa `http://` dentro de Tailscale (puerta 8094; no se toca). Si Atajos no lo acepta, NO se pasa a
-https por cuenta propia: se pregunta al capitán.
+The shortcut uses `http://` inside Tailscale (door 8094 is row 1's in `scripts/lib/instalaciones-hogar.mjs` and does not change; row 2's household uses 8194). If Shortcuts does not accept it, it does NOT switch to
+https on its own: ask the captain.
 
 ## Instalar con AirDrop
 

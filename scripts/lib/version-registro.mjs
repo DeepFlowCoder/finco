@@ -2,6 +2,7 @@
 // restore-point references, the history marker it is compared against, the schema check against
 // the ledger, and the app-closed guard. The readers of the record (the package engine, the offer
 // reader and the household copy) import it from here.
+import { instalacionDe } from "./instalaciones-hogar.mjs";
 import { readFileSync, renameSync, unlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -88,10 +89,10 @@ export function cambiosDesde(raizDatos, marca) {
 /** Refuses while the app local listens on its port: a version change must not run under a live server. */
 export function exigirAppCerrada(raiz) {
   try {
-    const pids = execFileSync("lsof", ["-nP", "-iTCP:8096", "-sTCP:LISTEN", "-t"], { cwd: raiz, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000 });
+    const pids = execFileSync("lsof", ["-nP", `-iTCP:${instalacionDe(raiz).puertoApp}`, "-sTCP:LISTEN", "-t"], { cwd: raiz, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000 });
     if (pids.trim()) throw falloVersion("version-cierra-app-local");
   } catch (e) {
     if (e.codigo) throw e;
-    if (e.status !== 1) throw falloVersion("version-app-no-verificable");
+    if (e.status !== 1 || String(e.stderr ?? "").trim() || String(e.stdout ?? "").trim()) throw falloVersion("version-app-no-verificable");
   }
 }

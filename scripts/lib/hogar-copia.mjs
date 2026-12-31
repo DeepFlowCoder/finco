@@ -3,6 +3,7 @@
 // household file it will read, and `copiarYCotejar` copies the folders and compares the copy against the source.
 // Used by the export and import of "Your registry" (datos-exportar, datos-importar) and by the unit-household
 // migration (scripts/hogar-unidad.mjs, which needs the app-closed guard). Nothing here chooses a destination.
+import { instalacionDe } from "./instalaciones-hogar.mjs";
 import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, relative } from "node:path";
@@ -53,11 +54,11 @@ function compararInventarios(a, b) {
 
 export function exigirAppCerrada(raiz) {
   try {
-    const pids = execFileSync("lsof", ["-nP", "-iTCP:8096", "-sTCP:LISTEN", "-t"], { cwd: raiz, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000 });
+    const pids = execFileSync("lsof", ["-nP", `-iTCP:${instalacionDe(raiz).puertoApp}`, "-sTCP:LISTEN", "-t"], { cwd: raiz, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000 });
     if (pids.trim()) throw falloCarpeta("carpeta-app-abierta", "Cierra la app local antes de mudar los datos: sh ops/app.sh cerrar.");
   } catch (e) {
     if (e.codigo) throw e;
-    if (e.status !== 1) throw falloCarpeta("carpeta-app-no-verificable", "No se pudo comprobar si la app local está cerrada.");
+    if (e.status !== 1 || String(e.stderr ?? "").trim() || String(e.stdout ?? "").trim()) throw falloCarpeta("carpeta-app-no-verificable", "No se pudo comprobar si la app local está cerrada.");
   }
 }
 

@@ -7,7 +7,9 @@ import { execFileSync } from "node:child_process";
 import { peticionEsLocal } from "./origen-local.mjs";
 import { juzgarPermisoHogar } from "./personas-hogar.mjs";
 import { claseDeRuta, escribePorLaPuerta, EXCEPCIONES_DE_ORIGEN, RUTA_DE_LLAVE, RUTAS_JSON } from "./rutas-hogar.mjs";
-import { crearJuezHogar, leerPersonas, PUERTO_HOGAR } from "./hogar-disco.mjs";
+import { crearJuezHogar, leerPersonas } from "./hogar-disco.mjs";
+import { instalacionDe, nombreWebDe } from "./instalaciones-hogar.mjs";
+import { conNombreWeb } from "./identidad-instalable.mjs";
 import { ipDeTailnet, nodoDeWhois, TOPE_WHOIS_MS } from "./tablero-siempre.mjs";
 import { leerBytesPrivados } from "./sesiones-disco.mjs";
 import { archivoSeguro } from "./version-restaurar.mjs";
@@ -76,10 +78,14 @@ export function configuracionHogar(args) {
   const admitidas = new Set(["hogar", "puerto", "tailnet-host", "hogar-dir", "db", "store", "raiz", "taxonomia", "local", "reclasificaciones", "sesion", "aplicado", "etiquetas", "bitacora", "estados", "perfiles"]);
   if (Object.keys(args).some((k) => !admitidas.has(k) || args[k] === undefined)) throw fallo("hogar-bandera-incompatible");
   if ((args.db == null) !== (args.store == null)) throw fallo("hogar-db-store-imparejos");
-  const puerto = Number(args.puerto ?? PUERTO_HOGAR);
+  const raiz = resolve(args.raiz ?? RAIZ_CODIGO);
+  // The door's port belongs to the row this installation folder owns: any other port is refused, as before for 8094.
+  let instalacion;
+  try { instalacion = instalacionDe(raiz); } catch { throw fallo("hogar-lista-de-instalaciones-invalida"); }
+  const puerto = Number(args.puerto ?? instalacion.puertoHogar);
   const nombre = args["tailnet-host"];
-  if (puerto !== PUERTO_HOGAR || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(nombre ?? "")) throw fallo("hogar-canal-invalido");
-  const raiz = resolve(args.raiz ?? RAIZ_CODIGO), datos = rutaHogar("data", raiz), local = join(raiz, "data");
+  if (puerto !== instalacion.puertoHogar || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(nombre ?? "")) throw fallo("hogar-canal-invalido");
+  const datos = rutaHogar("data", raiz), local = join(raiz, "data");
   const rutas = { db: args.db ?? join(datos, "base_datos/ledger.sqlite"), sesiones: args.store ?? join(datos, "onboarding/sesiones.jsonl"),
     local: args.local ?? join(datos, "categorizacion-local.json"), store: args.reclasificaciones ?? join(datos, "reclasificaciones.json"),
     sesion: args.sesion ?? join(datos, "categorizacion-grupos.json"), aplicado: args.aplicado ?? join(datos, "categorizacion-aplicado.json"),
@@ -89,7 +95,7 @@ export function configuracionHogar(args) {
   // El punto diario debe cubrir exactamente los recursos que luego escribe la app.
   const restaurables = { db: "base_datos/ledger.sqlite", sesiones: "onboarding/sesiones.jsonl", local: "categorizacion-local.json", store: "reclasificaciones.json", sesion: "categorizacion-grupos.json", aplicado: "categorizacion-aplicado.json", etiquetas: "etiquetas.json" };
   if (Object.entries(restaurables).some(([k, v]) => resolve(rutas[k]) !== join(datos, v))) throw fallo("hogar-rutas-fuera-del-punto");
-  return { puerto, nombre, raiz, datos, local, rutas, dir: args["hogar-dir"] ?? join(local, "hogar"), bitacora: args.bitacora };
+  return { puerto, instalacion, nombre, raiz, datos, local, rutas, dir: args["hogar-dir"] ?? join(local, "hogar"), bitacora: args.bitacora };
 }
 
 const JSON_UTF8 = "application/json; charset=utf-8";
@@ -117,7 +123,7 @@ const LIMITE_CSV = 3 * 1024 * 1024 + 65536;
 const copiaPdf = (metodo, ruta) => metodo === "POST" && ruta === RUTAS.estadosRecibirGuardar;
 
 export function crearManejadorHogar({ config, apagar, despachar = manejar, quienEs = quienEsHogar, version = exigirVersionHogar, reloj = () => new Date() }) {
-  const juez = crearJuezHogar({ dir: config.dir, quienEs, reloj });
+  const juez = crearJuezHogar({ dir: config.dir, quienEs, reloj, cookie: config.instalacion.cookie });
   // One chat state per browser session of the phone, in memory only, so a person's question and answer are never shown to another
   // session. The map is bounded: the oldest session loses its state first (its thread dies by its own hour as well).
   const visitasCfo = new Map();
@@ -215,10 +221,12 @@ export function crearManejadorHogar({ config, apagar, despachar = manejar, quien
       cfoVisit: visitaCfo(`${permiso.persona.persona}:${s.id}`, permiso.persona.rol) } });
     // P3 (H13): la página se compone con quien mira y con el MISMO juez de esta petición (la lista
     // vigente que acaba de autorizarla): un botón se ve sólo si el servidor lo dejaría pasar.
-    if (typeof r?.cuerpo !== "string" || !String(r.tipo ?? "text/html").startsWith("text/html")) return r;
+    // The household's own name appears only after the door authorized the request: the entry and refusal pages stay generic.
+    const nombreWeb = nombreWebDe(config.instalacion);
+    if (typeof r?.cuerpo !== "string" || !String(r.tipo ?? "text/html").startsWith("text/html")) return conNombreWeb(r, nombreWeb);
     const login = cabeceras["tailscale-user-login"];
     const clase = (m, ru, c) => ({ ok: juzgarPermisoHogar({ login, metodo: m, ruta: ru, cuerpo: c }, personas).ok, clase: claseDeRuta(m, ru, c) });
-    return { ...r, cuerpo: caraDelHogar(r.cuerpo, { persona: permiso.persona, clase }) };
+    return conNombreWeb({ ...r, cuerpo: caraDelHogar(r.cuerpo, { persona: permiso.persona, clase }) }, nombreWeb);
   };
 }
 
@@ -236,7 +244,8 @@ export async function iniciarHogar({ args, crearServidor }) {
     const ruta = (req.url ?? "/").split("?")[0];
     // The volume may close after this door started open: every request asks again, before it reads or writes anything.
     if (responderSiCerrado(config.raiz, res, "hogar", { "x-content-type-options": "nosniff" }, () => console.log("hogar: 503 [cerrado]"))) { req.resume(); return; }
-    const responder = (r) => {
+    const responder = (respuesta) => {
+      const r = respuesta;
       // Nunca se refleja una ruta/cabecera/cuerpo del solicitante en el registro.
       console.log(`hogar: ${r.codigo} [${r.motivo ?? "respuesta"}]`);
       res.writeHead(r.codigo, { "content-type": r.tipo ?? "text/html; charset=utf-8", "cache-control": "no-store",

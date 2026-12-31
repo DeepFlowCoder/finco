@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { veredictoCanaryCargado, LABEL_CANARY, RUTA_FLUJO_CANARY, RUTA_FLUJO_SUITE, hechosDelFlujoCanary, veredictoFlujoCanary } from "./canary-cargado.mjs";
+import { veredictoCanaryCargado, RUTA_FLUJO_CANARY, RUTA_FLUJO_SUITE, hechosDelFlujoCanary, veredictoFlujoCanary } from "./canary-cargado.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -36,10 +36,6 @@ test("sin launchd (no-macOS) ⇒ omitido, NO verde (omitido ≠ verde)", () => {
     veredictoCanaryCargado({ launchctlDisponible: false, cargado: false }),
     { estado: "omitido", rompe: false },
   );
-});
-
-test("el label coincide con el plist trackeado", () => {
-  assert.equal(LABEL_CANARY, "com.finanzas-control.self-audit");
 });
 
 test("complete flow (schedule, manual, Node 26, no secrets, the suite's packages) is OK", () => {

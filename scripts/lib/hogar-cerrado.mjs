@@ -13,7 +13,7 @@ import { hogarCerrado } from "./hogar-unidad.mjs";
 export { rutaHogar } from "./hogar-unidad.mjs";
 import { hoyLocal } from "./fecha-local.mjs";
 import { conCerrojo } from "./volumen-estado.mjs";
-import { PUERTO_HOGAR } from "./hogar-disco.mjs";
+import { instalacionDe } from "./instalaciones-hogar.mjs";
 import { hardenServer, NO_FRAMING_DIRECTIVE } from "./server-hardening.mjs";
 
 /** The jobs that run without the captain and may be due while the household is closed. */
@@ -123,9 +123,10 @@ export async function servirSiCerrado(args, { crearServidor, raizPorDefecto, pue
   if (args.hogar !== true && args.tablero !== true && args.app !== true) return;
   const raiz = resolve(args.raiz ?? raizPorDefecto);
   if (!hogarCerrado(raiz)) return;
-  const modo = args.hogar === true ? { puerto: PUERTO_HOGAR, pantalla: "finco" }
+  const instalacion = instalacionDe(raiz);
+  const modo = args.hogar === true ? { puerto: instalacion.puertoHogar, pantalla: "finco" }
     : args.tablero === true ? { puerto: Number(args.puerto ?? puertoTablero), pantalla: "finco" }
-      : { puerto: Number(args.puerto ?? puertoApp), pantalla: "Tu registro" };
+      : { puerto: Number(args.puerto ?? instalacion.puertoApp), pantalla: "Tu registro" };
   salir(await servirCerrado({ crearServidor, raiz, ...modo, ...inyectable }));
 }
 

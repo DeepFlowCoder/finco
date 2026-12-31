@@ -21,6 +21,7 @@ import { puertoDeDescarte } from "../../tests/herramientas/puerto-de-descarte.mj
 import { PUERTO_TABLERO } from "./tablero-siempre.mjs";
 import { leerSesiones, escribirSesiones } from "./sesiones-disco.mjs";
 import { WHOIS_CADA_SEGUNDOS } from "./sesiones-telefono.mjs";
+import { ARCHIVO_PUNTERO, DIR_GENERACIONES } from "./hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RAIZ = join(HERE, "..", "..");
@@ -54,39 +55,45 @@ test("sintaxis: JAMÁS funnel, 0.0.0.0, https ni share en el código de ops/tabl
 test("sintaxis: el ENVOLTORIO invoca tailscale en TRES formas, y la única que publica va a 127.0.0.1 por --http", () => {
   const formas = [
     /^tailscale status --json/,
-    /^tailscale serve --bg --http="\$PUERTO" "http:\/\/127\.0\.0\.1:\$PUERTO"/,
-    /^tailscale serve --http="\$PUERTO" off/,
+    /^tailscale serve --http="\$PUERTO" "http:\/\/127\.0\.0\.1:\$PUERTO"/,
+    /^tailscale serve status --json/,
   ];
   const usos = invocaciones(CODIGO_ENV);
   assert.ok(usos.length >= 3, `el envoltorio dejó de usar tailscale: la medición sería vacía (${usos})`);
   for (const u of usos) assert.ok(formas.some((f) => f.test(u)), `forma no admitida en el envoltorio: ${u}`);
-  assert.equal(usos.filter((u) => / --bg /.test(u)).length, 1, "una sola publicación");
+  assert.equal(usos.filter((u) => /^tailscale serve --http=/.test(u)).length, 1, "una sola publicación");
+  // The access is a foreground session this run ends by terminating it: no --bg, and nothing is ever removed by port.
+  assert.ok(!usos.some((u) => /--bg|\boff\b/.test(u)), "the wrapper publishes without --bg and never removes a rule by port");
 });
 
-test("sintaxis: ops/tablero.sh NO publica: tres formas, ninguna con --bg (publicar es del envoltorio)", () => {
-  const formas = [/^tailscale status --json/, /^tailscale serve status --json/, /^tailscale serve --http="\$PUERTO" off/];
+test("sintaxis: ops/tablero.sh NO publica ni quita reglas: dos formas, ninguna con --bg ni off (la regla del puerto compartido es del envoltorio)", () => {
+  const formas = [/^tailscale status --json/, /^tailscale serve status --json/];
   const usos = invocaciones(CODIGO);
-  assert.ok(usos.length >= 3, "ops/tablero.sh dejó de usar tailscale: la medición sería vacía");
+  assert.ok(usos.length >= 2, "ops/tablero.sh dejó de usar tailscale: la medición sería vacía");
   for (const u of usos) assert.ok(formas.some((f) => f.test(u)), `forma no admitida en ops/tablero.sh: ${u}`);
   assert.ok(!usos.some((u) => /--bg/.test(u)));
 });
 
 test("sintaxis: el envoltorio pone el trap ANTES de publicar, publica DESPUÉS de ver SU listener, y corre bajo caffeinate -s", () => {
-  const trap = CODIGO_ENV.indexOf("trap despublicar EXIT");
+  const trap = CODIGO_ENV.indexOf("trap cerrar_acceso EXIT");
   const term = CODIGO_ENV.indexOf("trap terminar INT TERM");
   const listo = CODIGO_ENV.indexOf('if [ "$LISTO" -ne 1 ]');
-  const pub = CODIGO_ENV.indexOf("tailscale serve --bg");
+  const pub = CODIGO_ENV.indexOf('tailscale serve --http="$PUERTO" "http');
   const tn = CODIGO_ENV.indexOf("tablero-telefono.mjs tailnet");
   assert.ok(tn > 0 && tn < pub, "sin nombre y cuenta de la tailnet, no se publica nada");
   assert.ok(trap > 0 && term > 0 && trap < pub && term < pub, "publicar sin el trap puesto deja la regla colgante si algo falla");
   assert.ok(listo > 0 && listo < pub, "se publica sólo cuando el listener es el del receptor");
-  assert.match(CODIGO_ENV, /quien\(\) \{ lsof -nP -tiTCP:"\$PUERTO" -sTCP:LISTEN/);
+  // the listener is read only from a clean lsof answer: a partial one (exit 1 with a number, or a diagnostic) names nobody
+  assert.match(CODIGO_ENV, /quien\(\) \{ escuchan \|\| true; \}/);
+  // and that reading is the shared probe, whose answers have their own test in puerto-no-comprobado.test.mjs
+  assert.match(CODIGO_ENV, /escuchan\(\) \{ puerto_escuchan "\$PUERTO"; \}/);
   assert.match(CODIGO_ENV, /if \[ "\$\(quien\)" = "\$NODO" \]; then LISTO=1/);
   assert.match(CODIGO_ENV, /caffeinate -s -w "\$NODO" &/);
-  // el despublicar del trap es la forma de apagar, y el receptor corre en modo --tablero
-  const d = CODIGO_ENV.slice(CODIGO_ENV.indexOf("despublicar() {"), CODIGO_ENV.indexOf("terminar() {"));
-  assert.match(d, /tailscale serve --http="\$PUERTO" off/);
-  assert.match(CODIGO_ENV, /node scripts\/onboarding-formulario\.mjs --tablero --puerto "\$PUERTO"/);
+  // closing the access is terminating the session this run started, never a removal by port
+  const d = CODIGO_ENV.slice(CODIGO_ENV.indexOf("cerrar_acceso() {"), CODIGO_ENV.indexOf("terminar() {"));
+  assert.match(d, /kill -TERM "\$SERVE"/);
+  assert.doesNotMatch(d, /serve --http/);
+  assert.match(CODIGO_ENV, /node "\$RAIZ\/scripts\/onboarding-formulario\.mjs" --tablero --puerto "\$PUERTO"/);
 });
 
 test("sintaxis: el puerto 8095 es RESERVADO — lo usan sólo ops/tablero.sh y su envoltorio, y es el del contrato", () => {
@@ -111,7 +118,10 @@ test("sintaxis: `apagar` COMPRUEBA (nadie escucha y serve no nombra el puerto) y
   assert.match(a, /launchctl bootout "\$DOMINIO\/\$ETIQUETA"/);
   assert.ok(a.indexOf("$(nuestros)") > a.indexOf("bootout") && a.indexOf("$(publicado)") > a.indexOf("bootout"), "se comprueba DESPUÉS del bootout");
   assert.match(a, /return "\$fallo"/);
-  assert.match(CODIGO, /grep -q -- "--tablero"/, "nuestros() reconoce la puerta por su línea de comando");
+  const n = CODIGO.slice(CODIGO.indexOf("nuestros() {"), CODIGO.indexOf("cargado() {"));
+  assert.match(n, /\[ "\$\(cwd_de "\$pid"\)" = "\$RAIZ" \] \|\| continue/, "the process runs from this checkout's folder");
+  assert.match(n, /\[ "\$\{exe##\*\/\}" = node \] \|\| continue/, "its executable is node");
+  assert.doesNotMatch(n, /\*" \$RAIZ|\*"\/node/, "a fragment of the command line is not an identity");
   const e = CODIGO.slice(CODIGO.indexOf("  estado)"), CODIGO.indexOf("  sesiones)"));
   for (const alarma of ["regla COLGANTE", "OCUPADO POR OTRO", "FUNNEL ENCENDIDO", "NO apunta a 127.0.0.1"]) assert.ok(e.includes(alarma), alarma);
   assert.match(e, /exit "\$ALARMA"/);
@@ -266,7 +276,7 @@ test("EN VIVO: con un tailscale que no dice Running, el envoltorio sale ≠ 0 si
     const r = spawnSync("bash", [ENVOLTORIO], { env: a.env, encoding: "utf8" });
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /NO SE PUBLICA NADA/);
-    assert.doesNotMatch(a.ts(), /serve --bg/);
+    assert.doesNotMatch(a.ts(), /serve --http=\d+ http/);
     assert.equal(listeners(a.puerto), "");
     // y `instalar` tampoco deja nada: ni plist ni carga en launchd
     const i = a.sh("instalar");
@@ -290,7 +300,7 @@ test("EN VIVO: con el puerto reservado en manos de OTRO, el envoltorio no public
     const r = spawnSync("bash", [ENVOLTORIO], { env: a.env, encoding: "utf8" });
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /lo tiene OTRO proceso/);
-    assert.doesNotMatch(a.ts(), /serve --bg/);
+    assert.doesNotMatch(a.ts(), /serve --http=\d+ http/);
     const e = a.sh("estado");
     assert.equal(e.status, 1, "estado alarma: el puerto lo tiene otro");
     assert.match(e.stdout, /OCUPADO POR OTRO/);
@@ -315,7 +325,7 @@ test("EN VIVO: instalar → la puerta permanente guard por guard → apagar COMP
     const dirs = direcciones(a.puerto);
     assert.match(dirs, new RegExp(`127\\.0\\.0\\.1:${a.puerto} \\(LISTEN\\)`));
     assert.doesNotMatch(dirs, new RegExp(`\\*:${a.puerto}|0\\.0\\.0\\.0:${a.puerto}`));
-    assert.ok(a.ts().includes(`serve --bg --http=${a.puerto} http://127.0.0.1:${a.puerto}`), a.ts());
+    assert.ok(a.ts().includes(`serve --http=${a.puerto} http://127.0.0.1:${a.puerto}`), a.ts());
     // caffeinate arranca en segundo plano justo DESPUÉS de publicar: se le da un instante.
     for (let k = 0; k < 50 && !existsSync(a.stubs.caff); k++) await dormir(100);
     assert.match(readFileSync(a.stubs.caff, "utf8"), /^-s -w \d+$/m);
@@ -416,7 +426,7 @@ test("EN VIVO: instalar → la puerta permanente guard por guard → apagar COMP
     assert.match(ap.stdout, /APAGADA: puerto \d+ cerrado y fuera de la tailnet/);
     assert.equal(listeners(a.puerto), "");
     assert.ok(!existsSync(a.stubs.pub), "la regla de serve quedó colgando");
-    assert.ok(a.ts().includes(`serve --http=${a.puerto} off`));
+    assert.doesNotMatch(a.ts(), /serve --http=\d+ off/, "the access closed with its session, not by a removal by port");
     assert.doesNotMatch(a.ts(), /funnel|https/i);
     // ── leak-safe: ni la terminal ni el registro llevan el centinela, el token ni la cuenta
     const todo = terminal.join("\n") + a.registro();
@@ -434,7 +444,34 @@ test("EN VIVO: instalar → la puerta permanente guard por guard → apagar COMP
   }
 });
 
-test("EN VIVO: si el receptor CAE (kill -9), el trap del envoltorio despublica: la regla no queda colgando", async () => {
+test("EN VIVO: una regla que ya nombra el puerto compartido no se pisa ni se quita, sea de quien sea; la que publicó esta misma corrida sí se quita al salir", async () => {
+  const a = await arnes();
+  try {
+    writeFileSync(a.stubs.pub, String(a.puerto));
+    writeFileSync(a.stubs.destino, `http://127.0.0.1:${a.puerto}`);
+    // The rule points at this very port, so nothing tells the owner: the wrapper refuses and touches nothing.
+    const previa = spawnSync("bash", [ENVOLTORIO], { env: a.env, encoding: "utf8", timeout: 30000 });
+    assert.notEqual(previa.status, 0);
+    assert.match(previa.stderr, /no consta de quién es la regla/);
+    assert.doesNotMatch(a.ts(), /serve --http=\d+ (http|off)/);
+    assert.ok(existsSync(a.stubs.pub), "the rule stays");
+    rmSync(a.stubs.pub, { force: true });
+    rmSync(a.stubs.destino, { force: true });
+    // With no rule the wrapper publishes, and ending its own access session closes exactly that rule when launchd stops it.
+    let salida = "";
+    const env = spawn("bash", [ENVOLTORIO], { env: a.env });
+    env.stdout.on("data", (d) => { salida += d; });
+    for (let i = 0; i < 100 && !/publicado en la tailnet/.test(salida); i++) await dormir(100);
+    assert.ok(existsSync(a.stubs.pub) && /publicado en la tailnet/.test(salida), "this run published");
+    env.kill("SIGTERM");
+    await new Promise((r) => env.on("exit", r));
+    assert.ok(!existsSync(a.stubs.pub), "the rule this run published goes with it");
+  } finally { a.limpiar(); }
+});
+
+// Intent: the captain chose «cerrar solo el acceso que finco abrió en esa sesión»: the board's Serve access is the foreground session of
+// one process this run started, so a crash, a stop or an unlock closes it without removing anything by port.
+test("EN VIVO: si el receptor CAE (kill -9) la corrida termina y su sesión de serve se cierra sola, sin quitar nada por puerto", async () => {
   const a = await arnes();
   const env = spawn("bash", [ENVOLTORIO], { env: a.env });
   let out = "";
@@ -442,12 +479,92 @@ test("EN VIVO: si el receptor CAE (kill -9), el trap del envoltorio despublica: 
   env.stderr.on("data", (d) => { out += d; });
   const fin = new Promise((r) => env.on("exit", (c) => r(c)));
   try {
-    for (let i = 0; i < 100 && !(listeners(a.puerto) && existsSync(a.stubs.pub)); i++) await dormir(100);
-    assert.ok(existsSync(a.stubs.pub), `no llegó a publicar:\n${out}`);
+    for (let i = 0; i < 100 && !/publicado en la tailnet/.test(out); i++) await dormir(100);
+    assert.ok(existsSync(a.stubs.pub) && /publicado en la tailnet/.test(out), `no llegó a publicar:\n${out}`);
     spawnSync("kill", ["-9", listeners(a.puerto)]);
     assert.notEqual(await Promise.race([fin, dormir(8000).then(() => "colgado")]), "colgado");
-    assert.ok(!existsSync(a.stubs.pub), "el receptor cayó y la regla quedó COLGANTE");
-    assert.match(out, /regla de serve quitada/);
+    for (let i = 0; i < 50 && existsSync(a.stubs.pub); i++) await dormir(100);
+    assert.ok(!existsSync(a.stubs.pub), "the access session of the run that ended is closed with it");
+    assert.doesNotMatch(a.ts(), /serve --http=\d+ off/);
+  } finally {
+    if (env.exitCode === null) env.kill("SIGKILL");
+    a.limpiar();
+  }
+});
+
+// Intent: the captain chose «cerrar solo el acceso que finco abrió en esa sesión»; the unlock path ends the receiver on purpose, so the
+// run must close its own access and the next start publish again for a phone that is already paired.
+// Limit: the supervisor is this test (launchd restarts the wrapper) and Tailscale is the stand-in of the suite; no real launchd or Serve.
+test("EN VIVO: un teléfono ya emparejado ve «cerrado» (503) y, al desbloquear el hogar, la corrida cierra su sesión de serve, se relanza y la misma cookie entra", async () => {
+  const a = await arnes();
+  const raiz = a.env.FC_RAIZ;
+  let ventana = null, actual = null;
+  const lanzar = () => {
+    const proceso = spawn("bash", [ENVOLTORIO], { env: a.env });
+    let salida = "";
+    for (const c of [proceso.stdout, proceso.stderr]) c.on("data", (d) => { salida += d; });
+    const corrida = { proceso, salida: () => salida, fin: new Promise((r) => proceso.on("exit", (codigo) => r(codigo))) };
+    actual = corrida;
+    return corrida;
+  };
+  const publicada = async (c) => {
+    for (let i = 0; i < 100 && !/publicado en la tailnet/.test(c.salida()); i++) await dormir(100);
+    assert.ok(existsSync(a.stubs.pub) && /publicado en la tailnet/.test(c.salida()), `no llegó a publicar:\n${c.salida()}`);
+  };
+  const pedir = (token) => curl(`${a.base}/`, [...TN(a), ...DESDE("100.64.0.2"), "-H", `Cookie: tablero_sesion=${token}`]);
+  try {
+    const primera = lanzar();
+    await publicada(primera);
+    ventana = await abrirVentana(a);
+    assert.ok(ventana.codigo, ventana.salida());
+    const entra = curl(`${a.base}/codigo`, [...TN(a), ...DESDE("100.64.0.2"), ...ORIGEN(a), "--data", `codigo=${ventana.codigo}`]);
+    assert.equal(entra.codigo, 303, entra.texto);
+    const token = (/set-cookie: tablero_sesion=([^;\r\n]+)/i.exec(entra.texto) || [])[1];
+    assert.equal(pedir(token).codigo, 200, "the paired phone enters while the household is open");
+    primera.proceso.kill("SIGTERM");
+    await primera.fin;
+    // The household closes (its volume is no longer mounted) and the board starts again: it answers «cerrado» to the paired phone.
+    const id = "11111111-2222-4333-8444-555555555555";
+    writeFileSync(join(raiz, ARCHIVO_PUNTERO), `${id}\n`);
+    mkdirSync(join(raiz, DIR_GENERACIONES, id), { recursive: true });
+    const cerrada = lanzar();
+    await publicada(cerrada);
+    const antes = pedir(token);
+    assert.equal(antes.codigo, 503, antes.texto);
+    assert.match(antes.texto, /hogar cerrado/);
+    // Unlocking ends the closed receiver on purpose: the run ends its own access session and does not remove anything by port.
+    for (const d of ["data", "config", "output"]) mkdirSync(join(raiz, DIR_GENERACIONES, id, d), { recursive: true });
+    assert.equal(await Promise.race([cerrada.fin, dormir(20000).then(() => "colgado")]), 1, cerrada.salida());
+    assert.ok(!existsSync(a.stubs.pub), "the first run's access session ended with it");
+    assert.doesNotMatch(a.ts(), /serve --http=\d+ off/);
+    // The supervisor starts it again: the board answers the same cookie, with no new pairing.
+    const segunda = lanzar();
+    await publicada(segunda);
+    const despues = pedir(token);
+    assert.equal(despues.codigo, 200, despues.texto);
+    assert.doesNotMatch(despues.texto, /hogar cerrado/);
+  } finally {
+    ventana?.matar();
+    // A graceful stop: its own children (receiver and access session) end with it and no pipe stays open behind the run.
+    if (actual?.proceso.exitCode === null) { actual.proceso.kill("SIGTERM"); await actual.fin; }
+    a.limpiar();
+  }
+});
+
+test("EN VIVO: si otra sesión sustituye la publicación por una idéntica hacia el mismo receptor, al cerrar esta corrida la sustituta se conserva", async () => {
+  const a = await arnes();
+  const env = spawn("bash", [ENVOLTORIO], { env: a.env });
+  let out = "";
+  env.stdout.on("data", (d) => { out += d; });
+  try {
+    for (let i = 0; i < 100 && !/publicado en la tailnet/.test(out); i++) await dormir(100);
+    assert.ok(existsSync(a.stubs.pub) && /publicado en la tailnet/.test(out), `no llegó a publicar:\n${out}`);
+    // Another holder's identical access takes this one's place: same port, same destination, a different owner.
+    writeFileSync(`${a.stubs.pub}.dueno`, "otra-sesion");
+    env.kill("SIGTERM");
+    await new Promise((r) => env.on("exit", r));
+    assert.ok(existsSync(a.stubs.pub), "an access this run did not open is not closed by this run's end");
+    assert.doesNotMatch(a.ts(), /serve --http=\d+ off/);
   } finally {
     if (env.exitCode === null) env.kill("SIGKILL");
     a.limpiar();
@@ -469,14 +586,18 @@ test("EN VIVO: estado ALARMA ante una regla COLGANTE y ante Funnel; un trap que 
     perilla(a.stubs, "funnel", false);
     writeFileSync(a.stubs.destino, `http://10.0.0.5:${a.puerto}`);
     assert.match(a.sh("estado").stdout, /NO apunta a 127\.0\.0\.1/);
-    // apagar con una regla que no se va: lo dice y sale ≠ 0
-    perilla(a.stubs, "off-falla");
-    const ap = a.sh("apagar");
-    assert.equal(ap.status, 1);
-    assert.match(ap.stderr, /COLGANTE tras el apagado/);
-    assert.match(ap.stderr, /SIGUE PUBLICADO/);
+    // a rule that sends the port elsewhere is not this door's: apagar leaves it and says so
+    const ajena = a.sh("apagar");
+    assert.equal(ajena.status, 1);
+    assert.match(ajena.stderr, /no consta de quién es la regla/);
+    // Serve does not say which installation published a rule on the shared port: even one that points at this receiver is kept and reported
+    writeFileSync(a.stubs.destino, `http://127.0.0.1:${a.puerto}`);
+    const sinDueno = a.sh("apagar");
+    assert.equal(sinDueno.status, 1);
+    assert.match(sinDueno.stderr, /no consta de quién es la regla/);
+    assert.doesNotMatch(a.ts(), /serve --http=\d+ off/, "apagar never removes a rule it cannot attribute");
+    assert.ok(existsSync(a.stubs.pub), "the rule stays");
     // y si serve ni contesta, «no sé» no es «no está»
-    perilla(a.stubs, "off-falla", false);
     perilla(a.stubs, "serve-status-falla");
     const ns = a.sh("apagar");
     assert.equal(ns.status, 1);

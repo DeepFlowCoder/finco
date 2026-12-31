@@ -7,12 +7,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openLedger, migrate } from "./ledger.mjs";
+import { instalacionDe, registrarInstalacion } from "./instalaciones-hogar.mjs";
 import { abrirHogarConPaquete, ensayarVersionNueva } from "./version-ensayo-previo.mjs";
 import { paqueteFalso, sustitutosDeMac } from "../../tests/herramientas/ensayo-falso.mjs";
 
@@ -54,25 +55,48 @@ function hogar(t) {
 /** A fake finco.app of `version`; `ajustar` breaks its code. Returns the app folder. */
 function paquete(t, base, version, ajustar = () => {}) {
   const sust = sustitutosDeMac(join(base, `sust-${version}`));
+  // The package copies these stand-ins into its own bin and its launcher replaces PATH with that bin plus the system's, so a launchctl
+  // made after the package is built would never be reached: it is made first and records every question it is asked.
+  const registroDeConsultas = join(sust, "launchctl.consultas");
+  writeFileSync(join(sust, "launchctl"), `#!/bin/sh\necho "$*" >> '${registroDeConsultas}'\nexit 113\n`, { mode: 0o755 });
+  // The real package carries Tailscale's launcher as its own `tailscale`; without it «Tu registro» would never ask anyone.
+  copyFileSync(join(RAIZ, "instalador/tailscale.sh"), join(sust, "tailscale"));
+  chmodSync(join(sust, "tailscale"), 0o755);
   const destino = join(base, `dmg-${version}`);
   paqueteFalso({ version, destino, sustitutos: sust, ajustar });
   const montaje = join(base, `app-${version}-${Math.random().toString(36).slice(2)}`);
   mkdirSync(montaje);
   execFileSync("tar", ["-xf", join(destino, readdirSync(destino).find((f) => f.endsWith(".dmg"))), "-C", montaje]);
-  return { app: join(montaje, "finco.app"), sust };
+  return { app: join(montaje, "finco.app"), sust, consultas: () => (existsSync(registroDeConsultas) ? readFileSync(registroDeConsultas, "utf8") : "") };
 }
 
 const puertoLibre = () => new Promise((ok) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 
-async function entorno(t, sust) {
-  const antes = { PATH: process.env.PATH, PUERTO_APP: process.env.PUERTO_APP, FC_CANDADOS_RAIZ: process.env.FC_CANDADOS_RAIZ };
+/** `filas` are `[carpeta, fila]` pairs of the Mac's list the children read; without them the list is empty, never the real Mac's. */
+async function entorno(t, sust, filas = []) {
+  // The children inherit this process's HOME and PATH: a throwaway HOME and a launchctl that knows no service keep «Tu registro»
+  // from reading the Mac's own LaunchAgents and services while the version under test draws it.
+  const casaDeEnsayo = mkdtempSync(join(tmpdir(), "ensayo-previo-casa-"));
+  const antes = { HOME: process.env.HOME, FC_TAILSCALE_CANDIDATES: process.env.FC_TAILSCALE_CANDIDATES, PATH: process.env.PATH, PUERTO_APP: process.env.PUERTO_APP, FC_CANDADOS_RAIZ: process.env.FC_CANDADOS_RAIZ, FC_LISTA_INSTALACIONES: process.env.FC_LISTA_INSTALACIONES };
+  const dirLista = mkdtempSync(join(tmpdir(), "ensayo-previo-lista-"));
+  process.env.FC_LISTA_INSTALACIONES = join(dirLista, "instalaciones.json");
+  for (const [carpeta, fila] of filas) registrarInstalacion(process.env.FC_LISTA_INSTALACIONES, { carpeta, nombre: `Hogar sintético ${fila}`, fila });
+  process.env.HOME = casaDeEnsayo;
+  // The package's Tailscale launcher tries absolute paths that HOME and PATH do not move: every case points them at a recorder of its own,
+  // so no case can reach the Mac user's Tailscale and the one that must see the reopening ask it can read what was asked.
+  const tailscale = join(casaDeEnsayo, "tailscale-de-la-mac");
+  writeFileSync(tailscale, `#!/bin/sh\necho "$*" >> "$0.consultas"\nexit 127\n`, { mode: 0o755 });
+  process.env.FC_TAILSCALE_CANDIDATES = tailscale;
   process.env.PATH = `${sust}:${antes.PATH}`;
   process.env.PUERTO_APP = String(await puertoLibre());
   process.env.FC_CANDADOS_RAIZ = mkdtempSync(join(tmpdir(), "ensayo-previo-candados-"));
   t.after(() => {
     rmSync(process.env.FC_CANDADOS_RAIZ, { recursive: true, force: true });
+    rmSync(dirLista, { recursive: true, force: true });
+    rmSync(casaDeEnsayo, { recursive: true, force: true });
     for (const [k, v] of Object.entries(antes)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   });
+  return { consultasDeTailscale: () => (existsSync(`${tailscale}.consultas`) ? readFileSync(`${tailscale}.consultas`, "utf8") : "") };
 }
 
 const escucha = (puerto) => fetch(`http://127.0.0.1:${puerto}/`, { signal: AbortSignal.timeout(2000) }).then(() => true, () => false);
@@ -138,6 +162,24 @@ test("a new version whose server does not start is refused with its own code and
   const left = await leftoversOf(t, () => assert.rejects(ensayarVersionNueva({ app, libro: h.libro, fetchFn: fetch }), { codigo: "version-ensayo-arranque" }));
   assert.equal(sha(h.libro), ledgerBefore);
   assert.deepEqual(left, []);
+});
+
+test("with both rows of the Mac's list taken, the rehearsal of the copy runs on its own list and the real household still opens", { timeout: 240_000 }, async (t) => {
+  const h = hogar(t);
+  const { app, sust, consultas } = paquete(t, h.base, "v1.8");
+  const otra = join(h.base, "otro-hogar");
+  mkdirSync(otra);
+  const { consultasDeTailscale } = await entorno(t, sust, [[otra, 1], [h.carpeta, 2]]);
+  // The rehearsal must not reach the Mac's Tailscale, the real reopening (which keeps the Mac's environment) does: that difference is the
+  // consumer passing the rehearsal environment on.
+  await ensayarVersionNueva({ app, libro: h.libro, fetchFn: fetch, puerto: Number(process.env.PUERTO_APP) });
+  assert.equal(consultas(), "", "the rehearsal of the copy asks launchd nothing: the copy would read as row 1 and look at the first household's services");
+  assert.equal(consultasDeTailscale(), "", "the rehearsal of the copy asks the Mac's Tailscale nothing");
+  const cookies = [];
+  await abrirHogarConPaquete({ app, carpeta: h.carpeta, fetchFn: async (url, init) => { const r = await fetch(url, init); const c = r.headers.get("set-cookie"); if (c) cookies.push(c.split("=")[0]); return r; } });
+  assert.deepEqual([...new Set(cookies)], [instalacionDe(h.carpeta).cookieApp], "the reopening is answered with row 2's own session cookie");
+  assert.match(consultasDeTailscale(), /serve status --json/, "the real reopening does ask Tailscale, so the empty answer above is the rehearsal's isolation and not a page that never asks");
+  assert.match(consultas(), /print gui\/\d+\/com\.finanzas-control\.[a-z-]*2\./, "the reopening reached the stand-in launchctl and asked about row 2's own labels, never the Mac's");
 });
 
 test("opening the real household: a version that opens it passes and one that does not is refused", { timeout: 240_000 }, async (t) => {

@@ -4,9 +4,14 @@
 # Same convention as the window's other programs: the link never goes to the log.
 PAQUETE="$(cd "$(dirname "$0")/../../.." && pwd -P)"
 . "$PAQUETE/Contents/Resources/preparar.sh"
-LOG="${FC_LOG:-${TMPDIR:-/tmp}/finco.log}"
-: > "$LOG"
-preparar_uso 2>>"$LOG" || { cat "$LOG"; exit 1; }
+# preparar_uso says which household of this Mac the folder is (VENTANA, the name of its log) before it creates or replaces anything.
+# Its own output goes to a private temporary file until then, so another household's window that is still writing its log is never
+# truncated; a package from before the rows has no VENTANA and keeps finco.log.
+PREPARACION="$(mktemp "${TMPDIR:-/tmp}/finco-preparar.XXXXXX")" || exit 1
+preparar_uso 2>>"$PREPARACION" || { cat "$PREPARACION"; rm -f "$PREPARACION"; exit 1; }
+NOMBRE_LOG="${VENTANA:-finco.log}"
+LOG="${FC_LOG:-${TMPDIR:-/tmp}/$NOMBRE_LOG}"
+cat "$PREPARACION" > "$LOG" && rm -f "$PREPARACION"
 export FC_ABRIR=echo
 trap '' HUP
 # app.sh is a bash script: through `sh` it only runs where sh is bash (macOS); dash stops at its first bash-only line.

@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { puertoDeDescarte } from "../../tests/herramientas/puerto-de-descarte.mjs";
-import { CHIP_DE_ESTA_MAQUINA, paqueteFalso, sustitutosDeMac } from "../../tests/herramientas/ensayo-falso.mjs";
+import { CHIP_DE_ESTA_MAQUINA, paqueteFalso, sustitutosDeMac, tailscaleDeLaMacObservado } from "../../tests/herramientas/ensayo-falso.mjs";
 
 const NOTAS = `---
 version: v1.8
@@ -47,6 +47,8 @@ async function recorrido({ ajustarNuevo }) {
   const dir = mkdtempSync(join(tmpdir(), "recorrido-mac-"));
   try {
     const sust = sustitutosDeMac(join(dir, "sust"));
+    // The Tailscale this Mac would reach by default is a recorder: the runner's own environment must keep every package it opens away from it.
+    const tailscale = tailscaleDeLaMacObservado(sust, dir);
     const previo = join(dir, "previo"), nuevo = join(dir, "nuevo"), capturas = join(dir, "capturas");
     paqueteFalso({ version: "v1.7", destino: previo, sustitutos: sust, ajustar: (c) => { const m = join(c, "db/migrations"); unlinkSync(join(m, readdirSync(m).sort().at(-1))); } });
     const { sha } = paqueteFalso({ version: "v1.8", destino: nuevo, sustitutos: sust, ajustar: ajustarNuevo, tessdata: tessdataDelSistema() });
@@ -56,15 +58,16 @@ async function recorrido({ ajustarNuevo }) {
     const { NODE_TEST_CONTEXT, ...entorno } = process.env;
     const puerto = await puertoDeDescarte();
     const r = spawnSync(process.execPath, [RUNNER, "--version", "v1.8", "--con-ensayo", "--sha", sha, "--nuevo", nuevo, "--previo", previo, "--previa", "v1.7", "--notas", notas, "--capturas", capturas, "--chip", CHIP_DE_ESTA_MAQUINA], {
-      encoding: "utf8", timeout: 540_000, env: { ...entorno, PUERTO_APP: String(puerto), PATH: `${sust}:${process.env.PATH}` },
+      encoding: "utf8", timeout: 540_000, env: { ...entorno, FC_TAILSCALE_CANDIDATES: tailscale.candidato, GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "github-hosted", RUNNER_OS: "macOS", PUERTO_APP: String(puerto), PATH: `${sust}:${process.env.PATH}` },
     });
-    return { estado: r.status, salida: `${r.stdout}${r.stderr}`, paginas: existsSync(join(capturas, "html")) ? readdirSync(join(capturas, "html")).filter((f) => f.endsWith(".html")) : [] };
+    return { estado: r.status, consultasDeTailscale: tailscale.consultas(), salida: `${r.stdout}${r.stderr}`, paginas: existsSync(join(capturas, "html")) ? readdirSync(join(capturas, "html")).filter((f) => f.endsWith(".html")) : [] };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
 test("the journey runs on the candidate installed fresh from its dmg, then a keyed previous version refuses the unsigned candidate", { timeout: 600_000 }, async () => {
   const r = await recorrido({ ajustarNuevo: () => {} });
   assert.equal(r.estado, 0, r.salida.slice(-3000));
+  assert.equal(r.consultasDeTailscale, "", "a package of the journey asked the Mac's own Tailscale");
   for (const paso of ["0 · el dmg de v1.8", "2 · un estado que es sólo imagen entra por el OCR", "7 · la segunda persona", "8 · todo el recorrido corrió sin red", "2 · v1.7 recibe v1.8: se actualiza y vuelve, o lo rechaza si la previa exige firma"]) {
     assert.match(r.salida, new RegExp(`✔ ${paso.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`), `el paso «${paso}» no pasó`);
   }

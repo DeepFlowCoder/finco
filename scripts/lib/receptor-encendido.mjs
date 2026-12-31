@@ -54,9 +54,8 @@ export function anunciarEncendido({
   console.log(`      apagarse ya NO tira su trabajo: "Guardar y seguir después" deja lo tecleado`);
   console.log(`      en ${BORRADOR} (0600, caduca a los ${BORRADOR_CADUCA_DIAS} días) y vuelve al reabrir.`);
   console.log("");
-  console.log("      publicar en la tailnet (desde otra terminal, o usa ops/formulario.sh):");
-  console.log(`        tailscale serve --bg --http=${puerto} http://127.0.0.1:${puerto}`);
-  console.log("      apagar a mano:");
-  console.log("        sh ops/formulario.sh cerrar");
+  console.log("      si lo abriste con `sh ops/formulario.sh abrir`, esa orden publica con `tailscale serve` en primer plano y,");
+  console.log("      al salir, termina sólo el acceso de esa ejecución. Si lo lanzaste a mano, este receptor no crea, comprueba");
+  console.log("      ni retira ningún acceso de red: para ofrecerlo en el teléfono, ciérralo con Ctrl-C y usa `sh ops/formulario.sh abrir <etiqueta>`.");
   console.log("");
 }
