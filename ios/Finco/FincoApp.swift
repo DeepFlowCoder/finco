@@ -48,6 +48,7 @@ struct RootView: View {
                 VStack {
                     Text("\(model.unlockAsks)").accessibilityIdentifier("unlock-asks")
                     Text(model.coverAndFaceID.joined(separator: " ")).accessibilityIdentifier("cover-and-faceid")
+                    Text(model.keychainReads.joined(separator: " ")).accessibilityIdentifier("keychain-reads")
                     Text("\(model.coverLifts)").accessibilityIdentifier("cover-lifts")
                     Text(model.lastUncovered).accessibilityIdentifier("last-uncovered")
                     Text("\(model.staleChecks)").accessibilityIdentifier("stale-checks")

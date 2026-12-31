@@ -89,6 +89,7 @@ enum Vault {
         return Task.detached { () -> Result<StoredPairing, Error> in
             var granted = false
             for await reply in answers { granted = reply }
+            TestMode.noteRead(granted ? "granted" : "refused")
             guard granted else { return .failure(VaultError.cancelled) }
             return Result { try read(with: TestMode.refusesThisRead() ? LAContext() : context) }
         }
@@ -106,6 +107,7 @@ enum Vault {
         query[kSecUseAuthenticationContext as String] = context
         var out: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &out)
+        TestMode.noteRead("\(context.interactionNotAllowed ? "no-interaction" : "interaction"):\(status)")
         switch status {
         case errSecSuccess:
             guard let data = out as? Data, let pairing = StoredPairing.decode(data) else { throw VaultError.missing }

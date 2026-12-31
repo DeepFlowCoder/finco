@@ -127,15 +127,26 @@ final class JourneyTests: XCTestCase {
         app.launchArguments = launch + ["-FincoUITestKeychainReadRefused"]
         app.launch()
         XCTAssertTrue(waitAsks(1, timeout: 30), "opening the app asks Face ID")
+        let asked = coverAndFaceID().count
         let checks = try await control.get("/probe")
         let probes = try XCTUnwrap(checks["probes"] as? Int)
         let refused = app.staticTexts["lock-message"]
         // A prompt the read raised itself would take this face too and open «Tus tarjetas», never the lock's message.
         XCTAssertTrue(matchFace(until: refused, timeout: 90), "a read the Keychain refuses after Face ID locks the app")
         XCTAssertEqual(refused.label, "No se pudo confirmar que eres tú.")
+        // errSecInteractionNotAllowed: the Keychain refused a query that could not ask. A read that could ask would
+        // note `interaction` and the end of its own prompt, such as errSecUserCanceled.
+        XCTAssertEqual(keychainReads(), ["granted", "no-interaction:-25308"],
+                       "Face ID passed, and the Keychain refused the read after it, which allowed no interaction")
+        // Face ID's prompt raised the cover, and its lift may come after the lock's message.
+        if coverAndFaceID().dropFirst(asked).contains("raise") {
+            XCTAssertTrue(waitCoverAndFaceID(since: asked, holding: "lift", timeout: 20), "the cover lifts once the prompt is gone")
+        }
         let record = coverAndFaceID()
+        XCTAssertLessThanOrEqual(record.dropFirst(asked).filter { $0 == "raise" }.count, 1, "one prompt only: \(record)")
         try await Task.sleep(for: .seconds(5))
         XCTAssertEqual(coverAndFaceID(), record, "nothing raised the cover or asked while the lock waited")
+        XCTAssertEqual(keychainReads().count, 2, "and nothing read the Keychain again")
         XCTAssertEqual(asks(), 1, "the refused read asked no Face ID of its own")
         XCTAssertTrue(lockScreen.exists)
         XCTAssertEqual(app.webViews.count, 0, "a refused read opens no page")
@@ -145,6 +156,7 @@ final class JourneyTests: XCTestCase {
         app.buttons["unlock-button"].tap()
         XCTAssertTrue(waitAsks(2, timeout: 30), "«Abrir con Face ID» asks again")
         XCTAssertTrue(matchFace(until: cards, timeout: 90), "Face ID and a read the Keychain takes open «Tus tarjetas»")
+        XCTAssertEqual(keychainReads().dropFirst(2), ["granted", "no-interaction:0"], "the retry's read opened the item")
         let checked = try await control.get("/probe")
         XCTAssertEqual(checked["probes"] as? Int, probes + 1, "through one session check")
     }
@@ -858,6 +870,13 @@ final class JourneyTests: XCTestCase {
     private func coverAndFaceID() -> [String] {
         // Before the first event the record is an empty text, which may not be drawn at all.
         let record = app.staticTexts["cover-and-faceid"]
+        return record.exists ? record.label.split(separator: " ").map(String.init) : []
+    }
+
+    /// The test build's record of each Face ID answer and the Keychain read after it this launch: `granted` or
+    /// `refused`, then whether the read's query allowed interaction and the status it returned.
+    private func keychainReads() -> [String] {
+        let record = app.staticTexts["keychain-reads"]
         return record.exists ? record.label.split(separator: " ").map(String.init) : []
     }
 

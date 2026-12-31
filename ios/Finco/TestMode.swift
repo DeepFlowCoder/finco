@@ -29,18 +29,46 @@ enum TestMode {
     static func refusesThisRead() -> Bool {
         #if DEBUG
         guard on, ProcessInfo.processInfo.arguments.contains("-FincoUITestKeychainReadRefused") else { return false }
-        return readsToRefuse.withLock { left in
-            defer { left = 0 }
-            return left > 0
+        return reads.withLock { state in
+            defer { state.toRefuse = 0 }
+            return state.toRefuse > 0
         }
         #else
         return false
         #endif
     }
 
+    /// Notes what a Face ID answer and the Keychain read after it did, for the test build's record: `granted` or
+    /// `refused`, then for the read whether its query allowed interaction and the status the Keychain returned, such as
+    /// `no-interaction:-25308`.
+    static func noteRead(_ note: String) {
+        #if DEBUG
+        guard on else { return }
+        reads.withLock { $0.notes.append(note) }
+        #endif
+    }
+
+    /// The notes since the last call, in order.
+    static func takeReadNotes() -> [String] {
+        #if DEBUG
+        guard on else { return [] }
+        return reads.withLock { state in
+            defer { state.notes = [] }
+            return state.notes
+        }
+        #else
+        return []
+        #endif
+    }
+
     #if DEBUG
+    private struct Reads {
+        var toRefuse = 1
+        var notes: [String] = []
+    }
+
     // The read runs off the main thread.
-    private static let readsToRefuse = OSAllocatedUnfairLock(initialState: 1)
+    private static let reads = OSAllocatedUnfairLock(initialState: Reads())
     #endif
 
     /// `-FincoUITestCheckTimeout <seconds>`: how long the session check waits for the door, longer than the journey's

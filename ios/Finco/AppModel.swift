@@ -55,6 +55,9 @@ final class AppModel {
     /// pairing reached the app), `deferred` (a Face ID request waited for the cover) and `ask`. The journey reads the
     /// order once the app is back, since the cover hides what happened under it. Outside the test build it stays empty.
     private(set) var coverAndFaceID: [String] = []
+    /// The test build's record, in order, of each Face ID answer and the Keychain read after it (`TestMode.noteRead`),
+    /// taken when the answer reaches the app. Outside the test build it stays empty.
+    private(set) var keychainReads: [String] = []
     /// Sessions the door may have opened for this iPhone that it neither keeps nor saw closed, kept in the app's
     /// defaults until the person reads them.
     private(set) var notices: OpenSessionNotices
@@ -247,6 +250,7 @@ final class AppModel {
         let started = operation
         let asked = Vault.ask(reason: Copy.unlockReason)
         let result = await asked.value
+        keychainReads += TestMode.takeReadNotes()
         authenticating = false
         guard started == operation else {
             if askAgain {
