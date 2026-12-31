@@ -100,6 +100,8 @@ case "${1:-}" in
     if cargado; then
       [ -n "$(nuestros)" ] && [ "$(serve_estado)" = $'si\tsi\tno' ] && { echo 'hogar: ya instalado'; exit 0; }
       [ -z "$(nuestros)" ] || { echo 'hogar: cargado pero sin servicio sano; revisa estado y apaga antes de instalar'; exit 1; }
+      # Only a port checked as free may be read as «no receiver»: a listener that cannot be identified keeps the service loaded.
+      nadie_escucha || { echo "hogar: cargado y el puerto $PUERTO lo tiene un proceso que no pude identificar como esta puerta; no se descarga ni se instala"; exit 1; }
       # Cargado sin receptor: launchd no la relanza (salió con éxito) o no logra arrancarla. Es el paso
       # que «Aparatos» nombra para encenderla, así que la descarga aquí y sigue con los guards de siempre.
       echo 'hogar: cargado sin receptor; se descarga para volver a instalar'

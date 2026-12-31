@@ -78,6 +78,15 @@ maquina() { tailscale status --self --peers=false 2>/dev/null | awk 'NR==1{print
 # cleanly prints «?»: an occupied port that no check may read as closed or free.
 quien() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; if { [ "$rc" = 0 ] || { [ "$rc" = 1 ] && [ -z "$o" ]; }; } && ! printf '%s\n' "$o" | grep -qv '^[0-9]*$'; then printf '%s' "$o"; else printf '?'; fi; }
 
+# Whether Serve publishes the shared port: «si», «no» or «?» (it could not be read). A rule says nothing about who made it.
+serve_publicada() {
+  local j
+  j="$(tailscale serve status --json 2>/dev/null)" || { printf '?'; return; }
+  printf '%s' "$j" | node scripts/tablero-telefono.mjs serve --puerto "$PUERTO" 2>/dev/null | cut -f1 | grep -E '^(si|no)$' || printf '?'
+}
+# 1 once this run itself published the port: only then may it take a rule down without a receiver of its own to vouch for it.
+PUBLICADO=0
+
 # The port is shared by every installation on the Mac, so a listener is this folder's only when it runs from THIS checkout, its
 # executable is node and its command is node (or that executable) followed by this CLI and --etiqueta. Exit 0: ours. 1: another
 # installation's or program's. 2: could not be read.
@@ -118,6 +127,12 @@ cerrar() {
     fi
   done
   pids="${propios# }"
+  # No receiver of this folder to vouch for the rule: it is this run's only if this run published it; any other rule on the shared
+  # port, or one that cannot be read, is kept and reported.
+  if [ -z "$pids" ] && [ "$PUBLICADO" != 1 ] && [ "$(serve_publicada)" != no ]; then
+    echo "NO SE TOCA: el puerto $PUERTO está publicado (o no pude leer Serve) y no consta que sea de esta carpeta; no se despublica." >&2
+    return 1
+  fi
   if [ -n "$pids" ]; then
     kill $pids 2>/dev/null || true
     # TERM permite que el receptor cancele sus hijos. La espera es corta y acotada: apagar no
@@ -134,6 +149,10 @@ cerrar() {
   # El puerto local se cierra ANTES de hablar con Tailscale. Si el cliente de Tailscale falla,
   # la página ya no recibe y el mensaje final no puede fingir que el listener sigue abierto.
   tailscale serve --http="$PUERTO" off >/dev/null 2>&1 || true
+  if [ "$(serve_publicada)" != no ]; then
+    echo "NO SE DESPUBLICÓ: Serve sigue publicando el puerto $PUERTO (o no pude leerlo); no se declara fuera de la tailnet." >&2
+    return 1
+  fi
   if [ "$(quien)" = "?" ]; then
     echo "NO COMPROBADO: no pude confirmar que el puerto $PUERTO quedó cerrado." >&2
     return 1
@@ -163,6 +182,11 @@ case "${1:-}" in
       echo "si es un receptor viejo: ops/formulario.sh cerrar"
       exit 1
     fi
+    # A rule already on the shared port is not this run's to replace, even with no receiver behind it.
+    if [ "$(serve_publicada)" != no ]; then
+      echo "el puerto $PUERTO ya está publicado (o no pude leer Serve): no se abre ni se pisa. Si es una publicación tuya vieja: tailscale serve --http=$PUERTO off"
+      exit 1
+    fi
     # LA ETIQUETA, ANTES DE PUBLICAR. Va acá y no después porque el error se
     # corrige tecleando otra palabra — pero sólo mientras el teléfono no haya
     # cambiado de manos. Escribir "pareja" en vez de "Luna" costó una sesión
@@ -174,6 +198,7 @@ case "${1:-}" in
     # `tailscale serve` que sobrevive al proceso deja una puerta abierta sin nadie
     # atrás. Con trap se limpia aunque salga por Ctrl-C o por error.
     trap cerrar EXIT INT TERM
+    PUBLICADO=1
     tailscale serve --bg --http="$PUERTO" "http://127.0.0.1:$PUERTO" >/dev/null
     echo ""
     echo "ABRE ESTO EN SU TELÉFONO (misma tailnet):"

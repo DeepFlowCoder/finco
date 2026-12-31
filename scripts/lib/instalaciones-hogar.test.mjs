@@ -19,6 +19,7 @@ import { juzgar, cabeceraDeSesion } from "./app-local/portero.mjs";
 import { paginaAparatos } from "./app-local/pantallas/aparatos.mjs";
 import { RUTEO_APARATOS } from "./app-local/rutas/aparatos.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
+import { crearQR, qrComoSvg } from "./qr.mjs";
 import { diasDelAviso } from "./volumen-repetir.mjs";
 
 const RAIZ = fileURLToPath(new URL("../../", import.meta.url));
@@ -353,7 +354,7 @@ function maquinaConDosPuertas(t, { comando = `node ${RAIZ}scripts/onboarding-for
   const bin = join(estado, "bin");
   mkdirSync(bin);
   const programa = (nombre, cuerpo) => writeFileSync(join(bin, nombre), `#!/bin/sh\nE='${estado}'\n${cuerpo}\n`, { mode: 0o755 });
-  programa("launchctl", `l="\${2##*/}"\ncase "$1" in print) [ -f "$E/launchd/$l" ] || exit 113 ;; bootout) [ -f "$E/launchd/$l" ] || exit 113; rm -f "$E/launchd/$l" ;; bootstrap) b="\${3##*/}"; : > "$E/pedido-\${b%.plist}" ;; *) exit 0 ;; esac`);
+  programa("launchctl", `l="\${2##*/}"\ncase "$1" in print) [ -f "$E/launchd/$l" ] || exit 113 ;; bootout) [ -f "$E/launchd/$l" ] || exit 113; rm -f "$E/launchd/$l"; [ -f "$E/publica-$l" ] && rm -f "$E/serve/$(cat "$E/publica-$l")" ;; bootstrap) b="\${3##*/}"; : > "$E/pedido-\${b%.plist}" ;; *) exit 0 ;; esac`);
   programa("tailscale", `case "$*" in
 "status --json") echo '{"BackendState":"Running","Self":{"DNSName":"${HOST}.","UserID":1},"User":{"1":{"LoginName":"${CUENTA}"}}}' ;;
 "serve status --json") node -e 'const fs=require("fs");const p=fs.readdirSync(process.argv[1]);const o={TCP:{},Web:{}};for(const n of p){o.TCP[n]={HTTP:true};o.Web["mac-sint.tail0000.ts.net:"+n]={Handlers:{"/":{Proxy:fs.readFileSync(process.argv[1]+"/"+n,"utf8").trim()||"http://127.0.0.1:"+n}}}}console.log(JSON.stringify(o))' "$E/serve" ;;
@@ -373,8 +374,8 @@ pid="$(cat "$E/escucha/$puerto")"; estado="$(command -p ps -o stat= -p "$pid" | 
   programa("ps", `case "$*" in *comm=*) echo node ;; *) echo "${comando}" ;; esac`);
   // The receiver of a door: a process that answers 200 to a request that carries the household's session and 403 to any other.
   // With `real` (a household's folder) the receiver is the door's own request handler behind real HTTP (tests/herramientas/puerta-real.mjs);
-  // `publicar: false` models a door whose wrapper already removed its Serve rule, which is how a normal switch-off finds it.
-  const abrir = async (fila, etiqueta, { cwd = process.cwd(), real = null, publicar = true } = {}) => {
+  // `envuelto` models the door's wrapper, which takes its own Serve rule down when launchd stops the job; `publicar: false` models a door whose wrapper already removed its Serve rule, which is how a normal switch-off finds it.
+  const abrir = async (fila, etiqueta, { cwd = process.cwd(), real = null, publicar = true, envuelto = false } = {}) => {
     const guion = "const h=require('http');const s=h.createServer((q,r)=>{const ok=(q.headers.cookie||'').includes(process.argv[1]);r.statusCode=ok?200:403;r.end(ok?process.argv[2]:'no')});s.listen(0,'127.0.0.1',()=>console.log(s.address().port))";
     const hijo = real
       ? spawn(process.execPath, [join(RAIZ, "tests/herramientas/puerta-real.mjs"), real, HOST, CUENTA], { cwd, stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, FC_LISTA_INSTALACIONES: LISTA } })
@@ -382,7 +383,7 @@ pid="$(cat "$E/escucha/$puerto")"; estado="$(command -p ps -o stat= -p "$pid" | 
     t.after(() => hijo.kill("SIGKILL"));
     hijo.puerto = await new Promise((ok) => hijo.stdout.once("data", (d) => ok(Number(String(d).trim()))));
     writeFileSync(join(estado, "launchd", etiqueta), "");
-    if (publicar) writeFileSync(join(estado, "serve", String(fila.puertoHogar)), "");
+    if (publicar) { writeFileSync(join(estado, "serve", String(fila.puertoHogar)), ""); if (envuelto) writeFileSync(join(estado, `publica-${etiqueta}`), String(fila.puertoHogar)); }
     writeFileSync(join(estado, "escucha", String(fila.puertoHogar)), String(hijo.pid));
     writeFileSync(join(estado, "cwd", String(hijo.pid)), realpathSync(cwd));
     return hijo;
@@ -403,7 +404,10 @@ pid="$(cat "$E/escucha/$puerto")"; estado="$(command -p ps -o stat= -p "$pid" | 
     for (const c of [hijo.stdout, hijo.stderr]) c.on("data", (d) => { salida += d; });
     const termina = new Promise((ok) => hijo.on("close", (codigo) => ok({ codigo, salida })));
     t.after(() => hijo.kill("SIGKILL"));
-    return { termina, pedido: async (etiqueta) => { for (let i = 0; i < 300 && !hay("", `pedido-${etiqueta}`); i++) await new Promise((r) => setTimeout(r, 50)); } };
+    return { termina, pedido: async (etiqueta) => {
+      for (let i = 0; i < 300 && !hay("", `pedido-${etiqueta}`); i++) await new Promise((r) => setTimeout(r, 50));
+      assert.equal(hay("", `pedido-${etiqueta}`), true, "the script never asked launchd to load the job");
+    } };
   };
   return { estado, abrir, hay, vivo, responde, correr, iniciar };
 }
@@ -646,7 +650,11 @@ test("journey: with the first household's phone already paired, installing the s
     assert.match(pagina, /<div class="ap-qr"><svg/, "the page serves the QR");
     assert.ok(entrada, "the page names the entry address next to the QR");
     assert.equal(entrada.port, String(fila.puertoHogar), "the entry address names the household's own door");
-    const scan = await pedirPuerta(hijo, fila, { ruta: `${entrada.pathname}?codigo=abcd-efgh-jklm` });
+    // The code the QR carries, typed from the invented code, and the address of this household's own door; the served modules must be that matrix.
+    const esperada = new URL(`http://${HOST}:${fila.puertoHogar}/entrar?codigo=abcd-efgh-jklm`);
+    const modulos = (svg) => /<path d="([^"]*)"/.exec(svg)?.[1];
+    assert.equal(modulos(/<div class="ap-qr">(<svg.*?<\/svg>)/s.exec(pagina)?.[1]), modulos(qrComoSvg(crearQR(esperada.href))), "the QR encodes the household's own door and the code");
+    const scan = await pedirPuerta(hijo, fila, { ruta: esperada.pathname + esperada.search });
     assert.equal(scan.codigo, 200, "the link the QR carries opens the entry page");
     assert.doesNotMatch(scan.cuerpo, /Padres|finco 2/, "the entry page is the same for every household");
     assert.equal((await pedirPuerta(hijo, fila, { ruta: MANIFIESTO })).codigo, 403, "before authorizing, the phone gets no manifest");
@@ -661,7 +669,7 @@ test("journey: with the first household's phone already paired, installing the s
   // Install the second door through the product's own script; its job appears when the script asks launchd for it.
   const instalacion = m.iniciar(B, "instalar");
   await instalacion.pedido(padres.etiquetas.hogar);
-  const puertaPadres = await m.abrir(padres, padres.etiquetas.hogar, { cwd: RAIZ.replace(/\/$/, ""), real: B });
+  const puertaPadres = await m.abrir(padres, padres.etiquetas.hogar, { cwd: RAIZ.replace(/\/$/, ""), real: B, envuelto: true });
   const instalada = await instalacion.termina;
   assert.equal(instalada.codigo, 0, instalada.salida);
   assert.match(instalada.salida, /hogar: instalado/);
@@ -672,12 +680,12 @@ test("journey: with the first household's phone already paired, installing the s
   assert.deepEqual([...jar.keys()].sort(), [casa.cookie, padres.cookie].sort(), "one browser holds two differently named session cookies");
   assert.equal(await nombre(puertaPadres, padres), "finco 2 · Padres");
   // The normal switch-off: the wrapper has already taken its own Serve rule down when launchd stops it.
-  rmSync(join(m.estado, "serve", String(padres.puertoHogar)));
   const r = m.correr(B, "apagar");
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /apagado comprobado/);
   assert.equal(m.vivo(puertaPadres), false);
   assert.equal(m.hay("launchd", padres.etiquetas.hogar), false);
+  assert.equal(m.hay("serve", String(padres.puertoHogar)), false, "stopping the job took the second door's own rule down");
   assert.equal(m.hay("launchd", casa.etiquetas.hogar), true, "the first door's job stays loaded");
   assert.equal(m.hay("serve", String(casa.puertoHogar)), true, "the first door stays published");
   assert.equal(jar.get(casa.cookie), cookieDeCasa);
@@ -698,4 +706,22 @@ test("the authorized page of each household carries its own name and the entry p
   assert.doesNotMatch(entradaSinSesion.cuerpo, /Padres|finco 2/);
   const autorizada = await pedirPuerta(puerta, padres, { ruta: "/", cookies: galleta });
   assert.match(autorizada.cuerpo, /finco 2 · Padres/, "the authorized HTML carries the household's name");
+});
+
+// Intent: a loaded service is unloaded only when its port is checked as free; a listener whose folder, program or command cannot be read
+// keeps the service loaded (review of the two-installation change).
+test("ops/hogar.sh instalar keeps a loaded service loaded when the port has a listener it cannot identify", async (t) => {
+  const m = maquinaConDosPuertas(t, { instalable: true });
+  const padres = instalacionDe(B);
+  guardarPersonas(configuracionDe(B).dir, personas);
+  mkdirSync(join(B, "data"), { recursive: true, mode: 0o700 });
+  writeFileSync(join(B, "data", "version-instalada.json"), JSON.stringify({ formato: 1, fase: "instalada", actual: { version: "v2.0", commit: "a".repeat(40) } }), { mode: 0o600 });
+  const desconocido = spawn("sleep", ["300"], { stdio: "ignore" });
+  t.after(() => desconocido.kill("SIGKILL"));
+  writeFileSync(join(m.estado, "launchd", padres.etiquetas.hogar), "");
+  writeFileSync(join(m.estado, "escucha", String(padres.puertoHogar)), String(desconocido.pid));
+  const r = m.correr(B, "instalar");
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /no pude identificar como esta puerta/);
+  assert.equal(m.hay("launchd", padres.etiquetas.hogar), true, "the loaded service stays loaded");
 });

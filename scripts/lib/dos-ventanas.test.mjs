@@ -5,7 +5,7 @@
 // output instead of opened in a browser, and the ports are not the rows' own.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
@@ -43,10 +43,14 @@ test("journey: two windows of one Mac keep their own logs and sessions; closing 
   registrarInstalacion(lista, { carpeta: usoA, nombre: "Casa", fila: 1 });
   registrarInstalacion(lista, { carpeta: usoB, nombre: "Padres", fila: 2 });
   const { servidor, apagar } = paquete(tmp);
+  // The host's own services must stay out of the journey: these stand-ins sit first in the window's PATH and record every call.
+  const vigilantes = join(tmp, "vigilantes"), llamadas = join(tmp, "llamadas-al-anfitrion");
+  mkdirSync(vigilantes);
+  for (const n of ["launchctl", "tailscale", "fdesetup"]) { writeFileSync(join(vigilantes, n), `#!/bin/sh\necho "${n} $*" >> '${llamadas}'\nexit 1\n`); chmodSync(join(vigilantes, n), 0o755); }
   const ventanas = [];
   const entorno = (uso, puerto) => {
     const { NODE_TEST_CONTEXT, FC_LOG, ...base } = process.env;
-    return { ...base, PATH: `${dirname(process.execPath)}:/usr/sbin:/usr/bin:/bin`, HOME: tmp, TMPDIR: registros, FINCO_CARPETA: uso, FC_LISTA_INSTALACIONES: lista,
+    return { ...base, PATH: `${join(tmp, "vigilantes")}:${dirname(process.execPath)}:/usr/sbin:/usr/bin:/bin`, HOME: tmp, TMPDIR: registros, FINCO_CARPETA: uso, FC_LISTA_INSTALACIONES: lista,
       FC_CANDADOS_RAIZ: join(tmp, "candados"), PUERTO_APP: String(puerto), FC_ABRIR: "echo" };
   };
   t.after(() => {
@@ -99,29 +103,33 @@ test("journey: two windows of one Mac keep their own logs and sessions; closing 
     const r = await fetch(`http://127.0.0.1:${v.puerto}${ruta}`, { headers: { cookie }, redirect: "manual", signal: AbortSignal.timeout(5000) });
     return { codigo: r.status, titulo: /<title>([^<]*)/.exec(await r.text())?.[1] ?? null };
   };
-  for (const v of [A, B]) {
+  // A page that asks nothing of the host's services; the household is told by its own cookie, which only its own window accepts.
+  const PAGINA = { codigo: 200, titulo: "finco · tablero del hogar" };
+  for (const [v, ajena] of [[A, `sesion_2=${jar.get("sesion_2")}`], [B, `sesion=${jar.get("sesion")}`]]) {
     assert.equal(await estado(v, ""), 403, "without a session the window answers nothing");
-    assert.deepEqual(await titulo(v, "/registro"), { codigo: 200, titulo: "finco · tu registro" }, "with both cookies in the jar each window serves its page");
+    assert.equal(await estado(v, ajena), 403, "a window refuses the other household's cookie");
+    assert.deepEqual(await titulo(v, "/tablero"), PAGINA, "with both cookies in the jar each window serves its page");
   }
   const registroDeA = readFileSync(logA, "utf8");
   // Closing the second window the way the app does it (the package's «apagar») closes its receiver only.
   const cierre = spawnSync("sh", [apagar], { cwd: tmp, env: entorno(usoB, B.puerto), encoding: "utf8" });
   assert.equal(cierre.status, 0, cierre.stdout + cierre.stderr);
   await assert.rejects(estado(B, galleta()), "the second window's receiver is gone");
-  assert.deepEqual(await titulo(A, "/registro"), { codigo: 200, titulo: "finco · tu registro" }, "the first window still serves its page");
+  assert.deepEqual(await titulo(A, "/tablero"), PAGINA, "the first window still serves its page");
   assert.equal(readFileSync(logA, "utf8"), registroDeA, "closing the second window left the first window's log as it was");
   // Reopen it with the same browser jar: its new session replaces only its own cookie and the first window's page and log stay.
   const B2 = await abrir(usoB, "b2");
   assert.equal(await entrar(B2), "sesion_2");
   assert.deepEqual([...jar.keys()].sort(), ["sesion", "sesion_2"]);
-  assert.deepEqual(await titulo(B2, "/registro"), { codigo: 200, titulo: "finco · tu registro" });
-  assert.deepEqual(await titulo(A, "/registro"), { codigo: 200, titulo: "finco · tu registro" });
+  assert.deepEqual(await titulo(B2, "/tablero"), PAGINA);
+  assert.deepEqual(await titulo(A, "/tablero"), PAGINA);
   assert.equal(readFileSync(logA, "utf8"), registroDeA, "reopening the second window left the first window's log as it was");
   // A damaged list never lets a window guess a row: the second window refuses to open and the first goes on.
   spawnSync("bash", [join(usoB, "ops", "app.sh"), "cerrar"], { cwd: usoB, env: entorno(usoB, B2.puerto) });
   writeFileSync(lista, "{no es json", { mode: 0o600 });
   const rota = await intentar(usoB, "b3");
   assert.equal(rota.enlace, null, "with a damaged list the window opens no link");
-  assert.deepEqual(await titulo(A, "/registro"), { codigo: 200, titulo: "finco · tu registro" }, "the first window answers while the list is damaged");
+  assert.deepEqual(await titulo(A, "/tablero"), PAGINA, "the first window answers while the list is damaged");
   assert.equal(readFileSync(logA, "utf8"), registroDeA);
+  assert.equal(existsSync(llamadas) ? readFileSync(llamadas, "utf8") : "", "", "no window of the journey asked the host's launchd, Tailscale or disk services");
 });

@@ -2,8 +2,13 @@
 # «apagar» de finco.app: cierra el servidor sólo si el puerto lo tiene finco.
 PAQUETE="$(cd "$(dirname "$0")/../../.." && pwd -P)"
 . "$PAQUETE/Contents/Resources/preparar.sh"
-[ -f "$USO/ops/app.sh" ] || exit 0
-ESTADO="$(bash "$USO/ops/app.sh" estado 2>/dev/null)"
+# No checker: fine for a first use (nothing was installed there), but an installation that lost its ops/app.sh may still have a receiver.
+if [ ! -f "$USO/ops/app.sh" ]; then
+  if [ -e "$USO/scripts" ] || [ -e "$USO/data" ]; then exit 1; fi
+  exit 0
+fi
+# A failed status query is unknown even if it printed something.
+ESTADO="$(bash "$USO/ops/app.sh" estado 2>/dev/null)" || exit 1
 # Only a recognised, positive answer lets the window go on: finco closed now, nobody listening, or a port that checked as another
 # program's. Empty, unreadable or unknown text is not «closed», so the window is told it was not.
 case "$ESTADO" in
