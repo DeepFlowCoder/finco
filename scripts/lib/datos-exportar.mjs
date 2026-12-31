@@ -11,7 +11,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { inventario, tomarHogar } from "./hogar-copia.mjs";
 import { volumeWorkRoot } from "./volumen-estado.mjs";
 import { raizHogar } from "./hogar-unidad.mjs";
-import { cerrarRecibosPendientes, contextoDeHogar, exigirDestinosDelHogar, tipoDeclarado, verificarRecibosDelLibro } from "./recibos-hogar.mjs";
+import { cerrarRecibosPendientes, contextoDeHogar, exigirDestinosDelHogar, tipoDeBytes, tipoDeclarado, verificarRecibosDelLibro, MAX_RECIBO_BYTES } from "./recibos-hogar.mjs";
 import { MAXIMO_ARCHIVO, abrirZip, escribirZip } from "./datos-zip.mjs";
 import {
   FORMATO, LIBRO, MANIFIESTO, abrirCopiaDeLibro, archivosIguales, carpetaSincronizada, copiarLibroFijo, exigirCarpetasReales, exigirNombresDeVuelta, exigirTamanos, falloDatos, huellaDeArchivo, huellaDelLibro,
@@ -109,18 +109,19 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
     // Under the lock, before the first effect: the household is still the generation this export chose and, for a shared book, every
     // file it will open is that generation's own and reached by no link.
     if (raizHogar(instalacion) !== raiz) throw CAMBIO();
+    // What the household's recovery closed before a later failure: the copy is not handed over, but "nothing changed" would be false.
+    let recuperado = 0;
     const pendiente = (e) => {
-      // Something was already closed in the household before the failure: the copy is not handed over, but "nothing changed" would be false.
-      if (e?.recuperado > 0) return falloDatos("datos-recuperacion-parcial", "Cerré recibos del libro compartido pero no pude terminar: no se entregó la copia. Repite la exportación.");
+      if (e?.motivo === "recuperacion-sin-registro") return falloDatos("datos-recuperacion-sin-registro", "Cerré un recibo del libro compartido pero no pude anotarlo: no se entregó la copia. Repite la exportación.");
+      if (e?.recuperado > 0 || recuperado > 0) return falloDatos("datos-recuperacion-parcial", "Cerré recibos del libro compartido pero no pude terminar: no se entregó la copia. Repite la exportación.");
       if (e?.motivo === "recibos-por-verificar" || e?.motivo === "hogar-fuera-de-raiz" || e?.motivo === "tipo-de-hogar-ilegible") return falloDatos("datos-recibo-pendiente", "Un recibo del libro compartido quedó a medias y no pude verificarlo. No se exportó nada.");
-      if (e?.motivo === "recuperacion-sin-registro") return falloDatos("datos-recuperacion-sin-registro", "Cerré un recibo del libro compartido pero no pude anotarlo. Repite la exportación.");
       return e;
     };
-    // One reading of the kind for the whole export: the closer and the manifest check below judge the same household.
-    let compartido = false;
+    let compartido = false, declarado = null;
     try {
       const propio = contextoDeHogar(instalacion);
-      compartido = tipoDeclarado(propio.dirConfig) === "libro-compartido";
+      declarado = tipoDeclarado(propio.dirConfig);
+      compartido = declarado === "libro-compartido";
       if (compartido) exigirDestinosDelHogar(propio);
     } catch (e) { throw pendiente(e); }
     const libro = libroParaExportar(raiz, descarte, ganchos.libro);
@@ -128,8 +129,10 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
     // fixed copy of the ledger this export just made and not by the live one; the whole set of receipts its expenses name must
     // then be in the household, or nothing is handed over.
     try {
-      cerrarRecibosPendientes({ base: instalacion, dirDatos: join(raiz, "data"), dirConfig: join(raiz, "config"), completo: true, abrir: () => { if (!libro) throw new Error("sin-libro"); return abrirCopiaDeLibro(libro.ruta, { readOnly: true }); } });
+      recuperado = cerrarRecibosPendientes({ base: instalacion, dirDatos: join(raiz, "data"), dirConfig: join(raiz, "config"), completo: true, tipo: declarado, abrir: () => { if (!libro) throw new Error("sin-libro"); return abrirCopiaDeLibro(libro.ruta, { readOnly: true }); } });
     } catch (e) { throw pendiente(e); }
+    // From here a failure still has to say that the household changed when the recovery closed something.
+    try {
     const lista = listarHogar(raiz, inventario);
     lista.delete(LIBRO);
     // Same bounds and same names as the importer applies, checked BEFORE any file is read: finco never writes a zip it would refuse.
@@ -138,6 +141,7 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
     // First pass: each file's digest, without keeping it. The second pass reads it again when writing and checks it.
     const archivos = [];
     const lecturas = new Map();
+    let viaja = null;
     const poner = (ruta, huella, bytes, leer, modo, mtimeMs) => {
       archivos.push({ ruta, bytes, sha256: huella });
       lecturas.set(ruta, { leer, modo, mtimeMs });
@@ -149,6 +153,7 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
         continue;
       }
       const { bytes, st } = leerEstable(join(raiz, ruta), raiz);
+      if (ruta === "config/tipo-hogar.json") viaja = bytes;
       poner(ruta, huellaDeArchivo(bytes), bytes.length, () => leerEstable(join(raiz, ruta), raiz).bytes, st.mode & 0o777, st.mtimeMs);
     }
     const perfiles = perfilesAprendidos(instalacion);
@@ -156,9 +161,13 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
     // The total that really travels: a profile that is the app's own does not, and the sizes read are the ones that count.
     exigirTamanos(archivos.map((a) => a.bytes));
     // The book's references are judged against the very manifest that is published, not against a second reading of each receipt.
+    // The declaration that travels is the one this export judged under the lock; a file that changed since is refused.
+    let tipoQueViaja = null;
+    try { tipoQueViaja = viaja ? tipoDeBytes(viaja) : null; } catch { throw CAMBIO(); }
+    if (tipoQueViaja !== declarado) throw CAMBIO();
     if (compartido) {
       const copia = abrirCopiaDeLibro(libro.ruta, { readOnly: true });
-      try { verificarRecibosDelLibro(copia, null, (ruta, sha) => archivos.some((a) => a.ruta === `data/${ruta}` && a.sha256 === sha)); } catch (e) { throw pendiente(e); } finally { copia.close(); }
+      try { verificarRecibosDelLibro(copia, null, (ruta, sha) => archivos.some((a) => a.ruta === `data/${ruta}` && a.sha256 === sha && a.bytes <= MAX_RECIBO_BYTES)); } catch (e) { throw pendiente(e); } finally { copia.close(); }
     }
     // A .zip with nothing under data/ could not be imported back: a useless backup is not handed over.
     if (!permitirSinDatos && !archivos.some((a) => a.ruta.startsWith("data/"))) throw falloDatos("datos-nada-que-exportar", "Aún no hay datos que exportar.");
@@ -184,6 +193,7 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
     publicarEnCarpeta({ zip, carpeta: carpetaDestino, id: idDestino, nombre: final.slice(carpetaDestino.length + 1), sincroniza, sincronizada, sinReemplazar, alPaso: ganchos.publicando });
     const bytes = archivos.reduce((s, a) => s + a.bytes, 0);
     return { ok: true, archivos: archivos.length, bytes, destino: final, sincronizada, igualesAlLibro: releido, texto: archivosIguales(archivos.length, "a tu libro") };
+    } catch (e) { throw recuperado > 0 ? pendiente(e) : e; }
   } finally {
     rmSync(descarte, { recursive: true, force: true });
     desarmar();

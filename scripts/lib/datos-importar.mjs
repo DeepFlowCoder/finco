@@ -15,11 +15,11 @@ import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { copiarYCotejar, inventario, liberarEscritorMuerto, tomarHogar } from "./hogar-copia.mjs";
 import { exportarDatos } from "./datos-exportar.mjs";
-import { MAX_RECIBO_BYTES, verificarRecibosDelLibro } from "./recibos-hogar.mjs";
+import { MAX_RECIBO_BYTES, leerAcotado, tipoDeBytes, tipoDeclarado, verificarRecibosDelLibro } from "./recibos-hogar.mjs";
 import { MAXIMO_ARCHIVO, MAXIMO_TOTAL, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG, abrirZip } from "./datos-zip.mjs";
 import {
   CARPETAS_DEL_HOGAR, CARPETA_DE_ANTES, FORMATO, LIBRO, MANIFIESTO, REGISTRO_DE_IMPORTACION, abrirCopiaDeLibro, archivosIguales, canonica, carpetaSincronizada, conteosDelLibro, copiarLibroFijo, esLibro,
-  exigirCarpetasReales, excluida, falloDatos, huellaDeArchivo, huellaDelLibro, leerRegular, libroSano, listarHogar, migracionesDelCodigo,
+  exigirCarpetasReales, exigirRutaReal, excluida, falloDatos, huellaDeArchivo, huellaDelLibro, leerRegular, libroSano, listarHogar, migracionesDelCodigo,
   migracionesDelLibro, versionDeFinco,
 } from "./datos-hogar.mjs";
 import { sesionesDeHogar } from "./hogar-disco.mjs";
@@ -205,40 +205,45 @@ function cotejarHuellas(fuente) {
 const RECIBO_PENDIENTE = "Un recibo del libro compartido no está completo en lo que elegiste y no pude verificarlo. No se importó nada.";
 const recibosIncompletos = () => falloDatos("datos-recibo-pendiente", RECIBO_PENDIENTE);
 
-/** The receipts the ledger's expenses name, by path and hash, and whether the book has started (its identity row is there). */
+/**
+ * The receipts the ledger's expenses name, by path and hash, and whether the book has started (its identity row is there).
+ * A started book whose table of expenses is not there cannot list its receipts: that is `sinGastos`, never zero receipts.
+ */
 function libroCompartidoDe(db) {
   const tiene = (t) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE name = ?").get(t));
-  if (!tiene("lc_libro") || !tiene("lc_gasto")) return { iniciado: tiene("lc_libro") && Boolean(db.prepare("SELECT 1 FROM lc_libro").get()), recibos: [] };
+  const iniciado = tiene("lc_libro") && Boolean(db.prepare("SELECT 1 FROM lc_libro").get());
+  if (!tiene("lc_gasto")) return { iniciado, sinGastos: iniciado, recibos: [] };
   return {
-    iniciado: Boolean(db.prepare("SELECT 1 FROM lc_libro").get()),
+    iniciado, sinGastos: false,
     recibos: db.prepare("SELECT DISTINCT recibo_ruta, recibo_sha256 FROM lc_gasto WHERE recibo_sha256 IS NOT NULL OR recibo_ruta IS NOT NULL").all().map((f) => ({ ruta: f.recibo_ruta, sha: f.recibo_sha256 })),
   };
 }
 
+const plegado = (n) => n.normalize("NFC").toLowerCase();
 /**
- * The household kind the source declares, read as strictly as every access to a household reads it: no file is finances, and a
- * file that is not a plain readable «libro-compartido» or «finanzas» is «ilegible».
+ * The kind the source declares, read from the bytes that were sealed with the strict reading every access shares (at most 4096
+ * bytes). The file is found as the Mac would find it, whatever the case or the composition of its name: two names that
+ * resolve to one file are not a declaration anyone can trust. No file is finances; anything else that is not plain is «ilegible».
  */
 function tipoDeLaFuente(fuente) {
-  const f = fuente.archivos.get("config/tipo-hogar.json");
-  if (!f) return null;
-  try {
-    const tipo = JSON.parse(f.leer().toString("utf8"))?.tipo;
-    return tipo === "libro-compartido" || tipo === "finanzas" ? tipo : "ilegible";
-  } catch { return "ilegible"; }
+  const nombres = [...fuente.archivos.keys()].filter((n) => plegado(n) === "config/tipo-hogar.json");
+  if (!nombres.length) return null;
+  if (nombres.length > 1 || nombres[0] !== "config/tipo-hogar.json") return "ilegible";
+  try { return tipoDeBytes(fuente.archivos.get(nombres[0]).leer()); } catch { return "ilegible"; }
 }
 
 /**
  * Whether the source's receipts are the importer's business: only a household that declares «libro-compartido» and holds a
- * started book. Finances (or no kind) ignore the book's tables and any staged file; a shared kind with no book behind it, or a
- * book under a kind that cannot be read, is refused here, before anything of the destination is touched.
+ * started book whose expenses can be listed. Finances (or no kind) ignore the book's tables and any staged file; a kind that
+ * cannot be read, a shared kind with no book behind it or a book that cannot list its expenses is refused here, before anything
+ * of the destination is touched. `tipo` is the declaration judged, for the check of what is installed.
  */
 function esLibroCompartido(fuente, libro) {
   const tipo = tipoDeLaFuente(fuente);
-  if (tipo === null || tipo === "finanzas") return false;
-  if (tipo === "ilegible") { if (libro?.iniciado) throw recibosIncompletos(); return false; }
-  if (!libro?.iniciado) throw recibosIncompletos();
-  return true;
+  if (tipo === "ilegible") throw recibosIncompletos();
+  if (tipo === null || tipo === "finanzas") return { compartido: false, tipo };
+  if (!libro?.iniciado || libro.sinGastos) throw recibosIncompletos();
+  return { compartido: true, tipo };
 }
 
 /**
@@ -261,10 +266,10 @@ function incorporarRecibosPendientes(fuente, libro) {
     if (!st.isFile()) continue;
     if (st.size > MAX_RECIBO_BYTES || total + st.size > MAXIMO_TOTAL) throw falloDatos("datos-demasiado-grande", "Lo que elegiste es demasiado grande para importarlo con seguridad. No se importó nada.");
     let bytes;
-    try { bytes = leerRegular(staged, MAX_RECIBO_BYTES, fuente.base); } catch { continue; }
+    try { exigirRutaReal(staged, fuente.base); bytes = leerAcotado(staged, MAX_RECIBO_BYTES); } catch { continue; }
     if (bytes.length !== st.size || huellaDeArchivo(bytes) !== m[1]) continue;
     total += bytes.length;
-    fuente.archivos.set(rel, { bytes: bytes.length, modo: 0o600, leer: () => leerRegular(staged, MAX_RECIBO_BYTES, fuente.base) });
+    fuente.archivos.set(rel, { bytes: bytes.length, modo: 0o600, leer: () => { exigirRutaReal(staged, fuente.base); return leerAcotado(staged, MAX_RECIBO_BYTES); } });
     fuente.huellas.set(rel, m[1]);
     fuente.pendientes.set(rel, staged);
   }
@@ -274,7 +279,7 @@ function incorporarRecibosPendientes(fuente, libro) {
 function exigirRecibosEnLaFuente(fuente, libro) {
   for (const { ruta, sha } of libro.recibos) {
     const ext = /^libro\/recibos\/[0-9a-f]{64}\.(pdf|jpg|png)$/.exec(ruta ?? "")?.[1];
-    if (!ext || ruta !== `libro/recibos/${sha}.${ext}` || fuente.huellas.get(`data/${ruta}`) !== sha || !fuente.archivos.has(`data/${ruta}`)) throw recibosIncompletos();
+    if (!ext || ruta !== `libro/recibos/${sha}.${ext}` || fuente.huellas.get(`data/${ruta}`) !== sha || !(fuente.archivos.get(`data/${ruta}`)?.bytes <= MAX_RECIBO_BYTES)) throw recibosIncompletos();
   }
 }
 
@@ -382,11 +387,11 @@ function juzgar({ origen, raiz }) {
   try {
     cotejarHuellas(fuente);
     const libro = juzgarLibro(fuente, volumeWorkRoot(raiz, tmpdir()));
-    const compartido = esLibroCompartido(fuente, libro);
+    const { compartido, tipo } = esLibroCompartido(fuente, libro);
     if (compartido) { incorporarRecibosPendientes(fuente, libro); exigirRecibosEnLaFuente(fuente, libro); }
     const resumen = resumenDe(fuente, libro);
     const enUso = hogarEnUso(raiz);
-    return { fuente, libro, compartido, resumen, enUso, sello: sellar(fuente, enUso, resumen) };
+    return { fuente, libro, compartido, tipo, resumen, enUso, sello: sellar(fuente, enUso, resumen) };
   } catch (e) { fuente.cerrar(); throw e; }
 }
 
@@ -567,9 +572,11 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     }
     // A generation holds all three folders, even the ones the source did not bring.
     for (const n of CARPETAS_DEL_HOGAR) mkdirSync(join(hogar, n), { recursive: true, mode: 0o700 });
+    ganchos.alInstalar?.();
     // A receipt that was only staged in the source is installed from the bytes read and verified here, as a private file.
     for (const [rel, staged] of fuente.pendientes ?? []) {
-      const bytes = leerRegular(staged, MAX_RECIBO_BYTES, fuente.base);
+      let bytes;
+      try { exigirRutaReal(staged, fuente.base); bytes = leerAcotado(staged, MAX_RECIBO_BYTES); } catch { throw falloDatos("datos-no-coincide", "La copia no quedó igual al origen: no la uso. No se cambió nada."); }
       if (huellaDeArchivo(bytes) !== fuente.huellas.get(rel)) throw falloDatos("datos-no-coincide", "La copia no quedó igual al origen: no la uso. No se cambió nada.");
       mkdirSync(dirname(join(hogar, rel)), { recursive: true, mode: 0o700 });
       writeFileSync(join(hogar, rel), bytes, { flag: "wx", mode: 0o600 });
@@ -580,6 +587,17 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     for (const ruta of esperados) {
       const p = join(hogar, ruta);
       if (!existsSync(p) || huellaDeArchivo(leerRegular(p)) !== fuente.huellas.get(ruta)) throw falloDatos("datos-no-coincide", "La copia no quedó igual al origen: no la uso. No se cambió nada.");
+    }
+    // What is installed says what was judged: the kind of the prepared generation, read by the reader every access uses, is the
+    // source's; and a shared book's receipts are private files whatever mode they came with.
+    let instalado;
+    try { instalado = tipoDeclarado(join(hogar, "config")); } catch { throw falloDatos("datos-no-coincide", "La copia no quedó igual al origen: no la uso. No se cambió nada."); }
+    if (instalado !== j.tipo) throw falloDatos("datos-no-coincide", "La copia no quedó igual al origen: no la uso. No se cambió nada.");
+    if (j.compartido) {
+      for (const ruta of esperados.filter((r) => /^data\/libro\/recibos\/[0-9a-f]{64}\.(pdf|jpg|png)$/.test(r))) {
+        chmodSync(join(hogar, ruta), 0o600);
+        if ((statSync(join(hogar, ruta)).mode & 0o777) !== 0o600) throw falloDatos("datos-no-coincide", "La copia no quedó igual al origen: no la uso. No se cambió nada.");
+      }
     }
 
     // 2 · the ledger: its write-ahead log is consolidated, and the one to install is healthy, complete and up to date

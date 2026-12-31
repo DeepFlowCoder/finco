@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { join, relative } from "node:path";
 import { tomarCandados, liberarAlSalir } from "./candado-escritura.mjs";
 import { autorDeEscritura } from "./escritura-real.mjs";
-import { contextoDeHogar, listaDelHogar, retirarHuerfanosDelLibro } from "./recibos-hogar.mjs";
+import { contextoDeHogar, exigirDestinosDelHogar, listaDelHogar, retirarHuerfanosDelLibro, tipoDeclarado } from "./recibos-hogar.mjs";
 import { ARCHIVOS_RESTAURABLES } from "./restauracion-disco.mjs";
 import { dirRetenidaDeInstalacion } from "./volumen-estado.mjs";
 import { ARCHIVO_PUNTERO, dirDeGeneracion, leerPuntero, raizHogar } from "./hogar-unidad.mjs";
@@ -76,13 +76,20 @@ function rutasDeCandados(raices, restauracion) {
 }
 
 /**
- * Clears the locks a shared-book save killed halfway left behind (that act's own only, and only with its owner dead), for
- * an operation that must act before it can take the household's locks, such as the move to a unit household.
+ * Clears the locks a shared-book save killed halfway left behind (that act's own only, and only with its owner dead). Only a
+ * household that declares a shared book and whose every destination was checked physically has its resources named: a lock
+ * is never retired through a path that leads elsewhere, so another installation's lock stays whatever a link says.
  */
-export function liberarEscritorMuerto(raices) { return retirarHuerfanosDelLibro(rutasDeCandados(raices, true), listasDeLosHogares(raices)); }
+function retirarDelHogar(raices, restauracion) {
+  const propias = raices.filter((r) => {
+    try { const ctx = contextoDeHogar(r); if (tipoDeclarado(ctx.dirConfig) !== "libro-compartido") return false; exigirDestinosDelHogar(ctx); return true; } catch { return false; }
+  });
+  if (!propias.length) return 0;
+  return retirarHuerfanosDelLibro(rutasDeCandados(propias, restauracion), propias.map((r) => listaDelHogar(contextoDeHogar(r))));
+}
 
-/** The list of people each household keeps: a shared-book save locks it together with the ledger. */
-const listasDeLosHogares = (raices) => raices.map((r) => listaDelHogar(contextoDeHogar(r)));
+/** For an operation that must act before it can take the household's locks, such as the move to a unit household. */
+export function liberarEscritorMuerto(raices) { return retirarDelHogar(raices, true); }
 
 /** Acquire the household locks together or refuse without waiting. */
 export function tomarHogar(raices, acto, { restauracion = true } = {}) {
@@ -93,7 +100,7 @@ export function tomarHogar(raices, acto, { restauracion = true } = {}) {
     try { candado = tomar(); } catch (e) {
       // A shared-book save killed halfway leaves its lock behind: only that lock, and only when its owner is dead, is cleared, so
       // the first access after the cut can be the household's own export or import. A live or foreign holder is never touched.
-      if (e?.codigo !== "escritura-en-curso" || !e.huerfano || !retirarHuerfanosDelLibro(rutas, listasDeLosHogares(raices))) throw e;
+      if (e?.codigo !== "escritura-en-curso" || !e.huerfano || !retirarDelHogar(raices, restauracion)) throw e;
       candado = tomar();
     }
   } catch (e) { throw e.codigo === "escritura-en-curso" ? falloCarpeta("carpeta-escritura-en-curso", "Otro proceso está escribiendo en el hogar: espera a que termine y repite.") : e; }

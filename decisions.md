@@ -779,3 +779,18 @@ unify recovery with the household's own layer; waiting for a next save was a con
 - An unreadable kind refuses an export in every case, staged files or not, and the export reads the kind once. A shared export judges the book's
   references against the manifest it publishes (path and hash), not against a second reading of each receipt.
 - An export that closed receipts before it failed says so (`datos-recuperacion-parcial`): the household changed and no copy was handed over.
+
+## FC-Entry 131 — the shared book: the declaration that is judged is the one that is installed or published, locks only through checked household resources, and the recovery's effect reaches the person
+
+**Amends:** FC-Entry 130. Where they differ, this entry rules.
+
+- The importer judges the kind from the bytes it sealed with the reading every access uses (at most 4096 bytes, plain JSON), finds the file as the Mac
+  would whatever the case or composition of its name, refuses a kind that cannot be read, and checks the kind of the prepared generation before activating it.
+- A book that cannot list its expenses (the table is missing) is refused, never taken as having no receipts; a receipt the book names above the
+  receipt limit is refused when inspected and when exported, and a staged one is read bounded while it is read.
+- An export reads the kind once under its lock; the closer and the manifest use that declaration, and a declaration that changed before it was
+  archived refuses the copy.
+- Dead book locks are cleared only for a household that declares a shared book and whose every destination was checked physically; a lock
+  reached through a link into another installation is never touched.
+- A failure after the recovery closed receipts, at any later step of an export or of the safety copy before an import, says that the household changed and no copy was
+  handed over; a recovery whose note is missing says so apart. Receipts of a shared book are private files (0600) once installed.

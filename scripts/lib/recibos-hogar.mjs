@@ -80,18 +80,25 @@ const libroIniciado = (db) => { try { return Boolean(db.prepare("SELECT 1 FROM s
 const existe = (ruta) => { try { lstatSync(ruta); return true; } catch (e) { if (e?.code === "ENOENT") return false; throw e; } };
 const ARCHIVO_TIPO = "tipo-hogar.json";
 
+/** The kind a declaration's bytes state: at most 4096 bytes of JSON saying «libro-compartido» or «finanzas»; anything else is unreadable. */
+export function tipoDeBytes(bytes) {
+  let tipo;
+  try { if (bytes.length > 4096) throw error("tipo-de-hogar-ilegible"); tipo = JSON.parse(bytes.toString("utf8"))?.tipo; } catch { throw error("tipo-de-hogar-ilegible"); }
+  if (tipo !== TIPO_LIBRO && tipo !== "finanzas") throw error("tipo-de-hogar-ilegible");
+  return tipo;
+}
+
 /**
  * `config/tipo-hogar.json` says «libro-compartido» or «finanzas»: the one strict reading every access shares. Only a missing
  * file means finances (null); a file that cannot be read, is not a plain file or says anything else stops the caller.
  */
 export function tipoDeclarado(dirConfig) {
-  let tipo;
-  try { tipo = JSON.parse(leerAcotado(join(dirConfig, ARCHIVO_TIPO), 4096).toString("utf8"))?.tipo; } catch (e) {
+  let bytes;
+  try { bytes = leerAcotado(join(dirConfig, ARCHIVO_TIPO), 4096); } catch (e) {
     if (e?.code === "ENOENT") return null;
     throw error("tipo-de-hogar-ilegible");
   }
-  if (tipo !== TIPO_LIBRO && tipo !== "finanzas") throw error("tipo-de-hogar-ilegible");
-  return tipo;
+  return tipoDeBytes(bytes);
 }
 
 /**
@@ -131,7 +138,8 @@ export function exigirDestinosDelHogar(ctx) {
  * A copy that fails this is one the importer would refuse, and is never handed over or installed.
  */
 export function verificarRecibosDelLibro(db, dirDatos, acepta = (ruta, sha) => Boolean(conHuella(join(dirDatos, ruta), sha))) {
-  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'lc_gasto'").get()) return;
+  // A shared book without its table of expenses is a book whose receipts cannot be listed, not one with none.
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'lc_gasto'").get()) throw error("recibos-por-verificar");
   for (const { recibo_ruta: ruta, recibo_sha256: sha } of db.prepare("SELECT DISTINCT recibo_ruta, recibo_sha256 FROM lc_gasto WHERE recibo_sha256 IS NOT NULL OR recibo_ruta IS NOT NULL").all()) {
     const ext = /^libro\/recibos\/[0-9a-f]{64}\.(pdf|jpg|png)$/.exec(ruta ?? "")?.[1];
     if (!ext || ruta !== `libro/recibos/${sha}.${ext}` || !acepta(ruta, sha)) throw error("recibos-por-verificar");
@@ -147,15 +155,16 @@ export function verificarRecibosDelLibro(db, dirDatos, acepta = (ruta, sha) => B
  * (hash and path) takes its name; one that duplicates a verified receipt in place goes; one whose ledger answered and holds no
  * expense with that hash goes. Anything else (an unreadable ledger or staged file, another file under the final name, another
  * path for the same hash) is kept, because it may be the only copy, and the call fails with `recibos-por-verificar`. With
- * `completo` the book must be started even with nothing staged. A failure after something was closed carries `recuperado`
+ * `completo` the book must be started even with nothing staged; `tipo` is the declaration the caller already read under the lock. A failure after something was closed carries `recuperado`
  * (how many). What changed is written down
  * once, in the household's own record, as the household's and not as any person's, even when a later file fails.
  * @returns {number} how many staged files were closed
  */
-export function cerrarRecibosPendientes({ base, dirDatos, dirConfig, abrir, completo = false }) {
+export function cerrarRecibosPendientes({ base, dirDatos, dirConfig, abrir, completo = false, tipo: declarado }) {
   const ctx = contextoDeHogar(base);
   if (resolve(dirDatos) !== ctx.dirDatos || resolve(dirConfig) !== ctx.dirConfig) throw error("hogar-fuera-de-raiz");
-  const tipo = tipoDeclarado(ctx.dirConfig);
+  // The caller that already read the kind under the lock passes it, so the closer and what it publishes share one declaration.
+  const tipo = declarado === undefined ? tipoDeclarado(ctx.dirConfig) : declarado;
   if (tipo === null || tipo === "finanzas") return 0;
   const carpeta = carpetaDeRecibos(ctx.dirDatos);
   exigirDestinosDelHogar(ctx);
