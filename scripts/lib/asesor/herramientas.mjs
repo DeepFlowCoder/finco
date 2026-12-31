@@ -9,6 +9,7 @@ import { bloqueDePreguntas, coberturaDeSeguros, estadosDelModelo, huecosDeLaEntr
 import { MAX_POR_BLOQUE } from "./cuestionario.mjs";
 import { huellaDeIdentidad } from "./huella-identidad.mjs";
 import { APLICA_CON_PREPARADO, juzgarPreparado, pendientesDe, sellarPreparado } from "./preparados.mjs";
+import { estadosPorTraer } from "../puesta-a-punto.mjs";
 import {
   APLICA_CON, MAX_RESPUESTAS_POR_LOTE, conteosDePropuestas, instanciasSuprimidas,
   juzgarLote, sellarPropuesta,
@@ -389,13 +390,32 @@ const diasAtras = (hoy, n) => {
   return new Date(Date.UTC(a, m - 1, d - n)).toISOString().slice(0, 10);
 };
 
+const CIEGO = Object.freeze({ nivel: "ciego", exigibles: null, cargados: null });
+
 /**
- * The waiting cards, as the phone's «Tus tarjetas» would count them, and nothing about what they say: per card its kind, the
- * pseudonym of the account, the due date, the statement's minimum and the balance (the balance already crosses in `deuda-total`);
- * and three counts. NEVER a merchant, a description, a file name or a note (the gate denies those keys by name). The statements
- * the tray still lacks are not here: the advisor's model does not read the tray (`cobertura` says `ciego`).
+ * The statement cards, by count only: the missing statement of each account that waits («Te esperan»), its older missing months
+ * («Ratos libres») and the statements the other ways wait for. `estados` is what the transmitter read from the household's
+ * statements folder (`leerEstadosDelHogar`): the setup tasks and the coverage of the same map. Without it, or with a coverage the
+ * judge could not read, every count is `null` and the coverage says `ciego`: a gap is never a zero.
  */
-function tusTarjetas(modelo, _args = {}, { preparados = [], ahora = new Date() } = {}) {
+function estadosDeLasTarjetas(estados) {
+  const vistos = estados?.cobertura?.nivel && estados.cobertura.nivel !== "ciego" ? estadosPorTraer(estados.tareas) : null;
+  if (!vistos) return { n_estados_faltantes: null, n_estados_atrasados: null, n_estados_por_incorporar: null, cobertura: CIEGO };
+  return {
+    n_estados_faltantes: vistos.porBajar.length,
+    n_estados_atrasados: vistos.porBajar.reduce((n, x) => n + Math.max(0, x.meses.length - 1), 0),
+    n_estados_por_incorporar: vistos.porIncorporar,
+    cobertura: { nivel: estados.cobertura.nivel, exigibles: estados.cobertura.exigibles, cargados: estados.cobertura.cargados },
+  };
+}
+
+/**
+ * The waiting cards, as the phone's «Tus tarjetas» would count them, and nothing about what they say: per payment card its kind,
+ * the pseudonym of the account, the due date, the statement's minimum and the balance (the balance already crosses in
+ * `deuda-total`); three counts; and the statement cards as three more counts with the coverage they were judged on. NEVER a
+ * merchant, a description, a file name, a note, an account's name or a statement's month (the gate denies those keys by name).
+ */
+function tusTarjetas(modelo, _args = {}, { preparados = [], ahora = new Date(), estados = null } = {}) {
   const mapa = mapaDeEtiquetas(modelo.tarjetas, modelo.prestamos);
   const porEtiqueta = new Map((modelo.tarjetas ?? []).map((t) => [t.etiqueta, t]));
   const tarjetas = calendarioDePagos(modelo.tarjetas ?? [], modelo.hoy).filas
@@ -414,7 +434,7 @@ function tusTarjetas(modelo, _args = {}, { preparados = [], ahora = new Date() }
     n_por_clasificar: porClasificar,
     n_a_confirmar: confianza.ok ? confianza.n_faltan : null,
     n_preparados: pendientesDe(preparados, ahora),
-    cobertura: modelo.cobertura ?? { nivel: "ciego", exigibles: null, cargados: null },
+    ...estadosDeLasTarjetas(estados),
   };
 }
 

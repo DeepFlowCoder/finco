@@ -66,7 +66,7 @@ const INSTRUCCIONES = [
   "Nombra las deudas con el seudónimo que traiga la herramienta (tarjeta A, préstamo 1), tal cual.",
   "No inventes ninguna cifra que no haya salido de una herramienta; si no alcanza para contestar, dilo.",
   "Es una consulta, no un veredicto: no ordenes pagar, cancelar ni mover dinero.",
-  "Para saber qué le espera a la persona usa tus-tarjetas. Para llevarla a una tarjeta o a una función, ponla en destinos (funcion:plan, tarjeta:pago:tarjeta A, tarjeta:estado, tarjeta:clasificar o tarjeta:preparado) y dilo en la respuesta.",
+  "Para saber qué le espera a la persona usa tus-tarjetas; también trae cuántos estados de cuenta faltan (null: no se pudo leer su carpeta, no digas que no falta ninguno). Para llevarla a una tarjeta o a una función, ponla en destinos (funcion:plan, tarjeta:pago:tarjeta A, tarjeta:estado, tarjeta:clasificar o tarjeta:preparado) y dilo en la respuesta.",
   "Si la persona te dicta un pago que ya hizo, un gasto o un tope de categoría, usa preparar-acto UNA vez por acto con lo que dijo, sin inventar fecha ni monto, y dile que lo guarda ella con un toque en su tarjeta «Preparó tu CFO». Tú no guardas, no pagas y no corriges importes.",
 ].join(" ");
 
@@ -74,9 +74,10 @@ const INSTRUCCIONES = [
  * PURA: los argumentos de `claude`. Cada bandera de aislamiento la cuida `consulta-cfo.test.mjs`.
  * `--system-prompt` reemplaza el de claude, que es el que sabe la fecha: el mes en curso se escribe aquí, para toda consulta.
  */
-export function argumentosDeClaude({ node = process.execPath, db, bitacora, hoy, sistema = INSTRUCCIONES, topeCorrida = null, origen = "semana", herramientas = null, model = "default", run = null, aliasMap = null }) {
+export function argumentosDeClaude({ node = process.execPath, db, raiz = null, bitacora, hoy, sistema = INSTRUCCIONES, topeCorrida = null, origen = "semana", herramientas = null, model = "default", run = null, aliasMap = null }) {
   if (!CFO_MODELS.includes(model)) throw new Error("invalid-cfo-model");
-  const servidor = ["--db", db, "--bitacora", bitacora, "--origen", origen, ...(run ? ["--run", run] : []), ...(aliasMap ? ["--alias-map", aliasMap] : []), ...(hoy ? ["--hoy", hoy] : []), ...(topeCorrida ? ["--tope-corrida", String(topeCorrida)] : [])];
+  // `--raiz` lets `tus-tarjetas` read the household's statements folder; without it the statement counts stay `null`.
+  const servidor = ["--db", db, ...(raiz ? ["--raiz", raiz] : []), "--bitacora", bitacora, "--origen", origen, ...(run ? ["--run", run] : []), ...(aliasMap ? ["--alias-map", aliasMap] : []), ...(hoy ? ["--hoy", hoy] : []), ...(topeCorrida ? ["--tope-corrida", String(topeCorrida)] : [])];
   const mcp = { mcpServers: { [NOMBRE_DEL_SERVIDOR_CFO]: { command: node, args: [SERVIDOR, ...servidor] } } };
   const prompt = hoy ? `${sistema}\nEl mes en curso es ${hoy.slice(0, 7)} (AAAA-MM).` : sistema;
   return [
@@ -202,7 +203,7 @@ function correr(claude, args, { entrada, cwd, env, tiempoMs }) {
  * @param {{pregunta:string, junta?:string|null, historial?:{pregunta:string,respuesta:string}[], db:string, bitacora?:string, hoy?:string, claude?:string, env?:object, ahora?:Date, tiempoMs?:number, onLookups?:Function|null, bind?:(()=>string|null)|null}} o
  * @returns {Promise<{ok:true, pregunta:string, respuesta:string, mapa:string|null, cleanupFailed?:boolean, sobres:number|null, herramientas:string[]|null, tope:boolean|null, limitReason?:string}|{ok:false, motivo:string, cleanupFailed?:boolean, sobres?:number|null, herramientas?:string[]|null}>}
  */
-export async function consultarAlCFO({ pregunta, junta = null, historial = [], db, bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal(), claude = "claude", env = process.env, ahora = new Date(), tiempoMs = TIEMPO_MAX_MS, onLookups = null, bind = null, topeCorrida = null }) {
+export async function consultarAlCFO({ pregunta, junta = null, historial = [], db, raiz = null, bitacora = DIR_BITACORA_DEFAULT, hoy = hoyLocal(), claude = "claude", env = process.env, ahora = new Date(), tiempoMs = TIEMPO_MAX_MS, onLookups = null, bind = null, topeCorrida = null }) {
   const pedido = junta ? pedidoDeJunta(junta) : null;
   const p = pedido ? { ok: true, pregunta: pedido.pregunta } : juzgarPregunta(pregunta);
   if (!p.ok) return p;
@@ -212,7 +213,7 @@ export async function consultarAlCFO({ pregunta, junta = null, historial = [], d
   // El candado de archivo cubre lo que `enCurso` no: la junta de los lunes corre en otro proceso (FC-Entry 080).
   const candado = tomarCandado(bitacora, { vidaMaxMs: tiempoMs + 60_000 });
   if (!candado.ok) { enCurso = false; return { ok: false, motivo: candado.motivo }; }
-  try { return await lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env: entornoDeClaude(env), ahora, tiempoMs, onLookups, bind, topeCorrida }); } finally { candado.soltar(); enCurso = false; }
+  try { return await lanzar({ p, pedido, historial, db, raiz, bitacora, hoy, claude, env: entornoDeClaude(env), ahora, tiempoMs, onLookups, bind, topeCorrida }); } finally { candado.soltar(); enCurso = false; }
 }
 
 let enCurso = false;
@@ -222,7 +223,7 @@ function idsDePreparados(bitacora) {
   try { return new Set(abrirPreparados({ dir: bitacora }).listar().map((x) => x.id)); } catch { return null; }
 }
 
-async function lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env, ahora, tiempoMs, onLookups, bind, topeCorrida }) {
+async function lanzar({ p, pedido, historial, db, raiz, bitacora, hoy, claude, env, ahora, tiempoMs, onLookups, bind, topeCorrida }) {
   const antes = leerBitacora({ dir: bitacora });
   if (antes.existe && !antes.ok) return { ok: false, motivo: "bitacora-ilegible" };
   const model = readCfoModel(bitacora);
@@ -239,7 +240,7 @@ async function lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env, ah
     const receipt = runLog(run, true);
     onLookups?.(receipt?.read ?? (() => null));
     const antesPreparados = idsDePreparados(bitacora);
-    const r = await correr(claude, argumentosDeClaude({ db, bitacora, hoy, sistema: pedido?.sistema, topeCorrida: pedido?.topeCorrida ?? topeCorrida, origen: pedido?.origen, herramientas: pedido?.herramientas, model, aliasMap: aliasMap ?? "unavailable", run: receipt ? run : null }), { entrada: entradaDeLaConsulta(historial, p.pregunta), cwd, env, tiempoMs });
+    const r = await correr(claude, argumentosDeClaude({ db, raiz, bitacora, hoy, sistema: pedido?.sistema, topeCorrida: pedido?.topeCorrida ?? topeCorrida, origen: pedido?.origen, herramientas: pedido?.herramientas, model, aliasMap: aliasMap ?? "unavailable", run: receipt ? run : null }), { entrada: entradaDeLaConsulta(historial, p.pregunta), cwd, env, tiempoMs });
     const gasto = gastoDeLasLineas(receipt?.read(true) ?? null, pedido?.topeCorrida ?? topeCorrida);
     const respuesta = r.error ? null : respuestaDeLaSalida(r.salida);
     // «Prepared» is what the store gained during the run: a draft the gate refused or the tool rejected is not counted.

@@ -7,7 +7,8 @@ import { casadoDisponible, leerCasado, registroDeAnotacionesDelDb } from './casa
 import { mapaDesdeDisco } from "./cobertura-disco.mjs";
 import { leerCategorizacion } from "./presupuesto-disco.mjs";
 import { armarInsumos, leerLedger, componer } from "./acciones/comun.mjs";
-import { componerPendientesDatos } from "./pendientes-datos.mjs";
+import { componerPendientesDatos, esperaPapel } from "./pendientes-datos.mjs";
+import { agruparPorTarea, etapaDePendiente, viaDePendiente } from "./puesta-a-punto.mjs";
 import { pendientesDeClasificacion } from "./pendientes-clasificacion.mjs";
 const intentar = (f) => { try { return f(); } catch { return null; } };
 
@@ -84,4 +85,19 @@ export function leerPendientesDatos(rutas, { hoy, mapa, requeridos = [] } = {}) 
     try { return insumosDePendientesDatos(db, rutas, { hoy, mapa }); } finally { db.close(); }
   });
   return componerPendientesDatos({ ...(insumos ?? { hoy }), requeridos });
+}
+
+/**
+ * The setup and coverage tasks as «Tu semana», «Tus tarjetas» and the CFO's `tus-tarjetas` read them: the same list as «Tu
+ * registro», without what only waits for paper, grouped by task. `mapa` is the coverage map it was judged on (null without a
+ * household root). A reading that fails gives `tareas: null`, never an empty list («todo al día» is never invented).
+ */
+export function leerTareasDePuesta(rutas, { raiz = null, hoy } = {}) {
+  let mapa = null;
+  try {
+    mapa = raiz ? mapaDesdeDisco({ raiz, dbPath: rutas.db, hoy, medirLegibilidad: false }) : null;
+    const p = leerPendientesDatos({ ...rutas, reclasificaciones: rutas.store }, { hoy, mapa });
+    const tareas = agruparPorTarea(p.lista.filter((x) => !esperaPapel(x)).map((x) => ({ ...x, entidad: x.objeto.entidad, etiqueta: x.objeto.etiqueta, etapa: etapaDePendiente(x), ...viaDePendiente(x) })));
+    return { mapa, tareas };
+  } catch { return { mapa, tareas: null }; }
 }

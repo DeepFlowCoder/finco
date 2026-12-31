@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { HERRAMIENTAS } from "./herramientas.mjs";
 import { filtrarSalida } from "./compuerta.mjs";
 import { scanLine } from "../finance-recognizers.mjs";
+import { agruparPorTarea, etapaDePendiente, viaDePendiente } from "../puesta-a-punto.mjs";
 
 const modelo = JSON.parse(readFileSync(fileURLToPath(new URL("../../../tests/fixtures/asesor/modelo-sintetico.json", import.meta.url)), "utf8"));
 const categorias = modelo.tax.categorias.map((x) => x.id);
@@ -199,6 +200,44 @@ test("tus-tarjetas denies every key that would name a merchant, a description, a
   const dia = tarjetas();
   dia.tarjetas[0].vence = "2031-04-28T10:00:00";
   assert.equal(filtrarSalida("tus-tarjetas", dia, { categoriasPermitidas: categorias }).ok, false);
+});
+
+// ── FC-Entry 117: the statement cards of «Tus tarjetas» cross as three counts beside their coverage; no account, month or file ──
+// The tasks are shaped as `leerTareasDePuesta` gives them: the composer's pendientes with their way and stage, grouped by task.
+const pendienteDeEstado = (entidad, etiqueta, motivo, alcance) => {
+  const p = { clase: "estado", causa: "estado-no-utilizable", objeto: { entidad, etiqueta }, alcance, motivo, clave: `p-${entidad}-${etiqueta}-${alcance}` };
+  return { ...p, entidad, etiqueta, etapa: etapaDePendiente(p), ...viaDePendiente(p) };
+};
+const TAREAS_DE_ESTADOS = agruparPorTarea([
+  // The card's two missing months: March waits, February is a free moment.
+  pendienteDeEstado("tarjeta", "alias-sintetico-alpha", "falta-descargar", "2031-03"),
+  pendienteDeEstado("tarjeta", "alias-sintetico-alpha", "falta-descargar", "2031-02"),
+  // An account with no statement yet: one card that asks for its first one.
+  pendienteDeEstado("cuenta", "cuenta-sintetica-gamma", "nunca-documentada", "historia"),
+  // A statement on disk not loaded yet, and a loan's first document: the other ways.
+  pendienteDeEstado("tarjeta", "tarjeta-sintetica-delta", "por-incorporar", "2031-03"),
+  pendienteDeEstado("prestamo", "alias-sintetico-beta", "nunca-documentada", "historia"),
+]);
+const conEstados = (estados) => HERRAMIENTAS["tus-tarjetas"](modelo, {}, { preparados: [], ahora: AHORA, estados });
+
+test("tus-tarjetas counts the statement cards by lane, as «Tus tarjetas» draws them, beside the coverage of the same reading", () => {
+  const salida = conEstados({ tareas: TAREAS_DE_ESTADOS, cobertura: { nivel: "parcial", exigibles: 6, cargados: 4 } });
+  const r = filtrarSalida("tus-tarjetas", salida, { categoriasPermitidas: categorias });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const sobre = JSON.parse(r.texto);
+  assert.deepEqual([sobre.n_estados_faltantes, sobre.n_estados_atrasados, sobre.n_estados_por_incorporar], [2, 1, 2]);
+  assert.deepEqual(sobre.cobertura, { nivel: "parcial", exigibles: 6, cargados: 4 });
+  for (const crudo of ["alias-sintetico-alpha", "cuenta-sintetica-gamma", "tarjeta-sintetica-delta", "alias-sintetico-beta", "2031-03", "2031-02", "historia"]) {
+    assert.equal(r.texto.includes(crudo), false, crudo);
+  }
+});
+
+test("without the statements reading, or with a coverage the judge could not read, every statement count is null and the coverage ciego", () => {
+  const ciego = { nivel: "ciego", exigibles: null, cargados: null };
+  for (const estados of [null, { tareas: TAREAS_DE_ESTADOS, cobertura: ciego }, { tareas: null, cobertura: { nivel: "parcial", exigibles: 6, cargados: 4 } }]) {
+    const sobre = conEstados(estados);
+    assert.deepEqual([sobre.n_estados_faltantes, sobre.n_estados_atrasados, sobre.n_estados_por_incorporar, sobre.cobertura], [null, null, null, ciego], JSON.stringify(estados));
+  }
 });
 
 test("preparar-acto's envelope carries the act, the draft id and the validation, and no figure the person dictated", () => {

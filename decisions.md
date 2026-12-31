@@ -506,3 +506,32 @@ real label in a `tarjetas` row; `preparados.test.mjs` rejects a tampered, expire
 the maintainer runs it against the real model (`node scripts/evaluar-cfo.mjs --modelo-real`).
 
 **GO:** the captain chose `cfo_hace` = prepara and `cfo_telefono` = capitan on the plan card of FINC-369, and approved building this part, before code.
+
+## FC-Entry 117 — `tus-tarjetas` counts the missing statements, and a draft waits until its act is saved
+
+**Amends:** FC-Entry 116 («it is blind to missing-statement cards because `cobertura` is `ciego`»; a draft's button that settles it).
+**Widens the envelope by three counts** (`§frontera-R0`), so it is its own decision.
+
+**Why the counts are needed.** «Tus tarjetas» draws one card per missing statement, but the CFO asked about them could not tell
+whether any was missing: `tus-tarjetas` always declared its coverage `ciego`. When the app names the household's root (a question
+from the phone or the Mac), the tool now reads the same coverage judge the cards use, read-only, and adds three counts:
+`n_estados_faltantes` (accounts whose statement is fetched from its portal and is missing), `n_estados_atrasados` (the older months
+those accounts also miss) and `n_estados_por_incorporar` (statements waiting another way: a received file to load, a loan's
+document), beside the coverage they were judged on (`nivel`, `exigibles`, `cargados`), the declaration the views already paste. An
+account, an institution, a month, a file name or a note never crosses; the gate admits no key that names them. Without the root
+(Claude Desktop, the meeting run alone, the evaluation, `probar`) or when the folder cannot be read, the counts are `null` and the
+coverage `ciego`: blind is never zero.
+
+**A draft is not spent by opening it.** A payment or a cap draft used to settle when its button opened the simulation, so leaving that
+page or pressing «No guardar» lost it. It now waits through the simulation and settles when its route saves that same act (the same
+debt, type, date and amount; the same category and amount), and still expires after 48 hours. A dictated expense still settles on
+its tap, which saves it. Saving one payment twice is still refused by its own mark.
+
+**Falsifier, in this commit.** `compuerta.test.mjs` counts invented statement tasks by lane and finds no label, month or history in
+the envelope; `asesor/mcp-e2e.test.mjs` counts a synthetic household's missing statement from its own folder, finds none of
+`CRUDOS_SINTETICOS`, a month or a file name in the bytes that leave, and stays `ciego` without the root; `tarjetas-cfo.test.mjs` asks
+from the phone and finds the counts equal to the statement cards the page draws with no account name in the envelope, and leaves a
+payment and a cap draft at their simulation that still wait and settle once saved.
+
+**GO:** the plan card of FINC-369, which the captain approved before code, says the CFO knows which cards wait, with their type, date
+and totals under pseudonyms; this entry crosses less than that for statements (counts, no pseudonym per account).

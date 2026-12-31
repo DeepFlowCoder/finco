@@ -40,12 +40,13 @@ const textoDe = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
 
 /** The household door over the stand-in model; `arrancadas()` is how many times the stand-in Claude was started. */
-async function puerta(t, { llamadas = ["deuda-total", "proximos-cortes"], modo, extra = "", destinos, rolPareja = "escritura" } = {}) {
+async function puerta(t, { llamadas = ["deuda-total", "proximos-cortes"], modo, extra = "", destinos, rolPareja = "escritura", variante, carpetaDeEstados = false } = {}) {
   const e = entorno();
   t.after(() => e.limpiar());
   const config = configuracionHogar({ hogar: true, raiz: e.dir, "tailnet-host": NOMBRE_SINT, bitacora: e.bitacora });
   mkdirSync(config.datos, { mode: 0o700 });
-  await sembrarHogar(config.rutas.db, { raiz: RAIZ });
+  await sembrarHogar(config.rutas.db, { raiz: RAIZ, variante });
+  if (carpetaDeEstados) mkdirSync(config.rutas.estados, { mode: 0o700 });
   guardarPersonas(config.dir, personas(rolPareja));
   // The door reads the month of the envelopes with its own clock, and the stand-in transmitter stamps them with the real one.
   const ahora = new Date();
@@ -393,4 +394,21 @@ test("payment and statement cards gain «Preguntar» for the administrator only;
   assert.doesNotMatch(forma.texto, /Alfa|Beta|sint/, "the question that leaves names no real label");
   await p.como("pareja");
   assert.doesNotMatch(await p.tarjetas(), /data-preguntar/, "a role that does not ask has no button");
+});
+
+// FINC-402: asked from the phone, `tus-tarjetas` used to be blind to the statement cards the same page draws.
+test("asked from the phone, the CFO counts the statement cards the phone draws, read from the household's own folder, and never names the account", async (t) => {
+  const p = await puerta(t, { llamadas: [["tus-tarjetas", {}]], variante: "metas", carpetaDeEstados: true });
+  await p.como("titular");
+  const html = (await p.pedir({ metodo: "GET", ruta: RUTAS.tarjetas, consulta: { vista: "lista" } })).cuerpo;
+  const deEstado = [...html.matchAll(/<article class="tj-tarjeta"[^>]*data-fuente="estado-faltante"[^>]*>[\s\S]*?<\/article>/g)].map((m) => textoDe(m[0]));
+  assert.equal(deEstado.length, 1, "the savings account of `metas` has no statement yet: one card");
+  assert.match(deEstado[0], /Falta el primer estado de Ahorro sint/);
+  await (await p.preguntar({ pregunta: "¿Qué estados de cuenta me faltan?" })).fin;
+  const [respuesta] = JSON.parse(readFileSync(p.e.log + ".sobres", "utf8"));
+  const texto = respuesta.content[0].text;
+  const sobre = JSON.parse(texto);
+  assert.deepEqual([sobre.n_estados_faltantes, sobre.n_estados_atrasados, sobre.n_estados_por_incorporar], [deEstado.length, 0, 0]);
+  assert.deepEqual(sobre.cobertura, { nivel: "parcial", exigibles: 1, cargados: 0 });
+  assert.doesNotMatch(texto, /ahorro|banco-sint/i, "the account and its institution stay on the phone");
 });
