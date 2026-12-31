@@ -25,6 +25,10 @@ test("nombreDePersona: el nombre del registro; sin él, el neutro; un id ajeno, 
   assert.equal(nombreDePersona("titular", []), "Titular");
   assert.equal(nombreDePersona("pareja", [LISTA[0]]), "Pareja");
   assert.equal(nombreDePersona("cfo", LISTA), null);
+  // A household of up to 12: a third person on the list is named like the first two, and has no neutral word without it.
+  const conTercera = [...LISTA, { login: "tres@ejemplo.test", persona: "carla", nombre: "Carla", rol: "escritura" }];
+  assert.equal(nombreDePersona("carla", conTercera), "Carla");
+  assert.equal(nombreDePersona("carla", LISTA), null);
 });
 
 test("personasDelHogar: lee la lista de la carpeta; ausente o inválida ⇒ vacía", () => {

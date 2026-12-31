@@ -2,7 +2,7 @@
 import { esc, franja, panel } from "../../pagina-local.mjs";
 import { horaLocal } from "../../fecha-local.mjs";
 import { fechaYHora } from "../../fecha-palabras.mjs";
-import { nombreDeHistorial } from "../../nombres-del-hogar.mjs";
+import { nombreDeHistorial, NOMBRES_DEL_HISTORIAL } from "../../nombres-del-hogar.mjs";
 import { nombreRegistrado } from "../../nombre-de-persona.mjs";
 import { RUTAS } from "../contrato.mjs";
 import { pagina } from "./marco.mjs";
@@ -21,7 +21,11 @@ const CSS_HISTORIAL = `
 @media(max-width:600px){.his-lista>li{grid-template-columns:minmax(0,1fr)}}
 `.trim();
 
-const nombre = (campo, r, personas) => esc((campo === "quien" ? nombreRegistrado(r.quien, personas) : null) ?? nombreDeHistorial(campo, r[campo]));
+// The CFO is the app's agent, never a household person: its rows say «Tu CFO» even when a person's id is also `cfo`.
+// An id the list does not hold (a person since removed, or an unreadable list) reads «Otra persona registrada»: the log's id never reaches the page.
+const quienEs = (id, personas) => (id === "cfo" ? null : nombreRegistrado(id, personas))
+  ?? nombreDeHistorial("quien", Object.hasOwn(NOMBRES_DEL_HISTORIAL.quien, id) ? id : "otra");
+const nombre = (campo, r, personas) => esc(campo === "quien" ? quienEs(r.quien, personas) : nombreDeHistorial(campo, r[campo]));
 
 export function paginaHistorial(e, personas = []) {
   const h = e.historial;

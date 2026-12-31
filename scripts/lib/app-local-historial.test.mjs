@@ -15,6 +15,7 @@ import { juzgar, COOKIE } from "./app-local/portero.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
 import { CENTINELA_HISTORIAL, filaHistorial, textoHistorial } from "../../tests/fixtures/historial/registro.mjs";
 import { ETIQUETAS_DE_APP } from "./identidad-instalable.mjs";
+import { idParaPersonaNueva } from "./personas-hogar.mjs";
 
 // Los nombres de pantalla salen de la lista del hogar y del libro de esta copia (`nombre-de-persona.mjs`): esta prueba
 // afirma las palabras neutras, así que apunta ambas a un lugar vacío y no lee los de quien la corre.
@@ -72,6 +73,35 @@ test("A2 GET compone el kit, hora local, identidad y resultado sin cambiar el li
   assert.equal(statSync(f.ruta).mode, antes.mode);
   assert.deepEqual(readdirSync(f.dir), ["registro.log"]);
   assert.deepEqual([...r.cuerpo.matchAll(/<form[^>]*action="([^"]+)"/g)].map((m) => m[1]), [RUTAS.apagar]);
+});
+
+// Households hold up to 12 people since the household list replaced its two fixed slots; each one writes as their own id.
+test("A2 names every household person from the household list, not only titular and pareja", (t) => {
+  const f = fixture(t);
+  const lista = [
+    { login: "uno@ejemplo.test", persona: "titular", nombre: "Alma", rol: "capitan" },
+    { login: "dos@ejemplo.test", persona: "pareja", nombre: "Beto", rol: "lectura" },
+    { login: "tres@ejemplo.test", persona: "carla", nombre: "Carla", rol: "escritura" },
+  ];
+  // «Aparatos» mints the id `cfo` for someone who registers as «CFO»: the CFO's own rows must not take their name.
+  lista.push({ login: "cuatro@ejemplo.test", persona: idParaPersonaNueva("CFO", lista), nombre: "CFO", rol: "lectura" });
+  writeFileSync(join(f.dir, "personas.json"), JSON.stringify(lista));
+  const antes = process.env.FC_HOGAR_DIR;
+  process.env.FC_HOGAR_DIR = f.dir;
+  t.after(() => { process.env.FC_HOGAR_DIR = antes; });
+  writeFileSync(f.ruta, textoHistorial([
+    filaHistorial({ quien: "carla", dispositivo: "mac", via: "app-local" }),
+    filaHistorial({ quien: "carla", dispositivo: "telefono", via: "hogar" }),
+    filaHistorial({ quien: "cfo", dispositivo: "mac", via: "app-local" }),
+    filaHistorial({ quien: "dani", dispositivo: "telefono", via: "hogar" }),
+  ]));
+  const r = f.pedir();
+  assert.equal(r.codigo, 200);
+  assert.match(r.cuerpo, /Carla · Mac · App de la Mac/);
+  assert.match(r.cuerpo, /Carla · Teléfono · App del hogar/);
+  assert.match(r.cuerpo, /Tu CFO · Mac · App de la Mac/);
+  assert.match(r.cuerpo, /Otra persona registrada · Teléfono · App del hogar/, "a person no longer on the list");
+  assert.doesNotMatch(r.cuerpo, /dani/, "the log's id reached the page");
 });
 
 test("A2 ausente, vacío y parcialmente ilegible se declaran sin crear ni reparar nada", (t) => {

@@ -1,20 +1,21 @@
 // nombre-de-persona — CÓMO SE LLAMA en pantalla cada persona del hogar (FIC-149, parte arranque-vacio). PURO.
 //
-// El código guarda a la gente con un id interno (`titular`, `pareja`: contrato de archivos y bitácoras que no
-// se renombra). Lo que se MUESTRA es el nombre que cada quien escribió al registrarse, que llega en `personas`
-// (`[{persona, nombre}]`, lo lee `nombre-de-persona-disco.mjs` en la frontera); sin él, una palabra neutra.
-// Jamás un nombre horneado en el código. Las vistas puras reciben la lista, no la buscan: no leen disco ni libro.
+// The code keeps people under an internal id (`titular`, `pareja`, and the id each other person of a household of up to
+// 12 got from «Aparatos» or `ops/hogar.sh`: a contract of files and logs that is never renamed). What a screen SHOWS is
+// the name each person wrote when registering, which arrives in `personas` (`[{persona, nombre}]`, read at the boundary
+// by `nombre-de-persona-disco.mjs`); without it, a neutral word. Never a name baked into the code. Pure views receive
+// the list and never look it up: they read neither disk nor ledger.
 
 export const NEUTRO_DE_PERSONA = Object.freeze({ titular: "Titular", pareja: "Pareja" });
 
-/** El nombre que esa persona escribió al registrarse, o `null` si no hay (o el id no es de una persona). */
+/** The name that person wrote when registering, or `null` when there is none (or the id is not on the list). */
 export function nombreRegistrado(persona, personas = []) {
-  if (!Object.hasOwn(NEUTRO_DE_PERSONA, persona)) return null;
+  if (typeof persona !== "string") return null;
   const nombre = personas.find((p) => p.persona === persona)?.nombre;
   return typeof nombre === "string" && nombre.trim() ? nombre.trim() : null;
 }
 
-/** El nombre de una persona (`titular`, `pareja`); sin nombre registrado, el neutro. `null` si el id no es de una persona. */
+/** A person's name; without a registered one, the neutral word of `titular` or `pareja`. `null` when the id has neither. */
 export function nombreDePersona(persona, personas = []) {
   return nombreRegistrado(persona, personas) ?? NEUTRO_DE_PERSONA[persona] ?? null;
 }

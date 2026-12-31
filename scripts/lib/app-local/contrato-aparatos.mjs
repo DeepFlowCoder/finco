@@ -28,8 +28,8 @@ export const HUECOS_APARATOS = Object.freeze(["aparatos-persona-desconocida", "a
   "aparatos-tailscale-caido", "aparatos-tailscale-sin-programa", "aparatos-puerto-ocupado", "aparatos-version-no-aprobada", "aparatos-serve-ajeno",
   "aparatos-serve-ilegible", "aparatos-puerta-desconocida", "aparatos-no-encendio", "aparatos-persona-invalida", "aparatos-cuenta-repetida"]);
 
-/** Same shape as `esIdPersona` (personas-hogar.mjs); this file imports nothing. */
-const idDePersona = (v) => typeof v === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(v);
+/** Same shape as `esIdPersona` (personas-hogar.mjs), which the contract cannot import: it reaches back here through rutas-hogar. */
+export const idDePersona = (v) => typeof v === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(v);
 
 /** «Aparatos»: la puerta, las personas y los aparatos ya leídos; el código y su QR sólo viajan en el emparejamiento abierto. */
 function erroresDeAparatosPagina(a) {
