@@ -12,9 +12,17 @@ final class WebBridge {
     /// A page of the door is in a window: drawn, or about to be. The privacy cover reads it before it lifts.
     var pageOnScreen: Bool { webView?.window != nil }
 
-    /// Leaving the app answers a page's dialog as cancelled and closes the file picker. A lock while away takes the
+    /// Leaving the app answers a page's dialog as cancelled and takes it off the screen. A lock while away takes the
     /// page away, and a dialog left up would show the page's words over the lock screen and wait for an answer nobody
-    /// gave; cancelled is the one answer that takes no step for the person.
+    /// gave; cancelled is the one answer that takes no step for the person. The file picker stays open under the
+    /// privacy cover: the person may have left to fetch that very file, and a picker closed from outside never tells
+    /// WebKit, whose file field then opens nothing until the page loads again.
+    func cancelDialog() {
+        dialog.cancel()?.dismiss(animated: false)
+    }
+
+    /// The lock is taking the page away: whatever it presented closes first, the file picker included, so none of it
+    /// shows over the lock screen. WebKit's record of that picker goes with the page.
     func closePresented() {
         dialog.cancel()
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first

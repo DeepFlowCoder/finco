@@ -383,7 +383,7 @@ final class AppModel {
     /// Every state keeps the time it left: a Face ID or a session check still running may open the page while the app
     /// is away.
     func didEnterBackground(now: Date = Date()) {
-        if phase == .web { bridge.closePresented() }
+        if phase == .web { bridge.cancelDialog() }
         leftAt = now
     }
 
@@ -394,6 +394,7 @@ final class AppModel {
         switch phase {
         case .web, .connecting, .outage(retry: .session):
             guard away else { return }
+            if phase == .web { bridge.closePresented() }
             lock()
             requestUnlock()
         case .locked(let message) where message == nil:
