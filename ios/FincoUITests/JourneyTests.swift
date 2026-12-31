@@ -8,7 +8,11 @@ import XCTest
 /// that navigates by itself and a session check that is redirected, «Salir», a code the door refuses, an entry page the
 /// Mac does not answer, pairing by code, a session the iPhone cannot keep, an «Entrar» left before the door's answer,
 /// pairing again after «Aparatos» revokes the app, and five minutes away from «Tus tarjetas», from a Face ID prompt and from
-/// a session check. One journey, because a pairing is single-use and every later step needs the paired app.
+/// a session check. Each case reaches the start it needs through the app itself, a kept pairing on «Tus tarjetas» or the
+/// pairing screen with nothing kept, after the test host is put back to a door that answers and holds nothing; so a case
+/// that fails, or that XCTest ends early, leaves the next one to run from its own start. XCTest runs them in the order
+/// of their names, which is the order the workflow requires, so the first finds the app newly installed on the runner's
+/// simulator.
 ///
 /// Whether Face ID was asked, the order of what the privacy cover and Face ID did, what the cover uncovered when it
 /// lifted, which session checks answered too late, how many left entries still wait and which process the page runs in
@@ -23,6 +27,8 @@ final class JourneyTests: XCTestCase {
     private let iPhoneZone = "Asia/Tokyo"
     private var app: XCUIApplication!
     private var control: Control!
+    /// The Mac's name, read from the last QR «Aparatos» drew.
+    private var mac: String?
 
     /// «Tus tarjetas», the page the door opens a phone on: its bar links what is done, «Hechas», and no other page does.
     private var cards: XCUIElement { app.webViews.links.matching(NSPredicate(format: "label BEGINSWITH 'Hechas'")).firstMatch }
@@ -36,38 +42,190 @@ final class JourneyTests: XCTestCase {
     private var notice: XCUIElement { app.descendants(matching: .any).matching(identifier: "open-session-notice").firstMatch }
     private var safari: XCUIApplication { XCUIApplication(bundleIdentifier: "com.apple.mobilesafari") }
 
-    func testPairUnlockUseAndPairAgain() async throws {
-        // A failed check lets the later steps still run and report; each step past pairing opens «Tus tarjetas» itself.
+    func test01PairWithTheQR() async throws {
+        try await begin()
+        // «Aparatos» lists no browser row only before any pairing: the new install. Run after other cases, this one
+        // starts from the pairing screen with nothing kept.
+        let newInstall = try await devices().isEmpty
+        if !newInstall { guard try await toThePairingScreen() else { return } }
+        let pair = try await control.get("/pair")
+        let qr = try XCTUnwrap(pair["url"] as? String, "«Aparatos» gives the QR's text")
+        try await pairWithTheQR(qr, newInstall: newInstall)
+    }
+
+    func test02EveryStartAsksFaceID() async throws {
+        try await begin()
+        guard try await toTheCards() else { return }
+        everyStartAsksFaceID()
+    }
+
+    func test03AReadRefusedAfterFaceID() async throws {
+        try await begin()
+        guard try await toTheCards() else { return }
+        try await aReadRefusedAfterFaceID()
+    }
+
+    func test04TheSwitcherCoversTheCards() async throws {
+        try await begin()
+        guard try await toTheCards() else { return }
+        try await theSwitcherShowsTheCoverOverTheCards()
+    }
+
+    func test05AMacThatDoesNotAnswer() async throws {
+        try await begin()
+        guard try await toTheCards() else { return }
+        try await aMacThatDoesNotAnswer()
+    }
+
+    func test06ADoorLinkAndItsFileField() async throws {
+        try await begin()
+        guard try await toTheCards() else { return }
+        try await aDoorLinkAndItsFileField()
+    }
+
+    func test07TheBoundariesOfAnInventedPage() async throws {
+        try await begin()
+        guard try await toTheCards() else { return }
+        try await theBoundariesOfAnInventedPage()
+    }
+
+    func test08SigningOutAndPairingByCode() async throws {
+        try await begin()
+        guard let mine = try await toCardsOnANewPairing() else { return }
+        try await signingOutAndPairingByCode(mine: mine)
+    }
+
+    func test09RevokedInAparatos() async throws {
+        try await begin()
+        guard let mine = try await toCardsOnANewPairing() else { return }
+        try await revokedInAparatos(mine: mine)
+    }
+
+    func test10ASessionThisIPhoneCannotKeep() async throws {
+        try await begin()
+        guard try await toThePairingScreen() else { return }
+        try await aSessionThisIPhoneCannotKeep()
+    }
+
+    func test11AnEntrarLeftBeforeItsAnswer() async throws {
+        try await begin()
+        guard try await toThePairingScreen() else { return }
+        try await anEntrarLeftBeforeItsAnswer()
+    }
+
+    func test12FiveMinutesAway() async throws {
+        try await begin()
+        guard try await toTheCards() else { return }
+        try await fiveMinutesAway()
+    }
+
+    func test13FiveMinutesAwayWhileFaceIDIsAsked() async throws {
+        try await begin()
+        guard try await toTheCards() else { return }
+        try await fiveMinutesAwayWhileFaceIDIsAsked()
+    }
+
+    func test14FiveMinutesAwayWhileTheMacIsAsked() async throws {
+        try await begin()
+        guard try await toTheCards() else { return }
+        try await fiveMinutesAwayWhileTheMacIsAsked()
+    }
+
+    // MARK: each case's start
+
+    /// The test host back to a door that answers, a stand-in that forwards and holds nothing, whatever the case before
+    /// left; the app is started by the case's own way in.
+    private func begin() async throws {
+        // A failed check lets the case's later checks still run and report.
         continueAfterFailure = true
         let port = ProcessInfo.processInfo.environment["FINCO_CONTROL_PORT"].flatMap(Int.init)
         control = Control(port: try XCTUnwrap(port, "the CI step passes FINCO_CONTROL_PORT"))
         app = XCUIApplication()
         app.launchEnvironment["TZ"] = iPhoneZone
+        let reset = try await control.get("/reset")
+        XCTAssertEqual(reset["reset"] as? Bool, true, "the test host is back to its start: \(reset)")
+    }
 
-        let pair = try await control.get("/pair")
-        let qr = try XCTUnwrap(pair["url"] as? String, "«Aparatos» gives the QR's text")
-        try await pairWithTheQR(qr)
-        everyStartAsksFaceID()
-        try await aReadRefusedAfterFaceID()
-        try await theSwitcherShowsTheCoverOverTheCards()
-        try await aMacThatDoesNotAnswer()
-        try await aDoorLinkAndItsFileField()
-        try await theBoundariesOfAnInventedPage()
-        try await signingOutAndPairingByCode()
-        try await revokedInAparatos(host: URL(string: qr)?.host)
-        try await aSessionThisIPhoneCannotKeep()
-        try await anEntrarLeftBeforeItsAnswer()
-        try await fiveMinutesAway()
-        try await fiveMinutesAwayWhileFaceIDIsAsked()
-        try await fiveMinutesAwayWhileTheMacIsAsked()
+    /// «Tus tarjetas» on a new start: Face ID on the kept pairing, or a new code when none is kept or the kept one no
+    /// longer opens. The checks of each step are the cases' that own it; a failure here names the start this case needed.
+    private func toTheCards() async throws -> Bool {
+        relaunch()
+        if firstScreen() == .locked { _ = matchFace(untilAnyOf: [cards, pairTitle, outage], timeout: 90) }
+        if outage.exists {
+            app.buttons["retry-button"].tap()
+            _ = cards.waitForExistence(timeout: 30)
+        }
+        if pairTitle.exists {
+            dismissNotices()
+            try await pairOnce()
+            if waitAsks(1, timeout: 30) { _ = matchFace(until: cards, timeout: 90) }
+        }
+        guard cards.waitForExistence(timeout: 5) else {
+            keep("cards-not-opened")
+            XCTFail("«Tus tarjetas» did not open, so this case cannot run")
+            return false
+        }
+        dismissNotices()
+        return true
+    }
+
+    /// The pairing screen on a new start with no pairing kept and no browser row live at the door, so the rows a case
+    /// reads are its own: «Aparatos» revokes every live row, a start's session check then finds the kept pairing
+    /// revoked and the app forgets it, and the start after that has nothing to ask Face ID for.
+    private func toThePairingScreen() async throws -> Bool {
+        _ = try await control.get("/revoke")
+        relaunch()
+        if firstScreen() == .locked { _ = matchFace(untilAnyOf: [pairTitle, outage], timeout: 90) }
+        relaunch()
+        guard pairTitle.waitForExistence(timeout: 30), asks() == 0 else {
+            keep("pairing-screen-not-reached")
+            XCTFail("the app did not start on the pairing screen with nothing kept, so this case cannot run")
+            return false
+        }
+        dismissNotices()
+        return true
+    }
+
+    /// «Tus tarjetas» on a pairing this case makes with a new code, the only browser row live at the door: its id.
+    private func toCardsOnANewPairing() async throws -> String? {
+        guard try await toThePairingScreen() else { return nil }
+        try await pairOnce()
+        guard waitAsks(1, timeout: 30), matchFace(until: cards, timeout: 90) else {
+            keep("cards-not-opened")
+            XCTFail("a new code did not open «Tus tarjetas», so this case cannot run")
+            return nil
+        }
+        return try await newestLiveRow()
+    }
+
+    private enum Start { case locked, pairing, cards, unknown }
+
+    /// What a new start shows first: Face ID asked over the lock screen, the pairing screen or «Tus tarjetas».
+    private func firstScreen(timeout: TimeInterval = 30) -> Start {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if asks() >= 1 { return .locked }
+            if pairTitle.exists { return .pairing }
+            if cards.exists { return .cards }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        return .unknown
+    }
+
+    /// «Entendido» on the notices a case before left, which outlive a restart.
+    private func dismissNotices() {
+        guard notice.exists else { return }
+        app.buttons["notice-dismiss"].tap()
+        XCTAssertTrue(waitGone(notice, timeout: 10), "«Entendido» takes the notices of a case before away")
     }
 
     // MARK: steps
 
-    private func pairWithTheQR(_ qr: String) async throws {
+    private func pairWithTheQR(_ qr: String, newInstall: Bool) async throws {
         app.launchArguments = launch + ["-FincoUITestQR", qr]
         app.launch()
-        XCTAssertTrue(pairTitle.waitForExistence(timeout: 30), "a new install opens on the pairing screen")
+        XCTAssertTrue(pairTitle.waitForExistence(timeout: 30),
+                      newInstall ? "a new install opens on the pairing screen" : "with nothing kept the app opens on the pairing screen")
         keep("01-pair")
         app.buttons["scan-button"].tap()
         let scan = app.buttons["test-scan"]
@@ -161,7 +319,6 @@ final class JourneyTests: XCTestCase {
     }
 
     private func theSwitcherShowsTheCoverOverTheCards() async throws {
-        guard openCards() else { return }
         let before = asks(), lifted = lifts()
         try await expectCoverInTheSwitcher("«Tus tarjetas»")
         XCTAssertTrue(cards.waitForExistence(timeout: 20), "coming back soon shows «Tus tarjetas» again")
@@ -171,7 +328,6 @@ final class JourneyTests: XCTestCase {
     }
 
     private func aMacThatDoesNotAnswer() async throws {
-        guard openCards() else { return }
         let before = asks()
         _ = try await control.get("/door/stop")
         XCTAssertTrue(cards.waitForExistence(timeout: 10), "«Tus tarjetas» links «Hechas»")
@@ -295,16 +451,17 @@ final class JourneyTests: XCTestCase {
         _ = try await control.get("/lab/off")
     }
 
-    private func signingOutAndPairingByCode() async throws {
-        guard openCards() else { return }
+    /// `mine` is the app's own browser row, the only one live when the case starts.
+    private func signingOutAndPairingByCode(mine: String) async throws {
+        let start = try await rowIDs()
         let salir = app.webViews.buttons["Salir"].firstMatch
         XCTAssertTrue(reveal(salir, towardTheTop: true), "the door's pages offer «Salir»")
         salir.tap()
         XCTAssertTrue(pairTitle.waitForExistence(timeout: 30), "«Salir» ends on the app's own pairing screen")
         XCTAssertEqual(pairTitle.label, "Empareja este iPhone con tu Mac")
         XCTAssertEqual(app.webViews.count, 0, "not the door's entry page")
-        let signedOut = try await states()
-        XCTAssertEqual(signedOut, ["revocada"], "«Salir» closed the app's session at the door")
+        let signedOut = try await row(mine)
+        XCTAssertEqual(signedOut["estado"] as? String, "revocada", "«Salir» closed the app's session at the door")
         relaunch()
         XCTAssertTrue(pairTitle.waitForExistence(timeout: 30), "after «Salir» the app starts on the pairing screen")
         XCTAssertEqual(asks(), 0, "with no pairing kept, nothing asks Face ID")
@@ -319,8 +476,8 @@ final class JourneyTests: XCTestCase {
         keep("22-entry-refused")
         XCTAssertEqual(asks(), 0, "a refused code asks no Face ID")
         XCTAssertFalse(cards.exists, "a refused code does not open «Tus tarjetas»")
-        let afterRefusal = try await states()
-        XCTAssertEqual(afterRefusal, ["revocada"], "a refused code opens no session")
+        let afterRefusal = try await statesSince(start)
+        XCTAssertEqual(afterRefusal, [], "a refused code opens no session")
         app.buttons["entry-cancel"].tap()
         XCTAssertTrue(pairTitle.waitForExistence(timeout: 10), "«Cancelar» goes back to the pairing screen")
 
@@ -352,12 +509,17 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(waitAsks(1, timeout: 30), "storing the new session asks Face ID")
         XCTAssertTrue(matchFace(until: cards, timeout: 90), "the right code pairs and opens «Tus tarjetas»")
         keep("25-paired-by-code")
-        let answered = try await entries(), paired = try await states()
+        let answered = try await entries(), paired = try await statesSince(start), old = try await row(mine)
         XCTAssertEqual(answered, posted + 1, "the door answered one «Entrar» for that code")
-        XCTAssertEqual(paired, ["revocada", "viva"], "«Aparatos» lists the signed-out row and a new one live")
+        XCTAssertEqual(paired, ["viva"], "«Aparatos» lists a new row live")
+        XCTAssertEqual(old["estado"] as? String, "revocada", "beside the signed-out row")
     }
 
-    private func revokedInAparatos(host: String?) async throws {
+    /// `mine` is the app's own browser row, the only one live when the case starts.
+    private func revokedInAparatos(mine: String) async throws {
+        let start = try await rowIDs()
+        let qr = try await control.get("/pair")["url"] as? String
+        let host = qr.flatMap { URL(string: $0)?.host }
         let revoked = try await control.get("/revoke")["revoked"] as? Int
         XCTAssertEqual(revoked, 1, "«Aparatos» revokes the app's one live browser row")
         relaunch()
@@ -368,8 +530,15 @@ final class JourneyTests: XCTestCase {
         XCTAssertEqual(app.textFields["address-field"].value as? String, host, "the Mac's name is already in its field")
         XCTAssertEqual(app.webViews.count, 0, "no page of the door")
         keep("26-pair-again")
-        let afterRevoking = try await states()
-        XCTAssertEqual(afterRevoking, ["revocada", "revocada"])
+        let afterRevoking = try await row(mine)
+        XCTAssertEqual(afterRevoking["estado"] as? String, "revocada")
+
+        try await pairOnce()
+        XCTAssertTrue(waitAsks(1, timeout: 30), "storing the new session asks Face ID")
+        XCTAssertTrue(matchFace(until: cards, timeout: 90), "pairing again opens «Tus tarjetas»")
+        let repaired = try await statesSince(start), old = try await row(mine)
+        XCTAssertEqual(repaired, ["viva"], "«Aparatos» lists a new row live")
+        XCTAssertEqual(old["estado"] as? String, "revocada", "beside the revoked one")
     }
 
     /// The test build's Keychain refuses the new pairing after the door spent its code: the app closes that session at
@@ -379,14 +548,15 @@ final class JourneyTests: XCTestCase {
         app.launchArguments = launch + ["-FincoUITestKeychainRefuses"]
         app.launch()
         XCTAssertTrue(pairTitle.waitForExistence(timeout: 30))
+        let start = try await rowIDs()
 
         try await pairOnce()
         XCTAssertTrue(problem.waitForExistence(timeout: 40), "the pairing screen says what became of the session")
         XCTAssertTrue(problem.label.contains("tu Mac ya cerró esa sesión"), problem.label)
         XCTAssertEqual(asks(), 0, "a session the iPhone did not keep asks no Face ID")
         keep("27-not-kept-closed")
-        let closedAtTheDoor = try await states()
-        XCTAssertEqual(closedAtTheDoor, ["revocada", "revocada", "revocada"], "the door closed that session")
+        let closedAtTheDoor = try await statesSince(start)
+        XCTAssertEqual(closedAtTheDoor, ["revocada"], "the door closed that session")
 
         _ = try await control.get("/signout/refuse")
         try await pairOnce()
@@ -399,8 +569,8 @@ final class JourneyTests: XCTestCase {
         XCTAssertEqual(namedFirst, [first], "the line names the moment of that session's «Entrar»")
         XCTAssertEqual(problem.exists, false, "the notice says it; the pairing screen keeps no other reason")
         keep("28-not-kept-left-open")
-        let leftOpen = try await states()
-        XCTAssertEqual(leftOpen, ["revocada", "revocada", "revocada", "viva"])
+        let leftOpen = try await statesSince(start)
+        XCTAssertEqual(leftOpen, ["revocada", "viva"])
         _ = try await control.get("/signout/pass")
 
         // «Cancelar» while the door's answer to that «Salir» is still to come, and the app ends before it: the notice
@@ -441,8 +611,8 @@ final class JourneyTests: XCTestCase {
         }
         app.buttons["notice-dismiss"].tap()
         XCTAssertTrue(waitGone(notice, timeout: 10), "«Entendido» takes the notice away")
-        let allRevoked = try await states()
-        XCTAssertEqual(allRevoked, Array(repeating: "revocada", count: 5))
+        let allRevoked = try await statesSince(start)
+        XCTAssertEqual(allRevoked, ["revocada", "revocada", "revocada"])
     }
 
     /// «Entrar» sent and «Cancelar» before the door's answer reaches the app: the app leaves at once, closes at the door
@@ -451,7 +621,7 @@ final class JourneyTests: XCTestCase {
     private func anEntrarLeftBeforeItsAnswer() async throws {
         relaunch()
         XCTAssertTrue(pairTitle.waitForExistence(timeout: 30))
-        let earlier = try await devices().count
+        let start = try await rowIDs()
 
         // The answer comes back and the door confirms the close it leads to: nothing to tell the person.
         _ = try await control.get("/entries/hold")
@@ -549,13 +719,12 @@ final class JourneyTests: XCTestCase {
         app.buttons["notice-dismiss"].tap()
         XCTAssertTrue(waitGone(notice, timeout: 10), "«Entendido» takes the notice away")
         keep("32-paired-notice-read")
-        let rows = try await states()
-        XCTAssertEqual(rows, Array(repeating: "revocada", count: earlier + 2) + ["viva"],
+        let rows = try await statesSince(start)
+        XCTAssertEqual(rows, ["revocada", "revocada", "viva"],
                        "«Aparatos» lists both left rows revoked and the newer pairing live")
     }
 
     private func fiveMinutesAway() async throws {
-        guard openCards() else { return }
         let before = asks(), lifted = lifts()
         XCUIDevice.shared.press(.home)
         try await Task.sleep(for: .seconds(305))
@@ -655,23 +824,9 @@ final class JourneyTests: XCTestCase {
         app.launch()
     }
 
-    /// «Tus tarjetas», from a new start when the step before left the app elsewhere.
-    private func openCards() -> Bool {
-        if cards.exists { return true }
-        relaunch()
-        XCTAssertTrue(waitAsks(1, timeout: 30))
-        guard matchFace(until: cards, timeout: 90) else {
-            keep("cards-not-opened")
-            XCTFail("«Tus tarjetas» did not open, so this step cannot run")
-            return false
-        }
-        return true
-    }
-
-    /// The board, through the notice card that brings its headline to «Tus tarjetas», after every card that asks for
-    /// something: one card shows at a time, so the list shows them all.
+    /// The board, from «Tus tarjetas», through the notice card that brings its headline there, after every card that
+    /// asks for something: one card shows at a time, so the list shows them all.
     private func openTheBoard() -> Bool {
-        guard openCards() else { return false }
         let open = app.webViews.links["Abrir el tablero"].firstMatch
         let all = app.webViews.links["Ver todas en lista"].firstMatch
         // «Ver todas en lista» ends the card, where the page's message box, sticky at its bottom, can cover it.
@@ -709,7 +864,8 @@ final class JourneyTests: XCTestCase {
         return nil
     }
 
-    /// The code into its field, replacing whatever it held, and «Abrir la entrada».
+    /// The code into its field, replacing whatever it held, the Mac's name from «Aparatos»' QR when its field holds
+    /// none, as on a new install no QR paired, and «Abrir la entrada».
     private func typeCode(_ code: String) {
         let field = app.textFields["code-field"]
         field.tap()
@@ -717,6 +873,12 @@ final class JourneyTests: XCTestCase {
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: held.count))
         }
         field.typeText(code.lowercased())
+        let address = app.textFields["address-field"]
+        let named = address.value as? String ?? ""
+        if let mac, named.isEmpty || named == address.placeholderValue {
+            address.tap()
+            address.typeText(mac)
+        }
         app.buttons["open-entry-button"].tap()
     }
 
@@ -734,9 +896,11 @@ final class JourneyTests: XCTestCase {
         return try XCTUnwrap(answered["posted"] as? Int)
     }
 
-    /// Each call opens a new browser pairing in «Aparatos», as its button does, and gives that pairing's code.
+    /// Each call opens a new browser pairing in «Aparatos», as its button does, and gives that pairing's code; the
+    /// Mac's name is its QR's host.
     private func drawCode() async throws -> String {
         let pair = try await control.get("/pair")
+        mac = (pair["url"] as? String).flatMap { URL(string: $0)?.host }
         return try XCTUnwrap(pair["code"] as? String, "«Aparatos» draws a code")
     }
 
@@ -855,9 +1019,14 @@ final class JourneyTests: XCTestCase {
         try await control.get("/devices")["rows"] as? [[String: Any]] ?? []
     }
 
-    /// «Aparatos»' browser rows by state, sorted.
-    private func states() async throws -> [String] {
-        try await devices().map { $0["estado"] as? String ?? "" }.sorted()
+    /// The ids of every browser row «Aparatos» lists now.
+    private func rowIDs() async throws -> Set<String> {
+        Set(try await devices().compactMap { $0["id"] as? String })
+    }
+
+    /// The states of the browser rows the door opened since `start`, in the order it opened them.
+    private func statesSince(_ start: Set<String>) async throws -> [String] {
+        try await devices().filter { !start.contains($0["id"] as? String ?? "") }.map { $0["estado"] as? String ?? "" }
     }
 
     /// The app's own count of Face ID requests this launch.
@@ -1010,6 +1179,20 @@ final class JourneyTests: XCTestCase {
         while Date() < deadline {
             Self.post("com.apple.BiometricKit_Sim.pearl.match")
             if element.waitForExistence(timeout: 1) { return true }
+        }
+        return false
+    }
+
+    /// Posts the simulator's matching face once a second until one of `elements` shows.
+    private func matchFace(untilAnyOf elements: [XCUIElement], timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            Self.post("com.apple.BiometricKit_Sim.pearl.match")
+            let next = Date().addingTimeInterval(1)
+            repeat {
+                if elements.contains(where: { $0.exists }) { return true }
+                Thread.sleep(forTimeInterval: 0.25)
+            } while Date() < next
         }
         return false
     }

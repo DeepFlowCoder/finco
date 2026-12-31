@@ -69,4 +69,9 @@ schemes:
       targets:
         Finco: all
     test:
-      targets: [FincoUITests]
+      targets:
+        # The journey's cases run one at a time in the order of their names, which the ios workflow requires: the
+        # first finds the app newly installed (docs/iphone.md).
+        - name: FincoUITests
+          parallelizable: false
+          randomExecutionOrder: false
