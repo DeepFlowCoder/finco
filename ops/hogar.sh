@@ -19,8 +19,10 @@ resolver() {
   PLIST="$AGENTES/$ETIQUETA.plist"
 }
 quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
-# A failed probe is not an empty port: lsof exits 1 when nobody listens and anything else when it could not ask. Serve is touched only on a real «nobody».
-nadie_escucha() { local salida rc; salida="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null)"; rc=$?; [ "$rc" -le 1 ] && [ -z "$salida" ]; }
+# A failed probe is not an empty port: lsof(8) exits 1 both when nobody listens and when it could not search, so only exit 1 with no
+# output at all is «nobody»; any text besides process numbers is a diagnostic and means «could not ask».
+escuchan() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; [ "$rc" -le 1 ] || return 1; ! printf '%s\n' "$o" | grep -qv '^[0-9]*$' || return 1; printf '%s' "$o"; }
+nadie_escucha() { local L; L="$(escuchan)" && [ -z "$L" ]; }
 # The working folder of a process, from lsof on the Mac and /proc where there is one.
 cwd_de() { lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1 | grep . || readlink "/proc/$1/cwd" 2>/dev/null; }
 # A port is not ownership: the other household's receiver also says --hogar. A process is this door's only when it runs from THIS checkout's

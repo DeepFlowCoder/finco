@@ -88,6 +88,23 @@ function configuraciones(root) {
 const DESTINOS_LOCALES = (p) => new Set([`http://127.0.0.1:${p}`, `http://127.0.0.1:${p}/`, `127.0.0.1:${p}`]);
 
 /**
+ * What Serve holds for a port, as text that is equal only for an identical entry (its TCP route and every web site on that port), or
+ * `null` when it cannot be read or holds nothing. A run that published the port keeps this to tell its own entry from one that replaced it.
+ */
+export function huellaDeServe(texto, puerto) {
+  const p = String(puerto);
+  const r = parsear(texto);
+  const configs = r.ok && configuraciones(r.valor);
+  if (!configs) return null;
+  const partes = [];
+  for (const c of configs) {
+    if (Object.hasOwn(c.TCP ?? {}, p)) partes.push(["tcp", p, c.TCP[p]]);
+    for (const [clave, sitio] of Object.entries(c.Web ?? {})) if (clave.endsWith(`:${p}`)) partes.push(["web", clave, sitio]);
+  }
+  return partes.length ? JSON.stringify(partes.sort((a, b) => (a[0] + a[1]).localeCompare(b[0] + b[1]))) : null;
+}
+
+/**
  * ¿Qué dice serve del puerto? Tres respuestas, y «no se pudo leer» NO es «no está»:
  *   · `publicado`: `si` · `no` · `?`
  *   · `local`: `true` si TODO destino de ese puerto es `127.0.0.1:<puerto>`; `false` si alguno no;

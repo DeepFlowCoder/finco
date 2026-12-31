@@ -56,8 +56,8 @@ export async function puertaDelHogar(run = correr, puerto = PUERTO_HOGAR, carpet
     const { stdout } = await run("lsof", ["-nP", "-t", `-iTCP:${puerto}`, "-sTCP:LISTEN"], { timeout: 3000 });
     pids = stdout.split("\n").filter((x) => /^\d+$/.test(x));
   } catch (e) {
-    // lsof sale con 1 cuando nadie escucha; cualquier otra falla es «no sé».
-    return e.code === 1 && !e.stdout?.trim() ? { estado: "apagada", programa: null } : { estado: "desconocida", programa: null };
+    // lsof(8) exits 1 for «nobody» and for a failed search alike: only exit 1 with nothing on stdout or stderr is «nobody».
+    return e.code === 1 && !e.stdout?.trim() && !e.stderr?.trim() ? { estado: "apagada", programa: null } : { estado: "desconocida", programa: null };
   }
   if (!pids.length) return { estado: "apagada", programa: null };
   try {

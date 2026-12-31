@@ -11,6 +11,7 @@ import { chmodSync, closeSync, copyFileSync, existsSync, mkdtempSync, openSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crearCarpetaPrivada } from "./permisos-hogar.mjs";
+import { entornoDeEnsayo } from "./entorno-de-ensayo.mjs";
 import { falloVersion } from "./version-restaurar.mjs";
 import { ARCHIVOS_RESTAURABLES } from "./archivos-restaurables.mjs";
 
@@ -66,8 +67,10 @@ async function encenderYMirar({ app, carpeta, puerto, fetchFn, codigoDeFallo, tm
   // The rehearsal copy is a folder the Mac's list does not know: once row 1 belongs to the real household the copy would be refused its
   // row. It gets a list of its own (absent: row 1's names on the rehearsal port); the real household keeps the Mac's list.
   // It also reads no plist and asks launchd nothing: with no entry it reads as row 1 and would look at the real first household's services.
-  if (ensayo) crearCarpetaPrivada(join(tmp, "casa-de-ensayo"));
-  if (ensayo) Object.assign(extra, { FC_LISTA_INSTALACIONES: join(tmp, "lista-de-ensayo", "instalaciones.json"), FC_ENSAYO_DE_VERSION: "1", HOME: join(tmp, "casa-de-ensayo") });
+  if (ensayo) {
+    const { consultasDeTailscale, ...aislado } = entornoDeEnsayo(tmp);
+    Object.assign(extra, aislado, { FC_LISTA_INSTALACIONES: join(tmp, "lista-de-ensayo", "instalaciones.json") });
+  }
   const env = entornoDe(extra);
   const salida = join(tmp, "servidor.out");
   const fd = openSync(salida, "w");

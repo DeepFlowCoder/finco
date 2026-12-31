@@ -452,12 +452,33 @@ test("EN VIVO: una regla que ya nombra el puerto compartido no se pisa ni se qui
     rmSync(a.stubs.pub, { force: true });
     rmSync(a.stubs.destino, { force: true });
     // With no rule the wrapper publishes, and its own trap removes exactly that rule when launchd stops it.
+    let salida = "";
     const env = spawn("bash", [ENVOLTORIO], { env: a.env });
-    for (let i = 0; i < 100 && !(listeners(a.puerto) && existsSync(a.stubs.pub)); i++) await dormir(100);
-    assert.ok(existsSync(a.stubs.pub), "this run published");
+    env.stdout.on("data", (d) => { salida += d; });
+    for (let i = 0; i < 100 && !/publicado en la tailnet/.test(salida); i++) await dormir(100);
+    assert.ok(existsSync(a.stubs.pub) && /publicado en la tailnet/.test(salida), "this run published");
     env.kill("SIGTERM");
     await new Promise((r) => env.on("exit", r));
     assert.ok(!existsSync(a.stubs.pub), "the rule this run published goes with it");
+  } finally { a.limpiar(); }
+});
+
+test("EN VIVO: una regla que reemplaza a la publicada por esta corrida, con el mismo resumen, no se quita al salir", async () => {
+  const a = await arnes();
+  try {
+    let out = "";
+    const env = spawn("bash", [ENVOLTORIO], { env: a.env });
+    env.stdout.on("data", (d) => { out += d; });
+    env.stderr.on("data", (d) => { out += d; });
+    // The wrapper logs once it has recorded what it published; a stop before that line keeps the rule by design.
+    for (let i = 0; i < 100 && !/publicado en la tailnet/.test(out); i++) await dormir(100);
+    assert.ok(existsSync(a.stubs.pub) && /publicado en la tailnet/.test(out), "this run published");
+    // The address with a trailing slash is also «127.0.0.1 and no Funnel»: the summary is the same, the entry is not what this run published.
+    writeFileSync(a.stubs.destino, `http://127.0.0.1:${a.puerto}/`);
+    env.kill("SIGTERM");
+    await new Promise((r) => env.on("exit", r));
+    assert.match(out, /ya no es la que esta puerta publicó/);
+    assert.ok(existsSync(a.stubs.pub), "the replacement rule stays");
   } finally { a.limpiar(); }
 });
 
@@ -469,8 +490,8 @@ test("EN VIVO: si el receptor CAE (kill -9), el trap del envoltorio despublica: 
   env.stderr.on("data", (d) => { out += d; });
   const fin = new Promise((r) => env.on("exit", (c) => r(c)));
   try {
-    for (let i = 0; i < 100 && !(listeners(a.puerto) && existsSync(a.stubs.pub)); i++) await dormir(100);
-    assert.ok(existsSync(a.stubs.pub), `no llegó a publicar:\n${out}`);
+    for (let i = 0; i < 100 && !/publicado en la tailnet/.test(out); i++) await dormir(100);
+    assert.ok(existsSync(a.stubs.pub) && /publicado en la tailnet/.test(out), `no llegó a publicar:\n${out}`);
     spawnSync("kill", ["-9", listeners(a.puerto)]);
     assert.notEqual(await Promise.race([fin, dormir(8000).then(() => "colgado")]), "colgado");
     assert.ok(!existsSync(a.stubs.pub), "el receptor cayó y la regla quedó COLGANTE");

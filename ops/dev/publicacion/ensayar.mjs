@@ -25,6 +25,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
+import { entornoDeEnsayo } from "../../../scripts/lib/entorno-de-ensayo.mjs";
 import { servirVersiones } from "./servidor-versiones.mjs";
 import { abrirHogar, enlaceDe } from "./abrir-hogar.mjs";
 import { ETIQUETAS } from "./ensayo-hogar.mjs";
@@ -75,9 +76,8 @@ export async function ensayar({ version, sha, nuevo, previo, previa, notas, chip
   const log = join(raizTmp, "finco.log");
   // A throwaway folder is no household of this Mac: it gets a list of its own (absent: row 1 on the rehearsal port), never the Mac's.
   // Its own HOME and the rehearsal flag keep the package's launchd and Tailscale calls off the Mac user's real services.
-  const casa = join(raizTmp, "casa-de-ensayo");
-  mkdirSync(casa, { mode: 0o700 });
-  const env = { ...process.env, FINCO_CARPETA: hogar, FC_LOG: log, TMPDIR: raizTmp, FC_LISTA_INSTALACIONES: join(raizTmp, "sin-lista", "instalaciones.json"), HOME: casa, FC_ENSAYO_DE_VERSION: "1" };
+  const { consultasDeTailscale, ...aislado } = entornoDeEnsayo(raizTmp);
+  const env = { ...process.env, FINCO_CARPETA: hogar, FC_LOG: log, TMPDIR: raizTmp, FC_LISTA_INSTALACIONES: join(raizTmp, "sin-lista", "instalaciones.json"), ...aislado };
   const hijos = new Set();
   let servidor = null;
   const esperadas = Object.values(ETIQUETAS).filter((e) => e !== ETIQUETAS.participante);

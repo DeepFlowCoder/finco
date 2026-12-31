@@ -10,9 +10,10 @@
 #   3 · arranca el receptor (`onboarding-formulario.mjs --tablero`) en 127.0.0.1 y ESPERA a que el
 #       listener sea SUYO; recién entonces publica con `tailscale serve --bg --http` hacia
 #       127.0.0.1. Jamás antes: una regla sin nadie detrás es una puerta que otro puede tomar.
-#   4 · el `trap` QUITA la regla al salir, sea por `launchctl bootout` (SIGTERM), por una caída del
-#       receptor o por un error. Así «permanente» es una propiedad de launchd, no de serve, y una
-#       regla colgante sólo vive el instante entre una caída y el relanzamiento (`estado` la ve).
+#   4 · the `trap` removes the rule only when it is exactly the entry this run published and the port is still held by this
+#       run's receiver; any other rule (an earlier one, or one that replaced ours) is kept and reported, because Serve does not
+#       say who made a rule. A rule left behind after a crash blocks the next start until it is removed by hand
+#       (`tailscale serve --http=<port> off`), which the refusal says.
 #
 # El receptor corre bajo `caffeinate -s -w <pid>` (D-F): impide que el SISTEMA duerma mientras el
 # receptor viva, SÓLO con corriente; la pantalla sí duerme. Sin caffeinate (no es una Mac) lo dice
@@ -41,8 +42,9 @@ sello() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 decir() { echo "$(sello) tablero-siempre: $*"; }
 # Sólo el LISTENER del puerto (una conexión del navegador no es el proceso).
 quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
-# A failed probe is not an empty port: lsof exits 1 when nobody listens and anything else when it could not ask.
-escuchan() { local salida rc; salida="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null)"; rc=$?; [ "$rc" -le 1 ] || return 1; printf '%s' "$salida"; }
+# A failed probe is not an empty port: lsof(8) exits 1 both when nobody listens and when it could not search, so only exit 1 with no
+# output at all is «nobody»; any text besides process numbers is a diagnostic and means «could not ask».
+escuchan() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; [ "$rc" -le 1 ] || return 1; ! printf '%s\n' "$o" | grep -qv '^[0-9]*$' || return 1; printf '%s' "$o"; }
 
 # 1 · la tailnet: nombre de la Mac y cuenta del capitán, o nada.
 if ! DATOS="$(tailscale status --json 2>/dev/null | node scripts/tablero-telefono.mjs tailnet)"; then
@@ -66,6 +68,7 @@ fi
 # no rule names it, and later removes only the rule it published itself in this same run (PUBLICAR): a rule that was already there, or
 # whose owner cannot be told, is kept and reported, never overwritten or removed.
 serve_estado() { tailscale serve status --json 2>/dev/null | node scripts/tablero-telefono.mjs serve --puerto "$PUERTO" 2>/dev/null; }
+huella() { tailscale serve status --json 2>/dev/null | node scripts/tablero-telefono.mjs huella --puerto "$PUERTO" 2>/dev/null; }
 S="$(serve_estado)" || S="?"
 if [ "$S" != $'no\t-\tno' ]; then
   decir "NO SE PUBLICA NADA: el puerto $PUERTO ya está publicado, o no pude comprobarlo, y no consta de quién es la regla: se conserva. Si es de este tablero, quítala con: tailscale serve --http=$PUERTO off" >&2
@@ -75,6 +78,7 @@ fi
 NODO=""
 DESPUBLICADO=0
 PUBLICAR=0
+HUELLA=
 despublicar() {
   [ "$DESPUBLICADO" -eq 1 ] && return 0
   DESPUBLICADO=1
@@ -89,9 +93,10 @@ despublicar() {
     decir "el puerto $PUERTO lo tiene otro receptor: no se toca su regla de serve."
     return 0
   fi
-  # Only a rule that still sends the port to this receiver (no Funnel) is ours to remove.
-  if [ "$(serve_estado)" != $'si\tsi\tno' ]; then
-    decir "la regla de serve del puerto $PUERTO ya no apunta a esta puerta: no se toca."
+  # Only the entry this run published, unchanged, is ours to remove: a rule that points at the same address but is not byte for byte what
+  # Serve held right after publishing may have been put there by someone else, and Serve does not say who made a rule.
+  if [ "$(serve_estado)" != $'si\tsi\tno' ] || [ "$(huella)" != "$HUELLA" ]; then
+    decir "la regla de serve del puerto $PUERTO ya no es la que esta puerta publicó: no se toca."
     return 0
   fi
   if tailscale serve --http="$PUERTO" off >/dev/null 2>&1; then
@@ -137,7 +142,8 @@ fi
 
 # … recién ahora, publicar: SÓLO a la tailnet, SÓLO hacia 127.0.0.1, por HTTP.
 if tailscale serve --bg --http="$PUERTO" "http://127.0.0.1:$PUERTO" >/dev/null 2>&1; then
-  PUBLICAR=1
+  # Without a readable copy of what was published there is nothing to compare at the end, so the rule is kept then.
+  if HUELLA="$(huella)" && [ -n "$HUELLA" ]; then PUBLICAR=1; else decir "⚠ publiqué el puerto $PUERTO pero no pude leer la regla: al terminar se conserva y hay que quitarla a mano: tailscale serve --http=$PUERTO off" >&2; fi
 else
   decir "serve NO publicó el puerto $PUERTO: se apaga el receptor." >&2
   kill -TERM "$NODO" 2>/dev/null

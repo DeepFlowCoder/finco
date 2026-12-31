@@ -24,8 +24,8 @@
 #   · el puerto 8095 es RESERVADO para esta puerta: ningún otro guion de ops/ lo usa (test).
 #   · `estado` ALARMA (sale ≠ 0) ante una regla de serve COLGANTE (sin nadie detrás), una regla que
 #     no apunta a 127.0.0.1, el puerto en manos de OTRO proceso, o CUALQUIER entrada con Funnel.
-#   · `apagar` COMPRUEBA: nadie escucha y serve ya no nombra el puerto; si no, sale ≠ 0. Si la regla
-#     quedó colgando (el trap del envoltorio falló), lo DICE, la quita y sale ≠ 0 igual.
+#   · `apagar` checks that nobody listens and that Serve no longer names the port; a rule still there is kept and reported (the
+#     installation that made it cannot be told from Serve), and `apagar` exits non-zero.
 #   · `enrolar` imprime el código ACÁ (D-I), nunca en una URL ni en argv; vale 2 min y una vez.
 #   · ninguna salida lleva una cifra: fechas, nombres de dispositivo, conteos y sí/no.
 #
@@ -235,8 +235,9 @@ case "${1:-}" in
       si)
         echo "tailnet: PUBLICADA (puerto $PUERTO)"
         if [ "$ENCENDIDA" -ne 1 ] && [ -z "$P" ]; then
-          echo "⚠ regla COLGANTE: serve publica el $PUERTO y la puerta no escucha."
-          echo "  quítala con: sh ops/tablero.sh apagar"
+          echo "⚠ regla COLGANTE: serve sigue publicando el $PUERTO y la puerta no escucha."
+          echo "  finco no puede decir de quién es esa regla, así que ni 'apagar' ni el arranque la quitan."
+          echo "  Si es de este tablero, quítala tú con: tailscale serve --http=$PUERTO off"
           ALARMA=1
         fi
         if [ "$LOC" != si ]; then

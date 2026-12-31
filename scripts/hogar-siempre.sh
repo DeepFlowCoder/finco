@@ -7,8 +7,9 @@ BASE="${FC_RAIZ:-$RAIZ}"
 DIR="${FC_HOGAR_DIR:-$BASE/data/hogar}"
 PUERTO="$(node scripts/instalacion.mjs campo puertoHogar --raiz "$BASE")" || exit 1
 quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
-# A failed probe is not an empty port: lsof exits 1 when nobody listens and anything else when it could not ask.
-escuchan() { local salida rc; salida="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null)"; rc=$?; [ "$rc" -le 1 ] || return 1; printf '%s' "$salida"; }
+# A failed probe is not an empty port: lsof(8) exits 1 both when nobody listens and when it could not search, so only exit 1 with no
+# output at all is «nobody»; any text besides process numbers is a diagnostic and means «could not ask».
+escuchan() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; [ "$rc" -le 1 ] || return 1; ! printf '%s\n' "$o" | grep -qv '^[0-9]*$' || return 1; printf '%s' "$o"; }
 node scripts/hogar.mjs comprobar --dir "$DIR" --datos "$BASE/data" >/dev/null || exit 1
 DATOS="$(tailscale status --json 2>/dev/null | node scripts/tablero-telefono.mjs tailnet)" || exit 1
 NOMBRE="${DATOS%%$'\t'*}"

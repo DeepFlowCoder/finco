@@ -448,7 +448,8 @@ test("H14: la regla propia que el trap no pudo retirar no deja la puerta apagada
   assert.equal(readFileSync(f.stubs.destino, "utf8"), PROPIA);
 });
 
-for (const [caso, cuerpo] of [["another process takes the door's port after the receiver left", "echo 999999; exit 0"], ["the port cannot be probed when the receiver leaves", "exit 2"]]) {
+for (const [caso, cuerpo] of [["another process takes the door's port after the receiver left", "echo 999999; exit 0"], ["the port cannot be probed when the receiver leaves", "exit 2"],
+  ["lsof exits 1 with a diagnostic, the way macOS reports a failed search as well as an empty one", "echo 'lsof: WARNING: can not search the sockets' >&2; exit 1"]]) {
   test(`H14: if ${caso}, the wrapper's trap keeps the Serve rule`, async (t) => {
     const f = await servicio(t);
     assert.equal(f.ops("instalar").status, 0);

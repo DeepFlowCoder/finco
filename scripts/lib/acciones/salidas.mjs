@@ -52,7 +52,7 @@ async function escuchaElTablero(deps) {
   try {
     const { stdout } = await ejecutar("lsof", ["-nP", "-t", `-iTCP:${PUERTO_TABLERO}`, "-sTCP:LISTEN"], { timeout: 3000 });
     pids = stdout.split("\n").filter((x) => /^\d+$/.test(x));
-  } catch (e) { return e.code === 1 && !e.stdout?.trim() ? "no" : "?"; }
+  } catch (e) { return e.code === 1 && !e.stdout?.trim() && !e.stderr?.trim() ? "no" : "?"; }
   if (!pids.length) return "no";
   try {
     const comandos = await Promise.all(pids.map(async (p) => (await ejecutar("ps", ["-o", "command=", "-p", p], { timeout: 3000 })).stdout.trim()));

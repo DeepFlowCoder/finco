@@ -29,6 +29,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { parseArgs } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { entornoDeEnsayo } from "../../../scripts/lib/entorno-de-ensayo.mjs";
 import { enlaceDe } from "./abrir-hogar.mjs";
 import { dmgComprobado, dormir, ejecutar, ensayar, falla, sinEnlaces } from "./ensayar.mjs";
 import { cliente } from "../../../tests/herramientas/recorrido-hogar.mjs";
@@ -88,10 +89,9 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
     const puerto = await puertoDeDescarte();
     const registroRed = join(raizTmp, `red-${nombre}.log`);
     // Its own HOME and the rehearsal flag keep the package's launchd and Tailscale calls off the Mac user's real services.
-    const casa = join(raizTmp, `casa-${nombre}`);
-    mkdirSync(casa, { mode: 0o700 });
+    const { consultasDeTailscale, ...aislado } = entornoDeEnsayo(join(raizTmp, `ensayo-${nombre}`));
     const env = {
-      ...process.env, HOME: casa, FC_ENSAYO_DE_VERSION: "1", FINCO_CARPETA: uso, FC_LOG: join(raizTmp, `finco-${nombre}.log`), TMPDIR: raizTmp, PUERTO_APP: String(puerto), FC_LISTA_INSTALACIONES: join(raizTmp, "sin-lista", "instalaciones.json"),
+      ...process.env, ...aislado, FINCO_CARPETA: uso, FC_LOG: join(raizTmp, `finco-${nombre}.log`), TMPDIR: raizTmp, PUERTO_APP: String(puerto), FC_LISTA_INSTALACIONES: join(raizTmp, "sin-lista", "instalaciones.json"),
       FC_CANDADOS_RAIZ: join(raizTmp, `candados-${nombre}`), FC_REGISTRO_ESCRITURA: join(raizTmp, `escritura-${nombre}.log`), TZ: "America/Mexico_City",
     };
     if (conGuardia) {
