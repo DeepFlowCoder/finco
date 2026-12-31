@@ -77,19 +77,20 @@ function rutasDeCandados(raices, restauracion) {
 
 /**
  * Clears the locks a shared-book save killed halfway left behind (that act's own only, and only with its owner dead). Only a
- * household that declares a shared book and whose every destination was checked physically has its resources named: a lock
- * is never retired through a path that leads elsewhere, so another installation's lock stays whatever a link says.
+ * household that declares a shared book and whose every destination was checked physically has its resources named, and they
+ * are the ones a save of the book takes (its ledger and its list of people, from that same checked context, and the household's
+ * own): a lock is never retired through a path that was not checked, so another installation's lock stays whatever a link says.
  */
-function retirarDelHogar(raices, restauracion) {
-  const propias = raices.filter((r) => {
-    try { const ctx = contextoDeHogar(r); if (tipoDeclarado(ctx.dirConfig) !== "libro-compartido") return false; exigirDestinosDelHogar(ctx); return true; } catch { return false; }
+function retirarDelHogar(raices) {
+  const comprobados = raices.flatMap((r) => {
+    try { const ctx = contextoDeHogar(r); if (tipoDeclarado(ctx.dirConfig) !== "libro-compartido") return []; exigirDestinosDelHogar(ctx); return [ctx]; } catch { return []; }
   });
-  if (!propias.length) return 0;
-  return retirarHuerfanosDelLibro(rutasDeCandados(propias, restauracion), propias.map((r) => listaDelHogar(contextoDeHogar(r))));
+  if (!comprobados.length) return 0;
+  return retirarHuerfanosDelLibro(comprobados.map((c) => c.rutaLibro), comprobados.map(listaDelHogar));
 }
 
 /** For an operation that must act before it can take the household's locks, such as the move to a unit household. */
-export function liberarEscritorMuerto(raices) { return retirarDelHogar(raices, true); }
+export function liberarEscritorMuerto(raices) { return retirarDelHogar(raices); }
 
 /** Acquire the household locks together or refuse without waiting. */
 export function tomarHogar(raices, acto, { restauracion = true } = {}) {
@@ -100,7 +101,7 @@ export function tomarHogar(raices, acto, { restauracion = true } = {}) {
     try { candado = tomar(); } catch (e) {
       // A shared-book save killed halfway leaves its lock behind: only that lock, and only when its owner is dead, is cleared, so
       // the first access after the cut can be the household's own export or import. A live or foreign holder is never touched.
-      if (e?.codigo !== "escritura-en-curso" || !e.huerfano || !retirarDelHogar(raices, restauracion)) throw e;
+      if (e?.codigo !== "escritura-en-curso" || !e.huerfano || !retirarDelHogar(raices)) throw e;
       candado = tomar();
     }
   } catch (e) { throw e.codigo === "escritura-en-curso" ? falloCarpeta("carpeta-escritura-en-curso", "Otro proceso está escribiendo en el hogar: espera a que termine y repite.") : e; }

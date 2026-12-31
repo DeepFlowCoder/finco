@@ -89,10 +89,16 @@ export function tipoDeBytes(bytes) {
 }
 
 /**
- * `config/tipo-hogar.json` says «libro-compartido» or «finanzas»: the one strict reading every access shares. Only a missing
- * file means finances (null); a file that cannot be read, is not a plain file or says anything else stops the caller.
+ * `config/tipo-hogar.json` says «libro-compartido» or «finanzas»: the one strict reading every access shares, the importer's
+ * included. Only a missing file means finances (null); a file that cannot be read, is not a plain file or says anything else
+ * stops the caller. The file is the one name the volume calls so: a second name that folds to it (case, Unicode form) or a
+ * stored name that is not exactly this one is no declaration anyone can vouch for, and neither is a folder in its place.
  */
 export function tipoDeclarado(dirConfig) {
+  let nombres = [];
+  try { nombres = readdirSync(dirConfig); } catch (e) { if (e?.code !== "ENOENT") throw error("tipo-de-hogar-ilegible"); }
+  const parecidos = nombres.filter((n) => n.normalize("NFC").toLowerCase() === ARCHIVO_TIPO);
+  if (parecidos.length > 1 || (parecidos.length === 1 && parecidos[0] !== ARCHIVO_TIPO)) throw error("tipo-de-hogar-ilegible");
   let bytes;
   try { bytes = leerAcotado(join(dirConfig, ARCHIVO_TIPO), 4096); } catch (e) {
     if (e?.code === "ENOENT") return null;

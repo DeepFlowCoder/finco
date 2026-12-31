@@ -154,7 +154,7 @@ function abrirCarpeta(ruta) {
       const clave = canonica(rr);
       if (vistos.has(clave)) throw falloDatos("datos-nombre-repetido", "La carpeta repite un nombre de archivo (en esta Mac son el mismo). No se importó nada.");
       vistos.add(clave);
-      archivos.set(esLibro(rr) ? LIBRO : rr, { bytes: statSync(p).size, modo, leer: () => leer(p) });
+      archivos.set(esLibro(rr) ? LIBRO : rr, { bytes: statSync(p).size, modo, leer: (limite) => leer(p, limite) });
     }
   }
   let manifiesto = null;
@@ -167,6 +167,40 @@ function abrirCarpeta(ruta) {
   const lateral = join(base, `${LIBRO}-wal`);
   const wal = existsSync(lateral) && archivos.has(LIBRO) ? leer(lateral) : null;
   return { tipo: manifiesto ? "carpeta-exportada" : "carpeta-finco", manifiesto, archivos, wal, cerrar: () => {}, ruta: base, base };
+}
+
+const RECIBO_PENDIENTE = "Un recibo del libro compartido no está completo en lo que elegiste y no pude verificarlo. No se importó nada.";
+const recibosIncompletos = () => falloDatos("datos-recibo-pendiente", RECIBO_PENDIENTE);
+
+const plegado = (n) => n.normalize("NFC").toLowerCase();
+const ARCHIVO_TIPO = "config/tipo-hogar.json";
+const RECIBO_DEFINITIVO = /^data\/libro\/recibos\/[0-9a-f]{64}\.(pdf|jpg|png)$/;
+
+/**
+ * The kind the source declares: the file is found as the Mac would find it (whatever the case or the composition of its name,
+ * and a folder or a special file in its place counts as a file there) and its bytes, read once with the strict reading every
+ * access shares (at most 4096), are kept in `leidos` for the fingerprint. No file is null; two names that resolve to one file,
+ * a name that is not exactly the declaration's, a size over the limit or anything but plain «finanzas» / «libro-compartido»
+ * is refused.
+ */
+function declaracionDe(fuente, leidos) {
+  const nombres = [...fuente.archivos.keys()].filter((n) => plegado(n) === ARCHIVO_TIPO);
+  if (fuente.base) {
+    let hay = [];
+    try { hay = readdirSync(join(fuente.base, "config")); } catch (e) { if (e?.code !== "ENOENT") throw recibosIncompletos(); }
+    // A folder that has no listed file under that name (a directory, a special file) is no declaration but not "no file" either.
+    if (hay.filter((n) => plegado(n) === "tipo-hogar.json").length !== nombres.length) throw recibosIncompletos();
+  }
+  if (!nombres.length) return null;
+  if (nombres.length > 1 || nombres[0] !== ARCHIVO_TIPO) throw recibosIncompletos();
+  const f = fuente.archivos.get(ARCHIVO_TIPO);
+  if (f.bytes > 4096) throw recibosIncompletos();
+  try {
+    const bytes = f.leer(4096);
+    const tipo = tipoDeBytes(bytes);
+    leidos.set(ARCHIVO_TIPO, bytes);
+    return tipo;
+  } catch { throw recibosIncompletos(); }
 }
 
 /**
@@ -182,8 +216,14 @@ function cotejarHuellas(fuente) {
     total += f.bytes;
     if (f.bytes > MAXIMO_ARCHIVO || total > MAXIMO_TOTAL) throw falloDatos("datos-demasiado-grande", "Lo que elegiste es demasiado grande para importarlo con seguridad. No se importó nada.");
   }
+  // The declaration is read first and once: the kind it states and its fingerprint come from the same bytes, and what is
+  // read next knows by it whether a file is a receipt of the shared book.
+  const leidos = new Map();
+  fuente.declaracion = declaracionDe(fuente, leidos);
+  const recibo = (ruta) => fuente.declaracion === "libro-compartido" && RECIBO_DEFINITIVO.test(ruta);
   for (const [ruta, f] of fuente.archivos) {
-    const bytes = f.leer();
+    if (recibo(ruta) && f.bytes > MAX_RECIBO_BYTES) throw recibosIncompletos();
+    const bytes = leidos.get(ruta) ?? f.leer(recibo(ruta) ? MAX_RECIBO_BYTES : undefined);
     if (bytes.length !== f.bytes) throw distinto();
     huellas.set(ruta, huellaDeArchivo(bytes));
   }
@@ -202,8 +242,6 @@ function cotejarHuellas(fuente) {
   }
 }
 
-const RECIBO_PENDIENTE = "Un recibo del libro compartido no está completo en lo que elegiste y no pude verificarlo. No se importó nada.";
-const recibosIncompletos = () => falloDatos("datos-recibo-pendiente", RECIBO_PENDIENTE);
 
 /**
  * The receipts the ledger's expenses name, by path and hash, and whether the book has started (its identity row is there).
@@ -219,29 +257,15 @@ function libroCompartidoDe(db) {
   };
 }
 
-const plegado = (n) => n.normalize("NFC").toLowerCase();
-/**
- * The kind the source declares, read from the bytes that were sealed with the strict reading every access shares (at most 4096
- * bytes). The file is found as the Mac would find it, whatever the case or the composition of its name: two names that
- * resolve to one file are not a declaration anyone can trust. No file is finances; anything else that is not plain is «ilegible».
- */
-function tipoDeLaFuente(fuente) {
-  const nombres = [...fuente.archivos.keys()].filter((n) => plegado(n) === "config/tipo-hogar.json");
-  if (!nombres.length) return null;
-  if (nombres.length > 1 || nombres[0] !== "config/tipo-hogar.json") return "ilegible";
-  try { return tipoDeBytes(fuente.archivos.get(nombres[0]).leer()); } catch { return "ilegible"; }
-}
-
 /**
  * Whether the source's receipts are the importer's business: only a household that declares «libro-compartido» and holds a
- * started book whose expenses can be listed. Finances (or no kind) ignore the book's tables and any staged file; a kind that
- * cannot be read, a shared kind with no book behind it or a book that cannot list its expenses is refused here, before anything
- * of the destination is touched. `tipo` is the declaration judged, for the check of what is installed.
+ * started book whose expenses can be listed. Finances (or no kind) ignore the book's tables and any staged file; a shared kind
+ * with no book behind it or a book that cannot list its expenses is refused here, before anything of the destination is touched.
+ * `tipo` is the declaration judged from the bytes sealed with the fingerprints, for the check of what is installed.
  */
 function esLibroCompartido(fuente, libro) {
-  const tipo = tipoDeLaFuente(fuente);
-  if (tipo === "ilegible") throw recibosIncompletos();
-  if (tipo === null || tipo === "finanzas") return { compartido: false, tipo };
+  const tipo = fuente.declaracion;
+  if (tipo !== "libro-compartido") return { compartido: false, tipo };
   if (!libro?.iniciado || libro.sinGastos) throw recibosIncompletos();
   return { compartido: true, tipo };
 }
@@ -301,7 +325,7 @@ function juzgarLibro(fuente, scratch) {
       const m = migracionesDelLibro(db);
       const conocidas = new Set(migracionesDelCodigo());
       if (m.nombres.some((n) => !conocidas.has(n))) throw falloDatos("datos-libro-nuevo", "El libro de ese origen es de una versión de finco más nueva que ésta: actualiza finco y repite. No se importó nada.");
-      return { migraciones: m.n, ultima: m.ultima, numero: m.ultima ? m.ultima.slice(0, 4) : null, pendientes: migracionesDelCodigo().filter((n) => !m.nombres.includes(n)).length, conteos: conteosDelLibro(db), huella: huellaDelLibro(db), ...libroCompartidoDe(db) };
+      return { migraciones: m.n, ultima: m.ultima, numero: m.ultima ? m.ultima.slice(0, 4) : null, pendientes: migracionesDelCodigo().filter((n) => !m.nombres.includes(n)).length, conteos: conteosDelLibro(db), huella: huellaDelLibro(db), ...(fuente.declaracion === "libro-compartido" ? libroCompartidoDe(db) : { iniciado: false, sinGastos: false, recibos: [] }) };
     } finally { db.close(); }
   } finally { rmSync(descarte, { recursive: true, force: true }); }
 }
@@ -502,6 +526,19 @@ function nombreDeRespaldo(carpeta, ahora) {
 }
 
 /**
+ * The safety copy is the export's, but what the person asked for is the import: a refusal of the copy that says what the
+ * household's recovery already changed names the import, never an export to repeat.
+ */
+function delRespaldo(e) {
+  const textos = {
+    "datos-recuperacion-sin-registro": "Cerré un recibo del libro compartido de tu hogar actual pero no pude anotarlo: no se importó nada más. Repite la importación.",
+    "datos-recuperacion-parcial": "Cerré recibos del libro compartido de tu hogar actual pero no pude terminar el respaldo: no se importó nada más. Repite la importación.",
+    "datos-recibo-pendiente": "Un recibo del libro compartido de tu hogar actual quedó a medias y no pude verificarlo. No se importó nada.",
+  };
+  return textos[e?.codigo] ? falloDatos(e.codigo, textos[e.codigo]) : e;
+}
+
+/**
  * Imports `origen` into `raiz`, if what is judged now is what the person confirmed (`sello`). With data in use, it first
  * saves a new .zip in `antes-de-importar/`. Returns `{archivos, bytes, texto, migrado, antes, falta}`. `ganchos` exists
  * for tests: `alCambiar(step)` runs just before the pointer changes (`antes-del-puntero`) and just after (`puntero`), `renombrar` replaces `renameSync` for the pointer,
@@ -547,7 +584,8 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
       const dueno = lstatSync(carpeta);
       if (dueno.isSymbolicLink() || !dueno.isDirectory()) throw falloDatos("datos-enlace", "La carpeta de respaldos es un enlace: no guardo ahí. No se cambió nada.");
       chmodSync(carpeta, 0o700);
-      antes = (await exportarDatos({ raiz, destino: join(carpeta, nombreDeRespaldo(carpeta, ahora)), ahora, yaBloqueado: true, sinReemplazar: true, sincroniza: sinNube, permitirSinDatos: true, carpetaAprobada: dueno, ganchos: ganchos.respaldo })).destino;
+      try { antes = (await exportarDatos({ raiz, destino: join(carpeta, nombreDeRespaldo(carpeta, ahora)), ahora, yaBloqueado: true, sinReemplazar: true, sincroniza: sinNube, permitirSinDatos: true, carpetaAprobada: dueno, ganchos: ganchos.respaldo })).destino; }
+      catch (e) { throw delRespaldo(e); }
       // Pruning is housekeeping: a failure to remove an old copy must not undo an import that is safe to run.
       try { podarAntesDeImportar({ carpeta, conservar: antes }); } catch { /* the copies stay until the next import */ }
     }

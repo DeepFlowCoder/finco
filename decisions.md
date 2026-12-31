@@ -794,3 +794,18 @@ unify recovery with the household's own layer; waiting for a next save was a con
   reached through a link into another installation is never touched.
 - A failure after the recovery closed receipts, at any later step of an export or of the safety copy before an import, says that the household changed and no copy was
   handed over; a recovery whose note is missing says so apart. Receipts of a shared book are private files (0600) once installed.
+
+## FC-Entry 132 — the shared book: one declaration read once and judged by the bytes that are sealed, bounded reads, locks only of the writer's checked resources, and an outcome that survives the cleanup
+
+**Amends:** FC-Entry 131. Where they differ, this entry rules.
+
+- The declaration is read once from the source, with the strict reading every access shares, before any other file: the kind it states and its
+  fingerprint come from the same bytes. A finances source never has its book's expense tables read; a receipt or a declaration over its limit (10 MiB, 4096 bytes)
+  is refused by its declared size before it is read, and read with that limit on, in the export as in the import.
+- The file that declares the kind is the one name the volume calls so, for the export, the manifest and the import alike: a second name that folds to
+  it, a stored name that is not exactly `tipo-hogar.json` and a folder in its place are refused wherever the kind is read, before anything is changed.
+- An export reads the kind again right before the first effect its recovery may have; a kind that changed leaves every staged file as it is.
+- A dead writer's locks are cleared only through the ledger, the list of people and the household resource of a household whose destinations were checked physically,
+  never through the other paths a household operation locks.
+- A cleanup that fails never replaces the outcome already decided and never keeps the household's locks; a safety copy that closed receipts before
+  an import and failed says so in terms of the import, not of an export to repeat.

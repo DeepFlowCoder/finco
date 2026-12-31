@@ -61,9 +61,9 @@ function CAMBIO() { return falloDatos("datos-cambio-en-curso", "Un archivo cambi
 function DESTINO_CAMBIO() { return falloDatos("datos-destino-cambio", "Esa carpeta ya no es la que aprobaste. No guardo el .zip."); }
 
 /** Reads a household file and checks that it did not change while being read. */
-function leerEstable(p, raiz) {
+function leerEstable(p, raiz, limite = MAXIMO_ARCHIVO) {
   const antes = lstatSync(p);
-  const bytes = leerRegular(p, MAXIMO_ARCHIVO, raiz);
+  const bytes = leerRegular(p, limite, raiz);
   const despues = lstatSync(p);
   if (antes.size !== despues.size || antes.mtimeMs !== despues.mtimeMs || bytes.length !== antes.size) throw CAMBIO();
   return { bytes, st: antes };
@@ -117,9 +117,9 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
       if (e?.motivo === "recibos-por-verificar" || e?.motivo === "hogar-fuera-de-raiz" || e?.motivo === "tipo-de-hogar-ilegible") return falloDatos("datos-recibo-pendiente", "Un recibo del libro compartido quedó a medias y no pude verificarlo. No se exportó nada.");
       return e;
     };
-    let compartido = false, declarado = null;
+    let compartido = false, declarado = null, propio = null;
     try {
-      const propio = contextoDeHogar(instalacion);
+      propio = contextoDeHogar(instalacion);
       declarado = tipoDeclarado(propio.dirConfig);
       compartido = declarado === "libro-compartido";
       if (compartido) exigirDestinosDelHogar(propio);
@@ -129,6 +129,9 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
     // fixed copy of the ledger this export just made and not by the live one; the whole set of receipts its expenses name must
     // then be in the household, or nothing is handed over.
     try {
+      // The declaration is read again right before the first effect the closer may have: a kind that turned to finances while the
+      // ledger was being copied leaves every staged file where it is.
+      if (tipoDeclarado(propio.dirConfig) !== declarado) throw CAMBIO();
       recuperado = cerrarRecibosPendientes({ base: instalacion, dirDatos: join(raiz, "data"), dirConfig: join(raiz, "config"), completo: true, tipo: declarado, abrir: () => { if (!libro) throw new Error("sin-libro"); return abrirCopiaDeLibro(libro.ruta, { readOnly: true }); } });
     } catch (e) { throw pendiente(e); }
     // From here a failure still has to say that the household changed when the recovery closed something.
@@ -152,9 +155,14 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
         poner(ruta, huellaDeArchivo(bytes), bytes.length, () => leerRegular(libro.ruta), 0o600, ahora.getTime());
         continue;
       }
-      const { bytes, st } = leerEstable(join(raiz, ruta), raiz);
+      // A shared book's receipt and the declaration are read with their own caps, applied before anything is loaded: the generic cap
+      // is for the household's other files.
+      const limite = ruta === "config/tipo-hogar.json" ? 4096 : compartido && /^data\/libro\/recibos\/[0-9a-f]{64}\.(pdf|jpg|png)$/.test(ruta) ? MAX_RECIBO_BYTES : MAXIMO_ARCHIVO;
+      let leido;
+      try { leido = leerEstable(join(raiz, ruta), raiz, limite); } catch (e) { throw limite !== MAXIMO_ARCHIVO && e?.codigo === "datos-demasiado-grande" ? pendiente(Object.assign(new Error("recibos-por-verificar"), { motivo: "recibos-por-verificar" })) : e; }
+      const { bytes, st } = leido;
       if (ruta === "config/tipo-hogar.json") viaja = bytes;
-      poner(ruta, huellaDeArchivo(bytes), bytes.length, () => leerEstable(join(raiz, ruta), raiz).bytes, st.mode & 0o777, st.mtimeMs);
+      poner(ruta, huellaDeArchivo(bytes), bytes.length, () => leerEstable(join(raiz, ruta), raiz, limite).bytes, st.mode & 0o777, st.mtimeMs);
     }
     const perfiles = perfilesAprendidos(instalacion);
     if (perfiles) poner("perfiles.json", huellaDeArchivo(perfiles), perfiles.length, () => perfiles, 0o644, ahora.getTime());
@@ -195,9 +203,12 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
     return { ok: true, archivos: archivos.length, bytes, destino: final, sincronizada, igualesAlLibro: releido, texto: archivosIguales(archivos.length, "a tu libro") };
     } catch (e) { throw recuperado > 0 ? pendiente(e) : e; }
   } finally {
-    rmSync(descarte, { recursive: true, force: true });
-    desarmar();
-    candado?.liberar();
+    // The locks are released whatever the cleanup does, and a failed cleanup never replaces the outcome already decided (a delivered
+    // copy, or what the recovery closed): the folder is finco's own, private to this user.
+    try { rmSync(descarte, { recursive: true, force: true }); } catch { /* see above */ } finally {
+      desarmar();
+      candado?.liberar();
+    }
   }
 }
 
