@@ -1,7 +1,7 @@
 ---
 receipt: 0556
 clauses: [SPEC-app-local§hogar]
-code_sha: f88a435 962da94 1a1c032 1908e58 bf16923 ea09937 1b89b34 d7dc0cd ef5c619 28ec420 95149ed 6eee799 847f2a1 56ccded cc9e245 7bb2d1b 72a15f4 f0ff29d e966726 4d3716d 9fdd067 3466e48 c5919d5 3cec97a 3e40afe a9fc3af f480bc5 f8557fc f13a8d8 698f2eb 9fd1820 297cdf3 9f541b9 ec07f30 11f5a49 2695243 6501b04 3aceb52 b8c9baf a067a85 f120d9a 5c6198a 9dd710d ef0025d 591f5af d7a4581 06d78bc 720761d 9d1fab7 9e508c3 dab2c04 b454221 e5ea6e7 7977c0e 5056502 b3c3877 5f98c1b 3abf625 38da682 253dfe4 f4def19 192ba12
+code_sha: f88a435 962da94 1a1c032 1908e58 bf16923 ea09937 1b89b34 d7dc0cd ef5c619 28ec420 95149ed 6eee799 847f2a1 56ccded cc9e245 7bb2d1b 72a15f4 f0ff29d e966726 4d3716d 9fdd067 3466e48 c5919d5 3cec97a 3e40afe a9fc3af f480bc5 f8557fc f13a8d8 698f2eb 9fd1820 297cdf3 9f541b9 ec07f30 11f5a49 2695243 6501b04 3aceb52 b8c9baf a067a85 f120d9a 5c6198a 9dd710d ef0025d 591f5af d7a4581 06d78bc 720761d 9d1fab7 9e508c3 dab2c04 b454221 e5ea6e7 7977c0e 5056502 b3c3877 5f98c1b 3abf625 38da682 253dfe4 f4def19 192ba12 953c56a 945af8a
 verifier: code
 ---
 
@@ -292,6 +292,12 @@ opens offers «Mandar estado», and the live row keeps the time of day the clock
   to be the cause. f4def19 has the simulator answer one Face ID request, in a launch that pairs nothing, before that
   case asks its own, and 192ba12 keeps the simulator's log of its Face ID services in the run's artifact; neither
   changes a check.
+- The eighth run on the runner, at fedcea7, ran no case: FincoCore's tests and the test build passed, and the test host
+  ended before its control door answered because the door it starts had not printed that it listens within the host's
+  30 seconds, its log empty. Nothing in the door had changed since the seventh run, where the whole start took a few
+  seconds, and this runner's simulator boot took about 8 minutes, where the seventh's took under 5. 953c56a gives the
+  door 90 seconds, under the journey's 120-second wait on the control door, and logs how long the invented household
+  and each door start took; 945af8a ends the job's wait for the host once the host has exited; neither changes a check.
 - Each run on the runner is named by its head's id after the branch was last brought up to date with a newer `main`;
   the pull request's checks show the ids pushed then: f8ab969 for d51d1ea, 07fc213 for 7ce1ee3, 9697ce1 for ddc9530,
   837c126 for 820d2b5 and 09b0a01 for 2612bef.
