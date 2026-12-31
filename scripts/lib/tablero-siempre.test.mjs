@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  datosDeTailnet, estadoDeServe, ipDeTailnet, nodoDeWhois, crearQuienEs, argumentosDeWhois,
+  datosDeTailnet, tailnetLogins, estadoDeServe, ipDeTailnet, nodoDeWhois, crearQuienEs, argumentosDeWhois,
   plistDeTablero, fallosEnRegistro, PUERTO_TABLERO, ETIQUETA_LAUNCHD, ENTORNO_DE_PRUEBA,
 } from "./tablero-siempre.mjs";
 
@@ -27,6 +27,18 @@ test("tailnet FAIL-CLOSED: parado, sin MagicDNS, sin cuenta, JSON roto o vacío 
   assert.equal(datosDeTailnet(JSON.stringify({ BackendState: "Running", Self: { DNSName: "a.b.", UserID: 1 }, User: {} })).ok, false);
   assert.equal(datosDeTailnet("{roto").ok, false);
   assert.equal(datosDeTailnet("").ok, false);
+});
+
+// «Aparatos» reads who is on the network from the same answer (the plan for two households, part hermanos-por-tailscale): a Tailscale that is
+// off still prints a status, and reading its empty peer list as «nobody joined» would tell the administrator an invitation is missing.
+const TAILNET = readFileSync(join(RAIZ, "tests", "fixtures", "tailscale", "tailnet-dos-hogares.json"), "utf8");
+test("tailnet: the logins are those of the untagged devices, only while Tailscale runs; any other shape is «unknown»", () => {
+  assert.deepEqual([...tailnetLogins(TAILNET).logins].sort(),
+    ["capitan@ejemplo.invalid", "hermana@ejemplo.invalid", "hermano@ejemplo.invalid", "pareja@ejemplo.invalid", "primo@ejemplo.invalid"]);
+  const apagada = { ...JSON.parse(TAILNET), BackendState: "Stopped", Peer: {} };
+  assert.deepEqual(tailnetLogins(JSON.stringify(apagada)), { ok: false });
+  assert.deepEqual(tailnetLogins(JSON.stringify({ ...JSON.parse(TAILNET), Peer: [] })), { ok: false });
+  assert.deepEqual(tailnetLogins("{roto"), { ok: false });
 });
 
 // La forma de `serve status --json` (ipn.ServeConfig), con la `Foreground` anidada del recibo 0255.

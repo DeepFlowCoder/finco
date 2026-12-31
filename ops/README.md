@@ -1186,3 +1186,47 @@ node scripts/instalacion.mjs registrar --raiz <carpeta> --nombre <nombre> --fila
 
 `ops/hogar.sh`, `ops/app.sh`, `ops/tablero.sh` and `ops/canary.sh` read their port and label from that row with
 `node scripts/instalacion.mjs campo <nombre> --raiz <carpeta>`. Once row 1 belongs to a listed folder, any other unlisted folder is refused (`fila-reservada`), and with a non-empty list an unlisted folder may not nest with a listed one: register it with its row. A damaged list stops the wrappers that switch things; never delete it, because it records which household each folder is. The board door (8095) is still one per Mac.
+
+### A household for people outside your tailnet
+
+When a household on this Mac is shared with people who are not in your tailnet, such as relatives who share only a second
+household, invite each of them into your tailnet as a member, as you would a partner. finco's door does not change: each
+door admits only the Tailscale accounts on its own household's list, with the role that list gives, so the first household's
+door refuses them. The network rule below is the second layer, and you make it in the Tailscale admin console; finco never calls
+Tailscale's API and never reads your policy.
+
+1. Create the household on the Mac and register its row first: an invitation that nobody accepts expires after 30 days.
+2. In the console, *Users* → *Invite users*, one invitation per person, with the *Member* role. They may sign in with any
+   identity provider; the account they sign in with is the one you write in «Aparatos».
+3. In *Access controls*, one rule lets those accounts reach only that household's door port on the Mac (8194 for row 2);
+   it is an `acls` entry here, and a grant works the same. A policy has no deny rule, so no other rule may cover those
+   accounts. `"*"` and `autogroup:member` cover them, because an invited person is a member: the first rule of the board
+   door's edit above (`"src": ["*"]` on every port but 8095) is the one to narrow, to your own account and your partner's.
+   Keep the phone's 8095 rule as it is.
+
+```jsonc
+"groups": {
+  "group:hogar-2": ["<a relative's account>", "<another relative's account>"],
+},
+"hosts": {
+  "mac-tablero": "<the Mac's tailnet IP>",
+  "telefono":    "<your phone's tailnet IP>",
+},
+"acls": [
+  {"action": "accept", "src": ["<your account>", "<your partner's account>"], "dst": ["*:1-8094", "*:8096-65535"]},
+  {"action": "accept", "src": ["telefono"], "dst": ["mac-tablero:8095"]},
+  {"action": "accept", "src": ["group:hogar-2"], "dst": ["mac-tablero:8194"]},
+],
+"tests": [
+  {"src": "<a relative's account>", "accept": ["mac-tablero:8194"], "deny": ["mac-tablero:8094", "mac-tablero:8095", "<another device's tailnet IP>:443"]},
+  {"src": "<your partner's account>", "accept": ["mac-tablero:8094"], "deny": ["mac-tablero:8095"]},
+  {"src": "telefono", "accept": ["mac-tablero:8094", "mac-tablero:8095"]},
+],
+```
+
+Anything else that reached the tailnet through `"*"`, such as a tagged server, needs its own rule and a test of what it must
+still reach: the console refuses to save a policy whose tests fail.
+
+4. In «Aparatos» of that household, add each person with their account and pair their phone. Each person's row says what is
+   still missing: a device of theirs on your tailnet (Tailscale shows the Mac only the devices your policy lets meet it, so «not
+   seen» is an invitation not accepted or a rule missing) and a paired phone.

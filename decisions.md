@@ -535,3 +535,32 @@ payment and a cap draft at their simulation that still wait and settle once save
 
 **GO:** the plan card of FINC-369, which the captain approved before code, says the CFO knows which cards wait, with their type, date
 and totals under pseudonyms; this entry crosses less than that for statements (counts, no pseudonym per account).
+
+## FC-Entry 118 — people invited into the tailnet for one household reach only its door
+
+**Amends:** nothing in the phone door, its list of people or its roles. It adds an actor to `docs/security/threat-model.md`.
+
+**The choice.** A second household on the same Mac (row 2, door 8194) is shared with people who are not in the administrator's
+tailnet, such as relatives who share only that household. Tailscale offers two ways: share the Mac into each person's own tailnet, or
+invite each person into the administrator's tailnet as a member. The captain chose to invite them, as with the partner. finco's door
+does not change: Tailscale Serve names the person's account, `whois` names the owner of their device, and each door admits only the
+accounts on its own household's list, with the role that list gives.
+
+**What keeps them in one household.** Two layers, and finco owns the second. The administrator writes one grant in the tailnet policy
+that lets those accounts reach only the Mac's port of that household's door, with policy tests (Tailscale refuses to save a policy whose
+tests fail) that they are denied the first household's door, the board door and other devices, and that everyone else keeps what they
+reached; `ops/README.md` gives the shape. finco never calls Tailscale's API and never reads the policy. Its door refuses anyone off its
+own list, so the first household's door refuses every one of them even when the network rule is wrong.
+
+**What «Aparatos» shows.** For each person other than the administrator: whether a device of theirs appears in the Mac's
+`tailscale status` (the invitation accepted and the rule in place), and whether a device of theirs is paired with this household. Only
+that yes or no reaches the page, never the accounts Tailscale lists; when Tailscale does not answer, the page says it could not ask,
+never that something is missing.
+
+**Falsifier, in this commit.** `sibling-door.test.mjs` runs the real door handler and its real `whois` reader against a stand-in
+`tailscale` over two invented installations: a relative on the second household's list enters with its role (a reader cannot write),
+an invited account on no list is refused without spending anyone's code, the first household's door refuses every relative even with
+the second household's session cookie, and the partner does not enter the second household. `aparatos-personas.test.mjs` reads each
+person's line through the real status reader, and `tablero-siempre.test.mjs` reads a stopped Tailscale as «unknown».
+
+**GO:** the captain chose `acceso_hermanos` = `invitar` on the plan card for two households, and approved building this part, before code.

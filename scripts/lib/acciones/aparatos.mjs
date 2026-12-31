@@ -18,9 +18,9 @@ import { instalacionDe } from "../instalaciones-hogar.mjs";
 import { leerPersonas, abrirEnrolamiento, sesionesDeHogar, revocarHogar, PUERTO_HOGAR } from "../hogar-disco.mjs";
 import { abrirEmparejamientoAtajo, llavesDeHogar, revocarLlave } from "../atajo-disco.mjs";
 import { RUTAS_APARATOS } from "../app-local/contrato-aparatos.mjs";
-import { esIdPersona } from "../personas-hogar.mjs";
+import { esIdPersona, ID_ADMINISTRADOR } from "../personas-hogar.mjs";
 import { sortearCodigo, codigoParaLeer } from "../pagos-app.mjs";
-import { datosDeTailnet } from "../tablero-siempre.mjs";
+import { datosDeTailnet, tailnetLogins } from "../tablero-siempre.mjs";
 import { crearQR, qrComoSvg } from "../qr.mjs";
 import { VENTANA_SEGUNDOS } from "../sesiones-telefono.mjs";
 import { RECEPTOR_EXENTO } from "../onboarding-privacy.mjs";
@@ -86,6 +86,20 @@ export async function nombreDeLaTailnet({ env = process.env } = {}) {
   } catch (e) { return { nombre: null, motivo: e.code === "ENOENT" || e.code === 127 ? "sin-programa" : "sin-nombre" }; }
 }
 
+/**
+ * The accounts with a device this Mac sees on Tailscale (`tailnetLogins`), or `null` when Tailscale does not answer. Under
+ * the test runner it answers `null` without asking unless the caller hands an environment without the runner's mark (a
+ * stand-in `tailscale` on its PATH): a test run on the maintainer's Mac must never read the real tailnet's people.
+ */
+async function cuentasEnLaRed({ env = process.env } = {}) {
+  if (env.NODE_TEST_CONTEXT) return null;
+  try {
+    const { stdout } = await correr("tailscale", ["status", "--json"], { timeout: 3000, maxBuffer: 8 * 1024 * 1024, env });
+    const r = tailnetLogins(stdout);
+    return r.ok ? r.logins : null;
+  } catch { return null; }
+}
+
 /** The Tailscale login this Mac is signed in with, or `null` when Tailscale does not say it. */
 async function cuentaDeLaTailnet({ env = process.env } = {}) {
   try {
@@ -120,7 +134,7 @@ function dependenciasDe(deps) {
   return d;
 }
 
-const POR_OMISION = { puerta: puertaDelHogar, nombreTailnet: nombreDeLaTailnet, cuentaPropia: cuentaDeLaTailnet, ahora: () => new Date(), sortear: sortearCodigo };
+const POR_OMISION = { puerta: puertaDelHogar, nombreTailnet: nombreDeLaTailnet, cuentaPropia: cuentaDeLaTailnet, cuentasEnLaRed, ahora: () => new Date(), sortear: sortearCodigo };
 
 /** Lo que la pantalla dibuja, sin un emparejamiento abierto. */
 export async function ver({ dir, deps = {} }) {
@@ -138,6 +152,11 @@ export async function ver({ dir, deps = {} }) {
     const navegadores = sesionesDeHogar(dir, ahora).filter((s) => s.motivo !== "reemplazada");
     dispositivos = [...navegadores.map(fila("navegador")), ...llavesDeHogar(dir, ahora).map(fila("atajo"))];
   } catch { lista = "ilegible"; }
+  // Whether a device of each person other than the administrator is on this Mac's Tailscale network: what a person
+  // invited to the tailnet still has to do before pairing. Only true or false per person reaches the page, never the
+  // logins Tailscale listed; `null` is «could not ask», which the screen never reads as missing.
+  const enLaRed = personas.some((p) => p.persona !== ID_ADMINISTRADOR) ? await d.cuentasEnLaRed() : null;
+  personas = personas.map((p) => ({ ...p, enLaRed: p.persona === ID_ADMINISTRADOR || !(enLaRed instanceof Set) ? null : enLaRed.has(p.login) }));
   // Only while the captain is not on the list: the form to add them comes with this Mac's own Tailscale login in it.
   const cuentaPropia = lista === "ok" && !personas.some((p) => p.persona === "titular") ? await d.cuentaPropia() : null;
   return { puerta, comando: COMANDO_DE_LA_PUERTA, personas, lista, cuentaPropia, dispositivos, emparejamiento: null, confirmar: null, puertoHogar: d.puertoHogar };
@@ -272,4 +291,4 @@ export async function emparejarAtajo({ dir, raiz, persona, confirmar = false, de
     puerta: p.puerta, deps: d, persona, nombre: p.nombre, codigo, ahora }) };
 }
 
-export const aparatos = Object.freeze({ ver, encender, emparejar, emparejarAtajo, revocar, dirDelHogar, depsDeAparatos });
+export const aparatos = Object.freeze({ ver, encender, emparejar, emparejarAtajo, revocar, dirDelHogar, depsDeAparatos, cuentasEnLaRed });
