@@ -621,8 +621,11 @@ Task { @MainActor in
         // runs nothing and leaves one notice; a «sí» with the link runs `borrar-copia` once with the first id and says it was done.
         bandera("copias-falsas", true)
         func flujoDelBoton(_ si: Bool, quitandoElEnlace: Bool) async -> (preguntas: [String], cuerpos: [String], corridas: [String], avisos: [String], argumentos: [String]) {
+            // Loading the URL the page already shows keeps «Registro» as the title until the new document replaces the old one, which a
+            // step before may have left without the link: wait for a document that does not carry the mark set on the old one.
+            _ = await js("window.__documentoViejo = true")
             v.web.load(URLRequest(url: v.urlDe("/registro")!))
-            _ = await cargada("Registro")
+            _ = await esperar { await js("window.__documentoViejo === undefined && document.title") == "Registro" }
             let p0 = preguntas().count, c0 = cuerpos().count, r0 = corridas().count, a0 = avisos().count, g0 = argumentos().count
             respuestas = [si]
             mientrasPregunta = quitandoElEnlace ? { v.web.evaluateJavaScript("document.querySelector('[data-borrar-copia]')?.remove()", completionHandler: nil) } : nil
@@ -650,7 +653,7 @@ Task { @MainActor in
             // Each case starts as a window that never saw a pending closing, with the server up (the harness's stand-in for a new session).
             v.cierreDeImportacionPendiente = false
             volver()
-            registro["volvioAntesDe_\(caso)"] = await cargada("Inicio")
+            _ = await cargada("Inicio")
             v.web.load(URLRequest(url: v.urlDe("/registro")!))
             _ = await cargada("Registro")
             let base = v.inicio.map { u -> URL in var c = URLComponents(url: u, resolvingAgainstBaseURL: false)!; c.path = "/"; c.query = nil; return c.url! }!
