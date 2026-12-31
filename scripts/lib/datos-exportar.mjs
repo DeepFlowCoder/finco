@@ -11,6 +11,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { inventario, tomarHogar } from "./hogar-copia.mjs";
 import { volumeWorkRoot } from "./volumen-estado.mjs";
 import { raizHogar } from "./hogar-unidad.mjs";
+import { cerrarRecibosPendientes } from "./recibos-hogar.mjs";
 import { MAXIMO_ARCHIVO, abrirZip, escribirZip } from "./datos-zip.mjs";
 import {
   FORMATO, LIBRO, MANIFIESTO, abrirCopiaDeLibro, archivosIguales, carpetaSincronizada, copiarLibroFijo, exigirCarpetasReales, exigirNombresDeVuelta, exigirTamanos, falloDatos, huellaDeArchivo, huellaDelLibro,
@@ -105,6 +106,10 @@ export async function exportarDatos({ raiz, destino, ahora = new Date(), antesDe
       catch (e) { throw e.codigo === "carpeta-escritura-en-curso" ? falloDatos("datos-escritura-en-curso", MENSAJE_ESCRITURA) : e; }
     }
     exigirCarpetasReales(raiz);
+    // A save of the shared book cut off between its commit and its receipt's name is closed before anything is copied.
+    try { cerrarRecibosPendientes(join(raiz, "data"), join(raiz, LIBRO)); } catch (e) {
+      throw e?.motivo === "recibos-por-verificar" ? falloDatos("datos-recibo-pendiente", "Un recibo del libro compartido quedó a medias y no pude verificarlo. No se exportó nada.") : e;
+    }
 
     const libro = libroParaExportar(raiz, descarte, ganchos.libro);
     const lista = listarHogar(raiz, inventario);

@@ -4,7 +4,8 @@
 // Invented household in a temp folder; the screen is a temp file standing in for /dev/tty (only a test passes another).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, openSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, openSync, existsSync, readdirSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ejecutarLibro } from "./lib/libro-terminal.mjs";
@@ -18,9 +19,9 @@ function hogar() {
   const pantalla = join(dir, "pantalla.txt");
   writeFileSync(pantalla, "");
   const errores = [];
-  const correr = (argv, stdin = "", { sinPantalla = false } = {}) => {
+  const correr = (argv, stdin = "", { sinPantalla = false, ganchos } = {}) => {
     const codigo = ejecutarLibro([...argv, "--raiz", dir], {
-      stdin: () => stdin, err: (t) => errores.push(t),
+      stdin: () => stdin, err: (t) => errores.push(t), ganchos,
       abrir: sinPantalla ? () => { throw new Error("no tty"); } : () => openSync(pantalla, "a"),
     });
     return { codigo, pantalla: readFileSync(pantalla, "utf8") };
@@ -180,4 +181,46 @@ test("a flag followed by another flag has no value of its own: --raiz --token is
       assert.match(errores[0], /necesita un valor/);
     }
   } finally { h.limpiar(); }
+});
+
+/** A whole one-page PDF with true offsets, so the terminal accepts it as a receipt. */
+const PDF = (() => {
+  const objetos = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 72 72] >>"];
+  let salida = "%PDF-1.4\n";
+  const posiciones = objetos.map((o, i) => { const en = salida.length; salida += `${i + 1} 0 obj\n${o}\nendobj\n`; return en; });
+  const xref = salida.length;
+  salida += `xref\n0 ${objetos.length + 1}\n0000000000 65535 f \n${posiciones.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}`;
+  salida += `trailer\n<< /Size ${objetos.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(salida, "latin1");
+})();
+const cuenta = (h, tabla) => { const d = new DatabaseSync(join(h.dir, "data/base_datos/ledger.sqlite"), { readOnly: true }); try { return d.prepare(`SELECT count(*) AS n FROM ${tabla}`).get().n; } finally { d.close(); } };
+
+// Intent: a step that fails after the save is exit 4 («do not repeat»), never a refusal that invites repeating the act.
+test("a save whose receipt cannot take its name, or whose note cannot be written, is exit 4 with the expense and its history once", () => {
+  for (const romperRegistro of [false, true]) {
+    const h = hogar();
+    try {
+      assert.equal(h.correr(["iniciar"]).codigo, 0);
+      for (const [acto, entrada] of [[PERSONA, PERSONA], [BETO, BETO]]) {
+        const t = [...h.correr(["simular"], entrada).pantalla.matchAll(/token ([0-9a-f]{64})/g)].at(-1)[1];
+        assert.equal(h.correr(["aplicar", "--token", t], acto).codigo, 0);
+      }
+      const recibo = join(h.dir, "recibo.pdf");
+      writeFileSync(recibo, PDF);
+      const t = [...h.correr(["simular", "--recibo", recibo], GASTO).pantalla.matchAll(/token ([0-9a-f]{64})/g)].at(-1)[1];
+      const registro = join(h.dir, "data/invocaciones-escritura.log");
+      const ganchos = { nombrar: () => { if (romperRegistro) { rmSync(registro); mkdirSync(registro); } throw new Error("induced"); } };
+      const gastos = cuenta(h, "lc_gasto"), historial = cuenta(h, "lc_historial");
+      const r = h.correr(["aplicar", "--token", t, "--recibo", recibo], GASTO, { ganchos });
+      assert.equal(r.codigo, 4, romperRegistro ? "note failure" : "name failure");
+      assert.match(h.errores.at(-1), romperRegistro ? /cambio-hecho-sin-registro.*no lo repitas.*recibo/s : /recibo-pendiente.*no lo repitas/s);
+      assert.equal(cuenta(h, "lc_gasto"), gastos + 1);
+      assert.equal(cuenta(h, "lc_historial"), historial + 1);
+      assert.equal(readdirSync(join(h.dir, "data/libro/recibos")).filter((n) => n.startsWith(".parcial-")).length, 1, "the receipt waits staged");
+      if (romperRegistro) { rmSync(registro, { recursive: true }); writeFileSync(registro, "", { mode: 0o600 }); }
+      assert.equal(h.correr(["saldos"]).codigo, 0, "the next read closes the save");
+      assert.deepEqual(readdirSync(join(h.dir, "data/libro/recibos")).filter((n) => n.startsWith(".parcial-")), []);
+      assert.equal(cuenta(h, "lc_gasto"), gastos + 1);
+    } finally { h.limpiar(); }
+  }
 });

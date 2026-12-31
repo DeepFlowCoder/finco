@@ -9,7 +9,8 @@ import { BanderaDesconocida, parseArgs } from "./cli-args.mjs";
 import { DESTINO, escribirEnPantalla } from "./pantalla.mjs";
 import { ID_ADMINISTRADOR } from "./personas-hogar.mjs";
 import { pesos } from "./pesos.mjs";
-import { contextoDelHogar, iniciarLibro, leerAcotado, leerLibro, aplicar, simular } from "./libro-disco.mjs";
+import { contextoDelHogar, iniciarLibro, leerLibro, aplicar, simular } from "./libro-disco.mjs";
+import { leerAcotado } from "./recibos-hogar.mjs";
 import { saldos, pagosMinimos } from "./libro-cuentas.mjs";
 
 const BANDERAS = new Set(["raiz", "token", "recibo"]);
@@ -20,7 +21,7 @@ const dinero = (c) => (c >= -BigInt(Number.MAX_SAFE_INTEGER) && c <= BigInt(Numb
 /**
  * @param {string[]} argv
  * @param {{ stdin: () => string, err: (t:string)=>void, abrir?: () => number, raizPorDefecto?: string }} io
- *   `abrir` opens the screen; only a test passes another (pantalla.mjs). Returns the exit code: 0 done, 1 refused, 2 usage, 3 no screen, 4 done but its log entry failed.
+ *   `abrir` opens the screen; only a test passes another (pantalla.mjs). Returns the exit code: 0 done, 1 refused, 2 usage, 3 no screen, 4 done but a step after the save failed (its note in the write record, or the receipt's file name): never repeat the act.
  */
 export function ejecutarLibro(argv, io) {
   let args;
@@ -65,13 +66,14 @@ export function ejecutarLibro(argv, io) {
       return pantalla(`token ${r.token}\nse escribiría: ${JSON.stringify({ escrituras: r.escrituras, historial: r.historial })}`) ? 0 : rechazo(io.err, "sin-terminal", 3);
     }
     if (!/^[0-9a-f]{64}$/.test(args.token ?? "")) return rechazo(io.err, "falta-token");
-    const r = aplicar(ctx, actor, acto, args.token);
+    const r = aplicar(ctx, actor, acto, args.token, undefined, io.ganchos);
     if (!r.ok) return rechazo(io.err, r.motivo);
-    return pantalla("libro: guardado") ? 0 : rechazo(io.err, "guardado-sin-pantalla", 3);
+    if (!pantalla("libro: guardado")) return rechazo(io.err, "guardado-sin-pantalla", 3);
+    if (r.pendiente) { io.err("libro: [recibo-pendiente] el cambio ya se guardó; no lo repitas. El archivo del recibo se completa al abrir o exportar el hogar"); return 4; }
+    return 0;
   } catch (e) {
     // The change stands and only the write log failed: said apart from a refusal, so it is not repeated.
-    if (e?.motivo === "cambio-hecho-sin-registro") { io.err("libro: [cambio-hecho-sin-registro] el cambio ya se hizo; no lo repitas. Su anotación en el registro de escrituras falló"); return 4; }
-    if (e?.motivo === "recibo-pendiente") { io.err("libro: [recibo-pendiente] el cambio ya se guardó; no lo repitas. El archivo del recibo se completa en el siguiente guardado"); return 4; }
+    if (e?.motivo === "cambio-hecho-sin-registro") { io.err(`libro: [cambio-hecho-sin-registro] el cambio ya se hizo; no lo repitas. Su anotación en el registro de escrituras falló${e.pendiente ? " y el archivo del recibo espera su nombre (se completa al abrir o exportar el hogar)" : ""}`); return 4; }
     return rechazo(io.err, e?.motivo ?? e?.codigo ?? "error");
   }
 }

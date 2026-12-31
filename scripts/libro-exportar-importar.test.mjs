@@ -4,7 +4,8 @@
 // Invented household in temp folders; no real data.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openLedger, migrate, abrirLedgerLectura } from "./lib/ledger.mjs";
@@ -93,4 +94,48 @@ test("a populated shared book exported from one household and imported into anot
   assert.equal(recibos.length, 1);
   assert.deepEqual(readFileSync(join(ctx.dirDatos, "libro/recibos", recibos[0])), PDF);
   assert.equal(JSON.parse(readFileSync(join(ctx.dirConfig, "tipo-hogar.json"), "utf8")).tipo, "libro-compartido");
+});
+
+/** A household with a shared book, three people and one expense with its receipt; the receipt's file name and bytes are returned. */
+function casaConGasto() {
+  const dir = casa(), ctx = contextoDelHogar(dir);
+  iniciarLibro(ctx, ADMIN);
+  mkdirSync(ctx.dirHogar, { recursive: true, mode: 0o700 });
+  writeFileSync(join(ctx.dirHogar, "personas.json"), JSON.stringify(LISTA), { mode: 0o600 });
+  for (const p of LISTA) { const a = { acto: "persona-anadir", nombre: p.nombre, persona_hogar: `${p.persona}:${p.login}` }; assert.ok(aplicar(ctx, ADMIN, a, simular(ctx, ADMIN, a).token).ok); }
+  const g = { acto: "gasto-anotar", fecha: "2026-12-01", concepto: "Predial inventado", categoria: "gasto.vivienda", centavos: 123457, pagador_id: 1, prueba: "dicho", reparto: [1, 2, 3], recibo_bytes: PDF };
+  assert.ok(aplicar(ctx, ADMIN, g, simular(ctx, ADMIN, g).token).ok);
+  const sha = createHash("sha256").update(PDF).digest("hex");
+  return { dir, ctx, sha, final: join(ctx.dirDatos, "libro/recibos", `${sha}.pdf`), parcial: join(ctx.dirDatos, "libro/recibos", `.parcial-${sha}.pdf`) };
+}
+const entradas = (zip) => { const z = abrirZip(zip); try { return z.entradas.map((e) => e.nombre); } finally { z.cerrar(); } };
+
+test("an export never copies a book whose save was cut off between its commit and its receipt's name: it closes the save first, or refuses", async () => {
+  // Cut off after the commit: the expense stands and its receipt is staged. The copy carries both, whole, and the staged name is gone.
+  const a = casaConGasto();
+  renameSync(a.final, a.parcial);
+  const zipA = join(casa(), "a.zip");
+  await exportarDatos({ raiz: a.dir, destino: zipA, ahora: AHORA });
+  assert.ok(entradas(zipA).includes(`data/libro/recibos/${a.sha}.pdf`), "the receipt travels with its expense");
+  assert.deepEqual(readFileSync(a.final), PDF);
+  assert.equal(existsSync(a.parcial), false);
+
+  // A staged receipt with no expense behind it is not part of the household and goes.
+  const b = casaConGasto();
+  const otro = Buffer.concat([PDF, Buffer.from("\n")]), shaOtro = createHash("sha256").update(otro).digest("hex");
+  const huerfano = join(b.ctx.dirDatos, "libro/recibos", `.parcial-${shaOtro}.pdf`);
+  writeFileSync(huerfano, otro);
+  const zipB = join(casa(), "b.zip");
+  await exportarDatos({ raiz: b.dir, destino: zipB, ahora: AHORA });
+  assert.ok(!entradas(zipB).some((r) => r.includes(shaOtro)));
+  assert.equal(existsSync(huerfano), false);
+
+  // A staged receipt that cannot be verified may be the only copy: it stays, and nothing is exported.
+  const c = casaConGasto();
+  renameSync(c.final, c.parcial);
+  writeFileSync(c.parcial, "bytes a medias");
+  const zipC = join(casa(), "c.zip");
+  await assert.rejects(exportarDatos({ raiz: c.dir, destino: zipC, ahora: AHORA }), { codigo: "datos-recibo-pendiente" });
+  assert.equal(existsSync(zipC), false);
+  assert.equal(readFileSync(c.parcial, "utf8"), "bytes a medias", "the only copy is kept");
 });

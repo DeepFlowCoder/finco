@@ -711,3 +711,21 @@ zero, and that a link follows the person's identity and not their account.
   export), commits the expense, then gives the file its name. A save cut off between those steps is closed by the next save, under the write
   lock: a staged receipt whose expense was committed takes its name, one with no expense is removed. If giving the name fails after the commit
   the answer says the change stands (exit 4) and asks not to repeat it.
+
+## FC-Entry 127 — the shared book: a cut-off receipt publication is closed by the household, not by the next save
+
+**Amends:** FC-Entry 126. Where they differ, this entry rules. FC-Entry 126 said a save cut off between its commit and the receipt's name is
+closed by the next save; that left the expense readable and exportable without its file until someone saved again. The captain's choice was to
+unify recovery with the household's own layer; waiting for a next save was a consequence of how it was first built, not what they chose.
+
+- The closing lives in the household layer (`scripts/lib/recibos-hogar.mjs`) and runs when the household is opened for reading, simulating or
+  saving the book, and before a household export copies anything. It is the household's own write (written down as `hogar`, never as the person
+  who happened to open it) and is not part of an act, so a refused act is never recorded as having closed anything.
+- It deletes a staged receipt only when it is proven useless: the ledger answered and no expense names it, or the expense is committed and the
+  final file already holds the same bytes. If the expense stands and the final name is free, the staged file takes it once its bytes match.
+  Anything else (the ledger cannot be read, the staged file is damaged, another file holds the final name) is kept and the open, the read, the
+  simulation, the save or the export is refused with `recibos-por-verificar`; the only recoverable receipt is never deleted.
+- A failure after the commit (the receipt's name or the write record's note) never turns a saved act into an error: the answer is exit 4,
+  «the change stands, do not repeat it», and the next open finishes the name.
+- The destinations of the book are the ones of the household's chosen generation plus the retained write record of the installation, each
+  reached through no link, a dangling link included.
