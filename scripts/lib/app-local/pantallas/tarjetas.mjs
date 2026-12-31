@@ -190,6 +190,8 @@ export function paginaHogares(estado) {
 
 // Tokens only (`--t-*`, `--sp-*`, `--r-*`): the card is one raised surface with a quiet head, the figure in the numeric face,
 // and the actions in a row that wraps, the filled one last. A card sets 44 px targets for every control.
+// The clip's panel opens above its own `<details>` box, so the clip undoes the base sheet's accordion rules for every
+// details and summary: their `overflow:hidden` cut the whole panel away, and the summary's padding and +/− marker hid the icon.
 const CSS_TARJETAS = `.tj{display:grid;gap:var(--sp-3)}.tj-persona{margin:0;color:var(--t-suave);font-size:var(--t-sm)}
 .tj-barra{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2);margin-top:var(--sp-1)}
 .tj-hogar,.tj-hechas-enlace{display:inline-flex;align-items:center;gap:var(--sp-1);min-height:var(--ctl);padding:0 var(--sp-3);border:1px solid var(--t-linea);border-radius:var(--r-2);background:var(--t-sup);color:var(--t-tinta);font-weight:600;text-decoration:none}
@@ -223,8 +225,9 @@ const CSS_TARJETAS = `.tj{display:grid;gap:var(--sp-3)}.tj-persona{margin:0;colo
 .tj-campo{flex:1 1 8rem;width:auto;min-width:0;height:48px;padding:0 var(--sp-3);border:1px solid var(--t-linea);border-radius:var(--r-2);background:var(--t-sup);color:var(--t-tinta);font:inherit}
 .tj-enviar{flex:none;width:auto;height:48px;padding:0 var(--sp-3);border:0;border-radius:var(--r-2);background:var(--t-acento);color:var(--t-sobre-acento);font:inherit;font-weight:600}
 .tj-caja [hidden]{display:none}
-.tj-clip details{position:relative}.tj-clip summary{display:flex;align-items:center;justify-content:center;width:48px;height:48px;list-style:none;cursor:pointer;border:1px solid var(--t-linea);border-radius:var(--r-2);background:var(--t-sup);color:var(--t-tinta)}
-.tj-clip summary::-webkit-details-marker{display:none}
+.tj-clip details,.tj-clip details[open]{position:relative;overflow:visible;margin:0;padding:0;border:0;border-radius:0;background:none}
+.tj-clip summary{display:flex;align-items:center;justify-content:center;width:48px;height:48px;min-height:0;padding:0;list-style:none;cursor:pointer;border:1px solid var(--t-linea);border-radius:var(--r-2);background:var(--t-sup);color:var(--t-tinta)}
+.tj-clip summary::-webkit-details-marker{display:none}.tj-clip summary::after,.tj-clip details[open] summary::after{content:none}
 .tj-clip-panel{position:absolute;bottom:calc(100% + var(--sp-2));left:0;z-index:3;display:grid;gap:var(--sp-2);width:min(20rem,calc(100vw - 2rem));padding:var(--sp-3);border:1px solid var(--t-linea);border-radius:var(--r-3);background:var(--t-sup)}
 .tj-clip-panel label{display:grid;gap:var(--sp-1);font-size:var(--t-sm)}
 .tj-respuesta{display:block;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
