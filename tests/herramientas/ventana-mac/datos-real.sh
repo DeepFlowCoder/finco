@@ -6,6 +6,9 @@
 #   primera-vez the tree holds only the empty ledger a fresh install's first open makes; it is made before the look
 #               (`inspeccionar`) and the import finds it as the look left it
 #   aviso-falla `aviso-destino` fails (the one stand-in: the real program has no cheap way to fail there)
+#   recuperacion-activo / recuperacion-indeterminado
+#               `importar` runs the real importer stopped after the pointer changed, or with a pointer that cannot be told
+#               (`importar-a-medias.mjs`): the two answers of a recovery that stays pending
 #   contador    the tree holds the invented household of the accountant's package (two people, a year of statements)
 # Two stand-ins, both only about the surroundings: HOME is the synthetic one (so a folder under it can «sync»), and
 # `lsof` answers «nobody listens on 8096» (the harness's fake server listens elsewhere; a real finco on this Mac must
@@ -30,4 +33,9 @@ case "$*" in *:8096*) exit 1 ;; esac
 exec /usr/sbin/lsof "$@"
 SHIM
 chmod +x "$E/shim/lsof"
+for caso in activo indeterminado; do
+  if [ "$1" = importar ] && [ -f "$E/recuperacion-$caso" ]; then
+    HOME="$E/casa" PATH="$E/shim:$PATH" exec node "$E/importar-a-medias.mjs" "$caso" "$A" "$2" "$3"
+  fi
+done
 HOME="$E/casa" PATH="$E/shim:$PATH" exec node "$A/scripts/datos.mjs" "$@"

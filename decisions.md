@@ -872,3 +872,14 @@ unify recovery with the household's own layer; waiting for a next save was a con
 - The journal of the import records the exact id of the restore point finco made (or that no ledger was imported, so none exists) before the new household is activated. Closing and every retry require that same id, move the point to the installation's restore points when it is still in the import's folder, and verify it at its destination; a point that is missing or fails the check keeps both households and the journal, and the answer says the point could not be checked, never that it was received. This replaces the list of published ids of FC-Entry 137.
 - The modes a folder source gives its folders are applied after the importer's last write (the receipt it closes, the ledger's preparation and the record of the import), so a source whose `data` folders are read-only imports; the source is never changed.
 - The safety copy's pending-cleanup facts reach the answer from the marks its failure carries (`limpieza`, `sinLiberar`), never from recognising its sentence: the export called by an import adds no sentence of its own, and an answer that has something to clean never keeps «No se cambió nada» beside it.
+
+## FC-Entry 139 — the shared book: an import journal from before the point's id is finished from the point still in the import's folder, a generation with read-only folders can be retired, and what the answer says about the point and the leftovers is checked when it is said
+
+**Amends:** FC-Entry 138. Where they differ, this entry rules.
+
+- A journal written before it carried the restore point's id is finished from the points still in the import's own folder, each moved and verified at its destination; an empty listing retires nothing unless the import never made a point folder. The journal with the id is flushed to disk, with its folder, before the pointer can change.
+- A generation that stops being the household is removed after its read-only folders are made writable, links never followed, so the modes a folder source gave it never stop the next import from retiring it.
+- The answer says the restore point was kept only when it is found and verifies when the answer is composed; otherwise it says the point could not be checked.
+- A safety copy refused because the book changed tells the person to repeat the import. A refusal that is followed by a cleanup that fails is composed again with the leftover, so «No se cambió nada» never sits beside it.
+- The Mac window's two answers of a recovery that stays pending are exercised by its harness with the real importer, on an invented tree.
+

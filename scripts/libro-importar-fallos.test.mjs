@@ -381,19 +381,22 @@ test("a safety copy that fails with its own code while its temporary folder stay
   } finally { for (const p of propios) real(p, { recursive: true, force: true }); }
 });
 
-test("a restore point that is gone before the import closes keeps the previous household: the journal names the point it expects", async () => {
+test("a restore point that is gone before the import closes keeps the previous household: the journal names the point that was really made", async () => {
   const origen = casaConGasto({ concepto: "Importado inventado" });
   const b = casaConGasto({ unidad: true });
   const vista = inspeccionarOrigen({ origen: origen.dir, raiz: b.dir });
-  let esperado;
+  let hechos, enElDiario;
   const ganchos = { alCambiar: (paso) => {
     if (paso !== "antes-del-puntero") return;
     const prep = join(b.dir, readdirSync(b.dir).find((n) => n.startsWith(".finco-importar-")));
-    esperado = JSON.parse(readFileSync(join(prep, "diario.json"), "utf8")).punto;
-    rmSync(join(prep, "punto/data/restauracion", esperado), { recursive: true, force: true });
+    // What disappears is what the folder really holds, listed here and not read from the journal that is judged.
+    hechos = readdirSync(join(prep, "punto/data/restauracion"));
+    enElDiario = JSON.parse(readFileSync(join(prep, "diario.json"), "utf8")).punto;
+    for (const id of hechos) rmSync(join(prep, "punto/data/restauracion", id), { recursive: true, force: true });
   } };
   const e = await importarDatos({ origen: origen.dir, raiz: b.dir, ahora: AHORA, comprobarApp: () => {}, sello: vista.sello, ganchos }).then(() => null, (x) => x);
-  assert.match(esperado ?? "", /^[A-Za-z0-9._-]+$/, "the journal names the point before the household is activated");
+  assert.equal(hechos?.length, 1, "the import made one point");
+  assert.deepEqual([enElDiario], hechos, "and the journal named it before the household was activated");
   assert.equal(e?.codigo, "datos-recuperacion-pendiente", e?.message);
   assert.match(e.message, /No pude comprobar el punto de restauración/, "an unverified point is not presented as received");
   assert.equal(readdirSync(join(b.dir, "hogares")).length, 2, "the previous household is not retired on an empty listing");
@@ -402,24 +405,78 @@ test("a restore point that is gone before the import closes keeps the previous h
   assert.equal(readdirSync(join(b.dir, "hogares")).length, 2, "nor when the import is finished again");
 });
 
-test("a source folder whose data folders are all read-only is imported with its pending receipt, and the household takes those modes only after the last write", async () => {
-  const origen = casaConGasto({ matar: true });
-  const carpetas = ["data", "data/libro", "data/libro/recibos"].map((c) => join(origen.dir, c));
-  const modosDelOrigen = carpetas.map((c) => statSync(c).mode & 0o777);
-  const destino = destinoVacio();
-  const vista = inspeccionarOrigen({ origen: origen.dir, raiz: destino });
-  for (const c of [...carpetas].reverse()) chmodSync(c, 0o555);
-  let r, generacion;
-  try {
-    r = await importarDatos({ origen: origen.dir, raiz: destino, ahora: AHORA, comprobarApp: () => {}, sello: vista.sello }).then((x) => x, (x) => x);
-    generacion = join(destino, "hogares", leerPuntero(destino));
-    assert.equal(r.ok, true, r.message);
-    assert.equal(statSync(join(origen.dir, "data")).mode & 0o777, 0o555, "the source is as it was");
-    assert.equal(existsSync(join(generacion, "data/libro/recibos", `${origen.sha}.pdf`)), true, "the pending receipt was closed in the household");
-    assert.equal(existsSync(join(generacion, "data/ultima-importacion.json")), true, "the import's record was written under the read-only folders");
-    assert.equal(statSync(join(generacion, "data/libro/recibos")).mode & 0o222, 0, "and the household's folder ends read-only, as the source had it");
-  } finally {
-    carpetas.forEach((c, i) => chmodSync(c, modosDelOrigen[i]));
-    if (generacion) for (const c of ["data", "data/libro", "data/libro/recibos"]) chmodSync(join(generacion, c), 0o755);
-  }
+test("a point that is gone when the closing fails earlier is not promised as kept", async () => {
+  const origen = casaConGasto({ concepto: "Importado inventado" });
+  const b = casaConGasto({ unidad: true });
+  const vista = inspeccionarOrigen({ origen: origen.dir, raiz: b.dir });
+  const ganchos = { alCambiar: (paso) => {
+    if (paso !== "puntero") return;
+    const prep = join(b.dir, readdirSync(b.dir).find((n) => n.startsWith(".finco-importar-")));
+    for (const id of readdirSync(join(prep, "punto/data/restauracion"))) rmSync(join(prep, "punto/data/restauracion", id), { recursive: true, force: true });
+    throw new Error("falla simulada");
+  } };
+  const e = await importarDatos({ origen: origen.dir, raiz: b.dir, ahora: AHORA, comprobarApp: () => {}, sello: vista.sello, ganchos }).then(() => null, (x) => x);
+  assert.equal(e?.codigo, "datos-recuperacion-pendiente", e?.message);
+  assert.doesNotMatch(e.message, /Conservé el punto recibido/);
+  assert.match(e.message, /No pude comprobar el punto de restauración/);
+});
+
+test("a journal written before it named the point is finished when the point is still in the import's folder, and the previous household goes", async () => {
+  const origen = casaConGasto({ concepto: "Importado inventado" });
+  const b = casaConGasto({ unidad: true });
+  const vista = inspeccionarOrigen({ origen: origen.dir, raiz: b.dir });
+  const e = await importarDatos({ origen: origen.dir, raiz: b.dir, ahora: AHORA, comprobarApp: () => {}, sello: vista.sello, ganchos: { alCambiar: (paso) => { if (paso === "puntero") throw new Error("falla simulada"); } } }).then(() => null, (x) => x);
+  assert.equal(e?.codigo, "datos-recuperacion-pendiente");
+  const prep = join(b.dir, readdirSync(b.dir).find((n) => n.startsWith(".finco-importar-")));
+  const diario = JSON.parse(readFileSync(join(prep, "diario.json"), "utf8"));
+  const { punto, ...antiguo } = diario;
+  writeFileSync(join(prep, "diario.json"), `${JSON.stringify(antiguo)}\n`);
+  const otro = casaConGasto({ concepto: "Otro inventado" });
+  const vista2 = inspeccionarOrigen({ origen: otro.dir, raiz: b.dir });
+  const r = await importarDatos({ origen: otro.dir, raiz: b.dir, ahora: AHORA, comprobarApp: () => {}, sello: vista2.sello }).then((x) => x, (x) => x);
+  assert.equal(r.ok, true, r.message);
+  assert.equal(existsSync(join(b.dir, "hogares", diario.anterior)), false, "the household before the recovered import was retired");
+  assert.equal(existsSync(prep), false, "and the recovered import's folder is gone");
+  assert.ok(readdirSync(b.dir, { recursive: true }).some((n) => !n.includes(".finco-importar-") && n.endsWith(`restauracion/${punto}`)), "the point reached the installation's restore points");
+});
+
+test("an inactive generation with read-only folders is removed when the next import retires it", async () => {
+  const primero = casaConGasto({ concepto: "Primero inventado" });
+  const recibos = join(primero.ctx.dirDatos, "libro/recibos");
+  const b = casaConGasto({ unidad: true });
+  const vista = inspeccionarOrigen({ origen: primero.dir, raiz: b.dir });
+  chmodSync(recibos, 0o555);
+  try { await importarDatos({ origen: primero.dir, raiz: b.dir, ahora: AHORA, comprobarApp: () => {}, sello: vista.sello }); } finally { chmodSync(recibos, 0o755); }
+  const generacion = leerPuntero(b.dir);
+  assert.equal(statSync(join(b.dir, "hogares", generacion, "data/libro/recibos")).mode & 0o222, 0, "the generation holds a read-only folder");
+  const otro = casaConGasto({ concepto: "Segundo inventado" });
+  const vista2 = inspeccionarOrigen({ origen: otro.dir, raiz: b.dir });
+  const r = await importarDatos({ origen: otro.dir, raiz: b.dir, ahora: AHORA, comprobarApp: () => {}, sello: vista2.sello }).then((x) => x, (x) => x);
+  assert.equal(r.ok, true, r.message);
+  assert.equal(r.limpieza, true, "nothing was left to clean");
+  assert.equal(existsSync(join(b.dir, "hogares", generacion)), false, "the previous generation is gone");
+});
+
+test("a safety copy refused because the book changed tells the person to repeat the import, not the export", async () => {
+  const origen = casaConGasto();
+  const b = casaConGasto({ unidad: true });
+  const vista = inspeccionarOrigen({ origen: origen.dir, raiz: b.dir });
+  const e = await importarDatos({ origen: origen.dir, raiz: b.dir, ahora: AHORA, comprobarApp: () => {}, sello: vista.sello, ganchos: { respaldo: { libro: () => { throw falloDatos("datos-cambio-en-curso", "Tu libro cambió mientras se exportaba: repite el export."); } } } }).then(() => null, (x) => x);
+  assert.equal(e?.codigo, "datos-cambio-en-curso");
+  assert.match(e.message, /Repite la importación/);
+  assert.doesNotMatch(e.message, /export/i);
+});
+
+test("a refusal followed by a cleanup that fails is one answer: its leftover is said once and nothing says that nothing changed", async () => {
+  const origen = casaConGasto();
+  const c = destinoVacio();
+  const vista = inspeccionarOrigen({ origen: origen.dir, raiz: c });
+  const real = fs.rmSync;
+  fs.rmSync = (ruta, ...resto) => { if (String(ruta).includes(".finco-importar-")) throw new Error("sin permiso"); return real(ruta, ...resto); };
+  syncBuiltinESMExports();
+  let e;
+  try { e = await importarDatos({ origen: origen.dir, raiz: c, ahora: AHORA, comprobarApp: () => {}, sello: vista.sello, ganchos: { alInstalar: () => { throw falloDatos("datos-no-coincide", "La copia no quedó igual al origen: no la uso. No se cambió nada."); } } }).then(() => null, (x) => x); } finally { fs.rmSync = real; syncBuiltinESMExports(); }
+  assert.equal(e?.codigo, "datos-no-coincide", "the refusal's own code stays");
+  assert.equal((e.message.match(/sin limpiar/g) ?? []).length, 1);
+  assert.doesNotMatch(e.message, /No se cambió nada/);
 });

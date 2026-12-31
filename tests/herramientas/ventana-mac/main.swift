@@ -601,6 +601,33 @@ Task { @MainActor in
         registro["avisoIlegible"] = avisos().last ?? ""
         bandera("ilegible", false)
         registro["siguePresente"] = v.web.url?.path == "/registro" && !v.cambiandoVersion
+        // A recovery that stays pending, in its two answers of the REAL importer (see importar-a-medias.mjs): the window says the
+        // importer's own sentence without «No importé tus datos», stays on the «a medias» page and does not reopen finco.
+        for (caso, frase, clave) in [("activo", "El hogar importado está activo", "recuperacionActiva"), ("indeterminado", "No pude confirmar qué hogar quedó activo", "recuperacionIndeterminada")] {
+            if caso == "indeterminado" {
+                volver()
+                registro["volvioAntesDeIndeterminado"] = await cargada("Inicio")
+                v.web.load(URLRequest(url: v.urlDe("/registro")!))
+                _ = await cargada("Registro")
+            }
+            let base = v.inicio.map { u -> URL in var c = URLComponents(url: u, resolvingAgainstBaseURL: false)!; c.path = "/"; c.query = nil; return c.url! }!
+            bandera("en-uso", true); bandera("recuperacion-\(caso)", true)
+            let antesR = corridas().count, antesRA = avisos().count
+            respuestas = [true, true]; await clic("imp")
+            _ = await esperar(40) { !v.trabajandoDatos && !v.cambiandoVersion }
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            let pagina = await js("document.body.innerText")
+            let aviso = avisos().last ?? ""
+            registro[clave] = [
+                "aviso": aviso,
+                "avisos": avisos().count - antesRA,
+                "pagina": pagina,
+                "corridas": Array(corridas().dropFirst(antesR)),
+                "servidorVivo": await vivo(base),
+            ] as [String: Any]
+            registro[clave + "Bien"] = avisos().count == antesRA + 1 && aviso.contains(frase) && !aviso.contains("No importé tus datos") && pagina.contains("La importación quedó a medias") && pagina.contains(frase) && !(pagina.contains("No importé tus datos")) && Array(corridas().dropFirst(antesR)) == ["sub=inspeccionar servidor-escuchando=si", "sub=importar servidor-escuchando=no"] && !(await vivo(base)) && v.web.url?.path != "/registro"
+            bandera("recuperacion-\(caso)", false)
+        }
         _ = v.applicationShouldTerminate(NSApp)
         imprimirYSalir()
     case "tras-cambio":

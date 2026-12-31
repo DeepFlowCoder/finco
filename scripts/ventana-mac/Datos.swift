@@ -121,7 +121,7 @@ enum Datos {
         return texto
     }
 
-    /// The importer says `datos-recuperacion-pendiente` when it could not undo a failed swap: reopening finco then is wrong.
+    /// The importer says `datos-recuperacion-pendiente` when a swap stopped halfway and it could not finish or take it back, or cannot tell which household is active: finco is not reopened over it.
     static func recuperacionPendiente(_ r: [String: Any]?) -> Bool { r?["codigo"] as? String == "datos-recuperacion-pendiente" }
 
     /// Whether to ask the second «sí». Only `datos` can tell an empty ledger (the one the first open creates) from one in
@@ -274,8 +274,8 @@ extension Ventana {
                 : Datos.recuperacionPendiente(r) ? Datos.fallo(r, haciendo: "importar tus datos")
                 : "No importé tus datos. " + Datos.fallo(r, haciendo: "importar tus datos")
             DispatchQueue.main.async {
-                // If the importer could not put the old data back, finco is NOT reopened over a half-swapped home:
-                // the window stays on a page that says where the data is, and nothing else touches it.
+                // While the recovery is pending, whichever household is active, finco is NOT reopened over a half-done swap:
+                // the window stays on a page that says the import was left halfway, and nothing else touches the data.
                 if Datos.recuperacionPendiente(r) {
                     s.cambiandoVersion = false
                     s.web.loadHTMLString(Versiones.paginaOcupada(titulo: "La importación quedó a medias", detalle: texto), baseURL: nil)
