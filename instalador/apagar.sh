@@ -9,6 +9,8 @@ if [ ! -f "$USO/ops/app.sh" ]; then
     [ -d "$USO" ] && [ -r "$USO" ] && [ -x "$USO" ] || exit 1
     if [ -e "$USO/scripts" ] || [ -e "$USO/data" ]; then exit 1; fi
   else
+    # A link whose target cannot be inspected is absent to -e but is not a first use.
+    [ ! -L "$USO" ] || exit 1
     PADRE="$(dirname "$USO")"
     [ -d "$PADRE" ] && [ -x "$PADRE" ] || exit 1
   fi

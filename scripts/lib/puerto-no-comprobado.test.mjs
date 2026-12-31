@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -137,38 +137,80 @@ test("ops/formulario.sh cerrar with nothing listening and nothing published says
   assert.match(r.stdout, /APAGADO/);
 });
 
-// Intent: the form's Serve access is the foreground session this run opened; closing it ends that session and never removes a rule by port
-// (review of the two-installation change).
-function formularioAbrible(e, { serve }) {
-  const bin = join(e.dir, "bin"), regla = join(e.dir, "regla");
+// Intent: the form's receiver comes up first, Serve publishes only once this folder's receiver listens, the access is the foreground
+// session this run opened, and closing ends that session and never removes a rule by port (review of the two-installation change).
+// The receiver is the real command line `node scripts/onboarding-formulario.mjs --etiqueta …` whose entry a preloaded module replaces by a
+// disposable listener, so the script's ownership check reads a genuine process; the port, Serve and lsof answers are stand-ins.
+function formularioAbrible(e, { serve, statusServe = null }) {
+  const bin = join(e.dir, "bin"), regla = join(e.dir, "regla"), pid = join(e.dir, "receptor.pid"), señuelo = join(e.dir, "senuelo.mjs");
   const programa = (n, cuerpo) => { writeFileSync(join(bin, n), `#!/bin/sh\n${cuerpo}\n`); chmodSync(join(bin, n), 0o755); };
-  // The label check passes and the receiver itself is a short-lived stand-in; anything else is the real node (hogar-unidad.mjs).
-  programa("node", `case "$*" in *--comprobar*) exit 0 ;; *onboarding-formulario*--puerto*) sleep 1; exit 0 ;; esac\nexec '${process.execPath}' "$@"`);
+  writeFileSync(señuelo, `import http from "node:http"; import fs from "node:fs";
+http.createServer().listen(0, "127.0.0.1");
+fs.writeFileSync(process.env.PID_DEL_RECEPTOR, String(process.pid));
+setTimeout(() => process.exit(0), 1500);
+await new Promise(() => {});
+`);
+  programa("node", `case "$*" in *--comprobar*) exit 0 ;; *onboarding-formulario*--puerto*) PID_DEL_RECEPTOR='${pid}' NODE_OPTIONS="--import=${señuelo}" exec '${process.execPath}' "$@" ;; esac\nexec '${process.execPath}' "$@"`);
+  // The listener of the shared port is the receiver's process while it lives, and its folder is this checkout.
+  programa("lsof", `case "$*" in *"-d cwd"*) echo 'n${realpathSync(RAIZ)}'; exit 0 ;; esac
+[ -f '${pid}' ] && kill -0 "$(cat '${pid}')" 2>/dev/null && { cat '${pid}'; echo; exit 0; }
+exit 1`);
   programa("tailscale", `echo "tailscale $*" >> '${join(e.dir, "llamadas")}'
 case "$*" in
-"serve status --json") if [ -f '${regla}' ]; then echo '{"TCP":{"8099":{"HTTP":true}},"Web":{"mac-sint.tail0000.ts.net:8099":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8099"}}}}}'; else echo '{}'; fi ;;
+"status --self --peers=false") echo "100.64.0.1 mac-sint" ;;
+"serve status --json") ${statusServe ?? `if [ -f '${regla}' ]; then echo '{"TCP":{"8099":{"HTTP":true}},"Web":{"mac-sint.tail0000.ts.net:8099":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8099"}}}}}'; else echo '{}'; fi`} ;;
 "serve --http=8099 http://127.0.0.1:8099") ${serve} ;;
 "serve --http=8099 off") rm -f '${regla}' ;;
 *) exit 0 ;; esac`);
+  return { pid: () => Number(readFileSync(pid, "utf8")) };
 }
 
-test("ops/formulario.sh abrir publishes through a foreground Serve session and closing ends that session without any «off»", async (t) => {
+test("ops/formulario.sh abrir starts its receiver, publishes through a foreground Serve session, announces the address and closing ends that session without any «off»", async (t) => {
   const e = await entorno(t, "libre");
-  formularioAbrible(e, { serve: `: > '${join(e.dir, "regla")}'; trap "rm -f '${join(e.dir, "regla")}'; exit 0" TERM; while :; do sleep 0.1; done` });
+  const f = formularioAbrible(e, { serve: `: > '${join(e.dir, "regla")}'; trap "rm -f '${join(e.dir, "regla")}'; exit 3" TERM; while :; do sleep 0.1; done` });
   const r = e.correr(join(RAIZ, "ops/formulario.sh"), "abrir", "Luna");
   assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /ABRE ESTO EN SU TELÉFONO[\s\S]*http:\/\/mac-sint:8099/);
   assert.match(r.stdout, /APAGADO/);
   assert.ok(!e.reglaPuesta(), "the session's own access ended with it");
   assert.doesNotMatch(e.llamadas(), tailscaleOff);
+  const llamadas = e.llamadas();
+  assert.match(llamadas, /^tailscale serve --http=8099 http:\/\/127\.0\.0\.1:8099$/m, "the publication command is the foreground session");
+  assert.doesNotMatch(llamadas, /--bg/);
+  assert.throws(() => process.kill(f.pid(), 0), "the receiver is closed");
 });
 
-test("ops/formulario.sh abrir whose Serve session never publishes opens nothing and takes no rule down by port", async (t) => {
+test("ops/formulario.sh abrir whose Serve session never publishes announces nothing, closes its receiver and takes no rule down by port", async (t) => {
   const e = await entorno(t, "libre");
-  formularioAbrible(e, { serve: "exit 1" });
+  const f = formularioAbrible(e, { serve: "exit 1" });
   const r = e.correr(join(RAIZ, "ops/formulario.sh"), "abrir", "Luna");
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /Serve NO publicó/);
+  assert.doesNotMatch(r.stdout, /ABRE ESTO/, "no address is announced");
   assert.doesNotMatch(e.llamadas(), tailscaleOff);
+  assert.throws(() => process.kill(f.pid(), 0), "the receiver it started is closed");
+});
+
+test("ops/formulario.sh abrir publishes nothing when its receiver never listens", async (t) => {
+  const e = await entorno(t, "libre");
+  formularioAbrible(e, { serve: "exit 0" });
+  writeFileSync(join(e.dir, "bin", "node"), `#!/bin/sh\ncase "$*" in *--comprobar*) exit 0 ;; *onboarding-formulario*--puerto*) exit 1 ;; esac\nexec '${process.execPath}' "$@"\n`);
+  const r = e.correr(join(RAIZ, "ops/formulario.sh"), "abrir", "Luna");
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /no escuchó/);
+  assert.doesNotMatch(e.llamadas(), /^tailscale serve --http/m, "Serve was never asked to publish");
+});
+
+test("ops/formulario.sh estado does not say «no publicado» when Serve cannot be asked, and does when it answered empty", async (t) => {
+  const roto = await entorno(t, "libre");
+  formularioAbrible(roto, { serve: "exit 0", statusServe: "exit 1" });
+  const r = roto.correr(join(RAIZ, "ops/formulario.sh"), "estado");
+  assert.match(r.stdout, /apagado: nadie escucha/, "the local port is checked and free");
+  assert.match(r.stdout, /NO COMPROBADO: no pude leer Serve/);
+  assert.doesNotMatch(r.stdout, /no publicado/);
+  const vacio = await entorno(t, "libre");
+  formularioAbrible(vacio, { serve: "exit 0" });
+  assert.match(vacio.correr(join(RAIZ, "ops/formulario.sh"), "estado").stdout, /\(no publicado\)/);
 });
 
 function paquete(e) {
@@ -207,4 +249,6 @@ test("the package's «apagar» fails for an installation that lost its checker, 
   try { assert.equal(e.correr(apagar).status, 1, "a folder that cannot be inspected is not a first use"); } finally { chmodSync(uso, 0o700); }
   rmSync(uso, { recursive: true });
   assert.equal(e.correr(apagar).status, 0, "a folder that does not exist yet, under a folder that can be inspected, is a first use");
+  symlinkSync(join(e.dir, "no-esta-aqui"), uso);
+  assert.equal(e.correr(apagar).status, 1, "a link whose target cannot be inspected is not a first use");
 });

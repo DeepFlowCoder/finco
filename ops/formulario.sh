@@ -4,7 +4,7 @@
 #
 # POR QUÉ EXISTE: encender el receptor y publicarlo son dos comandos que hay que
 # recordar en el orden correcto, y DESPUBLICARLO es el que se olvida. Acá los tres
-# van juntos: publicar, escuchar, y limpiar SIEMPRE al salir (trap), aunque se corte
+# van juntos: escuchar, publicar, y limpiar SIEMPRE al salir (trap), aunque se corte
 # con Ctrl-C. Misma forma y mismo criterio que `ops/perfil.sh` y `ops/dev/senalar-ocr.sh`
 # (su terminal mide ~56 columnas).
 #
@@ -110,13 +110,14 @@ esNuestro() {
   return 1
 }
 
-# Matar por PID DEL LISTENER y después despublicar. Idempotente: se puede correr dos veces. Only this folder's own receiver is
-# signalled, and the Serve rule of the port is removed only while nobody else holds it: the other household's form is not ours.
+# Close this folder's receiver by the PID of the LISTENER, end the Serve session this run opened, and check both. Idempotent: it can
+# run twice. Only this folder's own receiver is signalled and no Serve rule is ever removed by port: the other household's form is not
+# ours. A finished or already-ended child is not a failure (set -e), so the checks below always run.
 cerrar() {
   local pids pid dueno propios="" espera
   if [ -n "$SERVE_PID" ]; then
-    kill -TERM "$SERVE_PID" 2>/dev/null
-    wait "$SERVE_PID" 2>/dev/null
+    kill -TERM "$SERVE_PID" 2>/dev/null || true
+    wait "$SERVE_PID" 2>/dev/null || true
     SERVE_PID=""
   fi
   pids="$(quien)"
@@ -208,7 +209,24 @@ case "${1:-}" in
     # La limpieza va en trap: el comando que se olvida es el de despublicar, y un
     # `tailscale serve` que sobrevive al proceso deja una puerta abierta sin nadie
     # atrás. Con trap se limpia aunque salga por Ctrl-C o por error.
-    trap cerrar EXIT INT TERM
+    # A signal closes and ends the run: the trap must not let the opening go on.
+    terminar() { trap - EXIT; cerrar || true; exit 1; }
+    trap cerrar EXIT
+    trap terminar INT TERM
+    NOMBRE="$(maquina)"
+    # The receiver comes first and nothing is published until THIS folder's receiver is the one listening on the shared port.
+    node "$CLI" --etiqueta "$ET" --puerto "$PUERTO" --db "$DB" --store "$STORE" ${NOMBRE:+--nombre-formulario "$NOMBRE"} ${EXTRA[@]+"${EXTRA[@]}"} &
+    NODO=$!
+    LISTO=0
+    for _ in $(seq 1 150); do
+      kill -0 "$NODO" 2>/dev/null || break
+      if [ "$(quien)" = "$NODO" ]; then LISTO=1; break; fi
+      sleep 0.1
+    done
+    if [ "$LISTO" != 1 ]; then
+      echo "el receptor no escuchó en el puerto $PUERTO: no se publica nada."
+      exit 1
+    fi
     tailscale serve --http="$PUERTO" "http://127.0.0.1:$PUERTO" >/dev/null 2>&1 &
     SERVE_PID=$!
     for _ in $(seq 1 100); do
@@ -222,10 +240,9 @@ case "${1:-}" in
     fi
     echo ""
     echo "ABRE ESTO EN SU TELÉFONO (misma tailnet):"
-    echo "  http://$(maquina):$PUERTO"
+    echo "  http://$NOMBRE:$PUERTO"
     echo ""
-    NOMBRE="$(maquina)"
-    node "$CLI" --etiqueta "$ET" --puerto "$PUERTO" --db "$DB" --store "$STORE" ${NOMBRE:+--nombre-formulario "$NOMBRE"} ${EXTRA[@]+"${EXTRA[@]}"}
+    wait "$NODO" || true
     ;;
 
   huecos)
