@@ -287,7 +287,15 @@ const formaDe = (html, ruta) => {
   return Object.fromEntries([...f[2].matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map((m) => [m[1], m[2].replace(/&amp;/g, "&")]));
 };
 
-test("the CFO leaves a draft: it shows as «Preparó tu CFO» to the administrator alone, opens once and saves nothing by itself", async (t) => {
+/** The hidden fields of the page's form that posts to `ruta`, as a browser would send them. */
+const camposDe = (html, ruta) => {
+  const f = [...html.matchAll(/<form method="post" action="([^"]+)">([\s\S]*?)<\/form>/g)].find((m) => m[1] === ruta);
+  assert.ok(f, `no form posts to ${ruta}`);
+  return Object.fromEntries([...f[2].matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map((m) => [m[1], m[2].replace(/&amp;/g, "&")]));
+};
+
+// FINC-402: a draft left at its simulation without saving used to be gone; it now waits until its payment is saved.
+test("the CFO leaves a draft: it shows as «Preparó tu CFO» to the administrator alone, survives leaving its simulation, and is done once its payment is saved", async (t) => {
   const p = await puerta(t, { llamadas: PAGO_PREPARADO });
   await p.como("titular");
   const r = await p.preguntar({ pregunta: PREGUNTA });
@@ -309,9 +317,36 @@ test("the CFO leaves a draft: it shows as «Preparó tu CFO» to the administrat
   assert.equal(abierto.codigo, 200, abierto.cuerpo.replace(/<style>[\s\S]*?<\/style>/, "").slice(0, 500));
   assert.match(abierto.cuerpo, /Por pagar de esta deuda/, "the payment stops at its own simulation, the table of before and after");
   assert.match(abierto.cuerpo, new RegExp(`action="${RUTAS.pagosGuardar}"`), "and saves only through that page's own button");
+  // The person leaves the simulation through «← Tus tarjetas» without saving: the draft still waits there, and opens again.
+  assert.deepEqual(formaDe(await p.tarjetas(), RUTAS.tarjetasPreparadoAbrir), abrir, "leaving the simulation does not lose the draft");
   const otra = await p.pedir({ metodo: "POST", ruta: RUTAS.tarjetasPreparadoAbrir, cuerpo: abrir });
-  assert.equal(otra.codigo, 409, "a draft opens once");
-  assert.doesNotMatch(await p.tarjetas(), /Preparó tu CFO/);
+  assert.equal(otra.codigo, 200, "the same draft opens its simulation again");
+
+  const guardado = await p.pedir({ metodo: "POST", ruta: RUTAS.pagosGuardar, cuerpo: camposDe(otra.cuerpo, RUTAS.pagosGuardar) });
+  assert.equal(guardado.codigo, 200, guardado.cuerpo.replace(/<style>[\s\S]*?<\/style>/, "").slice(0, 500));
+  assert.match(guardado.cuerpo, /✓ Marcado: pago #\d+/);
+  assert.doesNotMatch(await p.tarjetas(), /Preparó tu CFO/, "saving its payment settles the draft");
+  const tarde = await p.pedir({ metodo: "POST", ruta: RUTAS.tarjetasPreparadoAbrir, cuerpo: abrir });
+  assert.equal(tarde.codigo, 409);
+  assert.match(tarde.cuerpo, /Ese borrador ya se guardó, se descartó o caducó/);
+});
+
+test("a cap draft cancelled with «No guardar» still waits, and saving that cap settles it", async (t) => {
+  const p = await puerta(t, { llamadas: [["preparar-acto", { acto: "tope-de-categoria", categoria: "gasto.restaurantes", monto_pesos: 1500 }]] });
+  await p.como("titular");
+  await (await p.preguntar({ pregunta: PREGUNTA })).fin;
+  const abrir = formaDe(await p.tarjetas(), RUTAS.tarjetasPreparadoAbrir);
+  const simulado = await p.pedir({ metodo: "POST", ruta: RUTAS.tarjetasPreparadoAbrir, cuerpo: abrir });
+  assert.equal(simulado.codigo, 200, simulado.cuerpo.replace(/<style>[\s\S]*?<\/style>/, "").slice(0, 500));
+  assert.match(simulado.cuerpo, new RegExp(`<a class="k-action" href="${RUTAS.presupuesto}">No guardar</a>`));
+  assert.equal((await p.pedir({ metodo: "GET", ruta: RUTAS.presupuesto })).codigo, 200, "«No guardar» goes back to the plan");
+  assert.deepEqual(formaDe(await p.tarjetas(), RUTAS.tarjetasPreparadoAbrir), abrir, "the cancelled draft still waits");
+
+  const otra = await p.pedir({ metodo: "POST", ruta: RUTAS.tarjetasPreparadoAbrir, cuerpo: abrir });
+  const guardado = await p.pedir({ metodo: "POST", ruta: RUTAS.presupuestoLimitesGuardar, cuerpo: camposDe(otra.cuerpo, RUTAS.presupuestoLimitesGuardar) });
+  assert.equal(guardado.codigo, 200, guardado.cuerpo.replace(/<style>[\s\S]*?<\/style>/, "").slice(0, 500));
+  assert.match(guardado.cuerpo, /✓ Tu límite de .+ ahora es \$1,500 al mes/);
+  assert.doesNotMatch(await p.tarjetas(), /Preparó tu CFO/, "saving its cap settles the draft");
 });
 
 test("a discarded draft is gone, and a forged id opens nothing", async (t) => {

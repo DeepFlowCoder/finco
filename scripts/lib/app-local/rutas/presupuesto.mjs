@@ -9,6 +9,7 @@
 import { RUTAS } from "../contrato.mjs";
 import { presupuesto as actoPresupuesto } from "../../acciones/presupuesto.mjs";
 import { limites as actoLimites } from "../../acciones/limites.mjs";
+import { asentarPreparados } from "../../acciones/preparados.mjs";
 import { textoDeLimites } from "../pantallas/presupuesto.mjs";
 import { nombreDeCategoria } from "../pantallas/marco.mjs";
 import { base, codigoDe, dibujar, glosa, hueco, rechazo } from "./comun.mjs";
@@ -75,6 +76,8 @@ async function guardarLimites(_ins, { cuerpo, ctx, hoy, ejecutar }) {
     const detalle = acuse.escritas?.length ? `ya quedó escrito: ${acuse.escritas.map(nombreDeCategoria).join(", ")}` : acuse.codigo != null ? `código ${acuse.codigo}` : null;
     return dibujarPresupuesto(despues, { huecos: [hueco(acuse.motivo, detalle)] }, c === 200 ? 409 : c);
   }
+  // A draft of «Preparó tu CFO» for this very cap is done now, whether it was saved from the draft or by hand.
+  asentarPreparados(ctx, "tope-de-categoria", pedido);
   return dibujarPresupuesto(despues, { acuse: textoDeLimites(acuse) });
 }
 
