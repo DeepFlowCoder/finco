@@ -215,8 +215,8 @@ alike; every other host keeps the https rule. Serving the door over https is a s
     with no door page in a window, before Face ID is asked.
 
   The workflow requires every case to have run and passed, in that order, and their named screenshots to exist; they,
-  the app switcher's pictures and the whole `xcodebuild` log, its output and errors both, are the run's `ios-journey`
-  artifact. Only a switcher picture iOS saved after the journey's mark counts, told by the files' own times, since the
+  the app switcher's pictures, the whole `xcodebuild` log, its output and errors both, and the simulator's own log of
+  its Face ID services (`local-authentication.log`) are the run's `ios-journey` artifact. Only a switcher picture iOS saved after the journey's mark counts, told by the files' own times, since the
   test host's clock runs on the household's day. iOS may save a picture in the dark appearance beside the light one
   the workflow sets: in the first run the newest one was black edge to edge. Every picture saved after the mark is
   judged, until both appearances are seen or 20 seconds have passed: a picture counts as covered only when every pixel

@@ -201,6 +201,11 @@ jobs:
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Journey.xcresult" \
             --output-path "$RUNNER_TEMP/journey" || true
           xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/journey/final.png" || true
+          # The simulator's own account of each Face ID request: twice the first one since boot ended with -1000 and no
+          # prompt, and the journey's record holds only that code.
+          xcrun simctl spawn "$UDID" log show --last 3h --style compact \
+            --predicate 'subsystem == "com.apple.LocalAuthentication" OR process == "coreauthd" OR process == "CoreAuthUI"' \
+            > "$RUNNER_TEMP/journey/local-authentication.log" 2>&1 || true
           tail -n 60 "$RUNNER_TEMP/journey/test-host.log" || true
 
       - name: Every picture the journey names is kept
