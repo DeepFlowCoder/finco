@@ -1,7 +1,7 @@
 ---
 receipt: 0556
 clauses: [SPEC-app-local§hogar]
-code_sha: 76f25f6 66696c6 4106de6 ddb09b0 497cc17 21f7114 63a75b6 5e79999 9f651c2 56b6512 5c32cee e7213b8 6b851a4 b8455d5 49f869a ac678e1 4d953f0 80c2fcb 96315f4 4b3a2b5 36d6ccc f607904 860a86b dc1cd14 0230a4c 87d3922 16a4d7a a158919 82b836e 021f2c8 0f2f408 79dc899 d120fea 21127ad e53c5df 8654a11 264e6ce fbb18ce a68df6b e93c666 ff56850 f4178e1 b232f66 a042d82 73db455 d8fb77b 808b24e 9060d14 fe23ae1
+code_sha: 76f25f6 66696c6 4106de6 ddb09b0 497cc17 21f7114 63a75b6 5e79999 9f651c2 56b6512 5c32cee e7213b8 6b851a4 b8455d5 49f869a ac678e1 4d953f0 80c2fcb 96315f4 4b3a2b5 36d6ccc f607904 860a86b dc1cd14 0230a4c 87d3922 16a4d7a a158919 82b836e 021f2c8 0f2f408 79dc899 d120fea 21127ad e53c5df 8654a11 264e6ce fbb18ce a68df6b e93c666 ff56850 f4178e1 b232f66 a042d82 73db455 d8fb77b 808b24e 9060d14 fe23ae1 f2f898d c55697b
 verifier: code
 ---
 
@@ -29,8 +29,9 @@ before the branch was last brought up to date with a newer `main`; each commit i
 update. A twelfth, at e53c5df, ran the refused read against a Keychain that hands the item to any context, a
 thirteenth, at 8654a11 and c4cae78, broke the context that read's query carries and the one `ask` hands that read,
 a fourteenth, at a68df6b, sent the test host a page's fetch of the session check's path beside the app's check, and
-a fifteenth, at ff56850, took each part of the test host's `/reset` out in turn, and a sixteenth, at 73db455 and
-d6f4378, had the door answer an «Entrar» only after `/reset`.
+a fifteenth, at ff56850, took each part of the test host's `/reset` out in turn, a sixteenth, at 73db455 and
+d6f4378, had the door answer an «Entrar» only after `/reset`, and a seventeenth, at f2f898d and adfa17c, gave the
+first case listings of «Aparatos» it cannot read.
 These are the only falsifiers this receipt claims.
 
 - Contract (`aparatos-iphone.test.mjs`): with the entry form's field renamed in the contract, all five tests fail; with
@@ -163,13 +164,19 @@ These are the only falsifiers this receipt claims.
   `/reset`. At 73db455 that answer ended at once unanswered, nothing was held afterwards, and a new «Entrar» was held
   and its answer, the door's own 403, reached its client on release. At d6f4378 the late answer was held: its client
   waited until its own limit, and the test host reported an answer held before the new «Entrar» was sent.
+- Seventeenth set. `devices()` and the first case's start up to its new-install check, cut unchanged from the journey
+  at f2f898d and at adfa17c and run on Linux against a stand-in of the test host's control client. At f2f898d a
+  listing with an empty list of rows goes on to ask for a pairing, one with a row fails the case and pairs nothing,
+  and each of five listings it cannot read (no rows, rows as text, as null, as one row outside a list, or a list
+  holding a number) stops the case with an error before it pairs. At adfa17c each of those five went on to ask for a
+  pairing.
 - The journey's source, typechecked on Linux against signatures-only stand-ins of XCTest and XCUI: at ca86475 it fails
   with 62 errors, each a call that awaits inside an assertion's autoclosure; at 6b851a4, b8455d5, ac678e1, 4d953f0,
   80c2fcb, 96315f4, 36d6ccc, f607904, dc1cd14, 74dbc46, a158919, 82b836e, 021f2c8, 21127ad, e53c5df, 8654a11, c4cae78,
-  fbb18ce, f4178e1, d8fb77b, 808b24e and fe23ae1 it typechecks. `ios/Finco/Vault.swift` at 87d3922, a158919, 82b836e,
-  0f2f408, e53c5df, 8654a11 and c4cae78, both branches at the last four, typechecks against stand-ins of Security,
-  LocalAuthentication and CoreFoundation the same way. The stand-ins prove only well-formed Swift against those
-  signatures; the CI's build checks the real ones.
+  fbb18ce, f4178e1, d8fb77b, 808b24e, fe23ae1 and c55697b it typechecks. `ios/Finco/Vault.swift` at 87d3922, a158919,
+  82b836e, 0f2f408, e53c5df, 8654a11 and c4cae78, both branches at the last four, typechecks against stand-ins of
+  Security, LocalAuthentication and CoreFoundation the same way. The stand-ins prove only well-formed Swift against
+  those signatures; the CI's build checks the real ones.
 - The workflow's checks were run on invented inputs: the test-results reader passes one passed case and fails a skipped
   case and no case; the picture check, at b8455d5, passes a full set built from the journey's own 38 screenshot names
   and names a missing screenshot and a missing app switcher picture. At 96315f4 the journey's 38 names, «07-cards»
@@ -241,4 +248,5 @@ opens offers «Mandar estado», and the live row keeps the time of day the clock
   way at a reset could be held for the next case (the sixteenth set); pairing again in a launch that had already asked
   Face ID waited for a count of one, which the earlier ask already met, so each wait now counts from before the entry,
   and the revoked case starts the app again before pairing to see that nothing asks Face ID; and the first case made
-  its own clean start when the install was not new, where it now fails and pairs nothing.
+  its own clean start when the install was not new, where it now fails and pairs nothing. A second review found that
+  the first case still read a listing it could not read as no rows, and f2f898d makes it fail.
