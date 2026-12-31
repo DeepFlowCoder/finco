@@ -27,7 +27,8 @@ switcher's pictures in both appearances and ran the simulator's Face ID ask, and
 switcher picture the host had judged and judged the journey's check of a refused Face ID. Those eleven sets ran
 before the branch was last brought up to date with a newer `main`; each commit is named here by its id after that
 update. A twelfth, at e53c5df, ran the refused read against a Keychain that hands the item to any context, and a
-thirteenth, at 8654a11, broke the context that read's query carries. These are the only falsifiers this receipt claims.
+thirteenth, at 8654a11 and c4cae78, broke the context that read's query carries and the one `ask` hands that read.
+These are the only falsifiers this receipt claims.
 
 - Contract (`aparatos-iphone.test.mjs`): with the entry form's field renamed in the contract, all five tests fail; with
   «Salir» moved to another path, the «Salir» test and the Swift mirror test fail; with the door's «Salir» answering 302,
@@ -133,12 +134,18 @@ thirteenth, at 8654a11, broke the context that read's query carries. These are t
   (`granted stand-in:-25308`, `granted no-interaction:0`); at 8654a11 both records fail, noting `no-context` or
   `other-context` before the injected status and before the Keychain's `0`. With the read's `interactionNotAllowed`
   removed, both records fail at 8654a11 (`interaction:injected:-25308`, `interaction:0`), where at 1577052 only the
-  retry's did.
+  retry's did. The records compare the query's context with the one the read was handed, so they cannot see which
+  context Face ID answered. At c4cae78, whose code is 8654a11's, the harness adds a check of its own, which the
+  journey does not make: its stand-in Face ID keeps each context it answered, and a probe put at the read's query
+  keeps the context the query carries. Unbroken, both asks query the context Face ID answered. With `ask` handing the
+  read a fresh context in place of that one, both records still pass (`granted no-interaction:injected:-25308`,
+  `granted no-interaction:0`) and that check fails on both asks; it fails too with no context or another context in
+  the query, and holds with a context that may ask, which the records refuse.
 - The journey's source, typechecked on Linux against signatures-only stand-ins of XCTest and XCUI: at ca86475 it fails
   with 62 errors, each a call that awaits inside an assertion's autoclosure; at 6b851a4, b8455d5, ac678e1, 4d953f0,
-  80c2fcb, 96315f4, 36d6ccc, f607904, dc1cd14, 74dbc46, a158919, 82b836e, 021f2c8, 21127ad, e53c5df and 8654a11 it
-  typechecks. `ios/Finco/Vault.swift` at 87d3922, a158919, 82b836e, 0f2f408, e53c5df and 8654a11, both branches at the
-  last three, typechecks against
+  80c2fcb, 96315f4, 36d6ccc, f607904, dc1cd14, 74dbc46, a158919, 82b836e, 021f2c8, 21127ad, e53c5df, 8654a11 and
+  c4cae78 it typechecks. `ios/Finco/Vault.swift` at 87d3922, a158919, 82b836e, 0f2f408, e53c5df, 8654a11 and c4cae78,
+  both branches at the last four, typechecks against
   stand-ins of Security, LocalAuthentication and CoreFoundation the same way. The stand-ins prove only well-formed
   Swift against those signatures; the CI's build checks the real ones.
 - The workflow's checks were run on invented inputs: the test-results reader passes one passed case and fails a skipped
