@@ -81,18 +81,30 @@ enum Vault {
         let context = LAContext()
         context.localizedReason = reason
         // The reply may come before the task below starts reading it; the stream keeps it until then.
-        let (answers, answer) = AsyncStream.makeStream(of: Bool.self)
-        context.evaluateAccessControl(access, operation: .useItem, localizedReason: reason) { granted, _ in
-            answer.yield(granted)
+        let (answers, answer) = AsyncStream.makeStream(of: (Bool, Int).self)
+        evaluate(access, with: context, reason: reason) { granted, error in
+            answer.yield((granted, (error as NSError?)?.code ?? 0))
             answer.finish()
         }
         return Task.detached { () -> Result<StoredPairing, Error> in
-            var granted = false
-            for await reply in answers { granted = reply }
-            TestMode.noteRead(granted ? "granted" : "refused")
+            var granted = false, code = 0
+            for await reply in answers { (granted, code) = reply }
+            TestMode.noteRead(granted ? "granted" : "refused:\(code)")
             guard granted else { return .failure(VaultError.cancelled) }
             return Result { try read(with: TestMode.refusesThisRead() ? LAContext() : context) }
         }
+    }
+
+    /// Asks Face ID, or the passcode, for what opens the item, and replies once.
+    private static func evaluate(_ access: SecAccessControl, with context: LAContext, reason: String,
+                                 reply: @escaping @Sendable (Bool, Error?) -> Void) {
+        #if targetEnvironment(simulator)
+        // The Simulator refused every evaluateAccessControl at once in the CI journey, with no prompt, a call it is
+        // reported not to support; evaluatePolicy asks its simulated Face ID, with the passcode fallback the item allows.
+        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason, reply: reply)
+        #else
+        context.evaluateAccessControl(access, operation: .useItem, localizedReason: reason, reply: reply)
+        #endif
     }
 
     /// The kept value, with a context Face ID or the passcode already opened. The Keychain judges that answer against

@@ -38,9 +38,9 @@ enum TestMode {
         #endif
     }
 
-    /// Notes what a Face ID answer and the Keychain read after it did, for the test build's record: `granted` or
-    /// `refused`, then for the read whether its query allowed interaction and the status the Keychain returned, such as
-    /// `no-interaction:-25308`.
+    /// Notes what a Face ID answer and the Keychain read after it did, for the test build's record: `granted`, or
+    /// `refused:` and the error's code, such as `refused:-2` for a cancelled prompt; then for the read whether its query
+    /// allowed interaction and the status the Keychain returned, such as `no-interaction:-25308`.
     static func noteRead(_ note: String) {
         #if DEBUG
         guard on else { return }

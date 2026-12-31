@@ -188,15 +188,19 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   and no embedded framework.
 - The test build reads these launch arguments, which a Release build compiles out (`ios/Finco/TestMode.swift`):
   `-FincoUITest` (keeps the Keychain item without the passcode requirement, which the simulator cannot meet, and
-  draws an invisible record: Face ID requests, what the cover and Face ID did in order, each Face ID answer and
-  whether the Keychain read after it allowed interaction and what it returned, cover lifts and what the last one
-  uncovered, session checks answered too late and what the last of them said, left entries still waiting, and the
-  process the page runs in, read through WebKit's private `_webProcessIdentifier`), `-FincoUITestQR <text>` (what
-  «Escanear el código» reads instead of the camera, when the journey taps the scanner's stand-in button),
+  draws an invisible record: Face ID requests, what the cover and Face ID did in order, each Face ID answer with the
+  error code of a refusal, whether the Keychain read after it allowed interaction and what it returned, cover lifts
+  and what the last one uncovered, session checks answered too late and what the last of them said, left entries
+  still waiting, and the process the page runs in, read through WebKit's private `_webProcessIdentifier`),
+  `-FincoUITestQR <text>` (what «Escanear el código» reads instead of the camera, when the journey taps the scanner's
+  stand-in button),
   `-FincoUITestKeychainRefuses` (the Keychain does not take a new pairing when it is saved),
   `-FincoUITestKeychainReadRefused` (the first read of the kept pairing after a Face ID that passed goes with a
   context no answer opened, so the Keychain refuses it) and `-FincoUITestCheckTimeout <seconds>` (how long the
   session check waits, so a held check can outlast five minutes away). The test host's control routes
   are listed at the top of `tests/herramientas/iphone-test-host.mjs`.
+- A simulator build asks Face ID with `evaluatePolicy(.deviceOwnerAuthentication)` instead of
+  `evaluateAccessControl`: the simulator refused every `evaluateAccessControl` at once, with no prompt, and Apple's
+  forums report the call unsupported there. The item's own constraint is asked on an iPhone only.
 - What only a real iPhone shows: the camera reading the QR, the Keychain item behind Face ID with the passcode
   fallback, and http to the Mac's tailnet name over a real tailnet.
