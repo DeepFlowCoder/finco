@@ -83,6 +83,7 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(lockScreen.exists, "the lock screen shows while Face ID is asked")
         XCTAssertEqual(app.webViews.count, 0, "no page shows while Face ID is asked")
         keep("04-locked-while-pairing")
+        XCTAssertEqual(keychainReads(), [], "Face ID's request waits for a face: nothing has answered it")
 
         Self.post("com.apple.BiometricKit_Sim.pearl.nomatch")
         try await Task.sleep(for: .seconds(3))
@@ -99,6 +100,7 @@ final class JourneyTests: XCTestCase {
             }
         }
         XCTAssertTrue(refused.waitForExistence(timeout: 20), "a cancelled Face ID says so on the lock screen")
+        XCTAssertNil(Self.refusedFaceFault(keychainReads()), "\(keychainReads())")
         XCTAssertEqual(asks(), 1, "a cancelled Face ID is not asked again by itself")
         XCTAssertEqual(app.webViews.count, 0, "a cancelled Face ID opens no page")
         keep("06-face-cancelled")
@@ -873,11 +875,24 @@ final class JourneyTests: XCTestCase {
         return record.exists ? record.label.split(separator: " ").map(String.init) : []
     }
 
-    /// The test build's record of each Face ID answer and the Keychain read after it this launch: `granted` or
-    /// `refused`, then whether the read's query allowed interaction and the status it returned.
+    /// The test build's record of each Face ID answer and the Keychain read after it this launch: `granted`, or
+    /// `refused:` and the error's code, then whether the read's query allowed interaction and the status it returned.
     private func keychainReads() -> [String] {
         let record = app.staticTexts["keychain-reads"]
         return record.exists ? record.label.split(separator: " ").map(String.init) : []
+    }
+
+    /// What is wrong with the record of the one Face ID answer a face that did not match, or «Cancelar», left: nil when
+    /// it is that refusal and nothing read the Keychain after it.
+    private static func refusedFaceFault(_ reads: [String]) -> String? {
+        // A face that did not match ends as LAError.authenticationFailed (-1) and «Cancelar» as userCancel (-2). A Face ID
+        // the simulator cannot ask, such as biometryNotAvailable (-6) or -1000 where the call is not supported, also
+        // refuses, but with no prompt: that refusal must not pass for the one this step makes.
+        guard let answer = reads.first else { return "no answer in the record" }
+        guard ["refused:-1", "refused:-2"].contains(answer) else {
+            return "answered \(answer), not a face that did not match or «Cancelar»"
+        }
+        return reads.count == 1 ? nil : "a read after the refusal: \(reads)"
     }
 
     /// What is wrong with the app's record of the cover and Face ID from a launch's one ask to the lock a refused read
