@@ -123,8 +123,9 @@ final class JourneyTests: XCTestCase {
 
     /// Face ID passes and the read after it is refused. In the CI journey the Simulator's Keychain returned the item
     /// for this read, so the test build injects errSecInteractionNotAllowed in place of the Keychain's answer; the
-    /// record still reads the context the query carried, the one Face ID opened with interaction forbidden. The app
-    /// stays locked, with no page and no session check, until «Abrir con Face ID» asks again.
+    /// record still reads, from the query itself, that it carries the context the read was handed and forbids
+    /// interaction, though not whether that context is the one Face ID answered. The app stays locked, with no page and
+    /// no session check, until «Abrir con Face ID» asks again.
     private func aReadRefusedAfterFaceID() async throws {
         app.terminate()
         app.launchArguments = launch + ["-FincoUITestKeychainReadRefused"]

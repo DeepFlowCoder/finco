@@ -141,9 +141,10 @@ enum Vault {
     }
 
     /// What the query itself hands the Keychain, for the test build's record: `no-interaction` when it carries the
-    /// context the answer opened with interaction forbidden, `interaction` when that context may still ask,
+    /// context `read` was handed, with interaction forbidden, `interaction` when that context may still ask,
     /// `other-context` for any other context and `no-context` for none. A permissive Keychain returns the item in
-    /// every one of those cases, so only this reading tells them apart.
+    /// every one of those cases, so only this reading tells them apart. Whether `read` was handed the context Face ID
+    /// answered is not something it can see: `ask` passes the one it evaluated.
     private static func contextNote(_ query: [String: Any], opened: LAContext) -> String {
         guard let given = query[kSecUseAuthenticationContext as String] as? LAContext else { return "no-context" }
         guard given === opened else { return "other-context" }

@@ -149,8 +149,9 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   - passes Face ID once more while the test build injects `errSecInteractionNotAllowed`, the status for a query that
     would need interaction it may not show, in place of the Keychain's answer to the read that follows: in the CI run
     the simulator's Keychain returned the item for this read, to a context no answer had opened, so the journey cannot
-    get a refusal from it. The test build's record shows the answer granted, the query carrying the context that
-    answer opened with interaction forbidden, and the injected status; the cover rises for that one prompt only, and
+    get a refusal from it. The test build's record shows the answer granted, the query carrying the context the read
+    was handed, with interaction forbidden, and the injected status (that this is the context Face ID answered the
+    record cannot show; a Linux harness in receipt 0556 checks it); the cover rises for that one prompt only, and
     the app stays locked with no page and no session check until «Abrir con Face ID» asks again, whose read, its query
     carrying its context the same way, gets the item from the Keychain;
   - stops the door and Tailscale, follows a link, opens the board from its card on «Tus tarjetas» and sends an invented
