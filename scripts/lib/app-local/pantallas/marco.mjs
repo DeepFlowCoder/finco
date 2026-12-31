@@ -419,16 +419,17 @@ export function erroresDelJuez(errores) {
  * arriba de la ceja, en acento. `sinDestino` es de las páginas que no pertenecen a ningún destino: la de rechazo y
  * el aviso de «Los montos están ocultos».
  */
-export function pagina({ titulo, encabezado, cuerpo, acuse = null, huecos = [], sinCabeza = false, aPortada = "a la portada", cabecera = null, css = "", actual = null, ceja = "Finanzas del hogar", lado = "", debajo = "", volver = null, refrescar = null, sinDestino = false, aTarjetas = true }) {
+export function pagina({ titulo, encabezado, cuerpo, acuse = null, huecos = [], sinCabeza = false, aPortada = "a la portada", cabecera = null, css = "", actual = null, ceja = "Finanzas del hogar", lado = "", debajo = "", volver = null, refrescar = null, sinDestino = false, aTarjetas = true, soloTarjetas = false }) {
   const aqui = actual ? RUTA_DE_PAGINA[actual] : null;
-  const destinos = DESTINOS_DE_NAV;
+  // A household with no finance pages and no CFO (a shared book) gets no section bar, and the brand leads to its cards.
+  const destinos = soloTarjetas ? [] : DESTINOS_DE_NAV;
   const nav = destinos
     .map(([ruta, texto]) => `<a class="destino" href="${ruta}"${ruta === aqui ? ` aria-current="page"` : ""}>${ICONOS_DE_DESTINO[ruta]}<span>${esc(texto)}</span></a>`).join("\n");
   // Household identity is composed into the shared wrapper. The no-destination marker belongs to its navigation.
   const cabeza = sinCabeza ? "" : `<div class="cabeza">
-<a class="marca" href="${RUTAS.portada}" title="${esc(aPortada)}">finco</a>
+<a class="marca" href="${soloTarjetas ? RUTAS.tarjetas : RUTAS.portada}" title="${esc(soloTarjetas ? "a tus tarjetas" : aPortada)}">finco</a>
 ${MARCA_DE_VERSION}
-<nav aria-label="Secciones"${sinDestino ? " data-sin-destino" : ""}>
+<nav aria-label="Secciones"${sinDestino || soloTarjetas ? " data-sin-destino" : ""}>
 ${nav}
 </nav>
 <div class="cabeza-fin">${MARCA_DE_MONTOS}${botonApagar()}</div>

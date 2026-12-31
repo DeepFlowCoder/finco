@@ -9,7 +9,8 @@ import { leerBytesPrivados, escribirPrivado } from "./sesiones-disco.mjs";
 import { preparar } from "./hogar-disco.mjs";
 
 const TOPE_DE_HECHAS = 100;
-const TIPOS = Object.freeze(["pago", "categoria"]);
+// «libro-visto»: «Se ve bien» on an expense of a shared book, which the book itself does not record.
+const TIPOS = Object.freeze(["pago", "categoria", "libro-visto"]);
 const texto = (v, max = 200) => typeof v === "string" && v.length > 0 && v.length <= max;
 
 const valida = (h) => h && typeof h === "object" && TIPOS.includes(h.tipo) && texto(h.id, 300) && texto(h.titulo) && texto(h.quien, 80)

@@ -17,6 +17,7 @@ import { paginaCorregir } from "../pantallas/corregir.mjs";
 import { paginaEstados } from "../pantallas/estados.mjs";
 import { paginaTablero } from "../pantallas/tablero.mjs";
 import { paginaTarjetas, paginaHogares } from "../pantallas/tarjetas.mjs";
+import { paginaLibro } from "../pantallas/libro.mjs";
 import { paginaPagos } from "../pantallas/pagos.mjs";
 import { paginaRegistro } from "../pantallas/registro.mjs";
 import { paginaIngreso } from "../pantallas/ingreso.mjs";
@@ -85,6 +86,12 @@ export const GLOSAS_DEL_DESPACHO = Object.freeze({
   "aparatos-persona-en-lectura": "esa persona sólo puede mirar: dale permiso de escritura antes de emparejar el atajo",
   "aparatos-persona-invalida": "falta el nombre o la cuenta de Tailscale, o no sirven: escribe un nombre de hasta 80 letras y la cuenta sin espacios, tal como la muestra Tailscale; no se cambió nada",
   "aparatos-cuenta-repetida": "esa cuenta de Tailscale ya es de la otra persona del hogar: cada persona entra con su propia cuenta; no se cambió nada",
+  // The shared book's page: a refusal of its judge or disk keeps its own words under «libro-rechazo» (`rutas/libro.mjs`).
+  "libro-rechazo": "el libro compartido no aceptó el cambio; no se guardó nada",
+  "libro-sin-cfo": "este hogar no usa CFO: su libro no sale de la Mac y no se envió nada a ningún modelo",
+  "hogar-sin-libro": "este hogar no lleva un libro compartido",
+  "tipo-de-hogar-ilegible": "no se pudo leer qué tipo de hogar es; no se cambió nada",
+  "caja-ilegible": "no se pudo leer lo que mandaste; vuelve a escribirlo",
   ...GLOSAS_DE_AGENTES,
 });
 
@@ -135,6 +142,7 @@ export function dibujar(estado, codigo = 200, personas = [], attribution = codig
             : estado.pagina === "estados" ? paginaEstados(estado)
               : estado.pagina === "tablero" ? paginaTablero(estado)
               : estado.pagina === "tarjetas" ? paginaTarjetas(estado)
+              : estado.pagina === "libro" ? paginaLibro(estado)
               : estado.pagina === "hogares" ? paginaHogares(estado)
               : estado.pagina === "pagos" ? paginaPagos(estado)
               : estado.pagina === "registro" ? paginaRegistro(estado)

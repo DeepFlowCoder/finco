@@ -374,7 +374,7 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/puesta-a-punto.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["FILTROS_FIJOS","VIAS","tokenDePersona"] },
   { archivo: "scripts/lib/qr.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["VERSION_MAXIMA","capacidadBytes","resto"] },
   { archivo: "scripts/lib/recepcion-pdf.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["CAMPO_PDF"] },
-  { archivo: "scripts/lib/recepcion-pdf.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["MOTIVOS_DE_RECEPCION","fronteraDe","nombreSeguro","ESTADOS_DE_LOTE"] },
+  { archivo: "scripts/lib/recepcion-pdf.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["MOTIVOS_DE_RECEPCION","nombreSeguro","ESTADOS_DE_LOTE"] },
   { archivo: "scripts/lib/recibos-heredados.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["RECIBOS_HEREDADOS","RECIBOS_FLECHA_FUERA"] },
   { archivo: "scripts/lib/reclasificacion.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["VERSION"] },
   { archivo: "scripts/lib/reconciliar.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["mesesDeVentana","presupuestoAplicable","tipoDeCategoria"] },

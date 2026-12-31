@@ -85,6 +85,14 @@ export const CLASES_POR_RUTA = Object.freeze({
   // The CFO's drafts are the administrator's alone (so is asking): opening one runs the act's own route, which keeps its class and asks again.
   [`POST ${RUTAS.tarjetasPreparadoAbrir}`]: "solo-capitan",
   [`POST ${RUTAS.tarjetasPreparadoDescartar}`]: "solo-capitan",
+  // A shared book's sheets are reads. Its acts are everyday writes; the book's own judge then decides each one (an author's
+  // withdrawal, a receiver's confirmation), so this class only keeps whoever reads out.
+  [`GET ${RUTAS.libroSaldos}`]: "lectura",
+  [`GET ${RUTAS.libroResumen}`]: "lectura",
+  [`POST ${RUTAS.libroActo}`]: "cotidiana",
+  [`POST ${RUTAS.libroSimular}`]: "cotidiana",
+  [`POST ${RUTAS.libroAnotar}`]: "cotidiana",
+  [`POST ${RUTAS.libroVistoGuardar}`]: "cotidiana",
   [`POST ${RUTAS.nivelSimular}`]: "cotidiana",
   [`POST ${RUTAS.nivelGuardar}`]: "cotidiana",
   // The «Por decidir» card runs the everyday act of the category queue; a type of another class would need its own route.

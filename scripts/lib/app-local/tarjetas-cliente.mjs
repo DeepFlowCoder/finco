@@ -1,10 +1,13 @@
 // app-local/tarjetas-cliente — the BOUNDED JavaScript of «Tus tarjetas»: it adds the destination line under the message
-// box, sends a chosen PDF at once and reloads a page that waits for the CFO's answer. The page works without it through plain forms.
+// box, sends a chosen PDF at once and reloads a page that waits for the CFO's answer. In a shared book it does the same for
+// the book's box (the line it reads and the receipt it carries) and copies «Resumen del mes». The page works without it.
 //
 // Served as its own file (`GET /tarjetas.js`, `script-src 'self'`): nothing inline, nothing from outside, no `on*=` handler.
 // Its only request is that reload and it keeps no state; the classifier it runs is the server's own source text
-// (`mensaje.mjs`), so the line it shows is the answer the server will give.
+// (`mensaje.mjs`, `libro-linea.mjs`), so the line it shows is the answer the server will give.
 import { clasificarMensaje, describirDestino } from "./mensaje.mjs";
+import { leerLineaDelLibro, destinoDelLibro } from "./libro-linea.mjs";
+import { PESOS_PARA_EL_NAVEGADOR } from "../pesos.mjs";
 
 export const JS_TARJETAS_CLIENTE = `(() => {
   "use strict";
@@ -34,6 +37,49 @@ export const JS_TARJETAS_CLIENTE = `(() => {
       if (c === "vacio" || c === "nada") e.preventDefault();
     });
     pintar();
+  }
+  const libro = document.querySelector("[data-libro-caja]");
+  if (libro) {
+    ${PESOS_PARA_EL_NAVEGADOR}
+    const leerLineaDelLibro = ${leerLineaDelLibro.toString()};
+    const destinoDelLibro = ${destinoDelLibro.toString()};
+    const personas = JSON.parse(libro.dataset.personas || "[]");
+    const yo = libro.dataset.yo ? Number(libro.dataset.yo) : null;
+    const texto = libro.querySelector("[data-libro-texto]");
+    const recibo = libro.querySelector("[data-libro-recibo]");
+    const fila = libro.querySelector("[data-libro-archivo]");
+    const nombre = libro.querySelector("[data-libro-archivo-nombre]");
+    const destino = libro.querySelector("[data-libro-destino]");
+    const tope = Number(libro.dataset.tope);
+    let aviso = "";
+    const pintar = () => {
+      const conRecibo = Boolean(recibo.files && recibo.files.length);
+      fila.hidden = !conRecibo;
+      nombre.textContent = conRecibo ? recibo.files[0].name : "";
+      destino.textContent = aviso || destinoDelLibro(leerLineaDelLibro(texto.value, personas, yo), { hogar: libro.dataset.hogar, personas, conRecibo }, pesos);
+    };
+    texto.addEventListener("input", () => { aviso = ""; pintar(); });
+    recibo.addEventListener("change", () => {
+      // The door keeps no byte past its cap: a receipt too big is said here, before anything is sent.
+      aviso = recibo.files && recibo.files.length && recibo.files[0].size > tope ? "El recibo pasa de 10 MB: elige una foto o un PDF más chico." : "";
+      if (aviso) recibo.value = "";
+      pintar();
+    });
+    libro.querySelector("[data-libro-quitar]").addEventListener("click", () => { recibo.value = ""; aviso = ""; pintar(); });
+    libro.querySelector("form").addEventListener("submit", (e) => {
+      if (leerLineaDelLibro(texto.value, personas, yo).tipo !== "gasto") e.preventDefault();
+    });
+    pintar();
+  }
+  // «Copiar» exists only where the browser lets a page write the clipboard; without it the text stays there to select.
+  const copiar = document.querySelector("[data-libro-copiar]");
+  if (copiar && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    const dicho = document.querySelector("[data-libro-copiado]");
+    copiar.hidden = false;
+    copiar.addEventListener("click", () => {
+      navigator.clipboard.writeText(document.querySelector("[data-libro-resumen]").textContent)
+        .then(() => { dicho.textContent = "Copiado: pégalo donde quieras mandarlo."; }, () => { dicho.textContent = "No se pudo copiar: selecciona el texto y cópialo."; });
+    });
   }
   // A question still being answered reloads the page, but never over a draft: only a page read by GET with an empty box, no chosen file and no PDF note.
   if (document.querySelector("[data-actualizar]") && typeof setInterval === "function") {

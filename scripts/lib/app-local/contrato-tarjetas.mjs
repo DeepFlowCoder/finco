@@ -12,6 +12,16 @@ export const RUTAS_TARJETAS = Object.freeze({
   // «Preparó tu CFO»: open a draft (it goes to the act's own route) and drop it. Neither writes the ledger.
   tarjetasPreparadoAbrir: "/tarjetas/preparado/abrir",
   tarjetasPreparadoDescartar: "/tarjetas/preparado/descartar",
+  // A household of kind «Libro compartido» answers `/tarjetas` with its book's cards. Its two sheets are reads; each act
+  // simulates and saves through the book's own judge (`libro-disco.mjs`), which takes the household's lock itself, so none of
+  // these names ends in «Guardar» (that suffix takes the app's lock around the act) except «Se ve bien», which writes only the
+  // card journal and takes the app's lock like every other journal entry.
+  libroSaldos: "/libro/saldos",
+  libroResumen: "/libro/resumen",
+  libroActo: "/libro/acto",
+  libroSimular: "/libro/simular",
+  libroAnotar: "/libro/anotar",
+  libroVistoGuardar: "/libro/visto",
 });
 
 /** The two lanes of the page, by the name the link carries (`?c=`). */
@@ -45,6 +55,39 @@ function errorDeTarjeta(t, i) {
   return null;
 }
 
+const HOJAS_DEL_LIBRO = Object.freeze(["tarjetas", "saldos", "resumen", "hechas"]);
+const BOTONES_DEL_LIBRO = Object.freeze(["acto", "confirmar", "enlace", "visto"]);
+const textos = (o, claves) => claves.every((k) => texto(o?.[k]));
+
+/** One card of the book: its words, figure and buttons; whoever only reads gets nothing but «Ver saldos». */
+function errorDeTarjetaDelLibro(t, i, lectura) {
+  const p = `libro#${i}`;
+  if (!textos(t, ["id", "etiqueta", "fuente", "titulo"]) || !Array.isArray(t.acciones)) return `${p}:sin-forma`;
+  if (!t.acciones.every((a) => BOTONES_DEL_LIBRO.includes(a?.tipo) && texto(a.texto))) return `${p}:boton-sin-forma`;
+  if (lectura && !t.acciones.every((a) => a.tipo === "enlace" && a.destino === "saldos")) return `${p}:lectura-con-acto`;
+  return null;
+}
+
+/** Fail-closed: the book's page for whoever only reads carries no box and no act, and every sheet has its own shape. */
+function erroresDeLibro(l) {
+  if (!l || typeof l !== "object" || !HOJAS_DEL_LIBRO.includes(l.hoja) || !texto(l.hogar) || !ROLES_DE_HOGAR_APP.includes(l.rol)) return ["libro:sin-forma"];
+  const e = [], lectura = l.rol === "lectura";
+  if (l.caja != null && (lectura || !Array.isArray(l.caja.personas) || !l.caja.personas.every((x) => Number.isInteger(x?.id) && texto(x.nombre)))) e.push("libro:caja");
+  if (l.confirmar != null && (lectura || !textos(l.confirmar, ["titulo", "frase", "boton"]) || typeof l.confirmar.campos !== "object")) e.push("libro:confirmar");
+  if (l.hoja === "tarjetas") {
+    if (!Array.isArray(l.tarjetas) || !Number.isInteger(l.indice) || l.indice < 0 || !VISTAS_DE_TARJETAS.includes(l.vista)) return [...e, "libro:tarjetas-sin-forma"];
+    l.tarjetas.forEach((t, i) => { const m = errorDeTarjetaDelLibro(t, i, lectura); if (m) e.push(m); });
+  }
+  if (l.hoja === "saldos") {
+    const s = l.saldos;
+    if (!s || !texto(s.total) || !Array.isArray(s.personas) || !Array.isArray(s.fondo) || !Array.isArray(s.pasos) || !Array.isArray(s.mes?.movimientos)) return [...e, "libro:saldos-sin-forma"];
+    if (lectura && s.pasos.some((x) => x.boton)) e.push("libro:lectura-con-acto");
+  }
+  if (l.hoja === "resumen" && !textos(l.resumen, ["texto", "nombre", "mes"])) e.push("libro:resumen-sin-forma");
+  if (l.hoja === "hechas" && !(Array.isArray(l.hechas) && l.hechas.every((h) => textos(h, ["id", "titulo", "quien"])))) e.push("libro:hechas-sin-forma");
+  return e;
+}
+
 /** Fail-closed: a page whose cards lack a judge or whom they wait for is not drawn. */
 export function erroresDeTarjetas(estado) {
   const e = [];
@@ -64,6 +107,7 @@ export function erroresDeTarjetas(estado) {
     if (t.recibidos !== undefined && (!Array.isArray(t.recibidos) || !t.recibidos.every((r) => texto(r?.archivo) && typeof r.ok === "boolean" && texto(r.linea)))) e.push("tarjetas:recibidos-sin-forma");
     t.hechas.forEach((h, i) => { if (![h?.id, h?.titulo].every(texto) || !texto(h?.quien)) e.push(`hechas#${i}:sin-forma`); });
   }
+  if (estado.pagina === "libro") e.push(...erroresDeLibro(estado.libro));
   if (estado.pagina === "hogares") {
     const h = estado.hogares;
     if (!h || !texto(h.nombre) || !Array.isArray(h.personas) || typeof h.legible !== "boolean") return ["hogares:sin-forma"];
