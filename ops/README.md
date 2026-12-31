@@ -1198,30 +1198,34 @@ Tailscale's API and never reads your policy.
 1. Create the household on the Mac and register its row first: an invitation that nobody accepts expires after 30 days.
 2. In the console, *Users* → *Invite users*, one invitation per person, with the *Member* role. They may sign in with any
    identity provider; the account they sign in with is the one you write in «Aparatos».
-3. In *Access controls*, one grant lets those accounts reach only that household's door port on the Mac (8194 for row 2).
-   A policy has no deny rule: if it still has the default rule that lets everyone reach everything, narrow it first, so that no
-   rule but this one covers those accounts. `"*"` and `autogroup:member` cover them, because an invited person is a member.
+3. In *Access controls*, one rule lets those accounts reach only that household's door port on the Mac (8194 for row 2);
+   it is an `acls` entry here, and a grant works the same. A policy has no deny rule, so no other rule may cover those
+   accounts. `"*"` and `autogroup:member` cover them, because an invited person is a member: the first rule of the board
+   door's edit above (`"src": ["*"]` on every port but 8095) is the one to narrow, to your own account and your partner's.
+   Keep the phone's 8095 rule as it is.
 
 ```jsonc
 "groups": {
   "group:hogar-2": ["<a relative's account>", "<another relative's account>"],
 },
 "hosts": {
-  "mac-hogares": "<the Mac's tailnet IP>",
+  "mac-tablero": "<the Mac's tailnet IP>",
+  "telefono":    "<your phone's tailnet IP>",
 },
-"grants": [
-  // What everyone else reached before, written without "*" or autogroup:member.
-  {"src": ["autogroup:admin", "<your partner's account>"], "dst": ["*"], "ip": ["*"]},
-  {"src": ["group:hogar-2"], "dst": ["mac-hogares"], "ip": ["tcp:8194"]},
+"acls": [
+  {"action": "accept", "src": ["<your account>", "<your partner's account>"], "dst": ["*:1-8094", "*:8096-65535"]},
+  {"action": "accept", "src": ["telefono"], "dst": ["mac-tablero:8095"]},
+  {"action": "accept", "src": ["group:hogar-2"], "dst": ["mac-tablero:8194"]},
 ],
 "tests": [
-  {"src": "<a relative's account>", "accept": ["mac-hogares:8194"], "deny": ["mac-hogares:8094", "mac-hogares:8095", "<another device's tailnet IP>:443"]},
-  {"src": "<your partner's account>", "accept": ["mac-hogares:8094", "mac-hogares:8095"]},
+  {"src": "<a relative's account>", "accept": ["mac-tablero:8194"], "deny": ["mac-tablero:8094", "mac-tablero:8095", "<another device's tailnet IP>:443"]},
+  {"src": "<your partner's account>", "accept": ["mac-tablero:8094"], "deny": ["mac-tablero:8095"]},
+  {"src": "telefono", "accept": ["mac-tablero:8094", "mac-tablero:8095"]},
 ],
 ```
 
-Keep the rules you already have for tagged servers and the board door (8095, above) and add a test for what each must still
-reach: the console refuses to save a policy whose tests fail.
+Anything else that reached the tailnet through `"*"`, such as a tagged server, needs its own rule and a test of what it must
+still reach: the console refuses to save a policy whose tests fail.
 
 4. In «Aparatos» of that household, add each person with their account and pair their phone. Each person's row says what is
    still missing: a device of theirs on your tailnet (Tailscale shows the Mac only the devices your policy lets meet it, so «not
