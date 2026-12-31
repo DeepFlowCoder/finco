@@ -213,6 +213,8 @@ function decidir(e, actor, a) {
         if (actor.rol !== "capitan" && de.persona_hogar !== actor.identidad) return no("solo-quien-paga");
         return con([{ tabla: "lc_pago", insertar: { de_id: a.de_id, a_id: a.a_id, centavos: a.centavos, fecha: a.fecha, estado: "dicho", autor: actor.autor } }], "pago", null, { centavos: a.centavos });
       }
+      // Money back from the fund is the administrator's to note; its receiver then confirms it or says they do not see it.
+      if (esFondo(de) && actor.rol !== "capitan") return no("solo-administra");
       // «Ya me pagó»: the receiver says it, and it is born confirmed, so it counts once.
       if (para.persona_hogar !== actor.identidad) return no("solo-quien-recibe");
       return con([{ tabla: "lc_pago", insertar: { de_id: a.de_id, a_id: a.a_id, centavos: a.centavos, fecha: a.fecha, estado: "confirmado", autor: actor.autor } }], "pago", null, { centavos: a.centavos });

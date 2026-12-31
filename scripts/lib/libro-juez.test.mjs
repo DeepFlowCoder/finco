@@ -78,6 +78,7 @@ const TABLA = [
   [{ acto: "pago-confirmar", id: 5 }, { admin: "ok", adminApp: "ok", hermana: "solo-quien-recibe", hermano: "solo-quien-recibe" }],
   [{ acto: "pago-no-lo-ve", id: 5 }, { admin: "solo-quien-recibe", adminApp: "solo-quien-recibe", hermana: "solo-quien-recibe", hermano: "solo-quien-recibe" }],
   [{ acto: "pago-anotar", de_id: 7, a_id: 2, ...PAGO }, { admin: "ok", adminApp: "ok", hermana: "solo-quien-paga", hermano: "solo-quien-paga" }],
+  [{ acto: "pago-recibido", de_id: 7, a_id: 2, ...PAGO }, { admin: "solo-quien-recibe", adminApp: "solo-quien-recibe", hermana: "solo-administra", hermano: "solo-administra" }],
   [{ acto: "gasto-anotar", ...GASTO, pagador_id: 7 }, { admin: "ok", adminApp: "ok", hermana: "ok", hermano: "ok" }],
 ];
 const ACTORES = { admin: ADMIN, adminApp: ADMIN_APP, hermana: HERMANA, hermano: HERMANO };
@@ -147,6 +148,7 @@ const CONTROLES = [
   ["one fund per book", /if \(e\.personas\.some\(esFondo\)\) return no\("fondo-ya-abierto"\);/, ESTADO, ADMIN, { acto: "fondo-abrir" }],
   ["no person act touches the fund", /if \(esFondo\(p\)\) return no\("es-el-fondo"\);/g, ESTADO, ADMIN, { acto: "persona-cambiar", id: 7, nombre: "Bote" }],
   ["only the administrator opens the fund, from the Mac", / \|\| a\.acto === "fondo-abrir"/, SIN_FONDO, HERMANA, { acto: "fondo-abrir" }],
+  ["money back from the fund is the administrator's to note", /if \(esFondo\(de\) && actor\.rol !== "capitan"\) return no\("solo-administra"\);/, ESTADO, HERMANA, { acto: "pago-recibido", de_id: 7, a_id: 2, ...PAGO }],
   ["authorship belongs to the person of the book, not to an account", /a\.firmas\.includes\(fila\.autor\)/, { ...ESTADO, listaHogar: LISTA.map((p) => (p.persona === "hermana" ? { ...p, login: "intruso@ejemplo.test" } : p)) }, HERMANA, { acto: "gasto-retirar", id: 1 }],
 ];
 for (const [nombre, patron, estado, actor, acto] of CONTROLES) {
