@@ -1,4 +1,6 @@
 import Foundation
+import LocalAuthentication
+import SwiftUI
 import WebKit
 import os
 
@@ -98,6 +100,16 @@ enum TestMode {
         #endif
     }
 
+    /// `-FincoUITestPrimeFaceID`: the app asks Face ID once as it opens, for no pairing and with nothing read after it,
+    /// so the journey can have the simulator answer one request before the first one it judges.
+    static var primesFaceID: Bool {
+        #if DEBUG
+        return on && ProcessInfo.processInfo.arguments.contains("-FincoUITestPrimeFaceID")
+        #else
+        return false
+        #endif
+    }
+
     /// `-FincoUITestQR <text>`: what «Escanear el código» reads, in place of the camera the simulator does not have.
     static var scannedQR: String? {
         #if DEBUG
@@ -109,3 +121,31 @@ enum TestMode {
         #endif
     }
 }
+
+#if DEBUG
+/// The one Face ID request of `-FincoUITestPrimeFaceID`, and the test build's record of it: `asked`, `prompt` once the
+/// prompt takes the app from the person, then `granted`, or `refused:` and the error's code.
+struct FaceIDPrimer: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var steps: [String] = []
+    // Kept by the view: a local would be released once the call returns, before its request answers.
+    @State private var context = LAContext()
+
+    var body: some View {
+        Text(steps.joined(separator: " "))
+            .accessibilityIdentifier("face-id-primer")
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active && steps == ["asked"] { steps.append("prompt") }
+            }
+            .task {
+                steps = ["asked"]
+                let answer: String = await withCheckedContinuation { done in
+                    context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: Copy.unlockReason) { granted, error in
+                        done.resume(returning: granted ? "granted" : "refused:\((error as NSError?)?.code ?? 0)")
+                    }
+                }
+                steps.append(answer)
+            }
+    }
+}
+#endif

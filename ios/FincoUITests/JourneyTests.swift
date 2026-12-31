@@ -58,6 +58,7 @@ final class JourneyTests: XCTestCase {
         guard rows.isEmpty else {
             return XCTFail("the app is not newly installed: «Aparatos» already lists \(rows.count) browser rows")
         }
+        primeFaceID()
         let pair = try await control.get("/pair")
         let qr = try XCTUnwrap(pair["url"] as? String, "«Aparatos» gives the QR's text")
         try await pairWithTheQR(qr)
@@ -233,6 +234,26 @@ final class JourneyTests: XCTestCase {
     }
 
     // MARK: steps
+
+    /// Has the simulator answer one Face ID request, in a launch that pairs nothing, before the first one a case judges.
+    /// On the runner that case's request, the first since the simulator booted, twice ended with -1000 ("UI service
+    /// connection invalidated") and no prompt, once with a face posted before any prompt and once with none, while every
+    /// later request of those runs showed its prompt. This answer is not judged, and the case's own request is still
+    /// the first of a new launch.
+    private func primeFaceID() {
+        app.launchArguments = launch + ["-FincoUITestPrimeFaceID"]
+        app.launch()
+        let record = app.staticTexts["face-id-primer"]
+        var steps: [String] = []
+        let deadline = Date().addingTimeInterval(60)
+        while Date() < deadline {
+            steps = record.exists ? record.label.split(separator: " ").map(String.init) : []
+            if steps.contains(where: { $0 == "granted" || $0.hasPrefix("refused:") }) { break }
+            if steps.contains("prompt") { Self.post("com.apple.BiometricKit_Sim.pearl.match") }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        XCTContext.runActivity(named: "The simulator's first Face ID request: \(steps)") { _ in }
+    }
 
     private func pairWithTheQR(_ qr: String) async throws {
         app.launchArguments = launch + ["-FincoUITestQR", qr]
@@ -1240,11 +1261,10 @@ final class JourneyTests: XCTestCase {
     }
 
     /// Posts the simulator's face that does not match until Face ID's prompt offers «Cancelar», and gives that button;
-    /// nil once `ended` shows or the time runs out. Call it once the prompt is over the app: in one CI run a face
-    /// posted before the prompt showed ended Face ID with -1000 and no prompt to cancel. A prompt that shows may still
-    /// not listen at once (in another run a single face went unanswered), so faces are posted again, each waiting five
-    /// seconds for the prompt's answer, so that a face that reached it is not followed by another while that answer
-    /// comes.
+    /// nil once `ended` shows or the time runs out. Call it once the prompt is over the app, so the answer it leaves is
+    /// that prompt's. A prompt that shows may still not listen at once (in one run a single face went unanswered), so
+    /// faces are posted again, each waiting five seconds for the prompt's answer, so that a face that reached it is not
+    /// followed by another while that answer comes.
     private func failFace(until ended: XCUIElement, timeout: TimeInterval) -> XCUIElement? {
         let cancel = NSPredicate(format: "label IN %@", ["Cancelar", "Cancel"])
         let deadline = Date().addingTimeInterval(timeout)

@@ -57,6 +57,9 @@ struct RootView: View {
                     Text(model.lastStaleCheck).accessibilityIdentifier("last-stale-check")
                     Text(verbatim: String(model.entriesLeftWaiting)).accessibilityIdentifier("entries-left-waiting")
                     Text(verbatim: String(model.pageProcess)).accessibilityIdentifier("page-process")
+                    #if DEBUG
+                    if TestMode.primesFaceID { FaceIDPrimer() }
+                    #endif
                 }
                 .font(.system(size: 1)).opacity(0.01).allowsHitTesting(false)
             }

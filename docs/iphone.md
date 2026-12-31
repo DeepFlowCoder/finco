@@ -154,14 +154,16 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   the next to run from its own start. XCTest runs them one at a time in the order of their names, which the scheme in
   `ios/project.yml` keeps, so the first finds the new install. The cases:
   - `test01PairWithTheQR` requires the new install, and on a used one, where «Aparatos» already lists a browser row,
-    or with a listing of «Aparatos» it cannot read, fails and pairs nothing; it pairs with the QR's text, fails the
-    Face ID asked to read the stored session back, passes the second one «Abrir con Face ID» asks, and reads the app
-    switcher's picture over the scanner; the failed Face ID must find its request still unanswered, and its prompt over
-    the app (the cover rising after the ask, in the test build's record), before the simulated face that does not
-    match, which the case posts until the prompt offers «Cancelar» (in one runner run a face posted before the prompt
-    showed ended Face ID with -1000, and in another a single face went unanswered), and end as that face or «Cancelar»
-    (`LAError` codes -1 and -2 in the test build's record), never as a refusal with no prompt, such as a Face ID the
-    simulator cannot ask;
+    or with a listing of «Aparatos» it cannot read, fails and pairs nothing. It first has the simulator answer one Face
+    ID request, in a launch that pairs nothing and whose answer it does not judge: on the runner this case's request,
+    the first since the simulator booted, twice ended with -1000 ("UI service connection invalidated") and no prompt,
+    once with a face posted before any prompt and once with none, while every later request of those runs showed its
+    prompt. Then it pairs with the QR's text, fails the Face ID asked to read the stored session back, passes the
+    second one «Abrir con Face ID» asks, and reads the app switcher's picture over the scanner; the failed Face ID must
+    find its request still unanswered, and its prompt over the app (the cover rising after the ask, in the test build's
+    record), before the simulated face that does not match, which the case posts until the prompt offers «Cancelar» (in
+    one runner run a single face went unanswered), and end as that face or «Cancelar» (`LAError` codes -1 and -2 in the
+    test build's record), never as a refusal with no prompt, such as a Face ID the simulator cannot ask;
   - `test02EveryStartAsksFaceID` starts the app again: Face ID is asked over the lock screen before any page;
   - `test03AReadRefusedAfterFaceID` passes Face ID while the test build injects `errSecInteractionNotAllowed`, the
     status for a query that would need interaction it may not show, in place of the Keychain's answer to the read that
@@ -232,6 +234,8 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   error code of a refusal, the context the Keychain read's query carried and the status it got, cover lifts
   and what the last one uncovered, session checks answered too late and what the last of them said, left entries
   still waiting, and the process the page runs in, read through WebKit's private `_webProcessIdentifier`),
+  `-FincoUITestPrimeFaceID` (the app asks Face ID once as it opens, for no pairing and with nothing read after it,
+  and draws what that request did),
   `-FincoUITestQR <text>` (what «Escanear el código» reads instead of the camera, when the journey taps the scanner's
   stand-in button),
   `-FincoUITestKeychainRefuses` (the Keychain does not take a new pairing when it is saved),
