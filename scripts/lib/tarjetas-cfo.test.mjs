@@ -30,6 +30,14 @@ const botonesVistos = (html) => [...html.matchAll(/<a class="k-boton" href="([^"
 const lineasDe = (dir) => leerLineas(dir) ?? [];
 const PREGUNTA = "¿Cómo voy con las deudas este mes?";
 const unaVez = (html, re) => (html.match(re) ?? []).length;
+/** Splits the CFO card's thread control into its header (the `<summary>`) and the body the control opens. */
+const hiloDelCfo = (html) => {
+  const m = html.match(/<details class="tj-previas" data-cfo-previas><summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/);
+  assert.ok(m, "the last answer is a control that opens the earlier turns");
+  return { resumen: m[1], abierto: m[2] };
+};
+const textoDe = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
 
 /** The household door over the stand-in model; `arrancadas()` is how many times the stand-in Claude was started. */
 async function puerta(t, { llamadas = ["deuda-total", "proximos-cortes"], modo, extra = "", rolPareja = "escritura" } = {}) {
@@ -194,7 +202,10 @@ test("an earlier turn stays reachable, and the notice says the thread travels wi
   const dos = await p.preguntar({ ...ligas, pregunta: "¿Y los cortes de esta semana?" });
   await dos.fin;
   const despues = await p.tarjetas();
-  assert.match(despues, /<details class="tj-previas" data-cfo-previas><summary>[^]*?Tú: ¿Y los cortes de esta semana\?[^]*?Respuesta de prueba[^]*?<\/summary>[\s\S]*Vueltas anteriores \(1\)[\s\S]*Tú: ¿Cómo voy con las deudas este mes\?/, "the last answer is the control that opens the earlier turns");
+  const hilo = hiloDelCfo(despues);
+  assert.match(textoDe(hilo.resumen), /Tú: ¿Y los cortes de esta semana\? Respuesta de prueba/, "the header holds the last question and its answer");
+  assert.match(textoDe(hilo.abierto), /Vueltas anteriores \(1\).*Tú: ¿Cómo voy con las deudas este mes\?/, "the earlier turn sits inside what the control opens");
+  assert.doesNotMatch(textoDe(hilo.resumen), /Cómo voy con las deudas/, "the earlier turn is not in the always-visible header");
   assert.doesNotMatch(despues, /http-equiv="refresh"/, "the page never reloads itself by a meta tag: the script does it on a clean page only");
   assert.match((await p.mensaje(PREGUNTA)).cuerpo, /data-cfo-hilo[^>]*>[^<]*vueltas anteriores viajan con tu pregunta[^<]*«Cerrar» las borra/);
 });
@@ -236,7 +247,9 @@ test("a question that fails after spending keeps the earlier conversation openab
   const html = await p.tarjetas();
   assert.match(html, /data-cfo="sin-modelo"/);
   assert.match(html, /Qué consultó: tus deudas, tus próximos cortes y pagos\. Gastó 2 sobres[^<]*te quedan 144 de 150 sobres este mes\./, "the spend of the failed run shows beside the guidance");
-  assert.match(html, /<details class="tj-previas" data-cfo-previas><summary>[^]*?Tú: ¿Y los cortes de esta semana\?[^]*?<\/summary>[\s\S]*Vueltas anteriores \(1\)[\s\S]*Tú: ¿Cómo voy con las deudas este mes\?/, "the last kept answer opens the thread the next question will carry");
+  const hiloKept = hiloDelCfo(html);
+  assert.match(textoDe(hiloKept.resumen), /Tú: ¿Y los cortes de esta semana\? Respuesta de prueba/, "the last kept answer is the control");
+  assert.match(textoDe(hiloKept.abierto), /Vueltas anteriores \(1\).*Tú: ¿Cómo voy con las deudas este mes\?/, "it opens the thread the next question will carry");
   assert.match((await p.mensaje(PREGUNTA)).cuerpo, /data-cfo-hilo/);
 });
 
