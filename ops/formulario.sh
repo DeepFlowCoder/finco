@@ -76,15 +76,48 @@ maquina() { tailscale status --self --peers=false 2>/dev/null | awk 'NR==1{print
 # jamás se debe matar como efecto colateral de apagar el formulario.
 # lsof(8) exits 1 both when nobody listens and when the search failed (it then prints a diagnostic), so a probe that did not answer
 # cleanly prints «?»: an occupied port that no check may read as closed or free.
-quien() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; if [ "$rc" -le 1 ] && ! printf '%s\n' "$o" | grep -qv '^[0-9]*$'; then printf '%s' "$o"; else printf '?'; fi; }
+quien() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; if { [ "$rc" = 0 ] || { [ "$rc" = 1 ] && [ -z "$o" ]; }; } && ! printf '%s\n' "$o" | grep -qv '^[0-9]*$'; then printf '%s' "$o"; else printf '?'; fi; }
 
-# Matar por PID DEL LISTENER y después despublicar. Idempotente: se puede correr dos veces.
+# The port is shared by every installation on the Mac, so a listener is this folder's only when it runs from THIS checkout, its
+# executable is node and its command is node (or that executable) followed by this CLI and --etiqueta. Exit 0: ours. 1: another
+# installation's or program's. 2: could not be read.
+esNuestro() {
+  local pid="$1" cwd exe cmd
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 2
+  cwd="$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1)" || return 2
+  [ -n "$cwd" ] || return 2
+  [ "$cwd" = "$(pwd -P)" ] || return 1
+  exe="$(readlink "/proc/$pid/exe" 2>/dev/null || ps -o comm= -p "$pid")" || return 2
+  [ -n "$exe" ] || return 2
+  [ "${exe##*/}" = node ] || return 1
+  cmd="$(ps -ww -o command= -p "$pid")" || return 2
+  case "$cmd" in
+    "node $CLI --etiqueta "*|"$exe $CLI --etiqueta "*) return 0 ;;
+  esac
+  return 1
+}
+
+# Matar por PID DEL LISTENER y después despublicar. Idempotente: se puede correr dos veces. Only this folder's own receiver is
+# signalled, and the Serve rule of the port is removed only while nobody else holds it: the other household's form is not ours.
 cerrar() {
-  local pids; pids="$(quien)"
+  local pids pid dueno propios=""
+  pids="$(quien)"
   if [ "$pids" = "?" ]; then
     echo "NO COMPROBADO: no pude preguntar quién escucha en el puerto $PUERTO; no se señala ni se despublica nada." >&2
     return 1
   fi
+  for pid in $pids; do
+    esNuestro "$pid" && dueno=0 || dueno=$?
+    if [ "$dueno" = 0 ]; then propios="$propios $pid"
+    elif [ "$dueno" = 2 ]; then
+      echo "NO COMPROBADO: no pude identificar quién escucha en el puerto $PUERTO; no se señala ni se despublica nada." >&2
+      return 1
+    else
+      echo "NO SE TOCA: el puerto $PUERTO lo tiene el formulario de otra instalación u otro programa (PID $pid); no se señala ni se despublica." >&2
+      return 1
+    fi
+  done
+  pids="${propios# }"
   if [ -n "$pids" ]; then
     kill $pids 2>/dev/null || true
     # TERM permite que el receptor cancele sus hijos. La espera es corta y acotada: apagar no
@@ -121,6 +154,10 @@ case "${1:-}" in
     resolver_hogar "$@"
     # FAIL-CLOSED: si el puerto ya está ocupado NO se mata a ciegas — podría ser
     # otro proceso del capitán. Se dice quién lo tiene y se para.
+    if [ "$(quien)" = "?" ]; then
+      echo "NO COMPROBADO: no pude preguntar quién escucha en el puerto $PUERTO; no se abre nada."
+      exit 1
+    fi
     if [ -n "$(quien)" ]; then
       echo "el puerto $PUERTO ya está ocupado (PID $(quien))."
       echo "si es un receptor viejo: ops/formulario.sh cerrar"

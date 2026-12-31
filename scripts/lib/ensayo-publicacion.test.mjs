@@ -39,7 +39,7 @@ fecha: 2026-12-17
 Under the hood: 0 changes you don't see.
 `;
 
-const MAC_TEMPORAL = { GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "github-hosted" };
+const MAC_TEMPORAL = { GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "github-hosted", RUNNER_OS: "macOS" };
 
 const puertoLibre = () => new Promise((ok) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 
@@ -90,7 +90,7 @@ async function ensayo({ ajustarNuevo, ajustarPrevio = () => {}, firma = "buena",
 
 // Intent: the captain chose to rehearse the previous signed package only on GitHub's throwaway Mac (review of the two-installation change).
 test("the rehearsal refuses before it opens any package unless it stands on a hosted runner's throwaway Mac", async () => {
-  for (const entorno of [{}, { GITHUB_ACTIONS: "true" }, { GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "self-hosted" }]) {
+  for (const entorno of [{}, { GITHUB_ACTIONS: "true" }, { GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "self-hosted", RUNNER_OS: "macOS" }, { GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "github-hosted", RUNNER_OS: "Linux" }, { GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "github-hosted", RUNNER_OS: "Windows" }]) {
     await assert.rejects(ensayar({ version: "v1.8", sha: "a".repeat(40), nuevo: "/no/existe", previo: "/no/existe", previa: "v1.7", notas: "/no/existe", decir: () => { throw new Error("it started"); }, entornoDeLaMac: entorno }), { paso: "ensayo-fuera-de-la-mac-temporal" });
   }
 });

@@ -4,9 +4,10 @@ PAQUETE="$(cd "$(dirname "$0")/../../.." && pwd -P)"
 . "$PAQUETE/Contents/Resources/preparar.sh"
 [ -f "$USO/ops/app.sh" ] || exit 0
 ESTADO="$(bash "$USO/ops/app.sh" estado 2>/dev/null)"
-# A port that could not be asked about is not a closed app: success here would tell the window it can go on.
+# Only a recognised, positive answer lets the window go on: finco closed now, nobody listening, or a port that checked as another
+# program's. Empty, unreadable or unknown text is not «closed», so the window is told it was not.
 case "$ESTADO" in
   ENCENDIDA*) exec bash "$USO/ops/app.sh" cerrar ;;
-  "NO COMPROBADO"*) exit 1 ;;
+  apagada*|"OCUPADO POR OTRO"*) exit 0 ;;
 esac
-exit 0
+exit 1

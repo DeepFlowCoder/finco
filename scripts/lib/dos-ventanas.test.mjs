@@ -29,10 +29,12 @@ function paquete(tmp) {
   cpSync(join(RAIZ, "instalador/preparar.sh"), join(res, "preparar.sh"));
   cpSync(join(RAIZ, "instalador/servidor.sh"), join(res, "bin", "servidor.sh"));
   symlinkSync(process.execPath, join(res, "bin", "node"));
-  return join(res, "bin", "servidor.sh");
+  mkdirSync(join(res, "programas"));
+  cpSync(join(RAIZ, "instalador/apagar.sh"), join(res, "programas", "apagar"));
+  return { servidor: join(res, "bin", "servidor.sh"), apagar: join(res, "programas", "apagar") };
 }
 
-test("journey: two windows of one Mac keep their own logs and sessions, and closing the second leaves the first working", { timeout: 120_000 }, async (t) => {
+test("journey: two windows of one Mac keep their own logs and sessions; closing the second with the package's own «apagar» and reopening it leaves the first's page and log working", { timeout: 120_000 }, async (t) => {
   const tmp = mkdtempSync(join(tmpdir(), "dos-ventanas-"));
   const registros = join(tmp, "registros"), lista = join(tmp, "mac", "instalaciones.json");
   const usoA = join(tmp, "casa"), usoB = join(tmp, "padres");
@@ -40,7 +42,7 @@ test("journey: two windows of one Mac keep their own logs and sessions, and clos
   for (const d of [usoA, usoB]) mkdirSync(d, { mode: 0o700 });
   registrarInstalacion(lista, { carpeta: usoA, nombre: "Casa", fila: 1 });
   registrarInstalacion(lista, { carpeta: usoB, nombre: "Padres", fila: 2 });
-  const servidor = paquete(tmp);
+  const { servidor, apagar } = paquete(tmp);
   const ventanas = [];
   const entorno = (uso, puerto) => {
     const { NODE_TEST_CONTEXT, FC_LOG, ...base } = process.env;
@@ -51,7 +53,7 @@ test("journey: two windows of one Mac keep their own logs and sessions, and clos
     for (const v of ventanas) { spawnSync("bash", [join(v.uso, "ops", "app.sh"), "cerrar"], { cwd: v.uso, env: entorno(v.uso, v.puerto) }); v.proceso.kill(); }
     rmSync(tmp, { recursive: true, force: true });
   });
-  async function abrir(uso, nombre) {
+  async function intentar(uso, nombre) {
     const puerto = await puertoDeDescarte();
     const salida = join(tmp, `${nombre}.out`), fd = openSync(salida, "w");
     const proceso = spawn("sh", [servidor], { cwd: tmp, env: entorno(uso, puerto), stdio: ["ignore", fd, fd] });
@@ -61,8 +63,12 @@ test("journey: two windows of one Mac keep their own logs and sessions, and clos
     const limite = Date.now() + 60_000;
     let enlace;
     while (!(enlace = /http:\/\/127\.0\.0\.1:\d+\/entrar\?t=[\w-]+/.exec(readFileSync(salida, "utf8"))) && proceso.exitCode === null && Date.now() < limite) await new Promise((r) => setTimeout(r, 200));
-    assert.ok(enlace, `the window gave no link:\n${readFileSync(salida, "utf8")}`);
-    v.enlace = enlace[0];
+    v.enlace = enlace?.[0] ?? null;
+    return v;
+  }
+  async function abrir(uso, nombre) {
+    const v = await intentar(uso, nombre);
+    assert.ok(v.enlace, `the window gave no link:\n${readFileSync(v.salida, "utf8")}`);
     return v;
   }
   const jar = new Map();
@@ -89,13 +95,33 @@ test("journey: two windows of one Mac keep their own logs and sessions, and clos
   assert.equal(await entrar(A), instalacionDe(usoA, { ruta: lista }).cookieApp);
   assert.equal(await entrar(B), instalacionDe(usoB, { ruta: lista }).cookieApp);
   assert.deepEqual([...jar.keys()].sort(), ["sesion", "sesion_2"], "one browser holds both windows' cookies");
+  const titulo = async (v, ruta, cookie = galleta()) => {
+    const r = await fetch(`http://127.0.0.1:${v.puerto}${ruta}`, { headers: { cookie }, redirect: "manual", signal: AbortSignal.timeout(5000) });
+    return { codigo: r.status, titulo: /<title>([^<]*)/.exec(await r.text())?.[1] ?? null };
+  };
   for (const v of [A, B]) {
     assert.equal(await estado(v, ""), 403, "without a session the window answers nothing");
-    assert.notEqual(await estado(v, galleta()), 403, "with both cookies in the jar each window recognizes its own");
+    assert.deepEqual(await titulo(v, "/registro"), { codigo: 200, titulo: "finco · tu registro" }, "with both cookies in the jar each window serves its page");
   }
-  // Closing the second window closes its receiver only.
-  const cierre = spawnSync("bash", [join(usoB, "ops", "app.sh"), "cerrar"], { cwd: usoB, env: entorno(usoB, B.puerto), encoding: "utf8" });
+  const registroDeA = readFileSync(logA, "utf8");
+  // Closing the second window the way the app does it (the package's «apagar») closes its receiver only.
+  const cierre = spawnSync("sh", [apagar], { cwd: tmp, env: entorno(usoB, B.puerto), encoding: "utf8" });
   assert.equal(cierre.status, 0, cierre.stdout + cierre.stderr);
   await assert.rejects(estado(B, galleta()), "the second window's receiver is gone");
-  assert.notEqual(await estado(A, galleta()), 403, "the first window still answers its own session");
+  assert.deepEqual(await titulo(A, "/registro"), { codigo: 200, titulo: "finco · tu registro" }, "the first window still serves its page");
+  assert.equal(readFileSync(logA, "utf8"), registroDeA, "closing the second window left the first window's log as it was");
+  // Reopen it with the same browser jar: its new session replaces only its own cookie and the first window's page and log stay.
+  const B2 = await abrir(usoB, "b2");
+  assert.equal(await entrar(B2), "sesion_2");
+  assert.deepEqual([...jar.keys()].sort(), ["sesion", "sesion_2"]);
+  assert.deepEqual(await titulo(B2, "/registro"), { codigo: 200, titulo: "finco · tu registro" });
+  assert.deepEqual(await titulo(A, "/registro"), { codigo: 200, titulo: "finco · tu registro" });
+  assert.equal(readFileSync(logA, "utf8"), registroDeA, "reopening the second window left the first window's log as it was");
+  // A damaged list never lets a window guess a row: the second window refuses to open and the first goes on.
+  spawnSync("bash", [join(usoB, "ops", "app.sh"), "cerrar"], { cwd: usoB, env: entorno(usoB, B2.puerto) });
+  writeFileSync(lista, "{no es json", { mode: 0o600 });
+  const rota = await intentar(usoB, "b3");
+  assert.equal(rota.enlace, null, "with a damaged list the window opens no link");
+  assert.deepEqual(await titulo(A, "/registro"), { codigo: 200, titulo: "finco · tu registro" }, "the first window answers while the list is damaged");
+  assert.equal(readFileSync(logA, "utf8"), registroDeA);
 });

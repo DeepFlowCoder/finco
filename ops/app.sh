@@ -49,19 +49,23 @@ CLI="scripts/onboarding-formulario.mjs"
 # jamás se debe matar como efecto colateral de apagar la app.
 # lsof(8) exits 1 both when nobody listens and when the search failed (it then prints a diagnostic), so a probe that did not answer
 # cleanly prints «?»: an occupied port that no check may read as closed or free.
-quien() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; if [ "$rc" -le 1 ] && ! printf '%s\n' "$o" | grep -qv '^[0-9]*$'; then printf '%s' "$o"; else printf '?'; fi; }
+quien() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; if { [ "$rc" = 0 ] || { [ "$rc" = 1 ] && [ -z "$o" ]; }; } && ! printf '%s\n' "$o" | grep -qv '^[0-9]*$'; then printf '%s' "$o"; else printf '?'; fi; }
 
 # A port is not ownership. Check the same listener's interpreter, script, mode and installation before every signal.
+# Exit 0: ours. Exit 1: checked and it is another program's. Exit 2: could not be read (the process vanished, lsof or ps failed):
+# an unreadable owner is neither ours to signal nor proof that the app is closed.
 esNuestro() {
   local pid="$1" cwd exe cmd
-  [[ "$pid" =~ ^[1-9][0-9]*$ ]] && [ "$pid" = "$(quien)" ] || return 1
-  cwd="$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')" || return 1
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] && [ "$pid" = "$(quien)" ] || return 2
+  cwd="$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')" || return 2
+  [ -n "$cwd" ] || return 2
   [ "$cwd" = "$(pwd -P)" ] || return 1
   # On Linux `comm` is the main thread's name, which Node renames node-MainThread, so the executable comes from
   # /proc/<pid>/exe; the Mac has no /proc and its `comm` is already the executable's path.
-  exe="$(readlink "/proc/$pid/exe" 2>/dev/null || ps -o comm= -p "$pid")" || return 1
+  exe="$(readlink "/proc/$pid/exe" 2>/dev/null || ps -o comm= -p "$pid")" || return 2
+  [ -n "$exe" ] || return 2
   [ "${exe##*/}" = node ] || return 1
-  cmd="$(ps -ww -o command= -p "$pid")" || return 1
+  cmd="$(ps -ww -o command= -p "$pid")" || return 2
   case "$cmd" in
     "node $CLI --app "*|"$exe $CLI --app "*) return 0 ;;
   esac
@@ -78,7 +82,11 @@ if [ -z "$PUERTO" ]; then
       for p in $(node scripts/instalacion.mjs puertos-app 2>/dev/null); do
         PUERTO="$p"
         pid="$(quien)"
-        if [ "$pid" = "?" ] || { [ -n "$pid" ] && esNuestro "$pid"; }; then break; fi
+        [ "$pid" = "?" ] && break
+        if [ -n "$pid" ]; then
+          esNuestro "$pid" && dueno=0 || dueno=$?
+          [ "$dueno" != 1 ] && break
+        fi
         PUERTO=""
       done ;;
   esac
@@ -119,14 +127,19 @@ ENTRADA="$DIR_ENTRADA/entrada"
 POLL_PID=""
 
 cerrar() {
-  local pid intentos=0
+  local pid intentos=0 dueno
   pid="$(quien)"
   if [ "$pid" = "?" ]; then
     echo "NO COMPROBADO: no pude preguntar quién escucha en el puerto $PUERTO; no se señala ni se cierra nada." >&2
     return 1
   fi
   if [ -n "$pid" ]; then
-    esNuestro "$pid" || { echo "No apago el proceso de otra aplicación." >&2; return 1; }
+    esNuestro "$pid" && dueno=0 || dueno=$?
+    if [ "$dueno" = 2 ]; then
+      echo "NO COMPROBADO: no pude identificar quién escucha en el puerto $PUERTO; no se señala nada." >&2
+      return 1
+    fi
+    [ "$dueno" = 0 ] || { echo "No apago el proceso de otra aplicación." >&2; return 1; }
     kill "$pid" 2>/dev/null || true
     while [ "$(quien)" = "$pid" ] && [ "$intentos" -lt 20 ]; do
       sleep 0.1
@@ -269,12 +282,18 @@ case "${1:-}" in
       exit 1
     elif [ -z "$P" ]; then
       echo "apagada: nadie escucha en el puerto $PUERTO"
-    elif esNuestro "$P"; then
-      echo "ENCENDIDA: puerto $PUERTO, PID $P"
-      echo "  para entrar: sh ops/app.sh abrir"
     else
-      echo "OCUPADO POR OTRO: puerto $PUERTO, PID $P"
-      echo "  no es la app local. No la apagues desde acá."
+      esNuestro "$P" && dueno=0 || dueno=$?
+      if [ "$dueno" = 0 ]; then
+        echo "ENCENDIDA: puerto $PUERTO, PID $P"
+        echo "  para entrar: sh ops/app.sh abrir"
+      elif [ "$dueno" = 1 ]; then
+        echo "OCUPADO POR OTRO: puerto $PUERTO, PID $P"
+        echo "  no es la app local. No la apagues desde acá."
+      else
+        echo "NO COMPROBADO: no pude identificar quién escucha en el puerto $PUERTO"
+        exit 1
+      fi
     fi
     ;;
 

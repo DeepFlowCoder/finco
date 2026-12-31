@@ -58,7 +58,7 @@ async function recorrido({ ajustarNuevo }) {
     const { NODE_TEST_CONTEXT, ...entorno } = process.env;
     const puerto = await puertoDeDescarte();
     const r = spawnSync(process.execPath, [RUNNER, "--version", "v1.8", "--con-ensayo", "--sha", sha, "--nuevo", nuevo, "--previo", previo, "--previa", "v1.7", "--notas", notas, "--capturas", capturas, "--chip", CHIP_DE_ESTA_MAQUINA], {
-      encoding: "utf8", timeout: 540_000, env: { ...entorno, FC_TAILSCALE_CANDIDATES: tailscale.candidato, GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "github-hosted", PUERTO_APP: String(puerto), PATH: `${sust}:${process.env.PATH}` },
+      encoding: "utf8", timeout: 540_000, env: { ...entorno, FC_TAILSCALE_CANDIDATES: tailscale.candidato, GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "github-hosted", RUNNER_OS: "macOS", PUERTO_APP: String(puerto), PATH: `${sust}:${process.env.PATH}` },
     });
     return { estado: r.status, consultasDeTailscale: tailscale.consultas(), salida: `${r.stdout}${r.stderr}`, paginas: existsSync(join(capturas, "html")) ? readdirSync(join(capturas, "html")).filter((f) => f.endsWith(".html")) : [] };
   } finally { rmSync(dir, { recursive: true, force: true }); }

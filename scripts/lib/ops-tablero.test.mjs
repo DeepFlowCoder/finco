@@ -21,6 +21,7 @@ import { puertoDeDescarte } from "../../tests/herramientas/puerto-de-descarte.mj
 import { PUERTO_TABLERO } from "./tablero-siempre.mjs";
 import { leerSesiones, escribirSesiones } from "./sesiones-disco.mjs";
 import { WHOIS_CADA_SEGUNDOS } from "./sesiones-telefono.mjs";
+import { ARCHIVO_PUNTERO, DIR_GENERACIONES } from "./hogar-unidad.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RAIZ = join(HERE, "..", "..");
@@ -82,7 +83,9 @@ test("sintaxis: el envoltorio pone el trap ANTES de publicar, publica DESPUÉS d
   assert.ok(tn > 0 && tn < pub, "sin nombre y cuenta de la tailnet, no se publica nada");
   assert.ok(trap > 0 && term > 0 && trap < pub && term < pub, "publicar sin el trap puesto deja la regla colgante si algo falla");
   assert.ok(listo > 0 && listo < pub, "se publica sólo cuando el listener es el del receptor");
-  assert.match(CODIGO_ENV, /quien\(\) \{ lsof -nP -tiTCP:"\$PUERTO" -sTCP:LISTEN/);
+  // the listener is read only from a clean lsof answer: a partial one (exit 1 with a number, or a diagnostic) names nobody
+  assert.match(CODIGO_ENV, /quien\(\) \{ escuchan \|\| true; \}/);
+  assert.match(CODIGO_ENV, /\{ \[ "\$rc" = 0 \] \|\| \{ \[ "\$rc" = 1 \] && \[ -z "\$o" \]; \}; \} \|\| return 1/);
   assert.match(CODIGO_ENV, /if \[ "\$\(quien\)" = "\$NODO" \]; then LISTO=1/);
   assert.match(CODIGO_ENV, /caffeinate -s -w "\$NODO" &/);
   // closing the access is terminating the session this run started, never a removal by port
@@ -484,6 +487,65 @@ test("EN VIVO: si el receptor CAE (kill -9) la corrida termina y su sesión de s
     assert.doesNotMatch(a.ts(), /serve --http=\d+ off/);
   } finally {
     if (env.exitCode === null) env.kill("SIGKILL");
+    a.limpiar();
+  }
+});
+
+// Intent: the captain chose «cerrar solo el acceso que finco abrió en esa sesión»; the unlock path ends the receiver on purpose, so the
+// run must close its own access and the next start publish again for a phone that is already paired.
+// Limit: the supervisor is this test (launchd restarts the wrapper) and Tailscale is the stand-in of the suite; no real launchd or Serve.
+test("EN VIVO: un teléfono ya emparejado ve «cerrado» (503) y, al desbloquear el hogar, la corrida cierra su sesión de serve, se relanza y la misma cookie entra", async () => {
+  const a = await arnes();
+  const raiz = a.env.FC_RAIZ;
+  let ventana = null, actual = null;
+  const lanzar = () => {
+    const proceso = spawn("bash", [ENVOLTORIO], { env: a.env });
+    let salida = "";
+    for (const c of [proceso.stdout, proceso.stderr]) c.on("data", (d) => { salida += d; });
+    const corrida = { proceso, salida: () => salida, fin: new Promise((r) => proceso.on("exit", (codigo) => r(codigo))) };
+    actual = corrida;
+    return corrida;
+  };
+  const publicada = async (c) => {
+    for (let i = 0; i < 100 && !/publicado en la tailnet/.test(c.salida()); i++) await dormir(100);
+    assert.ok(existsSync(a.stubs.pub) && /publicado en la tailnet/.test(c.salida()), `no llegó a publicar:\n${c.salida()}`);
+  };
+  const pedir = (token) => curl(`${a.base}/`, [...TN(a), ...DESDE("100.64.0.2"), "-H", `Cookie: tablero_sesion=${token}`]);
+  try {
+    const primera = lanzar();
+    await publicada(primera);
+    ventana = await abrirVentana(a);
+    assert.ok(ventana.codigo, ventana.salida());
+    const entra = curl(`${a.base}/codigo`, [...TN(a), ...DESDE("100.64.0.2"), ...ORIGEN(a), "--data", `codigo=${ventana.codigo}`]);
+    assert.equal(entra.codigo, 303, entra.texto);
+    const token = (/set-cookie: tablero_sesion=([^;\r\n]+)/i.exec(entra.texto) || [])[1];
+    assert.equal(pedir(token).codigo, 200, "the paired phone enters while the household is open");
+    primera.proceso.kill("SIGTERM");
+    await primera.fin;
+    // The household closes (its volume is no longer mounted) and the board starts again: it answers «cerrado» to the paired phone.
+    const id = "11111111-2222-4333-8444-555555555555";
+    writeFileSync(join(raiz, ARCHIVO_PUNTERO), `${id}\n`);
+    mkdirSync(join(raiz, DIR_GENERACIONES, id), { recursive: true });
+    const cerrada = lanzar();
+    await publicada(cerrada);
+    const antes = pedir(token);
+    assert.equal(antes.codigo, 503, antes.texto);
+    assert.match(antes.texto, /hogar cerrado/);
+    // Unlocking ends the closed receiver on purpose: the run ends its own access session and does not remove anything by port.
+    for (const d of ["data", "config", "output"]) mkdirSync(join(raiz, DIR_GENERACIONES, id, d), { recursive: true });
+    assert.equal(await Promise.race([cerrada.fin, dormir(20000).then(() => "colgado")]), 1, cerrada.salida());
+    assert.ok(!existsSync(a.stubs.pub), "the first run's access session ended with it");
+    assert.doesNotMatch(a.ts(), /serve --http=\d+ off/);
+    // The supervisor starts it again: the board answers the same cookie, with no new pairing.
+    const segunda = lanzar();
+    await publicada(segunda);
+    const despues = pedir(token);
+    assert.equal(despues.codigo, 200, despues.texto);
+    assert.doesNotMatch(despues.texto, /hogar cerrado/);
+  } finally {
+    ventana?.matar();
+    // A graceful stop: its own children (receiver and access session) end with it and no pipe stays open behind the run.
+    if (actual?.proceso.exitCode === null) { actual.proceso.kill("SIGTERM"); await actual.fin; }
     a.limpiar();
   }
 });

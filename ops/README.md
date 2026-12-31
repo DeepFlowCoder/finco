@@ -879,10 +879,11 @@ entrada de Funnel. `apagar` deja el plist: vuelve al iniciar sesión (`desinstal
 **The board's access and a crash.** The board is one per Mac, so its Serve access on port 8095 is shared by every installation, and Serve
 does not say who made a rule. The wrapper therefore opens the access as a foreground `tailscale serve` session (no `--bg`) that it
 starts and ends itself: a stop, a crash of the receiver or an unlock that makes the receiver exit ends the run, and Serve closes the
-session's access with its process. Nothing is ever removed by port. A rule that exists at start-up, whoever put it there (an older
-version's, for instance), blocks the start until a person removes it with `tailscale serve --http=8095 off`; `estado` and `apagar`
-report it as kept and unattributed, and «NO COMPROBADO» when the port could not be asked about (`lsof` exits 1 both for an empty port
-and for a failed search).
+session's access with its process. Nothing is ever removed by port. A rule that exists at start-up is kept, and nobody can tell whose it
+is (an older version's, another installation's), so the start is refused and `estado` and `apagar` report it as kept and unattributed.
+Only if you recognise it as the old publication of this very board, remove it yourself with `tailscale serve --http=8095 off`; until
+then finco leaves it alone. `estado` and `apagar` say «NO COMPROBADO» when the port could not be asked about (`lsof` exits 1 both for an
+empty port and for a failed search).
 
 **Enrolar** es un acto en dos máquinas: en la Mac, `enrolar` imprime un código que vale 2 minutos
 y UNA vez; en el teléfono, abres la URL que dio `instalar` y lo tecleas. La Mac dice

@@ -1,60 +1,128 @@
 // Intent: lsof(8) exits 1 both for «nobody listens» and for a failed search, so a port that could not be asked about is «NO COMPROBADO»:
-// no shell script signals a process, takes a Serve rule down or tells the window the app is closed on that answer (review of the
-// two-installation change).
+// no shell script signals a process, takes a Serve rule down or tells the window the app is closed on that answer, and the shared
+// form port is never closed from an installation that does not own its listener (review of the two-installation change).
+// Every child runs with its own household, installation list and temporary folder, and with invented data only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const RAIZ = join(import.meta.dirname, "..", "..");
 const NO_COMPROBADO = /NO COMPROBADO/;
 
-function entorno(t) {
+/**
+ * `respuesta` is what the stand-in lsof says to the listener search: "diagnostico" (exit 1 with a warning), "parcial" (exit 1 with the
+ * disposable process's number and no diagnostic), "ajeno" (a clean answer naming that process, whose folder is not this checkout) or
+ * "ilegible" (a clean answer whose process folder cannot be read).
+ */
+function entorno(t, respuesta) {
   const dir = mkdtempSync(join(tmpdir(), "no-comprobado-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
   const bin = join(dir, "bin"), registro = join(dir, "llamadas");
-  mkdirSync(bin);
+  mkdirSync(bin); mkdirSync(join(dir, "hogar"));
+  // A real, disposable process: a script that wrongly signals the listener is seen by whether it is still alive.
+  const proceso = spawn("sleep", ["300"], { stdio: "ignore" });
+  t.after(() => { proceso.kill("SIGKILL"); rmSync(dir, { recursive: true, force: true }); });
   const programa = (n, cuerpo) => { writeFileSync(join(bin, n), `#!/bin/sh\necho "${n} $*" >> '${registro}'\n${cuerpo}\n`); chmodSync(join(bin, n), 0o755); };
-  programa("lsof", "echo 'lsof: WARNING: can not search the sockets' >&2; exit 1");
+  const busqueda = {
+    diagnostico: "echo 'lsof: WARNING: can not search the sockets' >&2; exit 1",
+    parcial: `echo ${proceso.pid}; exit 1`,
+    ajeno: `echo ${proceso.pid}`,
+    ilegible: `echo ${proceso.pid}`,
+  }[respuesta];
+  // A partial answer names a process that does sit in this checkout: only the answer's own exit status can keep it from being taken for the listener.
+  const carpeta = { ajeno: `echo 'n${dir}/otra-instalacion'; exit 0`, parcial: `echo 'n${realpathSync(RAIZ)}'; exit 0`, ilegible: "exit 1" }[respuesta] ?? "exit 1";
+  programa("lsof", `case "$*" in *"-d cwd"*) ${carpeta} ;; esac\n${busqueda}`);
   programa("tailscale", "exit 0");
-  programa("kill", "exit 0");
   const llamadas = () => { try { return readFileSync(registro, "utf8"); } catch { return ""; } };
-  const correr = (guion, ...args) => spawnSync("bash", [guion, ...args], { cwd: RAIZ, encoding: "utf8", timeout: 60000, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
-  return { dir, correr, llamadas };
+  const vivo = () => { try { process.kill(proceso.pid, 0); return true; } catch { return false; } };
+  const env = {
+    ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: dir, TMPDIR: dir,
+    FC_HOGAR_RAIZ: join(dir, "hogar"), FC_LISTA_INSTALACIONES: join(dir, "lista.json"),
+  };
+  const correr = (guion, ...args) => spawnSync("bash", [guion, ...args], { cwd: RAIZ, encoding: "utf8", timeout: 60000, env });
+  return { dir, correr, llamadas, vivo };
 }
 
-test("ops/app.sh: estado and cerrar say «no comprobado» and signal nothing when lsof cannot answer", (t) => {
-  const e = entorno(t);
+const tailscaleOff = /^tailscale serve .*off/m;
+
+test("ops/app.sh: estado and cerrar say «no comprobado» and signal nothing when lsof cannot answer cleanly", (t) => {
+  for (const respuesta of ["diagnostico", "parcial"]) {
+    const e = entorno(t, respuesta);
+    const estado = e.correr(join(RAIZ, "ops/app.sh"), "estado");
+    assert.equal(estado.status, 1, respuesta);
+    assert.match(estado.stdout, /^NO COMPROBADO/);
+    assert.doesNotMatch(estado.stdout, /OCUPADO POR OTRO|apagada|ENCENDIDA/);
+    const cerrar = e.correr(join(RAIZ, "ops/app.sh"), "cerrar");
+    assert.equal(cerrar.status, 1);
+    assert.match(cerrar.stderr + cerrar.stdout, NO_COMPROBADO);
+    assert.ok(e.vivo(), `the listener survived the ${respuesta} answer`);
+  }
+});
+
+test("ops/app.sh: an owner that cannot be read is «no comprobado», never «otro» or closed", (t) => {
+  const e = entorno(t, "ilegible");
   const estado = e.correr(join(RAIZ, "ops/app.sh"), "estado");
   assert.equal(estado.status, 1);
   assert.match(estado.stdout, /^NO COMPROBADO/);
-  assert.doesNotMatch(estado.stdout, /OCUPADO POR OTRO|apagada/);
   const cerrar = e.correr(join(RAIZ, "ops/app.sh"), "cerrar");
   assert.equal(cerrar.status, 1);
-  assert.match(cerrar.stderr + cerrar.stdout, NO_COMPROBADO);
-  assert.doesNotMatch(e.llamadas(), /^kill /m);
+  assert.match(cerrar.stderr, NO_COMPROBADO);
+  assert.ok(e.vivo());
 });
 
-test("ops/formulario.sh cerrar neither signals nor takes the Serve rule down when lsof cannot answer", (t) => {
-  const e = entorno(t);
+test("ops/formulario.sh cerrar neither signals nor takes the Serve rule down when lsof cannot answer cleanly", (t) => {
+  for (const respuesta of ["diagnostico", "parcial"]) {
+    const e = entorno(t, respuesta);
+    const r = e.correr(join(RAIZ, "ops/formulario.sh"), "cerrar");
+    assert.notEqual(r.status, 0, respuesta);
+    assert.match(r.stderr + r.stdout, NO_COMPROBADO);
+    assert.doesNotMatch(e.llamadas(), tailscaleOff);
+    assert.ok(e.vivo(), `the listener survived the ${respuesta} answer`);
+    const estado = e.correr(join(RAIZ, "ops/formulario.sh"), "estado");
+    assert.match(estado.stdout, NO_COMPROBADO);
+    assert.doesNotMatch(estado.stdout, /ENCENDIDO/);
+  }
+});
+
+test("ops/formulario.sh cerrar leaves another installation's form running and published (port 8099 is shared)", (t) => {
+  const e = entorno(t, "ajeno");
   const r = e.correr(join(RAIZ, "ops/formulario.sh"), "cerrar");
-  assert.notEqual(r.status, 0);
-  assert.match(r.stderr + r.stdout, NO_COMPROBADO);
-  assert.doesNotMatch(e.llamadas(), /^(kill|tailscale) /m);
-  const estado = e.correr(join(RAIZ, "ops/formulario.sh"), "estado");
-  assert.match(estado.stdout, NO_COMPROBADO);
-  assert.doesNotMatch(estado.stdout, /ENCENDIDO/);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /NO SE TOCA/);
+  assert.doesNotMatch(e.llamadas(), tailscaleOff);
+  assert.ok(e.vivo(), "the other installation's receiver was not signalled");
 });
 
-test("the package's «apagar» fails, closing nothing, when the app's port cannot be asked about", (t) => {
-  const e = entorno(t);
-  const paquete = join(e.dir, "finco.app");
-  mkdirSync(join(paquete, "Contents/Resources/programas"), { recursive: true });
-  writeFileSync(join(paquete, "Contents/Resources/preparar.sh"), `USO='${RAIZ}'\n`);
-  copyFileSync(join(RAIZ, "instalador/apagar.sh"), join(paquete, "Contents/Resources/programas/apagar"));
-  const r = e.correr(join(paquete, "Contents/Resources/programas/apagar"));
+test("ops/hogar.sh instalar keeps a loaded service loaded when lsof cannot say who listens", (t) => {
+  const e = entorno(t, "parcial");
+  const lista = join(e.dir, "bin");
+  for (const [n, c] of [["launchctl", "exit 0"], ["caffeinate", "exit 0"]]) { writeFileSync(join(lista, n), `#!/bin/sh\necho "${n} $*" >> '${join(e.dir, "llamadas")}'\n${c}\n`); chmodSync(join(lista, n), 0o755); }
+  const r = e.correr(join(RAIZ, "ops/hogar.sh"), "instalar");
   assert.equal(r.status, 1);
-  assert.doesNotMatch(e.llamadas(), /^kill /m);
+  assert.match(r.stdout, /no pude comprobar quién escucha/);
+  assert.doesNotMatch(e.llamadas(), /^launchctl (bootout|bootstrap)/m);
+  assert.ok(e.vivo());
+});
+
+function paquete(e) {
+  const p = join(e.dir, "finco.app");
+  mkdirSync(join(p, "Contents/Resources/programas"), { recursive: true });
+  writeFileSync(join(p, "Contents/Resources/preparar.sh"), `USO='${RAIZ}'\n`);
+  copyFileSync(join(RAIZ, "instalador/apagar.sh"), join(p, "Contents/Resources/programas/apagar"));
+  return join(p, "Contents/Resources/programas/apagar");
+}
+
+test("the package's «apagar» fails, closing nothing, unless the app's state is a recognised positive answer", (t) => {
+  for (const respuesta of ["diagnostico", "parcial", "ilegible"]) {
+    const e = entorno(t, respuesta);
+    const r = e.correr(paquete(e));
+    assert.equal(r.status, 1, respuesta);
+    assert.ok(e.vivo());
+  }
+  // A port that checked as another program's is a closed finco: the close stays idempotent.
+  const ajeno = entorno(t, "ajeno");
+  assert.equal(ajeno.correr(paquete(ajeno)).status, 0);
+  assert.ok(ajeno.vivo());
 });

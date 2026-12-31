@@ -71,8 +71,8 @@ export function ejecutar(bin, args, { input, ...opciones } = {}) {
 // A signed previous package predates the rehearsal flag and asks the system's launchd on its own, whatever HOME says, so it is opened only
 // on the throwaway Mac a hosted GitHub runner gives each run; `entornoDeLaMac` is a parameter so a test can state which Mac it stands on.
 export function exigirMacTemporal(entornoDeLaMac = process.env) {
-  if (entornoDeLaMac.GITHUB_ACTIONS !== "true" || entornoDeLaMac.RUNNER_ENVIRONMENT !== "github-hosted") {
-    falla("ensayo-fuera-de-la-mac-temporal", "the previous package is rehearsed only on a throwaway Mac of a hosted GitHub runner, never on a person's Mac");
+  if (entornoDeLaMac.GITHUB_ACTIONS !== "true" || entornoDeLaMac.RUNNER_ENVIRONMENT !== "github-hosted" || entornoDeLaMac.RUNNER_OS !== "macOS") {
+    falla("ensayo-fuera-de-la-mac-temporal", "the previous package is rehearsed only on the throwaway Mac of a hosted GitHub runner (macOS), never on a person's Mac");
   }
 }
 

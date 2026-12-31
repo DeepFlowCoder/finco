@@ -53,7 +53,7 @@ CLI="scripts/tablero-telefono.mjs"
 # Sólo el LISTENER: una conexión del navegador al mismo puerto no es el proceso que buscamos.
 # lsof(8) exits 1 both when nobody listens and when the search failed (it then prints a diagnostic), so a probe that did not answer
 # cleanly prints «?»: an occupied port that no check may read as closed or free.
-quien() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; if [ "$rc" -le 1 ] && ! printf '%s\n' "$o" | grep -qv '^[0-9]*$'; then printf '%s' "$o"; else printf '?'; fi; }
+quien() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; if { [ "$rc" = 0 ] || { [ "$rc" = 1 ] && [ -z "$o" ]; }; } && ! printf '%s\n' "$o" | grep -qv '^[0-9]*$'; then printf '%s' "$o"; else printf '?'; fi; }
 
 # The working folder of a process, from lsof on the Mac and /proc where there is one.
 cwd_de() { lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1 | grep . || readlink "/proc/$1/cwd" 2>/dev/null; }
@@ -168,6 +168,10 @@ case "${1:-}" in
       exit 1
     fi
     NOMBRE="${DATOS%%$'\t'*}"
+    if [ "$(quien)" = "?" ]; then
+      echo "NO SE INSTALA: no pude comprobar quién escucha en el puerto $PUERTO." >&2
+      exit 1
+    fi
     if [ -n "$(quien)" ]; then
       echo "NO SE INSTALA: el puerto $PUERTO lo tiene OTRO proceso (PID $(quien))." >&2
       echo "  mira quién es con: ps -o command= -p $(quien)" >&2

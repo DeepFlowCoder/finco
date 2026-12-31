@@ -20,10 +20,10 @@ resolver() {
 }
 # lsof(8) exits 1 both when nobody listens and when the search failed (it then prints a diagnostic), so a probe that did not answer
 # cleanly prints «?»: an occupied port that no check may read as closed or free.
-quien() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; if [ "$rc" -le 1 ] && ! printf '%s\n' "$o" | grep -qv '^[0-9]*$'; then printf '%s' "$o"; else printf '?'; fi; }
+quien() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; if { [ "$rc" = 0 ] || { [ "$rc" = 1 ] && [ -z "$o" ]; }; } && ! printf '%s\n' "$o" | grep -qv '^[0-9]*$'; then printf '%s' "$o"; else printf '?'; fi; }
 # A failed probe is not an empty port: lsof(8) exits 1 both when nobody listens and when it could not search, so only exit 1 with no
 # output at all is «nobody»; any text besides process numbers is a diagnostic and means «could not ask».
-escuchan() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; [ "$rc" -le 1 ] || return 1; ! printf '%s\n' "$o" | grep -qv '^[0-9]*$' || return 1; printf '%s' "$o"; }
+escuchan() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; { [ "$rc" = 0 ] || { [ "$rc" = 1 ] && [ -z "$o" ]; }; } || return 1; ! printf '%s\n' "$o" | grep -qv '^[0-9]*$' || return 1; printf '%s' "$o"; }
 nadie_escucha() { local L; L="$(escuchan)" && [ -z "$L" ]; }
 # The working folder of a process, from lsof on the Mac and /proc where there is one.
 cwd_de() { lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1 | grep . || readlink "/proc/$1/cwd" 2>/dev/null; }
@@ -83,6 +83,8 @@ case "${1:-}" in instalar|enrolar|estado|apagar|desinstalar) resolver ;; esac
 case "${1:-}" in
   instalar)
     [ "$#" = 1 ] || exit 2
+    # Before unloading anything: a probe that did not answer cleanly leaves the service loaded and says nothing about who listens.
+    [ "$(quien)" != "?" ] || { echo "hogar: no pude comprobar quién escucha en el puerto $PUERTO; no se descarga ni se instala"; exit 1; }
     # Cada negativa se dice en palabras: «Aparatos» muestra estas líneas tal cual a quien no usa la terminal.
     ERR="$(node scripts/hogar.mjs comprobar --dir "$DIR" --datos "$BASE/data" 2>&1 >/dev/null)" || {
       case "$ERR" in

@@ -41,10 +41,11 @@ COBERTURA=()
 sello() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 decir() { echo "$(sello) tablero-siempre: $*"; }
 # Sólo el LISTENER del puerto (una conexión del navegador no es el proceso).
-quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
 # A failed probe is not an empty port: lsof(8) exits 1 both when nobody listens and when it could not search, so only exit 1 with no
 # output at all is «nobody»; any text besides process numbers is a diagnostic and means «could not ask».
-escuchan() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; [ "$rc" -le 1 ] || return 1; ! printf '%s\n' "$o" | grep -qv '^[0-9]*$' || return 1; printf '%s' "$o"; }
+escuchan() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; { [ "$rc" = 0 ] || { [ "$rc" = 1 ] && [ -z "$o" ]; }; } || return 1; ! printf '%s\n' "$o" | grep -qv '^[0-9]*$' || return 1; printf '%s' "$o"; }
+# A partial answer (exit 1 with a process number, or a diagnostic) names nobody: only a clean answer counts as the listener.
+quien() { escuchan || true; }
 
 # 1 · la tailnet: nombre de la Mac y cuenta del capitán, o nada.
 if ! DATOS="$(tailscale status --json 2>/dev/null | node scripts/tablero-telefono.mjs tailnet)"; then
