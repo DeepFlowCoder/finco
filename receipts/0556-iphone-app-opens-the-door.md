@@ -1,7 +1,7 @@
 ---
 receipt: 0556
 clauses: [SPEC-app-local§hogar]
-code_sha: f88a435 962da94 1a1c032 1908e58 bf16923 ea09937 1b89b34 d7dc0cd ef5c619 28ec420 95149ed 6eee799 847f2a1 56ccded cc9e245 7bb2d1b 72a15f4 f0ff29d e966726 4d3716d 9fdd067 3466e48 c5919d5 3cec97a 3e40afe a9fc3af f480bc5 f8557fc f13a8d8 698f2eb 9fd1820 297cdf3 9f541b9 ec07f30 11f5a49 2695243 6501b04 3aceb52 b8c9baf a067a85 f120d9a 5c6198a 9dd710d ef0025d 591f5af d7a4581 06d78bc 720761d 9d1fab7 9e508c3 dab2c04 b454221 e5ea6e7 7977c0e 5056502 b3c3877 5f98c1b 3abf625 38da682 253dfe4
+code_sha: f88a435 962da94 1a1c032 1908e58 bf16923 ea09937 1b89b34 d7dc0cd ef5c619 28ec420 95149ed 6eee799 847f2a1 56ccded cc9e245 7bb2d1b 72a15f4 f0ff29d e966726 4d3716d 9fdd067 3466e48 c5919d5 3cec97a 3e40afe a9fc3af f480bc5 f8557fc f13a8d8 698f2eb 9fd1820 297cdf3 9f541b9 ec07f30 11f5a49 2695243 6501b04 3aceb52 b8c9baf a067a85 f120d9a 5c6198a 9dd710d ef0025d 591f5af d7a4581 06d78bc 720761d 9d1fab7 9e508c3 dab2c04 b454221 e5ea6e7 7977c0e 5056502 b3c3877 5f98c1b 3abf625 38da682 253dfe4 f4def19 192ba12
 verifier: code
 ---
 
@@ -283,6 +283,15 @@ opens offers «Mandar estado», and the live row keeps the time of day the clock
   took up to 31 seconds, and at most about 3 once it left. 38da682 gives the waits on the entry page and on the door's
   answer to «Entrar» in the steps that pair one bound of 120 seconds, and 253dfe4 gives it to every other wait on that
   page and that answer, from the stand-in seeing it to the notice and Face ID that follow; neither changes a check.
+- The seventh run on the runner, at 8be48ed, passed thirteen of its fourteen cases after FincoCore's 39 tests and the
+  test build, among them `test10ASessionThisIPhoneCannotKeep` and `test11AnEntrarLeftBeforeItsAnswer` with the bounds
+  of 253dfe4. In `test01PairWithTheQR` Face ID was asked about a second after «Entrar», no prompt came over the app in
+  the 30 seconds the case waits for it, and the request ended with -1000 with no face posted; «Abrir con Face ID» then
+  showed its prompt and a matching face opened «Tus tarjetas», and every later request of the run showed its prompt.
+  The fifth run's -1000 came on the same request, the first since the simulator booted, so its early face is not shown
+  to be the cause. f4def19 has the simulator answer one Face ID request, in a launch that pairs nothing, before that
+  case asks its own, and 192ba12 keeps the simulator's log of its Face ID services in the run's artifact; neither
+  changes a check.
 - Each run on the runner is named by its head's id after the branch was last brought up to date with a newer `main`;
   the pull request's checks show the ids pushed then: f8ab969 for d51d1ea, 07fc213 for 7ce1ee3, 9697ce1 for ddc9530,
   837c126 for 820d2b5 and 09b0a01 for 2612bef.
