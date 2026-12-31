@@ -903,3 +903,13 @@ unify recovery with the household's own layer; waiting for a next save was a con
 - Before the restore point moves, the source and the destination are checked to hold no link on their way from the installation.
 - When an earlier import is closed but its folder cannot be removed, the answer says the closing happened and the leftover remains, and the new import does not start.
 - While an import's closing is pending, the window offers no version change that could restart finco.
+
+## FC-Entry 142 — the shared book: the old record is checked as the import's own, the point as a point, and an abort decides like the retry
+
+**Amends:** FC-Entry 141. Where they differ, this entry rules.
+
+- «The source brought no ledger» is read from the import's own record only when it is an ordinary, bounded file of the new generation with the shape the import writes; a ledger that exists now, such as the empty one finco opens a household with, does not veto it.
+- A restore point found for a journal that did not name it is verified where it sits before its id is written to the journal.
+- An import that aborts removes the generation it built only while the pointer is the previous household, the same classification the retry uses; any other pointer keeps both generations and the journal.
+- When an earlier import's own folder cannot be removed, the answer says whether that import was completed, undone, or had changed nothing, and the new import does not start.
+- While an import's closing is pending the go-back is shown unavailable and the install offer asks nothing; quitting stays possible.

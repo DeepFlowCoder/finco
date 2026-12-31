@@ -637,7 +637,8 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     /// `objetivo` es la versión que la página mostraba al hacer clic: si la oferta que la ventana tiene ya es otra,
     /// no se confirma nada (la persona vio una cosa y se instalaría otra).
     func instalarOferta(objetivo: String? = nil) {
-        guard !cambiandoVersion else { return }
+        // No question is asked for a change that `cambiarVersion` would then ignore.
+        guard !cambiandoVersion, !cierreDeImportacionPendiente else { return }
         if buscando { avisar("Estoy leyendo la fuente de versiones. Inténtalo en un momento."); return }
         guard let o = oferta, o.lista, let version = o.version else {
             avisar("No hay una versión lista. Elige «Buscar versión nueva» en el menú de finco."); return
@@ -649,6 +650,11 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         preguntar("¿Instalar \(version)?", Versiones.textoDeInstalar(), "Instalar") { [weak self] si in
             if si { self?.cambiarVersion(["instalar", version], version: version, volver: false) }
         }
+    }
+
+    /// While an import's closing is pending the go-back is shown unavailable rather than offered and ignored; quitting stays available.
+    @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        item.action == #selector(volverDesdeMenu) ? !cierreDeImportacionPendiente : true
     }
 
     /// «Volver a la versión anterior…» in finco's menu. It works with the server down: it reads the version record from disk

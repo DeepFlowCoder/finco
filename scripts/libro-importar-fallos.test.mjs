@@ -11,7 +11,9 @@ import { exportarDatos } from "./lib/datos-exportar.mjs";
 import { abrirZip } from "./lib/datos-zip.mjs";
 import { importarDatos, inspeccionarOrigen } from "./lib/datos-importar.mjs";
 import { falloDatos } from "./lib/datos-hogar.mjs";
-import { leerPuntero } from "./lib/hogar-unidad.mjs";
+import { cambiarPuntero, leerPuntero } from "./lib/hogar-unidad.mjs";
+import { openLedger, migrate } from "./lib/ledger.mjs";
+import { MIGRACIONES_DEL_CODIGO } from "./lib/guardia-esquema.mjs";
 import { claveDeRecurso, inventarioDeCandados, recursoDelHogar, tomarCandados } from "./lib/candado-escritura.mjs";
 import { contextoDelHogar as contexto } from "./lib/libro-disco.mjs";
 import { verificarPunto } from "./lib/restauracion-disco.mjs";
@@ -702,9 +704,24 @@ test("a generation swapped for a link while an import is aborting is not followe
   } finally { chmodSync(fuera, 0o755); chmodSync(join(fuera, "interior"), 0o755); }
 });
 
-test("a journal without the point, whose source brought no ledger by its own record, finishes; one whose ledger merely cannot be found keeps both households", async () => {
-  for (const sinLibroDeOrigen of [false, true]) {
+test("a journal without the point finishes when the source really brought no ledger, even after finco opened it with an empty one; a record that is not the import's own, or a ledger merely missing, keeps both households", async () => {
+  // Each case: what the new generation holds when the old journal is found.
+  const casos = [
+    { nombre: "origin without ledger, finco later created an empty one", sinLibro: true, vacio: true, retira: true },
+    { nombre: "origin without ledger, nothing created since", sinLibro: true, retira: true },
+    { nombre: "origin with a ledger that is not found any more", sinLibro: false, retira: false },
+    { nombre: "origin without ledger but a record that is a link", sinLibro: true, enlace: true, retira: false },
+    { nombre: "origin without ledger but a record of another shape", sinLibro: true, forma: true, retira: false },
+  ];
+  for (const c of casos) {
     const origen = casaConGasto({ concepto: "Importado inventado" });
+    // A source that is a plain Finanzas household with no ledger at all.
+    if (c.sinLibro) {
+      for (const r of ["data/base_datos", "data/libro"]) rmSync(join(origen.dir, r), { recursive: true, force: true });
+      writeFileSync(join(origen.dir, "config/tipo-hogar.json"), `${JSON.stringify({ tipo: "finanzas" })}\n`);
+      mkdirSync(join(origen.dir, "data/documentos"), { recursive: true });
+      writeFileSync(join(origen.dir, "data/documentos/nota.json"), "{}\n");
+    }
     const b = casaConGasto({ unidad: true });
     const vista = inspeccionarOrigen({ origen: origen.dir, raiz: b.dir });
     const anterior = leerPuntero(b.dir);
@@ -715,21 +732,42 @@ test("a journal without the point, whose source brought no ledger by its own rec
     writeFileSync(join(prep, "diario.json"), `${JSON.stringify(antiguo)}\n`);
     rmSync(join(prep, "punto"), { recursive: true, force: true });
     const generacion = join(b.dir, "hogares", diario.nueva);
+    const ruta = join(generacion, "data/ultima-importacion.json");
     rmSync(join(generacion, "data/base_datos"), { recursive: true, force: true });
-    if (sinLibroDeOrigen) {
-      const ruta = join(generacion, "data/ultima-importacion.json");
-      const registro = JSON.parse(readFileSync(ruta, "utf8"));
-      registro.falta = [...registro.falta, "El origen no trae un libro: finco abre con uno vacío."];
-      writeFileSync(ruta, JSON.stringify(registro));
-    }
+    if (c.vacio) { mkdirSync(join(generacion, "data/base_datos"), { recursive: true }); const db = openLedger(join(generacion, "data/base_datos/ledger.sqlite")); migrate(db, MIGRACIONES_DEL_CODIGO); db.close(); }
+    if (c.enlace) { const real = join(b.dir, "registro-ajeno.json"); writeFileSync(real, readFileSync(ruta)); rmSync(ruta); fs.symlinkSync(real, ruta); }
+    if (c.forma) writeFileSync(ruta, JSON.stringify({ falta: ["El origen no trae un libro: finco abre con uno vacío."] }));
+    if (!c.sinLibro) { const r = JSON.parse(readFileSync(ruta, "utf8")); assert.ok(!r.falta.some((x) => /no trae un libro/.test(x)), "the import's own record says the source had a ledger"); }
+    else if (!c.forma && !c.enlace) assert.ok(JSON.parse(readFileSync(ruta, "utf8")).falta.some((x) => /no trae un libro/.test(x)), "the import itself wrote that the source had no ledger");
     const otro = casaConGasto({ concepto: "Otro inventado" });
     const r = await importar(otro, b.dir, inspeccionarOrigen({ origen: otro.dir, raiz: b.dir }));
-    if (sinLibroDeOrigen) assert.equal(existsSync(join(b.dir, "hogares", anterior)), false, "the record of the import is evidence that no point was made");
+    if (c.retira) assert.equal(existsSync(join(b.dir, "hogares", anterior)), false, `${c.nombre}: the record of the import is evidence that no point was made`);
     else {
-      assert.match(r?.message ?? "", /quedó a medias/);
-      assert.ok(existsSync(join(b.dir, "hogares", anterior)) && existsSync(generacion), "a ledger that is just not there today proves nothing: both households stay");
+      assert.match(r?.message ?? "", /quedó a medias/, c.nombre);
+      assert.ok(existsSync(join(b.dir, "hogares", anterior)) && existsSync(generacion), `${c.nombre}: both households stay`);
     }
   }
+});
+
+test("a legacy journal's only candidate is verified before it is written as the point: a plain file under that name keeps both households and leaves the journal as it was", async () => {
+  const origen = casaConGasto({ concepto: "Importado inventado" });
+  const b = casaConGasto({ unidad: true });
+  const vista = inspeccionarOrigen({ origen: origen.dir, raiz: b.dir });
+  const anterior = leerPuntero(b.dir);
+  await importar(origen, b.dir, vista, { alCambiar: (paso) => { if (paso === "puntero") throw new Error("falla simulada"); } });
+  const prep = prepDe(b.dir);
+  const { punto, ...antiguo } = JSON.parse(readFileSync(join(prep, "diario.json"), "utf8"));
+  const texto = `${JSON.stringify(antiguo)}\n`;
+  writeFileSync(join(prep, "diario.json"), texto);
+  const carpeta = join(prep, "punto", "data", "restauracion");
+  rmSync(carpeta, { recursive: true, force: true });
+  mkdirSync(carpeta, { recursive: true });
+  writeFileSync(join(carpeta, "no-es-un-punto"), "x");
+  const otro = casaConGasto({ concepto: "Otro inventado" });
+  const r = await importar(otro, b.dir, inspeccionarOrigen({ origen: otro.dir, raiz: b.dir }));
+  assert.match(r?.message ?? "", /quedó a medias/);
+  assert.equal(readFileSync(join(prep, "diario.json"), "utf8"), texto, "no invented id was written to the journal");
+  assert.ok(existsSync(join(b.dir, "hogares", anterior)) && existsSync(join(b.dir, "hogares", antiguo.nueva)), "both households stay");
 });
 
 test("a restore point is not moved through a link at the installation's restore points, and both households stay", async () => {
@@ -767,8 +805,49 @@ test("an earlier import that is closed but whose folder cannot be removed says s
     e = await importar(otro, b.dir, inspeccionarOrigen({ origen: otro.dir, raiz: b.dir }));
   } finally { fs.rmSync = real; syncBuiltinESMExports(); }
   assert.equal(e?.codigo, "datos-limpieza-pendiente", e?.message);
-  assert.match(e.message, /Terminé una importación anterior/);
+  assert.match(e.message, /Terminé una importación anterior: el hogar importado está activo, pero no pude borrar/);
   assert.doesNotMatch(e.message, /No se cambió nada/);
   assert.equal(existsSync(join(b.dir, "hogares", anterior)), false, "the earlier closing did retire the previous household");
   assert.ok(existsSync(prep), "the leftover is on the disk");
+});
+
+test("an earlier import that was undone, whose folder cannot be removed, is not announced as completed: the previous household stays in force", async () => {
+  const origen = casaConGasto({ concepto: "Importado inventado" });
+  const b = casaConGasto({ unidad: true });
+  const vista = inspeccionarOrigen({ origen: origen.dir, raiz: b.dir });
+  const anterior = leerPuntero(b.dir);
+  await sinLimpiarGeneraciones((bloquear) => importar(origen, b.dir, vista, { alCambiar: (paso) => { if (paso === "antes-del-puntero") { bloquear(); throw new Error("falla simulada"); } } }));
+  const prep = prepDe(b.dir);
+  const real = fs.rmSync;
+  fs.rmSync = (ruta, ...resto) => { if (String(ruta) === prep) throw new Error("sin permiso"); return real(ruta, ...resto); };
+  syncBuiltinESMExports();
+  let e;
+  try {
+    const otro = casaConGasto({ concepto: "Otro inventado" });
+    e = await importar(otro, b.dir, inspeccionarOrigen({ origen: otro.dir, raiz: b.dir }));
+  } finally { fs.rmSync = real; syncBuiltinESMExports(); }
+  assert.equal(e?.codigo, "datos-limpieza-pendiente", e?.message);
+  assert.match(e.message, /Deshice una importación anterior que no llegó a activarse: tu hogar sigue como estaba, pero no pude borrar/);
+  assert.doesNotMatch(e.message, /Terminé|está activo|No se cambió nada/);
+  assert.equal(leerPuntero(b.dir), anterior);
+  assert.deepEqual(hogaresDe(b.dir), [anterior], "the undone generation went and this import did not start");
+});
+
+test("an import that aborts while the pointer names neither household keeps both households and the journal, as the retry does", async () => {
+  const origen = casaConGasto({ concepto: "Importado inventado" });
+  const b = casaConGasto({ unidad: true });
+  const vista = inspeccionarOrigen({ origen: origen.dir, raiz: b.dir });
+  const anterior = leerPuntero(b.dir);
+  const ajena = "11111111-1111-4111-8111-111111111111";
+  const e = await importar(origen, b.dir, vista, { alCambiar: (paso) => {
+    if (paso !== "antes-del-puntero") return;
+    cambiarPuntero(b.dir, ajena);
+    throw new Error("falla simulada");
+  } });
+  assert.equal(e?.codigo, "datos-recuperacion-pendiente", e?.message);
+  assert.match(e.message, /No pude confirmar qué hogar quedó activo/);
+  assert.doesNotMatch(e.message, /No se cambió nada|no se reemplazó/);
+  assert.equal(leerPuntero(b.dir), ajena);
+  const diario = JSON.parse(readFileSync(join(prepDe(b.dir), "diario.json"), "utf8"));
+  assert.ok(hogaresDe(b.dir).includes(anterior) && hogaresDe(b.dir).includes(diario.nueva), "both generations stay");
 });

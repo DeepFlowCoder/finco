@@ -603,7 +603,7 @@ Task { @MainActor in
         registro["siguePresente"] = v.web.url?.path == "/registro" && !v.cambiandoVersion
         // A recovery that stays pending, in its two answers of the REAL importer (see importar-a-medias.mjs): the window says the
         // importer's own sentence without «No importé tus datos», stays on the «a medias» page, does not reopen finco, and keeps
-        // not reopening it when the person comes back (focus, Dock click, reload). A failure of any of it ends the run non-zero.
+        // not reopening it when the person comes back (focus, Dock click, reload) or tries to change version. A failure of any of it ends the run non-zero.
         var fallos: [String] = []
         for (caso, clave) in [("activo", "recuperacionActiva"), ("indeterminado", "recuperacionIndeterminada")] {
             // Each case starts as a window that never saw a pending closing, with the server up (the harness's stand-in for a new session).
@@ -623,23 +623,40 @@ Task { @MainActor in
             // The importer's own sentence, as the fake `datos` kept it when it printed it.
             let impreso = (try? Data(contentsOf: URL(fileURLWithPath: entorno["FC_ESTADO_VERSION"]! + "/salida-recuperacion.json"))).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
             let esperado = (impreso?["texto"] as? String) ?? ""
-            var ok = !esperado.isEmpty && avisos().count == antesRA + 1 && aviso == esperado && !aviso.contains("No importé tus datos")
+            // Each case says its own thing: the confirmed activation claims the imported household, the undecided one claims none.
+            let propio = caso == "activo" ? esperado.hasPrefix("El hogar importado está activo") : esperado.hasPrefix("No pude confirmar qué hogar quedó activo.") && !esperado.contains("está activo")
+            var ok = !esperado.isEmpty && propio && avisos().count == antesRA + 1 && aviso == esperado && !aviso.contains("No importé tus datos")
                 && corridasDelCaso == ["sub=inspeccionar servidor-escuchando=si", "sub=importar servidor-escuchando=no"]
             var tras: [[String: Any]] = []
-            // The state after the import and after each way the person comes back: heading, whole detail, server and notices.
+            // The state after the import and after each way the person comes back, taken once and judged together: the action
+            // really dispatched, the heading and the detail exactly, the server still down and no second notice.
             for accion in ["importar", "volver", "dock", "recargar"] {
+                var despachada = true
                 switch accion {
                 case "volver": volver()
-                case "dock": _ = v.applicationShouldHandleReopen(NSApp, hasVisibleWindows: true)
-                case "recargar": _ = pulsar("Recargar")
+                case "dock": despachada = v.applicationShouldHandleReopen(NSApp, hasVisibleWindows: true)
+                case "recargar": despachada = pulsar("Recargar")
                 default: break
                 }
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
-                let pagina = await js("document.body.innerText")
+                let titulo = await js("document.querySelector('main h1')?.textContent ?? ''")
+                let detalle = await js("document.querySelector('main p')?.textContent ?? ''")
                 let caido = !(await vivo(base))
-                tras.append(["accion": accion, "pagina": pagina, "servidorCaido": caido, "avisos": avisos().count - antesRA])
-                ok = ok && caido && pagina.contains("La importación quedó a medias") && pagina.contains(esperado) && !pagina.contains("No importé tus datos") && avisos().count == antesRA + 1
+                let sinOtroAviso = avisos().count == antesRA + 1
+                tras.append(["accion": accion, "despachada": despachada, "titulo": titulo, "detalle": detalle, "servidorCaido": caido, "avisos": avisos().count - antesRA])
+                ok = ok && despachada && caido && sinOtroAviso && titulo == "La importación quedó a medias" && detalle == esperado
             }
+            // Going back a version during the pending closing: the menu item is unavailable, and even forced it starts no change and no server.
+            let cambiosAntes = (try? String(contentsOf: URL(fileURLWithPath: entorno["FC_ESTADO_VERSION"]! + "/cambiar.log"), encoding: .utf8)) ?? ""
+            let itemVolver = items().first(where: { $0.title == "Volver a la versión anterior…" })
+            let noDisponible = itemVolver.map { !v.validateMenuItem($0) } ?? false
+            v.volverDesdeMenu()
+            v.instalarOferta()
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            let cambiosDespues = (try? String(contentsOf: URL(fileURLWithPath: entorno["FC_ESTADO_VERSION"]! + "/cambiar.log"), encoding: .utf8)) ?? ""
+            let caidoTrasVolver = !(await vivo(base))
+            tras.append(["accion": "version", "menuNoDisponible": noDisponible, "cambiosIguales": cambiosAntes == cambiosDespues, "servidorCaido": caidoTrasVolver, "cambiando": v.cambiandoVersion])
+            ok = ok && noDisponible && cambiosAntes == cambiosDespues && caidoTrasVolver && !v.cambiandoVersion
             registro[clave] = ["aviso": aviso, "esperado": esperado, "corridas": corridasDelCaso, "despues": tras] as [String: Any]
             registro[clave + "Bien"] = ok
             if !ok { fallos.append(clave) }
