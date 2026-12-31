@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { chmodSync, mkdtempSync, rmSync, readFileSync, statSync, existsSync, readdirSync, writeFileSync, mkdirSync, copyFileSync, symlinkSync } from "node:fs";
+import { chmodSync, mkdtempSync, renameSync, rmSync, readFileSync, statSync, existsSync, readdirSync, writeFileSync, mkdirSync, copyFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { execFileSync, spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { openLedger, migrate } from "./ledger.mjs";
-import { aplicar, simular, leerLibro, leerAcotado, iniciarLibro } from "./libro-disco.mjs";
+import { aplicar, simular, leerLibro, leerAcotado, iniciarLibro, contextoDelHogar } from "./libro-disco.mjs";
 import { saldos, pagosMinimos } from "./libro-cuentas.mjs";
 import { crearPunto } from "./restauracion-disco.mjs";
 import { restaurarParaVersion } from "./version-restaurar.mjs";
@@ -52,7 +52,7 @@ const fijarTipo = (dirConfig, tipo) => { mkdirSync(dirConfig, { recursive: true 
 function libro({ gente = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "libro-"));
   const rutaLibro = join(dir, "data/base_datos/ledger.sqlite");
-  const ctx = { rutaLibro, dirConfig: join(dir, "config"), dirHogar: join(dir, "data/hogar"), dirDatos: join(dir, "data") };
+  const ctx = contextoDelHogar(dir);
   iniciarLibro(ctx, ADMIN);
   escribirLista(ctx, LISTA);
   let n = 0;
@@ -310,8 +310,9 @@ test("a household of the other kind refuses every act", conLibro((l) => {
 }));
 
 test("the kind: no file is finances; a damaged or unknown file stops instead of passing for finances; starting a book writes the file whole", conLibro((l) => {
-  const vacio = mkdtempSync(join(tmpdir(), "libro-tipo-"));
-  try {
+  const vacio = join(l.ctx.raiz, "config-sin-tipo");
+  mkdirSync(vacio);
+  {
     const c = { ...l.ctx, dirConfig: vacio };
     assert.throws(() => leerLibro(c, ADMIN), { motivo: "hogar-sin-libro" });
     writeFileSync(join(vacio, "tipo-hogar.json"), '{"tipo":"libro-comp');
@@ -321,14 +322,14 @@ test("the kind: no file is finances; a damaged or unknown file stops instead of 
     assert.throws(() => leerLibro(c, ADMIN), { motivo: "tipo-de-hogar-ilegible" });
     const nuevo = mkdtempSync(join(tmpdir(), "libro-nuevo-"));
     try {
-      const n = { rutaLibro: join(nuevo, "data/base_datos/ledger.sqlite"), dirConfig: join(nuevo, "config"), dirHogar: join(nuevo, "data/hogar"), dirDatos: join(nuevo, "data") };
+      const n = contextoDelHogar(nuevo);
       iniciarLibro(n, ADMIN);
       assert.deepEqual(readdirSync(n.dirConfig), ["tipo-hogar.json"], "no temporary file is left");
       assert.equal(statSync(join(n.dirConfig, "tipo-hogar.json")).mode & 0o777, 0o600);
       assert.deepEqual(JSON.parse(readFileSync(join(n.dirConfig, "tipo-hogar.json"), "utf8")), { tipo: "libro-compartido" });
       assert.throws(() => iniciarLibro(n, ADMIN), { motivo: "hogar-ya-existe" }, "a started book is not started again");
     } finally { rmSync(nuevo, { recursive: true, force: true }); }
-  } finally { rmSync(vacio, { recursive: true, force: true }); }
+  }
 }));
 
 test("a receipt travels with its expense: kept by its hash, only when the act is saved, never overwritten", conLibro((l) => {
@@ -473,7 +474,7 @@ test("a refused save leaves the ledger as it was: a household of finances and a 
   try {
     mkdirSync(join(dir, "config")); mkdirSync(join(dir, "data/base_datos"), { recursive: true });
     const rutaLibro = join(dir, "data/base_datos/ledger.sqlite");
-    const ctx = { rutaLibro, dirConfig: join(dir, "config"), dirHogar: join(dir, "data/hogar"), dirDatos: join(dir, "data") };
+    const ctx = contextoDelHogar(dir);
     escribirLista(ctx, LISTA);
     fijarTipo(ctx.dirConfig, "libro-compartido");
     assert.deepEqual(simular(ctx, ADMIN, gastoDe(1, 100)), { ok: false, motivo: "ledger-ausente" });
@@ -546,24 +547,27 @@ test("a receipt folder that is a link to somewhere else keeps the receipt out of
   const fuera = join(l.dir, "fuera"); mkdirSync(fuera);
   mkdirSync(join(l.ctx.dirDatos, "libro"), { mode: 0o700 });
   symlinkSync(fuera, join(l.ctx.dirDatos, "libro/recibos"));
-  assert.throws(() => l.hacer(ADMIN, gastoDe(1, 1000, { recibo_bytes: PDF })), { codigo: "datos-enlace" });
+  const acto = gastoDe(1, 1000, { recibo_bytes: PDF });
+  assert.deepEqual(simular(l.ctx, ADMIN, acto), { ok: false, motivo: "hogar-fuera-de-raiz" });
+  assert.throws(() => aplicar(l.ctx, ADMIN, acto, "0".repeat(64)), { motivo: "hogar-fuera-de-raiz" });
   assert.deepEqual(readdirSync(fuera), []);
   assert.equal(l.sql("SELECT count(*) AS n FROM lc_gasto")[0].n, 0);
 }));
 
-test("a kind file that is a link is not read: a link to a good file is a damaged household, not finances or a shared book", conLibro((l) => {
+test("a kind file that is a link is not read: the household's common check refuses every operation, so a link to a good file is no kind at all", conLibro((l) => {
   const real = join(l.dir, "tipo-real.json");
   writeFileSync(real, JSON.stringify({ tipo: "finanzas" }) + "\n");
   rmSync(join(l.ctx.dirConfig, "tipo-hogar.json"));
   symlinkSync(real, join(l.ctx.dirConfig, "tipo-hogar.json"));
-  assert.deepEqual(simular(l.ctx, ADMIN, { acto: "persona-anadir", nombre: "Dani" }), { ok: false, motivo: "tipo-de-hogar-ilegible" });
+  assert.deepEqual(simular(l.ctx, ADMIN, { acto: "persona-anadir", nombre: "Dani" }), { ok: false, motivo: "hogar-fuera-de-raiz" });
+  assert.throws(() => leerLibro(l.ctx, ADMIN), { motivo: "hogar-fuera-de-raiz" });
 }));
 
 test("a start judges every destination before it creates a folder: a config folder outside the tree and the temp area is refused with nothing made", () => {
   const dir = mkdtempSync(join(tmpdir(), "libro-"));
   // Inside the code tree but not in the temp area, which is the only root while tests run.
   const fuera = join(dirname(fileURLToPath(import.meta.url)), "..", "..", `config-fuera-${process.pid}`);
-  const ctx = { rutaLibro: join(dir, "data/base_datos/ledger.sqlite"), dirConfig: fuera, dirHogar: join(dir, "data/hogar"), dirDatos: join(dir, "data") };
+  const ctx = { ...contextoDelHogar(dir), dirConfig: fuera };
   try {
     assert.throws(() => iniciarLibro(ctx, ADMIN), (e) => e.motivo !== undefined || /confin|arbol|árbol|fuera/i.test(e.message));
     assert.equal(existsSync(fuera), false, "no folder was created outside");
@@ -573,7 +577,7 @@ test("a start judges every destination before it creates a folder: a config fold
 
 test("a start leaves a ledger only when it is whole: what an earlier cut-off start left beside it is cleared and the start finishes", () => {
   const dir = mkdtempSync(join(tmpdir(), "libro-"));
-  const ctx = { rutaLibro: join(dir, "data/base_datos/ledger.sqlite"), dirConfig: join(dir, "config"), dirHogar: join(dir, "data/hogar"), dirDatos: join(dir, "data") };
+  const ctx = contextoDelHogar(dir);
   try {
     mkdirSync(join(dir, "data/base_datos"), { recursive: true });
     writeFileSync(join(dirname(ctx.rutaLibro), ".parcial-iniciando.sqlite"), "a half-built ledger");
@@ -596,7 +600,7 @@ test("UPDATE OR REPLACE never displaces another row: not through a link another 
 }));
 
 test("the household's own write log says who wrote, from which device and by which path, and each household keeps its own", () => {
-  const casa = () => { const dir = mkdtempSync(join(tmpdir(), "libro-")); return { dir, ctx: { rutaLibro: join(dir, "data/base_datos/ledger.sqlite"), dirConfig: join(dir, "config"), dirHogar: join(dir, "data/hogar"), dirDatos: join(dir, "data") } }; };
+  const casa = () => { const dir = mkdtempSync(join(tmpdir(), "libro-")); return { dir, ctx: contextoDelHogar(dir) }; };
   const a = casa(), b = casa();
   const filas = (c) => readFileSync(join(c.ctx.dirDatos, "invocaciones-escritura.log"), "utf8").trim().split("\n").map((x) => JSON.parse(x));
   try {
@@ -617,7 +621,7 @@ test("the household's own write log says who wrote, from which device and by whi
 test("in a household that is a unit the write record stays where the installation keeps its retained entries, not inside the generation", () => {
   const raiz = mkdtempSync(join(tmpdir(), "libro-"));
   const gen = join(raiz, "hogares", "0b6d3c1e-5f2a-4c8e-9a47-1d2e3f405162");
-  const ctx = { rutaLibro: join(gen, "data/base_datos/ledger.sqlite"), dirConfig: join(gen, "config"), dirHogar: join(gen, "data/hogar"), dirDatos: join(gen, "data") };
+  const ctx = contextoDelHogar(raiz);
   try {
     iniciarLibro(ctx, ADMIN);
     const fila = JSON.parse(readFileSync(join(raiz, "data", "invocaciones-escritura.log"), "utf8").trim());
@@ -655,7 +659,7 @@ test("starting again a book that is already started, with its kind file lost, ke
 
 test("a start or a save killed while it held its locks leaves nothing that refuses the retry", () => {
   const dir = mkdtempSync(join(tmpdir(), "libro-"));
-  const ctx = { rutaLibro: join(dir, "data/base_datos/ledger.sqlite"), dirConfig: join(dir, "config"), dirHogar: join(dir, "data/hogar"), dirDatos: join(dir, "data") };
+  const ctx = contextoDelHogar(dir);
   const modulo = new URL("./escritura-real.mjs", import.meta.url).href;
   const matado = () => spawnSync(process.execPath, ["--input-type=module", "-e",
     `import { conEscritura } from ${JSON.stringify(modulo)}; conEscritura([${JSON.stringify(ctx.rutaLibro)}, ${JSON.stringify(join(ctx.dirConfig, "tipo-hogar.json"))}], { db: ${JSON.stringify(ctx.rutaLibro)}, quien: "titular:mac", via: "terminal", acto: "libro-compartido-iniciar", registro: ${JSON.stringify(join(dir, "r.log"))} }, () => process.kill(process.pid, "SIGKILL"));`],
@@ -703,3 +707,69 @@ test("the household export's exclusion rule leaves out `.parcial-*` names, SQLit
   for (const ruta of ["data/base_datos/.parcial-iniciando.sqlite", "data/base_datos/.parcial-iniciando.sqlite-wal", "data/libro/recibos/.parcial-0a1b", "config/.parcial-0a1b", "data/invocaciones-escritura.log"]) assert.equal(excluida(ruta), true, ruta);
   assert.equal(excluida("data/libro/recibos/" + "a".repeat(64) + ".pdf"), false, "a kept receipt does travel");
 });
+
+// Every operation opens the household through one context and checks all its destinations first: the book must not be
+// another household's, and no file the book reads or writes may sit behind a link.
+test("every operation refuses a book that is a link to another household's ledger, and a list folder that is a link, before reading or writing", conLibro((l) => {
+  const otro = libro({ gente: false });
+  try {
+    const acto = gastoDe(1, 1000);
+    const real = l.ctx.rutaLibro, guardado = `${real}.mio`;
+    renameSync(real, guardado);
+    symlinkSync(otro.ctx.rutaLibro, real);
+    const antesOtro = otro.sql("SELECT count(*) AS n FROM lc_historial")[0].n;
+    assert.throws(() => leerLibro(l.ctx, ADMIN), { motivo: "hogar-fuera-de-raiz" });
+    assert.deepEqual(simular(l.ctx, ADMIN, acto), { ok: false, motivo: "hogar-fuera-de-raiz" });
+    assert.throws(() => aplicar(l.ctx, ADMIN, acto, "0".repeat(64)), { motivo: "hogar-fuera-de-raiz" });
+    assert.throws(() => iniciarLibro(l.ctx, ADMIN), { motivo: "hogar-fuera-de-raiz" });
+    assert.equal(otro.sql("SELECT count(*) AS n FROM lc_historial")[0].n, antesOtro, "the other household's book is untouched");
+    rmSync(real); renameSync(guardado, real);
+
+    const lista = l.ctx.dirHogar, aparte = join(l.dir, "lista-aparte");
+    renameSync(lista, aparte);
+    symlinkSync(aparte, lista);
+    assert.throws(() => leerLibro(l.ctx, ADMIN), { motivo: "hogar-fuera-de-raiz" });
+    assert.deepEqual(simular(l.ctx, ADMIN, acto), { ok: false, motivo: "hogar-fuera-de-raiz" });
+    assert.throws(() => aplicar(l.ctx, ADMIN, acto, "0".repeat(64)), { motivo: "hogar-fuera-de-raiz" });
+  } finally { otro.limpiar(); }
+}));
+
+test("a context with no household root, or whose write log lies outside it, is refused by every operation", conLibro((l) => {
+  const sinRaiz = { ...l.ctx, raiz: undefined };
+  assert.throws(() => leerLibro(sinRaiz, ADMIN), { motivo: "hogar-fuera-de-raiz" });
+  assert.throws(() => iniciarLibro(sinRaiz, ADMIN), { motivo: "hogar-fuera-de-raiz" });
+  const otraRaiz = mkdtempSync(join(tmpdir(), "libro-raiz-"));
+  try { assert.throws(() => leerLibro({ ...l.ctx, raiz: otraRaiz }, ADMIN), { motivo: "hogar-fuera-de-raiz" }); } finally { rmSync(otraRaiz, { recursive: true, force: true }); }
+}));
+
+/** The receipt as a save stages it: hidden from the household's export until the expense that names it is committed. */
+const parcialDe = (l, g) => join(l.ctx.dirDatos, "libro/recibos", `.parcial-${g.recibo_sha256}.pdf`);
+
+test("a receipt takes its own name only with its expense: a rolled-back save leaves neither, and a cut save is finished or cleaned by the next one", conLibro((l) => {
+  const dirRecibos = join(l.ctx.dirDatos, "libro/recibos");
+  // The commit fails after the receipt was staged: nothing is visible, nothing is left.
+  l.exec("CREATE TRIGGER sin_historial BEFORE INSERT ON lc_historial BEGIN SELECT RAISE(ABORT, 'induced'); END");
+  const acto = gastoDe(1, 1000, { recibo_bytes: PDF });
+  const s = simular(l.ctx, ADMIN, acto);
+  assert.ok(s.ok);
+  assert.throws(() => aplicar(l.ctx, ADMIN, acto, s.token), /induced/);
+  assert.deepEqual(readdirSync(dirRecibos), [], "no receipt under its name and no staged file");
+  assert.equal(l.sql("SELECT count(*) AS n FROM lc_gasto")[0].n, 0);
+  l.exec("DROP TRIGGER sin_historial");
+
+  // A save cut off after the commit and before the name: the expense stands, its receipt is only staged. The next save finishes it.
+  assert.ok(l.hacer(ADMIN, acto).ok);
+  const g = l.sql("SELECT recibo_ruta, recibo_sha256 FROM lc_gasto")[0];
+  const final = join(l.ctx.dirDatos, g.recibo_ruta);
+  renameSync(final, parcialDe(l, g));
+  assert.ok(l.hacer(ADMIN, { acto: "persona-anadir", nombre: "Dora" }).ok);
+  assert.deepEqual(readFileSync(final), PDF);
+  assert.deepEqual(readdirSync(dirRecibos), [`${g.recibo_sha256}.pdf`], "the receipt took its name and nothing is staged");
+
+  // A save cut off before the commit: a staged file with no expense is removed by the next save, and no name was ever taken.
+  const huerfano = Buffer.concat([PDF, Buffer.from("\n")]);
+  const sha = createHash("sha256").update(huerfano).digest("hex");
+  writeFileSync(join(dirRecibos, `.parcial-${sha}.pdf`), huerfano);
+  assert.ok(l.hacer(ADMIN, { acto: "persona-anadir", nombre: "Eli" }).ok);
+  assert.deepEqual(readdirSync(dirRecibos), [`${g.recibo_sha256}.pdf`]);
+}));

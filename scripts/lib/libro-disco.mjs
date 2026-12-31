@@ -3,10 +3,10 @@
 // `aplicar` decides nothing: it judges again under the household's write lock and saves only when the token equals
 // the one `simular` showed, so a repeated or stale save changes nothing.
 import { createHash } from "node:crypto";
-import { closeSync, constants, existsSync, fstatSync, linkSync, openSync, readSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, openSync, readdirSync, readSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { crc32 } from "node:zlib";
-import { dirname, join, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crearCarpetaPrivada } from "./permisos-hogar.mjs";
 import { exigirRutaReal } from "./datos-hogar.mjs";
@@ -18,7 +18,7 @@ import { esIdPersona } from "./personas-hogar.mjs";
 import { abrirLedgerLectura, openLedger, migrate, exigirEscrituraSegura } from "./ledger.mjs";
 import { esPdf } from "./recepcion-pdf.mjs";
 import { leerPersonas } from "./hogar-disco.mjs";
-import { dirRetenida } from "./hogar-unidad.mjs";
+import { dirRetenida, rutasHogar } from "./hogar-unidad.mjs";
 import { juzgar, TIPO_LIBRO } from "./libro-juez.mjs";
 
 const MIGRACIONES = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "db", "migrations");
@@ -76,6 +76,35 @@ function prepararSinCandado(ctx) {
   renameSync(armado, ctx.rutaLibro);
 }
 const archivoDeTipo = (ctx) => join(ctx.dirConfig, ARCHIVO_TIPO);
+const registroDe = (ctx) => join(dirRetenida(ctx.dirDatos, "invocaciones-escritura.log"), "invocaciones-escritura.log");
+const listaDe = (ctx) => retainedPath(join(ctx.dirHogar, "personas.json"));
+
+/**
+ * The one entry to a household's files: every path of the book (ledger, kind, list of people, write log, receipts) from ONE
+ * reading of the household's pointer, so they cannot belong to two generations. Every public operation checks the result
+ * with `verificarHogar` before it reads or writes anything.
+ */
+export function contextoDelHogar(raiz) {
+  const base = resolve(raiz);
+  const [rutaLibro, dirConfig, dirHogar, dirDatos] = rutasHogar(["data/base_datos/ledger.sqlite", "config", "data/hogar", "data"], base);
+  return { rutaLibro: resolve(rutaLibro), dirConfig: resolve(dirConfig), dirHogar: resolve(dirHogar), dirDatos: resolve(dirDatos), raiz: base };
+}
+
+/**
+ * Every destination of the book lies inside the household root the person chose and reaches it through no link, and the
+ * book and kind lie where the code may open a ledger. Checked on the paths as they stand, before the first read or write, by
+ * every operation: a context built by hand, or a folder swapped for a link since, is refused here and nowhere else.
+ */
+function verificarHogar(ctx) {
+  if (!ctx?.raiz) throw error("hogar-fuera-de-raiz");
+  exigirLibroDelArbol(ctx.rutaLibro, "el libro");
+  exigirLibroDelArbol(archivoDeTipo(ctx), "el tipo del hogar");
+  const base = realpathSync(ctx.raiz);
+  for (const ruta of [ctx.rutaLibro, archivoDeTipo(ctx), listaDe(ctx), registroDe(ctx), join(ctx.dirDatos, "libro", "recibos")]) {
+    const abs = resolve(ruta), rel = relative(resolve(ctx.raiz), abs);
+    if (rel.startsWith("..") || isAbsolute(rel) || realpathDelAncestro(abs) !== join(base, rel)) throw error("hogar-fuera-de-raiz");
+  }
+}
 /**
  * Locks whose owner died inside one of this book's own acts. A start or a save cut off by a kill leaves its lock behind and
  * the retry must not be refused for it; a live holder or any other act's lock is never touched.
@@ -97,7 +126,7 @@ function retirarHuerfanosDelLibro(rutas) {
 function escribirComo(actor, rutas, acto, ctx, escribir) {
   const dispositivo = actor?.via === "app" ? "app" : "mac";
   const quien = esIdPersona(actor?.persona) ? actor.persona : "desconocido";
-  const datos = { db: ctx.rutaLibro, quien: `${quien}:${dispositivo}`, via: dispositivo === "app" ? "app-local" : "terminal", acto, registro: join(dirRetenida(ctx.dirDatos, "invocaciones-escritura.log"), "invocaciones-escritura.log") };
+  const datos = { db: ctx.rutaLibro, quien: `${quien}:${dispositivo}`, via: dispositivo === "app" ? "app-local" : "terminal", acto, registro: registroDe(ctx) };
   let hecho = false;
   const trabajo = () => { const r = escribir(); hecho = !(r?.ok === false); return r; };
   try {
@@ -123,10 +152,7 @@ function libroYaIniciado(rutaLibro) {
  * holds finances (a ledger with no started book) or already is a shared book is refused with nothing created.
  */
 export function iniciarLibro(ctx, actor) {
-  // Every destination is judged before the first folder or file exists.
-  exigirLibroDelArbol(ctx.rutaLibro, "el libro");
-  exigirLibroDelArbol(archivoDeTipo(ctx), "el tipo del hogar");
-  if (ctx.raiz) for (const d of [dirname(ctx.rutaLibro), ctx.dirConfig]) exigirDentroDe(d, ctx.raiz);
+  verificarHogar(ctx);
   escribirComo(actor, [ctx.rutaLibro, archivoDeTipo(ctx)], "libro-compartido-iniciar", ctx, () => {
     // Only a missing kind file may be completed: any declaration, of finances too, is left as it is.
     if (tipoDeclarado(ctx.dirConfig) !== null) throw error("hogar-ya-existe");
@@ -137,12 +163,6 @@ export function iniciarLibro(ctx, actor) {
     if (!existe) prepararSinCandado(ctx);
     escribirTipo(ctx.dirConfig, TIPO_LIBRO);
   });
-}
-
-/** The folder, with every link resolved, lies inside the household root the person chose. */
-function exigirDentroDe(carpeta, raiz) {
-  const real = realpathSync(raiz), dest = realpathDelAncestro(carpeta);
-  if (!dest || !(dest === real || dest.startsWith(real + sep))) throw error("hogar-fuera-de-raiz");
 }
 
 /** Reads at most `max` bytes of a regular file the open itself did not follow a link to; the cap holds while it reads, not only at the size check. */
@@ -253,13 +273,14 @@ function leerContexto(ctx) {
 }
 /** A closed refusal for what stops a read before any judging. */
 const rechazoDe = (e) => {
-  const motivo = ["tipo-de-hogar-ilegible", "libro-sin-iniciar", "ledger-ausente", "lista-personas-invalida", "recibo-invalido", "sin-acceso", "hogar-sin-libro", "hogar-ya-existe", "escritura-en-curso", "hogar-migrado", "volumen-no-apto", "hogar-fuera-de-raiz", "cambio-hecho-sin-registro"].find((m) => e?.motivo === m || e?.codigo === m || e?.message === m);
+  const motivo = ["tipo-de-hogar-ilegible", "libro-sin-iniciar", "ledger-ausente", "lista-personas-invalida", "recibo-invalido", "sin-acceso", "hogar-sin-libro", "hogar-ya-existe", "escritura-en-curso", "hogar-migrado", "volumen-no-apto", "hogar-fuera-de-raiz", "cambio-hecho-sin-registro", "recibo-pendiente"].find((m) => e?.motivo === m || e?.codigo === m || e?.message === m);
   if (motivo) return { ok: false, motivo };
   throw e;
 };
 
 /** The book as it stands now, for someone the household's list holds; refuses (throws a named reason) any other. */
 export function leerLibro(ctx, actor) {
+  verificarHogar(ctx);
   const db = abrirLedgerLectura(ctx.rutaLibro);
   try {
     const c = leerContexto(ctx);
@@ -275,6 +296,7 @@ export function simular(ctx, actor, acto) {
   if (!p.ok) return p;
   let db;
   try {
+    verificarHogar(ctx);
     db = abrirLedgerLectura(ctx.rutaLibro);
     return juzgar(leerEstado(db, leerContexto(ctx)), actor, p.acto);
   } catch (e) { return rechazoDe(e); } finally { db?.close(); }
@@ -324,14 +346,16 @@ function reciboDeLaEscritura(j) {
   return null;
 }
 
+const PARCIAL = /^\.parcial-([0-9a-f]{64})\.(pdf|jpg|png)$/;
+const hashDe = (b) => createHash("sha256").update(b).digest("hex");
+
 /**
- * Puts the receipt of the approved write in the volume without overwriting: the bytes are written beside it and linked into
- * place, which fails when a file of that hash is already there (then its bytes must hash the same). A write that keeps a
- * receipt (a correction) carries no bytes and only checks that the file is there and is the one named. Returns the path it
- * created, or null.
+ * Stages the receipt of the approved write beside its final name without overwriting anything: the bytes go to
+ * `.parcial-<sha256>.<ext>` (a name the household export leaves out), so the receipt does not exist under its own name
+ * until the expense that names it is committed. A receipt already in place must hash the same; a write that keeps a
+ * receipt (a correction) carries no bytes and only checks that the file is there. Returns what to publish, or null.
  */
-function publicarRecibo(dirDatos, recibo, bytes) {
-  const hashDe = (b) => createHash("sha256").update(b).digest("hex");
+function prepararRecibo(dirDatos, recibo, bytes) {
   if (bytes && hashDe(bytes) !== recibo.sha256) throw error("recibo-invalido");
   const libroDir = join(dirDatos, "libro"), carpeta = join(libroDir, "recibos"), destino = join(carpeta, `${recibo.sha256}.${recibo.ext}`), base = realpathSync(dirDatos);
   // Every folder on the way must be a real one inside the data folder: a link there would put the receipt elsewhere.
@@ -342,12 +366,33 @@ function publicarRecibo(dirDatos, recibo, bytes) {
   }
   if (existente) { if (hashDe(existente) !== recibo.sha256) throw error("recibo-invalido"); return null; }
   if (!bytes) throw error("recibo-invalido");
-  // Each folder is judged before it is created, so a link never makes a folder outside the data folder.
   exigirRutaReal(libroDir, base); crearCarpetaPrivada(libroDir);
   exigirRutaReal(carpeta, base); crearCarpetaPrivada(carpeta);
   exigirRutaReal(destino, base);
-  conTemporal(destino, bytes, (tmp) => linkSync(tmp, destino));
-  return destino;
+  const parcial = join(carpeta, `.parcial-${recibo.sha256}.${recibo.ext}`);
+  rmSync(parcial, { force: true });
+  writeFileSync(parcial, bytes, { flag: "wx", mode: 0o600 });
+  return { parcial, destino };
+}
+
+/**
+ * Finishes what a save cut off between its stage and its end, under the write lock and before any new act: a staged
+ * receipt whose expense was committed is given its name; one whose expense is not in the ledger is removed. Either way the
+ * receipt file and the expense that names it are visible together or not at all.
+ */
+function conciliarRecibos(dirDatos, db) {
+  const carpeta = join(dirDatos, "libro", "recibos");
+  let nombres;
+  try { nombres = readdirSync(carpeta); } catch (e) { if (e?.code === "ENOENT") return; throw e; }
+  for (const nombre of nombres) {
+    const m = PARCIAL.exec(nombre);
+    if (!m) continue;
+    const parcial = join(carpeta, nombre), destino = join(carpeta, `${m[1]}.${m[2]}`);
+    let entero = false;
+    try { entero = hashDe(leerAcotado(parcial)) === m[1]; } catch { /* a staged file that cannot be read is removed below */ }
+    if (entero && !existsSync(destino) && db.prepare("SELECT 1 FROM lc_gasto WHERE recibo_sha256 = ?").get(m[1])) renameSync(parcial, destino);
+    else rmSync(parcial, { force: true });
+  }
 }
 
 /**
@@ -357,13 +402,13 @@ function publicarRecibo(dirDatos, recibo, bytes) {
  * @returns {{ok:true, token:string} | {ok:false, motivo:string}}
  */
 export function aplicar(ctx, actor, acto, token, ahora = new Date().toISOString()) {
+  verificarHogar(ctx);
   const p = preparar(acto);
   if (!p.ok) return p;
   // The list of people is locked too, as the code that changes it does, so an access revoked meanwhile cannot be used to save.
-  const lista = retainedPath(join(ctx.dirHogar, "personas.json"));
-  return escribirComo(actor, [ctx.rutaLibro, lista], "libro-compartido", ctx, () => {
+  return escribirComo(actor, [ctx.rutaLibro, listaDe(ctx)], "libro-compartido", ctx, () => {
     let db;
-    let creado = null;
+    let parcial = null, comprometido = false, confirmado = null;
     try {
       // Before any handle that can write exists: the kind, the list and a started book decide first.
       const c = leerContexto(ctx);
@@ -371,23 +416,29 @@ export function aplicar(ctx, actor, acto, token, ahora = new Date().toISOString(
       if (!libroYaIniciado(ctx.rutaLibro)) throw error("libro-sin-iniciar");
       db = openLedger(ctx.rutaLibro);
       exigirEscrituraSegura(db, "libro", { rechazar: true });
+      conciliarRecibos(ctx.dirDatos, db);
       db.exec("BEGIN IMMEDIATE");
       try {
         const j = juzgar(leerEstado(db, c), actor, p.acto);
         if (!j.ok) { db.exec("ROLLBACK"); return j; }
         if (j.token !== token) { db.exec("ROLLBACK"); return { ok: false, motivo: "simulacion-caducada" }; }
         const recibo = reciboDeLaEscritura(j);
-        if (recibo) creado = publicarRecibo(ctx.dirDatos, recibo, p.bytes);
+        if (recibo) parcial = prepararRecibo(ctx.dirDatos, recibo, p.bytes);
         escribir(db, j, ahora);
         db.exec("COMMIT");
-        return { ok: true, token: j.token };
+        comprometido = true;
+        confirmado = j.token;
       } catch (e) {
         if (db.isTransaction) db.exec("ROLLBACK");
-        // Only the file this save created goes; a receipt another expense already uses stays.
-        if (creado) unlinkSync(creado);
+        // Only the file this save staged goes; a receipt another expense already uses was never touched.
+        if (parcial && !comprometido) rmSync(parcial.parcial, { force: true });
         throw e;
       }
+      // The expense stands: a failure to name the receipt leaves it staged, and the next save finishes it.
+      if (parcial) { try { renameSync(parcial.parcial, parcial.destino); } catch { throw error("recibo-pendiente"); } }
+      return { ok: true, token: confirmado };
     } catch (e) {
+      if (e?.motivo === "recibo-pendiente") throw e;
       return rechazoDe(e);
     } finally { db?.close(); }
   });

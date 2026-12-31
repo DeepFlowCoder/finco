@@ -1,28 +1,21 @@
 // The shared book from the household's own Mac terminal: start a new household's book, read its balances, simulate an act
 // and save it with the simulation's token. The act arrives on stdin (arguments end up in process lists and shell history)
 // and everything that shows names, concepts or amounts goes to the person's screen only (pantalla.mjs): stdout stays empty and
-// stderr carries a category. Every path derives from the one household root, so the ledger, the kind, the list of people and the
+// stderr carries a category. Every path derives from the one household context (contextoDelHogar), so the ledger, the kind, the list of people and the
 // receipts cannot belong to different households.
 import { closeSync, openSync } from "node:fs";
 import { resolve } from "node:path";
 import { BanderaDesconocida, parseArgs } from "./cli-args.mjs";
-import { rutasHogar } from "./hogar-unidad.mjs";
 import { DESTINO, escribirEnPantalla } from "./pantalla.mjs";
 import { ID_ADMINISTRADOR } from "./personas-hogar.mjs";
 import { pesos } from "./pesos.mjs";
-import { iniciarLibro, leerAcotado, leerLibro, aplicar, simular } from "./libro-disco.mjs";
+import { contextoDelHogar, iniciarLibro, leerAcotado, leerLibro, aplicar, simular } from "./libro-disco.mjs";
 import { saldos, pagosMinimos } from "./libro-cuentas.mjs";
 
 const BANDERAS = new Set(["raiz", "token", "recibo"]);
 const rechazo = (err, motivo, codigo = 1) => { err(`libro: RECHAZADO — [${motivo}]`); return codigo; };
 /** An amount in whole cents as pesos (the project's one formatter); past what a Number holds exactly, the cents themselves with their unit. */
 const dinero = (c) => (c >= -BigInt(Number.MAX_SAFE_INTEGER) && c <= BigInt(Number.MAX_SAFE_INTEGER) ? pesos(Number(c)) : `${c} centavos`);
-
-/** Every path of the one household root, from ONE reading of its pointer: they cannot belong to two generations. */
-function rutasDelHogar(raiz) {
-  const [rutaLibro, dirConfig, dirHogar, dirDatos] = rutasHogar(["data/base_datos/ledger.sqlite", "config", "data/hogar", "data"], raiz);
-  return { rutaLibro: resolve(rutaLibro), dirConfig: resolve(dirConfig), dirHogar: resolve(dirHogar), dirDatos: resolve(dirDatos), raiz };
-}
 
 /**
  * @param {string[]} argv
@@ -50,7 +43,7 @@ export function ejecutarLibro(argv, io) {
   const pantalla = (t) => { try { return escribirEnPantalla(t, abrir).ok; } catch { return false; } };
   const actor = { persona: ID_ADMINISTRADOR, via: "mac" };
   try {
-    const ctx = rutasDelHogar(resolve(args.raiz ?? io.raizPorDefecto ?? process.cwd()));
+    const ctx = contextoDelHogar(resolve(args.raiz ?? io.raizPorDefecto ?? process.cwd()));
     if (sub === "iniciar") {
       iniciarLibro(ctx, actor);
       // The book exists by now: only the confirmation is missing, and the refusal says so.
@@ -78,6 +71,7 @@ export function ejecutarLibro(argv, io) {
   } catch (e) {
     // The change stands and only the write log failed: said apart from a refusal, so it is not repeated.
     if (e?.motivo === "cambio-hecho-sin-registro") { io.err("libro: [cambio-hecho-sin-registro] el cambio ya se hizo; no lo repitas. Su anotación en el registro de escrituras falló"); return 4; }
+    if (e?.motivo === "recibo-pendiente") { io.err("libro: [recibo-pendiente] el cambio ya se guardó; no lo repitas. El archivo del recibo se completa en el siguiente guardado"); return 4; }
     return rechazo(io.err, e?.motivo ?? e?.codigo ?? "error");
   }
 }

@@ -698,3 +698,16 @@ zero, and that a link follows the person's identity and not their account.
 - «Tus datos» carries a populated book with its kind file and receipts; the install's list of people stays where it is.
 
 **GO:** repairs of the review round on the code the captain's choices produced; no decision beyond FC-Entry 119 to 122.
+
+## FC-Entry 126 — the shared book: one household context, and an expense with its receipt visible together
+
+**Amends:** FC-Entry 125. Where they differ, this entry rules. The captain chose to unify these two rules in the household layer.
+
+- Every operation of the book (start, read, simulate, save) opens the household through ONE context (`contextoDelHogar`): the ledger, the kind,
+  the list of people, the write record and the receipts folder, from one reading of the household pointer. Before it reads or writes anything it
+  checks that each of those destinations lies inside the household root the person chose and is reached through no link. A context with no root,
+  or a ledger that is a link to another household's, is refused with nothing read or written. There is no per-operation variant of this check.
+- A receipt takes its own name only together with its expense. A save stages the file under `.parcial-<sha256>.<ext>` (left out of a household
+  export), commits the expense, then gives the file its name. A save cut off between those steps is closed by the next save, under the write
+  lock: a staged receipt whose expense was committed takes its name, one with no expense is removed. If giving the name fails after the commit
+  the answer says the change stands (exit 4) and asks not to repeat it.

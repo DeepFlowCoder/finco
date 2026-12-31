@@ -12,8 +12,8 @@ import { MIGRACIONES_DEL_CODIGO } from "./lib/guardia-esquema.mjs";
 import { abrirZip } from "./lib/datos-zip.mjs";
 import { exportarDatos } from "./lib/datos-exportar.mjs";
 import { importarDatos, inspeccionarOrigen } from "./lib/datos-importar.mjs";
-import { migrarHogar, rutasHogar } from "./lib/hogar-unidad.mjs";
-import { aplicar, simular, iniciarLibro, leerLibro } from "./lib/libro-disco.mjs";
+import { migrarHogar } from "./lib/hogar-unidad.mjs";
+import { aplicar, simular, iniciarLibro, leerLibro, contextoDelHogar } from "./lib/libro-disco.mjs";
 import { saldos } from "./lib/libro-cuentas.mjs";
 
 process.env.FC_CANDADOS_RAIZ = mkdtempSync(join(tmpdir(), "libro-ei-candados-"));
@@ -32,10 +32,7 @@ const PDF = (() => {
   s += `xref\n0 4\n0000000000 65535 f \n${pos.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return Buffer.from(s, "latin1");
 })();
-const contexto = (raiz) => {
-  const [rutaLibro, dirConfig, dirHogar, dirDatos] = rutasHogar(["data/base_datos/ledger.sqlite", "config", "data/hogar", "data"], raiz);
-  return { rutaLibro, dirConfig, dirHogar, dirDatos };
-};
+const contexto = contextoDelHogar;
 const TABLAS = ["lc_libro", "lc_persona", "lc_gasto", "lc_gasto_parte", "lc_historial"];
 const filas = (ruta) => { const d = abrirLedgerLectura(ruta); try { return TABLAS.map((t) => d.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all().map((f) => ({ ...f }))); } finally { d.close(); } };
 let n = 0;
@@ -44,7 +41,7 @@ const casa = () => { const d = join(base, `casa-${n++}`); mkdirSync(d, { recursi
 test("a populated shared book exported from one household and imported into another keeps its kind, rows, balances and receipt", async () => {
   const origen = casa();
   // Legacy layout first, as a household that has not become a unit yet.
-  const ctx0 = { rutaLibro: join(origen, "data/base_datos/ledger.sqlite"), dirConfig: join(origen, "config"), dirHogar: join(origen, "data/hogar"), dirDatos: join(origen, "data") };
+  const ctx0 = contextoDelHogar(origen);
   iniciarLibro(ctx0, ADMIN);
   mkdirSync(ctx0.dirHogar, { recursive: true, mode: 0o700 });
   writeFileSync(join(ctx0.dirHogar, "personas.json"), JSON.stringify(LISTA), { mode: 0o600 });
