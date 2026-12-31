@@ -10,9 +10,9 @@
 #   3 · arranca el receptor (`onboarding-formulario.mjs --tablero`) en 127.0.0.1 y ESPERA a que el
 #       listener sea SUYO; recién entonces publica con `tailscale serve --bg --http` hacia
 #       127.0.0.1. Jamás antes: una regla sin nadie detrás es una puerta que otro puede tomar.
-#   4 · the `trap` removes the rule only when it is exactly the entry this run published and the port is still held by this
-#       run's receiver; any other rule (an earlier one, or one that replaced ours) is kept and reported, because Serve does not
-#       say who made a rule. A rule left behind after a crash blocks the next start until it is removed by hand
+#   4 · on a stop (SIGTERM) the rule this run published is removed first, while its own receiver still holds the port; if the
+#       receiver is already gone (a crash) nothing ties the rule to this run, so it is kept and reported, because Serve does not
+#       say who made a rule. A rule left behind blocks the next start until it is removed by hand
 #       (`tailscale serve --http=<port> off`), which the refusal says.
 #
 # El receptor corre bajo `caffeinate -s -w <pid>` (D-F): impide que el SISTEMA duerma mientras el
@@ -68,7 +68,6 @@ fi
 # no rule names it, and later removes only the rule it published itself in this same run (PUBLICAR): a rule that was already there, or
 # whose owner cannot be told, is kept and reported, never overwritten or removed.
 serve_estado() { tailscale serve status --json 2>/dev/null | node scripts/tablero-telefono.mjs serve --puerto "$PUERTO" 2>/dev/null; }
-huella() { tailscale serve status --json 2>/dev/null | node scripts/tablero-telefono.mjs huella --puerto "$PUERTO" 2>/dev/null; }
 S="$(serve_estado)" || S="?"
 if [ "$S" != $'no\t-\tno' ]; then
   decir "NO SE PUBLICA NADA: el puerto $PUERTO ya está publicado, o no pude comprobarlo, y no consta de quién es la regla: se conserva. Si es de este tablero, quítala con: tailscale serve --http=$PUERTO off" >&2
@@ -78,7 +77,6 @@ fi
 NODO=""
 DESPUBLICADO=0
 PUBLICAR=0
-HUELLA=
 despublicar() {
   [ "$DESPUBLICADO" -eq 1 ] && return 0
   DESPUBLICADO=1
@@ -88,15 +86,15 @@ despublicar() {
     decir "no pude comprobar quién escucha en el puerto $PUERTO: se conserva la regla de serve."
     return 0
   fi
-  # A listener that is not our receiver is another installation's, and so is its Serve rule.
-  if [ -n "$L" ] && [ "$L" != "$NODO" ]; then
-    decir "el puerto $PUERTO lo tiene otro receptor: no se toca su regla de serve."
+  # Serve does not say who made a rule, so the only tie between this run and the rule is the receiver itself: while it still holds the
+  # port, the rule in front of it publishes this run's receiver and is removed. Once the receiver is gone nothing tells this run's rule
+  # from one somebody else recreated with the same settings, so the rule is kept and reported.
+  if [ -z "$L" ] || [ "$L" != "$NODO" ]; then
+    decir "⚠ el receptor ya no escucha en el puerto $PUERTO y no consta de quién es la regla de serve: se conserva. Si es de este tablero, quítala con: tailscale serve --http=$PUERTO off" >&2
     return 0
   fi
-  # Only the entry this run published, unchanged, is ours to remove: a rule that points at the same address but is not byte for byte what
-  # Serve held right after publishing may have been put there by someone else, and Serve does not say who made a rule.
-  if [ "$(serve_estado)" != $'si\tsi\tno' ] || [ "$(huella)" != "$HUELLA" ]; then
-    decir "la regla de serve del puerto $PUERTO ya no es la que esta puerta publicó: no se toca."
+  if [ "$(serve_estado)" != $'si\tsi\tno' ]; then
+    decir "la regla de serve del puerto $PUERTO ya no apunta a esta puerta: no se toca."
     return 0
   fi
   if tailscale serve --http="$PUERTO" off >/dev/null 2>&1; then
@@ -106,11 +104,12 @@ despublicar() {
   fi
 }
 terminar() {
+  # The rule goes first, while the receiver still holds the port: that is the only moment it is provably this run's.
+  despublicar
   if [ -n "$NODO" ]; then
     kill -TERM "$NODO" 2>/dev/null
     wait "$NODO" 2>/dev/null
   fi
-  despublicar
   exit 0
 }
 trap despublicar EXIT
@@ -142,8 +141,7 @@ fi
 
 # … recién ahora, publicar: SÓLO a la tailnet, SÓLO hacia 127.0.0.1, por HTTP.
 if tailscale serve --bg --http="$PUERTO" "http://127.0.0.1:$PUERTO" >/dev/null 2>&1; then
-  # Without a readable copy of what was published there is nothing to compare at the end, so the rule is kept then.
-  if HUELLA="$(huella)" && [ -n "$HUELLA" ]; then PUBLICAR=1; else decir "⚠ publiqué el puerto $PUERTO pero no pude leer la regla: al terminar se conserva y hay que quitarla a mano: tailscale serve --http=$PUERTO off" >&2; fi
+  PUBLICAR=1
 else
   decir "serve NO publicó el puerto $PUERTO: se apaga el receptor." >&2
   kill -TERM "$NODO" 2>/dev/null

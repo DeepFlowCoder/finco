@@ -47,7 +47,9 @@ CLI="scripts/onboarding-formulario.mjs"
 # Each installation's port comes from its row (scripts/lib/instalaciones-hogar.mjs); row 1's is 8096 and nobody publishes it.
 # Sólo el LISTENER. Una conexión del navegador al mismo puerto no es el proceso que abrimos y
 # jamás se debe matar como efecto colateral de apagar la app.
-quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
+# lsof(8) exits 1 both when nobody listens and when the search failed (it then prints a diagnostic), so a probe that did not answer
+# cleanly prints «?»: an occupied port that no check may read as closed or free.
+quien() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; if [ "$rc" -le 1 ] && ! printf '%s\n' "$o" | grep -qv '^[0-9]*$'; then printf '%s' "$o"; else printf '?'; fi; }
 
 # A port is not ownership. Check the same listener's interpreter, script, mode and installation before every signal.
 esNuestro() {

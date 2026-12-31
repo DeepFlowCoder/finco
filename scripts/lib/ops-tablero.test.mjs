@@ -463,26 +463,7 @@ test("EN VIVO: una regla que ya nombra el puerto compartido no se pisa ni se qui
   } finally { a.limpiar(); }
 });
 
-test("EN VIVO: una regla que reemplaza a la publicada por esta corrida, con el mismo resumen, no se quita al salir", async () => {
-  const a = await arnes();
-  try {
-    let out = "";
-    const env = spawn("bash", [ENVOLTORIO], { env: a.env });
-    env.stdout.on("data", (d) => { out += d; });
-    env.stderr.on("data", (d) => { out += d; });
-    // The wrapper logs once it has recorded what it published; a stop before that line keeps the rule by design.
-    for (let i = 0; i < 100 && !/publicado en la tailnet/.test(out); i++) await dormir(100);
-    assert.ok(existsSync(a.stubs.pub) && /publicado en la tailnet/.test(out), "this run published");
-    // The address with a trailing slash is also «127.0.0.1 and no Funnel»: the summary is the same, the entry is not what this run published.
-    writeFileSync(a.stubs.destino, `http://127.0.0.1:${a.puerto}/`);
-    env.kill("SIGTERM");
-    await new Promise((r) => env.on("exit", r));
-    assert.match(out, /ya no es la que esta puerta publicó/);
-    assert.ok(existsSync(a.stubs.pub), "the replacement rule stays");
-  } finally { a.limpiar(); }
-});
-
-test("EN VIVO: si el receptor CAE (kill -9), el trap del envoltorio despublica: la regla no queda colgando", async () => {
+test("EN VIVO: si el receptor CAE (kill -9) nada une ya la regla con esta corrida: el envoltorio la conserva y lo dice, aunque otra idéntica ocupe su lugar", async () => {
   const a = await arnes();
   const env = spawn("bash", [ENVOLTORIO], { env: a.env });
   let out = "";
@@ -494,8 +475,9 @@ test("EN VIVO: si el receptor CAE (kill -9), el trap del envoltorio despublica: 
     assert.ok(existsSync(a.stubs.pub) && /publicado en la tailnet/.test(out), `no llegó a publicar:\n${out}`);
     spawnSync("kill", ["-9", listeners(a.puerto)]);
     assert.notEqual(await Promise.race([fin, dormir(8000).then(() => "colgado")]), "colgado");
-    assert.ok(!existsSync(a.stubs.pub), "el receptor cayó y la regla quedó COLGANTE");
-    assert.match(out, /regla de serve quitada/);
+    assert.ok(existsSync(a.stubs.pub), "a rule that cannot be tied to this run is not removed");
+    assert.match(out, /no consta de quién es la regla de serve: se conserva/);
+    assert.doesNotMatch(a.ts(), /serve --http=\d+ off/);
   } finally {
     if (env.exitCode === null) env.kill("SIGKILL");
     a.limpiar();

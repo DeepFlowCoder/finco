@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -59,6 +59,9 @@ function paquete(t, base, version, ajustar = () => {}) {
   // made after the package is built would never be reached: it is made first and records every question it is asked.
   const registroDeConsultas = join(sust, "launchctl.consultas");
   writeFileSync(join(sust, "launchctl"), `#!/bin/sh\necho "$*" >> '${registroDeConsultas}'\nexit 113\n`, { mode: 0o755 });
+  // The real package carries Tailscale's launcher as its own `tailscale`; without it «Tu registro» would never ask anyone.
+  copyFileSync(join(RAIZ, "instalador/tailscale.sh"), join(sust, "tailscale"));
+  chmodSync(join(sust, "tailscale"), 0o755);
   const destino = join(base, `dmg-${version}`);
   paqueteFalso({ version, destino, sustitutos: sust, ajustar });
   const montaje = join(base, `app-${version}-${Math.random().toString(36).slice(2)}`);
@@ -161,11 +164,22 @@ test("with both rows of the Mac's list taken, the rehearsal of the copy runs on 
   const otra = join(h.base, "otro-hogar");
   mkdirSync(otra);
   await entorno(t, sust, [[otra, 1], [h.carpeta, 2]]);
+  // The Tailscale the Mac would reach by default is a recorder; the rehearsal must not reach it, the real reopening (which keeps the Mac's
+  // environment) does: that difference is the consumer passing the rehearsal environment on.
+  const tailscale = join(h.base, "tailscale-de-la-mac");
+  const tailscaleConsultas = join(h.base, "tailscale.consultas");
+  writeFileSync(tailscale, `#!/bin/sh\necho "$*" >> "$0.consultas"\nexit 127\n`, { mode: 0o755 });
+  const candidatoAntes = process.env.FC_TAILSCALE_CANDIDATES;
+  process.env.FC_TAILSCALE_CANDIDATES = tailscale;
+  t.after(() => { if (candidatoAntes === undefined) delete process.env.FC_TAILSCALE_CANDIDATES; else process.env.FC_TAILSCALE_CANDIDATES = candidatoAntes; });
+  const consultasDeTailscale = () => (existsSync(`${tailscale}.consultas`) ? readFileSync(`${tailscale}.consultas`, "utf8") : "");
   await ensayarVersionNueva({ app, libro: h.libro, fetchFn: fetch, puerto: Number(process.env.PUERTO_APP) });
   assert.equal(consultas(), "", "the rehearsal of the copy asks launchd nothing: the copy would read as row 1 and look at the first household's services");
+  assert.equal(consultasDeTailscale(), "", "the rehearsal of the copy asks the Mac's Tailscale nothing");
   const cookies = [];
   await abrirHogarConPaquete({ app, carpeta: h.carpeta, fetchFn: async (url, init) => { const r = await fetch(url, init); const c = r.headers.get("set-cookie"); if (c) cookies.push(c.split("=")[0]); return r; } });
   assert.deepEqual([...new Set(cookies)], [instalacionDe(h.carpeta).cookieApp], "the reopening is answered with row 2's own session cookie");
+  assert.match(consultasDeTailscale(), /serve status --json/, "the real reopening does ask Tailscale, so the empty answer above is the rehearsal's isolation and not a page that never asks");
   assert.match(consultas(), /print gui\/\d+\/com\.finanzas-control\.[a-z-]*2\./, "the reopening reached the stand-in launchctl and asked about row 2's own labels, never the Mac's");
 });
 

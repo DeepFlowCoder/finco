@@ -74,7 +74,9 @@ resolver_hogar() {
 maquina() { tailscale status --self --peers=false 2>/dev/null | awk 'NR==1{print $2}'; }
 # Sólo el LISTENER. Una conexión del navegador al mismo puerto no es el proceso que abrimos y
 # jamás se debe matar como efecto colateral de apagar el formulario.
-quien()   { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
+# lsof(8) exits 1 both when nobody listens and when the search failed (it then prints a diagnostic), so a probe that did not answer
+# cleanly prints «?»: an occupied port that no check may read as closed or free.
+quien() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; if [ "$rc" -le 1 ] && ! printf '%s\n' "$o" | grep -qv '^[0-9]*$'; then printf '%s' "$o"; else printf '?'; fi; }
 
 # Matar por PID DEL LISTENER y después despublicar. Idempotente: se puede correr dos veces.
 cerrar() {

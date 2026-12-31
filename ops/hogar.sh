@@ -18,7 +18,9 @@ resolver() {
   ETIQUETA="$(campo etiqueta-hogar)" || exit 1
   PLIST="$AGENTES/$ETIQUETA.plist"
 }
-quien() { lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true; }
+# lsof(8) exits 1 both when nobody listens and when the search failed (it then prints a diagnostic), so a probe that did not answer
+# cleanly prints «?»: an occupied port that no check may read as closed or free.
+quien() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; if [ "$rc" -le 1 ] && ! printf '%s\n' "$o" | grep -qv '^[0-9]*$'; then printf '%s' "$o"; else printf '?'; fi; }
 # A failed probe is not an empty port: lsof(8) exits 1 both when nobody listens and when it could not search, so only exit 1 with no
 # output at all is «nobody»; any text besides process numbers is a diagnostic and means «could not ask».
 escuchan() { local o rc; o="$(lsof -nP -tiTCP:"$PUERTO" -sTCP:LISTEN 2>&1)"; rc=$?; [ "$rc" -le 1 ] || return 1; ! printf '%s\n' "$o" | grep -qv '^[0-9]*$' || return 1; printf '%s' "$o"; }

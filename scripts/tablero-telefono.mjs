@@ -12,7 +12,6 @@
 //   node scripts/tablero-telefono.mjs revocar <n|todo> --sesiones <ruta>
 //       marca `revocada_en` (no se borra) y lo COMPRUEBA releyendo el archivo.
 //   node scripts/tablero-telefono.mjs serve --puerto <p>      (stdin: `tailscale serve status --json`)
-//   node scripts/tablero-telefono.mjs huella --puerto <p>     (same input: the port's entry, equal only for an identical one)
 //       `publicado<TAB>local<TAB>funnel`: si|no|? · si|no|- · si|no|?
 //   node scripts/tablero-telefono.mjs tailnet                 (stdin: `tailscale status --json`)
 //       `NOMBRE<TAB>CUENTA`, o sale 1 sin imprimir nada (fail-closed).
@@ -34,7 +33,7 @@ import { abrirVentana, listarSesiones, revocar, estadoDeSesion, VENTANA_SEGUNDOS
 import { leerSesiones, leerVentana, escribirVentana, borrarVentana, actualizarSesiones } from "./lib/sesiones-disco.mjs";
 import { sortearCodigo, codigoParaLeer } from "./lib/pagos-app.mjs";
 import {
-  datosDeTailnet, estadoDeServe, huellaDeServe, plistDeTablero, fallosEnRegistro, ENTORNO_DE_PRUEBA,
+  datosDeTailnet, estadoDeServe, plistDeTablero, fallosEnRegistro, ENTORNO_DE_PRUEBA,
 } from "./lib/tablero-siempre.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -152,13 +151,6 @@ function serve() {
   return 0;
 }
 
-function huella() {
-  const h = huellaDeServe(leerEntrada(), exigir("puerto"));
-  if (h === null) return 1;
-  process.stdout.write(h);
-  return 0;
-}
-
 function tailnet() {
   const d = datosDeTailnet(leerEntrada());
   if (!d.ok) return 1;
@@ -192,7 +184,7 @@ function fallos() {
   return 0;
 }
 
-const SUBCOMANDOS = { enrolar, sesiones, revocar: revocarCli, serve, huella, tailnet, plist, fallos };
+const SUBCOMANDOS = { enrolar, sesiones, revocar: revocarCli, serve, tailnet, plist, fallos };
 if (!Object.hasOwn(SUBCOMANDOS, sub ?? "")) {
   console.error(`uso: node scripts/tablero-telefono.mjs <${Object.keys(SUBCOMANDOS).join("|")}> …`);
   process.exit(2);

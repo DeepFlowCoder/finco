@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  datosDeTailnet, estadoDeServe, huellaDeServe, ipDeTailnet, nodoDeWhois, crearQuienEs, argumentosDeWhois,
+  datosDeTailnet, estadoDeServe, ipDeTailnet, nodoDeWhois, crearQuienEs, argumentosDeWhois,
   plistDeTablero, fallosEnRegistro, PUERTO_TABLERO, ETIQUETA_LAUNCHD, ENTORNO_DE_PRUEBA,
 } from "./tablero-siempre.mjs";
 
@@ -32,15 +32,6 @@ test("tailnet FAIL-CLOSED: parado, sin MagicDNS, sin cuenta, JSON roto o vacío 
 // La forma de `serve status --json` (ipn.ServeConfig), con la `Foreground` anidada del recibo 0255.
 const SERVE = (p, proxy = `http://127.0.0.1:${p}`, extra = {}) => JSON.stringify({
   TCP: { [p]: { HTTP: true } }, Web: { [`mac-sint.tail0000.ts.net:${p}`]: { Handlers: { "/": { Proxy: proxy } } } }, ...extra,
-});
-
-test("serve entry: equal text only for an identical entry on the port; nothing, or unreadable, is null", () => {
-  const h = huellaDeServe(SERVE(8095), 8095);
-  assert.equal(h, huellaDeServe(SERVE(8095), 8095));
-  assert.notEqual(h, huellaDeServe(SERVE(8095, "http://127.0.0.1:8095/"), 8095), "the same summary with another address is another entry");
-  assert.equal(huellaDeServe(SERVE(8095, undefined, { AllowFunnel: { "mac-sint.tail0000.ts.net:8095": true } }), 8095), h, "only the port's own entry counts");
-  assert.equal(huellaDeServe(SERVE(8096), 8095), null);
-  assert.equal(huellaDeServe("{roto", 8095), null);
 });
 
 test("serve: publicado hacia 127.0.0.1 ⇒ si/local; sin reglas (vacío o {}) ⇒ no; JSON roto ⇒ ? (no es «no»)", () => {

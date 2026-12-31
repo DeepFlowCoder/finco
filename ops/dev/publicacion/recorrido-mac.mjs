@@ -89,7 +89,7 @@ export async function recorrerEnMac(t, { app: appDada, version, sha, nuevo, prev
     const puerto = await puertoDeDescarte();
     const registroRed = join(raizTmp, `red-${nombre}.log`);
     // Its own HOME and the rehearsal flag keep the package's launchd and Tailscale calls off the Mac user's real services.
-    const { consultasDeTailscale, ...aislado } = entornoDeEnsayo(join(raizTmp, `ensayo-${nombre}`));
+    const aislado = entornoDeEnsayo(join(raizTmp, `ensayo-${nombre}`));
     const env = {
       ...process.env, ...aislado, FINCO_CARPETA: uso, FC_LOG: join(raizTmp, `finco-${nombre}.log`), TMPDIR: raizTmp, PUERTO_APP: String(puerto), FC_LISTA_INSTALACIONES: join(raizTmp, "sin-lista", "instalaciones.json"),
       FC_CANDADOS_RAIZ: join(raizTmp, `candados-${nombre}`), FC_REGISTRO_ESCRITURA: join(raizTmp, `escritura-${nombre}.log`), TZ: "America/Mexico_City",

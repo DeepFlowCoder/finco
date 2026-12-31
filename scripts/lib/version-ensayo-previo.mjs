@@ -68,7 +68,7 @@ async function encenderYMirar({ app, carpeta, puerto, fetchFn, codigoDeFallo, tm
   // row. It gets a list of its own (absent: row 1's names on the rehearsal port); the real household keeps the Mac's list.
   // It also reads no plist and asks launchd nothing: with no entry it reads as row 1 and would look at the real first household's services.
   if (ensayo) {
-    const { consultasDeTailscale, ...aislado } = entornoDeEnsayo(tmp);
+    const aislado = entornoDeEnsayo(tmp);
     Object.assign(extra, aislado, { FC_LISTA_INSTALACIONES: join(tmp, "lista-de-ensayo", "instalaciones.json") });
   }
   const env = entornoDe(extra);

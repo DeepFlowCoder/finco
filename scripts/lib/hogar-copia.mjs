@@ -58,7 +58,7 @@ export function exigirAppCerrada(raiz) {
     if (pids.trim()) throw falloCarpeta("carpeta-app-abierta", "Cierra la app local antes de mudar los datos: sh ops/app.sh cerrar.");
   } catch (e) {
     if (e.codigo) throw e;
-    if (e.status !== 1) throw falloCarpeta("carpeta-app-no-verificable", "No se pudo comprobar si la app local está cerrada.");
+    if (e.status !== 1 || String(e.stderr ?? "").trim()) throw falloCarpeta("carpeta-app-no-verificable", "No se pudo comprobar si la app local está cerrada.");
   }
 }
 
