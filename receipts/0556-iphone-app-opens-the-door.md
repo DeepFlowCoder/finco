@@ -1,7 +1,7 @@
 ---
 receipt: 0556
 clauses: [SPEC-app-local§hogar]
-code_sha: 9b3c0d3 d2716f8 ba00023 52bd60e 6352c87 0a8d356 ca14978 4ec960d 434e23a 40e7d5a 32c0552 050a3db 12f3a57 66cf329 4026967 8c32d25 c5abceb 07a8ba5 61a497b 259abca 3c85335 07900eb 42a2f4d b57e018 e2dfdb3 3e7e7af 46eda96 9c8b102 b488a06 1b9e8d8 1df2e07 2215a2d 08cb98c f4b3b43
+code_sha: 76f25f6 66696c6 4106de6 ddb09b0 497cc17 21f7114 63a75b6 5e79999 9f651c2 56b6512 5c32cee e7213b8 6b851a4 b8455d5 49f869a ac678e1 4d953f0 80c2fcb 96315f4 4b3a2b5 36d6ccc f607904 860a86b dc1cd14 0230a4c 87d3922 16a4d7a a158919 82b836e 021f2c8 0f2f408 79dc899 d120fea 21127ad
 verifier: code
 ---
 
@@ -12,19 +12,19 @@ It has no `novedad`: the app reaches no one until it is published to testers, an
 
 ## red
 
-Each falsifier below broke one guard on a private copy of the tree at d2716f8 and ran the tests that guard it. Each run
+Each falsifier below broke one guard on a private copy of the tree at 66696c6 and ran the tests that guard it. Each run
 failed, and the unbroken copy passed: the contract 5 of 5, the cover judge 5 of 5, FincoCore 26 tests with no failure.
-A second set, at ca14978, broke the notice rules and the «Emparejado» time the same way; the unbroken copy passed
-FincoCore 32 tests with no failure. A third set, at 66cf329, broke the page's dialog and the notice's zone the same
-way; the unbroken copy passed FincoCore 38 tests with no failure. A fourth set, at 1b23104, broke how a tap answers a
-page's dialog; the unbroken copy passed FincoCore 39 tests with no failure. A fifth set, at 07900eb, broke the app's
+A second set, at 63a75b6, broke the notice rules and the «Emparejado» time the same way; the unbroken copy passed
+FincoCore 32 tests with no failure. A third set, at b8455d5, broke the page's dialog and the notice's zone the same
+way; the unbroken copy passed FincoCore 38 tests with no failure. A fourth set, at b718812, broke how a tap answers a
+page's dialog; the unbroken copy passed FincoCore 39 tests with no failure. A fifth set, at f607904, broke the app's
 start page and the journey's judge of the cover; the unbroken copy passed the contract 5 of 5 and FincoCore 39 tests
-with no failure. A sixth set, at 85c6667, judged the journey's notice matcher and the test host's
-switcher mark against the versions they replace. A seventh set, at 9c8b102, ran the test build's switch for a
-refused Keychain read, an eighth, at b488a06, broke the read that switch refuses, a ninth, at 1b9e8d8, judged
-that step's check of the cover against the one it replaces, a tenth, at 2215a2d, broke the judge of the app
-switcher's pictures in both appearances and ran the simulator's Face ID ask, and an eleventh, at f4b3b43, wrote over a
-switcher picture the host had judged and judged the journey's check of a refused Face ID. The first ten sets ran
+with no failure. A sixth set, at 74dbc46, judged the journey's notice matcher and the test host's
+switcher mark against the versions they replace. A seventh set, at a158919, ran the test build's switch for a
+refused Keychain read, an eighth, at 82b836e, broke the read that switch refuses, a ninth, at 021f2c8, judged
+that step's check of the cover against the one it replaces, a tenth, at 79dc899, broke the judge of the app
+switcher's pictures in both appearances and ran the simulator's Face ID ask, and an eleventh, at 21127ad, wrote over a
+switcher picture the host had judged and judged the journey's check of a refused Face ID. Every set ran
 before the branch was last brought up to date with a newer `main`; each commit is named here by its id after that
 update. These are the only falsifiers this receipt claims.
 
@@ -76,8 +76,8 @@ update. These are the only falsifiers this receipt claims.
   `AparatosTime` writes, names the row whose door time is brought back from the household's day and refuses the same
   minute on another day, the door's time left on the household's day and another minute; the hour-and-minute matcher
   it replaces named the second and the third. The test host's switcher mark, run on Linux with a stand-in for the
-  simulator's snapshots folder: at 1b1777a a picture saved before the mark counted, and with nothing newer an earlier
-  white picture counted again; at 85c6667 nothing counted until a new picture was saved, which then did.
+  simulator's snapshots folder: at 7318569 a picture saved before the mark counted, and with nothing newer an earlier
+  white picture counted again; at 74dbc46 nothing counted until a new picture was saved, which then did.
 - At the seventh set: `TestMode.refusesThisRead`, built and run on Linux with a stand-in lock of the same shape as
   `OSAllocatedUnfairLock`, answers true, false, false to three reads with both launch arguments, and false to every
   read with either argument alone and in a build without `DEBUG`.
@@ -90,7 +90,7 @@ update. These are the only falsifiers this receipt claims.
 - At the ninth set: the refused-read step's judge of the cover, copied from the journey's source into a Linux harness
   with the step's wait, on records read as the app wrote them. It passes the one prompt whose lift comes after the
   lock's message, a prompt lifted before it and events before the launch's ask, and fails a second prompt after the
-  first and a cover that never lifts. The check at 3c185c8, cut where the test first read the count, failed the
+  first and a cover that never lifts. The check at fd2b823, cut where the test first read the count, failed the
   late lift and passed the second prompt.
 - At the tenth set: against the cover judge's tests, the judge it replaces, which knows only the light cover, fails
   the dark cover's test; with no dark cover that test fails too; with the dark cover set to the dark appearance's
@@ -99,56 +99,56 @@ update. These are the only falsifiers this receipt claims.
   most, four tests fail. The test host, run on Linux against the real door with stand-ins for the simulator's snapshots
   folder and `sips`: a light cover and a dark one, in either order, pass; a light cover alone passes after the
   20-second wait; a dark page beside a light cover, a dark cover alone, and a light page beside a dark cover or beside
-  a light cover each fail. The host at c4315de, which judged only the newest picture, refused a light cover followed
+  a light cover each fail. The host at 13c824b, which judged only the newest picture, refused a light cover followed
   by a dark one and passed a light page followed by a light cover. These pictures are the stand-in's: the first run
-  on the runner showed one picture, the newest, black edge to edge. `Vault.swift` at 1df2e07, built and run on Linux
+  on the runner showed one picture, the newest, black edge to edge. `Vault.swift` at 0f2f408, built and run on Linux
   against the eighth set's stand-ins, with a stand-in `evaluateAccessControl` that refuses at once with code -1000,
   the code Apple's forums report for that call in the Simulator, and `evaluatePolicy` answering as a simulated Face
   ID: the device branch notes `refused:-1000` for every ask; the simulator branch notes
   `granted no-interaction:-25308` on the first ask, the record the journey requires, `granted no-interaction:0` on
   the retry and `refused:-1` for a face that does not match.
 - Eleventh set. The test host, on Linux with the same stand-ins, judged a light cover and then found a dark page
-  written over it at the same path two seconds later: at 08cb98c it keeps `switcher-1.png` byte for byte the light
-  cover it judged and `switcher-1-2.png` the dark page; at 2215a2d it keeps the dark page as `switcher-1.png` while
-  reporting that picture light and covered. At 08cb98c the tenth set's eight cases answer as they did at 2215a2d. The
-  journey's check of a refused Face ID (`refusedFaceFault`), cut from the source at f4b3b43 and run on Linux, passes
+  written over it at the same path two seconds later: at d120fea it keeps `switcher-1.png` byte for byte the light
+  cover it judged and `switcher-1-2.png` the dark page; at 79dc899 it keeps the dark page as `switcher-1.png` while
+  reporting that picture light and covered. At d120fea the tenth set's eight cases answer as they did at 79dc899. The
+  journey's check of a refused Face ID (`refusedFaceFault`), cut from the source at 21127ad and run on Linux, passes
   `refused:-1` and `refused:-2` and fails an empty record, `refused` with no code, `refused:-1000`, `refused:-6`,
   `refused:-4`, `granted no-interaction:0` and a read after `refused:-2`; with any refusal allowed, the first four
   of those refusals pass. The check that nothing has answered before the face reads the record that
   `AppModel.authenticate` fills when it draws the refusal, which the runner's `04-locked-while-pairing` already
   showed.
-- The journey's source, typechecked on Linux against signatures-only stand-ins of XCTest and XCUI: at 7b35420 it fails
-  with 62 errors, each a call that awaits inside an assertion's autoclosure; at 12f3a57, 66cf329, 8c32d25, c5abceb,
-  07a8ba5, 61a497b, 3c85335, 07900eb, b57e018, 85c6667, 9c8b102, b488a06, 1b9e8d8 and f4b3b43 it typechecks.
-  `ios/Finco/Vault.swift` at 3e7e7af, 9c8b102, b488a06 and 1df2e07, both branches at the last, typechecks against
+- The journey's source, typechecked on Linux against signatures-only stand-ins of XCTest and XCUI: at ca86475 it fails
+  with 62 errors, each a call that awaits inside an assertion's autoclosure; at 6b851a4, b8455d5, ac678e1, 4d953f0,
+  80c2fcb, 96315f4, 36d6ccc, f607904, dc1cd14, 74dbc46, a158919, 82b836e, 021f2c8 and 21127ad it typechecks.
+  `ios/Finco/Vault.swift` at 87d3922, a158919, 82b836e and 0f2f408, both branches at the last, typechecks against
   stand-ins of Security, LocalAuthentication and CoreFoundation the same way. The stand-ins prove only well-formed
   Swift against those signatures; the CI's build checks the real ones.
 - The workflow's checks were run on invented inputs: the test-results reader passes one passed case and fails a skipped
-  case and no case; the picture check, at 66cf329, passes a full set built from the journey's own 38 screenshot names
-  and names a missing screenshot and a missing app switcher picture. At 61a497b the journey's 38 names, «07-cards»
+  case and no case; the picture check, at b8455d5, passes a full set built from the journey's own 38 screenshot names
+  and names a missing screenshot and a missing app switcher picture. At 96315f4 the journey's 38 names, «07-cards»
   among them, are the workflow's list.
 
 Not falsified here: the journey (`ios/FincoUITests/JourneyTests.swift`) and the app's own code build only with Xcode,
 so they run only on the CI's macOS runner, after the push. The test host's routes were run on Linux against the real
 door: the redirected session check and the count of redirects received, the invented page, the refused and forwarded
 «Salir», the count of «Entrar» the door answered, the door's answer to «Entrar» and to the session check held and
-released (and reported undelivered when its client had gone), and one row revoked by id; at 66cf329, a held «Salir»
+released (and reported undelivered when its client had gone), and one row revoked by id; at b8455d5, a held «Salir»
 that reaches the door only while its client waits, the statement uploads counted, each live row's «Emparejado» cell,
-and the request to end the page's processes refused where no simulator runs; at c5abceb, against stand-in processes on
+and the request to end the page's processes refused where no simulator runs; at 4d953f0, against stand-in processes on
 Linux, the request to end the page's process ended only a web content process whose parent is this simulator's
 `launchd_sim`, and refused another simulator's page, this simulator's other programs, a web content process under no
-simulator and an id that is not a process's, leaving each of them running; at 61a497b, with the door on the household's
+simulator and an id that is not a process's, leaving each of them running; at 96315f4, with the door on the household's
 own day, «Tus tarjetas» lists «Abrir el tablero», which the same reading on the clock's own day did not, the board it
 opens offers «Mandar estado», and the live row keeps the time of day the clock gave it.
 
 ## green
 
-- `node --test scripts/lib/aparatos-iphone.test.mjs => 5 pass, 0 fail @ 07900eb`: the QR, the entry page's own form
+- `node --test scripts/lib/aparatos-iphone.test.mjs => 5 pass, 0 fail @ f607904`: the QR, the entry page's own form
   and the cookie the app reads, a well-formed code the door did not draw refused in its own words with no session,
   «Salir» closing the session with a 303 to the entry page, the door's refusals, and the Swift mirror.
-- `node --test scripts/lib/iphone-cover.test.mjs => 6 pass, 0 fail @ 2215a2d`: invented 402 × 874 pictures, one at
+- `node --test scripts/lib/iphone-cover.test.mjs => 6 pass, 0 fail @ 79dc899`: invented 402 × 874 pictures, one at
   three times that scale, and the dark appearance's cover.
-- FincoCore: 39 tests, 0 failures @ 07900eb, with the stand-in above.
+- FincoCore: 39 tests, 0 failures @ f607904, with the stand-in above.
 - The fast batch passed in the pre-commit hook of every code commit.
 
 ## note
@@ -157,9 +157,9 @@ opens offers «Mandar estado», and the live row keeps the time of day the clock
 - The app's own code and the journey on the iPhone simulator run only on the CI's macOS runner (`.github/workflows/ios.yml`),
   after the push; what only a real iPhone shows (the camera, Face ID with the passcode fallback, the Keychain on the
   device, a real tailnet) waits for the app on a device.
-- The journey's first run on the runner was at 0ada22d, the pushed head that the update to a newer `main` rewrote as
-  c4315de. It failed: the test build, which noted no error code then, recorded every Face ID answer as `refused`;
-  its `04-locked-while-pairing`, taken before any face was sent, already showed «No se pudo confirmar que eres tú.»
-  with no system prompt; and the newest app switcher picture, the only one judged, was black edge to edge. That the
-  Simulator does not support `evaluateAccessControl` is what Apple's forums report, not something the run showed.
-  The tenth and eleventh sets answer both failures.
+- The journey's first run on the runner was at 0ada22d, the pushed head that bringing the branch up to date with a
+  newer `main` rewrote as 13c824b. It failed: the test build, which noted no error code then, recorded every Face ID
+  answer as `refused`; its `04-locked-while-pairing`, taken before any face was sent, already showed «No se pudo
+  confirmar que eres tú.» with no system prompt; and the newest app switcher picture, the only one judged, was black
+  edge to edge. That the Simulator does not support `evaluateAccessControl` is what Apple's forums report, not
+  something the run showed. The tenth and eleventh sets answer both failures.
