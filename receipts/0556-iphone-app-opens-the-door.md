@@ -1,7 +1,7 @@
 ---
 receipt: 0556
 clauses: [SPEC-app-local§hogar]
-code_sha: 0016c81 29377e3 8839567 37fb767 e883f09 e67c658 8242cab 15bdfe3 c580e2e 6f7ba3a cf4d7ee ab6499d 901c5b1 834effd d905a48 4ebf21d 76c5972 0939e0a da23663 079a6c6 e04dacc 016f2f5 26ac31f dfd142a 80d56a0 17a6394 33d3043 8eced12 8be902d
+code_sha: 0016c81 29377e3 8839567 37fb767 e883f09 e67c658 8242cab 15bdfe3 c580e2e 6f7ba3a cf4d7ee ab6499d 901c5b1 834effd d905a48 4ebf21d 76c5972 0939e0a da23663 079a6c6 e04dacc 016f2f5 26ac31f dfd142a 80d56a0 17a6394 33d3043 8eced12 8be902d 0659e45
 verifier: code
 ---
 
@@ -22,8 +22,8 @@ start page and the journey's judge of the cover; the unbroken copy passed the co
 with no failure. These five ran before the branch was last brought up to date with a newer `main`, at the commit named
 here by its id after that update. A sixth set, at ed60f96, judged the journey's notice matcher and the test host's
 switcher mark against the versions they replace. A seventh set, at 8eced12, ran the test build's switch for a
-refused Keychain read, and an eighth, at 8be902d, broke the read that switch refuses. These are the only falsifiers
-this receipt claims.
+refused Keychain read, an eighth, at 8be902d, broke the read that switch refuses, and a ninth, at 0659e45, judged
+that step's check of the cover against the one it replaces. These are the only falsifiers this receipt claims.
 
 - Contract (`aparatos-iphone.test.mjs`): with the entry form's field renamed in the contract, all five tests fail; with
   «Salir» moved to another path, the «Salir» test and the Swift mirror test fail; with the door's «Salir» answering 302,
@@ -84,12 +84,17 @@ this receipt claims.
   journey requires, the retry `granted no-interaction:0`, and a face that does not match `refused`. With the read's
   `interactionNotAllowed` removed, the first ask notes `granted interaction:-128` after a second prompt, which the
   journey refuses. The stand-ins say nothing of what iOS's Keychain returns; the journey reads that on the runner.
+- At the ninth set: the refused-read step's judge of the cover, copied from the journey's source into a Linux harness
+  with the step's wait, on records read as the app wrote them. It passes the one prompt whose lift comes after the
+  lock's message, a prompt lifted before it and events before the launch's ask, and fails a second prompt after the
+  first and a cover that never lifts. The check at 2edd216, cut where the test first read the count, failed the
+  late lift and passed the second prompt.
 - The journey's source, typechecked on Linux against signatures-only stand-ins of XCTest and XCUI: at 1f57d6a it fails
   with 62 errors, each a call that awaits inside an assertion's autoclosure; at 901c5b1, 834effd, 4ebf21d, 76c5972,
-  0939e0a, da23663, e04dacc, 016f2f5, dfd142a, ed60f96, 8eced12 and 8be902d it typechecks. `ios/Finco/Vault.swift`
-  at 17a6394, 8eced12 and 8be902d typechecks against stand-ins of Security, LocalAuthentication and CoreFoundation
-  the same way. The stand-ins prove only well-formed Swift against those signatures; the CI's build checks the real
-  ones.
+  0939e0a, da23663, e04dacc, 016f2f5, dfd142a, ed60f96, 8eced12, 8be902d and 0659e45 it typechecks.
+  `ios/Finco/Vault.swift` at 17a6394, 8eced12 and 8be902d typechecks against stand-ins of Security,
+  LocalAuthentication and CoreFoundation the same way. The stand-ins prove only well-formed Swift against those
+  signatures; the CI's build checks the real ones.
 - The workflow's checks were run on invented inputs: the test-results reader passes one passed case and fails a skipped
   case and no case; the picture check, at 834effd, passes a full set built from the journey's own 38 screenshot names
   and names a missing screenshot and a missing app switcher picture. At da23663 the journey's 38 names, «07-cards»
