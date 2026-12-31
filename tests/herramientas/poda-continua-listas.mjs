@@ -301,7 +301,7 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/neto.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["isrMensual","subsidioAplicado","imssObreroMensual"] },
   { archivo: "scripts/lib/nombre-de-persona.mjs", motivo: MOTIVOS.REGISTRO, nombres: ["NEUTRO_DE_PERSONA"] },
   { archivo: "scripts/lib/nombres-del-hogar.mjs", motivo: MOTIVOS.REGISTRO, nombres: ["NOMBRES_DE_ENTIDAD","NOMBRES_DE_CRUCE","POR_QUE_NO_SE_PUDO","AVISOS_DE_CARGA"] },
-  { archivo: "scripts/lib/nombres-del-hogar.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["NOMBRES_DEL_HISTORIAL","NOMBRES_DE_CATEGORIA","NOMBRES_DE_CIFRA","NOMBRES_DE_OPERANDO","NOMBRES_DE_CAMPO","NOMBRES_DE_TABLERO","NOMBRES_DE_FUENTE"] },
+  { archivo: "scripts/lib/nombres-del-hogar.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["NOMBRES_DE_CATEGORIA","NOMBRES_DE_CIFRA","NOMBRES_DE_OPERANDO","NOMBRES_DE_CAMPO","NOMBRES_DE_TABLERO","NOMBRES_DE_FUENTE"] },
   { archivo: "scripts/lib/notas-es.mjs", motivo: MOTIVOS.REGISTRO, nombres: ["NOTAS_ES"] },
   { archivo: "scripts/lib/ocr-tsv.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["sospechosas","confianzaMinima"] },
   { archivo: "scripts/lib/ocr-vision.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["palabrasSinCaja"] },

@@ -19,7 +19,7 @@ import { validChat } from "./contrato-cfo.mjs";
 import { erroresDePuesta, erroresDeIngreso } from "./contrato-puesta.mjs";
 import { erroresDeLimites } from "./contrato-limites.mjs";
 import { RUTAS_DE_LINEA, erroresDeLinea } from "./contrato-linea.mjs";
-import { RUTAS_APARATOS, erroresDeAparatos } from "./contrato-aparatos.mjs";
+import { RUTAS_APARATOS, erroresDeAparatos, idDePersona } from "./contrato-aparatos.mjs";
 import { RUTAS_AGENTES, erroresDeAgentes } from "./contrato-agentes.mjs";
 import { RUTAS_CONTADOR, erroresDeContador } from "./contrato-contador.mjs";
 import { RUTAS_TARJETAS, erroresDeTarjetas } from "./contrato-tarjetas.mjs";
@@ -275,7 +275,7 @@ export const RUTAS_CSV_ACTIVIDAD = Object.freeze([RUTAS.actividadSimular, RUTAS.
 /** Las páginas que existen. Una página nueva entra acá y en `validarEstado`, o no se dibuja. */
 export const PAGINAS = Object.freeze(["ingreso", "contador", "ordenarCompras", "portada", "historial", "grupos", "cola", "etiquetas", "propuestas", "asesor-propuestas", "vivienda", "reglas", "aplicar", "corregir", "estados", "tablero", "pagos", "registro", "ficha", "baja", "refinanciar", "huecos", "escenario", "gasto", "suscripciones", "presupuesto", "novedades", "aparatos", "semana", "cfo", "actividad", "saldoHoy", "anotar", "confirmar", "buscar", "rechazo", "apagada", "tarjetas", "hogares"]);
 
-// A2: vocabularios de la proyección pura; una prueba exige identidad con historial-cambios.
+// A2: the pure projection's vocabularies, which a test holds identical to historial-cambios; an author may also be a person id.
 export const CAMPOS_DE_HISTORIAL = Object.freeze({
   accion: ["editar", "retirar", "reactivar", "quitar", "marcar", "verificar", "categorizar", "cargar", "ordenar", "guardar", "otro"],
   entidad: ["tarjeta", "prestamo", "cuenta", "ingreso", "prestacion", "gasto_fijo", "evento", "meta", "seguro", "regla", "etiqueta", "modelo", "documento", "pago", "declaracion", "categorizacion", "semana", "actividad", "comentario", "suscripcion", "sin-registro"],
@@ -360,7 +360,7 @@ export function validarEstado(estado) {
       if (!r || typeof r !== "object" || Object.keys(r).length !== 7
         || typeof r.inicio !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(r.inicio)
         || !Number.isFinite(Date.parse(r.inicio))
-        || Object.entries(CAMPOS_DE_HISTORIAL).some(([k, valores]) => !valores.includes(r[k]))) e.push("historial:registro-invalido");
+        || Object.entries(CAMPOS_DE_HISTORIAL).some(([k, valores]) => !valores.includes(r[k]) && !(k === "quien" && idDePersona(r[k])))) e.push("historial:registro-invalido");
     }
   }
   const filas = (lista, donde) => {

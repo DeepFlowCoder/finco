@@ -70,7 +70,7 @@ default y escribe con `--confirmar`; se NIEGA si cuelgan estados/aserciones/movi
 independientes: lo de prueba lleva SIEMPRE ambos de descarte.
 **Desde el recibo 0277 (D3 a+c) el desempareje se NIEGA** (`db-sin-store`·`store-sin-db`) en toda
 puerta que re-proyecta o materializa, y cada invocación de escritura anexa a
-`data/invocaciones-escritura.log` identidad y acto sin cifras; candado y atribución: `SPEC-app-local§5`, recibo 0372. Su lectura `/historial` proyecta vocabularios cerrados: nunca humanices campos libres del log. → `historial-cambios.mjs`, recibo 0379.
+`data/invocaciones-escritura.log` identidad y acto sin cifras; candado y atribución: `SPEC-app-local§5`, recibo 0372. Its reading `/historial` projects closed vocabularies, never humanizing a free log field; an author is a person id named only from the household list. → `historial-cambios.mjs`, recibo 0379.
 **La RAÍZ del candado tiene costura (recibo 0404):** `/tmp/finco-candados-<uid>` es SÓLO del uso real; bajo `node --test` la raíz es por proceso y todo archivo de prueba con exclusión ENTRE procesos fija `FC_CANDADOS_RAIZ` a un temporal propio (sus hijos la heredan; el `launchctl` de descarte la reenvía). Toda salida libera (`liberarAlSalir`); sólo SIGKILL deja huérfano, y `sh ops/candados.sh limpiar` retira SÓLO dueños con pid muerto, mostrados y con el «sí» del capitán. → `SPEC-app-local§5`, recibo 0404 (archivo privado). D3 (b) —simular por defecto— sigue ABIERTO.
 
 ## El JUICIO de un `set-*` es PURO: `juzgarSet` (Altas PR 1, recibo 0310)

@@ -1,7 +1,10 @@
-// Historial de A1, proyección PURA: ningún campo libre del registro llega a la vista.
+// A1 history, a PURE projection: no free field of the log reaches the view. The author travels as a household person id,
+// which the view names only from the household list.
+import { esIdPersona } from "./personas-hogar.mjs";
 export const REGISTROS_POR_PAGINA = 50;
 export const ACCIONES_DE_HISTORIAL = Object.freeze(["editar", "retirar", "reactivar", "quitar", "marcar", "verificar", "categorizar", "cargar", "ordenar", "guardar", "otro"]);
 export const ENTIDADES_DE_HISTORIAL = Object.freeze(["tarjeta", "prestamo", "cuenta", "ingreso", "prestacion", "gasto_fijo", "evento", "meta", "seguro", "regla", "etiqueta", "modelo", "documento", "pago", "declaracion", "categorizacion", "semana", "actividad", "comentario", "suscripcion", "sin-registro"]);
+/** The authors the history names without the household list; any other author passes as its person id, named from the list. */
 export const PERSONAS_DE_HISTORIAL = Object.freeze(["titular", "pareja", "cfo", "otra", "sin-registro"]);
 export const DISPOSITIVOS_DE_HISTORIAL = Object.freeze(["mac", "telefono", "laptop", "otro", "sin-registro"]);
 export const VIAS_DE_HISTORIAL = Object.freeze(["terminal", "app-local", "hogar", "sin-registro"]);
@@ -58,7 +61,7 @@ function proyectar(r) {
     inicio: fecha.toISOString(),
     accion: accionDe(r.acto ?? r.comando),
     entidad: conocido(r.entidad, ENTIDADES_DE_HISTORIAL),
-    quien: slug(r.quien) ? conocido(r.quien, PERSONAS_DE_HISTORIAL, "otra") : "sin-registro",
+    quien: !slug(r.quien) ? "sin-registro" : esIdPersona(r.quien) ? r.quien : "otra",
     dispositivo: slug(r.dispositivo) ? conocido(r.dispositivo, DISPOSITIVOS_DE_HISTORIAL, "otro") : "sin-registro",
     via: conocido(r.via, VIAS_DE_HISTORIAL),
     resultado: r.escrito === undefined ? "sin-detalle" : r.escrito
