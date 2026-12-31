@@ -138,6 +138,8 @@ mkdirSync(config.datos, { mode: 0o700 });
 mkdirSync(config.rutas.estados, { recursive: true, mode: 0o700 });
 guardarPersonas(config.dir, [{ login: CUENTA_SINT, persona: "titular", nombre: "Capitán sintético", rol: "capitan" }]);
 await sembrarHogar(config.rutas.db, { raiz: RAIZ });
+// performance.now() counts from this process's start and is not moved by the household's clock above.
+console.log(`iphone-test-host: the invented household was ready ${(performance.now() / 1000).toFixed(1)} s after the host started`);
 const SHA = "a".repeat(40);
 // The door's version guard reads the installed version from the household's own data folder.
 writeFileSync(join(config.local, "version-instalada.json"),
@@ -160,20 +162,31 @@ const pairingDeps = {
 };
 
 let door = null;
+// The whole start, household and door, took 6 to 29 s on the runs that passed; the door alone once did not start in
+// 30 s, on a runner whose simulator boot took nearly twice as long as the run before and with nothing in the door
+// changed. The bound stays under the journey's 120 s wait on the control door, so a door that never starts reaches the
+// journey as this host's error, not as that wait's timeout.
+const DOOR_START_MS = 90_000;
 
 async function startDoor() {
   if (door) return;
+  const since = performance.now();
   const child = spawn(process.execPath, [join(RAIZ, "scripts", "onboarding-formulario.mjs"), "--hogar", "--tailnet-host", NOMBRE_SINT,
     "--hogar-dir", config.dir, "--raiz", base], { cwd: RAIZ, env: doorEnv, stdio: ["ignore", "pipe", "pipe"] });
   child.stdout.pipe(doorLog, { end: false });
   child.stderr.pipe(doorLog, { end: false });
   const ready = new Promise((resolve, reject) => {
     let seen = "";
-    const timer = setTimeout(() => reject(new Error("the door did not start in 30 s; see door.log")), 30_000);
-    child.stdout.on("data", (chunk) => {
+    const timer = setTimeout(() => reject(new Error(`the door did not start in ${DOOR_START_MS / 1000} s; see door.log`)), DOOR_START_MS);
+    const listening = (chunk) => {
       seen += chunk;
-      if (seen.includes("receptor encendido")) { clearTimeout(timer); resolve(); }
-    });
+      if (!seen.includes("receptor encendido")) return;
+      child.stdout.off("data", listening);
+      clearTimeout(timer);
+      console.log(`iphone-test-host: the door started in ${((performance.now() - since) / 1000).toFixed(1)} s`);
+      resolve();
+    };
+    child.stdout.on("data", listening);
     child.once("exit", (code) => { clearTimeout(timer); reject(new Error(`the door ended with ${code}; see door.log`)); });
   });
   door = child;
