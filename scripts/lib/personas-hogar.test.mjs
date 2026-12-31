@@ -175,6 +175,7 @@ test("H8: todas las rutas reservadas conservan su clase, incluidos simulación y
   const capitan = ["POST /asesor/propuestas/simular", "POST /asesor/propuestas/aplicar", "POST /registro/baja/simular", "POST /registro/baja/guardar", "POST /apagar",
     // «Suscripciones y comisiones» (PR 6, recibo 0397): decidir no está en la lista cotidiana de D2.
     "POST /suscripciones/simular", "POST /suscripciones/guardar",
+    "POST /tarjetas/preparado/abrir", "POST /tarjetas/preparado/descartar",
     // FIC-94: deshacer un acto del CFO lo decide el capitán.
     "POST /semana/deshacer",
     // FC-Entry 115: asking the CFO sends totals to Anthropic; from the phone only whoever administers asks (cfo_telefono = capitan of FINC-369).

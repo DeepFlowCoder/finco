@@ -2,6 +2,7 @@
 // `ops/asesor.sh` (SPEC-finanzas§asesor): conectar imprime JSON VÁLIDO y no escribe la
 // configuración de Claude Desktop; estado no crea nada; probar no toca data/.
 
+import { NOMBRES_DE_HERRAMIENTA } from "./herramientas.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -67,8 +68,8 @@ test("estado sin bitácora dice 0 de 60 y no crea nada", () => {
 test("probar llama una vez a cada herramienta contra un ledger sintético y sale OK", () => {
   const r = correr(["probar"]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /tools\/list: 11 herramienta/);
-  assert.equal((r.stdout.match(/^✓ /gm) ?? []).length, 11);
+  assert.match(r.stdout, new RegExp(`tools/list: ${NOMBRES_DE_HERRAMIENTA.length} herramienta`));
+  assert.equal((r.stdout.match(/^✓ /gm) ?? []).length, NOMBRES_DE_HERRAMIENTA.length);
   assert.match(r.stdout, /ledger sintético intacto/);
   assert.match(r.stdout, /^OK$/m);
 });

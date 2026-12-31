@@ -6,7 +6,8 @@ import { clasificarMensaje, FUNCIONES_PARA_EL_NAVEGADOR, funcionDe } from "../me
 import { JS_TARJETAS_CLIENTE } from "../tarjetas-cliente.mjs";
 import { leerTablero } from "../insumos.mjs";
 import { filasAbiertas } from "../por-decidir.mjs";
-import { ordenarTarjetas, conEspera, conSubidaDePdf, avisoDelTablero, componerHechas } from "../tarjetas.mjs";
+import { ordenarTarjetas, conEspera, conSubidaDePdf, avisoDelTablero, componerHechas, conPreguntar, tarjetaDeDestino } from "../tarjetas.mjs";
+import { tarjetasPreparadas } from "../preparados.mjs";
 import { CARRILES, repartir, rotar, paraElRol, tarjetasDeEstados, tarjetasDeClasificar } from "../ratos-libres.mjs";
 import { leerRatos } from "./ratos-libres.mjs";
 import { personasDelHogar, nombreDelHogar, rolDePeticion, hechasDelHogar, titularesDe, nombresDeCuentas } from "../hogar-de-tarjetas.mjs";
@@ -50,21 +51,23 @@ export function dibujarTarjetas(ctx, hoy, { consulta = {}, insumos, decidida = n
   const abiertas = filasAbiertas(entrada).filter((t) => t.fuente !== "categoria" && !t.id.startsWith("cobertura|estado|portal"));
   const propias = [...ordenarTarjetas([...tarjetasPorRevisar(ctx, hoy), ...abiertas, ...(aviso ? [aviso] : []), ...tarjetasDeEstados(entrada.tareas, nombresDeCuentas(ctx.rutas.db))].map(conSubidaDePdf))];
   const clasificar = tarjetasDeClasificar(leerRatos(insumos) ?? undefined);
-  let todas = paraElRol(conEspera([...propias, ...clasificar], titularesDe(ctx.rutas.db)), rol);
+  const cfo = cfoDelTelefono(ctx, hoy, rol);
+  // The CFO's drafts wait before what falls due: they are the person's own dictation, one tap from saved.
+  let todas = paraElRol(conEspera([...tarjetasPreparadas(ctx), ...propias, ...clasificar], titularesDe(ctx.rutas.db)), rol)
+    .map((t) => conPreguntar(t, Boolean(cfo)));
   const enMedias = decidida ?? etiquetada;
   if (decidida && !todas.some((t) => t.id === decidida.id)) {
     todas = [{ id: decidida.id, fuente: "categoria", etiqueta: "Decide tú", titulo: decidida.frase, juez: "Memoria de categorías", detalle: "Tu respuesta espera tu confirmación.", acciones: [], espera: { estado: "hogar", persona: null } }, ...todas];
   }
   const carriles = repartir(todas);
   const pedida = CARRILES.includes(consulta.c) ? consulta.c : null;
-  const enfocada = enfocar ? todas.find((t) => t.id.startsWith(enfocar)) : null;
+  const enfocada = enfocar ? todas.find((t) => t.id.startsWith(enfocar)) : tarjetaDeDestino(todas, consulta.ir);
   const carril = enMedias ? "ratos" : enfocada ? (carriles.ratos.includes(enfocada) ? "ratos" : "esperan") : (pedida ?? (carriles.esperan.length || !carriles.ratos.length ? "esperan" : "ratos"));
   const saltadas = carril === "ratos" && !enMedias ? (entero(consulta.r) ?? 0) : 0;
   const abiertasDelCarril = carril === "ratos" ? rotar(carriles.ratos, saltadas) : carriles.esperan;
   const pedido = entero(consulta.n);
   const aMedias = enMedias ? abiertasDelCarril.findIndex((t) => t.id === enMedias.id) : enfocada ? abiertasDelCarril.indexOf(enfocada) : -1;
   const indice = Math.max(0, Math.min(aMedias >= 0 ? aMedias : (pedido ?? 1) - 1, abiertasDelCarril.length - 1));
-  const cfo = cfoDelTelefono(ctx, hoy, rol);
   const enTelefono = ctx.via === "hogar";
   const avisoDelMensaje = mensaje?.telefono
     ? (cfo ? { ...mensaje, cfo } : { ...mensaje, titulo: "Tu papel en este hogar no le pregunta al CFO", cuerpo: "Desde el teléfono sólo pregunta quien administra el hogar: no se envió nada a ningún modelo." })

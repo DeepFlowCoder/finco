@@ -8,6 +8,7 @@ import { ESTADOS_DE_COBERTURA } from "./entrevista.mjs";
 import { TIPOS_SEGURO } from "../seguros.mjs";
 import { RE_HUELLA_IDENTIDAD } from "./huella-identidad.mjs";
 import { APLICA_CON, ERRORES_DE_PROPUESTA, ESTADOS_DE_PROPUESTA, RE_PROPUESTA, VALIDACIONES } from "./propuestas.mjs";
+import { ACTOS_PREPARABLES, APLICA_CON_PREPARADO, ERRORES_DE_PREPARADO, RE_PREPARADO } from "./preparados.mjs";
 
 const RE_MES = /^\d{4}-\d{2}$/;
 const RE_GENERICA = /^(?:tarjeta [A-Z]+|préstamo [1-9]\d*|seguro [1-9]\d*)$/;
@@ -41,7 +42,8 @@ const CLAVES_DE_CLASE = new Set(CLASES_DE_HUECO);
  * errores salen de UN vocabulario cerrado (`ERRORES_DE_PROPUESTA`) y bajo la clave `errores`; los
  * estados, como valor o como clave de `por_estado`; el id de propuesta, sólo con su forma fija.
  */
-const VALORES_DE_PROPUESTA = new Set([...VALIDACIONES, APLICA_CON, ...ESTADOS_DE_PROPUESTA]);
+const VALORES_DE_PROPUESTA = new Set([...VALIDACIONES, APLICA_CON, ...ESTADOS_DE_PROPUESTA, ...ACTOS_PREPARABLES, APLICA_CON_PREPARADO]);
+const RE_VENCE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const CLAVES_DE_ESTADO = new Set(ESTADOS_DE_PROPUESTA);
 
 const CLAVES = new Set([
@@ -66,6 +68,9 @@ const CLAVES = new Set([
   // §documentos-6 (D-H (a)): la cobertura de seguros. Tipo y seudónimo van bajo `tipo` y `deuda`;
   // el mes de vencimiento es FECHA-MES. NADA MÁS: ni aseguradora, ni fecha con día, ni prima, ni suma.
   "seguros", "estado_vigencia", "vence_mes", "n_sin_poliza", "n_sin_leer",
+  // FC-Entry 116 — `tus-tarjetas`: kind, pseudonym, due date, the statement's minimum and three counts; and `preparar-acto`: the
+  // act's name, the draft's id and the validation. The draft's content (account, date, amount) never has a key here.
+  "tarjetas", "n_tarjetas", "vence", "pago_minimo_centavos", "n_por_clasificar", "n_a_confirmar", "n_preparados", "acto", "preparado",
 ]);
 
 /**
@@ -109,10 +114,18 @@ function validarValor(valor, ruta, categorias, textos) {
       if (hijo !== null && !(typeof hijo === "string" && RE_PROPUESTA.test(hijo))) return error("propuesta-invalida", `${ruta}.${clave}`);
       continue;
     }
+    if (clave === "preparado") {
+      if (hijo !== null && !(typeof hijo === "string" && RE_PREPARADO.test(hijo))) return error("preparado-invalido", `${ruta}.${clave}`);
+      continue;
+    }
+    if (clave === "vence") {
+      if (hijo !== null && !(typeof hijo === "string" && RE_VENCE.test(hijo))) return error("fecha-no-autorizada", `${ruta}.${clave}`);
+      continue;
+    }
     if (clave === "errores") {
       if (!Array.isArray(hijo)) return error("tipo-no-autorizado", `${ruta}.${clave}`);
       for (let i = 0; i < hijo.length; i++) {
-        if (!ERRORES_DE_PROPUESTA.has(hijo[i])) return error("texto-no-autorizado", `${ruta}.${clave}[${i}]`);
+        if (!ERRORES_DE_PROPUESTA.has(hijo[i]) && !ERRORES_DE_PREPARADO.has(hijo[i])) return error("texto-no-autorizado", `${ruta}.${clave}[${i}]`);
       }
       continue;
     }

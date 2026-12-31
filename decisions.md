@@ -470,3 +470,39 @@ the exit notice (the same text, from `cfo-words.mjs`) and the model's instructio
 This part adds no tool (the part that connects the CFO to the cards does) and no test calls a real model.
 
 **GO:** the captain chose `cfo_telefono` = capitan on the plan card of FINC-369 and approved building this part, before code.
+
+## FC-Entry 116 — the CFO sees the phone's cards, names where to go and leaves drafts of three acts
+
+**Amends:** FC-Entry 115 («the eleven tools», «this part adds no tool») and the CFO's first model («the one of your Claude Code»).
+**Widens the envelope by one aggregate** (`§frontera-R0`), so it is its own decision.
+
+**Why the aggregate is needed.** The CFO cannot say which payment to make first or by when without the due date and the statement's
+minimum, and the envelope gave the balance and the pay day but not the card's own line. The new tool `tus-tarjetas` returns, for
+each payment that waits: kind, the card's pseudonym («tarjeta A»), the full due date, days to pay, the balance and the minimum in
+centavos; plus three counts (to classify, to confirm, drafts waiting). The balance and the pay month and day already crossed in
+`deuda-total` and `proximos-cortes`, so what is new is the year of the due date and the minimum tied to the pseudonym. A merchant,
+a description, a file name, a note or a real label never crosses; the gate admits no key that names them.
+
+**Three closed capabilities, none of which writes the ledger:**
+- *See:* `tus-tarjetas`, under the envelope's rules, audit line and caps (8 a run, 150 a month). It sees the cards the advisor model
+  knows (payments, counts); it is blind to missing-statement cards because `cobertura` is `ciego`.
+- *Take:* the answer may carry up to four `destinos` from a closed grammar (`funcion:<key>`, `tarjeta:estado|clasificar|preparado`,
+  `tarjeta:pago:<pseudonym>`). The server validates them, maps a pseudonym to its real label on screen only, and draws «Ir a»
+  buttons; the model never makes a route.
+- *Prepare:* `preparar-acto` leaves a sealed draft (HMAC with the audit key, like `proponer-cambio`) of one act from a closed list:
+  a payment made on a date, a dictated expense, a category's monthly cap. The figures the person dictated live in a private 0600 file
+  of the audit folder and expire in 48 hours; the envelope returns only the act, the draft's id and the validation. The card
+  «Preparó tu CFO» appears to the administrator alone; its button opens the act's own simulate-then-apply route (a dictated expense
+  is saved by that tap, the person's yes). It never pays, moves money, deletes or corrects an amount; `NUNCA_DEL_CFO` stays and a
+  test pins that none of the three acts is in it. Neither tool is offered in a meeting run (`--origen junta`).
+
+**The model.** The CFO starts on Opus when the person has saved no choice; a saved choice, including «the one of your Claude Code»,
+always wins. The phone's conversation names the model, and each receipt says what was consulted, prepared and spent.
+
+**Falsifier, in this commit.** `asesor/mcp-e2e.test.mjs` calls both tools over the synthetic household and finds none of
+`CRUDOS_SINTETICOS` in the bytes that leave; `compuerta.test.mjs` denies keys that name a merchant, description, file or note and a
+real label in a `tarjetas` row; `preparados.test.mjs` rejects a tampered, expired or out-of-list draft. An evaluation set
+(`tests/fixtures/evaluacion-cfo/`) lists phrases with the expected tool or draft: CI replays it against the stand-in `claude`, and only
+the maintainer runs it against the real model (`node scripts/evaluar-cfo.mjs --modelo-real`).
+
+**GO:** the captain chose `cfo_hace` = prepara and `cfo_telefono` = capitan on the plan card of FINC-369, and approved building this part, before code.

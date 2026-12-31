@@ -4,7 +4,8 @@ import { DIR_BITACORA_DEFAULT, leerBitacora } from '../asesor/bitacora-disco.mjs
 import { decidirSalida, TOPE_MAX_POR_CORRIDA, TOPE_SOBRES_POR_MES } from '../asesor/bitacora.mjs';
 
 export { TOPE_SOBRES_POR_MES };
-import { readCfoModel, saveCfoModel } from '../asesor/cfo-model.mjs';
+import { readCfoModel, saveCfoModel, CFO_MODEL_NAMES } from '../asesor/cfo-model.mjs';
+
 import { juzgarPregunta, pedidoDeJunta } from '../asesor/consulta-cfo.mjs';
 
 const auditDir = ctx => ctx.bitacora ?? DIR_BITACORA_DEFAULT;
@@ -19,7 +20,7 @@ function audit(ctx) {
 
 // Keep only receipts here. The bounded, expiring thread store owns the only retained chat text.
 function remember(visit, result) {
-  const { pregunta, respuesta, vueltas, ...receipt } = result;
+  const { pregunta, respuesta, vueltas, destinos, ...receipt } = result;
   visit.receipt = receipt;
   visit.hilo = result.hilo ?? null;
 }
@@ -98,6 +99,12 @@ export function submitChat(ctx, hoy, cuerpo) {
     }, () => remember(visit, { ok: false, motivo: 'claude-fallo', hilo }))
     .finally(() => { delete visit.pending; });
   return { fin };
+}
+
+/** The model the next question runs on (the saved choice, or the first one), by its name; `null` when the folder cannot be read. */
+export function modelOfChat(ctx, hoy) {
+  const model = readCfoModel(options(ctx, hoy).bitacora);
+  return model && CFO_MODEL_NAMES[model] ? CFO_MODEL_NAMES[model] : null;
 }
 
 export function setChatModel(ctx, model) {

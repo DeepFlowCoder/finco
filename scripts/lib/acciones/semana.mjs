@@ -20,7 +20,7 @@ import { consultarAlCFO, juzgarPregunta, pedidoDeJunta, JUNTA_COMPLETA } from '.
 import { HILOS, cabeOtraVuelta } from '../asesor/hilo-cfo.mjs';
 import { huellaDeSobre } from '../asesor/bitacora.mjs';
 import { leerJunta } from '../asesor/junta-guardada.mjs';
-import { bindAliases, conNombresReales, huellaDelMapa, mapaDelLibro } from '../asesor/nombres-en-pantalla.mjs';
+import { bindAliases, conNombresReales, destinosEnPantalla, huellaDelMapa, mapaDelLibro } from '../asesor/nombres-en-pantalla.mjs';
 import { leerClave } from '../asesor/bitacora-disco.mjs';
 import { componerAsuntos } from '../asuntos-cfo.mjs';
 import { leerCfoParaTablero, rutasDelCfoDeApp, deshacerCfo } from '../cfo-disco.mjs';
@@ -164,7 +164,7 @@ export async function preguntar(rutas, { pregunta, junta = null, meeting = null,
   if (!result.ok) return unchanged(result);
   const screen = answer => names ? conNombresReales(answer, names) : answer;
   const append = (id, turn) => hilos.agregar(id, turn, screen(turn.respuesta));
-  const turn = { pregunta: result.pregunta, respuesta: result.respuesta };
+  const turn = { pregunta: result.pregunta, respuesta: result.respuesta, destinos: destinosEnPantalla(result.destinos, names) };
   let id = hilo;
   if (!(continues && append(id, turn))) {
     if (previous) hilos.borrar(hilo);

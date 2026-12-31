@@ -43,6 +43,7 @@ import { RUTEO_REGLAS } from "./rutas/reglas.mjs";
 import { RUTEO_APLICAR } from "./rutas/aplicar.mjs";
 import { RUTEO_TABLERO } from "./rutas/tablero.mjs";
 import { RUTEO_TARJETAS } from "./rutas/tarjetas.mjs";
+import { RUTEO_PREPARADOS } from "./rutas/preparados.mjs";
 import { RUTEO_PAGOS } from "./rutas/pagos.mjs";
 import { RUTEO_REGISTRO } from "./rutas/registro.mjs";
 import { RUTEO_INGRESO } from "./rutas/ingreso.mjs";
@@ -93,6 +94,7 @@ const RUTEO = Object.freeze({
   ...RUTEO_APLICAR,
   ...RUTEO_TABLERO,
   ...RUTEO_TARJETAS,
+  ...RUTEO_PREPARADOS,
   ...RUTEO_PAGOS,
   ...RUTEO_REGISTRO,
   ...RUTEO_INGRESO,

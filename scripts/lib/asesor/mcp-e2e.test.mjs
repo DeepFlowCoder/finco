@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { crearLedgerSintetico, CRUDOS_SINTETICOS, HOY_SINTETICO } from "./ledger-sintetico.mjs";
 import { hablarConServidor } from "./probar.mjs";
+import { NOMBRES_DE_HERRAMIENTA } from "./herramientas.mjs";
 
 const RAIZ = resolve(import.meta.dirname, "../../..");
 const sha = (p) => createHash("sha256").update(readFileSync(p)).digest("hex");
@@ -23,7 +24,7 @@ test("MCP stdio: initialize → tools/list → tools/call contra ledger sintéti
     assert.equal(codigo, 0);
     assert.equal(respuestas.length, 4);
     assert.equal(respuestas[0].result.serverInfo.name, "finanzas-asesor-local");
-    assert.equal(respuestas[1].result.tools.length, 11);
+    assert.equal(respuestas[1].result.tools.length, NOMBRES_DE_HERRAMIENTA.length);
     const llamada = respuestas[2].result;
     assert.equal(llamada.isError, undefined);
     const sobre = JSON.parse(llamada.content[0].text);

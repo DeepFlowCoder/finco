@@ -72,6 +72,8 @@ export const LLAMADAS_DE_PRUEBA = Object.freeze([
   // TEMPORAL de la prueba (las propuestas viven bajo su directorio), jamás en data/.
   ["proponer-cambio", { respuestas: [{ pregunta_id: "nivel-de-ajuste", respuesta: "moderado" }] }],
   ["propuestas-pendientes", {}],
+  ["tus-tarjetas", {}],
+  ["preparar-acto", { acto: "pago-hecho", deuda: "tarjeta A", tipo: "minimo", fecha: "2031-04-09" }],
 ]);
 
 export const rutaEn = (dir) => join(dir, "ledger-sintetico.sqlite");

@@ -174,3 +174,39 @@ test("§DOC-6 · la aseguradora es CLAVE SENSIBLE, y un vencimiento con día no 
   coberturaDe(u).seguros[0].estado_vigencia = "vigente-hasta-el-25";
   assert.equal(filtrarSalida("que-falta-verificar", u, { categoriasPermitidas: categorias }).motivo, "texto-no-autorizado");
 });
+
+// ── FC-Entry 116: `tus-tarjetas` widens the envelope by one aggregate and nothing that names a merchant, a note or a file ──
+const AHORA = new Date("2031-04-10T12:00:00Z");
+const tarjetas = () => HERRAMIENTAS["tus-tarjetas"](modelo, {}, { preparados: [], ahora: AHORA });
+
+test("tus-tarjetas passes the gate with a pseudonym, a full due date and the counts", () => {
+  const salida = tarjetas();
+  assert.equal(salida.tarjetas.length > 0, true, "the fixture leaves no payment: the test would measure nothing");
+  const r = filtrarSalida("tus-tarjetas", salida, { categoriasPermitidas: categorias });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(JSON.parse(r.texto).tarjetas[0], { tipo: "pago", deuda: "tarjeta A", vence: "2031-04-28", dias_a_pago: 18, saldo_centavos: 120000, pago_minimo_centavos: null });
+});
+
+test("tus-tarjetas denies every key that would name a merchant, a description, a file or a note, and a real label", () => {
+  for (const clave of ["comercio", "descripcion", "archivo", "nota", "descriptor"]) {
+    const salida = tarjetas();
+    salida.tarjetas[0][clave] = 5; // a number: only the key can make the gate refuse it
+    assert.equal(filtrarSalida("tus-tarjetas", salida, { categoriasPermitidas: categorias }).ok, false, clave);
+  }
+  const real = tarjetas();
+  real.tarjetas[0].deuda = "alias-sintetico-alpha";
+  assert.equal(filtrarSalida("tus-tarjetas", real, { categoriasPermitidas: categorias }).ok, false);
+  const dia = tarjetas();
+  dia.tarjetas[0].vence = "2031-04-28T10:00:00";
+  assert.equal(filtrarSalida("tus-tarjetas", dia, { categoriasPermitidas: categorias }).ok, false);
+});
+
+test("preparar-acto's envelope carries the act, the draft id and the validation, and no figure the person dictated", () => {
+  const salida = { herramienta: "preparar-acto", nivel: "C", acto: "pago-hecho", preparado: "q-2031-04-10-0001", validacion: "ok", errores: [], aplica_con: "tarjeta-preparo-tu-cfo" };
+  assert.equal(filtrarSalida("preparar-acto", salida, { categoriasPermitidas: categorias }).ok, true);
+  for (const dictado of [{ linea: "250 tacos" }, { fecha: "2031-04-09" }, { etiqueta: "alias-sintetico-alpha" }]) {
+    assert.equal(filtrarSalida("preparar-acto", { ...salida, ...dictado }, { categoriasPermitidas: categorias }).ok, false, Object.keys(dictado)[0]);
+  }
+  assert.equal(filtrarSalida("preparar-acto", { ...salida, preparado: "q-1" }, { categoriasPermitidas: categorias }).ok, false);
+  assert.equal(filtrarSalida("preparar-acto", { ...salida, acto: "pagar" }, { categoriasPermitidas: categorias }).ok, false);
+});

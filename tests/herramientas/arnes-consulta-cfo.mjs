@@ -66,7 +66,7 @@ if (process.env.FINCO_PRUEBA_MODO === 'restore-access') { chmodSync('lookups', 0
 hijo.stdin.end();
 if (process.env.FINCO_PRUEBA_MODO === 'falla-tras-llamadas') process.exit(1);
 const negadas = respuestas.filter((r) => r.isError).length;
-salir({ type: "result", is_error: false, structured_output: { respuesta: "Respuesta de prueba: " + respuestas.length + " llamadas, " + negadas + " negadas." + (process.env.FINCO_PRUEBA_EXTRA ?? "") } });
+salir({ type: "result", is_error: false, structured_output: { respuesta: "Respuesta de prueba: " + respuestas.length + " llamadas, " + negadas + " negadas." + (process.env.FINCO_PRUEBA_EXTRA ?? ""), ...(process.env.FINCO_PRUEBA_DESTINOS ? { destinos: JSON.parse(process.env.FINCO_PRUEBA_DESTINOS) } : {}) } });
 `;
 
 export function entorno() {

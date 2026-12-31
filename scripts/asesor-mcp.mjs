@@ -17,6 +17,8 @@ import { decidirSalida, huellaDeSobre, lineaDeBitacora, marcaDeTiempo, TOPE_MAX_
 import { abrirBitacora, DIR_BITACORA_DEFAULT, runLog } from "./lib/asesor/bitacora-disco.mjs";
 import { BLOQUES, CATALOGO_TEXTOS, MAX_POR_BLOQUE, PREGUNTAS_DEL_CATALOGO } from "./lib/asesor/cuestionario.mjs";
 import { abrirPropuestas } from "./lib/asesor/propuestas-disco.mjs";
+import { abrirPreparados } from "./lib/asesor/preparados-disco.mjs";
+import { ACTOS_PREPARABLES } from "./lib/asesor/preparados.mjs";
 import { MAX_RESPUESTAS_POR_LOTE, ORIGENES_DE_PROPUESTA, ORIGEN_POR_OMISION, propuestaIntacta } from "./lib/asesor/propuestas.mjs";
 import { hoyLocal } from "./lib/fecha-local.mjs";
 
@@ -48,6 +50,19 @@ const ESQUEMAS = Object.freeze({
     },
   },
   "propuestas-pendientes": { type: "object", properties: {}, additionalProperties: false },
+  "tus-tarjetas": { type: "object", properties: {}, additionalProperties: false },
+  "preparar-acto": {
+    type: "object", required: ["acto"], additionalProperties: false,
+    properties: {
+      acto: { enum: [...ACTOS_PREPARABLES] },
+      deuda: { type: "string", pattern: "^(?:tarjeta [A-Z]+|préstamo [1-9][0-9]*)$" },
+      tipo: { enum: ["minimo", "pngi", "previsto", "otro"] },
+      fecha: { type: "string", pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+      monto_pesos: { type: "number", exclusiveMinimum: 0, maximum: 10000000 },
+      linea: { type: "string", maxLength: 120 },
+      categoria: { type: "string", pattern: "^gasto\\.[a-z0-9-]+$" },
+    },
+  },
 });
 
 const DESCRIPCIONES = Object.freeze({
@@ -62,6 +77,8 @@ const DESCRIPCIONES = Object.freeze({
   "siguiente-pregunta": "Da el siguiente bloque de preguntas de la entrevista (catálogo cerrado, seudónimos). Las cifras no se contestan en el chat: se teclean en la terminal al aplicar.",
   "proponer-cambio": "Guarda un lote de hasta 12 respuestas de la entrevista como PROPUESTAS sin cifras. No escribe el modelo: el capitán aplica cada una en su terminal (sh ops/asesor.sh aplicar <id>). A una pregunta de cifra se contesta la-tengo o la-busco, nunca el número.",
   "propuestas-pendientes": "Cuenta las propuestas por estado (pendiente, aplicada, descartada, caducada). Sólo conteos.",
+  "tus-tarjetas": "Lista las tarjetas que esperan a la persona: tipo, seudónimo, fecha de vencimiento, mínimo y saldo, y tres conteos (por clasificar, por confirmar, preparados). Nunca un comercio, una descripción, un archivo ni una nota.",
+  "preparar-acto": "Deja UN borrador sellado de un acto de la lista cerrada (pago-hecho: una deuda por su seudónimo, tipo y fecha, y monto si es «otro»; gasto-dictado: la línea que dictó la persona; tope-de-categoria: categoría y monto). No guarda nada: la persona lo guarda con un toque en su tarjeta «Preparó tu CFO». Nunca paga, mueve dinero, borra ni corrige importes.",
 });
 
 function argumentos(argv) {
@@ -86,7 +103,8 @@ const receipt = config.run ? runLog(config.run) : null;
 // Una corrida sin pregunta tecleada (`--origen junta`) no puede dejar una propuesta: nadie contestó nada. Se quita de la
 // lista y se niega aunque el modelo la nombre; la lista de `--allowedTools` de claude no basta, porque es del que llama.
 const SIN_PROPONER = config.origen === "junta";
-const herramientas = Object.keys(ESQUEMAS).filter((name) => !(SIN_PROPONER && name === "proponer-cambio")).map((name) => ({ name, description: DESCRIPCIONES[name], inputSchema: ESQUEMAS[name] }));
+const SOLO_CON_PREGUNTA = new Set(["proponer-cambio", "preparar-acto"]);
+const herramientas = Object.keys(ESQUEMAS).filter((name) => !(SIN_PROPONER && SOLO_CON_PREGUNTA.has(name))).map((name) => ({ name, description: DESCRIPCIONES[name], inputSchema: ESQUEMAS[name] }));
 const enviar = (valor) => process.stdout.write(`${JSON.stringify(valor)}\n`);
 
 function exito(id, result) { enviar({ jsonrpc: "2.0", id, result }); }
@@ -100,6 +118,9 @@ try { bitacora = abrirBitacora({ dir: config.bitacora }); } catch { bitacora = n
 // Las propuestas viven bajo la bitácora (§asesor-A8.5): misma guarda, misma clave.
 let propuestas = null;
 try { propuestas = bitacora ? abrirPropuestas({ dir: bitacora.dir }) : null; } catch { propuestas = null; }
+// Prepared acts live beside them, under the same guard and key (FC-Entry 116).
+let preparados = null;
+try { preparados = bitacora ? abrirPreparados({ dir: bitacora.dir }) : null; } catch { preparados = null; }
 
 /** Las propuestas que hay, INTACTAS (huella con la clave): una editada a mano no cuenta. */
 function propuestasVigentes() {
@@ -124,12 +145,12 @@ function anotar(campos) {
 
 function llamar(name, args) {
   if (!bitacora) return negativa("bitacora-no-disponible");
-  if (!propuestas) return negativa("propuestas-no-disponibles");
+  if (!propuestas || !preparados) return negativa("propuestas-no-disponibles");
   let leida;
   try { leida = bitacora.leer(); } catch { leida = { ok: false }; }
   if (!leida.ok) return negativa("bitacora-ilegible");
   const cuenta = decidirSalida(leida.lineas, new Date());
-  if (SIN_PROPONER && name === "proponer-cambio") {
+  if (SIN_PROPONER && SOLO_CON_PREGUNTA.has(name)) {
     anotar({ herramienta: name, resultado: "rechazado", motivo: "herramienta-rechazada", n_mes: cuenta.n_mes });
     return negativa("propuesta-no-permitida");
   }
@@ -166,7 +187,9 @@ function llamar(name, args) {
     const salida = fn(modelo, args ?? {}, {
       clave: bitacora.clave, ahora, creado_en, hoy: config.hoy,
       propuestas: propuestasVigentes(),
-      nuevoId: propuestas.secuencia(creado_en.slice(0, 10)),
+      // `preparar-acto` has its own sequence and store: a proposal and a prepared act never share an id.
+      nuevoId: (name === "preparar-acto" ? preparados : propuestas).secuencia(creado_en.slice(0, 10)),
+      preparados: preparados.intactos(bitacora.clave),
       borradores, origen: config.origen,
     });
     const categorias = modelo.tax.categorias.map((x) => x.id);
@@ -182,17 +205,18 @@ function llamar(name, args) {
   // Las propuestas (sólo `proponer-cambio`): se escriben si el sobre PASÓ la compuerta. Una que no
   // se pudo escribir tira la llamada entera: el sobre no puede nombrar un id que no está en disco.
   const escritas = [];
+  const tienda = name === "preparar-acto" ? preparados : propuestas;
   try {
-    for (const p of borradores) { propuestas.escribirNueva(p); escritas.push(p.id); }
+    for (const p of borradores) { tienda.escribirNueva(p); escritas.push(p.id); }
   } catch {
-    for (const id of escritas) { try { propuestas.borrar(id); } catch { /* best effort */ } }
+    for (const id of escritas) { try { tienda.borrar(id); } catch { /* best effort */ } }
     anotar({ herramienta: name, resultado: "rechazado", motivo: "herramienta-rechazada", n_mes: cuenta.n_mes });
     return negativa("propuesta-no-escrita");
   }
   // ANTES de transmitir (§frontera-R5). Sin la línea, el sobre no sale.
   const huella = huellaDeSobre(filtrada.texto, bitacora.clave);
   if (!anotar({ herramienta: name, resultado: "emitido", huella, n_mes: cuenta.n_mes + 1 })) {
-    for (const id of escritas) { try { propuestas.borrar(id); } catch { /* best effort */ } }
+    for (const id of escritas) { try { tienda.borrar(id); } catch { /* best effort */ } }
     return negativa("bitacora-no-escrita");
   }
   emitidosEnLaCorrida += 1;

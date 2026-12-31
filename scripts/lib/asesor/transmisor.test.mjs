@@ -130,7 +130,7 @@ test("LANZADOR_DE_CLAUDE nombra UN archivo, sin acceso a sobres, compuerta, mode
   const codigo = sinComentarios(leer(LANZADOR_DE_CLAUDE[0]));
   const imports = [...codigo.matchAll(/\bfrom\s+["']([^"']+)["']/g)].map((m) => m[1]);
   assert.deepEqual(imports.filter((x) => x.startsWith(".")).sort(), [
-    "../fecha-local.mjs", "../finance-recognizers.mjs", "./bitacora-disco.mjs", "./bitacora.mjs", "./candado-consulta.mjs", "./cfo-model.mjs", "./junta.mjs",
+    "../fecha-local.mjs", "../finance-recognizers.mjs", "./bitacora-disco.mjs", "./bitacora.mjs", "./candado-consulta.mjs", "./cfo-model.mjs", "./junta.mjs", "./preparados-disco.mjs", // counts the drafts of a run, to put the number on its receipt
   ], "un import nuevo del lanzador es una puerta nueva hacia el sobre o el libro");
   assert.doesNotMatch(codigo, /\b(?:filtrarSalida|HERRAMIENTAS|openLedger|abrirLedgerLectura|DatabaseSync|leerModeloAsesor)\b/);
   // «Lo que corre solo» only looks the program up on the PATH before it turns the weekly meeting on (as `ops/cfo-junta.sh`

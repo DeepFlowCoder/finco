@@ -46,6 +46,32 @@ export const conSubidaDePdf = (t) => {
   return { ...t, acciones: [subir, ...t.acciones.filter((a) => !(a.tipo === "ir" && a.href === RUTAS.estados && a.texto === subir.texto))] };
 };
 
+/** The questions the cards «Preguntar» put in the box: general on purpose, the CFO reads the account by its pseudonym from `tus-tarjetas`. */
+const PREGUNTA_DE_PAGO = "¿Qué pago me conviene hacer primero y para cuándo?";
+const PREGUNTA_DE_ESTADO = "¿Qué estados de cuenta me faltan y cómo los subo?";
+
+const esPago = (t) => t.fuente === "asunto" && t.cuenta && !t.hecho && !t.aviso;
+const esEstado = (t) => t.fuente === "estado-faltante" || t.id.startsWith("cobertura|estado");
+
+/**
+ * Payment and statement cards gain «Preguntar»: the question the button puts to the CFO. The classification cards never do (the
+ * merchant is theirs alone and no model sees it), and nobody who may not ask gets the button.
+ */
+export const conPreguntar = (t, puedePreguntar) => (puedePreguntar && (esPago(t) || esEstado(t)) ? { ...t, preguntar: esPago(t) ? PREGUNTA_DE_PAGO : PREGUNTA_DE_ESTADO } : t);
+
+/**
+ * The card a button «Ir a» of the CFO's answer leads to (`?ir=`): `pago:<label>` the payment of that account, or a kind of card
+ * (`estado`, `clasificar`, `preparado`). A token that is none of those, or finds nothing, leads nowhere (the page opens as usual).
+ */
+export function tarjetaDeDestino(tarjetas, ir) {
+  const [tipo, ...resto] = String(ir ?? "").split(":");
+  if (tipo === "pago") return tarjetas.find((t) => esPago(t) && t.cuenta.etiqueta === resto.join(":")) ?? null;
+  if (tipo === "estado") return tarjetas.find(esEstado) ?? null;
+  if (tipo === "clasificar") return tarjetas.find((t) => t.fuente === "clasificar" || t.fuente === "grupo") ?? null;
+  if (tipo === "preparado") return tarjetas.find((t) => t.fuente === "preparado") ?? null;
+  return null;
+}
+
 /** The holder of each card or loan, read once from the ledger rows. */
 export function mapaDeTitulares({ tarjetas, prestamos, participantes }) {
   const m = new Map();

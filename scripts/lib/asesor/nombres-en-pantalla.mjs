@@ -29,6 +29,24 @@ export function conNombresReales(texto, mapa) {
   });
 }
 
+/**
+ * PURA: the destinations the model named, in the page's own terms. `funcion:<key>` and the kinds of card pass as they are;
+ * `tarjeta:pago:<pseudonym>` becomes the real label (read here, for the screen only, from the map the thread froze), and a
+ * pseudonym the map does not know is dropped. The page still judges each against its own catalog.
+ */
+export function destinosEnPantalla(destinos, mapa) {
+  const salida = [];
+  for (const d of destinos ?? []) {
+    const [tipo, a, b] = String(d).split(":");
+    if (tipo === "funcion") salida.push({ tipo: "funcion", clave: a });
+    else if (a === "pago") {
+      const real = mapa?.get(String(b).replace("é", "e").toLowerCase());
+      if (real?.startsWith("tarjeta ")) salida.push({ tipo: "pago", etiqueta: real.slice("tarjeta ".length) });
+    } else salida.push({ tipo: "tarjeta", clase: a });
+  }
+  return salida;
+}
+
 /** Lee el libro en sólo lectura; si no se puede, `null` y la pantalla queda con los seudónimos. */
 export function mapaDelLibro({ db, hoy }) {
   try { return mapaDeNombres(leerModeloAsesor({ dbPath: db, hoy })); } catch { return null; }

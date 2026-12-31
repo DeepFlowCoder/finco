@@ -8,6 +8,7 @@ import { estadoDeConfianza, confianzaDeSalida } from "../verificacion.mjs";
 import { bloqueDePreguntas, coberturaDeSeguros, estadosDelModelo, huecosDeLaEntrevista } from "./entrevista.mjs";
 import { MAX_POR_BLOQUE } from "./cuestionario.mjs";
 import { huellaDeIdentidad } from "./huella-identidad.mjs";
+import { APLICA_CON_PREPARADO, juzgarPreparado, pendientesDe, sellarPreparado } from "./preparados.mjs";
 import {
   APLICA_CON, MAX_RESPUESTAS_POR_LOTE, conteosDePropuestas, instanciasSuprimidas,
   juzgarLote, sellarPropuesta,
@@ -27,6 +28,9 @@ export const NOMBRES_DE_HERRAMIENTA = Object.freeze([
   // §asesor-A8 (PR 2): las otras dos. Nivel C; ninguna escribe el ledger.
   "proponer-cambio",
   "propuestas-pendientes",
+  // The phone's cards (FC-Entry 116): the waiting ones as kind, pseudonym, due date and totals; and a sealed draft of an act.
+  "tus-tarjetas",
+  "preparar-acto",
 ]);
 
 /**
@@ -46,6 +50,8 @@ export const NIVEL_DE_HERRAMIENTA = Object.freeze({
   "siguiente-pregunta": "C",
   "proponer-cambio": "C",
   "propuestas-pendientes": "C",
+  "tus-tarjetas": "C",
+  "preparar-acto": "C",
 });
 
 const METODOS = new Set(["avalancha", "bola-de-nieve", "utilizacion"]);
@@ -373,6 +379,72 @@ export function propuestasPendientes(_modelo, _args = {}, { propuestas = [], aho
   return { herramienta: "propuestas-pendientes", nivel: "C", ...conteosDePropuestas(propuestas, ahora) };
 }
 
+/** How many days ahead a payment is a waiting card: the phone's own horizon for «Te esperan». */
+const HORIZONTE_DE_PAGOS_DIAS = 45;
+/** The expense rows without a category that count as a card of «Ratos libres» are the ones of the last 90 days. */
+const DIAS_DE_CLASIFICAR = 90;
+
+const diasAtras = (hoy, n) => {
+  const [a, m, d] = String(hoy).split("-").map(Number);
+  return new Date(Date.UTC(a, m - 1, d - n)).toISOString().slice(0, 10);
+};
+
+/**
+ * The waiting cards, as the phone's «Tus tarjetas» would count them, and nothing about what they say: per card its kind, the
+ * pseudonym of the account, the due date, the statement's minimum and the balance (the balance already crosses in `deuda-total`);
+ * and three counts. NEVER a merchant, a description, a file name or a note (the gate denies those keys by name). The statements
+ * the tray still lacks are not here: the advisor's model does not read the tray (`cobertura` says `ciego`).
+ */
+function tusTarjetas(modelo, _args = {}, { preparados = [], ahora = new Date() } = {}) {
+  const mapa = mapaDeEtiquetas(modelo.tarjetas, modelo.prestamos);
+  const porEtiqueta = new Map((modelo.tarjetas ?? []).map((t) => [t.etiqueta, t]));
+  const tarjetas = calendarioDePagos(modelo.tarjetas ?? [], modelo.hoy).filas
+    .filter((f) => f.diasAPago != null && f.diasAPago <= HORIZONTE_DE_PAGOS_DIAS && (f.saldo_centavos ?? 0) > 0)
+    .map((f) => ({
+      tipo: "pago", deuda: etiquetaGenerica(mapa, "tarjeta", f.etiqueta), vence: f.proximoPago, dias_a_pago: f.diasAPago,
+      saldo_centavos: f.saldo_centavos, pago_minimo_centavos: porEtiqueta.get(f.etiqueta)?.pago_minimo_centavos ?? null,
+    }));
+  const desde = diasAtras(modelo.hoy, DIAS_DE_CLASIFICAR);
+  const categorias = new Set((modelo.tax?.categorias ?? []).map((c) => c.id));
+  const porClasificar = (modelo.filas ?? []).filter((f) => f.monto_centavos < 0 && String(f.fecha) >= desde && String(f.fecha) <= modelo.hoy && !categorias.has(f.categoria)).length;
+  const confianza = confianzaDeSalida("calendario-pagos", estadosDelModelo(modelo));
+  return {
+    herramienta: "tus-tarjetas", nivel: "C", hoy_mes: String(modelo.hoy).slice(0, 7),
+    n_tarjetas: tarjetas.length, tarjetas,
+    n_por_clasificar: porClasificar,
+    n_a_confirmar: confianza.ok ? confianza.n_faltan : null,
+    n_preparados: pendientesDe(preparados, ahora),
+    cobertura: modelo.cobertura ?? { nivel: "ciego", exigibles: null, cargados: null },
+  };
+}
+
+/**
+ * Leaves ONE sealed draft of an act of the closed list (`preparados.mjs`). It writes nothing by itself: the transmitter writes the
+ * draft only if the envelope passes the gate, and the person's tap on the card is what saves it. The envelope says the act, the
+ * draft's id and the validation: never the account, the date or the amount.
+ */
+function prepararActo(modelo, args = {}, ctx = {}) {
+  const { clave = null, creado_en = null, hoy = modelo.hoy, nuevoId = null, borradores = null } = ctx;
+  if (typeof clave !== "string" || clave.length < 32) throw new Error("clave-ausente");
+  if (typeof nuevoId !== "function" || !Array.isArray(borradores) || typeof creado_en !== "string") throw new Error("sin-disco-de-preparados");
+  const inverso = new Map([...mapaDelModelo(modelo)].map(([llave, seudonimo]) => [seudonimo, llave.split("\0")]));
+  const etiquetaDe = (seudonimo) => {
+    const x = inverso.get(seudonimo);
+    return x && ["tarjeta", "prestamo"].includes(x[0]) ? { entidad: x[0], etiqueta: x[1] } : null;
+  };
+  const { borrador, errores } = juzgarPreparado(modelo, args, { hoy, etiquetaDe });
+  let id = null;
+  if (borrador) {
+    id = nuevoId();
+    borradores.push(sellarPreparado(borrador, { id, creado_en, clave }));
+  }
+  return {
+    herramienta: "preparar-acto", nivel: "C", acto: borrador?.acto ?? null, preparado: id,
+    validacion: errores.length ? "rechazada" : "ok", errores,
+    aplica_con: APLICA_CON_PREPARADO,
+  };
+}
+
 export const HERRAMIENTAS = Object.freeze({
   "proximos-cortes": proximosCortes,
   "alcanza-este-mes": alcanzaEsteMes,
@@ -385,4 +457,6 @@ export const HERRAMIENTAS = Object.freeze({
   "siguiente-pregunta": siguientePregunta,
   "proponer-cambio": proponerCambio,
   "propuestas-pendientes": propuestasPendientes,
+  "tus-tarjetas": tusTarjetas,
+  "preparar-acto": prepararActo,
 });
