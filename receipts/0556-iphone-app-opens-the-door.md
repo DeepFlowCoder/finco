@@ -1,36 +1,36 @@
 ---
 receipt: 0556
 clauses: [SPEC-app-local§hogar]
-code_sha: bbae3e2 7ec6b07 b4e5731 b3e696c 88edbe6 3ba7340 e84c537 0432ee4 95cf82f 52cec7d dc8d70e 560f349 373e51a 23e6ee3 6a0bdf7 9690ef7 e6b25ef 629fc53 3109097 6362213 0a74566 4efac48 8ea303c 4a6df20 7350122 7e5ad89 0f17a8e 747c432 60489d4 5e836f9 b83a423 16d8bbb 68b559f f6022a4 b466822 11ce1f4 e0776e8 3748d6d d1e5838 9f685ec 286d2a1 ff4f5f9 1c87988 545c0c8 e9ca7a0 c822356 433a151 f39f124 2bcccc9 2768789 5e9f5d2 cc398b7 b9c5069 e29895e 8d082c9 1a11415 60eea02 ac14eca
+code_sha: f88a435 962da94 1a1c032 1908e58 bf16923 ea09937 1b89b34 d7dc0cd ef5c619 28ec420 95149ed 6eee799 847f2a1 56ccded cc9e245 7bb2d1b 72a15f4 f0ff29d e966726 4d3716d 9fdd067 3466e48 c5919d5 3cec97a 3e40afe a9fc3af f480bc5 f8557fc f13a8d8 698f2eb 9fd1820 297cdf3 9f541b9 ec07f30 11f5a49 2695243 6501b04 3aceb52 b8c9baf a067a85 f120d9a 5c6198a 9dd710d ef0025d 591f5af d7a4581 06d78bc 720761d 9d1fab7 9e508c3 dab2c04 b454221 e5ea6e7 7977c0e 5056502 b3c3877 5f98c1b 3abf625 38da682
 verifier: code
 ---
 
 # 0556 — the iPhone app opens the household's phone door
 
-The iPhone app (`ios/`, `docs/iphone.md`) and what it relies on from the phone door. FC-Entry 117 records its rules.
+The iPhone app (`ios/`, `docs/iphone.md`) and what it relies on from the phone door. FC-Entry 155 records its rules.
 It has no `novedad`: the app reaches no one until it is published to testers, and that step carries its own line.
 
 ## red
 
-Each falsifier below broke one guard on a private copy of the tree at 7ec6b07 and ran the tests that guard it. Each run
+Each falsifier below broke one guard on a private copy of the tree at 962da94 and ran the tests that guard it. Each run
 failed, and the unbroken copy passed: the contract 5 of 5, the cover judge 5 of 5, FincoCore 26 tests with no failure.
-A second set, at e84c537, broke the notice rules and the «Emparejado» time the same way; the unbroken copy passed
-FincoCore 32 tests with no failure. A third set, at 23e6ee3, broke the page's dialog and the notice's zone the same
-way; the unbroken copy passed FincoCore 38 tests with no failure. A fourth set, at 6f2f720, broke how a tap answers a
-page's dialog; the unbroken copy passed FincoCore 39 tests with no failure. A fifth set, at 4efac48, broke the app's
+A second set, at 1b89b34, broke the notice rules and the «Emparejado» time the same way; the unbroken copy passed
+FincoCore 32 tests with no failure. A third set, at 56ccded, broke the page's dialog and the notice's zone the same
+way; the unbroken copy passed FincoCore 38 tests with no failure. A fourth set, at 5636460, broke how a tap answers a
+page's dialog; the unbroken copy passed FincoCore 39 tests with no failure. A fifth set, at 3466e48, broke the app's
 start page and the journey's judge of the cover; the unbroken copy passed the contract 5 of 5 and FincoCore 39 tests
-with no failure. A sixth set, at c74f296, judged the journey's notice matcher and the test host's
-switcher mark against the versions they replace. A seventh set, at 747c432, ran the test build's switch for a
-refused Keychain read, an eighth, at 60489d4, broke the read that switch refuses, a ninth, at 5e836f9, judged
-that step's check of the cover against the one it replaces, a tenth, at 16d8bbb, broke the judge of the app
-switcher's pictures in both appearances and ran the simulator's Face ID ask, and an eleventh, at f6022a4, wrote over a
+with no failure. A sixth set, at d00afda, judged the journey's notice matcher and the test host's
+switcher mark against the versions they replace. A seventh set, at f8557fc, ran the test build's switch for a
+refused Keychain read, an eighth, at f13a8d8, broke the read that switch refuses, a ninth, at 698f2eb, judged
+that step's check of the cover against the one it replaces, a tenth, at 297cdf3, broke the judge of the app
+switcher's pictures in both appearances and ran the simulator's Face ID ask, and an eleventh, at ec07f30, wrote over a
 switcher picture the host had judged and judged the journey's check of a refused Face ID. Every set here ran
 before the branch was last brought up to date with a newer `main`; each commit is named here by its id after that
-update. A twelfth, at b466822, ran the refused read against a Keychain that hands the item to any context, a
-thirteenth, at 11ce1f4 and f12d607, broke the context that read's query carries and the one `ask` hands that read,
-a fourteenth, at d1e5838, sent the test host a page's fetch of the session check's path beside the app's check, and
-a fifteenth, at 286d2a1, took each part of the test host's `/reset` out in turn, a sixteenth, at e9ca7a0 and
-74231c8, had the door answer an «Entrar» only after `/reset`, and a seventeenth, at 2768789 and 6f5af39, gave the
+update. A twelfth, at 11f5a49, ran the refused read against a Keychain that hands the item to any context, a
+thirteenth, at 2695243 and b44e57b, broke the context that read's query carries and the one `ask` hands that read,
+a fourteenth, at b8c9baf, sent the test host a page's fetch of the session check's path beside the app's check, and
+a fifteenth, at f120d9a, took each part of the test host's `/reset` out in turn, a sixteenth, at 591f5af and
+32637cc, had the door answer an «Entrar» only after `/reset`, and a seventeenth, at 9e508c3 and d241bc0, gave the
 first case listings of «Aparatos» it cannot read.
 These are the only falsifiers this receipt claims.
 
@@ -82,22 +82,22 @@ These are the only falsifiers this receipt claims.
   `AparatosTime` writes, names the row whose door time is brought back from the household's day and refuses the same
   minute on another day, the door's time left on the household's day and another minute; the hour-and-minute matcher
   it replaces named the second and the third. The test host's switcher mark, run on Linux with a stand-in for the
-  simulator's snapshots folder: at ac73dda a picture saved before the mark counted, and with nothing newer an earlier
-  white picture counted again; at c74f296 nothing counted until a new picture was saved, which then did.
+  simulator's snapshots folder: at d9e4d5b a picture saved before the mark counted, and with nothing newer an earlier
+  white picture counted again; at d00afda nothing counted until a new picture was saved, which then did.
 - At the seventh set: `TestMode.refusesThisRead`, built and run on Linux with a stand-in lock of the same shape as
   `OSAllocatedUnfairLock`, answers true, false, false to three reads with both launch arguments, and false to every
   read with either argument alone and in a build without `DEBUG`.
 - At the eighth set: `Vault.swift` and `TestMode.swift`, built and run on Linux against stand-ins of the Keychain
   and LocalAuthentication that refuse a query that may not ask, and show a second prompt the person cancels for one
   that may: the first ask after a Face ID that passed notes `granted no-interaction:-25308`, the record the
-  journey required at 60489d4, the retry `granted no-interaction:0`, and a face that does not match `refused`. With
+  journey required at f13a8d8, the retry `granted no-interaction:0`, and a face that does not match `refused`. With
   the read's `interactionNotAllowed` removed, the first ask notes `granted interaction:-128` after a second prompt,
   which that journey refused. The stand-ins say nothing of what iOS's Keychain returns; that journey was to read it
   on the runner, where the simulator's Keychain returned the item instead (the twelfth set).
 - At the ninth set: the refused-read step's judge of the cover, copied from the journey's source into a Linux harness
   with the step's wait, on records read as the app wrote them. It passes the one prompt whose lift comes after the
   lock's message, a prompt lifted before it and events before the launch's ask, and fails a second prompt after the
-  first and a cover that never lifts. The check at d567320, cut where the test first read the count, failed the
+  first and a cover that never lifts. The check at 8ab9783, cut where the test first read the count, failed the
   late lift and passed the second prompt.
 - At the tenth set: against the cover judge's tests, the judge it replaces, which knows only the light cover, fails
   the dark cover's test; with no dark cover that test fails too; with the dark cover set to the dark appearance's
@@ -106,52 +106,52 @@ These are the only falsifiers this receipt claims.
   most, four tests fail. The test host, run on Linux against the real door with stand-ins for the simulator's snapshots
   folder and `sips`: a light cover and a dark one, in either order, pass; a light cover alone passes after the
   20-second wait; a dark page beside a light cover, a dark cover alone, and a light page beside a dark cover or beside
-  a light cover each fail. The host at 254f026, which judged only the newest picture, refused a light cover followed
+  a light cover each fail. The host at 29a14db, which judged only the newest picture, refused a light cover followed
   by a dark one and passed a light page followed by a light cover. These pictures are the stand-in's: the first run
-  on the runner showed one picture, the newest, black edge to edge. `Vault.swift` at b83a423, built and run on Linux
+  on the runner showed one picture, the newest, black edge to edge. `Vault.swift` at 9fd1820, built and run on Linux
   against the eighth set's stand-ins, with a stand-in `evaluateAccessControl` that refuses at once with code -1000,
   the code Apple's forums report for that call in the Simulator, and `evaluatePolicy` answering as a simulated Face
   ID: the device branch notes `refused:-1000` for every ask; the simulator branch notes
   `granted no-interaction:-25308` on the first ask, the record the journey then required, `granted no-interaction:0` on
   the retry and `refused:-1` for a face that does not match.
 - Eleventh set. The test host, on Linux with the same stand-ins, judged a light cover and then found a dark page
-  written over it at the same path two seconds later: at 68b559f it keeps `switcher-1.png` byte for byte the light
-  cover it judged and `switcher-1-2.png` the dark page; at 16d8bbb it keeps the dark page as `switcher-1.png` while
-  reporting that picture light and covered. At 68b559f the tenth set's eight cases answer as they did at 16d8bbb. The
-  journey's check of a refused Face ID (`refusedFaceFault`), cut from the source at f6022a4 and run on Linux, passes
+  written over it at the same path two seconds later: at 9f541b9 it keeps `switcher-1.png` byte for byte the light
+  cover it judged and `switcher-1-2.png` the dark page; at 297cdf3 it keeps the dark page as `switcher-1.png` while
+  reporting that picture light and covered. At 9f541b9 the tenth set's eight cases answer as they did at 297cdf3. The
+  journey's check of a refused Face ID (`refusedFaceFault`), cut from the source at ec07f30 and run on Linux, passes
   `refused:-1` and `refused:-2` and fails an empty record, `refused` with no code, `refused:-1000`, `refused:-6`,
   `refused:-4`, `granted no-interaction:0` and a read after `refused:-2`; with any refusal allowed, the first four
   of those refusals pass. The check that nothing has answered before the face reads the record that
   `AppModel.authenticate` fills when it draws the refusal, which the runner's `04-locked-while-pairing` already
   showed.
-- Twelfth set. `Vault.swift` at 5f2455e and at b466822, simulator branch, built and run on Linux against the eighth
+- Twelfth set. `Vault.swift` at d51d1ea and at 11f5a49, simulator branch, built and run on Linux against the eighth
   set's stand-ins and against a stand-in Keychain that hands the item to any context, as the runner's simulator did.
-  At 5f2455e the first ask after a Face ID that passed opens the item with that Keychain and notes
-  `granted no-interaction:0`, the runner's record, which the journey refuses. At b466822 it stays locked with either
-  Keychain and notes `granted stand-in:-25308`, the record the journey required at b466822, and the retry notes
+  At d51d1ea the first ask after a Face ID that passed opens the item with that Keychain and notes
+  `granted no-interaction:0`, the runner's record, which the journey refuses. At 11f5a49 it stays locked with either
+  Keychain and notes `granted stand-in:-25308`, the record the journey required at 11f5a49, and the retry notes
   `granted no-interaction:0`; without `-FincoUITestKeychainReadRefused`, the first ask opens the item and the journey
   refuses it. The refusal there is a status the test build injects, not one a Keychain returned.
-- Thirteenth set. `Vault.swift`'s simulator branch at 1231184 and at 11ce1f4, built and run on Linux against the
+- Thirteenth set. `Vault.swift`'s simulator branch at f22302a and at 2695243, built and run on Linux against the
   twelfth set's Keychain that hands the item to any context, and judged by the two records the refused-read step
   expects, read from `JourneyTests.swift` at the same revision. Unbroken, both pass. With the context left out of the
-  read's query, or a fresh context forbidding interaction in its place, the copy at 1231184 still passes both records
-  (`granted stand-in:-25308`, `granted no-interaction:0`); at 11ce1f4 both records fail, noting `no-context` or
+  read's query, or a fresh context forbidding interaction in its place, the copy at f22302a still passes both records
+  (`granted stand-in:-25308`, `granted no-interaction:0`); at 2695243 both records fail, noting `no-context` or
   `other-context` before the injected status and before the Keychain's `0`. With the read's `interactionNotAllowed`
-  removed, both records fail at 11ce1f4 (`interaction:injected:-25308`, `interaction:0`), where at 1231184 only the
+  removed, both records fail at 2695243 (`interaction:injected:-25308`, `interaction:0`), where at f22302a only the
   retry's did. The records compare the query's context with the one the read was handed, so they cannot see which
-  context Face ID answered. At f12d607, whose code is 11ce1f4's, the harness adds a check of its own, which the
+  context Face ID answered. At b44e57b, whose code is 2695243's, the harness adds a check of its own, which the
   journey does not make: its stand-in Face ID keeps each context it answered, and a probe put at the read's query
   keeps the context the query carries. Unbroken, both asks query the context Face ID answered. With `ask` handing the
   read a fresh context in place of that one, both records still pass (`granted no-interaction:injected:-25308`,
   `granted no-interaction:0`) and that check fails on both asks; it fails too with no context or another context in
   the query, and holds with a context that may ask, which the records refuse.
-- Fourteenth set. The test host at d1e5838 and at a811bcb, run on Linux against the real door with `xcrun` stubbed,
-  each got one GET of the manifest with the app's CFNetwork user agent and one with WebKit's. At d1e5838 the app's
+- Fourteenth set. The test host at b8c9baf and at 7ce1ee3, run on Linux against the real door with `xcrun` stubbed,
+  each got one GET of the manifest with the app's CFNetwork user agent and one with WebKit's. At b8c9baf the app's
   request counts as one session check and the page's fetch as one of the pages' own; with a hold set, the page's fetch
   is answered at once and the app's request waits until its release, which reports it delivered; in the lab only the
-  app's request is redirected. At a811bcb the page's fetch counts as a session check, the hold catches it in place of
+  app's request is redirected. At 7ce1ee3 the page's fetch counts as a session check, the hold catches it in place of
   the app's request, whose release then reports nothing delivered, and the lab redirects it too.
-- Fifteenth set. The test host at 286d2a1, on a copy of the tree run on Linux against the real door with `xcrun`
+- Fifteenth set. The test host at f120d9a, on a copy of the tree run on Linux against the real door with `xcrun`
   stubbed, was left as a failed case may leave it: a session check held, «Entrar» set to be held, «Salir» set to be
   refused, the invented page on and the door stopped. With `/reset` whole, the held check ended at once with no
   answer, and afterwards the door answered the session check, «Tus tarjetas», «Salir» and «Entrar» itself (403 without
@@ -159,28 +159,28 @@ These are the only falsifiers this receipt claims.
   the door answered again. With the ending of held requests taken out, the held check and the hanging request ran to
   their own 30-second limit; with the door's start taken out, every request got 502; with the switches kept, the check
   was redirected, «Tus tarjetas» was the invented page, «Salir» was refused and «Entrar» was held.
-- Sixteenth set. The test host at e9ca7a0 and at 74231c8, run on Linux against the real door with `xcrun` stubbed,
+- Sixteenth set. The test host at 591f5af and at 32637cc, run on Linux against the real door with `xcrun` stubbed,
   with the door, its own child, paused so that its answer to an «Entrar» sent while a hold was set came only after
-  `/reset`. At e9ca7a0 that answer ended at once unanswered, nothing was held afterwards, and a new «Entrar» was held
-  and its answer, the door's own 403, reached its client on release. At 74231c8 the late answer was held: its client
+  `/reset`. At 591f5af that answer ended at once unanswered, nothing was held afterwards, and a new «Entrar» was held
+  and its answer, the door's own 403, reached its client on release. At 32637cc the late answer was held: its client
   waited until its own limit, and the test host reported an answer held before the new «Entrar» was sent.
 - Seventeenth set. `devices()` and the first case's start up to its new-install check, cut unchanged from the journey
-  at 2768789 and at 6f5af39 and run on Linux against a stand-in of the test host's control client. At 2768789 a
+  at 9e508c3 and at d241bc0 and run on Linux against a stand-in of the test host's control client. At 9e508c3 a
   listing with an empty list of rows goes on to ask for a pairing, one with a row fails the case and pairs nothing,
   and each of five listings it cannot read (no rows, rows as text, as null, as one row outside a list, or a list
-  holding a number) stops the case with an error before it pairs. At 6f5af39 each of those five went on to ask for a
+  holding a number) stops the case with an error before it pairs. At d241bc0 each of those five went on to ask for a
   pairing.
-- The journey's source, typechecked on Linux against signatures-only stand-ins of XCTest and XCUI: at 99e0337 it fails
-  with 62 errors, each a call that awaits inside an assertion's autoclosure; at 373e51a, 23e6ee3, 9690ef7, e6b25ef,
-  629fc53, 3109097, 0a74566, 4efac48, 4a6df20, c74f296, 747c432, 60489d4, 5e836f9, f6022a4, b466822, 11ce1f4, f12d607,
-  3748d6d, ff4f5f9, c822356, 433a151, 2bcccc9 and 5e9f5d2 it typechecks. `ios/Finco/Vault.swift` at 7e5ad89, 747c432,
-  60489d4, b83a423, b466822, 11ce1f4 and f12d607, both branches at the last four, typechecks against stand-ins of
+- The journey's source, typechecked on Linux against signatures-only stand-ins of XCTest and XCUI: at 2b28b3b it fails
+  with 62 errors, each a call that awaits inside an assertion's autoclosure; at 847f2a1, 56ccded, 7bb2d1b, 72a15f4,
+  f0ff29d, e966726, 9fdd067, 3466e48, 3cec97a, d00afda, f8557fc, f13a8d8, 698f2eb, ec07f30, 11f5a49, 2695243, b44e57b,
+  3aceb52, 5c6198a, d7a4581, 06d78bc, 9d1fab7 and dab2c04 it typechecks. `ios/Finco/Vault.swift` at a9fc3af, f8557fc,
+  f13a8d8, 9fd1820, 11f5a49, 2695243 and b44e57b, both branches at the last four, typechecks against stand-ins of
   Security, LocalAuthentication and CoreFoundation the same way. The stand-ins prove only well-formed Swift against
   those signatures; the CI's build checks the real ones.
 - The workflow's checks were run on invented inputs: the test-results reader passes one passed case and fails a skipped
-  case and no case; the picture check, at 23e6ee3, passes a full set built from the journey's own 38 screenshot names
-  and names a missing screenshot and a missing app switcher picture. At 3109097 the journey's 38 names, «07-cards»
-  among them, are the workflow's list. At 1c87988 the check of the journey's fourteen cases passes all fourteen
+  case and no case; the picture check, at 56ccded, passes a full set built from the journey's own 38 screenshot names
+  and names a missing screenshot and a missing app switcher picture. At e966726 the journey's 38 names, «07-cards»
+  among them, are the workflow's list. At 9dd710d the check of the journey's fourteen cases passes all fourteen
   passed in the order of their names, and fails one skipped, one failed, one missing, two swapped, the old single case
   and no case.
 
@@ -188,23 +188,23 @@ Not falsified here: the journey (`ios/FincoUITests/JourneyTests.swift`) and the 
 so they run only on the CI's macOS runner, after the push. The test host's routes were run on Linux against the real
 door: the redirected session check and the count of redirects received, the invented page, the refused and forwarded
 «Salir», the count of «Entrar» the door answered, the door's answer to «Entrar» and to the session check held and
-released (and reported undelivered when its client had gone), and one row revoked by id; at 23e6ee3, a held «Salir»
+released (and reported undelivered when its client had gone), and one row revoked by id; at 56ccded, a held «Salir»
 that reaches the door only while its client waits, the statement uploads counted, each live row's «Emparejado» cell,
-and the request to end the page's processes refused where no simulator runs; at e6b25ef, against stand-in processes on
+and the request to end the page's processes refused where no simulator runs; at 72a15f4, against stand-in processes on
 Linux, the request to end the page's process ended only a web content process whose parent is this simulator's
 `launchd_sim`, and refused another simulator's page, this simulator's other programs, a web content process under no
-simulator and an id that is not a process's, leaving each of them running; at 3109097, with the door on the household's
+simulator and an id that is not a process's, leaving each of them running; at e966726, with the door on the household's
 own day, «Tus tarjetas» lists «Abrir el tablero», which the same reading on the clock's own day did not, the board it
 opens offers «Mandar estado», and the live row keeps the time of day the clock gave it.
 
 ## green
 
-- `node --test scripts/lib/aparatos-iphone.test.mjs => 5 pass, 0 fail @ 4efac48`: the QR, the entry page's own form
+- `node --test scripts/lib/aparatos-iphone.test.mjs => 5 pass, 0 fail @ 3466e48`: the QR, the entry page's own form
   and the cookie the app reads, a well-formed code the door did not draw refused in its own words with no session,
   «Salir» closing the session with a 303 to the entry page, the door's refusals, and the Swift mirror.
-- `node --test scripts/lib/iphone-cover.test.mjs => 6 pass, 0 fail @ 16d8bbb`: invented 402 × 874 pictures, one at
+- `node --test scripts/lib/iphone-cover.test.mjs => 6 pass, 0 fail @ 297cdf3`: invented 402 × 874 pictures, one at
   three times that scale, and the dark appearance's cover.
-- FincoCore: 39 tests, 0 failures @ 4efac48, with the stand-in above.
+- FincoCore: 39 tests, 0 failures @ 3466e48, with the stand-in above.
 - The fast batch passed in the pre-commit hook of every code commit.
 
 ## note
@@ -214,65 +214,74 @@ opens offers «Mandar estado», and the live row keeps the time of day the clock
   after the push; what only a real iPhone shows (the camera, Face ID with the passcode fallback, the Keychain on the
   device, a real tailnet) waits for the app on a device.
 - The journey's first run on the runner was at 0ada22d, the pushed head that bringing the branch up to date with a
-  newer `main` rewrote, now 254f026. It failed: the test build, which noted no error code then, recorded every Face ID
+  newer `main` rewrote, now 29a14db. It failed: the test build, which noted no error code then, recorded every Face ID
   answer as `refused`; its `04-locked-while-pairing`, taken before any face was sent, already showed «No se pudo
   confirmar que eres tú.» with no system prompt; and the newest app switcher picture, the only one judged, was black
   edge to edge. That the Simulator does not support `evaluateAccessControl` is what Apple's forums report, not
   something the run showed. The tenth and eleventh sets answer both failures.
-- The second run on the runner, at 5f2455e, passed pairing by the QR's text, the failed and cancelled Face ID and a
+- The second run on the runner, at d51d1ea, passed pairing by the QR's text, the failed and cancelled Face ID and a
   new start, then failed the refused read: the simulator's Keychain handed the kept item to a context no Face ID
   answer had opened, the record read `granted no-interaction:0`, and «Tus tarjetas» opened where the lock's message
   was expected. The journey then ended without running its later steps, and the log does not say why. The twelfth
   and thirteenth sets answer the failure with a status the test build injects and a record of the context the read's
   query carries. What an iPhone's Keychain returns for that read no check of this change observes.
-- The third run on the runner, at a811bcb, passed the refused read's lock and its injected record, the three ways «Tu
+- The third run on the runner, at 7ce1ee3, passed the refused read's lock and its injected record, the three ways «Tu
   Mac no contesta» shows and both trips to the app switcher, and failed three checks of the journey's own. After its
   one post of the face that does not match, `05-face-not-matched` shows the prompt still scanning, with no «Cancelar»,
-  where at 5f2455e the same single post was answered; the likely cause is that the face was posted before the prompt
+  where at d51d1ea the same single post was answered; the likely cause is that the face was posted before the prompt
   listened, which the screenshot cannot show, since it does not say when Face ID began to listen. The retry that
   opened «Tus tarjetas» after the refused read raised the stand-in's count of session checks by two for its one, and
   that count did not record who sent each request. The fourteenth set shows that the stand-in then counted a page's
   own fetch of the manifest, the check's path, as a check, the likely second; it shows how the test host classified
   those two kinds of request, not who sent each one in that run. And «Ver todas en lista» lay under the message box
   that `main` added to the bottom of «Tus tarjetas» while this branch was open, so the tap had no point to land on.
-  e0776e8 posts the face again until the prompt answers, 3748d6d scrolls the link into view first and d1e5838 counts
-  only the app's own request. The journey again ended at its next await after a failure, as at 5f2455e, and the last
-  60 lines of the log do not say why; 9f685ec keeps the `xcodebuild` log in the run's artifact, and f39f124 adds its
+  6501b04 posts the face again until the prompt answers, 3aceb52 scrolls the link into view first and b8c9baf counts
+  only the app's own request. The journey again ended at its next await after a failure, as at d51d1ea, and the last
+  60 lines of the log do not say why; a067a85 keeps the `xcodebuild` log in the run's artifact, and 720761d adds its
   error stream to it.
-- After the third run the journey was split into fourteen cases (286d2a1, ff4f5f9, 1c87988 and 545c0c8). In both
+- After the third run the journey was split into fourteen cases (f120d9a, 5c6198a, 9dd710d and ef0025d). In both
   failed runs XCTest ended the one test method at its next await after a failure, so a failure hid every later step.
   Each case now resets the test host and reaches its own start through the app, so a failure ends only its own case.
   Every check of a step stays; those that read «Aparatos» compare only the rows opened since the case started, and the
   case for a revoked app now pairs again itself.
-- A review of the split found three gaps, which e9ca7a0, c822356 and 433a151 close: an answer to «Entrar» still on its
+- A review of the split found three gaps, which 591f5af, d7a4581 and 06d78bc close: an answer to «Entrar» still on its
   way at a reset could be held for the next case (the sixteenth set); pairing again in a launch that had already asked
   Face ID waited for a count of one, which the earlier ask already met, so each wait now counts from before the entry,
   and the revoked case starts the app again before pairing to see that nothing asks Face ID; and the first case made
   its own clean start when the install was not new, where it now fails and pairs nothing. A second review found that
-  the first case still read a listing it could not read as no rows, and 2768789 makes it fail.
-- The fourth run on the runner, at beaead0, the split journey's first, passed thirteen of its fourteen cases, after
+  the first case still read a listing it could not read as no rows, and 9e508c3 makes it fail.
+- The fourth run on the runner, at ddc9530, the split journey's first, passed thirteen of its fourteen cases, after
   FincoCore's 39 tests and the test build. `test06ADoorLinkAndItsFileField` failed: back from the app switcher, where
   the trip with the file picker open was judged covered, the picker was gone, and the file field tapped again opened
   none for over a minute (`no-file-in-picker`: the field reads no files selected, with nothing over the page). Leaving
   the app dismissed everything a page had presented, the picker with the rest. That WebKit's field opens no other
   picker after one closed from outside is a reading of WebKit's behavior, which the run shows only as the dead field.
-  cc398b7 keeps the picker open while the app is away and closes it when the lock after five minutes takes the page; no
+  b454221 keeps the picker open while the app is away and closes it when the lock after five minutes takes the page; no
   case opens the picker before a five-minute absence, so no run shows that close.
-- The fifth run on the runner, at 8792e12, passed ten of its fourteen cases after FincoCore's 39 tests and the test
+- The fifth run on the runner, at 820d2b5, passed ten of its fourteen cases after FincoCore's 39 tests and the test
   build. The PDF picked with the file picker kept open across the trip to the app switcher reached the door's tray
   (`16-statement-sent`). Four cases failed, each in the journey's own code or the test build's record:
   `test06ADoorLinkAndItsFileField` could not read the page's process as a number, since an interpolated `Text` drew it
-  for the locale (27,936 under es_MX), and 8d082c9 draws every count as plain digits;
+  for the locale (27,936 under es_MX), and 5056502 draws every count as plain digits;
   `test11AnEntrarLeftBeforeItsAnswer` waited for one more lift than it had counted, since pulling Notification Center
   down handed the app back for an instant (the record reads `raise lift raise paired deferred deferred lift ask raise
-  lift`, which its judge passed), and 1a11415 reads coming back from a mark taken as the app leaves;
+  lift`, which its judge passed), and b3c3877 reads coming back from a mark taken as the app leaves;
   `test01PairWithTheQR` got -1000 from Face ID with no «Cancelar», its face posted two seconds after «Entrar» while
-  `04-locked-while-pairing` shows the lock screen with no prompt, where the passing run's shows the prompt, and 60eea02
+  `04-locked-while-pairing` shows the lock screen with no prompt, where the passing run's shows the prompt, and 5f98c1b
   posts the face once the record shows the prompt's cover after the ask; and in `test08SigningOutAndPairingByCode` a
   tap on «Abrir la entrada», just above the keyboard, changed nothing, with the code still in its field and no message,
-  a cause the run does not name, and ac14eca puts the keyboard away with Return before that tap. After that case's next
+  a cause the run does not name, and 3abf625 puts the keyboard away with Return before that tap. After that case's next
   tap found nothing, XCTest ended it while its body still ran, and the runner restarted before the next case, which
   passed.
+- The sixth run on the runner, at 2612bef, passed thirteen of its fourteen cases after FincoCore's 39 tests and the test
+  build, among them the file picker's PDF reaching the door's tray and all four trips to the app switcher covered.
+  `test01PairWithTheQR` failed its three checks right after «Entrar»: Face ID was asked about 66 seconds after the tap,
+  past the case's 30-second bound; `04-locked-while-pairing`, taken after, shows the lock screen, and the rest of the
+  case passed. The app's code was the fifth run's, where the same step took about 2 seconds, and the later cases of this
+  run reached Face ID from «Entrar» in seconds. The slowness came before the app's own pairing step: the entry page took
+  23 seconds to show its «Entrar», where the fifth run's took 6, and while that page was on screen each read of the app
+  took up to 31 seconds, and at most about 3 once it left. 38da682 gives every wait on the entry page and on the door's
+  answer to «Entrar» one bound of 120 seconds and changes no check.
 - Each run on the runner is named by its head's id after the branch was last brought up to date with a newer `main`;
-  the pull request's checks show the ids pushed then: f8ab969 for 5f2455e, 07fc213 for a811bcb, 9697ce1 for beaead0 and
-  837c126 for 8792e12.
+  the pull request's checks show the ids pushed then: f8ab969 for d51d1ea, 07fc213 for 7ce1ee3, 9697ce1 for ddc9530,
+  837c126 for 820d2b5 and 09b0a01 for 2612bef.
