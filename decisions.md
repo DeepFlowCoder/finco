@@ -987,3 +987,17 @@ unify recovery with the household's own layer; waiting for a next save was a con
 - The link is drawn only when a copy exists and the person is who administers; a count that cannot be read is said apart and offers no link. The window checks the link again after the confirmation, before deleting.
 - A household is usable when the household rule that already exists (`raizHogar`) names its folder; the closing uses the same rule.
 - «Tu hogar cabe» adds that it does not count the earlier copy only when a copy exists.
+
+## FC-Entry 150 — the shared book: a common fund as one marked participant, and a started book takes a new migration at its first approved save
+
+**Amends:** the ledger's shape: one new column `lc_persona.es_fondo` with its guards, migration 0056; FC-Entry 119 (the cap of 12 counts people) and FC-Entry 121 (a save may migrate a started book). Where they differ, this entry rules.
+
+- A book may have one common fund: a row of `lc_persona` marked `es_fondo = 1`, with no link and weight 1. A contribution is a payment to it, an expense paid from it names it as payer, and money it gives back is a payment from it, so the rules for payments and expenses apply unchanged: a contribution counts once said; the fund has no link, so only the administrator confirms one (the history says `por: administra`) and nobody says «no lo veo» for it; only the administrator notes money back, which its receiver confirms or does not see; any writer notes an expense paid from the fund.
+- The fund never takes a share of an expense or a template, an omitted split leaves it out, and no person act touches it (`es-el-fondo`). The act `fondo-abrir` is the administrator's, from the Mac, once per book (`fondo-ya-abierto`); the fund is called «Fondo común» unless another name is given.
+- The fund's balance is derived like everyone's and never stored; what it holds is minus its balance. Settle-up leaves out a fund that holds money, which stays for the next expenses, and asks those who owe to put in what a short fund lacks. The cap of 12 counts people only.
+- Apart from the judge, the database refuses a second fund (an INSERT OR REPLACE included), a linked fund or one with another weight, the fund in a split, and turning a person into the fund or back.
+- A started book takes the code's pending migrations at a save, once the act is judged approved with the token its simulation showed and before it is written; a refused or stale save leaves the ledger as it was, its shape included. A book the code has not migrated reads its people with `es_fondo` 0, so a simulation shown before that save keeps its token. A book is still started once, from the authorized start.
+
+Rejected: a separate table of contributions and a «paid from the fund» mark on each expense (an expense's payer cannot be empty without rebuilding its table, eight payment acts would be copied, and the fund could not give money back).
+
+**GO:** the captain approved the column, its guards and the fund's acts on card diseno-fondo-comun before code. That card said the change arrives by a migration when finco is updated; for a started book that is its first approved save after the update.

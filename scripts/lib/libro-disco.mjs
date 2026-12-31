@@ -194,7 +194,9 @@ function leerEstado(db, { tipo, listaHogar }) {
       tipo, listaHogar,
       libroId: libro.id,
       revision: db.prepare("SELECT COALESCE(MAX(id), 0) AS n FROM lc_historial").get().n,
-      personas: todas("SELECT * FROM lc_persona ORDER BY id"),
+      // A book the code has not migrated yet holds no fund: its people read es_fondo 0 in the same key order as after the
+      // migration, so a simulation shown before the save that migrates it (aplicar) keeps its token.
+      personas: todas("SELECT * FROM lc_persona ORDER BY id").map((p) => ({ es_fondo: 0, ...p })),
       gastos: todas("SELECT * FROM lc_gasto ORDER BY id").map((g) => ({ ...g, partes: deGasto.get(g.id) ?? [] })),
       pagos: todas("SELECT * FROM lc_pago ORDER BY id"),
       plantillas: todas("SELECT * FROM lc_plantilla ORDER BY id").map((p) => ({ ...p, partes: dePlantilla.get(p.id) ?? [] })),
@@ -350,8 +352,9 @@ function prepararRecibo(dirDatos, recibo, bytes) {
 
 /**
  * Saves what `simular` showed. `token` is the one the person saw; any other means the book or the person changed since.
- * Nothing is created or migrated here: a household that is not a started shared book, or an actor the list no longer
- * holds, is refused with the ledger untouched. `ctx` comes from `contextoDelHogar` and carries the household root.
+ * Nothing is created here: a household that is not a started shared book, or an actor the list no longer holds, is
+ * refused with the ledger untouched. A started book takes the code's pending migrations only when the act is approved
+ * with this token, just before it is saved. `ctx` comes from `contextoDelHogar` and carries the household root.
  * A receipt left over from a cut-off save is closed first under the same lock, as the household's own effect and not the person's. `pendiente: true` means the save is
  * done and only the receipt's file name is missing (the next open or export gives it); it is never a refusal.
  * `ganchos.nombrar` replaces the rename that gives the receipt its name, only so a test can make that step fail.
@@ -374,6 +377,13 @@ export function aplicar(ctx, actor, acto, token, ahora = new Date().toISOString(
       if (!libroYaIniciado(ctx.rutaLibro)) throw error("libro-sin-iniciar");
       db = openLedger(ctx.rutaLibro);
       exigirEscrituraSegura(db, "libro", { rechazar: true });
+      // A started book takes the code's pending migrations at its first approved save after an update, as every writer of a
+      // household does. Each migration is its own transaction, so the act is judged first and a refused or stale one leaves
+      // the ledger as it was, its shape included; the household's write lock keeps anyone else out until the save below.
+      const antes = juzgar(leerEstado(db, c), actor, p.acto);
+      if (!antes.ok) return antes;
+      if (antes.token !== token) return { ok: false, motivo: "simulacion-caducada" };
+      migrate(db, MIGRACIONES);
       db.exec("BEGIN IMMEDIATE");
       try {
         const j = juzgar(leerEstado(db, c), actor, p.acto);

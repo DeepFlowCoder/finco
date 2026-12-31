@@ -11,7 +11,7 @@ import { ID_ADMINISTRADOR } from "./personas-hogar.mjs";
 import { pesos } from "./pesos.mjs";
 import { contextoDelHogar, iniciarLibro, leerLibro, aplicar, simular } from "./libro-disco.mjs";
 import { leerAcotado } from "./recibos-hogar.mjs";
-import { saldos, pagosMinimos } from "./libro-cuentas.mjs";
+import { saldos, pagosMinimos, esFondo, fondoDe, enElFondo } from "./libro-cuentas.mjs";
 
 const BANDERAS = new Set(["raiz", "token", "recibo"]);
 const rechazo = (err, motivo, codigo = 1) => { err(`libro: RECHAZADO — [${motivo}]`); return codigo; };
@@ -51,10 +51,12 @@ export function ejecutarLibro(argv, io) {
       return pantalla("libro: iniciado") ? 0 : rechazo(io.err, "iniciado-sin-pantalla", 3);
     }
     if (sub === "saldos") {
-      const estado = leerLibro(ctx, actor), s = saldos(estado);
+      const estado = leerLibro(ctx, actor), s = saldos(estado), fondo = fondoDe(estado);
       const nombre = new Map(estado.personas.map((p) => [p.id, p.nombre]));
-      const lineas = [...estado.personas.map((p) => `${nombre.get(p.id)}${p.retirada_en ? " (retirada)" : ""}: ${dinero(s.get(p.id))}`),
-        ...pagosMinimos(s).map((x) => `${nombre.get(x.de)} paga a ${nombre.get(x.a)}: ${dinero(x.centavos)}`)];
+      const hay = fondo && enElFondo(s, fondo);
+      const lineas = [...estado.personas.filter((p) => !esFondo(p)).map((p) => `${nombre.get(p.id)}${p.retirada_en ? " (retirada)" : ""}: ${dinero(s.get(p.id))}`),
+        ...(fondo ? [`${fondo.nombre}: ${hay < 0n ? `faltan ${dinero(-hay)}` : `hay ${dinero(hay)}`}`] : []),
+        ...pagosMinimos(s, fondo?.id ?? null).map((x) => (x.a === fondo?.id ? `${nombre.get(x.de)} pone en el fondo: ${dinero(x.centavos)}` : `${nombre.get(x.de)} paga a ${nombre.get(x.a)}: ${dinero(x.centavos)}`))];
       return pantalla(lineas.join("\n")) ? 0 : rechazo(io.err, "sin-terminal", 3);
     }
     let acto;
