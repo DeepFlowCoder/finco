@@ -2,7 +2,7 @@ import { RUTAS } from "../contrato.mjs";
 import { etiquetas as actoEtiquetas, validarFiltros as validarFiltrosEtiquetas } from "../../acciones/etiquetas.mjs";
 import { BENEFICIARIOS, ATRIBUCIONES } from "../../etiquetas.mjs";
 import { base, codigoDe, dibujar, filaVista, hueco, rechazo } from "./comun.mjs";
-import { dibujarTarjetas } from "./tarjetas.mjs";
+import { dibujarTarjetas, EN_RATOS_LIBRES } from "./tarjetas.mjs";
 
 /** Los filtros de la vista, del query (GET) o del cuerpo (POST): strings, sin defaults escondidos. */
 function filtrosEtiquetasDe({ consulta = {}, cuerpo = {} }, metodo) {
@@ -83,6 +83,8 @@ function respuestasDeEtiquetas(cuerpo, est) {
 
 /** The mark was asked for from «Tus tarjetas» (`origen`; `desde` is already this act's first-month filter): its answer is drawn there, with the same act and the same token. */
 const desdeTarjetas = (cuerpo) => cuerpo.origen === "tarjetas";
+/** Marks live on the cards of «Ratos libres», so their answer is drawn in that lane, beside the card that asked. */
+const enTarjetas = (ctx, hoy, opciones, codigo) => dibujarTarjetas(ctx, hoy, { consulta: EN_RATOS_LIBRES, ...opciones }, codigo);
 
 function simularEtiquetas(insumos, { cuerpo, ctx, hoy }) {
   const filtros = filtrosEtiquetasDe({ cuerpo }, "POST");
@@ -90,17 +92,17 @@ function simularEtiquetas(insumos, { cuerpo, ctx, hoy }) {
   if (r.negativa) return r.negativa;
   const respuestas = respuestasDeEtiquetas(cuerpo, r.est);
   const desde = desdeTarjetas(cuerpo);
-  if (!respuestas.length) return desde ? dibujarTarjetas(ctx, hoy, { huecos: [hueco("sin-respuestas")], insumos }, 400) : dibujar({ ...r.estado, huecos: [hueco("sin-respuestas")] });
+  if (!respuestas.length) return desde ? enTarjetas(ctx, hoy, { huecos: [hueco("sin-respuestas")], insumos }, 400) : dibujar({ ...r.estado, huecos: [hueco("sin-respuestas")] });
   const plan = actoEtiquetas.simular(r.est, respuestas);
   if (!plan.ok) {
     const codigo = codigoDe(plan.motivo) === 200 ? 409 : codigoDe(plan.motivo);
-    return desde ? dibujarTarjetas(ctx, hoy, { huecos: [hueco(plan.motivo)], insumos }, codigo) : dibujar({ ...r.estado, huecos: [hueco(plan.motivo)] }, codigo);
+    return desde ? enTarjetas(ctx, hoy, { huecos: [hueco(plan.motivo)], insumos }, codigo) : dibujar({ ...r.estado, huecos: [hueco(plan.motivo)] }, codigo);
   }
   if (desde) {
     const [hash] = plan.aceptadas.map((x) => x.linea_hash);
     const fila = r.est.cola.find((f) => f.linea_hash === hash);
     const [a] = plan.aceptadas;
-    return dibujarTarjetas(ctx, hoy, { insumos, etiquetada: { id: `categoria|${hash}`, hash, mes: filtros.mes, limite: filtros.limite, token: plan.token, descripcion: fila?.descripcion ?? "", padres: a?.beneficiario === "padres", atribucion: a?.atribucion ?? null } });
+    return enTarjetas(ctx, hoy, { insumos, etiquetada: { id: `categoria|${hash}`, hash, mes: filtros.mes, limite: filtros.limite, token: plan.token, descripcion: fila?.descripcion ?? "", padres: a?.beneficiario === "padres", atribucion: a?.atribucion ?? null } });
   }
   // Las respuestas que viajan al formulario de guardar llevan el ESTADO DESEADO entero de cada fila
   // aceptada (no sólo lo que cambió): así el guardar vuelve a derivar el MISMO plan y el token
@@ -153,7 +155,7 @@ function guardarEtiquetas(insumos, { cuerpo, releer, ctx, hoy }) {
   if (r.negativa) return r.negativa;
   const respuestas = respuestasGuardadasDe(cuerpo, r.est);
   const codigoDeNegativa = (motivo) => (codigoDe(motivo) === 200 ? 409 : codigoDe(motivo));
-  const negar = (motivo) => (desde ? dibujarTarjetas(ctx, hoy, { huecos: [hueco(motivo)], insumos }, codigoDeNegativa(motivo)) : dibujar({ ...r.estado, huecos: [hueco(motivo)] }, codigoDeNegativa(motivo)));
+  const negar = (motivo) => (desde ? enTarjetas(ctx, hoy, { huecos: [hueco(motivo)], insumos }, codigoDeNegativa(motivo)) : dibujar({ ...r.estado, huecos: [hueco(motivo)] }, codigoDeNegativa(motivo)));
   const sinRespuestas = () => (desde ? negar("sin-respuestas") : dibujar({ ...r.estado, huecos: [hueco("sin-respuestas")] }, 400));
   if (!respuestas.length) return sinRespuestas();
   const plan = actoEtiquetas.simular(r.est, respuestas);
@@ -163,7 +165,7 @@ function guardarEtiquetas(insumos, { cuerpo, releer, ctx, hoy }) {
   if (!acuse.ok) return negar(acuse.motivo);
   const despues = releer();
   if (!despues.ok) return rechazo("Se escribió, pero no se pudo releer", [hueco("insumos-invalidos", despues.motivo)], 500);
-  if (desde) return dibujarTarjetas(ctx, hoy, { acuse: "✓ Marca guardada. La categoría y la deuda del instrumento no cambiaron.", insumos: despues.insumos });
+  if (desde) return enTarjetas(ctx, hoy, { acuse: "✓ Marca guardada. La categoría y la deuda del instrumento no cambiaron.", insumos: despues.insumos });
   const nuevo = estadoDeEtiquetas(despues.insumos, filtros, { acuse: `✓ ${plan.aceptadas.length} etiqueta(s) guardada(s). La categoría y la deuda del instrumento no cambiaron.` });
   return nuevo.negativa ?? dibujar(nuevo.estado);
 }

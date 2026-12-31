@@ -8,7 +8,10 @@ import { indexar, storeVacio } from "../../etiquetas.mjs";
 /** How many groups are weighed: the heaviest ones; a card needs a suggestion and each group asks the memory once. */
 const GRUPOS_LEIDOS = 40;
 
-/** `{menu, gastos, grupos}` as `tarjetasDeClasificar` takes it, or null when the pending queue cannot be read. */
+/**
+ * `{menu, gastos, grupos, total}` as `tarjetasDeClasificar` takes it, or null when the pending queue cannot be read. `total` is
+ * how many merchants and lone expenses wait, each one card, before the lane's cap.
+ */
 export function leerRatos(insumos) {
   try {
     const cola = reclasificar.ver(insumos, filtrosDeCola("pendientes"));
@@ -19,11 +22,12 @@ export function leerRatos(insumos) {
       ...f, sugerencia: f.sugerencia && f.sugerencia.categoria !== sin ? f.sugerencia : null, etiqueta: marcas.get(f.linea_hash) ?? null,
     }]));
     const est = grupos.ver(insumos);
-    const leidos = est.pendientes.filter((g) => g.lado === "cargo" && g.via === "cabeza").slice(0, GRUPOS_LEIDOS).map((g) => ({
+    const conTarjeta = est.pendientes.filter((g) => g.lado === "cargo" && g.via === "cabeza");
+    const leidos = conTarjeta.slice(0, GRUPOS_LEIDOS).map((g) => ({
       id: g.id, clave: g.clave, via: g.via, peso: g.peso,
       filas: g.filas.map((id) => est.filasPorId.get(id)?.linea_hash).filter(Boolean),
       sugerida: g.filas.length > 1 ? (tarjetaDeGrupo(est, g).sugerencia?.categoria ?? null) : null,
     }));
-    return { menu: est.menu.cargo, gastos, grupos: leidos };
+    return { menu: est.menu.cargo, gastos, grupos: leidos, total: conTarjeta.length };
   } catch { return null; }
 }

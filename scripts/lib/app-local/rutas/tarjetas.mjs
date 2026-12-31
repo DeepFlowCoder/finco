@@ -8,9 +8,9 @@ import { leerTablero } from "../insumos.mjs";
 import { filasAbiertas } from "../por-decidir.mjs";
 import { ordenarTarjetas, conEspera, conSubidaDePdf, avisoDelTablero, componerHechas, conPreguntar, tarjetaDeDestino } from "../tarjetas.mjs";
 import { tarjetasPreparadas } from "../preparados.mjs";
-import { CARRILES, repartir, rotar, paraElRol, tarjetasDeEstados, tarjetasDeClasificar } from "../ratos-libres.mjs";
+import { CARRILES, repartir, rotar, paraElRol, tarjetasDeEstados, tarjetasDeClasificar, cuantasHayEnRatos, avanceDelRato } from "../ratos-libres.mjs";
 import { leerRatos } from "./ratos-libres.mjs";
-import { personasDelHogar, nombreDelHogar, rolDePeticion, hechasDelHogar, titularesDe, nombresDeCuentas } from "../hogar-de-tarjetas.mjs";
+import { personasDelHogar, nombreDelHogar, rolDePeticion, personaDePeticion, hechasDelHogar, titularesDe, nombresDeCuentas } from "../hogar-de-tarjetas.mjs";
 import { base, dibujar, hueco, rechazo } from "./comun.mjs";
 import { cfoDelTelefono } from "./cfo-telefono.mjs";
 import { entradaDeTarjetas, LECTURA_PARA_TARJETAS } from "./por-decidir.mjs";
@@ -32,6 +32,9 @@ function tarjetasPorRevisar(ctx, hoy) {
   }));
 }
 
+/** The page's query that opens «Ratos libres»: an act answered from one of its cards (a category, a mark) comes back to it. */
+export const EN_RATOS_LIBRES = Object.freeze({ c: "ratos" });
+
 const entero = (v) => (typeof v === "string" && /^\d{1,4}$/.test(v) ? Number(v) : null);
 
 /**
@@ -50,7 +53,8 @@ export function dibujarTarjetas(ctx, hoy, { consulta = {}, insumos, decidida = n
   // The queue's doubtful category and the aggregated coverage matter are replaced by the cards of «Ratos libres» and one card per missing statement.
   const abiertas = filasAbiertas(entrada).filter((t) => t.fuente !== "categoria" && !t.id.startsWith("cobertura|estado|portal"));
   const propias = [...ordenarTarjetas([...tarjetasPorRevisar(ctx, hoy), ...abiertas, ...(aviso ? [aviso] : []), ...tarjetasDeEstados(entrada.tareas, nombresDeCuentas(ctx.rutas.db))].map(conSubidaDePdf))];
-  const clasificar = tarjetasDeClasificar(leerRatos(insumos) ?? undefined);
+  const ratos = leerRatos(insumos);
+  const clasificar = tarjetasDeClasificar(ratos ?? undefined);
   const cfo = cfoDelTelefono(ctx, hoy, rol);
   // The CFO's drafts wait before what falls due: they are the person's own dictation, one tap from saved.
   let todas = paraElRol(conEspera([...tarjetasPreparadas(ctx), ...propias, ...clasificar], titularesDe(ctx.rutas.db)), rol)
@@ -74,11 +78,15 @@ export function dibujarTarjetas(ctx, hoy, { consulta = {}, insumos, decidida = n
     : mensaje && { ...mensaje, puedePreguntar: !enTelefono || Boolean(cfo),
       // The body of a line sent nowhere promises a separate button; whoever may not ask is not served that button.
       ...(mensaje.tipo === "nada" && enTelefono && !cfo && mensaje.texto?.trim() && { cuerpo: "No es un gasto ni el nombre de una función. Prueba con el nombre de una función, o escribe «cómo» y su nombre." }) };
-  const hechas = componerHechas({ asuntos: entrada.asuntos, diario: hechasDelHogar(ctx) });
+  const diario = hechasDelHogar(ctx);
+  const hechas = componerHechas({ asuntos: entrada.asuntos, diario });
+  const enRatos = cuantasHayEnRatos(carriles.ratos, clasificar, ratos?.total);
+  // Whoever only reads resolves nothing, so they get no progress of their own.
+  const avance = carril === "ratos" && rol !== "lectura" ? avanceDelRato({ diario, persona: personaDePeticion(ctx), hoy, quedan: enRatos }) : null;
   return dibujar(base("tarjetas", {
     acuse, huecos,
     tarjetas: { hogar: nombreDelHogar(personas), rol, vista: consulta.vista === "lista" ? "lista" : "una", indice, abiertas: abiertasDelCarril, hechas,
-      carril, conteos: { esperan: carriles.esperan.length, ratos: carriles.ratos.length }, saltadas,
+      carril, conteos: { esperan: carriles.esperan.length, ratos: enRatos }, saltadas, avance,
       verHechas: consulta.hechas === "1", simulacion: decidida, etiquetaSim: etiquetada, personasLegibles: legible, lectura, telefono: enTelefono, ...(avisoDelMensaje ? { mensaje: avisoDelMensaje } : {}), cfo, ...(recibidos ? { recibidos } : {}) },
   }), codigo);
 }
