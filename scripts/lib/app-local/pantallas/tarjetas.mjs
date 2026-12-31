@@ -216,8 +216,9 @@ const CSS_TARJETAS = `.tj{display:grid;gap:var(--sp-3)}.tj-persona{margin:0;colo
 .tj-vacio{color:var(--t-suave)}
 .tj-caja{position:sticky;bottom:0;z-index:2;display:grid;gap:var(--sp-1);margin-top:var(--sp-4);padding:var(--sp-2) 0;background:var(--t-bg);border-top:1px solid var(--t-linea)}
 .tj-fila{display:flex;align-items:flex-start;gap:var(--sp-2)}.tj-fila form{margin:0}
-.tj-texto{display:flex;flex:1;gap:var(--sp-2);min-width:0}
-.tj-campo{flex:1;width:auto;min-width:0;height:48px;padding:0 var(--sp-3);border:1px solid var(--t-linea);border-radius:var(--r-2);background:var(--t-sup);color:var(--t-tinta);font:inherit}
+.tj-texto{display:flex;flex:1;flex-wrap:wrap;gap:var(--sp-2);min-width:0}
+.tj-texto [data-caja-preguntar]{flex:1 1 100%;width:auto}
+.tj-campo{flex:1 1 8rem;width:auto;min-width:0;height:48px;padding:0 var(--sp-3);border:1px solid var(--t-linea);border-radius:var(--r-2);background:var(--t-sup);color:var(--t-tinta);font:inherit}
 .tj-enviar{flex:none;width:auto;height:48px;padding:0 var(--sp-3);border:0;border-radius:var(--r-2);background:var(--t-acento);color:var(--t-sobre-acento);font:inherit;font-weight:600}
 .tj-caja [hidden]{display:none}
 .tj-clip details{position:relative}.tj-clip summary{display:flex;align-items:center;justify-content:center;width:48px;height:48px;list-style:none;cursor:pointer;border:1px solid var(--t-linea);border-radius:var(--r-2);background:var(--t-sup);color:var(--t-tinta)}
