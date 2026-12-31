@@ -29,7 +29,7 @@ export const PASOS_DE_LA_JUNTA = Object.freeze([
 
 /** Las que NO van en la junta y sólo se llaman si la persona las pide o responde (cada una cuesta un sobre). */
 export const HERRAMIENTAS_A_PETICION = Object.freeze([
-  "por-que-subio-la-deuda", "escenario-de-recorte", "proponer-cambio", "propuestas-pendientes",
+  "por-que-subio-la-deuda", "escenario-de-recorte", "proponer-cambio", "propuestas-pendientes", "tus-tarjetas", "preparar-acto",
 ]);
 
 /** Argumentos de cada paso para una corrida con datos conocidos (`probar --junta`). */

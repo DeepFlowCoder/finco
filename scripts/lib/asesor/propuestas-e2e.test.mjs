@@ -3,6 +3,7 @@
 // ledger los MISMOS bytes que el `set-*` tecleado a mano; sin terminal se niega; no existe «aplicar
 // todas». Todo sobre un ledger, un store y una bitácora SINTÉTICOS en temporales.
 
+import { NOMBRES_DE_HERRAMIENTA } from "./herramientas.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -370,7 +371,8 @@ test("§PROP-ORIGEN · `--origen junta` quita proponer-cambio de la lista y lo n
 
   const junta = await hablarConServidor({ dbPath: m.db, bitacora: m.bit, hoy: HOY, origen: "junta", llamadas: llamada });
   assert.equal(nombres(junta).includes("proponer-cambio"), false);
-  assert.equal(nombres(junta).length, 10);
+  assert.equal(nombres(junta).includes("preparar-acto"), false);
+  assert.equal(nombres(junta).length, NOMBRES_DE_HERRAMIENTA.length - 2);
   const negada = junta.respuestas.find((x) => x.id === 3).result;
   assert.deepEqual([negada.isError, JSON.parse(negada.content[0].text)], [true, { error: "propuesta-no-permitida" }]);
   assert.equal(existsSync(join(m.bit, "propuestas")) ? readdirSync(join(m.bit, "propuestas")).length : 0, 0, "una junta no deja propuesta");
@@ -380,7 +382,7 @@ test("§PROP-ORIGEN · `--origen junta` quita proponer-cambio de la lista y lo n
   for (const [origen, esperado] of [["semana", "semana"], [undefined, "escritorio"]]) {
     const r = await hablarConServidor({ dbPath: m.db, bitacora: m.bit, hoy: HOY, origen, llamadas: llamada });
     assert.equal(nombres(r).includes("proponer-cambio"), true);
-    assert.equal(nombres(r).length, 11);
+    assert.equal(nombres(r).length, NOMBRES_DE_HERRAMIENTA.length);
     assert.equal(sobre(r.respuestas.find((x) => x.id === 3)).n_propuestas, 1);
     const d = join(m.bit, "propuestas");
     const ultimo = readdirSync(d).sort().at(-1);

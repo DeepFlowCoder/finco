@@ -9,7 +9,7 @@ import { TOPE_MAX_POR_CORRIDA } from "../../asesor/bitacora.mjs";
 import { condicionesHtml } from "../../asesor/condiciones.mjs";
 
 const razon = (motivo) => esc(REFUSALS[motivo] ?? REFUSALS["sin-respuesta"]);
-const enlace = (b) => `<a class="k-boton" href="${esc(b.ruta)}">Abrir «${esc(b.nombre)}»</a>`;
+const enlace = (b) => `<a class="k-boton" href="${esc(b.ruta)}">${b.ir ? "Ir a" : "Abrir"} «${esc(b.nombre)}»</a>`;
 const ligar = (cfo) => (cfo.hilo ? oculto("hilo", cfo.hilo) : "") + oculto("revision", cfo.revision);
 
 /** A question typed in the box, before it leaves: the notice, the envelopes left and the button that sends it. */
@@ -32,7 +32,7 @@ function recibo(cfo) {
   if (r.sobres === null) return `<p class="tj-detalle" data-cfo-recibo>${esc(UNKNOWN_USAGE)} ${esc(cfo.frase)}.${limpieza}</p>`;
   const nombres = (r.herramientas ?? []).map((h) => esc(LOOKUPS[h] ?? h)).join(", ");
   const tope = r.tope ? (r.razon === "tope-de-la-corrida" ? " Se alcanzó el tope de la respuesta." : " Se alcanzó el tope del mes.") : "";
-  return `<p class="tj-detalle" data-cfo-recibo>Qué consultó: ${nombres || "nada con datos"}. ${esc(envelopesUsed(r.sobres))} (tope de ${TOPE_MAX_POR_CORRIDA} por respuesta); ${esc(cfo.frase)}.${tope}${limpieza}</p>`;
+  return `<p class="tj-detalle" data-cfo-recibo>Qué consultó: ${nombres || "nada con datos"}.${r.preparados ? ` Qué preparó: ${r.preparados === 1 ? "1 borrador" : `${r.preparados} borradores`}, que sólo guarda tu toque.` : ""} ${esc(envelopesUsed(r.sobres))} (tope de ${TOPE_MAX_POR_CORRIDA} por respuesta); ${esc(cfo.frase)}.${tope}${limpieza}</p>`;
 }
 
 /** The last answer is the control that opens the whole thread kept for the next question; with no earlier turn it is plain text. */
@@ -49,7 +49,7 @@ const cerrar = (cfo) => `<form class="pd-acto" method="post" action="${RUTAS.sem
 export function tarjetaDelCfo(cfo, limpia = false) {
   if (!cfo || cfo.estado === "libre") return cfo?.aviso ? `<article class="tj-tarjeta" data-cfo="libre" data-estado="aviso"><p class="tj-detalle" role="alert">${razon(cfo.aviso)}</p></article>` : "";
   const aviso = cfo.aviso ? `<p class="tj-detalle" role="alert">${razon(cfo.aviso)}</p>` : "";
-  const cab = (juez) => `<div class="tj-cab"><span class="tj-estado">Tu CFO</span><span class="tj-juez">${juez}</span></div>`;
+  const cab = (juez) => `<div class="tj-cab"><span class="tj-estado">Tu CFO</span><span class="tj-juez">${juez}${cfo.modelo ? ` · Modelo: ${esc(cfo.modelo)}` : ""}</span></div>`;
   if (cfo.estado === "pendiente") {
     const hecho = (cfo.progreso ?? []).map((h) => esc(LOOKUPS[h] ?? h)).join(" · ");
     return `<article class="tj-tarjeta" data-cfo="pendiente" data-estado="decide"${limpia ? " data-actualizar" : ""}>${cab("Consultando")}<h2 class="tj-titulo">${esc(cfo.pregunta)}</h2>`

@@ -74,7 +74,9 @@ function tarjeta(t, c) {
   }
   const llenas = t.acciones.length ? [...t.acciones.slice(1), t.acciones[0]] : [];
   const saltar = t.clasificar || t.antiguo ? `<a class="k-action" rel="nofollow" href="${href({ c: "ratos", r: c.saltadas + 1, ...(c.vista === "lista" ? { vista: "lista" } : {}) })}">Saltar</a>` : "";
-  const botones = saltar + llenas.map((a) => accion(a, t, a === t.acciones[0] && !t.aviso, "tarjetas")).join("");
+  const preguntar = t.preguntar
+    ? `<form class="pd-acto" method="post" action="${RUTAS.tarjetasMensaje}">${oculto("texto", t.preguntar)}${oculto("accion", "preguntar")}<button class="k-action" type="submit" data-preguntar>Preguntar</button></form>` : "";
+  const botones = saltar + preguntar + llenas.map((a) => accion(a, t, a === t.acciones[0] && !t.aviso, "tarjetas")).join("");
   const contexto = [t.detalle, t.lista?.join(" · ")].filter(Boolean).join(" · ");
   const puedeAnotar = c.rol !== "lectura";
   const clasificar = t.clasificar && puedeAnotar ? `${t.clasificar.marcas ? marcas(t.clasificar.marcas) : ""}${otrasCategorias(t)}` : "";

@@ -9,6 +9,9 @@ export const RUTAS_TARJETAS = Object.freeze({
   // bounded script that adds the box's destination line.
   tarjetasMensaje: "/tarjetas/mensaje",
   tarjetasJs: "/tarjetas.js",
+  // «Preparó tu CFO»: open a draft (it goes to the act's own route) and drop it. Neither writes the ledger.
+  tarjetasPreparadoAbrir: "/tarjetas/preparado/abrir",
+  tarjetasPreparadoDescartar: "/tarjetas/preparado/descartar",
 });
 
 /** The two lanes of the page, by the name the link carries (`?c=`). */

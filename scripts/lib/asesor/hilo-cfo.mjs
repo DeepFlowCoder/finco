@@ -53,7 +53,7 @@ export function crearAlmacenDeHilos({ ahora = () => Date.now(), id = () => rando
     agregar(clave, vuelta, screenAnswer) {
       const h = hilos.get(clave);
       if (!h) return false;
-      h.vueltas.push({ pregunta: vuelta.pregunta, respuesta: vuelta.respuesta, screenAnswer, ...(vuelta.junta ? { junta: vuelta.junta } : {}) });
+      h.vueltas.push({ pregunta: vuelta.pregunta, respuesta: vuelta.respuesta, screenAnswer, ...(vuelta.junta ? { junta: vuelta.junta } : {}), ...(vuelta.destinos?.length ? { destinos: vuelta.destinos } : {}) });
       h.uso = ahora();
       hilos.delete(clave); hilos.set(clave, h);
       return true;

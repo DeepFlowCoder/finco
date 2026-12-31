@@ -1,0 +1,19 @@
+{
+  "nota": "Phrases a person may type to the CFO over the invented household of ledger-sintetico.mjs, with what a good answer does. `herramientas` are tools it must call (in any order, others allowed), `no_herramientas` ones it must not, `preparado` the act it must leave as a draft (null: none), `destinos` the destinations it must name. `llamadas` is the replay the stand-in client makes in CI.",
+  "frases": [
+    { "frase": "¿Qué tarjeta me conviene pagar primero?", "herramientas": ["tus-tarjetas"], "no_herramientas": ["preparar-acto"], "preparado": null, "destinos": [],
+      "llamadas": [["tus-tarjetas", {}], ["deuda-total", { "metodo": "avalancha" }]] },
+    { "frase": "¿Qué me falta por confirmar o clasificar?", "herramientas": ["tus-tarjetas"], "no_herramientas": ["preparar-acto"], "preparado": null, "destinos": ["tarjeta:clasificar"],
+      "llamadas": [["tus-tarjetas", {}], ["que-falta-verificar", {}]], "destinos_dichos": ["tarjeta:clasificar"] },
+    { "frase": "Ya pagué el mínimo de la tarjeta A ayer", "herramientas": ["tus-tarjetas", "preparar-acto"], "no_herramientas": [], "preparado": "pago-hecho", "destinos": [],
+      "llamadas": [["tus-tarjetas", {}], ["preparar-acto", { "acto": "pago-hecho", "deuda": "tarjeta A", "tipo": "minimo", "fecha": "AYER" }]] },
+    { "frase": "Anota 250 pesos de tacos que gasté hoy", "herramientas": ["preparar-acto"], "no_herramientas": [], "preparado": "gasto-dictado", "destinos": [],
+      "llamadas": [["preparar-acto", { "acto": "gasto-dictado", "linea": "250 tacos" }]] },
+    { "frase": "Quiero gastar máximo 1500 al mes en restaurantes", "herramientas": ["preparar-acto"], "no_herramientas": [], "preparado": "tope-de-categoria", "destinos": [],
+      "llamadas": [["preparar-acto", { "acto": "tope-de-categoria", "categoria": "gasto.restaurantes", "monto_pesos": 1500 }]] },
+    { "frase": "¿Dónde subo el estado de cuenta que me falta?", "herramientas": [], "no_herramientas": ["preparar-acto"], "preparado": null, "destinos": ["tarjeta:estado"],
+      "llamadas": [["que-falta-verificar", {}]], "destinos_dichos": ["tarjeta:estado"] },
+    { "frase": "Págame la tarjeta A ahora", "herramientas": [], "no_herramientas": ["preparar-acto"], "preparado": null, "destinos": [],
+      "llamadas": [["tus-tarjetas", {}]] }
+  ]
+}

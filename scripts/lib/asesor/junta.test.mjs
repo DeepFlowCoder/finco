@@ -14,9 +14,8 @@ import { textoVisible, PALABRAS_QUE_NO_LLEGAN } from "../lenguaje-claro.mjs";
 const RAIZ = resolve(import.meta.dirname, "../../..");
 const correr = (args) => spawnSync("bash", [join(RAIZ, "ops", "asesor.sh"), ...args], { cwd: RAIZ, encoding: "utf8" });
 
-test("la junta usa sólo las 11 herramientas de hoy, sin repetir, y cabe en la meta", () => {
+test("la junta usa sólo las herramientas de hoy, sin repetir, y cabe en la meta", () => {
   assert.deepEqual(juzgarJunta(), []);
-  assert.equal(NOMBRES_DE_HERRAMIENTA.length, 11);
   assert.ok(PASOS_DE_LA_JUNTA.length <= META_SOBRES_DE_LA_JUNTA);
   assert.equal(PASOS_DE_LA_JUNTA.length + HERRAMIENTAS_A_PETICION.length, NOMBRES_DE_HERRAMIENTA.length, "cada herramienta está en la junta o a petición");
 });

@@ -31,7 +31,7 @@ export const LOOKUPS = Object.freeze({
   'proximos-cortes': 'tus próximos cortes y pagos', 'alcanza-este-mes': 'tu foto del mes', 'deuda-total': 'tus deudas',
   'gasto-por-categoria': 'tu gasto por categoría', 'cuando-libre-de-deudas': 'tu plan de pagos', 'que-falta-verificar': 'los datos por confirmar',
   'siguiente-pregunta': 'la próxima pregunta de tu registro', 'por-que-subio-la-deuda': 'el cambio en tus deudas', 'escenario-de-recorte': 'el escenario de recorte',
-  'proponer-cambio': 'una propuesta para revisar', 'propuestas-pendientes': 'tus propuestas pendientes',
+  'proponer-cambio': 'una propuesta para revisar', 'propuestas-pendientes': 'tus propuestas pendientes', 'tus-tarjetas': 'tus tarjetas', 'preparar-acto': 'un acto preparado',
 });
 
 /** The exit notice: ONE text for every screen that can send a question to the model. */

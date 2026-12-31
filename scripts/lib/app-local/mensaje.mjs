@@ -94,6 +94,22 @@ export function botonesDeFunciones(texto) {
   return botones;
 }
 
+const TARJETAS_DE_DESTINO = Object.freeze({ estado: "Estados de cuenta", clasificar: "Por clasificar", preparado: "Preparó tu CFO" });
+
+/**
+ * The «Ir a» buttons of the destinations the server already validated: a function of the catalog, one payment card by its real
+ * label, or a kind of card. Anything else is dropped; the route is built here, never taken from the model.
+ */
+export function botonesDeDestinos(destinos) {
+  const botones = [];
+  for (const d of destinos ?? []) {
+    if (d?.tipo === "funcion") { const f = funcionDe(d.clave); if (f) botones.push({ nombre: f.nombre, ruta: f.ruta, ir: true }); }
+    else if (d?.tipo === "pago" && typeof d.etiqueta === "string") botones.push({ nombre: d.etiqueta, ruta: `${RUTAS.tarjetas}?ir=${encodeURIComponent(`pago:${d.etiqueta}`)}`, ir: true });
+    else if (d?.tipo === "tarjeta" && TARJETAS_DE_DESTINO[d.clase]) botones.push({ nombre: TARJETAS_DE_DESTINO[d.clase], ruta: `${RUTAS.tarjetas}?ir=${d.clase}`, ir: true });
+  }
+  return botones.filter((b, i) => botones.findIndex((x) => x.ruta === b.ruta) === i);
+}
+
 /** Every function of the catalog as a button: what the box offers when the model did not answer. */
 export const botonesDelCatalogo = () => FUNCIONES.map((f) => ({ nombre: f.nombre, ruta: f.ruta }));
 

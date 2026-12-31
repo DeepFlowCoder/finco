@@ -33,7 +33,7 @@ test('Model choice persists across visits and both the chat and weekly meeting u
       const { argv } = stdinVisto(e);
       assert.deepEqual(argv.flatMap((v, i) => v === '--model' ? [argv[i + 1]] : []), model ? [model] : []);
     };
-    await selected(null);
+    await selected('opus'); // nothing saved yet: the CFO starts on Opus (FC-Entry 116)
     for (const model of ['sonnet', 'opus', 'haiku']) {
       const saved = await chat.submit('/cfo/model', { model });
       assert.deepEqual([saved.codigo, saved.cabeceras.location], [303, '/cfo']);

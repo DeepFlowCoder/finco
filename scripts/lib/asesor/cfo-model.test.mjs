@@ -37,7 +37,9 @@ test("with the volume active and not mounted, the model is neither read nor save
 test("without an active volume the model is saved and read in data/asesor", () => {
   const root = installation(false);
   const advisor = join(root, "data", "asesor");
-  assert.equal(readCfoModel(advisor), "default");
-  assert.equal(saveCfoModel(advisor, "opus"), true);
-  assert.equal(readCfoModel(advisor), "opus");
+  assert.equal(readCfoModel(advisor), "opus", "the first model of the CFO is Opus (FC-Entry 116)");
+  assert.equal(saveCfoModel(advisor, "sonnet"), true);
+  assert.equal(readCfoModel(advisor), "sonnet", "a saved choice is respected");
+  assert.equal(saveCfoModel(advisor, "default"), true);
+  assert.equal(readCfoModel(advisor), "default", "choosing «default» again is a choice too, not the absence of one");
 });

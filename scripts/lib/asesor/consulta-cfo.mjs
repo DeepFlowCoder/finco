@@ -14,6 +14,7 @@ import { decidirSalida } from "./bitacora.mjs";
 import { instruccionesDelCFO, META_SOBRES_DE_LA_JUNTA, PASOS_DE_LA_JUNTA } from "./junta.mjs";
 import { DIR_BITACORA_DEFAULT, leerBitacora, runLog } from "./bitacora-disco.mjs";
 import { tomarCandado } from "./candado-consulta.mjs";
+import { abrirPreparados } from "./preparados-disco.mjs";
 
 const SERVIDOR = fileURLToPath(new URL("../../asesor-mcp.mjs", import.meta.url));
 export const NOMBRE_DEL_SERVIDOR_CFO = "finanzas-asesor";
@@ -40,10 +41,22 @@ export function entornoDeClaude(base = process.env) {
   return { ...env, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" };
 }
 
-/** Lo que el modelo contesta: una sola cadena, de modo que no haya otra clave por la que cuele algo. */
+/**
+ * The destinations an answer may name (FC-Entry 116): a closed grammar, never a route. `funcion:<key>` is a function of the message
+ * box's catalog; `tarjeta:pago:<pseudonym>` a payment card by the pseudonym the tool gave; the others a kind of card. The page
+ * validates each against ITS catalog and draws the button; whatever does not match is dropped, never guessed.
+ */
+const GRAMATICA_DE_DESTINO = "^(?:funcion:[a-z]{2,16}|tarjeta:(?:estado|clasificar|preparado)|tarjeta:pago:tarjeta [A-Z]{1,2})$";
+const MAX_DESTINOS = 4;
+const RE_DESTINO = new RegExp(GRAMATICA_DE_DESTINO);
+
+/** What the model answers: one string plus a short list of destinations from the closed grammar; no other key gets in. */
 export const ESQUEMA_DE_RESPUESTA = Object.freeze({
   type: "object", required: ["respuesta"], additionalProperties: false,
-  properties: { respuesta: { type: "string", minLength: 1, maxLength: 2000 } },
+  properties: {
+    respuesta: { type: "string", minLength: 1, maxLength: 2000 },
+    destinos: { type: "array", maxItems: MAX_DESTINOS, items: { type: "string", pattern: GRAMATICA_DE_DESTINO } },
+  },
 });
 
 const INSTRUCCIONES = [
@@ -53,6 +66,8 @@ const INSTRUCCIONES = [
   "Nombra las deudas con el seudónimo que traiga la herramienta (tarjeta A, préstamo 1), tal cual.",
   "No inventes ninguna cifra que no haya salido de una herramienta; si no alcanza para contestar, dilo.",
   "Es una consulta, no un veredicto: no ordenes pagar, cancelar ni mover dinero.",
+  "Para saber qué le espera a la persona usa tus-tarjetas. Para llevarla a una tarjeta o a una función, ponla en destinos (funcion:plan, tarjeta:pago:tarjeta A, tarjeta:estado, tarjeta:clasificar o tarjeta:preparado) y dilo en la respuesta.",
+  "Si la persona te dicta un pago que ya hizo, un gasto o un tope de categoría, usa preparar-acto UNA vez por acto con lo que dijo, sin inventar fecha ni monto, y dile que lo guarda ella con un toque en su tarjeta «Preparó tu CFO». Tú no guardas, no pagas y no corriges importes.",
 ].join(" ");
 
 /**
@@ -126,6 +141,16 @@ export function respuestaDeLaSalida(texto) {
   return typeof r?.respuesta === "string" && r.respuesta.trim() ? r.respuesta.trim().slice(0, 2000) : null;
 }
 
+/** PURA: the destinations the model named, those that fit the closed grammar, once each and at most `MAX_DESTINOS`. */
+function destinosDeLaSalida(texto) {
+  let salida;
+  try { salida = JSON.parse(texto); } catch { return []; }
+  let r = salida?.structured_output;
+  if (r == null && typeof salida?.result === "string") { try { r = JSON.parse(salida.result); } catch { r = null; } }
+  const dichos = Array.isArray(r?.destinos) ? r.destinos : [];
+  return [...new Set(dichos.filter((d) => typeof d === "string" && RE_DESTINO.test(d)))].slice(0, MAX_DESTINOS);
+}
+
 /**
  * PURA: lo que gastó la consulta, de las líneas de bitácora que aparecieron durante ella. Esas líneas no dicen qué tope paró
  * la corrida, así que `topeCorrida` (el de la junta, si lo hay) decide entre el de la corrida y el del mes.
@@ -192,6 +217,11 @@ export async function consultarAlCFO({ pregunta, junta = null, historial = [], d
 
 let enCurso = false;
 
+/** The ids of the prepared acts on disk, or `null` when the folder cannot be read (the receipt then says it does not know). */
+function idsDePreparados(bitacora) {
+  try { return new Set(abrirPreparados({ dir: bitacora }).listar().map((x) => x.id)); } catch { return null; }
+}
+
 async function lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env, ahora, tiempoMs, onLookups, bind, topeCorrida }) {
   const antes = leerBitacora({ dir: bitacora });
   if (antes.existe && !antes.ok) return { ok: false, motivo: "bitacora-ilegible" };
@@ -208,11 +238,14 @@ async function lanzar({ p, pedido, historial, db, bitacora, hoy, claude, env, ah
     const run = basename(cwd);
     const receipt = runLog(run, true);
     onLookups?.(receipt?.read ?? (() => null));
+    const antesPreparados = idsDePreparados(bitacora);
     const r = await correr(claude, argumentosDeClaude({ db, bitacora, hoy, sistema: pedido?.sistema, topeCorrida: pedido?.topeCorrida ?? topeCorrida, origen: pedido?.origen, herramientas: pedido?.herramientas, model, aliasMap: aliasMap ?? "unavailable", run: receipt ? run : null }), { entrada: entradaDeLaConsulta(historial, p.pregunta), cwd, env, tiempoMs });
     const gasto = gastoDeLasLineas(receipt?.read(true) ?? null, pedido?.topeCorrida ?? topeCorrida);
     const respuesta = r.error ? null : respuestaDeLaSalida(r.salida);
-    result = respuesta ? { ok: true, pregunta: p.pregunta, respuesta, mapa: aliasMap ?? null, ...gasto }
-      : { ok: false, motivo: r.error ?? "sin-respuesta", sobres: gasto.sobres, herramientas: gasto.herramientas };
+    // «Prepared» is what the store gained during the run: a draft the gate refused or the tool rejected is not counted.
+    const preparados = antesPreparados === null ? null : [...idsDePreparados(bitacora) ?? []].filter((id) => !antesPreparados.has(id)).length;
+    result = respuesta ? { ok: true, pregunta: p.pregunta, respuesta, destinos: destinosDeLaSalida(r.salida), mapa: aliasMap ?? null, ...gasto, preparados }
+      : { ok: false, motivo: r.error ?? "sin-respuesta", sobres: gasto.sobres, herramientas: gasto.herramientas, preparados };
   } finally {
     onLookups?.(null);
     try { await rm(cwd, { recursive: true, force: true }); } catch {

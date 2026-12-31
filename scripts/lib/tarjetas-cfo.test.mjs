@@ -40,7 +40,7 @@ const textoDe = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
 
 /** The household door over the stand-in model; `arrancadas()` is how many times the stand-in Claude was started. */
-async function puerta(t, { llamadas = ["deuda-total", "proximos-cortes"], modo, extra = "", rolPareja = "escritura" } = {}) {
+async function puerta(t, { llamadas = ["deuda-total", "proximos-cortes"], modo, extra = "", destinos, rolPareja = "escritura" } = {}) {
   const e = entorno();
   t.after(() => e.limpiar());
   const config = configuracionHogar({ hogar: true, raiz: e.dir, "tailnet-host": NOMBRE_SINT, bitacora: e.bitacora });
@@ -51,7 +51,7 @@ async function puerta(t, { llamadas = ["deuda-total", "proximos-cortes"], modo, 
   const ahora = new Date();
   let login = CUENTA_SINT;
   let sesion = "a";
-  const consultaCFO = { env: e.env({ FINCO_PRUEBA_LLAMADAS: JSON.stringify(llamadas), FINCO_PRUEBA_EXTRA: extra, ...(modo ? { FINCO_PRUEBA_MODO: modo } : {}) }) };
+  const consultaCFO = { env: e.env({ FINCO_PRUEBA_LLAMADAS: JSON.stringify(llamadas), FINCO_PRUEBA_EXTRA: extra, ...(destinos ? { FINCO_PRUEBA_DESTINOS: JSON.stringify(destinos) } : {}), ...(modo ? { FINCO_PRUEBA_MODO: modo } : {}) }) };
   const manejador = crearManejadorHogar({ config, apagar() {}, version() {}, reloj: () => new Date(), quienEs: () => ({ id: "nodo-sint", login }),
     despachar: (p) => manejar({ ...p, ctx: { ...p.ctx, consultaCFO } }) });
   const cookies = {};
@@ -275,4 +275,87 @@ test("a member who may not ask is never offered «Preguntar al CFO», with or wi
   assert.match(ambiguo.cuerpo, /Prueba con el nombre de una función/, "it offers the local guidance this role can use");
   await p.como("titular");
   assert.match((await p.mensaje("blablá")).cuerpo, /value="preguntar"/, "the administrator keeps it");
+});
+
+// FINC-377 (part cfo-orquesta): the CFO sees the cards, names where to go and leaves drafts; only the administrator's tap saves.
+// The door judges «today» with the real clock, so the date is three days before it, never a fixture day.
+const AYER = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
+const PAGO_PREPARADO = [["tus-tarjetas", {}], ["preparar-acto", { acto: "pago-hecho", deuda: "tarjeta A", tipo: "minimo", fecha: AYER }]];
+const formaDe = (html, ruta) => {
+  const f = [...html.matchAll(/<form class="pd-acto" method="post" action="([^"]+)">([\s\S]*?)<\/form>/g)].find((m) => m[1] === ruta);
+  assert.ok(f, `no form posts to ${ruta}`);
+  return Object.fromEntries([...f[2].matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map((m) => [m[1], m[2].replace(/&amp;/g, "&")]));
+};
+
+test("the CFO leaves a draft: it shows as «Preparó tu CFO» to the administrator alone, opens once and saves nothing by itself", async (t) => {
+  const p = await puerta(t, { llamadas: PAGO_PREPARADO });
+  await p.como("titular");
+  const r = await p.preguntar({ pregunta: PREGUNTA });
+  await r.fin;
+  const html = await p.tarjetas();
+  assert.match(html, /Qué consultó: tus tarjetas, un acto preparado\./);
+  assert.match(html, /Qué preparó: 1 borrador/);
+  assert.match(html, /Preparó tu CFO/);
+  const abrir = formaDe(html, RUTAS.tarjetasPreparadoAbrir);
+  assert.deepEqual(lineasDe(p.e.bitacora).map((l) => l.herramienta), ["tus-tarjetas", "preparar-acto"]);
+  assert.ok(!JSON.stringify(lineasDe(p.e.bitacora)).includes(AYER), "the audit trail never carries the dictated date");
+
+  await p.como("pareja");
+  assert.doesNotMatch(await p.tarjetas(), /Preparó tu CFO/, "a write role sees no draft");
+  assert.equal((await p.pedir({ metodo: "POST", ruta: RUTAS.tarjetasPreparadoAbrir, cuerpo: abrir })).codigo, 403);
+
+  await p.como("titular");
+  const abierto = await p.pedir({ metodo: "POST", ruta: RUTAS.tarjetasPreparadoAbrir, cuerpo: abrir });
+  assert.equal(abierto.codigo, 200, abierto.cuerpo.replace(/<style>[\s\S]*?<\/style>/, "").slice(0, 500));
+  assert.match(abierto.cuerpo, /Por pagar de esta deuda/, "the payment stops at its own simulation, the table of before and after");
+  assert.match(abierto.cuerpo, new RegExp(`action="${RUTAS.pagosGuardar}"`), "and saves only through that page's own button");
+  const otra = await p.pedir({ metodo: "POST", ruta: RUTAS.tarjetasPreparadoAbrir, cuerpo: abrir });
+  assert.equal(otra.codigo, 409, "a draft opens once");
+  assert.doesNotMatch(await p.tarjetas(), /Preparó tu CFO/);
+});
+
+test("a discarded draft is gone, and a forged id opens nothing", async (t) => {
+  const p = await puerta(t, { llamadas: PAGO_PREPARADO });
+  await p.como("titular");
+  await (await p.preguntar({ pregunta: PREGUNTA })).fin;
+  const descartar = formaDe(await p.tarjetas(), RUTAS.tarjetasPreparadoDescartar);
+  assert.equal((await p.pedir({ metodo: "POST", ruta: RUTAS.tarjetasPreparadoAbrir, cuerpo: { id: "q-2031-04-10-9999" } })).codigo, 409);
+  assert.equal((await p.pedir({ metodo: "POST", ruta: RUTAS.tarjetasPreparadoDescartar, cuerpo: descartar })).codigo, 200);
+  assert.doesNotMatch(await p.tarjetas(), /Preparó tu CFO/);
+  assert.equal((await p.pedir({ metodo: "POST", ruta: RUTAS.tarjetasPreparadoAbrir, cuerpo: descartar })).codigo, 409);
+});
+
+test("the answer's destinations become «Ir a» buttons from a closed catalog; anything else is dropped", async (t) => {
+  const p = await puerta(t, { destinos: ["funcion:pagos", "tarjeta:estado", "funcion:inventada", "tarjeta:preparado", "tarjeta:pago:tarjeta Z"] });
+  await p.como("titular");
+  await (await p.preguntar({ pregunta: PREGUNTA })).fin;
+  const html = await p.tarjetas();
+  const botones = [...html.matchAll(/<a class="k-boton" href="([^"]+)">Ir a «([^»]+)»<\/a>/g)].map((m) => [m[2], m[1]]);
+  assert.deepEqual(botones, [["Ya lo pagué", RUTAS.pagos], ["Estados de cuenta", `${RUTAS.tarjetas}?ir=estado`], ["Preparó tu CFO", `${RUTAS.tarjetas}?ir=preparado`]]);
+});
+
+test("the CFO starts on Opus, and the conversation names the model", async (t) => {
+  const p = await puerta(t);
+  await p.como("titular");
+  await (await p.preguntar({ pregunta: PREGUNTA })).fin;
+  const argv = JSON.parse(readFileSync(p.e.log, "utf8")).argv;
+  assert.equal(argv[argv.indexOf("--model") + 1], "opus");
+  assert.match(await p.tarjetas(), /Modelo: Opus/);
+});
+
+test("payment and statement cards gain «Preguntar» for the administrator only; classification cards never do", async (t) => {
+  const p = await puerta(t);
+  await p.como("titular");
+  const html = await p.tarjetas();
+  const tarjetas = [...html.matchAll(/<article class="tj-tarjeta"[^>]*>[\s\S]*?<\/article>/g)].map((m) => m[0]);
+  const conBoton = tarjetas.filter((x) => x.includes("data-preguntar"));
+  assert.ok(conBoton.length > 0, "the household has a payment that waits: the test would measure nothing without it");
+  const fuentes = tarjetas.map((x) => [x.match(/data-fuente="([^"]+)"/)?.[1], x.includes("data-preguntar")]);
+  assert.deepEqual(fuentes.filter(([f, ask]) => ask && ["clasificar", "grupo"].includes(f)), [], "a classification card never asks: the merchant is the person's alone");
+  assert.ok(fuentes.every(([f, ask]) => !ask || ["asunto", "estado-faltante"].includes(f)), JSON.stringify(fuentes));
+  const forma = formaDe(conBoton[0], RUTAS.tarjetasMensaje);
+  assert.equal(forma.accion, "preguntar");
+  assert.doesNotMatch(forma.texto, /Alfa|Beta|sint/, "the question that leaves names no real label");
+  await p.como("pareja");
+  assert.doesNotMatch(await p.tarjetas(), /data-preguntar/, "a role that does not ask has no button");
 });

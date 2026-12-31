@@ -16,10 +16,10 @@ function noFiltraEtiquetasCrudas(valor) {
   for (const etiqueta of crudos) assert.equal(texto.includes(etiqueta), false, `se filtró ${etiqueta}`);
 }
 
-test("las once herramientas están declaradas (las ocho de §asesor-A1 + las tres de la entrevista de §asesor-A8)", () => {
-  assert.equal(NOMBRES_DE_HERRAMIENTA.length, 11);
-  assert.equal(new Set(NOMBRES_DE_HERRAMIENTA).size, 11);
-  for (const n of ["siguiente-pregunta", "proponer-cambio", "propuestas-pendientes"]) assert.equal(NOMBRES_DE_HERRAMIENTA.includes(n), true, n);
+test("las trece herramientas están declaradas (las ocho de §asesor-A1, las tres de la entrevista de §asesor-A8 y las dos de las tarjetas, FC-Entry 116)", () => {
+  assert.equal(NOMBRES_DE_HERRAMIENTA.length, 13);
+  assert.equal(new Set(NOMBRES_DE_HERRAMIENTA).size, 13);
+  for (const n of ["siguiente-pregunta", "proponer-cambio", "propuestas-pendientes", "tus-tarjetas", "preparar-acto"]) assert.equal(NOMBRES_DE_HERRAMIENTA.includes(n), true, n);
 });
 
 test("proximos-cortes compone el calendario y sólo emite mes/día", () => {

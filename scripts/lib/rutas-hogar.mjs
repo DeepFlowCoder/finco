@@ -82,6 +82,9 @@ export const CLASES_POR_RUTA = Object.freeze({
   // through `/estados/recibir`; each keeps the class it already had.
   [`POST ${RUTAS.tarjetasMensaje}`]: "lectura",
   [`GET ${RUTAS.tarjetasJs}`]: "lectura",
+  // The CFO's drafts are the administrator's alone (so is asking): opening one runs the act's own route, which keeps its class and asks again.
+  [`POST ${RUTAS.tarjetasPreparadoAbrir}`]: "solo-capitan",
+  [`POST ${RUTAS.tarjetasPreparadoDescartar}`]: "solo-capitan",
   [`POST ${RUTAS.nivelSimular}`]: "cotidiana",
   [`POST ${RUTAS.nivelGuardar}`]: "cotidiana",
   // The «Por decidir» card runs the everyday act of the category queue; a type of another class would need its own route.
