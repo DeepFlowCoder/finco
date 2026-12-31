@@ -11,7 +11,7 @@ import { reunirTarjetas, pedidoDeTarjeta, simulacionDeTarjeta, LECTURA_PARA_TARJ
 import { bloqueDeDecidir } from "../pantallas/por-decidir.mjs";
 import { estadoDelInicio, huecosDelTablero, panelDeInicio } from "../pantallas/inicio.mjs";
 import { PARA_QUE_SURTA } from "./compartido.mjs";
-import { dibujarTarjetas } from "./tarjetas.mjs";
+import { dibujarTarjetas, EN_RATOS_LIBRES } from "./tarjetas.mjs";
 import { anotarResuelta, retirarResuelta } from "../hogar-de-tarjetas.mjs";
 
 /** El enlace de un nivel del selector: un FILTRO en la URL (no escribe la declaración). */
@@ -113,8 +113,11 @@ async function guardarNivel(insumos, { cuerpo, ctx, hoy, ejecutar, releer }) {
 // the card; saving simulates again over what is there TODAY, compares the token and writes. A token that
 // no longer matches (the ledger changed meanwhile) writes nothing and the card is shown again.
 
-/** The card was asked for from «Tus tarjetas» (`desde`): its answer is drawn there; from the board, on the board. */
-const dibujarDesde = (cuerpo, ctx, hoy, opciones, codigo = 200) => (cuerpo.desde === "tarjetas" ? dibujarTarjetas(ctx, hoy, opciones, codigo) : dibujarTablero(ctx, hoy, opciones, codigo));
+/**
+ * The card was asked for from «Tus tarjetas» (`desde`): its answer is drawn there, in «Ratos libres», where every card these acts
+ * answer lives, so the person sees the lane's progress and its next card; from the board, on the board.
+ */
+const dibujarDesde = (cuerpo, ctx, hoy, opciones, codigo = 200) => (cuerpo.desde === "tarjetas" ? dibujarTarjetas(ctx, hoy, { consulta: EN_RATOS_LIBRES, ...opciones }, codigo) : dibujarTablero(ctx, hoy, opciones, codigo));
 
 function simularTarjeta(insumos, { cuerpo, ctx, hoy }) {
   const pedido = pedidoDeTarjeta(cuerpo, ctx);
@@ -136,7 +139,7 @@ function guardarTarjeta(insumos, { cuerpo, ctx, hoy, releer }) {
   // Without the second «sí» the card stays half answered with the same token: what was seen is still what is there.
   if (!acuse.ok) return negar(acuse.motivo, acuse.motivo === "falta-segundo-si" ? { ...sim, token: cuerpo.token } : null);
   if (pedido.acto.retira) retirarResuelta(ctx, { tipo: "categoria", id: sim.id });
-  else anotarResuelta(ctx, { tipo: "categoria", id: sim.id, titulo: sim.frase });
+  else anotarResuelta(ctx, { tipo: "categoria", id: sim.id, titulo: sim.hecha ?? sim.frase });
   const despues = releer();
   if (!despues.ok) return rechazo("Se escribió, pero no se pudo releer", [hueco("insumos-invalidos", despues.motivo)], 500);
   return dibujarDesde(cuerpo, ctx, hoy, { acuse: pedido.acto.acuse ? `${pedido.acto.acuse} ${PARA_QUE_SURTA}` : `✓ Corrección guardada. ${PARA_QUE_SURTA}`, insumos: despues.insumos });

@@ -6,7 +6,9 @@
 //     categories and preselects none;
 //   · one tap simulates through today's acts and saving writes; «Deshacer» in «Hechas» takes the answer back;
 //   · the row's marks use the existing labels through `etiquetasSimular/Guardar`, both dimensions kept;
-//   · «Saltar» sends the card to the end and writes nothing; a missing statement is the administrator's only.
+//   · «Saltar» sends the card to the end and writes nothing; a missing statement is the administrator's only;
+//   · the lane shows its progress (FINC-397): what the person resolved today out of that plus what is left, counted past the
+//     deck's cap, today's answers by name, and the end of the lane; an answer comes back to the lane; nothing is stored for it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import "../../tests/herramientas/hogar-de-prueba.mjs";
@@ -22,7 +24,8 @@ import { reclasificar, filtrosDeCola } from "./acciones/reclasificar.mjs";
 import { claseDeRuta } from "./rutas-hogar.mjs";
 import { leerHechas } from "./tarjetas-hechas.mjs";
 import { dirDelHogar } from "./acciones/aparatos.mjs";
-import { repartir, rotar, tarjetasDeEstados, tarjetasDeClasificar, paraElRol } from "./app-local/ratos-libres.mjs";
+import { repartir, rotar, tarjetasDeEstados, tarjetasDeClasificar, paraElRol, cuantasHayEnRatos, avanceDelRato } from "./app-local/ratos-libres.mjs";
+import { openLedger, insertEstado, insertTransacciones } from "./ledger.mjs";
 
 const tarjetasDe = (html) => [...html.matchAll(/<article class="tj-tarjeta" data-tarjeta="([^"]*)"[\s\S]*?<\/article>/g)].map((m) => ({ id: desescapar(m[1]), html: m[0] }));
 const ocultos = (f) => Object.fromEntries([...f.matchAll(/<input type="hidden" name="([^"]*)" value="([^"]*)">/g)].map((m) => [desescapar(m[1]), desescapar(m[2])]));
@@ -136,6 +139,7 @@ test("the row's marks use the existing labels through the labels act, keep both 
     const g = p("POST", RUTAS.etiquetasGuardar, guardar.campos);
     assert.equal(g.codigo, 200, g.cuerpo.slice(0, 300));
     assert.match(g.cuerpo, /✓ Marca guardada/);
+    assert.match(g.cuerpo, /data-tarjetas data-carril="ratos"/, "the mark's answer stays on «Ratos libres», beside its card");
     assert.equal(sha(rutas.store), antesCategoria, "the category store is untouched");
     const guardado = JSON.parse(readFileSync(join(dir, "etiquetas.json"), "utf8")).marcas.find((m) => m.linea_hash === fila.linea_hash);
     assert.equal(guardado.beneficiario, "padres");
@@ -226,4 +230,88 @@ test("no route changes class: the acts the cards use stay everyday ones", () => 
     assert.equal(claseDeRuta(m, r, c), "cotidiana", `${m} ${r}`);
   }
   assert.equal(claseDeRuta("POST", RUTAS.estadosRecibirGuardar, {}), "solo-capitan");
+});
+
+// ── FINC-397 · the lane's progress ─────────────────────────────────────────────────────────────────
+
+const avanceDe = (html) => /<div class="tj-avance" data-avance="([^"]*)"([^>]*)>([\s\S]*?)<\/div>/.exec(html);
+/** Answers the first lone expense of the lane (with `categoria`, or its first button), simulating then saving as the card's buttons do. */
+function contestar(p, categoria = null) {
+  const [acto] = formas(p("GET", RUTAS.tarjetas, {}, ratos).cuerpo).filter((f) => f.accion === RUTAS.decidirSimular && f.campos.tipo === "categoria" && (!categoria || f.campos.categoria === categoria));
+  const [guardar] = formas(p("POST", RUTAS.decidirSimular, acto.campos).cuerpo).filter((f) => f.accion === RUTAS.decidirGuardar);
+  return { acto, respuesta: p("POST", RUTAS.decidirGuardar, guardar.campos) };
+}
+
+test("the lane counts what the person resolved today against what is left, stays on the lane after an answer and ends it", async () => {
+  await conHogar(({ dir, rutas, app }) => {
+    confirmarDos(rutas);
+    const p = app({ quien: "titular:mac" });
+    const antes = p("GET", RUTAS.tarjetas, {}, { c: "ratos" }).cuerpo;
+    const [, cuenta0, terminado0, tira0] = avanceDe(antes);
+    assert.equal(cuenta0, "0/1");
+    assert.equal(terminado0, "", "one card is left");
+    assert.match(tira0, /Hoy llevas <b class="tj-avance-n">0<\/b> de 1/);
+    assert.match(tira0, /<progress value="0" max="1"/);
+    assert.equal(leerHechas(dirDelHogar({ raiz: dir })).hechas.length, 0, "drawing the strip writes nothing");
+    const { respuesta } = contestar(p, "gasto.compras");
+    assert.equal(respuesta.codigo, 200, respuesta.cuerpo.slice(0, 300));
+    assert.match(respuesta.cuerpo, /<section class="tj" data-tarjetas data-carril="ratos"/, "the answer comes back to «Ratos libres», not to «Te esperan»");
+    const [, cuenta1, terminado1, tira1] = avanceDe(respuesta.cuerpo);
+    assert.equal(cuenta1, "1/1");
+    assert.equal(terminado1, " data-terminado");
+    assert.match(tira1, /Terminaste tus ratos libres\.<\/b> Hoy resolviste 1 tarjeta\./);
+    assert.match(tira1, /<li><span aria-hidden="true">✓<\/span> «DESCRIPCION CENTINELA QZW» quedó en Compras\.<\/li>/, "today's answer reads as done");
+    assert.doesNotMatch(respuesta.cuerpo, /No hay ratos libres pendientes/, "the finished lane says so instead of «nothing pending»");
+    assert.equal(leerHechas(dirDelHogar({ raiz: dir })).hechas[0].titulo, "«DESCRIPCION CENTINELA QZW» quedó en Compras.", "«Hechas» keeps the done wording");
+  });
+});
+
+test("«Deshacer» takes today's answer off the count; whoever only reads gets no progress strip", async () => {
+  await conHogar(({ rutas, app }) => {
+    confirmarDos(rutas);
+    const p = app({ quien: "titular:mac" });
+    contestar(p);
+    const deshacer = formas(p("GET", RUTAS.tarjetas, {}, { hechas: "1" }).cuerpo).find((f) => f.campos.tipo === "quitar-categoria");
+    const [guardar] = formas(p("POST", RUTAS.decidirSimular, deshacer.campos).cuerpo).filter((f) => f.accion === RUTAS.decidirGuardar);
+    const r = p("POST", RUTAS.decidirGuardar, guardar.campos);
+    assert.equal(r.codigo, 200, r.cuerpo.slice(0, 300));
+    assert.equal(avanceDe(r.cuerpo)[1], "0/1", "the card is back and today's count is zero again");
+    const lee = app({ quien: "visita:d-7" })("GET", RUTAS.tarjetas, {}, { c: "ratos" }).cuerpo;
+    assert.match(lee, /Solo lees este hogar/);
+    assert.equal(avanceDe(lee), null);
+  });
+});
+
+test("a lane longer than its deck counts every card left, and each answer makes the count go down", async () => {
+  await conHogar(({ rutas, app }) => {
+    const db = openLedger(rutas.db);
+    const sha = "f".repeat(64);
+    const e = insertEstado(db, { institucion: "bbva", periodo: "2026-06", archivo: "2026-06.pdf", origen_sha256: sha, formato: "pdf", ingerido_en: "2026-10-01T00:00:00Z" });
+    // Fifteen merchants nobody categorized, one row each: with the household's own group they are sixteen cards for a deck of twelve.
+    insertTransacciones(db, e, [..."ABCDEFGHIJKLMNO"].map((l, i) => ({ fecha: `2026-06-${String(i + 1).padStart(2, "0")}`, descripcion: `ZOK${l}IM SINT`, monto_centavos: -(20000 + i * 1000), moneda: "MXN" })), sha);
+    db.close();
+    const p = app({ quien: "titular:mac" });
+    const html = p("GET", RUTAS.tarjetas, {}, { c: "ratos" }).cuerpo;
+    assert.match(html, /aria-current="page">Ratos libres <b>16<\/b>/);
+    assert.match(html, /<b>1 de 12<\/b>/);
+    assert.match(html, /Ves 12 a la vez; al resolverlas llegan las que siguen\./);
+    assert.equal(avanceDe(html)[1], "0/16");
+    const { respuesta } = contestar(p);
+    assert.match(respuesta.cuerpo, /aria-current="page">Ratos libres <b>15<\/b>/, "the answered card leaves the count although another fills the deck");
+    assert.equal(avanceDe(respuesta.cuerpo)[1], "1/16");
+  });
+});
+
+test("today's progress is the asking person's category answers of their local day; an unreadable journal is a gap, not zero", () => {
+  const hecha = (persona, dia, tipo = "categoria", id = `categoria|${persona}${dia}`) => ({ tipo, id, titulo: `t ${id}`, quien: persona, persona, en: `${dia}T12:00:00Z`, dia });
+  const diario = { ok: true, hechas: [hecha("titular", "2026-10-07"), hecha("pareja", "2026-10-07"), hecha("titular", "2026-10-06"), hecha("titular", "2026-10-07", "pago", "pago|x"), hecha("titular", "2026-10-07", "categoria", "grupo|t|cargo|cafe")] };
+  const a = avanceDelRato({ diario, persona: "titular", hoy: "2026-10-07", quedan: 4 });
+  assert.deepEqual(a, { legible: true, llevas: 2, quedan: 4, hechas: [{ id: "categoria|titular2026-10-07", titulo: "t categoria|titular2026-10-07" }, { id: "grupo|t|cargo|cafe", titulo: "t grupo|t|cargo|cafe" }] });
+  assert.equal(avanceDelRato({ diario, persona: "pareja", hoy: "2026-10-07", quedan: 4 }).llevas, 1);
+  assert.deepEqual(avanceDelRato({ diario: { ok: false }, persona: "titular", hoy: "2026-10-07", quedan: 4 }), { legible: false, quedan: 4 });
+  const muchos = Array.from({ length: 30 }, (_, i) => ({ id: `t|cargo|g${i}`, clave: `g${i}`, via: "cabeza", peso: 100 - i, filas: ["a", "b"], sugerida: null }));
+  const deck = tarjetasDeClasificar({ menu: [{ id: "gasto.compras" }], gastos: new Map(), grupos: muchos });
+  const estadoViejo = { id: "estado|x", fuente: "estado-faltante", antiguo: true };
+  assert.equal(cuantasHayEnRatos([estadoViejo, ...deck], deck, 30), 31, "the deck of twelve plus the eighteen it leaves out, plus the statement");
+  assert.equal(cuantasHayEnRatos([estadoViejo, ...deck], deck, undefined), 13, "without the queue's total only the shown cards count");
 });

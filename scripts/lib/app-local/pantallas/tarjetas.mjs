@@ -8,7 +8,7 @@
 import { esc, cabezaDePagina } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";
 import { textoDeEspera } from "../tarjetas.mjs";
-import { CARRILES, NOMBRES_DE_CARRIL } from "../ratos-libres.mjs";
+import { CARRILES, NOMBRES_DE_CARRIL, HECHAS_A_LA_VISTA } from "../ratos-libres.mjs";
 import { pagina, fecha, oculto } from "./marco.mjs";
 import { FUNCIONES_PARA_EL_NAVEGADOR, describirDestino } from "../mensaje.mjs";
 import { accion, simulada, cifraDeMonto, CSS_POR_DECIDIR } from "./por-decidir.mjs";
@@ -101,6 +101,28 @@ function paginador(c, total) {
 /** The two-button switch: each lane says how many cards it holds. */
 const interruptor = (t) => `<nav class="tj-carriles" aria-label="Tus tarjetas por carril">${CARRILES.map((c) => `<a class="tj-carril" data-carril="${c}" href="${href({ c })}"${t.carril === c ? ` aria-current="page"` : ""}>${esc(NOMBRES_DE_CARRIL[c])} <b>${t.conteos[c]}</b></a>`).join("")}</nav>`;
 
+const tarjetasEn = (n) => `${n} ${n === 1 ? "tarjeta" : "tarjetas"}`;
+
+/**
+ * The progress strip of «Ratos libres»: what the person resolved today out of that plus what is left, as words and a bar, and
+ * today's answers by name. It only says what the card journal holds; nothing here is a score or is kept anywhere.
+ */
+function avance(a) {
+  if (!a) return "";
+  if (!a.legible) return `<div class="tj-avance" data-avance="ilegible"><p class="marca-hueco">⊘ No se pudo leer lo que resolviste hoy.</p></div>`;
+  const total = a.llevas + a.quedan;
+  if (!total) return "";
+  const titulo = a.quedan ? `Hoy llevas <b class="tj-avance-n">${a.llevas}</b> de ${total}` : `<b>Terminaste tus ratos libres.</b> Hoy resolviste ${tarjetasEn(a.llevas)}.`;
+  const lista = a.hechas.slice(0, HECHAS_A_LA_VISTA).map((h) => `<li><span aria-hidden="true">✓</span> ${esc(h.titulo)}</li>`).join("");
+  const resto = a.hechas.length > HECHAS_A_LA_VISTA ? `<a class="k-action" href="${href({ hechas: 1 })}">Ver las ${a.hechas.length} en «Hechas»</a>` : "";
+  return `<div class="tj-avance" data-avance="${a.llevas}/${total}"${a.quedan ? "" : " data-terminado"}><p class="tj-avance-t">${titulo}</p>`
+    + `<progress value="${a.llevas}" max="${total}" aria-label="Ratos libres resueltos hoy"></progress>${lista ? `<ul class="tj-llevas">${lista}</ul>` : ""}${resto}</div>`;
+}
+
+/** The deck holds the heaviest cards only: when the lane holds more, one line under «1 de N» says so, so it and the count agree. */
+const aLaVista = (t) => (t.carril === "ratos" && t.conteos.ratos > t.abiertas.length && t.abiertas.length
+  ? `<p class="tj-pie tj-detalle" data-a-la-vista>Ves ${t.abiertas.length} a la vez; al resolverlas llegan las que siguen.</p>` : "");
+
 const BOTON_DE_DESHACER = (h) => (h.deshacer.categoria
   ? `<form class="pd-acto" method="post" action="${RUTAS.decidirSimular}">${oculto("tipo", "quitar-categoria")}${oculto("linea_hash", h.deshacer.categoria)}${oculto("desde", "tarjetas")}<button class="k-action" type="submit">Deshacer</button></form>`
   : accion({ tipo: "deshacer", texto: "Deshacer", marca: h.deshacer.marca }, { acciones: [] }, false));
@@ -162,13 +184,15 @@ export function paginaTarjetas(estado) {
   if (t.verHechas) {
     cuerpo = `<section class="tj" data-hechas><p class="tj-persona">${frase}</p><p><a class="k-action" href="${A_TARJETAS}">← Tus tarjetas</a></p>${hechas(t.hechas)}</section>`;
   } else if (!t.abiertas.length) {
-    cuerpo = `<section class="tj" data-tarjetas data-carril="${esc(t.carril)}"><p class="tj-persona">${frase}</p>${interruptor(t)}${antes}<p class="tj-vacio">${t.carril === "ratos" ? "No hay ratos libres pendientes." : "No tienes nada por resolver."}</p>${cfo}</section>`;
+    const terminado = t.avance?.legible && t.avance.llevas > 0 && !t.avance.quedan;
+    const vacio = terminado ? "" : `<p class="tj-vacio">${t.carril === "ratos" ? "No hay ratos libres pendientes." : "No tienes nada por resolver."}</p>`;
+    cuerpo = `<section class="tj" data-tarjetas data-carril="${esc(t.carril)}"><p class="tj-persona">${frase}</p>${interruptor(t)}${antes}${avance(t.avance)}${vacio}${cfo}</section>`;
   } else {
     const indice = Math.min(t.indice, t.abiertas.length - 1);
     const c = { ...t, indice, simulacion: t.simulacion, etiquetaSim: t.etiquetaSim };
     const visibles = t.vista === "lista" ? t.abiertas : [t.abiertas[indice]];
-    cuerpo = `<section class="tj" data-tarjetas data-carril="${esc(t.carril)}" data-vista="${esc(t.vista)}"><p class="tj-persona">${frase} · ${esc(cuenta(t.abiertas.length - avisos, avisos))}</p>${interruptor(t)}`
-      + `${antes ? `<div class="tj-baraja">${antes}</div>` : ""}<div class="tj-baraja">${visibles.map((x) => tarjeta(x, c)).join("")}</div>${paginador(c, t.abiertas.length)}${cfo}</section>`;
+    cuerpo = `<section class="tj" data-tarjetas data-carril="${esc(t.carril)}" data-vista="${esc(t.vista)}"><p class="tj-persona">${frase} · ${esc(cuenta(t.conteos[t.carril] - avisos, avisos))}</p>${interruptor(t)}`
+      + `${antes ? `<div class="tj-baraja">${antes}</div>` : ""}${avance(t.avance)}<div class="tj-baraja">${visibles.map((x) => tarjeta(x, c)).join("")}</div>${paginador(c, t.abiertas.length)}${aLaVista(t)}${cfo}</section>`;
   }
   return pagina({
     titulo: "Tus tarjetas", encabezado: "Tus tarjetas", aTarjetas: false, css: `${CSS_POR_DECIDIR}\n${CSS_TARJETAS}`, acuse: estado.acuse, huecos: estado.huecos,
@@ -197,6 +221,12 @@ const CSS_TARJETAS = `.tj{display:grid;gap:var(--sp-3)}.tj-persona{margin:0;colo
 .tj-carriles{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2)}
 .tj-carril{display:flex;align-items:center;justify-content:center;gap:var(--sp-2);min-height:var(--ctl);padding:0 var(--sp-3);border:1px solid var(--t-linea);border-radius:var(--r-2);background:var(--t-sup);color:var(--t-tinta);font-weight:600;text-decoration:none}
 .tj-carril[aria-current="page"]{background:var(--t-acento-suave);color:var(--t-acento-texto);border-color:var(--t-acento-texto)}
+.tj-avance{display:grid;gap:var(--sp-2);padding:var(--sp-1) 0}
+.tj-avance-t{margin:0;font-size:var(--t-sm)}.tj-avance-n{font-family:var(--t-cifra);font-size:var(--t-lg);font-variant-numeric:tabular-nums}
+.tj-avance progress{width:100%;height:8px;appearance:none;color:var(--t-acento);background:var(--t-pista);border:0;border-radius:var(--r-1);overflow:hidden}
+.tj-avance progress::-webkit-progress-bar{background:var(--t-pista)}.tj-avance progress::-webkit-progress-value{background:var(--t-acento)}.tj-avance progress::-moz-progress-bar{background:var(--t-acento)}
+.tj-llevas{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-1);font-size:var(--t-sm);color:var(--t-suave)}.tj-llevas span{color:var(--t-acento-texto);font-weight:600}
+.tj-avance .k-action{justify-self:start;font-size:var(--t-sm)}
 .tj-marcas{display:flex;flex-wrap:wrap;gap:var(--sp-2)}.tj-marcas form{margin:0}
 .tj-marca{min-height:var(--ctl);padding:0 var(--sp-3);border:1px solid var(--t-linea);border-radius:var(--r-2);background:var(--t-sup);color:var(--t-tinta);font:inherit;cursor:pointer}
 .tj-marca[aria-pressed="true"]{background:var(--t-acento-suave);color:var(--t-acento-texto);border-color:var(--t-acento-texto);font-weight:600}

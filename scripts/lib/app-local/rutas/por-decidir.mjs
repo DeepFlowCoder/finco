@@ -74,7 +74,8 @@ export function entradaDeTarjetas(ctx, insumos, hoy, lectura) {
 //
 // Each type is the act of its source screen, with no new judge: the card only builds the SAME answer the
 // queue form would and goes through the same `simular` and `aplicar`. `segundoSi` is the words of the
-// checkbox when the plan asks for the second «sí»; an act that can ask for it supplies its own.
+// checkbox when the plan asks for the second «sí»; an act that can ask for it supplies its own. `frase` is what saving would
+// do; `hecha` is what «Hechas» and the progress of «Ratos libres» say once it is saved.
 const ACTOS = Object.freeze({
   categoria: Object.freeze({
     pedido: (cuerpo) => (typeof cuerpo.linea_hash === "string" && typeof cuerpo.categoria === "string" ? { linea_hash: cuerpo.linea_hash, categoria: cuerpo.categoria } : null),
@@ -87,6 +88,7 @@ const ACTOS = Object.freeze({
     aplicar: (plan, entrada) => reclasificar.aplicar(plan, entrada),
     id: (campos) => `categoria|${campos.linea_hash}`,
     frase: (plan, campos) => `«${plan.fila.descripcion}» pasaría a ${nombreDeCategoria(campos.categoria)}.`,
+    hecha: (plan, campos) => `«${plan.fila.descripcion}» quedó en ${nombreDeCategoria(campos.categoria)}.`,
   }),
   // A merchant's group of rows: the session of `/grupos` answers it with a rule. Its effect is read as «N movimientos pasan de sin categoría a X».
   grupo: Object.freeze({
@@ -101,6 +103,7 @@ const ACTOS = Object.freeze({
     aplicar: (plan, entrada) => grupos.aplicar(plan, entrada),
     id: (campos) => `grupo|${campos.grupo}`,
     frase: (plan, campos) => `«${plan.clave}» pasaría a ${nombreDeCategoria(campos.categoria)}.`,
+    hecha: (plan, campos) => `«${plan.clave}» quedó en ${nombreDeCategoria(campos.categoria)}.`,
   }),
   // «Deshacer» of a category answered on a card: the override of that row is taken off, through the same act as the queue's `quitar`.
   "quitar-categoria": Object.freeze({
@@ -131,7 +134,7 @@ export function simulacionDeTarjeta({ acto, tipo, campos }, plan) {
   if (!plan.ok) return { ok: false, motivo: plan.motivo };
   if (!plan.aceptadas.length) return { ok: false, motivo: "respuesta-rechazada" };
   return {
-    ok: true, id: acto.id(campos), tipoDeActo: tipo, campos, token: plan.token, frase: acto.frase(plan, campos),
+    ok: true, id: acto.id(campos), tipoDeActo: tipo, campos, token: plan.token, frase: acto.frase(plan, campos), hecha: acto.hecha?.(plan, campos) ?? null,
     efecto: Object.entries(plan.efecto ?? {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k, n]) => { const [de, a] = k.split("→"); return { de, a, n }; }),
     segundoSi: (plan.huecos ?? []).some((h) => h.exige === "segundo-si") ? (acto.segundoSi ?? "Sí, confirmo que quiero guardar esto.") : null,
   };

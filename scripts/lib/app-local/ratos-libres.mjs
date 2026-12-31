@@ -31,6 +31,28 @@ export function repartir(tarjetas) {
 /** A missing statement is the administrator's: the others never see its card (the upload door is theirs alone). */
 export const paraElRol = (tarjetas, rol) => (rol === "capitan" ? tarjetas : tarjetas.filter((t) => !t.soloAdmin));
 
+/**
+ * How many cards «Ratos libres» holds: the cards it shows plus the classification cards its cap of `TOPE_DE_CLASIFICAR` leaves
+ * out. `total` is how many merchants and lone expenses wait for a category (`leerRatos`); without it, only the shown ones count.
+ * The switch and the progress strip say this number, so an answer always makes it go down while more wait behind the deck.
+ */
+export const cuantasHayEnRatos = (ratos, clasificar, total) => ratos.length + (Number.isInteger(total) ? Math.max(0, total - clasificar.length) : 0);
+
+/** How many of today's answers the strip names; the rest are one link away, in «Hechas». */
+export const HECHAS_A_LA_VISTA = 3;
+
+/**
+ * The lane's progress for whoever asks: the classification cards THEY resolved today (the card journal, `tarjetas-hechas`,
+ * already records who and which local day) against what is left. It only counts: nothing is scored, stored or written, so a
+ * session is the person's local day. `diario` is `{ok, hechas}` from `leerHechas`; a journal that cannot be read is a gap
+ * (`legible: false`), never zero answers.
+ */
+export function avanceDelRato({ diario, persona, hoy, quedan }) {
+  if (!diario?.ok) return { legible: false, quedan };
+  const hechas = diario.hechas.filter((h) => h.tipo === "categoria" && h.persona === persona && h.dia === hoy).map(({ id, titulo }) => ({ id, titulo }));
+  return { legible: true, llevas: hechas.length, quedan, hechas };
+}
+
 /** «Saltar»: the first `r` cards go to the end, in order. Nothing is written; the offset lives in the link. */
 export function rotar(lista, r) {
   if (!lista.length || !Number.isInteger(r) || r <= 0) return lista;
