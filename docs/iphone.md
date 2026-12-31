@@ -192,7 +192,8 @@ alike; every other host keeps the https rule. Serving the door over https is a s
     cancelled on leaving, a navigation nobody tapped stays in the app and a tapped link to an invented `.example`
     address goes to iOS (the workflow points those names at the runner, where nothing answers);
   - `test08SigningOutAndPairingByCode` signs out with «Salir», is refused a wrong code, cancels an entry whose Mac
-    does not answer, retries one cut short without sending «Entrar» again, and pairs by code;
+    does not answer, retries one cut short without sending «Entrar» again, and pairs by code; then starts the app with
+    WebKit's notices of cookie changes dropped and signs out again, which only the door's answer can end;
   - `test09RevokedInAparatos` has «Aparatos» revoke the app: the next start leads to «Empareja este iPhone otra vez»,
     with the scanner and the Mac's name already in its field; the start after it asks no Face ID, since the dead
     pairing left the Keychain, and pairing again by code opens «Tus tarjetas» on a new live row beside the revoked
@@ -240,6 +241,7 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   still waiting, and the process the page runs in, read through WebKit's private `_webProcessIdentifier`),
   `-FincoUITestPrimeFaceID` (the app asks Face ID once as it opens, for no pairing and with nothing read after it,
   and draws what that request did),
+  `-FincoUITestNoCookieNotices` (the page's view drops WebKit's notices that its cookies changed),
   `-FincoUITestQR <text>` (what «Escanear el código» reads instead of the camera, when the journey taps the scanner's
   stand-in button),
   `-FincoUITestKeychainRefuses` (the Keychain does not take a new pairing when it is saved),

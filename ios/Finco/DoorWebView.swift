@@ -98,6 +98,7 @@ struct DoorWebView: UIViewRepresentable {
         /// The session cookie left this view's store, or another took its place: the door's answer to «Salir» does that
         /// once it closed the session, and the pairing the Keychain keeps ends with it.
         nonisolated func cookiesDidChange(in cookieStore: WKHTTPCookieStore) {
+            if TestMode.dropsCookieNotices { return }
             Task { @MainActor in
                 guard !self.retired else { return }
                 let host = self.door.host

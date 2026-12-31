@@ -547,6 +547,21 @@ final class JourneyTests: XCTestCase {
         XCTAssertEqual(answered, posted + 1, "the door answered one «Entrar» for that code")
         XCTAssertEqual(paired, ["viva"], "«Aparatos» lists a new row live")
         XCTAssertEqual(old["estado"] as? String, "revocada", "beside the signed-out row")
+
+        // On one runner the store's notice that «Salir» took the session cookie out had not come 30 s later.
+        let byCode = try await newestLiveRow()
+        app.terminate()
+        app.launchArguments = launch + ["-FincoUITestNoCookieNotices"]
+        app.launch()
+        XCTAssertTrue(waitAsks(1, timeout: 30), "opening the app asks Face ID")
+        XCTAssertTrue(matchFace(until: cards, timeout: 90), "Face ID opens «Tus tarjetas» on the pairing by code")
+        XCTAssertTrue(reveal(salir, towardTheTop: true), "the door's pages offer «Salir»")
+        salir.tap()
+        XCTAssertTrue(pairTitle.waitForExistence(timeout: 30),
+                      "with no notice that the cookie left, the door's answer ends «Salir» on the pairing screen")
+        XCTAssertEqual(app.webViews.count, 0, "not the door's entry page")
+        let closed = try await row(byCode)
+        XCTAssertEqual(closed["estado"] as? String, "revocada", "that «Salir» closed the session at the door")
     }
 
     /// `mine` is the app's own browser row, the only one live when the case starts.

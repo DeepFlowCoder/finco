@@ -110,6 +110,16 @@ enum TestMode {
         #endif
     }
 
+    /// `-FincoUITestNoCookieNotices`: the page's view drops WebKit's notices that its cookies changed, as on the runner
+    /// where the notice that «Salir» took the session cookie out had not come 30 s later.
+    static var dropsCookieNotices: Bool {
+        #if DEBUG
+        return on && ProcessInfo.processInfo.arguments.contains("-FincoUITestNoCookieNotices")
+        #else
+        return false
+        #endif
+    }
+
     /// `-FincoUITestQR <text>`: what «Escanear el código» reads, in place of the camera the simulator does not have.
     static var scannedQR: String? {
         #if DEBUG
