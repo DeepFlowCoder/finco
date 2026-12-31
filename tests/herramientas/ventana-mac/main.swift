@@ -605,7 +605,7 @@ Task { @MainActor in
         // importer's own sentence without «No importé tus datos», stays on the «a medias» page, does not reopen finco, and keeps
         // not reopening it when the person comes back (focus, Dock click, reload). A failure of any of it ends the run non-zero.
         var fallos: [String] = []
-        for (caso, frase, clave) in [("activo", "El hogar importado está activo", "recuperacionActiva"), ("indeterminado", "No pude confirmar qué hogar quedó activo", "recuperacionIndeterminada")] {
+        for (caso, clave) in [("activo", "recuperacionActiva"), ("indeterminado", "recuperacionIndeterminada")] {
             // Each case starts as a window that never saw a pending closing, with the server up (the harness's stand-in for a new session).
             v.cierreDeImportacionPendiente = false
             volver()
@@ -618,29 +618,29 @@ Task { @MainActor in
             respuestas = [true, true]; await clic("imp")
             _ = await esperar(40) { !v.trabajandoDatos && !v.cambiandoVersion }
             try? await Task.sleep(nanoseconds: 3_000_000_000)
-            let pagina = await js("document.body.innerText")
             let aviso = avisos().last ?? ""
             let corridasDelCaso = Array(corridas().dropFirst(antesR))
-            let sigueCaido = !(await vivo(base))
-            // The person comes back three ways; none may start the server again.
-            volver()
-            _ = v.applicationShouldHandleReopen(NSApp, hasVisibleWindows: true)
-            _ = pulsar("Recargar")
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
-            let sigueCaidoAlVolver = !(await vivo(base))
-            registro[clave] = [
-                "aviso": aviso,
-                "avisos": avisos().count - antesRA,
-                "pagina": pagina,
-                "corridas": corridasDelCaso,
-                "servidorCaido": sigueCaido,
-                "servidorCaidoAlVolver": sigueCaidoAlVolver,
-            ] as [String: Any]
-            let ok = avisos().count == antesRA + 1
-                && aviso.contains(frase) && !aviso.contains("No importé tus datos")
-                && pagina.contains("La importación quedó a medias") && pagina.contains(frase) && !pagina.contains("No importé tus datos")
+            // The importer's own sentence, as the fake `datos` kept it when it printed it.
+            let impreso = (try? Data(contentsOf: URL(fileURLWithPath: entorno["FC_ESTADO_VERSION"]! + "/salida-recuperacion.json"))).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            let esperado = (impreso?["texto"] as? String) ?? ""
+            var ok = !esperado.isEmpty && avisos().count == antesRA + 1 && aviso == esperado && !aviso.contains("No importé tus datos")
                 && corridasDelCaso == ["sub=inspeccionar servidor-escuchando=si", "sub=importar servidor-escuchando=no"]
-                && sigueCaido && sigueCaidoAlVolver
+            var tras: [[String: Any]] = []
+            // The state after the import and after each way the person comes back: heading, whole detail, server and notices.
+            for accion in ["importar", "volver", "dock", "recargar"] {
+                switch accion {
+                case "volver": volver()
+                case "dock": _ = v.applicationShouldHandleReopen(NSApp, hasVisibleWindows: true)
+                case "recargar": _ = pulsar("Recargar")
+                default: break
+                }
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                let pagina = await js("document.body.innerText")
+                let caido = !(await vivo(base))
+                tras.append(["accion": accion, "pagina": pagina, "servidorCaido": caido, "avisos": avisos().count - antesRA])
+                ok = ok && caido && pagina.contains("La importación quedó a medias") && pagina.contains(esperado) && !pagina.contains("No importé tus datos") && avisos().count == antesRA + 1
+            }
+            registro[clave] = ["aviso": aviso, "esperado": esperado, "corridas": corridasDelCaso, "despues": tras] as [String: Any]
             registro[clave + "Bien"] = ok
             if !ok { fallos.append(clave) }
             bandera("recuperacion-\(caso)", false)

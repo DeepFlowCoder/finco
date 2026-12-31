@@ -37,7 +37,11 @@ SHIM
 chmod +x "$E/shim/lsof"
 for caso in activo indeterminado; do
   if [ "$1" = importar ] && [ -f "$E/recuperacion-$caso" ]; then
-    HOME="$E/casa" PATH="$E/shim:$PATH" exec node "$E/importar-a-medias.mjs" "$caso" "$A" "$2" "$3"
+    # What the importer printed is kept apart: the harness compares what the window shows with it, not with a copy typed in the test.
+    salida=$(HOME="$E/casa" PATH="$E/shim:$PATH" node "$E/importar-a-medias.mjs" "$caso" "$A" "$2" "$3"); rc=$?
+    printf '%s\n' "$salida" >"$E/salida-recuperacion.json"
+    printf '%s\n' "$salida"
+    exit $rc
   fi
 done
 HOME="$E/casa" PATH="$E/shim:$PATH" exec node "$A/scripts/datos.mjs" "$@"

@@ -893,3 +893,13 @@ unify recovery with the household's own layer; waiting for a next save was a con
 - A generation is retired only when it is physically an inactive generation of this installation: not the household in force, not a link, and reached through the installation's own generations folder. Otherwise nothing is touched and the journal stays.
 - When the point cannot be checked the answer says only that the journal was kept, never that the point was.
 - A pending closing keeps the Mac window from starting the server on focus, reopening or reload, and never blocks quitting.
+
+## FC-Entry 141 — the shared book: «no point» needs the import's own evidence, every retirement is checked physically, and a closing that happened is said even when its cleanup fails
+
+**Amends:** FC-Entry 140. Where they differ, this entry rules.
+
+- A journal from before the point's id says «no point» only when the import's own record in the new generation declares that the source brought no ledger; a ledger that is merely not found today proves nothing and keeps both households and the journal.
+- The check that a generation is this installation's physical inactive one runs before any permission change or removal, including the cleanup of an import that aborts.
+- Before the restore point moves, the source and the destination are checked to hold no link on their way from the installation.
+- When an earlier import is closed but its folder cannot be removed, the answer says the closing happened and the leftover remains, and the new import does not start.
+- While an import's closing is pending, the window offers no version change that could restart finco.

@@ -441,7 +441,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     }
 
     /// A startup failure offers going back only when a previous version is saved and the program that restores it exists.
-    var ofreceVolverEnFallo: Bool { oferta?.puedeVolver == true && cambiar != nil && !cambiandoVersion }
+    var ofreceVolverEnFallo: Bool { oferta?.puedeVolver == true && cambiar != nil && !cambiandoVersion && !cierreDeImportacionPendiente }
 
     func presentarFallo(_ texto: String) {
         // The menu's go-back already took over while the record was being read: its own sheets must not queue behind this one.
@@ -654,7 +654,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     /// «Volver a la versión anterior…» in finco's menu. It works with the server down: it reads the version record from disk
     /// with `ofertas` (no network) and lets `cambiar` ask the confirmations.
     @objc func volverDesdeMenu() {
-        guard ofertas != nil, cambiar != nil, !cambiandoVersion else { return }
+        guard ofertas != nil, cambiar != nil, !cambiandoVersion, !cierreDeImportacionPendiente else { return }
         menuTomoElRelevo = fallado
         soltarHojaDeFallo()
         leerVersionesAlDia { [weak self] in self?.volverDeVersion() }
@@ -681,7 +681,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     }
 
     func volverDeVersion() {
-        guard !cambiandoVersion else { return }
+        guard !cambiandoVersion, !cierreDeImportacionPendiente else { return }
         if buscando { avisar("Estoy leyendo la fuente de versiones. Inténtalo en un momento."); reponerFallo(); return }
         guard let oferta else { avisar(Versiones.sinLectura); reponerFallo(); return }
         guard oferta.puedeVolver else { avisar(Versiones.sinAnterior); reponerFallo(); return }
@@ -691,7 +691,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
 
     /// Apaga finco, corre `cambiar` y vuelve a abrir finco en «Novedades» con lo que pasó dicho en palabras.
     func cambiarVersion(_ args: [String], version: String?, volver: Bool) {
-        guard let cambiar = cambiar, !cambiandoVersion else { return }
+        guard let cambiar = cambiar, !cambiandoVersion, !cierreDeImportacionPendiente else { return }
         cambiandoVersion = true
         let antes = oferta?.actual
         let destino = urlDe(Destino.novedades)
@@ -778,7 +778,8 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         // Se relee la fuente antes de reabrir: la página debe nacer ya con lo que quedó instalado.
         buscarVersion { [weak self] in
             guard let s = self else { return }
-            s.reabrir(volverA: destino)
+            // A closing still pending keeps the window on its notice, even when a version change ends without a restart.
+            if !s.cierreDeImportacionPendiente { s.reabrir(volverA: destino) }
             s.avisar(texto)
         }
     }

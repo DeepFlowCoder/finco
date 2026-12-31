@@ -457,10 +457,11 @@ function loQueFalta(fuente, raiz) {
   const falta = [];
   if (!hayAparatos(join(raiz, "data", "hogar"))) falta.push("Tus teléfonos: el acceso y los emparejamientos no viajan. Vuelve a emparejarlos en «Aparatos del hogar».");
   if (fuente.archivos.has("perfiles.json")) falta.push("Las reglas de lectura que aprendiste (perfiles.json) vienen en el origen, pero finco no las aplica solo.");
-  if (!fuente.archivos.has(LIBRO)) falta.push("El origen no trae un libro: finco abre con uno vacío.");
+  if (!fuente.archivos.has(LIBRO)) falta.push(FALTA_EL_LIBRO);
   return falta;
 }
 
+const FALTA_EL_LIBRO = "El origen no trae un libro: finco abre con uno vacío.";
 const MARCA_PROPIA = "propietario-finco.json";
 const ES_ID = (x) => typeof x === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 
@@ -532,6 +533,27 @@ function generacionInactiva(raiz, id) {
   return ruta;
 }
 
+/** Positive evidence that the source brought no ledger: the import's own record, written into the new generation, says so. */
+function origenSinLibro(raiz, nueva) {
+  try {
+    const registro = JSON.parse(readFileSync(join(dirDeGeneracion(raiz, nueva), REGISTRO_DE_IMPORTACION), "utf8"));
+    return Array.isArray(registro.falta) && registro.falta.includes(FALTA_EL_LIBRO) && !existsSync(join(dirDeGeneracion(raiz, nueva), LIBRO));
+  } catch { return false; }
+}
+
+/** The path from `base` down to `ruta` holds no link: the physical parents are the installation's own. */
+function sinEnlaces(base, ruta) {
+  const real = realpathSync(base);
+  if (ruta !== base && !ruta.startsWith(`${base}${sep}`)) throw new Error("fuera");
+  let actual = real;
+  for (const parte of ruta.slice(base.length).split(sep).filter(Boolean)) {
+    actual = join(actual, parte);
+    let st;
+    try { st = lstatSync(actual); } catch (e) { if (e?.code === "ENOENT") return; throw e; }
+    if (st.isSymbolicLink() || !st.isDirectory()) throw new Error("enlace");
+  }
+}
+
 /**
  * The restore points the closing must find. A journal that names the point (or says none was made) is taken at its word. One
  * written before it carried the field is read from what the import left: exactly one point in its folder is the one; none says
@@ -543,7 +565,7 @@ function puntosDelCierre(raiz, prep, d) {
   if (typeof d.punto === "string") return [d.punto];
   const dePunto = join(prep, "punto", "data", "restauracion");
   const ids = existsSync(dePunto) ? readdirSync(dePunto) : [];
-  if (ids.length > 1 || (ids.length === 0 && existsSync(join(dirDeGeneracion(raiz, d.nueva), LIBRO)))) {
+  if (ids.length > 1 || (ids.length === 0 && !origenSinLibro(raiz, d.nueva))) {
     throw falloDatos("datos-recuperacion-pendiente", "El diario no dice qué punto de restauración esperar: no borro nada.");
   }
   d.punto = ids[0] ?? null;
@@ -568,9 +590,13 @@ function cerrarImportacion(raiz, prep, d) {
   if (actual !== d.nueva) return quitar(d.nueva);
   const ids = puntosDelCierre(raiz, prep, d);
   if (ids.length) {
-    const destino = join(dirRetenidaDeInstalacion(raiz, "restauracion"), "restauracion");
-    mkdirSync(destino, { recursive: true, mode: 0o700 });
+    const retenida = dirRetenidaDeInstalacion(raiz, "restauracion");
+    const destino = join(retenida, "restauracion");
     const dePunto = join(prep, "punto", "data", "restauracion");
+    // Both ends are checked before anything is created or moved: the book never leaves the installation through a link.
+    try { sinEnlaces(raiz, destino); sinEnlaces(dirname(prep), dePunto); }
+    catch { throw falloDatos("datos-recuperacion-pendiente", "El hogar importado está activo."); }
+    mkdirSync(destino, { recursive: true, mode: 0o700 });
     for (const i of ids) {
       if (existsSync(join(dePunto, i))) renameSync(join(dePunto, i), join(destino, i));
       try { verificarPunto({ raizDatos: join(raizHogar(raiz), "data"), id: i }); }
@@ -588,7 +614,9 @@ function recuperarPendientes(raiz) {
     const prep = join(parent, e.name);
     if (!existsSync(join(prep, MARCA_PROPIA)) || lstatSync(join(prep, MARCA_PROPIA)).isSymbolicLink()) continue;
     try { const d = leerDiario(prep); if (d && cerrarImportacion(raiz, prep, d).pendiente) throw new Error("pendiente"); } catch { throw falloDatos("datos-recuperacion-pendiente", `Una importación anterior quedó a medias y no pude terminarla. Tus datos están a salvo: no borres nada de la carpeta ${e.name} de finco y pide ayuda.`); }
-    rmSync(prep, { recursive: true, force: true });
+    // The earlier import is closed by now: a leftover that cannot be removed is said apart, and this import has not started.
+    try { rmSync(prep, { recursive: true, force: true }); }
+    catch { throw falloDatos("datos-limpieza-pendiente", "Terminé una importación anterior, pero no pude borrar su carpeta temporal de finco. Esta importación no empezó."); }
   }
 }
 
@@ -882,7 +910,8 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     // is the last to go.
     try { fuente?.cerrar(); } catch { pendiente = true; }
     // A generation that was built and never became the household goes with the import that built it.
-    try { if (hogar && !conservar && leerPuntero(raiz) !== nueva) quitarGeneracion(hogar); } catch { conservar = true; pendiente = true; }
+    // The generation goes only after it is shown to be this installation's own inactive one; a doubt keeps it and the journal.
+    try { if (hogar && !conservar && leerPuntero(raiz) !== nueva) { const ruta = generacionInactiva(raiz, nueva); if (ruta) quitarGeneracion(ruta); } } catch { conservar = true; pendiente = true; }
     try { if (prep && !conservar) rmSync(prep, { recursive: true, force: true }); } catch { pendiente = true; }
     // The exit hook stays armed until the claim is really released, so a release that failed is still retried when the process ends.
     try { candado?.liberar(); desarmar(); } catch { pendiente = true; }
