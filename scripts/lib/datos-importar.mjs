@@ -545,7 +545,9 @@ function origenSinLibro(raiz, nueva) {
     const entero = (x) => Number.isSafeInteger(x) && x >= 0;
     return r !== null && typeof r === "object" && r.formato === 1 && typeof r.importado_en === "string" && !Number.isNaN(Date.parse(r.importado_en))
       && (r.origen === "zip" || r.origen === "carpeta") && entero(r.archivos) && entero(r.bytes) && r.iguales === true
-      && Array.isArray(r.falta) && r.falta.every((x) => typeof x === "string") && r.falta.includes(FALTA_EL_LIBRO);
+      && Array.isArray(r.falta) && r.falta.every((x) => typeof x === "string") && r.falta.includes(FALTA_EL_LIBRO)
+      // The writer records a migration only for a ledger it received: a record that says both is not evidence of either.
+      && r.migrado === null;
   } catch { return false; }
 }
 
@@ -587,12 +589,17 @@ const incierta = (hogar, punto = "ninguno") => ({ resultado: "incierta", hogar, 
  */
 function juzgarCierre(raiz, prep, d) {
   const estadoDelPunto = (id) => (id ? (puntoPresente(raiz, prep, id) ? "verificado" : "sin-verificar") : "ninguno");
-  let actual, id = null;
+  let actual;
   try { actual = leerPuntero(raiz); } catch { return incierta("desconocido"); }
-  try { id = puntoEsperado(raiz, prep, d); } catch { return incierta(actual === d.nueva ? "importado" : actual === d.anterior ? "anterior" : "desconocido", "sin-verificar"); }
-  if (actual !== d.nueva && actual !== d.anterior) return incierta("desconocido", estadoDelPunto(id));
+  const hogar = actual === d.nueva ? "importado" : actual === d.anterior ? "anterior" : "desconocido";
+  // Taking the preparation back needs no restore point: the previous household is in force whatever the import had made by then.
+  if (hogar === "anterior") {
+    try { return { resultado: "deshecha", hogar, punto: "ninguno", retirarId: d.nueva, retirar: generacionInactiva(raiz, d.nueva) }; } catch { return incierta(hogar); }
+  }
+  let id = null;
+  try { id = puntoEsperado(raiz, prep, d); } catch { return incierta(hogar, "sin-verificar"); }
+  if (hogar === "desconocido") return incierta(hogar, estadoDelPunto(id));
   try {
-    if (actual !== d.nueva) return { resultado: "deshecha", hogar: "anterior", punto: "ninguno", retirar: generacionInactiva(raiz, d.nueva) };
     let mover = false, destino = null, dePunto = null;
     if (id) {
       destino = join(dirRetenidaDeInstalacion(raiz, "restauracion"), "restauracion");
@@ -601,14 +608,20 @@ function juzgarCierre(raiz, prep, d) {
       sinEnlaces(raiz, destino); sinEnlaces(dirname(prep), dePunto);
       const donde = (raizDatos) => { try { verificarPunto({ raizDatos, id }); return true; } catch { return false; } };
       const enDestino = donde(join(raizHogar(raiz), "data"));
-      if (!enDestino && !(existsSync(join(dePunto, id)) && donde(join(prep, "punto", "data")))) return incierta("importado", "sin-verificar");
+      const enOrigen = existsSync(join(dePunto, id)) && donde(join(prep, "punto", "data"));
+      // A name read from a journal that did not carry it is only a candidate: it is verified in the import's folder even when the
+      // installation already holds a point of that name.
+      if ((d.punto === undefined && !enOrigen) || (!enDestino && !enOrigen)) return incierta(hogar, "sin-verificar");
       mover = !enDestino;
     }
-    return { resultado: "hecha", hogar: "importado", punto: id ? "verificado" : "ninguno", id, mover, destino, dePunto, retirar: d.anterior === null ? null : generacionInactiva(raiz, d.anterior) };
-  } catch { return incierta(actual === d.nueva ? "importado" : "anterior", estadoDelPunto(id)); }
+    return { resultado: "hecha", hogar, punto: id ? "verificado" : "ninguno", id, mover, destino, dePunto, retirarId: d.anterior, retirar: d.anterior === null ? null : generacionInactiva(raiz, d.anterior) };
+  } catch { return incierta(hogar, estadoDelPunto(id)); }
 }
 
-/** Acts on a judged outcome and on nothing else. A step that fails makes the outcome `incierta`; a removal that fails only leaves `limpieza: "pendiente"`. */
+/**
+ * Acts on a judged outcome and on nothing else. A step that fails makes the outcome `incierta`; a removal that fails only leaves
+ * `limpieza: "pendiente"`. What is retired is checked again, once the point has moved, to still be the same inactive generation.
+ */
 function ejecutarCierre(raiz, prep, d, c) {
   if (c.resultado === "incierta") return c;
   if (c.resultado === "hecha" && c.id) {
@@ -619,6 +632,7 @@ function ejecutarCierre(raiz, prep, d, c) {
       verificarPunto({ raizDatos: join(raizHogar(raiz), "data"), id: c.id });
     } catch { return incierta("importado", "sin-verificar"); }
   }
+  try { if (c.retirarId && generacionInactiva(raiz, c.retirarId) !== c.retirar) throw new Error("cambió"); } catch { return incierta(c.hogar, c.punto); }
   try { if (c.retirar) quitarGeneracion(c.retirar); return { ...c, limpieza: "completa" }; } catch { return { ...c, limpieza: "pendiente" }; }
 }
 
@@ -632,13 +646,14 @@ function recuperarPendientes(raiz) {
     const prep = join(parent, e.name);
     if (!existsSync(join(prep, MARCA_PROPIA)) || lstatSync(join(prep, MARCA_PROPIA)).isSymbolicLink()) continue;
     let cierre = null;
-    try { const d = leerDiario(prep); if (d) { cierre = cerrarImportacion(raiz, prep, d); if (cierre.resultado === "incierta" || cierre.limpieza === "pendiente") throw new Error("pendiente"); } } catch { throw falloDatos("datos-recuperacion-pendiente", `Una importación anterior quedó a medias y no pude terminarla. Tus datos están a salvo: no borres nada de la carpeta ${e.name} de finco y pide ayuda.`); }
-    // The earlier import is settled by now: a leftover that cannot be removed is said apart, says which way it was settled, and this import has not started.
+    try { const d = leerDiario(prep); if (d) { cierre = cerrarImportacion(raiz, prep, d); if (cierre.resultado === "incierta") throw new Error("pendiente"); } } catch { throw falloDatos("datos-recuperacion-pendiente", `Una importación anterior quedó a medias y no pude terminarla. Tus datos están a salvo: no borres nada de la carpeta ${e.name} de finco y pide ayuda.`); }
+    // The earlier import is settled by now. What stays of it is said apart, says which way it was settled when the journal still tells,
+    // and this import has not started; a folder with its journal is only removed once nothing is left to retire.
+    const que = { hecha: "Terminé una importación anterior: el hogar importado está activo", deshecha: "Deshice una importación anterior que no llegó a activarse: tu hogar sigue como estaba" }[cierre?.resultado];
+    const quedo = (resto) => falloDatos("datos-limpieza-pendiente", `${que ? `${que}, pero ${resto}` : "Quedó la carpeta temporal de una importación anterior y no pude borrarla"}. Esta importación no empezó.`);
+    if (cierre?.limpieza === "pendiente") throw quedo("no pude retirar la copia del hogar que sobraba");
     try { rmSync(prep, { recursive: true, force: true }); }
-    catch {
-      const que = { hecha: "Terminé una importación anterior: el hogar importado está activo", deshecha: "Deshice una importación anterior que no llegó a activarse: tu hogar sigue como estaba" }[cierre?.resultado] ?? "Una importación anterior no había cambiado tu hogar";
-      throw falloDatos("datos-limpieza-pendiente", `${que}, pero no pude borrar su carpeta temporal de finco. Esta importación no empezó.`);
-    }
+    catch { throw quedo("no pude borrar su carpeta temporal de finco"); }
   }
 }
 
@@ -701,9 +716,12 @@ function hechosDe({ recuperado, copia, temporal }, estado) {
 function salidaPublica(e, cierre, efectos) {
   const estado = !cierre || cierre.hogar === "anterior" ? "intacto" : cierre.hogar === "importado" ? "activo" : "indeterminado";
   const lista = hechosDe(efectos, estado);
+  const dudosa = cierre?.resultado === "incierta";
   if (estado === "intacto") {
-    const base = PROPIO.test(e?.codigo ?? "") ? String(e.message).replace(/\s*No se (cambió|importó) nada\.\s*$/, "") : "La importación se interrumpió.";
-    const salida = falloDatos(PROPIO.test(e?.codigo ?? "") ? e.codigo : "datos-importacion-interrumpida", `${base.trim()} Tu hogar actual no se reemplazó${lista ? `, pero ${lista}` : ""}.`);
+    const base = PROPIO.test(e?.codigo ?? "") && e.codigo !== "datos-recuperacion-pendiente" ? String(e.message).replace(/\s*No se (cambió|importó) nada\.\s*$/, "") : "La importación se interrumpió.";
+    // A doubt about the closing keeps both generations and the journal: the window stays closed on that code, not on the reason.
+    const codigo = dudosa ? "datos-recuperacion-pendiente" : PROPIO.test(e?.codigo ?? "") ? e.codigo : "datos-importacion-interrumpida";
+    const salida = falloDatos(codigo, `${base.trim()} Tu hogar actual no se reemplazó${lista ? `, pero ${lista}` : ""}.${dudosa ? " Conservé el diario de la importación; no lo borres." : ""}`);
     salida.temporalDicho = efectos.temporal;
     salida.compuesta = true;
     return salida;
@@ -910,7 +928,9 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     ganchos.alCambiar?.("puntero");
     // The same decision a later import runs on a journal it finds; a doubt keeps both generations and the journal.
     cierre = cerrarImportacion(raiz, prep, { anterior: diario.anterior, nueva, punto: puntoId });
-    if (cierre.resultado === "incierta") { conservar = true; throw falloDatos("datos-recuperacion-pendiente", "El hogar importado está activo."); }
+    // Only a finished closing is a success: an undone one or a doubt is the failure the catch below says in its own words.
+    if (cierre.resultado === "incierta") throw falloDatos("datos-recuperacion-pendiente", "La importación no terminó de cerrarse.");
+    if (cierre.resultado === "deshecha") throw falloDatos("datos-cambio-fallido", "No pude cambiar el hogar: dejé tus datos como estaban.");
     if (cierre.limpieza === "pendiente") { conservar = true; pendiente = true; }
     const sujeto = fuente.tipo === "zip" ? "al .zip" : "a la carpeta";
     return (resultado = { ok: true, archivos: resumen.archivos, bytes: resumen.bytes, texto: archivosIguales(resumen.archivos, sujeto), migrado, antes, falta, limpieza: true });
@@ -924,8 +944,8 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
         cierre = c.resultado === "hecha" ? { ...c, resultado: "incierta" } : ejecutarCierre(raiz, prep, d, c);
       } catch (x) { cierre = incierta("desconocido"); }
     }
-    if (cierre && (cierre.resultado === "incierta" || cierre.limpieza === "pendiente")) { conservar = true; if (cierre.resultado !== "incierta" || cierre.hogar === "anterior") pendiente = true; }
-    throw error = (cierre && cierre.hogar !== "anterior") || efectos.recuperado > 0 || efectos.copia || efectos.temporal ? salidaPublica(e, cierre, efectos) : e;
+    if (cierre && (cierre.resultado === "incierta" || cierre.limpieza === "pendiente")) { conservar = true; if (cierre.limpieza === "pendiente") pendiente = true; }
+    throw error = (cierre && (cierre.hogar !== "anterior" || cierre.resultado === "incierta")) || efectos.recuperado > 0 || efectos.copia || efectos.temporal ? salidaPublica(e, cierre, efectos) : e;
   } finally {
     // Each closing step is its own: one that fails neither replaces the outcome already decided nor skips the next, and the lock
     // is the last to go.

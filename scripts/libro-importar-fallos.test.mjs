@@ -18,6 +18,7 @@ import { claveDeRecurso, inventarioDeCandados, recursoDelHogar, tomarCandados } 
 import { contextoDelHogar as contexto } from "./lib/libro-disco.mjs";
 import { verificarPunto } from "./lib/restauracion-disco.mjs";
 import { dirRetenidaDeInstalacion } from "./lib/volumen-estado.mjs";
+import { hogaresDe, importar, prepDe, sinLimpiarGeneraciones } from "../tests/herramientas/importar-fallos.mjs";
 import { AHORA, PDF, casa, casaConGasto, destinoVacio, filas, lecturasPorRuta, zipForjado } from "../tests/herramientas/libro-casa.mjs";
 
 /** The exit listeners a run leaves behind: the ones that did not exist before it. */
@@ -527,19 +528,6 @@ test("a source folder whose data folders are all read-only is imported with its 
   }
 });
 
-const hogaresDe = (raiz) => readdirSync(join(raiz, "hogares"));
-const prepDe = (raiz) => join(raiz, readdirSync(raiz).find((n) => n.startsWith(".finco-importar-")));
-// A process that died while the import was failing leaves its generation as it was: the cleanup that would have removed it cannot run.
-const sinLimpiarGeneraciones = async (hacer) => {
-  const reales = { rm: fs.rmSync, chmod: fs.chmodSync };
-  let activo = false;
-  const bloquea = (f) => (ruta, ...resto) => { if (activo && String(ruta).includes("/hogares/")) throw new Error("sin permiso"); return f(ruta, ...resto); };
-  fs.rmSync = bloquea(reales.rm); fs.chmodSync = bloquea(reales.chmod);
-  syncBuiltinESMExports();
-  try { return await hacer(() => { activo = true; }); } finally { Object.assign(fs, { rmSync: reales.rm, chmodSync: reales.chmod }); syncBuiltinESMExports(); }
-};
-const importar = (origen, raiz, vista, ganchos) => importarDatos({ origen: origen.dir, raiz, ahora: AHORA, comprobarApp: () => {}, sello: vista.sello, ganchos }).then((x) => x, (x) => x);
-
 test("a source folder whose data folders are read-only, abandoned before it is activated, is taken away by the next import without anyone changing its modes", async () => {
   const origen = casaConGasto({ matar: true });
   const carpetas = ["data", "data/libro", "data/libro/recibos"].map((c) => join(origen.dir, c));
@@ -696,7 +684,8 @@ test("a generation swapped for a link while an import is aborting is not followe
       fs.symlinkSync(fuera, join(b.dir, "hogares", nueva));
       throw new Error("falla simulada");
     } });
-    assert.ok(e instanceof Error);
+    assert.equal(e?.codigo, "datos-recuperacion-pendiente", "a doubt about the closing keeps the window closed, whatever the first error was");
+    assert.match(e.message, /Tu hogar actual no se reemplazó.*Conservé el diario de la importación; no lo borres/);
     assert.deepEqual([statSync(fuera).mode & 0o777, statSync(join(fuera, "interior")).mode & 0o777], [0o555, 0o555], "the modes of what the link leads to are untouched");
     assert.equal(readFileSync(join(fuera, "interior", "ajeno.txt"), "utf8"), "no es de finco");
     assert.equal(leerPuntero(b.dir), anterior, "the household in force is the previous one");
@@ -711,6 +700,7 @@ test("a journal without the point finishes when the source really brought no led
     { nombre: "origin without ledger, nothing created since", sinLibro: true, retira: true },
     { nombre: "origin with a ledger that is not found any more", sinLibro: false, retira: false },
     { nombre: "origin without ledger but a record that is a link", sinLibro: true, enlace: true, retira: false },
+    { nombre: "origin without ledger but a record that also says it migrated a ledger", sinLibro: true, contradice: true, retira: false },
     { nombre: "origin without ledger but a record of another shape", sinLibro: true, forma: true, retira: false },
   ];
   for (const c of casos) {
@@ -736,9 +726,10 @@ test("a journal without the point finishes when the source really brought no led
     rmSync(join(generacion, "data/base_datos"), { recursive: true, force: true });
     if (c.vacio) { mkdirSync(join(generacion, "data/base_datos"), { recursive: true }); const db = openLedger(join(generacion, "data/base_datos/ledger.sqlite")); migrate(db, MIGRACIONES_DEL_CODIGO); db.close(); }
     if (c.enlace) { const real = join(b.dir, "registro-ajeno.json"); writeFileSync(real, readFileSync(ruta)); rmSync(ruta); fs.symlinkSync(real, ruta); }
+    if (c.contradice) writeFileSync(ruta, JSON.stringify({ ...JSON.parse(readFileSync(ruta, "utf8")), migrado: { de: "0001", a: "0002" } }));
     if (c.forma) writeFileSync(ruta, JSON.stringify({ falta: ["El origen no trae un libro: finco abre con uno vacío."] }));
     if (!c.sinLibro) { const r = JSON.parse(readFileSync(ruta, "utf8")); assert.ok(!r.falta.some((x) => /no trae un libro/.test(x)), "the import's own record says the source had a ledger"); }
-    else if (!c.forma && !c.enlace) assert.ok(JSON.parse(readFileSync(ruta, "utf8")).falta.some((x) => /no trae un libro/.test(x)), "the import itself wrote that the source had no ledger");
+    else if (!c.forma && !c.enlace && !c.contradice) assert.ok(JSON.parse(readFileSync(ruta, "utf8")).falta.some((x) => /no trae un libro/.test(x)), "the import itself wrote that the source had no ledger");
     const otro = casaConGasto({ concepto: "Otro inventado" });
     const r = await importar(otro, b.dir, inspeccionarOrigen({ origen: otro.dir, raiz: b.dir }));
     if (c.retira) assert.equal(existsSync(join(b.dir, "hogares", anterior)), false, `${c.nombre}: the record of the import is evidence that no point was made`);
@@ -850,44 +841,4 @@ test("an import that aborts while the pointer names neither household keeps both
   assert.equal(leerPuntero(b.dir), ajena);
   const diario = JSON.parse(readFileSync(join(prepDe(b.dir), "diario.json"), "utf8"));
   assert.ok(hogaresDe(b.dir).includes(anterior) && hogaresDe(b.dir).includes(diario.nueva), "both generations stay");
-});
-
-// FINC-384's cierre-unico choice: one outcome per import decides retiring, the journal and the reply together.
-test("each way an import ends is one outcome: what is retired, what is left of the journal and what is said agree", async () => {
-  const importarCon = async (paso, antesDeSeguir) => {
-    const origen = casaConGasto({ concepto: "Importado inventado" });
-    const b = casaConGasto({ unidad: true });
-    const vista = inspeccionarOrigen({ origen: origen.dir, raiz: b.dir });
-    const anterior = leerPuntero(b.dir);
-    const e = await importar(origen, b.dir, vista, { alCambiar: (p) => { if (p === paso) { antesDeSeguir?.(b.dir); throw new Error("falla simulada"); } } });
-    return { b, anterior, e };
-  };
-  const hogares = (b) => hogaresDe(b.dir).sort();
-  const enPrep = (b) => readdirSync(b.dir).some((n) => n.startsWith(".finco-importar-"));
-
-  // deshecha: the pointer never left the previous household.
-  const d = await importarCon("antes-del-puntero");
-  assert.deepEqual(hogares(d.b), [d.anterior]);
-  assert.equal(enPrep(d.b), false, "undone: nothing of the import is left");
-  assert.match(d.e.message, /no se reemplazó/);
-
-  // incierta, imported household in force: the next import closes it; both stay and it is said.
-  const h = await importarCon("puntero");
-  assert.equal(hogares(h.b).length, 2);
-  assert.ok(enPrep(h.b));
-  assert.match(h.e.message, /está activo/);
-
-  // incierta, the point does not verify where it sits: it is not moved, nothing is retired, and the answer says it was not verified.
-  const p = await importarCon("puntero");
-  const prep = prepDe(p.b.dir);
-  const { punto } = JSON.parse(readFileSync(join(prep, "diario.json"), "utf8"));
-  rmSync(join(prep, "punto", "data", "restauracion", punto, "contenido"), { recursive: true, force: true });
-  rmSync(join(prep, "punto", "data", "restauracion", punto, "ledger.sqlite"), { force: true });
-  assert.throws(() => verificarPunto({ raizDatos: join(prep, "punto", "data"), id: punto }), "the point is spoiled");
-  const otro = casaConGasto({ concepto: "Otro inventado" });
-  const e = await importar(otro, p.b.dir, inspeccionarOrigen({ origen: otro.dir, raiz: p.b.dir }));
-  assert.match(e?.message ?? "", /quedó a medias/);
-  assert.equal(hogares(p.b).length, 2, "both households stay");
-  assert.ok(existsSync(join(prep, "punto", "data", "restauracion", punto)), "the point did not leave the import's folder");
-  assert.equal(existsSync(join(dirRetenidaDeInstalacion(p.b.dir, "restauracion"), "restauracion", punto)), false, "and did not reach the restore points");
 });

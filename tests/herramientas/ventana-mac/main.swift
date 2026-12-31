@@ -646,17 +646,24 @@ Task { @MainActor in
                 tras.append(["accion": accion, "despachada": despachada, "titulo": titulo, "detalle": detalle, "servidorCaido": caido, "avisos": avisos().count - antesRA])
                 ok = ok && despachada && caido && sinOtroAviso && titulo == "La importación quedó a medias" && detalle == esperado
             }
-            // Going back a version during the pending closing: the menu item is unavailable, and even forced it starts no change and no server.
+            // Changing version during the pending closing, with a version offered and a previous one saved: AppKit's own update leaves
+            // «Volver a la versión anterior…» disabled, and forcing it or installing the offer asks no question, shows no notice,
+            // starts no change and no server.
+            try? #"{"estado":"lista","version":"v1.2","actual":"v1.1","puede_volver":true}"#.write(toFile: entorno["FC_ESTADO_VERSION"]! + "/oferta.json", atomically: true, encoding: .utf8)
+            v.buscarVersion()
+            let hayOferta = await esperar(20) { v.oferta?.version == "v1.2" && !v.buscando }
             let cambiosAntes = (try? String(contentsOf: URL(fileURLWithPath: entorno["FC_ESTADO_VERSION"]! + "/cambiar.log"), encoding: .utf8)) ?? ""
-            let itemVolver = items().first(where: { $0.title == "Volver a la versión anterior…" })
-            let noDisponible = itemVolver.map { !v.validateMenuItem($0) } ?? false
-            v.volverDesdeMenu()
+            let preguntasAntes = preguntas().count, avisosAntes = avisos().count
+            NSApp.mainMenu?.items.forEach { $0.submenu?.update() }
+            let noDisponible = items().first(where: { $0.title == "Volver a la versión anterior…" }).map { !$0.isEnabled } ?? false
+            _ = pulsar("Volver a la versión anterior…")
             v.instalarOferta()
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             let cambiosDespues = (try? String(contentsOf: URL(fileURLWithPath: entorno["FC_ESTADO_VERSION"]! + "/cambiar.log"), encoding: .utf8)) ?? ""
             let caidoTrasVolver = !(await vivo(base))
-            tras.append(["accion": "version", "menuNoDisponible": noDisponible, "cambiosIguales": cambiosAntes == cambiosDespues, "servidorCaido": caidoTrasVolver, "cambiando": v.cambiandoVersion])
-            ok = ok && noDisponible && cambiosAntes == cambiosDespues && caidoTrasVolver && !v.cambiandoVersion
+            let sinPreguntas = preguntas().count == preguntasAntes && avisos().count == avisosAntes
+            tras.append(["accion": "version", "ofertaLista": hayOferta, "menuNoDisponible": noDisponible, "sinPreguntasNiAvisos": sinPreguntas, "cambiosIguales": cambiosAntes == cambiosDespues, "servidorCaido": caidoTrasVolver, "cambiando": v.cambiandoVersion])
+            ok = ok && hayOferta && noDisponible && sinPreguntas && cambiosAntes == cambiosDespues && caidoTrasVolver && !v.cambiandoVersion
             registro[clave] = ["aviso": aviso, "esperado": esperado, "corridas": corridasDelCaso, "despues": tras] as [String: Any]
             registro[clave + "Bien"] = ok
             if !ok { fallos.append(clave) }

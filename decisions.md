@@ -923,3 +923,14 @@ unify recovery with the household's own layer; waiting for a next save was a con
 - The normal close, the retry of an earlier import and the cleanup of an aborted import call the same pair. An abort never executes `hecha`: an error after the pointer changed leaves the closing to the next import.
 - `incierta` keeps both generations and the journal, and the reply says so plainly. The reply text, the code the Mac window reads, whether the journal folder is removed and the sentence about an earlier import's leftover folder come from the outcome and from nothing else.
 - Evidence for «no point» (the import's own record), the physical check of every generation that is retired and of both ends of the point's move, and the verification of the point before its id is written are parts of the judgement, in one place.
+
+## FC-Entry 144 — the shared book: what the typed outcome says decides the success, the code and the leftover
+
+**Amends:** FC-Entry 143. Where they differ, this entry rules.
+
+- An import is a success only when the closing is `hecha`. A closing that finds the previous household in force is an undone import and fails as such; one that doubts keeps both generations and the journal.
+- Taking a preparation back needs no restore point: when the pointer is the previous household, the judgement is `deshecha` before any point is looked for, so an import that died before it made its point is taken back by the next one.
+- A doubt about the closing, found while the imported household is in force or the previous one, answers with the code that keeps the Mac window closed; a leftover that only has to be removed after the closing was settled answers with the cleanup code and says which way the earlier import was settled. A leftover with no journal says only that it is left.
+- What `ejecutarCierre` retires is checked again, after the point has moved, to be the same inactive generation that was judged; any change turns the outcome into `incierta`.
+- A journal that did not carry the point only offers a candidate: it is verified in the import's folder even when the installation already holds a point of that name.
+- A record that says both that the source had no ledger and that a ledger was migrated is not evidence of «no point».
