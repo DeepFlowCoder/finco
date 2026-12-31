@@ -956,3 +956,13 @@ unify recovery with the household's own layer; waiting for a next save was a con
 - A lock whose owner cannot be read is said as a blocked recovery that could not be checked, not as a finished writer.
 - A retry that is refused answers once, from the household and the point its closing found: which household is in force, that the earlier import is the one left halfway and that this one did not start; a failed release only adds the leftover.
 
+
+## FC-Entry 147 — the shared book: finco never deletes a household on its own; the person deletes the earlier copy with a button
+
+**Amends:** FC-Entry 140 to 146 where they retire, remove or compare a folder to be removed. Where they differ, this entry rules.
+
+- An import, its closing, a retry and an abort delete no generation: both copies of the household stay on the disk. The closing still judges the outcome (`hecha`, `deshecha`, `incierta`), moves and verifies the restore point and keeps the journal on any doubt; it only no longer removes anything.
+- A generation that was built and never opened (an undone or aborted import) stays too, until the person deletes it.
+- The one act that removes a household is «Borrar la copia anterior de mi hogar» in «Tus datos»: it asks for confirmation, takes the household's own exclusion, refuses while an import's journal waits or when the pointer cannot be read, never follows a link, deletes only folders named by an id other than the household in force, and re-reads the pointer before each one.
+- After an import the answer says the earlier household is still saved and that finco does not delete it by itself.
+- The rules of 144 to 146 about the physical identity of a folder to remove, the pointer read last to authorise a removal and the refusal that outlives an attempt had no object once nothing is removed on its own; the checks that remain are those of the button.

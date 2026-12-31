@@ -582,6 +582,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         case .volver: volverDeVersion()
         case .exportar: exportarDatos()
         case .importar: importarDatos()
+        case .borrarcopia: borrarCopiaAnterior()
         case .contador: if let p = enlace.flatMap(Datos.pedidoDeContador) { paqueteParaContador(p) }
         }
     }

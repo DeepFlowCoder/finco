@@ -18,8 +18,7 @@ export function leerDiario(prep) {
   let d;
   try { d = JSON.parse(readFileSync(ruta, "utf8")); } catch { d = null; }
   const puntoValido = d?.punto === undefined || d.punto === null || (typeof d.punto === "string" && /^[A-Za-z0-9._-]+$/.test(d.punto) && d.punto !== "." && d.punto !== "..");
-  const negadosValidos = d?.retiroNegado === undefined || (Array.isArray(d.retiroNegado) && d.retiroNegado.every(ES_ID));
-  if (!ES_ID(d?.nueva) || !(d.anterior === null || ES_ID(d.anterior)) || d.nueva === d.anterior || !puntoValido || !negadosValidos) throw falloDatos("datos-diario-invalido", "El diario de una importación anterior no se puede leer.");
+  if (!ES_ID(d?.nueva) || !(d.anterior === null || ES_ID(d.anterior)) || d.nueva === d.anterior || !puntoValido) throw falloDatos("datos-diario-invalido", "El diario de una importación anterior no se puede leer.");
   return d;
 }
 
@@ -64,10 +63,8 @@ export function escribirDiario(prep, diario) {
 }
 
 /**
- * The generation folder of `id` (`{ ruta, firma }`, the signature being the folder's own device and inode) when it is physically a
- * folder of this installation's generations; null when there is none. A link or a folder reached through a linked parent throws:
- * nothing is touched on a doubt. Which household is in force is not asked here: the closing compares the pointer once, last. Two ordinary folders at the same place have equal paths and
- * different signatures, so a judgement is compared by signature before anything is removed.
+ * The generation folder of `id` when it is physically a folder of this installation's generations; null when there is none. A link or
+ * a folder reached through a linked parent throws: nothing is touched on a doubt.
  */
 function generacionInactiva(raiz, id) {
   const duda = () => falloDatos("datos-recuperacion-pendiente", "La carpeta de la generación no es la de esta instalación: no borro nada.");
@@ -79,7 +76,36 @@ function generacionInactiva(raiz, id) {
   let padre;
   try { padre = realpathSync(dirname(ruta)); } catch { throw duda(); }
   if (padre !== join(realpathSync(raiz), DIR_GENERACIONES)) throw duda();
-  return { ruta, firma: `${st.dev}:${st.ino}` };
+  return ruta;
+}
+
+/** The households that are not the one in force: what an import leaves behind, kept until the person deletes it. Reads only. */
+export function copiasSobrantes(raiz) {
+  const activo = leerPuntero(raiz);
+  if (activo === null) throw falloDatos("hogar-sin-puntero", "No sé qué hogar está en uso: no toco ninguna copia.");
+  const dir = join(raiz, DIR_GENERACIONES);
+  let nombres;
+  try { nombres = readdirSync(dir); } catch (e) { if (e?.code === "ENOENT") return []; throw e; }
+  return nombres.filter((n) => ES_ID(n) && n !== activo).sort().map((id) => ({ id, ruta: generacionInactiva(raiz, id) })).filter((c) => c.ruta !== null);
+}
+
+/**
+ * Deletes the copies `copiasSobrantes` lists, because the person asked: the one act that removes a household. Nothing goes while an
+ * import's journal waits (its generations are still in play) and each folder is checked physically and against a fresh reading of the
+ * pointer just before it is removed; a doubt stops with what was already removed counted.
+ */
+export function borrarCopiasSobrantes(raiz, hayImportacionPendiente) {
+  if (hayImportacionPendiente()) throw falloDatos("datos-recuperacion-pendiente", "Hay una importación sin terminar de cerrar: no borro ninguna copia hasta que se atienda.");
+  let borradas = 0;
+  for (const { id } of copiasSobrantes(raiz)) {
+    const ruta = generacionInactiva(raiz, id);
+    if (ruta === null) continue;
+    const activo = leerPuntero(raiz);
+    if (activo === null || activo === id) throw falloDatos("datos-recuperacion-pendiente", "No pude confirmar qué hogar está en uso: no borro nada más.");
+    quitarGeneracion(ruta);
+    borradas++;
+  }
+  return { ok: true, borradas };
 }
 
 /**
@@ -135,8 +161,8 @@ export const incierta = (hogar, punto = "ninguno") => ({ resultado: "incierta", 
 
 /**
  * The one decision that ends an import, taken once from the journal, the pointer and the copy; nothing else decides. `hecha`: the
- * pointer is the imported household and the point and the generation to retire are shown to be where they must be. `deshecha`: the
- * pointer is the previous household, so the built generation goes. `incierta`: anything else or any doubt keeps both generations and
+ * pointer is the imported household and the point is shown to be where it must be. `deshecha`: the
+ * pointer is the previous household. Neither removes a household: both copies stay until the person deletes one. `incierta`: anything else or any doubt keeps both generations and
  * the journal. `hogar` says which household is in force and `punto` whether the restore point verifies.
  */
 export function juzgarCierre(raiz, prep, d) {
@@ -144,12 +170,8 @@ export function juzgarCierre(raiz, prep, d) {
   let actual;
   try { actual = leerPuntero(raiz); } catch { return incierta("desconocido"); }
   const hogar = hogarEn(d, actual);
-  // A folder already found replaced is not trusted again: only a person can say which one was the generation.
-  const retirable = (id) => { if (d.retiroNegado?.includes(id)) throw new Error("negado"); return generacionInactiva(raiz, id); };
   // Taking the preparation back needs no restore point: the previous household is in force whatever the import had made by then.
-  if (hogar === "anterior") {
-    try { return { resultado: "deshecha", hogar, punto: "ninguno", retirarId: d.nueva, retirar: retirable(d.nueva) }; } catch { return incierta(hogar); }
-  }
+  if (hogar === "anterior") return { resultado: "deshecha", hogar, punto: "ninguno", limpieza: "completa" };
   let id = null;
   try { id = puntoEsperado(raiz, prep, d); } catch { return incierta(hogar, "sin-verificar"); }
   if (hogar === "desconocido") return incierta(hogar, estadoDelPunto(id));
@@ -168,13 +190,13 @@ export function juzgarCierre(raiz, prep, d) {
       if ((d.punto === undefined && !enOrigen) || (!enDestino && !enOrigen)) return incierta(hogar, "sin-verificar");
       mover = !enDestino;
     }
-    return { resultado: "hecha", hogar, punto: id ? "verificado" : "ninguno", id, mover, destino, dePunto, retirarId: d.anterior, retirar: d.anterior === null ? null : retirable(d.anterior) };
+    return { resultado: "hecha", hogar, punto: id ? "verificado" : "ninguno", id, mover, destino, dePunto, limpieza: "completa" };
   } catch { return incierta(hogar, estadoDelPunto(id)); }
 }
 
 /**
- * Acts on a judged outcome and on nothing else. A step that fails makes the outcome `incierta`; a removal that fails only leaves
- * `limpieza: "pendiente"`. What is retired is checked again, once the point has moved, to still be the same inactive generation.
+ * Acts on a judged outcome and on nothing else: it moves the restore point and verifies it where it lands. A step that fails makes
+ * the outcome `incierta`. It deletes no household.
  */
 export function ejecutarCierre(raiz, prep, d, c) {
   if (c.resultado === "incierta") return c;
@@ -187,24 +209,7 @@ export function ejecutarCierre(raiz, prep, d, c) {
       verificarPunto({ raizDatos: join(raizHogar(raiz), "data"), id: c.id });
     } catch { return incierta(hogarAhora().hogar, "sin-verificar"); }
   }
-  // Physical identity first: the folder to retire must still be the one judged. A folder found in its place is remembered in the
-  // journal, so a later attempt cannot take it as the generation.
-  if (c.retirarId) {
-    let igual = false;
-    try {
-      const otra = generacionInactiva(raiz, c.retirarId);
-      igual = otra === null ? c.retirar === null : c.retirar !== null && otra.ruta === c.retirar.ruta && otra.firma === c.retirar.firma;
-    } catch { /* a doubt is a mismatch */ }
-    if (!igual) {
-      try { escribirDiario(prep, { ...d, retiroNegado: [...new Set([...(d.retiroNegado ?? []), c.retirarId])] }); } catch { /* the refusal still stands for this attempt */ }
-      return incierta(hogarAhora().hogar, c.punto);
-    }
-  }
-  // One last reading of the pointer decides, and the same reading is what is reported: the household that justified the removal must
-  // be the one in force, and never the folder about to go.
-  const fin = hogarAhora();
-  if (fin.hogar !== (c.resultado === "hecha" ? "importado" : "anterior") || fin.id === c.retirarId) return incierta(fin.hogar, c.punto);
-  try { if (c.retirar) quitarGeneracion(c.retirar.ruta); return { ...c, limpieza: "completa" }; } catch { return { ...c, limpieza: "pendiente" }; }
+  return { ...c, limpieza: "completa" };
 }
 
 export const cerrarImportacion = (raiz, prep, d) => ejecutarCierre(raiz, prep, d, juzgarCierre(raiz, prep, d));

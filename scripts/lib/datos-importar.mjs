@@ -32,7 +32,7 @@ import { MIGRACIONES_DEL_CODIGO } from "./guardia-esquema.mjs";
 import { crearPunto, verificarPunto } from "./restauracion-disco.mjs";
 import { podarAntesDeImportar } from "./copias-que-caducan.mjs";
 import { hoyLocal, horaLocal } from "./fecha-local.mjs";
-import { FALTA_EL_LIBRO, MARCA_PROPIA, cerrarImportacion, ejecutarCierre, escribirDiario, incierta, juzgarCierre, leerDiario } from "./datos-importar-cierre.mjs";
+import { borrarCopiasSobrantes, copiasSobrantes, FALTA_EL_LIBRO, MARCA_PROPIA, cerrarImportacion, ejecutarCierre, escribirDiario, incierta, juzgarCierre, leerDiario } from "./datos-importar-cierre.mjs";
 
 /** The most a source may expand to; a declared size is a claim, so the real reads are bounded again entry by entry. */
 export { MAXIMO_TOTAL };
@@ -504,7 +504,6 @@ function recuperarPendientes(raiz) {
     // and this import has not started; a folder with its journal is only removed once nothing is left to retire.
     const que = { hecha: "Terminé una importación anterior: el hogar importado está activo", deshecha: "Deshice una importación anterior que no llegó a activarse: tu hogar sigue como estaba" }[cierre?.resultado];
     const quedo = (resto) => falloDatos("datos-limpieza-pendiente", `${que ? `${que}, pero ${resto}` : "Quedó la carpeta temporal de una importación anterior y no pude borrarla"}. Esta importación no empezó.`);
-    if (cierre?.limpieza === "pendiente") throw quedo("no pude retirar la copia del hogar que sobraba");
     try { rmSync(prep, { recursive: true, force: true }); }
     catch { throw quedo("no pude borrar su carpeta temporal de finco"); }
   }
@@ -597,6 +596,27 @@ function salidaPublica(e, cierre, efectos, { reintento = false } = {}) {
   return activo;
 }
 
+/** How many households besides the one in force an import left, kept until the person deletes them. Reads only. */
+export function copiasDelHogar({ raiz }) {
+  return { ok: true, copias: copiasSobrantes(realpathSync(raiz)).length };
+}
+
+/**
+ * The person asked to delete the copies an import left: the only way a household is ever removed. It takes the household's own
+ * exclusion, so no import runs meanwhile, and refuses while an import's journal waits.
+ */
+export function borrarCopiaAnterior({ raiz }) {
+  raiz = realpathSync(raiz);
+  let candado = null, desarmar = () => {};
+  try { ({ candado, desarmar } = tomarHogar([raiz], "datos.borrar-copia", { restauracion: false })); }
+  catch (e) {
+    if (e.codigo !== "carpeta-escritura-en-curso") throw e;
+    throw falloDatos("datos-escritura-en-curso", "Otro proceso está escribiendo tus datos: espera a que termine y repite. No se borró nada.");
+  }
+  try { return borrarCopiasSobrantes(raiz, () => hayDiarioPendiente(raiz)); }
+  finally { try { candado.liberar(); } finally { desarmar(); } }
+}
+
 /**
  * Imports `origen` into `raiz`, if what is judged now is what the person confirmed (`sello`). With data in use, it first
  * saves a new .zip in `antes-de-importar/`. Returns `{archivos, bytes, texto, migrado, antes, falta}`. `ganchos` exists
@@ -621,7 +641,8 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     // seal and the space passed: a refused import must not leave a pointer behind, because finco will not go back to a version
     // from before the unit once there is one.
     let puntero;
-    try { puntero = leerPuntero(raiz); } catch { throw sinHogarCierto(); }
+    // A pointer that cannot be read is a recovery only when an import left a journal; otherwise the person is told why in the household's own words.
+    try { puntero = leerPuntero(raiz); } catch (e) { throw hayDiarioPendiente(raiz) ? sinHogarCierto() : e; }
     if (!puntero) {
       // An absent pointer is an old install only when no import left a journal: with one, which household is in force is not known
       // and nothing is migrated, because the move would create and activate another generation.
@@ -805,9 +826,8 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
     // Only a finished closing is a success: an undone one or a doubt is the failure the catch below says in its own words.
     if (cierre.resultado === "incierta") throw falloDatos("datos-recuperacion-pendiente", "La importación no terminó de cerrarse.");
     if (cierre.resultado === "deshecha") throw falloDatos("datos-cambio-fallido", "No pude cambiar el hogar: dejé tus datos como estaban.");
-    if (cierre.limpieza === "pendiente") { conservar = true; pendiente = true; }
     const sujeto = fuente.tipo === "zip" ? "al .zip" : "a la carpeta";
-    return (resultado = { ok: true, archivos: resumen.archivos, bytes: resumen.bytes, texto: archivosIguales(resumen.archivos, sujeto), migrado, antes, falta, limpieza: true });
+    return (resultado = { ok: true, archivos: resumen.archivos, bytes: resumen.bytes, texto: archivosIguales(resumen.archivos, sujeto), migrado, antes, falta, limpieza: true, copiaAnterior: diario.anterior !== null });
   } catch (e) {
     // The closing's outcome says what became of the household. An abort before the pointer changed takes the built generation away;
     // one that finds the imported household in force is left for the next import to close, and a doubt keeps both generations.
@@ -818,7 +838,7 @@ export async function importarDatos({ origen, raiz, sello, ahora = new Date(), g
         cierre = c.resultado === "hecha" ? { ...c, resultado: "incierta" } : ejecutarCierre(raiz, prep, d, c);
       } catch (x) { cierre = incierta("desconocido"); }
     }
-    if (cierre && (cierre.resultado === "incierta" || cierre.limpieza === "pendiente")) { conservar = true; if (cierre.limpieza === "pendiente") pendiente = true; }
+    if (cierre?.resultado === "incierta") conservar = true;
     throw error = (cierre && (cierre.hogar !== "anterior" || cierre.resultado === "incierta")) || efectos.recuperado > 0 || efectos.copia || efectos.temporal ? salidaPublica(e, cierre, efectos) : e;
   } finally {
     // Each closing step is its own: one that fails neither replaces the outcome already decided nor skips the next, and the lock

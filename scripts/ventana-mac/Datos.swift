@@ -135,8 +135,18 @@ enum Datos {
     static let textoDeSegundoSi = "Ya tienes datos en finco. Antes de cambiarlos guardo un .zip de lo que tienes en la carpeta antes-de-importar de finco, y después los reemplazo por lo que elegiste. ¿Seguro?"
 
     /// What is said when an import ends: «N archivos, iguales al .zip» and «Lo que falta».
+    static func textoDeBorrarCopia(_ n: Int) -> String {
+        "Hay \(n == 1 ? "una copia" : "\(n) copias") de tu hogar que ya no se usa, guardada\(n == 1 ? "" : "s") desde una importación. Borrarla\(n == 1 ? "" : "s") no se puede deshacer; tu hogar actual no se toca."
+    }
+
+    static func textoDeBorrada(_ r: [String: Any]?) -> String {
+        let n = (r?["borradas"] as? Int) ?? 0
+        return n == 1 ? "Borré la copia anterior de tu hogar." : "Borré \(n) copias anteriores de tu hogar."
+    }
+
     static func textoDeImportado(_ r: [String: Any]?) -> String {
         var t = "Importé tus datos: \(r?["texto"] as? String ?? "listo")."
+        if r?["copiaAnterior"] as? Bool == true { t += " Tu hogar anterior sigue guardado: finco no lo borra solo; puedes borrarlo en «Tus datos»." }
         if let f = r?["falta"] as? [String], !f.isEmpty { t += " Lo que falta: " + f.map { $0.hasSuffix(".") ? String($0.dropLast()) : $0 }.joined(separator: "; ") + "." }
         return t
     }
@@ -248,6 +258,34 @@ extension Ventana {
                     guard pedirSegundoSi else { s.correrImportacion(datos, origen, sello); return }
                     s.preguntar("Ya tienes datos en finco", Datos.textoDeSegundoSi, "Sí, reemplazar") { otra in
                         if otra { s.correrImportacion(datos, origen, sello) } else { s.trabajandoDatos = false }
+                    }
+                }
+            }
+        }
+    }
+
+    /// «Borrar la copia anterior de mi hogar»: the one way a household is removed. It asks how many copies an import left, says what going
+    /// is, and deletes only after the person confirms; nothing here runs on its own.
+    func borrarCopiaAnterior() {
+        guard let datos = datos, !cambiandoVersion, !trabajandoDatos else { return }
+        trabajandoDatos = true
+        DispatchQueue.global().async { [weak self] in
+            let (_, salida) = Ventana.correr(datos, ["copias"])
+            let r = Datos.leerRespuesta(salida)
+            DispatchQueue.main.async {
+                guard let s = self else { return }
+                guard Datos.ok(r) else { s.trabajandoDatos = false; s.avisar(Datos.fallo(r, haciendo: "ver las copias de tu hogar")); return }
+                let n = (r?["copias"] as? Int) ?? 0
+                guard n > 0 else { s.trabajandoDatos = false; s.avisar("No hay ninguna copia anterior de tu hogar guardada."); return }
+                s.preguntar("¿Borrar la copia anterior de tu hogar?", Datos.textoDeBorrarCopia(n), "Sí, borrar") { si in
+                    guard si else { s.trabajandoDatos = false; return }
+                    DispatchQueue.global().async {
+                        let (_, fin) = Ventana.correr(datos, ["borrar-copias"])
+                        let b = Datos.leerRespuesta(fin)
+                        DispatchQueue.main.async {
+                            s.trabajandoDatos = false
+                            s.avisar(Datos.ok(b) ? Datos.textoDeBorrada(b) : "No borré nada más. " + Datos.fallo(b, haciendo: "borrar la copia anterior"))
+                        }
                     }
                 }
             }

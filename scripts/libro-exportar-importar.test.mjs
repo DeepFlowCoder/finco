@@ -495,7 +495,9 @@ test("a staged receipt of a folder that changes while the copy is being installe
   const antes = estadoDe(destino);
   const ganchos = { alInstalar: () => writeFileSync(cortada.parcial, Buffer.concat([PDF, Buffer.from("\n")])) };
   await assert.rejects(importarDatos({ origen: cortada.dir, raiz: destino, ahora: AHORA, comprobarApp: () => {}, sello: vista.sello, ganchos }), { codigo: "datos-no-coincide" });
-  assert.deepEqual(estadoDe(destino), antes);
+  const despues = estadoDe(destino);
+  assert.deepEqual([despues.puntero, despues.libro], [antes.puntero, antes.libro], "the household in force and its ledger are as they were");
+  assert.ok(despues.generaciones.includes(antes.puntero), "the household in force is still in its folder; the unopened copy waits for the person to delete it");
 });
 
 test("a neighbour's dead writer is left exactly as it was by an export of a household whose files are reached through a link into the neighbour", async () => {
