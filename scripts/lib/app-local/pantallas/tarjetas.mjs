@@ -227,6 +227,7 @@ const CSS_TARJETAS = `.tj{display:grid;gap:var(--sp-3)}.tj-persona{margin:0;colo
 .tj-clip-panel label{display:grid;gap:var(--sp-1);font-size:var(--t-sm)}
 .tj-respuesta{display:block;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
 .tj-turno{display:grid;gap:var(--sp-1);min-width:0}
+.tj-previas>:not(summary){margin:var(--sp-2) 0 0;padding:0 var(--sp-3)}
 .tj-destino{margin:0;font-size:var(--t-xs);color:var(--t-suave)}
 .pd-subir{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--sp-2);margin:0}.pd-subir input[type=file]{max-width:100%;font-size:var(--t-sm)}
 .tj-hechas,.tj-personas{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-2)}
