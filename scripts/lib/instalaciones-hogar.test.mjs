@@ -337,6 +337,17 @@ test("the household's name reaches a page only after the door authorized it, and
   assert.equal(literal.cuerpo, `<html><head><meta name="application-name" content="finco 2 · a$&amp;b$'c$\`d"><meta name="apple-mobile-web-app-title" content="finco 2 · a$&amp;b$'c$\`d"></head><body>x</body></html>`);
 });
 
+const ordenDe = (pid) => spawnSync("ps", ["-ww", "-o", "command=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim();
+/** Ends the process whose id a test recorded in `archivo`: TERM, a wait, then KILL, and only while the id still names a command that matches `patron`. */
+async function terminarPropio(archivo, patron) {
+  let pid;
+  try { pid = Number(readFileSync(archivo, "utf8").trim()); } catch { return; }
+  if (!Number.isInteger(pid) || pid <= 1 || !patron.test(ordenDe(pid))) return;
+  try { process.kill(pid, "SIGTERM"); } catch { return; }
+  for (let i = 0; i < 50 && patron.test(ordenDe(pid)); i++) await new Promise((r) => setTimeout(r, 100));
+  if (patron.test(ordenDe(pid))) try { process.kill(pid, "SIGKILL"); } catch { /* ya salió */ }
+}
+
 /** A folder of stubs that log each call, so a wrapper's calls can be read back. */
 function aparatosFalsos(nombre, programas) {
   const bin = join(TMP, `bin-${nombre}`), registro = join(TMP, `llamadas-${nombre}.log`);
@@ -354,7 +365,7 @@ function maquinaConDosPuertas(t, { comando = `node ${RAIZ}scripts/onboarding-for
   const bin = join(estado, "bin");
   mkdirSync(bin);
   const programa = (nombre, cuerpo) => writeFileSync(join(bin, nombre), `#!/bin/sh\nE='${estado}'\n${cuerpo}\n`, { mode: 0o755 });
-  programa("launchctl", `l="\${2##*/}"\ncase "$1" in print) [ -f "$E/launchd/$l" ] || exit 113 ;; bootout) [ -f "$E/launchd/$l" ] || exit 113; rm -f "$E/launchd/$l"; [ -f "$E/publica-$l" ] && rm -f "$E/serve/$(cat "$E/publica-$l")"
+  programa("launchctl", `l="\${2##*/}"\ncase "$1" in print) [ -f "$E/launchd/$l" ] || exit 113 ;; bootout) [ -f "$E/launchd/$l" ] || exit 113; rm -f "$E/launchd/$l"
   if [ -f "$E/pid-$l" ]; then p="$(cat "$E/pid-$l")"; kill -TERM "$p" 2>/dev/null; for _ in $(seq 100); do s="$(command -p ps -o stat= -p "$p")"; case "$s" in ""|Z*) break ;; esac; sleep 0.1; done; fi ;; bootstrap) b="\${3##*/}"; b="\${b%.plist}"; : > "$E/pedido-$b"; [ -f "$E/lanza-$b" ] && { : > "$E/launchd/$b"; sh "$E/lanza-$b"; } ;; *) exit 0 ;; esac`);
   programa("tailscale", `echo "$*" >> "$E/tailscale.log"
 case "$*" in
@@ -377,8 +388,8 @@ pid="$(cat "$E/escucha/$puerto")"; estado="$(command -p ps -o stat= -p "$pid" | 
   programa("ps", `case "$*" in *comm=*) echo node ;; *) echo "${comando}" ;; esac`);
   // The receiver of a door: a process that answers 200 to a request that carries the household's session and 403 to any other.
   // With `real` (a household's folder) the receiver is the door's own request handler behind real HTTP (tests/herramientas/puerta-real.mjs);
-  // `envuelto` models the door's wrapper, which takes its own Serve rule down when launchd stops the job; `publicar: false` models a door whose wrapper already removed its Serve rule, which is how a normal switch-off finds it.
-  const abrir = async (fila, etiqueta, { cwd = process.cwd(), real = null, publicar = true, envuelto = false } = {}) => {
+  // `publicar: false` models a door whose Serve rule is already gone.
+  const abrir = async (fila, etiqueta, { cwd = process.cwd(), real = null, publicar = true } = {}) => {
     const guion = "const h=require('http');const s=h.createServer((q,r)=>{const ok=(q.headers.cookie||'').includes(process.argv[1]);r.statusCode=ok?200:403;r.end(ok?process.argv[2]:'no')});s.listen(0,'127.0.0.1',()=>console.log(s.address().port))";
     const hijo = real
       ? spawn(process.execPath, [join(RAIZ, "tests/herramientas/puerta-real.mjs"), real, HOST, CUENTA], { cwd, stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, FC_LISTA_INSTALACIONES: LISTA } })
@@ -386,7 +397,7 @@ pid="$(cat "$E/escucha/$puerto")"; estado="$(command -p ps -o stat= -p "$pid" | 
     t.after(() => hijo.kill("SIGKILL"));
     hijo.puerto = await new Promise((ok) => hijo.stdout.once("data", (d) => ok(Number(String(d).trim()))));
     writeFileSync(join(estado, "launchd", etiqueta), "");
-    if (publicar) { writeFileSync(join(estado, "serve", String(fila.puertoHogar)), ""); if (envuelto) writeFileSync(join(estado, `publica-${etiqueta}`), String(fila.puertoHogar)); }
+    if (publicar) writeFileSync(join(estado, "serve", String(fila.puertoHogar)), "");
     writeFileSync(join(estado, "escucha", String(fila.puertoHogar)), String(hijo.pid));
     writeFileSync(join(estado, "cwd", String(hijo.pid)), realpathSync(cwd));
     return hijo;
@@ -406,7 +417,12 @@ case "$1" in */scripts/onboarding-formulario.mjs)
     writeFileSync(join(estado, `lanza-${fila.etiquetas.hogar}`), `cd '${RAIZ}' && PATH='${sim}':'${bin}':"$PATH" FC_RAIZ='${raiz}' FC_HOGAR_DIR='${configuracionDe(raiz).dir}' FC_LISTA_INSTALACIONES='${LISTA}' HOME='${TMP}' nohup bash scripts/hogar-siempre.sh </dev/null >'${estado}/servicio.log' 2>&1 &
 echo $! > '${estado}/pid-${fila.etiquetas.hogar}'
 `);
-    t.after(() => { try { process.kill(Number(readFileSync(join(estado, `pid-${fila.etiquetas.hogar}`), "utf8")), "SIGKILL"); } catch {} });
+    // If the journey fails before its normal switch-off, the wrapper gets its TERM and collects its receiver; a recorded id is signalled
+    // only while it still names the process this test started.
+    t.after(async () => {
+      await terminarPropio(join(estado, `pid-${fila.etiquetas.hogar}`), /hogar-siempre\.sh/);
+      await terminarPropio(join(estado, "escucha", String(fila.puertoHogar)), /puerta-real\.mjs/);
+    });
     return async () => {
       for (let i = 0; i < 300; i++) {
         try { const puerto = Number(readFileSync(join(estado, "puerta-puerto"), "utf8").trim()); if (puerto) return { puerto, pid: Number(readFileSync(join(estado, "escucha", String(fila.puertoHogar)), "utf8")) }; } catch {}

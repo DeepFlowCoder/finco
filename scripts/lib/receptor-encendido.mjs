@@ -54,8 +54,8 @@ export function anunciarEncendido({
   console.log(`      apagarse ya NO tira su trabajo: "Guardar y seguir después" deja lo tecleado`);
   console.log(`      en ${BORRADOR} (0600, caduca a los ${BORRADOR_CADUCA_DIAS} días) y vuelve al reabrir.`);
   console.log("");
-  console.log("      publicar en la tailnet: usa `sh ops/formulario.sh abrir <etiqueta>`, que escucha, publica con `tailscale serve` en primer plano y al salir");
-  console.log("      termina sólo el acceso de esa ejecución; finco no quita por puerto un acceso que no abrió.");
-  console.log("      apagar: Ctrl-C en esa terminal, o sh ops/formulario.sh cerrar");
+  console.log("      lanzado a mano, este receptor no publica nada en la tailnet. Para ofrecerlo en el teléfono, ciérralo");
+  console.log("      y abre `sh ops/formulario.sh abrir <etiqueta>`: escucha, publica con `tailscale serve` en primer plano");
+  console.log("      y, al salir, termina sólo el acceso de esa ejecución. Apagar éste: Ctrl-C acá.");
   console.log("");
 }

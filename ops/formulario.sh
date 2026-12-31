@@ -93,7 +93,7 @@ serve_publicada() { serve_estado | cut -f1 | grep -E '^(si|no)$' || printf '?'; 
 SERVE_PID=""
 # The receiver `abrir` started: closing ends and collects exactly this child, never whatever else listens on the port later.
 NODO=""
-# 1 once this run saw its own publication on the port: only then may it close without a receiver of its own to vouch for it.
+# 1 once this run saw its own private publication of its own receiver, the condition to announce the address.
 PUBLICADO=0
 
 # The port is shared by every installation on the Mac, so a listener is this folder's only when it runs from THIS checkout, its
@@ -115,57 +115,32 @@ esNuestro() {
   return 1
 }
 
-# Close this folder's receiver by the PID of the LISTENER, end the Serve session this run opened, and check both. Idempotent: it can
-# run twice. Only this folder's own receiver is signalled and no Serve rule is ever removed by port: the other household's form is not
-# ours. A finished or already-ended child is not a failure (set -e), so the checks below always run.
-cerrar() {
-  local pids pid dueno propios="" espera
-  if [ -n "$NODO" ]; then
-    kill -TERM "$NODO" 2>/dev/null || true
-    wait "$NODO" 2>/dev/null || true
-    NODO=""
-  fi
-  if [ -n "$SERVE_PID" ]; then
-    kill -TERM "$SERVE_PID" 2>/dev/null || true
-    wait "$SERVE_PID" 2>/dev/null || true
-    SERVE_PID=""
-  fi
-  pids="$(quien)"
-  if [ "$pids" = "?" ]; then
-    echo "NO COMPROBADO: no pude preguntar quién escucha en el puerto $PUERTO; no se señala ni se despublica nada." >&2
-    return 1
-  fi
-  for pid in $pids; do
-    esNuestro "$pid" && dueno=0 || dueno=$?
-    if [ "$dueno" = 0 ]; then propios="$propios $pid"
-    elif [ "$dueno" = 2 ]; then
-      echo "NO COMPROBADO: no pude identificar quién escucha en el puerto $PUERTO; no se señala ni se despublica nada." >&2
-      return 1
-    else
-      echo "NO SE TOCA: el puerto $PUERTO lo tiene el formulario de otra instalación u otro programa (PID $pid); no se señala ni se despublica." >&2
-      return 1
-    fi
+# Ends one child this run started, by its own process id and never by port: TERM, a bounded wait, KILL, then it is collected. A
+# child that ignores TERM cannot keep the rest of the close from running.
+# ps exits 1 for a process that is gone: under set -e and pipefail that must read as an empty state, not abort the close.
+estado_de() { { ps -o stat= -p "$1" 2>/dev/null || true; } | cut -c1; }
+terminar_hijo() {
+  local pid="$1" i e
+  [ -n "$pid" ] || return 0
+  kill -TERM "$pid" 2>/dev/null || true
+  for i in $(seq 1 30); do
+    e="$(estado_de "$pid")"
+    [ -n "$e" ] && [ "$e" != Z ] || break
+    sleep 0.1
   done
-  pids="${propios# }"
-  # No receiver of this folder to vouch for the rule: it is this run's only if this run published it; any other rule on the shared
-  # port, or one that cannot be read, is kept and reported.
-  if [ -z "$pids" ] && [ "$PUBLICADO" != 1 ] && [ "$(serve_publicada)" != no ]; then
-    echo "NO SE TOCA: el puerto $PUERTO está publicado (o no pude leer Serve) y no consta que sea de esta carpeta; no se despublica." >&2
-    return 1
-  fi
-  if [ -n "$pids" ]; then
-    kill $pids 2>/dev/null || true
-    # TERM permite que el receptor cancele sus hijos. La espera es corta y acotada: apagar no
-    # puede volver a colgarse detrás del proceso que justamente se intenta apagar.
-    local intentos=0 vivos="$pids"
-    while [ -n "$vivos" ] && [ "$intentos" -lt 20 ]; do
-      sleep 0.1
-      vivos=""
-      for pid in $pids; do kill -0 "$pid" 2>/dev/null && vivos="$vivos $pid"; done
-      intentos=$((intentos + 1))
-    done
-    [ -z "$vivos" ] || kill -KILL $vivos 2>/dev/null || true
-  fi
+  e="$(estado_de "$pid")"
+  [ -z "$e" ] || [ "$e" = Z ] || kill -KILL "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+}
+# The children `abrir` started: the foreground Serve session first (the access), then the receiver. A finished or already-ended
+# child is not a failure (set -e), so the checks that follow always run.
+cerrar_hijos() {
+  if [ -n "$SERVE_PID" ]; then terminar_hijo "$SERVE_PID"; SERVE_PID=""; fi
+  if [ -n "$NODO" ]; then terminar_hijo "$NODO"; NODO=""; fi
+}
+# Says whether the port is closed and out of the tailnet. Reads and reports; it signals nothing and removes no rule.
+comprobar_cierre() {
+  local espera
   # Another run's foreground session ends on its own once its receiver is gone; give it a moment, and never remove a rule by port.
   for espera in $(seq 1 30); do
     [ "$(serve_publicada)" = no ] && break
@@ -184,6 +159,51 @@ cerrar() {
     return 1
   fi
   echo "APAGADO: puerto $PUERTO cerrado y fuera de la tailnet."
+}
+# What `abrir` does on any exit: only its own children, then the report. Another receiver of this folder that listens on the shared
+# port (a second opening that won the race) is not this run's to signal.
+cerrar_abrir() { cerrar_hijos; comprobar_cierre; }
+
+# The independent `cerrar` command: close this folder's receiver by the PID of the LISTENER, and check. Idempotent. Only this folder's
+# own receiver is signalled and no Serve rule is ever removed by port: the other household's form is not ours.
+cerrar() {
+  local pids pid dueno propios=""
+  pids="$(quien)"
+  if [ "$pids" = "?" ]; then
+    echo "NO COMPROBADO: no pude preguntar quién escucha en el puerto $PUERTO; no se señala ni se despublica nada." >&2
+    return 1
+  fi
+  for pid in $pids; do
+    esNuestro "$pid" && dueno=0 || dueno=$?
+    if [ "$dueno" = 0 ]; then propios="$propios $pid"
+    elif [ "$dueno" = 2 ]; then
+      echo "NO COMPROBADO: no pude identificar quién escucha en el puerto $PUERTO; no se señala ni se despublica nada." >&2
+      return 1
+    else
+      echo "NO SE TOCA: el puerto $PUERTO lo tiene el formulario de otra instalación u otro programa (PID $pid); no se señala ni se despublica." >&2
+      return 1
+    fi
+  done
+  pids="${propios# }"
+  # No receiver of this folder to vouch for the rule: any rule on the shared port, or one that cannot be read, is kept and reported.
+  if [ -z "$pids" ] && [ "$(serve_publicada)" != no ]; then
+    echo "NO SE TOCA: el puerto $PUERTO está publicado (o no pude leer Serve) y no consta que sea de esta carpeta; no se despublica." >&2
+    return 1
+  fi
+  if [ -n "$pids" ]; then
+    kill $pids 2>/dev/null || true
+    # TERM permite que el receptor cancele sus hijos. La espera es corta y acotada: apagar no
+    # puede volver a colgarse detrás del proceso que justamente se intenta apagar.
+    local intentos=0 vivos="$pids"
+    while [ -n "$vivos" ] && [ "$intentos" -lt 20 ]; do
+      sleep 0.1
+      vivos=""
+      for pid in $pids; do kill -0 "$pid" 2>/dev/null && vivos="$vivos $pid"; done
+      intentos=$((intentos + 1))
+    done
+    [ -z "$vivos" ] || kill -KILL $vivos 2>/dev/null || true
+  fi
+  comprobar_cierre
 }
 
 case "${1:-}" in
@@ -205,8 +225,8 @@ case "${1:-}" in
       exit 1
     fi
     # A rule already on the shared port is not this run's to replace, even with no receiver behind it.
-    if [ "$(serve_publicada)" != no ]; then
-      echo "el puerto $PUERTO ya está publicado (o no pude leer Serve): no se abre ni se pisa. Si es una publicación tuya vieja: tailscale serve --http=$PUERTO off"
+    if [ "$(serve_estado)" != $'no\t-\tno' ]; then
+      echo "el puerto $PUERTO ya está publicado, o Serve tiene Funnel, o no pude leerlo: no se abre ni se pisa. Si es una publicación tuya vieja: tailscale serve --http=$PUERTO off"
       exit 1
     fi
     # LA ETIQUETA, ANTES DE PUBLICAR. Va acá y no después porque el error se
@@ -220,8 +240,8 @@ case "${1:-}" in
     # `tailscale serve` que sobrevive al proceso deja una puerta abierta sin nadie
     # atrás. Con trap se limpia aunque salga por Ctrl-C o por error.
     # A signal closes and ends the run: the trap must not let the opening go on.
-    terminar() { trap - EXIT; cerrar || true; exit 1; }
-    trap cerrar EXIT
+    terminar() { trap - EXIT; cerrar_abrir || true; exit 1; }
+    trap cerrar_abrir EXIT
     trap terminar INT TERM
     NOMBRE="$(maquina)"
     # The receiver comes first and nothing is published until THIS folder's receiver is the one listening on the shared port.
