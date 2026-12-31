@@ -86,10 +86,13 @@ not change for it: to the door the app is one more browser, listed in «Aparatos
   «Reintentar» waits too when the app left in between. A new pairing whose session arrives while the app is away
   waits the same way, on the lock screen under the cover. The Keychain read after that one answer may not ask
   again: a read the answer does not open fails to the lock screen and its «Abrir con Face ID».
-- Leaving the app closes anything a page presented: a dialog is answered as cancelled, the one answer that takes no
-  step for the person, and the file picker closes. A page the app takes away (for the lock screen, «Tu Mac no
-  contesta», the pairing screen or a new page view) takes its open dialog with it, answered as cancelled once; a
-  newer page's dialog stays, and a late tap on a dialog the page already replaced answers nothing.
+- Leaving the app answers a page's dialog as cancelled, the one answer that takes no step for the person, and takes
+  it off the screen. The file picker stays open under the cover: the person may have left to fetch that very file,
+  and a picker closed from outside never tells WebKit, whose file field then opens nothing until the page loads
+  again. The lock after 5 minutes away closes whatever the page presented, the file picker included, before the
+  cover lifts. A page the app takes away (for the lock screen, «Tu Mac no contesta», the pairing screen or a new page
+  view) takes its open dialog with it, answered as cancelled once; a newer page's dialog stays, and a late tap on a
+  dialog the page already replaced answers nothing.
 
 ## Links
 
@@ -170,12 +173,13 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   - `test05AMacThatDoesNotAnswer` stops the door, then Tailscale, then has the stand-in never answer: «Tu Mac no
     contesta» each time, and «Tus tarjetas» again once the door is back, with no Face ID;
   - `test06ADoorLinkAndItsFileField` opens the board from its card on «Tus tarjetas», follows its link to «Tus
-    estados de cuenta» and sends an invented PDF from Files, reading the app switcher's picture over the file picker,
-    one upload for one tap, then has the test host end the page's own web content process, which the test build names
-    once that page has loaded, while it shows the door's answer: «Tus estados de cuenta» comes back in a new process,
-    named once it has loaded, and the PDF is not sent again. The test host ends a process only after reading that its
-    program is a WebContent whose parent is that simulator's `launchd_sim`, and otherwise ends nothing, so Safari's
-    pages and another simulator's are never touched;
+    estados de cuenta» and sends an invented PDF from Files, reading the app switcher's picture over the file picker
+    and then picking the PDF from that picker, or from the file field again if iOS closed it, one upload for one tap,
+    then has the test host end the page's own web content process, which the test build names once that page has
+    loaded, while it shows the door's answer: «Tus estados de cuenta» comes back in a new process, named once it has
+    loaded, and the PDF is not sent again. The test host ends a process only after reading that its program is a
+    WebContent whose parent is that simulator's `launchd_sim`, and otherwise ends nothing, so Safari's pages and
+    another simulator's are never touched;
   - `test07TheBoundariesOfAnInventedPage` opens an invented page the test host serves in place of «Tus tarjetas»,
     where the session check must not follow a redirect, a dialog, under the app switcher's cover, is answered as
     cancelled on leaving, a navigation nobody tapped stays in the app and a tapped link to an invented `.example`
