@@ -559,6 +559,7 @@ final class JourneyTests: XCTestCase {
         salir.tap()
         XCTAssertTrue(pairTitle.waitForExistence(timeout: 30),
                       "with no notice that the cookie left, the door's answer ends «Salir» on the pairing screen")
+        XCTAssertEqual(pairTitle.label, "Empareja este iPhone con tu Mac", "the same screen as the first «Salir»")
         XCTAssertEqual(app.webViews.count, 0, "not the door's entry page")
         let closed = try await row(byCode)
         XCTAssertEqual(closed["estado"] as? String, "revocada", "that «Salir» closed the session at the door")
