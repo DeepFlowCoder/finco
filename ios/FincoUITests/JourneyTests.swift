@@ -157,8 +157,10 @@ final class JourneyTests: XCTestCase {
         }
         if pairTitle.exists {
             dismissNotices()
+            // A kept pairing the door no longer takes was already asked Face ID for in this launch.
+            let asked = asks()
             try await pairOnce()
-            if waitAsks(1, timeout: 30) { _ = matchFace(until: cards, timeout: 90) }
+            if waitAsks(asked + 1, timeout: 30) { _ = matchFace(until: cards, timeout: 90) }
         }
         guard cards.waitForExistence(timeout: 5) else {
             keep("cards-not-opened")
@@ -189,8 +191,9 @@ final class JourneyTests: XCTestCase {
     /// «Tus tarjetas» on a pairing this case makes with a new code, the only browser row live at the door: its id.
     private func toCardsOnANewPairing() async throws -> String? {
         guard try await toThePairingScreen() else { return nil }
+        let asked = asks()
         try await pairOnce()
-        guard waitAsks(1, timeout: 30), matchFace(until: cards, timeout: 90) else {
+        guard waitAsks(asked + 1, timeout: 30), matchFace(until: cards, timeout: 90) else {
             keep("cards-not-opened")
             XCTFail("a new code did not open «Tus tarjetas», so this case cannot run")
             return nil
@@ -533,8 +536,13 @@ final class JourneyTests: XCTestCase {
         let afterRevoking = try await row(mine)
         XCTAssertEqual(afterRevoking["estado"] as? String, "revocada")
 
+        // Before a new entry replaces it, the dead pairing has left the Keychain: the next start asks nothing.
+        relaunch()
+        XCTAssertTrue(pairTitle.waitForExistence(timeout: 30), "after a revocation the app starts on the pairing screen")
+        XCTAssertEqual(asks(), 0, "with the dead pairing gone, nothing asks Face ID")
+        let asked = asks()
         try await pairOnce()
-        XCTAssertTrue(waitAsks(1, timeout: 30), "storing the new session asks Face ID")
+        XCTAssertTrue(waitAsks(asked + 1, timeout: 30), "storing the new session asks Face ID")
         XCTAssertTrue(matchFace(until: cards, timeout: 90), "pairing again opens «Tus tarjetas»")
         let repaired = try await statesSince(start), old = try await row(mine)
         XCTAssertEqual(repaired, ["viva"], "«Aparatos» lists a new row live")
