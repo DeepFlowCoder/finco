@@ -25,10 +25,12 @@ final class JourneyTests: XCTestCase {
     /// The iPhone's clock is in another zone than the Mac's (iphone-test-host.mjs), so the notice of a session that may
     /// be open has to say whose time it gives.
     private let iPhoneZone = "Asia/Tokyo"
-    /// The bound for an entry page to show «Entrar», and for an «Entrar» to reach the door's answer and, with a session,
-    /// Face ID: each waits on the door and on WebKit's own page and cookie processes. On a loaded runner the first case's
-    /// «Entrar» took over a minute to reach Face ID while the same step took seconds in later cases; the app's own part
-    /// is a moment, so a bound under that fails a working app.
+    /// The bound for every wait on the door's entry page and on the door's answer to «Entrar»: the page showing «Entrar»
+    /// or failing to load, that answer reaching the stand-in or the app, and what the app does with it, from Face ID to
+    /// the «Salir» of a session it cannot keep and the notice when the door does not confirm that close. Each waits on the
+    /// door and on WebKit's own page and cookie processes. On a loaded runner the first case's «Entrar» took over a minute
+    /// to reach Face ID while the same step took seconds in later cases; the app's own part is a moment, so a bound under
+    /// that fails a working app.
     private let doorAndWebKit: TimeInterval = 120
     private var app: XCUIApplication!
     private var control: Control!
@@ -494,7 +496,7 @@ final class JourneyTests: XCTestCase {
 
         _ = try await control.get("/tailscale/refuse")
         typeCode(code)
-        XCTAssertTrue(outage.waitForExistence(timeout: 40), "an entry page the Mac does not answer shows «Tu Mac no contesta»")
+        XCTAssertTrue(outage.waitForExistence(timeout: doorAndWebKit), "an entry page the Mac does not answer shows «Tu Mac no contesta»")
         keep("23-entry-mac-unreachable")
         app.buttons["outage-cancel"].tap()
         XCTAssertTrue(pairTitle.waitForExistence(timeout: 10), "«Cancelar» there goes back to the pairing screen")
@@ -508,7 +510,7 @@ final class JourneyTests: XCTestCase {
         let posted = try await entries()
         _ = try await control.get("/door/stop")
         enter.tap()
-        XCTAssertTrue(outage.waitForExistence(timeout: 40), "an «Entrar» the Mac does not answer shows «Tu Mac no contesta»")
+        XCTAssertTrue(outage.waitForExistence(timeout: doorAndWebKit), "an «Entrar» the Mac does not answer shows «Tu Mac no contesta»")
         keep("24-entry-interrupted")
         XCTAssertEqual(asks(), 0, "an «Entrar» that opened no session asks no Face ID")
         _ = try await control.get("/door/start")
@@ -567,7 +569,7 @@ final class JourneyTests: XCTestCase {
         let start = try await rowIDs()
 
         try await pairOnce()
-        XCTAssertTrue(problem.waitForExistence(timeout: 40), "the pairing screen says what became of the session")
+        XCTAssertTrue(problem.waitForExistence(timeout: doorAndWebKit), "the pairing screen says what became of the session")
         XCTAssertTrue(problem.label.contains("tu Mac ya cerró esa sesión"), problem.label)
         XCTAssertEqual(asks(), 0, "a session the iPhone did not keep asks no Face ID")
         keep("27-not-kept-closed")
@@ -576,7 +578,7 @@ final class JourneyTests: XCTestCase {
 
         _ = try await control.get("/signout/refuse")
         try await pairOnce()
-        XCTAssertTrue(notice.waitForExistence(timeout: 40), "a close the door did not confirm leaves a notice")
+        XCTAssertTrue(notice.waitForExistence(timeout: doorAndWebKit), "a close the door did not confirm leaves a notice")
         XCTAssertTrue(noticeText().contains("no confirmó que se cerró"), noticeText())
         let first = try await newestLiveRow()
         let linesFirst = noticeLines()
@@ -654,7 +656,7 @@ final class JourneyTests: XCTestCase {
         keep("29-entrar-left")
         let firstRelease = try await control.get("/entries/release")
         XCTAssertEqual(firstRelease["delivered"] as? Bool, true, "the held answer reached the app")
-        XCTAssertTrue(waitLeftWaiting(0, timeout: 30), "the answer settled the entry left")
+        XCTAssertTrue(waitLeftWaiting(0, timeout: doorAndWebKit), "the answer settled the entry left")
         let closed = try await row(first)
         XCTAssertEqual(closed["estado"] as? String, "revocada", "the app closed at the door the session that answer opened")
         XCTAssertEqual(closed["motivo"] as? String, "salir", "with its own «Salir»")
@@ -676,7 +678,7 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(enter.waitForExistence(timeout: doorAndWebKit), "a newer attempt opens its entry page")
         let secondRelease = try await control.get("/entries/release")
         XCTAssertEqual(secondRelease["delivered"] as? Bool, true)
-        XCTAssertTrue(notice.waitForExistence(timeout: 40), "a close the door did not confirm leaves a notice")
+        XCTAssertTrue(notice.waitForExistence(timeout: doorAndWebKit), "a close the door did not confirm leaves a notice")
         let signOutsNow = try await control.get("/signout")
         XCTAssertEqual(signOutsNow["refused"] as? Int, refused + 1,
                        "the notice follows the app's own «Salir», which the stand-in refused")
@@ -704,7 +706,7 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(waitCoverAndFaceID(since: mark, holding: "raise", timeout: 20), "Notification Center over the app raised the cover")
         let coveredRelease = try await control.get("/entries/release")
         XCTAssertEqual(coveredRelease["delivered"] as? Bool, true, "the door's answer left while the cover was up")
-        XCTAssertTrue(waitCoverAndFaceID(since: mark, holding: "deferred", timeout: 30),
+        XCTAssertTrue(waitCoverAndFaceID(since: mark, holding: "deferred", timeout: doorAndWebKit),
                       "the pairing reached the app under the cover and its Face ID request waits: \(coverAndFaceID())")
         XCTAssertEqual(asks(), 0, "no Face ID while the cover is up")
         // Pulling Notification Center down may hand the app back for an instant, which lifts the cover and raises it
@@ -938,7 +940,8 @@ final class JourneyTests: XCTestCase {
 
     /// Whether the app's own «Salir» waits at the stand-in, before the door sees it.
     private func waitHeldSignOut() async throws -> Bool {
-        for _ in 0..<80 {
+        let deadline = Date().addingTimeInterval(doorAndWebKit)
+        while Date() < deadline {
             if try await control.get("/signout")["held"] as? Bool == true { return true }
             try await Task.sleep(for: .milliseconds(250))
         }
@@ -947,7 +950,8 @@ final class JourneyTests: XCTestCase {
 
     /// Whether the door's answer to the «Entrar» just tapped waits at the stand-in.
     private func waitHeldEntry() async throws -> Bool {
-        for _ in 0..<80 {
+        let deadline = Date().addingTimeInterval(doorAndWebKit)
+        while Date() < deadline {
             if try await control.get("/entries")["held"] as? Bool == true { return true }
             try await Task.sleep(for: .milliseconds(250))
         }
