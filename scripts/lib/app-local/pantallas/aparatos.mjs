@@ -37,6 +37,8 @@ const CSS_APARATOS = `
 .ap-persona{margin:0 0 14px}
 .ap-persona>p{margin:0 0 6px}
 .ap-persona details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+.ap-falta{margin:0 0 8px;padding-left:1.2em;font-size:14px}
+.ap-falta li{margin:2px 0}
 `.trim();
 
 // What each role may do, in the words of the screen; the judge is `permiteClase` (personas-hogar.mjs).
@@ -118,10 +120,25 @@ function botonDeRol(p) {
   return `<form method="post" action="${RUTAS.aparatosRol}"><input type="hidden" name="persona" value="${esc(p.persona)}"><input type="hidden" name="rol" value="${rol}"><button class="otra" type="submit">${esc(texto)}</button></form>`;
 }
 
-function personaDelHogar(p) {
+// What a person other than the administrator still lacks before their phone opens this household: a device of theirs on
+// this Mac's Tailscale network and a device paired here. Tailscale shows this Mac only the devices its policy lets meet
+// it, so «not seen» is a missing invitation or a missing rule, and the line names both. An unanswered Tailscale is said
+// as such and never as something missing.
+function loQueFalta(p, dispositivos) {
+  if (p.persona === "titular") return "";
+  const emparejado = dispositivos.some((d) => d.persona === p.persona && d.estado === "viva");
+  if (p.enLaRed === true && emparejado) return `<ul class="ap-falta"><li>Listo: está en tu red de Tailscale y tiene un aparato emparejado.</li></ul>`;
+  const red = p.enLaRed === true ? "Ya está en tu red de Tailscale: veo un aparato suyo."
+    : p.enLaRed === false ? "Todavía no veo un aparato suyo en tu red de Tailscale: falta que acepte tu invitación y entre con esta cuenta en su teléfono, o que tu regla de Tailscale le deje llegar a esta Mac."
+      : "⊘ No pude preguntarle a Tailscale si ya hay un aparato suyo en tu red.";
+  const aparato = emparejado ? "Tiene un aparato emparejado." : `Falta emparejar su teléfono, con «Emparejar un aparato de ${esc(p.nombre)}», abajo.`;
+  return `<ul class="ap-falta"><li>${red}</li><li>${aparato}</li></ul>`;
+}
+
+function personaDelHogar(p, dispositivos) {
   const quien = p.persona === "titular" ? "Tú" : "Integrante";
   return `<div class="ap-persona"><p><strong>${esc(p.nombre)}</strong> · ${quien} · ${PERMISO[p.rol] ?? ""}</p>
-<p class="ap-nota">Cuenta de Tailscale: ${esc(p.login)}</p><div class="ap-acciones">${botonDeRol(p)}</div>
+<p class="ap-nota">Cuenta de Tailscale: ${esc(p.login)}</p>${loQueFalta(p, dispositivos)}<div class="ap-acciones">${botonDeRol(p)}</div>
 <details><summary>Cambiar el nombre o la cuenta</summary><p class="ap-nota">Si cambias la cuenta, sus aparatos de antes dejan de entrar y hay que emparejarlos otra vez.</p>${formularioDePersona(p.persona, { nombre: p.nombre, login: p.login, boton: "Guardar cambios" })}</details></div>`;
 }
 
@@ -132,7 +149,7 @@ function personas(a) {
   if (!titular) return `<p class="ap-nota">Primero agrégate tú, con tu nombre y la cuenta con la que entras a Tailscale.${a.cuentaPropia ? " Es la de esta Mac; ya está escrita." : ""}</p>${formularioDePersona("titular", { login: a.cuentaPropia ?? "", boton: "Agregarme" })}`;
   const agregar = a.personas.length >= MAX_PERSONAS_HOGAR ? `<p class="ap-nota">El hogar ya tiene el máximo de ${MAX_PERSONAS_HOGAR} personas.</p>`
     : `<p class="ap-nota">Agrega a otra persona del hogar con la cuenta con la que entra a Tailscale en su teléfono. Empieza sólo mirando; después puedes dejar que anote gastos.</p>${formularioDePersona("nueva", { boton: "Agregar a otra persona" })}`;
-  return `${a.personas.map(personaDelHogar).join("")}${agregar}`;
+  return `${a.personas.map((p) => personaDelHogar(p, a.dispositivos)).join("")}${agregar}`;
 }
 
 function lista(a) {

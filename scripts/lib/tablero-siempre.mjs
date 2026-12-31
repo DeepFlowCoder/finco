@@ -5,6 +5,7 @@
 // El juez de sesión vive en `sesiones-telefono.mjs` (PR 1) y no se toca acá. Este archivo es lo que
 // el SERVICIO necesita leer de afuera y no puede decidir en un guion de shell sin mentir:
 //   · `datosDeTailnet`   — de `tailscale status --json`: ¿corre?, ¿con MagicDNS?, ¿de quién es?
+//   · `tailnetLogins`    — from the same answer: the accounts of the untagged devices this Mac sees
 //   · `estadoDeServe`    — de `tailscale serve status --json`: ¿el puerto está publicado?, ¿hacia
 //                          127.0.0.1?, ¿hay algo con Funnel? (`estado` alarma con eso)
 //   · `nodoDeWhois` + `crearQuienEs` — de `tailscale whois --json <ip>`: QUÉ nodo es esa IP
@@ -58,6 +59,31 @@ export function datosDeTailnet(texto) {
   if (j.BackendState !== "Running" || !nombre || !cuenta) return { ok: false };
   if (/\s/.test(nombre) || /\s/.test(cuenta)) return { ok: false };
   return { ok: true, nombre, cuenta };
+}
+
+const objeto = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * The Tailscale accounts that own an untagged device this Mac sees, its own included: a person invited to the tailnet
+ * shows up here once a device of theirs signed in, because a peer that may reach this Mac is in its map. A tagged
+ * device carries no person (the door refuses it), so it names nobody. Not running, or a shape it cannot read, is
+ * `{ok:false}`: «unknown», never «nobody is there».
+ * @returns {{ok:true, logins:Set<string>} | {ok:false}}
+ */
+export function tailnetLogins(texto) {
+  const p = parsear(texto);
+  const j = p.ok ? p.valor : null;
+  if (!objeto(j) || j.BackendState !== "Running" || !objeto(j.Self) || !objeto(j.User)) return { ok: false };
+  if (j.Peer != null && !objeto(j.Peer)) return { ok: false };
+  const nodos = [j.Self, ...Object.values(j.Peer ?? {})];
+  if (!nodos.every(objeto)) return { ok: false };
+  const logins = new Set();
+  for (const n of nodos) {
+    if (Array.isArray(n.Tags) && n.Tags.length) continue;
+    const login = j.User[String(n.UserID)]?.LoginName;
+    if (typeof login === "string" && login && !/\s/.test(login)) logins.add(login);
+  }
+  return { ok: true, logins };
 }
 
 // ── `tailscale serve status --json` ──────────────────────────────────────────────────────

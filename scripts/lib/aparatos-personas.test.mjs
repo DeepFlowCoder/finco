@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 
 import { manejar } from "./app-local/app.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
@@ -16,21 +16,23 @@ import { abrirVentana, enrolar } from "./sesiones-telefono.mjs";
 import { escribirSesiones } from "./sesiones-disco.mjs";
 import { NOMBRE_SINT, CUENTA_SINT } from "../../tests/herramientas/stubs-tablero.mjs";
 import { juzgarPagina, textoVisible } from "./lenguaje-claro.mjs";
+import { aparatos } from "./acciones/aparatos.mjs";
+import { tailscaleDePrueba } from "../../tests/herramientas/tailnet-de-prueba.mjs";
 
 const PAREJA = "pareja@ejemplo.invalid";
 const CODIGO = "ABCDEFGH";
 
-function hogarVacio(t) {
+function hogarVacio(t, { deps: extra = {}, login = PAREJA } = {}) {
   const raiz = mkdtempSync(join(tmpdir(), "fc-aparatos-personas-"));
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   const config = configuracionHogar({ hogar: true, raiz, "tailnet-host": NOMBRE_SINT });
   mkdirSync(config.datos, { mode: 0o700, recursive: true });
   const ahora = new Date("2026-10-06T18:00:00Z");
   const deps = { puerta: async () => ({ estado: "encendida", programa: null, host: NOMBRE_SINT }), nombreTailnet: async () => ({ nombre: NOMBRE_SINT, motivo: null }),
-    cuentaPropia: async () => CUENTA_SINT, ahora: () => ahora, sortear: () => CODIGO };
+    cuentaPropia: async () => CUENTA_SINT, ahora: () => ahora, sortear: () => CODIGO, ...extra };
   const mac = (metodo, ruta, cuerpo = {}) => manejar({ metodo, ruta, consulta: {}, cuerpo, ctx: { rutas: config.rutas, raiz, aparatos: deps } });
-  const deLaPareja = { host: `${NOMBRE_SINT}:8094`, origin: `http://${NOMBRE_SINT}:8094`, "tailscale-user-login": PAREJA, "x-forwarded-for": "100.64.0.2" };
-  const receptor = crearManejadorHogar({ config, apagar() {}, version() {}, reloj: () => ahora, quienEs: () => ({ id: "nodo-sint", login: PAREJA }) });
+  const deLaPareja = { host: `${NOMBRE_SINT}:8094`, origin: `http://${NOMBRE_SINT}:8094`, "tailscale-user-login": login, "x-forwarded-for": "100.64.0.2" };
+  const receptor = crearManejadorHogar({ config, apagar() {}, version() {}, reloj: () => ahora, quienEs: () => ({ id: "nodo-sint", login }) });
   const telefono = (metodo, ruta, { cuerpo, cabeceras = deLaPareja } = {}) => receptor({ metodo, ruta, consulta: {}, cuerpo, remoto: "127.0.0.1", cabeceras });
   return { config, mac, telefono, deLaPareja, ahora };
 }
@@ -187,4 +189,52 @@ test("a third person's browsers are listed with everyone's and revoked when thei
 
   await h.mac("POST", RUTAS.aparatosPersona, { persona: "hermana-sintetica", nombre: "Hermana sintética", login: "hermana2@ejemplo.invalid" });
   assert.deepEqual(vivas(), ["pareja"]);
+});
+
+// The plan for two households, part hermanos-por-tailscale: «Aparatos» of a household says, per person, what is still missing before their
+// phone opens it: being on the Mac's Tailscale network (the invitation accepted) and a paired device. The reading is the
+// real one (`cuentasEnLaRed`) against a stand-in `tailscale` that answers from tests/fixtures/tailscale/tailnet-dos-hogares.json,
+// where the sister and the brother have a phone on the network and the aunt has none.
+test("«Aparatos» says per person what is still missing: accepting the Tailscale invitation, pairing the phone, or nothing", async (t) => {
+  const tailnet = mkdtempSync(join(tmpdir(), "fc-tailnet-"));
+  t.after(() => rmSync(tailnet, { recursive: true, force: true }));
+  const conTailscale = { PATH: `${tailscaleDePrueba(tailnet)}${delimiter}${process.env.PATH}` };
+  let env = conTailscale;
+  const h = hogarVacio(t, { deps: { cuentasEnLaRed: () => aparatos.cuentasEnLaRed({ env }) }, login: "hermana@ejemplo.invalid" });
+  await h.mac("POST", RUTAS.aparatosPersona, { persona: "titular", nombre: "Capitán sintético", login: CUENTA_SINT });
+  for (const [nombre, login] of [["Hermana sintética", "hermana@ejemplo.invalid"], ["Hermano sintético", "hermano@ejemplo.invalid"], ["Tía sintética", "tia@ejemplo.invalid"]]) {
+    assert.equal((await h.mac("POST", RUTAS.aparatosPersona, { persona: "nueva", nombre, login })).codigo, 200);
+  }
+  await h.mac("POST", RUTAS.aparatosEmparejar, { persona: "hermana-sintetica" });
+  assert.equal((await h.telefono("POST", "/entrar", { cuerpo: { codigo: CODIGO } })).codigo, 303, "the sister's phone pairs");
+
+  const filas = async () => {
+    const html = String((await h.mac("GET", RUTAS.aparatos)).cuerpo);
+    assert.deepEqual(juzgarPagina(html), []);
+    assert.doesNotMatch(html, /primo@ejemplo\.invalid|pareja@ejemplo\.invalid/, "no login Tailscale lists reaches the page unless it is on the household's list");
+    return Object.fromEntries(html.split('<div class="ap-persona">').slice(1).map((b) => [textoVisible(b).split(" · ")[0].trim(), textoVisible(b)]));
+  };
+  const vistas = await filas();
+  assert.match(vistas["Hermana sintética"], /Listo: está en tu red de Tailscale y tiene un aparato emparejado/);
+  assert.match(vistas["Hermano sintético"], /Ya está en tu red de Tailscale: veo un aparato suyo/);
+  assert.match(vistas["Hermano sintético"], /Falta emparejar su teléfono, con «Emparejar un aparato de Hermano sintético»/);
+  assert.match(vistas["Tía sintética"], /Todavía no veo un aparato suyo en tu red de Tailscale: falta que acepte tu invitación/);
+  assert.match(vistas["Tía sintética"], /Falta emparejar su teléfono/);
+  assert.doesNotMatch(vistas["Capitán sintético"], /Tailscale:.*(Falta|Listo|veo)/);
+
+  env = { PATH: tailnet };
+  const sinRespuesta = await filas();
+  for (const nombre of ["Hermana sintética", "Hermano sintético", "Tía sintética"]) {
+    assert.match(sinRespuesta[nombre], /⊘ No pude preguntarle a Tailscale si ya hay un aparato suyo en tu red/);
+    assert.doesNotMatch(sinRespuesta[nombre], /falta que acepte|Listo/, "an unanswered Tailscale is never read as missing");
+  }
+  assert.match(sinRespuesta["Hermana sintética"], /Tiene un aparato emparejado/);
+});
+
+test("under the test runner the reading of who is on the network answers «unknown» without asking Tailscale", async (t) => {
+  const tailnet = mkdtempSync(join(tmpdir(), "fc-tailnet-"));
+  t.after(() => rmSync(tailnet, { recursive: true, force: true }));
+  const PATH = `${tailscaleDePrueba(tailnet)}${delimiter}${process.env.PATH}`;
+  assert.equal(await aparatos.cuentasEnLaRed({ env: { ...process.env, PATH } }), null);
+  assert.ok((await aparatos.cuentasEnLaRed({ env: { PATH } })) instanceof Set, "the same stand-in answers once the runner's mark is gone");
 });

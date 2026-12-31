@@ -39,7 +39,8 @@ function erroresDeAparatosPagina(a) {
   if (typeof a.comando !== "string" || !a.comando) e.push("aparatos:comando-sin-forma");
   if (!["ok", "ilegible"].includes(a.lista)) e.push("aparatos:lista-sin-forma");
   if (!Array.isArray(a.personas) || a.personas.some((p) => !idDePersona(p?.persona) || typeof p.nombre !== "string"
-    || typeof p.login !== "string" || !["capitan", "lectura", "escritura"].includes(p.rol))) e.push("aparatos:personas-sin-forma");
+    || typeof p.login !== "string" || !["capitan", "lectura", "escritura"].includes(p.rol)
+    || ![true, false, null].includes(p.enLaRed))) e.push("aparatos:personas-sin-forma");
   if (typeof a.cuentaPropia !== "string" && a.cuentaPropia !== null) e.push("aparatos:cuenta-propia-sin-forma");
   if (!Array.isArray(a.dispositivos) || a.dispositivos.some((d) => !idDePersona(d?.persona) || typeof d.id !== "string"
     || !["navegador", "atajo"].includes(d.tipo) || typeof d.dispositivo !== "string" || !["viva", "caducada", "revocada"].includes(d.estado))) e.push("aparatos:dispositivos-sin-forma");
