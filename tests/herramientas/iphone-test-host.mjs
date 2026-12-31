@@ -385,9 +385,10 @@ function filesAfter(folder, after, found = []) {
   return found;
 }
 
-// iOS saves the app's picture in the light appearance the workflow sets and in the dark one, for a change of
-// appearance while the app is away, and writes them one after the other. Every picture saved after the mark is judged,
-// waiting until both appearances are there or 20 seconds have passed, and the cover must be in the light one.
+// iOS may save the app's picture in the dark appearance too, beside the light one the workflow sets: in the first CI
+// run the newest picture was black edge to edge. Every picture saved after the mark is judged, until both appearances
+// are there or 20 seconds have passed, and the cover must be in a light one. iOS may write a file again at the same
+// path, so each picture is read once into a private BMP, and the PNG kept is made from those very pixels.
 async function switcherPicture() {
   const folder = snapshotsFolder();
   const deadline = Date.now() + 20_000;
@@ -397,7 +398,7 @@ async function switcherPicture() {
       if (judged.has(`${time} ${path}`)) continue;
       const bmp = join(base, `switcher-${count}-${judged.size + 1}.bmp`);
       execFileSync("sips", ["-s", "format", "bmp", path, "--out", bmp], { stdio: "ignore", timeout: 30_000 });
-      judged.set(`${time} ${path}`, { path, ...judgeCover(readFileSync(bmp)) });
+      judged.set(`${time} ${path}`, { bmp, ...judgeCover(readFileSync(bmp)) });
     }
     const appearances = new Set([...judged.values()].map((verdict) => verdict.appearance));
     if ((appearances.has("light") && appearances.has("dark")) || Date.now() >= deadline) break;
@@ -407,9 +408,9 @@ async function switcherPicture() {
   switcherCount = count;
   // The first light picture keeps the name the workflow requires; any other one is kept beside it.
   const verdicts = [...judged.values()].sort((a, b) => (a.appearance === "light" ? 0 : 1) - (b.appearance === "light" ? 0 : 1));
-  const pictures = verdicts.map(({ path, ...verdict }, index) => {
+  const pictures = verdicts.map(({ bmp, ...verdict }, index) => {
     const picture = index === 0 ? `switcher-${count}.png` : `switcher-${count}-${index + 1}.png`;
-    execFileSync("sips", ["-s", "format", "png", path, "--out", join(artifacts, picture)], { stdio: "ignore", timeout: 30_000 });
+    execFileSync("sips", ["-s", "format", "png", bmp, "--out", join(artifacts, picture)], { stdio: "ignore", timeout: 30_000 });
     return { picture, ...verdict };
   });
   const covered = pictures.every((verdict) => verdict.covered) && pictures.some((verdict) => verdict.appearance === "light");
