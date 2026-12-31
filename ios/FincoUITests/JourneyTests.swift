@@ -25,6 +25,11 @@ final class JourneyTests: XCTestCase {
     /// The iPhone's clock is in another zone than the Mac's (iphone-test-host.mjs), so the notice of a session that may
     /// be open has to say whose time it gives.
     private let iPhoneZone = "Asia/Tokyo"
+    /// The bound for an entry page to show «Entrar», and for an «Entrar» to reach the door's answer and, with a session,
+    /// Face ID: each waits on the door and on WebKit's own page and cookie processes. On a loaded runner the first case's
+    /// «Entrar» took over a minute to reach Face ID while the same step took seconds in later cases; the app's own part
+    /// is a moment, so a bound under that fails a working app.
+    private let doorAndWebKit: TimeInterval = 120
     private var app: XCUIApplication!
     private var control: Control!
     /// The Mac's name, read from the last QR «Aparatos» drew.
@@ -163,7 +168,7 @@ final class JourneyTests: XCTestCase {
             // A kept pairing the door no longer takes was already asked Face ID for in this launch.
             let asked = asks()
             try await pairOnce()
-            if waitAsks(asked + 1, timeout: 30) { _ = matchFace(until: cards, timeout: 90) }
+            if waitAsks(asked + 1, timeout: doorAndWebKit) { _ = matchFace(until: cards, timeout: 90) }
         }
         guard cards.waitForExistence(timeout: 5) else {
             keep("cards-not-opened")
@@ -196,7 +201,7 @@ final class JourneyTests: XCTestCase {
         guard try await toThePairingScreen() else { return nil }
         let asked = asks()
         try await pairOnce()
-        guard waitAsks(asked + 1, timeout: 30), matchFace(until: cards, timeout: 90) else {
+        guard waitAsks(asked + 1, timeout: doorAndWebKit), matchFace(until: cards, timeout: 90) else {
             keep("cards-not-opened")
             XCTFail("a new code did not open «Tus tarjetas», so this case cannot run")
             return nil
@@ -239,10 +244,10 @@ final class JourneyTests: XCTestCase {
         try await expectCoverInTheSwitcher("the scanner")
         XCTAssertTrue(scan.waitForExistence(timeout: 10), "coming back finds the scanner open")
         scan.tap()
-        XCTAssertTrue(enter.waitForExistence(timeout: 30), "the QR opens the door's entry page inside the app")
+        XCTAssertTrue(enter.waitForExistence(timeout: doorAndWebKit), "the QR opens the door's entry page inside the app")
         keep("03-entry")
         enter.tap()
-        XCTAssertTrue(waitAsks(1, timeout: 30), "storing the door's session asks Face ID to read it back")
+        XCTAssertTrue(waitAsks(1, timeout: doorAndWebKit), "storing the door's session asks Face ID to read it back")
         XCTAssertTrue(lockScreen.exists, "the lock screen shows while Face ID is asked")
         XCTAssertEqual(app.webViews.count, 0, "no page shows while Face ID is asked")
         keep("04-locked-while-pairing")
@@ -475,10 +480,10 @@ final class JourneyTests: XCTestCase {
 
         let code = try await drawCode()
         typeCode(Self.anotherCode(than: code))
-        XCTAssertTrue(enter.waitForExistence(timeout: 30), "a code of the right shape opens the entry page")
+        XCTAssertTrue(enter.waitForExistence(timeout: doorAndWebKit), "a code of the right shape opens the entry page")
         enter.tap()
         let denied = app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS 'No se pudo entrar (codigo-incorrecto)'")).firstMatch
-        XCTAssertTrue(denied.waitForExistence(timeout: 30), "a code the door did not draw shows the door's refusal")
+        XCTAssertTrue(denied.waitForExistence(timeout: doorAndWebKit), "a code the door did not draw shows the door's refusal")
         keep("22-entry-refused")
         XCTAssertEqual(asks(), 0, "a refused code asks no Face ID")
         XCTAssertFalse(cards.exists, "a refused code does not open «Tus tarjetas»")
@@ -499,7 +504,7 @@ final class JourneyTests: XCTestCase {
         // A new code: the door keeps a pairing window open two minutes.
         let fresh = try await drawCode()
         typeCode(fresh)
-        XCTAssertTrue(enter.waitForExistence(timeout: 30), "the right code opens the entry page")
+        XCTAssertTrue(enter.waitForExistence(timeout: doorAndWebKit), "the right code opens the entry page")
         let posted = try await entries()
         _ = try await control.get("/door/stop")
         enter.tap()
@@ -508,11 +513,11 @@ final class JourneyTests: XCTestCase {
         XCTAssertEqual(asks(), 0, "an «Entrar» that opened no session asks no Face ID")
         _ = try await control.get("/door/start")
         app.buttons["retry-button"].tap()
-        XCTAssertTrue(enter.waitForExistence(timeout: 30), "«Intentar otra vez» loads the entry page again")
+        XCTAssertTrue(enter.waitForExistence(timeout: doorAndWebKit), "«Intentar otra vez» loads the entry page again")
         let retried = try await entries()
         XCTAssertEqual(retried, posted, "trying again sent no «Entrar» by itself")
         enter.tap()
-        XCTAssertTrue(waitAsks(1, timeout: 30), "storing the new session asks Face ID to read it back")
+        XCTAssertTrue(waitAsks(1, timeout: doorAndWebKit), "storing the new session asks Face ID to read it back")
         XCTAssertTrue(matchFace(until: cards, timeout: 90), "the right code pairs and opens «Tus tarjetas»")
         keep("25-paired-by-code")
         let answered = try await entries(), paired = try await statesSince(start), old = try await row(mine)
@@ -545,7 +550,7 @@ final class JourneyTests: XCTestCase {
         XCTAssertEqual(asks(), 0, "with the dead pairing gone, nothing asks Face ID")
         let asked = asks()
         try await pairOnce()
-        XCTAssertTrue(waitAsks(asked + 1, timeout: 30), "storing the new session asks Face ID to read it back")
+        XCTAssertTrue(waitAsks(asked + 1, timeout: doorAndWebKit), "storing the new session asks Face ID to read it back")
         XCTAssertTrue(matchFace(until: cards, timeout: 90), "pairing again opens «Tus tarjetas»")
         let repaired = try await statesSince(start), old = try await row(mine)
         XCTAssertEqual(repaired, ["viva"], "«Aparatos» lists a new row live")
@@ -668,7 +673,7 @@ final class JourneyTests: XCTestCase {
         app.buttons["entry-cancel"].tap()
         XCTAssertTrue(pairTitle.waitForExistence(timeout: 10))
         typeCode(try await drawCode())
-        XCTAssertTrue(enter.waitForExistence(timeout: 30), "a newer attempt opens its entry page")
+        XCTAssertTrue(enter.waitForExistence(timeout: doorAndWebKit), "a newer attempt opens its entry page")
         let secondRelease = try await control.get("/entries/release")
         XCTAssertEqual(secondRelease["delivered"] as? Bool, true)
         XCTAssertTrue(notice.waitForExistence(timeout: 40), "a close the door did not confirm leaves a notice")
@@ -828,7 +833,7 @@ final class JourneyTests: XCTestCase {
     /// A new code typed on the pairing screen and «Entrar» on the door's page.
     private func pairOnce() async throws {
         typeCode(try await drawCode())
-        XCTAssertTrue(enter.waitForExistence(timeout: 30), "the typed code opens the entry page")
+        XCTAssertTrue(enter.waitForExistence(timeout: doorAndWebKit), "the typed code opens the entry page")
         enter.tap()
     }
 
