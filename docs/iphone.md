@@ -114,16 +114,18 @@ to the door the app is one more browser, listed in «Aparatos» and revoked ther
 
 ## «Tu Mac no contesta»
 
-A door that does not answer in 15 seconds, a refused connection (Tailscale off on either side), an answer cut short
-before the page arrives and a 502, 503 or 504 (what `tailscale serve` answers when the door behind it is down) show a
-native screen, «Tu Mac no contesta», with what to check in order: the Mac on and awake, Tailscale on in the iPhone and
-the Mac, the household open in finco on the Mac, and the phone door on in «Aparatos». Only a stop the app meant (a
-cancelled load) leaves the page as it is. «Intentar otra vez» asks the door again by loading a page, never by sending a
-form again: after an entry that broke off, the entry page opens again and the person taps «Entrar» once more. When it
-was the entry page that did not answer, «Cancelar» also goes back to the pairing screen, where a mistyped Mac name can
-be corrected; no Face ID is asked for an entry page, since no session exists yet. When iOS ends the page's web process,
-the app loads again, the same way, the last door page it opened by reading it (never the answer to a form), or «Tus
-tarjetas». A page view the app has already replaced acts on nothing it reports afterwards.
+A load the app starts itself (a door page after Face ID, the entry page, the session check, «Intentar otra vez») that
+gets no answer in 15 seconds, a link or a form inside a page that gets none within WebKit's own, longer limit, a refused
+connection (Tailscale off on either side), an answer cut short before the page arrives and a 502, 503 or 504 (what
+`tailscale serve` answers when the door behind it is down) show a native screen, «Tu Mac no contesta», with what to
+check in order: the Mac on and awake, Tailscale on in the iPhone and the Mac, the household open in finco on the Mac,
+and the phone door on in «Aparatos». Only a stop the app meant (a cancelled load) leaves the page as it is. «Intentar
+otra vez» asks the door again by loading a page, never by sending a form again: after an entry that broke off, the entry
+page opens again and the person taps «Entrar» once more. When it was the entry page that did not answer, «Cancelar» also
+goes back to the pairing screen, where a mistyped Mac name can be corrected; no Face ID is asked for an entry page,
+since no session exists yet. When iOS ends the page's web process, the app loads again, the same way, the last door page
+it opened by reading it (never the answer to a form), or «Tus tarjetas». A page view the app has already replaced acts
+on nothing it reports afterwards.
 
 ## Pairing again
 
