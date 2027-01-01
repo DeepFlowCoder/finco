@@ -209,7 +209,7 @@
         {
           "from": "Entry page",
           "to": "Pairing screen",
-          "why": "«Cancelar», a code the door refused, or a session the Keychain did not take",
+          "why": "«Cancelar», the door's answer to «Entrar» with no session, or a session the Keychain did not take",
           "by": "iPhone app"
         },
         {
@@ -239,7 +239,7 @@
         {
           "from": "Checking the session",
           "to": "Door pages",
-          "why": "the door answers that the session lives",
+          "why": "the door answers that the session lives, or another answer its page explains",
           "by": "Runtime"
         },
         {
