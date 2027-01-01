@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { parseArgsCLI } from "./lib/cli-args.mjs";
 import { calificar, frasesDeEvaluacion } from "./lib/asesor/evaluacion-cfo.mjs";
 import { consultarAlCFO } from "./lib/asesor/consulta-cfo.mjs";
-import { crearLedgerSintetico, HOY_SINTETICO, rutaEn } from "./lib/asesor/ledger-sintetico.mjs";
+import { crearEstadosSinteticos, crearLedgerSintetico, HOY_SINTETICO, rutaEn } from "./lib/asesor/ledger-sintetico.mjs";
 import { abrirPreparados } from "./lib/asesor/preparados-disco.mjs";
 import { leerBitacora, leerClave } from "./lib/asesor/bitacora-disco.mjs";
 import { bindAliases, mapaDelLibro } from "./lib/asesor/nombres-en-pantalla.mjs";
@@ -29,8 +29,9 @@ for (const f of frases) {
   const dir = mkdtempSync(join(tmpdir(), "finco-eval-"));
   try {
     crearLedgerSintetico(rutaEn(dir));
+    const raiz = crearEstadosSinteticos(join(dir, "hogar"));
     const bitacora = join(dir, "bitacora");
-    const r = await consultarAlCFO({ pregunta: f.frase, db: rutaEn(dir), bitacora, hoy: HOY_SINTETICO, bind: bindAliases(mapaDelLibro({ db: rutaEn(dir), hoy: HOY_SINTETICO }), bitacora) });
+    const r = await consultarAlCFO({ pregunta: f.frase, db: rutaEn(dir), raiz, bitacora, hoy: HOY_SINTETICO, bind: bindAliases(mapaDelLibro({ db: rutaEn(dir), hoy: HOY_SINTETICO }), bitacora) });
     if (!r.ok) { fallidas++; console.log(`✖ ${f.frase}\n    el modelo no contestó: ${r.motivo}`); continue; }
     const clave = leerClave({ dir: bitacora });
     const visto = {

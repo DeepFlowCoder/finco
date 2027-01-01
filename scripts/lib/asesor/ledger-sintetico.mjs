@@ -5,6 +5,7 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openLedger, migrate } from "../ledger.mjs";
+import { escribirArchivoPrivado } from "../permisos-hogar.mjs";
 
 const MIGRACIONES = fileURLToPath(new URL("../../../db/migrations", import.meta.url));
 
@@ -77,3 +78,12 @@ export const LLAMADAS_DE_PRUEBA = Object.freeze([
 ]);
 
 export const rutaEn = (dir) => join(dir, "ledger-sintetico.sqlite");
+
+/**
+ * The invented household's statements folder, under the root `--raiz` receives: one January statement for the card
+ * that ingested March, so `tus-tarjetas` counts the missing ones (the same shape mcp-e2e.test.mjs uses).
+ */
+export function crearEstadosSinteticos(raiz) {
+  escribirArchivoPrivado(join(raiz, "data", "estados_cuenta", "institucion-sintetica", "2031-01.pdf"), "estado sintético de enero");
+  return raiz;
+}
