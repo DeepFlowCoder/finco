@@ -175,7 +175,9 @@ alike; every other host keeps the https rule. Serving the door over https is a s
     context the read was handed, with interaction forbidden, and the injected status (that this is the context Face ID
     answered the record cannot show; a Linux harness in receipt 0556 checks it); the cover rises for that one prompt
     only, and the app stays locked with no page and no session check until «Abrir con Face ID» asks again, whose read,
-    its query carrying its context the same way, gets the item from the Keychain;
+    its query carrying its context the same way, gets the item from the Keychain. That refused lock, and not the one
+    Face ID is asked over, offers «Emparejar este iPhone otra vez»: on a start refused again, its tap asks no Face ID
+    and no session check and opens «Empareja este iPhone otra vez», and the next start opens the pairing screen;
   - `test04TheSwitcherCoversTheCards` reads the app switcher's picture over «Tus tarjetas»; coming back within five
     minutes lifts the cover once, over the same page, and asks no Face ID;
   - `test05AMacThatDoesNotAnswer` stops the door, then Tailscale, then has the stand-in never answer: «Tu Mac no

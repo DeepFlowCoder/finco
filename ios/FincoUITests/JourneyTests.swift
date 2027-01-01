@@ -315,7 +315,7 @@ final class JourneyTests: XCTestCase {
     /// for this read, so the test build injects errSecInteractionNotAllowed in place of the Keychain's answer; the
     /// record still reads, from the query itself, that it carries the context the read was handed and forbids
     /// interaction, though not whether that context is the one Face ID answered. The app stays locked, with no page and
-    /// no session check, until «Abrir con Face ID» asks again.
+    /// no session check, until «Abrir con Face ID» asks again; the same lock also offers to pair again.
     private func aReadRefusedAfterFaceID() async throws {
         app.terminate()
         app.launchArguments = launch + ["-FincoUITestKeychainReadRefused"]
@@ -343,6 +343,7 @@ final class JourneyTests: XCTestCase {
         XCTAssertEqual(app.webViews.count, 0, "a refused read opens no page")
         let unchecked = try await control.get("/probe")
         XCTAssertEqual(unchecked["probes"] as? Int, probes, "a refused read asks the Mac nothing")
+        XCTAssertTrue(app.buttons["lock-pair-again"].exists, "a lock that could not open the pairing offers pairing again")
         keep("08b-keychain-refused-the-read")
         app.buttons["unlock-button"].tap()
         XCTAssertTrue(waitAsks(2, timeout: 30), "«Abrir con Face ID» asks again")
@@ -351,6 +352,30 @@ final class JourneyTests: XCTestCase {
                        "the retry's query, its context forbidding interaction, got the item from the Keychain")
         let checked = try await control.get("/probe")
         XCTAssertEqual(checked["probes"] as? Int, probes + 1, "through one session check")
+
+        // A Keychain item that no longer opens, as a new Face ID enrolment may leave it, fails every read the same way,
+        // and iOS keeps the item when the app is deleted: the lock's way out is pairing again.
+        app.terminate()
+        app.launchArguments = launch + ["-FincoUITestKeychainReadRefused"]
+        app.launch()
+        XCTAssertTrue(waitAsks(1, timeout: 30))
+        XCTAssertTrue(lockScreen.exists)
+        XCTAssertFalse(app.buttons["lock-pair-again"].exists, "the lock Face ID is asked over does not offer it")
+        XCTAssertTrue(matchFace(until: refused, timeout: 90), "the same refused read locks the app again")
+        let pairAgain = app.buttons["lock-pair-again"]
+        XCTAssertTrue(pairAgain.waitForExistence(timeout: 10))
+        pairAgain.tap()
+        XCTAssertTrue(pairTitle.waitForExistence(timeout: 10), "pairing again leaves the lock")
+        XCTAssertEqual(pairTitle.label, "Empareja este iPhone otra vez")
+        XCTAssertEqual(asks(), 1, "forgetting the pairing asks no Face ID")
+        XCTAssertEqual(app.webViews.count, 0, "and opens no page")
+        let forgotten = try await control.get("/probe")
+        XCTAssertEqual(forgotten["probes"] as? Int, probes + 1, "and asks the Mac nothing")
+        keep("08c-lock-offers-pairing-again")
+        relaunch()
+        XCTAssertTrue(pairTitle.waitForExistence(timeout: 30), "the next start opens the pairing screen, not the lock")
+        XCTAssertEqual(pairTitle.label, "Empareja este iPhone con tu Mac")
+        XCTAssertFalse(lockScreen.exists, "the Keychain item is gone")
     }
 
     private func theSwitcherShowsTheCoverOverTheCards() async throws {
