@@ -256,7 +256,7 @@ export const CSS_TARJETAS = `.tj{display:grid;gap:var(--sp-3)}.tj-persona{margin
 .tj-texto{display:flex;flex:1;flex-wrap:wrap;gap:var(--sp-2);min-width:0}
 .tj-texto [data-caja-preguntar]{flex:1 1 100%;width:auto}
 .tj-campo{flex:1 1 8rem;width:auto;min-width:0;height:48px;padding:0 var(--sp-3);border:1px solid var(--t-linea);border-radius:var(--r-2);background:var(--t-sup);color:var(--t-tinta);font:inherit}
-.tj-enviar{flex:none;width:auto;height:48px;padding:0 var(--sp-3);border:0;border-radius:var(--r-2);background:var(--t-acento);color:var(--t-sobre-acento);font:inherit;font-weight:600}
+.tj-enviar{flex:none;width:auto;height:48px;margin:0;padding:0 var(--sp-3);border:0;border-radius:var(--r-2);background:var(--t-acento);color:var(--t-sobre-acento);font:inherit;font-weight:600}
 .tj-caja [hidden]{display:none}
 .tj-clip details,.tj-clip details[open]{position:relative;overflow:visible;margin:0;padding:0;border:0;border-radius:0;background:none}
 .tj-clip summary{display:flex;align-items:center;justify-content:center;width:48px;height:48px;min-height:0;padding:0;list-style:none;cursor:pointer;border:1px solid var(--t-linea);border-radius:var(--r-2);background:var(--t-sup);color:var(--t-tinta)}

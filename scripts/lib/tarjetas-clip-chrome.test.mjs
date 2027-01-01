@@ -1,8 +1,8 @@
 // tanda: lenta
 // It opens Chrome through tests/herramientas/chrome-frames.mjs, which scripts/lib/tandas.mjs cannot see in this text.
-// The clip of the message box on «Tus tarjetas», rendered in headless Chrome at phone widths. Only a renderer sees whether
-// the panel that opens above the clip can be reached: the HTML has the picker and the note either way. All synthetic: the
-// tests/fixtures/tablero-hogar home in a temp dir and an invented administrator.
+// The message box on «Tus tarjetas», rendered in headless Chrome at phone widths. Only a renderer sees whether the panel
+// that opens above the clip can be reached, and whether «Enviar» lines up with the text field: the HTML is the same either
+// way. All synthetic: the tests/fixtures/tablero-hogar home in a temp dir and an invented administrator.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import "../../tests/herramientas/hogar-de-prueba.mjs";
@@ -33,10 +33,21 @@ const openTheClip = `<script>addEventListener("load", () => {
     picker: reach(".tj-clip input[name=pdf]"), note: reach(".tj-clip input[name=nota]"), send: reach(".tj-clip button[type=submit]") }, "*");
 });</script>`;
 
+// Where the text field and «Enviar» start and end on the screen: one row of the box, so both edges are shared.
+const measureTheRow = `<script>addEventListener("load", () => {
+  const edges = (selector) => { const r = document.querySelector(selector).getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; };
+  parent.postMessage({ view: window.name, field: edges(".tj-caja .tj-campo"), send: edges(".tj-caja .tj-enviar") }, "*");
+});</script>`;
+
+/** The «Tus tarjetas» page as the invented administrator's phone shows it. */
+function administratorsPhonePage(app) {
+  const page = app({ quien: "titular:d-1", via: "hogar", cfoVisit: {} })("GET", RUTAS.tarjetas).cuerpo;
+  return caraDelHogar(page, { persona: { nombre: ADMINISTRATOR.nombre, rol: ADMINISTRATOR.rol }, clase: administratorJudge });
+}
+
 test("on the phone whoever administers taps the clip and reaches the PDF picker, the note and «Subir el PDF», at 390 and 320 px", async (t) => {
   await conHogar(async ({ dir, app }) => {
-    const page = app({ quien: "titular:d-1", via: "hogar", cfoVisit: {} })("GET", RUTAS.tarjetas).cuerpo;
-    const onTheirPhone = caraDelHogar(page, { persona: { nombre: ADMINISTRATOR.nombre, rol: ADMINISTRATOR.rol }, clase: administratorJudge });
+    const onTheirPhone = administratorsPhonePage(app);
     assert.match(onTheirPhone, /<form class="tj-clip"/, "the administrator's phone keeps the clip");
     const views = [{ view: "phone 390", html: onTheirPhone, width: 390, height: 844 }, { view: "phone 320", html: onTheirPhone, width: 320, height: 568 }];
     const reports = await frameReports(t, dir, views, openTheClip);
@@ -48,6 +59,20 @@ test("on the phone whoever administers taps the clip and reaches the PDF picker,
         assert.ok(m[control].onScreen, `${view}: ${name} lies outside the screen`);
         assert.ok(m[control].reached, `${view}: a finger on ${name} lands on ${m[control].hit}`);
       }
+    }
+  });
+});
+
+test("on the phone «Enviar» lines up with the message box's text field, at 390 and 320 px", async (t) => {
+  await conHogar(async ({ dir, app }) => {
+    const onTheirPhone = administratorsPhonePage(app);
+    const views = [{ view: "phone 390", html: onTheirPhone, width: 390, height: 844 }, { view: "phone 320", html: onTheirPhone, width: 320, height: 568 }];
+    const reports = await frameReports(t, dir, views, measureTheRow);
+    if (!reports) return;
+    for (const { view } of views) {
+      const { field, send } = reports[view];
+      assert.ok(Math.abs(send.top - field.top) < 0.5, `${view}: «Enviar» starts ${send.top - field.top} px below the text field`);
+      assert.ok(Math.abs(send.bottom - field.bottom) < 0.5, `${view}: «Enviar» ends ${send.bottom - field.bottom} px below the text field`);
     }
   });
 });
