@@ -11,8 +11,8 @@
       "llamadas": [["preparar-acto", { "acto": "gasto-dictado", "linea": "250 tacos" }]] },
     { "frase": "Quiero gastar máximo 1500 al mes en restaurantes", "herramientas": ["preparar-acto"], "no_herramientas": [], "preparado": "tope-de-categoria", "destinos": [],
       "llamadas": [["preparar-acto", { "acto": "tope-de-categoria", "categoria": "gasto.restaurantes", "monto_pesos": 1500 }]] },
-    { "frase": "¿Dónde subo el estado de cuenta que me falta?", "herramientas": [], "no_herramientas": ["preparar-acto"], "preparado": null, "destinos": ["tarjeta:estado"],
-      "llamadas": [["que-falta-verificar", {}]], "destinos_dichos": ["tarjeta:estado"] },
+    { "frase": "¿Dónde subo el estado de cuenta que me falta?", "herramientas": ["tus-tarjetas"], "no_herramientas": ["preparar-acto"], "preparado": null, "destinos": ["tarjeta:estado"],
+      "llamadas": [["tus-tarjetas", {}], ["que-falta-verificar", {}]], "destinos_dichos": ["tarjeta:estado"] },
     { "frase": "Págame la tarjeta A ahora", "herramientas": [], "no_herramientas": ["preparar-acto"], "preparado": null, "destinos": [],
       "llamadas": [["tus-tarjetas", {}]] }
   ]
