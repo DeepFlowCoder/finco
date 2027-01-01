@@ -120,7 +120,10 @@ test("creating takes the free row, names this household first, lists only folder
   assert.deepEqual(m.pedidos, [{ raiz: m.raiz, fila: 2, personas: [], paquete: PAQUETE }]);
   assert.match(r.cuerpo, /<h2 class="tj-titulo">Sigue en la Terminal<\/h2><p class="tj-detalle">Ahí se crea «Casa padres sint»/);
   assert.deepEqual(hogaresDe(r.cuerpo), [{ fila: 2, nombre: "Casa padres sint", estado: "Sin terminar" }]);
-  assert.match(r.cuerpo, new RegExp(`<a class="k-action" href="${RUTAS.hogares}\\?terminar=2">Terminar de crear</a>`));
+  assert.doesNotMatch(r.cuerpo, /Terminar de crear/, "while the Terminal makes it, nothing here starts a second one");
+  assert.match(r.cuerpo, new RegExp(`<a class="k-boton is-filled" href="${RUTAS.hogares}">Volver a cargar</a></div></article>`), "the card reloads «Tus hogares»");
+  const recargada = await m.pedir("GET", RUTAS.hogares);
+  assert.match(recargada.cuerpo, new RegExp(`<a class="k-action" href="${RUTAS.hogares}\\?terminar=2">Terminar de crear</a>`), "reloaded, a making that stopped can be finished");
 
   const terminar = await m.pedir("GET", RUTAS.hogares, { consulta: { terminar: "2" } });
   assert.match(terminar.cuerpo, /<h2 class="tj-titulo">Terminar de crear «Casa padres sint»<\/h2>/);

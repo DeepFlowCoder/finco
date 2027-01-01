@@ -40,8 +40,8 @@ const fila = (v) => (typeof v === "string" && /^[1-9]$/.test(v) ? Number(v) : nu
 
 /**
  * The Mac's part of «Tus hogares»: every household of the list with which one is this, which are still being made, whether a
- * row is left, and the form «Crear otro hogar» (or «Terminar de crear» for row `?terminar=`). `rechazo` and `enCurso` are the
- * answer of a POST. Null for whoever does not see it.
+ * row is left, and the form «Crear otro hogar» (or «Terminar de crear» for row `?terminar=`). `rechazo` and `enCurso`
+ * (`{fila, nombre}` of the household the Terminal is making) are the answer of a POST. Null for whoever does not see it.
  */
 function hogaresParaLaPagina(ctx, consulta = {}, { rechazo = null, enCurso = null } = {}) {
   if (!veLosHogaresDeLaMac(ctx)) return null;
@@ -99,7 +99,7 @@ function crearHogar(ctx, cuerpo = {}, { pedir = pedirEnLaTerminal, paquete = paq
     if (!paquete) return { ok: false, motivo: "sin-paquete" };
     destino ??= prepararHogarNuevo({ raiz: ctx.raiz, nombre, tipo, nombreEste: typeof cuerpo.nombre_este === "string" ? cuerpo.nombre_este : null });
     pedir({ raiz: ctx.raiz, fila: destino.fila, personas, paquete });
-    return { ok: true, nombre };
+    return { ok: true, nombre, fila: destino.fila };
   } catch (e) { return { ok: false, motivo: motivoDe(e) }; }
 }
 
@@ -117,6 +117,6 @@ export const RUTEO_HOGARES = Object.freeze({
     // `ctx.hogarNuevo` stands in for finco.app and the Terminal ({paquete, pedir}) where the app runs from no package.
     const r = crearHogar(ctx, cuerpo ?? {}, ctx.hogarNuevo ?? {});
     if (r.motivo === "solo-quien-administra") return pagina(ctx, null);
-    return pagina(ctx, hogaresParaLaPagina(ctx, r.ok ? {} : { terminar: cuerpo?.fila }, r.ok ? { enCurso: r.nombre } : { rechazo: r.motivo }));
+    return pagina(ctx, hogaresParaLaPagina(ctx, r.ok ? {} : { terminar: cuerpo?.fila }, r.ok ? { enCurso: { fila: r.fila, nombre: r.nombre } } : { rechazo: r.motivo }));
   },
 });

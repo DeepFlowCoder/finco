@@ -15,10 +15,13 @@ const TIPOS = Object.freeze({
   libro: { nombre: "Libro compartido", detalle: "Gastos que comparten varias personas, cada una con su peso. Sin estados de cuenta, cuentas, CFO ni sobres." },
 });
 
-/** Another household of this Mac: its name, a state only while it cannot open, and what opens or finishes it. */
-function hogar(h) {
+/**
+ * Another household of this Mac: its name, a state only while it cannot open, and what opens or finishes it. The one the
+ * Terminal is making now offers nothing: «Terminar de crear» there would start a second Terminal over the first one's copy.
+ */
+function hogar(h, enLaTerminal) {
   const estado = h.estado === "sin-terminar" ? "Sin terminar" : h.estado === "sin-carpeta" ? "No encuentro su carpeta" : "";
-  const accion = h.estado === "sin-terminar" ? `<a class="k-action" href="${RUTAS.hogares}?terminar=${h.fila}">Terminar de crear</a>`
+  const accion = enLaTerminal ? "" : h.estado === "sin-terminar" ? `<a class="k-action" href="${RUTAS.hogares}?terminar=${h.fila}">Terminar de crear</a>`
     : h.estado === "listo" ? `<a class="k-boton is-filled" href="finco-ventana:cambiarhogar?fila=${h.fila}" data-solo-ventana>Abrir</a><span class="hm-fuera">Se abre desde la ventana de finco.</span>` : "";
   return `<li class="hm-hogar" data-fila="${h.fila}"><div><b>${esc(h.nombre ?? "Hogar sin nombre")}</b>${estado ? `<span class="tj-estado">${estado}</span>` : ""}</div>${accion ? `<div class="hm-accion">${accion}</div>` : ""}</li>`;
 }
@@ -58,9 +61,10 @@ function formularioDeCrear(m) {
 /** The households of this Mac and the way to make another, or why neither can be shown. */
 export function seccionDeLaMac(m) {
   if (!m.disponible) return `<article class="tj-tarjeta"><p class="hm-rechazo" role="alert">${esc(m.rechazo)}</p></article>`;
-  const curso = m.enCurso ? `<article class="tj-tarjeta hm-curso" role="status"><h2 class="tj-titulo">Sigue en la Terminal</h2><p class="tj-detalle">Ahí se crea «${esc(m.enCurso)}» y ves su código de recuperación una sola vez. Cuando la Terminal diga «Listo», vuelve aquí y elige «Abrir».</p></article>` : "";
+  const curso = m.enCurso ? `<article class="tj-tarjeta hm-curso" role="status"><h2 class="tj-titulo">Sigue en la Terminal</h2><p class="tj-detalle">Ahí se crea «${esc(m.enCurso.nombre)}» y ves su código de recuperación una sola vez. Cuando la Terminal diga «Listo», vuelve a cargar esta página y elige «Abrir».</p>`
+    + `<div class="tj-acciones"><a class="k-boton is-filled" href="${RUTAS.hogares}">Volver a cargar</a></div></article>` : "";
   const otros = m.hogares.filter((h) => !h.este);
-  const lista = otros.length ? `<article class="tj-tarjeta"><h2 class="tj-titulo">También en esta Mac</h2><ul class="hm-hogares">${otros.map(hogar).join("")}</ul>`
+  const lista = otros.length ? `<article class="tj-tarjeta"><h2 class="tj-titulo">También en esta Mac</h2><ul class="hm-hogares">${otros.map((h) => hogar(h, h.fila === m.enCurso?.fila)).join("")}</ul>`
     + (otros.some((h) => h.estado === "listo") ? `<p class="tj-detalle">Al abrir otro hogar, este se cierra y aquel se abre en esta ventana. Los avisos y el teléfono de cada hogar siguen como estaban.</p>` : "") + `</article>` : "";
   const crear = m.terminar || (m.libre && !m.enCurso) ? formularioDeCrear(m)
     : m.rechazo ? `<article class="tj-tarjeta"><p class="hm-rechazo" role="alert">${esc(m.rechazo)}</p></article>` : "";
