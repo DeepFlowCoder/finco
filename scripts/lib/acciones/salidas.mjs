@@ -103,7 +103,7 @@ export async function leerFuentesDeSalidas(ctx, agentes) {
   // A damaged list of installations leaves both doors «desconocida»: guessing row 1 would read another household's door as this one's.
   try { if (typeof ctx.raiz === "string") propia = instalacionDe(ctx.raiz); } catch { sinLista = true; }
   try {
-    const v = await aparatos.ver({ dir: aparatos.dirDelHogar(ctx), deps: aparatos.depsDeAparatos(ctx) });
+    const v = await aparatos.puertaYDispositivos({ dir: aparatos.dirDelHogar(ctx), deps: aparatos.depsDeAparatos(ctx) });
     escuchaHogar = ESCUCHA_DEL_HOGAR[v.puerta?.estado] ?? "?";
     dispositivos = v.lista === "ok" ? v.dispositivos : null;
   } catch { /* the row says it could not be read */ }

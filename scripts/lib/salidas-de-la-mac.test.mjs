@@ -113,7 +113,7 @@ test("the panel is read-only: no form, no button, no input; its only way out is 
   assert.deepEqual(enlaces, filas.map((s) => s.cambio.ruta).filter((r) => r !== null));
 });
 
-async function conRegistro(puerta, fn, { escuchaTablero = "nadie", escuchaHogar2 = "nadie", serve = "", junta = false, sembrar = () => {}, hogares = null, carpetaAjena = false } = {}) {
+async function conRegistro(puerta, fn, { escuchaTablero = "nadie", escuchaHogar2 = "nadie", serve = "", junta = false, sembrar = () => {}, hogares = null, carpetaAjena = false, aparatos = {} } = {}) {
   // One parent holds the observed household, the other installation and the Mac's list as siblings, so one removal leaves nothing behind.
   const padre = mkdtempSync(join(tmpdir(), "salidas-"));
   const dir = join(padre, "hogar");
@@ -138,7 +138,7 @@ async function conRegistro(puerta, fn, { escuchaTablero = "nadie", escuchaHogar2
       rutas: { db: join(dir, "l.sqlite"), local: join(dir, "local.json"), store: join(dir, "recl.json"), sesion: join(dir, "ses.json"), taxonomia: join(RAIZ, "taxonomy.json") },
       raiz: dir, bitacora: join(dir, "asesor"), hoy: HOY, apagar() {},
       agentes: { home: entorno.HOME, carpeta: hogares ? dir : RAIZ, env: { PATH: entorno.PATH }, uid: 501, node: process.execPath, sitiosDeClaude: [], dirAsesor: join(dir, "asesor") },
-      aparatos: { correr: redDeUtileria({ escuchaHogar: { encendida: "receptor", apagada: "nadie", ocupada: "otro", desconocida: "error" }[puerta], escuchaTablero, escuchaHogar2, serve, carpetas: otra ? { [hogares.otra === 2 ? 8194 : 8094]: carpetaAjena ? "/opt/otra-copia" : otra } : {} }), nombreTailnet: async () => ({ nombre: "mac-sint.ejemplo.invalid", motivo: null }), cuentaPropia: async () => null, ahora: () => new Date("2026-10-06T18:00:00Z") },
+      aparatos: { correr: redDeUtileria({ escuchaHogar: { encendida: "receptor", apagada: "nadie", ocupada: "otro", desconocida: "error" }[puerta], escuchaTablero, escuchaHogar2, serve, carpetas: otra ? { [hogares.otra === 2 ? 8194 : 8094]: carpetaAjena ? "/opt/otra-copia" : otra } : {} }), nombreTailnet: async () => ({ nombre: "mac-sint.ejemplo.invalid", motivo: null }), cuentaPropia: async () => null, ahora: () => new Date("2026-10-06T18:00:00Z"), ...aparatos },
     };
     sembrar(dir);
     await fn(await manejar({ metodo: "GET", ruta: RUTAS.registro, consulta: {}, cuerpo: {}, ctx }));
@@ -318,6 +318,28 @@ test("a phone of the hogar door and the version offers reach their rows with the
   await conRegistro("apagada", (r) => {
     assert.match(filaDe(panelDe(r.cuerpo), "version"), /No hay una comprobación guardada que pueda leer/);
   }, { sembrar: (dir) => oferta(dir, { estado: "sin-fuente", leida_en: "2026-10-04T08:00:00Z" }) });
+});
+
+// «Aparatos» asks Tailscale who of the household is on the network, and this Mac's own account while the captain is not on
+// the list; the panel shows neither, so it reads only the door and the paired devices and never waits on that question.
+test("the panel reads the door and the paired phones without asking Tailscale who is on the network", async () => {
+  const preguntas = [];
+  const aparatos = {
+    cuentasEnLaRed: async () => { preguntas.push("cuentasEnLaRed"); return new Set(); },
+    cuentaPropia: async () => { preguntas.push("cuentaPropia"); return null; },
+  };
+  // A sibling and no captain on the list: «Aparatos» would ask both questions.
+  const sembrar = (dir) => {
+    const hogar = join(dir, "data", "hogar");
+    guardarPersonas(hogar, [{ login: "hermana@ejemplo.invalid", persona: "hermana", nombre: "Hermana", rol: "lectura" }]);
+    escribirSesiones(rutasDePersona(hogar, "hermana").sesiones, [sesionDeTelefono(1, "2026-10-06T07:30:00Z")]);
+  };
+  await conRegistro("encendida", (r) => {
+    const fila = filaDe(panelDe(r.cuerpo), "puerta-del-hogar");
+    assert.match(fila, /Abierta/);
+    assert.match(fila, new RegExp(`Último uso de un teléfono: ${horaLocal("2026-10-06T07:30:00Z")}`));
+  }, { serve: serveDeUtileria({ hogar: true }), sembrar, aparatos });
+  assert.deepEqual(preguntas, []);
 });
 
 // The panel reads the already-loaded junta through the same status request as the adjacent controls.

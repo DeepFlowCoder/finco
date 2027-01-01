@@ -136,9 +136,8 @@ function dependenciasDe(deps) {
 
 const POR_OMISION = { puerta: puertaDelHogar, nombreTailnet: nombreDeLaTailnet, cuentaPropia: cuentaDeLaTailnet, cuentasEnLaRed, ahora: () => new Date(), sortear: sortearCodigo };
 
-/** Lo que la pantalla dibuja, sin un emparejamiento abierto. */
-export async function ver({ dir, deps = {} }) {
-  const d = dependenciasDe(deps);
+/** The door, the household's list of people and their paired devices, read without asking Tailscale anything. */
+async function puertaYLista(d, dir) {
   const puerta = await d.puerta(d.correr);
   let personas = [], dispositivos = [], lista = "ok";
   try {
@@ -152,6 +151,13 @@ export async function ver({ dir, deps = {} }) {
     const navegadores = sesionesDeHogar(dir, ahora).filter((s) => s.motivo !== "reemplazada");
     dispositivos = [...navegadores.map(fila("navegador")), ...llavesDeHogar(dir, ahora).map(fila("atajo"))];
   } catch { lista = "ilegible"; }
+  return { puerta, personas, lista, dispositivos };
+}
+
+/** Lo que la pantalla dibuja, sin un emparejamiento abierto. */
+export async function ver({ dir, deps = {} }) {
+  const d = dependenciasDe(deps);
+  let { puerta, personas, lista, dispositivos } = await puertaYLista(d, dir);
   // Whether a device of each person other than the administrator is on this Mac's Tailscale network: what a person
   // invited to the tailnet still has to do before pairing. Only true or false per person reaches the page, never the
   // logins Tailscale listed; `null` is «could not ask», which the screen never reads as missing.
@@ -160,6 +166,15 @@ export async function ver({ dir, deps = {} }) {
   // Only while the captain is not on the list: the form to add them comes with this Mac's own Tailscale login in it.
   const cuentaPropia = lista === "ok" && !personas.some((p) => p.persona === "titular") ? await d.cuentaPropia() : null;
   return { puerta, comando: COMANDO_DE_LA_PUERTA, personas, lista, cuentaPropia, dispositivos, emparejamiento: null, confirmar: null, puertoHogar: d.puertoHogar };
+}
+
+/**
+ * What «Lo que sale de esta Mac» shows of «Aparatos»: the door and the paired devices. Who is on the Tailscale network and this
+ * Mac's own account are asked only by the screen that shows them, so the exits page never waits on `tailscale status`.
+ */
+async function puertaYDispositivos({ dir, deps = {} }) {
+  const { puerta, lista, dispositivos } = await puertaYLista(dependenciasDe(deps), dir);
+  return { puerta, lista, dispositivos };
 }
 
 // Las negativas de `ops/hogar.sh instalar`, por la línea que dice cada una (ese guion es el único que decide).
@@ -291,4 +306,4 @@ export async function emparejarAtajo({ dir, raiz, persona, confirmar = false, de
     puerta: p.puerta, deps: d, persona, nombre: p.nombre, codigo, ahora }) };
 }
 
-export const aparatos = Object.freeze({ ver, encender, emparejar, emparejarAtajo, revocar, dirDelHogar, depsDeAparatos, cuentasEnLaRed });
+export const aparatos = Object.freeze({ ver, puertaYDispositivos, encender, emparejar, emparejarAtajo, revocar, dirDelHogar, depsDeAparatos, cuentasEnLaRed });
