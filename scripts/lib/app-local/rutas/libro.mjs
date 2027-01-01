@@ -1,19 +1,28 @@
 // «Tus tarjetas» of a household of kind «Libro compartido»: its cards, its sheets «Saldos», «Resumen del mes» and «Hechas»,
-// and its message box. Every request reads the book once through its action (`acciones/libro.mjs`) and composes from that
-// snapshot (`libro-tarjetas.mjs`); every act is the book's own simulate-then-save through the same action, so the household's
-// lock, the list of people and the judge decide, never this file. This household has no CFO: its routes answer a refusal
-// here and no envelope is spent.
+// and its message box, on the phone and in the Mac window alike. Every request reads the book once through its action
+// (`acciones/libro.mjs`) and composes from that snapshot (`libro-tarjetas.mjs`); every act is the book's own simulate-then-save
+// through the same action, so the household's lock, the list of people and the judge decide, never this file. This household
+// has no CFO and no finance pages: their routes answer a refusal or lead to the cards here, and no envelope is spent.
 import { RUTAS } from "../contrato.mjs";
-import { tipoDelHogar, leerElLibro, simularActo, guardarActo as guardarEnElLibro, leerLaCaja } from "../../acciones/libro.mjs";
+import { leerElLibro, simularActo, guardarActo as guardarEnElLibro, leerLaCaja } from "../../acciones/libro.mjs";
 import { tarjetasDelLibro, saldosDelLibro, resumenDelMes, hechasDelLibro, actoDeCampos, confirmacionDe, vistosDe, idDeVisto, genteDelLibro, quienSoy, dinero } from "../libro-tarjetas.mjs";
 import { leerLineaDelLibro, destinoEnElServidor } from "../libro-linea.mjs";
 import { personasDelHogar, nombreDelHogar, rolDePeticion, personaDePeticion, hechasDelHogar, anotarResuelta } from "../hogar-de-tarjetas.mjs";
 import { HTML, base, dibujar, glosa, codigoDe } from "./comun.mjs";
+import { conBarraDelLibro } from "../pantallas/marco.mjs";
 
 const TIPO_LIBRO = "libro-compartido";
 /** The routes this household does not have: the CFO's, and the box and drafts of a household of kind «finanzas». */
 const SIN_CFO = new Set([`GET ${RUTAS.cfo}`, `POST ${RUTAS.cfoModel}`, `POST ${RUTAS.semanaPreguntar}`, `POST ${RUTAS.tarjetasMensaje}`,
   `POST ${RUTAS.tarjetasPreparadoAbrir}`, `POST ${RUTAS.tarjetasPreparadoDescartar}`]);
+/**
+ * The household's own routes, which both kinds keep: its people and phones («Aparatos» and the «Gasto» shortcut's pairing),
+ * «Tus hogares», its version notes, «Ocultar montos», the cards' script and the app's icons. Every other route of the app is
+ * a finance page or act.
+ */
+const DEL_HOGAR = Object.freeze([RUTAS.atajoEmparejar, RUTAS.atajoConectar, RUTAS.novedades, RUTAS.montos, RUTAS.tarjetasJs,
+  RUTAS.manifiesto, RUTAS.icono32, RUTAS.icono180, RUTAS.icono192, RUTAS.icono512]);
+const esDelHogar = (ruta) => DEL_HOGAR.includes(ruta) || [RUTAS.aparatos, RUTAS.hogares].some((r) => ruta === r || ruta.startsWith(`${r}/`));
 
 // Each refusal of the book, in the person's words, beside the class-level words of `GLOSAS_DEL_DESPACHO` (`comun.mjs`).
 const GLOSAS = Object.freeze({
@@ -49,7 +58,7 @@ const GLOSAS = Object.freeze({
   "diario-no-escrito": "no se pudo apuntar que lo revisaste; vuelve a intentarlo",
 });
 const CLASES = Object.freeze({ "simulacion-caducada": "simulacion-caducada", "escritura-en-curso": "escritura-en-curso", "tipo-de-hogar-ilegible": "tipo-de-hogar-ilegible",
-  "hogar-sin-libro": "hogar-sin-libro", "libro-sin-cfo": "libro-sin-cfo", "caja-ilegible": "caja-ilegible", "recibo-muy-grande": "caja-ilegible" });
+  "hogar-sin-libro": "hogar-sin-libro", "libro-sin-cfo": "libro-sin-cfo", "libro-sin-finanzas": "libro-sin-finanzas", "caja-ilegible": "caja-ilegible", "recibo-muy-grande": "caja-ilegible" });
 const huecoDe = (motivo) => ({ clase: CLASES[motivo] ?? "libro-rechazo", glosa: GLOSAS[motivo] ?? glosa(motivo) });
 
 const ACUSES = Object.freeze({
@@ -177,18 +186,27 @@ export const RUTEO_LIBRO = Object.freeze({
 });
 
 /**
- * The household's kind decides these requests, read from its folder each time: in a shared book, `/tarjetas` is its page,
- * `/libro/*` its acts and the CFO's routes a refusal; elsewhere `/libro/*` is refused and the rest goes on as before (null).
+ * The household's kind (`ctx.tipoDeHogar`, read once per request by the dispatch) decides every request but the household's
+ * own. In a shared book `/tarjetas` is its page, `/libro/*` its acts, the CFO's routes a refusal, a finance page leads to the
+ * cards and a finance act is refused with nothing written. An unreadable kind refuses them all. In any other household
+ * `/libro/*` is refused and the rest goes on as before (null).
  */
 export function despacharLibro({ metodo, ruta, consulta = {}, cuerpo = {}, archivos = null, ctx, hoy }) {
   const clave = `${metodo} ${ruta}`;
   const delLibro = Object.hasOwn(RUTEO_LIBRO, clave);
-  if (!delLibro && clave !== `GET ${RUTAS.tarjetas}` && !SIN_CFO.has(clave)) return null;
-  const tipo = tipoDelHogar(ctx.raiz);
+  const tipo = ctx.tipoDeHogar;
   const rechazar = (titulo, motivo, codigo) => dibujar(base("rechazo", { titulo, huecos: [huecoDe(motivo)] }), codigo);
+  if (tipo !== TIPO_LIBRO && tipo !== "ilegible") return delLibro ? rechazar("Este hogar no lleva un libro compartido", "hogar-sin-libro", 404) : null;
+  if (esDelHogar(ruta)) return null;
   if (tipo === "ilegible") return rechazar("No se pudo leer qué tipo de hogar es", "tipo-de-hogar-ilegible", 500);
-  if (tipo !== TIPO_LIBRO) return delLibro ? rechazar("Este hogar no lleva un libro compartido", "hogar-sin-libro", 404) : null;
   if (SIN_CFO.has(clave)) return rechazar("Este hogar no usa CFO", "libro-sin-cfo", 404);
-  if (!delLibro) return verTarjetas({ consulta, ctx, hoy });
-  return RUTEO_LIBRO[clave](null, { consulta, cuerpo, archivos, ctx, hoy });
+  if (clave === `GET ${RUTAS.tarjetas}`) return verTarjetas({ consulta, ctx, hoy });
+  if (delLibro) return RUTEO_LIBRO[clave](null, { consulta, cuerpo, archivos, ctx, hoy });
+  return metodo === "GET" ? redirigir(RUTAS.tarjetas) : rechazar("Un libro compartido no lleva esto", "libro-sin-finanzas", 404);
+}
+
+/** Every page of a shared book's household wears the book's bar, whichever route drew it; any other household's goes as drawn. */
+export function conBarraDelHogar(r, ctx) {
+  if (ctx.tipoDeHogar !== TIPO_LIBRO || typeof r?.cuerpo !== "string" || !String(r.tipo ?? "").startsWith("text/html")) return r;
+  return { ...r, cuerpo: conBarraDelLibro(r.cuerpo) };
 }
