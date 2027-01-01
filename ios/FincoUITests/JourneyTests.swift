@@ -1,4 +1,5 @@
 import Darwin
+import UIKit
 import XCTest
 
 /// The iPhone app against finco's real phone door on the CI runner, over an invented household
@@ -656,9 +657,21 @@ final class JourneyTests: XCTestCase {
         let givesItsMoment = try await line(interrupted, givesAMomentFrom: secondFrom, to: secondTo)
         XCTAssertTrue(givesItsMoment, "the new line gives the moment the interrupted close's «Entrar» left: \(interrupted)")
         XCTAssertTrue(app.buttons["notice-dismiss"].isHittable, "«Entendido» stays on screen under the notices")
+        // The pairing screen scrolls under the notices. This journey's own screenshot at the largest text once showed
+        // its words through the notices' band, so the band must look the same before and after it scrolls.
+        let bandAtRest = try noticeBand()
         let forward = app.buttons["open-entry-button"]
-        for _ in 0..<12 where !forward.isHittable { app.scrollViews["pair-screen"].swipeUp() }
+        var swipes = 0
+        for _ in 0..<12 where !forward.isHittable {
+            app.scrollViews["pair-screen"].swipeUp()
+            swipes += 1
+        }
         XCTAssertTrue(forward.isHittable, "the pairing screen still scrolls to «Abrir la entrada»")
+        XCTAssertGreaterThan(swipes, 0, "the pairing screen had to scroll under the notices to reach «Abrir la entrada»")
+        let bandScrolled = try noticeBand()
+        XCTAssertEqual(bandScrolled.count, bandAtRest.count, "the notices' band kept its size while the screen scrolled")
+        XCTAssertEqual(changedPixels(bandAtRest, bandScrolled), 0,
+                       "nothing of the pairing screen shows through the notices once it scrolls under them")
         keep("28b-notices-after-a-restart")
         for id in [first, second] {
             let revoke = try await control.get("/revoke?id=\(id)")
@@ -1022,6 +1035,39 @@ final class JourneyTests: XCTestCase {
     /// Every word of the notice: its title, its lines and its help.
     private func noticeText() -> String {
         notice.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: "\n")
+    }
+
+    /// The notices' band as the screen shows it, the screen's full width from the notices' first words down to
+    /// «Entendido», as RGBA bytes, 8 bits a channel.
+    private func noticeBand() throws -> [UInt8] {
+        let shot = XCUIScreen.main.screenshot().image
+        let picture = try XCTUnwrap(shot.cgImage, "the screenshot has pixels")
+        let top = notice.frame.minY * shot.scale
+        let bottom = app.buttons["notice-dismiss"].frame.maxY * shot.scale
+        let band = try XCTUnwrap(picture.cropping(to: CGRect(x: 0, y: top, width: CGFloat(picture.width),
+                                                             height: bottom - top).integral),
+                                 "the notices' band lies within the screenshot")
+        let width = band.width, height = band.height
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                          bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(band, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        XCTAssertTrue(drawn, "the notices' band drew into bytes")
+        return bytes
+    }
+
+    /// How many pixels of two bands differ in red, green or blue by more than 16 levels of 255; bands of different sizes
+    /// count every pixel. The test-only readouts at the top left draw at 1% opacity and move a channel by a few levels
+    /// when a count changes; words of the screen under a see-through band move it by far more.
+    private func changedPixels(_ one: [UInt8], _ other: [UInt8]) -> Int {
+        guard one.count == other.count else { return max(one.count, other.count) / 4 }
+        return stride(from: 0, to: one.count, by: 4).filter { i in
+            (0..<3).contains { abs(Int(one[i + $0]) - Int(other[i + $0])) > 16 }
+        }.count
     }
 
     /// A moment as the notice writes it: day, month, hour and minute on this iPhone's clock, the month in the door's own

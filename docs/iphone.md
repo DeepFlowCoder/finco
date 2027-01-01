@@ -202,7 +202,8 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   - `test10ASessionThisIPhoneCannotKeep` sees a session the Keychain refuses closed at the door, and the notice it
     keeps when the door does not confirm that close; then ends the app while the test host holds that «Salir», and the
     next start, with the largest text, shows a line for each session that may be open, the new one told by the moment
-    its «Entrar» left on the test's own clock, «Entendido», and the pairing screen's way forward;
+    its «Entrar» left on the test's own clock, «Entendido», and the pairing screen's way forward, and the notices look
+    the same before and after that screen scrolls under them;
   - `test11AnEntrarLeftBeforeItsAnswer` leaves an entry with «Cancelar» while the test host holds the door's answer to
     «Entrar»: the session that answer brings is closed with no notice, and when the door refuses that «Salir» while a
     newer entry shows, the notice names the row by the day and time «Entrar» left on the iPhone's clock, which is in
