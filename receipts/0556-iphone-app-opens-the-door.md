@@ -339,7 +339,9 @@ opens offers «Mandar estado», and the live row keeps the time of day the clock
   load that starts reads 0, and with the door stopped the page stayed as it was. The run at bc259bb had the same kind
   of stall, two checks of 24.5 and 25.9 seconds, before its `test02EveryStartAsksFaceID` failed; none of the seven
   passing runs before it had a check over 10.5 seconds. 6a2df12 has the journey tap a link of the door's page again while
-  the page never began to follow it, at «Hechas», «Mandar estado», «Ver todas en lista» and «Abrir el tablero».
+  the page never began to follow it, at «Hechas», «Mandar estado», «Ver todas en lista» and «Abrir el tablero», and
+  4d9d879 reads the page's process once, after its load finished, and again just before each new tap, so a load the
+  first tap started during a slow check of the link is left to finish.
 - Each run on the runner is named by its head's id after the branch was last brought up to date with a newer `main`;
   the pull request's checks show the ids pushed then: f8ab969 for c5c2408, 07fc213 for 73f2c38, 9697ce1 for 067f960,
   837c126 for 5fafc75, 09b0a01 for 0aa01a1, 8be48ed for 01b5b4b, fedcea7 for b79320b, 7d3787e for 0d67833
