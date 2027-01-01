@@ -80,8 +80,10 @@ to the door the app is one more browser, listed in «Aparatos» and revoked ther
 - Face ID is asked on every start and when the app comes back after 5 minutes or more away; a shorter trip comes back
   to the same page. A failed or cancelled Face ID shows the lock screen with «Abrir con Face ID» and no page; with the
   largest text the lock screen scrolls. That lock, and not the one Face ID is asked over, also offers «Emparejar este
-  iPhone otra vez», which forgets the pairing on this iPhone without asking Face ID and opens the pairing screen: a
-  Keychain item that no longer opens fails every try, and iOS keeps it when the app is deleted.
+  iPhone otra vez», which forgets the pairing on this iPhone without asking Face ID and opens the pairing screen; a
+  note above it says so, that a new code from «Aparatos» is needed and that the session at the Mac stays open. A
+  cancelled Face ID shows it too, when «Abrir con Face ID» would still open the pairing. A Keychain item that no
+  longer opens fails every try, and iOS keeps it when the app is deleted.
 - The time away counts from leaving in every state, Face ID and the session check included: coming back after 5
   minutes asks again, and the answer of a Face ID asked before the absence opens nothing.
 - Whenever the app is not in front (the app switcher, Control Center, a call) a blank window covers it, above

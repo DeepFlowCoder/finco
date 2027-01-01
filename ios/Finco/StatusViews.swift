@@ -27,10 +27,16 @@ struct LockView: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .accessibilityIdentifier("unlock-button")
-            // Only after a try failed: the lock Face ID is asked over offers no way around it.
+            // Only after a try failed: the lock Face ID is asked over offers no way around it. A cancelled Face ID shows
+            // it too, when «Abrir con Face ID» would still open the pairing, so the note says what the tap gives up.
             if message != nil {
-                Button(Copy.lockPairAgain) { model.pairAgainFromLock() }
-                    .accessibilityIdentifier("lock-pair-again")
+                VStack(spacing: 8) {
+                    Text(Copy.lockPairAgainNote).font(.footnote).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("lock-pair-again-note")
+                    Button(Copy.lockPairAgain) { model.pairAgainFromLock() }
+                        .accessibilityIdentifier("lock-pair-again")
+                }
             }
         }
         .padding(32)
