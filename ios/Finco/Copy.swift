@@ -34,6 +34,7 @@ enum Copy {
     static let unlockReason = "Abrir finco"
     static let unlockButton = "Abrir con Face ID"
     static let unlockFailed = "No se pudo confirmar que eres tú."
+    static let lockPairAgain = "Emparejar este iPhone otra vez"
     static let connecting = "Conectando con tu Mac…"
     static let outageTitle = "Tu Mac no contesta"
     static let outageIntro = "Revisa, en este orden:"

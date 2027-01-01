@@ -318,6 +318,15 @@ final class AppModel {
         phase = .pairing(again: true, message: forget() ? nil : Copy.forgetFailed)
     }
 
+    /// «Emparejar este iPhone otra vez» on a lock that could not open the pairing. A Keychain item that no longer opens,
+    /// as a new Face ID enrolment may leave it, fails every try, and iOS keeps it when the app is deleted: without this
+    /// the app would stay on the lock. Forgetting asks no Face ID; the session at the Mac lives until «Aparatos» revokes
+    /// it or it expires unused.
+    func pairAgainFromLock() {
+        guard case .locked(let message) = phase, message != nil else { return }
+        pairAgain()
+    }
+
     /// Ends the pairing in memory and in the Keychain. False when the Keychain kept the item: the pairing screen says
     /// so, and the next pairing removes it before it spends a code.
     private func forget() -> Bool {

@@ -27,6 +27,11 @@ struct LockView: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .accessibilityIdentifier("unlock-button")
+            // Only after a try failed: the lock Face ID is asked over offers no way around it.
+            if message != nil {
+                Button(Copy.lockPairAgain) { model.pairAgainFromLock() }
+                    .accessibilityIdentifier("lock-pair-again")
+            }
         }
         .padding(32)
         .frame(maxWidth: .infinity)

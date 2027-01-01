@@ -61,8 +61,8 @@ to the door the app is one more browser, listed in «Aparatos» and revoked ther
   and on this iPhone only: no backup and no other device reads it. Apple documents that a new Face ID enrolment
   invalidates the `.biometryCurrentSet` constraint, and that `.or` needs only one of the two; it does not say whether
   the passcode still opens the item after a new enrolment, and that has not been observed. An item that no longer
-  opens leaves the session at the Mac live until «Aparatos» revokes it or it expires unused. After Face ID the session
-  goes only to the Mac stored with it.
+  opens leaves the session at the Mac live until «Aparatos» revokes it or it expires unused; on the iPhone, the lock's
+  «Emparejar este iPhone otra vez» forgets it. After Face ID the session goes only to the Mac stored with it.
 - Every web view uses a non-persistent store and gets the cookie after each Face ID, so nothing a page kept outlives a
   lock. The app never writes the cookie anywhere else.
 - After Face ID the app asks the door whether the session lives (`GET /manifest.webmanifest`, which needs a session)
@@ -79,7 +79,9 @@ to the door the app is one more browser, listed in «Aparatos» and revoked ther
 
 - Face ID is asked on every start and when the app comes back after 5 minutes or more away; a shorter trip comes back
   to the same page. A failed or cancelled Face ID shows the lock screen with «Abrir con Face ID» and no page; with the
-  largest text the lock screen scrolls.
+  largest text the lock screen scrolls. That lock, and not the one Face ID is asked over, also offers «Emparejar este
+  iPhone otra vez», which forgets the pairing on this iPhone without asking Face ID and opens the pairing screen: a
+  Keychain item that no longer opens fails every try, and iOS keeps it when the app is deleted.
 - The time away counts from leaving in every state, Face ID and the session check included: coming back after 5
   minutes asks again, and the answer of a Face ID asked before the absence opens nothing.
 - Whenever the app is not in front (the app switcher, Control Center, a call) a blank window covers it, above
