@@ -331,6 +331,15 @@ opens offers «Mandar estado», and the live row keeps the time of day the clock
   run failed `test02EveryStartAsksFaceID`, which neither change touches: after Face ID and a granted read the door's
   page answered nothing, and the app showed «Tu Mac no contesta» for the rest of the case's 90 seconds; the seven runs
   before it whose logs were kept passed that case. bc259bb is not on the branch and keeps the id it was pushed as.
+- The run on the runner at 446f64c, with both fixes, passed `test02EveryStartAsksFaceID`,
+  `test03AReadRefusedAfterFaceID` and `test10ASessionThisIPhoneCannotKeep` and failed only
+  `test05AMacThatDoesNotAnswer`. After that case started, the door's page answered the journey's checks slowly for
+  over a minute, one check in 29.5 seconds where the same check took under one in the run at bc259bb, and the tap on
+  «Hechas» in that time started no load: the app's record of the page's process still named the page before, where a
+  load that starts reads 0, and with the door stopped the page stayed as it was. The run at bc259bb had the same kind
+  of stall, two checks of 24.5 and 25.9 seconds, before its `test02EveryStartAsksFaceID` failed; none of the seven
+  passing runs before it had a check over 10.5 seconds. 6a2df12 has the journey tap a link of the door's page again while
+  the page never began to follow it, at «Hechas», «Mandar estado», «Ver todas en lista» and «Abrir el tablero».
 - Each run on the runner is named by its head's id after the branch was last brought up to date with a newer `main`;
   the pull request's checks show the ids pushed then: f8ab969 for c5c2408, 07fc213 for 73f2c38, 9697ce1 for 067f960,
   837c126 for 5fafc75, 09b0a01 for 0aa01a1, 8be48ed for 01b5b4b, fedcea7 for b79320b, 7d3787e for 0d67833
