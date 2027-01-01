@@ -1,4 +1,4 @@
-// The bridge's four taps from «Tus tarjetas» (FC-Entry 152). Each runs under this household's write lock (its route ends in
+// The bridge's four taps from «Tus tarjetas» (FC-Entry 153). Each runs under this household's write lock (its route ends in
 // «Guardar»), asks the parents' installation at most once through its own command, and answers on the cards with what was
 // done in words, or with the closed reason in words when nothing was.
 import { RUTAS } from "../contrato.mjs";

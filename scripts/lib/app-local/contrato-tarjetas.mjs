@@ -24,7 +24,7 @@ export const RUTAS_TARJETAS = Object.freeze({
   libroVistoGuardar: "/libro/visto",
   // The common fund's own notes from «Saldos»: what someone put in and, for whoever administers, what it gave back.
   libroFondo: "/libro/fondo",
-  // The bridge to the parents' shared book (FC-Entry 152): each tap writes, so each name ends in «Guardar» and takes the lock.
+  // The bridge to the parents' shared book (FC-Entry 153): each tap writes, so each name ends in «Guardar» and takes the lock.
   puenteMandarGuardar: "/tarjetas/puente/mandar",
   puentePagoGuardar: "/tarjetas/puente/pago",
   puenteNoEsPagoGuardar: "/tarjetas/puente/no-es-pago",

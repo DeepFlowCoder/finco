@@ -1,4 +1,4 @@
-// puente-modelo — what the bridge to the parents' shared book means for this household (FC-Entry 152). PURE: it receives
+// puente-modelo — what the bridge to the parents' shared book means for this household (FC-Entry 153). PURE: it receives
 // this ledger's rows, the household's labels, this side's record of the bridge (puente-disco.mjs) and, when it could be read,
 // the shared book's answer to «estado» (puente-contrato.mjs), and says which rows wait for a tap and what spending counts.
 //

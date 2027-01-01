@@ -1,5 +1,5 @@
 -- 0057_puente_finanzas.sql — the bridge between this household and the shared book of the administrator's parents on
--- the same Mac (FC-Entry 152). Only this side keeps the link: the shared book never stores anything of this row.
+-- the same Mac (FC-Entry 153). Only this side keeps the link: the shared book never stores anything of this row.
 -- No name, concept, merchant or bank text is kept here: the row's hash, the other book's id and numbers.
 -- Both tables stay empty in a household that never uses the bridge, and in the shared book's own ledger.
 -- Nothing is deleted: a row only moves forward through its states (the guards below).

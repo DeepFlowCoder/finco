@@ -90,7 +90,7 @@ export function leerCategorizacion({ raiz = null, taxonomyPath = RUTA_TAXONOMIA,
  * LA composición viva del ledger (la MISMA de `categorizar` y de la app local) con los archivos ya
  * leídos. Devuelve el resultado de `categorizarLedger` y las filas enteras (EN MEMORIA: llevan
  * descripciones reales).
- * With the bridge to the parents' shared book (FC-Entry 152) a linked row counts the administrator's share and a confirmed
+ * With the bridge to the parents' shared book (FC-Entry 153) a linked row counts the administrator's share and a confirmed
  * sibling payment is not income; `conPuente: false` keeps the bank's amounts (the accountant's package).
  */
 export function componerLedger(db, { tax, local, store, hoy, anotaciones = null, conPuente = true }) {

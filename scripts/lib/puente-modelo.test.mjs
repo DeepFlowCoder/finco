@@ -1,5 +1,5 @@
 // tanda: rapida
-// FC-Entry 152: «¿Es su pago?» appears on an incoming transfer whose sender, as the bank prints it, holds every word of
+// FC-Entry 153: «¿Es su pago?» appears on an incoming transfer whose sender, as the bank prints it, holds every word of
 // exactly one person's name of the parents' book, accents and case ignored; two who fit, or none, is no card. It asks only
 // about transfers of the last 60 days, the captain's choice on the review of the bridge.
 

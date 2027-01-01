@@ -1,4 +1,4 @@
-// Intent: the shared book judge's two bridge acts (FC-Entry 152, approved before code): only the bridge speaks them and
+// Intent: the shared book judge's two bridge acts (FC-Entry 153, approved before code): only the bridge speaks them and
 // speaks nothing else; the administrator's book person pays or receives; the proof is «visto en el banco»; the split is
 // everyone (never the fund) or one sibling (never the administrator); a one-use number repeated names the first answer;
 // fields beyond the closed ones never reach what is written. The falsifier removes the bridge's own gate from a copy of

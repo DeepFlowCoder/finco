@@ -1,4 +1,4 @@
-// The shared book's door for the bridge (FC-Entry 152). The administrator's own household, a second installation on the
+// The shared book's door for the bridge (FC-Entry 153). The administrator's own household, a second installation on the
 // same Mac, runs `node scripts/puente.mjs <acto>` inside THIS installation, with this installation's code, and gives the
 // act on stdin (puente-cliente.mjs); it never opens this household's files. The door answers ONE line of JSON, and only to
 // a pipe: written to a file or a screen it would leave names and amounts behind, so it refuses with nothing on stdout.

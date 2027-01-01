@@ -136,7 +136,7 @@ export function leerTableroHogar({ dbPath, raiz = null, hoy, nivel = null, categ
 
 /**
  * The phone's board door's reading (onboarding-formulario.mjs): the board above and, when the one account the door serves
- * (`para`) is this household's administrator, the parents' shared book through the bridge (FC-Entry 152), so «Pagos y deuda»
+ * (`para`) is this household's administrator, the parents' shared book through the bridge (FC-Entry 153), so «Pagos y deuda»
  * says «Por cobrar» and «Por pagar» per sibling. A promise, because reading the book runs the other installation's command;
  * `puente` carries the bridge client's own options (a test's list and runner).
  */

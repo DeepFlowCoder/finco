@@ -1,5 +1,5 @@
 // puente-disco — this household's own record of the bridge to the shared book of the administrator's parents
-// (FC-Entry 152): the two tables of migration 0057, read for the composition and the cards, and written only under the
+// (FC-Entry 153): the two tables of migration 0057, read for the composition and the cards, and written only under the
 // household's write lock by the bridge's acts (acciones/puente.mjs). The shared book's side is scripts/lib/puente-libro.mjs.
 //
 // The record holds a row's hash, the other book's id, numbers and states; never a name, a concept or bank text.

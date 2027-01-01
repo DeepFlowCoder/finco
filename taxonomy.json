@@ -754,7 +754,7 @@
       "recurrente": false,
       "meta": null,
       "presupuestable": false,
-      "_nota": "Lo que un hermano te paga por el libro compartido de tus padres (FC-Entry 152): devuelve tu parte de un gasto que ya contó, así que NO es ingreso. Sin reglas a propósito: la pone sólo el puente, cuando confirmas en la tarjeta «¿Es su pago?» que una transferencia es su pago.",
+      "_nota": "Lo que un hermano te paga por el libro compartido de tus padres (FC-Entry 153): devuelve tu parte de un gasto que ya contó, así que NO es ingreso. Sin reglas a propósito: la pone sólo el puente, cuando confirmas en la tarjeta «¿Es su pago?» que una transferencia es su pago.",
       "solo_override": true,
       "reglas": []
     },

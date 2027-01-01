@@ -1,5 +1,5 @@
 // puente-cliente — how this household asks the other installation of the same Mac, the shared book of the
-// administrator's parents, through that installation's own command (scripts/puente.mjs, FC-Entry 152). This side never
+// administrator's parents, through that installation's own command (scripts/puente.mjs, FC-Entry 153). This side never
 // opens the other folder's files: it finds the folder in the Mac's list of installations and runs the other code there.
 //
 // The child gets a clean environment of four variables. Anything else of this process (FC_HOGAR_RAIZ, FC_RAIZ, a test's

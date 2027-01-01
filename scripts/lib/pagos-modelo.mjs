@@ -456,7 +456,7 @@ export function construirModeloPagos(insumos = {}, { hoy, ventanaDias = 7 } = {}
   // ── reembolsos: SIN la entidad de §reembolsos no hay número de lo que falta cobrar. El agregado
   // del ledger (`ingreso.reembolso`) mide lo YA cobrado, no lo pendiente: no se usa (hoja de ruta
   // del asesor, §4). Hasta que la entidad exista, se DICE `sin-entidad`.
-  // With the bridge to the parents' shared book (FC-Entry 152), «Por cobrar» is what each sibling owes there.
+  // With the bridge to the parents' shared book (FC-Entry 153), «Por cobrar» is what each sibling owes there.
   const reembolsos = reembolsosDelPuente(insumos.puente) ?? {
     estado: "sin-entidad",
     recuperable: sinDato("sin-entidad"),

@@ -37,7 +37,7 @@ export const MOTIVOS_DE_PAGOS = {
   "sin-mensualidad-de-contrato": "el modelo no guarda la mensualidad del contrato: no hay cruce que decir (complétala en Tu registro)",
   // D-G (a) de §documentos: el deducible del GMM, piso del previo del colchón.
   "sin-gmm": "no hay un seguro de gastos médicos mayores contratado en el modelo: el colchón sigue la regla de siempre",
-  // FC-Entry 152: the bridge to the parents' shared book.
+  // FC-Entry 153: the bridge to the parents' shared book.
   "puente-sin-leer": "no se pudo leer el hogar de tus padres: lo que tus hermanos te deben no se sabe ahora (no es un cero)",
   "familiar-por-pagar": "lo que le debes en el libro de tus padres: no tiene fecha y no entra al veredicto",
   "gmm-sin-deducible": "el seguro de gastos médicos mayores no tiene deducible en el modelo: el colchón sigue la regla de siempre (complétalo en la Mac, al final de Tu registro, en «Para quien mantiene la app»)",

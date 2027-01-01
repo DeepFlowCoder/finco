@@ -531,7 +531,7 @@ function leerModeloDePagos(nivel = null, { conPuente = false } = {}) {
     // no muestra «lo que espera de ti».
     const opciones = { dbPath, raiz: args.raiz || join(HERE, ".."), hoy: hoyLocal(), nivel,
       quien: MODO_TABLERO ? "onboarding-formulario --tablero" : "onboarding-formulario --pagos", asesor: false };
-    // A page with a session also reads the parents' shared book (FC-Entry 152), only when the door's one account is the administrator's.
+    // A page with a session also reads the parents' shared book (FC-Entry 153), only when the door's one account is the administrator's.
     if (conPuente) return leerTableroConPuente({ ...opciones, hogarDir: join(opciones.raiz, "data", "hogar"), para: TAILNET_USUARIO }).catch(comoMotivo);
     return leerTableroHogar({ ...opciones });
   } catch (e) {

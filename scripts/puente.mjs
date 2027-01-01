@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// puente — the shared book's door for the bridge from the administrator's own household on the same Mac (FC-Entry 152).
+// puente — the shared book's door for the bridge from the administrator's own household on the same Mac (FC-Entry 153).
 //   node scripts/puente.mjs estado|gasto|pago < acto.json
 // The other installation runs it (scripts/lib/puente-cliente.mjs), never a person: it answers one line of JSON and only to
 // a pipe; with stdout on a file or a screen it writes nothing there and ends with exit 3. Exit 1 = refused (its code on the

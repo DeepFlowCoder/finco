@@ -1,5 +1,5 @@
 // The bridge between the administrator's own household and the shared book of their parents, two installations of finco
-// on the same Mac (FC-Entry 152): its whole contract, read by both sides. Each side runs this file from its own copy of the
+// on the same Mac (FC-Entry 153): its whole contract, read by both sides. Each side runs this file from its own copy of the
 // code, so `VERSION_PUENTE` names any change to what is below, and a side that reads another version refuses instead of
 // guessing. PURE.
 //

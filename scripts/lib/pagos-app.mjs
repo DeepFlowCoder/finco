@@ -362,7 +362,7 @@ const negar = (codigo, motivo, glosa) => ({ codigo, tipo: HTML, cuerpo: paginaNe
  * @param {boolean} [p.ctx.montos]  si ESTA corrida revela cifras (el permiso del PROCESO)
  * @param {(nivel?: string|null) => ({ok:true, modelo:object, tablero?:object|null, tablero_motivo?:string}|{ok:false, motivo:string})} p.ctx.leerModelo
  *        Recibe el `?nivel=` de «/» (mirar otro nivel NO escribe; el armado decide si lo conoce).
- *        It may answer a promise: the door that also reads the parents' shared book (FC-Entry 152) runs that installation's
+ *        It may answer a promise: the door that also reads the parents' shared book (FC-Entry 153) runs that installation's
  *        command, and then this answer is a promise too.
  * @returns {{codigo:number, tipo:string, cuerpo:string, cabeceras?:object, vida:boolean,
  *            motivo?:string, apagar?:string}}

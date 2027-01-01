@@ -1,6 +1,6 @@
 // tanda: lenta
 // Intent: the bridge between the administrator's own household and the shared book of their parents on the same Mac
-// (FC-Entry 152, approved with its field list before code). Two invented installations, each with its own copy of the code
+// (FC-Entry 153, approved with its field list before code). Two invented installations, each with its own copy of the code
 // (tests/herramientas/puente-dos-hogares.mjs); the own household's app is driven through its dispatcher and the other one is
 // reached only through its own command, as on a Mac. What each test owns:
 //   · «Para mis padres»: one tap saves the expense there with the closed fields, the payer and «visto en el banco»; here the
@@ -43,7 +43,7 @@ import { manejarPagos, RUTAS_PAGOS } from "./pagos-app.mjs";
 import { leerTableroConPuente } from "./tablero-hogar-disco.mjs";
 import { ARCHIVO_PUNTERO, DIR_GENERACIONES } from "./hogar-unidad.mjs";
 
-// The four variables the approved contract lets the other installation's command receive (FC-Entry 152).
+// The four variables the approved contract lets the other installation's command receive (FC-Entry 153).
 const ENTORNO_APROBADO = ["PATH", "HOME", "LANG", "TZ"];
 const bases = [];
 after(() => { for (const b of bases) rmSync(b, { recursive: true, force: true }); });

@@ -1,5 +1,5 @@
 // tanda: rapida
-// FC-Entry 152: this household keeps what it sent to the parents' shared book as it was sent. Migration 0057's guards
+// FC-Entry 153: this household keeps what it sent to the parents' shared book as it was sent. Migration 0057's guards
 // refuse deleting a row, changing what was sent, or taking a row back to «enviando»; only the book's answer moves it.
 
 import test, { after } from "node:test";

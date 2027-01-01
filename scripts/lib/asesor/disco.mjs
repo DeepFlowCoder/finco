@@ -36,7 +36,7 @@ export function leerModeloAsesor({ dbPath, hoy }) {
     // Consume la capa categorizada YA persistida por el compositor autorizado. Re-componer sin
     // las reglas locales cambiaría el juicio; leerlas acá cargaría texto privado innecesario.
     // Este lector no devuelve descripciones: la frontera impura entrega fecha, monto y categoría.
-    // A row linked to the parents' shared book counts the administrator's share, as every composed view does (FC-Entry 152).
+    // A row linked to the parents' shared book counts the administrator's share, as every composed view does (FC-Entry 153).
     const filas = conPuenteEnElAsesor(leerLedgerCategorizado(db), puentePorTransaccion(db));
     const presupuesto = construirPresupuesto({
       filas, tax, hoy, ingresos, prestaciones, participantes, prestamos,

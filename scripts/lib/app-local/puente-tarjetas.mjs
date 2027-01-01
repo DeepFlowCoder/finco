@@ -1,4 +1,4 @@
-// The bridge's cards in «Tus tarjetas» (FC-Entry 152): «Mandar al hogar de tus padres», «¿Es su pago?» and «Tu parte cambió».
+// The bridge's cards in «Tus tarjetas» (FC-Entry 153): «Mandar al hogar de tus padres», «¿Es su pago?» and «Tu parte cambió».
 // They exist only for the household's administrator, the one person linked in both households; the partner's page never
 // asks the other installation, so the book's names and positions never reach it.
 import { RUTAS } from "./contrato.mjs";

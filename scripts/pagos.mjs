@@ -106,7 +106,7 @@ function rechazarSalida(motivo) {
 const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 // EL MISMO ARMADO que la pantalla de sesión (`leerModeloPagos`, `lib/pagos-disco.mjs`): dos
 // superficies, un modelo.
-// The parents' shared book (FC-Entry 152) is read only for the page the administrator writes for themselves: the summary
+// The parents' shared book (FC-Entry 153) is read only for the page the administrator writes for themselves: the summary
 // and --json can be piped on, and the book's names and positions never ride there.
 const puente = args.html ? await leerVistaDelPuente({ hogarDir: rutaHogar("data/hogar") }) : null;
 const leido = leerModeloPagos({ dbPath, raiz: args.raiz || RAIZ, hoy, puente });

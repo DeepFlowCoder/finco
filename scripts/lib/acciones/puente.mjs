@@ -1,4 +1,4 @@
-// acciones/puente — the four taps of the bridge to the parents' shared book (FC-Entry 152): send a labelled charge, confirm
+// acciones/puente — the four taps of the bridge to the parents' shared book (FC-Entry 153): send a labelled charge, confirm
 // that a transfer is a sibling's payment, say it is not, and take the book's new share. The app calls them from the cards,
 // under this household's write lock; each tap is its own act and asks the other installation at most once.
 //

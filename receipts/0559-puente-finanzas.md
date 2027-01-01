@@ -44,6 +44,6 @@ The bridge's gate is also removed from a copy of the judge by the falsifier insi
 
 ## note
 
-- FC-Entry 152 records the decision. No real household was opened: every test builds invented households in temp folders, and a unique mark in a row's bank text is searched for in the parents' ledger, history and files and in what their command received.
-- FC-Entry 153 records the 60-day window of «¿Es su pago?».
+- FC-Entry 153 records the decision. No real household was opened: every test builds invented households in temp folders, and a unique mark in a row's bank text is searched for in the parents' ledger, history and files and in what their command received.
+- FC-Entry 154 records the 60-day window of «¿Es su pago?».
 - «Por cobrar» and «Por pagar» are shown on the payments page that `scripts/pagos.mjs --html` writes and on the phone's «Pagos y deuda» when its board door serves only the administrator's account; a door for any other account never runs the other installation. The board that door opens on leaves «Por pagar» out of «Próximos 7 días»: it has no date and misses no data.
